@@ -11,7 +11,7 @@ These pinned skills are installed in `.agents/skills/` for Codex sessions opened
 
 Use the OSDS PowerShell entry points for builds, tests, capture and packaging. The upstream skill snippets describe Unreal APIs and patterns. OSDS uses its own C++ driving stack and release workflow, so generic Unreal editor and packaging commands in skill examples do not apply here.
 
-- For `estimate`, use the OSDS issue, cycle file and `docs/agents/workflow.md` as inputs. Use the expense range and risk rubric. Skip the Codex Game Studios configuration, dispatcher, sprint directories and onward skill calls, which require its project template.
+- For `estimate`, use the OSDS issue, cycle file and `docs/agents/workflow.md` as inputs. Use the effort range and risk rubric. Skip the Codex Game Studios configuration, dispatcher, sprint directories and onward skill calls, which require its project template.
 - Use the MCP skill for reference during editor work. Live connection setup runs separately from automated tests and uses the OSDS one-editor queue.
 
 License copies are in this directory. Skill-specific notices stay with the corresponding skill.
