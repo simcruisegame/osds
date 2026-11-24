@@ -340,6 +340,13 @@ AOsdsRegionalTerrain::AOsdsRegionalTerrain()
 	Mesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Landscape"));
 	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Mesh->SetCastShadow(false);
+#if !UE_BUILD_SHIPPING
+	// Compare the same visible terrain with and without its ray-tracing geometry.
+	if (!IsTemplate() && FCommandLine::IsInitialized() && FParse::Param(FCommandLine::Get(), TEXT("OsdsLandscapeNoRayTracing")))
+	{
+		Mesh->SetVisibleInRayTracing(false);
+	}
+#endif
 	Mesh->bUseAsyncCooking = true;
 	Mesh->SetMobility(EComponentMobility::Movable);
 	Mesh->SetVisibility(false);
@@ -516,6 +523,10 @@ void AOsdsRegionalTerrain::Install(FJob& Done)
 	UE_LOG(LogOsdsLandscape, Display, TEXT("Landscape %d_%d: %d triangles to %.0f km, %.0f m tolerance, photo %s, middle %s, snow of %s %s, %d requests"),
 		Shown.X, Shown.Y, Triangles, RadiusM / 1000.0, Done.MaxErrorM, Done.Photo.Num() ? TEXT("yes") : TEXT("no"), Done.Middle.Num() ? TEXT("yes") : TEXT("no"),
 		*Done.SnowDate, Done.Snow.Num() ? TEXT("seen") : TEXT("none"), Done.Requests);
+#if !UE_BUILD_SHIPPING
+	UE_LOG(LogOsdsLandscape, Display, TEXT("LANDSCAPE_RENDER region=%d_%d ray_tracing_visible=%d main_pass=%d"),
+		Shown.X, Shown.Y, Mesh->bVisibleInRayTracing, Mesh->bRenderInMainPass);
+#endif
 }
 
 void AOsdsRegionalTerrain::Tick(float DeltaSeconds)
