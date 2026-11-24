@@ -3,6 +3,7 @@
 import {GeoTIFF} from 'geotiff';
 import fs from 'node:fs';
 import path from 'node:path';
+import {OfflineCacheMiss} from './atlas-cache.mjs';
 import productNames from './usgs-elevation-products.json' with {type:'json'};
 const products=new Set(productNames);
 
@@ -109,6 +110,9 @@ export async function measuredGround(X,Y,cache,read){
   return {source:'USGS 3DEP 1/3 arc-second',products:[...maps.keys()],versions:Object.fromEntries([...maps].map(([id,f])=>[id,f.etag])),weight:authoredWeight,
    sample:(x,y)=>{const lon=longitude(x),lat=latitude(y);return maps.get(degree(lon,lat))?.(lon,lat)??null;}};
  }catch(error){
+  // A partial offline cache is not an outage. Keep the miss visible instead
+  // of changing terrain sources after repeated tries.
+  if(error instanceof OfflineCacheMiss)throw error;
   // Without 3DEP this tile would stand on the coarse Terrarium field while its
   // neighbours use 3DEP: a step of decimetres at the shared edge (Bozeman MT,
   // 0.39 m). A transient failure is reported so the caller rejects the tile
