@@ -11,9 +11,12 @@
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/CommandLine.h"
+#include "Misc/ScopeExit.h"
 #include "Misc/Paths.h"
 #include "ProceduralMeshComponent.h"
 #include "World/OsdsGeo.h"
+#include "World/OsdsRegionalTerrain.h"
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsTileData.h"
 #include "World/OsdsTileManager.h"
@@ -116,6 +119,30 @@ namespace OsdsWorldTest
 }
 
 using namespace OsdsWorldTest;
+
+#if !UE_BUILD_SHIPPING
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsLandscapeRayTracingTest, "OSDS.World.Landscape.RayTracingDiagnostic", OsdsWorldTest::Flags)
+bool FOsdsLandscapeRayTracingTest::RunTest(const FString& Parameters)
+{
+	const FString OriginalCommandLine = FCommandLine::Get();
+	ON_SCOPE_EXIT { FCommandLine::Set(*OriginalCommandLine); };
+	FTestWorld TestWorld;
+
+	FCommandLine::Set(TEXT("-unattended"));
+	const AOsdsRegionalTerrain* Normal = TestWorld.World->SpawnActor<AOsdsRegionalTerrain>();
+	const UProceduralMeshComponent* NormalMesh = Normal ? Normal->FindComponentByClass<UProceduralMeshComponent>() : nullptr;
+	if (!TestNotNull(TEXT("the normal landscape has a mesh"), NormalMesh)) return false;
+	TestTrue(TEXT("the normal landscape participates in ray tracing"), NormalMesh->bVisibleInRayTracing != 0);
+
+	FCommandLine::Append(TEXT(" -OsdsLandscapeNoRayTracing"));
+	const AOsdsRegionalTerrain* Diagnostic = TestWorld.World->SpawnActor<AOsdsRegionalTerrain>();
+	const UProceduralMeshComponent* DiagnosticMesh = Diagnostic ? Diagnostic->FindComponentByClass<UProceduralMeshComponent>() : nullptr;
+	if (!TestNotNull(TEXT("the diagnostic landscape still has a mesh"), DiagnosticMesh)) return false;
+	TestTrue(TEXT("the diagnostic landscape still renders in the main pass"), DiagnosticMesh->bRenderInMainPass != 0);
+	TestFalse(TEXT("the diagnostic landscape is excluded from ray tracing"), DiagnosticMesh->bVisibleInRayTracing != 0);
+	return true;
+}
+#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTileMathTest, "OSDS.World.TileMath", OsdsWorldTest::Flags)
 bool FOsdsTileMathTest::RunTest(const FString& Parameters)
