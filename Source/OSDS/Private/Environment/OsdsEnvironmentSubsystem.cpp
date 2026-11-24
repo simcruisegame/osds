@@ -13,8 +13,13 @@
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#endif
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsEnvironmentSubsystem, Log, All);
 
@@ -103,6 +108,70 @@ namespace
 		}
 	}
 
+#if !UE_BUILD_SHIPPING
+	void ApplyPerfOverrides(const TCHAR* CommandLine)
+	{
+		// The quotes after '=' keep the assignments and their values in one launch argument.
+		constexpr TCHAR Option[] = TEXT("-OsdsPerfCmds=");
+		const TCHAR* Start = FCString::Strifind(CommandLine, Option, true);
+		if (!Start)
+		{
+			return;
+		}
+		Start += UE_ARRAY_COUNT(Option) - 1;
+		const TCHAR* End = *Start == TEXT('"') ? FCString::Strchr(Start + 1, TEXT('"')) : nullptr;
+		if (!End || End == Start + 1 || (End[1] && !FChar::IsWhitespace(End[1])))
+		{
+			UE_LOG(LogOsdsEnvironmentSubsystem, Warning, TEXT("Malformed -OsdsPerfCmds. Quote the full value: -OsdsPerfCmds=\"r.X 1;r.Y 0\""));
+			return;
+		}
+
+		const FString Overrides(UE_PTRDIFF_TO_INT32(End - Start - 1), Start + 1);
+		TArray<FString> Entries;
+		Overrides.ParseIntoArray(Entries, TEXT(";"), false);
+		for (const FString& Entry : Entries)
+		{
+			const TCHAR* Cursor = *Entry;
+			FString Name;
+			FParse::Token(Cursor, Name, false);
+			const FString Requested = FString(Cursor).TrimStartAndEnd();
+			if (Name.IsEmpty() || Requested.IsEmpty())
+			{
+				UE_LOG(LogOsdsEnvironmentSubsystem, Warning, TEXT("Malformed -OsdsPerfCmds entry '%s'. Expected a CVar name followed by its value."), *Entry);
+				continue;
+			}
+
+			IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(*Name);
+			if (!Var)
+			{
+				UE_LOG(LogOsdsEnvironmentSubsystem, Warning, TEXT("-OsdsPerfCmds: not applied %s (requested '%s', unknown CVar)"), *Name, *Requested);
+				continue;
+			}
+			if (Var->TestFlags(ECVF_ReadOnly))
+			{
+				UE_LOG(LogOsdsEnvironmentSubsystem, Warning, TEXT("-OsdsPerfCmds: not applied %s (requested '%s', effective '%s', read-only)"),
+					*Name, *Requested, *Var->GetString());
+				continue;
+			}
+
+			Var->Set(*Requested, ECVF_SetByConsole);
+			const FString Effective = Var->GetString();
+			const bool bMatches = Effective.Equals(Requested, ESearchCase::CaseSensitive) || (Effective.IsNumeric() && Requested.IsNumeric() &&
+				FCString::Atod(*Effective) == FCString::Atod(*Requested));
+			if (bMatches && (Var->GetFlags() & ECVF_SetByMask) == ECVF_SetByConsole)
+			{
+				UE_LOG(LogOsdsEnvironmentSubsystem, Display, TEXT("-OsdsPerfCmds: applied %s (requested '%s', effective '%s')"),
+					*Name, *Requested, *Effective);
+			}
+			else
+			{
+				UE_LOG(LogOsdsEnvironmentSubsystem, Warning, TEXT("-OsdsPerfCmds: not applied %s (requested '%s', effective '%s')"),
+					*Name, *Requested, *Effective);
+			}
+		}
+	}
+#endif
+
 	void ApplyGraphicsFromCommandLine()
 	{
 		// Once per process: the command line's preset, else the auto-pick for this GPU.
@@ -140,6 +209,9 @@ namespace
 			return;
 		}
 		FOsdsGraphics::Apply(Preset);
+#if !UE_BUILD_SHIPPING
+		ApplyPerfOverrides(FCommandLine::Get());
+#endif
 	}
 
 	FAutoConsoleCommandWithWorldAndArgs GTimeCommand(
@@ -335,3 +407,28 @@ void UOsdsEnvironmentSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 		Lab = InWorld.SpawnActor<AOsdsLightingLab>(AOsdsLightingLab::StaticClass(), FTransform::Identity, Params);
 	}
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPerfOverridesTest, "OSDS.Environment.Graphics.PerfOverrides",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext |
+	EAutomationTestFlags::CommandletContext | EAutomationTestFlags::EngineFilter)
+
+bool FOsdsPerfOverridesTest::RunTest(const FString&)
+{
+	IConsoleManager& Console = IConsoleManager::Get();
+	IConsoleVariable* First = Console.RegisterConsoleVariable(TEXT("osds.Test.PerfOverrideFirst"), 0, TEXT("Diagnostic test"));
+	IConsoleVariable* Second = Console.RegisterConsoleVariable(TEXT("osds.Test.PerfOverrideSecond"), 0, TEXT("Diagnostic test"));
+
+	AddExpectedMessage(TEXT("Malformed -OsdsPerfCmds"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1);
+	ApplyPerfOverrides(TEXT("-OsdsPerfCmds=osds.Test.PerfOverrideFirst 1"));
+	TestEqual(TEXT("a value outside the quotes leaves the CVar untouched"), First->GetInt(), 0);
+
+	ApplyPerfOverrides(TEXT("-OsdsGraphics=ultra -OsdsPerfCmds=\"osds.Test.PerfOverrideFirst 1; osds.Test.PerfOverrideSecond 5\" -game"));
+	TestEqual(TEXT("first quoted override reaches the CVar"), First->GetInt(), 1);
+	TestEqual(TEXT("second quoted override reaches the CVar"), Second->GetInt(), 5);
+
+	Console.UnregisterConsoleObject(Second, false);
+	Console.UnregisterConsoleObject(First, false);
+	return true;
+}
+#endif
