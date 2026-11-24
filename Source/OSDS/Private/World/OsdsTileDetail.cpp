@@ -101,9 +101,11 @@ namespace
 	bool FootprintMetres(const FOsdsBuildingRow& Row, double Side, TArray<FVector2d>& Ring, double& Area)
 	{
 		Ring.Reset();
+		// The helper assigns the whole footprint to its centre tile. Keep walls at their mapped
+		// positions across tile edges, where clamping could create a facade across a road.
 		for (const FVector2d& U : Row.Ring)
 		{
-			const FVector2d P(FMath::Clamp(U.X, 0.0, 1.0) * Side, FMath::Clamp(U.Y, 0.0, 1.0) * Side);
+			const FVector2d P = U * Side;
 			if (Ring.Num() == 0 || FVector2d::Distance(Ring.Last(), P) > 0.05) Ring.Add(P);
 		}
 		if (Ring.Num() > 2 && FVector2d::Distance(Ring[0], Ring.Last()) < 0.05) Ring.Pop();
