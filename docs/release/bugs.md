@@ -88,3 +88,9 @@ Run `scripts\preflight.ps1` on 841633c: `Saved\Preflight\20261113-001655\report.
 | CR12 | Benches step the game at 1/60 s; drive robot drives no C8 or Mustang | Robot: FIXED, `scripts\drive-robot.ps1` now drives nb2001, nb2001_lowered, mustang65 and meridian_z. Benches: CONFIRMED in part: Chaos steps at 1/360 s, but the game frame is fixed at 1/60 s, so frame-rate-dependent game-thread code is not tested by the benches. | physics | robot fixed (release); the bench game-frame step is open (physics) |
 | Q21-1 | Camaro spins on the Mackinac Bridge at full throttle (QA 2.1, rand-bridge-5) | CONFIRMED by the robot: rear slip 65 deg, 17 s off the road; the Mini and the Miata passed the same run. No traction or stability control, as the real 1987 car. | cars | open for 2.2 (throttle model, rear grip check) |
 | Q21-2 | Jolt at a tile border (QA 2.1, rand-suburb-3, Mini) | CONFIRMED: one border jolt; the known tile-seam issue. | world | open |
+
+## Found in the OSDS 3.0 Windows baseline (2026-11-24, 83fed1a)
+
+| # | Bug | Run and evidence | Owner | Status |
+|---|---|---|---|---|
+| Q1 | A vertical collision face cuts across Martinsville near a tile seam | `track-martinsville` with `nb2001_lowered` at Ultra. The robot stopped after 347 m without a lap. Step replay reproduced 67.1 → 27.6 km/h near 337.4 m. Chaos trace `ChaosVD-OSDS-Game-20261124_075001575.utrace`, solver 1 frame 17658, records a contact at Y=490.701 m with tile mesh face 182837. The contact normal points across the seam. Visible evidence is in `20261124-073744-83fed1a-preflight`. | World and tracks | Open (P1). Resolve the face to its generator, add a regression with the two tile inputs, and complete a visible lap after the fix. |
