@@ -274,9 +274,11 @@ int32 AOsdsRegionalTerrain::RejectHeightOutliers(TArray<FVector>& PositionsCm)
 	return Changed;
 }
 
-FString AOsdsRegionalTerrain::MaterialPath()
+FString AOsdsRegionalTerrain::MaterialPath(bool bGeometryAperture)
 {
-	return TEXT("/Game/World/Materials/M_OsdsLandscape.M_OsdsLandscape");
+	return bGeometryAperture
+		? TEXT("/Game/World/Materials/M_OsdsLandscapeAperture.M_OsdsLandscapeAperture")
+		: TEXT("/Game/World/Materials/M_OsdsLandscape.M_OsdsLandscape");
 }
 
 UMaterial* AOsdsRegionalTerrain::BuildMaterial(UObject* Outer, FName Name, EObjectFlags Flags, bool bGeometryAperture)
@@ -435,9 +437,7 @@ AOsdsRegionalTerrain::AOsdsRegionalTerrain()
 	if (!IsTemplate() && FCommandLine::IsInitialized())
 	{
 		const TCHAR* Cmd = FCommandLine::Get();
-#if WITH_EDITOR
-		bGeometryAperture = FParse::Param(Cmd, TEXT("OsdsLandscapeGeometryAperture"));
-#endif
+		bGeometryAperture = !FParse::Param(Cmd, TEXT("OsdsLandscapeMaskedFallback"));
 		if (FParse::Param(Cmd, TEXT("OsdsLandscapeNoRayTracing"))) Mesh->SetVisibleInRayTracing(false);
 	}
 #endif
@@ -457,6 +457,25 @@ void AOsdsRegionalTerrain::EndPlay(const EEndPlayReason::Type Reason)
 
 void AOsdsRegionalTerrain::StartJob(const FIntPoint& Region)
 {
+#if !WITH_EDITOR
+	if (!BaseMaterial)
+	{
+		BaseMaterial = LoadObject<UMaterialInterface>(nullptr, *MaterialPath(bGeometryAperture), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (!BaseMaterial && bGeometryAperture)
+		{
+			// Select the matching mesh before starting the worker.
+			UE_LOG(LogOsdsLandscape, Warning, TEXT("Cooked landscape aperture material unavailable; using the masked terrain"));
+			bGeometryAperture = false;
+			BaseMaterial = LoadObject<UMaterialInterface>(nullptr, *MaterialPath(), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		}
+		if (!BaseMaterial)
+		{
+			Failed = Region;
+			RetryAt = FPlatformTime::Seconds() + 300.0;
+			return;
+		}
+	}
+#endif
 	const FOsdsAtlasConfig Config = FOsdsAtlasConfig::ResolveDefault();
 	if (!Config.IsConfigured())
 	{
@@ -586,17 +605,15 @@ void AOsdsRegionalTerrain::StartJob(const FIntPoint& Region)
 
 void AOsdsRegionalTerrain::Install(FJob& Done)
 {
+#if WITH_EDITOR
 	if (!BaseMaterial)
 	{
-#if WITH_EDITOR
 		if (FApp::CanEverRender())
 		{
 			BaseMaterial = BuildMaterial(this, TEXT("M_OsdsLandscape"), RF_Transient, bGeometryAperture);
 		}
-#else
-		BaseMaterial = LoadObject<UMaterialInterface>(nullptr, *MaterialPath(), nullptr, LOAD_NoWarn | LOAD_Quiet);
-#endif
 	}
+#endif
 	TArray<FVector2D> UV;
 	UV.SetNumUninitialized(Done.Positions.Num());
 	for (int32 i = 0; i < Done.Positions.Num(); ++i)

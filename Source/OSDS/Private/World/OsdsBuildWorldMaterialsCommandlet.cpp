@@ -145,6 +145,8 @@ int32 UOsdsBuildWorldMaterialsCommandlet::Main(const FString& Params)
 	// The land to the horizon (World/OsdsRegionalTerrain).
 	SaveCopy(AOsdsRegionalTerrain::BuildMaterial(GetTransientPackage(), TEXT("M_OsdsLandscapeBuild"), RF_Transient),
 		FPackageName::ObjectPathToPackageName(AOsdsRegionalTerrain::MaterialPath()));
+	SaveCopy(AOsdsRegionalTerrain::BuildMaterial(GetTransientPackage(), TEXT("M_OsdsLandscapeApertureBuild"), RF_Transient, true),
+		FPackageName::ObjectPathToPackageName(AOsdsRegionalTerrain::MaterialPath(true)));
 	// Trees anywhere (World/OsdsTrees).
 	SaveCopy(AOsdsTrees::BuildLeafMaterial(GetTransientPackage(), TEXT("M_OsdsTreeLeafBuild"), RF_Transient),
 		FPackageName::ObjectPathToPackageName(AOsdsTrees::LeafMaterialPath()));

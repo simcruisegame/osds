@@ -44,7 +44,7 @@ public:
 
 	/** The material (built from code in editor builds; saved by the OsdsBuildWorldMaterials commandlet for packaged ones). */
 	static UMaterial* BuildMaterial(UObject* Outer, FName Name, EObjectFlags Flags, bool bGeometryAperture = false);
-	static FString MaterialPath();
+	static FString MaterialPath(bool bGeometryAperture = false);
 
 	/** Radius of the helper's landscape (RegionalTerrain.gd RADIUS_M). */
 	static constexpr double RadiusM = 45000.0;
@@ -82,7 +82,7 @@ private:
 	TArray<FVector> ApertureNormals;
 	TArray<int32> ApertureIndices;
 	TArray<FIntPoint> ApertureTiles;
-	bool bGeometryAperture = false;
+	bool bGeometryAperture = true;
 	bool bApertureInstalled = false;
 
 	UPROPERTY(Transient)
