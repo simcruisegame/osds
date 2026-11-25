@@ -1356,20 +1356,14 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 	Ribbons = MoveTemp(Sorted);
 	struct FJoinColumns { TArray<FVector2d> XY[5]; };
 	TMap<int32, FJoinColumns> JoinColumns;
-	auto JoinHeight = [&](const FVector2d& P, const FOsdsRoadHit& Hit)
+	auto JoinHeight = [&](const FVector2d& P, const FOsdsRoadHit& Hit) -> TOptional<double>
 	{
 		if (Hit.Ribbon < 0) return Hit.Height;
 		const FOsdsRibbon& Target = Ribbons[Hit.Ribbon];
 		FJoinColumns& Columns = JoinColumns.FindOrAdd(Hit.Ribbon);
 		if (Columns.XY[0].IsEmpty())
 		{
-			TArray<FVector2d> Tangents;
-			for (const FOsdsRibbonStation& St : Target.St) Tangents.Add(St.T);
-			for (int32 Col = 0; Col < 5; ++Col)
-			{
-				for (const FOsdsRibbonStation& St : Target.St) Columns.XY[Col].Add(St.C + St.R * (FOsdsRibbonStation::ColumnOffset(Col) * St.HalfW));
-				if (Col != 2) OsdsTileBuilder::UnfoldLine(Columns.XY[Col], Tangents);
-			}
+			BuildRibbonColumns(Target, Columns.XY);
 		}
 		// Match the two planar triangles emitted for each strip quad. Interpolating the
 		// profile along and then across the road can put the joining asphalt above the mesh.
@@ -1399,7 +1393,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 				Sample(A, C, D);
 			}
 		}
-		return Height == TNumericLimits<double>::Lowest() ? Hit.Height : Height;
+		return Height == TNumericLimits<double>::Lowest() ? TOptional<double>() : TOptional<double>(Height);
 	};
 
 	for (int32 r = 0; r < Ribbons.Num(); ++r)
@@ -1475,20 +1469,25 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 			TArray<double> Snap[5], Cap[5];
 			TArray<bool> Snapped[5], Capped[5];
 			for (int32 c = 0; c < 5; ++c) { Snap[c].Init(0.0, N); Snapped[c].Init(false, N); Cap[c].Init(0.0, N); Capped[c].Init(false, N); }
+			TArray<FVector2d> JoiningColumns[5];
+			BuildRibbonColumns(Ribbon, JoiningColumns);
 			for (int32 i = 0; i < N; ++i)
 			{
 				const FOsdsRibbonStation& St = Ribbon.St[i];
 				double Sum = 0.0; int32 Num = 0;
 				for (int32 c = 0; c < 5; ++c)
 				{
-					const FVector2d P = St.C + St.R * (FOsdsRibbonStation::ColumnOffset(c) * St.HalfW);
+					const FVector2d P = JoiningColumns[c][i];
 					FOsdsRoadHit Hit;
-					if (FindCarriageway(P, Hit, r, 0.0, MIN_int32, St.Column(c), JoinLevelM, St.bBridge ? JoinLevelM : JoinDeckLevelM))
+					const double DeckLimit = St.bBridge ? JoinLevelM : JoinDeckLevelM;
+					auto HeightAt = [&](const FOsdsRoadHit& Candidate) { return JoinHeight(P, Candidate); };
+					if (FindCarriagewayAtHeight(P, Hit, r, 0.0, MIN_int32, St.Column(c), JoinLevelM, DeckLimit, HeightAt))
 					{
-						Snap[c][i] = JoinHeight(P, Hit); Snapped[c][i] = true;
-						Sum += Snap[c][i] - St.Column(c); ++Num;
+						Snap[c][i] = Hit.Height; Snapped[c][i] = true;
+						Sum += Hit.Height - St.Column(c); ++Num;
 					}
-					else if (FindCarriageway(P, Hit, r, JoinEdgeMarginM, MIN_int32, St.Column(c), JoinLevelM, St.bBridge ? JoinLevelM : JoinDeckLevelM))
+					else if (FindCarriagewayAtHeight(P, Hit, r, JoinEdgeMarginM, MIN_int32, St.Column(c), JoinLevelM, DeckLimit,
+						[&](const FOsdsRoadHit& Candidate) { return TOptional<double>(JoinHeight(P, Candidate).Get(Candidate.Height)); }))
 					{
 						// Just outside the other carriageway: never above its edge, so this
 						// ribbon's quads cannot stand proud of the road it runs into.
@@ -1641,6 +1640,22 @@ void FOsdsRoadNetwork::AddToBins(int32 RibbonIndex)
 	}
 }
 
+void FOsdsRoadNetwork::BuildRibbonColumns(const FOsdsRibbon& Ribbon, TArray<FVector2d> (&Columns)[5])
+{
+	TArray<FVector2d> Tangents;
+	Tangents.Reserve(Ribbon.St.Num());
+	for (const FOsdsRibbonStation& St : Ribbon.St) Tangents.Add(St.T);
+	for (int32 Col = 0; Col < 5; ++Col)
+	{
+		Columns[Col].Reset(Ribbon.St.Num());
+		for (const FOsdsRibbonStation& St : Ribbon.St)
+		{
+			Columns[Col].Add(St.C + St.R * (FOsdsRibbonStation::ColumnOffset(Col) * St.HalfW));
+		}
+		if (Col != 2) OsdsTileBuilder::UnfoldLine(Columns[Col], Tangents);
+	}
+}
+
 FOsdsRoadHit FOsdsRoadNetwork::Project(int32 RibbonIndex, int32 I, const FVector2d& P) const
 {
 	const FOsdsRibbon& Ribbon = Ribbons[RibbonIndex];
@@ -1745,6 +1760,13 @@ bool FOsdsRoadNetwork::DeckUndersideAt(int32 RibbonIndex, int32 I) const
 bool FOsdsRoadNetwork::FindCarriageway(const FVector2d& P, FOsdsRoadHit& OutHit, int32 ExcludeRibbon, double Margin, int32 MinRank,
 	double NearZ, double MaxDz, double MaxDzToDeck) const
 {
+	return FindCarriagewayAtHeight(P, OutHit, ExcludeRibbon, Margin, MinRank, NearZ, MaxDz, MaxDzToDeck,
+		[](const FOsdsRoadHit& Hit) { return TOptional<double>(Hit.Height); });
+}
+
+bool FOsdsRoadNetwork::FindCarriagewayAtHeight(const FVector2d& P, FOsdsRoadHit& OutHit, int32 ExcludeRibbon, double Margin, int32 MinRank,
+	double NearZ, double MaxDz, double MaxDzToDeck, TFunctionRef<TOptional<double>(const FOsdsRoadHit&)> HeightAt) const
+{
 	bool bFound = false;
 	const bool bLevel = FMath::IsFinite(NearZ) && FMath::IsFinite(MaxDz);
 	for (int32 i = 0; i < Pads.Num(); ++i)
@@ -1769,7 +1791,7 @@ bool FOsdsRoadNetwork::FindCarriageway(const FVector2d& P, FOsdsRoadHit& OutHit,
 		if (Seg.Key == ExcludeRibbon) continue;
 		const FOsdsRibbon& Ribbon = Ribbons[Seg.Key];
 		if (Ribbon.Rank < MinRank) continue;
-		const FOsdsRoadHit Hit = Project(Seg.Key, Seg.Value, P);
+		FOsdsRoadHit Hit = Project(Seg.Key, Seg.Value, P);
 		const bool bFirst = Seg.Value == 0;
 		const bool bLast = Seg.Value + 2 == Ribbon.St.Num();
 		// Clamped projections beyond an interior station are covered by the neighbouring segment;
@@ -1777,6 +1799,9 @@ bool FOsdsRoadNetwork::FindCarriageway(const FVector2d& P, FOsdsRoadHit& OutHit,
 		const double AlongTolerance = ((bFirst && Hit.T <= 0.0) || (bLast && Hit.T >= 1.0)) ? 0.01 : 1.2;
 		if (FMath::Abs(Hit.Along) > AlongTolerance) continue;
 		if (FMath::Abs(Hit.Lateral) > Hit.HalfW + Margin) continue;
+		const TOptional<double> Height = HeightAt(Hit);
+		if (!Height.IsSet()) continue;
+		Hit.Height = Height.GetValue();
 		if (bLevel && FMath::Abs(Hit.Height - NearZ) > (Ribbon.St.IsValidIndex(Hit.Station) && Ribbon.St[Hit.Station].bBridge ? FMath::Min(MaxDz, MaxDzToDeck) : MaxDz)) continue;
 		if (!bFound || Hit.Height > OutHit.Height)
 		{

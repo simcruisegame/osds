@@ -269,6 +269,8 @@ public:
 
 	/** Project P onto segment (Ribbon, I..I+1). */
 	FOsdsRoadHit Project(int32 RibbonIndex, int32 I, const FVector2d& P) const;
+	/** Five carriageway columns, with folded offset points corrected before triangulation. */
+	static void BuildRibbonColumns(const FOsdsRibbon& Ribbon, TArray<FVector2d> (&Columns)[5]);
 
 	/** Outer lateral extent (from the centre) and height of a ribbon side's last surface point at station i. */
 	void OuterEdge(int32 RibbonIndex, int32 I, int32 Side, double& OutLateral, double& OutHeight) const;
@@ -284,6 +286,8 @@ public:
 	static bool IsMajorClass(const FString& Class);
 
 private:
+	bool FindCarriagewayAtHeight(const FVector2d& P, FOsdsRoadHit& OutHit, int32 ExcludeRibbon, double Margin, int32 MinRank,
+		double NearZ, double MaxDz, double MaxDzToDeck, TFunctionRef<TOptional<double>(const FOsdsRoadHit&)> HeightAt) const;
 	static constexpr double BinM = 16.0;
 	TMap<FIntPoint, TArray<TPair<int32, int32>>> Bins; // (ribbon, segment start)
 	void AddToBins(int32 RibbonIndex);

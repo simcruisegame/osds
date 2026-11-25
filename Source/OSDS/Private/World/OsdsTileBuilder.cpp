@@ -947,16 +947,9 @@ namespace OsdsTileBuilder
 			const FOsdsRibbon& Ribbon = Roads.Ribbons[r];
 			const int32 NS = Ribbon.St.Num();
 			if (NS < 2) continue;
-			TArray<FVector2d> Tangents;
-			for (const FOsdsRibbonStation& St : Ribbon.St) Tangents.Add(St.T);
-
 			// Carriageway: five columns across (edges, quarter points, centre).
 			TArray<FVector2d> Cols[5];
-			for (int32 c = 0; c < 5; ++c)
-			{
-				for (const FOsdsRibbonStation& St : Ribbon.St) Cols[c].Add(St.C + St.R * (FOsdsRibbonStation::ColumnOffset(c) * St.HalfW));
-				if (c != 2) Unfold(Cols[c], Tangents);
-			}
+			FOsdsRoadNetwork::BuildRibbonColumns(Ribbon, Cols);
 			TArray<TArray<FVector>> Rows;
 			Rows.SetNum(NS);
 			for (int32 i = 0; i < NS; ++i)
