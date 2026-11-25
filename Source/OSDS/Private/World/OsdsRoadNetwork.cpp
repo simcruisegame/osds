@@ -3,6 +3,7 @@
 #include "World/OsdsRoadNetwork.h"
 
 #include "World/OsdsGeo.h"
+#include "World/OsdsTileBuilder.h"
 #include "World/OsdsTileData.h"
 #include "World/OsdsTracks.h"
 
@@ -1353,6 +1354,53 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 	Sorted.Reserve(Ribbons.Num());
 	for (int32 r : Order) Sorted.Add(MoveTemp(Ribbons[r]));
 	Ribbons = MoveTemp(Sorted);
+	struct FJoinColumns { TArray<FVector2d> XY[5]; };
+	TMap<int32, FJoinColumns> JoinColumns;
+	auto JoinHeight = [&](const FVector2d& P, const FOsdsRoadHit& Hit)
+	{
+		if (Hit.Ribbon < 0) return Hit.Height;
+		const FOsdsRibbon& Target = Ribbons[Hit.Ribbon];
+		FJoinColumns& Columns = JoinColumns.FindOrAdd(Hit.Ribbon);
+		if (Columns.XY[0].IsEmpty())
+		{
+			TArray<FVector2d> Tangents;
+			for (const FOsdsRibbonStation& St : Target.St) Tangents.Add(St.T);
+			for (int32 Col = 0; Col < 5; ++Col)
+			{
+				for (const FOsdsRibbonStation& St : Target.St) Columns.XY[Col].Add(St.C + St.R * (FOsdsRibbonStation::ColumnOffset(Col) * St.HalfW));
+				if (Col != 2) OsdsTileBuilder::UnfoldLine(Columns.XY[Col], Tangents);
+			}
+		}
+		// Match the two planar triangles emitted for each strip quad. Interpolating the
+		// profile along and then across the road can put the joining asphalt above the mesh.
+		double Height = TNumericLimits<double>::Lowest();
+		auto Sample = [&](const FVector& A, const FVector& B, const FVector& C)
+		{
+			const FVector2d AB(B.X - A.X, B.Y - A.Y), AC(C.X - A.X, C.Y - A.Y), AP(P.X - A.X, P.Y - A.Y);
+			const double Det = FVector2d::CrossProduct(AB, AC);
+			if (FMath::IsNearlyZero(Det, 1e-10)) return;
+			const double WB = FVector2d::CrossProduct(AP, AC) / Det;
+			const double WC = FVector2d::CrossProduct(AB, AP) / Det;
+			if (WB < -1e-7 || WC < -1e-7 || WB + WC > 1.0 + 1e-7) return;
+			Height = FMath::Max(Height, A.Z + (B.Z - A.Z) * WB + (C.Z - A.Z) * WC);
+		};
+		auto Vertex = [&](int32 Station, int32 Col)
+		{
+			const FVector2d XY = Columns.XY[Col][Station];
+			return FVector(XY.X, XY.Y, Target.St[Station].Column(Col));
+		};
+		for (int32 Station = FMath::Max(0, Hit.Station - 1); Station <= FMath::Min(Hit.Station + 1, Target.St.Num() - 2); ++Station)
+		{
+			for (int32 Col = 0; Col < 4; ++Col)
+			{
+				const FVector A = Vertex(Station, Col), B = Vertex(Station + 1, Col);
+				const FVector C = Vertex(Station + 1, Col + 1), D = Vertex(Station, Col + 1);
+				Sample(A, B, C);
+				Sample(A, C, D);
+			}
+		}
+		return Height == TNumericLimits<double>::Lowest() ? Hit.Height : Height;
+	};
 
 	for (int32 r = 0; r < Ribbons.Num(); ++r)
 	{
@@ -1437,8 +1485,8 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 					FOsdsRoadHit Hit;
 					if (FindCarriageway(P, Hit, r, 0.0, MIN_int32, St.Column(c), JoinLevelM, St.bBridge ? JoinLevelM : JoinDeckLevelM))
 					{
-						Snap[c][i] = Hit.Height; Snapped[c][i] = true;
-						Sum += Hit.Height - St.Column(c); ++Num;
+						Snap[c][i] = JoinHeight(P, Hit); Snapped[c][i] = true;
+						Sum += Snap[c][i] - St.Column(c); ++Num;
 					}
 					else if (FindCarriageway(P, Hit, r, JoinEdgeMarginM, MIN_int32, St.Column(c), JoinLevelM, St.bBridge ? JoinLevelM : JoinDeckLevelM))
 					{
