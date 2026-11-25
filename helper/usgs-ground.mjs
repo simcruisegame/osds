@@ -38,7 +38,6 @@ function lasting(message){const e=Error(message);e.lasting=true;return e}
 async function patch(file,bounds,cache,read,budget){
  const url=ROOT+'/'+file+'/USGS_13_'+file+'.tif';
  const missing=path.join(cache,'usgs-dem-miss-'+file);
- if(Date.now()-(fs.statSync(missing,{throwIfNoEntry:false})?.mtimeMs??0)<7*DAY)throw lasting('No USGS elevation product');
  // The current product can be replaced in place. Keep its ETag together with
  // the header in one atomic cache entry, and pin all subsequent Range reads.
  let tagged;
@@ -97,29 +96,28 @@ export async function measuredGround(X,Y,cache,read){
  if(bottom>73||top< -15)return null;
  if(BUNDLED.some(([x0,y0,x1,y1])=>X-apron>=x0&&X+1+apron<=x1&&Y-apron>=y0&&Y+1+apron<=y1))return null;
  const budget={bytes:0,ranges:0},maps=new Map();
- try{
-  for(let west=Math.floor(left);west<=Math.floor(right);west++){
-   for(let north=Math.ceil(bottom);north<=Math.ceil(top);north++){
-    const key=degree(west+.5,north-.5);
-    if(!products.has(key))continue;
-    const bounds=[Math.max(left,west),Math.max(bottom,north-1),Math.min(right,west+1),Math.min(top,north)];
+ for(let west=Math.floor(left);west<=Math.floor(right);west++){
+  for(let north=Math.ceil(bottom);north<=Math.ceil(top);north++){
+   const key=degree(west+.5,north-.5);
+   if(!products.has(key))continue;
+   const bounds=[Math.max(left,west),Math.max(bottom,north-1),Math.min(right,west+1),Math.min(top,north)];
+   try{
+    const missing=path.join(cache,'usgs-dem-miss-'+key);
+    if(Date.now()-(fs.statSync(missing,{throwIfNoEntry:false})?.mtimeMs??0)<7*DAY)return null;
     maps.set(key,await patch(key,bounds,cache,read,budget));
+   }catch(error){
+    // Missing or unreadable saved data will not improve after provider retries.
+    if(error instanceof OfflineCacheMiss)throw error;
+    if(process.env.OSDS_MAP_OFFLINE==='1')throw Error('Offline 3DEP data for '+key+': '+error.message,{cause:error});
+    // Reject transient failures to avoid a step beside neighbouring measured tiles.
+    if(error?.lasting)return null;
+    return {unavailable:true,reason:String(error?.message??error).slice(0,160)};
    }
   }
-  if(!maps.size)return null;
-  return {source:'USGS 3DEP 1/3 arc-second',products:[...maps.keys()],versions:Object.fromEntries([...maps].map(([id,f])=>[id,f.etag])),weight:authoredWeight,
-   sample:(x,y)=>{const lon=longitude(x),lat=latitude(y);return maps.get(degree(lon,lat))?.(lon,lat)??null;}};
- }catch(error){
-  // A partial offline cache is not an outage. Keep the miss visible instead
-  // of changing terrain sources after repeated tries.
-  if(error instanceof OfflineCacheMiss)throw error;
-  // Without 3DEP this tile would stand on the coarse Terrarium field while its
-  // neighbours use 3DEP: a step of decimetres at the shared edge (Bozeman MT,
-  // 0.39 m). A transient failure is reported so the caller rejects the tile
-  // and the game retries it; a lasting one keeps Terrarium for the whole tile.
-  if(error?.lasting)return null;
-  return {unavailable:true,reason:String(error?.message??error).slice(0,160)};
  }
+ if(!maps.size)return null;
+ return {source:'USGS 3DEP 1/3 arc-second',products:[...maps.keys()],versions:Object.fromEntries([...maps].map(([id,f])=>[id,f.etag])),weight:authoredWeight,
+  sample:(x,y)=>{const lon=longitude(x),lat=latitude(y);return maps.get(degree(lon,lat))?.(lon,lat)??null;}};
 }
 
 // The caller of measuredGround: a tile whose 3DEP read failed for a transient

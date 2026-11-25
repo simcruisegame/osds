@@ -1,4 +1,4 @@
-﻿#!/bin/sh
+#!/bin/sh
 # Run the map helper's offline tests and print a pass/fail table.
 #
 #   sh scripts/check-helper.sh

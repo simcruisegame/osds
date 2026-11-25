@@ -32,7 +32,19 @@ try {
  assert.equal(attempts,0);
  assert.deepEqual(fs.readdirSync(directory).sort(),['.source-state','expired']);
  assert.deepEqual(fs.readdirSync(path.join(directory,'.source-state')),[]);
- console.log('PASS offline atlas stale hit, cold miss and repeatable 3DEP miss');
+
+ fs.writeFileSync(path.join(directory,'usgs-dem-head-n37w122'),'bad cached header');
+ for(let i=0;i<=ELEVATION_TRIES;i++){
+  await assert.rejects(async()=>{
+   const measured=await measuredGround(10576,25653,directory,read);
+   elevationGate(directory,10576,25653,measured);
+  }, /Offline 3DEP data for n37w122: Invalid USGS product identity/);
+ }
+ assert.deepEqual(fs.readdirSync(path.join(directory,'.source-state')),[]);
+ fs.writeFileSync(path.join(directory,'usgs-dem-miss-n37w122'),'unavailable');
+ assert.equal(await measuredGround(10576,25653,directory,read),null);
+ assert.equal(attempts,0);
+ console.log('PASS offline atlas stale hit, cold miss, corrupt 3DEP data and confirmed source absence');
 } finally {
  fs.rmSync(directory,{recursive:true,force:true});
 }
