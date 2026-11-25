@@ -122,6 +122,8 @@ A plain `-game` launch drives the streamed world (see "Drive it" below). The wor
 
 `-OsdsWorld` streams the bundled Miami Beach tiles (no network). `-OsdsStart=lat,lon` starts elsewhere and needs the atlas helper (`tools/atlas.exe`, or Bun with `helper/atlas.mjs`; see `docs/building.md`). `-OsdsPreview=ocean,collins,aerial,top,seam,drop` adds a sun and sky when the map has none, writes those captures to `Saved/Screenshots/OSDS/` and quits; add `-ExecCmds="scalability 4"` for the highest settings.
 
+Set `OSDS_MAP_OFFLINE=1` in the process environment before starting the game or atlas helper to revisit a place using the atlas source cache. The helper uses saved inputs even after their online expiry. If a required input is missing, it reports the cache key. For a game run without live feeds, also pass `-OsdsNoLive`. Use the same `OSDS_MAP_CACHE` directory as the original drive if you used a custom cache.
+
 Every material is defined in code. The editor always builds them from the code; a cooked build loads saved copies instead. After changing a material, save them all again (exit code 0 when every one saved) and commit `Content/World/Materials`, `Content/Vehicles/Materials` and `Content/Vehicle/Materials`:
 
 ```powershell

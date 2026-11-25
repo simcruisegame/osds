@@ -57,9 +57,20 @@ async function acquireNetworkSlot(state, host) {
  }
  throw Error('Provider concurrency limit');
 }
+export class OfflineCacheMiss extends Error {
+ constructor(id){super('Offline cache miss: '+id);}
+}
+
 export function cacheReader(directory, onRequest, fetcher=fetch) {
  const state=path.join(directory,'.source-state');
  fs.mkdirSync(state,{recursive:true});
+ // A cache-only revisit keeps using saved source bytes after their online TTL.
+ // A missing entry must not start a download or enter the provider retry state.
+ if(process.env.OSDS_MAP_OFFLINE==='1')return async id=>{
+  const bytes=read(path.join(directory,id));
+  if(!bytes)throw new OfflineCacheMiss(id);
+  return bytes;
+ };
  return async function data(id,url,ttl,range=null,timeout=9000,byteLimit=null,options={}) {
   const file=path.join(directory,id);
   const lock=path.join(state,id+'.lock');
