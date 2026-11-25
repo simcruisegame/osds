@@ -468,6 +468,15 @@ void AOsdsWorldStreamer::Launch(const FOsdsTileJobTicket& Ticket)
 	});
 }
 
+void AOsdsWorldStreamer::GatherVisibleTerrainTiles(TArray<FIntPoint>& Out) const
+{
+	Out.Reset(Tiles.Num());
+	for (const auto& Pair : Tiles)
+	{
+		if (Pair.Value && Pair.Value->HasVisibleTerrain()) Out.Add(Pair.Key);
+	}
+}
+
 void AOsdsWorldStreamer::RemoveTile(const FIntPoint& Tile)
 {
 	TObjectPtr<AOsdsWorldTile> Actor;

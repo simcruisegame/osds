@@ -66,12 +66,15 @@ public:
 
 	/** Removes regional triangles inside the footprint of installed driving terrain. */
 	static void CutTileFootprint(const FBox2d& Footprint, TArray<FVector>& Positions, TArray<FVector>& Normals, TArray<int32>& Indices);
+	static void CutVisibleTileFootprints(TConstArrayView<FIntPoint> SortedTiles, const FIntPoint& RegionCentre, double TileSideCm,
+		TArray<FVector>& Positions, TArray<FVector>& Normals, TArray<int32>& Indices);
 
 private:
 	struct FJob;
 	void StartJob(const FIntPoint& Region);
 	void Install(FJob& Job);
 	void UpdateAperture(const FOsdsWorldFrame& Frame, const FIntPoint& FocusTile);
+	void SetTerrainVisibility(bool bVisible);
 
 	UPROPERTY(Transient)
 	TObjectPtr<UProceduralMeshComponent> Mesh;
@@ -82,6 +85,7 @@ private:
 	TArray<FVector> ApertureNormals;
 	TArray<int32> ApertureIndices;
 	TArray<FIntPoint> ApertureTiles;
+	TArray<FIntPoint> ApertureCandidates;
 	bool bGeometryAperture = true;
 	bool bApertureInstalled = false;
 

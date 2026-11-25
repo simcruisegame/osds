@@ -243,6 +243,7 @@ void AOsdsGameMode::BeginWorldDrive()
 		if (AOsdsRegionalTerrain* Land = World->SpawnActor<AOsdsRegionalTerrain>(AOsdsRegionalTerrain::StaticClass(), FTransform::Identity, Params))
 		{
 			Land->Streamer = Streamer;
+			Land->AddTickPrerequisiteActor(Streamer.Get());
 		}
 	}
 	// Trees anywhere, from the canopy height map (needs the helper; drawn runs only).

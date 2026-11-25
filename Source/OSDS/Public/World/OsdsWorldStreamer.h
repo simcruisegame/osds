@@ -44,6 +44,7 @@ public:
 	const FOsdsWorldFrame& GetFrame() const { return Frame; }
 	const FString& GetTitle() const { return Title; }
 	AOsdsWorldTile* GetTile(const FIntPoint& Tile) const;
+	void GatherVisibleTerrainTiles(TArray<FIntPoint>& Out) const;
 	int32 NumTiles() const { return Tiles.Num(); }
 	bool IsBusy() const;
 

@@ -59,6 +59,7 @@ public:
 	 * centre (terrain covers the whole tile), remembered once true.
 	 */
 	bool IsCollisionReady() const;
+	bool HasVisibleTerrain() const;
 
 	/**
 	 * Places up to Budget of the tile's waiting parked cars (game thread, a few a frame so

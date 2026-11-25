@@ -428,7 +428,6 @@ void AOsdsRegionalTerrain::CutTileFootprint(const FBox2d& Footprint, TArray<FVec
 AOsdsRegionalTerrain::AOsdsRegionalTerrain()
 {
 	PrimaryActorTick.bCanEverTick = true;
-	PrimaryActorTick.TickInterval = 0.25f;
 	Mesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Landscape"));
 	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Mesh->SetCastShadow(false);
@@ -694,51 +693,70 @@ void AOsdsRegionalTerrain::Install(FJob& Done)
 #endif
 }
 
+void AOsdsRegionalTerrain::CutVisibleTileFootprints(TConstArrayView<FIntPoint> SortedTiles, const FIntPoint& RegionCentre, double TileSideCm,
+	TArray<FVector>& Positions, TArray<FVector>& Normals, TArray<int32>& Indices)
+{
+	// Cut rectangles of adjoining tiles together. Keep uncovered cells between installed tiles.
+	TSet<FIntPoint> Remaining;
+	for (const FIntPoint& Id : SortedTiles) Remaining.Add(Id);
+	for (const FIntPoint& Id : SortedTiles)
+	{
+		if (!Remaining.Contains(Id)) continue;
+		int32 EndX = Id.X + 1;
+		while (Remaining.Contains(FIntPoint(EndX, Id.Y))) ++EndX;
+		int32 EndY = Id.Y + 1;
+		for (;; ++EndY)
+		{
+			bool bCompleteRow = true;
+			for (int32 X = Id.X; X < EndX && bCompleteRow; ++X)
+				bCompleteRow = Remaining.Contains(FIntPoint(X, EndY));
+			if (!bCompleteRow) break;
+		}
+		for (int32 Y = Id.Y; Y < EndY; ++Y)
+		for (int32 X = Id.X; X < EndX; ++X)
+			Remaining.Remove(FIntPoint(X, Y));
+		const FVector2d Min = FVector2d(Id - RegionCentre) * TileSideCm;
+		const FVector2d Max = FVector2d(FIntPoint(EndX, EndY) - RegionCentre) * TileSideCm;
+		CutTileFootprint(FBox2d(Min, Max), Positions, Normals, Indices);
+	}
+}
+
 void AOsdsRegionalTerrain::UpdateAperture(const FOsdsWorldFrame& Frame, const FIntPoint& FocusTile)
 {
-	TArray<FIntPoint> Ready;
-	Ready.Reserve(9);
-	for (int32 Y = -1; Y <= 1; ++Y)
-	for (int32 X = -1; X <= 1; ++X)
+	const FIntPoint RegionCentre = Shown * 8 + FIntPoint(4, 4);
+	const double Side = Frame.TileSizeCm();
+	const FBox2d Partition(FVector2d(-AperturePartitionCm), FVector2d(AperturePartitionCm));
+	TArray<FIntPoint>& Ready = ApertureCandidates;
+	Streamer->GatherVisibleTerrainTiles(Ready);
+	Ready.RemoveAll([&](const FIntPoint& Id)
 	{
-		const FIntPoint Id = FocusTile + FIntPoint(X, Y);
-		const AOsdsWorldTile* Tile = Streamer->GetTile(Id);
-		if (Tile && Tile->IsCollisionReady()) Ready.Add(Id);
-	}
+		const FVector2d Min = FVector2d(Id - RegionCentre) * Side;
+		return !Partition.Intersect(FBox2d(Min, Min + FVector2d(Side)));
+	});
+	Ready.Sort([](const FIntPoint& A, const FIntPoint& B) { return A.Y == B.Y ? A.X < B.X : A.Y < B.Y; });
 	if (bApertureInstalled && Ready == ApertureTiles) return;
 
 	const double Begin = FPlatformTime::Seconds();
-	const FIntPoint RegionCentre = Shown * 8 + FIntPoint(4, 4);
-	const double Side = Frame.TileSizeCm();
-	auto TileMin = [RegionCentre, Side](const FIntPoint& Id)
-	{
-		return FVector2d(Id.X - RegionCentre.X, Id.Y - RegionCentre.Y) * Side;
-	};
 	TArray<FVector> Positions = AperturePositions;
 	TArray<FVector> Normals = ApertureNormals;
 	TArray<int32> Indices = ApertureIndices;
-	if (Ready.Num() == 9)
-	{
-		const FVector2d Min = TileMin(FocusTile - FIntPoint(1, 1));
-		CutTileFootprint(FBox2d(Min, Min + FVector2d(Side * 3.0)), Positions, Normals, Indices);
-	}
-	else
-	{
-		for (const FIntPoint& Id : Ready)
-		{
-			const FVector2d Min = TileMin(Id);
-			CutTileFootprint(FBox2d(Min, Min + FVector2d(Side)), Positions, Normals, Indices);
-		}
-	}
+	CutVisibleTileFootprints(Ready, RegionCentre, Side, Positions, Normals, Indices);
 	const double ClipMs = (FPlatformTime::Seconds() - Begin) * 1000.0;
 	if (Indices.IsEmpty()) ApertureMesh->ClearMeshSection(0);
 	else ApertureMesh->CreateMeshSection(0, Positions, Indices, Normals, TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), false);
-	ApertureTiles = MoveTemp(Ready);
+	Swap(ApertureTiles, ApertureCandidates);
 	bApertureInstalled = true;
 	const IConsoleVariable* HardwareLumen = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Lumen.HardwareRayTracing"));
 	UE_LOG(LogOsdsLandscape, Display, TEXT("LANDSCAPE_APERTURE region=%d_%d focus=%d_%d ready_tiles=%d far_tris=%d local_tris=%d clip_ms=%.2f total_ms=%.2f far_rt=%d local_rt=%d hardware_lumen=%d"),
 		Shown.X, Shown.Y, FocusTile.X, FocusTile.Y, ApertureTiles.Num(), Triangles - ApertureIndices.Num() / 3, Indices.Num() / 3,
 		ClipMs, (FPlatformTime::Seconds() - Begin) * 1000.0, Mesh->bVisibleInRayTracing, ApertureMesh->bVisibleInRayTracing, HardwareLumen ? HardwareLumen->GetInt() : -1);
+}
+
+void AOsdsRegionalTerrain::SetTerrainVisibility(bool bVisible)
+{
+	// Propagating visibility dirties child render state even when the flags already match.
+	Mesh->SetVisibility(bVisible, false);
+	if (ApertureMesh) ApertureMesh->SetVisibility(bVisible, false);
 }
 
 void AOsdsRegionalTerrain::Tick(float DeltaSeconds)
@@ -749,7 +767,7 @@ void AOsdsRegionalTerrain::Tick(float DeltaSeconds)
 	const APawn* Car = Player ? Player->GetPawn() : nullptr;
 	if (!Stream || !Stream->GetFrame().IsValid())
 	{
-		Mesh->SetVisibility(false, true);
+		SetTerrainVisibility(false);
 		return;
 	}
 	const FOsdsWorldFrame& Frame = Stream->GetFrame();
@@ -759,7 +777,7 @@ void AOsdsRegionalTerrain::Tick(float DeltaSeconds)
 		SeenTitle = Stream->GetTitle();
 		Shown = FIntPoint(-1, -1);
 		Requested = FIntPoint(-1, -1);
-		Mesh->SetVisibility(false, true);
+		SetTerrainVisibility(false);
 	}
 	const double Now = FPlatformTime::Seconds();
 	if (Job.IsValid() && Job->bDone)
@@ -779,7 +797,7 @@ void AOsdsRegionalTerrain::Tick(float DeltaSeconds)
 	}
 	if (!Car)
 	{
-		Mesh->SetVisibility(false, true);
+		SetTerrainVisibility(false);
 		return;
 	}
 	const FIntPoint Tile = Frame.TileAtWorldCm(Car->GetActorLocation());
@@ -788,10 +806,11 @@ void AOsdsRegionalTerrain::Tick(float DeltaSeconds)
 	{
 		// The mesh's centre is the north-west corner of the region's middle tile.
 		const FVector Centre = Frame.TileOriginCm(Shown * 8 + FIntPoint(4, 4));
-		SetActorLocation(FVector(Centre.X, Centre.Y, 0.0));
+		const FVector Position(Centre.X, Centre.Y, 0.0);
+		if (GetActorLocation() != Position) SetActorLocation(Position);
 		const bool bNear = FVector::Dist2D(Centre, Car->GetActorLocation()) < LandscapeVisibilityRadiusCm;
 		if (bNear && ApertureMesh) UpdateAperture(Frame, Tile);
-		Mesh->SetVisibility(bNear, true);
+		SetTerrainVisibility(bNear);
 	}
 	if (Now >= NextSnowGround)
 	{

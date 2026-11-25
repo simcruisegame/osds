@@ -177,6 +177,38 @@ bool FOsdsLandscapeApertureTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsLandscapeStreamedFootprintTest, "OSDS.World.Landscape.StreamedFootprint", OsdsWorldTest::Flags)
+bool FOsdsLandscapeStreamedFootprintTest::RunTest(const FString& Parameters)
+{
+	const TArray<FVector> BasePositions = {{0, 0, 0}, {40, 0, 0}, {40, 20, 0}, {0, 20, 0}};
+	const TArray<int32> BaseIndices = {0, 1, 2, 0, 2, 3};
+	const FIntPoint RegionCentre(100, 100);
+	auto CheckFootprint = [&](const TArray<FIntPoint>& Tiles, double ExpectedArea)
+	{
+		TArray<FVector> Positions = BasePositions;
+		TArray<FVector> Normals;
+		Normals.Init(FVector::UpVector, Positions.Num());
+		TArray<int32> Indices = BaseIndices;
+		AOsdsRegionalTerrain::CutVisibleTileFootprints(Tiles, RegionCentre, 10.0, Positions, Normals, Indices);
+		double Area = 0.0;
+		for (int32 Index = 0; Index < Indices.Num(); Index += 3)
+		{
+			const FVector A = Positions[Indices[Index]], B = Positions[Indices[Index + 1]], C = Positions[Indices[Index + 2]];
+			Area += 0.5 * FVector::CrossProduct(B - A, C - A).Z;
+			const FVector Centroid = (A + B + C) / 3.0;
+			const FIntPoint Tile = RegionCentre + FIntPoint(FMath::FloorToInt(Centroid.X / 10.0), FMath::FloorToInt(Centroid.Y / 10.0));
+			TestFalse(TEXT("a visible driving tile is clear of regional terrain"), Tiles.Contains(Tile));
+		}
+		TestTrue(TEXT("regional terrain remains over the unloaded tiles"), FMath::IsNearlyEqual(Area, ExpectedArea));
+	};
+	CheckFootprint({{100, 100}}, 700.0);
+	// The streaming route installs two tiles ahead while the gap is still loading.
+	CheckFootprint({{100, 100}, {102, 100}, {102, 101}}, 500.0);
+	// Build again from the regional input after the first tile is evicted.
+	CheckFootprint({{102, 100}, {102, 101}}, 600.0);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTileMathTest, "OSDS.World.TileMath", OsdsWorldTest::Flags)
 bool FOsdsTileMathTest::RunTest(const FString& Parameters)
 {
