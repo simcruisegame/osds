@@ -540,6 +540,44 @@ bool FOsdsPresentationRigWholeWheelTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// The 2020 Porsche 911 Carrera S (992.1): one "Rims" node holds all four wheels, so they are cut by
+// geometry; the cabin is modelled (no textures), so the wheel turns on its column and the tachometer
+// and speedometer are drawn dials. No Porsche mark may remain (crest, lettering).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPresentationRigPorsche992Test, "OSDS.Presentation.Rig.Porsche992", Flags)
+bool FOsdsPresentationRigPorsche992Test::RunTest(const FString& Parameters)
+{
+	FLoaded L;
+	if (LoadAndRig(*this, TEXT("porsche992"), L))
+	{
+		CheckRig(*this, TEXT("porsche992"), L);
+		TestFalse(TEXT("porsche992 wheels are found by geometry (one Rims node)"), L.Rigged.bNamedWheels);
+		for (int32 W = 0; W < 4; ++W)
+		{
+			TestTrue(FString::Printf(TEXT("porsche992 wheel %d has triangles"), W), L.Rigged.Wheels[W].NumTriangles() > 100);
+		}
+		TestTrue(TEXT("porsche992 front hubs ahead of the rear"), L.Rigged.HubsCm[0].X > L.Rigged.HubsCm[2].X && L.Rigged.HubsCm[1].X > L.Rigged.HubsCm[3].X);
+		TestTrue(TEXT("porsche992 has a steering wheel part"), L.Rigged.bHasSteeringWheel && L.Rigged.SteeringWheel.NumTriangles() > 0);
+		const FOsdsRiggedCar::FDial* Tach = L.Rigged.Dials.FindByPredicate([&L](const FOsdsRiggedCar::FDial& Dial)
+		{
+			return L.Profile.Dials.IsValidIndex(Dial.Spec) && L.Profile.Dials[Dial.Spec].Quantity == TEXT("rpm");
+		});
+		if (TestNotNull(TEXT("porsche992 has a central tachometer"), Tach) && L.Rigged.bHasSteeringWheel)
+		{
+			const FVector Wheel = L.Rigged.SteeringWheel.PartToVehicle.GetLocation();
+			TestTrue(TEXT("the tachometer is directly ahead of the steering wheel"),
+				Tach->CentreCm.X > Wheel.X && Tach->CentreCm.X < Wheel.X + 30.0
+				&& FMath::Abs(Tach->CentreCm.Y - Wheel.Y) < 2.0);
+			TestTrue(TEXT("the tachometer faces the driver"), Tach->Normal.X < -0.95);
+		}
+		TestTrue(TEXT("porsche992 steering-wheel crest was removed"), L.Rigged.Log.ContainsByPredicate([](const FString& Line)
+		{
+			return Line.StartsWith(TEXT("badge 'crest plate on the steering-wheel hub':"))
+				&& !Line.EndsWith(TEXT(": 0 triangles removed"));
+		}));
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPresentationRolesTest, "OSDS.Presentation.Roles.Guess", Flags)
 bool FOsdsPresentationRolesTest::RunTest(const FString& Parameters)
 {
