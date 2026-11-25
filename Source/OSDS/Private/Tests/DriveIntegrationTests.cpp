@@ -181,6 +181,49 @@ bool FOsdsDriveShellControlTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsDriveStartTransformTest, "OSDS.Drive.StartTransform", OsdsDriveTest::Flags)
+bool FOsdsDriveStartTransformTest::RunTest(const FString&)
+{
+	FOsdsCarDefinition Car;
+	if (!OsdsLoadBenchCar(*this, TEXT("meridian_z"), Car))
+	{
+		return false;
+	}
+	FOsdsVehicleBenchWorld Bench(OsdsShippingFixedStepS, 0.5, false);
+	AOsdsVehicle* Vehicle = Bench.SpawnVehicle(Car, FVector3d(0.0, 0.0, 0.03), nullptr, true);
+	if (!TestNotNull(TEXT("the C8 vehicle"), Vehicle))
+	{
+		return false;
+	}
+
+	constexpr float Yaw = 129.9f;
+	const FVector Ground(9267.595, 29534.432, 1113.021);
+	const FVector Lifted = Ground + FVector(0.0, 0.0, 3.0);
+	const FRotator Heading(0.0, Yaw, 0.0);
+	const FVector Normal = FVector::UpVector.RotateAngleAxis(18.0, Heading.Vector());
+	const FTransform Banked = Vehicle->BodyTransformForGroundPose(Lifted, Yaw, Normal);
+	const double CentreCm = OsdsUnits::ToUnrealLength(Car.CollisionShapeCenterYM);
+
+	TestTrue(TEXT("the chassis stands normal to the 18-degree bank"), Banked.GetUnitAxis(EAxis::Z).Equals(Normal, 1e-6));
+	TestTrue(TEXT("the horizontal bank keeps the requested heading"), Banked.GetUnitAxis(EAxis::X).Equals(Heading.Vector(), 1e-6));
+	TestTrue(TEXT("banked body centre is offset above the lifted road point"),
+		Banked.GetLocation().Equals(Lifted + Normal * CentreCm, 1e-6));
+
+	const double ReachCm = OsdsUnits::ToUnrealLength(Car.MaximumSuspensionTravelM + Car.TireFreeRadiusM());
+	const FVector Mount(OsdsUnits::ToUnrealLength(Car.WheelbaseM * 0.5), OsdsUnits::ToUnrealLength(-Car.FrontTrackM * 0.5),
+		OsdsUnits::ToUnrealLength(Car.SuspensionMountHeightM - Car.CollisionShapeCenterYM));
+	const FVector Up = Banked.GetUnitAxis(EAxis::Z);
+	const double DownhillRayCm = FVector::DotProduct(Banked.TransformPosition(Mount) - Ground, Normal)
+		/ FVector::DotProduct(Up, Normal);
+	TestTrue(TEXT("the downhill tire can reach the bank at spawn"), DownhillRayCm > 0.0 && DownhillRayCm <= ReachCm);
+
+	const FTransform Flat = Vehicle->BodyTransformForGroundPose(Lifted, Yaw);
+	TestTrue(TEXT("flat start keeps the yaw-only rotation"), Flat.GetRotation().Equals(Heading.Quaternion(), 1e-6));
+	TestTrue(TEXT("flat start keeps its original height and position"),
+		Flat.GetLocation().Equals(Lifted + FVector::UpVector * CentreCm, 1e-6));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsDriveOceanDriveTest, "OSDS.Drive.OceanDrive", OsdsDriveTest::Flags)
 bool FOsdsDriveOceanDriveTest::RunTest(const FString& Parameters)
 {

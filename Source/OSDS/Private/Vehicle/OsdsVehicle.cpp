@@ -18,6 +18,7 @@
 #include "Gameplay/OsdsPlayerCameraManager.h"
 #include "Gameplay/OsdsPlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Math/RotationMatrix.h"
 #include "Presentation/OsdsLowBeamPattern.h"
 #include "HAL/IConsoleManager.h"
 
@@ -298,9 +299,17 @@ void AOsdsVehicle::ShiftUp() { VehicleMovement->ShiftUp(); }
 void AOsdsVehicle::ShiftDown() { VehicleMovement->ShiftDown(); }
 void AOsdsVehicle::ToggleManual() { VehicleMovement->ToggleManual(); }
 
-FTransform AOsdsVehicle::BodyTransformForGroundPose(const FVector& GroundLocation, float YawDeg) const
+FTransform AOsdsVehicle::BodyTransformForGroundPose(const FVector& GroundLocation, float YawDeg, const FVector& GroundNormal) const
 {
-	const FQuat Rotation(FRotator(0.0, YawDeg, 0.0));
+	const FRotator Heading(0.0, YawDeg, 0.0);
+	FQuat Rotation = Heading.Quaternion();
+	if (GroundNormal.Z > UE_DOUBLE_SMALL_NUMBER && !GroundNormal.Equals(FVector::UpVector))
+	{
+		// Keep the bearing in XY and lift the forward axis into the road plane.
+		FVector Forward = Heading.Vector();
+		Forward.Z = -FVector::DotProduct(Forward, GroundNormal) / GroundNormal.Z;
+		Rotation = FRotationMatrix::MakeFromXZ(Forward, GroundNormal).ToQuat();
+	}
 	const double BoxCentreCm = OsdsUnits::ToUnrealLength(VehicleMovement->GetCarDefinition().CollisionShapeCenterYM);
 	return FTransform(Rotation, GroundLocation + Rotation.RotateVector(FVector(0.0, 0.0, BoxCentreCm)));
 }
