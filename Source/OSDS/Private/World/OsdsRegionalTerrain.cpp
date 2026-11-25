@@ -11,6 +11,7 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialExpressionConstant.h"
 #include "Materials/MaterialExpressionCustom.h"
@@ -37,6 +38,19 @@ DEFINE_LOG_CATEGORY_STATIC(LogOsdsLandscape, Log, All);
 
 namespace
 {
+	constexpr double LandscapeVisibilityRadiusCm = 1200000.0;
+	// The ready ring can extend two zoom-16 tile widths past the car (under 1.3 km).
+	constexpr double AperturePartitionCm = LandscapeVisibilityRadiusCm + 200000.0;
+
+	FBox2d TriangleBounds(const FVector& A, const FVector& B, const FVector& C)
+	{
+		FBox2d Bounds(ForceInit);
+		Bounds += FVector2d(A.X, A.Y);
+		Bounds += FVector2d(B.X, B.Y);
+		Bounds += FVector2d(C.X, C.Y);
+		return Bounds;
+	}
+
 	const TCHAR* LandscapeColour = TEXT(R"HLSL(
 float2 uv = LP.xy / (2.0 * RadiusCm) + 0.5;
 float3 c = HasPhoto > 0.5 ? Texture2DSample(Photo, PhotoSampler, uv).rgb : float3(0.17, 0.16, 0.14);
@@ -188,6 +202,9 @@ struct AOsdsRegionalTerrain::FJob
 	TArray<FVector> Positions;
 	TArray<int32> Indices;
 	TArray<FVector> Normals;
+	TArray<FVector> AperturePositions, ApertureNormals;
+	TArray<int32> ApertureIndices;
+	int32 InputTriangles = 0;
 	TArray<FColor> Photo, Middle, Snow;
 	int32 PhotoW = 0, PhotoH = 0, MiddleW = 0, MiddleH = 0, SnowW = 0, SnowH = 0;
 	FString SnowDate;
@@ -262,20 +279,17 @@ FString AOsdsRegionalTerrain::MaterialPath()
 	return TEXT("/Game/World/Materials/M_OsdsLandscape.M_OsdsLandscape");
 }
 
-UMaterial* AOsdsRegionalTerrain::BuildMaterial(UObject* Outer, FName Name, EObjectFlags Flags)
+UMaterial* AOsdsRegionalTerrain::BuildMaterial(UObject* Outer, FName Name, EObjectFlags Flags, bool bGeometryAperture)
 {
 #if WITH_EDITOR
 	UTexture* DefaultTexture = LoadObject<UTexture>(nullptr, TEXT("/Engine/EngineResources/DefaultTexture.DefaultTexture"));
 	UMaterial* Material = NewObject<UMaterial>(Outer, Name, Flags);
 	Material->TwoSided = true;
-	Material->BlendMode = BLEND_Masked;
+	Material->BlendMode = bGeometryAperture ? BLEND_Opaque : BLEND_Masked;
 	Material->SetUsageByFlag(MATUSAGE_StaticLighting, false);
 
 	UMaterialExpressionLocalPosition* LP = AddExpression<UMaterialExpressionLocalPosition>(Material);
 	LP->IncludedOffsets = EPositionIncludedOffsets::ExcludeOffsets;
-	UMaterialExpressionWorldPosition* WP = AddExpression<UMaterialExpressionWorldPosition>(Material);
-	WP->WorldPositionShaderOffset = WPT_ExcludeAllShaderOffsets;
-	UMaterialExpressionCameraPositionWS* Cam = AddExpression<UMaterialExpressionCameraPositionWS>(Material);
 
 	auto TextureParam = [Material, DefaultTexture](const TCHAR* ParamName)
 	{
@@ -306,14 +320,6 @@ UMaterial* AOsdsRegionalTerrain::BuildMaterial(UObject* Outer, FName Name, EObje
 	AddInput(Colour, TEXT("GrassDry"), ScalarParam(TEXT("GrassDry"), 0.f));
 	AddInput(Colour, TEXT("FieldNoise"), TextureParam(TEXT("FieldNoise")));
 
-	UMaterialExpressionCustom* Offset = Custom(Material, LandscapeOffset, CMOT_Float3);
-	AddInput(Offset, TEXT("WP"), WP);
-	AddInput(Offset, TEXT("Cam"), Cam);
-
-	UMaterialExpressionCustom* Mask = Custom(Material, LandscapeMask, CMOT_Float1);
-	AddInput(Mask, TEXT("WP"), WP);
-	AddInput(Mask, TEXT("Cam"), Cam);
-
 	UMaterialExpressionConstant* Rough = AddExpression<UMaterialExpressionConstant>(Material);
 	Rough->R = 0.95f;
 	UMaterialExpressionConstant* Spec = AddExpression<UMaterialExpressionConstant>(Material);
@@ -322,8 +328,20 @@ UMaterial* AOsdsRegionalTerrain::BuildMaterial(UObject* Outer, FName Name, EObje
 	Material->GetEditorOnlyData()->BaseColor.Connect(0, Colour);
 	Material->GetEditorOnlyData()->Roughness.Connect(0, Rough);
 	Material->GetEditorOnlyData()->Specular.Connect(0, Spec);
-	Material->GetEditorOnlyData()->WorldPositionOffset.Connect(0, Offset);
-	Material->GetEditorOnlyData()->OpacityMask.Connect(0, Mask);
+	if (!bGeometryAperture)
+	{
+		UMaterialExpressionWorldPosition* WP = AddExpression<UMaterialExpressionWorldPosition>(Material);
+		WP->WorldPositionShaderOffset = WPT_ExcludeAllShaderOffsets;
+		UMaterialExpressionCameraPositionWS* Cam = AddExpression<UMaterialExpressionCameraPositionWS>(Material);
+		UMaterialExpressionCustom* Offset = Custom(Material, LandscapeOffset, CMOT_Float3);
+		AddInput(Offset, TEXT("WP"), WP);
+		AddInput(Offset, TEXT("Cam"), Cam);
+		UMaterialExpressionCustom* Mask = Custom(Material, LandscapeMask, CMOT_Float1);
+		AddInput(Mask, TEXT("WP"), WP);
+		AddInput(Mask, TEXT("Cam"), Cam);
+		Material->GetEditorOnlyData()->WorldPositionOffset.Connect(0, Offset);
+		Material->GetEditorOnlyData()->OpacityMask.Connect(0, Mask);
+	}
 	Material->PreEditChange(nullptr);
 	OsdsShaderSafety::PatchForRayTracing(Material);
 	Material->PostEditChange();
@@ -331,6 +349,78 @@ UMaterial* AOsdsRegionalTerrain::BuildMaterial(UObject* Outer, FName Name, EObje
 #else
 	return nullptr;
 #endif
+}
+
+void AOsdsRegionalTerrain::CutTileFootprint(const FBox2d& Footprint, TArray<FVector>& Positions, TArray<FVector>& Normals, TArray<int32>& Indices)
+{
+	struct FVertex { FVector Position; FVector Normal; };
+	using FPolygon = TArray<FVertex, TInlineAllocator<8>>;
+	struct FPlane { int32 Axis; double Coordinate; double Sign; };
+	const FPlane Planes[] = {
+		{0, Footprint.Min.X, 1.0}, {0, Footprint.Max.X, -1.0},
+		{1, Footprint.Min.Y, 1.0}, {1, Footprint.Max.Y, -1.0},
+	};
+	TArray<int32> CutIndices;
+	CutIndices.Reserve(Indices.Num());
+	for (int32 I = 0; I < Indices.Num(); I += 3)
+	{
+		const int32 IA = Indices[I], IB = Indices[I + 1], IC = Indices[I + 2];
+		const FBox2d Bounds = TriangleBounds(Positions[IA], Positions[IB], Positions[IC]);
+		if (Bounds.Max.X <= Footprint.Min.X || Bounds.Min.X >= Footprint.Max.X
+			|| Bounds.Max.Y <= Footprint.Min.Y || Bounds.Min.Y >= Footprint.Max.Y)
+		{
+			CutIndices.Append(Indices.GetData() + I, 3);
+			continue;
+		}
+		if (Footprint.IsInsideOrOn(Bounds.Min) && Footprint.IsInsideOrOn(Bounds.Max)) continue;
+
+		// Each plane emits the exterior portion. Only the remainder needs the next plane.
+		FPolygon Candidate = {{Positions[IA], Normals[IA]}, {Positions[IB], Normals[IB]}, {Positions[IC], Normals[IC]}};
+		for (const FPlane& Plane : Planes)
+		{
+			if (Candidate.IsEmpty()) break;
+			FPolygon Inside, Outside;
+			auto Distance = [&Plane](const FVertex& Vertex) { return (Vertex.Position[Plane.Axis] - Plane.Coordinate) * Plane.Sign; };
+			FVertex Prev = Candidate.Last();
+			double PrevDist = Distance(Prev);
+			for (const FVertex& Current : Candidate)
+			{
+				const double Dist = Distance(Current);
+				if ((PrevDist >= 0.0) != (Dist >= 0.0))
+				{
+					const double T = PrevDist / (PrevDist - Dist);
+					FVertex Split{FMath::Lerp(Prev.Position, Current.Position, T), FMath::Lerp(Prev.Normal, Current.Normal, T)};
+					Split.Position[Plane.Axis] = Plane.Coordinate;
+					Inside.Add(Split);
+					Outside.Add(Split);
+				}
+				(Dist >= 0.0 ? Inside : Outside).Add(Current);
+				Prev = Current;
+				PrevDist = Dist;
+			}
+			if (Outside.Num() >= 3)
+			{
+				const int32 Base = Positions.Num();
+				for (const FVertex& Vertex : Outside)
+				{
+					Positions.Add(Vertex.Position);
+					Normals.Add(Vertex.Normal.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector));
+				}
+				for (int32 J = 1; J + 1 < Outside.Num(); ++J)
+				{
+					const FVector Cross = FVector::CrossProduct(Positions[Base + J] - Positions[Base], Positions[Base + J + 1] - Positions[Base]);
+					if (FMath::Abs(Cross.Z) > UE_DOUBLE_SMALL_NUMBER)
+					{
+						CutIndices.Add(Base);
+						CutIndices.Add(Base + J);
+						CutIndices.Add(Base + J + 1);
+					}
+				}
+			}
+			Candidate = MoveTemp(Inside);
+		}
+	}
+	Indices = MoveTemp(CutIndices);
 }
 
 AOsdsRegionalTerrain::AOsdsRegionalTerrain()
@@ -342,9 +432,13 @@ AOsdsRegionalTerrain::AOsdsRegionalTerrain()
 	Mesh->SetCastShadow(false);
 #if !UE_BUILD_SHIPPING
 	// Compare the same visible terrain with and without its ray-tracing geometry.
-	if (!IsTemplate() && FCommandLine::IsInitialized() && FParse::Param(FCommandLine::Get(), TEXT("OsdsLandscapeNoRayTracing")))
+	if (!IsTemplate() && FCommandLine::IsInitialized())
 	{
-		Mesh->SetVisibleInRayTracing(false);
+		const TCHAR* Cmd = FCommandLine::Get();
+#if WITH_EDITOR
+		bGeometryAperture = FParse::Param(Cmd, TEXT("OsdsLandscapeGeometryAperture"));
+#endif
+		if (FParse::Param(Cmd, TEXT("OsdsLandscapeNoRayTracing"))) Mesh->SetVisibleInRayTracing(false);
 	}
 #endif
 	Mesh->bUseAsyncCooking = true;
@@ -374,7 +468,7 @@ void AOsdsRegionalTerrain::StartJob(const FIntPoint& Region)
 	TSharedPtr<FJob, ESPMode::ThreadSafe> NewJob = MakeShared<FJob, ESPMode::ThreadSafe>();
 	NewJob->Region = Region;
 	Job = NewJob;
-	Async(EAsyncExecution::ThreadPool, [NewJob, Config]()
+	Async(EAsyncExecution::ThreadPool, [NewJob, Config, bPhysicalAperture = bGeometryAperture]()
 	{
 		FJob& J = *NewJob;
 		FOsdsAtlasRequest Request;
@@ -402,6 +496,12 @@ void AOsdsRegionalTerrain::StartJob(const FIntPoint& Region)
 			return;
 		}
 		J.Outliers = RejectHeightOutliers(J.Positions);
+		J.InputTriangles = J.Indices.Num() / 3;
+		if (bPhysicalAperture)
+		{
+			// Twice Earth's radius in centimetres. Keep both render passes on the same surface.
+			for (FVector& P : J.Positions) P.Z -= (P.X * P.X + P.Y * P.Y) / 1274200000.0;
+		}
 		// Smooth normals from the faces round each vertex.
 		J.Normals.Init(FVector::ZeroVector, J.Positions.Num());
 		for (int32 i = 0; i + 2 < J.Indices.Num(); i += 3)
@@ -416,6 +516,35 @@ void AOsdsRegionalTerrain::StartJob(const FIntPoint& Region)
 			J.Normals[J.Indices[i + 2]] += N;
 		}
 		for (FVector& N : J.Normals) N = N.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+		if (bPhysicalAperture)
+		{
+			const FBox2d LocalBounds(FVector2d(-AperturePartitionCm), FVector2d(AperturePartitionCm));
+			TArray<int32> FarIndices;
+			TArray<int32> LocalIndex;
+			LocalIndex.Init(INDEX_NONE, J.Positions.Num());
+			for (int32 I = 0; I < J.Indices.Num(); I += 3)
+			{
+				const int32* Face = J.Indices.GetData() + I;
+				const FBox2d Bounds = TriangleBounds(J.Positions[Face[0]], J.Positions[Face[1]], J.Positions[Face[2]]);
+				if (!LocalBounds.Intersect(Bounds))
+				{
+					FarIndices.Append(Face, 3);
+					continue;
+				}
+				for (int32 Corner = 0; Corner < 3; ++Corner)
+				{
+					const int32 Vertex = Face[Corner];
+					int32& Mapped = LocalIndex[Vertex];
+					if (Mapped == INDEX_NONE)
+					{
+						Mapped = J.AperturePositions.Add(J.Positions[Vertex]);
+						J.ApertureNormals.Add(J.Normals[Vertex]);
+					}
+					J.ApertureIndices.Add(Mapped);
+				}
+			}
+			J.Indices = MoveTemp(FarIndices);
+		}
 		if (Doc->TryGetStringField(TEXT("aerial"), Aerial) && Aerial == FString::Printf(TEXT("relief-aerial-v1-%d-%d.jpg"), J.Region.X, J.Region.Y))
 		{
 			UOsdsWorldResources::DecodeImageFile(FPaths::Combine(Config.CacheDir, Aerial), J.Photo, J.PhotoW, J.PhotoH);
@@ -462,7 +591,7 @@ void AOsdsRegionalTerrain::Install(FJob& Done)
 #if WITH_EDITOR
 		if (FApp::CanEverRender())
 		{
-			BaseMaterial = BuildMaterial(this, TEXT("M_OsdsLandscape"), RF_Transient);
+			BaseMaterial = BuildMaterial(this, TEXT("M_OsdsLandscape"), RF_Transient, bGeometryAperture);
 		}
 #else
 		BaseMaterial = LoadObject<UMaterialInterface>(nullptr, *MaterialPath(), nullptr, LOAD_NoWarn | LOAD_Quiet);
@@ -517,7 +646,26 @@ void AOsdsRegionalTerrain::Install(FJob& Done)
 		}
 		Mesh->SetMaterial(0, Material);
 	}
-	Triangles = Done.Indices.Num() / 3;
+	if (bGeometryAperture)
+	{
+		if (!ApertureMesh)
+		{
+			ApertureMesh = NewObject<UProceduralMeshComponent>(this, TEXT("LandscapeLocal"));
+			ApertureMesh->SetupAttachment(Mesh);
+			ApertureMesh->SetMobility(EComponentMobility::Movable);
+			ApertureMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			ApertureMesh->SetCastShadow(false);
+			ApertureMesh->SetVisibleInRayTracing(Mesh->bVisibleInRayTracing);
+			AddInstanceComponent(ApertureMesh);
+			ApertureMesh->RegisterComponent();
+		}
+		ApertureMesh->SetMaterial(0, Material);
+		AperturePositions = MoveTemp(Done.AperturePositions);
+		ApertureNormals = MoveTemp(Done.ApertureNormals);
+		ApertureIndices = MoveTemp(Done.ApertureIndices);
+		bApertureInstalled = false;
+	}
+	Triangles = Done.InputTriangles;
 	Shown = Done.Region;
 	Failed = FIntPoint(-1, -1);
 	UE_LOG(LogOsdsLandscape, Display, TEXT("Landscape %d_%d: %d triangles to %.0f km, %.0f m tolerance, photo %s, middle %s, snow of %s %s, %d requests"),
@@ -529,6 +677,53 @@ void AOsdsRegionalTerrain::Install(FJob& Done)
 #endif
 }
 
+void AOsdsRegionalTerrain::UpdateAperture(const FOsdsWorldFrame& Frame, const FIntPoint& FocusTile)
+{
+	TArray<FIntPoint> Ready;
+	Ready.Reserve(9);
+	for (int32 Y = -1; Y <= 1; ++Y)
+	for (int32 X = -1; X <= 1; ++X)
+	{
+		const FIntPoint Id = FocusTile + FIntPoint(X, Y);
+		const AOsdsWorldTile* Tile = Streamer->GetTile(Id);
+		if (Tile && Tile->IsCollisionReady()) Ready.Add(Id);
+	}
+	if (bApertureInstalled && Ready == ApertureTiles) return;
+
+	const double Begin = FPlatformTime::Seconds();
+	const FIntPoint RegionCentre = Shown * 8 + FIntPoint(4, 4);
+	const double Side = Frame.TileSizeCm();
+	auto TileMin = [RegionCentre, Side](const FIntPoint& Id)
+	{
+		return FVector2d(Id.X - RegionCentre.X, Id.Y - RegionCentre.Y) * Side;
+	};
+	TArray<FVector> Positions = AperturePositions;
+	TArray<FVector> Normals = ApertureNormals;
+	TArray<int32> Indices = ApertureIndices;
+	if (Ready.Num() == 9)
+	{
+		const FVector2d Min = TileMin(FocusTile - FIntPoint(1, 1));
+		CutTileFootprint(FBox2d(Min, Min + FVector2d(Side * 3.0)), Positions, Normals, Indices);
+	}
+	else
+	{
+		for (const FIntPoint& Id : Ready)
+		{
+			const FVector2d Min = TileMin(Id);
+			CutTileFootprint(FBox2d(Min, Min + FVector2d(Side)), Positions, Normals, Indices);
+		}
+	}
+	const double ClipMs = (FPlatformTime::Seconds() - Begin) * 1000.0;
+	if (Indices.IsEmpty()) ApertureMesh->ClearMeshSection(0);
+	else ApertureMesh->CreateMeshSection(0, Positions, Indices, Normals, TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), false);
+	ApertureTiles = MoveTemp(Ready);
+	bApertureInstalled = true;
+	const IConsoleVariable* HardwareLumen = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Lumen.HardwareRayTracing"));
+	UE_LOG(LogOsdsLandscape, Display, TEXT("LANDSCAPE_APERTURE region=%d_%d focus=%d_%d ready_tiles=%d far_tris=%d local_tris=%d clip_ms=%.2f total_ms=%.2f far_rt=%d local_rt=%d hardware_lumen=%d"),
+		Shown.X, Shown.Y, FocusTile.X, FocusTile.Y, ApertureTiles.Num(), Triangles - ApertureIndices.Num() / 3, Indices.Num() / 3,
+		ClipMs, (FPlatformTime::Seconds() - Begin) * 1000.0, Mesh->bVisibleInRayTracing, ApertureMesh->bVisibleInRayTracing, HardwareLumen ? HardwareLumen->GetInt() : -1);
+}
+
 void AOsdsRegionalTerrain::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -537,7 +732,7 @@ void AOsdsRegionalTerrain::Tick(float DeltaSeconds)
 	const APawn* Car = Player ? Player->GetPawn() : nullptr;
 	if (!Stream || !Stream->GetFrame().IsValid())
 	{
-		Mesh->SetVisibility(false);
+		Mesh->SetVisibility(false, true);
 		return;
 	}
 	const FOsdsWorldFrame& Frame = Stream->GetFrame();
@@ -547,7 +742,7 @@ void AOsdsRegionalTerrain::Tick(float DeltaSeconds)
 		SeenTitle = Stream->GetTitle();
 		Shown = FIntPoint(-1, -1);
 		Requested = FIntPoint(-1, -1);
-		Mesh->SetVisibility(false);
+		Mesh->SetVisibility(false, true);
 	}
 	const double Now = FPlatformTime::Seconds();
 	if (Job.IsValid() && Job->bDone)
@@ -567,7 +762,7 @@ void AOsdsRegionalTerrain::Tick(float DeltaSeconds)
 	}
 	if (!Car)
 	{
-		Mesh->SetVisibility(false);
+		Mesh->SetVisibility(false, true);
 		return;
 	}
 	const FIntPoint Tile = Frame.TileAtWorldCm(Car->GetActorLocation());
@@ -577,8 +772,9 @@ void AOsdsRegionalTerrain::Tick(float DeltaSeconds)
 		// The mesh's centre is the north-west corner of the region's middle tile.
 		const FVector Centre = Frame.TileOriginCm(Shown * 8 + FIntPoint(4, 4));
 		SetActorLocation(FVector(Centre.X, Centre.Y, 0.0));
-		const bool bNear = FVector::Dist2D(Centre, Car->GetActorLocation()) < 1200000.0;
-		Mesh->SetVisibility(bNear);
+		const bool bNear = FVector::Dist2D(Centre, Car->GetActorLocation()) < LandscapeVisibilityRadiusCm;
+		if (bNear && ApertureMesh) UpdateAperture(Frame, Tile);
+		Mesh->SetVisibility(bNear, true);
 	}
 	if (Now >= NextSnowGround)
 	{
