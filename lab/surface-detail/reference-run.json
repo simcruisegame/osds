@@ -1,0 +1,108 @@
+{
+  "tile_zxy": [
+    16,
+    18180,
+    27907
+  ],
+  "center_lonlat": [
+    -80.13153,
+    25.78258
+  ],
+  "month": 11,
+  "runtime": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "python": "3.15.2",
+    "numpy": "2.5.4",
+    "pillow": "13.0.0",
+    "native_thread_limit": 2
+  },
+  "cold_local_build_and_write": {
+    "median_ms": 1260.664,
+    "min_ms": 917.581,
+    "max_ms": 1468.43,
+    "samples_ms": [
+      1144.27,
+      917.581,
+      1468.43,
+      1449.525,
+      1260.664
+    ]
+  },
+  "warm_validated_read_and_decode": {
+    "median_ms": 10.638,
+    "min_ms": 7.251,
+    "max_ms": 28.714,
+    "samples_ms": [
+      28.714,
+      10.275,
+      9.076,
+      10.599,
+      8.806,
+      11.826,
+      9.299,
+      14.319,
+      9.039,
+      11.378,
+      11.582,
+      7.251,
+      11.478,
+      9.307,
+      8.407,
+      7.972,
+      7.83,
+      11.296,
+      11.843,
+      10.638,
+      14.327,
+      11.03,
+      11.258,
+      10.72,
+      10.869,
+      7.496,
+      11.183,
+      8.953,
+      19.415,
+      7.379,
+      10.47
+    ]
+  },
+  "cache_bytes": 114605,
+  "cache_sha256": "4b7997d376deb7921a54ddcacacb922efc3ebbade254d466d45044f150919d33",
+  "generator_input_sha256": "e34c1e72fd4e75195cb73c89a0aaaf58641417084308d330b3f7beb92ee6aafd",
+  "source_sha256": {
+    "lab/surface-detail/benchmark.py": "197cce6c1ee6f20fba83596eebe9d3a0b082483563e8042030858b1024fe20c9",
+    "lab/surface-graph/resolve.py": "c1ffb5bab516bb7c9be391b7ed56ed2e44a92a62dd912483cbf7558e822d1d3a",
+    "data/tiles/18180_27907.json": "8da39639ebc7b1c56e3e51c33ae7b50a1635f6bb46beb99f75b6850d54dc98df",
+    "data/tiles/aerial/unbaked/a-4545-6976.jpg": "5afc54a3aeecfacf72fb62aee16dd35439e35c97d3a14ada85e94fa21ed44dfc",
+    "data/knowledge/place-graph.json": "7d7109db2a569c47549ec7a2a241df97e6448e604490b16f0f22fb0a08b157a1",
+    "lab/surface-graph/surface-rules.json": "d1f6ee45a736274fbb0c356b9bfa05d513bfbf17e61f17fef41badd570c1dda8",
+    "lab/surface-detail/exemplars/Asphalt012.png": "06c8a757589c5fe15c95236e0a13c1d5819272eb1cb96552e2904379c115981c",
+    "lab/surface-detail/exemplars/Concrete034.png": "e63f3e5a3341205c33eb421c29283022b7a3c22afea8b7b25b27275fc396de73",
+    "lab/surface-detail/exemplars/Grass004.png": "fa4886f6aa737d61fd800d648b7da43e1687af5245717e3c1218d462c2bd0ca4"
+  },
+  "place_facts": {
+    "district:historic": 0.9,
+    "district:art_deco": 0.9,
+    "climate:tropical": 1.0,
+    "region:florida": 1.0,
+    "season:autumn": 1.0,
+    "near:sea": 1.0
+  },
+  "place_feature_count": 75,
+  "pixel_counts": {
+    "off": 165076,
+    "ground": 50533,
+    "road": 41396,
+    "concrete_proxy": 3212,
+    "verge": 1927
+  },
+  "masked_water_or_building_pixels": 80195,
+  "changed_photo_pixels": 89926,
+  "checks": [
+    "5 byte-identical builds",
+    "31 pixel-identical hits",
+    "stale input key miss",
+    "corrupt payload miss",
+    "water, buildings and unclassified pixels unchanged"
+  ]
+}

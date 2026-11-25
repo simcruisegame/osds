@@ -16,6 +16,7 @@ from PIL import Image, ImageDraw
 ROOT = os.path.normpath(os.path.join(os.path.dirname(__file__), '..', '..'))
 ap = argparse.ArgumentParser(); ap.add_argument('x', type=int); ap.add_argument('y', type=int)
 ap.add_argument('--month', type=int, default=11); ap.add_argument('--out', default='.')
+ap.add_argument('--geometry', action='store_true', help='include feature geometry and road widths in JSON')
 a = ap.parse_args()
 graph = json.load(open(os.path.join(ROOT, 'data/knowledge/place-graph.json')))
 surf = json.load(open(os.path.join(os.path.dirname(__file__), 'surface-rules.json')))
@@ -100,7 +101,7 @@ for kind, items in (('land', tile['land']), ('road', tile['roads'])):
 
 os.makedirs(a.out, exist_ok=True)
 name = f'surface-plan-{a.x}-{a.y}'
-json.dump({k: v for k, v in plan.items()} | {'features': [{k: v for k, v in f.items() if k not in ('geom', 'width')} for f in plan['features']]},
+json.dump({k: v for k, v in plan.items()} | {'features': [{k: v for k, v in f.items() if a.geometry or k not in ('geom', 'width')} for f in plan['features']]},
           open(os.path.join(a.out, name + '.json'), 'w'), indent=1)
 # Picture: photo | the graph's choice (rule colour) | the graph's choice corrected by measurement
 S = 512
