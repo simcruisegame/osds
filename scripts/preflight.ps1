@@ -140,12 +140,11 @@ foreach ($P in $TestPlaces) {
     $Defs[$P.key] = @("-OsdsStart=$($P.lat),$($P.lon)")
     $PlaceUtc[$P.key] = $Day.AddHours(12.0 - [double]$P.lon / 15.0).ToString('yyyy-MM-ddTHH:mm:ssZ')
 }
-# Race tracks (data\tracks\tracks.json): track-<id> starts on the track's start/finish line and the
-# robot laps its racing surface (track-daytona, track-bristol, track-watkinsglen, ...).
+# Track routes (data\tracks\tracks.json): track-<id> uses the same start as the pause menu.
+# The robot follows raceway ribbons on dedicated circuits and public roads at Long Beach.
 $TracksFile = Join-Path $Root 'data\tracks\tracks.json'
 if (Test-Path $TracksFile) {
     foreach ($T in @((Get-Content $TracksFile -Raw -Encoding utf8 | ConvertFrom-Json).tracks)) {
-        if ($T.kind -eq 'street') { continue }
         $Defs["track-$($T.id)"] = @("-OsdsTrack=$($T.id)")
         $PlaceUtc["track-$($T.id)"] = $Day.AddHours(12.0 - [double]$T.start[1] / 15.0).ToString('yyyy-MM-ddTHH:mm:ssZ')
     }
