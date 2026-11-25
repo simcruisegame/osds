@@ -11,6 +11,7 @@ class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UProceduralMeshComponent;
 class UTexture2D;
+struct FOsdsWorldFrame;
 
 /**
  * The land to the horizon: mountains, buttes, ridges and valleys 45 km round
@@ -42,7 +43,7 @@ public:
 	int32 NumTriangles() const { return Triangles; }
 
 	/** The material (built from code in editor builds; saved by the OsdsBuildWorldMaterials commandlet for packaged ones). */
-	static UMaterial* BuildMaterial(UObject* Outer, FName Name, EObjectFlags Flags);
+	static UMaterial* BuildMaterial(UObject* Outer, FName Name, EObjectFlags Flags, bool bGeometryAperture = false);
 	static FString MaterialPath();
 
 	/** Radius of the helper's landscape (RegionalTerrain.gd RADIUS_M). */
@@ -63,13 +64,26 @@ public:
 	 */
 	static int32 RejectHeightOutliers(TArray<FVector>& PositionsCm);
 
+	/** Removes regional triangles inside the footprint of installed driving terrain. */
+	static void CutTileFootprint(const FBox2d& Footprint, TArray<FVector>& Positions, TArray<FVector>& Normals, TArray<int32>& Indices);
+
 private:
 	struct FJob;
 	void StartJob(const FIntPoint& Region);
 	void Install(FJob& Job);
+	void UpdateAperture(const FOsdsWorldFrame& Frame, const FIntPoint& FocusTile);
 
 	UPROPERTY(Transient)
 	TObjectPtr<UProceduralMeshComponent> Mesh;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UProceduralMeshComponent> ApertureMesh;
+	TArray<FVector> AperturePositions;
+	TArray<FVector> ApertureNormals;
+	TArray<int32> ApertureIndices;
+	TArray<FIntPoint> ApertureTiles;
+	bool bGeometryAperture = false;
+	bool bApertureInstalled = false;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> Material;

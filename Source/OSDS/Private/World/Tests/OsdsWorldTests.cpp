@@ -144,6 +144,39 @@ bool FOsdsLandscapeRayTracingTest::RunTest(const FString& Parameters)
 }
 #endif
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsLandscapeApertureTest, "OSDS.World.Landscape.GeometryAperture", OsdsWorldTest::Flags)
+bool FOsdsLandscapeApertureTest::RunTest(const FString& Parameters)
+{
+	// No original vertex is in the footprint. A vertex-only or centroid cull cannot keep the exterior intact.
+	TArray<FVector> Positions = {{0.0, 0.0, 0.0}, {12.0, 0.0, 12.0}, {0.0, 12.0, 0.0},
+		{20.0, 0.0, 20.0}, {22.0, 0.0, 22.0}, {20.0, 2.0, 20.0}};
+	TArray<FVector> Normals;
+	Normals.Init(FVector::UpVector, Positions.Num());
+	TArray<int32> Indices = {0, 1, 2, 3, 4, 5};
+	const FBox2d Footprint(FVector2d(2.0, 2.0), FVector2d(5.0, 5.0));
+	AOsdsRegionalTerrain::CutTileFootprint(Footprint, Positions, Normals, Indices);
+
+	double Area = 0.0;
+	bool bFoundDistantTriangle = false;
+	bool bAllOutside = true;
+	for (int32 Index = 0; Index < Indices.Num(); Index += 3)
+	{
+		const FVector& A = Positions[Indices[Index]];
+		const FVector& B = Positions[Indices[Index + 1]];
+		const FVector& C = Positions[Indices[Index + 2]];
+		Area += 0.5 * FVector::CrossProduct(B - A, C - A).Z;
+		const FVector Centroid = (A + B + C) / 3.0;
+		bAllOutside &= !Footprint.IsInside(FVector2d(Centroid.X, Centroid.Y));
+		bFoundDistantTriangle |= Indices[Index] == 3 && Indices[Index + 1] == 4 && Indices[Index + 2] == 5;
+	}
+	TestTrue(TEXT("only the 9 square centimetre footprint is removed"), FMath::IsNearlyEqual(Area, 65.0));
+	TestTrue(TEXT("regional triangles do not remain inside the footprint"), bAllOutside);
+	TestTrue(TEXT("distant triangles keep their original indices"), bFoundDistantTriangle);
+	TestEqual(TEXT("every new vertex has a normal"), Positions.Num(), Normals.Num());
+	for (const FVector& P : Positions) TestTrue(TEXT("clipped vertices stay on the original slope"), FMath::IsNearlyEqual(P.X, P.Z));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTileMathTest, "OSDS.World.TileMath", OsdsWorldTest::Flags)
 bool FOsdsTileMathTest::RunTest(const FString& Parameters)
 {
