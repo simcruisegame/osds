@@ -29,6 +29,9 @@ namespace
 		Test.TestEqual(TEXT("wheelbase_m"), Car.WheelbaseM, WheelbaseM, 0.001);
 		Test.TestEqual(TEXT("gear count"), Car.ForwardGearRatios.Num(), Gears);
 		Test.TestEqual(TEXT("layout"), Car.DrivetrainLayout, FString(Layout));
+		const double EngineCeilingRpm = Car.MaximumEngineSpeedRadPerSecond * 60.0 / UE_DOUBLE_TWO_PI;
+		Test.TestTrue(TEXT("engine integration ceiling leaves room for the fuel cut and full-throttle upshift"),
+			EngineCeilingRpm > FMath::Max(Car.FuelCutSpeedRpm, Car.AutomaticUpshiftSpeedRpm));
 		return true;
 	}
 }

@@ -124,6 +124,7 @@
  "idle_rpm": 700.0,
  "fuel_cut_rpm": 7500.0,
  "max_gear_rpm": 7400.0,
+ "max_omega": 800.0,
  "engine_inertia": 0.16,
  "transmission": "dct",
  "gears": [
@@ -154,7 +155,7 @@
  "target_skidpad_g": 1.06,
  "sources": {
   "mass": "3,382 lb PDK (Porsche 2020 US spec sheet); DIN 1515 kg (EU sheet). Split 38/62 and CG 0.46 m are estimates.",
-  "engine": "Porsche: 443 hp at 6500 rpm, 390 lb-ft at 2300-5000 rpm, 7500 rpm maximum. Curve outside the plateau is an estimate.",
+  "engine": "Porsche: 443 hp at 6500 rpm, 390 lb-ft at 2300-5000 rpm, 7500 rpm maximum. Curve outside the plateau is an estimate. The 800 rad/s integration ceiling leaves headroom above the 7500 rpm fuel cut.",
   "gearing": "PDK ratios and 3.12 rear axle ratio (EU sheet; US sheet 3.39 x 0.92 constant = 3.12). Reverse 3.99 EU, 3.96 US.",
   "brakes": "350 x 34 mm 6-piston front, 350 x 28 mm 4-piston rear (Porsche). Torques are estimates; front share 0.60 stays above the ideal up to 1.06 g.",
   "diff": "PTV Plus electronic rear lock with brake vectoring (Porsche EU sheet; standard on the North American Carrera S PDK, secondary). Bias 3.0/1.8 stands in.",
