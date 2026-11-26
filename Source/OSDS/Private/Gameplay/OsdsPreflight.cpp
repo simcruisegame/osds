@@ -312,6 +312,7 @@ void AOsdsPreflight::BeginPlay()
 	FParse::Value(Cmd, TEXT("OsdsPreflightSeconds="), DriveSeconds);
 	DriveSeconds = FMath::Clamp(DriveSeconds, 5.f, 600.f);
 	bNoFrames = FParse::Param(Cmd, TEXT("OsdsPreflightNoFrames"));
+	bEdgeProfiles = FParse::Param(Cmd, TEXT("OsdsEdgeProfiles"));
 	bForceSpin = FParse::Param(Cmd, TEXT("OsdsPreflightForceSpin"));
 	double Kmh = 0.0;
 	if (FParse::Value(Cmd, TEXT("OsdsPreflightKmh="), Kmh) && Kmh > 0.0)
@@ -1209,7 +1210,7 @@ void AOsdsPreflight::MeasureTick(AOsdsPlayerController* Player, float DeltaSecon
 	OffRoadNow = bUnderRoad ? 0.f : OffRoadNow + DeltaSeconds;
 	Stats.OffRoadSeconds = FMath::Max(Stats.OffRoadSeconds, OffRoadNow);
 
-	// Edge lip (#127): the road at the paved edge against the ground 1 m beyond it, both sides, every 0.5 m.
+	// Edge lip (#127): compare 8 cm inside and 40 cm outside the mesh edge, on both sides, every 0.5 m.
 	if (bUnderRoad && !Lines.IsEmpty() && PathM - LastEdgeSampleM >= 0.5)
 	{
 		const FVector2d Car2(CarCm.X, CarCm.Y);
@@ -1225,7 +1226,7 @@ void AOsdsPreflight::MeasureTick(AOsdsPlayerController* Player, float DeltaSecon
 			for (const double Side : {-1.0, 1.0})
 			{
 				// Where the road mesh really ends across the edge: a bisection from 60 cm inside the ribbon's
-				// edge to 2 m outside it (a rural road's paved shoulder is wider than the ribbon).
+				// edge to outside the shoulder. Find the first ground point if the shoulder is wider than 2 m.
 				double InCm = HalfWCm - 60.0, OutCm = HalfWCm + 200.0, Z = 0.0;
 				const auto RoadAt = [&](double OffCm)
 				{
@@ -1233,7 +1234,14 @@ void AOsdsPreflight::MeasureTick(AOsdsPlayerController* Player, float DeltaSecon
 					return SurfaceAt(FVector(Q.X, Q.Y, CarCm.Z), Z);
 				};
 				if (!RoadAt(InCm)) { ++EdgeSkipNoRoad; continue; }
-				if (RoadAt(OutCm)) { ++EdgeSkipBesideRoad; continue; }
+				bool bOuterIsRoad = RoadAt(OutCm);
+				while (bOuterIsRoad && OutCm < HalfWCm + 400.0)
+				{
+					InCm = OutCm;
+					OutCm += 25.0;
+					bOuterIsRoad = RoadAt(OutCm);
+				}
+				if (bOuterIsRoad) { ++EdgeSkipBesideRoad; continue; }
 				for (int32 Iter = 0; Iter < 8; ++Iter)
 				{
 					const double Mid = 0.5 * (InCm + OutCm);
@@ -1248,7 +1256,28 @@ void AOsdsPreflight::MeasureTick(AOsdsPlayerController* Player, float DeltaSecon
 				if (!SurfaceAt(FVector(EdgeXY.X, EdgeXY.Y, CarCm.Z), EdgeZ)) { ++EdgeSkipNoRoad; continue; }
 				if (SurfaceAt(FVector(BesideXY.X, BesideXY.Y, CarCm.Z), BesideZ)) { ++EdgeSkipBesideRoad; continue; }
 				if (BesideZ == TNumericLimits<double>::Lowest()) { ++EdgeSkipNoGround; continue; }
-				EdgeLips.Add(static_cast<float>((EdgeZ - BesideZ) * 100.0));
+				const double LipCm = (EdgeZ - BesideZ) * 100.0;
+				EdgeLips.Add(static_cast<float>(LipCm));
+				if (bEdgeProfiles && FMath::Abs(LipCm) > LargestProfileLipCm)
+				{
+					LargestProfileLipCm = FMath::Abs(LipCm);
+					const FVector2d Join = Centre + Left * Side * JoinCm;
+					double Lon = 0.0, Lat = 0.0;
+					Stream->GetFrame().WorldCmToLonLat(FVector(Join.X, Join.Y, CarCm.Z), Lon, Lat);
+					const FIntPoint TileId = Stream->GetFrame().TileAtWorldCm(FVector(Join.X, Join.Y, CarCm.Z));
+					FString Profile;
+					for (const double Offset : {-8.0, -2.0, 2.0, 8.0, 20.0, 40.0, 75.0, 100.0})
+					{
+						double SurfaceZ = TNumericLimits<double>::Lowest();
+					const FVector2d Sample = Join + Left * Side * Offset;
+					const bool bRoad = SurfaceAt(FVector(Sample.X, Sample.Y, CarCm.Z), SurfaceZ);
+						Profile += SurfaceZ == TNumericLimits<double>::Lowest()
+							? FString::Printf(TEXT(" %.0f=missing"), Offset)
+							: FString::Printf(TEXT(" %.0f=%.1f(%s)"), Offset, (SurfaceZ - EdgeZ) * 100.0, bRoad ? TEXT("road") : TEXT("ground"));
+					}
+					UE_LOG(LogOsdsPreflight, Display, TEXT("PREFLIGHT EDGE PROFILE path=%.1fm lat=%.7f lon=%.7f tile=%d_%d side=%+.0f lip=%.1fcm offsets_cm=z_cm%s"),
+						PathM, Lat, Lon, TileId.X, TileId.Y, Side, LipCm, *Profile);
+				}
 			}
 		}
 	}

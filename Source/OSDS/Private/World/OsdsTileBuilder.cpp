@@ -76,6 +76,7 @@ namespace
 		FVector2d C, T, R;
 		double HalfW = 4.0, HL = 0.0, HC = 0.0, HR = 0.0, S = 0.0;
 		float Sidewalk = 1.8f;
+		bool bGroundedShoulder = false;
 		double Height(double L) const
 		{
 			const double U = FMath::Clamp(L / FMath::Max(HalfW, 0.01), -1.0, 1.0);
@@ -89,6 +90,7 @@ namespace
 		FSection S;
 		S.C = St.C; S.T = St.T; S.R = St.R; S.HalfW = St.HalfW; S.HL = St.HL; S.HC = St.HC; S.HR = St.HR; S.S = St.S;
 		S.Sidewalk = Ribbon.Sides[Side].SidewalkM[I];
+		S.bGroundedShoulder = !St.bBridge && !Ribbon.bTrack;
 		return S;
 	}
 
@@ -104,6 +106,7 @@ namespace
 		S.HR = FMath::Lerp(A.HR, B.HR, T);
 		S.S = FMath::Lerp(A.S, B.S, T);
 		S.Sidewalk = A.Sidewalk;
+		S.bGroundedShoulder = A.bGroundedShoulder && B.bGroundedShoulder;
 		return S;
 	}
 
@@ -1079,10 +1082,35 @@ namespace OsdsTileBuilder
 					for (const FSection& S : Run) Lines[p].Add(S.C + S.R * (Sign * (S.HalfW + Profile[p].X)));
 					Unfold(Lines[p], RunT);
 				}
+				// A gravel shoulder can meet the triangulated terrain on a traversable grade.
+				// Keep the original skirt at decks, tracks and near other carriageways or tile borders.
+				constexpr double GroundInsetM = 0.005;
+				TBitArray<> Graded(false, Run.Num());
+				if (Edge == EOsdsRoadEdge::Rural)
+				{
+					constexpr double ReachM = 1.5;
+					const auto IsInsideTile = [Side](const FVector2d& P) { return P.X > 0.0 && P.Y > 0.0 && P.X < Side && P.Y < Side; };
+					for (int32 Row = 0; Row < Run.Num(); ++Row)
+					{
+						const FSection& S = Run[Row];
+						if (!S.bGroundedShoulder) continue;
+						const FVector2d Inner = Lines[NP - 2][Row];
+						const FVector2d Outer = Inner + S.R * (Sign * ReachM);
+						FOsdsRoadHit Other;
+						if (!IsInsideTile(Inner) || !IsInsideTile(Outer)
+							|| Roads.FindCarriageway(Inner, Other, INDEX_NONE, 0.15)
+							|| Roads.FindCarriageway(FMath::Lerp(Inner, Outer, 0.5), Other, INDEX_NONE, 0.15)
+							|| Roads.FindCarriageway(Outer, Other, INDEX_NONE, 0.15)) continue;
+						Lines.Last()[Row] = Outer;
+						Graded[Row] = true;
+					}
+					Unfold(Lines.Last(), RunT);
+				}
 				auto PointAt = [&](int32 Row, int32 p)
 				{
 					const FSection& S = Run[Row];
 					const double EdgeH = SideIndex == 0 ? S.HL : S.HR;
+					if (p == NP - 1 && Graded[Row]) return Cm(Lines[p][Row], B.TerrainHeightAt(Lines[p][Row]) - GroundInsetM);
 					return Cm(Lines[p][Row], EdgeH + Profile[p].Y);
 				};
 				for (int32 Band = 0; Band + 1 < NP; ++Band)
@@ -1096,7 +1124,7 @@ namespace OsdsTileBuilder
 					{
 						BandRows[Row] = { PointAt(Row, Band), PointAt(Row, Band + 1) };
 						const FVector Outward = FVector(Run[Row].R.X, Run[Row].R.Y, 0.0) * Sign;
-						Reference.Add(bLast ? Outward : (bFace ? -Outward : FVector::UpVector));
+						Reference.Add(bLast && !Graded[Row] ? Outward : (bFace ? -Outward : FVector::UpVector));
 					}
 					// Vertex colour: R gravel, G gutter grime, B curb (for the concrete shader).
 					FLinearColor Color(0.f, 0.f, 0.f, 1.f);

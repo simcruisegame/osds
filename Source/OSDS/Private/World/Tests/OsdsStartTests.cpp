@@ -42,6 +42,35 @@ namespace OsdsStartTest
 	}
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRoadShoulderJoinTest, "OSDS.World.RoadShoulderJoin", OsdsStartTest::Flags)
+bool FOsdsRoadShoulderJoinTest::RunTest(const FString& Parameters)
+{
+	const TSharedRef<FOsdsTileBuild> Build = OsdsStartTest::FlatTile(
+		TEXT("[\"secondary\",0,\"Country Road\",[[0.02,0.49],[0.98,0.49]],7]"), 550.0);
+	if (!TestEqual(TEXT("one road"), Build->Roads.Ribbons.Num(), 1)) return false;
+	const FOsdsRibbon& Road = Build->Roads.Ribbons[0];
+	const int32 Mid = Road.St.Num() / 2;
+	const OsdsRoadCheck::FTopSurface Surface(*Build);
+	for (const int32 Side : {0, 1})
+	{
+		double OuterM, OuterHeight;
+		Build->Roads.OuterEdge(0, Mid, Side, OuterM, OuterHeight);
+		const FOsdsRibbonStation& Station = Road.St[Mid];
+		const FVector2d Outward = Station.R * (Side == 0 ? -1.0 : 1.0);
+		double Previous = OuterHeight, MaxStepCm = 0.0;
+		for (int32 Sample = -2; Sample <= 32; ++Sample)
+		{
+			const FVector2d P = Station.C + Outward * (OuterM + Sample * 0.05);
+			double Height = Build->TerrainHeightAt(P), RoadHeight;
+			if (Surface.Top(P, RoadHeight)) Height = FMath::Max(Height, RoadHeight);
+			if (Sample > -2) MaxStepCm = FMath::Max(MaxStepCm, FMath::Abs(Height - Previous) * 100.0);
+			Previous = Height;
+		}
+		TestTrue(FString::Printf(TEXT("side %d rises or falls at most 3 cm per 5 cm across the shoulder (%.2f cm)"), Side, MaxStepCm), MaxStepCm <= 3.0);
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsStartOnRoadTest, "OSDS.World.Start.OnRoadNotDeadEnd", OsdsStartTest::Flags)
 bool FOsdsStartOnRoadTest::RunTest(const FString& Parameters)
 {

@@ -367,6 +367,8 @@ private:
 	TArray<FVector2d> SurfaceLatLon;
 	/** Edge-lip samples (cm) and the path distance of the last one (#127). */
 	TArray<float> EdgeLips;
+	bool bEdgeProfiles = false;
+	double LargestProfileLipCm = 0.0;
 	TArray<FVector2f> EdgeDevLeft, EdgeDevRight;
 	double LastEdgeSampleM = -1.0;
 	int32 EdgeSkipNoRoad = 0, EdgeSkipBesideRoad = 0, EdgeSkipNoGround = 0, EdgeSkipNoCursor = 0;
