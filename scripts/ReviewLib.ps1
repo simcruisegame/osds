@@ -120,6 +120,19 @@ function Get-ReviewPreflightReceipt {
     return $Receipt
 }
 
+function Get-ReviewTimingReasons($Receipt) {
+    $Reasons = @($Receipt.reasons -split ',' | Where-Object { $_ -and $_ -ne 'ok' })
+    if ($Receipt.result -eq 'FAIL' -and !$Reasons.Count) { 'preflight-failed-without-reason' }
+    $Reasons | Where-Object { $_ -ne 'few-frames-0' }
+    $Frames = 0
+    if (![int]::TryParse([string]$Receipt.frames, [ref]$Frames) -or $Frames -ne 0) { 'unexpected-frame-capture' }
+    $TimedFrames = 0
+    # The minimum sample size matches OsdsPreflightRules::MinTimedFrames.
+    if (![int]::TryParse([string]$Receipt.timed_frames, [ref]$TimedFrames) -or $TimedFrames -lt 100) { 'insufficient-timed-frames' }
+    $P95 = 0.0
+    if (![double]::TryParse([string]$Receipt.frame_p95_ms, [ref]$P95) -or $P95 -le 0 -or [double]::IsNaN($P95) -or [double]::IsInfinity($P95)) { 'invalid-frame-p95' }
+}
+
 <# Close-ups from each review frame's sidecar boxes, into review\crops. #>
 function New-ReviewCrops {
     param([string]$RunDir, [string]$Ffmpeg = (Find-Ffmpeg))

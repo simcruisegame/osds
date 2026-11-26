@@ -180,6 +180,20 @@ try {
     Remove-Item -LiteralPath $ReceiptFile -ErrorAction SilentlyContinue
 }
 
+# A timing-only review requires a real sample and preserves all non-capture failures.
+$Timing = [pscustomobject]@{ result = 'FAIL'; reasons = 'few-frames-0'; frames = 0; timed_frames = 630; frame_p95_ms = 41.5 }
+Assert-That ((Get-ReviewTimingReasons $Timing).Count -eq 0) 'a complete capture-free timing run passes its timing check'
+$Timing.reasons = 'few-frames-0,slow-frames-p95-85ms,road-gaps-1'
+Assert-That (((Get-ReviewTimingReasons $Timing) -join ',') -eq 'slow-frames-p95-85ms,road-gaps-1') 'timing keeps slow frames and road failures'
+$Timing.reasons = 'few-frames-0'
+$Timing.timed_frames = 99
+Assert-That ('insufficient-timed-frames' -in (Get-ReviewTimingReasons $Timing)) 'timing rejects fewer samples than the game uses to judge performance'
+$Timing.frames = 2
+Assert-That ('unexpected-frame-capture' -in (Get-ReviewTimingReasons $Timing)) 'timing rejects a run with captured frames'
+$Timing.frames = 0
+$Timing.frame_p95_ms = $null
+Assert-That ('invalid-frame-p95' -in (Get-ReviewTimingReasons $Timing)) 'timing rejects an absent frame-time measurement'
+
 # The scripts use them.
 $Pre = Get-Content (Join-Path $PSScriptRoot 'preflight.ps1') -Raw
 Assert-That ($Pre -match "\[string\]\`$Resolution = '1920x1080'") 'preflight.ps1 defaults -Resolution to 1920x1080'
