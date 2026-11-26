@@ -104,6 +104,22 @@ function Save-ReviewEvidence {
     return @{ Crashed = $Crashed; CrashDirs = $CrashDirs; Hung = $TimedOut }
 }
 
+function Get-ReviewPreflightReceipt {
+    param([string]$Path, [string]$Road, [datetime]$Started)
+
+    $File = Get-Item -LiteralPath $Path -ErrorAction SilentlyContinue
+    if (!$File -or $File.PSIsContainer -or $File.LastWriteTimeUtc -lt $Started.ToUniversalTime()) { return $null }
+    try {
+        $Receipt = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+    } catch {
+        return $null
+    }
+    $TimedFrames = 0
+    if ($Receipt.result -notin @('PASS', 'FAIL') -or $Receipt.road -ne $Road -or
+        ![int]::TryParse([string]$Receipt.timed_frames, [ref]$TimedFrames) -or $TimedFrames -le 0) { return $null }
+    return $Receipt
+}
+
 <# Close-ups from each review frame's sidecar boxes, into review\crops. #>
 function New-ReviewCrops {
     param([string]$RunDir, [string]$Ffmpeg = (Find-Ffmpeg))

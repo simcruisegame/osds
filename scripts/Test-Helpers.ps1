@@ -163,6 +163,23 @@ $Threw = $false
 try { Get-TestResolution 'huge' | Out-Null } catch { $Threw = $true }
 Assert-That $Threw 'a bad size is refused'
 
+# Shipping emits a JSON receipt even when logging is off.
+$ReceiptFile = Join-Path ([IO.Path]::GetTempPath()) "osds-preflight-receipt-$PID.json"
+try {
+    $Started = [datetime]::UtcNow.AddSeconds(-2)
+    Set-Content -LiteralPath $ReceiptFile '{"result":"PASS","road":"cooked-drive","timed_frames":12}'
+    Assert-That ((Get-ReviewPreflightReceipt $ReceiptFile 'cooked-drive' $Started).result -eq 'PASS') 'reads a fresh packaged Preflight receipt for this drive'
+    Assert-That ($null -eq (Get-ReviewPreflightReceipt $ReceiptFile 'different-drive' $Started)) 'rejects a packaged receipt for a different drive'
+    (Get-Item -LiteralPath $ReceiptFile).LastWriteTimeUtc = $Started.AddMinutes(-1)
+    Assert-That ($null -eq (Get-ReviewPreflightReceipt $ReceiptFile 'cooked-drive' $Started)) 'rejects an old packaged receipt'
+    Set-Content -LiteralPath $ReceiptFile '{"result":"PASS","road":"cooked-drive","timed_frames":0}'
+    Assert-That ($null -eq (Get-ReviewPreflightReceipt $ReceiptFile 'cooked-drive' $Started)) 'rejects a packaged pass with no frame timings'
+    Set-Content -LiteralPath $ReceiptFile '{'
+    Assert-That ($null -eq (Get-ReviewPreflightReceipt $ReceiptFile 'cooked-drive' $Started)) 'rejects incomplete packaged telemetry'
+} finally {
+    Remove-Item -LiteralPath $ReceiptFile -ErrorAction SilentlyContinue
+}
+
 # The scripts use them.
 $Pre = Get-Content (Join-Path $PSScriptRoot 'preflight.ps1') -Raw
 Assert-That ($Pre -match "\[string\]\`$Resolution = '1920x1080'") 'preflight.ps1 defaults -Resolution to 1920x1080'

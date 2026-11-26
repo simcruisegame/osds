@@ -157,10 +157,25 @@ try {
 finally { Exit-EditorLock }
 
 $Evidence = Save-ReviewEvidence -RunDir $RunDir -Root $Root -Log $Log -CommandLine $CommandLine -Started $Started -TimedOut $TimedOut -ExitCode $ExitCode
-$Line = if (Test-Path $Log) { Select-String -Path $Log -Pattern 'PREFLIGHT (PASS|FAIL) .*' | Select-Object -Last 1 } else { $null }
+$HasLog = Test-Path -LiteralPath $Log -PathType Leaf
+$Line = if ($HasLog) { Select-String -LiteralPath $Log -Pattern 'PREFLIGHT (PASS|FAIL) .*' | Select-Object -Last 1 } else { $null }
 $Result = if ($Line) { $Line.Matches[0].Groups[1].Value } else { '' }
 $Reasons = if ($Line -and $Line.Matches[0].Value -match 'reasons=(\S+)') { $Matches[1] } else { '' }
-if ($Evidence.Crashed -or $Evidence.Hung -or -not $Result) { $Result = 'FAIL'; $Reasons = (@($Reasons) + @(if ($Evidence.Crashed) { 'crash' }) + @(if ($Evidence.Hung) { 'hang' }) + @(if (-not $Line) { 'no-PREFLIGHT-line' }) | Where-Object { $_ }) -join ',' }
+$Receipt = $null
+if ($GameExe -and !$HasLog -and $ExitCode -eq 0 -and !$Evidence.Hung -and !$Evidence.Crashed) {
+    $Receipt = Get-ReviewPreflightReceipt (Join-Path $RunDir 'preflight.json') $Name $Started
+    if ($Receipt) {
+        $Result = $Receipt.result
+        $Reasons = $Receipt.reasons
+    }
+}
+if ($Evidence.Crashed -or $Evidence.Hung -or -not $Result) {
+    $Result = 'FAIL'
+    $Missing = if (!$Line -and !$Receipt) {
+        if ($GameExe -and !$HasLog) { 'no-fresh-PREFLIGHT-receipt' } else { 'no-PREFLIGHT-line' }
+    }
+    $Reasons = (@($Reasons) + @(if ($Evidence.Crashed) { 'crash' }) + @(if ($Evidence.Hung) { 'hang' }) + @($Missing) | Where-Object { $_ }) -join ','
+}
 
 # The video, the contact sheet and the close-ups.
 $Frames = Join-Path $RunDir 'frames'
@@ -174,7 +189,11 @@ if ($Ffmpeg -and $FrameCount -gt 0) {
 $Crops = New-ReviewCrops -RunDir $RunDir -Ffmpeg $Ffmpeg
 Write-ReviewSheet -RunDir $RunDir -Kind $SheetKind -Title $Name -Result $Result -Reasons $Reasons -Evidence $Evidence
 
-foreach ($L in (Select-String -Path $Log -Pattern 'VIEWCHECK (PASS|FAIL)|COCKPIT (PASS|FAIL)|PREFLIGHT (PASS|FAIL)|REVIEW (STEERING|GAUGES)' -ErrorAction SilentlyContinue)) { Write-Host "  $(($L.Line -replace '^\[.*?\]\[.*?\]\w+: Display: ', '').Substring(0, [Math]::Min(260, ($L.Line -replace '^\[.*?\]\[.*?\]\w+: Display: ', '').Length)))" }
+if ($HasLog) {
+    foreach ($L in (Select-String -LiteralPath $Log -Pattern 'VIEWCHECK (PASS|FAIL)|COCKPIT (PASS|FAIL)|PREFLIGHT (PASS|FAIL)|REVIEW (STEERING|GAUGES)' -ErrorAction SilentlyContinue)) { Write-Host "  $(($L.Line -replace '^\[.*?\]\[.*?\]\w+: Display: ', '').Substring(0, [Math]::Min(260, ($L.Line -replace '^\[.*?\]\[.*?\]\w+: Display: ', '').Length)))" }
+} elseif ($Receipt) {
+    Write-Host "  PREFLIGHT $Result (packaged receipt) road=$($Receipt.road) place=$($Receipt.place) distance=$($Receipt.distance_m)m reasons=$Reasons"
+}
 $Shots = @(Get-ChildItem (Join-Path $RunDir 'review') -Filter '*.png' -ErrorAction SilentlyContinue).Count
 Write-Host "Evidence: $Shots full-size frames, $Crops close-ups$(if ($Evidence.Crashed) { ', CRASH folder copied' })$(if ($Evidence.Hung) { ', HUNG and stopped' })"
 Write-Host "REVIEW PENDING: look at $RunDir\review\ and review\crops\, write a verdict for every TODO in $RunDir\review.md, then:"
