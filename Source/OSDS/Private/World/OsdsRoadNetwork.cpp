@@ -1356,7 +1356,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 	Ribbons = MoveTemp(Sorted);
 	struct FJoinColumns { TArray<FVector2d> XY[5]; };
 	TMap<int32, FJoinColumns> JoinColumns;
-	auto JoinHeight = [&](const FVector2d& P, const FOsdsRoadHit& Hit) -> TOptional<double>
+	auto JoinHeight = [&](const FVector2d& P, const FOsdsRoadHit& Hit, double EdgeReach = 0.0) -> TOptional<double>
 	{
 		if (Hit.Ribbon < 0) return Hit.Height;
 		const FOsdsRibbon& Target = Ribbons[Hit.Ribbon];
@@ -1393,7 +1393,28 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 				Sample(A, C, D);
 			}
 		}
-		return Height == TNumericLimits<double>::Lowest() ? TOptional<double>() : TOptional<double>(Height);
+		if (Height != TNumericLimits<double>::Lowest()) return Height;
+		if (EdgeReach <= 0.0) return {};
+		// An outside cap follows the nearest point of the emitted edge. Projection
+		// onto the centreline can return a different station on a splayed ribbon.
+		double Nearest = FMath::Square(EdgeReach);
+		TOptional<double> EdgeHeight;
+		for (int32 Station = FMath::Max(0, Hit.Station - 1); Station <= FMath::Min(Hit.Station + 1, Target.St.Num() - 2); ++Station)
+		{
+			for (int32 Col : { 0, 4 })
+			{
+				const FVector2d A = Columns.XY[Col][Station];
+				const FVector2d D = Columns.XY[Col][Station + 1] - A;
+				const double LengthSq = D.SizeSquared();
+				if (LengthSq <= UE_DOUBLE_SMALL_NUMBER) continue;
+				const double T = FMath::Clamp(FVector2d::DotProduct(P - A, D) / LengthSq, 0.0, 1.0);
+				const double DistSq = FVector2d::DistSquared(P, A + D * T);
+				if (DistSq >= Nearest) continue;
+				Nearest = DistSq;
+				EdgeHeight = FMath::Lerp(Target.St[Station].Column(Col), Target.St[Station + 1].Column(Col), T);
+			}
+		}
+		return EdgeHeight;
 	};
 
 	for (int32 r = 0; r < Ribbons.Num(); ++r)
@@ -1468,6 +1489,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 			TArray<bool> Covered; Covered.Init(false, N);
 			TArray<double> Snap[5], Cap[5];
 			TArray<bool> Snapped[5], Capped[5];
+			TBitArray<> ParallelEdge[2] = { TBitArray<>(false, N), TBitArray<>(false, N) };
 			for (int32 c = 0; c < 5; ++c) { Snap[c].Init(0.0, N); Snapped[c].Init(false, N); Cap[c].Init(0.0, N); Capped[c].Init(false, N); }
 			TArray<FVector2d> JoiningColumns[5];
 			BuildRibbonColumns(Ribbon, JoiningColumns);
@@ -1475,24 +1497,43 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 			{
 				const FOsdsRibbonStation& St = Ribbon.St[i];
 				double Sum = 0.0; int32 Num = 0;
+				int32 SnapRibbon[5] = { INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE };
+				int32 CapRibbon[2] = { INDEX_NONE, INDEX_NONE };
 				for (int32 c = 0; c < 5; ++c)
 				{
 					const FVector2d P = JoiningColumns[c][i];
 					FOsdsRoadHit Hit;
 					const double DeckLimit = St.bBridge ? JoinLevelM : JoinDeckLevelM;
-					auto HeightAt = [&](const FOsdsRoadHit& Candidate) { return JoinHeight(P, Candidate); };
+					// A section projection can be inside even when no triangle from its local
+					// station window covers the point. Preserve that join's height support for
+					// the adjacent columns and use the emitted height wherever it is available.
+					auto HeightAt = [&](const FOsdsRoadHit& Candidate)
+					{
+						return TOptional<double>(JoinHeight(P, Candidate).Get(Candidate.Height));
+					};
 					if (FindCarriagewayAtHeight(P, Hit, r, 0.0, MIN_int32, St.Column(c), JoinLevelM, DeckLimit, HeightAt))
 					{
 						Snap[c][i] = Hit.Height; Snapped[c][i] = true;
+						SnapRibbon[c] = Hit.Ribbon;
 						Sum += Hit.Height - St.Column(c); ++Num;
 					}
 					else if (FindCarriagewayAtHeight(P, Hit, r, JoinEdgeMarginM, MIN_int32, St.Column(c), JoinLevelM, DeckLimit,
-						[&](const FOsdsRoadHit& Candidate) { return TOptional<double>(JoinHeight(P, Candidate).Get(Candidate.Height)); }))
+						[&](const FOsdsRoadHit& Candidate) { return TOptional<double>(JoinHeight(P, Candidate, JoinEdgeMarginM).Get(Candidate.Height)); }))
 					{
 						// Just outside the other carriageway: never above its edge, so this
 						// ribbon's quads cannot stand proud of the road it runs into.
 						Cap[c][i] = Hit.Height; Capped[c][i] = true;
+						if ((c == 0 || c == 4) && Hit.Ribbon >= 0 && St.Column(c) >= Hit.Height
+							&& FMath::Abs(FVector2d::DotProduct(St.T, Ribbons[Hit.Ribbon].St[Hit.Station].T)) >= 0.98
+							&& JoinHeight(P, Hit, JoinEdgeMarginM).IsSet())
+						{
+							CapRibbon[c / 4] = Hit.Ribbon;
+						}
 					}
+				}
+				for (int32 SideIndex = 0; SideIndex < 2; ++SideIndex)
+				{
+					ParallelEdge[SideIndex][i] = CapRibbon[SideIndex] >= 0 && CapRibbon[SideIndex] == SnapRibbon[1 + 2 * SideIndex];
 				}
 				if (Num > 0) { Covered[i] = true; Delta[i] = Sum / Num; }
 			}
@@ -1554,7 +1595,13 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 						for (int32 c = 0; c < 5; ++c)
 						{
 							if (Snapped[c][i]) St.Column(c) = Snap[c][i];
-							else if (Capped[c][i]) St.Column(c) = FMath::Min(St.Column(c), Cap[c][i]);
+							else if (Capped[c][i])
+							{
+								// Keep the two adjacent columns anchored to the same parallel road.
+								// The station fade can otherwise dip below the shared upper edge.
+								const bool bParallelEdge = (c == 0 || c == 4) && ParallelEdge[c / 4][i];
+								St.Column(c) = bParallelEdge ? Cap[c][i] : FMath::Min(St.Column(c), Cap[c][i]);
+							}
 						}
 						St.Z = St.HC;
 					}
