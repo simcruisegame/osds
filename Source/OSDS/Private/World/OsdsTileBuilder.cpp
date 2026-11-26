@@ -721,7 +721,7 @@ namespace OsdsTileBuilder
 
 			const double Natural = H;
 			double SectionDist = TNumericLimits<double>::Max(), SectionTarget = H;
-			auto Consider = [&](double AbsL, double HalfW, double Outer, double Lowest, double OuterH, double Along, bool bRural = false)
+			auto Consider = [&](double AbsL, double HalfW, double Outer, double Lowest, double OuterH, double Along, bool bRural = false, bool bUnpaved = false)
 			{
 				// Beyond a rural shoulder, the nearest road's cross-section shapes the ground.
 				if (bRural && AbsL > Outer && Along <= 0.0 && AbsL - Outer < SectionReachM)
@@ -733,7 +733,13 @@ namespace OsdsTileBuilder
 						// The far end blends back to the natural ground, so a cut into a steep hill or a
 						// fill over a deep valley never ends in a cliff at the edge of the search.
 						const double EndW = Smooth01((D - (SectionReachM - SectionEndFadeM)) / SectionEndFadeM);
-						SectionTarget = FMath::Lerp(RuralSection(D, OuterH - OuterGapM, Natural), Natural, EndW);
+						const double Base = OuterH - OuterGapM;
+						// Gravel roads meet the existing verge with cut and fill where needed.
+						// Creating a ditch even in flat source terrain dug a trough across the Princeton Road pull-off.
+						const double Graded = bUnpaved
+							? FMath::Clamp(Natural, Base - D / FillSlopeRun, Base + D / ForeslopeRun)
+							: RuralSection(D, Base, Natural);
+						SectionTarget = FMath::Lerp(Graded, Natural, EndW);
 					}
 					return;
 				}
@@ -804,7 +810,7 @@ namespace OsdsTileBuilder
 					const double Lowest = FMath::Min(Roads.LowestSurface(Seg.Key, Seg.Value), Roads.LowestSurface(Seg.Key, Seg.Value + 1));
 					const bool bRural = !Ribbon.bService && Ribbon.Sides[SideIndex].Edge.IsValidIndex(Seg.Value)
 						&& Ribbon.Sides[SideIndex].Edge[Seg.Value] == EOsdsRoadEdge::Rural && !Ribbon.Sides[SideIndex].Cut[Seg.Value];
-					Consider(FMath::Abs(Hit.Lateral), Hit.HalfW, Outer, Lowest, OuterH, Along, bRural);
+					Consider(FMath::Abs(Hit.Lateral), Hit.HalfW, Outer, Lowest, OuterH, Along, bRural, Ribbon.bUnpaved);
 					if (Along <= 0.0 && FMath::Abs(Hit.Along) <= 1.2)
 					{
 						if (FMath::Abs(Hit.Lateral) <= Hit.HalfW) RoadCap = FMath::Min(RoadCap, Hit.Height - UnderDepthM);

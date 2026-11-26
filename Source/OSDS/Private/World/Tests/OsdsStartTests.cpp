@@ -71,6 +71,32 @@ bool FOsdsRoadShoulderJoinTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsUnpavedShoulderTest, "OSDS.World.UnpavedShoulder", OsdsStartTest::Flags)
+bool FOsdsUnpavedShoulderTest::RunTest(const FString& Parameters)
+{
+	const TSharedRef<FOsdsTileBuild> Build = OsdsStartTest::FlatTile(
+		TEXT("[\"minor\",0,\"Gravel Road\",[[0.02,0.49],[0.98,0.49]],8,\"unpaved\"]"), 550.0);
+	if (!TestEqual(TEXT("one road"), Build->Roads.Ribbons.Num(), 1)) return false;
+	const FOsdsRibbon& Road = Build->Roads.Ribbons[0];
+	if (!TestTrue(TEXT("explicit gravel road"), Road.bUnpaved)) return false;
+	const int32 Middle = Road.St.Num() / 2;
+	const FOsdsRibbonStation& Station = Road.St[Middle];
+	for (const int32 Side : {0, 1})
+	{
+		double OuterM, OuterHeight;
+		Build->Roads.OuterEdge(0, Middle, Side, OuterM, OuterHeight);
+		const FVector2d Outward = Station.R * (Side == 0 ? -1.0 : 1.0);
+		double LowestGround = 100.0;
+		for (const double BeyondM : {1.5, 2.0, 2.5, 3.0, 3.5, 4.0})
+		{
+			const FVector2d Point = Station.C + Outward * (OuterM + BeyondM);
+			LowestGround = FMath::Min(LowestGround, Build->TerrainHeightAt(Point));
+		}
+		TestTrue(FString::Printf(TEXT("side %d stays within 10 cm of flat source ground (%.3f m)"), Side, LowestGround), LowestGround >= 99.90);
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsStartOnRoadTest, "OSDS.World.Start.OnRoadNotDeadEnd", OsdsStartTest::Flags)
 bool FOsdsStartOnRoadTest::RunTest(const FString& Parameters)
 {
