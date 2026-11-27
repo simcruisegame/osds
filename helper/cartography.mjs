@@ -1,6 +1,26 @@
 import {classifyRings} from '@mapbox/vector-tile';
+import {clipToBox} from './route.mjs';
 import {vectorTile} from './vector-tile.mjs';
 import {gunzipSync} from 'node:zlib';
+
+function streetLabelPoint(paths, toMapPoint) {
+ let longest = 0;
+ let point;
+ for (const path of paths) {
+  for (const run of clipToBox(path.map(toMapPoint), 0, 0, 4096, 4096)) {
+   // Center the label on the longest visible straight stretch of the street.
+   for (let i = 1; i < run.length; i++) {
+    const [ax, ay] = run[i - 1], [bx, by] = run[i];
+    const lengthSquared = (bx - ax) ** 2 + (by - ay) ** 2;
+    if (lengthSquared <= longest) continue;
+    longest = lengthSquared;
+    point = [Math.round((ax + bx) / 2), Math.round((ay + by) / 2)];
+   }
+  }
+ }
+ return point;
+}
+
 export async function cartography(z,x,y,read){
  const meta=JSON.parse((await read('manifest','https://tiles.openfreemap.org/planet',86400000)).toString());
  const url=meta.tiles[0].replace('{z}',z).replace('{x}',x).replace('{y}',y);
@@ -16,8 +36,9 @@ export async function cartography(z,x,y,read){
    if(layerName==='place'){
     if(n&&paths[0]?.length)out.names.push([n,...loc(paths[0][0]),+(p.rank??8),1]);
    }else if(layerName==='transportation_name'){
-    if(!n||!paths[0]?.length)continue;
-    const pts=paths.reduce((a,b)=>a.length>b.length?a:b);out.names.push([n,...loc(pts[pts.length>>1]),['motorway','trunk'].includes(cls)?4:7,0]);
+    if(!n)continue;
+    const point=streetLabelPoint(paths,loc);
+    if(point)out.names.push([n,...point,['motorway','trunk'].includes(cls)?4:7,0]);
    }else if(f.type===3){
     // Preserve holes by feeding the Godot canvas triangulated polygon indices.
     for(const poly of classifyRings(paths)){
