@@ -245,6 +245,8 @@ struct FOsdsCarDefinition
 	double RearDifferentialBiasRatio = 2.0;
 	/** The rear differential's bias under engine braking (1 = open on the coast side, the default). */
 	double RearDifferentialCoastBiasRatio = 1.0;
+	/** Maximum rear electronic clutch breakaway torque. Zero selects the passive differential. */
+	double RearDifferentialActiveLockNm = 0.0;
 	double CenterDifferentialBiasRatio = 1.0;
 	bool bTractionControlEnabled = false;
 	double TractionControlTargetSlipRatio = 0.0;

@@ -41,13 +41,15 @@ void FOsdsDifferential::Configure(const FOsdsCarDefinition& Car)
 	FrontBias = Car.FrontDifferentialBiasRatio;
 	RearBias = Car.RearDifferentialBiasRatio;
 	RearCoastBias = Car.RearDifferentialCoastBiasRatio;
+	RearActiveLockNm = FMath::Max(Car.RearDifferentialActiveLockNm, 0.0);
+	RearTrackOverTireRadius = RearActiveLockNm > 0.0 ? Car.RearTrackM / FMath::Max(Car.TireFreeRadiusM(), 0.01) : 0.0;
 	CenterBias = Car.CenterDifferentialBiasRatio;
 	Reset();
 }
 
 void FOsdsDifferential::Reset()
 {
-	// No per-car state yet; active lock and coupling kinds keep theirs here.
+	ActiveLockFraction = 0.0;
 }
 
 void FOsdsDifferential::Step(const FOsdsDifferentialInput& Input, FOsdsDifferentialOutput& Output)
@@ -94,6 +96,30 @@ void FOsdsDifferential::Step(const FOsdsDifferentialInput& Input, FOsdsDifferent
 		Output.WheelTorqueNm[1] = Front.Value;
 	}
 
+	if (RearActiveLockNm > 0.0 && DeltaTimeS > 0.0)
+	{
+		// A right turn naturally makes the right wheel slower. The clutch only reacts to
+		// excess speed difference when its friction could reduce that difference.
+		const double WheelDelta = W[3] - W[2];
+		const double ExcessDelta = WheelDelta + Input.Vehicle.YawRateRadPerSecond * RearTrackOverTireRadius;
+		const bool bCanCorrectSlip = bIsDriveTorque && WheelDelta * ExcessDelta > 0.0;
+		// The response curve and time constants are estimates. Chevrolet publishes the hardware limit.
+		const double Target = bCanCorrectSlip ?
+			FMath::Clamp((FMath::Abs(ExcessDelta) - 1.5) / 18.0, 0.0, 1.0) * FMath::Clamp(Input.Vehicle.Throttle, 0.0, 1.0) : 0.0;
+		const double TimeConstantS = Target > ActiveLockFraction ? 0.08 : 0.04;
+		ActiveLockFraction = FMath::Lerp(ActiveLockFraction, Target, 1.0 - FMath::Exp(-DeltaTimeS / TimeConstantS));
+		if (bIsDriveTorque)
+		{
+			// Keep the garage's power-lock setting as the axle torque-transfer ceiling.
+			const double Bias = FMath::Max(RearBias, 1.0);
+			const double PowerLimitNm = 0.5 * FMath::Abs(RearTorqueNm) * (Bias - 1.0) / (Bias + 1.0);
+			const double LimitNm = FMath::Min(RearActiveLockNm * ActiveLockFraction, PowerLimitNm);
+			const double TransferNm = bCanCorrectSlip ? FMath::Clamp(ExcessDelta * I / (2.0 * DeltaTimeS), -LimitNm, LimitNm) : 0.0;
+			Output.WheelTorqueNm[2] = 0.5 * RearTorqueNm + TransferNm;
+			Output.WheelTorqueNm[3] = 0.5 * RearTorqueNm - TransferNm;
+			return;
+		}
+	}
 	const TPair<double, double> Rear = SplitAxleTorque(RearTorqueNm, W[2], W[3], I, DeltaTimeS, bIsDriveTorque,
 		bIsDriveTorque ? RearBias : RearCoastBias);
 	Output.WheelTorqueNm[2] = Rear.Key;

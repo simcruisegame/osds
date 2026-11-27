@@ -5,7 +5,7 @@
 #include "CoreMinimal.h"
 #include "Vehicle/CarDefinition.h"
 
-/** What the rest of the vehicle is doing; later Differential kinds (active lock, coupling, vectoring) read it. Unused by open, bias and fixed AWD. */
+/** Vehicle motion and inputs available to the electronic differential. */
 struct FOsdsDifferentialVehicleContext
 {
 	double Throttle = 0.0;
@@ -37,7 +37,7 @@ struct FOsdsDifferentialOutput
 /**
  * The Differential: shares drive torque between the wheels and gives the driven speed back to the engine.
  * One instance per car; it keeps any per-car state itself. Kinds today: open, bias (Torsen-style, drive and
- * coast, per axle) and fixed-split AWD with a limited-slip centre.
+ * coast, per axle), fixed-split AWD with a limited-slip centre, and an electronic rear clutch.
  */
 class OSDS_API FOsdsDifferential
 {
@@ -63,5 +63,8 @@ private:
 	double FrontBias = 1.0;
 	double RearBias = 1.0;
 	double RearCoastBias = 1.0;
+	double RearActiveLockNm = 0.0;
+	double RearTrackOverTireRadius = 0.0;
+	double ActiveLockFraction = 0.0;
 	double CenterBias = 1.0;
 };

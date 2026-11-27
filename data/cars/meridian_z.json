@@ -138,6 +138,7 @@
  "launch_rpm_per_throttle": 1200.0,
  "layout": "rwd",
  "rear_diff_bias": 3.0,
+ "rear_diff_active_lock_nm": 2250.0,
  "transmission": "dct",
  "bar_rate_n_m": [
   35000.0,
@@ -173,6 +174,7 @@
  "target_70_0_ft": 148.0,
  "target_skidpad_g": 1.03,
  "sources": {
+   "differential": "Chevrolet's 2020 Corvette owner's manual, Driving and Operating, lists the Z51 electronic rear clutch at 0 to 2250 Nm breakaway torque. The simulated pressure curve and timing are estimates. https://www.chevrolet.com/ownercenter/content/dam/gmownercenter/gmna/dynamic/manuals/2020/chevrolet/corvette/2020-chevrolet-corvette-owners-manual.pdf",
    "parking_brake": "The C8 has an electric parking brake (a switch): at speed it brakes through the ABS/ESC unit, so it cannot do a handbrake turn.",
    "stability_control": "Standard GM StabiliTrak with Performance Traction Management (every US car from model year 2012 has ESC, FMVSS 126). The reference understeer gradient, 0.95 deg/g, is this car's own from the 80 km/h step-steer bench, as a maker calibrates the yaw-rate model to the car.",
   "calibration": "Car and Driver: 2.8 s to 60 mph and 149 ft from 70 mph (first test), 148 ft and 1.03 g (long-term 2021 Z51); 3647 lb measured; 40/60 weight split (Chevrolet). The 0-60 target is timed with Car and Driver's 1 ft rollout (target_0_60_rollout).",

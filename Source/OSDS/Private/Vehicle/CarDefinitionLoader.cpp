@@ -690,6 +690,7 @@ bool FOsdsCarDefinitionLoader::ParseJson(const FString& JsonText, const FString&
 	OSDS_READ_NUMBER("front_diff_bias", FrontDifferentialBiasRatio);
 	OSDS_READ_NUMBER("rear_diff_bias", RearDifferentialBiasRatio);
 	OSDS_READ_NUMBER("rear_diff_coast_bias", RearDifferentialCoastBiasRatio);
+	OSDS_READ_NUMBER("rear_diff_active_lock_nm", RearDifferentialActiveLockNm);
 	OSDS_READ_NUMBER("center_bias", CenterDifferentialBiasRatio);
 	OSDS_READ_BOOL("traction_control", bTractionControlEnabled);
 	OSDS_READ_NUMBER("tc_target_slip", TractionControlTargetSlipRatio);
