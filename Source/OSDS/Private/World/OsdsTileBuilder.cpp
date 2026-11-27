@@ -171,7 +171,8 @@ namespace
 	}
 
 	/** A strip of Rows x Cols positions (metres, already in place) with smooth normals along the rows. */
-	void EmitStrip(FOsdsMeshData& Mesh, const TArray<TArray<FVector>>& Rows, const TArray<FVector>& RowReference, const FLinearColor& Color, bool bReferenceIsUp)
+	void EmitStrip(FOsdsMeshData& Mesh, const TArray<TArray<FVector>>& Rows, const TArray<FVector>& RowReference, const FLinearColor& Color, bool bReferenceIsUp,
+		const TBitArray<>* GradedShoulder = nullptr)
 	{
 		const int32 NR = Rows.Num();
 		if (NR < 2) return;
@@ -189,7 +190,9 @@ namespace
 				FVector N = FVector::CrossProduct(Along, Across).GetSafeNormal();
 				if (N.IsNearlyZero()) N = bReferenceIsUp ? FVector::UpVector : Reference;
 				if (FVector::DotProduct(N, Reference) < 0.0) N = -N;
-				Index[r * NC + c] = Mesh.Add(P, N, Color);
+				FLinearColor VertexColor = Color;
+				if (GradedShoulder && c == NC - 1 && (*GradedShoulder)[r]) VertexColor.G = 1.0f;
+				Index[r * NC + c] = Mesh.Add(P, N, VertexColor);
 			}
 		}
 		for (int32 r = 0; r + 1 < NR; ++r)
@@ -1132,7 +1135,7 @@ namespace OsdsTileBuilder
 						const FVector Outward = FVector(Run[Row].R.X, Run[Row].R.Y, 0.0) * Sign;
 						Reference.Add(bLast && !Graded[Row] ? Outward : (bFace ? -Outward : FVector::UpVector));
 					}
-					// Vertex colour: R gravel, G gutter grime, B curb (for the concrete shader).
+				// Asphalt: R gravel, G verge blend. Concrete: G gutter grime, B curb.
 					FLinearColor Color(0.f, 0.f, 0.f, 1.f);
 					if (Edge == EOsdsRoadEdge::Rural) Color.R = 1.f;
 					if (Edge == EOsdsRoadEdge::Kerb && Band == 0) Color.G = 1.f;
@@ -1141,7 +1144,7 @@ namespace OsdsTileBuilder
 					if (bLast || bFace)
 					{
 						// Per-face normals along a vertical band keep the strip readable.
-						EmitStrip(Mesh, BandRows, Reference, Color, false);
+					EmitStrip(Mesh, BandRows, Reference, Color, false, bLast && Edge == EOsdsRoadEdge::Rural ? &Graded : nullptr);
 					}
 					else
 					{

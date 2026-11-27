@@ -238,6 +238,17 @@ struct FDK
 	}
 };
 )HLSL");
+		// Keep the palette shared between the terrain and the gravel fading into it.
+		const TCHAR* GroundPaletteCode = TEXT(R"HLSL(
+struct FGroundPalette
+{
+	float3 Mix(float veg, float sand, float paved, float bare, float3 grassTint, float3 soilTint, float3 sandTint, float3 pavedTint)
+	{
+		return float3(0.15, 0.14, 0.11) * soilTint * bare + float3(0.052, 0.088, 0.026) * grassTint * veg
+			+ float3(0.50, 0.45, 0.35) * sandTint * sand + float3(0.27, 0.26, 0.24) * pavedTint * paved;
+	}
+};
+)HLSL");
 		const TCHAR* GroundCode = TEXT(R"HLSL(
 const float3 W = float3(0.2126, 0.7152, 0.0722);
 FSC sc; // SeamCode
@@ -267,7 +278,8 @@ float paved = mask.b * (1.0 - water);
 float bare = saturate(1.0 - veg - sand - paved);
 // The place's own soil, grass, sand and paving hues (TINT: the photograph's colour match or an
 // eye's; x1 without it). Keep these class colours equal to OsdsScan::GroundClassColour.
-float3 classColor = float3(0.15, 0.14, 0.11) * TintSoil.rgb * bare + float3(0.052, 0.088, 0.026) * TintGrass.rgb * veg + float3(0.50, 0.45, 0.35) * TintSand.rgb * sand + float3(0.27, 0.26, 0.24) * TintPaved.rgb * paved;
+FGroundPalette palette;
+float3 classColor = palette.Mix(veg, sand, paved, bare, TintGrass.rgb, TintSoil.rgb, TintSand.rgb, TintPaved.rgb);
 // The photograph is taken from above: white roofs, sand and glare. Ground seen from the
 // street is darker (grass ~0.1, concrete ~0.3, sand ~0.35 albedo), so highlights compress.
 float3 shot = photo * AerialGain;
@@ -573,6 +585,25 @@ Roughness = lerp(lerp(Roughness, 0.35, damp), 0.04, puddle);
 Nrm = normalize(lerp(VN + g, VN, puddle));
 // Standing water reflects as water (F0 0.02, Specular 0.25), not as plastic (0.04, the default 0.5).
 Spec = lerp(0.5, 0.25, puddle);
+// The graded gravel strip blends into the tile's land cover at its outer edge.
+// Existing world-space aggregate variation breaks up the blend between the two surfaces.
+float2 vergeUv = LP.xy / TileSizeCm;
+float2 vergeDx = ddx(vergeUv), vergeDy = ddy(vergeUv);
+if (VC.g > 0.001)
+{
+	float4 cover = saturate(Texture2DSampleGrad(Mask, MaskSampler, vergeUv, vergeDx, vergeDy));
+	cover.rgb = pow(cover.rgb, 1.0 / 2.2);
+	float veg = cover.r, sand = cover.g * (1.0 - veg), paved = cover.b * (1.0 - cover.a);
+	float bare = saturate(1.0 - veg - sand - paved);
+	FGroundPalette palette;
+	float3 ground = palette.Mix(veg, sand, paved, bare, TintGrass.rgb, TintSoil.rgb, TintSand.rgb, TintPaved.rgb);
+	ground *= clamp(lerp(1.0, a, 0.35), 0.72, 1.28);
+	float edge = saturate(VC.g + VC.g * (1.0 - VC.g) * clamp(a + macro - 2.0, -0.65, 0.65));
+	float blend = smoothstep(0.0, 1.0, edge) * (1.0 - cover.a);
+	col = lerp(col, ground, blend);
+	Roughness = lerp(Roughness, lerp(0.9, 0.97, veg), blend);
+	Spec = lerp(Spec, 0.35, blend);
+}
 return max(col, 0.0);
 )HLSL");
 
@@ -1117,7 +1148,7 @@ return col;
 		{
 		case EOsdsTileLayer::Terrain:
 		{
-			Custom->Code = FString(SeamCode) + GrassFieldCode + DetailKitCode + GroundCode;
+			Custom->Code = FString(SeamCode) + GrassFieldCode + DetailKitCode + GroundPaletteCode + GroundCode;
 			UMaterialExpressionConstant* GroundSpecular = AddExpression<UMaterialExpressionConstant>(Material);
 			GroundSpecular->R = 0.35f; // vegetation and soil reflect less than the 0.5 default
 			Material->GetEditorOnlyData()->Specular.Connect(0, GroundSpecular);
@@ -1147,7 +1178,7 @@ return col;
 			AddInput(Custom, TEXT("Depth"), AddExpression<UMaterialExpressionPixelDepth>(Material));
 			break;
 		case EOsdsTileLayer::Asphalt:
-			Custom->Code = FString(SeamCode) + DetailKitCode + AsphaltCode;
+			Custom->Code = FString(SeamCode) + DetailKitCode + GroundPaletteCode + AsphaltCode;
 			Custom->AdditionalOutputs.Add({ FName(TEXT("Spec")), CMOT_Float1 });
 			Custom->RebuildOutputs();
 			Material->GetEditorOnlyData()->Specular.Connect(3, Custom);
@@ -1156,6 +1187,12 @@ return col;
 			AddInput(Custom, TEXT("Tint"), VectorParam(Material, TEXT("Tint"), FLinearColor(0.085f, 0.083f, 0.08f)));
 			AddInput(Custom, TEXT("Bump"), ScalarParam(Material, TEXT("Bump"), 0.25f));
 			AddInput(Custom, TEXT("Wet"), ScalarParam(Material, TEXT("Wet"), 0.f));
+			AddInput(Custom, TEXT("TileSizeCm"), ScalarParam(Material, TEXT("TileSizeCm"), 55000.f));
+			AddInput(Custom, TEXT("Mask"), TextureParam(Material, TEXT("Mask"), DefaultTexture));
+			for (const TCHAR* Name : { TEXT("TintGrass"), TEXT("TintSoil"), TEXT("TintSand"), TEXT("TintPaved") })
+			{
+				AddInput(Custom, Name, VectorParam(Material, Name, FLinearColor::White));
+			}
 			{
 				// CARLA's road decal masks (CC-BY 4.0, Static/FX/Decals/Road): alligator cracking, crack
 				// sealing, a stain and a single long crack, stamped along every road by rule in

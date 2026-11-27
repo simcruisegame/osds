@@ -51,12 +51,26 @@ bool FOsdsRoadShoulderJoinTest::RunTest(const FString& Parameters)
 	const FOsdsRibbon& Road = Build->Roads.Ribbons[0];
 	const int32 Mid = Road.St.Num() / 2;
 	const OsdsRoadCheck::FTopSurface Surface(*Build);
+	const FOsdsMeshData& Asphalt = Build->Layer(EOsdsTileLayer::Asphalt);
 	for (const int32 Side : {0, 1})
 	{
 		double OuterM, OuterHeight;
 		Build->Roads.OuterEdge(0, Mid, Side, OuterM, OuterHeight);
 		const FOsdsRibbonStation& Station = Road.St[Mid];
 		const FVector2d Outward = Station.R * (Side == 0 ? -1.0 : 1.0);
+		bool bBlendsAtOuterEdge = false;
+		bool bBlendOnCarriageway = false;
+		for (int32 I = 0; I < Asphalt.Positions.Num(); ++I)
+		{
+			const FVector2d Offset = FVector2d(Asphalt.Positions[I]) / 100.0 - Station.C;
+			if (FMath::Abs(FVector2d::DotProduct(Offset, Station.T)) > 5.0) continue;
+			const double Lateral = FVector2d::DotProduct(Offset, Outward);
+			if (Lateral < 0.0 || Asphalt.Colors[I].G <= 0.0f) continue;
+			bBlendsAtOuterEdge |= FMath::IsNearlyEqual(Lateral, OuterM + 1.5, 0.02) && Asphalt.Colors[I].G >= 0.99f;
+			bBlendOnCarriageway |= Lateral <= Station.HalfW;
+		}
+		TestTrue(TEXT("the graded outer shoulder blends into the terrain"), bBlendsAtOuterEdge);
+		TestFalse(TEXT("the shoulder blend stays outside the carriageway"), bBlendOnCarriageway);
 		double Previous = OuterHeight, MaxStepCm = 0.0;
 		for (int32 Sample = -2; Sample <= 32; ++Sample)
 		{
