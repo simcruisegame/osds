@@ -20,10 +20,10 @@ from shapely.ops import polygonize, unary_union
 WIKI = 'https://en.wikipedia.org/wiki/'
 PRIMARY_SOURCES = {
     'daytona': ['https://www.daytonainternationalspeedway.com/wp-content/uploads/sites/1003/2021/03/05/2020_DIS_Media_Guide.pdf'],
-    'talladega': ['https://www.talladegasuperspeedway.com/track-facts/', 'https://www.nascar.com/gallery/talladega-superspeedway/'],
+    'talladega': ['https://www.talladegasuperspeedway.com/track-facts/', 'https://www.arcaracing.com/2022/04/19/talladega-superspeedway-track-profile/'],
 }
 # Published racing-surface widths, with aprons and pit roads excluded.
-PUBLISHED_WIDTH_M = {'daytona': 40 * 0.3048}
+PUBLISHED_WIDTH_M = {'daytona': 40 * 0.3048, 'talladega': 48 * 0.3048}
 # id, name, place, kind, published miles, banking deg (turns, frontstretch, backstretch), Wikipedia title, note, (lat, lon) to search
 TRACKS = [
     ('daytona', 'Daytona International Speedway', 'Daytona Beach, Florida', 'oval', 2.5, (31, 18, 3), 'Daytona_International_Speedway', 'Turns 31°, tri-oval 18°, back straightaway 3°', (29.1852, -81.0705)),
