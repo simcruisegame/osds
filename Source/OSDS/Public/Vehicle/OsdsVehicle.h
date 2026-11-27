@@ -110,7 +110,7 @@ public:
 	void ResetAt(const FVector& GroundLocation, float YawDeg);
 
 	/** World transform of the root body for a car origin at GroundLocation facing YawDeg. */
-	FTransform BodyTransformForGroundPose(const FVector& GroundLocation, float YawDeg) const;
+	FTransform BodyTransformForGroundPose(const FVector& GroundLocation, float YawDeg, const FVector& GroundNormal = FVector::UpVector) const;
 
 	/** Head and tail lamps on (else they follow the sun: on from 1 deg below the horizon). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "OSDS|Vehicle")

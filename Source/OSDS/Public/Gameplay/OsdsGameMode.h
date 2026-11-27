@@ -110,7 +110,8 @@ public:
 private:
 	void BeginWorldDrive();
 	bool TryPlacePendingPlayers();
-	APawn* SpawnVehicleAt(AController* Player, const FVector& GroundCm, const FRotator& Heading);
+	APawn* SpawnVehicleAt(AController* Player, const FVector& GroundCm, const FRotator& Heading,
+		const FVector& GroundNormal = FVector::UpVector);
 	void HandleRebased(const FVector& OffsetCm);
 	void UpdateLoadingMessage();
 	/** The place did not load: the next place of the chain, else the bundled place. */
@@ -122,9 +123,10 @@ private:
 
 	/**
 	 * A ground trace at a start: down onto the road at its own height (within 8 cm) under the
-	 * car's middle and corners (FOsdsStartPose::CheckCm): no kerb, bank, building or hole.
+	 * car's middle and corners (FOsdsStartPose::CheckCm). Return the centre height and the
+	 * surface plane from the confirmed hits.
 	 */
-	bool GroundTraceOnRoad(const TArray<FVector>& PointsCm, FString& OutWhy) const;
+	bool GroundTraceOnRoad(const TArray<FVector>& PointsCm, double& OutCentreZ, FVector& OutNormal, FString& OutWhy) const;
 
 	bool bWorldDrive = false;
 	bool bCarPlaced = false;

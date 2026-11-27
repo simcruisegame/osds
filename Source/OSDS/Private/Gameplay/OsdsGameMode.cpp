@@ -646,6 +646,7 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 	const double NamedRadiusM = CurrentPlace.bLoose ? 125.0 : StartSearchRadiusM;
 	const double AnyRadiusM = CurrentPlace.bLoose ? 30.0 : StartSearchRadiusM;
 	FVector Ground = StartCm;
+	FVector GroundNormal = FVector::UpVector;
 	FRotator Heading = CurrentPlace.bHasBearing ? FRotator(0.0, PreferredYaw, 0.0) : FRotator::ZeroRotator;
 	// The start places by the general rules (OsdsStartPick: mid-block, inside its tile,
 	// straight, on the carriageway, a road going on ahead), best first; the first one a ground
@@ -667,13 +668,21 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 		for (const FOsdsStartPose& Pick : Picks)
 		{
 			FString Why;
-			if (!GroundTraceOnRoad(Pick.CheckCm, Why))
+			double CentreZ = 0.0;
+			FVector RoadNormal;
+			if (!GroundTraceOnRoad(Pick.CheckCm, CentreZ, RoadNormal, Why))
 			{
 				UE_LOG(LogOsdsDrive, Display, TEXT("Start candidate at %s left out: %s"), *Pick.LocationCm.ToString(), *Why);
 				continue;
 			}
 			Ground = Pick.LocationCm;
 			Heading = Pick.Rotation;
+			// On a banked track, starting level can leave both downhill tyres out of reach.
+			if (Name == OsdsTracks::RacewayStreet)
+			{
+				Ground.Z = CentreZ;
+				GroundNormal = RoadNormal;
+			}
 			UE_LOG(LogOsdsDrive, Display, TEXT("Start: %.0f m from the start point, %.0f m of road ahead"), Pick.DistanceM, Pick.AheadM);
 			return true;
 		}
@@ -737,7 +746,7 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 	{
 		if (AController* Player = Weak.Get())
 		{
-			if (APawn* Pawn = SpawnVehicleAt(Player, Ground, Heading))
+			if (APawn* Pawn = SpawnVehicleAt(Player, Ground, Heading, GroundNormal))
 			{
 				UE_LOG(LogOsdsDrive, Display, TEXT("Car placed%s at %s heading %.1f deg after %.1f s"),
 					bOnRoad ? *FString::Printf(TEXT(" on %s"), bNamed ? *StartRoadName : TEXT("the nearest road")) : TEXT(""),
@@ -761,11 +770,12 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 	return true;
 }
 
-bool AOsdsGameMode::GroundTraceOnRoad(const TArray<FVector>& PointsCm, FString& OutWhy) const
+bool AOsdsGameMode::GroundTraceOnRoad(const TArray<FVector>& PointsCm, double& OutCentreZ, FVector& OutNormal, FString& OutWhy) const
 {
-	if (PointsCm.IsEmpty())
+	FVector Hits[5];
+	if (PointsCm.Num() != UE_ARRAY_COUNT(Hits))
 	{
-		OutWhy = TEXT("no points to check");
+		OutWhy = TEXT("expected a centre point and four corners");
 		return false;
 	}
 	const FCollisionObjectQueryParams Objects(ECC_WorldStatic);
@@ -787,11 +797,18 @@ bool AOsdsGameMode::GroundTraceOnRoad(const TArray<FVector>& PointsCm, FString& 
 			OutWhy = FString::Printf(TEXT("the ground under point %d is %+.0f cm off the road's height"), i, Off);
 			return false;
 		}
+		Hits[i] = Hit.ImpactPoint;
 	}
+
+	// CheckCm orders the corners front-right, front-left, rear-right, rear-left.
+	const FVector Along = (Hits[1] - Hits[3]) + (Hits[2] - Hits[4]);
+	const FVector Across = (Hits[1] - Hits[2]) + (Hits[3] - Hits[4]);
+	OutCentreZ = Hits[0].Z;
+	OutNormal = FVector::CrossProduct(Along, Across).GetSafeNormal(UE_DOUBLE_SMALL_NUMBER, FVector::UpVector);
 	return true;
 }
 
-APawn* AOsdsGameMode::SpawnVehicleAt(AController* Player, const FVector& GroundCm, const FRotator& Heading)
+APawn* AOsdsGameMode::SpawnVehicleAt(AController* Player, const FVector& GroundCm, const FRotator& Heading, const FVector& GroundNormal)
 {
 	UWorld* World = GetWorld();
 	UClass* PawnClass = GetDefaultPawnClassForController(Player);
@@ -818,7 +835,8 @@ APawn* AOsdsGameMode::SpawnVehicleAt(AController* Player, const FVector& GroundC
 			return nullptr;
 		}
 		Vehicle->SetCarDefinition(Car);
-		Vehicle->FinishSpawning(Vehicle->BodyTransformForGroundPose(GroundCm + FVector(0.0, 0.0, SpawnLiftCm), static_cast<float>(Heading.Yaw)));
+		Vehicle->FinishSpawning(Vehicle->BodyTransformForGroundPose(GroundCm + FVector(0.0, 0.0, SpawnLiftCm),
+			static_cast<float>(Heading.Yaw), GroundNormal));
 		Vehicle->AttachCarModel();
 		Pawn = Vehicle;
 	}
