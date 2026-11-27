@@ -300,6 +300,8 @@ private:
 	FString CarId;
 	bool bRequestedStart = false;
 	double RequestedLat = 0.0, RequestedLon = 0.0;
+	TOptional<FVector2d> DriveStartLonLat;
+	double DriveStartHeadingDeg = 0.0;
 
 	TArray<FLine> Lines;
 	FCursor Last;

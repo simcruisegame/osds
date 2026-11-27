@@ -721,6 +721,13 @@ void AOsdsPreflight::Tick(float DeltaSeconds)
 			RebaseHandle = Stream->OnRebased.AddUObject(this, &AOsdsPreflight::OnRebased);
 			FrameHandle = UGameViewportClient::OnScreenshotCaptured().AddUObject(this, &AOsdsPreflight::OnFrame);
 			LastYawDeg = Pawn->GetActorRotation().Yaw;
+			if (Stream->GetFrame().IsValid())
+			{
+				FVector2d LonLat;
+				Stream->GetFrame().WorldCmToLonLat(Pawn->GetActorLocation(), LonLat.X, LonLat.Y);
+				DriveStartLonLat = LonLat;
+				DriveStartHeadingDeg = LastYawDeg;
+			}
 			Stage = EStage::Drive;
 			StageStarted = Now;
 			Stats.DriveSeconds = 0.f;
@@ -1610,9 +1617,14 @@ void AOsdsPreflight::Finish()
 		Stats.Frames, bPass ? TEXT("ok") : *Reasons);
 
 	auto B = [](bool bValue) { return bValue ? TEXT("true") : TEXT("false"); };
+	const FString DriveStart = DriveStartLonLat.IsSet()
+		? FString::Printf(TEXT("{\"lat\": %.7f, \"lon\": %.7f, \"heading_deg\": %.2f}"),
+			DriveStartLonLat->Y, DriveStartLonLat->X, DriveStartHeadingDeg)
+		: TEXT("null");
 	const FString Json = FString::Printf(TEXT("{\n")
 		TEXT("  \"result\": \"%s\", \"road\": \"%s\", \"car\": \"%s\", \"place\": \"%s\",\n")
 		TEXT("  \"drive_seconds\": %.1f, \"distance_m\": %.1f, \"mean_speed_mps\": %.2f, \"offroad_seconds\": %.2f, \"fell_back\": %s,\n")
+		TEXT("  \"drive_start\": %s, \"start_by_nearest_road\": %s,\n")
 		TEXT("  \"viewcheck_ran\": %s, \"viewcheck_passed\": %s, \"viewcheck_reasons\": \"%s\",\n")
 		TEXT("  \"sky_samples\": %d, \"sky_white_percent\": %.1f, \"reference_ev100\": %.2f,\n")
 		TEXT("  \"tile_popins\": %d, \"car_popins\": %d, \"flash_frames\": %d, \"median_frame_diff\": %.2f,\n")
@@ -1628,6 +1640,7 @@ void AOsdsPreflight::Finish()
 		TEXT("  \"reasons\": \"%s\"\n}\n"),
 		bPass ? TEXT("PASS") : TEXT("FAIL"), *RoadName, *CarId, *Place.ReplaceCharWithEscapedChar(),
 		Stats.DriveSeconds, Stats.DistanceM, Stats.MeanSpeedMps, Stats.OffRoadSeconds, B(Stats.bFellBack),
+		*DriveStart, B(Stats.bStartByNearestRoad),
 		B(Stats.bViewCheckRan), B(Stats.bViewCheckPassed), *Stats.ViewCheckReasons,
 		Stats.SkySamples, Stats.SkyWhitePercent, Stats.ReferenceEV100,
 		Stats.TilePopIns, Stats.CarPopIns, Stats.FlashFrames, Stats.MedianFrameDiff,

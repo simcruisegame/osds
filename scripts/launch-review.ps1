@@ -94,7 +94,7 @@ if ($RandomUS -gt 0) {
     $Q = [string][char]96
     $TimingSwitch = if ($TimingOnly) { ' -TimingOnly' } else { '' }
     $Table = @("# Random US review, seed $Seed", '', "Repeat it: ${Q}scripts\launch-review.ps1 -RandomUS $RandomUS -Seed $Seed$TimingSwitch${Q}. Commit $(Get-ReviewCommit $Root).", '',
-        '| # | Place type | Point (lat, lon) | Road | Car placed after (s) | Game result | Frame p95 (ms) | Photo | Run |', '|---|---|---|---|---|---|---|---|---|')
+        '| # | Place type | Requested point (lat, lon) | Actual drive start (lat, lon) | Road | Car placed after (s) | Game result | Frame p95 (ms) | Photo | Run |', '|---|---|---|---|---|---|---|---|---|---|')
     $ChildArgs = @(
         if ($TimingOnly) { '-TimingOnly' }
         if ($ShowWindow) { '-ShowWindow' }
@@ -115,6 +115,7 @@ if ($RandomUS -gt 0) {
         $Load = if ($Placed) { $Placed.Matches[0].Groups[3].Value } else { '-' }
         $PreFile = Join-Path $Dir 'preflight.json'
         $Pre = if (Test-Path $PreFile) { Get-Content $PreFile -Raw | ConvertFrom-Json } else { $null }
+        $DriveStart = if ($Pre -and $Pre.drive_start) { '{0:F5}, {1:F5}' -f $Pre.drive_start.lat, $Pre.drive_start.lon } else { '-' }
         $Photo = if (!$TimingOnly) { Save-CommonsPhoto -RunDir $Dir -Lat $Pl.Lat -Lon $Pl.Lon }
         if ($Photo -and (Test-Path (Join-Path $Dir 'review.md'))) { Add-Content -Encoding utf8 (Join-Path $Dir 'review.md') @('', '## Real photo', '', "photo.jpg: $Photo") }
         $Result = if ($Pre) { $Pre.result + $(if ($Pre.reasons -ne 'ok') { " ($($Pre.reasons))" } else { '' }) } else { 'no result' }
@@ -128,7 +129,7 @@ if ($RandomUS -gt 0) {
         }
         $PhotoCell = if ($Photo) { 'photo.jpg' } else { 'none near' }
         $RunFile = if ($TimingOnly) { 'timing.json' } else { 'review.md' }
-        $Table += "| $($Pl.Index) | $($Pl.Type) | $($Pl.Lat), $($Pl.Lon) | $Road | $Load | $Result | $P95 | $PhotoCell | [$Name]($Name/$RunFile) |"
+        $Table += "| $($Pl.Index) | $($Pl.Type) | $($Pl.Lat), $($Pl.Lon) | $DriveStart | $Road | $Load | $Result | $P95 | $PhotoCell | [$Name]($Name/$RunFile) |"
         Write-Host "    road $Road, placed after $Load s, $Result"
     }
     if (!$TimingOnly) { $Table += @('', 'Look at each run''s review\ frames (and photo.jpg where there is one) and fill each review.md, then run scripts\review-check.ps1 on this folder.') }
