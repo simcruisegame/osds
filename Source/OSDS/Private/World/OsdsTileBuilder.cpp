@@ -1745,15 +1745,24 @@ namespace OsdsTileBuilder
 		// photograph; about 2 ms), for the ground material and the scan. -OsdsNoTint: x1.0.
 		static const bool bNoTint = FParse::Param(FCommandLine::Get(), TEXT("OsdsNoTint"));
 		if (Aerial && !bNoTint) OsdsScan::MatchTints(B.Mask, OsdsGroundMask::Size, Data.Id, *Aerial, B.Tint);
-		// -OsdsScan / -OsdsScanView: the tile scan (rules only for now), from the disk cache
-		// or baked here on the worker; the view writes its class map to Saved/Scan/view.
+		// The tile scan reuses cached imagery classifications when they are ready.
 		static const bool bScanView = FParse::Param(FCommandLine::Get(), TEXT("OsdsScanView"));
-		static const bool bScan = bScanView || FParse::Param(FCommandLine::Get(), TEXT("OsdsScan"));
+		static const bool bAerialGround = FParse::Param(FCommandLine::Get(), TEXT("OsdsAerialGround"));
+		static const bool bScan = bScanView || bAerialGround || FParse::Param(FCommandLine::Get(), TEXT("OsdsScan"));
 		if (bScan)
 		{
 			B.Scan = OsdsScan::ForBuild(Data, B);
 			FString ViewPath;
 			if (bScanView && OsdsScan::WriteClassView(*B.Scan, &ViewPath)) UE_LOG(LogTemp, Display, TEXT("Scan view %s"), *ViewPath);
+			if (bAerialGround && FApp::CanEverRender())
+			{
+				const int32 Changed = OsdsScan::RefineAerialGrassMask(*B.Scan, B.Mask, OsdsGroundMask::Size);
+				if (Changed > 0)
+				{
+					UOsdsWorldResources::BuildMipChain(B.Mask, OsdsGroundMask::Size, OsdsGroundMask::Size, true, B.MaskMips);
+					UE_LOG(LogTemp, Display, TEXT("Aerial grass: %s changed %d mask texels"), *OsdsTileName(Data.Id), Changed);
+				}
+			}
 		}
 		// -OsdsRoadCheck: the road-step check on every tile built (on this worker), logged.
 		static const bool bRoadCheck = FParse::Param(FCommandLine::Get(), TEXT("OsdsRoadCheck"));

@@ -696,6 +696,42 @@ bool FOsdsScanRulesTest::RunTest(const FString& Parameters)
 #include "Live/OsdsAerialEye.h"
 #include "Scan/OsdsScanEye.h"
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsAerialGrassMaskTest, "OSDS.World.Scan.AerialGrassMask", OsdsCellContextTest::Flags)
+bool FOsdsAerialGrassMaskTest::RunTest(const FString&)
+{
+	using namespace OsdsScan;
+	FOsdsTileScan Scan;
+	Scan.Clas.Init(FColor(static_cast<uint8>(EClass::BareSoil), 0, 255, 96), Stored * Stored);
+	Scan.Albd.Init(FColor::Black, Stored * Stored);
+	const auto SetClass = [&](int32 X, int32 Y, EClass Kind)
+	{
+		Scan.Clas[Scan.Index(Guard + X, Guard + Y)].R = static_cast<uint8>(Kind);
+	};
+	const int32 Middle = Cells / 2;
+	SetClass(Middle - 1, Middle, EClass::Asphalt);
+	SetClass(Middle + 1, Middle, EClass::Water);
+	FOsdsScanChannel Grass;
+	Grass.Name = TEXT("surface_logits_grass_short");
+	Grass.Size = Stored;
+	Grass.Confidence = 1.0f;
+	Grass.Data.Init(255, Stored * Stored);
+	FuseEye(Scan, TEXT("test_eye"), { Grass }, {});
+
+	TArray<FColor> Mask;
+	Mask.Init(FColor(0, 0, 0, 0), Cells * Cells);
+	const int32 Center = Middle * Cells + Middle;
+	Mask[Center + 2].G = 70;
+	Mask[Center + 3].B = 128;
+	RefineAerialGrassMask(Scan, Mask, Cells);
+	TestTrue(TEXT("classified grass adds a grass patch"), Mask[Center].R > 0);
+	TestEqual(TEXT("roads stay unchanged"), Mask[Center - 1].R, uint8(0));
+	TestEqual(TEXT("water stays unchanged"), Mask[Center + 1].R, uint8(0));
+	TestEqual(TEXT("sand stays unchanged"), Mask[Center + 2], FColor(0, 70, 0, 0));
+	TestEqual(TEXT("paving stays unchanged"), Mask[Center + 3], FColor(0, 0, 128, 0));
+	TestEqual(TEXT("tile edge keeps baseline coverage"), Mask[Middle * Cells].R, uint8(0));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsScanEyeFuseTest, "OSDS.World.Scan.EyeFusion", OsdsCellContextTest::Flags)
 bool FOsdsScanEyeFuseTest::RunTest(const FString& Parameters)
 {
