@@ -12,6 +12,7 @@ class UDirectionalLightComponent;
 class UExponentialHeightFogComponent;
 class UMaterialInstanceDynamic;
 class UPostProcessComponent;
+class UProceduralMeshComponent;
 class USkyAtmosphereComponent;
 class USkyLightComponent;
 class UVolumetricCloudComponent;
@@ -248,6 +249,7 @@ protected:
 	virtual void BeginPlay() override;
 
 private:
+	void UpdateRain(float DeltaSeconds);
 	void ApplyAtmosphere();
 	void ApplyFog();
 	double SkyGlowNits = 0.0;
@@ -257,6 +259,13 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> CloudMaterial;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UProceduralMeshComponent> RainMesh;
+
+	FVector RainTravel = FVector::ZeroVector;
+	TArray<FVector> RainVertices;
+	TArray<FColor> RainColors;
 
 	FDateTime UtcTime;
 	FOsdsWeatherConditions Weather;
