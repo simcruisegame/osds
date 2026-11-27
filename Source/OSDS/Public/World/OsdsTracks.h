@@ -48,6 +48,8 @@ struct OSDS_API FOsdsTrack
 	bool bBanked = false;
 	double BankTurnDeg = 0.0, BankFrontDeg = 0.0, BankBackDeg = 0.0;
 	TArray<FVector2d> LoopLonLat;
+	/** Optional measured bank at equal fractions around the loop, starting at the grid. */
+	TArray<double> BankProfileDeg;
 	TArray<FString> Sources;
 
 	bool IsRaceway() const { return Kind != EOsdsTrackKind::Street; }
@@ -105,9 +107,9 @@ namespace OsdsTracks
 	OSDS_API bool MakeFrame(const FOsdsTrack& Track, const FIntPoint& TileId, double TileSizeM, FOsdsTrackFrame& Out);
 
 	/**
-	 * The published banking at a point on the oval: the turn figure in the turns, the frontstretch
-	 * or backstretch figure on the straights, eased between them by the loop's curvature, as a
-	 * slope (tan of the angle). Weight is 1 on the loop, easing to 0 by BankFadeM past HalfW.
+	 * Banking at a point on the oval, as a slope (tan of the angle). Uses measured crossfall
+	 * where available and eases between published figures on other tracks.
+	 * Weight is 1 on the loop, easing to 0 by BankFadeM past HalfW.
 	 * OutsideSign: +1 when the station's right (+R) side is the outside of the oval.
 	 */
 	OSDS_API bool BankAt(const FOsdsTrackFrame& Frame, const FVector2d& P, const FVector2d& R, double HalfW, double& OutSlope, double& OutWeight, double& OutOutsideSign);

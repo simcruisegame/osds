@@ -92,6 +92,22 @@ TArray<FOsdsTrack> OsdsTracks::Parse(const FString& Json, FString* OutError)
 				if (LL.Num() == 2) T.LoopLonLat.Add(FVector2d(LL[1]->AsNumber(), LL[0]->AsNumber()));
 			}
 			T.bBanked = T.LoopLonLat.Num() >= 8;
+			const TSharedPtr<FJsonObject>* Profile = nullptr;
+			const TArray<TSharedPtr<FJsonValue>>* Degrees = nullptr;
+			if (T.bBanked && O->TryGetObjectField(TEXT("bank_profile"), Profile) &&
+				(*Profile)->TryGetArrayField(TEXT("degrees"), Degrees) && Degrees->Num() >= 8)
+			{
+				for (const TSharedPtr<FJsonValue>& Sample : *Degrees)
+				{
+					double Angle = 0.0;
+					if (!Sample->TryGetNumber(Angle) || !FMath::IsFinite(Angle) || Angle < 0.0 || Angle > 35.0)
+					{
+						T.BankProfileDeg.Reset();
+						break;
+					}
+					T.BankProfileDeg.Add(Angle);
+				}
+			}
 		}
 		const TArray<TSharedPtr<FJsonValue>>* Sources = nullptr;
 		if (O->TryGetArrayField(TEXT("sources"), Sources)) for (const TSharedPtr<FJsonValue>& S : *Sources) T.Sources.Add(S->AsString());
@@ -163,15 +179,40 @@ bool OsdsTracks::MakeFrame(const FOsdsTrack& Track, const FIntPoint& TileId, dou
 	double Area2 = 0.0;
 	for (int32 k = 0; k < N; ++k) { const FVector2d& A = Out.Loop[k]; const FVector2d& B = Out.Loop[(k + 1) % N]; Area2 += A.X * B.Y - B.X * A.Y; }
 	const double Orient = Area2 >= 0.0 ? 1.0 : -1.0;
-	const int32 Arc = FMath::Max(1, FMath::RoundToInt(CurveArcM / (Length / N)));
-	TArray<double> K;
-	K.SetNum(N);
 	Out.Out.SetNum(N);
 	for (int32 k = 0; k < N; ++k)
 	{
 		const FVector2d D = (Out.Loop[(k + 1) % N] - Out.Loop[(k + N - 1) % N]).GetSafeNormal();
 		// For a positive (shoelace) loop the outward normal is (D.Y, -D.X).
 		Out.Out[k] = FVector2d(D.Y, -D.X) * Orient;
+	}
+	Out.StartM = Local(Track.StartLon, Track.StartLat);
+	Out.CentreM = Local(Track.CentreLon, Track.CentreLat);
+	int32 StartK = 0;
+	for (int32 k = 0; k < N; ++k) if (FVector2d::DistSquared(Out.Loop[k], Out.StartM) < FVector2d::DistSquared(Out.Loop[StartK], Out.StartM)) StartK = k;
+	const FVector2d First = Out.Loop[0];
+	Out.Loop.Add(First);
+	for (const FVector2d& P : Out.Loop) Out.Bounds += P;
+
+	Out.BankDegrees.Reserve(N);
+	if (!Track.BankProfileDeg.IsEmpty())
+	{
+		const int32 Count = Track.BankProfileDeg.Num();
+		for (int32 Index = 0; Index < N; ++Index)
+		{
+			const double Station = static_cast<double>((Index + N - StartK) % N) * Count / N;
+			const int32 Sample = FMath::FloorToInt(Station);
+			Out.BankDegrees.Add(FMath::Lerp(Track.BankProfileDeg[Sample],
+				Track.BankProfileDeg[(Sample + 1) % Count], Station - Sample));
+		}
+		return true;
+	}
+
+	const int32 Arc = FMath::Max(1, FMath::RoundToInt(CurveArcM / (Length / N)));
+	TArray<double> K;
+	K.SetNum(N);
+	for (int32 k = 0; k < N; ++k)
+	{
 		const FVector2d A = (Out.Loop[k] - Out.Loop[(k + N - Arc) % N]).GetSafeNormal();
 		const FVector2d B = (Out.Loop[(k + Arc) % N] - Out.Loop[k]).GetSafeNormal();
 		K[k] = FMath::Acos(FMath::Clamp(FVector2d::DotProduct(A, B), -1.0, 1.0)) / CurveArcM;
@@ -181,12 +222,8 @@ bool OsdsTracks::MakeFrame(const FOsdsTrack& Track, const FIntPoint& TileId, dou
 	// Full turn banking from 3/4 of the tightest curvature, none under 3/10: a tri-oval's dogleg
 	// keeps nearly its frontstretch figure, the turns their own.
 	for (double& Curvature : K) Curvature = KMax > 1e-6 ? Smooth01((Curvature / KMax - 0.3) / 0.45) : 0.0;
-	Out.StartM = Local(Track.StartLon, Track.StartLat);
-	Out.CentreM = Local(Track.CentreLon, Track.CentreLat);
 	// The front half: within a quarter of the loop's length of the start/finish line, along the loop
 	// (the frontstretch and half of each turn; the turns take their own figure anyway).
-	int32 StartK = 0;
-	for (int32 k = 0; k < N; ++k) if (FVector2d::DistSquared(Out.Loop[k], Out.StartM) < FVector2d::DistSquared(Out.Loop[StartK], Out.StartM)) StartK = k;
 	// Filter both weights around the closed loop. This removes the discontinuity between the
 	// front and back halves and softens tight curvature changes in the mapped centerline.
 	const int32 Radius = FMath::Clamp(FMath::RoundToInt(BankTransitionM / (Length / N)), 1, (N - 1) / 2);
@@ -215,7 +252,6 @@ bool OsdsTracks::MakeFrame(const FOsdsTrack& Track, const FIntPoint& TileId, dou
 		Weights[Index] = Sum / KernelTotal;
 		PeakTurn = FMath::Max(PeakTurn, Weights[Index].X);
 	}
-	Out.BankDegrees.Reserve(N);
 	for (const FVector2d& Weight : Weights)
 	{
 		// Keep the published turn peak on tracks with a short apex.
@@ -223,9 +259,6 @@ bool OsdsTracks::MakeFrame(const FOsdsTrack& Track, const FIntPoint& TileId, dou
 		const double Straight = FMath::Lerp(Track.BankBackDeg, Track.BankFrontDeg, Weight.Y);
 		Out.BankDegrees.Add(FMath::Lerp(Straight, Track.BankTurnDeg, TurnWeight));
 	}
-	const FVector2d First = Out.Loop[0];
-	Out.Loop.Add(First);
-	for (const FVector2d& P : Out.Loop) Out.Bounds += P;
 	return true;
 }
 

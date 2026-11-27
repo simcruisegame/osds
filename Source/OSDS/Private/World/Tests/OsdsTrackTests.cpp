@@ -154,6 +154,31 @@ bool FOsdsTrackBankTransitionsTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsDaytonaMeasuredBankTest, "OSDS.World.Tracks.DaytonaMeasuredBank", OsdsTrackTest::Flags)
+bool FOsdsDaytonaMeasuredBankTest::RunTest(const FString&)
+{
+	const FOsdsTrack* Track = OsdsTracks::All().FindByPredicate([](const FOsdsTrack& T) { return T.Id == TEXT("daytona"); });
+	if (!TestNotNull(TEXT("Daytona entry"), Track)) return false;
+	const FVector2d TileF = OsdsGeo::LonLatToTile(Track->StartLon, Track->StartLat);
+	const FIntPoint Tile(FMath::FloorToInt(TileF.X), FMath::FloorToInt(TileF.Y));
+	const double Side = OsdsGeo::TileSizeMetres(Track->StartLat);
+	FOsdsTrackFrame Frame;
+	if (!TestTrue(TEXT("Daytona frame"), OsdsTracks::MakeFrame(*Track, Tile, Side, Frame))) return false;
+	TestEqual(TEXT("racing surface is 40 feet, apron excluded"), Track->WidthM, 12.192, 0.001);
+
+	auto CheckSurvey = [&](const TCHAR* Label, double Lat, double Lon, double Expected)
+	{
+		const FVector2d Position = (OsdsGeo::LonLatToTile(Lon, Lat) - FVector2d(Tile.X, Tile.Y)) * Side;
+		double Bank = 0.0, Distance = 0.0;
+		FVector2d Outside;
+		if (TestTrue(Label, Frame.Nearest(Position, Distance, Outside, &Bank))) TestEqual(Label, Bank, Expected, 2.0);
+	};
+	CheckSurvey(TEXT("start/finish crossfall"), 29.187873, -81.072634, 18.0);
+	CheckSurvey(TEXT("crossfall 500 m from the grid"), 29.183697, -81.074399, 3.0);
+	CheckSurvey(TEXT("crossfall in the turn"), 29.179463, -81.074015, 30.4);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTrackStartTest, "OSDS.Network.Tracks.StartResolves", OsdsTrackTest::Flags)
 bool FOsdsTrackStartTest::RunTest(const FString& Parameters)
 {
