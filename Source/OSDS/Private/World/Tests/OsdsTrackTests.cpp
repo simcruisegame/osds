@@ -114,6 +114,46 @@ bool FOsdsTrackBankingTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTrackBankTransitionsTest, "OSDS.World.Tracks.BankTransitions", OsdsTrackTest::Flags)
+bool FOsdsTrackBankTransitionsTest::RunTest(const FString&)
+{
+	for (const FOsdsTrack& Track : OsdsTracks::All())
+	{
+		if (!Track.bBanked) continue;
+		const FVector2d TileF = OsdsGeo::LonLatToTile(Track.StartLon, Track.StartLat);
+		const FIntPoint Tile(FMath::FloorToInt(TileF.X), FMath::FloorToInt(TileF.Y));
+		const double Side = OsdsGeo::TileSizeMetres(Track.StartLat);
+		FOsdsTrackFrame Frame;
+		if (!TestTrue(Track.Id + TEXT(": has a frame"), OsdsTracks::MakeFrame(Track, Tile, Side, Frame))) continue;
+
+		TArray<double> Angles;
+		for (int32 I = 0; I < Frame.Out.Num(); ++I)
+		{
+			double Slope = 0.0, Weight = 0.0, Outside = 0.0;
+			if (!OsdsTracks::BankAt(Frame, Frame.Loop[I], Frame.Out[I], Track.WidthM * 0.5, Slope, Weight, Outside))
+			{
+				AddError(Track.Id + TEXT(": banking is missing on the centerline"));
+				break;
+			}
+			Angles.Add(FMath::RadiansToDegrees(FMath::Atan(Slope)));
+		}
+		if (Angles.Num() != Frame.Out.Num()) continue;
+
+		double MaxChange = 0.0, Peak = 0.0;
+		for (int32 I = 0; I < Angles.Num(); ++I)
+		{
+			MaxChange = FMath::Max(MaxChange, FMath::Abs(Angles[(I + 1) % Angles.Num()] - Angles[I]));
+			Peak = FMath::Max(Peak, Angles[I]);
+		}
+		const FString Profile = FString::Printf(TEXT("%s: worst adjacent bank change %.2f deg per ~5 m, peak %.2f deg"), *Track.Id, MaxChange, Peak);
+		AddInfo(Profile);
+		TestTrue(Profile, MaxChange <= 4.0);
+		TestEqual(Track.Id + TEXT(": retains published peak bank"), Peak,
+			FMath::Max3(Track.BankTurnDeg, Track.BankFrontDeg, Track.BankBackDeg), 0.25);
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTrackStartTest, "OSDS.Network.Tracks.StartResolves", OsdsTrackTest::Flags)
 bool FOsdsTrackStartTest::RunTest(const FString& Parameters)
 {

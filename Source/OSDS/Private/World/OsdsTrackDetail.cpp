@@ -244,9 +244,9 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 				for (int32 e = 0; e < 2; ++e)
 				{
 					const FOsdsRibbonStation& St = R.St[i + e];
-					double DL = 0, DR = 0, Tw = 0; FVector2d On; bool bF = false;
-					Frame.Nearest(St.C - St.R * (St.HalfW + 1.0), DL, On, Tw, bF);
-					Frame.Nearest(St.C + St.R * (St.HalfW + 1.0), DR, On, Tw, bF);
+					double DL = 0, DR = 0; FVector2d On;
+					Frame.Nearest(St.C - St.R * (St.HalfW + 1.0), DL, On);
+					Frame.Nearest(St.C + St.R * (St.HalfW + 1.0), DR, On);
 					const int32 S = DR < DL ? 1 : 0;
 					if (Side != INDEX_NONE && S != Side) bOk = false;
 					Side = S;

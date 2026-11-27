@@ -62,15 +62,14 @@ struct OSDS_API FOsdsTrackFrame
 	const FOsdsTrack* Track = nullptr;
 	TArray<FVector2d> Loop;          // closed: Loop.Last() == Loop[0]
 	TArray<FVector2d> Out;           // unit outward normal per vertex
-	TArray<double> TurnW;            // 0 on a straight, 1 in a turn
-	TArray<uint8> Front;             // 1 on the start/finish half
+	TArray<double> BankDegrees;      // continuous bank profile, one value per vertex
 	FVector2d StartM = FVector2d::ZeroVector;
 	FVector2d CentreM = FVector2d::ZeroVector;
 	/** Whether a tile-metre point lies within Reach of the loop's bounding box. */
 	FBox2d Bounds = FBox2d(ForceInit);
 
-	/** The nearest point of the loop: distance, outward normal, turn weight, front flag. */
-	bool Nearest(const FVector2d& P, double& OutDist, FVector2d& OutOut, double& OutTurnW, bool& bOutFront) const;
+	/** The nearest point of the loop: distance, outward normal and optional interpolated bank. */
+	bool Nearest(const FVector2d& P, double& OutDist, FVector2d& OutOut, double* OutBankDegrees = nullptr) const;
 };
 
 namespace OsdsTracks

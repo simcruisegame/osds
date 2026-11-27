@@ -31,6 +31,8 @@ namespace
 	constexpr double LoopStepM = 5.0;
 	/** Half the arc over which the loop's curvature is read (m): longer than a dogleg's kink. */
 	constexpr double CurveArcM = 40.0;
+	/** Half-width of the banking transition filter, in metres (a visual geometry estimate). */
+	constexpr double BankTransitionM = 40.0;
 }
 
 bool OsdsTracks::IsRacewayClass(const FString& Class)
@@ -136,7 +138,7 @@ bool OsdsTracks::MakeFrame(const FOsdsTrack& Track, const FIntPoint& TileId, dou
 {
 	Out = FOsdsTrackFrame();
 	Out.Track = &Track;
-	if (!Track.bBanked) return false;
+	if (!Track.bBanked || Track.LoopLonLat.Num() < 3) return false;
 	const FVector2d Origin(TileId.X, TileId.Y);
 	auto Local = [&](double Lon, double Lat) { return (OsdsGeo::LonLatToTile(Lon, Lat) - Origin) * TileSizeM; };
 	TArray<FVector2d> Raw;
@@ -176,25 +178,58 @@ bool OsdsTracks::MakeFrame(const FOsdsTrack& Track, const FIntPoint& TileId, dou
 	}
 	double KMax = 0.0;
 	for (const double V : K) KMax = FMath::Max(KMax, V);
-	Out.TurnW.SetNum(N);
 	// Full turn banking from 3/4 of the tightest curvature, none under 3/10: a tri-oval's dogleg
 	// keeps nearly its frontstretch figure, the turns their own.
-	for (int32 k = 0; k < N; ++k) Out.TurnW[k] = KMax > 1e-6 ? Smooth01((K[k] / KMax - 0.3) / 0.45) : 0.0;
+	for (double& Curvature : K) Curvature = KMax > 1e-6 ? Smooth01((Curvature / KMax - 0.3) / 0.45) : 0.0;
 	Out.StartM = Local(Track.StartLon, Track.StartLat);
 	Out.CentreM = Local(Track.CentreLon, Track.CentreLat);
 	// The front half: within a quarter of the loop's length of the start/finish line, along the loop
 	// (the frontstretch and half of each turn; the turns take their own figure anyway).
 	int32 StartK = 0;
 	for (int32 k = 0; k < N; ++k) if (FVector2d::DistSquared(Out.Loop[k], Out.StartM) < FVector2d::DistSquared(Out.Loop[StartK], Out.StartM)) StartK = k;
-	Out.Front.SetNum(N);
-	for (int32 k = 0; k < N; ++k) { const int32 D = FMath::Abs(k - StartK); Out.Front[k] = FMath::Min(D, N - D) < N / 4 ? 1 : 0; }
+	// Filter both weights around the closed loop. This removes the discontinuity between the
+	// front and back halves and softens tight curvature changes in the mapped centerline.
+	const int32 Radius = FMath::Clamp(FMath::RoundToInt(BankTransitionM / (Length / N)), 1, (N - 1) / 2);
+	TArray<double> Kernel;
+	double KernelTotal = 0.0;
+	for (int32 Offset = -Radius; Offset <= Radius; ++Offset)
+	{
+		const double Weight = 1.0 + FMath::Cos(UE_DOUBLE_PI * Offset / (Radius + 1));
+		Kernel.Add(Weight);
+		KernelTotal += Weight;
+	}
+	TArray<FVector2d> Weights;
+	Weights.SetNum(N);
+	double PeakTurn = 0.0;
+	for (int32 Index = 0; Index < N; ++Index)
+	{
+		FVector2d Sum = FVector2d::ZeroVector;
+		for (int32 Offset = -Radius; Offset <= Radius; ++Offset)
+		{
+			const int32 Sample = (Index + N + Offset) % N;
+			const int32 Distance = FMath::Abs(Sample - StartK);
+			const double Weight = Kernel[Offset + Radius];
+			Sum.X += Weight * K[Sample];
+			if (FMath::Min(Distance, N - Distance) < N / 4) Sum.Y += Weight;
+		}
+		Weights[Index] = Sum / KernelTotal;
+		PeakTurn = FMath::Max(PeakTurn, Weights[Index].X);
+	}
+	Out.BankDegrees.Reserve(N);
+	for (const FVector2d& Weight : Weights)
+	{
+		// Keep the published turn peak on tracks with a short apex.
+		const double TurnWeight = PeakTurn > 1e-6 ? Weight.X / PeakTurn : 0.0;
+		const double Straight = FMath::Lerp(Track.BankBackDeg, Track.BankFrontDeg, Weight.Y);
+		Out.BankDegrees.Add(FMath::Lerp(Straight, Track.BankTurnDeg, TurnWeight));
+	}
 	const FVector2d First = Out.Loop[0];
 	Out.Loop.Add(First);
 	for (const FVector2d& P : Out.Loop) Out.Bounds += P;
 	return true;
 }
 
-bool FOsdsTrackFrame::Nearest(const FVector2d& P, double& OutDist, FVector2d& OutOut, double& OutTurnW, bool& bOutFront) const
+bool FOsdsTrackFrame::Nearest(const FVector2d& P, double& OutDist, FVector2d& OutOut, double* OutBankDegrees) const
 {
 	if (Loop.Num() < 3) return false;
 	const int32 N = Loop.Num() - 1;
@@ -212,8 +247,7 @@ bool FOsdsTrackFrame::Nearest(const FVector2d& P, double& OutDist, FVector2d& Ou
 	const int32 K1 = (BestK + 1) % N;
 	OutDist = FMath::Sqrt(Best);
 	OutOut = FMath::Lerp(Out[BestK], Out[K1], BestT).GetSafeNormal();
-	OutTurnW = FMath::Lerp(TurnW[BestK], TurnW[K1], BestT);
-	bOutFront = (BestT < 0.5 ? Front[BestK] : Front[K1]) != 0;
+	if (OutBankDegrees) *OutBankDegrees = FMath::Lerp(BankDegrees[BestK], BankDegrees[K1], BestT);
 	return true;
 }
 
@@ -223,16 +257,12 @@ bool OsdsTracks::BankAt(const FOsdsTrackFrame& Frame, const FVector2d& P, const 
 	if (!Frame.Track || Frame.Loop.Num() < 3) return false;
 	const double Reach = HalfW + BankFadeM + 5.0;
 	if (!Frame.Bounds.ExpandBy(Reach).IsInside(P)) return false;
-	double Dist = 0.0, TurnW = 0.0;
+	double Dist = 0.0, Deg = 0.0;
 	FVector2d OutN;
-	bool bFront = false;
-	if (!Frame.Nearest(P, Dist, OutN, TurnW, bFront)) return false;
+	if (!Frame.Nearest(P, Dist, OutN, &Deg)) return false;
 	// Full on the loop's carriageway; easing out to none BankFadeM past its edge.
 	OutWeight = 1.0 - Smooth01((Dist - 0.5 * HalfW) / (0.5 * HalfW + BankFadeM));
 	if (OutWeight <= 0.0) return false;
-	const FOsdsTrack& T = *Frame.Track;
-	const double Straight = bFront ? T.BankFrontDeg : T.BankBackDeg;
-	const double Deg = FMath::Lerp(Straight, T.BankTurnDeg, TurnW);
 	OutSlope = FMath::Min(FMath::Tan(FMath::DegreesToRadians(FMath::Max(Deg, 0.0))), MaxBankSlope);
 	// The station's right normal against the loop's outward normal; a ribbon across the loop (a crossover) takes none.
 	const double Align = FVector2d::DotProduct(R, OutN);
