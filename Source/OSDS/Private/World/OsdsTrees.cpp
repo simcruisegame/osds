@@ -2,6 +2,8 @@
 
 #include "World/OsdsTrees.h"
 #include "Rendering/OsdsShaderSafety.h"
+#include "Environment/OsdsEnvironment.h"
+#include "Environment/OsdsEnvironmentSubsystem.h"
 #include "Environment/OsdsGraphics.h"
 #include "HAL/IConsoleManager.h"
 
@@ -29,6 +31,7 @@
 #include "Materials/MaterialExpressionScalarParameter.h"
 #include "Materials/MaterialExpressionTextureCoordinate.h"
 #include "Materials/MaterialExpressionTextureObjectParameter.h"
+#include "Materials/MaterialExpressionTime.h"
 #include "Materials/MaterialExpressionTransformPosition.h"
 #include "Materials/MaterialExpressionVectorParameter.h"
 #include "Materials/MaterialExpressionVertexInterpolator.h"
@@ -208,6 +211,36 @@ return b;
 		return ToWorld;
 	}
 
+	void AddWindOffset(UMaterial* Material)
+	{
+		auto* Wind = AddExpression<UMaterialExpressionVectorParameter>(Material);
+		Wind->ParameterName = TEXT("TreeWind");
+		Wind->DefaultValue = FLinearColor::Transparent;
+		auto* Origin = AddExpression<UMaterialExpressionConstant3Vector>(Material);
+		Origin->Constant = FLinearColor::Black;
+		auto* OriginWorld = AddExpression<UMaterialExpressionTransformPosition>(Material);
+		OriginWorld->TransformSourceType = TRANSFORMPOSSOURCE_Local;
+		OriginWorld->TransformType = TRANSFORMPOSSOURCE_World;
+		OriginWorld->Input.Connect(0, Origin);
+		auto* Offset = AddExpression<UMaterialExpressionCustom>(Material);
+		Offset->Description = TEXT("Tree wind");
+		Offset->OutputType = CMOT_Float3;
+		Offset->Code = TEXT(R"HLSL(
+float h = saturate(Rel.z / 850.0);
+float phase = dot(OriginWS.xy, float2(0.0017, 0.0023));
+float gust = 0.64 + 0.26 * sin(T * 1.55 + phase) + 0.10 * sin(T * 3.3 - phase);
+float bend = min(Wind.z * Wind.z * 0.66, 55.0) * h * h * gust;
+return float3(Wind.xy * bend, 0.0);
+)HLSL");
+		AddInput(Offset, TEXT("Wind"), Wind);
+		AddInput(Offset, TEXT("OriginWS"), OriginWorld);
+		AddInput(Offset, TEXT("Rel"), FromOrigin(Material));
+		AddInput(Offset, TEXT("T"), AddExpression<UMaterialExpressionTime>(Material));
+		Offset->RebuildOutputs();
+		Material->MaxWorldPositionOffsetDisplacement = 55.0f;
+		Material->GetEditorOnlyData()->WorldPositionOffset.Connect(0, Offset);
+	}
+
 	UMaterialExpression* TextureParam(UMaterial* Material, const TCHAR* Name)
 	{
 		UMaterialExpressionTextureObjectParameter* P = AddExpression<UMaterialExpressionTextureObjectParameter>(Material);
@@ -385,6 +418,7 @@ UMaterial* AOsdsTrees::BuildLeafMaterial(UObject* Outer, FName Name, EObjectFlag
 	Material->GetEditorOnlyData()->OpacityMask.Connect(0, FadeOrShadow(Material, Custom, 1, Custom, 4));
 	Material->GetEditorOnlyData()->SubsurfaceColor.Connect(2, Custom);
 	Material->GetEditorOnlyData()->Roughness.Connect(3, Custom);
+	AddWindOffset(Material);
 	Material->PreEditChange(nullptr);
 	OsdsShaderSafety::PatchForRayTracing(Material);
 	Material->PostEditChange();
@@ -418,6 +452,7 @@ UMaterial* AOsdsTrees::BuildBarkMaterial(UObject* Outer, FName Name, EObjectFlag
 	Material->GetEditorOnlyData()->BaseColor.Connect(0, Custom);
 	Material->GetEditorOnlyData()->Roughness.Connect(1, Custom);
 	Material->GetEditorOnlyData()->OpacityMask.Connect(0, FadeOrShadow(Material, Custom, 2, nullptr, 0));
+	AddWindOffset(Material);
 	Material->PreEditChange(nullptr);
 	OsdsShaderSafety::PatchForRayTracing(Material);
 	Material->PostEditChange();
@@ -1095,6 +1130,33 @@ void AOsdsTrees::Tick(float DeltaSeconds)
 		return;
 	}
 	if (Rings.Num() != 6) return;
+	if (const UOsdsEnvironmentSubsystem* Subsystem = UOsdsEnvironmentSubsystem::Get(GetWorld()))
+	{
+		if (const AOsdsEnvironment* Environment = Subsystem->GetEnvironment())
+		{
+			static const float WindOverride = []
+			{
+				float Wind = -1.0f;
+				FParse::Value(FCommandLine::Get(), TEXT("OsdsLiveWind="), Wind);
+				return Wind;
+			}();
+			const FOsdsWeatherConditions& Weather = Environment->GetWeather();
+			const double Downwind = FMath::DegreesToRadians(Weather.WindFromDeg + Environment->NorthYawDeg + 180.0);
+			const float Speed = FMath::Clamp(WindOverride >= 0.0f ? WindOverride : Weather.WindSpeedMs, 0.0f, 30.0f);
+			const FLinearColor Wind(FMath::Sin(Downwind), -FMath::Cos(Downwind), Speed, 0.0f);
+			if (!AppliedWind.Equals(Wind))
+			{
+				AppliedWind = Wind;
+				for (UMaterialInterface* Material : Materials)
+				{
+					if (UMaterialInstanceDynamic* Instance = Cast<UMaterialInstanceDynamic>(Material))
+					{
+						Instance->SetVectorParameterValue(TEXT("TreeWind"), Wind);
+					}
+				}
+			}
+		}
+	}
 	if (Stream->GetTitle() != SeenTitle)
 	{
 		SeenTitle = Stream->GetTitle();
