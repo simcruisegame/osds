@@ -1487,37 +1487,40 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 			}
 
 			const int32 N = Ribbon.St.Num();
-			TArray<double> Delta; Delta.Init(0.0, N);
-			TArray<bool> Covered; Covered.Init(false, N);
 			TArray<double> Snap[5], Cap[5];
 			TArray<bool> Snapped[5], Capped[5];
 			TBitArray<> ParallelEdge[2] = { TBitArray<>(false, N), TBitArray<>(false, N) };
 			for (int32 c = 0; c < 5; ++c) { Snap[c].Init(0.0, N); Snapped[c].Init(false, N); Cap[c].Init(0.0, N); Capped[c].Init(false, N); }
 			TArray<FVector2d> JoiningColumns[5];
 			BuildRibbonColumns(Ribbon, JoiningColumns);
+			bool bAny = false;
 			for (int32 i = 0; i < N; ++i)
 			{
 				const FOsdsRibbonStation& St = Ribbon.St[i];
-				double Sum = 0.0; int32 Num = 0;
 				int32 SnapRibbon[5] = { INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE };
 				int32 CapRibbon[2] = { INDEX_NONE, INDEX_NONE };
+				const double DeckLimit = St.bBridge ? JoinLevelM : JoinDeckLevelM;
+				auto IsParallel = [&](const FOsdsRoadHit& Candidate)
+				{
+					return Candidate.Ribbon >= 0 && FMath::Abs(FVector2d::DotProduct(St.T, Ribbons[Candidate.Ribbon].St[Candidate.Station].T)) >= 0.98;
+				};
 				for (int32 c = 0; c < 5; ++c)
 				{
 					const FVector2d P = JoiningColumns[c][i];
 					FOsdsRoadHit Hit;
-					const double DeckLimit = St.bBridge ? JoinLevelM : JoinDeckLevelM;
-					// A section projection can be inside even when no triangle from its local
-					// station window covers the point. Preserve that join's height support for
-					// the adjacent columns and use the emitted height wherever it is available.
+					// A projection without a face can still support the sides of a parallel
+					// overlap. The centre needs an emitted face before it shifts the section.
 					auto HeightAt = [&](const FOsdsRoadHit& Candidate)
 					{
-						return TOptional<double>(JoinHeight(P, Candidate).Get(Candidate.Height));
+						const TOptional<double> Height = JoinHeight(P, Candidate);
+						if (!Height.IsSet() && c != 2 && IsParallel(Candidate)) return TOptional<double>(Candidate.Height);
+						return Height;
 					};
 					if (FindCarriagewayAtHeight(P, Hit, r, 0.0, MIN_int32, St.Column(c), JoinLevelM, DeckLimit, HeightAt))
 					{
 						Snap[c][i] = Hit.Height; Snapped[c][i] = true;
 						SnapRibbon[c] = Hit.Ribbon;
-						Sum += Hit.Height - St.Column(c); ++Num;
+						bAny = true;
 					}
 					else if (FindCarriagewayAtHeight(P, Hit, r, JoinEdgeMarginM, MIN_int32, St.Column(c), JoinLevelM, DeckLimit,
 						[&](const FOsdsRoadHit& Candidate) { return TOptional<double>(JoinHeight(P, Candidate, JoinEdgeMarginM).Get(Candidate.Height)); }))
@@ -1525,8 +1528,8 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 						// Just outside the other carriageway: never above its edge, so this
 						// ribbon's quads cannot stand proud of the road it runs into.
 						Cap[c][i] = Hit.Height; Capped[c][i] = true;
-						if ((c == 0 || c == 4) && Hit.Ribbon >= 0 && St.Column(c) >= Hit.Height
-							&& FMath::Abs(FVector2d::DotProduct(St.T, Ribbons[Hit.Ribbon].St[Hit.Station].T)) >= 0.98
+						bAny = true;
+						if ((c == 0 || c == 4) && St.Column(c) >= Hit.Height && IsParallel(Hit)
 							&& JoinHeight(P, Hit, JoinEdgeMarginM).IsSet())
 						{
 							CapRibbon[c / 4] = Hit.Ribbon;
@@ -1537,19 +1540,11 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 				{
 					ParallelEdge[SideIndex][i] = CapRibbon[SideIndex] >= 0 && CapRibbon[SideIndex] == SnapRibbon[1 + 2 * SideIndex];
 				}
-				if (Num > 0) { Covered[i] = true; Delta[i] = Sum / Num; }
 			}
-			bool bAny = false;
-			for (bool B : Covered) bAny |= B;
-			for (int32 c = 0; c < 5; ++c) for (bool B : Capped[c]) bAny |= B;
 			if (bAny)
 			{
-				// Each column fades from its own snapped points (where it lies on the other road), so
-				// no column jumps between neighbouring stations: with one shift per station (the mean
-				// of the covered columns) a column went from its own height to the other road's in
-				// one 0.5 m step where the roads met at an angle (65 cm on 5th Street at MacArthur
-				// Causeway, Miami Beach; OSDS.World.RoadSteps). A column never on the other
-				// road takes the station mean, as before.
+				// Each column fades from its own snapped points. A shared offset made an angled
+				// join jump 65 cm in one 0.5 m step at MacArthur Causeway (OSDS.World.RoadSteps).
 				TArray<double> Own[5];
 				TArray<double> Ss;
 				Ss.SetNum(N);
@@ -1564,13 +1559,11 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 					// The nearest snapped stations (the strongest weight) give the offsets: means over
 					// every station in reach mixed two junctions' offsets and made more steps
 					// (OSDS.World.RoadSteps: 362 steps over 2 cm against 236).
-					double Best = 0.0, Weight = 0.0;
 					double ColBest[5] = { 0, 0, 0, 0, 0 }, ColWeight[5] = { 0, 0, 0, 0, 0 };
 					for (int32 j = Lo; j < N && Ss[j] <= St.S + JoinFadeM; ++j)
 					{
 						const double Wj = Smooth01(1.0 - FMath::Abs(St.S - Ss[j]) / JoinFadeM);
 						if (Wj <= 0.0) continue;
-						if (Covered[j] && Wj > Weight) { Weight = Wj; Best = Delta[j]; }
 						for (int32 c = 0; c < 5; ++c)
 						{
 							if (Snapped[c][j] && Wj > ColWeight[c]) { ColWeight[c] = Wj; ColBest[c] = Snap[c][j] - Own[c][j]; }
@@ -1580,14 +1573,18 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 					double Protect = 1.0;
 					if (Ribbon.bStartOnBoundary) Protect = FMath::Min(Protect, Smooth01((St.S - Ribbon.St[0].S) / JoinProtectM));
 					if (Ribbon.bEndOnBoundary) Protect = FMath::Min(Protect, Smooth01((Ribbon.St.Last().S - St.S) / JoinProtectM));
-					const double Shift = Best * Weight * Protect;
+					// A column out of reach uses the other columns' tapered offsets. Using the
+					// nearest station's mean abruptly changed which columns contributed at Hazard.
+					double WeightedShift = 0.0, TotalWeight = 0.0, MaxWeight = 0.0;
 					for (int32 c = 0; c < 5; ++c)
 					{
-						// A column with a snapped point in reach fades from it alone; one without takes
-						// the station shift. Blending the two (by the column's weight, or eased) made
-						// more and larger steps on the 24 Miami tiles (OSDS.World.RoadSteps: 236-257
-						// steps over 2 cm and up to 50 cm, against 260 and 33 cm), because the station
-						// shift belongs to whichever column was covered, often across the road.
+						WeightedShift += ColBest[c] * ColWeight[c];
+						TotalWeight += ColWeight[c];
+						MaxWeight = FMath::Max(MaxWeight, ColWeight[c]);
+					}
+					const double Shift = TotalWeight > 0.0 ? WeightedShift / TotalWeight * MaxWeight * Protect : 0.0;
+					for (int32 c = 0; c < 5; ++c)
+					{
 						St.Column(c) += ColWeight[c] > 0.0 ? ColBest[c] * ColWeight[c] * Protect : Shift;
 					}
 					St.Z += St.HC - Own[2][i]; // Z is the centre column's height
