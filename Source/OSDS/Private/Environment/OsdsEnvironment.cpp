@@ -410,6 +410,12 @@ void AOsdsEnvironment::UpdateSky()
 	ApplyExposure();
 }
 
+double AOsdsEnvironment::GetNaturalGroundIlluminanceLux() const
+{
+	return FOsdsDaylightModel::HorizontalIlluminanceLux(SunPosition.ApparentElevationDeg, Weather.CloudCover)
+		+ NaturalGroundLuxFromMoon;
+}
+
 void AOsdsEnvironment::SetArtificialIlluminanceLux(double Lux)
 {
 	Lux = FMath::Max(Lux, 0.0);

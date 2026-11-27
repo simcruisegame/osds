@@ -208,6 +208,7 @@ private:
 	bool bManualRequested = false;
 	FString LastShownGearMessage;
 	bool bMirrorsLive = false;
+	bool bCabinFillLive = false;
 	void UpdateEngineSound(const struct FOsdsVehicleTelemetry& Telemetry, bool bInSeat, float DeltaSeconds);
 	void UpdateRoadNoise(const struct FOsdsVehicleTelemetry& Telemetry, bool bInSeat, bool bWant, float DeltaSeconds);
 	/** Road roughness for the road noise (RoadNoise.gd update_roughness). */

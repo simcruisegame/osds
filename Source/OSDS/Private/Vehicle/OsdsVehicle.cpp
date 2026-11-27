@@ -489,6 +489,12 @@ void AOsdsVehicle::Tick(float DeltaSeconds)
 		}
 	}
 	const bool bWantMirrors = IsPlayerControlled() && bInSeat && CVarMirrors.GetValueOnGameThread() != 0 && CarModel;
+	const bool bWantCabinFill = IsPlayerControlled() && bInSeat && !IsHidden() && CarModel;
+	if (bWantCabinFill != bCabinFillLive && CarModel)
+	{
+		bCabinFillLive = bWantCabinFill;
+		CarModel->SetCabinFillLive(bCabinFillLive, GetRootComponent(), GetVehicleSetup().DriverEyeLocalCm);
+	}
 	if (bWantMirrors != bMirrorsLive && CarModel)
 	{
 		bMirrorsLive = bWantMirrors;

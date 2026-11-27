@@ -83,6 +83,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "OSDS|Environment")
 	float GetReferenceEV100() const { return ReferenceEV100; }
 
+	/** Illuminance on a horizontal surface from the sun, sky and moon. */
+	double GetNaturalGroundIlluminanceLux() const;
+
 	const FOsdsSkyPosition& GetSunPosition() const { return SunPosition; }
 	const FOsdsSkyPosition& GetMoonPosition() const { return MoonPosition; }
 
