@@ -655,16 +655,18 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 			const FVector2d Inward = (End == 0 ? Piece.P[1] : Piece.P[Piece.P.Num() - 2]) - P;
 			const int32 Edge = EdgeOf(P);
 			if (Edge < 0) continue;
-			// Contracts are for roads crossing the seam, not running along it.
+			// A road can cross at a shallow angle. Require the next point to move into
+			// this tile, then match the neighbour by position and direction below.
 			const FVector2d In = Inward.GetSafeNormal();
-			if ((Edge < 2 ? FMath::Abs(In.X) : FMath::Abs(In.Y)) < 0.5) continue;
+			const double InwardNormalM = (Edge < 2 ? Inward.X : Inward.Y) * (Edge % 2 == 0 ? 1.0 : -1.0);
+			if (InwardNormalM <= BoundaryEps) continue;
 			int32 Best = INDEX_NONE;
 			double BestD = 1.5;
 			for (int32 c = 0; c < NeighbourEnds.Num(); ++c)
 			{
 				if (ContractUsed[c] || EdgeOf(NeighbourEnds[c].P) != Edge) continue;
 				const double D = FVector2d::Distance(NeighbourEnds[c].P, P);
-				if (D < BestD && FMath::Abs(FVector2d::DotProduct(Inward.GetSafeNormal(), NeighbourEnds[c].T)) > 0.7)
+				if (D < BestD && FMath::Abs(FVector2d::DotProduct(In, NeighbourEnds[c].T)) > 0.7)
 				{
 					BestD = D;
 					Best = c;

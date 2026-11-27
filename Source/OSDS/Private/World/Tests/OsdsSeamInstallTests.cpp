@@ -159,6 +159,31 @@ bool FOsdsStepInstallTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsObliqueSeamTest, "OSDS.World.ObliqueSeam", OsdsSeamInstallTest::Flags)
+bool FOsdsObliqueSeamTest::RunTest(const FString&)
+{
+	constexpr double Side = 500.0;
+	FOsdsTileData West, East;
+	FString Error;
+	const bool bWest = OsdsTileData::Parse(TEXT("{\"id\":[100,500],\"grid\":1,\"h\":[90,100,90,100],\"roads\":[[\"secondary\",0,\"Memorial Drive\",[[0.8,0.12],[1,0.5]],11]]}"), West, Error);
+	const bool bEast = OsdsTileData::Parse(TEXT("{\"id\":[101,500],\"grid\":1,\"h\":[100,110,100,110],\"roads\":[[\"secondary\",0,\"Memorial Drive\",[[0,0.5],[0.2,0.88]],11]]}"), East, Error);
+	if (!TestTrue(TEXT("the oblique tiles parse"), bWest && bEast)) return false;
+	const TSharedRef<FOsdsTileBuild> WestBuild = OsdsTileBuilder::Build(West, Side);
+	const TArray<FOsdsSeamEnd> Contracts = OsdsTileBuilder::NeighbourContracts(East.Id, Side, [&](const FIntPoint& Id) -> const FOsdsTileBuild*
+	{
+		return Id == West.Id ? &WestBuild.Get() : nullptr;
+	});
+	const TSharedRef<FOsdsTileBuild> EastBuild = OsdsTileBuilder::Build(East, Side, Contracts);
+	TestEqual(TEXT("a road that enters the adjoining tile at an oblique angle takes its contract"), EastBuild->Roads.NumContractedEnds, 1);
+	if (TestEqual(TEXT("one continuing ribbon per tile"), WestBuild->Roads.Ribbons.Num() + EastBuild->Roads.Ribbons.Num(), 2)
+		&& WestBuild->Roads.Ribbons.Num() == 1 && EastBuild->Roads.Ribbons.Num() == 1)
+	{
+		const double Step = FMath::Abs(WestBuild->Roads.Ribbons[0].St.Last().HC - EastBuild->Roads.Ribbons[0].St[0].HC);
+		TestTrue(FString::Printf(TEXT("centre columns meet within 2 cm (%.3f m)"), Step), Step < 0.02);
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsSlopedSeamTest, "OSDS.World.SlopedSeam", OsdsSeamInstallTest::Flags)
 bool FOsdsSlopedSeamTest::RunTest(const FString& Parameters)
 {
