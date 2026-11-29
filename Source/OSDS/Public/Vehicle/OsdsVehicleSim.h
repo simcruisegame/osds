@@ -39,6 +39,7 @@ struct FOsdsVehicleControls
 	bool bThumbstickSteer = false;
 	/** Rear parking brake (lever). */
 	bool bHandbrake = false;
+	double EBrake = 0.0;
 	/** Full service brake held (Godot's "handbrake" action on Space). */
 	bool bFullBrake = false;
 	/**
@@ -156,6 +157,7 @@ struct FOsdsVehicleSimState
 	bool bEscActing = false;
 	/** How far the handbrake is applied (0-1): it builds over HandbrakeApplyS as a hand pulls a lever. */
 	double HandbrakeAmount = 0.0;
+	double EBrakeAmount = 0.0;
 	/** True while stability control brakes a wheel or cuts the engine. */
 	bool IsEscActive() const { return EscLightS > 0.0; }
 	bool bClutchSaturated = false;

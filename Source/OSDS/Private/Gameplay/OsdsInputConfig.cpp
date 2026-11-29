@@ -38,8 +38,9 @@ const TArray<FOsdsBindingSpec>& UOsdsInputConfig::Bindings()
 		{TEXT("ParkingBrake"), EKeys::H},
 		// Release bug #10: the clutch was on LB, the same finger as the brake trigger, so a
 		// downshift under braking needed one finger in two places. The right thumb now holds
-		// the clutch (A) or the parking brake (B) while the bumpers change gear like paddles.
-		{TEXT("ParkingBrake"), EKeys::Gamepad_FaceButton_Right},
+		// the clutch (A) or the E-brake (B) while the bumpers change gear like paddles.
+		{TEXT("EBrake"), EKeys::J},
+		{TEXT("EBrake"), EKeys::Gamepad_FaceButton_Right},
 		{TEXT("ToggleTransmission"), EKeys::T},
 		// The right stick does nothing while driving, so its click is free and never pressed by accident.
 		{TEXT("ToggleTransmission"), EKeys::Gamepad_RightThumbstick},
@@ -92,6 +93,7 @@ UOsdsInputConfig* UOsdsInputConfig::Create(UObject* Outer)
 		{TEXT("BrakeKey"), EInputActionValueType::Boolean, &UOsdsInputConfig::BrakeKey},
 		{TEXT("FullBrake"), EInputActionValueType::Boolean, &UOsdsInputConfig::FullBrake},
 		{TEXT("ParkingBrake"), EInputActionValueType::Boolean, &UOsdsInputConfig::ParkingBrake},
+		{TEXT("EBrake"), EInputActionValueType::Axis1D, &UOsdsInputConfig::EBrake},
 		{TEXT("Clutch"), EInputActionValueType::Boolean, &UOsdsInputConfig::Clutch},
 		{TEXT("ToggleTransmission"), EInputActionValueType::Boolean, &UOsdsInputConfig::ToggleTransmission},
 		{TEXT("ShiftUp"), EInputActionValueType::Boolean, &UOsdsInputConfig::ShiftUp},

@@ -55,6 +55,7 @@ public:
 	UPROPERTY() TObjectPtr<UInputAction> BrakeKey;
 	UPROPERTY() TObjectPtr<UInputAction> FullBrake;
 	UPROPERTY() TObjectPtr<UInputAction> ParkingBrake;
+	UPROPERTY() TObjectPtr<UInputAction> EBrake;
 	UPROPERTY() TObjectPtr<UInputAction> Clutch;
 	// Pressed once, Boolean.
 	UPROPERTY() TObjectPtr<UInputAction> ToggleTransmission;

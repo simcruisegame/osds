@@ -95,7 +95,7 @@ bool FOsdsInputBindingsTest::RunTest(const FString& Parameters)
 		{TEXT("SteerPad"), EKeys::Gamepad_LeftX}, {TEXT("SteerKey"), EKeys::A}, {TEXT("SteerKey"), EKeys::D},
 		{TEXT("SteerKey"), EKeys::Left}, {TEXT("SteerKey"), EKeys::Right},
 		{TEXT("FullBrake"), EKeys::SpaceBar},
-		{TEXT("ParkingBrake"), EKeys::H}, {TEXT("ParkingBrake"), EKeys::Gamepad_FaceButton_Right},
+		{TEXT("ParkingBrake"), EKeys::H}, {TEXT("EBrake"), EKeys::J}, {TEXT("EBrake"), EKeys::Gamepad_FaceButton_Right},
 		{TEXT("ToggleTransmission"), EKeys::T}, {TEXT("ToggleTransmission"), EKeys::Gamepad_RightThumbstick},
 		{TEXT("Clutch"), EKeys::LeftShift}, {TEXT("Clutch"), EKeys::Gamepad_FaceButton_Bottom},
 		{TEXT("ShiftUp"), EKeys::E}, {TEXT("ShiftUp"), EKeys::Gamepad_RightShoulder},
@@ -129,6 +129,7 @@ bool FOsdsInputBindingsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("A and D cancel"), Config->SteerKey->AccumulationBehavior == EInputActionAccumulationBehavior::Cumulative);
 	TestTrue(TEXT("stick is an axis"), Config->SteerPad->ValueType == EInputActionValueType::Axis1D);
 	TestTrue(TEXT("trigger is an axis"), Config->ThrottlePad->ValueType == EInputActionValueType::Axis1D);
+	TestTrue(TEXT("E-brake is an axis"), Config->EBrake->ValueType == EInputActionValueType::Axis1D);
 	return true;
 }
 

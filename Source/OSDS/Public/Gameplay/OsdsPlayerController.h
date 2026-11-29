@@ -225,5 +225,5 @@ protected:
 	int32 CaptureShot = 0;
 	int32 CaptureTraceTick = -1;
 	bool bCaptureQuit = false;
-	bool bCaptureParkingBrake = false;
+	bool bCaptureEBrake = false;
 };

@@ -517,9 +517,7 @@ namespace
 
 namespace
 {
-	// A lever handbrake turn at 50 km/h: a rear tyre slides (its wheel under half the road speed) within 0.3 s (the lever comes up in 0.15 s), the car rotates (over 30 deg/s) and
-	// the engine keeps running. A car with an electric parking brake brakes all four wheels instead: no
-	// rear lock, no rotation past 25 deg/s.
+	// At 50 km/h, the E-brake should produce rear slip and rotation on every car.
 	bool RunHandbrakeTurnTest(FAutomationTestBase& Test, const TCHAR* CarId)
 	{
 		FOsdsCarDefinition Car;
@@ -530,16 +528,9 @@ namespace
 			R.RearLockS, R.PeakYawDegS, R.PeakBetaDeg, R.bStalled ? TEXT("STALLED") : TEXT("engine running"));
 		UE_LOG(LogTemp, Display, TEXT("%s"), *Line);
 		Test.AddInfo(Line);
-		if (Car.ParkingBrakeType == TEXT("electric"))
-		{
-			Test.TestTrue(TEXT("an electric parking brake does not lock the rears for a turn"), R.RearLockS < 0.0 || R.PeakYawDegS < 25.0);
-		}
-		else
-		{
-			Test.TestTrue(FString::Printf(TEXT("a rear tyre slides within 0.3 s (%.2f s)"), R.RearLockS), R.RearLockS >= 0.0 && R.RearLockS <= 0.3);
-			Test.TestTrue(FString::Printf(TEXT("the car rotates (peak yaw %.1f deg/s)"), R.PeakYawDegS), R.PeakYawDegS > 30.0);
-			Test.TestFalse(TEXT("the engine keeps running"), R.bStalled);
-		}
+		Test.TestTrue(FString::Printf(TEXT("rear slip within 0.3 s (%.2f s)"), R.RearLockS), R.RearLockS >= 0.0 && R.RearLockS <= 0.3);
+		Test.TestTrue(FString::Printf(TEXT("the car rotates (peak yaw %.1f deg/s)"), R.PeakYawDegS), R.PeakYawDegS > 30.0);
+		Test.TestFalse(TEXT("the engine keeps running"), R.bStalled);
 		return true;
 	}
 }
@@ -592,6 +583,8 @@ OSDS_VEHICLE_BENCH(HandbrakeTurn, nb2001)
 OSDS_VEHICLE_BENCH(HandbrakeTurn, nb2001_lowered)
 OSDS_VEHICLE_BENCH(HandbrakeTurn, mustang65)
 OSDS_VEHICLE_BENCH(HandbrakeTurn, meridian_z)
+OSDS_VEHICLE_BENCH(HandbrakeTurn, audittt)
+OSDS_VEHICLE_BENCH(HandbrakeTurn, porsche992)
 OSDS_VEHICLE_BENCH(HandbrakeTurn, f150raptor18)
 OSDS_VEHICLE_BENCH(HandbrakeTurn, mini15s)
 OSDS_VEHICLE_BENCH(HandbrakeTurn, camaro87)

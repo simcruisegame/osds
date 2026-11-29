@@ -71,6 +71,7 @@ namespace
 				Context.Controls.Steer = FMath::Clamp(Raw.PadSteer + Raw.KeySteer, -1.0, 1.0);
 				Context.Controls.bThumbstickSteer = Raw.PadSteer != 0.0;
 				Context.Controls.bHandbrake = Raw.bParkingBrake;
+				Context.Controls.EBrake = Raw.EBrake;
 				Context.Controls.bFullBrake = Raw.bFullServiceBrake;
 				Context.Controls.Clutch = Raw.bClutch ? 1.0 : 0.0;
 				const FVector3d Velocity = Context.Body.Rotation.UnrotateVector(Context.Body.LinearVelocityMps);
@@ -115,6 +116,7 @@ bool FOsdsInputReplayTest::RunTest(const FString& Parameters)
 
 	// The place and the world frame go round the file too (a title with a comma and an equals sign).
 	FOsdsInputTape Placed = SyntheticTape();
+	Placed.Frames[0].Raw.EBrake = 0.375;
 	Placed.bHasLonLat = true;
 	Placed.StartLonDeg = -83.93273;
 	Placed.StartLatDeg = 35.47928;
@@ -128,6 +130,7 @@ bool FOsdsInputReplayTest::RunTest(const FString& Parameters)
 	FOsdsInputTape PlacedBack;
 	if (TestTrue(TEXT("a tape with a place reads back"), FOsdsInputTape::FromCsv(Placed.ToCsv(), PlacedBack, Error)))
 	{
+		TestEqual(TEXT("progressive E-brake input"), PlacedBack.Frames[0].Raw.EBrake, 0.375);
 		TestTrue(TEXT("place"), PlacedBack.bHasPlace);
 		TestEqual(TEXT("place title"), PlacedBack.PlaceTitle, Placed.PlaceTitle);
 		TestEqual(TEXT("place street"), PlacedBack.PlaceStreet, Placed.PlaceStreet);
@@ -175,6 +178,7 @@ bool FOsdsInputStepsTest::RunTest(const FString& Parameters)
 		Row.Controls.RackAngleRad = -0.123456789012345678 * FMath::Cos(Index * 0.01);
 		Row.Controls.bThumbstickSteer = Index % 2 == 0;
 		Row.Controls.bHandbrake = Index % 3 == 0;
+		Row.Controls.EBrake = Index % 4 == 0 ? 2.0 / 3.0 : 0.0;
 		Row.Controls.bFullBrake = Index % 5 == 0;
 		Row.Controls.bDirectRack = Index % 11 != 0;
 		Row.Gear = Index % 7 - 1;
@@ -198,7 +202,7 @@ bool FOsdsInputStepsTest::RunTest(const FString& Parameters)
 		const FOsdsInputSteps::FRow& A = Steps.Rows[Index];
 		const FOsdsInputSteps::FRow& B = Back.Rows[Index];
 		const bool bSame = A.Controls.Throttle == B.Controls.Throttle && A.Controls.Brake == B.Controls.Brake &&
-			A.Controls.Steer == B.Controls.Steer && A.Controls.Clutch == B.Controls.Clutch && A.Controls.RackAngleRad == B.Controls.RackAngleRad &&
+			A.Controls.EBrake == B.Controls.EBrake && A.Controls.Steer == B.Controls.Steer && A.Controls.Clutch == B.Controls.Clutch && A.Controls.RackAngleRad == B.Controls.RackAngleRad &&
 			A.Controls.bThumbstickSteer == B.Controls.bThumbstickSteer && A.Controls.bHandbrake == B.Controls.bHandbrake &&
 			A.Controls.bFullBrake == B.Controls.bFullBrake && A.Controls.bDirectRack == B.Controls.bDirectRack && A.Gear == B.Gear && A.bManual == B.bManual;
 		Mismatches += bSame ? 0 : 1;

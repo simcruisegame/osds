@@ -242,6 +242,7 @@ FOsdsDriverCommand FOsdsDriverShaper::Update(const FOsdsVehicleSetup& Setup, con
 	Command.Brake = static_cast<float>(FMath::Clamp(FMath::Max3(TriggerThrottle(Raw.PadBrake, CVarBrakeTriggerGamma.GetValueOnGameThread()), KeyBrake, Raw.bWheel ? Raw.WheelBrake : 0.0), 0.0, 1.0));
 	Command.Clutch = static_cast<float>(Clutch);
 	Command.ParkingBrake = Raw.bParkingBrake ? 1.f : 0.f;
+	Command.EBrake = FMath::Clamp(Raw.EBrake, 0.0, 1.0);
 	Command.bFullServiceBrake = Raw.bFullServiceBrake;
 	Command.RackAngleRad = RackRad;
 	return Command;

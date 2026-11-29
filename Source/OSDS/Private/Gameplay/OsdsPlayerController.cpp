@@ -243,6 +243,7 @@ FOsdsRawControls AOsdsPlayerController::ReadRawControls() const
 	Raw.bKeyBrake = Held(InputConfig->BrakeKey);
 	Raw.bFullServiceBrake = Held(InputConfig->FullBrake);
 	Raw.bParkingBrake = Held(InputConfig->ParkingBrake);
+	Raw.EBrake = FMath::Clamp(Axis(InputConfig->EBrake), 0.0, 1.0);
 	// Parked with the seat menu open: held on the brakes (after the key read, which would undo it).
 	if (SeatPanel.IsValid())
 	{
@@ -398,7 +399,7 @@ void AOsdsPlayerController::UpdateWheel(FOsdsRawControls& Raw, float DeltaTime)
 	Raw.WheelBrake = Wheel.Brake;
 	Raw.bWheelClutch = Wheel.bHasClutch;
 	Raw.WheelClutch = Wheel.Clutch;
-	Raw.bParkingBrake = Raw.bParkingBrake || Wheel.Handbrake > 0.5;
+	Raw.EBrake = FMath::Max(Raw.EBrake, Wheel.Handbrake);
 	if (Wheel.bNextGear) OnShiftUp();
 	if (Wheel.bPreviousGear) OnShiftDown();
 	bUsingGamepad = false;
@@ -1148,7 +1149,7 @@ void AOsdsPlayerController::TickCapture(float DeltaTime)
 
 	// Timeline (s after Settle): 0-6 full throttle; 6-11 three-quarter throttle
 	// with the stick 60 % right; 11-11.3 lift, stick half right and a 0.3 s
-	// pull of the parking brake (A) to step the rear out; 11.3-12.5 answer
+	// pull of the E-brake (B) to step the rear out; 11.3-12.5 answer
 	// the slide by aiming the front wheels along the front axle's travel
 	// beta_f (stick = beta_f / (|beta_f| + surplus); the countersteer
 	// allowance lets the rack follow past the speed cap); 12.5-16 hard
@@ -1180,11 +1181,11 @@ void AOsdsPlayerController::TickCapture(float DeltaTime)
 	InjectAxis(EKeys::Gamepad_RightTriggerAxis, Throttle);
 	InjectAxis(EKeys::Gamepad_LeftTriggerAxis, Brake);
 	InjectAxis(EKeys::Gamepad_LeftX, Steer);
-	const bool bParkingBrake = S > 11.f && S <= 11.3f;
-	if (bParkingBrake != bCaptureParkingBrake)
+	const bool bEBrake = S > 11.f && S <= 11.3f;
+	if (bEBrake != bCaptureEBrake)
 	{
-		InjectKey(EKeys::Gamepad_FaceButton_Right, bParkingBrake);
-		bCaptureParkingBrake = bParkingBrake;
+		InjectKey(EKeys::Gamepad_FaceButton_Right, bEBrake);
+		bCaptureEBrake = bEBrake;
 	}
 
 	struct FShot { float Time; EOsdsView View; EOsdsHudLevel Level; const TCHAR* Name; };

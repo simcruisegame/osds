@@ -284,7 +284,7 @@ void AOsdsCockpitTest::Tick(float DeltaSeconds)
 		for (TActorIterator<AOsdsViewCheck> It(GetWorld()); It; ++It) bViewDone &= It->IsFinished();
 		if (Pawn && OsdsDriveRobot::IsReadyToDrive(GetWorld(), Pawn) && bViewDone && GetModel(Player))
 		{
-			Player->InjectKey(EKeys::Gamepad_FaceButton_Right, true);
+			Player->InjectKey(EKeys::H, true);
 			if (AOsdsVehicle* Car = Cast<AOsdsVehicle>(Pawn))
 			{
 				CarId = Car->GetRealCar().Id;
@@ -339,7 +339,7 @@ void AOsdsCockpitTest::Tick(float DeltaSeconds)
 	if (Stage == EStage::Done && Player)
 	{
 		Player->InjectAxis(EKeys::Gamepad_LeftX, 0.f);
-		Player->InjectKey(EKeys::Gamepad_FaceButton_Right, false);
+		Player->InjectKey(EKeys::H, false);
 		SetActorTickEnabled(false);
 		if (bQuitWhenDone) Player->ConsoleCommand(TEXT("quit"));
 	}

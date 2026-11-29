@@ -402,6 +402,7 @@ void AOsdsVehicle::ApplyDriverCommand(const FOsdsDriverCommand& Command)
 	Controls.Brake = FMath::Clamp(Command.Brake, 0.f, 1.f);
 	Controls.Clutch = FMath::Clamp(Command.Clutch, 0.f, 1.f);
 	Controls.bHandbrake = Command.ParkingBrake > 0.5f;
+	Controls.EBrake = Command.EBrake;
 	Controls.bFullBrake = Command.bFullServiceBrake;
 	// The shell's shaper owns steering rates, the speed cap and the countersteer allowance.
 	Controls.bDirectRack = true;

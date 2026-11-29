@@ -12,7 +12,8 @@ You start in the 2001 Miata on Ocean Drive, Miami Beach, on a sunny morning. Thi
 | Brake; reverse once stopped (below about 1 mph) | S or Down | Left trigger (LT) |
 | Steer | A / D or Left / Right | Left stick |
 | Full brake | Space | — |
-| Parking brake (rear wheels) | H (hold) | B (hold) |
+| E-brake (rear wheels) | J (hold) | B (hold) |
+| Parking brake | H (hold) | — |
 | Switch automatic / manual gearbox | T | Right-stick click |
 | Shift up / down (manual) | E / Q | RB / LB |
 | Clutch (only with "your clutch") | Shift (hold) | A (hold) |
@@ -55,9 +56,9 @@ Tips:
 
 ## Handbrake
 
-- Hold H (B on the controller). It pulls in over about a tenth of a second, as a real lever does, and locks the rear wheels.
-- With the automatic clutch it presses the clutch for you, so the engine does not fight the locked wheels; stability control stands aside while you hold it. That is how a handbrake turn or the start of a drift works.
-- Cars with an electric parking brake (the Corvette and the Model 3) cannot do this: like the real cars, theirs brakes all four wheels gently instead.
+- Hold J or gamepad B to apply the E-brake progressively to the rear wheels. A supported racing wheel handbrake axis lets you control the amount.
+- With the automatic clutch, the E-brake opens the clutch and pauses stability control while the rear brake is applied.
+- H operates the car’s parking brake. An electric parking brake applies the service brakes at speed.
 
 ## Stability control (ESC)
 

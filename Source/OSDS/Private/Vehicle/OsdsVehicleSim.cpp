@@ -194,6 +194,7 @@ void FOsdsVehicleSim::ResetState()
 	State.SteeringInput = 0.0;
 	State.bServiceBrake = false;
 	State.HandbrakeAmount = 0.0;
+	State.EBrakeAmount = 0.0;
 	State.EscReferenceYawRadPerS = 0.0;
 	State.EscOversteer = 0.0;
 	State.EscUndersteer = 0.0;
@@ -419,6 +420,10 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 	const FVector3d Velocity = Body.LinearVelocityMps;
 	const FVector3d Omega = Body.AngularVelocityRadPerSecond;
 	const double Speed = Velocity.Dot(Forward);
+	const double EBrakeTarget = FMath::Clamp(Controls.EBrake, 0.0, 1.0);
+	State.EBrakeAmount = MoveToward(State.EBrakeAmount, EBrakeTarget,
+		Dt / (EBrakeTarget > State.EBrakeAmount ? HandbrakeApplyS : HandbrakeReleaseS));
+	const bool bEBrakeActive = EBrakeTarget > 0.0 || State.EBrakeAmount > 0.0;
 	State.ForwardSpeedMps = Speed;
 
 	// Pedals. The automatic changes direction only near standstill, like a
@@ -488,7 +493,7 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 		{
 			// A pulled handbrake at speed: the left foot goes down, as a driver's does for a handbrake
 			// turn, so the engine does not fight the locked rear wheels (or stall).
-			if (Controls.bHandbrake && FMath::Abs(Speed) > 2.0 && Car.ParkingBrakeType != TEXT("electric"))
+			if (bEBrakeActive || (Controls.bHandbrake && FMath::Abs(Speed) > 2.0 && Car.ParkingBrakeType != TEXT("electric")))
 			{
 				Pedal = 1.0;
 			}
@@ -1004,7 +1009,7 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 		State.EscYawRadPerS = YawRate;
 		const double Presence = SmoothStep(EscFadeInLowMps, EscFadeInHighMps, Speed);
 		const bool bHandbrakeTurn = State.HandbrakeAmount > 0.3 && Car.ParkingBrakeType != TEXT("electric");
-		const bool bEsc = Car.bStabilityControlEnabled && bStabilityControlSwitch && !State.bInReverse && !bHandbrakeTurn &&
+		const bool bEsc = Car.bStabilityControlEnabled && bStabilityControlSwitch && !State.bInReverse && !bHandbrakeTurn && !bEBrakeActive &&
 			Presence > 0.0 && MuCount >= 3 && !State.bRoofDown;
 		double Over = 0.0;
 		double Under = 0.0;
@@ -1059,15 +1064,15 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 		{
 			const double Full = WheelIndex < 2 ? EscFrontBrakeShare * Car.FrontBrakeTorqueNm : EscRearBrakeShare * Car.RearBrakeTorqueNm;
 			double& Nm = State.EscBrakeNm[WheelIndex];
-			Nm = MoveToward(Nm, Target[WheelIndex], Dt * Full / (Target[WheelIndex] > Nm ? EscBuildS : EscReleaseS));
+			Nm = bEBrakeActive ? 0.0 : MoveToward(Nm, Target[WheelIndex], Dt * Full / (Target[WheelIndex] > Nm ? EscBuildS : EscReleaseS));
 			bActing |= Nm > EscActingBrakeNm;
 		}
 		const double CutTarget = bEsc ? FMath::Clamp(EscCutPerOverRadPerS * State.EscOversteer + EscCutPerUnderRadPerS * State.EscUndersteer, 0.0, EscCutMax) : 0.0;
-		State.EscCut = MoveToward(State.EscCut, CutTarget, Dt * (CutTarget > State.EscCut ? EscCutRisePerS : EscCutFallPerS));
+		State.EscCut = bEBrakeActive ? 0.0 : MoveToward(State.EscCut, CutTarget, Dt * (CutTarget > State.EscCut ? EscCutRisePerS : EscCutFallPerS));
 		bActing |= State.EscCut > EscActingCut;
 		// Regeneration off as soon as the car oversteers (a tenth of a rad/s past the dead band takes it all).
 		const double RegenTarget = bEsc ? FMath::Clamp(EscRegenCutPerOverRadPerS * State.EscOversteer, 0.0, 1.0) : 0.0;
-		State.EscRegenCut = MoveToward(State.EscRegenCut, RegenTarget, Dt * (RegenTarget > State.EscRegenCut ? EscCutRisePerS : EscCutFallPerS));
+		State.EscRegenCut = bEBrakeActive ? 0.0 : MoveToward(State.EscRegenCut, RegenTarget, Dt * (RegenTarget > State.EscRegenCut ? EscCutRisePerS : EscCutFallPerS));
 		State.EscLightS = bActing ? EscLightHoldS : FMath::Max(0.0, State.EscLightS - Dt);
 		State.bEscActing = bActing;
 	}
@@ -1099,6 +1104,7 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 	}
 	const double ParkingBrakeNm = bElectricPark ? 0.0
 		: State.HandbrakeAmount * Car.ParkingBrakeTorqueNm;
+	const double EBrakeNm = State.EBrakeAmount * Car.RearBrakeTorqueNm;
 	double AxleSpeed = 0.0;
 
 	for (int32 Substep = 0; Substep < Substeps; ++Substep)
@@ -1256,7 +1262,7 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			}
 			// An automatic with the handbrake pulled at speed: the torque converter slips (the engine at idle
 			// cannot hold the locked rear wheels round), as the auto clutch opens in manual mode.
-			if (!State.bManual && State.HandbrakeAmount > 0.3 && FMath::Abs(Speed) > 2.0 && Car.ParkingBrakeType != TEXT("electric"))
+			if (!State.bManual && (bEBrakeActive || (State.HandbrakeAmount > 0.3 && FMath::Abs(Speed) > 2.0 && Car.ParkingBrakeType != TEXT("electric"))))
 			{
 				ClutchLoad = 0.0;
 			}
@@ -1333,7 +1339,8 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			}
 			if (WheelIndex > 1)
 			{
-				BrakeNm = FMath::Max(BrakeNm, ParkingBrakeNm);
+				// The hydraulic E-brake acts directly on the rears, downstream of ABS.
+				BrakeNm = FMath::Max3(BrakeNm, ParkingBrakeNm, EBrakeNm);
 			}
 			const double Spin = MoveToward(Wheel.AngularSpeedRadPerSecond + DriveTorque[WheelIndex] * Ds / I, 0.0, BrakeNm * Ds / I);
 			if (!Row.bValid)

@@ -43,6 +43,54 @@ namespace
 	}
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsVehicleModelEBrakeTest, "OSDS.Vehicle.HandbrakeTurn.ProgressiveInput", VehicleTestFlags)
+bool FOsdsVehicleModelEBrakeTest::RunTest(const FString& Parameters)
+{
+	FOsdsCarDefinition Car;
+	if (!OsdsLoadBenchCar(*this, TEXT("meridian_z"), Car))
+	{
+		return false;
+	}
+	FOsdsVehicleSim Sim;
+	Sim.Initialize(Car);
+	FOsdsVehicleControls Controls;
+	FOsdsBodyForces Forces;
+	const FFlatRoad Road;
+	const FOsdsBodyState Body = BodyAtRideHeight(Sim, FVector3d(12.0, 0.0, 0.0));
+	constexpr double Dt = 1.0 / 360.0;
+	Sim.State.EscBrakeNm[0] = 300.0;
+	Sim.State.EscCut = 0.3;
+	Controls.EBrake = 0.25;
+	Sim.Step(Dt, 1, Controls, Body, Road, Forces);
+	TestTrue(TEXT("pressure ramps on the first step"), Sim.State.EBrakeAmount > 0.0 && Sim.State.EBrakeAmount < Controls.EBrake);
+	TestEqual(TEXT("ESC releases its brake on the first step"), Sim.State.EscBrakeNm[0], 0.0);
+	TestEqual(TEXT("ESC releases its throttle cut on the first step"), Sim.State.EscCut, 0.0);
+	TestEqual(TEXT("E-brake does not apply parking brake pressure"), Sim.State.HandbrakeAmount, 0.0);
+	TestEqual(TEXT("automatic drivetrain is uncoupled"), Sim.State.ClutchTorqueNm, 0.0);
+
+	for (int32 Step = 0; Step < 54; ++Step)
+	{
+		Sim.Step(Dt, 1, Controls, Body, Road, Forces);
+	}
+	TestEqual(TEXT("partial input holds partial pressure"), Sim.State.EBrakeAmount, 0.25);
+	Controls.EBrake = 1.5;
+	for (int32 Step = 0; Step < 54; ++Step)
+	{
+		Sim.Step(Dt, 1, Controls, Body, Road, Forces);
+	}
+	TestEqual(TEXT("over-range input caps at full pressure"), Sim.State.EBrakeAmount, 1.0);
+
+	Controls.EBrake = 0.0;
+	Controls.bHandbrake = true;
+	for (int32 Step = 0; Step < 40; ++Step)
+	{
+		Sim.Step(Dt, 1, Controls, Body, Road, Forces);
+	}
+	TestEqual(TEXT("released E-brake ramps to zero"), Sim.State.EBrakeAmount, 0.0);
+	TestTrue(TEXT("electric parking brake applies its own pressure"), Sim.State.HandbrakeAmount > 0.0);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsVehicleModelSuspensionPreloadTest, "OSDS.Vehicle.Model.SuspensionPreload", VehicleTestFlags)
 bool FOsdsVehicleModelSuspensionPreloadTest::RunTest(const FString& Parameters)
 {

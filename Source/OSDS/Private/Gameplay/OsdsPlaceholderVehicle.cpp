@@ -242,7 +242,8 @@ void AOsdsPlaceholderVehicle::StepPhysics(double H)
 	AxleLoadN[1] = FMath::Max(0.0, M * G * (1.0 - Fw) + M * LongitudinalAccel * Car.CenterOfGravityHeightM / L);
 
 	const double BrakeFront = BrakeAmount * 2.0 * Car.FrontBrakeTorqueNm / Rw;
-	const double BrakeRear = BrakeAmount * 2.0 * Car.RearBrakeTorqueNm / Rw + Command.ParkingBrake * 2.0 * Car.ParkingBrakeTorqueNm / Rw;
+	const double BrakeRear = 2.0 * FMath::Max(BrakeAmount * Car.RearBrakeTorqueNm + Command.ParkingBrake * Car.ParkingBrakeTorqueNm,
+		FMath::Clamp<double>(Command.EBrake, 0.0, 1.0) * Car.RearBrakeTorqueNm) / Rw;
 
 	double AxleFx[2];
 	double AxleFy[2];
@@ -309,7 +310,7 @@ void AOsdsPlaceholderVehicle::StepPhysics(double H)
 	const double Blend = FMath::SmoothStep(0.5, 2.5, Speed);
 	YawRate = FMath::Lerp(Kinematic, YawRate, Blend);
 	Vy *= FMath::Lerp(FMath::Exp(-H * 6.0), 1.0, Blend);
-	if (Speed < 0.25 && (BrakeAmount > 0.05 || Command.ParkingBrake > 0.05f) && FMath::Abs(DriveForce) < (BrakeFront + BrakeRear))
+	if (Speed < 0.25 && (BrakeAmount > 0.05 || Command.ParkingBrake > 0.05f || Command.EBrake > 0.05f) && FMath::Abs(DriveForce) < (BrakeFront + BrakeRear))
 	{
 		Vx = 0.0;
 		Vy = 0.0;

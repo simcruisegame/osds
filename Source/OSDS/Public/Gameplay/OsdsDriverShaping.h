@@ -111,6 +111,7 @@ struct FOsdsRawControls
 	bool bKeyBrake = false;
 	bool bFullServiceBrake = false;
 	bool bParkingBrake = false;
+	double EBrake = 0.0;
 	bool bClutch = false;
 	/**
 	 * A USB racing wheel (FOsdsWheelDevice): its rim angle turned into the rack angle at

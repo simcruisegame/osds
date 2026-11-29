@@ -883,9 +883,9 @@ namespace
 				break;
 			case 2:
 			{
-				// Lift, turn in 8 deg (a left turn) and pull the handbrake for 0.8 s.
+				// Lift, turn in 8 deg (a left turn) and pull the E-brake for 0.8 s.
 				C.Controls.RackAngleRad = -FMath::DegreesToRadians(8.0) * FMath::Clamp(T / 0.2, 0.0, 1.0);
-				C.Controls.bHandbrake = T < 0.8;
+				C.Controls.EBrake = T < 0.8 ? 1.0 : 0.0;
 				const double Road = FMath::Max(C.Body.LinearVelocityMps.Size(), 0.5); // the car's speed over the ground, sliding or not
 				const double RL = FMath::Abs(C.Sim.State.Wheels[2].AngularSpeedRadPerSecond) * C.Sim.GetTireRadiusM();
 				const double RR = FMath::Abs(C.Sim.State.Wheels[3].AngularSpeedRadPerSecond) * C.Sim.GetTireRadiusM();

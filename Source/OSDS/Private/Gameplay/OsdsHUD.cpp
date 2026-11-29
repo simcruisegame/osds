@@ -435,8 +435,8 @@ void AOsdsHUD::DrawFull(float Scale)
 	                    : TEXT("W / S  drive     A / D  steer     C  camera     T  manual     R  recover     F2  HUD");
 	if (bManual)
 	{
-		Hint = bPad ? TEXT("A  clutch     RB / LB  shift     B  parking brake     Y  camera     View  recover")
-		            : TEXT("Shift  clutch     E / Q  shift     H  parking brake     C  camera     R  recover");
+		Hint = bPad ? TEXT("A  clutch     RB / LB  shift     B  E-brake     Y  camera     View  recover")
+		            : TEXT("Shift  clutch     E / Q  shift     J  E-brake     C  camera     R  recover");
 	}
 	DrawTextAt(Hint, false, 10.f * Scale, Canvas->ClipX - 130.f * Scale, Y + 36.f * Scale, Dim, true);
 	DrawGMeter(FVector2D(Canvas->ClipX - 62.f * Scale, Y + H * 0.5f), 36.f * Scale, 1.f);

@@ -44,6 +44,9 @@ struct FOsdsDriverCommand
 	float Clutch = 0.f;
 	/** Parking brake on the rear wheels, 0..1. */
 	float ParkingBrake = 0.f;
+
+	/** Game-side rear-wheel brake, 0 to 1. */
+	float EBrake = 0.f;
 	/** Space bar: full service brake regardless of the pedal. */
 	bool bFullServiceBrake = false;
 	/** Requested mean front road-wheel angle, radians, positive right. */

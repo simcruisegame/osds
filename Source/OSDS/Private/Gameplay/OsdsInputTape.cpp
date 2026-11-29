@@ -26,9 +26,10 @@ DEFINE_LOG_CATEGORY_STATIC(LogOsdsInputTape, Log, All);
 namespace
 {
 	const TCHAR* TapeMagic = TEXT("# osds input tape 1");
-	const TCHAR* TapeColumns = TEXT("t,dt,pad_steer,key_steer,pad_throttle,pad_brake,key_throttle,key_brake,full_brake,handbrake,clutch,"
+	const TCHAR* LegacyTapeColumns = TEXT("t,dt,pad_steer,key_steer,pad_throttle,pad_brake,key_throttle,key_brake,full_brake,handbrake,clutch,"
 		"wheel,wheel_rack_rad,wheel_throttle,wheel_brake,wheel_has_clutch,wheel_clutch,shift,manual");
-	constexpr int32 TapeColumnCount = 19;
+	constexpr int32 LegacyTapeColumnCount = 19;
+	const FString TapeColumns = FString(LegacyTapeColumns) + TEXT(",e_brake");
 
 	/** The moving traffic (osds.Traffic.Cars above 0). */
 	bool IsTrafficOn()
@@ -114,10 +115,10 @@ FString FOsdsInputTape::ToCsv() const
 	for (const FOsdsInputFrame& F : Frames)
 	{
 		const FOsdsRawControls& R = F.Raw;
-		Lines.Add(FString::Printf(TEXT("%.6f,%.6f,%.5f,%.0f,%.5f,%.5f,%d,%d,%d,%d,%d,%d,%.6f,%.5f,%.5f,%d,%.5f,%d,%d"),
+		Lines.Add(FString::Printf(TEXT("%.6f,%.6f,%.5f,%.0f,%.5f,%.5f,%d,%d,%d,%d,%d,%d,%.6f,%.5f,%.5f,%d,%.5f,%d,%d,%.5f"),
 			F.TimeS, F.DeltaS, R.PadSteer, R.KeySteer, R.PadThrottle, R.PadBrake, R.bKeyThrottle ? 1 : 0, R.bKeyBrake ? 1 : 0,
 			R.bFullServiceBrake ? 1 : 0, R.bParkingBrake ? 1 : 0, R.bClutch ? 1 : 0, R.bWheel ? 1 : 0, R.WheelRackRad, R.WheelThrottle,
-			R.WheelBrake, R.bWheelClutch ? 1 : 0, R.WheelClutch, F.Shift, F.bManual ? 1 : 0));
+			R.WheelBrake, R.bWheelClutch ? 1 : 0, R.WheelClutch, F.Shift, F.bManual ? 1 : 0, R.EBrake));
 	}
 	return FString::Join(Lines, TEXT("\n")) + TEXT("\n");
 }
@@ -133,6 +134,7 @@ bool FOsdsInputTape::FromCsv(const FString& Text, FOsdsInputTape& Out, FString& 
 		return false;
 	}
 	bool bColumns = false;
+	bool bHasEBrake = false;
 	for (int32 LineIndex = 1; LineIndex < Lines.Num(); ++LineIndex)
 	{
 		const FString Line = Lines[LineIndex].TrimStartAndEnd();
@@ -159,9 +161,10 @@ bool FOsdsInputTape::FromCsv(const FString& Text, FOsdsInputTape& Out, FString& 
 		}
 		if (!bColumns)
 		{
-			if (Line != TapeColumns)
+			bHasEBrake = Line == TapeColumns;
+			if (!bHasEBrake && Line != LegacyTapeColumns)
 			{
-				OutError = FString::Printf(TEXT("line %d: expected the column names %s"), LineIndex + 1, TapeColumns);
+				OutError = FString::Printf(TEXT("line %d: expected the column names %s"), LineIndex + 1, *TapeColumns);
 				return false;
 			}
 			bColumns = true;
@@ -169,9 +172,10 @@ bool FOsdsInputTape::FromCsv(const FString& Text, FOsdsInputTape& Out, FString& 
 		}
 		TArray<FString> Cells;
 		Line.ParseIntoArray(Cells, TEXT(","), false);
-		if (Cells.Num() != TapeColumnCount)
+		const int32 ColumnCount = LegacyTapeColumnCount + (bHasEBrake ? 1 : 0);
+		if (Cells.Num() != ColumnCount)
 		{
-			OutError = FString::Printf(TEXT("line %d: %d values, expected %d"), LineIndex + 1, Cells.Num(), TapeColumnCount);
+			OutError = FString::Printf(TEXT("line %d: %d values, expected %d"), LineIndex + 1, Cells.Num(), ColumnCount);
 			return false;
 		}
 		auto D = [&Cells](int32 I) { return FCString::Atod(*Cells[I]); };
@@ -196,6 +200,7 @@ bool FOsdsInputTape::FromCsv(const FString& Text, FOsdsInputTape& Out, FString& 
 		F.Raw.WheelClutch = FMath::Clamp(D(16), 0.0, 1.0);
 		F.Shift = FCString::Atoi(*Cells[17]);
 		F.bManual = B(18);
+		F.Raw.EBrake = bHasEBrake ? FMath::Clamp(D(19), 0.0, 1.0) : 0.0;
 		if (Out.Frames.Num() && F.TimeS < Out.Frames.Last().TimeS)
 		{
 			OutError = FString::Printf(TEXT("line %d: time goes backwards"), LineIndex + 1);
@@ -302,7 +307,7 @@ FString FOsdsReplayStats::Summary() const
 namespace
 {
 	const TCHAR* StepsMagic = TEXT("# osds input steps 1");
-	const TCHAR* StepsColumns = TEXT("throttle,brake,steer,clutch,rack_rad,flags,gear,manual");
+	const TCHAR* StepsColumns = TEXT("throttle,brake,steer,clutch,rack_rad,flags,gear,manual,e_brake");
 	enum EStepFlags : int32 { StepThumb = 1, StepHandbrake = 2, StepFullBrake = 4, StepDirectRack = 8 };
 
 	/** A double in its shortest exact form: written and read back, it is the same bits. */
@@ -322,7 +327,7 @@ FString FOsdsInputSteps::ToCsv() const
 		const int32 Flags = (C.bThumbstickSteer ? StepThumb : 0) | (C.bHandbrake ? StepHandbrake : 0) |
 			(C.bFullBrake ? StepFullBrake : 0) | (C.bDirectRack ? StepDirectRack : 0);
 		Out << *Exact(C.Throttle) << TEXT(",") << *Exact(C.Brake) << TEXT(",") << *Exact(C.Steer) << TEXT(",") << *Exact(C.Clutch) << TEXT(",")
-			<< *Exact(C.RackAngleRad) << TEXT(",") << Flags << TEXT(",") << Row.Gear << TEXT(",") << (Row.bManual ? 1 : 0) << TEXT("\n");
+			<< *Exact(C.RackAngleRad) << TEXT(",") << Flags << TEXT(",") << Row.Gear << TEXT(",") << (Row.bManual ? 1 : 0) << TEXT(",") << *Exact(C.EBrake) << TEXT("\n");
 	}
 	return FString(Out.ToView());
 }
@@ -355,9 +360,9 @@ bool FOsdsInputSteps::FromCsv(const FString& Text, FOsdsInputSteps& Out, FString
 			continue;
 		}
 		Line.ParseIntoArray(Cells, TEXT(","), false);
-		if (Cells.Num() != 8)
+		if (Cells.Num() != 8 && Cells.Num() != 9)
 		{
-			OutError = FString::Printf(TEXT("line %d has %d columns, not 8"), Index + 1, Cells.Num());
+			OutError = FString::Printf(TEXT("line %d has %d columns, expected 8 or 9"), Index + 1, Cells.Num());
 			return false;
 		}
 		FRow& Row = Out.Rows.AddDefaulted_GetRef();
@@ -373,6 +378,7 @@ bool FOsdsInputSteps::FromCsv(const FString& Text, FOsdsInputSteps& Out, FString
 		Row.Controls.bDirectRack = (Flags & StepDirectRack) != 0;
 		Row.Gear = FCString::Atoi(*Cells[6]);
 		Row.bManual = FCString::Atoi(*Cells[7]) != 0;
+		Row.Controls.EBrake = Cells.Num() == 9 ? FCString::Atod(*Cells[8]) : 0.0;
 	}
 	return true;
 }
