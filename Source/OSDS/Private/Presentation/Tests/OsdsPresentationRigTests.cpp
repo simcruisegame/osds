@@ -486,6 +486,39 @@ bool FOsdsPresentationRigPorsche992Test::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPresentationRigAudiTTTest, "OSDS.Presentation.Rig.AudiTT", Flags)
+bool FOsdsPresentationRigAudiTTTest::RunTest(const FString& Parameters)
+{
+	using R = EOsdsCarMaterialRole;
+	FLoaded L;
+	if (LoadAndRig(*this, TEXT("audittt"), L))
+	{
+		TestFalse(TEXT("The Audi preview stays out of the picker"), L.Car.bDrivable);
+		TestEqual(TEXT("The export removes two badges and retains the exterior trim"), L.Model.NumTriangles(), int64(28183));
+		TestFalse(TEXT("The Audi preview credits its source"), L.Profile.Credit.IsEmpty());
+		for (const FString& Image : L.Model.ImageFiles)
+		{
+			TestTrue(TEXT("External Audi texture exists: ") + Image, FPaths::FileExists(Image));
+		}
+		int32 TexturedRearTriangles = 0;
+		for (const FOsdsRigSection& Section : L.Rigged.Body.Sections)
+		{
+			if (Section.Role == R::LampRear && L.Model.Materials.IsValidIndex(Section.MaterialIndex)
+				&& L.Model.ImageFiles.IsValidIndex(L.Model.Materials[Section.MaterialIndex].BaseColorImage))
+			{
+				TexturedRearTriangles += Section.NumTriangles();
+			}
+		}
+		TestEqual(TEXT("The textured rear lenses stay on the body"), TexturedRearTriangles, 632);
+		for (int32 W = 0; W < 4; ++W)
+		{
+			TestTrue(FString::Printf(TEXT("Audi wheel %d has rigged geometry"), W), L.Rigged.Wheels[W].NumTriangles() > 100);
+		}
+		TestTrue(TEXT("Audi front hubs are ahead of its rear hubs"), L.Rigged.HubsCm[0].X > L.Rigged.HubsCm[2].X);
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPresentationRolesTest, "OSDS.Presentation.Roles.Guess", Flags)
 bool FOsdsPresentationRolesTest::RunTest(const FString& Parameters)
 {
