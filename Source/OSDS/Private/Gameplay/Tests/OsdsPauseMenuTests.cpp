@@ -169,6 +169,32 @@ bool FOsdsGraphicsSettingPadTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsGraphicsShadowPadTest, "OSDS.UI.GraphicsShadowPad", OsdsPauseMenuTest::Flags)
+bool FOsdsGraphicsShadowPadTest::RunTest(const FString& Parameters)
+{
+	using OsdsPauseMenuTest::Press;
+	if (!TestTrue(TEXT("The graphics menu test has Slate"), FSlateApplication::IsInitialized())) return false;
+
+	TArray<TPair<EOsdsMenuRow, int32>> Actions;
+	TSharedRef<SOsdsPauseMenu> Menu = SNew(SOsdsPauseMenu)
+		.GetState_Lambda([]() { return FOsdsMenuState(); })
+		.OnAction_Lambda([&Actions](EOsdsMenuRow Row, int32 Dir) { Actions.Add({ Row, Dir }); });
+	Press(*Menu, EKeys::Gamepad_LeftShoulder);
+	if (!TestEqual(TEXT("LB from Drive opens Graphics"), SOsdsPauseMenu::PageName(Menu->GetPage()), FString(TEXT("Graphics")))) return false;
+	TestEqual(TEXT("Graphics opens on the preset"), Menu->GetSelectedRow(), EOsdsMenuRow::Graphics);
+	Press(*Menu, EKeys::Gamepad_DPad_Down);
+	if (!TestEqual(TEXT("D-pad reaches Shadow quality"), SOsdsPauseMenu::Rows(Menu->GetPage())[Menu->GetSelected()].Title, FString(TEXT("Shadow quality")))) return false;
+	const EOsdsMenuRow Shadow = Menu->GetSelectedRow();
+	Press(*Menu, EKeys::Gamepad_DPad_Left);
+	Press(*Menu, EKeys::Gamepad_DPad_Right);
+	Press(*Menu, EKeys::Gamepad_FaceButton_Bottom);
+	TestTrue(TEXT("D-pad and A change Shadow quality"), Actions.Num() == 3 &&
+		Actions[0].Key == Shadow && Actions[0].Value == -1 &&
+		Actions[1].Key == Shadow && Actions[1].Value == 1 &&
+		Actions[2].Key == Shadow && Actions[2].Value == 0);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsGraphicsSettingChoiceTest, "OSDS.UI.GraphicsSettingChoicePersistence", OsdsPauseMenuTest::Flags)
 bool FOsdsGraphicsSettingChoiceTest::RunTest(const FString& Parameters)
 {
