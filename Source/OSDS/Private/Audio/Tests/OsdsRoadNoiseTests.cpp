@@ -205,4 +205,74 @@ bool FOsdsRoadNoiseTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRollingWheelSoundTest, "OSDS.Audio.RollingWheelSound", OsdsRoadNoiseTests::Flags)
+bool FOsdsRollingWheelSoundTest::RunTest(const FString&)
+{
+	TestTrue(TEXT("30 m/s over 40 mm tread gives 750 Hz"), FRoad::TreadFrequencyHz(30.0, .04) == 750.0);
+	TestTrue(TEXT("same frequency in reverse"), FRoad::TreadFrequencyHz(-30.0, .04) == 750.0);
+	TestTrue(TEXT("stationary tyre has no tread frequency"), FRoad::TreadFrequencyHz(0.0, .04) == 0.0);
+	TestTrue(TEXT("zero pitch length gives no tread tone"), FRoad::TreadFrequencyHz(30.0, 0.0) == 0.0);
+
+	FRoad::FInputs Asphalt = Road(25.0, 1.0, 0.0);
+	Asphalt.bWheelContacts = true;
+	for (FRoad::FTyre& Tyre : Asphalt.Tyres)
+	{
+		Tyre.bContact = true;
+		Tyre.Surface = EOsdsSurfaceKind::Asphalt;
+	}
+
+	// The legacy aggregate has the same grip and concrete share whichever wheel hits concrete.
+	FRoad::FInputs LeftConcrete = Asphalt, RightConcrete = Asphalt;
+	LeftConcrete.ConcreteShare = RightConcrete.ConcreteShare = .25;
+	LeftConcrete.Tyres[0].Surface = EOsdsSurfaceKind::Concrete;
+	RightConcrete.Tyres[1].Surface = EOsdsSurfaceKind::Concrete;
+	auto Render = [](const FRoad::FInputs& In, TArray<float>& Buffer)
+	{
+		FRoad Noise;
+		Buffer.SetNumZeroed(FRoad::SampleRate * 2);
+		for (int32 Start = 0; Start < FRoad::SampleRate; Start += 368)
+		{
+			Noise.RenderRoad(Buffer.GetData() + Start * 2, FMath::Min(368, FRoad::SampleRate - Start), In);
+		}
+	};
+	TArray<float> Dry, Left, Right;
+	Render(Asphalt, Dry);
+	Render(LeftConcrete, Left);
+	Render(RightConcrete, Right);
+	double LeftEnergy[2] = {}, RightEnergy[2] = {};
+	for (int32 I = 0; I < Dry.Num(); ++I)
+	{
+		LeftEnergy[I % 2] += FMath::Square(Left[I] - Dry[I]);
+		RightEnergy[I % 2] += FMath::Square(Right[I] - Dry[I]);
+	}
+	AddInfo(FString::Printf(TEXT("Concrete minus asphalt energy: FL %.2f / %.2f, FR %.2f / %.2f"),
+		LeftEnergy[0], LeftEnergy[1], RightEnergy[0], RightEnergy[1]));
+	TestTrue(TEXT("FL concrete is distinct and predominantly left"), LeftEnergy[0] > 0.01 && LeftEnergy[0] > 2.0 * LeftEnergy[1]);
+	TestTrue(TEXT("FR concrete is distinct and predominantly right"), RightEnergy[1] > 0.01 && RightEnergy[1] > 2.0 * RightEnergy[0]);
+
+	FRoad::FInputs WetGrip = Asphalt, Gravel = Asphalt;
+	for (int32 W = 0; W < 4; ++W)
+	{
+		WetGrip.Tyres[W].Grip = Gravel.Tyres[W].Grip = .7;
+		Gravel.Tyres[W].Surface = EOsdsSurfaceKind::Gravel;
+	}
+	Render(WetGrip, Left);
+	Render(Gravel, Right);
+	TestTrue(TEXT("reduced asphalt grip alone does not change rolling texture"), Dry == Left);
+	TestTrue(TEXT("gravel and asphalt at the same grip render different rolling texture"), Left != Right);
+
+	FRoad::FInputs Airborne = Asphalt;
+	for (FRoad::FTyre& Tyre : Airborne.Tyres) Tyre.bContact = false;
+	Render(Airborne, Left);
+	for (float Sample : Left)
+	{
+		if (Sample != 0.f)
+		{
+			AddError(TEXT("Airborne tyres generated rolling noise from their stale surface"));
+			break;
+		}
+	}
+	return true;
+}
+
 #endif

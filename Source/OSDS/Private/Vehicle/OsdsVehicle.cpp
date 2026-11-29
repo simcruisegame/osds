@@ -616,33 +616,23 @@ void AOsdsVehicle::UpdateRoadNoise(const FOsdsVehicleTelemetry& Telemetry, bool 
 	In.Bump = Roughness;
 	In.bCabin = bInSeat;
 	In.bTyres = true;
-	double Grip = 0.0;
-	int32 Contacts = 0;
+	In.bWheelContacts = true;
+	In.TyreWidthM = Car.TireSectionWidthM;
 	// Slip angle counts as the car rolls (OsdsHaptics: none at a standstill).
 	const double LateralFeel = FMath::SmoothStep(OsdsHaptics::LateralFeelFromMps, OsdsHaptics::LateralFeelToMps, Speed);
 	for (int32 I = 0; I < 4; ++I)
 	{
 		const FOsdsDriveWheelTelemetry& W = Drive.Wheels[I];
-		Grip += W.bContact ? W.SurfaceGrip : 0.0;
-		Contacts += W.bContact ? 1 : 0;
 		FOsdsRoadNoiseSynth::FTyre& T = In.Tyres[I];
+		T.bContact = W.bContact;
+		T.Surface = static_cast<EOsdsSurfaceKind>(W.SurfaceKind);
+		T.Grip = W.SurfaceGrip;
 		T.S = W.bContact ? OsdsHaptics::NormalizedSlip(W.SlipRatio, W.PeakSlipRatio, W.SlipAngleRad * LateralFeel, W.PeakSlipAngleRad) : 0.0;
 		T.Load = W.NormalLoadN / FMath::Max(Car.ReferenceCornerLoadN, 1.0);
 		// The contact patch slides at the ground speed times the combined slip.
 		T.Slide = Speed * FMath::Sqrt(FMath::Square(W.SlipRatio) + FMath::Square(FMath::Tan(FMath::Clamp(W.SlipAngleRad, -1.4, 1.4))));
+		if (W.bContact && W.bKerb) In.Bump = FMath::Max(In.Bump, 0.6);
 	}
-	In.Contact = Contacts / 4.0;
-	In.Grip = Contacts > 0 ? Grip / Contacts : 1.0;
-	// What the tyres roll on: the share on concrete (a kerb, a concrete road) and any kerb.
-	int32 OnConcrete = 0;
-	bool bAnyKerb = false;
-	for (int32 I = 0; I < 4; ++I)
-	{
-		OnConcrete += Drive.Wheels[I].SurfaceKind == static_cast<uint8>(EOsdsSurfaceKind::Concrete) ? 1 : 0;
-		bAnyKerb |= Drive.Wheels[I].bKerb;
-	}
-	In.ConcreteShare = Contacts > 0 ? OnConcrete / static_cast<double>(Contacts) : 0.0;
-	if (bAnyKerb) In.Bump = FMath::Max(In.Bump, 0.6);
 	// The wind noise follows the air past the car, not the road: a head wind is louder.
 	In.AirSpeedMps = (FVector(GetVelocity()) / 100.0 - AirWindMps).Size();
 	RoadNoise->SetVolumeMultiplier(OsdsAudioMix::World());

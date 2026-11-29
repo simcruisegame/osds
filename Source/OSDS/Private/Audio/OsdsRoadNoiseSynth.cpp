@@ -24,6 +24,37 @@ namespace
 	constexpr double SquealBaseHz = 700.0, SquealHzPerMps = 25.0;
 	constexpr double ScrubGain = 1.0, SquealGain = 2.0, SkidGain = .3;
 	constexpr double TyreLooseGrip = .80, TyrePavedGrip = .95;
+
+	struct FRollingTexture
+	{
+		double Loose, Offroad, Concrete;
+	};
+
+	FRollingTexture RollingTexture(const FOsdsRoadNoiseSynth::FInputs& In, const FOsdsRoadNoiseSynth::FTyre& Tyre)
+	{
+		if (In.bWheelContacts)
+		{
+			switch (Tyre.Surface)
+			{
+			case EOsdsSurfaceKind::Asphalt: return { 0.0, 0.0, 0.0 };
+			case EOsdsSurfaceKind::Concrete: return { 0.0, 0.0, 1.0 };
+			case EOsdsSurfaceKind::Gravel: return { 1.0, 0.0, 0.0 };
+			case EOsdsSurfaceKind::Grass:
+			case EOsdsSurfaceKind::Dirt: return { 1.0, 1.0, 0.0 };
+			default:
+				return { 1.0 - SmoothStep(GravelGrip, PavedGrip, Tyre.Grip),
+					1.0 - SmoothStep(.62, GravelGrip, Tyre.Grip), 0.0 };
+			}
+		}
+		return { 1.0 - SmoothStep(GravelGrip, PavedGrip, In.Grip),
+			1.0 - SmoothStep(.62, GravelGrip, In.Grip), FMath::Clamp(In.ConcreteShare, 0.0, 1.0) };
+	}
+
+	// Estimate: nominal 35 mm block pitch with a different pitch for each successive block.
+	constexpr double TreadPitchM = .035;
+
+	// FL, FR, RL, RR. Each axle has a different stereo spread (estimate).
+	constexpr double RollingPan[4][2] = { { .62, .24 }, { .24, .62 }, { .70, .32 }, { .32, .70 } };
 }
 
 void FOsdsCabinFilter::Set(double CutoffHz, double Rate, double Q)
@@ -71,41 +102,74 @@ void FOsdsRoadNoiseSynth::Render(float* Out, int32 Frames, const FInputs& In)
 	}
 }
 
+double FOsdsRoadNoiseSynth::TreadFrequencyHz(double SpeedMps, double PitchLengthM)
+{
+	return PitchLengthM > 0.0 ? FMath::Abs(SpeedMps) / PitchLengthM : 0.0;
+}
+
 void FOsdsRoadNoiseSynth::RenderRoad(float* Out, int32 Frames, const FInputs& In)
 {
 	if (Frames < 1) return;
 	FMemory::Memzero(Out, sizeof(float) * Frames * 2);
 	const double Speed = FMath::Abs(In.SpeedMps);
-	const double Grip = In.Grip, Contact = In.Contact;
-	const double Paved = SmoothStep(GravelGrip, PavedGrip, Grip);
-	const bool bTyre = In.bTyres && RenderTyres(Out, Frames, In.Tyres, SmoothStep(TyreLooseGrip, TyrePavedGrip, Grip) * Contact);
-	const double Loose = 1.0 - Paved;
-	const double Offroad = 1.0 - SmoothStep(.62, GravelGrip, Grip);
 	const double Pace = FMath::Clamp(Speed / 35.0, 0.0, 1.3);
-	// Pass-by tyre noise rises about 30 dB per decade of speed: amplitude ~ v^1.5.
-	// Concrete rolls louder and brighter than asphalt: tined concrete measures about 3-5 dB over
-	// dense-graded asphalt at the tyre (FHWA on-board sound intensity studies); +3 dB here, the
-	// low end, for any concrete under the tyres.
-	const double Concrete = FMath::Clamp(In.ConcreteShare, 0.0, 1.0);
-	const double HissTarget = (.04 + .96 * FMath::Pow(Pace, 1.5)) * (1.0 - .45 * Loose) * (1.0 + .41 * Concrete) * Contact;
-	const double CrunchTarget = SmoothStep(.5, 8.0, Speed) * (.35 + .65 * FMath::Clamp(Speed / 22.0, 0.0, 1.0)) * Loose * Contact;
-	const double RumbleTarget = FMath::Clamp(.28 * Offroad * SmoothStep(.5, 6.0, Speed) + 1.2 * In.Bump, 0.0, 1.0) * Contact;
-	const double CutoffTarget = (850.0 + 9.0 * Speed) * (1.0 - .35 * Loose) * (1.0 + .15 * Concrete);
-	HissCutoff += (CutoffTarget - HissCutoff) * .3;
-	const double F = 2.0 * FMath::Sin(UE_DOUBLE_PI * HissCutoff / SampleRate);
+	const double RollingSpeedLevel = (.04 + .96 * FMath::Pow(Pace, 1.5)) * SmoothStep(0.0, 1.5, Speed);
+	const double WidthGain = FMath::Sqrt(FMath::Clamp(In.TyreWidthM / .195, .5, 2.0)); // estimate
 	const double Smoothing = 1.0 - FMath::Exp(-1.0 / (SampleRate * .04));
+	const double TreadStep = FMath::Min(TreadFrequencyHz(Speed, TreadPitchM), 4500.0) / SampleRate;
+	double LooseContact = 0.0, OffroadContact = 0.0, Contact = 0.0, ContactGrip = 0.0;
+	for (int32 W = 0; W < 4; ++W)
+	{
+		const FTyre& Tyre = In.Tyres[W];
+		const double OnGround = In.bWheelContacts ? (Tyre.bContact ? 1.0 : 0.0) : In.Contact;
+		const FRollingTexture Texture = RollingTexture(In, Tyre);
+		Contact += OnGround * .25;
+		ContactGrip += (In.bWheelContacts ? Tyre.Grip : In.Grip) * OnGround * .25;
+		LooseContact += Texture.Loose * OnGround * .25;
+		OffroadContact += Texture.Offroad * OnGround * .25;
+		// FHWA on-board sound intensity studies: tined concrete is about 3-5 dB above
+		// dense-graded asphalt. Use the low end here and a brighter band (estimate).
+		const double HissTarget = RollingSpeedLevel * WidthGain * (1.0 - .45 * Texture.Loose)
+			* (1.0 + .41 * Texture.Concrete) * OnGround;
+		const double CutoffTarget = (850.0 + 9.0 * Speed) * (1.0 - .35 * Texture.Loose)
+			* (1.0 + .15 * Texture.Concrete);
+		const double TreadTarget = HissTarget * (1.0 - Texture.Loose) * (.035 + .035 * Texture.Concrete); // estimate
+		FRollingVoice& Voice = Rolling[W];
+		Voice.CutoffHz += (FMath::Min(CutoffTarget, 3300.0) - Voice.CutoffHz) * .3;
+		const double F = 2.0 * FMath::Sin(UE_DOUBLE_PI * Voice.CutoffHz / SampleRate);
+		for (int32 I = 0; I < Frames; ++I)
+		{
+			Voice.Level += (HissTarget - Voice.Level) * Smoothing;
+			Voice.TreadLevel += (TreadTarget - Voice.TreadLevel) * Smoothing;
+			const double Noise = Next(Voice.Random);
+			Voice.Low += F * Voice.Band;
+			Voice.Band += F * (Noise - Voice.Low - .9 * Voice.Band);
+			Voice.TreadPhase += TreadStep * Voice.PitchScale;
+			if (Voice.TreadPhase >= 1.0)
+			{
+				Voice.TreadPhase -= 1.0;
+				Voice.PitchScale = 1.0 + .12 * Noise; // estimate
+			}
+			const double Sample = Voice.Band * Voice.Level * HissGain
+				+ FMath::Sin(UE_DOUBLE_TWO_PI * Voice.TreadPhase) * Voice.TreadLevel;
+			Out[I * 2] += static_cast<float>(Sample * RollingPan[W][0]);
+			Out[I * 2 + 1] += static_cast<float>(Sample * RollingPan[W][1]);
+		}
+	}
+	const double Grip = Contact > 0.0 ? ContactGrip / Contact : 1.0;
+	const double CrunchTarget = SmoothStep(.5, 8.0, Speed)
+		* (.35 + .65 * FMath::Clamp(Speed / 22.0, 0.0, 1.0)) * LooseContact;
+	const double RumbleTarget = FMath::Clamp(.28 * OffroadContact * SmoothStep(.5, 6.0, Speed)
+		+ 1.2 * In.Bump * Contact, 0.0, Contact);
 	const double CrunchDecay = FMath::Exp(-1.0 / (SampleRate * .0055));
 	const int64 EventThreshold = static_cast<int64>((25.0 + 4.5 * Speed) / SampleRate * 2147483647.0);
+	if (In.bTyres) TyreScratch.SetNumUninitialized(Frames * 2, EAllowShrinking::No);
+	const bool bTyre = In.bTyres && RenderTyres(TyreScratch.GetData(), Frames, In.Tyres,
+		SmoothStep(TyreLooseGrip, TyrePavedGrip, Grip) * Contact);
 	for (int32 I = 0; I < Frames; ++I)
 	{
-		Hiss += (HissTarget - Hiss) * Smoothing;
 		Crunch += (CrunchTarget - Crunch) * Smoothing;
 		Rumble += (RumbleTarget - Rumble) * Smoothing;
-		const double Wl = Next(RoadRandom);
-		const double Wr = Next(RoadRandom);
-		// Independent left and right white noise through a state-variable band-pass (Q about 1.1).
-		BandLLow += F * BandL; BandL += F * (Wl - BandLLow - .9 * BandL);
-		BandRLow += F * BandR; BandR += F * (Wr - BandRLow - .9 * BandR);
 		// Gravel: Poisson bursts of low-passed noise.
 		Next(RoadRandom);
 		if (RoadRandom < EventThreshold)
@@ -119,15 +183,12 @@ void FOsdsRoadNoiseSynth::RenderRoad(float* Out, int32 Frames, const FInputs& In
 		RumbleA += .0171 * (Next(RoadRandom) - RumbleA);
 		RumbleB += .0171 * (RumbleA - RumbleB);
 		const double Shared = CrunchLow * Crunch * CrunchGain + RumbleB * Rumble * RumbleGain;
-		double L = BandL * Hiss * HissGain + Shared;
-		double R = BandR * Hiss * HissGain + Shared;
-		if (bTyre)
+		for (int32 C = 0; C < 2; ++C)
 		{
-			L += Out[I * 2];
-			R += Out[I * 2 + 1];
+			const int32 Index = I * 2 + C;
+			const double Sample = Out[Index] + Shared + (bTyre ? TyreScratch[Index] : 0.0);
+			Out[Index] = static_cast<float>(.9 * FMath::Tanh(Sample / .9));
 		}
-		Out[I * 2] = static_cast<float>(.9 * FMath::Tanh(L / .9));
-		Out[I * 2 + 1] = static_cast<float>(.9 * FMath::Tanh(R / .9));
 	}
 }
 

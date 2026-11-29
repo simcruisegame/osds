@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Vehicle/OsdsSurfaceKind.h"
 
 /**
  * A two-pole low-pass (RBJ biquad) for one channel: the cabin with the soft top up loses
@@ -22,7 +23,7 @@ struct OSDS_API FOsdsCabinFilter
  * feel/slip-haptics-audio tyre layer and the audio/no-wind level, ported): no sample files.
  *
  * Road layer (stereo): tyre hiss whose amplitude rises with speed^1.5 through a band-pass
- * at 850 Hz + 9 Hz per m/s, gravel crunch as Poisson bursts (25 + 4.5 v stones a second),
+ * per wheel plus tread-block tone, gravel crunch as Poisson bursts (25 + 4.5 v stones a second),
  * a 60 Hz rumble off the pavement and over rough road, and each tyre's scrub (near its
  * limit), squeal (past it: a resonant 700 Hz + 25 Hz per m/s of sliding) and skid hiss,
  * all through a tanh limiter below 0.90. Wind: level ~ v^2, cutoff rising with speed,
@@ -48,28 +49,38 @@ public:
 		double Load = 0.0;
 		/** Contact-patch sliding speed, m/s. */
 		double Slide = 0.0;
+		bool bContact = false;
+		EOsdsSurfaceKind Surface = EOsdsSurfaceKind::Unknown;
+		double Grip = 1.0;
 	};
 
 	struct FInputs
 	{
 		double SpeedMps = 0.0;
-		/** Mean surface grip under the tyres: 1 paved, about 0.76 gravel, 0.65 verge. */
+		/** Aggregate grip for inputs without wheel contacts: 1 paved, about .76 gravel, .65 verge. */
 		double Grip = 1.0;
 		/** Road roughness 0..1 (high-passed suspension travel rate). */
 		double Bump = 0.0;
-		/** Fraction of wheels touching the ground. */
+		/** Fraction of wheels touching the ground for inputs without per-wheel data. */
 		double Contact = 1.0;
 		/** FL, FR, RL, RR; without them the tyre layer is silent. */
 		FTyre Tyres[4];
 		bool bTyres = false;
+		/** When true, the rolling layer uses contact data from each tyre. */
+		bool bWheelContacts = false;
+		/** Car file tyre section width, metres. */
+		double TyreWidthM = .195;
 		bool bCabin = true;
-		/** Share of the tyres in contact on concrete (EOsdsSurfaceKind::Concrete), 0..1. */
+		/** Share on concrete for inputs without per-wheel data, 0..1. */
 		double ConcreteShare = 0.0;
 		/** Air speed past the car, m/s (the wind noise); below 0 the road speed stands in. */
 		double AirSpeedMps = -1.0;
 	};
 
 	FOsdsRoadNoiseSynth();
+
+	/** Tread blocks passing the contact patch per second, using ground speed. */
+	static double TreadFrequencyHz(double SpeedMps, double PitchLengthM);
 
 	/** The mixed stereo output (interleaved L, R), bus gains and cabin filter applied. */
 	void Render(float* OutInterleaved, int32 Frames, const FInputs& In);
@@ -88,14 +99,21 @@ public:
 private:
 
 	int64 RoadRandom = 7919, WindRandom = 7919, TyreRandom = 104729;
-	double Hiss = 0.0, Crunch = 0.0, Rumble = 0.0, HissCutoff = 900.0;
-	double BandL = 0.0, BandLLow = 0.0, BandR = 0.0, BandRLow = 0.0;
+	struct FRollingVoice
+	{
+		int64 Random;
+		double Level = 0.0, CutoffHz = 900.0;
+		double Band = 0.0, Low = 0.0;
+		double TreadLevel = 0.0, TreadPhase = 0.0, PitchScale = 1.0;
+	};
+	FRollingVoice Rolling[4] = { { 32749 }, { 65521 }, { 104723 }, { 131071 } };
+	double Crunch = 0.0, Rumble = 0.0;
 	double CrunchEnv = 0.0, CrunchLow = 0.0, RumbleA = 0.0, RumbleB = 0.0;
 	double Wind = 0.0, WindCutoff = 200.0, WindL = 0.0, WindR = 0.0, GustL = 0.0, GustR = 0.0;
 	double ScrubHz = 500.0, SquealHz = 800.0;
 	double ScrubLevel[2] = {}, SquealLevel[2] = {}, SkidLevel[2] = {};
 	double ScrubLow[2] = {}, ScrubBand[2] = {}, SquealLow[2] = {}, SquealBand[2] = {}, SkidLow[2] = {};
-	TArray<float> RoadScratch, WindScratch;
+	TArray<float> RoadScratch, WindScratch, TyreScratch;
 	FOsdsCabinFilter Cabin[2];
 	bool bCabinFilterSet = false;
 };
