@@ -356,10 +356,17 @@ bool FOsdsTrackSmoothTest::RunTest(const FString&)
 			TileIds.IsValidIndex(Route.IsValidIndex(WorstAt) ? Route[WorstAt].Tile : -1) ? *OsdsTileName(TileIds[Route[WorstAt].Tile]) : TEXT("?"));
 		AddInfo(Line);
 		TestTrue(Line, Worst <= MaxCurvature);
-		if (Worst > MaxCurvature)
+		// OSDS_KINK_RANGE=30,110 prints that stretch of the route (metres) whatever its curvature.
+		int32 DumpFrom = FMath::Max(WorstAt - 8, 0), DumpTo = FMath::Min(WorstAt + 8, Route.Num() - 1);
+		{
+			TArray<FString> Range;
+			FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_KINK_RANGE")).ParseIntoArray(Range, TEXT(","));
+			if (Range.Num() == 2) { DumpFrom = FMath::Clamp(FCString::Atoi(*Range[0]), 0, Route.Num() - 1); DumpTo = FMath::Clamp(FCString::Atoi(*Range[1]), 0, Route.Num() - 1); }
+		}
+		if (Worst > MaxCurvature || !FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_KINK_RANGE")).IsEmpty())
 		{
 			// The profile round the worst kink: the track's centre height and bank, and the ground under its edges.
-			for (int32 i = FMath::Max(WorstAt - 8, 0); i <= FMath::Min(WorstAt + 8, Route.Num() - 1); ++i)
+			for (int32 i = DumpFrom; i <= DumpTo; ++i)
 			{
 				const FOsdsStartTile& Tile = Tiles[Route[i].Tile];
 				const FVector Local = (Route[i].LaneCm - Tile.OriginCm) / 100.0;
