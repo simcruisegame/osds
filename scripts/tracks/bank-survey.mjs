@@ -1,8 +1,15 @@
-// Run from the repository root with Bun. The source and derived data go in Saved/DaytonaSurvey.
+// Run from the repository root with Bun, passing daytona or talladega.
 import fs from 'node:fs';
 import { fromArrayBuffer } from 'geotiff';
 
-const track = JSON.parse(fs.readFileSync('data/tracks/tracks.json', 'utf8')).tracks.find(({id}) => id === 'daytona');
+const surveys = {
+ daytona: {dataset:'FL_Peninsular_2018_D18', rasterId:118930, dir:'Saved/DaytonaSurvey', gridAngle:18},
+ talladega: {dataset:'AL_17County_2020_B20', rasterId:43081, dir:'Saved/TalladegaSurvey'},
+};
+const trackId = process.argv[2] ?? 'daytona';
+if (!Object.hasOwn(surveys, trackId)) throw new Error(`Unknown survey: ${trackId}`);
+const {dataset, rasterId, dir, gridAngle} = surveys[trackId];
+const track = JSON.parse(fs.readFileSync('data/tracks/tracks.json', 'utf8')).tracks.find(({id}) => id === trackId);
 const earth = 6378137;
 const rad = Math.PI / 180;
 const groundScale = Math.cos(track.start[0] * rad);
@@ -23,9 +30,9 @@ const url = new URL('https://elevation.nationalmap.gov/arcgis/rest/services/3DEP
 url.search = new URLSearchParams({f:'image', bbox:bbox.join(','), bboxSR:'3857', imageSR:'3857',
  size:`${width},${height}`, adjustAspectRatio:'false', pixelType:'F32', format:'tiff', compression:'LZ77',
  interpolation:'RSP_BilinearInterpolation', renderingRule:JSON.stringify({rasterFunction:'None'}),
- mosaicRule:JSON.stringify({mosaicMethod:'esriMosaicLockRaster', lockRasterIds:[118930]})});
-const rasterPath='Saved/DaytonaSurvey/usgs-3dep-daytona.tif';
-fs.mkdirSync('Saved/DaytonaSurvey', {recursive:true});
+ mosaicRule:JSON.stringify({mosaicMethod:'esriMosaicLockRaster', lockRasterIds:[rasterId]})});
+const rasterPath=`${dir}/usgs-3dep-${trackId}.tif`;
+fs.mkdirSync(dir, {recursive:true});
 let bytes;
 if (fs.existsSync(rasterPath)) bytes = Uint8Array.from(fs.readFileSync(rasterPath)).buffer;
 else {
@@ -43,7 +50,7 @@ function zAt(x,y) {
  const col=(x-west)*w/(east-west)-.5, row=(north-y)*h/(north-south)-.5;
  const i=Math.floor(col), j=Math.floor(row);
  const a=raster[j*w+i],b=raster[j*w+i+1],c=raster[(j+1)*w+i],d=raster[(j+1)*w+i+1];
- if (![a,b,c,d].every(z => Number.isFinite(z) && z !== noData && z > -30 && z < 100)) return NaN;
+ if (![a,b,c,d].every(z => Number.isFinite(z) && z !== noData && z > -30 && z < 400)) return NaN;
  const u=col-i,v=row-j;
  return (1-v)*(a+(b-a)*u)+v*(c+(d-c)*u);
 }
@@ -75,9 +82,9 @@ for(let s=0;s<length;s+=10) {
  const residual=Math.sqrt(offsets.reduce((sum,m,i)=>sum+(elevations[i]-center-slope*m)**2,0)/offsets.length);
  rows.push([s,...latLon(...p),center,Math.atan(slope)/rad,residual]);
 }
-fs.writeFileSync('Saved/DaytonaSurvey/cross-sections.csv','distance_from_grid_m,lat,lon,center_elevation_navd88_m,bank_deg,fit_rms_m\n'+rows.map(r=>r.join(',')).join('\n')+'\n');
+fs.writeFileSync(`${dir}/cross-sections.csv`,'distance_from_grid_m,lat,lon,center_elevation_navd88_m,bank_deg,fit_rms_m\n'+rows.map(r=>r.join(',')).join('\n')+'\n');
 const clean=rows.filter(r=>r[5]<=0.2);
-console.log(JSON.stringify({dataset:'FL_Peninsular_2018_D18',length,grid:[w,h],rows:rows.length,
+console.log(JSON.stringify({dataset,length,grid:[w,h],rows:rows.length,
  clean:clean.length,firstSamples:rows.slice(0,8),representative:rows.filter(r=>r[0]%500===0)}));
 
 const count = Math.ceil(length/20);
@@ -99,14 +106,14 @@ const degrees = Array.from({length:count}, (_, index) => {
  }
  return Math.round(Math.max(0,Math.min(track.bank_turn_deg,angle))*100)/100;
 });
-// The operator specifies 18 degrees at the start/finish line.
-degrees[0]=track.bank_front_deg;
+// Daytona's operator specifies the banking at the start/finish line.
+if (gridAngle !== undefined) degrees[0]=gridAngle;
 const maxChange=Math.max(...degrees.map((value,index)=>Math.abs(degrees[(index+1)%count]-value)));
 const profile={
- source:'USGS 3DEP 1 m bare-earth DEM, FL_Peninsular_2018_D18, raster 118930, NAVD 88',
+ source:`USGS 3DEP 1 m bare-earth DEM, ${dataset}, raster ${rasterId}, NAVD 88`,
  url:'https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer',
  spacing_m:Math.round(length/count*1000)/1000,
  degrees
 };
-fs.writeFileSync('Saved/DaytonaSurvey/bank-profile.json', JSON.stringify(profile,null,1)+'\n');
+fs.writeFileSync(`${dir}/bank-profile.json`, JSON.stringify(profile,null,1)+'\n');
 console.log(JSON.stringify({profileSamples:count, peak:Math.max(...degrees), maxChangePerProfileSample:maxChange}));
