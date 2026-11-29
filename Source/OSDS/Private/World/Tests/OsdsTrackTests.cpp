@@ -319,8 +319,19 @@ bool FOsdsTrackSmoothTest::RunTest(const FString&)
 			TileIds.Add(Pair.Key);
 		}
 		const double Yaw = T.bHasBearing ? OsdsPlaces::BearingToYawDeg(T.BearingDeg) : 1e10;
-		const TArray<FOsdsStartPose> Picks = OsdsStartPick::Candidates(Tiles, OsdsTracks::RacewayStreet, StartCm, 300.0, Yaw, 1);
-		if (!TestTrue(FString::Printf(TEXT("%s: a start"), *T.Id), Picks.Num() > 0)) continue;
+		FString Why;
+		const TArray<FOsdsStartPose> Picks = OsdsStartPick::Candidates(Tiles, T.IsRaceway() ? FString(OsdsTracks::RacewayStreet) : T.Street, StartCm, 300.0, Yaw, 1, &Why);
+		if (Picks.Num() == 0)
+		{
+			// The streets near the start point, by name, for a start that names the wrong one.
+			TSet<FString> Names;
+			for (const FOsdsStartTile& Tile : Tiles)
+				for (const FOsdsRibbon& Rb : Tile.Build->Roads.Ribbons)
+					for (const FOsdsRibbonStation& St : Rb.St)
+						if (FVector::Dist2D(Tile.OriginCm + FVector(St.C.X * 100.0, St.C.Y * 100.0, 0.0), StartCm) < 30000.0) { Names.Add(Rb.Name + TEXT(" [") + Rb.Class + TEXT("]")); break; }
+			AddInfo(FString::Printf(TEXT("%s: streets within 300 m: %s"), *T.Id, *FString::Join(Names.Array(), TEXT("; "))));
+		}
+		if (!TestTrue(FString::Printf(TEXT("%s: a start (%s)"), *T.Id, *Why), Picks.Num() > 0)) continue;
 		const TArray<OsdsStartPick::FRouteSample> Route = OsdsStartPick::RouteSamples(Tiles, Picks[0], LengthM, 1.0);
 		double Worst = 0.0;
 		int32 WorstAt = 0, Kinks = 0;
