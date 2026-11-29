@@ -273,8 +273,12 @@ bool FOsdsTrackSmoothTest::RunTest(const FString&)
 	const TSet<FString> Ids = { TEXT("daytona"), TEXT("talladega"), TEXT("bristol"), TEXT("martinsville"), TEXT("roadamerica"), TEXT("cota") };
 	for (const FOsdsTrack& T : OsdsTracks::All())
 	{
-		// OSDS_ALL_TRACKS=1 checks every track in data/tracks (about 30 s each), not only the six.
-		if (!Ids.Contains(T.Id) && FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_ALL_TRACKS")) != TEXT("1")) continue;
+		// OSDS_ALL_TRACKS=1 checks every track in data/tracks (about 30 s each), not only the six;
+		// OSDS_ALL_TRACKS=indianapolis,phoenix checks those.
+		const FString Pick = FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_ALL_TRACKS"));
+		TArray<FString> Picked;
+		Pick.ParseIntoArray(Picked, TEXT(","));
+		if (Pick == TEXT("1") ? false : Picked.Num() > 0 ? !Picked.Contains(T.Id) : !Ids.Contains(T.Id)) continue;
 		const FOsdsWorldFrame Frame = FOsdsWorldFrame::ForPlace(T.StartLon, T.StartLat);
 		const FVector StartCm = Frame.LonLatToWorldCm(T.StartLon, T.StartLat);
 		const FVector2d TileF = OsdsGeo::LonLatToTile(T.StartLon, T.StartLat);
@@ -365,7 +369,7 @@ bool FOsdsTrackSmoothTest::RunTest(const FString&)
 						const int32 X = FMath::Clamp(FMath::RoundToInt(P.X / Cell), 0, N), Y = FMath::Clamp(FMath::RoundToInt(P.Y / Cell), 0, N);
 						return static_cast<double>(Tile.Build->NaturalHeights[Y * (N + 1) + X]);
 					};
-					At = FString::Printf(TEXT(" rib %d seg %d centre %.2f e %.3f halfw %.1f ground L %.2f C %.2f R %.2f road L %.2f R %.2f"), Sg.Key, Sg.Value, St.Z, St.E, St.HalfW,
+					At = FString::Printf(TEXT(" rib %d seg %d s %.1f of %.1f%s%s bridge %d centre %.2f e %.3f halfw %.1f ground L %.2f C %.2f R %.2f road L %.2f R %.2f"), Sg.Key, Sg.Value, St.S, Rb.St.Last().S, Rb.bStartOnBoundary ? TEXT(" startB") : TEXT(""), Rb.bEndOnBoundary ? TEXT(" endB") : TEXT(""), St.bBridge ? 1 : 0, St.Z, St.E, St.HalfW,
 						Natural(-St.HalfW), Natural(0.0), Natural(St.HalfW), St.HL, St.HR);
 					break;
 				}
