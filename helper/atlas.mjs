@@ -33,6 +33,7 @@ import {signalControls} from './signal-controls.mjs';
 import {applyMunicipalCrowns} from './municipal-crowns.mjs';
 import {anchorCrowns,cityInventory} from './civic-trees.mjs';
 import {cacheReader} from './atlas-cache.mjs';
+import {tileFeatures} from './tile-feature-cache.mjs';
 import {buildingUses} from './nsi-buildings.mjs';
 import {buildingRows,buildingEnrichment,localBuildingTile,buildingFingerprint} from './overture-buildings.mjs';
 import {vectorTile} from './vector-tile.mjs';
@@ -126,6 +127,13 @@ async function chunk(X,Y){
  const terrain=await streamedTerrain(X,Y,tile,dem,widths,(x,y)=>data('h-'+x+'-'+y,'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/13/'+x+'/'+y+'.png'),ground,readVector,memo);
  if(measured?.unavailable)terrain.road_grade.elevation_fallback=measured.reason;
  if(!args.includes('--without-road-banks'))applyRoadBanks(X,Y,tile,widths,terrain,cachedBankSurface(X,Y,cache));
+ const {features,stats}=tileFeatures(cache,X,Y,vector,()=>staticTileFeatures(X,Y,tile));
+ const {roads,pedestrian,buildings,land,pois}=features;
+ const road_lanes=laneDocument(X,Y,roads,lane_ways);
+ return {id:[X,Y],aerial,aerial_key,street_objects,guard_rails:mapped_rails.rows,guard_rails_status:mapped_rails.status,live_canopy:true,footprint_survey:hasFootprintSurvey(X,Y)?buildingFingerprint(vector):'',...terrain,roads,road_lanes,pedestrian,buildings,land,pois,trees:[],requests,tile_feature_cache:stats};
+}
+
+function staticTileFeatures(X,Y,tile){
  const roads=[],buildings=buildingRows(tile.layers.building,X,Y),land=[],pois=[];
  const each=(name,fn)=>{const layer=tile.layers[name];if(!layer)return;for(let i=0;i<layer.length;i++){const f=layer.feature(i);const box=f.bbox(),t=f.extent/4,sx=(X%4)*t,sy=(Y%4)*t;if(box[2]<sx||box[0]>sx+t||box[3]<sy||box[1]>sy+t)continue;fn(f,p=>[rounded((p.x-sx)/t),rounded((p.y-sy)/t)])}};
  const names=[];
@@ -156,9 +164,7 @@ async function chunk(X,Y){
   }});
  for(const name of ['landcover','park','water'])each(name,(f,conv)=>{if(f.type===3)land.push([name,f.properties.class||'',f.loadGeometry().map(r=>r.map(conv))])});
  each('poi',(f,conv)=>{if(f.type===1&&f.properties.name){const p=conv(f.loadGeometry()[0][0]);if(p.every(v=>v>=0&&v<1))pois.push([p,f.properties.name,String(f.properties.class||'')])}});
- // Mapped lane counts per road segment (lane-counts.mjs; markings in LaneMarkings.gd).
- const road_lanes=laneDocument(X,Y,roads,lane_ways);
- return {id:[X,Y],aerial,aerial_key,street_objects,guard_rails:mapped_rails.rows,guard_rails_status:mapped_rails.status,live_canopy:true,footprint_survey:hasFootprintSurvey(X,Y)?buildingFingerprint(vector):'',...terrain,roads,road_lanes,pedestrian:pedestrianSurfaces(each,clip),buildings,land,pois,trees:[],requests};
+ return {roads,pedestrian:pedestrianSurfaces(each,clip),buildings,land,pois};
 }
 try{
  let result;

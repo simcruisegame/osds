@@ -24,6 +24,7 @@ function atomic(file, bytes) {
  try { fs.writeFileSync(temp, bytes); fs.renameSync(temp, file); }
  finally { fs.rmSync(temp, {force: true}); }
 }
+export {atomic as writeCacheFile};
 function age(file) {
  return Date.now() - (fs.statSync(file, {throwIfNoEntry:false})?.mtimeMs ?? 0);
 }

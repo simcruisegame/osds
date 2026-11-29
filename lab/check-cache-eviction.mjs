@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import {trimSourceCache} from '../helper/cache-eviction.mjs';
+import {trimSourceCache,trimGeneratedTileCache} from '../helper/cache-eviction.mjs';
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sunday-driver-evict-'));
 const time=Date.now(),past=(time-3_600_000)/1000;
 function file(name,used=past,written=past){
@@ -29,5 +29,16 @@ try{
  trimSourceCache(dir,0,{},time+90_000);
  for(const item of [aerial,photo,locked])assert.ok(!fs.existsSync(item));
  assert.ok(fs.existsSync(note));
+ const staleFeatures=file('tile-features-v1-10576-25653.json');
+ const recentFeatures=file('tile-features-v1-10576-25654.json',time/1000);
+ const raw=file('v-2644-6413');
+ trimGeneratedTileCache(dir,10,time);
+ assert.ok(!fs.existsSync(staleFeatures));
+ assert.ok(fs.existsSync(recentFeatures));
+ assert.ok(fs.existsSync(raw));
+ const rawBytes=fs.statSync(raw).size;
+ trimSourceCache(dir,rawBytes,{},time);
+ assert.ok(fs.existsSync(raw));
+ assert.ok(fs.existsSync(recentFeatures));
  console.log('Cache eviction passed recent aerial/photo handoff, stale-first eviction, fetch timestamp, active writer and unrelated file checks.');
 }finally{fs.rmSync(dir,{recursive:true,force:true})}
