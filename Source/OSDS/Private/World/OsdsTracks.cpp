@@ -33,6 +33,8 @@ namespace
 	constexpr double CurveArcM = 40.0;
 	/** Half-width of the banking transition filter, in metres (a visual geometry estimate). */
 	constexpr double BankTransitionM = 40.0;
+	/** ... and at least this share of the lap (a superspeedway's long ease-in; estimate). */
+	constexpr double BankTransitionLapFraction = 0.04;
 }
 
 bool OsdsTracks::IsRacewayClass(const FString& Class)
@@ -226,7 +228,10 @@ bool OsdsTracks::MakeFrame(const FOsdsTrack& Track, const FIntPoint& TileId, dou
 	// (the frontstretch and half of each turn; the turns take their own figure anyway).
 	// Filter both weights around the closed loop. This removes the discontinuity between the
 	// front and back halves and softens tight curvature changes in the mapped centerline.
-	const int32 Radius = FMath::Clamp(FMath::RoundToInt(BankTransitionM / (Length / N)), 1, (N - 1) / 2);
+	// The filter grows with the lap: a superspeedway's banking eases in over hundreds of metres, and the
+	// mapped line's curvature, read over 80 m, rolled the top edge of Talladega's turns by up to 1.2 m.
+	const double TransitionM = FMath::Max(BankTransitionM, BankTransitionLapFraction * Length);
+	const int32 Radius = FMath::Clamp(FMath::RoundToInt(TransitionM / (Length / N)), 1, (N - 1) / 2);
 	TArray<double> Kernel;
 	double KernelTotal = 0.0;
 	for (int32 Offset = -Radius; Offset <= Radius; ++Offset)

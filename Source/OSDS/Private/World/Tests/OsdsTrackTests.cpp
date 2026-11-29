@@ -387,6 +387,133 @@ bool FOsdsTrackSmoothTest::RunTest(const FString&)
 				AddInfo(FString::Printf(TEXT("TRACK KINK %s %d: lane %.3f tile %d%s"), *T.Id, i, Route[i].LaneCm.Z / 100.0, Route[i].Tile, *At));
 			}
 		}
+		// Waves: the track's centre and both edges against a local quadratic fit over 120 m. The line
+		// the robot drives can pass while the banking's top edge rolls (Talladega, seen from the seat).
+		{
+			double WorstWave = 0.0;
+			FString WaveAt;
+			for (int32 t = 0; t < Tiles.Num(); ++t)
+			{
+				const FOsdsRoadNetwork& Roads = Tiles[t].Build->Roads;
+				for (int32 r = 0; r < Roads.Ribbons.Num(); ++r)
+				{
+					const FOsdsRibbon& Rb = Roads.Ribbons[r];
+					if (!Rb.bTrack || Rb.bPit || Rb.St.Num() < 10) continue;
+					for (int32 EdgeLine = 0; EdgeLine < 3; ++EdgeLine)
+					{
+						auto H = [&](int32 k) { const FOsdsRibbonStation& St = Rb.St[k]; return EdgeLine == 0 ? St.HL : EdgeLine == 1 ? St.HC : St.HR; };
+						int32 Lo = 0, Hi = 0;
+						for (int32 k = 0; k < Rb.St.Num(); ++k)
+						{
+							const double S = Rb.St[k].S;
+							if (S - Rb.St[0].S < 60.0 || Rb.St.Last().S - S < 60.0) continue;
+							while (Rb.St[Lo].S < S - 60.0) ++Lo;
+							while (Hi + 1 < Rb.St.Num() && Rb.St[Hi + 1].S <= S + 60.0) ++Hi;
+							// A local quadratic over 120 m: a bank's ease-in and a grade's curve stay in the fit,
+							// a wave shorter than about 120 m (the roll seen from the seat) does not.
+							double M[3][4] = { { 0 } };
+							for (int32 j = Lo; j <= Hi; ++j)
+							{
+								const double X = (Rb.St[j].S - S) / 60.0, Y = H(j);
+								const double B3[3] = { 1.0, X, X * X };
+								for (int32 a = 0; a < 3; ++a) { for (int32 b = 0; b < 3; ++b) M[a][b] += B3[a] * B3[b]; M[a][3] += B3[a] * Y; }
+							}
+							bool bOk = true;
+							for (int32 c = 0; c < 3 && bOk; ++c)
+							{
+								int32 Piv = c;
+								for (int32 rr = c + 1; rr < 3; ++rr) if (FMath::Abs(M[rr][c]) > FMath::Abs(M[Piv][c])) Piv = rr;
+								if (FMath::Abs(M[Piv][c]) < 1e-9) { bOk = false; break; }
+								for (int32 q = 0; q < 4; ++q) Swap(M[c][q], M[Piv][q]);
+								for (int32 rr = 0; rr < 3; ++rr)
+								{
+									if (rr == c) continue;
+									const double F = M[rr][c] / M[c][c];
+									for (int32 q = 0; q < 4; ++q) M[rr][q] -= F * M[c][q];
+								}
+							}
+							if (!bOk) continue;
+							const double Fit = M[0][3] / M[0][0]; // the quadratic's value at X = 0
+														const double Wave = FMath::Abs(H(k) - Fit);
+							if (Wave > WorstWave)
+							{
+								WorstWave = Wave;
+								WaveAt = FString::Printf(TEXT("'%s' %s at %.0f m, tile %s"), *Rb.Name, EdgeLine == 0 ? TEXT("left edge") : EdgeLine == 1 ? TEXT("centre") : TEXT("right edge"), S, *OsdsTileName(TileIds[t]));
+							}
+						}
+					}
+				}
+			}
+			AddInfo(FString::Printf(TEXT("TRACK WAVE %s: worst %.3f m off a 120 m quadratic fit, %s"), *T.Id, WorstWave, *WaveAt));
+		}
+
+		// The track can be reached by road: from the start's ribbon, through ribbons that meet (a
+		// station within 2 m and 1.5 m in height of another's), to a public road (not a raceway, not
+		// a service lane, path or track). Reported, not judged (3.0: "you can drive onto the tracks").
+		{
+			struct FNode { int32 Tile; int32 Ribbon; };
+			TArray<FNode> Nodes;
+			TMultiMap<FIntPoint, TPair<int32, FVector>> Grid; // 2 m cells: node, station (world m)
+			for (int32 t = 0; t < Tiles.Num(); ++t)
+			{
+				const FOsdsRoadNetwork& Roads = Tiles[t].Build->Roads;
+				for (int32 r = 0; r < Roads.Ribbons.Num(); ++r)
+				{
+					const int32 Node = Nodes.Add({ t, r });
+					for (const FOsdsRibbonStation& St : Roads.Ribbons[r].St)
+					{
+						const FVector W = Tiles[t].OriginCm / 100.0 + FVector(St.C.X, St.C.Y, St.HC);
+						Grid.Add(FIntPoint(FMath::FloorToInt(W.X / 2.0), FMath::FloorToInt(W.Y / 2.0)), TPair<int32, FVector>(Node, W));
+					}
+				}
+			}
+			auto IsPublic = [](const FOsdsRibbon& R)
+			{
+				return !R.bTrack && !R.bService && R.Class != TEXT("footway") && R.Class != TEXT("path") && R.Class != TEXT("track")
+					&& R.Class != TEXT("cycleway") && R.Class != TEXT("pedestrian") && R.Class != TEXT("steps");
+			};
+			const int32 StartNode = Nodes.IndexOfByPredicate([&](const FNode& N) { return N.Tile == Picks[0].Tile && N.Ribbon == Picks[0].Ribbon; });
+			TArray<int32> From; From.Init(INDEX_NONE, Nodes.Num());
+			TArray<int32> Queue = { StartNode };
+			From[StartNode] = StartNode;
+			int32 Found = INDEX_NONE;
+			for (int32 q = 0; q < Queue.Num() && Found == INDEX_NONE; ++q)
+			{
+				const FNode& N = Nodes[Queue[q]];
+				const FOsdsRibbon& R = Tiles[N.Tile].Build->Roads.Ribbons[N.Ribbon];
+				if (IsPublic(R)) { Found = Queue[q]; break; }
+				for (int32 k = 0; k < R.St.Num(); ++k)
+				{
+					const FOsdsRibbonStation& St = R.St[k];
+					const FVector W = Tiles[N.Tile].OriginCm / 100.0 + FVector(St.C.X, St.C.Y, St.HC);
+					const FIntPoint Cell(FMath::FloorToInt(W.X / 2.0), FMath::FloorToInt(W.Y / 2.0));
+					// A ribbon's end reaches across a junction's pad (the ribbons stop short of it).
+					const bool bEnd = k == 0 || k + 1 == R.St.Num();
+					const double Reach = bEnd ? 15.0 : 2.0;
+					const int32 Cells = bEnd ? 8 : 1;
+					for (int32 dy = -Cells; dy <= Cells; ++dy)
+					for (int32 dx = -Cells; dx <= Cells; ++dx)
+					{
+						TArray<TPair<int32, FVector>> Near;
+						Grid.MultiFind(Cell + FIntPoint(dx, dy), Near);
+						for (const TPair<int32, FVector>& E : Near)
+						{
+							if (From[E.Key] != INDEX_NONE || FVector::Dist2D(E.Value, W) > Reach || FMath::Abs(E.Value.Z - W.Z) > 1.5) continue;
+							From[E.Key] = Queue[q];
+							Queue.Add(E.Key);
+						}
+					}
+				}
+			}
+			FString Path;
+			for (int32 n = Found; n != INDEX_NONE; n = From[n] == n ? INDEX_NONE : From[n])
+			{
+				const FOsdsRibbon& R = Tiles[Nodes[n].Tile].Build->Roads.Ribbons[Nodes[n].Ribbon];
+				Path = FString::Printf(TEXT("'%s' [%s]%s%s"), *R.Name, *R.Class, Path.IsEmpty() ? TEXT("") : TEXT(" > "), *Path);
+			}
+			AddInfo(FString::Printf(TEXT("TRACK ACCESS %s: %s (%d pieces searched)"), *T.Id, Found != INDEX_NONE ? *(TEXT("by road: ") + Path) : TEXT("NO public road reaches the track"), Queue.Num()));
+		}
+
 		// The ground never covers the driving line.
 		int32 Covered = 0;
 		double MaxOver = 0.0;
