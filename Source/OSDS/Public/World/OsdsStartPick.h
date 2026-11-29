@@ -66,6 +66,17 @@ namespace OsdsStartPick
 	constexpr double EdgeClearM = 0.5;
 	/** The car's middle stays this far inside the drive judge's edge (half a car's width and 0.5 m). */
 	constexpr double JudgeInsideM = 1.5;
+	/** On a race track only a piece shorter than this counts as a dead end (estimate). */
+	constexpr double RacewayDeadEndM = 100.0;
+	/** On a race track a station near a pit lane or access ranks as this much farther (estimate). */
+	constexpr double RacewayJunctionPenaltyM = 20.0;
+	/** On a race track a station within 25 m of a tile edge ranks as this much farther, and only one
+	 *  this close to a road end on the seam is left out (estimates). */
+	constexpr double RacewayEdgePenaltyM = 20.0;
+	constexpr double RacewaySeamEndM = 10.0;
+	/** The turn a race track start may have over 12 m each way, and over the 20 m ahead (estimates). */
+	constexpr double RacewayCurveDeg = 25.0;
+	constexpr double RacewayCurveAheadDeg = 20.0;
 
 	/**
 	 * How far the road goes on from station S of a ribbon in direction Dir (+1 along the
