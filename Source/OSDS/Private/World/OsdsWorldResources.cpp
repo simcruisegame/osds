@@ -1256,7 +1256,8 @@ return col;
 			AddInput(Custom, TEXT("Pool2"), TextureParam(Material, TEXT("Pool2"), DefaultTexture));
 			AddInput(Custom, TEXT("Pool3"), TextureParam(Material, TEXT("Pool3"), DefaultTexture));
 			AddInput(Custom, TEXT("Pool4"), TextureParam(Material, TEXT("Pool4"), DefaultTexture));
-			AddInput(Custom, TEXT("PoolMeans"), VectorParam(Material, TEXT("PoolMeans"), FLinearColor(0.2f, 0.2f, 0.2f, 0.2f)));
+			// The vector parameter defaults to RGB. The fourth pool mean is carried in alpha.
+			AddInput(Custom, TEXT("PoolMeans"), VectorParam(Material, TEXT("PoolMeans"), FLinearColor(0.2f, 0.2f, 0.2f, 0.2f)), 5); // RGBA
 			AddInput(Custom, TEXT("RoadAge"), ScalarParam(Material, TEXT("RoadAge"), 0.5f));
 			AddInput(Custom, TEXT("RoadScale"), ScalarParam(Material, TEXT("RoadScale"), 1.f));
 			AddInput(Custom, TEXT("RoadSeed"), ScalarParam(Material, TEXT("RoadSeed"), 0.f));
