@@ -1,6 +1,6 @@
 # Porsche 911 Carrera S coupe (992.1), US 2020, 8-speed PDK
 
-Scope: 2020, rear drive, PDK, steel brakes, standard PASM, no rear-axle steering. Main sources: the Porsche 2020 US spec sheet and the EU technical data sheet; they agree on ratios and dimensions. No Car and Driver PDK test sheet was readable online, so the targets mix a PDK 0-60 with braking and skidpad from the manual car on the same tyres.
+Scope: 2020 US Carrera S coupe, rear drive, 8-speed PDK, steel brakes, standard PASM and no rear-axle steering. Main sources are the Porsche US and EU technical data sheets. The CarTrack references come from instrumented tests of two differently equipped Carrera S coupes.
 
 Labels: **M** = measured (magazine instrumented test), **P** = published maker spec, **S** = secondary (dealer, catalogue, database, forum), **E** = estimate.
 
@@ -44,14 +44,36 @@ Labels: **M** = measured (magazine instrumented test), **P** = published maker s
 - EU: Cd 0.29, A 2.07 m2, CdA 0.600 m2 (P). US sheet: Cd 0.31 (P), CdA 0.64 m2. Use 0.62 m2 (E, midpoint)
 - Top-speed check at 308 km/h: drag takes 236 kW and rolling resistance 16 kW. The wheels get about 298 kW, so the claim is consistent.
 
-## Targets
-- 0-60 mph 3.0 s, PDK with launch control (M, Car and Driver, quoted by [Gear Patrol](https://www.gearpatrol.com/cars/a33313936/2020-porsche-911-carrera-s-manual-review/), S). 1 ft rollout. Porsche claims 3.5 s (P).
-- 70-0 mph 136 ft and 1.06 g on the 300 ft skidpad (M, Car and Driver, "Tested: 2020 Porsche 911 Carrera S Reminds Us of the Importance of a Clutch Pedal and Shifter", [Yahoo reprint](https://autos.yahoo.com/tested-2020-porsche-911-carrera-140700061.html), S). That car was the 7-speed manual on the same tyre sizes; Car and Driver says the gearbox does not change braking or cornering.
+## CarTrack references
+
+| Configuration | Mass | Chassis and tyres | Results |
+| --- | ---: | --- | --- |
+| OSDS draft, US-spec 8-speed PDK | 3,382 lb published | Steel brakes, standard PASM, no rear-axle steering. One shared 305/30R21 geometry with a front grip multiplier. PTV Plus represented by drive and coast bias. | 3.38 s with rollout (3.74 s from rest), 146.8 ft, 0.959 g at `3cef2de`. |
+| Car and Driver PDK coupe, Germany | 3,395 lb tested | European engine with particulate filters, carbon-ceramic brakes, rear-axle steering, Pirelli P Zero PZ4 NA1 245/35ZR20 front and 305/30ZR21 rear. | 3.0 s to 60 mph at a reported 5,000 rpm launch, 140 ft from 70 mph. The facility had no skidpad. [Test](https://www.caranddriver.com/reviews/a28352278/2020-porsche-911-carrera-s-by-the-numbers/) |
+| Car and Driver 7-speed manual coupe, US | 3,317 lb tested | Steel brakes, 0.4-in-lower Sport PASM, rear-axle steering, mechanical rear LSD with brake-based vectoring, same PZ4 NA1 sizes. | 3.6 s to 60 mph with 1 ft rollout, 136 ft from 70 mph, 1.06 g on the 300-ft skidpad. [Test](https://www.caranddriver.com/reviews/a32903971/2020-porsche-911-carrera-s-manual-by-the-numbers/) |
+
+MotorWeek also measured 3.0 s in a rear-drive PDK Carrera S with steel brakes and Sport PASM. Porsche lists 3.5 s for the Carrera S PDK and 3.3 s with Sport Chrono. [MotorWeek test](https://motorweek.org/road_tests/2020-porsche-911-carrera-s/) · [Porsche US specifications](https://download.newsroom.porsche.com/dam/jcr%3Ac96d5ec7-0422-48c9-941a-216511da809c/2020_911_Carrera_S_and_911_Carrera_4S_PDK_and_manual_transmission_US_specifications.pdf)
+
+The current Bench compares 3.00 s with rollout, 136 ft and 1.06 g, with bands of 0.15 s, 5 ft and 0.02 g. Treat the brake and skidpad numbers as configuration-mismatched references. The PDK stop is a separate comparison with different brakes. A grip increase based on the manual result alone would also absorb the effects of Sport PASM, rear steering, mass and differential differences.
+
+## Launch RPM check
+
+The smallest directly sourced input difference was launch RPM. The Car file requests 4,500 rpm and the PDK road test reported 5,000 rpm. Using the same 360 Hz CarTrack, changing only the launch value produced the following results.
+
+| Case | 0–60 mph, rollout / rest | 70–0 mph | Skidpad | Result |
+| --- | ---: | ---: | ---: | --- |
+| 4,500 rpm control | 3.38 / 3.74 s | 146.8 ft | 0.959 g | All three outside band |
+| 5,000 rpm | 3.38 / 3.74 s | 146.8 ft | 0.959 g | All three outside band |
+
+The control repeated the archived `porsche-cartrack-max-omega.log` at its reported precision. The available Windows binary did not register `OSDS.Vehicle.CarTrack.porsche992`. The A/B ran via `OSDS.Vehicle.CarTrack.nb2001` using a temporary copy of the Porsche Car file with its ID changed to match the existing test. The fixture was restored after the runs. Command: `powershell -ExecutionPolicy Bypass -File scripts/check.ps1 -Tier fast -Filter OSDS.Vehicle.CarTrack.nb2001 -NoBuild -Slots 1`. The two raw logs are `Saved/PorscheAudit/porsche-nb2001-fixture-4500.log` and `Saved/PorscheAudit/porsche-nb2001-fixture-5000.log` in the physics worktree.
+
+The archived trace shows a second upshift before 60 mph. The current shift controller reads driven-wheel speed, including tyre slip, and can request an upshift near the fuel cut. At 7,300 rpm the published second gear and final drive give 60.0 mph with the estimated 0.347 m rolling radius at zero slip, or 56.6 mph with 6% slip. The solver uses the nominal free radius of 0.3582 m, giving 61.9 mph at zero slip or 58.4 mph with 6% slip. The test article gives no shift-speed or slip trace. The next comparison should log shift reason, driven-wheel speed and body speed alongside traction-control reduction before changing the shift map or grip.
 
 ## Open items
+
 - Weight split, door placard, lock-to-lock turns and the US/EU Cd difference.
-- A PDK-only Car and Driver sheet with braking and skidpad, to remove the mixed target.
-- Next phase: PTV Plus as an active lock with brake vectoring (new feature).
+- A measured 70–0 mph and 300-ft skidpad result for a steel-brake PDK coupe with standard PASM and no rear steering.
+- Staggered axle geometry, anti-dive/anti-squat and PTV Plus. Rear-axle steering is outside the #35 scope.
 
 ```json
 {
@@ -139,7 +161,7 @@ Labels: **M** = measured (magazine instrumented test), **P** = published maker s
   "steering": "15.0:1 on centre to about 12.25:1, 11.2 m circle (Porsche). 2.3 turns is an estimate.",
   "aero": "EU Cd 0.29 x 2.07 m2 = 0.600; US Cd 0.31. 0.62 m2 is the midpoint.",
   "tyre_pressure": "36/45 psi for 245/35ZR20 and 305/30ZR21 (tirepressure.com, secondary). Staggered tyres: rear size in the file, axle_grip for the front.",
-  "calibration": "Car and Driver: 3.0 s 0-60 PDK (via Gear Patrol); 136 ft 70-0 and 1.06 g from the 2020 manual Carrera S on the same tyres (Yahoo reprint).",
+  "calibration": "Car and Driver: 3.0 s 0-60 from the German PDK car; 136 ft 70-0 and 1.06 g from the US manual car. See the CarTrack references above for test equipment and limits.",
   "estimates": "Weight split, CG, inertia, springs, bars, dampers, alignment, brake torques, clutch, shift time, diff bias, ESC gradient, tyre curve, axle_grip.",
   "research": "lab/cars/porsche992-research.md"
  }
