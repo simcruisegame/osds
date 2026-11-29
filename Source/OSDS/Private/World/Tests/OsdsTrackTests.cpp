@@ -340,6 +340,19 @@ bool FOsdsTrackSmoothTest::RunTest(const FString&)
 			TileIds.IsValidIndex(Route.IsValidIndex(WorstAt) ? Route[WorstAt].Tile : -1) ? *OsdsTileName(TileIds[Route[WorstAt].Tile]) : TEXT("?"));
 		AddInfo(Line);
 		TestTrue(Line, Worst <= MaxCurvature);
+		// The ground never covers the driving line.
+		int32 Covered = 0;
+		double MaxOver = 0.0;
+		for (const OsdsStartPick::FRouteSample& Sample : Route)
+		{
+			const FVector Local = (Sample.LaneCm - Tiles[Sample.Tile].OriginCm) / 100.0;
+			const double Over = Tiles[Sample.Tile].Build->TerrainHeightAt(FVector2d(Local.X, Local.Y)) - Local.Z;
+			if (Over > -0.01) ++Covered;
+			MaxOver = FMath::Max(MaxOver, Over);
+		}
+		const FString CoverLine = FString::Printf(TEXT("TRACK SMOOTH %s: ground over the line at %d of %d samples, up to %.2f m above it"), *T.Id, Covered, Route.Num(), MaxOver);
+		AddInfo(CoverLine);
+		TestTrue(CoverLine, Covered == 0);
 	}
 	return true;
 }
