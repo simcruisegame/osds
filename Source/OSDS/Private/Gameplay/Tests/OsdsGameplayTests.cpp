@@ -16,6 +16,8 @@
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/ScopeExit.h"
 #include "Vehicle/CarDefinition.h"
 #include "Vehicle/CarDefinitionLoader.h"
 
@@ -856,6 +858,84 @@ bool FOsdsSlideCatchTest::RunTest(const FString& Parameters)
 	// prevents: the plan 04 SlideCatch gate belongs to the real vehicle).
 	TestTrue(TEXT("a full-lock countersteer goes past the speed cap"), Snap.PeakRackBeyondCapDeg > 1.0);
 	TestTrue(TEXT("the capped runs stay within the cap"), Capped.PeakRackBeyondCapDeg < 1e-6 && SnapCapped.PeakRackBeyondCapDeg < 1e-6);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsExteriorCameraLeanTest, "OSDS.Gameplay.Camera.ExteriorLean", Flags)
+bool FOsdsExteriorCameraLeanTest::RunTest(const FString& Parameters)
+{
+	IConsoleVariable* HeadMotion = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Camera.HeadMotion"));
+	if (!TestNotNull(TEXT("Head motion setting"), HeadMotion)) { return false; }
+	const float SavedMotion = HeadMotion->GetFloat();
+	ON_SCOPE_EXIT { HeadMotion->SetWithCurrentPriority(SavedMotion); };
+
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("OsdsExteriorCameraLean"));
+	if (!TestNotNull(TEXT("camera test world"), World)) { return false; }
+	ON_SCOPE_EXIT { World->DestroyWorld(false); };
+	AOsdsPlaceholderVehicle* Vehicle = World->SpawnActor<AOsdsPlaceholderVehicle>();
+	AOsdsPlayerCameraManager* Camera = World->SpawnActor<AOsdsPlayerCameraManager>();
+	if (!TestNotNull(TEXT("telemetry vehicle"), Vehicle) || !TestNotNull(TEXT("player camera manager"), Camera)) { return false; }
+
+	FOsdsCarDefinition Car;
+	FString Error;
+	if (!TestTrue(TEXT("load NB car definition"), FOsdsCarDefinitionLoader::LoadById(TEXT("nb1999"), Car, Error)))
+	{
+		AddError(Error);
+		return false;
+	}
+	Vehicle->SetCarDefinition(Car);
+	FTViewTarget Target;
+	Target.Target = Vehicle;
+	constexpr float Frame = 1.f / 120.f;
+	auto Drive = [&](const FOsdsDriverCommand& Command)
+	{
+		Vehicle->ApplyDriverCommand(Command);
+		Vehicle->StepPhysics(Frame * 0.5);
+		Vehicle->StepPhysics(Frame * 0.5);
+		Camera->UpdateViewTarget(Target, Frame);
+	};
+
+	for (const EOsdsView View : { EOsdsView::Hood, EOsdsView::Chase, EOsdsView::FarChase, EOsdsView::Scenic })
+	{
+		const FString Label = AOsdsPlayerCameraManager::ViewName(View);
+		Vehicle->ResetVehicle(FTransform::Identity);
+		Camera->SetView(View);
+		HeadMotion->SetWithCurrentPriority(1.f);
+		FOsdsDriverCommand Command;
+		Command.Throttle = 1.f;
+		for (int32 I = 0; I < 20 * 120 && Vehicle->GetForwardSpeedMps() < 20.0; ++I) { Drive(Command); }
+		TestTrue(Label + TEXT(" reaches test speed"), Vehicle->GetForwardSpeedMps() >= 20.0);
+
+		Command.Throttle = 0.f;
+		Command.Brake = 0.5f;
+		Command.RackAngleRad = 0.05;
+		for (int32 I = 0; I < 60; ++I) { Drive(Command); }
+		const FRotator Full = Target.POV.Rotation;
+		HeadMotion->SetWithCurrentPriority(0.5f);
+		Camera->UpdateViewTarget(Target, 0.f);
+		const FRotator Half = Target.POV.Rotation;
+		HeadMotion->SetWithCurrentPriority(0.f);
+		Camera->UpdateViewTarget(Target, 0.f);
+		const FRotator Off = Target.POV.Rotation;
+
+		if (View == EOsdsView::Scenic)
+		{
+			TestTrue(Label + TEXT(" ignores head motion"), Full.Equals(Off, 1e-6));
+			continue;
+		}
+		TestTrue(Label + TEXT(" dips under braking"), Full.Pitch < Off.Pitch - 0.1 && Full.Pitch >= Off.Pitch - 1.5);
+		TestTrue(Label + TEXT(" leans outward in a right turn"), Full.Roll < Off.Roll - 0.1 && Full.Roll >= Off.Roll - 2.0);
+		TestNearlyEqual(Label + TEXT(" half-strength pitch"), Half.Pitch, (Full.Pitch + Off.Pitch) * 0.5, 1e-6);
+		TestNearlyEqual(Label + TEXT(" half-strength roll"), Half.Roll, (Full.Roll + Off.Roll) * 0.5, 1e-6);
+
+		HeadMotion->SetWithCurrentPriority(1.f);
+		Camera->SnapNextFrame();
+		Camera->UpdateViewTarget(Target, Frame);
+		const FRotator Snapped = Target.POV.Rotation;
+		HeadMotion->SetWithCurrentPriority(0.f);
+		Camera->UpdateViewTarget(Target, 0.f);
+		TestTrue(Label + TEXT(" clears lean when the camera snaps"), Snapped.Equals(Target.POV.Rotation, 1e-6));
+	}
 	return true;
 }
 
