@@ -15,6 +15,7 @@
 #include "Gameplay/OsdsAtlasUI.h"
 #include "Gameplay/OsdsDriveHud.h"
 #include "Gameplay/OsdsFeatures.h"
+#include "Gameplay/OsdsGaragePaint.h"
 #include "Gameplay/OsdsSeatUI.h"
 #include "Gameplay/OsdsTuningUI.h"
 #include "Gameplay/OsdsGameMode.h"
@@ -155,12 +156,18 @@ void AOsdsPlayerController::OnPossess(APawn* InPawn)
 		InPawn->AddTickPrerequisiteActor(this);
 	}
 	// The driver's own setup for this car (checks and captures drive the real car).
+	GaragePaintChoice = 0;
 	if (AOsdsVehicle* Tunable = Cast<AOsdsVehicle>(InPawn))
 	{
 		if (!FParse::Param(FCommandLine::Get(), TEXT("OsdsRealCar")) && !FParse::Param(FCommandLine::Get(), TEXT("OsdsDriveTest"))
 			&& !FParse::Param(FCommandLine::Get(), TEXT("OsdsDriveCapture")) && !GIsAutomationTesting)
 		{
 			Tunable->LoadSavedTuning();
+			if (UOsdsCarPresentationComponent* Model = Tunable->GetCarModel(); Model && OsdsPreferences::IsEnabled())
+			{
+				const int32 Saved = OsdsGaragePaint::LoadChoice(Model->GetCarId(), FPaths::GetPath(OsdsPreferences::Path()));
+				if (Saved != 0 && OsdsGaragePaint::ApplyChoice(*Model, Saved)) GaragePaintChoice = Saved;
+			}
 		}
 	}
 	// Where the car's own menus are, once a session (the 2.0.0 playtest could not find them).

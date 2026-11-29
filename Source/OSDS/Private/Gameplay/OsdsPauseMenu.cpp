@@ -108,6 +108,7 @@ const TArray<FRowInfo>& SOsdsPauseMenu::Rows(int32 InPage)
 		Row(EOsdsMenuRow::Stability, EKind::Value, EIcon::Car, TEXT("Stability control"), TEXT("ESC, on the cars that have it"), TEXT("Brakes one wheel and eases the engine when the car starts to slide, as the real car's system does. Off: you catch the slides yourself. A 2001 Miata and a 1965 Mustang never had it.")),
 		Row(EOsdsMenuRow::Tune, EKind::Action, EIcon::Wrench, TEXT("Tune car"), TEXT("Springs, dampers, brakes and steering"), TEXT("Change the setup of this car in workshop units. Stop the car first.")),
 		Row(EOsdsMenuRow::Lights, EKind::Value, EIcon::Lights, TEXT("Headlights"), TEXT("On, or on when it gets dark"), TEXT("Auto turns the headlights on at dusk.")),
+		Row(EOsdsMenuRow::Paint, EKind::Value, EIcon::Car, TEXT("Body paint"), TEXT("Saved for this car"), TEXT("Choose a color or select Original to restore this car's paint.")),
 	};
 	static const TArray<FRowInfo> Seat = {
 		Row(EOsdsMenuRow::Lens, EKind::Segmented, EIcon::Lens, TEXT("Lens"), TEXT(""), TEXT("Natural looks like a camera. True FOV shows the road at its real size for your screen. Wide shows more round you.")),

@@ -1,0 +1,9 @@
+{
+  "nb2001_lowered": {
+    "source": "2001 US Mazda Miata brochure, Exterior Colors and Interior Trim: https://www.motorologist.com/wp-content/uploads/2001-Mazda-Miata-brochure.pdf. The sRGB values are estimates for the in-game material.",
+    "colors": [
+      { "id": "classic-red", "name": "Classic Red", "base": "B41520" },
+      { "id": "pure-white", "name": "Pure White", "base": "E9E8E1" }
+    ]
+  }
+}

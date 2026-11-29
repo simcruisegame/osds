@@ -25,7 +25,7 @@ enum class EOsdsMenuRow : uint8
 	// Drive
 	Continue, WhereTo, PlanRoute, FamousRoads, RaceTracks, Traffic, Atlas, Quit,
 	// Your car
-	Car, Transmission, Stability, Tune, Lights,
+	Car, Transmission, Stability, Tune, Lights, Paint,
 	// Seat & view
 	Lens, HeadMotion, ScreenSize, EyeDistance, Seat,
 	// Settings

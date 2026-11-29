@@ -202,6 +202,7 @@ protected:
 	/** A tuning saved on the move, waiting for the stop. */
 	bool bTuningWaits = false;
 	bool bMenuHintShown = false;
+	int32 GaragePaintChoice = 0;
 	/** The car whose seat the camera has (reloaded when the car changes). */
 	FString SeatCarId;
 	TSharedPtr<SOsdsPauseMenu> PausePanel;

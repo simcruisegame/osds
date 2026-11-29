@@ -105,6 +105,7 @@ foreach ($Dir in $Skip) {
 }
 New-Item -ItemType Directory -Force (Join-Path $Game 'Content\Vehicles') | Out-Null
 Copy-Item (Join-Path $Root 'Content\Vehicles\CarPresentation.json') (Join-Path $Game 'Content\Vehicles') -Force
+Copy-Item (Join-Path $Root 'Content\Vehicles\GaragePaint.json') (Join-Path $Game 'Content\Vehicles') -Force
 robocopy (Join-Path $Root 'Content\Vehicle\Calibration') (Join-Path $Game 'Content\Vehicle\Calibration') /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "Copying calibration failed ($LASTEXITCODE)" }
 $Atlas = Join-Path $Root 'tools\atlas.exe'

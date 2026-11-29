@@ -15,6 +15,7 @@
 #include "Gameplay/OsdsFamousRoads.h"
 #include "World/OsdsTracks.h"
 #include "Gameplay/OsdsFeatures.h"
+#include "Gameplay/OsdsGaragePaint.h"
 #include "Gameplay/OsdsGameMode.h"
 #include "Gameplay/OsdsHUD.h"
 #include "Gameplay/OsdsPauseMenu.h"
@@ -25,6 +26,7 @@
 #include "HAL/IConsoleManager.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Live/OsdsLiveWorldSubsystem.h"
+#include "Misc/Paths.h"
 #include "Vehicle/OsdsVehicle.h"
 
 namespace
@@ -230,6 +232,15 @@ FOsdsMenuState AOsdsPlayerController::MenuState() const
 	Set(EOsdsMenuRow::Transmission, View.Transmission);
 	Set(EOsdsMenuRow::Stability, AfterDot(15));
 	Set(EOsdsMenuRow::Lights, bLightsOn ? TEXT("On") : TEXT("Auto"));
+	const AOsdsVehicle* Car = Cast<AOsdsVehicle>(GetPawn());
+	const UOsdsCarPresentationComponent* Model = Car ? Car->GetCarModel() : nullptr;
+	FString Paint = TEXT("Unavailable");
+	if (Model && Model->GetProfile() && OsdsPreferences::IsEnabled())
+	{
+		const auto& Palette = OsdsGaragePaint::Choices(Model->GetCarId());
+		if (Palette.IsValidIndex(GaragePaintChoice)) Paint = Palette[GaragePaintChoice].Name;
+	}
+	Set(EOsdsMenuRow::Paint, Paint);
 	const AOsdsPlayerCameraManager* Camera = Cast<AOsdsPlayerCameraManager>(PlayerCameraManager);
 	FOsdsMenuValue* Lens = Set(EOsdsMenuRow::Lens, AfterDot(4));
 	Lens->Chosen = !Camera ? 0 : Camera->GetLens() == EOsdsLens::Screen ? 1 : Camera->GetLens() == EOsdsLens::Wide ? 2 : 0;
@@ -312,6 +323,29 @@ void AOsdsPlayerController::MenuAction(EOsdsMenuRow Row, int32 Dir)
 		else ShowMessage(TEXT("The traffic setting comes with the next driving update"), 3.f);
 		break;
 	case EOsdsMenuRow::Car: if (Mode) Mode->CycleCar(this); break;
+	case EOsdsMenuRow::Paint:
+	{
+		AOsdsVehicle* Car = Cast<AOsdsVehicle>(GetPawn());
+		UOsdsCarPresentationComponent* Model = Car ? Car->GetCarModel() : nullptr;
+		if (!Model || !OsdsPreferences::IsEnabled()) break;
+		const auto& Palette = OsdsGaragePaint::Choices(Model->GetCarId());
+		if (Palette.IsEmpty()) break;
+		const int32 Step = Dir < 0 ? -1 : 1;
+		const int32 Next = (GaragePaintChoice + Step + Palette.Num()) % Palette.Num();
+		if (!OsdsGaragePaint::ApplyChoice(*Model, Next))
+		{
+			ShowMessage(TEXT("Body paint is unavailable for this car."), 4.f);
+			break;
+		}
+		if (!OsdsGaragePaint::SaveChoice(Model->GetCarId(), FPaths::GetPath(OsdsPreferences::Path()), Next))
+		{
+			OsdsGaragePaint::ApplyChoice(*Model, GaragePaintChoice);
+			ShowMessage(TEXT("Could not save body paint."), 4.f);
+			break;
+		}
+		GaragePaintChoice = Next;
+		break;
+	}
 	case EOsdsMenuRow::Transmission:
 		// Automatic -> Manual with the automatic clutch -> Manual with your clutch -> Automatic.
 		if (Telemetry.bManualTransmission && MenuAutoClutchOn())
