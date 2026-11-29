@@ -273,7 +273,8 @@ bool FOsdsTrackSmoothTest::RunTest(const FString&)
 	const TSet<FString> Ids = { TEXT("daytona"), TEXT("talladega"), TEXT("bristol"), TEXT("martinsville"), TEXT("roadamerica"), TEXT("cota") };
 	for (const FOsdsTrack& T : OsdsTracks::All())
 	{
-		if (!Ids.Contains(T.Id)) continue;
+		// OSDS_ALL_TRACKS=1 checks every track in data/tracks (about 30 s each), not only the six.
+		if (!Ids.Contains(T.Id) && FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_ALL_TRACKS")) != TEXT("1")) continue;
 		const FOsdsWorldFrame Frame = FOsdsWorldFrame::ForPlace(T.StartLon, T.StartLat);
 		const FVector StartCm = Frame.LonLatToWorldCm(T.StartLon, T.StartLat);
 		const FVector2d TileF = OsdsGeo::LonLatToTile(T.StartLon, T.StartLat);
