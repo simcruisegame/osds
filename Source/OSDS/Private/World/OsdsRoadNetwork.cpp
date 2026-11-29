@@ -23,6 +23,7 @@ namespace
 	constexpr double JoinProtectM = 10.0;     // joins fade out this close to a pinned boundary end
 	constexpr double JoinStepM = 0.5;         // station spacing where ribbons overlap
 	constexpr double SeamClearM = 0.02;       // a seam section's lowest edge over the shared ground
+	constexpr double LapBlendM = 40.0;        // a lap's end eases to its start's height over this (estimate)
 	constexpr double PadMaxRadiusM = 16.0;    // closed rings up to this size are turnaround pads
 	constexpr int32 PadSegments = 32;
 	constexpr double JoinEdgeMarginM = 1.0;   // a lower ribbon stays under a higher one's edge this far out
@@ -1084,16 +1085,21 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 				// across the carriageway with a plain crown), with no bank there (the bank eases to 0
 				// at this end). A lift relative to this tile's own profile, or a tilt solved on its own
 				// bank, made each side different: a 9.9 cm step on CA-1 (v2.0.2 pre-flight).
+				// A banked race track is the exception: its bank follows the map position, the same from
+				// both sides, so the pin takes it in. Without it the low edge sat metres under the shared
+				// ground and the section was lifted afterwards by up to 3.5 m over 30 m (hard jolts at
+				// Daytona and Talladega).
+				const double BankE = Ribbon.bTrack && !Ribbon.bPit && bTrackFrame ? Bank[End == 0 ? 0 : Count] : 0.0;
+				const double CrownE = OsdsRoadSection::Crown * (1.0 - FMath::Min(1.0, FMath::Abs(BankE) / OsdsRoadSection::Crown));
 				double Pin = TNumericLimits<double>::Lowest();
 				for (double L = -St.HalfW; L <= St.HalfW + 1e-6; L += 0.5)
 				{
-					Pin = FMath::Max(Pin, Tile.HeightAtUnit((St.C + St.R * L) / Side) + OsdsRoadSection::Crown * FMath::Abs(L));
+					Pin = FMath::Max(Pin, Tile.HeightAtUnit((St.C + St.R * L) / Side) + BankE * L + CrownE * FMath::Abs(L));
 				}
 				Pin += OsdsRoadSection::RuralShoulderDropM + SeamClearM;
 				OutDelta = Pin - St.Z;
 				OutTilt = 0.0;
 				OutSpan = FMath::Min(FMath::Max(PinSpanM, 150.0 * FMath::Abs(OutDelta)), MaxSpan);
-				(void)Bank;
 			};
 
 			// A contracted end takes the neighbour's direction and width, blended in over 10 m.
@@ -1161,6 +1167,11 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 			EndLift(0, E, Delta0, Tilt0, Span0);
 			EndLift(1, E, Delta1, Tilt1, Span1);
 			const bool bBlendEnds = Ribbon.bStartOnBoundary && Ribbon.bEndOnBoundary && (S1 - S0) < Span0 + Span1;
+			// A race track's whole lap in one ribbon meets itself: its two ends were fitted to the ground
+			// apart, so the last stretch eases to the start's height (a 15 cm step at Bristol).
+			const bool bOwnLap = Ribbon.bTrack && !Ribbon.bStartOnBoundary && !Ribbon.bEndOnBoundary && Count > 2
+				&& FVector2d::Distance(Ribbon.St[0].C, Ribbon.St[Count].C) < 3.0;
+			const double LapStepM = bOwnLap ? Ribbon.St[0].Z - Ribbon.St[Count].Z : 0.0;
 			for (int32 k = 0; k <= Count; ++k)
 			{
 				FOsdsRibbonStation& St = Ribbon.St[k];
@@ -1177,6 +1188,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 					W1 = T;
 				}
 				St.Z += Delta0 * W0 + Delta1 * W1;
+				St.Z += LapStepM * Smooth01(1.0 - FromEnd / LapBlendM);
 				// Banking runs on across tile seams: an end with the neighbour's contract eases to the
 				// neighbour's edge superelevation over the pin span; an end without one keeps its
 				// own (the neighbour, built later, takes it as its contract). It used to run out

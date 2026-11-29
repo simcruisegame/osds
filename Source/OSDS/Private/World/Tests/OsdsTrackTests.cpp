@@ -321,8 +321,14 @@ bool FOsdsTrackSmoothTest::RunTest(const FString&)
 		int32 WorstAt = 0, Kinks = 0;
 		for (int32 i = 2; i + 2 < Route.Num(); ++i)
 		{
-			const double D2 = (Route[i + 2].LaneCm.Z - 2.0 * Route[i].LaneCm.Z + Route[i - 2].LaneCm.Z) / 100.0;
-			const double Curvature = FMath::Abs(D2) / 4.0;
+			// From the slopes over the real ground distances: the samples are not evenly spaced where
+			// the line passes from one ribbon to the next.
+			const double D1 = FVector::Dist2D(Route[i - 2].LaneCm, Route[i].LaneCm) / 100.0;
+			const double D2 = FVector::Dist2D(Route[i].LaneCm, Route[i + 2].LaneCm) / 100.0;
+			if (D1 < 0.5 || D2 < 0.5) continue;
+			const double Slope1 = (Route[i].LaneCm.Z - Route[i - 2].LaneCm.Z) / 100.0 / D1;
+			const double Slope2 = (Route[i + 2].LaneCm.Z - Route[i].LaneCm.Z) / 100.0 / D2;
+			const double Curvature = FMath::Abs(Slope2 - Slope1) / (0.5 * (D1 + D2));
 			if (Curvature > MaxCurvature) ++Kinks;
 			if (Curvature > Worst) { Worst = Curvature; WorstAt = i; }
 		}

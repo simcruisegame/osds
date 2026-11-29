@@ -6,6 +6,8 @@ The short version of each release, newest first. Every release has full notes in
 
 **Motion blur is back:** the gentle 2.x motion blur (`osds.MotionBlur.Scale` now defaults to 1; set it to 0 to turn it off). Car captures still switch it off on purpose.
 
+**Smoother race tracks:** banked track sections no longer jump up where map tiles join (hard jolts at Daytona and Talladega), and a lap no longer has a step where it closes (Bristol).
+
 **Short ovals lap properly:** the track line at Bristol no longer runs off into a side branch after a lap, so the automatic test driver stays on the track.
 
 **Race tracks start at the line:** every track now puts the car within 25 m of its start/finish point, facing the racing direction (most were far away before, some facing backwards, and Road America found no start).
