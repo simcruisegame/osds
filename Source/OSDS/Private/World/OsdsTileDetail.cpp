@@ -717,6 +717,21 @@ namespace OsdsTileDetail
 					continue;
 				}
 			}
+			// Nor over a race track: a footprint on the ground that holds part of a raceway is not a
+			// building there. Bristol's stadium is mapped as one outline round the whole oval, and its
+			// flat roof lay over the banked track, 0.2 m above the driving line.
+			if (!bFloating)
+			{
+				const FBox2d Box(Footprint);
+				const bool bOverTrack = Roads.Ribbons.ContainsByPredicate([&](const FOsdsRibbon& Ribbon)
+				{
+					return Ribbon.bTrack && Ribbon.St.ContainsByPredicate([&](const FOsdsRibbonStation& S)
+					{
+						return !S.bBridge && Box.IsInside(S.C) && PointInRing(Footprint, S.C);
+					});
+				});
+				if (bOverTrack) continue;
+			}
 
 			const uint32 H = Hash(GetTypeHash(Data.Id), static_cast<uint32>(b));
 			FWriter W{ Mesh, static_cast<float>(Unit(Hash(H, 7))) };

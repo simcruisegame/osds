@@ -16,6 +16,8 @@ namespace
 	constexpr double JoinDeckLevelM = 1.0;    // a road off a bridge joins a deck only this close in height (a ramp deck 2.7 m over I-285 at Doraville tilted the motorway's edge up to it)
 	constexpr double SigmaM = 16.0;           // profile fit (road-grade.mjs SIGMA)
 	constexpr double TukeyScale = 3.5;
+	constexpr double RiseSigmaM = 6.0;        // smooths the elevation model's noise out of a bank's rise (estimate)
+	constexpr double TrackSigmaM = 40.0;      // profile fit on a race track (estimate)
 	constexpr double FilletMaxM = 1.0;        // largest plan offset from a mapped vertex on gentle bends (edge-authority)
 	constexpr double FilletClearance = 1.15;  // a sharp bend gets a radius this many times the ribbon's outer half width
 	constexpr double PinSpanM = 30.0;         // boundary pin fade (and superelevation run-out)
@@ -982,17 +984,37 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 			}
 
 			// 3. Profile: robust local-linear fit of the ground under the centreline.
-			TArray<double> First; First.SetNum(Count + 1);
-			for (int32 k = 0; k <= Count; ++k) First[k] = GaussianLinear(S, Zs, W, S[k], SigmaM);
-			TArray<double> Robust; Robust.SetNum(Count + 1);
-			for (int32 k = 0; k <= Count; ++k)
+			// A race track is laid smooth: its profile is fitted over a longer span than a road's, and
+			// a lap in one ribbon is fitted round the join, so both sides of the line take one grade
+			// (a V of 3 % at Bristol's start, a dip 250 m into Daytona's first drive).
+			const double Sigma = Ribbon.bTrack ? TrackSigmaM : SigmaM;
+			TArray<double> FitS = S, FitZ = Zs, FitW = W;
+			if (Ribbon.bTrack && Count > 2 && FVector2d::Distance(Ribbon.St[0].C, Ribbon.St[Count].C) < 3.0)
 			{
-				const double R = FMath::IsFinite(First[k]) ? (Zs[k] - First[k]) / TukeyScale : 0.0;
+				const double LapM = S[Count] - S[0];
+				const double Reach = 3.0 * Sigma;
+				TArray<double> HeadS, HeadZ, HeadW;
+				for (int32 k = 0; k < Count; ++k)
+				{
+					if (S[k] - LapM < S[0] - Reach) continue;
+					HeadS.Add(S[k] - LapM); HeadZ.Add(Zs[k]); HeadW.Add(W[k]);
+				}
+				FitS.Insert(HeadS, 0); FitZ.Insert(HeadZ, 0); FitW.Insert(HeadW, 0);
+				for (int32 k = 1; k <= Count && S[k] + LapM <= S[Count] + Reach; ++k)
+				{
+					FitS.Add(S[k] + LapM); FitZ.Add(Zs[k]); FitW.Add(W[k]);
+				}
+			}
+			TArray<double> Robust; Robust.SetNum(FitS.Num());
+			for (int32 k = 0; k < FitS.Num(); ++k)
+			{
+				const double First = GaussianLinear(FitS, FitZ, FitW, FitS[k], Sigma);
+				const double R = FMath::IsFinite(First) ? (FitZ[k] - First) / TukeyScale : 0.0;
 				Robust[k] = FMath::Abs(R) < 1.0 ? FMath::Square(1.0 - R * R) : 0.0;
 			}
 			for (int32 k = 0; k <= Count; ++k)
 			{
-				const double Z = GaussianLinear(S, Zs, Robust, S[k], SigmaM);
+				const double Z = GaussianLinear(FitS, FitZ, Robust, S[k], Sigma);
 				Ribbon.St[k].Z = FMath::IsFinite(Z) ? Z : Zs[k];
 			}
 			// Smoothing makes approach grades gentle, but it must not flatten a measured bridge deck back
@@ -1160,6 +1182,54 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 				TArray<double> Smoothed; Smoothed.SetNum(Count + 1);
 				for (int32 k = 0; k <= Count; ++k) Smoothed[k] = GaussianLinear(S, E, Ones, S[k], SigmaM);
 				E = Smoothed;
+			}
+
+			// Real banking is built up from the inside edge, not tipped about the middle. Where the
+			// elevation model has no bank (Daytona's is flat), the low edge lay in a trench and every
+			// tile seam pinned the road up out of it: a jolt at each one. The section rises until its
+			// low edge meets the ground, by no more than its half rise (where the model has the bank,
+			// nothing).
+			if (Ribbon.bTrack && !Ribbon.bPit && bTrackFrame)
+			{
+				TArray<double> Rise; Rise.SetNumZeroed(Count + 1);
+				for (int32 k = 0; k <= Count; ++k)
+				{
+					const FOsdsRibbonStation& St = Ribbon.St[k];
+					const double Half = FMath::Abs(E[k]) * St.HalfW;
+					if (!TrackBank[k] || Half <= 0.0 || St.bBridge) continue;
+					// The centre height that clears the ground right across, with the margin a seam's pin
+					// takes: with anything less, each pin was a step up of its own.
+					double Clears = TNumericLimits<double>::Lowest();
+					for (double L = -St.HalfW; L <= St.HalfW + 1e-6; L += 0.5)
+					{
+						Clears = FMath::Max(Clears, Tile.HeightAtUnit((St.C + St.R * L) / Side) + E[k] * L);
+					}
+					const double Margin = OsdsRoadSection::RuralShoulderDropM + SeamClearM;
+					Rise[k] = FMath::Clamp(Clears + Margin - St.Z, 0.0, Half + Margin);
+				}
+				// Smoothed round a lap's join as the profile is.
+				TArray<double> RiseS = S, RiseZ = Rise;
+				if (Count > 2 && FVector2d::Distance(Ribbon.St[0].C, Ribbon.St[Count].C) < 3.0)
+				{
+					const double LapM = S[Count] - S[0];
+					const double Reach = 3.0 * RiseSigmaM;
+					TArray<double> HeadS, HeadZ;
+					for (int32 k = 0; k < Count; ++k)
+					{
+						if (S[k] - LapM >= S[0] - Reach) { HeadS.Add(S[k] - LapM); HeadZ.Add(Rise[k]); }
+					}
+					RiseS.Insert(HeadS, 0); RiseZ.Insert(HeadZ, 0);
+					for (int32 k = 1; k <= Count && S[k] + LapM <= S[Count] + Reach; ++k)
+					{
+						RiseS.Add(S[k] + LapM); RiseZ.Add(Rise[k]);
+					}
+				}
+				TArray<double> RiseW; RiseW.Init(1.0, RiseS.Num());
+				for (int32 k = 0; k <= Count; ++k)
+				{
+					const double Up = GaussianLinear(RiseS, RiseZ, RiseW, S[k], RiseSigmaM);
+					if (FMath::IsFinite(Up)) Ribbon.St[k].Z += FMath::Max(Up, 0.0);
+				}
 			}
 
 			// The seam lifts and tilts, solved on the built section (the bank E is known now).

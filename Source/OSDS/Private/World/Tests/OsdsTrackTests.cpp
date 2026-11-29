@@ -340,6 +340,37 @@ bool FOsdsTrackSmoothTest::RunTest(const FString&)
 			TileIds.IsValidIndex(Route.IsValidIndex(WorstAt) ? Route[WorstAt].Tile : -1) ? *OsdsTileName(TileIds[Route[WorstAt].Tile]) : TEXT("?"));
 		AddInfo(Line);
 		TestTrue(Line, Worst <= MaxCurvature);
+		if (Worst > MaxCurvature)
+		{
+			// The profile round the worst kink: the track's centre height and bank, and the ground under its edges.
+			for (int32 i = FMath::Max(WorstAt - 8, 0); i <= FMath::Min(WorstAt + 8, Route.Num() - 1); ++i)
+			{
+				const FOsdsStartTile& Tile = Tiles[Route[i].Tile];
+				const FVector Local = (Route[i].LaneCm - Tile.OriginCm) / 100.0;
+				TArray<TPair<int32, int32>> Segs;
+				Tile.Build->Roads.GatherSegments(FVector2d(Local.X, Local.Y), 2.0, Segs);
+				FString At;
+				for (const TPair<int32, int32>& Sg : Segs)
+				{
+					const FOsdsRibbon& Rb = Tile.Build->Roads.Ribbons[Sg.Key];
+					const FOsdsRoadHit Hit = Tile.Build->Roads.Project(Sg.Key, Sg.Value, FVector2d(Local.X, Local.Y));
+					if (!Rb.bTrack || FMath::Abs(Hit.Along) > 0.01 || FMath::Abs(Hit.Lateral) > Hit.HalfW) continue;
+					const FOsdsRibbonStation& St = Rb.St[Sg.Value];
+					const int32 N = Tile.Build->TerrainN;
+					auto Natural = [&](double L)
+					{
+						const FVector2d P = St.C + St.R * L;
+						const double Cell = Frame.TileSizeM / N;
+						const int32 X = FMath::Clamp(FMath::RoundToInt(P.X / Cell), 0, N), Y = FMath::Clamp(FMath::RoundToInt(P.Y / Cell), 0, N);
+						return static_cast<double>(Tile.Build->NaturalHeights[Y * (N + 1) + X]);
+					};
+					At = FString::Printf(TEXT(" rib %d seg %d centre %.2f e %.3f halfw %.1f ground L %.2f C %.2f R %.2f road L %.2f R %.2f"), Sg.Key, Sg.Value, St.Z, St.E, St.HalfW,
+						Natural(-St.HalfW), Natural(0.0), Natural(St.HalfW), St.HL, St.HR);
+					break;
+				}
+				AddInfo(FString::Printf(TEXT("TRACK KINK %s %d: lane %.3f tile %d%s"), *T.Id, i, Route[i].LaneCm.Z / 100.0, Route[i].Tile, *At));
+			}
+		}
 		// The ground never covers the driving line.
 		int32 Covered = 0;
 		double MaxOver = 0.0;
@@ -353,6 +384,57 @@ bool FOsdsTrackSmoothTest::RunTest(const FString&)
 		const FString CoverLine = FString::Printf(TEXT("TRACK SMOOTH %s: ground over the line at %d of %d samples, up to %.2f m above it"), *T.Id, Covered, Route.Num(), MaxOver);
 		AddInfo(CoverLine);
 		TestTrue(CoverLine, Covered == 0);
+
+		// The surface on top across the driving line, from the built meshes themselves: what a ray
+		// from above meets within 3 m over and 8 m under the line (as the preflight judges off-road).
+		const int32 NumLayers = static_cast<int32>(EOsdsTileLayer::Count);
+		TArray<int32> TopCounts;
+		TopCounts.Init(0, NumLayers + 1); // the last: nothing there
+		FString Examples;
+		int32 Bad = 0;
+		for (int32 i = 0; i + 1 < Route.Num(); i += 2)
+		{
+			const FVector Dir = (Route[i + 1].LaneCm - Route[i].LaneCm).GetSafeNormal2D();
+			for (const double OffM : { -3.0, 0.0, 3.0 })
+			{
+				const FVector At = Route[i].LaneCm + FVector(-Dir.Y, Dir.X, 0.0) * OffM * 100.0;
+				int32 Top = NumLayers;
+				double TopZ = -1e18;
+				for (const FOsdsStartTile& Tile : Tiles)
+				{
+					const FVector Q = At - Tile.OriginCm;
+					for (int32 L = 0; L < NumLayers; ++L)
+					{
+						const FOsdsMeshData& M = Tile.Build->Layer(static_cast<EOsdsTileLayer>(L));
+						for (int32 t = 0; t + 2 < M.Indices.Num(); t += 3)
+						{
+							const FVector& A = M.Positions[M.Indices[t]];
+							const FVector& B = M.Positions[M.Indices[t + 1]];
+							const FVector& C = M.Positions[M.Indices[t + 2]];
+							if (Q.X < FMath::Min3(A.X, B.X, C.X) || Q.X > FMath::Max3(A.X, B.X, C.X) || Q.Y < FMath::Min3(A.Y, B.Y, C.Y) || Q.Y > FMath::Max3(A.Y, B.Y, C.Y)) continue;
+							const double Den = (B.Y - C.Y) * (A.X - C.X) + (C.X - B.X) * (A.Y - C.Y);
+							if (FMath::Abs(Den) < 1.0) continue; // a wall
+							const double Wa = ((B.Y - C.Y) * (Q.X - C.X) + (C.X - B.X) * (Q.Y - C.Y)) / Den;
+							const double Wb = ((C.Y - A.Y) * (Q.X - C.X) + (A.X - C.X) * (Q.Y - C.Y)) / Den;
+							if (Wa < 0.0 || Wb < 0.0 || Wa + Wb > 1.0) continue;
+							const double Z = Wa * A.Z + Wb * B.Z + (1.0 - Wa - Wb) * C.Z + Tile.OriginCm.Z;
+							if (Z > At.Z + 300.0 || Z < At.Z - 800.0 || Z <= TopZ) continue;
+							TopZ = Z;
+							Top = L;
+						}
+					}
+				}
+				++TopCounts[Top];
+				if (Top != static_cast<int32>(EOsdsTileLayer::Asphalt) && Top != static_cast<int32>(EOsdsTileLayer::Concrete) && Top != static_cast<int32>(EOsdsTileLayer::Paint) && OffM == 0.0)
+				{
+					if (++Bad <= 12) Examples += FString::Printf(TEXT(" [%d m: layer %d at %+.2f m]"), i, Top, Top == NumLayers ? 0.0 : (TopZ - At.Z) / 100.0);
+				}
+			}
+		}
+		FString Counts;
+		for (int32 L = 0; L <= NumLayers; ++L) Counts += FString::Printf(TEXT(" %d:%d"), L, TopCounts[L]);
+		// Nothing but the track on top of the driving line (Bristol's stadium roof lay over it).
+		TestTrue(FString::Printf(TEXT("TRACK SURFACE %s: top layer counts%s; %d centre samples not road%s"), *T.Id, *Counts, Bad, *Examples), Bad == 0);
 	}
 	return true;
 }
