@@ -603,7 +603,9 @@ bool AOsdsPreflight::Walk(FCursor& C, double DistanceCm) const
 		auto Skip = [&](int32 L) { return bOnTrack && (!Lines[L].Ribbon || !Lines[L].Ribbon->bTrack || Lines[L].Ribbon->bPit); };
 		for (int32 L = 0; L < Lines.Num(); ++L)
 		{
-			if (L == C.Line || Skip(L)) continue;
+			// A race track's lap is one ribbon whose ends meet: it goes on into itself.
+			const bool bOwnLap = L == C.Line && bOnTrack && FVector2d::Distance(Lines[L].P[0], Lines[L].P.Last()) < 300.0;
+			if ((L == C.Line && !bOwnLap) || Skip(L)) continue;
 			const TArray<FVector2d>& Q = Lines[L].P;
 			if (FVector2d::Distance(Q[0], End) < 300.0)
 			{

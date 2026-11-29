@@ -255,4 +255,87 @@ bool FOsdsTrackStartTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTrackSmoothTest, "OSDS.Network.Tracks.SmoothFromStart", OsdsTrackTest::Flags)
+bool FOsdsTrackSmoothTest::RunTest(const FString&)
+{
+	// The driving line from the start, over the 3x3 tiles round it built one after another as the game
+	// builds them (each taking its built neighbours' seam contracts): no sharp vertical kink. A kink of
+	// curvature k felt at speed v is v^2 k of vertical acceleration. Needs the helper and the network.
+	const FOsdsAtlasConfig Config = FOsdsAtlasConfig::ResolveDefault();
+	if (Config.Executable.IsEmpty())
+	{
+		AddWarning(TEXT("No map helper: the tracks are not checked"));
+		return true;
+	}
+	// 1/m over a 4 m span: 0.01 is about 9 m/s^2 at 30 m/s (estimate of what a banked track should stay under).
+	constexpr double MaxCurvature = 0.01;
+	constexpr double LengthM = 800.0;
+	const TSet<FString> Ids = { TEXT("daytona"), TEXT("talladega"), TEXT("bristol"), TEXT("martinsville"), TEXT("roadamerica"), TEXT("cota") };
+	for (const FOsdsTrack& T : OsdsTracks::All())
+	{
+		if (!Ids.Contains(T.Id)) continue;
+		const FOsdsWorldFrame Frame = FOsdsWorldFrame::ForPlace(T.StartLon, T.StartLat);
+		const FVector StartCm = Frame.LonLatToWorldCm(T.StartLon, T.StartLat);
+		const FVector2d TileF = OsdsGeo::LonLatToTile(T.StartLon, T.StartLat);
+		const FIntPoint Home(FMath::FloorToInt(TileF.X), FMath::FloorToInt(TileF.Y));
+		TArray<FIntPoint> Order = { Home };
+		for (int32 dy = -1; dy <= 1; ++dy)
+		for (int32 dx = -1; dx <= 1; ++dx)
+		{
+			if (dx != 0 || dy != 0) Order.Add(Home + FIntPoint(dx, dy));
+		}
+		TMap<FIntPoint, TSharedRef<FOsdsTileBuild>> Built;
+		for (const FIntPoint& Id : Order)
+		{
+			FOsdsAtlasRequest Request;
+			Request.Command = TEXT("tile");
+			Request.Args = { FString::FromInt(Id.X), FString::FromInt(Id.Y), TEXT("--without-lane-counts") };
+			Request.TimeoutSeconds = 120.0;
+			const FOsdsAtlasResult Result = FOsdsAtlasClient::RunBlocking(Config, Request, nullptr);
+			FOsdsTileData Data;
+			FString Error;
+			if (!Result.IsOk() || Result.Json->Type != EJson::Object || !OsdsTileData::ParseObject(Result.Json->AsObject(), Data, Error))
+			{
+				AddWarning(FString::Printf(TEXT("%s: tile %d_%d not fetched"), *T.Id, Id.X, Id.Y));
+				continue;
+			}
+			const TArray<FOsdsSeamEnd> Contracts = OsdsTileBuilder::NeighbourContracts(Id, Frame.TileSizeM, [&Built](const FIntPoint& P) -> const FOsdsTileBuild*
+			{
+				const TSharedRef<FOsdsTileBuild>* Found = Built.Find(P);
+				return Found ? &Found->Get() : nullptr;
+			});
+			Built.Add(Id, OsdsTileBuilder::Build(Data, Frame.TileSizeM, Contracts));
+		}
+		TArray<FOsdsStartTile> Tiles;
+		TArray<FIntPoint> TileIds;
+		for (const TPair<FIntPoint, TSharedRef<FOsdsTileBuild>>& Pair : Built)
+		{
+			Tiles.Add({ Frame.TileOriginCm(Pair.Key), &Pair.Value.Get() });
+			TileIds.Add(Pair.Key);
+		}
+		const double Yaw = T.bHasBearing ? OsdsPlaces::BearingToYawDeg(T.BearingDeg) : 1e10;
+		const TArray<FOsdsStartPose> Picks = OsdsStartPick::Candidates(Tiles, OsdsTracks::RacewayStreet, StartCm, 300.0, Yaw, 1);
+		if (!TestTrue(FString::Printf(TEXT("%s: a start"), *T.Id), Picks.Num() > 0)) continue;
+		const TArray<OsdsStartPick::FRouteSample> Route = OsdsStartPick::RouteSamples(Tiles, Picks[0], LengthM, 1.0);
+		double Worst = 0.0;
+		int32 WorstAt = 0, Kinks = 0;
+		for (int32 i = 2; i + 2 < Route.Num(); ++i)
+		{
+			const double D2 = (Route[i + 2].LaneCm.Z - 2.0 * Route[i].LaneCm.Z + Route[i - 2].LaneCm.Z) / 100.0;
+			const double Curvature = FMath::Abs(D2) / 4.0;
+			if (Curvature > MaxCurvature) ++Kinks;
+			if (Curvature > Worst) { Worst = Curvature; WorstAt = i; }
+		}
+		// The track goes all the way round: the route can be followed as far as asked.
+		TestTrue(FString::Printf(TEXT("%s: the track line runs on for %.0f m (%d m)"), *T.Id, LengthM, Route.Num()), Route.Num() >= LengthM - 5.0);
+		const bool bAtSeam = Route.IsValidIndex(WorstAt) &&(Route[FMath::Max(WorstAt - 8, 0)].Tile != Route[FMath::Min(WorstAt + 8, Route.Num() - 1)].Tile);
+		const FString Line = FString::Printf(TEXT("TRACK SMOOTH %s: %d m walked, %d samples over the limit, worst %.4f 1/m at %d m%s, tile %s"),
+			*T.Id, Route.Num(), Kinks, Worst, WorstAt, bAtSeam ? TEXT(" (at a tile seam)") : TEXT(""),
+			TileIds.IsValidIndex(Route.IsValidIndex(WorstAt) ? Route[WorstAt].Tile : -1) ? *OsdsTileName(TileIds[Route[WorstAt].Tile]) : TEXT("?"));
+		AddInfo(Line);
+		TestTrue(Line, Worst <= MaxCurvature);
+	}
+	return true;
+}
+
 #endif

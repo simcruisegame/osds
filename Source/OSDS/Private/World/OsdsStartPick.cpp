@@ -18,6 +18,9 @@ namespace
 	/** Where a drive goes on from ribbon From: a public road from a road, the racing surface from a track. */
 	bool Follows(const FOsdsRibbon& From, const FOsdsRibbon& O) { return From.bTrack ? IsRacingSurface(O) : IsPublic(O); }
 
+	/** A race track ribbon whose ends meet: a whole lap, which goes on into itself. */
+	bool IsClosedLoop(const FOsdsRibbon& R) { return R.bTrack && R.St.Num() > 2 && FVector2d::Distance(R.St[0].C, R.St.Last().C) < 3.0; }
+
 	/** The road-layer faces of each build, binned once per Candidates call (else per check). */
 	thread_local TMap<const FOsdsTileBuild*, TSharedPtr<OsdsRoadCheck::FTopSurface>>* GTops = nullptr;
 	const OsdsRoadCheck::FTopSurface& TopsFor(const FOsdsTileBuild& B, TSharedPtr<OsdsRoadCheck::FTopSurface>& Local)
@@ -113,7 +116,7 @@ double OsdsStartPick::AheadM(const TArray<FOsdsStartTile>& Tiles, int32 Tile, in
 			const TArray<FOsdsRibbon>& Ribbons = Tiles[t].Build->Roads.Ribbons;
 			for (int32 r = 0; r < Ribbons.Num(); ++r)
 			{
-				if (t == Tile && r == Ribbon) continue;
+				if (t == Tile && r == Ribbon && !IsClosedLoop(R)) continue;
 				const FOsdsRibbon& O = Ribbons[r];
 				if (!Follows(R, O)) continue;
 				if (FVector2d::Distance(World(Tiles[t], O.St[0].C), End) < 3.0)
@@ -212,7 +215,7 @@ TArray<OsdsStartPick::FRouteSample> OsdsStartPick::RouteSamples(const TArray<FOs
 			const TArray<FOsdsRibbon>& Ribbons = Tiles[t].Build->Roads.Ribbons;
 			for (int32 r = 0; r < Ribbons.Num(); ++r)
 			{
-				if (t == Tile && r == Ribbon) continue;
+				if (t == Tile && r == Ribbon && !IsClosedLoop(R)) continue;
 				const FOsdsRibbon& O = Ribbons[r];
 				if (!Follows(R, O)) continue;
 				if (FVector2d::Distance(World(Tiles[t], O.St[0].C), End) < 3.0)
@@ -229,7 +232,8 @@ TArray<OsdsStartPick::FRouteSample> OsdsStartPick::RouteSamples(const TArray<FOs
 			}
 		}
 		if (NextRibbon == INDEX_NONE) break;
-		if (Seen.Contains((static_cast<uint64>(NextTile) << 40) | (static_cast<uint64>(NextRibbon) << 2) | (NextDir > 0 ? 1 : 0))) break;
+		// A race track laps: the route goes round again until it is long enough.
+		if (!R.bTrack && Seen.Contains((static_cast<uint64>(NextTile) << 40) | (static_cast<uint64>(NextRibbon) << 2) | (NextDir > 0 ? 1 : 0))) break;
 		Tile = NextTile; Ribbon = NextRibbon; Dir = NextDir; S = NextS;
 	}
 	return Out;

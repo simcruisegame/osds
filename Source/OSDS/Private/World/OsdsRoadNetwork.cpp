@@ -267,6 +267,7 @@ namespace
 		auto Walk = [&](int32 StartEnd)
 		{
 			TArray<FPart> Parts;
+			TArray<FVector2d> Joints;
 			int32 End = StartEnd;
 			double Offset = 0.0;
 			while (End >= 0)
@@ -276,6 +277,13 @@ namespace
 				Used[E.Piece] = true;
 				Parts.Add({ E.Piece, E.At == 1, Offset });
 				Offset += Pieces[E.Piece].Length;
+				Joints.Add(E.P);
+				// A race track's lap closes on itself: the chain ends there, and what goes on from that
+				// point (a pit entry, an access) is its own ribbon. At Bristol the lap ran on 50 m into
+				// such a branch, and a driver following the ribbon left the track.
+				const FVector2d Here = Ends[End ^ 1].P;
+				if (OsdsTracks::IsRacewayClass(Pieces[E.Piece].Class) && Joints.ContainsByPredicate(
+					[&Here](const FVector2d& J) { return FVector2d::Distance(J, Here) <= MergeM; })) break;
 				End = Link[End ^ 1];
 			}
 			if (Parts.Num()) Chains.Add(MoveTemp(Parts));
