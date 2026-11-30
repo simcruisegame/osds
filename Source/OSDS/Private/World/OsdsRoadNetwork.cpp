@@ -1483,11 +1483,31 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 	// carriageway it overlaps and fades back to its own profile over JoinFadeM.
 	TArray<int32> Order;
 	for (int32 r = 0; r < Ribbons.Num(); ++r) Order.Add(r);
-	Order.Sort([this](int32 A, int32 B)
+	// A racing surface is laid before anything else of its rank, the oval's loop first (the share of its
+	// stations on the loop), then the longest: what joins it (a road course, a pit lane) takes its shape.
+	// Laid after the Kansas road course, the oval's inner quarter was capped 1.7 m down to it in turn 1.
+	TArray<double> LoopShare;
+	LoopShare.Init(0.0, Ribbons.Num());
+	for (int32 r = 0; r < Ribbons.Num(); ++r)
+	{
+		const FOsdsRibbon& Rb = Ribbons[r];
+		if (!bTrackFrame || !Rb.bTrack || Rb.bPit || Rb.St.Num() == 0) continue;
+		double Sum = 0.0;
+		for (const FOsdsRibbonStation& St : Rb.St)
+		{
+			double Slope = 0.0, Weight = 0.0, OutsideSign = 0.0;
+			if (OsdsTracks::BankAt(TrackFrame, St.C, St.R, St.HalfW, Slope, Weight, OutsideSign)) Sum += Weight;
+		}
+		LoopShare[r] = FMath::RoundToDouble(10.0 * Sum / Rb.St.Num()) / 10.0;
+	}
+	Order.Sort([this, &LoopShare](int32 A, int32 B)
 	{
 		const FOsdsRibbon& RA = Ribbons[A];
 		const FOsdsRibbon& RB = Ribbons[B];
 		if (RA.Rank != RB.Rank) return RA.Rank > RB.Rank;
+		const bool bRacingA = RA.bTrack && !RA.bPit, bRacingB = RB.bTrack && !RB.bPit;
+		if (bRacingA != bRacingB) return bRacingA;
+		if (bRacingA && LoopShare[A] != LoopShare[B]) return LoopShare[A] > LoopShare[B];
 		return RA.St.Num() > RB.St.Num();
 	});
 	TArray<FOsdsRibbon> Sorted;

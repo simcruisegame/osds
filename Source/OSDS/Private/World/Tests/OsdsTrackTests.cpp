@@ -404,8 +404,9 @@ bool FOsdsTrackSmoothTest::RunTest(const FString&)
 						{
 							const FOsdsRibbonStation& St = Rb.St[k];
 							if (FVector2d::Distance(St.C, P) > Rad + St.HalfW) continue;
-							AddInfo(FString::Printf(TEXT("SURFACE RIBBON %s tile %s '%s' track %d pit %d st %d/%d C (%.1f, %.1f) off (%.1f, %.1f) hw %.1f z %.2f HL %.2f HR %.2f R (%.2f, %.2f)"),
-								*T.Id, *OsdsTileName(Pair.Key), *Rb.Name, Rb.bTrack ? 1 : 0, Rb.bPit ? 1 : 0, k, Rb.St.Num(), St.C.X, St.C.Y, St.C.X - P.X, St.C.Y - P.Y, St.HalfW, St.Z, St.HL, St.HR, St.R.X, St.R.Y));
+							AddInfo(FString::Printf(TEXT("SURFACE RIBBON %s tile %s '%s' track %d pit %d st %d/%d C (%.1f, %.1f) off (%.1f, %.1f) hw %.1f z %.2f cols %.2f %.2f %.2f %.2f %.2f e %.3f R (%.2f, %.2f) rank %d"),
+								*T.Id, *OsdsTileName(Pair.Key), *Rb.Name, Rb.bTrack ? 1 : 0, Rb.bPit ? 1 : 0, k, Rb.St.Num(), St.C.X, St.C.Y, St.C.X - P.X, St.C.Y - P.Y, St.HalfW, St.Z,
+								St.Column(0), St.Column(1), St.Column(2), St.Column(3), St.Column(4), St.E, St.R.X, St.R.Y, Rb.Rank));
 						}
 					}
 				}
@@ -441,6 +442,27 @@ bool FOsdsTrackSmoothTest::RunTest(const FString&)
 						Row += FString::Printf(TEXT(" %7.2f:%s"), Top, *Who);
 					}
 					AddInfo(FString::Printf(TEXT("SURFACE %s dy %+d m:%s"), *T.Id, dy, *Row));
+					// Every carriageway over the middle column, with its height there.
+					FString Under;
+					for (const TPair<FIntPoint, TSharedRef<FOsdsTileBuild>>& Pair : Built)
+					{
+						const FVector O = Frame.TileOriginCm(Pair.Key);
+						const FVector2d P((Centre.X - O.X) / 100.0, (Centre.Y + dy * 100.0 - O.Y) / 100.0);
+						const FOsdsRoadNetwork& Roads = Pair.Value->Roads;
+						TArray<TPair<int32, int32>> Segs;
+						Roads.GatherSegments(P, 1.0, Segs);
+						TSet<int32> Seen;
+						for (const TPair<int32, int32>& Sg : Segs)
+						{
+							const FOsdsRoadHit Hit = Roads.Project(Sg.Key, Sg.Value, P);
+							if (FMath::Abs(Hit.Along) > 0.01 || FMath::Abs(Hit.Lateral) > Hit.HalfW || Seen.Contains(Sg.Key)) continue;
+							Seen.Add(Sg.Key);
+							const FOsdsRibbon& Rb = Roads.Ribbons[Sg.Key];
+							const double H = FMath::Lerp(Rb.CarriagewayHeight(Hit.Station, Hit.Lateral), Rb.CarriagewayHeight(Hit.Station + 1, Hit.Lateral), Hit.T);
+							Under += FString::Printf(TEXT(" [%d_%d '%s' lat %.1f h %.2f]"), Pair.Key.X % 10, Pair.Key.Y % 10, *Rb.Name, Hit.Lateral, H);
+						}
+					}
+					AddInfo(FString::Printf(TEXT("SURFACE UNDER %s dy %+d m:%s"), *T.Id, dy, *Under));
 				}
 			}
 		}
