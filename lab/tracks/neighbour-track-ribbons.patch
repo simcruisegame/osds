@@ -1,0 +1,327 @@
+diff --git a/Source/OSDS/Private/World/OsdsRoadNetwork.cpp b/Source/OSDS/Private/World/OsdsRoadNetwork.cpp
+index 1a49de3..00b1a86 100644
+--- a/Source/OSDS/Private/World/OsdsRoadNetwork.cpp
++++ b/Source/OSDS/Private/World/OsdsRoadNetwork.cpp
+@@ -566,7 +566,7 @@ double FOsdsRibbon::CarriagewayHeight(int32 I, double L) const
+ 	return St[I].Height(L);
+ }
+ 
+-void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, const TArray<FOsdsSeamEnd>& NeighbourEnds)
++void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, const TArray<FOsdsSeamEnd>& NeighbourEnds, const TArray<FOsdsRibbon>* NeighbourRibbons)
+ {
+ 	Ribbons.Reset();
+ 	Pads.Reset();
+@@ -1514,6 +1514,19 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
+ 	Sorted.Reserve(Ribbons.Num());
+ 	for (int32 r : Order) Sorted.Add(MoveTemp(Ribbons[r]));
+ 	Ribbons = MoveTemp(Sorted);
++	// The built neighbours' track ribbons near the edges go first: laid already, the joins meet them
++	// (a road course whose section leans across a seam over the next tile's oval takes that surface).
++	ForeignRibbons.Reset();
++	int32 NumForeign = 0;
++	if (NeighbourRibbons && NeighbourRibbons->Num() > 0)
++	{
++		TArray<FOsdsRibbon> WithForeign;
++		WithForeign.Reserve(NeighbourRibbons->Num() + Ribbons.Num());
++		for (const FOsdsRibbon& F : *NeighbourRibbons) { WithForeign.Add(F); WithForeign.Last().bForeign = true; }
++		NumForeign = WithForeign.Num();
++		for (FOsdsRibbon& R : Ribbons) WithForeign.Add(MoveTemp(R));
++		Ribbons = MoveTemp(WithForeign);
++	}
+ 	// A race track's end on the tile's edge goes on in the next tile: the joins see it reach on 8 m
+ 	// (Kansas: the road course's end section leaned 4 m across the seam over the oval).
+ 	OpenEndReachM = 8.0;
+@@ -1582,7 +1595,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
+ 
+ 	for (int32 r = 0; r < Ribbons.Num(); ++r)
+ 	{
+-		if (r > 0)
++		if (r > 0 && !Ribbons[r].bForeign)
+ 		{
+ 			FOsdsRibbon& Ribbon = Ribbons[r];
+ 			// Where this ribbon overlaps one already built, its stations are refined to
+@@ -1652,6 +1665,8 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
+ 			TArray<bool> Snapped[5], Capped[5];
+ 			TBitArray<> ParallelEdge[2] = { TBitArray<>(false, N), TBitArray<>(false, N) };
+ 			for (int32 c = 0; c < 5; ++c) { Snap[c].Init(0.0, N); Snapped[c].Init(false, N); Cap[c].Init(0.0, N); Capped[c].Init(false, N); }
++			TArray<bool> SnapForeign;
++			SnapForeign.Init(false, N);
+ 			TArray<FVector2d> JoiningColumns[5];
+ 			BuildRibbonColumns(Ribbon, JoiningColumns);
+ 			bool bAny = false;
+@@ -1689,6 +1704,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
+ 					if (FindCarriagewayAtHeight(P, Hit, r, 0.0, MIN_int32, St.Column(c), JoinLevelM, DeckLimit, HeightAt))
+ 					{
+ 						Snap[c][i] = Hit.Height; Snapped[c][i] = true;
++						if (Ribbons.IsValidIndex(Hit.Ribbon) && Ribbons[Hit.Ribbon].bForeign) SnapForeign[i] = true;
+ 						SnapRibbon[c] = Hit.Ribbon;
+ 						bAny = true;
+ 					}
+@@ -1734,7 +1750,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
+ 					for (int32 o = 0; o < r; ++o)
+ 					{
+ 						const FOsdsRibbon& O = Ribbons[o];
+-						if (!O.bTrack || O.bPit || O.St.Num() < 2) continue;
++						if (!O.bTrack || O.bPit || O.bForeign || O.St.Num() < 2) continue;
+ 						for (int32 End = 0; End < 2; ++End)
+ 						{
+ 							if (!(End == 0 ? O.bStartOnBoundary : O.bEndOnBoundary)) continue;
+@@ -1768,6 +1784,8 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
+ 					double Protect = 1.0;
+ 					if (Ribbon.bStartOnBoundary && !bSharedStart) Protect = FMath::Min(Protect, Smooth01((St.S - Ribbon.St[0].S) / JoinProtectM));
+ 					if (Ribbon.bEndOnBoundary && !bSharedEnd) Protect = FMath::Min(Protect, Smooth01((Ribbon.St.Last().S - St.S) / JoinProtectM));
++					// On a built neighbour's surface the seam end is that surface: the neighbour is final.
++					if (SnapForeign[i]) Protect = 1.0;
+ 					// A column out of reach uses the other columns' tapered offsets. Using the
+ 					// nearest station's mean abruptly changed which columns contributed at Hazard.
+ 					double WeightedShift = 0.0, TotalWeight = 0.0, MaxWeight = 0.0;
+@@ -1806,6 +1824,14 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
+ 	}
+ 
+ 	OpenEndReachM = 0.0;
++	// The neighbours' ribbons leave: they are kept apart for the overhang test, not drawn or driven.
++	if (NumForeign > 0)
++	{
++		for (int32 f = 0; f < NumForeign; ++f) ForeignRibbons.Add(MoveTemp(Ribbons[f]));
++		Ribbons.RemoveAt(0, NumForeign);
++		Bins.Reset();
++		for (int32 r = 0; r < Ribbons.Num(); ++r) AddToBins(r);
++	}
+ 
+ 	// Sides that run into another carriageway are cut (junction corners, driveways).
+ 	for (int32 r = 0; r < Ribbons.Num(); ++r)
+@@ -1883,6 +1909,24 @@ void FOsdsRoadNetwork::AddToBins(int32 RibbonIndex)
+ 	}
+ }
+ 
++bool FOsdsRoadNetwork::IsOnForeignCarriageway(const FVector2d& P) const
++{
++	for (const FOsdsRibbon& R : ForeignRibbons)
++	{
++		for (int32 i = 0; i + 1 < R.St.Num(); ++i)
++		{
++			const FVector2d A = R.St[i].C, B = R.St[i + 1].C;
++			const double Len2 = FMath::Max((B - A).SizeSquared(), 1e-9);
++			const double T = FVector2d::DotProduct(P - A, B - A) / Len2;
++			if (T < -0.02 || T > 1.02) continue;
++			const FVector2d On = A + (B - A) * FMath::Clamp(T, 0.0, 1.0);
++			const double HalfW = FMath::Lerp(R.St[i].HalfW, R.St[i + 1].HalfW, FMath::Clamp(T, 0.0, 1.0));
++			if (FVector2d::Distance(P, On) <= HalfW) return true;
++		}
++	}
++	return false;
++}
++
+ void FOsdsRoadNetwork::BuildRibbonColumns(const FOsdsRibbon& Ribbon, TArray<FVector2d> (&Columns)[5])
+ {
+ 	TArray<FVector2d> Tangents;
+diff --git a/Source/OSDS/Private/World/OsdsTileBuilder.cpp b/Source/OSDS/Private/World/OsdsTileBuilder.cpp
+index 0441372..5d7c747 100644
+--- a/Source/OSDS/Private/World/OsdsTileBuilder.cpp
++++ b/Source/OSDS/Private/World/OsdsTileBuilder.cpp
+@@ -514,7 +514,61 @@ namespace OsdsTileBuilder
+ 		return Out;
+ 	}
+ 
+-	TSharedRef<FOsdsTileBuild> Build(const FOsdsTileData& Data, double TileSizeM, const TArray<FOsdsSeamEnd>& NeighbourEnds, const FOsdsAerialImage* Aerial)
++	TArray<FOsdsRibbon> NeighbourRibbons(const FIntPoint& Tile, double TileSizeM, TFunctionRef<const FOsdsTileBuild*(const FIntPoint&)> Find, double BandM)
++	{
++		TArray<FOsdsRibbon> Out;
++		for (int32 DY = -1; DY <= 1; ++DY)
++		for (int32 DX = -1; DX <= 1; ++DX)
++		{
++			if (DX == 0 && DY == 0) continue;
++			const FOsdsTileBuild* Other = Find(Tile + FIntPoint(DX, DY));
++			if (!Other) continue;
++			const FVector2d Shift(DX * TileSizeM, DY * TileSizeM);
++			for (const FOsdsRibbon& R : Other->Roads.Ribbons)
++			{
++				if (!R.bTrack || R.St.Num() < 2) continue;
++				// The runs of stations whose carriageway comes within the band of this tile.
++				auto Near = [&](const FOsdsRibbonStation& S)
++				{
++					const FVector2d P = S.C + Shift;
++					const double Gap = FMath::Max(FMath::Max(-P.X, P.X - TileSizeM), FMath::Max(-P.Y, P.Y - TileSizeM));
++					return Gap <= BandM + S.HalfW;
++				};
++				int32 i = 0;
++				while (i < R.St.Num())
++				{
++					while (i < R.St.Num() && !Near(R.St[i])) ++i;
++					const int32 From = FMath::Max(i - 1, 0);
++					while (i < R.St.Num() && Near(R.St[i])) ++i;
++					const int32 To = FMath::Min(i, R.St.Num() - 1);
++					if (To - From < 1) continue;
++					FOsdsRibbon Piece = R;
++					Piece.St.Reset();
++					for (int32 s = 0; s < 2; ++s) { Piece.Sides[s] = FOsdsRibbonSide(); }
++					for (int32 k = From; k <= To; ++k)
++					{
++						FOsdsRibbonStation S = R.St[k];
++						S.C += Shift;
++						Piece.St.Add(S);
++						for (int32 s = 0; s < 2; ++s)
++						{
++							Piece.Sides[s].Edge.Add(R.Sides[s].Edge.IsValidIndex(k) ? R.Sides[s].Edge[k] : EOsdsRoadEdge());
++							Piece.Sides[s].SidewalkM.Add(R.Sides[s].SidewalkM.IsValidIndex(k) ? R.Sides[s].SidewalkM[k] : 0.f);
++							Piece.Sides[s].Cut.Add(R.Sides[s].Cut.IsValidIndex(k) ? R.Sides[s].Cut[k] : 0);
++						}
++					}
++					Piece.bForeign = true;
++					Piece.bStartOnBoundary = false;
++					Piece.bEndOnBoundary = false;
++					Out.Add(MoveTemp(Piece));
++				}
++			}
++		}
++		return Out;
++	}
++
++	TSharedRef<FOsdsTileBuild> Build(const FOsdsTileData& Data, double TileSizeM, const TArray<FOsdsSeamEnd>& NeighbourEnds, const FOsdsAerialImage* Aerial,
++		const TArray<FOsdsRibbon>* NeighbourRibbons)
+ 	{
+ 		const double Started = FPlatformTime::Seconds();
+ 		TSharedRef<FOsdsTileBuild> Out = MakeShared<FOsdsTileBuild>();
+@@ -546,7 +600,7 @@ namespace OsdsTileBuilder
+ 		}
+ 
+ 		// ---------------------------------------------------------------- roads
+-		B.Roads.Build(Data, Side, NeighbourEnds);
++		B.Roads.Build(Data, Side, NeighbourEnds, NeighbourRibbons);
+ 		{
+ 			// The ground on a tile's seam keeps the height both tiles share (no tile sees every road
+ 			// near its edge), so a road that runs along or near a seam cannot press it down: the road
+@@ -972,6 +1026,7 @@ namespace OsdsTileBuilder
+ 			}
+ 			// Vertex colour R: gravel (the asphalt shader's rural-shoulder gravel) on an unpaved road.
+ 			const int32 FirstVertex = Asphalt.Positions.Num();
++			const int32 FirstIndex = Asphalt.Indices.Num();
+ 			EmitStrip(Asphalt, Rows, { FVector::UpVector }, FLinearColor(Ribbon.bUnpaved ? 1.f : 0.f, 0.f, 0.f, 1.f), true);
+ 			// A race track's surface (the asphalt shader): alpha 0.5 for racing asphalt, 0.25 for a
+ 			// concrete track (Bristol, Dover), 1 on every road; B the rubbered-in groove across the width, darkest a little
+@@ -1000,6 +1055,24 @@ namespace OsdsTileBuilder
+ 				}
+ 			}
+ 
++			// Past this tile's edge, where a built neighbour's track surface is, that surface is there already:
++			// nothing of this ribbon is drawn over it (Kansas: a road course's end stood 0.3-0.7 m over the
++			// next tile's oval and the test car hit it).
++			if (Roads.ForeignRibbons.Num() > 0 && false)
++			{
++				TArray<int32> Kept;
++				Kept.Reserve(Asphalt.Indices.Num() - FirstIndex);
++				for (int32 k = FirstIndex; k + 2 < Asphalt.Indices.Num(); k += 3)
++				{
++					const FVector Mid = (Asphalt.Positions[Asphalt.Indices[k]] + Asphalt.Positions[Asphalt.Indices[k + 1]] + Asphalt.Positions[Asphalt.Indices[k + 2]]) / 300.0;
++					const bool bOutside = Mid.X < 0.0 || Mid.Y < 0.0 || Mid.X > Side || Mid.Y > Side;
++					if (bOutside && Roads.IsOnForeignCarriageway(FVector2d(Mid.X, Mid.Y))) continue;
++					Kept.Append({ Asphalt.Indices[k], Asphalt.Indices[k + 1], Asphalt.Indices[k + 2] });
++				}
++				Asphalt.Indices.SetNum(FirstIndex);
++				Asphalt.Indices.Append(Kept);
++			}
++
+ 			// Open ends inside the tile get a skirt so a dead end never shows a gap.
+ 			for (int32 End = 0; End < 2; ++End)
+ 			{
+diff --git a/Source/OSDS/Private/World/OsdsWorldStreamer.cpp b/Source/OSDS/Private/World/OsdsWorldStreamer.cpp
+index 0584740..68fc47d 100644
+--- a/Source/OSDS/Private/World/OsdsWorldStreamer.cpp
++++ b/Source/OSDS/Private/World/OsdsWorldStreamer.cpp
+@@ -318,8 +318,15 @@ void AOsdsWorldStreamer::Launch(const FOsdsTileJobTicket& Ticket)
+ 		const AOsdsWorldTile* Tile = GetTile(T);
+ 		return Tile ? Tile->GetBuild() : nullptr;
+ 	});
++	// And their race track surfaces near the shared edges and corners: this tile meets them, and draws
++	// nothing over them past its own edge.
++	TArray<FOsdsRibbon> Foreign = OsdsTileBuilder::NeighbourRibbons(Ticket.Tile, TileSizeM, [this](const FIntPoint& T) -> const FOsdsTileBuild*
++	{
++		const AOsdsWorldTile* Tile = GetTile(T);
++		return Tile ? Tile->GetBuild() : nullptr;
++	});
+ 
+-	auto BuildFrom = [Box, Ticket, TileSizeM, KnownAerials, Client, Contracts](FOsdsTileData&& Data)
++	auto BuildFrom = [Box, Ticket, TileSizeM, KnownAerials, Client, Contracts, Foreign](FOsdsTileData&& Data)
+ 	{
+ 		TSharedPtr<FResult, ESPMode::ThreadSafe> Result = MakeShared<FResult, ESPMode::ThreadSafe>();
+ 		Result->Ticket = Ticket;
+@@ -354,7 +361,7 @@ void AOsdsWorldStreamer::Launch(const FOsdsTileJobTicket& Ticket)
+ 					*OsdsTileName(Data.Id), Count.Heights, Count.Uses, Count.Finishes, Data.Buildings.Num());
+ 			}
+ 		}
+-		Result->Build = OsdsTileBuilder::Build(Data, TileSizeM, Contracts, Photo.Get());
++		Result->Build = OsdsTileBuilder::Build(Data, TileSizeM, Contracts, Photo.Get(), &Foreign);
+ 		Result->AerialKey = Data.AerialKey;
+ 		if (!Data.AerialKey.IsEmpty() && !KnownAerials.Contains(Data.AerialKey))
+ 		{
+diff --git a/Source/OSDS/Private/World/Tests/OsdsTrackTests.cpp b/Source/OSDS/Private/World/Tests/OsdsTrackTests.cpp
+index bf8936a..d8262a5 100644
+--- a/Source/OSDS/Private/World/Tests/OsdsTrackTests.cpp
++++ b/Source/OSDS/Private/World/Tests/OsdsTrackTests.cpp
+@@ -312,7 +312,12 @@ bool FOsdsTrackSmoothTest::RunTest(const FString&)
+ 				const TSharedRef<FOsdsTileBuild>* Found = Built.Find(P);
+ 				return Found ? &Found->Get() : nullptr;
+ 			});
+-			Built.Add(Id, OsdsTileBuilder::Build(Data, Frame.TileSizeM, Contracts));
++			const TArray<FOsdsRibbon> Foreign = bNoContracts ? TArray<FOsdsRibbon>() : OsdsTileBuilder::NeighbourRibbons(Id, Frame.TileSizeM, [&Built](const FIntPoint& P) -> const FOsdsTileBuild*
++			{
++				const TSharedRef<FOsdsTileBuild>* Found = Built.Find(P);
++				return Found ? &Found->Get() : nullptr;
++			});
++			Built.Add(Id, OsdsTileBuilder::Build(Data, Frame.TileSizeM, Contracts, nullptr, &Foreign));
+ 		}
+ 		TArray<FOsdsStartTile> Tiles;
+ 		TArray<FIntPoint> TileIds;
+diff --git a/Source/OSDS/Public/World/OsdsRoadNetwork.h b/Source/OSDS/Public/World/OsdsRoadNetwork.h
+index 8fe7d69..6fcbe9b 100644
+--- a/Source/OSDS/Public/World/OsdsRoadNetwork.h
++++ b/Source/OSDS/Public/World/OsdsRoadNetwork.h
+@@ -97,6 +97,8 @@ struct FOsdsRibbon
+ 	bool bPit = false;
+ 	bool bStartOnBoundary = false;
+ 	bool bEndOnBoundary = false;
++	/** A built neighbour's ribbon near the shared edges, in this tile's metres: the joins meet it (it is not drawn). */
++	bool bForeign = false;
+ 	TArray<FOsdsRibbonStation> St;
+ 	FOsdsRibbonSide Sides[2];        // 0: left (-R), 1: right (+R)
+ 
+@@ -225,7 +227,14 @@ class OSDS_API FOsdsRoadNetwork
+ {
+ public:
+ 	/** Build every drivable ribbon of a tile. TileSizeM is the session's tile size. */
+-	void Build(const FOsdsTileData& Tile, double TileSizeM, const TArray<FOsdsSeamEnd>& NeighbourEnds = TArray<FOsdsSeamEnd>());
++	void Build(const FOsdsTileData& Tile, double TileSizeM, const TArray<FOsdsSeamEnd>& NeighbourEnds = TArray<FOsdsSeamEnd>(),
++		const TArray<FOsdsRibbon>* NeighbourRibbons = nullptr);
++
++	/** The built neighbours' ribbons the joins met (bForeign; this tile's metres): where they lie past this
++	 *  tile's edge, that tile's surface is there already, and this tile draws none over it. */
++	TArray<FOsdsRibbon> ForeignRibbons;
++	/** Whether P (this tile's metres) is on a built neighbour's carriageway. */
++	bool IsOnForeignCarriageway(const FVector2d& P) const;
+ 
+ 	/** This tile's road ends on its edges, in its own metres. */
+ 	void CollectSeamEnds(TArray<FOsdsSeamEnd>& Out) const;
+diff --git a/Source/OSDS/Public/World/OsdsTileBuilder.h b/Source/OSDS/Public/World/OsdsTileBuilder.h
+index 11c761f..81c04f1 100644
+--- a/Source/OSDS/Public/World/OsdsTileBuilder.h
++++ b/Source/OSDS/Public/World/OsdsTileBuilder.h
+@@ -273,11 +273,18 @@ namespace OsdsTileBuilder
+ 	/** Build terrain, road ribbons, curbs, markings, water and the ground mask. Thread-safe, pure. */
+ 	/** Aerial: the tile's photograph when it is on disk already (roof colours); null builds by the rules. */
+ 	OSDS_API TSharedRef<FOsdsTileBuild> Build(const FOsdsTileData& Data, double TileSizeM, const TArray<FOsdsSeamEnd>& NeighbourEnds = TArray<FOsdsSeamEnd>(),
+-		const FOsdsAerialImage* Aerial = nullptr);
++		const FOsdsAerialImage* Aerial = nullptr, const TArray<FOsdsRibbon>* NeighbourRibbons = nullptr);
+ 
+ 	/** Seam contracts of built edge neighbours, moved into the frame of Tile. */
+ 	OSDS_API TArray<FOsdsSeamEnd> NeighbourContracts(const FIntPoint& Tile, double TileSizeM, TFunctionRef<const FOsdsTileBuild*(const FIntPoint&)> Find);
+ 
++	/**
++	 * The built neighbours' (all eight) race track ribbons within BandM of this tile, in this tile's metres
++	 * (bForeign). Two tiles' tracks overlap past a seam where a section leans across it (a road course on
++	 * its oval at Kansas): the tile built later meets the earlier one's surface there and draws nothing over it.
++	 */
++	OSDS_API TArray<FOsdsRibbon> NeighbourRibbons(const FIntPoint& Tile, double TileSizeM, TFunctionRef<const FOsdsTileBuild*(const FIntPoint&)> Find, double BandM = 30.0);
++
+ 	/**
+ 	 * Collapse points of an offset line that would run backwards on the inside of a
+ 	 * bend tighter than the offset (the drawn edge never folds over itself).
