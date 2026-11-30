@@ -184,10 +184,25 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 				if (R.Sides[Side].Cut.IsValidIndex(i) && (R.Sides[Side].Cut[i] || R.Sides[Side].Cut[i + 1])) continue;
 				FVector Foot[2], Barrier[2], WallIn[2], WallOut[2];
 				double Edge[2];
+				for (int32 e = 0; e < 2; ++e) Edge[e] = R.CarriagewayHeight(i + e, Sign * R.St[i + e].HalfW);
+				// No wall on another carriageway at the same level: where a road course, an apron or an
+				// access road shares the oval and parts from it, the outermost surface keeps the wall.
+				// Kansas: the road course leaves the front stretch 3 m inside the oval's edge, and its wall
+				// stood on the oval's racing surface up to a tile seam; the test car hit its end at 45 mph.
+				bool bOnOther = false;
+				for (int32 e = 0; e < 2 && !bOnOther; ++e)
+				{
+					const FOsdsRibbonStation& St = R.St[i + e];
+					for (const double Off : { 0.05, SaferDepthM + WallDepthM })
+					{
+						FOsdsRoadHit Other;
+						bOnOther |= Roads.FindCarriageway(St.C + St.R * (Sign * (St.HalfW + Off)), Other, r, 0.0, MIN_int32, Edge[e], 1.5, 1.5);
+					}
+				}
+				if (bOnOther) continue;
 				for (int32 e = 0; e < 2; ++e)
 				{
 					const FOsdsRibbonStation& St = R.St[i + e];
-					Edge[e] = R.CarriagewayHeight(i + e, Sign * St.HalfW);
 					Foot[e] = Cm(St.C + St.R * (Sign * St.HalfW), Edge[e] - 0.05);
 					Barrier[e] = Cm(St.C + St.R * (Sign * (St.HalfW + 0.05)), Edge[e] - 0.3);
 					WallIn[e] = Cm(St.C + St.R * (Sign * (St.HalfW + SaferDepthM)), Edge[e] - 0.3);

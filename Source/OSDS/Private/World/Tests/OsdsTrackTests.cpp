@@ -334,6 +334,33 @@ bool FOsdsTrackSmoothTest::RunTest(const FString&)
 						if (FVector::Dist2D(Tile.OriginCm + FVector(St.C.X * 100.0, St.C.Y * 100.0, 0.0), StartCm) < 30000.0) { Names.Add(Rb.Name + TEXT(" [") + Rb.Class + TEXT("]")); break; }
 			AddInfo(FString::Printf(TEXT("%s: streets within 300 m: %s"), *T.Id, *FString::Join(Names.Array(), TEXT("; "))));
 		}
+		// Nothing solid stands on a racing surface: no wall, barrier or kerb of any tile rises more than
+		// 0.4 m above a track's carriageway inside its edges (Kansas: a road course's wall stood on the
+		// oval where the two part, and the test car hit its end at 45 mph).
+		{
+			int32 Blocked = 0;
+			FString First;
+			for (const TPair<FIntPoint, TSharedRef<FOsdsTileBuild>>& Pair : Built)
+			{
+				const FOsdsTileBuild& B = Pair.Value.Get();
+				const FOsdsMeshData& Concrete = B.Layer(EOsdsTileLayer::Concrete);
+				for (const FVector& Pcm : Concrete.Positions)
+				{
+					const FVector P = Pcm / 100.0;
+					FOsdsRoadHit Hit;
+					if (!B.Roads.FindCarriageway(FVector2d(P.X, P.Y), Hit, INDEX_NONE, -0.3, MIN_int32, P.Z - 1.25, 1.25, 1.25)) continue;
+					if (!B.Roads.Ribbons.IsValidIndex(Hit.Ribbon) || !B.Roads.Ribbons[Hit.Ribbon].bTrack || P.Z - Hit.Height < 0.4) continue;
+					if (Blocked++ == 0)
+					{
+						First = FString::Printf(TEXT("tile %s at (%.1f, %.1f) m, %.2f m over '%s' %.1f m from its centre"), *OsdsTileName(Pair.Key), P.X, P.Y,
+							P.Z - Hit.Height, *B.Roads.Ribbons[Hit.Ribbon].Name, Hit.Lateral);
+					}
+				}
+			}
+			const FString Line = FString::Printf(TEXT("TRACK CLEAR %s: %d wall points on a racing surface%s%s"), *T.Id, Blocked, Blocked ? TEXT(", first ") : TEXT(""), *First);
+			AddInfo(Line);
+			TestEqual(Line, Blocked, 0);
+		}
 		if (!TestTrue(FString::Printf(TEXT("%s: a start (%s)"), *T.Id, *Why), Picks.Num() > 0)) continue;
 		const TArray<OsdsStartPick::FRouteSample> Route = OsdsStartPick::RouteSamples(Tiles, Picks[0], LengthM, 1.0);
 		double Worst = 0.0;
