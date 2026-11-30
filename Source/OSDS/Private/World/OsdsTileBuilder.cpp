@@ -968,8 +968,46 @@ namespace OsdsTileBuilder
 			{
 				const FOsdsRibbonStation& St = Ribbon.St[i];
 				for (int32 c = 0; c < 5; ++c) Rows[i].Add(Cm(Cols[c][i], St.Column(c)));
-				for (const FVector& P : Rows[i]) B.CarriagewayPoints.Add(P);
 			}
+			// An end on the tile's edge lies along the edge: its section leaned across it (the road meets the
+			// seam at an angle), so part of the surface stood in the next tile over whatever that tile built
+			// there, and part of the seam was left to the other side. Each column slides along the road
+			// (its height kept: the section is constant along the road) onto the edge line, and the stations
+			// before it that reach past the line stop on it. The neighbour does the same with its own end, so
+			// the two sides meet on the seam line. Kansas: a road course's end stood 0.3-0.7 m over the oval
+			// past the seam, and the test car hit it at 45 and 60 mph.
+			for (int32 End = 0; End < 2; ++End)
+			{
+				if (!(End == 0 ? Ribbon.bStartOnBoundary : Ribbon.bEndOnBoundary)) continue;
+				const int32 I = End == 0 ? 0 : NS - 1;
+				const FVector2d C = Ribbon.St[I].C;
+				const double Dist[4] = { FMath::Abs(C.X), FMath::Abs(C.X - Side), FMath::Abs(C.Y), FMath::Abs(C.Y - Side) };
+				int32 Edge = 0;
+				for (int32 k = 1; k < 4; ++k) if (Dist[k] < Dist[Edge]) Edge = k;
+				if (Dist[Edge] > 1.0) continue;
+				const int32 Axis = Edge < 2 ? 0 : 1;
+				const double LineCm = (Edge % 2 == 0 ? 0.0 : Side) * 100.0;
+				// Outward is the side of the line the tile is not on.
+				const double Outward = Edge % 2 == 0 ? -1.0 : 1.0;
+				for (int32 c = 0; c < 5; ++c)
+				{
+					// Back from the end: stop every point that reaches past the line on it, along its station's tangent.
+					for (int32 k = 0; k < NS; ++k)
+					{
+						const int32 Ii = End == 0 ? k : NS - 1 - k;
+						FVector& P = Rows[Ii][c];
+						const double Past = ((Axis == 0 ? P.X : P.Y) - LineCm) * Outward;
+						if (Past <= 0.0 && k > 0) break;
+						const FVector2d T = Ribbon.St[Ii].T;
+						const double Ta = Axis == 0 ? T.X : T.Y;
+						if (FMath::Abs(Ta) < 0.3) break; // nearly along the edge: left as it is
+						const double Shift = (LineCm - (Axis == 0 ? P.X : P.Y)) / Ta; // cm along T to the line
+						if (FMath::Abs(Shift) > 1500.0) break;
+						P.X += T.X * Shift; P.Y += T.Y * Shift;
+					}
+				}
+			}
+			for (const TArray<FVector>& Row : Rows) for (const FVector& P : Row) B.CarriagewayPoints.Add(P);
 			// Vertex colour R: gravel (the asphalt shader's rural-shoulder gravel) on an unpaved road.
 			const int32 FirstVertex = Asphalt.Positions.Num();
 			EmitStrip(Asphalt, Rows, { FVector::UpVector }, FLinearColor(Ribbon.bUnpaved ? 1.f : 0.f, 0.f, 0.f, 1.f), true);

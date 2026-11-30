@@ -1739,7 +1739,17 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 						{
 							if (!(End == 0 ? O.bStartOnBoundary : O.bEndOnBoundary)) continue;
 							const FOsdsRibbonStation& OE = End == 0 ? O.St[0] : O.St.Last();
-							if (FVector2d::Distance(OE.C, E.C) <= OE.HalfW + E.HalfW) return true;
+							// On the same edge of the tile: the neighbour across it holds both ribbons too. At a
+							// corner the oval crossed the other edge, the next tile could not see it, and the two
+							// tiles' road course ends met 0.6 m apart (Kansas).
+							auto EdgeOf = [this](const FVector2d& P)
+							{
+								const double D[4] = { FMath::Abs(P.X), FMath::Abs(P.X - TileSizeM), FMath::Abs(P.Y), FMath::Abs(P.Y - TileSizeM) };
+								int32 Best = 0;
+								for (int32 k = 1; k < 4; ++k) if (D[k] < D[Best]) Best = k;
+								return Best;
+							};
+							if (EdgeOf(OE.C) == EdgeOf(E.C) && FVector2d::Distance(OE.C, E.C) <= OE.HalfW + E.HalfW) return true;
 						}
 					}
 					return false;
