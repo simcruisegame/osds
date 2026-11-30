@@ -304,7 +304,10 @@ bool FOsdsTrackSmoothTest::RunTest(const FString&)
 				AddWarning(FString::Printf(TEXT("%s: tile %d_%d not fetched"), *T.Id, Id.X, Id.Y));
 				continue;
 			}
-			const TArray<FOsdsSeamEnd> Contracts = OsdsTileBuilder::NeighbourContracts(Id, Frame.TileSizeM, [&Built](const FIntPoint& P) -> const FOsdsTileBuild*
+			// OSDS_NO_CONTRACTS=1 builds every tile without its neighbours' seam contracts, as tiles the
+			// game builds at the same time are (the jolts at Kansas and Texas came at tile borders).
+			const bool bNoContracts = FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_NO_CONTRACTS")) == TEXT("1");
+			const TArray<FOsdsSeamEnd> Contracts = bNoContracts ? TArray<FOsdsSeamEnd>() : OsdsTileBuilder::NeighbourContracts(Id, Frame.TileSizeM, [&Built](const FIntPoint& P) -> const FOsdsTileBuild*
 			{
 				const TSharedRef<FOsdsTileBuild>* Found = Built.Find(P);
 				return Found ? &Found->Get() : nullptr;

@@ -418,6 +418,18 @@ namespace
 		return P.X <= BoundaryEps || P.Y <= BoundaryEps || P.X >= Side - BoundaryEps || P.Y >= Side - BoundaryEps;
 	}
 
+	/** A point of a seam section moved onto the seam line its end lies on: the ground both tiles share. A
+	 *  section crossing the seam at an angle reached into each tile's own side, so the two tiles pinned
+	 *  the same end 10 cm apart (Kansas, built at the same time: a 0.06 1/m kink, a jolt in the game). */
+	FVector2d OntoSeam(FVector2d P, const FVector2d& End, double Side)
+	{
+		if (End.X <= BoundaryEps) P.X = 0.0;
+		else if (End.X >= Side - BoundaryEps) P.X = Side;
+		else if (End.Y <= BoundaryEps) P.Y = 0.0;
+		else if (End.Y >= Side - BoundaryEps) P.Y = Side;
+		return P;
+	}
+
 	void FillGaps(TArray<uint8>& Run, int32 Gap)
 	{
 		int32 Last = -1;
@@ -1119,7 +1131,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 				double Pin = TNumericLimits<double>::Lowest();
 				for (double L = -St.HalfW; L <= St.HalfW + 1e-6; L += 0.5)
 				{
-					Pin = FMath::Max(Pin, Tile.HeightAtUnit((St.C + St.R * L) / Side) + BankE * L + CrownE * FMath::Abs(L));
+					Pin = FMath::Max(Pin, Tile.HeightAtUnit(OntoSeam(St.C + St.R * L, St.C, Side) / Side) + BankE * L + CrownE * FMath::Abs(L));
 				}
 				Pin += OsdsRoadSection::RuralShoulderDropM + SeamClearM;
 				OutDelta = Pin - St.Z;
@@ -1337,7 +1349,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 				const double Clear = OsdsRoadSection::RuralShoulderDropM + SeamClearM;
 				for (double L = -EndSt.HalfW; L <= EndSt.HalfW + 1e-6; L += 0.5)
 				{
-					Short = FMath::Max(Short, Tile.HeightAtUnit((EndSt.C + EndSt.R * L) / Side) + Clear - EndSt.Height(L));
+					Short = FMath::Max(Short, Tile.HeightAtUnit(OntoSeam(EndSt.C + EndSt.R * L, EndSt.C, Side) / Side) + Clear - EndSt.Height(L));
 				}
 				if (Short <= 1e-4) continue;
 				const double EndSpan = End == 0 ? Span0 : Span1;
