@@ -4,13 +4,16 @@
 
 #include "CoreMinimal.h"
 #include "Audio/OsdsInlineFourSynth.h"
+#include "Audio/OsdsPulseEngineSynth.h"
 
 class FJsonObject;
 
 /**
  * A car's voice, from Content/Vehicles/CarPresentation.json "engine_sound" (see
- * docs/engine-sound.md). Layouts: "i4" (the default inline four), "v6_60" and
- * "v8_crossplane" (evenly firing, BankOfEvent in firing order), "electric".
+ * docs/engine-sound.md), or from data/sound/voices/<car>.json. Layouts: "i4" (the default
+ * inline four), "v6_60", "h6" (a flat six) and "v8_crossplane" (evenly firing, BankOfEvent in
+ * firing order), "electric". A "pulse" object selects the physically modelled voice
+ * (FOsdsPulseEngineSynth) for the layout instead of the 2.0 harmonic tables.
  */
 struct OSDS_API FOsdsEngineVoiceSpec
 {
@@ -53,6 +56,9 @@ struct OSDS_API FOsdsEngineVoiceSpec
 	};
 	TOptional<FMotor> Motor;
 
+	/** The physically modelled voice: the pipes, muffler, intake and mechanical sound (layout set from Layout and BankOfEvent). */
+	TOptional<FOsdsPulseEngineSpec> Pulse;
+
 	/** A recorded loop bank (data/sound/engines/<name>, bank.json and WAV loops), relative to the project. */
 	FString Recording;
 	/** Where the values come from (engine data, recordings) and what is an estimate. */
@@ -66,6 +72,15 @@ namespace OsdsEngineVoice
 {
 	/** Reads an "engine_sound" object; false with OutError if it does not make sense. */
 	OSDS_API bool ParseSpec(const FJsonObject& Json, FOsdsEngineVoiceSpec& Out, FString& OutError);
+
+	/**
+	 * A car's own voice file, data/sound/voices/<CarId>.json (an "engine_sound" object), which
+	 * wins over CarPresentation.json. False when there is none or it does not parse (logged).
+	 * OutCabinEngineDistanceM: the engine's distance from the driver's ear (2 m when not given).
+	 */
+	OSDS_API bool LoadCarVoice(const FString& CarId, FOsdsEngineVoiceSpec& Out, double& OutCabinEngineDistanceM);
+	/** LoadCarVoice without the cache (the tests read the file as it is now). */
+	OSDS_API bool LoadCarVoiceFile(const FString& CarId, FOsdsEngineVoiceSpec& Out, double& OutCabinEngineDistanceM);
 }
 
 /**
@@ -192,14 +207,15 @@ public:
 	/** For tests: play this bank (instead of Spec.Recording). */
 	void SetBank(TSharedPtr<const FOsdsLoopBank> InBank) { Loops.SetBank(InBank); }
 
-	enum class EKind : uint8 { Synth, Recording, Electric };
-	EKind GetKind() const { return bElectric ? EKind::Electric : Loops.HasBank() ? EKind::Recording : EKind::Synth; }
+	enum class EKind : uint8 { Synth, Recording, Electric, Pulse };
+	EKind GetKind() const { return bElectric ? EKind::Electric : Loops.HasBank() ? EKind::Recording : bPulse ? EKind::Pulse : EKind::Synth; }
 	const TCHAR* Describe() const;
 	/** 44.1 kHz for recordings and the motor (their content reaches above 11 kHz), 22.05 kHz for the synth. */
 	int32 GetSampleRate() const { return GetKind() == EKind::Synth ? FOsdsInlineFourSynth::SampleRate : 44100; }
-	bool NeedsCabinFilter() const { return GetKind() == EKind::Synth || (GetKind() == EKind::Recording && Loops.NeedsCabinFilter()); }
+	bool NeedsCabinFilter() const { return GetKind() == EKind::Synth || GetKind() == EKind::Pulse || (GetKind() == EKind::Recording && Loops.NeedsCabinFilter()); }
 	bool HasTurbo() const { return bTurbo; }
 	const FOsdsInlineFourSynth& GetSynth() const { return Synth; }
+	const FOsdsPulseEngineSynth& GetPulse() const { return PulseSynth; }
 
 	/** Mono samples at GetSampleRate(), within +-0.94. */
 	void Render(float* Out, int32 Frames, const FOsdsInlineFourSynth::FInputs& In);
@@ -209,7 +225,9 @@ private:
 	FOsdsLoopBankVoice Loops;
 	FOsdsElectricMotorSynth Motor;
 	FOsdsTurboSynth Turbo;
+	FOsdsPulseEngineSynth PulseSynth;
 	bool bTurbo = false;
+	bool bPulse = false;
 	bool bElectric = false;
 	FString Description;
 };

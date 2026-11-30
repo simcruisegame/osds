@@ -95,12 +95,57 @@ void FOsdsRoadNoiseSynth::RenderRoad(float* Out, int32 Frames, const FInputs& In
 	const double F = 2.0 * FMath::Sin(UE_DOUBLE_PI * HissCutoff / SampleRate);
 	const double Smoothing = 1.0 - FMath::Exp(-1.0 / (SampleRate * .04));
 	const double CrunchDecay = FMath::Exp(-1.0 / (SampleRate * .0055));
+	// The structure-borne layers (levels are estimates; the cabin hears them most, the outside a little).
+	const double Pickup = In.bCabin ? 1.0 : 0.45;
+	const double Sealed = Paved * Contact;
+	const double CavityTarget = .05 * Pickup * FMath::Pow(Pace, 1.3) * Sealed;
+	const double RoarTarget = .09 * Pickup * FMath::Pow(Pace, 1.5) * (.6 + .4 * FMath::Max(Concrete, In.Bump)) * Contact;
+	auto BandPass = [](double Hz, double Q, double* C)
+	{
+		const double W = UE_DOUBLE_TWO_PI * Hz / SampleRate, A = FMath::Sin(W) / (2.0 * Q), N = 1.0 + A;
+		C[0] = A / N; C[1] = -2.0 * FMath::Cos(W) / N; C[2] = (1.0 - A) / N;
+	};
+	// The cavity mode splits a little as the tyre turns (the forward and backward waves), two narrow peaks.
+	const double CavityBase = CavityHz(In.TyreRadiusM);
+	double CavC[2][3], RoarC[3];
+	BandPass(CavityBase * (1.0 - .004 * Speed / 10.0), 14.0, CavC[0]);
+	BandPass(CavityBase * (1.0 + .004 * Speed / 10.0), 14.0, CavC[1]);
+	BandPass(85.0, .8, RoarC);
+	auto Run = [](double X, const double* C, double* Z)
+	{
+		// Z: x1, x2, y1, y2 (band-pass: b0 = a, b1 = 0, b2 = -a).
+		const double Y = C[0] * (X - Z[1]) - C[1] * Z[2] - C[2] * Z[3];
+		Z[1] = Z[0]; Z[0] = X; Z[3] = Z[2]; Z[2] = Y;
+		return Y;
+	};
+	// Concrete joints: each axle thumps as it crosses one (a 70 Hz knock with a short click).
+	const bool bJoints = Concrete > .5 && Contact > .5 && Speed > 2.0;
+	const double ThumpDecay = FMath::Exp(-1.0 / (SampleRate * .035));
+	const double ThumpLevel = .5 * Pickup * FMath::Pow(FMath::Clamp(Speed / 30.0, 0.0, 1.3), .8);
+	const double Wheelbase = FMath::Clamp(In.WheelbaseM, 1.5, 4.0);
+	const double WheelHz = Speed / (UE_DOUBLE_TWO_PI * FMath::Clamp(In.TyreRadiusM, 0.2, 0.5));
 	const int64 EventThreshold = static_cast<int64>((25.0 + 4.5 * Speed) / SampleRate * 2147483647.0);
 	for (int32 I = 0; I < Frames; ++I)
 	{
 		Hiss += (HissTarget - Hiss) * Smoothing;
 		Crunch += (CrunchTarget - Crunch) * Smoothing;
 		Rumble += (RumbleTarget - Rumble) * Smoothing;
+		Cavity += (CavityTarget - Cavity) * Smoothing;
+		Roar += (RoarTarget - Roar) * Smoothing;
+		Travelled += Speed / SampleRate;
+		if (!bJoints) { NextJoint = Travelled + SlabM * .5; RearJoint = -1.0; }
+		else
+		{
+			if (Travelled >= NextJoint) { ThumpEnv = ThumpLevel; ThumpPhase = 0.0; RearJoint = NextJoint + Wheelbase; NextJoint += SlabM; }
+			if (RearJoint > 0.0 && Travelled >= RearJoint) { ThumpEnv = ThumpLevel * .85; ThumpPhase = 0.0; RearJoint = -1.0; }
+		}
+		ThumpPhase += 70.0 / SampleRate;
+		ThumpEnv *= ThumpDecay;
+		const double Thump = ThumpEnv * (FMath::Sin(UE_DOUBLE_TWO_PI * ThumpPhase) + (ThumpPhase < .15 ? .3 * Next(RoadRandom) : 0.0));
+		WheelPhase = FMath::Fmod(WheelPhase + WheelHz / SampleRate, 1.0);
+		const double Turn = 1.0 + .06 * FMath::Sin(UE_DOUBLE_TWO_PI * WheelPhase);
+		const double Hum = 6.0 * Cavity * (Run(Next(RoadRandom), CavC[0], CavityZ[0]) + Run(Next(RoadRandom), CavC[1], CavityZ[1]));
+		const double Low = 2.5 * Roar * Run(Next(RoadRandom), RoarC, RoarZ);
 		const double Wl = Next(RoadRandom);
 		const double Wr = Next(RoadRandom);
 		// Independent left and right white noise through a state-variable band-pass (Q about 1.1).
@@ -118,9 +163,9 @@ void FOsdsRoadNoiseSynth::RenderRoad(float* Out, int32 Frames, const FInputs& In
 		// Rumble: white noise through two one-pole low-passes at 60 Hz.
 		RumbleA += .0171 * (Next(RoadRandom) - RumbleA);
 		RumbleB += .0171 * (RumbleA - RumbleB);
-		const double Shared = CrunchLow * Crunch * CrunchGain + RumbleB * Rumble * RumbleGain;
-		double L = BandL * Hiss * HissGain + Shared;
-		double R = BandR * Hiss * HissGain + Shared;
+		const double Shared = CrunchLow * Crunch * CrunchGain + RumbleB * Rumble * RumbleGain + Hum + Low + Thump;
+		double L = BandL * Hiss * HissGain * Turn + Shared;
+		double R = BandR * Hiss * HissGain * Turn + Shared;
 		if (bTyre)
 		{
 			L += Out[I * 2];

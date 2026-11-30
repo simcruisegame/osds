@@ -550,7 +550,13 @@ void AOsdsVehicle::UpdateEngineSound(const FOsdsVehicleTelemetry& Telemetry, boo
 		EngineSound->SetupAttachment(GetRootComponent());
 		// The car's own voice (layout, tone, turbo, recording; an electric car's motor), else the inline four.
 		FOsdsEngineVoiceSpec Spec;
-		if (Profile && Profile->EngineSound.IsSet()) Spec = Profile->EngineSound->Voice;
+		if (Profile && Profile->EngineSound.IsSet())
+		{
+			Spec = Profile->EngineSound->Voice;
+			EngineCabinDistanceM = Profile->EngineSound->CabinEngineDistanceM;
+		}
+		// A voice file of the car's own (data/sound/voices) wins.
+		OsdsEngineVoice::LoadCarVoice(CarId, Spec, EngineCabinDistanceM);
 		if (bElectric && !Spec.IsElectric())
 		{
 			Spec = FOsdsEngineVoiceSpec();
@@ -586,7 +592,7 @@ void AOsdsVehicle::UpdateEngineSound(const FOsdsVehicleTelemetry& Telemetry, boo
 	In.LimiterRpm = VehicleMovement->GetCarDefinition().FuelCutSpeedRpm - 25.0;
 	In.PopAmount = VehicleMovement->GetCarDefinition().ExhaustPopAmount;
 	// The intake's distance from the ear: a mid engine right behind the seats is louder inside.
-	if (Profile && Profile->EngineSound.IsSet()) In.CabinInletGain = 0.5 * 2.0 / FMath::Max(Profile->EngineSound->CabinEngineDistanceM, 0.5);
+	In.CabinInletGain = 0.5 * 2.0 / FMath::Max(EngineCabinDistanceM, 0.5);
 	EngineSound->SetEngineState(In);
 	if (!EngineSound->IsPlaying())
 	{
@@ -660,6 +666,8 @@ void AOsdsVehicle::UpdateRoadNoise(const FOsdsVehicleTelemetry& Telemetry, bool 
 	if (bAnyKerb) In.Bump = FMath::Max(In.Bump, 0.6);
 	// The wind noise follows the air past the car, not the road: a head wind is louder.
 	In.AirSpeedMps = (FVector(GetVelocity()) / 100.0 - AirWindMps).Size();
+	In.TyreRadiusM = Car.TireFreeRadiusM();
+	In.WheelbaseM = Car.WheelbaseM;
 	RoadNoise->SetVolumeMultiplier(OsdsAudioMix::World());
 	RoadNoise->SetRoadState(In);
 	if (!RoadNoise->IsPlaying())

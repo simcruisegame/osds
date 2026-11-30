@@ -819,13 +819,19 @@ void AOsdsTraffic::UpdateVoice(AOsdsTrafficCar& Car, double DistanceM, bool bSou
 		// The player's engine sits at -12 dB as the Godot mix had it; an engine outside is
 		// heard at the same level up close.
 		Car.Voice->SetVolumeMultiplier(0.25f * OsdsAudioMix::World());
+		FOsdsEngineVoiceSpec Spec;
+		bool bVoice = false;
 		if (const FOsdsCarPresentationProfile* Profile = Car.Presentation->GetProfile())
 		{
 			if (Profile->EngineSound.IsSet())
 			{
-				Car.Voice->ConfigureVoice(Profile->EngineSound->Voice);
+				Spec = Profile->EngineSound->Voice;
+				bVoice = true;
 			}
 		}
+		double Unused = 2.0;
+		bVoice |= OsdsEngineVoice::LoadCarVoice(Car.CarId, Spec, Unused);
+		if (bVoice) Car.Voice->ConfigureVoice(Spec);
 		Car.Voice->RegisterComponent();
 	}
 	// An automatic cruising in a tall gear: about 750 rpm plus 80 per m/s, more while it

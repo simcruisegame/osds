@@ -1,0 +1,53 @@
+{
+ "layout": "h6",
+ "bank_of_event": [
+  0,
+  1,
+  0,
+  1,
+  0,
+  1
+ ],
+ "near_gain": 1.0,
+ "far_gain": 0.9,
+ "cabin_engine_distance_m": 1.6,
+ "source": "Porsche 9A2 Evo 3.0 L twin-turbo flat six: firing order 1-6-2-4-3-5, cylinders 1-3 on the right bank and 4-6 on the left (Porsche numbering), so the banks alternate; each bank its own turbo and its own side of the exhaust; rear engine with short pipes. Direct injection. Pipe lengths and levels are estimates.",
+ "turbo": {
+  "spool_rpm": 2000,
+  "lag_s": 0.45,
+  "whine_hz": 7000,
+  "whine_gain": 0.5,
+  "whoosh_gain": 0.8,
+  "blow_off": "recirc",
+  "count": 2
+ },
+ "pulse": {
+  "separate_banks": true,
+  "far_delay_ms": 0.5,
+  "header_m": 0.45,
+  "header_spread": 0.06,
+  "pipe_m": 1.0,
+  "tail_m": 0.3,
+  "muffler_hz": 450,
+  "muffler_q": 0.8,
+  "straight": 0.45,
+  "chamber_m": 0.3,
+  "body_hz": 210,
+  "body_q": 1.4,
+  "body_gain": 0.7,
+  "rasp_hz": 2600,
+  "rasp_gain": 1.2,
+  "turbine": 0.8,
+  "plenum_hz": 160,
+  "runner_m": 0.3,
+  "intake_gain": 0.9,
+  "di_tick": 0.6,
+  "valvetrain": 0.5,
+  "block_hz": 2500,
+  "block_gain": 0.4,
+  "cov": 0.035,
+  "cylinder_spread": 0.08,
+  "gain": 3.0,
+  "cabin_mech": 0.5
+ }
+}

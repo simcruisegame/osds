@@ -66,10 +66,10 @@ bool OsdsEngineVoice::ParseSpec(const FJsonObject& J, FOsdsEngineVoiceSpec& Out,
 	{
 		for (const TSharedPtr<FJsonValue>& V : *Banks) Out.BankOfEvent.Add(FMath::Clamp(static_cast<int32>(V->AsNumber()), 0, 1));
 	}
-	const int32 Want = Out.Layout == TEXT("v8_crossplane") ? 8 : Out.Layout == TEXT("v6_60") ? 6 : 0;
+	const int32 Want = Out.Layout == TEXT("v8_crossplane") ? 8 : (Out.Layout == TEXT("v6_60") || Out.Layout == TEXT("h6")) ? 6 : 0;
 	if (Out.Layout != TEXT("i4") && Out.Layout != TEXT("electric") && Want == 0)
 	{
-		OutError = FString::Printf(TEXT("'engine_sound' layout '%s' is not one of i4, v6_60, v8_crossplane, electric"), *Out.Layout);
+		OutError = FString::Printf(TEXT("'engine_sound' layout '%s' is not one of i4, v6_60, h6, v8_crossplane, electric"), *Out.Layout);
 		return false;
 	}
 	if (Want > 0 && Out.BankOfEvent.Num() != Want)
@@ -139,7 +139,85 @@ bool OsdsEngineVoice::ParseSpec(const FJsonObject& J, FOsdsEngineVoiceSpec& Out,
 		Out.Motor = M;
 	}
 	if (Out.IsElectric() && !Out.Motor.IsSet()) Out.Motor = FOsdsEngineVoiceSpec::FMotor();
+	const TSharedPtr<FJsonObject>* Pulse = nullptr;
+	if (J.TryGetObjectField(TEXT("pulse"), Pulse) && Pulse && !Out.IsElectric())
+	{
+		std::vector<int> BankList;
+		for (const int32 B : Out.BankOfEvent) BankList.push_back(B);
+		FOsdsPulseEngineSpec P = FOsdsPulseEngineSpec::EvenFiring(Out.EventsPerCycle(), BankList);
+		const FJsonObject& O = **Pulse;
+		bool bSeparate = false;
+		if (O.TryGetBoolField(TEXT("separate_banks"), bSeparate)) P.bSeparateBanks = bSeparate;
+		P.NearGain = Out.NearGain;
+		P.FarGain = Out.FarGain;
+		const TPair<const TCHAR*, double*> Numbers[] = {
+			{ TEXT("far_delay_ms"), &P.FarDelayMs }, { TEXT("header_m"), &P.HeaderM }, { TEXT("header_spread"), &P.HeaderSpread },
+			{ TEXT("pipe_m"), &P.PipeM }, { TEXT("tail_m"), &P.TailM }, { TEXT("muffler_hz"), &P.MufflerHz }, { TEXT("muffler_q"), &P.MufflerQ },
+			{ TEXT("straight"), &P.Straight }, { TEXT("chamber_m"), &P.ChamberM }, { TEXT("body_hz"), &P.BodyHz }, { TEXT("body_q"), &P.BodyQ },
+			{ TEXT("body_gain"), &P.BodyGain }, { TEXT("rasp_hz"), &P.RaspHz }, { TEXT("rasp_gain"), &P.RaspGain }, { TEXT("turbine"), &P.Turbine },
+			{ TEXT("plenum_hz"), &P.PlenumHz }, { TEXT("runner_m"), &P.RunnerM }, { TEXT("intake_gain"), &P.IntakeGain }, { TEXT("di_tick"), &P.DiTick },
+			{ TEXT("valvetrain"), &P.Valvetrain }, { TEXT("block_hz"), &P.BlockHz }, { TEXT("block_gain"), &P.BlockGain }, { TEXT("cov"), &P.Cov },
+			{ TEXT("cylinder_spread"), &P.CylinderSpread }, { TEXT("lope"), &P.Lope }, { TEXT("gain"), &P.Gain },
+			{ TEXT("cabin_exhaust"), &P.CabinExhaust }, { TEXT("cabin_mech"), &P.CabinMech },
+		};
+		for (const TPair<const TCHAR*, double*>& N : Numbers) O.TryGetNumberField(N.Key, *N.Value);
+		const std::string Problem = P.Check();
+		if (!Problem.empty())
+		{
+			OutError = FString(TEXT("'engine_sound' pulse: ")) + UTF8_TO_TCHAR(Problem.c_str());
+			return false;
+		}
+		Out.Pulse = P;
+	}
 	return true;
+}
+
+bool OsdsEngineVoice::LoadCarVoice(const FString& CarId, FOsdsEngineVoiceSpec& Out, double& OutCabinEngineDistanceM)
+{
+	// Read once per car (traffic spawns the same models again and again).
+	struct FCached { bool bFound = false; FOsdsEngineVoiceSpec Spec; double Distance = 2.0; };
+	static FCriticalSection CacheLock;
+	static TMap<FString, FCached> Cache;
+	{
+		FScopeLock Lock(&CacheLock);
+		if (const FCached* Hit = Cache.Find(CarId))
+		{
+			if (Hit->bFound) { Out = Hit->Spec; OutCabinEngineDistanceM = Hit->Distance; }
+			return Hit->bFound;
+		}
+	}
+	FCached Entry;
+	Entry.bFound = LoadCarVoiceFile(CarId, Entry.Spec, Entry.Distance);
+	FScopeLock Lock(&CacheLock);
+	Cache.Add(CarId, Entry);
+	if (Entry.bFound) { Out = Entry.Spec; OutCabinEngineDistanceM = Entry.Distance; }
+	return Entry.bFound;
+}
+
+bool OsdsEngineVoice::LoadCarVoiceFile(const FString& CarId, FOsdsEngineVoiceSpec& Out, double& OutCabinEngineDistanceM)
+{
+	OutCabinEngineDistanceM = 2.0;
+	const FString Path = FPaths::Combine(FPaths::ProjectDir(), TEXT("data"), TEXT("sound"), TEXT("voices"), CarId + TEXT(".json"));
+	FString Text;
+	if (CarId.IsEmpty() || !FFileHelper::LoadFileToString(Text, *Path)) return false;
+	TSharedPtr<FJsonObject> Root;
+	FString Error;
+	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || !Root)
+	{
+		Error = TEXT("not JSON");
+	}
+	else
+	{
+		FOsdsEngineVoiceSpec Spec;
+		if (ParseSpec(*Root, Spec, Error))
+		{
+			Root->TryGetNumberField(TEXT("cabin_engine_distance_m"), OutCabinEngineDistanceM);
+			Out = Spec;
+			return true;
+		}
+	}
+	UE_LOG(LogOsdsEngineVoice, Warning, TEXT("%s: %s; the car keeps its CarPresentation voice"), *Path, *Error);
+	return false;
 }
 
 // --- Turbo --------------------------------------------------------------------
@@ -477,9 +555,12 @@ void FOsdsEngineVoice::Configure(const FOsdsEngineVoiceSpec& Spec)
 		}
 		if (Found->IsValid()) Loops.SetBank(*Found);
 	}
+	bPulse = Spec.Pulse.IsSet() && !bElectric;
+	if (bPulse) PulseSynth.Configure(Spec.Pulse.GetValue(), 44100);
 	const int32 N = Spec.EventsPerCycle();
-	Description = bElectric ? TEXT("electric motor") : Loops.HasBank() ? TEXT("recorded loops") :
-		N == 8 ? TEXT("cross-plane V8 synth") : N == 6 ? TEXT("V6 synth") : TEXT("inline-four synth");
+	const TCHAR* Layout = N == 8 ? TEXT("cross-plane V8") : Spec.Layout == TEXT("h6") ? TEXT("flat six") : N == 6 ? TEXT("V6") : TEXT("inline four");
+	Description = bElectric ? FString(TEXT("electric motor")) : Loops.HasBank() ? FString(TEXT("recorded loops")) :
+		FString::Printf(TEXT("%s %s"), Layout, bPulse ? TEXT("pulse model") : TEXT("synth"));
 	if (bTurbo) Description += TEXT(" + turbo");
 }
 
@@ -495,6 +576,21 @@ void FOsdsEngineVoice::Render(float* Out, int32 Frames, const FOsdsInlineFourSyn
 	{
 	case EKind::Electric: Motor.Render(Out, Frames, Rate, In); break;
 	case EKind::Recording: Loops.Render(Out, Frames, Rate, In); break;
+	case EKind::Pulse:
+	{
+		FOsdsPulseEngineSynth::FInputs P;
+		P.Rpm = In.Rpm;
+		P.Load = In.Combustion;
+		P.ShaftLoad = In.ShaftLoad;
+		P.Pedal = In.Pedal;
+		P.bStalled = In.bStalled;
+		P.bCabin = In.bCabin;
+		P.LimiterRpm = In.LimiterRpm;
+		P.CabinInletGain = In.CabinInletGain;
+		P.PopAmount = In.PopAmount;
+		PulseSynth.Render(Out, Frames, P);
+		break;
+	}
 	default: Synth.Render(Out, Frames, In); break;
 	}
 	if (bTurbo) Turbo.Render(Out, Frames, Rate, In);

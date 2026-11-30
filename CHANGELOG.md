@@ -14,6 +14,10 @@ The short version of each release, newest first. Every release has full notes in
 
 **Porsche 911 Carrera S (992) to drive:** pick it in the car menu. It drives like the tested car on the bench: 0-60 mph in 3.13 s (Car and Driver and MotorWeek: 3.0 s), 70-0 mph in 134 ft (136 ft) and 1.07 g on the skidpad (1.06 g). Its tyres now grip like modern summer tyres, the front no longer runs out of grip first, and stability control no longer acts in ordinary corners.
 
+**Engines sound like engines:** the Miata, Corvette C8, Mini and 911 have a new engine voice built from what an engine does. Each cylinder's exhaust pulse travels through the header, pipe, muffler and tailpipe, which ring at their own fixed frequencies; no two engine cycles are the same; the intake breathes; and you hear direct-injection ticks, valves and the block. The 911 now has its own twin-turbo flat six (it played a generic four before). The Miata's idle is 3.6 dB from a real recording (6.7 dB before). [docs/engine-sound.md](docs/engine-sound.md)
+
+**Road sound:** the tyres' air cavity hums (about 230 Hz in the cabin), the road roars low through the body, and on a concrete road you hear each joint, front axle then rear.
+
 **Motion blur is back:** the gentle 2.x motion blur (`osds.MotionBlur.Scale` now defaults to 1; set it to 0 to turn it off). Car captures still switch it off on purpose.
 
 **Smoother race tracks:** banked track sections no longer jump up at a Seam, where two map tiles meet (hard jolts at Daytona and Talladega), and a lap no longer has a step where it closes (Bristol).

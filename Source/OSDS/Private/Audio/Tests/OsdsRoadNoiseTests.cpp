@@ -202,6 +202,39 @@ bool FOsdsRoadNoiseTest::RunTest(const FString& Parameters)
 		for (const float V : B) Peak = FMath::Max(Peak, FMath::Abs(V));
 		TestTrue(FString::Printf(TEXT("the mixed road and wind stay under .40 (%.3f)"), Peak), Peak < .40f);
 	}
+	// The structure-borne layers: the tyre cavity's hum in the cabin, and the joints of a concrete road.
+	{
+		auto Left = [](FRoad::FInputs In, int32 Frames)
+		{
+			FRoad Synth;
+			TArray<float> Buf, L;
+			Buf.SetNumZeroed(Frames * 2);
+			for (int32 At = 0; At < Frames; At += 368) Synth.Render(Buf.GetData() + At * 2, FMath::Min(368, Frames - At), In);
+			for (int32 I = Frames / 4; I < Frames; ++I) L.Add(Buf[I * 2]);
+			return L;
+		};
+		FRoad::FInputs In = Road(25.0, 1.0, 0.0);
+		In.bCabin = true;
+		In.TyreRadiusM = 0.3;
+		const double Hz = FRoad::CavityHz(0.3);
+		const TArray<float> X = Left(In, 44100);
+		double Side = 0.0;
+		for (const double D : { -70.0, -50.0, 50.0, 70.0 }) Side += 0.25 * Magnitude(X, Hz + D);
+		double Peak = 0.0;
+		for (double F = Hz - 8.0; F <= Hz + 8.0; F += 2.0) Peak = FMath::Max(Peak, Magnitude(X, F));
+		AddInfo(FString::Printf(TEXT("cabin at 25 m/s: the tyre cavity at %.0f Hz %.1f dB over its sides"), Hz, Db(Peak / FMath::Max(Side, 1e-12))));
+		TestTrue(TEXT("the tyre cavity's hum stands 6 dB over its sides in the cabin"), Peak > 2.0 * Side);
+
+		FRoad::FInputs Concrete = Road(20.0, 1.0, 0.0);
+		Concrete.bCabin = true;
+		Concrete.ConcreteShare = 1.0;
+		Concrete.WheelbaseM = 2.3;
+		FRoad::FInputs Asphalt = Concrete;
+		Asphalt.ConcreteShare = 0.0;
+		const TArray<float> C = Left(Concrete, 88200), A = Left(Asphalt, 88200);
+		AddInfo(FString::Printf(TEXT("concrete / asphalt at 70 Hz (the joints' knock): %.1f dB"), Db(Magnitude(C, 70.0) / FMath::Max(Magnitude(A, 70.0), 1e-12))));
+		TestTrue(TEXT("concrete joints knock (6 dB more at 70 Hz than asphalt)"), Magnitude(C, 70.0) > 2.0 * Magnitude(A, 70.0));
+	}
 	return true;
 }
 

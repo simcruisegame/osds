@@ -22,7 +22,9 @@ struct OSDS_API FOsdsCabinFilter
  * feel/slip-haptics-audio tyre layer and the audio/no-wind level, ported): no sample files.
  *
  * Road layer (stereo): tyre hiss whose amplitude rises with speed^1.5 through a band-pass
- * at 850 Hz + 9 Hz per m/s, gravel crunch as Poisson bursts (25 + 4.5 v stones a second),
+ * at 850 Hz + 9 Hz per m/s, with a faint once-a-wheel-turn swell; the tyre's air cavity ring
+ * mode (about 230 Hz, a narrow hum strongest in the cabin); the road's low roar (60-120 Hz,
+ * structure-borne); on concrete, a thump from each joint, front axle then rear; gravel crunch as Poisson bursts (25 + 4.5 v stones a second),
  * a 60 Hz rumble off the pavement and over rough road, and each tyre's scrub (near its
  * limit), squeal (past it: a resonant 700 Hz + 25 Hz per m/s of sliding) and skid hiss,
  * all through a tanh limiter below 0.90. Wind: level ~ v^2, cutoff rising with speed,
@@ -67,7 +69,15 @@ public:
 		double ConcreteShare = 0.0;
 		/** Air speed past the car, m/s (the wind noise); below 0 the road speed stands in. */
 		double AirSpeedMps = -1.0;
+		/** The tyre's radius (its air cavity's ring mode) and the wheelbase (the rear axle meets a joint after the front). */
+		double TyreRadiusM = 0.3;
+		double WheelbaseM = 2.4;
 	};
+
+	/** The tyre's air cavity ring mode: sound speed over the cavity's mean circumference (the cavity's mean radius is about 0.8 of the tyre's). */
+	static double CavityHz(double TyreRadiusM) { return 343.0 / (UE_DOUBLE_TWO_PI * 0.8 * FMath::Clamp(TyreRadiusM, 0.2, 0.5)); }
+	/** Joints in a jointed concrete road, metres apart (FHWA: 4.6 m, 15 ft, is common for jointed plain concrete). */
+	static constexpr double SlabM = 4.6;
 
 	FOsdsRoadNoiseSynth();
 
@@ -93,6 +103,9 @@ private:
 	double CrunchEnv = 0.0, CrunchLow = 0.0, RumbleA = 0.0, RumbleB = 0.0;
 	double Wind = 0.0, WindCutoff = 200.0, WindL = 0.0, WindR = 0.0, GustL = 0.0, GustR = 0.0;
 	double ScrubHz = 500.0, SquealHz = 800.0;
+	/** Structure-borne layers: the tyre cavity's hum, the road's low roar, concrete joints, the wheels' turn. */
+	double CavityZ[2][4] = {}, RoarZ[4] = {}, Cavity = 0.0, Roar = 0.0;
+	double Travelled = 0.0, NextJoint = SlabM, RearJoint = -1.0, ThumpEnv = 0.0, ThumpPhase = 0.0, WheelPhase = 0.0;
 	double ScrubLevel[2] = {}, SquealLevel[2] = {}, SkidLevel[2] = {};
 	double ScrubLow[2] = {}, ScrubBand[2] = {}, SquealLow[2] = {}, SquealBand[2] = {}, SkidLow[2] = {};
 	TArray<float> RoadScratch, WindScratch;
