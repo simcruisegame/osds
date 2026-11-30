@@ -39,6 +39,6 @@ Order levels at idle against the reference recordings (median error, lower is be
 | Car | Reference | 2.0 voice | Pulse model |
 | --- | --- | --- | --- |
 | Miata (nb2001) | TurboTheSergal exterior idle, CC BY 4.0, 1248 rpm | 6.7 dB | 3.6 dB |
-| C8 (meridian_z) | 2001 C5 LS1 exterior idle, CC0, 705 rpm (same engine family) | 8.3 dB | 7.2 dB |
+| C8 (meridian_z) | 2001 C5 LS1 exterior idle, CC0, 705 rpm (same engine family) | 8.3 dB | 5.4 dB |
 
 The Miata's pipe lengths and muffler were fitted to its reference with a random search over nine values (`fit.py`, 200 trials; `orders.py` and `lev.py` print order levels and loudness). All values stay in a real NB's range (header 0.5 m, pipe 2.6 m, tail 0.36 m). The C8's are estimates from the car's layout; its reference is a different car of the same engine family.
