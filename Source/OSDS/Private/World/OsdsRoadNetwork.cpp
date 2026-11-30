@@ -1514,6 +1514,38 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 	Sorted.Reserve(Ribbons.Num());
 	for (int32 r : Order) Sorted.Add(MoveTemp(Ribbons[r]));
 	Ribbons = MoveTemp(Sorted);
+	// One surface on a banked oval (OsdsTracks::SurfaceFor): every racing ribbon takes it where a section
+	// point lies on the oval, easing back to its own height over BankFadeM past the oval's edge. A road
+	// course is a ribbon with its own section, turned against the oval by up to 30 deg; two tilted planes
+	// that cross made a ridge, and two tiles that could not see each other's ribbons made a step (Kansas:
+	// 0.3-0.7 m steps at a seam and a tile corner; road course waves of 0.6-0.9 m at Kansas, Texas and
+	// Michigan). The same heights in every tile and every ribbon; the joins then find nothing to move.
+	if (bTrackFrame && Track && Track->bBanked)
+	{
+		if (const TSharedPtr<const FOsdsTrackSurface> Surface = OsdsTracks::SurfaceFor(TrackFrame, Tile.Id, Side))
+		{
+			for (FOsdsRibbon& Ribbon : Ribbons)
+			{
+				if (!Ribbon.bTrack || Ribbon.bPit) continue;
+				for (FOsdsRibbonStation& St : Ribbon.St)
+				{
+					if (St.bBridge) continue;
+					bool bChanged = false;
+					for (int32 c = 0; c < 5; ++c)
+					{
+						double Z = 0.0, W = 0.0;
+						const FVector2d P = St.C + St.R * (FOsdsRibbonStation::ColumnOffset(c) * St.HalfW);
+						if (!OsdsTracks::SurfaceAt(TrackFrame, *Surface, P, Z, W)) continue;
+						St.Column(c) = FMath::Lerp(St.Column(c), Z, FMath::Min(W, 1.0));
+						bChanged = true;
+					}
+					if (!bChanged) continue;
+					St.Z = St.HC;
+					if (St.HalfW > 0.01) St.E = (St.HL - St.HR) / (2.0 * St.HalfW);
+				}
+			}
+		}
+	}
 	// A race track's end on the tile's edge goes on in the next tile: the joins see it reach on 8 m
 	// (Kansas: the road course's end section leaned 4 m across the seam over the oval).
 	OpenEndReachM = 8.0;

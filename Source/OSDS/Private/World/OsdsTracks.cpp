@@ -9,6 +9,9 @@
 #include "Serialization/JsonSerializer.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsTileData.h"
+#include "Atlas/OsdsAtlasClient.h"
+#include "HAL/PlatformMisc.h"
+#include "Misc/ScopeLock.h"
 
 namespace
 {
@@ -29,6 +32,7 @@ namespace
 
 	/** Resampling step of a loop in a tile frame (m). */
 	constexpr double LoopStepM = 5.0;
+	constexpr double LoopSmoothM = 20.0;
 	/** Half the arc over which the loop's curvature is read (m): longer than a dogleg's kink. */
 	constexpr double CurveArcM = 40.0;
 	/** Half-width of the banking transition filter, in metres (a visual geometry estimate). */
@@ -177,6 +181,29 @@ bool OsdsTracks::MakeFrame(const FOsdsTrack& Track, const FIntPoint& TileId, dou
 		const double T = (At - S[Seg]) / FMath::Max(S[Seg + 1] - S[Seg], 1e-6);
 		Out.Loop.Add(FMath::Lerp(Raw[Seg], Raw[Seg + 1], FMath::Clamp(T, 0.0, 1.0)));
 	}
+	// The curated loop has a vertex every 40-80 m (up to 1 km on a straight): its corners made a point's
+	// distance out from it jump, and with it the one surface's height (kinks of 0.015-0.025 1/m at
+	// Kansas, Texas and Iowa). The resampled line is smoothed round the lap (Gaussian, 20 m; it moves a
+	// 300 m turn about 0.7 m inward, estimate).
+	{
+		const double Step = Length / N;
+		const int32 Reach = FMath::Clamp(FMath::CeilToInt(3.0 * LoopSmoothM / Step), 1, N / 2);
+		TArray<FVector2d> Smoothed;
+		Smoothed.SetNum(N);
+		for (int32 k = 0; k < N; ++k)
+		{
+			FVector2d Sum = FVector2d::ZeroVector;
+			double Total = 0.0;
+			for (int32 o = -Reach; o <= Reach; ++o)
+			{
+				const double G = FMath::Exp(-0.5 * FMath::Square(o * Step / LoopSmoothM));
+				Sum += Out.Loop[((k + o) % N + N) % N] * G;
+				Total += G;
+			}
+			Smoothed[k] = Sum / Total;
+		}
+		Out.Loop = MoveTemp(Smoothed);
+	}
 	// Orientation in the tile frame (+Y is south, so the map's counter-clockwise loop turns the other way here).
 	double Area2 = 0.0;
 	for (int32 k = 0; k < N; ++k) { const FVector2d& A = Out.Loop[k]; const FVector2d& B = Out.Loop[(k + 1) % N]; Area2 += A.X * B.Y - B.X * A.Y; }
@@ -267,7 +294,7 @@ bool OsdsTracks::MakeFrame(const FOsdsTrack& Track, const FIntPoint& TileId, dou
 	return true;
 }
 
-bool FOsdsTrackFrame::Nearest(const FVector2d& P, double& OutDist, FVector2d& OutOut, double* OutBankDegrees) const
+bool FOsdsTrackFrame::Nearest(const FVector2d& P, double& OutDist, FVector2d& OutOut, double* OutBankDegrees, int32* OutVertex, double* OutT) const
 {
 	if (Loop.Num() < 3) return false;
 	const int32 N = Loop.Num() - 1;
@@ -286,6 +313,8 @@ bool FOsdsTrackFrame::Nearest(const FVector2d& P, double& OutDist, FVector2d& Ou
 	OutDist = FMath::Sqrt(Best);
 	OutOut = FMath::Lerp(Out[BestK], Out[K1], BestT).GetSafeNormal();
 	if (OutBankDegrees) *OutBankDegrees = FMath::Lerp(BankDegrees[BestK], BankDegrees[K1], BestT);
+	if (OutVertex) *OutVertex = BestK;
+	if (OutT) *OutT = BestT;
 	return true;
 }
 
@@ -306,5 +335,164 @@ bool OsdsTracks::BankAt(const FOsdsTrackFrame& Frame, const FVector2d& P, const 
 	const double Align = FVector2d::DotProduct(R, OutN);
 	if (FMath::Abs(Align) < 0.5) { OutWeight = 0.0; return false; }
 	OutOutsideSign = Align > 0.0 ? 1.0 : -1.0;
+	return true;
+}
+
+namespace
+{
+	constexpr double SurfaceSigmaM = 40.0;       // the centre line's fit along the loop (as a track ribbon's profile; estimate)
+	constexpr double SurfaceClearSigmaM = 30.0;  // the ground the bank must clear, smoothed (estimate)
+	constexpr double SurfaceRiseSigmaM = 25.0;   // the rise, smoothed: shorter made dips the car felt (Kansas turn 2, estimate)
+	constexpr double SurfaceMarginM = 0.07;      // the low edge over the ground: shoulder drop and seam clearance (OsdsRoadNetwork)
+	constexpr double SurfaceTukeyM = 3.5;
+	constexpr double SurfaceFadeM = 45.0;        // a ribbon leaving the oval eases off its surface over this (TrackJoinFadeM; estimate)
+
+	/** Local-linear Gaussian fit round a closed loop of evenly spaced values. */
+	TArray<double> FitClosed(const TArray<double>& Z, const TArray<double>& W, double StepM, double SigmaM)
+	{
+		const int32 N = Z.Num();
+		const int32 Reach = FMath::Min(N / 2, FMath::CeilToInt(3.0 * SigmaM / StepM));
+		TArray<double> Out;
+		Out.SetNum(N);
+		for (int32 k = 0; k < N; ++k)
+		{
+			double S0 = 0, S1 = 0, S2 = 0, T0 = 0, T1 = 0;
+			for (int32 o = -Reach; o <= Reach; ++o)
+			{
+				const int32 j = ((k + o) % N + N) % N;
+				const double X = o * StepM;
+				const double G = FMath::Exp(-0.5 * FMath::Square(X / SigmaM)) * W[j];
+				S0 += G; S1 += G * X; S2 += G * X * X; T0 += G * Z[j]; T1 += G * X * Z[j];
+			}
+			const double Det = S0 * S2 - S1 * S1;
+			Out[k] = FMath::Abs(Det) > 1e-9 ? (T0 * S2 - T1 * S1) / Det : (S0 > 0 ? T0 / S0 : Z[k]);
+		}
+		return Out;
+	}
+
+	FCriticalSection SurfaceLock;
+	TMap<FString, TSharedPtr<const FOsdsTrackSurface>> SurfaceCache;
+}
+
+TSharedPtr<const FOsdsTrackSurface> OsdsTracks::SurfaceFor(const FOsdsTrackFrame& Frame, const FIntPoint& TileId, double TileSizeM)
+{
+	if (!Frame.Track || Frame.Loop.Num() < 4 || FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_TRACK_SURFACE")) == TEXT("0")) return nullptr;
+	const FString Key = FString::Printf(TEXT("%s@%.3f"), *Frame.Track->Id, TileSizeM);
+	FScopeLock Guard(&SurfaceLock);
+	if (const TSharedPtr<const FOsdsTrackSurface>* Found = SurfaceCache.Find(Key)) return *Found;
+
+	// The ground of every tile the loop and its width cross.
+	const int32 N = Frame.Loop.Num() - 1;
+	const double Half = 0.5 * FMath::Max(Frame.Track->WidthM, 1.0);
+	const FVector2d Origin(TileId.X, TileId.Y);
+	TMap<FIntPoint, TSharedPtr<FOsdsTileData>> Ground;
+	const FOsdsAtlasConfig Config = FOsdsAtlasConfig::ResolveDefault();
+	auto GroundAt = [&](const FVector2d& P, double& OutZ)
+	{
+		const FVector2d G = Origin + P / TileSizeM;
+		const FIntPoint T(FMath::FloorToInt(G.X), FMath::FloorToInt(G.Y));
+		TSharedPtr<FOsdsTileData>* Have = Ground.Find(T);
+		if (!Have)
+		{
+			TSharedPtr<FOsdsTileData> Data = MakeShared<FOsdsTileData>();
+			FString Error;
+			bool bOk = false;
+			const FString Bundled = OsdsTileData::BundledTilePath(T);
+			if (!Bundled.IsEmpty() && FPaths::FileExists(Bundled)) bOk = OsdsTileData::LoadFile(Bundled, *Data, Error);
+			if (!bOk && Config.IsConfigured())
+			{
+				FOsdsAtlasRequest Request;
+				Request.Command = TEXT("tile");
+				Request.Args = { FString::FromInt(T.X), FString::FromInt(T.Y) };
+				Request.TimeoutSeconds = 60.0;
+				const FOsdsAtlasResult Result = FOsdsAtlasClient::RunBlocking(Config, Request, nullptr);
+				bOk = Result.IsOk() && Result.Json.IsValid() && Result.Json->Type == EJson::Object && OsdsTileData::ParseObject(Result.Json->AsObject(), *Data, Error);
+			}
+			Have = &Ground.Add(T, bOk ? Data : nullptr);
+		}
+		if (!Have->IsValid()) return false;
+		OutZ = (*Have)->HeightAtUnit(G - FVector2d(T.X, T.Y));
+		return true;
+	};
+	TArray<double> Centre, Ones, Slope;
+	Centre.SetNum(N); Ones.Init(1.0, N); Slope.SetNum(N);
+	for (int32 k = 0; k < N; ++k)
+	{
+		if (!GroundAt(Frame.Loop[k], Centre[k]))
+		{
+			UE_LOG(LogTemp, Warning, TEXT("OSDS track surface %s: no ground at loop vertex %d; the track keeps its ribbons' own heights"), *Frame.Track->Id, k);
+			return nullptr; // not cached: tried again by the next tile
+		}
+		Slope[k] = FMath::Min(FMath::Tan(FMath::DegreesToRadians(FMath::Max(Frame.BankDegrees[k], 0.0))), OsdsTracks::MaxBankSlope);
+	}
+	double Lap = 0.0;
+	for (int32 k = 0; k < N; ++k) Lap += FVector2d::Distance(Frame.Loop[k], Frame.Loop[k + 1]);
+	const double Step = Lap / N;
+	// The centre line: a robust local-linear fit round the lap (outliers: a bridge or a tunnel in the model).
+	TArray<double> Fit = FitClosed(Centre, Ones, Step, SurfaceSigmaM);
+	TArray<double> Robust;
+	Robust.SetNum(N);
+	for (int32 k = 0; k < N; ++k)
+	{
+		const double R = (Centre[k] - Fit[k]) / SurfaceTukeyM;
+		Robust[k] = FMath::Abs(R) < 1.0 ? FMath::Square(1.0 - R * R) : 0.0;
+	}
+	Fit = FitClosed(Centre, Robust, Step, SurfaceSigmaM);
+	// The bank is built up from its inside edge: the centre rises where the low edge would be under the
+	// ground, by at most the half rise and the margin.
+	TArray<double> Clears;
+	Clears.SetNum(N);
+	for (int32 k = 0; k < N; ++k)
+	{
+		const FVector2d OutN = Frame.Out[k];
+		double Need = TNumericLimits<double>::Lowest();
+		for (double L = -Half; L <= Half + 1e-6; L += 1.0)
+		{
+			double Z = 0.0;
+			if (GroundAt(Frame.Loop[k] + OutN * L, Z)) Need = FMath::Max(Need, Z - Slope[k] * L);
+		}
+		Clears[k] = Need > TNumericLimits<double>::Lowest() ? Need : Fit[k];
+	}
+	const TArray<double> ClearsSmooth = FitClosed(Clears, Ones, Step, SurfaceClearSigmaM);
+	TArray<double> Rise;
+	Rise.SetNum(N);
+	for (int32 k = 0; k < N; ++k) Rise[k] = FMath::Clamp(ClearsSmooth[k] + SurfaceMarginM - Fit[k], 0.0, Slope[k] * Half + SurfaceMarginM);
+	const TArray<double> RiseSmooth = FitClosed(Rise, Ones, Step, SurfaceRiseSigmaM);
+	TSharedPtr<FOsdsTrackSurface> Surface = MakeShared<FOsdsTrackSurface>();
+	Surface->CentreZ.SetNum(N);
+	for (int32 k = 0; k < N; ++k) Surface->CentreZ[k] = Fit[k] + FMath::Max(RiseSmooth[k], 0.0);
+	if (!FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_SURFACE_DUMP")).IsEmpty())
+	{
+		for (int32 k = 0; k < N; ++k)
+		{
+			UE_LOG(LogTemp, Display, TEXT("OSDS SURFACE DUMP %s %d x %.1f y %.1f ground %.2f fit %.2f clears %.2f rise %.2f z %.2f bank %.1f"), *Frame.Track->Id, k,
+				Frame.Loop[k].X, Frame.Loop[k].Y, Centre[k], Fit[k], ClearsSmooth[k], RiseSmooth[k], Surface->CentreZ[k], Frame.BankDegrees[k]);
+		}
+	}
+	UE_LOG(LogTemp, Display, TEXT("OSDS track surface %s: %d loop vertices from %d tiles"), *Frame.Track->Id, N, Ground.Num());
+	SurfaceCache.Add(Key, Surface);
+	return Surface;
+}
+
+bool OsdsTracks::SurfaceAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& Surface, const FVector2d& P, double& OutZ, double& OutWeight)
+{
+	OutZ = 0.0; OutWeight = 0.0;
+	if (!Frame.Track || !Surface.IsValid() || Frame.Loop.Num() != Surface.CentreZ.Num() + 1) return false;
+	const double Half = 0.5 * FMath::Max(Frame.Track->WidthM, 1.0);
+	if (!Frame.Bounds.ExpandBy(Half + SurfaceFadeM + 5.0).IsInside(P)) return false;
+	double Dist = 0.0, Deg = 0.0, T = 0.0;
+	int32 K = 0;
+	FVector2d OutN;
+	if (!Frame.Nearest(P, Dist, OutN, &Deg, &K, &T)) return false;
+	// A road course leaving the oval eases off its surface over SurfaceFadeM: over BankFadeM (25 m) its edge
+	// fell a metre in a few car lengths as it left the banking (waves of 0.7-1.2 m at Kansas and Michigan).
+	OutWeight = 1.0 - Smooth01((Dist - Half) / SurfaceFadeM);
+	if (OutWeight <= 0.0) { OutWeight = 0.0; return false; }
+	const int32 N = Surface.CentreZ.Num();
+	const FVector2d On = FMath::Lerp(Frame.Loop[K], Frame.Loop[K + 1], T);
+	// Past the oval's edge the bank does not go on: the surface there is the edge's height.
+	const double Out = FMath::Clamp(FVector2d::DotProduct(P - On, OutN), -Half, Half);
+	const double Slope = FMath::Min(FMath::Tan(FMath::DegreesToRadians(FMath::Max(Deg, 0.0))), MaxBankSlope);
+	OutZ = FMath::Lerp(Surface.CentreZ[K], Surface.CentreZ[(K + 1) % N], T) + Slope * Out;
 	return true;
 }

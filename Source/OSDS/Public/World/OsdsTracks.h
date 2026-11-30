@@ -71,7 +71,20 @@ struct OSDS_API FOsdsTrackFrame
 	FBox2d Bounds = FBox2d(ForceInit);
 
 	/** The nearest point of the loop: distance, outward normal and optional interpolated bank. */
-	bool Nearest(const FVector2d& P, double& OutDist, FVector2d& OutOut, double* OutBankDegrees = nullptr) const;
+	bool Nearest(const FVector2d& P, double& OutDist, FVector2d& OutOut, double* OutBankDegrees = nullptr, int32* OutVertex = nullptr, double* OutT = nullptr) const;
+};
+
+/**
+ * One racing surface for a banked oval, the same in every tile: the centre height per loop vertex (the
+ * frame's Loop), from the ground along the whole loop (all its tiles), fitted round the lap and raised
+ * where the bank's inside edge must clear the ground. The surface at a point is that height plus the
+ * published bank times the point's distance out from the loop line. The oval's ribbons, a road course,
+ * an apron in any tile take it where they lie on the oval, so two tiles and two ribbons always agree there.
+ */
+struct OSDS_API FOsdsTrackSurface
+{
+	TArray<double> CentreZ;   // per loop vertex (Loop.Num() - 1)
+	bool IsValid() const { return CentreZ.Num() > 0; }
 };
 
 namespace OsdsTracks
@@ -113,6 +126,17 @@ namespace OsdsTracks
 	 * OutsideSign: +1 when the station's right (+R) side is the outside of the oval.
 	 */
 	OSDS_API bool BankAt(const FOsdsTrackFrame& Frame, const FVector2d& P, const FVector2d& R, double HalfW, double& OutSlope, double& OutWeight, double& OutOutsideSign);
+
+	/**
+	 * The track's one racing surface (cached per track for the session). Reads the ground of every tile the
+	 * loop crosses (bundled, else the map helper: its cache or the network); null when one cannot be read
+	 * or OSDS_TRACK_SURFACE=0. Thread-safe; the first caller computes it.
+	 */
+	OSDS_API TSharedPtr<const FOsdsTrackSurface> SurfaceFor(const FOsdsTrackFrame& Frame, const FIntPoint& TileId, double TileSizeM);
+
+	/** The one surface's height at a tile-metre point, and how much it holds there (1 on the oval's
+	 *  carriageway, easing to 0 over BankFadeM past its edge). False off the oval. */
+	OSDS_API bool SurfaceAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& Surface, const FVector2d& P, double& OutZ, double& OutWeight);
 
 	/** The not-affiliated line of the menu and docs/tracks.md. */
 	inline const TCHAR* Disclaimer = TEXT("OSDS is not affiliated with or endorsed by any track or racing series.");
