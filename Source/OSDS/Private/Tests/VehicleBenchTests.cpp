@@ -352,8 +352,9 @@ namespace
 		const FOsdsTopSpeedResult R = OsdsRunTopSpeed(Car, OsdsShippingFixedStepS);
 		const double Mph = R.TopSpeedMps * 3600.0 / 1609.344;
 		const bool bC8 = FString(CarId) == TEXT("meridian_z");
+		const bool bPorsche = FString(CarId) == TEXT("porsche992");
 		const FString Line = FString::Printf(TEXT("TOPSPEED %-11s %.1f mph in gear %d at %.0f rpm after %.0f s, %.1f km%s"),
-			CarId, Mph, R.Gear, R.Rpm, R.SimSeconds, R.DistanceM / 1000.0, bC8 ? TEXT(" (target 194 mph, Chevrolet)") : TEXT(" (no sourced figure: logged only)"));
+			CarId, Mph, R.Gear, R.Rpm, R.SimSeconds, R.DistanceM / 1000.0, bC8 ? TEXT(" (target 194 mph, Chevrolet)") : bPorsche ? TEXT(" (target 191 mph, Porsche)") : TEXT(" (no sourced figure: logged only)"));
 		UE_LOG(LogTemp, Display, TEXT("%s"), *Line);
 		Test.AddInfo(Line);
 		UE_LOG(LogTemp, Display, TEXT("TOPSPEED %s gears:%s"), CarId, *R.GearTrace);
@@ -361,6 +362,11 @@ namespace
 		if (bC8)
 		{
 			Test.TestTrue(TEXT("C8 Z51 top speed 194 +/- 6 mph"), FMath::Abs(Mph - 194.0) <= 6.0);
+		}
+		if (bPorsche)
+		{
+			// Porsche 2020 US specifications: 191 mph (308 km/h) for the Carrera S coupe.
+			Test.TestTrue(TEXT("911 Carrera S top speed 191 +/- 6 mph"), FMath::Abs(Mph - 191.0) <= 6.0);
 		}
 		if (FString(CarId) == TEXT("mustang65") && Car.ForwardGearRatios.Num() > 0)
 		{
@@ -559,6 +565,7 @@ OSDS_VEHICLE_BENCH(CarTrack, grandcherokee13)
 OSDS_VEHICLE_BENCH(CarTrack, odyssey18)
 OSDS_VEHICLE_BENCH(CarTrack, crv25)
 OSDS_VEHICLE_BENCH(CarTrack, mini15s)
+OSDS_VEHICLE_BENCH(CarTrack, porsche992)
 OSDS_VEHICLE_BENCH(CarTrack, camaro87)
 OSDS_VEHICLE_BENCH(BrakeInTurn, nb1999)
 OSDS_VEHICLE_BENCH(BrakeInTurn, nb2001)
@@ -569,6 +576,7 @@ OSDS_VEHICLE_BENCH(StepSteer, nb2001)
 OSDS_VEHICLE_BENCH(StepSteer, nb2001_lowered)
 OSDS_VEHICLE_BENCH(StepSteer, mustang65)
 OSDS_VEHICLE_BENCH(StepSteer, meridian_z)
+OSDS_VEHICLE_BENCH(StepSteer, porsche992)
 OSDS_VEHICLE_BENCH(StepSteer, model3)
 OSDS_VEHICLE_BENCH(StepSteer, f150raptor18)
 OSDS_VEHICLE_BENCH(StepSteer, grandcherokee13)
@@ -599,6 +607,7 @@ OSDS_VEHICLE_BENCH(HandbrakeTurn, porsche992)
 OSDS_VEHICLE_BENCH(HandbrakeTurn, camaro87)
 OSDS_VEHICLE_BENCH(SineDwell, model3)
 OSDS_VEHICLE_BENCH(SineDwell, meridian_z)
+OSDS_VEHICLE_BENCH(SineDwell, porsche992)
 OSDS_VEHICLE_BENCH(SineDwell, f150raptor18)
 OSDS_VEHICLE_BENCH(SineDwell, grandcherokee13)
 OSDS_VEHICLE_BENCH(SineDwell, odyssey18)
@@ -606,15 +615,19 @@ OSDS_VEHICLE_BENCH(SineDwell, crv25)
 OSDS_VEHICLE_BENCH(SineDwell, mini15s)
 OSDS_VEHICLE_BENCH(EscOff, model3)
 OSDS_VEHICLE_BENCH(EscOff, meridian_z)
+OSDS_VEHICLE_BENCH(EscOff, porsche992)
 OSDS_VEHICLE_BENCH(TopSpeed, nb2001_lowered)
 OSDS_VEHICLE_BENCH(TopSpeed, mustang65)
 OSDS_VEHICLE_BENCH(TopSpeed, meridian_z)
+OSDS_VEHICLE_BENCH(TopSpeed, porsche992)
 OSDS_VEHICLE_BENCH(ShiftDrive, nb2001_lowered)
 OSDS_VEHICLE_BENCH(ShiftDrive, mustang65)
 OSDS_VEHICLE_BENCH(ShiftDrive, meridian_z)
+OSDS_VEHICLE_BENCH(ShiftDrive, porsche992)
 OSDS_VEHICLE_BENCH(Passing, nb2001_lowered)
 OSDS_VEHICLE_BENCH(Passing, mustang65)
 OSDS_VEHICLE_BENCH(Passing, meridian_z)
+OSDS_VEHICLE_BENCH(Passing, porsche992)
 OSDS_VEHICLE_BENCH(StaticLoad, nb1999)
 OSDS_VEHICLE_BENCH(StaticLoad, nb2001)
 OSDS_VEHICLE_BENCH(StaticLoad, nb2001_lowered)
