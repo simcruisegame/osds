@@ -1285,6 +1285,24 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 			EndLift(0, E, Delta0, Tilt0, Span0);
 			EndLift(1, E, Delta1, Tilt1, Span1);
 			const bool bBlendEnds = Ribbon.bStartOnBoundary && Ribbon.bEndOnBoundary && (S1 - S0) < Span0 + Span1;
+			// The grade a contracted end must bend by: the neighbour's grade toward the seam, turned to this
+			// side (rising toward the seam there is falling away from it here), against this profile's own.
+			double GradeFix[2] = { 0.0, 0.0 };
+			for (int32 End = 0; End < 2; ++End)
+			{
+				if (!Contract[End] || !Contract[End]->bHasGrade || Count < 2) continue;
+				const int32 Ke = End == 0 ? 0 : Count;
+				int32 Ki = Ke;
+				while (Ki >= 0 && Ki <= Count && FMath::Abs(S[Ki] - S[Ke]) < 6.0) Ki += End == 0 ? 1 : -1;
+				Ki = FMath::Clamp(Ki, 0, Count);
+				const double D = FMath::Abs(S[Ki] - S[Ke]);
+				if (D < 0.5) continue;
+				const double Own = (Ribbon.St[Ke].Z - Ribbon.St[Ki].Z) / D;   // rising toward the seam, here
+				const double Want = -Contract[End]->Grade;
+				// The term D (1 - D/Span)^2 has slope 1 at the end going inward, so the grade toward the seam
+				// changes by -GradeFix.
+				GradeFix[End] = FMath::Clamp(Own - Want, -0.08, 0.08);
+			}
 			// A race track's whole lap in one ribbon meets itself: its two ends were fitted to the ground
 			// apart, so the last stretch eases to the start's height (a 15 cm step at Bristol).
 			const bool bOwnLap = Ribbon.bTrack && !Ribbon.bStartOnBoundary && !Ribbon.bEndOnBoundary && Count > 2
@@ -1307,6 +1325,18 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 				}
 				St.Z += Delta0 * W0 + Delta1 * W1;
 				St.Z += LapStepM * Smooth01(1.0 - FromEnd / LapBlendM);
+				// A contracted end meets the neighbour's grade too: with the heights alone the grade broke at
+				// the seam (3 % at COTA and Road Atlanta, kinks of 0.012-0.018 1/m felt at speed). A term
+				// D (1 - D/Span)^2 bends the grade at the end by GradeFix and is gone by the pin span.
+				if (!bBlendEnds)
+				{
+					for (int32 End = 0; End < 2; ++End)
+					{
+						const double PinSpan = End == 0 ? Span0 : Span1;
+						const double D = End == 0 ? FromStart : FromEnd;
+						if (GradeFix[End] != 0.0 && D < PinSpan) St.Z += GradeFix[End] * D * FMath::Square(1.0 - D / PinSpan);
+					}
+				}
 				// Banking runs on across tile seams: an end with the neighbour's contract eases to the
 				// neighbour's edge superelevation over the pin span; an end without one keeps its
 				// own (the neighbour, built later, takes it as its contract). It used to run out
@@ -2164,6 +2194,16 @@ void FOsdsRoadNetwork::CollectSeamEnds(TArray<FOsdsSeamEnd>& Out) const
 			Seam.HC = St.HC;
 			Seam.HR = St.HR;
 			Seam.bBridge = St.bBridge;
+			// The grade over the last 6 m toward the seam (the next tile meets it, so no grade break at the seam).
+			const int32 N = Ribbon.St.Num();
+			for (int32 k = 1; k < N; ++k)
+			{
+				const FOsdsRibbonStation& In = End == 0 ? Ribbon.St[k] : Ribbon.St[N - 1 - k];
+				const double D = FMath::Abs(St.S - In.S);
+				if (D < 6.0 && k + 1 < N) continue;
+				if (D > 0.5) { Seam.Grade = (St.Z - In.Z) / D; Seam.bHasGrade = true; }
+				break;
+			}
 			Out.Add(Seam);
 		}
 	}

@@ -219,6 +219,9 @@ struct FOsdsSeamEnd
 	double HalfW = 0.0;
 	double HL = 0.0, HC = 0.0, HR = 0.0;
 	bool bBridge = false; // the road ends on this seam as a bridge deck: the tile across continues the deck
+	/** The centre line's grade at the seam, rising toward the seam (dZ per metre outward from the tile that built it). */
+	double Grade = 0.0;
+	bool bHasGrade = false;
 };
 
 class OSDS_API FOsdsRoadNetwork
