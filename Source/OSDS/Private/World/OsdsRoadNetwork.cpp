@@ -17,6 +17,7 @@ namespace
 	constexpr double SigmaM = 16.0;           // profile fit (road-grade.mjs SIGMA)
 	constexpr double TukeyScale = 3.5;
 	constexpr double SharedFadeM = 60.0;      // a bank's rise eases out toward a shared carriageway over this (estimate)
+	constexpr double RiseClearSigmaM = 20.0;  // smooths the ground a bank must clear (estimate)
 	constexpr double RiseSigmaM = 6.0;        // smooths the elevation model's noise out of a bank's rise (estimate)
 	constexpr double TrackSigmaM = 40.0;      // profile fit on a race track (estimate)
 	constexpr double FilletMaxM = 1.0;        // largest plan offset from a mapped vertex on gentle bends (edge-authority)
@@ -1195,6 +1196,9 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 			{
 				TArray<double> Rise; Rise.SetNumZeroed(Count + 1);
 				TArray<uint8> Shared; Shared.Init(0, Count + 1);
+				TArray<double> ClearsAt, ClearsW, Cap;
+				ClearsAt.SetNumZeroed(Count + 1); ClearsW.SetNumZeroed(Count + 1); Cap.SetNumZeroed(Count + 1);
+				const double Margin = OsdsRoadSection::RuralShoulderDropM + SeamClearM;
 				for (int32 k = 0; k <= Count; ++k)
 				{
 					const FOsdsRibbonStation& St = Ribbon.St[k];
@@ -1207,8 +1211,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 					{
 						Clears = FMath::Max(Clears, Tile.HeightAtUnit((St.C + St.R * L) / Side) + E[k] * L);
 					}
-					const double Margin = OsdsRoadSection::RuralShoulderDropM + SeamClearM;
-					Rise[k] = FMath::Clamp(Clears + Margin - St.Z, 0.0, Half + Margin);
+					ClearsAt[k] = Clears; ClearsW[k] = 1.0; Cap[k] = Half + Margin;
 					// Where another mapped road shares this carriageway (its centre line on it: a warm-up
 					// lane under a road course, an oval under its infield course), the junction makes the
 					// two one surface at that road's height: no rise there, eased back over 60 m. Raised,
@@ -1222,6 +1225,14 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 							Shared[k] = FVector2d::Distance(St.C, FMath::ClosestPointOnSegment2D(St.C, A, B)) < St.HalfW ? 1 : 0;
 						}
 					}
+				}
+				// The clearing height follows the elevation model's own bumps (a dip of 0.6 m over a tunnel
+				// in Texas's turn 3 made a 0.8 m dip in the track): it is smoothed as the profile is.
+				for (int32 k = 0; k <= Count; ++k)
+				{
+					if (ClearsW[k] <= 0.0) continue;
+					const double Smoothed = GaussianLinear(S, ClearsAt, ClearsW, S[k], RiseClearSigmaM);
+					Rise[k] = FMath::Clamp((FMath::IsFinite(Smoothed) ? Smoothed : ClearsAt[k]) + Margin - Ribbon.St[k].Z, 0.0, Cap[k]);
 				}
 				for (int32 k = 0; k <= Count; ++k)
 				{
