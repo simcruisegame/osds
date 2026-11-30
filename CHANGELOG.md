@@ -14,6 +14,10 @@ The short version of each release, newest first. Every release has full notes in
 
 **Bridges hold across tile seams:** a deck whose road row lost its bridge flag at a tile border (Mackinac) now continues at deck height instead of dropping to the water.
 
+**Race tracks hold where map tiles join:** each banked oval has one racing surface, the same in every tile, so Kansas no longer stops the car dead at a tile join or digs a trench beside turn 1. Walls stay off the track, and road courses meet the oval without a step.
+
+**The road ahead keeps up at speed:** the faster you drive, the farther ahead map tiles load (ready 2-3 s before the car at 250-320 km/h in the test).
+
 **Race tracks** (the race-tracks team):
 
 - **Race tracks in the pause menu:** 22 oval tracks and 14 road courses across the US, from Daytona, Talladega, Bristol and Richmond to Watkins Glen, Road America, Laguna Seca and COTA. Choose one and you start on its start/finish straight, facing the way the races run, with no traffic.
