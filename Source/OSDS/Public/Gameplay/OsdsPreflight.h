@@ -305,6 +305,10 @@ private:
 
 	TArray<FLine> Lines;
 	FCursor Last;
+	/** The ribbon the robot followed last frame (compared, never read: its tile can be gone) and
+	 *  whether it was a race track's racing surface: FindCursor keeps to it over a parallel neighbour. */
+	const FOsdsRibbon* FollowedRibbon = nullptr;
+	bool bFollowingTrack = false;
 	float Stick = 0.f;
 	float SteerIntegral = 0.f;
 	double LastYawDeg = 0.0;

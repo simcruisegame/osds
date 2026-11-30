@@ -537,8 +537,24 @@ AOsdsPreflight::FCursor AOsdsPreflight::FindCursor(const FVector2d& CarXY, const
 {
 	FCursor Best;
 	double BestScore = 3000.0;
+	// The robot keeps to the line it follows: a parallel ribbon a little nearer (a warm-up lane, a
+	// pit exit, a road course laid over the oval) does not take the steering. At Indianapolis the
+	// target jumped to the warm-up lane on the front straight and the car spun. On a race track the
+	// racing surface is kept while there is one: no pit lane or access road takes over.
+	bool bFollowedHere = false;
+	bool bTrackHere = false;
+	for (const FLine& Line : Lines)
+	{
+		bFollowedHere |= FollowedRibbon && Line.Ribbon == FollowedRibbon;
+		bTrackHere |= Line.Ribbon && Line.Ribbon->bTrack && !Line.Ribbon->bPit;
+	}
+	const bool bKeepTrack = bFollowingTrack && bTrackHere;
 	for (int32 L = 0; L < Lines.Num(); ++L)
 	{
+		const FOsdsRibbon* Ribbon = Lines[L].Ribbon;
+		if (bKeepTrack && (!Ribbon || !Ribbon->bTrack || Ribbon->bPit)) continue;
+		// A switch to another line costs 2.5 m: it has to be clearly the one under the car.
+		const double Switch = bFollowedHere && Ribbon != FollowedRibbon ? 250.0 : 0.0;
 		const TArray<FVector2d>& P = Lines[L].P;
 		for (int32 I = 0; I + 1 < P.Num(); ++I)
 		{
@@ -550,7 +566,7 @@ AOsdsPreflight::FCursor AOsdsPreflight::FindCursor(const FVector2d& CarXY, const
 			const double Align = FVector2d::DotProduct(AB / FMath::Sqrt(Len2), Forward);
 			if (FMath::Abs(Align) < 0.5) continue;
 			// Near and parallel wins; a crossing road under the car loses to the one it drives along.
-			const double Score = Dist + (1.0 - FMath::Abs(Align)) * 800.0;
+			const double Score = Dist + (1.0 - FMath::Abs(Align)) * 800.0 + Switch;
 			if (Score < BestScore)
 			{
 				BestScore = Score;
@@ -836,6 +852,11 @@ void AOsdsPreflight::DriveTick(AOsdsPlayerController* Player, float DeltaSeconds
 	LastYawDeg = Pawn->GetActorRotation().Yaw;
 	GatherLines(Stream, CarCm);
 	const FCursor Here = FindCursor(Car, Forward);
+	if (Here.IsValid())
+	{
+		FollowedRibbon = Lines[Here.Line].Ribbon;
+		bFollowingTrack = FollowedRibbon && FollowedRibbon->bTrack && !FollowedRibbon->bPit;
+	}
 	float Throttle = 0.f, Brake = 0.f;
 	if (!Here.IsValid())
 	{
