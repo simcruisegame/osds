@@ -411,11 +411,16 @@ bool FOsdsRoadStepProbe::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsHighwayLookAheadTest, "OSDS.World.TileManager.HighwayLookAhead", OsdsCellContextTest::Flags)
 bool FOsdsHighwayLookAheadTest::RunTest(const FString& Parameters)
 {
-	// 130 km/h across 432 m tiles (45 N) on four headings with two load slots, tiles taking 4,
-	// 6 and 8 s to load: each tile must be resident at least 4 s before the car crosses into it
-	// (the streamer's look-ahead, speed x (2 x load + 4 s), as AOsdsWorldStreamer sets it).
-	const double TileM = 432.0, Speed = 130.0 / 3.6, Dt = 0.1;
+	// 432 m tiles (45 N) on four headings with two load slots (and the route's extra one), tiles
+	// taking 4, 6 and 8 s to load, as AOsdsWorldStreamer sets the look-ahead (speed x (2 x load + 4 s)):
+	// at 130 km/h (reached at once) each tile must be resident at least 4 s before the car crosses
+	// into it; at 250 and 320 km/h, reached at 6 m/s^2 (estimate: a C8 takes about 11 s to 250 km/h),
+	// at least 2 s before.
+	struct FCase { double Kmh; double Accel; double MinReadyS; };
+	const FCase Cases[] = { { 130.0, 1e9, 4.0 }, { 250.0, 6.0, 2.0 }, { 320.0, 6.0, 2.0 } };
+	const double TileM = 432.0, Dt = 0.1;
 	const FVector2d Headings[] = { FVector2d(1.0, 0.0), FVector2d(0.7071, 0.7071), FVector2d(0.9397, 0.342), FVector2d(0.5, -0.866) };
+	for (const FCase& Case : Cases)
 	for (const double LoadS : { 4.0, 6.0, 8.0 })
 	for (const FVector2d& Heading : Headings)
 	{
@@ -426,17 +431,23 @@ bool FOsdsHighwayLookAheadTest::RunTest(const FString& Parameters)
 		TMap<FIntPoint, double> ReadyAt;
 		TArray<TPair<double, FOsdsTileJobTicket>> Jobs;
 		FVector2d Pos(0.37 * TileM, 0.61 * TileM);
-		double Worst = 1e9;
+		double Worst = 1e9, Speed = 0.0;
+		int32 MaxJobs = 0;
 		FIntPoint Last(MAX_int32, MAX_int32);
-		for (double T = 0.0; T < 200.0; T += Dt)
+		for (double T = 0.0; T < 260.0; T += Dt)
 		{
 			const bool bMoving = T >= 30.0; // a drive starts standing still
-			if (bMoving) Pos += Heading * Speed * Dt;
+			if (bMoving)
+			{
+				Speed = FMath::Min(Case.Kmh / 3.6, Speed + Case.Accel * Dt);
+				Pos += Heading * Speed * Dt;
+			}
 			const FVector2d Focus = Pos / TileM;
-			const FVector2d Ahead = (Pos + Heading * (bMoving ? Speed * AheadS : 0.0)) / TileM;
+			const FVector2d Ahead = (Pos + Heading * Speed * AheadS) / TileM;
 			M.SetFocus(Focus, Ahead);
 			M.TakeEvictions();
 			for (const FOsdsTileJobTicket& Tk : M.TakeRequests(T)) Jobs.Add(TPair<double, FOsdsTileJobTicket>(T + LoadS, Tk));
+			MaxJobs = FMath::Max(MaxJobs, M.NumInFlight());
 			for (int32 j = Jobs.Num() - 1; j >= 0; --j)
 			{
 				if (Jobs[j].Key > T) continue;
@@ -451,8 +462,10 @@ bool FOsdsHighwayLookAheadTest::RunTest(const FString& Parameters)
 			}
 			Last = Here;
 		}
-		AddInfo(FString::Printf(TEXT("load %.0f s, heading (%.2f, %.2f): worst %.1f s ready before the car"), LoadS, Heading.X, Heading.Y, Worst));
-		TestTrue(FString::Printf(TEXT("ready 4 s ahead at 130 km/h, %.0f s loads, heading (%.2f, %.2f)"), LoadS, Heading.X, Heading.Y), Worst >= 4.0 - 2.0 * Dt);
+		const FString What = FString::Printf(TEXT("%.0f km/h, %.0f s loads, heading (%.2f, %.2f)"), Case.Kmh, LoadS, Heading.X, Heading.Y);
+		AddInfo(FString::Printf(TEXT("%s: worst %.1f s ready before the car, at most %d jobs"), *What, Worst, MaxJobs));
+		TestTrue(FString::Printf(TEXT("ready %.0f s ahead at %s"), Case.MinReadyS, *What), Worst >= Case.MinReadyS - 2.0 * Dt);
+		TestTrue(FString::Printf(TEXT("jobs bounded at %s"), *What), MaxJobs <= M.MaxJobs());
 	}
 	return true;
 }

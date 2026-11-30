@@ -113,7 +113,8 @@ void AOsdsWorldStreamer::StartAt(double LonDeg, double LatDeg, const FString& In
 	Title = InTitle;
 	Manager.RingRadius = RingRadius;
 	Manager.MaxInFlight = FMath::Max(1, MaxConcurrentBuilds);
-	if (Atlas.IsValid()) Atlas->SetMaxConcurrent(Manager.MaxInFlight);
+	// The helper runs as many tiles at once as the manager may start (the road ahead's extra slot too).
+	if (Atlas.IsValid()) Atlas->SetMaxConcurrent(Manager.MaxJobs());
 	Manager.Reset();
 	TilesFailed = 0;
 	// Cars of the last place drive on its roads: they go with it.
@@ -138,7 +139,7 @@ void AOsdsWorldStreamer::SetStartBoost(bool bOn)
 	const int32 Builds = bOn ? FMath::Max(MaxConcurrentBuilds, StartConcurrentBuilds) : FMath::Max(1, MaxConcurrentBuilds);
 	if (Manager.MaxInFlight == Builds) return;
 	Manager.MaxInFlight = Builds;
-	if (Atlas.IsValid()) Atlas->SetMaxConcurrent(Builds);
+	if (Atlas.IsValid()) Atlas->SetMaxConcurrent(Manager.MaxJobs());
 }
 
 void AOsdsWorldStreamer::SetFocus(const FVector& WorldCm, const FVector& VelocityCmPerSecond)
@@ -694,8 +695,8 @@ void AOsdsWorldStreamer::TickStreaming(float DeltaSeconds)
 
 	const FVector2d FocusTile = Frame.WorldCmToTileCoord(FVector2d(Focus.X, Focus.Y));
 	// Where the car will be when a tile asked for now is ready with 4 s to spare, after waiting
-	// for one load slot (2 x load + 4 s; at least 5 s, as before). The tile manager caps it at
-	// one tile past the ring.
+	// for one load slot (2 x load + 4 s; at least 5 s, as before). The tile manager follows the
+	// line out to MaxRouteReach tiles, so the faster the car, the farther ahead tiles start.
 	const double AheadS = FMath::Max(5.0, 2.0 * LoadSecondsMean + LookAheadMarginSeconds);
 	const FVector2d Ahead = Frame.WorldCmToTileCoord(FVector2d(Focus.X + Velocity.X * AheadS, Focus.Y + Velocity.Y * AheadS));
 	Manager.SetFocus(FocusTile, Ahead);
