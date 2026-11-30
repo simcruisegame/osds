@@ -854,6 +854,11 @@ void AOsdsPreflight::DriveTick(AOsdsPlayerController* Player, float DeltaSeconds
 	const FCursor Here = FindCursor(Car, Forward);
 	if (Here.IsValid())
 	{
+		if (Lines[Here.Line].Ribbon != FollowedRibbon && Lines[Here.Line].Ribbon)
+		{
+			UE_LOG(LogOsdsPreflight, Display, TEXT("ROBOT line '%s' (%s%s) at %.0f m"), *Lines[Here.Line].Ribbon->Name, *Lines[Here.Line].Class,
+				Lines[Here.Line].Ribbon->bPit ? TEXT(", pit") : TEXT(""), PathM);
+		}
 		FollowedRibbon = Lines[Here.Line].Ribbon;
 		bFollowingTrack = FollowedRibbon && FollowedRibbon->bTrack && !FollowedRibbon->bPit;
 	}
@@ -875,7 +880,10 @@ void AOsdsPreflight::DriveTick(AOsdsPlayerController* Player, float DeltaSeconds
 	const FLine& Line = Lines[Look.Line];
 	// The rightmost travel lane as the traffic drives it: inside any parking lane, along the station's R.
 	const int32 Station = Look.Dir > 0 ? Look.Seg : Look.Seg + 1;
-	const double LaneM = OsdsTrafficModel::LaneOffsetM(*Line.Ribbon, Station, Look.Dir);
+	// On a race track the racing surface's middle: "the right lane" there is a side picked by the
+	// direction its ribbon was drawn in, and it swapped sides (3-6 m) where the line passed from one
+	// ribbon to the next (Indianapolis: a 0.8 stick jump on the straight at 130 km/h).
+	const double LaneM = Line.Ribbon->bTrack ? 0.0 : OsdsTrafficModel::LaneOffsetM(*Line.Ribbon, Station, Look.Dir);
 	const FVector2d Target = PointAt(Look) + Line.Ribbon->St[Station].R * LaneM * 100.0;
 	const FVector2d ToTarget = Target - Car;
 	const double Alpha = FMath::Atan2(Forward.X * ToTarget.Y - Forward.Y * ToTarget.X, FVector2d::DotProduct(Forward, ToTarget));
