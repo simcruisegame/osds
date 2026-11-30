@@ -1023,6 +1023,7 @@
     {"quantity": "rpm", "centre_m": [-0.36532, 0.82653, -0.42737], "normal": [0, 0.125, 0.99216], "radius_m": 0.057, "offset_m": 0.002, "min": 0, "max": 8000, "start_deg": -131, "sweep_deg": 260, "major_step": 1000, "minor_per_major": 1, "label_divisor": 1000, "red_from": 7500, "caption": "x1000 r/min"}
    ],
    "role_areas": [
+    {"note": "cabin trim on the dash and console (the Chrome_Clean22 parts inside the cabin; the exhaust tips at the tail are outside the box)", "material": "Chrome_Clean22", "role": "trim_gloss", "box": [[-1.5, -1.0, 0.0], [1.6, 1.0, 1.4]]},
     {"note": "left tail-lamp inner emitter and its attached diffuser, beneath the clear lens", "material": "Glass_Clear", "role": "lamp_rear", "box": [[-2.151, -0.750, 0.735], [-1.868, -0.475, 0.791]]},
     {"note": "right tail-lamp inner emitter and its attached diffuser, beneath the clear lens", "material": "Glass_Clear", "role": "lamp_rear", "box": [[-2.151, 0.475, 0.735], [-1.868, 0.750, 0.791]]}
    ],
@@ -1054,15 +1055,21 @@
     "Leather_Uph3_Red": "leather",
     "Leather_Uph3_Black": "leather",
     "07_-_Default3243": "interior_plastic",
-    "07_-_Default": "authored",
+    "07_-_Default": "lamp_rear",
     "04_-_Default": "plate",
-    "05_-_Default": "authored",
-    "07_-_Default222": "authored",
+    "05_-_Default": "interior_plastic",
+    "07_-_Default222": "interior_plastic",
     "07_-_Default34342": "gauge",
     "07_-_Default34341": "gauge",
     "07_-_Default343412": "gauge",
     "07_-_D1": "gauge",
     "07_-_Default3434": "gauge"
+   },
+   "interior_note": "The model's cabin has no colours of its own (every material is plain white), so the game painted it light grey and white (the Owner's drive, 2026-11-29). The tints give the standard 992 Carrera S interior: black leather (wheel, seats, door cards, headlining and pillars; the model's red leather parts too), black grained plastic (dash, the 07_-_Default222 dash-top face of the Sport Chrono clock and the cowl strip; 05_-_Default, the steering-wheel hub around the removed crest; all formerly white). The 07_-_Default rear strip is the full-width tail-lamp bar (it was white; now a red lamp lens that lights with the tail lamps), and the cabin part of Chrome_Clean22 (trim on the dash and console) is gloss black trim by a role area, as the standard interior (estimate); the same material at the tail stays chrome (the exhaust tips), and dark glass faces for the two side displays of the cluster, which show black backgrounds around their gauges in the real car. The black values are estimates (albedo about 0.02-0.04).",
+   "tints": {
+    "leather": "#222223",
+    "interior_plastic": "#1d1d1e",
+    "gauge": "#111113"
    },
    "badges": [
     "porsche",
