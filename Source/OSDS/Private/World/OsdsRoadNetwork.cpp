@@ -16,6 +16,7 @@ namespace
 	constexpr double JoinDeckLevelM = 1.0;    // a road off a bridge joins a deck only this close in height (a ramp deck 2.7 m over I-285 at Doraville tilted the motorway's edge up to it)
 	constexpr double SigmaM = 16.0;           // profile fit (road-grade.mjs SIGMA)
 	constexpr double TukeyScale = 3.5;
+	constexpr double SharedFadeM = 60.0;      // a bank's rise eases out toward a shared carriageway over this (estimate)
 	constexpr double RiseSigmaM = 6.0;        // smooths the elevation model's noise out of a bank's rise (estimate)
 	constexpr double TrackSigmaM = 40.0;      // profile fit on a race track (estimate)
 	constexpr double FilletMaxM = 1.0;        // largest plan offset from a mapped vertex on gentle bends (edge-authority)
@@ -1192,6 +1193,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 			if (Ribbon.bTrack && !Ribbon.bPit && bTrackFrame)
 			{
 				TArray<double> Rise; Rise.SetNumZeroed(Count + 1);
+				TArray<uint8> Shared; Shared.Init(0, Count + 1);
 				for (int32 k = 0; k <= Count; ++k)
 				{
 					const FOsdsRibbonStation& St = Ribbon.St[k];
@@ -1206,6 +1208,28 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 					}
 					const double Margin = OsdsRoadSection::RuralShoulderDropM + SeamClearM;
 					Rise[k] = FMath::Clamp(Clears + Margin - St.Z, 0.0, Half + Margin);
+					// Where another mapped road shares this carriageway (its centre line on it: a warm-up
+					// lane under a road course, an oval under its infield course), the junction makes the
+					// two one surface at that road's height: no rise there, eased back over 60 m. Raised,
+					// the Indianapolis road course stood 0.56 m over the warm-up lane and dropped in one step.
+					for (const FOsdsRoadRow& Other : Tile.Roads)
+					{
+						if (Shared[k] || (Other.Name == Ribbon.Name && Other.Class == Ribbon.Class)) continue;
+						for (int32 q = 0; q + 1 < Other.Points.Num() && !Shared[k]; ++q)
+						{
+							const FVector2d A = Other.Points[q] * Side, B = Other.Points[q + 1] * Side;
+							Shared[k] = FVector2d::Distance(St.C, FMath::ClosestPointOnSegment2D(St.C, A, B)) < St.HalfW ? 1 : 0;
+						}
+					}
+				}
+				for (int32 k = 0; k <= Count; ++k)
+				{
+					double Keep = 1.0;
+					for (int32 j = 0; j <= Count; ++j)
+					{
+						if (Shared[j]) Keep = FMath::Min(Keep, Smooth01(FMath::Abs(S[k] - S[j]) / SharedFadeM));
+					}
+					Rise[k] *= Keep;
 				}
 				// Smoothed round a lap's join as the profile is.
 				TArray<double> RiseS = S, RiseZ = Rise;
@@ -1600,8 +1624,17 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 					FOsdsRoadHit Hit;
 					// A projection without a face can still support the sides of a parallel
 					// overlap. The centre needs an emitted face before it shifts the section.
+					// A race track's racing surface is laid first and keeps its shape: what joins it (an
+					// apron, a pit lane, an access road, a junction's pad) meets it, not it them. Pulled to
+					// an access road's height, the banking's top edge at Las Vegas fell 3 m in 30 m.
+					auto Yields = [&](const FOsdsRoadHit& Candidate)
+					{
+						if (!Ribbon.bTrack || Ribbon.bPit) return false;
+						return !Ribbons.IsValidIndex(Candidate.Ribbon) || !Ribbons[Candidate.Ribbon].bTrack || Ribbons[Candidate.Ribbon].bPit;
+					};
 					auto HeightAt = [&](const FOsdsRoadHit& Candidate)
 					{
+						if (Yields(Candidate)) return TOptional<double>();
 						const TOptional<double> Height = JoinHeight(P, Candidate);
 						if (!Height.IsSet() && c != 2 && IsParallel(Candidate)) return TOptional<double>(Candidate.Height);
 						return Height;
@@ -1613,7 +1646,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 						bAny = true;
 					}
 					else if (FindCarriagewayAtHeight(P, Hit, r, JoinEdgeMarginM, MIN_int32, St.Column(c), JoinLevelM, DeckLimit,
-						[&](const FOsdsRoadHit& Candidate) { return TOptional<double>(JoinHeight(P, Candidate, JoinEdgeMarginM).Get(Candidate.Height)); }))
+						[&](const FOsdsRoadHit& Candidate) { return Yields(Candidate) ? TOptional<double>() : TOptional<double>(JoinHeight(P, Candidate, JoinEdgeMarginM).Get(Candidate.Height)); }))
 					{
 						// Just outside the other carriageway: never above its edge, so this
 						// ribbon's quads cannot stand proud of the road it runs into.

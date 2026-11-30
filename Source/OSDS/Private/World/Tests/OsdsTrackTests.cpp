@@ -399,6 +399,7 @@ bool FOsdsTrackSmoothTest::RunTest(const FString&)
 		{
 			double WorstWave = 0.0;
 			FString WaveAt;
+			int32 WaveTile = INDEX_NONE, WaveRibbon = INDEX_NONE, WaveK = INDEX_NONE;
 			for (int32 t = 0; t < Tiles.Num(); ++t)
 			{
 				const FOsdsRoadNetwork& Roads = Tiles[t].Build->Roads;
@@ -445,6 +446,7 @@ bool FOsdsTrackSmoothTest::RunTest(const FString&)
 							if (Wave > WorstWave)
 							{
 								WorstWave = Wave;
+								WaveTile = t; WaveRibbon = r; WaveK = k;
 								WaveAt = FString::Printf(TEXT("'%s' %s at %.0f m, tile %s"), *Rb.Name, EdgeLine == 0 ? TEXT("left edge") : EdgeLine == 1 ? TEXT("centre") : TEXT("right edge"), S, *OsdsTileName(TileIds[t]));
 							}
 						}
@@ -452,6 +454,21 @@ bool FOsdsTrackSmoothTest::RunTest(const FString&)
 				}
 			}
 			AddInfo(FString::Printf(TEXT("TRACK WAVE %s: worst %.3f m off a 120 m quadratic fit, %s"), *T.Id, WorstWave, *WaveAt));
+			if (WaveTile != INDEX_NONE && !FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_WAVE_DUMP")).IsEmpty())
+			{
+				// The ribbon round the worst wave, every 4 m: its heights, bank, and the ground under its edges.
+				const FOsdsRibbon& Rb = Tiles[WaveTile].Build->Roads.Ribbons[WaveRibbon];
+				const FOsdsTileBuild& B = *Tiles[WaveTile].Build;
+				double NextS = -1e9;
+				for (int32 k = 0; k < Rb.St.Num(); ++k)
+				{
+					const FOsdsRibbonStation& St = Rb.St[k];
+					if (FMath::Abs(St.S - Rb.St[WaveK].S) > 100.0 || St.S < NextS) continue;
+					NextS = St.S + 4.0;
+					AddInfo(FString::Printf(TEXT("TRACK WAVEDUMP %s s %.0f z %.2f e %.3f hw %.1f HL %.2f HC %.2f HR %.2f groundL %.2f groundR %.2f"), *T.Id, St.S, St.Z, St.E, St.HalfW, St.HL, St.HC, St.HR,
+						B.TerrainHeightAt(St.C - St.R * St.HalfW), B.TerrainHeightAt(St.C + St.R * St.HalfW)));
+				}
+			}
 		}
 
 		// The track can be reached by road: from the start's ribbon, through ribbons that meet (a
