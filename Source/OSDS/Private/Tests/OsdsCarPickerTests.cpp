@@ -64,8 +64,9 @@ bool FOsdsCarPickerDataTest::RunTest(const FString& Parameters)
 	TArray<const FOsdsCarDefinition*> Pointers;
 	for (const FOsdsCarDefinition& Car : Cars) Pointers.Add(&Car);
 
-	// Porsche and Audi join from their own fit tickets; until then the picker holds three.
-	TestEqual(TEXT("data/cars flags the Miata, Corvette and Mini"), OsdsCarPicker::DrivableIdsInPickerOrder(Pointers), Picker());
+	// The Audi joins from its own fit ticket; until then the picker holds four.
+	const TArray<FString> DataPicker = { TEXT("nb2001_lowered"), TEXT("meridian_z"), TEXT("mini15s"), TEXT("porsche992") };
+	TestEqual(TEXT("data/cars flags the Miata, Corvette, Mini and Porsche"), OsdsCarPicker::DrivableIdsInPickerOrder(Pointers), DataPicker);
 	for (const FOsdsCarDefinition& Car : Cars)
 	{
 		if (Car.Id == TEXT("nb1999") || Car.Id == TEXT("camaro87"))

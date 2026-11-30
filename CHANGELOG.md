@@ -4,6 +4,8 @@ The short version of each release, newest first. Every release has full notes in
 
 ## 3.0 (in progress)
 
+**Porsche 911 Carrera S (992) to drive:** pick it in the car menu. It drives like the tested car on the bench: 0-60 mph in 3.13 s (Car and Driver and MotorWeek: 3.0 s), 70-0 mph in 134 ft (136 ft) and 1.07 g on the skidpad (1.06 g). Its tyres now grip like modern summer tyres, the front no longer runs out of grip first, and stability control no longer acts in ordinary corners.
+
 **Motion blur is back:** the gentle 2.x motion blur (`osds.MotionBlur.Scale` now defaults to 1; set it to 0 to turn it off). Car captures still switch it off on purpose.
 
 **Smoother race tracks:** banked track sections no longer jump up where map tiles join (hard jolts at Daytona and Talladega), and a lap no longer has a step where it closes (Bristol).
