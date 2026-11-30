@@ -23,6 +23,7 @@ namespace
 	constexpr double FilletClearance = 1.15;  // a sharp bend gets a radius this many times the ribbon's outer half width
 	constexpr double PinSpanM = 30.0;         // boundary pin fade (and superelevation run-out)
 	constexpr double JoinFadeM = 15.0;        // RoadSurface.gd JOIN_FADE_M
+	constexpr double TrackJoinFadeM = 45.0;   // the same on a race track (estimate)
 	constexpr double JoinProtectM = 10.0;     // joins fade out this close to a pinned boundary end
 	constexpr double JoinStepM = 0.5;         // station spacing where ribbons overlap
 	constexpr double SeamClearM = 0.02;       // a seam section's lowest edge over the shared ground
@@ -1673,19 +1674,22 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 				Ss.SetNum(N);
 				for (int32 i = 0; i < N; ++i) Ss[i] = Ribbon.St[i].S;
 				for (int32 c = 0; c < 5; ++c) { Own[c].SetNum(N); for (int32 i = 0; i < N; ++i) Own[c][i] = Ribbon.St[i].Column(c); }
+				// A race track eases into the surface it shares over longer: a road course meets its oval
+				// a metre apart where the oval is banked, and over 15 m that rolled it (Kansas, Homestead).
+				const double Fade = Ribbon.bTrack ? TrackJoinFadeM : JoinFadeM;
 				int32 Lo = 0;
 				for (int32 i = 0; i < N; ++i)
 				{
 					FOsdsRibbonStation& St = Ribbon.St[i];
 					// The stations within the fade (stations run in S order).
-					while (Lo < N && Ss[Lo] < St.S - JoinFadeM) ++Lo;
+					while (Lo < N && Ss[Lo] < St.S - Fade) ++Lo;
 					// The nearest snapped stations (the strongest weight) give the offsets: means over
 					// every station in reach mixed two junctions' offsets and made more steps
 					// (OSDS.World.RoadSteps: 362 steps over 2 cm against 236).
 					double ColBest[5] = { 0, 0, 0, 0, 0 }, ColWeight[5] = { 0, 0, 0, 0, 0 };
-					for (int32 j = Lo; j < N && Ss[j] <= St.S + JoinFadeM; ++j)
+					for (int32 j = Lo; j < N && Ss[j] <= St.S + Fade; ++j)
 					{
-						const double Wj = Smooth01(1.0 - FMath::Abs(St.S - Ss[j]) / JoinFadeM);
+						const double Wj = Smooth01(1.0 - FMath::Abs(St.S - Ss[j]) / Fade);
 						if (Wj <= 0.0) continue;
 						for (int32 c = 0; c < 5; ++c)
 						{
