@@ -2201,7 +2201,9 @@ void FOsdsRoadNetwork::CollectSeamEnds(TArray<FOsdsSeamEnd>& Out) const
 				const FOsdsRibbonStation& In = End == 0 ? Ribbon.St[k] : Ribbon.St[N - 1 - k];
 				const double D = FMath::Abs(St.S - In.S);
 				if (D < 6.0 && k + 1 < N) continue;
-				if (D > 0.5) { Seam.Grade = (St.Z - In.Z) / D; Seam.bHasGrade = true; }
+				// OSDS_SEAM_GRADE=0: heights only, as before (for A/B drives).
+				static const bool bGrade = FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_SEAM_GRADE")) != TEXT("0");
+				if (D > 0.5 && bGrade) { Seam.Grade = (St.Z - In.Z) / D; Seam.bHasGrade = true; }
 				break;
 			}
 			Out.Add(Seam);
