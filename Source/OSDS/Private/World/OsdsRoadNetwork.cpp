@@ -1494,6 +1494,9 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 	Sorted.Reserve(Ribbons.Num());
 	for (int32 r : Order) Sorted.Add(MoveTemp(Ribbons[r]));
 	Ribbons = MoveTemp(Sorted);
+	// A race track's end on the tile's edge goes on in the next tile: the joins see it reach on 8 m
+	// (Kansas: the road course's end section leaned 4 m across the seam over the oval).
+	OpenEndReachM = 8.0;
 	struct FJoinColumns { TArray<FVector2d> XY[5]; };
 	TMap<int32, FJoinColumns> JoinColumns;
 	auto JoinHeight = [&](const FVector2d& P, const FOsdsRoadHit& Hit, double EdgeReach = 0.0) -> TOptional<double>
@@ -1700,6 +1703,28 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 				// A race track eases into the surface it shares over longer: a road course meets its oval
 				// a metre apart where the oval is banked, and over 15 m that rolled it (Kansas, Homestead).
 				const double Fade = Ribbon.bTrack ? TrackJoinFadeM : JoinFadeM;
+				// A race track's seam end that lies on another racing surface crossing the same seam (a road
+				// course on its oval) takes that surface there too: both tiles see the two ribbons cross the
+				// seam and make the same join. Kept to its own pin, the road course stood 0.7 m proud of the
+				// banked oval at the Kansas seam, and the test car hit the step at 45 mph.
+				auto SharedSeam = [&](bool bStart)
+				{
+					if (!Ribbon.bTrack || Ribbon.bPit || !(bStart ? Ribbon.bStartOnBoundary : Ribbon.bEndOnBoundary)) return false;
+					const FOsdsRibbonStation& E = bStart ? Ribbon.St[0] : Ribbon.St.Last();
+					for (int32 o = 0; o < r; ++o)
+					{
+						const FOsdsRibbon& O = Ribbons[o];
+						if (!O.bTrack || O.bPit || O.St.Num() < 2) continue;
+						for (int32 End = 0; End < 2; ++End)
+						{
+							if (!(End == 0 ? O.bStartOnBoundary : O.bEndOnBoundary)) continue;
+							const FOsdsRibbonStation& OE = End == 0 ? O.St[0] : O.St.Last();
+							if (FVector2d::Distance(OE.C, E.C) <= OE.HalfW + E.HalfW) return true;
+						}
+					}
+					return false;
+				};
+				const bool bSharedStart = SharedSeam(true), bSharedEnd = SharedSeam(false);
 				int32 Lo = 0;
 				for (int32 i = 0; i < N; ++i)
 				{
@@ -1721,8 +1746,8 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 					}
 					// Never move a pinned seam end: the neighbour tile cannot see this junction.
 					double Protect = 1.0;
-					if (Ribbon.bStartOnBoundary) Protect = FMath::Min(Protect, Smooth01((St.S - Ribbon.St[0].S) / JoinProtectM));
-					if (Ribbon.bEndOnBoundary) Protect = FMath::Min(Protect, Smooth01((Ribbon.St.Last().S - St.S) / JoinProtectM));
+					if (Ribbon.bStartOnBoundary && !bSharedStart) Protect = FMath::Min(Protect, Smooth01((St.S - Ribbon.St[0].S) / JoinProtectM));
+					if (Ribbon.bEndOnBoundary && !bSharedEnd) Protect = FMath::Min(Protect, Smooth01((Ribbon.St.Last().S - St.S) / JoinProtectM));
 					// A column out of reach uses the other columns' tapered offsets. Using the
 					// nearest station's mean abruptly changed which columns contributed at Hazard.
 					double WeightedShift = 0.0, TotalWeight = 0.0, MaxWeight = 0.0;
@@ -1759,6 +1784,8 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 		}
 		AddToBins(r);
 	}
+
+	OpenEndReachM = 0.0;
 
 	// Sides that run into another carriageway are cut (junction corners, driveways).
 	for (int32 r = 0; r < Ribbons.Num(); ++r)
@@ -1992,7 +2019,8 @@ bool FOsdsRoadNetwork::FindCarriagewayAtHeight(const FVector2d& P, FOsdsRoadHit&
 		const bool bLast = Seg.Value + 2 == Ribbon.St.Num();
 		// Clamped projections beyond an interior station are covered by the neighbouring segment;
 		// at the chain's own ends the ribbon stops square.
-		const double AlongTolerance = ((bFirst && Hit.T <= 0.0) || (bLast && Hit.T >= 1.0)) ? 0.01 : 1.2;
+		const bool bOpenEnd = Ribbon.bTrack && OpenEndReachM > 0.0 && ((bFirst && Hit.T <= 0.0 && Ribbon.bStartOnBoundary) || (bLast && Hit.T >= 1.0 && Ribbon.bEndOnBoundary));
+		const double AlongTolerance = bOpenEnd ? OpenEndReachM : ((bFirst && Hit.T <= 0.0) || (bLast && Hit.T >= 1.0)) ? 0.01 : 1.2;
 		if (FMath::Abs(Hit.Along) > AlongTolerance) continue;
 		if (FMath::Abs(Hit.Lateral) > Hit.HalfW + Margin) continue;
 		const TOptional<double> Height = HeightAt(Hit);

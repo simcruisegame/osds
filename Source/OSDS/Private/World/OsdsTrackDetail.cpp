@@ -357,6 +357,26 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 					In[e] = Cm(St.C + St.R * (Sign * (St.HalfW + 0.2)), Edge[e] - 0.5);
 					OutP[e] = Cm(St.C + St.R * (Sign * (St.HalfW + 0.8)), Edge[e] - 0.5);
 				}
+				// Inside this tile's square only, as the outside wall: a pit wall's end leaned across the seam
+				// onto the next tile's pit lane at Phoenix.
+				{
+					const FVector2d W0 = FVector2d(In[0] + OutP[0]) * 0.005, W1 = FVector2d(In[1] + OutP[1]) * 0.005;
+					const FVector2d Dw = W1 - W0;
+					double T0 = 0.0, T1 = 1.0;
+					for (int32 Axis = 0; Axis < 2; ++Axis)
+					{
+						const double P0 = Axis == 0 ? W0.X : W0.Y, Dp = Axis == 0 ? Dw.X : Dw.Y;
+						if (FMath::Abs(Dp) < 1e-9) { if (P0 < 0.0 || P0 > X.Side) T1 = -1.0; continue; }
+						double Ta = (0.0 - P0) / Dp, Tb = (X.Side - P0) / Dp;
+						if (Ta > Tb) Swap(Ta, Tb);
+						T0 = FMath::Max(T0, Ta); T1 = FMath::Min(T1, Tb);
+					}
+					if (T1 - T0 < 1e-4) continue;
+					const FVector In0 = FMath::Lerp(In[0], In[1], T0), In1 = FMath::Lerp(In[0], In[1], T1);
+					const FVector Out0 = FMath::Lerp(OutP[0], OutP[1], T0), Out1 = FMath::Lerp(OutP[0], OutP[1], T1);
+					const double E0 = FMath::Lerp(Edge[0], Edge[1], T0), E1 = FMath::Lerp(Edge[0], Edge[1], T1);
+					In[0] = In0; In[1] = In1; OutP[0] = Out0; OutP[1] = Out1; Edge[0] = E0; Edge[1] = E1;
+				}
 				const FVector2d Rn = R.St[i].R * Sign;
 				auto Z = [](FVector P, double Zm) { P.Z = Zm * 100.0; return P; };
 				Face(Concrete, In[0], In[1], Z(In[1], Edge[1] + PitWallTopM), Z(In[0], Edge[0] + PitWallTopM), FVector(-Rn.X, -Rn.Y, 0.0));
