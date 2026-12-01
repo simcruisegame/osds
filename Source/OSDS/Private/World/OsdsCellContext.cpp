@@ -303,6 +303,7 @@ namespace OsdsCellContext
 		Out.TileFacts.Add(Out.Season, 1.0f, FString::Printf(TEXT("month %d"), In.Month));
 		Rules.Infer(Out.TileFacts);
 		Out.GrassDry = OsdsClimate::GrassDry(Out.Koppen, Out.Climate, In.LatDeg, In.Month);
+		Out.Dormant = OsdsClimate::DormantShare(Out.Koppen, Out.Climate, In.LatDeg, In.Month);
 		SpeciesFor(Out.Koppen, Out.Climate, In.LatDeg, In.LonDeg, Out.Species);
 		// The tile's own seed (what the palms always used): a tile id never changes.
 		Out.TileSeed = GetTypeHash(Data.Id);

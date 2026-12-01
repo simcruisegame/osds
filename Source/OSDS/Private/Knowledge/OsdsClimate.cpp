@@ -241,7 +241,14 @@ namespace OsdsClimate
 		return E[M];
 	}
 
-	float DormantShare(float GrassDry)
+	float DormantShare(uint8 C, FName Fallback, double LatDeg, int32 Month)
+	{
+		if (C == 0) C = ClassOfFact(Fallback);
+		// Classes 11 and up: Cw, Cf, D and E (1-3 tropical, 4-7 arid, 8-10 Mediterranean).
+		return C < 11 ? 0.0f : DormantShareOfDry(GrassDry(C, Fallback, LatDeg, Month));
+	}
+
+	float DormantShareOfDry(float GrassDry)
 	{
 		return FMath::Clamp((GrassDry - 0.25f) * 2.5f, 0.0f, 1.0f);
 	}

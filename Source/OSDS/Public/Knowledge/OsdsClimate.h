@@ -66,11 +66,15 @@ namespace OsdsClimate
 	OSDS_API float GrassDry(uint8 Class, FName ClimateFallback, double LatDeg, int32 Month);
 
 	/**
-	 * Share of the grass colour that is dormant straw for a GrassDry value: none up to 0.15
-	 * (growing grass, so a warm spring lawn stays green), all from 0.65. The ground and landscape
-	 * shaders use the same line (OsdsWorldResources, OsdsRegionalTerrain).
+	 * Share of the grass colour that is dormant straw in a cold winter, 0..1: GrassDry above 0.25,
+	 * all from 0.65, for the humid temperate and continental classes (C without s, D, E). 0 for the
+	 * tropics and for dry seasons (A, B, Cs): there the aerial photograph already shows the dry
+	 * grass, and the green left in it is irrigated or evergreen.
 	 */
-	OSDS_API float DormantShare(float GrassDry);
+	OSDS_API float DormantShare(uint8 Class, FName ClimateFallback, double LatDeg, int32 Month);
+
+	/** The same line from a GrassDry value, for the -OsdsGrassDry override. */
+	OSDS_API float DormantShareOfDry(float GrassDry);
 
 	/**
 	 * Multiplier on the green grass class colour for a dormant share. At 1 it gives straw of

@@ -269,10 +269,14 @@ bool FOsdsClimateTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Cfa November dry-ish"), OsdsClimate::GrassDry(Cfa, NAME_None, 35.5, 11) > 0.3f);
 	TestTrue(TEXT("Am November green"), OsdsClimate::GrassDry(2, NAME_None, 25.8, 11) < 0.15f);
 	TestTrue(TEXT("Cfa south in November is spring"), OsdsClimate::GrassDry(Cfa, NAME_None, -33.9, 11) < 0.2f);
-	// Dormant grass: a growing lawn stays green, a winter lawn is nearly all straw, a desert all straw.
-	TestEqual(TEXT("growing grass is not dormant"), OsdsClimate::DormantShare(0.08f), 0.0f);
-	TestTrue(TEXT("a continental winter lawn is mostly straw"), OsdsClimate::DormantShare(0.6f) > 0.8f);
-	TestEqual(TEXT("desert grass is straw"), OsdsClimate::DormantShare(0.85f), 1.0f);
+	// Winter dormancy: a cold-winter lawn turns straw, a summer one does not; a dry season does not
+	// count (the aerial photograph already carries it, and the green left in it is evergreen).
+	const uint8 Dfa = OsdsClimate::KoppenFromCode(TEXT("Dfa"));
+	TestTrue(TEXT("a continental winter lawn is mostly straw"), OsdsClimate::DormantShare(Dfa, NAME_None, 41.0, 2) > 0.8f);
+	TestEqual(TEXT("and green in July"), OsdsClimate::DormantShare(Dfa, NAME_None, 41.0, 7), 0.0f);
+	TestEqual(TEXT("south of the equator July is winter"), OsdsClimate::DormantShare(Dfa, NAME_None, -41.0, 8), OsdsClimate::DormantShare(Dfa, NAME_None, 41.0, 2));
+	TestEqual(TEXT("a Mediterranean dry summer is not dormancy"), OsdsClimate::DormantShare(OsdsClimate::KoppenFromCode(TEXT("Csb")), NAME_None, 36.4, 7), 0.0f);
+	TestEqual(TEXT("nor is a desert"), OsdsClimate::DormantShare(OsdsClimate::KoppenFromCode(TEXT("BWh")), NAME_None, 33.4, 1), 0.0f);
 	TestTrue(TEXT("no dormancy leaves the class colour"), OsdsClimate::DormantGrassTint(0.0f).Equals(FLinearColor::White));
 	const FLinearColor Green = OsdsScan::GroundClassColour(OsdsScan::EClass::GrassShort);
 	const FLinearColor Straw = OsdsClimate::DormantGrassTint(1.0f) * Green;
