@@ -1,0 +1,1050 @@
+{
+ "version": 1,
+ "about": "Material knowledge (GLOSSARY.md, ADR 0008): how light meets each real surface, how it changes and where its patina goes. Format: docs/materials.md. Check: python lab/surface-graph/check-materials.py",
+ "sources": {
+  "physicallybased": {
+   "url": "https://github.com/AntonPalmqvist/physically-based-api",
+   "title": "physicallybased.info database, CC0 (its roughness values are the author's choices)"
+  },
+  "lbnl-concrete": {
+   "url": "https://digital.library.unt.edu/ark:/67531/metadc737346/m2/1/high_res_d/820773.pdf",
+   "title": "LBNL: solar reflectance of concretes"
+  },
+  "lbnl-pavement": {
+   "url": "https://eta-publications.lbl.gov/sites/default/files/lbnl-49283.pdf",
+   "title": "LBNL-49283: asphalt, chip seal and field concrete albedo"
+  },
+  "wiki-albedo": {
+   "url": "https://en.wikipedia.org/wiki/Albedo",
+   "title": "Albedo table (Pon 1999, Markvart and Castaner)"
+  },
+  "oke-albedo": {
+   "url": "https://sk.sagepub.com/ency/edvol/embed/globalwarming/chpt/albedo",
+   "title": "Oke/Ahrens albedo table"
+  },
+  "psu-sand": {
+   "url": "https://www.e-education.psu.edu/earth103/node/1002",
+   "title": "Penn State: albedo of sand"
+  },
+  "wet-jensen": {
+   "url": "https://groups.csail.mit.edu/graphics/pubs/wet_materials_egwr99.pdf",
+   "title": "Jensen et al. 1999: why wet materials darken"
+  },
+  "fhwa-marking": {
+   "url": "https://www.fhwa.dot.gov/publications/research/safety/07059/06.cfm",
+   "title": "FHWA recommended minimum pavement marking retroreflectivity"
+  },
+  "txdot-beads": {
+   "url": "https://www.txdot.gov/manuals/trf/pmh/material_selection/glass_beads-i1021584.html",
+   "title": "TxDOT: glass bead refractive index"
+  },
+  "vitro-glass": {
+   "url": "https://www.vitroglazings.com/media/uzyjpjz0/vitro-architrectural-glass-products-complete-list-9-26-18.pdf",
+   "title": "Vitro: outdoor visible reflectance and transmittance of tinted units"
+  },
+  "coolca-roof": {
+   "url": "https://coolcalifornia.arb.ca.gov/roof-product-comparison",
+   "title": "CoolCalifornia: roof product solar reflectance"
+  },
+  "cec-walls": {
+   "url": "https://www.energy.ca.gov/sites/default/files/2021-06/CEC-500-2019-040-APJ.pdf",
+   "title": "CEC wall material soiling study (behaviour only; values not extracted)"
+  },
+  "leaf-optics": {
+   "url": "https://sites.bu.edu/cliveg/files/2023/10/leaf-optics-jacquemoud-ustin.pdf",
+   "title": "Jacquemoud and Ustin: leaf optical properties (shape only)"
+  },
+  "astm-d4956-vendor": {
+   "url": "docs/research/materials/optics.md",
+   "title": "ASTM D4956 Type XI white minimum as read on a vendor page, not checked against ASTM"
+  }
+ },
+ "water_film": {
+  "ior": {"value": 1.333, "source": "physicallybased"},
+  "f0": {"value": 0.02, "source": "(derived) from ior"},
+  "roughness": {"value": 0.05, "source": "(estimate)"}
+ },
+ "dust": {
+  "albedo_linear": {"value": [0.3, 0.25, 0.18], "source": "(estimate)"},
+  "roughness": {"value": 1.0, "source": "(estimate)"}
+ },
+ "patina": {
+  "edge_chips": {
+   "where": "edge_convex",
+   "driver": "age",
+   "mask": {
+    "width_m": {"value": 0.015, "source": "(estimate)"},
+    "coverage": {"value": 0.35, "source": "(estimate)"}
+   },
+   "effect": {
+    "albedo_scale": {"value": 1.2, "source": "(estimate)"},
+    "roughness_add": {"value": 0.1, "source": "(estimate)"}
+   },
+   "why": "Exposed corners and kerb noses knock off and show fresh material."
+  },
+  "edge_crumble": {
+   "where": "edge_convex",
+   "driver": "age",
+   "mask": {
+    "width_m": {"value": 0.12, "source": "(estimate)"},
+    "coverage": {"value": 0.5, "source": "(estimate)"}
+   },
+   "effect": {
+    "break_m": {"value": 0.04, "source": "(estimate)"},
+    "albedo_scale": {"value": 1.1, "source": "(estimate)"}
+   },
+   "why": "Unsupported pavement edges ravel into an irregular break."
+  },
+  "crevice_dirt": {
+   "where": "crevice",
+   "driver": "age",
+   "mask": {
+    "width_m": {"value": 0.03, "source": "(estimate)"},
+    "cavity_min": {"value": 0.5, "source": "(estimate)"}
+   },
+   "effect": {
+    "albedo_scale": {"value": 0.6, "source": "(estimate)"},
+    "roughness_add": {"value": 0.15, "source": "(estimate)"}
+   },
+   "why": "Joints, cracks and inside corners keep dirt rain does not wash out."
+  },
+  "rain_streaks": {
+   "where": "under_overhang",
+   "driver": "rain",
+   "mask": {
+    "length_m": {"value": 1.2, "source": "(estimate)"},
+    "width_m": {"value": 0.08, "source": "(estimate)"},
+    "coverage": {"value": 0.3, "source": "(estimate)"}
+   },
+   "effect": {"albedo_scale": {"value": 0.8, "source": "(estimate)"}},
+   "why": "Water off sills, ledges and roof edges carries dust down the wall below."
+  },
+  "sun_fade": {
+   "where": "sun_facing",
+   "driver": "sun",
+   "mask": {"facing_min": {"value": 0.3, "source": "(estimate)"}},
+   "effect": {
+    "desaturate": {"value": 0.2, "source": "(estimate)"},
+    "albedo_scale": {"value": 1.08, "source": "(estimate)"},
+    "roughness_add": {"value": 0.05, "source": "(estimate)"}
+   },
+   "why": "Faces toward the sun (south and up) fade and chalk first."
+  },
+  "wheel_polish": {
+   "where": "wheel_path",
+   "driver": "traffic",
+   "mask": {
+    "offset_m": {"value": 0.9, "source": "(estimate)"},
+    "width_m": {"value": 0.7, "source": "(estimate)"}
+   },
+   "effect": {
+    "albedo_scale": {"value": 1.1, "source": "(estimate)"},
+    "roughness_add": {"value": -0.1, "source": "(estimate)"}
+   },
+   "why": "Tyres polish a band each side of the lane centre."
+  },
+  "lane_oil": {
+   "where": "lane_centre",
+   "driver": "traffic",
+   "mask": {
+    "width_m": {"value": 0.5, "source": "(estimate)"},
+    "coverage": {"value": 0.4, "source": "(estimate)"}
+   },
+   "effect": {
+    "albedo_scale": {"value": 0.8, "source": "(estimate)"},
+    "roughness_add": {"value": -0.15, "source": "(estimate)"}
+   },
+   "why": "Engine drips darken the lane centre, most where cars stop."
+  },
+  "ground_grime": {
+   "where": "ground_contact",
+   "driver": "rain",
+   "mask": {"height_m": {"value": 0.35, "source": "(estimate)"}},
+   "effect": {
+    "albedo_scale": {"value": 0.75, "source": "(estimate)"},
+    "roughness_add": {"value": 0.1, "source": "(estimate)"},
+    "dust_amount": {"value": 0.5, "source": "(estimate)"}
+   },
+   "why": "Splash and soil creep up the foot of walls, posts and kerbs."
+  },
+  "settled_dust": {
+   "where": "horizontal_up",
+   "driver": "age",
+   "mask": {"facing_min": {"value": 0.8, "source": "(estimate)"}},
+   "effect": {"dust_amount": {"value": 0.3, "source": "(estimate)"}},
+   "why": "Dust settles on up-facing surfaces that traffic and rain do not sweep."
+  },
+  "puddle": {
+   "where": "low_spot",
+   "driver": "rain",
+   "mask": {"depth_m": {"value": 0.005, "source": "(estimate)"}},
+   "effect": {
+    "albedo_scale": {"value": 0.6, "source": "(estimate)"},
+    "roughness_to": {"value": 0.02, "source": "(estimate)"}
+   },
+   "why": "Ruts, gutters and dips hold standing water."
+  },
+  "moss_damp": {
+   "where": "shaded",
+   "driver": "climate:humid",
+   "mask": {
+    "height_m": {"value": 0.5, "source": "(estimate)"},
+    "coverage": {"value": 0.25, "source": "(estimate)"}
+   },
+   "effect": {
+    "albedo_scale": {"value": 0.7, "source": "(estimate)"},
+    "green_tint": {"value": 0.4, "source": "(estimate)"}
+   },
+   "why": "Shaded damp faces and joints grow moss and lichen."
+  },
+  "rust_bleed": {
+   "where": "under_overhang",
+   "driver": "rain",
+   "mask": {
+    "length_m": {"value": 0.4, "source": "(estimate)"},
+    "width_m": {"value": 0.04, "source": "(estimate)"},
+    "coverage": {"value": 0.15, "source": "(estimate)"}
+   },
+   "effect": {"rust_amount": {"value": 0.6, "source": "(estimate)"}},
+   "why": "Water leaves rust runs below bolts, flashing and bare steel."
+  },
+  "wear:algae_streaks": {
+   "where": "under_overhang",
+   "driver": "climate:tropical",
+   "mask": {
+    "length_m": {"value": 1.5, "source": "(estimate)"},
+    "width_m": {"value": 0.1, "source": "(estimate)"},
+    "coverage": {"value": 0.35, "source": "(estimate)"}
+   },
+   "effect": {"albedo_scale": {"value": 0.55, "source": "(estimate)"}},
+   "why": "Black algae streaks under sills and roof edges in humid heat."
+  },
+  "wear:salt_bloom": {
+   "where": "sun_facing",
+   "driver": "near:sea",
+   "mask": {
+    "distance_to_sea_m": {"value": 400, "source": "(estimate)"},
+    "coverage": {"value": 0.3, "source": "(estimate)"}
+   },
+   "effect": {
+    "albedo_scale": {"value": 1.15, "source": "(estimate)"},
+    "desaturate": {"value": 0.25, "source": "(estimate)"},
+    "roughness_add": {"value": 0.1, "source": "(estimate)"}
+   },
+   "why": "Salt air chalks paint a few hundred metres from the sea."
+  }
+ },
+ "materials": {
+  "surface:asphalt_fresh": {
+   "name": "Asphalt, fresh",
+   "class": "asphalt",
+   "albedo_linear": {"value": [0.043, 0.041, 0.04], "source": "physicallybased; lbnl-pavement"},
+   "albedo_srgb": {"value": [58, 57, 56], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.6, "source": "physicallybased"},
+   "f0": {"value": 0.053, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.5, "source": "physicallybased"},
+   "library": ["ambientcg:Asphalt025C", "polyhaven:asphalt_01", "carla:Static/GenericMaterials/Roads/MI_Road_Asphalt_A"],
+   "wet": {
+    "albedo_scale": {"value": 0.55, "source": "(estimate) porous mineral rule 0.5-0.6; wet-jensen"},
+    "roughness": {"value": 0.1, "source": "(estimate)"}
+   },
+   "aged": {
+    "albedo_linear": {"value": [0.12, 0.116, 0.11], "source": "lbnl-pavement; (derived) warm-grey tint of a broadband value"},
+    "roughness": {"value": 0.7, "source": "(estimate)"}
+   },
+   "dusty": {"amount": {"value": 0.4, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["edge_crumble", "crevice_dirt", "wheel_polish", "lane_oil", "puddle"]
+  },
+  "surface:asphalt_mid": {
+   "name": "Asphalt, 3-8 years",
+   "class": "asphalt",
+   "albedo_linear": {"value": [0.073, 0.071, 0.069], "source": "(estimate) between fresh and aged"},
+   "albedo_srgb": {"value": [76, 75, 74], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.6, "source": "physicallybased"},
+   "f0": {"value": 0.053, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.6, "source": "(estimate)"},
+   "library": ["ambientcg:Asphalt026B", "polyhaven:asphalt_02", "carla:Static/GenericMaterials/Roads/MI_Road_Asphalt_B"],
+   "wet": {
+    "albedo_scale": {"value": 0.55, "source": "(estimate) porous mineral rule 0.5-0.6; wet-jensen"},
+    "roughness": {"value": 0.1, "source": "(estimate)"}
+   },
+   "aged": {
+    "albedo_linear": {"value": [0.12, 0.116, 0.11], "source": "lbnl-pavement; (derived) warm-grey tint of a broadband value"},
+    "roughness": {"value": 0.7, "source": "(estimate)"}
+   },
+   "dusty": {"amount": {"value": 0.4, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["edge_crumble", "crevice_dirt", "wheel_polish", "lane_oil", "puddle"]
+  },
+  "surface:asphalt_aged": {
+   "name": "Asphalt, aged",
+   "class": "asphalt",
+   "albedo_linear": {"value": [0.122, 0.118, 0.108], "source": "lbnl-pavement; (derived) warm-grey tint of a broadband value"},
+   "albedo_srgb": {"value": [98, 96, 92], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.6, "source": "physicallybased"},
+   "f0": {"value": 0.053, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.7, "source": "(estimate)"},
+   "library": ["ambientcg:Asphalt012", "polyhaven:asphalt_03", "carla:Static/GenericMaterials/Roads/MI_Road_Rural_A"],
+   "wet": {
+    "albedo_scale": {"value": 0.55, "source": "(estimate) porous mineral rule 0.5-0.6; wet-jensen"},
+    "roughness": {"value": 0.1, "source": "(estimate)"}
+   },
+   "aged": {
+    "albedo_scale": {"value": 0.95, "source": "(estimate)"},
+    "roughness": {"value": 0.75, "source": "(estimate)"}
+   },
+   "dusty": {"amount": {"value": 0.4, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["edge_crumble", "crevice_dirt", "wheel_polish", "lane_oil", "puddle", "settled_dust"]
+  },
+  "surface:asphalt_patched": {
+   "name": "Asphalt, patched and crack-sealed",
+   "class": "asphalt",
+   "albedo_linear": {"value": [0.1, 0.096, 0.09], "source": "(estimate) aged surface with darker fresh patches"},
+   "albedo_srgb": {"value": [89, 87, 85], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.6, "source": "physicallybased"},
+   "f0": {"value": 0.053, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.65, "source": "(estimate)"},
+   "patch": {
+    "albedo_linear": {"value": [0.043, 0.041, 0.04], "source": "physicallybased; lbnl-pavement"},
+    "roughness": {"value": 0.5, "source": "(estimate)"}
+   },
+   "library": ["ambientcg:Asphalt012", "polyhaven:asphalt_04"],
+   "wet": {
+    "albedo_scale": {"value": 0.55, "source": "(estimate) porous mineral rule 0.5-0.6; wet-jensen"},
+    "roughness": {"value": 0.1, "source": "(estimate)"}
+   },
+   "aged": {
+    "albedo_scale": {"value": 1.05, "source": "(estimate)"},
+    "roughness": {"value": 0.7, "source": "(estimate)"}
+   },
+   "dusty": {"amount": {"value": 0.4, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["edge_crumble", "crevice_dirt", "wheel_polish", "lane_oil", "puddle"]
+  },
+  "surface:asphalt_crack_seal": {
+   "name": "Asphalt crack sealant",
+   "class": "asphalt",
+   "albedo_linear": {"value": [0.025, 0.025, 0.025], "source": "(estimate)"},
+   "albedo_srgb": {"value": [44, 44, 44], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.6, "source": "(estimate)"},
+   "f0": {"value": 0.053, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.3, "source": "(estimate)"},
+   "library": [],
+   "wet": {
+    "albedo_scale": {"value": 0.8, "source": "(estimate)"},
+    "roughness": {"value": 0.08, "source": "(estimate)"}
+   },
+   "aged": {
+    "albedo_scale": {"value": 1.6, "source": "(estimate)"},
+    "roughness": {"value": 0.5, "source": "(estimate)"}
+   },
+   "dusty": {"amount": {"value": 0.3, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["wheel_polish", "settled_dust"]
+  },
+  "surface:chip_seal": {
+   "name": "Chip seal",
+   "class": "asphalt",
+   "albedo_linear": {"value": [0.14, 0.13, 0.115], "source": "lbnl-pavement; (derived) warm-grey tint of a broadband value"},
+   "albedo_srgb": {"value": [105, 101, 95], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.5, "source": "(estimate)"},
+   "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.9, "source": "(estimate)"},
+   "aggregate_m": {"value": 0.01, "source": "lbnl-pavement"},
+   "new": {"albedo_linear": {"value": [0.2, 0.186, 0.165], "source": "lbnl-pavement"}},
+   "library": ["polyhaven:asphalt_05", "ambientcg:Gravel001"],
+   "wet": {
+    "albedo_scale": {"value": 0.6, "source": "(estimate)"},
+    "roughness": {"value": 0.15, "source": "(estimate)"}
+   },
+   "aged": {
+    "albedo_linear": {"value": [0.12, 0.113, 0.1], "source": "lbnl-pavement; (derived) warm-grey tint of a broadband value"},
+    "roughness": {"value": 0.85, "source": "(estimate)"}
+   },
+   "dusty": {"amount": {"value": 0.4, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["edge_crumble", "crevice_dirt", "wheel_polish", "lane_oil", "puddle"]
+  },
+  "surface:concrete_slabs": {
+   "name": "Concrete road slabs",
+   "class": "concrete",
+   "albedo_linear": {"value": [0.27, 0.26, 0.24], "source": "lbnl-pavement; (derived) warm-grey tint of the field mean 0.26"},
+   "albedo_srgb": {"value": [142, 139, 134], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.5, "source": "physicallybased"},
+   "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.6, "source": "(estimate)"},
+   "new": {"albedo_linear": {"value": [0.37, 0.36, 0.34], "source": "lbnl-concrete; lbnl-pavement"}},
+   "joint_spacing_m": {"value": 4.5, "source": "(estimate)"},
+   "library": ["ambientcg:Concrete001", "polyhaven:concrete"],
+   "wet": {
+    "albedo_scale": {"value": 0.6, "source": "(estimate); lbnl-concrete"},
+    "roughness": {"value": 0.15, "source": "(estimate)"}
+   },
+   "aged": {
+    "albedo_scale": {"value": 0.85, "source": "(estimate)"},
+    "roughness": {"value": 0.65, "source": "(estimate)"}
+   },
+   "dusty": {"amount": {"value": 0.4, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["edge_chips", "crevice_dirt", "ground_grime", "puddle", "moss_damp", "wheel_polish", "lane_oil"]
+  },
+  "surface:concrete_sidewalk": {
+   "name": "Concrete sidewalk and kerb",
+   "class": "concrete",
+   "albedo_linear": {"value": [0.337, 0.323, 0.296], "source": "(estimate) sRGB 150-160, inside the measured grey concrete range"},
+   "albedo_srgb": {"value": [157, 154, 148], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.5, "source": "physicallybased"},
+   "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.7, "source": "(estimate)"},
+   "joint_spacing_m": {"value": 1.5, "source": "(estimate)"},
+   "library": ["ambientcg:Concrete002", "polyhaven:concrete_pavement", "carla:Static/GenericMaterials/Sidewalk/MI_Sidewalk_11"],
+   "wet": {
+    "albedo_scale": {"value": 0.6, "source": "(estimate); lbnl-concrete"},
+    "roughness": {"value": 0.2, "source": "(estimate)"}
+   },
+   "aged": {
+    "albedo_scale": {"value": 0.8, "source": "(estimate)"},
+    "roughness": {"value": 0.75, "source": "(estimate)"}
+   },
+   "dusty": {"amount": {"value": 0.4, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["edge_chips", "crevice_dirt", "ground_grime", "puddle", "moss_damp", "settled_dust"]
+  },
+  "surface:pavers_coral": {
+   "name": "Coral-tinted pavers",
+   "class": "pavers",
+   "albedo_linear": {"value": [0.578, 0.491, 0.352], "source": "(estimate)"},
+   "albedo_srgb": {"value": [200, 186, 160], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.5, "source": "(estimate)"},
+   "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.7, "source": "(estimate)"},
+   "joint_spacing_m": {"value": 0.3, "source": "(estimate)"},
+   "library": ["ambientcg:PavingStones001", "polyhaven:concrete_pavers"],
+   "wet": {
+    "albedo_scale": {"value": 0.6, "source": "(estimate)"},
+    "roughness": {"value": 0.2, "source": "(estimate)"}
+   },
+   "aged": {
+    "albedo_scale": {"value": 0.8, "source": "(estimate)"},
+    "roughness": {"value": 0.8, "source": "(estimate)"}
+   },
+   "dusty": {"amount": {"value": 0.4, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["edge_chips", "crevice_dirt", "ground_grime", "puddle", "moss_damp"]
+  },
+  "surface:paint_white": {
+   "name": "Road marking, white",
+   "class": "road_paint",
+   "albedo_linear": {"value": [0.65, 0.65, 0.62], "source": "(estimate)"},
+   "albedo_srgb": {"value": [211, 211, 206], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.5, "source": "(estimate)"},
+   "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.6, "source": "(estimate)"},
+   "retroreflection": {"value": 300, "unit": "mcd/m2/lux", "source": "(estimate)"},
+   "retroreflection_maintained_min": {"value": 60, "unit": "mcd/m2/lux", "source": "fhwa-marking"},
+   "retroreflection_wet_scale": {"value": 0.2, "source": "(estimate)"},
+   "bead_ior": {"value": 1.5, "source": "txdot-beads"},
+   "thickness_m": {"value": 0.002, "source": "(estimate)"},
+   "library": ["carla:Static/GenericMaterials/Roads/MI_Road_Asphalt_B_LaneMarkingWhite"],
+   "wet": {
+    "albedo_scale": {"value": 0.85, "source": "(estimate)"},
+    "roughness": {"value": 0.1, "source": "(estimate)"}
+   },
+   "aged": {
+    "albedo_scale": {"value": 0.7, "source": "(estimate)"},
+    "roughness": {"value": 0.7, "source": "(estimate)"}
+   },
+   "dusty": {"amount": {"value": 0.5, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["edge_chips", "crevice_dirt", "wheel_polish", "settled_dust"]
+  },
+  "surface:paint_yellow": {
+   "name": "Road marking, yellow",
+   "class": "road_paint",
+   "albedo_linear": {"value": [0.62, 0.42, 0.05], "source": "(estimate)"},
+   "albedo_srgb": {"value": [206, 173, 63], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.5, "source": "(estimate)"},
+   "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.6, "source": "(estimate)"},
+   "retroreflection": {"value": 200, "unit": "mcd/m2/lux", "source": "(estimate)"},
+   "retroreflection_maintained_min": {"value": 60, "unit": "mcd/m2/lux", "source": "fhwa-marking"},
+   "retroreflection_wet_scale": {"value": 0.2, "source": "(estimate)"},
+   "bead_ior": {"value": 1.5, "source": "txdot-beads"},
+   "thickness_m": {"value": 0.002, "source": "(estimate)"},
+   "library": ["carla:Static/GenericMaterials/Roads/MI_Road_Asphalt_B_LaneMarkingYellow"],
+   "wet": {
+    "albedo_scale": {"value": 0.85, "source": "(estimate)"},
+    "roughness": {"value": 0.1, "source": "(estimate)"}
+   },
+   "aged": {
+    "albedo_scale": {"value": 0.7, "source": "(estimate)"},
+    "roughness": {"value": 0.7, "source": "(estimate)"}
+   },
+   "dusty": {"amount": {"value": 0.5, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["edge_chips", "crevice_dirt", "wheel_polish", "settled_dust"]
+  },
+  "surface:gravel": {
+   "name": "Gravel and crushed stone",
+   "class": "aggregate",
+   "albedo_linear": {"value": [0.22, 0.2, 0.17], "source": "(estimate); lbnl-pavement"},
+   "albedo_srgb": {"value": [129, 124, 115], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.5, "source": "(estimate)"},
+   "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.95, "source": "(estimate)"},
+   "library": ["ambientcg:Gravel002", "polyhaven:sandy_gravel_02"],
+   "wet": {
+    "albedo_scale": {"value": 0.5, "source": "(estimate)"},
+    "roughness": {"value": 0.4, "source": "(estimate)"}
+   },
+   "aged": {"albedo_scale": {"value": 0.9, "source": "(estimate)"}},
+   "dusty": {"amount": {"value": 0.7, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["settled_dust", "puddle"]
+  },
+  "surface:soil_bare": {
+   "name": "Bare soil",
+   "class": "soil",
+   "albedo_linear": {"value": [0.21, 0.16, 0.11], "source": "(estimate); wiki-albedo"},
+   "albedo_srgb": {"value": [126, 111, 93], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.5, "source": "(estimate)"},
+   "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 1.0, "source": "(estimate)"},
+   "library": ["ambientcg:Ground001", "polyhaven:dirt", "polyhaven:brown_mud_dry", "carla:Static/GenericMaterials/Ground/MI_Dirt"],
+   "wet": {
+    "albedo_scale": {"value": 0.5, "source": "(estimate)"},
+    "roughness": {"value": 0.4, "source": "(estimate)"}
+   },
+   "aged": {"albedo_scale": {"value": 1.1, "source": "(estimate)"}},
+   "dusty": {"amount": {"value": 0.6, "source": "(estimate)"}},
+   "season": {
+    "season:wet_months": {
+     "albedo_scale": {"value": 0.75, "source": "(estimate)"},
+     "amount": {"value": 0.6, "source": "(estimate)"}
+    }
+   },
+   "patina": ["settled_dust", "puddle"]
+  },
+  "surface:sand_quartz_shell": {
+   "name": "Sand, quartz and shell",
+   "class": "sand",
+   "albedo_linear": {"value": [0.44, 0.386, 0.231], "source": "physicallybased"},
+   "albedo_srgb": {"value": [177, 167, 132], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.5, "source": "physicallybased"},
+   "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 1.0, "source": "physicallybased"},
+   "library": ["polyhaven:coast_sand_01", "carla:Static/GenericMaterials/Ground/Textures/BeachSand/T_SandBeach_D"],
+   "wet": {
+    "albedo_scale": {"value": 0.5, "source": "(estimate) Angstrom ratio from a secondary summary; psu-sand"},
+    "roughness": {"value": 0.3, "source": "(estimate)"}
+   },
+   "aged": {"albedo_scale": {"value": 0.9, "source": "(estimate)"}},
+   "dusty": {"amount": {"value": 0.2, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["settled_dust", "puddle"]
+  },
+  "surface:rock_cut_shale": {
+   "name": "Rock cut, shale and metasandstone",
+   "class": "rock",
+   "albedo_linear": {"value": [0.117, 0.107, 0.093], "source": "(estimate)"},
+   "albedo_srgb": {"value": [96, 92, 86], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.5, "source": "(estimate)"},
+   "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.9, "source": "(estimate)"},
+   "library": ["polyhaven:rock_face", "ambientcg:Rock001"],
+   "wet": {
+    "albedo_scale": {"value": 0.6, "source": "(estimate)"},
+    "roughness": {"value": 0.25, "source": "(estimate)"}
+   },
+   "aged": {"albedo_scale": {"value": 0.9, "source": "(estimate)"}},
+   "dusty": {"amount": {"value": 0.3, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["edge_chips", "crevice_dirt", "rain_streaks", "moss_damp"]
+  },
+  "surface:turf_st_augustine": {
+   "name": "Turf, St. Augustine",
+   "class": "vegetation",
+   "albedo_linear": {"value": [0.068, 0.138, 0.025], "source": "(estimate)"},
+   "albedo_srgb": {"value": [74, 104, 44], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.5, "source": "physicallybased"},
+   "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.5, "source": "physicallybased"},
+   "translucency": {"value": 0.1, "source": "(estimate); leaf-optics"},
+   "library": ["ambientcg:Grass004", "carla:Static/GenericMaterials/Ground/MI_Grass_Park"],
+   "wet": {
+    "albedo_scale": {"value": 0.85, "source": "(estimate)"},
+    "roughness": {"value": 0.2, "source": "(estimate)"}
+   },
+   "aged": {"albedo_scale": {"value": 0.95, "source": "(estimate)"}},
+   "dusty": {"amount": {"value": 0.5, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["settled_dust", "puddle"]
+  },
+  "surface:turf_bermuda": {
+   "name": "Turf, Bermuda",
+   "class": "vegetation",
+   "albedo_linear": {"value": [0.093, 0.162, 0.034], "source": "(estimate)"},
+   "albedo_srgb": {"value": [86, 112, 52], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.5, "source": "physicallybased"},
+   "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.5, "source": "physicallybased"},
+   "translucency": {"value": 0.1, "source": "(estimate); leaf-optics"},
+   "library": ["ambientcg:Grass001", "carla:Static/GenericMaterials/Ground/MI_Grass_Park"],
+   "wet": {
+    "albedo_scale": {"value": 0.85, "source": "(estimate)"},
+    "roughness": {"value": 0.2, "source": "(estimate)"}
+   },
+   "aged": {"albedo_scale": {"value": 0.95, "source": "(estimate)"}},
+   "dusty": {"amount": {"value": 0.5, "source": "(estimate)"}},
+   "season": {
+    "state:dormant_tan": {
+     "albedo_linear": {"value": [0.305, 0.223, 0.098], "source": "(derived) linear of the surface-rules tint"},
+     "amount": {"value": 0.75, "source": "(estimate)"}
+    }
+   },
+   "patina": ["settled_dust", "puddle"]
+  },
+  "surface:turf_cool_season": {
+   "name": "Turf, bluegrass and fescue",
+   "class": "vegetation",
+   "albedo_linear": {"value": [0.105, 0.133, 0.041], "source": "physicallybased"},
+   "albedo_srgb": {"value": [91, 102, 57], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.5, "source": "physicallybased"},
+   "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.5, "source": "physicallybased"},
+   "translucency": {"value": 0.1, "source": "(estimate); leaf-optics"},
+   "library": ["ambientcg:Grass005", "polyhaven:sparse_grass", "carla:Static/GenericMaterials/Ground/MI_Grass_Park"],
+   "wet": {
+    "albedo_scale": {"value": 0.85, "source": "(estimate)"},
+    "roughness": {"value": 0.2, "source": "(estimate)"}
+   },
+   "aged": {"albedo_scale": {"value": 0.95, "source": "(estimate)"}},
+   "dusty": {"amount": {"value": 0.5, "source": "(estimate)"}},
+   "season": {
+    "state:green_thin": {
+     "albedo_linear": {"value": [0.156, 0.171, 0.061], "source": "(derived) linear of the surface-rules tint"},
+     "amount": {"value": 0.3, "source": "(estimate)"}
+    }
+   },
+   "patina": ["settled_dust", "puddle"]
+  },
+  "surface:grass_prairie": {
+   "name": "Grass, prairie and pasture",
+   "class": "vegetation",
+   "albedo_linear": {"value": [0.188, 0.181, 0.065], "source": "(estimate)"},
+   "albedo_srgb": {"value": [120, 118, 72], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.5, "source": "physicallybased"},
+   "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.7, "source": "(estimate)"},
+   "translucency": {"value": 0.1, "source": "(estimate); leaf-optics"},
+   "library": ["polyhaven:withered_grass", "carla:Static/GenericMaterials/Ground/MI_LargeLandscape_Rural"],
+   "wet": {
+    "albedo_scale": {"value": 0.85, "source": "(estimate)"},
+    "roughness": {"value": 0.2, "source": "(estimate)"}
+   },
+   "aged": {"albedo_scale": {"value": 0.95, "source": "(estimate)"}},
+   "dusty": {"amount": {"value": 0.5, "source": "(estimate)"}},
+   "season": {
+    "state:cured_straw": {
+     "albedo_linear": {"value": [0.402, 0.305, 0.141], "source": "(derived) linear of the surface-rules tint"},
+     "amount": {"value": 0.85, "source": "(estimate)"}
+    }
+   },
+   "patina": ["settled_dust", "puddle"]
+  },
+  "surface:leaf_broadleaf": {
+   "name": "Broadleaf tree leaf",
+   "class": "vegetation",
+   "albedo_linear": {"value": [0.07, 0.12, 0.03], "source": "(estimate); leaf-optics"},
+   "albedo_srgb": {"value": [75, 97, 48], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.5, "source": "(estimate)"},
+   "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.5, "source": "(estimate)"},
+   "translucency": {"value": 0.1, "source": "(estimate); leaf-optics"},
+   "library": ["ambientcg:Leaf001"],
+   "wet": {
+    "albedo_scale": {"value": 0.85, "source": "(estimate)"},
+    "roughness": {"value": 0.2, "source": "(estimate)"}
+   },
+   "aged": {"albedo_scale": {"value": 0.95, "source": "(estimate)"}},
+   "dusty": {"amount": {"value": 0.5, "source": "(estimate)"}},
+   "season": {
+    "season:autumn": {
+     "albedo_linear": {"value": [0.25, 0.11, 0.02], "source": "(estimate)"},
+     "amount": {"value": 0.8, "source": "(estimate)"}
+    }
+   },
+   "patina": ["settled_dust", "puddle"]
+  },
+  "surface:leaf_litter_broadleaf": {
+   "name": "Leaf litter, broadleaf",
+   "class": "litter",
+   "albedo_linear": {"value": [0.107, 0.065, 0.032], "source": "(estimate)"},
+   "albedo_srgb": {"value": [92, 72, 50], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.5, "source": "(estimate)"},
+   "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 1.0, "source": "(estimate)"},
+   "library": ["ambientcg:Ground037", "ambientcg:ScatteredLeaves001", "polyhaven:forest_leaves_03"],
+   "wet": {
+    "albedo_scale": {"value": 0.5, "source": "(estimate)"},
+    "roughness": {"value": 0.35, "source": "(estimate)"}
+   },
+   "aged": {"albedo_scale": {"value": 0.85, "source": "(estimate)"}},
+   "dusty": {"amount": {"value": 0.2, "source": "(estimate)"}},
+   "season": {
+    "season:autumn": {
+     "albedo_scale": {"value": 1.2, "source": "(estimate)"},
+     "amount": {"value": 0.8, "source": "(estimate)"}
+    }
+   },
+   "patina": ["settled_dust", "puddle"]
+  },
+  "surface:bark": {
+   "name": "Tree bark",
+   "class": "bark",
+   "albedo_linear": {"value": [0.11, 0.085, 0.065], "source": "(estimate)"},
+   "albedo_srgb": {"value": [93, 82, 72], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.5, "source": "(estimate)"},
+   "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.95, "source": "(estimate)"},
+   "library": ["ambientcg:Bark001", "polyhaven:bark_brown_01"],
+   "wet": {
+    "albedo_scale": {"value": 0.55, "source": "(estimate)"},
+    "roughness": {"value": 0.4, "source": "(estimate)"}
+   },
+   "aged": {"albedo_scale": {"value": 0.9, "source": "(estimate)"}},
+   "dusty": {"amount": {"value": 0.3, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["crevice_dirt", "ground_grime", "moss_damp"]
+  },
+  "surface:stucco_smooth": {
+   "name": "Stucco, smooth",
+   "class": "render",
+   "albedo_linear": {"value": [0.62, 0.6, 0.55], "source": "(estimate); cec-walls"},
+   "albedo_srgb": {"value": [206, 203, 196], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.5, "source": "(estimate)"},
+   "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.9, "source": "(estimate)"},
+   "grain_amount": {"value": 0.25, "source": "(estimate)"},
+   "library": ["ambientcg:Plaster001", "polyhaven:grey_plaster"],
+   "wet": {
+    "albedo_scale": {"value": 0.7, "source": "(estimate)"},
+    "roughness": {"value": 0.4, "source": "(estimate)"}
+   },
+   "aged": {"albedo_scale": {"value": 0.85, "source": "(estimate)"}},
+   "dusty": {"amount": {"value": 0.4, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["edge_chips", "rain_streaks", "sun_fade", "ground_grime", "wear:algae_streaks", "wear:salt_bloom", "crevice_dirt"]
+  },
+  "surface:stucco_textured": {
+   "name": "Stucco, textured",
+   "class": "render",
+   "albedo_linear": {"value": [0.55, 0.52, 0.45], "source": "(estimate); cec-walls"},
+   "albedo_srgb": {"value": [196, 191, 179], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.5, "source": "(estimate)"},
+   "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.95, "source": "(estimate)"},
+   "grain_amount": {"value": 0.6, "source": "(estimate)"},
+   "library": ["ambientcg:Plaster003"],
+   "wet": {
+    "albedo_scale": {"value": 0.7, "source": "(estimate)"},
+    "roughness": {"value": 0.45, "source": "(estimate)"}
+   },
+   "aged": {"albedo_scale": {"value": 0.8, "source": "(estimate)"}},
+   "dusty": {"amount": {"value": 0.5, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["edge_chips", "rain_streaks", "sun_fade", "ground_grime", "wear:algae_streaks", "wear:salt_bloom", "crevice_dirt"]
+  },
+  "surface:stucco_sand_finish": {
+   "name": "Stucco, sand finish",
+   "class": "render",
+   "albedo_linear": {"value": [0.5, 0.4, 0.29], "source": "(estimate); cec-walls"},
+   "albedo_srgb": {"value": [188, 170, 147], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.5, "source": "(estimate)"},
+   "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.95, "source": "(estimate)"},
+   "grain_amount": {"value": 0.5, "source": "(estimate)"},
+   "library": ["ambientcg:Plaster002"],
+   "wet": {
+    "albedo_scale": {"value": 0.7, "source": "(estimate)"},
+    "roughness": {"value": 0.45, "source": "(estimate)"}
+   },
+   "aged": {"albedo_scale": {"value": 0.85, "source": "(estimate)"}},
+   "dusty": {"amount": {"value": 0.6, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["edge_chips", "rain_streaks", "sun_fade", "ground_grime", "wear:algae_streaks", "wear:salt_bloom"]
+  },
+  "surface:concrete_painted": {
+   "name": "Concrete wall, painted",
+   "class": "paint",
+   "albedo_linear": {"value": [0.6, 0.58, 0.53], "source": "(estimate)"},
+   "albedo_srgb": {"value": [203, 200, 192], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.5, "source": "(estimate)"},
+   "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.7, "source": "(estimate)"},
+   "grain_amount": {"value": 0.35, "source": "(estimate)"},
+   "library": ["ambientcg:PaintedPlaster001", "polyhaven:painted_concrete"],
+   "wet": {
+    "albedo_scale": {"value": 0.9, "source": "(estimate)"},
+    "roughness": {"value": 0.2, "source": "(estimate)"}
+   },
+   "aged": {
+    "albedo_scale": {"value": 0.85, "source": "(estimate)"},
+    "roughness": {"value": 0.8, "source": "(estimate)"}
+   },
+   "dusty": {"amount": {"value": 0.4, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["edge_chips", "rain_streaks", "sun_fade", "ground_grime", "wear:algae_streaks", "wear:salt_bloom"]
+  },
+  "surface:brick_common": {
+   "name": "Brick, common",
+   "class": "masonry",
+   "albedo_linear": {"value": [0.262, 0.095, 0.061], "source": "physicallybased"},
+   "albedo_srgb": {"value": [140, 87, 70], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.5, "source": "physicallybased"},
+   "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 1.0, "source": "physicallybased"},
+   "mortar": {
+    "albedo_linear": {"value": [0.3, 0.28, 0.25], "source": "(estimate)"},
+    "joint_width_m": {"value": 0.01, "source": "(estimate)"}
+   },
+   "library": ["ambientcg:Bricks077", "polyhaven:painted_worn_brick", "carla:Static/GenericMaterials/Facade/MI_Brick01"],
+   "wet": {
+    "albedo_scale": {"value": 0.6, "source": "(estimate)"},
+    "roughness": {"value": 0.35, "source": "(estimate)"}
+   },
+   "aged": {"albedo_scale": {"value": 0.85, "source": "(estimate)"}},
+   "dusty": {"amount": {"value": 0.3, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["edge_chips", "crevice_dirt", "rain_streaks", "ground_grime", "moss_damp"]
+  },
+  "surface:vinyl_siding": {
+   "name": "Vinyl siding",
+   "class": "polymer",
+   "albedo_linear": {"value": [0.6, 0.59, 0.55], "source": "(estimate); cec-walls"},
+   "albedo_srgb": {"value": [203, 202, 196], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.54, "source": "(estimate)"},
+   "f0": {"value": 0.045, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.5, "source": "(estimate)"},
+   "lap_m": {"value": 0.1, "source": "(estimate)"},
+   "library": [],
+   "wet": {
+    "albedo_scale": {"value": 0.98, "source": "(estimate)"},
+    "roughness": {"value": 0.15, "source": "(estimate)"}
+   },
+   "aged": {
+    "albedo_scale": {"value": 0.92, "source": "(estimate)"},
+    "roughness": {"value": 0.6, "source": "(estimate)"}
+   },
+   "dusty": {"amount": {"value": 0.4, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["crevice_dirt", "rain_streaks", "sun_fade", "ground_grime", "moss_damp"]
+  },
+  "surface:wood_siding_painted": {
+   "name": "Wood siding, painted",
+   "class": "wood",
+   "albedo_linear": {"value": [0.45, 0.42, 0.36], "source": "(estimate); cec-walls"},
+   "albedo_srgb": {"value": [179, 173, 162], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.5, "source": "(estimate)"},
+   "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.65, "source": "(estimate)"},
+   "library": ["ambientcg:WoodSiding001", "polyhaven:weathered_plank_siding"],
+   "wet": {
+    "albedo_scale": {"value": 0.9, "source": "(estimate)"},
+    "roughness": {"value": 0.25, "source": "(estimate)"}
+   },
+   "aged": {
+    "albedo_scale": {"value": 0.85, "source": "(estimate)"},
+    "roughness": {"value": 0.75, "source": "(estimate)"}
+   },
+   "dusty": {"amount": {"value": 0.4, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["edge_chips", "rain_streaks", "sun_fade", "ground_grime", "wear:algae_streaks", "wear:salt_bloom", "crevice_dirt"]
+  },
+  "surface:roof_asphalt_shingle": {
+   "name": "Roof, asphalt shingle",
+   "class": "roofing",
+   "albedo_linear": {"value": [0.12, 0.11, 0.1], "source": "coolca-roof"},
+   "albedo_srgb": {"value": [97, 93, 89], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.57, "source": "(estimate)"},
+   "f0": {"value": 0.049, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 1.0, "source": "(estimate)"},
+   "library": ["polyhaven:grey_roof_tiles"],
+   "wet": {
+    "albedo_scale": {"value": 0.65, "source": "(estimate)"},
+    "roughness": {"value": 0.3, "source": "(estimate)"}
+   },
+   "aged": {"albedo_scale": {"value": 1.1, "source": "(estimate)"}},
+   "dusty": {"amount": {"value": 0.4, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["edge_chips", "crevice_dirt", "sun_fade", "settled_dust", "moss_damp"]
+  },
+  "surface:roof_metal_painted": {
+   "name": "Roof and cladding, painted metal",
+   "class": "paint",
+   "albedo_linear": {"value": [0.4, 0.4, 0.4], "source": "(estimate); coolca-roof"},
+   "albedo_srgb": {"value": [170, 170, 170], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.5, "source": "(estimate)"},
+   "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.4, "source": "(estimate)"},
+   "library": ["ambientcg:CorrugatedSteel001", "polyhaven:box_profile_metal_sheet"],
+   "wet": {
+    "albedo_scale": {"value": 1.0, "source": "(estimate)"},
+    "roughness": {"value": 0.08, "source": "(estimate)"}
+   },
+   "aged": {
+    "albedo_scale": {"value": 0.95, "source": "(estimate)"},
+    "roughness": {"value": 0.55, "source": "(estimate)"}
+   },
+   "dusty": {"amount": {"value": 0.4, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["edge_chips", "rain_streaks", "rust_bleed", "sun_fade", "settled_dust", "wear:salt_bloom"]
+  },
+  "surface:steel_galvanized": {
+   "name": "Steel, galvanized",
+   "class": "metal",
+   "albedo_linear": {"value": [0.808, 0.844, 0.865], "source": "physicallybased"},
+   "albedo_srgb": {"value": [232, 237, 239], "source": "(derived) sRGB transfer of albedo_linear"},
+   "roughness": {"value": 0.4, "source": "(estimate)"},
+   "metalness": {"value": 1, "source": "physicallybased"},
+   "library": ["ambientcg:CorrugatedSteel002", "polyhaven:corrugated_iron"],
+   "wet": {
+    "albedo_scale": {"value": 1.0, "source": "(estimate)"},
+    "roughness": {"value": 0.1, "source": "(estimate)"}
+   },
+   "aged": {
+    "albedo_scale": {"value": 0.75, "source": "(estimate)"},
+    "roughness": {"value": 0.65, "source": "(estimate)"}
+   },
+   "dusty": {"amount": {"value": 0.4, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["edge_chips", "rain_streaks", "rust_bleed", "sun_fade", "settled_dust", "wear:salt_bloom"]
+  },
+  "surface:steel_rusted": {
+   "name": "Steel, rusted",
+   "class": "rust",
+   "albedo_linear": {"value": [0.181, 0.057, 0.017], "source": "physicallybased"},
+   "albedo_srgb": {"value": [118, 68, 35], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.5, "source": "physicallybased"},
+   "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 1.0, "source": "physicallybased"},
+   "library": ["ambientcg:Rust001", "polyhaven:rusty_metal"],
+   "wet": {
+    "albedo_scale": {"value": 0.6, "source": "(estimate)"},
+    "roughness": {"value": 0.35, "source": "(estimate)"}
+   },
+   "aged": {"albedo_scale": {"value": 0.85, "source": "(estimate)"}},
+   "dusty": {"amount": {"value": 0.3, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["crevice_dirt", "rust_bleed", "settled_dust"]
+  },
+  "surface:glass_curtain": {
+   "name": "Glass, window and curtain wall",
+   "class": "glass",
+   "albedo_linear": {"value": [0.984, 0.995, 0.995], "source": "physicallybased"},
+   "albedo_srgb": {"value": [253, 254, 254], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.52, "source": "(estimate) soda-lime glass, Polyanskiy value quoted in optics.md"},
+   "f0": {"value": 0.043, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.02, "source": "(estimate)"},
+   "translucency": {"value": 0.4, "source": "vitro-glass"},
+   "exterior_reflectance": {"value": 0.09, "source": "vitro-glass"},
+   "library": [],
+   "wet": {
+    "albedo_scale": {"value": 1.0, "source": "(estimate)"},
+    "roughness": {"value": 0.02, "source": "(estimate)"}
+   },
+   "aged": {
+    "albedo_scale": {"value": 0.98, "source": "(estimate)"},
+    "roughness": {"value": 0.08, "source": "(estimate)"}
+   },
+   "dusty": {"amount": {"value": 0.15, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["rain_streaks", "settled_dust", "wear:salt_bloom"]
+  },
+  "surface:sign_sheeting": {
+   "name": "Road sign sheeting, retroreflective",
+   "class": "sheeting",
+   "albedo_linear": {"value": [0.7, 0.7, 0.7], "source": "(estimate)"},
+   "albedo_srgb": {"value": [218, 218, 218], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.5, "source": "(estimate)"},
+   "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.3, "source": "(estimate)"},
+   "retroreflection": {"value": 580, "unit": "cd/lx/m2", "source": "astm-d4956-vendor"},
+   "library": [],
+   "wet": {
+    "albedo_scale": {"value": 1.0, "source": "(estimate)"},
+    "roughness": {"value": 0.1, "source": "(estimate)"}
+   },
+   "aged": {
+    "albedo_scale": {"value": 0.85, "source": "(estimate)"},
+    "roughness": {"value": 0.4, "source": "(estimate)"}
+   },
+   "dusty": {"amount": {"value": 0.3, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["sun_fade", "settled_dust", "rain_streaks"]
+  },
+  "surface:rubber": {
+   "name": "Rubber, tyre and skid mark",
+   "class": "rubber",
+   "albedo_linear": {"value": [0.023, 0.023, 0.023], "source": "physicallybased"},
+   "albedo_srgb": {"value": [42, 42, 42], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.5, "source": "physicallybased"},
+   "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.7, "source": "physicallybased"},
+   "library": ["ambientcg:Rubber001"],
+   "wet": {
+    "albedo_scale": {"value": 0.9, "source": "(estimate)"},
+    "roughness": {"value": 0.15, "source": "(estimate)"}
+   },
+   "aged": {
+    "albedo_scale": {"value": 1.3, "source": "(estimate)"},
+    "roughness": {"value": 0.8, "source": "(estimate)"}
+   },
+   "dusty": {"amount": {"value": 0.5, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["settled_dust"]
+  },
+  "surface:water": {
+   "name": "Water and puddle",
+   "class": "water",
+   "albedo_linear": {"value": [0.969, 0.996, 0.997], "source": "physicallybased"},
+   "albedo_srgb": {"value": [251, 255, 255], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.333, "source": "physicallybased"},
+   "f0": {"value": 0.02, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.02, "source": "(estimate)"},
+   "library": [],
+   "wet": {
+    "albedo_scale": {"value": 1.0, "source": "(estimate)"},
+    "roughness": {"value": 0.02, "source": "(estimate)"}
+   },
+   "aged": {"albedo_scale": {"value": 1.0, "source": "(estimate)"}},
+   "dusty": {"amount": {"value": 0.1, "source": "(estimate)"}},
+   "season": {},
+   "patina": []
+  },
+  "surface:snow": {
+   "name": "Snow",
+   "class": "snow",
+   "albedo_linear": {"value": [0.85, 0.85, 0.85], "source": "physicallybased"},
+   "albedo_srgb": {"value": [237, 237, 237], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.31, "source": "physicallybased"},
+   "f0": {"value": 0.018, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.5, "source": "physicallybased"},
+   "translucency": {"value": 0.3, "source": "(estimate)"},
+   "library": ["ambientcg:Snow001", "polyhaven:snow_01"],
+   "wet": {
+    "albedo_scale": {"value": 0.8, "source": "(estimate)"},
+    "roughness": {"value": 0.2, "source": "(estimate)"}
+   },
+   "aged": {
+    "albedo_linear": {"value": [0.55, 0.55, 0.55], "source": "(estimate) middle of old snow 0.40-0.70; oke-albedo"},
+    "roughness": {"value": 0.6, "source": "(estimate)"}
+   },
+   "dusty": {"amount": {"value": 0.5, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["crevice_dirt", "settled_dust"]
+  }
+ }
+}
