@@ -1,6 +1,8 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Misc/AutomationTest.h"
+#include "MeshCardBuild.h"
+#include "StaticMeshResources.h"
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -15,6 +17,57 @@
 namespace OsdsBuildingTest
 {
 	constexpr EAutomationTestFlags Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsLumenCardsTest, "OSDS.World.Buildings.LumenCards", OsdsBuildingTest::Flags)
+bool FOsdsLumenCardsTest::RunTest(const FString& Parameters)
+{
+	// A runtime tile mesh with no mesh cards is black to hardware Lumen (#164).
+	FOsdsMeshData Ground;
+	const FVector Up = FVector::UpVector;
+	const int32 A = Ground.Add(FVector(0, 0, 0), Up, FLinearColor::White);
+	const int32 B = Ground.Add(FVector(50000, 0, 0), Up, FLinearColor::White);
+	const int32 C = Ground.Add(FVector(50000, 50000, 2000), Up, FLinearColor::White);
+	Ground.Tri(A, B, C, Up);
+	const TUniquePtr<FStaticMeshRenderData> Data = OsdsTileBuilder::MakeRenderData({ &Ground });
+	const FCardRepresentationData* Cards = Data->LODResources[0].CardRepresentationData;
+	if (!TestNotNull(TEXT("the tile mesh has Lumen cards"), Cards)) return false;
+	const TArray<FLumenCardBuildData>& List = Cards->MeshCardsBuildData.CardBuildData;
+	TestTrue(TEXT("no more than Lumen's 32 cards"), List.Num() > 6 && List.Num() <= 32);
+	// Every direction but the underside, each reaching across the whole tile between them.
+	FBox Covered[6];
+	for (FBox& Box : Covered) Box.Init();
+	for (const FLumenCardBuildData& Card : List) Covered[Card.AxisAlignedDirectionIndex] += FBox(Card.OBB.GetBox());
+	const FBox Tile = Data->Bounds.GetBox();
+	int32 Directions = 0;
+	for (const FBox& Box : Covered)
+	{
+		if (!Box.IsValid) continue;
+		++Directions;
+		TestTrue(TEXT("a direction's cards cover the tile"), Box.ExpandBy(1.0).IsInside(Tile));
+	}
+	TestEqual(TEXT("directions with cards"), Directions, 5);
+	// No gap between slices: all along the tile, each side direction has a card.
+	for (const FLumenCardBuildData& Side : List)
+	{
+		if (Side.AxisAlignedDirectionIndex >= 4) continue;
+		const int32 Axis = Side.AxisAlignedDirectionIndex / 2;
+		for (double At = Tile.Min[Axis] + 1.0; At < Tile.Max[Axis]; At += 500.0)
+		{
+			const bool bSeen = List.ContainsByPredicate([&](const FLumenCardBuildData& Card)
+			{
+				const FBox Reach(Card.OBB.GetBox());
+				return Card.AxisAlignedDirectionIndex == Side.AxisAlignedDirectionIndex && At >= Reach.Min[Axis] && At <= Reach.Max[Axis];
+			});
+			if (!bSeen) { AddError(FString::Printf(TEXT("no card at %.0f for direction %d"), At, Side.AxisAlignedDirectionIndex)); return false; }
+		}
+	}
+	// The default for cars and small meshes: one card each way.
+	Data->LODResources[0].CardRepresentationData = nullptr;
+	delete Cards;
+	OsdsTileBuilder::AddLumenCards(*Data);
+	TestEqual(TEXT("six cards from bounds"), Data->LODResources[0].CardRepresentationData->MeshCardsBuildData.CardBuildData.Num(), 6);
+	return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsSignTextTest, "OSDS.World.Buildings.SignText", OsdsBuildingTest::Flags)

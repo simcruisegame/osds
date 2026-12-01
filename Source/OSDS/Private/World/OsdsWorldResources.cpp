@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "World/OsdsWorldResources.h"
+#include "World/OsdsTileBuilder.h"
 #include "Rendering/OsdsShaderSafety.h"
 
 #include "Async/ParallelFor.h"
@@ -1545,6 +1546,13 @@ namespace OsdsWorldMaterials
 			FStaticMeshCompilingManager::Get().FinishCompilation({ Mesh });
 		}
 #endif
+		// A fast build (outside the editor, or the trees) makes no mesh cards (#164).
+#if WITH_EDITOR
+		if (!bFullBuild)
+#endif
+		{
+			OsdsTileBuilder::AddLumenCards(*Mesh->GetRenderData());
+		}
 		return Mesh;
 	}
 }

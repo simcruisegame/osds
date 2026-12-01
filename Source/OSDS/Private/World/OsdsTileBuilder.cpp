@@ -2,7 +2,10 @@
 
 #include "World/OsdsTileBuilder.h"
 #include "Algo/Reverse.h"
+#include "MeshCardBuild.h"
+#include "MeshCardRepresentation.h"
 
+#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/App.h"
 #include "Misc/ScopeLock.h"
@@ -28,6 +31,10 @@ namespace
 	constexpr double FineCellTargetM = 2.2;     // terrain vertex spacing
 	constexpr double UnderDepthM = 0.08;        // ground this far under every paved surface
 	constexpr double OuterRampM = 0.5;          // ground rises to just under the outer edge over this width
+
+	// For A/B runs (-dpcvars=osds.Lumen.TileCardSlabs=0): read as each tile is built.
+	TAutoConsoleVariable<int32> CVarTileCardSlabs(TEXT("osds.Lumen.TileCardSlabs"), 7,
+		TEXT("Slices of a tile's side Lumen mesh cards (1-7; 0 = no cards, hardware Lumen then sees the tile black)."));
 	constexpr double OuterGapM = 0.03;
 	constexpr double FadeM = 6.0;               // conditioned ground returns to the natural ground over this
 	constexpr double EndFadeM = 3.0;
@@ -369,6 +376,43 @@ bool OsdsTileBuilder::Triangulate(const TArray<FVector2d>& Ring, TArray<int32>& 
 	return EarClip(Ring, OutIndices);
 }
 
+void OsdsTileBuilder::AddLumenCards(FStaticMeshRenderData& Data, int32 SideSlabs, int32 TopSplit, bool bUnderside)
+{
+	if (Data.LODResources.Num() == 0 || Data.LODResources[0].CardRepresentationData)
+	{
+		return;
+	}
+	const FBox Box = Data.Bounds.GetBox();
+	FCardRepresentationData* Cards = new FCardRepresentationData();
+	Cards->MeshCardsBuildData.Bounds = Box;
+	for (uint32 Direction = 0; Direction < 6u; ++Direction)
+	{
+		const FVector3f Out = MeshCardRepresentation::GetAxisAlignedDirection(Direction);
+		if (Out.Z < -0.5f && !bUnderside)
+		{
+			continue;
+		}
+		// The slices of the box this direction's cards look into.
+		FIntPoint Count(1, 1);
+		if (Out.Z > 0.5f) Count = FIntPoint(TopSplit, TopSplit);
+		else if (FMath::Abs(Out.X) > 0.5f) Count.X = SideSlabs;
+		else if (FMath::Abs(Out.Y) > 0.5f) Count.Y = SideSlabs;
+		const FVector Size = Box.GetSize() / FVector(Count.X, Count.Y, 1);
+		for (int32 X = 0; X < Count.X; ++X)
+		{
+			for (int32 Y = 0; Y < Count.Y; ++Y)
+			{
+				const FVector Min = Box.Min + FVector(X * Size.X, Y * Size.Y, 0.0);
+				FMeshCardsBuildData Slice;
+				Slice.Bounds = FBox(Min, Min + Size);
+				MeshCardRepresentation::SetCardsFromBounds(Slice);
+				Cards->MeshCardsBuildData.CardBuildData.Add(Slice.CardBuildData[Direction]);
+			}
+		}
+	}
+	Data.LODResources[0].CardRepresentationData = Cards;
+}
+
 TUniquePtr<FStaticMeshRenderData> OsdsTileBuilder::MakeRenderData(const TArray<const FOsdsMeshData*>& Parts)
 {
 	int32 VertexCount = 0, IndexCount = 0;
@@ -433,6 +477,11 @@ TUniquePtr<FStaticMeshRenderData> OsdsTileBuilder::MakeRenderData(const TArray<c
 	LOD.IndexBuffer.SetIndices(Indices, EIndexBufferStride::Force32Bit);
 	Data->Bounds = FBoxSphereBounds(Box);
 	Data->ScreenSize[0].Default = 1.0f;
+	// A tile is one wide mesh: 7 slices a side and a 2 x 2 top are Lumen's 32 cards.
+	if (const int32 Slabs = CVarTileCardSlabs.GetValueOnAnyThread(); Slabs > 0)
+	{
+		AddLumenCards(*Data, FMath::Min(Slabs, 7), 2, false);
+	}
 	return Data;
 }
 

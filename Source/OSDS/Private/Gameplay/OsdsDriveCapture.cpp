@@ -15,9 +15,11 @@
 #include "Gameplay/OsdsPlayerCameraManager.h"
 #include "Gameplay/OsdsPlayerController.h"
 #include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "ShaderCompiler.h"
@@ -51,6 +53,24 @@ void AOsdsDriveCapture::BeginPlay()
 		{
 			PerfSteps.Add(Name + TEXT(":driver"));
 			PerfSteps.Add(Name + TEXT(":chase"));
+		}
+	}
+	FString ABFile;
+	if (FParse::Value(FCommandLine::Get(), TEXT("OsdsDriveAB="), ABFile))
+	{
+		TArray<FString> Lines;
+		if (!FFileHelper::LoadFileToStringArray(Lines, *ABFile))
+		{
+			UE_LOG(LogOsdsDriveCapture, Error, TEXT("-OsdsDriveAB: cannot read '%s'"), *ABFile);
+		}
+		for (const FString& Line : Lines)
+		{
+			FString Name, Commands;
+			if (!Line.Split(TEXT("="), &Name, &Commands)) { continue; }
+			TArray<FString> Cmds;
+			Commands.ParseIntoArray(Cmds, TEXT(";"));
+			ABVariants.Emplace(Name.TrimStartAndEnd(), Cmds);
+			PerfSteps.Add(TEXT("ultra:driver"));
 		}
 	}
 	FString PoseText;
@@ -112,6 +132,28 @@ void AOsdsDriveCapture::Shoot(const FString& Name, bool bWithHud)
 	UE_LOG(LogOsdsDriveCapture, Display, TEXT("SHOT %s -> %s: %.1f mph, gear %d, %.0f rpm, %d wheels on the ground, car at %s yaw %.1f; %s"),
 		*Name, *File, T ? T->BodyVelocityMps.X * 2.236936 : 0.0, T ? T->Gear : 0, T ? T->EngineSpeedRpm : 0.0, Contacts,
 		Pawn ? *Pawn->GetActorLocation().ToString() : TEXT("-"), Pawn ? Pawn->GetActorRotation().Yaw : 0.0, *Sky);
+}
+
+void AOsdsDriveCapture::ApplyABVariant(int32 Index)
+{
+	for (const TPair<FString, FString>& Old : ABRestore)
+	{
+		if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(*Old.Key)) { Var->Set(*Old.Value, ECVF_SetByConsole); }
+	}
+	ABRestore.Reset();
+	for (const FString& Cmd : ABVariants[Index].Value)
+	{
+		FString Name = Cmd.TrimStartAndEnd(), Value;
+		if (!Name.Split(TEXT(" "), &Name, &Value)) { continue; }
+		IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(*Name);
+		if (!Var)
+		{
+			UE_LOG(LogOsdsDriveCapture, Warning, TEXT("-OsdsDriveAB %s: no console variable '%s'"), *ABVariants[Index].Key, *Name);
+			continue;
+		}
+		if (!ABRestore.Contains(Name)) { ABRestore.Add(Name, Var->GetString()); }
+		Var->Set(*Value.TrimStartAndEnd(), ECVF_SetByConsole);
+	}
 }
 
 void AOsdsDriveCapture::Finish()
@@ -340,6 +382,13 @@ void AOsdsDriveCapture::Tick(float DeltaSeconds)
 				PerfCmds.ParseIntoArray(Cmds, TEXT(";"));
 				for (const FString& Cmd : Cmds) { Player->ConsoleCommand(Cmd); }
 			}
+			// The A/B steps follow any -OsdsDrivePerf preset steps.
+			if (const int32 AB = PerfIndex - (PerfSteps.Num() - ABVariants.Num()); ABVariants.IsValidIndex(AB))
+			{
+				ApplyABVariant(AB);
+				// Held on the parking brake, so every variant photographs the same spot.
+				Player->InjectKey(EKeys::Gamepad_FaceButton_Right, true);
+			}
 			if (Camera) { Camera->SetView(View == TEXT("chase") ? EOsdsView::Chase : EOsdsView::Driver); }
 			if (AOsdsHUD* Hud = Cast<AOsdsHUD>(Player->GetHUD())) { Hud->SetLevel(EOsdsHudLevel::Off); }
 		}
@@ -352,7 +401,13 @@ void AOsdsDriveCapture::Tick(float DeltaSeconds)
 		if (Clock > 6.f)
 		{
 			bPerfSampling = true;
-			FOsdsPerfSampler::Start(FString::Printf(TEXT("drive_%s_%s"), *PresetName, *View), 10.f,
+			FString Label = FString::Printf(TEXT("drive_%s_%s"), *PresetName, *View);
+			if (const int32 AB = PerfIndex - (PerfSteps.Num() - ABVariants.Num()); ABVariants.IsValidIndex(AB))
+			{
+				Shoot(TEXT("ab-") + ABVariants[AB].Key, false);
+				Label = TEXT("ab_") + ABVariants[AB].Key;
+			}
+			FOsdsPerfSampler::Start(Label, 10.f,
 				[WeakThis = TWeakObjectPtr<AOsdsDriveCapture>(this)](const FOsdsPerfStats&)
 				{
 					if (AOsdsDriveCapture* Self = WeakThis.Get())

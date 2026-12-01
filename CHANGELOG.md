@@ -12,6 +12,8 @@ The short version of each release, newest first. Every release has full notes in
 
 **Race tracks start at the line:** every track now puts the car within 25 m of its start/finish point, facing the racing direction (most were far away before, some facing backwards, and Road America found no start).
 
+**Shade is no longer black on High and Ultra:** with ray tracing on, streets, buildings and parked cars now bounce light into shaded walls and under overhangs. Cabins and some tree shade are still too dark.
+
 **Bridges hold across tile seams:** a deck whose road row lost its bridge flag at a tile border (Mackinac) now continues at deck height instead of dropping to the water.
 
 **Race tracks hold at Seams:** each banked oval has one racing surface, the same in every tile, so Kansas no longer stops the car dead at a Seam or digs a trench beside turn 1. Walls stay off the track, and road courses meet the oval without a step.

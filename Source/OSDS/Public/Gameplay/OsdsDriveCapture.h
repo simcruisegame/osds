@@ -77,6 +77,12 @@ private:
 	bool bPerfSampling = false;
 	bool bTopView = false;
 
+	/** -OsdsDriveAB=FILE: variants "name=r.X 1;r.Y 0" (one per line), each photographed (ab-<name>.png)
+	 * and timed in the driver's seat at Ultra in one game; the cvars go back before the next one. */
+	TArray<TPair<FString, TArray<FString>>> ABVariants;
+	TMap<FString, FString> ABRestore;
+	void ApplyABVariant(int32 Index);
+
 	/** -OsdsRealismPose: the poses to photograph, the current one and its camera. */
 	TArray<FRealismPose> RealismPoses;
 	int32 RealismIndex = 0;
