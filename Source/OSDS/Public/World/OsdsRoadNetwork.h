@@ -181,10 +181,10 @@ namespace OsdsRoadSection
 	 */
 	inline double EdgeBreakM(const FString& Class)
 	{
-		if (Class.StartsWith(TEXT("motorway")) || Class.StartsWith(TEXT("trunk"))) return 0.07;   // (estimate)
-		if (Class.StartsWith(TEXT("primary")) || Class.StartsWith(TEXT("secondary"))) return 0.11; // (estimate)
-		if (Class == TEXT("service") || Class == TEXT("track")) return 0.22;                      // (estimate)
-		return 0.16;                                                                              // (estimate)
+		if (Class.StartsWith(TEXT("motorway")) || Class.StartsWith(TEXT("trunk"))) return 0.09;   // (estimate)
+		if (Class.StartsWith(TEXT("primary")) || Class.StartsWith(TEXT("secondary"))) return 0.15; // (estimate)
+		if (Class == TEXT("service") || Class == TEXT("track")) return 0.28;                      // (estimate)
+		return 0.22;                                                                              // (estimate)
 	}
 	/** UV0.x of a road-mesh vertex nowhere near a paved edge (asphalt: far inside; concrete: far out). */
 	inline constexpr double EdgeFarInM = -100.0;

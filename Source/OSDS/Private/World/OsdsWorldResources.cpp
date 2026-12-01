@@ -526,6 +526,7 @@ float grav = VC.r;
 float amp = UV1.x * EdgeBreak;
 float soil = 0.0, ravel = 0.0, dust = 0.0;
 float2 lip = 0.0;
+float verge = 0.0;
 Cut = 1.0;
 float px = max(length(fwidth(m)), 1e-4);
 // The way out across the edge, in world metres (the gradient of UV0.x), for the rounded lip.
@@ -542,11 +543,12 @@ if (amp > 0.001 && UV0.x > -1.6)
 	float wob = eb.N(m, 6.5, 31.0, px) + 0.8 * eb.N(m, 1.7, 32.0, px) + 0.6 * eb.N(m, 0.45, 33.0, px) + 0.3 * eb.N(m, 0.11, 34.0, px);
 	// Broken-off chunks, a few per ten metres.
 	float bite = saturate((eb.N(m, 0.9, 35.0, px) + 0.6 * eb.N(m, 0.3, 36.0, px) - 0.22) * 4.0);
-	float e = amp * (0.4 + 2.2 * wob - 1.6 * bite);
+	float e = amp * max(0.4 + 2.2 * wob - 1.6 * bite, -1.5);
 	float chip = eb.N(m, 0.07, 37.0, px);
 	float past = smoothstep(-aa, aa, d - e - chip * 0.07);
 	// UV1.y: a paved road's gravel shoulder; the shader moves where its gravel begins.
 	if (UV1.y > 0.5) grav = past;
+	else if (wide >= 0.01 && VC.r < 0.5) grav = 0.75 * past; // a town street's verge: gravel and dirt past the edge
 	// Loose crumbs of the broken pavement lie just beyond it.
 	float crumb = past * saturate((eb.N(m, 0.09, 45.0, px) - 0.22) * 8.0) * saturate(1.0 - (d - e) / 0.18);
 	if (UV1.y > 0.5) grav *= 1.0 - crumb;
@@ -557,6 +559,8 @@ if (amp > 0.001 && UV0.x > -1.6)
 	ravel = (1.0 - past) * saturate(1.0 - (e - d) / 0.07) * saturate(0.6 + 2.0 * chip);
 	float blot = eb.N(m, 2.3, 38.0, px) + 0.5 * eb.N(m, 0.35, 39.0, px);
 	dust = (1.0 - past) * saturate(1.0 - (e - d) / (0.25 + amp * 2.0)) * saturate(0.45 + 1.4 * blot);
+	// An unpaved road has no pavement to end: only its outer edge is worn.
+	if (VC.r > 0.5 && UV1.y < 0.5) { ravel = 0.0; dust = 0.0; lip = 0.0; }
 	if (wide < 0.01)
 	{
 		// Against a gutter: dirt washed to the kerb line.
@@ -568,16 +572,29 @@ if (amp > 0.001 && UV0.x > -1.6)
 		// The paved strip's own outer edge: grass and soil creep over it, so the ground shows through
 		// ragged (Cut); the last decimetres before it are soiled.
 		float outer = eb.N(m, 4.1, 41.0, px) + 0.9 * eb.N(m, 1.1, 42.0, px) + 0.7 * eb.N(m, 0.28, 43.0, px) + 0.4 * eb.N(m, 0.08, 44.0, px);
-		float depth = min(amp * (UV1.y > 0.5 ? 2.6 : 1.6) * max(1.0 + 2.2 * outer, 0.05), 0.85 * wide);
-		float limit = max(wide - depth, min(e + 0.04, 0.9 * wide));
-		// Grass and weeds come up through the last quarter metre: the real ground shows in tufts, so what
-		// grows there follows the place (grass, sand, dirt).
+		// Only a shallow bite of the mesh itself (at most 12 cm): where the ground still lies lower than the
+		// road (#128), a deeper cut or a hole would show as a black gap.
+		float depth = min(amp * 0.5 * max(1.0 + 2.2 * outer, 0.0), 0.12);
+		float limit = wide - depth;
+		Cut = d < limit ? 1.0 : 0.0;
+		// Grass and soil creep over the last decimetres in ragged tongues and tufts, in the colour of the
+		// ground cover there (the verge blend below), so what creeps follows the place.
 		float tuft = eb.N(m, 0.55, 46.0, px) + 0.7 * eb.N(m, 0.13, 47.0, px);
-		float hole = step(0.38, tuft) * step(limit - d, 0.28) * step(e + 0.05, d);
-		Cut = d < limit ? 1.0 - hole : 0.0;
+		float reach = 0.3 + amp * 1.5 * max(0.8 + 1.8 * outer, 0.0);
+		verge = 0.75 * max(smoothstep(-0.22, 0.18, d - (limit - reach) + 0.3 * tuft),
+			0.8 * smoothstep(0.24, 0.5, tuft) * step(limit - reach - 0.35, d) * step(e + 0.05, d));
 		// The paved strip's outer lip rounds off into the ground.
 		lip = max(saturate(1.0 - (limit - d) / 0.07), 0.0) * (1.0 - smoothstep(0.015, 0.06, px)) * outward * 0.8 + lip;
 		soil = saturate(1.0 - (limit - d) / 0.3) * saturate(0.75 + blot);
+		// A graded shoulder (wider than the flat strip) bends down at 1.2 m: patches of soil and a rough surface
+		// lie across the bend, so its crease does not read as a ruled line.
+		if (wide > 1.5)
+		{
+			float bend = eb.N(m, 3.1, 48.0, px) + 0.7 * eb.N(m, 0.6, 49.0, px) + 0.4 * eb.N(m, 0.15, 50.0, px);
+			float across = saturate(1.0 - abs(d - 1.2 - 0.6 * bend) / 0.45);
+			soil = max(soil, 0.7 * across * saturate(0.35 + 1.8 * bend));
+			lip += float2(eb.N(m, 0.4, 56.0, px), eb.N(m, 0.4, 57.0, px)) * 0.5 * saturate(1.0 - abs(d - 1.2) / 0.35);
+		}
 	}
 }
 col = lerp(col, gravel, grav);
@@ -690,7 +707,8 @@ Spec = lerp(0.5, 0.25, puddle);
 // Existing world-space aggregate variation breaks up the blend between the two surfaces.
 float2 vergeUv = LP.xy / TileSizeCm;
 float2 vergeDx = ddx(vergeUv), vergeDy = ddy(vergeUv);
-if (VC.g > 0.001)
+float cover01 = max(VC.g, verge);
+if (cover01 > 0.001)
 {
 	float4 cover = saturate(Texture2DSampleGrad(Mask, MaskSampler, vergeUv, vergeDx, vergeDy));
 	cover.rgb = pow(cover.rgb, 1.0 / 2.2);
@@ -699,7 +717,7 @@ if (VC.g > 0.001)
 	FGroundPalette palette;
 	float3 ground = palette.Mix(veg, sand, paved, bare, TintGrass.rgb, TintSoil.rgb, TintSand.rgb, TintPaved.rgb);
 	ground *= clamp(lerp(1.0, a, 0.35), 0.72, 1.28);
-	float edge = saturate(VC.g + VC.g * (1.0 - VC.g) * clamp(a + macro - 2.0, -0.65, 0.65));
+	float edge = saturate(cover01 + cover01 * (1.0 - cover01) * clamp(a + macro - 2.0, -0.65, 0.65));
 	float blend = smoothstep(0.0, 1.0, edge) * (1.0 - cover.a);
 	col = lerp(col, ground, blend);
 	Roughness = lerp(Roughness, lerp(0.9, 0.97, veg), blend);
