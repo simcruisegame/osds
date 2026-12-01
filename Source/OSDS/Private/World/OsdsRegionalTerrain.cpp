@@ -2,6 +2,9 @@
 
 #include "World/OsdsRegionalTerrain.h"
 #include "Rendering/OsdsShaderSafety.h"
+#include "Knowledge/OsdsClimate.h"
+#include "World/OsdsCellContext.h"
+#include "World/OsdsGeo.h"
 
 #include "Async/Async.h"
 #include "Atlas/OsdsAtlasClient.h"
@@ -86,7 +89,9 @@ if (GrassField > 0.5)
 		float ml = clamp(dot(meso, W), 0.6, 1.6);
 		c *= lerp(1.0, ml, 0.5 * herb) * lerp(float3(1, 1, 1), meso / ml, 0.25 * herb);
 		// cured grass: the same brightness, straw hue, a little lighter (dry blades reflect more)
-		c = lerp(c, dot(c, W) * float3(1.45, 1.05, 0.55) * 1.3, dr * herb * 0.7);
+		// In a dormant winter 85 % of it is straw (estimate), the hue of the near ground's DormantGrassTint at
+		// 1.6x the luminance.
+		c = lerp(c, dot(c, W) * lerp(float3(1.45, 1.05, 0.55) * 1.3, float3(1.2, 0.98, 0.66) * 1.6, Dormant), herb * max(dr * 0.7, Dormant * 0.85));
 	}
 }// Today's snow (MODIS Terra NDSI snow cover, 500 m): the photograph may be from summer.
 if (HasSnow > 0.5)
@@ -320,6 +325,7 @@ UMaterial* AOsdsRegionalTerrain::BuildMaterial(UObject* Outer, FName Name, EObje
 	AddInput(Colour, TEXT("Middle"), TextureParam(TEXT("Middle")));
 	AddInput(Colour, TEXT("GrassField"), ScalarParam(TEXT("GrassField"), 0.f));
 	AddInput(Colour, TEXT("GrassDry"), ScalarParam(TEXT("GrassDry"), 0.f));
+	AddInput(Colour, TEXT("Dormant"), ScalarParam(TEXT("Dormant"), 0.f));
 	AddInput(Colour, TEXT("FieldNoise"), TextureParam(TEXT("FieldNoise")));
 
 	UMaterialExpressionConstant* Rough = AddExpression<UMaterialExpressionConstant>(Material);
@@ -627,15 +633,30 @@ void AOsdsRegionalTerrain::Install(FJob& Done)
 		Material = UMaterialInstanceDynamic::Create(BaseMaterial, this);
 		Material->SetScalarParameterValue(TEXT("RadiusCm"), static_cast<float>(RadiusM * 100.0));
 		// The grass field (world-detail-methods.md), as on the ground tiles: on unless
-		// -OsdsNoGrassField; the dry share from -OsdsGrassDry=0..1.
+		// -OsdsNoGrassField; the dry share from -OsdsGrassDry=0..1, else the climate and month.
 		static const bool bGrassField = !FParse::Param(FCommandLine::Get(), TEXT("OsdsNoGrassField"));
-		static const float GrassDry = [] { float V = 0.f; FParse::Value(FCommandLine::Get(), TEXT("OsdsGrassDry="), V); return FMath::Clamp(V, 0.f, 1.f); }();
+		float GrassDry = 0.f, Dormant = 0.f;
+		const bool bDryOverride = FParse::Value(FCommandLine::Get(), TEXT("OsdsGrassDry="), GrassDry);
+		if (bDryOverride)
+		{
+			Dormant = OsdsClimate::DormantShareOfDry(FMath::Clamp(GrassDry, 0.f, 1.f));
+		}
+		else if (Streamer.IsValid() && Streamer->GetFrame().IsValid())
+		{
+			// The region's climate class and the month, as the tiles' context records take them.
+			double Lon = 0.0, Lat = 0.0;
+			Streamer->GetFrame().WorldCmToLonLat(FVector::ZeroVector, Lon, Lat);
+			const uint8 Koppen = OsdsClimate::KoppenAt(Lat, Lon);
+			GrassDry = OsdsClimate::GrassDry(Koppen, NAME_None, Lat, OsdsCellContext::CurrentMonth());
+			Dormant = OsdsClimate::DormantShare(Koppen, NAME_None, Lat, OsdsCellContext::CurrentMonth());
+		}
 		// The field noise the grass field reads; without it (no streamer yet) the grass field stays off.
 		const AOsdsWorldStreamer* NoiseFrom = Streamer.Get();
 		UTexture2D* Noise = NoiseFrom && NoiseFrom->Resources ? NoiseFrom->Resources->FieldNoiseTexture.Get() : nullptr;
 		if (Noise) Material->SetTextureParameterValue(TEXT("FieldNoise"), Noise);
 		Material->SetScalarParameterValue(TEXT("GrassField"), bGrassField && Noise ? 1.f : 0.f);
-		Material->SetScalarParameterValue(TEXT("GrassDry"), GrassDry);
+		Material->SetScalarParameterValue(TEXT("GrassDry"), FMath::Clamp(GrassDry, 0.f, 1.f));
+		Material->SetScalarParameterValue(TEXT("Dormant"), Dormant);
 		if (Done.Photo.Num() > 0)
 		{
 			UTexture2D* Photo = UOsdsWorldResources::CreateTexture(this, TEXT("T_OsdsLandscapePhoto"), Done.Photo, Done.PhotoW, Done.PhotoH, true, false);

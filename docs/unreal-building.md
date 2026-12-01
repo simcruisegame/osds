@@ -428,6 +428,8 @@ Lumen surface cache (#164): runtime-built meshes get Lumen mesh cards from their
 
 Signs cost (2026-11-12, this laptop, Ultra 1920x1080, Ocean Drive start, 159 signs on the 9 tiles): with signs 36.2-37.7 fps in the driver's seat and 45.2-48.0 in the chase view over four runs; with `-DPCVars=osds.World.Signs=0` 37.6-37.9 and 43.0-48.1 over two. GPU time is the same (24.8-25.7 ms); the difference is under 1 fps, inside the run-to-run spread. Set cvars that tiles read at install with `-DPCVars=`, not `-ExecCmds` (which runs after the first tiles are in).
 
+Look A/B (#184): `-OsdsDriveAB` lines such as `sc07=osds.Look.ShadowContrast 0.7` compare shadow detail in one parked game; `OSDS.Env.Look WhiteBalanceK 6500` turns the camera's auto white balance off, and `-OsdsGrassDry=0` the dormant season.
+
 Night captures: the same command with `-OsdsUtc=2026-11-12T01:30:00Z` (20:30 in Miami Beach).
 
 ## All tests and the shell self-test

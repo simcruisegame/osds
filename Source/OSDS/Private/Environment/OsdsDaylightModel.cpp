@@ -115,6 +115,22 @@ double FOsdsDaylightModel::DisplayEV100(double ReferenceEV100)
 	return ReferenceEV100 >= Knee ? ReferenceEV100 : Knee + (ReferenceEV100 - Knee) * NightSlope;
 }
 
+double FOsdsDaylightModel::CameraWhiteBalanceK(double SunElevationDeg, double CloudCover)
+{
+	constexpr double Neutral = 6500.0;
+	// Elevation (deg) to white point (K), straight lines between (estimates; see the header).
+	static const double Knots[][2] = {{-4.0, Neutral}, {4.0, 5000.0}, {10.0, 5000.0}, {20.0, 5300.0}, {40.0, 5800.0}, {60.0, 6000.0}};
+	double Clear = SunElevationDeg <= Knots[0][0] ? Neutral : 6000.0;
+	for (int32 i = 1; i < UE_ARRAY_COUNT(Knots); ++i)
+	{
+		if (SunElevationDeg > Knots[i - 1][0] && SunElevationDeg <= Knots[i][0])
+		{
+			Clear = FMath::Lerp(Knots[i - 1][1], Knots[i][1], (SunElevationDeg - Knots[i - 1][0]) / (Knots[i][0] - Knots[i - 1][0]));
+		}
+	}
+	return FMath::Lerp(Clear, Neutral, FMath::SmoothStep(0.5, 1.0, FMath::Clamp(CloudCover, 0.0, 1.0)));
+}
+
 double FOsdsDaylightModel::MoonIlluminanceLux(double PhaseAngleDeg, double MoonDistanceKm)
 {
 	// Allen's lunar phase law: magnitude fades 0.026 per degree plus a quartic term.

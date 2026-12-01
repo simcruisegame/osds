@@ -304,7 +304,7 @@ namespace
 
 	FAutoConsoleCommandWithWorldAndArgs GLookCommand(
 		TEXT("OSDS.Env.Look"),
-		TEXT("OSDS.Env.Look <name> <value>: look development. Names: a cloud material scalar (Cloud_GlobalCoverage, Cloud_GlobalDensity), LayerBottomKm, LayerHeightKm, AerosolScaleHeightKm, AerosolAlbedo, MieAnisotropy, MultiScattering, ExposureCompensation, OpenStops, DaylightOpenStops, DriverDaylightOpenStops, LowPercent, CloseStops, Saturation"),
+		TEXT("OSDS.Env.Look <name> <value>: look development. Names: a cloud material scalar (Cloud_GlobalCoverage, Cloud_GlobalDensity), LayerBottomKm, LayerHeightKm, AerosolScaleHeightKm, AerosolAlbedo, MieAnisotropy, MultiScattering, ExposureCompensation, OpenStops, DaylightOpenStops, DriverDaylightOpenStops, LowPercent, CloseStops, Saturation, WhiteBalanceK (0 = auto)"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
 			if (AOsdsEnvironment* Env = FindEnvironment(World); Env && Args.Num() >= 2)

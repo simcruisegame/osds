@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "World/OsdsWorldTile.h"
+#include "Knowledge/OsdsClimate.h"
 #include "Vehicle/OsdsSurfaceKind.h"
 
 #include "World/OsdsCellContext.h"
@@ -476,12 +477,17 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 			const float GrassDry = bGrassDryOverride ? GrassDryOverride : (InBuild->Context.IsValid() ? FMath::Clamp(InBuild->Context->GrassDry, 0.f, 1.f) : 0.f);
 			MID->SetScalarParameterValue(TEXT("GrassField"), bGrassField ? 1.f : 0.f);
 			MID->SetScalarParameterValue(TEXT("GrassDry"), GrassDry);
+			const FOsdsTileContext* Ctx = InBuild->Context.Get();
+			const float Dormant = bGrassDryOverride ? OsdsClimate::DormantShareOfDry(GrassDry)
+				: (Ctx ? Ctx->Dormant : 0.0f);
+			MID->SetScalarParameterValue(TEXT("Dormant"), Dormant);
 			// TINT (the place's own grass, soil, sand and paving hues): the scan's when there is one
 			// (an eye may have filled it), else the build's colour match; x1 without a photograph.
 			{
 				const OsdsScan::FTint* Tints = InBuild->Scan.IsValid() ? InBuild->Scan->Tint : InBuild->Tint;
 				auto Tint = [Tints](OsdsScan::EClass C) { const OsdsScan::FTint& T = Tints[static_cast<int32>(C)]; return FLinearColor(T.R / 128.f, T.G / 128.f, T.B / 128.f, 1.f); };
-				MID->SetVectorParameterValue(TEXT("TintGrass"), Tint(OsdsScan::EClass::GrassShort));
+				// Dormant in its season (the same share on the verge the road material blends into).
+				MID->SetVectorParameterValue(TEXT("TintGrass"), Tint(OsdsScan::EClass::GrassShort) * OsdsClimate::DormantGrassTint(Dormant));
 				MID->SetVectorParameterValue(TEXT("TintSoil"), Tint(OsdsScan::EClass::BareSoil));
 				MID->SetVectorParameterValue(TEXT("TintSand"), Tint(OsdsScan::EClass::Sand));
 				MID->SetVectorParameterValue(TEXT("TintPaved"), Tint(OsdsScan::EClass::Paving));

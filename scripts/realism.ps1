@@ -102,9 +102,12 @@ foreach ($P in $Poses) {
     $PoseArg = "$($P.name),$($P.lat),$($P.lon),$($P.heading),$($P.hfov)"
     if ($P.snap -or $P.pitch) { $PoseArg += ",$(if ($P.snap) { $P.snap } else { '-' }),$(if ($P.pitch) { $P.pitch } else { 0 })" }
     $Start = if ($P.world -eq 'bundled') { '-OsdsWorld' } else { "-OsdsStart=$($P.lat),$($P.lon)" }
+    # The photograph's month (grass and season follow it, not the PC's date) and its sky cover when the pose states one.
+    $Sky = "-OsdsMonth=$(([datetime]$P.utc).ToUniversalTime().Month)"
+    if ($null -ne $P.cloud) { $Sky += " -OsdsCloud=$($P.cloud.ToString([Globalization.CultureInfo]::InvariantCulture))" }
     $ArgLine = "`"$Project`" -game -windowed -ResX=$($P.width) -ResY=$($P.height) -nosplash -unattended $Start " +
         "-OsdsDriveCapture `"-OsdsDriveCaptureOut=$Captures`" -OsdsRealismPose=$PoseArg " +
-        "-OsdsUtc=$($P.utc) -OsdsGraphics=$Graphics `"-ExecCmds=osds.Traffic.Cars 0$(if ($ExecExtra) { ',' + $ExecExtra })`" -log=OsdsRealism.log -NoLiveCoding $ExtraArgs"
+        "-OsdsUtc=$($P.utc) $Sky -OsdsGraphics=$Graphics `"-ExecCmds=osds.Traffic.Cars 0$(if ($ExecExtra) { ',' + $ExecExtra })`" -log=OsdsRealism.log -NoLiveCoding $ExtraArgs"
     if (-not (Enter-EditorLock -TimeoutMinutes $LockTimeoutMinutes -Why "realism capture $($P.name) on $Root")) { exit 1 }
     try {
         Write-Host "Capturing $($P.name)"

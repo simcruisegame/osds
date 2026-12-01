@@ -199,13 +199,19 @@ public:
 	 * of a stop darker. Against the Lummus Park photograph at its hour the frame was 13 % too
 	 * bright on average with the shadows lifted (luma mean 127 vs 115, p10 66 vs 40, p99 210 vs
 	 * 200); at -0.3 it reads mean 113, p99 200 (the owner found the game too bright, 2026-11-12).
+	 * -0.1 since 2026-12-01 (+0.2 EV): over the 17 scored realism poses the game's mean luma was
+	 * about 16 of 255 below the photographs' (Lummus alone had set -0.3).
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Exposure")
-	float DaylightCompensation = -0.3f;
+	float DaylightCompensation = -0.1f;
 
 	/** Colour saturation of the camera rendering in daylight (1 = neutral); night desaturation multiplies it. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Exposure")
 	float CameraSaturation = 1.0f;
+
+	/** The camera's white point, K; 0 = auto, from the sun and cloud (CameraWhiteBalanceK). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Exposure")
+	float WhiteBalanceK = 0.0f;
 
 	/** Ground albedo the atmosphere's planet surface uses for bounce and below the horizon. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Atmosphere")

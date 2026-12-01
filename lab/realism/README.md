@@ -16,6 +16,8 @@ That line is the measured baseline for commit d1ae119 (12 November 2026, Ultra, 
 
 Score two pictures by hand: `python lab/realism/score.py GAME.png PHOTO.jpg` (add `--json` for one JSON line). The checks: `python lab/realism/test_score.py`. The scorer needs Python 3 with NumPy and Pillow.
 
+Each pose renders its photograph's month (grass and season) and, where the pose has `"cloud"` (0 clear to 1 overcast, an estimate read from the photograph), that sky. Scores from before 1 December 2026 used the PC's date and a 0.12 sky, so they do not compare with later ones. For dark shade, read the low percentiles of both pictures as well as the score.
+
 ## What the number means
 
 Both pictures are cut to the pose's aspect and scaled to 640 px wide. Six parts, each 0 to 100 (100 = the photograph itself), are combined into a weighted total:

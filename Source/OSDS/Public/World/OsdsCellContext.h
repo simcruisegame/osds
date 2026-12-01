@@ -92,6 +92,7 @@ struct OSDS_API FOsdsTileContext
 	FName Climate;               // climate:tropical ...
 	FName Season;                // season:winter ... / season:wet, season:dry
 	float GrassDry = 0.0f;       // 0 green ... 1 straw, for the grass field material
+	float Dormant = 0.0f;        // cold-winter straw share (OsdsClimate::DormantShare)
 	/** Tree and palm species with their weight at this place (0-1). */
 	TArray<TPair<FName, float>> Species;
 	/** Region, climate and season facts with the rules run (the local look: hydrant colours ...). */

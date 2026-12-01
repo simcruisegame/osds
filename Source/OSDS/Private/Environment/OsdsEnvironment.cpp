@@ -340,7 +340,7 @@ void AOsdsEnvironment::ApplyClouds()
 void AOsdsEnvironment::SetLookParameter(FName Name, float Value)
 {
 	if (Name == TEXT("AerosolScaleHeightKm") || Name == TEXT("AerosolAlbedo") || Name == TEXT("Saturation") || Name == TEXT("ExposureCompensation")
-		|| Name == TEXT("OpenStops") || Name == TEXT("DaylightOpenStops") || Name == TEXT("LowPercent") || Name == TEXT("DriverDaylightOpenStops") || Name == TEXT("CloseStops") || Name == TEXT("MultiScattering") || Name == TEXT("MieAnisotropy"))
+		|| Name == TEXT("OpenStops") || Name == TEXT("DaylightOpenStops") || Name == TEXT("LowPercent") || Name == TEXT("DriverDaylightOpenStops") || Name == TEXT("CloseStops") || Name == TEXT("MultiScattering") || Name == TEXT("MieAnisotropy") || Name == TEXT("WhiteBalanceK"))
 	{
 		if (Name == TEXT("AerosolScaleHeightKm")) { AerosolScaleHeightKm = Value; }
 		if (Name == TEXT("AerosolAlbedo")) { AerosolSingleScatteringAlbedo = Value; }
@@ -350,6 +350,7 @@ void AOsdsEnvironment::SetLookParameter(FName Name, float Value)
 		if (Name == TEXT("LowPercent")) { ExposureLowPercent = Value; }
 		if (Name == TEXT("DriverDaylightOpenStops")) { DriverDaylightOpenStops = Value; }
 		if (Name == TEXT("CloseStops")) { ExposureCloseStops = Value; }
+		if (Name == TEXT("WhiteBalanceK")) { WhiteBalanceK = Value; }
 		ApplyAtmosphere();
 		ApplyExposure();
 		if (Name == TEXT("MultiScattering") && Atmosphere) { Atmosphere->SetMultiScatteringFactor(Value); }
@@ -437,6 +438,12 @@ static TAutoConsoleVariable<float> CVarMotionBlurScale(
 	TEXT("Motion blur strength, 0 to 2: 1 = the 2.x look, the default; 0 = off; Options #68 will expose it."),
 	ECVF_Default);
 
+// Shadow detail (Owner, 2026-12-01: "darks are way too dark"); a cvar so one game can A/B it
+// (-OsdsDriveAB) and a later brightness setting (#68) has a hook.
+static TAutoConsoleVariable<float> CVarShadowContrast(
+	TEXT("osds.Look.ShadowContrast"), 0.55f,
+	TEXT("Local exposure shadow contrast in clear daylight, 0.2 to 1 (lower lifts shadows). Read at the next sky update."), ECVF_Default);
+
 void AOsdsEnvironment::ApplyExposure()
 {
 	if (!Camera)
@@ -475,13 +482,25 @@ void AOsdsEnvironment::ApplyExposure()
 	S.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
 	S.AutoExposureApplyPhysicalCameraExposure = false;
 
+	// White balance as a camera sets it: sunlight through the atmosphere is warm, and left at the
+	// engine's 6500 K it drew neutral asphalt tan (game road sRGB red minus blue about +30 against
+	// -5..+10 in the realism photographs, 2026-12-01).
+	S.bOverride_WhiteTemp = true;
+	S.WhiteTemp = WhiteBalanceK > 0.0f ? WhiteBalanceK
+		: static_cast<float>(FOsdsDaylightModel::CameraWhiteBalanceK(SunPosition.ApparentElevationDeg, Weather.CloudCover));
+
 	// Local exposure: in sun it lifts shadows and holds highlights as a phone camera's HDR does
-	// (the ini's 0.7 / 0.55). Under a full overcast the scene's range is already small, and the
-	// same lift flattened it (2.1 owner screenshot, Miami Beach: flat, clay-like): ease both
-	// toward neutral as the cloud closes (lighting review 2026-11-17).
+	// (the ini's highlights 0.55; shadows 0.55 since 2026-12-01, was the ini's 0.7: the Ocean Drive
+	// cockpit went from 29 % to 9 % of pixels under luma 16, highlights unchanged; a lower
+	// tone-curve toe washed it out and Fusion local exposure drew it darker). Under a full
+	// overcast the scene's range is already small, and the same lift flattened it (2.1 owner
+	// screenshot, Miami Beach: flat, clay-like): ease both toward neutral as the cloud closes
+	// (lighting review 2026-11-17).
 	const float Overcast = FMath::SmoothStep(0.5f, 1.0f, Weather.CloudCover);
 	S.bOverride_LocalExposureShadowContrastScale = true;
-	S.LocalExposureShadowContrastScale = FMath::Lerp(0.7f, 0.95f, Overcast);
+	// The stronger lift is a daylight change: night keeps 0.7.
+	const float ClearShadows = FMath::Lerp(0.7f, FMath::Clamp(CVarShadowContrast.GetValueOnGameThread(), 0.2f, 1.0f), Day);
+	S.LocalExposureShadowContrastScale = FMath::Lerp(ClearShadows, 0.95f, Overcast);
 	S.bOverride_LocalExposureHighlightContrastScale = true;
 	S.LocalExposureHighlightContrastScale = FMath::Lerp(0.55f, 0.9f, Overcast);
 

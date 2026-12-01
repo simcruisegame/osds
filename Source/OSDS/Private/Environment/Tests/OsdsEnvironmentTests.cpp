@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Components/DirectionalLightComponent.h"
+#include "Components/PostProcessComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -64,6 +65,25 @@ bool FOsdsSolarGodotAgreementTest::RunTest(const FString&)
 	TestTrue(TEXT("Godot fractional-year sun agrees within 0.75 degree (azimuth)"), AngleDifference(Noaa.AzimuthDeg, Godot.AzimuthDeg) < 0.75);
 	TestTrue(TEXT("Godot fractional-year sun agrees within 0.75 degree (elevation)"), FMath::Abs(Noaa.TrueElevationDeg - Godot.TrueElevationDeg) < 0.75);
 	TestTrue(TEXT("NOAA declination matches the almanac (13.07)"), FMath::Abs(Noaa.DeclinationDeg - 13.07) < 0.05);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsCameraWhiteBalanceTest, "OSDS.Environment.Exposure.WhiteBalance", Flags)
+bool FOsdsCameraWhiteBalanceTest::RunTest(const FString&)
+{
+	// A camera's auto white balance follows the light: neutral (the engine's 6500 K) at night and
+	// under a closed overcast, warmer light (a lower setting) the lower the clear-sky sun.
+	TestEqual(TEXT("night is left alone"), FOsdsDaylightModel::CameraWhiteBalanceK(-10.0, 0.0), 6500.0);
+	TestEqual(TEXT("overcast is left alone"), FOsdsDaylightModel::CameraWhiteBalanceK(30.0, 1.0), 6500.0);
+	TestEqual(TEXT("high sun"), FOsdsDaylightModel::CameraWhiteBalanceK(70.0, 0.0), 6000.0);
+	TestEqual(TEXT("low sun"), FOsdsDaylightModel::CameraWhiteBalanceK(10.0, 0.0), 5000.0);
+	double Last = 0.0;
+	for (double Elevation = 5.0; Elevation <= 80.0; Elevation += 5.0)
+	{
+		const double K = FOsdsDaylightModel::CameraWhiteBalanceK(Elevation, 0.12);
+		TestTrue(FString::Printf(TEXT("never cooler as the sun climbs (%.0f)"), Elevation), K >= Last);
+		Last = K;
+	}
 	return true;
 }
 
@@ -307,6 +327,11 @@ bool FOsdsSkyActorTest::RunTest(const FString&)
 		TestTrue(TEXT("sun casts shadows at noon"), Env->Sun->CastShadows);
 		TestFalse(TEXT("moon casts none while the sun is up"), Env->MoonLight->CastShadows);
 		TestTrue(FString::Printf(TEXT("noon reference EV100 %.2f"), Env->GetReferenceEV100()), Env->GetReferenceEV100() > 15.0f && Env->GetReferenceEV100() < 16.0f);
+		// The daylight camera: warm light white-balanced, shadows lifted, daylight compensation on.
+		const FPostProcessSettings& Day = Env->Camera->Settings;
+		TestTrue(FString::Printf(TEXT("daylight white balance %.0f K"), Day.WhiteTemp), Day.WhiteTemp >= 5000.0f && Day.WhiteTemp < 6500.0f);
+		TestEqual(TEXT("daylight shadow contrast"), Day.LocalExposureShadowContrastScale, 0.55f);
+		TestEqual(TEXT("daylight exposure bias"), Day.AutoExposureBias, Env->ExposureCompensation + Env->DaylightCompensation);
 
 		// The level's own sun is turned off, the environment's stays on; a level-scoped pass does the same.
 		Env->TakeOverLevelLighting(World->PersistentLevel);
@@ -319,6 +344,11 @@ bool FOsdsSkyActorTest::RunTest(const FString&)
 		TestFalse(TEXT("sun casts no shadows at night"), Env->Sun->CastShadows);
 		TestTrue(TEXT("full moon up casts the shadows"), Env->MoonLight->CastShadows && Env->MoonLight->IsVisible());
 		TestTrue(FString::Printf(TEXT("moonlight %.3f lx"), Env->MoonLight->Intensity), Env->MoonLight->Intensity > 0.2f && Env->MoonLight->Intensity < 0.4f);
+		// The look changes of 1 December 2026 are daylight only: night keeps the engine's white, shadows and bias.
+		const FPostProcessSettings& Night = Env->Camera->Settings;
+		TestEqual(TEXT("night white balance"), Night.WhiteTemp, 6500.0f);
+		TestEqual(TEXT("night shadow contrast"), Night.LocalExposureShadowContrastScale, 0.7f);
+		TestEqual(TEXT("night exposure bias"), Night.AutoExposureBias, Env->ExposureCompensation);
 	}
 
 	GEngine->DestroyWorldContext(World);
