@@ -76,7 +76,7 @@ namespace OsdsClimate
 	 * Multiplier on the green grass class colour for a dormant share. At 1 it gives straw of
 	 * linear albedo (0.19, 0.155, 0.105), weathered and greyer than fresh straw: an estimate inside dry-grass visible reflectance of
 	 * about 0.1-0.25 (USGS Spectral Library, dry grass), twice the green lawn's.
-	 * For Material knowledge (#178): this belongs in data/knowledge/materials.json.
+	 * For #178: data/knowledge/materials.json has no dormant grass yet; this value belongs there.
 	 */
 	OSDS_API FLinearColor DormantGrassTint(float Dormant);
 }

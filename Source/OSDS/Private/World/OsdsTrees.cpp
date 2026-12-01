@@ -81,7 +81,8 @@ float keep = ((1.0 - n) < fin ? 1.0 : 0.0) * (n < fout ? 1.0 : 0.0);
 	// reads about 0.085 and the pine 0.067 (linear luminance): a single leaf's visible reflectance
 	// is about 0.05 at 450 and 670 nm and 0.12 at 550 nm (estimate after PROSPECT / USGS leaf
 	// spectra). The earlier (0.62, 0.68, 0.55) halved it, and shaded foliage drew near black.
-	// For Material knowledge (#178): leaf albedo belongs in data/knowledge/materials.json.
+	// data/knowledge/materials.json surface:leaf_broadleaf is (0.07, 0.12, 0.03), which this agrees with;
+	// #178 should read it from there.
 	const FLinearColor LeafTint(1.1f, 1.2f, 1.7f);
 	// Big sagebrush and rabbitbrush are grey-green and lighter (estimate: about 0.12).
 	const FLinearColor SageTint(1.5f, 1.5f, 3.4f);
