@@ -548,23 +548,23 @@ if (amp > 0.001 && UV0.x > -1.6)
 	float past = smoothstep(-aa, aa, d - e - chip * 0.07);
 	// UV1.y: a paved road's gravel shoulder; the shader moves where its gravel begins.
 	if (UV1.y > 0.5) grav = past;
-	else if (wide >= 0.01 && VC.r < 0.5) grav = 0.75 * past; // a town street's verge: gravel and dirt past the edge
+	else if (wide >= 0.3 && VC.r < 0.5) grav = 0.75 * past; // a town street's verge: gravel and dirt past the edge
 	// Loose crumbs of the broken pavement lie just beyond it.
 	float crumb = past * saturate((eb.N(m, 0.09, 45.0, px) - 0.22) * 8.0) * saturate(1.0 - (d - e) / 0.18);
 	if (UV1.y > 0.5) grav *= 1.0 - crumb;
 	// Worn material, not a cut line: the pavement's lip is rounded, rolling down over its last 5 cm.
 	float roll = saturate(1.0 - abs(d - e + 0.02) / 0.05) * (1.0 - smoothstep(0.015, 0.06, px));
-	if (wide >= 0.01) lip = outward * 0.7 * roll;
+	if (wide >= 0.3) lip = outward * 0.7 * roll;
 	// The pavement's last centimetres ravel; grit and dust lie along the inside of it.
 	ravel = (1.0 - past) * saturate(1.0 - (e - d) / 0.07) * saturate(0.6 + 2.0 * chip);
 	float blot = eb.N(m, 2.3, 38.0, px) + 0.5 * eb.N(m, 0.35, 39.0, px);
 	dust = (1.0 - past) * saturate(1.0 - (e - d) / (0.25 + amp * 2.0)) * saturate(0.45 + 1.4 * blot);
 	// An unpaved road has no pavement to end: only its outer edge is worn.
 	if (VC.r > 0.5 && UV1.y < 0.5) { ravel = 0.0; dust = 0.0; lip = 0.0; }
-	if (wide < 0.01)
+	if (wide < 0.3)
 	{
 		// Against a gutter: dirt washed to the kerb line.
-		dust = saturate((d + 0.10 + 0.35 * blot) / 0.10) * saturate(0.6 + blot);
+		dust = saturate((d + (0.10 + 0.35 * blot) * amp / 0.22) / 0.10) * saturate(0.6 + blot);
 		ravel = 0.0;
 	}
 	else
@@ -583,6 +583,8 @@ if (amp > 0.001 && UV0.x > -1.6)
 		float reach = 0.3 + amp * 1.5 * max(0.8 + 1.8 * outer, 0.0);
 		verge = 0.75 * max(smoothstep(-0.22, 0.18, d - (limit - reach) + 0.3 * tuft),
 			0.8 * smoothstep(0.24, 0.5, tuft) * step(limit - reach - 0.35, d) * step(e + 0.05, d));
+		soil *= saturate(d / 0.2);
+		verge *= saturate(d / 0.2);
 		// The paved strip's outer lip rounds off into the ground.
 		lip = max(saturate(1.0 - (limit - d) / 0.07), 0.0) * (1.0 - smoothstep(0.015, 0.06, px)) * outward * 0.8 + lip;
 		soil = saturate(1.0 - (limit - d) / 0.3) * saturate(0.75 + blot);
@@ -742,7 +744,7 @@ col *= lerp(1.0, 0.72, VC.g);   // gutter pan grime
 col *= lerp(1.0, 1.06, VC.b);   // curb
 Roughness = saturate(0.84 + 0.08 * (1.0 - a));
 // Broken edges (#129): the street's asphalt laps raggedly onto the gutter pan (UV0.x = metres into it),
-// grit settles against the curb face, and the curb is scuffed and stained in patches. All (estimate).
+// and grit settles against the curb face. All lengths are (estimate).
 if (EdgeBreak > 0.5)
 {
 	FEB eb;
@@ -752,14 +754,13 @@ if (EdgeBreak > 0.5)
 	float3 dirt = float3(0.17, 0.14, 0.10) * lerp(1.0, a, 0.8);
 	if (VC.g > 0.5 && UV1.x > 0.001)
 	{
-		float lap = 0.015 + 0.13 * max(blot + 0.15, 0.0);
+		float lap = (0.015 + 0.13 * max(blot + 0.15, 0.0)) * UV1.x / 0.22; // wider on lesser roads (amplitude by class)
 		float over = 1.0 - smoothstep(-aa, aa, UV0.x - lap);
 		float grit = saturate((UV0.x - 0.34 + 0.28 * blot) / 0.07) * saturate(0.65 + blot);
 		col = lerp(col, float3(0.085, 0.083, 0.08) * lerp(1.0, a, 0.7), over);
 		col = lerp(col, dirt, 0.8 * grit);
 		Roughness = saturate(Roughness + 0.1 * grit);
 	}
-	col = lerp(col, dirt, VC.b * 0.55 * saturate((eb.N(m, 0.7, 54.0, px) + 0.5 * eb.N(m, 0.17, 55.0, px) - 0.1) * 3.0));
 }
 float3 g = float3(-(ax - a), -(ay - a), 0.0) * Bump * (1.0 - vertical);
 Nrm = normalize(VN + g);

@@ -358,15 +358,36 @@ bool FOsdsBrokenEdgeSeamTest::RunTest(const FString& Parameters)
 	if (!TestTrue(TEXT("every asphalt vertex has edge data"), A.Positions.Num() > 0 && A.UV0.Num() == A.Positions.Num() && A.UV1.Num() == A.Positions.Num()
 		&& B.UV0.Num() == B.Positions.Num() && B.UV1.Num() == B.Positions.Num())) return false;
 	TestTrue(TEXT("a rebuild gives the same edge data"), A.UV0 == A2.UV0 && A.UV1 == A2.UV1);
+	// The skirt under an outer edge (down 0.3 m, out 3 cm) is never broken: it hides the gap under the road.
+	// A skirt bottom is a vertex with another one 25 to 35 cm above it and within 5 cm across.
+	auto IsAbove = [](const FVector& Top, const FVector& Bottom) { return FVector::Dist2D(Top, Bottom) < 5.0 && Top.Z - Bottom.Z > 25.0 && Top.Z - Bottom.Z < 35.0; };
+	TArray<bool> SkirtBottom, SkirtTop;
+	SkirtBottom.Init(false, A.Positions.Num());
+	SkirtTop.Init(false, A.Positions.Num());
+	int32 Skirt = 0, SkirtBroken = 0;
+	for (int32 i = 0; i < A.Positions.Num(); ++i)
+	{
+		for (int32 j = 0; j < A.Positions.Num(); ++j)
+		{
+			if (!IsAbove(A.Positions[j], A.Positions[i])) continue;
+			SkirtBottom[i] = true;
+			SkirtTop[j] = true;
+		}
+		if (!SkirtBottom[i]) continue;
+		++Skirt;
+		SkirtBroken += A.UV1[i].X > 0.0 ? 1 : 0;
+	}
+	TestTrue(FString::Printf(TEXT("the road has a skirt (%d vertices)"), Skirt), Skirt > 0);
+	TestEqual(TEXT("and none of it is broken away"), SkirtBroken, 0);
 
 	const double Amp = OsdsRoadSection::EdgeBreakM(TEXT("minor"));
 	int32 AtSeam = 0, Matched = 0, Broken = 0;
 	for (int32 i = 0; i < A.Positions.Num(); ++i)
 	{
 		const FVector& P = A.Positions[i];
-		if (FMath::Abs(P.X - Side * 100.0) > 1.0 || A.UV0[i].X < -10.0) continue;
+		if (FMath::Abs(P.X - Side * 100.0) > 1.0 || A.UV0[i].X < -10.0 || SkirtBottom[i]) continue;
 		++AtSeam;
-		Broken += FMath::IsNearlyEqual(A.UV1[i].X, Amp, 1e-4) ? 1 : 0;
+		Broken += SkirtTop[i] || FMath::IsNearlyEqual(A.UV1[i].X, Amp, 1e-4) ? 1 : 0; // the skirt's own top is whole
 		for (int32 j = 0; j < B.Positions.Num(); ++j)
 		{
 			const FVector Q = B.Positions[j] + FVector(Side * 100.0, 0.0, 0.0);

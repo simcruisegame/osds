@@ -1240,12 +1240,14 @@ namespace OsdsTileBuilder
 							// A graded shoulder (#170) runs on to the terrain: its paved width ends there.
 							const double Paved = bAsphalt ? Profile[NP - 2].X : 0.0;
 							const double Wide = Paved + (bAsphalt && Graded[Row] ? ReachM : 0.0);
+							// The vertical skirt (not a graded shoulder's slope) stays whole: it hides the gap under the edge.
+							const double Break = bAsphalt && Band == NP - 2 && !Graded[Row] ? 0.0 : Run[Row].Break;
 							for (int32 c = 0; c < 2; ++c)
 							{
 								const int32 p = Band + c;
 								const double Out = !bAsphalt ? Profile[p].X : (p == NP - 1 ? Wide : FMath::Min(Profile[p].X, Paved));
 								SetEdgeUV(Mesh, First + Row * 2 + c, bAsphalt ? EdgeFarInM : EdgeFarOutM, FVector2D(Out, Wide),
-									FVector2D(Run[Row].Break, Edge == EOsdsRoadEdge::Rural && !Run[Row].bUnpaved ? 1.0 : 0.0));
+									FVector2D(Break, Edge == EOsdsRoadEdge::Rural && !Run[Row].bUnpaved ? 1.0 : 0.0));
 							}
 						}
 					}
