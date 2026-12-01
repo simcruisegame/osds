@@ -461,6 +461,34 @@ bool OsdsPresentationProfiles::Load(const FString& CarId, FOsdsCarPresentationPr
 			OutProfile.bHasSteeringWheelRim = true;
 			(*Steering)->TryGetNumberField(TEXT("radius"), OutProfile.SteeringWheelRadiusM);
 		}
+		const TArray<TSharedPtr<FJsonValue>>* Parts = nullptr;
+		if ((*Steering)->HasField(TEXT("parts")) && (!(*Steering)->TryGetArrayField(TEXT("parts"), Parts) || !Parts || Parts->Num() == 0))
+		{
+			OutError = Where + TEXT(".steering_wheel.parts: must be a list of {materials, box}");
+			return false;
+		}
+		if (Parts)
+		{
+			for (const TSharedPtr<FJsonValue>& Value : *Parts)
+			{
+				const TSharedPtr<FJsonObject> Object = Value.IsValid() && Value->Type == EJson::Object ? Value->AsObject() : nullptr;
+				const TArray<TSharedPtr<FJsonValue>>* Box = nullptr;
+				FOsdsWheelIslands Part;
+				if (!Object.IsValid() || !Object->TryGetStringArrayField(TEXT("materials"), Part.Materials) || Part.Materials.Num() == 0 ||
+					!Object->TryGetArrayField(TEXT("box"), Box) || !Box || Box->Num() != 2 ||
+					(*Box)[0]->AsArray().Num() != 3 || (*Box)[1]->AsArray().Num() != 3)
+				{
+					OutError = Where + TEXT(".steering_wheel.parts: each needs 'materials' and a 'box' of two [x,y,z] corners");
+					return false;
+				}
+				const TArray<TSharedPtr<FJsonValue>>& First = (*Box)[0]->AsArray();
+				const TArray<TSharedPtr<FJsonValue>>& Second = (*Box)[1]->AsArray();
+				const FVector A(First[0]->AsNumber(), First[1]->AsNumber(), First[2]->AsNumber());
+				const FVector B(Second[0]->AsNumber(), Second[1]->AsNumber(), Second[2]->AsNumber());
+				Part.Box = FBox(A.ComponentMin(B), A.ComponentMax(B));
+				OutProfile.SteeringWheelParts.Add(MoveTemp(Part));
+			}
+		}
 	}
 	return true;
 }

@@ -1446,6 +1446,7 @@ bool OsdsCarModelRig::Build(const FOsdsGltfModel& Model, const FOsdsCarPresentat
 		const double HalfW = FMath::Max(FMath::Abs(Hub[0].X), FMath::Abs(Hub[1].X)) + 0.2;
 		FRing Ring;
 		FString How;
+		bool bTakenByNode = false;
 		TArray<int32> BodyJobs;
 		for (int32 J = 0; J < Context.Jobs.Num(); ++J)
 		{
@@ -1496,6 +1497,7 @@ bool OsdsCarModelRig::Build(const FOsdsGltfModel& Model, const FOsdsCarPresentat
 						Context.Jobs[J].Dest[DestBody].Reset();
 					}
 					How = TEXT("by name");
+					bTakenByNode = !Profile.SteeringWheelNode.IsEmpty();
 				}
 			}
 			if (!Ring.bValid)
@@ -1584,206 +1586,242 @@ bool OsdsCarModelRig::Build(const FOsdsGltfModel& Model, const FOsdsCarPresentat
 					}
 				}
 			}
-			const FBox Near(Centre - FVector(R + 0.15), Centre + FVector(R + 0.15));
-			TArray<int32> Remaining;
-			for (int32 J = 0; J < Context.Jobs.Num(); ++J)
-			{
-				if (Context.Jobs[J].Dest[DestBody].Num() > 0) Remaining.Add(J);
-			}
-			const TArray<FComponent> Parts = ConnectedParts(Context, Remaining, DestBody, [&Near](const FVector& P) { return Near.IsInsideOrOn(P); });
-			TArray<FTriRef> Turning;
-			int32 CutTriangles = 0;
 			auto InDisc = [&](const FVector& V, double AxialMin, double AxialMax, double RadiusLimit)
 			{
 				const FVector D = V - Centre;
 				const double Axial = D | N;
 				return Axial >= AxialMin && Axial <= AxialMax && (D - N * Axial).Size() <= RadiusLimit;
 			};
-			StepDone(TEXT("before-9-find"));
-			// Parts wholly inside the wheel's cylinder turn with it.
-			TArray<const FComponent*> Joined;
-			bool bHubTurns = false;
-			// Sectors (of 16 around the column) where a turning part reaches the rim.
-			uint32 RimSectors = 0;
 			const FVector RimU = (FVector(0, 1, 0) - N * (N | FVector(0, 1, 0))).GetSafeNormal();
 			const FVector RimV = N ^ RimU;
-			for (const FComponent& Part : Parts)
+			// A wheel the car declares (the profile's mesh islands, or the model's named node) is taken
+			// whole and nothing else turns; otherwise it is guessed from a disc around the rim.
+			if (Profile.SteeringWheelParts.Num() > 0)
 			{
-				bool bInside = !Part.bClipped;
-				for (const FVector& V : Part.Points)
+				for (const FOsdsWheelIslands& Wanted : Profile.SteeringWheelParts)
 				{
-					if (!bInside) break;
-					// A wheel's rim, spokes, hub and badge lie within about 8 cm of the rim's plane toward
-					// the dash; the cluster's hood and faces beyond that stay (the NB's are 8-12 cm deep).
-					bInside = InDisc(V, -0.085, 0.09, R * 1.08);
-				}
-				if (!bInside)
-				{
-					Joined.Add(&Part);
-					continue;
-				}
-				// Instrument faces, their marks and lamps, and glass, are never part of a wheel.
-				for (const FTriRef& Tri : Part.Tris)
-				{
-					const EOsdsCarMaterialRole TriRole = JobRoles[Tri.Job];
-					if (TriRole != EOsdsCarMaterialRole::Gauge && TriRole != EOsdsCarMaterialRole::Glass) Turning.Add(Tri);
-				}
-				for (const FVector& V : Part.Points)
-				{
-					if (InDisc(V, -0.12, 0.09, R * 0.3))
+					TArray<int32> Which;
+					for (int32 J = 0; J < Context.Jobs.Num(); ++J)
 					{
-						bHubTurns = true;
+						if (Context.Jobs[J].Dest[DestBody].Num() > 0) Which.Add(J);
 					}
-					const FVector D = V - Centre;
-					const FVector Flat = D - N * (D | N);
-					if (Flat.Size() > R * 0.85)
+					const FVector A = UnrealMToGodot(Wanted.Box.Min), B = UnrealMToGodot(Wanted.Box.Max);
+					const FBox Box(A.ComponentMin(B), A.ComponentMax(B));
+					TArray<FTriRef> Taken;
+					for (const FComponent& Island : ConnectedParts(Context, Which, DestBody, [&Box](const FVector& P) { return Box.IsInsideOrOn(P); }))
 					{
-						RimSectors |= 1u << (int32(FMath::FloorToDouble((FMath::Atan2(Flat | RimV, Flat | RimU) + UE_DOUBLE_PI) / UE_DOUBLE_TWO_PI * 16.0)) & 15);
+						bool bWanted = !Island.bClipped;
+						for (const FTriRef& Tri : Island.Tris)
+						{
+							if (!bWanted) break;
+							bWanted = Wanted.Materials.Contains(Context.Jobs[Tri.Job].MaterialName);
+						}
+						if (bWanted) Taken.Append(Island.Tris);
 					}
+					if (Taken.Num() == 0)
+					{
+						OutError = FString::Printf(TEXT("steering wheel: the profile's part (%s) matches no mesh island"), *FString::Join(Wanted.Materials, TEXT(", ")));
+						return false;
+					}
+					MoveTris(Context, Taken, DestBody, DestSteering);
+					Context.Note(FString::Printf(TEXT("steering wheel: %d triangles of %s declared by the profile"), Taken.Num(), *FString::Join(Wanted.Materials, TEXT(", "))));
 				}
 			}
-			StepDone(TEXT("before-9-joined"));
-			// Spokes and hub welded to the column (the rim alone was found), or a
-			// loose badge turning while rim and spokes are welded to the column (the
-			// NB's Nardi wheel): cut the triangles inside the wheel's disc from the
-			// parts that reach the hub; the column and the dash beyond the disc stay.
-			if (!bHubTurns || FMath::CountBits(RimSectors) < 13)
+			else if (!bTakenByNode)
 			{
-				// The original cut (spokes welded to the column, nothing turning yet) keeps its depth.
-				const double CutDepthM = bHubTurns ? 0.045 : 0.09;
-				for (const FComponent* Part : Joined)
+				const FBox Near(Centre - FVector(R + 0.15), Centre + FVector(R + 0.15));
+				TArray<int32> Remaining;
+				for (int32 J = 0; J < Context.Jobs.Num(); ++J)
 				{
-					bool bReachesHub = false;
-					for (const FVector& V : Part->Points)
+					if (Context.Jobs[J].Dest[DestBody].Num() > 0) Remaining.Add(J);
+				}
+				const TArray<FComponent> Parts = ConnectedParts(Context, Remaining, DestBody, [&Near](const FVector& P) { return Near.IsInsideOrOn(P); });
+				TArray<FTriRef> Turning;
+				int32 CutTriangles = 0;
+				StepDone(TEXT("before-9-find"));
+				// Parts wholly inside the wheel's cylinder turn with it.
+				TArray<const FComponent*> Joined;
+				bool bHubTurns = false;
+				// Sectors (of 16 around the column) where a turning part reaches the rim.
+				uint32 RimSectors = 0;
+				for (const FComponent& Part : Parts)
+				{
+					bool bInside = !Part.bClipped;
+					for (const FVector& V : Part.Points)
+					{
+						if (!bInside) break;
+						// A wheel's rim, spokes, hub and badge lie within about 8 cm of the rim's plane toward
+						// the dash; the cluster's hood and faces beyond that stay (the NB's are 8-12 cm deep).
+						bInside = InDisc(V, -0.085, 0.09, R * 1.08);
+					}
+					if (!bInside)
+					{
+						Joined.Add(&Part);
+						continue;
+					}
+					// Instrument faces, their marks and lamps, and glass, are never part of a wheel.
+					for (const FTriRef& Tri : Part.Tris)
+					{
+						const EOsdsCarMaterialRole TriRole = JobRoles[Tri.Job];
+						if (TriRole != EOsdsCarMaterialRole::Gauge && TriRole != EOsdsCarMaterialRole::Glass) Turning.Add(Tri);
+					}
+					for (const FVector& V : Part.Points)
 					{
 						if (InDisc(V, -0.12, 0.09, R * 0.3))
 						{
-							bReachesHub = true;
-							break;
+							bHubTurns = true;
+						}
+						const FVector D = V - Centre;
+						const FVector Flat = D - N * (D | N);
+						if (Flat.Size() > R * 0.85)
+						{
+							RimSectors |= 1u << (int32(FMath::FloorToDouble((FMath::Atan2(Flat | RimV, Flat | RimU) + UE_DOUBLE_PI) / UE_DOUBLE_TWO_PI * 16.0)) & 15);
 						}
 					}
-					if (!bReachesHub) continue;
-					for (const FTriRef& Tri : Part->Tris)
+				}
+				StepDone(TEXT("before-9-joined"));
+				// Spokes and hub welded to the column (the rim alone was found), or a
+				// loose badge turning while rim and spokes are welded to the column (the
+				// NB's Nardi wheel): cut the triangles inside the wheel's disc from the
+				// parts that reach the hub; the column and the dash beyond the disc stay.
+				if (!bHubTurns || FMath::CountBits(RimSectors) < 13)
+				{
+					// The original cut (spokes welded to the column, nothing turning yet) keeps its depth.
+					const double CutDepthM = bHubTurns ? 0.045 : 0.09;
+					for (const FComponent* Part : Joined)
+					{
+						bool bReachesHub = false;
+						for (const FVector& V : Part->Points)
+						{
+							if (InDisc(V, -0.12, 0.09, R * 0.3))
+							{
+								bReachesHub = true;
+								break;
+							}
+						}
+						if (!bReachesHub) continue;
+						for (const FTriRef& Tri : Part->Tris)
+						{
+							const FJob& Job = Context.Jobs[Tri.Job];
+							const TArray<uint32>& List = Job.Dest[DestBody];
+							// Instrument faces, their marks and lamps, and glass are never part of a wheel, however
+							// near the hub they sit: the NB's white dial marks were cut with its rim and turned with it.
+							const EOsdsCarMaterialRole CutRole = JobRoles[Tri.Job];
+							if (CutRole == EOsdsCarMaterialRole::Gauge || CutRole == EOsdsCarMaterialRole::Glass) continue;
+							// Only a slab around the rim's plane: the gauges and the column
+							// shroud a few centimetres further from the driver stay put.
+							if (InDisc(Job.Pos[List[Tri.Offset]], -CutDepthM, 0.09, R * 1.08) && InDisc(Job.Pos[List[Tri.Offset + 1]], -CutDepthM, 0.09, R * 1.08) &&
+								InDisc(Job.Pos[List[Tri.Offset + 2]], -CutDepthM, 0.09, R * 1.08))
+							{
+								Turning.Add(Tri);
+								++CutTriangles;
+							}
+						}
+					}
+				}
+				{
+					StepDone(TEXT("before-9-cut"));
+					// The wheel itself turns, but pieces of it welded to something outside its disc (a
+					// spoke's trim touching the column shroud: the NB's leather and black trim) were left
+					// behind and sat still on the spokes as the wheel turned over them. Take the triangles of
+					// those parts that lie in the wheel's own slab (8.5 cm toward the dash, as deep as the spokes reach, so nothing still pokes through them as they turn to 9 cm toward the
+					// driver, out to the rim), except the column behind the hub; never instruments or glass.
+					int32 Tidied = 0;
+					TSet<uint64> Taken;
+					for (const FTriRef& Tri : Turning) Taken.Add((uint64(uint32(Tri.Job)) << 32) | uint32(Tri.Offset));
+					for (const FComponent* Part : Joined)
+					{
+						for (const FTriRef& Tri : Part->Tris)
+						{
+							if (Taken.Contains((uint64(uint32(Tri.Job)) << 32) | uint32(Tri.Offset))) continue;
+							const FJob& Job = Context.Jobs[Tri.Job];
+							const EOsdsCarMaterialRole TidyRole = JobRoles[Tri.Job];
+							if (TidyRole == EOsdsCarMaterialRole::Gauge || TidyRole == EOsdsCarMaterialRole::Glass) continue;
+							const TArray<uint32>& List = Job.Dest[DestBody];
+							bool bIn = true;
+							for (int32 M = 0; M < 3 && bIn; ++M)
+							{
+								const FVector& V = Job.Pos[List[Tri.Offset + M]];
+								const FVector D = V - Centre;
+								const double Axial = D | N;
+								const double Radial = (D - N * Axial).Size();
+								bIn = InDisc(V, -0.085, 0.09, R * 1.08) && !(Radial < 0.25 * R && Axial < -0.03);
+							}
+							if (bIn)
+							{
+								Turning.Add(Tri);
+								++Tidied;
+							}
+						}
+					}
+					if (Tidied > 0)
+					{
+						Context.Note(FString::Printf(TEXT("steering wheel: %d triangles of the wheel's slab taken from parts welded to the column"), Tidied));
+					}
+				}
+				if (CutTriangles > 0)
+				{
+					Context.Note(FString::Printf(TEXT("steering wheel: %d triangles cut from parts joined to the column"), CutTriangles));
+					TMap<FString, int32> ByMaterial;
+					TMap<FString, double> DeepestBy;
+					double Deepest = 0.0;
+					for (const FTriRef& Tri : Turning)
 					{
 						const FJob& Job = Context.Jobs[Tri.Job];
+						++ByMaterial.FindOrAdd(Job.MaterialName);
+						double& D = DeepestBy.FindOrAdd(Job.MaterialName);
+						D = FMath::Min(D, (Job.Pos[Job.Dest[DestBody][Tri.Offset]] - Centre) | N);
+						Deepest = FMath::Min(Deepest, (Job.Pos[Job.Dest[DestBody][Tri.Offset]] - Centre) | N);
+					}
+					FString Summary;
+					for (const TPair<FString, int32>& Pair : ByMaterial) Summary += FString::Printf(TEXT(" %s %d (to %.3f)"), *Pair.Key, Pair.Value, DeepestBy.FindRef(Pair.Key));
+					Context.Note(FString::Printf(TEXT("steering wheel turning parts by material:%s; deepest %.3f m toward the dash"), *Summary, Deepest));
+				}
+				MoveTris(Context, Turning, DestBody, DestSteering);
+				StepDone(TEXT("before-9-tidy"));
+				// What stays behind inside the wheel's own disc (a few centimetres either side of the rim's
+				// plane): pieces left there sit still while the wheel turns over them.
+				{
+					TMap<FString, FVector> Left;
+					for (int32 J = 0; J < Context.Jobs.Num(); ++J)
+					{
+						const FJob& Job = Context.Jobs[J];
 						const TArray<uint32>& List = Job.Dest[DestBody];
-						// Instrument faces, their marks and lamps, and glass are never part of a wheel, however
-						// near the hub they sit: the NB's white dial marks were cut with its rim and turned with it.
-						const EOsdsCarMaterialRole CutRole = JobRoles[Tri.Job];
-						if (CutRole == EOsdsCarMaterialRole::Gauge || CutRole == EOsdsCarMaterialRole::Glass) continue;
-						// Only a slab around the rim's plane: the gauges and the column
-						// shroud a few centimetres further from the driver stay put.
-						if (InDisc(Job.Pos[List[Tri.Offset]], -CutDepthM, 0.09, R * 1.08) && InDisc(Job.Pos[List[Tri.Offset + 1]], -CutDepthM, 0.09, R * 1.08) &&
-							InDisc(Job.Pos[List[Tri.Offset + 2]], -CutDepthM, 0.09, R * 1.08))
-						{
-							Turning.Add(Tri);
-							++CutTriangles;
-						}
-					}
-				}
-			}
-			{
-				StepDone(TEXT("before-9-cut"));
-				// The wheel itself turns, but pieces of it welded to something outside its disc (a
-				// spoke's trim touching the column shroud: the NB's leather and black trim) were left
-				// behind and sat still on the spokes as the wheel turned over them. Take the triangles of
-				// those parts that lie in the wheel's own slab (8.5 cm toward the dash, as deep as the spokes reach, so nothing still pokes through them as they turn to 9 cm toward the
-				// driver, out to the rim), except the column behind the hub; never instruments or glass.
-				int32 Tidied = 0;
-				TSet<uint64> Taken;
-				for (const FTriRef& Tri : Turning) Taken.Add((uint64(uint32(Tri.Job)) << 32) | uint32(Tri.Offset));
-				for (const FComponent* Part : Joined)
-				{
-					for (const FTriRef& Tri : Part->Tris)
-					{
-						if (Taken.Contains((uint64(uint32(Tri.Job)) << 32) | uint32(Tri.Offset))) continue;
-						const FJob& Job = Context.Jobs[Tri.Job];
-						const EOsdsCarMaterialRole TidyRole = JobRoles[Tri.Job];
-						if (TidyRole == EOsdsCarMaterialRole::Gauge || TidyRole == EOsdsCarMaterialRole::Glass) continue;
-						const TArray<uint32>& List = Job.Dest[DestBody];
-						bool bIn = true;
-						for (int32 M = 0; M < 3 && bIn; ++M)
-						{
-							const FVector& V = Job.Pos[List[Tri.Offset + M]];
-							const FVector D = V - Centre;
-							const double Axial = D | N;
-							const double Radial = (D - N * Axial).Size();
-							bIn = InDisc(V, -0.085, 0.09, R * 1.08) && !(Radial < 0.25 * R && Axial < -0.03);
-						}
-						if (bIn)
-						{
-							Turning.Add(Tri);
-							++Tidied;
-						}
-					}
-				}
-				if (Tidied > 0)
-				{
-					Context.Note(FString::Printf(TEXT("steering wheel: %d triangles of the wheel's slab taken from parts welded to the column"), Tidied));
-				}
-			}
-			if (CutTriangles > 0)
-			{
-				Context.Note(FString::Printf(TEXT("steering wheel: %d triangles cut from parts joined to the column"), CutTriangles));
-				TMap<FString, int32> ByMaterial;
-				TMap<FString, double> DeepestBy;
-				double Deepest = 0.0;
-				for (const FTriRef& Tri : Turning)
-				{
-					const FJob& Job = Context.Jobs[Tri.Job];
-					++ByMaterial.FindOrAdd(Job.MaterialName);
-					double& D = DeepestBy.FindOrAdd(Job.MaterialName);
-					D = FMath::Min(D, (Job.Pos[Job.Dest[DestBody][Tri.Offset]] - Centre) | N);
-					Deepest = FMath::Min(Deepest, (Job.Pos[Job.Dest[DestBody][Tri.Offset]] - Centre) | N);
-				}
-				FString Summary;
-				for (const TPair<FString, int32>& Pair : ByMaterial) Summary += FString::Printf(TEXT(" %s %d (to %.3f)"), *Pair.Key, Pair.Value, DeepestBy.FindRef(Pair.Key));
-				Context.Note(FString::Printf(TEXT("steering wheel turning parts by material:%s; deepest %.3f m toward the dash"), *Summary, Deepest));
-			}
-			MoveTris(Context, Turning, DestBody, DestSteering);
-			StepDone(TEXT("before-9-tidy"));
-			// What stays behind inside the wheel's own disc (a few centimetres either side of the rim's
-			// plane): pieces left there sit still while the wheel turns over them.
-			{
-				TMap<FString, FVector> Left;
-				for (int32 J = 0; J < Context.Jobs.Num(); ++J)
-				{
-					const FJob& Job = Context.Jobs[J];
-					const TArray<uint32>& List = Job.Dest[DestBody];
-					for (int32 K = 0; K + 2 < List.Num(); K += 3)
-					{
-						if (InDisc(Job.Pos[List[K]], -0.1, 0.09, R * 1.08) && InDisc(Job.Pos[List[K + 1]], -0.1, 0.09, R * 1.08) && InDisc(Job.Pos[List[K + 2]], -0.1, 0.09, R * 1.08))
-						{
-							const FVector D = Job.Pos[List[K]] - Centre;
-							const double Axial = D | N;
-							FVector& Still = Left.FindOrAdd(Job.MaterialName);
-							Still.X += 1; Still.Y = FMath::Max(Still.Y, (D - N * Axial).Size()); Still.Z = FMath::Min(Still.Z, Axial);
-						}
-					}
-				}
-				// Diagnostic (-OsdsHideStillInDisc): take those still pieces out (instruments and glass
-				// kept), to tell whether the dark bits on the spokes in sunlight are their shadows.
-				if (FParse::Param(FCommandLine::Get(), TEXT("OsdsHideStillInDisc")))
-				{
-					int32 Hidden = 0;
-					for (FJob& Job : Context.Jobs)
-					{
-						const EOsdsCarMaterialRole StillRole = Profile.RoleFor(Job.MaterialName, Job.Label);
-						if (StillRole == EOsdsCarMaterialRole::Gauge || StillRole == EOsdsCarMaterialRole::Glass) continue;
-						TArray<uint32>& List = Job.Dest[DestBody];
-						TArray<uint32> Kept;
 						for (int32 K = 0; K + 2 < List.Num(); K += 3)
 						{
-							if (InDisc(Job.Pos[List[K]], -0.1, 0.09, R * 1.08) && InDisc(Job.Pos[List[K + 1]], -0.1, 0.09, R * 1.08) && InDisc(Job.Pos[List[K + 2]], -0.1, 0.09, R * 1.08)) { ++Hidden; continue; }
-							Kept.Add(List[K]); Kept.Add(List[K + 1]); Kept.Add(List[K + 2]);
+							if (InDisc(Job.Pos[List[K]], -0.1, 0.09, R * 1.08) && InDisc(Job.Pos[List[K + 1]], -0.1, 0.09, R * 1.08) && InDisc(Job.Pos[List[K + 2]], -0.1, 0.09, R * 1.08))
+							{
+								const FVector D = Job.Pos[List[K]] - Centre;
+								const double Axial = D | N;
+								FVector& Still = Left.FindOrAdd(Job.MaterialName);
+								Still.X += 1; Still.Y = FMath::Max(Still.Y, (D - N * Axial).Size()); Still.Z = FMath::Min(Still.Z, Axial);
+							}
 						}
-						if (Kept.Num() != List.Num()) List = MoveTemp(Kept);
 					}
-					Context.Note(FString::Printf(TEXT("steering wheel: diagnostic, %d still triangles inside the wheel's disc hidden"), Hidden));
+					// Diagnostic (-OsdsHideStillInDisc): take those still pieces out (instruments and glass
+					// kept), to tell whether the dark bits on the spokes in sunlight are their shadows.
+					if (FParse::Param(FCommandLine::Get(), TEXT("OsdsHideStillInDisc")))
+					{
+						int32 Hidden = 0;
+						for (FJob& Job : Context.Jobs)
+						{
+							const EOsdsCarMaterialRole StillRole = Profile.RoleFor(Job.MaterialName, Job.Label);
+							if (StillRole == EOsdsCarMaterialRole::Gauge || StillRole == EOsdsCarMaterialRole::Glass) continue;
+							TArray<uint32>& List = Job.Dest[DestBody];
+							TArray<uint32> Kept;
+							for (int32 K = 0; K + 2 < List.Num(); K += 3)
+							{
+								if (InDisc(Job.Pos[List[K]], -0.1, 0.09, R * 1.08) && InDisc(Job.Pos[List[K + 1]], -0.1, 0.09, R * 1.08) && InDisc(Job.Pos[List[K + 2]], -0.1, 0.09, R * 1.08)) { ++Hidden; continue; }
+								Kept.Add(List[K]); Kept.Add(List[K + 1]); Kept.Add(List[K + 2]);
+							}
+							if (Kept.Num() != List.Num()) List = MoveTemp(Kept);
+						}
+						Context.Note(FString::Printf(TEXT("steering wheel: diagnostic, %d still triangles inside the wheel's disc hidden"), Hidden));
+					}
+					FString LeftSummary;
+					for (const TPair<FString, FVector>& Pair : Left) LeftSummary += FString::Printf(TEXT(" %s %d (r to %.3f, ax to %.3f)"), *Pair.Key, int32(Pair.Value.X), Pair.Value.Y, Pair.Value.Z);
+					Context.Note(FString::Printf(TEXT("steering wheel disc, left still:%s"), *LeftSummary));
 				}
-				FString LeftSummary;
-				for (const TPair<FString, FVector>& Pair : Left) LeftSummary += FString::Printf(TEXT(" %s %d (r to %.3f, ax to %.3f)"), *Pair.Key, int32(Pair.Value.X), Pair.Value.Y, Pair.Value.Z);
-				Context.Note(FString::Printf(TEXT("steering wheel disc, left still:%s"), *LeftSummary));
 			}
 			int32 Moved = 0;
 			for (const FJob& Job : Context.Jobs) Moved += Job.Dest[DestSteering].Num() / 3;
@@ -1989,6 +2027,14 @@ bool OsdsCarModelRig::Build(const FOsdsGltfModel& Model, const FOsdsCarPresentat
 		else
 		{
 			Context.Note(TEXT("steering wheel: not found"));
+		}
+		// A declared wheel is that wheel or an error, never a guess.
+		const bool bNodeMissed = !Profile.SteeringWheelNode.IsEmpty() && !bTakenByNode;
+		if (bNodeMissed || (Profile.SteeringWheelParts.Num() > 0 && !Ring.bValid))
+		{
+			OutError = bNodeMissed ? FString::Printf(TEXT("steering wheel: the profile's node '%s' was not taken by name"), *Profile.SteeringWheelNode)
+				: FString(TEXT("steering wheel: the profile declares parts but no rim was found; give centre, axis and radius"));
+			return false;
 		}
 	}
 
