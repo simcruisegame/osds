@@ -448,6 +448,90 @@ bool FOsdsPresentationRigC8Test::RunTest(const FString& Parameters)
 	return true;
 }
 
+// #175: on every Drivable car the whole steering wheel turns as one piece. In the wheel's own frame
+// (X along the column, away from the driver; the rim's outer radius measured off the turning part):
+// nothing within the rim's outline from the driver's side to 2 cm behind the rim's plane stays on
+// the body (rim, spokes, hub, horn pad), nothing outside that outline turns (column stalks), the
+// rim is a closed circle, and no maker's blue square sits on the hub.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPresentationRigWholeWheelTest, "OSDS.Presentation.Rig.DrivableSteeringWheels", Flags)
+bool FOsdsPresentationRigWholeWheelTest::RunTest(const FString& Parameters)
+{
+	int32 Drivable = 0;
+	for (const FString& CarId : FOsdsCarDefinitionLoader::FindAvailableIds())
+	{
+		FOsdsCarDefinition Definition;
+		FString Error;
+		if (!FOsdsCarDefinitionLoader::LoadById(CarId, Definition, Error) || !Definition.bDrivable) continue;
+		++Drivable;
+		FLoaded L;
+		if (!LoadAndRig(*this, CarId, L) || !TestTrue(CarId + TEXT(": has a steering wheel part"), L.Rigged.bHasSteeringWheel)) continue;
+		CheckSteeringWheel(*this, CarId, L); // turns true: hub on the axis, rim square to the column
+		const FTransform Wheel = L.Rigged.SteeringWheel.PartToVehicle;
+		auto RadiusOf = [](const FVector& P) { return FVector2D(P.Y, P.Z).Size(); };
+
+		// The rim's outer radius: the median over 64 sectors of the farthest turning point near the plane.
+		double Outer[64] = {};
+		for (const FOsdsRigSection& Section : L.Rigged.SteeringWheel.Sections)
+		{
+			for (const FVector3f& Local : Section.Positions)
+			{
+				const FVector P(Local);
+				if (FMath::Abs(P.X) > 3.0) continue;
+				const int32 K = int32(FMath::FloorToDouble((FMath::Atan2(P.Z, P.Y) + UE_DOUBLE_PI) / UE_DOUBLE_TWO_PI * 64.0)) & 63;
+				Outer[K] = FMath::Max(Outer[K], RadiusOf(P));
+			}
+		}
+		TArray<double> Sorted(Outer, 64);
+		Sorted.Sort();
+		const double RimCm = Sorted[32];
+		// The turning part reaches the rim all the way round (16 sectors; 85 % allows a squircle's
+		// flats), so a rim left on the body cannot pass by making the measured wheel smaller.
+		const double NominalCm = L.Rigged.SteeringWheelRadiusM * 100.0;
+		int32 ShortSectors = 0;
+		for (int32 K = 0; K < 64; K += 4) ShortSectors += FMath::Max(FMath::Max(Outer[K], Outer[K + 1]), FMath::Max(Outer[K + 2], Outer[K + 3])) < 0.85 * RimCm ? 1 : 0;
+		if (!TestTrue(FString::Printf(TEXT("%s: the turning rim is full size (%.1f cm of %.1f)"), *CarId, RimCm, NominalCm), RimCm > 0.85 * NominalCm)) continue;
+		TestEqual(CarId + TEXT(": the rim turns all the way round (sectors short of it)"), ShortSectors, 0);
+
+		auto MaterialName = [&L](const FOsdsRigSection& Section)
+		{
+			return L.Model.Materials.IsValidIndex(Section.MaterialIndex) ? L.Model.Materials[Section.MaterialIndex].Name : FString::FromInt(Section.MaterialIndex);
+		};
+		// Body triangles where only the wheel can be, and turning triangles where the wheel cannot be.
+		int32 StillInWheel = 0, TurningOutside = 0, BlueOnHub = 0;
+		TMap<FString, int32> StillBy, OutsideBy;
+		const FOsdsRigPart* Parts[2] = {&L.Rigged.Body, &L.Rigged.SteeringWheel};
+		for (int32 PartIndex = 0; PartIndex < 2; ++PartIndex)
+		{
+			const bool bTurns = PartIndex == 1;
+			for (const FOsdsRigSection& Section : Parts[PartIndex]->Sections)
+			{
+				const FString Name = MaterialName(Section);
+				for (int32 K = 0; K + 2 < Section.Indices.Num(); K += 3)
+				{
+					bool bInWheel = true, bOutside = true, bOnHub = true;
+					for (int32 M = 0; M < 3; ++M)
+					{
+						const FVector P = Wheel.InverseTransformPositionNoScale(Parts[PartIndex]->PartToVehicle.TransformPosition(FVector(Section.Positions[Section.Indices[K + M]])));
+						bInWheel &= RadiusOf(P) <= 1.03 * RimCm && P.X >= -8.0 && P.X <= 2.0;
+						bOutside &= RadiusOf(P) > 1.06 * RimCm;
+						bOnHub &= RadiusOf(P) <= 0.3 * RimCm && FMath::Abs(P.X) <= 8.0;
+					}
+					if (!bTurns && bInWheel) { ++StillInWheel; ++StillBy.FindOrAdd(Name); }
+					if (bTurns && bOutside) { ++TurningOutside; ++OutsideBy.FindOrAdd(Name); }
+					if (bOnHub && Name == TEXT("blue")) ++BlueOnHub;
+				}
+			}
+		}
+		for (const TPair<FString, int32>& Pair : StillBy) AddInfo(FString::Printf(TEXT("%s: still inside the wheel: %s %d"), *CarId, *Pair.Key, Pair.Value));
+		for (const TPair<FString, int32>& Pair : OutsideBy) AddInfo(FString::Printf(TEXT("%s: turning outside the wheel: %s %d"), *CarId, *Pair.Key, Pair.Value));
+		TestEqual(CarId + TEXT(": no wheel triangles left on the body"), StillInWheel, 0);
+		TestEqual(CarId + TEXT(": nothing beyond the rim turns with the wheel"), TurningOutside, 0);
+		TestEqual(CarId + TEXT(": no blue square on the hub"), BlueOnHub, 0);
+	}
+	TestTrue(TEXT("data/cars has Drivable cars to check"), Drivable >= 3);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPresentationRolesTest, "OSDS.Presentation.Roles.Guess", Flags)
 bool FOsdsPresentationRolesTest::RunTest(const FString& Parameters)
 {

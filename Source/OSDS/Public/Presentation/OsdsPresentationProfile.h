@@ -31,6 +31,16 @@ struct FOsdsRoleArea
 	FBox Box = FBox(ForceInit);
 };
 
+/**
+ * Mesh islands that make up a car's steering wheel: every connected part (welded at 0.5 mm) made
+ * only of these author materials and lying wholly inside the box (vehicle frame, metres).
+ */
+struct FOsdsWheelIslands
+{
+	TArray<FString> Materials;
+	FBox Box = FBox(ForceInit);
+};
+
 /** The finish a car's paint role is given. Colours are linear. */
 struct FOsdsPaintFinish
 {
@@ -206,6 +216,11 @@ struct FOsdsCarPresentationProfile
 	/** Column axis toward the driver. */
 	FVector SteeringWheelAxis = FVector(-1, 0, 0);
 	double SteeringWheelRadiusM = 0.19;
+	/**
+	 * The wheel itself (rim, spokes, hub, horn pad). With this or SteeringWheelNode, exactly those
+	 * triangles turn; with neither, the rig guesses them from a disc around the rim.
+	 */
+	TArray<FOsdsWheelIslands> SteeringWheelParts;
 
 	/**
 	 * Parts the model lacks, drawn from simple shapes (an owner's roll bar, wing): a tube

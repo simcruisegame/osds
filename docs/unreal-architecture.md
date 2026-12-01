@@ -378,7 +378,7 @@ Look->SetWheelStateProvider(this);         // polled every frame in TG_PostPhysi
 
 ### Data: `Content/Vehicles/CarPresentation.json`
 
-Per car id: `model` (glTF path), `credit`, `steering_ratio` with its source, `paint` (name, sRGB base, metallic, base roughness, flake, clear-coat roughness, orange peel, source), `roles` (author material → role), `tints` (role → colour), `badges` (brand notes, or `{note, material?, box}` in the Unreal vehicle frame, metres), `role_areas` (`{note, role, material?, box}`), optional `flip`, `fit_track`, `auto_badges`, `hide_pattern` and a `steering_wheel` override (`node`, or `centre`/`axis`/`radius`, or `none`).
+Per car id: `model` (glTF path), `credit`, `steering_ratio` with its source, `paint` (name, sRGB base, metallic, base roughness, flake, clear-coat roughness, orange peel, source), `roles` (author material → role), `tints` (role → colour), `badges` (brand notes, or `{note, material?, box}` in the Unreal vehicle frame, metres), `role_areas` (`{note, role, material?, box}`), optional `flip`, `fit_track`, `auto_badges`, `hide_pattern` and a `steering_wheel` override (`node`, or `centre`/`axis`/`radius`, or `none`). `steering_wheel.parts` (`{materials, box}`) declares the wheel's mesh islands: every connected part made only of those materials and lying wholly inside the box. With `parts` or `node`, exactly those triangles turn; with neither, the rig guesses them from a disc around the rim, which can split a wheel, so every Drivable car declares one (`OSDS.Presentation.Rig.DrivableSteeringWheels` checks the result).
 
 ### Turntable
 
