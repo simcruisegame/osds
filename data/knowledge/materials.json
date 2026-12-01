@@ -254,7 +254,19 @@
    },
    "dusty": {"amount": {"value": 0.4, "source": "(estimate)"}},
    "season": {},
-   "patina": ["edge_crumble", "crevice_dirt", "wheel_polish", "lane_oil", "puddle"]
+   "patina": ["edge_crumble", "crevice_dirt", "wheel_polish", "lane_oil", "puddle"],
+   "grip": {
+    "mu_dry": {"value": 0.95, "source": "(estimate)"},
+    "mu_wet": {"value": 0.6, "source": "(estimate)"},
+    "rolling_resistance": {"value": 0.011, "source": "(estimate)"},
+    "loose_layer_depth_m": {"value": 0, "source": "(estimate)"}
+   },
+   "sound": {
+    "hiss": {"value": 0.35, "source": "(estimate)"},
+    "rumble": {"value": 0.1, "source": "(estimate)"},
+    "crackle": {"value": 0.0, "source": "(estimate)"},
+    "joint_spacing_m": null
+   }
   },
   "surface:asphalt_mid": {
    "name": "Asphalt, 3-8 years",
@@ -275,7 +287,19 @@
    },
    "dusty": {"amount": {"value": 0.4, "source": "(estimate)"}},
    "season": {},
-   "patina": ["edge_crumble", "crevice_dirt", "wheel_polish", "lane_oil", "puddle"]
+   "patina": ["edge_crumble", "crevice_dirt", "wheel_polish", "lane_oil", "puddle"],
+   "grip": {
+    "mu_dry": {"value": 1.0, "source": "(estimate)"},
+    "mu_wet": {"value": 0.72, "source": "(estimate)"},
+    "rolling_resistance": {"value": 0.012, "source": "(estimate)"},
+    "loose_layer_depth_m": {"value": 0, "source": "(estimate)"}
+   },
+   "sound": {
+    "hiss": {"value": 0.5, "source": "(estimate)"},
+    "rumble": {"value": 0.2, "source": "(estimate)"},
+    "crackle": {"value": 0.0, "source": "(estimate)"},
+    "joint_spacing_m": null
+   }
   },
   "surface:asphalt_aged": {
    "name": "Asphalt, aged",
@@ -296,7 +320,19 @@
    },
    "dusty": {"amount": {"value": 0.4, "source": "(estimate)"}},
    "season": {},
-   "patina": ["edge_crumble", "crevice_dirt", "wheel_polish", "lane_oil", "puddle", "settled_dust"]
+   "patina": ["edge_crumble", "crevice_dirt", "wheel_polish", "lane_oil", "puddle", "settled_dust"],
+   "grip": {
+    "mu_dry": {"value": 0.95, "source": "(estimate)"},
+    "mu_wet": {"value": 0.7, "source": "(estimate)"},
+    "rolling_resistance": {"value": 0.013, "source": "(estimate)"},
+    "loose_layer_depth_m": {"value": 0, "source": "(estimate)"}
+   },
+   "sound": {
+    "hiss": {"value": 0.65, "source": "(estimate)"},
+    "rumble": {"value": 0.3, "source": "(estimate)"},
+    "crackle": {"value": 0.05, "source": "(estimate)"},
+    "joint_spacing_m": null
+   }
   },
   "surface:asphalt_patched": {
    "name": "Asphalt, patched and crack-sealed",
@@ -321,7 +357,19 @@
    },
    "dusty": {"amount": {"value": 0.4, "source": "(estimate)"}},
    "season": {},
-   "patina": ["edge_crumble", "crevice_dirt", "wheel_polish", "lane_oil", "puddle"]
+   "patina": ["edge_crumble", "crevice_dirt", "wheel_polish", "lane_oil", "puddle"],
+   "grip": {
+    "mu_dry": {"value": 0.92, "source": "(estimate)"},
+    "mu_wet": {"value": 0.68, "source": "(estimate)"},
+    "rolling_resistance": {"value": 0.014, "source": "(estimate)"},
+    "loose_layer_depth_m": {"value": 0, "source": "(estimate)"}
+   },
+   "sound": {
+    "hiss": {"value": 0.6, "source": "(estimate)"},
+    "rumble": {"value": 0.45, "source": "(estimate)"},
+    "crackle": {"value": 0.05, "source": "(estimate)"},
+    "joint_spacing_m": null
+   }
   },
   "surface:asphalt_crack_seal": {
    "name": "Asphalt crack sealant",
@@ -342,7 +390,19 @@
    },
    "dusty": {"amount": {"value": 0.3, "source": "(estimate)"}},
    "season": {},
-   "patina": ["wheel_polish", "settled_dust"]
+   "patina": ["wheel_polish", "settled_dust"],
+   "grip": {
+    "mu_dry": {"value": 0.85, "source": "(estimate)"},
+    "mu_wet": {"value": 0.45, "source": "(estimate)"},
+    "rolling_resistance": {"value": 0.012, "source": "(estimate)"},
+    "loose_layer_depth_m": {"value": 0, "source": "(estimate)"}
+   },
+   "sound": {
+    "hiss": {"value": 0.3, "source": "(estimate)"},
+    "rumble": {"value": 0.3, "source": "(estimate)"},
+    "crackle": {"value": 0.0, "source": "(estimate)"},
+    "joint_spacing_m": null
+   }
   },
   "surface:chip_seal": {
    "name": "Chip seal",
@@ -365,7 +425,19 @@
    },
    "dusty": {"amount": {"value": 0.4, "source": "(estimate)"}},
    "season": {},
-   "patina": ["edge_crumble", "crevice_dirt", "wheel_polish", "lane_oil", "puddle"]
+   "patina": ["edge_crumble", "crevice_dirt", "wheel_polish", "lane_oil", "puddle"],
+   "grip": {
+    "mu_dry": {"value": 0.95, "source": "(estimate)"},
+    "mu_wet": {"value": 0.72, "source": "(estimate)"},
+    "rolling_resistance": {"value": 0.015, "source": "(estimate)"},
+    "loose_layer_depth_m": {"value": 0, "source": "(estimate)"}
+   },
+   "sound": {
+    "hiss": {"value": 0.85, "source": "(estimate)"},
+    "rumble": {"value": 0.55, "source": "(estimate)"},
+    "crackle": {"value": 0.2, "source": "(estimate)"},
+    "joint_spacing_m": null
+   }
   },
   "surface:concrete_slabs": {
    "name": "Concrete road slabs",
@@ -376,7 +448,6 @@
    "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
    "roughness": {"value": 0.6, "source": "(estimate)"},
    "new": {"albedo_linear": {"value": [0.37, 0.36, 0.34], "source": "lbnl-concrete; lbnl-pavement"}},
-   "joint_spacing_m": {"value": 4.5, "source": "(estimate)"},
    "library": ["ambientcg:Concrete001", "polyhaven:concrete"],
    "wet": {
     "albedo_scale": {"value": 0.6, "source": "(estimate); lbnl-concrete"},
@@ -388,7 +459,19 @@
    },
    "dusty": {"amount": {"value": 0.4, "source": "(estimate)"}},
    "season": {},
-   "patina": ["edge_chips", "crevice_dirt", "ground_grime", "puddle", "moss_damp", "wheel_polish", "lane_oil"]
+   "patina": ["edge_chips", "crevice_dirt", "ground_grime", "puddle", "moss_damp", "wheel_polish", "lane_oil"],
+   "grip": {
+    "mu_dry": {"value": 0.95, "source": "(estimate)"},
+    "mu_wet": {"value": 0.7, "source": "(estimate)"},
+    "rolling_resistance": {"value": 0.011, "source": "(estimate)"},
+    "loose_layer_depth_m": {"value": 0, "source": "(estimate)"}
+   },
+   "sound": {
+    "hiss": {"value": 0.7, "source": "(estimate)"},
+    "rumble": {"value": 0.25, "source": "(estimate)"},
+    "crackle": {"value": 0.0, "source": "(estimate)"},
+    "joint_spacing_m": {"value": 4.5, "source": "(estimate)"}
+   }
   },
   "surface:concrete_sidewalk": {
    "name": "Concrete sidewalk and kerb",
@@ -398,7 +481,6 @@
    "ior": {"value": 1.5, "source": "physicallybased"},
    "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
    "roughness": {"value": 0.7, "source": "(estimate)"},
-   "joint_spacing_m": {"value": 1.5, "source": "(estimate)"},
    "library": ["ambientcg:Concrete002", "polyhaven:concrete_pavement", "carla:Static/GenericMaterials/Sidewalk/MI_Sidewalk_11"],
    "wet": {
     "albedo_scale": {"value": 0.6, "source": "(estimate); lbnl-concrete"},
@@ -410,7 +492,19 @@
    },
    "dusty": {"amount": {"value": 0.4, "source": "(estimate)"}},
    "season": {},
-   "patina": ["edge_chips", "crevice_dirt", "ground_grime", "puddle", "moss_damp", "settled_dust"]
+   "patina": ["edge_chips", "crevice_dirt", "ground_grime", "puddle", "moss_damp", "settled_dust"],
+   "grip": {
+    "mu_dry": {"value": 0.9, "source": "(estimate)"},
+    "mu_wet": {"value": 0.65, "source": "(estimate)"},
+    "rolling_resistance": {"value": 0.012, "source": "(estimate)"},
+    "loose_layer_depth_m": {"value": 0, "source": "(estimate)"}
+   },
+   "sound": {
+    "hiss": {"value": 0.6, "source": "(estimate)"},
+    "rumble": {"value": 0.3, "source": "(estimate)"},
+    "crackle": {"value": 0.0, "source": "(estimate)"},
+    "joint_spacing_m": {"value": 1.5, "source": "(estimate)"}
+   }
   },
   "surface:pavers_coral": {
    "name": "Coral-tinted pavers",
@@ -420,7 +514,6 @@
    "ior": {"value": 1.5, "source": "(estimate)"},
    "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
    "roughness": {"value": 0.7, "source": "(estimate)"},
-   "joint_spacing_m": {"value": 0.3, "source": "(estimate)"},
    "library": ["ambientcg:PavingStones001", "polyhaven:concrete_pavers"],
    "wet": {
     "albedo_scale": {"value": 0.6, "source": "(estimate)"},
@@ -432,7 +525,19 @@
    },
    "dusty": {"amount": {"value": 0.4, "source": "(estimate)"}},
    "season": {},
-   "patina": ["edge_chips", "crevice_dirt", "ground_grime", "puddle", "moss_damp"]
+   "patina": ["edge_chips", "crevice_dirt", "ground_grime", "puddle", "moss_damp"],
+   "grip": {
+    "mu_dry": {"value": 0.85, "source": "(estimate)"},
+    "mu_wet": {"value": 0.55, "source": "(estimate)"},
+    "rolling_resistance": {"value": 0.016, "source": "(estimate)"},
+    "loose_layer_depth_m": {"value": 0, "source": "(estimate)"}
+   },
+   "sound": {
+    "hiss": {"value": 0.4, "source": "(estimate)"},
+    "rumble": {"value": 0.7, "source": "(estimate)"},
+    "crackle": {"value": 0.0, "source": "(estimate)"},
+    "joint_spacing_m": {"value": 0.3, "source": "(estimate)"}
+   }
   },
   "surface:paint_white": {
    "name": "Road marking, white",
@@ -458,7 +563,19 @@
    },
    "dusty": {"amount": {"value": 0.5, "source": "(estimate)"}},
    "season": {},
-   "patina": ["edge_chips", "crevice_dirt", "wheel_polish", "settled_dust"]
+   "patina": ["edge_chips", "crevice_dirt", "wheel_polish", "settled_dust"],
+   "grip": {
+    "mu_dry": {"value": 0.75, "source": "(estimate)"},
+    "mu_wet": {"value": 0.4, "source": "(estimate)"},
+    "rolling_resistance": {"value": 0.012, "source": "(estimate)"},
+    "loose_layer_depth_m": {"value": 0, "source": "(estimate)"}
+   },
+   "sound": {
+    "hiss": {"value": 0.4, "source": "(estimate)"},
+    "rumble": {"value": 0.15, "source": "(estimate)"},
+    "crackle": {"value": 0.0, "source": "(estimate)"},
+    "joint_spacing_m": null
+   }
   },
   "surface:paint_yellow": {
    "name": "Road marking, yellow",
@@ -484,7 +601,19 @@
    },
    "dusty": {"amount": {"value": 0.5, "source": "(estimate)"}},
    "season": {},
-   "patina": ["edge_chips", "crevice_dirt", "wheel_polish", "settled_dust"]
+   "patina": ["edge_chips", "crevice_dirt", "wheel_polish", "settled_dust"],
+   "grip": {
+    "mu_dry": {"value": 0.75, "source": "(estimate)"},
+    "mu_wet": {"value": 0.4, "source": "(estimate)"},
+    "rolling_resistance": {"value": 0.012, "source": "(estimate)"},
+    "loose_layer_depth_m": {"value": 0, "source": "(estimate)"}
+   },
+   "sound": {
+    "hiss": {"value": 0.4, "source": "(estimate)"},
+    "rumble": {"value": 0.15, "source": "(estimate)"},
+    "crackle": {"value": 0.0, "source": "(estimate)"},
+    "joint_spacing_m": null
+   }
   },
   "surface:gravel": {
    "name": "Gravel and crushed stone",
@@ -502,7 +631,19 @@
    "aged": {"albedo_scale": {"value": 0.9, "source": "(estimate)"}},
    "dusty": {"amount": {"value": 0.7, "source": "(estimate)"}},
    "season": {},
-   "patina": ["settled_dust", "puddle"]
+   "patina": ["settled_dust", "puddle"],
+   "grip": {
+    "mu_dry": {"value": 0.6, "source": "(estimate)"},
+    "mu_wet": {"value": 0.5, "source": "(estimate)"},
+    "rolling_resistance": {"value": 0.025, "source": "(estimate)"},
+    "loose_layer_depth_m": {"value": 0.05, "source": "(estimate)"}
+   },
+   "sound": {
+    "hiss": {"value": 0.3, "source": "(estimate)"},
+    "rumble": {"value": 0.6, "source": "(estimate)"},
+    "crackle": {"value": 0.95, "source": "(estimate)"},
+    "joint_spacing_m": null
+   }
   },
   "surface:soil_bare": {
    "name": "Bare soil",
@@ -525,7 +666,19 @@
      "amount": {"value": 0.6, "source": "(estimate)"}
     }
    },
-   "patina": ["settled_dust", "puddle"]
+   "patina": ["settled_dust", "puddle"],
+   "grip": {
+    "mu_dry": {"value": 0.65, "source": "(estimate)"},
+    "mu_wet": {"value": 0.4, "source": "(estimate)"},
+    "rolling_resistance": {"value": 0.04, "source": "(estimate)"},
+    "loose_layer_depth_m": {"value": 0.02, "source": "(estimate)"}
+   },
+   "sound": {
+    "hiss": {"value": 0.2, "source": "(estimate)"},
+    "rumble": {"value": 0.35, "source": "(estimate)"},
+    "crackle": {"value": 0.3, "source": "(estimate)"},
+    "joint_spacing_m": null
+   }
   },
   "surface:sand_quartz_shell": {
    "name": "Sand, quartz and shell",
@@ -543,7 +696,19 @@
    "aged": {"albedo_scale": {"value": 0.9, "source": "(estimate)"}},
    "dusty": {"amount": {"value": 0.2, "source": "(estimate)"}},
    "season": {},
-   "patina": ["settled_dust", "puddle"]
+   "patina": ["settled_dust", "puddle"],
+   "grip": {
+    "mu_dry": {"value": 0.45, "source": "(estimate)"},
+    "mu_wet": {"value": 0.45, "source": "(estimate)"},
+    "rolling_resistance": {"value": 0.15, "source": "(estimate)"},
+    "loose_layer_depth_m": {"value": 0.15, "source": "(estimate)"}
+   },
+   "sound": {
+    "hiss": {"value": 0.15, "source": "(estimate)"},
+    "rumble": {"value": 0.2, "source": "(estimate)"},
+    "crackle": {"value": 0.1, "source": "(estimate)"},
+    "joint_spacing_m": null
+   }
   },
   "surface:rock_cut_shale": {
    "name": "Rock cut, shale and metasandstone",
@@ -580,7 +745,19 @@
    "aged": {"albedo_scale": {"value": 0.95, "source": "(estimate)"}},
    "dusty": {"amount": {"value": 0.5, "source": "(estimate)"}},
    "season": {},
-   "patina": ["settled_dust", "puddle"]
+   "patina": ["settled_dust", "puddle"],
+   "grip": {
+    "mu_dry": {"value": 0.55, "source": "(estimate)"},
+    "mu_wet": {"value": 0.3, "source": "(estimate)"},
+    "rolling_resistance": {"value": 0.05, "source": "(estimate)"},
+    "loose_layer_depth_m": {"value": 0, "source": "(estimate)"}
+   },
+   "sound": {
+    "hiss": {"value": 0.15, "source": "(estimate)"},
+    "rumble": {"value": 0.3, "source": "(estimate)"},
+    "crackle": {"value": 0.05, "source": "(estimate)"},
+    "joint_spacing_m": null
+   }
   },
   "surface:turf_bermuda": {
    "name": "Turf, Bermuda",
@@ -604,7 +781,19 @@
      "amount": {"value": 0.75, "source": "(estimate)"}
     }
    },
-   "patina": ["settled_dust", "puddle"]
+   "patina": ["settled_dust", "puddle"],
+   "grip": {
+    "mu_dry": {"value": 0.55, "source": "(estimate)"},
+    "mu_wet": {"value": 0.3, "source": "(estimate)"},
+    "rolling_resistance": {"value": 0.05, "source": "(estimate)"},
+    "loose_layer_depth_m": {"value": 0, "source": "(estimate)"}
+   },
+   "sound": {
+    "hiss": {"value": 0.15, "source": "(estimate)"},
+    "rumble": {"value": 0.3, "source": "(estimate)"},
+    "crackle": {"value": 0.05, "source": "(estimate)"},
+    "joint_spacing_m": null
+   }
   },
   "surface:turf_cool_season": {
    "name": "Turf, bluegrass and fescue",
@@ -628,7 +817,19 @@
      "amount": {"value": 0.3, "source": "(estimate)"}
     }
    },
-   "patina": ["settled_dust", "puddle"]
+   "patina": ["settled_dust", "puddle"],
+   "grip": {
+    "mu_dry": {"value": 0.55, "source": "(estimate)"},
+    "mu_wet": {"value": 0.3, "source": "(estimate)"},
+    "rolling_resistance": {"value": 0.05, "source": "(estimate)"},
+    "loose_layer_depth_m": {"value": 0, "source": "(estimate)"}
+   },
+   "sound": {
+    "hiss": {"value": 0.15, "source": "(estimate)"},
+    "rumble": {"value": 0.3, "source": "(estimate)"},
+    "crackle": {"value": 0.05, "source": "(estimate)"},
+    "joint_spacing_m": null
+   }
   },
   "surface:grass_prairie": {
    "name": "Grass, prairie and pasture",
@@ -652,7 +853,19 @@
      "amount": {"value": 0.85, "source": "(estimate)"}
     }
    },
-   "patina": ["settled_dust", "puddle"]
+   "patina": ["settled_dust", "puddle"],
+   "grip": {
+    "mu_dry": {"value": 0.55, "source": "(estimate)"},
+    "mu_wet": {"value": 0.32, "source": "(estimate)"},
+    "rolling_resistance": {"value": 0.06, "source": "(estimate)"},
+    "loose_layer_depth_m": {"value": 0, "source": "(estimate)"}
+   },
+   "sound": {
+    "hiss": {"value": 0.15, "source": "(estimate)"},
+    "rumble": {"value": 0.4, "source": "(estimate)"},
+    "crackle": {"value": 0.1, "source": "(estimate)"},
+    "joint_spacing_m": null
+   }
   },
   "surface:leaf_broadleaf": {
    "name": "Broadleaf tree leaf",
@@ -699,7 +912,19 @@
      "amount": {"value": 0.8, "source": "(estimate)"}
     }
    },
-   "patina": ["settled_dust", "puddle"]
+   "patina": ["settled_dust", "puddle"],
+   "grip": {
+    "mu_dry": {"value": 0.45, "source": "(estimate)"},
+    "mu_wet": {"value": 0.3, "source": "(estimate)"},
+    "rolling_resistance": {"value": 0.03, "source": "(estimate)"},
+    "loose_layer_depth_m": {"value": 0.04, "source": "(estimate)"}
+   },
+   "sound": {
+    "hiss": {"value": 0.2, "source": "(estimate)"},
+    "rumble": {"value": 0.15, "source": "(estimate)"},
+    "crackle": {"value": 0.6, "source": "(estimate)"},
+    "joint_spacing_m": null
+   }
   },
   "surface:bark": {
    "name": "Tree bark",
@@ -1004,7 +1229,19 @@
    },
    "dusty": {"amount": {"value": 0.5, "source": "(estimate)"}},
    "season": {},
-   "patina": ["settled_dust"]
+   "patina": ["settled_dust"],
+   "grip": {
+    "mu_dry": {"value": 0.95, "source": "(estimate)"},
+    "mu_wet": {"value": 0.55, "source": "(estimate)"},
+    "rolling_resistance": {"value": 0.012, "source": "(estimate)"},
+    "loose_layer_depth_m": {"value": 0, "source": "(estimate)"}
+   },
+   "sound": {
+    "hiss": {"value": 0.4, "source": "(estimate)"},
+    "rumble": {"value": 0.1, "source": "(estimate)"},
+    "crackle": {"value": 0.0, "source": "(estimate)"},
+    "joint_spacing_m": null
+   }
   },
   "surface:water": {
    "name": "Water and puddle",
@@ -1022,7 +1259,18 @@
    "aged": {"albedo_scale": {"value": 1.0, "source": "(estimate)"}},
    "dusty": {"amount": {"value": 0.1, "source": "(estimate)"}},
    "season": {},
-   "patina": []
+   "patina": [],
+   "grip": {
+    "mu_wet": {"value": 0.35, "source": "(estimate)"},
+    "rolling_resistance": {"value": 0.03, "source": "(estimate)"},
+    "loose_layer_depth_m": {"value": 0, "source": "(estimate)"}
+   },
+   "sound": {
+    "hiss": {"value": 0.8, "source": "(estimate)"},
+    "rumble": {"value": 0.1, "source": "(estimate)"},
+    "crackle": {"value": 0.0, "source": "(estimate)"},
+    "joint_spacing_m": null
+   }
   },
   "surface:snow": {
    "name": "Snow",
@@ -1044,7 +1292,19 @@
    },
    "dusty": {"amount": {"value": 0.5, "source": "(estimate)"}},
    "season": {},
-   "patina": ["crevice_dirt", "settled_dust"]
+   "patina": ["crevice_dirt", "settled_dust"],
+   "grip": {
+    "mu_dry": {"value": 0.3, "source": "(estimate)"},
+    "mu_wet": {"value": 0.2, "source": "(estimate)"},
+    "rolling_resistance": {"value": 0.03, "source": "(estimate)"},
+    "loose_layer_depth_m": {"value": 0.05, "source": "(estimate)"}
+   },
+   "sound": {
+    "hiss": {"value": 0.1, "source": "(estimate)"},
+    "rumble": {"value": 0.15, "source": "(estimate)"},
+    "crackle": {"value": 0.5, "source": "(estimate)"},
+    "joint_spacing_m": null
+   }
   }
  }
 }

@@ -105,6 +105,20 @@ class CheckMaterials(unittest.TestCase):
         self.assert_error("state:tan", rules=rules)
         self.assert_error("ambientcg:Nope001", rules=rules)
 
+    def test_grip_and_sound_are_optional_but_physical_and_sourced(self):
+        def add(group, **fields):
+            return lambda d: self.material(d).update({group: fields})
+        self.assertEqual(self.errors(add("grip", mu_dry=n(0.9), mu_wet=n(0.6), rolling_resistance=n(0.012),
+                                         loose_layer_depth_m=n(0))), [])
+        self.assertEqual(self.errors(add("sound", hiss=n(0.5), rumble=n(0.2), crackle=n(0), joint_spacing_m=None)), [])
+        self.assert_error("grip.mu_dry", add("grip", mu_dry=n(1.6)))
+        self.assert_error("grip.loose_layer_depth_m", add("grip", loose_layer_depth_m=n(-0.1)))
+        self.assert_error("sound.crackle", add("sound", crackle=n(1.5)))
+        self.assert_error("sound.joint_spacing_m", add("sound", joint_spacing_m=n(0)))
+        self.assert_error("grip.mu_dry", add("grip", mu_dry=None))
+        self.assert_error("unknown field", add("grip", mu_drry=n(0.9)))
+        self.assert_error("without a source", add("grip", mu_dry={"value": 0.9}))
+
     def test_the_checked_in_table_passes(self):
         self.assertEqual(check_materials.check_files(), [])
 

@@ -52,6 +52,11 @@ REQUIRED = ("name", "class", "albedo_linear", "albedo_srgb", "roughness", "libra
 WHERE = {"edge_convex", "crevice", "under_overhang", "sun_facing", "wheel_path", "lane_centre",
          "ground_contact", "horizontal_up", "low_spot", "shaded"}
 PROVIDERS = ("ambientcg", "polyhaven", "carla")
+# Optional groups for the tyres and the audio: the allowed range of each field.
+GROUPS = {
+    "grip": {"mu_dry": (0, 1.2), "mu_wet": (0, 1.2), "rolling_resistance": (0, 0.4), "loose_layer_depth_m": (0, 1)},
+    "sound": {"hiss": (0, 1), "rumble": (0, 1), "crackle": (0, 1), "joint_spacing_m": (0.05, 50)},
+}
 
 
 def luminance(rgb):
@@ -128,6 +133,25 @@ def check_modifier(where, block, base, kind, errors):
         errors.append(f"{where}: amount {amount} outside 0-1")
 
 
+def check_groups(name, material, errors):
+    for group, ranges in GROUPS.items():
+        block = material.get(group, {})
+        if not isinstance(block, dict):
+            errors.append(f"{name}.{group}: must be an object")
+            continue
+        for field, entry in block.items():
+            where = f"{name}.{group}.{field}"
+            if field not in ranges:
+                errors.append(f"{where}: unknown field")
+                continue
+            if field == "joint_spacing_m" and entry is None:
+                continue
+            low, high = ranges[field]
+            value = value_of(block, field)
+            if not (is_number(value) and low <= value <= high):
+                errors.append(f"{where}: {value} outside {low}-{high}")
+
+
 def check_material(name, material, data, textures, errors):
     kind = material.get("class")
     required = list(REQUIRED)
@@ -168,6 +192,7 @@ def check_material(name, material, data, textures, errors):
     if translucency is not None and not 0 <= translucency <= 1:
         errors.append(f"{name}: translucency {translucency} outside 0-1")
 
+    check_groups(name, material, errors)
     for ref in material.get("library", []):
         if ref not in textures:
             errors.append(f"{name}: unknown texture {ref}")

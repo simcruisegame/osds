@@ -38,6 +38,13 @@ Keys are the `surface:*` names of the surface rules. Required: `name`, `class` (
 - `season`: by season or `state:*` fact; `amount` is the blend toward its colour.
 - `patina`: ids from the top-level `patina` table.
 
+## Grip and sound
+
+Optional, on the surfaces a tyre can roll on (walls, roofs, leaves, bark, signs and glass have none). One record drives look, grip and sound; the tyres and the audio do not read it yet. Today's values are all estimates.
+
+- `grip`: `mu_dry`, `mu_wet` (peak tyre-road friction, 0-1.2), `rolling_resistance` (coefficient, 0-0.4), `loose_layer_depth_m` (0 when nothing loose lies on top).
+- `sound`: `hiss` (broadband tyre noise), `rumble`, `crackle` (loose stones and debris), each 0-1; `joint_spacing_m` (distance between joints the tyres cross, `null` where there are none). Joint lines are drawn from the same number.
+
 ## A patina rule
 
     "ground_grime": {"where": "ground_contact", "driver": "rain",
