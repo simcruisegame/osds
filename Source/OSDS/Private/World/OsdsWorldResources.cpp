@@ -342,7 +342,9 @@ if (GrassField > 0.5 && veg > 0.01)
 	// meso: clumps, patches, clover, dry patches (GrassDry from the season; 0 = growing)
 	float clump, dryShare;
 	float3 meso = gf.Meso(FieldNoise, FieldNoiseSampler, gm, dmx, dmy, GrassDry, 1.0, 1.0, clump, dryShare, 1664.0);
-	meso = lerp(meso, float3(2.6, 1.6, 2.4), dryShare);
+	// Dry patches stand out as straw on green grass; on a dormant lawn, already straw, they barely do.
+	// (The share is OsdsClimate::DormantShare's line.)
+	meso = lerp(meso, lerp(float3(2.6, 1.6, 2.4), float3(1.15, 1.12, 1.05), saturate((GrassDry - 0.25) * 2.5)), dryShare);
 	grass = micro * meso;
 	// nearW: parallax blade shells within 22 m
 	float nearW = saturate((2200.0 - Depth) / 400.0);
@@ -445,6 +447,16 @@ baseColor *= lerp(1.0, dl, 0.55 * veg + 0.25 * sand + 0.4 * (bare + paved)) * hu
 		float bareShare = lerp(saturate(1.0 - 0.75 * veg + (mot - 0.5) * 1.2), 1.0, rocky);
 		baseColor = lerp(baseColor, face, steep * bareShare * (1.0 - water));
 	}
+}
+// The dormant season (OsdsClimate::DormantShare's line): anything green, from the class colour or
+// from a summer photograph, turns straw, about 1.6x lighter (green grass reflects about 0.07 of
+// visible light, dry 0.1-0.25: estimate, USGS Spectral Library). Straw is not green, so the class
+// colour the CPU already turned (TintGrass) is not turned twice.
+{
+	float Lg = max(dot(baseColor, W), 1e-4);
+	float greenness = saturate((baseColor.g - baseColor.r) / Lg * 4.0) * saturate((baseColor.g - baseColor.b) / Lg * 4.0);
+	float3 straw = float3(1.2, 0.98, 0.66) * min(Lg * 1.6, 0.16);
+	baseColor = lerp(baseColor, straw, greenness * saturate((GrassDry - 0.25) * 2.5) * (1.0 - water));
 }
 // Albedo limits (docs/team/research/realtime-context.md, item 4): lawns and meadows keep a
 // grass albedo (luminance 0.18 at most) and a natural saturation (0.55 at most), so a field

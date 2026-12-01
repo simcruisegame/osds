@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Knowledge/OsdsClimate.h"
+#include "World/OsdsScan.h"
 
 #include "IImageWrapper.h"
 #include "IImageWrapperModule.h"
@@ -238,5 +239,18 @@ namespace OsdsClimate
 		if (C <= 16) return Cfb[M];
 		if (C <= 28) return D[M];
 		return E[M];
+	}
+
+	float DormantShare(float GrassDry)
+	{
+		return FMath::Clamp((GrassDry - 0.25f) * 2.5f, 0.0f, 1.0f);
+	}
+
+	FLinearColor DormantGrassTint(float Dormant)
+	{
+		const FLinearColor Green = OsdsScan::GroundClassColour(OsdsScan::EClass::GrassShort);
+		const FLinearColor Straw(0.19f, 0.155f, 0.105f);
+		const FLinearColor Full(Straw.R / Green.R, Straw.G / Green.G, Straw.B / Green.B);
+		return FMath::Lerp(FLinearColor::White, Full, FMath::Clamp(Dormant, 0.0f, 1.0f));
 	}
 }

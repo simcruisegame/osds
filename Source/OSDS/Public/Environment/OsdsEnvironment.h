@@ -190,9 +190,11 @@ public:
 	 * of Ocean Drive, but phones hold the sky with HDR tone mapping and ours turned it milky
 	 * white; +0.2 with stronger highlight compression (DefaultEngine.ini LocalExposure) keeps
 	 * the street bright and the sky the deep blue of the reference frame (Panoramax 4b6d216b).
+	 * +0.4 since 2026-12-01 (a camera setting, +0.2 EV): over the 17 scored realism poses the
+	 * game's mean luma was about 16 of 255 below the photographs'.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Exposure")
-	float ExposureCompensation = 0.2f;
+	float ExposureCompensation = 0.4f;
 
 	/**
 	 * Daylight only (reference EV100 above 11, fading in from 8, so night is untouched): a third
@@ -206,6 +208,10 @@ public:
 	/** Colour saturation of the camera rendering in daylight (1 = neutral); night desaturation multiplies it. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Exposure")
 	float CameraSaturation = 1.0f;
+
+	/** The camera's white point, K; 0 = auto, from the sun and cloud (CameraWhiteBalanceK). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Exposure")
+	float WhiteBalanceK = 0.0f;
 
 	/** Ground albedo the atmosphere's planet surface uses for bounce and below the horizon. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Atmosphere")

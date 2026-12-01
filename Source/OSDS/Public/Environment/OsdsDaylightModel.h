@@ -52,6 +52,15 @@ struct OSDS_API FOsdsDaylightModel
 	 */
 	static double DisplayEV100(double ReferenceEV100);
 
+	/**
+	 * The white point (K) a camera's auto white balance picks under this daylight: the engine's
+	 * neutral 6500 K at night, in twilight and under overcast; under a clear sky 5000 K for a low
+	 * sun up to 6000 K for a high one. Estimates inside the 4000-6500 K that global daylight spans
+	 * (Hernandez-Andres et al. 1999, correlated colour temperature of daylight and skylight);
+	 * phone and dash cameras remove most, not all, of the warmth.
+	 */
+	static double CameraWhiteBalanceK(double SunElevationDeg, double CloudCover);
+
 	/** Moonlight on a surface facing the moon above the atmosphere, lux (about 0.3 lx at full moon). */
 	static double MoonIlluminanceLux(double PhaseAngleDeg, double MoonDistanceKm);
 

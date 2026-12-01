@@ -340,7 +340,7 @@ void AOsdsEnvironment::ApplyClouds()
 void AOsdsEnvironment::SetLookParameter(FName Name, float Value)
 {
 	if (Name == TEXT("AerosolScaleHeightKm") || Name == TEXT("AerosolAlbedo") || Name == TEXT("Saturation") || Name == TEXT("ExposureCompensation")
-		|| Name == TEXT("OpenStops") || Name == TEXT("DaylightOpenStops") || Name == TEXT("LowPercent") || Name == TEXT("DriverDaylightOpenStops") || Name == TEXT("CloseStops") || Name == TEXT("MultiScattering") || Name == TEXT("MieAnisotropy"))
+		|| Name == TEXT("OpenStops") || Name == TEXT("DaylightOpenStops") || Name == TEXT("LowPercent") || Name == TEXT("DriverDaylightOpenStops") || Name == TEXT("CloseStops") || Name == TEXT("MultiScattering") || Name == TEXT("MieAnisotropy") || Name == TEXT("WhiteBalanceK"))
 	{
 		if (Name == TEXT("AerosolScaleHeightKm")) { AerosolScaleHeightKm = Value; }
 		if (Name == TEXT("AerosolAlbedo")) { AerosolSingleScatteringAlbedo = Value; }
@@ -350,6 +350,7 @@ void AOsdsEnvironment::SetLookParameter(FName Name, float Value)
 		if (Name == TEXT("LowPercent")) { ExposureLowPercent = Value; }
 		if (Name == TEXT("DriverDaylightOpenStops")) { DriverDaylightOpenStops = Value; }
 		if (Name == TEXT("CloseStops")) { ExposureCloseStops = Value; }
+		if (Name == TEXT("WhiteBalanceK")) { WhiteBalanceK = Value; }
 		ApplyAtmosphere();
 		ApplyExposure();
 		if (Name == TEXT("MultiScattering") && Atmosphere) { Atmosphere->SetMultiScatteringFactor(Value); }
@@ -474,6 +475,13 @@ void AOsdsEnvironment::ApplyExposure()
 	S.AutoExposureHighPercent = 90.0f;
 	S.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
 	S.AutoExposureApplyPhysicalCameraExposure = false;
+
+	// White balance as a camera sets it: sunlight through the atmosphere is warm, and left at the
+	// engine's 6500 K it drew neutral asphalt tan (game road sRGB red minus blue about +30 against
+	// -5..+10 in the realism photographs, 2026-12-01).
+	S.bOverride_WhiteTemp = true;
+	S.WhiteTemp = WhiteBalanceK > 0.0f ? WhiteBalanceK
+		: static_cast<float>(FOsdsDaylightModel::CameraWhiteBalanceK(SunPosition.ApparentElevationDeg, Weather.CloudCover));
 
 	// Local exposure: in sun it lifts shadows and holds highlights as a phone camera's HDR does
 	// (the ini's 0.7 / 0.55). Under a full overcast the scene's range is already small, and the

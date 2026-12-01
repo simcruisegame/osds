@@ -269,6 +269,17 @@ bool FOsdsClimateTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Cfa November dry-ish"), OsdsClimate::GrassDry(Cfa, NAME_None, 35.5, 11) > 0.3f);
 	TestTrue(TEXT("Am November green"), OsdsClimate::GrassDry(2, NAME_None, 25.8, 11) < 0.15f);
 	TestTrue(TEXT("Cfa south in November is spring"), OsdsClimate::GrassDry(Cfa, NAME_None, -33.9, 11) < 0.2f);
+	// Dormant grass: a growing lawn stays green, a winter lawn is nearly all straw, a desert all straw.
+	TestEqual(TEXT("growing grass is not dormant"), OsdsClimate::DormantShare(0.08f), 0.0f);
+	TestTrue(TEXT("a continental winter lawn is mostly straw"), OsdsClimate::DormantShare(0.6f) > 0.8f);
+	TestEqual(TEXT("desert grass is straw"), OsdsClimate::DormantShare(0.85f), 1.0f);
+	TestTrue(TEXT("no dormancy leaves the class colour"), OsdsClimate::DormantGrassTint(0.0f).Equals(FLinearColor::White));
+	const FLinearColor Green = OsdsScan::GroundClassColour(OsdsScan::EClass::GrassShort);
+	const FLinearColor Straw = OsdsClimate::DormantGrassTint(1.0f) * Green;
+	TestTrue(TEXT("straw is lighter than green grass and within the grass albedo limit"),
+		Straw.GetLuminance() > 1.8f * Green.GetLuminance() && Straw.GetLuminance() <= 0.18f);
+	TestTrue(TEXT("straw is warm, not green"), Straw.R > Straw.G && Straw.G > Straw.B);
+
 	TestEqual(TEXT("season north"), OsdsClimate::Season(Cfa, NAME_None, 35.5, 1), FName(TEXT("season:winter")));
 	TestEqual(TEXT("season south"), OsdsClimate::Season(Cfa, NAME_None, -33.9, 1), FName(TEXT("season:summer")));
 	TestEqual(TEXT("Am dry season"), OsdsClimate::Season(2, NAME_None, 25.8, 1), FName(TEXT("season:dry")));

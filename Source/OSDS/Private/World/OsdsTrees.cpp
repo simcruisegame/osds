@@ -77,6 +77,15 @@ float n = frac(52.9829189 * frac(dot(sp, float2(0.06711056, 0.00583715)))); // i
 float keep = ((1.0 - n) < fin ? 1.0 : 0.0) * (n < fout ? 1.0 : 0.0);
 )HLSL");
 
+	// The leaf cards' albedo is the cluster photograph times this tint. With it the broadleaf crown
+	// reads about 0.085 and the pine 0.067 (linear luminance): a single leaf's visible reflectance
+	// is about 0.05 at 450 and 670 nm and 0.12 at 550 nm (estimate after PROSPECT / USGS leaf
+	// spectra). The earlier (0.62, 0.68, 0.55) halved it, and shaded foliage drew near black.
+	// For Material knowledge (#178): leaf albedo belongs in data/knowledge/materials.json.
+	const FLinearColor LeafTint(1.1f, 1.2f, 1.7f);
+	// Big sagebrush and rabbitbrush are grey-green and lighter (estimate: about 0.12).
+	const FLinearColor SageTint(1.5f, 1.5f, 3.4f);
+
 	// Crown: the tree's own colour, a multiplier on the species' tint (per-instance data 0-2, set
 	// from the aerial photograph at the crown and a per-tree jitter; 1 where an instance has none).
 	// Leaves deep inside the crown see less sky: up to 40 % darker at the crown's middle, from the
@@ -88,7 +97,7 @@ Mask = t.a * keep;
 float3 q = (LP - CrownCentre.xyz) / max(CrownRadii.xyz, 1.0);
 float shell = saturate(length(q));
 float3 c = t.rgb * Tint.rgb * Crown * lerp(1.0 - Inner, 1.0, shell * shell);
-Sss = c * float3(0.7, 1.0, 0.4);
+Sss = c * float3(1.0, 1.1, 0.5); // a leaf passes about as much as it reflects, yellow-green (estimate)
 Roughness = 0.8;
 return c;
 )HLSL");
@@ -403,7 +412,7 @@ UMaterial* AOsdsTrees::BuildLeafMaterial(UObject* Outer, FName Name, EObjectFlag
 	AddInput(Custom, TEXT("Foliage"), TextureParam(Material, TEXT("Foliage")));
 	UMaterialExpressionVectorParameter* Tint = AddExpression<UMaterialExpressionVectorParameter>(Material);
 	Tint->ParameterName = TEXT("Tint");
-	Tint->DefaultValue = FLinearColor(0.62f, 0.68f, 0.55f);
+	Tint->DefaultValue = LeafTint;
 	AddInput(Custom, TEXT("Tint"), Tint);
 	AddInput(Custom, TEXT("Crown"), InstanceColour(Material));
 	AddInput(Custom, TEXT("LP"), AddExpression<UMaterialExpressionLocalPosition>(Material));
@@ -641,7 +650,7 @@ bool AOsdsTrees::BuildMeshes()
 				FLinearColor Sum(0, 0, 0, 0);
 				double Wt = 0.0;
 				for (const FColor& C : Px) { const float A = C.A / 255.f; Sum += FLinearColor::FromSRGBColor(C) * A; Wt += A; }
-				if (Wt > 0.0) LeafMean[S] = Sum * static_cast<float>(1.0 / Wt) * FLinearColor(0.62f, 0.68f, 0.55f);
+				if (Wt > 0.0) LeafMean[S] = Sum * static_cast<float>(1.0 / Wt) * LeafTint;
 			}
 		}
 		UMaterialInstanceDynamic* Spray = Leaf(*FString::Printf(TEXT("spray-%s.png"), Species[S]));
@@ -803,7 +812,7 @@ bool AOsdsTrees::BuildMeshes()
 	// Shrubs: the low-detail broadleaf crown, small and sage-green (big sagebrush, rabbitbrush).
 	{
 		UMaterialInstanceDynamic* Sage = Leaf(TEXT("cluster-leaf.png"));
-		Sage->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.62f, 0.64f, 0.5f));
+		Sage->SetVectorParameterValue(TEXT("Tint"), SageTint);
 		ShrubRing = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
 		ShrubRing->SetStaticMesh(Meshes[2]);
 		ShrubRing->SetMaterial(0, Bark);

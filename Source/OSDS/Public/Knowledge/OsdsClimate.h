@@ -64,4 +64,19 @@ namespace OsdsClimate
 	 * lawns of Cfa go dormant tan in winter; Cs dries in summer; deserts stay dry).
 	 */
 	OSDS_API float GrassDry(uint8 Class, FName ClimateFallback, double LatDeg, int32 Month);
+
+	/**
+	 * Share of the grass colour that is dormant straw for a GrassDry value: none up to 0.15
+	 * (growing grass, so a warm spring lawn stays green), all from 0.65. The ground and landscape
+	 * shaders use the same line (OsdsWorldResources, OsdsRegionalTerrain).
+	 */
+	OSDS_API float DormantShare(float GrassDry);
+
+	/**
+	 * Multiplier on the green grass class colour for a dormant share. At 1 it gives straw of
+	 * linear albedo (0.19, 0.155, 0.105), weathered and greyer than fresh straw: an estimate inside dry-grass visible reflectance of
+	 * about 0.1-0.25 (USGS Spectral Library, dry grass), twice the green lawn's.
+	 * For Material knowledge (#178): this belongs in data/knowledge/materials.json.
+	 */
+	OSDS_API FLinearColor DormantGrassTint(float Dormant);
 }

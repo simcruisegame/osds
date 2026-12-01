@@ -2,6 +2,9 @@
 
 #include "World/OsdsRegionalTerrain.h"
 #include "Rendering/OsdsShaderSafety.h"
+#include "Knowledge/OsdsClimate.h"
+#include "World/OsdsCellContext.h"
+#include "World/OsdsGeo.h"
 
 #include "Async/Async.h"
 #include "Atlas/OsdsAtlasClient.h"
@@ -86,7 +89,9 @@ if (GrassField > 0.5)
 		float ml = clamp(dot(meso, W), 0.6, 1.6);
 		c *= lerp(1.0, ml, 0.5 * herb) * lerp(float3(1, 1, 1), meso / ml, 0.25 * herb);
 		// cured grass: the same brightness, straw hue, a little lighter (dry blades reflect more)
-		c = lerp(c, dot(c, W) * float3(1.45, 1.05, 0.55) * 1.3, dr * herb * 0.7);
+		// In the dormant season nearly all of it is straw (the near ground's DormantGrassTint).
+		float dormant = saturate((GrassDry - 0.25) * 2.5);
+		c = lerp(c, dot(c, W) * lerp(float3(1.45, 1.05, 0.55) * 1.3, float3(1.2, 0.98, 0.66) * 1.6, dormant), herb * max(dr * 0.7, dormant * 0.85));
 	}
 }// Today's snow (MODIS Terra NDSI snow cover, 500 m): the photograph may be from summer.
 if (HasSnow > 0.5)
@@ -627,9 +632,17 @@ void AOsdsRegionalTerrain::Install(FJob& Done)
 		Material = UMaterialInstanceDynamic::Create(BaseMaterial, this);
 		Material->SetScalarParameterValue(TEXT("RadiusCm"), static_cast<float>(RadiusM * 100.0));
 		// The grass field (world-detail-methods.md), as on the ground tiles: on unless
-		// -OsdsNoGrassField; the dry share from -OsdsGrassDry=0..1.
+		// -OsdsNoGrassField; the dry share from -OsdsGrassDry=0..1, else the climate and month.
 		static const bool bGrassField = !FParse::Param(FCommandLine::Get(), TEXT("OsdsNoGrassField"));
-		static const float GrassDry = [] { float V = 0.f; FParse::Value(FCommandLine::Get(), TEXT("OsdsGrassDry="), V); return FMath::Clamp(V, 0.f, 1.f); }();
+		float GrassDry = 0.f;
+		if (!FParse::Value(FCommandLine::Get(), TEXT("OsdsGrassDry="), GrassDry) && Streamer.IsValid() && Streamer->GetFrame().IsValid())
+		{
+			// The region's climate class and the month, as the tiles' context records take them.
+			double Lon = 0.0, Lat = 0.0;
+			Streamer->GetFrame().WorldCmToLonLat(FVector::ZeroVector, Lon, Lat);
+			GrassDry = OsdsClimate::GrassDry(OsdsClimate::KoppenAt(Lat, Lon), NAME_None, Lat, OsdsCellContext::CurrentMonth());
+		}
+		GrassDry = FMath::Clamp(GrassDry, 0.f, 1.f);
 		// The field noise the grass field reads; without it (no streamer yet) the grass field stays off.
 		const AOsdsWorldStreamer* NoiseFrom = Streamer.Get();
 		UTexture2D* Noise = NoiseFrom && NoiseFrom->Resources ? NoiseFrom->Resources->FieldNoiseTexture.Get() : nullptr;

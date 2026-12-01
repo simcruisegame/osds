@@ -67,6 +67,25 @@ bool FOsdsSolarGodotAgreementTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsCameraWhiteBalanceTest, "OSDS.Environment.Exposure.WhiteBalance", Flags)
+bool FOsdsCameraWhiteBalanceTest::RunTest(const FString&)
+{
+	// A camera's auto white balance follows the light: neutral (the engine's 6500 K) at night and
+	// under a closed overcast, warmer light (a lower setting) the lower the clear-sky sun.
+	TestEqual(TEXT("night is left alone"), FOsdsDaylightModel::CameraWhiteBalanceK(-10.0, 0.0), 6500.0);
+	TestEqual(TEXT("overcast is left alone"), FOsdsDaylightModel::CameraWhiteBalanceK(30.0, 1.0), 6500.0);
+	TestEqual(TEXT("high sun"), FOsdsDaylightModel::CameraWhiteBalanceK(70.0, 0.0), 6000.0);
+	TestEqual(TEXT("low sun"), FOsdsDaylightModel::CameraWhiteBalanceK(10.0, 0.0), 5000.0);
+	double Last = 0.0;
+	for (double Elevation = 5.0; Elevation <= 80.0; Elevation += 5.0)
+	{
+		const double K = FOsdsDaylightModel::CameraWhiteBalanceK(Elevation, 0.12);
+		TestTrue(FString::Printf(TEXT("never cooler as the sun climbs (%.0f)"), Elevation), K >= Last);
+		Last = K;
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsSolarCalendarTest, "OSDS.Environment.Solar.Calendar", Flags)
 bool FOsdsSolarCalendarTest::RunTest(const FString&)
 {
