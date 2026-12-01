@@ -242,6 +242,8 @@ The defaults live in `Config/DefaultGame.ini` under `[/Script/OSDS.OsdsGameMode]
 
 ### Drive captures
 
+Broken pavement edges (worn, ragged road edges drawn in shading) are on by default; `-OsdsNoEdgeBreak` draws the old straight, opaque road for an A/B. It is read when the materials are built from code, so it has no effect in a packaged game.
+
 `-OsdsDriveCapture` photographs the drive and quits: the parked car from the driver's seat, from the chase camera and from straight above the road, then the car driving off (seat and chase, with the HUD). Highest settings, daylight:
 
 ```powershell

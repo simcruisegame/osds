@@ -172,6 +172,23 @@ namespace OsdsRoadSection
 	inline constexpr double RuralShoulderDropM = 0.05;
 	inline constexpr double SkirtM = 0.3;            // outer skirt that hides the ground edge
 	inline constexpr double StationStepM = 2.0;
+
+	/**
+	 * Broken pavement edges (#129): how far the drawn edge may wander about the ribbon's edge (metres),
+	 * by road class. Shading only (ADR 0006): the mesh, collision and Seams keep the true line.
+	 * Better-built roads hold a truer edge: freeways have wide, machine-laid paved shoulders, local
+	 * streets ravel and break. No standard gives these numbers; all are (estimate).
+	 */
+	inline double EdgeBreakM(const FString& Class)
+	{
+		if (Class.StartsWith(TEXT("motorway")) || Class.StartsWith(TEXT("trunk"))) return 0.09;   // (estimate)
+		if (Class.StartsWith(TEXT("primary")) || Class.StartsWith(TEXT("secondary"))) return 0.15; // (estimate)
+		if (Class == TEXT("service") || Class == TEXT("track")) return 0.28;                      // (estimate)
+		return 0.22;                                                                              // (estimate)
+	}
+	/** UV0.x of a road-mesh vertex nowhere near a paved edge (asphalt: far inside; concrete: far out). */
+	inline constexpr double EdgeFarInM = -100.0;
+	inline constexpr double EdgeFarOutM = 100.0;
 }
 
 /**

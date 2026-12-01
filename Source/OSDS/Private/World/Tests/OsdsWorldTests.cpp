@@ -329,6 +329,83 @@ bool FOsdsOfflineStartTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsBrokenEdgeSeamTest, "OSDS.World.BrokenEdges", OsdsWorldTest::Flags)
+bool FOsdsBrokenEdgeSeamTest::RunTest(const FString& Parameters)
+{
+	// Broken edges (#129) are shading: the shader draws them from world metres and each road-mesh vertex's
+	// edge data, so both Tiles of a Seam must carry the same data there, and a rebuild the same again.
+	const double Side = OsdsWorldTest::MiamiTileSizeM();
+	auto BuildPart = [Side](int32 TileX, double FromX, double ToX)
+	{
+		FOsdsTileData Data;
+		Data.Id = FIntPoint(TileX, 100);
+		Data.Grid = 4;
+		Data.Heights.Init(1.f, 25);
+		FOsdsRoadRow Row;
+		Row.Class = TEXT("minor");
+		Row.WidthM = 8.0;
+		Row.Points = { FVector2d(FromX, 0.5), FVector2d(ToX, 0.5) };
+		Data.Roads.Add(Row);
+		return OsdsTileBuilder::Build(Data, Side);
+	};
+	const TSharedRef<FOsdsTileBuild> West = BuildPart(100, 0.4, 1.0);
+	const TSharedRef<FOsdsTileBuild> Again = BuildPart(100, 0.4, 1.0);
+	const TSharedRef<FOsdsTileBuild> East = BuildPart(101, 0.0, 0.6);
+	const FOsdsMeshData& A = West->Layer(EOsdsTileLayer::Asphalt);
+	const FOsdsMeshData& A2 = Again->Layer(EOsdsTileLayer::Asphalt);
+	const FOsdsMeshData& B = East->Layer(EOsdsTileLayer::Asphalt);
+	AddInfo(FString::Printf(TEXT("asphalt vertices/uv0/uv1: west %d/%d/%d, east %d/%d/%d"), A.Positions.Num(), A.UV0.Num(), A.UV1.Num(), B.Positions.Num(), B.UV0.Num(), B.UV1.Num()));
+	if (!TestTrue(TEXT("every asphalt vertex has edge data"), A.Positions.Num() > 0 && A.UV0.Num() == A.Positions.Num() && A.UV1.Num() == A.Positions.Num()
+		&& B.UV0.Num() == B.Positions.Num() && B.UV1.Num() == B.Positions.Num())) return false;
+	TestTrue(TEXT("a rebuild gives the same edge data"), A.UV0 == A2.UV0 && A.UV1 == A2.UV1);
+	// The skirt under an outer edge (down 0.3 m, out 3 cm) is never broken: it hides the gap under the road.
+	// A skirt bottom is a vertex with another one 25 to 35 cm above it and within 5 cm across.
+	auto IsAbove = [](const FVector& Top, const FVector& Bottom) { return FVector::Dist2D(Top, Bottom) < 5.0 && Top.Z - Bottom.Z > 25.0 && Top.Z - Bottom.Z < 35.0; };
+	TArray<bool> SkirtBottom, SkirtTop;
+	SkirtBottom.Init(false, A.Positions.Num());
+	SkirtTop.Init(false, A.Positions.Num());
+	int32 Skirt = 0, SkirtBroken = 0;
+	for (int32 i = 0; i < A.Positions.Num(); ++i)
+	{
+		for (int32 j = 0; j < A.Positions.Num(); ++j)
+		{
+			if (!IsAbove(A.Positions[j], A.Positions[i])) continue;
+			SkirtBottom[i] = true;
+			SkirtTop[j] = true;
+		}
+		if (!SkirtBottom[i]) continue;
+		++Skirt;
+		SkirtBroken += A.UV1[i].X > 0.0 ? 1 : 0;
+	}
+	TestTrue(FString::Printf(TEXT("the road has a skirt (%d vertices)"), Skirt), Skirt > 0);
+	TestEqual(TEXT("and none of it is broken away"), SkirtBroken, 0);
+
+	const double Amp = OsdsRoadSection::EdgeBreakM(TEXT("minor"));
+	int32 AtSeam = 0, Matched = 0, Broken = 0;
+	for (int32 i = 0; i < A.Positions.Num(); ++i)
+	{
+		const FVector& P = A.Positions[i];
+		if (FMath::Abs(P.X - Side * 100.0) > 1.0 || A.UV0[i].X < -10.0 || SkirtBottom[i]) continue;
+		++AtSeam;
+		Broken += SkirtTop[i] || FMath::IsNearlyEqual(A.UV1[i].X, Amp, 1e-4) ? 1 : 0; // the skirt's own top is whole
+		for (int32 j = 0; j < B.Positions.Num(); ++j)
+		{
+			const FVector Q = B.Positions[j] + FVector(Side * 100.0, 0.0, 0.0);
+			if (FVector::Dist(P, Q) < 2.0 && A.UV0[i].Equals(B.UV0[j], 0.01) && A.UV1[i].Equals(B.UV1[j], 0.001)) { ++Matched; break; }
+		}
+	}
+	TestTrue(FString::Printf(TEXT("the road meets the Seam (%d vertices)"), AtSeam), AtSeam >= 5);
+	TestEqual(TEXT("both Tiles carry the same edge data at the Seam"), Matched, AtSeam);
+	TestEqual(TEXT("and the edge is broken there"), Broken, AtSeam);
+	// The noise reads LocalPosition + Anchor, which agrees across the Seam modulo the texture period.
+	const double Period = 1664.0;
+	const double Gap = OsdsTileBuilder::TextureAnchorM(FIntPoint(100, 100), Side, Period).X + Side
+		- OsdsTileBuilder::TextureAnchorM(FIntPoint(101, 100), Side, Period).X;
+	TestTrue(TEXT("one noise field on both sides"), FMath::Abs(Gap - Period * FMath::RoundToDouble(Gap / Period)) < 0.001);
+	TestTrue(TEXT("a freeway holds a truer edge than a street"), OsdsRoadSection::EdgeBreakM(TEXT("motorway")) < Amp);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsSeamContinuityTest, "OSDS.World.SeamContinuity", OsdsWorldTest::Flags)
 bool FOsdsSeamContinuityTest::RunTest(const FString& Parameters)
 {

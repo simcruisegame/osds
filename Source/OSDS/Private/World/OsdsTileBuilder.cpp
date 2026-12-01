@@ -84,6 +84,10 @@ namespace
 		double HalfW = 4.0, HL = 0.0, HC = 0.0, HR = 0.0, S = 0.0;
 		float Sidewalk = 1.8f;
 		bool bGroundedShoulder = false;
+		/** Edge break amplitude (m, #129); 0 where this side runs into another road. */
+		float Break = 0.f;
+		/** An unpaved road: its shoulder is gravel already, with no pavement edge to move. */
+		bool bUnpaved = false;
 		double Height(double L) const
 		{
 			const double U = FMath::Clamp(L / FMath::Max(HalfW, 0.01), -1.0, 1.0);
@@ -98,6 +102,8 @@ namespace
 		S.C = St.C; S.T = St.T; S.R = St.R; S.HalfW = St.HalfW; S.HL = St.HL; S.HC = St.HC; S.HR = St.HR; S.S = St.S;
 		S.Sidewalk = Ribbon.Sides[Side].SidewalkM[I];
 		S.bGroundedShoulder = !St.bBridge && !Ribbon.bTrack;
+		S.bUnpaved = Ribbon.bUnpaved;
+		S.Break = Ribbon.Sides[Side].Cut[I] || St.bBridge || Ribbon.bTrack ? 0.f : static_cast<float>(EdgeBreakM(Ribbon.Class));
 		return S;
 	}
 
@@ -114,7 +120,25 @@ namespace
 		S.S = FMath::Lerp(A.S, B.S, T);
 		S.Sidewalk = A.Sidewalk;
 		S.bGroundedShoulder = A.bGroundedShoulder && B.bGroundedShoulder;
+		S.bUnpaved = A.bUnpaved;
+		S.Break = FMath::Lerp(A.Break, B.Break, static_cast<float>(T));
 		return S;
+	}
+
+	/**
+	 * A road-mesh vertex's edge data (#129): UV0 = (metres out from the ribbon's edge, paved width beyond it),
+	 * UV1 = (break amplitude, 1 where the strip beyond is a gravel shoulder). Vertices never set stay far
+	 * from any edge with no break, so every other writer of the mesh is untouched.
+	 */
+	void PadEdgeUVs(FOsdsMeshData& Mesh, int32 Count, double FarM)
+	{
+		while (Mesh.UV0.Num() < Count) { Mesh.UV0.Add(FVector2D(FarM, 0.0)); Mesh.UV1.Add(FVector2D::ZeroVector); }
+	}
+	void SetEdgeUV(FOsdsMeshData& Mesh, int32 Vertex, double FarM, const FVector2D& InUV0, const FVector2D& InUV1)
+	{
+		PadEdgeUVs(Mesh, Vertex + 1, FarM);
+		Mesh.UV0[Vertex] = InUV0;
+		Mesh.UV1[Vertex] = InUV1;
 	}
 
 	/** Profile beyond the paved edge: (offset beyond the edge, height above the edge). */
@@ -1022,6 +1046,19 @@ namespace OsdsTileBuilder
 			// Vertex colour R: gravel (the asphalt shader's rural-shoulder gravel) on an unpaved road.
 			const int32 FirstVertex = Asphalt.Positions.Num();
 			EmitStrip(Asphalt, Rows, { FVector::UpVector }, FLinearColor(Ribbon.bUnpaved ? 1.f : 0.f, 0.f, 0.f, 1.f), true);
+			// Broken edges (#129): how far each carriageway vertex is inside its nearer edge, and what lies beyond.
+			for (int32 i = 0; i < NS; ++i)
+			{
+				for (int32 c = 0; c < 5; ++c)
+				{
+					const int32 SideIndex = c < 2 ? 0 : 1;
+					const EOsdsRoadEdge Edge = Ribbon.Sides[SideIndex].Edge[i];
+					const double Wide = Edge == EOsdsRoadEdge::Rural ? RuralShoulderM : (Edge == EOsdsRoadEdge::Town ? TownEdgeM : 0.0);
+					const double Past = (FMath::Abs(FOsdsRibbonStation::ColumnOffset(c)) - 1.0) * Ribbon.St[i].HalfW;
+					SetEdgeUV(Asphalt, FirstVertex + i * 5 + c, EdgeFarInM, FVector2D(Past, Wide),
+						FVector2D(SectionAt(Ribbon, i, SideIndex).Break, Edge == EOsdsRoadEdge::Rural && !Ribbon.bUnpaved ? 1.0 : 0.0));
+				}
+			}
 			// A race track's surface (the asphalt shader): alpha 0.5 for racing asphalt, 0.25 for a
 			// concrete track (Bristol, Dover), 1 on every road; B the rubbered-in groove across the width, darkest a little
 			// inside the middle on the racing surface, a light trace down a pit lane.
@@ -1143,11 +1180,11 @@ namespace OsdsTileBuilder
 				// A gravel shoulder can meet the triangulated terrain on a traversable grade.
 				// Keep the original skirt at decks, tracks and near other carriageways or Seams.
 				constexpr double GroundInsetM = 0.005;
+				constexpr double ReachM = 1.5;
 				TBitArray<> Graded(false, Run.Num());
 				if (Edge == EOsdsRoadEdge::Rural)
 				{
-					constexpr double ReachM = 1.5;
-					const auto IsInsideTile = [Side](const FVector2d& P) { return P.X > 0.0 && P.Y > 0.0 && P.X < Side && P.Y < Side; };
+										const auto IsInsideTile = [Side](const FVector2d& P) { return P.X > 0.0 && P.Y > 0.0 && P.X < Side && P.Y < Side; };
 					for (int32 Row = 0; Row < Run.Num(); ++Row)
 					{
 						const FSection& S = Run[Row];
@@ -1190,14 +1227,29 @@ namespace OsdsTileBuilder
 					if (Edge == EOsdsRoadEdge::Kerb && Band == 0) Color.G = 1.f;
 					if (Edge == EOsdsRoadEdge::Kerb && Band >= 1 && Band <= 5) Color.B = 1.f;
 					FOsdsMeshData& Mesh = BandLayers[Band] == static_cast<uint8>(EOsdsTileLayer::Concrete) ? Concrete : Asphalt;
-					if (bLast || bFace)
+					const int32 First = Mesh.Positions.Num();
+					// Per-face normals along a vertical band keep the strip readable.
+					EmitStrip(Mesh, BandRows, Reference, Color, !(bLast || bFace), bLast && Edge == EOsdsRoadEdge::Rural ? &Graded : nullptr);
+					// Broken edges (#129): the asphalt beyond the ribbon's edge (its skirt counts as the outer
+					// edge, so the two break together) and the gutter pan, which the asphalt laps onto.
+					const bool bAsphalt = &Mesh == &Asphalt;
+					if (bAsphalt || (Edge == EOsdsRoadEdge::Kerb && Band == 0))
 					{
-						// Per-face normals along a vertical band keep the strip readable.
-						EmitStrip(Mesh, BandRows, Reference, Color, false, bLast && Edge == EOsdsRoadEdge::Rural ? &Graded : nullptr);
-					}
-					else
-					{
-						EmitStrip(Mesh, BandRows, Reference, Color, true);
+												for (int32 Row = 0; Row < Run.Num(); ++Row)
+						{
+							// A graded shoulder (#170) runs on to the terrain: its paved width ends there.
+							const double Paved = bAsphalt ? Profile[NP - 2].X : 0.0;
+							const double Wide = Paved + (bAsphalt && Graded[Row] ? ReachM : 0.0);
+							// The vertical skirt (not a graded shoulder's slope) stays whole: it hides the gap under the edge.
+							const double Break = bAsphalt && Band == NP - 2 && !Graded[Row] ? 0.0 : Run[Row].Break;
+							for (int32 c = 0; c < 2; ++c)
+							{
+								const int32 p = Band + c;
+								const double Out = !bAsphalt ? Profile[p].X : (p == NP - 1 ? Wide : FMath::Min(Profile[p].X, Paved));
+								SetEdgeUV(Mesh, First + Row * 2 + c, bAsphalt ? EdgeFarInM : EdgeFarOutM, FVector2D(Out, Wide),
+									FVector2D(Break, Edge == EOsdsRoadEdge::Rural && !Run[Row].bUnpaved ? 1.0 : 0.0));
+							}
+						}
 					}
 				}
 				// End caps where a curb run stops (junction cuts, a change of treatment).
@@ -1767,6 +1819,13 @@ namespace OsdsTileBuilder
 					++B.StopSigns;
 				}
 			}
+		}
+
+		// Every road-mesh vertex needs edge data (#129) or the section keeps no UVs at all.
+		for (const EOsdsTileLayer Layer : { EOsdsTileLayer::Asphalt, EOsdsTileLayer::Concrete })
+		{
+			FOsdsMeshData& Mesh = B.Layer(Layer);
+			PadEdgeUVs(Mesh, Mesh.Positions.Num(), Layer == EOsdsTileLayer::Asphalt ? OsdsRoadSection::EdgeFarInM : OsdsRoadSection::EdgeFarOutM);
 		}
 
 		// The drawn mesh's GPU buffers, filled here so the game thread only uploads them.

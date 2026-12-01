@@ -11,6 +11,8 @@
 #include "Materials/Material.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/App.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Misc/FileHelper.h"
 #include "Modules/ModuleManager.h"
 #include "TextureResource.h"
@@ -483,6 +485,25 @@ Nrm = normalize(VN);
 return max(baseColor, 0.0);
 )HLSL");
 
+		// Broken pavement edges (#129): value noise of world metres, wrapped at the texture anchor's period so
+		// both Tiles of a Seam draw the same line.
+		const TCHAR* EdgeNoiseCode = TEXT(R"HLSL(
+struct FEB
+{
+	// -0.5..0.5 on a lattice of about wl metres; faded to 0 where a pixel (px metres) cannot hold it.
+	float N(float2 m, float wl, float salt, float px)
+	{
+		FSC sc;
+		float n = round(sc.P() / wl);
+		float2 q = m * (n / sc.P());
+		float2 i = floor(q), f = frac(q);
+		f = f * f * (3.0 - 2.0 * f);
+		float v = lerp(lerp(sc.Hash(i, salt, n), sc.Hash(i + float2(1.0, 0.0), salt, n), f.x),
+			lerp(sc.Hash(i + float2(0.0, 1.0), salt, n), sc.Hash(i + float2(1.0, 1.0), salt, n), f.x), f.y);
+		return (v - 0.5) * (1.0 - smoothstep(0.35 * wl, 0.8 * wl, px));
+	}
+};
+)HLSL");
 		const TCHAR* AsphaltCode = TEXT(R"HLSL(
 const float3 W = float3(0.2126, 0.7152, 0.0722);
 FSC sc; // SeamCode
@@ -498,8 +519,90 @@ float v = lerp(1.0, macro, 0.30) * lerp(1.0, macro2, 0.25);
 float fine = lerp(1.0, a, 0.45);
 float3 col = Tint.rgb * fine * v;
 float3 gravel = float3(0.26, 0.23, 0.19) * lerp(1.0, a, 1.0);
-col = lerp(col, gravel, VC.r);
-Roughness = saturate(0.80 + 0.10 * (1.0 - a) + 0.05 * VC.r);
+// Broken edges (#129; UV0 = metres out from the ribbon's edge and the paved width beyond it, UV1 =
+// amplitude and gravel shoulder). The pavement ends on a ragged line about the true edge: slow wander
+// (seen far off), bites and crumbs (seen close). All lengths are (estimate).
+float grav = VC.r;
+float amp = UV1.x * EdgeBreak;
+float soil = 0.0, ravel = 0.0, dust = 0.0;
+float2 lip = 0.0;
+float verge = 0.0;
+Cut = 1.0;
+float px = max(length(fwidth(m)), 1e-4);
+// The way out across the edge, in world metres (the gradient of UV0.x), for the rounded lip.
+float2 mx = ddx(m), my = ddy(m);
+float2 dd = float2(ddx(UV0.x), ddy(UV0.x));
+float det = mx.x * my.y - mx.y * my.x;
+float2 outward = float2(dd.x * my.y - dd.y * mx.y, dd.y * mx.x - dd.x * my.x) * (abs(det) > 1e-12 ? 1.0 / det : 0.0);
+outward /= max(length(outward), 1e-4);
+if (amp > 0.001 && UV0.x > -1.6)
+{
+	FEB eb;
+	float d = UV0.x, wide = UV0.y;
+	float aa = max(0.7 * px, 0.006);
+	float wob = eb.N(m, 6.5, 31.0, px) + 0.8 * eb.N(m, 1.7, 32.0, px) + 0.6 * eb.N(m, 0.45, 33.0, px) + 0.3 * eb.N(m, 0.11, 34.0, px);
+	// Broken-off chunks, a few per ten metres.
+	float bite = saturate((eb.N(m, 0.9, 35.0, px) + 0.6 * eb.N(m, 0.3, 36.0, px) - 0.22) * 4.0);
+	float e = amp * max(0.4 + 2.2 * wob - 1.6 * bite, -1.5);
+	float chip = eb.N(m, 0.07, 37.0, px);
+	float past = smoothstep(-aa, aa, d - e - chip * 0.07);
+	// UV1.y: a paved road's gravel shoulder; the shader moves where its gravel begins.
+	if (UV1.y > 0.5) grav = past;
+	else if (wide >= 0.3 && VC.r < 0.5) grav = 0.75 * past; // a town street's verge: gravel and dirt past the edge
+	// Loose crumbs of the broken pavement lie just beyond it.
+	float crumb = past * saturate((eb.N(m, 0.09, 45.0, px) - 0.22) * 8.0) * saturate(1.0 - (d - e) / 0.18);
+	if (UV1.y > 0.5) grav *= 1.0 - crumb;
+	// Worn material, not a cut line: the pavement's lip is rounded, rolling down over its last 5 cm.
+	float roll = saturate(1.0 - abs(d - e + 0.02) / 0.05) * (1.0 - smoothstep(0.015, 0.06, px));
+	if (wide >= 0.3) lip = outward * 0.7 * roll;
+	// The pavement's last centimetres ravel; grit and dust lie along the inside of it.
+	ravel = (1.0 - past) * saturate(1.0 - (e - d) / 0.07) * saturate(0.6 + 2.0 * chip);
+	float blot = eb.N(m, 2.3, 38.0, px) + 0.5 * eb.N(m, 0.35, 39.0, px);
+	dust = (1.0 - past) * saturate(1.0 - (e - d) / (0.25 + amp * 2.0)) * saturate(0.45 + 1.4 * blot);
+	// An unpaved road has no pavement to end: only its outer edge is worn.
+	if (VC.r > 0.5 && UV1.y < 0.5) { ravel = 0.0; dust = 0.0; lip = 0.0; }
+	if (wide < 0.3)
+	{
+		// Against a gutter: dirt washed to the kerb line.
+		dust = saturate((d + (0.10 + 0.35 * blot) * amp / 0.22) / 0.10) * saturate(0.6 + blot);
+		ravel = 0.0;
+	}
+	else
+	{
+		// The paved strip's own outer edge: grass and soil creep over it, so the ground shows through
+		// ragged (Cut); the last decimetres before it are soiled.
+		float outer = eb.N(m, 4.1, 41.0, px) + 0.9 * eb.N(m, 1.1, 42.0, px) + 0.7 * eb.N(m, 0.28, 43.0, px) + 0.4 * eb.N(m, 0.08, 44.0, px);
+		// Only a shallow bite of the mesh itself (at most 12 cm): where the ground still lies lower than the
+		// road (#128), a deeper cut or a hole would show as a black gap.
+		float depth = min(amp * 0.5 * max(1.0 + 2.2 * outer, 0.0), 0.12);
+		float limit = wide - depth;
+		Cut = d < limit ? 1.0 : 0.0;
+		// Grass and soil creep over the last decimetres in ragged tongues and tufts, in the colour of the
+		// ground cover there (the verge blend below), so what creeps follows the place.
+		float tuft = eb.N(m, 0.55, 46.0, px) + 0.7 * eb.N(m, 0.13, 47.0, px);
+		float reach = 0.3 + amp * 1.5 * max(0.8 + 1.8 * outer, 0.0);
+		verge = 0.75 * max(smoothstep(-0.22, 0.18, d - (limit - reach) + 0.3 * tuft),
+			0.8 * smoothstep(0.24, 0.5, tuft) * step(limit - reach - 0.35, d) * step(e + 0.05, d));
+		soil *= saturate(d / 0.2);
+		verge *= saturate(d / 0.2);
+		// The paved strip's outer lip rounds off into the ground.
+		lip = max(saturate(1.0 - (limit - d) / 0.07), 0.0) * (1.0 - smoothstep(0.015, 0.06, px)) * outward * 0.8 + lip;
+		soil = saturate(1.0 - (limit - d) / 0.3) * saturate(0.75 + blot);
+		// A graded shoulder (wider than the flat strip) bends down at 1.2 m: patches of soil and a rough surface
+		// lie across the bend, so its crease does not read as a ruled line.
+		if (wide > 1.5)
+		{
+			float bend = eb.N(m, 3.1, 48.0, px) + 0.7 * eb.N(m, 0.6, 49.0, px) + 0.4 * eb.N(m, 0.15, 50.0, px);
+			float across = saturate(1.0 - abs(d - 1.2 - 0.6 * bend) / 0.45);
+			soil = max(soil, 0.7 * across * saturate(0.35 + 1.8 * bend));
+			lip += float2(eb.N(m, 0.4, 56.0, px), eb.N(m, 0.4, 57.0, px)) * 0.5 * saturate(1.0 - abs(d - 1.2) / 0.35);
+		}
+	}
+}
+col = lerp(col, gravel, grav);
+col *= lerp(1.0, 0.7, ravel);
+col = lerp(col, float3(0.20, 0.16, 0.11) * lerp(1.0, a, 0.8), saturate(0.55 * dust + 0.8 * soil));
+Roughness = saturate(0.80 + 0.10 * (1.0 - a) + 0.05 * grav + 0.12 * max(dust, soil));
 // A race track (OsdsTileBuilder: alpha 0.5 racing asphalt, 0.25 concrete, 1 a road; B the rubbered-in groove). Racing
 // asphalt is a dense, even mix of hard aggregate, resurfaced every few years: darker, coarser in the
 // close-up grain, without the patched cracks of a public road. Concrete tracks (Bristol, Dover) are
@@ -520,7 +623,7 @@ Roughness = lerp(Roughness, 0.66, VC.b * track);
 	#define SC_VN(q, o) (lerp(lerp(SC_TH(floor(q) + o), SC_TH(floor(q) + o + float2(1.0, 0.0)), smoothstep(0.0, 1.0, frac(q).x)), lerp(SC_TH(floor(q) + o + float2(0.0, 1.0)), SC_TH(floor(q) + o + float2(1.0, 1.0)), smoothstep(0.0, 1.0, frac(q).x)), smoothstep(0.0, 1.0, frac(q).y)))
 	float2 tq = m / 3.7;
 	float fld = 0.72 * SC_VN(tq, float2(0.0, 0.0)) + 0.28 * SC_VN(tq * 2.6 + float2(3.1, 7.7), float2(11.0, 5.0));
-	float age = saturate((macro2 - 0.97) * 5.0) * (1.0 - VC.r) * (VA < 0.75 ? 0.0 : 1.0);
+	float age = saturate((macro2 - 0.97) * 5.0) * (1.0 - grav) * (VA < 0.75 ? 0.0 : 1.0);
 	float px = max(length(fwidth(m)), 1e-4);
 	float hwpx = 0.012 / px;
 	float dpx = abs(fld - 0.5) / max(fwidth(fld), 1e-6);
@@ -530,6 +633,7 @@ Roughness = lerp(Roughness, 0.66, VC.b * track);
 	#undef SC_VN
 	#undef SC_TH
 }
+)HLSL") TEXT(R"HLSL(
 // CARLA road decals, stamped by rule on a world-space grid so they hold still and need no
 // placement data: each 6 m cell may carry one stamp (alligator cracking, a crack-sealing patch, a
 // stain, or a long crack), turned and offset by the cell's hash, more of them on older stretches
@@ -542,7 +646,7 @@ if (RoadDecalsOn > 0.5)
 	hh = hh * 1274126177u; hh ^= hh >> 13; hh *= 2654435761u;
 	float r0 = float(hh & 1023u) / 1023.0, r1 = float((hh >> 10) & 1023u) / 1023.0, r2 = float((hh >> 20) & 1023u) / 1023.0;
 	float older = saturate((macro2 - 0.9) * 4.0);
-	float chance = lerp(0.35, 0.75, older) * (1.0 - VC.r) * (VA < 0.75 ? 0.1 : 1.0);
+	float chance = lerp(0.35, 0.75, older) * (1.0 - grav) * (VA < 0.75 ? 0.1 : 1.0);
 	if (r0 < chance)
 	{
 		float ang = r1 * 6.2831853;
@@ -581,10 +685,11 @@ if (RoadDecalsOn > 0.5)
 	Roughness = saturate(Roughness + decRough);
 }
 float3 g = float3(-(ax - a), -(ay - a), 0.0) * Bump;
+g += float3(lip, 0.0);
 // The AI detail kit (DetailKitCode): aggregate and cracks up close; the gravel edge is soil.
 {
 	FDK dk; float2 dn;
-	float3 kr = dk.Sample(DetailAlb, DetailAlbSampler, DetailNrm, DetailNrmSampler, VC.r > 0.5 ? 4.0 : 0.0, m, 1.0, length(fwidth(m)), Depth, DetailLayer, dn);
+	float3 kr = dk.Sample(DetailAlb, DetailAlbSampler, DetailNrm, DetailNrmSampler, grav > 0.5 ? 4.0 : 0.0, m, 1.0, length(fwidth(m)), Depth, DetailLayer, dn);
 	col *= kr;
 	g += float3(dn * 0.6, 0.0);
 }
@@ -604,7 +709,8 @@ Spec = lerp(0.5, 0.25, puddle);
 // Existing world-space aggregate variation breaks up the blend between the two surfaces.
 float2 vergeUv = LP.xy / TileSizeCm;
 float2 vergeDx = ddx(vergeUv), vergeDy = ddy(vergeUv);
-if (VC.g > 0.001)
+float cover01 = max(VC.g, verge);
+if (cover01 > 0.001)
 {
 	float4 cover = saturate(Texture2DSampleGrad(Mask, MaskSampler, vergeUv, vergeDx, vergeDy));
 	cover.rgb = pow(cover.rgb, 1.0 / 2.2);
@@ -613,7 +719,7 @@ if (VC.g > 0.001)
 	FGroundPalette palette;
 	float3 ground = palette.Mix(veg, sand, paved, bare, TintGrass.rgb, TintSoil.rgb, TintSand.rgb, TintPaved.rgb);
 	ground *= clamp(lerp(1.0, a, 0.35), 0.72, 1.28);
-	float edge = saturate(VC.g + VC.g * (1.0 - VC.g) * clamp(a + macro - 2.0, -0.65, 0.65));
+	float edge = saturate(cover01 + cover01 * (1.0 - cover01) * clamp(a + macro - 2.0, -0.65, 0.65));
 	float blend = smoothstep(0.0, 1.0, edge) * (1.0 - cover.a);
 	col = lerp(col, ground, blend);
 	Roughness = lerp(Roughness, lerp(0.9, 0.97, veg), blend);
@@ -637,6 +743,25 @@ float3 col = Tint.rgb * lerp(1.0, a, 0.30) * lerp(1.0, macro, 0.25);
 col *= lerp(1.0, 0.72, VC.g);   // gutter pan grime
 col *= lerp(1.0, 1.06, VC.b);   // curb
 Roughness = saturate(0.84 + 0.08 * (1.0 - a));
+// Broken edges (#129): the street's asphalt laps raggedly onto the gutter pan (UV0.x = metres into it),
+// and grit settles against the curb face. All lengths are (estimate).
+if (EdgeBreak > 0.5)
+{
+	FEB eb;
+	float px = max(length(fwidth(m)), 1e-4);
+	float aa = max(0.7 * px, 0.005);
+	float blot = eb.N(m, 2.3, 51.0, px) + 0.6 * eb.N(m, 0.45, 52.0, px) + 0.3 * eb.N(m, 0.09, 53.0, px);
+	float3 dirt = float3(0.17, 0.14, 0.10) * lerp(1.0, a, 0.8);
+	if (VC.g > 0.5 && UV1.x > 0.001)
+	{
+		float lap = (0.015 + 0.13 * max(blot + 0.15, 0.0)) * UV1.x / 0.22; // wider on lesser roads (amplitude by class)
+		float over = 1.0 - smoothstep(-aa, aa, UV0.x - lap);
+		float grit = saturate((UV0.x - 0.34 + 0.28 * blot) / 0.07) * saturate(0.65 + blot);
+		col = lerp(col, float3(0.085, 0.083, 0.08) * lerp(1.0, a, 0.7), over);
+		col = lerp(col, dirt, 0.8 * grit);
+		Roughness = saturate(Roughness + 0.1 * grit);
+	}
+}
 float3 g = float3(-(ax - a), -(ay - a), 0.0) * Bump * (1.0 - vertical);
 Nrm = normalize(VN + g);
 return max(col, 0.0);
@@ -1159,6 +1284,7 @@ return col;
 			}
 		}
 
+		const bool bEdgeBreak = !FParse::Param(FCommandLine::Get(), TEXT("OsdsNoEdgeBreak"));
 		switch (Layer)
 		{
 		case EOsdsTileLayer::Terrain:
@@ -1194,10 +1320,21 @@ return col;
 			AddInput(Custom, TEXT("Depth"), AddExpression<UMaterialExpressionPixelDepth>(Material));
 			break;
 		case EOsdsTileLayer::Asphalt:
-			Custom->Code = FString(SeamCode) + DetailKitCode + GroundPaletteCode + AsphaltCode;
+			Custom->Code = FString(SeamCode) + EdgeNoiseCode + DetailKitCode + GroundPaletteCode + AsphaltCode;
 			Custom->AdditionalOutputs.Add({ FName(TEXT("Spec")), CMOT_Float1 });
 			Custom->RebuildOutputs();
 			Material->GetEditorOnlyData()->Specular.Connect(3, Custom);
+			// Broken edges (#129): on unless -OsdsNoEdgeBreak, which also leaves the road opaque as before.
+			Custom->AdditionalOutputs.Add({ FName(TEXT("Cut")), CMOT_Float1 });
+			Custom->RebuildOutputs();
+			if (bEdgeBreak)
+			{
+				Material->BlendMode = BLEND_Masked;
+				Material->GetEditorOnlyData()->OpacityMask.Connect(4, Custom);
+			}
+			AddInput(Custom, TEXT("UV0"), TexCoord(Material, 0));
+			AddInput(Custom, TEXT("UV1"), TexCoord(Material, 1));
+			AddInput(Custom, TEXT("EdgeBreak"), ScalarParam(Material, TEXT("EdgeBreak"), bEdgeBreak ? 1.f : 0.f));
 			AddInput(Custom, TEXT("Asphalt"), TextureParam(Material, TEXT("Asphalt"), DefaultTexture));
 			AddInput(Custom, TEXT("AsphaltMean"), VectorParam(Material, TEXT("AsphaltMean"), FLinearColor(0.2f, 0.2f, 0.2f)));
 			AddInput(Custom, TEXT("Tint"), VectorParam(Material, TEXT("Tint"), FLinearColor(0.085f, 0.083f, 0.08f)));
@@ -1230,7 +1367,10 @@ return col;
 			}
 			break;
 		case EOsdsTileLayer::Concrete:
-			Custom->Code = FString(SeamCode) + ConcreteCode;
+			Custom->Code = FString(SeamCode) + EdgeNoiseCode + ConcreteCode;
+			AddInput(Custom, TEXT("UV0"), TexCoord(Material, 0));
+			AddInput(Custom, TEXT("UV1"), TexCoord(Material, 1));
+			AddInput(Custom, TEXT("EdgeBreak"), ScalarParam(Material, TEXT("EdgeBreak"), bEdgeBreak ? 1.f : 0.f));
 			AddInput(Custom, TEXT("Grain"), TextureParam(Material, TEXT("Grain"), DefaultTexture));
 			AddInput(Custom, TEXT("GrainMean"), VectorParam(Material, TEXT("GrainMean"), FLinearColor(0.2f, 0.2f, 0.2f)));
 			AddInput(Custom, TEXT("Tint"), VectorParam(Material, TEXT("Tint"), FLinearColor(0.34f, 0.33f, 0.31f)));
