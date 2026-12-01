@@ -77,10 +77,12 @@ float n = frac(52.9829189 * frac(dot(sp, float2(0.06711056, 0.00583715)))); // i
 float keep = ((1.0 - n) < fin ? 1.0 : 0.0) * (n < fout ? 1.0 : 0.0);
 )HLSL");
 
-	// The leaf cards' albedo is the cluster photograph times this tint. With it the broadleaf crown
-	// reads about 0.085 and the pine 0.067 (linear luminance): a single leaf's visible reflectance
-	// is about 0.05 at 450 and 670 nm and 0.12 at 550 nm (estimate after PROSPECT / USGS leaf
-	// spectra). The earlier (0.62, 0.68, 0.55) halved it, and shaded foliage drew near black.
+	// The leaf cards' albedo is the cluster photograph's alpha-weighted mean (computed 2026-12-01:
+	// broadleaf 0.064, 0.087, 0.020; pine 0.038, 0.066, 0.024) times this tint: linear luminance
+	// 0.092 broadleaf and 0.068 pine, was 0.051 and 0.038 with the earlier (0.62, 0.68, 0.55),
+	// which drew shaded foliage near black. A single leaf's visible reflectance is about 0.05 at
+	// 450 and 670 nm and 0.12 at 550 nm (estimate after PROSPECT / USGS leaf spectra); blue is
+	// raised most because the photographed cluster has almost none.
 	// data/knowledge/materials.json surface:leaf_broadleaf is (0.07, 0.12, 0.03), which this agrees with;
 	// #178 should read it from there.
 	const FLinearColor LeafTint(1.1f, 1.2f, 1.7f);

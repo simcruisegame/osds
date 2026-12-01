@@ -343,6 +343,7 @@ if (GrassField > 0.5 && veg > 0.01)
 	float clump, dryShare;
 	float3 meso = gf.Meso(FieldNoise, FieldNoiseSampler, gm, dmx, dmy, GrassDry, 1.0, 1.0, clump, dryShare, 1664.0);
 	// Dry patches stand out as straw on green grass; on a dormant lawn, already straw, they barely do.
+	// (On straw the patches are only a little paler or yellower: 1.15, 1.12, 1.05, estimate.)
 	meso = lerp(meso, lerp(float3(2.6, 1.6, 2.4), float3(1.15, 1.12, 1.05), Dormant), dryShare);
 	grass = micro * meso;
 	// nearW: parallax blade shells within 22 m
@@ -448,9 +449,11 @@ baseColor *= lerp(1.0, dl, 0.55 * veg + 0.25 * sand + 0.4 * (bare + paved)) * hu
 	}
 }
 // Winter dormancy (Dormant, OsdsClimate::DormantShare): anything green, from the class colour or
-// from a summer photograph, turns straw, about 1.6x lighter (green grass reflects about 0.07 of
-// visible light, dry 0.1-0.25: estimate, USGS Spectral Library). Straw is not green, so the class
-// colour the CPU already turned (TintGrass) is not turned twice.
+// from a summer photograph, turns straw: the same hue as DormantGrassTint (1.2, 0.98, 0.66) at
+// 1.6x the photograph's luminance, capped at 0.16 (green grass reflects about 0.07 of visible
+// light, dry 0.1-0.25: estimates, USGS Spectral Library). Greenness is 1 where green leads red
+// and blue by a quarter of the luminance (estimate). Straw is not green, so the class colour
+// the CPU already turned (TintGrass) is not turned twice.
 {
 	float Lg = max(dot(baseColor, W), 1e-4);
 	float greenness = saturate((baseColor.g - baseColor.r) / Lg * 4.0) * saturate((baseColor.g - baseColor.b) / Lg * 4.0);

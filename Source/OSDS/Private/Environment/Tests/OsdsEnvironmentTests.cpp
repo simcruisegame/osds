@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Components/DirectionalLightComponent.h"
+#include "Components/PostProcessComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -326,6 +327,11 @@ bool FOsdsSkyActorTest::RunTest(const FString&)
 		TestTrue(TEXT("sun casts shadows at noon"), Env->Sun->CastShadows);
 		TestFalse(TEXT("moon casts none while the sun is up"), Env->MoonLight->CastShadows);
 		TestTrue(FString::Printf(TEXT("noon reference EV100 %.2f"), Env->GetReferenceEV100()), Env->GetReferenceEV100() > 15.0f && Env->GetReferenceEV100() < 16.0f);
+		// The daylight camera: warm light white-balanced, shadows lifted, daylight compensation on.
+		const FPostProcessSettings& Day = Env->Camera->Settings;
+		TestTrue(FString::Printf(TEXT("daylight white balance %.0f K"), Day.WhiteTemp), Day.WhiteTemp >= 5000.0f && Day.WhiteTemp < 6500.0f);
+		TestEqual(TEXT("daylight shadow contrast"), Day.LocalExposureShadowContrastScale, 0.55f);
+		TestEqual(TEXT("daylight exposure bias"), Day.AutoExposureBias, Env->ExposureCompensation + Env->DaylightCompensation);
 
 		// The level's own sun is turned off, the environment's stays on; a level-scoped pass does the same.
 		Env->TakeOverLevelLighting(World->PersistentLevel);
@@ -338,6 +344,11 @@ bool FOsdsSkyActorTest::RunTest(const FString&)
 		TestFalse(TEXT("sun casts no shadows at night"), Env->Sun->CastShadows);
 		TestTrue(TEXT("full moon up casts the shadows"), Env->MoonLight->CastShadows && Env->MoonLight->IsVisible());
 		TestTrue(FString::Printf(TEXT("moonlight %.3f lx"), Env->MoonLight->Intensity), Env->MoonLight->Intensity > 0.2f && Env->MoonLight->Intensity < 0.4f);
+		// The look changes of 1 December 2026 are daylight only: night keeps the engine's white, shadows and bias.
+		const FPostProcessSettings& Night = Env->Camera->Settings;
+		TestEqual(TEXT("night white balance"), Night.WhiteTemp, 6500.0f);
+		TestEqual(TEXT("night shadow contrast"), Night.LocalExposureShadowContrastScale, 0.7f);
+		TestEqual(TEXT("night exposure bias"), Night.AutoExposureBias, Env->ExposureCompensation);
 	}
 
 	GEngine->DestroyWorldContext(World);

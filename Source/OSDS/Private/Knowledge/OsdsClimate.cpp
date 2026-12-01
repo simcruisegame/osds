@@ -244,8 +244,9 @@ namespace OsdsClimate
 	float DormantShare(uint8 C, FName Fallback, double LatDeg, int32 Month)
 	{
 		if (C == 0) C = ClassOfFact(Fallback);
-		// Classes 11 and up: Cw, Cf, D and E (1-3 tropical, 4-7 arid, 8-10 Mediterranean).
-		return C < 11 ? 0.0f : DormantShareOfDry(GrassDry(C, Fallback, LatDeg, Month));
+		// Beck classes: 1-3 tropical, 4-7 arid, 8-10 Mediterranean (Cs), 11-16 Cw and Cf, 17-28 D, 29-30 polar.
+		constexpr uint8 FirstHumidTemperate = 11, LastContinental = 28;
+		return C < FirstHumidTemperate || C > LastContinental ? 0.0f : DormantShareOfDry(GrassDry(C, Fallback, LatDeg, Month));
 	}
 
 	float DormantShareOfDry(float GrassDry)

@@ -67,9 +67,10 @@ namespace OsdsClimate
 
 	/**
 	 * Share of the grass colour that is dormant straw in a cold winter, 0..1: GrassDry above 0.25,
-	 * all from 0.65, for the humid temperate and continental classes (C without s, D, E). 0 for the
-	 * tropics and for dry seasons (A, B, Cs): there the aerial photograph already shows the dry
-	 * grass, and the green left in it is irrigated or evergreen.
+	 * all from 0.65 (both estimates), for the humid temperate and continental classes (Cw, Cf and
+	 * D: class 11 to 28). 0 for the tropics, the arid and Mediterranean classes (dry seasons) and
+	 * the polar ones: there the aerial photograph already shows the dry grass, and the green left
+	 * in it is irrigated or evergreen. The shaders take it as the material scalar Dormant.
 	 */
 	OSDS_API float DormantShare(uint8 Class, FName ClimateFallback, double LatDeg, int32 Month);
 
@@ -78,8 +79,10 @@ namespace OsdsClimate
 
 	/**
 	 * Multiplier on the green grass class colour for a dormant share. At 1 it gives straw of
-	 * linear albedo (0.19, 0.155, 0.105), weathered and greyer than fresh straw: an estimate inside dry-grass visible reflectance of
-	 * about 0.1-0.25 (USGS Spectral Library, dry grass), twice the green lawn's.
+	 * linear albedo (0.19, 0.155, 0.105), weathered and greyer than fresh straw (luminance 0.159,
+	 * 2.1 times the green class colour's): an estimate inside dry-grass visible reflectance of
+	 * about 0.1-0.25 (USGS Spectral Library, dry grass). The shaders turn green seen in a summer
+	 * photograph to the same hue at 1.6 times the photograph's luminance, capped at 0.16.
 	 * For #178: data/knowledge/materials.json has no dormant grass yet; this value belongs there.
 	 */
 	OSDS_API FLinearColor DormantGrassTint(float Dormant);

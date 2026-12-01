@@ -89,7 +89,8 @@ if (GrassField > 0.5)
 		float ml = clamp(dot(meso, W), 0.6, 1.6);
 		c *= lerp(1.0, ml, 0.5 * herb) * lerp(float3(1, 1, 1), meso / ml, 0.25 * herb);
 		// cured grass: the same brightness, straw hue, a little lighter (dry blades reflect more)
-		// In a dormant winter nearly all of it is straw (the near ground's DormantGrassTint).
+		// In a dormant winter 85 % of it is straw (estimate), the hue of the near ground's DormantGrassTint at
+		// 1.6x the luminance.
 		c = lerp(c, dot(c, W) * lerp(float3(1.45, 1.05, 0.55) * 1.3, float3(1.2, 0.98, 0.66) * 1.6, Dormant), herb * max(dr * 0.7, Dormant * 0.85));
 	}
 }// Today's snow (MODIS Terra NDSI snow cover, 500 m): the photograph may be from summer.
