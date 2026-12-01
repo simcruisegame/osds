@@ -301,7 +301,7 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 		if (RenderMesh && !bCollision)
 		{
 			// Drawn by the static mesh only.
-			Layer.Positions.Empty(); Layer.Normals.Empty(); Layer.Colors.Empty(); Layer.Indices.Empty(); Layer.UV0.Empty(); Layer.UV1.Empty();
+			Layer.Positions.Empty(); Layer.Normals.Empty(); Layer.Colors.Empty(); Layer.Indices.Empty(); Layer.UV0.Empty(); Layer.UV1.Empty(); Layer.UV2.Empty();
 			continue;
 		}
 		CollisionSections.Add(bCollision ? i : INDEX_NONE);
@@ -330,12 +330,12 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 					LayerTangents[v] = FProcMeshTangent(T.IsNearlyZero() ? FVector::ForwardVector : T, false);
 				}
 				const bool bLayerUVs = L.UV0.Num() == L.Positions.Num() && L.UV1.Num() == L.Positions.Num();
-				Mesh->CreateMeshSection_LinearColor(i, L.Positions, L.Indices, L.Normals, bLayerUVs ? L.UV0 : NoUVs, bLayerUVs ? L.UV1 : NoUVs, NoUVs, NoUVs,
+				Mesh->CreateMeshSection_LinearColor(i, L.Positions, L.Indices, L.Normals, bLayerUVs ? L.UV0 : NoUVs, bLayerUVs ? L.UV1 : NoUVs, L.UV2.Num() == L.Positions.Num() ? L.UV2 : NoUVs, NoUVs,
 					L.Colors, LayerTangents, false, false);
 			}
 			if (Materials.IsValidIndex(i)) Mesh->SetMaterial(i, Materials[i]);
 			// The game thread copy is gone once the section owns it.
-			L.Positions.Empty(); L.Normals.Empty(); L.Colors.Empty(); L.Indices.Empty(); L.UV0.Empty(); L.UV1.Empty();
+			L.Positions.Empty(); L.Normals.Empty(); L.Colors.Empty(); L.Indices.Empty(); L.UV0.Empty(); L.UV1.Empty(); L.UV2.Empty();
 		});
 	}
 	// All collision sections in: one cook and one physics body for the tile (each section

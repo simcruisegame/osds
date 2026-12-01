@@ -92,6 +92,14 @@ struct OSDS_API FOsdsMeshData
 	/** Optional texture coordinates: empty, or one per position. */
 	TArray<FVector2D> UV0;
 	TArray<FVector2D> UV1;
+	/**
+	 * Optional third channel (#159). On a road ribbon's carriageway: x = the across-road coordinate (0 at
+	 * the ribbon's -R edge, 1 at its +R edge, 0.5 on the centreline), y = the half width in metres, so a
+	 * shader has metres from the centreline as (x * 2 - 1) * y. Elsewhere (0.5, 0).
+	 */
+	TArray<FVector2D> UV2;
+	/** UV2.x where a vertex is not on a carriageway: the centreline value (half width 0 says it is not one). */
+	static constexpr double AcrossOffRoad = 0.5;
 
 	bool IsEmpty() const { return Indices.Num() == 0; }
 	int32 NumTriangles() const { return Indices.Num() / 3; }
