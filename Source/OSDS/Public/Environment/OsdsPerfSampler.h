@@ -20,6 +20,8 @@ struct OSDS_API FOsdsPerfStats
 	double RenderAvg = 0.0;
 	FIntPoint Output = FIntPoint::ZeroValue;
 	float ScreenPercentage = 0.0f;
+	/** What upscaled the 3D picture (OsdsUpscaler::Describe). */
+	FString Upscaler;
 
 	double Fps() const { return FrameAvg > 0.0 ? 1000.0 / FrameAvg : 0.0; }
 	FString ToLogLine() const;

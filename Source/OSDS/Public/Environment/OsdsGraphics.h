@@ -30,8 +30,13 @@ struct OSDS_API FOsdsPresetSpec
 {
 	/** Unreal scalability level for every group (0 Low .. 3 Epic). */
 	int32 ScalabilityLevel = 2;
-	/** 3D resolution before TSR upscales to the output, percent of the output's height. */
+	/** 3D resolution before the upscaler (DLSS or TSR) brings it to the output, percent of the output's height. */
 	float ScreenPercentage = 67.0f;
+	/** With DLSS Super Resolution (where this PC can run it): the 3D resolution it renders at instead of
+	 *  ScreenPercentage; 0 means the preset always upscales with TSR. */
+	float DlssScreenPercentage = 0.0f;
+	/** The DLSS model: E or F (convolutional), J, K, L or M (transformer). */
+	const TCHAR* DlssPreset = TEXT("K");
 	/** Lumen reflections on (else the sky light and screen-space reflections). */
 	bool bLumenReflections = true;
 	/** Lumen global illumination on (else the sky light with distance-field AO). */

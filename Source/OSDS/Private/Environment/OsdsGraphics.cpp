@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Environment/OsdsGraphics.h"
+#include "OsdsUpscaler.h"
 #include "RenderUtils.h"
 
 #include "Gameplay/OsdsPreferences.h"
@@ -91,8 +92,13 @@ FOsdsPresetSpec FOsdsGraphics::Spec(EOsdsGraphicsPreset Preset)
 		// The owner's laptop (RTX 2070 Super Max-Q): about 45 fps for ray-traced Lumen and a 75 %
 		// picture rather than 60 fps at 67 % with a half-blind Lumen (owner, 2026-11-17: "we can
 		// accept lower framerates on this PC").
+		// 3.0 (#183): on an RTX GPU DLSS preset K renders 58 % (its Balanced mode) and the frame guard may
+		// drop it to 50 % (Performance). On the laptop at 28 W that is 44 / 35 / 38 ms GPU in the seat (city /
+		// rural / forest) against 47 / 39 / 43 ms for TSR at the 63.75 % the guard held, with a cleaner picture.
+		// Other GPUs keep TSR at 75 %.
 		Out.ScalabilityLevel = 2;
 		Out.ScreenPercentage = 75.0f;
+		Out.DlssScreenPercentage = 58.0f;
 		Out.TargetFps = 45.0f;
 		Out.bHardwareLumen = true;
 		Out.MirrorInterval = 2;
@@ -190,15 +196,23 @@ void FOsdsGraphics::Apply(EOsdsGraphicsPreset Preset)
 	// Ultra keeps Lumen GI at High (scalability 2): Epic GI cost about 1.5 ms of the 21.5 ms Ultra
 	// frame for a difference in bounce light the release review could not see (2026-11-14).
 	if (!S.bEpicGI) Levels.GlobalIlluminationQuality = FMath::Min(Levels.GlobalIlluminationQuality, 2);
-	Levels.ResolutionQuality = S.ScreenPercentage;
+	// DLSS where the preset asks for it and this PC can run it; TSR otherwise (the pixels it renders and how
+	// much it is sharpened below depend on which one it is).
+	const bool bDlss = S.DlssScreenPercentage > 0.0f && OsdsUpscaler::IsDlssAvailable();
+	const float Percentage = bDlss ? S.DlssScreenPercentage : S.ScreenPercentage;
+	Levels.ResolutionQuality = Percentage;
 	Scalability::SetQualityLevels(Levels, true);
 
-	// TSR on every preset: it is what makes the lower internal resolutions hold detail.
+	// A temporal upscaler on every preset: it is what makes the lower internal resolutions hold detail.
+	// DLSS where the preset asks and the PC can (Source/OsdsUpscaler), else TSR.
+	SetCVar(TEXT("osds.Upscaler"), bDlss ? TEXT("dlss") : TEXT("tsr"));
+	SetCVar(TEXT("osds.DLSS.Preset"), S.DlssPreset);
 	// r.AntiAliasingMethod is 4 (TSR) in DefaultEngine.ini; set here it was refused with a warning on every launch.
-	SetCVar(TEXT("r.ScreenPercentage"), FString::SanitizeFloat(S.ScreenPercentage));
+	SetCVar(TEXT("r.ScreenPercentage"), FString::SanitizeFloat(Percentage));
 	// Sharpen after the upscale, more the lower the internal resolution: TSR's output from a
 	// 58 % picture is soft (the project owner: "the graphics look fuzzy"). 100 % gets a light 0.4.
-	SetCVar(TEXT("r.Tonemapper.Sharpen"), FString::SanitizeFloat(SharpenFor(S.ScreenPercentage)));
+	// DLSS needs none: it reconstructs the detail itself and a sharpen pass only rings.
+	SetCVar(TEXT("r.Tonemapper.Sharpen"), bDlss ? TEXT("0") : *FString::SanitizeFloat(SharpenFor(Percentage)));
 	// Frame guard: when the GPU cannot hold 60 fps (a laptop held at 28 W), TSR's internal picture
 	// shrinks, down to 50 %, so frames come on time; the preset's screen percentage stays the top.
 	SetCVar(TEXT("r.DynamicRes.OperationMode"), TEXT("2"));
@@ -207,8 +221,8 @@ void FOsdsGraphics::Apply(EOsdsGraphicsPreset Preset)
 	// The floor sits 15 % under the preset, not at 50 %: the release test found Ultra held at
 	// 50-53 % on Tail of the Dragon and Ocean Drive (smeared trees, a coarse mirror) although at a
 	// fixed 75 % the frame p95 was 16.9 and 20.1 ms (main 8456dea, 2026-11-14).
-	SetCVar(TEXT("r.DynamicRes.MinScreenPercentage"), FString::SanitizeFloat(FMath::Max(50.0f, S.ScreenPercentage * 0.85f)));
-	SetCVar(TEXT("r.DynamicRes.MaxScreenPercentage"), FString::SanitizeFloat(S.ScreenPercentage));
+	SetCVar(TEXT("r.DynamicRes.MinScreenPercentage"), FString::SanitizeFloat(FMath::Max(50.0f, Percentage * 0.85f)));
+	SetCVar(TEXT("r.DynamicRes.MaxScreenPercentage"), FString::SanitizeFloat(Percentage));
 	SetCVar(TEXT("r.Lumen.DiffuseIndirect.Allow"), S.bLumenGI ? TEXT("1") : TEXT("0"));
 	SetCVar(TEXT("r.Lumen.Reflections.Allow"), S.bLumenReflections ? TEXT("1") : TEXT("0"));
 	// Hardware ray tracing only where the RHI has it (r.RayTracing is on in DefaultEngine.ini; a GPU
@@ -218,8 +232,8 @@ void FOsdsGraphics::Apply(EOsdsGraphicsPreset Preset)
 	SetCVar(TEXT("osds.World.FoliageScale"), FString::SanitizeFloat(S.FoliageScale));
 
 	GCurrentPreset = Preset;
-	UE_LOG(LogOsdsGraphics, Display, TEXT("Graphics preset %s: scalability %d, %.0f%% screen percentage with TSR, %.0f fps target, Lumen GI %d reflections %d hardware %d"),
-		*Name(Preset), S.ScalabilityLevel, S.ScreenPercentage, S.TargetFps, S.bLumenGI ? 1 : 0, S.bLumenReflections ? 1 : 0, (S.bHardwareLumen && IsRayTracingEnabled()) ? 1 : 0);
+	UE_LOG(LogOsdsGraphics, Display, TEXT("Graphics preset %s: scalability %d, %.0f%% screen percentage with %s, %.0f fps target, Lumen GI %d reflections %d hardware %d"),
+		*Name(Preset), S.ScalabilityLevel, Percentage, *OsdsUpscaler::Describe(), S.TargetFps, S.bLumenGI ? 1 : 0, S.bLumenReflections ? 1 : 0, (S.bHardwareLumen && IsRayTracingEnabled()) ? 1 : 0);
 }
 
 EOsdsGraphicsPreset FOsdsGraphics::Current()

@@ -1,0 +1,41 @@
+// Copyright OSDS contributors. All Rights Reserved.
+
+// Motion vectors for DLSS from the engine's velocity buffer. The engine writes velocity only for
+// what moved on its own; every other pixel's motion is the camera's, rebuilt from depth.
+// DLSS wants, per render pixel, previous position minus current position, in pixels, y down,
+// without the temporal jitter.
+
+#include "/Engine/Private/Common.ush"
+
+Texture2D SceneDepthTexture;
+Texture2D<ENCODED_VELOCITY_TYPE> SceneVelocityTexture;
+RWTexture2D<float2> OutMotionVectors;
+uint2 ViewMin;
+uint2 ViewSize;
+
+[numthreads(8, 8, 1)]
+void MainCS(uint2 DispatchThreadId : SV_DispatchThreadID)
+{
+	if (any(DispatchThreadId >= ViewSize))
+	{
+		return;
+	}
+	const uint2 PixelPos = DispatchThreadId + ViewMin;
+	const float DeviceZ = SceneDepthTexture.Load(int3(PixelPos, 0)).r;
+	const float2 ViewportUV = (float2(DispatchThreadId) + 0.5f) / float2(ViewSize);
+	const float2 ScreenPos = float2(ViewportUV.x * 2.0f - 1.0f, 1.0f - ViewportUV.y * 2.0f);
+
+	// Current minus previous, in screen space (-1..1, y up).
+	float2 ScreenVelocity;
+	const ENCODED_VELOCITY_TYPE EncodedVelocity = SceneVelocityTexture.Load(int3(PixelPos, 0));
+	if (EncodedVelocity.x > 0.0f)
+	{
+		ScreenVelocity = DecodeVelocityFromTexture(EncodedVelocity).xy;
+	}
+	else
+	{
+		const float4 PrevClip = mul(float4(ScreenPos, DeviceZ, 1.0f), View.ClipToPrevClip);
+		ScreenVelocity = ScreenPos - PrevClip.xy / PrevClip.w;
+	}
+	OutMotionVectors[DispatchThreadId] = ScreenVelocity * float2(-0.5f, 0.5f) * float2(ViewSize);
+}
