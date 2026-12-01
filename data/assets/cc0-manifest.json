@@ -1,0 +1,4583 @@
+{
+ "about": "Written by scripts/fetch-cc0.ps1: the CC0 texture sets fetched into data/art/cc0 (git-ignored). Every set is CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/); Poly Haven and ambientCG ask for no credit, Credits.txt gives one anyway.",
+ "user_agent": "OSDS-asset-fetch/1.0 (+https://github.com/simcruisegame/osds)",
+ "assets": [
+  {
+   "provider": "ambientcg",
+   "id": "Asphalt012",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Asphalt012",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Asphalt012&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Asphalt012_1K-JPG_Color.jpg",
+     "bytes": 1009615,
+     "sha256": "c7a142a1c12f517024d1b4c92472c700af86cfe3bfc12263c4260e414d4c2c59"
+    },
+    {
+     "name": "Asphalt012_1K-JPG_Displacement.jpg",
+     "bytes": 688046,
+     "sha256": "8d42dcc580f6f1fae061b3129f064789207284b9edf3375235e7b2d01afd598d"
+    },
+    {
+     "name": "Asphalt012_1K-JPG_NormalGL.jpg",
+     "bytes": 2149012,
+     "sha256": "4e1d22a2216769d575d3481c548555ab955f7e6d7cb06f0c5eda99835612deb1"
+    },
+    {
+     "name": "Asphalt012_1K-JPG_Opacity.jpg",
+     "bytes": 256094,
+     "sha256": "2dd2f6c1b86c83639020d81d652a06e9c311f29e299390bee53c7da028164739"
+    },
+    {
+     "name": "Asphalt012_1K-JPG_Roughness.jpg",
+     "bytes": 744991,
+     "sha256": "0f3bdc4408c43fb8cfbef8089ea6aa9dbfbd104fcfc0ea7a63200fed79cb395c"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Asphalt019",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Asphalt019",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Asphalt019&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Asphalt019_1K-JPG_Color.jpg",
+     "bytes": 1032247,
+     "sha256": "1996c0080690eeadc2a7f07106341d9c2456da56baa03781617f27484beac8d6"
+    },
+    {
+     "name": "Asphalt019_1K-JPG_Displacement.jpg",
+     "bytes": 544570,
+     "sha256": "16683bed9722dfd1c0f17b9ee8e62448ed7ff1665c8cac75d8b28af27364b8a7"
+    },
+    {
+     "name": "Asphalt019_1K-JPG_NormalGL.jpg",
+     "bytes": 2084606,
+     "sha256": "2708a6b5ee8f84311afab419ef432b3dfe83a786b05257e8054e5888b8313527"
+    },
+    {
+     "name": "Asphalt019_1K-JPG_Roughness.jpg",
+     "bytes": 694074,
+     "sha256": "16cac8e5077e25c9dd6e82ae01fe59c1d5d352a8e79e9fb16cac4b2b958eb7c5"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Asphalt025C",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Asphalt025C",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Asphalt025C&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Asphalt025C_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 631015,
+     "sha256": "da9aca76687ef664f97fb346a12f8b687877e8b479f3c9f33ca989d256f7e7e8"
+    },
+    {
+     "name": "Asphalt025C_1K-JPG_Color.jpg",
+     "bytes": 1064676,
+     "sha256": "4bd3098142bfc267a30e4075bd7444585c7ef9c4783e6ba42bfc281c27f17dd0"
+    },
+    {
+     "name": "Asphalt025C_1K-JPG_Displacement.jpg",
+     "bytes": 655985,
+     "sha256": "16fcda0f854dbcff69c41093aa3a284b00eb2828603f2cc1c12883f27d73ab07"
+    },
+    {
+     "name": "Asphalt025C_1K-JPG_NormalGL.jpg",
+     "bytes": 2019616,
+     "sha256": "5020ad70524e1eafb2fb0de89c07e86790ff79df6270f155a593ee4668dda6bf"
+    },
+    {
+     "name": "Asphalt025C_1K-JPG_Roughness.jpg",
+     "bytes": 594876,
+     "sha256": "85d6ecad03eca9e592a7fc417acaf75ed3e3c76ba74d72976cc84e6b4c9d263a"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Asphalt026B",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Asphalt026B",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Asphalt026B&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Asphalt026B_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 670868,
+     "sha256": "5f7b99958a19a4b713015f043dbdff16111265ca6666cc3c3d4bf3837d1c82ca"
+    },
+    {
+     "name": "Asphalt026B_1K-JPG_Color.jpg",
+     "bytes": 1101748,
+     "sha256": "458c263c20368e629a708b1d8b299861724f6499cf3dd0c20958e756d2ca9d80"
+    },
+    {
+     "name": "Asphalt026B_1K-JPG_Displacement.jpg",
+     "bytes": 765053,
+     "sha256": "cbe47447b5acf36d5813ae4d415371ad0997a534b66373bba25ff5ff0bfe513e"
+    },
+    {
+     "name": "Asphalt026B_1K-JPG_NormalGL.jpg",
+     "bytes": 2232318,
+     "sha256": "2ecd94ea8a6e67ba2348c2e48a543db93fd1c7f3dedfa8e18361cf731e00a16f"
+    },
+    {
+     "name": "Asphalt026B_1K-JPG_Roughness.jpg",
+     "bytes": 618023,
+     "sha256": "b38ce32f6830d27eea77a5181371006a29d428d60d5aaddad8c0153d957381ea"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Asphalt030",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Asphalt030",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Asphalt030&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Asphalt030_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 857292,
+     "sha256": "f683e05cdb6539b15211ab6aae08ce47019b17fc356cf9dfca959c8e3521d6e5"
+    },
+    {
+     "name": "Asphalt030_1K-JPG_Color.jpg",
+     "bytes": 1857110,
+     "sha256": "3095d3352a25474e2aec53dcdaa5574b839b8ce50935847f9cb38e01902891cd"
+    },
+    {
+     "name": "Asphalt030_1K-JPG_Displacement.jpg",
+     "bytes": 792345,
+     "sha256": "94ea6d9dd4c1345e93c95ad7f369a184da4346eb696f090ae1d775a74987fc20"
+    },
+    {
+     "name": "Asphalt030_1K-JPG_NormalGL.jpg",
+     "bytes": 2209659,
+     "sha256": "52b5946c7e763abc8d56a66b42066e3868ca188214b0f07583d29a3036d35287"
+    },
+    {
+     "name": "Asphalt030_1K-JPG_Roughness.jpg",
+     "bytes": 718817,
+     "sha256": "e9ff4d449ac12c000df859dad92ede192bd7a8db4a843b9e118ff6040e9c1f97"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Asphalt031",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Asphalt031",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Asphalt031&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Asphalt031_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 760025,
+     "sha256": "bf8ac1621f095bc99e6456edc7f846ba4ee82f81292d2c74bdd19e3af29cd40b"
+    },
+    {
+     "name": "Asphalt031_1K-JPG_Color.jpg",
+     "bytes": 855584,
+     "sha256": "d8301ee35f486ba073bdd5fda3ea9ed7e40f768aa1def75c420bcc5c055e3534"
+    },
+    {
+     "name": "Asphalt031_1K-JPG_Displacement.jpg",
+     "bytes": 695243,
+     "sha256": "f4db2fb0be7b52dd9847977108d7d32e5e9c85d3eb1c31a147690f7e9b98c069"
+    },
+    {
+     "name": "Asphalt031_1K-JPG_NormalGL.jpg",
+     "bytes": 2010745,
+     "sha256": "8afb3f4090793dc9055b861220f5ada95fce232c02e3b3095e2bb10e8fc69775"
+    },
+    {
+     "name": "Asphalt031_1K-JPG_Roughness.jpg",
+     "bytes": 838751,
+     "sha256": "b6211415277cad253d6d41330ac1b4b8b3edf631ac56561f7193670935e3d200"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Asphalt033",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Asphalt033",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Asphalt033&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Asphalt033_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 931127,
+     "sha256": "3df2051b62cfbdbca1d493a078d5cdcd9f9f7727e5fa5bf3b648426badc08911"
+    },
+    {
+     "name": "Asphalt033_1K-JPG_Color.jpg",
+     "bytes": 1229353,
+     "sha256": "126edfd31019dcc0e108ce6966eb0c23f772f130a3abcc3be6daedc590cbb7f8"
+    },
+    {
+     "name": "Asphalt033_1K-JPG_Displacement.jpg",
+     "bytes": 690009,
+     "sha256": "c20231712f016fee9e7d61e29bf6d2e3a858f40074826615c8c8f406748704dd"
+    },
+    {
+     "name": "Asphalt033_1K-JPG_NormalGL.jpg",
+     "bytes": 2213358,
+     "sha256": "34bf3e95a41a3856c291d2cb039dc75e5a72cc9499343248c6c7e9c1a91a9336"
+    },
+    {
+     "name": "Asphalt033_1K-JPG_Roughness.jpg",
+     "bytes": 715145,
+     "sha256": "ab1dee12de196e7f1462fd01ebb629e0ae68af9de08c26d38abd2d11dfe2022a"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Bark001",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Bark001",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Bark001&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Bark001_1K-JPG_Color.jpg",
+     "bytes": 831490,
+     "sha256": "2a7e8c742aa0110057d7a3ff0e8ec193c26ef23b77bc778fb9258c0e41b29474"
+    },
+    {
+     "name": "Bark001_1K-JPG_Displacement.jpg",
+     "bytes": 418260,
+     "sha256": "d9376be8609cd3e0fe3b4d28902676089dd38db64163865e8d05374dedf78b58"
+    },
+    {
+     "name": "Bark001_1K-JPG_NormalGL.jpg",
+     "bytes": 1270807,
+     "sha256": "d7a275aa573a701d8814d7378abd8ea227f651ae6da33f8c57a6b862419e621e"
+    },
+    {
+     "name": "Bark001_1K-JPG_Roughness.jpg",
+     "bytes": 397062,
+     "sha256": "2c0829e7a04b78234357ac6eb93173667fab9191c4340343ce88dddfcca1e6fd"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Bark003",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Bark003",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Bark003&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Bark003_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 554470,
+     "sha256": "60351dd5bce5cc8d6be6288e207bd9be322c0ae6a834ff38e12914652cff132e"
+    },
+    {
+     "name": "Bark003_1K-JPG_Color.jpg",
+     "bytes": 1261332,
+     "sha256": "9b0a65088b63ce2d5d2e5b7c33275dbc928e6e6674270f07ccc635d9eb742e73"
+    },
+    {
+     "name": "Bark003_1K-JPG_Displacement.jpg",
+     "bytes": 429168,
+     "sha256": "388bd751e4bf7019468f9da77985e3b0bf720b504fe92415095d2f7dc6760fc6"
+    },
+    {
+     "name": "Bark003_1K-JPG_NormalGL.jpg",
+     "bytes": 2568702,
+     "sha256": "22dbd485bc158140decf00e53a73390af74566990a29ad866ce18a396dc0345f"
+    },
+    {
+     "name": "Bark003_1K-JPG_Roughness.jpg",
+     "bytes": 656514,
+     "sha256": "57f63ad973b506ed16a84eaa0e1c386aafb7f79100d748a59aad7d27074ef284"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Bark007",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Bark007",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Bark007&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Bark007_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 659228,
+     "sha256": "2b5a1f0ca3291977ecf78e62cac78f86d24c146018fc97b3952e6461e6887e63"
+    },
+    {
+     "name": "Bark007_1K-JPG_Color.jpg",
+     "bytes": 1756785,
+     "sha256": "8dc5c5ac6366c8030c96da04d77d3a42dfd52d9c806b44630618b7db97c907b5"
+    },
+    {
+     "name": "Bark007_1K-JPG_Displacement.jpg",
+     "bytes": 527892,
+     "sha256": "46240d4f9a427f25ccbc18496a76f343621405953e440316c4ef5069677f748c"
+    },
+    {
+     "name": "Bark007_1K-JPG_NormalGL.jpg",
+     "bytes": 2468851,
+     "sha256": "0526a8635bab206965df578110366277e0d1e49ecde1be311c73c6d2bacbecdc"
+    },
+    {
+     "name": "Bark007_1K-JPG_Roughness.jpg",
+     "bytes": 623379,
+     "sha256": "f161ed84bdcc7442b8e92909028ec749656e08bf78ea5d7c8f2311a1255c4d34"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Bark012",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Bark012",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Bark012&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Bark012_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 758060,
+     "sha256": "4f695890ad517325cc00659e6e66fa9388ee6470d525b78476c643d6c4c1e3b7"
+    },
+    {
+     "name": "Bark012_1K-JPG_Color.jpg",
+     "bytes": 1711274,
+     "sha256": "772d7a35b1d93bce6de7ad8adeabfb6cc126ba52d07b7c9103ed9a7e65dac577"
+    },
+    {
+     "name": "Bark012_1K-JPG_Displacement.jpg",
+     "bytes": 598905,
+     "sha256": "ba9f34d58b68e6fd5a0800ee497d3893e87d014b3afc6f4f644ec02b0f241dda"
+    },
+    {
+     "name": "Bark012_1K-JPG_NormalGL.jpg",
+     "bytes": 2443285,
+     "sha256": "516a7c92605277d05c7fcdc8fb468572ccdba10a661da1212a10c57977d449b6"
+    },
+    {
+     "name": "Bark012_1K-JPG_Roughness.jpg",
+     "bytes": 728470,
+     "sha256": "65bba089b8b7589e0dd6107fe418faaaa2ededcd610de4f9c9897bde763356a9"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Bricks075A",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Bricks075A",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Bricks075A&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Bricks075A_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 362237,
+     "sha256": "6edcb70b6074bd0fd403a19a768d3b7bb94b8664c33e50321f974fecfcc991b1"
+    },
+    {
+     "name": "Bricks075A_1K-JPG_Color.jpg",
+     "bytes": 846181,
+     "sha256": "9e5e42ea1ec80a8657b52cd074738ba32752d610b2c16f9a5024ff2ac2ec3cb2"
+    },
+    {
+     "name": "Bricks075A_1K-JPG_Displacement.jpg",
+     "bytes": 225005,
+     "sha256": "a87ba7b1b0e2eb799bf23fe326e027aba0b56aeb9129c9b0caf466dfe2584230"
+    },
+    {
+     "name": "Bricks075A_1K-JPG_NormalGL.jpg",
+     "bytes": 1124816,
+     "sha256": "1dfe375828b87c3188e2c9f52da2d5a6c1389ea1c004403d7a6f51174801984b"
+    },
+    {
+     "name": "Bricks075A_1K-JPG_Roughness.jpg",
+     "bytes": 315755,
+     "sha256": "67deb6be49bf50987f3b7efe070f47cea15333410cac76816127b2b4b4c1bdf6"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Bricks077",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Bricks077",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Bricks077&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Bricks077_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 333106,
+     "sha256": "4b3dcda25929554e8c29b2ead3c7d4e89998ecb14115a35f475d4b1f3c3c8c27"
+    },
+    {
+     "name": "Bricks077_1K-JPG_Color.jpg",
+     "bytes": 862439,
+     "sha256": "b1368a6958418ec5e83f96d8c7962aedc7b308db54de41bc6a89de128d6eaf1a"
+    },
+    {
+     "name": "Bricks077_1K-JPG_Displacement.jpg",
+     "bytes": 217730,
+     "sha256": "e08eef98d6dcd29626ac05b42320096ef947e2415d2e25c5935a56f2017cf68a"
+    },
+    {
+     "name": "Bricks077_1K-JPG_NormalGL.jpg",
+     "bytes": 998956,
+     "sha256": "b8e3eac10b4f60e960b1d8c261d3e352f3c0cf349794382821a3094a25d54ea8"
+    },
+    {
+     "name": "Bricks077_1K-JPG_Roughness.jpg",
+     "bytes": 271327,
+     "sha256": "caa1b4f97177632a8b8862cdb1c4c4712d16822f2c4ebf1c374daa520a690ef9"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Bricks097",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Bricks097",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Bricks097&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Bricks097_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 355118,
+     "sha256": "80e610cfe7149e3759b3c49c93566cbcd07da89fb5de332a4d64b0a1d29acd28"
+    },
+    {
+     "name": "Bricks097_1K-JPG_Color.jpg",
+     "bytes": 831880,
+     "sha256": "218f7343091f1c0d9044fd642247d23dd322087271df1b45c8f51fdff91042dd"
+    },
+    {
+     "name": "Bricks097_1K-JPG_Displacement.jpg",
+     "bytes": 199314,
+     "sha256": "01118cacc0b4d8d10b0c9af494d294041e1e3403bf0bc05b8182a91e93c203f7"
+    },
+    {
+     "name": "Bricks097_1K-JPG_NormalGL.jpg",
+     "bytes": 907097,
+     "sha256": "3c13ff7b8018983e0d1529fa330b2d4494f92da299b72db19dbc76282f3f23e7"
+    },
+    {
+     "name": "Bricks097_1K-JPG_Roughness.jpg",
+     "bytes": 386766,
+     "sha256": "a629784339b79cff67079a34f313ec5de18b8b6eb478455ac9b8df09c615b37d"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Bricks101",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Bricks101",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Bricks101&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Bricks101_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 582348,
+     "sha256": "000edc64d903200ec1bfd1fe6a00192b8fbb003c2e6a272e0ccc66fff326fa0a"
+    },
+    {
+     "name": "Bricks101_1K-JPG_Color.jpg",
+     "bytes": 1326374,
+     "sha256": "41eb9155a0e4b141b79ec21c5797f10468324827d0d2bea0b28ed44f4240f203"
+    },
+    {
+     "name": "Bricks101_1K-JPG_Displacement.jpg",
+     "bytes": 447986,
+     "sha256": "258889caeee564f9a9e668a1d22676da3bda0cc920f1f36ee32e7566dc4a3843"
+    },
+    {
+     "name": "Bricks101_1K-JPG_NormalGL.jpg",
+     "bytes": 1625172,
+     "sha256": "62f8cf740defa41a896bcaf61272d934e6abdf384b7fd7c666b824aa8c60e3ff"
+    },
+    {
+     "name": "Bricks101_1K-JPG_Roughness.jpg",
+     "bytes": 702042,
+     "sha256": "b243da58426b19ed82b250e3172f9506b2ece726d09ea447924286611b661243"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Concrete001",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Concrete001",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Concrete001&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Concrete001_1K-JPG_Color.jpg",
+     "bytes": 1013861,
+     "sha256": "7d9a59eb22ceefcae4b294d8f4fd835386e31613060d3d71d664ca2290de73f3"
+    },
+    {
+     "name": "Concrete001_1K-JPG_Displacement.jpg",
+     "bytes": 464571,
+     "sha256": "b6ce76e6330e36eb8f063ff3743edaa10a29804d2a05f3e5904e815aaec85d87"
+    },
+    {
+     "name": "Concrete001_1K-JPG_NormalGL.jpg",
+     "bytes": 821369,
+     "sha256": "21fbb8389233de67afeee1cc3e677591bf1d04430c0997029d692d0ea916948c"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Concrete002",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Concrete002",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Concrete002&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Concrete002_1K-JPG_Color.jpg",
+     "bytes": 430245,
+     "sha256": "c0a3a89b578a1b5dbf44c12a3d8ab6866b91d267838c98221168efc4a48bf9e8"
+    },
+    {
+     "name": "Concrete002_1K-JPG_Displacement.jpg",
+     "bytes": 524379,
+     "sha256": "336648f899584fb221b81f2b35a0a8beb50e00005e2e6880514221b1f7a73e0f"
+    },
+    {
+     "name": "Concrete002_1K-JPG_NormalGL.jpg",
+     "bytes": 679418,
+     "sha256": "5c6d2a42df35e0b9f507c43d04194482f3ad7e3cb0173007433bfbf86400b67c"
+    },
+    {
+     "name": "Concrete002_1K-JPG_Roughness.jpg",
+     "bytes": 383867,
+     "sha256": "d472a0fb992c789781349224d539eb9af54aa96adf214829a13149df78f5c16f"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Concrete031",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Concrete031",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Concrete031&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Concrete031_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 673783,
+     "sha256": "93a76cffb44f7a5a3cfa054dcd5ca9d204549eb5c2cb0d22d7426a49f02934cc"
+    },
+    {
+     "name": "Concrete031_1K-JPG_Color.jpg",
+     "bytes": 916356,
+     "sha256": "d374e274b7a000304e8530ad7171d534e7eb6b766c7a0038bfe8bd7e086d717e"
+    },
+    {
+     "name": "Concrete031_1K-JPG_Displacement.jpg",
+     "bytes": 507847,
+     "sha256": "4eb07557e3070fab3a82416653af287c08de6c406a7b0608482eae720f4b691e"
+    },
+    {
+     "name": "Concrete031_1K-JPG_NormalGL.jpg",
+     "bytes": 1810354,
+     "sha256": "57f18cfd67763a767db13a4fb1eac4abb9a845477264e3ff301826868e6476f3"
+    },
+    {
+     "name": "Concrete031_1K-JPG_Roughness.jpg",
+     "bytes": 678183,
+     "sha256": "5abac59dab9370de6f80f659031e4d2478bffdaedc59696d37a84bcd12311ac2"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Concrete034",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Concrete034",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Concrete034&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Concrete034_1K-JPG_Color.jpg",
+     "bytes": 269501,
+     "sha256": "8ceb9186d990b31fce785e06fdc6974c160f1d27c43f6160266f164deba713aa"
+    },
+    {
+     "name": "Concrete034_1K-JPG_Displacement.jpg",
+     "bytes": 189234,
+     "sha256": "136226ea667221e6a62ce23853148ecda4309222c1dea253fa6245709ded9a8a"
+    },
+    {
+     "name": "Concrete034_1K-JPG_NormalGL.jpg",
+     "bytes": 821681,
+     "sha256": "e509eb9dfa978e780fbebfd2acacc2ce158b5b7ced722ddc0759039dd51e18ca"
+    },
+    {
+     "name": "Concrete034_1K-JPG_Roughness.jpg",
+     "bytes": 217708,
+     "sha256": "a4a9e39857a19afd23a778e5abf44fcdf6bd7f93918f1cf6878b41933e553511"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Concrete036",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Concrete036",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Concrete036&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Concrete036_1K-JPG_Color.jpg",
+     "bytes": 1158249,
+     "sha256": "8b618898cadda99188f3d667e4a09c2108f07bbc800cc1c0a4f300653b221adb"
+    },
+    {
+     "name": "Concrete036_1K-JPG_Displacement.jpg",
+     "bytes": 627431,
+     "sha256": "28ed8c2eeb8c599576daa741b5f0b9e5eed3118ebcd17ae1611f9ca23693be2d"
+    },
+    {
+     "name": "Concrete036_1K-JPG_NormalGL.jpg",
+     "bytes": 1330580,
+     "sha256": "c5c8bd16dd7db40b45f4d71e4fec6a9f77f6dfb2424dc00319f5fddb40c898f0"
+    },
+    {
+     "name": "Concrete036_1K-JPG_Roughness.jpg",
+     "bytes": 588010,
+     "sha256": "32c2de96e9a0804fe093587fa157a700f5d59c5f457a911f93cf49030e146699"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Concrete042C",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Concrete042C",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Concrete042C&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Concrete042C_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 573710,
+     "sha256": "bf652838eb2871824a6cd287f007203639cb12d0b63ac65abe9f9725c285e2cc"
+    },
+    {
+     "name": "Concrete042C_1K-JPG_Color.jpg",
+     "bytes": 1049804,
+     "sha256": "56ea4492f7aaf9846b745948fd1b1b3b9047018bec5d1d3d11579ee8b5be12f0"
+    },
+    {
+     "name": "Concrete042C_1K-JPG_Displacement.jpg",
+     "bytes": 492149,
+     "sha256": "1025ae3b7e2f0c4924e6737df4062fcf646c1b5790bfbd74f7c3431bc884d0fb"
+    },
+    {
+     "name": "Concrete042C_1K-JPG_Metalness.jpg",
+     "bytes": 44172,
+     "sha256": "0fd15344cd4cc5d01412e02d9cfe84f28e00e1eb3ac04f2ecedb5b1b3192408f"
+    },
+    {
+     "name": "Concrete042C_1K-JPG_NormalGL.jpg",
+     "bytes": 1791731,
+     "sha256": "5d3f5e754972ec55594458a6bc18f825f6359ea9a2db10be4317f0570d5a3f4b"
+    },
+    {
+     "name": "Concrete042C_1K-JPG_Roughness.jpg",
+     "bytes": 693210,
+     "sha256": "0128fb7be9c0f6c3a2a86021941984a5ce8bf22a6d46cb02d6c4ad4f4358f9cc"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Concrete047A",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Concrete047A",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Concrete047A&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Concrete047A_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 713780,
+     "sha256": "b75c94f7798e72fe595fef0c55e98ec93b2c6efe912b76f53af8f3dcc8195251"
+    },
+    {
+     "name": "Concrete047A_1K-JPG_Color.jpg",
+     "bytes": 1596193,
+     "sha256": "74cbb49d821ac1a26dde8adf54527d84400c07aaf4e49918aed060a8a4715071"
+    },
+    {
+     "name": "Concrete047A_1K-JPG_Displacement.jpg",
+     "bytes": 451463,
+     "sha256": "22f4aab777cb5680d5d7abddaaecb6fb2d2f4ad917c13cfa511d534d607423ef"
+    },
+    {
+     "name": "Concrete047A_1K-JPG_NormalGL.jpg",
+     "bytes": 1806276,
+     "sha256": "5e4fa823e8af86feb9de7ea46c8bbfba1d761998787f23df1e548b319e86b8a2"
+    },
+    {
+     "name": "Concrete047A_1K-JPG_Roughness.jpg",
+     "bytes": 705460,
+     "sha256": "b08c3dcbd9cdf40dc0db9acdf9b9383ede21ac9eaabca2e80f7f220620108f22"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "CorrugatedSteel001",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/CorrugatedSteel001",
+   "api": "https://ambientcg.com/api/v2/full_json?id=CorrugatedSteel001&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "CorrugatedSteel001_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 187422,
+     "sha256": "32c9913fcd9499f72f7ac8734bb4d5e0336956e00b1be8fa8c61ea981fef8200"
+    },
+    {
+     "name": "CorrugatedSteel001_1K-JPG_Color.jpg",
+     "bytes": 1070034,
+     "sha256": "9b9cbb32582dbb8cf85754a1ca95530e355c795a1db80a34e5c8288a654f2d25"
+    },
+    {
+     "name": "CorrugatedSteel001_1K-JPG_Displacement.jpg",
+     "bytes": 130452,
+     "sha256": "a758d452d84d656c64e576bce55ade042480881bdece318e33ca7a1d04e34d26"
+    },
+    {
+     "name": "CorrugatedSteel001_1K-JPG_Metalness.jpg",
+     "bytes": 8431,
+     "sha256": "f6ed7a886ea61875996443a3ee9f29661a76982ecc3d30aeca2ac9bf62f48993"
+    },
+    {
+     "name": "CorrugatedSteel001_1K-JPG_NormalGL.jpg",
+     "bytes": 812657,
+     "sha256": "aea4b4eaf8160ab1222f868a061e1990bc880519e5d17d93aa47b9f1a089f584"
+    },
+    {
+     "name": "CorrugatedSteel001_1K-JPG_Roughness.jpg",
+     "bytes": 633060,
+     "sha256": "fece56205253eea563552bd085e6812e5bbeb2f4eedb6fd4a29f46a8a0157150"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "CorrugatedSteel002",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/CorrugatedSteel002",
+   "api": "https://ambientcg.com/api/v2/full_json?id=CorrugatedSteel002&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "CorrugatedSteel002_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 244950,
+     "sha256": "a291dc438e00f38723565dcb00d5d627dcfff85b595335234524d7efacd2825b"
+    },
+    {
+     "name": "CorrugatedSteel002_1K-JPG_Color.jpg",
+     "bytes": 1058989,
+     "sha256": "ca34db506080ec8e8d06580b5a9a1d107708ac2079b977fbafb8653d5bf87d46"
+    },
+    {
+     "name": "CorrugatedSteel002_1K-JPG_Displacement.jpg",
+     "bytes": 194550,
+     "sha256": "787c25dec6030c7680e52746513a3abc9c362ebe83b69484dec5d3cc2870ea5e"
+    },
+    {
+     "name": "CorrugatedSteel002_1K-JPG_Metalness.jpg",
+     "bytes": 14120,
+     "sha256": "c37ef5e6ef91c9cc94540a5a751958878b6b302dd94fac8ca03fa01c507205e2"
+    },
+    {
+     "name": "CorrugatedSteel002_1K-JPG_NormalGL.jpg",
+     "bytes": 1051896,
+     "sha256": "5ad9c383f64097fd28b9887d32bc862495d11e72726ed346b223aaba44b7facf"
+    },
+    {
+     "name": "CorrugatedSteel002_1K-JPG_Roughness.jpg",
+     "bytes": 641317,
+     "sha256": "df8a4a41616461a15cb02f5608f4efe7b455a81c8229e00b45da018051f2291d"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Facade001",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Facade001",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Facade001&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Facade001_1K-JPG_Color.jpg",
+     "bytes": 511178,
+     "sha256": "4e0aca5797c390bba9efd80a589b9569a3efb5cd22cfbb2780fc6ef811181736"
+    },
+    {
+     "name": "Facade001_1K-JPG_Displacement.jpg",
+     "bytes": 106176,
+     "sha256": "09758d6d7fb39351480c990e137940bb436c51a7f2225479219484cb0c0cc3bc"
+    },
+    {
+     "name": "Facade001_1K-JPG_Metalness.jpg",
+     "bytes": 106593,
+     "sha256": "ca2fc33029ca9f0000969bde3e2160bd1506256e5ad29e907b99dba75f9b7796"
+    },
+    {
+     "name": "Facade001_1K-JPG_NormalGL.jpg",
+     "bytes": 266605,
+     "sha256": "1ac56b097fef1a042610914f3a319bdc28f93bd523b01239bccb746faf172000"
+    },
+    {
+     "name": "Facade001_1K-JPG_Roughness.jpg",
+     "bytes": 271991,
+     "sha256": "1bc7ae78aec982f296b470a697d340494e6a9575832a42915a3043c0cc2de9dd"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Facade006",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Facade006",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Facade006&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Facade006_1K-JPG_Color.jpg",
+     "bytes": 495666,
+     "sha256": "a170d5d73cd4977fefa276bb85d2a14147db0abe6022dd13afddb09f1abc3c00"
+    },
+    {
+     "name": "Facade006_1K-JPG_Displacement.jpg",
+     "bytes": 102249,
+     "sha256": "48e8223bef91b39c1090146a6a4da5bb5a1d9f30324e198a4c6310d539fe05d6"
+    },
+    {
+     "name": "Facade006_1K-JPG_Metalness.jpg",
+     "bytes": 85702,
+     "sha256": "353b2d1cf8fc147ee983aa2d56c3f009e2c9f475beee49a16862e88e18dd5342"
+    },
+    {
+     "name": "Facade006_1K-JPG_NormalGL.jpg",
+     "bytes": 257849,
+     "sha256": "0bce7a368d6a6e590af3550762a9e088202744f3efe47fee1b15b4ef98fad0e3"
+    },
+    {
+     "name": "Facade006_1K-JPG_Roughness.jpg",
+     "bytes": 305102,
+     "sha256": "d442198a13462a152b8c24efa70302df8297a91936d58ea6c8d50eb31c23e0ec"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Grass001",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Grass001",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Grass001&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Grass001_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 902486,
+     "sha256": "a5e6e6a1c4329562e99f009313f09e44dd179dedbfb5dd679feeaf17ca122ab9"
+    },
+    {
+     "name": "Grass001_1K-JPG_Color.jpg",
+     "bytes": 1764300,
+     "sha256": "b9b6d61bc3b6137b868a3447eef18737896acd26d58fe2f4b83ce8c0e9d3f8ad"
+    },
+    {
+     "name": "Grass001_1K-JPG_Displacement.jpg",
+     "bytes": 913308,
+     "sha256": "1879e4fb292a6c091b73366b4b92b2cccff4dcf150b3f34c8943aea26d52ae53"
+    },
+    {
+     "name": "Grass001_1K-JPG_NormalGL.jpg",
+     "bytes": 2338245,
+     "sha256": "eef0b56db5f00a6fcb3d0e0f8463e4e141e88aa85b26527a04d617b75a4ab5d2"
+    },
+    {
+     "name": "Grass001_1K-JPG_Roughness.jpg",
+     "bytes": 823623,
+     "sha256": "8810effd44756341170d551501b7d0c645dc2395dbce46a8c7f1e61045258a06"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Grass003",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Grass003",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Grass003&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Grass003_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 906349,
+     "sha256": "db4c5b0759a4fd2533c46df751360b69a578a34d9fca68c03e21b0b239bca872"
+    },
+    {
+     "name": "Grass003_1K-JPG_Color.jpg",
+     "bytes": 1721740,
+     "sha256": "6beecbfe11d1c7e75784e5357d2ddd300024988e4028eb8a21838824ca80da2b"
+    },
+    {
+     "name": "Grass003_1K-JPG_Displacement.jpg",
+     "bytes": 924329,
+     "sha256": "870e2ed619c0b6424b6380e946e16f05895d44442b6bd29b76a997425a1cc421"
+    },
+    {
+     "name": "Grass003_1K-JPG_NormalGL.jpg",
+     "bytes": 2345378,
+     "sha256": "a191dbd7744c3bafbf6bf648f1a00d773cbc2249bfda61ba83666faefe59a354"
+    },
+    {
+     "name": "Grass003_1K-JPG_Roughness.jpg",
+     "bytes": 856252,
+     "sha256": "43ec4aeb883c3f105c32221f393471352dc55791d89b8c0e693c81334b93c9bb"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Grass004",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Grass004",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Grass004&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Grass004_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 904824,
+     "sha256": "04dde15209751196f5d0fc84507e6e2fbd7876a766ba3ab158e061dd9b756b95"
+    },
+    {
+     "name": "Grass004_1K-JPG_Color.jpg",
+     "bytes": 1985561,
+     "sha256": "9e1c60da44b34a9738b1256ba827541f097dc583521b1d281e61b5f4b4217bc5"
+    },
+    {
+     "name": "Grass004_1K-JPG_Displacement.jpg",
+     "bytes": 918011,
+     "sha256": "8268bbb7075ea22714913ab3f38a9ff35a2c759cb7d4961a2e87d0ef29b1b849"
+    },
+    {
+     "name": "Grass004_1K-JPG_NormalGL.jpg",
+     "bytes": 2339612,
+     "sha256": "8014a81d896a5c589b60612a769bc39eb1213e48d96f6146f485ea36e9e9610f"
+    },
+    {
+     "name": "Grass004_1K-JPG_Roughness.jpg",
+     "bytes": 851664,
+     "sha256": "706580983860f942e141acdd68c4128dd683be50fcc5d85b7c67a9a3a8c7bac0"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Grass005",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Grass005",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Grass005&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Grass005_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 981258,
+     "sha256": "1e574ee1aebfeb797e115f579454a317faa770d15169baf4cfe91371074ccffd"
+    },
+    {
+     "name": "Grass005_1K-JPG_Color.jpg",
+     "bytes": 1875015,
+     "sha256": "5fd8edc1a04e2b9b093229dd0ec41f29668dda9fc698f6610b12cdd83b7690cb"
+    },
+    {
+     "name": "Grass005_1K-JPG_Displacement.jpg",
+     "bytes": 835456,
+     "sha256": "5561732fa24d512132bbf84eb6c517fba82eb83d55bdfeac51cda60a7a2c2aac"
+    },
+    {
+     "name": "Grass005_1K-JPG_NormalGL.jpg",
+     "bytes": 2137845,
+     "sha256": "f89e3a1701511d379a9772774ec6b9d7b7ccf3e944fdcc2b98c09dee4cfd804f"
+    },
+    {
+     "name": "Grass005_1K-JPG_Roughness.jpg",
+     "bytes": 851896,
+     "sha256": "04ca3a66eee6105cac9754ac773ffd4ee63ca2222984554c4c04b0cdca80da26"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Grass007",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Grass007",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Grass007&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Grass007_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 969266,
+     "sha256": "da8a98578ecd627e405f36a9442b65974f6977d45ab3398084e665abd1731f62"
+    },
+    {
+     "name": "Grass007_1K-JPG_Color.jpg",
+     "bytes": 1767495,
+     "sha256": "6dd286ae898027012d9a773896607229e1802b4c13b0f4a4d47a05b01092a9c3"
+    },
+    {
+     "name": "Grass007_1K-JPG_Displacement.jpg",
+     "bytes": 791879,
+     "sha256": "26c21bcad83f614b56839b4b6471dc380d83c93cfa64ce9be530d761ef8d013d"
+    },
+    {
+     "name": "Grass007_1K-JPG_NormalGL.jpg",
+     "bytes": 2172754,
+     "sha256": "f686c7254441a74850002c2652a1688e5dd01eb289c50957820d0b80a395b852"
+    },
+    {
+     "name": "Grass007_1K-JPG_Roughness.jpg",
+     "bytes": 676747,
+     "sha256": "e27ef6c1a81d73fa56848f8c7ede670200ddbf02de4e8784bb42f1c4d6684366"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Grass008",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Grass008",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Grass008&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Grass008_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 948619,
+     "sha256": "d63940666ef3117ae5f2e04fcfbefd3aff420b4546062a7d94bad8137a9c4771"
+    },
+    {
+     "name": "Grass008_1K-JPG_Color.jpg",
+     "bytes": 1794028,
+     "sha256": "98e09cd022a0c78f0fdd876519f92fa57ad20bffabbaadbe455fe482a8fffb50"
+    },
+    {
+     "name": "Grass008_1K-JPG_Displacement.jpg",
+     "bytes": 818831,
+     "sha256": "dccbba3299a9b450b4e031a019734bca4ad8ac86b3b7cf33b7a312c195e69a91"
+    },
+    {
+     "name": "Grass008_1K-JPG_NormalGL.jpg",
+     "bytes": 2031145,
+     "sha256": "29651c402551333d44cb4a394c690a4b017765a057102d2eb22209c9808edfa8"
+    },
+    {
+     "name": "Grass008_1K-JPG_Roughness.jpg",
+     "bytes": 818600,
+     "sha256": "0b62cac2a0f003dc351b502b1762182428af39518c436018c80178a6d12396c1"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Gravel001",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Gravel001",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Gravel001&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Gravel001_1K-JPG_Color.jpg",
+     "bytes": 1153144,
+     "sha256": "9e8d559e0b31aeb213a1648cbe2589deeaacc77578c771e90a1b00eaa3d107a0"
+    },
+    {
+     "name": "Gravel001_1K-JPG_Displacement.jpg",
+     "bytes": 409272,
+     "sha256": "4429a3f2982b69ff17cde01e0b32fd1bfaf601ff77e2bf9c6c60ee81be0fd0cd"
+    },
+    {
+     "name": "Gravel001_1K-JPG_NormalGL.jpg",
+     "bytes": 1102195,
+     "sha256": "3ec839c8594bf931185441c67488b8072c4d258185f009bdd4c913387a0b73b6"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Gravel002",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Gravel002",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Gravel002&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Gravel002_1K-JPG_Color.jpg",
+     "bytes": 816654,
+     "sha256": "010374d62b44f77d3b84de4e53329b32edb86294fa228cfcf6c693dad79f0811"
+    },
+    {
+     "name": "Gravel002_1K-JPG_Displacement.jpg",
+     "bytes": 580149,
+     "sha256": "d82ba34d8ba14417b00eed9c1adddc5d62f6b7b614019975c209337b6d0ceef6"
+    },
+    {
+     "name": "Gravel002_1K-JPG_NormalGL.jpg",
+     "bytes": 1788370,
+     "sha256": "61e85ebcba0af79b9339ea1c4185e1814bbd780f9da59c0003672e1d6f546a37"
+    },
+    {
+     "name": "Gravel002_1K-JPG_Roughness.jpg",
+     "bytes": 564988,
+     "sha256": "2ee0bf24375e54c127038a5991236a4e5e39bdc4f950107a88d23a34bef07237"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Gravel023",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Gravel023",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Gravel023&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Gravel023_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 880985,
+     "sha256": "824aa0fe1b043e5dc5c9910767eced24f2cb261e84aed8137a6a5b5dd40fbc60"
+    },
+    {
+     "name": "Gravel023_1K-JPG_Color.jpg",
+     "bytes": 1244622,
+     "sha256": "4992b5322c763fd24a0237da219d3197d00826448e33fb1a11bdf6453219b45b"
+    },
+    {
+     "name": "Gravel023_1K-JPG_Displacement.jpg",
+     "bytes": 706454,
+     "sha256": "46891a9ebf259ec1a4445c72b919f8235f6e381c1283a64fd3e02d918df1f6b7"
+    },
+    {
+     "name": "Gravel023_1K-JPG_NormalGL.jpg",
+     "bytes": 2464864,
+     "sha256": "5427ae63407405b6174107861cd1b11a516ce50a23cb9a82dac40e5b788f1418"
+    },
+    {
+     "name": "Gravel023_1K-JPG_Roughness.jpg",
+     "bytes": 538605,
+     "sha256": "84e08e6bc9b3d3ac9e737d2d5e7a82427be552b599294baf6f26a6730cd5f279"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Gravel041",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Gravel041",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Gravel041&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Gravel041_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 833911,
+     "sha256": "e71f54b3586cd7be1cdd0831c6c716086cb194ca5db0700099124185166b565f"
+    },
+    {
+     "name": "Gravel041_1K-JPG_Color.jpg",
+     "bytes": 1587447,
+     "sha256": "644202d89ef946752773e5378bdfcd92b314201928f7c6b44001cb3711d3f53c"
+    },
+    {
+     "name": "Gravel041_1K-JPG_Displacement.jpg",
+     "bytes": 700924,
+     "sha256": "5275a740d9a7d16beaa420d2c837b9b4ad574f06b6f6236528b162dc00791afb"
+    },
+    {
+     "name": "Gravel041_1K-JPG_NormalGL.jpg",
+     "bytes": 2292846,
+     "sha256": "4c7d42e4b6c02ffe921f57de05e49b0dc62203ca3c9a397f3d6c240b7c99f756"
+    },
+    {
+     "name": "Gravel041_1K-JPG_Roughness.jpg",
+     "bytes": 775761,
+     "sha256": "092cac6249e8f56494204e18de63274a6ad948030ad44c32307effa2e3516d9b"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Ground001",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Ground001",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Ground001&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Ground001_1K-JPG_Color.jpg",
+     "bytes": 1052203,
+     "sha256": "f6eadaefb4f217346ee175a7a0606f381bc7640ae83d8b412710785d23ae144e"
+    },
+    {
+     "name": "Ground001_1K-JPG_Displacement.jpg",
+     "bytes": 489098,
+     "sha256": "500ae5ca0cee05903f2a64d94fb3953b2333f28e912fa67e9d9a98a5b93fc89b"
+    },
+    {
+     "name": "Ground001_1K-JPG_NormalGL.jpg",
+     "bytes": 1400424,
+     "sha256": "9490178194972c463e0c1b9466e9bc67bcc449bfe5e973b538ba9ce67ee6123f"
+    },
+    {
+     "name": "Ground001_1K-JPG_Roughness.jpg",
+     "bytes": 424329,
+     "sha256": "181fd7e73a98c6804c647404cfe3b2f8b357412b63ced2dd2f0e6052856af793"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Ground037",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Ground037",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Ground037&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Ground037_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 612112,
+     "sha256": "8afe189ae915888551076cb279f6282c84255e4b2bdb2c4ce8c1c891074245ef"
+    },
+    {
+     "name": "Ground037_1K-JPG_Color.jpg",
+     "bytes": 2187764,
+     "sha256": "d92bec8a35b9cb16ec79b421ca0f572a7400286eae109beafa266629ef49a6cf"
+    },
+    {
+     "name": "Ground037_1K-JPG_Displacement.jpg",
+     "bytes": 500481,
+     "sha256": "bc102168f5d014ce208ed5c1d9140c39513d29303e1b3436cb06c92c7780e419"
+    },
+    {
+     "name": "Ground037_1K-JPG_NormalGL.jpg",
+     "bytes": 2474236,
+     "sha256": "ea59dbdcfa5bf2f28bdd4aa896d4e5f96c4cce5939100dcc6db4bbbcdebfe38d"
+    },
+    {
+     "name": "Ground037_1K-JPG_Roughness.jpg",
+     "bytes": 694944,
+     "sha256": "3786b088e981aae562f06b6477972d379cffd09a5cc542ab42f9ffd94f9bcb0e"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Ground054",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Ground054",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Ground054&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Ground054_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 525627,
+     "sha256": "14f32218d8ebbdee2b4e6ca627c4d95be7de8f42e6b3b774c42339673d91a534"
+    },
+    {
+     "name": "Ground054_1K-JPG_Color.jpg",
+     "bytes": 1551439,
+     "sha256": "77c0b5ac13eead1420887c608b2c28209a1ae5ba70761bf29953aa23cf3dc31b"
+    },
+    {
+     "name": "Ground054_1K-JPG_Displacement.jpg",
+     "bytes": 371559,
+     "sha256": "96bc02c12e95e8e77b043e0df46ebc2190264b83eaf759ac80f1d23d932daf31"
+    },
+    {
+     "name": "Ground054_1K-JPG_NormalGL.jpg",
+     "bytes": 2010904,
+     "sha256": "473474b0e0570cfa757e35c13f073e7ee49389fb3e35dad4d5f06e5ce9a59234"
+    },
+    {
+     "name": "Ground054_1K-JPG_Roughness.jpg",
+     "bytes": 666018,
+     "sha256": "e19b6c7d4ee3d8a6b6ea4ecc525a1a4e32681be969af134a2ee5c6071b9dcec9"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Ground068",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Ground068",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Ground068&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Ground068_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 750491,
+     "sha256": "3e64a85b87108462e4c170f208ee9f8238233db5489b7b018f051a20da151ba5"
+    },
+    {
+     "name": "Ground068_1K-JPG_Color.jpg",
+     "bytes": 1906391,
+     "sha256": "027f180023f33e6435ed8cf3f94481904612151360964e134de710b1b52f7a2d"
+    },
+    {
+     "name": "Ground068_1K-JPG_Displacement.jpg",
+     "bytes": 554937,
+     "sha256": "5cdc817155a9bc56b63ebc262bd51f32b8f095409d99a50c1a93659e944013d3"
+    },
+    {
+     "name": "Ground068_1K-JPG_NormalGL.jpg",
+     "bytes": 2303772,
+     "sha256": "ed5550f1016acca78276e8055e4677604763818846e43d0fee94778aaf5ce424"
+    },
+    {
+     "name": "Ground068_1K-JPG_Roughness.jpg",
+     "bytes": 717978,
+     "sha256": "1fbc95dbbbb022c673169d883a722033f9ad2bbb46708ed2b089250d4aab1367"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Ground080",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Ground080",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Ground080&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Ground080_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 558874,
+     "sha256": "34091e37c36cfc778fcdd77a4f1c64c7a4cc12c9b5bfbc1ecace700e2605d68b"
+    },
+    {
+     "name": "Ground080_1K-JPG_Color.jpg",
+     "bytes": 1054251,
+     "sha256": "99c3ed6b80e59253f5755460f527d2a37f1c3d8088be624ad10469f41998f5be"
+    },
+    {
+     "name": "Ground080_1K-JPG_Displacement.jpg",
+     "bytes": 325683,
+     "sha256": "6d30eaac740d83a8ac06fdd166f43edd8e91529b8fff510b6f562564b59b69be"
+    },
+    {
+     "name": "Ground080_1K-JPG_NormalGL.jpg",
+     "bytes": 1513641,
+     "sha256": "b4c67014a863ff4e89499edf2673a1f58813f5e761f0d31d64e62a9a95f59a5c"
+    },
+    {
+     "name": "Ground080_1K-JPG_Roughness.jpg",
+     "bytes": 493875,
+     "sha256": "93752e01f9b4a5de77d43567d4ca245372d2a55a8fefa8e2aca4be669f74cbdf"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Ground108",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Ground108",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Ground108&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Ground108_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 860514,
+     "sha256": "55c4c608a84c0a73fe1964e460ec9f8dce9ab860173e48a1f54df94720f27943"
+    },
+    {
+     "name": "Ground108_1K-JPG_Color.jpg",
+     "bytes": 1637079,
+     "sha256": "a0ccdc1264230444f9eaab9d8fd2a809052209fb682c911da9795fa3213b3bf5"
+    },
+    {
+     "name": "Ground108_1K-JPG_Displacement.jpg",
+     "bytes": 493979,
+     "sha256": "c7ce1d834c3a04358ae1866f9f9db61eaf812ec39bd8a4c7f2e7b83c2fa49056"
+    },
+    {
+     "name": "Ground108_1K-JPG_NormalGL.jpg",
+     "bytes": 2108634,
+     "sha256": "908957d4302f6a0e5c8bdddd50ff837175f77992775b7a242311ec0b4337f16c"
+    },
+    {
+     "name": "Ground108_1K-JPG_Roughness.jpg",
+     "bytes": 797916,
+     "sha256": "4e78fbde7da89c2e48e6162ed6feba621a2eab6ee82e03b1d6e92c7169133b64"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Leaf001",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Leaf001",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Leaf001&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Leaf001_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 217498,
+     "sha256": "cda51201395cc471f9e33c399769d1d95dd45812c85df423b6646496aa45ab66"
+    },
+    {
+     "name": "Leaf001_1K-JPG_Color.jpg",
+     "bytes": 567833,
+     "sha256": "98f388b8ec1775666104a6bb4361f0e99123e4e20527e1716553838d7fd78fe2"
+    },
+    {
+     "name": "Leaf001_1K-JPG_Displacement.jpg",
+     "bytes": 172140,
+     "sha256": "6f376e386e1617b3e977e0b16676cfc7e37c171c879c7caa36fcc97f49e9d6ff"
+    },
+    {
+     "name": "Leaf001_1K-JPG_NormalGL.jpg",
+     "bytes": 1250501,
+     "sha256": "179609efca2bec044706767163243f9e861765f153a529d45a7e7a9c3a33c099"
+    },
+    {
+     "name": "Leaf001_1K-JPG_Opacity.jpg",
+     "bytes": 52392,
+     "sha256": "857aa2fc78b606d70298608cabe95cea51c07f6a88b09028c1b463d2c3057226"
+    },
+    {
+     "name": "Leaf001_1K-JPG_Roughness.jpg",
+     "bytes": 354557,
+     "sha256": "96c12e83ad12ba866eaf65cf6dec7c09dc47db3b36fea42e52d35787bcc88b96"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Metal041B",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Metal041B",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Metal041B&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Metal041B_1K-JPG_Color.jpg",
+     "bytes": 1584077,
+     "sha256": "d3aa6dcf420c38a61bb3d70f5c0e70d09097b64de5bff57d2d6a3f3b3efd4d2d"
+    },
+    {
+     "name": "Metal041B_1K-JPG_Displacement.jpg",
+     "bytes": 603195,
+     "sha256": "13dfe9d56f103a75798d4366c5f52c09fa7e4477bde6716198eeb18be1584a69"
+    },
+    {
+     "name": "Metal041B_1K-JPG_Metalness.jpg",
+     "bytes": 737036,
+     "sha256": "16e4134134171a69b118e7f2f25b0b2ca5f112d82186acc77cd425ad4dd89a3e"
+    },
+    {
+     "name": "Metal041B_1K-JPG_NormalGL.jpg",
+     "bytes": 905580,
+     "sha256": "0be7b14096c927cfd4470137744ccac590b921fa34219542bb9ac28710954cbf"
+    },
+    {
+     "name": "Metal041B_1K-JPG_Roughness.jpg",
+     "bytes": 676055,
+     "sha256": "0b753f56701e24be9bae10ba35215dc29deb431bf3ed63a0788842d8b7b1f87f"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Metal049A",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Metal049A",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Metal049A&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Metal049A_1K-JPG_Color.jpg",
+     "bytes": 455982,
+     "sha256": "cd7c77ceb830ebd343e0932a79eac6ce53bbea20bda4acbf90fc972e063c822a"
+    },
+    {
+     "name": "Metal049A_1K-JPG_Displacement.jpg",
+     "bytes": 5228,
+     "sha256": "40f2f875d1704734706617058ccc9ec42170f07b0362d6f9e959c4018bdc1f2b"
+    },
+    {
+     "name": "Metal049A_1K-JPG_Metalness.jpg",
+     "bytes": 5839,
+     "sha256": "955c204d8ad19266d274d104fcf4389fd0eb5beb13f255f9655ae9b462bafa82"
+    },
+    {
+     "name": "Metal049A_1K-JPG_NormalGL.jpg",
+     "bytes": 331693,
+     "sha256": "ba911be8181c6df93dd19830f49dcaa09e73f09a3465125f081625ef9db45510"
+    },
+    {
+     "name": "Metal049A_1K-JPG_Roughness.jpg",
+     "bytes": 295377,
+     "sha256": "2a515232677e0bb8ba1f5b376d9c7650af04210cdf16a314adbec5c47cf101d2"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Moss001",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Moss001",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Moss001&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Moss001_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 858453,
+     "sha256": "d743f3138deb6b7964ac64a30fbff31faf67b8302fa9876a36fe908158abb281"
+    },
+    {
+     "name": "Moss001_1K-JPG_Color.jpg",
+     "bytes": 1982728,
+     "sha256": "cbea8a60833b60f8bdc3073e48ba9d3963efe35dc5cca9c4d47a5a6874c6f898"
+    },
+    {
+     "name": "Moss001_1K-JPG_Displacement.jpg",
+     "bytes": 679831,
+     "sha256": "2b304a1a79d196fdcea565ec28a283645c2982baec890b058fff8cf68c80b2fa"
+    },
+    {
+     "name": "Moss001_1K-JPG_NormalGL.jpg",
+     "bytes": 2575139,
+     "sha256": "007cc53876eeca3a522d84e99a9495584fc15ce7e21f8b0e24dd266f2f7e591a"
+    },
+    {
+     "name": "Moss001_1K-JPG_Roughness.jpg",
+     "bytes": 796292,
+     "sha256": "87b6db5661b864bd47578171c171dbe0cbfbfb62a144302f50d432a45dc23e77"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Moss002",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Moss002",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Moss002&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Moss002_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 896972,
+     "sha256": "bf9f86b24612ee8fbb5fb2929dd5efcf09ced40005f10837dbeef49029e30952"
+    },
+    {
+     "name": "Moss002_1K-JPG_Color.jpg",
+     "bytes": 1840507,
+     "sha256": "312506c2ea4cc474273dbabbf6287f1b60ec104ce0f8fbbbfa5a6e76d48d7edc"
+    },
+    {
+     "name": "Moss002_1K-JPG_Displacement.jpg",
+     "bytes": 629196,
+     "sha256": "13e0248ac76371032183ae0717e64bc9a67869fab043927db1211265f63e10b4"
+    },
+    {
+     "name": "Moss002_1K-JPG_NormalGL.jpg",
+     "bytes": 2395922,
+     "sha256": "10f00f2bfc8a96e1b3995a727fee60d485e69354c75fcea48b50537e611b87a2"
+    },
+    {
+     "name": "Moss002_1K-JPG_Roughness.jpg",
+     "bytes": 728441,
+     "sha256": "39076f9a2b1ce98ca789c918bd986cfbebea9afef37be656d17cf1ba49165088"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "PaintedPlaster001",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/PaintedPlaster001",
+   "api": "https://ambientcg.com/api/v2/full_json?id=PaintedPlaster001&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "PaintedPlaster001_1K-JPG_Color.jpg",
+     "bytes": 1646134,
+     "sha256": "68d929ee6934a135a553360e263f6402f0318d580070c02f4d2b884415292a30"
+    },
+    {
+     "name": "PaintedPlaster001_1K-JPG_Displacement.jpg",
+     "bytes": 568827,
+     "sha256": "d6c8697d0d1463dfdbcc2728da46b0dd4330542ded98735308cf208f36513e9e"
+    },
+    {
+     "name": "PaintedPlaster001_1K-JPG_NormalGL.jpg",
+     "bytes": 1310241,
+     "sha256": "5a2ac4286ef35d5740a832d588001fe6922600a89060a794a41caad8288dd0e2"
+    },
+    {
+     "name": "PaintedPlaster001_1K-JPG_Roughness.jpg",
+     "bytes": 551510,
+     "sha256": "db2486e8cf5135320682d6c3e62bb92357a75b5b41e22e3eb06ac1c013eb65f3"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "PaintedPlaster017",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/PaintedPlaster017",
+   "api": "https://ambientcg.com/api/v2/full_json?id=PaintedPlaster017&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "PaintedPlaster017_1K-JPG_Color.jpg",
+     "bytes": 378542,
+     "sha256": "ed8a69a6437de9d41d2cf380f7e6a216232fc4754f256c3405985c857547ffef"
+    },
+    {
+     "name": "PaintedPlaster017_1K-JPG_Displacement.jpg",
+     "bytes": 400789,
+     "sha256": "4633e8055001943dc749865e7a4c52ca91b87bf31d8bd78e5c51561bd1a6da7c"
+    },
+    {
+     "name": "PaintedPlaster017_1K-JPG_NormalGL.jpg",
+     "bytes": 1115299,
+     "sha256": "1bef1887c10e1ce104be1a557e4dbd7634ef6d5ece6e3b4237dab2d0962f57fa"
+    },
+    {
+     "name": "PaintedPlaster017_1K-JPG_Roughness.jpg",
+     "bytes": 193304,
+     "sha256": "a83ecc2ba5b9d80bb9a27381f3389ccdb20c77ef6358b92f3d11455403d651d8"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "PavingStones001",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/PavingStones001",
+   "api": "https://ambientcg.com/api/v2/full_json?id=PavingStones001&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "PavingStones001_1K-JPG_Color.jpg",
+     "bytes": 967332,
+     "sha256": "224a6af2c4dfa01d2245b72014dd02c4828ffb9087f41326b3898e965d3aaae2"
+    },
+    {
+     "name": "PavingStones001_1K-JPG_Displacement.jpg",
+     "bytes": 495793,
+     "sha256": "1ce4b135be37b46608a5145ada44bb2ad45c04d06ed7de64dc6b8172fd0a5a88"
+    },
+    {
+     "name": "PavingStones001_1K-JPG_NormalGL.jpg",
+     "bytes": 1867077,
+     "sha256": "b1654fe3a31a79eded9c620a9cf1df29e143af82153a773bbcfdb66042434766"
+    },
+    {
+     "name": "PavingStones001_1K-JPG_Roughness.jpg",
+     "bytes": 546096,
+     "sha256": "bc4c1984041757b697dbd22082aff2b43b036e4611e772e21a658ab1a0c40730"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Plaster001",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Plaster001",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Plaster001&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Plaster001_1K-JPG_Color.jpg",
+     "bytes": 828790,
+     "sha256": "d3fe43282859ab7293ad41f2fa3c29f02df077e5bc326cf90a65cc588a4ac5a4"
+    },
+    {
+     "name": "Plaster001_1K-JPG_Displacement.jpg",
+     "bytes": 601909,
+     "sha256": "e022a44a2c2ce246de96594f0b7c75371ddd9f68a308d2bcb433131df76a278e"
+    },
+    {
+     "name": "Plaster001_1K-JPG_NormalGL.jpg",
+     "bytes": 2091491,
+     "sha256": "ea293c335a0b9243f0a825573b81304b8f99e60b2c067e493d0792adf96dfc72"
+    },
+    {
+     "name": "Plaster001_1K-JPG_Roughness.jpg",
+     "bytes": 367391,
+     "sha256": "6028dbe3cb2ea250eacf3fb87d2c4e5ae8c2a7ff10ecad7883c27d721f2f8e88"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Plaster002",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Plaster002",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Plaster002&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Plaster002_1K-JPG_Color.jpg",
+     "bytes": 1000485,
+     "sha256": "94348c7b3031644449c5926581144d8a0b84ed15685faf0daa4e7a5807dffaca"
+    },
+    {
+     "name": "Plaster002_1K-JPG_Displacement.jpg",
+     "bytes": 553637,
+     "sha256": "08da81205f92c7c6312fde25c37885acf2481d93b47edbd6fc6ff1657b6a6eba"
+    },
+    {
+     "name": "Plaster002_1K-JPG_NormalGL.jpg",
+     "bytes": 2013476,
+     "sha256": "585d97ccccdc9d63a541f95d4d9649ea19b4d79485bfd7312cca7ba879468b88"
+    },
+    {
+     "name": "Plaster002_1K-JPG_Roughness.jpg",
+     "bytes": 501790,
+     "sha256": "fd9299d7e8ce4a05b55e5e6a9b0b775c2066a9b0aa9d5f4e4c3c08beaa7e5051"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Plaster003",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Plaster003",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Plaster003&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Plaster003_1K-JPG_Color.jpg",
+     "bytes": 1189406,
+     "sha256": "b03049c37f5059ac4ecdd5d61a514b0a6089beb2b9a0ac2224bf6bf505b7f101"
+    },
+    {
+     "name": "Plaster003_1K-JPG_Displacement.jpg",
+     "bytes": 621814,
+     "sha256": "5c75be8a0b036679b2419658dd046ed5b5564aad168c7c87b00a9d6b848400c9"
+    },
+    {
+     "name": "Plaster003_1K-JPG_NormalGL.jpg",
+     "bytes": 2147991,
+     "sha256": "dc823d953b01ae025ba6b6196ad83d2b25333bd6faf808ea4ee30b1334b57b6e"
+    },
+    {
+     "name": "Plaster003_1K-JPG_Roughness.jpg",
+     "bytes": 285853,
+     "sha256": "b19ff6484b8c5a80f441f2098b81f43e895f8a4ca985e9484a7fb08b7422bb0d"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Plaster004",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Plaster004",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Plaster004&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Plaster004_1K-JPG_Color.jpg",
+     "bytes": 1093948,
+     "sha256": "ea7bcf4c5af54df095300caeb4179a601b9126d08fe38d273fe71075546919f2"
+    },
+    {
+     "name": "Plaster004_1K-JPG_Displacement.jpg",
+     "bytes": 639450,
+     "sha256": "349d4c016e0a03b3871282093b0c45f2bb415ce3df01978872b7aad05b504cf7"
+    },
+    {
+     "name": "Plaster004_1K-JPG_NormalGL.jpg",
+     "bytes": 2237930,
+     "sha256": "d4f7af819be607020c06c7ef70d659d0584430dd598e148f5f9ac18fd877c909"
+    },
+    {
+     "name": "Plaster004_1K-JPG_Roughness.jpg",
+     "bytes": 604413,
+     "sha256": "4755ea52a42515be051976f6bcac0bab31a9417de864939b0ec1c83153cb1c8b"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Plaster007",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Plaster007",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Plaster007&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Plaster007_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 660056,
+     "sha256": "25e7a8f1bf929fd356a38bc5c8540b5bde17c4dd9db4c9b0d2d66e98d60ca55c"
+    },
+    {
+     "name": "Plaster007_1K-JPG_Color.jpg",
+     "bytes": 1164937,
+     "sha256": "bef928e219791fc7b5df99b9896b526375f999bb6358b9a008f1e4b2abce844f"
+    },
+    {
+     "name": "Plaster007_1K-JPG_Displacement.jpg",
+     "bytes": 438483,
+     "sha256": "5403919f1d08aa512ef56779f7800ab51b5375c6c51ed5f43646ae1a9525b39c"
+    },
+    {
+     "name": "Plaster007_1K-JPG_NormalGL.jpg",
+     "bytes": 1810633,
+     "sha256": "dad06a54a13b75de7876cc24dd48eb85d34b98565f2819feb8be4cc9438ecf78"
+    },
+    {
+     "name": "Plaster007_1K-JPG_Roughness.jpg",
+     "bytes": 738576,
+     "sha256": "7bc92fc916b9b0876595acf5f7db582f50508b62a70cac3d659d1833178be218"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Road007",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Road007",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Road007&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Road007_1K-JPG_Color.jpg",
+     "bytes": 801457,
+     "sha256": "588367fb75e77e41ea6f5ec194bbf9f0584d187bc4461c595c6e34e47ed70801"
+    },
+    {
+     "name": "Road007_1K-JPG_Displacement.jpg",
+     "bytes": 516380,
+     "sha256": "6c7adfc582f732f3dc82187119b7ec70fdad250824dbd89d029dba6b67b0463e"
+    },
+    {
+     "name": "Road007_1K-JPG_NormalGL.jpg",
+     "bytes": 1617890,
+     "sha256": "0a328df5ffe0713958061a8839174ff2b742c734723cd148f66790af7547d50d"
+    },
+    {
+     "name": "Road007_1K-JPG_Roughness.jpg",
+     "bytes": 641138,
+     "sha256": "c2e8b78b756b72f49b574fe33444d7df1357642898b205bfdbe8ea665d33e43c"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Road012A",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Road012A",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Road012A&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Road012A_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 761606,
+     "sha256": "7a119ce4efa5d6dfd7dffc2376a1829e26da9cdb3724146bcdc69631d8ee8131"
+    },
+    {
+     "name": "Road012A_1K-JPG_Color.jpg",
+     "bytes": 918658,
+     "sha256": "5863080e2190953ebb846f39c73a8dda1613fa544c76f80e92f47443b7bde3f4"
+    },
+    {
+     "name": "Road012A_1K-JPG_Displacement.jpg",
+     "bytes": 658917,
+     "sha256": "35aa81959fd376239189e8a48b6dca9362fcf66c60a5f56ab4255e4d4b3d653d"
+    },
+    {
+     "name": "Road012A_1K-JPG_NormalGL.jpg",
+     "bytes": 1930624,
+     "sha256": "f854f72d5cdefc869cccf5b234b1142ee4fae9b6a4a75cd797ff00f358e64986"
+    },
+    {
+     "name": "Road012A_1K-JPG_Roughness.jpg",
+     "bytes": 691675,
+     "sha256": "ec0ff52e474a0df3c7c70003fdc4875e1ede9a13bc7606200215076c5b73c6dc"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Rock001",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Rock001",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Rock001&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Rock001_1K-JPG_Color.jpg",
+     "bytes": 965596,
+     "sha256": "3c4e4915ff214401ac0709c6e5f385d95439ca9692dbda2551e97f0b060aeb38"
+    },
+    {
+     "name": "Rock001_1K-JPG_Displacement.jpg",
+     "bytes": 292348,
+     "sha256": "6d82ca30250b6aa88847ae7875da57e50bf9c17aa950798c3168af9ae50ac83b"
+    },
+    {
+     "name": "Rock001_1K-JPG_NormalGL.jpg",
+     "bytes": 1145079,
+     "sha256": "8826b435cbfa9ae7c4c925d1d5777b8304922a1745c2e2386576cf028398c2ad"
+    },
+    {
+     "name": "Rock001_1K-JPG_Roughness.jpg",
+     "bytes": 902314,
+     "sha256": "30ac605ba3060ff8714be873c0411cf1f0b6e4dc0ac7c123d1a73546a01e3dc6"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Rock030",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Rock030",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Rock030&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Rock030_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 568556,
+     "sha256": "405ab1943485560bc01cd0c6c10065195adf7ef9c554f9b24914c3311751dde6"
+    },
+    {
+     "name": "Rock030_1K-JPG_Color.jpg",
+     "bytes": 1483352,
+     "sha256": "1dca8a336518ce0adca4b5cbe2ab30819c8769388f1c15278082a99f022c615a"
+    },
+    {
+     "name": "Rock030_1K-JPG_Displacement.jpg",
+     "bytes": 348477,
+     "sha256": "7739ae7883e6f7600e2a87319e7eada73fb654241909f3da24ef301a10c5665b"
+    },
+    {
+     "name": "Rock030_1K-JPG_NormalGL.jpg",
+     "bytes": 2528233,
+     "sha256": "8fd1d22eb6c7b6e4a374196c0de791f724538b8b86eb9c7a946fec1f5834cb94"
+    },
+    {
+     "name": "Rock030_1K-JPG_Roughness.jpg",
+     "bytes": 669875,
+     "sha256": "f37850f72994458994716d084683d80611528d1685264bde3071569e8ca53489"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Rubber001",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Rubber001",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Rubber001&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Rubber001_1K-JPG_Color.jpg",
+     "bytes": 1214631,
+     "sha256": "7c21fce70162c5ec96b2e4d84ab82f4091da518f282740070641c5e0cb789c47"
+    },
+    {
+     "name": "Rubber001_1K-JPG_Displacement.jpg",
+     "bytes": 755803,
+     "sha256": "36de5906e0fc0805471405dc6614102cca52c854a7b19896f604be796ab85bcf"
+    },
+    {
+     "name": "Rubber001_1K-JPG_NormalGL.jpg",
+     "bytes": 2121400,
+     "sha256": "56171151fe05d34be6009956ada271bd8a5a25684adde974b663bd3388cbd530"
+    },
+    {
+     "name": "Rubber001_1K-JPG_Roughness.jpg",
+     "bytes": 756350,
+     "sha256": "f7a278308467910906c7c2c3c5962403199a5500aaa2f609fa44c3b7513baeed"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Rust001",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Rust001",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Rust001&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Rust001_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 138360,
+     "sha256": "7d363e639eb73b0d724083694eca7cd2ea1a8984a40c994e8c5c7abbb2f42954"
+    },
+    {
+     "name": "Rust001_1K-JPG_Color.jpg",
+     "bytes": 399535,
+     "sha256": "539cabf8dd69c5c76fdde37867fffdf39944637b175b09ec8e66f1c7bf208c32"
+    },
+    {
+     "name": "Rust001_1K-JPG_Displacement.jpg",
+     "bytes": 107867,
+     "sha256": "7719a587cbabddab6088d581caf2cc420bdcbed69561cd14a50f74793df1ab78"
+    },
+    {
+     "name": "Rust001_1K-JPG_NormalGL.jpg",
+     "bytes": 432105,
+     "sha256": "042bca7f2828a73651c2c4e3f2ecc6a273de8cb9445959aaea2280bea6bc9972"
+    },
+    {
+     "name": "Rust001_1K-JPG_Opacity.jpg",
+     "bytes": 115451,
+     "sha256": "ac7a605a548e3d7ae0987b618b42566d499e81edb58cbc2665a0d8cdcb8b73ab"
+    },
+    {
+     "name": "Rust001_1K-JPG_Roughness.jpg",
+     "bytes": 119128,
+     "sha256": "a0c9f1c21c2dee12a33256099a723dd0de063dedcbda42cf7210a36d12084239"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Rust004",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Rust004",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Rust004&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Rust004_1K-JPG_Color.jpg",
+     "bytes": 1263482,
+     "sha256": "0ba114773b4be1e6e35e175425910b127b7ad17ee582c648650a2dfdb0157ee7"
+    },
+    {
+     "name": "Rust004_1K-JPG_Displacement.jpg",
+     "bytes": 651660,
+     "sha256": "ed4aecabf54b9dc465c023a09a9db5900ec7d907e95273b777399df70bc30d25"
+    },
+    {
+     "name": "Rust004_1K-JPG_Metalness.jpg",
+     "bytes": 319067,
+     "sha256": "e59be31d5483ddcdc05f174b0fe373fb9f05b0cc02f897a164bf39bd10da9117"
+    },
+    {
+     "name": "Rust004_1K-JPG_NormalGL.jpg",
+     "bytes": 1975974,
+     "sha256": "6542ef7dc19eb0d0bf98d817c7e84911a0de93e6158cf3e8144b6d4d10fece7d"
+    },
+    {
+     "name": "Rust004_1K-JPG_Roughness.jpg",
+     "bytes": 548414,
+     "sha256": "ebdd6e9c8b2de634d33c570128a42fa9d2dfca82fd9adac13a641bbc1a5129cb"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Rust007",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Rust007",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Rust007&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Rust007_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 633321,
+     "sha256": "3c305ca8b7075d742965dccc39490115806609fbb0576869df4d3e8528b2465f"
+    },
+    {
+     "name": "Rust007_1K-JPG_Color.jpg",
+     "bytes": 1262238,
+     "sha256": "d4699314a76de56dbb261820e7d47121a60a224995000b4fa8dd39646df82f7a"
+    },
+    {
+     "name": "Rust007_1K-JPG_Displacement.jpg",
+     "bytes": 641406,
+     "sha256": "780ec059698828572e89b4fe2f9c31585666cdc7d9ccd5eea4d981d2dc457182"
+    },
+    {
+     "name": "Rust007_1K-JPG_NormalGL.jpg",
+     "bytes": 1467543,
+     "sha256": "eef2469d28a652e1980f26442ae447c1e657c43a1667cf03664ba30fc09ada74"
+    },
+    {
+     "name": "Rust007_1K-JPG_Roughness.jpg",
+     "bytes": 607670,
+     "sha256": "af958a6ca1ded98869f889a6fc9acdc3a60c23ae252e9106cb1b6fd8e705b965"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Rust009",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Rust009",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Rust009&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Rust009_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 651979,
+     "sha256": "baa1e5157eafd341df13411c205536f2b4e04c86de8b9ebfa6c2e436dbf7f23e"
+    },
+    {
+     "name": "Rust009_1K-JPG_Color.jpg",
+     "bytes": 1456310,
+     "sha256": "1fbd905b7256bd4909b4eee8cb0ae230866ad7582da1806bb052ff6de8b11a73"
+    },
+    {
+     "name": "Rust009_1K-JPG_Displacement.jpg",
+     "bytes": 634327,
+     "sha256": "c289ea4bb924edbb2c36d15f2095595860afb6a677892c608874e0dd8fcc4e88"
+    },
+    {
+     "name": "Rust009_1K-JPG_NormalGL.jpg",
+     "bytes": 1442603,
+     "sha256": "81a273e04d71442668fbdb7c635e67c0d3b9baa5c69f80c82e988e147fddc73f"
+    },
+    {
+     "name": "Rust009_1K-JPG_Roughness.jpg",
+     "bytes": 610798,
+     "sha256": "5921eccf68bfa42c1b507ef7b9b5ee33e95b2637afd3425f392803c5711465d0"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Rust010",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Rust010",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Rust010&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Rust010_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 651430,
+     "sha256": "fc3aca032daf0a8f5c526bef4de5a1aab28c27dfdd781b17132aa95c6d189a94"
+    },
+    {
+     "name": "Rust010_1K-JPG_Color.jpg",
+     "bytes": 1215187,
+     "sha256": "50d44c2ecd6ce6255db05f196c5c9d816502094bdf11336257728577e93feeab"
+    },
+    {
+     "name": "Rust010_1K-JPG_Displacement.jpg",
+     "bytes": 637137,
+     "sha256": "af91462039d378c1b8f7b3aa67f817487d4cb2bd177e9ca434ccd1f1d8f637b3"
+    },
+    {
+     "name": "Rust010_1K-JPG_NormalGL.jpg",
+     "bytes": 1444766,
+     "sha256": "9b9ea53512573ddd0c797422177f516401217624c9898e0996568d3140b0f9d0"
+    },
+    {
+     "name": "Rust010_1K-JPG_Roughness.jpg",
+     "bytes": 525797,
+     "sha256": "4d327e39ea431fe7bce43e558a443e5ebce66b421e039d7f72beb5c112c352c5"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "ScatteredLeaves001",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/ScatteredLeaves001",
+   "api": "https://ambientcg.com/api/v2/full_json?id=ScatteredLeaves001&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "ScatteredLeaves001_1K-JPG_Color.jpg",
+     "bytes": 2045518,
+     "sha256": "5781bc2c8872f31d506da64d0a3eae6fa1af71e18069a25a12303047e4a858a5"
+    },
+    {
+     "name": "ScatteredLeaves001_1K-JPG_Displacement.jpg",
+     "bytes": 823158,
+     "sha256": "a40571a8ce644f8d7fed61712e42e3d928ecac5d9850ce5397e4b297239b9c30"
+    },
+    {
+     "name": "ScatteredLeaves001_1K-JPG_NormalGL.jpg",
+     "bytes": 2069052,
+     "sha256": "e4a883f316a9902b28c41ebf4a9f41a439f8ea16ef43de65faa01b6949dd1289"
+    },
+    {
+     "name": "ScatteredLeaves001_1K-JPG_Opacity.jpg",
+     "bytes": 767415,
+     "sha256": "8596bd33f35f9da788f7a81b20060ca66f65d76034d3366f1250f6240ece1c0b"
+    },
+    {
+     "name": "ScatteredLeaves001_1K-JPG_Roughness.jpg",
+     "bytes": 611698,
+     "sha256": "cf2bc332376ccfb9be8a705978cd7fa6037cc0385bff58ae7a9131a9c089ae2a"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "Snow001",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/Snow001",
+   "api": "https://ambientcg.com/api/v2/full_json?id=Snow001&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "Snow001_1K-JPG_Color.jpg",
+     "bytes": 682630,
+     "sha256": "fa0323dae7fee84773fc7d7ad4a2cacc9fd41771fdf93522d5d8ba4b0f9a796f"
+    },
+    {
+     "name": "Snow001_1K-JPG_Displacement.jpg",
+     "bytes": 342453,
+     "sha256": "9e8b1af94fdd8ad34d514a0cbd39fbcb39c8a42d80264b42674c7543d1ba5e23"
+    },
+    {
+     "name": "Snow001_1K-JPG_NormalGL.jpg",
+     "bytes": 1567150,
+     "sha256": "e32616dc4eb25a5f28324c99f2c395e6150cd4a795e9ed48dfb3380b265eb941"
+    },
+    {
+     "name": "Snow001_1K-JPG_Roughness.jpg",
+     "bytes": 705281,
+     "sha256": "fb9f2eaba6b3f851a1be8576437f7924321fa7458a1c1ddf94c13701a2428ba3"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "WoodSiding001",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/WoodSiding001",
+   "api": "https://ambientcg.com/api/v2/full_json?id=WoodSiding001&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "WoodSiding001_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 151048,
+     "sha256": "c9c0f6ca28bfe84ae7389a88b903fbc991d8024a8410fa5bafba5b90fbba96cc"
+    },
+    {
+     "name": "WoodSiding001_1K-JPG_Color.jpg",
+     "bytes": 804044,
+     "sha256": "938b3eaf2c989b3b472717a1867e4be17e4df049b203ed03baf913a5a3bd1af4"
+    },
+    {
+     "name": "WoodSiding001_1K-JPG_Displacement.jpg",
+     "bytes": 335098,
+     "sha256": "7be4f6aafd1fcbf19838be226bd3422919dfb34cf613c4873ab49bc15f06c5cc"
+    },
+    {
+     "name": "WoodSiding001_1K-JPG_Metalness.jpg",
+     "bytes": 8426,
+     "sha256": "d481545f4d70707932b9599478625fced19795822cf05bf2867c16650fd9d198"
+    },
+    {
+     "name": "WoodSiding001_1K-JPG_NormalGL.jpg",
+     "bytes": 2043111,
+     "sha256": "a794494e1b566c4ff047cd3dcc2bee6f1991db3fbbce3cbadb59733d5604e75f"
+    },
+    {
+     "name": "WoodSiding001_1K-JPG_Roughness.jpg",
+     "bytes": 431197,
+     "sha256": "83955f9450d0cbfc2c85ee613d91c4395df836f5ba2327771b8985c9a5c0bd2a"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "WoodSiding005",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/WoodSiding005",
+   "api": "https://ambientcg.com/api/v2/full_json?id=WoodSiding005&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "WoodSiding005_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 104123,
+     "sha256": "fecb20e86d818fc907476f85cf30b058b8a0c7389214a4f7efd602d3ae0e7273"
+    },
+    {
+     "name": "WoodSiding005_1K-JPG_Color.jpg",
+     "bytes": 869023,
+     "sha256": "015b50587c65e388c27a16807e6edf4d723c6d78676acb80868eba34154494c9"
+    },
+    {
+     "name": "WoodSiding005_1K-JPG_Displacement.jpg",
+     "bytes": 290263,
+     "sha256": "18d4c99ef173bd201573f8549da335e3a3b22606280b9c24f4b65f6470c5a7b8"
+    },
+    {
+     "name": "WoodSiding005_1K-JPG_NormalGL.jpg",
+     "bytes": 1758235,
+     "sha256": "14d274c9f2e021c3f9e228e42466aaac026ba60d6cd8bed2d7f347f0cb8cbcc9"
+    },
+    {
+     "name": "WoodSiding005_1K-JPG_Roughness.jpg",
+     "bytes": 427298,
+     "sha256": "021b2bd667e4ba5217f9d12aeb4861208316f43d81af8ef3998fff165d4e66cc"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "WoodSiding008",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/WoodSiding008",
+   "api": "https://ambientcg.com/api/v2/full_json?id=WoodSiding008&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "WoodSiding008_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 128919,
+     "sha256": "e0d2a3d52cd2064244c0cfaf0c2fe02ee961710ef18d3aebb78c71736d8c3700"
+    },
+    {
+     "name": "WoodSiding008_1K-JPG_Color.jpg",
+     "bytes": 768735,
+     "sha256": "f1c21920bec1104bfd93aa30858d5a3cea8e67147741403790f1ef69a88bde66"
+    },
+    {
+     "name": "WoodSiding008_1K-JPG_Displacement.jpg",
+     "bytes": 336126,
+     "sha256": "cb072806645c4ee9335149967615df60c659892189137a3b9cba50502fa0b120"
+    },
+    {
+     "name": "WoodSiding008_1K-JPG_Metalness.jpg",
+     "bytes": 8725,
+     "sha256": "646e926af1ecd430908da936dc919c0f1b21c6f7ed566fd781e3f6d8737e9991"
+    },
+    {
+     "name": "WoodSiding008_1K-JPG_NormalGL.jpg",
+     "bytes": 1902978,
+     "sha256": "8ce1c7ef8cf8e7c6f8b1c5621b668f957f389e053b6bf6a94b5f315d0125e44d"
+    },
+    {
+     "name": "WoodSiding008_1K-JPG_Roughness.jpg",
+     "bytes": 456873,
+     "sha256": "04ea168420ff533b7be6cb69d13a3c2bb350472c75e6a555e7623cf2e38be30b"
+    }
+   ]
+  },
+  {
+   "provider": "ambientcg",
+   "id": "WoodSiding009",
+   "licence": "CC0-1.0",
+   "page": "https://ambientcg.com/a/WoodSiding009",
+   "api": "https://ambientcg.com/api/v2/full_json?id=WoodSiding009&include=downloadData",
+   "resolution": "1K",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "WoodSiding009_1K-JPG_AmbientOcclusion.jpg",
+     "bytes": 131903,
+     "sha256": "1e8a181bad707198385d57f1cc18b1446fb4fa7c7fae6e468fe50c3c5fedbc21"
+    },
+    {
+     "name": "WoodSiding009_1K-JPG_Color.jpg",
+     "bytes": 744688,
+     "sha256": "b5388a2a62561bbaff10a13ec874c92e18db94f024b15f8101e7f38a4d174b41"
+    },
+    {
+     "name": "WoodSiding009_1K-JPG_Displacement.jpg",
+     "bytes": 101375,
+     "sha256": "b5f5ba54164e91571c2b932eed3cb31448a3945a6777448ac88e201aeb7330a9"
+    },
+    {
+     "name": "WoodSiding009_1K-JPG_Metalness.jpg",
+     "bytes": 5900,
+     "sha256": "320651a25943942b0a0694b9f0e5e634194aa66d9a632951da1a07849763e3de"
+    },
+    {
+     "name": "WoodSiding009_1K-JPG_NormalGL.jpg",
+     "bytes": 795284,
+     "sha256": "8c575efe3322da3d3d513799c02a1f22925c8f163cfebb0d569fecaf0f293ea0"
+    },
+    {
+     "name": "WoodSiding009_1K-JPG_Roughness.jpg",
+     "bytes": 245546,
+     "sha256": "f51f67f32789d564a50ddb8eb8cefc27c21f77c0a5bb78199bb32e55edf715f2"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "asphalt_01",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/asphalt_01",
+   "api": "https://api.polyhaven.com/files/asphalt_01",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "asphalt_01_diff_1k.jpg",
+     "bytes": 739513,
+     "sha256": "99b6f6bdfbd09279f3f550ac9593336df541aa2319537566eeb3e737d8512010",
+     "md5": "43c88946c38109d77a24456686a376f9"
+    },
+    {
+     "name": "asphalt_01_nor_gl_1k.jpg",
+     "bytes": 1237059,
+     "sha256": "b745fd20cfb775ae907786ff0ffe200cedf73f3a6ef4e60c637b85b08e0a4f9a",
+     "md5": "ff3e4a0fc157cfa014fbcac68e662c38"
+    },
+    {
+     "name": "asphalt_01_rough_1k.jpg",
+     "bytes": 344964,
+     "sha256": "147891957807bb03cc565c9daa8a16a4af7713449a0f475c638f78f833ad0646",
+     "md5": "92ffad35bc543f59ffd9860c53a98214"
+    },
+    {
+     "name": "asphalt_01_ao_1k.jpg",
+     "bytes": 1105060,
+     "sha256": "b151d385dd3c6cfe2f6a53caec2a3e7547ad48d59f84a52c1b7cd07b112d506c",
+     "md5": "5c403ad6194cb4ab620b8b4dc1b55f2b"
+    },
+    {
+     "name": "asphalt_01_disp_1k.jpg",
+     "bytes": 472536,
+     "sha256": "792c1c042a01a70acc55e98c641ce05184613f4d37049db660fbb0f189966da9",
+     "md5": "8a1ced950be75f6c278a078cea4b7034"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "asphalt_02",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/asphalt_02",
+   "api": "https://api.polyhaven.com/files/asphalt_02",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "asphalt_02_diff_1k.jpg",
+     "bytes": 731707,
+     "sha256": "1aa5ce99f58a625c71d48cfc3e68b65ca85ccb00f39e045c0a928608a0ea25ed",
+     "md5": "fa19772d4817754c3efab708c651f5a8"
+    },
+    {
+     "name": "asphalt_02_nor_gl_1k.jpg",
+     "bytes": 1240122,
+     "sha256": "42a1c381b53204e83a982db2864479a30bc127bbdeebb1006f8ee51bff099df3",
+     "md5": "338da8de636ea36133170578cac82e8e"
+    },
+    {
+     "name": "asphalt_02_rough_1k.jpg",
+     "bytes": 544032,
+     "sha256": "70ba3edc65525eb4dc366cf010ca7ae0bd34e0251ff0225c2dad627a873d0712",
+     "md5": "ec80a2929797c1b3ffc121c4f665585a"
+    },
+    {
+     "name": "asphalt_02_ao_1k.jpg",
+     "bytes": 533336,
+     "sha256": "c7397b4187c53203592c68d1d52ce92cc42981c2154b15b9a685f2b5205a260d",
+     "md5": "db52e3eb4895bbf347246fe8d2d0ebe7"
+    },
+    {
+     "name": "asphalt_02_disp_1k.jpg",
+     "bytes": 354943,
+     "sha256": "9e651a0fdb6f9749e9cd7a85b0f470b76c4b1a96837bd7ff30fb5f6bea92d3f1",
+     "md5": "2699b93c9eacfcf2e10582bccf849287"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "asphalt_03",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/asphalt_03",
+   "api": "https://api.polyhaven.com/files/asphalt_03",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "asphalt_03_diff_1k.jpg",
+     "bytes": 788840,
+     "sha256": "95ad02e2631c41cf9fdd6a37596cf75adb4fb8a8b6880567cc78ed1c41dc5681",
+     "md5": "1dba74b167b3d8460717776b22ca42c5"
+    },
+    {
+     "name": "asphalt_03_nor_gl_1k.jpg",
+     "bytes": 974676,
+     "sha256": "978de8349ce2e9989325099a6fd1f5ea6b2826528e1264606a5c51296b1e2888",
+     "md5": "e24cfa2b2c30c16374424eecbebfc201"
+    },
+    {
+     "name": "asphalt_03_rough_1k.jpg",
+     "bytes": 590105,
+     "sha256": "069b6ea342aaad04fd1582f59c16fbbe5c7a6f0f3a87bc9d57648ed53336fb3a",
+     "md5": "475b1ae5bce5abb88a73b14abc5eab5d"
+    },
+    {
+     "name": "asphalt_03_ao_1k.jpg",
+     "bytes": 1064778,
+     "sha256": "b2b71533d93ab134b6ff24418806079bc2d0f03ec29e619bdef91bba9ab41a1b",
+     "md5": "42c7a6189e3416d175cb2e18e055b994"
+    },
+    {
+     "name": "asphalt_03_disp_1k.jpg",
+     "bytes": 347933,
+     "sha256": "eb9e2c8f453d72e1d00dddf9ad11cf194834bfe48b46ad6acda9da7a6556f698",
+     "md5": "d43c8940fd1dbe2790fc4fc2442fbb25"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "asphalt_04",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/asphalt_04",
+   "api": "https://api.polyhaven.com/files/asphalt_04",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "asphalt_04_diff_1k.jpg",
+     "bytes": 880083,
+     "sha256": "837a78bb1e94864c221f847c85480484e953a9ee958772481dd2c501e18def2e",
+     "md5": "729a3299145b25982a48f2f9e05e7f21"
+    },
+    {
+     "name": "asphalt_04_nor_gl_1k.jpg",
+     "bytes": 986045,
+     "sha256": "18b91c2a6d83a8fbaa8d7fe84e80a66bd6451e4ec2774a09bf4429498c8f3912",
+     "md5": "a139f278feb78b7ac3136adbe8fe1b43"
+    },
+    {
+     "name": "asphalt_04_rough_1k.jpg",
+     "bytes": 483458,
+     "sha256": "0e91a8117a8ec8c89e210dcd680186e66058b92028e89a858cc2fbde4bbfe6da",
+     "md5": "a5db0aefcaf7fb3c96b275dba63f0f4e"
+    },
+    {
+     "name": "asphalt_04_ao_1k.jpg",
+     "bytes": 503650,
+     "sha256": "ee3c100ee9f8eb60c9e9a48ca6be9c828662978e733ece01a7cb87d53f2fba42",
+     "md5": "2aac8e91dd80966935cef6a86015c974"
+    },
+    {
+     "name": "asphalt_04_disp_1k.jpg",
+     "bytes": 507530,
+     "sha256": "e66308d69d3e32275c7d37f45ebfc672482617306327af8b43c9f90131a299d0",
+     "md5": "4c45002bd35e23db2038c9a1efc807cc"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "asphalt_05",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/asphalt_05",
+   "api": "https://api.polyhaven.com/files/asphalt_05",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "asphalt_05_diff_1k.jpg",
+     "bytes": 920920,
+     "sha256": "70a7dbe208f8872f6f38ae2e336823fe368688b2f63142584ef7805a3f29960c",
+     "md5": "063c41ec9ae12ba3e684d41971bd9476"
+    },
+    {
+     "name": "asphalt_05_nor_gl_1k.jpg",
+     "bytes": 1359609,
+     "sha256": "88c0b046630b483b722974e7482e41cf70f1f33f50e6fb9d01a4043aff85357d",
+     "md5": "ea0a4da5691a59b39e8178df4df0b8c8"
+    },
+    {
+     "name": "asphalt_05_rough_1k.jpg",
+     "bytes": 712229,
+     "sha256": "ad857a6328056db64bec91bcb8690f5cba17a55dadc93b22fcdedd3775cab14a",
+     "md5": "9bbebc5fdd0e61c6edb933ad0d856464"
+    },
+    {
+     "name": "asphalt_05_ao_1k.jpg",
+     "bytes": 901605,
+     "sha256": "bec4c534b15f52e1fac5a3d3512a7c0c4149d660c83185fad39ed6d12cff8b35",
+     "md5": "f3062db1576845edc047449d04bb0c36"
+    },
+    {
+     "name": "asphalt_05_disp_1k.jpg",
+     "bytes": 685150,
+     "sha256": "906be1986cedb8ec14c3a4f3aca938445abca187688448ed3e0d718cad22a9e4",
+     "md5": "3c4b0b7a1f7dd20efdd240072456d913"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "asphalt_06",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/asphalt_06",
+   "api": "https://api.polyhaven.com/files/asphalt_06",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "asphalt_06_diff_1k.jpg",
+     "bytes": 789488,
+     "sha256": "eb513e6d769aa1b43850826b6eb75a4f361b80ce7694153beacc0ea1a0399c26",
+     "md5": "3d92683ec4481c35a43b4034f8363bc3"
+    },
+    {
+     "name": "asphalt_06_nor_gl_1k.jpg",
+     "bytes": 829479,
+     "sha256": "89fe919f479481becb32d011b5636892c030571d7f0964cc65ef5d21f563b800",
+     "md5": "a699e3d31f0bf5f03ea7e635e2d59ca2"
+    },
+    {
+     "name": "asphalt_06_rough_1k.jpg",
+     "bytes": 323473,
+     "sha256": "d08364cdb6c14e7cd0d0e8520ec91133c60994d6f9f3409b45280b80c219377b",
+     "md5": "a5c0f46884c262df92580e50c646e832"
+    },
+    {
+     "name": "asphalt_06_ao_1k.jpg",
+     "bytes": 500422,
+     "sha256": "6223bb743eede3e72ce8238d6dc0b9ca46027f3b839eacfd7bc5216c54c8c864",
+     "md5": "16dd891f56e773befea19f31e4728121"
+    },
+    {
+     "name": "asphalt_06_disp_1k.jpg",
+     "bytes": 396899,
+     "sha256": "58bae4fbb91d597271e6544eeb11a93d13dfd1bd0b2e83d99a7d51ad3df1ca36",
+     "md5": "8c4b36bc3ccefe0ad7c5ac964709da6f"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "asphalt_07",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/asphalt_07",
+   "api": "https://api.polyhaven.com/files/asphalt_07",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "asphalt_07_diff_1k.jpg",
+     "bytes": 912821,
+     "sha256": "ac1dd04834e969f76c63773fd3ce7fba75727e36abd4bddb2fbeb06098e0f810",
+     "md5": "b9b53264d0cbb34746baead9aa626028"
+    },
+    {
+     "name": "asphalt_07_nor_gl_1k.jpg",
+     "bytes": 1161422,
+     "sha256": "63543f5c0cee136adfb748622227a11ce53d4de0bf65eb23098a0711de353893",
+     "md5": "b0492541bca15767018ed1cc23d102b4"
+    },
+    {
+     "name": "asphalt_07_rough_1k.jpg",
+     "bytes": 310740,
+     "sha256": "6030181a0b84cd405e88b1ae6d9e69b3fbc88c608633d79f5dd2000b9c55b6cc",
+     "md5": "248dbcce6a0ded702e7dc9195dcc2a9f"
+    },
+    {
+     "name": "asphalt_07_ao_1k.jpg",
+     "bytes": 681562,
+     "sha256": "e3e1f07cd3a19114c57da413a6ba96e9434fef20e0ed2dae0962789a2c4428cf",
+     "md5": "918a99acfe10c85a607105d926cf8747"
+    },
+    {
+     "name": "asphalt_07_disp_1k.jpg",
+     "bytes": 718944,
+     "sha256": "7f83d44b967b42f9509a7a55925bf583b1f37aae2409aac422dba304979ac5c6",
+     "md5": "78bfe3399c10e5ff1ac6aa1cf66b3d09"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "bark_brown_01",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/bark_brown_01",
+   "api": "https://api.polyhaven.com/files/bark_brown_01",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "bark_brown_01_diff_1k.jpg",
+     "bytes": 729893,
+     "sha256": "4213441aebcb72b9911f5a860e9ce74a61a8f6ce3b9c23d1f204173e7e7f6066",
+     "md5": "b6d5dcde10b7cd1b36d70cd33a34724a"
+    },
+    {
+     "name": "bark_brown_01_nor_gl_1k.jpg",
+     "bytes": 1226534,
+     "sha256": "9d1537b3429579436a62890bb7c5050a0172a15ce768787eacde81c5ccefc9cc",
+     "md5": "8ae9907be7ce562c11aab619615d30d4"
+    },
+    {
+     "name": "bark_brown_01_rough_1k.jpg",
+     "bytes": 201307,
+     "sha256": "4e7f62508cf77faebfeee15ffb571ff02c45c18d5174aa19fcb8b98506359c5c",
+     "md5": "b7a1aa42ecf0b30aba7f587769d13910"
+    },
+    {
+     "name": "bark_brown_01_ao_1k.jpg",
+     "bytes": 536964,
+     "sha256": "665069474c3a28d170bbdaf508a8e88c5bfa3fe3823716280038ad2d0c81a198",
+     "md5": "71b89b5ff3947eec31970e6f137dd986"
+    },
+    {
+     "name": "bark_brown_01_disp_1k.jpg",
+     "bytes": 187629,
+     "sha256": "66b0de8760ee008e8aee76046ef15c409fafa2ce63e1c1f28319dd82ba903b7a",
+     "md5": "464b1273ff1a48320392dcaf13f69397"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "bark_platanus",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/bark_platanus",
+   "api": "https://api.polyhaven.com/files/bark_platanus",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "bark_platanus_diff_1k.jpg",
+     "bytes": 906704,
+     "sha256": "4e302eeb6a66d50880484a08bd2c6e43974eb1636397d94d9c8bc54d508c2c1b",
+     "md5": "2824272c2b693b7784bc2515d0728a8a"
+    },
+    {
+     "name": "bark_platanus_nor_gl_1k.jpg",
+     "bytes": 1290168,
+     "sha256": "af36a887dc9cac3ea70902bc6e26b1d3f2608f39f96880f6e7766d93fefe43f5",
+     "md5": "850c131308d165e0ed3daa617a9a057f"
+    },
+    {
+     "name": "bark_platanus_rough_1k.jpg",
+     "bytes": 382604,
+     "sha256": "778135a767d90cdcdc486d4351956652c41645b8fd205ee86d73bfd7134bd1de",
+     "md5": "9354f1dd3df3b8b8bf4439307496841c"
+    },
+    {
+     "name": "bark_platanus_ao_1k.jpg",
+     "bytes": 680232,
+     "sha256": "636a056953cfb036a6710f47e7f15fa18ec20caa01e867eb9820b96907f3af22",
+     "md5": "b6fa93d104d4f3499b7853673a52ae4e"
+    },
+    {
+     "name": "bark_platanus_disp_1k.jpg",
+     "bytes": 173024,
+     "sha256": "b6fa2f18a1dd977a2baa5b65ddefeb023564325a5dfe57621c6f840d037b5682",
+     "md5": "b7bf4ec7bc2752c91c90ba2b54159075"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "box_profile_metal_sheet",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/box_profile_metal_sheet",
+   "api": "https://api.polyhaven.com/files/box_profile_metal_sheet",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "box_profile_metal_sheet_diff_1k.jpg",
+     "bytes": 346711,
+     "sha256": "c2c3643bb2e07554f805f56525ec2ffbc23117be95e324af46ac98f56fa7961f",
+     "md5": "478efb2f3594434ac12eeaad9096cf67"
+    },
+    {
+     "name": "box_profile_metal_sheet_nor_gl_1k.jpg",
+     "bytes": 550993,
+     "sha256": "9cc5ca3135164dbc4eef21cf12ea488b02ce7ec252dc2b803be14eb7c3719fcb",
+     "md5": "ac870b33c1f09ae1b95b550a07a30f10"
+    },
+    {
+     "name": "box_profile_metal_sheet_rough_1k.jpg",
+     "bytes": 598232,
+     "sha256": "bdff53193514473fee81bcab6ef75dd0a4c8ff392ae9de8d603050bb2ac4a8f0",
+     "md5": "2d7f6e3c74c72c472915b3b60cc800cd"
+    },
+    {
+     "name": "box_profile_metal_sheet_ao_1k.jpg",
+     "bytes": 297072,
+     "sha256": "e8e8e354a9978721acc7edd6d1e958a6cbb7f5a3d6bfcf1a7b93726eed128ed9",
+     "md5": "5234c3cbf7aa16cba4677690670c1cb7"
+    },
+    {
+     "name": "box_profile_metal_sheet_disp_1k.jpg",
+     "bytes": 184379,
+     "sha256": "4c83e12ff759565671975faa171a3425f9fe11ec9890cac710599c65985f0fc9",
+     "md5": "c2acc6b9eae211cccd5a1916c52efb8f"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "brick_wall_003",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/brick_wall_003",
+   "api": "https://api.polyhaven.com/files/brick_wall_003",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "brick_wall_003_diffuse_1k.jpg",
+     "bytes": 665706,
+     "sha256": "cb691df78201bd292c1004a796b76ef8ee9895548fb545a4a4d6d77903eeec01",
+     "md5": "f917c7eaf958f2805185103adf1f7abb"
+    },
+    {
+     "name": "brick_wall_003_nor_gl_1k.jpg",
+     "bytes": 1242175,
+     "sha256": "9bca29b5277b4d5be16ed2198ab705f2d754dfba509e9aec567ab4d2ed8a0981",
+     "md5": "4ed30d8ad2ec3587568f38c41ad5c95d"
+    },
+    {
+     "name": "brick_wall_003_rough_1k.jpg",
+     "bytes": 345775,
+     "sha256": "7fc63700443845bd6065bc47aa79e6782ba555870c23c0e6426638ac15133752",
+     "md5": "e7bfb3569d72a25da398223fa743a7f7"
+    },
+    {
+     "name": "brick_wall_003_ao_1k.jpg",
+     "bytes": 425057,
+     "sha256": "09a36f257b77fef549d3ca6702204d9c705f837aafdd69af964ee59b562aa93f",
+     "md5": "90a0314e49f7d622eaf82859be918a36"
+    },
+    {
+     "name": "brick_wall_003_displacement_1k.jpg",
+     "bytes": 272931,
+     "sha256": "eb99241fbe560473f14c8601ced1a8ee8dd6077b4999d5374f034f4b37ecfc97",
+     "md5": "fc039ef9b7b70807a498f3c4a21810ac"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "brick_wall_005",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/brick_wall_005",
+   "api": "https://api.polyhaven.com/files/brick_wall_005",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "brick_wall_005_diff_1k.jpg",
+     "bytes": 920325,
+     "sha256": "415017e21a9efc3ed5ab2a43a1c58855fadac8d4181c4bb84e4366a1cc0b687e",
+     "md5": "f5b727170f1e91eeb617ad363792fe62"
+    },
+    {
+     "name": "brick_wall_005_nor_gl_1k.jpg",
+     "bytes": 1094594,
+     "sha256": "d285084974c83cceae6ca4bc02e19fa96097c6eb1308480e0ae8bc7c947e3d29",
+     "md5": "d15c4dc7d4f4e9f3c8959175b1d261a3"
+    },
+    {
+     "name": "brick_wall_005_rough_1k.jpg",
+     "bytes": 366199,
+     "sha256": "913f48389c66301ecc0a4fe678495583000e9aae4a7a69ff664f141e425e504c",
+     "md5": "b771e3138006f84069614367e4b2cc60"
+    },
+    {
+     "name": "brick_wall_005_ao_1k.jpg",
+     "bytes": 726887,
+     "sha256": "078c7fdbfcba4e561be5f15e940a36894d4588bef352ff079bb2c2db243990d3",
+     "md5": "2f8ead584a42cf2d673c60abcbf4bc43"
+    },
+    {
+     "name": "brick_wall_005_disp_1k.jpg",
+     "bytes": 315878,
+     "sha256": "9a8106b76cca8334038c55599730b0fc16adcf71f2cf1405b4d44134f6ba5d69",
+     "md5": "c2cb28c63ef1230033a59d7f00947eeb"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "brown_mud_dry",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/brown_mud_dry",
+   "api": "https://api.polyhaven.com/files/brown_mud_dry",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "brown_mud_dry_diff_1k.jpg",
+     "bytes": 920456,
+     "sha256": "a56281b644de614787340f3db45e28d2f72ec32fc19a442f99002bae0ab11398",
+     "md5": "0c0ad82fec60f091690c69c23657cb74"
+    },
+    {
+     "name": "brown_mud_dry_nor_gl_1k.jpg",
+     "bytes": 1539092,
+     "sha256": "4dd82ecb3e810d4de49d34c7d6cc30152129434a58b3bd786bc9952bc8874877",
+     "md5": "a842517bea5187ccbceb69fd26629d1e"
+    },
+    {
+     "name": "brown_mud_dry_rough_1k.jpg",
+     "bytes": 390385,
+     "sha256": "31fb99629f533924b1150a7dac8d9432de85450bb45cda5033e3eb723f8dda04",
+     "md5": "4e047a601af768eded6468faab4ec615"
+    },
+    {
+     "name": "brown_mud_dry_ao_1k.jpg",
+     "bytes": 568420,
+     "sha256": "c212423e0a5fda2c1ed514e142a8b3cae0195f5a37096c549c8ff0ed6a875f9e",
+     "md5": "15477b81d45844415e6484f1bfb7bea3"
+    },
+    {
+     "name": "brown_mud_dry_disp_1k.jpg",
+     "bytes": 244249,
+     "sha256": "b903d2b713606b6b5cb5c21628f40399f2be58b4a63ee7b87896138c7a486465",
+     "md5": "df23614707acdfece0d89aa7299e1fa3"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "brown_mud_leaves_01",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/brown_mud_leaves_01",
+   "api": "https://api.polyhaven.com/files/brown_mud_leaves_01",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "brown_mud_leaves_01_diff_1k.jpg",
+     "bytes": 1206953,
+     "sha256": "c598c555f13cd5328409fd5e2a45496a26e319e52299e3959042f1449c2f1b06",
+     "md5": "5340848384f9bb19bfa6e7ac459683d7"
+    },
+    {
+     "name": "brown_mud_leaves_01_nor_gl_1k.jpg",
+     "bytes": 1486072,
+     "sha256": "8dd5166ddcc293cefd331d491ce6b9162bc9202ddd999ac1e4141697560d38e0",
+     "md5": "3698df51ef8262ddf2248ffca1e73196"
+    },
+    {
+     "name": "brown_mud_leaves_01_rough_1k.jpg",
+     "bytes": 644332,
+     "sha256": "9f84b7e7b5fdd2ff9798645fdec243b994fced05e543692761994b793211b5d0",
+     "md5": "3896f151d1b1de421a61c3c5d9a742b0"
+    },
+    {
+     "name": "brown_mud_leaves_01_ao_1k.jpg",
+     "bytes": 1031682,
+     "sha256": "313206ae1529264d21085a0017e054010f2e37e89a7bb14296c95bbf8d760cb8",
+     "md5": "f9195054f2368febc0358bfabaf12148"
+    },
+    {
+     "name": "brown_mud_leaves_01_disp_1k.jpg",
+     "bytes": 582098,
+     "sha256": "8b0974a73980650d4c365734b823ecb37853511c7f0a7a39e10f4809bdcca888",
+     "md5": "ce1ebb8969b0c705fc997f8a62707160"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "coast_sand_01",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/coast_sand_01",
+   "api": "https://api.polyhaven.com/files/coast_sand_01",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "coast_sand_01_diff_1k.jpg",
+     "bytes": 960614,
+     "sha256": "58af2e40100f7f405703a86d593af64379f822c4786850def23ecfc921450d54",
+     "md5": "a1e243fc8635806381505c7dc44b192a"
+    },
+    {
+     "name": "coast_sand_01_nor_gl_1k.jpg",
+     "bytes": 1146826,
+     "sha256": "fe4d045aec99e71e80f682fcf0ad958d2dff1fe614b73178b304d1bac047b54a",
+     "md5": "38bbe6863249a3d20d8417c9db207780"
+    },
+    {
+     "name": "coast_sand_01_rough_1k.jpg",
+     "bytes": 383892,
+     "sha256": "cbc3e0bf2214e04318a643c9dc81f50f33cc5f7b935a20016c5d9efd9a6d1696",
+     "md5": "978aca9e374cf988095392a91d3a4f71"
+    },
+    {
+     "name": "coast_sand_01_ao_1k.jpg",
+     "bytes": 701579,
+     "sha256": "8876cf6f88179996efaaf3bda9a072b8c571530ee5797e850c7a730448c588c6",
+     "md5": "2c8b0a9e304e316e2b2b31c0d88bff41"
+    },
+    {
+     "name": "coast_sand_01_disp_1k.jpg",
+     "bytes": 325269,
+     "sha256": "e7f08f61db1de5b3efa8b8856544f69e66a69cdfa94c535d3e5759d23effec71",
+     "md5": "45b7e36dd5eda2159d5512758ea3dc3f"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "concrete",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/concrete",
+   "api": "https://api.polyhaven.com/files/concrete",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "concrete_diff_1k.jpg",
+     "bytes": 543902,
+     "sha256": "046c0e2aebe31e6043a6bc074e779f6a345f1d823d0ca1c69446c5cabadefa8a",
+     "md5": "795b1fbb460fb38d29c5859ff2c4b5d4"
+    },
+    {
+     "name": "concrete_nor_gl_1k.jpg",
+     "bytes": 114447,
+     "sha256": "298a0e93040c9d76d239a894bdf28a9787755ea5f22baa068ffa8075369ee428",
+     "md5": "17d4bd534e153db3ff469fdfc4484355"
+    },
+    {
+     "name": "concrete_rough_1k.jpg",
+     "bytes": 215714,
+     "sha256": "0dc74e17295160cf2fc214bf22a57fddc68f261e2cbacebb706f5b3fa5d07458",
+     "md5": "2e491629157a6d2a2c915d2b2753798c"
+    },
+    {
+     "name": "concrete_ao_1k.jpg",
+     "bytes": 366969,
+     "sha256": "706baac78f828c7c364d58fcf8bfddb6e4aca027628d2d5e2181fcbd44617e65",
+     "md5": "e12f8a96fa1fea02440399f7bf79f068"
+    },
+    {
+     "name": "concrete_disp_1k.jpg",
+     "bytes": 168855,
+     "sha256": "cccc9ad8903582354ad5fe158de8f561c828322c39bf725147673dd83d320267",
+     "md5": "347ec4b619628c857fd698ecfdf3d009"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "concrete_moss",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/concrete_moss",
+   "api": "https://api.polyhaven.com/files/concrete_moss",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "concrete_moss_diff_1k.jpg",
+     "bytes": 697265,
+     "sha256": "7a3f88bcdf20c2b6b1851549594611c0c24677d4f42c669a21d4367b8f5aeacc",
+     "md5": "7a867685b1d14b65020884573ae43dc4"
+    },
+    {
+     "name": "concrete_moss_nor_gl_1k.jpg",
+     "bytes": 898376,
+     "sha256": "ead99715fadfd3b1b037b6219a9ed97342701732bffee5b05084da4c99b7467b",
+     "md5": "591790eb179354959efb03c33c6fc231"
+    },
+    {
+     "name": "concrete_moss_rough_1k.jpg",
+     "bytes": 320901,
+     "sha256": "ca41216de508cf2afd619e2e617bbb620082b22f20e75dd80c6c415ce1e6d95c",
+     "md5": "722b21ece04935905b94aa1fbc245bed"
+    },
+    {
+     "name": "concrete_moss_ao_1k.jpg",
+     "bytes": 204479,
+     "sha256": "333dae284718001829c2ac46b2e83e6fba21c3d929fffcf7a43866776961337f",
+     "md5": "eeb7ddd04d576899ed9066940d30f374"
+    },
+    {
+     "name": "concrete_moss_disp_1k.jpg",
+     "bytes": 207502,
+     "sha256": "0676f634863ffcf905c10043ff9499de4985e9b9f097ad7e22de0c604e1881ce",
+     "md5": "3a6e95f72b0deebd5a69524a04491c7a"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "concrete_pavement",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/concrete_pavement",
+   "api": "https://api.polyhaven.com/files/concrete_pavement",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "concrete_pavement_diff_1k.jpg",
+     "bytes": 926197,
+     "sha256": "70d3ff969a7421c7ae057b5d16386d11f5e59c6740db643352e1039413f419c4",
+     "md5": "b7a0d071a3406d55a1c3e9a73a06df03"
+    },
+    {
+     "name": "concrete_pavement_nor_gl_1k.jpg",
+     "bytes": 1184345,
+     "sha256": "a5009e409ff0f7b2d19e1316fe5e2b2b4f28e4a6b79990a664be69d4e8a0e690",
+     "md5": "025a1d4e910cf3e5b3d63ada43a791d8"
+    },
+    {
+     "name": "concrete_pavement_rough_1k.jpg",
+     "bytes": 475799,
+     "sha256": "99f81099af07b009134b6a81bf0f95ab16da09c57156cc2ed534975664a68533",
+     "md5": "e5a0fc9831bad12c7b3779179aa706f7"
+    },
+    {
+     "name": "concrete_pavement_ao_1k.jpg",
+     "bytes": 866967,
+     "sha256": "e8f529efda5559c428984880e265ec7e7711aa6de89f27a6b1d5ea2d44e446b8",
+     "md5": "1c65e0b268fbdef5c4c13e080d15702f"
+    },
+    {
+     "name": "concrete_pavement_disp_1k.jpg",
+     "bytes": 722309,
+     "sha256": "54880580502392f9538f5827ba3a481c1946560485486b2151afa8176cf03017",
+     "md5": "f8c4051614ba00adac89cc0f44381b80"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "concrete_pavement_02",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/concrete_pavement_02",
+   "api": "https://api.polyhaven.com/files/concrete_pavement_02",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "concrete_pavement_02_diff_1k.jpg",
+     "bytes": 1052909,
+     "sha256": "e129ee6b59b6ed7f65b4c4c5ba9eb583d13d040ec26bef5d5d4e0080fe342e7a",
+     "md5": "bdee8d4deebb78609414453a5fb299e2"
+    },
+    {
+     "name": "concrete_pavement_02_nor_gl_1k.jpg",
+     "bytes": 1212387,
+     "sha256": "26c09320b3373da7f55edb8165562f16d36c07161c9c715787a09daf5910450c",
+     "md5": "2c8ea332b4274e8728c5aa0ecf467d26"
+    },
+    {
+     "name": "concrete_pavement_02_rough_1k.jpg",
+     "bytes": 541803,
+     "sha256": "966ee3d1a6d343e5e72d5536fde7c04ecd32e6e95efc879a102effc527f5b679",
+     "md5": "13784e8a94bc8c6d4c34e908df7646b3"
+    },
+    {
+     "name": "concrete_pavement_02_ao_1k.jpg",
+     "bytes": 684440,
+     "sha256": "f648ea5b7421698fdc51404acfc3142aa8da82b24232cf3814a5c4e42c0d1bd4",
+     "md5": "a6a002fd1b11d35a8ed87ccc34503fd3"
+    },
+    {
+     "name": "concrete_pavement_02_disp_1k.jpg",
+     "bytes": 561841,
+     "sha256": "c5be9e78416917c5a589d5ae78be3971243e26fe1ba55eebb5589a43b0c702dd",
+     "md5": "6d732560a19b35f1eb4cf7126e16eb63"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "concrete_pavers",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/concrete_pavers",
+   "api": "https://api.polyhaven.com/files/concrete_pavers",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "concrete_pavers_diff_1k.jpg",
+     "bytes": 757968,
+     "sha256": "eea1fb8b498154754f4961ce0792092ef56cadc3d210becbb0dc3bf6c96c261d",
+     "md5": "377ad5aeb4c4abd79ce32f92dc8ddccd"
+    },
+    {
+     "name": "concrete_pavers_nor_gl_1k.jpg",
+     "bytes": 918300,
+     "sha256": "761c8332b4b53ab06931adf83f5f8f4fa5b7559a1a8267bc7ef865f890b17894",
+     "md5": "9288d26d449427bc468a13203a67ff73"
+    },
+    {
+     "name": "concrete_pavers_rough_1k.jpg",
+     "bytes": 324326,
+     "sha256": "27fb26837b95523b4ff8d663745466005ac6ae9797e6f5ced1192eaebf6c1469",
+     "md5": "8350471ae879e2909850ebf64ed5812c"
+    },
+    {
+     "name": "concrete_pavers_ao_1k.jpg",
+     "bytes": 744539,
+     "sha256": "ac8532b06220e331667048aebc7787e504660695f62fd399db276b0419a89195",
+     "md5": "f9f59b6988a1636c89a6da95b31f2e2c"
+    },
+    {
+     "name": "concrete_pavers_disp_1k.jpg",
+     "bytes": 407797,
+     "sha256": "130de3a4110f1cd7ec71c54ca6c71ccceaab3524e377bba2bb0e8c6f093eefa5",
+     "md5": "5f624810d2fcd8c51e890f8137a718cf"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "corrugated_iron",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/corrugated_iron",
+   "api": "https://api.polyhaven.com/files/corrugated_iron",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "corrugated_iron_diff_1k.jpg",
+     "bytes": 719557,
+     "sha256": "7f3649dd0d056a55a910146f09b1d5298370696a90f511a255fb4c5715bb4b58",
+     "md5": "fabb629c5ad6f427e6862bb4043564bd"
+    },
+    {
+     "name": "corrugated_iron_nor_gl_1k.jpg",
+     "bytes": 755185,
+     "sha256": "e98b839ae681ba929eb80f07348c70d0731b48239abe69268effab18420cd271",
+     "md5": "02249d61a2b1839552938f35a20d075a"
+    },
+    {
+     "name": "corrugated_iron_rough_1k.jpg",
+     "bytes": 455677,
+     "sha256": "1addcfc0210fc101f9f12c8e4dbd7a7d2642a5ef76699a8a485f00b5476af357",
+     "md5": "7c14b728587586e74be45a67cfe44160"
+    },
+    {
+     "name": "corrugated_iron_ao_1k.jpg",
+     "bytes": 226032,
+     "sha256": "bbdbe1a1151a2868b9421845c42c171f0b377692dea0a5037884ba8315b0a780",
+     "md5": "b034a75196795149b42f9a709cc6dc4b"
+    },
+    {
+     "name": "corrugated_iron_disp_1k.jpg",
+     "bytes": 239558,
+     "sha256": "ed03ba6853058ba6fdae5f9c78bbc32e337e4d1fcf449db2c767e7855a7b35a3",
+     "md5": "2cfb965b43fdd3a726bbab662dbcf5ca"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "cracked_concrete",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/cracked_concrete",
+   "api": "https://api.polyhaven.com/files/cracked_concrete",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "cracked_concrete_diff_1k.jpg",
+     "bytes": 849369,
+     "sha256": "26b268b23dc71accc627cc25d889bdb56287518a5abb27565bb71bda26cec5c5",
+     "md5": "6b4a88cd8b09f9f465fe163d330249a9"
+    },
+    {
+     "name": "cracked_concrete_nor_gl_1k.jpg",
+     "bytes": 828538,
+     "sha256": "f6d4891b61e73a465add2fa6e4e95f711f4173b0a2deeb3778cc0275f28587ed",
+     "md5": "e2af6cadaa9bcc1e65803cba808f8d05"
+    },
+    {
+     "name": "cracked_concrete_rough_1k.jpg",
+     "bytes": 637187,
+     "sha256": "bbd02d2cc5eade911c82503dbe49e91d5d3564431964e2f15d4f0ef963462347",
+     "md5": "4e48b0e4a3280180d2a90d2747361667"
+    },
+    {
+     "name": "cracked_concrete_ao_1k.jpg",
+     "bytes": 586973,
+     "sha256": "7cdcea592ec69129757c74549a20abdedd0a8ba7e2720e474d5376465477e274",
+     "md5": "c5242ba48bc0cf96482b5fd42feb936e"
+    },
+    {
+     "name": "cracked_concrete_disp_1k.jpg",
+     "bytes": 249121,
+     "sha256": "75c7c0fac08ec207a8b2ec1f1fa668771ddfab5e3e40cfb8bd428e6e772d83d3",
+     "md5": "75cfcfcd9e56fa785bde0a532b6b6313"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "dirt",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/dirt",
+   "api": "https://api.polyhaven.com/files/dirt",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "dirt_diff_1k.jpg",
+     "bytes": 730425,
+     "sha256": "6ce6ca7e28ed046f7f93fa60dcb29f8cf42cd5a539adc5676675acccfa34efd3",
+     "md5": "cb37e24797597b1dd1ae3819fa80f076"
+    },
+    {
+     "name": "dirt_nor_gl_1k.jpg",
+     "bytes": 1202783,
+     "sha256": "5a5f97d920fdcdf352b350b95558bf48bb306be1fe61a47418aadc60b7deb0ce",
+     "md5": "362610edf09fd31735958eecec823a84"
+    },
+    {
+     "name": "dirt_rough_1k.jpg",
+     "bytes": 253549,
+     "sha256": "eff62d5ae7bf0c46b84173bc46f07528dd164aa39f5d550c93a805b36f54b704",
+     "md5": "d936d6760ce0f899b131d30626d52ce9"
+    },
+    {
+     "name": "dirt_ao_1k.jpg",
+     "bytes": 713360,
+     "sha256": "cccf4bc476a784733d0d008ab6fbb4feda5b0574f3d5fcd96dcc40912f577a69",
+     "md5": "c985fe7fc3a4fb456d6266eb75f57a67"
+    },
+    {
+     "name": "dirt_disp_1k.jpg",
+     "bytes": 418669,
+     "sha256": "73b0d30a4c5a3c8bc1444954078875c3df51524717c7b4b7f0cc801147edc559",
+     "md5": "0148df38efe0dfd31995d541d11746a8"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "dirty_concrete",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/dirty_concrete",
+   "api": "https://api.polyhaven.com/files/dirty_concrete",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "dirty_concrete_diff_1k.jpg",
+     "bytes": 666452,
+     "sha256": "322c588a5e883c27743c9555833ca3c4e95fbb20796a81559bb082a94569ce2c",
+     "md5": "c6a8dc8bd2aa5f81e7038561f7e602a8"
+    },
+    {
+     "name": "dirty_concrete_nor_gl_1k.jpg",
+     "bytes": 350169,
+     "sha256": "9a22ecfaa7e84544790bb908e1b9cba7da69a4aebb62d992465a2f67348a865a",
+     "md5": "bf8286fc94f90dbc117efafe5bb381c0"
+    },
+    {
+     "name": "dirty_concrete_rough_1k.jpg",
+     "bytes": 276785,
+     "sha256": "abda4fa5656cc36bc4ee492ca3a27cbdc5b01bbd90e2081134f885b44857eafe",
+     "md5": "8a2d15060edb6eee11f454670dd6d228"
+    },
+    {
+     "name": "dirty_concrete_ao_1k.jpg",
+     "bytes": 244026,
+     "sha256": "a916a42212daa0dc2c37778c92e9f59e8b6190504f973d89acd3cbf3903335fd",
+     "md5": "33323355eeb6f0c3b47303e4f3fb3eb1"
+    },
+    {
+     "name": "dirty_concrete_disp_1k.jpg",
+     "bytes": 251781,
+     "sha256": "cb3cd749444323410601a19639a6b616f628f1576cfdd4aa48ac3abc6a019313",
+     "md5": "54915bcd37fa76c140da97b34986df14"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "farm_soil",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/farm_soil",
+   "api": "https://api.polyhaven.com/files/farm_soil",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "farm_soil_diff_1k.jpg",
+     "bytes": 735837,
+     "sha256": "bfa2850109d1018ecb25342d9f17a5a81e826f7c67edfcaa7c878b60e62cc010",
+     "md5": "29fad1e29469e644759032c3ade249fa"
+    },
+    {
+     "name": "farm_soil_nor_gl_1k.jpg",
+     "bytes": 1541114,
+     "sha256": "d67b68bf19c1176af28b19cbc55e13365ef4653faa7a00650fe9ffed5e03b35a",
+     "md5": "e0afe5e537ed2869ddd4d0cfe1b529b5"
+    },
+    {
+     "name": "farm_soil_rough_1k.jpg",
+     "bytes": 279247,
+     "sha256": "e20991112d705bfb0fce2fe2e8f770b5ec62dfd31c5636aa096b9e0dd2765c17",
+     "md5": "e671f4453ea99fb209d53ded77e7f82b"
+    },
+    {
+     "name": "farm_soil_ao_1k.jpg",
+     "bytes": 1031037,
+     "sha256": "882414d2f6f4ae20f7dc8c5f6d9eba84d1b4f314527d6881acb38419cd5ef0d9",
+     "md5": "b1d5e64d9cdcc38507311a270069bf77"
+    },
+    {
+     "name": "farm_soil_disp_1k.jpg",
+     "bytes": 526464,
+     "sha256": "ccdc8a1080d8ca22ac6f172d9933ef99cf9843b96472d0866b8c0225bab72b05",
+     "md5": "81cedb15a56968dd1ff916310d04d705"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "forest_leaves_03",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/forest_leaves_03",
+   "api": "https://api.polyhaven.com/files/forest_leaves_03",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "forest_leaves_03_diff_1k.jpg",
+     "bytes": 1000751,
+     "sha256": "9e6604b5958dfa46a6353a8358774e0d35dc0b8dd4c926570eef3134d7d9d92c",
+     "md5": "d407c7adebb2d943107eb91a30a9f909"
+    },
+    {
+     "name": "forest_leaves_03_nor_gl_1k.jpg",
+     "bytes": 1404719,
+     "sha256": "b3055048b1f1ef26cd2b42ce7abea1e17f875e8fd31e449fe132546ab102f9d9",
+     "md5": "2ab6164e4eb8116e9209c5af261f22a6"
+    },
+    {
+     "name": "forest_leaves_03_rough_1k.jpg",
+     "bytes": 806440,
+     "sha256": "cfb813d68cceff30343356592b54e54920318ad08c395b7b22af1fbd0f9f1707",
+     "md5": "6296a37e68d141db6d956fc8705b8e77"
+    },
+    {
+     "name": "forest_leaves_03_ao_1k.jpg",
+     "bytes": 887803,
+     "sha256": "ec00b75455ee57d3fda0f20b0b1ba75653a76c9f5849ddcf59e1bae9d4c3b00c",
+     "md5": "81fc03a772518357ff494d664ff956e5"
+    },
+    {
+     "name": "forest_leaves_03_disp_1k.jpg",
+     "bytes": 405956,
+     "sha256": "cfbb21d02723aa1aaf4e4e0b488108e804e2d16986701d1b7f9dd474e7929a82",
+     "md5": "9c22f54b0379ef8eb5d86ed40648584f"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "gravel_floor",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/gravel_floor",
+   "api": "https://api.polyhaven.com/files/gravel_floor",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "gravel_floor_diff_1k.jpg",
+     "bytes": 1327302,
+     "sha256": "4e6ff82988506676cfd8a79ac3e2964af239764c0064d4566040167704c4838d",
+     "md5": "4f055e1545dcf41f347600fbb01d9ac2"
+    },
+    {
+     "name": "gravel_floor_nor_gl_1k.jpg",
+     "bytes": 1538430,
+     "sha256": "a3544e4aa7612a0bf0ea4890093b60c9f360234855d389bb9d408d29b90a7131",
+     "md5": "2377939c71250cf32f8b842bc4f3fe82"
+    },
+    {
+     "name": "gravel_floor_rough_1k.jpg",
+     "bytes": 697340,
+     "sha256": "acf3c8607bcf943ac9f9871e4f57961ce46ea0635232d78af68eebbbf5f62b4b",
+     "md5": "06a97bcb5cfaaa17456282237f9446eb"
+    },
+    {
+     "name": "gravel_floor_ao_1k.jpg",
+     "bytes": 1113605,
+     "sha256": "25d27ac15522a2bdf7b0aec753d2a8a3905b02618414675450dec9c329a443f0",
+     "md5": "c8d20517815d6a749c4586b618df0f98"
+    },
+    {
+     "name": "gravel_floor_disp_1k.jpg",
+     "bytes": 656984,
+     "sha256": "276de5d6c190c73890b0768f3640e47212862e040c805cb7227239349257c515",
+     "md5": "5e616ed00b443bc3741d4aa219bc9319"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "gravel_road",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/gravel_road",
+   "api": "https://api.polyhaven.com/files/gravel_road",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "gravel_road_diff_1k.jpg",
+     "bytes": 684038,
+     "sha256": "bccbb077a825bdd0eb6f607939578a6ee549822824278fb3a828f6eed3d05d45",
+     "md5": "d259491a6cb5ca0e96d3941758f8bb47"
+    },
+    {
+     "name": "gravel_road_nor_gl_1k.jpg",
+     "bytes": 983723,
+     "sha256": "0920996cab9f2d62a2eb73a3589804527aa0273c4ca61b9f526ce4cba37edebc",
+     "md5": "6be4a6d4c869c9714c0224619d587837"
+    },
+    {
+     "name": "gravel_road_rough_1k.jpg",
+     "bytes": 361584,
+     "sha256": "de602a8ce72aea4ef931b25c9b15fb5e38636bfb32c7df91d0656f7aace193b0",
+     "md5": "2666aa6329169e7a8a24b892a977c2b1"
+    },
+    {
+     "name": "gravel_road_ao_1k.jpg",
+     "bytes": 422803,
+     "sha256": "edc97d68db30ab6e3a75aebe155e958e424919d8a27691905b64cb9c49d15b27",
+     "md5": "8287bc609bc64d97d2fec30dafcf779f"
+    },
+    {
+     "name": "gravel_road_disp_1k.jpg",
+     "bytes": 397749,
+     "sha256": "7a8ea90d5d19aba04385067bfb4fe16a4f79301dba227aa710fb48922c364068",
+     "md5": "281849f8b5dff149e2da87925aa00fa6"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "grey_plaster",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/grey_plaster",
+   "api": "https://api.polyhaven.com/files/grey_plaster",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "grey_plaster_diff_1k.jpg",
+     "bytes": 704079,
+     "sha256": "dcf34c5f3801cc43189f0edae3c430b602c827956e9d6ce4b89a85e53e952da9",
+     "md5": "42d2ffe5338fcc0065e28076cbe15eba"
+    },
+    {
+     "name": "grey_plaster_nor_gl_1k.jpg",
+     "bytes": 355288,
+     "sha256": "85fe18209cb354b582003892898ee0cd6fe6b853644e01983718fc011140c0c2",
+     "md5": "add2064b193d083c892aead5eaf461d2"
+    },
+    {
+     "name": "grey_plaster_rough_1k.jpg",
+     "bytes": 635335,
+     "sha256": "67566b1b5ee25502596916303c246b08d47725b8a697283cfdc1494e6f659aa2",
+     "md5": "b97159bbbb4817965892ec7ab6efe46f"
+    },
+    {
+     "name": "grey_plaster_ao_1k.jpg",
+     "bytes": 277829,
+     "sha256": "f2fb3f6e7bb543d29f1bef70d85a4c949cd09c34201219c2bfa59f93cb1916eb",
+     "md5": "0648fb9c6de35b2cd333d9c3e8e19fe9"
+    },
+    {
+     "name": "grey_plaster_disp_1k.jpg",
+     "bytes": 236590,
+     "sha256": "e0ea0dbf8d81042d6bb55b4edd735b4a7ef442e984bcbdeb2b5e3e9f1f4cd049",
+     "md5": "759d78e96821d3bd3339cf32e5b3e1f7"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "grey_roof_tiles",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/grey_roof_tiles",
+   "api": "https://api.polyhaven.com/files/grey_roof_tiles",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "grey_roof_tiles_diff_1k.jpg",
+     "bytes": 596156,
+     "sha256": "f61107b70cf56074c9db09384a332620c94c678ed2baabfae78029a8242e49a3",
+     "md5": "9a0d2c1ca66e79972c7c35cefa238cf7"
+    },
+    {
+     "name": "grey_roof_tiles_nor_gl_1k.jpg",
+     "bytes": 522186,
+     "sha256": "99546fdc2978d0950a2c61fe94dbd4230bb7825944bb4e4e7ad586839fdc721d",
+     "md5": "95003919cdb2fcb2f499594bdf0ee827"
+    },
+    {
+     "name": "grey_roof_tiles_rough_1k.jpg",
+     "bytes": 260780,
+     "sha256": "edc3185b560a71b2b5f5f568710b8674da41becb39ca374f5e8efeca15b5794f",
+     "md5": "19961a96ab55dfe97dd76981c59ccb1a"
+    },
+    {
+     "name": "grey_roof_tiles_ao_1k.jpg",
+     "bytes": 251878,
+     "sha256": "41b2c8e7f8120082725923e8262852ce44aee90f568acc6bf08616588e9edebb",
+     "md5": "4d7618d7458c157702f3a5ef846bd3df"
+    },
+    {
+     "name": "grey_roof_tiles_disp_1k.jpg",
+     "bytes": 168472,
+     "sha256": "2ab19d360ebd565bd430e0178a5cf15dbf4da4b1b4cc41c600ecc4ff52f8c369",
+     "md5": "4e4dc34829ed9900133c9eddb034e37e"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "leafy_grass",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/leafy_grass",
+   "api": "https://api.polyhaven.com/files/leafy_grass",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "leafy_grass_diff_1k.jpg",
+     "bytes": 1195394,
+     "sha256": "cfa40bc9d9417d1852db8753a8d5917f110c40101179f63543c382e39bc05e4a",
+     "md5": "0dbc071e91d6905edfcfbe8eb785a1ab"
+    },
+    {
+     "name": "leafy_grass_nor_gl_1k.jpg",
+     "bytes": 1466049,
+     "sha256": "832328216adc0a7e1f70a31d5ee48c9ab7f2152d83816122736cf42ac4b2ebd6",
+     "md5": "8279e096e204ea326d57a318869f99df"
+    },
+    {
+     "name": "leafy_grass_rough_1k.jpg",
+     "bytes": 511385,
+     "sha256": "0c2a1d91aacb8e54a496051b59854e51e456fe858abeade778e308359ef16463",
+     "md5": "05f6bb1383e12b327727d313c5899cf2"
+    },
+    {
+     "name": "leafy_grass_ao_1k.jpg",
+     "bytes": 1056302,
+     "sha256": "0a53eeb9a89531b5d2ceb42f5d86f320396612844dc376c8f0d6d93d6e14cefa",
+     "md5": "c9d0077eefe28c5b18cf2fe78e945abb"
+    },
+    {
+     "name": "leafy_grass_disp_1k.jpg",
+     "bytes": 742755,
+     "sha256": "3c78000885796046cc90cec2a61abea0f65cd8fb6585ac2a7b5987f73c5aa98e",
+     "md5": "df6cb89fb7072d00f2de804bf9e4584d"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "mossy_brick",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/mossy_brick",
+   "api": "https://api.polyhaven.com/files/mossy_brick",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "mossy_brick_diff_1k.jpg",
+     "bytes": 758203,
+     "sha256": "9158dd40e55066de002feceae17bfab6a4077306dfb3f8e38c6401145e09d581",
+     "md5": "678a602d0d84678950e1ff7a3c7193c7"
+    },
+    {
+     "name": "mossy_brick_nor_gl_1k.jpg",
+     "bytes": 1106023,
+     "sha256": "7e7041aa8b176043e0415de37ca8db9dc134082533d048e131815b96954e6551",
+     "md5": "0c2ef4d0853ff22cb56ea5cf45fcf881"
+    },
+    {
+     "name": "mossy_brick_rough_1k.jpg",
+     "bytes": 276103,
+     "sha256": "1e319f3173b0aa24aa25edff8b8620a9ae588edd71b6c092526c1ced4d3cdc85",
+     "md5": "4555261a85ec3ee5e8644170553feb13"
+    },
+    {
+     "name": "mossy_brick_ao_1k.jpg",
+     "bytes": 739117,
+     "sha256": "1df115730f53340aadd30b4ad3d94dd6b7b4916367b617b54dcb82b29176deea",
+     "md5": "4266e3a51bb9b20b02870a38dd833fde"
+    },
+    {
+     "name": "mossy_brick_disp_1k.jpg",
+     "bytes": 287297,
+     "sha256": "f38fe59d41212893d4f197934cbacbe6a4c429ab975345e5ad6ff6f10f8e8042",
+     "md5": "d2c83b9d154f8d59b3354e1ebc892780"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "painted_concrete",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/painted_concrete",
+   "api": "https://api.polyhaven.com/files/painted_concrete",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "painted_concrete_diff_1k.jpg",
+     "bytes": 995059,
+     "sha256": "eac7181921fdafb99aa46be75b664b32387c203e11e11b69ef352ad2aaae1203",
+     "md5": "57cc093c9a4226186da0149c2d759055"
+    },
+    {
+     "name": "painted_concrete_nor_gl_1k.jpg",
+     "bytes": 553139,
+     "sha256": "54340caffe462cb372f5e4366a01e508b62413ee17f3e46708cd0f6f85cd041b",
+     "md5": "a77bcb5b3b8bbfca4da665361a5dd97f"
+    },
+    {
+     "name": "painted_concrete_rough_1k.jpg",
+     "bytes": 420750,
+     "sha256": "6b05b85c31f8ab4fe8ddab10968c2b99b1a699ec2e53695a9436347bf982d676",
+     "md5": "81b672f45842b6fa64d4f2e11830a9e8"
+    },
+    {
+     "name": "painted_concrete_ao_1k.jpg",
+     "bytes": 903855,
+     "sha256": "db9e43683c659a52caacb9098b7c89069600b22c1aaed8ed834f6b2b55c289ff",
+     "md5": "2572dcf1645f138f997431c3d884fc95"
+    },
+    {
+     "name": "painted_concrete_disp_1k.jpg",
+     "bytes": 313314,
+     "sha256": "9d8cd92fbc6aa76d240da4b7c82526529f2253c12a5e50f83664188e8fdb3bb5",
+     "md5": "756c8e5958e6f21ef2cbdf8b6c03a45f"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "painted_worn_brick",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/painted_worn_brick",
+   "api": "https://api.polyhaven.com/files/painted_worn_brick",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "painted_worn_brick_diff_1k.jpg",
+     "bytes": 818739,
+     "sha256": "8076bf7b7129979349dfdd97a02e1ab7f8b0c51f51a2ebc0181e3af78b2278ac",
+     "md5": "496d32a03be8d2ca45201c3316a2fe79"
+    },
+    {
+     "name": "painted_worn_brick_nor_gl_1k.jpg",
+     "bytes": 1062458,
+     "sha256": "a79f32b0fbcd02f20a1fbc873901a84b9d68eaafd220ab333001d0285cee524c",
+     "md5": "b6aee2fd4b7a7d94acc7fef07362bb41"
+    },
+    {
+     "name": "painted_worn_brick_rough_1k.jpg",
+     "bytes": 463375,
+     "sha256": "d56897e2c569de15a94f4ef8f6fb4b9722739c5d2aa5ea5b8ff575a6999c5641",
+     "md5": "c79a82a46a32256e6c32c2c7e091a84a"
+    },
+    {
+     "name": "painted_worn_brick_ao_1k.jpg",
+     "bytes": 862786,
+     "sha256": "80e023fa7d65db7110d342b0a57c0b27a4b321198d5ef976496594fa2bd6d459",
+     "md5": "fdff8c74c90ff8b9a35370701f2ddbf9"
+    },
+    {
+     "name": "painted_worn_brick_disp_1k.jpg",
+     "bytes": 399078,
+     "sha256": "73a8f5ba4171e81b917d9d960dff7a3f870302b564236a1c77cf8f4d29a6efd9",
+     "md5": "04b487b5804ce62dff85741c8ccc6140"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "park_dirt",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/park_dirt",
+   "api": "https://api.polyhaven.com/files/park_dirt",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "park_dirt_diff_1k.jpg",
+     "bytes": 1146359,
+     "sha256": "5c4b518f993c845b25a8d1a54b35b8657b85f93c21c54df7802f33b02771dcc1",
+     "md5": "886c84c87cc21d5379675dfa404c9cc9"
+    },
+    {
+     "name": "park_dirt_nor_gl_1k.jpg",
+     "bytes": 1138665,
+     "sha256": "36a3a8e06857090a8fa3ea19e23366ba80d14f016fa12567d496f8576a3af397",
+     "md5": "ce48b10becd7bd2146771909a076b74d"
+    },
+    {
+     "name": "park_dirt_rough_1k.jpg",
+     "bytes": 765277,
+     "sha256": "8b3b758be61169c2a38fdb7358791d8e9c24fcba41843dd02af33858dfdd3516",
+     "md5": "200f910b3d556bd7ce887a2648e82c76"
+    },
+    {
+     "name": "park_dirt_ao_1k.jpg",
+     "bytes": 1076529,
+     "sha256": "ae9b50d4476491e99fde7be72f580d42ee707bae6a201624d4d67839dfe454cc",
+     "md5": "87a10d004fccb0c532ff38e41948689d"
+    },
+    {
+     "name": "park_dirt_disp_1k.jpg",
+     "bytes": 663056,
+     "sha256": "e2f1cf4bdf09f1f37889def62f481be63d724be91dacc350bc04a377cb917c4e",
+     "md5": "43dedf940f2b605af685d15634d05a77"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "pavement_02",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/pavement_02",
+   "api": "https://api.polyhaven.com/files/pavement_02",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "pavement_02_diff_1k.jpg",
+     "bytes": 1178347,
+     "sha256": "791d39aadbd48b483468d2ed68d21efce5be197c1d91cf7f3fad7e561c8e7675",
+     "md5": "aa8b6d83c9005d001db57cd76646981a"
+    },
+    {
+     "name": "pavement_02_nor_gl_1k.jpg",
+     "bytes": 738746,
+     "sha256": "a7c962384c155498d1878cda1dca7a4ad738cb15fdb06e3c3ec11238be355b37",
+     "md5": "9a244f2fdee3ad5c7c1cd6cef81713e6"
+    },
+    {
+     "name": "pavement_02_rough_1k.jpg",
+     "bytes": 574371,
+     "sha256": "128302c7d47c1273c8e1e1891d11556ebef8aa317f9b5bb111b49aba0dedc7d2",
+     "md5": "8fb04c2d33342684cad58154b88bb72e"
+    },
+    {
+     "name": "pavement_02_ao_1k.jpg",
+     "bytes": 977487,
+     "sha256": "2a55b8792cca4624985cf26e7376cbf023f294e3268cc839c37bc1fa51d4bf39",
+     "md5": "e62c0ad58bbd68be1c9cee3ca7605a7d"
+    },
+    {
+     "name": "pavement_02_disp_1k.jpg",
+     "bytes": 437642,
+     "sha256": "3a78c4cad9ada166dc7f536f9c0734087fdc66365decc647964553226a65d8ba",
+     "md5": "32e32fe4b4c233e37dc09d600f2f554f"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "pine_bark",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/pine_bark",
+   "api": "https://api.polyhaven.com/files/pine_bark",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "pine_bark_diff_1k.jpg",
+     "bytes": 837641,
+     "sha256": "89ddfbff0388d30caff902ba600cdf75eb1e651ca71ece6594b5a9b27abb47ab",
+     "md5": "7bb38cccfc647aeaf2f5b6488c815e75"
+    },
+    {
+     "name": "pine_bark_nor_gl_1k.jpg",
+     "bytes": 1178440,
+     "sha256": "666e5f175a010f12577687dd8029125bff99110e6a97958afb295b34266437db",
+     "md5": "7b971070fc986e517b5d2795cec0f4e0"
+    },
+    {
+     "name": "pine_bark_rough_1k.jpg",
+     "bytes": 506697,
+     "sha256": "04f466447098d0b6d3d4abdc69ce5766d5da67eedfa076e4a3f22fe6996a60a8",
+     "md5": "f5ba950ee648056809153e0506f8a2e2"
+    },
+    {
+     "name": "pine_bark_ao_1k.jpg",
+     "bytes": 784749,
+     "sha256": "10dc4aba5e505b28ed3cfafa7c44309b87a97aa03ad4ed99280361a77c10bb44",
+     "md5": "84d55f7cd6b091853c5936b27119fd84"
+    },
+    {
+     "name": "pine_bark_disp_1k.jpg",
+     "bytes": 422426,
+     "sha256": "c60297bdf591983f2d2fa69066ba3a6556d79011780bf0f950a2f5194b5978d1",
+     "md5": "965ea98b37678a38fc6287c1beb1bc61"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "road_damaged",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/road_damaged",
+   "api": "https://api.polyhaven.com/files/road_damaged",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "road_damaged_diff_1k.jpg",
+     "bytes": 857072,
+     "sha256": "40286b168d8e2990a68c1a97e0162218cc4222b686f2810b8047783d573eddff",
+     "md5": "83a4a1e4ffff72e32b56fbb3e3cfdedb"
+    },
+    {
+     "name": "road_damaged_nor_gl_1k.jpg",
+     "bytes": 962249,
+     "sha256": "9510546d571fe98e74ec6ebad0ddb5b3350f72f98aed3b23a80ec7bbc2e0c848",
+     "md5": "27b3f8a641bee96f729cb7b26c087717"
+    },
+    {
+     "name": "road_damaged_rough_1k.jpg",
+     "bytes": 653334,
+     "sha256": "a148f34c1e27a41edc35eab2def3e02bdbff3c15dd655263e8b8de230aaf9bec",
+     "md5": "bd8ad1800c6e9db81de6f49e91eb2116"
+    },
+    {
+     "name": "road_damaged_ao_1k.jpg",
+     "bytes": 706419,
+     "sha256": "1415ccf4f5c530f19472408433bca834ad845b238da805bb5ae2582a1530bc87",
+     "md5": "fc609075c861386084bd0cd7ca8cff3f"
+    },
+    {
+     "name": "road_damaged_disp_1k.jpg",
+     "bytes": 298503,
+     "sha256": "29eb709691bf40b44e0e43e12178cf0567a06b6062e340eda1a190144f11dda7",
+     "md5": "614aea383fe9e5a346b4bb3b760fb47a"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "rock_face",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/rock_face",
+   "api": "https://api.polyhaven.com/files/rock_face",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "rock_face_diff_1k.jpg",
+     "bytes": 732721,
+     "sha256": "cce4b50517161264bdef196f5e247e328ca3739083cd6044ad3cc54d88cb82e2",
+     "md5": "220c637db6056b45e7c0a17e6ed8514e"
+    },
+    {
+     "name": "rock_face_nor_gl_1k.jpg",
+     "bytes": 1139857,
+     "sha256": "e2682e1286c8b6aca7e01ba7b8fe1726cb6606042b9ee70d097aa67470d410ef",
+     "md5": "0d244b69a346db78f06c7b76510bb640"
+    },
+    {
+     "name": "rock_face_rough_1k.jpg",
+     "bytes": 224371,
+     "sha256": "70ddfc5d7f292909d18ad56dbb1ff7c3a65809dc031854356c7a6978cb446219",
+     "md5": "9c0ebb95db6ce5ec16abca0899e506a2"
+    },
+    {
+     "name": "rock_face_ao_1k.jpg",
+     "bytes": 501528,
+     "sha256": "eea694f92d0cb0658a07915707d2f1d0d34231b534483901a107824824d54d03",
+     "md5": "389c0100958b6155a83d9c8bb3f797d4"
+    },
+    {
+     "name": "rock_face_disp_1k.jpg",
+     "bytes": 304037,
+     "sha256": "83a23e8bcdaf6e3cc29c202d2d64eb82b687bc8ecd56f21b1bf4847647e61b35",
+     "md5": "d62dbfc8ac05ec72c2b66f862028c03c"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "rust_coarse_01",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/rust_coarse_01",
+   "api": "https://api.polyhaven.com/files/rust_coarse_01",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "rust_coarse_01_diff_1k.jpg",
+     "bytes": 845196,
+     "sha256": "369f69eb86a7dcc4e5b6e30b1f3a4da5ce6ba50cf417de937efb4f09101f88d4",
+     "md5": "c2d2facc7184f216d15a8f9957d3aa4c"
+    },
+    {
+     "name": "rust_coarse_01_nor_gl_1k.jpg",
+     "bytes": 763053,
+     "sha256": "08ae69576b453b0970f5982d359897f09aae41c7cb18c19c02de37324160625c",
+     "md5": "77f701cbbf5042f6531e7a5af3a4d171"
+    },
+    {
+     "name": "rust_coarse_01_rough_1k.jpg",
+     "bytes": 712003,
+     "sha256": "f5b4a23044af1b49284e6adb082f49e6ea1a33c3753d5641e36f72de1ebf323e",
+     "md5": "5c06aa68ed5f0d597ef92198050c0c6a"
+    },
+    {
+     "name": "rust_coarse_01_ao_1k.jpg",
+     "bytes": 656257,
+     "sha256": "c72ebb9661a6a94859bd9ba3ec0d28cdec431270af368d799d9bb18253855de8",
+     "md5": "1310fe0d76a1f78a8623850af4cf84f8"
+    },
+    {
+     "name": "rust_coarse_01_disp_1k.jpg",
+     "bytes": 415221,
+     "sha256": "c691b768a7d46bf55367be2d0f679b5667bce93de15fb0ac2e3cb2a2ad0cd9bf",
+     "md5": "eed00d5421d1dcd0cbbb5b7b1f1c3244"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "rusty_metal",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/rusty_metal",
+   "api": "https://api.polyhaven.com/files/rusty_metal",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "rusty_metal_diff_1k.jpg",
+     "bytes": 577389,
+     "sha256": "b532f22a08a9c36b5adf785373e213cd635a2d3769cb61196bbf5404cce7cd43",
+     "md5": "ba829f953270d3ad87d8e86d840f71d6"
+    },
+    {
+     "name": "rusty_metal_nor_gl_1k.jpg",
+     "bytes": 420984,
+     "sha256": "cf7c8d72c7b5e1923321762d47f91d59b5233cb5b3c456823c54a2403109ff6a",
+     "md5": "6133cf0df6fd63d0c484ca1669f90935"
+    },
+    {
+     "name": "rusty_metal_rough_1k.jpg",
+     "bytes": 214991,
+     "sha256": "a1b382605b896f2ef591e58527747d3ea7f3f73b8c24d3cdd934dcd4111edfe7",
+     "md5": "ec93adbfb6e4d8562a0272be937719dc"
+    },
+    {
+     "name": "rusty_metal_ao_1k.jpg",
+     "bytes": 324255,
+     "sha256": "e2d8cc9a8648d724bbdb014b2ec98eda2599f7ea848e831d1d8923609e9b1300",
+     "md5": "02ce61a3860a83e403010be59dcb3a73"
+    },
+    {
+     "name": "rusty_metal_disp_1k.jpg",
+     "bytes": 130710,
+     "sha256": "74c02d042ff41cbcd98f073569ccb6f4ad78b194a292f3f1f92eac7c2047a775",
+     "md5": "aa0e7ec12f9e56b52b2a969dfcc11d87"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "rusty_metal_02",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/rusty_metal_02",
+   "api": "https://api.polyhaven.com/files/rusty_metal_02",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "rusty_metal_02_diff_1k.jpg",
+     "bytes": 564932,
+     "sha256": "adaf094391518b6afe787a123942110aa88ef521c844f970b124420f5ed5d3d9",
+     "md5": "476bff9959bc727bd4b83c0a9ac4aeaa"
+    },
+    {
+     "name": "rusty_metal_02_nor_gl_1k.jpg",
+     "bytes": 403156,
+     "sha256": "995197a62cac6fbb000e6e6591a3330a3b77ef069c4ac58f505b586b9bdbd97b",
+     "md5": "8d6dc7e26f2708ec59e2a739711c612b"
+    },
+    {
+     "name": "rusty_metal_02_rough_1k.jpg",
+     "bytes": 135023,
+     "sha256": "178deb5896232f0498555676e55a3be1d6d197e2211d8d17cb8386a868bfd54a",
+     "md5": "75551ad404e29489f9b75876da95a13a"
+    },
+    {
+     "name": "rusty_metal_02_ao_1k.jpg",
+     "bytes": 458330,
+     "sha256": "706691cbf624dd4591f1b66435efea48023f9bb04dd685110219cb4fe864d0f0",
+     "md5": "1ed11506b232ffe9ab1396683966f9f1"
+    },
+    {
+     "name": "rusty_metal_02_disp_1k.jpg",
+     "bytes": 197854,
+     "sha256": "1e3ea9b808de5c194d2858777936e5e54163468ad4c8510787a3daac12956ed9",
+     "md5": "85b632db77701153c983f16d451c650d"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "sandy_gravel_02",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/sandy_gravel_02",
+   "api": "https://api.polyhaven.com/files/sandy_gravel_02",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "sandy_gravel_02_diff_1k.jpg",
+     "bytes": 947222,
+     "sha256": "c9d143db07db9a6be2eba285fae961d868520422ee5fa4d38d55da24f9968d51",
+     "md5": "e8f0496f1e0e923514470171de033bf9"
+    },
+    {
+     "name": "sandy_gravel_02_nor_gl_1k.jpg",
+     "bytes": 1185078,
+     "sha256": "36db1d118fb74885991ada4a3028f4fe346c65a8e3c75edea123c08856068e41",
+     "md5": "a0174cc069d02b825b546d8547b4a49a"
+    },
+    {
+     "name": "sandy_gravel_02_rough_1k.jpg",
+     "bytes": 382424,
+     "sha256": "a215a6cee823f170a5b2e51f8a30ff8ca49e00c72f73d9dbee1a9c0ec2d56ed1",
+     "md5": "bbd5bd1358d0a3f7dbdee52707c126c1"
+    },
+    {
+     "name": "sandy_gravel_02_ao_1k.jpg",
+     "bytes": 880161,
+     "sha256": "668c6e02f0f45dc9aebe4a4355d08a36c5e600a7c86d8eb23b0686bcd6163363",
+     "md5": "8dfd1604f63e372a3edda487a4c1eae8"
+    },
+    {
+     "name": "sandy_gravel_02_disp_1k.jpg",
+     "bytes": 472813,
+     "sha256": "f19c1b719734e5f2ddb4c4398d1c7986e53b4832d4c7174c65a57833c9456d1c",
+     "md5": "fd62d54065e010038a9c47864c314cca"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "snow_01",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/snow_01",
+   "api": "https://api.polyhaven.com/files/snow_01",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "snow_01_diff_1k.jpg",
+     "bytes": 356249,
+     "sha256": "bf71d93b7e47fe29bfb6ae11626439535b647da041b979ba5303ce8b0a862d53",
+     "md5": "1e1ad483b74fddd3be67cfb638d42460"
+    },
+    {
+     "name": "snow_01_nor_gl_1k.jpg",
+     "bytes": 1370735,
+     "sha256": "ce806bc45cae729a211b16c94239018d58570b9a796a8cc890cf8cbce2c8f050",
+     "md5": "8f703c74553d494f9e0bb4543431dba5"
+    },
+    {
+     "name": "snow_01_rough_1k.jpg",
+     "bytes": 195503,
+     "sha256": "c008cd329bda1127d8c6ff2ed8772e563419fbfb836648b2f05e07ab893be1aa",
+     "md5": "d2b2033f9f4c0eb299cf4e75c2c0289a"
+    },
+    {
+     "name": "snow_01_ao_1k.jpg",
+     "bytes": 414038,
+     "sha256": "470584963898c99be98b487bdf186a0080fd1b7f63ddbc64085e06d74641006c",
+     "md5": "c881b83f1cc8d47472631af8c7d35c2b"
+    },
+    {
+     "name": "snow_01_disp_1k.jpg",
+     "bytes": 234435,
+     "sha256": "042965c95de9420ec28af9d1af7b308185139ed69483214fb77d621c0b984db0",
+     "md5": "2f7f69d7f0738b1971adbb284b8351a6"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "sparse_grass",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/sparse_grass",
+   "api": "https://api.polyhaven.com/files/sparse_grass",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "sparse_grass_diff_1k.jpg",
+     "bytes": 955945,
+     "sha256": "ae94f2b34597b9108eefd88217f55eccaec6d6b382e858a478ee92df90e66617",
+     "md5": "5d0aba796e1b5882555161c16b10ee9d"
+    },
+    {
+     "name": "sparse_grass_nor_gl_1k.jpg",
+     "bytes": 1440314,
+     "sha256": "1c840a24807346ddaaf94a5057aee4078fcec3a4cd84bfe45da7d3b480ef460b",
+     "md5": "3307e6ce47413c6b4e85885d4b8ae932"
+    },
+    {
+     "name": "sparse_grass_rough_1k.jpg",
+     "bytes": 463340,
+     "sha256": "9ebe6d03a9551c17d1802835c92c1442acb8f5d38d4874ee8c37770f11c4bed1",
+     "md5": "acf2fd7e352e7635f67f24ecda01e485"
+    },
+    {
+     "name": "sparse_grass_ao_1k.jpg",
+     "bytes": 1029726,
+     "sha256": "6916d55e1de6a0bbebd6360a28548163a8da1ad217f63624e44db70b22563f7a",
+     "md5": "221657faefdb254cbcf6fc819b3b2c1d"
+    },
+    {
+     "name": "sparse_grass_disp_1k.jpg",
+     "bytes": 694376,
+     "sha256": "b38a605af66737ebe078ef5fdffe79e59f17a5ee4ed9dd187caaef67e4f8ac2a",
+     "md5": "6efc347cdcc87ae206bf691ff082a009"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "tree_bark_03",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/tree_bark_03",
+   "api": "https://api.polyhaven.com/files/tree_bark_03",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "tree_bark_03_diff_1k.jpg",
+     "bytes": 1046404,
+     "sha256": "2b48c669a1787d708b1c10b3c726fddf9007099d5eb8873e316d388a8079a12b",
+     "md5": "7f09750a7529c52977f79dae90f1d713"
+    },
+    {
+     "name": "tree_bark_03_nor_gl_1k.jpg",
+     "bytes": 1255491,
+     "sha256": "36d355a7cb1d5158aa4ae8d36792ec1a4e47434063d7d13d0c56dfeb805c237f",
+     "md5": "1cd06150599a6202807f71f34ce8fe41"
+    },
+    {
+     "name": "tree_bark_03_rough_1k.jpg",
+     "bytes": 464563,
+     "sha256": "109a881a79323e6b66311880884d4b6a2001dfb0ec3a6c51d107dd109a655d9a",
+     "md5": "47a0470b02a4aa3f73b9a88dd75e77f0"
+    },
+    {
+     "name": "tree_bark_03_ao_1k.jpg",
+     "bytes": 12644,
+     "sha256": "7c0ba13dd4695647e2ac6fd0dbceb457497ce853d879a1d1d860a6301832bf8f",
+     "md5": "a9d3cec6ba6480e9aa18817d391a53d4"
+    },
+    {
+     "name": "tree_bark_03_disp_1k.jpg",
+     "bytes": 350805,
+     "sha256": "236b1d29c961caa81172fed25b32a90b77722c48dce74b0cf3aeb9f627c4f63d",
+     "md5": "79ee79c012bd010c8a3faad0bbc2a63f"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "weathered_plank_siding",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/weathered_plank_siding",
+   "api": "https://api.polyhaven.com/files/weathered_plank_siding",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "weathered_plank_siding_diff_1k.jpg",
+     "bytes": 567956,
+     "sha256": "dad0442114f1efd9a25195f2e2ac480693c2a6199f3987f4cfac4002b2820fbd",
+     "md5": "90f818fd61602ac7268ee89857e77396"
+    },
+    {
+     "name": "weathered_plank_siding_nor_gl_1k.jpg",
+     "bytes": 609905,
+     "sha256": "229440bb21992d7f97bbbe03f6488e21cc061119ab3774ad0c30e352c9690a74",
+     "md5": "e2db9c3a055a85707eb453ee09624cfb"
+    },
+    {
+     "name": "weathered_plank_siding_rough_1k.jpg",
+     "bytes": 381425,
+     "sha256": "1f4707c748102d1faf275d35dea798e2e51dcc0d425ddd2121643b08d2b3af3e",
+     "md5": "1473bc74c994faf339fc69009d90bb94"
+    },
+    {
+     "name": "weathered_plank_siding_ao_1k.jpg",
+     "bytes": 378752,
+     "sha256": "19d391bf1c8f961a7d13037b95128c5c98880c67c3d6ac590eba751e5eb39e78",
+     "md5": "950922839c6bcb94e36c763ce01b11a7"
+    },
+    {
+     "name": "weathered_plank_siding_disp_1k.jpg",
+     "bytes": 196167,
+     "sha256": "f7ed5c5a98f56157699de61db961c711e6dfaef8c4135f470f9ba4976378a5ca",
+     "md5": "1b4493631f0fb181b634b219c890198e"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "white_plaster_02",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/white_plaster_02",
+   "api": "https://api.polyhaven.com/files/white_plaster_02",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "white_plaster_02_diff_1k.jpg",
+     "bytes": 527219,
+     "sha256": "a1ebbe091bd1ae93d2abd5de8d69f9003a8d0ee6532bcf9a87c2492c97051f23",
+     "md5": "7b10c2686bcfd76d1f309a20fd06b57e"
+    },
+    {
+     "name": "white_plaster_02_nor_gl_1k.jpg",
+     "bytes": 652310,
+     "sha256": "eb572ca3630d5bfde72e2601b1f02412da23ca005cd19384dced8690be4cb783",
+     "md5": "55fc03203ebf1dc703a380fde93ff502"
+    },
+    {
+     "name": "white_plaster_02_rough_1k.jpg",
+     "bytes": 295900,
+     "sha256": "4ff1fe957cd161b07f721fe6c28a9459c8c2e8ec65627a26c16e483a07c80d85",
+     "md5": "8b28f263360b8c4ddbdc4f7c650c4eeb"
+    },
+    {
+     "name": "white_plaster_02_ao_1k.jpg",
+     "bytes": 528899,
+     "sha256": "01a479ced98447569958ccb6d396ed700dc9f8fd3197c86e52836382b24126c6",
+     "md5": "08f0b52fbedc1259f571ace126c94025"
+    },
+    {
+     "name": "white_plaster_02_disp_1k.jpg",
+     "bytes": 282756,
+     "sha256": "72c6b1f2015cc35c0323c514be5b36a6460917336783aa7fe1200845f38ce56b",
+     "md5": "73f9cf2ee82e1a85c86ef9e607f50407"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "withered_grass",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/withered_grass",
+   "api": "https://api.polyhaven.com/files/withered_grass",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "withered_grass_diff_1k.jpg",
+     "bytes": 1138384,
+     "sha256": "8bebfb639ef74f651bc445526c46c845beee52a86d831848b82eb2bbbf2d98ee",
+     "md5": "a6e00946839a9ab1975457ae4a39823b"
+    },
+    {
+     "name": "withered_grass_nor_gl_1k.jpg",
+     "bytes": 1472149,
+     "sha256": "5afc122862b4c91fa5fc4d4290e1b61d5abfdfa36a2ae05b754b5a8e32e9a110",
+     "md5": "1d86c19a4dd4826eeb6db9653f8736bb"
+    },
+    {
+     "name": "withered_grass_rough_1k.jpg",
+     "bytes": 824502,
+     "sha256": "81057bab0a684eed0ea2189ee522d4a982f65eec5a40b4b8762a28d217c1ac75",
+     "md5": "bd4219a20ed41f88098166497cdbc05d"
+    },
+    {
+     "name": "withered_grass_ao_1k.jpg",
+     "bytes": 995037,
+     "sha256": "ca155891bdfe490aa925e4751e4e5645c70c88f5b16b19e3b0639155a2f6ee91",
+     "md5": "a88b98b56d811698470a415a6813bfa0"
+    },
+    {
+     "name": "withered_grass_disp_1k.jpg",
+     "bytes": 708467,
+     "sha256": "a49673e103a735d0ffecae1cd63d2bb7aba76316bab6dc50b12051537271cbee",
+     "md5": "b4c6322d6b25054cdca2083f386c5d11"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "worn_asphalt",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/worn_asphalt",
+   "api": "https://api.polyhaven.com/files/worn_asphalt",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "worn_asphalt_diff_1k.jpg",
+     "bytes": 914719,
+     "sha256": "3bf71ad290730092ad2aee85e246b2e43318bc1f32261826ba91250e815b5f72",
+     "md5": "8777234b139e454eaabcda0eb8115e45"
+    },
+    {
+     "name": "worn_asphalt_nor_gl_1k.jpg",
+     "bytes": 1503498,
+     "sha256": "5f835d192dac296674229a763553f356f5e206bb7f6d812bca5b0f38fc5302a4",
+     "md5": "706a5c4e817c4d927029920578c01312"
+    },
+    {
+     "name": "worn_asphalt_rough_1k.jpg",
+     "bytes": 480395,
+     "sha256": "ad63ece01a94cb43f57a9d628fa9d28a560bffc8878749998ad3601831ab843f",
+     "md5": "7a1258305d51852b6378508d57dcbe2e"
+    },
+    {
+     "name": "worn_asphalt_ao_1k.jpg",
+     "bytes": 1224954,
+     "sha256": "c07b7d9608e73ed9732abbfe6e5afcd01da5ebeee227093855ebd0299b2abb73",
+     "md5": "2aa3d2c957a4130d1ecc798d3794063e"
+    },
+    {
+     "name": "worn_asphalt_disp_1k.jpg",
+     "bytes": 756729,
+     "sha256": "25f273ec3e99af510a2dfcd0400b46b9629e1a684a2ebac14c6ed03b59865d95",
+     "md5": "cee9de3292e07afe7e29718761bc2ff7"
+    }
+   ]
+  },
+  {
+   "provider": "polyhaven",
+   "id": "worn_cracked_plaster",
+   "licence": "CC0-1.0",
+   "page": "https://polyhaven.com/a/worn_cracked_plaster",
+   "api": "https://api.polyhaven.com/files/worn_cracked_plaster",
+   "resolution": "1k",
+   "fetched": "2026-12-01",
+   "files": [
+    {
+     "name": "worn_cracked_plaster_diff_1k.jpg",
+     "bytes": 904928,
+     "sha256": "fdef86634dab6bd4ce9c9a45c0fd08bc4eb34beb06f066ea792535f839af9773",
+     "md5": "a6e8eb24757a7a86ee9ca00bba2f4502"
+    },
+    {
+     "name": "worn_cracked_plaster_nor_gl_1k.jpg",
+     "bytes": 784010,
+     "sha256": "fca821784699163097f55785f16f8bd702d2ba9f05af7f02a0ce530450d2ec06",
+     "md5": "3e569aba490661a7f7fc12e7d1412e01"
+    },
+    {
+     "name": "worn_cracked_plaster_rough_1k.jpg",
+     "bytes": 491706,
+     "sha256": "0516337cfac84973f2a46087a93dbf30ae671d6f9d39237e878b3bdb45eaf0f8",
+     "md5": "6ca8fbd687683ddfa47d8f402fb6c56e"
+    },
+    {
+     "name": "worn_cracked_plaster_ao_1k.jpg",
+     "bytes": 467412,
+     "sha256": "c9021d64a0f5265ff66785ac955e853cc19b178f6df788713fb46254de715f5c",
+     "md5": "bcd4293934ea77e815928ce8abcfb157"
+    },
+    {
+     "name": "worn_cracked_plaster_disp_1k.jpg",
+     "bytes": 449053,
+     "sha256": "a061a394fd21cf35b140c92c26ab3885d222687a8495e71965b3dd04d7a46f8b",
+     "md5": "98b85edb99435701fc36b291cf597500"
+    }
+   ]
+  }
+ ]
+}

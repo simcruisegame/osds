@@ -113,6 +113,13 @@ foreach ($Script in 'test_check_materials.py', 'check-materials.py') {
     if ($LASTEXITCODE -ne 0) { Write-Host 'MATERIAL KNOWLEDGE CHECK FAILED'; Write-CheckTime 'materials'; exit 1 }
 }
 
+# Asset licences (datassets\licences.json): an asset without a licence entry, a folder without a credit,
+# a local-only source that git tracks, or a CARLA skip-list asset in the catalogue stops the check. No network.
+foreach ($Script in 'test_check_asset_licenses.py', 'check-asset-licenses.py') {
+    & python -I (Join-Path $PSScriptRoot $Script) | Out-Host
+    if ($LASTEXITCODE -ne 0) { Write-Host 'ASSET LICENCE CHECK FAILED'; Write-CheckTime 'asset-licences'; exit 1 }
+}
+
 # Every script under scripts\ must parse: a broken parameter list stops a review lane that runs it.
 $ParseErrors = 0
 foreach ($Script in Get-ChildItem (Join-Path $Root 'scripts') -Recurse -Filter *.ps1) {
