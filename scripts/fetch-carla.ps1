@@ -6,8 +6,8 @@
   contents, checks out only the folders OSDS uses, then fetches those files' contents from Git LFS.
   Run once per build PC before building or packaging. The selected folders take several GB.
   Anything listed in data\carla\skip.json (logos, adverts, assets made from another maker's
-  textures, people) is neither downloaded nor copied, and is deleted from Content\Carla if an
-  older run left it there.
+  textures, people) is not downloaded from LFS, and every file of it (any extension) is deleted from
+  Content\Carla after the copy, so an older run's leftovers go too.
 .PARAMETER VehicleSource
   Keep selected raw vehicles in the CARLA cache for export and debadging before importing them.
 .PARAMETER ListFolders
@@ -35,7 +35,7 @@ $GameFolders = @(
     # Walls and buildings: facade materials, building parts and props, roofs.
     'Static/GenericMaterials/Facade', 'Static/Building/Props', 'Static/Building/Roofs',
     'Static/Wall', 'Static/Fence',
-    # Plants: grass, bushes, flowers, leaves, and now the trees (Static/Vegetation/Trees, legacy trees).
+    # Plants: grass, bushes, flowers, leaves, trees and legacy trees.
     'Static/Vegetation/Grass', 'Static/Vegetation/Bushes', 'Static/Vegetation/PlantsAndFlowers',
     'Static/Vegetation/00_LegacyAssets/Bushes', 'Static/Vegetation/Leaves',
     'Static/Vegetation/Trees', 'Static/Vegetation/00_LegacyAssets/Trees',
@@ -68,11 +68,16 @@ if ($ListFolders) {
     [pscustomobject]@{ Game = $GameFolders; SourceOnly = $SourceOnly; Skip = $SkipPaths } | ConvertTo-Json
     return
 }
-# True when a file (a path under the cache, with or without .uasset) is on the skip list.
+# True when a file (a path under the cache) is on the skip list. A skip path matches itself (with or
+# without an extension) and everything below it; one ending in * matches every path starting with the text before it.
 function Test-Skipped([string]$Full, [string]$Base) {
-    $Rel = $Full.Substring($Base.Length).TrimStart('\', '/').Replace('\', '/')
-    $Rel = [System.IO.Path]::ChangeExtension($Rel, $null).TrimEnd('.')
-    foreach ($S in $SkipPaths) { if ($Rel.StartsWith($S, [StringComparison]::OrdinalIgnoreCase)) { return $true } }
+    $Rel = $Full.Substring($Base.Length).TrimStart([char]92, [char]47).Replace([string][char]92, '/')
+    $NoExt = $Rel -replace '\.[^./]*$', ''
+    foreach ($S in $SkipPaths) {
+        if ($S.EndsWith('*')) {
+            if ($Rel.StartsWith($S.TrimEnd('*'), [StringComparison]::OrdinalIgnoreCase)) { return $true }
+        } elseif ($NoExt -ieq $S -or $Rel -ieq $S -or $Rel.StartsWith("$S/", [StringComparison]::OrdinalIgnoreCase)) { return $true }
+    }
     return $false
 }
 function Get-Pointers([string]$Base) {
@@ -134,10 +139,7 @@ foreach ($F in $GameFolders) {
 $Removed = 0
 $CarlaRoot = Join-Path $Root 'Content\Carla'
 if (Test-Path -LiteralPath $CarlaRoot) {
-    foreach ($File in Get-ChildItem -LiteralPath $CarlaRoot -Recurse -File -Filter *.uasset) {
-        if (Test-Skipped $File.FullName $CarlaRoot) { Remove-Item -LiteralPath $File.FullName -Force; $Removed++ }
-    }
-    foreach ($File in Get-ChildItem -LiteralPath $CarlaRoot -Recurse -File -Filter *.uexp) {
+    foreach ($File in Get-ChildItem -LiteralPath $CarlaRoot -Recurse -File) {
         if (Test-Skipped $File.FullName $CarlaRoot) { Remove-Item -LiteralPath $File.FullName -Force; $Removed++ }
     }
 }

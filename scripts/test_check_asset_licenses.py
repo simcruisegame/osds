@@ -24,12 +24,13 @@ class CheckAssetLicenses(unittest.TestCase):
         root = self.dir
         write(root, 'data/assets/licences.json', json.dumps({'asset_roots': ['data/art', 'Content'], 'sources': [
             {'id': 'carla', 'licence': 'CC-BY-4.0', 'paths': ['Content/Carla/'], 'tracked': False, 'credit_file': 'licenses/CARLA.txt', 'credit_mentions': ['CARLA']},
+            {'id': 'ph', 'licence': 'CC0-1.0', 'paths': ['data/art/cc0/polyhaven/'], 'forbid_tracked': ['data/art/cc0/'], 'credit_file': 'licenses/CARLA.txt', 'credit_mentions': []},
             {'id': 'mega', 'licence': 'Fab', 'paths': ['Content/ThirdParty/Megascans/'], 'tracked': False, 'local_only': True, 'credit_file': 'licenses/CARLA.txt', 'credit_mentions': []},
             {'id': 'own', 'licence': 'MIT', 'paths': ['data/art/own/'], 'tracked': True, 'credit_file': 'licenses/CARLA.txt', 'credit_mentions': []}]}))
         write(root, 'licenses/CARLA.txt', 'CARLA Static/Rock and Static/Fence')
         write(root, 'Credits.txt', 'CARLA')
         write(root, 'scripts/fetch-carla.ps1', "$GameFolders = @(\n    'Static/Rock', 'Static/Fence'\n)\n")
-        write(root, 'data/carla/skip.json', json.dumps({'skip': [{'path': 'Static/Fence/Logo', 'why': 'logo'}]}))
+        write(root, 'data/carla/skip.json', json.dumps({'skip': [{'path': 'Static/Fence/Logo*', 'why': 'logo'}]}))
         write(root, 'data/knowledge/texture-manifest.json', json.dumps({'polyhaven': ['a'], 'ambientcg': ['B']}))
         write(root, 'data/assets/cc0-extras.json', json.dumps({'polyhaven': [], 'ambientcg': []}))
         self.manifest = {'assets': [
@@ -74,6 +75,14 @@ class CheckAssetLicenses(unittest.TestCase):
         write(self.dir, 'data/art/cc0/polyhaven/a/stray.jpg', 'x')
         errors = self.run_check([])
         self.assertTrue(any('stray.jpg' in e for e in errors), errors)
+
+    def test_unknown_table_id_fails(self):
+        write(self.dir, 'data/knowledge/materials.json', '{"library": ["ambientcg:Bricks076"]}')
+        errors = self.run_check([])
+        self.assertTrue(any('Bricks076' in e for e in errors), errors)
+
+    def test_tracked_cc0_file_fails(self):
+        self.assertTrue(any('must not be tracked' in e for e in self.run_check(['data/art/cc0/polyhaven/a/x.jpg'])))
 
     def test_non_cc0_set_fails(self):
         self.manifest['assets'][0]['licence'] = 'CC-BY-4.0'

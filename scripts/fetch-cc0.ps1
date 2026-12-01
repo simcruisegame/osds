@@ -90,7 +90,6 @@ foreach ($Id in $Want.polyhaven) {
         if (-not $File) { continue }
         $Name = [System.IO.Path]::GetFileName(([uri]$File.url).LocalPath)
         $To = Join-Path $Dir $Name
-        $Known = $Manifest["polyhaven:$Id"]
         if (-not (Test-Path -LiteralPath $To) -or (Get-FileHash -LiteralPath $To -Algorithm MD5).Hash.ToLower() -ne $File.md5) {
             Save-File $File.url $To
             if ((Get-FileHash -LiteralPath $To -Algorithm MD5).Hash.ToLower() -ne $File.md5) { throw "MD5 mismatch for $($File.url)" }
@@ -116,12 +115,16 @@ foreach ($Id in $Want.ambientcg) {
     if (-not $Zip) { throw "ambientcg:$Id has no $Attribute zip" }
     $Dir = Join-Path $OutRoot "ambientcg\$Id"
     $Known = $Manifest["ambientcg:$Id"]
-    $Have = Test-Path -LiteralPath (Join-Path $Dir "${Id}_$($Resolution.ToUpper())-JPG_Color.jpg")
+    # Already here only when every file the manifest lists exists with the recorded SHA-256 (an interrupted extraction is fetched again).
+    $Have = [bool]$Known -and $Known.resolution -eq $Resolution -and -not @($Known.files | Where-Object {
+        $F = Join-Path $Dir $_.name
+        -not (Test-Path -LiteralPath $F) -or (Get-FileHash -LiteralPath $F -Algorithm SHA256).Hash.ToLower() -ne $_.sha256 })
     if (-not $Have) {
         $Temp = Join-Path ([System.IO.Path]::GetTempPath()) $Zip.fileName
         try {
             Save-File $Zip.downloadLink $Temp
             if ((Get-Item -LiteralPath $Temp).Length -ne [long]$Zip.size) { throw "ambientcg:$Id download is not $($Zip.size) bytes" }
+            if (Test-Path -LiteralPath $Dir) { Remove-Item -LiteralPath $Dir -Recurse -Force }
             New-Item -ItemType Directory -Force $Dir | Out-Null
             $Archive = [System.IO.Compression.ZipFile]::OpenRead($Temp)
             try {
@@ -137,7 +140,7 @@ foreach ($Id in $Want.ambientcg) {
     if ($Records.Count -eq 0) { throw "ambientcg:$Id gave no maps" }
     $Fetched = if ($Known) { $Known.fetched } else { $Today }
     $Manifest["ambientcg:$Id"] = [pscustomobject][ordered]@{ provider = 'ambientcg'; id = $Id; licence = 'CC0-1.0'
-        page = "https://ambientcg.com/a/$Id"; api = "https://ambientcg.com/api/v2/full_json?id=$Id&include=downloadData"; resolution = $Resolution.ToUpper(); fetched = $Fetched; files = $Records }
+        page = "https://ambientcg.com/a/$Id"; api = "https://ambientcg.com/api/v2/full_json?id=$Id&include=downloadData"; resolution = $Resolution; fetched = $Fetched; files = $Records }
     $Done++
 }
 if ($Missing.Count -gt 0) { throw "These ids do not exist at their source: $($Missing -join ', ')" }

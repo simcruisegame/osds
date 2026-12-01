@@ -7,7 +7,7 @@
    "rules": "Fetched at build by scripts/fetch-carla.ps1, never committed. No logos or adverts, nothing made from another maker's textures: data/carla/skip.json."},
   {"id": "polyhaven", "name": "Poly Haven", "licence": "CC0-1.0", "url": "https://polyhaven.com/license",
    "paths": ["data/art/cc0/polyhaven/", "data/art/ground/grass-detail.jpg", "data/art/ground/asphalt.jpg", "data/art/ground/mineral-ground.png", "data/art/trees/tree-bark.jpg"],
-   "tracked": "partly", "credit_file": "Credits.txt", "credit_mentions": ["Poly Haven"], "manifest": "data/assets/cc0-manifest.json",
+   "forbid_tracked": ["data/art/cc0/"], "credit_file": "Credits.txt", "credit_mentions": ["Poly Haven"], "manifest": "data/assets/cc0-manifest.json",
    "rules": "data/art/cc0/ is fetched by scripts/fetch-cc0.ps1 and git-ignored; the older committed ground and bark images are resized adaptations."},
   {"id": "ambientcg", "name": "ambientCG", "licence": "CC0-1.0", "url": "https://docs.ambientcg.com/license/",
    "paths": ["data/art/cc0/ambientcg/"], "tracked": false, "credit_file": "Credits.txt", "credit_mentions": ["ambientCG"], "manifest": "data/assets/cc0-manifest.json",

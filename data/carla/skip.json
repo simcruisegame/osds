@@ -1,28 +1,120 @@
 {
- "about": "CARLA content OSDS never fetches or ships (read by scripts/fetch-carla.ps1; made by hand from scripts/carla-logo-scan.py output, reviewed). A path is relative to the content checkout, with forward slashes and no .uasset; it matches every file whose path (without .uasset) starts with it. Reasons: logo (a logo, brand mark or advert), source (the asset carries another maker's texture whose licence is not CARLA's CC BY 4.0), scope (people, vehicles, signs with text).",
+ "about": "CARLA content OSDS never fetches or ships (read by scripts/fetch-carla.ps1; made by hand from scripts/carla-logo-scan.py output, reviewed). A path is relative to the content checkout, with forward slashes and no .uasset; it matches itself and everything below it (any extension: .uasset, .uexp, .ubulk); a path ending in * matches every file whose path starts with the text before it. Reasons: logo (a logo, brand mark or advert), source (the asset carries another maker's texture whose licence is not CARLA's CC BY 4.0), scope (people, vehicles, signs with text).",
  "skip": [
-  {"path": "Static/Dynamic/Street", "why": "logo", "note": "BP_FoodCart: advert decals (MI_FoodCart_Ads, T_Foodcart_Ads*) and brand decals 01-15"},
-  {"path": "Static/Other/Banner", "why": "logo", "note": "street banners and billboards with printed adverts"},
-  {"path": "Static/Pole/SM_UabSign_", "why": "logo", "note": "sign poles with the MI_Sings_banners advert-banner material"},
-  {"path": "Static/Pole/00_LegacyAssets/DoublePoleTextures", "why": "scope", "note": "interchange sign face with lettering (OSDS draws its own signs from MUTCD shapes)"},
-  {"path": "Static/Building/Props/00_LegacyAssets/SM_HotelHall_Opt", "why": "logo", "note": "hotel lobby; the research notes name hotel LOGO materials in Town_C"},
-  {"path": "Static/Wall/00_LegacyAssets/SM_Wall15", "why": "source", "note": "TexturesCom_ material: Textures.com terms forbid open-source release"},
-  {"path": "Static/Wall/00_LegacyAssets/SM_WallTunnel01", "why": "source", "note": "TexturesCom_ material"},
-  {"path": "Static/Wall/00_LegacyAssets/Materials/Wall15", "why": "source", "note": "TexturesCom_ textures"},
-  {"path": "Static/Wall/00_LegacyAssets/Materials/WallTunnel01", "why": "source", "note": "TexturesCom_ textures"},
-  {"path": "Static/Wall/00_LegacyAssets/Materials/Unique/SM_T03_Wall_", "why": "source", "note": "Town03 walls with TexturesCom_ materials"},
-  {"path": "Static/Wall/00_LegacyAssets/Materials/Unique/SM_Town03_Wall", "why": "logo", "note": "SM_Town03_Wall_309 names a logo material and a TexturesCom_ material"},
-  {"path": "Static/Vegetation/00_LegacyAssets/Trees/00_IndividualComponents/Oak", "why": "source", "note": "trunk texture made from a Megascans scan (Fab licence, not CC BY)"},
-  {"path": "Static/Vegetation/00_LegacyAssets/Trees/SM_Oak", "why": "source", "note": "uses the Megascans-derived Oak trunk texture"},
-  {"path": "Static/Vegetation/00_LegacyAssets/Trees/00_IndividualComponents/Pine_OLD", "why": "source", "note": "leaf textures made from Megascans scans"},
-  {"path": "Static/Vegetation/00_LegacyAssets/Trees/00_IndividualComponents/Tree_Mapple", "why": "source", "note": "leaf textures made from Megascans scans"},
-  {"path": "Static/Dynamic/00_LegacyAssets/Construction/SM_SheelBarrow", "why": "logo", "note": "header names an advert string; unchecked, so left out"},
-  {"path": "Static/Dynamic/00_LegacyAssets/Trash/SM_ColaCan", "why": "logo", "note": "a cola can: brand label"},
-  {"path": "Static/Dynamic/00_LegacyAssets/Trash/SM_Can", "why": "logo", "note": "drink cans with printed labels, not checked one by one"},
-  {"path": "Static/Dynamic/00_LegacyAssets/Trash/SM_CigaretteBox", "why": "logo", "note": "a cigarette pack: brand print"},
-  {"path": "Static/Dynamic/00_LegacyAssets/Trash/SM_BottlePlastic", "why": "logo", "note": "bottle label, not checked"},
-  {"path": "Static/Dynamic/00_LegacyAssets/Trash/SM_CupPaper", "why": "logo", "note": "paper cup print, not checked"},
-  {"path": "Static/Vegetation/Trees/Base", "why": "scope", "note": "bare trunk parts, 550 MB, not placed on their own"},
-  {"path": "Static/GenericMaterials/000_Masters/Pedestrians", "why": "scope", "note": "people: skin, eyes, hair and clothing masters"}
+  {
+   "path": "Static/Dynamic/Street",
+   "why": "logo",
+   "note": "BP_FoodCart: advert decals (MI_FoodCart_Ads, T_Foodcart_Ads*) and brand decals 01-15"
+  },
+  {
+   "path": "Static/Other/Banner",
+   "why": "logo",
+   "note": "street banners and billboards with printed adverts"
+  },
+  {
+   "path": "Static/Pole/SM_UabSign_*",
+   "why": "logo",
+   "note": "sign poles with the MI_Sings_banners advert-banner material"
+  },
+  {
+   "path": "Static/Pole/00_LegacyAssets/DoublePoleTextures",
+   "why": "scope",
+   "note": "interchange sign face with lettering (OSDS draws its own signs from MUTCD shapes)"
+  },
+  {
+   "path": "Static/Building/Props/00_LegacyAssets/SM_HotelHall_Opt",
+   "why": "logo",
+   "note": "hotel lobby; the research notes name hotel LOGO materials in Town_C"
+  },
+  {
+   "path": "Static/Wall/00_LegacyAssets/SM_Wall15",
+   "why": "source",
+   "note": "TexturesCom_ material: Textures.com terms forbid open-source release"
+  },
+  {
+   "path": "Static/Wall/00_LegacyAssets/SM_WallTunnel01",
+   "why": "source",
+   "note": "TexturesCom_ material"
+  },
+  {
+   "path": "Static/Wall/00_LegacyAssets/Materials/Wall15",
+   "why": "source",
+   "note": "TexturesCom_ textures"
+  },
+  {
+   "path": "Static/Wall/00_LegacyAssets/Materials/WallTunnel01",
+   "why": "source",
+   "note": "TexturesCom_ textures"
+  },
+  {
+   "path": "Static/Wall/00_LegacyAssets/Materials/Unique/SM_T03_Wall_*",
+   "why": "source",
+   "note": "Town03 walls with TexturesCom_ materials"
+  },
+  {
+   "path": "Static/Wall/00_LegacyAssets/Materials/Unique/SM_Town03_Wall*",
+   "why": "logo",
+   "note": "SM_Town03_Wall_309 names a logo material and a TexturesCom_ material"
+  },
+  {
+   "path": "Static/Vegetation/00_LegacyAssets/Trees/00_IndividualComponents/Oak",
+   "why": "source",
+   "note": "trunk texture made from a Megascans scan (Fab licence, not CC BY)"
+  },
+  {
+   "path": "Static/Vegetation/00_LegacyAssets/Trees/SM_Oak*",
+   "why": "source",
+   "note": "uses the Megascans-derived Oak trunk texture"
+  },
+  {
+   "path": "Static/Vegetation/00_LegacyAssets/Trees/00_IndividualComponents/Pine_OLD",
+   "why": "source",
+   "note": "leaf textures made from Megascans scans"
+  },
+  {
+   "path": "Static/Vegetation/00_LegacyAssets/Trees/00_IndividualComponents/Tree_Mapple",
+   "why": "source",
+   "note": "leaf textures made from Megascans scans"
+  },
+  {
+   "path": "Static/Dynamic/00_LegacyAssets/Construction/SM_SheelBarrow",
+   "why": "logo",
+   "note": "header names an advert string; unchecked, so left out"
+  },
+  {
+   "path": "Static/Dynamic/00_LegacyAssets/Trash/SM_ColaCan",
+   "why": "logo",
+   "note": "a cola can: brand label"
+  },
+  {
+   "path": "Static/Dynamic/00_LegacyAssets/Trash/SM_Can*",
+   "why": "logo",
+   "note": "drink cans with printed labels, not checked one by one"
+  },
+  {
+   "path": "Static/Dynamic/00_LegacyAssets/Trash/SM_CigaretteBox",
+   "why": "logo",
+   "note": "a cigarette pack: brand print"
+  },
+  {
+   "path": "Static/Dynamic/00_LegacyAssets/Trash/SM_BottlePlastic",
+   "why": "logo",
+   "note": "bottle label, not checked"
+  },
+  {
+   "path": "Static/Dynamic/00_LegacyAssets/Trash/SM_CupPaper",
+   "why": "logo",
+   "note": "paper cup print, not checked"
+  },
+  {
+   "path": "Static/Vegetation/Trees/Base",
+   "why": "scope",
+   "note": "bare trunk parts, 550 MB, not placed on their own"
+  },
+  {
+   "path": "Static/GenericMaterials/000_Masters/Pedestrians",
+   "why": "scope",
+   "note": "people: skin, eyes, hair and clothing masters"
+  }
  ]
 }

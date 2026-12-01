@@ -72,7 +72,7 @@ def check(root, files=None):
         source = covered(path, sources)
         if source is None:
             errors.append(f'{path}: no licence entry in data/assets/licences.json')
-        elif source.get('tracked') is False or source.get('local_only'):
+        elif source.get('tracked') is False or source.get('local_only') or any(path.startswith(f) for f in source.get('forbid_tracked', [])):
             errors.append(f'{path}: source {source["id"]} must not be tracked by git')
 
     skip = load(root / 'data' / 'carla' / 'skip.json')['skip']
@@ -82,13 +82,27 @@ def check(root, files=None):
     skip_paths = [e['path'].lower() for e in skip]
     credits = (root / 'licenses' / 'CARLA.txt').read_text(encoding='utf-8')
     for folder in carla_folders(root):
-        if folder not in credits:
+        if not re.search(re.escape(folder) + r'(?![\w])', credits):
             errors.append(f'{folder}: fetched by fetch-carla.ps1 but not named in licenses/CARLA.txt')
+    fetched = root / 'Content' / 'Carla'
+    if fetched.is_dir():
+        for file in (f for f in fetched.rglob('*') if f.is_file()):
+            rel = file.relative_to(fetched).as_posix().lower()
+            name = rel.rsplit('/', 1)[-1]
+            bare = rel.rsplit('.', 1)[0] if '.' in name else rel
+            for s in skip_paths:
+                if s.endswith('*'):
+                    hit = rel.startswith(s[:-1])
+                else:
+                    hit = bare == s or rel == s or rel.startswith(s + '/')
+                if hit:
+                    errors.append(f'Content/Carla/{rel}: on the CARLA skip list but fetched (run scripts/fetch-carla.ps1)')
+                    break
     props = root / 'data' / 'carla' / 'props.json'
     if props.is_file():
         for entry in load(props)['entries']:
             rel = entry['path'].replace('/Game/Carla/', '', 1).rsplit('.', 1)[0].lower()
-            if any(rel.startswith(s.lower()) for s in skip_paths):
+            if any(rel.startswith(s[:-1]) if s.endswith('*') else rel == s or rel.startswith(s + '/') for s in skip_paths):
                 errors.append(f'data/carla/props.json: {entry["key"]} is on the CARLA skip list')
 
     manifest_path = root / 'data' / 'assets' / 'cc0-manifest.json'
@@ -96,8 +110,8 @@ def check(root, files=None):
         manifest = {(a['provider'], a['id']): a for a in load(manifest_path)['assets']}
         textures = load(root / 'data' / 'knowledge' / 'texture-manifest.json')
         extras = load(root / 'data' / 'assets' / 'cc0-extras.json')
-        want = {('polyhaven', i) for i in textures.get('polyhaven', [])} | {('polyhaven', e['id']) for e in extras['polyhaven']}
-        want |= {('ambientcg', i) for i in textures.get('ambientcg', [])} | {('ambientcg', e['id']) for e in extras['ambientcg']}
+        want = {('polyhaven', i) for i in textures.get('polyhaven', [])} | {('polyhaven', e['id']) for e in extras.get('polyhaven', [])}
+        want |= {('ambientcg', i) for i in textures.get('ambientcg', [])} | {('ambientcg', e['id']) for e in extras.get('ambientcg', [])}
         for key in sorted(want - set(manifest)):
             errors.append(f'{key[0]}:{key[1]}: wanted but not in cc0-manifest.json (run scripts/fetch-cc0.ps1)')
         for key, asset in manifest.items():
@@ -105,6 +119,12 @@ def check(root, files=None):
                 errors.append(f'{key[0]}:{key[1]}: licence is {asset.get("licence")}, not CC0-1.0')
             if not asset.get('files') or any(not f.get('sha256') for f in asset['files']):
                 errors.append(f'{key[0]}:{key[1]}: files or SHA-256 missing')
+        # Every CC0 id the material tables name must be one this repo fetches (a typo or a vanished id fails here, offline).
+        for table in (root / 'data' / 'knowledge' / 'materials.json', root / 'lab' / 'surface-graph' / 'surface-rules.json'):
+            if table.is_file():
+                for provider, asset_id in sorted(set(re.findall(r'"(ambientcg|polyhaven):([A-Za-z0-9_]+)"', table.read_text(encoding='utf-8')))):
+                    if (provider, asset_id) not in manifest:
+                        errors.append(f'{table.name}: {provider}:{asset_id} is not in cc0-manifest.json')
         local = root / 'data' / 'art' / 'cc0'
         if local.is_dir():
             listed = {f'{k[0]}/{k[1]}/{f["name"]}' for k, a in manifest.items() for f in a['files']}
