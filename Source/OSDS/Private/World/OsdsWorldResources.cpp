@@ -1366,6 +1366,8 @@ return col;
 			}
 			AddInput(Custom, TEXT("UV0"), TexCoord(Material, 0));
 			AddInput(Custom, TEXT("UV1"), TexCoord(Material, 1));
+			// Across-road coordinate (#159): x 0..1 from the -R edge to the +R edge, y the half width in metres.
+			AddInput(Custom, TEXT("UV2"), TexCoord(Material, 2));
 			AddInput(Custom, TEXT("EdgeBreak"), ScalarParam(Material, TEXT("EdgeBreak"), bEdgeBreak ? 1.f : 0.f));
 			AddInput(Custom, TEXT("Asphalt"), TextureParam(Material, TEXT("Asphalt"), DefaultTexture));
 			AddInput(Custom, TEXT("AsphaltMean"), VectorParam(Material, TEXT("AsphaltMean"), FLinearColor(0.2f, 0.2f, 0.2f)));

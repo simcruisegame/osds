@@ -133,6 +133,13 @@ namespace
 	void PadEdgeUVs(FOsdsMeshData& Mesh, int32 Count, double FarM)
 	{
 		while (Mesh.UV0.Num() < Count) { Mesh.UV0.Add(FVector2D(FarM, 0.0)); Mesh.UV1.Add(FVector2D::ZeroVector); }
+		while (Mesh.UV2.Num() < Count) Mesh.UV2.Add(FVector2D(0.5, 0.0));
+	}
+	/** A carriageway vertex's across-road coordinate (#159); see FOsdsMeshData::UV2. */
+	void SetAcrossUV(FOsdsMeshData& Mesh, int32 Vertex, double FarM, int32 Column, double HalfW)
+	{
+		PadEdgeUVs(Mesh, Vertex + 1, FarM);
+		Mesh.UV2[Vertex] = FVector2D(0.5 + FOsdsRibbonStation::ColumnOffset(Column) * 0.5, HalfW);
 	}
 	void SetEdgeUV(FOsdsMeshData& Mesh, int32 Vertex, double FarM, const FVector2D& InUV0, const FVector2D& InUV1)
 	{
@@ -464,6 +471,7 @@ TUniquePtr<FStaticMeshRenderData> OsdsTileBuilder::MakeRenderData(const TArray<c
 		const FOsdsMeshData& Part = *Parts[S];
 		const uint32 Base = static_cast<uint32>(Vertices.Num());
 		const bool bUVs = Part.UV0.Num() == Part.Positions.Num() && Part.UV1.Num() == Part.Positions.Num();
+		const bool bAcross = Part.UV2.Num() == Part.Positions.Num();
 		for (int32 V = 0; V < Part.Positions.Num(); ++V)
 		{
 			FStaticMeshBuildVertex Vertex;
@@ -477,6 +485,7 @@ TUniquePtr<FStaticMeshRenderData> OsdsTileBuilder::MakeRenderData(const TArray<c
 			Vertex.TangentY = FVector3f(FVector::CrossProduct(N, T));
 			Vertex.UVs[0] = bUVs ? FVector2f(Part.UV0[V]) : FVector2f::ZeroVector;
 			Vertex.UVs[1] = bUVs ? FVector2f(Part.UV1[V]) : FVector2f::ZeroVector;
+			Vertex.UVs[2] = bAcross ? FVector2f(Part.UV2[V]) : FVector2f(0.5f, 0.f);
 			Vertex.Color = Part.Colors.IsValidIndex(V) ? Part.Colors[V].ToFColor(false) : FColor::White;
 			Vertices.Add(Vertex);
 			Box += Part.Positions[V];
@@ -494,7 +503,7 @@ TUniquePtr<FStaticMeshRenderData> OsdsTileBuilder::MakeRenderData(const TArray<c
 	// GPU only: the CPU copies would stay in memory for nothing (collision is the procedural mesh's).
 	LOD.VertexBuffers.PositionVertexBuffer.Init(Vertices, false);
 	LOD.VertexBuffers.StaticMeshVertexBuffer.SetUseFullPrecisionUVs(true);
-	LOD.VertexBuffers.StaticMeshVertexBuffer.Init(Vertices, 2, false);
+	LOD.VertexBuffers.StaticMeshVertexBuffer.Init(Vertices, 3, false);
 	LOD.VertexBuffers.ColorVertexBuffer.Init(Vertices, false);
 	// The materials read the vertex colours (paint, stucco, gravel and gutter masks).
 	LOD.bHasColorVertexData = true;
@@ -1058,6 +1067,7 @@ namespace OsdsTileBuilder
 					const double Past = (FMath::Abs(FOsdsRibbonStation::ColumnOffset(c)) - 1.0) * Ribbon.St[i].HalfW;
 					SetEdgeUV(Asphalt, FirstVertex + i * 5 + c, EdgeFarInM, FVector2D(Past, Wide),
 						FVector2D(SectionAt(Ribbon, i, SideIndex).Break, Edge == EOsdsRoadEdge::Rural && !Ribbon.bUnpaved ? 1.0 : 0.0));
+					SetAcrossUV(Asphalt, FirstVertex + i * 5 + c, EdgeFarInM, c, Ribbon.St[i].HalfW);
 				}
 			}
 			// A race track's surface (the asphalt shader): alpha 0.5 for racing asphalt, 0.25 for a
