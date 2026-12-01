@@ -1,0 +1,14 @@
+Material knowledge (data/knowledge/materials.json): where its numbers come from.
+
+Only individual measured figures are cited, as facts, with their source; no text, tables, images or
+textures are copied. The URL of every source is in the file's "sources" table.
+
+physicallybased.info (github.com/AntonPalmqvist/physically-based-api): CC0 1.0.
+Wikipedia "Albedo": CC BY-SA 4.0; two soil and snow figures cited, no text copied.
+Lawrence Berkeley National Laboratory reports (concrete and pavement albedo): no data licence stated.
+FHWA (US Government work), TxDOT, CoolCalifornia (CARB), Penn State, SAGE (Oke/Ahrens table),
+Vitro Architectural Glass, Jensen et al. 1999, Jacquemoud and Ustin: published pages and papers;
+no data licence stated.
+
+Texture ids named in the file and in data/knowledge/texture-manifest.json (nothing is downloaded by
+this data): ambientCG and Poly Haven, CC0 1.0; CARLA content, CC BY 4.0 (see CARLA.txt).

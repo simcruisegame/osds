@@ -8,11 +8,11 @@
     python lab/surface-graph/test_check_materials.py   # the validator's own tests
     python lab/surface-graph/check-library.py --carla-content <clone>   # network: do the texture ids exist?
 
-It fails on a number without a source, an albedo outside the physical range of its class, a missing required field, a texture id that is not in `data/knowledge/texture-manifest.json`, an unknown patina rule, and a `surface:`, `state:` or `wear:` name in `lab/surface-graph/surface-rules.json` that the table does not cover.
+It fails on a number without a source, a number outside its range (albedo by class), a missing required field, a texture id that is not in `data/knowledge/texture-manifest.json`, an unknown patina rule, and a `surface:`, `state:` or `wear:` name in `lab/surface-graph/surface-rules.json` that the table does not cover. That file's material colours are the old prototype's; this table wins.
 
 ## Sources
 
-Every number sits in an object with a `source`:
+Every number is the `value` of an object with a `source`:
 
     "roughness": {"value": 0.5, "source": "physicallybased"}
 
@@ -20,7 +20,7 @@ A source is a key of the top-level `sources` table, a URL, `(estimate)` with an 
 
 ## Units and colour
 
-- `albedo_linear`: linear RGB diffuse base colour, visible light (not broadband solar albedo). For `metalness` 1 it is the F0 colour. `albedo_srgb` is the same colour for people to read.
+- `albedo_linear`: linear RGB diffuse base colour, visible light (not broadband solar albedo). For `metalness` 1 it is the F0 colour. Glass and water have almost none; water's body colour is `transmission_color`. `albedo_srgb` is the same colour for people to read.
 - `ior` and `f0`: specular reflectance at normal incidence of a dielectric.
 - `roughness`: 0 mirror to 1 diffuse.
 - `translucency`: fraction of light passing through (leaves, grass, glass, snow).
@@ -42,8 +42,8 @@ Keys are the `surface:*` names of the surface rules. Required: `name`, `class` (
 
 Optional, on the surfaces a tyre can roll on (walls, roofs, leaves, bark, signs and glass have none). One record drives look, grip and sound; the tyres and the audio do not read it yet. Today's values are all estimates.
 
-- `grip`: `mu_dry`, `mu_wet` (peak tyre-road friction, 0-1.2), `rolling_resistance` (coefficient, 0-0.4), `loose_layer_depth_m` (0 when nothing loose lies on top).
-- `sound`: `hiss` (broadband tyre noise), `rumble`, `crackle` (loose stones and debris), each 0-1; `joint_spacing_m` (distance between joints the tyres cross, `null` where there are none). Joint lines are drawn from the same number.
+- `grip`: `mu_dry`, `mu_wet` (peak tyre-road friction, 0-1.2, wet never above dry), `rolling_resistance` (coefficient, 0-0.4), `loose_layer_depth_m` (0 when nothing loose lies on top).
+- `sound`: `hiss` (broadband tyre noise), `rumble`, `crackle` (loose stones and debris), each 0-1; `joint_spacing_m` (distance between joints the tyres cross, `null` where there are none). Joint lines should be drawn from this same number.
 
 ## A patina rule
 
@@ -54,4 +54,4 @@ Optional, on the surfaces a tyre can roll on (walls, roofs, leaves, bark, signs 
 
 ## Add or change a material
 
-Edit the JSON, give each number its source, add any new texture id to the manifest only after `check-library.py` finds it, and run the checker. A new class needs an albedo range in `check-materials.py`.
+Edit the JSON, give each number its source, add any new texture id to the manifest only after `check-library.py` finds it, and run the checker. A new class needs an albedo range in `check-materials.py`, a new numeric field a range in its `FIELD_RANGES`.

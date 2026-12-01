@@ -119,6 +119,35 @@ class CheckMaterials(unittest.TestCase):
         self.assert_error("unknown field", add("grip", mu_drry=n(0.9)))
         self.assert_error("without a source", add("grip", mu_dry={"value": 0.9}))
 
+    def test_a_required_value_cannot_be_empty(self):
+        for field in ("albedo_linear", "roughness", "ior"):
+            for empty in ({}, n(None), {"source": "(estimate)"}, "0.6"):
+                self.assert_error(field, lambda d: self.material(d).update({field: empty}))
+        self.assert_error("wet", lambda d: self.material(d).update(wet={}))
+        self.assert_error("aged", lambda d: self.material(d).update(aged={}))
+        self.assert_error("dusty", lambda d: self.material(d).update(dusty={}))
+        self.assert_error("season", lambda d: self.material(d).update(season=[]))
+
+    def test_only_a_value_is_covered_by_a_source(self):
+        self.assert_error("without a source", lambda d: self.material(d)["wet"].update(source="lbnl", extra=3))
+        self.assert_error("unknown source", lambda d: self.material(d)["roughness"].update(source="https://"))
+
+    def test_every_number_has_a_physical_range(self):
+        bright = n([0.9, 0.9, 0.9])
+        self.assert_error("outside", lambda d: self.material(d).update(new={"albedo_linear": bright}))
+        self.assert_error("outside", lambda d: self.material(d).update(patch={"albedo_linear": n([5, 5, 5])}))
+        self.assert_error("outside", lambda d: d.update(dust={"albedo_linear": n([5, 5, 5])}))
+        self.assert_error("outside", lambda d: d.update(water_film={"ior": n(9)}))
+        self.assert_error("outside", lambda d: d["patina"]["edge_chips"]["mask"].update(coverage=n(7)))
+        self.assert_error("outside", lambda d: d["patina"]["edge_chips"]["effect"].update(albedo_scale=n(-3)))
+        self.assert_error("outside", lambda d: self.material(d).update(retroreflection=n(-5)))
+        self.assert_error("outside", lambda d: self.material(d)["roughness"].update(value=1.5))
+        self.assert_error("no range", lambda d: self.material(d).update(sheen=n(1)))
+        self.assert_error("not a number", lambda d: self.material(d)["roughness"].update(value="0.6"))
+
+    def test_wet_grip_cannot_beat_dry_grip(self):
+        self.assert_error("mu_wet", lambda d: self.material(d).update(grip={"mu_dry": n(0.5), "mu_wet": n(0.9)}))
+
     def test_the_checked_in_table_passes(self):
         self.assertEqual(check_materials.check_files(), [])
 

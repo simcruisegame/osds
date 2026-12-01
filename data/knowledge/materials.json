@@ -46,10 +46,6 @@
    "url": "https://coolcalifornia.arb.ca.gov/roof-product-comparison",
    "title": "CoolCalifornia: roof product solar reflectance"
   },
-  "cec-walls": {
-   "url": "https://www.energy.ca.gov/sites/default/files/2021-06/CEC-500-2019-040-APJ.pdf",
-   "title": "CEC wall material soiling study (behaviour only; values not extracted)"
-  },
   "leaf-optics": {
    "url": "https://sites.bu.edu/cliveg/files/2023/10/leaf-optics-jacquemoud-ustin.pdf",
    "title": "Jacquemoud and Ustin: leaf optical properties (shape only)"
@@ -454,7 +450,7 @@
     "roughness": {"value": 0.15, "source": "(estimate)"}
    },
    "aged": {
-    "albedo_scale": {"value": 0.85, "source": "(estimate)"},
+    "albedo_linear": {"value": [0.2, 0.192, 0.178], "source": "lbnl-pavement; (derived) near the low end of the field range 0.18-0.35"},
     "roughness": {"value": 0.65, "source": "(estimate)"}
    },
    "dusty": {"amount": {"value": 0.4, "source": "(estimate)"}},
@@ -548,7 +544,7 @@
    "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
    "roughness": {"value": 0.6, "source": "(estimate)"},
    "retroreflection": {"value": 300, "unit": "mcd/m2/lux", "source": "(estimate)"},
-   "retroreflection_maintained_min": {"value": 60, "unit": "mcd/m2/lux", "source": "fhwa-marking"},
+   "retroreflection_maintained_min": {"value": 60, "unit": "mcd/m2/lux", "source": "fhwa-marking", "applies_to": "fully marked road, 55-65 mph"},
    "retroreflection_wet_scale": {"value": 0.2, "source": "(estimate)"},
    "bead_ior": {"value": 1.5, "source": "txdot-beads"},
    "thickness_m": {"value": 0.002, "source": "(estimate)"},
@@ -586,7 +582,7 @@
    "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
    "roughness": {"value": 0.6, "source": "(estimate)"},
    "retroreflection": {"value": 200, "unit": "mcd/m2/lux", "source": "(estimate)"},
-   "retroreflection_maintained_min": {"value": 60, "unit": "mcd/m2/lux", "source": "fhwa-marking"},
+   "retroreflection_maintained_min": {"value": 60, "unit": "mcd/m2/lux", "source": "fhwa-marking", "applies_to": "fully marked road, 55-65 mph"},
    "retroreflection_wet_scale": {"value": 0.2, "source": "(estimate)"},
    "bead_ior": {"value": 1.5, "source": "txdot-beads"},
    "thickness_m": {"value": 0.002, "source": "(estimate)"},
@@ -690,7 +686,7 @@
    "roughness": {"value": 1.0, "source": "physicallybased"},
    "library": ["polyhaven:coast_sand_01", "carla:Static/GenericMaterials/Ground/Textures/BeachSand/T_SandBeach_D"],
    "wet": {
-    "albedo_scale": {"value": 0.5, "source": "(estimate) Angstrom ratio from a secondary summary; psu-sand"},
+    "albedo_scale": {"value": 0.5, "source": "(estimate) Angstrom sand ratio, from a secondary summary"},
     "roughness": {"value": 0.3, "source": "(estimate)"}
    },
    "aged": {"albedo_scale": {"value": 0.9, "source": "(estimate)"}},
@@ -745,7 +741,7 @@
    "aged": {"albedo_scale": {"value": 0.95, "source": "(estimate)"}},
    "dusty": {"amount": {"value": 0.5, "source": "(estimate)"}},
    "season": {},
-   "patina": ["settled_dust", "puddle"],
+   "patina": ["settled_dust"],
    "grip": {
     "mu_dry": {"value": 0.55, "source": "(estimate)"},
     "mu_wet": {"value": 0.3, "source": "(estimate)"},
@@ -781,7 +777,7 @@
      "amount": {"value": 0.75, "source": "(estimate)"}
     }
    },
-   "patina": ["settled_dust", "puddle"],
+   "patina": ["settled_dust"],
    "grip": {
     "mu_dry": {"value": 0.55, "source": "(estimate)"},
     "mu_wet": {"value": 0.3, "source": "(estimate)"},
@@ -817,7 +813,7 @@
      "amount": {"value": 0.3, "source": "(estimate)"}
     }
    },
-   "patina": ["settled_dust", "puddle"],
+   "patina": ["settled_dust"],
    "grip": {
     "mu_dry": {"value": 0.55, "source": "(estimate)"},
     "mu_wet": {"value": 0.3, "source": "(estimate)"},
@@ -853,7 +849,7 @@
      "amount": {"value": 0.85, "source": "(estimate)"}
     }
    },
-   "patina": ["settled_dust", "puddle"],
+   "patina": ["settled_dust"],
    "grip": {
     "mu_dry": {"value": 0.55, "source": "(estimate)"},
     "mu_wet": {"value": 0.32, "source": "(estimate)"},
@@ -889,7 +885,7 @@
      "amount": {"value": 0.8, "source": "(estimate)"}
     }
    },
-   "patina": ["settled_dust", "puddle"]
+   "patina": ["settled_dust"]
   },
   "surface:leaf_litter_broadleaf": {
    "name": "Leaf litter, broadleaf",
@@ -947,7 +943,7 @@
   "surface:stucco_smooth": {
    "name": "Stucco, smooth",
    "class": "render",
-   "albedo_linear": {"value": [0.62, 0.6, 0.55], "source": "(estimate); cec-walls"},
+   "albedo_linear": {"value": [0.62, 0.6, 0.55], "source": "(estimate)"},
    "albedo_srgb": {"value": [206, 203, 196], "source": "(derived) sRGB transfer of albedo_linear"},
    "ior": {"value": 1.5, "source": "(estimate)"},
    "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
@@ -966,7 +962,7 @@
   "surface:stucco_textured": {
    "name": "Stucco, textured",
    "class": "render",
-   "albedo_linear": {"value": [0.55, 0.52, 0.45], "source": "(estimate); cec-walls"},
+   "albedo_linear": {"value": [0.55, 0.52, 0.45], "source": "(estimate)"},
    "albedo_srgb": {"value": [196, 191, 179], "source": "(derived) sRGB transfer of albedo_linear"},
    "ior": {"value": 1.5, "source": "(estimate)"},
    "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
@@ -985,7 +981,7 @@
   "surface:stucco_sand_finish": {
    "name": "Stucco, sand finish",
    "class": "render",
-   "albedo_linear": {"value": [0.5, 0.4, 0.29], "source": "(estimate); cec-walls"},
+   "albedo_linear": {"value": [0.5, 0.4, 0.29], "source": "(estimate)"},
    "albedo_srgb": {"value": [188, 170, 147], "source": "(derived) sRGB transfer of albedo_linear"},
    "ior": {"value": 1.5, "source": "(estimate)"},
    "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
@@ -1048,7 +1044,7 @@
   "surface:vinyl_siding": {
    "name": "Vinyl siding",
    "class": "polymer",
-   "albedo_linear": {"value": [0.6, 0.59, 0.55], "source": "(estimate); cec-walls"},
+   "albedo_linear": {"value": [0.6, 0.59, 0.55], "source": "(estimate)"},
    "albedo_srgb": {"value": [203, 202, 196], "source": "(derived) sRGB transfer of albedo_linear"},
    "ior": {"value": 1.54, "source": "(estimate)"},
    "f0": {"value": 0.045, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
@@ -1070,7 +1066,7 @@
   "surface:wood_siding_painted": {
    "name": "Wood siding, painted",
    "class": "wood",
-   "albedo_linear": {"value": [0.45, 0.42, 0.36], "source": "(estimate); cec-walls"},
+   "albedo_linear": {"value": [0.45, 0.42, 0.36], "source": "(estimate)"},
    "albedo_srgb": {"value": [179, 173, 162], "source": "(derived) sRGB transfer of albedo_linear"},
    "ior": {"value": 1.5, "source": "(estimate)"},
    "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
@@ -1091,7 +1087,7 @@
   "surface:roof_asphalt_shingle": {
    "name": "Roof, asphalt shingle",
    "class": "roofing",
-   "albedo_linear": {"value": [0.12, 0.11, 0.1], "source": "coolca-roof"},
+   "albedo_linear": {"value": [0.12, 0.11, 0.1], "source": "(estimate) between the dark 0.05-0.15 and grey 0.20-0.30 broadband ranges; coolca-roof"},
    "albedo_srgb": {"value": [97, 93, 89], "source": "(derived) sRGB transfer of albedo_linear"},
    "ior": {"value": 1.57, "source": "(estimate)"},
    "f0": {"value": 0.049, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
@@ -1166,15 +1162,15 @@
    "patina": ["crevice_dirt", "rust_bleed", "settled_dust"]
   },
   "surface:glass_curtain": {
-   "name": "Glass, window and curtain wall",
+   "name": "Glass, tinted window and curtain wall",
    "class": "glass",
-   "albedo_linear": {"value": [0.984, 0.995, 0.995], "source": "physicallybased"},
-   "albedo_srgb": {"value": [253, 254, 254], "source": "(derived) sRGB transfer of albedo_linear"},
+   "albedo_linear": {"value": [0.02, 0.02, 0.02], "source": "(estimate) near-zero diffuse, the look is reflection and transmission"},
+   "albedo_srgb": {"value": [39, 39, 39], "source": "(derived) sRGB transfer of albedo_linear"},
    "ior": {"value": 1.52, "source": "(estimate) soda-lime glass, Polyanskiy value quoted in optics.md"},
    "f0": {"value": 0.043, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
    "roughness": {"value": 0.02, "source": "(estimate)"},
-   "translucency": {"value": 0.4, "source": "vitro-glass"},
-   "exterior_reflectance": {"value": 0.09, "source": "vitro-glass"},
+   "translucency": {"value": 0.42, "source": "vitro-glass"},
+   "exterior_reflectance": {"value": 0.08, "source": "vitro-glass"},
    "library": [],
    "wet": {
     "albedo_scale": {"value": 1.0, "source": "(estimate)"},
@@ -1246,11 +1242,12 @@
   "surface:water": {
    "name": "Water and puddle",
    "class": "water",
-   "albedo_linear": {"value": [0.969, 0.996, 0.997], "source": "physicallybased"},
-   "albedo_srgb": {"value": [251, 255, 255], "source": "(derived) sRGB transfer of albedo_linear"},
+   "albedo_linear": {"value": [0.02, 0.02, 0.02], "source": "(estimate) near-zero diffuse, the bed below shows through"},
+   "albedo_srgb": {"value": [39, 39, 39], "source": "(derived) sRGB transfer of albedo_linear"},
    "ior": {"value": 1.333, "source": "physicallybased"},
    "f0": {"value": 0.02, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
    "roughness": {"value": 0.02, "source": "(estimate)"},
+   "transmission_color": {"value": [0.969, 0.996, 0.997], "source": "physicallybased"},
    "library": [],
    "wet": {
     "albedo_scale": {"value": 1.0, "source": "(estimate)"},
