@@ -23,6 +23,9 @@ namespace
 	constexpr double KerbWidthM = 1.0;
 	constexpr double KerbBlockM = 1.2;       // alternate red and white every 4 ft
 	constexpr double OnLoopWeight = 0.95;
+	constexpr double WallCheckStepM = 0.25;  // the spacing of the "no wall on a carriageway" samples (estimate)
+	constexpr double OtherLevelM = 1.5;      // a carriageway this near in height is on the wall's level, not a bridge or tunnel (estimate)
+	constexpr double OtherReachM = 12.0;     // a carriageway's end on a Seam is carried on this far for the check (estimate)
 
 	const FLinearColor White(0.62f, 0.62f, 0.60f, 1.f);       // OsdsTileBuilder's line white
 	const FLinearColor Yellow(0.70f, 0.48f, 0.08f, 1.f);
@@ -93,6 +96,61 @@ namespace
 		const double Turn = FMath::Atan2((R.St[K].T.X * R.St[J].T.Y - R.St[K].T.Y * R.St[J].T.X), FVector2d::DotProduct(R.St[K].T, R.St[J].T));
 		return Turn / Ds;
 	}
+}
+
+bool OsdsTrackDetail::ClipToSquare(const FVector2d& A, const FVector2d& B, double SideM, double& OutT0, double& OutT1)
+{
+	OutT0 = 0.0; OutT1 = 1.0;
+	for (int32 Axis = 0; Axis < 2; ++Axis)
+	{
+		const double P0 = Axis == 0 ? A.X : A.Y, Dp = Axis == 0 ? B.X - A.X : B.Y - A.Y;
+		if (FMath::Abs(Dp) < 1e-9)
+		{
+			if (P0 < 0.0 || P0 > SideM) return false;
+			continue;
+		}
+		double Ta = (0.0 - P0) / Dp, Tb = (SideM - P0) / Dp;
+		if (Ta > Tb) Swap(Ta, Tb);
+		OutT0 = FMath::Max(OutT0, Ta); OutT1 = FMath::Min(OutT1, Tb);
+	}
+	return OutT1 - OutT0 >= 1e-4;
+}
+
+TArray<FVector2d> OsdsTrackDetail::ClearSpans(double T0, double T1, double LengthM, TFunctionRef<bool(double)> Blocked)
+{
+	TArray<FVector2d> Out;
+	if (T1 <= T0) return Out;
+	const int32 N = FMath::Max(1, FMath::CeilToInt(LengthM * (T1 - T0) / WallCheckStepM));
+	// Where Blocked changes between a clear and a blocked sample, halved down to the clear side of the boundary.
+	auto Boundary = [&](double Clear, double Hit)
+	{
+		for (int32 k = 0; k < 8; ++k)
+		{
+			const double Mid = 0.5 * (Clear + Hit);
+			(Blocked(Mid) ? Hit : Clear) = Mid;
+		}
+		return Clear;
+	};
+	double Prev = T0, From = T0;
+	bool bClear = !Blocked(T0);
+	for (int32 i = 1; i <= N; ++i)
+	{
+		const double T = FMath::Lerp(T0, T1, static_cast<double>(i) / N);
+		const bool bNow = !Blocked(T);
+		if (bNow != bClear)
+		{
+			if (bNow) From = Boundary(T, Prev);
+			else
+			{
+				const double To = Boundary(Prev, T);
+				if (To - From >= 1e-4) Out.Add(FVector2d(From, To));
+			}
+			bClear = bNow;
+		}
+		Prev = T;
+	}
+	if (bClear && T1 - From >= 1e-4) Out.Add(FVector2d(From, T1));
+	return Out;
 }
 
 OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& X)
@@ -172,8 +230,35 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 			}
 		}
 
+		// No wall on another carriageway at the same level: where a road course, an apron or an access
+		// road shares the oval and parts from it, the outermost surface keeps the wall (Kansas: the road
+		// course leaves the front stretch 3 m inside the oval's edge, and its wall stood on the oval). The
+		// other carriageways are carried on straight from their ends on a Seam too.
+		auto OnOther = [&](const FVector2d& P, double Z)
+		{
+			FOsdsRoadHit Hit;
+			if (Roads.FindCarriageway(P, Hit, r, 0.0, MIN_int32, Z, OtherLevelM, OtherLevelM)) return true;
+			for (int32 o = 0; o < Roads.Ribbons.Num(); ++o)
+			{
+				const FOsdsRibbon& O = Roads.Ribbons[o];
+				if (o == r || O.St.Num() < 2) continue;
+				for (int32 End = 0; End < 2; ++End)
+				{
+					if (!(End == 0 ? O.bStartOnBoundary : O.bEndOnBoundary)) continue;
+					const FOsdsRibbonStation& S = End == 0 ? O.St[0] : O.St.Last();
+					const FVector2d Onward = End == 0 ? -S.T : S.T;
+					const FVector2d D = P - S.C;
+					const double Along = FVector2d::DotProduct(D, Onward);
+					const double Lateral = FVector2d::DotProduct(D, S.R);
+					if (Along < 0.0 || Along > OtherReachM || FMath::Abs(Lateral) > S.HalfW) continue;
+					if (FMath::Abs(O.CarriagewayHeight(End == 0 ? 0 : O.St.Num() - 1, Lateral) - Z) <= OtherLevelM) return true;
+				}
+			}
+			return false;
+		};
+
 		// The oval's outside wall: SAFER barrier, concrete wall and catch fence, where the station is on the loop.
-		// Each tile builds the wall inside its own square only, and at a ribbon end on the tile's edge the
+		// Each tile builds the wall inside its own square only, and at a ribbon end on a Seam the
 		// ribbon is carried on straight far enough for its wall to reach that edge: a station's normal leans
 		// across a seam, so its wall ended up to 4 m inside the next tile, where that tile's own carriageways
 		// are (Kansas: a wall end stood on the oval's racing surface past the seam; the test car hit it).
@@ -196,7 +281,7 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 				E.HalfW = FMath::Lerp(A.HalfW, B.HalfW, T); E.Edge = FMath::Lerp(A.Edge, B.Edge, T); E.S = FMath::Lerp(A.S, B.S, T);
 				return E;
 			};
-			// The segments: the ribbon's own, and one carried on past each end that lies on the tile's edge.
+			// The segments: the ribbon's own, and one carried on past each end that lies on a Seam.
 			struct FWallSeg { FWallEnd A, B; double Sign = 0.0; };
 			TArray<FWallSeg> Segs;
 			for (int32 i = 0; i + 1 < NS; ++i)
@@ -221,72 +306,39 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 				Past.S = At.S + (End == 0 ? -Ext : Ext);
 				Segs.Add(End == 0 ? FWallSeg{ Past, At, Outside[k] } : FWallSeg{ At, Past, Outside[k] });
 			}
-			// No wall on another carriageway at the same level: where a road course, an apron or an access
-			// road shares the oval and parts from it, the outermost surface keeps the wall. Kansas: the road
-			// course leaves the front stretch 3 m inside the oval's edge, and its wall stood on the oval. The
-			// other carriageways are carried on straight from their ends on the tile's edge too.
-			auto OnExtended = [&](const FVector2d& P, double Z)
-			{
-				for (int32 o = 0; o < Roads.Ribbons.Num(); ++o)
-				{
-					const FOsdsRibbon& O = Roads.Ribbons[o];
-					if (o == r || O.St.Num() < 2) continue;
-					for (int32 End = 0; End < 2; ++End)
-					{
-						if (!(End == 0 ? O.bStartOnBoundary : O.bEndOnBoundary)) continue;
-						const FOsdsRibbonStation& S = End == 0 ? O.St[0] : O.St.Last();
-						const FVector2d Onward = End == 0 ? -S.T : S.T;
-						const FVector2d D = P - S.C;
-						const double Along = FVector2d::DotProduct(D, Onward);
-						const double Lateral = FVector2d::DotProduct(D, S.R);
-						if (Along < 0.0 || Along > 12.0 || FMath::Abs(Lateral) > S.HalfW) continue;
-						if (FMath::Abs(O.CarriagewayHeight(End == 0 ? 0 : O.St.Num() - 1, Lateral) - Z) <= 1.5) return true;
-					}
-				}
-				return false;
-			};
 			const double SideM = X.Side;
 			Segs.Sort([](const FWallSeg& A, const FWallSeg& B) { return A.A.S < B.A.S; });
 			double NextPostS = Segs.Num() > 0 ? FMath::CeilToDouble(Segs[0].A.S / FenceSpacingM) * FenceSpacingM : 0.0;
 			for (const FWallSeg& Seg : Segs)
 			{
 				const double Sign = Seg.Sign;
-				// The part of the segment whose wall line lies in this tile's square (Liang-Barsky).
+				// The part of the segment whose wall line lies in this tile's square, less the stretches that
+				// would stand on another carriageway (checked all along, front and back of the wall).
 				const FVector2d W0 = Seg.A.C + Seg.A.R * (Sign * (Seg.A.HalfW + WallMid));
 				const FVector2d W1 = Seg.B.C + Seg.B.R * (Sign * (Seg.B.HalfW + WallMid));
-				const FVector2d Dw = W1 - W0;
 				double T0 = 0.0, T1 = 1.0;
-				bool bIn = true;
-				for (int32 Axis = 0; Axis < 2 && bIn; ++Axis)
+				if (!ClipToSquare(W0, W1, SideM, T0, T1)) continue;
+				auto Blocked = [&](double T)
 				{
-					const double P0 = Axis == 0 ? W0.X : W0.Y, Dp = Axis == 0 ? Dw.X : Dw.Y;
-					if (FMath::Abs(Dp) < 1e-9) { bIn = P0 >= 0.0 && P0 <= SideM; continue; }
-					double Ta = (0.0 - P0) / Dp, Tb = (SideM - P0) / Dp;
-					if (Ta > Tb) Swap(Ta, Tb);
-					T0 = FMath::Max(T0, Ta); T1 = FMath::Min(T1, Tb);
-				}
-				if (!bIn || T1 - T0 < 1e-4) continue;
-				const FWallEnd Ends[2] = { Lerp(Seg.A, Seg.B, T0), Lerp(Seg.A, Seg.B, T1) };
-				const double Edge[2] = { Ends[0].Edge, Ends[1].Edge };
-				bool bOnOther = false;
-				for (int32 e = 0; e < 2 && !bOnOther; ++e)
-				{
+					const FWallEnd At = Lerp(Seg.A, Seg.B, T);
 					for (const double Off : { 0.05, SaferDepthM + WallDepthM })
 					{
-						FOsdsRoadHit Other;
-						const FVector2d P = Ends[e].C + Ends[e].R * (Sign * (Ends[e].HalfW + Off));
-						bOnOther |= Roads.FindCarriageway(P, Other, r, 0.0, MIN_int32, Edge[e], 1.5, 1.5) || OnExtended(P, Edge[e]);
+						if (OnOther(At.C + At.R * (Sign * (At.HalfW + Off)), At.Edge)) return true;
 					}
-				}
-				if (bOnOther) continue;
-				FVector Foot[2], Barrier[2], WallIn[2], WallOut[2];
-				for (int32 e = 0; e < 2; ++e)
+					return false;
+				};
+				for (const FVector2d& Span : ClearSpans(T0, T1, FVector2d::Distance(W0, W1), Blocked))
 				{
-					const FWallEnd& St = Ends[e];
-					Foot[e] = Cm(St.C + St.R * (Sign * St.HalfW), Edge[e] - 0.05);
-					Barrier[e] = Cm(St.C + St.R * (Sign * (St.HalfW + 0.05)), Edge[e] - 0.3);
-					WallIn[e] = Cm(St.C + St.R * (Sign * (St.HalfW + SaferDepthM)), Edge[e] - 0.3);
-					WallOut[e] = Cm(St.C + St.R * (Sign * (St.HalfW + SaferDepthM + WallDepthM)), Edge[e] - 3.0);
+					const FWallEnd Ends[2] = { Lerp(Seg.A, Seg.B, Span.X), Lerp(Seg.A, Seg.B, Span.Y) };
+					const double Edge[2] = { Ends[0].Edge, Ends[1].Edge };
+					FVector Foot[2], Barrier[2], WallIn[2], WallOut[2];
+					for (int32 e = 0; e < 2; ++e)
+					{
+						const FWallEnd& St = Ends[e];
+						Foot[e] = Cm(St.C + St.R * (Sign * St.HalfW), Edge[e] - 0.05);
+						Barrier[e] = Cm(St.C + St.R * (Sign * (St.HalfW + 0.05)), Edge[e] - 0.3);
+						WallIn[e] = Cm(St.C + St.R * (Sign * (St.HalfW + SaferDepthM)), Edge[e] - 0.3);
+						WallOut[e] = Cm(St.C + St.R * (Sign * (St.HalfW + SaferDepthM + WallDepthM)), Edge[e] - 3.0);
 				}
 				const FVector2d Rn = Ends[0].R * Sign;
 				const FVector Toward(-Rn.X, -Rn.Y, 0.0); // the wall's track face looks back at the track
@@ -321,6 +373,7 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 					Face(Props, P[0], P[1], P[1] + FVector(0, 0, 4.0), P[0] + FVector(0, 0, 4.0), Toward, true, FenceGrey);
 					Face(Props, P[1], P[0], P[0] + FVector(0, 0, 4.0), P[1] + FVector(0, 0, 4.0), Away, true, FenceGrey);
 				}
+				}
 			}
 		}
 
@@ -348,41 +401,36 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 				}
 				if (!bOk || (R.Sides[Side].Cut.IsValidIndex(i) && (R.Sides[Side].Cut[i] || R.Sides[Side].Cut[i + 1]))) continue;
 				const double Sign = Side == 1 ? 1.0 : -1.0;
-				FVector In[2], OutP[2];
-				double Edge[2];
-				for (int32 e = 0; e < 2; ++e)
+				const FOsdsRibbonStation& SA = R.St[i];
+				const FOsdsRibbonStation& SB = R.St[i + 1];
+				const double EdgeA = R.CarriagewayHeight(i, Sign * SA.HalfW), EdgeB = R.CarriagewayHeight(i + 1, Sign * SB.HalfW);
+				// A point Off metres beyond the paved edge at share T of the segment.
+				auto At = [&](double T, double Off)
 				{
-					const FOsdsRibbonStation& St = R.St[i + e];
-					Edge[e] = R.CarriagewayHeight(i + e, Sign * St.HalfW);
-					In[e] = Cm(St.C + St.R * (Sign * (St.HalfW + 0.2)), Edge[e] - 0.5);
-					OutP[e] = Cm(St.C + St.R * (Sign * (St.HalfW + 0.8)), Edge[e] - 0.5);
-				}
-				// Inside this tile's square only, as the outside wall: a pit wall's end leaned across the seam
-				// onto the next tile's pit lane at Phoenix.
+					const FVector2d A = SA.C + SA.R * (Sign * (SA.HalfW + Off)), B = SB.C + SB.R * (Sign * (SB.HalfW + Off));
+					return FMath::Lerp(A, B, T);
+				};
+				// Inside this tile's square only (a pit wall's end leaned across the seam onto the next tile's
+				// pit lane at Phoenix), and never on another carriageway, as the outside wall.
+				double T0 = 0.0, T1 = 1.0;
+				if (!ClipToSquare(At(0.0, 0.5), At(1.0, 0.5), X.Side, T0, T1)) continue;
+				auto Blocked = [&](double T)
 				{
-					const FVector2d W0 = FVector2d(In[0] + OutP[0]) * 0.005, W1 = FVector2d(In[1] + OutP[1]) * 0.005;
-					const FVector2d Dw = W1 - W0;
-					double T0 = 0.0, T1 = 1.0;
-					for (int32 Axis = 0; Axis < 2; ++Axis)
-					{
-						const double P0 = Axis == 0 ? W0.X : W0.Y, Dp = Axis == 0 ? Dw.X : Dw.Y;
-						if (FMath::Abs(Dp) < 1e-9) { if (P0 < 0.0 || P0 > X.Side) T1 = -1.0; continue; }
-						double Ta = (0.0 - P0) / Dp, Tb = (X.Side - P0) / Dp;
-						if (Ta > Tb) Swap(Ta, Tb);
-						T0 = FMath::Max(T0, Ta); T1 = FMath::Min(T1, Tb);
-					}
-					if (T1 - T0 < 1e-4) continue;
-					const FVector In0 = FMath::Lerp(In[0], In[1], T0), In1 = FMath::Lerp(In[0], In[1], T1);
-					const FVector Out0 = FMath::Lerp(OutP[0], OutP[1], T0), Out1 = FMath::Lerp(OutP[0], OutP[1], T1);
-					const double E0 = FMath::Lerp(Edge[0], Edge[1], T0), E1 = FMath::Lerp(Edge[0], Edge[1], T1);
-					In[0] = In0; In[1] = In1; OutP[0] = Out0; OutP[1] = Out1; Edge[0] = E0; Edge[1] = E1;
+					const double Z = FMath::Lerp(EdgeA, EdgeB, T);
+					return OnOther(At(T, 0.2), Z) || OnOther(At(T, 0.8), Z);
+				};
+				for (const FVector2d& Span : ClearSpans(T0, T1, FVector2d::Distance(At(0.0, 0.5), At(1.0, 0.5)), Blocked))
+				{
+					const double Edge[2] = { FMath::Lerp(EdgeA, EdgeB, Span.X), FMath::Lerp(EdgeA, EdgeB, Span.Y) };
+					const FVector In[2] = { Cm(At(Span.X, 0.2), Edge[0] - 0.5), Cm(At(Span.Y, 0.2), Edge[1] - 0.5) };
+					const FVector OutP[2] = { Cm(At(Span.X, 0.8), Edge[0] - 0.5), Cm(At(Span.Y, 0.8), Edge[1] - 0.5) };
+					const FVector2d Rn = R.St[i].R * Sign;
+					auto Z = [](FVector P, double Zm) { P.Z = Zm * 100.0; return P; };
+					Face(Concrete, In[0], In[1], Z(In[1], Edge[1] + PitWallTopM), Z(In[0], Edge[0] + PitWallTopM), FVector(-Rn.X, -Rn.Y, 0.0));
+					Face(Concrete, Z(In[0], Edge[0] + PitWallTopM), Z(In[1], Edge[1] + PitWallTopM), Z(OutP[1], Edge[1] + PitWallTopM), Z(OutP[0], Edge[0] + PitWallTopM), FVector::UpVector);
+					Face(Concrete, OutP[1], OutP[0], Z(OutP[0], Edge[0] + PitWallTopM), Z(OutP[1], Edge[1] + PitWallTopM), FVector(Rn.X, Rn.Y, 0.0));
+					++Out.WallSegments;
 				}
-				const FVector2d Rn = R.St[i].R * Sign;
-				auto Z = [](FVector P, double Zm) { P.Z = Zm * 100.0; return P; };
-				Face(Concrete, In[0], In[1], Z(In[1], Edge[1] + PitWallTopM), Z(In[0], Edge[0] + PitWallTopM), FVector(-Rn.X, -Rn.Y, 0.0));
-				Face(Concrete, Z(In[0], Edge[0] + PitWallTopM), Z(In[1], Edge[1] + PitWallTopM), Z(OutP[1], Edge[1] + PitWallTopM), Z(OutP[0], Edge[0] + PitWallTopM), FVector::UpVector);
-				Face(Concrete, OutP[1], OutP[0], Z(OutP[0], Edge[0] + PitWallTopM), Z(OutP[1], Edge[1] + PitWallTopM), FVector(Rn.X, Rn.Y, 0.0));
-				++Out.WallSegments;
 			}
 		}
 

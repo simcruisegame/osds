@@ -292,7 +292,7 @@ private:
 	bool FindCarriagewayAtHeight(const FVector2d& P, FOsdsRoadHit& OutHit, int32 ExcludeRibbon, double Margin, int32 MinRank,
 		double NearZ, double MaxDz, double MaxDzToDeck, TFunctionRef<TOptional<double>(const FOsdsRoadHit&)> HeightAt) const;
 	static constexpr double BinM = 16.0;
-	/** The join pass only: a race track's end on the tile's edge reaches on this far for FindCarriagewayAtHeight
+	/** The join pass only: a race track's end on a Seam reaches on this far for FindCarriagewayAtHeight
 	 *  (the track goes on in the next tile; a road course's end section leans across the seam over it). */
 	double OpenEndReachM = 0.0;
 	TMap<FIntPoint, TArray<TPair<int32, int32>>> Bins; // (ribbon, segment start)

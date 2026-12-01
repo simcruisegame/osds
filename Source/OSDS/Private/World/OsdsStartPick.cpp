@@ -396,7 +396,7 @@ TArray<FOsdsStartPose> OsdsStartPick::Candidates(const TArray<FOsdsStartTile>& T
 				// start/finish line: there a junction ranks a station lower instead of leaving it out.
 				if (NearJunction[i] && !bRaceway) { ++NumJunction; continue; }
 				// 25 m or more inside the tile: the seam's road ends meet the next tile's there.
-				// A race track often runs along a tile edge at the start line: there only the stations
+				// A race track often runs along a Seam at the start line: there only the stations
 				// right at a road end on the seam are left out, and the others rank lower.
 				const bool bNearEdge = St.C.X < 25.0 || St.C.Y < 25.0 || St.C.X > B->TileSizeM - 25.0 || St.C.Y > B->TileSizeM - 25.0;
 				const bool bAtSeamEnd = (Ribbon.bStartOnBoundary && St.S - Ribbon.St[0].S < RacewaySeamEndM)

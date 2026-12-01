@@ -1092,7 +1092,7 @@ namespace OsdsTileBuilder
 					Unfold(Lines[p], RunT);
 				}
 				// A gravel shoulder can meet the triangulated terrain on a traversable grade.
-				// Keep the original skirt at decks, tracks and near other carriageways or tile borders.
+				// Keep the original skirt at decks, tracks and near other carriageways or Seams.
 				constexpr double GroundInsetM = 0.005;
 				TBitArray<> Graded(false, Run.Num());
 				if (Edge == EOsdsRoadEdge::Rural)
@@ -1135,7 +1135,7 @@ namespace OsdsTileBuilder
 						const FVector Outward = FVector(Run[Row].R.X, Run[Row].R.Y, 0.0) * Sign;
 						Reference.Add(bLast && !Graded[Row] ? Outward : (bFace ? -Outward : FVector::UpVector));
 					}
-				// Asphalt: R gravel, G verge blend. Concrete: G gutter grime, B curb.
+					// Asphalt: R gravel, G verge blend. Concrete: G gutter grime, B curb.
 					FLinearColor Color(0.f, 0.f, 0.f, 1.f);
 					if (Edge == EOsdsRoadEdge::Rural) Color.R = 1.f;
 					if (Edge == EOsdsRoadEdge::Kerb && Band == 0) Color.G = 1.f;
@@ -1144,7 +1144,7 @@ namespace OsdsTileBuilder
 					if (bLast || bFace)
 					{
 						// Per-face normals along a vertical band keep the strip readable.
-					EmitStrip(Mesh, BandRows, Reference, Color, false, bLast && Edge == EOsdsRoadEdge::Rural ? &Graded : nullptr);
+						EmitStrip(Mesh, BandRows, Reference, Color, false, bLast && Edge == EOsdsRoadEdge::Rural ? &Graded : nullptr);
 					}
 					else
 					{

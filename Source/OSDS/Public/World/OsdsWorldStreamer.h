@@ -114,10 +114,10 @@ public:
 
 	UPROPERTY(VisibleAnywhere, Category = "OSDS|World")
 	int32 TilesFailed = 0;
-	/** Seconds a tile takes from request to result (a running mean; the look-ahead reads it). */
+	/** Seconds a tile takes from request to result (a running mean; the look-ahead reads it). Starts at 6 s (estimate). */
 	double LoadSecondsMean = 6.0;
 	/** How far ahead the streamer asks for tiles: speed x (2 x LoadSecondsMean + LookAheadMarginSeconds). */
-	static constexpr double LookAheadMarginSeconds = 4.0;
+	static constexpr double LookAheadMarginSeconds = 4.0; // (estimate)
 
 	UPROPERTY(Transient)
 	TObjectPtr<UOsdsWorldResources> Resources;

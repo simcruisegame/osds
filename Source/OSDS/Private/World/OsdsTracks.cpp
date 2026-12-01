@@ -9,9 +9,8 @@
 #include "Serialization/JsonSerializer.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsTileData.h"
-#include "Atlas/OsdsAtlasClient.h"
 #include "HAL/PlatformMisc.h"
-#include "Misc/ScopeLock.h"
+#include "Misc/Crc.h"
 
 namespace
 {
@@ -31,9 +30,9 @@ namespace
 	}
 
 	/** Resampling step of a loop in a tile frame (m). */
-	constexpr double LoopStepM = 5.0;
-	constexpr double LoopSmoothM = 20.0;
-	/** Half the arc over which the loop's curvature is read (m): longer than a dogleg's kink. */
+	constexpr double LoopStepM = 5.0;               // (estimate)
+	constexpr double LoopSmoothM = 20.0;           // the resampled line's smoothing (estimate)
+	/** Half the arc over which the loop's curvature is read (m): longer than a dogleg's kink (estimate). */
 	constexpr double CurveArcM = 40.0;
 	/** Half-width of the banking transition filter, in metres (a visual geometry estimate). */
 	constexpr double BankTransitionM = 40.0;
@@ -106,7 +105,7 @@ TArray<FOsdsTrack> OsdsTracks::Parse(const FString& Json, FString* OutError)
 				for (const TSharedPtr<FJsonValue>& Sample : *Degrees)
 				{
 					double Angle = 0.0;
-					if (!Sample->TryGetNumber(Angle) || !FMath::IsFinite(Angle) || Angle < 0.0 || Angle > 35.0)
+					if (!Sample->TryGetNumber(Angle) || !FMath::IsFinite(Angle) || Angle < 0.0 || Angle > 35.0) // no US oval is banked past 33 deg (Talladega); the margin is an estimate
 					{
 						T.BankProfileDeg.Reset();
 						break;
@@ -249,7 +248,7 @@ bool OsdsTracks::MakeFrame(const FOsdsTrack& Track, const FIntPoint& TileId, dou
 	double KMax = 0.0;
 	for (const double V : K) KMax = FMath::Max(KMax, V);
 	// Full turn banking from 3/4 of the tightest curvature, none under 3/10: a tri-oval's dogleg
-	// keeps nearly its frontstretch figure, the turns their own.
+	// keeps nearly its frontstretch figure, the turns their own (both shares are estimates).
 	for (double& Curvature : K) Curvature = KMax > 1e-6 ? Smooth01((Curvature / KMax - 0.3) / 0.45) : 0.0;
 	// The front half: within a quarter of the loop's length of the start/finish line, along the loop
 	// (the frontstretch and half of each turn; the turns take their own figure anyway).
@@ -343,8 +342,8 @@ namespace
 	constexpr double SurfaceSigmaM = 40.0;       // the centre line's fit along the loop (as a track ribbon's profile; estimate)
 	constexpr double SurfaceClearSigmaM = 30.0;  // the ground the bank must clear, smoothed (estimate)
 	constexpr double SurfaceRiseSigmaM = 25.0;   // the rise, smoothed: shorter made dips the car felt (Kansas turn 2, estimate)
-	constexpr double SurfaceMarginM = 0.07;      // the low edge over the ground: shoulder drop and seam clearance (OsdsRoadNetwork)
-	constexpr double SurfaceTukeyM = 3.5;
+	constexpr double SurfaceMarginM = 0.07;      // the low edge over the ground: shoulder drop and seam clearance (OsdsRoadNetwork; estimate)
+	constexpr double SurfaceTukeyM = 3.5;         // a ground sample this far off the fit has no weight: a bridge or tunnel (estimate)
 	constexpr double SurfaceFadeM = 45.0;        // a ribbon leaving the oval eases off its surface over this (TrackJoinFadeM; estimate)
 
 	/** Local-linear Gaussian fit round a closed loop of evenly spaced values. */
@@ -370,58 +369,95 @@ namespace
 		return Out;
 	}
 
-	FCriticalSection SurfaceLock;
-	TMap<FString, TSharedPtr<const FOsdsTrackSurface>> SurfaceCache;
+	/** Bump when the fit below (its sampling step across the track, 1 m, estimate) changes: the bundled surfaces are then stale (OSDS.World.Tracks.BundledSurfaces). */
+	constexpr int32 SurfaceFitVersion = 1;
+
+	/** One row of data/tracks/surfaces.json: the centre heights and the key of the data they were fitted for. */
+	struct FBundledSurface
+	{
+		FString Key;
+		TArray<double> CentreZ;
+	};
+
+	/** The file, read once for the session (thread-safe). */
+	const TMap<FString, FBundledSurface>& BundledSurfaces()
+	{
+		static const TMap<FString, FBundledSurface> All = []()
+		{
+			TMap<FString, FBundledSurface> Out;
+			FString Json;
+			TSharedPtr<FJsonObject> Root;
+			const TSharedPtr<FJsonObject>* Tracks = nullptr;
+			if (!FFileHelper::LoadFileToString(Json, *OsdsTracks::SurfaceDataPath())
+				|| !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Root) || !Root.IsValid()
+				|| !Root->TryGetObjectField(TEXT("tracks"), Tracks))
+			{
+				UE_LOG(LogTemp, Warning, TEXT("OSDS track surfaces: %s not read; banked tracks keep their ribbons' own heights"), *OsdsTracks::SurfaceDataPath());
+				return Out;
+			}
+			for (const auto& Pair : (*Tracks)->Values)
+			{
+				const TSharedPtr<FJsonObject> O = Pair.Value.IsValid() ? Pair.Value->AsObject() : nullptr;
+				const TArray<TSharedPtr<FJsonValue>>* Z = nullptr;
+				FBundledSurface Row;
+				if (!O.IsValid() || !O->TryGetStringField(TEXT("key"), Row.Key) || !O->TryGetArrayField(TEXT("centre_z_m"), Z)) continue;
+				for (const TSharedPtr<FJsonValue>& V : *Z) Row.CentreZ.Add(V->AsNumber());
+				if (Row.CentreZ.Num() >= 4) Out.Add(FString(*Pair.Key), MoveTemp(Row));
+			}
+			return Out;
+		}();
+		return All;
+	}
 }
 
-TSharedPtr<const FOsdsTrackSurface> OsdsTracks::SurfaceFor(const FOsdsTrackFrame& Frame, const FIntPoint& TileId, double TileSizeM)
+FString OsdsTracks::SurfaceDataPath()
+{
+	return FPaths::Combine(OsdsTileData::RepositoryRoot(), TEXT("data"), TEXT("tracks"), TEXT("surfaces.json"));
+}
+
+FString OsdsTracks::SurfaceKey(const FOsdsTrack& Track)
+{
+	FString Text = FString::Printf(TEXT("v%d|%.3f|%.2f|%.2f|%.2f|%.7f,%.7f"), SurfaceFitVersion, Track.WidthM,
+		Track.BankTurnDeg, Track.BankFrontDeg, Track.BankBackDeg, Track.StartLon, Track.StartLat);
+	for (const FVector2d& P : Track.LoopLonLat) Text += FString::Printf(TEXT("|%.7f,%.7f"), P.X, P.Y);
+	for (const double Deg : Track.BankProfileDeg) Text += FString::Printf(TEXT("|%.3f"), Deg);
+	return FString::Printf(TEXT("%08x"), FCrc::StrCrc32(*Text));
+}
+
+TSharedPtr<const FOsdsTrackSurface> OsdsTracks::SurfaceFor(const FOsdsTrackFrame& Frame)
 {
 	if (!Frame.Track || Frame.Loop.Num() < 4 || FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_TRACK_SURFACE")) == TEXT("0")) return nullptr;
-	const FString Key = FString::Printf(TEXT("%s@%.3f"), *Frame.Track->Id, TileSizeM);
-	FScopeLock Guard(&SurfaceLock);
-	if (const TSharedPtr<const FOsdsTrackSurface>* Found = SurfaceCache.Find(Key)) return *Found;
+	const FBundledSurface* Row = BundledSurfaces().Find(Frame.Track->Id);
+	if (!Row || Row->Key != SurfaceKey(*Frame.Track)) return nullptr;
+	// Stored at equal shares of the lap from the loop's first point; a frame's vertex count can differ
+	// by one or so with the tile size of the place the drive started at.
+	const int32 N = Frame.Loop.Num() - 1;
+	const int32 M = Row->CentreZ.Num();
+	TSharedPtr<FOsdsTrackSurface> Surface = MakeShared<FOsdsTrackSurface>();
+	Surface->CentreZ.SetNum(N);
+	for (int32 k = 0; k < N; ++k)
+	{
+		const double At = static_cast<double>(k) * M / N;
+		const int32 j = FMath::FloorToInt(At);
+		Surface->CentreZ[k] = FMath::Lerp(Row->CentreZ[j % M], Row->CentreZ[(j + 1) % M], At - j);
+	}
+	return Surface;
+}
 
-	// The ground of every tile the loop and its width cross.
+bool OsdsTracks::FitSurface(const FOsdsTrackFrame& Frame, TFunctionRef<bool(const FVector2d&, double&)> GroundAt, FOsdsTrackSurface& Out)
+{
+	Out.CentreZ.Reset();
+	if (!Frame.Track || Frame.Loop.Num() < 4) return false;
 	const int32 N = Frame.Loop.Num() - 1;
 	const double Half = 0.5 * FMath::Max(Frame.Track->WidthM, 1.0);
-	const FVector2d Origin(TileId.X, TileId.Y);
-	TMap<FIntPoint, TSharedPtr<FOsdsTileData>> Ground;
-	const FOsdsAtlasConfig Config = FOsdsAtlasConfig::ResolveDefault();
-	auto GroundAt = [&](const FVector2d& P, double& OutZ)
-	{
-		const FVector2d G = Origin + P / TileSizeM;
-		const FIntPoint T(FMath::FloorToInt(G.X), FMath::FloorToInt(G.Y));
-		TSharedPtr<FOsdsTileData>* Have = Ground.Find(T);
-		if (!Have)
-		{
-			TSharedPtr<FOsdsTileData> Data = MakeShared<FOsdsTileData>();
-			FString Error;
-			bool bOk = false;
-			const FString Bundled = OsdsTileData::BundledTilePath(T);
-			if (!Bundled.IsEmpty() && FPaths::FileExists(Bundled)) bOk = OsdsTileData::LoadFile(Bundled, *Data, Error);
-			if (!bOk && Config.IsConfigured())
-			{
-				FOsdsAtlasRequest Request;
-				Request.Command = TEXT("tile");
-				Request.Args = { FString::FromInt(T.X), FString::FromInt(T.Y) };
-				Request.TimeoutSeconds = 60.0;
-				const FOsdsAtlasResult Result = FOsdsAtlasClient::RunBlocking(Config, Request, nullptr);
-				bOk = Result.IsOk() && Result.Json.IsValid() && Result.Json->Type == EJson::Object && OsdsTileData::ParseObject(Result.Json->AsObject(), *Data, Error);
-			}
-			Have = &Ground.Add(T, bOk ? Data : nullptr);
-		}
-		if (!Have->IsValid()) return false;
-		OutZ = (*Have)->HeightAtUnit(G - FVector2d(T.X, T.Y));
-		return true;
-	};
 	TArray<double> Centre, Ones, Slope;
 	Centre.SetNum(N); Ones.Init(1.0, N); Slope.SetNum(N);
 	for (int32 k = 0; k < N; ++k)
 	{
 		if (!GroundAt(Frame.Loop[k], Centre[k]))
 		{
-			UE_LOG(LogTemp, Warning, TEXT("OSDS track surface %s: no ground at loop vertex %d; the track keeps its ribbons' own heights"), *Frame.Track->Id, k);
-			return nullptr; // not cached: tried again by the next tile
+			UE_LOG(LogTemp, Warning, TEXT("OSDS track surface %s: no ground at loop vertex %d"), *Frame.Track->Id, k);
+			return false;
 		}
 		Slope[k] = FMath::Min(FMath::Tan(FMath::DegreesToRadians(FMath::Max(Frame.BankDegrees[k], 0.0))), OsdsTracks::MaxBankSlope);
 	}
@@ -458,20 +494,17 @@ TSharedPtr<const FOsdsTrackSurface> OsdsTracks::SurfaceFor(const FOsdsTrackFrame
 	Rise.SetNum(N);
 	for (int32 k = 0; k < N; ++k) Rise[k] = FMath::Clamp(ClearsSmooth[k] + SurfaceMarginM - Fit[k], 0.0, Slope[k] * Half + SurfaceMarginM);
 	const TArray<double> RiseSmooth = FitClosed(Rise, Ones, Step, SurfaceRiseSigmaM);
-	TSharedPtr<FOsdsTrackSurface> Surface = MakeShared<FOsdsTrackSurface>();
-	Surface->CentreZ.SetNum(N);
-	for (int32 k = 0; k < N; ++k) Surface->CentreZ[k] = Fit[k] + FMath::Max(RiseSmooth[k], 0.0);
+	Out.CentreZ.SetNum(N);
+	for (int32 k = 0; k < N; ++k) Out.CentreZ[k] = Fit[k] + FMath::Max(RiseSmooth[k], 0.0);
 	if (!FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_SURFACE_DUMP")).IsEmpty())
 	{
 		for (int32 k = 0; k < N; ++k)
 		{
 			UE_LOG(LogTemp, Display, TEXT("OSDS SURFACE DUMP %s %d x %.1f y %.1f ground %.2f fit %.2f clears %.2f rise %.2f z %.2f bank %.1f"), *Frame.Track->Id, k,
-				Frame.Loop[k].X, Frame.Loop[k].Y, Centre[k], Fit[k], ClearsSmooth[k], RiseSmooth[k], Surface->CentreZ[k], Frame.BankDegrees[k]);
+				Frame.Loop[k].X, Frame.Loop[k].Y, Centre[k], Fit[k], ClearsSmooth[k], RiseSmooth[k], Out.CentreZ[k], Frame.BankDegrees[k]);
 		}
 	}
-	UE_LOG(LogTemp, Display, TEXT("OSDS track surface %s: %d loop vertices from %d tiles"), *Frame.Track->Id, N, Ground.Num());
-	SurfaceCache.Add(Key, Surface);
-	return Surface;
+	return true;
 }
 
 bool OsdsTracks::SurfaceAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& Surface, const FVector2d& P, double& OutZ, double& OutWeight)

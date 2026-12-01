@@ -839,8 +839,9 @@ static TAutoConsoleVariable<float> CVarCabinFillScale(
 
 void UOsdsCarPresentationComponent::UpdateCabinFill(const AOsdsEnvironment& Environment)
 {
-	// Calibrated against the matched daylight cockpit captures, where 2x the old fill
-	// brought back the controls. Use incident natural light so headlamps only affect exposure.
+	// Candelas of fill per lux of natural light on the ground: calibrated by eye against matched daylight
+	// cockpit captures, where 2x the old fill brought back the controls (estimate). Using the incident
+	// natural light keeps the headlamps to the exposure only.
 	constexpr double CandelaPerNaturalLux = 0.02865;
 	const double Scale = FMath::Max(CVarCabinFillScale.GetValueOnGameThread(), 0.0f);
 	CabinFill->SetIntensity(static_cast<float>(Environment.GetNaturalGroundIlluminanceLux() * CandelaPerNaturalLux * Scale));
@@ -853,6 +854,7 @@ void UOsdsCarPresentationComponent::SetCabinFillLive(bool bLive, USceneComponent
 		if (CabinFill) { CabinFill->DestroyComponent(); CabinFill = nullptr; }
 		return;
 	}
+	// The point light's size, reach and sky tint below are look-development values (estimate).
 	if (!CabinFill && Parent)
 	{
 		// Diffuse sky bounce through the windows and roof openings. A broad source between the

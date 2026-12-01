@@ -112,6 +112,27 @@ The whole `OSDS.Vehicle` suite takes about 2.5 minutes on the i9-10885H. Set `OS
 
 `OSDS.Atlas.*` and `OSDS.World.*` (table in `docs/unreal-architecture.md`, real-world streaming). `OSDS.World.*` builds all 24 bundled tiles and takes about two minutes.
 
+### Race track tests and switches
+
+A banked oval's one racing surface is bundled in `data/tracks/surfaces.json`, so a tile build reads no ground and no network for it. After changing a track's loop, width or banking in `data/tracks/tracks.json`, or the fit in `OsdsTracks::FitSurface` (bump `SurfaceFitVersion`), write it again (`OSDS.World.Tracks.BundledSurfaces` fails until you do). From PowerShell, with the map helper and the network:
+
+```powershell
+$env:OSDS_BAKE_SURFACES = '1'; powershell -ExecutionPolicy Bypass -File scripts\check.ps1 -Filter OSDS.Network.Tracks.BakeSurfaces -NoViewCheck -TimeoutMinutes 90
+```
+
+`OSDS_BAKE_SURFACES=kansas,iowa` rewrites only those tracks. `OSDS.Network.Tracks.SmoothFromStart` and `StartResolves` also need the map helper; without one they are reported as skipped. All of these are environment variables, read by development builds and tests:
+
+| Variable | Effect |
+|---|---|
+| `OSDS_TRACK_SURFACE=0` | Banked ovals keep their ribbons' own heights (no shared surface), for A/B drives. |
+| `OSDS_SEAM_GRADE=0` | A Seam meets the neighbour's height only, not its grade, for A/B drives. |
+| `OSDS_SURFACE_DUMP=1` | While baking, logs the surface profile at every loop vertex. |
+| `OSDS_ALL_TRACKS=1` or `=indianapolis,phoenix` | `SmoothFromStart` checks every track in `data/tracks` (about 30 s each), or those named, instead of its six. |
+| `OSDS_NO_CONTRACTS=1` | `SmoothFromStart` builds every tile without its neighbours' seam contracts, as tiles built at the same time are. |
+| `OSDS_SURFACE_AT=lat,lon,radius` | `SmoothFromStart` prints the top of every colliding layer on a 1 m grid round that point, and the ribbon stations there. |
+| `OSDS_KINK_RANGE=30,110` | `SmoothFromStart` prints that stretch of the driving line (sample numbers) whatever its curvature. |
+| `OSDS_WAVE_DUMP=1` | `SmoothFromStart` prints the ribbon round each track's worst wave, every 4 m. |
+
 ## Drive the real place
 
 A plain `-game` launch drives the streamed world (see "Drive it" below). The world stream's own preview captures start from the command line (`docs/unreal-architecture.md`, real-world streaming):

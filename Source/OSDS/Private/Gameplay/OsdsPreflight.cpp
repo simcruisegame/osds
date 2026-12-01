@@ -1307,8 +1307,8 @@ void AOsdsPreflight::MeasureTick(AOsdsPlayerController* Player, float DeltaSecon
 					for (const double Offset : {-8.0, -2.0, 2.0, 8.0, 20.0, 40.0, 75.0, 100.0})
 					{
 						double SurfaceZ = TNumericLimits<double>::Lowest();
-					const FVector2d Sample = Join + Left * Side * Offset;
-					const bool bRoad = SurfaceAt(FVector(Sample.X, Sample.Y, CarCm.Z), SurfaceZ);
+						const FVector2d Sample = Join + Left * Side * Offset;
+						const bool bRoad = SurfaceAt(FVector(Sample.X, Sample.Y, CarCm.Z), SurfaceZ);
 						Profile += SurfaceZ == TNumericLimits<double>::Lowest()
 							? FString::Printf(TEXT(" %.0f=missing"), Offset)
 							: FString::Printf(TEXT(" %.0f=%.1f(%s)"), Offset, (SurfaceZ - EdgeZ) * 100.0, bRoad ? TEXT("road") : TEXT("ground"));

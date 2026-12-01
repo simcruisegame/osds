@@ -102,7 +102,7 @@ namespace
 	{
 		Ring.Reset();
 		// The helper assigns the whole footprint to its centre tile. Keep walls at their mapped
-		// positions across tile edges, where clamping could create a facade across a road.
+		// positions across Seams, where clamping could create a facade across a road.
 		for (const FVector2d& U : Row.Ring)
 		{
 			const FVector2d P = U * Side;

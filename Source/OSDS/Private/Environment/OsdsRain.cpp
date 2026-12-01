@@ -20,9 +20,11 @@ DEFINE_LOG_CATEGORY_STATIC(LogOsdsRain, Log, All);
 
 namespace
 {
-	constexpr int32 DropCount = 720;
-	constexpr double HalfWidthCm = 1400.0;
-	constexpr double HalfHeightCm = 700.0;
+	// The streaks are a picture of rain near the camera, not a rainfall rate: the drop count, the box
+	// round the camera, each streak's length, width, fade and opacity are look-development values (estimate).
+	constexpr int32 DropCount = 720;             // (estimate)
+	constexpr double HalfWidthCm = 1400.0;       // (estimate)
+	constexpr double HalfHeightCm = 700.0;       // (estimate)
 	// Representative raindrop fall speed (estimate). Keep it independent of the sky clock.
 	constexpr double FallSpeedCmS = 720.0;
 
@@ -56,7 +58,7 @@ UMaterialInterface* OsdsRain::GetMaterial()
 		};
 		auto* Color = Add(NewObject<UMaterialExpressionVertexColor>(Material));
 		auto* Brightness = Add(NewObject<UMaterialExpressionConstant>(Material));
-		Brightness->R = 1.8f;
+		Brightness->R = 1.8f; // streak brightness against exposure (estimate)
 		auto* Exposure = Add(NewObject<UMaterialExpressionEyeAdaptationInverse>(Material));
 		Exposure->LightValueInput.Connect(0, Brightness);
 		Material->GetEditorOnlyData()->EmissiveColor.Connect(0, Exposure);
@@ -114,7 +116,7 @@ void AOsdsEnvironment::UpdateRain(float DeltaSeconds)
 
 	// World-aligned positions keep drops in place when the viewer turns or changes camera.
 	const double Downwind = FMath::DegreesToRadians(Weather.WindFromDeg + NorthYawDeg + 180.0);
-	const double WindCmS = 100.0 * FMath::Clamp(static_cast<double>(Weather.WindSpeedMs), 0.0, 20.0);
+	const double WindCmS = 100.0 * FMath::Clamp(static_cast<double>(Weather.WindSpeedMs), 0.0, 20.0); // drops drift with the wind, to 20 m/s (estimate)
 	const FVector Velocity(FMath::Sin(Downwind) * WindCmS, -FMath::Cos(Downwind) * WindCmS, -FallSpeedCmS);
 	RainTravel += Velocity * DeltaSeconds;
 	RainTravel.X = WrapPosition(RainTravel.X, HalfWidthCm);
@@ -124,7 +126,7 @@ void AOsdsEnvironment::UpdateRain(float DeltaSeconds)
 	const FVector Eye = View->GetCameraLocation();
 	const FVector Offset = RainTravel - Eye;
 	const FVector Upstream = -Velocity.GetSafeNormal();
-	const float Daylight = FMath::Clamp((ReferenceEV100 - 2.0f) / 8.0f, 0.0f, 1.0f);
+	const float Daylight = FMath::Clamp((ReferenceEV100 - 2.0f) / 8.0f, 0.0f, 1.0f); // night EV 2, day EV 10 (estimate)
 	FRandomStream Random(8917);
 	for (int32 Drop = 0; Drop < DropCount; ++Drop)
 	{
@@ -132,7 +134,7 @@ void AOsdsEnvironment::UpdateRain(float DeltaSeconds)
 		const double Y = WrapPosition(Random.FRandRange(-HalfWidthCm, HalfWidthCm) + Offset.Y, HalfWidthCm);
 		const double Z = WrapPosition(Random.FRandRange(-HalfHeightCm, HalfHeightCm) + Offset.Z, HalfHeightCm);
 		const FVector Head(X, Y, Z);
-		const FVector Tail = Head + Upstream * Random.FRandRange(18.0, 36.0);
+		const FVector Tail = Head + Upstream * Random.FRandRange(18.0, 36.0); // streak length, cm (estimate)
 		const FVector Side = FVector::CrossProduct(Head, Upstream).GetSafeNormal() * Random.FRandRange(0.35, 0.65);
 		const double Edge = FMath::Min3(HalfWidthCm - FMath::Abs(Head.X), HalfWidthCm - FMath::Abs(Head.Y), HalfHeightCm - FMath::Abs(Head.Z));
 		const double Fade = FMath::Clamp((Head.Size() - 160.0) / 200.0, 0.0, 1.0) * FMath::Clamp(Edge / 180.0, 0.0, 1.0);

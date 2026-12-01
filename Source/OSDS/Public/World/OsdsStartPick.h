@@ -70,7 +70,7 @@ namespace OsdsStartPick
 	constexpr double RacewayDeadEndM = 100.0;
 	/** On a race track a station near a pit lane or access ranks as this much farther (estimate). */
 	constexpr double RacewayJunctionPenaltyM = 20.0;
-	/** On a race track a station within 25 m of a tile edge ranks as this much farther, and only one
+	/** On a race track a station within 25 m of a Seam ranks as this much farther, and only one
 	 *  this close to a road end on the seam is left out (estimates). */
 	constexpr double RacewayEdgePenaltyM = 20.0;
 	constexpr double RacewaySeamEndM = 10.0;

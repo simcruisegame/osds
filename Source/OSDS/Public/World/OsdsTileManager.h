@@ -49,9 +49,11 @@ public:
 	int32 RingRadius = 1;          // 3 x 3 tiles (Drive.gd)
 	int32 MaxInFlight = 2;
 	/** How far the route reaches from the car's tile (tiles, either axis). OSDS.World.TileManager.HighwayLookAhead:
-	 *  with 3 and one extra route slot every tile is ready 2 s before the car at 320 km/h with 8 s loads. */
+	 *  with 3 and one extra route slot every tile is ready 2 s before the car at 320 km/h with 8 s loads (that test's
+	 *  simulated figure; 8 s loads are an estimate). */
 	int32 MaxRouteReach = 3;
-	/** Route tiles may hold this many jobs more than MaxInFlight while the car moves (the road ahead first). */
+	/** Route tiles may hold this many jobs more than MaxInFlight while the car moves, the road ahead first
+	 *  (estimate: one more helper process). */
 	int32 RouteExtraSlots = 1;
 	/** The most jobs ever in flight at once (the helper's process limit). */
 	int32 MaxJobs() const { return MaxInFlight + FMath::Max(RouteExtraSlots, 0); }

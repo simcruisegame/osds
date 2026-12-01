@@ -1201,7 +1201,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 
 			// Real banking is built up from the inside edge, not tipped about the middle. Where the
 			// elevation model has no bank (Daytona's is flat), the low edge lay in a trench and every
-			// tile seam pinned the road up out of it: a jolt at each one. The section rises until its
+			// Seam pinned the road up out of it: a jolt at each one. The section rises until its
 			// low edge meets the ground, by no more than its half rise (where the model has the bank,
 			// nothing).
 			if (Ribbon.bTrack && !Ribbon.bPit && bTrackFrame)
@@ -1293,7 +1293,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 				if (!Contract[End] || !Contract[End]->bHasGrade || Count < 2) continue;
 				const int32 Ke = End == 0 ? 0 : Count;
 				int32 Ki = Ke;
-				while (Ki >= 0 && Ki <= Count && FMath::Abs(S[Ki] - S[Ke]) < 6.0) Ki += End == 0 ? 1 : -1;
+				while (Ki >= 0 && Ki <= Count && FMath::Abs(S[Ki] - S[Ke]) < 6.0) Ki += End == 0 ? 1 : -1; // the grade over 6 m (estimate)
 				Ki = FMath::Clamp(Ki, 0, Count);
 				const double D = FMath::Abs(S[Ki] - S[Ke]);
 				if (D < 0.5) continue;
@@ -1301,6 +1301,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 				const double Want = -Contract[End]->Grade;
 				// The term D (1 - D/Span)^2 has slope 1 at the end going inward, so the grade toward the seam
 				// changes by -GradeFix.
+				// At most 8 %: a larger correction is a bad contract, not a grade (estimate).
 				GradeFix[End] = FMath::Clamp(Own - Want, -0.08, 0.08);
 			}
 			// A race track's whole lap in one ribbon meets itself: its two ends were fitted to the ground
@@ -1552,7 +1553,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 	// Michigan). The same heights in every tile and every ribbon; the joins then find nothing to move.
 	if (bTrackFrame && Track && Track->bBanked)
 	{
-		if (const TSharedPtr<const FOsdsTrackSurface> Surface = OsdsTracks::SurfaceFor(TrackFrame, Tile.Id, Side))
+		if (const TSharedPtr<const FOsdsTrackSurface> Surface = OsdsTracks::SurfaceFor(TrackFrame))
 		{
 			for (FOsdsRibbon& Ribbon : Ribbons)
 			{
@@ -1576,8 +1577,9 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 			}
 		}
 	}
-	// A race track's end on the tile's edge goes on in the next tile: the joins see it reach on 8 m
-	// (Kansas: the road course's end section leaned 4 m across the seam over the oval).
+	// A race track's end on a Seam goes on in the next tile: the joins see it reach on 8 m
+	// (Kansas: the road course's end section leaned 4 m across the Seam over the oval; 8 m is twice that,
+	// estimate).
 	OpenEndReachM = 8.0;
 	struct FJoinColumns { TArray<FVector2d> XY[5]; };
 	TMap<int32, FJoinColumns> JoinColumns;
@@ -2194,7 +2196,7 @@ void FOsdsRoadNetwork::CollectSeamEnds(TArray<FOsdsSeamEnd>& Out) const
 			Seam.HC = St.HC;
 			Seam.HR = St.HR;
 			Seam.bBridge = St.bBridge;
-			// The grade over the last 6 m toward the seam (the next tile meets it, so no grade break at the seam).
+			// The grade over the last 6 m toward the Seam (estimate); the next tile meets it, so no grade break there.
 			const int32 N = Ribbon.St.Num();
 			for (int32 k = 1; k < N; ++k)
 			{

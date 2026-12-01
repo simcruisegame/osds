@@ -220,7 +220,8 @@ $Current = $null
 foreach ($Line in $Lines) {
     if ($Line -match 'Test Completed\. Result=\{(\w+)\} Name=\{([^}]*)\} Path=\{([^}]*)\}') {
         $Results += [pscustomobject]@{ Result = $Matches[1]; Path = $Matches[3] }
-        if ($Matches[1] -ne 'Success') { $Current = $Matches[3]; $Failures += [pscustomobject]@{ Path = $Matches[3]; Errors = @() } }
+        # A skipped test (CanRunInEnvironment) is neither passed nor failed; its reason is printed below.
+        if ($Matches[1] -notin 'Success', 'Skipped') { $Current = $Matches[3]; $Failures += [pscustomobject]@{ Path = $Matches[3]; Errors = @() } }
         else { $Current = $null }
     }
     elseif ($Current -and $Line -match 'LogAutomationController: Error: (.*)') {
@@ -237,6 +238,9 @@ foreach ($F in $Failures) {
     foreach ($E in ($F.Errors | Select-Object -First 3)) { Write-Host "    $E" }
 }
 foreach ($L in ($Logged | Select-Object -First 10)) { Write-Host "LOGGED ERROR $L" }
+foreach ($L in $Lines) {
+    if ($L -match 'Test Skipped\. Name=\{[^}]*\} Reason=\{(.*)\} Path=\{([^}]*)\}') { Write-Host "SKIPPED $($Matches[2]): $($Matches[1])" }
+}
 $Timing.Passed = $Passed; $Timing.Failed = $Failures.Count
 if ($Results.Count -eq 0) { Write-Host "No test results in $Log (no test matched '$Filter'?)."; Write-CheckTime 'no-results'; exit 1 }
 Write-CheckTime $(if ($Failures.Count -gt 0 -or @($Logged).Count -gt 0) { 'failed' } else { 'passed' })

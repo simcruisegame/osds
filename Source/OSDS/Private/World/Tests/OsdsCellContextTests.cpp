@@ -741,7 +741,7 @@ bool FOsdsAerialGrassMaskTest::RunTest(const FString&)
 	TestEqual(TEXT("water stays unchanged"), Mask[Center + 1].R, uint8(0));
 	TestEqual(TEXT("sand stays unchanged"), Mask[Center + 2], FColor(0, 70, 0, 0));
 	TestEqual(TEXT("paving stays unchanged"), Mask[Center + 3], FColor(0, 0, 128, 0));
-	TestEqual(TEXT("tile edge keeps baseline coverage"), Mask[Middle * Cells].R, uint8(0));
+	TestEqual(TEXT("the Seam keeps baseline coverage"), Mask[Middle * Cells].R, uint8(0));
 	return true;
 }
 

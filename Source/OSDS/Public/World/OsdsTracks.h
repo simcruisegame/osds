@@ -128,14 +128,22 @@ namespace OsdsTracks
 	OSDS_API bool BankAt(const FOsdsTrackFrame& Frame, const FVector2d& P, const FVector2d& R, double HalfW, double& OutSlope, double& OutWeight, double& OutOutsideSign);
 
 	/**
-	 * The track's one racing surface (cached per track for the session). Reads the ground of every tile the
-	 * loop crosses (bundled, else the map helper: its cache or the network); null when one cannot be read
-	 * or OSDS_TRACK_SURFACE=0. Thread-safe; the first caller computes it.
+	 * The track's one racing surface for this frame, from the bundled heights (data/tracks/surfaces.json):
+	 * no ground is read and no network used, so every tile gets the same answer and a tile build never waits.
+	 * Null for a track without bundled heights that match its curated data, or with OSDS_TRACK_SURFACE=0.
 	 */
-	OSDS_API TSharedPtr<const FOsdsTrackSurface> SurfaceFor(const FOsdsTrackFrame& Frame, const FIntPoint& TileId, double TileSizeM);
+	OSDS_API TSharedPtr<const FOsdsTrackSurface> SurfaceFor(const FOsdsTrackFrame& Frame);
+
+	/** Fits the surface from the ground (m) at tile-metre points of the frame; false when the loop's ground is
+	 *  unreadable. Used to write the bundled heights (OSDS.Network.Tracks.BakeSurfaces). */
+	OSDS_API bool FitSurface(const FOsdsTrackFrame& Frame, TFunctionRef<bool(const FVector2d&, double&)> GroundAt, FOsdsTrackSurface& Out);
+
+	/** The bundled heights' file, and the key of the curated data a track's heights were made for. */
+	OSDS_API FString SurfaceDataPath();
+	OSDS_API FString SurfaceKey(const FOsdsTrack& Track);
 
 	/** The one surface's height at a tile-metre point, and how much it holds there (1 on the oval's
-	 *  carriageway, easing to 0 over BankFadeM past its edge). False off the oval. */
+	 *  carriageway, easing to 0 over 45 m past its edge). False off the oval. */
 	OSDS_API bool SurfaceAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& Surface, const FVector2d& P, double& OutZ, double& OutWeight);
 
 	/** The not-affiliated line of the menu and docs/tracks.md. */

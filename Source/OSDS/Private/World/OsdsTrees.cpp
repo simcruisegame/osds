@@ -211,6 +211,9 @@ return b;
 		return ToWorld;
 	}
 
+	// Sway of the crowns in the wind. Every figure in the shader is a look-development estimate, not a
+	// measurement of tree motion: full bend at 8.5 m above the foot, growing with height squared; bend
+	// 0.66 cm per (m/s)^2 of wind, at most 55 cm; gusts at 1.55 and 3.3 rad/s, out of step from tree to tree.
 	void AddWindOffset(UMaterial* Material)
 	{
 		auto* Wind = AddExpression<UMaterialExpressionVectorParameter>(Material);
@@ -1142,7 +1145,7 @@ void AOsdsTrees::Tick(float DeltaSeconds)
 			}();
 			const FOsdsWeatherConditions& Weather = Environment->GetWeather();
 			const double Downwind = FMath::DegreesToRadians(Weather.WindFromDeg + Environment->NorthYawDeg + 180.0);
-			const float Speed = FMath::Clamp(WindOverride >= 0.0f ? WindOverride : Weather.WindSpeedMs, 0.0f, 30.0f);
+			const float Speed = FMath::Clamp(WindOverride >= 0.0f ? WindOverride : Weather.WindSpeedMs, 0.0f, 30.0f); // to 30 m/s (estimate)
 			const FLinearColor Wind(FMath::Sin(Downwind), -FMath::Cos(Downwind), Speed, 0.0f);
 			if (!AppliedWind.Equals(Wind))
 			{

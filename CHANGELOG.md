@@ -6,7 +6,7 @@ The short version of each release, newest first. Every release has full notes in
 
 **Motion blur is back:** the gentle 2.x motion blur (`osds.MotionBlur.Scale` now defaults to 1; set it to 0 to turn it off). Car captures still switch it off on purpose.
 
-**Smoother race tracks:** banked track sections no longer jump up where map tiles join (hard jolts at Daytona and Talladega), and a lap no longer has a step where it closes (Bristol).
+**Smoother race tracks:** banked track sections no longer jump up at a Seam, where two map tiles meet (hard jolts at Daytona and Talladega), and a lap no longer has a step where it closes (Bristol).
 
 **Short ovals lap properly:** the track line at Bristol no longer runs off into a side branch after a lap, so the automatic test driver stays on the track.
 
@@ -14,7 +14,25 @@ The short version of each release, newest first. Every release has full notes in
 
 **Bridges hold across tile seams:** a deck whose road row lost its bridge flag at a tile border (Mackinac) now continues at deck height instead of dropping to the water.
 
-**Race tracks hold where map tiles join:** each banked oval has one racing surface, the same in every tile, so Kansas no longer stops the car dead at a tile join or digs a trench beside turn 1. Walls stay off the track, and road courses meet the oval without a step.
+**Race tracks hold at Seams:** each banked oval has one racing surface, the same in every tile, so Kansas no longer stops the car dead at a Seam or digs a trench beside turn 1. Walls stay off the track, and road courses meet the oval without a step.
+
+**Rain you can see:** when the weather says rain, drops now fall round you and drift with the wind, not only a wet road.
+
+**Trees move in the wind:** broadleaf and conifer trees sway with the local wind.
+
+**Corvette differential:** the Corvette's rear Differential is now an Active lock, which the car's computer sets moment by moment under power (up to Chevrolet's published 2250 Nm; its response is an estimate).
+
+**Gravel shoulders blend into the land:** rural shoulders and the verges of gravel roads grade into the terrain instead of ending in a lip or a trench.
+
+**Street names on the map stay on screen:** a street's label sits on the part of the street you can see.
+
+**Ultra sun shadows cost less:** coarser virtual shadow maps on Ultra (66 to 49 ms moving p95 in the forest replay on the build PC), with the same broad shadow pattern.
+
+**Revisit a place offline:** set `OSDS_MAP_OFFLINE=1` to drive a place again from the saved map data, even after it has expired ([how](docs/unreal-building.md)).
+
+**Grass from the aerial photograph (off by default):** `-OsdsAerialGround` puts grass where the photograph shows it.
+
+**Cockpit and car:** the dash stays readable in daylight shade whatever the headlamps and mirrors do, and the blue square on the lowered Miata's steering wheel is gone.
 
 **The road ahead keeps up at speed:** the faster you drive, the farther ahead map tiles load (ready 2-3 s before the car at 250-320 km/h in the test).
 

@@ -221,7 +221,7 @@ bool FOsdsBuildingAcrossTileEdgeTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("the roof remains"), bRoof);
 	TestTrue(TEXT("an original in-tile facade remains"), bInteriorWall);
 	TestTrue(TEXT("the original closing facade stays beyond the seam"), bExteriorFacade);
-	TestFalse(TEXT("no artificial facade crosses the recorded impact at the tile seam"), bWallAtImpact);
+	TestFalse(TEXT("no artificial facade crosses the recorded impact at the Seam"), bWallAtImpact);
 	return true;
 }
 

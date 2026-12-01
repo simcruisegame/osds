@@ -18,6 +18,20 @@ namespace OsdsTrackTest
 	constexpr EAutomationTestFlags Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter;
 }
 
+/** A test that needs the map helper: without one it is reported as skipped, with the reason, not as passed. */
+class FOsdsMapHelperTestBase : public FAutomationTestBase
+{
+public:
+	FOsdsMapHelperTestBase(const FString& InName, const bool bInComplexTask) : FAutomationTestBase(InName, bInComplexTask) {}
+	virtual bool CanRunInEnvironment(const FString& TestParams, FString* OutReason, bool* OutWarn) const override
+	{
+		if (!FOsdsAtlasConfig::ResolveDefault().Executable.IsEmpty()) return true;
+		if (OutReason) *OutReason = TEXT("no map helper (tools/atlas.exe, or Bun with helper/atlas.mjs): the tracks are not checked");
+		if (OutWarn) *OutWarn = true;
+		return false;
+	}
+};
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTrackDataTest, "OSDS.World.Tracks.Data", OsdsTrackTest::Flags)
 bool FOsdsTrackDataTest::RunTest(const FString& Parameters)
 {
@@ -179,18 +193,13 @@ bool FOsdsDaytonaMeasuredBankTest::RunTest(const FString&)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTrackStartTest, "OSDS.Network.Tracks.StartResolves", OsdsTrackTest::Flags)
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FOsdsTrackStartTest, FOsdsMapHelperTestBase, "OSDS.Network.Tracks.StartResolves", OsdsTrackTest::Flags)
 bool FOsdsTrackStartTest::RunTest(const FString& Parameters)
 {
 	// Each track's start, on the tiles the map helper builds today: the start pick finds the
 	// racing surface (a raceway ribbon, not the pit lane) within 60 m of the curated point, facing
 	// the racing direction. Needs the helper and the network.
 	const FOsdsAtlasConfig Config = FOsdsAtlasConfig::ResolveDefault();
-	if (Config.Executable.IsEmpty())
-	{
-		AddWarning(TEXT("No map helper: the track starts are not checked"));
-		return true;
-	}
 	int32 Checked = 0;
 	for (const FOsdsTrack& T : OsdsTracks::All())
 	{
@@ -255,18 +264,13 @@ bool FOsdsTrackStartTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTrackSmoothTest, "OSDS.Network.Tracks.SmoothFromStart", OsdsTrackTest::Flags)
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FOsdsTrackSmoothTest, FOsdsMapHelperTestBase, "OSDS.Network.Tracks.SmoothFromStart", OsdsTrackTest::Flags)
 bool FOsdsTrackSmoothTest::RunTest(const FString&)
 {
 	// The driving line from the start, over the 3x3 tiles round it built one after another as the game
 	// builds them (each taking its built neighbours' seam contracts): no sharp vertical kink. A kink of
 	// curvature k felt at speed v is v^2 k of vertical acceleration. Needs the helper and the network.
 	const FOsdsAtlasConfig Config = FOsdsAtlasConfig::ResolveDefault();
-	if (Config.Executable.IsEmpty())
-	{
-		AddWarning(TEXT("No map helper: the tracks are not checked"));
-		return true;
-	}
 	// 1/m over a 4 m span: 0.01 is about 9 m/s^2 at 30 m/s (estimate of what a banked track should stay under).
 	constexpr double MaxCurvature = 0.01;
 	constexpr double LengthM = 800.0;
@@ -305,7 +309,7 @@ bool FOsdsTrackSmoothTest::RunTest(const FString&)
 				continue;
 			}
 			// OSDS_NO_CONTRACTS=1 builds every tile without its neighbours' seam contracts, as tiles the
-			// game builds at the same time are (the jolts at Kansas and Texas came at tile borders).
+			// game builds at the same time are (the jolts at Kansas and Texas came at Seams).
 			const bool bNoContracts = FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_NO_CONTRACTS")) == TEXT("1");
 			const TArray<FOsdsSeamEnd> Contracts = bNoContracts ? TArray<FOsdsSeamEnd>() : OsdsTileBuilder::NeighbourContracts(Id, Frame.TileSizeM, [&Built](const FIntPoint& P) -> const FOsdsTileBuild*
 			{
@@ -342,7 +346,7 @@ bool FOsdsTrackSmoothTest::RunTest(const FString&)
 			FString First;
 			for (const TPair<FIntPoint, TSharedRef<FOsdsTileBuild>>& Pair : Built)
 			{
-				// Every tile's walls against every tile's carriageways: a wall reaches past its tile's edge.
+				// Every tile's walls against every tile's carriageways: a wall reaches past its Seam.
 				const FVector Origin = Frame.TileOriginCm(Pair.Key);
 				const FOsdsMeshData& Concrete = Pair.Value->Layer(EOsdsTileLayer::Concrete);
 				for (const FVector& Pcm : Concrete.Positions)
@@ -487,7 +491,7 @@ bool FOsdsTrackSmoothTest::RunTest(const FString&)
 		TestTrue(FString::Printf(TEXT("%s: the track line runs on for %.0f m (%d m)"), *T.Id, LengthM, Route.Num()), Route.Num() >= LengthM - 5.0);
 		const bool bAtSeam = Route.IsValidIndex(WorstAt) &&(Route[FMath::Max(WorstAt - 8, 0)].Tile != Route[FMath::Min(WorstAt + 8, Route.Num() - 1)].Tile);
 		const FString Line = FString::Printf(TEXT("TRACK SMOOTH %s: %d m walked, %d samples over the limit, worst %.4f 1/m at %d m%s, tile %s"),
-			*T.Id, Route.Num(), Kinks, Worst, WorstAt, bAtSeam ? TEXT(" (at a tile seam)") : TEXT(""),
+			*T.Id, Route.Num(), Kinks, Worst, WorstAt, bAtSeam ? TEXT(" (at a Seam)") : TEXT(""),
 			TileIds.IsValidIndex(Route.IsValidIndex(WorstAt) ? Route[WorstAt].Tile : -1) ? *OsdsTileName(TileIds[Route[WorstAt].Tile]) : TEXT("?"));
 		AddInfo(Line);
 		TestTrue(Line, Worst <= MaxCurvature);

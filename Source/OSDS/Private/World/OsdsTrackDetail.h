@@ -39,6 +39,13 @@ namespace OsdsTrackDetail
 		bool bStartLine = false;
 	};
 
+	/** The share [OutT0, OutT1] of the segment A-B (tile metres) inside the tile's square; false when none is. */
+	OSDS_API bool ClipToSquare(const FVector2d& A, const FVector2d& B, double SideM, double& OutT0, double& OutT1);
+
+	/** The stretches (from, to) of [T0, T1] of a wall segment LengthM long where Blocked is false: sampled every
+	 *  0.25 m along it (estimate), each boundary halved down to the clear side. A wall is trimmed to them. */
+	OSDS_API TArray<FVector2d> ClearSpans(double T0, double T1, double LengthM, TFunctionRef<bool(double)> Blocked);
+
 	/** Builds it all into the tile's layers; returns what it drew (for the log and the tests). */
 	OSDS_API FCounts Build(const OsdsTileDetail::FContext& X);
 }
