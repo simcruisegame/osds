@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import Pbf from 'pbf';
 import {cartography} from '../helper/cartography.mjs';
 
-test('street labels use the visible part of a road crossing a tile edge', async () => {
+test('street labels use the visible part of a road crossing a Seam', async () => {
  const tile = new Pbf();
  tile.writeMessage(3, (_, layer) => {
   layer.writeStringField(1, 'transportation_name');

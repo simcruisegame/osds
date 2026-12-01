@@ -300,7 +300,7 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 				if (R.Sides[Side].Cut.IsValidIndex(k) && R.Sides[Side].Cut[k]) continue;
 				const FWallEnd At = EndAt(k, Outside[k]);
 				FWallEnd Past = At;
-				const double Ext = At.HalfW + SaferDepthM + WallDepthM + 2.0;
+				const double Ext = At.HalfW + SaferDepthM + WallDepthM + 2.0; // 2 m to spare (estimate)
 				const FVector2d Onward = End == 0 ? -R.St[k].T : R.St[k].T;
 				Past.C = At.C + Onward * Ext;
 				Past.S = At.S + (End == 0 ? -Ext : Ext);
@@ -339,40 +339,40 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 						Barrier[e] = Cm(St.C + St.R * (Sign * (St.HalfW + 0.05)), Edge[e] - 0.3);
 						WallIn[e] = Cm(St.C + St.R * (Sign * (St.HalfW + SaferDepthM)), Edge[e] - 0.3);
 						WallOut[e] = Cm(St.C + St.R * (Sign * (St.HalfW + SaferDepthM + WallDepthM)), Edge[e] - 3.0);
-				}
-				const FVector2d Rn = Ends[0].R * Sign;
-				const FVector Toward(-Rn.X, -Rn.Y, 0.0); // the wall's track face looks back at the track
-				const FVector Away(Rn.X, Rn.Y, 0.0);
-				const FVector Up = FVector::UpVector;
-				auto Z = [](FVector P, double Zm) { P.Z = Zm * 100.0; return P; };
-				// The SAFER barrier: a face of steel tubes 1.05 m tall just off the paved edge, and its top.
-				Face(Concrete, Barrier[0], Barrier[1], Z(Barrier[1], Edge[1] + SaferTopM), Z(Barrier[0], Edge[0] + SaferTopM), Toward);
-				Face(Concrete, Z(Barrier[0], Edge[0] + SaferTopM), Z(Barrier[1], Edge[1] + SaferTopM), Z(WallIn[1], Edge[1] + SaferTopM), Z(WallIn[0], Edge[0] + SaferTopM), Up);
-				// The concrete wall behind it: its face above the barrier, its top and its back.
-				Face(Concrete, Z(WallIn[0], Edge[0] + SaferTopM), Z(WallIn[1], Edge[1] + SaferTopM), Z(WallIn[1], Edge[1] + WallTopM), Z(WallIn[0], Edge[0] + WallTopM), Toward);
-				const FVector OutTop0 = Z(WallOut[0], Edge[0] + WallTopM), OutTop1 = Z(WallOut[1], Edge[1] + WallTopM);
-				Face(Concrete, Z(WallIn[0], Edge[0] + WallTopM), Z(WallIn[1], Edge[1] + WallTopM), OutTop1, OutTop0, Up);
-				Face(Concrete, WallOut[1], WallOut[0], OutTop0, OutTop1, Away);
-				// The strip between the paved edge and the barrier's foot.
-				Face(Concrete, Foot[0], Foot[1], Barrier[1] + FVector(0, 0, 25.0), Barrier[0] + FVector(0, 0, 25.0), Up);
-				++Out.WallSegments;
-				// The catch fence: posts on the wall top, cables between them (drawn per segment).
-				for (; NextPostS <= Ends[1].S; NextPostS += FenceSpacingM)
-				{
-					if (NextPostS < Ends[0].S) continue;
-					const double T = (NextPostS - Ends[0].S) / FMath::Max(Ends[1].S - Ends[0].S, 1e-6);
-					const FWallEnd At = Lerp(Ends[0], Ends[1], T);
-					Post(Props, Cm(At.C + At.R * (Sign * (At.HalfW + WallMid)), At.Edge + WallTopM), PostHalfM, FenceTopM - WallTopM);
-					++Out.FencePosts;
-				}
-				for (const double H : { 0.6, 1.9, 3.2, 4.5, FenceTopM - WallTopM - 0.05 })
-				{
-					const double Lw = WallMid - 0.04;
-					FVector P[2];
-					for (int32 e = 0; e < 2; ++e) P[e] = Cm(Ends[e].C + Ends[e].R * (Sign * (Ends[e].HalfW + Lw)), Edge[e] + WallTopM + H);
-					Face(Props, P[0], P[1], P[1] + FVector(0, 0, 4.0), P[0] + FVector(0, 0, 4.0), Toward, true, FenceGrey);
-					Face(Props, P[1], P[0], P[0] + FVector(0, 0, 4.0), P[1] + FVector(0, 0, 4.0), Away, true, FenceGrey);
-				}
+					}
+					const FVector2d Rn = Ends[0].R * Sign;
+					const FVector Toward(-Rn.X, -Rn.Y, 0.0); // the wall's track face looks back at the track
+					const FVector Away(Rn.X, Rn.Y, 0.0);
+					const FVector Up = FVector::UpVector;
+					auto Z = [](FVector P, double Zm) { P.Z = Zm * 100.0; return P; };
+					// The SAFER barrier: a face of steel tubes 1.05 m tall just off the paved edge, and its top.
+					Face(Concrete, Barrier[0], Barrier[1], Z(Barrier[1], Edge[1] + SaferTopM), Z(Barrier[0], Edge[0] + SaferTopM), Toward);
+					Face(Concrete, Z(Barrier[0], Edge[0] + SaferTopM), Z(Barrier[1], Edge[1] + SaferTopM), Z(WallIn[1], Edge[1] + SaferTopM), Z(WallIn[0], Edge[0] + SaferTopM), Up);
+					// The concrete wall behind it: its face above the barrier, its top and its back.
+					Face(Concrete, Z(WallIn[0], Edge[0] + SaferTopM), Z(WallIn[1], Edge[1] + SaferTopM), Z(WallIn[1], Edge[1] + WallTopM), Z(WallIn[0], Edge[0] + WallTopM), Toward);
+					const FVector OutTop0 = Z(WallOut[0], Edge[0] + WallTopM), OutTop1 = Z(WallOut[1], Edge[1] + WallTopM);
+					Face(Concrete, Z(WallIn[0], Edge[0] + WallTopM), Z(WallIn[1], Edge[1] + WallTopM), OutTop1, OutTop0, Up);
+					Face(Concrete, WallOut[1], WallOut[0], OutTop0, OutTop1, Away);
+					// The strip between the paved edge and the barrier's foot.
+					Face(Concrete, Foot[0], Foot[1], Barrier[1] + FVector(0, 0, 25.0), Barrier[0] + FVector(0, 0, 25.0), Up);
+					++Out.WallSegments;
+					// The catch fence: posts on the wall top, cables between them (drawn per segment).
+					for (; NextPostS <= Ends[1].S; NextPostS += FenceSpacingM)
+					{
+						if (NextPostS < Ends[0].S) continue;
+						const double T = (NextPostS - Ends[0].S) / FMath::Max(Ends[1].S - Ends[0].S, 1e-6);
+						const FWallEnd At = Lerp(Ends[0], Ends[1], T);
+						Post(Props, Cm(At.C + At.R * (Sign * (At.HalfW + WallMid)), At.Edge + WallTopM), PostHalfM, FenceTopM - WallTopM);
+						++Out.FencePosts;
+					}
+					for (const double H : { 0.6, 1.9, 3.2, 4.5, FenceTopM - WallTopM - 0.05 })
+					{
+						const double Lw = WallMid - 0.04;
+						FVector P[2];
+						for (int32 e = 0; e < 2; ++e) P[e] = Cm(Ends[e].C + Ends[e].R * (Sign * (Ends[e].HalfW + Lw)), Edge[e] + WallTopM + H);
+						Face(Props, P[0], P[1], P[1] + FVector(0, 0, 4.0), P[0] + FVector(0, 0, 4.0), Toward, true, FenceGrey);
+						Face(Props, P[1], P[0], P[0] + FVector(0, 0, 4.0), P[1] + FVector(0, 0, 4.0), Away, true, FenceGrey);
+					}
 				}
 			}
 		}

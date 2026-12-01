@@ -1546,7 +1546,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 	for (int32 r : Order) Sorted.Add(MoveTemp(Ribbons[r]));
 	Ribbons = MoveTemp(Sorted);
 	// One surface on a banked oval (OsdsTracks::SurfaceFor): every racing ribbon takes it where a section
-	// point lies on the oval, easing back to its own height over BankFadeM past the oval's edge. A road
+	// point lies on the oval, easing back to its own height over 45 m past the oval's edge. A road
 	// course is a ribbon with its own section, turned against the oval by up to 30 deg; two tilted planes
 	// that cross made a ridge, and two tiles that could not see each other's ribbons made a step (Kansas:
 	// 0.3-0.7 m steps at a seam and a tile corner; road course waves of 0.6-0.9 m at Kansas, Texas and

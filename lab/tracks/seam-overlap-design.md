@@ -1,4 +1,4 @@
-# Overlapping track pieces at tile seams: findings and design (2026-11-30)
+# Overlapping track pieces at Seams: findings and design (2026-11-30)
 
 Status: research note. Code on branch `claude/project-thread-1kew4m` (PR 170) up to `c754bd1`.
 

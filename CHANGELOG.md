@@ -34,6 +34,10 @@ The short version of each release, newest first. Every release has full notes in
 
 **Cockpit and car:** the dash stays readable in daylight shade whatever the headlamps and mirrors do, and the blue square on the lowered Miata's steering wheel is gone.
 
+**Buildings and junctions at Seams:** a building that crosses a Seam no longer leaves a false wall across the road, and the pavement is smoother where roads meet at a sharp angle or cross a Seam obliquely.
+
+**Weathered walls:** generated facades stain differently from building to building.
+
 **The road ahead keeps up at speed:** the faster you drive, the farther ahead map tiles load (ready 2-3 s before the car at 250-320 km/h in the test).
 
 **Race tracks** (the race-tracks team):

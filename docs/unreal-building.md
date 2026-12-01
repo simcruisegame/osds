@@ -133,6 +133,8 @@ $env:OSDS_BAKE_SURFACES = '1'; powershell -ExecutionPolicy Bypass -File scripts\
 | `OSDS_KINK_RANGE=30,110` | `SmoothFromStart` prints that stretch of the driving line (sample numbers) whatever its curvature. |
 | `OSDS_WAVE_DUMP=1` | `SmoothFromStart` prints the ribbon round each track's worst wave, every 4 m. |
 
+More launch flags for development: `-OsdsAerialGround` puts grass where the aerial photograph shows it; `-OsdsEdgeProfiles` makes the pre-flight log the cross-section at the largest road-edge lip; `-OsdsLandscapeMaskedFallback` cuts the regional terrain round the streamed tiles with a mask instead of in its geometry; `-OsdsLandscapeNoRayTracing` hides the regional terrain from ray tracing.
+
 ## Drive the real place
 
 A plain `-game` launch drives the streamed world (see "Drive it" below). The world stream's own preview captures start from the command line (`docs/unreal-architecture.md`, real-world streaming):
