@@ -292,7 +292,8 @@ namespace OsdsTileBuilder
 	 * build makes them, a runtime build does not, and without them hardware Lumen shades every ray
 	 * that hits the mesh black (#164). Side cards are cut into SideSlabs slices each and the top
 	 * into TopSplit x TopSplit, so a card also sees faces behind the mesh's outer ones.
-	 * Lumen takes 32 cards a mesh: 4 * SideSlabs + TopSplit * TopSplit (+ 1 underside) at most.
+	 * Lumen takes 32 cards a mesh (UE 5.8 LumenMeshCards.cpp, MaxLookupCards), so keep
+	 * 4 * SideSlabs + TopSplit * TopSplit (+ 1 underside) within that.
 	 */
 	OSDS_API void AddLumenCards(FStaticMeshRenderData& Data, int32 SideSlabs = 1, int32 TopSplit = 1, bool bUnderside = true);
 

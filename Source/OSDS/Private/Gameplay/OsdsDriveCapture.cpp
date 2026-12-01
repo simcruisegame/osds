@@ -382,9 +382,10 @@ void AOsdsDriveCapture::Tick(float DeltaSeconds)
 				PerfCmds.ParseIntoArray(Cmds, TEXT(";"));
 				for (const FString& Cmd : Cmds) { Player->ConsoleCommand(Cmd); }
 			}
-			if (ABVariants.IsValidIndex(PerfIndex))
+			// The A/B steps follow any -OsdsDrivePerf preset steps.
+			if (const int32 AB = PerfIndex - (PerfSteps.Num() - ABVariants.Num()); ABVariants.IsValidIndex(AB))
 			{
-				ApplyABVariant(PerfIndex);
+				ApplyABVariant(AB);
 				// Held on the parking brake, so every variant photographs the same spot.
 				Player->InjectKey(EKeys::Gamepad_FaceButton_Right, true);
 			}
@@ -401,10 +402,10 @@ void AOsdsDriveCapture::Tick(float DeltaSeconds)
 		{
 			bPerfSampling = true;
 			FString Label = FString::Printf(TEXT("drive_%s_%s"), *PresetName, *View);
-			if (ABVariants.IsValidIndex(PerfIndex))
+			if (const int32 AB = PerfIndex - (PerfSteps.Num() - ABVariants.Num()); ABVariants.IsValidIndex(AB))
 			{
-				Shoot(TEXT("ab-") + ABVariants[PerfIndex].Key, false);
-				Label = TEXT("ab_") + ABVariants[PerfIndex].Key;
+				Shoot(TEXT("ab-") + ABVariants[AB].Key, false);
+				Label = TEXT("ab_") + ABVariants[AB].Key;
 			}
 			FOsdsPerfSampler::Start(Label, 10.f,
 				[WeakThis = TWeakObjectPtr<AOsdsDriveCapture>(this)](const FOsdsPerfStats&)

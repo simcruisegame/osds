@@ -47,6 +47,26 @@ bool FOsdsLumenCardsTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("a direction's cards cover the tile"), Box.ExpandBy(1.0).IsInside(Tile));
 	}
 	TestEqual(TEXT("directions with cards"), Directions, 5);
+	// No gap between slices: all along the tile, each side direction has a card.
+	for (const FLumenCardBuildData& Side : List)
+	{
+		if (Side.AxisAlignedDirectionIndex >= 4) continue;
+		const int32 Axis = Side.AxisAlignedDirectionIndex / 2;
+		for (double At = Tile.Min[Axis] + 1.0; At < Tile.Max[Axis]; At += 500.0)
+		{
+			const bool bSeen = List.ContainsByPredicate([&](const FLumenCardBuildData& Card)
+			{
+				const FBox Reach(Card.OBB.GetBox());
+				return Card.AxisAlignedDirectionIndex == Side.AxisAlignedDirectionIndex && At >= Reach.Min[Axis] && At <= Reach.Max[Axis];
+			});
+			if (!bSeen) { AddError(FString::Printf(TEXT("no card at %.0f for direction %d"), At, Side.AxisAlignedDirectionIndex)); return false; }
+		}
+	}
+	// The default for cars and small meshes: one card each way.
+	Data->LODResources[0].CardRepresentationData = nullptr;
+	delete Cards;
+	OsdsTileBuilder::AddLumenCards(*Data);
+	TestEqual(TEXT("six cards from bounds"), Data->LODResources[0].CardRepresentationData->MeshCardsBuildData.CardBuildData.Num(), 6);
 	return true;
 }
 
