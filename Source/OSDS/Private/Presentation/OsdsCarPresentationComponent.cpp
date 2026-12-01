@@ -732,20 +732,23 @@ void UOsdsCarPresentationComponent::ApplyVisualState(const FOsdsCarVisualState& 
 void UOsdsCarPresentationComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
-	ClockCheck -= DeltaTime;
-	if (ClockMaterial && ClockCheck <= 0.f)
+	EnvironmentCheck -= DeltaTime;
+	if ((ClockMaterial || CabinFill) && EnvironmentCheck <= 0.f)
 	{
-		ClockCheck = 1.f;
+		EnvironmentCheck = 1.f;
 		if (const UOsdsEnvironmentSubsystem* Subsystem = UOsdsEnvironmentSubsystem::Get(GetWorld()))
 		{
 			if (const AOsdsEnvironment* Environment = Subsystem->GetEnvironment())
 			{
-				UpdateCabinFill();
-				const int32 Minutes = OsdsCarClock::LocalMinutes(Environment->GetUtcTime(), Environment->LatitudeDeg, Environment->LongitudeDeg);
-				if (Minutes != ClockMinutes)
+				if (CabinFill) UpdateCabinFill(*Environment);
+				if (ClockMaterial)
 				{
-					ClockMinutes = Minutes;
-					ClockMaterial->SetScalarParameterValue(TEXT("Minutes"), static_cast<float>(Minutes));
+					const int32 Minutes = OsdsCarClock::LocalMinutes(Environment->GetUtcTime(), Environment->LatitudeDeg, Environment->LongitudeDeg);
+					if (Minutes != ClockMinutes)
+					{
+						ClockMinutes = Minutes;
+						ClockMaterial->SetScalarParameterValue(TEXT("Minutes"), static_cast<float>(Minutes));
+					}
 				}
 			}
 		}
@@ -829,48 +832,41 @@ void UOsdsCarPresentationComponent::TickComponent(float DeltaTime, ELevelTick Ti
 	UpdateDials(DeltaTime);
 }
 
-// Scale of the cabin fill light (look development, A/B with -DPCVars=osds.Cabin.FillScale=N).
 static TAutoConsoleVariable<float> CVarCabinFillScale(
 	TEXT("osds.Cabin.FillScale"), 1.0f,
-	TEXT("Multiplier on the light that stands in for the sky bounce inside the cabin (1 = the 2.x level; 3 to 4 lifts the dash visibly: measured 0.072 to 0.117 mean display luminance at 4, still below a real photograph)."),
+	TEXT("Multiplier on the light that stands in for the sky bounce inside the cabin."),
 	ECVF_Default);
 
-void UOsdsCarPresentationComponent::UpdateCabinFill()
+void UOsdsCarPresentationComponent::UpdateCabinFill(const AOsdsEnvironment& Environment)
 {
-	if (!CabinFill) return;
-	const UOsdsEnvironmentSubsystem* Subsystem = UOsdsEnvironmentSubsystem::Get(GetWorld());
-	const AOsdsEnvironment* Environment = Subsystem ? Subsystem->GetEnvironment() : nullptr;
-	if (!Environment) return;
-	// Incident light at the reference exposure: E = 2.5 * 2^EV100 lux (C = 250). About a fifth
-	// of it is sky; a quarter of that reaches the dash through the openings. At 50 cm a point of
-	// I candela gives I / 0.25 lux, so I = 0.25 * 0.25 * 0.2 * E.
-	const double E = 2.5 * FMath::Pow(2.0, static_cast<double>(Environment->GetReferenceEV100()));
-	CabinFill->SetIntensity(static_cast<float>(0.0125 * E * FMath::Max(CVarCabinFillScale.GetValueOnGameThread(), 0.0f)));
+	// Candelas of fill per lux of natural light on the ground: calibrated by eye against matched daylight
+	// cockpit captures, where 2x the old fill brought back the controls (estimate). Using the incident
+	// natural light keeps the headlamps to the exposure only.
+	constexpr double CandelaPerNaturalLux = 0.02865;
+	const double Scale = FMath::Max(CVarCabinFillScale.GetValueOnGameThread(), 0.0f);
+	CabinFill->SetIntensity(static_cast<float>(Environment.GetNaturalGroundIlluminanceLux() * CandelaPerNaturalLux * Scale));
 }
 
-void UOsdsCarPresentationComponent::SetMirrorsLive(bool bLive, USceneComponent* Parent, const FVector& RelativeEyeCm)
+void UOsdsCarPresentationComponent::SetCabinFillLive(bool bLive, USceneComponent* Parent, const FVector& RelativeEyeCm)
 {
 	if (!bLive)
 	{
-		if (MirrorCapture) { MirrorCapture->DestroyComponent(); MirrorCapture = nullptr; }
-		MirrorCaptures = 0u;
 		if (CabinFill) { CabinFill->DestroyComponent(); CabinFill = nullptr; }
-		for (UMaterialInstanceDynamic* Mirror : MirrorMaterials) { Mirror->SetScalarParameterValue(TEXT("HasCapture"), 0.f); }
 		return;
 	}
+	// The point light's size, reach and sky tint below are look-development values (estimate).
 	if (!CabinFill && Parent)
 	{
-		// Sky light through the windscreen and the open top. Lumen's short-range occlusion treats
-		// the cabin as nearly closed: in shade the dash fell to 17 % of its sunlit brightness on Tail
-		// of the Dragon (a real open cabin in shade keeps about a third), so leaving a tree's shadow
-		// flipped it from black to bright in one frame. A soft, shadowless fill between the seats and
-		// the dash, no specular, not seen by Lumen, its strength set from the daylight level.
+		// Diffuse sky bounce through the windows and roof openings. A broad source between the
+		// seats and dash keeps the controls readable in shade without adding specular glare or
+		// feeding the fill back into Lumen.
 		CabinFill = NewObject<UPointLightComponent>(GetOwner() ? static_cast<UObject*>(GetOwner()) : static_cast<UObject*>(this), TEXT("CabinFill"));
 		CabinFill->SetupAttachment(Parent);
 		CabinFill->SetRelativeLocation(FVector(RelativeEyeCm.X + 45.0, 0.0, RelativeEyeCm.Z - 30.0));
 		CabinFill->SetMobility(EComponentMobility::Movable);
 		CabinFill->SetCastShadows(false);
 		CabinFill->SetIntensityUnits(ELightUnits::Candelas);
+		CabinFill->SetIntensity(0.f);
 		CabinFill->SetAttenuationRadius(130.f);
 		CabinFill->SetSourceRadius(35.f);
 		CabinFill->SetSoftSourceRadius(35.f);
@@ -880,7 +876,21 @@ void UOsdsCarPresentationComponent::SetMirrorsLive(bool bLive, USceneComponent* 
 		CabinFill->bAffectTranslucentLighting = false;
 		CabinFill->SetLightColor(FLinearColor(0.85f, 0.92f, 1.0f));
 		CabinFill->RegisterComponent();
-		UpdateCabinFill();
+		if (const UOsdsEnvironmentSubsystem* Subsystem = UOsdsEnvironmentSubsystem::Get(GetWorld()))
+		{
+			if (const AOsdsEnvironment* Environment = Subsystem->GetEnvironment()) UpdateCabinFill(*Environment);
+		}
+	}
+}
+
+void UOsdsCarPresentationComponent::SetMirrorsLive(bool bLive, USceneComponent* Parent, const FVector& RelativeEyeCm)
+{
+	if (!bLive)
+	{
+		if (MirrorCapture) { MirrorCapture->DestroyComponent(); MirrorCapture = nullptr; }
+		MirrorCaptures = 0u;
+		for (UMaterialInstanceDynamic* Mirror : MirrorMaterials) { Mirror->SetScalarParameterValue(TEXT("HasCapture"), 0.f); }
+		return;
 	}
 	if (MirrorCapture || !Parent)
 	{

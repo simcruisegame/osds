@@ -17,6 +17,7 @@
 #include "World/OsdsCarlaCatalog.h"
 #include "World/OsdsCookList.h"
 #include "Engine/StaticMesh.h"
+#include "Environment/OsdsRain.h"
 #include "Presentation/OsdsCarClock.h"
 #include "Presentation/OsdsCarMaterialLibrary.h"
 #include "Presentation/OsdsCarMirror.h"
@@ -142,9 +143,12 @@ int32 UOsdsBuildWorldMaterialsCommandlet::Main(const FString& Params)
 	SaveCopy(OsdsCarScreen::Get(), TEXT("/Game/Vehicle/Materials/M_OsdsCarScreen"));
 	SaveCopy(OsdsCarMirror::Get(), TEXT("/Game/Vehicle/Materials/M_OsdsCarMirror"));
 	SaveCopy(OsdsLowBeamPattern::Get(), TEXT("/Game/Vehicle/Materials/LF_OsdsLowBeam"));
+	SaveCopy(OsdsRain::GetMaterial(), FPackageName::ObjectPathToPackageName(FString(OsdsRain::MaterialPath())));
 	// The land to the horizon (World/OsdsRegionalTerrain).
 	SaveCopy(AOsdsRegionalTerrain::BuildMaterial(GetTransientPackage(), TEXT("M_OsdsLandscapeBuild"), RF_Transient),
 		FPackageName::ObjectPathToPackageName(AOsdsRegionalTerrain::MaterialPath()));
+	SaveCopy(AOsdsRegionalTerrain::BuildMaterial(GetTransientPackage(), TEXT("M_OsdsLandscapeApertureBuild"), RF_Transient, true),
+		FPackageName::ObjectPathToPackageName(AOsdsRegionalTerrain::MaterialPath(true)));
 	// Trees anywhere (World/OsdsTrees).
 	SaveCopy(AOsdsTrees::BuildLeafMaterial(GetTransientPackage(), TEXT("M_OsdsTreeLeafBuild"), RF_Transient),
 		FPackageName::ObjectPathToPackageName(AOsdsTrees::LeafMaterialPath()));

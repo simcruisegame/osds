@@ -104,6 +104,35 @@ function Save-ReviewEvidence {
     return @{ Crashed = $Crashed; CrashDirs = $CrashDirs; Hung = $TimedOut }
 }
 
+function Get-ReviewPreflightReceipt {
+    param([string]$Path, [string]$Road, [datetime]$Started)
+
+    $File = Get-Item -LiteralPath $Path -ErrorAction SilentlyContinue
+    if (!$File -or $File.PSIsContainer -or $File.LastWriteTimeUtc -lt $Started.ToUniversalTime()) { return $null }
+    try {
+        $Receipt = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+    } catch {
+        return $null
+    }
+    $TimedFrames = 0
+    if ($Receipt.result -notin @('PASS', 'FAIL') -or $Receipt.road -ne $Road -or
+        ![int]::TryParse([string]$Receipt.timed_frames, [ref]$TimedFrames) -or $TimedFrames -le 0) { return $null }
+    return $Receipt
+}
+
+function Get-ReviewTimingReasons($Receipt) {
+    $Reasons = @($Receipt.reasons -split ',' | Where-Object { $_ -and $_ -ne 'ok' })
+    if ($Receipt.result -eq 'FAIL' -and !$Reasons.Count) { 'preflight-failed-without-reason' }
+    $Reasons | Where-Object { $_ -ne 'few-frames-0' }
+    $Frames = 0
+    if (![int]::TryParse([string]$Receipt.frames, [ref]$Frames) -or $Frames -ne 0) { 'unexpected-frame-capture' }
+    $TimedFrames = 0
+    # The minimum sample size matches OsdsPreflightRules::MinTimedFrames.
+    if (![int]::TryParse([string]$Receipt.timed_frames, [ref]$TimedFrames) -or $TimedFrames -lt 100) { 'insufficient-timed-frames' }
+    $P95 = 0.0
+    if (![double]::TryParse([string]$Receipt.frame_p95_ms, [ref]$P95) -or $P95 -le 0 -or [double]::IsNaN($P95) -or [double]::IsInfinity($P95)) { 'invalid-frame-p95' }
+}
+
 <# Close-ups from each review frame's sidecar boxes, into review\crops. #>
 function New-ReviewCrops {
     param([string]$RunDir, [string]$Ffmpeg = (Find-Ffmpeg))

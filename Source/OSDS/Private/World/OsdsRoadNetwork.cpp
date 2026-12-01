@@ -3,6 +3,7 @@
 #include "World/OsdsRoadNetwork.h"
 
 #include "World/OsdsGeo.h"
+#include "World/OsdsTileBuilder.h"
 #include "World/OsdsTileData.h"
 #include "World/OsdsTracks.h"
 
@@ -15,13 +16,19 @@ namespace
 	constexpr double JoinDeckLevelM = 1.0;    // a road off a bridge joins a deck only this close in height (a ramp deck 2.7 m over I-285 at Doraville tilted the motorway's edge up to it)
 	constexpr double SigmaM = 16.0;           // profile fit (road-grade.mjs SIGMA)
 	constexpr double TukeyScale = 3.5;
+	constexpr double SharedFadeM = 60.0;      // a bank's rise eases out toward a shared carriageway over this (estimate)
+	constexpr double RiseClearSigmaM = 20.0;  // smooths the ground a bank must clear (estimate)
+	constexpr double RiseSigmaM = 6.0;        // smooths the elevation model's noise out of a bank's rise (estimate)
+	constexpr double TrackSigmaM = 40.0;      // profile fit on a race track (estimate)
 	constexpr double FilletMaxM = 1.0;        // largest plan offset from a mapped vertex on gentle bends (edge-authority)
 	constexpr double FilletClearance = 1.15;  // a sharp bend gets a radius this many times the ribbon's outer half width
 	constexpr double PinSpanM = 30.0;         // boundary pin fade (and superelevation run-out)
 	constexpr double JoinFadeM = 15.0;        // RoadSurface.gd JOIN_FADE_M
+	constexpr double TrackJoinFadeM = 45.0;   // the same on a race track (estimate)
 	constexpr double JoinProtectM = 10.0;     // joins fade out this close to a pinned boundary end
 	constexpr double JoinStepM = 0.5;         // station spacing where ribbons overlap
 	constexpr double SeamClearM = 0.02;       // a seam section's lowest edge over the shared ground
+	constexpr double LapBlendM = 40.0;        // a lap's end eases to its start's height over this (estimate)
 	constexpr double PadMaxRadiusM = 16.0;    // closed rings up to this size are turnaround pads
 	constexpr int32 PadSegments = 32;
 	constexpr double JoinEdgeMarginM = 1.0;   // a lower ribbon stays under a higher one's edge this far out
@@ -266,6 +273,7 @@ namespace
 		auto Walk = [&](int32 StartEnd)
 		{
 			TArray<FPart> Parts;
+			TArray<FVector2d> Joints;
 			int32 End = StartEnd;
 			double Offset = 0.0;
 			while (End >= 0)
@@ -275,6 +283,13 @@ namespace
 				Used[E.Piece] = true;
 				Parts.Add({ E.Piece, E.At == 1, Offset });
 				Offset += Pieces[E.Piece].Length;
+				Joints.Add(E.P);
+				// A race track's lap closes on itself: the chain ends there, and what goes on from that
+				// point (a pit entry, an access) is its own ribbon. At Bristol the lap ran on 50 m into
+				// such a branch, and a driver following the ribbon left the track.
+				const FVector2d Here = Ends[End ^ 1].P;
+				if (OsdsTracks::IsRacewayClass(Pieces[E.Piece].Class) && Joints.ContainsByPredicate(
+					[&Here](const FVector2d& J) { return FVector2d::Distance(J, Here) <= MergeM; })) break;
 				End = Link[End ^ 1];
 			}
 			if (Parts.Num()) Chains.Add(MoveTemp(Parts));
@@ -401,6 +416,18 @@ namespace
 	bool OnBoundary(const FVector2d& P, double Side)
 	{
 		return P.X <= BoundaryEps || P.Y <= BoundaryEps || P.X >= Side - BoundaryEps || P.Y >= Side - BoundaryEps;
+	}
+
+	/** A point of a seam section moved onto the seam line its end lies on: the ground both tiles share. A
+	 *  section crossing the seam at an angle reached into each tile's own side, so the two tiles pinned
+	 *  the same end 10 cm apart (Kansas, built at the same time: a 0.06 1/m kink, a jolt in the game). */
+	FVector2d OntoSeam(FVector2d P, const FVector2d& End, double Side)
+	{
+		if (End.X <= BoundaryEps) P.X = 0.0;
+		else if (End.X >= Side - BoundaryEps) P.X = Side;
+		else if (End.Y <= BoundaryEps) P.Y = 0.0;
+		else if (End.Y >= Side - BoundaryEps) P.Y = Side;
+		return P;
 	}
 
 	void FillGaps(TArray<uint8>& Run, int32 Gap)
@@ -654,16 +681,18 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 			const FVector2d Inward = (End == 0 ? Piece.P[1] : Piece.P[Piece.P.Num() - 2]) - P;
 			const int32 Edge = EdgeOf(P);
 			if (Edge < 0) continue;
-			// Contracts are for roads crossing the seam, not running along it.
+			// A road can cross at a shallow angle. Require the next point to move into
+			// this tile, then match the neighbour by position and direction below.
 			const FVector2d In = Inward.GetSafeNormal();
-			if ((Edge < 2 ? FMath::Abs(In.X) : FMath::Abs(In.Y)) < 0.5) continue;
+			const double InwardNormalM = (Edge < 2 ? Inward.X : Inward.Y) * (Edge % 2 == 0 ? 1.0 : -1.0);
+			if (InwardNormalM <= BoundaryEps) continue;
 			int32 Best = INDEX_NONE;
 			double BestD = 1.5;
 			for (int32 c = 0; c < NeighbourEnds.Num(); ++c)
 			{
 				if (ContractUsed[c] || EdgeOf(NeighbourEnds[c].P) != Edge) continue;
 				const double D = FVector2d::Distance(NeighbourEnds[c].P, P);
-				if (D < BestD && FMath::Abs(FVector2d::DotProduct(Inward.GetSafeNormal(), NeighbourEnds[c].T)) > 0.7)
+				if (D < BestD && FMath::Abs(FVector2d::DotProduct(In, NeighbourEnds[c].T)) > 0.7)
 				{
 					BestD = D;
 					Best = c;
@@ -970,17 +999,37 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 			}
 
 			// 3. Profile: robust local-linear fit of the ground under the centreline.
-			TArray<double> First; First.SetNum(Count + 1);
-			for (int32 k = 0; k <= Count; ++k) First[k] = GaussianLinear(S, Zs, W, S[k], SigmaM);
-			TArray<double> Robust; Robust.SetNum(Count + 1);
-			for (int32 k = 0; k <= Count; ++k)
+			// A race track is laid smooth: its profile is fitted over a longer span than a road's, and
+			// a lap in one ribbon is fitted round the join, so both sides of the line take one grade
+			// (a V of 3 % at Bristol's start, a dip 250 m into Daytona's first drive).
+			const double Sigma = Ribbon.bTrack ? TrackSigmaM : SigmaM;
+			TArray<double> FitS = S, FitZ = Zs, FitW = W;
+			if (Ribbon.bTrack && Count > 2 && FVector2d::Distance(Ribbon.St[0].C, Ribbon.St[Count].C) < 3.0)
 			{
-				const double R = FMath::IsFinite(First[k]) ? (Zs[k] - First[k]) / TukeyScale : 0.0;
+				const double LapM = S[Count] - S[0];
+				const double Reach = 3.0 * Sigma;
+				TArray<double> HeadS, HeadZ, HeadW;
+				for (int32 k = 0; k < Count; ++k)
+				{
+					if (S[k] - LapM < S[0] - Reach) continue;
+					HeadS.Add(S[k] - LapM); HeadZ.Add(Zs[k]); HeadW.Add(W[k]);
+				}
+				FitS.Insert(HeadS, 0); FitZ.Insert(HeadZ, 0); FitW.Insert(HeadW, 0);
+				for (int32 k = 1; k <= Count && S[k] + LapM <= S[Count] + Reach; ++k)
+				{
+					FitS.Add(S[k] + LapM); FitZ.Add(Zs[k]); FitW.Add(W[k]);
+				}
+			}
+			TArray<double> Robust; Robust.SetNum(FitS.Num());
+			for (int32 k = 0; k < FitS.Num(); ++k)
+			{
+				const double First = GaussianLinear(FitS, FitZ, FitW, FitS[k], Sigma);
+				const double R = FMath::IsFinite(First) ? (FitZ[k] - First) / TukeyScale : 0.0;
 				Robust[k] = FMath::Abs(R) < 1.0 ? FMath::Square(1.0 - R * R) : 0.0;
 			}
 			for (int32 k = 0; k <= Count; ++k)
 			{
-				const double Z = GaussianLinear(S, Zs, Robust, S[k], SigmaM);
+				const double Z = GaussianLinear(FitS, FitZ, Robust, S[k], Sigma);
 				Ribbon.St[k].Z = FMath::IsFinite(Z) ? Z : Zs[k];
 			}
 			// Smoothing makes approach grades gentle, but it must not flatten a measured bridge deck back
@@ -1073,16 +1122,21 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 				// across the carriageway with a plain crown), with no bank there (the bank eases to 0
 				// at this end). A lift relative to this tile's own profile, or a tilt solved on its own
 				// bank, made each side different: a 9.9 cm step on CA-1 (v2.0.2 pre-flight).
+				// A banked race track is the exception: its bank follows the map position, the same from
+				// both sides, so the pin takes it in. Without it the low edge sat metres under the shared
+				// ground and the section was lifted afterwards by up to 3.5 m over 30 m (hard jolts at
+				// Daytona and Talladega).
+				const double BankE = Ribbon.bTrack && !Ribbon.bPit && bTrackFrame ? Bank[End == 0 ? 0 : Count] : 0.0;
+				const double CrownE = OsdsRoadSection::Crown * (1.0 - FMath::Min(1.0, FMath::Abs(BankE) / OsdsRoadSection::Crown));
 				double Pin = TNumericLimits<double>::Lowest();
 				for (double L = -St.HalfW; L <= St.HalfW + 1e-6; L += 0.5)
 				{
-					Pin = FMath::Max(Pin, Tile.HeightAtUnit((St.C + St.R * L) / Side) + OsdsRoadSection::Crown * FMath::Abs(L));
+					Pin = FMath::Max(Pin, Tile.HeightAtUnit(OntoSeam(St.C + St.R * L, St.C, Side) / Side) + BankE * L + CrownE * FMath::Abs(L));
 				}
 				Pin += OsdsRoadSection::RuralShoulderDropM + SeamClearM;
 				OutDelta = Pin - St.Z;
 				OutTilt = 0.0;
 				OutSpan = FMath::Min(FMath::Max(PinSpanM, 150.0 * FMath::Abs(OutDelta)), MaxSpan);
-				(void)Bank;
 			};
 
 			// A contracted end takes the neighbour's direction and width, blended in over 10 m.
@@ -1145,11 +1199,116 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 				E = Smoothed;
 			}
 
+			// Real banking is built up from the inside edge, not tipped about the middle. Where the
+			// elevation model has no bank (Daytona's is flat), the low edge lay in a trench and every
+			// Seam pinned the road up out of it: a jolt at each one. The section rises until its
+			// low edge meets the ground, by no more than its half rise (where the model has the bank,
+			// nothing).
+			if (Ribbon.bTrack && !Ribbon.bPit && bTrackFrame)
+			{
+				TArray<double> Rise; Rise.SetNumZeroed(Count + 1);
+				TArray<uint8> Shared; Shared.Init(0, Count + 1);
+				TArray<double> ClearsAt, ClearsW, Cap;
+				ClearsAt.SetNumZeroed(Count + 1); ClearsW.SetNumZeroed(Count + 1); Cap.SetNumZeroed(Count + 1);
+				const double Margin = OsdsRoadSection::RuralShoulderDropM + SeamClearM;
+				for (int32 k = 0; k <= Count; ++k)
+				{
+					const FOsdsRibbonStation& St = Ribbon.St[k];
+					const double Half = FMath::Abs(E[k]) * St.HalfW;
+					if (!TrackBank[k] || Half <= 0.0 || St.bBridge) continue;
+					// The centre height that clears the ground right across, with the margin a seam's pin
+					// takes: with anything less, each pin was a step up of its own.
+					double Clears = TNumericLimits<double>::Lowest();
+					for (double L = -St.HalfW; L <= St.HalfW + 1e-6; L += 0.5)
+					{
+						Clears = FMath::Max(Clears, Tile.HeightAtUnit((St.C + St.R * L) / Side) + E[k] * L);
+					}
+					ClearsAt[k] = Clears; ClearsW[k] = 1.0; Cap[k] = Half + Margin;
+					// Where another mapped road shares this carriageway (its centre line on it: a warm-up
+					// lane under a road course, an oval under its infield course), the junction makes the
+					// two one surface at that road's height: no rise there, eased back over 60 m. Raised,
+					// the Indianapolis road course stood 0.56 m over the warm-up lane and dropped in one step.
+					for (const FOsdsRoadRow& Other : Tile.Roads)
+					{
+						if (Shared[k] || (Other.Name == Ribbon.Name && Other.Class == Ribbon.Class)) continue;
+						for (int32 q = 0; q + 1 < Other.Points.Num() && !Shared[k]; ++q)
+						{
+							const FVector2d A = Other.Points[q] * Side, B = Other.Points[q + 1] * Side;
+							Shared[k] = FVector2d::Distance(St.C, FMath::ClosestPointOnSegment2D(St.C, A, B)) < St.HalfW ? 1 : 0;
+						}
+					}
+				}
+				// The clearing height follows the elevation model's own bumps (a dip of 0.6 m over a tunnel
+				// in Texas's turn 3 made a 0.8 m dip in the track): it is smoothed as the profile is.
+				for (int32 k = 0; k <= Count; ++k)
+				{
+					if (ClearsW[k] <= 0.0) continue;
+					const double Smoothed = GaussianLinear(S, ClearsAt, ClearsW, S[k], RiseClearSigmaM);
+					Rise[k] = FMath::Clamp((FMath::IsFinite(Smoothed) ? Smoothed : ClearsAt[k]) + Margin - Ribbon.St[k].Z, 0.0, Cap[k]);
+				}
+				for (int32 k = 0; k <= Count; ++k)
+				{
+					double Keep = 1.0;
+					for (int32 j = 0; j <= Count; ++j)
+					{
+						if (Shared[j]) Keep = FMath::Min(Keep, Smooth01(FMath::Abs(S[k] - S[j]) / SharedFadeM));
+					}
+					Rise[k] *= Keep;
+				}
+				// Smoothed round a lap's join as the profile is.
+				TArray<double> RiseS = S, RiseZ = Rise;
+				if (Count > 2 && FVector2d::Distance(Ribbon.St[0].C, Ribbon.St[Count].C) < 3.0)
+				{
+					const double LapM = S[Count] - S[0];
+					const double Reach = 3.0 * RiseSigmaM;
+					TArray<double> HeadS, HeadZ;
+					for (int32 k = 0; k < Count; ++k)
+					{
+						if (S[k] - LapM >= S[0] - Reach) { HeadS.Add(S[k] - LapM); HeadZ.Add(Rise[k]); }
+					}
+					RiseS.Insert(HeadS, 0); RiseZ.Insert(HeadZ, 0);
+					for (int32 k = 1; k <= Count && S[k] + LapM <= S[Count] + Reach; ++k)
+					{
+						RiseS.Add(S[k] + LapM); RiseZ.Add(Rise[k]);
+					}
+				}
+				TArray<double> RiseW; RiseW.Init(1.0, RiseS.Num());
+				for (int32 k = 0; k <= Count; ++k)
+				{
+					const double Up = GaussianLinear(RiseS, RiseZ, RiseW, S[k], RiseSigmaM);
+					if (FMath::IsFinite(Up)) Ribbon.St[k].Z += FMath::Max(Up, 0.0);
+				}
+			}
+
 			// The seam lifts and tilts, solved on the built section (the bank E is known now).
 			double Delta0, Tilt0, Span0, Delta1, Tilt1, Span1;
 			EndLift(0, E, Delta0, Tilt0, Span0);
 			EndLift(1, E, Delta1, Tilt1, Span1);
 			const bool bBlendEnds = Ribbon.bStartOnBoundary && Ribbon.bEndOnBoundary && (S1 - S0) < Span0 + Span1;
+			// The grade a contracted end must bend by: the neighbour's grade toward the seam, turned to this
+			// side (rising toward the seam there is falling away from it here), against this profile's own.
+			double GradeFix[2] = { 0.0, 0.0 };
+			for (int32 End = 0; End < 2; ++End)
+			{
+				if (!Contract[End] || !Contract[End]->bHasGrade || Count < 2) continue;
+				const int32 Ke = End == 0 ? 0 : Count;
+				int32 Ki = Ke;
+				while (Ki >= 0 && Ki <= Count && FMath::Abs(S[Ki] - S[Ke]) < 6.0) Ki += End == 0 ? 1 : -1; // the grade over 6 m (estimate)
+				Ki = FMath::Clamp(Ki, 0, Count);
+				const double D = FMath::Abs(S[Ki] - S[Ke]);
+				if (D < 0.5) continue;
+				const double Own = (Ribbon.St[Ke].Z - Ribbon.St[Ki].Z) / D;   // rising toward the seam, here
+				const double Want = -Contract[End]->Grade;
+				// The term D (1 - D/Span)^2 has slope 1 at the end going inward, so the grade toward the seam
+				// changes by -GradeFix.
+				// At most 8 %: a larger correction is a bad contract, not a grade (estimate).
+				GradeFix[End] = FMath::Clamp(Own - Want, -0.08, 0.08);
+			}
+			// A race track's whole lap in one ribbon meets itself: its two ends were fitted to the ground
+			// apart, so the last stretch eases to the start's height (a 15 cm step at Bristol).
+			const bool bOwnLap = Ribbon.bTrack && !Ribbon.bStartOnBoundary && !Ribbon.bEndOnBoundary && Count > 2
+				&& FVector2d::Distance(Ribbon.St[0].C, Ribbon.St[Count].C) < 3.0;
+			const double LapStepM = bOwnLap ? Ribbon.St[0].Z - Ribbon.St[Count].Z : 0.0;
 			for (int32 k = 0; k <= Count; ++k)
 			{
 				FOsdsRibbonStation& St = Ribbon.St[k];
@@ -1166,6 +1325,19 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 					W1 = T;
 				}
 				St.Z += Delta0 * W0 + Delta1 * W1;
+				St.Z += LapStepM * Smooth01(1.0 - FromEnd / LapBlendM);
+				// A contracted end meets the neighbour's grade too: with the heights alone the grade broke at
+				// the seam (3 % at COTA and Road Atlanta, kinks of 0.012-0.018 1/m felt at speed). A term
+				// D (1 - D/Span)^2 bends the grade at the end by GradeFix and is gone by the pin span.
+				if (!bBlendEnds)
+				{
+					for (int32 End = 0; End < 2; ++End)
+					{
+						const double PinSpan = End == 0 ? Span0 : Span1;
+						const double D = End == 0 ? FromStart : FromEnd;
+						if (GradeFix[End] != 0.0 && D < PinSpan) St.Z += GradeFix[End] * D * FMath::Square(1.0 - D / PinSpan);
+					}
+				}
 				// Banking runs on across tile seams: an end with the neighbour's contract eases to the
 				// neighbour's edge superelevation over the pin span; an end without one keeps its
 				// own (the neighbour, built later, takes it as its contract). It used to run out
@@ -1208,7 +1380,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 				const double Clear = OsdsRoadSection::RuralShoulderDropM + SeamClearM;
 				for (double L = -EndSt.HalfW; L <= EndSt.HalfW + 1e-6; L += 0.5)
 				{
-					Short = FMath::Max(Short, Tile.HeightAtUnit((EndSt.C + EndSt.R * L) / Side) + Clear - EndSt.Height(L));
+					Short = FMath::Max(Short, Tile.HeightAtUnit(OntoSeam(EndSt.C + EndSt.R * L, EndSt.C, Side) / Side) + Clear - EndSt.Height(L));
 				}
 				if (Short <= 1e-4) continue;
 				const double EndSpan = End == 0 ? Span0 : Span1;
@@ -1342,17 +1514,135 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 	// carriageway it overlaps and fades back to its own profile over JoinFadeM.
 	TArray<int32> Order;
 	for (int32 r = 0; r < Ribbons.Num(); ++r) Order.Add(r);
-	Order.Sort([this](int32 A, int32 B)
+	// A racing surface is laid before anything else of its rank, the oval's loop first (the share of its
+	// stations on the loop), then the longest: what joins it (a road course, a pit lane) takes its shape.
+	// Laid after the Kansas road course, the oval's inner quarter was capped 1.7 m down to it in turn 1.
+	TArray<double> LoopShare;
+	LoopShare.Init(0.0, Ribbons.Num());
+	for (int32 r = 0; r < Ribbons.Num(); ++r)
+	{
+		const FOsdsRibbon& Rb = Ribbons[r];
+		if (!bTrackFrame || !Rb.bTrack || Rb.bPit || Rb.St.Num() == 0) continue;
+		double Sum = 0.0;
+		for (const FOsdsRibbonStation& St : Rb.St)
+		{
+			double Slope = 0.0, Weight = 0.0, OutsideSign = 0.0;
+			if (OsdsTracks::BankAt(TrackFrame, St.C, St.R, St.HalfW, Slope, Weight, OutsideSign)) Sum += Weight;
+		}
+		LoopShare[r] = FMath::RoundToDouble(10.0 * Sum / Rb.St.Num()) / 10.0;
+	}
+	Order.Sort([this, &LoopShare](int32 A, int32 B)
 	{
 		const FOsdsRibbon& RA = Ribbons[A];
 		const FOsdsRibbon& RB = Ribbons[B];
 		if (RA.Rank != RB.Rank) return RA.Rank > RB.Rank;
+		const bool bRacingA = RA.bTrack && !RA.bPit, bRacingB = RB.bTrack && !RB.bPit;
+		if (bRacingA != bRacingB) return bRacingA;
+		if (bRacingA && LoopShare[A] != LoopShare[B]) return LoopShare[A] > LoopShare[B];
 		return RA.St.Num() > RB.St.Num();
 	});
 	TArray<FOsdsRibbon> Sorted;
 	Sorted.Reserve(Ribbons.Num());
 	for (int32 r : Order) Sorted.Add(MoveTemp(Ribbons[r]));
 	Ribbons = MoveTemp(Sorted);
+	// One surface on a banked oval (OsdsTracks::SurfaceFor): every racing ribbon takes it where a section
+	// point lies on the oval, easing back to its own height over 45 m past the oval's edge. A road
+	// course is a ribbon with its own section, turned against the oval by up to 30 deg; two tilted planes
+	// that cross made a ridge, and two tiles that could not see each other's ribbons made a step (Kansas:
+	// 0.3-0.7 m steps at a seam and a tile corner; road course waves of 0.6-0.9 m at Kansas, Texas and
+	// Michigan). The same heights in every tile and every ribbon; the joins then find nothing to move.
+	if (bTrackFrame && Track && Track->bBanked)
+	{
+		if (const TSharedPtr<const FOsdsTrackSurface> Surface = OsdsTracks::SurfaceFor(TrackFrame))
+		{
+			for (FOsdsRibbon& Ribbon : Ribbons)
+			{
+				if (!Ribbon.bTrack || Ribbon.bPit) continue;
+				for (FOsdsRibbonStation& St : Ribbon.St)
+				{
+					if (St.bBridge) continue;
+					bool bChanged = false;
+					for (int32 c = 0; c < 5; ++c)
+					{
+						double Z = 0.0, W = 0.0;
+						const FVector2d P = St.C + St.R * (FOsdsRibbonStation::ColumnOffset(c) * St.HalfW);
+						if (!OsdsTracks::SurfaceAt(TrackFrame, *Surface, P, Z, W)) continue;
+						St.Column(c) = FMath::Lerp(St.Column(c), Z, FMath::Min(W, 1.0));
+						bChanged = true;
+					}
+					if (!bChanged) continue;
+					St.Z = St.HC;
+					if (St.HalfW > 0.01) St.E = (St.HL - St.HR) / (2.0 * St.HalfW);
+				}
+			}
+		}
+	}
+	// A race track's end on a Seam goes on in the next tile: the joins see it reach on 8 m
+	// (Kansas: the road course's end section leaned 4 m across the Seam over the oval; 8 m is twice that,
+	// estimate).
+	OpenEndReachM = 8.0;
+	struct FJoinColumns { TArray<FVector2d> XY[5]; };
+	TMap<int32, FJoinColumns> JoinColumns;
+	auto JoinHeight = [&](const FVector2d& P, const FOsdsRoadHit& Hit, double EdgeReach = 0.0) -> TOptional<double>
+	{
+		if (Hit.Ribbon < 0) return Hit.Height;
+		const FOsdsRibbon& Target = Ribbons[Hit.Ribbon];
+		FJoinColumns& Columns = JoinColumns.FindOrAdd(Hit.Ribbon);
+		if (Columns.XY[0].IsEmpty())
+		{
+			BuildRibbonColumns(Target, Columns.XY);
+		}
+		// Match the two planar triangles emitted for each strip quad. Interpolating the
+		// profile along and then across the road can put the joining asphalt above the mesh.
+		double Height = TNumericLimits<double>::Lowest();
+		auto Sample = [&](const FVector& A, const FVector& B, const FVector& C)
+		{
+			const FVector2d AB(B.X - A.X, B.Y - A.Y), AC(C.X - A.X, C.Y - A.Y), AP(P.X - A.X, P.Y - A.Y);
+			const double Det = FVector2d::CrossProduct(AB, AC);
+			if (FMath::IsNearlyZero(Det, 1e-10)) return;
+			const double WB = FVector2d::CrossProduct(AP, AC) / Det;
+			const double WC = FVector2d::CrossProduct(AB, AP) / Det;
+			if (WB < -1e-7 || WC < -1e-7 || WB + WC > 1.0 + 1e-7) return;
+			Height = FMath::Max(Height, A.Z + (B.Z - A.Z) * WB + (C.Z - A.Z) * WC);
+		};
+		auto Vertex = [&](int32 Station, int32 Col)
+		{
+			const FVector2d XY = Columns.XY[Col][Station];
+			return FVector(XY.X, XY.Y, Target.St[Station].Column(Col));
+		};
+		for (int32 Station = FMath::Max(0, Hit.Station - 1); Station <= FMath::Min(Hit.Station + 1, Target.St.Num() - 2); ++Station)
+		{
+			for (int32 Col = 0; Col < 4; ++Col)
+			{
+				const FVector A = Vertex(Station, Col), B = Vertex(Station + 1, Col);
+				const FVector C = Vertex(Station + 1, Col + 1), D = Vertex(Station, Col + 1);
+				Sample(A, B, C);
+				Sample(A, C, D);
+			}
+		}
+		if (Height != TNumericLimits<double>::Lowest()) return Height;
+		if (EdgeReach <= 0.0) return {};
+		// An outside cap follows the nearest point of the emitted edge. Projection
+		// onto the centreline can return a different station on a splayed ribbon.
+		double Nearest = FMath::Square(EdgeReach);
+		TOptional<double> EdgeHeight;
+		for (int32 Station = FMath::Max(0, Hit.Station - 1); Station <= FMath::Min(Hit.Station + 1, Target.St.Num() - 2); ++Station)
+		{
+			for (int32 Col : { 0, 4 })
+			{
+				const FVector2d A = Columns.XY[Col][Station];
+				const FVector2d D = Columns.XY[Col][Station + 1] - A;
+				const double LengthSq = D.SizeSquared();
+				if (LengthSq <= UE_DOUBLE_SMALL_NUMBER) continue;
+				const double T = FMath::Clamp(FVector2d::DotProduct(P - A, D) / LengthSq, 0.0, 1.0);
+				const double DistSq = FVector2d::DistSquared(P, A + D * T);
+				if (DistSq >= Nearest) continue;
+				Nearest = DistSq;
+				EdgeHeight = FMath::Lerp(Target.St[Station].Column(Col), Target.St[Station + 1].Column(Col), T);
+			}
+		}
+		return EdgeHeight;
+	};
 
 	for (int32 r = 0; r < Ribbons.Num(); ++r)
 	{
@@ -1422,65 +1712,117 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 			}
 
 			const int32 N = Ribbon.St.Num();
-			TArray<double> Delta; Delta.Init(0.0, N);
-			TArray<bool> Covered; Covered.Init(false, N);
 			TArray<double> Snap[5], Cap[5];
 			TArray<bool> Snapped[5], Capped[5];
+			TBitArray<> ParallelEdge[2] = { TBitArray<>(false, N), TBitArray<>(false, N) };
 			for (int32 c = 0; c < 5; ++c) { Snap[c].Init(0.0, N); Snapped[c].Init(false, N); Cap[c].Init(0.0, N); Capped[c].Init(false, N); }
+			TArray<FVector2d> JoiningColumns[5];
+			BuildRibbonColumns(Ribbon, JoiningColumns);
+			bool bAny = false;
 			for (int32 i = 0; i < N; ++i)
 			{
 				const FOsdsRibbonStation& St = Ribbon.St[i];
-				double Sum = 0.0; int32 Num = 0;
+				int32 SnapRibbon[5] = { INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE };
+				int32 CapRibbon[2] = { INDEX_NONE, INDEX_NONE };
+				const double DeckLimit = St.bBridge ? JoinLevelM : JoinDeckLevelM;
+				auto IsParallel = [&](const FOsdsRoadHit& Candidate)
+				{
+					return Candidate.Ribbon >= 0 && FMath::Abs(FVector2d::DotProduct(St.T, Ribbons[Candidate.Ribbon].St[Candidate.Station].T)) >= 0.98;
+				};
 				for (int32 c = 0; c < 5; ++c)
 				{
-					const FVector2d P = St.C + St.R * (FOsdsRibbonStation::ColumnOffset(c) * St.HalfW);
+					const FVector2d P = JoiningColumns[c][i];
 					FOsdsRoadHit Hit;
-					if (FindCarriageway(P, Hit, r, 0.0, MIN_int32, St.Column(c), JoinLevelM, St.bBridge ? JoinLevelM : JoinDeckLevelM))
+					// A projection without a face can still support the sides of a parallel
+					// overlap. The centre needs an emitted face before it shifts the section.
+					// A race track's racing surface is laid first and keeps its shape: what joins it (an
+					// apron, a pit lane, an access road, a junction's pad) meets it, not it them. Pulled to
+					// an access road's height, the banking's top edge at Las Vegas fell 3 m in 30 m.
+					auto Yields = [&](const FOsdsRoadHit& Candidate)
+					{
+						if (!Ribbon.bTrack || Ribbon.bPit) return false;
+						return !Ribbons.IsValidIndex(Candidate.Ribbon) || !Ribbons[Candidate.Ribbon].bTrack || Ribbons[Candidate.Ribbon].bPit;
+					};
+					auto HeightAt = [&](const FOsdsRoadHit& Candidate)
+					{
+						if (Yields(Candidate)) return TOptional<double>();
+						const TOptional<double> Height = JoinHeight(P, Candidate);
+						if (!Height.IsSet() && c != 2 && IsParallel(Candidate)) return TOptional<double>(Candidate.Height);
+						return Height;
+					};
+					if (FindCarriagewayAtHeight(P, Hit, r, 0.0, MIN_int32, St.Column(c), JoinLevelM, DeckLimit, HeightAt))
 					{
 						Snap[c][i] = Hit.Height; Snapped[c][i] = true;
-						Sum += Hit.Height - St.Column(c); ++Num;
+						SnapRibbon[c] = Hit.Ribbon;
+						bAny = true;
 					}
-					else if (FindCarriageway(P, Hit, r, JoinEdgeMarginM, MIN_int32, St.Column(c), JoinLevelM, St.bBridge ? JoinLevelM : JoinDeckLevelM))
+					else if (FindCarriagewayAtHeight(P, Hit, r, JoinEdgeMarginM, MIN_int32, St.Column(c), JoinLevelM, DeckLimit,
+						[&](const FOsdsRoadHit& Candidate) { return Yields(Candidate) ? TOptional<double>() : TOptional<double>(JoinHeight(P, Candidate, JoinEdgeMarginM).Get(Candidate.Height)); }))
 					{
 						// Just outside the other carriageway: never above its edge, so this
 						// ribbon's quads cannot stand proud of the road it runs into.
 						Cap[c][i] = Hit.Height; Capped[c][i] = true;
+						bAny = true;
+						if ((c == 0 || c == 4) && St.Column(c) >= Hit.Height && IsParallel(Hit)
+							&& JoinHeight(P, Hit, JoinEdgeMarginM).IsSet())
+						{
+							CapRibbon[c / 4] = Hit.Ribbon;
+						}
 					}
 				}
-				if (Num > 0) { Covered[i] = true; Delta[i] = Sum / Num; }
+				for (int32 SideIndex = 0; SideIndex < 2; ++SideIndex)
+				{
+					ParallelEdge[SideIndex][i] = CapRibbon[SideIndex] >= 0 && CapRibbon[SideIndex] == SnapRibbon[1 + 2 * SideIndex];
+				}
 			}
-			bool bAny = false;
-			for (bool B : Covered) bAny |= B;
-			for (int32 c = 0; c < 5; ++c) for (bool B : Capped[c]) bAny |= B;
 			if (bAny)
 			{
-				// Each column fades from its own snapped points (where it lies on the other road), so
-				// no column jumps between neighbouring stations: with one shift per station (the mean
-				// of the covered columns) a column went from its own height to the other road's in
-				// one 0.5 m step where the roads met at an angle (65 cm on 5th Street at MacArthur
-				// Causeway, Miami Beach; OSDS.World.RoadSteps). A column never on the other
-				// road takes the station mean, as before.
+				// Each column fades from its own snapped points. A shared offset made an angled
+				// join jump 65 cm in one 0.5 m step at MacArthur Causeway (OSDS.World.RoadSteps).
 				TArray<double> Own[5];
 				TArray<double> Ss;
 				Ss.SetNum(N);
 				for (int32 i = 0; i < N; ++i) Ss[i] = Ribbon.St[i].S;
 				for (int32 c = 0; c < 5; ++c) { Own[c].SetNum(N); for (int32 i = 0; i < N; ++i) Own[c][i] = Ribbon.St[i].Column(c); }
+				// A race track eases into the surface it shares over longer: a road course meets its oval
+				// a metre apart where the oval is banked, and over 15 m that rolled it (Kansas, Homestead).
+				const double Fade = Ribbon.bTrack ? TrackJoinFadeM : JoinFadeM;
+				// A race track's seam end that lies on another racing surface crossing the same seam (a road
+				// course on its oval) takes that surface there too: both tiles see the two ribbons cross the
+				// seam and make the same join. Kept to its own pin, the road course stood 0.7 m proud of the
+				// banked oval at the Kansas seam, and the test car hit the step at 45 mph.
+				auto SharedSeam = [&](bool bStart)
+				{
+					if (!Ribbon.bTrack || Ribbon.bPit || !(bStart ? Ribbon.bStartOnBoundary : Ribbon.bEndOnBoundary)) return false;
+					const FOsdsRibbonStation& E = bStart ? Ribbon.St[0] : Ribbon.St.Last();
+					for (int32 o = 0; o < r; ++o)
+					{
+						const FOsdsRibbon& O = Ribbons[o];
+						if (!O.bTrack || O.bPit || O.St.Num() < 2) continue;
+						for (int32 End = 0; End < 2; ++End)
+						{
+							if (!(End == 0 ? O.bStartOnBoundary : O.bEndOnBoundary)) continue;
+							const FOsdsRibbonStation& OE = End == 0 ? O.St[0] : O.St.Last();
+							if (FVector2d::Distance(OE.C, E.C) <= OE.HalfW + E.HalfW) return true;
+						}
+					}
+					return false;
+				};
+				const bool bSharedStart = SharedSeam(true), bSharedEnd = SharedSeam(false);
 				int32 Lo = 0;
 				for (int32 i = 0; i < N; ++i)
 				{
 					FOsdsRibbonStation& St = Ribbon.St[i];
 					// The stations within the fade (stations run in S order).
-					while (Lo < N && Ss[Lo] < St.S - JoinFadeM) ++Lo;
+					while (Lo < N && Ss[Lo] < St.S - Fade) ++Lo;
 					// The nearest snapped stations (the strongest weight) give the offsets: means over
 					// every station in reach mixed two junctions' offsets and made more steps
 					// (OSDS.World.RoadSteps: 362 steps over 2 cm against 236).
-					double Best = 0.0, Weight = 0.0;
 					double ColBest[5] = { 0, 0, 0, 0, 0 }, ColWeight[5] = { 0, 0, 0, 0, 0 };
-					for (int32 j = Lo; j < N && Ss[j] <= St.S + JoinFadeM; ++j)
+					for (int32 j = Lo; j < N && Ss[j] <= St.S + Fade; ++j)
 					{
-						const double Wj = Smooth01(1.0 - FMath::Abs(St.S - Ss[j]) / JoinFadeM);
+						const double Wj = Smooth01(1.0 - FMath::Abs(St.S - Ss[j]) / Fade);
 						if (Wj <= 0.0) continue;
-						if (Covered[j] && Wj > Weight) { Weight = Wj; Best = Delta[j]; }
 						for (int32 c = 0; c < 5; ++c)
 						{
 							if (Snapped[c][j] && Wj > ColWeight[c]) { ColWeight[c] = Wj; ColBest[c] = Snap[c][j] - Own[c][j]; }
@@ -1488,16 +1830,20 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 					}
 					// Never move a pinned seam end: the neighbour tile cannot see this junction.
 					double Protect = 1.0;
-					if (Ribbon.bStartOnBoundary) Protect = FMath::Min(Protect, Smooth01((St.S - Ribbon.St[0].S) / JoinProtectM));
-					if (Ribbon.bEndOnBoundary) Protect = FMath::Min(Protect, Smooth01((Ribbon.St.Last().S - St.S) / JoinProtectM));
-					const double Shift = Best * Weight * Protect;
+					if (Ribbon.bStartOnBoundary && !bSharedStart) Protect = FMath::Min(Protect, Smooth01((St.S - Ribbon.St[0].S) / JoinProtectM));
+					if (Ribbon.bEndOnBoundary && !bSharedEnd) Protect = FMath::Min(Protect, Smooth01((Ribbon.St.Last().S - St.S) / JoinProtectM));
+					// A column out of reach uses the other columns' tapered offsets. Using the
+					// nearest station's mean abruptly changed which columns contributed at Hazard.
+					double WeightedShift = 0.0, TotalWeight = 0.0, MaxWeight = 0.0;
 					for (int32 c = 0; c < 5; ++c)
 					{
-						// A column with a snapped point in reach fades from it alone; one without takes
-						// the station shift. Blending the two (by the column's weight, or eased) made
-						// more and larger steps on the 24 Miami tiles (OSDS.World.RoadSteps: 236-257
-						// steps over 2 cm and up to 50 cm, against 260 and 33 cm), because the station
-						// shift belongs to whichever column was covered, often across the road.
+						WeightedShift += ColBest[c] * ColWeight[c];
+						TotalWeight += ColWeight[c];
+						MaxWeight = FMath::Max(MaxWeight, ColWeight[c]);
+					}
+					const double Shift = TotalWeight > 0.0 ? WeightedShift / TotalWeight * MaxWeight * Protect : 0.0;
+					for (int32 c = 0; c < 5; ++c)
+					{
 						St.Column(c) += ColWeight[c] > 0.0 ? ColBest[c] * ColWeight[c] * Protect : Shift;
 					}
 					St.Z += St.HC - Own[2][i]; // Z is the centre column's height
@@ -1507,7 +1853,13 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 						for (int32 c = 0; c < 5; ++c)
 						{
 							if (Snapped[c][i]) St.Column(c) = Snap[c][i];
-							else if (Capped[c][i]) St.Column(c) = FMath::Min(St.Column(c), Cap[c][i]);
+							else if (Capped[c][i])
+							{
+								// Keep the two adjacent columns anchored to the same parallel road.
+								// The station fade can otherwise dip below the shared upper edge.
+								const bool bParallelEdge = (c == 0 || c == 4) && ParallelEdge[c / 4][i];
+								St.Column(c) = bParallelEdge ? Cap[c][i] : FMath::Min(St.Column(c), Cap[c][i]);
+							}
 						}
 						St.Z = St.HC;
 					}
@@ -1516,6 +1868,8 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 		}
 		AddToBins(r);
 	}
+
+	OpenEndReachM = 0.0;
 
 	// Sides that run into another carriageway are cut (junction corners, driveways).
 	for (int32 r = 0; r < Ribbons.Num(); ++r)
@@ -1590,6 +1944,22 @@ void FOsdsRoadNetwork::AddToBins(int32 RibbonIndex)
 		{
 			Bins.FindOrAdd(FIntPoint(x, y)).Add(TPair<int32, int32>(RibbonIndex, i));
 		}
+	}
+}
+
+void FOsdsRoadNetwork::BuildRibbonColumns(const FOsdsRibbon& Ribbon, TArray<FVector2d> (&Columns)[5])
+{
+	TArray<FVector2d> Tangents;
+	Tangents.Reserve(Ribbon.St.Num());
+	for (const FOsdsRibbonStation& St : Ribbon.St) Tangents.Add(St.T);
+	for (int32 Col = 0; Col < 5; ++Col)
+	{
+		Columns[Col].Reset(Ribbon.St.Num());
+		for (const FOsdsRibbonStation& St : Ribbon.St)
+		{
+			Columns[Col].Add(St.C + St.R * (FOsdsRibbonStation::ColumnOffset(Col) * St.HalfW));
+		}
+		if (Col != 2) OsdsTileBuilder::UnfoldLine(Columns[Col], Tangents);
 	}
 }
 
@@ -1697,6 +2067,13 @@ bool FOsdsRoadNetwork::DeckUndersideAt(int32 RibbonIndex, int32 I) const
 bool FOsdsRoadNetwork::FindCarriageway(const FVector2d& P, FOsdsRoadHit& OutHit, int32 ExcludeRibbon, double Margin, int32 MinRank,
 	double NearZ, double MaxDz, double MaxDzToDeck) const
 {
+	return FindCarriagewayAtHeight(P, OutHit, ExcludeRibbon, Margin, MinRank, NearZ, MaxDz, MaxDzToDeck,
+		[](const FOsdsRoadHit& Hit) { return TOptional<double>(Hit.Height); });
+}
+
+bool FOsdsRoadNetwork::FindCarriagewayAtHeight(const FVector2d& P, FOsdsRoadHit& OutHit, int32 ExcludeRibbon, double Margin, int32 MinRank,
+	double NearZ, double MaxDz, double MaxDzToDeck, TFunctionRef<TOptional<double>(const FOsdsRoadHit&)> HeightAt) const
+{
 	bool bFound = false;
 	const bool bLevel = FMath::IsFinite(NearZ) && FMath::IsFinite(MaxDz);
 	for (int32 i = 0; i < Pads.Num(); ++i)
@@ -1721,14 +2098,18 @@ bool FOsdsRoadNetwork::FindCarriageway(const FVector2d& P, FOsdsRoadHit& OutHit,
 		if (Seg.Key == ExcludeRibbon) continue;
 		const FOsdsRibbon& Ribbon = Ribbons[Seg.Key];
 		if (Ribbon.Rank < MinRank) continue;
-		const FOsdsRoadHit Hit = Project(Seg.Key, Seg.Value, P);
+		FOsdsRoadHit Hit = Project(Seg.Key, Seg.Value, P);
 		const bool bFirst = Seg.Value == 0;
 		const bool bLast = Seg.Value + 2 == Ribbon.St.Num();
 		// Clamped projections beyond an interior station are covered by the neighbouring segment;
 		// at the chain's own ends the ribbon stops square.
-		const double AlongTolerance = ((bFirst && Hit.T <= 0.0) || (bLast && Hit.T >= 1.0)) ? 0.01 : 1.2;
+		const bool bOpenEnd = Ribbon.bTrack && OpenEndReachM > 0.0 && ((bFirst && Hit.T <= 0.0 && Ribbon.bStartOnBoundary) || (bLast && Hit.T >= 1.0 && Ribbon.bEndOnBoundary));
+		const double AlongTolerance = bOpenEnd ? OpenEndReachM : ((bFirst && Hit.T <= 0.0) || (bLast && Hit.T >= 1.0)) ? 0.01 : 1.2;
 		if (FMath::Abs(Hit.Along) > AlongTolerance) continue;
 		if (FMath::Abs(Hit.Lateral) > Hit.HalfW + Margin) continue;
+		const TOptional<double> Height = HeightAt(Hit);
+		if (!Height.IsSet()) continue;
+		Hit.Height = Height.GetValue();
 		if (bLevel && FMath::Abs(Hit.Height - NearZ) > (Ribbon.St.IsValidIndex(Hit.Station) && Ribbon.St[Hit.Station].bBridge ? FMath::Min(MaxDz, MaxDzToDeck) : MaxDz)) continue;
 		if (!bFound || Hit.Height > OutHit.Height)
 		{
@@ -1815,6 +2196,18 @@ void FOsdsRoadNetwork::CollectSeamEnds(TArray<FOsdsSeamEnd>& Out) const
 			Seam.HC = St.HC;
 			Seam.HR = St.HR;
 			Seam.bBridge = St.bBridge;
+			// The grade over the last 6 m toward the Seam (estimate); the next tile meets it, so no grade break there.
+			const int32 N = Ribbon.St.Num();
+			for (int32 k = 1; k < N; ++k)
+			{
+				const FOsdsRibbonStation& In = End == 0 ? Ribbon.St[k] : Ribbon.St[N - 1 - k];
+				const double D = FMath::Abs(St.S - In.S);
+				if (D < 6.0 && k + 1 < N) continue;
+				// OSDS_SEAM_GRADE=0: heights only, as before (for A/B drives).
+				static const bool bGrade = FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_SEAM_GRADE")) != TEXT("0");
+				if (D > 0.5 && bGrade) { Seam.Grade = (St.Z - In.Z) / D; Seam.bHasGrade = true; }
+				break;
+			}
 			Out.Add(Seam);
 		}
 	}

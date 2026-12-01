@@ -110,7 +110,7 @@ public:
 	void ResetAt(const FVector& GroundLocation, float YawDeg);
 
 	/** World transform of the root body for a car origin at GroundLocation facing YawDeg. */
-	FTransform BodyTransformForGroundPose(const FVector& GroundLocation, float YawDeg) const;
+	FTransform BodyTransformForGroundPose(const FVector& GroundLocation, float YawDeg, const FVector& GroundNormal = FVector::UpVector) const;
 
 	/** Head and tail lamps on (else they follow the sun: on from 1 deg below the horizon). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "OSDS|Vehicle")
@@ -208,6 +208,7 @@ private:
 	bool bManualRequested = false;
 	FString LastShownGearMessage;
 	bool bMirrorsLive = false;
+	bool bCabinFillLive = false;
 	void UpdateEngineSound(const struct FOsdsVehicleTelemetry& Telemetry, bool bInSeat, float DeltaSeconds);
 	void UpdateRoadNoise(const struct FOsdsVehicleTelemetry& Telemetry, bool bInSeat, bool bWant, float DeltaSeconds);
 	/** Road roughness for the road noise (RoadNoise.gd update_roughness). */

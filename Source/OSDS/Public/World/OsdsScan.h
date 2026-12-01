@@ -149,6 +149,9 @@ namespace OsdsScan
 	 */
 	OSDS_API int32 FuseEye(FOsdsTileScan& Scan, FName EyeName, const TArray<FOsdsScanChannel>& Channels, const TArray<FOsdsClassTint>& Tints);
 
+	/** Add visually classified grass to the ground material mask. Returns the number of texels changed. */
+	OSDS_API int32 RefineAerialGrassMask(const FOsdsTileScan& Scan, TArray<FColor>& Mask, int32 MaskSize);
+
 	/** The scan class an eye channel or tint names ("surface_logits_grass_short" -> GrassShort), Unknown when none. */
 	OSDS_API uint8 ClassOfChannel(FName Channel);
 

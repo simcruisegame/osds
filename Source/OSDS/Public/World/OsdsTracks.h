@@ -48,6 +48,8 @@ struct OSDS_API FOsdsTrack
 	bool bBanked = false;
 	double BankTurnDeg = 0.0, BankFrontDeg = 0.0, BankBackDeg = 0.0;
 	TArray<FVector2d> LoopLonLat;
+	/** Optional measured bank at equal fractions around the loop, starting at the grid. */
+	TArray<double> BankProfileDeg;
 	TArray<FString> Sources;
 
 	bool IsRaceway() const { return Kind != EOsdsTrackKind::Street; }
@@ -62,15 +64,27 @@ struct OSDS_API FOsdsTrackFrame
 	const FOsdsTrack* Track = nullptr;
 	TArray<FVector2d> Loop;          // closed: Loop.Last() == Loop[0]
 	TArray<FVector2d> Out;           // unit outward normal per vertex
-	TArray<double> TurnW;            // 0 on a straight, 1 in a turn
-	TArray<uint8> Front;             // 1 on the start/finish half
+	TArray<double> BankDegrees;      // continuous bank profile, one value per vertex
 	FVector2d StartM = FVector2d::ZeroVector;
 	FVector2d CentreM = FVector2d::ZeroVector;
 	/** Whether a tile-metre point lies within Reach of the loop's bounding box. */
 	FBox2d Bounds = FBox2d(ForceInit);
 
-	/** The nearest point of the loop: distance, outward normal, turn weight, front flag. */
-	bool Nearest(const FVector2d& P, double& OutDist, FVector2d& OutOut, double& OutTurnW, bool& bOutFront) const;
+	/** The nearest point of the loop: distance, outward normal and optional interpolated bank. */
+	bool Nearest(const FVector2d& P, double& OutDist, FVector2d& OutOut, double* OutBankDegrees = nullptr, int32* OutVertex = nullptr, double* OutT = nullptr) const;
+};
+
+/**
+ * One racing surface for a banked oval, the same in every tile: the centre height per loop vertex (the
+ * frame's Loop), from the ground along the whole loop (all its tiles), fitted round the lap and raised
+ * where the bank's inside edge must clear the ground. The surface at a point is that height plus the
+ * published bank times the point's distance out from the loop line. The oval's ribbons, a road course,
+ * an apron in any tile take it where they lie on the oval, so two tiles and two ribbons always agree there.
+ */
+struct OSDS_API FOsdsTrackSurface
+{
+	TArray<double> CentreZ;   // per loop vertex (Loop.Num() - 1)
+	bool IsValid() const { return CentreZ.Num() > 0; }
 };
 
 namespace OsdsTracks
@@ -106,12 +120,31 @@ namespace OsdsTracks
 	OSDS_API bool MakeFrame(const FOsdsTrack& Track, const FIntPoint& TileId, double TileSizeM, FOsdsTrackFrame& Out);
 
 	/**
-	 * The published banking at a point on the oval: the turn figure in the turns, the frontstretch
-	 * or backstretch figure on the straights, eased between them by the loop's curvature, as a
-	 * slope (tan of the angle). Weight is 1 on the loop, easing to 0 by BankFadeM past HalfW.
+	 * Banking at a point on the oval, as a slope (tan of the angle). Uses measured crossfall
+	 * where available and eases between published figures on other tracks.
+	 * Weight is 1 on the loop, easing to 0 by BankFadeM past HalfW.
 	 * OutsideSign: +1 when the station's right (+R) side is the outside of the oval.
 	 */
 	OSDS_API bool BankAt(const FOsdsTrackFrame& Frame, const FVector2d& P, const FVector2d& R, double HalfW, double& OutSlope, double& OutWeight, double& OutOutsideSign);
+
+	/**
+	 * The track's one racing surface for this frame, from the bundled heights (data/tracks/surfaces.json):
+	 * no ground is read and no network used, so every tile gets the same answer and a tile build never waits.
+	 * Null for a track without bundled heights that match its curated data, or with OSDS_TRACK_SURFACE=0.
+	 */
+	OSDS_API TSharedPtr<const FOsdsTrackSurface> SurfaceFor(const FOsdsTrackFrame& Frame);
+
+	/** Fits the surface from the ground (m) at tile-metre points of the frame; false when the loop's ground is
+	 *  unreadable. Used to write the bundled heights (OSDS.Network.Tracks.BakeSurfaces). */
+	OSDS_API bool FitSurface(const FOsdsTrackFrame& Frame, TFunctionRef<bool(const FVector2d&, double&)> GroundAt, FOsdsTrackSurface& Out);
+
+	/** The bundled heights' file, and the key of the curated data a track's heights were made for. */
+	OSDS_API FString SurfaceDataPath();
+	OSDS_API FString SurfaceKey(const FOsdsTrack& Track);
+
+	/** The one surface's height at a tile-metre point, and how much it holds there (1 on the oval's
+	 *  carriageway, easing to 0 over 45 m past its edge). False off the oval. */
+	OSDS_API bool SurfaceAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& Surface, const FVector2d& P, double& OutZ, double& OutWeight);
 
 	/** The not-affiliated line of the menu and docs/tracks.md. */
 	inline const TCHAR* Disclaimer = TEXT("OSDS is not affiliated with or endorsed by any track or racing series.");

@@ -238,6 +238,17 @@ struct FDK
 	}
 };
 )HLSL");
+		// Keep the palette shared between the terrain and the gravel fading into it.
+		const TCHAR* GroundPaletteCode = TEXT(R"HLSL(
+struct FGroundPalette
+{
+	float3 Mix(float veg, float sand, float paved, float bare, float3 grassTint, float3 soilTint, float3 sandTint, float3 pavedTint)
+	{
+		return float3(0.15, 0.14, 0.11) * soilTint * bare + float3(0.052, 0.088, 0.026) * grassTint * veg
+			+ float3(0.50, 0.45, 0.35) * sandTint * sand + float3(0.27, 0.26, 0.24) * pavedTint * paved;
+	}
+};
+)HLSL");
 		const TCHAR* GroundCode = TEXT(R"HLSL(
 const float3 W = float3(0.2126, 0.7152, 0.0722);
 FSC sc; // SeamCode
@@ -267,7 +278,8 @@ float paved = mask.b * (1.0 - water);
 float bare = saturate(1.0 - veg - sand - paved);
 // The place's own soil, grass, sand and paving hues (TINT: the photograph's colour match or an
 // eye's; x1 without it). Keep these class colours equal to OsdsScan::GroundClassColour.
-float3 classColor = float3(0.15, 0.14, 0.11) * TintSoil.rgb * bare + float3(0.052, 0.088, 0.026) * TintGrass.rgb * veg + float3(0.50, 0.45, 0.35) * TintSand.rgb * sand + float3(0.27, 0.26, 0.24) * TintPaved.rgb * paved;
+FGroundPalette palette;
+float3 classColor = palette.Mix(veg, sand, paved, bare, TintGrass.rgb, TintSoil.rgb, TintSand.rgb, TintPaved.rgb);
 // The photograph is taken from above: white roofs, sand and glare. Ground seen from the
 // street is darker (grass ~0.1, concrete ~0.3, sand ~0.35 albedo), so highlights compress.
 float3 shot = photo * AerialGain;
@@ -573,6 +585,25 @@ Roughness = lerp(lerp(Roughness, 0.35, damp), 0.04, puddle);
 Nrm = normalize(lerp(VN + g, VN, puddle));
 // Standing water reflects as water (F0 0.02, Specular 0.25), not as plastic (0.04, the default 0.5).
 Spec = lerp(0.5, 0.25, puddle);
+// The graded gravel strip blends into the tile's land cover at its outer edge.
+// Existing world-space aggregate variation breaks up the blend between the two surfaces.
+float2 vergeUv = LP.xy / TileSizeCm;
+float2 vergeDx = ddx(vergeUv), vergeDy = ddy(vergeUv);
+if (VC.g > 0.001)
+{
+	float4 cover = saturate(Texture2DSampleGrad(Mask, MaskSampler, vergeUv, vergeDx, vergeDy));
+	cover.rgb = pow(cover.rgb, 1.0 / 2.2);
+	float veg = cover.r, sand = cover.g * (1.0 - veg), paved = cover.b * (1.0 - cover.a);
+	float bare = saturate(1.0 - veg - sand - paved);
+	FGroundPalette palette;
+	float3 ground = palette.Mix(veg, sand, paved, bare, TintGrass.rgb, TintSoil.rgb, TintSand.rgb, TintPaved.rgb);
+	ground *= clamp(lerp(1.0, a, 0.35), 0.72, 1.28);
+	float edge = saturate(VC.g + VC.g * (1.0 - VC.g) * clamp(a + macro - 2.0, -0.65, 0.65));
+	float blend = smoothstep(0.0, 1.0, edge) * (1.0 - cover.a);
+	col = lerp(col, ground, blend);
+	Roughness = lerp(Roughness, lerp(0.9, 0.97, veg), blend);
+	Spec = lerp(Spec, 0.35, blend);
+}
 return max(col, 0.0);
 )HLSL");
 
@@ -653,11 +684,10 @@ float vertical = 1.0 - saturate(abs(VN.z) * 2.0 - 0.5);
 float2 tuv = lerp(m, float2(along + seed * 37.0, h), vertical);
 float grain = dot(Texture2DSample(Grain, GrainSampler, tuv / 1.3).rgb, W) / meanL;
 float stain = dot(Texture2DSample(Grain, GrainSampler, float2(along * 0.11, h * 0.035) + seed * 5.3).rgb, W) / meanL;
-// Weathering (lighting review 2026-11-12): broad staining at a quarter of the colour, and the
-// splash zone at the foot of the wall a fifth darker up to 1.2 m.
+// Broad stains darken the finish. The splash zone on a wall is applied below, with its
+// local reach and strength varying along the wall and by building.
 // Stains only darken (never lift a wall above its weathered-paint albedo).
 float3 stucco = VC.rgb * lerp(1.0, grain, 0.09) * lerp(1.0, min(stain, 1.0), 0.25);
-stucco *= lerp(0.78, 1.0, smoothstep(0.0, 1.2, h));
 // Photographed weathering (CARLA concrete) over the painted wall: render and stucco a little of it,
 // cast concrete (5) the whole of it, as a ratio over the wall's own colour.
 if (ConcreteOn > 0.5 && kind < 0.5 && (wallMat < 0.5 || (wallMat > 4.5 && wallMat < 5.5)))
@@ -749,6 +779,17 @@ if (kind < 0.5 || (kind > 10.5 && kind < 13.5))
 	const float storey = VA > 0.995 ? 3.1 : 2.4 + 4.0 * VA;
 	float level = floor(max(h, 0.0) / storey);
 	float y = h - level * storey;
+	FSC sc;
+	float buildingKey = seed * 4096.0;
+	float age = sc.Hash(float2(buildingKey, 0.0), 14.0, 0.0);
+	float floorFinish = sc.Hash(float2(buildingKey, level), 31.0, 0.0);
+	// Art estimates: 0.6–1.4 m of splash staining, 10–28% at the foot of the wall,
+	// up to 8% paint variation between floors, and 0.70 maximum linear wall reflectance.
+	float splashHeight = lerp(0.6, 1.4, smoothstep(0.75, 1.25, stain));
+	float splash = (1.0 - smoothstep(0.0, splashHeight, h)) * lerp(0.10, 0.28, age);
+	float floorFade = 1.0 - smoothstep(0.15, 0.6, fwidth(h) / storey);
+	stucco *= (1.0 - splash) * lerp(0.96, lerp(0.92, 1.0, floorFinish), floorFade);
+	stucco *= min(1.0, 0.70 / max(max(stucco.r, max(stucco.g, stucco.b)), 1e-4));
 	float bayW = 2.5 + 0.8 * frac(seed * 7.13);
 	float x = frac(along / bayW + 0.5) * bayW;
 	float winW = bayW * (0.46 + 0.16 * frac(seed * 3.71));
@@ -801,11 +842,20 @@ if (kind < 0.5 || (kind > 10.5 && kind < 13.5))
 	float3 glass = lerp(float3(0.006, 0.007, 0.008), VC.rgb * 0.12, tinted * 0.55);
 	float pane = inWin * (1.0 - frame);
 	col = lerp(stucco, glass, pane);
-	// Rain runs dirt off each sill: a streak under the window, darkest at the sill, fading over
-	// a metre (one window in three barely streaked).
-	float under = step(x0 + 0.05, x) * step(x, x0 + winW - 0.05) * (1.0 - inWin) * keepWin;
+	// Dry runoff marks trace the ends of real sills. Their width, reach and strength are
+	// art estimates and vary by bay. Filter the narrow marks before they fall below a pixel.
 	float below = y0 - y;
-	float streak = under * step(0.0, below) * exp(-below / 0.7) * (0.06 + 0.12 * frac(r * 5.3));
+	float runLength = lerp(0.40, 0.90, frac(r * 7.9));
+	float drainage = saturate(below / runLength);
+	float width = lerp(0.10, 0.03, drainage);
+	float drift = (r - 0.5) * 0.16 * drainage;
+	float leftRun = abs(x - x0 - winW * 0.12 - drift);
+	float rightRun = abs(x - x0 - winW * 0.88 + drift);
+	float distanceToRun = min(leftRun, rightRun);
+	float across = 1.0 - smoothstep(0.0, width + fx, distanceToRun);
+	float under = saturate(below / fy + 0.5) * (1.0 - smoothstep(0.0, 1.0, drainage));
+	float strength = lerp(0.12, 0.34, age) * lerp(0.2, 1.0, frac(r * 5.3));
+	float streak = across * under * strength * keepWin * (1.0 - inWin) * saturate(width / fx);
 	col *= 1.0 - streak;
 	// Frames: pale on a pale wall, a dark bronze on a dark one (white frames on brick read as a
 	// glowing grid by day).
@@ -832,7 +882,8 @@ if (kind < 0.5 || (kind > 10.5 && kind < 13.5))
 		emis += step(pick, 0.6) * Lights * stucco * wc * 100.0 * cone * fall * (1.0 - pane);
 	}
 }
-else if (kind < 1.5) { rough = 0.86; }
+)HLSL") TEXT(R"HLSL(
+else if (kind < 1.5) { col *= lerp(0.78, 1.0, smoothstep(0.0, 1.2, h)); rough = 0.86; }
 else if (kind < 2.5) { col = VC.rgb * lerp(1.0, grain, 0.35); rough = 0.93; }
 else if (kind < 3.5) { col = VC.rgb * 0.55 + 0.35; rough = 0.25; emis = VC.rgb * (300.0 + 2500.0 * Lights); }
 else if (kind < 4.5)
@@ -1097,7 +1148,7 @@ return col;
 		{
 		case EOsdsTileLayer::Terrain:
 		{
-			Custom->Code = FString(SeamCode) + GrassFieldCode + DetailKitCode + GroundCode;
+			Custom->Code = FString(SeamCode) + GrassFieldCode + DetailKitCode + GroundPaletteCode + GroundCode;
 			UMaterialExpressionConstant* GroundSpecular = AddExpression<UMaterialExpressionConstant>(Material);
 			GroundSpecular->R = 0.35f; // vegetation and soil reflect less than the 0.5 default
 			Material->GetEditorOnlyData()->Specular.Connect(0, GroundSpecular);
@@ -1127,7 +1178,7 @@ return col;
 			AddInput(Custom, TEXT("Depth"), AddExpression<UMaterialExpressionPixelDepth>(Material));
 			break;
 		case EOsdsTileLayer::Asphalt:
-			Custom->Code = FString(SeamCode) + DetailKitCode + AsphaltCode;
+			Custom->Code = FString(SeamCode) + DetailKitCode + GroundPaletteCode + AsphaltCode;
 			Custom->AdditionalOutputs.Add({ FName(TEXT("Spec")), CMOT_Float1 });
 			Custom->RebuildOutputs();
 			Material->GetEditorOnlyData()->Specular.Connect(3, Custom);
@@ -1136,6 +1187,12 @@ return col;
 			AddInput(Custom, TEXT("Tint"), VectorParam(Material, TEXT("Tint"), FLinearColor(0.085f, 0.083f, 0.08f)));
 			AddInput(Custom, TEXT("Bump"), ScalarParam(Material, TEXT("Bump"), 0.25f));
 			AddInput(Custom, TEXT("Wet"), ScalarParam(Material, TEXT("Wet"), 0.f));
+			AddInput(Custom, TEXT("TileSizeCm"), ScalarParam(Material, TEXT("TileSizeCm"), 55000.f));
+			AddInput(Custom, TEXT("Mask"), TextureParam(Material, TEXT("Mask"), DefaultTexture));
+			for (const TCHAR* Name : { TEXT("TintGrass"), TEXT("TintSoil"), TEXT("TintSand"), TEXT("TintPaved") })
+			{
+				AddInput(Custom, Name, VectorParam(Material, Name, FLinearColor::White));
+			}
 			{
 				// CARLA's road decal masks (CC-BY 4.0, Static/FX/Decals/Road): alligator cracking, crack
 				// sealing, a stain and a single long crack, stamped along every road by rule in
@@ -1171,7 +1228,7 @@ return col;
 		case EOsdsTileLayer::Building:
 		case EOsdsTileLayer::Props:
 		{
-			Custom->Code = BuildingCode;
+			Custom->Code = FString(SeamCode) + BuildingCode;
 			Custom->AdditionalOutputs.Add({ FName(TEXT("Metal")), CMOT_Float1 });
 			Custom->AdditionalOutputs.Add({ FName(TEXT("Emis")), CMOT_Float3 });
 			AddInput(Custom, TEXT("Grain"), TextureParam(Material, TEXT("Grain"), DefaultTexture));

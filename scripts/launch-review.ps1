@@ -23,6 +23,8 @@
   lat,lon for any other place (with -StartRoad to pick the road).
 .PARAMETER ExtraArgs
   More game arguments, for example '-OsdsPreflightKeen' or '"-ExecCmds=osds.Mirrors 0"'.
+.PARAMETER TimingOnly
+  Measure the drive without review capture and write timing.json. Run a visual review separately.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\launch-review.ps1
@@ -46,6 +48,7 @@ param(
     [string]$OutRoot = '',
     # Leave out the cockpit steer test that runs first with the car at rest.
     [switch]$NoCockpit,
+    [switch]$TimingOnly,
     # Random US places: N launches, one place type each (desert, mountains, plains, forest, coast,
     # suburb, small town, city), 45 s each, seeded (-Seed; 0 picks one and prints it).
     [int]$RandomUS = 0,
@@ -77,7 +80,7 @@ $Project = Join-Path $Root 'OSDS.uproject'
 $Editor = Join-Path $EngineDir 'Engine\Binaries\Win64\UnrealEditor.exe'
 if ($GameExe) { if (-not (Test-Path $GameExe)) { Write-Host "No cooked game at $GameExe (scripts\package.ps1)."; exit 2 }; $Editor = $GameExe }
 if (-not (Test-Path $Editor)) { Write-Host "No Unreal Editor at $Editor (set -EngineDir or UE_ROOT)."; exit 2 }
-$Ffmpeg = Find-Ffmpeg
+$Ffmpeg = if (!$TimingOnly) { Find-Ffmpeg }
 
 if ($RandomUS -gt 0) {
     # Random places: one launch each with this script, a real photo near each point where Commons
@@ -89,13 +92,22 @@ if ($RandomUS -gt 0) {
     New-Item -ItemType Directory -Force $OutRoot | Out-Null
     Write-Host "Random US review: $RandomUS places, seed $Seed -> $OutRoot"
     $Q = [string][char]96
-    $Table = @("# Random US review, seed $Seed", '', "Repeat it: ${Q}scripts\launch-review.ps1 -RandomUS $RandomUS -Seed $Seed${Q}. Commit $(Get-ReviewCommit $Root).", '',
-        '| # | Place type | Point (lat, lon) | Road | Car placed after (s) | Game result | Frame p95 (ms) | Photo | Run |', '|---|---|---|---|---|---|---|---|---|')
+    $TimingSwitch = if ($TimingOnly) { ' -TimingOnly' } else { '' }
+    $Table = @("# Random US review, seed $Seed", '', "Repeat it: ${Q}scripts\launch-review.ps1 -RandomUS $RandomUS -Seed $Seed$TimingSwitch${Q}. Commit $(Get-ReviewCommit $Root).", '',
+        '| # | Place type | Requested point (lat, lon) | Actual drive start (lat, lon) | Road | Car placed after (s) | Game result | Frame p95 (ms) | Photo | Run |', '|---|---|---|---|---|---|---|---|---|---|')
+    $ChildArgs = @(
+        if ($TimingOnly) { '-TimingOnly' }
+        if ($ShowWindow) { '-ShowWindow' }
+        if ($GameExe) { '-GameExe'; $GameExe }
+    )
+    $TimingFailed = $false
     foreach ($Pl in $Places) {
         $Name = "random-$($Pl.Index)-$($Pl.Type)"
+        $ChildStarted = [datetime]::UtcNow
         Write-Host "  $Name at $($Pl.Lat), $($Pl.Lon)"
         & powershell -ExecutionPolicy Bypass -File $PSCommandPath -Start "$($Pl.Lat),$($Pl.Lon)" -Car $Car -Seconds 45 -Graphics $Graphics -Utc $Utc -Name $Name `
-            -OutRoot $OutRoot -NoCockpit -SheetKind 'random' -ShowWindow:$ShowWindow -TimeoutMinutes $TimeoutMinutes -LockTimeoutMinutes $LockTimeoutMinutes | Out-Null
+            -OutRoot $OutRoot -NoCockpit -SheetKind 'random' -TimeoutMinutes $TimeoutMinutes -LockTimeoutMinutes $LockTimeoutMinutes @ChildArgs | Out-Null
+        $ChildExit = $LASTEXITCODE
         $Dir = Join-Path $OutRoot $Name
         $GameLog = Join-Path $Dir 'game.log'
         $Placed = if (Test-Path $GameLog) { Select-String -Path $GameLog -Pattern 'Car placed (on (.+?) )?at .*? after ([\d.]+) s' | Select-Object -First 1 } else { $null }
@@ -103,17 +115,27 @@ if ($RandomUS -gt 0) {
         $Load = if ($Placed) { $Placed.Matches[0].Groups[3].Value } else { '-' }
         $PreFile = Join-Path $Dir 'preflight.json'
         $Pre = if (Test-Path $PreFile) { Get-Content $PreFile -Raw | ConvertFrom-Json } else { $null }
-        $Photo = Save-CommonsPhoto -RunDir $Dir -Lat $Pl.Lat -Lon $Pl.Lon
+        $DriveStart = if ($Pre -and $Pre.drive_start) { '{0:F5}, {1:F5}' -f $Pre.drive_start.lat, $Pre.drive_start.lon } else { '-' }
+        $Photo = if (!$TimingOnly) { Save-CommonsPhoto -RunDir $Dir -Lat $Pl.Lat -Lon $Pl.Lon }
         if ($Photo -and (Test-Path (Join-Path $Dir 'review.md'))) { Add-Content -Encoding utf8 (Join-Path $Dir 'review.md') @('', '## Real photo', '', "photo.jpg: $Photo") }
         $Result = if ($Pre) { $Pre.result + $(if ($Pre.reasons -ne 'ok') { " ($($Pre.reasons))" } else { '' }) } else { 'no result' }
         $P95 = if ($Pre) { $Pre.frame_p95_ms } else { '-' }
+        if ($TimingOnly) {
+            $TimingFile = Join-Path $Dir 'timing.json'
+            $TimingItem = Get-Item -LiteralPath $TimingFile -ErrorAction SilentlyContinue
+            $Timing = if ($TimingItem -and $TimingItem.LastWriteTimeUtc -ge $ChildStarted) { Get-Content -LiteralPath $TimingFile -Raw | ConvertFrom-Json }
+            $Result = if ($Timing) { "$($Timing.result) ($($Timing.reasons))" } else { 'no timing receipt' }
+            $TimingFailed = $TimingFailed -or $ChildExit -ne 0 -or $Timing.result -ne 'PASS'
+        }
         $PhotoCell = if ($Photo) { 'photo.jpg' } else { 'none near' }
-        $Table += "| $($Pl.Index) | $($Pl.Type) | $($Pl.Lat), $($Pl.Lon) | $Road | $Load | $Result | $P95 | $PhotoCell | [$Name]($Name/review.md) |"
+        $RunFile = if ($TimingOnly) { 'timing.json' } else { 'review.md' }
+        $Table += "| $($Pl.Index) | $($Pl.Type) | $($Pl.Lat), $($Pl.Lon) | $DriveStart | $Road | $Load | $Result | $P95 | $PhotoCell | [$Name]($Name/$RunFile) |"
         Write-Host "    road $Road, placed after $Load s, $Result"
     }
-    $Table += @('', 'Look at each run''s review\ frames (and photo.jpg where there is one) and fill each review.md, then run scripts\review-check.ps1 on this folder.')
+    if (!$TimingOnly) { $Table += @('', 'Look at each run''s review\ frames (and photo.jpg where there is one) and fill each review.md, then run scripts\review-check.ps1 on this folder.') }
     $Table | Set-Content -Encoding utf8 (Join-Path $OutRoot 'random-us.md')
     Write-Host "Summary: $(Join-Path $OutRoot 'random-us.md') (seed $Seed)"
+    if ($TimingFailed) { exit 1 }
     exit 0
 }
 
@@ -140,6 +162,9 @@ $env:UE_SKIP_UBT_SDK_SETUP = '1'
 $GameArgs = @(if ($GameExe) { '-OsdsWorld' } else { "`"$Project`"", '-game', '-OsdsWorld' }) + @(if ($Case -notin 'eye', 'eyeoff') { '-OsdsNoLive' }) + @('-OsdsNoNeural', "-OsdsGraphics=$Graphics", "-OsdsUtc=$Utc",
     "-OsdsCar=$Car", '-OsdsViewCheck', '-OsdsPreflight', '-OsdsReview', "-OsdsPreflightRoad=$Name", "-OsdsPreflightSeconds=$Seconds",
     "`"-OsdsPreflightOut=$RunDir`"", '-NoLiveCoding', '-nosplash', '-unattended', '-log', "`"-abslog=$Log`"") + @(Get-TestWindowArgs $ShowWindow) + @(Get-NativeResolution) + $PlaceArgs + $ExtraArgs + @(switch ($Case) { 'fallback' { "-OsdsFailTiles=$FailTiles" } 'eye' { '-OsdsScanEye=satlas_landcover' } 'standstill' { '-OsdsStandstillTest' } 'speed' { '-OsdsSpeedTest' } }) + @(if (-not $NoCockpit) { '-OsdsCockpitTest' }) + @(if ($StartSeed -gt 0) { "-OsdsStartSeed=$StartSeed" }) + @(if ($StopAtJunction -gt 0) { "-OsdsPreflightStopAtJunction=$StopAtJunction" }) + @(if ($Trace) { '-trace=cpu,frame,bookmark,log', "`"-tracefile=$(Join-Path $RunDir 'trace.utrace')`"" })
+if ($TimingOnly) {
+    $GameArgs = @($GameArgs | Where-Object { $_ -notin @('-OsdsReview', '-OsdsCockpitTest') }) + @('-OsdsPreflightNoFrames')
+}
 $CommandLine = "`"$Editor`" " + ($GameArgs -join ' ')
 
 if (-not (Enter-EditorLock -GpuTest -TimeoutMinutes $LockTimeoutMinutes -Why "launch review $Name on $Root")) { exit 1 }
@@ -157,10 +182,44 @@ try {
 finally { Exit-EditorLock }
 
 $Evidence = Save-ReviewEvidence -RunDir $RunDir -Root $Root -Log $Log -CommandLine $CommandLine -Started $Started -TimedOut $TimedOut -ExitCode $ExitCode
-$Line = if (Test-Path $Log) { Select-String -Path $Log -Pattern 'PREFLIGHT (PASS|FAIL) .*' | Select-Object -Last 1 } else { $null }
+if ($TimingOnly) {
+    $Receipt = Get-ReviewPreflightReceipt (Join-Path $RunDir 'preflight.json') $Name $Started
+    $Failures = @(
+        if ($Evidence.Crashed) { 'crash' }
+        if ($Evidence.Hung) { 'hang' }
+        if ($ExitCode -ne 0) { "exit-$ExitCode" }
+        if (!$Receipt) { 'no-fresh-PREFLIGHT-receipt' } else { Get-ReviewTimingReasons $Receipt }
+    )
+    $TimingResult = if ($Failures.Count) { 'FAIL' } else { 'PASS' }
+    $TimingReasons = if ($Failures.Count) { $Failures -join ',' } else { 'ok' }
+    $Timing = [pscustomobject]@{
+        result = $TimingResult; reasons = $TimingReasons; timed_frames = $Receipt.timed_frames
+        frame_p95_ms = $Receipt.frame_p95_ms; hitches_over_100ms = $Receipt.hitches_over_100ms
+    }
+    $Timing | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $RunDir 'timing.json')
+    Write-Host "TIMING $TimingResult road=$Name frame_p95_ms=$($Timing.frame_p95_ms) hitches=$($Timing.hitches_over_100ms) reasons=$TimingReasons"
+    if ($Failures.Count) { exit 1 }
+    exit 0
+}
+$HasLog = Test-Path -LiteralPath $Log -PathType Leaf
+$Line = if ($HasLog) { Select-String -LiteralPath $Log -Pattern 'PREFLIGHT (PASS|FAIL) .*' | Select-Object -Last 1 } else { $null }
 $Result = if ($Line) { $Line.Matches[0].Groups[1].Value } else { '' }
 $Reasons = if ($Line -and $Line.Matches[0].Value -match 'reasons=(\S+)') { $Matches[1] } else { '' }
-if ($Evidence.Crashed -or $Evidence.Hung -or -not $Result) { $Result = 'FAIL'; $Reasons = (@($Reasons) + @(if ($Evidence.Crashed) { 'crash' }) + @(if ($Evidence.Hung) { 'hang' }) + @(if (-not $Line) { 'no-PREFLIGHT-line' }) | Where-Object { $_ }) -join ',' }
+$Receipt = $null
+if ($GameExe -and !$HasLog -and $ExitCode -eq 0 -and !$Evidence.Hung -and !$Evidence.Crashed) {
+    $Receipt = Get-ReviewPreflightReceipt (Join-Path $RunDir 'preflight.json') $Name $Started
+    if ($Receipt) {
+        $Result = $Receipt.result
+        $Reasons = $Receipt.reasons
+    }
+}
+if ($Evidence.Crashed -or $Evidence.Hung -or -not $Result) {
+    $Result = 'FAIL'
+    $Missing = if (!$Line -and !$Receipt) {
+        if ($GameExe -and !$HasLog) { 'no-fresh-PREFLIGHT-receipt' } else { 'no-PREFLIGHT-line' }
+    }
+    $Reasons = (@($Reasons) + @(if ($Evidence.Crashed) { 'crash' }) + @(if ($Evidence.Hung) { 'hang' }) + @($Missing) | Where-Object { $_ }) -join ','
+}
 
 # The video, the contact sheet and the close-ups.
 $Frames = Join-Path $RunDir 'frames'
@@ -174,7 +233,11 @@ if ($Ffmpeg -and $FrameCount -gt 0) {
 $Crops = New-ReviewCrops -RunDir $RunDir -Ffmpeg $Ffmpeg
 Write-ReviewSheet -RunDir $RunDir -Kind $SheetKind -Title $Name -Result $Result -Reasons $Reasons -Evidence $Evidence
 
-foreach ($L in (Select-String -Path $Log -Pattern 'VIEWCHECK (PASS|FAIL)|COCKPIT (PASS|FAIL)|PREFLIGHT (PASS|FAIL)|REVIEW (STEERING|GAUGES)' -ErrorAction SilentlyContinue)) { Write-Host "  $(($L.Line -replace '^\[.*?\]\[.*?\]\w+: Display: ', '').Substring(0, [Math]::Min(260, ($L.Line -replace '^\[.*?\]\[.*?\]\w+: Display: ', '').Length)))" }
+if ($HasLog) {
+    foreach ($L in (Select-String -LiteralPath $Log -Pattern 'VIEWCHECK (PASS|FAIL)|COCKPIT (PASS|FAIL)|PREFLIGHT (PASS|FAIL)|REVIEW (STEERING|GAUGES)' -ErrorAction SilentlyContinue)) { Write-Host "  $(($L.Line -replace '^\[.*?\]\[.*?\]\w+: Display: ', '').Substring(0, [Math]::Min(260, ($L.Line -replace '^\[.*?\]\[.*?\]\w+: Display: ', '').Length)))" }
+} elseif ($Receipt) {
+    Write-Host "  PREFLIGHT $Result (packaged receipt) road=$($Receipt.road) place=$($Receipt.place) distance=$($Receipt.distance_m)m reasons=$Reasons"
+}
 $Shots = @(Get-ChildItem (Join-Path $RunDir 'review') -Filter '*.png' -ErrorAction SilentlyContinue).Count
 Write-Host "Evidence: $Shots full-size frames, $Crops close-ups$(if ($Evidence.Crashed) { ', CRASH folder copied' })$(if ($Evidence.Hung) { ', HUNG and stopped' })"
 Write-Host "REVIEW PENDING: look at $RunDir\review\ and review\crops\, write a verdict for every TODO in $RunDir\review.md, then:"

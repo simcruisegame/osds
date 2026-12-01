@@ -79,6 +79,11 @@
      ]
     },
     {
+     "note": "Blue square on the steering wheel horn pad",
+     "material": "blue",
+     "box": [[0.04, -0.39, 0.73], [0.14, -0.32, 0.81]]
+    },
+    {
      "note": "door glass, left (windows down with the top)",
      "material": "windowglass",
      "box": [

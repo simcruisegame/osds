@@ -94,6 +94,8 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UMaterialInterface>> Materials;
 
+	FLinearColor AppliedWind = FLinearColor(0.0f, 0.0f, -1.0f, 0.0f);
+
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UTexture2D>> Textures;
 

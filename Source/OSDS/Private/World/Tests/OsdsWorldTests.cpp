@@ -11,9 +11,12 @@
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/CommandLine.h"
+#include "Misc/ScopeExit.h"
 #include "Misc/Paths.h"
 #include "ProceduralMeshComponent.h"
 #include "World/OsdsGeo.h"
+#include "World/OsdsRegionalTerrain.h"
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsTileData.h"
 #include "World/OsdsTileManager.h"
@@ -116,6 +119,95 @@ namespace OsdsWorldTest
 }
 
 using namespace OsdsWorldTest;
+
+#if !UE_BUILD_SHIPPING
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsLandscapeRayTracingTest, "OSDS.World.Landscape.RayTracingDiagnostic", OsdsWorldTest::Flags)
+bool FOsdsLandscapeRayTracingTest::RunTest(const FString& Parameters)
+{
+	const FString OriginalCommandLine = FCommandLine::Get();
+	ON_SCOPE_EXIT { FCommandLine::Set(*OriginalCommandLine); };
+	FTestWorld TestWorld;
+
+	FCommandLine::Set(TEXT("-unattended"));
+	const AOsdsRegionalTerrain* Normal = TestWorld.World->SpawnActor<AOsdsRegionalTerrain>();
+	const UProceduralMeshComponent* NormalMesh = Normal ? Normal->FindComponentByClass<UProceduralMeshComponent>() : nullptr;
+	if (!TestNotNull(TEXT("the normal landscape has a mesh"), NormalMesh)) return false;
+	TestTrue(TEXT("the normal landscape participates in ray tracing"), NormalMesh->bVisibleInRayTracing != 0);
+
+	FCommandLine::Append(TEXT(" -OsdsLandscapeNoRayTracing"));
+	const AOsdsRegionalTerrain* Diagnostic = TestWorld.World->SpawnActor<AOsdsRegionalTerrain>();
+	const UProceduralMeshComponent* DiagnosticMesh = Diagnostic ? Diagnostic->FindComponentByClass<UProceduralMeshComponent>() : nullptr;
+	if (!TestNotNull(TEXT("the diagnostic landscape still has a mesh"), DiagnosticMesh)) return false;
+	TestTrue(TEXT("the diagnostic landscape still renders in the main pass"), DiagnosticMesh->bRenderInMainPass != 0);
+	TestFalse(TEXT("the diagnostic landscape is excluded from ray tracing"), DiagnosticMesh->bVisibleInRayTracing != 0);
+	return true;
+}
+#endif
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsLandscapeApertureTest, "OSDS.World.Landscape.GeometryAperture", OsdsWorldTest::Flags)
+bool FOsdsLandscapeApertureTest::RunTest(const FString& Parameters)
+{
+	// No original vertex is in the footprint. A vertex-only or centroid cull cannot keep the exterior intact.
+	TArray<FVector> Positions = {{0.0, 0.0, 0.0}, {12.0, 0.0, 12.0}, {0.0, 12.0, 0.0},
+		{20.0, 0.0, 20.0}, {22.0, 0.0, 22.0}, {20.0, 2.0, 20.0}};
+	TArray<FVector> Normals;
+	Normals.Init(FVector::UpVector, Positions.Num());
+	TArray<int32> Indices = {0, 1, 2, 3, 4, 5};
+	const FBox2d Footprint(FVector2d(2.0, 2.0), FVector2d(5.0, 5.0));
+	AOsdsRegionalTerrain::CutTileFootprint(Footprint, Positions, Normals, Indices);
+
+	double Area = 0.0;
+	bool bFoundDistantTriangle = false;
+	bool bAllOutside = true;
+	for (int32 Index = 0; Index < Indices.Num(); Index += 3)
+	{
+		const FVector& A = Positions[Indices[Index]];
+		const FVector& B = Positions[Indices[Index + 1]];
+		const FVector& C = Positions[Indices[Index + 2]];
+		Area += 0.5 * FVector::CrossProduct(B - A, C - A).Z;
+		const FVector Centroid = (A + B + C) / 3.0;
+		bAllOutside &= !Footprint.IsInside(FVector2d(Centroid.X, Centroid.Y));
+		bFoundDistantTriangle |= Indices[Index] == 3 && Indices[Index + 1] == 4 && Indices[Index + 2] == 5;
+	}
+	TestTrue(TEXT("only the 9 square centimetre footprint is removed"), FMath::IsNearlyEqual(Area, 65.0));
+	TestTrue(TEXT("regional triangles do not remain inside the footprint"), bAllOutside);
+	TestTrue(TEXT("distant triangles keep their original indices"), bFoundDistantTriangle);
+	TestEqual(TEXT("every new vertex has a normal"), Positions.Num(), Normals.Num());
+	for (const FVector& P : Positions) TestTrue(TEXT("clipped vertices stay on the original slope"), FMath::IsNearlyEqual(P.X, P.Z));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsLandscapeStreamedFootprintTest, "OSDS.World.Landscape.StreamedFootprint", OsdsWorldTest::Flags)
+bool FOsdsLandscapeStreamedFootprintTest::RunTest(const FString& Parameters)
+{
+	const TArray<FVector> BasePositions = {{0, 0, 0}, {40, 0, 0}, {40, 20, 0}, {0, 20, 0}};
+	const TArray<int32> BaseIndices = {0, 1, 2, 0, 2, 3};
+	const FIntPoint RegionCentre(100, 100);
+	auto CheckFootprint = [&](const TArray<FIntPoint>& Tiles, double ExpectedArea)
+	{
+		TArray<FVector> Positions = BasePositions;
+		TArray<FVector> Normals;
+		Normals.Init(FVector::UpVector, Positions.Num());
+		TArray<int32> Indices = BaseIndices;
+		AOsdsRegionalTerrain::CutVisibleTileFootprints(Tiles, RegionCentre, 10.0, Positions, Normals, Indices);
+		double Area = 0.0;
+		for (int32 Index = 0; Index < Indices.Num(); Index += 3)
+		{
+			const FVector A = Positions[Indices[Index]], B = Positions[Indices[Index + 1]], C = Positions[Indices[Index + 2]];
+			Area += 0.5 * FVector::CrossProduct(B - A, C - A).Z;
+			const FVector Centroid = (A + B + C) / 3.0;
+			const FIntPoint Tile = RegionCentre + FIntPoint(FMath::FloorToInt(Centroid.X / 10.0), FMath::FloorToInt(Centroid.Y / 10.0));
+			TestFalse(TEXT("a visible driving tile is clear of regional terrain"), Tiles.Contains(Tile));
+		}
+		TestTrue(TEXT("regional terrain remains over the unloaded tiles"), FMath::IsNearlyEqual(Area, ExpectedArea));
+	};
+	CheckFootprint({{100, 100}}, 700.0);
+	// The streaming route installs two tiles ahead while the gap is still loading.
+	CheckFootprint({{100, 100}, {102, 100}, {102, 101}}, 500.0);
+	// Build again from the regional input after the first tile is evicted.
+	CheckFootprint({{102, 100}, {102, 101}}, 600.0);
+	return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTileMathTest, "OSDS.World.TileMath", OsdsWorldTest::Flags)
 bool FOsdsTileMathTest::RunTest(const FString& Parameters)

@@ -12,6 +12,7 @@ class UDirectionalLightComponent;
 class UExponentialHeightFogComponent;
 class UMaterialInstanceDynamic;
 class UPostProcessComponent;
+class UProceduralMeshComponent;
 class USkyAtmosphereComponent;
 class USkyLightComponent;
 class UVolumetricCloudComponent;
@@ -82,6 +83,9 @@ public:
 	/** The camera's reference exposure: EV100 of an 18 % grey horizontal card under this sky. */
 	UFUNCTION(BlueprintPure, Category = "OSDS|Environment")
 	float GetReferenceEV100() const { return ReferenceEV100; }
+
+	/** Illuminance on a horizontal surface from the sun, sky and moon. */
+	double GetNaturalGroundIlluminanceLux() const;
 
 	const FOsdsSkyPosition& GetSunPosition() const { return SunPosition; }
 	const FOsdsSkyPosition& GetMoonPosition() const { return MoonPosition; }
@@ -245,6 +249,7 @@ protected:
 	virtual void BeginPlay() override;
 
 private:
+	void UpdateRain(float DeltaSeconds);
 	void ApplyAtmosphere();
 	void ApplyFog();
 	double SkyGlowNits = 0.0;
@@ -254,6 +259,13 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> CloudMaterial;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UProceduralMeshComponent> RainMesh;
+
+	FVector RainTravel = FVector::ZeroVector;
+	TArray<FVector> RainVertices;
+	TArray<FColor> RainColors;
 
 	FDateTime UtcTime;
 	FOsdsWeatherConditions Weather;

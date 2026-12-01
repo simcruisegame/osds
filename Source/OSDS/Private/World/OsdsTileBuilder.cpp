@@ -76,6 +76,7 @@ namespace
 		FVector2d C, T, R;
 		double HalfW = 4.0, HL = 0.0, HC = 0.0, HR = 0.0, S = 0.0;
 		float Sidewalk = 1.8f;
+		bool bGroundedShoulder = false;
 		double Height(double L) const
 		{
 			const double U = FMath::Clamp(L / FMath::Max(HalfW, 0.01), -1.0, 1.0);
@@ -89,6 +90,7 @@ namespace
 		FSection S;
 		S.C = St.C; S.T = St.T; S.R = St.R; S.HalfW = St.HalfW; S.HL = St.HL; S.HC = St.HC; S.HR = St.HR; S.S = St.S;
 		S.Sidewalk = Ribbon.Sides[Side].SidewalkM[I];
+		S.bGroundedShoulder = !St.bBridge && !Ribbon.bTrack;
 		return S;
 	}
 
@@ -104,6 +106,7 @@ namespace
 		S.HR = FMath::Lerp(A.HR, B.HR, T);
 		S.S = FMath::Lerp(A.S, B.S, T);
 		S.Sidewalk = A.Sidewalk;
+		S.bGroundedShoulder = A.bGroundedShoulder && B.bGroundedShoulder;
 		return S;
 	}
 
@@ -168,7 +171,8 @@ namespace
 	}
 
 	/** A strip of Rows x Cols positions (metres, already in place) with smooth normals along the rows. */
-	void EmitStrip(FOsdsMeshData& Mesh, const TArray<TArray<FVector>>& Rows, const TArray<FVector>& RowReference, const FLinearColor& Color, bool bReferenceIsUp)
+	void EmitStrip(FOsdsMeshData& Mesh, const TArray<TArray<FVector>>& Rows, const TArray<FVector>& RowReference, const FLinearColor& Color, bool bReferenceIsUp,
+		const TBitArray<>* GradedShoulder = nullptr)
 	{
 		const int32 NR = Rows.Num();
 		if (NR < 2) return;
@@ -186,7 +190,9 @@ namespace
 				FVector N = FVector::CrossProduct(Along, Across).GetSafeNormal();
 				if (N.IsNearlyZero()) N = bReferenceIsUp ? FVector::UpVector : Reference;
 				if (FVector::DotProduct(N, Reference) < 0.0) N = -N;
-				Index[r * NC + c] = Mesh.Add(P, N, Color);
+				FLinearColor VertexColor = Color;
+				if (GradedShoulder && c == NC - 1 && (*GradedShoulder)[r]) VertexColor.G = 1.0f;
+				Index[r * NC + c] = Mesh.Add(P, N, VertexColor);
 			}
 		}
 		for (int32 r = 0; r + 1 < NR; ++r)
@@ -718,7 +724,7 @@ namespace OsdsTileBuilder
 
 			const double Natural = H;
 			double SectionDist = TNumericLimits<double>::Max(), SectionTarget = H;
-			auto Consider = [&](double AbsL, double HalfW, double Outer, double Lowest, double OuterH, double Along, bool bRural = false)
+			auto Consider = [&](double AbsL, double HalfW, double Outer, double Lowest, double OuterH, double Along, bool bRural = false, bool bUnpaved = false)
 			{
 				// Beyond a rural shoulder, the nearest road's cross-section shapes the ground.
 				if (bRural && AbsL > Outer && Along <= 0.0 && AbsL - Outer < SectionReachM)
@@ -730,7 +736,13 @@ namespace OsdsTileBuilder
 						// The far end blends back to the natural ground, so a cut into a steep hill or a
 						// fill over a deep valley never ends in a cliff at the edge of the search.
 						const double EndW = Smooth01((D - (SectionReachM - SectionEndFadeM)) / SectionEndFadeM);
-						SectionTarget = FMath::Lerp(RuralSection(D, OuterH - OuterGapM, Natural), Natural, EndW);
+						const double Base = OuterH - OuterGapM;
+						// Gravel roads meet the existing verge with cut and fill where needed.
+						// Creating a ditch even in flat source terrain dug a trough across the Princeton Road pull-off.
+						const double Graded = bUnpaved
+							? FMath::Clamp(Natural, Base - D / FillSlopeRun, Base + D / ForeslopeRun)
+							: RuralSection(D, Base, Natural);
+						SectionTarget = FMath::Lerp(Graded, Natural, EndW);
 					}
 					return;
 				}
@@ -801,7 +813,7 @@ namespace OsdsTileBuilder
 					const double Lowest = FMath::Min(Roads.LowestSurface(Seg.Key, Seg.Value), Roads.LowestSurface(Seg.Key, Seg.Value + 1));
 					const bool bRural = !Ribbon.bService && Ribbon.Sides[SideIndex].Edge.IsValidIndex(Seg.Value)
 						&& Ribbon.Sides[SideIndex].Edge[Seg.Value] == EOsdsRoadEdge::Rural && !Ribbon.Sides[SideIndex].Cut[Seg.Value];
-					Consider(FMath::Abs(Hit.Lateral), Hit.HalfW, Outer, Lowest, OuterH, Along, bRural);
+					Consider(FMath::Abs(Hit.Lateral), Hit.HalfW, Outer, Lowest, OuterH, Along, bRural, Ribbon.bUnpaved);
 					if (Along <= 0.0 && FMath::Abs(Hit.Along) <= 1.2)
 					{
 						if (FMath::Abs(Hit.Lateral) <= Hit.HalfW) RoadCap = FMath::Min(RoadCap, Hit.Height - UnderDepthM);
@@ -947,16 +959,9 @@ namespace OsdsTileBuilder
 			const FOsdsRibbon& Ribbon = Roads.Ribbons[r];
 			const int32 NS = Ribbon.St.Num();
 			if (NS < 2) continue;
-			TArray<FVector2d> Tangents;
-			for (const FOsdsRibbonStation& St : Ribbon.St) Tangents.Add(St.T);
-
 			// Carriageway: five columns across (edges, quarter points, centre).
 			TArray<FVector2d> Cols[5];
-			for (int32 c = 0; c < 5; ++c)
-			{
-				for (const FOsdsRibbonStation& St : Ribbon.St) Cols[c].Add(St.C + St.R * (FOsdsRibbonStation::ColumnOffset(c) * St.HalfW));
-				if (c != 2) Unfold(Cols[c], Tangents);
-			}
+			FOsdsRoadNetwork::BuildRibbonColumns(Ribbon, Cols);
 			TArray<TArray<FVector>> Rows;
 			Rows.SetNum(NS);
 			for (int32 i = 0; i < NS; ++i)
@@ -1086,10 +1091,35 @@ namespace OsdsTileBuilder
 					for (const FSection& S : Run) Lines[p].Add(S.C + S.R * (Sign * (S.HalfW + Profile[p].X)));
 					Unfold(Lines[p], RunT);
 				}
+				// A gravel shoulder can meet the triangulated terrain on a traversable grade.
+				// Keep the original skirt at decks, tracks and near other carriageways or Seams.
+				constexpr double GroundInsetM = 0.005;
+				TBitArray<> Graded(false, Run.Num());
+				if (Edge == EOsdsRoadEdge::Rural)
+				{
+					constexpr double ReachM = 1.5;
+					const auto IsInsideTile = [Side](const FVector2d& P) { return P.X > 0.0 && P.Y > 0.0 && P.X < Side && P.Y < Side; };
+					for (int32 Row = 0; Row < Run.Num(); ++Row)
+					{
+						const FSection& S = Run[Row];
+						if (!S.bGroundedShoulder) continue;
+						const FVector2d Inner = Lines[NP - 2][Row];
+						const FVector2d Outer = Inner + S.R * (Sign * ReachM);
+						FOsdsRoadHit Other;
+						if (!IsInsideTile(Inner) || !IsInsideTile(Outer)
+							|| Roads.FindCarriageway(Inner, Other, INDEX_NONE, 0.15)
+							|| Roads.FindCarriageway(FMath::Lerp(Inner, Outer, 0.5), Other, INDEX_NONE, 0.15)
+							|| Roads.FindCarriageway(Outer, Other, INDEX_NONE, 0.15)) continue;
+						Lines.Last()[Row] = Outer;
+						Graded[Row] = true;
+					}
+					Unfold(Lines.Last(), RunT);
+				}
 				auto PointAt = [&](int32 Row, int32 p)
 				{
 					const FSection& S = Run[Row];
 					const double EdgeH = SideIndex == 0 ? S.HL : S.HR;
+					if (p == NP - 1 && Graded[Row]) return Cm(Lines[p][Row], B.TerrainHeightAt(Lines[p][Row]) - GroundInsetM);
 					return Cm(Lines[p][Row], EdgeH + Profile[p].Y);
 				};
 				for (int32 Band = 0; Band + 1 < NP; ++Band)
@@ -1103,9 +1133,9 @@ namespace OsdsTileBuilder
 					{
 						BandRows[Row] = { PointAt(Row, Band), PointAt(Row, Band + 1) };
 						const FVector Outward = FVector(Run[Row].R.X, Run[Row].R.Y, 0.0) * Sign;
-						Reference.Add(bLast ? Outward : (bFace ? -Outward : FVector::UpVector));
+						Reference.Add(bLast && !Graded[Row] ? Outward : (bFace ? -Outward : FVector::UpVector));
 					}
-					// Vertex colour: R gravel, G gutter grime, B curb (for the concrete shader).
+					// Asphalt: R gravel, G verge blend. Concrete: G gutter grime, B curb.
 					FLinearColor Color(0.f, 0.f, 0.f, 1.f);
 					if (Edge == EOsdsRoadEdge::Rural) Color.R = 1.f;
 					if (Edge == EOsdsRoadEdge::Kerb && Band == 0) Color.G = 1.f;
@@ -1114,7 +1144,7 @@ namespace OsdsTileBuilder
 					if (bLast || bFace)
 					{
 						// Per-face normals along a vertical band keep the strip readable.
-						EmitStrip(Mesh, BandRows, Reference, Color, false);
+						EmitStrip(Mesh, BandRows, Reference, Color, false, bLast && Edge == EOsdsRoadEdge::Rural ? &Graded : nullptr);
 					}
 					else
 					{
@@ -1715,15 +1745,24 @@ namespace OsdsTileBuilder
 		// photograph; about 2 ms), for the ground material and the scan. -OsdsNoTint: x1.0.
 		static const bool bNoTint = FParse::Param(FCommandLine::Get(), TEXT("OsdsNoTint"));
 		if (Aerial && !bNoTint) OsdsScan::MatchTints(B.Mask, OsdsGroundMask::Size, Data.Id, *Aerial, B.Tint);
-		// -OsdsScan / -OsdsScanView: the tile scan (rules only for now), from the disk cache
-		// or baked here on the worker; the view writes its class map to Saved/Scan/view.
+		// The tile scan reuses cached imagery classifications when they are ready.
 		static const bool bScanView = FParse::Param(FCommandLine::Get(), TEXT("OsdsScanView"));
-		static const bool bScan = bScanView || FParse::Param(FCommandLine::Get(), TEXT("OsdsScan"));
+		static const bool bAerialGround = FParse::Param(FCommandLine::Get(), TEXT("OsdsAerialGround"));
+		static const bool bScan = bScanView || bAerialGround || FParse::Param(FCommandLine::Get(), TEXT("OsdsScan"));
 		if (bScan)
 		{
 			B.Scan = OsdsScan::ForBuild(Data, B);
 			FString ViewPath;
 			if (bScanView && OsdsScan::WriteClassView(*B.Scan, &ViewPath)) UE_LOG(LogTemp, Display, TEXT("Scan view %s"), *ViewPath);
+			if (bAerialGround && FApp::CanEverRender())
+			{
+				const int32 Changed = OsdsScan::RefineAerialGrassMask(*B.Scan, B.Mask, OsdsGroundMask::Size);
+				if (Changed > 0)
+				{
+					UOsdsWorldResources::BuildMipChain(B.Mask, OsdsGroundMask::Size, OsdsGroundMask::Size, true, B.MaskMips);
+					UE_LOG(LogTemp, Display, TEXT("Aerial grass: %s changed %d mask texels"), *OsdsTileName(Data.Id), Changed);
+				}
+			}
 		}
 		// -OsdsRoadCheck: the road-step check on every tile built (on this worker), logged.
 		static const bool bRoadCheck = FParse::Param(FCommandLine::Get(), TEXT("OsdsRoadCheck"));

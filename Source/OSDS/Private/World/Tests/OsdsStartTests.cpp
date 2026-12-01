@@ -42,6 +42,75 @@ namespace OsdsStartTest
 	}
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRoadShoulderJoinTest, "OSDS.World.RoadShoulderJoin", OsdsStartTest::Flags)
+bool FOsdsRoadShoulderJoinTest::RunTest(const FString& Parameters)
+{
+	const TSharedRef<FOsdsTileBuild> Build = OsdsStartTest::FlatTile(
+		TEXT("[\"secondary\",0,\"Country Road\",[[0.02,0.49],[0.98,0.49]],7]"), 550.0);
+	if (!TestEqual(TEXT("one road"), Build->Roads.Ribbons.Num(), 1)) return false;
+	const FOsdsRibbon& Road = Build->Roads.Ribbons[0];
+	const int32 Mid = Road.St.Num() / 2;
+	const OsdsRoadCheck::FTopSurface Surface(*Build);
+	const FOsdsMeshData& Asphalt = Build->Layer(EOsdsTileLayer::Asphalt);
+	for (const int32 Side : {0, 1})
+	{
+		double OuterM, OuterHeight;
+		Build->Roads.OuterEdge(0, Mid, Side, OuterM, OuterHeight);
+		const FOsdsRibbonStation& Station = Road.St[Mid];
+		const FVector2d Outward = Station.R * (Side == 0 ? -1.0 : 1.0);
+		bool bBlendsAtOuterEdge = false;
+		bool bBlendOnCarriageway = false;
+		for (int32 I = 0; I < Asphalt.Positions.Num(); ++I)
+		{
+			const FVector2d Offset = FVector2d(Asphalt.Positions[I]) / 100.0 - Station.C;
+			if (FMath::Abs(FVector2d::DotProduct(Offset, Station.T)) > 5.0) continue;
+			const double Lateral = FVector2d::DotProduct(Offset, Outward);
+			if (Lateral < 0.0 || Asphalt.Colors[I].G <= 0.0f) continue;
+			bBlendsAtOuterEdge |= FMath::IsNearlyEqual(Lateral, OuterM + 1.5, 0.02) && Asphalt.Colors[I].G >= 0.99f;
+			bBlendOnCarriageway |= Lateral <= Station.HalfW;
+		}
+		TestTrue(TEXT("the graded outer shoulder blends into the terrain"), bBlendsAtOuterEdge);
+		TestFalse(TEXT("the shoulder blend stays outside the carriageway"), bBlendOnCarriageway);
+		double Previous = OuterHeight, MaxStepCm = 0.0;
+		for (int32 Sample = -2; Sample <= 32; ++Sample)
+		{
+			const FVector2d P = Station.C + Outward * (OuterM + Sample * 0.05);
+			double Height = Build->TerrainHeightAt(P), RoadHeight;
+			if (Surface.Top(P, RoadHeight)) Height = FMath::Max(Height, RoadHeight);
+			if (Sample > -2) MaxStepCm = FMath::Max(MaxStepCm, FMath::Abs(Height - Previous) * 100.0);
+			Previous = Height;
+		}
+		TestTrue(FString::Printf(TEXT("side %d rises or falls at most 3 cm per 5 cm across the shoulder (%.2f cm)"), Side, MaxStepCm), MaxStepCm <= 3.0);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsUnpavedShoulderTest, "OSDS.World.UnpavedShoulder", OsdsStartTest::Flags)
+bool FOsdsUnpavedShoulderTest::RunTest(const FString& Parameters)
+{
+	const TSharedRef<FOsdsTileBuild> Build = OsdsStartTest::FlatTile(
+		TEXT("[\"minor\",0,\"Gravel Road\",[[0.02,0.49],[0.98,0.49]],8,\"unpaved\"]"), 550.0);
+	if (!TestEqual(TEXT("one road"), Build->Roads.Ribbons.Num(), 1)) return false;
+	const FOsdsRibbon& Road = Build->Roads.Ribbons[0];
+	if (!TestTrue(TEXT("explicit gravel road"), Road.bUnpaved)) return false;
+	const int32 Middle = Road.St.Num() / 2;
+	const FOsdsRibbonStation& Station = Road.St[Middle];
+	for (const int32 Side : {0, 1})
+	{
+		double OuterM, OuterHeight;
+		Build->Roads.OuterEdge(0, Middle, Side, OuterM, OuterHeight);
+		const FVector2d Outward = Station.R * (Side == 0 ? -1.0 : 1.0);
+		double LowestGround = 100.0;
+		for (const double BeyondM : {1.5, 2.0, 2.5, 3.0, 3.5, 4.0})
+		{
+			const FVector2d Point = Station.C + Outward * (OuterM + BeyondM);
+			LowestGround = FMath::Min(LowestGround, Build->TerrainHeightAt(Point));
+		}
+		TestTrue(FString::Printf(TEXT("side %d stays within 10 cm of flat source ground (%.3f m)"), Side, LowestGround), LowestGround >= 99.90);
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsStartOnRoadTest, "OSDS.World.Start.OnRoadNotDeadEnd", OsdsStartTest::Flags)
 bool FOsdsStartOnRoadTest::RunTest(const FString& Parameters)
 {

@@ -300,9 +300,15 @@ private:
 	FString CarId;
 	bool bRequestedStart = false;
 	double RequestedLat = 0.0, RequestedLon = 0.0;
+	TOptional<FVector2d> DriveStartLonLat;
+	double DriveStartHeadingDeg = 0.0;
 
 	TArray<FLine> Lines;
 	FCursor Last;
+	/** The ribbon the robot followed last frame (compared, never read: its tile can be gone) and
+	 *  whether it was a race track's racing surface: FindCursor keeps to it over a parallel neighbour. */
+	const FOsdsRibbon* FollowedRibbon = nullptr;
+	bool bFollowingTrack = false;
 	float Stick = 0.f;
 	float SteerIntegral = 0.f;
 	double LastYawDeg = 0.0;
@@ -367,6 +373,8 @@ private:
 	TArray<FVector2d> SurfaceLatLon;
 	/** Edge-lip samples (cm) and the path distance of the last one (#127). */
 	TArray<float> EdgeLips;
+	bool bEdgeProfiles = false;
+	double LargestProfileLipCm = 0.0;
 	TArray<FVector2f> EdgeDevLeft, EdgeDevRight;
 	double LastEdgeSampleM = -1.0;
 	int32 EdgeSkipNoRoad = 0, EdgeSkipBesideRoad = 0, EdgeSkipNoGround = 0, EdgeSkipNoCursor = 0;

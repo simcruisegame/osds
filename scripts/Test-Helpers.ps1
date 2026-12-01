@@ -163,6 +163,37 @@ $Threw = $false
 try { Get-TestResolution 'huge' | Out-Null } catch { $Threw = $true }
 Assert-That $Threw 'a bad size is refused'
 
+# Shipping emits a JSON receipt even when logging is off.
+$ReceiptFile = Join-Path ([IO.Path]::GetTempPath()) "osds-preflight-receipt-$PID.json"
+try {
+    $Started = [datetime]::UtcNow.AddSeconds(-2)
+    Set-Content -LiteralPath $ReceiptFile '{"result":"PASS","road":"cooked-drive","timed_frames":12}'
+    Assert-That ((Get-ReviewPreflightReceipt $ReceiptFile 'cooked-drive' $Started).result -eq 'PASS') 'reads a fresh packaged Preflight receipt for this drive'
+    Assert-That ($null -eq (Get-ReviewPreflightReceipt $ReceiptFile 'different-drive' $Started)) 'rejects a packaged receipt for a different drive'
+    (Get-Item -LiteralPath $ReceiptFile).LastWriteTimeUtc = $Started.AddMinutes(-1)
+    Assert-That ($null -eq (Get-ReviewPreflightReceipt $ReceiptFile 'cooked-drive' $Started)) 'rejects an old packaged receipt'
+    Set-Content -LiteralPath $ReceiptFile '{"result":"PASS","road":"cooked-drive","timed_frames":0}'
+    Assert-That ($null -eq (Get-ReviewPreflightReceipt $ReceiptFile 'cooked-drive' $Started)) 'rejects a packaged pass with no frame timings'
+    Set-Content -LiteralPath $ReceiptFile '{'
+    Assert-That ($null -eq (Get-ReviewPreflightReceipt $ReceiptFile 'cooked-drive' $Started)) 'rejects incomplete packaged telemetry'
+} finally {
+    Remove-Item -LiteralPath $ReceiptFile -ErrorAction SilentlyContinue
+}
+
+# A timing-only review requires a real sample and preserves all non-capture failures.
+$Timing = [pscustomobject]@{ result = 'FAIL'; reasons = 'few-frames-0'; frames = 0; timed_frames = 630; frame_p95_ms = 41.5 }
+Assert-That ((Get-ReviewTimingReasons $Timing).Count -eq 0) 'a complete capture-free timing run passes its timing check'
+$Timing.reasons = 'few-frames-0,slow-frames-p95-85ms,road-gaps-1'
+Assert-That (((Get-ReviewTimingReasons $Timing) -join ',') -eq 'slow-frames-p95-85ms,road-gaps-1') 'timing keeps slow frames and road failures'
+$Timing.reasons = 'few-frames-0'
+$Timing.timed_frames = 99
+Assert-That ('insufficient-timed-frames' -in (Get-ReviewTimingReasons $Timing)) 'timing rejects fewer samples than the game uses to judge performance'
+$Timing.frames = 2
+Assert-That ('unexpected-frame-capture' -in (Get-ReviewTimingReasons $Timing)) 'timing rejects a run with captured frames'
+$Timing.frames = 0
+$Timing.frame_p95_ms = $null
+Assert-That ('invalid-frame-p95' -in (Get-ReviewTimingReasons $Timing)) 'timing rejects an absent frame-time measurement'
+
 # The scripts use them.
 $Pre = Get-Content (Join-Path $PSScriptRoot 'preflight.ps1') -Raw
 Assert-That ($Pre -match "\[string\]\`$Resolution = '1920x1080'") 'preflight.ps1 defaults -Resolution to 1920x1080'

@@ -626,6 +626,15 @@ double AOsdsWorldTile::ContinueInstall(double BudgetMs)
 	return Used;
 }
 
+bool AOsdsWorldTile::HasVisibleTerrain() const
+{
+	if (!Build.IsValid() || IsHidden()) return false;
+	if (RenderMesh) return RenderMesh->IsRegistered() && RenderMesh->IsVisible();
+	if (!Mesh || !Mesh->IsRegistered() || !Mesh->IsVisible()) return false;
+	const FProcMeshSection* Terrain = Mesh->GetProcMeshSection(static_cast<int32>(EOsdsTileLayer::Terrain));
+	return Terrain && Terrain->bSectionVisible && !Terrain->ProcIndexBuffer.IsEmpty();
+}
+
 bool AOsdsWorldTile::IsCollisionReady() const
 {
 	if (PendingSteps.Num() > 0)

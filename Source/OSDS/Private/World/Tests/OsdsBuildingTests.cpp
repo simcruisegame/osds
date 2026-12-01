@@ -168,6 +168,63 @@ bool FOsdsRoundCornersTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsBuildingAcrossTileEdgeTest, "OSDS.World.Buildings.AcrossTileEdge", OsdsBuildingTest::Flags)
+bool FOsdsBuildingAcrossTileEdgeTest::RunTest(const FString& Parameters)
+{
+	FOsdsTileData Data;
+	Data.Id = FIntPoint(18231, 25591);
+	Data.Grid = 4;
+	Data.Heights.Init(220.0f, 25);
+
+	// The source footprint that produced the Martinsville collision. Its centre is in this tile,
+	// and its closing facade is 30.7 m beyond the south edge of the tile.
+	FOsdsBuildingRow& Building = Data.Buildings.AddDefaulted_GetRef();
+	Building.Centre = FVector2d(0.61261, 0.76878);
+	Building.HeightM = 5.0;
+	Building.Ring = {
+		{ 0.48145, 1.06250 }, { 0.66895, 0.62109 }, { 0.67383, 0.60645 },
+		{ 0.67676, 0.58789 }, { 0.67578, 0.54492 }, { 0.68457, 0.54395 },
+		{ 0.68555, 0.59473 }, { 0.67871, 0.62695 }, { 0.55859, 0.90527 },
+		{ 0.56934, 0.91016 }, { 0.54590, 0.96289 }, { 0.55273, 0.96484 },
+		{ 0.51172, 1.06250 },
+	};
+
+	const double Side = OsdsGeo::TileSizeMetres(36.634382);
+	const double EdgeCm = Side * 100.0;
+	const double ContactX = 23865.3;
+	const TSharedRef<FOsdsTileBuild> Build = OsdsTileBuilder::Build(Data, Side);
+	TestEqual(TEXT("the building still exists"), Build->Buildings, 1);
+	const FOsdsMeshData& Mesh = Build->Layer(EOsdsTileLayer::Building);
+	bool bRoof = false;
+	bool bInteriorWall = false;
+	bool bExteriorFacade = false;
+	bool bWallAtImpact = false;
+	for (int32 Index = 0; Index + 2 < Mesh.Indices.Num(); Index += 3)
+	{
+		const int32 Ia = Mesh.Indices[Index];
+		const FVector& A = Mesh.Positions[Ia];
+		const FVector& B = Mesh.Positions[Mesh.Indices[Index + 1]];
+		const FVector& C = Mesh.Positions[Mesh.Indices[Index + 2]];
+		const FVector Normal = FVector::CrossProduct(C - A, B - A).GetSafeNormal();
+		bRoof |= Normal.Z > 0.95 && Mesh.UV1[Ia].X == OsdsSurfaceKind::Roof;
+		if (FMath::Abs(Normal.Z) >= 0.05) continue;
+		bInteriorWall |= FMath::Max3(A.Y, B.Y, C.Y) < EdgeCm - 1.0;
+		const bool bSpansContactX = FMath::Min3(A.X, B.X, C.X) < ContactX && FMath::Max3(A.X, B.X, C.X) > ContactX;
+		if (!bSpansContactX) continue;
+		auto LiesAtY = [&](double Y)
+		{
+			return FMath::IsNearlyEqual(A.Y, Y, 0.1) && FMath::IsNearlyEqual(B.Y, Y, 0.1) && FMath::IsNearlyEqual(C.Y, Y, 0.1);
+		};
+		bExteriorFacade |= LiesAtY(1.0625 * EdgeCm);
+		bWallAtImpact |= LiesAtY(EdgeCm);
+	}
+	TestTrue(TEXT("the roof remains"), bRoof);
+	TestTrue(TEXT("an original in-tile facade remains"), bInteriorWall);
+	TestTrue(TEXT("the original closing facade stays beyond the seam"), bExteriorFacade);
+	TestFalse(TEXT("no artificial facade crosses the recorded impact at the Seam"), bWallAtImpact);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsOceanDriveSignsTest, "OSDS.World.Buildings.OceanDriveSigns", OsdsBuildingTest::Flags)
 bool FOsdsOceanDriveSignsTest::RunTest(const FString& Parameters)
 {

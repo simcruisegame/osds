@@ -10,10 +10,12 @@
  * actor stays thin. Ported from godot-final:game/Drive.gd stream():
  *  - the ring of tiles around the car's tile is wanted, nearest first, with a
  *    look-ahead toward where the car will be in a few seconds; the tiles on the
- *    line to that point are wanted too, out to one tile past the ring (the
- *    streamer sets the point at speed x (2 x load time + 4 s)); route tiles
- *    go first and always keep one load slot while the car moves;
- *  - tiles beyond the ring plus one tile of hysteresis are retired;
+ *    line to that point (the route) are wanted too, out to MaxRouteReach tiles
+ *    from the car's tile (the streamer sets the point at speed x (2 x load time
+ *    + 4 s), so the route grows with speed); route tiles go first, always keep
+ *    one load slot while the car moves, and may use RouteExtraSlots more;
+ *  - tiles beyond the ring plus one tile of hysteresis, and off the route by more
+ *    than half a tile, are retired;
  *  - each job carries the generation of the place it was started for; a new
  *    place (search, Surprise me, a jump) bumps the generation, and a result
  *    of an older generation, or for a tile no longer wanted, is rejected;
@@ -46,6 +48,15 @@ class OSDS_API FOsdsTileManager
 public:
 	int32 RingRadius = 1;          // 3 x 3 tiles (Drive.gd)
 	int32 MaxInFlight = 2;
+	/** How far the route reaches from the car's tile (tiles, either axis). OSDS.World.TileManager.HighwayLookAhead:
+	 *  with 3 and one extra route slot every tile is ready 2 s before the car at 320 km/h with 8 s loads (that test's
+	 *  simulated figure; 8 s loads are an estimate). */
+	int32 MaxRouteReach = 3;
+	/** Route tiles may hold this many jobs more than MaxInFlight while the car moves, the road ahead first
+	 *  (estimate: one more helper process). */
+	int32 RouteExtraSlots = 1;
+	/** The most jobs ever in flight at once (the helper's process limit). */
+	int32 MaxJobs() const { return MaxInFlight + FMath::Max(RouteExtraSlots, 0); }
 	double RetryDelaySeconds = 15.0;  // after a tile's first failure; it doubles with each failure in a row
 	double RetryMaxSeconds = 900.0;   // ... up to 15 minutes (a host that is down is not asked again and again)
 
@@ -77,7 +88,10 @@ public:
 	bool IsInFlight(const FIntPoint& Tile) const { return InFlight.Contains(Tile); }
 	int32 NumResident() const { return Resident.Num(); }
 	int32 NumInFlight() const { return InFlight.Num(); }
-	int32 MaxResident() const { return FMath::Square(2 * (RingRadius + 1) + 1); }
+	/** The ring plus its hysteresis, and a line of route tiles beyond it. */
+	int32 MaxResident() const { return FMath::Square(2 * (RingRadius + 1) + 1) + 4 * FMath::Max(MaxRouteReach - RingRadius, 0); }
+	/** Whether a tile is on the route now (the line from the car to where it will be). */
+	bool IsOnRoute(const FIntPoint& Tile) const { return Route.Contains(Tile); }
 
 	/** Shift every tile key (not needed for rebasing: tiles keep absolute ids). */
 	const TSet<FIntPoint>& GetResident() const { return Resident; }
@@ -89,6 +103,9 @@ private:
 	FIntPoint FocusTile = FIntPoint::ZeroValue;
 	FVector2d Focus = FVector2d::ZeroVector;
 	FVector2d Predicted = FVector2d::ZeroVector;
+	TSet<FIntPoint> Route;
+	/** Within Margin (tiles) of the route line and of its reach: kept, so a far tile does not flicker as the heading wavers. */
+	bool IsNearRoute(const FIntPoint& Tile, double Margin) const;
 	TSet<FIntPoint> Resident;
 	TMap<FIntPoint, uint64> InFlight;   // tile -> serial
 	TMap<FIntPoint, double> RetryAt;

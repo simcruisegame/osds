@@ -178,6 +178,7 @@ void AOsdsEnvironment::Tick(float DeltaSeconds)
 	}
 
 	RoadWetness = FOsdsWeather::StepRoadWetness(RoadWetness, Weather.bRaining, DeltaSeconds * FMath::Max(FMath::Abs(TimeScale), 1.0f));
+	UpdateRain(DeltaSeconds);
 
 	// Sky time moves slowly; a fast clock (TimeScale) updates every frame so the sun glides.
 	SecondsSinceSkyUpdate += DeltaSeconds * FMath::Max(FMath::Abs(TimeScale), 1.0f);
@@ -408,6 +409,12 @@ void AOsdsEnvironment::UpdateSky()
 	ReferenceEV100 = static_cast<float>(FOsdsDaylightModel::ReferenceEV100(SunPosition.ApparentElevationDeg, Weather.CloudCover,
 		NaturalGroundLuxFromMoon + ArtificialLux));
 	ApplyExposure();
+}
+
+double AOsdsEnvironment::GetNaturalGroundIlluminanceLux() const
+{
+	return FOsdsDaylightModel::HorizontalIlluminanceLux(SunPosition.ApparentElevationDeg, Weather.CloudCover)
+		+ NaturalGroundLuxFromMoon;
 }
 
 void AOsdsEnvironment::SetArtificialIlluminanceLux(double Lux)

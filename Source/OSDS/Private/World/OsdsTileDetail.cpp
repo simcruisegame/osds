@@ -101,9 +101,11 @@ namespace
 	bool FootprintMetres(const FOsdsBuildingRow& Row, double Side, TArray<FVector2d>& Ring, double& Area)
 	{
 		Ring.Reset();
+		// The helper assigns the whole footprint to its centre tile. Keep walls at their mapped
+		// positions across Seams, where clamping could create a facade across a road.
 		for (const FVector2d& U : Row.Ring)
 		{
-			const FVector2d P(FMath::Clamp(U.X, 0.0, 1.0) * Side, FMath::Clamp(U.Y, 0.0, 1.0) * Side);
+			const FVector2d P = U * Side;
 			if (Ring.Num() == 0 || FVector2d::Distance(Ring.Last(), P) > 0.05) Ring.Add(P);
 		}
 		if (Ring.Num() > 2 && FVector2d::Distance(Ring[0], Ring.Last()) < 0.05) Ring.Pop();
@@ -714,6 +716,21 @@ namespace OsdsTileDetail
 				{
 					continue;
 				}
+			}
+			// Nor over a race track: a footprint on the ground that holds part of a raceway is not a
+			// building there. Bristol's stadium is mapped as one outline round the whole oval, and its
+			// flat roof lay over the banked track, 0.2 m above the driving line.
+			if (!bFloating)
+			{
+				const FBox2d Box(Footprint);
+				const bool bOverTrack = Roads.Ribbons.ContainsByPredicate([&](const FOsdsRibbon& Ribbon)
+				{
+					return Ribbon.bTrack && Ribbon.St.ContainsByPredicate([&](const FOsdsRibbonStation& S)
+					{
+						return !S.bBridge && Box.IsInside(S.C) && PointInRing(Footprint, S.C);
+					});
+				});
+				if (bOverTrack) continue;
 			}
 
 			const uint32 H = Hash(GetTypeHash(Data.Id), static_cast<uint32>(b));

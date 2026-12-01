@@ -3,7 +3,7 @@
 #   uv run --no-project --with shapely python scripts/tracks/curate.py <cache dir>
 #
 # The curated part is the list below: each track's name, place, kind, published length
-# and published banking (the track's Wikipedia infobox, checked November 2026). Everything
+# and published banking. Track operator specifications replace catalogue estimates where available. Everything
 # about where a track is comes from OpenStreetMap (highway=raceway ways, ODbL), fetched once
 # into the cache directory through Overpass:
 #   - the loop: the outer boundary of every raceway line of the track (an oval's infield road
@@ -18,6 +18,12 @@ from shapely.geometry import LineString, Polygon
 from shapely.ops import polygonize, unary_union
 
 WIKI = 'https://en.wikipedia.org/wiki/'
+PRIMARY_SOURCES = {
+    'daytona': ['https://www.daytonainternationalspeedway.com/wp-content/uploads/sites/1003/2021/03/05/2020_DIS_Media_Guide.pdf'],
+    'talladega': ['https://www.talladegasuperspeedway.com/track-facts/', 'https://www.arcaracing.com/2022/04/19/talladega-superspeedway-track-profile/'],
+}
+# Published racing-surface widths, with aprons and pit roads excluded.
+PUBLISHED_WIDTH_M = {'daytona': 40 * 0.3048, 'talladega': 48 * 0.3048}
 # id, name, place, kind, published miles, banking deg (turns, frontstretch, backstretch), Wikipedia title, note, (lat, lon) to search
 TRACKS = [
     ('daytona', 'Daytona International Speedway', 'Daytona Beach, Florida', 'oval', 2.5, (31, 18, 3), 'Daytona_International_Speedway', 'Turns 31°, tri-oval 18°, back straightaway 3°', (29.1852, -81.0705)),
@@ -84,6 +90,8 @@ def fetch(cache, key, lat, lon):
 
 
 def width_m(kind, miles, tid):
+    if tid in PUBLISHED_WIDTH_M:
+        return PUBLISHED_WIDTH_M[tid]
     # OpenStreetMap rarely maps a raceway's width and the vector tiles drop it: typical widths
     # by kind (superspeedways about 18 m, intermediate ovals 16 m, short ovals 15 m, road courses 13 m).
     if kind == 'oval':
@@ -150,6 +158,13 @@ def analyse(elements, lat0, lon0, oval):
 
 
 def main():
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    path = os.path.join(root, 'data', 'tracks', 'tracks.json')
+    try:
+        with open(path, encoding='utf-8') as existing:
+            previous = {t['id']: t for t in json.load(existing)['tracks'] if 'bank_profile' in t}
+    except FileNotFoundError:
+        previous = {}
     cache = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.environ.get('TEMP', '/tmp'), 'osds-tracks')
     os.makedirs(cache, exist_ok=True)
     out = []
@@ -161,16 +176,21 @@ def main():
         e = dict(id=tid, name=name, place=place, kind=kind, length_mi=miles, mapped_mi=a['mapped_mi'], start=a['start'], bearing=a['bearing'],
                  centre=a['centre'], width_m=width_m(kind, miles, tid),
                  sources=['OpenStreetMap highway=raceway ways (ODbL), fetched ' + time.strftime('%Y-%m-%d'), WIKI + wiki], note=note)
+        e['sources'][1:1] = PRIMARY_SOURCES.get(tid, [])
         if tid in CONCRETE:
             e['surface'] = 'concrete'
         if bank:
             e.update(bank_turn_deg=bank[0], bank_front_deg=bank[1], bank_back_deg=bank[2], loop=a['loop'])
+        if tid in previous:
+            old = previous[tid]
+            if old['loop'] == a['loop'] and old['start'] == a['start']:
+                e['bank_profile'] = old['bank_profile']
+            else:
+                print(f"{tid}: mapped loop or grid moved; resample the elevation profile for the new geometry")
         out.append(e)
         print(f"{tid:15} {a['mapped_mi']:6.3f} mi mapped / {miles} published, start {a['start']} bearing {a['bearing']}")
     out += STREETS
-    doc = dict(version=1, note='Race tracks of the pause menu (OsdsTracks), made by scripts/tracks/curate.py. Start points, bearings, centres and oval loops come from OpenStreetMap highway=raceway ways (ODbL); lengths and banking are the published figures of each track (Wikipedia infobox, November 2026). OSDS is not affiliated with or endorsed by any track or racing series.', tracks=out)
-    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    path = os.path.join(root, 'data', 'tracks', 'tracks.json')
+    doc = dict(version=1, note='Race tracks of the pause menu (OsdsTracks), made by scripts/tracks/curate.py. Start points, bearings, centres and oval loops come from OpenStreetMap highway=raceway ways (ODbL). Published dimensions use the sources listed for each track. OSDS is not affiliated with or endorsed by any track or racing series.', tracks=out)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, 'w', encoding='utf-8', newline='\n') as f:
         json.dump(doc, f, indent=1, ensure_ascii=False)

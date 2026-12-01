@@ -14,7 +14,7 @@ import {trimSourceCache} from '../helper/cache-eviction.mjs';
 // Widths: two-way roads keep the class reference width; a one-way carriageway
 // is two 3.6 m lanes plus an outside and a median shoulder; a ramp one lane.
 assert.equal(LANE_M,3.6);
-assert.deepEqual(referenceWidths,{motorway:19,trunk:16,primary:12,secondary:11,tertiary:10,minor:8,service:4.6,track:3});
+assert.deepEqual(referenceWidths,{motorway:19,trunk:16,primary:12,secondary:11,tertiary:10,minor:8,service:4.6,track:3,raceway:12});
 assert.equal(roadWidth('trunk',0,0),16);
 assert.equal(roadWidth('trunk',1,0),10.5);          // 2 x 3.6 + 2.4 + 0.9
 assert.equal(roadWidth('trunk',-1,0),10.5);         // one-way against the drawing direction

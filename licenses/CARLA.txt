@@ -19,5 +19,15 @@ What OSDS uses, and how it is changed:
 - The Mini Cooper model (Static/Car/4Wheeled/MiniCooper), exported from Unreal to glTF
   with baked materials; maker badges and tyre lettering painted out or removed.
 
+- Road crack, tar-seal and road-dirt masks (Static/FX/Decals/Road), used as wear masks in
+  OSDS's road and building shaders.
+
+scripts/fetch-carla.ps1 also fetches the leaf, pavement-decal, ground-deformation and large-decal
+folders (Static/Vegetation/Leaves, Static/FX/Decals/Pavement, Static/FX/Decals/GroundDeformation,
+Static/FX/Decals/LargeDecalsMaterials) for evaluation: OSDS places nothing from them. With
+-VehicleSource it keeps the raw Audi TT or Mini Cooper (and Static/Car/GeneralMaterials) in the
+local cache only; OSDS ships no Audi. All of these come from the same repository under the same
+licence, whose LICENSE file the script copies to Content/Carla/LICENSE.txt.
+
 Only the models the game places are packaged. No brand names or logos are taken.
 Car names and brands are trademarks of their owners and are not licensed.

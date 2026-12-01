@@ -1,8 +1,11 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
+#include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "Environment/OsdsEnvironment.h"
+#include "Environment/OsdsEnvironmentSubsystem.h"
 #include "Misc/AutomationTest.h"
 #include "Presentation/OsdsCarAssets.h"
 #include "Presentation/OsdsCarPresentationComponent.h"
@@ -16,6 +19,44 @@ namespace OsdsPresentationComponentTests
 }
 
 using namespace OsdsPresentationComponentTests;
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsCabinFillTest, "OSDS.Presentation.Component.CabinFill", Flags)
+bool FOsdsCabinFillTest::RunTest(const FString&)
+{
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("OsdsCabinFillTest"));
+	FWorldContext& Context = GEngine->CreateNewWorldContext(EWorldType::Game);
+	Context.SetCurrentWorld(World);
+	UOsdsEnvironmentSubsystem* Subsystem = UOsdsEnvironmentSubsystem::Get(World);
+	Subsystem->OnWorldBeginPlay(*World);
+	AOsdsEnvironment* Environment = Subsystem->GetEnvironment();
+	AOsdsCarPresentationActor* Actor = World->SpawnActor<AOsdsCarPresentationActor>();
+	if (TestNotNull(TEXT("environment"), Environment) && TestNotNull(TEXT("uninitialised presentation actor has no clock material"), Actor))
+	{
+		UOsdsCarPresentationComponent* Car = Actor->Presentation;
+		Environment->SetPlace(25.78, -80.13);
+		Environment->SetUtcTime(FDateTime(2026, 11, 12, 6, 0));
+		const FVector Eye(10.0, -30.0, 108.0);
+		Car->SetCabinFillLive(true, Car, Eye);
+		Car->SetMirrorsLive(false);
+		UPointLightComponent* Fill = Actor->FindComponentByClass<UPointLightComponent>();
+		if (TestNotNull(TEXT("cabin fill works with mirrors off"), Fill))
+		{
+			const float Night = Fill->Intensity;
+			Environment->SetUtcTime(FDateTime(2026, 11, 12, 17, 0));
+			Car->TickComponent(1.1f, LEVELTICK_All, &Car->PrimaryComponentTick);
+			TestTrue(TEXT("sky updates the fill on a car without a clock"), Fill->Intensity > Night + 100.f);
+			Environment->SetUtcTime(FDateTime(2026, 11, 12, 6, 0));
+			Environment->SetArtificialIlluminanceLux(80.0);
+			Car->TickComponent(1.1f, LEVELTICK_All, &Car->PrimaryComponentTick);
+			TestNearlyEqual(TEXT("headlights do not light the cabin"), Fill->Intensity, Night, 0.001f);
+		}
+		Car->SetCabinFillLive(false);
+		TestNull(TEXT("leaving the driver's seat removes the fill"), Actor->FindComponentByClass<UPointLightComponent>());
+	}
+	GEngine->DestroyWorldContext(World);
+	World->DestroyWorld(false);
+	return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPresentationConventionsTest, "OSDS.Presentation.Component.Conventions", Flags)
 bool FOsdsPresentationConventionsTest::RunTest(const FString& Parameters)

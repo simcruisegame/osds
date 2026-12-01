@@ -31,13 +31,46 @@ void FOsdsTileManager::SetFocus(const FVector2d& FocusTileCoord, const FVector2d
 	Predicted = PredictedTileCoord;
 	FocusTile = FIntPoint(FMath::FloorToInt(Focus.X), FMath::FloorToInt(Focus.Y));
 	bHasFocus = true;
+	// The route: the tiles the line from the car to where it will be (the streamer's look-ahead,
+	// speed x (2 x load time + 4 s)) crosses, out to MaxRouteReach tiles from the car's tile. At
+	// highway speed the ring alone starts the tile after next only when the car enters a tile: too
+	// late when a tile takes longer to load than to cross. The line grows with speed, so at 250 km/h
+	// and 8 s loads it reaches three tiles out.
+	Route.Reset();
+	Route.Add(FocusTile);
+	const int32 Reach = FMath::Max(MaxRouteReach, RingRadius + 1);
+	const double Len = FVector2d::Distance(Focus, Predicted);
+	const int32 Steps = FMath::Clamp(FMath::CeilToInt(Len / 0.05), 0, 256);
+	for (int32 k = 1; k <= Steps; ++k)
+	{
+		const FVector2d P = FMath::Lerp(Focus, Predicted, static_cast<double>(k) / Steps);
+		const FIntPoint Tile(FMath::FloorToInt(P.X), FMath::FloorToInt(P.Y));
+		if (FMath::Max(FMath::Abs(Tile.X - FocusTile.X), FMath::Abs(Tile.Y - FocusTile.Y)) > Reach) break;
+		Route.Add(Tile);
+	}
+}
+
+bool FOsdsTileManager::IsNearRoute(const FIntPoint& Tile, double Margin) const
+{
+	if (Route.Contains(Tile)) return true;
+	const int32 Reach = FMath::Max(MaxRouteReach, RingRadius + 1);
+	if (FMath::Max(FMath::Abs(Tile.X - FocusTile.X), FMath::Abs(Tile.Y - FocusTile.Y)) > Reach + 1) return false;
+	const double Len = FVector2d::Distance(Focus, Predicted);
+	const int32 Steps = FMath::Clamp(FMath::CeilToInt(Len / 0.1), 1, 128);
+	for (int32 k = 0; k <= Steps; ++k)
+	{
+		if (GapToTile(FMath::Lerp(Focus, Predicted, static_cast<double>(k) / Steps), Tile) <= Margin) return true;
+	}
+	return false;
 }
 
 bool FOsdsTileManager::IsWanted(const FIntPoint& Tile, int32 Slack) const
 {
 	if (!bHasFocus) return false;
 	const int32 Reach = RingRadius + Slack;
-	return FMath::Abs(Tile.X - FocusTile.X) <= Reach && FMath::Abs(Tile.Y - FocusTile.Y) <= Reach;
+	if (FMath::Abs(Tile.X - FocusTile.X) <= Reach && FMath::Abs(Tile.Y - FocusTile.Y) <= Reach) return true;
+	// A route tile, or one within half a tile of the route line (the heading wavers).
+	return Slack > 0 ? IsNearRoute(Tile, 0.5) : Route.Contains(Tile);
 }
 
 TArray<FOsdsTileJobTicket> FOsdsTileManager::TakeRequests(double NowSeconds)
@@ -46,23 +79,7 @@ TArray<FOsdsTileJobTicket> FOsdsTileManager::TakeRequests(double NowSeconds)
 	if (!bHasFocus) return Out;
 	struct FCandidate { FIntPoint Tile; double Score; bool bRoute; };
 	TArray<FCandidate> Candidates;
-	// The route: the tiles the line from the car to where it will be (the streamer's look-ahead,
-	// speed x (2 x load time + 4 s)) crosses, out to the ring plus one (IsWanted's slack, so the
-	// tile is not evicted again). At highway speed the ring alone starts the tile after next only
-	// when the car enters a tile: too late when a tile takes longer to load than to cross.
-	TSet<FIntPoint> Route;
-	Route.Add(FocusTile);
 	const double Len = FVector2d::Distance(Focus, Predicted);
-	{
-		const int32 Steps = FMath::Clamp(FMath::CeilToInt(Len / 0.05), 0, 128);
-		for (int32 k = 1; k <= Steps; ++k)
-		{
-			const FVector2d P = FMath::Lerp(Focus, Predicted, static_cast<double>(k) / Steps);
-			const FIntPoint Tile(FMath::FloorToInt(P.X), FMath::FloorToInt(P.Y));
-			if (FMath::Max(FMath::Abs(Tile.X - FocusTile.X), FMath::Abs(Tile.Y - FocusTile.Y)) > RingRadius + 1) break;
-			Route.Add(Tile);
-		}
-	}
 	auto Usable = [&](const FIntPoint& Tile)
 	{
 		if (Resident.Contains(Tile) || InFlight.Contains(Tile)) return false;
@@ -83,15 +100,16 @@ TArray<FOsdsTileJobTicket> FOsdsTileManager::TakeRequests(double NowSeconds)
 		Candidates.Add({ Tile, GapToTile(Focus, Tile) * 0.4 + GapToTile(Predicted, Tile) * 0.6, false });
 	}
 	Candidates.Sort([](const FCandidate& A, const FCandidate& B) { return A.bRoute != B.bRoute ? A.bRoute : A.Score < B.Score; });
-	// While moving, tiles off the route may hold all but one load slot: the road ahead always
-	// has one (OSDS.World.TileManager.HighwayLookAhead: at 130 km/h with 8 s loads and two
-	// slots, every tile is ready 4 s before the car on any heading; the side tiles follow).
+	// While moving, tiles off the route may hold all but one load slot, and route tiles may take
+	// RouteExtraSlots more: the road ahead always loads (OSDS.World.TileManager.HighwayLookAhead:
+	// with two slots and one extra, every tile is ready 4 s before the car at 130 km/h and 2 s
+	// before it at 320 km/h with 8 s loads, on any heading; the side tiles follow).
 	const bool bMoving = Len > 0.05;
 	int32 OffRoute = 0;
 	for (const TPair<FIntPoint, uint64>& F : InFlight) OffRoute += Route.Contains(F.Key) ? 0 : 1;
 	for (const FCandidate& C : Candidates)
 	{
-		if (InFlight.Num() >= MaxInFlight) break;
+		if (InFlight.Num() >= MaxInFlight + (bMoving && C.bRoute ? FMath::Max(RouteExtraSlots, 0) : 0)) continue;
 		if (bMoving && !C.bRoute && MaxInFlight > 1 && OffRoute >= MaxInFlight - 1) continue;
 		// Edge neighbours off the route never build at the same time: the later one reads the
 		// earlier one's seam contract (FOsdsSeamEnd), so a seam has one section. Route
@@ -121,12 +139,16 @@ TArray<FIntPoint> FOsdsTileManager::TakeEvictions()
 	{
 		if (!IsWanted(Tile, 1)) Out.Add(Tile);
 	}
-	// Hard bound: past MaxResident, the farthest go first.
+	// Hard bound: past MaxResident, the farthest off the route go first.
 	if (Resident.Num() - Out.Num() > MaxResident())
 	{
 		TArray<FIntPoint> Kept;
 		for (const FIntPoint& Tile : Resident) if (!Out.Contains(Tile)) Kept.Add(Tile);
-		Kept.Sort([this](const FIntPoint& A, const FIntPoint& B) { return (A - FocusTile).SizeSquared() > (B - FocusTile).SizeSquared(); });
+		Kept.Sort([this](const FIntPoint& A, const FIntPoint& B)
+		{
+			const bool bA = Route.Contains(A), bB = Route.Contains(B);
+			return bA != bB ? bB : (A - FocusTile).SizeSquared() > (B - FocusTile).SizeSquared();
+		});
 		for (int32 i = 0; i < Kept.Num() - MaxResident(); ++i) Out.Add(Kept[i]);
 	}
 	for (const FIntPoint& Tile : Out) Resident.Remove(Tile);

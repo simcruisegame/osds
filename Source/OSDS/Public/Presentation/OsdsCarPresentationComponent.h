@@ -188,6 +188,9 @@ public:
 	 */
 	void SetMirrorsLive(bool bLive, USceneComponent* Parent = nullptr, const FVector& RelativeEyeCm = FVector::ZeroVector);
 
+	/** Sky bounce for the player in the driver's seat. */
+	void SetCabinFillLive(bool bLive, USceneComponent* Parent = nullptr, const FVector& RelativeEyeCm = FVector::ZeroVector);
+
 	/** Steering-wheel angle for a pair of front steer angles (mean times the overall ratio). */
 	static double SteeringWheelAngleFor(double FrontLeftSteerRad, double FrontRightSteerRad, double Ratio);
 	/** Knuckle (steer, camber, travel) and spinner (roll) transforms relative to the static hub. */
@@ -256,15 +259,14 @@ private:
 	TObjectPtr<USceneCaptureComponent2D> MirrorCapture;
 	/** 0: no capture yet; 1: the first one is queued; 2: it has rendered and the glass shows it. */
 	uint32 MirrorCaptures = 0u;
-	/** Sky fill in the cabin (driver's view only): see SetMirrorsLive. */
 	UPROPERTY(Transient)
 	TObjectPtr<class UPointLightComponent> CabinFill;
-	void UpdateCabinFill();
+	void UpdateCabinFill(const class AOsdsEnvironment& Environment);
 	UPROPERTY(Transient)
 	TObjectPtr<UTextureRenderTarget2D> MirrorTarget;
 	uint32 MirrorFrame = 0;
 	int32 ClockMinutes = -1;
-	float ClockCheck = 0.f;
+	float EnvironmentCheck = 0.f;
 	FString LastError;
 	TArray<FString> RigLog;
 

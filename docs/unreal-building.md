@@ -112,6 +112,29 @@ The whole `OSDS.Vehicle` suite takes about 2.5 minutes on the i9-10885H. Set `OS
 
 `OSDS.Atlas.*` and `OSDS.World.*` (table in `docs/unreal-architecture.md`, real-world streaming). `OSDS.World.*` builds all 24 bundled tiles and takes about two minutes.
 
+### Race track tests and switches
+
+A banked oval's one racing surface is bundled in `data/tracks/surfaces.json`, so a tile build reads no ground and no network for it. After changing a track's loop, width or banking in `data/tracks/tracks.json`, or the fit in `OsdsTracks::FitSurface` (bump `SurfaceFitVersion`), write it again (`OSDS.World.Tracks.BundledSurfaces` fails until you do). From PowerShell, with the map helper and the network:
+
+```powershell
+$env:OSDS_BAKE_SURFACES = '1'; powershell -ExecutionPolicy Bypass -File scripts\check.ps1 -Filter OSDS.Network.Tracks.BakeSurfaces -NoViewCheck -TimeoutMinutes 90
+```
+
+`OSDS_BAKE_SURFACES=kansas,iowa` rewrites only those tracks. `OSDS.Network.Tracks.SmoothFromStart` and `StartResolves` also need the map helper; without one they are reported as skipped. All of these are environment variables, read by development builds and tests:
+
+| Variable | Effect |
+|---|---|
+| `OSDS_TRACK_SURFACE=0` | Banked ovals keep their ribbons' own heights (no shared surface), for A/B drives. |
+| `OSDS_SEAM_GRADE=0` | A Seam meets the neighbour's height only, not its grade, for A/B drives. |
+| `OSDS_SURFACE_DUMP=1` | While baking, logs the surface profile at every loop vertex. |
+| `OSDS_ALL_TRACKS=1` or `=indianapolis,phoenix` | `SmoothFromStart` checks every track in `data/tracks` (about 30 s each), or those named, instead of its six. |
+| `OSDS_NO_CONTRACTS=1` | `SmoothFromStart` builds every tile without its neighbours' seam contracts, as tiles built at the same time are. |
+| `OSDS_SURFACE_AT=lat,lon,radius` | `SmoothFromStart` prints the top of every colliding layer on a 1 m grid round that point, and the ribbon stations there. |
+| `OSDS_KINK_RANGE=30,110` | `SmoothFromStart` prints that stretch of the driving line (sample numbers) whatever its curvature. |
+| `OSDS_WAVE_DUMP=1` | `SmoothFromStart` prints the ribbon round each track's worst wave, every 4 m. |
+
+More launch flags for development: `-OsdsAerialGround` puts grass where the aerial photograph shows it; `-OsdsEdgeProfiles` makes the pre-flight log the cross-section at the largest road-edge lip; `-OsdsLandscapeMaskedFallback` cuts the regional terrain round the streamed tiles with a mask instead of in its geometry; `-OsdsLandscapeNoRayTracing` hides the regional terrain from ray tracing.
+
 ## Drive the real place
 
 A plain `-game` launch drives the streamed world (see "Drive it" below). The world stream's own preview captures start from the command line (`docs/unreal-architecture.md`, real-world streaming):
@@ -121,6 +144,8 @@ A plain `-game` launch drives the streamed world (see "Drive it" below). The wor
 ```
 
 `-OsdsWorld` streams the bundled Miami Beach tiles (no network). `-OsdsStart=lat,lon` starts elsewhere and needs the atlas helper (`tools/atlas.exe`, or Bun with `helper/atlas.mjs`; see `docs/building.md`). `-OsdsPreview=ocean,collins,aerial,top,seam,drop` adds a sun and sky when the map has none, writes those captures to `Saved/Screenshots/OSDS/` and quits; add `-ExecCmds="scalability 4"` for the highest settings.
+
+Set `OSDS_MAP_OFFLINE=1` in the process environment before starting the game or atlas helper to revisit a place using the atlas source cache. The helper uses saved inputs even after their online expiry. If a required input is missing, it reports the cache key. For a game run without live feeds, also pass `-OsdsNoLive`. Use the same `OSDS_MAP_CACHE` directory as the original drive if you used a custom cache.
 
 Every material is defined in code. The editor always builds them from the code; a cooked build loads saved copies instead. After changing a material, save them all again (exit code 0 when every one saved) and commit `Content/World/Materials`, `Content/Vehicles/Materials` and `Content/Vehicle/Materials`:
 
@@ -395,7 +420,9 @@ The game writes `PREFLIGHT PASS|FAIL road=.. car=.. ... reasons=..` and `preflig
 
 `scripts\playtest.ps1` refuses to make a play-test zip unless the index has a passed pre-flight for the same commit. `-SkipPreflight` builds anyway and prints a warning.
 
-Frame time on the drive: `-OsdsDrivePerf=medium,high,ultra` (with `-OsdsDriveCapture`, ideally `-fullscreen -ResX=1920 -ResY=1080`) waits for the car, then for each preset samples 10 s parked in the driver's seat and 10 s in the chase view, and logs one `OsdsPerf:` line each (also appended to `Saved/Profiling/OsdsPerf.csv`). `-OsdsDrivePerfProfile` adds a `ProfileGPU` pass breakdown after each window. `-OsdsPerfCmds="r.X 1;r.Y 0"` (dev-only, inert without `-OsdsDrivePerf`) runs those console commands right after each preset is applied, for an A/B of one setting; plain `-ExecCmds` is overwritten when the preset applies. Overrides stay in force for the rest of the run.
+Frame time on the drive: `-OsdsDrivePerf=medium,high,ultra` (with `-OsdsDriveCapture`, ideally `-fullscreen -ResX=1920 -ResY=1080`) waits for the car, then for each preset samples 10 s parked in the driver's seat and 10 s in the chase view, and logs one `OsdsPerf:` line each (also appended to `Saved/Profiling/OsdsPerf.csv`). `-OsdsDrivePerfProfile` adds a `ProfileGPU` pass breakdown after each window. In this capture mode, `-OsdsPerfCmds="r.X 1;r.Y 0"` runs the console commands after each sampled preset. Plain `-ExecCmds` runs before the preset can reset its settings.
+
+For a development A/B drive, pass the full quoted value after the preset, for example `-ExtraArgs '-OsdsPerfCmds="r.Lumen.Visualize 5"'` in `scripts/preflight.ps1`. The startup log records each requested and effective CVar value and priority. The review recorder pins dynamic resolution after startup by default. Add `-OsdsPlayerRes` alongside the override when deliberately testing dynamic resolution. Verify the diagnostic in the captured frames.
 
 Signs cost (2026-11-12, this laptop, Ultra 1920x1080, Ocean Drive start, 159 signs on the 9 tiles): with signs 36.2-37.7 fps in the driver's seat and 45.2-48.0 in the chase view over four runs; with `-DPCVars=osds.World.Signs=0` 37.6-37.9 and 43.0-48.1 over two. GPU time is the same (24.8-25.7 ms); the difference is under 1 fps, inside the run-to-run spread. Set cvars that tiles read at install with `-DPCVars=`, not `-ExecCmds` (which runs after the first tiles are in).
 

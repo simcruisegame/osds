@@ -29,6 +29,8 @@ namespace
 
 	/** The rules' version: bump when BakeRules changes what it writes (part of the cache key). */
 	constexpr int32 ScanRulesVersion = 2; // 2: TINT by colour match (MatchTints)
+	// The rules use quarter-cell weights (63, 127, 191, 255); a fused result uses this weight.
+	constexpr uint8 EyeClassWeight = 200;
 	constexpr uint32 Magic = 0x314E4353; // "SCN1"
 	enum : uint8 { CodecRaw = 0, CodecZlib = 2 };
 
@@ -551,7 +553,7 @@ namespace OsdsScan
 			if (BestClass == 0 || BestClass == Cell.R) continue;
 			// A forest floor of the climate the rules chose (conifer stays conifer).
 			if (BestClass == static_cast<uint8>(EClass::ForestBroadleaf) && Cell.R == static_cast<uint8>(EClass::ForestConifer)) continue;
-			Cell = FColor(BestClass, Cell.R, 200, static_cast<uint8>(FMath::Clamp(Best * 255.0f, 0.0f, 255.0f)));
+			Cell = FColor(BestClass, Cell.R, EyeClassWeight, static_cast<uint8>(FMath::Clamp(Best * 255.0f, 0.0f, 255.0f)));
 			const FColor S = ClassAlbedo(BestClass).ToFColor(true);
 			Scan.Albd[k] = FColor(S.R, S.G, S.B, Scan.Albd[k].A);
 			++Changed;
@@ -577,6 +579,33 @@ namespace OsdsScan
 		{
 			Scan.Meta.RemoveFromEnd(TEXT("}"));
 			Scan.Meta += FString::Printf(TEXT(",\"eye\":{\"name\":\"%s\",\"cells_changed\":%d,\"tints\":%d}}"), *EyeName.ToString(), Changed, Tinted);
+		}
+		return Changed;
+	}
+
+	int32 RefineAerialGrassMask(const FOsdsTileScan& Scan, TArray<FColor>& Mask, int32 MaskSize)
+	{
+		if (MaskSize <= 0 || Mask.Num() != int64(MaskSize) * MaskSize || Scan.Clas.Num() != Stored * Stored ||
+			!Scan.Meta.Contains(TEXT("\"eye\":")))
+		{
+			return 0;
+		}
+		int32 Changed = 0;
+		for (int32 Y = 0; Y < MaskSize; ++Y)
+		for (int32 X = 0; X < MaskSize; ++X)
+		{
+			const int32 SX = X * Cells / MaskSize, SY = Y * Cells / MaskSize;
+			const FColor Class = Scan.Clas[Scan.Index(SX + Guard, SY + Guard)];
+			if (Class.R != static_cast<uint8>(EClass::GrassShort) || Class.B != EyeClassWeight) continue;
+
+			FColor& Pixel = Mask[Y * MaskSize + X];
+			if (Pixel.G || Pixel.B || Pixel.A) continue; // preserve sand, paving and water
+			const int32 Edge = FMath::Min(FMath::Min(SX, Cells - 1 - SX), FMath::Min(SY, Cells - 1 - SY));
+			const float Margin = FMath::Clamp(Edge / 12.0f, 0.0f, 1.0f);
+			const uint8 Coverage = static_cast<uint8>(Class.A * Margin);
+			if (Coverage <= Pixel.R) continue;
+			Pixel.R = Coverage;
+			++Changed;
 		}
 		return Changed;
 	}

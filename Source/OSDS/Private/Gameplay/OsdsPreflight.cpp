@@ -312,6 +312,7 @@ void AOsdsPreflight::BeginPlay()
 	FParse::Value(Cmd, TEXT("OsdsPreflightSeconds="), DriveSeconds);
 	DriveSeconds = FMath::Clamp(DriveSeconds, 5.f, 600.f);
 	bNoFrames = FParse::Param(Cmd, TEXT("OsdsPreflightNoFrames"));
+	bEdgeProfiles = FParse::Param(Cmd, TEXT("OsdsEdgeProfiles"));
 	bForceSpin = FParse::Param(Cmd, TEXT("OsdsPreflightForceSpin"));
 	double Kmh = 0.0;
 	if (FParse::Value(Cmd, TEXT("OsdsPreflightKmh="), Kmh) && Kmh > 0.0)
@@ -536,8 +537,24 @@ AOsdsPreflight::FCursor AOsdsPreflight::FindCursor(const FVector2d& CarXY, const
 {
 	FCursor Best;
 	double BestScore = 3000.0;
+	// The robot keeps to the line it follows: a parallel ribbon a little nearer (a warm-up lane, a
+	// pit exit, a road course laid over the oval) does not take the steering. At Indianapolis the
+	// target jumped to the warm-up lane on the front straight and the car spun. On a race track the
+	// racing surface is kept while there is one: no pit lane or access road takes over.
+	bool bFollowedHere = false;
+	bool bTrackHere = false;
+	for (const FLine& Line : Lines)
+	{
+		bFollowedHere |= FollowedRibbon && Line.Ribbon == FollowedRibbon;
+		bTrackHere |= Line.Ribbon && Line.Ribbon->bTrack && !Line.Ribbon->bPit;
+	}
+	const bool bKeepTrack = bFollowingTrack && bTrackHere;
 	for (int32 L = 0; L < Lines.Num(); ++L)
 	{
+		const FOsdsRibbon* Ribbon = Lines[L].Ribbon;
+		if (bKeepTrack && (!Ribbon || !Ribbon->bTrack || Ribbon->bPit)) continue;
+		// A switch to another line costs 2.5 m: it has to be clearly the one under the car.
+		const double Switch = bFollowedHere && Ribbon != FollowedRibbon ? 250.0 : 0.0;
 		const TArray<FVector2d>& P = Lines[L].P;
 		for (int32 I = 0; I + 1 < P.Num(); ++I)
 		{
@@ -549,7 +566,7 @@ AOsdsPreflight::FCursor AOsdsPreflight::FindCursor(const FVector2d& CarXY, const
 			const double Align = FVector2d::DotProduct(AB / FMath::Sqrt(Len2), Forward);
 			if (FMath::Abs(Align) < 0.5) continue;
 			// Near and parallel wins; a crossing road under the car loses to the one it drives along.
-			const double Score = Dist + (1.0 - FMath::Abs(Align)) * 800.0;
+			const double Score = Dist + (1.0 - FMath::Abs(Align)) * 800.0 + Switch;
 			if (Score < BestScore)
 			{
 				BestScore = Score;
@@ -602,7 +619,9 @@ bool AOsdsPreflight::Walk(FCursor& C, double DistanceCm) const
 		auto Skip = [&](int32 L) { return bOnTrack && (!Lines[L].Ribbon || !Lines[L].Ribbon->bTrack || Lines[L].Ribbon->bPit); };
 		for (int32 L = 0; L < Lines.Num(); ++L)
 		{
-			if (L == C.Line || Skip(L)) continue;
+			// A race track's lap is one ribbon whose ends meet: it goes on into itself.
+			const bool bOwnLap = L == C.Line && bOnTrack && FVector2d::Distance(Lines[L].P[0], Lines[L].P.Last()) < 300.0;
+			if ((L == C.Line && !bOwnLap) || Skip(L)) continue;
 			const TArray<FVector2d>& Q = Lines[L].P;
 			if (FVector2d::Distance(Q[0], End) < 300.0)
 			{
@@ -720,6 +739,13 @@ void AOsdsPreflight::Tick(float DeltaSeconds)
 			RebaseHandle = Stream->OnRebased.AddUObject(this, &AOsdsPreflight::OnRebased);
 			FrameHandle = UGameViewportClient::OnScreenshotCaptured().AddUObject(this, &AOsdsPreflight::OnFrame);
 			LastYawDeg = Pawn->GetActorRotation().Yaw;
+			if (Stream->GetFrame().IsValid())
+			{
+				FVector2d LonLat;
+				Stream->GetFrame().WorldCmToLonLat(Pawn->GetActorLocation(), LonLat.X, LonLat.Y);
+				DriveStartLonLat = LonLat;
+				DriveStartHeadingDeg = LastYawDeg;
+			}
 			Stage = EStage::Drive;
 			StageStarted = Now;
 			Stats.DriveSeconds = 0.f;
@@ -826,6 +852,16 @@ void AOsdsPreflight::DriveTick(AOsdsPlayerController* Player, float DeltaSeconds
 	LastYawDeg = Pawn->GetActorRotation().Yaw;
 	GatherLines(Stream, CarCm);
 	const FCursor Here = FindCursor(Car, Forward);
+	if (Here.IsValid())
+	{
+		if (Lines[Here.Line].Ribbon != FollowedRibbon && Lines[Here.Line].Ribbon)
+		{
+			UE_LOG(LogOsdsPreflight, Display, TEXT("ROBOT line '%s' (%s%s) at %.0f m"), *Lines[Here.Line].Ribbon->Name, *Lines[Here.Line].Class,
+				Lines[Here.Line].Ribbon->bPit ? TEXT(", pit") : TEXT(""), PathM);
+		}
+		FollowedRibbon = Lines[Here.Line].Ribbon;
+		bFollowingTrack = FollowedRibbon && FollowedRibbon->bTrack && !FollowedRibbon->bPit;
+	}
 	float Throttle = 0.f, Brake = 0.f;
 	if (!Here.IsValid())
 	{
@@ -844,7 +880,10 @@ void AOsdsPreflight::DriveTick(AOsdsPlayerController* Player, float DeltaSeconds
 	const FLine& Line = Lines[Look.Line];
 	// The rightmost travel lane as the traffic drives it: inside any parking lane, along the station's R.
 	const int32 Station = Look.Dir > 0 ? Look.Seg : Look.Seg + 1;
-	const double LaneM = OsdsTrafficModel::LaneOffsetM(*Line.Ribbon, Station, Look.Dir);
+	// On a race track the racing surface's middle: "the right lane" there is a side picked by the
+	// direction its ribbon was drawn in, and it swapped sides (3-6 m) where the line passed from one
+	// ribbon to the next (Indianapolis: a 0.8 stick jump on the straight at 130 km/h).
+	const double LaneM = Line.Ribbon->bTrack ? 0.0 : OsdsTrafficModel::LaneOffsetM(*Line.Ribbon, Station, Look.Dir);
 	const FVector2d Target = PointAt(Look) + Line.Ribbon->St[Station].R * LaneM * 100.0;
 	const FVector2d ToTarget = Target - Car;
 	const double Alpha = FMath::Atan2(Forward.X * ToTarget.Y - Forward.Y * ToTarget.X, FVector2d::DotProduct(Forward, ToTarget));
@@ -1209,7 +1248,7 @@ void AOsdsPreflight::MeasureTick(AOsdsPlayerController* Player, float DeltaSecon
 	OffRoadNow = bUnderRoad ? 0.f : OffRoadNow + DeltaSeconds;
 	Stats.OffRoadSeconds = FMath::Max(Stats.OffRoadSeconds, OffRoadNow);
 
-	// Edge lip (#127): the road at the paved edge against the ground 1 m beyond it, both sides, every 0.5 m.
+	// Edge lip (#127): compare 8 cm inside and 40 cm outside the mesh edge, on both sides, every 0.5 m.
 	if (bUnderRoad && !Lines.IsEmpty() && PathM - LastEdgeSampleM >= 0.5)
 	{
 		const FVector2d Car2(CarCm.X, CarCm.Y);
@@ -1225,7 +1264,7 @@ void AOsdsPreflight::MeasureTick(AOsdsPlayerController* Player, float DeltaSecon
 			for (const double Side : {-1.0, 1.0})
 			{
 				// Where the road mesh really ends across the edge: a bisection from 60 cm inside the ribbon's
-				// edge to 2 m outside it (a rural road's paved shoulder is wider than the ribbon).
+				// edge to outside the shoulder. Find the first ground point if the shoulder is wider than 2 m.
 				double InCm = HalfWCm - 60.0, OutCm = HalfWCm + 200.0, Z = 0.0;
 				const auto RoadAt = [&](double OffCm)
 				{
@@ -1233,7 +1272,14 @@ void AOsdsPreflight::MeasureTick(AOsdsPlayerController* Player, float DeltaSecon
 					return SurfaceAt(FVector(Q.X, Q.Y, CarCm.Z), Z);
 				};
 				if (!RoadAt(InCm)) { ++EdgeSkipNoRoad; continue; }
-				if (RoadAt(OutCm)) { ++EdgeSkipBesideRoad; continue; }
+				bool bOuterIsRoad = RoadAt(OutCm);
+				while (bOuterIsRoad && OutCm < HalfWCm + 400.0)
+				{
+					InCm = OutCm;
+					OutCm += 25.0;
+					bOuterIsRoad = RoadAt(OutCm);
+				}
+				if (bOuterIsRoad) { ++EdgeSkipBesideRoad; continue; }
 				for (int32 Iter = 0; Iter < 8; ++Iter)
 				{
 					const double Mid = 0.5 * (InCm + OutCm);
@@ -1248,7 +1294,28 @@ void AOsdsPreflight::MeasureTick(AOsdsPlayerController* Player, float DeltaSecon
 				if (!SurfaceAt(FVector(EdgeXY.X, EdgeXY.Y, CarCm.Z), EdgeZ)) { ++EdgeSkipNoRoad; continue; }
 				if (SurfaceAt(FVector(BesideXY.X, BesideXY.Y, CarCm.Z), BesideZ)) { ++EdgeSkipBesideRoad; continue; }
 				if (BesideZ == TNumericLimits<double>::Lowest()) { ++EdgeSkipNoGround; continue; }
-				EdgeLips.Add(static_cast<float>((EdgeZ - BesideZ) * 100.0));
+				const double LipCm = (EdgeZ - BesideZ) * 100.0;
+				EdgeLips.Add(static_cast<float>(LipCm));
+				if (bEdgeProfiles && FMath::Abs(LipCm) > LargestProfileLipCm)
+				{
+					LargestProfileLipCm = FMath::Abs(LipCm);
+					const FVector2d Join = Centre + Left * Side * JoinCm;
+					double Lon = 0.0, Lat = 0.0;
+					Stream->GetFrame().WorldCmToLonLat(FVector(Join.X, Join.Y, CarCm.Z), Lon, Lat);
+					const FIntPoint TileId = Stream->GetFrame().TileAtWorldCm(FVector(Join.X, Join.Y, CarCm.Z));
+					FString Profile;
+					for (const double Offset : {-8.0, -2.0, 2.0, 8.0, 20.0, 40.0, 75.0, 100.0})
+					{
+						double SurfaceZ = TNumericLimits<double>::Lowest();
+						const FVector2d Sample = Join + Left * Side * Offset;
+						const bool bRoad = SurfaceAt(FVector(Sample.X, Sample.Y, CarCm.Z), SurfaceZ);
+						Profile += SurfaceZ == TNumericLimits<double>::Lowest()
+							? FString::Printf(TEXT(" %.0f=missing"), Offset)
+							: FString::Printf(TEXT(" %.0f=%.1f(%s)"), Offset, (SurfaceZ - EdgeZ) * 100.0, bRoad ? TEXT("road") : TEXT("ground"));
+					}
+					UE_LOG(LogOsdsPreflight, Display, TEXT("PREFLIGHT EDGE PROFILE path=%.1fm lat=%.7f lon=%.7f tile=%d_%d side=%+.0f lip=%.1fcm offsets_cm=z_cm%s"),
+						PathM, Lat, Lon, TileId.X, TileId.Y, Side, LipCm, *Profile);
+				}
 			}
 		}
 	}
@@ -1581,9 +1648,14 @@ void AOsdsPreflight::Finish()
 		Stats.Frames, bPass ? TEXT("ok") : *Reasons);
 
 	auto B = [](bool bValue) { return bValue ? TEXT("true") : TEXT("false"); };
+	const FString DriveStart = DriveStartLonLat.IsSet()
+		? FString::Printf(TEXT("{\"lat\": %.7f, \"lon\": %.7f, \"heading_deg\": %.2f}"),
+			DriveStartLonLat->Y, DriveStartLonLat->X, DriveStartHeadingDeg)
+		: TEXT("null");
 	const FString Json = FString::Printf(TEXT("{\n")
 		TEXT("  \"result\": \"%s\", \"road\": \"%s\", \"car\": \"%s\", \"place\": \"%s\",\n")
 		TEXT("  \"drive_seconds\": %.1f, \"distance_m\": %.1f, \"mean_speed_mps\": %.2f, \"offroad_seconds\": %.2f, \"fell_back\": %s,\n")
+		TEXT("  \"drive_start\": %s, \"start_by_nearest_road\": %s,\n")
 		TEXT("  \"viewcheck_ran\": %s, \"viewcheck_passed\": %s, \"viewcheck_reasons\": \"%s\",\n")
 		TEXT("  \"sky_samples\": %d, \"sky_white_percent\": %.1f, \"reference_ev100\": %.2f,\n")
 		TEXT("  \"tile_popins\": %d, \"car_popins\": %d, \"flash_frames\": %d, \"median_frame_diff\": %.2f,\n")
@@ -1599,6 +1671,7 @@ void AOsdsPreflight::Finish()
 		TEXT("  \"reasons\": \"%s\"\n}\n"),
 		bPass ? TEXT("PASS") : TEXT("FAIL"), *RoadName, *CarId, *Place.ReplaceCharWithEscapedChar(),
 		Stats.DriveSeconds, Stats.DistanceM, Stats.MeanSpeedMps, Stats.OffRoadSeconds, B(Stats.bFellBack),
+		*DriveStart, B(Stats.bStartByNearestRoad),
 		B(Stats.bViewCheckRan), B(Stats.bViewCheckPassed), *Stats.ViewCheckReasons,
 		Stats.SkySamples, Stats.SkyWhitePercent, Stats.ReferenceEV100,
 		Stats.TilePopIns, Stats.CarPopIns, Stats.FlashFrames, Stats.MedianFrameDiff,

@@ -4,6 +4,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Tests/VehicleBenchWorld.h"
 #include "Vehicle/OsdsDifferential.h"
 
 namespace
@@ -33,6 +34,39 @@ namespace
 		Diff.Step(In, Out);
 		return Out;
 	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsDifferentialC8Test, "OSDS.Vehicle.Differential.C8ElectronicLock", DiffTestFlags)
+bool FOsdsDifferentialC8Test::RunTest(const FString&)
+{
+	FOsdsCarDefinition Car;
+	if (!OsdsLoadBenchCar(*this, TEXT("meridian_z"), Car)) return false;
+
+	FOsdsDifferential Diff;
+	Diff.Configure(Car);
+	FOsdsDifferentialInput Corner = MakeInput(1000.0, 0.0, 0.0, 42.0, 42.0);
+	Corner.Vehicle.Throttle = 0.25;
+	Corner.Vehicle.YawRateRadPerSecond = 0.5;
+	Corner.WheelOmegaRadPerSecond[3] -= Corner.Vehicle.YawRateRadPerSecond * Car.RearTrackM / Car.TireFreeRadiusM();
+	FOsdsDifferentialOutput Out;
+	for (int32 Frame = 0; Frame < 90; ++Frame) Diff.Step(Corner, Out);
+	TestEqual(TEXT("ordinary wheel-speed difference in a turn does not trigger lock"), Out.WheelTorqueNm[2], 500.0, 0.01);
+
+	Diff.Reset();
+	FOsdsDifferentialInput Exit = MakeInput(1000.0, 0.0, 0.0, 40.0, 60.0);
+	Exit.Vehicle.Throttle = 1.0;
+	Diff.Step(Exit, Out);
+	const double InitialTransfer = Out.WheelTorqueNm[2] - 500.0;
+	TestTrue(TEXT("lock builds gradually"), InitialTransfer > 0.0 && InitialTransfer < 100.0);
+	for (int32 Frame = 0; Frame < 90; ++Frame) Diff.Step(Exit, Out);
+	TestTrue(TEXT("sustained spin transfers more torque to the slower wheel"), Out.WheelTorqueNm[2] - 500.0 > InitialTransfer + 100.0);
+	TestTrue(TEXT("the faster wheel retains positive drive torque"), Out.WheelTorqueNm[3] > 0.0);
+	TestEqual(TEXT("lock conserves axle torque"), Out.WheelTorqueNm[2] + Out.WheelTorqueNm[3], 1000.0, 1.0e-9);
+
+	Diff.Reset();
+	Diff.Step(Exit, Out);
+	TestEqual(TEXT("reset clears lock pressure"), Out.WheelTorqueNm[2] - 500.0, InitialTransfer, 1.0e-9);
+	return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsDifferentialOpenTest, "OSDS.Vehicle.Differential.Open", DiffTestFlags)

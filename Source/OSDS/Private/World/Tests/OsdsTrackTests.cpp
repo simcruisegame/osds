@@ -18,6 +18,20 @@ namespace OsdsTrackTest
 	constexpr EAutomationTestFlags Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter;
 }
 
+/** A test that needs the map helper: without one it is reported as skipped, with the reason, not as passed. */
+class FOsdsMapHelperTestBase : public FAutomationTestBase
+{
+public:
+	FOsdsMapHelperTestBase(const FString& InName, const bool bInComplexTask) : FAutomationTestBase(InName, bInComplexTask) {}
+	virtual bool CanRunInEnvironment(const FString& TestParams, FString* OutReason, bool* OutWarn) const override
+	{
+		if (!FOsdsAtlasConfig::ResolveDefault().Executable.IsEmpty()) return true;
+		if (OutReason) *OutReason = TEXT("no map helper (tools/atlas.exe, or Bun with helper/atlas.mjs): the tracks are not checked");
+		if (OutWarn) *OutWarn = true;
+		return false;
+	}
+};
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTrackDataTest, "OSDS.World.Tracks.Data", OsdsTrackTest::Flags)
 bool FOsdsTrackDataTest::RunTest(const FString& Parameters)
 {
@@ -114,18 +128,78 @@ bool FOsdsTrackBankingTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTrackStartTest, "OSDS.Network.Tracks.StartResolves", OsdsTrackTest::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTrackBankTransitionsTest, "OSDS.World.Tracks.BankTransitions", OsdsTrackTest::Flags)
+bool FOsdsTrackBankTransitionsTest::RunTest(const FString&)
+{
+	for (const FOsdsTrack& Track : OsdsTracks::All())
+	{
+		if (!Track.bBanked) continue;
+		const FVector2d TileF = OsdsGeo::LonLatToTile(Track.StartLon, Track.StartLat);
+		const FIntPoint Tile(FMath::FloorToInt(TileF.X), FMath::FloorToInt(TileF.Y));
+		const double Side = OsdsGeo::TileSizeMetres(Track.StartLat);
+		FOsdsTrackFrame Frame;
+		if (!TestTrue(Track.Id + TEXT(": has a frame"), OsdsTracks::MakeFrame(Track, Tile, Side, Frame))) continue;
+
+		TArray<double> Angles;
+		for (int32 I = 0; I < Frame.Out.Num(); ++I)
+		{
+			double Slope = 0.0, Weight = 0.0, Outside = 0.0;
+			if (!OsdsTracks::BankAt(Frame, Frame.Loop[I], Frame.Out[I], Track.WidthM * 0.5, Slope, Weight, Outside))
+			{
+				AddError(Track.Id + TEXT(": banking is missing on the centerline"));
+				break;
+			}
+			Angles.Add(FMath::RadiansToDegrees(FMath::Atan(Slope)));
+		}
+		if (Angles.Num() != Frame.Out.Num()) continue;
+
+		double MaxChange = 0.0, Peak = 0.0;
+		for (int32 I = 0; I < Angles.Num(); ++I)
+		{
+			MaxChange = FMath::Max(MaxChange, FMath::Abs(Angles[(I + 1) % Angles.Num()] - Angles[I]));
+			Peak = FMath::Max(Peak, Angles[I]);
+		}
+		const FString Profile = FString::Printf(TEXT("%s: worst adjacent bank change %.2f deg per ~5 m, peak %.2f deg"), *Track.Id, MaxChange, Peak);
+		AddInfo(Profile);
+		TestTrue(Profile, MaxChange <= 4.0);
+		TestEqual(Track.Id + TEXT(": retains published peak bank"), Peak,
+			FMath::Max3(Track.BankTurnDeg, Track.BankFrontDeg, Track.BankBackDeg), 0.25);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsDaytonaMeasuredBankTest, "OSDS.World.Tracks.DaytonaMeasuredBank", OsdsTrackTest::Flags)
+bool FOsdsDaytonaMeasuredBankTest::RunTest(const FString&)
+{
+	const FOsdsTrack* Track = OsdsTracks::All().FindByPredicate([](const FOsdsTrack& T) { return T.Id == TEXT("daytona"); });
+	if (!TestNotNull(TEXT("Daytona entry"), Track)) return false;
+	const FVector2d TileF = OsdsGeo::LonLatToTile(Track->StartLon, Track->StartLat);
+	const FIntPoint Tile(FMath::FloorToInt(TileF.X), FMath::FloorToInt(TileF.Y));
+	const double Side = OsdsGeo::TileSizeMetres(Track->StartLat);
+	FOsdsTrackFrame Frame;
+	if (!TestTrue(TEXT("Daytona frame"), OsdsTracks::MakeFrame(*Track, Tile, Side, Frame))) return false;
+	TestEqual(TEXT("racing surface is 40 feet, apron excluded"), Track->WidthM, 12.192, 0.001);
+
+	auto CheckSurvey = [&](const TCHAR* Label, double Lat, double Lon, double Expected)
+	{
+		const FVector2d Position = (OsdsGeo::LonLatToTile(Lon, Lat) - FVector2d(Tile.X, Tile.Y)) * Side;
+		double Bank = 0.0, Distance = 0.0;
+		FVector2d Outside;
+		if (TestTrue(Label, Frame.Nearest(Position, Distance, Outside, &Bank))) TestEqual(Label, Bank, Expected, 2.0);
+	};
+	CheckSurvey(TEXT("start/finish crossfall"), 29.187873, -81.072634, 18.0);
+	CheckSurvey(TEXT("crossfall 500 m from the grid"), 29.183697, -81.074399, 3.0);
+	CheckSurvey(TEXT("crossfall in the turn"), 29.179463, -81.074015, 30.4);
+	return true;
+}
+
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FOsdsTrackStartTest, FOsdsMapHelperTestBase, "OSDS.Network.Tracks.StartResolves", OsdsTrackTest::Flags)
 bool FOsdsTrackStartTest::RunTest(const FString& Parameters)
 {
 	// Each track's start, on the tiles the map helper builds today: the start pick finds the
 	// racing surface (a raceway ribbon, not the pit lane) within 60 m of the curated point, facing
 	// the racing direction. Needs the helper and the network.
 	const FOsdsAtlasConfig Config = FOsdsAtlasConfig::ResolveDefault();
-	if (Config.Executable.IsEmpty())
-	{
-		AddWarning(TEXT("No map helper: the track starts are not checked"));
-		return true;
-	}
 	int32 Checked = 0;
 	for (const FOsdsTrack& T : OsdsTracks::All())
 	{
@@ -187,6 +261,487 @@ bool FOsdsTrackStartTest::RunTest(const FString& Parameters)
 			*T.Id, P.DistanceM, P.AheadM, R.St[P.Station].HalfW, FMath::RadiansToDegrees(FMath::Atan(FMath::Abs(R.St[P.Station].E)))));
 	}
 	TestTrue(TEXT("tracks checked"), Checked > 0 || !Parameters.IsEmpty());
+	return true;
+}
+
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FOsdsTrackSmoothTest, FOsdsMapHelperTestBase, "OSDS.Network.Tracks.SmoothFromStart", OsdsTrackTest::Flags)
+bool FOsdsTrackSmoothTest::RunTest(const FString&)
+{
+	// The driving line from the start, over the 3x3 tiles round it built one after another as the game
+	// builds them (each taking its built neighbours' seam contracts): no sharp vertical kink. A kink of
+	// curvature k felt at speed v is v^2 k of vertical acceleration. Needs the helper and the network.
+	const FOsdsAtlasConfig Config = FOsdsAtlasConfig::ResolveDefault();
+	// 1/m over a 4 m span: 0.01 is about 9 m/s^2 at 30 m/s (estimate of what a banked track should stay under).
+	constexpr double MaxCurvature = 0.01;
+	constexpr double LengthM = 800.0;
+	const TSet<FString> Ids = { TEXT("daytona"), TEXT("talladega"), TEXT("bristol"), TEXT("martinsville"), TEXT("roadamerica"), TEXT("cota") };
+	for (const FOsdsTrack& T : OsdsTracks::All())
+	{
+		// OSDS_ALL_TRACKS=1 checks every track in data/tracks (about 30 s each), not only the six;
+		// OSDS_ALL_TRACKS=indianapolis,phoenix checks those.
+		const FString Pick = FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_ALL_TRACKS"));
+		TArray<FString> Picked;
+		Pick.ParseIntoArray(Picked, TEXT(","));
+		if (Pick == TEXT("1") ? false : Picked.Num() > 0 ? !Picked.Contains(T.Id) : !Ids.Contains(T.Id)) continue;
+		const FOsdsWorldFrame Frame = FOsdsWorldFrame::ForPlace(T.StartLon, T.StartLat);
+		const FVector StartCm = Frame.LonLatToWorldCm(T.StartLon, T.StartLat);
+		const FVector2d TileF = OsdsGeo::LonLatToTile(T.StartLon, T.StartLat);
+		const FIntPoint Home(FMath::FloorToInt(TileF.X), FMath::FloorToInt(TileF.Y));
+		TArray<FIntPoint> Order = { Home };
+		for (int32 dy = -1; dy <= 1; ++dy)
+		for (int32 dx = -1; dx <= 1; ++dx)
+		{
+			if (dx != 0 || dy != 0) Order.Add(Home + FIntPoint(dx, dy));
+		}
+		TMap<FIntPoint, TSharedRef<FOsdsTileBuild>> Built;
+		for (const FIntPoint& Id : Order)
+		{
+			FOsdsAtlasRequest Request;
+			Request.Command = TEXT("tile");
+			Request.Args = { FString::FromInt(Id.X), FString::FromInt(Id.Y), TEXT("--without-lane-counts") };
+			Request.TimeoutSeconds = 120.0;
+			const FOsdsAtlasResult Result = FOsdsAtlasClient::RunBlocking(Config, Request, nullptr);
+			FOsdsTileData Data;
+			FString Error;
+			if (!Result.IsOk() || Result.Json->Type != EJson::Object || !OsdsTileData::ParseObject(Result.Json->AsObject(), Data, Error))
+			{
+				AddWarning(FString::Printf(TEXT("%s: tile %d_%d not fetched"), *T.Id, Id.X, Id.Y));
+				continue;
+			}
+			// OSDS_NO_CONTRACTS=1 builds every tile without its neighbours' seam contracts, as tiles the
+			// game builds at the same time are (the jolts at Kansas and Texas came at Seams).
+			const bool bNoContracts = FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_NO_CONTRACTS")) == TEXT("1");
+			const TArray<FOsdsSeamEnd> Contracts = bNoContracts ? TArray<FOsdsSeamEnd>() : OsdsTileBuilder::NeighbourContracts(Id, Frame.TileSizeM, [&Built](const FIntPoint& P) -> const FOsdsTileBuild*
+			{
+				const TSharedRef<FOsdsTileBuild>* Found = Built.Find(P);
+				return Found ? &Found->Get() : nullptr;
+			});
+			Built.Add(Id, OsdsTileBuilder::Build(Data, Frame.TileSizeM, Contracts));
+		}
+		TArray<FOsdsStartTile> Tiles;
+		TArray<FIntPoint> TileIds;
+		for (const TPair<FIntPoint, TSharedRef<FOsdsTileBuild>>& Pair : Built)
+		{
+			Tiles.Add({ Frame.TileOriginCm(Pair.Key), &Pair.Value.Get() });
+			TileIds.Add(Pair.Key);
+		}
+		const double Yaw = T.bHasBearing ? OsdsPlaces::BearingToYawDeg(T.BearingDeg) : 1e10;
+		FString Why;
+		const TArray<FOsdsStartPose> Picks = OsdsStartPick::Candidates(Tiles, T.IsRaceway() ? FString(OsdsTracks::RacewayStreet) : T.Street, StartCm, 300.0, Yaw, 1, &Why);
+		if (Picks.Num() == 0)
+		{
+			// The streets near the start point, by name, for a start that names the wrong one.
+			TSet<FString> Names;
+			for (const FOsdsStartTile& Tile : Tiles)
+				for (const FOsdsRibbon& Rb : Tile.Build->Roads.Ribbons)
+					for (const FOsdsRibbonStation& St : Rb.St)
+						if (FVector::Dist2D(Tile.OriginCm + FVector(St.C.X * 100.0, St.C.Y * 100.0, 0.0), StartCm) < 30000.0) { Names.Add(Rb.Name + TEXT(" [") + Rb.Class + TEXT("]")); break; }
+			AddInfo(FString::Printf(TEXT("%s: streets within 300 m: %s"), *T.Id, *FString::Join(Names.Array(), TEXT("; "))));
+		}
+		// Nothing solid stands on a racing surface: no wall, barrier or kerb of any tile rises more than
+		// 0.4 m above a track's carriageway inside its edges (Kansas: a road course's wall stood on the
+		// oval where the two part, and the test car hit its end at 45 mph).
+		{
+			int32 Blocked = 0;
+			FString First;
+			for (const TPair<FIntPoint, TSharedRef<FOsdsTileBuild>>& Pair : Built)
+			{
+				// Every tile's walls against every tile's carriageways: a wall reaches past its Seam.
+				const FVector Origin = Frame.TileOriginCm(Pair.Key);
+				const FOsdsMeshData& Concrete = Pair.Value->Layer(EOsdsTileLayer::Concrete);
+				for (const FVector& Pcm : Concrete.Positions)
+				{
+					const FVector World = Origin + Pcm;
+					for (const TPair<FIntPoint, TSharedRef<FOsdsTileBuild>>& Under : Built)
+					{
+						const FOsdsTileBuild& B = Under.Value.Get();
+						const FVector P = (World - Frame.TileOriginCm(Under.Key)) / 100.0;
+						FOsdsRoadHit Hit;
+						if (!B.Roads.FindCarriageway(FVector2d(P.X, P.Y), Hit, INDEX_NONE, -0.3, MIN_int32, P.Z - 1.25, 1.25, 1.25)) continue;
+						if (!B.Roads.Ribbons.IsValidIndex(Hit.Ribbon) || !B.Roads.Ribbons[Hit.Ribbon].bTrack || P.Z - Hit.Height < 0.4) continue;
+						if (Blocked++ == 0)
+						{
+							First = FString::Printf(TEXT("tile %s's wall at (%.1f, %.1f) m of tile %s, %.2f m over '%s' %.1f m from its centre"), *OsdsTileName(Pair.Key), P.X, P.Y,
+								*OsdsTileName(Under.Key), P.Z - Hit.Height, *B.Roads.Ribbons[Hit.Ribbon].Name, Hit.Lateral);
+						}
+						break;
+					}
+				}
+			}
+			// Past its own edge a tile has no carriageway to test against: how far its solid detail reaches out.
+			for (const TPair<FIntPoint, TSharedRef<FOsdsTileBuild>>& Pair : Built)
+			{
+				const double Side = Frame.TileSizeM;
+				double Out = 0.0;
+				FVector Where = FVector::ZeroVector;
+				for (const EOsdsTileLayer L : { EOsdsTileLayer::Concrete, EOsdsTileLayer::Props, EOsdsTileLayer::Asphalt })
+				{
+					for (const FVector& Pcm : Pair.Value->Layer(L).Positions)
+					{
+						const FVector P = Pcm / 100.0;
+						const double O = FMath::Max(FMath::Max(-P.X, P.X - Side), FMath::Max(-P.Y, P.Y - Side));
+						if (O > Out) { Out = O; Where = P; }
+					}
+				}
+				if (Out > 0.5) AddInfo(FString::Printf(TEXT("TRACK OUTSIDE %s: tile %s reaches %.1f m past its edge at (%.1f, %.1f, %.2f)"), *T.Id, *OsdsTileName(Pair.Key), Out, Where.X, Where.Y, Where.Z));
+			}
+			const FString Line = FString::Printf(TEXT("TRACK CLEAR %s: %d wall points on a racing surface%s%s"), *T.Id, Blocked, Blocked ? TEXT(", first ") : TEXT(""), *First);
+			AddInfo(Line);
+			TestEqual(Line, Blocked, 0);
+		}
+		// OSDS_SURFACE_AT=lat,lon,radius prints the top of every colliding layer of every tile on a 1 m
+		// grid round that point (a drive's jolt or crash: which tile and layer is where).
+		{
+			TArray<FString> At;
+			FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_SURFACE_AT")).ParseIntoArray(At, TEXT(","));
+			if (At.Num() == 3)
+			{
+				const FVector Centre = Frame.LonLatToWorldCm(FCString::Atod(*At[1]), FCString::Atod(*At[0]));
+				const int32 Rad = FCString::Atoi(*At[2]);
+				for (const TPair<FIntPoint, TSharedRef<FOsdsTileBuild>>& Pair : Built)
+				{
+					const FVector O = Frame.TileOriginCm(Pair.Key);
+					const FVector2d P((Centre.X - O.X) / 100.0, (Centre.Y - O.Y) / 100.0);
+					for (const FOsdsRibbon& Rb : Pair.Value->Roads.Ribbons)
+					{
+						for (int32 k = 0; k < Rb.St.Num(); ++k)
+						{
+							const FOsdsRibbonStation& St = Rb.St[k];
+							if (FVector2d::Distance(St.C, P) > Rad + St.HalfW) continue;
+							AddInfo(FString::Printf(TEXT("SURFACE RIBBON %s tile %s '%s' track %d pit %d st %d/%d C (%.1f, %.1f) off (%.1f, %.1f) hw %.1f z %.2f cols %.2f %.2f %.2f %.2f %.2f e %.3f R (%.2f, %.2f) rank %d"),
+								*T.Id, *OsdsTileName(Pair.Key), *Rb.Name, Rb.bTrack ? 1 : 0, Rb.bPit ? 1 : 0, k, Rb.St.Num(), St.C.X, St.C.Y, St.C.X - P.X, St.C.Y - P.Y, St.HalfW, St.Z,
+								St.Column(0), St.Column(1), St.Column(2), St.Column(3), St.Column(4), St.E, St.R.X, St.R.Y, Rb.Rank));
+						}
+					}
+				}
+				for (int32 dy = -Rad; dy <= Rad; ++dy)
+				{
+					FString Row;
+					for (int32 dx = -Rad; dx <= Rad; ++dx)
+					{
+						const FVector2d Pw(Centre.X + dx * 100.0, Centre.Y + dy * 100.0);
+						double Top = -1e9;
+						FString Who = TEXT("-");
+						for (const TPair<FIntPoint, TSharedRef<FOsdsTileBuild>>& Pair : Built)
+						{
+							const FVector O = Frame.TileOriginCm(Pair.Key);
+							const FVector2d P(Pw.X - O.X, Pw.Y - O.Y);
+							for (const EOsdsTileLayer L : { EOsdsTileLayer::Terrain, EOsdsTileLayer::Asphalt, EOsdsTileLayer::Concrete, EOsdsTileLayer::Building, EOsdsTileLayer::Props })
+							{
+								const FOsdsMeshData& M = Pair.Value->Layer(L);
+								for (int32 i = 0; i + 2 < M.Indices.Num(); i += 3)
+								{
+									const FVector& A = M.Positions[M.Indices[i]]; const FVector& B = M.Positions[M.Indices[i + 1]]; const FVector& C = M.Positions[M.Indices[i + 2]];
+									const double Den = (B.Y - C.Y) * (A.X - C.X) + (C.X - B.X) * (A.Y - C.Y);
+									if (FMath::Abs(Den) < 1e-6) continue;
+									const double W0 = ((B.Y - C.Y) * (P.X - C.X) + (C.X - B.X) * (P.Y - C.Y)) / Den;
+									const double W1 = ((C.Y - A.Y) * (P.X - C.X) + (A.X - C.X) * (P.Y - C.Y)) / Den;
+									const double W2 = 1.0 - W0 - W1;
+									if (W0 < 0.0 || W1 < 0.0 || W2 < 0.0) continue;
+									const double Z = (W0 * A.Z + W1 * B.Z + W2 * C.Z) / 100.0;
+									if (Z > Top) { Top = Z; Who = FString::Printf(TEXT("%d_%d/%d"), Pair.Key.X % 10, Pair.Key.Y % 10, static_cast<int32>(L)); }
+								}
+							}
+						}
+						Row += FString::Printf(TEXT(" %7.2f:%s"), Top, *Who);
+					}
+					AddInfo(FString::Printf(TEXT("SURFACE %s dy %+d m:%s"), *T.Id, dy, *Row));
+					// Every carriageway over the middle column, with its height there.
+					FString Under;
+					for (const TPair<FIntPoint, TSharedRef<FOsdsTileBuild>>& Pair : Built)
+					{
+						const FVector O = Frame.TileOriginCm(Pair.Key);
+						const FVector2d P((Centre.X - O.X) / 100.0, (Centre.Y + dy * 100.0 - O.Y) / 100.0);
+						const FOsdsRoadNetwork& Roads = Pair.Value->Roads;
+						TArray<TPair<int32, int32>> Segs;
+						Roads.GatherSegments(P, 1.0, Segs);
+						TSet<int32> Seen;
+						for (const TPair<int32, int32>& Sg : Segs)
+						{
+							const FOsdsRoadHit Hit = Roads.Project(Sg.Key, Sg.Value, P);
+							if (FMath::Abs(Hit.Along) > 0.01 || FMath::Abs(Hit.Lateral) > Hit.HalfW || Seen.Contains(Sg.Key)) continue;
+							Seen.Add(Sg.Key);
+							const FOsdsRibbon& Rb = Roads.Ribbons[Sg.Key];
+							const double H = FMath::Lerp(Rb.CarriagewayHeight(Hit.Station, Hit.Lateral), Rb.CarriagewayHeight(Hit.Station + 1, Hit.Lateral), Hit.T);
+							Under += FString::Printf(TEXT(" [%d_%d '%s' lat %.1f h %.2f]"), Pair.Key.X % 10, Pair.Key.Y % 10, *Rb.Name, Hit.Lateral, H);
+						}
+					}
+					AddInfo(FString::Printf(TEXT("SURFACE UNDER %s dy %+d m:%s"), *T.Id, dy, *Under));
+				}
+			}
+		}
+		if (!TestTrue(FString::Printf(TEXT("%s: a start (%s)"), *T.Id, *Why), Picks.Num() > 0)) continue;
+		const TArray<OsdsStartPick::FRouteSample> Route = OsdsStartPick::RouteSamples(Tiles, Picks[0], LengthM, 1.0);
+		double Worst = 0.0;
+		int32 WorstAt = 0, Kinks = 0;
+		for (int32 i = 2; i + 2 < Route.Num(); ++i)
+		{
+			// From the slopes over the real ground distances: the samples are not evenly spaced where
+			// the line passes from one ribbon to the next.
+			const double D1 = FVector::Dist2D(Route[i - 2].LaneCm, Route[i].LaneCm) / 100.0;
+			const double D2 = FVector::Dist2D(Route[i].LaneCm, Route[i + 2].LaneCm) / 100.0;
+			if (D1 < 0.5 || D2 < 0.5) continue;
+			const double Slope1 = (Route[i].LaneCm.Z - Route[i - 2].LaneCm.Z) / 100.0 / D1;
+			const double Slope2 = (Route[i + 2].LaneCm.Z - Route[i].LaneCm.Z) / 100.0 / D2;
+			const double Curvature = FMath::Abs(Slope2 - Slope1) / (0.5 * (D1 + D2));
+			if (Curvature > MaxCurvature) ++Kinks;
+			if (Curvature > Worst) { Worst = Curvature; WorstAt = i; }
+		}
+		// The track goes all the way round: the route can be followed as far as asked.
+		TestTrue(FString::Printf(TEXT("%s: the track line runs on for %.0f m (%d m)"), *T.Id, LengthM, Route.Num()), Route.Num() >= LengthM - 5.0);
+		const bool bAtSeam = Route.IsValidIndex(WorstAt) &&(Route[FMath::Max(WorstAt - 8, 0)].Tile != Route[FMath::Min(WorstAt + 8, Route.Num() - 1)].Tile);
+		const FString Line = FString::Printf(TEXT("TRACK SMOOTH %s: %d m walked, %d samples over the limit, worst %.4f 1/m at %d m%s, tile %s"),
+			*T.Id, Route.Num(), Kinks, Worst, WorstAt, bAtSeam ? TEXT(" (at a Seam)") : TEXT(""),
+			TileIds.IsValidIndex(Route.IsValidIndex(WorstAt) ? Route[WorstAt].Tile : -1) ? *OsdsTileName(TileIds[Route[WorstAt].Tile]) : TEXT("?"));
+		AddInfo(Line);
+		TestTrue(Line, Worst <= MaxCurvature);
+		// OSDS_KINK_RANGE=30,110 prints that stretch of the route (metres) whatever its curvature.
+		int32 DumpFrom = FMath::Max(WorstAt - 8, 0), DumpTo = FMath::Min(WorstAt + 8, Route.Num() - 1);
+		{
+			TArray<FString> Range;
+			FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_KINK_RANGE")).ParseIntoArray(Range, TEXT(","));
+			if (Range.Num() == 2) { DumpFrom = FMath::Clamp(FCString::Atoi(*Range[0]), 0, Route.Num() - 1); DumpTo = FMath::Clamp(FCString::Atoi(*Range[1]), 0, Route.Num() - 1); }
+		}
+		if (Worst > MaxCurvature || !FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_KINK_RANGE")).IsEmpty())
+		{
+			// The profile round the worst kink: the track's centre height and bank, and the ground under its edges.
+			for (int32 i = DumpFrom; i <= DumpTo; ++i)
+			{
+				const FOsdsStartTile& Tile = Tiles[Route[i].Tile];
+				const FVector Local = (Route[i].LaneCm - Tile.OriginCm) / 100.0;
+				TArray<TPair<int32, int32>> Segs;
+				Tile.Build->Roads.GatherSegments(FVector2d(Local.X, Local.Y), 2.0, Segs);
+				FString At;
+				for (const TPair<int32, int32>& Sg : Segs)
+				{
+					const FOsdsRibbon& Rb = Tile.Build->Roads.Ribbons[Sg.Key];
+					const FOsdsRoadHit Hit = Tile.Build->Roads.Project(Sg.Key, Sg.Value, FVector2d(Local.X, Local.Y));
+					if (!Rb.bTrack || FMath::Abs(Hit.Along) > 0.01 || FMath::Abs(Hit.Lateral) > Hit.HalfW) continue;
+					const FOsdsRibbonStation& St = Rb.St[Sg.Value];
+					const int32 N = Tile.Build->TerrainN;
+					auto Natural = [&](double L)
+					{
+						const FVector2d P = St.C + St.R * L;
+						const double Cell = Frame.TileSizeM / N;
+						const int32 X = FMath::Clamp(FMath::RoundToInt(P.X / Cell), 0, N), Y = FMath::Clamp(FMath::RoundToInt(P.Y / Cell), 0, N);
+						return static_cast<double>(Tile.Build->NaturalHeights[Y * (N + 1) + X]);
+					};
+					At = FString::Printf(TEXT(" rib %d seg %d s %.1f of %.1f%s%s bridge %d centre %.2f e %.3f halfw %.1f ground L %.2f C %.2f R %.2f road L %.2f R %.2f"), Sg.Key, Sg.Value, St.S, Rb.St.Last().S, Rb.bStartOnBoundary ? TEXT(" startB") : TEXT(""), Rb.bEndOnBoundary ? TEXT(" endB") : TEXT(""), St.bBridge ? 1 : 0, St.Z, St.E, St.HalfW,
+						Natural(-St.HalfW), Natural(0.0), Natural(St.HalfW), St.HL, St.HR);
+					break;
+				}
+				AddInfo(FString::Printf(TEXT("TRACK KINK %s %d: lane %.3f tile %d%s"), *T.Id, i, Route[i].LaneCm.Z / 100.0, Route[i].Tile, *At));
+			}
+		}
+		// Waves: the track's centre and both edges against a local quadratic fit over 120 m. The line
+		// the robot drives can pass while the banking's top edge rolls (Talladega, seen from the seat).
+		{
+			double WorstWave = 0.0;
+			FString WaveAt;
+			int32 WaveTile = INDEX_NONE, WaveRibbon = INDEX_NONE, WaveK = INDEX_NONE;
+			for (int32 t = 0; t < Tiles.Num(); ++t)
+			{
+				const FOsdsRoadNetwork& Roads = Tiles[t].Build->Roads;
+				for (int32 r = 0; r < Roads.Ribbons.Num(); ++r)
+				{
+					const FOsdsRibbon& Rb = Roads.Ribbons[r];
+					if (!Rb.bTrack || Rb.bPit || Rb.St.Num() < 10) continue;
+					for (int32 EdgeLine = 0; EdgeLine < 3; ++EdgeLine)
+					{
+						auto H = [&](int32 k) { const FOsdsRibbonStation& St = Rb.St[k]; return EdgeLine == 0 ? St.HL : EdgeLine == 1 ? St.HC : St.HR; };
+						int32 Lo = 0, Hi = 0;
+						for (int32 k = 0; k < Rb.St.Num(); ++k)
+						{
+							const double S = Rb.St[k].S;
+							if (S - Rb.St[0].S < 60.0 || Rb.St.Last().S - S < 60.0) continue;
+							while (Rb.St[Lo].S < S - 60.0) ++Lo;
+							while (Hi + 1 < Rb.St.Num() && Rb.St[Hi + 1].S <= S + 60.0) ++Hi;
+							// A local quadratic over 120 m: a bank's ease-in and a grade's curve stay in the fit,
+							// a wave shorter than about 120 m (the roll seen from the seat) does not.
+							double M[3][4] = { { 0 } };
+							for (int32 j = Lo; j <= Hi; ++j)
+							{
+								const double X = (Rb.St[j].S - S) / 60.0, Y = H(j);
+								const double B3[3] = { 1.0, X, X * X };
+								for (int32 a = 0; a < 3; ++a) { for (int32 b = 0; b < 3; ++b) M[a][b] += B3[a] * B3[b]; M[a][3] += B3[a] * Y; }
+							}
+							bool bOk = true;
+							for (int32 c = 0; c < 3 && bOk; ++c)
+							{
+								int32 Piv = c;
+								for (int32 rr = c + 1; rr < 3; ++rr) if (FMath::Abs(M[rr][c]) > FMath::Abs(M[Piv][c])) Piv = rr;
+								if (FMath::Abs(M[Piv][c]) < 1e-9) { bOk = false; break; }
+								for (int32 q = 0; q < 4; ++q) Swap(M[c][q], M[Piv][q]);
+								for (int32 rr = 0; rr < 3; ++rr)
+								{
+									if (rr == c) continue;
+									const double F = M[rr][c] / M[c][c];
+									for (int32 q = 0; q < 4; ++q) M[rr][q] -= F * M[c][q];
+								}
+							}
+							if (!bOk) continue;
+							const double Fit = M[0][3] / M[0][0]; // the quadratic's value at X = 0
+														const double Wave = FMath::Abs(H(k) - Fit);
+							if (Wave > WorstWave)
+							{
+								WorstWave = Wave;
+								WaveTile = t; WaveRibbon = r; WaveK = k;
+								WaveAt = FString::Printf(TEXT("'%s' %s at %.0f m, tile %s"), *Rb.Name, EdgeLine == 0 ? TEXT("left edge") : EdgeLine == 1 ? TEXT("centre") : TEXT("right edge"), S, *OsdsTileName(TileIds[t]));
+							}
+						}
+					}
+				}
+			}
+			AddInfo(FString::Printf(TEXT("TRACK WAVE %s: worst %.3f m off a 120 m quadratic fit, %s"), *T.Id, WorstWave, *WaveAt));
+			if (WaveTile != INDEX_NONE && !FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_WAVE_DUMP")).IsEmpty())
+			{
+				// The ribbon round the worst wave, every 4 m: its heights, bank, and the ground under its edges.
+				const FOsdsRibbon& Rb = Tiles[WaveTile].Build->Roads.Ribbons[WaveRibbon];
+				const FOsdsTileBuild& B = *Tiles[WaveTile].Build;
+				double NextS = -1e9;
+				for (int32 k = 0; k < Rb.St.Num(); ++k)
+				{
+					const FOsdsRibbonStation& St = Rb.St[k];
+					if (FMath::Abs(St.S - Rb.St[WaveK].S) > 100.0 || St.S < NextS) continue;
+					NextS = St.S + 4.0;
+					AddInfo(FString::Printf(TEXT("TRACK WAVEDUMP %s s %.0f z %.2f e %.3f hw %.1f HL %.2f HC %.2f HR %.2f groundL %.2f groundR %.2f"), *T.Id, St.S, St.Z, St.E, St.HalfW, St.HL, St.HC, St.HR,
+						B.TerrainHeightAt(St.C - St.R * St.HalfW), B.TerrainHeightAt(St.C + St.R * St.HalfW)));
+				}
+			}
+		}
+
+		// The track can be reached by road: from the start's ribbon, through ribbons that meet (a
+		// station within 2 m and 1.5 m in height of another's), to a public road (not a raceway, not
+		// a service lane, path or track). Reported, not judged (3.0: "you can drive onto the tracks").
+		{
+			struct FNode { int32 Tile; int32 Ribbon; };
+			TArray<FNode> Nodes;
+			TMultiMap<FIntPoint, TPair<int32, FVector>> Grid; // 2 m cells: node, station (world m)
+			for (int32 t = 0; t < Tiles.Num(); ++t)
+			{
+				const FOsdsRoadNetwork& Roads = Tiles[t].Build->Roads;
+				for (int32 r = 0; r < Roads.Ribbons.Num(); ++r)
+				{
+					const int32 Node = Nodes.Add({ t, r });
+					for (const FOsdsRibbonStation& St : Roads.Ribbons[r].St)
+					{
+						const FVector W = Tiles[t].OriginCm / 100.0 + FVector(St.C.X, St.C.Y, St.HC);
+						Grid.Add(FIntPoint(FMath::FloorToInt(W.X / 2.0), FMath::FloorToInt(W.Y / 2.0)), TPair<int32, FVector>(Node, W));
+					}
+				}
+			}
+			auto IsPublic = [](const FOsdsRibbon& R)
+			{
+				return !R.bTrack && !R.bService && R.Class != TEXT("footway") && R.Class != TEXT("path") && R.Class != TEXT("track")
+					&& R.Class != TEXT("cycleway") && R.Class != TEXT("pedestrian") && R.Class != TEXT("steps");
+			};
+			const int32 StartNode = Nodes.IndexOfByPredicate([&](const FNode& N) { return N.Tile == Picks[0].Tile && N.Ribbon == Picks[0].Ribbon; });
+			TArray<int32> From; From.Init(INDEX_NONE, Nodes.Num());
+			TArray<int32> Queue = { StartNode };
+			From[StartNode] = StartNode;
+			int32 Found = INDEX_NONE;
+			for (int32 q = 0; q < Queue.Num() && Found == INDEX_NONE; ++q)
+			{
+				const FNode& N = Nodes[Queue[q]];
+				const FOsdsRibbon& R = Tiles[N.Tile].Build->Roads.Ribbons[N.Ribbon];
+				if (IsPublic(R)) { Found = Queue[q]; break; }
+				for (int32 k = 0; k < R.St.Num(); ++k)
+				{
+					const FOsdsRibbonStation& St = R.St[k];
+					const FVector W = Tiles[N.Tile].OriginCm / 100.0 + FVector(St.C.X, St.C.Y, St.HC);
+					const FIntPoint Cell(FMath::FloorToInt(W.X / 2.0), FMath::FloorToInt(W.Y / 2.0));
+					// A ribbon's end reaches across a junction's pad (the ribbons stop short of it).
+					const bool bEnd = k == 0 || k + 1 == R.St.Num();
+					const double Reach = bEnd ? 15.0 : 2.0;
+					const int32 Cells = bEnd ? 8 : 1;
+					for (int32 dy = -Cells; dy <= Cells; ++dy)
+					for (int32 dx = -Cells; dx <= Cells; ++dx)
+					{
+						TArray<TPair<int32, FVector>> Near;
+						Grid.MultiFind(Cell + FIntPoint(dx, dy), Near);
+						for (const TPair<int32, FVector>& E : Near)
+						{
+							if (From[E.Key] != INDEX_NONE || FVector::Dist2D(E.Value, W) > Reach || FMath::Abs(E.Value.Z - W.Z) > 1.5) continue;
+							From[E.Key] = Queue[q];
+							Queue.Add(E.Key);
+						}
+					}
+				}
+			}
+			FString Path;
+			for (int32 n = Found; n != INDEX_NONE; n = From[n] == n ? INDEX_NONE : From[n])
+			{
+				const FOsdsRibbon& R = Tiles[Nodes[n].Tile].Build->Roads.Ribbons[Nodes[n].Ribbon];
+				Path = FString::Printf(TEXT("'%s' [%s]%s%s"), *R.Name, *R.Class, Path.IsEmpty() ? TEXT("") : TEXT(" > "), *Path);
+			}
+			AddInfo(FString::Printf(TEXT("TRACK ACCESS %s: %s (%d pieces searched)"), *T.Id, Found != INDEX_NONE ? *(TEXT("by road: ") + Path) : TEXT("NO public road reaches the track"), Queue.Num()));
+		}
+
+		// The ground never covers the driving line.
+		int32 Covered = 0;
+		double MaxOver = 0.0;
+		for (const OsdsStartPick::FRouteSample& Sample : Route)
+		{
+			const FVector Local = (Sample.LaneCm - Tiles[Sample.Tile].OriginCm) / 100.0;
+			const double Over = Tiles[Sample.Tile].Build->TerrainHeightAt(FVector2d(Local.X, Local.Y)) - Local.Z;
+			if (Over > -0.01) ++Covered;
+			MaxOver = FMath::Max(MaxOver, Over);
+		}
+		const FString CoverLine = FString::Printf(TEXT("TRACK SMOOTH %s: ground over the line at %d of %d samples, up to %.2f m above it"), *T.Id, Covered, Route.Num(), MaxOver);
+		AddInfo(CoverLine);
+		TestTrue(CoverLine, Covered == 0);
+
+		// The surface on top across the driving line, from the built meshes themselves: what a ray
+		// from above meets within 3 m over and 8 m under the line (as the preflight judges off-road).
+		const int32 NumLayers = static_cast<int32>(EOsdsTileLayer::Count);
+		TArray<int32> TopCounts;
+		TopCounts.Init(0, NumLayers + 1); // the last: nothing there
+		FString Examples;
+		int32 Bad = 0;
+		for (int32 i = 0; i + 1 < Route.Num(); i += 2)
+		{
+			const FVector Dir = (Route[i + 1].LaneCm - Route[i].LaneCm).GetSafeNormal2D();
+			for (const double OffM : { -3.0, 0.0, 3.0 })
+			{
+				const FVector At = Route[i].LaneCm + FVector(-Dir.Y, Dir.X, 0.0) * OffM * 100.0;
+				int32 Top = NumLayers;
+				double TopZ = -1e18;
+				for (const FOsdsStartTile& Tile : Tiles)
+				{
+					const FVector Q = At - Tile.OriginCm;
+					for (int32 L = 0; L < NumLayers; ++L)
+					{
+						const FOsdsMeshData& M = Tile.Build->Layer(static_cast<EOsdsTileLayer>(L));
+						for (int32 t = 0; t + 2 < M.Indices.Num(); t += 3)
+						{
+							const FVector& A = M.Positions[M.Indices[t]];
+							const FVector& B = M.Positions[M.Indices[t + 1]];
+							const FVector& C = M.Positions[M.Indices[t + 2]];
+							if (Q.X < FMath::Min3(A.X, B.X, C.X) || Q.X > FMath::Max3(A.X, B.X, C.X) || Q.Y < FMath::Min3(A.Y, B.Y, C.Y) || Q.Y > FMath::Max3(A.Y, B.Y, C.Y)) continue;
+							const double Den = (B.Y - C.Y) * (A.X - C.X) + (C.X - B.X) * (A.Y - C.Y);
+							if (FMath::Abs(Den) < 1.0) continue; // a wall
+							const double Wa = ((B.Y - C.Y) * (Q.X - C.X) + (C.X - B.X) * (Q.Y - C.Y)) / Den;
+							const double Wb = ((C.Y - A.Y) * (Q.X - C.X) + (A.X - C.X) * (Q.Y - C.Y)) / Den;
+							if (Wa < 0.0 || Wb < 0.0 || Wa + Wb > 1.0) continue;
+							const double Z = Wa * A.Z + Wb * B.Z + (1.0 - Wa - Wb) * C.Z + Tile.OriginCm.Z;
+							if (Z > At.Z + 300.0 || Z < At.Z - 800.0 || Z <= TopZ) continue;
+							TopZ = Z;
+							Top = L;
+						}
+					}
+				}
+				++TopCounts[Top];
+				if (Top != static_cast<int32>(EOsdsTileLayer::Asphalt) && Top != static_cast<int32>(EOsdsTileLayer::Concrete) && Top != static_cast<int32>(EOsdsTileLayer::Paint) && OffM == 0.0)
+				{
+					if (++Bad <= 12) Examples += FString::Printf(TEXT(" [%d m: layer %d at %+.2f m]"), i, Top, Top == NumLayers ? 0.0 : (TopZ - At.Z) / 100.0);
+				}
+			}
+		}
+		FString Counts;
+		for (int32 L = 0; L <= NumLayers; ++L) Counts += FString::Printf(TEXT(" %d:%d"), L, TopCounts[L]);
+		// Nothing but the track on top of the driving line (Bristol's stadium roof lay over it).
+		TestTrue(FString::Printf(TEXT("TRACK SURFACE %s: top layer counts%s; %d centre samples not road%s"), *T.Id, *Counts, Bad, *Examples), Bad == 0);
+	}
 	return true;
 }
 

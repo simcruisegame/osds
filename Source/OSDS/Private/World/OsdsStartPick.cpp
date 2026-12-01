@@ -18,6 +18,9 @@ namespace
 	/** Where a drive goes on from ribbon From: a public road from a road, the racing surface from a track. */
 	bool Follows(const FOsdsRibbon& From, const FOsdsRibbon& O) { return From.bTrack ? IsRacingSurface(O) : IsPublic(O); }
 
+	/** A race track ribbon whose ends meet: a whole lap, which goes on into itself. */
+	bool IsClosedLoop(const FOsdsRibbon& R) { return R.bTrack && R.St.Num() > 2 && FVector2d::Distance(R.St[0].C, R.St.Last().C) < 3.0; }
+
 	/** The road-layer faces of each build, binned once per Candidates call (else per check). */
 	thread_local TMap<const FOsdsTileBuild*, TSharedPtr<OsdsRoadCheck::FTopSurface>>* GTops = nullptr;
 	const OsdsRoadCheck::FTopSurface& TopsFor(const FOsdsTileBuild& B, TSharedPtr<OsdsRoadCheck::FTopSurface>& Local)
@@ -113,7 +116,7 @@ double OsdsStartPick::AheadM(const TArray<FOsdsStartTile>& Tiles, int32 Tile, in
 			const TArray<FOsdsRibbon>& Ribbons = Tiles[t].Build->Roads.Ribbons;
 			for (int32 r = 0; r < Ribbons.Num(); ++r)
 			{
-				if (t == Tile && r == Ribbon) continue;
+				if (t == Tile && r == Ribbon && !IsClosedLoop(R)) continue;
 				const FOsdsRibbon& O = Ribbons[r];
 				if (!Follows(R, O)) continue;
 				if (FVector2d::Distance(World(Tiles[t], O.St[0].C), End) < 3.0)
@@ -212,7 +215,7 @@ TArray<OsdsStartPick::FRouteSample> OsdsStartPick::RouteSamples(const TArray<FOs
 			const TArray<FOsdsRibbon>& Ribbons = Tiles[t].Build->Roads.Ribbons;
 			for (int32 r = 0; r < Ribbons.Num(); ++r)
 			{
-				if (t == Tile && r == Ribbon) continue;
+				if (t == Tile && r == Ribbon && !IsClosedLoop(R)) continue;
 				const FOsdsRibbon& O = Ribbons[r];
 				if (!Follows(R, O)) continue;
 				if (FVector2d::Distance(World(Tiles[t], O.St[0].C), End) < 3.0)
@@ -229,7 +232,8 @@ TArray<OsdsStartPick::FRouteSample> OsdsStartPick::RouteSamples(const TArray<FOs
 			}
 		}
 		if (NextRibbon == INDEX_NONE) break;
-		if (Seen.Contains((static_cast<uint64>(NextTile) << 40) | (static_cast<uint64>(NextRibbon) << 2) | (NextDir > 0 ? 1 : 0))) break;
+		// A race track laps: the route goes round again until it is long enough.
+		if (!R.bTrack && Seen.Contains((static_cast<uint64>(NextTile) << 40) | (static_cast<uint64>(NextRibbon) << 2) | (NextDir > 0 ? 1 : 0))) break;
 		Tile = NextTile; Ribbon = NextRibbon; Dir = NextDir; S = NextS;
 	}
 	return Out;
@@ -388,19 +392,32 @@ TArray<FOsdsStartPose> OsdsStartPick::Candidates(const TArray<FOsdsStartTile>& T
 				const double D = FVector2d::Distance(World(Tiles[t], St.C), Near);
 				if (D > RadiusM) continue;
 				++InReach;
-				if (NearJunction[i]) { ++NumJunction; continue; }
+				// A race track's only side roads are the pit lane and accesses, often right at the
+				// start/finish line: there a junction ranks a station lower instead of leaving it out.
+				if (NearJunction[i] && !bRaceway) { ++NumJunction; continue; }
 				// 25 m or more inside the tile: the seam's road ends meet the next tile's there.
-				if (St.C.X < 25.0 || St.C.Y < 25.0 || St.C.X > B->TileSizeM - 25.0 || St.C.Y > B->TileSizeM - 25.0) { ++NumEdge; continue; }
+				// A race track often runs along a Seam at the start line: there only the stations
+				// right at a road end on the seam are left out, and the others rank lower.
+				const bool bNearEdge = St.C.X < 25.0 || St.C.Y < 25.0 || St.C.X > B->TileSizeM - 25.0 || St.C.Y > B->TileSizeM - 25.0;
+				const bool bAtSeamEnd = (Ribbon.bStartOnBoundary && St.S - Ribbon.St[0].S < RacewaySeamEndM)
+					|| (Ribbon.bEndOnBoundary && Ribbon.St.Last().S - St.S < RacewaySeamEndM);
+				if (bNearEdge && (!bRaceway || bAtSeamEnd)) { ++NumEdge; continue; }
 				// A straight piece: under 15 degrees of turn over 12 m each way (the car faces the road
 				// within a few degrees wherever it stands on it).
 				const FVector2d Back = Ribbon.St[StationAt(Ribbon, St.S - 12.0)].T, Fore = Ribbon.St[StationAt(Ribbon, St.S + 12.0)].T;
-				if (FVector2d::DotProduct(Back, Fore) < FMath::Cos(FMath::DegreesToRadians(15.0))) { ++NumCurve; continue; }
+				// A short oval's straights bend: a track allows more turn than a street.
+				if (FVector2d::DotProduct(Back, Fore) < FMath::Cos(FMath::DegreesToRadians(bRaceway ? RacewayCurveDeg : 15.0))) { ++NumCurve; continue; }
 				for (const int32 Way : { 1, -1 })
 				{
-					if (St.Travel != 0 && St.Travel != Way) continue;
+					// On a race track the curated racing direction rules; the map's one-way tag may disagree.
+					if (bRaceway && bPreferred)
+					{
+						if (FVector2d::DotProduct(St.T * static_cast<double>(Way), Wanted) < 0.0) continue;
+					}
+					else if (St.Travel != 0 && St.Travel != Way) continue;
 					// The road ahead of the nose is straight too: under 10 degrees of turn over the next
 					// 20 m (the drawn road curving away from the car's heading).
-					if (FVector2d::DotProduct(St.T, Ribbon.St[StationAt(Ribbon, St.S + 20.0 * Way)].T) < FMath::Cos(FMath::DegreesToRadians(10.0))) { ++NumCurveAhead; continue; }
+					if (FVector2d::DotProduct(St.T, Ribbon.St[StationAt(Ribbon, St.S + 20.0 * Way)].T) < FMath::Cos(FMath::DegreesToRadians(bRaceway ? RacewayCurveAheadDeg : 10.0))) { ++NumCurveAhead; continue; }
 					bool bEnd = false;
 					const double Room = FMath::Abs(OsdsTrafficModel::NextDecisionS(Ribbon, Way, St.S, -1e9, bEnd) - St.S);
 					if (Room < 25.0) { ++NumRoom; continue; }
@@ -424,7 +441,12 @@ TArray<FOsdsStartPose> OsdsStartPick::Candidates(const TArray<FOsdsStartTile>& T
 					Pose.AheadM = AheadM(Tiles, t, r, St.S, Way, WantedAheadM);
 					// Nearest first among the starts with a road ahead; a short road (a dead end in
 					// reach) only when there is no other; the requested heading where the road allows.
-					Pose.Score = D + (Pose.AheadM < WantedAheadM ? 10000.0 + 10.0 * (WantedAheadM - Pose.AheadM) : 0.0)
+					// A race track is a loop: the road built so far ahead says nothing (only the tiles round
+					// the start are loaded), so only a short dead-end spur counts against a station.
+					const double NeededAheadM = bRaceway ? RacewayDeadEndM : WantedAheadM;
+					Pose.Score = D + (Pose.AheadM < NeededAheadM ? 10000.0 + 10.0 * (NeededAheadM - Pose.AheadM) : 0.0)
+						+ (bRaceway && NearJunction[i] ? RacewayJunctionPenaltyM : 0.0)
+						+ (bRaceway && bNearEdge ? RacewayEdgePenaltyM : 0.0)
 						+ (bPreferred && FVector2d::DotProduct(Dir, Wanted) < 0.0 ? 2000.0 : 0.0);
 					Out.Add(Pose);
 				}

@@ -59,7 +59,7 @@
     "surface:stucco_textured": {"layer": "Building", "grain": 0.6, "library": "ambientcg:Plaster003"},
     "surface:stucco_sand_finish": {"layer": "Building", "grain": 0.5},
     "surface:concrete_painted": {"layer": "Building", "grain": 0.35},
-    "surface:brick_common": {"layer": "Building", "grain": 0.8, "library": "ambientcg:Bricks076"},
+    "surface:brick_common": {"layer": "Building", "grain": 0.8, "library": "ambientcg:Bricks077"},
     "surface:vinyl_siding": {"layer": "Building", "grain": 0.2, "lap_m": 0.1},
     "surface:glass_curtain": {"layer": "Building", "grain": 0.0}
   }
