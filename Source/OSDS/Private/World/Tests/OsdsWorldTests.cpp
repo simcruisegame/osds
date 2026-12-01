@@ -430,9 +430,12 @@ bool FOsdsAcrossRoadTest::RunTest(const FString& Parameters)
 		const double CentreY = Side * 0.5 * 100.0;
 		double Lo = 1e9, Hi = -1e9, Worst = 0.0;
 		double SideAtZero = 0.0, SideAtOne = 0.0, HalfW = 0.0;
-		int32 Carriageway = 0;
+		int32 Carriageway = 0, Unset = 0;
 		for (int32 i = 0; i < A.Positions.Num(); ++i)
 		{
+			// UV0.x (#129) is how far a carriageway vertex lies inside its nearer edge: every one of
+			// those, not only the ones that carry the attribute, must carry it.
+			if (A.UV0[i].X < -0.01 && A.UV0[i].X > -10.0 && A.UV2[i].Y <= 0.0) ++Unset;
 			if (A.UV2[i].Y <= 0.0) continue; // not a carriageway vertex (skirts, shoulders, kerbs)
 			++Carriageway;
 			const double Across = A.UV2[i].X;
@@ -448,10 +451,11 @@ bool FOsdsAcrossRoadTest::RunTest(const FString& Parameters)
 		}
 		AddInfo(FString::Printf(TEXT("%s: %d carriageway vertices, across %.3f..%.3f, worst disagreement %.3f m"), Case.Class, Carriageway, Lo, Hi, Worst));
 		TestTrue(TEXT("the road has carriageway vertices"), Carriageway >= 10);
+		TestEqual(TEXT("no carriageway vertex lacks the coordinate"), Unset, 0);
 		TestTrue(TEXT("the coordinate starts at 0"), FMath::IsNearlyEqual(Lo, 0.0, 1e-4));
 		TestTrue(TEXT("and ends at 1"), FMath::IsNearlyEqual(Hi, 1.0, 1e-4));
 		TestTrue(TEXT("0 and 1 are on opposite edges"), SideAtZero * SideAtOne < 0.0);
-		TestTrue(FString::Printf(TEXT("the half width (%.2f m) is the road's own"), HalfW), HalfW > 1.0 && HalfW < Case.WidthM);
+		TestTrue(FString::Printf(TEXT("the half width (%.2f m) is the road's own"), HalfW), FMath::Abs(HalfW - Case.WidthM * 0.5) < 0.5);
 		TestTrue(FString::Printf(TEXT("across-road metres match positions (%.3f m)"), Worst), Worst < 0.05);
 	}
 	return true;

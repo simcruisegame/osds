@@ -1627,7 +1627,7 @@ namespace OsdsWorldMaterials
 		TVertexInstanceAttributesRef<FVector3f> Normals = Attributes.GetVertexInstanceNormals();
 		TVertexInstanceAttributesRef<FVector4f> Colors = Attributes.GetVertexInstanceColors();
 		TVertexInstanceAttributesRef<FVector2f> UVs = Attributes.GetVertexInstanceUVs();
-		UVs.SetNumChannels(2);
+		UVs.SetNumChannels(3);
 		TPolygonGroupAttributesRef<FName> SlotNames = Attributes.GetPolygonGroupMaterialSlotNames();
 		UStaticMesh* Mesh = NewObject<UStaticMesh>(GetTransientPackage(), MakeUniqueObjectName(GetTransientPackage(), UStaticMesh::StaticClass(), Name), RF_Transient);
 		TArray<FVertexInstanceID> Instances;
@@ -1649,6 +1649,7 @@ namespace OsdsWorldMaterials
 				Colors[Instance] = FVector4f(C.R, C.G, C.B, C.A);
 				UVs.Set(Instance, 0, FVector2f(Part.UV0.IsValidIndex(V) ? Part.UV0[V] : FVector2D::ZeroVector));
 				UVs.Set(Instance, 1, FVector2f(Part.UV1.IsValidIndex(V) ? Part.UV1[V] : FVector2D::ZeroVector));
+				UVs.Set(Instance, 2, FVector2f(Part.UV2.IsValidIndex(V) ? Part.UV2[V] : FVector2D(FOsdsMeshData::AcrossOffRoad, 0.0)));
 				Instances[V] = Instance;
 			}
 			for (int32 I = 0; I + 2 < Part.Indices.Num(); I += 3)
