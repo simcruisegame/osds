@@ -28,7 +28,7 @@ Thanks for looking. Everyone taking part follows the [Code of Conduct](CODE_OF_C
 
 - C++ follows Unreal's conventions (UObject reflection, `F`/`U`/`A` prefixes, tabs) and the existing files' habit of explaining the real-world reason for a number in a comment next to it.
 - The helper is plain modern JavaScript (`.mjs`), one space of indentation, no build step beyond Bun's compiler. Dependencies are pinned in `bun.lock`; adding one needs its licence text in `licenses/`.
-- Python under `lab/` and `authoring/` is tooling, standard library first. The game must build and run without any of it.
+- Python under `lab/` and `authoring/` is tooling, standard library first. The game must build and run without any of it; `scripts/check.ps1` needs Python 3 for its Material knowledge check.
 - Prefer measured values with their source over tuned constants. When a constant is an estimate, say so in a comment, as the car files' `sources` do.
 
 ## Running the tests

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "Surface rules for the place knowledge graph: facts about a road, a land patch or a wall become surface:* facts, and each surface names a material and its parameters. Same engine as data/knowledge/place-graph.json (weakest 'if' fact, noisy OR, negative weights suppress). Measured facts (measured:*) come from the unbaked aerial photograph, lidar and licensed photographs; they outweigh rules.",
+  "about": "Superseded for material values by data/knowledge/materials.json (Material knowledge), which wins: the colours here are prototype estimates (concrete copied from it). Surface rules for the place knowledge graph: facts about a road, a land patch or a wall become surface:* facts, and each surface names a material and its parameters. Same engine as data/knowledge/place-graph.json (weakest 'if' fact, noisy OR, negative weights suppress). Measured facts (measured:*) come from the unbaked aerial photograph, lidar and licensed photographs; they outweigh rules.",
   "season_facts": "season:* comes from the month and the climate (USDA turf dormancy windows).",
   "rules": [
     {"if": ["land:grass", "climate:tropical"], "then": {"surface:turf_st_augustine": 0.85}, "why": "South Florida lawns and parks are mostly St. Augustine grass (UF/IFAS)."},
@@ -51,10 +51,10 @@
     "surface:asphalt_mid": {"layer": "Asphalt", "albedo_srgb": [70, 70, 70], "wear": 0.35, "patches": 0.1},
     "surface:asphalt_aged": {"layer": "Asphalt", "albedo_srgb": [98, 96, 92], "wear": 0.6, "patches": 0.25, "crack_seal": 0.35},
     "surface:asphalt_patched": {"layer": "Asphalt", "albedo_srgb": [90, 88, 85], "wear": 0.6, "patches": 0.6, "crack_seal": 0.5},
-    "surface:concrete_slabs": {"layer": "Concrete", "albedo_srgb": [170, 166, 158], "joint_spacing_m": 4.5},
+    "surface:concrete_slabs": {"layer": "Concrete", "albedo_srgb": [142, 139, 134], "joint_spacing_m": 4.5},
     "surface:chip_seal": {"layer": "Asphalt", "albedo_srgb": [110, 104, 96], "wear": 0.3, "aggregate_mm": 10},
     "surface:pavers_coral": {"layer": "Concrete", "albedo_srgb": [200, 186, 160], "joint_spacing_m": 0.3},
-    "surface:concrete_sidewalk": {"layer": "Concrete", "albedo_srgb": [175, 172, 165], "joint_spacing_m": 1.5},
+    "surface:concrete_sidewalk": {"layer": "Concrete", "albedo_srgb": [157, 154, 148], "joint_spacing_m": 1.5},
     "surface:stucco_smooth": {"layer": "Building", "grain": 0.25, "library": "ambientcg:Plaster001"},
     "surface:stucco_textured": {"layer": "Building", "grain": 0.6, "library": "ambientcg:Plaster003"},
     "surface:stucco_sand_finish": {"layer": "Building", "grain": 0.5},

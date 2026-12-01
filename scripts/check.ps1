@@ -9,6 +9,7 @@
   error the game itself logged (an ensure, a fatal error, or an Error line from a
   OSDS log category), so a check cannot pass after an abandoned function.
   The benches' calibration bands live in the tests themselves.
+  Before the build it also runs the script helper tests and the Material knowledge validator (Python 3).
 
 .PARAMETER Filter
   Test path prefix (default OSDS; for example OSDS.Vehicle or OSDS.Audio).
@@ -105,6 +106,12 @@ function Set-CheckImpact($Impact) {
 # The self-tests of the script helpers (no Unreal needed).
 & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Test-Helpers.ps1') | Out-Host
 if ($LASTEXITCODE -ne 0) { Write-Host 'SCRIPT HELPER TESTS FAILED'; Write-CheckTime 'helper-tests'; exit 1 }
+
+# Material knowledge (data\knowledge\materials.json): the validator and its own tests, no network.
+foreach ($Script in 'test_check_materials.py', 'check-materials.py') {
+    & python (Join-Path $Root "lab\surface-graph\$Script") | Out-Host
+    if ($LASTEXITCODE -ne 0) { Write-Host 'MATERIAL KNOWLEDGE CHECK FAILED'; Write-CheckTime 'materials'; exit 1 }
+}
 
 # Every script under scripts\ must parse: a broken parameter list stops a review lane that runs it.
 $ParseErrors = 0
