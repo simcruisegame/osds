@@ -190,20 +190,20 @@ public:
 	 * of Ocean Drive, but phones hold the sky with HDR tone mapping and ours turned it milky
 	 * white; +0.2 with stronger highlight compression (DefaultEngine.ini LocalExposure) keeps
 	 * the street bright and the sky the deep blue of the reference frame (Panoramax 4b6d216b).
-	 * +0.4 since 2026-12-01 (a camera setting, +0.2 EV): over the 17 scored realism poses the
-	 * game's mean luma was about 16 of 255 below the photographs'.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Exposure")
-	float ExposureCompensation = 0.4f;
+	float ExposureCompensation = 0.2f;
 
 	/**
 	 * Daylight only (reference EV100 above 11, fading in from 8, so night is untouched): a third
 	 * of a stop darker. Against the Lummus Park photograph at its hour the frame was 13 % too
 	 * bright on average with the shadows lifted (luma mean 127 vs 115, p10 66 vs 40, p99 210 vs
 	 * 200); at -0.3 it reads mean 113, p99 200 (the owner found the game too bright, 2026-11-12).
+	 * -0.1 since 2026-12-01 (+0.2 EV): over the 17 scored realism poses the game's mean luma was
+	 * about 16 of 255 below the photographs' (Lummus alone had set -0.3).
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Exposure")
-	float DaylightCompensation = -0.3f;
+	float DaylightCompensation = -0.1f;
 
 	/** Colour saturation of the camera rendering in daylight (1 = neutral); night desaturation multiplies it. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Exposure")

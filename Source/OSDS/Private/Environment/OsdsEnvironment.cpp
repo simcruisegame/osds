@@ -442,7 +442,7 @@ static TAutoConsoleVariable<float> CVarMotionBlurScale(
 // (-OsdsDriveAB) and a later brightness setting (#68) has a hook.
 static TAutoConsoleVariable<float> CVarShadowContrast(
 	TEXT("osds.Look.ShadowContrast"), 0.55f,
-	TEXT("Local exposure shadow contrast under a clear sky, 0.2 to 1 (lower lifts shadows). Read at the next sky update."), ECVF_Default);
+	TEXT("Local exposure shadow contrast in clear daylight, 0.2 to 1 (lower lifts shadows). Read at the next sky update."), ECVF_Default);
 
 void AOsdsEnvironment::ApplyExposure()
 {
@@ -497,7 +497,9 @@ void AOsdsEnvironment::ApplyExposure()
 	// toward neutral as the cloud closes (lighting review 2026-11-17).
 	const float Overcast = FMath::SmoothStep(0.5f, 1.0f, Weather.CloudCover);
 	S.bOverride_LocalExposureShadowContrastScale = true;
-	S.LocalExposureShadowContrastScale = FMath::Lerp(FMath::Clamp(CVarShadowContrast.GetValueOnGameThread(), 0.2f, 1.0f), 0.95f, Overcast);
+	// The stronger lift is a daylight change: night keeps 0.7.
+	const float ClearShadows = FMath::Lerp(0.7f, FMath::Clamp(CVarShadowContrast.GetValueOnGameThread(), 0.2f, 1.0f), Day);
+	S.LocalExposureShadowContrastScale = FMath::Lerp(ClearShadows, 0.95f, Overcast);
 	S.bOverride_LocalExposureHighlightContrastScale = true;
 	S.LocalExposureHighlightContrastScale = FMath::Lerp(0.55f, 0.9f, Overcast);
 
