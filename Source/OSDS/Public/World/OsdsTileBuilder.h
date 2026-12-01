@@ -287,6 +287,15 @@ namespace OsdsTileBuilder
 	/** A static mesh's render data from mesh buffers (any thread; one section per part, 2 UV sets, colours). */
 	OSDS_API TUniquePtr<FStaticMeshRenderData> MakeRenderData(const TArray<const FOsdsMeshData*>& Parts);
 
+	/**
+	 * Lumen mesh cards for a mesh built at runtime (any thread, before it is drawn): the editor's
+	 * build makes them, a runtime build does not, and without them hardware Lumen shades every ray
+	 * that hits the mesh black (#164). Side cards are cut into SideSlabs slices each and the top
+	 * into TopSplit x TopSplit, so a card also sees faces behind the mesh's outer ones.
+	 * Lumen takes 32 cards a mesh: 4 * SideSlabs + TopSplit * TopSplit (+ 1 underside) at most.
+	 */
+	OSDS_API void AddLumenCards(FStaticMeshRenderData& Data, int32 SideSlabs = 1, int32 TopSplit = 1, bool bUnderside = true);
+
 	/** Ear-clip a simple polygon (any winding); false if it could not be clipped. */
 	OSDS_API bool Triangulate(const TArray<FVector2d>& Ring, TArray<int32>& OutIndices);
 

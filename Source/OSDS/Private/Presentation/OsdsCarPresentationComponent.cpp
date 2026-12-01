@@ -636,7 +636,6 @@ void UOsdsCarPresentationComponent::SetParked(float GlassNearCm, float GlassFarC
 	for (UStaticMeshComponent* Part : Existing)
 	{
 		Part->SetCullDistance(DrawDistanceCm);
-		Part->bAffectDynamicIndirectLighting = false;
 		Part->bAffectDistanceFieldLighting = false;
 		const FOsdsBuiltPart* Glass = nullptr;
 		for (const FOsdsBuiltPart* P : AllParts)
@@ -661,7 +660,6 @@ void UOsdsCarPresentationComponent::SetParked(float GlassNearCm, float GlassFarC
 			Far->SetCastShadow(false);
 			Far->MinDrawDistance = GlassNearCm;
 			Far->SetCullDistance(GlassFarCm);
-			Far->bAffectDynamicIndirectLighting = false;
 			Far->bAffectDistanceFieldLighting = false;
 			Far->RegisterComponent();
 			Parts.Add(Far);

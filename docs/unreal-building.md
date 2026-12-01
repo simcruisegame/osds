@@ -424,6 +424,8 @@ Frame time on the drive: `-OsdsDrivePerf=medium,high,ultra` (with `-OsdsDriveCap
 
 For a development A/B drive, pass the full quoted value after the preset, for example `-ExtraArgs '-OsdsPerfCmds="r.Lumen.Visualize 5"'` in `scripts/preflight.ps1`. The startup log records each requested and effective CVar value and priority. The review recorder pins dynamic resolution after startup by default. Add `-OsdsPlayerRes` alongside the override when deliberately testing dynamic resolution. Verify the diagnostic in the captured frames.
 
+Lumen surface cache (#164): runtime-built meshes get Lumen mesh cards from their bounds (`OsdsTileBuilder::AddLumenCards`); without them hardware Lumen (High, Ultra) shades ray hits black. `-dpcvars=osds.Lumen.TileCardSlabs=0` starts a game without the tile cards, for a before/after. `r.Lumen.Visualize 5` shows coverage (pink missing, yellow culled). `ProceduralMeshComponent` meshes (bridge decks, guard rails, regional terrain, signals) cannot carry cards.
+
 Signs cost (2026-11-12, this laptop, Ultra 1920x1080, Ocean Drive start, 159 signs on the 9 tiles): with signs 36.2-37.7 fps in the driver's seat and 45.2-48.0 in the chase view over four runs; with `-DPCVars=osds.World.Signs=0` 37.6-37.9 and 43.0-48.1 over two. GPU time is the same (24.8-25.7 ms); the difference is under 1 fps, inside the run-to-run spread. Set cvars that tiles read at install with `-DPCVars=`, not `-ExecCmds` (which runs after the first tiles are in).
 
 Night captures: the same command with `-OsdsUtc=2026-11-12T01:30:00Z` (20:30 in Miami Beach).

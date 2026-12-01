@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Presentation/OsdsCarAssets.h"
+#include "World/OsdsTileBuilder.h"
 #include "Async/Async.h"
 
 #include "Engine/StaticMesh.h"
@@ -137,6 +138,9 @@ namespace OsdsCarAssetsPrivate
 		}
 #if WITH_EDITOR
 		FStaticMeshCompilingManager::Get().FinishCompilation({Mesh});
+#else
+		// The editor's build made mesh cards; the fast build outside it did not (#164).
+		OsdsTileBuilder::AddLumenCards(*Mesh->GetRenderData());
 #endif
 		return Mesh;
 	}
