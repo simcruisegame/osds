@@ -49,6 +49,18 @@ A start drawn from the test-place list so every change is judged away from the H
 The summary of one Tile's character (what kind of place it is, how dense lights, signs and objects are, what its surfaces and sign style look like) that every world system follows.
 _Avoid_: place profile, tile style
 
+**Material knowledge**:
+The one table of real surfaces (asphalt, concrete, brick, glass, grass, soil...) with how light interacts with each (base colour, specular, roughness), how each changes when wet, aged, dusty or in season, and where its patina goes. Every number has a source or says "(estimate)". ADR 0008.
+_Avoid_: material library (that is the texture files), PBR table
+
+**Material layer**:
+The part of the world build that gives every road, wall, roof and patch of ground its material from Material knowledge and the place's data (map tags, building inventory, aerial photo, climate, season).
+_Avoid_: texture pass
+
+**Transition**:
+Where two materials meet: a band with a width, a shape and spill (dirt, gravel, grass over the edge), chosen by setting (city kerb, rural shoulder, gravel road...). Never a line. ADR 0008.
+_Avoid_: seam (a Seam is a Tile border), edge line
+
 **Surface knowledge**:
 The rules about how real surfaces age and weather (where puddles, oil, cracks, dirt, grime, moss, rust and wear appear) that the materials follow everywhere.
 _Avoid_: detail rules, weathering table
