@@ -462,7 +462,12 @@ bool OsdsPresentationProfiles::Load(const FString& CarId, FOsdsCarPresentationPr
 			(*Steering)->TryGetNumberField(TEXT("radius"), OutProfile.SteeringWheelRadiusM);
 		}
 		const TArray<TSharedPtr<FJsonValue>>* Parts = nullptr;
-		if ((*Steering)->TryGetArrayField(TEXT("parts"), Parts) && Parts)
+		if ((*Steering)->HasField(TEXT("parts")) && (!(*Steering)->TryGetArrayField(TEXT("parts"), Parts) || !Parts || Parts->Num() == 0))
+		{
+			OutError = Where + TEXT(".steering_wheel.parts: must be a list of {materials, box}");
+			return false;
+		}
+		if (Parts)
 		{
 			for (const TSharedPtr<FJsonValue>& Value : *Parts)
 			{

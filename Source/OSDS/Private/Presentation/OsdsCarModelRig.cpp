@@ -1446,6 +1446,7 @@ bool OsdsCarModelRig::Build(const FOsdsGltfModel& Model, const FOsdsCarPresentat
 		const double HalfW = FMath::Max(FMath::Abs(Hub[0].X), FMath::Abs(Hub[1].X)) + 0.2;
 		FRing Ring;
 		FString How;
+		bool bTakenByNode = false;
 		TArray<int32> BodyJobs;
 		for (int32 J = 0; J < Context.Jobs.Num(); ++J)
 		{
@@ -1496,6 +1497,7 @@ bool OsdsCarModelRig::Build(const FOsdsGltfModel& Model, const FOsdsCarPresentat
 						Context.Jobs[J].Dest[DestBody].Reset();
 					}
 					How = TEXT("by name");
+					bTakenByNode = !Profile.SteeringWheelNode.IsEmpty();
 				}
 			}
 			if (!Ring.bValid)
@@ -1625,7 +1627,7 @@ bool OsdsCarModelRig::Build(const FOsdsGltfModel& Model, const FOsdsCarPresentat
 					Context.Note(FString::Printf(TEXT("steering wheel: %d triangles of %s declared by the profile"), Taken.Num(), *FString::Join(Wanted.Materials, TEXT(", "))));
 				}
 			}
-			else if (Profile.SteeringWheelNode.IsEmpty() || How != TEXT("by name"))
+			else if (!bTakenByNode)
 			{
 				const FBox Near(Centre - FVector(R + 0.15), Centre + FVector(R + 0.15));
 				TArray<int32> Remaining;
@@ -2025,6 +2027,14 @@ bool OsdsCarModelRig::Build(const FOsdsGltfModel& Model, const FOsdsCarPresentat
 		else
 		{
 			Context.Note(TEXT("steering wheel: not found"));
+		}
+		// A declared wheel is that wheel or an error, never a guess.
+		const bool bNodeMissed = !Profile.SteeringWheelNode.IsEmpty() && !bTakenByNode;
+		if (bNodeMissed || (Profile.SteeringWheelParts.Num() > 0 && !Ring.bValid))
+		{
+			OutError = bNodeMissed ? FString::Printf(TEXT("steering wheel: the profile's node '%s' was not taken by name"), *Profile.SteeringWheelNode)
+				: FString(TEXT("steering wheel: the profile declares parts but no rim was found; give centre, axis and radius"));
+			return false;
 		}
 	}
 

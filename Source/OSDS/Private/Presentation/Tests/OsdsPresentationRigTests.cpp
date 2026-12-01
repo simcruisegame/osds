@@ -466,6 +466,8 @@ bool FOsdsPresentationRigWholeWheelTest::RunTest(const FString& Parameters)
 		FLoaded L;
 		if (!LoadAndRig(*this, CarId, L) || !TestTrue(CarId + TEXT(": has a steering wheel part"), L.Rigged.bHasSteeringWheel)) continue;
 		CheckSteeringWheel(*this, CarId, L); // turns true: hub on the axis, rim square to the column
+		TestTrue(CarId + TEXT(": declares its wheel in CarPresentation.json (steering_wheel.parts or node), not the disc guess"),
+			L.Profile.SteeringWheelParts.Num() > 0 || !L.Profile.SteeringWheelNode.IsEmpty());
 		const FTransform Wheel = L.Rigged.SteeringWheel.PartToVehicle;
 		auto RadiusOf = [](const FVector& P) { return FVector2D(P.Y, P.Z).Size(); };
 
@@ -518,6 +520,7 @@ bool FOsdsPresentationRigWholeWheelTest::RunTest(const FString& Parameters)
 					}
 					if (!bTurns && bInWheel) { ++StillInWheel; ++StillBy.FindOrAdd(Name); }
 					if (bTurns && bOutside) { ++TurningOutside; ++OutsideBy.FindOrAdd(Name); }
+					// The lowered Miata's model draws the maker's blue square in its material "blue".
 					if (bOnHub && Name == TEXT("blue")) ++BlueOnHub;
 				}
 			}
@@ -526,7 +529,12 @@ bool FOsdsPresentationRigWholeWheelTest::RunTest(const FString& Parameters)
 		for (const TPair<FString, int32>& Pair : OutsideBy) AddInfo(FString::Printf(TEXT("%s: turning outside the wheel: %s %d"), *CarId, *Pair.Key, Pair.Value));
 		TestEqual(CarId + TEXT(": no wheel triangles left on the body"), StillInWheel, 0);
 		TestEqual(CarId + TEXT(": nothing beyond the rim turns with the wheel"), TurningOutside, 0);
-		TestEqual(CarId + TEXT(": no blue square on the hub"), BlueOnHub, 0);
+		if (CarId == TEXT("nb2001_lowered"))
+		{
+			TestTrue(TEXT("the Miata model still has the material the blue square is drawn in"),
+				L.Model.Materials.ContainsByPredicate([](const FOsdsGltfMaterial& Material) { return Material.Name == TEXT("blue"); }));
+			TestEqual(CarId + TEXT(": no blue square on the hub"), BlueOnHub, 0);
+		}
 	}
 	TestTrue(TEXT("data/cars has Drivable cars to check"), Drivable >= 3);
 	return true;

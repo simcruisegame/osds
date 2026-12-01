@@ -274,7 +274,7 @@
     ],
     "radius": 0.185,
     "parts": [ { "materials": ["interior_second"], "box": [[0.0, -0.54, 0.59], [0.31, -0.17, 0.955]] } ],
-    "source": "Centre and column from the model (the rig's own ring search, which found the 0.162 m horn ring); radius 0.185 m: the NB's 370 mm wheel, measured on the model's rim (estimate)."
+    "source": "Centre and column from the model (the rig's own ring search, which found the 0.162 m horn ring); radius 0.185 m: the NB's 370 mm wheel, measured on the model's rim (estimate). parts: the wheel's one mesh island (rim, spokes, hub, column boss), box measured on the fitted model."
    },
    "addons": [
     {
