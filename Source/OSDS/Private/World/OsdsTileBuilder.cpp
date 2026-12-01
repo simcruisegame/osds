@@ -133,7 +133,7 @@ namespace
 	void PadEdgeUVs(FOsdsMeshData& Mesh, int32 Count, double FarM)
 	{
 		while (Mesh.UV0.Num() < Count) { Mesh.UV0.Add(FVector2D(FarM, 0.0)); Mesh.UV1.Add(FVector2D::ZeroVector); }
-		while (Mesh.UV2.Num() < Count) Mesh.UV2.Add(FVector2D(0.5, 0.0));
+		while (Mesh.UV2.Num() < Count) Mesh.UV2.Add(FVector2D(FOsdsMeshData::AcrossOffRoad, 0.0));
 	}
 	/** A carriageway vertex's across-road coordinate (#159); see FOsdsMeshData::UV2. */
 	void SetAcrossUV(FOsdsMeshData& Mesh, int32 Vertex, double FarM, int32 Column, double HalfW)
@@ -485,7 +485,7 @@ TUniquePtr<FStaticMeshRenderData> OsdsTileBuilder::MakeRenderData(const TArray<c
 			Vertex.TangentY = FVector3f(FVector::CrossProduct(N, T));
 			Vertex.UVs[0] = bUVs ? FVector2f(Part.UV0[V]) : FVector2f::ZeroVector;
 			Vertex.UVs[1] = bUVs ? FVector2f(Part.UV1[V]) : FVector2f::ZeroVector;
-			Vertex.UVs[2] = bAcross ? FVector2f(Part.UV2[V]) : FVector2f(0.5f, 0.f);
+			Vertex.UVs[2] = bAcross ? FVector2f(Part.UV2[V]) : FVector2f(static_cast<float>(FOsdsMeshData::AcrossOffRoad), 0.f);
 			Vertex.Color = Part.Colors.IsValidIndex(V) ? Part.Colors[V].ToFColor(false) : FColor::White;
 			Vertices.Add(Vertex);
 			Box += Part.Positions[V];
