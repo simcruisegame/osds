@@ -406,6 +406,57 @@ bool FOsdsBrokenEdgeSeamTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsAcrossRoadTest, "OSDS.World.AcrossRoad", OsdsWorldTest::Flags)
+bool FOsdsAcrossRoadTest::RunTest(const FString& Parameters)
+{
+	// The across-road coordinate (#159): every carriageway vertex of a Ribbon carries UV2 = (0..1 from one
+	// edge to the other, half width in metres) so a shader can place wheel paths and edge wear exactly.
+	const double Side = OsdsWorldTest::MiamiTileSizeM();
+	struct FCase { const TCHAR* Class; double WidthM; };
+	for (const FCase& Case : { FCase{ TEXT("minor"), 8.0 }, FCase{ TEXT("motorway"), 14.0 } })
+	{
+		FOsdsTileData Data;
+		Data.Id = FIntPoint(100, 100);
+		Data.Grid = 4;
+		Data.Heights.Init(1.f, 25);
+		FOsdsRoadRow Row;
+		Row.Class = Case.Class;
+		Row.WidthM = Case.WidthM;
+		Row.Points = { FVector2d(0.2, 0.5), FVector2d(0.8, 0.5) };
+		Data.Roads.Add(Row);
+		const TSharedRef<FOsdsTileBuild> Build = OsdsTileBuilder::Build(Data, Side);
+		const FOsdsMeshData& A = Build->Layer(EOsdsTileLayer::Asphalt);
+		if (!TestTrue(TEXT("the asphalt has the across-road channel for every vertex"), A.Positions.Num() > 0 && A.UV2.Num() == A.Positions.Num())) return false;
+		const double CentreY = Side * 0.5 * 100.0;
+		double Lo = 1e9, Hi = -1e9, Worst = 0.0;
+		double SideAtZero = 0.0, SideAtOne = 0.0, HalfW = 0.0;
+		int32 Carriageway = 0;
+		for (int32 i = 0; i < A.Positions.Num(); ++i)
+		{
+			if (A.UV2[i].Y <= 0.0) continue; // not a carriageway vertex (skirts, shoulders, kerbs)
+			++Carriageway;
+			const double Across = A.UV2[i].X;
+			Lo = FMath::Min(Lo, Across);
+			Hi = FMath::Max(Hi, Across);
+			// Metres from the centreline by position and by the attribute agree.
+			const double ByPosition = (A.Positions[i].Y - CentreY) * 0.01;
+			const double ByAttribute = FMath::Abs(Across * 2.0 - 1.0) * A.UV2[i].Y;
+			Worst = FMath::Max(Worst, FMath::Abs(FMath::Abs(ByPosition) - ByAttribute));
+			HalfW = FMath::Max(HalfW, static_cast<double>(A.UV2[i].Y));
+			if (Across < 0.01) SideAtZero = FMath::Sign(ByPosition);
+			if (Across > 0.99) SideAtOne = FMath::Sign(ByPosition);
+		}
+		AddInfo(FString::Printf(TEXT("%s: %d carriageway vertices, across %.3f..%.3f, worst disagreement %.3f m"), Case.Class, Carriageway, Lo, Hi, Worst));
+		TestTrue(TEXT("the road has carriageway vertices"), Carriageway >= 10);
+		TestTrue(TEXT("the coordinate starts at 0"), FMath::IsNearlyEqual(Lo, 0.0, 1e-4));
+		TestTrue(TEXT("and ends at 1"), FMath::IsNearlyEqual(Hi, 1.0, 1e-4));
+		TestTrue(TEXT("0 and 1 are on opposite edges"), SideAtZero * SideAtOne < 0.0);
+		TestTrue(FString::Printf(TEXT("the half width (%.2f m) is the road's own"), HalfW), HalfW > 1.0 && HalfW < Case.WidthM);
+		TestTrue(FString::Printf(TEXT("across-road metres match positions (%.3f m)"), Worst), Worst < 0.05);
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsSeamContinuityTest, "OSDS.World.SeamContinuity", OsdsWorldTest::Flags)
 bool FOsdsSeamContinuityTest::RunTest(const FString& Parameters)
 {
