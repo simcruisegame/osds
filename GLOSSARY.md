@@ -69,7 +69,7 @@ A real oval or road course the player can pick, built from map data and publishe
 ## Cars and driving
 
 **Drivable car**:
-A car the player can pick and drive. In 3.0 there are exactly five: Miata, Corvette, Mini, Porsche, Audi.
+A car the player can pick and drive. In 3.0 there are exactly four: Miata, Corvette, Mini, Porsche (ADR 0007; the Audi waits).
 _Avoid_: car (when it matters which kind)
 
 **Traffic car**:
