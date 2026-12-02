@@ -1,0 +1,30 @@
+{
+ "about": "The licence register: every shipped asset belongs to one source here, and scripts/check-asset-licenses.py (fast tier) fails on a tracked asset no source covers, on a source without a licence or a credit, and on anything local-only that git tracks. Add the source first, then the files. 'paths' are repo-relative prefixes (a trailing slash is a folder).",
+ "asset_roots": ["Content", "data/art", "data/fonts", "data/brand", "data/climate", "data/sound"],
+ "sources": [
+  {"id": "carla", "name": "CARLA simulator content (CARLA Team, CVC)", "licence": "CC-BY-4.0", "url": "https://bitbucket.org/carla-simulator/carla-content",
+   "paths": ["Content/Carla/"], "tracked": false, "credit_file": "licenses/CARLA.txt", "credit_mentions": ["CARLA"],
+   "rules": "Fetched at build by scripts/fetch-carla.ps1, never committed. No logos or adverts, nothing made from another maker's textures: data/carla/skip.json."},
+  {"id": "polyhaven", "name": "Poly Haven", "licence": "CC0-1.0", "url": "https://polyhaven.com/license",
+   "paths": ["data/art/cc0/polyhaven/", "data/art/ground/grass-detail.jpg", "data/art/ground/asphalt.jpg", "data/art/ground/mineral-ground.png", "data/art/trees/tree-bark.jpg"],
+   "forbid_tracked": ["data/art/cc0/"], "credit_file": "Credits.txt", "credit_mentions": ["Poly Haven"], "manifest": "data/assets/cc0-manifest.json",
+   "rules": "data/art/cc0/ is fetched by scripts/fetch-cc0.ps1 and git-ignored; the older committed ground and bark images are resized adaptations."},
+  {"id": "ambientcg", "name": "ambientCG", "licence": "CC0-1.0", "url": "https://docs.ambientcg.com/license/",
+   "paths": ["data/art/cc0/ambientcg/"], "tracked": false, "credit_file": "Credits.txt", "credit_mentions": ["ambientCG"], "manifest": "data/assets/cc0-manifest.json",
+   "rules": "Fetched by scripts/fetch-cc0.ps1, git-ignored."},
+  {"id": "megascans", "name": "Quixel Megascans via Fab", "licence": "Fab-Standard (local only)", "url": "https://www.fab.com/eula",
+   "paths": ["Content/ThirdParty/Megascans/"], "tracked": false, "local_only": true, "credit_file": "Credits.txt", "credit_mentions": [],
+   "rules": "Never in the public repo or a public build: git-ignored, never cooked (scripts/Use-LocalMegascans.ps1)."},
+  {"id": "street-tree-mesh", "name": "Innerscene street oak and adapted Poly Haven tree sprays", "licence": "CC0-1.0", "url": "https://www.innerscene.com/tools/library/3d-parts/oak-street-tree-detailed-leaves-a273fef9",
+   "paths": ["data/art/trees/"], "tracked": true, "credit_file": "licenses/Road Atlas.txt", "credit_mentions": ["Innerscene"], "rules": "Details in licenses/Road Atlas.txt."},
+  {"id": "traffic-models", "name": "Sketchfab traffic and player cars", "licence": "CC-BY-4.0 (per model in manifest.json)", "url": "https://sketchfab.com",
+   "paths": ["data/art/traffic/"], "tracked": true, "credit_file": "licenses/Traffic models.txt", "credit_mentions": [], "rules": "Per-model author and licence in data/art/traffic/manifest.json."},
+  {"id": "osds-own", "name": "OSDS contributors", "licence": "MIT", "url": "https://github.com/simcruisegame/osds",
+   "paths": ["Content/.gitkeep", "Content/Vehicle/", "Content/Vehicles/", "Content/World/", "Content/Collections/", "data/art/detail-kit/", "data/brand/", "data/sound/reference/"], "tracked": true,
+   "credit_file": "licenses/OSDS code.txt", "credit_mentions": [], "rules": "Authored in this project; the engine-order data under data/sound/reference is measured from the recordings in licenses/Engine sound recordings.txt."},
+  {"id": "overpass", "name": "Overpass font", "licence": "OFL-1.1", "url": "https://github.com/RedHatOfficial/Overpass",
+   "paths": ["data/fonts/overpass/"], "tracked": true, "credit_file": "licenses/Overpass font (OFL-1.1).txt", "credit_mentions": [], "rules": ""},
+  {"id": "koppen", "name": "Koppen-Geiger climate classes", "licence": "CC-BY-4.0", "url": "https://doi.org/10.6084/m9.figshare.21789074",
+   "paths": ["data/climate/"], "tracked": true, "credit_file": "licenses/Koppen-Geiger (CC BY 4.0).txt", "credit_mentions": ["Geiger"], "rules": ""}
+ ]
+}

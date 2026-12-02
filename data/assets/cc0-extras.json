@@ -1,0 +1,279 @@
+{
+ "about": "High-value CC0 extras for scripts/fetch-cc0.ps1, beyond what data/knowledge/texture-manifest.json names: asphalt variants, concrete, brick, plaster, gravel, soil, grass, bark, rust, moss and stains. An id that does not exist at its source fails the fetch.",
+ "polyhaven": [
+  {
+   "id": "asphalt_06",
+   "for": "asphalt variant"
+  },
+  {
+   "id": "asphalt_07",
+   "for": "asphalt variant"
+  },
+  {
+   "id": "bark_platanus",
+   "for": "bark"
+  },
+  {
+   "id": "brick_wall_003",
+   "for": "brick"
+  },
+  {
+   "id": "brick_wall_005",
+   "for": "brick"
+  },
+  {
+   "id": "brown_mud_leaves_01",
+   "for": "leaf litter on mud"
+  },
+  {
+   "id": "concrete_moss",
+   "for": "mossy concrete"
+  },
+  {
+   "id": "concrete_pavement_02",
+   "for": "sidewalk"
+  },
+  {
+   "id": "cracked_concrete",
+   "for": "cracked concrete"
+  },
+  {
+   "id": "dirty_concrete",
+   "for": "stained concrete"
+  },
+  {
+   "id": "farm_soil",
+   "for": "soil"
+  },
+  {
+   "id": "gravel_floor",
+   "for": "gravel"
+  },
+  {
+   "id": "gravel_road",
+   "for": "gravel"
+  },
+  {
+   "id": "leafy_grass",
+   "for": "grass"
+  },
+  {
+   "id": "mossy_brick",
+   "for": "moss on brick"
+  },
+  {
+   "id": "park_dirt",
+   "for": "soil"
+  },
+  {
+   "id": "pavement_02",
+   "for": "pavement"
+  },
+  {
+   "id": "pine_bark",
+   "for": "bark"
+  },
+  {
+   "id": "road_damaged",
+   "for": "damaged road"
+  },
+  {
+   "id": "rust_coarse_01",
+   "for": "rust"
+  },
+  {
+   "id": "rusty_metal_02",
+   "for": "rust"
+  },
+  {
+   "id": "tree_bark_03",
+   "for": "bark"
+  },
+  {
+   "id": "white_plaster_02",
+   "for": "plaster"
+  },
+  {
+   "id": "worn_asphalt",
+   "for": "worn asphalt"
+  },
+  {
+   "id": "worn_cracked_plaster",
+   "for": "cracked plaster"
+  }
+ ],
+ "ambientcg": [
+  {
+   "id": "Asphalt019",
+   "for": "asphalt"
+  },
+  {
+   "id": "Asphalt030",
+   "for": "asphalt"
+  },
+  {
+   "id": "Asphalt031",
+   "for": "asphalt"
+  },
+  {
+   "id": "Asphalt033",
+   "for": "asphalt"
+  },
+  {
+   "id": "Bark003",
+   "for": "bark"
+  },
+  {
+   "id": "Bark007",
+   "for": "bark"
+  },
+  {
+   "id": "Bark012",
+   "for": "bark"
+  },
+  {
+   "id": "Bricks075A",
+   "for": "brick"
+  },
+  {
+   "id": "Bricks097",
+   "for": "brick"
+  },
+  {
+   "id": "Bricks101",
+   "for": "brick"
+  },
+  {
+   "id": "Concrete031",
+   "for": "concrete"
+  },
+  {
+   "id": "Concrete034",
+   "for": "concrete"
+  },
+  {
+   "id": "Concrete036",
+   "for": "concrete"
+  },
+  {
+   "id": "Concrete042C",
+   "for": "stained concrete"
+  },
+  {
+   "id": "Concrete047A",
+   "for": "concrete"
+  },
+  {
+   "id": "Facade001",
+   "for": "curtain-wall glass facade"
+  },
+  {
+   "id": "Facade006",
+   "for": "glass and metal facade"
+  },
+  {
+   "id": "Grass003",
+   "for": "grass"
+  },
+  {
+   "id": "Grass007",
+   "for": "grass"
+  },
+  {
+   "id": "Grass008",
+   "for": "grass"
+  },
+  {
+   "id": "Gravel023",
+   "for": "gravel"
+  },
+  {
+   "id": "Gravel041",
+   "for": "gravel"
+  },
+  {
+   "id": "Ground054",
+   "for": "sandy soil"
+  },
+  {
+   "id": "Ground068",
+   "for": "soil"
+  },
+  {
+   "id": "Ground080",
+   "for": "soil"
+  },
+  {
+   "id": "Ground108",
+   "for": "gravel"
+  },
+  {
+   "id": "Metal041B",
+   "for": "metal"
+  },
+  {
+   "id": "Metal049A",
+   "for": "metal"
+  },
+  {
+   "id": "Moss001",
+   "for": "moss"
+  },
+  {
+   "id": "Moss002",
+   "for": "moss"
+  },
+  {
+   "id": "PaintedPlaster017",
+   "for": "painted plaster"
+  },
+  {
+   "id": "Plaster004",
+   "for": "plaster"
+  },
+  {
+   "id": "Plaster007",
+   "for": "plaster"
+  },
+  {
+   "id": "Road007",
+   "for": "road"
+  },
+  {
+   "id": "Road012A",
+   "for": "road"
+  },
+  {
+   "id": "Rock030",
+   "for": "rock"
+  },
+  {
+   "id": "Rust004",
+   "for": "rust"
+  },
+  {
+   "id": "Rust007",
+   "for": "rust"
+  },
+  {
+   "id": "Rust009",
+   "for": "rust"
+  },
+  {
+   "id": "Rust010",
+   "for": "rust"
+  },
+  {
+   "id": "WoodSiding005",
+   "for": "siding"
+  },
+  {
+   "id": "WoodSiding008",
+   "for": "siding"
+  },
+  {
+   "id": "WoodSiding009",
+   "for": "siding"
+  }
+ ]
+}

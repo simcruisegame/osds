@@ -56,3 +56,9 @@ desktop.ini
 
 # CARLA art (CC-BY 4.0), fetched by scripts/fetch-carla.ps1, not kept in git
 Content/Carla/
+
+# CC0 texture sets fetched by scripts/fetch-cc0.ps1 (manifest: data/assets/cc0-manifest.json), not kept in git
+data/art/cc0/
+
+# Megascans (Fab licence): local only, never committed or packaged (scripts/Use-LocalMegascans.ps1)
+Content/ThirdParty/Megascans/

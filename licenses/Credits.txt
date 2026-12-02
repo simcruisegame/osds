@@ -35,6 +35,8 @@ Parked cars from Generic passenger car pack by Comrade1280, CC BY 4.0. Sedan and
 https://sketchfab.com/3d-models/20f9af9b8a404d5cb022ac6fe87f21f5
 https://creativecommons.org/licenses/by/4.0/
 Asphalt Floor and Kloofendal 48d Partly Cloudy from Poly Haven, CC0. https://polyhaven.com/license
+More CC0 textures, fetched at build time by scripts/fetch-cc0.ps1 (manifest and file hashes in data/assets/cc0-manifest.json): asphalt, road, concrete, brick, plaster, gravel, soil, grass, bark, rust, moss, siding, metal and facade sets from Poly Haven (https://polyhaven.com/license) and ambientCG (https://docs.ambientcg.com/license/), all CC0 1.0. No credit is required; thank you to both projects.
+CARLA simulator content by the CARLA Team (CVC Barcelona and contributors), CC BY 4.0: trees, bushes, grass, guardrails, rocks, fences, walls, kerbs, construction and yard props and their master materials, fetched by scripts/fetch-carla.ps1, unchanged apart from OSDS's placement, scale and culling; logo-bearing and third-party-texture assets are left out (data/carla/skip.json). https://carla.org https://creativecommons.org/licenses/by/4.0/ (licenses/CARLA.txt)
 Grass Ground (data/art/ground/grass-detail.jpg, its diffuse map resized to 640 px) from Poly Haven, CC0. https://polyhaven.com/a/grass_ground
 Sandy Gravel 02 by Dario Barresi (data/art/ground/mineral-ground.png, maps resampled and packed) from Poly Haven, CC0. https://polyhaven.com/a/sandy_gravel_02
 Representative building facades from Free Urban Textures by Scouser, CC0.

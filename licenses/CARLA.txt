@@ -9,25 +9,40 @@ https://carla.org.
 Licence: Creative Commons Attribution 4.0 International (CC BY 4.0),
 https://creativecommons.org/licenses/by/4.0/
 
-What OSDS uses, and how it is changed:
-- Traffic-signal poles, bases and mast arms (Static/Pole), placed by OSDS's own rules at
-  signalised junctions found in OpenStreetMap; OSDS's own signal heads hang from them.
-- Roadside grass and bushes (Static/Vegetation), chosen per climate band and placed along
-  rural road edges by OSDS (data/carla/props.json).
-- Brick and concrete-weathering textures (Static/GenericMaterials/Facade), used as a
-  ratio over each wall's own colour in OSDS's building shader.
-- The Mini Cooper model (Static/Car/4Wheeled/MiniCooper), exported from Unreal to glTF
-  with baked materials; maker badges and tyre lettering painted out or removed.
+What OSDS uses, and how it is changed (every folder scripts/fetch-carla.ps1 fetches is named here;
+scripts/check-asset-licenses.py fails when one is missing):
+- Static/Pole, Static/TrafficLight, Static/TrafficSign, Static/Signs, Static/StreetLight:
+  traffic-signal poles, bases and mast arms placed by OSDS's own rules at signalised junctions
+  found in OpenStreetMap (OSDS's own signal heads hang from them); the rest for evaluation.
+- Static/Vegetation/Grass, Static/Vegetation/Bushes, Static/Vegetation/PlantsAndFlowers,
+  Static/Vegetation/00_LegacyAssets/Bushes, Static/Vegetation/Leaves, Static/Vegetation/Trees,
+  Static/Vegetation/00_LegacyAssets/Trees: roadside grass, bushes and trees, chosen per climate
+  band and placed by OSDS's rules (data/carla/props.json).
+- Static/GuardRail, Static/Rock, Static/Fence, Static/Wall, Static/SideWalk/Curbs,
+  Static/SideWalk/Gutters, Static/Road/ManholeCover: roadside furniture and stone placed by rule
+  or kept for evaluation.
+- Static/Dynamic/Construction, Static/Dynamic/Farm, Static/Dynamic/00_LegacyAssets/Trash,
+  Static/Dynamic/00_LegacyAssets/Construction, Static/Dynamic/00_LegacyAssets/Garden:
+  roadside and yard clutter (cones, barriers, bins, hay bales, garden items).
+- Static/GenericMaterials/Facade: brick and concrete-weathering textures, used as a ratio over
+  each wall's own colour in OSDS's building shader. The master materials, functions and textures
+  the meshes above need to load: Static/GenericMaterials/000_Masters,
+  Static/GenericMaterials/00_MastersOpt, Static/GenericMaterials/00_Functions,
+  Static/GenericMaterials/00_Textures, Static/GenericMaterials/FoliageMaterialAssets,
+  Static/GenericMaterials/Gutters_Curbs and Static/GenericMaterials/Roads.
+- Static/Building/Props, Static/Building/Roofs: building parts and props.
+- Static/FX/Decals/Road: road crack, tar-seal and road-dirt masks, used as wear masks in OSDS's
+  road and building shaders; Static/FX/Decals/Pavement, Static/FX/Decals/GroundDeformation and
+  Static/FX/Decals/LargeDecalsMaterials for evaluation.
+- The Mini Cooper model (Static/Car/4Wheeled/MiniCooper), exported from Unreal to glTF with
+  baked materials; maker badges and tyre lettering painted out or removed.
 
-- Road crack, tar-seal and road-dirt masks (Static/FX/Decals/Road), used as wear masks in
-  OSDS's road and building shaders.
-
-scripts/fetch-carla.ps1 also fetches the leaf, pavement-decal, ground-deformation and large-decal
-folders (Static/Vegetation/Leaves, Static/FX/Decals/Pavement, Static/FX/Decals/GroundDeformation,
-Static/FX/Decals/LargeDecalsMaterials) for evaluation: OSDS places nothing from them. With
--VehicleSource it keeps the raw Audi TT or Mini Cooper (and Static/Car/GeneralMaterials) in the
-local cache only; OSDS ships no Audi. All of these come from the same repository under the same
-licence, whose LICENSE file the script copies to Content/Carla/LICENSE.txt.
-
-Only the models the game places are packaged. No brand names or logos are taken.
-Car names and brands are trademarks of their owners and are not licensed.
+What OSDS leaves out (data/carla/skip.json lists each path and why): anything with a logo,
+brand mark or advert (the food cart, banners, the hotel lobby, sign poles with banner materials),
+anything made from another maker's textures whose licence is not CARLA's (walls with Textures.com
+materials, oak and maple trees with Megascans-derived textures), and the pedestrian materials.
+Vehicles other than the Mini and OSDS's own cars stay out; with -VehicleSource the script keeps the
+raw Audi TT or Mini Cooper (and Static/Car/GeneralMaterials) in the local cache only; OSDS ships no
+Audi. All of this comes from the same repository under the same licence, whose LICENSE file the
+script copies to Content/Carla/LICENSE.txt. Changes made: meshes are unchanged; placement,
+scale, tint and distance culling are OSDS's.
