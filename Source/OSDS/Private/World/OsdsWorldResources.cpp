@@ -484,10 +484,34 @@ baseColor *= lerp(1.0, dl, 0.55 * veg + 0.25 * sand + 0.4 * (bare + paved)) * hu
 	baseColor *= min(1.0, lerp(0.8, 0.18, veg) / Lb);
 }
 baseColor = lerp(baseColor, float3(0.025, 0.15, 0.17), water);
+// Transitions (ADR 0008, docs/transitions.md): where a road meets the ground the road's material spills onto it.
+// UV0 = (metres beyond the road's built edge, blend width), UV1 = (raggedness, fade), UV2 = (spill reach, 1 where a
+// Transition reaches this vertex), VC.rgb the spill's gravel, soil and turf shares (turf is the ground's own cover:
+// it paints nothing). The edge of the spill is broken by world-anchored noise (the asphalt's field, #129), so no
+// line is straight and both Tiles of a Seam draw the same one (ADR 0005).
+float spillCover = 0.0;
+if (TransitionBlend > 0.5 && UV2.y > 0.5)
+{
+	FEB eb;
+	float tpx = max(length(fwidth(m)), 1e-4);
+	float wob = eb.N(m, 3.1, 51.0, tpx) + 0.6 * eb.N(m, 0.9, 52.0, tpx) + 0.35 * eb.N(m, 0.27, 53.0, tpx);
+	float clump = eb.N(m, 1.3, 54.0, tpx) + 0.5 * eb.N(m, 0.35, 55.0, tpx);
+	float dd = UV0.x - UV1.x * 2.0 * wob;
+	float s = 1.0 - smoothstep(UV0.y, UV0.y + max(UV1.y, 0.05), dd);
+	s *= 1.0 - smoothstep(0.7 * UV2.x, UV2.x, UV0.x);
+	float painted = saturate(VC.r + VC.g);
+	float3 gravelCol = float3(0.26, 0.23, 0.19) * lerp(1.0, p1, 0.5);
+	float3 soilCol = palette.Mix(0.0, 0.0, 0.0, 1.0, TintGrass.rgb, TintSoil.rgb, TintSand.rgb, TintPaved.rgb) * lerp(1.0, p1, 0.35);
+	float3 spillCol = (gravelCol * VC.r + soilCol * VC.g) / max(VC.r + VC.g, 1e-3);
+	// Patchy, not a uniform dusting: it breaks into clumps and thins outward.
+	spillCover = s * painted * saturate(0.75 + 1.3 * clump) * (1.0 - water);
+	baseColor = lerp(baseColor, spillCol, spillCover);
+}
 // Snow lying now (MODIS snow cover, set per tile by AOsdsRegionalTerrain): settled snow
 // over the ground, thinner where grass and shrubs poke through.
 baseColor = lerp(baseColor, float3(0.80, 0.83, 0.86), SnowCover * (1.0 - water) * (1.0 - 0.35 * veg));
 Roughness = lerp(lerp(lerp(0.9, 0.97, veg), 0.86, sand), 0.08, water);
+Roughness = lerp(Roughness, 0.95, spillCover * saturate(VC.r * 2.0));
 Roughness = lerp(Roughness, 0.92, saturate((0.866 - VN.z) / 0.047) * (1.0 - water));
 Nrm = normalize(VN);
 return max(baseColor, 0.0);
@@ -1321,7 +1345,11 @@ return col;
 		{
 		case EOsdsTileLayer::Terrain:
 		{
-			Custom->Code = FString(SeamCode) + GrassFieldCode + DetailKitCode + GroundPaletteCode + GroundCode;
+			Custom->Code = FString(SeamCode) + EdgeNoiseCode + GrassFieldCode + DetailKitCode + GroundPaletteCode + GroundCode;
+			AddInput(Custom, TEXT("UV0"), TexCoord(Material, 0));
+			AddInput(Custom, TEXT("UV1"), TexCoord(Material, 1));
+			AddInput(Custom, TEXT("UV2"), TexCoord(Material, 2));
+			AddInput(Custom, TEXT("TransitionBlend"), ScalarParam(Material, TEXT("TransitionBlend"), FParse::Param(FCommandLine::Get(), TEXT("OsdsNoTransitions")) ? 0.f : 1.f));
 			UMaterialExpressionConstant* GroundSpecular = AddExpression<UMaterialExpressionConstant>(Material);
 			GroundSpecular->R = 0.35f; // vegetation and soil reflect less than the 0.5 default
 			Material->GetEditorOnlyData()->Specular.Connect(0, GroundSpecular);

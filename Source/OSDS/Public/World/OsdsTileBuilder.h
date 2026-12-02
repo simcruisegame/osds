@@ -210,6 +210,12 @@ struct OSDS_API FOsdsTileBuild
 	TArray<float> TerrainHeights;
 	TArray<float> NaturalHeights;
 
+	// Transitions (ADR 0008): bit i = EOsdsTransition i has a ground vertex in this tile; ground vertices a road's
+	// blend reaches; of those, vertices whose row has a zero width (the realism lint: must be 0).
+	uint32 TransitionsUsed = 0;
+	int32 BlendVertices = 0;
+	int32 BlendZeroWidth = 0;
+
 	// Road ends on this tile's edges (seam contracts for neighbours built later).
 	TArray<FOsdsSeamEnd> SeamEnds;
 
