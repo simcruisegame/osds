@@ -52,6 +52,8 @@ private:
 		bool bSnapToRoad = false;
 		/** Optional seventh field: camera pitch in degrees (negative looks down). */
 		float PitchDeg = 0.f;
+		/** Added to the yaw after the road snap (looking across the street). */
+		double TurnDeg = 0.0;
 	};
 
 	AOsdsPlayerController* GetPlayer() const;

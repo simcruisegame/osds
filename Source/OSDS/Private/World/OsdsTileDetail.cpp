@@ -6,6 +6,7 @@
 #include "Knowledge/OsdsPlaceGraphSubsystem.h"
 
 #include "World/OsdsCellContext.h"
+#include "World/OsdsMaterialLayer.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsRoadNetwork.h"
 #include "World/OsdsTileData.h"
@@ -803,6 +804,7 @@ namespace OsdsTileDetail
 			// What the walls are built of: the mapped material, else the region's and the building
 			// type's rules. A building whose colour no data gives takes its material's colours.
 			int32 WallMat = OsdsWallMaterial::Render;
+			int32 LayerRow = OsdsMaterialLayer::None;
 			if (bWallMaterials)
 			{
 				FWallMaterialInput In;
@@ -820,10 +822,34 @@ namespace OsdsTileDetail
 				In.Hash = Hash(H, 41);
 				WallMat = WallMaterialFor(In);
 				if (WallMat != OsdsWallMaterial::Render && !(BP && BP->bHasColour) && !bMappedColour) Wall = Pick(MaterialWalls(WallMat), Hash(H, 42));
+				// The Material layer (ADR 0008, #178): the knowledge entry this wall is, so the shader
+				// answers light with that material's roughness, specular and wet response; unpainted
+				// materials (brick, stone, cast concrete, bare steel) take that entry's measured colour.
+				if (OsdsMaterialLayer::IsOn())
+				{
+					OsdsMaterialLayer::FChoice Choice;
+					Choice.CoarseWall = WallMat;
+					Choice.MaterialFact = In.MaterialFact;
+					Choice.Band = BuildingBand(In);
+					Choice.bHouse = bHouse; Choice.bCurtain = bCurtain;
+					Choice.Hash = Hash(H, 43);
+					LayerRow = OsdsMaterialLayer::WallRow(Choice);
+					const bool bOwnColour = LayerRow == OsdsMaterialLayer::BrickCommon || LayerRow == OsdsMaterialLayer::StoneLimestone || LayerRow == OsdsMaterialLayer::ConcreteCast
+						|| LayerRow == OsdsMaterialLayer::SteelGalvanized || LayerRow == OsdsMaterialLayer::SteelRusted;
+					if (bOwnColour && !(BP && BP->bHasColour) && !bMappedColour)
+					{
+						// Each building's own lot of the material: a little lighter or darker, a little more or less saturated (estimate).
+						const FLinearColor Base = OsdsMaterialLayer::Table()[LayerRow].Albedo;
+						const float Tone = FMath::Lerp(0.78f, 1.28f, static_cast<float>(Unit(Hash(H, 44))));
+						const float Chroma = FMath::Lerp(0.55f, 1.15f, static_cast<float>(Unit(Hash(H, 45))));
+						const float L = Base.GetLuminance();
+						Wall = FLinearColor(FMath::Lerp(L, Base.R, Chroma) * Tone, FMath::Lerp(L, Base.G, Chroma) * Tone, FMath::Lerp(L, Base.B, Chroma) * Tone, 1.f);
+					}
+				}
 			}
 			// Main Street's two- and three-storey blocks are mostly brick (the generic palette's last four).
 			else if (bMainStreet && !(BP && BP->bHasColour) && Unit(Hash(H, 24)) < 0.6) Wall = GenericWalls()[12 + Hash(H, 28) % 4];
-			W.Seed = OsdsWallMaterial::Pack(WallMat, W.Seed);
+			W.Seed = OsdsWallMaterial::Pack(OsdsMaterialLayer::Code(WallMat, LayerRow), W.Seed);
 			if (BP) Wall = BP->Weathered(Wall);
 			Wall = WeatheredPaint(Wall, bTower || bDowntown ? MaxTowerAlbedo : MaxWallAlbedo);
 			// The shader reads a storey height other than 3.1 m from the wall colour's alpha.
@@ -1511,6 +1537,28 @@ namespace OsdsTileDetail
 				}
 			}
 
+			// The roof's Material knowledge entry (the roof's own material code replaces the wall's in UV1.y):
+			// the mapped roof:material, else shingle on a pitched roof, a light membrane on a flat one,
+			// ribbed metal on a works. A roof the rules make tile is clay tile.
+			auto RoofSeedFor = [&](bool bPitchedRoof, bool bTileRoof) -> float
+			{
+				if (!OsdsMaterialLayer::IsOn()) return W.Seed;
+				OsdsMaterialLayer::FRoofChoice RC;
+				RC.RoofMaterial = Row.RoofMaterial;
+				RC.bPitched = bPitchedRoof;
+				RC.Hash = Hash(H, 46);
+				{
+					FWallMaterialInput Band; Band.LatDeg = X.LatDeg; Band.LonDeg = X.LonDeg;
+					if (BP) { Band.Region = BP->Facts.Strongest(TEXT("region")); Band.Climate = BP->Facts.Strongest(TEXT("climate")); }
+					RC.Band = BuildingBand(Band);
+				}
+				const FString UseLower = Row.Use.ToLower();
+				RC.bIndustrial = WallMat == OsdsWallMaterial::Metal || UseLower.Contains(TEXT("industrial")) || UseLower.Contains(TEXT("warehouse"));
+				int32 RoofRowId = OsdsMaterialLayer::RoofRow(RC);
+				if (bTileRoof && RoofRowId == OsdsMaterialLayer::RoofAsphaltShingle) RoofRowId = OsdsMaterialLayer::RoofTileClay;
+				return OsdsWallMaterial::Pack(OsdsMaterialLayer::Code(0, RoofRowId), FMath::Frac(W.Seed));
+			};
+
 			// A house's pitched roof over the footprint's box (when the footprint nearly fills it):
 			// a hip or a gable along the long side, a 6:12 pitch, 0.35 m eaves.
 			bool bRoofDone = false;
@@ -1558,6 +1606,7 @@ namespace OsdsTileDetail
 					FLinearColor Seen;
 					if (RoofColourFromAerial(X, Ring, Seen)) RoofC = Seen;
 					const double Vm = 0.5 * (V0 + V1);
+					const float PitchedRoofSeed = RoofSeedFor(true, bTile);
 					auto Face = [&](std::initializer_list<FVector3d> Pts, const FLinearColor& C, float SurfaceKind, const FVector& Facing)
 					{
 						TArray<FVector3d> P(Pts);
@@ -1566,7 +1615,7 @@ namespace OsdsTileDetail
 						const int32 First = Mesh.Positions.Num();
 						for (const FVector3d& Q : P)
 						{
-							Mesh.Add(FVector(Q * 100.0), Out, C, FVector2D(FVector2d::DotProduct(FVector2d(Q.X, Q.Y), U), Q.Z - Ground), FVector2D(SurfaceKind, W.Seed));
+							Mesh.Add(FVector(Q * 100.0), Out, C, FVector2D(FVector2d::DotProduct(FVector2d(Q.X, Q.Y), U), Q.Z - Ground), FVector2D(SurfaceKind, SurfaceKind == Kind::Roof ? PitchedRoofSeed : W.Seed));
 						}
 						for (int32 k = 1; k + 1 < P.Num(); ++k) Mesh.Tri(First, First + k, First + k + 1, Out);
 					};
@@ -1606,7 +1655,8 @@ namespace OsdsTileDetail
 				FLinearColor SeenRoof;
 				if (!bFloating && RoofColourFromAerial(X, Ring, SeenRoof)) RoofColour = SeenRoof;
 				const int32 Base = Mesh.Positions.Num();
-				for (const FVector2d& P : Ring) Mesh.Add(Cm3(P, Top), FVector::UpVector, RoofColour, FVector2D(P.X, P.Y), FVector2D(Kind::Roof, W.Seed));
+				const float FlatRoofSeed = RoofSeedFor(false, false);
+				for (const FVector2d& P : Ring) Mesh.Add(Cm3(P, Top), FVector::UpVector, RoofColour, FVector2D(P.X, P.Y), FVector2D(Kind::Roof, FlatRoofSeed));
 				if (OsdsTileBuilder::Triangulate(Ring, Tris))
 				{
 					for (int32 t = 0; t + 2 < Tris.Num(); t += 3) Mesh.Tri(Base + Tris[t], Base + Tris[t + 1], Base + Tris[t + 2], FVector::UpVector);
@@ -1616,7 +1666,7 @@ namespace OsdsTileDetail
 					FVector2d Centre = FVector2d::ZeroVector;
 					for (const FVector2d& P : Ring) Centre += P;
 					Centre /= N;
-					const int32 Hub = Mesh.Add(Cm3(Centre, Top), FVector::UpVector, RoofColour, FVector2D(Centre.X, Centre.Y), FVector2D(Kind::Roof, W.Seed));
+					const int32 Hub = Mesh.Add(Cm3(Centre, Top), FVector::UpVector, RoofColour, FVector2D(Centre.X, Centre.Y), FVector2D(Kind::Roof, FlatRoofSeed));
 					for (int32 i = 0; i < N; ++i) Mesh.Tri(Hub, Base + i, Base + (i + 1) % N, FVector::UpVector);
 				}
 				if (bFloating)

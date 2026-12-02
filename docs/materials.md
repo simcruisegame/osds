@@ -1,6 +1,6 @@
 # Material knowledge: the data format
 
-`data/knowledge/materials.json` is the table behind ADR 0008 ("it's a material, not a line"): how light meets each real surface, how it changes, and where its patina goes. The game does not read it yet (#178 builds the Material layer on it). Research behind the numbers: `docs/research/materials/optics.md`.
+`data/knowledge/materials.json` is the table behind ADR 0008 ("it's a material, not a line"): how light meets each real surface, how it changes, and where its patina goes. Buildings read it (the Material layer, #178 part 1; `Source/OSDS/Public/World/OsdsMaterialLayer.h`); ground and terrain do not yet (part 2). How: `docs/research/materials/building-shading.md`. Research behind the numbers: `docs/research/materials/optics.md`.
 
 ## Check it
 

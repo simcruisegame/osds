@@ -1,0 +1,65 @@
+{
+  "about": "Poses for the material sheets (scripts/material-sheet.ps1, issue #178): places found by scouting for facades across the street from the road, each shot at the same two suns (morning raking light and noon). The camera snaps to the nearest road and turns 90 degrees to look at the walls. Random US place from data/test-places.json.",
+  "poses": [
+    {
+      "name": "brick-street",
+      "lat": 41.8435589,
+      "lon": -87.6436756,
+      "heading": 83,
+      "hfov": 55,
+      "snap": "road",
+      "turn": -90,
+      "kind": "brick apartments: Chicago (the real street photo spot)"
+    },
+    {
+      "name": "concrete-downtown",
+      "lat": 42.3314,
+      "lon": -83.0458,
+      "heading": 330,
+      "hfov": 55,
+      "snap": "road",
+      "turn": 90,
+      "kind": "concrete and glass: downtown Detroit"
+    },
+    {
+      "name": "stucco-street",
+      "lat": 25.7770425,
+      "lon": -80.1309641,
+      "heading": 7,
+      "hfov": 55,
+      "snap": "road",
+      "turn": 90,
+      "kind": "stucco and glass shopfront: Ocean Drive, Miami Beach"
+    },
+    {
+      "name": "siding-and-brick",
+      "lat": 44.1559,
+      "lon": -68.6664,
+      "heading": 0,
+      "hfov": 55,
+      "snap": "road",
+      "turn": 90,
+      "kind": "painted wood and brick: Stonington, Maine"
+    },
+    {
+      "name": "random-us-selma",
+      "lat": 32.4074,
+      "lon": -87.0211,
+      "heading": 90,
+      "hfov": 55,
+      "snap": "road",
+      "turn": -90,
+      "kind": "Random US place: Selma, Alabama (data/test-places.json)"
+    },
+    {
+      "name": "brick-warehouse",
+      "lat": 41.984,
+      "lon": -88.084,
+      "heading": 0,
+      "hfov": 55,
+      "snap": "road",
+      "turn": -90,
+      "kind": "brick: Roselle, Illinois"
+    }
+  ]
+}

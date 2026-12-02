@@ -545,6 +545,8 @@ void UOsdsLiveWorldSubsystem::ApplyRoadWater()
 	}
 	const float Water = WetOverride >= 0.0f ? WetOverride : Env->GetRoadWetness();
 	const UMaterialInterface* Asphalt = Streamer->Resources->GetLayerMaterial(EOsdsTileLayer::Asphalt);
+	// The buildings answer the same rain (the Material layer's wet response, from the knowledge table).
+	const UMaterialInterface* Buildings = Streamer->Resources->GetLayerMaterial(EOsdsTileLayer::Building);
 	const UMaterialInterface* SeaMaterial = Streamer->Resources->GetLayerMaterial(EOsdsTileLayer::Water);
 	// The sea: the observed tide (else the modelled sea level) lifts the open water, and the
 	// measured waves set the swell's slope and the way it runs (toward = from + 180 degrees;
@@ -559,7 +561,7 @@ void UOsdsLiveWorldSubsystem::ApplyRoadWater()
 		{
 			continue;
 		}
-		if (It->Parent == Asphalt)
+		if (It->Parent == Asphalt || It->Parent == Buildings)
 		{
 			It->SetScalarParameterValue(TEXT("Wet"), Water);
 		}

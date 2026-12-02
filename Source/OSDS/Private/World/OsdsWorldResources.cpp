@@ -5,6 +5,7 @@
 #include "Rendering/OsdsShaderSafety.h"
 
 #include "Async/ParallelFor.h"
+#include <atomic>
 #include "Engine/Texture2D.h"
 #include "IImageWrapper.h"
 #include "IImageWrapperModule.h"
@@ -19,6 +20,7 @@
 #include "UObject/Package.h"
 #include "World/OsdsTileData.h"
 #include "World/OsdsTileDetail.h"
+#include "World/OsdsMaterialLayer.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "MeshDescription.h"
@@ -847,7 +849,11 @@ float kind = round(UV1.x);
 // The integer part of UV1.y is the wall's material (OsdsWallMaterial; 0 painted render), the
 // fraction the building's seed, written mid-bin (OsdsWallMaterial::Pack) so neither edge is near.
 float seed = floor(frac(UV1.y) * 4096.0) / 4096.0;
-float wallMat = floor(UV1.y);
+// UV1.y's integer is coarse + 8 x row: the coursing kind the shader draws, and the row of the surface's
+// Material knowledge entry in MatTab (OsdsMaterialLayer; row 0 none).
+float codeI = floor(UV1.y);
+float wallMat = fmod(codeI, 8.0);
+float mrow = floor(codeI / 8.0);
 float along = UV0.x;
 float h = UV0.y;
 float meanL = max(dot(GrainMean.rgb, W), 0.001);
@@ -860,6 +866,64 @@ float stain = dot(Texture2DSample(Grain, GrainSampler, float2(along * 0.11, h * 
 // local reach and strength varying along the wall and by building.
 // Stains only darken (never lift a wall above its weathered-paint albedo).
 float3 stucco = VC.rgb * lerp(1.0, grain, 0.09) * lerp(1.0, min(stain, 1.0), 0.25);
+)HLSL") TEXT(R"HLSL(
+// ---- The Material layer (#178, ADR 0008). This surface's Material knowledge entry, a row of MatTab:
+// its F0, roughness and wet response drive the light, and a CC0 scan from the atlas gives it the real
+// material's grain, normal relief and roughness variation (a ratio over the wall's own colour).
+float layOn = 0.0;
+float4 mt0 = float4(0.0, 0.0, 0.0, 0.0), mt1 = float4(0.0, 0.0, 0.0, 0.0), mt2 = float4(0.0, 0.0, 0.0, 0.0);
+float2 lTilt = float2(0.0, 0.0);
+float2 bump = float2(0.0, 0.0); // the drawn relief (joints, laps, ribs): slope along the wall and up it
+float lRatR = 1.0, lCav = 0.0;
+float ageL = frac(seed * 5.1 + 0.37);
+float2 wuv = lerp(m, float2(along + seed * 37.0, -h), vertical);
+float2 wgx = ddx(wuv), wgy = ddy(wuv);
+if (MatOn > 0.5 && mrow > 0.5 && (kind < 2.5 || (kind > 10.5 && kind < 13.5)))
+{
+	layOn = 1.0;
+	float tv = (mrow + 0.5) / 32.0;
+	mt0 = Texture2DSampleLevel(MatTab, MatTabSampler, float2(0.1667, tv), 0);
+	mt1 = Texture2DSampleLevel(MatTab, MatTabSampler, float2(0.5, tv), 0);
+	mt2 = Texture2DSampleLevel(MatTab, MatTabSampler, float2(0.8333, tv), 0);
+	float cellIdx = round(mt2.r * 16.0) - 1.0;
+	if (AtlasOn > 0.5 && cellIdx > -0.5)
+	{
+		float tileM = max(mt2.g * 4.0, 0.2);
+		float lodRaw = log2(max(length(wgx), length(wgy)) / tileM * 1024.0 + 1e-6);
+		float lFade = 1.0 - smoothstep(3.0, 6.0, lodRaw); // the scan's detail is gone when a pixel spans 8+ texels
+		if (lFade > 0.01)
+		{
+			float2 auv = wuv / tileM;
+			float lod = clamp(lodRaw, 0.0, 5.0);
+			float2 org = float2(fmod(cellIdx, 4.0) * 0.25, floor(cellIdx / 4.0) * 0.5);
+			// Two samples, the second turned 37 degrees and rescaled and offset by the building, blended by a
+			// slow noise: the scan's tile never shows as a grid across a long wall.
+			float2 uvB = float2(auv.x * 0.8 - auv.y * 0.6, auv.x * 0.6 + auv.y * 0.8) * 0.71 + float2(0.37, 0.61) + seed * 3.0;
+			float2 cA = org + (frac(auv) * 0.998 + 0.001) * float2(0.25, 0.5);
+			float2 cB = org + (frac(uvB) * 0.998 + 0.001) * float2(0.25, 0.5);
+			float wmix = saturate((stain - 0.8) * 2.5);
+			float4 aA = Texture2DSampleLevel(AtlasAlb, AtlasAlbSampler, cA, lod);
+			float4 aB = Texture2DSampleLevel(AtlasAlb, AtlasAlbSampler, cB, lod);
+			float4 dA = Texture2DSampleLevel(AtlasDat, AtlasDatSampler, cA, lod);
+			float4 dB = Texture2DSampleLevel(AtlasDat, AtlasDatSampler, cB, lod);
+			float3 rat = lerp(aA.rgb, aB.rgb, wmix) * 2.0;
+			float4 dd = lerp(dA, dB, wmix);
+			float2 nA = dA.rg * 2.0 - 1.0, nB = dB.rg * 2.0 - 1.0;
+			nB = float2(0.8 * nB.x + 0.6 * nB.y, -0.6 * nB.x + 0.8 * nB.y); // back from the turned sample
+			// Not at a grazing view: a scan's relief on a surface seen edge-on only glitters (soffits, reveals).
+			float ndv = smoothstep(0.12, 0.5, abs(dot(normalize(CV), normalize(VN))));
+			lTilt = lerp(nA, nB, wmix) * mt2.b * lFade * ndv;
+			lRatR = lerp(1.0, dd.b * 2.0, saturate(mt0.b * 2.0) * lFade);
+			lCav = saturate((0.5 - dd.a) * 2.0) * mt2.a * lFade * ndv; // low spots in the scan collect dirt
+			stucco *= lerp(float3(1.0, 1.0, 1.0), rat, lFade * (mt0.a > 0.5 ? 0.5 : 1.0));
+			stucco *= 1.0 - 0.35 * lCav;
+		}
+	}
+	// Aged and dusty (the table's numbers, this building's age): older walls and roofs are a little duller, dust
+	// settles on what faces up (estimates).
+	stucco *= lerp(1.0, mt1.b * 2.5, ageL);
+	stucco = lerp(stucco, float3(0.3, 0.25, 0.18), mt1.a * ageL * 0.3 * lerp(1.0, 0.25, vertical));
+}
 // Photographed weathering (CARLA concrete) over the painted wall: render and stucco a little of it,
 // cast concrete (5) the whole of it, as a ratio over the wall's own colour.
 if (ConcreteOn > 0.5 && kind < 0.5 && (wallMat < 0.5 || (wallMat > 4.5 && wallMat < 5.5)))
@@ -867,6 +931,7 @@ if (ConcreteOn > 0.5 && kind < 0.5 && (wallMat < 0.5 || (wallMat > 4.5 && wallMa
 	float3 weather = Texture2DSample(Concrete, ConcreteSampler, float2(along + seed * 5.31, -h) / 3.5).rgb / max(ConcreteMean.rgb, 0.02);
 	stucco *= lerp(1.0, weather, wallMat > 4.5 ? 1.0 : 0.45);
 }
+)HLSL") TEXT(R"HLSL(
 // What a wall is built of, drawn over its colour: brick coursing (US modular brick, 3 courses to
 // 8 in: 67.7 mm, 203 mm long with 9.5 mm joints, running bond), lap siding (127 mm exposure, the
 // shadow under each butt), concrete block (406 x 203 mm), ashlar stone, cast concrete panels with
@@ -880,6 +945,9 @@ if (wallMat > 0.5 && (kind < 0.5 || (kind > 10.5 && kind < 13.5)))
 	#define SC_JOINT(t, P, jw, fp) lerp(saturate((0.5 * (jw) - abs(frac((t) / (P) + 0.5) - 0.5) * (P)) / (fp) + 0.5), (jw) / (P), saturate((fp) / (jw) - 1.0))
 	float3 built = stucco;
 	float3 mortar = lerp(stucco, float3(0.36, 0.35, 0.33), 0.65);
+	// The slope of a joint cut into the face (a recess of depth dep, its edges eased over bev): the relief the
+	// raking sun shows, from the same module as the drawn joints. Gone when a pixel spans a joint's edge.
+	#define SC_SLOPE(t, P, jw, bev, dep, fp) ((dep) * 6.0 * saturate((abs(frac((t) / (P) + 0.5) - 0.5) * (P) - 0.5 * (jw)) / (bev)) * (1.0 - saturate((abs(frac((t) / (P) + 0.5) - 0.5) * (P) - 0.5 * (jw)) / (bev))) / (bev) * sign(frac((t) / (P) + 0.5) - 0.5) * saturate(1.0 - (fp) / (2.0 * (bev))))
 	if (wallMat < 1.5 || (wallMat > 2.5 && wallMat < 4.5))
 	{
 		// Unit masonry: brick 1, block 3, stone 4.
@@ -896,6 +964,14 @@ if (wallMat > 0.5 && (kind < 0.5 || (kind > 10.5 && kind < 13.5)))
 		float jy = SC_JOINT(h, ch, jw, fpy);
 		float jx = SC_JOINT(u * cl, cl, jw, fpx);
 		built = lerp(unit, mortar, saturate(jx + jy - jx * jy));
+		// Brick and block joints are recessed 8 mm with a 4 mm eased edge; ashlar's 10 mm (estimates).
+		float rdep = wallMat < 3.5 ? 0.008 : 0.01;
+		bump = float2(SC_SLOPE(u * cl, cl, jw, 0.004, rdep, fpx) * (1.0 - jy), SC_SLOPE(h, ch, jw, 0.004, rdep, fpy) * (1.0 - jx)) * layOn;
+		// Each unit is a little pillow: its faces domed (about 14 degrees at the edge) and tilted a little by lot, so every brick
+		// catches a raking sun on one side and shades on the other (estimate).
+		float fu = frac(u) - 0.5, fv = frac(h / ch) - 0.5;
+		float inUnit = (1.0 - saturate(jx + jy - jx * jy)) * varies * layOn;
+		bump += float2(-fu * 0.5 + (rb - 0.5) * 0.2, -fv * 0.5 + (frac(rb * 7.1) - 0.5) * 0.2) * inUnit;
 		if (wallMat < 1.5 && BrickOn > 0.5)
 		{
 			// Photographed brick (CARLA): its bricks and joints as a ratio over the wall's own colour,
@@ -914,6 +990,8 @@ if (wallMat > 0.5 && (kind < 0.5 || (kind > 10.5 && kind < 13.5)))
 		float band = saturate((0.014 - d) / fpy + 0.5);
 		float far = saturate(fpy / 0.03 - 1.0);
 		built = stucco * lerp((1.0 - 0.07 * (1.0 - t)) * (1.0 - 0.32 * band), 0.93, far);
+		// Each board leans out toward its butt (about 5 degrees), the butt edge a step back in.
+		bump = float2(0.0, -0.09 + 0.9 * band) * (1.0 - far) * layOn;
 	}
 	else if (wallMat < 5.5)
 	{
@@ -921,6 +999,7 @@ if (wallMat > 0.5 && (kind < 0.5 || (kind > 10.5 && kind < 13.5)))
 		float panel = SC_JOINT(along, 3.0, 0.02, fpx);
 		float level = SC_JOINT(h, 3.6, 0.02, fpy);
 		built = stucco * (1.0 - 0.4 * saturate(panel + level - panel * level));
+		bump = float2(SC_SLOPE(along, 3.0, 0.02, 0.008, 0.012, fpx), SC_SLOPE(h, 3.6, 0.02, 0.008, 0.012, fpy)) * layOn;
 		rib.x = 1.0;
 	}
 	else
@@ -930,9 +1009,11 @@ if (wallMat > 0.5 && (kind < 0.5 || (kind > 10.5 && kind < 13.5)))
 		float lo = saturate((0.012 - abs(s - 0.02)) / fpx + 0.5), hi = saturate((0.012 - abs(s - 0.07)) / fpx + 0.5);
 		float far = saturate(fpx / 0.03 - 1.0);
 		built = stucco * lerp(1.0 + 0.12 * lo - 0.22 * hi, 0.97, far);
+		bump = float2(0.7 * (lo - hi) * (1.0 - far), 0.0) * layOn;
 		rib.y = 1.0;
 	}
 	#undef SC_JOINT
+	#undef SC_SLOPE
 	stucco = built;
 }
 )HLSL") TEXT(R"HLSL(
@@ -1056,7 +1137,7 @@ if (kind < 0.5 || (kind > 10.5 && kind < 13.5))
 }
 )HLSL") TEXT(R"HLSL(
 else if (kind < 1.5) { col *= lerp(0.78, 1.0, smoothstep(0.0, 1.2, h)); rough = 0.86; }
-else if (kind < 2.5) { col = VC.rgb * lerp(1.0, grain, 0.35); rough = 0.93; }
+else if (kind < 2.5) { col = layOn > 0.5 ? stucco * lerp(1.0, grain, 0.25) : VC.rgb * lerp(1.0, grain, 0.35); rough = 0.93; }
 else if (kind < 3.5) { col = VC.rgb * 0.55 + 0.35; rough = 0.25; emis = VC.rgb * (300.0 + 2500.0 * Lights); }
 else if (kind < 4.5)
 {
@@ -1082,6 +1163,28 @@ else if (kind < 8.5) { col = float3(0.8, 0.78, 0.72); rough = 0.2; emis = Lights
 else if (kind < 9.5) { col = float3(0.03, 0.045, 0.05); rough = 0.05; }
 // Painted metal panels are smoother than render, block and concrete rougher (not the glass).
 rough = lerp(rough, lerp(0.95, 0.5, rib.y), saturate(rib.x + rib.y) * (1.0 - rPane));
+float spec = 0.5;
+if (layOn > 0.5)
+{
+	// The knowledge's roughness, moved by the scan's own variation and by age (dust roughens), and the wet
+	// response (the table's wet roughness and darkening) while the weather feed says it is raining.
+	float r0 = clamp(mt0.g * lRatR, 0.05, 1.0);
+	r0 = lerp(r0, 1.0, mt1.a * ageL * 0.3);
+	float wetL = saturate(Wet);
+	r0 = lerp(r0, mt1.g, wetL);
+	rough = lerp(r0, rough, rPane); // the panes keep their glass roughness
+	col *= lerp(1.0, mt1.r * 2.5, wetL * (1.0 - rPane));
+	metal = mt0.a * (1.0 - rPane);
+	spec = mt0.a > 0.5 ? 0.5 : saturate(mt0.r * 0.1 / 0.08);
+}
+if (MatOn > 0.5 && rPane > 0.0)
+{
+	// A pane reflects what the glass row says: F0 of each of its two surfaces (0.043), so about 8 % outdoors
+	// (Vitro, exterior reflectance of tinted units 7-11 %).
+	float4 mtG = Texture2DSampleLevel(MatTab, MatTabSampler, float2(0.1667, 16.5 / 32.0), 0);
+	spec = lerp(spec, saturate(mtG.r * 0.1 * 2.0 / 0.08), rPane);
+}
+Spec = spec;
 )HLSL") TEXT(R"HLSL(
 // Behind any window (set above), a room traced in the shader (interior mapping): the cell
 // is the bay across, the storey up and 4-6 m deep (a shop 7-9 m).
@@ -1186,6 +1289,15 @@ Emis = emis;
 		float da = cos(along * 1.9 + ph) * sin(h * 0.8 + ph * 0.7) + 0.45 * cos(along * 4.3 + h * 2.9 + ph * 1.3);
 		float dh = sin(along * 1.9 + ph) * cos(h * 0.8 + ph * 0.7) + 0.45 * cos(along * 3.1 - h * 3.7 + ph * 2.1);
 		nrm = normalize(nrm + tA * (amp * da) + float3(0.0, 0.0, 1.0) * (amp * dh));
+	}
+	if (layOn > 0.5)
+	{
+		// The scan's normal relief and the drawn joints' slopes, along the wall (+T) and up it, or east and north on a roof.
+		float3 Tw = normalize(cross(float3(0.0, 0.0, 1.0), nrm) + float3(1e-5, 1e-5, 0.0));
+		Tw *= dot(ddx(LP), Tw) * ddx(along) + dot(ddy(LP), Tw) * ddy(along) < 0.0 ? -1.0 : 1.0;
+		float3 Tx = lerp(float3(1.0, 0.0, 0.0), Tw, vertical);
+		float3 By = lerp(float3(0.0, -1.0, 0.0), float3(0.0, 0.0, 1.0), vertical);
+		nrm = normalize(nrm + (Tx * (lTilt.x - bump.x) + By * (lTilt.y - bump.y)) * (1.0 - rPane)); // glass is flat
 	}
 	Nrm = nrm;
 }
@@ -1424,8 +1536,16 @@ return col;
 			Custom->Code = FString(SeamCode) + BuildingCode;
 			Custom->AdditionalOutputs.Add({ FName(TEXT("Metal")), CMOT_Float1 });
 			Custom->AdditionalOutputs.Add({ FName(TEXT("Emis")), CMOT_Float3 });
+			Custom->AdditionalOutputs.Add({ FName(TEXT("Spec")), CMOT_Float1 });
 			AddInput(Custom, TEXT("Grain"), TextureParam(Material, TEXT("Grain"), DefaultTexture));
 			AddInput(Custom, TEXT("GrainMean"), VectorParam(Material, TEXT("GrainMean"), FLinearColor(0.2f, 0.2f, 0.2f)));
+			// The Material layer (OsdsMaterialLayer): the knowledge table and the CC0 atlases, on for the building layer only.
+			AddInput(Custom, TEXT("MatTab"), TextureParam(Material, TEXT("MatTab"), DefaultTexture));
+			AddInput(Custom, TEXT("AtlasAlb"), TextureParam(Material, TEXT("AtlasAlb"), DefaultTexture));
+			AddInput(Custom, TEXT("AtlasDat"), TextureParam(Material, TEXT("AtlasDat"), DefaultTexture));
+			AddInput(Custom, TEXT("MatOn"), ScalarParam(Material, TEXT("MatOn"), 0.f));
+			AddInput(Custom, TEXT("AtlasOn"), ScalarParam(Material, TEXT("AtlasOn"), 0.f));
+			AddInput(Custom, TEXT("Wet"), ScalarParam(Material, TEXT("Wet"), 0.f));
 			AddInput(Custom, TEXT("UV0"), TexCoord(Material, 0));
 			AddInput(Custom, TEXT("UV1"), TexCoord(Material, 1));
 			AddInput(Custom, TEXT("Lights"), ScalarParam(Material, TEXT("Lights"), 0.f));
@@ -1450,6 +1570,7 @@ return col;
 			Custom->RebuildOutputs();
 			Material->GetEditorOnlyData()->Metallic.Connect(3, Custom);
 			Material->GetEditorOnlyData()->EmissiveColor.Connect(4, Custom);
+			Material->GetEditorOnlyData()->Specular.Connect(5, Custom);
 			break;
 		}
 		case EOsdsTileLayer::Foliage:
@@ -1641,6 +1762,7 @@ void UOsdsWorldResources::Initialise()
 	TArray<FColor> Grey;
 	Grey.Init(FColor(128, 128, 128, 255), 4 * 4);
 	BlankTexture = CreateTexture(this, TEXT("T_OsdsBlank"), Grey, 4, 4, true, true);
+	BuildMaterialLayerTextures();
 	if (!AsphaltTexture) { AsphaltTexture = BlankTexture; AsphaltMean = MeanLinear(Grey); }
 	if (!GrassTexture) { GrassTexture = BlankTexture; GrassMean = MeanLinear(Grey); }
 	if (!SandTexture) { SandTexture = BlankTexture; SandMean = MeanLinear(Grey); }
@@ -1908,6 +2030,96 @@ bool UOsdsWorldResources::DecodeImageFile(const FString& Path, TArray<FColor>& O
 	OutPixels.SetNumUninitialized(OutWidth * OutHeight);
 	FMemory::Memcpy(OutPixels.GetData(), Raw.GetData(), Raw.Num());
 	return true;
+}
+
+void UOsdsWorldResources::BuildMaterialLayerTextures()
+{
+	MaterialTableTexture = nullptr; MaterialAlbedoAtlas = nullptr; MaterialDataAtlas = nullptr;
+	if (!OsdsMaterialLayer::IsOn() || !FApp::CanEverRender()) return;
+	const double Start = FPlatformTime::Seconds();
+	// sRGB-encode a linear 0-1 value, so a texture sampled as colour gives it back (the data in these
+	// textures is not colour, and the material's colour sampler decodes sRGB).
+	auto Encode = [](float V) { return FLinearColor(V, V, V).ToFColor(true).R; };
+	auto Byte = [](float V) { return static_cast<uint8>(FMath::Clamp(FMath::RoundToInt(V * 255.f), 0, 255)); };
+	{
+		TArray<FColor> Texels;
+		OsdsMaterialLayer::BuildTexels(Texels);
+		for (FColor& C : Texels)
+		{
+			C = FColor(Encode(C.R / 255.f), Encode(C.G / 255.f), Encode(C.B / 255.f), C.A);
+		}
+		MaterialTableTexture = CreateTexture(this, TEXT("T_OsdsMaterialTable"), Texels, OsdsMaterialLayer::TableTexelsPerRow, OsdsMaterialLayer::TableRows, true, false);
+		if (MaterialTableTexture)
+		{
+			MaterialTableTexture->Filter = TF_Nearest;
+			MaterialTableTexture->UpdateResource();
+		}
+	}
+	// The atlases: 4 x 2 cells of 1024 px, one scan each (Poly Haven, CC0, fetched into data/art/cc0).
+	using namespace OsdsMaterialLayer;
+	const int32 Cell = AtlasCellPx, W = AtlasColumns * Cell, H = AtlasRows * Cell;
+	TArray<FColor> Alb, Dat;
+	Alb.Init(FColor(Encode(0.5f), Encode(0.5f), Encode(0.5f), 255), W * H);        // ratio 1 (stored half)
+	Dat.Init(FColor(Encode(0.5f), Encode(0.5f), Encode(0.5f), Byte(0.5f)), W * H); // flat normal, ratio 1, mid height
+	std::atomic<int32> Loaded{ 0 };
+	ParallelFor(AtlasCells, [&](int32 C)
+	{
+		const FString Set = AtlasSetOfCell(C);
+		if (Set.IsEmpty()) return;
+		const FString Dir = FPaths::Combine(OsdsTileData::RepositoryRoot(), TEXT("data/art/cc0/polyhaven"), Set);
+		auto Read = [&](const TCHAR* Kind, TArray<FColor>& Out) -> bool
+		{
+			int32 SW = 0, SH = 0;
+			TArray<FColor> Src;
+			if (!DecodeImageFile(FPaths::Combine(Dir, FString::Printf(TEXT("%s_%s_1k.jpg"), *Set, Kind)), Src, SW, SH)) return false;
+			Out.SetNumUninitialized(Cell * Cell);
+			for (int32 y = 0; y < Cell; ++y)
+				for (int32 x = 0; x < Cell; ++x)
+					Out[y * Cell + x] = Src[(y * SH / Cell) * SW + (x * SW / Cell)];
+			return true;
+		};
+		TArray<FColor> Diff, Nor, Rough, Ao, Disp;
+		if (!Read(TEXT("diff"), Diff) || !Read(TEXT("nor_gl"), Nor) || !Read(TEXT("rough"), Rough)) return;
+		const bool bAo = Read(TEXT("ao"), Ao), bDisp = Read(TEXT("disp"), Disp);
+		// The albedo scan as a ratio over its own mean (the wall keeps its own measured colour), the cavities
+		// a little darker by the scan's occlusion; the roughness likewise as a ratio.
+		TArray<FLinearColor> Lin;
+		Lin.SetNumUninitialized(Cell * Cell);
+		double Sum[3] = { 0, 0, 0 }, RoughSum = 0.0;
+		for (int32 i = 0; i < Cell * Cell; ++i)
+		{
+			FLinearColor L(Diff[i]);
+			if (bAo) L *= FMath::Lerp(1.f, Ao[i].R / 255.f, 0.6f);
+			Lin[i] = L;
+			Sum[0] += L.R; Sum[1] += L.G; Sum[2] += L.B;
+			RoughSum += Rough[i].R / 255.0;
+		}
+		const float N = static_cast<float>(Cell) * Cell;
+		const FLinearColor Mean(Sum[0] / N, Sum[1] / N, Sum[2] / N);
+		const float RoughMean = FMath::Max(static_cast<float>(RoughSum / N), 0.02f);
+		const int32 X0 = (C % AtlasColumns) * Cell, Y0 = (C / AtlasColumns) * Cell;
+		for (int32 y = 0; y < Cell; ++y)
+		{
+			for (int32 x = 0; x < Cell; ++x)
+			{
+				const int32 i = y * Cell + x;
+				const FLinearColor& L = Lin[i];
+				Alb[(Y0 + y) * W + X0 + x] = FColor(Encode(FMath::Clamp(L.R / FMath::Max(Mean.R, 0.01f) * 0.5f, 0.f, 1.f)),
+					Encode(FMath::Clamp(L.G / FMath::Max(Mean.G, 0.01f) * 0.5f, 0.f, 1.f)), Encode(FMath::Clamp(L.B / FMath::Max(Mean.B, 0.01f) * 0.5f, 0.f, 1.f)), 255);
+				Dat[(Y0 + y) * W + X0 + x] = FColor(Encode(Nor[i].R / 255.f), Encode(Nor[i].G / 255.f),
+					Encode(FMath::Clamp(Rough[i].R / 255.f / RoughMean * 0.5f, 0.f, 1.f)), bDisp ? Disp[i].R : Byte(0.5f));
+			}
+		}
+		++Loaded;
+	});
+	if (Loaded.load() == 0)
+	{
+		UE_LOG(LogOsdsWorldResources, Warning, TEXT("Material layer: no scans under data/art/cc0/polyhaven (scripts/fetch-cc0.ps1): the walls keep the knowledge's numbers without the scans' detail"));
+		return;
+	}
+	MaterialAlbedoAtlas = CreateTexture(this, TEXT("T_OsdsMaterialAlbedoAtlas"), Alb, W, H, true, false);
+	MaterialDataAtlas = CreateTexture(this, TEXT("T_OsdsMaterialDataAtlas"), Dat, W, H, true, false);
+	UE_LOG(LogOsdsWorldResources, Display, TEXT("Material layer: %d of %d scans in the atlases, %.2f s"), Loaded.load(), AtlasCells, FPlatformTime::Seconds() - Start);
 }
 
 FLinearColor UOsdsWorldResources::MeanLinear(const TArray<FColor>& Pixels)

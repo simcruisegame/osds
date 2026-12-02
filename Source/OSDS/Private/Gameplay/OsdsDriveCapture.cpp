@@ -85,9 +85,9 @@ void AOsdsDriveCapture::BeginPlay()
 		{
 			TArray<FString> Fields;
 			Entry.ParseIntoArray(Fields, TEXT(","));
-			if (Fields.Num() < 5 || Fields.Num() > 7)
+			if (Fields.Num() < 5 || Fields.Num() > 8)
 			{
-				UE_LOG(LogOsdsDriveCapture, Error, TEXT("Realism pose '%s' is not name,lat,lon,heading,hfov[,road|-][,pitch]"), *Entry);
+				UE_LOG(LogOsdsDriveCapture, Error, TEXT("Realism pose '%s' is not name,lat,lon,heading,hfov[,road|-][,pitch][,turn]"), *Entry);
 				continue;
 			}
 			FRealismPose Pose;
@@ -98,6 +98,7 @@ void AOsdsDriveCapture::BeginPlay()
 			Pose.HorizontalFovDeg = FMath::Clamp(FCString::Atof(*Fields[4]), 5.f, 170.f);
 			Pose.bSnapToRoad = Fields.Num() > 5 && Fields[5].Equals(TEXT("road"), ESearchCase::IgnoreCase);
 			Pose.PitchDeg = Fields.Num() > 6 ? FMath::Clamp(FCString::Atof(*Fields[6]), -60.f, 60.f) : 0.f;
+			Pose.TurnDeg = Fields.Num() > 7 ? FCString::Atod(*Fields[7]) : 0.0;
 			RealismPoses.Add(Pose);
 		}
 	}
@@ -462,6 +463,7 @@ void AOsdsDriveCapture::TickRealism(float DeltaSeconds, AOsdsPlayerController* P
 			Yaw = Along.Yaw;
 		}
 	}
+	Yaw += Pose.TurnDeg; // after the road snap: look across the street at the facades
 	double GroundCm = 0.0;
 	const bool bGround = Stream->SurfaceHeightAt(Eye, GroundCm);
 	Eye.Z = GroundCm + 165.0;
