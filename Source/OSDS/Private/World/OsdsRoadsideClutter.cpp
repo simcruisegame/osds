@@ -133,6 +133,19 @@ void OsdsRoadsideClutter::Build(const OsdsTileDetail::FContext& X, FStats* OutSt
 			for (const FString& P : R.KeyPrefixes) bKeep |= Catalogue[I].Key.StartsWith(P);
 			if (bKeep) Pool.Add(I);
 		}
+		// Each distinct model is one instanced component on the tile (a game-thread cost when the tile
+		// appears): a tile uses at most MaxModelsPerRule of a rule's pool, chosen by the tile's seed, so
+		// the variety comes from tile to tile and not from dozens of components on one.
+		constexpr int32 MaxModelsPerRule = 3;
+		if (Pool.Num() > MaxModelsPerRule)
+		{
+			TArray<int32> Few;
+			for (int32 K = 0; Few.Num() < MaxModelsPerRule && K < 32; ++K)
+			{
+				Few.AddUnique(Pool[Hash(Hash(X.Cells->TileSeed, static_cast<uint32>(Pools.Num()) + 211u), static_cast<uint32>(K)) % Pool.Num()]);
+			}
+			Pool = MoveTemp(Few);
+		}
 		Pools.Add(MoveTemp(Pool));
 	}
 	auto PoolOf = [&](const FString& Kind) -> const TArray<int32>*
