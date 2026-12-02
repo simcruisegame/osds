@@ -910,9 +910,11 @@ if (MatOn > 0.5 && mrow > 0.5 && (kind < 2.5 || (kind > 10.5 && kind < 13.5)))
 			float4 dd = lerp(dA, dB, wmix);
 			float2 nA = dA.rg * 2.0 - 1.0, nB = dB.rg * 2.0 - 1.0;
 			nB = float2(0.8 * nB.x + 0.6 * nB.y, -0.6 * nB.x + 0.8 * nB.y); // back from the turned sample
-			lTilt = lerp(nA, nB, wmix) * mt2.b * lFade;
+			// Not at a grazing view: a scan's relief on a surface seen edge-on only glitters (soffits, reveals).
+			float ndv = smoothstep(0.12, 0.5, abs(dot(normalize(CV), normalize(VN))));
+			lTilt = lerp(nA, nB, wmix) * mt2.b * lFade * ndv;
 			lRatR = lerp(1.0, dd.b * 2.0, saturate(mt0.b * 2.0) * lFade);
-			lCav = saturate((0.5 - dd.a) * 2.0) * mt2.a * lFade; // low spots in the scan collect dirt
+			lCav = saturate((0.5 - dd.a) * 2.0) * mt2.a * lFade * ndv; // low spots in the scan collect dirt
 			stucco *= lerp(float3(1.0, 1.0, 1.0), rat, lFade * (mt0.a > 0.5 ? 0.5 : 1.0));
 			stucco *= 1.0 - 0.35 * lCav;
 		}
@@ -965,6 +967,11 @@ if (wallMat > 0.5 && (kind < 0.5 || (kind > 10.5 && kind < 13.5)))
 		// Brick and block joints are recessed 8 mm with a 4 mm eased edge; ashlar's 10 mm (estimates).
 		float rdep = wallMat < 3.5 ? 0.008 : 0.01;
 		bump = float2(SC_SLOPE(u * cl, cl, jw, 0.004, rdep, fpx) * (1.0 - jy), SC_SLOPE(h, ch, jw, 0.004, rdep, fpy) * (1.0 - jx)) * layOn;
+		// Each unit is a little pillow: its faces domed (about 14 degrees at the edge) and tilted a little by lot, so every brick
+		// catches a raking sun on one side and shades on the other (estimate).
+		float fu = frac(u) - 0.5, fv = frac(h / ch) - 0.5;
+		float inUnit = (1.0 - saturate(jx + jy - jx * jy)) * varies * layOn;
+		bump += float2(-fu * 0.5 + (rb - 0.5) * 0.2, -fv * 0.5 + (frac(rb * 7.1) - 0.5) * 0.2) * inUnit;
 		if (wallMat < 1.5 && BrickOn > 0.5)
 		{
 			// Photographed brick (CARLA): its bricks and joints as a ratio over the wall's own colour,

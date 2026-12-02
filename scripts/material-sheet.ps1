@@ -58,7 +58,7 @@ foreach ($T in $Times) {
     foreach ($P in $Poses) {
         # Local solar time to UTC: solar hour = UTC hour + longitude / 15.
         $Utc = ([datetime]::ParseExact($Date, 'yyyy-MM-dd', $Inv)).AddHours($T - $P.lon / 15.0)
-        $PoseArg = "$($P.name),$($P.lat.ToString($Inv)),$($P.lon.ToString($Inv)),$($P.heading),$($P.hfov),$($P.snap),0"
+        $PoseArg = "$($P.name),$($P.lat.ToString($Inv)),$($P.lon.ToString($Inv)),$($P.heading),$($P.hfov),$($P.snap),0,$(if ($P.turn) { $P.turn } else { 0 })"
         $ArgLine = "`"$Project`" -game -windowed -ResX=1600 -ResY=900 -nosplash -unattended -OsdsStart=$($P.lat.ToString($Inv)),$($P.lon.ToString($Inv)) " +
             "-OsdsDriveCapture `"-OsdsDriveCaptureOut=$Out`" -OsdsRealismPose=$PoseArg " +
             "-OsdsUtc=$($Utc.ToString('yyyy-MM-ddTHH:mm:ssZ')) -OsdsMonth=$($Utc.Month) -OsdsCloud=0 -OsdsGraphics=$Graphics " +
