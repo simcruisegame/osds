@@ -72,6 +72,9 @@ public:
 	/** Closer (-1) or wider (+1) minimap, five steps (MapHUD.gd). */
 	void ZoomMinimap(int32 Step) { MinimapZoom = FMath::Clamp(MinimapZoom + Step, 0, 4); }
 	void ShowMessage(const FString& Text, float Seconds = 3.f);
+	/** The guide-sign HUD (null until its first frame); the capture modes read its map-name statistics. */
+	TSharedPtr<FOsdsDriveHud> GetDriveHud() const { return DriveHud; }
+	int32 GetMinimapZoom() const { return MinimapZoom; }
 	const FString& GetMessage() const { return Message; }
 	/** What the speed and rpm readouts show this frame (tests and captures compare it with the car). */
 	const FOsdsHudReadout& GetReadout() const { return Readout; }

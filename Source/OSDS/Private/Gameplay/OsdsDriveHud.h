@@ -4,14 +4,17 @@
 
 #include "CoreMinimal.h"
 #include "Fonts/SlateFontInfo.h"
+#include "Gameplay/OsdsMapLabels.h"
 #include "Gameplay/OsdsUiTheme.h"
 #include "World/OsdsRoadNetwork.h"
 
 class AOsdsHUD;
+struct FOsdsTileBuild;
 class UCanvas;
 class UWorld;
 class UOsdsRouteSubsystem;
 struct FCanvasUVTri;
+class AOsdsWorldStreamer;
 
 /**
  * The 2.0.2 HUD (docs/ui/ui-spec.md, mockup 5), drawn on the HUD's canvas:
@@ -35,6 +38,24 @@ public:
 
 	void Draw(AOsdsHUD& Hud, float DeltaTimeS);
 
+	/** What the map's names cost (gather, layout and drawing), for the review frames and the log. */
+	struct FMapLabelStats
+	{
+		double SumMs = 0.0;
+		double MaxMs = 0.0;
+		int32 Frames = 0;
+		int32 Labels = 0;
+		int32 Candidates = 0;
+		void Reset() { *this = FMapLabelStats(); }
+		double AverageMs() const { return Frames > 0 ? SumMs / Frames : 0.0; }
+	};
+	const FMapLabelStats& GetMapLabelStats() const { return LabelStats; }
+	FMapLabelStats& EditMapLabelStats() { return LabelStats; }
+	/** The labels placed on the map in the last frame (tests and captures read them). */
+	const TArray<OsdsMapLabels::FPlaced>& GetPlacedLabels() const { return Placed; }
+	/** The road the HUD shows now (empty when none). */
+	const OsdsMapLabels::FRoadHere& GetRoadHere() const { return RoadNow; }
+
 	/** Local clock at a place: the environment's UTC time and the live weather's offset (else the longitude's). */
 	static FDateTime LocalTime(const UWorld* World, double Lon);
 
@@ -54,6 +75,11 @@ private:
 	void DrawMessage(const FString& Text, float Y);
 	void DrawRoundMap(AOsdsHUD& Hud, const UOsdsRouteSubsystem* Gps, float Alpha);
 	void DrawRoadGuides(AOsdsHUD& Hud, const UOsdsRouteSubsystem& Gps);
+	/** The name (and route number) of the road the car is on: a large plate above the speed card. */
+	void DrawRoadName(AOsdsHUD& Hud);
+	/** Street, route and place names on the round map, heading up, none touching. */
+	void DrawMapLabels(const AOsdsWorldStreamer& Stream, const FIntPoint& Here, const OsdsMapLabels::FView& View, int32 Zoom, float Alpha);
+	void DrawRotatedLabel(const OsdsMapLabels::FPlaced& Label, float Alpha);
 	/** The co-driver's card: X is its left edge (bLeft) or its right edge; Edge is its bottom, or its top when bFromTop. */
 	void DrawPlaceCard(AOsdsHUD& Hud, float X, float Edge, bool bFromTop, bool bLeft);
 	/** The camera is in the driver's seat (the dash and its instruments are on screen). */
@@ -88,6 +114,27 @@ private:
 	float RouteAlpha = 0.f;
 	/** This frame: the width the map holds in a top corner (the turn sign keeps clear of it on both sides). */
 	float TopCornerReserveX = 0.f;
+
+	// Names on the map: the anchors of each built tile (made once), what was shown last frame, the cost.
+	struct FLabelTile
+	{
+		const FOsdsTileBuild* Build = nullptr;
+		int32 Ribbons = 0;
+		TArray<OsdsMapLabels::FCandidate> Candidates;
+	};
+	/** By tile: a rebuilt tile (even at the same address) shows by its ribbon count and is made again. */
+	TMap<FIntPoint, FLabelTile> LabelCache;
+	TArray<OsdsMapLabels::FCandidate> LabelCandidates;
+	TArray<OsdsMapLabels::FPlaced> Placed;
+	OsdsMapLabels::FLayoutState LabelState;
+	TMap<FString, FVector2D> LabelSizes;
+	float LabelSizesScale = 0.f;
+	FMapLabelStats LabelStats;
+
+	// The road under the car, looked up ten times a second and held for a moment where there is none.
+	OsdsMapLabels::FRoadHere RoadNow;
+	double RoadLookedAt = -100.0;
+	double RoadSeenAt = -100.0;
 };
 
 /** Overpass as runtime UFonts for the canvas (FCanvasTextItem does not draw Slate composite fonts here). */

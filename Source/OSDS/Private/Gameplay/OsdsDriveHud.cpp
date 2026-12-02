@@ -21,7 +21,9 @@
 #include "Gameplay/OsdsPlayerController.h"
 #include "Gameplay/OsdsPreferences.h"
 #include "Gameplay/OsdsRouteSubsystem.h"
+#include "CanvasTypes.h"
 #include "HAL/IConsoleManager.h"
+#include "HAL/PlatformTime.h"
 #include "Knowledge/OsdsPlaceGraphSubsystem.h"
 #include "Live/OsdsLiveWorldSubsystem.h"
 #include "Rendering/SlateRenderer.h"
@@ -38,6 +40,14 @@ static TAutoConsoleVariable<int32> CVarHudLook(
 static TAutoConsoleVariable<int32> CVarHudMapAlways(
 	TEXT("osds.Hud.MapAlways"), 0,
 	TEXT("1: the round map is always on the HUD. 0: only while the GPS has a route (Settings > Map)."));
+
+static TAutoConsoleVariable<int32> CVarHudMapLabels(
+	TEXT("osds.Hud.MapLabels"), 1,
+	TEXT("1: street names, route numbers and place names on the round map. 0: roads only."));
+
+static TAutoConsoleVariable<int32> CVarHudRoadName(
+	TEXT("osds.Hud.RoadName"), 1,
+	TEXT("1: the name or number of the road the car is on, in a plate above the speed. 0: off."));
 
 static TAutoConsoleVariable<int32> CVarHudTestSpeed(
 	TEXT("osds.Hud.TestSpeed"), -1,
@@ -306,6 +316,7 @@ void FOsdsDriveHud::Draw(AOsdsHUD& Hud, float DeltaTimeS)
 		const float Alpha = 1.f;
 		if (bRoute) DrawRoadGuides(Hud, *Gps);
 		DrawSpeed(Hud, Alpha);
+		DrawRoadName(Hud);
 		DrawRoundMap(Hud, Gps, Alpha);
 	}
 
@@ -755,6 +766,23 @@ void FOsdsDriveHud::DrawRoundMap(AOsdsHUD& Hud, const UOsdsRouteSubsystem* Gps, 
 		}
 	}
 
+	if (CVarHudMapLabels.GetValueOnGameThread() != 0 && !Hud.bOnTestPad)
+	{
+		OsdsMapLabels::FView View;
+		View.CarM = CarM;
+		View.Forward = F;
+		View.Right = Rt;
+		View.CarAt = CarAt;
+		View.Centre = Centre;
+		View.Radius = Clip;
+		View.PxPerM = S;
+		View.CarKeepClearPx = P(24.f);
+		// The north marker on the rim.
+		const FVector2D NorthDir = FVector2D(FVector2D::DotProduct(FVector2D(0.0, -1.0), Rt), -FVector2D::DotProduct(FVector2D(0.0, -1.0), F)).GetSafeNormal();
+		View.KeepClear.Add({ Centre + NorthDir * (R - P(18.f)), P(14.f) });
+		DrawMapLabels(*Stream, Here, View, FMath::Clamp(Hud.MinimapZoom, 0, 4), Alpha);
+	}
+
 	// The car: a white arrow pointing up.
 	const FLinearColor Ink = A(White(), Alpha);
 	const FVector2D Tip = CarAt + FVector2D(0.f, -P(15.f)), Left = CarAt + FVector2D(-P(11.f), P(11.f)), Right = CarAt + FVector2D(P(11.f), P(11.f)), Notch = CarAt + FVector2D(0.f, P(5.f));
@@ -808,4 +836,160 @@ void FOsdsDriveHud::DrawPlaceCard(AOsdsHUD& Hud, float X, float Edge, bool bFrom
 	TextAt(Card.Line, EWeight::SemiBold, 20.f, TextX, Y, A(Amber(), Card.Alpha), Align);
 	Y += L.Y + P(2.f);
 	TextAt(Card.Note, EWeight::Regular, 17.f, TextX, Y, A(Mist(), Card.Alpha), Align);
+}
+
+// ------------------------------------------------------------------ names: the map and the road plate
+
+void FOsdsDriveHud::DrawMapLabels(const AOsdsWorldStreamer& Stream, const FIntPoint& Here, const OsdsMapLabels::FView& View, int32 Zoom, float Alpha)
+{
+	const double T0 = FPlatformTime::Seconds();
+	using namespace OsdsMapLabels;
+	if (LabelSizesScale != Scale)
+	{
+		LabelSizes.Reset();
+		LabelSizesScale = Scale;
+	}
+	const FZoomRule Rule = RuleForZoom(Zoom);
+	const double RangeM = View.Radius * 1.15 / FMath::Max(View.PxPerM, 1.0e-6);
+	LabelCandidates.Reset();
+	TSet<FIntPoint> Live;
+	for (int32 dx = -1; dx <= 1; ++dx)
+	{
+		for (int32 dy = -1; dy <= 1; ++dy)
+		{
+			const FIntPoint Id = Here + FIntPoint(dx, dy);
+			const AOsdsWorldTile* Tile = Stream.GetTile(Id);
+			const FOsdsTileBuild* Build = Tile ? Tile->GetBuild() : nullptr;
+			if (!Build) continue;
+			Live.Add(Id);
+			FLabelTile& Cached = LabelCache.FindOrAdd(Id);
+			if (Cached.Build != Build || Cached.Ribbons != Build->Roads.Ribbons.Num())
+			{
+				Cached.Build = Build;
+				Cached.Ribbons = Build->Roads.Ribbons.Num();
+				Cached.Candidates.Reset();
+				BuildTileCandidates(*Build, Id, Cached.Candidates);
+			}
+			const FVector2D Origin = FVector2D(Tile->GetActorLocation().X, Tile->GetActorLocation().Y) / 100.0;
+			for (const FCandidate& C : Cached.Candidates)
+			{
+				if (C.Kind == EKind::Street && C.Rank < Rule.MinStreetRank) continue;
+				if (FVector2D::DistSquared(C.CentreM + Origin, View.CarM) > RangeM * RangeM) continue;
+				FCandidate& Moved = LabelCandidates.Add_GetRef(C);
+				Moved.CentreM += Origin;
+			}
+		}
+	}
+	for (auto It = LabelCache.CreateIterator(); It; ++It)
+	{
+		if (!Live.Contains(It.Key())) It.RemoveCurrent();
+	}
+	auto MeasureLabel = [this](const FString& Text, EKind Kind) -> FVector2D
+	{
+		const FString Key = FString::Printf(TEXT("%d|%s"), static_cast<int32>(Kind), *Text);
+		if (const FVector2D* Known = LabelSizes.Find(Key)) return *Known;
+		const FVector2D Size = Kind == EKind::Route ? Measure(Text, EWeight::Black, 22.f) + FVector2D(P(16.f), P(6.f))
+			: Kind == EKind::Place ? Measure(Text, EWeight::ExtraBold, 24.f) + FVector2D(P(14.f), P(4.f))
+			: Measure(Text, EWeight::SemiBold, 19.f) + FVector2D(P(10.f), P(4.f));
+		return LabelSizes.Add(Key, Size);
+	};
+	Layout(LabelCandidates, View, Zoom, MeasureLabel, LabelState, Placed);
+	// Streets first, so a town's name is never under a street's plate.
+	for (int32 i = Placed.Num() - 1; i >= 0; --i) DrawRotatedLabel(Placed[i], Alpha);
+
+	const double Ms = (FPlatformTime::Seconds() - T0) * 1000.0;
+	LabelStats.SumMs += Ms;
+	LabelStats.MaxMs = FMath::Max(LabelStats.MaxMs, Ms);
+	++LabelStats.Frames;
+	LabelStats.Labels = Placed.Num();
+	LabelStats.Candidates = LabelCandidates.Num();
+}
+
+void FOsdsDriveHud::DrawRotatedLabel(const OsdsMapLabels::FPlaced& Label, float Alpha)
+{
+	using namespace OsdsMapLabels;
+	FCanvas* Raw = Canvas->Canvas;
+	if (!Raw) return;
+	const FMatrix Place = FRotationMatrix(FRotator(0.f, Label.AngleDeg, 0.f)) * FTranslationMatrix(FVector(Label.Centre.X, Label.Centre.Y, 0.0));
+	Raw->PushRelativeTransform(Place);
+	const float W = static_cast<float>(Label.Size.X), H = static_cast<float>(Label.Size.Y);
+	if (Label.Kind == EKind::Route)
+	{
+		// A plain rounded plate with the number: white, dark text (no shield artwork).
+		RoundRect(-W * 0.5f - P(2.f), -H * 0.5f - P(2.f), W + P(4.f), H + P(4.f), P(9.f), A(GuideDeep(), Alpha));
+		RoundRect(-W * 0.5f, -H * 0.5f, W, H, P(7.f), A(White(), Alpha));
+		TextAt(Label.Text, EWeight::Black, 22.f, 0.f, -Measure(Label.Text, EWeight::Black, 22.f).Y * 0.5f, A(GuideDeep(), Alpha), 1, false, false);
+	}
+	else if (Label.Kind == EKind::Place)
+	{
+		RoundRect(-W * 0.5f, -H * 0.5f, W, H, P(8.f), A(Glass(0.86f), Alpha));
+		TextAt(Label.Text, EWeight::ExtraBold, 24.f, 0.f, -Measure(Label.Text, EWeight::ExtraBold, 24.f).Y * 0.5f, A(White(), Alpha), 1, false, false);
+	}
+	else
+	{
+		RoundRect(-W * 0.5f, -H * 0.5f, W, H, P(6.f), A(Glass(0.8f), Alpha));
+		TextAt(Label.Text, EWeight::SemiBold, 19.f, 0.f, -Measure(Label.Text, EWeight::SemiBold, 19.f).Y * 0.5f, A(White(), Alpha), 1, false, false);
+	}
+	Raw->PopTransform();
+}
+
+void FOsdsDriveHud::DrawRoadName(AOsdsHUD& Hud)
+{
+	if (CVarHudRoadName.GetValueOnGameThread() == 0 || Hud.bOnTestPad) return;
+	using namespace OsdsMapLabels;
+	const AOsdsGameMode* Mode = Hud.GetWorld() ? Hud.GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr;
+	const AOsdsWorldStreamer* Stream = Mode ? Mode->GetStreamer() : nullptr;
+	const APawn* Car = Hud.GetOwningPawn();
+	if (!Stream || !Car || !Stream->GetFrame().IsValid()) return;
+	// Ten times a second is plenty for a name; the last one stays a moment where the road has none.
+	if (Clock - RoadLookedAt >= 0.1)
+	{
+		RoadLookedAt = Clock;
+		const FVector CarCm = Car->GetActorLocation();
+		const double Yaw = FMath::DegreesToRadians(Car->GetActorRotation().Yaw);
+		TArray<FRoadSource> Sources;
+		const FIntPoint Here = Stream->GetFrame().TileAtWorldCm(CarCm);
+		for (int32 dx = -1; dx <= 1; ++dx)
+		{
+			for (int32 dy = -1; dy <= 1; ++dy)
+			{
+				const AOsdsWorldTile* Tile = Stream->GetTile(Here + FIntPoint(dx, dy));
+				const FOsdsTileBuild* Build = Tile ? Tile->GetBuild() : nullptr;
+				if (!Build) continue;
+				Sources.Add({ &Build->Roads, FVector2D(Tile->GetActorLocation().X, Tile->GetActorLocation().Y) / 100.0 });
+			}
+		}
+		FRoadHere Found;
+		if (FindRoadHere(Sources, FVector2D(CarCm.X, CarCm.Y) / 100.0, FVector2D(FMath::Cos(Yaw), FMath::Sin(Yaw)), Found))
+		{
+			RoadNow = Found;
+			RoadSeenAt = Clock;
+		}
+	}
+	if (!RoadNow.IsValid() || Clock - RoadSeenAt > 1.5) return;
+
+	// Above the speed card, at its left edge: the card's own geometry (DrawSpeed).
+	const bool bFull = Hud.Level == EOsdsHudLevel::Full;
+	const float CardTop = Canvas->ClipY - P(48.f) - P(bFull ? 236.f : 200.f);
+	const float Px = 30.f, RefPx = 28.f;
+	const FVector2D NameSize = RoadNow.Name.IsEmpty() ? FVector2D::ZeroVector : Measure(RoadNow.Name, EWeight::Bold, Px);
+	const FVector2D RefSize = RoadNow.Ref.IsEmpty() ? FVector2D::ZeroVector : Measure(RoadNow.Ref, EWeight::Black, RefPx);
+	const float RefW = RoadNow.Ref.IsEmpty() ? 0.f : RefSize.X + P(24.f);
+	const float Gap = (RefW > 0.f && NameSize.X > 0.f) ? P(14.f) : 0.f;
+	const float H = P(56.f);
+	const float W = FMath::Min(P(16.f) + RefW + Gap + NameSize.X + P(18.f), Canvas->ClipX * 0.5f);
+	const float X = P(32.f), Y = CardTop - P(12.f) - H;
+	RoundRect(X, Y, W, H, P(14.f), Glass(0.9f));
+	float At = X + P(10.f);
+	if (RefW > 0.f)
+	{
+		RoundRect(At, Y + P(7.f), RefW, H - P(14.f), P(9.f), White());
+		TextAt(RoadNow.Ref, EWeight::Black, RefPx, At + RefW * 0.5f, Y + (H - RefSize.Y) * 0.5f, GuideDeep(), 1, false, false);
+		At += RefW + Gap;
+	}
+	else
+	{
+		At = X + P(16.f);
+	}
+	if (NameSize.X > 0.f) TextAt(RoadNow.Name, EWeight::Bold, Px, At, Y + (H - NameSize.Y) * 0.5f, White(), 0, false, false);
 }

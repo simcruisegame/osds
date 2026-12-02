@@ -4,6 +4,8 @@ The short version of each release, newest first. Every release has full notes in
 
 ## 3.0 (in progress)
 
+**Road names on the map and HUD:** the HUD shows the name (and route number) of the road you are on above the speed, and the round map names streets along their roads, route numbers in plain plates, and towns and neighbourhoods, fewer of them as you zoom out (`osds.Hud.RoadName`, `osds.Hud.MapLabels` turn them off).
+
 **The steering wheel turns as one piece:** the Miata's wheel no longer splits in a turn (part of the rim stayed still while the rest turned), and on the Miata, Corvette and Mini the column stalks no longer swing round with it.
 
 **Motion blur is back:** the gentle 2.x motion blur (`osds.MotionBlur.Scale` now defaults to 1; set it to 0 to turn it off). Car captures still switch it off on purpose.
