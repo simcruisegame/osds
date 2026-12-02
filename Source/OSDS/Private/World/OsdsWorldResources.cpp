@@ -1297,7 +1297,7 @@ Emis = emis;
 		Tw *= dot(ddx(LP), Tw) * ddx(along) + dot(ddy(LP), Tw) * ddy(along) < 0.0 ? -1.0 : 1.0;
 		float3 Tx = lerp(float3(1.0, 0.0, 0.0), Tw, vertical);
 		float3 By = lerp(float3(0.0, -1.0, 0.0), float3(0.0, 0.0, 1.0), vertical);
-		nrm = normalize(nrm + Tx * (lTilt.x - bump.x) + By * (lTilt.y - bump.y));
+		nrm = normalize(nrm + (Tx * (lTilt.x - bump.x) + By * (lTilt.y - bump.y)) * (1.0 - rPane)); // glass is flat
 	}
 	Nrm = nrm;
 }
