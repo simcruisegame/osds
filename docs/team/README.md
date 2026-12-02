@@ -48,6 +48,9 @@ The team charter and the map of teams, leads, owner threads and current work are
 | `research-scientist` | Remote sensing, computer vision and earth science: reading aerial photos, lidar and land data correctly; legal CPU models; error estimates and experiments. |
 | `art-director` | Overall photorealism of the generated world: light, colour, density, wear, edges, repetition; ranks visual fixes by realism per millisecond; reviews any look-changing PR. |
 | `applied-mathematician` | Sampling, filtering and LOD; stable non-repeating procedural detail; inverse problems and the self-check against the aerial photo; statistics; scan-map encoding. |
+| `terrain-landscape-artist` | Dirt, soil, grass, rock, sand, snow, hills and mountains by US region: geology, land cover, erosion, snow and tree lines, near-to-far landscape. |
+| `materials-scientist` | How light interacts with every surface (measured albedo, IOR, roughness, translucency) and how it changes wet, dusty and aged; owns the physics in Material knowledge. |
+| `ai-graphics-engineer` | AI for realism: runtime within budget (DLSS super resolution and ray reconstruction, neural textures) and offline (texture and patina kits, per-place look, aerial reading, realism scorer). |
 
 ## How to call the team
 
