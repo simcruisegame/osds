@@ -781,6 +781,8 @@ namespace OsdsTileBuilder
 				const bool bFirst = Seg.Value == 0 && Hit.T <= 0.0;
 				const bool bLast = Seg.Value + 2 == Ribbon.St.Num() && Hit.T >= 1.0;
 				if (FMath::Abs(Hit.Along) > ((bFirst || bLast) ? 0.5 : 1.2)) continue;
+				// Nothing beyond 14 m from the paved edge is in any row's reach (the widest built edge is a kerb and sidewalk).
+				if (FMath::Abs(Hit.Lateral) - Hit.HalfW > 14.0 || FMath::Abs(Hit.Lateral) - Hit.HalfW - 14.0 >= Best.D) continue;
 				const int32 SideIndex = Hit.Lateral >= 0.0 ? 1 : 0;
 				const FOsdsRibbonSide& RS = Ribbon.Sides[SideIndex];
 				if (!RS.Edge.IsValidIndex(Seg.Value + 1) || (RS.Cut[Seg.Value] && RS.Cut[Seg.Value + 1])) continue;
@@ -796,8 +798,10 @@ namespace OsdsTileBuilder
 		};
 		TArray<FTransitionAt> VertexTransition;
 		VertexTransition.SetNum((N + 1) * (N + 1));
+		const double TransitionStarted = FPlatformTime::Seconds();
 		for (int32 j = 0; j <= N; ++j)
 		for (int32 i = 0; i <= N; ++i) VertexTransition[j * Stride + i] = TransitionAt(FVector2d(i * Cell, j * Cell));
+		B.TransitionMs = (FPlatformTime::Seconds() - TransitionStarted) * 1000.0;
 
 		// Road conditioning: ground under every paved footprint sits just below it.
 		const double EdgeReach = 1.42 * Cell; // a ground cell's diagonal

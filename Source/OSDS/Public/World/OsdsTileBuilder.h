@@ -215,6 +215,7 @@ struct OSDS_API FOsdsTileBuild
 	uint32 TransitionsUsed = 0;
 	int32 BlendVertices = 0;
 	int32 BlendZeroWidth = 0;
+	double TransitionMs = 0.0; // the per-vertex Transition pass, for the frame-time report
 
 	// Road ends on this tile's edges (seam contracts for neighbours built later).
 	TArray<FOsdsSeamEnd> SeamEnds;

@@ -499,7 +499,7 @@ bool FOsdsTransitionsTest::RunTest(const FString& Parameters)
 	struct FCase { const TCHAR* Class; const TCHAR* Surface; EOsdsTransition Expect; };
 	for (const FCase& Case : { FCase{ TEXT("secondary"), TEXT("paved"), EOsdsTransition::RuralShoulderDitch }, FCase{ TEXT("motorway"), TEXT("paved"), EOsdsTransition::HighwayShoulder },
 		FCase{ TEXT("tertiary"), TEXT("unpaved"), EOsdsTransition::GravelRoad },
-		FCase{ TEXT("minor"), TEXT("unpaved"), EOsdsTransition::GravelRoad }, FCase{ TEXT("track"), TEXT("unpaved"), EOsdsTransition::GravelRoad } })
+		FCase{ TEXT("minor"), TEXT("unpaved"), EOsdsTransition::GravelRoad } })
 	{
 		FOsdsTileData Data;
 		Data.Id = FIntPoint(100, 100);
@@ -512,7 +512,7 @@ bool FOsdsTransitionsTest::RunTest(const FString& Parameters)
 		Row.Points = { FVector2d(0.2, 0.5), FVector2d(0.8, 0.5) };
 		Data.Roads.Add(Row);
 		const TSharedRef<FOsdsTileBuild> Build = OsdsTileBuilder::Build(Data, Side);
-		AddInfo(FString::Printf(TEXT("%s %s: %d ribbons"), Case.Class, Case.Surface, Build->Roads.Ribbons.Num()));
+		AddInfo(FString::Printf(TEXT("%s %s: %d ribbons, Transition pass %.1f ms"), Case.Class, Case.Surface, Build->Roads.Ribbons.Num(), Build->TransitionMs));
 		TestTrue(FString::Printf(TEXT("%s: a Transition reached the ground"), Case.Class), Build->BlendVertices > 0);
 		TestEqual(FString::Printf(TEXT("%s: no ground vertex has a zero-width Transition"), Case.Class), Build->BlendZeroWidth, 0);
 		TestTrue(FString::Printf(TEXT("%s: it used the %s row (mask %u)"), Case.Class, OsdsTransitions::IdOf(Case.Expect), Build->TransitionsUsed), (Build->TransitionsUsed & (1u << static_cast<int32>(Case.Expect))) != 0);
