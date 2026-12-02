@@ -229,6 +229,7 @@ namespace OsdsTileData
 			Road.WidthM = NumberAt(*Row, 4, 8.0);
 			Road.Surface = StringAt(*Row, 5);
 			Road.bBridge = StringAt(*Row, 6) == TEXT("bridge");
+			Road.Ref = StringAt(*Row, 7).TrimStartAndEnd();
 			if (Road.Points.Num() >= 2 && Road.WidthM > 0.5)
 			{
 				Out.Roads.Add(MoveTemp(Road));
@@ -410,6 +411,22 @@ namespace OsdsTileData
 				Poi.Name = StringAt(*Row, 1).TrimStartAndEnd();
 				Poi.Kind = StringAt(*Row, 2);
 				if (!Poi.Name.IsEmpty()) Out.Pois.Add(MoveTemp(Poi));
+			}
+		}
+
+		const TArray<TSharedPtr<FJsonValue>>* MapPlaces = nullptr;
+		if (Root->TryGetArrayField(TEXT("places"), MapPlaces))
+		{
+			for (const TSharedPtr<FJsonValue>& RowValue : *MapPlaces)
+			{
+				const TArray<TSharedPtr<FJsonValue>>* Row = nullptr;
+				if (!RowValue->TryGetArray(Row) || Row->Num() < 2) continue;
+				FOsdsMapPlace Place;
+				if (!ReadPoint((*Row)[0], Place.Unit)) continue;
+				Place.Name = StringAt(*Row, 1).TrimStartAndEnd();
+				Place.Class = StringAt(*Row, 2);
+				Place.Rank = static_cast<int32>(NumberAt(*Row, 3, 8.0));
+				if (!Place.Name.IsEmpty()) Out.Places.Add(MoveTemp(Place));
 			}
 		}
 

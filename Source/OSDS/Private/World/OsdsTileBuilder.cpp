@@ -595,6 +595,7 @@ namespace OsdsTileBuilder
 		B.Tile = Data.Id;
 		B.TileSizeM = TileSizeM;
 		B.AerialKey = Data.AerialKey;
+		B.MapPlaces = Data.Places;
 		const double Side = TileSizeM;
 
 		// ---------------------------------------------------------------- ground mask

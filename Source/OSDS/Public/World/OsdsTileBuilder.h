@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "World/OsdsRoadNetwork.h"
+#include "World/OsdsTileData.h"
 #include "World/OsdsScan.h"
 
 struct FOsdsTileData;
@@ -193,6 +194,8 @@ struct OSDS_API FOsdsTileBuild
 	TArray<TArray<FColor>> MaskMips;       // its mip chain, built on the worker (drawn runs)
 	FString AerialKey;
 	FOsdsRoadNetwork Roads;
+	/** Town and neighbourhood names for the map (the tile's `places`). */
+	TArray<FOsdsMapPlace> MapPlaces;
 
 	// Fine terrain grid (metres), (TerrainN+1)^2, after road conditioning.
 	int32 TerrainN = 0;

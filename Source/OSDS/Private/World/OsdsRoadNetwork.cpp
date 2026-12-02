@@ -79,6 +79,7 @@ namespace
 		int32 Rank = 0;
 		FString Class;
 		FString Name;
+		FString Ref;
 		int32 Contract[2] = { INDEX_NONE, INDEX_NONE }; // neighbour seam end each piece end was snapped to
 		bool bBridge = false;
 		bool bSeamBridge = false; // an end snapped to a neighbour's bridge-deck end: the deck continues here (N4/H4)
@@ -612,6 +613,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 		FPiece Piece;
 		Piece.Class = Row.Class;
 		Piece.Name = Row.Name;
+		Piece.Ref = Row.Ref;
 		Piece.WidthM = FMath::Clamp(Row.WidthM, 2.5, 40.0);
 		if (OsdsTracks::IsRacewayClass(Row.Class) && Track && Track->WidthM > 0.0)
 		{
@@ -833,6 +835,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 			Ribbon.Rank = Pieces[BestPiece].Rank;
 			Ribbon.Class = Pieces[BestPiece].Class;
 			Ribbon.Name = Pieces[BestPiece].Name;
+			Ribbon.Ref = Pieces[BestPiece].Ref;
 			Ribbon.bMajor = IsMajorClass(Ribbon.Class);
 			Ribbon.bService = Ribbon.Class == TEXT("service");
 			Ribbon.bTrack = OsdsTracks::IsRacewayClass(Ribbon.Class);

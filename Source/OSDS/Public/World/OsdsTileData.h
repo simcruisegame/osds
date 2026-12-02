@@ -11,12 +11,13 @@
  * helper writes them; heights are metres.
  */
 
-/** helper `roads` row: [class, oneway, name, points, width m, surface?, "bridge"?]. */
+/** helper `roads` row: [class, oneway, name, points, width m, surface?, "bridge"?, route number?] (index 7: "I-95", "US 1"). */
 struct FOsdsRoadRow
 {
 	FString Class;
 	int32 OneWay = 0;          // 1: drawn direction only, -1: against it (OpenMapTiles)
 	FString Name;
+	FString Ref;               // route number as map text ("I-95"), empty when the road has none
 	TArray<FVector2d> Points;  // tile units, clipped to the tile
 	double WidthM = 8.0;       // paved width (helper/road-widths.mjs)
 	FString Surface;           // "paved", "unpaved" or empty
@@ -108,6 +109,15 @@ struct FOsdsPoi
 	FString Kind;
 };
 
+/** helper `places` row: [[x, y], name, class, rank] — a town, village or neighbourhood (OpenMapTiles `place`). */
+struct FOsdsMapPlace
+{
+	FVector2d Unit = FVector2d::ZeroVector; // tile units
+	FString Name;
+	FString Class;                          // city, town, village, suburb, neighbourhood ...
+	int32 Rank = 8;                         // lower is bigger
+};
+
 struct FOsdsTileData
 {
 	FIntPoint Id = FIntPoint::ZeroValue;
@@ -125,6 +135,7 @@ struct FOsdsTileData
 	TArray<TArray<FVector2d>> BuildingFootprints;
 	TArray<FOsdsBuildingRow> Buildings;
 	TArray<FOsdsPoi> Pois;
+	TArray<FOsdsMapPlace> Places;
 	FString AerialKey;                 // a-<x>-<y>.jpg of the zoom-14 photograph, may be empty
 	int32 Requests = 0;
 	FString SourcePath;

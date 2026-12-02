@@ -85,6 +85,8 @@ struct FOsdsRibbon
 {
 	FString Class;
 	FString Name;
+	/** The route number as map text ("I-95", "US 1"); empty when the road has none. */
+	FString Ref;
 	int32 Rank = 0;
 	bool bMajor = false;
 	bool bService = false;

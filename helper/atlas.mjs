@@ -1,3 +1,4 @@
+import {routeLabel} from './route-label.mjs';
 import {observedCloud} from './observed-cloud.mjs';
 import {fuseSky} from './sky-fusion.mjs';
 import {photoWeather} from './photo-weather.mjs';
@@ -128,16 +129,21 @@ async function chunk(X,Y){
  if(!args.includes('--without-road-banks'))applyRoadBanks(X,Y,tile,widths,terrain,cachedBankSurface(X,Y,cache));
  const roads=[],buildings=buildingRows(tile.layers.building,X,Y),land=[],pois=[];
  const each=(name,fn)=>{const layer=tile.layers[name];if(!layer)return;for(let i=0;i<layer.length;i++){const f=layer.feature(i);const box=f.bbox(),t=f.extent/4,sx=(X%4)*t,sy=(Y%4)*t;if(box[2]<sx||box[0]>sx+t||box[3]<sy||box[1]>sy+t)continue;fn(f,p=>[rounded((p.x-sx)/t),rounded((p.y-sy)/t)])}};
- const names=[];
- each('transportation_name',(f,conv)=>{for(const l of f.loadGeometry()){const pts=l.map(conv);names.push([pts,f.properties.name||''])}});
+ const names=[],places=[];
+ each('transportation_name',(f,conv)=>{const ref=routeLabel(f.properties);for(const l of f.loadGeometry()){const pts=l.map(conv);names.push([pts,f.properties.name||'',ref])}});
+ // Towns, villages and neighbourhoods for the map's labels: [[x, y], name, class, rank].
+ each('place',(f,conv)=>{const n=f.properties['name:en']||f.properties.name;if(f.type!==1||!n)return;const p=conv(f.loadGeometry()[0][0]);if(p.every(v=>v>=0&&v<1))places.push([p,n,String(f.properties.class||''),+(f.properties.rank??8)])});
  each('transportation',(f,conv)=>{const p=f.properties;if(f.type!==2||p.brunnel==='tunnel'||!widths[p.class])return;
-  for(const line of f.loadGeometry()){const pts=line.map(conv);let best=0.012**2,name=p.name||'';
-   if(!name){
+  for(const line of f.loadGeometry()){const pts=line.map(conv);let best=0.012**2,bestRef=best,name=p.name||'',ref='';
+   {
     let longest=0,aa=pts[0],bb=pts[1];for(let j=1;j<pts.length;j++){let d=Math.hypot(pts[j][0]-pts[j-1][0],pts[j][1]-pts[j-1][1]);if(d>longest){longest=d;aa=pts[j-1];bb=pts[j]}}
     const cx=(aa[0]+bb[0])/2,cy=(aa[1]+bb[1])/2;
-    for(const [q,n] of names){if(!n)continue;for(let j=1;j<q.length;j++){const a=q[j-1],b=q[j],dx=b[0]-a[0],dy=b[1]-a[1],ll=dx*dx+dy*dy;if(!ll)continue;
+    for(const [q,n,r] of names){if(!n&&!r)continue;for(let j=1;j<q.length;j++){const a=q[j-1],b=q[j],dx=b[0]-a[0],dy=b[1]-a[1],ll=dx*dx+dy*dy;if(!ll)continue;
      const align=Math.abs((dx*(bb[0]-aa[0])+dy*(bb[1]-aa[1]))/(Math.sqrt(ll)*longest));if(align<.8)continue;
-     const t=Math.max(0,Math.min(1,((cx-a[0])*dx+(cy-a[1])*dy)/ll));const d=(cx-a[0]-dx*t)**2+(cy-a[1]-dy*t)**2;if(d<best){best=d;name=n}
+     const t=Math.max(0,Math.min(1,((cx-a[0])*dx+(cy-a[1])*dy)/ll));const d=(cx-a[0]-dx*t)**2+(cy-a[1]-dy*t)**2;
+     // The street name and the route number each come from the nearest aligned label that has one.
+     if(n&&!p.name&&d<best){best=d;name=n}
+     if(r&&d<bestRef){bestRef=d;ref=r}
     }}
    }
    let run=[];
@@ -145,9 +151,12 @@ async function chunk(X,Y){
     if(run.length>1){
      const road=[p.class,p.oneway||0,name,run,widths.of(f)];
      const bridge=p.brunnel==='bridge'||Number(p.layer??0)>0;
-     if(p.surface==='unpaved'||p.surface==='paved'||bridge)road.push(p.surface==='unpaved'||p.surface==='paved'?p.surface:'');
+     const surface=p.surface==='unpaved'||p.surface==='paved'?p.surface:'';
+     if(surface||bridge||ref)road.push(surface);
      // Index 6 marks a structure: the deck comes from `bridges`, not the ground.
-     if(bridge)road.push('bridge');
+     if(bridge||ref)road.push(bridge?'bridge':'');
+     // Index 7: the route number as map text ("I-95"), when the road has one.
+     if(ref)road.push(ref);
      roads.push(road);
     }
     run=[];
@@ -158,7 +167,7 @@ async function chunk(X,Y){
  each('poi',(f,conv)=>{if(f.type===1&&f.properties.name){const p=conv(f.loadGeometry()[0][0]);if(p.every(v=>v>=0&&v<1))pois.push([p,f.properties.name,String(f.properties.class||'')])}});
  // Mapped lane counts per road segment (lane-counts.mjs; markings in LaneMarkings.gd).
  const road_lanes=laneDocument(X,Y,roads,lane_ways);
- return {id:[X,Y],aerial,aerial_key,street_objects,guard_rails:mapped_rails.rows,guard_rails_status:mapped_rails.status,live_canopy:true,footprint_survey:hasFootprintSurvey(X,Y)?buildingFingerprint(vector):'',...terrain,roads,road_lanes,pedestrian:pedestrianSurfaces(each,clip),buildings,land,pois,trees:[],requests};
+ return {id:[X,Y],aerial,aerial_key,street_objects,guard_rails:mapped_rails.rows,guard_rails_status:mapped_rails.status,live_canopy:true,footprint_survey:hasFootprintSurvey(X,Y)?buildingFingerprint(vector):'',...terrain,roads,road_lanes,pedestrian:pedestrianSurfaces(each,clip),buildings,land,pois,places,trees:[],requests};
 }
 try{
  let result;
