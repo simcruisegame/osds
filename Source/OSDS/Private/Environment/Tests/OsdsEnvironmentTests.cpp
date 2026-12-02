@@ -12,6 +12,7 @@
 #include "Environment/OsdsSolarPosition.h"
 #include "Environment/OsdsWeather.h"
 #include "Misc/AutomationTest.h"
+#include "OsdsUpscaler.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -294,6 +295,25 @@ bool FOsdsGraphicsAutoPickTest::RunTest(const FString&)
 		TestTrue(TEXT("presets get sharper"), Index == 0 || FOsdsGraphics::Spec(Preset).ScreenPercentage > FOsdsGraphics::Spec(static_cast<P>(Index - 1)).ScreenPercentage);
 	}
 	TestFalse(TEXT("unknown preset"), FOsdsGraphics::Parse(TEXT("insane"), Parsed));
+	// The upscaler (#183): DLSS renders fewer pixels than TSR would for the same preset, and its modes map to the SDK's.
+	for (uint8 Index = 0; Index <= static_cast<uint8>(P::Ultra); ++Index)
+	{
+		const FOsdsPresetSpec Spec = FOsdsGraphics::Spec(static_cast<P>(Index));
+		TestTrue(TEXT("DLSS never renders more than TSR"), Spec.DlssScreenPercentage <= Spec.ScreenPercentage);
+		TestTrue(TEXT("DLSS renders at 33 % or more, within what its modes allow"), Spec.DlssScreenPercentage == 0.0f || Spec.DlssScreenPercentage >= 33.0f);
+	}
+	TestTrue(TEXT("High asks for DLSS"), FOsdsGraphics::Spec(P::High).DlssScreenPercentage > 0.0f);
+	TestEqual(TEXT("preset K"), OsdsUpscaler::ParseDlssPreset(TEXT("k")), 11);
+	TestEqual(TEXT("preset E"), OsdsUpscaler::ParseDlssPreset(TEXT("E")), 5);
+	TestEqual(TEXT("preset M"), OsdsUpscaler::ParseDlssPreset(TEXT("M")), 13);
+	TestEqual(TEXT("no preset G (reserved)"), OsdsUpscaler::ParseDlssPreset(TEXT("G")), 0);
+	TestEqual(TEXT("no preset"), OsdsUpscaler::ParseDlssPreset(TEXT("")), 0);
+	TestEqual(TEXT("100 % is DLAA"), FString(OsdsUpscaler::QualityModeName(1.0f)), FString(TEXT("dlaa")));
+	TestEqual(TEXT("67 % is Quality"), FString(OsdsUpscaler::QualityModeName(0.667f)), FString(TEXT("quality")));
+	TestEqual(TEXT("58 % is Balanced"), FString(OsdsUpscaler::QualityModeName(0.58f)), FString(TEXT("balanced")));
+	TestEqual(TEXT("50 % is Performance"), FString(OsdsUpscaler::QualityModeName(0.5f)), FString(TEXT("performance")));
+	TestEqual(TEXT("33 % is Ultra Performance"), FString(OsdsUpscaler::QualityModeName(0.333f)), FString(TEXT("ultra-performance")));
+
 	TestEqual(TEXT("percentile"), FOsdsPerfStats::Percentile({4.0, 1.0, 3.0, 2.0}, 50.0), 2.0);
 	TestEqual(TEXT("p95 of 20"), FOsdsPerfStats::Percentile({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20}, 95.0), 19.0);
 	return true;

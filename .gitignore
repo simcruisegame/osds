@@ -62,3 +62,6 @@ data/art/cc0/
 
 # Megascans (Fab licence): local only, never committed or packaged (scripts/Use-LocalMegascans.ps1)
 Content/ThirdParty/Megascans/
+
+# NVIDIA DLSS SDK (RTX SDKs licence), fetched by scripts/fetch-dlss.ps1, not kept in git
+ThirdParty/DLSS/

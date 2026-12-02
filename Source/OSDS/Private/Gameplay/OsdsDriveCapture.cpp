@@ -70,7 +70,10 @@ void AOsdsDriveCapture::BeginPlay()
 			TArray<FString> Cmds;
 			Commands.ParseIntoArray(Cmds, TEXT(";"));
 			ABVariants.Emplace(Name.TrimStartAndEnd(), Cmds);
-			PerfSteps.Add(TEXT("ultra:driver"));
+			// -OsdsDriveABPreset=high takes the variants on another preset (default ultra).
+			FString ABPreset = TEXT("ultra");
+			FParse::Value(FCommandLine::Get(), TEXT("OsdsDriveABPreset="), ABPreset);
+			PerfSteps.Add(ABPreset + TEXT(":driver"));
 		}
 	}
 	FString PoseText;

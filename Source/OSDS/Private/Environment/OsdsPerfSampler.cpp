@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Environment/OsdsPerfSampler.h"
+#include "OsdsUpscaler.h"
 
 #include "Containers/Ticker.h"
 #include "DynamicRHI.h"
@@ -70,6 +71,8 @@ namespace
 			Stats.ScreenPercentage = ScreenPercentage->GetFloat();
 		}
 
+		Stats.Upscaler = OsdsUpscaler::Describe();
+
 		const FString Line = Stats.ToLogLine();
 		UE_LOG(LogOsdsPerf, Display, TEXT("%s"), *Line);
 
@@ -116,8 +119,8 @@ namespace
 FString FOsdsPerfStats::ToLogLine() const
 {
 	return FString::Printf(
-		TEXT("OsdsPerf: label=%s output=%dx%d screen_pct=%.0f frames=%d fps=%.1f frame_ms avg=%.2f p50=%.2f p95=%.2f p99=%.2f gpu_ms avg=%.2f p95=%.2f game_ms=%.2f render_ms=%.2f"),
-		*Label, Output.X, Output.Y, ScreenPercentage, Frames, Fps(), FrameAvg, FrameP50, FrameP95, FrameP99, GpuAvg, GpuP95, GameAvg, RenderAvg);
+		TEXT("OsdsPerf: label=%s output=%dx%d screen_pct=%.0f frames=%d fps=%.1f frame_ms avg=%.2f p50=%.2f p95=%.2f p99=%.2f gpu_ms avg=%.2f p95=%.2f game_ms=%.2f render_ms=%.2f upscaler=\"%s\""),
+		*Label, Output.X, Output.Y, ScreenPercentage, Frames, Fps(), FrameAvg, FrameP50, FrameP95, FrameP99, GpuAvg, GpuP95, GameAvg, RenderAvg, *Upscaler);
 }
 
 double FOsdsPerfStats::Percentile(TArray<double> Samples, double Percent)

@@ -6,6 +6,8 @@ The short version of each release, newest first. Every release has full notes in
 
 **Road names on the map and HUD:** the HUD shows the name (and route number) of the road you are on above the speed, and the round map names streets along their roads, route numbers in plain plates, and towns and neighbourhoods, fewer of them as you zoom out (`osds.Hud.RoadName`, `osds.Hud.MapLabels` turn them off).
 
+**DLSS upscaling on NVIDIA RTX cards:** the High preset renders 58 % of the picture and rebuilds it with DLSS (a transformer model), which is cleaner than the engine's TSR at a lower resolution and 3-5 ms cheaper on the RTX 2070 Max-Q laptop at 28 W. Other GPUs, and any PC without the DLSS file, keep TSR. The DLSS file is not part of the source: `scripts/fetch-dlss.ps1` fetches it, and a release carries it only when built with `OSDS_SHIP_DLSS=1` (NVIDIA's credit terms are the Owner's call, `licenses/NVIDIA DLSS.txt`).
+
 **The steering wheel turns as one piece:** the Miata's wheel no longer splits in a turn (part of the rim stayed still while the rest turned), and on the Miata, Corvette and Mini the column stalks no longer swing round with it.
 
 **Motion blur is back:** the gentle 2.x motion blur (`osds.MotionBlur.Scale` now defaults to 1; set it to 0 to turn it off). Car captures still switch it off on purpose.

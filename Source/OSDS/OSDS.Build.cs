@@ -48,7 +48,9 @@ public class OSDS : ModuleRules
 			// Live world (Live/): public real-time feeds over HTTP, and the local AI detail
 			// engine on Unreal's Neural Network Engine (the NNERuntimeORT plugin runs it).
 			"HTTP",
-			"NNE"
+			"NNE",
+			// DLSS or TSR (Source/OsdsUpscaler); the graphics preset asks for one.
+			"OsdsUpscaler"
 		});
 
 		// USB racing wheels (Gameplay/OsdsWheelDevice): Windows GameInput, read directly

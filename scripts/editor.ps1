@@ -46,6 +46,8 @@ try {
     # A game run needs no platform SDK check; skipping it saves a start-up call to Unreal Build Tool
     # that waits while another checkout builds.
     if ($Extra -contains '-game') { $env:UE_SKIP_UBT_SDK_SETUP = '1' }
+    # An argument with a space that arrives unquoted (a caller that ran this with powershell -File loses its quotes) would split in two.
+    $Extra = @($Extra | ForEach-Object { if ($_ -match '\s' -and $_ -notmatch '"') { "`"$_`"" } else { $_ } })
     $ArgLine = (@("`"$Project`"") + $Extra) -join ' '
     $P = Start-Process -FilePath $Editor -ArgumentList $ArgLine -PassThru
     if ($TimeoutMinutes -gt 0) {
