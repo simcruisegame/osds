@@ -301,7 +301,10 @@ shot *= target / sl;
 // ground itself. There the land-cover colour (St. Augustine turf, Miami Beach's quartz and
 // shell sand) leads and the photograph only shades it.
 float classL = max(dot(classColor, W), 0.0001);
-float3 led = classColor * lerp(1.0, clamp(sl / classL, 0.6, 1.6), 0.35);
+// The photograph's own tone and hue lead where the land cover is one wide class (a field, a pasture): the
+	// class colour alone made every farm field one beige (#197). A pixel of the photograph is 10 m, so the
+	// 0.6 and 0.45 keep a lawn's turf colour and only pass on what a whole field shows.
+	float3 led = classColor * lerp(1.0, clamp(sl / classL, 0.5, 1.8), 0.6) * lerp(float3(1.0, 1.0, 1.0), clamp((shot / sl) / (classColor / classL + 1e-4), 0.6, 1.6), 0.45);
 float lead = saturate(0.8 * veg + 0.7 * sand);
 float3 baseColor = Cell.z > 0.5 ? lerp(shot, led, lead) : classColor;
 float3 grass = g1 * lerp(1.0, g2, 0.5);
@@ -354,7 +357,7 @@ if (GrassField > 0.5 && veg > 0.01)
 	{
 		// Only well inside the lawn (the 10 m mask is soft at a path's edge), and only while a
 		// blade is wider than a pixel: thinner than that it would shimmer, so it fades to its mean.
-		nearW *= saturate((veg - 0.3) * 3.0) * saturate(2.0 - fpx / 0.02);
+		nearW *= saturate((veg - 0.3) * 3.0) * saturate(2.0 - fpx / 0.008); // blades are 6-10 mm: a pixel past 1.6 cm turns hit-or-miss into speckle (#197)
 	}
 	if (nearW > 0.0)
 	{
@@ -394,7 +397,11 @@ if (GrassField > 0.5 && veg > 0.01)
 		grass *= lerp(1.0, shade * 1.1, nearW);
 	}
 }
-float3 detail = (p1 * lerp(1.0, p2, 0.4)) * (bare + paved) + grass * veg + s1 * lerp(1.0, s2, 0.6) * sand;
+// The soil and paving grain is the asphalt photograph: dark aggregate about a centimetre across.
+// Where a pixel covers more than 2 cm it is gone (a coverage fade, not left to the mips and the
+// upscaler's negative mip bias), or it reads as fine black speckle over every field (#197).
+float grainW = saturate(2.0 - fpx / 0.02);
+float3 detail = (lerp(float3(1.0, 1.0, 1.0), p1, grainW) * lerp(1.0, p2, 0.4)) * (bare + paved) + grass * veg + s1 * lerp(1.0, s2, 0.6) * sand;
 // The AI detail kit (DetailKitCode): the dominant ground class picks its slice (bare soil,
 // pavement concrete, sand, leaf litter under a canopy); lawns keep the grass field. Its slope
 // tilts VN, which the normal output below takes.
@@ -718,6 +725,30 @@ if (cover01 > 0.001)
 	float bare = saturate(1.0 - veg - sand - paved);
 	FGroundPalette palette;
 	float3 ground = palette.Mix(veg, sand, paved, bare, TintGrass.rgb, TintSoil.rgb, TintSand.rgb, TintPaved.rgb);
+	// The verge must be the colour of the ground it meets (#197): the terrain leads with the aerial
+	// photograph, darkens it to street level, turns green to straw in winter and caps a lawn's
+	// saturation (GroundCode). The bare class palette is a saturated green that, on dry or
+	// photo-led ground, read as a neon band along the road edge; follow the terrain's own steps.
+	{
+		float3 pic = Texture2DSampleGrad(Aerial, AerialSampler, (Cell.xy + vergeUv) * 0.25, vergeDx * 0.25, vergeDy * 0.25).rgb * AerialGain;
+		float pl = max(dot(pic, W), 0.0001);
+		float tgt = pl < 0.16 ? pl : 0.16 + (pl - 0.16) * 0.4;
+		pic *= tgt / pl;
+		float gl = max(dot(ground, W), 0.0001);
+		float3 led = ground * lerp(1.0, clamp(pl / gl, 0.5, 1.8), 0.6) * lerp(float3(1.0, 1.0, 1.0), clamp((pic / pl) / (ground / gl + 1e-4), 0.6, 1.6), 0.45);
+		float lead = saturate(0.8 * veg + 0.7 * sand);
+		ground = Cell.z > 0.5 ? lerp(pic, led, lead) : ground;
+		float Lg = max(dot(ground, W), 1e-4);
+		float greenness = saturate((ground.g - ground.r) / Lg * 4.0) * saturate((ground.g - ground.b) / Lg * 4.0);
+		ground = lerp(ground, float3(1.2, 0.98, 0.66) * min(Lg * 1.6, 0.16), greenness * Dormant);
+		float Lb = max(dot(ground, W), 1e-4);
+		float mx = max(ground.r, max(ground.g, ground.b)), mn = min(ground.r, min(ground.g, ground.b));
+		float sMax = lerp(1.0, 0.45, veg);
+		float sat = (mx - mn) / max(mx, 1e-4);
+		float den = (mx - mn) - sMax * (mx - Lb);
+		ground = Lb + (ground - Lb) * (sat > sMax && den > 1e-5 ? saturate(sMax * Lb / den) : 1.0);
+		ground *= min(1.0, lerp(0.8, 0.18, veg) / Lb);
+	}
 	ground *= clamp(lerp(1.0, a, 0.35), 0.72, 1.28);
 	float edge = saturate(cover01 + cover01 * (1.0 - cover01) * clamp(a + macro - 2.0, -0.65, 0.65));
 	float blend = smoothstep(0.0, 1.0, edge) * (1.0 - cover.a);
@@ -1342,6 +1373,11 @@ return col;
 			AddInput(Custom, TEXT("Wet"), ScalarParam(Material, TEXT("Wet"), 0.f));
 			AddInput(Custom, TEXT("TileSizeCm"), ScalarParam(Material, TEXT("TileSizeCm"), 55000.f));
 			AddInput(Custom, TEXT("Mask"), TextureParam(Material, TEXT("Mask"), DefaultTexture));
+			// The verge blends into the ground's own colour (#197): the aerial photograph, its tile cell and the season.
+			AddInput(Custom, TEXT("Aerial"), TextureParam(Material, TEXT("Aerial"), DefaultTexture));
+			AddInput(Custom, TEXT("Cell"), VectorParam(Material, TEXT("Cell"), FLinearColor(0, 0, 0, 0)));
+			AddInput(Custom, TEXT("AerialGain"), ScalarParam(Material, TEXT("AerialGain"), 1.f));
+			AddInput(Custom, TEXT("Dormant"), ScalarParam(Material, TEXT("Dormant"), 0.f));
 			for (const TCHAR* Name : { TEXT("TintGrass"), TEXT("TintSoil"), TEXT("TintSand"), TEXT("TintPaved") })
 			{
 				AddInput(Custom, Name, VectorParam(Material, Name, FLinearColor::White));
