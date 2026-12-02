@@ -303,7 +303,8 @@ shot *= target / sl;
 float classL = max(dot(classColor, W), 0.0001);
 // The photograph's own tone and hue lead where the land cover is one wide class (a field, a pasture): the
 	// class colour alone made every farm field one beige (#197). A pixel of the photograph is 10 m, so the
-	// 0.6 and 0.45 keep a lawn's turf colour and only pass on what a whole field shows.
+	// 0.6 and 0.45 keep a lawn's turf colour and only pass on what a whole field shows (all four
+	// weights and the clamps are estimates, tuned on the Nebraska and Kansas views).
 	float3 led = classColor * lerp(1.0, clamp(sl / classL, 0.5, 1.8), 0.6) * lerp(float3(1.0, 1.0, 1.0), clamp((shot / sl) / (classColor / classL + 1e-4), 0.6, 1.6), 0.45);
 float lead = saturate(0.8 * veg + 0.7 * sand);
 float3 baseColor = Cell.z > 0.5 ? lerp(shot, led, lead) : classColor;
@@ -357,7 +358,7 @@ if (GrassField > 0.5 && veg > 0.01)
 	{
 		// Only well inside the lawn (the 10 m mask is soft at a path's edge), and only while a
 		// blade is wider than a pixel: thinner than that it would shimmer, so it fades to its mean.
-		nearW *= saturate((veg - 0.3) * 3.0) * saturate(2.0 - fpx / 0.008); // blades are 6-10 mm: a pixel past 1.6 cm turns hit-or-miss into speckle (#197)
+		nearW *= saturate((veg - 0.3) * 3.0) * saturate(2.0 - fpx / 0.008); // blades are 6-10 mm (estimate): a pixel past 1.6 cm turns hit-or-miss into speckle (#197)
 	}
 	if (nearW > 0.0)
 	{
@@ -397,8 +398,8 @@ if (GrassField > 0.5 && veg > 0.01)
 		grass *= lerp(1.0, shade * 1.1, nearW);
 	}
 }
-// The soil and paving grain is the asphalt photograph: dark aggregate about a centimetre across.
-// Where a pixel covers more than 2 cm it is gone (a coverage fade, not left to the mips and the
+// The soil and paving grain is the asphalt photograph: dark aggregate about a centimetre across
+// (estimate). Where a pixel covers more than 2 cm it is gone (a coverage fade, not left to the mips and the
 // upscaler's negative mip bias), or it reads as fine black speckle over every field (#197).
 float grainW = saturate(2.0 - fpx / 0.02);
 float3 detail = (lerp(float3(1.0, 1.0, 1.0), p1, grainW) * lerp(1.0, p2, 0.4)) * (bare + paved) + grass * veg + s1 * lerp(1.0, s2, 0.6) * sand;
@@ -742,10 +743,10 @@ if (cover01 > 0.001)
 		float greenness = saturate((ground.g - ground.r) / Lg * 4.0) * saturate((ground.g - ground.b) / Lg * 4.0);
 		ground = lerp(ground, float3(1.2, 0.98, 0.66) * min(Lg * 1.6, 0.16), greenness * Dormant);
 		float Lb = max(dot(ground, W), 1e-4);
-		float mx = max(ground.r, max(ground.g, ground.b)), mn = min(ground.r, min(ground.g, ground.b));
-		float sMax = lerp(1.0, 0.45, veg);
-		float sat = (mx - mn) / max(mx, 1e-4);
-		float den = (mx - mn) - sMax * (mx - Lb);
+		float chromaMax = max(ground.r, max(ground.g, ground.b)), chromaMin = min(ground.r, min(ground.g, ground.b));
+		float sMax = lerp(1.0, 0.45, veg); // a verge is a little less saturated than a lawn (0.55): trampled, dusty (estimate)
+		float sat = (chromaMax - chromaMin) / max(chromaMax, 1e-4);
+		float den = (chromaMax - chromaMin) - sMax * (chromaMax - Lb);
 		ground = Lb + (ground - Lb) * (sat > sMax && den > 1e-5 ? saturate(sMax * Lb / den) : 1.0);
 		ground *= min(1.0, lerp(0.8, 0.18, veg) / Lb);
 	}
