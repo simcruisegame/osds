@@ -1,0 +1,10 @@
+{
+  "about": "Poses for the material sheets (scripts/material-sheet.ps1, issue #178): one place per kind of building material, each shot at the same two suns (morning raking light and noon) so the walls can be compared side by side. Lat, lon and heading are the game's own start points; the camera snaps to the nearest road. Random US places come from data/test-places.json.",
+  "poses": [
+    { "name": "brick-street",       "lat": 40.7075019, "lon": -73.9983226, "heading": 222, "hfov": 70, "snap": "road", "kind": "brick: Lower East Side tenements" },
+    { "name": "concrete-downtown",  "lat": 42.3314,    "lon": -83.0458,    "heading": 330, "hfov": 70, "snap": "road", "kind": "concrete and glass: downtown Detroit" },
+    { "name": "stucco-suburb",      "lat": 33.3528,    "lon": -111.789,    "heading": 0,   "hfov": 70, "snap": "road", "kind": "stucco: Gilbert, Arizona desert subdivision" },
+    { "name": "siding-houses",      "lat": 41.7319028, "lon": -93.6001061, "heading": 270, "hfov": 70, "snap": "road", "kind": "lap siding: Ankeny, Iowa suburb" },
+    { "name": "random-small-town",  "lat": 32.4074,    "lon": -87.0211,    "heading": 90,  "hfov": 70, "snap": "road", "kind": "Random US place: Selma, Alabama (old brick, small town)" }
+  ]
+}

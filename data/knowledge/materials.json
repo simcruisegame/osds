@@ -1302,6 +1302,60 @@
     "crackle": {"value": 0.5, "source": "(estimate)"},
     "joint_spacing_m": null
    }
+  },
+  "surface:stone_limestone": {
+   "name": "Stone, limestone and sandstone wall",
+   "class": "rock",
+   "albedo_linear": {"value": [0.5, 0.46, 0.38], "source": "(estimate) no measured value retrieved, marble is 0.83/0.79/0.75 (Jensen 2001, optics.md), limestone and sandstone are darker and warmer"},
+   "albedo_srgb": {"value": [188, 181, 166], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.5, "source": "(estimate)"},
+   "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.9, "source": "(estimate)"},
+   "library": [],
+   "wet": {
+    "albedo_scale": {"value": 0.7, "source": "(estimate)"},
+    "roughness": {"value": 0.5, "source": "(estimate)"}
+   },
+   "aged": {"albedo_scale": {"value": 0.85, "source": "(estimate)"}},
+   "dusty": {"amount": {"value": 0.3, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["edge_chips", "crevice_dirt", "rain_streaks", "ground_grime", "moss_damp"]
+  },
+  "surface:roof_tile_clay": {
+   "name": "Roof, clay tile (Spanish, barrel)",
+   "class": "roofing",
+   "albedo_linear": {"value": [0.28, 0.1, 0.06], "source": "(estimate) terracotta, visible, coolca-roof lists clay tile broadband 0.30-0.40 with near-infrared in it"},
+   "albedo_srgb": {"value": [144, 89, 69], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.5, "source": "(estimate)"},
+   "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.8, "source": "(estimate)"},
+   "library": ["polyhaven:grey_roof_tiles"],
+   "wet": {
+    "albedo_scale": {"value": 0.65, "source": "(estimate)"},
+    "roughness": {"value": 0.35, "source": "(estimate)"}
+   },
+   "aged": {"albedo_scale": {"value": 0.95, "source": "(estimate)"}},
+   "dusty": {"amount": {"value": 0.3, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["edge_chips", "crevice_dirt", "sun_fade", "settled_dust", "moss_damp"]
+  },
+  "surface:roof_membrane": {
+   "name": "Roof, light single-ply membrane (cool roof)",
+   "class": "roofing",
+   "albedo_linear": {"value": [0.55, 0.55, 0.53], "source": "(estimate) new white membrane 0.70-0.80 broadband (coolca-roof), soiled to about 0.55 within a few years"},
+   "albedo_srgb": {"value": [196, 196, 192], "source": "(derived) sRGB transfer of albedo_linear"},
+   "ior": {"value": 1.5, "source": "(estimate)"},
+   "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
+   "roughness": {"value": 0.5, "source": "(estimate)"},
+   "library": [],
+   "wet": {
+    "albedo_scale": {"value": 0.8, "source": "(estimate)"},
+    "roughness": {"value": 0.2, "source": "(estimate)"}
+   },
+   "aged": {"albedo_scale": {"value": 0.8, "source": "(estimate)"}},
+   "dusty": {"amount": {"value": 0.5, "source": "(estimate)"}},
+   "season": {},
+   "patina": ["crevice_dirt", "sun_fade", "settled_dust", "rain_streaks"]
   }
  }
 }

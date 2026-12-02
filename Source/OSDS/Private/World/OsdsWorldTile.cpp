@@ -498,6 +498,18 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 			if (Resources->FieldNoiseTexture) MID->SetTextureParameterValue(TEXT("FieldNoise"), Resources->FieldNoiseTexture);
 			MID->SetTextureParameterValue(TEXT("DetailNrm"), Resources->DetailNrmTexture);
 			MID->SetScalarParameterValue(TEXT("DetailLayer"), bDetailLayer ? 1.f : 0.f);
+			// The Material layer (World/OsdsMaterialLayer.h): the buildings only; the props share the shader and keep their look.
+			if (i == static_cast<int32>(EOsdsTileLayer::Building) && Resources->MaterialTableTexture)
+			{
+				MID->SetTextureParameterValue(TEXT("MatTab"), Resources->MaterialTableTexture);
+				MID->SetScalarParameterValue(TEXT("MatOn"), 1.f);
+				if (Resources->MaterialAlbedoAtlas && Resources->MaterialDataAtlas)
+				{
+					MID->SetTextureParameterValue(TEXT("AtlasAlb"), Resources->MaterialAlbedoAtlas);
+					MID->SetTextureParameterValue(TEXT("AtlasDat"), Resources->MaterialDataAtlas);
+					MID->SetScalarParameterValue(TEXT("AtlasOn"), 1.f);
+				}
+			}
 			Materials.Add(MID);
 			const int32 Slot = RenderSlots.IndexOfByKey(i);
 			if (RenderMesh && Slot != INDEX_NONE)

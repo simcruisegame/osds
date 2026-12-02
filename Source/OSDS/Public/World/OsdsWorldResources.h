@@ -92,6 +92,20 @@ public:
 	UPROPERTY()
 	TObjectPtr<UTexture2D> DetailNrmTexture;
 
+	/**
+	 * The Material layer's textures (issue #178, World/OsdsMaterialLayer.h): the knowledge table as texels,
+	 * and two atlases of CC0 scans (albedo as a ratio over each scan's mean, and normal, roughness ratio and
+	 * height). Set as "MatTab", "AtlasAlb" and "AtlasDat" on the building material. Null when the layer is
+	 * off; the atlases alone are null when data/art/cc0 is not fetched (scripts/fetch-cc0.ps1), and then the
+	 * building shader keeps the knowledge's numbers and the drawn coursing without the scans' detail.
+	 */
+	UPROPERTY()
+	TObjectPtr<UTexture2D> MaterialTableTexture;
+	UPROPERTY()
+	TObjectPtr<UTexture2D> MaterialAlbedoAtlas;
+	UPROPERTY()
+	TObjectPtr<UTexture2D> MaterialDataAtlas;
+
 	/** The field noise (FieldNoiseSize square, wrapping): see MakeFieldNoise. Set as "FieldNoise" on the ground and the landscape. */
 	UPROPERTY()
 	TObjectPtr<UTexture2D> FieldNoiseTexture;
@@ -121,6 +135,9 @@ public:
 
 	/** Mean linear colour of sRGB pixels. */
 	static FLinearColor MeanLinear(const TArray<FColor>& Pixels);
+
+	/** Builds MaterialTableTexture and the two atlases (the Material layer). */
+	void BuildMaterialLayerTextures();
 
 #if WITH_EDITOR
 	/** HLSL shared by the ground and the regional landscape: struct FGF (hashes, the field noise's fetch, the grass field's meso layer). Prepend it to a Custom node's code; the node needs a "FieldNoise" texture input. */
