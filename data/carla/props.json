@@ -3,168 +3,1654 @@
  "made_by": "scripts/carla-catalog.py",
  "entries": [
   {
-   "key": "SM_Bush03_L_A",
-   "path": "/Game/Carla/Static/Vegetation/00_LegacyAssets/Bushes/SM_Bush03_L_A.SM_Bush03_L_A",
-   "kind": "bush",
+   "key": "SM_TrafficCones_01",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Construction/SM_TrafficCones_01.SM_TrafficCones_01",
+   "kind": "cone",
    "bands": [
     "north",
     "south",
-    "wet"
-   ],
-   "cull_m": 150,
-   "shadow": true,
-   "collide": false,
-   "min_scale": 0.8,
-   "max_scale": 1.2
-  },
-  {
-   "key": "SM_Bush03_L_B",
-   "path": "/Game/Carla/Static/Vegetation/00_LegacyAssets/Bushes/SM_Bush03_L_B.SM_Bush03_L_B",
-   "kind": "bush",
-   "bands": [
-    "north",
-    "south",
-    "wet"
-   ],
-   "cull_m": 150,
-   "shadow": true,
-   "collide": false,
-   "min_scale": 0.8,
-   "max_scale": 1.2
-  },
-  {
-   "key": "SM_Bush03_L_C",
-   "path": "/Game/Carla/Static/Vegetation/00_LegacyAssets/Bushes/SM_Bush03_L_C.SM_Bush03_L_C",
-   "kind": "bush",
-   "bands": [
-    "north",
-    "south",
-    "wet"
-   ],
-   "cull_m": 150,
-   "shadow": true,
-   "collide": false,
-   "min_scale": 0.8,
-   "max_scale": 1.2
-  },
-  {
-   "key": "SM_Bush03_L_D",
-   "path": "/Game/Carla/Static/Vegetation/00_LegacyAssets/Bushes/SM_Bush03_L_D.SM_Bush03_L_D",
-   "kind": "bush",
-   "bands": [
-    "north",
-    "south",
-    "wet"
-   ],
-   "cull_m": 150,
-   "shadow": true,
-   "collide": false,
-   "min_scale": 0.8,
-   "max_scale": 1.2
-  },
-  {
-   "key": "SM_Bush03_L_E",
-   "path": "/Game/Carla/Static/Vegetation/00_LegacyAssets/Bushes/SM_Bush03_L_E.SM_Bush03_L_E",
-   "kind": "bush",
-   "bands": [
-    "north",
-    "south",
-    "wet"
-   ],
-   "cull_m": 150,
-   "shadow": true,
-   "collide": false,
-   "min_scale": 0.8,
-   "max_scale": 1.2
-  },
-  {
-   "key": "SM_Bush03_M_A",
-   "path": "/Game/Carla/Static/Vegetation/00_LegacyAssets/Bushes/SM_Bush03_M_A.SM_Bush03_M_A",
-   "kind": "bush",
-   "bands": [
-    "north",
-    "south",
-    "wet"
-   ],
-   "cull_m": 150,
-   "shadow": true,
-   "collide": false,
-   "min_scale": 0.8,
-   "max_scale": 1.2
-  },
-  {
-   "key": "SM_Bush03_M_B",
-   "path": "/Game/Carla/Static/Vegetation/00_LegacyAssets/Bushes/SM_Bush03_M_B.SM_Bush03_M_B",
-   "kind": "bush",
-   "bands": [
-    "north",
-    "south",
-    "wet"
-   ],
-   "cull_m": 150,
-   "shadow": true,
-   "collide": false,
-   "min_scale": 0.8,
-   "max_scale": 1.2
-  },
-  {
-   "key": "SM_Bush03_M_C",
-   "path": "/Game/Carla/Static/Vegetation/00_LegacyAssets/Bushes/SM_Bush03_M_C.SM_Bush03_M_C",
-   "kind": "bush",
-   "bands": [
-    "north",
-    "south",
-    "wet"
-   ],
-   "cull_m": 150,
-   "shadow": true,
-   "collide": false,
-   "min_scale": 0.8,
-   "max_scale": 1.2
-  },
-  {
-   "key": "SM_Bush03_M_D",
-   "path": "/Game/Carla/Static/Vegetation/00_LegacyAssets/Bushes/SM_Bush03_M_D.SM_Bush03_M_D",
-   "kind": "bush",
-   "bands": [
-    "north",
-    "south",
-    "wet"
-   ],
-   "cull_m": 150,
-   "shadow": true,
-   "collide": false,
-   "min_scale": 0.8,
-   "max_scale": 1.2
-  },
-  {
-   "key": "SM_Bush03_M_E",
-   "path": "/Game/Carla/Static/Vegetation/00_LegacyAssets/Bushes/SM_Bush03_M_E.SM_Bush03_M_E",
-   "kind": "bush",
-   "bands": [
-    "north",
-    "south",
-    "wet"
-   ],
-   "cull_m": 150,
-   "shadow": true,
-   "collide": false,
-   "min_scale": 0.8,
-   "max_scale": 1.2
-  },
-  {
-   "key": "SM_WillowBush01",
-   "path": "/Game/Carla/Static/Vegetation/00_LegacyAssets/Bushes/SM_WillowBush01.SM_WillowBush01",
-   "kind": "bush",
-   "bands": [
     "wet",
-    "north"
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 100,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "size_m": [
+    0.96,
+    0.96,
+    1.23
+   ],
+   "min_z_m": 0.0
+  },
+  {
+   "key": "SM_TrafficCones_02",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Construction/SM_TrafficCones_02.SM_TrafficCones_02",
+   "kind": "cone",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 100,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "size_m": [
+    0.46,
+    0.39,
+    1.18
+   ],
+   "min_z_m": 0.0
+  },
+  {
+   "key": "SM_TrafficCones_03",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Construction/SM_TrafficCones_03.SM_TrafficCones_03",
+   "kind": "cone",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 100,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "size_m": [
+    2.37,
+    2.87,
+    3.57
+   ],
+   "min_z_m": 0.0
+  },
+  {
+   "key": "SM_PlasticChair",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Garden/SM_PlasticChair.SM_PlasticChair",
+   "kind": "yard",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 80,
+   "shadow": true,
+   "collide": false,
+   "min_scale": 0.95,
+   "max_scale": 1.05,
+   "size_m": [
+    0.73,
+    0.75,
+    1.27
+   ],
+   "min_z_m": -0.0
+  },
+  {
+   "key": "SM_PlasticTable",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Garden/SM_PlasticTable.SM_PlasticTable",
+   "kind": "yard",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 80,
+   "shadow": true,
+   "collide": false,
+   "min_scale": 0.95,
+   "max_scale": 1.05,
+   "size_m": [
+    2.48,
+    2.48,
+    2.48
+   ],
+   "min_z_m": 0.0
+  },
+  {
+   "key": "SM_Barrel",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/SM_Barrel.SM_Barrel",
+   "kind": "bin",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 80,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.95,
+   "max_scale": 1.05,
+   "size_m": [
+    0.46,
+    0.47,
+    0.81
+   ],
+   "min_z_m": 0.0
+  },
+  {
+   "key": "SM_CreasedBox01",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/SM_CreasedBox01.SM_CreasedBox01",
+   "kind": "debris",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 45,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.8,
+   "max_scale": 1.2,
+   "size_m": [
+    1.03,
+    0.91,
+    0.06
+   ],
+   "min_z_m": -0.0
+  },
+  {
+   "key": "SM_Dumpster",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/SM_Dumpster.SM_Dumpster",
+   "kind": "bin",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 120,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.95,
+   "max_scale": 1.05,
+   "size_m": [
+    2.26,
+    1.16,
+    1.93
+   ],
+   "min_z_m": 0.0
+  },
+  {
+   "key": "SM_Dumpster02",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/SM_Dumpster02.SM_Dumpster02",
+   "kind": "bin",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 120,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.95,
+   "max_scale": 1.05,
+   "size_m": [
+    2.87,
+    1.39,
+    2.27
+   ],
+   "min_z_m": 0.0
+  },
+  {
+   "key": "SM_RecycleGlass",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/SM_RecycleGlass.SM_RecycleGlass",
+   "kind": "bin",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 120,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.95,
+   "max_scale": 1.05,
+   "size_m": [
+    1.02,
+    1.78,
+    1.94
+   ],
+   "min_z_m": 0.0
+  },
+  {
+   "key": "SM_Recycle_Cardboard",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/SM_Recycle_Cardboard.SM_Recycle_Cardboard",
+   "kind": "bin",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 120,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.95,
+   "max_scale": 1.05,
+   "size_m": [
+    2.59,
+    2.38,
+    2.01
+   ],
+   "min_z_m": 0.0
+  },
+  {
+   "key": "SM_Recycle_Organic",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/SM_Recycle_Organic.SM_Recycle_Organic",
+   "kind": "bin",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 120,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.95,
+   "max_scale": 1.05,
+   "size_m": [
+    1.02,
+    1.78,
+    1.94
+   ],
+   "min_z_m": 0.0
+  },
+  {
+   "key": "SM_Recycle_Others",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/SM_Recycle_Others.SM_Recycle_Others",
+   "kind": "bin",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 120,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.95,
+   "max_scale": 1.05,
+   "size_m": [
+    2.59,
+    1.8,
+    1.92
+   ],
+   "min_z_m": 0.0
+  },
+  {
+   "key": "SM_Recycle_Plastic",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/SM_Recycle_Plastic.SM_Recycle_Plastic",
+   "kind": "bin",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 120,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.95,
+   "max_scale": 1.05,
+   "size_m": [
+    2.59,
+    1.99,
+    2.19
+   ],
+   "min_z_m": -0.01
+  },
+  {
+   "key": "SM_TrasdhBag",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/SM_TrasdhBag.SM_TrasdhBag",
+   "kind": "debris",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 45,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.8,
+   "max_scale": 1.2,
+   "size_m": [
+    0.38,
+    0.43,
+    0.7
+   ],
+   "min_z_m": 0.0
+  },
+  {
+   "key": "SM_BagPaper",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_BagPaper.SM_BagPaper",
+   "kind": "debris",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 45,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.8,
+   "max_scale": 1.2,
+   "size_m": [
+    0.47,
+    0.47,
+    0.01
+   ],
+   "min_z_m": 0.0
+  },
+  {
+   "key": "SM_BagPlastic",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_BagPlastic.SM_BagPlastic",
+   "kind": "debris",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 45,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.8,
+   "max_scale": 1.2,
+   "size_m": [
+    0.41,
+    0.58,
+    0.03
+   ],
+   "min_z_m": -0.0
+  },
+  {
+   "key": "SM_Cigar_Butts_v01",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Cigar_Butts_v01.SM_Cigar_Butts_v01",
+   "kind": "debris",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 20,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "size_m": [
+    0.06,
+    0.02,
+    0.02
+   ],
+   "min_z_m": -0.0
+  },
+  {
+   "key": "SM_Cigar_Butts_v02",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Cigar_Butts_v02.SM_Cigar_Butts_v02",
+   "kind": "debris",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 20,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "size_m": [
+    0.06,
+    0.02,
+    0.02
+   ],
+   "min_z_m": -0.0
+  },
+  {
+   "key": "SM_Cigar_Butts_v03",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Cigar_Butts_v03.SM_Cigar_Butts_v03",
+   "kind": "debris",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 20,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "size_m": [
+    0.06,
+    0.03,
+    0.02
+   ],
+   "min_z_m": -0.0
+  },
+  {
+   "key": "SM_Cigar_Butts_v04",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Cigar_Butts_v04.SM_Cigar_Butts_v04",
+   "kind": "debris",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 20,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "size_m": [
+    0.09,
+    0.03,
+    0.02
+   ],
+   "min_z_m": -0.0
+  },
+  {
+   "key": "SM_Newspaper02",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Newspaper02.SM_Newspaper02",
+   "kind": "debris",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 35,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.9,
+   "max_scale": 1.1,
+   "size_m": [
+    0.44,
+    0.65,
+    0.02
+   ],
+   "min_z_m": 0.0
+  },
+  {
+   "key": "SM_Newspaper02_v2",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Newspaper02_v2.SM_Newspaper02_v2",
+   "kind": "debris",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 35,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.9,
+   "max_scale": 1.1,
+   "size_m": [
+    0.48,
+    0.66,
+    0.01
+   ],
+   "min_z_m": 0.0
+  },
+  {
+   "key": "SM_Newspaper03",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Newspaper03.SM_Newspaper03",
+   "kind": "debris",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 35,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.9,
+   "max_scale": 1.1,
+   "size_m": [
+    0.82,
+    0.62,
+    0.03
+   ],
+   "min_z_m": 0.0
+  },
+  {
+   "key": "SM_Newspaper03_v2",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Newspaper03_v2.SM_Newspaper03_v2",
+   "kind": "debris",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 35,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.9,
+   "max_scale": 1.1,
+   "size_m": [
+    0.82,
+    0.62,
+    0.0
+   ],
+   "min_z_m": -0.0
+  },
+  {
+   "key": "SM_ConcreteFence01",
+   "path": "/Game/Carla/Static/Dynamic/Construction/SM_ConcreteFence01.SM_ConcreteFence01",
+   "kind": "barrier",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
    ],
    "cull_m": 150,
    "shadow": true,
+   "collide": true,
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "size_m": [
+    1.94,
+    0.33,
+    0.86
+   ],
+   "min_z_m": -0.0
+  },
+  {
+   "key": "SM_ConcreteFence02",
+   "path": "/Game/Carla/Static/Dynamic/Construction/SM_ConcreteFence02.SM_ConcreteFence02",
+   "kind": "barrier",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 150,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "size_m": [
+    1.94,
+    0.33,
+    0.86
+   ],
+   "min_z_m": -0.0
+  },
+  {
+   "key": "SM_ConcreteFence05",
+   "path": "/Game/Carla/Static/Dynamic/Construction/SM_ConcreteFence05.SM_ConcreteFence05",
+   "kind": "barrier",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 150,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "size_m": [
+    1.95,
+    0.33,
+    0.86
+   ],
+   "min_z_m": -0.0
+  },
+  {
+   "key": "SM_ConstructionCone",
+   "path": "/Game/Carla/Static/Dynamic/Construction/SM_ConstructionCone.SM_ConstructionCone",
+   "kind": "cone",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 100,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "size_m": [
+    0.48,
+    0.48,
+    0.71
+   ],
+   "min_z_m": -0.0
+  },
+  {
+   "key": "SM_DebrisContainer",
+   "path": "/Game/Carla/Static/Dynamic/Construction/SM_DebrisContainer.SM_DebrisContainer",
+   "kind": "works",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 120,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "size_m": [
+    5.4,
+    1.65,
+    1.35
+   ],
+   "min_z_m": -0.2
+  },
+  {
+   "key": "SM_PortableRestroom",
+   "path": "/Game/Carla/Static/Dynamic/Construction/SM_PortableRestroom.SM_PortableRestroom",
+   "kind": "works",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 120,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "size_m": [
+    1.39,
+    1.89,
+    3.29
+   ],
+   "min_z_m": -0.0
+  },
+  {
+   "key": "Sm_ConcreteFence03",
+   "path": "/Game/Carla/Static/Dynamic/Construction/Sm_ConcreteFence03.Sm_ConcreteFence03",
+   "kind": "barrier",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 150,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "size_m": [
+    1.83,
+    0.3,
+    0.85
+   ],
+   "min_z_m": -0.0
+  },
+  {
+   "key": "Sm_ConcreteFence04",
+   "path": "/Game/Carla/Static/Dynamic/Construction/Sm_ConcreteFence04.Sm_ConcreteFence04",
+   "kind": "barrier",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 150,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "size_m": [
+    1.94,
+    0.33,
+    0.86
+   ],
+   "min_z_m": -0.0
+  },
+  {
+   "key": "SM_RuralFence01_A",
+   "path": "/Game/Carla/Static/Fence/SM_RuralFence01_A.SM_RuralFence01_A",
+   "kind": "fence",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 160,
+   "shadow": false,
    "collide": false,
-   "min_scale": 0.8,
-   "max_scale": 1.2
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "size_m": [
+    0.29,
+    8.04,
+    1.55
+   ],
+   "min_z_m": -0.19
+  },
+  {
+   "key": "SM_RuralFence01_B",
+   "path": "/Game/Carla/Static/Fence/SM_RuralFence01_B.SM_RuralFence01_B",
+   "kind": "fence",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 160,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "size_m": [
+    0.29,
+    7.97,
+    1.51
+   ],
+   "min_z_m": -0.02
+  },
+  {
+   "key": "SM_Wired_Fence",
+   "path": "/Game/Carla/Static/Fence/WiredFence/SM_Wired_Fence.SM_Wired_Fence",
+   "kind": "fence",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 160,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "size_m": [
+    5.48,
+    0.02,
+    2.15
+   ],
+   "min_z_m": -0.0
+  },
+  {
+   "key": "SM_ElectricPole01_A",
+   "path": "/Game/Carla/Static/Pole/00_IndividualComponents/ElectricPole01/SM_ElectricPole01_A.SM_ElectricPole01_A",
+   "kind": "pole",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 220,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "size_m": [
+    1.11,
+    1.11,
+    7.61
+   ],
+   "min_z_m": 0.0
+  },
+  {
+   "key": "SM_ElectricPole01_B",
+   "path": "/Game/Carla/Static/Pole/00_IndividualComponents/ElectricPole01/SM_ElectricPole01_B.SM_ElectricPole01_B",
+   "kind": "pole",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 220,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "size_m": [
+    1.11,
+    1.11,
+    7.61
+   ],
+   "min_z_m": 0.0
+  },
+  {
+   "key": "SM_ElectricPole01_C",
+   "path": "/Game/Carla/Static/Pole/00_IndividualComponents/ElectricPole01/SM_ElectricPole01_C.SM_ElectricPole01_C",
+   "kind": "pole",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 220,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "size_m": [
+    0.51,
+    1.61,
+    8.24
+   ],
+   "min_z_m": -0.0
+  },
+  {
+   "key": "SM_ElectricPole01_D",
+   "path": "/Game/Carla/Static/Pole/00_IndividualComponents/ElectricPole01/SM_ElectricPole01_D.SM_ElectricPole01_D",
+   "kind": "pole",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 220,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "size_m": [
+    0.51,
+    1.61,
+    8.24
+   ],
+   "min_z_m": -0.0
+  },
+  {
+   "key": "SM_ElectricPole01_E",
+   "path": "/Game/Carla/Static/Pole/00_IndividualComponents/ElectricPole01/SM_ElectricPole01_E.SM_ElectricPole01_E",
+   "kind": "pole",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 220,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "size_m": [
+    0.51,
+    1.61,
+    8.24
+   ],
+   "min_z_m": -0.0
+  },
+  {
+   "key": "SM_Rock01_A",
+   "path": "/Game/Carla/Static/Rock/SM_Rock01_A.SM_Rock01_A",
+   "kind": "rock",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 250,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.5,
+   "max_scale": 1.6,
+   "size_m": [
+    3.71,
+    4.8,
+    4.31
+   ],
+   "min_z_m": -2.31
+  },
+  {
+   "key": "SM_Rock01_B",
+   "path": "/Game/Carla/Static/Rock/SM_Rock01_B.SM_Rock01_B",
+   "kind": "rock",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 250,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.5,
+   "max_scale": 1.6,
+   "size_m": [
+    3.97,
+    4.12,
+    4.38
+   ],
+   "min_z_m": -2.7
+  },
+  {
+   "key": "SM_Rock01_C",
+   "path": "/Game/Carla/Static/Rock/SM_Rock01_C.SM_Rock01_C",
+   "kind": "rock",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 250,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.5,
+   "max_scale": 1.6,
+   "size_m": [
+    3.39,
+    3.69,
+    3.59
+   ],
+   "min_z_m": -1.72
+  },
+  {
+   "key": "SM_Rock01_D",
+   "path": "/Game/Carla/Static/Rock/SM_Rock01_D.SM_Rock01_D",
+   "kind": "rock",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 250,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.5,
+   "max_scale": 1.6,
+   "size_m": [
+    2.75,
+    2.6,
+    2.58
+   ],
+   "min_z_m": -1.49
+  },
+  {
+   "key": "SM_Rock01_E",
+   "path": "/Game/Carla/Static/Rock/SM_Rock01_E.SM_Rock01_E",
+   "kind": "rock",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 250,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.5,
+   "max_scale": 1.6,
+   "size_m": [
+    2.32,
+    2.28,
+    1.97
+   ],
+   "min_z_m": -0.96
+  },
+  {
+   "key": "SM_Rock01_F",
+   "path": "/Game/Carla/Static/Rock/SM_Rock01_F.SM_Rock01_F",
+   "kind": "rock",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 250,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.5,
+   "max_scale": 1.6,
+   "size_m": [
+    2.19,
+    2.48,
+    2.42
+   ],
+   "min_z_m": -1.84
+  },
+  {
+   "key": "SM_Rock01_G",
+   "path": "/Game/Carla/Static/Rock/SM_Rock01_G.SM_Rock01_G",
+   "kind": "rock",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 250,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.5,
+   "max_scale": 1.6,
+   "size_m": [
+    2.06,
+    2.0,
+    1.77
+   ],
+   "min_z_m": -1.19
+  },
+  {
+   "key": "SM_Rock01_H",
+   "path": "/Game/Carla/Static/Rock/SM_Rock01_H.SM_Rock01_H",
+   "kind": "rock",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 250,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.5,
+   "max_scale": 1.6,
+   "size_m": [
+    1.95,
+    2.36,
+    2.07
+   ],
+   "min_z_m": -1.46
+  },
+  {
+   "key": "SM_Rock02_A",
+   "path": "/Game/Carla/Static/Rock/SM_Rock02_A.SM_Rock02_A",
+   "kind": "rock",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 250,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.5,
+   "max_scale": 1.6,
+   "size_m": [
+    0.61,
+    0.84,
+    0.48
+   ],
+   "min_z_m": -0.38
+  },
+  {
+   "key": "SM_Rock02_B",
+   "path": "/Game/Carla/Static/Rock/SM_Rock02_B.SM_Rock02_B",
+   "kind": "rock",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 250,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.5,
+   "max_scale": 1.6,
+   "size_m": [
+    0.58,
+    0.71,
+    0.46
+   ],
+   "min_z_m": -0.38
+  },
+  {
+   "key": "SM_Rock02_C",
+   "path": "/Game/Carla/Static/Rock/SM_Rock02_C.SM_Rock02_C",
+   "kind": "rock",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 250,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.5,
+   "max_scale": 1.6,
+   "size_m": [
+    0.51,
+    0.64,
+    0.44
+   ],
+   "min_z_m": -0.38
+  },
+  {
+   "key": "SM_Rock02_D",
+   "path": "/Game/Carla/Static/Rock/SM_Rock02_D.SM_Rock02_D",
+   "kind": "rock",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 250,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.5,
+   "max_scale": 1.6,
+   "size_m": [
+    0.57,
+    0.37,
+    0.41
+   ],
+   "min_z_m": -0.38
+  },
+  {
+   "key": "SM_Rock02_E",
+   "path": "/Game/Carla/Static/Rock/SM_Rock02_E.SM_Rock02_E",
+   "kind": "rock",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 250,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.5,
+   "max_scale": 1.6,
+   "size_m": [
+    0.49,
+    0.45,
+    0.43
+   ],
+   "min_z_m": -0.38
+  },
+  {
+   "key": "SM_Rock02_F",
+   "path": "/Game/Carla/Static/Rock/SM_Rock02_F.SM_Rock02_F",
+   "kind": "rock",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 250,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.5,
+   "max_scale": 1.6,
+   "size_m": [
+    0.49,
+    0.51,
+    0.44
+   ],
+   "min_z_m": -0.38
+  },
+  {
+   "key": "SM_Rock02_G",
+   "path": "/Game/Carla/Static/Rock/SM_Rock02_G.SM_Rock02_G",
+   "kind": "rock",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 250,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.5,
+   "max_scale": 1.6,
+   "size_m": [
+    0.47,
+    0.43,
+    0.47
+   ],
+   "min_z_m": -0.38
+  },
+  {
+   "key": "SM_Rock02_H",
+   "path": "/Game/Carla/Static/Rock/SM_Rock02_H.SM_Rock02_H",
+   "kind": "rock",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 250,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.5,
+   "max_scale": 1.6,
+   "size_m": [
+    0.47,
+    0.42,
+    0.43
+   ],
+   "min_z_m": -0.38
+  },
+  {
+   "key": "SM_Rock04_A",
+   "path": "/Game/Carla/Static/Rock/SM_Rock04_A.SM_Rock04_A",
+   "kind": "rock",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 250,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.5,
+   "max_scale": 1.6,
+   "size_m": [
+    8.01,
+    8.39,
+    8.16
+   ],
+   "min_z_m": -6.11
+  },
+  {
+   "key": "SM_Rock04_B",
+   "path": "/Game/Carla/Static/Rock/SM_Rock04_B.SM_Rock04_B",
+   "kind": "rock",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 250,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.5,
+   "max_scale": 1.6,
+   "size_m": [
+    6.18,
+    5.33,
+    5.07
+   ],
+   "min_z_m": -3.95
+  },
+  {
+   "key": "SM_Rock04_C",
+   "path": "/Game/Carla/Static/Rock/SM_Rock04_C.SM_Rock04_C",
+   "kind": "rock",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 250,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.5,
+   "max_scale": 1.6,
+   "size_m": [
+    6.1,
+    6.07,
+    6.1
+   ],
+   "min_z_m": -5.23
+  },
+  {
+   "key": "SM_Rock04_D",
+   "path": "/Game/Carla/Static/Rock/SM_Rock04_D.SM_Rock04_D",
+   "kind": "rock",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 250,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.5,
+   "max_scale": 1.6,
+   "size_m": [
+    6.55,
+    5.94,
+    6.63
+   ],
+   "min_z_m": -5.18
+  },
+  {
+   "key": "SM_Rock04_E",
+   "path": "/Game/Carla/Static/Rock/SM_Rock04_E.SM_Rock04_E",
+   "kind": "rock",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 250,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.5,
+   "max_scale": 1.6,
+   "size_m": [
+    4.08,
+    3.72,
+    4.1
+   ],
+   "min_z_m": -3.03
+  },
+  {
+   "key": "SM_Rock04_F",
+   "path": "/Game/Carla/Static/Rock/SM_Rock04_F.SM_Rock04_F",
+   "kind": "rock",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 250,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.5,
+   "max_scale": 1.6,
+   "size_m": [
+    3.09,
+    2.88,
+    2.95
+   ],
+   "min_z_m": -2.06
+  },
+  {
+   "key": "SM_Rock04_G",
+   "path": "/Game/Carla/Static/Rock/SM_Rock04_G.SM_Rock04_G",
+   "kind": "rock",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 250,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.5,
+   "max_scale": 1.6,
+   "size_m": [
+    2.72,
+    2.83,
+    2.66
+   ],
+   "min_z_m": -1.91
+  },
+  {
+   "key": "SM_Rock04_H",
+   "path": "/Game/Carla/Static/Rock/SM_Rock04_H.SM_Rock04_H",
+   "kind": "rock",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 250,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.5,
+   "max_scale": 1.6,
+   "size_m": [
+    2.21,
+    2.25,
+    2.13
+   ],
+   "min_z_m": -1.1
+  },
+  {
+   "key": "SM_Rock03_A",
+   "path": "/Game/Carla/Static/Rock/00_LegacyAssets/SM_Rock03_A.SM_Rock03_A",
+   "kind": "rock",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 250,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.5,
+   "max_scale": 1.6,
+   "size_m": [
+    19.6,
+    18.47,
+    23.26
+   ],
+   "min_z_m": -1.01
+  },
+  {
+   "key": "SM_Rock03_B",
+   "path": "/Game/Carla/Static/Rock/00_LegacyAssets/SM_Rock03_B.SM_Rock03_B",
+   "kind": "rock",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 250,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.5,
+   "max_scale": 1.6,
+   "size_m": [
+    13.02,
+    15.12,
+    15.58
+   ],
+   "min_z_m": -2.45
+  },
+  {
+   "key": "SM_Rock03_C",
+   "path": "/Game/Carla/Static/Rock/00_LegacyAssets/SM_Rock03_C.SM_Rock03_C",
+   "kind": "rock",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 250,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.5,
+   "max_scale": 1.6,
+   "size_m": [
+    34.14,
+    36.44,
+    25.37
+   ],
+   "min_z_m": -6.14
+  },
+  {
+   "key": "SM_Rock03_D",
+   "path": "/Game/Carla/Static/Rock/00_LegacyAssets/SM_Rock03_D.SM_Rock03_D",
+   "kind": "rock",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 250,
+   "shadow": true,
+   "collide": true,
+   "min_scale": 0.5,
+   "max_scale": 1.6,
+   "size_m": [
+    19.38,
+    20.0,
+    15.89
+   ],
+   "min_z_m": 0.0
+  },
+  {
+   "key": "SM_Pine02_A",
+   "path": "/Game/Carla/Static/Vegetation/00_LegacyAssets/Trees/SM_Pine02_A.SM_Pine02_A",
+   "kind": "tree",
+   "bands": [
+    "north",
+    "wet",
+    "dry"
+   ],
+   "cull_m": 450,
+   "shadow": true,
+   "collide": false,
+   "min_scale": 0.85,
+   "max_scale": 1.2,
+   "size_m": [
+    7.57,
+    7.36,
+    12.0
+   ],
+   "min_z_m": -0.49
+  },
+  {
+   "key": "SM_Pine02_B",
+   "path": "/Game/Carla/Static/Vegetation/00_LegacyAssets/Trees/SM_Pine02_B.SM_Pine02_B",
+   "kind": "tree",
+   "bands": [
+    "north",
+    "wet",
+    "dry"
+   ],
+   "cull_m": 450,
+   "shadow": true,
+   "collide": false,
+   "min_scale": 0.85,
+   "max_scale": 1.2,
+   "size_m": [
+    8.1,
+    7.85,
+    12.0
+   ],
+   "min_z_m": -0.49
+  },
+  {
+   "key": "SM_Pine02_C",
+   "path": "/Game/Carla/Static/Vegetation/00_LegacyAssets/Trees/SM_Pine02_C.SM_Pine02_C",
+   "kind": "tree",
+   "bands": [
+    "north",
+    "wet",
+    "dry"
+   ],
+   "cull_m": 450,
+   "shadow": true,
+   "collide": false,
+   "min_scale": 0.85,
+   "max_scale": 1.2,
+   "size_m": [
+    7.57,
+    7.36,
+    12.0
+   ],
+   "min_z_m": -0.49
   },
   {
    "key": "SM_Bush01",
@@ -179,7 +1665,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    3.28,
+    1.09,
+    1.49
+   ],
+   "min_z_m": -0.07
   },
   {
    "key": "SM_Bush02_A",
@@ -194,7 +1686,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    2.12,
+    2.02,
+    1.42
+   ],
+   "min_z_m": -0.19
   },
   {
    "key": "SM_Bush02_B",
@@ -209,7 +1707,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    2.02,
+    1.83,
+    1.21
+   ],
+   "min_z_m": -0.06
   },
   {
    "key": "SM_Bush02_C",
@@ -224,7 +1728,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    1.86,
+    1.65,
+    1.2
+   ],
+   "min_z_m": -0.05
   },
   {
    "key": "SM_Bush02_D",
@@ -239,7 +1749,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    1.55,
+    1.34,
+    1.07
+   ],
+   "min_z_m": -0.0
   },
   {
    "key": "SM_Bush02_E",
@@ -254,7 +1770,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    1.48,
+    1.24,
+    0.81
+   ],
+   "min_z_m": -0.0
   },
   {
    "key": "SM_Bush03_A",
@@ -269,7 +1791,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    1.81,
+    1.97,
+    2.34
+   ],
+   "min_z_m": -0.02
   },
   {
    "key": "SM_Bush03_B",
@@ -284,7 +1812,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    1.46,
+    1.52,
+    1.99
+   ],
+   "min_z_m": -0.02
   },
   {
    "key": "SM_Bush03_C",
@@ -299,7 +1833,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    1.51,
+    1.25,
+    1.68
+   ],
+   "min_z_m": -0.02
   },
   {
    "key": "SM_Bush03_D",
@@ -314,7 +1854,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    1.1,
+    0.95,
+    1.42
+   ],
+   "min_z_m": -0.01
   },
   {
    "key": "SM_Bush03_E",
@@ -329,7 +1875,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    1.03,
+    0.72,
+    1.02
+   ],
+   "min_z_m": -0.01
   },
   {
    "key": "SM_Bush03_F",
@@ -344,7 +1896,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    0.66,
+    0.48,
+    0.74
+   ],
+   "min_z_m": -0.01
   },
   {
    "key": "SM_Bush03_G",
@@ -359,7 +1917,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    0.38,
+    0.32,
+    0.79
+   ],
+   "min_z_m": -0.01
   },
   {
    "key": "SM_Bush04_A",
@@ -374,7 +1938,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    2.16,
+    0.58,
+    0.4
+   ],
+   "min_z_m": -0.01
   },
   {
    "key": "SM_Bush04_B",
@@ -389,7 +1959,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    1.91,
+    0.56,
+    0.4
+   ],
+   "min_z_m": -0.01
   },
   {
    "key": "SM_Bush04_C",
@@ -404,7 +1980,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    2.09,
+    0.56,
+    0.4
+   ],
+   "min_z_m": -0.01
   },
   {
    "key": "SM_Bush04_D",
@@ -419,7 +2001,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    0.59,
+    0.64,
+    0.4
+   ],
+   "min_z_m": -0.01
   },
   {
    "key": "SM_Bush04_E",
@@ -434,7 +2022,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    0.71,
+    0.69,
+    0.4
+   ],
+   "min_z_m": -0.01
   },
   {
    "key": "SM_Bush05_A",
@@ -449,7 +2043,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    0.77,
+    0.69,
+    0.41
+   ],
+   "min_z_m": -0.0
   },
   {
    "key": "SM_Bush05_B",
@@ -464,7 +2064,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    0.76,
+    0.77,
+    0.41
+   ],
+   "min_z_m": -0.0
   },
   {
    "key": "SM_Bush05_C",
@@ -479,7 +2085,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    0.71,
+    0.75,
+    0.41
+   ],
+   "min_z_m": -0.0
   },
   {
    "key": "SM_Bush06_A",
@@ -494,7 +2106,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    0.67,
+    0.73,
+    0.27
+   ],
+   "min_z_m": -0.0
   },
   {
    "key": "SM_Bush06_B",
@@ -509,7 +2127,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    0.75,
+    0.74,
+    0.27
+   ],
+   "min_z_m": -0.0
   },
   {
    "key": "SM_Bush06_C",
@@ -524,7 +2148,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    0.7,
+    0.76,
+    0.27
+   ],
+   "min_z_m": -0.0
   },
   {
    "key": "SM_BushOleander_01",
@@ -539,7 +2169,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    1.65,
+    1.7,
+    0.99
+   ],
+   "min_z_m": -0.08
   },
   {
    "key": "SM_BushOleander_02",
@@ -554,7 +2190,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    2.16,
+    3.04,
+    1.17
+   ],
+   "min_z_m": -0.08
   },
   {
    "key": "SM_BushOleander_03",
@@ -569,7 +2211,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    1.65,
+    1.7,
+    0.99
+   ],
+   "min_z_m": -0.08
   },
   {
    "key": "SM_BushOleander_04",
@@ -584,7 +2232,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    2.29,
+    3.13,
+    0.99
+   ],
+   "min_z_m": -0.08
   },
   {
    "key": "SM_BushOleander_05",
@@ -599,7 +2253,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    1.58,
+    1.6,
+    1.04
+   ],
+   "min_z_m": -0.1
   },
   {
    "key": "SM_BushOleander_06",
@@ -614,7 +2274,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    1.96,
+    2.55,
+    1.23
+   ],
+   "min_z_m": -0.1
   },
   {
    "key": "SM_Grass01_A",
@@ -630,7 +2296,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    0.32,
+    0.33,
+    0.15
+   ],
+   "min_z_m": -0.01
   },
   {
    "key": "SM_Grass01_B",
@@ -646,7 +2318,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    0.28,
+    0.28,
+    0.17
+   ],
+   "min_z_m": -0.03
   },
   {
    "key": "SM_Grass01_C",
@@ -662,7 +2340,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    0.28,
+    0.26,
+    0.14
+   ],
+   "min_z_m": -0.02
   },
   {
    "key": "SM_Grass02_A",
@@ -678,7 +2362,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    0.22,
+    0.22,
+    0.22
+   ],
+   "min_z_m": -0.02
   },
   {
    "key": "SM_Grass02_B",
@@ -694,7 +2384,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    0.19,
+    0.2,
+    0.18
+   ],
+   "min_z_m": -0.0
   },
   {
    "key": "SM_Grass02_C",
@@ -710,7 +2406,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    0.19,
+    0.2,
+    0.14
+   ],
+   "min_z_m": -0.02
   },
   {
    "key": "SM_Grass03_A",
@@ -726,7 +2428,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    0.18,
+    0.16,
+    0.14
+   ],
+   "min_z_m": -0.0
   },
   {
    "key": "SM_Grass03_B",
@@ -742,7 +2450,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    0.17,
+    0.19,
+    0.1
+   ],
+   "min_z_m": -0.01
   },
   {
    "key": "SM_Grass04_A",
@@ -758,7 +2472,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    0.16,
+    0.16,
+    0.32
+   ],
+   "min_z_m": -0.01
   },
   {
    "key": "SM_Grass04_B",
@@ -774,7 +2494,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    0.15,
+    0.13,
+    0.29
+   ],
+   "min_z_m": -0.0
   },
   {
    "key": "SM_Grass04_C",
@@ -790,7 +2516,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    0.15,
+    0.13,
+    0.24
+   ],
+   "min_z_m": -0.01
   },
   {
    "key": "SM_Grass04_D",
@@ -806,7 +2538,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    0.19,
+    0.13,
+    0.16
+   ],
+   "min_z_m": -0.04
   },
   {
    "key": "SM_Grass05_A",
@@ -822,7 +2560,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    1.33,
+    1.47,
+    1.67
+   ],
+   "min_z_m": -0.03
   },
   {
    "key": "SM_Grass05_B",
@@ -838,7 +2582,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    1.21,
+    1.1,
+    1.68
+   ],
+   "min_z_m": -0.01
   },
   {
    "key": "SM_Grass05_C",
@@ -854,7 +2604,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    0.96,
+    1.16,
+    1.66
+   ],
+   "min_z_m": -0.01
   },
   {
    "key": "SM_Grass05_D",
@@ -870,7 +2626,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    1.73,
+    1.76,
+    1.92
+   ],
+   "min_z_m": -0.01
   },
   {
    "key": "SM_GrassCluster01_A",
@@ -886,7 +2648,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    8.19,
+    6.65,
+    0.35
+   ],
+   "min_z_m": -0.03
   },
   {
    "key": "SM_GrassCluster01_B",
@@ -902,7 +2670,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    5.87,
+    4.94,
+    0.35
+   ],
+   "min_z_m": -0.03
   },
   {
    "key": "SM_GrassCluster01_C",
@@ -918,7 +2692,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    5.16,
+    5.19,
+    0.33
+   ],
+   "min_z_m": -0.04
   },
   {
    "key": "SM_GrassCluster01_D",
@@ -934,7 +2714,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    4.23,
+    4.69,
+    0.33
+   ],
+   "min_z_m": -0.04
   },
   {
    "key": "SM_GrassCluster01_E",
@@ -950,7 +2736,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    4.59,
+    4.27,
+    0.33
+   ],
+   "min_z_m": -0.05
   },
   {
    "key": "SM_GrassCluster02_A",
@@ -966,7 +2758,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    3.02,
+    3.34,
+    1.28
+   ],
+   "min_z_m": -0.08
   },
   {
    "key": "SM_GrassCluster02_B",
@@ -982,7 +2780,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    2.59,
+    3.61,
+    1.35
+   ],
+   "min_z_m": -0.08
   },
   {
    "key": "SM_GrassCluster02_C",
@@ -998,7 +2802,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    3.2,
+    2.66,
+    1.34
+   ],
+   "min_z_m": -0.07
   },
   {
    "key": "SM_GrassCluster03_A",
@@ -1014,7 +2824,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    2.9,
+    2.89,
+    0.92
+   ],
+   "min_z_m": -0.01
   },
   {
    "key": "SM_GrassCluster03_B",
@@ -1030,7 +2846,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    2.67,
+    2.44,
+    0.95
+   ],
+   "min_z_m": -0.01
   },
   {
    "key": "SM_GrassCluster03_C",
@@ -1046,7 +2868,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    1.73,
+    1.59,
+    0.81
+   ],
+   "min_z_m": -0.01
   },
   {
    "key": "SM_GrassCluster03_D",
@@ -1062,7 +2890,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    2.04,
+    2.15,
+    0.94
+   ],
+   "min_z_m": -0.01
   },
   {
    "key": "SM_GrassCluster03_E",
@@ -1078,7 +2912,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    1.62,
+    1.83,
+    0.84
+   ],
+   "min_z_m": -0.01
   },
   {
    "key": "SM_GrassCluster03_F",
@@ -1094,7 +2934,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    2.2,
+    1.86,
+    0.94
+   ],
+   "min_z_m": -0.01
   },
   {
    "key": "SM_GrassCluster04_A",
@@ -1110,7 +2956,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    0.45,
+    0.45,
+    0.17
+   ],
+   "min_z_m": -0.03
   },
   {
    "key": "SM_GrassCluster04_B",
@@ -1126,7 +2978,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    0.33,
+    0.39,
+    0.22
+   ],
+   "min_z_m": -0.02
   },
   {
    "key": "SM_GrassCluster04_C",
@@ -1142,7 +3000,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    0.44,
+    0.44,
+    0.22
+   ],
+   "min_z_m": -0.02
   },
   {
    "key": "SM_GrassCluster04_D",
@@ -1158,7 +3022,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    0.42,
+    0.37,
+    0.22
+   ],
+   "min_z_m": -0.02
   },
   {
    "key": "SM_SmallGrassv2",
@@ -1175,7 +3045,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    1.02,
+    0.9,
+    0.11
+   ],
+   "min_z_m": -0.01
   },
   {
    "key": "SM_SmallGrassv3",
@@ -1192,7 +3068,76 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    1.02,
+    0.9,
+    0.11
+   ],
+   "min_z_m": -0.01
+  },
+  {
+   "key": "SM_Leaves01",
+   "path": "/Game/Carla/Static/Vegetation/Leaves/SM_Leaves01.SM_Leaves01",
+   "kind": "leaves",
+   "bands": [
+    "north",
+    "wet",
+    "south"
+   ],
+   "cull_m": 40,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.9,
+   "max_scale": 1.3,
+   "size_m": [
+    2.87,
+    2.05,
+    0.01
+   ],
+   "min_z_m": -0.0
+  },
+  {
+   "key": "SM_Leaves02",
+   "path": "/Game/Carla/Static/Vegetation/Leaves/SM_Leaves02.SM_Leaves02",
+   "kind": "leaves",
+   "bands": [
+    "north",
+    "wet",
+    "south"
+   ],
+   "cull_m": 40,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.9,
+   "max_scale": 1.3,
+   "size_m": [
+    4.4,
+    0.57,
+    0.01
+   ],
+   "min_z_m": -0.0
+  },
+  {
+   "key": "SM_Leaves03",
+   "path": "/Game/Carla/Static/Vegetation/Leaves/SM_Leaves03.SM_Leaves03",
+   "kind": "leaves",
+   "bands": [
+    "north",
+    "wet",
+    "south"
+   ],
+   "cull_m": 40,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.9,
+   "max_scale": 1.3,
+   "size_m": [
+    10.29,
+    0.55,
+    0.01
+   ],
+   "min_z_m": -0.01
   },
   {
    "key": "SM_Rushes",
@@ -1206,7 +3151,13 @@
    "shadow": false,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.1
+   "max_scale": 1.1,
+   "size_m": [
+    0.9,
+    0.28,
+    5.09
+   ],
+   "min_z_m": -0.08
   },
   {
    "key": "SM_Phormium_01",
@@ -1220,7 +3171,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    0.31,
+    0.34,
+    0.1
+   ],
+   "min_z_m": -0.0
   },
   {
    "key": "SM_Phormium_02",
@@ -1234,7 +3191,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    0.48,
+    0.52,
+    0.33
+   ],
+   "min_z_m": -0.01
   },
   {
    "key": "SM_Phormium_03",
@@ -1248,7 +3211,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    0.66,
+    0.67,
+    0.24
+   ],
+   "min_z_m": -0.01
   },
   {
    "key": "SM_Phormium_04",
@@ -1262,7 +3231,13 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    0.74,
+    0.75,
+    0.48
+   ],
+   "min_z_m": -0.11
   },
   {
    "key": "SM_Phormium_05",
@@ -1276,7 +3251,286 @@
    "shadow": true,
    "collide": false,
    "min_scale": 0.8,
-   "max_scale": 1.2
+   "max_scale": 1.2,
+   "size_m": [
+    1.09,
+    1.06,
+    1.1
+   ],
+   "min_z_m": -0.16
+  },
+  {
+   "key": "SM_AcerSaccharum01_A",
+   "path": "/Game/Carla/Static/Vegetation/Trees/SM_AcerSaccharum01_A.SM_AcerSaccharum01_A",
+   "kind": "tree",
+   "bands": [
+    "north",
+    "wet",
+    "south"
+   ],
+   "cull_m": 450,
+   "shadow": true,
+   "collide": false,
+   "min_scale": 0.85,
+   "max_scale": 1.2,
+   "size_m": [
+    10.14,
+    9.88,
+    14.31
+   ],
+   "min_z_m": -0.0
+  },
+  {
+   "key": "SM_AcerSaccharum01_B",
+   "path": "/Game/Carla/Static/Vegetation/Trees/SM_AcerSaccharum01_B.SM_AcerSaccharum01_B",
+   "kind": "tree",
+   "bands": [
+    "north",
+    "wet",
+    "south"
+   ],
+   "cull_m": 450,
+   "shadow": true,
+   "collide": false,
+   "min_scale": 0.85,
+   "max_scale": 1.2,
+   "size_m": [
+    14.59,
+    14.4,
+    16.42
+   ],
+   "min_z_m": -0.0
+  },
+  {
+   "key": "SM_AcerSaccharum01_C",
+   "path": "/Game/Carla/Static/Vegetation/Trees/SM_AcerSaccharum01_C.SM_AcerSaccharum01_C",
+   "kind": "tree",
+   "bands": [
+    "north",
+    "wet",
+    "south"
+   ],
+   "cull_m": 450,
+   "shadow": true,
+   "collide": false,
+   "min_scale": 0.85,
+   "max_scale": 1.2,
+   "size_m": [
+    7.32,
+    7.39,
+    12.74
+   ],
+   "min_z_m": -0.0
+  },
+  {
+   "key": "SM_AcerSaccharum01_S_D",
+   "path": "/Game/Carla/Static/Vegetation/Trees/SM_AcerSaccharum01_S_D.SM_AcerSaccharum01_S_D",
+   "kind": "tree",
+   "bands": [
+    "north",
+    "wet",
+    "south"
+   ],
+   "cull_m": 450,
+   "shadow": true,
+   "collide": false,
+   "min_scale": 0.85,
+   "max_scale": 1.2,
+   "size_m": [
+    1.77,
+    1.86,
+    4.49
+   ],
+   "min_z_m": -0.0
+  },
+  {
+   "key": "SM_AcerSaccharum01_S_E",
+   "path": "/Game/Carla/Static/Vegetation/Trees/SM_AcerSaccharum01_S_E.SM_AcerSaccharum01_S_E",
+   "kind": "tree",
+   "bands": [
+    "north",
+    "wet",
+    "south"
+   ],
+   "cull_m": 450,
+   "shadow": true,
+   "collide": false,
+   "min_scale": 0.85,
+   "max_scale": 1.2,
+   "size_m": [
+    2.04,
+    2.02,
+    5.36
+   ],
+   "min_z_m": -0.0
+  },
+  {
+   "key": "SM_AcerSaccharum01_S_F",
+   "path": "/Game/Carla/Static/Vegetation/Trees/SM_AcerSaccharum01_S_F.SM_AcerSaccharum01_S_F",
+   "kind": "tree",
+   "bands": [
+    "north",
+    "wet",
+    "south"
+   ],
+   "cull_m": 450,
+   "shadow": true,
+   "collide": false,
+   "min_scale": 0.85,
+   "max_scale": 1.2,
+   "size_m": [
+    1.71,
+    1.51,
+    4.14
+   ],
+   "min_z_m": -0.0
+  },
+  {
+   "key": "SM_Cypress02_A",
+   "path": "/Game/Carla/Static/Vegetation/Trees/SM_Cypress02_A.SM_Cypress02_A",
+   "kind": "tree",
+   "bands": [
+    "south",
+    "wet"
+   ],
+   "cull_m": 450,
+   "shadow": true,
+   "collide": false,
+   "min_scale": 0.85,
+   "max_scale": 1.2,
+   "size_m": [
+    3.45,
+    3.47,
+    16.06
+   ],
+   "min_z_m": -0.0
+  },
+  {
+   "key": "SM_Cypress02_B",
+   "path": "/Game/Carla/Static/Vegetation/Trees/SM_Cypress02_B.SM_Cypress02_B",
+   "kind": "tree",
+   "bands": [
+    "south",
+    "wet"
+   ],
+   "cull_m": 450,
+   "shadow": true,
+   "collide": false,
+   "min_scale": 0.85,
+   "max_scale": 1.2,
+   "size_m": [
+    4.44,
+    4.51,
+    18.68
+   ],
+   "min_z_m": -0.0
+  },
+  {
+   "key": "SM_Pine02_A",
+   "path": "/Game/Carla/Static/Vegetation/Trees/SM_Pine02_A.SM_Pine02_A",
+   "kind": "tree",
+   "bands": [
+    "north",
+    "wet",
+    "dry"
+   ],
+   "cull_m": 450,
+   "shadow": true,
+   "collide": false,
+   "min_scale": 0.85,
+   "max_scale": 1.2,
+   "size_m": [
+    10.05,
+    10.16,
+    9.64
+   ],
+   "min_z_m": -0.0
+  },
+  {
+   "key": "SM_Pine03_A",
+   "path": "/Game/Carla/Static/Vegetation/Trees/SM_Pine03_A.SM_Pine03_A",
+   "kind": "tree",
+   "bands": [
+    "north",
+    "wet",
+    "dry"
+   ],
+   "cull_m": 450,
+   "shadow": true,
+   "collide": false,
+   "min_scale": 0.85,
+   "max_scale": 1.2,
+   "size_m": [
+    9.81,
+    9.96,
+    22.13
+   ],
+   "min_z_m": -0.0
+  },
+  {
+   "key": "SM_Pine03_B",
+   "path": "/Game/Carla/Static/Vegetation/Trees/SM_Pine03_B.SM_Pine03_B",
+   "kind": "tree",
+   "bands": [
+    "north",
+    "wet",
+    "dry"
+   ],
+   "cull_m": 450,
+   "shadow": true,
+   "collide": false,
+   "min_scale": 0.85,
+   "max_scale": 1.2,
+   "size_m": [
+    9.78,
+    9.96,
+    22.3
+   ],
+   "min_z_m": -0.0
+  },
+  {
+   "key": "SM_Pine03_C",
+   "path": "/Game/Carla/Static/Vegetation/Trees/SM_Pine03_C.SM_Pine03_C",
+   "kind": "tree",
+   "bands": [
+    "north",
+    "wet",
+    "dry"
+   ],
+   "cull_m": 450,
+   "shadow": true,
+   "collide": false,
+   "min_scale": 0.85,
+   "max_scale": 1.2,
+   "size_m": [
+    9.04,
+    9.21,
+    19.63
+   ],
+   "min_z_m": -0.0
+  },
+  {
+   "key": "SM_TreeSmall",
+   "path": "/Game/Carla/Static/Vegetation/Trees/SM_TreeSmall.SM_TreeSmall",
+   "kind": "tree",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 300,
+   "shadow": true,
+   "collide": false,
+   "min_scale": 0.8,
+   "max_scale": 1.3,
+   "size_m": [
+    2.92,
+    4.29,
+    4.56
+   ],
+   "min_z_m": -0.02
   }
  ]
 }
