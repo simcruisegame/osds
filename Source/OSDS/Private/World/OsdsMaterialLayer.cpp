@@ -4,13 +4,16 @@
 
 #include "Dom/JsonObject.h"
 #include "Misc/FileHelper.h"
+#include "HAL/CriticalSection.h"
 #include "Misc/CommandLine.h"
+#include "Misc/ScopeLock.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsTileData.h"
+#include <atomic>
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsMaterialLayer, Log, All);
 
@@ -54,10 +57,14 @@ namespace OsdsMaterialLayer
 			TEXT("box_profile_metal_sheet"), TEXT("corrugated_iron"), TEXT("rusty_metal"), TEXT("grey_roof_tiles"),
 		};
 
-		bool bOn = true;
+		// Tile builds call this from worker threads: the first caller loads the table under the lock, and the
+		// table is not changed afterwards (Reload and SetOn are for tests, run with no tile build in flight).
+		FCriticalSection GLock;
+		std::atomic<bool> bOn{ true };
 		bool bFlagRead = false;
 		TArray<FRow> GTable;
-		bool bLoaded = false;
+		std::atomic<bool> bLoaded{ false };
+		std::atomic<bool> bAttempted{ false };
 
 		double Num(const TSharedPtr<FJsonObject>& Obj, const TCHAR* Group, const TCHAR* Field, double Default)
 		{
@@ -138,12 +145,16 @@ namespace OsdsMaterialLayer
 
 		void EnsureLoaded()
 		{
+			if (bAttempted.load(std::memory_order_acquire)) return;
+			FScopeLock Lock(&GLock);
+			if (bAttempted.load(std::memory_order_acquire)) return;
 			if (!bFlagRead)
 			{
 				bFlagRead = true;
 				bOn = !FParse::Param(FCommandLine::Get(), TEXT("OsdsNoMaterialLayer"));
 			}
-			if (GTable.IsEmpty()) Load(FPaths::Combine(OsdsTileData::RepositoryRoot(), TEXT("data/knowledge/materials.json")));
+			Load(FPaths::Combine(OsdsTileData::RepositoryRoot(), TEXT("data/knowledge/materials.json")));
+			bAttempted.store(true, std::memory_order_release);
 		}
 
 		bool Has(const FString& M, const TCHAR* Part) { return M.Contains(Part); }
@@ -165,7 +176,9 @@ namespace OsdsMaterialLayer
 
 	void Reload(const FString& Path)
 	{
-		bFlagRead = false;
+		FScopeLock Lock(&GLock);
+		bAttempted.store(true);
+		bFlagRead = true; // the command line was read already (or is read by the next IsOn)
 		Load(Path.IsEmpty() ? FPaths::Combine(OsdsTileData::RepositoryRoot(), TEXT("data/knowledge/materials.json")) : Path);
 	}
 
@@ -248,9 +261,9 @@ namespace OsdsMaterialLayer
 		FString M = In.RoofMaterial.ToLower();
 		if (!M.IsEmpty())
 		{
-			if (Has(M, TEXT("tile")) || Has(M, TEXT("clay")) || Has(M, TEXT("terracotta"))) return RoofTileClay;
 			if (Has(M, TEXT("galvaniz"))) return SteelGalvanized;
 			if (Has(M, TEXT("metal")) || Has(M, TEXT("steel")) || Has(M, TEXT("copper")) || Has(M, TEXT("zinc")) || Has(M, TEXT("alumin"))) return MetalPainted;
+			if (Has(M, TEXT("tile")) || Has(M, TEXT("clay")) || Has(M, TEXT("terracotta"))) return RoofTileClay;
 			if (Has(M, TEXT("shingle")) || Has(M, TEXT("asphalt")) || Has(M, TEXT("slate")) || Has(M, TEXT("wood"))) return RoofAsphaltShingle;
 			if (Has(M, TEXT("concrete")) || Has(M, TEXT("membrane")) || Has(M, TEXT("tar")) || Has(M, TEXT("gravel")) || Has(M, TEXT("flat"))) return RoofMembrane;
 		}

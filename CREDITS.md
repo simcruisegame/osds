@@ -117,6 +117,7 @@ The car physics are calibrated against published road tests (Car and Driver, Mot
 |---|---|---|
 | Asphalt Floor, Grass Ground, Sandy Gravel 02 (Dario Barresi), Jølcham Oak Bark 01, Pine Tree 01 | [Poly Haven](https://polyhaven.com/) | [CC0](https://polyhaven.com/license) |
 | Sky: Kloofendal 48d Partly Cloudy, Kloofendal 43d Clear (Greg Zaal) | [Poly Haven](https://polyhaven.com/) | CC0 |
+| Building material scans (the Material layer atlas): Grey Plaster, Painted Concrete, Concrete, Weathered Plank Siding, Box Profile Metal Sheet, Corrugated Iron, Rusty Metal, Grey Roof Tiles | [Poly Haven](https://polyhaven.com/), fetched by `scripts/fetch-cc0.ps1` | [CC0](https://polyhaven.com/license) |
 | Street oak mesh | [Innerscene](https://www.innerscene.com/tools/library/3d-parts/oak-street-tree-detailed-leaves-a273fef9) | CC0 |
 | Building facades | ["Free Urban Textures"](https://opengameart.org/content/free-urban-textures-buildings-apartments-shop-fronts) by Scouser, OpenGameArt | CC0 |
 | Foliage | [paramecij's vegetation base texture pack](https://opengameart.org/content/paramecijs-vegetation-base-texture-pack), OpenGameArt | CC0 |

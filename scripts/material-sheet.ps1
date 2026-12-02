@@ -21,6 +21,11 @@
 .PARAMETER NoBuild
   Skip the build (the editor binaries must be current).
 
+.PARAMETER Date
+  The day of the sun (default 2026-10-15); .PARAMETER TimeoutMinutes stops one capture after that long (default 15);
+  -LockTimeoutMinutes how long to wait for the editor lock; -ExtraArgs more editor arguments (for example
+  -OsdsNoMaterialLayer for the "before" frames); -EngineDir the Unreal Engine 5.8 directory.
+
 .PARAMETER ExecExtra
   Console commands run at start (comma separated), for example 'OSDS.Env.Look ExposureCompensation -0.1'.
 #>
@@ -48,6 +53,8 @@ $Poses = @((Get-Content -Raw (Join-Path $Root 'lab\realism\material-poses.json')
 if ($Pose) { $Poses = @($Poses | Where-Object { $_.name -eq $Pose }) }
 if ($Poses.Count -eq 0) { Write-Host "No pose named '$Pose'."; exit 2 }
 $Inv = [Globalization.CultureInfo]::InvariantCulture
+$Missing = 0
+if (-not (Test-Path $Editor)) { Write-Host "No Unreal Editor at $Editor (set -EngineDir or UE_ROOT)."; exit 2 }
 if (-not $NoBuild) {
     $BuildExit = Invoke-LockedBuild -BuildBat $BuildBat -BuildArgs @('OSDSEditor', 'Win64', 'Development', "-Project=$Project", '-WaitMutex', '-NoHotReloadFromIDE') -Why "material sheet build on $Root" -TimeoutMinutes $LockTimeoutMinutes
     if ($BuildExit -ne 0) { Write-Host 'BUILD FAILED'; exit 1 }
@@ -75,6 +82,7 @@ foreach ($T in $Times) {
         finally { Exit-EditorLock }
         $Src = Join-Path $Out "realism-$($P.name).png"
         if (Test-Path $Src) { Move-Item -Force $Src (Join-Path $Out "$($P.name).png"); Write-Host "FRAME $(Join-Path $Out "$($P.name).png")" }
-        else { Write-Host "NO FRAME for $($P.name) at $T h" }
+        else { Write-Host "NO FRAME for $($P.name) at $T h"; $Missing++ }
     }
 }
+if ($Missing -gt 0) { Write-Host "$Missing frame(s) missing."; exit 1 }
