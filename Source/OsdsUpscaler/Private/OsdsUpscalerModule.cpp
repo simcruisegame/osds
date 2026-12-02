@@ -26,7 +26,13 @@ namespace
 
 bool OsdsUpscaler::IsDlssAvailable()
 {
-	return bDlssAvailable;
+	return bDlssAvailable && !OsdsDlss::HasFailed();
+}
+
+FSimpleMulticastDelegate& OsdsUpscaler::OnDlssFailed()
+{
+	static FSimpleMulticastDelegate Delegate;
+	return Delegate;
 }
 
 FString OsdsUpscaler::Describe()
@@ -45,8 +51,9 @@ FString OsdsUpscaler::Describe()
 
 const TCHAR* OsdsUpscaler::QualityModeName(float Fraction)
 {
-	// DLSS's modes render at 1.0, 0.667, 0.58, 0.5 and 0.333 of the output's width; each takes the
-	// fractions nearest its own.
+	// DLSS's modes render at 1.0 (DLAA), 0.667, 0.58, 0.5 and 0.333 of the output's width (DLSS Programming Guide,
+	// quality modes); each takes the fractions nearest its own. The cut-offs between them (0.62, 0.54, 0.42) are
+	// midpoints, an estimate: DLSS accepts any render size inside a mode's range, so only the preset hint depends on it.
 	if (Fraction >= 0.99f) return TEXT("dlaa");
 	if (Fraction >= 0.62f) return TEXT("quality");
 	if (Fraction >= 0.54f) return TEXT("balanced");

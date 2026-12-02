@@ -9,6 +9,7 @@
 
 #if OSDS_WITH_DLSS
 
+#include "Async/Async.h"
 #include "GlobalShader.h"
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
@@ -18,6 +19,7 @@
 #include "Misc/Paths.h"
 #include "RenderGraphUtils.h"
 #include "RenderingThread.h"
+#include "Runtime/Launch/Resources/Version.h"
 #include "RHI.h"
 #include "SceneView.h"
 #include "SceneViewExtension.h"
@@ -116,7 +118,7 @@ namespace
 		FIntPoint OutputSize;
 		FVector2f Jitter;
 		float PreExposure = 1.0f;
-		float DeltaMs = 16.7f;
+		float DeltaMs = 16.7f; // one 60 Hz frame until the view family says otherwise (estimate)
 		int32 Preset = 0;
 		bool bReset = false;
 	};
@@ -125,12 +127,15 @@ namespace
 	{
 		Ngx.bFailed = true;
 		UE_LOG(LogOsdsDlss, Error, TEXT("DLSS %s failed (0x%08x %s); using TSR from now on"), What, static_cast<uint32>(Result), GetNGXResultAsString(Result));
+		// The graphics preset takes its TSR resolution and sharpening back; frames already in flight show the last output.
+		AsyncTask(ENamedThreads::GameThread, []() { OsdsUpscaler::OnDlssFailed().Broadcast(); });
 	}
 
 	/** (Re)creates the feature when the output, the model or the render size's range changes. */
 	bool EnsureFeature(ID3D12GraphicsCommandList* List, const FDispatch& D)
 	{
-		// Dynamic resolution moves the render size a little under the size the feature was made for.
+		// Dynamic resolution moves the render size a little under the size the feature was made for; the frame guard's
+		// floor is 85 % of the preset's (OsdsGraphics.cpp), so 0.8 keeps it from recreating the feature every frame (estimate).
 		const bool bFits = D.InputSize.X <= Ngx.CreatedInput.X && D.InputSize.Y <= Ngx.CreatedInput.Y &&
 			D.InputSize.X >= Ngx.CreatedInput.X * 0.8f && D.InputSize.Y >= Ngx.CreatedInput.Y * 0.8f;
 		if (Ngx.Feature && bFits && D.OutputSize == Ngx.CreatedOutput && D.Preset == Ngx.CreatedPreset)
@@ -177,7 +182,7 @@ namespace
 		Ngx.CreatedOutput = D.OutputSize;
 		Ngx.CreatedPreset = D.Preset;
 		Ngx.bResetNext = true;
-		UE_LOG(LogOsdsDlss, Display, TEXT("DLSS feature: render %dx%d -> output %dx%d, %s mode, preset hint %d, HDR input, inverted depth, low-res motion vectors, auto exposure"),
+		UE_LOG(LogOsdsDlss, Display, TEXT("DLSS feature: render %dx%d -> output %dx%d (also the present size), %s mode, preset hint %d, HDR scene colour before tonemap and UI, inverted depth, low-res motion vectors, auto exposure; tonemap, UI and HUD draw after DLSS at the output size"),
 			D.InputSize.X, D.InputSize.Y, D.OutputSize.X, D.OutputSize.Y,
 			OsdsUpscaler::QualityModeName(static_cast<float>(D.InputSize.X) / D.OutputSize.X), D.Preset);
 		return true;
@@ -242,6 +247,7 @@ namespace
 		explicit FOsdsDlssUpscaler(int32 InPreset) : Preset(InPreset) {}
 
 		virtual const TCHAR* GetDebugName() const override { return FOsdsDlssHistory::Name(); }
+		// DLSS Ultra Performance renders a third of the output's width (DLSS Programming Guide).
 		virtual float GetMinUpsampleResolutionFraction() const override { return 0.333f; }
 		virtual float GetMaxUpsampleResolutionFraction() const override { return 1.0f; }
 		virtual ITemporalUpscaler* Fork_GameThread(const FSceneViewFamily&) const override { return new FOsdsDlssUpscaler(Preset); }
@@ -384,7 +390,7 @@ bool OsdsDlss::Initialize(FString& OutWhyNot)
 	Info.PathListInfo.Length = 1;
 
 	Ngx.Device = GetID3D12DynamicRHI()->RHIGetDevice(0);
-	NVSDK_NGX_Result Result = NVSDK_NGX_D3D12_Init_with_ProjectID(ProjectId, NVSDK_NGX_ENGINE_TYPE_UNREAL, "5.8", *NgxDir, Ngx.Device, &Info);
+	NVSDK_NGX_Result Result = NVSDK_NGX_D3D12_Init_with_ProjectID(ProjectId, NVSDK_NGX_ENGINE_TYPE_UNREAL, ENGINE_VERSION_STRING, *NgxDir, Ngx.Device, &Info);
 	if (NVSDK_NGX_FAILED(Result))
 	{
 		OutWhyNot = FString::Printf(TEXT("NGX did not start (0x%08x %s)"), static_cast<uint32>(Result), GetNGXResultAsString(Result));

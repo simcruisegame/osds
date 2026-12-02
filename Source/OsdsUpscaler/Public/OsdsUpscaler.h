@@ -12,8 +12,12 @@
  */
 namespace OsdsUpscaler
 {
-	/** DLSS was initialised on this machine (the SDK built in, an NVIDIA GPU, D3D12, the DLL). */
+	/** DLSS was initialised on this machine (the SDK built in, an NVIDIA GPU, D3D12, the DLL) and has not failed since. */
 	OSDSUPSCALER_API bool IsDlssAvailable();
+
+	/** Fired on the game thread when DLSS fails mid-run (feature creation or evaluate): IsDlssAvailable() is false from then on,
+	 *  so a listener applies its TSR settings (the graphics presets do). */
+	OSDSUPSCALER_API FSimpleMulticastDelegate& OnDlssFailed();
 
 	/** What draws now: "DLSS preset K", or "TSR (why DLSS is not used)". */
 	OSDSUPSCALER_API FString Describe();

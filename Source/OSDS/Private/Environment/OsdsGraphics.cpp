@@ -94,8 +94,8 @@ FOsdsPresetSpec FOsdsGraphics::Spec(EOsdsGraphicsPreset Preset)
 		// accept lower framerates on this PC").
 		// 3.0 (#183): on an RTX GPU DLSS preset K renders 58 % (its Balanced mode) and the frame guard may
 		// drop it to 50 % (Performance). On the laptop at 28 W that is 44 / 35 / 38 ms GPU in the seat (city /
-		// rural / forest) against 47 / 39 / 43 ms for TSR at the 63.75 % the guard held, with a cleaner picture.
-		// Other GPUs keep TSR at 75 %.
+		// rural / forest) against 47 / 39 / 43 ms for TSR at the 63.75 % the guard held, with a cleaner picture
+		// (a fixed-resolution A/B, the PR for #183, docs/images/unreal/dlss-183). Other GPUs keep TSR at 75 %.
 		Out.ScalabilityLevel = 2;
 		Out.ScreenPercentage = 75.0f;
 		Out.DlssScreenPercentage = 58.0f;
@@ -196,6 +196,8 @@ void FOsdsGraphics::Apply(EOsdsGraphicsPreset Preset)
 	// Ultra keeps Lumen GI at High (scalability 2): Epic GI cost about 1.5 ms of the 21.5 ms Ultra
 	// frame for a difference in bounce light the release review could not see (2026-11-14).
 	if (!S.bEpicGI) Levels.GlobalIlluminationQuality = FMath::Min(Levels.GlobalIlluminationQuality, 2);
+	// A DLSS failure mid-run applies the preset again: TSR with its own resolution and sharpening.
+	static const FDelegateHandle FailureHook = OsdsUpscaler::OnDlssFailed().AddLambda([]() { FOsdsGraphics::Apply(FOsdsGraphics::Current()); });
 	// DLSS where the preset asks for it and this PC can run it; TSR otherwise (the pixels it renders and how
 	// much it is sharpened below depend on which one it is).
 	const bool bDlss = S.DlssScreenPercentage > 0.0f && OsdsUpscaler::IsDlssAvailable();

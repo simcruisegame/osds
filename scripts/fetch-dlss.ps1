@@ -8,9 +8,8 @@
   (licenses\NVIDIA DLSS.txt): read it before you fetch. Without these files OSDS still builds and
   runs; every graphics preset then upscales with TSR.
 
-  The source, in this order: -SdkRoot (an unzipped SDK), $env:OSDS_STREAMLINE_SDK,
-  C:\osds-thirdparty\Streamline\v2.14.16, else the release zip is downloaded from GitHub and its
-  SHA-256 checked. nvngx_dlss.dll must carry a valid NVIDIA signature.
+  The source: -SdkRoot or $env:OSDS_STREAMLINE_SDK (an unzipped SDK), else the release zip is
+  downloaded from GitHub and its SHA-256 checked. nvngx_dlss.dll must carry a valid NVIDIA signature.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\fetch-dlss.ps1
@@ -24,7 +23,6 @@ $Sha256 = '32041e51db0cab709a271b72a352281b690c2abbd669a827809401a5dd23956b'
 $Root = Split-Path -Parent $PSScriptRoot
 $Out = Join-Path $Root 'ThirdParty\DLSS'
 
-if (-not $SdkRoot -and (Test-Path "C:\osds-thirdparty\Streamline\$Version")) { $SdkRoot = "C:\osds-thirdparty\Streamline\$Version" }
 $Temp = $null
 try {
     if (-not $SdkRoot) {
