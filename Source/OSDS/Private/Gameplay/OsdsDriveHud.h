@@ -116,7 +116,14 @@ private:
 	float TopCornerReserveX = 0.f;
 
 	// Names on the map: the anchors of each built tile (made once), what was shown last frame, the cost.
-	TMap<const FOsdsTileBuild*, TArray<OsdsMapLabels::FCandidate>> LabelCache;
+	struct FLabelTile
+	{
+		const FOsdsTileBuild* Build = nullptr;
+		int32 Ribbons = 0;
+		TArray<OsdsMapLabels::FCandidate> Candidates;
+	};
+	/** By tile: a rebuilt tile (even at the same address) shows by its ribbon count and is made again. */
+	TMap<FIntPoint, FLabelTile> LabelCache;
 	TArray<OsdsMapLabels::FCandidate> LabelCandidates;
 	TArray<OsdsMapLabels::FPlaced> Placed;
 	OsdsMapLabels::FLayoutState LabelState;

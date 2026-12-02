@@ -235,6 +235,8 @@ Options:
 | `-OsdsRealTime` | Follow the computer's clock (the sun and moon where they are right now) |
 | `-OsdsGraphics=ultra` | Graphics preset (`low`, `medium`, `high`, `ultra`; default chosen from the GPU: High on the RTX 2070 Super Max-Q) |
 | `-OsdsStartRoad=<name>` | Start on another named road near the start |
+| `-OsdsMapShots=<folder>` `-OsdsMapShotsTag=<name>` | Map-names review (`scripts/map-shots.ps1`): the round map at zoom 0 to 4 from the chase view and the driver's seat, one picture each, with the names' cost and the frame time with and without them logged as `MAPSHOT` lines; quits itself |
+| console `osds.Hud.MapLabels 0` / `osds.Hud.RoadName 0` | Turn off the street, route and place names on the round map / the current-road plate above the speed (both on by default) |
 | `-OsdsStart=lat,lon` | Start somewhere else on the nearest public road (needs the atlas helper, see [building.md](building.md)) |
 | `-OsdsNoWorld` | Drive the loaded map instead (its player start), as before the world stream |
 

@@ -852,23 +852,26 @@ void FOsdsDriveHud::DrawMapLabels(const AOsdsWorldStreamer& Stream, const FIntPo
 	const FZoomRule Rule = RuleForZoom(Zoom);
 	const double RangeM = View.Radius * 1.15 / FMath::Max(View.PxPerM, 1.0e-6);
 	LabelCandidates.Reset();
-	TSet<const FOsdsTileBuild*> Live;
+	TSet<FIntPoint> Live;
 	for (int32 dx = -1; dx <= 1; ++dx)
 	{
 		for (int32 dy = -1; dy <= 1; ++dy)
 		{
-			const AOsdsWorldTile* Tile = Stream.GetTile(Here + FIntPoint(dx, dy));
+			const FIntPoint Id = Here + FIntPoint(dx, dy);
+			const AOsdsWorldTile* Tile = Stream.GetTile(Id);
 			const FOsdsTileBuild* Build = Tile ? Tile->GetBuild() : nullptr;
 			if (!Build) continue;
-			Live.Add(Build);
-			TArray<FCandidate>* Cached = LabelCache.Find(Build);
-			if (!Cached)
+			Live.Add(Id);
+			FLabelTile& Cached = LabelCache.FindOrAdd(Id);
+			if (Cached.Build != Build || Cached.Ribbons != Build->Roads.Ribbons.Num())
 			{
-				Cached = &LabelCache.Add(Build);
-				BuildTileCandidates(*Build, Here + FIntPoint(dx, dy), *Cached);
+				Cached.Build = Build;
+				Cached.Ribbons = Build->Roads.Ribbons.Num();
+				Cached.Candidates.Reset();
+				BuildTileCandidates(*Build, Id, Cached.Candidates);
 			}
 			const FVector2D Origin = FVector2D(Tile->GetActorLocation().X, Tile->GetActorLocation().Y) / 100.0;
-			for (const FCandidate& C : *Cached)
+			for (const FCandidate& C : Cached.Candidates)
 			{
 				if (C.Kind == EKind::Street && C.Rank < Rule.MinStreetRank) continue;
 				if (FVector2D::DistSquared(C.CentreM + Origin, View.CarM) > RangeM * RangeM) continue;

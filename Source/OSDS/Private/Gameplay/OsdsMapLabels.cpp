@@ -9,6 +9,7 @@ namespace OsdsMapLabels
 {
 	namespace
 	{
+		// All four numbers are tuning (estimate): chosen by looking at frames, not measured.
 		/** Anchors lie this far apart along a road (m): a label slides along its street, then hands over to the next anchor. */
 		constexpr double AnchorSpacingM = 40.0;
 		/** A label counts as lying on the road while the road stays within this many metres of its straight line. */
@@ -111,6 +112,7 @@ namespace OsdsMapLabels
 
 	FString Abbreviate(const FString& Street)
 	{
+		// Street types and directions: USPS Publication 28, Appendix C1 and B.
 		static const TMap<FString, FString> Words = {
 			{ TEXT("Street"), TEXT("St") }, { TEXT("Avenue"), TEXT("Ave") }, { TEXT("Boulevard"), TEXT("Blvd") }, { TEXT("Drive"), TEXT("Dr") },
 			{ TEXT("Road"), TEXT("Rd") }, { TEXT("Lane"), TEXT("Ln") }, { TEXT("Highway"), TEXT("Hwy") }, { TEXT("Parkway"), TEXT("Pkwy") },
@@ -124,9 +126,11 @@ namespace OsdsMapLabels
 		// The street type is the last word, a direction the first or last; a name made of one word and its type stays whole.
 		const int32 Last = Parts.Num() - 1;
 		if (const FString* Short = Words.Find(Parts[Last])) Parts[Last] = *Short;
-		if (Parts.Num() > 2)
+		// Only a leading direction shortens ("North Main Street" -> "N Main St"); "Trail Ridge Road" keeps its first word.
+		static const TSet<FString> Directions = { TEXT("North"), TEXT("South"), TEXT("East"), TEXT("West"), TEXT("Northeast"), TEXT("Northwest"), TEXT("Southeast"), TEXT("Southwest") };
+		if (Parts.Num() > 2 && Directions.Contains(Parts[0]))
 		{
-			if (const FString* Short = Words.Find(Parts[0])) Parts[0] = *Short;
+			Parts[0] = Words[Parts[0]];
 		}
 		return FString::Join(Parts, TEXT(" "));
 	}
@@ -186,7 +190,7 @@ namespace OsdsMapLabels
 			C.Rank = PlaceClassWeight(Place.Class) * 10 + FMath::Clamp(10 - Place.Rank, 0, 9);
 			C.CentreM = Place.Unit * Build.TileSizeM;
 			C.RunM = 1.0e9;
-			C.Id = TileKey | (0x4000000000ull + static_cast<uint64>(p));
+			C.Id = TileKey | (0x40000000ull + static_cast<uint64>(p));
 			Out.Add(C);
 		}
 	}
@@ -228,7 +232,8 @@ namespace OsdsMapLabels
 			L.Kind = C.Kind;
 			L.Id = C.Id;
 			L.Size = Measure(C.Text, C.Kind);
-			if (C.Kind != EKind::Place && C.RunM < L.Size.X / View.PxPerM) continue;
+			// Street names lie along the road and need a straight run; plates and places stand upright and do not.
+			if (C.Kind == EKind::Street && C.RunM < L.Size.X / View.PxPerM) continue;
 			L.Centre = View.ToScreen(C.CentreM);
 			// Route numbers stay upright, like a sign; street names lie along their road.
 			if (C.Kind == EKind::Street)

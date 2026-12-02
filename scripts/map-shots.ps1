@@ -20,7 +20,7 @@
 param(
     # Show the game's window (default: off screen, -RenderOffScreen).
     [switch]$ShowWindow,
-    # name=lat,lon. A town, a highway (US-101) and a random place from data\test-places.json (a city grid).
+    # name=lat,lon or name=lat,lon|Road Name (start on that road). A town, a highway (US-101) and a random place from data\test-places.json (a city grid).
     [string[]]$Places = @('pella-ia=41.4080,-92.9163', 'us-101-oregon=45.8918,-123.9615', 'us-detroit-mi=42.3500,-83.0600'),
     [string]$Car = 'mustang65',
     [string]$Graphics = 'ultra',
@@ -44,10 +44,12 @@ $Failed = @()
 
 foreach ($Place in $Places) {
     $Name, $LatLon = $Place -split '=', 2
+    $StartRoad = ''
+    if ($LatLon -match '\|') { $LatLon, $StartRoad = $LatLon -split '\|', 2 }
     $RunDir = Join-Path $OutRoot "mapshots-$Name"
     New-Item -ItemType Directory -Force $RunDir | Out-Null
     $Log = Join-Path $RunDir 'game.log'
-    $GameArgs = @("`"$Project`"", '-game', '-OsdsWorld', "-OsdsStart=$LatLon", '-OsdsNoLive', '-OsdsNoNeural', "-OsdsGraphics=$Graphics",
+    $GameArgs = @("`"$Project`"", '-game', '-OsdsWorld', "-OsdsStart=$LatLon", $(if ($StartRoad) { "`"-OsdsStartRoad=$StartRoad`"" } else { '' }), '-OsdsNoLive', '-OsdsNoNeural', "-OsdsGraphics=$Graphics",
         '-OsdsUtc=2026-11-12T17:00:00Z', "-OsdsCar=$Car", "`"-OsdsMapShots=$RunDir`"", "-OsdsMapShotsTag=$Name",
         '-DPCVars=osds.Traffic.Cars=0,sc.Feature.Traffic=0,sc.Feature.Aircraft=0',
         '-NoLiveCoding', '-nosplash', '-unattended', '-log', "`"-abslog=$Log`"") + @(Get-TestWindowArgs $ShowWindow) + @(Get-NativeResolution)
