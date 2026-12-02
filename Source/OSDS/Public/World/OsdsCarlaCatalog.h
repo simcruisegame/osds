@@ -8,8 +8,8 @@ class UStaticMesh;
 
 /**
  * The CARLA art OSDS places (CC-BY 4.0, CARLA Team; fetched into Content/Carla by
- * scripts/fetch-carla.ps1): data/carla/props.json names each model, what it is (grass, bush, tree,
- * crop, prop), the climate bands it belongs in, how far it is drawn, and whether it casts shadows or
+ * scripts/fetch-carla.ps1): data/carla/props.json names each model, what it is (grass, bush, tree, rock, debris, bin,
+ * cone, barrier, works, yard, hay, pole, fence, leaves, crop, prop), the climate bands it belongs in, how far it is drawn, and whether it casts shadows or
  * stops the car. The tile builder picks entries by rule on its worker (Entries, Find); the tile
  * loads the meshes on the game thread (Mesh). Without the art every lookup is empty and the world
  * is built as before.
@@ -19,7 +19,7 @@ struct OSDS_API FOsdsCarlaEntry
 	FString Key;
 	/** The asset, /Game/Carla/Static/... */
 	FString Path;
-	/** grass, bush, tree, crop, prop */
+	/** grass, bush, tree, rock, debris, bin, cone, barrier, works, yard, hay, pole, fence, leaves, crop, prop */
 	FString Kind;
 	/** Climate bands (north, south, wet, dry, tropic) it belongs in; empty: all. */
 	TArray<FString> Bands;
@@ -28,6 +28,9 @@ struct OSDS_API FOsdsCarlaEntry
 	bool bCollide = false;
 	double MinScale = 0.85;
 	double MaxScale = 1.15;
+	/** Bounding box size (m, X Y Z) and the lowest point of the mesh (m, model space), from the sweep; zero when unknown. */
+	FVector SizeM = FVector::ZeroVector;
+	double MinZM = 0.0;
 };
 
 namespace OsdsCarlaCatalog

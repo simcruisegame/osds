@@ -22,6 +22,7 @@
 #include "World/OsdsTrackDetail.h"
 #include "World/OsdsTracks.h"
 #include "World/OsdsTileDetail.h"
+#include "World/OsdsRoadsideClutter.h"
 #include "World/OsdsWorldResources.h"
 
 namespace
@@ -1422,6 +1423,7 @@ namespace OsdsTileBuilder
 			OsdsTileDetail::BuildPalms(Context);
 			OsdsTileDetail::BuildStreetLights(Context);
 			OsdsTileDetail::BuildCarlaVerges(Context);
+			OsdsRoadsideClutter::Build(Context);
 			OsdsTileDetail::BuildPromenades(Context);
 			OsdsStreetFurniture::Build(Context);
 			// A race track's lines, walls, fences and kerbs (only on tiles with raceway ribbons).
