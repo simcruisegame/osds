@@ -390,7 +390,7 @@ bool OsdsDlss::Initialize(FString& OutWhyNot)
 	Info.PathListInfo.Length = 1;
 
 	Ngx.Device = GetID3D12DynamicRHI()->RHIGetDevice(0);
-	NVSDK_NGX_Result Result = NVSDK_NGX_D3D12_Init_with_ProjectID(ProjectId, NVSDK_NGX_ENGINE_TYPE_UNREAL, ENGINE_VERSION_STRING, *NgxDir, Ngx.Device, &Info);
+	NVSDK_NGX_Result Result = NVSDK_NGX_D3D12_Init_with_ProjectID(ProjectId, NVSDK_NGX_ENGINE_TYPE_UNREAL, TCHAR_TO_ANSI(ENGINE_VERSION_STRING), *NgxDir, Ngx.Device, &Info);
 	if (NVSDK_NGX_FAILED(Result))
 	{
 		OutWhyNot = FString::Printf(TEXT("NGX did not start (0x%08x %s)"), static_cast<uint32>(Result), GetNGXResultAsString(Result));
