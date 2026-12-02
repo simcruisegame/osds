@@ -78,7 +78,9 @@ public:
 				// Outranks what the graphics preset sets.
 				CVarOsdsUpscaler.AsVariable()->Set(*Forced, ECVF_SetByCommandline);
 			}
-			bDlssAvailable = OsdsDlss::Initialize(WhyNot);
+			// -OsdsUpscaler=tsr: DLSS is not even started, so presets keep their TSR resolutions (the "before" of an A/B).
+			if (Forced.Equals(TEXT("tsr"), ESearchCase::IgnoreCase)) { WhyNot = TEXT("forced by -OsdsUpscaler=tsr"); bDlssAvailable = false; }
+			else { bDlssAvailable = OsdsDlss::Initialize(WhyNot); }
 			UE_LOG(LogOsdsUpscaler, Display, TEXT("DLSS %s%s%s"), bDlssAvailable ? TEXT("available") : TEXT("unavailable: "),
 				bDlssAvailable ? TEXT("") : *WhyNot, bDlssAvailable ? TEXT("") : TEXT("; TSR upscales"));
 		});
