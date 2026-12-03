@@ -375,7 +375,7 @@ void SOsdsPlaceSearch::Construct(const FArguments& InArgs)
 						[
 							SAssignNew(Field, SEditableTextBox)
 							.Font(Font(15))
-							.HintText(FText::FromString(TEXT("Street, city, landmark, or latitude, longitude")))
+							.HintText(FText::FromString(TEXT("Place name or coordinates")))
 							.OnTextCommitted_Lambda([this](const FText& Text, ETextCommit::Type How)
 							{
 								if (How == ETextCommit::OnEnter) Submit(Text.ToString());

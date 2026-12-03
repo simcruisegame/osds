@@ -866,12 +866,12 @@ void AOsdsPlayerController::ChoosePlace(const FOsdsPlace& Place)
 bool AOsdsPlayerController::SurpriseMe()
 {
 	AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr;
-	if (!Mode)
+	if (!Mode || !Mode->SurpriseMe())
 	{
 		return false;
 	}
 	CloseOverlays();
-	return Mode->SurpriseMe();
+	return true;
 }
 
 void AOsdsPlayerController::OnRecover()

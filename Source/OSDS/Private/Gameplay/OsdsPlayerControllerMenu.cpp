@@ -570,6 +570,9 @@ void AOsdsPlayerController::OpenWhereTo()
 		{
 			// Go there now, or make it the GPS's stop.
 			const FOsdsPlace Found = Place;
+			const TSharedPtr<SWidget> Focused = FSlateApplication::Get().GetUserFocusedWidget(0);
+			const TWeakPtr<SWidget> ResultFocus = SearchPanel->GetChoiceButtons().Contains(Focused)
+				? Focused : SearchPanel->FocusTarget(bUsingGamepad);
 			TArray<SOsdsListMenu::FItem> Items;
 			SOsdsListMenu::FItem Go;
 			Go.Icon = OsdsTheme::EIcon::Map;
@@ -582,7 +585,6 @@ void AOsdsPlayerController::OpenWhereTo()
 			Stop.Note = TEXT("The GPS takes you there on the roads");
 			Stop.bCourse = true;
 			Items.Add(Stop);
-			CloseOverlays();
 			TSharedRef<SOsdsListMenu> Choice = SNew(SOsdsListMenu)
 				.Title(Found.Title)
 				.Help(FString::Printf(TEXT("%.5f, %.5f"), Found.Lat, Found.Lon))
@@ -599,7 +601,16 @@ void AOsdsPlayerController::OpenWhereTo()
 					Stop.Lat = Found.Lat;
 					if (UOsdsRouteSubsystem* Gps = UOsdsRouteSubsystem::Get(GetWorld())) Gps->StartRoute({ Stop });
 				})
-				.OnBack_Lambda([this]() { if (IsMenuButtonDown()) CloseOverlays(); else OpenWhereTo(); });
+				.OnBack_Lambda([this, ResultFocus]()
+				{
+					if (IsMenuButtonDown())
+					{
+						CloseOverlays();
+						return;
+					}
+					ShowOverlay(SearchPanel.ToSharedRef(), ResultFocus.Pin());
+					ListPanel.Reset();
+				});
 			ListPanel = Choice;
 			ShowOverlay(Choice, Choice);
 		})

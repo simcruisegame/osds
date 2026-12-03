@@ -303,27 +303,12 @@ TSharedRef<SWidget> SOsdsPauseMenu::BuildPage(int32 P)
 		}
 		Widget->SetTag(FName(*FString::Printf(TEXT("Row.%s"), *Info.Title)));
 		RowWidgets[P].Add(Widget);
-		// Eight rows (Settings) sit closer so the list stays above the hints.
 		Column->AddSlot().AutoHeight().Padding(0, 0, 0, List.Num() > 7 ? 4 : 14)[Widget.ToSharedRef()];
 	}
 
-	TSharedRef<SOverlay> Layout = SNew(SOverlay)
-		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(70.f, List.Num() > 7 ? 150.f : 190.f, 0.f, 0.f)
-		[
-			Column
-		]
-		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(0.f, 190.f, 96.f, 0.f)
-		[
-			bDrive ? BuildRouteCard() : BuildHelpCard()
-		]
-		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(96.f, 0.f, 0.f, 52.f)
-		[
-			BuildHints()
-		];
 	if (P == 2)
 	{
-		// What the two main lenses do, at the bottom left.
-		Layout->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(96.f, 0.f, 0.f, 128.f)
+		Column->AddSlot().AutoHeight().Padding(26.f, 14.f, 0.f, 0.f)
 		[
 			Card(720.f, SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight()[Text(TEXT("Natural or True FOV?"), EWeight::ExtraBold, 26.f, White())]
@@ -334,7 +319,33 @@ TSharedRef<SWidget> SOsdsPauseMenu::BuildPage(int32 P)
 				])
 		];
 	}
-	return Layout;
+
+	return SNew(SOverlay)
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Fill).Padding(70.f, List.Num() > 7 ? 150.f : 190.f, 0.f, 52.f)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().FillHeight(1.f).HAlign(HAlign_Left).Padding(0.f, 0.f, 0.f, 14.f)
+			[
+				SNew(SScrollBox)
+				.Clipping(EWidgetClipping::ClipToBounds)
+				.AllowOverscroll(EAllowOverscroll::No)
+				.ScrollWhenFocusChanges(EScrollWhenFocusChanges::InstantScroll)
+				.NavigationScrollPadding(12.f)
+				+ SScrollBox::Slot()
+				.Padding(0.f, 0.f, 22.f, 0.f) // Keep the focused row's rightward nudge inside the clip.
+				[
+					Column
+				]
+			]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left).Padding(26.f, 0.f, 0.f, 0.f)
+			[
+				BuildHints()
+			]
+		]
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(0.f, 190.f, 96.f, 0.f)
+		[
+			bDrive ? BuildRouteCard() : BuildHelpCard()
+		];
 }
 
 TSharedRef<SWidget> SOsdsPauseMenu::BuildRouteCard()
