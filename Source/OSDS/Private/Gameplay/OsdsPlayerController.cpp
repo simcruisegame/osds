@@ -1065,14 +1065,22 @@ void AOsdsPlayerController::TickSelfTest(float DeltaTime)
 			Next();
 		}
 		break;
-	case 10: // W: the pedal ramps like a foot, 3/s
+	case 10: // W: compare each sample with the pedal position at that tick's elapsed time.
+	{
+		const double Expected = FMath::Min(1.0, OsdsShaping::KeyThrottleRisePerS * SelfTestClock);
+		if (FMath::Abs(LastCommand.Throttle - Expected) > 0.03)
+		{
+			InjectKey(EKeys::W, false);
+			Fail(FString::Printf(TEXT("W ramp at %.3f s: %.3f, expected %.3f"), SelfTestClock, LastCommand.Throttle, Expected));
+			break;
+		}
 		if (SelfTestClock >= 0.30f)
 		{
-			if (LastCommand.Throttle < 0.75f || LastCommand.Throttle > 0.99f) { Fail(FString::Printf(TEXT("W ramp after 0.3 s: %.3f"), LastCommand.Throttle)); break; }
 			InjectKey(EKeys::W, false);
 			Next();
 		}
 		break;
+	}
 	case 11: // left trigger half way: brake past the dead zone
 		if (SelfTestClock > 0.25f)
 		{
