@@ -13,6 +13,7 @@ class APlayerController;
 class AOsdsPlayerController;
 class AOsdsWorldStreamer;
 struct FOsdsRibbon;
+struct FOsdsPreflightReadback;
 
 /** What one pre-flight run measured. */
 struct OSDS_API FOsdsPreflightStats
@@ -255,7 +256,7 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
-	enum class EStage : uint8 { WaitReady, Settle, Drive, Done };
+	enum class EStage : uint8 { WaitReady, Settle, Drive, DrainReadback, Done };
 
 	/** A road centreline in world cm, one per tile ribbon. */
 	struct FLine
@@ -288,6 +289,12 @@ private:
 	void MeasureTick(AOsdsPlayerController* Player, float DeltaSeconds);
 	void RequestFrame(APlayerController* Player);
 	void OnFrame(int32 Width, int32 Height, const TArray<FColor>& Pixels);
+	void StoreFrame(int32 Width, int32 Height, const TArray<FColor>& Pixels,
+		const TArray<FVector2D>& Sky, const FRotator& Rotation, FOsdsReviewRecorder::FShot Shot);
+	void StartReadback();
+	void PollReadback();
+	void StopReadback(const FString& Failure);
+	void CollectJpegs(bool bWait);
 	void OnRebased(const FVector& OffsetCm);
 	void Finish();
 
@@ -347,9 +354,12 @@ private:
 	/** The next pose log time (index into the pose times). */
 	int32 PoseLogNext = 0;
 	FDelegateHandle FrameHandle;
+	TSharedPtr<FOsdsPreflightReadback, ESPMode::ThreadSafe> AsyncCapture;
 	int32 FrameIndex = 0;
 	TArray<FVector2D> PendingSky;
 	FRotator PendingRotation = FRotator::ZeroRotator;
+	FOsdsReviewRecorder::FShot PendingShot;
+	FString CaptureFailure;
 	FRotator LastFrameRotation = FRotator::ZeroRotator;
 	TArray<float> LastThumb;
 	TArray<float> FrameDiffs;
@@ -361,7 +371,7 @@ private:
 	/** -OsdsReview: frames, sidecars and close-ups for a person to look at. */
 	FOsdsReviewRecorder Review;
 	/** Frames still being written as JPEG on worker threads. */
-	TArray<TFuture<void>> JpegJobs;
+	TArray<TSharedFuture<bool>> JpegJobs;
 	double SpeedSum = 0.0;
 	int32 SpeedSamples = 0;
 	FVector LastCarCm = FVector::ZeroVector;

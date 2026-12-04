@@ -478,6 +478,22 @@ void OsdsCarAssets::PrepareAsync(const FString& CarId)
 	Pending.Add(CarId, Async(EAsyncExecution::ThreadPool, [CarId]() { return PrepareCar(CarId); }));
 }
 
+void OsdsCarAssets::DrainPreparations()
+{
+	using namespace OsdsCarAssetsPrivate;
+	if (Pending.IsEmpty()) return;
+
+	// A future uses Unreal's event pool even after its job finishes. Release each future while
+	// the pool still exists, including preparations left unused by the jet or an early quit.
+	const int32 Count = Pending.Num();
+	for (const TPair<FString, TFuture<TSharedPtr<FPrepared>>>& Entry : Pending)
+	{
+		Entry.Value.Wait();
+	}
+	Pending.Reset();
+	UE_LOG(LogOsdsCarAssets, Display, TEXT("Drained %d unused car preparations before exit"), Count);
+}
+
 void OsdsCarAssets::ClearCache()
 {
 	OsdsCarAssetsPrivate::Cache.Reset();

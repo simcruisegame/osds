@@ -159,6 +159,7 @@ Assert-That ($Default[2] -eq $Native[2]) 'the screen is still named for the revi
 Assert-That ($Default -contains '-OsdsWindowRes=1920x1080') 'a visible run is asked for a 1920x1080 window'
 Assert-That ((@(Get-TestResolution 'native') -join ' ') -eq ($Native -join ' ')) "'native' is the screen's own size"
 Assert-That ((@(Get-TestResolution '1280x720'))[0] -eq '-ResX=1280') 'a chosen size is used'
+Assert-That ((@(Get-TestResolution '3440x1440')) -contains '-ForceRes') 'an explicit size is not clamped by the display'
 $Threw = $false
 try { Get-TestResolution 'huge' | Out-Null } catch { $Threw = $true }
 Assert-That $Threw 'a bad size is refused'
@@ -193,12 +194,20 @@ Assert-That ('unexpected-frame-capture' -in (Get-ReviewTimingReasons $Timing)) '
 $Timing.frames = 0
 $Timing.frame_p95_ms = $null
 Assert-That ('invalid-frame-p95' -in (Get-ReviewTimingReasons $Timing)) 'timing rejects an absent frame-time measurement'
+$ShortVisual = [pscustomobject]@{ result = 'PASS'; frames = 68; timed_frames = 86; frame_p95_ms = 114.7 }
+Assert-That (((Get-ReviewFrameTimingReasons $ShortVisual) -join ',') -eq 'insufficient-timed-frames') 'a short visual capture cannot pass on too few timing samples'
+$ShortVisual.timed_frames = 100
+Assert-That ((Get-ReviewFrameTimingReasons $ShortVisual).Count -eq 0) 'a visual capture can supply a complete timing sample'
 
 # The scripts use them.
 $Pre = Get-Content (Join-Path $PSScriptRoot 'preflight.ps1') -Raw
 Assert-That ($Pre -match "\[string\]\`$Resolution = '1920x1080'") 'preflight.ps1 defaults -Resolution to 1920x1080'
 Assert-That ($Pre -match 'Get-TestResolution \$Resolution' -and $Pre -notmatch '@\(Get-NativeResolution\)') 'preflight.ps1 uses Get-TestResolution, not the native size'
-Assert-That ($Pre -match 'timed_frames') 'preflight.ps1 fails a run that timed no frames'
+Assert-That ($Pre -match 'Get-ReviewFrameTimingReasons \$Stats') 'preflight.ps1 checks that the frame sample can support sign-off'
+Assert-That ($Pre -match 'if \(\$ShowWindow\) \{ \$Args \+= ''-OsdsAsyncPreflight'' \}') 'visible pre-flight uses asynchronous capture'
+$Launch = Get-Content (Join-Path $PSScriptRoot 'launch-review.ps1') -Raw
+Assert-That ($Launch -match 'elseif \(\$ShowWindow\) \{\s*\$GameArgs \+= ''-OsdsAsyncPreflight''') 'visible visual reviews use asynchronous capture and timing-only runs take precedence'
+Assert-That ($Launch -match 'Get-ReviewFrameTimingReasons \$Receipt') 'visible reviews also check the frame sample'
 $Check = Get-Content (Join-Path $PSScriptRoot 'check.ps1') -Raw
 Assert-That ($Check -match 'Test-GpuTestLockHeld' -and $Check -match '-MaxParallelActions=' -and $Check -match 'PriorityClass') 'check.ps1 throttles while a GPU test runs'
 

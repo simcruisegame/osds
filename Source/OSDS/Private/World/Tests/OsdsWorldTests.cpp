@@ -1,5 +1,8 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
+#include "World/OsdsTransitions.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "Async/ParallelFor.h"
 #include "Async/TaskGraphInterfaces.h"
 #include "CollisionQueryParams.h"
@@ -19,6 +22,7 @@
 #include "World/OsdsRegionalTerrain.h"
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsTileData.h"
+#include "World/OsdsTileDetail.h"
 #include "World/OsdsTileManager.h"
 #include "World/OsdsWorldStreamer.h"
 #include "World/OsdsWorldSubsystem.h"
@@ -403,6 +407,180 @@ bool FOsdsBrokenEdgeSeamTest::RunTest(const FString& Parameters)
 		- OsdsTileBuilder::TextureAnchorM(FIntPoint(101, 100), Side, Period).X;
 	TestTrue(TEXT("one noise field on both sides"), FMath::Abs(Gap - Period * FMath::RoundToDouble(Gap / Period)) < 0.001);
 	TestTrue(TEXT("a freeway holds a truer edge than a street"), OsdsRoadSection::EdgeBreakM(TEXT("motorway")) < Amp);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsAcrossRoadTest, "OSDS.World.AcrossRoad", OsdsWorldTest::Flags)
+bool FOsdsAcrossRoadTest::RunTest(const FString& Parameters)
+{
+	// The across-road coordinate (#159): every carriageway vertex of a Ribbon carries UV2 = (0..1 from one
+	// edge to the other, half width in metres) so a shader can place wheel paths and edge wear exactly.
+	const double Side = OsdsWorldTest::MiamiTileSizeM();
+	struct FCase { const TCHAR* Class; double WidthM; };
+	for (const FCase& Case : { FCase{ TEXT("minor"), 8.0 }, FCase{ TEXT("motorway"), 14.0 } })
+	{
+		FOsdsTileData Data;
+		Data.Id = FIntPoint(100, 100);
+		Data.Grid = 4;
+		Data.Heights.Init(1.f, 25);
+		FOsdsRoadRow Row;
+		Row.Class = Case.Class;
+		Row.WidthM = Case.WidthM;
+		Row.Points = { FVector2d(0.2, 0.5), FVector2d(0.8, 0.5) };
+		Data.Roads.Add(Row);
+		const TSharedRef<FOsdsTileBuild> Build = OsdsTileBuilder::Build(Data, Side);
+		const FOsdsMeshData& A = Build->Layer(EOsdsTileLayer::Asphalt);
+		if (!TestTrue(TEXT("the asphalt has the across-road channel for every vertex"), A.Positions.Num() > 0 && A.UV2.Num() == A.Positions.Num())) return false;
+		const double CentreY = Side * 0.5 * 100.0;
+		double Lo = 1e9, Hi = -1e9, Worst = 0.0;
+		double SideAtZero = 0.0, SideAtOne = 0.0, HalfW = 0.0;
+		int32 Carriageway = 0, Unset = 0;
+		for (int32 i = 0; i < A.Positions.Num(); ++i)
+		{
+			// UV0.x (#129) is how far a carriageway vertex lies inside its nearer edge: every one of
+			// those, not only the ones that carry the attribute, must carry it.
+			if (A.UV0[i].X < -0.01 && A.UV0[i].X > -10.0 && A.UV2[i].Y <= 0.0) ++Unset;
+			if (A.UV2[i].Y <= 0.0) continue; // not a carriageway vertex (skirts, shoulders, kerbs)
+			++Carriageway;
+			const double Across = A.UV2[i].X;
+			Lo = FMath::Min(Lo, Across);
+			Hi = FMath::Max(Hi, Across);
+			// Metres from the centreline by position and by the attribute agree.
+			const double ByPosition = (A.Positions[i].Y - CentreY) * 0.01;
+			const double ByAttribute = FMath::Abs(Across * 2.0 - 1.0) * A.UV2[i].Y;
+			Worst = FMath::Max(Worst, FMath::Abs(FMath::Abs(ByPosition) - ByAttribute));
+			HalfW = FMath::Max(HalfW, static_cast<double>(A.UV2[i].Y));
+			if (Across < 0.01) SideAtZero = FMath::Sign(ByPosition);
+			if (Across > 0.99) SideAtOne = FMath::Sign(ByPosition);
+		}
+		AddInfo(FString::Printf(TEXT("%s: %d carriageway vertices, across %.3f..%.3f, worst disagreement %.3f m"), Case.Class, Carriageway, Lo, Hi, Worst));
+		TestTrue(TEXT("the road has carriageway vertices"), Carriageway >= 10);
+		TestEqual(TEXT("no carriageway vertex lacks the coordinate"), Unset, 0);
+		TestTrue(TEXT("the coordinate starts at 0"), FMath::IsNearlyEqual(Lo, 0.0, 1e-4));
+		TestTrue(TEXT("and ends at 1"), FMath::IsNearlyEqual(Hi, 1.0, 1e-4));
+		TestTrue(TEXT("0 and 1 are on opposite edges"), SideAtZero * SideAtOne < 0.0);
+		TestTrue(FString::Printf(TEXT("the half width (%.2f m) is the road's own"), HalfW), FMath::Abs(HalfW - Case.WidthM * 0.5) < 0.5);
+		TestTrue(FString::Printf(TEXT("across-road metres match positions (%.3f m)"), Worst), Worst < 0.05);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPalmsClearBuildingsTest, "OSDS.World.Trees.PalmsClearBuildings", OsdsWorldTest::Flags)
+bool FOsdsPalmsClearBuildingsTest::RunTest(const FString& Parameters)
+{
+	constexpr double SideM = 100.0;
+	FOsdsTileData Data;
+	Data.Id = FIntPoint(18180, 27907);
+	FOsdsTileBuild Build;
+	Build.TileSizeM = SideM;
+	const OsdsTileDetail::FContext Context = { Data, Build, SideM, 25.78, -80.13,
+		[](const FVector2d&) { return true; }, [](const FVector2d&) { return false; }, [](const FVector2d&) { return false; } };
+	OsdsTileDetail::BuildPalms(Context);
+	if (!TestTrue(TEXT("the lawn has multiple palms"), Build.PalmInstances.Num() > 1)) return false;
+	const FVector Original = Build.PalmInstances[0].LocationCm;
+	const int32 LawnPalms = Build.PalmInstances.Num();
+	const FVector2d SiteM(Original.X * 0.01, Original.Y * 0.01);
+	FOsdsBuildingRow& Building = Data.Buildings.AddDefaulted_GetRef();
+	Building.HeightM = 20.0;
+	for (const FVector2d Offset : { FVector2d(0.5, -2.0), FVector2d(6.0, -2.0), FVector2d(6.0, 2.0), FVector2d(0.5, 2.0) })
+	{
+		Building.Ring.Add((SiteM + Offset) / SideM);
+	}
+	Build.PalmInstances.Reset();
+	Build.Palms = 0;
+	OsdsTileDetail::BuildBuildings(Context);
+	OsdsTileDetail::BuildPalms(Context);
+	TestEqual(TEXT("the wall is built beside the original trunk"), Build.Buildings, 1);
+	TestFalse(TEXT("a trunk just outside a wall cannot put its crown through it"),
+		Build.PalmInstances.ContainsByPredicate([&](const FOsdsPalmInstance& Palm) { return Palm.LocationCm.Equals(Original); }));
+	TestTrue(TEXT("palms with clear space remain"), Build.PalmInstances.Num() > 0 && Build.PalmInstances.Num() < LawnPalms);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTreeBuildingFootprintTest, "OSDS.World.Trees.BuildingFootprint", OsdsWorldTest::Flags)
+bool FOsdsTreeBuildingFootprintTest::RunTest(const FString& Parameters)
+{
+	FOsdsTileBuild Build;
+	// A building centred on the neighbouring tile can extend into negative tile coordinates.
+	Build.AddBuildingFootprint({ { -5, 18 }, { 15, 18 }, { 15, 23 }, { 0, 23 }, { 0, 38 }, { -5, 38 } }, 4.0, 14.0);
+	TestTrue(TEXT("tree trunk inside the wall across a tile boundary"), Build.IntersectsBuilding({ -3, 26 }, 0.2, 0, 10));
+	TestTrue(TEXT("a crown outside the wall crosses its face"), Build.IntersectsBuilding({ 6, 24 }, 1.1, 0, 9));
+	TestFalse(TEXT("a plant fits beneath an elevated building"), Build.IntersectsBuilding({ -3, 26 }, 1.0, 0, 3.5));
+	TestFalse(TEXT("a building's empty courtyard is available"), Build.IntersectsBuilding({ 7, 32 }, 2.0, 0, 10));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTransitionsTest, "OSDS.World.Transitions", OsdsWorldTest::Flags)
+bool FOsdsTransitionsTest::RunTest(const FString& Parameters)
+{
+	// Transitions (ADR 0008): the table reads, no row has a zero width (the realism lint), the rows the geometry
+	// still hard-codes agree with the table, and the tile build writes a blend distance that is a true distance.
+	FString Text, Error;
+	const FString Path = FPaths::Combine(FPaths::ProjectDir(), TEXT("data"), TEXT("knowledge"), TEXT("transitions.json"));
+	if (!TestTrue(TEXT("transitions.json reads"), FFileHelper::LoadFileToString(Text, *Path))) return false;
+	TArray<FOsdsTransition> Rows;
+	if (!TestTrue(FString::Printf(TEXT("transitions.json parses (%s)"), *Error), OsdsTransitions::Parse(Text, Rows, Error))) return false;
+	TestEqual(TEXT("one row per setting"), Rows.Num(), static_cast<int32>(EOsdsTransition::Count));
+	for (const FOsdsTransition& Row : Rows)
+	{
+		TestFalse(FString::Printf(TEXT("%s has no zero width"), *Row.Id.ToString()), Row.HasZeroWidth());
+		double Total = 0.0;
+		for (const FOsdsTransitionSpill& Spill : Row.Spill) Total += Spill.Weight;
+		TestTrue(FString::Printf(TEXT("%s spill weights sum to 1"), *Row.Id.ToString()), FMath::IsNearlyEqual(Total, 1.0, 1e-6));
+	}
+	{
+		FOsdsTransition Zero = Rows[0];
+		Zero.BlendWidthM = 0.0;
+		TestTrue(TEXT("the lint catches a zero-width Transition"), Zero.HasZeroWidth());
+	}
+	using namespace OsdsRoadSection;
+	const FOsdsTransition* Kerb = OsdsTransitions::Find(Rows, EOsdsTransition::CityKerbGutter);
+	const FOsdsTransition* Town = OsdsTransitions::Find(Rows, EOsdsTransition::SuburbanEdge);
+	const FOsdsTransition* Rural = OsdsTransitions::Find(Rows, EOsdsTransition::RuralShoulderDitch);
+	TestTrue(TEXT("kerb row = the built gutter and kerb"), FMath::IsNearlyEqual(Kerb->EdgeWidthM, GutterM) && FMath::IsNearlyEqual(Kerb->EdgeDropM, GutterDropM) && FMath::IsNearlyEqual(Kerb->KerbRevealM, CurbFaceM));
+	TestTrue(TEXT("town-edge row = the built edge"), FMath::IsNearlyEqual(Town->EdgeWidthM, TownEdgeM) && FMath::IsNearlyEqual(Town->EdgeDropM, TownEdgeDropM));
+	TestTrue(TEXT("rural row = the built shoulder"), FMath::IsNearlyEqual(Rural->EdgeWidthM, RuralShoulderM) && FMath::IsNearlyEqual(Rural->EdgeDropM, RuralShoulderDropM));
+
+	const double Side = OsdsWorldTest::MiamiTileSizeM();
+	struct FCase { const TCHAR* Class; const TCHAR* Surface; EOsdsTransition Expect; };
+	for (const FCase& Case : { FCase{ TEXT("secondary"), TEXT("paved"), EOsdsTransition::RuralShoulderDitch }, FCase{ TEXT("motorway"), TEXT("paved"), EOsdsTransition::HighwayShoulder },
+		FCase{ TEXT("tertiary"), TEXT("unpaved"), EOsdsTransition::GravelRoad },
+		FCase{ TEXT("minor"), TEXT("unpaved"), EOsdsTransition::GravelRoad } })
+	{
+		FOsdsTileData Data;
+		Data.Id = FIntPoint(100, 100);
+		Data.Grid = 4;
+		Data.Heights.Init(1.f, 25);
+		FOsdsRoadRow Row;
+		Row.Class = Case.Class;
+		Row.Surface = Case.Surface;
+		Row.WidthM = 7.0;
+		Row.Points = { FVector2d(0.2, 0.5), FVector2d(0.8, 0.5) };
+		Data.Roads.Add(Row);
+		const TSharedRef<FOsdsTileBuild> Build = OsdsTileBuilder::Build(Data, Side);
+		AddInfo(FString::Printf(TEXT("%s %s: %d ribbons, Transition pass %.1f ms"), Case.Class, Case.Surface, Build->Roads.Ribbons.Num(), Build->TransitionMs));
+		TestTrue(FString::Printf(TEXT("%s: a Transition reached the ground"), Case.Class), Build->BlendVertices > 0);
+		TestEqual(FString::Printf(TEXT("%s: no ground vertex has a zero-width Transition"), Case.Class), Build->BlendZeroWidth, 0);
+		TestTrue(FString::Printf(TEXT("%s: it used the %s row (mask %u)"), Case.Class, OsdsTransitions::IdOf(Case.Expect), Build->TransitionsUsed), (Build->TransitionsUsed & (1u << static_cast<int32>(Case.Expect))) != 0);
+		const FOsdsMeshData& T = Build->Layer(EOsdsTileLayer::Terrain);
+		if (!TestTrue(TEXT("terrain carries the blend data"), T.UV0.Num() == T.Positions.Num() && T.UV2.Num() == T.Positions.Num())) continue;
+		// A distance is a distance: two vertices in one column on one side differ by exactly their spacing.
+		const double CentreY = Side * 0.5 * 100.0;
+		int32 Pairs = 0, Bad = 0;
+		for (int32 i = 0; i < T.Positions.Num(); ++i)
+		for (int32 j = i + 1; j < T.Positions.Num() && j < i + 400; ++j)
+		{
+			if (T.UV2[i].Y < 0.5 || T.UV2[j].Y < 0.5) continue;
+			if (FMath::Abs(T.Positions[i].X - T.Positions[j].X) > 1.0 || FMath::Abs(T.Positions[i].X - Side * 50.0) > Side * 25.0) continue;
+			if ((T.Positions[i].Y - CentreY) * (T.Positions[j].Y - CentreY) <= 0.0) continue;
+			if (FMath::Abs(T.UV0[i].X) > 15.0 || FMath::Abs(T.UV0[j].X) > 15.0) continue;
+			++Pairs;
+			const double DY = (FMath::Abs(T.Positions[j].Y - CentreY) - FMath::Abs(T.Positions[i].Y - CentreY)) * 0.01;
+			if (FMath::Abs((T.UV0[j].X - T.UV0[i].X) - DY) > 0.02) ++Bad;
+		}
+		AddInfo(FString::Printf(TEXT("%s: %d blend vertices, %d column pairs, %d off"), Case.Class, Build->BlendVertices, Pairs, Bad));
+		TestTrue(FString::Printf(TEXT("%s: blend distances are true distances"), Case.Class), Pairs > 10 && Bad == 0);
+	}
 	return true;
 }
 

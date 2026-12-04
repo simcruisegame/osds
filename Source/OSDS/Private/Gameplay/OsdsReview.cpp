@@ -4,6 +4,7 @@
 
 #include <limits>
 
+#include "Async/Async.h"
 #include "Camera/PlayerCameraManager.h"
 #include "DynamicResolutionState.h"
 #include "Engine/Engine.h"
@@ -159,11 +160,13 @@ namespace
 		return FString::Printf(TEXT("[%.0f, %.0f, %.0f, %.0f]"), Min.X, Min.Y, Max.X, Max.Y);
 	}
 
-	/** The speedometer's unit and the value its needle shows (NaN without a speedometer). */
-	double NeedleSpeed(const UOsdsCarPresentationComponent* Model, FString& OutUnit)
+	/** The speedometer's unit and displayed value (NaN without a speedometer). */
+	double DisplayedSpeed(const UOsdsCarPresentationComponent* Model, FString& OutUnit)
 	{
 		OutUnit.Reset();
 		if (!Model) return std::numeric_limits<double>::quiet_NaN();
+		const double Digital = Model->GetScreenSpeed(OutUnit);
+		if (FMath::IsFinite(Digital)) return Digital;
 		const double Mph = Model->GetDialValue(TEXT("speed_mph"));
 		if (FMath::IsFinite(Mph)) { OutUnit = TEXT("mph"); return Mph; }
 		const double Kmh = Model->GetDialValue(TEXT("speed_kmh"));
@@ -216,7 +219,7 @@ void FOsdsReviewRecorder::Event(const FString& Name, float DriveSeconds)
 {
 	if (!bOn) return;
 	Events.Add(FString::Printf(TEXT("%.1f s %s"), DriveSeconds, *Name));
-	if (DriveSeconds - LastEventS < 1.f || Shots.Num() >= MaxEventShots + 20 || !PendingName.IsEmpty()) return;
+	if (DriveSeconds - LastEventS < 1.f || Shots.Num() + ShotJobs.Num() >= MaxEventShots + 20 || !PendingName.IsEmpty()) return;
 	LastEventS = DriveSeconds;
 	// Names go into file names: letters, digits and dashes only.
 	FString Safe;
@@ -227,6 +230,7 @@ void FOsdsReviewRecorder::Event(const FString& Name, float DriveSeconds)
 void FOsdsReviewRecorder::Tick(AOsdsPlayerController& Player, float DriveSeconds, float DeltaSeconds, float Stick)
 {
 	if (!bOn) return;
+	CollectShots(false);
 	SampleResolution();
 	// The frame pacing each second: a focus change or other load shows here.
 	++PaceFrames;
@@ -287,7 +291,7 @@ void FOsdsReviewRecorder::Tick(AOsdsPlayerController& Player, float DriveSeconds
 	const double Accel = FMath::Abs(SpeedMps - LastSpeedMps) / DeltaSeconds;
 	LastSpeedMps = SpeedMps;
 	FString Unit;
-	const double NeedleV = NeedleSpeed(Model, Unit);
+	const double NeedleV = DisplayedSpeed(Model, Unit);
 	const double NeedleRpm = Model->GetDialValue(TEXT("rpm"));
 	if (SpeedMps > 2.0 && Accel < 0.5)
 	{
@@ -307,8 +311,9 @@ void FOsdsReviewRecorder::Tick(AOsdsPlayerController& Player, float DriveSeconds
 	}
 }
 
-void FOsdsReviewRecorder::PrepareShot(AOsdsPlayerController& Player, float DriveSeconds)
+FOsdsReviewRecorder::FShot FOsdsReviewRecorder::PrepareShot(AOsdsPlayerController& Player, float DriveSeconds)
 {
+	if (!bOn || PendingName.IsEmpty() || ShotJobs.Num() >= MaxPendingShots) return {};
 	const AOsdsVehicle* Car = Cast<AOsdsVehicle>(Player.GetPawn());
 	const UOsdsCarPresentationComponent* Model = Car ? Car->GetCarModel() : nullptr;
 	const FOsdsDriveTelemetry& T = Player.GetTelemetry();
@@ -316,7 +321,7 @@ void FOsdsReviewRecorder::PrepareShot(AOsdsPlayerController& Player, float Drive
 	Player.GetViewportSize(W, H);
 	const double SpeedMps = FMath::Abs(T.BodyVelocityMps.X);
 	FString Unit;
-	const double NeedleV = NeedleSpeed(Model, Unit);
+	const double NeedleV = DisplayedSpeed(Model, Unit);
 	const double TrueV = Unit == TEXT("km/h") ? SpeedMps * 3.6 : SpeedMps * 2.2369362921;
 	const double NeedleRpm = Model ? Model->GetDialValue(TEXT("rpm")) : std::numeric_limits<double>::quiet_NaN();
 	const double RimDeg = Model ? FMath::RadiansToDegrees(Model->GetSteeringWheelAngleRad()) : 0.0;
@@ -346,40 +351,64 @@ void FOsdsReviewRecorder::PrepareShot(AOsdsPlayerController& Player, float Drive
 		*Box(FVector2D(0.50 * W, 0.28 * H), FVector2D(0.98 * W, 0.58 * H)), *Box(FVector2D(0.0, 0.55 * H), FVector2D(0.22 * W, 0.95 * H)),
 		*Box(FVector2D(0.78 * W, 0.55 * H), FVector2D(1.0 * W, 0.95 * H)), *Box(FVector2D(0.12 * W, 0.20 * H), FVector2D(0.95 * W, 0.70 * H)));
 
-	const FString Name = FString::Printf(TEXT("%03d-%05.1fs-%s"), ShotIndex++, DriveSeconds, *PendingName);
-	PendingSidecar = FString::Printf(TEXT("{\n  \"name\": \"%s\", \"t\": %.2f, \"event\": \"%s\", \"width\": %d, \"height\": %d,\n")
+	FShot Shot;
+	Shot.Name = FString::Printf(TEXT("%03d-%05.1fs-%s"), ShotIndex++, DriveSeconds, *PendingName);
+	Shot.Sidecar = FString::Printf(TEXT("{\n  \"name\": \"%s\", \"t\": %.2f, \"event\": \"%s\", \"width\": %d, \"height\": %d,\n")
 		TEXT("  \"speed_unit\": \"%s\", \"speed_true\": %s, \"speed_needle\": %s, \"rpm_true\": %.0f, \"rpm_needle\": %s, \"gear\": %d,\n")
 		TEXT("  \"stick\": %s, \"rack_deg\": %s, \"road_wheel_deg\": %s, \"rim_deg\": %s,\n")
 		TEXT("  \"lat\": %.6f, \"lon\": %.6f, \"heading_deg\": %.1f, \"path_m\": %.1f,\n")
 		TEXT("  \"boxes\": {\"wheel\": %s, \"cluster\": %s, %s}\n}\n"),
-		*Name, DriveSeconds, *PendingName, W, H, Unit.IsEmpty() ? TEXT("none") : *Unit, *Num(TrueV), *Num(NeedleV), T.EngineSpeedRpm, *Num(NeedleRpm), T.Gear,
+		*Shot.Name, DriveSeconds, *PendingName, W, H, Unit.IsEmpty() ? TEXT("none") : *Unit, *Num(TrueV), *Num(NeedleV), T.EngineSpeedRpm, *Num(NeedleRpm), T.Gear,
 		*Num(StickNow), *Num(FMath::RadiansToDegrees(Player.GetLastCommand().RackAngleRad)), *Num(WheelDeg), *Num(RimDeg),
 		PosLat, PosLon, PosHeadingDeg, PosPathM,
 		*WheelBox, *ClusterBox, *Mirrors);
-	PendingName = Name;
-	bPrepared = true;
+	PendingName.Reset();
+	return Shot;
 }
 
-void FOsdsReviewRecorder::OnFrame(int32 Width, int32 Height, const TArray<FColor>& Pixels)
+void FOsdsReviewRecorder::OnFrame(FShot Shot, int32 Width, int32 Height, const TArray<FColor>& Pixels)
 {
-	if (!bPrepared) return;
-	bPrepared = false;
-	const FString Base = FPaths::Combine(OutputDir, TEXT("review"), PendingName);
-	TArray64<uint8> Png;
-	FImageUtils::PNGCompressImageArray(Width, Height, TArrayView64<const FColor>(Pixels.GetData(), Pixels.Num()), Png);
-	if (!Png.IsEmpty() && FFileHelper::SaveArrayToFile(Png, *(Base + TEXT(".png"))))
+	if (Shot.Name.IsEmpty()) return;
+	const FString Base = FPaths::Combine(OutputDir, TEXT("review"), Shot.Name);
+	ShotJobs.Add(Async(EAsyncExecution::ThreadPool,
+		[Copy = TArray<FColor>(Pixels), Width, Height, Base, Shot = MoveTemp(Shot)]() mutable
+		{
+			TArray64<uint8> Png;
+			FImageUtils::PNGCompressImageArray(Width, Height, TArrayView64<const FColor>(Copy.GetData(), Copy.Num()), Png);
+			if (!Png.IsEmpty() && FFileHelper::SaveArrayToFile(Png, *(Base + TEXT(".png")))
+				&& FFileHelper::SaveStringToFile(Shot.Sidecar, *(Base + TEXT(".json")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+			{
+				return MoveTemp(Shot.Name);
+			}
+			return FString();
+		}).Share());
+}
+
+void FOsdsReviewRecorder::CollectShots(bool bWait)
+{
+	// Publish completed pairs in capture order. The final receipt waits after the timed drive.
+	int32 Completed = 0;
+	for (const TSharedFuture<FString>& Job : ShotJobs)
 	{
-		FFileHelper::SaveStringToFile(PendingSidecar, *(Base + TEXT(".json")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
-		Shots.Add(PendingName);
+		if (!bWait && !Job.IsReady()) break;
+		FString Name = Job.Get();
+		if (!Name.IsEmpty()) Shots.Add(MoveTemp(Name));
+		++Completed;
 	}
-	PendingName.Reset();
-	PendingSidecar.Reset();
+	ShotJobs.RemoveAt(0, Completed, EAllowShrinking::No);
+}
+
+void FOsdsReviewRecorder::EndCapture()
+{
+	StopGuard();
+	CollectShots(true);
+	bOn = false;
 }
 
 void FOsdsReviewRecorder::Finish(const FString& Verdict, const FString& Reasons)
 {
 	if (!bOn) return;
-	StopGuard();
+	EndCapture();
 	using namespace OsdsReviewRules;
 	const double Ratio = SteeringRatio(RimWheel);
 	const double Turns = LockToLockTurns(FullLockDeg, Ratio);
@@ -389,11 +418,11 @@ void FOsdsReviewRecorder::Finish(const FString& Verdict, const FString& Reasons)
 	for (const FString& S : Shots) ShotList += FString::Printf(TEXT("%s\"%s\""), ShotList.IsEmpty() ? TEXT("") : TEXT(", "), *S);
 	const FString Json = FString::Printf(TEXT("{\n  \"car\": \"%s\", \"preflight\": \"%s\", \"preflight_reasons\": \"%s\",\n")
 		TEXT("  \"steering\": {\"rim_deg_per_road_wheel_deg\": %.2f, \"car_data_ratio\": %.2f, \"full_lock_road_wheel_deg\": %.1f, \"lock_to_lock_turns\": %.2f, \"car_data_lock_to_lock_turns\": %.2f, \"max_rim_deg\": %.1f, \"max_road_wheel_deg\": %.1f, \"max_rim_speed_dps\": %.0f, \"samples\": %d},\n")
-		TEXT("  \"gauges\": {\"samples\": %d, \"speed_unit\": \"%s\", \"speed_median_error\": %.2f, \"speed_p95_error\": %.2f, \"speed_wrong_samples\": %d, \"rpm_median_error\": %.0f, \"rpm_p95_error\": %.0f, \"rpm_wrong_samples\": %d},\n")
+		TEXT("  \"gauges\": {\"samples\": %d, \"speed_samples\": %d, \"speed_unit\": \"%s\", \"speed_median_error\": %.2f, \"speed_p95_error\": %.2f, \"speed_wrong_samples\": %d, \"rpm_median_error\": %.0f, \"rpm_p95_error\": %.0f, \"rpm_wrong_samples\": %d},\n")
 		TEXT("  \"settings\": %s,\n  \"events\": [%s],\n  \"shots\": [%s]\n}\n"),
 		*CarId, *Verdict, *Reasons.ReplaceCharWithEscapedChar(),
 		Ratio, ProfileRatio, FullLockDeg, Turns, ProfileTurns, MaxRimDeg, MaxWheelDeg, MaxRimRateDps, RimWheel.Num(),
-		GaugeSamples, SpeedUnit.IsEmpty() ? TEXT("none") : *SpeedUnit, Median(SpeedErrors), Percentile(SpeedErrors, 0.95), SpeedWrongSamples,
+		GaugeSamples, SpeedErrors.Num(), SpeedUnit.IsEmpty() ? TEXT("none") : *SpeedUnit, Median(SpeedErrors), Percentile(SpeedErrors, 0.95), SpeedWrongSamples,
 		Median(RpmErrors), Percentile(RpmErrors, 0.95), RpmWrongSamples, *SettingsJson(true), *EventList, *ShotList);
 	FFileHelper::SaveStringToFile(Json, *FPaths::Combine(OutputDir, TEXT("review.json")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 	UE_LOG(LogOsdsReview, Display, TEXT("REVIEW STEERING car=%s rim_per_wheel=%.2f (car data %.2f) lock_to_lock=%.2f turns (car data %.2f) max_rim_speed=%.0f deg/s"),

@@ -120,6 +120,10 @@ foreach ($Script in 'test_check_asset_licenses.py', 'check-asset-licenses.py') {
     if ($LASTEXITCODE -ne 0) { Write-Host 'ASSET LICENCE CHECK FAILED'; Write-CheckTime 'asset-licences'; exit 1 }
 }
 
+# Transitions (data/knowledge/transitions.json, ADR 0008): sources, ranges, material ids, no zero-width Transition.
+& python (Join-Path $Root 'lab\surface-graph\check-transitions.py') | Out-Host
+if ($LASTEXITCODE -ne 0) { Write-Host 'TRANSITIONS CHECK FAILED'; Write-CheckTime 'transitions'; exit 1 }
+
 # Every script under scripts\ must parse: a broken parameter list stops a review lane that runs it.
 $ParseErrors = 0
 foreach ($Script in Get-ChildItem (Join-Path $Root 'scripts') -Recurse -Filter *.ps1) {

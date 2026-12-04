@@ -21,6 +21,11 @@ namespace
 		TEXT("1: plant palms where they grow (tiles built after the change). 0: none, for measuring their cost."));
 
 	FVector Cm3(const FVector2d& P, double Z) { return FVector(P.X * 100.0, P.Y * 100.0, Z * 100.0); }
+	FIntPoint BuildingCell(const FVector2d& PointM)
+	{
+		constexpr double CellM = 24.0;
+		return FIntPoint(FMath::FloorToInt(PointM.X / CellM), FMath::FloorToInt(PointM.Y / CellM));
+	}
 
 	uint32 Hash(uint32 A, uint32 B) { return HashCombine(A * 2654435761u, B + 0x9E3779B9u); }
 	/** 0..1 from a hash. */
@@ -234,6 +239,42 @@ namespace
 		}();
 		return All[FMath::Clamp(Material, 0, All.Num() - 1)];
 	}
+}
+
+void FOsdsTileBuild::AddBuildingFootprint(TArray<FVector2d>&& RingM, double BottomM, double TopM)
+{
+	const FBox2d Bounds(RingM);
+	const int32 Index = BuildingFootprints.Add({ MoveTemp(RingM), Bounds, BottomM, TopM });
+	const FIntPoint First = BuildingCell(Bounds.Min), Last = BuildingCell(Bounds.Max);
+	for (int32 Y = First.Y; Y <= Last.Y; ++Y)
+	for (int32 X = First.X; X <= Last.X; ++X)
+	{
+		BuildingCells.Add(FIntPoint(X, Y), Index);
+	}
+}
+
+bool FOsdsTileBuild::IntersectsBuilding(const FVector2d& SiteM, double RadiusM, double BaseM, double TopM) const
+{
+	const FVector2d Radius(RadiusM, RadiusM);
+	const double RadiusSquared = FMath::Square(RadiusM);
+	const FIntPoint First = BuildingCell(SiteM - Radius), Last = BuildingCell(SiteM + Radius);
+	for (int32 Y = First.Y; Y <= Last.Y; ++Y)
+	for (int32 X = First.X; X <= Last.X; ++X)
+	{
+		for (auto It = BuildingCells.CreateConstKeyIterator(FIntPoint(X, Y)); It; ++It)
+		{
+			const FBuildingFootprint& Building = BuildingFootprints[It.Value()];
+			if (TopM < Building.BottomM || BaseM > Building.TopM || Building.BoundsM.ComputeSquaredDistanceToPoint(SiteM) > RadiusSquared) continue;
+			const TArray<FVector2d>& Ring = Building.RingM;
+			if (PointInRing(Ring, SiteM)) return true;
+			for (int32 I = 0; I < Ring.Num(); ++I)
+			{
+				const FVector2d Edge = FMath::ClosestPointOnSegment2D(SiteM, Ring[I], Ring[(I + 1) % Ring.Num()]);
+				if (FVector2d::DistSquared(SiteM, Edge) <= RadiusSquared) return true;
+			}
+		}
+	}
+	return false;
 }
 
 namespace OsdsTileDetail
@@ -689,6 +730,7 @@ namespace OsdsTileDetail
 		{
 			const FOsdsBuildingRow& Row = Data.Buildings[b];
 			if (Rings[b].Num() < 3) continue;
+			const int32 FirstVertex = Mesh.Positions.Num();
 			const TArray<FVector2d>& Footprint = Rings[b];
 			const double Area = Areas[b];
 			double Ground = TNumericLimits<double>::Max();
@@ -1677,8 +1719,24 @@ namespace OsdsTileDetail
 					for (int32 t = 0; t + 2 < Tris.Num(); t += 3) Mesh.Tri(Under + Tris[t], Under + Tris[t + 1], Under + Tris[t + 2], -FVector::UpVector);
 				}
 			}
+			double LowM = Bottom, HighM = Top;
+			for (int32 I = FirstVertex; I < Mesh.Positions.Num(); ++I)
+			{
+				const double HeightM = Mesh.Positions[I].Z * 0.01;
+				LowM = FMath::Min(LowM, HeightM);
+				HighM = FMath::Max(HighM, HeightM);
+			}
+			B.AddBuildingFootprint(MoveTemp(Ring), LowM, HighM);
 			++B.Buildings;
 		}
+	}
+
+	FPalmDimensions PalmDimensions(int32 Variant, double Scale)
+	{
+		const uint32 H = Hash(0x5A1Au, static_cast<uint32>(Variant) * 7919u + 13u);
+		const double TrunkH = 8.0 + 8.0 * (Variant + 0.5) / PalmVariants;
+		const double Lean = FMath::Tan(FMath::DegreesToRadians(4.0 + 12.0 * Unit(Hash(H, 5)))) * TrunkH * 0.65;
+		return { (Lean + 5.9) * Scale, (TrunkH + 4.5) * Scale };
 	}
 
 	void BuildPalmVariant(int32 Variant, FOsdsMeshData& Trunks, FOsdsMeshData& Fronds)
@@ -1799,6 +1857,9 @@ namespace OsdsTileDetail
 			Palm.YawDeg = static_cast<float>(200.0 + 140.0 * Unit(Hash(H, 6)));
 			Palm.Scale = static_cast<float>(0.88 + 0.24 * Unit(Hash(H, 7)));
 			Palm.Variant = static_cast<uint8>(Hash(H, 4) % PalmVariants);
+			const FPalmDimensions Space = PalmDimensions(Palm.Variant, Palm.Scale);
+			const double BaseM = Palm.LocationCm.Z * 0.01;
+			if (B.IntersectsBuilding(P, Space.RadiusM, BaseM, BaseM + Space.HeightM)) continue;
 			B.PalmInstances.Add(Palm);
 			++B.Palms;
 		}

@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "World/OsdsTileBuilder.h"
+#include "World/OsdsTransitions.h"
 #include "Algo/Reverse.h"
 #include "MeshCardBuild.h"
 #include "MeshCardRepresentation.h"
@@ -40,33 +41,25 @@ namespace
 	constexpr double EndFadeM = 3.0;
 	constexpr double MarkLiftM = 0.006;
 	constexpr double OceanLevelM = -0.1;        // mean sea level is ~0.1 m under NAVD88 zero on the US east coast
-	// A rural road's cross-section beyond its shoulder (AASHTO Roadside Design Guide; FHWA
-	// typical sections): a 1:4 recoverable foreslope into a 0.45 m V-ditch with a 0.6 m flat
-	// bottom, then a 1:1.5 backslope cut into rising ground; where the ground falls away, a
-	// 1:2 fill slope down to it instead. The profile reaches the natural ground and stops.
-	constexpr double DitchDepthM = 0.45;
-	constexpr double ForeslopeRun = 4.0;       // horizontal metres per metre down
-	constexpr double DitchBottomM = 0.6;
-	constexpr double BackslopeRun = 1.5;       // horizontal metres per metre up (cut)
-	constexpr double FillSlopeRun = 2.0;       // horizontal metres per metre down (fill)
-	constexpr double SectionReachM = 20.0;     // the profile is sought this far out (inside the 22 m segment search)
-	constexpr double SectionEndFadeM = 6.0;    // ... and returns to the natural ground over its last metres
+	// A rural road's cross-section beyond its shoulder (foreslope, ditch, backslope or fill slope, how far it
+	// reaches) is a Transition row (data/knowledge/transitions.json; sources there), by the road's setting.
+	constexpr double SectionEndFadeM = 6.0;    // ... and returns to the natural ground over its last metres (estimate)
 
 	/** The cross-section's ground height at D metres beyond the outer edge (shoulder top Base), given the natural ground Hn. */
-	double RuralSection(double D, double Base, double Hn)
+	double RuralSection(double D, double Base, double Hn, const FOsdsTransition& T)
 	{
-		if (Hn >= Base - DitchDepthM)
+		if (Hn >= Base - T.DitchDepthM)
 		{
 			// Cut or level: foreslope, ditch bottom, backslope rising until it meets the hill.
-			const double Fore = ForeslopeRun * DitchDepthM;
+			const double Fore = T.ForeslopeRun * T.DitchDepthM;
 			double Z;
-			if (D <= Fore) Z = Base - D / ForeslopeRun;
-			else if (D <= Fore + DitchBottomM) Z = Base - DitchDepthM;
-			else Z = Base - DitchDepthM + (D - Fore - DitchBottomM) / BackslopeRun;
+			if (D <= Fore) Z = Base - D / T.ForeslopeRun;
+			else if (D <= Fore + T.DitchBottomM) Z = Base - T.DitchDepthM;
+			else Z = Base - T.DitchDepthM + (D - Fore - T.DitchBottomM) / T.BackslopeRun;
 			return FMath::Min(Hn, Z);
 		}
 		// Fill: the embankment falls to the ground below.
-		return FMath::Max(Hn, Base - D / FillSlopeRun);
+		return FMath::Max(Hn, Base - D / T.FillSlopeRun);
 	}
 
 	double Smooth01(double T)
@@ -133,6 +126,13 @@ namespace
 	void PadEdgeUVs(FOsdsMeshData& Mesh, int32 Count, double FarM)
 	{
 		while (Mesh.UV0.Num() < Count) { Mesh.UV0.Add(FVector2D(FarM, 0.0)); Mesh.UV1.Add(FVector2D::ZeroVector); }
+		while (Mesh.UV2.Num() < Count) Mesh.UV2.Add(FVector2D(FOsdsMeshData::AcrossOffRoad, 0.0));
+	}
+	/** A carriageway vertex's across-road coordinate (#159); see FOsdsMeshData::UV2. */
+	void SetAcrossUV(FOsdsMeshData& Mesh, int32 Vertex, double FarM, int32 Column, double HalfW)
+	{
+		PadEdgeUVs(Mesh, Vertex + 1, FarM);
+		Mesh.UV2[Vertex] = FVector2D(0.5 + FOsdsRibbonStation::ColumnOffset(Column) * 0.5, HalfW);
 	}
 	void SetEdgeUV(FOsdsMeshData& Mesh, int32 Vertex, double FarM, const FVector2D& InUV0, const FVector2D& InUV1)
 	{
@@ -464,6 +464,7 @@ TUniquePtr<FStaticMeshRenderData> OsdsTileBuilder::MakeRenderData(const TArray<c
 		const FOsdsMeshData& Part = *Parts[S];
 		const uint32 Base = static_cast<uint32>(Vertices.Num());
 		const bool bUVs = Part.UV0.Num() == Part.Positions.Num() && Part.UV1.Num() == Part.Positions.Num();
+		const bool bAcross = Part.UV2.Num() == Part.Positions.Num();
 		for (int32 V = 0; V < Part.Positions.Num(); ++V)
 		{
 			FStaticMeshBuildVertex Vertex;
@@ -477,6 +478,7 @@ TUniquePtr<FStaticMeshRenderData> OsdsTileBuilder::MakeRenderData(const TArray<c
 			Vertex.TangentY = FVector3f(FVector::CrossProduct(N, T));
 			Vertex.UVs[0] = bUVs ? FVector2f(Part.UV0[V]) : FVector2f::ZeroVector;
 			Vertex.UVs[1] = bUVs ? FVector2f(Part.UV1[V]) : FVector2f::ZeroVector;
+			Vertex.UVs[2] = bAcross ? FVector2f(Part.UV2[V]) : FVector2f(static_cast<float>(FOsdsMeshData::AcrossOffRoad), 0.f);
 			Vertex.Color = Part.Colors.IsValidIndex(V) ? Part.Colors[V].ToFColor(false) : FColor::White;
 			Vertices.Add(Vertex);
 			Box += Part.Positions[V];
@@ -494,7 +496,7 @@ TUniquePtr<FStaticMeshRenderData> OsdsTileBuilder::MakeRenderData(const TArray<c
 	// GPU only: the CPU copies would stay in memory for nothing (collision is the procedural mesh's).
 	LOD.VertexBuffers.PositionVertexBuffer.Init(Vertices, false);
 	LOD.VertexBuffers.StaticMeshVertexBuffer.SetUseFullPrecisionUVs(true);
-	LOD.VertexBuffers.StaticMeshVertexBuffer.Init(Vertices, 2, false);
+	LOD.VertexBuffers.StaticMeshVertexBuffer.Init(Vertices, 3, false);
 	LOD.VertexBuffers.ColorVertexBuffer.Init(Vertices, false);
 	// The materials read the vertex colours (paint, stucco, gravel and gutter masks).
 	LOD.bHasColorVertexData = true;
@@ -759,6 +761,48 @@ namespace OsdsTileBuilder
 			return FMath::Lerp(FMath::Lerp(G(I0, J0), G(I0 + 1, J0), Fx), FMath::Lerp(G(I0, J0 + 1), G(I0 + 1, J0 + 1), Fx), Fy);
 		};
 
+		// Transitions (ADR 0008): per ground vertex, how far it lies beyond the nearest road's built edge
+		// (negative under the road and its shoulder) and which Transition row that road's side uses. One signed
+		// distance drives the blend the ground shader paints (the shape comes from the same row in the conditioning
+		// below). A function of world metres and the road's tags only, so both Tiles of a Seam compute the same.
+		struct FTransitionAt { float D = 99.f; int8 Row = -1; };
+		TArray<TPair<int32, int32>> BlendSegments;
+		const bool bTransitions = !FParse::Param(FCommandLine::Get(), TEXT("OsdsNoTransitions"));
+		auto TransitionAt = [&](const FVector2d& P)
+		{
+			FTransitionAt Best;
+			if (!bTransitions) return Best;
+			Roads.GatherSegments(P, 22.0, BlendSegments);
+			for (const TPair<int32, int32>& Seg : BlendSegments)
+			{
+				const FOsdsRibbon& Ribbon = Roads.Ribbons[Seg.Key];
+				if (Ribbon.St[Seg.Value].bBridge && Ribbon.St[Seg.Value + 1].bBridge) continue;
+				const FOsdsRoadHit Hit = Roads.Project(Seg.Key, Seg.Value, P);
+				const bool bFirst = Seg.Value == 0 && Hit.T <= 0.0;
+				const bool bLast = Seg.Value + 2 == Ribbon.St.Num() && Hit.T >= 1.0;
+				if (FMath::Abs(Hit.Along) > ((bFirst || bLast) ? 0.5 : 1.2)) continue;
+				// Nothing beyond 14 m from the paved edge is in any row's reach: the largest built edge plus spill is about 8 m (estimate, with margin).
+				if (FMath::Abs(Hit.Lateral) - Hit.HalfW > 14.0 || FMath::Abs(Hit.Lateral) - Hit.HalfW - 14.0 >= Best.D) continue;
+				const int32 SideIndex = Hit.Lateral >= 0.0 ? 1 : 0;
+				const FOsdsRibbonSide& RS = Ribbon.Sides[SideIndex];
+				if (!RS.Edge.IsValidIndex(Seg.Value + 1) || (RS.Cut[Seg.Value] && RS.Cut[Seg.Value + 1])) continue;
+				double OuterA, OuterHA, OuterB, OuterHB;
+				Roads.OuterEdge(Seg.Key, Seg.Value, SideIndex, OuterA, OuterHA);
+				Roads.OuterEdge(Seg.Key, Seg.Value + 1, SideIndex, OuterB, OuterHB);
+				const double D = FMath::Abs(Hit.Lateral) - FMath::Lerp(OuterA, OuterB, Hit.T);
+				if (D >= Best.D) continue;
+				Best.D = static_cast<float>(D);
+				Best.Row = static_cast<int8>(OsdsTransitions::For(RS.Edge[Seg.Value], Ribbon));
+			}
+			return Best;
+		};
+		TArray<FTransitionAt> VertexTransition;
+		VertexTransition.SetNum((N + 1) * (N + 1));
+		const double TransitionStarted = FPlatformTime::Seconds();
+		for (int32 j = 0; j <= N; ++j)
+		for (int32 i = 0; i <= N; ++i) VertexTransition[j * Stride + i] = TransitionAt(FVector2d(i * Cell, j * Cell));
+		B.TransitionMs = (FPlatformTime::Seconds() - TransitionStarted) * 1000.0;
+
 		// Road conditioning: ground under every paved footprint sits just below it.
 		const double EdgeReach = 1.42 * Cell; // a ground cell's diagonal
 		TArray<TPair<int32, int32>> Segments;
@@ -798,10 +842,10 @@ namespace OsdsTileBuilder
 
 			const double Natural = H;
 			double SectionDist = TNumericLimits<double>::Max(), SectionTarget = H;
-			auto Consider = [&](double AbsL, double HalfW, double Outer, double Lowest, double OuterH, double Along, bool bRural = false, bool bUnpaved = false)
+			auto Consider = [&](double AbsL, double HalfW, double Outer, double Lowest, double OuterH, double Along, const FOsdsTransition* Transition = nullptr, bool bUnpaved = false)
 			{
 				// Beyond a rural shoulder, the nearest road's cross-section shapes the ground.
-				if (bRural && AbsL > Outer && Along <= 0.0 && AbsL - Outer < SectionReachM)
+				if (Transition && AbsL > Outer && Along <= 0.0 && AbsL - Outer < Transition->ReachM)
 				{
 					const double D = AbsL - Outer;
 					if (D < SectionDist)
@@ -809,13 +853,13 @@ namespace OsdsTileBuilder
 						SectionDist = D;
 						// The far end blends back to the natural ground, so a cut into a steep hill or a
 						// fill over a deep valley never ends in a cliff at the edge of the search.
-						const double EndW = Smooth01((D - (SectionReachM - SectionEndFadeM)) / SectionEndFadeM);
+						const double EndW = Smooth01((D - (Transition->ReachM - SectionEndFadeM)) / SectionEndFadeM);
 						const double Base = OuterH - OuterGapM;
 						// Gravel roads meet the existing verge with cut and fill where needed.
 						// Creating a ditch even in flat source terrain dug a trough across the Princeton Road pull-off.
 						const double Graded = bUnpaved
-							? FMath::Clamp(Natural, Base - D / FillSlopeRun, Base + D / ForeslopeRun)
-							: RuralSection(D, Base, Natural);
+							? FMath::Clamp(Natural, Base - D / Transition->FillSlopeRun, Base + D / Transition->ForeslopeRun)
+							: RuralSection(D, Base, Natural, *Transition);
 						SectionTarget = FMath::Lerp(Graded, Natural, EndW);
 					}
 					return;
@@ -887,7 +931,8 @@ namespace OsdsTileBuilder
 					const double Lowest = FMath::Min(Roads.LowestSurface(Seg.Key, Seg.Value), Roads.LowestSurface(Seg.Key, Seg.Value + 1));
 					const bool bRural = !Ribbon.bService && Ribbon.Sides[SideIndex].Edge.IsValidIndex(Seg.Value)
 						&& Ribbon.Sides[SideIndex].Edge[Seg.Value] == EOsdsRoadEdge::Rural && !Ribbon.Sides[SideIndex].Cut[Seg.Value];
-					Consider(FMath::Abs(Hit.Lateral), Hit.HalfW, Outer, Lowest, OuterH, Along, bRural, Ribbon.bUnpaved);
+					Consider(FMath::Abs(Hit.Lateral), Hit.HalfW, Outer, Lowest, OuterH, Along,
+						bRural ? &OsdsTransitions::Get(OsdsTransitions::For(EOsdsRoadEdge::Rural, Ribbon)) : nullptr, Ribbon.bUnpaved);
 					if (Along <= 0.0 && FMath::Abs(Hit.Along) <= 1.2)
 					{
 						if (FMath::Abs(Hit.Lateral) <= Hit.HalfW) RoadCap = FMath::Min(RoadCap, Hit.Height - UnderDepthM);
@@ -949,7 +994,16 @@ namespace OsdsTileBuilder
 				const double Hy0 = B.TerrainHeights[FMath::Max(j - 1, 0) * Stride + i], Hy1 = B.TerrainHeights[FMath::Min(j + 1, N) * Stride + i];
 				const double Dx = (Hx1 - Hx0) / ((FMath::Min(i + 1, N) - FMath::Max(i - 1, 0)) * Cell);
 				const double Dy = (Hy1 - Hy0) / ((FMath::Min(j + 1, N) - FMath::Max(j - 1, 0)) * Cell);
-				Mesh.Add(Cm(FVector2d(i * Cell, j * Cell), H), FVector(-Dx, -Dy, 1.0).GetSafeNormal(), FLinearColor::White);
+				// Transition blend data (OsdsTransitions): UV0 = (metres beyond the road's built edge, blend width),
+				// UV1 = (raggedness, fade), UV2 = (spill reach, 1 where a road's Transition reaches this vertex), colour RGB
+				// the spill's gravel, soil and turf shares. Vertices no road reaches carry UV2.y = 0.
+				const FTransitionAt& Tn = VertexTransition[j * Stride + i];
+				const FOsdsTransition* Row = Tn.Row >= 0 ? &OsdsTransitions::Get(static_cast<EOsdsTransition>(Tn.Row)) : nullptr;
+				const bool bBlend = Row && Tn.D < Row->SpillReachM() + Row->BlendWidthM + Row->FadeM;
+				Mesh.Add(Cm(FVector2d(i * Cell, j * Cell), H), FVector(-Dx, -Dy, 1.0).GetSafeNormal(), bBlend ? Row->SpillRgb() : FLinearColor(0.f, 0.f, 0.f, 1.f),
+					bBlend ? FVector2D(Tn.D, Row->BlendWidthM) : FVector2D(99.0, 0.0), bBlend ? FVector2D(Row->RaggednessM, Row->FadeM) : FVector2D::ZeroVector);
+				Mesh.UV2.Add(bBlend ? FVector2D(Row->SpillReachM(), 1.0) : FVector2D(0.0, 0.0));
+				if (bBlend) { B.TransitionsUsed |= 1u << Tn.Row; ++B.BlendVertices; if (Row->HasZeroWidth()) ++B.BlendZeroWidth; }
 			}
 			const FVector Up = FVector::UpVector;
 			for (int32 j = 0; j < N; ++j)
@@ -1058,6 +1112,7 @@ namespace OsdsTileBuilder
 					const double Past = (FMath::Abs(FOsdsRibbonStation::ColumnOffset(c)) - 1.0) * Ribbon.St[i].HalfW;
 					SetEdgeUV(Asphalt, FirstVertex + i * 5 + c, EdgeFarInM, FVector2D(Past, Wide),
 						FVector2D(SectionAt(Ribbon, i, SideIndex).Break, Edge == EOsdsRoadEdge::Rural && !Ribbon.bUnpaved ? 1.0 : 0.0));
+					SetAcrossUV(Asphalt, FirstVertex + i * 5 + c, EdgeFarInM, c, Ribbon.St[i].HalfW);
 				}
 			}
 			// A race track's surface (the asphalt shader): alpha 0.5 for racing asphalt, 0.25 for a

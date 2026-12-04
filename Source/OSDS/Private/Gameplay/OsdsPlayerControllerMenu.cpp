@@ -299,6 +299,13 @@ void AOsdsPlayerController::MenuAction(EOsdsMenuRow Row, int32 Dir)
 	case EOsdsMenuRow::PlanRoute: OpenRoutePlanner(); break;
 	case EOsdsMenuRow::FamousRoads: OpenFamousRoads(); break;
 	case EOsdsMenuRow::RaceTracks: OpenRaceTracks(); break;
+	case EOsdsMenuRow::SportJet:
+		if (Mode)
+		{
+			CloseOverlays();
+			Mode->StartSportJet();
+		}
+		break;
 	case EOsdsMenuRow::Atlas: OpenRoadAtlas(); break;
 	case EOsdsMenuRow::Quit: OpenQuitConfirm(); break;
 	case EOsdsMenuRow::EndRoute:

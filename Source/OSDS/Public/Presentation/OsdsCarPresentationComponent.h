@@ -248,10 +248,12 @@ private:
 	/** The dashboard clock's material, when the profile has one; its minutes follow the place's local time. */
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> ClockMaterial;
-	/** The digital cluster's screen (the C8's): live speed and tachometer drawn by its material. */
+	/** The digital cluster's screen, with live readouts drawn by its material. */
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> ScreenMaterial;
 	double ScreenRpm = 0.0;
+	int32 ScreenSpeed = 0;
+	bool bScreenSpeedMetric = false;
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> MirrorMaterials;
@@ -290,6 +292,8 @@ public:
 public:
 	/** The value a dial's needle shows now (tests and the pre-flight check), NaN when the car has no such dial. */
 	double GetDialValue(const FString& Quantity) const;
+	/** Rounded speed and unit sent to an original speed-only screen. NaN when absent. */
+	double GetScreenSpeed(FString& OutUnit) const;
 	int32 GetDialCount() const { return DialTargets.Num(); }
 	/** The value a dial should show for a car state (speed in its unit, rpm, or 0..1 for the small gauges). */
 	static double DialTarget(const FString& Quantity, const FOsdsCarVisualState& State);

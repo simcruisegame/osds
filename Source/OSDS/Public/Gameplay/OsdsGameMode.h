@@ -69,6 +69,7 @@ public:
 	 * road) falls back to the bundled Miami Beach streets, which work offline.
 	 */
 	void TravelTo(const FOsdsPlace& Place);
+	void StartSportJet();
 
 	/** A random start-pool road other than this place, with up to Retries more behind it. Returns false without a pool. */
 	bool SurpriseMe();
@@ -110,6 +111,7 @@ public:
 private:
 	void BeginWorldDrive();
 	bool TryPlacePendingPlayers();
+	bool TryPlaceSportJet(AOsdsWorldStreamer& Stream);
 	APawn* SpawnVehicleAt(AController* Player, const FVector& GroundCm, const FRotator& Heading,
 		const FVector& GroundNormal = FVector::UpVector);
 	void HandleRebased(const FVector& OffsetCm);
@@ -130,6 +132,7 @@ private:
 
 	bool bWorldDrive = false;
 	bool bCarPlaced = false;
+	bool bSportJet = false;
 	bool bStartByNearestRoad = false;
 	/** The player's car model was built while the start tiles loaded (once per place). */
 	bool bStartCarBuilt = false;

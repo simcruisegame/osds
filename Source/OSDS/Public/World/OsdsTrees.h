@@ -126,6 +126,7 @@ private:
 	TMap<FIntPoint, double> RetryAt;
 	TSet<FIntPoint> Shown;
 	FIntPoint ShownOrigin = FIntPoint(MAX_int32, MAX_int32);
+	int32 ShownTilesInstalled = 0;
 	FString SeenTitle;
 	bool bMeshesTried = false;
 	bool bDirty = false;

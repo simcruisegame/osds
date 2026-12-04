@@ -231,15 +231,36 @@ bool OsdsPresentationProfiles::Load(const FString& CarId, FOsdsCarPresentationPr
 			Out = FVector2D((*A)[0]->AsNumber(), (*A)[1]->AsNumber());
 			return true;
 		};
-		const TArray<TSharedPtr<FJsonValue>>* Box = nullptr;
-		if (!(*ScreenObject)->TryGetStringField(TEXT("material"), Screen.Material) || !Pair(TEXT("tach_centre_px"), Screen.TachCentre) || !Pair(TEXT("tach_band_px"), Screen.TachBand)
-			|| !(*ScreenObject)->TryGetArrayField(TEXT("speed_box_px"), Box) || Box->Num() != 4)
+		auto ReadBox = [&](const TCHAR* Name, FVector4& Out)
 		{
-			OutError = Where + TEXT(": screen needs 'material', 'tach_centre_px', 'tach_band_px' and a four-number 'speed_box_px'");
+			const TArray<TSharedPtr<FJsonValue>>* Box = nullptr;
+			if (!(*ScreenObject)->TryGetArrayField(Name, Box) || !Box || Box->Num() != 4) return false;
+			for (const TSharedPtr<FJsonValue>& Value : *Box)
+			{
+				if (!Value.IsValid() || Value->Type != EJson::Number) return false;
+			}
+			Out = FVector4((*Box)[0]->AsNumber(), (*Box)[1]->AsNumber(), (*Box)[2]->AsNumber(), (*Box)[3]->AsNumber());
+			return Out.X >= 0.0 && Out.Y >= 0.0 && Out.Z > Out.X && Out.W > Out.Y
+				&& Out.Z <= Screen.TextureSize.X && Out.W <= Screen.TextureSize.Y;
+		};
+		Pair(TEXT("texture_px"), Screen.TextureSize);
+		(*ScreenObject)->TryGetBoolField(TEXT("speed_only"), Screen.bSpeedOnly);
+		if (!(*ScreenObject)->TryGetStringField(TEXT("material"), Screen.Material) || Screen.Material.IsEmpty()
+			|| !ReadBox(TEXT("speed_box_px"), Screen.SpeedBox))
+		{
+			OutError = Where + TEXT(": screen needs 'material' and an in-bounds 'speed_box_px'");
 			return false;
 		}
-		Screen.SpeedBox = FVector4((*Box)[0]->AsNumber(), (*Box)[1]->AsNumber(), (*Box)[2]->AsNumber(), (*Box)[3]->AsNumber());
-		Pair(TEXT("texture_px"), Screen.TextureSize);
+		if (Screen.bSpeedOnly && !ReadBox(TEXT("speed_unit_box_px"), Screen.SpeedUnitBox))
+		{
+			OutError = Where + TEXT(": a speed-only screen needs an in-bounds 'speed_unit_box_px'");
+			return false;
+		}
+		if (!Screen.bSpeedOnly && (!Pair(TEXT("tach_centre_px"), Screen.TachCentre) || !Pair(TEXT("tach_band_px"), Screen.TachBand)))
+		{
+			OutError = Where + TEXT(": an authored screen needs 'tach_centre_px' and 'tach_band_px'");
+			return false;
+		}
 		(*ScreenObject)->TryGetBoolField(TEXT("flip_v"), Screen.bFlipV);
 		(*ScreenObject)->TryGetNumberField(TEXT("tach_start_deg"), Screen.TachStartDeg);
 		(*ScreenObject)->TryGetNumberField(TEXT("tach_deg_per_1000"), Screen.TachDegPerThousand);

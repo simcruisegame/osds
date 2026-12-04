@@ -3,12 +3,15 @@
 #include "Gameplay/OsdsPreflight.h"
 
 #include "CollisionQueryParams.h"
+#include "Containers/Queue.h"
+#include "DynamicRHI.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Environment/OsdsEnvironment.h"
 #include "Environment/OsdsEnvironmentSubsystem.h"
 #include "GameFramework/Pawn.h"
+#include "Framework/Application/SlateApplication.h"
 #include "Gameplay/OsdsRobotThrottle.h"
 #include "Gameplay/OsdsGameMode.h"
 #include "Gameplay/OsdsPlayerController.h"
@@ -32,8 +35,13 @@
 #include "Misc/Paths.h"
 #include "Presentation/OsdsCarPresentationComponent.h"
 #include "ProceduralMeshComponent.h"
+#include "RenderGraphUtils.h"
 #include "RenderTimer.h"
+#include "Rendering/SlateRenderer.h"
+#include "RHIGPUReadback.h"
+#include "RHISurfaceDataConversion.h"
 #include "ShaderCompiler.h"
+#include "Slate/SlateViewportProvider.h"
 #include "UnrealClient.h"
 #include "World/OsdsBridges.h"
 #include "World/OsdsGeo.h"
@@ -44,6 +52,141 @@
 #include "World/OsdsWorldTile.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsPreflight, Log, All);
+
+// Slate's presented frames and game-thread capture requests must have the same frame number.
+struct FOsdsPreflightReadback
+{
+	static constexpr int32 MaxOutstanding = 4;
+
+	struct FRequest
+	{
+		uint64 Frame = 0;
+		float DriveTime = 0.f;
+		FIntPoint Extent = FIntPoint::ZeroValue;
+		FRotator Camera = FRotator::ZeroRotator;
+		double ForwardMps = 0.0;
+		TArray<FVector2D> Sky;
+		FOsdsReviewRecorder::FShot Shot;
+	};
+
+	struct FResult
+	{
+		FRequest Request;
+		uint64 RenderFrame = 0;
+		EPixelFormat Format = PF_Unknown;
+		double CopyToReadyMs = 0.0;
+		FString Error;
+		TArray<FColor> Pixels;
+	};
+
+	TQueue<FRequest, EQueueMode::Spsc> Requests;
+	TQueue<FResult, EQueueMode::Spsc> Results;
+	TWeakPtr<SWindow> Window;
+
+	// Game thread only.
+	FDelegateHandle Handle;
+	bool bSmoke = false;
+	bool bRequested = false;
+	int32 Outstanding = 0;
+	int32 Dropped = 0;
+	TFuture<FString> Write;
+
+	// Render thread only. The delegate is removed before queued teardown.
+	void Stop_RenderThread()
+	{
+		bStopped = true;
+		Active.Reset();
+	}
+
+	void OnBackBuffer_RenderThread(SWindow& SlateWindow, ISlateViewportProvider& Provider)
+	{
+		if (bStopped || Window.Pin().Get() != &SlateWindow) return;
+		while (!Active.IsEmpty())
+		{
+			FSlot& Slot = Active[0];
+			if (Slot.Readback && !Slot.Readback->IsReady()) break;
+			if (Slot.Readback) CompleteSlot(Slot);
+			Results.Enqueue(MoveTemp(Slot.Result));
+			Active.RemoveAt(0, 1, EAllowShrinking::No);
+		}
+
+		// Consume missed requests in order. They must never pick up a later frame's pixels.
+		while (const FRequest* Next = Requests.Peek())
+		{
+			if (GFrameCounterRenderThread < Next->Frame) break;
+			FSlot& Slot = Active.Emplace_GetRef();
+			FResult& Result = Slot.Result;
+			Requests.Dequeue(Result.Request);
+			Result.RenderFrame = GFrameCounterRenderThread;
+			FRHITexture* Source = Provider.GetBackBufferResource();
+			Result.Format = Source ? Source->GetDesc().Format : PF_Unknown;
+			if (Result.RenderFrame != Result.Request.Frame)
+			{
+				Result.Error = FString::Printf(TEXT("missed-frame-%llu-presented-%llu"), Result.Request.Frame, Result.RenderFrame);
+			}
+			else if (!Source || Source->IsMultisampled() || Source->GetDesc().Extent != Result.Request.Extent)
+			{
+				Result.Error = TEXT("backbuffer-dimensions-or-samples-differ");
+			}
+			else if (Result.Format != PF_B8G8R8A8 && Result.Format != PF_A2B10G10R10)
+			{
+				Result.Error = FString::Printf(TEXT("unsupported-backbuffer-format-%d"), int32(Result.Format));
+			}
+			if (!Result.Error.IsEmpty()) continue;
+
+			Slot.Readback = MakeUnique<FRHIGPUTextureReadback>(TEXT("OsdsPreflightAsync"));
+			Slot.CopyStarted = FPlatformTime::Seconds();
+			FRDGBuilder GraphBuilder(FRHICommandListImmediate::Get());
+			FRDGTextureRef Texture = RegisterExternalTexture(GraphBuilder, Source, TEXT("OsdsPreflightSlateBackBuffer"));
+			AddEnqueueCopyPass(GraphBuilder, Slot.Readback.Get(), Texture);
+			GraphBuilder.Execute();
+			break;
+		}
+	}
+
+private:
+	struct FSlot
+	{
+		TUniquePtr<FRHIGPUTextureReadback> Readback;
+		FResult Result;
+		double CopyStarted = 0.0;
+	};
+
+	static void CompleteSlot(FSlot& Slot)
+	{
+		FResult& Result = Slot.Result;
+		int32 Pitch = 0, BufferHeight = 0;
+		void* Mapped = Slot.Readback->Lock(Pitch, &BufferHeight);
+		const int32 Width = Result.Request.Extent.X;
+		const int32 Height = Result.Request.Extent.Y;
+		Result.CopyToReadyMs = (FPlatformTime::Seconds() - Slot.CopyStarted) * 1000.0;
+		if (!Mapped || Pitch < Width || BufferHeight < Height)
+		{
+			Result.Error = TEXT("invalid-readback-mapping");
+		}
+		else
+		{
+			Result.Pixels.SetNumUninitialized(Width * Height);
+			if (Result.Format == PF_A2B10G10R10)
+			{
+				ConvertRawR10G10B10A2DataToFColor(Width, Height, static_cast<uint8*>(Mapped), Pitch * 4, Result.Pixels.GetData());
+			}
+			else
+			{
+				const FColor* Rows = static_cast<const FColor*>(Mapped);
+				for (int32 Y = 0; Y < Height; ++Y)
+				{
+					FMemory::Memcpy(Result.Pixels.GetData() + Y * Width, Rows + Y * Pitch, Width * sizeof(FColor));
+				}
+			}
+			for (FColor& Pixel : Result.Pixels) Pixel.A = 255;
+		}
+		if (Mapped) Slot.Readback->Unlock();
+	}
+
+	TArray<FSlot, TInlineAllocator<MaxOutstanding>> Active;
+	bool bStopped = false;
+};
 
 namespace
 {
@@ -370,11 +513,14 @@ void AOsdsPreflight::BeginPlay()
 
 void AOsdsPreflight::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	StopReadback(TEXT("ended-before-readback-finished"));
 	if (FrameHandle.IsValid())
 	{
 		UGameViewportClient::OnScreenshotCaptured().Remove(FrameHandle);
 		FrameHandle.Reset();
 	}
+	CollectJpegs(true);
+	Review.EndCapture();
 	if (AOsdsWorldStreamer* Stream = RebaseStream.Get())
 	{
 		Stream->OnRebased.Remove(RebaseHandle);
@@ -737,7 +883,11 @@ void AOsdsPreflight::Tick(float DeltaSeconds)
 			}
 			RebaseStream = Stream;
 			RebaseHandle = Stream->OnRebased.AddUObject(this, &AOsdsPreflight::OnRebased);
-			FrameHandle = UGameViewportClient::OnScreenshotCaptured().AddUObject(this, &AOsdsPreflight::OnFrame);
+			StartReadback();
+			if (!AsyncCapture || AsyncCapture->bSmoke)
+			{
+				FrameHandle = UGameViewportClient::OnScreenshotCaptured().AddUObject(this, &AOsdsPreflight::OnFrame);
+			}
 			LastYawDeg = Pawn->GetActorRotation().Yaw;
 			if (Stream->GetFrame().IsValid())
 			{
@@ -763,6 +913,26 @@ void AOsdsPreflight::Tick(float DeltaSeconds)
 			break;
 		}
 		Stats.DriveSeconds += DeltaSeconds;
+		if (AsyncCapture && AsyncCapture->bSmoke && !AsyncCapture->bRequested && Stats.DriveSeconds >= 1.f)
+		{
+			FOsdsPreflightReadback::FRequest Request;
+			Request.Frame = GFrameCounter;
+			Request.DriveTime = Stats.DriveSeconds;
+			Player->GetViewportSize(Request.Extent.X, Request.Extent.Y);
+			Request.Camera = Player->PlayerCameraManager ? Player->PlayerCameraManager->GetCameraRotation() : FRotator::ZeroRotator;
+			Request.ForwardMps = Player->GetTelemetry().BodyVelocityMps.X;
+			if (Request.Extent == FIntPoint(1920, 1080))
+			{
+				AsyncCapture->bRequested = true;
+				AsyncCapture->Requests.Enqueue(MoveTemp(Request));
+				++AsyncCapture->Outstanding;
+			}
+			else
+			{
+				StopReadback(FString::Printf(TEXT("expected-1920x1080-viewport-got-%dx%d"), Request.Extent.X, Request.Extent.Y));
+			}
+		}
+		PollReadback();
 		DriveTick(Player, DeltaSeconds);
 		if (bForceSpin)
 		{
@@ -813,10 +983,17 @@ void AOsdsPreflight::Tick(float DeltaSeconds)
 		}
 		Review.Tick(*Player, Stats.DriveSeconds, DeltaSeconds, Stick);
 		FrameClock += DeltaSeconds;
-		if (!bNoFrames && FrameClock >= FrameIntervalS && !bFramePending)
+		if (!bNoFrames && CaptureFailure.IsEmpty() && FrameClock >= FrameIntervalS && !bFramePending)
 		{
 			FrameClock = 0.f;
-			RequestFrame(Player);
+			if (!AsyncCapture || AsyncCapture->Outstanding < FOsdsPreflightReadback::MaxOutstanding)
+			{
+				RequestFrame(Player);
+			}
+			else
+			{
+				++AsyncCapture->Dropped;
+			}
 		}
 		if (Stats.DriveSeconds >= DriveSeconds)
 		{
@@ -824,6 +1001,12 @@ void AOsdsPreflight::Tick(float DeltaSeconds)
 			Player->InjectAxis(EKeys::Gamepad_LeftX, 0.f);
 			Finish();
 		}
+		break;
+	case EStage::DrainReadback:
+		PollReadback();
+		if (AsyncCapture && !AsyncCapture->bSmoke && AsyncCapture->Outstanding == 0) StopReadback({});
+		if (AsyncCapture && Now - StageStarted >= 3.0) StopReadback(TEXT("finalization-timeout"));
+		if (!AsyncCapture) Finish();
 		break;
 	default:
 		break;
@@ -1457,25 +1640,42 @@ void AOsdsPreflight::RequestFrame(APlayerController* Player)
 		}
 	}
 	PendingRotation = Player->PlayerCameraManager ? Player->PlayerCameraManager->GetCameraRotation() : FRotator::ZeroRotator;
-	bFramePending = true;
-	if (Review.WantsShot())
+	if (AOsdsPlayerController* SimPlayer = Cast<AOsdsPlayerController>(Player))
 	{
-		if (AOsdsPlayerController* SimPlayer = Cast<AOsdsPlayerController>(Player))
-		{
-			Review.PrepareShot(*SimPlayer, Stats.DriveSeconds);
-		}
+		PendingShot = Review.PrepareShot(*SimPlayer, Stats.DriveSeconds);
 	}
+	if (AsyncCapture)
+	{
+		FOsdsPreflightReadback::FRequest Request;
+		Request.Frame = GFrameCounter;
+		Request.DriveTime = Stats.DriveSeconds;
+		Request.Extent = FIntPoint(SizeX, SizeY);
+		Request.Camera = PendingRotation;
+		Request.Sky = MoveTemp(PendingSky);
+		Request.Shot = MoveTemp(PendingShot);
+		AsyncCapture->Requests.Enqueue(MoveTemp(Request));
+		++AsyncCapture->Outstanding;
+		return;
+	}
+	bFramePending = true;
 	FScreenshotRequest::RequestScreenshot(FPaths::Combine(OutputDir, TEXT("frames"), TEXT("request.png")), true, false);
 }
 
 void AOsdsPreflight::OnFrame(int32 Width, int32 Height, const TArray<FColor>& Pixels)
 {
-	if (!bFramePending || Width < ThumbW || Height < ThumbH || Pixels.Num() < Width * Height)
+	if (!bFramePending) return;
+	bFramePending = false;
+	StoreFrame(Width, Height, Pixels, PendingSky, PendingRotation, MoveTemp(PendingShot));
+}
+
+void AOsdsPreflight::StoreFrame(int32 Width, int32 Height, const TArray<FColor>& Pixels,
+	const TArray<FVector2D>& Sky, const FRotator& Rotation, FOsdsReviewRecorder::FShot Shot)
+{
+	if (Width < ThumbW || Height < ThumbH || Pixels.Num() != int64(Width) * Height)
 	{
-		bFramePending = false;
+		CaptureFailure = TEXT("invalid-captured-frame");
 		return;
 	}
-	bFramePending = false;
 	// The JPEG on a worker thread: on the game thread it stalled the frame a person watches.
 	{
 		TArray<FColor> Copy = Pixels;
@@ -1483,14 +1683,12 @@ void AOsdsPreflight::OnFrame(int32 Width, int32 Height, const TArray<FColor>& Pi
 		JpegJobs.Add(Async(EAsyncExecution::ThreadPool, [Copy = MoveTemp(Copy), Width, Height, JpegPath]()
 		{
 			TArray64<uint8> Jpeg;
-			if (FImageUtils::CompressImage(Jpeg, TEXT("jpg"), FImageView(Copy.GetData(), Width, Height), 85))
-			{
-				FFileHelper::SaveArrayToFile(Jpeg, *JpegPath);
-			}
-		}));
-		JpegJobs.RemoveAll([](const TFuture<void>& Job) { return Job.IsReady(); });
+			return FImageUtils::CompressImage(Jpeg, TEXT("jpg"), FImageView(Copy.GetData(), Width, Height), 85)
+				&& FFileHelper::SaveArrayToFile(Jpeg, *JpegPath);
+		}).Share());
+		CollectJpegs(false);
 	}
-	Review.OnFrame(Width, Height, Pixels);
+	Review.OnFrame(MoveTemp(Shot), Width, Height, Pixels);
 	++FrameIndex;
 	Stats.Frames = FrameIndex;
 
@@ -1513,14 +1711,14 @@ void AOsdsPreflight::OnFrame(int32 Width, int32 Height, const TArray<FColor>& Pi
 		int32 Changed = 0;
 		for (int32 K = 0; K < Thumb.Num(); ++K) Changed += FMath::Abs(Thumb[K] - LastThumb[K]) > 40.f ? 1 : 0;
 		FrameDiffs.Add(100.f * Changed / Thumb.Num());
-		const FRotator Delta = (PendingRotation - LastFrameRotation).GetNormalized();
+		const FRotator Delta = (Rotation - LastFrameRotation).GetNormalized();
 		FrameTurning.Add(FMath::Abs(Delta.Yaw) > 6.0 || FMath::Abs(Delta.Pitch) > 4.0);
 	}
 	LastThumb = MoveTemp(Thumb);
-	LastFrameRotation = PendingRotation;
+	LastFrameRotation = Rotation;
 
 	// White sky: the mean of 3 x 3 pixels round each sky ray.
-	for (const FVector2D& UV : PendingSky)
+	for (const FVector2D& UV : Sky)
 	{
 		const int32 CX = FMath::Clamp(FMath::RoundToInt32(UV.X * Width), 1, Width - 2);
 		const int32 CY = FMath::Clamp(FMath::RoundToInt32(UV.Y * Height), 1, Height - 2);
@@ -1537,11 +1735,143 @@ void AOsdsPreflight::OnFrame(int32 Width, int32 Height, const TArray<FColor>& Pi
 	}
 }
 
+void AOsdsPreflight::CollectJpegs(bool bWait)
+{
+	JpegJobs.RemoveAll([this, bWait](const TSharedFuture<bool>& Job)
+	{
+		if (!bWait && !Job.IsReady()) return false;
+		if (!Job.Get() && CaptureFailure.IsEmpty()) CaptureFailure = TEXT("jpeg-write-failed");
+		return true;
+	});
+}
+
+void AOsdsPreflight::StartReadback()
+{
+	const bool bSmoke = bNoFrames && FParse::Param(FCommandLine::Get(), TEXT("OsdsAsyncReadbackSmoke"));
+	if (!bSmoke && (bNoFrames || !FParse::Param(FCommandLine::Get(), TEXT("OsdsAsyncPreflight")))) return;
+	UGameViewportClient* Viewport = GetWorld()->GetGameViewport();
+	FSlateRenderer* Renderer = FSlateApplication::IsInitialized() ? FSlateApplication::Get().GetRenderer() : nullptr;
+	const TSharedPtr<SWindow> Window = Viewport ? Viewport->GetWindow() : nullptr;
+	if (!GDynamicRHI || RHIGetInterfaceType() != ERHIInterfaceType::D3D12
+		|| !Renderer || !Window || !Viewport->Viewport || Viewport->Viewport->GetSceneHDREnabled())
+	{
+		UE_LOG(LogOsdsPreflight, Warning, TEXT("OSDS ASYNC READBACK %s reason=needs-d3d12-sdr-game-window"),
+			bSmoke ? TEXT("SMOKE FAIL") : TEXT("CAPTURE FALLBACK"));
+		return;
+	}
+	AsyncCapture = MakeShared<FOsdsPreflightReadback, ESPMode::ThreadSafe>();
+	AsyncCapture->bSmoke = bSmoke;
+	AsyncCapture->Window = Window;
+	AsyncCapture->Handle = Renderer->OnBackBufferReadyToPresent().AddLambda(
+		[Capture = AsyncCapture](SWindow& DrawnWindow, ISlateViewportProvider& Provider)
+		{
+			Capture->OnBackBuffer_RenderThread(DrawnWindow, Provider);
+		});
+}
+
+void AOsdsPreflight::PollReadback()
+{
+	if (!AsyncCapture) return;
+	if (!AsyncCapture->bSmoke)
+	{
+		CollectJpegs(false);
+		while (JpegJobs.Num() < FOsdsPreflightReadback::MaxOutstanding)
+		{
+			FOsdsPreflightReadback::FResult Frame;
+			if (!AsyncCapture->Results.Dequeue(Frame)) break;
+			--AsyncCapture->Outstanding;
+			if (!Frame.Error.IsEmpty())
+			{
+				StopReadback(Frame.Error);
+				return;
+			}
+			StoreFrame(Frame.Request.Extent.X, Frame.Request.Extent.Y, Frame.Pixels,
+				Frame.Request.Sky, Frame.Request.Camera, MoveTemp(Frame.Request.Shot));
+		}
+		return;
+	}
+	if (AsyncCapture->Write.IsValid())
+	{
+		if (AsyncCapture->Write.IsReady()) StopReadback(AsyncCapture->Write.Get());
+		return;
+	}
+	FOsdsPreflightReadback::FResult Result;
+	if (!AsyncCapture->Results.Dequeue(Result)) return;
+	--AsyncCapture->Outstanding;
+	if (!Result.Error.IsEmpty())
+	{
+		StopReadback(Result.Error);
+		return;
+	}
+
+	const FString Out = OutputDir;
+	AsyncCapture->Write = Async(EAsyncExecution::ThreadPool, [Out, Frame = MoveTemp(Result)]() -> FString
+	{
+		const int32 Width = Frame.Request.Extent.X;
+		const int32 Height = Frame.Request.Extent.Y;
+		TArray64<uint8> Png;
+		FImageUtils::PNGCompressImageArray(Width, Height,
+			TArrayView64<const FColor>(Frame.Pixels.GetData(), Frame.Pixels.Num()), Png);
+		if (Png.IsEmpty() || !FFileHelper::SaveArrayToFile(Png, *(Out / TEXT("async-smoke.png"))))
+		{
+			return TEXT("png-write-failed");
+		}
+		const FString Sidecar = FString::Printf(
+			TEXT("{\n  \"game_frame\": %llu, \"render_frame\": %llu, \"drive_seconds\": %.6f,\n")
+			TEXT("  \"width\": %d, \"height\": %d, \"format\": %d, \"present_to_read_ms\": %.2f,\n")
+			TEXT("  \"camera_pitch\": %.4f, \"camera_yaw\": %.4f, \"forward_speed_mps\": %.6f\n}\n"),
+			Frame.Request.Frame, Frame.RenderFrame, Frame.Request.DriveTime, Width, Height, int32(Frame.Format),
+			Frame.CopyToReadyMs, Frame.Request.Camera.Pitch, Frame.Request.Camera.Yaw, Frame.Request.ForwardMps);
+		return FFileHelper::SaveStringToFile(Sidecar, *(Out / TEXT("async-smoke.json")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)
+			? FString() : FString(TEXT("sidecar-write-failed"));
+	});
+}
+
+void AOsdsPreflight::StopReadback(const FString& Failure)
+{
+	if (!AsyncCapture) return;
+	const bool bSmoke = AsyncCapture->bSmoke;
+	const int32 Dropped = AsyncCapture->Dropped;
+	if (FSlateApplication::IsInitialized())
+	{
+		if (FSlateRenderer* Renderer = FSlateApplication::Get().GetRenderer())
+		{
+			Renderer->OnBackBufferReadyToPresent().Remove(AsyncCapture->Handle);
+		}
+	}
+	// Any callback already in progress still owns the shared state. Release the
+	// staging resource after it, on the render thread, without a GPU wait.
+	ENQUEUE_RENDER_COMMAND(OsdsStopReadback)(
+		[Capture = MoveTemp(AsyncCapture)](FRHICommandListImmediate&)
+		{
+			Capture->Stop_RenderThread();
+		});
+	if (!bSmoke)
+	{
+		if (!Failure.IsEmpty()) CaptureFailure = Failure;
+		UE_LOG(LogOsdsPreflight, Display, TEXT("OSDS ASYNC READBACK CAPTURE frames=%d backpressure_skips=%d reason=%s"),
+			FrameIndex, Dropped, Failure.IsEmpty() ? TEXT("ok") : *Failure);
+	}
+	else if (Failure.IsEmpty())
+	{
+		UE_LOG(LogOsdsPreflight, Display, TEXT("OSDS ASYNC READBACK SMOKE PASS (async-smoke.png and async-smoke.json)"));
+	}
+	else
+	{
+		UE_LOG(LogOsdsPreflight, Warning, TEXT("OSDS ASYNC READBACK SMOKE FAIL reason=%s"), *Failure);
+	}
+}
+
 void AOsdsPreflight::Finish()
 {
+	if (AsyncCapture)
+	{
+		Stage = EStage::DrainReadback;
+		StageStarted = FPlatformTime::Seconds();
+		return;
+	}
 	// Every frame on disk before the script makes the video.
-	for (TFuture<void>& Job : JpegJobs) Job.Wait();
-	JpegJobs.Reset();
+	CollectJpegs(true);
 	if (Stage == EStage::Done)
 	{
 		return;
@@ -1636,7 +1966,12 @@ void AOsdsPreflight::Finish()
 	UE_LOG(LogOsdsPreflight, Display, TEXT("PREFLIGHT FRAMES road=%s car=%s mean=%.1fm/s %s"), *RoadName, *CarId, Stats.MeanSpeedMps, *FrameLine);
 
 	FrameTimes.Fill(Stats);
-	const FString Reasons = Judge(Stats);
+	FString Reasons = Judge(Stats);
+	if (!CaptureFailure.IsEmpty())
+	{
+		if (!Reasons.IsEmpty()) Reasons += TEXT(",");
+		Reasons += TEXT("capture-") + CaptureFailure;
+	}
 	const bool bPass = Reasons.IsEmpty();
 	Review.Finish(bPass ? TEXT("PASS") : TEXT("FAIL"), Reasons);
 	UE_LOG(LogOsdsPreflight, Display,

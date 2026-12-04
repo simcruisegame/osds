@@ -93,6 +93,14 @@ struct OSDS_API FOsdsMeshData
 	/** Optional texture coordinates: empty, or one per position. */
 	TArray<FVector2D> UV0;
 	TArray<FVector2D> UV1;
+	/**
+	 * Optional third channel (#159). On a road ribbon's carriageway: x = the across-road coordinate (0 at
+	 * the ribbon's -R edge, 1 at its +R edge, 0.5 on the centreline), y = the half width in metres, so a
+	 * shader has metres from the centreline as (x * 2 - 1) * y. Elsewhere (0.5, 0).
+	 */
+	TArray<FVector2D> UV2;
+	/** UV2.x where a vertex is not on a carriageway: the centreline value (half width 0 says it is not one). */
+	static constexpr double AcrossOffRoad = 0.5;
 
 	bool IsEmpty() const { return Indices.Num() == 0; }
 	int32 NumTriangles() const { return Indices.Num() / 3; }
@@ -202,6 +210,13 @@ struct OSDS_API FOsdsTileBuild
 	TArray<float> TerrainHeights;
 	TArray<float> NaturalHeights;
 
+	// Transitions (ADR 0008): bit i = EOsdsTransition i has a ground vertex in this tile; ground vertices a road's
+	// blend reaches; of those, vertices whose row has a zero width (the realism lint: must be 0).
+	uint32 TransitionsUsed = 0;
+	int32 BlendVertices = 0;
+	int32 BlendZeroWidth = 0;
+	double TransitionMs = 0.0; // the per-vertex Transition pass, for the frame-time report
+
 	// Road ends on this tile's edges (seam contracts for neighbours built later).
 	TArray<FOsdsSeamEnd> SeamEnds;
 
@@ -269,6 +284,22 @@ struct OSDS_API FOsdsTileBuild
 
 	/** Terrain height (m) of the fine grid at tile metres (matches the mesh). */
 	double TerrainHeightAt(const FVector2d& P) const;
+
+	/** Retain the rendered building outline after the mesh has been installed. */
+	void AddBuildingFootprint(TArray<FVector2d>&& RingM, double BottomM, double TopM);
+	/** Does a vertical plant volume touch a building? XY is in tile metres, Z is absolute metres. */
+	bool IntersectsBuilding(const FVector2d& SiteM, double RadiusM, double BaseM, double TopM) const;
+
+private:
+	struct FBuildingFootprint
+	{
+		TArray<FVector2d> RingM;
+		FBox2d BoundsM;
+		double BottomM;
+		double TopM;
+	};
+	TArray<FBuildingFootprint> BuildingFootprints;
+	TMultiMap<FIntPoint, int32> BuildingCells;
 };
 
 namespace OsdsTileBuilder

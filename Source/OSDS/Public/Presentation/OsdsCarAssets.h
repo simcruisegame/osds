@@ -90,6 +90,8 @@ namespace OsdsCarAssets
 	 * Get then only builds the meshes on the game thread. Game thread only.
 	 */
 	OSDS_API void PrepareAsync(const FString& CarId);
+	/** Wait for unused preparations and release their futures before engine shutdown. Game thread only. */
+	OSDS_API void DrainPreparations();
 
 	/**
 	 * Whether Get would not wait on the worker thread: the car is built, or its CPU work is done.

@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Async/Future.h"
 
 class AOsdsPlayerController;
 
@@ -41,15 +42,22 @@ public:
 	/** Something worth a picture happened; at most one event shot a second. */
 	void Event(const FString& Name, float DriveSeconds);
 
-	/** A shot is due: the next screenshot is also saved full size. */
-	bool WantsShot() const { return bOn && !PendingName.IsEmpty() && !bPrepared; }
+	struct FShot
+	{
+		FString Name;
+		FString Sidecar;
+	};
+
 	/** At the screenshot request: the car's state and the close-up boxes for this frame. */
-	void PrepareShot(AOsdsPlayerController& Player, float DriveSeconds);
+	FShot PrepareShot(AOsdsPlayerController& Player, float DriveSeconds);
 	/** The screenshot's pixels: saves the PNG and its sidecar when a shot was prepared. */
-	void OnFrame(int32 Width, int32 Height, const TArray<FColor>& Pixels);
+	void OnFrame(FShot Shot, int32 Width, int32 Height, const TArray<FColor>& Pixels);
 
 	/** review.json: steering, gauges, events and shots. */
 	void Finish(const FString& Verdict, const FString& Reasons);
+
+	/** Stop input guarding and finish pending writes, including when a drive is interrupted. */
+	void EndCapture();
 
 	/**
 	 * The graphics the engine really has now, as one "REVIEW SETTINGS" log line and JSON: preset,
@@ -85,8 +93,6 @@ private:
 	float LastEventS = -10.f;
 	int32 ShotIndex = 0;
 	FString PendingName;
-	bool bPrepared = false;
-	FString PendingSidecar;
 	FString LastPlaceCard;
 	float PlaceClock = 0.f;
 	/** The stick the driver (the robot) gives now, -1..1. */
@@ -113,5 +119,8 @@ private:
 	double LastSpeedMps = 0.0;
 
 	TArray<FString> Events;
+	static constexpr int32 MaxPendingShots = 4;
+	TArray<TSharedFuture<FString>> ShotJobs;
+	void CollectShots(bool bWait);
 	TArray<FString> Shots;
 };

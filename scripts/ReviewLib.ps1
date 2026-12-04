@@ -126,6 +126,10 @@ function Get-ReviewTimingReasons($Receipt) {
     $Reasons | Where-Object { $_ -ne 'few-frames-0' }
     $Frames = 0
     if (![int]::TryParse([string]$Receipt.frames, [ref]$Frames) -or $Frames -ne 0) { 'unexpected-frame-capture' }
+    Get-ReviewFrameTimingReasons $Receipt
+}
+
+function Get-ReviewFrameTimingReasons($Receipt) {
     $TimedFrames = 0
     # The minimum sample size matches OsdsPreflightRules::MinTimedFrames.
     if (![int]::TryParse([string]$Receipt.timed_frames, [ref]$TimedFrames) -or $TimedFrames -lt 100) { 'insufficient-timed-frames' }
@@ -308,5 +312,6 @@ function Get-TestResolution {
     $Native = @(Get-NativeResolution)
     if ($Size -eq 'native') { return $Native }
     if ($Size -notmatch '^(\d{3,5})x(\d{3,5})$') { throw "Resolution '$Size' is not 'native' or WxH (for example 1920x1080)." }
-    return @("-ResX=$($Matches[1])", "-ResY=$($Matches[2])", $Native[2], "-OsdsWindowRes=$($Matches[1])x$($Matches[2])")
+    # Unreal otherwise substitutes a smaller viewport when the requested size exceeds the display.
+    return @("-ResX=$($Matches[1])", "-ResY=$($Matches[2])", $Native[2], "-OsdsWindowRes=$($Matches[1])x$($Matches[2])", '-ForceRes')
 }

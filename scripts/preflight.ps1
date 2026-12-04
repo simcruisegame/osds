@@ -26,7 +26,8 @@
     and, on request only, ten places across the US for the world-detail checks: mojave,
     colorado-pass, kansas-plains, maine-forest, oregon-coast, atlanta-suburb, iowa-town,
     chicago, minnesota-north, south-texas (the car starts on the nearest road).
-  Cars: nb2001_lowered (Miata), mustang65 (Mustang), meridian_z (Corvette).
+  The default cars are the four 3.0 Drivable cars: nb2001_lowered (Miata), meridian_z (Corvette),
+  mini15s (Mini), and porsche992 (Porsche 911).
   The roads other than Ocean Drive need the map helper (tools\atlas.exe) and the network.
 
 .EXAMPLE
@@ -37,7 +38,7 @@ param(
     # Show the game's window (default: off screen, -RenderOffScreen, nothing on the desktop).
     [switch]$ShowWindow,
     [string[]]$Roads = @('ocean-drive', 'dragon', 'nebraska', 'big-sur'),
-    [string[]]$Cars = @('nb2001_lowered', 'mustang65', 'meridian_z'),
+    [string[]]$Cars = @('nb2001_lowered', 'meridian_z', 'mini15s', 'porsche992'),
     [int]$Seconds = 60,
     [string]$Utc = '2026-11-12T17:00:00Z',
     [string]$EngineDir = $(if ($env:UE_ROOT) { $env:UE_ROOT } else { 'C:\Program Files\Epic Games\UE_5.8' }),
@@ -191,6 +192,7 @@ New-Item -ItemType Directory -Force $RunDir | Out-Null
 Write-Host "Pre-flight of $Commit -> $RunDir"
 
 $Rows = @()
+$WindowArgs = if ($ShowWindow -and $Resolution -ne 'native') { @('-Windowed') } else { @(Get-TestWindowArgs $ShowWindow) }
 foreach ($Road in $Roads) {
     if (-not $Defs.ContainsKey($Road)) { Write-Host "Unknown road $Road"; $Rows += [pscustomobject]@{ Road = $Road; Car = '-'; Result = 'FAIL'; Reasons = 'unknown road' }; continue }
     foreach ($Car in $Cars) {
@@ -200,7 +202,8 @@ foreach ($Road in $Roads) {
         $Log = Join-Path $Out 'game.log'
         $Args = @("`"$Project`"", '-game', '-OsdsWorld', '-OsdsNoLive', '-OsdsNoNeural', "-OsdsGraphics=$Graphics", "-OsdsUtc=$(if (-not $UtcGiven -and $PlaceUtc.ContainsKey($Road)) { $PlaceUtc[$Road] } else { $Utc })",
             "-OsdsCar=$Car", '-OsdsViewCheck', '-OsdsPreflight', '-OsdsReview', "-OsdsPreflightRoad=$Road", "-OsdsPreflightSeconds=$Seconds",
-            "`"-OsdsPreflightOut=$Out`"", '-NoLiveCoding', '-nosplash', '-unattended', '-log', "`"-abslog=$Log`"") + @(Get-TestWindowArgs $ShowWindow) + @(Get-TestResolution $Resolution) + $Defs[$Road] + @(if ($Keen) { '-OsdsPreflightKeen' }) + @(if ($ForceSpin) { '-OsdsPreflightForceSpin' })
+            "`"-OsdsPreflightOut=$Out`"", '-NoLiveCoding', '-nosplash', '-unattended', '-log', "`"-abslog=$Log`"") + @($WindowArgs) + @(Get-TestResolution $Resolution) + $Defs[$Road] + @(if ($Keen) { '-OsdsPreflightKeen' }) + @(if ($ForceSpin) { '-OsdsPreflightForceSpin' })
+        if ($ShowWindow) { $Args += '-OsdsAsyncPreflight' }
         if ($ExtraArgs) { $Args += $ExtraArgs }
         if (-not (Enter-EditorLock -GpuTest -TimeoutMinutes $LockTimeoutMinutes -Why "pre-flight $Name on $Root")) { exit 1 }
         $TimedOut = $false
@@ -226,10 +229,12 @@ foreach ($Road in $Roads) {
         $Reasons = @()
         if ($TimedOut) { $Reasons += "timed out after $TimeoutMinutes min" }
         if (-not $Line) { $Reasons += 'no PREFLIGHT line' }
-        elseif ($Line.Matches[0].Groups[1].Value -ne 'PASS' -and $Stats) { $Reasons += $Stats.reasons }
+        elseif ($Line.Matches[0].Groups[1].Value -ne 'PASS') {
+            $Reasons += $(if ($Stats.reasons -and $Stats.reasons -ne 'ok') { $Stats.reasons } else { 'preflight-failed-without-reason' })
+        }
         if ($Engine.Count) { $Reasons += "$($Engine.Count) engine errors" }
-        # Every run records per-frame times (issue #69); a run that timed no frames cannot say it was smooth.
-        if ($Stats -and [int]$Stats.timed_frames -le 0) { $Reasons += 'no frame times recorded (timed_frames 0)' }
+        if ($Stats) { $Reasons += @(Get-ReviewFrameTimingReasons $Stats) }
+        else { $Reasons += 'no pre-flight receipt' }
         if ($Evidence.Crashed) { $Reasons += 'crash (see crash\)' }
         $Result = if ($Reasons.Count) { 'FAIL' } else { 'PASS' }
 
@@ -266,6 +271,7 @@ foreach ($Road in $Roads) {
 $Failed = @($Rows | Where-Object { $_.Result -ne 'PASS' })
 $Verdict = if ($Failed.Count) { 'FAIL' } else { 'PASS' }
 $Md = @("# Pre-flight $Stamp", '', "Commit ``$Commit``, $($Rows.Count) runs of $Seconds s, time $Utc (test places: their own solar noon), seed $Seed. Result: **$Verdict** ($($Rows.Count - $Failed.Count) passed, $($Failed.Count) failed).", '',
+    "Graphics $Graphics at $Resolution.", '',
     '| Road | Car | Result | View | Distance (m) | Mean speed (m/s) | Off road (s) | Rear slip (deg) / backwards (s) | Past the edge (m / s) | Frame p95 (ms) / hitches | White sky (%) | Tile pop-in | Car pop-in | Flashes | Road steps (max cm) | Gaps | Edge lip mean / p95 / max (cm) | Edge jag rms / max (cm), reversals per 10 m (mesh edge offset cm) | Jolts (at borders) | Stuck traffic | Video | Sheet | Review | Reasons |',
     '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|')
 foreach ($R in $Rows) {

@@ -7,7 +7,7 @@ import os from 'node:os';import fs from 'node:fs';import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {roadWidth,roadWidths,referenceWidths,LANE_M} from '../helper/road-widths.mjs';
 import {laneRoadSignature} from '../helper/road-layout.mjs';
-import {crossesBox} from '../helper/road-grade.mjs';
+import {crossesBox,racewayDeckLift} from '../helper/road-grade.mjs';
 import {elevationGate,ELEVATION_TRIES,RETRY_WINDOW_MS} from '../helper/usgs-ground.mjs';
 import {trimSourceCache} from '../helper/cache-eviction.mjs';
 
@@ -57,6 +57,14 @@ try{
  assert.equal(crossesBox([[-100,-100],[200,200]],0,0,100,100),true);
  assert.equal(crossesBox([[-100,150],[200,150]],0,0,100,100),false);
  assert.equal(crossesBox([[50,50]],0,0,100,100),true);
+
+ // A mapped bridge must clear the racing surface beneath it even when the DEM
+ // puts the bridge approaches at nearly the same height as the track.
+ const bridge=[[-20,0],[20,0]], track={points:[[0,-15],[0,15]],heightAt:()=>288.6};
+ assert.ok(Math.abs(racewayDeckLift(bridge,[289.2,289.4],[track])-4.8)<1e-8);
+ assert.equal(racewayDeckLift(bridge,[295.0,295.2],[track]),0);
+ assert.equal(racewayDeckLift(bridge,[289.2,289.4],[{...track,points:[[21,-15],[21,15]]}]),0);
+ assert.equal(racewayDeckLift(bridge,[289.2,289.4],[{...track,points:[[-20,-15],[-20,15]]}]),0);
 
  // A transient elevation failure rejects the tile ELEVATION_TRIES times, then
  // builds it on Terrarium; a success clears the record; lasting failures (null) pass.

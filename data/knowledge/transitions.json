@@ -1,0 +1,710 @@
+{
+ "version": 1,
+ "about": "Transitions (ADR 0008): where two materials meet, a rule with a width, a shape and spill, by setting. Every number is {value, source}: a tag in sources, or (estimate). The ground's shape and the material blend come from the same row. Format and use: docs/transitions.md.",
+ "sources": {
+  "ct-hdm": {
+   "title": "Caltrans Highway Design Manual, ch. 300 (302 shoulders, 303 curbs and gutters, 304 slopes)",
+   "url": "https://dot.ca.gov/programs/design/manual-highway-design-manual-hdm"
+  },
+  "tx-rdm": {
+   "title": "TxDOT Roadway Design Manual (4.10 roadside: curbs, foreslopes, safety edge)",
+   "url": "https://www.txdot.gov/manuals/des/rdw.html"
+  },
+  "ia-dm": {
+   "title": "Iowa DOT Design Manual 3G (ditches), 8A (recoverable slopes)",
+   "url": "https://iowadot.gov/design/design-manual"
+  },
+  "fhwa-safeedge": {
+   "title": "FHWA Safety Edge (pavement-edge drop-off, 30-degree wedge)",
+   "url": "https://highways.dot.gov/safety/proven-safety-countermeasures/safetyedge"
+  },
+  "fhwa-gravel": {
+   "title": "FHWA gravel roads construction and maintenance guide",
+   "url": "https://highways.dot.gov/media/21161"
+  },
+  "fdot-fdm": {
+   "title": "FDOT Design Manual 210 (curbs), 214 (driveways)",
+   "url": "https://www.fdot.gov/roadway/fdm"
+  },
+  "road-engineering": {
+   "title": "docs/research/road-engineering.md sections 1.2, 3.2-3.12, 7.8 and templates T1, T9 (generator defaults derived from the manuals above)",
+   "url": ""
+  }
+ },
+ "transitions": {
+  "city_kerb_gutter": {
+   "name": "City kerb and gutter",
+   "applies_to": "EOsdsRoadEdge::Kerb: town streets with a mapped sidewalk",
+   "about": "Asphalt ends on a concrete gutter pan, then a 6 in vertical kerb and the sidewalk at kerb-top height; the ground stays behind the sidewalk.",
+   "road_material": "surface:asphalt_aged",
+   "ground_materials": [
+    "surface:concrete_slabs",
+    "surface:concrete_sidewalk"
+   ],
+   "ground": {
+    "edge_width_m": {
+     "value": 0.45,
+     "source": "[ct-hdm 303.2] gutter pan 0.45-0.61 m (road-engineering 3.6)"
+    },
+    "edge_drop_m": {
+     "value": 0.035,
+     "source": "[ct-hdm 303.2] pan slopes toward the kerb 6-8% over its width"
+    },
+    "kerb_reveal_m": {
+     "value": 0.15,
+     "source": "[ct-hdm 303.2] vertical kerb 4-8 in, 6 in typical"
+    },
+    "foreslope_run": {
+     "value": 0.0,
+     "source": "none: the sidewalk holds the grade (road-engineering 1.2)"
+    },
+    "ditch_depth_m": {
+     "value": 0.0,
+     "source": "none: a closed section drains in the gutter (road-engineering 1.2)"
+    },
+    "ditch_bottom_m": {
+     "value": 0.0,
+     "source": "none: a closed section"
+    },
+    "backslope_run": {
+     "value": 0.0,
+     "source": "none: a closed section"
+    },
+    "fill_slope_run": {
+     "value": 2.0,
+     "source": "[tx-rdm 4.10.13] 2:1 only where the lot falls away behind the sidewalk"
+    },
+    "reach_m": {
+     "value": 0.0,
+     "source": "none: the ground behind the sidewalk is not conditioned"
+    }
+   },
+   "blend": {
+    "width_m": {
+     "value": 0.35,
+     "source": "(estimate)"
+    },
+    "raggedness_m": {
+     "value": 0.1,
+     "source": "(estimate)"
+    },
+    "fade_m": {
+     "value": 0.25,
+     "source": "(estimate)"
+    },
+    "spill": [
+     {
+      "material": "surface:soil_bare",
+      "weight": {
+       "value": 0.7,
+       "source": "(estimate)"
+      },
+      "reach_m": {
+       "value": 0.3,
+       "source": "(estimate) grit and dust gathering in the gutter"
+      }
+     },
+     {
+      "material": "surface:turf_st_augustine",
+      "weight": {
+       "value": 0.3,
+       "source": "(estimate)"
+      },
+      "reach_m": {
+       "value": 0.15,
+       "source": "(estimate) grass creeping over the kerb top"
+      }
+     }
+    ]
+   }
+  },
+  "suburban_edge": {
+   "name": "Suburban no-kerb edge",
+   "applies_to": "EOsdsRoadEdge::Town: a street edge with no kerb",
+   "about": "Asphalt ends at a rounded edge on a short mown verge that falls away gently; lawn comes up to the pavement.",
+   "road_material": "surface:asphalt_aged",
+   "ground_materials": [
+    "surface:turf_st_augustine",
+    "surface:turf_bermuda",
+    "surface:turf_cool_season"
+   ],
+   "ground": {
+    "edge_width_m": {
+     "value": 0.5,
+     "source": "[road-engineering 3.2] 0.3-0.6 m of pavement or verge beyond the line"
+    },
+    "edge_drop_m": {
+     "value": 0.03,
+     "source": "[fhwa-safeedge] keep a pavement-edge drop at 2 in (0.05 m) or less"
+    },
+    "kerb_reveal_m": {
+     "value": 0.0,
+     "source": "no kerb"
+    },
+    "foreslope_run": {
+     "value": 6.0,
+     "source": "[tx-rdm 4.10.13] 6:1 or flatter is ideal"
+    },
+    "ditch_depth_m": {
+     "value": 0.0,
+     "source": "(estimate) no ditch: a lawn edge"
+    },
+    "ditch_bottom_m": {
+     "value": 0.0,
+     "source": "(estimate) no ditch"
+    },
+    "backslope_run": {
+     "value": 4.0,
+     "source": "[tx-rdm 4.10.13] back slope 4:1 or flatter"
+    },
+    "fill_slope_run": {
+     "value": 3.0,
+     "source": "[ia-dm 8A-2] 3:1 is the steepest traversable"
+    },
+    "reach_m": {
+     "value": 8.0,
+     "source": "(estimate)"
+    }
+   },
+   "blend": {
+    "width_m": {
+     "value": 0.7,
+     "source": "(estimate)"
+    },
+    "raggedness_m": {
+     "value": 0.25,
+     "source": "(estimate)"
+    },
+    "fade_m": {
+     "value": 0.5,
+     "source": "(estimate)"
+    },
+    "spill": [
+     {
+      "material": "surface:turf_st_augustine",
+      "weight": {
+       "value": 0.6,
+       "source": "(estimate)"
+      },
+      "reach_m": {
+       "value": 0.4,
+       "source": "(estimate)"
+      }
+     },
+     {
+      "material": "surface:soil_bare",
+      "weight": {
+       "value": 0.3,
+       "source": "(estimate)"
+      },
+      "reach_m": {
+       "value": 0.2,
+       "source": "(estimate) bare strip where the lawn is worn"
+      }
+     },
+     {
+      "material": "surface:gravel",
+      "weight": {
+       "value": 0.1,
+       "source": "(estimate)"
+      },
+      "reach_m": {
+       "value": 0.15,
+       "source": "(estimate) loose stone at the edge"
+      }
+     }
+    ]
+   }
+  },
+  "rural_shoulder_ditch": {
+   "name": "Rural paved road, gravel shoulder and ditch",
+   "applies_to": "EOsdsRoadEdge::Rural on paved primary, secondary, tertiary and unclassified roads",
+   "about": "Asphalt, a gravel or turf shoulder to a rounded hinge, a 1:4 foreslope into a flat-bottom ditch, then a backslope up to the natural ground (or a fill slope where it falls away).",
+   "road_material": "surface:asphalt_aged",
+   "ground_materials": [
+    "surface:gravel",
+    "surface:soil_bare",
+    "surface:grass_prairie",
+    "surface:turf_cool_season"
+   ],
+   "ground": {
+    "edge_width_m": {
+     "value": 1.2,
+     "source": "[road-engineering 3.2, T1] 0.6-1.8 m of gravel or turf to the hinge"
+    },
+    "edge_drop_m": {
+     "value": 0.05,
+     "source": "[fhwa-safeedge] drop-off 2 in (0.05 m) or less"
+    },
+    "kerb_reveal_m": {
+     "value": 0.0,
+     "source": "no kerb"
+    },
+    "foreslope_run": {
+     "value": 4.0,
+     "source": "[tx-rdm 4.10.13] 4:1 acceptable; recoverable [ia-dm 8A-2]"
+    },
+    "ditch_depth_m": {
+     "value": 0.6,
+     "source": "[road-engineering 3.11] default 0.6-1.5 m below the shoulder edge; the shallow end for minor roads"
+    },
+    "ditch_bottom_m": {
+     "value": 0.6,
+     "source": "[road-engineering 3.11] flat bottom 0.6 m on local roads"
+    },
+    "backslope_run": {
+     "value": 3.0,
+     "source": "[road-engineering 3.10] backslope 1:3 in cut"
+    },
+    "fill_slope_run": {
+     "value": 2.0,
+     "source": "[tx-rdm 4.10.13] 2:1 steepest fill slope"
+    },
+    "reach_m": {
+     "value": 20.0,
+     "source": "[road-engineering 3.10] catch point 18 ft (5.5 m) or more from the shoulder, then the grade returns to the ground"
+    }
+   },
+   "blend": {
+    "width_m": {
+     "value": 1.6,
+     "source": "(estimate)"
+    },
+    "raggedness_m": {
+     "value": 0.45,
+     "source": "(estimate)"
+    },
+    "fade_m": {
+     "value": 1.2,
+     "source": "(estimate)"
+    },
+    "spill": [
+     {
+      "material": "surface:gravel",
+      "weight": {
+       "value": 0.55,
+       "source": "(estimate)"
+      },
+      "reach_m": {
+       "value": 0.9,
+       "source": "[road-engineering 7.8] loose edge gravel; reach (estimate)"
+      }
+     },
+     {
+      "material": "surface:soil_bare",
+      "weight": {
+       "value": 0.25,
+       "source": "(estimate)"
+      },
+      "reach_m": {
+       "value": 1.2,
+       "source": "(estimate)"
+      }
+     },
+     {
+      "material": "surface:grass_prairie",
+      "weight": {
+       "value": 0.2,
+       "source": "(estimate)"
+      },
+      "reach_m": {
+       "value": 2.5,
+       "source": "(estimate) grass takes over past the gravel"
+      }
+     }
+    ]
+   }
+  },
+  "highway_shoulder": {
+   "name": "Highway paved shoulder with rumble strip",
+   "applies_to": "EOsdsRoadEdge::Rural on motorway and trunk",
+   "about": "A paved 3 m shoulder with a rumble strip, a rounded hinge, a 1:6 foreslope and a deep flat ditch; the verge is mown turf.",
+   "road_material": "surface:asphalt_mid",
+   "ground_materials": [
+    "surface:turf_cool_season",
+    "surface:grass_prairie",
+    "surface:soil_bare"
+   ],
+   "ground": {
+    "edge_width_m": {
+     "value": 1.2,
+     "source": "(estimate) held at the rural width: the geometry's shoulder is one width for every rural road (OsdsRoadSection::RuralShoulderM); [ct-hdm 302.1] gives 3.05 m (10 ft) on freeways, a #130 follow-up"
+    },
+    "edge_drop_m": {
+     "value": 0.025,
+     "source": "[fhwa-safeedge] 1 in: a new shoulder is flush"
+    },
+    "kerb_reveal_m": {
+     "value": 0.0,
+     "source": "no kerb"
+    },
+    "foreslope_run": {
+     "value": 6.0,
+     "source": "[ct-hdm 304.1] 6:1 suggested for high speed"
+    },
+    "ditch_depth_m": {
+     "value": 1.2,
+     "source": "[road-engineering 3.11] trunk 1.5 m, within 0.6-1.5 m"
+    },
+    "ditch_bottom_m": {
+     "value": 1.2,
+     "source": "[road-engineering 3.11] flat bottom 1.2 m"
+    },
+    "backslope_run": {
+     "value": 4.0,
+     "source": "[tx-rdm 4.10.13] back slope 4:1 or flatter typical"
+    },
+    "fill_slope_run": {
+     "value": 4.0,
+     "source": "[ct-hdm 304.1] fill slope 4:1 or flatter for new work"
+    },
+    "reach_m": {
+     "value": 20.0,
+     "source": "[road-engineering 3.10] catch point 18 ft or more"
+    }
+   },
+   "blend": {
+    "width_m": {
+     "value": 0.9,
+     "source": "(estimate)"
+    },
+    "raggedness_m": {
+     "value": 0.2,
+     "source": "(estimate)"
+    },
+    "fade_m": {
+     "value": 1.5,
+     "source": "(estimate)"
+    },
+    "spill": [
+     {
+      "material": "surface:gravel",
+      "weight": {
+       "value": 0.2,
+       "source": "(estimate)"
+      },
+      "reach_m": {
+       "value": 0.3,
+       "source": "(estimate)"
+      }
+     },
+     {
+      "material": "surface:soil_bare",
+      "weight": {
+       "value": 0.3,
+       "source": "(estimate)"
+      },
+      "reach_m": {
+       "value": 0.6,
+       "source": "(estimate)"
+      }
+     },
+     {
+      "material": "surface:turf_cool_season",
+      "weight": {
+       "value": 0.5,
+       "source": "(estimate)"
+      },
+      "reach_m": {
+       "value": 1.5,
+       "source": "(estimate)"
+      }
+     }
+    ]
+   }
+  },
+  "gravel_road": {
+   "name": "Gravel or dirt road",
+   "applies_to": "unpaved ribbons (highway=track, or surface=gravel|dirt|unpaved)",
+   "about": "No kerb and no drop: the road runs flush into a verge that is cut or filled to it; a V-ditch only where the ground slopes down to it.",
+   "road_material": "surface:gravel",
+   "ground_materials": [
+    "surface:soil_bare",
+    "surface:grass_prairie"
+   ],
+   "ground": {
+    "edge_width_m": {
+     "value": 0.3,
+     "source": "[fhwa-gravel] flush shoulder, no berm (road-engineering T9)"
+    },
+    "edge_drop_m": {
+     "value": 0.0,
+     "source": "[fhwa-gravel] no drop-off, no high shoulder"
+    },
+    "kerb_reveal_m": {
+     "value": 0.0,
+     "source": "no kerb"
+    },
+    "foreslope_run": {
+     "value": 3.0,
+     "source": "[fhwa-gravel] 1:3 (road-engineering T9)"
+    },
+    "ditch_depth_m": {
+     "value": 0.6,
+     "source": "[fhwa-gravel] V-ditch 0.6-0.9 m deep (T9)"
+    },
+    "ditch_bottom_m": {
+     "value": 0.0,
+     "source": "[fhwa-gravel] a V-ditch has no flat bottom"
+    },
+    "backslope_run": {
+     "value": 2.0,
+     "source": "[fhwa-gravel] 1:2-1:3 (T9)"
+    },
+    "fill_slope_run": {
+     "value": 2.0,
+     "source": "[tx-rdm 4.10.13] 2:1"
+    },
+    "reach_m": {
+     "value": 12.0,
+     "source": "(estimate)"
+    }
+   },
+   "blend": {
+    "width_m": {
+     "value": 1.2,
+     "source": "(estimate)"
+    },
+    "raggedness_m": {
+     "value": 0.6,
+     "source": "(estimate)"
+    },
+    "fade_m": {
+     "value": 1.0,
+     "source": "(estimate)"
+    },
+    "spill": [
+     {
+      "material": "surface:gravel",
+      "weight": {
+       "value": 0.4,
+       "source": "(estimate)"
+      },
+      "reach_m": {
+       "value": 0.8,
+       "source": "[fhwa-gravel] loose windrow on the edges; reach (estimate)"
+      }
+     },
+     {
+      "material": "surface:soil_bare",
+      "weight": {
+       "value": 0.4,
+       "source": "(estimate)"
+      },
+      "reach_m": {
+       "value": 1.0,
+       "source": "(estimate)"
+      }
+     },
+     {
+      "material": "surface:grass_prairie",
+      "weight": {
+       "value": 0.2,
+       "source": "(estimate)"
+      },
+      "reach_m": {
+       "value": 2.0,
+       "source": "(estimate)"
+      }
+     }
+    ]
+   }
+  },
+  "driveway": {
+   "name": "Driveway and kerb cut",
+   "applies_to": "service roads and driveways meeting a street or a yard",
+   "about": "The kerb ramps down to the apron over 0.9 m; on an open section the drive meets the verge flush with a short flare.",
+   "road_material": "surface:asphalt_aged",
+   "ground_materials": [
+    "surface:concrete_slabs",
+    "surface:gravel",
+    "surface:turf_st_augustine"
+   ],
+   "ground": {
+    "edge_width_m": {
+     "value": 0.9,
+     "source": "[fdot-fdm 214] dropped curb ramped over 0.9 m (3 ft) (road-engineering 3.5)"
+    },
+    "edge_drop_m": {
+     "value": 0.02,
+     "source": "[fdot-fdm] dropped curb 0-0.03 m (road-engineering 3.5)"
+    },
+    "kerb_reveal_m": {
+     "value": 0.02,
+     "source": "[fdot-fdm] dropped curb 0-0.03 m"
+    },
+    "foreslope_run": {
+     "value": 4.0,
+     "source": "[tx-rdm] driveway pipes up to 24 in get a 4:1 sloped end below 45 mph (road-engineering 6.9)"
+    },
+    "ditch_depth_m": {
+     "value": 0.0,
+     "source": "(estimate)"
+    },
+    "ditch_bottom_m": {
+     "value": 0.0,
+     "source": "(estimate)"
+    },
+    "backslope_run": {
+     "value": 4.0,
+     "source": "(estimate)"
+    },
+    "fill_slope_run": {
+     "value": 3.0,
+     "source": "(estimate)"
+    },
+    "reach_m": {
+     "value": 4.0,
+     "source": "(estimate)"
+    }
+   },
+   "blend": {
+    "width_m": {
+     "value": 0.8,
+     "source": "(estimate)"
+    },
+    "raggedness_m": {
+     "value": 0.35,
+     "source": "(estimate)"
+    },
+    "fade_m": {
+     "value": 0.5,
+     "source": "(estimate)"
+    },
+    "spill": [
+     {
+      "material": "surface:gravel",
+      "weight": {
+       "value": 0.4,
+       "source": "(estimate)"
+      },
+      "reach_m": {
+       "value": 0.5,
+       "source": "(estimate)"
+      }
+     },
+     {
+      "material": "surface:soil_bare",
+      "weight": {
+       "value": 0.3,
+       "source": "(estimate)"
+      },
+      "reach_m": {
+       "value": 0.4,
+       "source": "(estimate)"
+      }
+     },
+     {
+      "material": "surface:turf_st_augustine",
+      "weight": {
+       "value": 0.3,
+       "source": "(estimate)"
+      },
+      "reach_m": {
+       "value": 0.6,
+       "source": "(estimate)"
+      }
+     }
+    ]
+   }
+  },
+  "wall_base": {
+   "name": "Wall base",
+   "applies_to": "where a building wall or a retaining wall meets the ground",
+   "about": "A narrow apron of splash-darkened ground at the foot: bare soil and dust, then the lawn. For the building shader; the tile build does not read this row yet.",
+   "road_material": "surface:concrete_painted",
+   "ground_materials": [
+    "surface:soil_bare",
+    "surface:turf_st_augustine",
+    "surface:gravel"
+   ],
+   "ground": {
+    "edge_width_m": {
+     "value": 0.3,
+     "source": "(estimate) splash apron"
+    },
+    "edge_drop_m": {
+     "value": 0.0,
+     "source": "ground meets the wall at grade"
+    },
+    "kerb_reveal_m": {
+     "value": 0.0,
+     "source": "none"
+    },
+    "foreslope_run": {
+     "value": 4.0,
+     "source": "(estimate)"
+    },
+    "ditch_depth_m": {
+     "value": 0.0,
+     "source": "none"
+    },
+    "ditch_bottom_m": {
+     "value": 0.0,
+     "source": "none"
+    },
+    "backslope_run": {
+     "value": 4.0,
+     "source": "(estimate)"
+    },
+    "fill_slope_run": {
+     "value": 3.0,
+     "source": "(estimate)"
+    },
+    "reach_m": {
+     "value": 1.0,
+     "source": "(estimate)"
+    }
+   },
+   "blend": {
+    "width_m": {
+     "value": 0.5,
+     "source": "(estimate)"
+    },
+    "raggedness_m": {
+     "value": 0.2,
+     "source": "(estimate)"
+    },
+    "fade_m": {
+     "value": 0.4,
+     "source": "(estimate)"
+    },
+    "spill": [
+     {
+      "material": "surface:soil_bare",
+      "weight": {
+       "value": 0.5,
+       "source": "(estimate)"
+      },
+      "reach_m": {
+       "value": 0.3,
+       "source": "(estimate)"
+      }
+     },
+     {
+      "material": "surface:gravel",
+      "weight": {
+       "value": 0.3,
+       "source": "(estimate)"
+      },
+      "reach_m": {
+       "value": 0.4,
+       "source": "(estimate) drip-line gravel"
+      }
+     },
+     {
+      "material": "surface:turf_st_augustine",
+      "weight": {
+       "value": 0.2,
+       "source": "(estimate)"
+      },
+      "reach_m": {
+       "value": 0.5,
+       "source": "(estimate)"
+      }
+     }
+    ]
+   }
+  }
+ }
+}

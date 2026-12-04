@@ -101,6 +101,9 @@ struct FOsdsScreenSpec
 	double TachPaintedEndDeg = -90.0;
 	/** The speed digits' box: x0, y0, x1, y1. */
 	FVector4 SpeedBox = FVector4(0.0, 0.0, 0.0, 0.0);
+	/** An untextured display with speed and unit only. The default retains the authored cluster. */
+	bool bSpeedOnly = false;
+	FVector4 SpeedUnitBox = FVector4(0.0, 0.0, 0.0, 0.0);
 	/** Nits of the screen's own light. */
 	double Backlight = 120.0;
 };
