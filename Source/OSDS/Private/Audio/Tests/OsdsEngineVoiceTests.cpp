@@ -8,6 +8,7 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "Audio/OsdsEngineVoice.h"
+#include "Audio/OsdsEngineSoundComponent.h"
 #include "Presentation/OsdsPresentationProfile.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -269,6 +270,34 @@ bool FOsdsV6Test::RunTest(const FString& Parameters)
  * has a reference recording (data/sound/reference/<car>.json, from cut_loops.py analyze),
  * its order levels against the recording's.
  */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsEngineInputGlideTest, "OSDS.Audio.InputGlide", OsdsVoiceTests::Flags)
+bool FOsdsEngineInputGlideTest::RunTest(const FString& Parameters)
+{
+	// The game sets the engine's speed once a frame; the sound glides between frames, one frame late.
+	FOsdsEngineInputGlide G;
+	FIn In = OnLoad(1000.0, true);
+	G.Push(In, 0.0);
+	TestEqual(TEXT("the first state plays as it is"), G.At(0.01).Rpm, 1000.0, 1e-9);
+	In.Rpm = 2000.0;
+	G.Push(In, 0.05);
+	TestEqual(TEXT("a new frame starts from where the sound was"), G.At(0.05).Rpm, 1000.0, 1e-6);
+	TestEqual(TEXT("halfway through the frame's time, halfway there"), G.At(0.075).Rpm, 1500.0, 1e-6);
+	TestEqual(TEXT("there after one frame's time"), G.At(0.10).Rpm, 2000.0, 1e-6);
+	TestEqual(TEXT("and holds"), G.At(0.5).Rpm, 2000.0, 1e-6);
+	// A frame that comes early starts from the glide's current value (no jump back).
+	G.Push(In, 0.12);
+	In.Rpm = 3000.0;
+	G.Push(In, 0.13);
+	TestEqual(TEXT("an early frame starts where the sound is"), G.At(0.13).Rpm, 2000.0, 1e-6);
+	TestEqual(TEXT("and glides over the 15 ms floor"), G.At(0.145).Rpm, 3000.0, 1e-6);
+	// Everything else is the newest state at once (load, pedal, the camera).
+	In.Rpm = 3000.0; In.Pedal = 0.0; In.bCabin = false;
+	G.Push(In, 0.2);
+	TestEqual(TEXT("the pedal is the newest"), G.At(0.2).Pedal, 0.0, 1e-9);
+	TestFalse(TEXT("the camera is the newest"), G.At(0.2).bCabin);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsCarVoicesTest, "OSDS.Audio.CarVoices", OsdsVoiceTests::Flags)
 bool FOsdsCarVoicesTest::RunTest(const FString& Parameters)
 {

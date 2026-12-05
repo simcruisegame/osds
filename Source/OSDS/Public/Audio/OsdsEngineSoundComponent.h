@@ -17,6 +17,26 @@
  * 44.1 kHz for recordings and the motor). Not spatialised: the pickup (cabin or outside) is
  * a choice of recording or filter.
  */
+/**
+ * The engine's speed between game frames. The game sets the engine state once a frame (every
+ * 15 to 300 ms) and the audio renders every 11.6 ms: played as it came, the pitch jumps at each
+ * frame and holds between (a staircase you hear as a stepped, synthetic rev). This plays the
+ * speed one frame late and glides it from the last frame's value to this frame's over the time
+ * the frame took, so it moves as smoothly as the real shaft. Plain data, any thread.
+ */
+struct OSDS_API FOsdsEngineInputGlide
+{
+	/** A new engine state from the game at time Now (seconds). */
+	void Push(const FOsdsInlineFourSynth::FInputs& In, double Now);
+	/** The state to play at time Now: the newest, with its speeds glided from the one before. */
+	FOsdsInlineFourSynth::FInputs At(double Now) const;
+
+private:
+	FOsdsInlineFourSynth::FInputs Prev, Latest;
+	double LatestTime = 0.0, Interval = 0.05;
+	bool bHasPrev = false, bHasLatest = false;
+};
+
 UCLASS(ClassGroup = OSDS, meta = (BlueprintSpawnableComponent))
 class OSDS_API UOsdsEngineSoundComponent : public USynthComponent
 {
@@ -53,7 +73,7 @@ private:
 	FOsdsCarAcoustics Space;
 	TArray<float> Mono;
 	FCriticalSection InputsLock;
-	FOsdsInlineFourSynth::FInputs Latest;
+	FOsdsEngineInputGlide Glide;
 };
 
 /** Plays FOsdsRoadNoiseSynth (stereo, 22.05 kHz): tyres, road and wind. */

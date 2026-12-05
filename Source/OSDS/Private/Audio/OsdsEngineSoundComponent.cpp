@@ -12,10 +12,37 @@ UOsdsEngineSoundComponent::UOsdsEngineSoundComponent(const FObjectInitializer& O
 	bAutoActivate = false;
 }
 
+void FOsdsEngineInputGlide::Push(const FOsdsInlineFourSynth::FInputs& In, double Now)
+{
+	if (bHasLatest)
+	{
+		// Where the glide is now becomes the start of the next, so a late frame does not jump back;
+		// the next glide takes as long as this frame did.
+		Prev = At(Now);
+		Interval = Now - LatestTime;
+		bHasPrev = true;
+	}
+	Latest = In;
+	LatestTime = Now;
+	bHasLatest = true;
+}
+
+FOsdsInlineFourSynth::FInputs FOsdsEngineInputGlide::At(double Now) const
+{
+	if (!bHasPrev) return Latest;
+	FOsdsInlineFourSynth::FInputs Out = Latest;
+	// Over as long as the last frame took (15 to 250 ms), from the last value to the newest.
+	const double Span = FMath::Clamp(Interval, 0.015, 0.25);
+	const double A = FMath::Clamp((Now - LatestTime) / Span, 0.0, 1.0);
+	Out.Rpm = FMath::Lerp(Prev.Rpm, Latest.Rpm, A);
+	Out.MotorRpm = FMath::Lerp(Prev.MotorRpm, Latest.MotorRpm, A);
+	return Out;
+}
+
 void UOsdsEngineSoundComponent::SetEngineState(const FOsdsInlineFourSynth::FInputs& Inputs)
 {
 	FScopeLock Lock(&InputsLock);
-	Latest = Inputs;
+	Glide.Push(Inputs, FPlatformTime::Seconds());
 }
 
 bool UOsdsEngineSoundComponent::Init(int32& SampleRate)
@@ -31,7 +58,7 @@ int32 UOsdsEngineSoundComponent::OnGenerateAudio(float* OutAudio, int32 NumSampl
 	FOsdsInlineFourSynth::FInputs Inputs;
 	{
 		FScopeLock Lock(&InputsLock);
-		Inputs = Latest;
+		Inputs = Glide.At(FPlatformTime::Seconds());
 	}
 	if (bStereoSpace)
 	{
