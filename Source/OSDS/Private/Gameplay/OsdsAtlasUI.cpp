@@ -890,11 +890,6 @@ void SOsdsRoadAtlas::Construct(const FArguments& InArgs)
 							SAssignNew(GearLabel, STextBlock).Font(Font(14)).ColorAndOpacity(OsdsUiStyle::Paper())
 						], [this]() { OnToggleTransmission.ExecuteIfBound(); })))
 					]
-					+ SHorizontalBox::Slot().FillWidth(1.f).HAlign(HAlign_Right).VAlign(VAlign_Center)
-					[
-						SNew(STextBlock).Font(Font(12)).ColorAndOpacity(OsdsUiStyle::Dim())
-						.Text_Lambda([this]() { return FText::FromString(OsdsTheme::IsPadInUse() ? OsdsTheme::HintLine(GetPadHints(), true) : FString(TEXT("Arrows or drag: move  ·  wheel or +/−: zoom  ·  click: pin  ·  Enter: drive here  ·  F or /: find  ·  Home: recenter  ·  Esc or Tab: back"))); })
-					]
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)
 				[
@@ -907,6 +902,11 @@ void SOsdsRoadAtlas::Construct(const FArguments& InArgs)
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)
 				[
 					CarRow
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)
+				[
+					SNew(STextBlock).Font(Font(12)).ColorAndOpacity(OsdsUiStyle::Dim()).AutoWrapText(true)
+					.Text_Lambda([this]() { return FText::FromString(OsdsTheme::IsPadInUse() ? OsdsTheme::HintLine(GetPadHints(), true) : FString(TEXT("Arrows or drag: move  ·  wheel or +/−: zoom  ·  click: pin  ·  Enter: drive here  ·  F or /: find  ·  Home: recenter  ·  Esc or Tab: back"))); })
 				]
 			]
 		]

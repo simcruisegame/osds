@@ -19,6 +19,8 @@
 #>
 param(
     [switch]$NoBuild,
+    [switch]$SkipMaterials,
+    [string]$OutputDirectory,
     [int]$LockTimeoutMinutes = 120
 )
 
@@ -26,7 +28,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'EditorLock.ps1')
 . (Join-Path $PSScriptRoot 'ShippedModels.ps1')
 $Root = Split-Path -Parent $PSScriptRoot
-$Out = Join-Path $Root 'Saved\Package'
+$Out = if ($OutputDirectory) { $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory) } else { Join-Path $Root 'Saved\Package' }
 $Version = ((Get-Content (Join-Path $Root 'Config\DefaultGame.ini')) -match '^ProjectVersion=' | Select-Object -First 1).Split('=')[1]
 $Zip = Join-Path $Out "OSDS-$Version-windows-x64.zip"
 # The game itself, not the OSDS.exe launcher stub: the stub's exit code is not always
@@ -36,7 +38,9 @@ $Exe = Join-Path $Out 'Windows\OSDS\Binaries\Win64\OSDS-Win64-Shipping.exe'
 if (-not $NoBuild) {
     if (-not (Enter-EditorLock -TimeoutMinutes $LockTimeoutMinutes -Why "release package of $Root")) { exit 1 }
     try {
-        & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'package.ps1') -Configuration Shipping -Zip
+        $PackageArgs = @('-Configuration', 'Shipping', '-Zip', '-OutputDirectory', $Out)
+        if ($SkipMaterials) { $PackageArgs += '-SkipMaterials' }
+        & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'package.ps1') @PackageArgs
         if ($LASTEXITCODE -ne 0) { Write-Host 'RELEASE FAILED: package'; exit 1 }
     }
     finally { Exit-EditorLock }
@@ -52,13 +56,13 @@ $Unshippable = Get-UnshippableModels $Listing
 if ($Unshippable.Count) { Write-Host "RELEASE FAILED: the zip has neural-network weights that may not be shipped: $($Unshippable -join ', ')"; exit 1 }
 if (-not ($Listing -match 'OSDS/tools/atlas\.exe$')) { Write-Host 'RELEASE FAILED: the zip has no map helper (tools\atlas.exe)'; exit 1 }
 
-& powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'installer.ps1')
+& powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'installer.ps1') -OutputDirectory $Out
 if ($LASTEXITCODE -ne 0) { Write-Host 'RELEASE FAILED: installer'; exit 1 }
 
 Write-Host 'Smoke test: the packaged game self-test'
 if (-not (Enter-EditorLock -TimeoutMinutes $LockTimeoutMinutes -Why "release smoke test of $Root")) { exit 1 }
 try {
-    $Game = Start-Process -FilePath $Exe -ArgumentList @('-OsdsShellSelfTest', '-windowed', '-ResX=1280', '-ResY=720', '-unattended') -PassThru
+    $Game = Start-Process -FilePath $Exe -ArgumentList @('-OsdsShellSelfTest', '-OsdsGraphics=ultra', '-RenderOffScreen', '-ResX=1280', '-ResY=720', '-unattended') -PassThru
     if (-not $Game.WaitForExit(15 * 60000)) { Stop-ProcessTree -ProcessId $Game.Id; Write-Host 'RELEASE FAILED: smoke test timed out'; exit 1 }
     $Result = Join-Path $env:LOCALAPPDATA 'OSDS\Saved\SelfTest.txt'
     if (Test-Path $Result) { Write-Host (Get-Content $Result -Raw) }

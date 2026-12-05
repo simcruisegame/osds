@@ -205,7 +205,7 @@ void FOsdsReviewRecorder::Begin(const FString& InOutputDir)
 	IFileManager::Get().MakeDirectory(*FPaths::Combine(OutputDir, TEXT("review")), true);
 	NextTimedS = 0.f;
 	// The real preset picture: dynamic resolution off, so the 3D picture stays at the preset's screen
-	// percentage (Apply sets it) and the frame times are its honest cost. Console priority, so the
+	// percentage (Apply sets it) for visual inspection. Console priority, so the
 	// preset (game-setting priority) cannot turn it back on. -OsdsPlayerRes keeps the player's.
 	if (!FParse::Param(FCommandLine::Get(), TEXT("OsdsPlayerRes")))
 	{
@@ -213,6 +213,13 @@ void FOsdsReviewRecorder::Begin(const FString& InOutputDir)
 	}
 	StartGuard();
 	UE_LOG(LogOsdsReview, Display, TEXT("Review: full-size frames, sidecars and close-up boxes -> %s/review"), *OutputDir);
+}
+
+void FOsdsReviewRecorder::BeginTiming(const FString& InOutputDir)
+{
+	bTimingOnly = true;
+	OutputDir = InOutputDir;
+	StartGuard();
 }
 
 void FOsdsReviewRecorder::Event(const FString& Name, float DriveSeconds)
@@ -229,6 +236,11 @@ void FOsdsReviewRecorder::Event(const FString& Name, float DriveSeconds)
 
 void FOsdsReviewRecorder::Tick(AOsdsPlayerController& Player, float DriveSeconds, float DeltaSeconds, float Stick)
 {
+	if (bTimingOnly)
+	{
+		SampleResolution();
+		return;
+	}
 	if (!bOn) return;
 	CollectShots(false);
 	SampleResolution();
@@ -403,10 +415,18 @@ void FOsdsReviewRecorder::EndCapture()
 	StopGuard();
 	CollectShots(true);
 	bOn = false;
+	bTimingOnly = false;
 }
 
 void FOsdsReviewRecorder::Finish(const FString& Verdict, const FString& Reasons)
 {
+	if (bTimingOnly)
+	{
+		FFileHelper::SaveStringToFile(SettingsJson(true, true), *FPaths::Combine(OutputDir, TEXT("settings.json")),
+			FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+		EndCapture();
+		return;
+	}
 	if (!bOn) return;
 	EndCapture();
 	using namespace OsdsReviewRules;
@@ -448,7 +468,7 @@ void FOsdsReviewRecorder::SampleResolution()
 	++ResFractionSamples;
 }
 
-FString FOsdsReviewRecorder::SettingsJson(bool bLog)
+FString FOsdsReviewRecorder::SettingsJson(bool bLog, bool bGameplay)
 {
 	IConsoleManager& Cvars = IConsoleManager::Get();
 	auto Float = [&Cvars](const TCHAR* Name) { const IConsoleVariable* V = Cvars.FindConsoleVariable(Name); return V ? V->GetFloat() : -1.f; };
@@ -462,7 +482,7 @@ FString FOsdsReviewRecorder::SettingsJson(bool bLog)
 	for (const TCHAR* G : Groups)
 	{
 		const int32 Level = FMath::RoundToInt(Float(*FString::Printf(TEXT("sg.%sQuality"), G)));
-		bGroupsTop &= Level >= Top.ScalabilityLevel;
+		bGroupsTop &= bGameplay ? Level == Top.ScalabilityLevel : Level >= Top.ScalabilityLevel;
 		SgJson += FString::Printf(TEXT("%s\"%s\": %d"), SgJson.IsEmpty() ? TEXT("") : TEXT(", "), G, Level);
 		SgLog += FString::Printf(TEXT("%s%s:%d"), SgLog.IsEmpty() ? TEXT("") : TEXT(","), G, Level);
 	}
@@ -490,24 +510,36 @@ FString FOsdsReviewRecorder::SettingsJson(bool bLog)
 	const float DynMin = Float(TEXT("r.DynamicRes.MinScreenPercentage"));
 	const float DynMax = Float(TEXT("r.DynamicRes.MaxScreenPercentage"));
 	const float MeanPct = ResFractionSamples ? float(100.0 * ResFractionSum / ResFractionSamples) : ScreenPct;
+	const float MinPct = ResFractionSamples ? ResFractionMin * 100.f : ScreenPct;
+	const float MaxPct = ResFractionSamples ? ResFractionMax * 100.f : ScreenPct;
+	const bool bLiveMirrors = Float(TEXT("osds.Mirrors")) > 0.f;
+	const int32 MirrorInterval = FMath::RoundToInt(Float(TEXT("osds.Mirrors.Interval")));
+	const TCHAR* Mode = bGameplay ? TEXT("gameplay") : TEXT("visual");
 	const bool bTopPreset = Preset == EOsdsGraphicsPreset::Ultra;
 	const bool bNative = Native.X > 0 && Size.X >= Native.X && Size.Y >= Native.Y;
 	// The percentage the engine really drew at (sampled each frame), not only the setting.
 	const bool bPct = ScreenPct >= Top.ScreenPercentage - 0.01f && MeanPct >= Top.ScreenPercentage - 0.5f;
-	const bool bValid = bTopPreset && bGroupsTop && bNative && bPct;
+	const bool bShippedResolution = bDynRes && ResFractionSamples > 0
+		&& FMath::IsNearlyEqual(ScreenPct, Top.ScreenPercentage, 0.01f)
+		&& FMath::IsNearlyEqual(DynMin, FOsdsGraphics::DynamicResolutionFloor(Top.ScreenPercentage), 0.01f)
+		&& FMath::IsNearlyEqual(DynMax, Top.ScreenPercentage, 0.01f)
+		&& MinPct >= DynMin - 0.5f && MaxPct <= DynMax + 0.5f;
+	const bool bValid = bTopPreset && bGroupsTop && bNative && (bGameplay ? bShippedResolution : bPct);
 	FString Why;
 	if (!bTopPreset) Why += TEXT("preset-below-ultra,");
-	if (!bGroupsTop) Why += TEXT("sg-below-top,");
+	if (!bGroupsTop) Why += bGameplay ? TEXT("scalability-differs-from-ultra,") : TEXT("sg-below-top,");
 	if (!bNative) Why += TEXT("below-native-resolution,");
-	if (!bPct) Why += FString::Printf(TEXT("screen-percentage-below-preset-%.0f-actual,"), MeanPct);
+	if (bGameplay && !bShippedResolution) Why += TEXT("resolution-differs-from-shipped-ultra,");
+	if (!bGameplay && !bPct) Why += FString::Printf(TEXT("screen-percentage-below-preset-%.0f-actual,"), MeanPct);
 	Why.RemoveFromEnd(TEXT(","));
 	if (bLog)
 	{
-		UE_LOG(LogOsdsReview, Display, TEXT("REVIEW SETTINGS preset=%s resolution=%dx%d native=%dx%d screen_pct=%.0f preset_pct=%.0f dynres=%s min=%.0f max=%.0f mean_actual_pct=%.1f actual_min=%.1f actual_max=%.1f sg=%s needs=ultra,%dx%d,%.0f valid=%s why=%s"),
+		UE_LOG(LogOsdsReview, Display, TEXT("REVIEW SETTINGS preset=%s resolution=%dx%d native=%dx%d screen_pct=%.0f preset_pct=%.0f dynres=%s min=%.0f max=%.0f mean_actual_pct=%.1f actual_min=%.1f actual_max=%.1f sg=%s needs=ultra,%dx%d,%.0f mode=%s mirrors=%s interval=%d valid=%s why=%s"),
 			*FOsdsGraphics::Name(Preset), Size.X, Size.Y, Native.X, Native.Y, ScreenPct, Spec.ScreenPercentage, bDynRes ? TEXT("on") : TEXT("off"), DynMin, DynMax,
-			MeanPct, ResFractionMin * 100.f, ResFractionMax * 100.f, *SgLog, Native.X, Native.Y, Top.ScreenPercentage, bValid ? TEXT("yes") : TEXT("no"), Why.IsEmpty() ? TEXT("-") : *Why);
+			MeanPct, MinPct, MaxPct, *SgLog, Native.X, Native.Y, Top.ScreenPercentage, Mode, bLiveMirrors ? TEXT("on") : TEXT("off"),
+			MirrorInterval, bValid ? TEXT("yes") : TEXT("no"), Why.IsEmpty() ? TEXT("-") : *Why);
 	}
-	return FString::Printf(TEXT("{\"preset\": \"%s\", \"resolution\": \"%dx%d\", \"native\": \"%dx%d\", \"screen_percentage\": %.1f, \"preset_screen_percentage\": %.1f, \"dynamic_resolution\": %s, \"dynamic_min_percentage\": %.1f, \"dynamic_max_percentage\": %.1f, \"mean_actual_percentage\": %.1f, \"sg\": {%s}, \"valid_for_sign_off\": %s, \"why\": \"%s\"}"),
+	return FString::Printf(TEXT("{\"preset\": \"%s\", \"resolution\": \"%dx%d\", \"native\": \"%dx%d\", \"screen_percentage\": %.1f, \"preset_screen_percentage\": %.1f, \"dynamic_resolution\": %s, \"dynamic_min_percentage\": %.1f, \"dynamic_max_percentage\": %.1f, \"mean_actual_percentage\": %.1f, \"min_actual_percentage\": %.1f, \"max_actual_percentage\": %.1f, \"sg\": {%s}, \"mode\": \"%s\", \"live_mirrors\": %s, \"mirror_interval\": %d, \"valid_for_sign_off\": %s, \"why\": \"%s\"}"),
 		*FOsdsGraphics::Name(Preset), Size.X, Size.Y, Native.X, Native.Y, ScreenPct, Spec.ScreenPercentage, bDynRes ? TEXT("true") : TEXT("false"), DynMin, DynMax, MeanPct,
-		*SgJson, bValid ? TEXT("true") : TEXT("false"), *Why);
+		MinPct, MaxPct, *SgJson, Mode, bLiveMirrors ? TEXT("true") : TEXT("false"), MirrorInterval, bValid ? TEXT("true") : TEXT("false"), *Why);
 }

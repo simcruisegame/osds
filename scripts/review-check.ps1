@@ -23,7 +23,18 @@ if (-not $Sheets.Count) { Write-Host "No review.md under $Path"; exit 1 }
 $Report = Join-Path $Path 'report.md'
 $Marker = Join-Path $Path 'preflight-auto.txt'
 $IsPreflight = (Test-Path $Report) -and (Test-Path $Marker)
+$Auto = @(if ($IsPreflight) { Get-Content -LiteralPath $Marker })
+$Paired = $Auto -contains 'timing paired'
 $Incomplete = 0; $Failed = 0; $Invalid = 0
+if ($Paired) {
+    $ExpectedCases = @($Auto | Where-Object { $_ -like 'case *' } | ForEach-Object { $_.Substring(5) })
+    $ActualCases = @($Sheets | Where-Object { $_.Directory.Parent.FullName -eq $Path } | ForEach-Object { $_.Directory.Name })
+    if (!$ExpectedCases.Count -or $ActualCases.Count -ne $Sheets.Count -or $ActualCases.Count -ne $ExpectedCases.Count -or
+        (Compare-Object $ExpectedCases $ActualCases)) {
+        $Invalid++
+        Write-Host "NOT VALID FOR SIGN-OFF expected cases [$($ExpectedCases -join ', ')], found [$($ActualCases -join ', ')]"
+    }
+}
 foreach ($S in $Sheets) {
     $T = Test-ReviewSheet $S.FullName
     $Rel = $S.FullName.Substring($Path.Length).TrimStart('\')
@@ -40,8 +51,18 @@ foreach ($S in $Sheets) {
     }
     if ($IsPreflight) {
         $StatsPath = Join-Path $S.DirectoryName 'preflight.json'
-        if (Test-Path $StatsPath) {
-            $Stats = Get-Content $StatsPath -Raw | ConvertFrom-Json
+        $Stats = Read-ReviewJson $StatsPath
+        if ($Paired) {
+            $TimingDir = Join-Path $S.DirectoryName 'timing'
+            if ($Stats -and "$($Stats.road)-$($Stats.car)" -ne $S.Directory.Name) { $InvalidReasons += 'visual-drive-mismatch' }
+            $Pair = @{
+                Visual = $Stats; Timing = (Read-ReviewJson (Join-Path $TimingDir 'preflight.json'))
+                VisualSettings = (Read-ReviewJson (Join-Path $S.DirectoryName 'review.json')).settings
+                TimingSettings = Read-ReviewJson (Join-Path $TimingDir 'settings.json')
+                Road = $Stats.road; Car = $Stats.car
+            }
+            $InvalidReasons += @(Get-PairedPreflightReasons @Pair)
+        } elseif ($Stats) {
             $InvalidReasons += @(Get-ReviewFrameTimingReasons $Stats)
         } else { $InvalidReasons += 'no pre-flight receipt' }
     }
@@ -53,7 +74,6 @@ foreach ($S in $Sheets) {
 
 # A pre-flight run: record the reviewed result for scripts\playtest.ps1.
 if ($IsPreflight -and $Incomplete -eq 0) {
-    $Auto = Get-Content $Marker
     $Commit = ($Auto | Where-Object { $_ -like 'commit *' }) -replace '^commit ', ''
     $AutoResult = ($Auto | Where-Object { $_ -like 'result *' }) -replace '^result ', ''
     $Verdict = if ($AutoResult -eq 'PASS' -and $Failed -eq 0 -and $Invalid -eq 0) { 'PASS' } else { 'FAIL' }

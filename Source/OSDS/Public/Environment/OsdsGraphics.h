@@ -64,6 +64,8 @@ struct OSDS_API FOsdsGraphics
 	static bool Parse(const FString& Text, EOsdsGraphicsPreset& OutPreset);
 
 	static FOsdsPresetSpec Spec(EOsdsGraphicsPreset Preset);
+	/** Lowest internal resolution the frame guard can use for this preset's starting percentage. */
+	static float DynamicResolutionFloor(float ScreenPercentage) { return FMath::Max(50.0f, ScreenPercentage * 0.85f); }
 	/** Tonemapper sharpening (r.Tonemapper.Sharpen) for a TSR screen percentage: stronger when the internal picture is smaller. */
 	static float SharpenFor(float ScreenPercentage);
 

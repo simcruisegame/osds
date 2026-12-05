@@ -12,7 +12,9 @@
 
     PREFLIGHT PASS|FAIL road=.. car=.. ... reasons=..
 
-  and a preflight.json. This script encodes the frames to <road>-<car>.mp4 with ffmpeg, makes
+  and a preflight.json. Native Ultra sign-off also drives every route with the shipped graphics
+  settings and without recording. That drive judges frame pacing and keeps its receipt and
+  effective settings in the timing subfolder. This script encodes the frames to <road>-<car>.mp4 with ffmpeg, makes
   a 4 x 3 contact sheet <road>-<car>-sheet.png, and writes report.md with a table and links,
   all in Saved\Preflight\<date-time>\. A missing PREFLIGHT line, a timeout or an engine error
   fails the run. Each finished pre-flight adds one row (commit, result, report) to the
@@ -62,7 +64,9 @@ param(
     # 'native' for the screen's own size (a sign-off run). Issue #69: native 3440x1440 ran at about 10 fps.
     [string]$Resolution = '1920x1080',
     # Run even when Source\ is newer than the built binary (a deliberate A/B on old bits).
-    [switch]$AllowStaleBinary
+    [switch]$AllowStaleBinary,
+    # Run the same drives in a staged Development package with game logs enabled.
+    [string]$GameExe = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -71,7 +75,18 @@ $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
 $Project = Join-Path $Root 'OSDS.uproject'
 $Editor = Join-Path $EngineDir 'Engine\Binaries\Win64\UnrealEditor.exe'
-if (-not (Test-Path $Editor)) { Write-Host "No Unreal Editor at $Editor (set -EngineDir or UE_ROOT)."; exit 2 }
+if ($GameExe) {
+    if (!(Test-Path -LiteralPath $GameExe -PathType Leaf)) { Write-Host "No packaged game at $GameExe."; exit 2 }
+    $Exe = (Resolve-Path -LiteralPath $GameExe).Path
+    $LaunchArgs = @()
+    $GameBinary = Join-Path (Split-Path -Parent $Exe) 'OSDS\Binaries\Win64\OSDS.exe'
+    if (!(Test-Path -LiteralPath $GameBinary)) { $GameBinary = $Exe }
+} else {
+    if (-not (Test-Path $Editor)) { Write-Host "No Unreal Editor at $Editor (set -EngineDir or UE_ROOT)."; exit 2 }
+    $Exe = $Editor
+    $LaunchArgs = @(('"{0}"' -f $Project), '-game', '-log')
+    $GameBinary = Join-Path $Root 'Binaries\Win64\UnrealEditor-OSDS.dll'
+}
 $Ffmpeg = (Get-Command ffmpeg -ErrorAction SilentlyContinue).Source
 if (-not $Ffmpeg) {
     $Found = Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages" -Recurse -Filter ffmpeg.exe -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -81,7 +96,7 @@ if (-not $Ffmpeg) { Write-Host 'No ffmpeg: install it once with "winget install 
 
 # Never drive a binary older than the code: a refused or failed build (disk guard, build error) leaves the
 # old one, and its numbers describe the wrong game (issue #142). -AllowStaleBinary is for a deliberate A/B on old bits.
-$Stale = Get-StaleBinary -Root $Root
+$Stale = Get-StaleBinary -Root $Root -Binary $GameBinary
 if ($Stale.Stale) {
     if ($AllowStaleBinary) { Write-Host "WARNING: running on a stale binary (-AllowStaleBinary): $($Stale.Reason)" }
     else {
@@ -192,51 +207,81 @@ New-Item -ItemType Directory -Force $RunDir | Out-Null
 Write-Host "Pre-flight of $Commit -> $RunDir"
 
 $Rows = @()
+$Paired = $Graphics -eq 'ultra' -and $Resolution -eq 'native' -and !$ForceSpin
 $WindowArgs = if ($ShowWindow -and $Resolution -ne 'native') { @('-Windowed') } else { @(Get-TestWindowArgs $ShowWindow) }
+
+function Invoke-PreflightDrive {
+    param([string]$Name, [string]$Road, [string]$Out, [string[]]$GameArguments)
+    New-Item -ItemType Directory -Force $Out | Out-Null
+    $Log = Join-Path $Out 'game.log'
+    $GameArguments += @(('"-OsdsPreflightOut={0}"' -f $Out), ('"-abslog={0}"' -f $Log))
+    if ($ExtraArgs) { $GameArguments += $ExtraArgs }
+    if (-not (Enter-EditorLock -GpuTest -TimeoutMinutes $LockTimeoutMinutes -Why "pre-flight $Name on $Root")) { exit 1 }
+    $TimedOut = $false
+    $Started = Get-Date
+    $ExitCode = -1
+    try {
+        Write-Host "Pre-flight: $Name"
+        $P = Start-Process -FilePath $Exe -ArgumentList ($GameArguments -join ' ') -PassThru
+        if (-not $P.WaitForExit($TimeoutMinutes * 60 * 1000)) {
+            Stop-ProcessTree -ProcessId $P.Id
+            $TimedOut = $true
+        } else { $ExitCode = $P.ExitCode }
+    }
+    finally { Exit-EditorLock }
+    $CommandLine = ('"{0}" {1}' -f $Exe, ($GameArguments -join ' '))
+    $Evidence = Save-ReviewEvidence -RunDir $Out -Root $Root -Log $Log -CommandLine $CommandLine -Started $Started -TimedOut $TimedOut -ExitCode $ExitCode
+    $Line = if (Test-Path $Log) { Select-String -LiteralPath $Log -Pattern 'PREFLIGHT (PASS|FAIL) .*' | Select-Object -Last 1 }
+    $ViewLine = if (Test-Path $Log) { Select-String -LiteralPath $Log -Pattern 'VIEWCHECK (PASS|FAIL)' | Select-Object -Last 1 }
+    $Engine = @(if (Test-Path $Log) { Select-String -LiteralPath $Log -Pattern 'Ensure condition failed|Fatal error|LogOSDS\w*: Error:' })
+    $Stats = Get-ReviewPreflightReceipt (Join-Path $Out 'preflight.json') $Road $Started -AllowEmptyTiming:$ForceSpin
+    $Failures = @(
+        if ($TimedOut) { "timed out after $TimeoutMinutes min" }
+        elseif ($ExitCode -ne 0) { "exit-$ExitCode" }
+        if ($Evidence.Crashed) { 'crash (see crash folder)' }
+        if ($Engine.Count) { "$($Engine.Count) engine errors" }
+        if (!$Line) { 'no PREFLIGHT line' }
+        if (!$Stats) { 'no fresh pre-flight receipt' }
+    )
+    [pscustomobject]@{ Evidence = $Evidence; Line = $Line; View = $ViewLine; Stats = $Stats; Failures = $Failures }
+}
+
 foreach ($Road in $Roads) {
     if (-not $Defs.ContainsKey($Road)) { Write-Host "Unknown road $Road"; $Rows += [pscustomobject]@{ Road = $Road; Car = '-'; Result = 'FAIL'; Reasons = 'unknown road' }; continue }
     foreach ($Car in $Cars) {
         $Name = "$Road-$Car"
         $Out = Join-Path $RunDir $Name
-        New-Item -ItemType Directory -Force $Out | Out-Null
-        $Log = Join-Path $Out 'game.log'
-        $Args = @("`"$Project`"", '-game', '-OsdsWorld', '-OsdsNoLive', '-OsdsNoNeural', "-OsdsGraphics=$Graphics", "-OsdsUtc=$(if (-not $UtcGiven -and $PlaceUtc.ContainsKey($Road)) { $PlaceUtc[$Road] } else { $Utc })",
-            "-OsdsCar=$Car", '-OsdsViewCheck', '-OsdsPreflight', '-OsdsReview', "-OsdsPreflightRoad=$Road", "-OsdsPreflightSeconds=$Seconds",
-            "`"-OsdsPreflightOut=$Out`"", '-NoLiveCoding', '-nosplash', '-unattended', '-log', "`"-abslog=$Log`"") + @($WindowArgs) + @(Get-TestResolution $Resolution) + $Defs[$Road] + @(if ($Keen) { '-OsdsPreflightKeen' }) + @(if ($ForceSpin) { '-OsdsPreflightForceSpin' })
-        if ($ShowWindow) { $Args += '-OsdsAsyncPreflight' }
-        if ($ExtraArgs) { $Args += $ExtraArgs }
-        if (-not (Enter-EditorLock -GpuTest -TimeoutMinutes $LockTimeoutMinutes -Why "pre-flight $Name on $Root")) { exit 1 }
-        $TimedOut = $false
-        $Started = Get-Date
-        $ExitCode = -1
-        try {
-            Write-Host "Pre-flight: $Name"
-            $P = Start-Process -FilePath $Editor -ArgumentList ($Args -join ' ') -PassThru
-            if (-not $P.WaitForExit($TimeoutMinutes * 60 * 1000)) {
-                Stop-ProcessTree -ProcessId $P.Id
-                $TimedOut = $true
-            } else { $ExitCode = $P.ExitCode }
+        $Args = $LaunchArgs + @('-OsdsWorld', '-OsdsNoLive', '-OsdsNoNeural', "-OsdsGraphics=$Graphics",
+            "-OsdsUtc=$(if (-not $UtcGiven -and $PlaceUtc.ContainsKey($Road)) { $PlaceUtc[$Road] } else { $Utc })",
+            "-OsdsCar=$Car", '-OsdsPreflight', "-OsdsPreflightRoad=$Road", "-OsdsPreflightSeconds=$Seconds",
+            '-NoLiveCoding', '-nosplash', '-unattended') + @($WindowArgs) + @(Get-TestResolution $Resolution) + $Defs[$Road] +
+            @(if ($Keen) { '-OsdsPreflightKeen' }) + @(if ($ForceSpin) { '-OsdsPreflightForceSpin' })
+        $VisualArgs = $Args + @('-OsdsViewCheck', '-OsdsReview') + @(if ($ShowWindow) { '-OsdsAsyncPreflight' })
+        $Visual = Invoke-PreflightDrive -Name $Name -Road $Road -Out $Out -GameArguments $VisualArgs
+        $Line = $Visual.Line
+        $Stats = $Visual.Stats
+        $Reasons = @($Visual.Failures)
+        $Timing = $null
+        if ($Paired) {
+            $TimingDir = Join-Path $Out 'timing'
+            $TimingArgs = $Args + @('-OsdsPreflightNoFrames', '-OsdsTimingEvidence')
+            $Timing = Invoke-PreflightDrive -Name "$Name (gameplay timing)" -Road $Road -Out $TimingDir -GameArguments $TimingArgs
+            $Reasons += @($Timing.Failures | ForEach-Object { "timing $_" })
+            $Pair = @{
+                Visual = $Stats; Timing = $Timing.Stats; Road = $Road; Car = $Car
+                VisualSettings = (Read-ReviewJson (Join-Path $Out 'review.json')).settings
+                TimingSettings = Read-ReviewJson (Join-Path $TimingDir 'settings.json')
+            }
+            $Reasons += @(Get-PairedPreflightReasons @Pair)
         }
-        finally { Exit-EditorLock }
-        # The evidence (log, command line, commit, GPU, a crash's dump) even when the game crashed or hung.
-        $Evidence = Save-ReviewEvidence -RunDir $Out -Root $Root -Log $Log -CommandLine ("`"$Editor`" " + ($Args -join ' ')) -Started $Started -TimedOut $TimedOut -ExitCode $ExitCode
-
-        $Line = if (Test-Path $Log) { Select-String -Path $Log -Pattern 'PREFLIGHT (PASS|FAIL) .*' | Select-Object -Last 1 } else { $null }
-        $ViewLine = if (Test-Path $Log) { Select-String -Path $Log -Pattern 'VIEWCHECK (PASS|FAIL)' | Select-Object -Last 1 } else { $null }
-        $Engine = if (Test-Path $Log) { @(Select-String -Path $Log -Pattern 'Ensure condition failed|Fatal error|LogOSDS\w*: Error:') } else { @() }
-        $Json = Join-Path $Out 'preflight.json'
-        $Stats = if (Test-Path $Json) { Get-Content $Json -Raw | ConvertFrom-Json } else { $null }
-        $Reasons = @()
-        if ($TimedOut) { $Reasons += "timed out after $TimeoutMinutes min" }
-        if (-not $Line) { $Reasons += 'no PREFLIGHT line' }
-        elseif ($Line.Matches[0].Groups[1].Value -ne 'PASS') {
-            $Reasons += $(if ($Stats.reasons -and $Stats.reasons -ne 'ok') { $Stats.reasons } else { 'preflight-failed-without-reason' })
+        elseif ($Stats) {
+            if ($Line -and $Line.Matches[0].Groups[1].Value -ne 'PASS') {
+                $Reasons += $(if ($Stats.reasons -and $Stats.reasons -ne 'ok') { $Stats.reasons } else { 'preflight-failed-without-reason' })
+            }
+            $Reasons += @(Get-ReviewFrameTimingReasons $Stats)
         }
-        if ($Engine.Count) { $Reasons += "$($Engine.Count) engine errors" }
-        if ($Stats) { $Reasons += @(Get-ReviewFrameTimingReasons $Stats) }
-        else { $Reasons += 'no pre-flight receipt' }
-        if ($Evidence.Crashed) { $Reasons += 'crash (see crash\)' }
         $Result = if ($Reasons.Count) { 'FAIL' } else { 'PASS' }
+
 
         # The video and its contact sheet.
         $Frames = Join-Path $Out 'frames'
@@ -254,14 +299,20 @@ foreach ($Road in $Roads) {
         $Crops = New-ReviewCrops -RunDir $Out -Ffmpeg $Ffmpeg
         if (Test-Path $Video) { Copy-Item $Video (Join-Path $Out 'video.mp4') -Force }
         if (Test-Path $Sheet) { Copy-Item $Sheet (Join-Path $Out 'sheet.png') -Force }
-        Write-ReviewSheet -RunDir $Out -Kind 'preflight' -Title $Name -Result $Result -Reasons ($Reasons -join ',') -Evidence $Evidence
+        Write-ReviewSheet -RunDir $Out -Kind 'preflight' -Title $Name -Result $Result -Reasons ($Reasons -join ',') -Evidence $Visual.Evidence
 
         $Text = if ($Line) { $Line.Matches[0].Value } else { "PREFLIGHT FAIL road=$Road car=$Car reasons=$($Reasons -join ',')" }
-        Write-Host "  $Text"
-        if ($Result -eq 'FAIL' -and $Line -and $Line.Matches[0].Groups[1].Value -eq 'PASS') { Write-Host "  FAIL: $($Reasons -join '; ')" }
+        if ($Paired) {
+            Write-Host "  Visual capture: $Text"
+            Write-Host "  $Result $Name gameplay p95 $($Timing.Stats.frame_p95_ms) ms, $($Timing.Stats.hitches_over_100ms) hitches $($Reasons -join '; ')"
+        } else {
+            Write-Host "  $Text"
+            if ($Result -eq 'FAIL' -and $Line -and $Line.Matches[0].Groups[1].Value -eq 'PASS') { Write-Host "  FAIL: $($Reasons -join '; ')" }
+        }
         $Rows += [pscustomobject]@{
             Road = $Road; Car = $Car; Result = $Result; Reasons = ($Reasons -join '; ')
-            Stats = $Stats; View = if ($ViewLine) { $ViewLine.Matches[0].Groups[1].Value } else { '-' }
+            Stats = $Stats; TimingStats = if ($Paired) { $Timing.Stats } else { $Stats }
+            View = if ($Visual.View) { $Visual.View.Matches[0].Groups[1].Value } else { '-' }
             Video = "$Name.mp4"; Sheet = "$Name-sheet.png"; Review = "$Name/review.md"
         }
     }
@@ -278,7 +329,10 @@ foreach ($R in $Rows) {
     $S = $R.Stats
     $Car = if ($CarNames.ContainsKey($R.Car)) { $CarNames[$R.Car] } else { $R.Car }
     if ($S) {
-        $Md += "| $($R.Road) | $Car | $($R.Result) | $($R.View) | $([int]$S.distance_m) | $($S.mean_speed_mps) | $($S.offroad_seconds) | $($S.peak_rear_slip_deg) / $($S.backwards_seconds) | $($S.max_past_edge_m) / $($S.past_edge_seconds) | $($S.frame_p95_ms) / $($S.hitches_over_100ms) | $($S.sky_white_percent) | $($S.tile_popins) | $($S.car_popins) | $($S.flash_frames) | $($S.road_steps) ($($S.max_step_cm)) | $($S.road_gaps) | $($S.edge_lip_mean_cm) / $($S.edge_lip_p95_abs_cm) / $($S.edge_lip_max_cm) | $($S.edge_jag_rms_cm) / $($S.edge_jag_max_cm), $($S.edge_jag_reversals_per_10m) ($($S.edge_jag_mesh_edge_offset_cm)) | $($S.jolts) ($($S.border_jolts)) | $($S.stuck_traffic) | [video]($($R.Video)) | [sheet]($($R.Sheet)) | [review]($($R.Review)) | $($R.Reasons) |"
+        $T = $R.TimingStats
+        $Pace = if ($T) { "$($T.frame_p95_ms) / $($T.hitches_over_100ms)" } else { '-' }
+        if ($Paired) { $Pace += " gameplay, $($S.frame_p95_ms) / $($S.hitches_over_100ms) capture" }
+        $Md += "| $($R.Road) | $Car | $($R.Result) | $($R.View) | $([int]$S.distance_m) | $($S.mean_speed_mps) | $($S.offroad_seconds) | $($S.peak_rear_slip_deg) / $($S.backwards_seconds) | $($S.max_past_edge_m) / $($S.past_edge_seconds) | $Pace | $($S.sky_white_percent) | $($S.tile_popins) | $($S.car_popins) | $($S.flash_frames) | $($S.road_steps) ($($S.max_step_cm)) | $($S.road_gaps) | $($S.edge_lip_mean_cm) / $($S.edge_lip_p95_abs_cm) / $($S.edge_lip_max_cm) | $($S.edge_jag_rms_cm) / $($S.edge_jag_max_cm), $($S.edge_jag_reversals_per_10m) ($($S.edge_jag_mesh_edge_offset_cm)) | $($S.jolts) ($($S.border_jolts)) | $($S.stuck_traffic) | [video]($($R.Video)) | [sheet]($($R.Sheet)) | [review]($($R.Review)) | $($R.Reasons) |"
     } else {
         $Md += "| $($R.Road) | $Car | $($R.Result) | $($R.View) | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | [review]($($R.Review)) | $($R.Reasons) |"
     }
@@ -309,7 +363,12 @@ else {
 $Why = ($Failed | ForEach-Object { "$($_.Road)-$($_.Car): $($_.Reasons)" }) -join ' | '
 # The game's own checks passing is not enough: the result is UNREVIEWED until scripts\review-check.ps1
 # finds a verdict for every item of every run's review.md (it then adds the PASS row playtest.ps1 needs).
-@("commit $Commit", "result $Verdict") | Set-Content -Encoding utf8 (Join-Path $RunDir 'preflight-auto.txt')
+$MarkerLines = @("commit $Commit", "result $Verdict")
+if ($Paired) {
+    $MarkerLines += 'timing paired'
+    $MarkerLines += @($Rows | ForEach-Object { "case $($_.Road)-$($_.Car)" })
+}
+$MarkerLines | Set-Content -Encoding utf8 (Join-Path $RunDir 'preflight-auto.txt')
 if ($Verdict -eq 'PASS') { $Verdict = 'UNREVIEWED'; $Why = 'the game checks passed; the frames are not reviewed yet' }
 "$Stamp,$Commit,$Verdict,$($Rows.Count),$($Roads -join ' '),$($Cars -join ' '),$(Join-Path $RunDir 'report.md'),`"$($Why -replace '"', '""')`"" | Add-Content -Encoding utf8 $Index
 

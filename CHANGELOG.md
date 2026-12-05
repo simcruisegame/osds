@@ -2,7 +2,9 @@
 
 The short version of each release, newest first. Every release has full notes in [docs/release/notes/](docs/release/notes/). OSDS was called SimCruise up to 2.0.3 and Sunday Driver up to 1.0.8 ([history](docs/history.md)).
 
-## 3.0 (in progress)
+## 3.0.0 playtest
+
+**Four drivable cars, a cleaner world, and a sport jet.** The Road America bridge crossing, building and tree overlaps, cockpit mirrors, and controller atlas received fixes. Pick **Fly the sport jet** in the pause menu to start in Salina, Kansas. [Windows install and playtest notes](docs/release/notes/3.0.0.md)
 
 **Road names on the map and HUD:** the HUD shows the name (and route number) of the road you are on above the speed, and the round map names streets along their roads, route numbers in plain plates, and towns and neighbourhoods, fewer of them as you zoom out (`osds.Hud.RoadName`, `osds.Hud.MapLabels` turn them off).
 

@@ -14,12 +14,13 @@
   powershell -ExecutionPolicy Bypass -File scripts\installer.ps1
 #>
 param(
-    [string]$Iscc = ''
+    [string]$Iscc = '',
+    [string]$OutputDirectory
 )
 
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
-$Out = Join-Path $Root 'Saved\Package'
+$Out = if ($OutputDirectory) { $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory) } else { Join-Path $Root 'Saved\Package' }
 $Source = Join-Path $Out 'Windows'
 if (-not (Test-Path (Join-Path $Source 'OSDS.exe'))) { throw "No package at $Source (run scripts\package.ps1 -Configuration Shipping -Zip)" }
 if (-not $Iscc) {

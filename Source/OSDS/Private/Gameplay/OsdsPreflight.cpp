@@ -484,7 +484,11 @@ void AOsdsPreflight::BeginPlay()
 	OutputDir = FPaths::ConvertRelativePathToFull(OutputDir);
 	IFileManager::Get().MakeDirectory(*FPaths::Combine(OutputDir, TEXT("frames")), true);
 	// -OsdsReview: full-size frames, sidecars and close-ups for a person to look at (scripts\launch-review.ps1).
-	if (FParse::Param(FCommandLine::Get(), TEXT("OsdsReview")))
+	if (bNoFrames && FParse::Param(Cmd, TEXT("OsdsTimingEvidence")))
+	{
+		Review.BeginTiming(OutputDir);
+	}
+	else if (FParse::Param(Cmd, TEXT("OsdsReview")))
 	{
 		if (FParse::Param(FCommandLine::Get(), TEXT("OsdsPreflightNoFrames")))
 		{

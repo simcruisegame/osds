@@ -35,6 +35,8 @@ class OSDS_API FOsdsReviewRecorder
 {
 public:
 	void Begin(const FString& InOutputDir);
+	/** Guard the scripted drive and sample its renderer without taking any pictures. */
+	void BeginTiming(const FString& InOutputDir);
 	bool IsOn() const { return bOn; }
 
 	/** Each drive frame: the steering and gauge samples, the place card, and the timed shots. */
@@ -66,7 +68,7 @@ public:
 	 * group at the preset's level or higher, the screen's own resolution (-OsdsNativeRes=WxH,
 	 * else the primary display) and a screen percentage not below the preset's.
 	 */
-	FString SettingsJson(bool bLog);
+	FString SettingsJson(bool bLog, bool bGameplay = false);
 
 	/** Where the car is now (the pre-flight sets it each frame): written into each frame's sidecar. */
 	void SetPosition(double Lat, double Lon, double HeadingDeg, double PathM) { PosLat = Lat; PosLon = Lon; PosHeadingDeg = HeadingDeg; PosPathM = PathM; }
@@ -88,6 +90,7 @@ private:
 	float ResFractionMin = 0.f;
 	float ResFractionMax = 0.f;
 	bool bOn = false;
+	bool bTimingOnly = false;
 	FString OutputDir;
 	float NextTimedS = 0.f;
 	float LastEventS = -10.f;
