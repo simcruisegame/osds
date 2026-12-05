@@ -100,6 +100,7 @@ All car models are from [Sketchfab](https://sketchfab.com/) under [CC BY 4.0](ht
 | Mazda MX-5 Miata (NB), the player's car | ["Mazda MX-5 (NB) convertible HQ interior"](https://sketchfab.com/3d-models/mazda-mx-5-nb-convertible-hq-interior-5d103c567bee4c61ad66f04562049933) by [Nieve5677 (niev)](https://sketchfab.com/niev) |
 | 1965 Ford Mustang | ["1965 Ford Mustang Convertible"](https://sketchfab.com/3d-models/1965-ford-mustang-convertible-05f2a294087541ab82f681136d134344) by [Kristian LaGrange](https://sketchfab.com/kristian123) |
 | Corvette Stingray (C8) | ["2019 Chevrolet Corvette C8 Stingray"](https://sketchfab.com/3d-models/2019-chevrolet-corvette-c8-stingray-790c40ccff6843eab0b7b4bd18421ff8) by [Hari Prasath R](https://sketchfab.com/Haris3D) |
+| Porsche 911 Carrera S (992) | ["Porsche 911 992 Carrera S"](https://sketchfab.com/3d-models/porsche-911-992-carrera-s-318cfb7279a94e8f96095ec0236f02ad) by [Nieve5677 (niev)](https://sketchfab.com/niev) |
 | Honda Accord | ["2018 Honda Accord"](https://sketchfab.com/3d-models/2018-honda-accord-54c227442c4b42dfbaa25e474ad9d736) by [roflowhale](https://sketchfab.com/roflowhale) |
 | Honda CR-V | ["2025 Honda CR-V 1.5 VTEC Turbo CVT"](https://sketchfab.com/3d-models/2025-honda-cr-v-15-vtec-turbo-cvt-91c6673859444597bf006a0ef8570005) by [Palma123 JAAT](https://sketchfab.com/palma123.jaat) |
 | Ford F-150 Raptor | ["2018 Ford F-150 Raptor"](https://sketchfab.com/3d-models/2018-ford-f-150-raptor-096aa1ba46984eeeb196b75f4d213a0a) by [Galaxy Car Showroom](https://sketchfab.com/adrianaflak09) |

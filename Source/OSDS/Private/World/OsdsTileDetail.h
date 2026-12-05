@@ -160,6 +160,18 @@ namespace OsdsTileDetail
 	OSDS_API void RoundCorners(const TArray<FVector2d>& Ring, double Sign, const TArray<bool>& Front, const TArray<bool>& Keep,
 		double MaxRadiusM, TArray<FVector2d>& OutRing, TArray<int32>& OutSource);
 
+	/**
+	 * Race track clearance for buildings. TrackEdgeDistance: metres from the paved edge of the
+	 * nearest race track ribbon (FOsdsRibbon::bTrack, its stations off bridges) to a footprint
+	 * (tile metres); negative when the surface reaches inside it; very large with no track.
+	 * A footprint nearer than TrackClearM is not built (the run-off and walls are the track's own);
+	 * one within RacewayGroundsM is a raceway building, drawn in plain cast concrete without
+	 * office windows (grandstands, garages and suites read as brick offices otherwise).
+	 */
+	inline constexpr double TrackClearM = 6.0;      // estimate: apron and pit-wall clearance on US ovals
+	inline constexpr double RacewayGroundsM = 120.0; // estimate: grandstands and garages within 120 m of the surface
+	OSDS_API double TrackEdgeDistance(const FOsdsRoadNetwork& Roads, const TArray<FVector2d>& FootprintM);
+
 	/** True when a point (tile metres) lies inside any building footprint of the tile. */
 	OSDS_API bool IsInsideBuilding(const FOsdsTileData& Data, double Side, const FVector2d& P);
 }

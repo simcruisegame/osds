@@ -12,7 +12,7 @@
 </p>
 
 <div style="background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 12px 16px; margin-bottom: 16px; border-radius: 4px;">
-  <strong>Note from the developer:</strong> (PLEASE STAR IN GITHUB <3) Next Release will be first week of December - I am adding real tracks and better physics. This is an open-source project started by a solo developer (And Claude, Mostly). Everyone is encouraged to jump in, contribute, and send PRs to help build this together! Backstory: A couple of weeks ago this whole game was just a random idea - I started messaging Claude about modern game development, open-source architecture, licensing for integrating other projects and data, and it started blowing my mind. This is a fun project, would love to see others contribute! I know it has a lot of bugs but I don't want to throw a ton of money at this so I have a 20$ a month Claude sub developing as efficiently as possible. So, more to come! 
+  <strong>Note from the developer:</strong> (PLEASE STAR IN GITHUB <3) 3.0 is out, with real race tracks and better physics. This is an open-source project started by a solo developer (And Claude, Mostly). Everyone is encouraged to jump in, contribute, and send PRs to help build this together! Backstory: A couple of weeks ago this whole game was just a random idea - I started messaging Claude about modern game development, open-source architecture, licensing for integrating other projects and data, and it started blowing my mind. This is a fun project, would love to see others contribute! I know it has a lot of bugs but I don't want to throw a ton of money at this so I have a 20$ a month Claude sub developing as efficiently as possible. So, more to come! 
 </div>
 
 <p align="center">
@@ -31,7 +31,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/release-2.0.4/04-corvette-tail-of-the-dragon-chase.jpg" alt="The Corvette Stingray C8 on US 129, the Tail of the Dragon, built from real map and elevation data" width="900">
+  <img src="docs/images/release-3.0.0/01-porsche-ocean-drive-chase.jpg" alt="The Porsche 911 Carrera S on Ocean Drive, Miami Beach, past the Art Deco hotels, built from real map data" width="900">
 </p>
 
 ## TL;DR
@@ -39,7 +39,8 @@
 - **Download** the setup from [Releases](https://github.com/simcruisegame/osds/releases/latest), install, play. Windows 10/11, DirectX 12 GPU with 6 GB, 16 GB RAM, internet ([details](docs/install.md)).
 - **Drive anywhere:** press `/` and type a US place. Tab (Menu on the pad) opens the pause menu: GPS route, famous roads, car, view, settings.
 - **No account, no keys, no telemetry.** Only free public data, cached on your disk.
-- **Early days.** It is a driving simulator, not a racing game. No moving traffic for now. See [known issues](#known-issues).
+- **Four cars:** Mazda Miata (2001), Corvette C8, MINI Cooper S and Porsche 911 Carrera S, each tuned to real road tests ([the cars](docs/cars.md)).
+- **Early days.** It is a driving simulator first. See [known issues](#known-issues).
 
 ## Famous roads
 
@@ -74,21 +75,23 @@ Everything else, including stability control (ESC): [docs/controls.md](docs/cont
 
 | | |
 |---|---|
-| ![The 2015 Mini Cooper S on a Nebraska county road, with roadside grass from the CARLA simulator](docs/images/release-2.1.0/01-mini-nebraska-roadside-chase.jpg) | ![The 1987 Camaro IROC-Z on California 1 near Big Sur](docs/images/release-2.1.0/04-camaro-big-sur-chase.jpg) |
-| *Mini Cooper S, Nebraska (new in 2.1)* | *Camaro IROC-Z, Big Sur (new in 2.1)* |
-| ![From the Mini's seat in Chicago's Loop](docs/images/release-2.1.0/03-mini-chicago-cockpit.jpg) | ![The Camaro IROC-Z on US 129, the Tail of the Dragon](docs/images/release-2.1.0/05-camaro-tail-of-the-dragon-chase.jpg) |
-| *Mini cockpit, Chicago* | *Camaro, Tail of the Dragon* |
-| ![From the 2001 Miata's seat on Ocean Drive, Miami Beach](docs/images/release-2.1.0/06-miata-ocean-drive-cockpit.jpg) | ![The 1965 Mustang on Ocean Drive at night](docs/images/release-2.1.0/07-mustang-ocean-drive-night.jpg) |
-| *Miata cockpit, Ocean Drive* | *Mustang, Ocean Drive at night* |
+| ![The Corvette C8 on the banking at Daytona International Speedway, below the catch fence](docs/images/release-3.0.0/02-c8-daytona-chase.jpg) | ![From the Corvette C8's seat at Daytona](docs/images/release-3.0.0/03-c8-daytona-cockpit.jpg) |
+| *Corvette C8, Daytona (new in 3.0)* | *Corvette cockpit, Daytona* |
+| ![From the 2001 Miata's seat on the front straight at Road America](docs/images/release-3.0.0/04-miata-road-america-cockpit.jpg) | ![The Mini Cooper S at a junction in a small Maine town, with traffic](docs/images/release-3.0.0/05-mini-maine-traffic-chase.jpg) |
+| *Miata cockpit, Road America (new in 3.0)* | *Mini Cooper S, Maine* |
+| ![The Corvette C8 on US 129, the Tail of the Dragon](docs/images/release-3.0.0/06-c8-tail-of-the-dragon-chase.jpg) | ![The Porsche 911 Carrera S on Ocean Drive, Miami Beach](docs/images/release-3.0.0/01-porsche-ocean-drive-chase.jpg) |
+| *Corvette C8, Tail of the Dragon* | *Porsche 911, Ocean Drive (new in 3.0)* |
 
 More in [docs/images/](docs/images/).
 
 ## Known issues
 
-- Small lips (6-12 cm) where some driveways and ramps join a road.
+- Some shade (the inside of tree crowns, a car's cabin in some light) is still too dark.
+- About 14 of the 36 race tracks have no road into them; start them from **Race tracks** in the pause menu.
+- Phoenix and Dover have one small bump each where two map tiles meet.
 - Very long bridges (the 8 km Mackinac Bridge) can still throw the car at a map-tile border.
-- Stacked motorway interchanges (the High Five in Dallas) may show steps between levels.
-- In direct sun, dark jagged shadow marks can show on the Miata's dash behind the steering wheel.
+- The Ultra preset needs a strong graphics card; on a laptop, use High or Medium.
+- A new engine sound and the garage (paint, wheels) come in 3.1.
 - Full list per release: [CHANGELOG.md](CHANGELOG.md).
 
 ## Build from source
@@ -123,7 +126,7 @@ Code: [MIT](LICENSE). Data, imagery, models and fonts keep their own licences: [
 - Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL), via [OpenFreeMap](https://openfreemap.org/) / [OpenMapTiles](https://openmaptiles.org/); search by [Photon](https://photon.komoot.io/); buildings also from [Overture Maps](https://overturemaps.org/) and the USACE National Structure Inventory.
 - Elevation, aerial photos and land cover: USGS (3DEP), USDA (NAIP), LANDFIRE, MRLC (NLCD), Mapzen, NASA, Copernicus Sentinel-2. Tree heights: [CHMv2](https://registry.opendata.aws/dataforgood-fb-forestsv2/) by Meta and WRI, 2026, imagery © 2016 Vantor ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), changed. Climate: Köppen-Geiger 1991-2020, Beck et al. (2023), CC BY 4.0. Weather: [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0) and NOAA.
 - AI models: Stable Diffusion XL (textures), Real-ESRGAN, SatlasPretrain, Detectron2, run with ONNX Runtime ([details](CREDITS.md)).
-- Cars: Sketchfab models under CC BY 4.0, among them the Mazda MX-5 (NB) by [niev](https://sketchfab.com/niev), the 1965 Mustang by Kristian LaGrange, the Corvette C8 by Hari Prasath R and the 1985 Camaro IROC-Z by Tony; the Mini Cooper S is the [CARLA](https://carla.org/) Team's model. Signal poles, roadside plants and wall textures: CARLA simulator content (CC BY 4.0). Textures: Poly Haven, Innerscene, OpenGameArt (CC0). Font: Overpass (SIL OFL 1.1).
+- Cars: Sketchfab models under CC BY 4.0, among them the Mazda MX-5 (NB) by [niev](https://sketchfab.com/niev), the 1965 Mustang by Kristian LaGrange, the Corvette C8 by Hari Prasath R, the Porsche 911 992 Carrera S by [Nieve5677](https://sketchfab.com/niev) and the 1985 Camaro IROC-Z by Tony; the Mini Cooper S is the [CARLA](https://carla.org/) Team's model. Signal poles, roadside plants and wall textures: CARLA simulator content (CC BY 4.0). Textures: Poly Haven, Innerscene, OpenGameArt (CC0). Font: Overpass (SIL OFL 1.1).
 - Built with [Unreal Engine](https://www.unrealengine.com/) and [Bun](https://bun.com/).
 
 OSDS was called SimCruise until 2.0.3, and the code kept that name inside until 2.1.1; from 2.1.2 everything is OSDS, and the game moves old settings and the map cache from `%LOCALAPPDATA%\SimCruise` to `%LOCALAPPDATA%\OSDS` on its first start.
