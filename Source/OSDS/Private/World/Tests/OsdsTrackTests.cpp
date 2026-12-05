@@ -389,6 +389,39 @@ bool FOsdsTrackSmoothTest::RunTest(const FString&)
 			AddInfo(Line);
 			TestEqual(Line, Blocked, 0);
 		}
+		// No building on a racing surface or its edge: no Building-layer point of any tile lies over a
+		// track carriageway widened by 2 m, at any height up to 6 m above it (the Owner saw
+		// Martinsville's pit and infield buildings at the track's edge; OsdsTileDetail::TrackClearM).
+		{
+			int32 OnTrack = 0;
+			FString First;
+			for (const TPair<FIntPoint, TSharedRef<FOsdsTileBuild>>& Pair : Built)
+			{
+				const FVector Origin = Frame.TileOriginCm(Pair.Key);
+				for (const FVector& Pcm : Pair.Value->Layer(EOsdsTileLayer::Building).Positions)
+				{
+					const FVector World = Origin + Pcm;
+					for (const TPair<FIntPoint, TSharedRef<FOsdsTileBuild>>& Under : Built)
+					{
+						const FOsdsTileBuild& B = Under.Value.Get();
+						const FVector P = (World - Frame.TileOriginCm(Under.Key)) / 100.0;
+						FOsdsRoadHit Hit;
+						if (!B.Roads.FindCarriageway(FVector2d(P.X, P.Y), Hit, INDEX_NONE, 2.0)) continue;
+						if (!B.Roads.Ribbons.IsValidIndex(Hit.Ribbon) || !B.Roads.Ribbons[Hit.Ribbon].bTrack) continue;
+						if (P.Z < Hit.Height - 1.0 || P.Z > Hit.Height + 6.0) continue;
+						if (OnTrack++ == 0)
+						{
+							First = FString::Printf(TEXT("tile %s's building at (%.1f, %.1f) m of tile %s, %.2f m over '%s'"), *OsdsTileName(Pair.Key), P.X, P.Y,
+								*OsdsTileName(Under.Key), P.Z - Hit.Height, *B.Roads.Ribbons[Hit.Ribbon].Name);
+						}
+						break;
+					}
+				}
+			}
+			const FString Line = FString::Printf(TEXT("TRACK BUILDINGS %s: %d building points on or at a racing surface%s%s"), *T.Id, OnTrack, OnTrack ? TEXT(", first ") : TEXT(""), *First);
+			AddInfo(Line);
+			TestEqual(Line, OnTrack, 0);
+		}
 		// OSDS_SURFACE_AT=lat,lon,radius prints the top of every colliding layer of every tile on a 1 m
 		// grid round that point (a drive's jolt or crash: which tile and layer is where).
 		{

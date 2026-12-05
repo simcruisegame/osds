@@ -282,6 +282,37 @@ namespace OsdsTileDetail
 	bool bFitFacadeGrid = true;
 	bool bWallMaterials = true;
 
+	double TrackEdgeDistance(const FOsdsRoadNetwork& Roads, const TArray<FVector2d>& FootprintM)
+	{
+		double Best = TNumericLimits<double>::Max();
+		if (FootprintM.Num() < 3) return Best;
+		FBox2d Box(FootprintM);
+		const FBox2d Near = Box.ExpandBy(RacewayGroundsM + 40.0);
+		for (const FOsdsRibbon& Ribbon : Roads.Ribbons)
+		{
+			if (!Ribbon.bTrack) continue;
+			for (const FOsdsRibbonStation& S : Ribbon.St)
+			{
+				if (S.bBridge || !Near.IsInside(S.C)) continue;
+				double D;
+				if (Box.IsInside(S.C) && PointInRing(FootprintM, S.C)) D = -S.HalfW;
+				else
+				{
+					double D2 = TNumericLimits<double>::Max();
+					for (int32 i = 0, j = FootprintM.Num() - 1; i < FootprintM.Num(); j = i++)
+					{
+						const FVector2d A = FootprintM[j], E = FootprintM[i] - A;
+						const double T = FMath::Clamp(FVector2d::DotProduct(S.C - A, E) / FMath::Max(E.SizeSquared(), 1e-9), 0.0, 1.0);
+						D2 = FMath::Min(D2, FVector2d::DistSquared(S.C, A + E * T));
+					}
+					D = FMath::Sqrt(D2) - S.HalfW;
+				}
+				Best = FMath::Min(Best, D);
+			}
+		}
+		return Best;
+	}
+
 	EBuildingRoofForm BuildingRoofFormFromFact(FName RoofFact)
 	{
 		if (RoofFact == FName(TEXT("roof:flat"))) return EBuildingRoofForm::Flat;
@@ -763,18 +794,14 @@ namespace OsdsTileDetail
 			// Nor over a race track: a footprint on the ground that holds part of a raceway is not a
 			// building there. Bristol's stadium is mapped as one outline round the whole oval, and its
 			// flat roof lay over the banked track, 0.2 m above the driving line.
-			if (!bFloating)
-			{
-				const FBox2d Box(Footprint);
-				const bool bOverTrack = Roads.Ribbons.ContainsByPredicate([&](const FOsdsRibbon& Ribbon)
-				{
-					return Ribbon.bTrack && Ribbon.St.ContainsByPredicate([&](const FOsdsRibbonStation& S)
-					{
-						return !S.bBridge && Box.IsInside(S.C) && PointInRing(Footprint, S.C);
-					});
-				});
-				if (bOverTrack) continue;
-			}
+			// Not on or at the edge of it either: the edge distance is from the racing surface's
+			// paved edge to the footprint (negative inside it). The Owner saw Martinsville's infield
+			// and pit buildings stand at the track's edge; the track's own walls and fences are built
+			// by OsdsTrackDetail. A building near a raceway (its grandstands, garages, suites) is drawn
+			// plain: cast concrete, no office windows (bRaceway below).
+			const double TrackEdgeM = bFloating ? TNumericLimits<double>::Max() : TrackEdgeDistance(Roads, Footprint);
+			if (TrackEdgeM < TrackClearM) continue;
+			const bool bRaceway = TrackEdgeM < RacewayGroundsM;
 
 			const uint32 H = Hash(GetTypeHash(Data.Id), static_cast<uint32>(b));
 			FWriter W{ Mesh, static_cast<float>(Unit(Hash(H, 7))) };
@@ -860,6 +887,8 @@ namespace OsdsTileDetail
 					In.bAfter1975 = BP->Facts.Has(TEXT("era:after_1975"));
 				}
 				if (In.MaterialFact.IsNone() && !Row.WallMaterial.IsEmpty()) In.MaterialFact = FName(*(TEXT("material:") + Row.WallMaterial));
+				// A raceway building: cast concrete (grandstands, garages and suites), whatever the region.
+				if (bRaceway) In.MaterialFact = FName(TEXT("material:concrete"));
 				In.bHouse = bHouse; In.bMainStreet = bMainStreet; In.bDowntown = bDowntown; In.bCurtain = bCurtain; In.bDeco = bDeco; In.bTower = bTower || bFloating;
 				In.Hash = Hash(H, 41);
 				WallMat = WallMaterialFor(In);
@@ -1165,6 +1194,7 @@ namespace OsdsTileDetail
 			auto RoleOf = [&](int32 i) -> float
 			{
 				if (!bDetailed || bCurtain) return 0.f;
+				if (bRaceway) return OsdsWindowRole::Encode(0.0, false); // grandstand and garage walls: no office windows
 				if (bOutbuilding) return OsdsWindowRole::Encode(Street[i] ? 0.2 : 0.0, false);
 				if (Front[i]) return bWorks ? OsdsWindowRole::Encode(0.3, false) : 0.f;
 				if (bWorks) return OsdsWindowRole::Encode(Street[i] ? 0.3 : 0.1, false);

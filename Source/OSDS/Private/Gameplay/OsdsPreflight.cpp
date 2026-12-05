@@ -36,6 +36,8 @@
 #include "Presentation/OsdsCarPresentationComponent.h"
 #include "ProceduralMeshComponent.h"
 #include "RenderGraphUtils.h"
+#include "AudioMixerBlueprintLibrary.h"
+#include "AudioDevice.h"
 #include "RenderTimer.h"
 #include "Rendering/SlateRenderer.h"
 #include "RHIGPUReadback.h"
@@ -903,6 +905,13 @@ void AOsdsPreflight::Tick(float DeltaSeconds)
 			Stage = EStage::Drive;
 			StageStarted = Now;
 			Stats.DriveSeconds = 0.f;
+			// The game's own sound for the whole drive (the main submix, what the player hears), saved
+			// next to the frames as audio.wav; the script puts it in the video and draws its spectrogram.
+			if (GEngine && GEngine->GetMainAudioDevice() && !FParse::Param(FCommandLine::Get(), TEXT("nosound")))
+			{
+				UAudioMixerBlueprintLibrary::StartRecordingOutput(this, DriveSeconds + 10.f);
+				bAudioRecording = true;
+			}
 	PoseLogNext = 0;
 		}
 		else if (Now - StageStarted > 60.0)
@@ -1881,6 +1890,11 @@ void AOsdsPreflight::Finish()
 		return;
 	}
 	Stage = EStage::Done;
+	if (bAudioRecording)
+	{
+		bAudioRecording = false;
+		UAudioMixerBlueprintLibrary::StopRecordingOutput(this, EAudioRecordingExportType::WavFile, TEXT("audio"), OutputDir);
+	}
 	if (FrameHandle.IsValid())
 	{
 		UGameViewportClient::OnScreenshotCaptured().Remove(FrameHandle);
