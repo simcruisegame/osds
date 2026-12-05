@@ -36,10 +36,14 @@ void FOsdsCarAcoustics::Configure(int InRate)
 	Taps = {
 		{ 1.46, 0.45, 0.20 },  // driver's side glass, 0.25 m
 		{ 1.75, 0.30, 0.30 },  // headliner, 0.3 m (absorbent)
-		{ 4.40, 0.45, 0.40 },  // windscreen, 0.75 m
+		{ 3.90, 0.45, 0.40 },  // windscreen, 0.67 m (not 3 x the side glass: their notches met at 340 Hz)
 		{ 5.20, 0.30, 0.30 },  // rear bulkhead and glass, 0.9 m
 		{ 6.70, 0.20, 0.45 },  // passenger's side glass, 1.15 m
 	};
+	// The engine reaches the cabin through its panels, from all round (a diffuse source, not one
+	// point): the glass's specular reflections are weak against it. At full strength they cut a
+	// fixed 13-15 dB notch near 340 Hz at both ears, right on the engine's firing orders.
+	for (FTap& T : Taps) { T.Left *= TapScale; T.Right *= TapScale; }
 	TapSamples.clear();
 	double TapEnergy = 0.0;
 	for (const FTap& T : Taps)
@@ -57,7 +61,7 @@ void FOsdsCarAcoustics::Configure(int InRate)
 		TailGain[K] = std::pow(10.0, -3.0 * (TailSamples[K] / Fs) / CabinRt60);
 		Tail[K].Init(TailSamples[K] + 4);
 		TailLow[K] = 0.0;
-		TailEnergy += 0.12 * 0.12 / std::max(1e-3, 1.0 - TailGain[K] * TailGain[K]) / 4.0;
+		TailEnergy += TailFeed * TailFeed / std::max(1e-3, 1.0 - TailGain[K] * TailGain[K]) / 4.0;
 	}
 	// Soft trim, the seats and carpet absorb the high frequencies first (estimate, 4 kHz).
 	TailCoef = AcousticsOnePole(4000.0, Fs);
@@ -110,7 +114,7 @@ void FOsdsCarAcoustics::Process(const float* In, float* Out, int Frames, bool bC
 			}
 			for (int K = 0; K < 4; ++K)
 			{
-				const double Feed = (Y[K] - 0.5 * Sum) * TailGain[K] + 0.12 * ((K & 1) ? -X : X);
+				const double Feed = (Y[K] - 0.5 * Sum) * TailGain[K] + TailFeed * ((K & 1) ? -X : X);
 				Tail[K].Push(static_cast<float>(Feed));
 			}
 			CabL += Y[0] - Y[2];

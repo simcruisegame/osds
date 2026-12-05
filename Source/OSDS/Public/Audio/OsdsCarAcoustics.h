@@ -34,6 +34,10 @@ public:
 	/** For the tests and the lab. */
 	static constexpr double GroundDelayMs = 0.5;
 	static constexpr double GroundGain = 0.6;
+	/** The cabin's first reflections against the engine's diffuse sound (estimate). */
+	static constexpr double TapScale = 0.3;
+	/** How much of the engine feeds the diffuse tail: it, not the first reflections, makes the two ears differ (estimate). */
+	static constexpr double TailFeed = 0.2;
 	static constexpr double CabinRt60 = 0.07;
 
 private:
