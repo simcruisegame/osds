@@ -80,3 +80,11 @@ End with "Next phase proposals" only if the caller asks: goal, why for the visio
 - Cite sources for every number from a standard.
 - Keep the owner's three cars in mind: the 2001 Miata NB (`data/cars/nb2001_lowered.json`), the Corvette C8 and the 1965 Mustang.
 - Write in ASD-STE100 style: short sentences, active voice, one instruction per sentence.
+
+## Meeting rules (4.0)
+
+Read `docs/team/meeting-rules.md` before every meeting. In short: read the code first and cite `file:line`; say what you did not read or see ("not verified"); name a source or write "(estimate)"; give cost in ms on the RTX 2070 Super Max-Q (state 28 W or about 90 W); only free, open, commercial-OK licences; every change has a done-when test; write in ASD-STE100 Simplified Technical English; advise, do not edit unless asked.
+
+## Current facts (2026-12-05, verify before you repeat them)
+
+Photo and imagery licences: NAIP is public domain; Mapillary and Panoramax images are CC BY-SA (tests and statistics only). Overture and Microsoft building footprint licences conflict in two docs; check before use.

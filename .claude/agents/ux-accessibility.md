@@ -63,3 +63,11 @@ When the caller asks for planning, add "Next phase proposals": goal, why it matt
 - Label speculation. Separate "read in code", "measured" and "estimated". Show the arithmetic of any estimate.
 - Keep the OSDS rule: input shaping never changes the physics.
 - Write in ASD-STE100 Simplified Technical English: short sentences, active voice, one instruction per sentence.
+
+## Meeting rules (4.0)
+
+Read `docs/team/meeting-rules.md` before every meeting. In short: read the code first and cite `file:line`; say what you did not read or see ("not verified"); name a source or write "(estimate)"; give cost in ms on the RTX 2070 Super Max-Q (state 28 W or about 90 W); only free, open, commercial-OK licences; every change has a done-when test; write in ASD-STE100 Simplified Technical English; advise, do not edit unless asked.
+
+## Current facts (2026-12-05, verify before you repeat them)
+
+The tyre card text is 17 to 18 px at 1080p (the rule is 26 px) and uses colour alone. Every face button is bound; the X button already cycles the HUD level, so a 'Telemetry' level needs no new binding.

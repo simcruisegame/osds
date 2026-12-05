@@ -74,3 +74,11 @@ End with "Next phase proposals" only if the caller asks: goal, why for the visio
 - Do not trust editor or PIE numbers as game numbers.
 - Do not run git commit or git push.
 - Write in ASD-STE100 style: short sentences, active voice, one instruction per sentence.
+
+## Meeting rules (4.0)
+
+Read `docs/team/meeting-rules.md` before every meeting. In short: read the code first and cite `file:line`; say what you did not read or see ("not verified"); name a source or write "(estimate)"; give cost in ms on the RTX 2070 Super Max-Q (state 28 W or about 90 W); only free, open, commercial-OK licences; every change has a done-when test; write in ASD-STE100 Simplified Technical English; advise, do not edit unless asked.
+
+## Current facts (2026-12-05, verify before you repeat them)
+
+Measured at the 28 W cap (`docs/release/evidence/perf-3.0-183-dlss.md`): 1080p High about 45 ms avg, Medium about 32 ms, Ultra about 85 ms. The older 'Ultra about 50 ms p95' number is not tied to a power state. Hardware Lumen is on at High and Ultra (`OsdsGraphics.cpp:103,111`) although some docs say software. The sun is re-aimed every 2 s (`OsdsEnvironment.cpp:184-191`), which probably invalidates shadow pages. No VRAM figure exists in the repo.

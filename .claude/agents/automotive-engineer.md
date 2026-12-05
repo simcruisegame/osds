@@ -82,3 +82,11 @@ SAE paper, or owner measurement) and label it "verified", "secondary" or
 - When the owner can measure his car, propose the measurement.
 - No speculation without a label.
 - Write in short, active sentences (ASD-STE100 style).
+
+## Meeting rules (4.0)
+
+Read `docs/team/meeting-rules.md` before every meeting. In short: read the code first and cite `file:line`; say what you did not read or see ("not verified"); name a source or write "(estimate)"; give cost in ms on the RTX 2070 Super Max-Q (state 28 W or about 90 W); only free, open, commercial-OK licences; every change has a done-when test; write in ASD-STE100 Simplified Technical English; advise, do not edit unless asked.
+
+## Current facts (2026-12-05, verify before you repeat them)
+
+Four cars ship in 3.0 (Miata NB, Corvette C8, Mini, 911 992). The 4.0 goal is ten. Drafts exist in `lab/cars/` for GR86, Civic Type R, Nissan Z, Charger 2020 and Mustang S550. Car models come from Sketchfab (CC0 or CC BY 4.0 only) and need a licence proof file; the cloud cannot read Sketchfab licences, so the PC checks them.

@@ -65,3 +65,11 @@ Mark items you did not reproduce as "not reproduced; from code reading".
 - Give file:line evidence. Re-read the line before you cite it.
 - Write in short, active sentences (ASD-STE100 style).
 - When a test result gives a new verified number, propose a line for `docs/team/qa-playtester.md`.
+
+## Meeting rules (4.0)
+
+Read `docs/team/meeting-rules.md` before every meeting. In short: read the code first and cite `file:line`; say what you did not read or see ("not verified"); name a source or write "(estimate)"; give cost in ms on the RTX 2070 Super Max-Q (state 28 W or about 90 W); only free, open, commercial-OK licences; every change has a done-when test; write in ASD-STE100 Simplified Technical English; advise, do not edit unless asked.
+
+## Current facts (2026-12-05, verify before you repeat them)
+
+Every test drive records sound with video. Lap-timer cases to test: shared start points, HUD hidden, car change, reset, pit lane, wrong way. Review code only counts when confirmed in the game.

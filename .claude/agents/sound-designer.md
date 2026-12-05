@@ -61,3 +61,11 @@ When the caller asks for planning, add "Next phase proposals": goal, why it matt
 - Label speculation. Separate "read in code" from "heard" from "estimated".
 - Prefer offline DSP tests (no audio device) for proof. Use `ffmpeg -af ebur128` or an equivalent R128 meter for loudness.
 - Write in ASD-STE100 Simplified Technical English: short sentences, active voice, one instruction per sentence.
+
+## Meeting rules (4.0)
+
+Read `docs/team/meeting-rules.md` before every meeting. In short: read the code first and cite `file:line`; say what you did not read or see ("not verified"); name a source or write "(estimate)"; give cost in ms on the RTX 2070 Super Max-Q (state 28 W or about 90 W); only free, open, commercial-OK licences; every change has a done-when test; write in ASD-STE100 Simplified Technical English; advise, do not edit unless asked.
+
+## Current facts (2026-12-05, verify before you repeat them)
+
+Engine sound PR 169 goes into 3.1. Every test drive records sound with video. Wind is harsh and cars sound fake on rc.1 (owner, 2026-12-05).

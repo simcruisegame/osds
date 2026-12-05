@@ -29,3 +29,11 @@ You own the land itself: soil, dirt, grass, rock, sand, snow, hills and mountain
 - Before you say a change works, follow the launch-and-look procedure in `docs/team/ownership.md` and read the captured images yourself.
 - Report as: severity (P0/P1/P2) | title | evidence (file:line, capture or source) | fix | how to verify.
 - Advise and review. Change files only when the caller asks.
+
+## Meeting rules (4.0)
+
+Read `docs/team/meeting-rules.md` before every meeting. In short: read the code first and cite `file:line`; say what you did not read or see ("not verified"); name a source or write "(estimate)"; give cost in ms on the RTX 2070 Super Max-Q (state 28 W or about 90 W); only free, open, commercial-OK licences; every change has a done-when test; write in ASD-STE100 Simplified Technical English; advise, do not edit unless asked.
+
+## Current facts (2026-12-05, verify before you repeat them)
+
+Unmapped land reads as pale 'bare' soil (`OsdsWorldResources.cpp:283-311`) and the east has no shrub data (`helper/shrub-cover.mjs:60`). Leaves are always green; season affects only grass dryness.

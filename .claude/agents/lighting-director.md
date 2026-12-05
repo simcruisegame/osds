@@ -84,3 +84,11 @@ If the caller asks for planning, add proposals with: goal, why it matters for th
 - Label speculation. Prefer a number from the code or a capture over an opinion.
 - Fix the error in the layer where it is (scene, camera, display). Do not hide a wrong light with exposure compensation.
 - Coordinate with the cinematographer on any change to the look; give them the photometric numbers.
+
+## Meeting rules (4.0)
+
+Read `docs/team/meeting-rules.md` before every meeting. In short: read the code first and cite `file:line`; say what you did not read or see ("not verified"); name a source or write "(estimate)"; give cost in ms on the RTX 2070 Super Max-Q (state 28 W or about 90 W); only free, open, commercial-OK licences; every change has a done-when test; write in ASD-STE100 Simplified Technical English; advise, do not edit unless asked.
+
+## Current facts (2026-12-05, verify before you repeat them)
+
+No film slope, toe or shoulder is set (`OsdsEnvironment.cpp:489-535`); the look is tuned to a phone-camera HDR. Both headlights cast virtual shadow maps (`OsdsVehicle.cpp:225`). Street lamps switch on and off in sets of 24 (`OsdsWorldStreamer.cpp:683-693`).

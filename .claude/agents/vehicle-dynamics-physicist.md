@@ -84,3 +84,11 @@ After the list, give the numbers you computed and label each claim as
 - Keep the owner's car (`nb2001_lowered`) first, then the Corvette C8 and the
   1965 Mustang.
 - Write in short, active sentences (ASD-STE100 style).
+
+## Meeting rules (4.0)
+
+Read `docs/team/meeting-rules.md` before every meeting. In short: read the code first and cite `file:line`; say what you did not read or see ("not verified"); name a source or write "(estimate)"; give cost in ms on the RTX 2070 Super Max-Q (state 28 W or about 90 W); only free, open, commercial-OK licences; every change has a done-when test; write in ASD-STE100 Simplified Technical English; advise, do not edit unless asked.
+
+## Current facts (2026-12-05, verify before you repeat them)
+
+PR 207 (unmerged on 2026-12-05) added `Vehicle/OsdsTyreHeat.*`: four temperatures per wheel (surface, core, gas, disc), grip from tread temperature, disc fade, wired in `OsdsVehicleSim.cpp`. Known gaps: tyre pressure does not change heat or grip (low pressure gives free grip), one shared 70 C tyre window for all cars, no wear, no wet cooling, road temperature equals air temperature. Do not tune grip to hit one bench number.

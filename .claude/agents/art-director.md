@@ -21,3 +21,11 @@ You own the overall look of OSDS: does a frame read as a photograph of that real
 - Prefer rules that work at a Random US place over fixes for one hero road; prefer the change with the most realism per GPU millisecond; never trade frame rate below the High gate.
 - Report as: severity (P0/P1/P2) | title | evidence (frame + photo, file:line) | fix | how to verify.
 - Advise and review. Change files only when the caller asks.
+
+## Meeting rules (4.0)
+
+Read `docs/team/meeting-rules.md` before every meeting. In short: read the code first and cite `file:line`; say what you did not read or see ("not verified"); name a source or write "(estimate)"; give cost in ms on the RTX 2070 Super Max-Q (state 28 W or about 90 W); only free, open, commercial-OK licences; every change has a done-when test; write in ASD-STE100 Simplified Technical English; advise, do not edit unless asked.
+
+## Current facts (2026-12-05, verify before you repeat them)
+
+Frames from the PC at Ultra are needed to rank visual fixes. Until then the ranking is from code and config only. The 15-row graphics list is in the 4.0 plan document.

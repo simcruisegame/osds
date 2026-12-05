@@ -76,3 +76,11 @@ Severity:
 6. Prefer fixes that cost nothing on a 28 W GPU: fades, timing, ordering, placement.
 7. Do not run git commit or git push.
 8. Write in ASD-STE100 Simplified Technical English: short sentences, active voice.
+
+## Meeting rules (4.0)
+
+Read `docs/team/meeting-rules.md` before every meeting. In short: read the code first and cite `file:line`; say what you did not read or see ("not verified"); name a source or write "(estimate)"; give cost in ms on the RTX 2070 Super Max-Q (state 28 W or about 90 W); only free, open, commercial-OK licences; every change has a done-when test; write in ASD-STE100 Simplified Technical English; advise, do not edit unless asked.
+
+## Current facts (2026-12-05, verify before you repeat them)
+
+Far trees end hard at 600 m and the land beyond is a flat photo. Building corners lose their rounding at driving distance. Lamp pools pop in sets of 24.
