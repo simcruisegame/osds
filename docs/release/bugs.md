@@ -18,6 +18,16 @@ Owners: **release** (this gate; fixed on `release/v2.0.0`), **physics** (lane1),
 | R8 | At night on an unlit rural road the low beams light the road to about 45-50 m | `docs/release/evidence/night.txt`: rural night cockpit capture, road brightness down the lane falls to 3/255 at about 50 m | cars | open (minor, routed); the rule asks for about 60 m |
 | R9 | The lowered NB stops 3.3 % shorter than its estimated target after the ride-height fix | `CarTrack.nb2001_lowered`: 70-0 154.8 ft against the 160 ft estimate (81a88f0 lowered the body 20 mm) | physics | FYI: the target is an estimate, not a test of the car |
 
+## Found by the track course check (2026-12-05)
+
+`OSDS.World.Tracks.Data` measures each track's course line (`data/tracks/tracks.json`, from OpenStreetMap raceway ways) against its published length.
+
+| # | Bug | Run and evidence | Owner | Status |
+|---|---|---|---|---|
+| T1 | Sonoma's mapped course is the 1.99 mi Cup layout, not the 2.52 mi full course its card names | course 2.002 mi; the full course's extra loop is not in the outer boundary curate.py takes | tracks | open: name the layout, or route the full course |
+| T2 | Barber's course is 3.2 % shorter than the published 2.38 mi | course 2.304 mi (the test allows 3.5 % for Barber only) | tracks | open: compare the course with the OSM ways turn by turn |
+| T3 | The Charlotte Roval and the Indianapolis road course have no course line (no turn helpers): their outer boundary is the oval | `scripts/tracks/curate.py` skips them | tracks | open: route the infield through the raceway ways |
+
 ## Found by the 4.0 loop 5 drives (2026-12-05)
 
 `scripts\preflight.ps1 -ShowWindow -Roads atlanta-suburb,track-sebring -Cars nb2001_lowered -Seconds 390` on `claude/project-thread-ph47pi`. Run in `Saved/Review/20261205-032020-5f8db2aad-preflight`.

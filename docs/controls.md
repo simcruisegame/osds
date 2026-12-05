@@ -206,6 +206,7 @@ Camber, rear toe and caster appear only where the real car has the adjustment (`
 - **Master, Engine and World volume** (Settings page): 0 to 100 % in steps of 10. Engine is your car's engine and turbo. World is the tyres, the road, the wind and the other cars. Left and right on the pad change a row; Y puts it back to 100 %. All three are saved.
 - **Speed units** (Settings page): mph (default) or km/h. The GPS uses miles and feet, or kilometres and metres. The HUD speed is rounded to a whole number and is 0 when you stand still. Engine speed shows to the nearest 50 rpm (idle is about 850 rpm in the Miata).
 - **Map** (Settings page): *With route* (default) shows the round map only during a route; *Always* shows it all the time. In the driver's seat it is smaller (75 %) and sits top left, so it never covers the gauges or mirrors. In other views it is bottom right.
+- **Track helpers** (Settings page): at a race track. *Off* (default); *Corners* shows the next corner at the top centre: its number in racing order, an arrow for how far it turns, the speed to carry through it, and how far to the brake point (amber within about 1.5 s of it, red BRAKE when you are past it and still too fast); *Corners and line* also draws the racing line on the road ahead, green where you can keep accelerating, amber where you should ease off and red where you should brake now, worked out for the car you drive. Corner numbers count the corners the car must slow for, so they may differ from the track's official turn numbers.
 - **Controls** (road atlas, all saved):
   - Stick steering speed: 60-150 %.
   - Stick response: fine centre (default), between, or linear.
@@ -240,6 +241,7 @@ Camber, rear toe and caster appear only where the real car has the adjustment (`
 | `osds.Gearbox.AutoClutch` | Automatic clutch in manual mode |
 | `osds.Assists.StabilityControl` | Stability control on / off |
 | `osds.Hud.LapTimer` | Lap timer at race tracks on / off |
+| `osds.Lap.Helpers` | Turn helpers at a race track: 0 none (default), 1 the next-corner card, 2 the card and the racing line (remembered as `track_helpers`) |
 | `osds.Lap.Ghost` | A see-through ghost of this car's best lap at the track: 1 on (default), 0 off |
 | `osds.Hud.Tyres` | Tyre card: 2 at race tracks (default), 1 always, 0 off |
 | `osds.Vehicle.TyreHeat` | Tyre and brake heat on / off (off: grip as measured, for comparisons) |

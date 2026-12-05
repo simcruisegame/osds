@@ -48,6 +48,8 @@ struct OSDS_API FOsdsTrack
 	bool bBanked = false;
 	double BankTurnDeg = 0.0, BankFrontDeg = 0.0, BankBackDeg = 0.0;
 	TArray<FVector2d> LoopLonLat;
+	/** The line a driver follows round the track (lon, lat), closed: a road course's "course", an oval's loop. */
+	TArray<FVector2d> CourseLonLat;
 	/** Optional measured bank at equal fractions around the loop, starting at the grid. */
 	TArray<double> BankProfileDeg;
 	TArray<FString> Sources;

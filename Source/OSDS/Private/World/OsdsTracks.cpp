@@ -86,6 +86,20 @@ TArray<FOsdsTrack> OsdsTracks::Parse(const FString& Json, FString* OutError)
 		O->TryGetNumberField(TEXT("width_m"), T.WidthM);
 		T.bConcrete = O->GetStringField(TEXT("surface")) == TEXT("concrete");
 		T.WidthM = T.WidthM > 0.0 ? FMath::Clamp(T.WidthM, 6.0, 30.0) : 0.0;
+		// The driven course: a road course's own line, else an oval's loop (read raw here: the banked loop below
+		// needs banking figures, the course does not). A road course on an oval (the Roval) has the oval's loop
+		// for its banking only: not its course.
+		for (const TCHAR* Field : { TEXT("course"), TEXT("loop") })
+		{
+			const TArray<TSharedPtr<FJsonValue>>* Course = nullptr;
+			if (!T.CourseLonLat.IsEmpty() || (FCString::Strcmp(Field, TEXT("loop")) == 0 && T.Kind != EOsdsTrackKind::Oval)) continue;
+			if (!O->TryGetArrayField(Field, Course) || Course->Num() < 8) continue;
+			for (const TSharedPtr<FJsonValue>& P : *Course)
+			{
+				const TArray<TSharedPtr<FJsonValue>>& LL = P->AsArray();
+				if (LL.Num() == 2) T.CourseLonLat.Add(FVector2d(LL[1]->AsNumber(), LL[0]->AsNumber()));
+			}
+		}
 		const TArray<TSharedPtr<FJsonValue>>* Loop = nullptr;
 		if (O->TryGetNumberField(TEXT("bank_turn_deg"), T.BankTurnDeg) && O->TryGetArrayField(TEXT("loop"), Loop) && Loop->Num() >= 8)
 		{

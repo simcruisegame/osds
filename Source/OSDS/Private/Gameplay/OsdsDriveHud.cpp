@@ -342,6 +342,10 @@ void FOsdsDriveHud::Draw(AOsdsHUD& Hud, float DeltaTimeS)
 	const bool bShow = Hud.bHasVehicle && Hud.Level != EOsdsHudLevel::Off;
 	// The clock keeps running with the HUD turned off (a driver who hides it still laps).
 	if (Hud.bHasVehicle) UpdateLapTimer(Hud);
+	if (Hud.bHasVehicle) UpdateTrackLine(Hud);
+	else TrackLineAt = INDEX_NONE;
+	// The racing line lies on the road in the world: drawn every frame while the HUD shows, cleared otherwise.
+	DrawTrackLine(Hud, bShow);
 
 	if (bShow)
 	{
@@ -349,6 +353,8 @@ void FOsdsDriveHud::Draw(AOsdsHUD& Hud, float DeltaTimeS)
 		// Corvette's centre screen show through). Glance is the smaller card, always solid.
 		const float Alpha = 1.f;
 		if (bRoute) DrawRoadGuides(Hud, *Gps);
+		// At a track, the next-corner card where the turn sign goes.
+		if (!bRoute) DrawCornerCard(Hud);
 		DrawSpeed(Hud, Alpha);
 		DrawRoadName(Hud);
 		DrawTyres(Hud, DrawLapTimer(Hud));

@@ -243,6 +243,7 @@ Options:
 |---|---|
 | `-OsdsCar=mustang65` | Another car from `data/cars/` (`nb2001`, the default; `nb1999`, `mustang65`, `meridian_z`) |
 | `-OsdsUtc=2026-11-11T16:00:00Z` | Fix the clock (11:00 in Miami Beach) instead of the morning start |
+| `-OsdsHelpers=2` | Turn helpers at a track for this run: 0 none, 1 the corner card, 2 the card and the racing line |
 | `-OsdsView=2` | Start in another view: 0 driver, 1 hood, 2 near chase, 3 far chase, 4 scenic (for captures) |
 | `-OsdsRealTime` | Follow the computer's clock (the sun and moon where they are right now) |
 | `-OsdsGraphics=ultra` | Graphics preset (`low`, `medium`, `high`, `ultra`; default chosen from the GPU: High on the RTX 2070 Super Max-Q) |

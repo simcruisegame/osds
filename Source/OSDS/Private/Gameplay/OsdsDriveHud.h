@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Gameplay/OsdsLapTimer.h"
+#include "Gameplay/OsdsRacingLine.h"
 #include "Fonts/SlateFontInfo.h"
 #include "Gameplay/OsdsMapLabels.h"
 #include "Gameplay/OsdsUiTheme.h"
@@ -36,6 +37,15 @@ public:
 	 */
 	static bool IsMapAlways();
 	static void SetMapAlways(bool bAlways, bool bRemember = true);
+
+	/**
+	 * The turn helpers at a race track (osds.Lap.Helpers, remembered as track_helpers; -OsdsHelpers=N):
+	 * 0 none (the default), 1 the next-corner card, 2 the card and the racing line on the road.
+	 */
+	static int32 GetTrackHelpers();
+	static void SetTrackHelpers(int32 Level, bool bRemember = true);
+	/** The racing line of the track the car is at (invalid away from tracks or with the helpers off). */
+	const FOsdsRacingLine& GetTrackLine() const { return TrackLine; }
 
 	void Draw(AOsdsHUD& Hud, float DeltaTimeS);
 
@@ -86,6 +96,12 @@ private:
 	float DrawLapTimer(AOsdsHUD& Hud);
 	/** The four tyres' tread temperature and pressure (and a hot brake) under the lap card: at a track, or always with osds.Hud.Tyres 1. */
 	void DrawTyres(AOsdsHUD& Hud, float Top);
+	/** Builds the racing line when the track or the car changes, finds the car on it and the road height under it ahead. */
+	void UpdateTrackLine(AOsdsHUD& Hud);
+	/** The racing line on the road ahead, coloured by the braking it asks for at the car's speed (cleared when not bVisible). */
+	void DrawTrackLine(AOsdsHUD& Hud, bool bVisible);
+	/** The next corner at the top centre: its number and direction, where to brake and the speed to carry. */
+	void DrawCornerCard(AOsdsHUD& Hud);
 	/** The name (and route number) of the road the car is on: a large plate above the speed card. */
 	void DrawRoadName(AOsdsHUD& Hud);
 	/** Street, route and place names on the round map, heading up, none touching. */
@@ -166,6 +182,21 @@ private:
 	double LapPrevTimeS = 0.0;
 	double LapMessageUntil = 0.0;
 	FString LapMessage;
+
+	// The turn helpers: the racing line of the track and car (key "track|car"), its points in the world.
+	FOsdsRacingLine TrackLine;
+	FOsdsLineCar TrackLineCar;
+	FString TrackLineKey;
+	TArray<FVector> TrackLineCm;
+	double TrackLineTracedAt = -100.0;
+	int32 TrackLineTracedFrom = INDEX_NONE;
+	int32 TrackLineHint = INDEX_NONE;
+	/** This frame: the car's nearest line point (none away from the line), its distance along it and its speed. */
+	int32 TrackLineAt = INDEX_NONE;
+	double TrackLineS = 0.0;
+	double TrackLineSpeedMps = 0.0;
+	/** The line's dashes' batch in the world's persistent line batcher. */
+	static constexpr uint32 TrackLineBatchId = 0x05D5;
 };
 
 /** Overpass as runtime UFonts for the canvas (FCanvasTextItem does not draw Slate composite fonts here). */

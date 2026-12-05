@@ -250,6 +250,10 @@ FOsdsMenuState AOsdsPlayerController::MenuState() const
 	}
 	Set(EOsdsMenuRow::HudLevel, AfterDot(1));
 	Set(EOsdsMenuRow::HudMap, FOsdsDriveHud::IsMapAlways() ? TEXT("Always") : TEXT("With route"));
+	{
+		const int32 Helpers = FOsdsDriveHud::GetTrackHelpers();
+		Set(EOsdsMenuRow::TrackHelpers, Helpers == 0 ? TEXT("Off") : Helpers == 1 ? TEXT("Corners") : TEXT("Corners and line"));
+	}
 	Set(EOsdsMenuRow::SpeedUnits, OsdsSpeedUnits::Label(OsdsSpeedUnits::Get()))->Chosen = OsdsSpeedUnits::Get() == EOsdsSpeedUnits::Kmh ? 1 : 0;
 	const float Rumble = MenuVar(TEXT("osds.Rumble.Strength"));
 	Set(EOsdsMenuRow::Rumble, FString::FromInt(FMath::RoundToInt(Rumble * 100.f)), TEXT("%"), Along(RumbleLadder(), Rumble), 1.f);
@@ -377,6 +381,14 @@ void AOsdsPlayerController::MenuAction(EOsdsMenuRow Row, int32 Dir)
 		if ((Dir < 0 && !FOsdsDriveHud::IsMapAlways()) || (Dir > 0 && FOsdsDriveHud::IsMapAlways())) break;
 		FOsdsDriveHud::SetMapAlways(!FOsdsDriveHud::IsMapAlways());
 		break;
+	case EOsdsMenuRow::TrackHelpers:
+	{
+		// Off, Corners, Corners and line: left and right step, A goes round.
+		const int32 Now = FOsdsDriveHud::GetTrackHelpers();
+		const int32 Want = Dir < 0 ? FMath::Max(Now - 1, 0) : Dir > 0 ? FMath::Min(Now + 1, 2) : (Now + 1) % 3;
+		if (Want != Now) FOsdsDriveHud::SetTrackHelpers(Want);
+		break;
+	}
 	case EOsdsMenuRow::SpeedUnits:
 		// Left picks mph, right km/h, A switches.
 		if ((Dir < 0 && OsdsSpeedUnits::Get() == EOsdsSpeedUnits::Mph) || (Dir > 0 && OsdsSpeedUnits::Get() == EOsdsSpeedUnits::Kmh)) break;

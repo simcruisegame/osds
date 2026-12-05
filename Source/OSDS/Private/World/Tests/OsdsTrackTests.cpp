@@ -56,6 +56,29 @@ bool FOsdsTrackDataTest::RunTest(const FString& Parameters)
 			TestTrue(FString::Printf(TEXT("%s: an oval runs one way"), *T.Id), T.bHasBearing);
 		}
 		else if (T.Kind == EOsdsTrackKind::Road) ++Roads;
+
+		// The course the turn helpers and the race cars follow: every oval and road course but the two on an
+		// oval (their infield route is an open item), as long as the published lap. Within 3 %, but Sonoma:
+		// its map has the 1.99 mi Cup course, not the 2.52 mi full course it is named for (docs/release/bugs.md T1).
+		const bool bOnOval = T.Id == TEXT("charlotteroval") || T.Id == TEXT("indianapolisrc");
+		if (T.IsRaceway() && !bOnOval)
+		{
+			double M = 0.0;
+			for (int32 i = 0; i < T.CourseLonLat.Num(); ++i)
+			{
+				const FVector2d& A = T.CourseLonLat[i];
+				const FVector2d& B = T.CourseLonLat[(i + 1) % T.CourseLonLat.Num()];
+				M += FVector2d((B.X - A.X) * 111320.0 * FMath::Cos(FMath::DegreesToRadians(A.Y)), (B.Y - A.Y) * 110574.0).Size();
+			}
+			const double Mi = M / 1609.344;
+			const double Off = Mi / T.LengthMi - 1.0;
+			TestTrue(FString::Printf(TEXT("%s: a course of %d points"), *T.Id, T.CourseLonLat.Num()), T.CourseLonLat.Num() >= 20);
+			if (T.Id == TEXT("sonoma")) TestTrue(FString::Printf(TEXT("sonoma: the Cup course, %.3f mi"), Mi), FMath::Abs(Mi - 1.99) < 0.06);
+			// An oval's published length is measured on a line away from the centre, which its loop on
+			// the map follows (Darlington maps 4.5 % short): 5 % there (estimate).
+			else TestTrue(FString::Printf(TEXT("%s: course %.3f mi against %.3f published (%+.1f %%)"), *T.Id, Mi, T.LengthMi, Off * 100.0),
+				FMath::Abs(Off) <= (T.Kind == EOsdsTrackKind::Oval ? 0.05 : T.Id == TEXT("barber") ? 0.035 : 0.03));  // Barber 3.2 % short: bugs.md T2
+		}
 	}
 	TestTrue(TEXT("22 ovals"), Ovals >= 22);
 	TestTrue(TEXT("12 road courses"), Roads >= 12);

@@ -124,6 +124,7 @@ const TArray<FRowInfo>& SOsdsPauseMenu::Rows(int32 InPage)
 		Row(EOsdsMenuRow::WorldVolume, EKind::Slider, EIcon::Sound, TEXT("World volume"), TEXT(""), TEXT("How loud the tyres, the road, the wind and other cars are.")),
 		Row(EOsdsMenuRow::HudLevel, EKind::Value, EIcon::Hud, TEXT("HUD"), TEXT("Off, Glance or Full"), TEXT("Glance shows the speed and fades while you cruise. Full shows all the readouts.")),
 		Row(EOsdsMenuRow::HudMap, EKind::Value, EIcon::Map, TEXT("Map"), TEXT("With route or always"), TEXT("The round map in the corner. With route shows it only while the GPS has a route.")),
+		Row(EOsdsMenuRow::TrackHelpers, EKind::Value, EIcon::Flag, TEXT("Track helpers"), TEXT("Off, Corners or Corners and line"), TEXT("At a race track: Corners shows the next corner, where to brake and the speed to carry. The line draws the fast way round on the road, green to go, amber to ease off, red to brake.")),
 		Row(EOsdsMenuRow::SpeedUnits, EKind::Segmented, EIcon::Hud, TEXT("Speed units"), TEXT(""), TEXT("The units of the speed on the HUD and of the GPS distances: mph and miles, or km/h and kilometres.")),
 		Row(EOsdsMenuRow::Rumble, EKind::Slider, EIcon::Rumble, TEXT("Rumble"), TEXT(""), TEXT("How strong the pad shakes for the tyres and the road.")),
 		Row(EOsdsMenuRow::StickSpeed, EKind::Slider, EIcon::Stick, TEXT("Stick steering speed"), TEXT(""), TEXT("How fast the wheels turn when you move the stick.")),

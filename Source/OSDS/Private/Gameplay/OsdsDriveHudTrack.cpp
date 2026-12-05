@@ -1,0 +1,257 @@
+// Copyright OSDS contributors. All Rights Reserved.
+
+// The turn helpers at a race track: the racing line drawn on the road and the next-corner card.
+
+#include "Gameplay/OsdsDriveHud.h"
+
+#include "Camera/PlayerCameraManager.h"
+#include "CanvasItem.h"
+#include "CanvasTypes.h"
+#include "Components/LineBatchComponent.h"
+#include "Engine/Canvas.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "Gameplay/OsdsGameMode.h"
+#include "Gameplay/OsdsHUD.h"
+#include "Gameplay/OsdsPreferences.h"
+#include "Gameplay/OsdsRoute.h"
+#include "Gameplay/OsdsSpeedUnits.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Vehicle/OsdsVehicle.h"
+#include "Vehicle/OsdsVehicleMovementComponent.h"
+#include "World/OsdsTracks.h"
+#include "World/OsdsWorldStreamer.h"
+
+using namespace OsdsTheme;
+
+DEFINE_LOG_CATEGORY_STATIC(LogOsdsLine, Log, All);
+
+static TAutoConsoleVariable<int32> CVarLapHelpers(
+	TEXT("osds.Lap.Helpers"), 0,
+	TEXT("Turn helpers at a race track. 0: none, 1: the next corner (where to brake, the speed to carry), 2: that and the racing line on the road."));
+
+namespace
+{
+	/** The line is drawn from this far ahead of the car to this far (m). */
+	constexpr double LineAheadM = 220.0;
+	constexpr double LineFromOutsideM = 4.0;
+	/** Half the drawn line's width (m) and its height over the road (cm, clear of the surface's bumps). */
+	constexpr double LineHalfWidthM = 0.2;
+	constexpr double LineLiftCm = 6.0;
+	/** The road height under the line ahead is traced again this often (s). */
+	constexpr double LineTraceEveryS = 0.25;
+	/** Further than this from the line (m), the car is not on the track (the paddock, the pits): no helpers. */
+	constexpr double LineReachM = 40.0;
+
+	/** Green: the planned speed is above the car's; amber: lift or brake soon; red: brake now (the line games' convention). */
+	FLinearColor LineGo() { return FLinearColor(0.15f, 0.85f, 0.35f, 1.f); }
+	FLinearColor LineEase() { return FLinearColor(1.0f, 0.75f, 0.1f, 1.f); }
+	FLinearColor LineBrake() { return FLinearColor(0.95f, 0.15f, 0.1f, 1.f); }
+}
+
+int32 FOsdsDriveHud::GetTrackHelpers()
+{
+	return FMath::Clamp(CVarLapHelpers.GetValueOnGameThread(), 0, 2);
+}
+
+void FOsdsDriveHud::SetTrackHelpers(int32 Level, bool bRemember)
+{
+	// -OsdsHelpers=N on the command line wins over the remembered choice (the review drives set it).
+	int32 FromLine = -1;
+	if (!bRemember && FParse::Value(FCommandLine::Get(), TEXT("-OsdsHelpers="), FromLine)) Level = FromLine;
+	CVarLapHelpers->Set(FMath::Clamp(Level, 0, 2), ECVF_SetByCode);
+	if (bRemember) OsdsPreferences::SetInt(TEXT("track_helpers"), FMath::Clamp(Level, 0, 2));
+}
+
+void FOsdsDriveHud::UpdateTrackLine(AOsdsHUD& Hud)
+{
+	TrackLineAt = INDEX_NONE;
+	if (GetTrackHelpers() == 0 || !LapTimer.HasGate() || LapCarId.IsEmpty()) return;
+	UWorld* World = Hud.GetWorld();
+	const AOsdsGameMode* Mode = World ? World->GetAuthGameMode<AOsdsGameMode>() : nullptr;
+	const AOsdsWorldStreamer* Stream = Mode ? Mode->GetStreamer() : nullptr;
+	const APawn* Car = Hud.GetOwningPawn();
+	if (!Stream || !Car || !Stream->GetFrame().IsValid()) return;
+	const FOsdsWorldFrame& Frame = Stream->GetFrame();
+
+	// A new track or car: its line, once (a few milliseconds).
+	const FOsdsLapGate& Gate = LapTimer.GetGate();
+	const FString Key = Gate.TrackId + TEXT("|") + LapCarId;
+	if (Key != TrackLineKey)
+	{
+		TrackLineKey = Key;
+		TrackLine = FOsdsRacingLine();
+		TrackLineCm.Reset();
+		TrackLineHint = INDEX_NONE;
+		TrackLineTracedAt = -100.0;
+		const FOsdsTrack* Track = OsdsTracks::All().FindByPredicate([&Gate](const FOsdsTrack& T) { return T.Id == Gate.TrackId; });
+		const AOsdsVehicle* Vehicle = Cast<AOsdsVehicle>(Car);
+		const UOsdsVehicleMovementComponent* Movement = Vehicle ? Vehicle->GetVehicleMovement() : nullptr;
+		TrackLineCar = Movement ? FOsdsLineCar::FromCar(Movement->GetCarDefinition()) : FOsdsLineCar();
+		if (!Track || Track->CourseLonLat.Num() < 8)
+		{
+			UE_LOG(LogOsdsLine, Display, TEXT("LINE %s: no course in the track data (no turn helpers here)"), *Gate.TrackId);
+			return;
+		}
+		TArray<FVector2d> Loop;
+		Loop.Reserve(Track->CourseLonLat.Num());
+		for (const FVector2d& LL : Track->CourseLonLat) Loop.Add(LapTimer.ToLocal(LL.X, LL.Y));
+		const double B = FMath::DegreesToRadians(Gate.BearingDeg);
+		const double Start = FPlatformTime::Seconds();
+		if (!TrackLine.Build(Loop, Track->WidthM, FVector2d::ZeroVector, FVector2d(FMath::Sin(B), FMath::Cos(B)), TrackLineCar))
+		{
+			UE_LOG(LogOsdsLine, Warning, TEXT("LINE %s: the course did not make a line"), *Gate.TrackId);
+			return;
+		}
+		TrackLineCm.SetNum(TrackLine.Line.Num());
+		for (int32 i = 0; i < TrackLine.Line.Num(); ++i)
+		{
+			const FVector2d LL = LapTimer.ToLonLat(TrackLine.Line[i]);
+			TrackLineCm[i] = Frame.LonLatToWorldCm(LL.X, LL.Y, 0.0);
+			TrackLineCm[i].Z = TNumericLimits<double>::Lowest();
+		}
+		const double Lap = TrackLine.LapTimeS();
+		UE_LOG(LogOsdsLine, Display, TEXT("LINE %s|%s: %d points, %.0f m, %d corners, planned lap %d:%04.1f (grip %.2f g, %.0f kW at the wheels), %.1f ms"),
+			*Gate.TrackId, *LapCarId, TrackLine.Line.Num(), TrackLine.LengthM, TrackLine.Corners.Num(), FMath::FloorToInt(Lap / 60.0), FMath::Fmod(Lap, 60.0),
+			TrackLineCar.GripG, TrackLineCar.WheelPowerW / 1000.0, (FPlatformTime::Seconds() - Start) * 1000.0);
+		for (const FOsdsLineCorner& C : TrackLine.Corners)
+		{
+			UE_LOG(LogOsdsLine, Display, TEXT("LINE   T%d %s %.0f deg: brake at %.0f m (%.0f mph), apex at %.0f m (%.0f mph)"), C.Number,
+				C.Direction > 0 ? TEXT("left") : TEXT("right"), C.AngleDeg, C.BrakeS, C.EntrySpeedMps * 2.23694, C.ApexS, C.ApexSpeedMps * 2.23694);
+		}
+	}
+	if (!TrackLine.IsValid() || TrackLineCm.Num() != TrackLine.Line.Num()) return;
+
+	// The car on the line.
+	const FVector CarCm = Car->GetActorLocation();
+	double Lon = 0.0, Lat = 0.0;
+	Frame.WorldCmToLonLat(CarCm, Lon, Lat);
+	const FVector2d P = LapTimer.ToLocal(Lon, Lat);
+	const int32 At = TrackLine.Nearest(P, TrackLineHint);
+	TrackLineHint = At;
+	if (FVector2d::Distance(P, TrackLine.Line[At]) > LineReachM)
+	{
+		TrackLineHint = INDEX_NONE;  // searched in full again next frame
+		return;
+	}
+	TrackLineAt = At;
+	TrackLineS = TrackLine.ProjectS(P, At);
+	TrackLineSpeedMps = FVector::DotProduct(Car->GetVelocity(), Car->GetActorForwardVector()) / 100.0;
+
+	// The road's height under the line ahead: down from a little over the point before it (the line climbs
+	// and falls with the track, a few metres between points), under any tree's crown.
+	if (GetTrackHelpers() < 2 || (Clock - TrackLineTracedAt < LineTraceEveryS && TrackLineTracedFrom == At)) return;
+	TrackLineTracedAt = Clock;
+	TrackLineTracedFrom = At;
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(OsdsTrackLine), false, Car);
+	if (const AActor* Ghost = LapGhost.Get()) Query.AddIgnoredActor(Ghost);
+	double Z = CarCm.Z;
+	const int32 Count = FMath::CeilToInt(LineAheadM / FOsdsRacingLine::StepM) + 2;
+	for (int32 k = -1; k <= Count; ++k)
+	{
+		FVector& W = TrackLineCm[TrackLine.Wrap(At + k)];
+		FHitResult Hit;
+		if (World->LineTraceSingleByChannel(Hit, FVector(W.X, W.Y, Z + 400.0), FVector(W.X, W.Y, Z - 2500.0), ECC_Visibility, Query))
+		{
+			Z = Hit.ImpactPoint.Z;
+			W.Z = Z;
+		}
+		else if (W.Z == TNumericLimits<double>::Lowest())
+		{
+			continue;  // no ground yet (a tile still building): not drawn
+		}
+		else
+		{
+			Z = W.Z;
+		}
+	}
+}
+
+void FOsdsDriveHud::DrawTrackLine(AOsdsHUD& Hud, bool bVisible)
+{
+	// Drawn in the world, not on the canvas: the car's own bonnet and dash hide it as they hide the road. The
+	// world's persistent line batcher holds this frame's dashes under one batch id (the HUD actor's own
+	// components are hidden with it); they show from the next frame: the dashes stay put on the road, only
+	// their colour is a frame old.
+	UWorld* World = Hud.GetWorld();
+	ULineBatchComponent* Batch = World ? World->GetLineBatcher(UWorld::ELineBatcherType::WorldPersistent) : nullptr;
+	if (!Batch) return;
+	Batch->ClearBatch(TrackLineBatchId);
+	if (!bVisible || TrackLineAt == INDEX_NONE || GetTrackHelpers() < 2) return;
+
+	const double V = FMath::Max(TrackLineSpeedMps, 0.0);
+	const double BrakeA = FMath::Max(TrackLineCar.BrakeG, 0.3) * 9.80665;
+	const int32 Count = FMath::CeilToInt(LineAheadM / FOsdsRacingLine::StepM) + 2;
+	for (int32 k = 0; k <= Count; ++k)
+	{
+		const int32 i = TrackLine.Wrap(TrackLineAt + k), j = TrackLine.Wrap(i + 1);
+		const double D = TrackLine.Ahead(TrackLineS, TrackLine.S[i]);
+		if (D > TrackLine.LengthM * 0.5 || D < LineFromOutsideM) continue;  // behind the car, or under it
+		if (D > LineAheadM) break;
+		const FVector& A = TrackLineCm[i];
+		const FVector& B = TrackLineCm[j];
+		if (A.Z == TNumericLimits<double>::Lowest() || B.Z == TNumericLimits<double>::Lowest()) continue;
+		// The braking this point asks for at the car's speed: v^2 - v_plan^2 over twice the distance to it, as a
+		// share of the car's brakes. Red from three quarters (brake now), amber from a third (ease off).
+		const double Vp = TrackLine.Speed[i];
+		const double Need = V > Vp ? (V * V - Vp * Vp) / (2.0 * FMath::Max(D, 1.0)) / BrakeA : 0.0;
+		const FLinearColor Color = Need >= 0.75 ? LineBrake()
+			: Need >= 0.35 ? FMath::Lerp(LineEase(), LineBrake(), static_cast<float>((Need - 0.35) / 0.4))
+			: FMath::Lerp(LineGo(), LineEase(), static_cast<float>(FMath::Max(Need, 0.0) / 0.35));
+		// One unbroken line (dashes stepped sideways where the line crosses the view), of the width in world
+		// units (it turns to face the camera, so it reads flat on the road ahead), a little higher with
+		// distance (clear of the surface's bumps and of the depth buffer's precision).
+		const FVector A1 = A + FVector(0.0, 0.0, LineLiftCm + 0.04 * D);
+		const FVector B1 = B + FVector(0.0, 0.0, LineLiftCm + 0.04 * (D + FOsdsRacingLine::StepM));
+		Batch->DrawLine(A1, B1, Color, SDPG_World, static_cast<float>(2.0 * LineHalfWidthM * 100.0), 1000.f, TrackLineBatchId);
+	}
+}
+
+void FOsdsDriveHud::DrawCornerCard(AOsdsHUD& Hud)
+{
+	if (TrackLineAt == INDEX_NONE || GetTrackHelpers() < 1 || !Canvas) return;
+	const FOsdsLineCorner* C = TrackLine.NextCorner(TrackLineS);
+	if (!C) return;
+	const double ToBrake = TrackLine.Ahead(TrackLineS, C->BrakeS);
+	const double ToApex = TrackLine.Ahead(TrackLineS, C->ApexS);
+	const bool bBrakeAhead = ToBrake < ToApex;
+	const double V = FMath::Max(TrackLineSpeedMps, 0.0);
+	const bool bMph = Hud.GetReadout().Units == EOsdsSpeedUnits::Mph;
+	const int32 Target = FMath::RoundToInt(C->ApexSpeedMps * (bMph ? 2.23694 : 3.6));
+	// Distances in feet with mph (to 10 ft), else metres (to 5 m).
+	auto Dist = [bMph](double M)
+	{
+		return bMph ? FString::Printf(TEXT("%d ft"), FMath::RoundToInt(M * 3.28084 / 10.0) * 10) : FString::Printf(TEXT("%d m"), FMath::RoundToInt(M / 5.0) * 5);
+	};
+	// Brake now: past the brake point and faster than the corner's speed; soon: the brake point within 1.5 s.
+	const bool bBrakeNow = !bBrakeAhead && V > C->ApexSpeedMps + 1.5;
+	const bool bSoon = bBrakeAhead && ToBrake < FMath::Max(V * 1.5, 20.0);
+	const FString Line2 = bBrakeNow ? FString(TEXT("BRAKE"))
+		: bBrakeAhead ? FString::Printf(TEXT("Brake in %s"), *Dist(ToBrake))
+		: FString::Printf(TEXT("Apex in %s"), *Dist(ToApex));
+	const FString Line1 = FString::Printf(TEXT("T%d"), C->Number);
+	const FString Speed = FString::Printf(TEXT("%d %s"), Target, bMph ? TEXT("mph") : TEXT("km/h"));
+
+	const float H = P(104.f), ArrowBox = P(80.f);
+	const FVector2D S1 = Measure(Line1, EWeight::Black, 40.f);
+	const FVector2D S2 = Measure(Line2, EWeight::Bold, 26.f);
+	const FVector2D S3 = Measure(Speed, EWeight::Bold, 34.f);
+	const float W = P(20.f) + ArrowBox + P(14.f) + FMath::Max(float(S1.X) + P(18.f) + float(S3.X), float(S2.X)) + P(24.f);
+	const float X = (Canvas->ClipX - W) * 0.5f, Y = P(28.f);
+	const FLinearColor Fill = bBrakeNow ? FLinearColor(0.75f, 0.08f, 0.06f, 0.92f) : bSoon ? FLinearColor(0.85f, 0.55f, 0.05f, 0.92f) : Glass(0.9f);
+	RoundRect(X, Y, W, H, P(14.f), Fill);
+	// The arrow: how far the corner turns, as a guide sign's arrow.
+	const bool bLeft = C->Direction > 0;
+	const EOsdsTurn Turn = C->AngleDeg < 45.0 ? (bLeft ? EOsdsTurn::SlightLeft : EOsdsTurn::SlightRight)
+		: C->AngleDeg < 120.0 ? (bLeft ? EOsdsTurn::Left : EOsdsTurn::Right)
+		: (bLeft ? EOsdsTurn::SharpLeft : EOsdsTurn::SharpRight);
+	TArray<TArray<FVector2D>> Arrow;
+	TurnStrokes(Turn, Arrow);
+	Strokes(Arrow, FVector2D(X + P(20.f), Y + (H - ArrowBox) * 0.5f), ArrowBox, White(), P(9.f));
+	const float TX = X + P(20.f) + ArrowBox + P(14.f);
+	TextAt(Line1, EWeight::Black, 40.f, TX, Y + P(8.f), White());
+	TextAt(Speed, EWeight::Bold, 34.f, TX + S1.X + P(18.f), Y + P(8.f) + (S1.Y - S3.Y) * 0.5f, White(), 0, true);
+	TextAt(Line2, EWeight::Bold, 26.f, TX, Y + H - P(12.f) - S2.Y, White(), 0, true);
+}

@@ -4,6 +4,8 @@ The short version of each release, newest first. Every release has full notes in
 
 ## Unreleased
 
+- Turn helpers at the race tracks (Settings, Track helpers; off by default): a card for the next corner with an arrow, the speed to carry and the distance to the brake point, and a racing line on the road that turns amber where you should ease off and red where you must brake. The line and its speeds are worked out for the car you drive (its grip, power, drag and brakes) on the track's real course from OpenStreetMap.
+
 - A light squeeze of the trigger now pulls the car away, as a light pedal does in a real car (the Miata stayed still at half trigger in 3.0.0). The engine's throttle plate is modelled again, and traction control cuts torque, not air.
 - Lap times at the race tracks: cross the start/finish line and the clock runs (LAP, LAST, BEST at the top right). A lap counts only if it stays on the track, takes no short cut, is not reset and does not go the wrong way; the card says why when one does not.
 - Lap timer, part 2: three sectors per track (purple for your fastest, green faster than your best lap, amber slower), a live delta to your best lap at the same point of the track, and each car's best lap at each track kept between sessions (Saved/OSDS/laps.json). Race tracks has a new Best laps list; choose a lap to start at that track. The clock keeps running with the HUD hidden, and at a shared start line (the Charlotte Roval, the Indianapolis road course) it times the track you chose.

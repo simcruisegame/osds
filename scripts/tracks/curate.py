@@ -11,7 +11,8 @@
 #   - the start: the point of the loop nearest the middle of the pit lane (the start/finish
 #     straight of almost every US circuit); an oval with no pit lane mapped starts mid-way
 #     along the straight that bows most (a D-oval's frontstretch);
-#   - the bearing: ovals run counter-clockwise; road courses the way their mapped oneway runs.
+#   - the bearing: ovals run counter-clockwise; road courses the way their mapped oneway runs;
+#   - a road course's course: the same outer boundary (pit lanes left out), for the turn helpers and race cars.
 # The mapped loop length is written beside the published one so a stale map shows.
 import json, math, os, re, subprocess, sys, time
 from shapely.geometry import LineString, Polygon
@@ -181,6 +182,12 @@ def main():
             e['surface'] = 'concrete'
         if bank:
             e.update(bank_turn_deg=bank[0], bank_front_deg=bank[1], bank_back_deg=bank[2], loop=a['loop'])
+        if kind == 'road' and key == tid:
+            # The course a road circuit's driver follows (the turn helpers' and the race cars' line): the
+            # outer boundary of its raceway lines, pit lanes left out, as the oval's loop. A road course on
+            # an oval (Roval, Indianapolis) gets none: its outer boundary is the oval, and the infield
+            # route through the oval's own lines needs a path search (open item).
+            e['course'] = a['loop']
         if tid in previous:
             old = previous[tid]
             if old['loop'] == a['loop'] and old['start'] == a['start']:

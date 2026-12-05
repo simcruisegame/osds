@@ -287,6 +287,8 @@ void AOsdsPlayerController::PlayerTick(float DeltaTime)
 			if (TrafficCars >= 0) if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Traffic.Cars"))) Var->Set(TrafficCars, ECVF_SetByCode);
 			// The round map: with a route only (the default) or always.
 			FOsdsDriveHud::SetMapAlways(OsdsPreferences::GetBool(TEXT("hud_map_always"), false), false);
+			// The turn helpers at a track: none (the default), the corner card, or the card and the line.
+			FOsdsDriveHud::SetTrackHelpers(OsdsPreferences::GetInt(TEXT("track_helpers"), 0, 0, 2), false);
 			// The screen the true-FOV lens is computed for: diagonal in tenths of an inch, eye distance in cm.
 			const int32 Tenths = OsdsPreferences::GetInt(TEXT("screen_tenths_inch"), -1, -1, 1000);
 			const int32 Distance = OsdsPreferences::GetInt(TEXT("view_distance_cm"), -1, -1, 400);
