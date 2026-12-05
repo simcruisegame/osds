@@ -11,7 +11,7 @@ The short version of each release, newest first. Every release has full notes in
 - Shade no longer black, real building materials, worn road edges.
 - Road names on the HUD and the map.
 - Tune power, gears and chassis per car.
-- DLSS on NVIDIA RTX cards; a sport jet at Salina, Kansas, for fun.
+- A sport jet at Salina, Kansas, for fun.
 - Known issues: some shade still too dark, 14 tracks cannot be reached by road, the new engine sound and garage looks come in 3.1.
 
 [Full notes](docs/release/notes/3.0.0.md)
