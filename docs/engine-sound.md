@@ -25,7 +25,7 @@ No car ships with recorded loops yet. No licensed recording held steady engine s
 - **Banks.** A V8 or flat six with each bank to its own side of the exhaust hears the two banks through two pipes, the farther one quieter and a little later. The flat six (firing order 1-6-2-4-3-5) alternates banks, so it has the 1.5 order under its firing order.
 - **Intake.** Each intake stroke pulls a suction pulse through the runner, the plenum's Helmholtz resonance and the airbox. A nearly closed throttle at speed whistles faintly.
 - **Mechanical sound.** Combustion knock through the block (with load and with speed), direct-injection ticks (the C8, Mini and 911; the Miata has port injection) and the valves seating.
-- **Cabin.** The cabin hears the exhaust through the body (a 520 Hz low-pass), the structure-borne boom at the firing order, the intake by the engine's distance from the ear, and the block (louder for the mid-engined C8 and the rear-engined 911).
+- **Cabin.** The cabin hears the exhaust through the body (an 800 Hz low-pass), the structure-borne boom at the firing order, the intake through the firewall (a 700 Hz low-pass) by the engine's distance from the ear, and the block (louder for the mid-engined C8 and the rear-engined 911; the overrun ticks follow load). A two-bank engine is heard 0.7 near bank, 0.3 far bank (estimate): an even sum cancels the banks' difference, which is the cross-plane V8's burble. The intake's turbulence is small (7.5 % of the pulse); at 25 % it made a wall of noise from 500 Hz to 6 kHz over the engine's orders in the cabin (the sound designer's review, December 2026).
 
 | Car | Layout | Exhaust (estimates unless named) |
 | --- | --- | --- |
@@ -38,7 +38,7 @@ No car ships with recorded loops yet. No licensed recording held steady engine s
 
 The voice is one dry signal. A real car is heard in a place, so the player's car plays it through `FOsdsCarAcoustics` (`Source/OSDS/Private/Audio/OsdsCarAcoustics.cpp`), in stereo. Traffic cars stay mono and Unreal places them in the world.
 
-- **Outside.** The chase camera is about 6 m behind and 1.8 m up; the tailpipes are about 0.3 m up. The road's reflection travels 0.17 m further (0.5 ms later). Asphalt reflects almost all of it (gain 0.85, estimate), so the direct sound and the reflection make a comb with its first dip near 1 kHz. The level below about 300 Hz does not change.
+- **Outside.** The chase camera is about 6 m behind and 1.8 m up; the tailpipes are about 0.3 m up. The road's reflection travels 0.17 m further (0.5 ms later). Asphalt reflects much of it (gain 0.6, estimate; 0.85 made deep fixed notches at 1, 3 and 5 kHz), so the direct sound and the reflection make a comb with its first dip near 1 kHz. The level below about 300 Hz does not change.
 - **In the cabin.** The first reflections at the driver's ears (left-hand drive): the driver's side glass (0.25 m, 1.5 ms), the headliner (0.3 m, soft), the windscreen (0.75 m, 4.4 ms), the rear bulkhead (0.9 m) and the passenger's side glass (1.15 m, 6.7 ms). Each is louder at the ear on its side. Then a short diffuse tail (four delay lines, RT60 about 70 ms; a car cabin is a small, heavily damped room). All distances and gains are estimates for a small car. The two ears correlate at about 0.9, and the cabin's loudness stays within about 2 dB of the dry voice.
 - `osds.Audio.EngineSpace 0` turns it off (read when the car spawns). Tests: `OSDS.Audio.Acoustics.Outside` and `.Cabin`.
 
@@ -46,7 +46,9 @@ The voice is one dry signal. A real car is heard in a place, so the player's car
 
 **Headroom.** The pulse voice renders 8 dB under its file's `gain`, and the mixer gives the 8 dB back (`FOsdsEngineVoice::LevelTrim`). At the old level the loudest pulses ran into the output's soft limit (up to 3 dB off the peaks at full load), which made the sound flatter and buzzier. `OSDS.Audio.CarVoices` checks that full load peaks stay below 0.65.
 The limiter's fuel cuts vary from cut to cut (about 14 Hz, plus or minus 18 %, and how long each cut lasts), as an ECU's cut does when it follows the engine speed. A fixed 14 Hz square sounded like a buzzer.
-The lab renderer (`lab/sound/`) renders the voice without the editor, for spectrograms and order levels.
+The lab renderer (`lab/sound/`) renders the voice without the editor, for spectrograms and order levels. It does not apply the game's 2.4 kHz cabin low-pass, so its cabin files are brighter than the game.
+
+**Listening to a drive.** `-OsdsOldEngineVoice` on the game's command line plays the 2.x voice (no stereo space) for an A/B drive (`scripts\preflight.ps1 ... -ExtraArgs "-OsdsOldEngineVoice"`). `python lab/sound/qa-audio.py <recording.wav> [spectrogram.png]` prints a recorded drive's level, peak, clipping, band shares (under 200 Hz to over 4 kHz), left/right correlation and how often the engine's main line jumps more than 4 % in 50 ms (rpm moving in steps with slow frames). In December 2026 a recorded drive found a buzz in the turbo cars (the turbo's buffer kept the last block); `OSDS.Audio.CarVoices` now checks that every voice has the same level in 512-sample blocks as in one block.
 
 ## How the recorded voice plays
 
@@ -128,7 +130,7 @@ Run them with `scripts\check.ps1 -Filter OSDS.Audio`.
 | `OSDS.Audio.ElectricMotor` | The order-18 whine and the gear mesh are present. It is louder pulling than coasting and rises with speed. |
 | `OSDS.Audio.PulseEngine` | The pulse model: the firing line at rpm ÷ 30 stands 12 dB over the half orders; louder on throttle and with revs; one engine cycle is never a copy of the last (correlation under 0.995) but is the same engine (over 0.5); the flat six has the 1.5 order; a stall is silent; a sweep to the limiter stays finite and within ±0.94. |
 | `OSDS.Audio.V6` | The firing frequency is rpm ÷ 20. Order 1.5 is present with alternating banks and absent with equal ones. |
-| `OSDS.Audio.CarVoices` | **The spectrogram check for every car** (its voice file, else its CarPresentation entry). At 1500, 3000 and 4500 rpm, the firing line (rpm × events ÷ 120) stands 6 dB over the other half orders. Each step is louder than the one below. Throttle on is louder than off. Where `data/sound/reference/<car>.json` exists, the order levels are compared with the recording's (median error under its tolerance). |
+| `OSDS.Audio.CarVoices` | **The spectrogram check for every car** (its voice file, else its CarPresentation entry). The same level in 512-sample blocks as in one block (no buffer kept from the last block). At 1500, 3000 and 4500 rpm, the firing line (rpm × events ÷ 120) stands 6 dB over the other half orders. Each step is louder than the one below. Throttle on is louder than off. Where `data/sound/reference/<car>.json` exists, the order levels are compared with the recording's (median error under its tolerance). |
 | `OSDS.Audio.CarSweeps` (editor) | It writes every car's pull, lift and limiter, inside and outside, to `Saved/Audio/<car>-<view>.wav`. This is the A/B material. |
 
 Results on 18 November 2026: every car passes. Median order-level errors against the references are 6.7 dB for the NB Miatas (exterior idle), 8.3 dB for the C8 and 11.7 dB for the Camaro. The Miata's cabin idle is 3.4 dB from its recording (`OSDS.Audio.InlineFour`). The family references (C5 for the C8, the 1974 Camaro for the L98) use a 12 dB tolerance. They are the same engine family, not the same car. The tolerance should drop to about 4 dB once each car has its own recording.
