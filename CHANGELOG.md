@@ -4,16 +4,15 @@ The short version of each release, newest first. Every release has full notes in
 
 ## 3.0.0
 
-**Four cars, 36 real race tracks, new engine sound.**
+**Four cars and 36 real race tracks.**
 
 - Drive the Miata, Corvette C8, MINI Cooper S and, new, the Porsche 911 Carrera S, each tuned to real road tests.
 - 36 real US race tracks (22 ovals, 14 road courses) in the pause menu, banked as published.
-- A new engine voice for each car, softer wind and stereo cabin sound.
 - Shade no longer black, real building materials, worn road edges.
 - Road names on the HUD and the map.
 - Tune power, gears and chassis per car.
 - DLSS on NVIDIA RTX cards; a sport jet at Salina, Kansas, for fun.
-- Known issues: some shade still too dark, 14 tracks cannot be reached by road, garage looks come in 3.1.
+- Known issues: some shade still too dark, 14 tracks cannot be reached by road, the new engine sound and garage looks come in 3.1.
 
 [Full notes](docs/release/notes/3.0.0.md)
 
