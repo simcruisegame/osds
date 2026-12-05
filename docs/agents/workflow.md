@@ -35,3 +35,15 @@ Before trusting any test result, check that the harness measures what it claims 
 - launches don't hang.
 
 A test that can't fail is worse than none.
+
+## Rules from Anthropic's Claude Code docs (added 2026-12-05)
+
+Sources: [Best practices for Claude Code](https://code.claude.com/docs/en/best-practices), [Create custom subagents](https://code.claude.com/docs/en/sub-agents), [Harness design for long-running apps](https://www.anthropic.com/research/harness-design-long-running-apps), [Building a C compiler with parallel Claudes](https://www.anthropic.com/engineering/building-c-compiler).
+
+- **A rule with no exceptions is a hook, not a sentence.** `CLAUDE.md` and this file are guidelines that a session may decide do not apply. A rule that must hold every time goes into a deterministic check: a hook in `.claude/settings.json`, a git hook in `scripts/hooks/`, or a test in `scripts/check.ps1`. Keep the enforced set small.
+- **The builder does not grade its own work.** A session that built a change tends to approve it. The look verdict comes from the `art-director` on fresh frames, and the code verdict from `/code-review` in a fresh subagent. A reviewer reports only gaps against the ticket and bugs; do not fix every style remark.
+- **Agree on done before the build.** Each ticket states its done-when test and the evidence (which frames, which numbers, which sound clip) before any code is written.
+- **Two failed corrections, then start again.** When the same fault has been corrected twice and is still wrong, start a fresh session with one better prompt. Do not make a third correction in the same context.
+- **Test output is for an agent to read.** A script prints a few lines, one `ERROR <reason>` line per failure, and the path of the full log. It prints totals so that the agent does not count them. Long logs go to files.
+- **Experts cost tokens.** At most three experts per question (see `docs/team/README.md`). Use a subagent for work that makes much output (logs, test runs, wide searches), so that only the summary comes back.
+- **Path rules load only where they apply.** Rules for one part of the tree are in `.claude/rules/` with a `paths` field. `CLAUDE.md` stays under 200 lines.

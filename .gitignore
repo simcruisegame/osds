@@ -19,6 +19,7 @@ build/
 *.dmg
 .claude/*
 !.claude/agents/
+!.claude/rules/
 
 # Unreal Engine generated files
 Binaries/
