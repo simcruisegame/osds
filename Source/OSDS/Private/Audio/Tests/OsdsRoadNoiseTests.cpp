@@ -180,6 +180,27 @@ bool FOsdsRoadNoiseTest::RunTest(const FString& Parameters)
 		}
 	}
 
+	// Wind is a soft, dark rush, not a hiss: at 108 km/h its 2.5-4 kHz band is 25 dB or more
+	// below its 100-400 Hz band (the 2.x wind was about 17 dB: harsh on the ears).
+	{
+		FRoad Noise;
+		TArray<float> Stereo, Left;
+		Stereo.SetNumZeroed(22050 * 2);
+		Noise.RenderWind(Stereo.GetData(), 11025, 30.0);  // settle
+		Noise.RenderWind(Stereo.GetData(), 22050, 30.0);
+		for (int32 I = 0; I < 22050; ++I) Left.Add(Stereo[2 * I]);
+		auto Band = [&Left](double From, double To, double Step)
+		{
+			double Sum = 0.0;
+			int32 N = 0;
+			for (double Hz = From; Hz <= To; Hz += Step, ++N) Sum += FMath::Square(Magnitude(Left, Hz));
+			return Sum / FMath::Max(N, 1);
+		};
+		const double TrebleDb = 10.0 * FMath::LogX(10.0, Band(2500.0, 4000.0, 75.0) / FMath::Max(Band(100.0, 400.0, 15.0), 1e-20));
+		AddInfo(FString::Printf(TEXT("wind at 30 m/s: 2.5-4 kHz is %.0f dB below 100-400 Hz"), -TrebleDb));
+		TestTrue(TEXT("wind treble 25 dB or more below its body"), TrebleDb < -25.0);
+	}
+
 	// The mix: the cabin takes the treble off, outside keeps it; road and wind together stay
 	// within the Godot level plan (road .358 + wind .027 at their peaks).
 	{

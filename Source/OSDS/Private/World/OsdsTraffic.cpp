@@ -818,7 +818,7 @@ void AOsdsTraffic::UpdateVoice(AOsdsTrafficCar& Car, double DistanceM, bool bSou
 		A.FalloffDistance = static_cast<float>(VoiceRangeM * 100.0) - 300.f;
 		// The player's engine sits at -12 dB as the Godot mix had it; an engine outside is
 		// heard at the same level up close.
-		Car.Voice->SetVolumeMultiplier(0.25f * OsdsAudioMix::World());
+		Car.Voice->SetVolumeMultiplier(0.25f * OsdsAudioMix::World() * Car.Voice->GetVoice().LevelTrim());
 		FOsdsEngineVoiceSpec Spec;
 		bool bVoice = false;
 		if (const FOsdsCarPresentationProfile* Profile = Car.Presentation->GetProfile())
@@ -843,7 +843,7 @@ void AOsdsTraffic::UpdateVoice(AOsdsTrafficCar& Car, double DistanceM, bool bSou
 	In.ShaftLoad = FMath::Clamp(0.06 + 0.45 * Car.Accel, -1.0, 1.0);
 	In.Pedal = FMath::Clamp(Pull / 1.4, 0.0, 1.0);
 	In.bCabin = false;
-	Car.Voice->SetVolumeMultiplier(0.25f * OsdsAudioMix::World());
+	Car.Voice->SetVolumeMultiplier(0.25f * OsdsAudioMix::World() * Car.Voice->GetVoice().LevelTrim());
 	Car.Voice->SetEngineState(In);
 	if (!Car.Voice->IsPlaying()) Car.Voice->Start();
 }

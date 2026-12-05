@@ -34,6 +34,18 @@ No car ships with recorded loops yet. No licensed recording held steady engine s
 | Mini Cooper S | inline four turbo, 1-3-4-2 | manifold in the head 0.3 m into the turbo, a long 2.9 m pipe to the rear; DI |
 | 911 Carrera S | flat six twin turbo, 1-6-2-4-3-5 | each bank through its own turbo to its own side, pipe 1.0 m (rear engine); DI |
 
+### The car's space
+
+The voice is one dry signal. A real car is heard in a place, so the player's car plays it through `FOsdsCarAcoustics` (`Source/OSDS/Private/Audio/OsdsCarAcoustics.cpp`), in stereo. Traffic cars stay mono and Unreal places them in the world.
+
+- **Outside.** The chase camera is about 6 m behind and 1.8 m up; the tailpipes are about 0.3 m up. The road's reflection travels 0.17 m further (0.5 ms later). Asphalt reflects almost all of it (gain 0.85, estimate), so the direct sound and the reflection make a comb with its first dip near 1 kHz. The level below about 300 Hz does not change.
+- **In the cabin.** The first reflections at the driver's ears (left-hand drive): the driver's side glass (0.25 m, 1.5 ms), the headliner (0.3 m, soft), the windscreen (0.75 m, 4.4 ms), the rear bulkhead (0.9 m) and the passenger's side glass (1.15 m, 6.7 ms). Each is louder at the ear on its side. Then a short diffuse tail (four delay lines, RT60 about 70 ms; a car cabin is a small, heavily damped room). All distances and gains are estimates for a small car. The two ears correlate at about 0.9, and the cabin's loudness stays within about 2 dB of the dry voice.
+- `osds.Audio.EngineSpace 0` turns it off (read when the car spawns). Tests: `OSDS.Audio.Acoustics.Outside` and `.Cabin`.
+
+**Louder with revs.** Each exhaust pulse carries about the same gas at any speed (the cylinder's charge), but it leaves in a shorter time at higher revs, so the pulse's flow grows with rpm. The pulse height now follows (rpm / 3000)^0.7 from 1500 rpm up (0.35 before, which left the C8 and the 911 only 2 to 3 dB louder at 6000 rpm than at 1500: flat, like a recording sped up). In the lab, from 1500 to 6000 rpm at full load: Miata +12 dB, Mini +11 dB, 911 +7 dB, C8 +6 dB (estimates of the right size; no full-load recording of these cars to compare). Below 1500 rpm the old slope keeps the idle where it was fitted. On a turbo engine, past full boost the wastegate opens and more gas goes round the turbine, so the pulses are less smoothed at high load and revs.
+
+**Headroom.** The pulse voice renders 8 dB under its file's `gain`, and the mixer gives the 8 dB back (`FOsdsEngineVoice::LevelTrim`). At the old level the loudest pulses ran into the output's soft limit (up to 3 dB off the peaks at full load), which made the sound flatter and buzzier. `OSDS.Audio.CarVoices` checks that full load peaks stay below 0.65.
+The limiter's fuel cuts vary from cut to cut (about 14 Hz, plus or minus 18 %, and how long each cut lasts), as an ECU's cut does when it follows the engine speed. A fixed 14 Hz square sounded like a buzzer.
 The lab renderer (`lab/sound/`) renders the voice without the editor, for spectrograms and order levels.
 
 ## How the recorded voice plays

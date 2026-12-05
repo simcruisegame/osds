@@ -589,7 +589,15 @@ void FOsdsEngineVoice::Render(float* Out, int32 Frames, const FOsdsInlineFourSyn
 		P.CabinInletGain = In.CabinInletGain;
 		P.PopAmount = In.PopAmount;
 		PulseSynth.Render(Out, Frames, P);
-		break;
+		if (bTurbo)
+		{
+			// The turbo at the pulse voice's headroom, so the two keep their balance.
+			TurboScratch.SetNumZeroed(Frames, EAllowShrinking::No);
+			Turbo.Render(TurboScratch.GetData(), Frames, Rate, In);
+			for (int32 I = 0; I < Frames; ++I) Out[I] += static_cast<float>(FOsdsPulseEngineSynth::Headroom) * TurboScratch[I];
+		}
+		for (int32 I = 0; I < Frames; ++I) Out[I] = FMath::Clamp(Out[I], -.94f, .94f);
+		return;
 	}
 	default: Synth.Render(Out, Frames, In); break;
 	}

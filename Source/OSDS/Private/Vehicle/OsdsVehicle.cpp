@@ -30,6 +30,8 @@ namespace
 		TEXT("1: the player's car mirrors show the road behind (from the driver's seat: a 768x320 capture every third frame); 0: plain glass."));
 	TAutoConsoleVariable<int32> CVarEngineSound(TEXT("osds.Audio.Engine"), 1,
 		TEXT("1: the driven car's engine voice plays (M toggles sound); 0: silent."));
+	TAutoConsoleVariable<int32> CVarEngineSpace(TEXT("osds.Audio.EngineSpace"), 1,
+		TEXT("1: the driven car's engine plays in stereo through the car's acoustics (road reflection, cabin echo); 0: dry mono, as 2.x. Read when the car spawns."));
 	TAutoConsoleVariable<int32> CVarRoadNoise(TEXT("osds.Audio.Road"), 1,
 		TEXT("1: tyre, road and wind noise play for the driven car (M toggles sound); 0: silent."));
 	TAutoConsoleVariable<int32> CVarMirrorInterval(TEXT("osds.Mirrors.Interval"), 3,
@@ -568,10 +570,12 @@ void AOsdsVehicle::UpdateEngineSound(const FOsdsVehicleTelemetry& Telemetry, boo
 			Spec.Motor->MaxRpm = VehicleMovement->GetCarDefinition().ElectricMotorMaximumSpeedRpm;
 		}
 		EngineSound->ConfigureVoice(Spec);
+		// The player hears the car in its space: stereo, the road's reflection, the cabin's echo.
+		EngineSound->bStereoSpace = CVarEngineSpace.GetValueOnGameThread() != 0;
 		EngineSound->RegisterComponent();
 	}
 	// The Godot mix: the Engine bus at -6 dB and its trim at -6 dB (RoadNoise.gd), times the menu's levels.
-	EngineSound->SetVolumeMultiplier(0.25f * OsdsAudioMix::Engine());
+	EngineSound->SetVolumeMultiplier(0.25f * OsdsAudioMix::Engine() * EngineSound->GetVoice().LevelTrim());
 	FOsdsInlineFourSynth::FInputs In;
 	In.Rpm = Telemetry.EngineRpm;
 	In.Combustion = Telemetry.SoundCombustion;

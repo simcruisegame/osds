@@ -240,11 +240,19 @@ void FOsdsRoadNoiseSynth::RenderWind(float* Out, int32 Frames, double SpeedMps)
 {
 	if (Frames < 1) return;
 	const double Speed = FMath::Abs(SpeedMps);
-	const double LevelTarget = FMath::Clamp(Speed * Speed / 1600.0, 0.0, 1.4);
-	WindCutoff += ((160.0 + 7.0 * Speed) - WindCutoff) * .3;
+	// Wind noise is aerodynamic dipole sound (flow over the mirrors, pillars and seals): its power
+	// rises with the sixth power of the air speed (Curle, 1955), so its pressure with the cube. It
+	// is faint in town and grows fast on the highway. Same level as before at 40 m/s.
+	const double LevelTarget = FMath::Clamp(FMath::Pow(Speed / 40.0, 3.0), 0.0, 1.4);
+	// A soft, dark rush: two poles above about 250 Hz + 5 Hz per m/s (430 Hz at 108 km/h), so its
+	// treble falls 12 dB per octave. The 2.x wind had one pole (6 dB per octave) and a hard
+	// saturation: a hiss that was harsh on the ears.
+	WindCutoff += ((250.0 + 6.0 * Speed) - WindCutoff) * .3;
 	const double A = 1.0 - FMath::Exp(-UE_DOUBLE_TWO_PI * WindCutoff / SampleRate);
 	const double Slow = UE_DOUBLE_TWO_PI * 1.2 / SampleRate;
 	const double Smoothing = 1.0 - FMath::Exp(-1.0 / (SampleRate * .04));
+	// Two poles keep less of the noise's power than one: make it up (about 1.4x at these cutoffs).
+	const double Makeup = 1.4;
 	for (int32 I = 0; I < Frames; ++I)
 	{
 		Wind += (LevelTarget - Wind) * Smoothing;
@@ -252,9 +260,12 @@ void FOsdsRoadNoiseSynth::RenderWind(float* Out, int32 Frames, double SpeedMps)
 		const double Wr = Next(WindRandom);
 		GustL += Slow * (Wl - GustL); GustR += Slow * (Wr - GustR);
 		WindL += A * (Wl - WindL); WindR += A * (Wr - WindR);
-		const double L = WindL * Wind * WindGain * (1.0 + FMath::Clamp(GustL * 40.0, -.35, .35));
-		const double R = WindR * Wind * WindGain * (1.0 + FMath::Clamp(GustR * 40.0, -.35, .35));
-		Out[I * 2] = static_cast<float>(.85 * FMath::Tanh(L / .85));
-		Out[I * 2 + 1] = static_cast<float>(.85 * FMath::Tanh(R / .85));
+		WindL2 += A * (WindL - WindL2); WindR2 += A * (WindR - WindR2);
+		const double L = Makeup * WindL2 * Wind * WindGain * (1.0 + FMath::Clamp(GustL * 40.0, -.35, .35));
+		const double R = Makeup * WindR2 * Wind * WindGain * (1.0 + FMath::Clamp(GustR * 40.0, -.35, .35));
+		// Linear in its range; only a peak past 0.6 is softly limited (below .85 as before).
+		auto Soft = [](double X) { const double M = FMath::Abs(X); return M <= .6 ? X : FMath::Sign(X) * (.6 + .25 * FMath::Tanh((M - .6) / .25)); };
+		Out[I * 2] = static_cast<float>(Soft(L));
+		Out[I * 2 + 1] = static_cast<float>(Soft(R));
 	}
 }

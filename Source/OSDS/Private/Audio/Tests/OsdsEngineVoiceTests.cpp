@@ -320,6 +320,13 @@ bool FOsdsCarVoicesTest::RunTest(const FString& Parameters)
 			TestTrue(FString::Printf(TEXT("%s: %.0f rpm, the firing line (%.0f Hz) stands 6 dB over the other orders"), *Id, Rpm, Firing), Db(MF / FMath::Max(Neighbours, 1e-12)) > 6.0);
 			TestTrue(FString::Printf(TEXT("%s: %.0f rpm, louder on throttle than off"), *Id, Rpm), ROn > 1.4 * ROff);
 			TestTrue(FString::Printf(TEXT("%s: louder at %.0f rpm than below"), *Id, Rpm), ROn > 0.97 * LastOn);
+			if (Make()->GetKind() == FOsdsEngineVoice::EKind::Pulse)
+			{
+				// Full load stays clear of the output's soft limit (it squashed the peaks, flat and buzzy).
+				float Peak = 0.0f;
+				for (const float Y : On) Peak = FMath::Max(Peak, FMath::Abs(Y));
+				TestTrue(FString::Printf(TEXT("%s: %.0f rpm on load, peak %.2f below 0.65 (nearly linear)"), *Id, Rpm, Peak), Peak < 0.65f);
+			}
 			LastOn = ROn;
 		}
 		AddInfo(FString::Printf(TEXT("%s (%s, %d events a cycle)%s"), *Id, Make()->Describe(), Events, *Table));

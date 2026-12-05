@@ -7,6 +7,7 @@
 #include "Audio/OsdsInlineFourSynth.h"
 #include "Audio/OsdsEngineVoice.h"
 #include "Audio/OsdsRoadNoiseSynth.h"
+#include "Audio/OsdsCarAcoustics.h"
 #include "OsdsEngineSoundComponent.generated.h"
 
 /**
@@ -31,6 +32,13 @@ public:
 	void ConfigureVoice(const FOsdsEngineVoiceSpec& Spec) { Voice.Configure(Spec); }
 	const FOsdsEngineVoice& GetVoice() const { return Voice; }
 
+	/**
+	 * Before Start: play in stereo through the car's acoustics (FOsdsCarAcoustics: the road's
+	 * reflection outside, the cabin's glass and short echo inside). For the player's car; a
+	 * traffic car stays mono and the engine places it in the world.
+	 */
+	bool bStereoSpace = false;
+
 protected:
 	virtual bool Init(int32& SampleRate) override;
 	virtual int32 OnGenerateAudio(float* OutAudio, int32 NumSamples) override;
@@ -38,8 +46,12 @@ protected:
 private:
 	FOsdsEngineVoice Voice;
 	/** The cabin's 2.4 kHz low-pass, which the engine passes through as the road does. */
+	void RenderMono(float* OutAudio, int32 NumSamples, const FOsdsInlineFourSynth::FInputs& Inputs);
+
 	FOsdsCabinFilter Cabin;
 	bool bCabinSet = false;
+	FOsdsCarAcoustics Space;
+	TArray<float> Mono;
 	FCriticalSection InputsLock;
 	FOsdsInlineFourSynth::FInputs Latest;
 };

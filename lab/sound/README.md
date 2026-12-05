@@ -4,7 +4,7 @@ A quick loop for the pulse-model engine voice (`FOsdsPulseEngineSynth`) without 
 
 ## Files
 
-- `render-engine.cpp`: builds the voice's source file into a small program. It renders a sweep (idle, a pull from 1500 to 6000 rpm, a lift, a pull, the limiter) or 1 s steady holds, outside and in the cabin, to 44.1 kHz WAV files.
+- `render-engine.cpp`: builds the voice's source file into a small program. It renders a sweep (idle, a pull from 1500 to 6000 rpm, a lift, a pull, the limiter) or 1 s steady holds, outside and in the cabin, to 44.1 kHz WAV files: the dry voice (`-outside.wav`, `-cabin.wav`) and the same through the car's acoustics in stereo, as the game plays it (`-outside-st.wav`, `-cabin-st.wav`).
 - `voice2spec.py`: turns a car's voice file (`data/sound/voices/<car>.json`) and car file into the renderer's spec.
 
 ## Use

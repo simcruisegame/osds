@@ -116,6 +116,13 @@ public:
 		double PopAmount = 0.0;
 	};
 
+	/**
+	 * The voice renders 8 dB under its spec's gain, and the mixer gives the 8 dB back
+	 * (FOsdsEngineVoice::LevelTrim). At the old level the loudest pulses ran into the output's
+	 * soft limit: full-load peaks lost up to 3 dB, the sound got flat with revs and buzzy.
+	 */
+	static constexpr double Headroom = 0.4;
+
 	void Configure(const FOsdsPulseEngineSpec& InSpec, int InRate);
 	const FOsdsPulseEngineSpec& GetSpec() const { return Spec; }
 	int GetRate() const { return Rate; }
@@ -167,7 +174,7 @@ private:
 	double Crank = 0.0, Rpm = 0.0, Load = 0.0, Pedal = 0.0, Pull = 0.0, Overrun = 0.0, Gain = 0.0;
 	bool bStarted = false;
 	uint32_t Random = 0x9E3779B9u;
-	double LimiterPhase = 0.0;
+	double LimiterPhase = 0.0, LimiterRate = 14.0, LimiterDuty = 0.42;
 	bool bCutCycle = false;
 	double OverrunAge = 0.0, PopAmount = 0.0, DcState = 0.0;
 

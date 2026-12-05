@@ -2,6 +2,7 @@
 // Build (x64 Native Tools prompt): cl /O2 /EHsc /std:c++17 /I ..\..\Source\OSDS\Public render-engine.cpp
 // Run: render-engine <spec.txt> <out-prefix>   (spec: "key value..." lines, see lab/sound/voice2spec.py)
 #include "../../Source/OSDS/Private/Audio/OsdsPulseEngineSynth.cpp"
+#include "../../Source/OSDS/Private/Audio/OsdsCarAcoustics.cpp"
 
 #include <cstdio>
 #include <fstream>
@@ -65,13 +66,13 @@ static bool ReadSpec(const char* Path, FOsdsPulseEngineSpec& S, double& Limiter,
 	return true;
 }
 
-static void WriteWav(const std::string& Path, const std::vector<float>& X, int Rate)
+static void WriteWav(const std::string& Path, const std::vector<float>& X, int Rate, int Channels = 1)
 {
 	FILE* F = fopen(Path.c_str(), "wb");
 	auto U32 = [F](uint32_t V) { fwrite(&V, 4, 1, F); };
 	auto U16 = [F](uint16_t V) { fwrite(&V, 2, 1, F); };
 	fwrite("RIFF", 1, 4, F); U32(36 + (uint32_t)X.size() * 2); fwrite("WAVEfmt ", 1, 8, F);
-	U32(16); U16(1); U16(1); U32(Rate); U32(Rate * 2); U16(2); U16(16); fwrite("data", 1, 4, F); U32((uint32_t)X.size() * 2);
+	U32(16); U16(1); U16((uint16_t)Channels); U32(Rate); U32(Rate * 2 * Channels); U16((uint16_t)(2 * Channels)); U16(16); fwrite("data", 1, 4, F); U32((uint32_t)X.size() * 2);
 	for (float S : X) { int16_t V = (int16_t)std::max(-32767.0f, std::min(32767.0f, S * 32000.0f)); fwrite(&V, 2, 1, F); }
 	fclose(F);
 }
@@ -122,6 +123,12 @@ int main(int Argc, char** Argv)
 			V.Render(&X[At], N, In);
 		}
 		WriteWav(std::string(Argv[2]) + (Cabin ? "-cabin.wav" : "-outside.wav"), X, Rate);
+		// The same through the car's acoustics (FOsdsCarAcoustics): stereo, as the game plays it.
+		FOsdsCarAcoustics Space;
+		Space.Configure(Rate);
+		std::vector<float> St(X.size() * 2);
+		Space.Process(X.data(), St.data(), (int)X.size(), Cabin != 0);
+		WriteWav(std::string(Argv[2]) + (Cabin ? "-cabin-st.wav" : "-outside-st.wav"), St, Rate, 2);
 	}
 	return 0;
 }

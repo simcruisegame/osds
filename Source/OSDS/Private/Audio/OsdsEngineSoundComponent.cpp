@@ -21,7 +21,8 @@ void UOsdsEngineSoundComponent::SetEngineState(const FOsdsInlineFourSynth::FInpu
 bool UOsdsEngineSoundComponent::Init(int32& SampleRate)
 {
 	SampleRate = Voice.GetSampleRate();
-	NumChannels = 1;
+	NumChannels = bStereoSpace ? 2 : 1;
+	if (bStereoSpace) Space.Configure(SampleRate);
 	return true;
 }
 
@@ -32,6 +33,21 @@ int32 UOsdsEngineSoundComponent::OnGenerateAudio(float* OutAudio, int32 NumSampl
 		FScopeLock Lock(&InputsLock);
 		Inputs = Latest;
 	}
+	if (bStereoSpace)
+	{
+		// NumSamples counts both channels: the voice renders mono, the acoustics spread it.
+		const int32 Frames = NumSamples / 2;
+		Mono.SetNumUninitialized(Frames, EAllowShrinking::No);
+		RenderMono(Mono.GetData(), Frames, Inputs);
+		Space.Process(Mono.GetData(), OutAudio, Frames, Inputs.bCabin);
+		return NumSamples;
+	}
+	RenderMono(OutAudio, NumSamples, Inputs);
+	return NumSamples;
+}
+
+void UOsdsEngineSoundComponent::RenderMono(float* OutAudio, int32 NumSamples, const FOsdsInlineFourSynth::FInputs& Inputs)
+{
 	Voice.Render(OutAudio, NumSamples, Inputs);
 	if (!bCabinSet)
 	{
@@ -45,7 +61,6 @@ int32 UOsdsEngineSoundComponent::OnGenerateAudio(float* OutAudio, int32 NumSampl
 		const float Filtered = Cabin.Process(OutAudio[I]);
 		if (Inputs.bCabin && bFilter) OutAudio[I] = Filtered;
 	}
-	return NumSamples;
 }
 
 UOsdsRoadNoiseComponent::UOsdsRoadNoiseComponent(const FObjectInitializer& ObjectInitializer)

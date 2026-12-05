@@ -206,7 +206,13 @@ void FOsdsPulseEngineSynth::Fire(const FEvent& E, double SamplesAgo)
 {
 	const double Fs = Rate;
 	const double DegSeconds = 1.0 / std::max(Rpm * 6.0, 1.0);
-	const double Flow = std::pow(Clamp(Rpm / 3000.0, 0.15, 3.0), 0.35);
+	// The gas each pulse carries is about the same at any speed (the cylinder's charge), but it
+	// leaves in a shorter time at higher revs, so the pulse's flow grows with rpm and the engine
+	// gets louder as it revs: about 6 to 12 dB from 1500 to 6000 rpm at full load. (The 0.35
+	// power before gave only 2 to 3 dB for the C8 and the 911: flat, like a recording sped up.)
+	// Below 1500 rpm the old, gentler slope keeps the idle where it was tuned.
+	const double R = Clamp(Rpm / 3000.0, 0.15, 3.0);
+	const double Flow = R >= 0.5 ? std::pow(R, 0.7) : std::pow(0.5, 0.7) * std::pow(R / 0.5, 0.35);
 	// Over the limiter whole cycles are cut (no fuel): the cylinder only pumps.
 	const bool bCut = bCutCycle;
 	const double Comb = bCut ? 0.0 : Load;
@@ -318,12 +324,19 @@ void FOsdsPulseEngineSynth::Render(float* Out, int Frames, const FInputs& In)
 		Gain += ((In.bStalled ? 0.0 : 1.0) - Gain) * Smoothing;
 		Cabin += ((In.bCabin ? 1.0 : 0.0) - Cabin) * MicSmoothing;
 
-		// The limiter: fuel cut on and off at about 14 Hz while the pedal stays down.
+		// The limiter: fuel cut on and off at about 14 Hz while the pedal stays down. The ECU cuts
+		// when the engine crosses its limit and restores fuel when it falls back, so each cut and
+		// each burst is a little different (a fixed 14 Hz square sounded like a buzzer).
 		if (bLimiting)
 		{
-			LimiterPhase += 14.0 / Fs;
-			if (LimiterPhase >= 1.0) LimiterPhase -= 1.0;
-			bCutCycle = LimiterPhase < 0.42;
+			LimiterPhase += LimiterRate / Fs;
+			if (LimiterPhase >= 1.0)
+			{
+				LimiterPhase -= 1.0;
+				LimiterRate = 14.0 * (1.0 + 0.18 * Noise());
+				LimiterDuty = 0.42 + 0.08 * Noise();
+			}
+			bCutCycle = LimiterPhase < LimiterDuty;
 		}
 		else
 		{
@@ -393,7 +406,10 @@ void FOsdsPulseEngineSynth::Render(float* Out, int Frames, const FInputs& In)
 			if (Spec.Turbine > 0.0)
 			{
 				TurbineLow[B] += TurbineCoef * (X - TurbineLow[B]);
-				const double T = Clamp(Spec.Turbine, 0.0, 1.0);
+				// Past full boost the wastegate opens and more of the gas goes round the turbine,
+				// so its pulses reach the pipe less smoothed: the engine grows louder with revs.
+				const double Bypass = 0.6 * Load * SmoothStep(2500.0, 6000.0, Rpm);
+				const double T = Clamp(Spec.Turbine, 0.0, 1.0) * (1.0 - Bypass);
 				X = (1.0 - T) * X + T * 0.85 * TurbineLow[B];
 			}
 			Banked[B] = Header[B].Run(X, HeaderTrip);
@@ -444,7 +460,7 @@ void FOsdsPulseEngineSynth::Render(float* Out, int Frames, const FInputs& In)
 		Boom = BoomLow.Run(Src[0] + Src[1]);
 		const double Inside = Spec.CabinExhaust * (0.55 * Body2 + 0.06 * Through) + 0.5 * Boom
 			+ Spec.IntakeGain * Clamp(In.CabinInletGain, 0.0, 1.0) * IntakeOut + Spec.CabinMech * Mech;
-		double Y = (Outside + (Inside - Outside) * Cabin) * Spec.Gain * Gain;
+		double Y = (Outside + (Inside - Outside) * Cabin) * Spec.Gain * Gain * Headroom;
 		// No DC (all exhaust pulses push outwards).
 		DcState += DcCoef * (Y - DcState);
 		Y -= DcState;

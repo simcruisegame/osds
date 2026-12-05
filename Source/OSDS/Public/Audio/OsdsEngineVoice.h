@@ -220,7 +220,11 @@ public:
 	/** Mono samples at GetSampleRate(), within +-0.94. */
 	void Render(float* Out, int32 Frames, const FOsdsInlineFourSynth::FInputs& In);
 
+	/** The gain the mixer gives back (the pulse voice renders with 8 dB of headroom); 1 for the others. */
+	float LevelTrim() const { return GetKind() == EKind::Pulse ? static_cast<float>(1.0 / FOsdsPulseEngineSynth::Headroom) : 1.0f; }
+
 private:
+	TArray<float> TurboScratch;
 	FOsdsInlineFourSynth Synth;
 	FOsdsLoopBankVoice Loops;
 	FOsdsElectricMotorSynth Motor;
