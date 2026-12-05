@@ -46,6 +46,9 @@ namespace
 			(*O)->TryGetBoolField(TEXT("collide"), E.bCollide);
 			(*O)->TryGetNumberField(TEXT("min_scale"), E.MinScale);
 			(*O)->TryGetNumberField(TEXT("max_scale"), E.MaxScale);
+			(*O)->TryGetNumberField(TEXT("min_z_m"), E.MinZM);
+			const TArray<TSharedPtr<FJsonValue>>* Size = nullptr;
+			if ((*O)->TryGetArrayField(TEXT("size_m"), Size) && Size->Num() == 3) E.SizeM = FVector((*Size)[0]->AsNumber(), (*Size)[1]->AsNumber(), (*Size)[2]->AsNumber());
 			if (!E.Path.IsEmpty() && !E.Kind.IsEmpty()) Out.Add(MoveTemp(E));
 		}
 		// The art must really be there (a package cooked without it, or a checkout that never
