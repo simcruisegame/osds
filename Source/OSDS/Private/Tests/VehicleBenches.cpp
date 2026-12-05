@@ -7,6 +7,7 @@
 #include "HAL/PlatformTime.h"
 #include "Tests/VehicleBenchWorld.h"
 #include "Vehicle/OsdsUnits.h"
+#include "Vehicle/OsdsVehicleDynamics.h"
 #include "Vehicle/OsdsVehicle.h"
 #include "Vehicle/OsdsVehicleMovementComponent.h"
 
@@ -457,7 +458,8 @@ namespace
 				RadialI = FMath::Clamp(RadialI + (Current - Radius) * Dt * 0.08, -0.3, 0.6);
 				Turn = FMath::Clamp(FMath::UnwindRadians(Desired - Yaw) * 1.9 - RadialI, -1.0, 1.0);
 				SpeedI = FMath::Clamp(SpeedI + (TargetSpeed - Speed) * Dt * 0.3, 0.0, 0.9);
-				Gas = FMath::Clamp((TargetSpeed - Speed) * 0.65 + SpeedI, 0.0, 1.0);
+				// The PI loop asks for engine load (as tuned when the pedal was the load); the plate's pedal for it.
+				Gas = OsdsDynamics::PedalForLoad(C.Sim.GetCar(), FMath::Clamp((TargetSpeed - Speed) * 0.65 + SpeedI, 0.0, 1.0), C.Sim.State.EngineRpm);
 				History.Add({ FMath::Abs(Current - Radius), FMath::Abs(Speed - TargetSpeed), Turn, Gas, YawRate, Beta, Speed });
 				if (History.Num() > HistorySize)
 				{

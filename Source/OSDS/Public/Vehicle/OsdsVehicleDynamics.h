@@ -94,6 +94,8 @@ namespace OsdsDynamics
 	 * Load = (1 - e^(-k p)) / (1 - e^(-k)), k = ThrottleProgression x 3000 / rpm (0 = linear).
 	 */
 	double EngineLoad(const FOsdsCarDefinition& Car, double Pedal, double EngineRpm);
+	/** The pedal that gives Load at this engine speed (EngineLoad inverted): for drivers that think in torque. */
+	double PedalForLoad(const FOsdsCarDefinition& Car, double Load, double EngineRpm);
 	/** The rear brakes' share of the pedal (0..1) after the proportioning valve. */
 	double RearBrakePedal(const FOsdsCarDefinition& Car, double Pedal);
 	double ComputeSuspensionLoadN(

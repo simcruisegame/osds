@@ -192,8 +192,11 @@ struct FOsdsCarDefinition
 	double EnginePumpingTorqueNm = 0.0;
 	double EnginePumpingTorqueNmPerRpm = 0.0;
 	/** How fast the throttle plate's flow saturates (OsdsDynamics::EngineLoad): 0 = pedal is load; 3 = a light pedal gives 70 % load at 1500 rpm, 35 % at 6000. */
-	// 0 until the trigger curve is retuned with it: at 3 a 70 % trigger gave 96 % load at launch revs.
-	double ThrottleProgression = 0.0;
+	// 1.5 (estimate): a 45 % trigger (pedal 0.24 through the 1.8 trigger curve) gives about half load at
+	// 1500 rpm, so a light squeeze pulls the car away as a real light pedal does (issue 206: at 0, the
+	// linear pedal, the Miata stayed at 0 mph on a 45 % trigger); 70 % trigger gives about 83 % there,
+	// short of the 96 % that made turning launches spin at 3 (2.0.1).
+	double ThrottleProgression = 1.5;
 	double MinimumAutomaticEngineSpeedRadPerSecond = 78.0;
 	double MaximumEngineSpeedRadPerSecond = 750.0;
 	double StallEngineSpeedRadPerSecond = 35.0;

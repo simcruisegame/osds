@@ -2,6 +2,10 @@
 
 The short version of each release, newest first. Every release has full notes in [docs/release/notes/](docs/release/notes/). OSDS was called SimCruise up to 2.0.3 and Sunday Driver up to 1.0.8 ([history](docs/history.md)).
 
+## Unreleased
+
+- A light squeeze of the trigger now pulls the car away, as a light pedal does in a real car (the Miata stayed still at half trigger in 3.0.0). The engine's throttle plate is modelled again, and traction control cuts torque, not air.
+
 ## 3.0.0
 
 **Four cars and 36 real race tracks.**

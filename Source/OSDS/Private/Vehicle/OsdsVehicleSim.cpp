@@ -1170,7 +1170,10 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			const double Friction = Car.EngineFrictionTorqueNm + Car.EngineFrictionTorqueNmPerRpm * Rpm;
 			// The pedal opens the throttle plate; the cylinders fill by how much air that opening
 			// passes against what the engine draws at this speed (OsdsDynamics::EngineLoad).
-			const double Load = OsdsDynamics::EngineLoad(Car, Throttle, Rpm);
+			// Traction and stability control cut torque (spark and fuel), not air: their cut scales the
+			// load the plate gives, so a 30 % cut takes 30 % of the torque at any pedal.
+			const double Cut = PedalThrottle > 1.0e-6 ? FMath::Clamp(Throttle / PedalThrottle, 0.0, 1.0) : 1.0;
+			const double Load = OsdsDynamics::EngineLoad(Car, PedalThrottle, Rpm) * Cut;
 			// The cylinders burn the air they take in: a naturally aspirated engine's indicated torque
 			// (the published brake torque plus its friction) follows the air's density, against the
 			// 1.225 kg/m3 the cars are calibrated in. Denver's 1600 m takes about 15 % (the rule of
