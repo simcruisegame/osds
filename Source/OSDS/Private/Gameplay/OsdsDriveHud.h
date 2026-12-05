@@ -192,6 +192,9 @@ private:
 	FOsdsLineCar TrackLineCar;
 	FString TrackLineKey;
 	TArray<FVector> TrackLineCm;
+	/** Where the line's first point was in the world when TrackLineCm was laid (the world origin moves: OsdsWorldStreamer rebases it every 2 km). */
+	FVector2d TrackLineOriginLonLat = FVector2d::ZeroVector;
+	FVector TrackLineOriginCm = FVector::ZeroVector;
 	/** The road's normal under each line point (traced with TrackLineCm). */
 	TArray<FVector> TrackLineUp;
 	/** The line on the road: a thin strip of road paint (lit, under the cars and the car's own body). */

@@ -8,9 +8,12 @@
 #include "CanvasItem.h"
 #include "CanvasTypes.h"
 #include "ProceduralMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "World/OsdsSignals.h"
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsWorldResources.h"
 #include "Engine/Canvas.h"
+#include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Gameplay/OsdsGameMode.h"
@@ -116,6 +119,8 @@ void FOsdsDriveHud::UpdateTrackLine(AOsdsHUD& Hud)
 			TrackLineCm[i] = Frame.LonLatToWorldCm(LL.X, LL.Y, 0.0);
 			TrackLineCm[i].Z = TNumericLimits<double>::Lowest();
 		}
+		TrackLineOriginLonLat = LapTimer.ToLonLat(TrackLine.Line[0]);
+		TrackLineOriginCm = Frame.LonLatToWorldCm(TrackLineOriginLonLat.X, TrackLineOriginLonLat.Y, 0.0);
 		const double Lap = TrackLine.LapTimeS();
 		UE_LOG(LogOsdsLine, Display, TEXT("LINE %s|%s: %d points, %.0f m, %d corners, planned lap %d:%04.1f (grip %.2f g, %.0f kW at the wheels), %.1f ms"),
 			*Gate.TrackId, *LapCarId, TrackLine.Line.Num(), TrackLine.LengthM, TrackLine.Corners.Num(), FMath::FloorToInt(Lap / 60.0), FMath::Fmod(Lap, 60.0),
@@ -127,6 +132,19 @@ void FOsdsDriveHud::UpdateTrackLine(AOsdsHUD& Hud)
 		}
 	}
 	if (!TrackLine.IsValid() || TrackLineCm.Num() != TrackLine.Line.Num()) return;
+	// The world origin moved (a rebase, every 2 km of driving): move the laid line with it, by whole tiles in
+	// the plane, and trace its height again. Without this the strip lay where the track had been, out of sight.
+	{
+		const FVector Now = Frame.LonLatToWorldCm(TrackLineOriginLonLat.X, TrackLineOriginLonLat.Y, 0.0);
+		const FVector Shift(Now.X - TrackLineOriginCm.X, Now.Y - TrackLineOriginCm.Y, 0.0);
+		if (Shift.SizeSquared() > 1.0)
+		{
+			for (FVector& W : TrackLineCm) { W.X += Shift.X; W.Y += Shift.Y; W.Z = TNumericLimits<double>::Lowest(); }
+			TrackLineOriginCm = Now;
+			TrackLineTracedFrom = INDEX_NONE;
+			UE_LOG(LogOsdsLine, Display, TEXT("LINE moved with the world origin by (%.0f, %.0f) m"), Shift.X / 100.0, Shift.Y / 100.0);
+		}
+	}
 
 	// The car on the line.
 	const FVector CarCm = Car->GetActorLocation();
@@ -206,7 +224,25 @@ void FOsdsDriveHud::DrawTrackLine(AOsdsHUD& Hud, bool bVisible)
 		Mesh->bUseAsyncCooking = true;
 		Holder->SetRootComponent(Mesh);
 		Mesh->RegisterComponent();
-		Mesh->SetMaterial(0, Resources->GetLayerMaterial(EOsdsTileLayer::Paint));
+		// Three bands of paint, one section each (go, ease off, brake), on the signal-lamp material: lit, its
+		// colour a parameter, and drawn on a procedural mesh (the signals use it so). The tile road-paint
+		// material drew nothing on this strip (2026-12-05, Laguna Seca: built and placed, not one pixel, also
+		// as an instance set up as the tiles set theirs), and the engine's vertex-colour materials came out
+		// black (unlit, far under the daylight exposure).
+		UMaterialInterface* Base = nullptr;
+#if WITH_EDITOR
+		Base = AOsdsSignals::BuildMaterial(Mesh, TEXT("M_OsdsLinePaint"), RF_Transient);
+#else
+		Base = LoadObject<UMaterialInterface>(nullptr, *AOsdsSignals::MaterialPath(), nullptr, LOAD_NoWarn | LOAD_Quiet);
+#endif
+		if (!Base) Base = Resources->GetLayerMaterial(EOsdsTileLayer::Paint);
+		const FLinearColor Bands[3] = { LineGo(), LineEase(), LineBrake() };
+		for (int32 b = 0; b < 3; ++b)
+		{
+			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, Mesh);
+			M->SetVectorParameterValue(TEXT("Colour"), Bands[b]);
+			Mesh->SetMaterial(b, M);
+		}
 		TrackLineActor = Holder;
 		TrackLineMesh = Mesh;
 		TrackLineMeshPoints = 0;
@@ -215,11 +251,9 @@ void FOsdsDriveHud::DrawTrackLine(AOsdsHUD& Hud, bool bVisible)
 	const double V = FMath::Max(TrackLineSpeedMps, 0.0);
 	const double BrakeA = FMath::Max(TrackLineCar.BrakeG, 0.3) * 9.80665;
 	const int32 Count = FMath::CeilToInt(LineAheadM / FOsdsRacingLine::StepM) + 2;
-	TArray<FVector> Verts;
-	TArray<FVector> Normals;
-	TArray<FLinearColor> Colors;
-	TArray<FVector2D> UVs;
-	Verts.Reserve(2 * Count);
+	// The points drawn: the strip's two edges and the band (0 go, 1 ease off, 2 brake).
+	TArray<FVector> Left, Right, Ups;
+	TArray<int32> Band;
 	for (int32 k = 0; k <= Count; ++k)
 	{
 		const int32 i = TrackLine.Wrap(TrackLineAt + k), j = TrackLine.Wrap(i + 1);
@@ -232,9 +266,6 @@ void FOsdsDriveHud::DrawTrackLine(AOsdsHUD& Hud, bool bVisible)
 		// share of the car's brakes. Red from three quarters (brake now), amber from a third (ease off).
 		const double Vp = TrackLine.Speed[i];
 		const double Need = V > Vp ? (V * V - Vp * Vp) / (2.0 * FMath::Max(D, 1.0)) / BrakeA : 0.0;
-		const FLinearColor Color = Need >= 0.75 ? LineBrake()
-			: Need >= 0.35 ? FMath::Lerp(LineEase(), LineBrake(), static_cast<float>((Need - 0.35) / 0.4))
-			: FMath::Lerp(LineGo(), LineEase(), static_cast<float>(FMath::Max(Need, 0.0) / 0.35));
 		// Across the road under the point (on a banked turn the strip lies on the banking), a little over the
 		// surface (clear of its bumps; higher further away, for the depth buffer's precision); narrowing over the
 		// last 30 m so it does not stop in a hard edge.
@@ -243,36 +274,61 @@ void FOsdsDriveHud::DrawTrackLine(AOsdsHUD& Hud, bool bVisible)
 		const FVector Across = FVector::CrossProduct(Up, Along).GetSafeNormal();
 		const double Half = LineHalfWidthM * 100.0 * FMath::Clamp((LineAheadM - D) / 30.0, 0.15, 1.0);
 		const FVector C = A + Up * (LineLiftCm + 0.02 * D);
-		Verts.Add(C - Across * Half);
-		Verts.Add(C + Across * Half);
-		Normals.Add(Up);
-		Normals.Add(Up);
-		Colors.Add(Color);
-		Colors.Add(Color);
-		UVs.Add(FVector2D(0.0, D));
-		UVs.Add(FVector2D(1.0, D));
+		Left.Add(C - Across * Half);
+		Right.Add(C + Across * Half);
+		Ups.Add(Up);
+		Band.Add(Need >= 0.75 ? 2 : Need >= 0.35 ? 1 : 0);
 	}
-	const int32 Points = Verts.Num() / 2;
+	const int32 Points = Left.Num();
 	if (Points < 2)
 	{
 		Mesh->SetVisibility(false);
 		return;
 	}
 	Mesh->SetVisibility(true);
-	if (Points != TrackLineMeshPoints)
+	// A fixed number of quads in each band's section, those of the other bands (and past the drawn end)
+	// folded to a point: the sections are made once and then only updated.
+	const int32 Quads = Count;
+	for (int32 b = 0; b < 3; ++b)
 	{
-		TArray<int32> Tris;
-		for (int32 p = 0; p + 1 < Points; ++p)
+		TArray<FVector> Verts, Normals;
+		TArray<FVector2D> UVs;
+		Verts.Reserve(4 * Quads);
+		for (int32 q = 0; q < Quads; ++q)
 		{
-			const int32 a = 2 * p;
-			Tris.Append({ a, a + 2, a + 1, a + 1, a + 2, a + 3 });
+			const bool bHere = q + 1 < Points && Band[q] == b;
+			const int32 p0 = FMath::Min(q, Points - 1), p1 = FMath::Min(q + 1, Points - 1);
+			if (bHere)
+			{
+				Verts.Append({ Left[p0], Right[p0], Left[p1], Right[p1] });
+			}
+			else
+			{
+				Verts.Append({ Left[p0], Left[p0], Left[p0], Left[p0] });
+			}
+			Normals.Append({ Ups[p0], Ups[p0], Ups[p1], Ups[p1] });
+			UVs.Append({ FVector2D(0.0, q), FVector2D(1.0, q), FVector2D(0.0, q + 1), FVector2D(1.0, q + 1) });
 		}
-		Mesh->CreateMeshSection_LinearColor(0, Verts, Tris, Normals, UVs, Colors, TArray<FProcMeshTangent>(), false);
-		TrackLineMeshPoints = Points;
+		if (TrackLineMeshPoints != Quads)
+		{
+			TArray<int32> Tris;
+			Tris.Reserve(6 * Quads);
+			for (int32 q = 0; q < Quads; ++q)
+			{
+				const int32 a = 4 * q;
+				Tris.Append({ a, a + 1, a + 2, a + 1, a + 3, a + 2 });  // wound so the face looks up (one-sided materials cull it otherwise)
+			}
+			Mesh->CreateMeshSection(b, Verts, Tris, Normals, UVs, TArray<FColor>(), TArray<FProcMeshTangent>(), false);
+		}
+		else
+		{
+			Mesh->UpdateMeshSection(b, Verts, Normals, UVs, TArray<FColor>(), TArray<FProcMeshTangent>());
+		}
 	}
-	else
+	if (TrackLineMeshPoints != Quads)
 	{
-		Mesh->UpdateMeshSection_LinearColor(0, Verts, Normals, UVs, Colors, TArray<FProcMeshTangent>());
+		UE_LOG(LogOsdsLine, Verbose, TEXT("LINE strip shown: %d points drawn of %d"), Points, Quads + 1);
+		TrackLineMeshPoints = Quads;
 	}
 }
 
