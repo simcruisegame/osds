@@ -38,8 +38,11 @@ step = 5 * rate
 for s in range(0, len(mono) - step // 2, step):
     print(f"{s / rate:5.0f} s", summary(mono[s:s + step], x[s:s + step]))
 
-# The engine's strongest line below 400 Hz every 50 ms: how often it jumps more than 4 % at once
-# (the sound's rpm moving in steps with slow game frames) against moving smoothly.
+# The engine's strongest line below 400 Hz every 50 ms: how often it jumps more than 4 % at once.
+# A rough screen only: the strongest peak hops between orders and road noise when the engine is quiet
+# (coasting, braking, town) and gear changes count too. For the real smoothness, track the firing
+# order within +-15 % of the telemetry rpm in a full-throttle pull and take its deviation from a
+# 0.25 s moving average (about 10 cents RMS in December 2026, the 2.x voice 13-15).
 hop = int(0.05 * rate); win = int(0.2 * rate)
 f0 = []
 for s in range(0, len(mono) - win, hop):
