@@ -8,7 +8,7 @@ The short version of each release, newest first. Every release has full notes in
 
 **The engine is in a place:** you hear your car's engine in stereo. Outside, the road reflects it; in the cabin, the side glass, roof, windscreen and a short echo (about 70 ms) put the sound around your head, not inside it. The rev limiter cuts are no longer a fixed 14 Hz buzz. Engines grow louder as they rev, as real ones do (the C8 and 911 stayed almost flat), and full throttle no longer squashes the sound. `osds.Audio.EngineSpace 0` gives the old dry mono sound.
 
-**Softer wind and road:** the wind is a soft rush, not a hiss. Its treble falls 12 dB per octave (6 before), both ears share half of it and its gusts, and it grows with the cube of the speed, as real wind noise does: faint in town, the same as before at 145 km/h. In the cabin the tyre hiss is 9 dB quieter and lower (600 Hz + 6 Hz per m/s), and the road's low roar near 100 Hz leads, as in a real car.
+**Softer wind and road:** the wind is a soft rush, not a hiss. Its treble falls 12 dB per octave (6 before), both ears share half of it and its gusts, and it grows with the cube of the speed, as real wind noise does: faint in town, the same as before at 145 km/h. In the cabin the tyre hiss is 12 dB quieter and lower (400 Hz + 5 Hz per m/s), and the road's low roar near 100 Hz leads, as in a real car.
 
 **Cleaner engines in the cabin:** the intake no longer makes a wall of noise over the engine (the 1-2 kHz noise is 11 dB lower), the Corvette keeps its V8 burble inside, and the 911 and the Mini no longer buzz (a turbo buffer bug).
 

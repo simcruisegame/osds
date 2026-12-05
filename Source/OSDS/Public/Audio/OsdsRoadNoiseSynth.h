@@ -22,7 +22,7 @@ struct OSDS_API FOsdsCabinFilter
  * feel/slip-haptics-audio tyre layer and the audio/no-wind level, ported): no sample files.
  *
  * Road layer (stereo): tyre hiss whose amplitude rises with speed^1.5 through a band-pass
- * at 600 Hz + 6 Hz per m/s (9 dB down in the cabin), with a faint once-a-wheel-turn swell; the tyre's air cavity ring
+ * at 400 Hz + 5 Hz per m/s (12 dB down in the cabin), with a faint once-a-wheel-turn swell; the tyre's air cavity ring
  * mode (about 230 Hz, a narrow hum strongest in the cabin); the road's low roar (60-120 Hz,
  * structure-borne); on concrete, a thump from each joint, front axle then rear; gravel crunch as Poisson bursts (25 + 4.5 v stones a second),
  * a 60 Hz rumble off the pavement and over rough road, and each tyre's scrub (near its

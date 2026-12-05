@@ -87,12 +87,12 @@ void FOsdsRoadNoiseSynth::RenderRoad(float* Out, int32 Frames, const FInputs& In
 	// dense-graded asphalt at the tyre (FHWA on-board sound intensity studies); +3 dB here, the
 	// low end, for any concrete under the tyres.
 	const double Concrete = FMath::Clamp(In.ConcreteShare, 0.0, 1.0);
-	// The cabin hears the tread's airborne hiss through glass and seals, 9 dB down (estimate): inside, the
+	// The cabin hears the tread's airborne hiss through glass and seals, 12 dB down (estimate): inside, the
 	// structure-borne roar near 100 Hz leads (arXiv 2207.02120), not a 1-2 kHz hiss.
-	const double HissTarget = (.04 + .96 * FMath::Pow(Pace, 1.5)) * (1.0 - .45 * Loose) * (1.0 + .41 * Concrete) * Contact * (In.bCabin ? .35 : 1.0);
+	const double HissTarget = (.04 + .96 * FMath::Pow(Pace, 1.5)) * (1.0 - .45 * Loose) * (1.0 + .41 * Concrete) * Contact * (In.bCabin ? .25 : 1.0);
 	const double CrunchTarget = SmoothStep(.5, 8.0, Speed) * (.35 + .65 * FMath::Clamp(Speed / 22.0, 0.0, 1.0)) * Loose * Contact;
 	const double RumbleTarget = FMath::Clamp(.28 * Offroad * SmoothStep(.5, 6.0, Speed) + 1.2 * In.Bump, 0.0, 1.0) * Contact;
-	const double CutoffTarget = (600.0 + 6.0 * Speed) * (1.0 - .35 * Loose) * (1.0 + .15 * Concrete);
+	const double CutoffTarget = (400.0 + 5.0 * Speed) * (1.0 - .35 * Loose) * (1.0 + .15 * Concrete);
 	HissCutoff += (CutoffTarget - HissCutoff) * .3;
 	const double F = 2.0 * FMath::Sin(UE_DOUBLE_PI * HissCutoff / SampleRate);
 	const double Smoothing = 1.0 - FMath::Exp(-1.0 / (SampleRate * .04));

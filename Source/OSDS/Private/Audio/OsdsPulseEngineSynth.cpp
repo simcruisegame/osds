@@ -425,7 +425,7 @@ void FOsdsPulseEngineSynth::Render(float* Out, int Frames, const FInputs& In)
 			const double P = Pipe[B].Run(Banked[B], PipeTrip);
 			double M = Spec.Straight * Packing[B].Run(P) + (1.0 - Spec.Straight) * Muffler[B].Run(P);
 			M = 0.5 * (M + Chamber[B].Run(M, ChamberTrip));
-			M += Spec.BodyGain * (0.3 + 0.7 * Load) * Body[B].Run(P);
+			M += Spec.BodyGain * (0.6 + 0.4 * Load) * Body[B].Run(P); // the shell rings at light load too (a cruise keeps its timbre; estimate)
 			M += 0.4 * Spec.RaspGain * (0.15 + 0.85 * Load) * Rasp[B].Run(P);
 			const double Tp = Tail[B].Run(M, TailTrip);
 			Radiated[B] = Radiate[B].Run(Tp + 0.35 * (Tp - Prev[B]) * RadiateScale);
