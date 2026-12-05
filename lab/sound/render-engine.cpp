@@ -59,6 +59,8 @@ static bool ReadSpec(const char* Path, FOsdsPulseEngineSpec& S, double& Limiter,
 		else if (K == "gain") S.Gain = V;
 		else if (K == "cabin_exhaust") S.CabinExhaust = V;
 		else if (K == "cabin_mech") S.CabinMech = V;
+		else if (K == "cabin_near_share") S.CabinNearShare = V;
+		else if (K == "tip_jet") S.TipJet = V;
 	}
 	FOsdsPulseEngineSpec E = FOsdsPulseEngineSpec::EvenFiring(Events, Banks);
 	S.FireDeg = E.FireDeg;

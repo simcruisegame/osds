@@ -159,6 +159,7 @@ bool OsdsEngineVoice::ParseSpec(const FJsonObject& J, FOsdsEngineVoiceSpec& Out,
 			{ TEXT("valvetrain"), &P.Valvetrain }, { TEXT("block_hz"), &P.BlockHz }, { TEXT("block_gain"), &P.BlockGain }, { TEXT("cov"), &P.Cov },
 			{ TEXT("cylinder_spread"), &P.CylinderSpread }, { TEXT("lope"), &P.Lope }, { TEXT("gain"), &P.Gain },
 			{ TEXT("cabin_exhaust"), &P.CabinExhaust }, { TEXT("cabin_mech"), &P.CabinMech },
+			{ TEXT("cabin_near_share"), &P.CabinNearShare }, { TEXT("tip_jet"), &P.TipJet },
 		};
 		for (const TPair<const TCHAR*, double*>& N : Numbers) O.TryGetNumberField(N.Key, *N.Value);
 		const std::string Problem = P.Check();

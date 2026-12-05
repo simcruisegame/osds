@@ -11,12 +11,13 @@
   0
  ],
  "near_gain": 1.0,
- "far_gain": 0.75,
+ "far_gain": 0.9,
  "cabin_engine_distance_m": 0.9,
  "source": "GM LT2 6.2 L V8: firing order 1-8-7-2-6-5-4-3, odd cylinders on the left bank (GM). Mid engine: short manifolds and pipes, each bank to its own side of the Z51 performance exhaust (estimates from the C8 layout). Direct injection (GM). Levels are estimates.",
  "pulse": {
   "separate_banks": true,
-  "far_delay_ms": 1.0,
+  "far_delay_ms": 0.15,
+  "cabin_near_share": 0.55,
   "header_m": 0.7,
   "header_spread": 0.12,
   "pipe_m": 1.4,
@@ -37,9 +38,9 @@
   "valvetrain": 0.4,
   "block_hz": 1900,
   "block_gain": 0.5,
-  "cov": 0.035,
-  "cylinder_spread": 0.1,
-  "lope": 0.03,
+  "cov": 0.08,
+  "cylinder_spread": 0.2,
+  "lope": 0.12,
   "gain": 1.9,
   "cabin_mech": 0.6
  }

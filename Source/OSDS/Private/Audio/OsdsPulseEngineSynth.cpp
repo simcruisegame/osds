@@ -51,6 +51,7 @@ std::string FOsdsPulseEngineSpec::Check() const
 	if (BodyHz < 40.0 || BodyHz > 1000.0 || RaspHz < 300.0 || RaspHz > 8000.0 || PlenumHz < 40.0 || PlenumHz > 800.0 || BlockHz < 500.0 || BlockHz > 8000.0)
 		return "body_hz 40-1000, rasp_hz 300-8000, plenum_hz 40-800, block_hz 500-8000";
 	if (Cov < 0.0 || Cov > 0.3 || CylinderSpread < 0.0 || CylinderSpread > 0.4 || Lope < 0.0 || Lope > 0.5 || HeaderSpread < 0.0 || HeaderSpread > 0.5) return "cov 0-0.3, cylinder_spread 0-0.4, lope 0-0.5, header_spread 0-0.5";
+	if (CabinNearShare < 0.0 || CabinNearShare > 1.0 || TipJet < 0.0 || TipJet > 3.0) return "cabin_near_share 0-1, tip_jet 0-3";
 	return "";
 }
 
@@ -183,6 +184,8 @@ void FOsdsPulseEngineSynth::Configure(const FOsdsPulseEngineSpec& InSpec, int In
 		Rasp[B].BandPass(Spec.RaspHz, 1.2, Fs);
 		Jet[B].HighPass(900.0, 0.7, Fs);
 		JetLow[B].LowPass(3000.0, 0.7, Fs);
+		TipHigh[B].HighPass(500.0, 0.7, Fs);
+		TipLow[B].LowPass(4000.0, 0.7, Fs);
 		Packing[B].LowPass(2800.0, 0.6, Fs);
 		Radiate[B].LowPass(7000.0, 0.7, Fs);
 		TurbineLow[B] = Prev[B] = 0.0;
@@ -420,6 +423,8 @@ void FOsdsPulseEngineSynth::Render(float* Out, int Frames, const FInputs& In)
 		const int Lines = bSeparate ? 2 : 1;
 		if (!bSeparate) Banked[0] += Banked[1];
 		double Radiated[2] = { 0.0, 0.0 };
+		// The gas leaves the tip fast and turbulent: its rush, after the muffler, so the muffler does not take it away.
+		const double TipFlow = Spec.TipJet * Load * std::pow(Clamp(Rpm / 6000.0, 0.1, 1.3), 1.5);
 		for (int B = 0; B < Lines; ++B)
 		{
 			const double P = Pipe[B].Run(Banked[B], PipeTrip);
@@ -427,6 +432,8 @@ void FOsdsPulseEngineSynth::Render(float* Out, int Frames, const FInputs& In)
 			M = 0.5 * (M + Chamber[B].Run(M, ChamberTrip));
 			M += Spec.BodyGain * (0.6 + 0.4 * Load) * Body[B].Run(P); // the shell rings at light load too (a cruise keeps its timbre; estimate)
 			M += 0.4 * Spec.RaspGain * (0.15 + 0.85 * Load) * Rasp[B].Run(P);
+			const double Gas = bSeparate ? Src[B] : Src[0] + Src[1];
+			M += TipFlow * TipLow[B].Run(TipHigh[B].Run(Gas * Noise()));
 			const double Tp = Tail[B].Run(M, TailTrip);
 			Radiated[B] = Radiate[B].Run(Tp + 0.35 * (Tp - Prev[B]) * RadiateScale);
 			Prev[B] = Tp;
@@ -435,8 +442,8 @@ void FOsdsPulseEngineSynth::Render(float* Out, int Frames, const FInputs& In)
 		if (bSeparate)
 		{
 			Exterior = Spec.NearGain * Radiated[0] + Spec.FarGain * Far.Run(Radiated[1], FarSamples);
-			// The near bank louder in the cabin too: an even sum cancels the banks' difference (a cross-plane V8's burble).
-			Through = 0.7 * Radiated[0] + 0.3 * Radiated[1];
+			// The cabin hears both banks from about the same distance (a mid-engine V8 sits right behind the seats).
+			Through = Spec.CabinNearShare * Radiated[0] + (1.0 - Spec.CabinNearShare) * Radiated[1];
 		}
 		else
 		{

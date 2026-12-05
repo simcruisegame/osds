@@ -46,6 +46,10 @@ struct OSDS_API FOsdsPulseEngineSpec
 	double NearGain = 1.0;
 	double FarGain = 0.75;
 	double FarDelayMs = 1.2;
+	/** Separate banks: the near bank's share in the cabin (0.5: the driver sits between the banks). */
+	double CabinNearShare = 0.7;
+	/** Flow noise where the gas leaves the tailpipe, after the muffler: it grows with load and flow speed (estimate). */
+	double TipJet = 0.5;
 
 	/** Pipe lengths, metres: header (valve to collector), collector to muffler, tailpipe. */
 	double HeaderM = 0.6;
@@ -181,7 +185,7 @@ private:
 	// Per bank (two at most).
 	FTube Header[2], Pipe[2], Tail[2];
 	FDelay Chamber[2], Far;
-	FBiquad Muffler[2], Body[2], Rasp[2], Jet[2], JetLow[2], Packing[2], Radiate[2];
+	FBiquad Muffler[2], Body[2], Rasp[2], Jet[2], JetLow[2], TipHigh[2], TipLow[2], Packing[2], Radiate[2];
 	double TurbineLow[2] = { 0, 0 }, Prev[2] = { 0, 0 };
 	// Intake and mechanical.
 	FTube Runner;
