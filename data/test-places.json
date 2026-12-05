@@ -16,5 +16,9 @@
 {"key": "us-kerman-ca", "lat": 36.7236, "lon": -120.0599, "kind": "farm", "note": "Kerman, California: Central Valley orchards and canals"},
 {"key": "us-doraville-ga", "lat": 33.8920, "lon": -84.2560, "kind": "interchange", "note": "I-85/I-285 near Doraville, Georgia: big interchange, ramps on bridges"},
 {"key": "us-anchorage-ak", "lat": 61.2181, "lon": -149.9003, "kind": "north-city", "note": "Anchorage, Alaska: high latitude sun, spruce, mountains"},
-{"key": "us-hilo-hi", "lat": 19.7241, "lon": -155.0868, "kind": "tropical-town", "note": "Hilo, Hawaii: wet tropical town, lava rock, NAIP imagery"}
+{"key": "us-hilo-hi", "lat": 19.7241, "lon": -155.0868, "kind": "tropical-town", "note": "Hilo, Hawaii: wet tropical town, lava rock, NAIP imagery"},
+{"key": "us-tucson-az", "lat": 32.2839, "lon": -110.9438, "kind": "desert-wash", "note": "Tucson, Arizona: Campbell Avenue over the Rillito, a sandy river bed dry most of the year (water test: ground, not water)"},
+{"key": "us-primm-nv", "lat": 35.6037, "lon": -115.3870, "kind": "playa", "note": "Ivanpah Dry Lake by I-15 at Primm, Nevada/California: a dry lake bed, a playa (water test: ground, not water)"},
+{"key": "us-lasvegas-nv", "lat": 36.2257, "lon": -115.2515, "kind": "detention-basin", "note": "Las Vegas, Nevada: the Gowan North flood detention basin at Tenaya Way and Gowan Road, a park in a dry basin (water test: ground, not water; point on the mapped road beside the basin)"},
+{"key": "us-madison-wi", "lat": 43.0660, "lon": -89.3862, "kind": "lake-shore", "note": "Madison, Wisconsin: John Nolen Drive across Lake Monona, water all year (water test: drawn as water; point on the mapped road)"}
 ]

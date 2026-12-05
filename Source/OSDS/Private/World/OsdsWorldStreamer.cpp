@@ -24,6 +24,8 @@
 #include "Environment/OsdsEnvironmentSubsystem.h"
 #include "Engine/World.h"
 #include "HAL/FileManager.h"
+#include "IImageWrapperModule.h"
+#include "Modules/ModuleManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/Paths.h"
 #include "World/OsdsTileBuilder.h"
@@ -47,6 +49,8 @@ AOsdsWorldStreamer::AOsdsWorldStreamer()
 void AOsdsWorldStreamer::BeginPlay()
 {
 	Super::BeginPlay();
+	// -OsdsScanView writes PNGs from the tile workers: load the image module here, on the game thread.
+	if (FParse::Param(FCommandLine::Get(), TEXT("OsdsScanView"))) FModuleManager::LoadModuleChecked<IImageWrapperModule>(TEXT("ImageWrapper"));
 	{
 		FString Fail;
 		// The whole list up to the next space: Windows drops the quotes, and the default parse stops at the first comma.

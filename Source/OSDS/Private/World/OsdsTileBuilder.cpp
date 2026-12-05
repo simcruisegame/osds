@@ -23,6 +23,7 @@
 #include "World/OsdsTrackDetail.h"
 #include "World/OsdsTracks.h"
 #include "World/OsdsTileDetail.h"
+#include "World/OsdsWater.h"
 #include "World/OsdsWorldResources.h"
 
 namespace
@@ -377,14 +378,15 @@ namespace
 		return L.Layer == TEXT("landcover") && (L.Class == TEXT("sand") || L.Class == TEXT("beach"));
 	}
 
+	// The water layer's reason codes (OsdsWater): dry most of the year or culverted is ground.
 	bool IsOpenWater(const FOsdsLandPolygon& L)
 	{
-		return L.Layer == TEXT("water") && L.Class != TEXT("swimming_pool");
+		return OsdsWater::IsDrawn(OsdsWater::ReasonFor(L));
 	}
 
 	bool IsSea(const FOsdsLandPolygon& L)
 	{
-		return L.Layer == TEXT("water") && (L.Class == TEXT("ocean") || L.Class == TEXT("sea") || L.Class == TEXT("bay"));
+		return OsdsWater::ReasonFor(L) == EOsdsWaterReason::Sea;
 	}
 }
 
@@ -609,7 +611,7 @@ namespace OsdsTileBuilder
 		{
 			if (IsVegetation(L)) Veg.FillPolygon(L.Rings);
 			else if (IsSand(L)) Sand.FillPolygon(L.Rings);
-			else if (L.Layer == TEXT("water")) Water.FillPolygon(L.Rings);
+			else if (OsdsWater::IsWet(OsdsWater::ReasonFor(L))) Water.FillPolygon(L.Rings);
 		}
 		for (const FOsdsPathRow& Path : Data.Pedestrian)
 		{
@@ -1922,6 +1924,11 @@ namespace OsdsTileBuilder
 			B.Scan = OsdsScan::ForBuild(Data, B);
 			FString ViewPath;
 			if (bScanView && OsdsScan::WriteClassView(*B.Scan, &ViewPath)) UE_LOG(LogTemp, Display, TEXT("Scan view %s"), *ViewPath);
+			// The water reason codes: why each water polygon is drawn or left as ground.
+			if (bScanView && OsdsWater::WriteReasonView(Data, 256, &ViewPath))
+			{
+				UE_LOG(LogTemp, Display, TEXT("Water view %s: %s"), *ViewPath, *OsdsWater::Describe(Data));
+			}
 			if (bAerialGround && FApp::CanEverRender())
 			{
 				const int32 Changed = OsdsScan::RefineAerialGrassMask(*B.Scan, B.Mask, OsdsGroundMask::Size);
