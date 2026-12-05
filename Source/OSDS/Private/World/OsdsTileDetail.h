@@ -102,6 +102,9 @@ namespace OsdsTileDetail
 
 	/** Number of palm meshes the instances choose from. */
 	inline constexpr int32 PalmVariants = 6;
+	struct FPalmDimensions { double RadiusM; double HeightM; };
+	/** The radius from the trunk and height of a scaled palm, including its lean and fronds. */
+	FPalmDimensions PalmDimensions(int32 Variant, double Scale);
 
 	/** One palm variant at the origin (cm), leaning toward +X: trunk (building material kinds) and fronds (foliage). */
 	OSDS_API void BuildPalmVariant(int32 Variant, FOsdsMeshData& Trunk, FOsdsMeshData& Fronds);

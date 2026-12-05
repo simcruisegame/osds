@@ -169,6 +169,24 @@ AOsdsWorldTile* AOsdsWorldStreamer::GetTile(const FIntPoint& Tile) const
 	return Found ? Found->Get() : nullptr;
 }
 
+bool AOsdsWorldStreamer::IntersectsBuilding(const FVector& BaseCm, double RadiusM, double HeightM) const
+{
+	const FIntPoint Here = Frame.TileAtWorldCm(BaseCm);
+	const double BaseM = BaseCm.Z * 0.01;
+	// A building belongs to its centre tile but its walls can extend across a tile boundary.
+	for (int32 DY = -1; DY <= 1; ++DY)
+	for (int32 DX = -1; DX <= 1; ++DX)
+	{
+		const FIntPoint Id = Here + FIntPoint(DX, DY);
+		const AOsdsWorldTile* Tile = GetTile(Id);
+		const FOsdsTileBuild* Build = Tile ? Tile->GetBuild() : nullptr;
+		if (!Build) continue;
+		const FVector LocalCm = BaseCm - Tile->GetActorLocation();
+		if (Build->IntersectsBuilding(FVector2d(LocalCm.X, LocalCm.Y) * 0.01, RadiusM, BaseM, BaseM + HeightM)) return true;
+	}
+	return false;
+}
+
 bool AOsdsWorldStreamer::IsBusy() const
 {
 	return Manager.NumInFlight() > 0;
@@ -767,6 +785,7 @@ void AOsdsWorldStreamer::TickStreaming(float DeltaSeconds)
 		}
 		const FIntPoint TileId = Result->Ticket.Tile;
 		FActorSpawnParameters Params;
+		Params.Owner = this;
 		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		AOsdsWorldTile* Tile = GetWorld()->SpawnActor<AOsdsWorldTile>(AOsdsWorldTile::StaticClass(), Frame.TileOriginCm(TileId), FRotator::ZeroRotator, Params);
 		if (!Tile) continue;
@@ -781,6 +800,15 @@ void AOsdsWorldStreamer::TickStreaming(float DeltaSeconds)
 		Tile->Install(Result->Build.ToSharedRef(), Resources, Aerial, true);
 		if (!bStartPending) Tile->DropRoadTops();
 		Tiles.Add(TileId, Tile);
+		if (B.Buildings > 0)
+		{
+			for (int32 DY = -1; DY <= 1; ++DY)
+			for (int32 DX = -1; DX <= 1; ++DX)
+			{
+				if (DX == 0 && DY == 0) continue;
+				if (AOsdsWorldTile* Neighbour = GetTile(TileId + FIntPoint(DX, DY))) Neighbour->CullPalmsAgainst(B);
+			}
+		}
 		++TilesInstalled;
 		++Installed;
 	}

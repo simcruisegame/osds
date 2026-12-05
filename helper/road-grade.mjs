@@ -559,7 +559,11 @@ export async function streamedTerrain(X,Y,tile,centerDEM,widths,readDEM,measured
  }
  summary.conditioned=summary.bench.vertices;
  const worldKey=(x,y)=>{const [wx,wy]=toWorld(x,y);return Math.round(wx*2e4)+'-'+Math.round(wy*2e4)};
- const bridges=await bridgeDecks(structures.filter(p=>p.bridge),terminals,sample,inside,{tx0,ty0,scale},memo,worldKey,4*scale);
+ const raceways=surfaceChains.filter(chain=>chain.cls==='raceway').map(({profile})=>({
+  points:Array.from(profile.X,(x,i)=>[x,profile.Y[i]]),
+  heightAt:(segment,fraction)=>profileAtHeight(profile,profile.S[segment]+(profile.S[segment+1]-profile.S[segment])*fraction),
+ }));
+ const bridges=await bridgeDecks(structures.filter(p=>p.bridge),terminals,sample,inside,{tx0,ty0,scale},memo,worldKey,4*scale,raceways);
  summary.bench.bridges=bridges.length;
  return {h,grid:FINE,road_grade:summary,bridges,road_surface:roadSurface(surfaceChains,{tx0,ty0,scale})};
 }
@@ -569,7 +573,7 @@ export async function streamedTerrain(X,Y,tile,centerDEM,widths,readDEM,measured
 // without an approach in reach takes the ground there; a bridge with neither
 // end known is left out. Rows: [class, name, points in tile units clipped to
 // the tile, width, deck height per point, layer].
-async function bridgeDecks(pieces,terminals,sample,inside,{tx0,ty0,scale},memo,worldKey,extent=Infinity){
+async function bridgeDecks(pieces,terminals,sample,inside,{tx0,ty0,scale},memo,worldKey,extent=Infinity,raceways=[]){
  const rows=[];
  const endAt=await bridgeEndHeights(pieces,terminals,sample,inside,memo,worldKey,extent);
  for(const parts of chainPieces(pieces)){
@@ -588,6 +592,8 @@ async function bridgeDecks(pieces,terminals,sample,inside,{tx0,ty0,scale},memo,w
   if(!Number.isFinite(za))za=zb;
   if(!Number.isFinite(zb))zb=za;
   const z=s.map(l=>za+(zb-za)*l/length);
+  const lift=racewayDeckLift(pts,z,raceways);
+  for(let i=0;i<z.length;i++)z[i]+=lift;
   // Clip to this tile, interpolating the deck height at the cut.
   const out=[],heights=[],x1=tx0+scale,y1=ty0+scale;
   const flush=()=>{if(out.length>=2){const p=parts[0].piece;rows.push([p.cls,p.name,out.slice(),p.width,heights.slice(),p.layer,p.oneway?1:0])}out.length=0;heights.length=0};
@@ -607,6 +613,37 @@ async function bridgeDecks(pieces,terminals,sample,inside,{tx0,ty0,scale},memo,w
   flush();
  }
  return rows;
+}
+
+// The DEM contains the track under a bridge. Its interpolated bridge approaches
+// may therefore give the deck less than a metre of clearance (Road America).
+// At a transverse crossing reserve 5.5 m from the track to the deck surface
+// (estimate, allowing for the slab). Lift the connected span by one amount so
+// the correction preserves its grade and is computed before clipping to tiles.
+export function racewayDeckLift(deck,heights,raceways){
+ if(!raceways.length)return 0;
+ let lift=0;
+ for(let i=1;i<deck.length;i++){
+  const [ax,ay]=deck[i-1], dx=deck[i][0]-ax, dy=deck[i][1]-ay;
+  const length=Math.hypot(dx,dy);
+  if(length===0)continue;
+  for(const {points,heightAt} of raceways){
+   for(let j=1;j<points.length;j++){
+    const [bx,by]=points[j-1], ex=points[j][0]-bx, ey=points[j][1]-by;
+    const determinant=dx*ey-dy*ex;
+    if(Math.abs(determinant)<=0.20*length*Math.hypot(ex,ey))continue;
+    const bridgeFraction=((bx-ax)*ey-(by-ay)*ex)/determinant;
+    const trackFraction=((bx-ax)*dy-(by-ay)*dx)/determinant;
+    if(bridgeFraction<0||bridgeFraction>1||trackFraction<0||trackFraction>1)continue;
+    // A shared endpoint is a join onto the deck rather than a crossing beneath.
+    if((i===1&&bridgeFraction*length<1)||(i===deck.length-1&&(1-bridgeFraction)*length<1))continue;
+    const deckHeight=heights[i-1]+(heights[i]-heights[i-1])*bridgeFraction;
+    const trackHeight=heightAt(j-1,trackFraction);
+    if(Number.isFinite(trackHeight))lift=Math.max(lift,trackHeight+5.5-deckHeight);
+   }
+  }
+ }
+ return lift;
 }
 // Deck end heights that do not depend on which tile is built first.
 //

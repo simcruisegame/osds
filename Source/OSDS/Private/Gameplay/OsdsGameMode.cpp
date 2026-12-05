@@ -6,6 +6,7 @@
 #include "Engine/World.h"
 #include "Environment/OsdsEnvironment.h"
 #include "Environment/OsdsEnvironmentSubsystem.h"
+#include "Flight/OsdsSportJetPawn.h"
 #include "GameFramework/Pawn.h"
 #include "Gameplay/OsdsDriveCapture.h"
 #include "Gameplay/OsdsDriveTest.h"
@@ -214,6 +215,14 @@ void AOsdsGameMode::BeginWorldDrive()
 		else UE_LOG(LogOsdsDrive, Warning, TEXT("No race track '%s' in %s"), *TrackId, *OsdsTracks::DataPath());
 	}
 	FString Road;
+	if (FParse::Param(Cmd, TEXT("OsdsSportJet")))
+	{
+		bSportJet = true;
+		bStartLaunch = false;
+		StartChain.Reset();
+		First = FOsdsPlace::Make(AOsdsSportJetPawn::StartLongitude, AOsdsSportJetPawn::StartLatitude, TEXT("Salina Regional Airport, Kansas"));
+		Mode = TEXT("sport-jet");
+	}
 	if (FParse::Value(Cmd, TEXT("OsdsStartRoad="), Road))
 	{
 		First.Street = Road;
@@ -407,11 +416,20 @@ void AOsdsGameMode::TravelTo(const FOsdsPlace& Place)
 	StartChain.Reset();
 	bStartLaunch = false;
 	StartNote.Reset();
+	bSportJet = false;
 	HoldPlayers();
 	UE_LOG(LogOsdsDrive, Display, TEXT("Travel to %s (%.5f, %.5f)%s"), *Place.Title, Place.Lat, Place.Lon,
 		Place.Street.IsEmpty() ? TEXT("") : *FString::Printf(TEXT(" on %s"), *Place.Street));
 	BeginTravel(Place, true);
 	UpdateLoadingMessage();
+}
+
+void AOsdsGameMode::StartSportJet()
+{
+	const FOsdsPlace Airport = FOsdsPlace::Make(AOsdsSportJetPawn::StartLongitude, AOsdsSportJetPawn::StartLatitude, TEXT("Salina Regional Airport, Kansas"));
+	if (!bWorldDrive || !Streamer.IsValid()) return;
+	TravelTo(Airport);
+	bSportJet = true;
 }
 
 bool AOsdsGameMode::SurpriseMe()
@@ -446,6 +464,7 @@ void AOsdsGameMode::TravelFailed(const FString& Reason)
 		? FString(TEXT("No random road loaded · starting in bundled Miami Beach (works offline)"))
 		: FString::Printf(TEXT("%s did not load · back in bundled Miami Beach (works offline)"), *CurrentPlace.Title);
 	bStartLaunch = false;
+	bSportJet = false;
 	UE_LOG(LogOsdsDrive, Display, TEXT("START fallback after: %s"), *Reason);
 	FOsdsPlace Fallback = OsdsPlaces::Fallback();
 	Fallback.Street = StartRoad;
@@ -566,6 +585,10 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 	if (!Stream)
 	{
 		return false;
+	}
+	if (bSportJet)
+	{
+		return TryPlaceSportJet(*Stream);
 	}
 	const bool bFirstPlacement = !bCarPlaced;
 	Stream->HoldRoadTops();
@@ -805,6 +828,39 @@ bool AOsdsGameMode::GroundTraceOnRoad(const TArray<FVector>& PointsCm, double& O
 	const FVector Across = (Hits[1] - Hits[2]) + (Hits[3] - Hits[4]);
 	OutCentreZ = Hits[0].Z;
 	OutNormal = FVector::CrossProduct(Along, Across).GetSafeNormal(UE_DOUBLE_SMALL_NUMBER, FVector::UpVector);
+	return true;
+}
+
+bool AOsdsGameMode::TryPlaceSportJet(AOsdsWorldStreamer& Stream)
+{
+	double GroundZ = 0.0;
+	if (!Stream.AreTilesReadyAround(StartCm, 0) || !Stream.SurfaceHeightAt(StartCm, GroundZ))
+	{
+		UpdateLoadingMessage();
+		if (FPlatformTime::Seconds() - WaitStartedSeconds > 90.0)
+		{
+			TravelFailed(TEXT("the runway surface could not load"));
+		}
+		return false;
+	}
+	const FVector End = Stream.GetFrame().LonLatToWorldCm(AOsdsSportJetPawn::RunwayEndLongitude, AOsdsSportJetPawn::RunwayEndLatitude);
+	const FRotator Heading = (End - StartCm).GetSafeNormal2D().Rotation();
+	const FVector Pad(StartCm.X, StartCm.Y, GroundZ + AOsdsSportJetPawn::GroundClearanceCm);
+	for (const TWeakObjectPtr<AController>& Weak : PendingPlayers)
+	{
+		AController* Player = Weak.Get();
+		if (!Player) continue;
+		AOsdsSportJetPawn* Jet = GetWorld()->SpawnActor<AOsdsSportJetPawn>(Pad, Heading);
+		if (!Jet) return false;
+		Jet->StartOnRunway(Stream);
+		Player->SetControlRotation(Heading);
+		Player->Possess(Jet);
+		FinishRestartPlayer(Player, Heading);
+	}
+	PendingPlayers.Reset();
+	bCarPlaced = true;
+	Stream.SetStartBoost(false);
+	UE_LOG(LogOsdsDrive, Display, TEXT("SPORT JET READY at Salina runway 17, ground %.2f m, heading %.2f"), GroundZ * 0.01, Heading.Yaw);
 	return true;
 }
 

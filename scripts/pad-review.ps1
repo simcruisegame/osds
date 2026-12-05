@@ -14,6 +14,9 @@
        compared: no change on screen means the D-pad does nothing there.
   report.md lists every control. The test FAILS (exit 1) on any UNREACHABLE control.
 
+.PARAMETER Resolution
+  Native display size (default) or WxH, such as 1920x1080. With -ShowWindow, an explicit size uses a window.
+
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\pad-review.ps1
   powershell -ExecutionPolicy Bypass -File scripts\pad-review.ps1 -NoGame
@@ -30,7 +33,8 @@ param(
     # Words that must not show in any visible text (the owner asked that their name is not in the game).
     [string[]]$ForbiddenNames = @(-join [char[]](65, 97, 114, 111, 110)), # a private word, as character codes
     # The car's display name the 'Your car' page must show for the default car.
-    [string]$CarName = '2001 Miata'
+    [string]$CarName = '2001 Miata',
+    [string]$Resolution = 'native'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -58,6 +62,7 @@ function Add-Rows([string]$Log, [string]$Part) {
 $CheckArgs = @('-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'check.ps1'), '-Filter', 'OSDS.UI.PadNavigation', '-NoViewCheck')
 if ($NoBuild) { $CheckArgs += '-NoBuild' }
 & powershell @CheckArgs | Out-File -Encoding utf8 (Join-Path $OutDir 'check.txt')
+$HeadlessPassed = $LASTEXITCODE -eq 0
 $TestLog = Join-Path $OutDir 'test.log'
 $CheckLog = Join-Path $Root 'Saved\Logs\OsdsChecks.log'
 if (Test-Path $CheckLog) { Copy-Item $CheckLog $TestLog -Force }
@@ -65,15 +70,17 @@ Add-Rows $TestLog 'headless'
 
 # 2. In the game.
 $GameRan = $false
+$GamePassed = $false
 if (-not $NoGame) {
     $GameDir = Join-Path $OutDir 'game'
     New-Item -ItemType Directory -Force $GameDir | Out-Null
     $Log = Join-Path $GameDir 'game.log'
     $Editor = Join-Path $EngineDir 'Engine\Binaries\Win64\UnrealEditor.exe'
     $Project = Join-Path $Root 'OSDS.uproject'
+    $WindowArgs = if ($ShowWindow -and $Resolution -ne 'native') { @('-Windowed') } else { @(Get-TestWindowArgs $ShowWindow) }
     $GameArgs = @("`"$Project`"", '-game', '-OsdsWorld', '-OsdsBundledStart', '-OsdsNoLive', '-OsdsNoNeural', '-OsdsGraphics=ultra',
         '-OsdsUtc=2026-11-12T17:00:00Z', "`"-OsdsPadReview=$GameDir`"", "-OsdsPadForbid=$(($ForbiddenNames | ForEach-Object { $_ -split ',' }) -join ',')", "-OsdsPadCarName=$($CarName -replace ' ', '_')", '-DPCVars=osds.Traffic.Cars=0', '-NoLiveCoding', '-nosplash', '-unattended',
-        '-log', "`"-abslog=$Log`"") + @(Get-TestWindowArgs $ShowWindow) + @(Get-NativeResolution)
+        '-log', "`"-abslog=$Log`"") + @($WindowArgs) + @(Get-TestResolution $Resolution)
     $env:UE_SKIP_UBT_SDK_SETUP = '1'
     if (Enter-EditorLock -GpuTest -TimeoutMinutes $LockTimeoutMinutes -Why "pad review on $Root") {
         $Started = Get-Date; $TimedOut = $false; $ExitCode = -1
@@ -84,6 +91,8 @@ if (-not $NoGame) {
         finally { Exit-EditorLock }
         Save-ReviewEvidence -RunDir $GameDir -Root $Root -Log $Log -CommandLine ("`"$Editor`" " + ($GameArgs -join ' ')) -Started $Started -TimedOut $TimedOut -ExitCode $ExitCode | Out-Null
         $GameRan = Test-Path $Log
+        $GamePassed = $GameRan -and !$TimedOut -and $ExitCode -eq 0 -and
+            (Select-String -Path $Log -SimpleMatch 'PADNAV RESULT PASS unreachable=0 (in game)' -Quiet)
         Add-Rows $Log 'game'
         # The D-pad on screens whose state the walk cannot read: did the screen change?
         foreach ($S in @(@{ Name = 'whereto'; Screen = 'Where to?' }, @{ Name = 'atlas'; Screen = 'Road atlas' })) {
@@ -106,8 +115,8 @@ if (-not $NoGame) {
 }
 
 $Bad = @($Rows | Where-Object { $_.State -eq 'UNREACHABLE' })
-$Result = if (-not $Rows.Count) { 'FAIL' } elseif ($Bad.Count) { 'FAIL' } else { 'PASS' }
-$Md = @('# Controller menu test', '', "Verdict: **$Result** ($($Rows.Count) controls, $($Bad.Count) unreachable). In the game: $(if ($NoGame) { 'NOT RUN (-NoGame)' } elseif ($GameRan) { 'ran' } else { 'FAILED TO RUN' }).", '')
+$Result = if (!$HeadlessPassed -or (!$NoGame -and !$GamePassed) -or !$Rows.Count -or $Bad.Count) { 'FAIL' } else { 'PASS' }
+$Md = @('# Controller menu test', '', "Verdict: **$Result** ($($Rows.Count) controls, $($Bad.Count) unreachable). Headless: $(if ($HeadlessPassed) { 'PASS' } else { 'FAIL' }). In the game: $(if ($NoGame) { 'NOT RUN (-NoGame)' } elseif ($GamePassed) { 'PASS' } elseif ($GameRan) { 'FAIL' } else { 'FAILED TO RUN' }).", '')
 if (-not $Rows.Count) { $Md += 'No PADNAV lines: the tests did not run (see check.txt, test.log and game\game.log).' }
 $Md += @('| Part | State | Screen | Control | How |', '|---|---|---|---|---|')
 foreach ($R in ($Rows | Sort-Object @{ Expression = { $_.State -eq 'REACHED' } }, Part, Screen)) { $Md += "| $($R.Part) | $($R.State) | $($R.Screen) | $($R.Control) | $($R.How) |" }

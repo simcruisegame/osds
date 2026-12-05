@@ -90,22 +90,27 @@ return col;
 	// live arc drawn from 0 r/min to Rpm, and the speed written in seven-segment digits centred
 	// in its box. Arc: start angle, degrees per 1000 r/min, the painted arc's end angle.
 	const TCHAR* ScreenCode = TEXT(R"HLSL(
-float3 col = Texture2DSample(Tex, TexSampler, UV).rgb;
-float3 bg = Texture2DSample(Tex, TexSampler, Clear.xy).rgb;
 float2 px = float2(frac(UV.x) * TexSize.x, (FlipV > 0.5 ? 1.0 - frac(UV.y) : frac(UV.y)) * TexSize.y);
-float2 d = px - Centre.xy;
-float r = length(d);
-float ang = degrees(atan2(d.x, -d.y));
-float luma = dot(col, float3(0.3, 0.59, 0.11));
-float sat = max(col.r, max(col.g, col.b)) - min(col.r, min(col.g, col.b));
-if (r > Band.x - 4.0 && r < Band.y + 3.0 && ang > Arc.x - 8.0 && ang < Arc.z + 6.0 && luma > 0.25 && sat < 0.25)
+float3 bg = float3(0.005, 0.005, 0.007);
+float3 col = bg;
+if (SpeedOnly < 0.5)
 {
-	col = bg;
+	col = Texture2DSample(Tex, TexSampler, UV).rgb;
+	bg = Texture2DSample(Tex, TexSampler, Clear.xy).rgb;
+	float2 d = px - Centre.xy;
+	float r = length(d);
+	float ang = degrees(atan2(d.x, -d.y));
+	float luma = dot(col, float3(0.3, 0.59, 0.11));
+	float sat = max(col.r, max(col.g, col.b)) - min(col.r, min(col.g, col.b));
+	if (r > Band.x - 4.0 && r < Band.y + 3.0 && ang > Arc.x - 8.0 && ang < Arc.z + 6.0 && luma > 0.25 && sat < 0.25)
+	{
+		col = bg;
+	}
+	float endAng = Arc.x + Arc.y * Rpm / 1000.0;
+	float inBand = smoothstep(Band.x - 1.0, Band.x + 1.0, r) * (1.0 - smoothstep(Band.y - 1.0, Band.y + 1.0, r));
+	float inAng = smoothstep(Arc.x - 0.4, Arc.x + 0.4, ang) * (1.0 - smoothstep(endAng - 0.4, endAng + 0.4, ang));
+	col = lerp(col, float3(0.93, 0.93, 0.93), inBand * inAng * step(0.5, Rpm));
 }
-float endAng = Arc.x + Arc.y * Rpm / 1000.0;
-float inBand = smoothstep(Band.x - 1.0, Band.x + 1.0, r) * (1.0 - smoothstep(Band.y - 1.0, Band.y + 1.0, r));
-float inAng = smoothstep(Arc.x - 0.4, Arc.x + 0.4, ang) * (1.0 - smoothstep(endAng - 0.4, endAng + 0.4, ang));
-col = lerp(col, float3(0.93, 0.93, 0.93), inBand * inAng * step(0.5, Rpm));
 float2 q = (px - SpeedMin.xy) / (SpeedMax.xy - SpeedMin.xy);
 if (all(q >= 0.0) && all(q <= 1.0))
 {
@@ -139,6 +144,31 @@ if (all(q >= 0.0) && all(q <= 1.0))
 		ink = max(ink, saturate(s));
 	}
 	col = lerp(col, float3(0.95, 0.95, 0.95), ink);
+}
+if (SpeedOnly > 0.5)
+{
+	float2 unit = (px - UnitMin.xy) / (UnitMax.xy - UnitMin.xy);
+	// Five-by-seven lowercase glyphs (m, p, h, k, slash), with one column of spacing.
+	float textX = unit.x * 4.0 - (Metric > 0.5 ? 0.0 : 0.5);
+	int textLength = Metric > 0.5 ? 4 : 3;
+	if (textX >= 0.0 && textX < textLength && unit.y >= 0.0 && unit.y < 1.0)
+	{
+		int4 letters = Metric > 0.5 ? int4(3, 0, 4, 2) : int4(0, 1, 2, 0);
+		int letter = letters[(int)floor(textX)];
+		const uint rows[35] = {
+			0, 0, 26, 21, 21, 21, 21,
+			0, 0, 30, 17, 30, 16, 16,
+			16, 16, 30, 17, 17, 17, 17,
+			16, 18, 20, 24, 20, 18, 17,
+			1, 1, 2, 4, 8, 16, 16
+		};
+		int row = (int)floor(unit.y * 7.0);
+		int column = (int)floor(frac(textX) * 6.0);
+		if (column < 5 && ((rows[letter * 7 + row] >> (4 - column)) & 1u) != 0u)
+		{
+			col = float3(0.85, 0.85, 0.85);
+		}
+	}
 }
 Emis = col * Backlight;
 return col;
@@ -323,6 +353,10 @@ namespace OsdsCarScreen
 			Input(TEXT("SpeedMin"), Vector(TEXT("SpeedMin"), FLinearColor(470.f, 240.f, 0.f, 0.f)));
 			Input(TEXT("SpeedMax"), Vector(TEXT("SpeedMax"), FLinearColor(556.f, 290.f, 0.f, 0.f)));
 			Input(TEXT("Mph"), Scalar(TEXT("Mph"), 0.f));
+			Input(TEXT("SpeedOnly"), Scalar(TEXT("SpeedOnly"), 0.f));
+			Input(TEXT("Metric"), Scalar(TEXT("Metric"), 0.f));
+			Input(TEXT("UnitMin"), Vector(TEXT("UnitMin"), FLinearColor(0.f, 0.f, 0.f, 0.f)));
+			Input(TEXT("UnitMax"), Vector(TEXT("UnitMax"), FLinearColor(1.f, 1.f, 0.f, 0.f)));
 			Input(TEXT("Rpm"), Scalar(TEXT("Rpm"), 0.f));
 			Input(TEXT("Backlight"), Scalar(TEXT("Backlight"), 120.f));
 			Custom->RebuildOutputs();

@@ -30,6 +30,7 @@ Nine cars: these four, and the five traffic cars below. The player car is the 20
 | `nb1999.json` | 1999 Roadster Sport (calibration reference) | front engine, rear drive, 5-speed manual | 1999 Mazda MX-5 Miata Sport | 7.99 s (7.97) | 172.9 ft (173) | 0.884 g (0.89) |
 | `meridian_z.json` | Corvette Stingray Z51 (C8), formerly Meridian Z | mid-engine V8, rear drive, 8-speed dual clutch | 2020 Chevrolet Corvette Z51 | 3.55 s (2.8†) | 152.0 ft (148) | 1.025 g (1.03) |
 | `mustang65.json` | 1965 Mustang 289 | front engine, rear drive, 289 V8 four-barrel, 4-speed manual | 1965 Ford Mustang 289/210 | 9.00 s (8.9) | 259.3 ft (264‡) | 0.699 g (0.70*) |
+| `porsche992.json` | 911 Carrera S (992.1) | rear engine flat six twin turbo, rear drive, 8-speed PDK | 2020 Porsche 911 Carrera S coupe, US | 3.13 s with rollout (3.0) | 134.1 ft (136) | 1.065 g (1.06) |
 
 ### The traffic cars you can drive
 
@@ -121,7 +122,7 @@ The Blender tooling that generated the retired cars' bodies (`authoring/cars/bui
 
 ## Real models from Sketchfab
 
-The 1965 Mustang and the Corvette Stingray (C8, the physics formerly shipped as Meridian Z) use downloaded models. A car file with `"model_rig": {"fit": true}` is fitted by `godot-final:game/ModelRig.gd` when the car loads. It finds the four wheels, by name when the author separated them (the C8) or by cutting every triangle within a tyre radius of each ground-contact patch out of the body (the Mustang, whose wheels were merged into the body). It scales the model to the spec's wheelbase, turns it to face −Z, sets the hubs at static ride height, maps brake-lamp and glass materials, and hides badge surfaces. `checks/RigProbe.gd` prints what it found. Fitted sizes match the real cars: Mustang 4.62 m long (4.61 m real), C8 4.64 m (4.63 m).
+The 1965 Mustang and the Corvette Stingray (C8, the physics formerly shipped as Meridian Z) use downloaded models. The 911 Carrera S uses "Porsche 911 992 Carrera S" by Nieve5677 (CC BY 4.0); its four wheels are one node, so the rig cuts them by geometry, and the crest and lettering are removed. A car file with `"model_rig": {"fit": true}` is fitted by `godot-final:game/ModelRig.gd` when the car loads. It finds the four wheels, by name when the author separated them (the C8) or by cutting every triangle within a tyre radius of each ground-contact patch out of the body (the Mustang, whose wheels were merged into the body). It scales the model to the spec's wheelbase, turns it to face −Z, sets the hubs at static ride height, maps brake-lamp and glass materials, and hides badge surfaces. `checks/RigProbe.gd` prints what it found. Fitted sizes match the real cars: Mustang 4.62 m long (4.61 m real), C8 4.64 m (4.63 m).
 
 ## Your own model for a car (private)
 

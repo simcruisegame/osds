@@ -1016,6 +1016,83 @@
     "chevrolet"
    ]
   },
+  "porsche992": {
+   "model": "data/art/traffic/porsche992-318cfb72/scene.gltf",
+   "fit_note": "Fitted from the model's own geometry (python, ticket #47): the front is the model's -X end (manifest flip true); wheelbase 2.322 model units = 2.45 m, scale 1.055. All four wheels are one 'Rims' node, so the rig cuts them by the ground contacts and tyre surfaces (Rubber_Rough = tyre). The driver sits on the left. The steering wheel uses measured rim geometry and declared wheel islands. Digital instruments, headlamp emitters, full badge review and driver-eye fit still need cockpit and exterior review.",
+   "dials_note": "The central analogue tachometer of the 992.1. The hub and face normal come from the centre cap of the model's 07_-_Default34341 mesh in the fitted Godot frame, before the lateral scale. The sweep is estimated from Porsche's 2019 Newsroom photo of the 992 Carrera 4S cluster. The right inner display carries an original speed readout.",
+   "dials": [
+    {"quantity": "rpm", "centre_m": [-0.36532, 0.82653, -0.42737], "normal": [0, 0.125, 0.99216], "radius_m": 0.057, "offset_m": 0.002, "min": 0, "max": 8000, "start_deg": -131, "sweep_deg": 260, "major_step": 1000, "minor_per_major": 1, "label_divisor": 1000, "red_from": 7500, "caption": "x1000 r/min"}
+   ],
+   "screen": {"material": "07_-_Default343412#gauge", "speed_only": true, "texture_px": [256, 256], "flip_v": true, "speed_box_px": [46, 82, 210, 148], "speed_unit_box_px": [74, 154, 182, 187], "backlight_nits": 150},
+   "role_areas": [
+    {"note": "right inner dash display, measured on the fitted mesh", "material": "07_-_Default343412", "role": "gauge", "box": [[0.406, -0.303, 0.773], [0.448, -0.208, 0.870]]},
+    {"note": "cabin trim on the dash and console (the Chrome_Clean22 parts inside the cabin; the exhaust tips at the tail are outside the box)", "material": "Chrome_Clean22", "role": "trim_gloss", "box": [[-1.5, -1.0, 0.0], [1.6, 1.0, 1.4]]},
+    {"note": "left tail-lamp inner emitter and its attached diffuser, beneath the clear lens", "material": "Glass_Clear", "role": "lamp_rear", "box": [[-2.151, -0.750, 0.735], [-1.868, -0.475, 0.791]]},
+    {"note": "right tail-lamp inner emitter and its attached diffuser, beneath the clear lens", "material": "Glass_Clear", "role": "lamp_rear", "box": [[-2.151, 0.475, 0.735], [-1.868, 0.750, 0.791]]},
+    {"note": "left door mirror glass", "material": "07_-_Default222", "role": "mirror_glass", "box": [[0.190, -1.040, 0.875], [0.350, -0.790, 1.020]]},
+    {"note": "interior rear-view mirror glass", "material": "07_-_Default222", "role": "mirror_glass", "box": [[0.220, -0.136, 1.080], [0.260, 0.136, 1.160]]},
+    {"note": "right door mirror glass", "material": "07_-_Default222", "role": "mirror_glass", "box": [[0.190, 0.790, 0.875], [0.350, 1.040, 1.020]]}
+   ],
+   "credit": "\"Porsche 911 992 Carrera S\" by Nieve5677 (https://sketchfab.com/niev), CC BY 4.0",
+   "steering_ratio": 15.0,
+   "steering_ratio_source": "15.0:1 on centre, variable to about 12.25:1 off centre (Porsche 992 Carrera S, as recorded in lab/cars/porsche992-research.md).",
+   "steering_wheel": {
+    "centre": [0.221, -0.371, 0.773],
+    "axis": [-0.960, 0, 0.282],
+    "radius": 0.195,
+    "parts": [
+     {"materials": ["Leather_Uph3_Black", "07_-_Default3243", "Chrome_Clean22#trim_gloss"], "box": [[0.145, -0.572, 0.582], [0.340, -0.170, 0.964]]}
+    ],
+    "source": "Wheel islands and rim measured from the fitted glTF in Unreal vehicle metres. The box follows the rim, hub, spokes and trim and excludes the fixed column and stalks."
+   },
+   "paint": {
+    "name": "Carmine Red",
+    "base": "#a1141c",
+    "metallic": 0.0,
+    "base_roughness": 0.3,
+    "flake": 0.0,
+    "clear_coat_roughness": 0.03,
+    "orange_peel": 0.2,
+    "source": "Porsche Carmine Red (84A), a solid red like the model's Carpaint_Simple_Ruby; the hex is matched by eye to a photograph (estimate)."
+   },
+   "roles": {
+    "Carpaint_Simple_Ruby": "paint",
+    "black": "trim_gloss",
+    "black22": "trim_gloss",
+    "Glass_Clear": "glass",
+    "Rubber_Rough": "tyre",
+    "Iron_Clean_Distorted": "brake_disc",
+    "material": "brake_caliper",
+    "Rims__0": "hidden",
+    "Chrome_Clean": "chrome",
+    "Chrome_Clean2": "chrome",
+    "Chrome_Clean22": "chrome",
+    "Leather_Uph3_Red": "leather",
+    "Leather_Uph3_Black": "leather",
+    "07_-_Default3243": "interior_plastic",
+    "07_-_Default": "lamp_rear",
+    "04_-_Default": "plate",
+    "05_-_Default": "interior_plastic",
+    "07_-_Default222": "interior_plastic",
+    "07_-_Default34342": "gauge",
+    "07_-_Default34341": "gauge",
+    "07_-_Default343412": "gauge",
+    "07_-_D1": "gauge",
+    "07_-_Default3434": "gauge"
+   },
+   "interior_note": "The model's cabin has no colours of its own (every material is plain white), so the game painted it light grey and white (the Owner's drive, 2026-11-29). The tints give the standard 992 Carrera S interior: black leather (wheel, seats, door cards, headlining and pillars; the model's red leather parts too), black grained plastic (dash, the 07_-_Default222 dash-top face of the Sport Chrono clock and the cowl strip; 05_-_Default, the steering-wheel hub around the removed crest; all formerly white). The 07_-_Default rear strip is the full-width tail-lamp bar (it was white; now a red lamp lens that lights with the tail lamps), and the cabin part of Chrome_Clean22 (trim on the dash and console) is gloss black trim by a role area, as the standard interior (estimate); the same material at the tail stays chrome (the exhaust tips), and dark glass faces for the two side displays of the cluster, which show black backgrounds around their gauges in the real car. The black values are estimates (albedo about 0.02-0.04).",
+   "tints": {
+    "leather": "#222223",
+    "interior_plastic": "#1d1d1e",
+    "gauge": "#111113"
+   },
+   "badges": [
+    "porsche",
+    {"note": "crest on the front lid (the 05_-_Default part at the nose)", "material": "05_-_Default", "box": [[1.95, -0.1, 0.5], [2.15, 0.1, 0.7]]},
+    {"note": "PORSCHE lettering on the rear light bar and the tail script above it (chrome parts wholly inside)", "material": "Chrome_Clean2", "box": [[-2.35, -0.36, 0.6], [-2.05, 0.36, 0.85]]},
+    {"note": "crest plate on the steering-wheel hub", "material": "05_-_Default", "box": [[0.184, -0.394, 0.725], [0.211, -0.347, 0.784]]}
+   ]
+  },
   "model3": {
    "model": "data/art/traffic/model3-3a602469/scene.gltf",
    "engine_sound": {"layout": "electric", "motor": {"pole_pairs": 3, "slots": 54, "pinion_teeth": 23, "max_rpm": 17000, "gain": 1.0}, "source": "Tesla rear drive unit: a 6-pole (3 pole pairs), 54-slot interior permanent magnet motor (secondary sources); 9.04:1 reduction. The pinion's tooth count and all levels are estimates."},
@@ -1110,6 +1187,11 @@
     "MI_LicensePlate": "hidden",
     "MI_MiniCooper_Glass_Parked": "glass"
    },
+   "role_areas": [
+    {"note": "left door mirror glass", "material": "MI_MiniCooper_Details02", "role": "mirror_glass", "box": [[0.388, -0.915, 0.918], [0.418, -0.740, 1.069]]},
+    {"note": "interior rear-view mirror glass", "material": "MI_MiniCooper_Details01", "role": "mirror_glass", "box": [[0.3228, -0.0953, 1.1735], [0.3248, 0.0953, 1.2340]]},
+    {"note": "right door mirror glass", "material": "MI_MiniCooper_Details02", "role": "mirror_glass", "box": [[0.385, 0.740, 0.914], [0.415, 0.914, 1.065]]}
+   ],
    "steering_wheel": { "parts": [ { "materials": ["MI_MiniCooper_Details01"], "box": [[0.31, -0.49, 0.685], [0.445, -0.17, 1.0]] } ], "source": "The CARLA mesh's wheel islands (rim, three spokes, hub and caps), measured on the fitted model; the model draws the wheel and the cabin with one material, so the box holds the column stalks and shroud out." },
    "badges": [
     "mini",

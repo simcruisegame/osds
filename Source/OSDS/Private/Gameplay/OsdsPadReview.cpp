@@ -178,10 +178,15 @@ void AOsdsPadReview::Plan()
 		const int32 N = SOsdsPauseMenu::Rows(P).Num();
 		for (int32 I = 0; I < N; ++I)
 		{
-			Add(TEXT("D-pad Down"), [this, Seen]()
+			Add(TEXT("D-pad Down"), [this, Seen, P, N]()
 			{
 				Press(EKeys::Gamepad_DPad_Down);
-				if (TSharedPtr<SOsdsPauseMenu> M = Player() ? Player()->GetPauseMenu() : nullptr) Seen->Add(M->GetSelected());
+				if (TSharedPtr<SOsdsPauseMenu> M = Player() ? Player()->GetPauseMenu() : nullptr)
+				{
+					const int32 Selected = M->GetSelected();
+					Seen->Add(Selected);
+					if (Selected == N - 1) Shot(FString::Printf(TEXT("pad-pause-%d-last-row"), P));
+				}
 			});
 		}
 		Add(TEXT("rows"), [this, Seen, P, Screen]()
@@ -189,15 +194,19 @@ void AOsdsPadReview::Plan()
 			const TArray<SOsdsPauseMenu::FRowInfo>& Rows = SOsdsPauseMenu::Rows(P);
 			for (int32 I = 0; I < Rows.Num(); ++I) Reach(Screen, Rows[I].Title, Seen->Contains(I), TEXT("D-pad Down"));
 		}, 0.f);
-		// The tab bar: D-pad Up from the first row (the rows wrap, so a full lap ends on the first row).
-		Add(TEXT("D-pad Up"), [this, Screen]()
+		// A mouse hover can set the initial row before the first pad press. Reach row zero with the pad.
+		Add(TEXT("D-pad Up"), [this, Screen, N]()
 		{
 			TSharedPtr<SOsdsPauseMenu> M = Player() ? Player()->GetPauseMenu() : nullptr;
+			for (int32 Step = 0; M.IsValid() && M->GetSelected() != 0 && Step < N; ++Step)
+			{
+				Press(EKeys::Gamepad_DPad_Down);
+			}
 			const bool bFromFirst = M.IsValid() && M->GetSelected() == 0;
 			Press(EKeys::Gamepad_DPad_Up);
 			TSharedPtr<SWidget> Focus = FSlateApplication::Get().GetUserFocusedWidget(0);
 			const bool bTabs = M.IsValid() && (TabBarFocused(*M) || (Focus.IsValid() && Focus->GetTag().ToString().StartsWith(TEXT("Tab."))));
-			Reach(Screen, TEXT("tab bar (top menu)"), bTabs, bFromFirst ? TEXT("D-pad Up from the first row") : TEXT("D-pad Up (the D-pad did not reach the first row)"));
+			Reach(Screen, TEXT("tab bar (top menu)"), bFromFirst && bTabs, bFromFirst ? TEXT("D-pad Up from the first row") : TEXT("D-pad Up (the D-pad did not reach the first row)"));
 			if (bTabs) Press(EKeys::Gamepad_DPad_Down);
 		}, 0.4f);
 	}
@@ -228,6 +237,37 @@ void AOsdsPadReview::Plan()
 	Add(TEXT("stick"), [this]() { Stick(EKeys::Gamepad_LeftY, -1.f); }, 0.3f);
 	Add(TEXT("stick release"), [this]() { Stick(EKeys::Gamepad_LeftY, 0.f); }, 0.6f);
 	Add(TEXT("shot"), [this]() { Shot(TEXT("pad-whereto-2")); }, 0.6f);
+	TSharedRef<TWeakPtr<SWidget>> LastResult = MakeShared<TWeakPtr<SWidget>>();
+	const FString CoordinateQuery = TEXT("25.78,-80.13");
+	Add(TEXT("search for coordinates"), [this, LastResult, CoordinateQuery]()
+	{
+		if (TSharedPtr<SOsdsPlaceSearch> Search = Player() ? Player()->GetPlaceSearch() : nullptr)
+		{
+			Search->TypeKey(TEXT("Clear"));
+			Search->TypeKey(CoordinateQuery);
+			Search->TypeKey(TEXT("Search"));
+			if (!Search->GetChoiceButtons().IsEmpty()) *LastResult = Search->GetChoiceButtons()[0];
+		}
+	});
+	Add(TEXT("A on search result"), [this]() { Press(EKeys::Gamepad_FaceButton_Bottom); }, 0.4f);
+	Add(TEXT("check destination choices"), [this]()
+	{
+		const TSharedPtr<SWidget> Focus = FSlateApplication::Get().GetUserFocusedWidget(0);
+		Reach(TEXT("Where to?"), TEXT("open destination choices"),
+			Focus.IsValid() && Focus->GetTag() == FName(TEXT("Item.Go there now")),
+			TEXT("A on a coordinate result"));
+		Shot(TEXT("pad-whereto-destination"));
+	}, 0.6f);
+	Add(TEXT("B from destination choices"), [this]() { Press(EKeys::Gamepad_FaceButton_Right); });
+	Add(TEXT("check restored search"), [this, LastResult, CoordinateQuery]()
+	{
+		const TSharedPtr<SOsdsPlaceSearch> Search = Player() ? Player()->GetPlaceSearch() : nullptr;
+		const TSharedPtr<SWidget> Result = LastResult->Pin();
+		Reach(TEXT("Where to?"), TEXT("return to the same search result"),
+			Search.IsValid() && Search->GetQuery() == CoordinateQuery && Result.IsValid() && Result->HasUserFocus(0).IsSet(),
+			TEXT("B restores the query and selected result"));
+		Shot(TEXT("pad-whereto-return"));
+	}, 0.6f);
 	// B goes back one level at a time (a setting, then the screen): up to three presses to leave it.
 	for (int32 B = 0; B < 3; ++B)
 	{

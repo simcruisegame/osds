@@ -34,12 +34,13 @@ param(
     [switch]$SkipMaterials,
     [switch]$Zip,
     [switch]$NoBuild,
+    [string]$OutputDirectory,
     [string]$EngineDir = $(if ($env:UE_ROOT) { $env:UE_ROOT } else { 'C:\Program Files\Epic Games\UE_5.8' })
 )
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
 $Project = Join-Path $Root 'OSDS.uproject'
-$Out = Join-Path $Root 'Saved\Package'
+$Out = if ($OutputDirectory) { $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory) } else { Join-Path $Root 'Saved\Package' }
 
 if (-not $SkipMaterials -and -not $NoBuild) {
     Write-Host 'Saving the generated materials'
@@ -50,7 +51,11 @@ if (-not $SkipMaterials -and -not $NoBuild) {
 if (-not $NoBuild) {
 # A fresh folder: archiving over an older package keeps its stale files (another configuration's exe).
 $Stale = Join-Path $Out 'Windows'
-if (Test-Path $Stale) { Remove-Item -Recurse -Force $Stale }
+if (Test-Path -LiteralPath $Stale) {
+    $Existing = Get-Item -LiteralPath $Stale -Force
+    if ($Existing.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Refusing to replace the linked package at $Stale" }
+    Remove-Item -LiteralPath $Existing.FullName -Recurse -Force
+}
 Write-Host "BuildCookRun Win64 $Configuration"
 & (Join-Path $EngineDir 'Engine\Build\BatchFiles\RunUAT.bat') BuildCookRun "-project=$Project" -noP4 -platform=Win64 `
     "-clientconfig=$Configuration" -build -cook -map=/Engine/Maps/Entry -stage -pak -prereqs -archive "-archivedirectory=$Out" -unattended -utf8output

@@ -20,7 +20,7 @@
  "tire_aspect_ratio": 0.3,
  "rim_in": 21.0,
  "axle_grip": [
-  0.95,
+  0.98,
   1.0
  ],
  "tyre_pressure_psi": [
@@ -28,10 +28,10 @@
   45.0
  ],
  "tyre_model": "tmeasy",
- "tmeasy_peak_mu_y": 1.12,
- "tmeasy_slide_mu_y": 0.9,
- "tmeasy_peak_mu_x": 1.15,
- "tmeasy_slide_mu_x": 0.9,
+ "tmeasy_peak_mu_y": 1.22,
+ "tmeasy_slide_mu_y": 0.98,
+ "tmeasy_peak_mu_x": 1.25,
+ "tmeasy_slide_mu_x": 0.98,
  "load_sensitivity": 0.1,
  "drag_area_m2": 0.62,
  "unsprung_corner_kg": 44.0,
@@ -71,7 +71,7 @@
  "abs_enabled": true,
  "traction_control": true,
  "stability_control": true,
- "esc_understeer_deg_per_g": 1.5,
+ "esc_understeer_deg_per_g": 1.0,
  "engine": "combustion",
  "aspiration": "turbo",
  "torque_curve": [
@@ -124,6 +124,7 @@
  "idle_rpm": 700.0,
  "fuel_cut_rpm": 7500.0,
  "max_gear_rpm": 7400.0,
+ "max_omega": 800.0,
  "engine_inertia": 0.16,
  "transmission": "dct",
  "gears": [
@@ -154,21 +155,41 @@
  "target_skidpad_g": 1.06,
  "sources": {
   "mass": "3,382 lb PDK (Porsche 2020 US spec sheet); DIN 1515 kg (EU sheet). Split 38/62 and CG 0.46 m are estimates.",
-  "engine": "Porsche: 443 hp at 6500 rpm, 390 lb-ft at 2300-5000 rpm, 7500 rpm maximum. Curve outside the plateau is an estimate.",
+  "engine": "Porsche: 443 hp at 6500 rpm, 390 lb-ft at 2300-5000 rpm, 7500 rpm maximum. Curve outside the plateau is an estimate. The 800 rad/s integration ceiling leaves headroom above the 7500 rpm fuel cut.",
   "gearing": "PDK ratios and 3.12 rear axle ratio (EU sheet; US sheet 3.39 x 0.92 constant = 3.12). Reverse 3.99 EU, 3.96 US.",
   "brakes": "350 x 34 mm 6-piston front, 350 x 28 mm 4-piston rear (Porsche). Torques are estimates; front share 0.60 stays above the ideal up to 1.06 g.",
   "diff": "PTV Plus electronic rear lock with brake vectoring (Porsche EU sheet; standard on the North American Carrera S PDK, secondary). Bias 3.0/1.8 stands in.",
   "steering": "15.0:1 on centre to about 12.25:1, 11.2 m circle (Porsche). 2.3 turns is an estimate.",
   "aero": "EU Cd 0.29 x 2.07 m2 = 0.600; US Cd 0.31. 0.62 m2 is the midpoint.",
   "tyre_pressure": "36/45 psi for 245/35ZR20 and 305/30ZR21 (tirepressure.com, secondary). Staggered tyres: rear size in the file, axle_grip for the front.",
-  "calibration": "Car and Driver: 3.0 s 0-60 PDK (via Gear Patrol); 136 ft 70-0 and 1.06 g from the 2020 manual Carrera S on the same tyres (Yahoo reprint).",
-  "estimates": "Weight split, CG, inertia, springs, bars, dampers, alignment, brake torques, clutch, shift time, diff bias, ESC gradient, tyre curve, axle_grip. static_mu.",
+  "calibration": "0-60 mph 3.0 s (measured: Car and Driver German PDK coupe, 1 ft rollout; MotorWeek US rear-drive PDK coupe on steel brakes, 3.0 s). 70-0 mph 136 ft and 1.06 g on the 300 ft skidpad (measured: Car and Driver 2020 US manual Carrera S, steel brakes, same tyre sizes; the German PDK car stopped in 140 ft on carbon-ceramic brakes). Porsche claims 3.5 s (3.3 s with Sport Chrono). Bench 2026-11-29: 3.13 s rollout (3.47 s from rest), 134.1 ft, 1.065 g.",
+  "estimates": "Weight split, CG, inertia, springs, bars, dampers, alignment, brake torques, clutch, shift time, diff bias, ESC gradient, tyre curve and grip levels, axle_grip. static_mu.",
   "research": "lab/cars/porsche992-research.md",
   "static_mu": "static_mu is required by the loader: 1.10 (992, matches tmeasy_peak_mu_x 1.15 less load sensitivity) / 0.97 (TT) are estimates.",
-  "reference_corner_load_n": "mass_kg x 9.81 / 4 (computed from the published mass)."
+  "reference_corner_load_n": "mass_kg x 9.81 / 4 (computed from the published mass).",
+  "tyres": "Pirelli P Zero PZ4 NA1 245/35ZR20 front, 305/30ZR21 rear (Car and Driver test cars). Grip levels are estimates fitted to the measured targets on the CarTrack bench (2026-11-29): peak 1.25 braking / 1.22 cornering, sliding 0.98 (0.78-0.80 of peak, as the Chrono passenger-car set). The draft 1.15 / 1.12 gave 3.38 s, 146.8 ft and 0.959 g: the stop was grip-limited at 1.11 g with ABS at peak slip, and the skidpad was front-limited (front slip angle 12.7 deg against 4.9 deg rear). axle_grip front 0.98 (was 0.95): the narrower front tyre carries less load per width (38 % of the load on 45 % of the tread width), so it loses only the width effect at equal load (estimate).",
+  "esc": "PSM (Porsche Stability Management) is standard (Porsche). The reference understeer gradient 1.0 deg/g is the car's own, measured on the StepSteer bench (79.7 km/h: 2.32 deg road wheel against 1.72 deg neutral at 0.60 g) after the 2026-11-29 tyre fit. The draft 1.5 made PSM act in an ordinary 0.4 g step. Sine with dwell with PSM on: 3.37 m lateral, 0 % yaw left at 1.75 s (FMVSS 126 asks 1.83 m and 20 %)."
  },
  "static_mu": 1.1,
  "reference_corner_load_n": 3762.1,
- "model_scene": "data/art/cars/porsche992/NOT-YET-MODELLED.gltf",
- "_model_note": "No model yet (ticket #41). model_scene is a placeholder because the loader requires a non-empty value; the Cars spec replaces it with the fitted model. Physics fields beyond the draft are left to the Handling thread (#35)."
+ "model_scene": "data/art/traffic/porsche992-318cfb72/scene.gltf",
+ "model_rig": {
+  "fit": true
+ },
+ "collision_box": [
+  1.8,
+  0.5,
+  4.4
+ ],
+ "collision_box_y": 0.62,
+ "mount_height_m": 0.578,
+ "static_length_m": 0.22,
+ "driver_eye": [
+  -0.37,
+  1.0,
+  0.05
+ ],
+ "_model_note": "Model fit (ticket #47): Sketchfab 'Porsche 911 992 Carrera S' by Nieve5677 (CC BY 4.0). collision_box is 1.80 x 0.50 x 4.40 m, inside the real 1.852 x 4.519 m body (Porsche 992 specifications; the box height and collision_box_y 0.62 are estimates, like the C8's). Hub height is the free tyre radius 0.358 m (rim 21 in, 305 mm x 0.30 sidewall, from this file) = mount_height_m 0.578 - static_length_m 0.22 (static_length_m is an estimate). driver_eye is an estimate (left-hand drive, eye 1.0 m above the road, at the axle midpoint) to be checked against cockpit frames. Physics fields beyond the draft are left to the Handling thread (#35).",
+ "drivable": true,
+ "picker_order": 4
 }

@@ -104,19 +104,24 @@ function Save-ReviewEvidence {
     return @{ Crashed = $Crashed; CrashDirs = $CrashDirs; Hung = $TimedOut }
 }
 
-function Get-ReviewPreflightReceipt {
-    param([string]$Path, [string]$Road, [datetime]$Started)
-
-    $File = Get-Item -LiteralPath $Path -ErrorAction SilentlyContinue
-    if (!$File -or $File.PSIsContainer -or $File.LastWriteTimeUtc -lt $Started.ToUniversalTime()) { return $null }
+function Read-ReviewJson([string]$Path) {
+    if (!(Test-Path -LiteralPath $Path -PathType Leaf)) { return $null }
     try {
-        $Receipt = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+        Get-Content -LiteralPath $Path -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
     } catch {
         return $null
     }
+}
+
+function Get-ReviewPreflightReceipt {
+    param([string]$Path, [string]$Road, [datetime]$Started, [switch]$AllowEmptyTiming)
+
+    $File = Get-Item -LiteralPath $Path -ErrorAction SilentlyContinue
+    if (!$File -or $File.PSIsContainer -or $File.LastWriteTimeUtc -lt $Started.ToUniversalTime()) { return $null }
+    $Receipt = Read-ReviewJson $Path
     $TimedFrames = 0
-    if ($Receipt.result -notin @('PASS', 'FAIL') -or $Receipt.road -ne $Road -or
-        ![int]::TryParse([string]$Receipt.timed_frames, [ref]$TimedFrames) -or $TimedFrames -le 0) { return $null }
+    if ($Receipt.result -notin @('PASS', 'FAIL') -or $Receipt.road -ne $Road) { return $null }
+    if (!$AllowEmptyTiming -and (![int]::TryParse([string]$Receipt.timed_frames, [ref]$TimedFrames) -or $TimedFrames -le 0)) { return $null }
     return $Receipt
 }
 
@@ -126,11 +131,58 @@ function Get-ReviewTimingReasons($Receipt) {
     $Reasons | Where-Object { $_ -ne 'few-frames-0' }
     $Frames = 0
     if (![int]::TryParse([string]$Receipt.frames, [ref]$Frames) -or $Frames -ne 0) { 'unexpected-frame-capture' }
+    Get-ReviewFrameTimingReasons $Receipt
+}
+
+function Get-ReviewFrameTimingReasons($Receipt) {
     $TimedFrames = 0
     # The minimum sample size matches OsdsPreflightRules::MinTimedFrames.
     if (![int]::TryParse([string]$Receipt.timed_frames, [ref]$TimedFrames) -or $TimedFrames -lt 100) { 'insufficient-timed-frames' }
     $P95 = 0.0
     if (![double]::TryParse([string]$Receipt.frame_p95_ms, [ref]$P95) -or $P95 -le 0 -or [double]::IsNaN($P95) -or [double]::IsInfinity($P95)) { 'invalid-frame-p95' }
+}
+
+function Get-PairedPreflightReasons {
+    param($Visual, $Timing, $VisualSettings, $TimingSettings, [string]$Road, [string]$Car)
+    if (!$Visual) { 'missing-visual-receipt' }
+    if (!$Timing) { 'missing-timing-receipt' }
+
+    if ($Visual) {
+        if ($Visual.result -notin @('PASS', 'FAIL')) { 'invalid-visual-receipt' }
+        $Reasons = @($Visual.reasons -split ',' | Where-Object { $_ -and $_ -ne 'ok' })
+        if ($Visual.result -eq 'FAIL' -and !$Reasons.Count) { 'visual-failed-without-reason' }
+        # The visual run keeps the exact-resolution captures and other drive checks. Its
+        # frame stalls include the recording workload, so the paired gameplay run judges pacing.
+        $Reasons | Where-Object { $_ -notmatch '^(slow-frames-p95-\d+ms|hitches-\d+-over-100ms)$' }
+        if ($Visual.road -ne $Road -or $Visual.car -ne $Car) { 'visual-drive-mismatch' }
+        if (!$Visual.viewcheck_ran -or !$Visual.viewcheck_passed) { 'visual-viewcheck-not-passed' }
+        if (!$Visual.frame_p95_ms -or $Visual.frames -le 0) { 'missing-visual-frames' }
+        Get-ReviewFrameTimingReasons $Visual
+    }
+    if ($Timing) {
+        if ($Timing.result -notin @('PASS', 'FAIL')) { 'invalid-timing-receipt' }
+        Get-ReviewTimingReasons $Timing
+        if ($Timing.road -ne $Road -or $Timing.car -ne $Car) { 'timing-drive-mismatch' }
+        if ($Timing.viewcheck_ran) { 'unexpected-timing-viewcheck' }
+        if ($Timing.frame_p95_ms -gt 50 -and $Timing.reasons -notmatch 'slow-frames-p95-') { 'gameplay-p95-over-limit' }
+        $Hitches = 0
+        if (![int]::TryParse([string]$Timing.hitches_over_100ms, [ref]$Hitches) -or $Hitches -lt 0) { 'invalid-gameplay-hitch-count' }
+        elseif ($Hitches -gt 5 -and $Timing.reasons -notmatch 'hitches-\d+-over-100ms') { 'gameplay-hitches-over-limit' }
+    }
+    if (!$VisualSettings -or $VisualSettings.preset -ne 'ultra' -or $VisualSettings.mode -ne 'visual' -or $VisualSettings.valid_for_sign_off -ne $true) { 'invalid-visual-settings' }
+    if (!$TimingSettings -or $TimingSettings.preset -ne 'ultra' -or $TimingSettings.mode -ne 'gameplay' -or $TimingSettings.valid_for_sign_off -ne $true) { 'invalid-gameplay-settings' }
+    if ($VisualSettings -and $TimingSettings -and
+        ($TimingSettings.resolution -ne $VisualSettings.resolution -or $TimingSettings.native -ne $VisualSettings.native)) { 'timing-display-mismatch' }
+    if ($TimingSettings -and (!$TimingSettings.live_mirrors -or $TimingSettings.mirror_interval -ne 1)) { 'timing-mirror-settings' }
+    if ($VisualSettings -and (!$VisualSettings.live_mirrors -or $VisualSettings.mirror_interval -ne 1)) { 'visual-mirror-settings' }
+
+    if ($Visual -and $Timing) {
+        $A = $Visual.drive_start
+        $B = $Timing.drive_start
+        if (!$A -or !$B -or $null -eq $A.lat -or $null -eq $A.lon -or $null -eq $B.lat -or $null -eq $B.lon -or
+            [math]::Abs($A.lat - $B.lat) -gt 0.00002 -or [math]::Abs($A.lon - $B.lon) -gt 0.00002) { 'timing-start-mismatch' }
+        if (!$Visual.drive_seconds -or !$Timing.drive_seconds -or [math]::Abs($Visual.drive_seconds - $Timing.drive_seconds) -gt 0.25) { 'timing-duration-mismatch' }
+    }
 }
 
 <# Close-ups from each review frame's sidecar boxes, into review\crops. #>
@@ -308,5 +360,6 @@ function Get-TestResolution {
     $Native = @(Get-NativeResolution)
     if ($Size -eq 'native') { return $Native }
     if ($Size -notmatch '^(\d{3,5})x(\d{3,5})$') { throw "Resolution '$Size' is not 'native' or WxH (for example 1920x1080)." }
-    return @("-ResX=$($Matches[1])", "-ResY=$($Matches[2])", $Native[2], "-OsdsWindowRes=$($Matches[1])x$($Matches[2])")
+    # Unreal otherwise substitutes a smaller viewport when the requested size exceeds the display.
+    return @("-ResX=$($Matches[1])", "-ResY=$($Matches[2])", $Native[2], "-OsdsWindowRes=$($Matches[1])x$($Matches[2])", '-ForceRes')
 }

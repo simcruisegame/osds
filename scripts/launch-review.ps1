@@ -3,7 +3,7 @@
   Launch the game for a test and keep what it really showed, for a review before anyone says "it works".
 
 .DESCRIPTION
-  Starts one game (editor binaries, -game, the game's top graphics preset by default, 1280x720,
+  Starts one game (editor binaries, -game, the game's top graphics preset by default, native display size,
   driver's seat, the one-editor lock) at a hero road or any start, with the view check and the
   pre-flight robot driving for -Seconds with -OsdsReview. The game quits itself; a game that
   hangs is stopped after -TimeoutMinutes, and a crash or a hang still gives a run folder and a
@@ -23,6 +23,8 @@
   lat,lon for any other place (with -StartRoad to pick the road).
 .PARAMETER ExtraArgs
   More game arguments, for example '-OsdsPreflightKeen' or '"-ExecCmds=osds.Mirrors 0"'.
+.PARAMETER Resolution
+  Native display size (default) or WxH, such as 1920x1080. With -ShowWindow, an explicit size uses a window.
 .PARAMETER TimingOnly
   Measure the drive without review capture and write timing.json. Run a visual review separately.
 
@@ -69,7 +71,8 @@ param(
     [int]$StartSeed = 0,
     # The gap-acceptance case: the robot stops at the first stop line ahead, holds this many seconds, then pulls out
     # (-OsdsPreflightStopAtJunction=). 0: off.
-    [int]$StopAtJunction = 0
+    [int]$StopAtJunction = 0,
+    [string]$Resolution = 'native'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -98,6 +101,7 @@ if ($RandomUS -gt 0) {
     $ChildArgs = @(
         if ($TimingOnly) { '-TimingOnly' }
         if ($ShowWindow) { '-ShowWindow' }
+        '-Resolution'; $Resolution
         if ($GameExe) { '-GameExe'; $GameExe }
     )
     $TimingFailed = $false
@@ -159,11 +163,15 @@ New-Item -ItemType Directory -Force $RunDir | Out-Null
 $Log = Join-Path $RunDir 'game.log'
 # A game run needs no platform SDK check: skip the start-up call to Unreal Build Tool.
 $env:UE_SKIP_UBT_SDK_SETUP = '1'
-$GameArgs = @(if ($GameExe) { '-OsdsWorld' } else { "`"$Project`"", '-game', '-OsdsWorld' }) + @(if ($Case -notin 'eye', 'eyeoff') { '-OsdsNoLive' }) + @('-OsdsNoNeural', "-OsdsGraphics=$Graphics", "-OsdsUtc=$Utc",
+$WindowArgs = if ($ShowWindow -and $Resolution -ne 'native') { @('-Windowed') } else { @(Get-TestWindowArgs $ShowWindow) }
+$GameArgs = @(if ($GameExe) { '-OsdsWorld' } else { "`"$Project`"", '-game', '-OsdsWorld', '-log' }) + @(if ($Case -notin 'eye', 'eyeoff') { '-OsdsNoLive' }) + @('-OsdsNoNeural', "-OsdsGraphics=$Graphics", "-OsdsUtc=$Utc",
     "-OsdsCar=$Car", '-OsdsViewCheck', '-OsdsPreflight', '-OsdsReview', "-OsdsPreflightRoad=$Name", "-OsdsPreflightSeconds=$Seconds",
-    "`"-OsdsPreflightOut=$RunDir`"", '-NoLiveCoding', '-nosplash', '-unattended', '-log', "`"-abslog=$Log`"") + @(Get-TestWindowArgs $ShowWindow) + @(Get-NativeResolution) + $PlaceArgs + $ExtraArgs + @(switch ($Case) { 'fallback' { "-OsdsFailTiles=$FailTiles" } 'eye' { '-OsdsScanEye=satlas_landcover' } 'standstill' { '-OsdsStandstillTest' } 'speed' { '-OsdsSpeedTest' } }) + @(if (-not $NoCockpit) { '-OsdsCockpitTest' }) + @(if ($StartSeed -gt 0) { "-OsdsStartSeed=$StartSeed" }) + @(if ($StopAtJunction -gt 0) { "-OsdsPreflightStopAtJunction=$StopAtJunction" }) + @(if ($Trace) { '-trace=cpu,frame,bookmark,log', "`"-tracefile=$(Join-Path $RunDir 'trace.utrace')`"" })
+    "`"-OsdsPreflightOut=$RunDir`"", '-NoLiveCoding', '-nosplash', '-unattended', "`"-abslog=$Log`"") + @($WindowArgs) + @(Get-TestResolution $Resolution) + $PlaceArgs + $ExtraArgs + @(switch ($Case) { 'fallback' { "-OsdsFailTiles=$FailTiles" } 'eye' { '-OsdsScanEye=satlas_landcover' } 'standstill' { '-OsdsStandstillTest' } 'speed' { '-OsdsSpeedTest' } }) + @(if (-not $NoCockpit) { '-OsdsCockpitTest' }) + @(if ($StartSeed -gt 0) { "-OsdsStartSeed=$StartSeed" }) + @(if ($StopAtJunction -gt 0) { "-OsdsPreflightStopAtJunction=$StopAtJunction" }) + @(if ($Trace) { '-trace=cpu,frame,bookmark,log', "`"-tracefile=$(Join-Path $RunDir 'trace.utrace')`"" })
 if ($TimingOnly) {
     $GameArgs = @($GameArgs | Where-Object { $_ -notin @('-OsdsReview', '-OsdsCockpitTest') }) + @('-OsdsPreflightNoFrames')
+}
+elseif ($ShowWindow) {
+    $GameArgs += '-OsdsAsyncPreflight'
 }
 $CommandLine = "`"$Editor`" " + ($GameArgs -join ' ')
 
@@ -219,6 +227,15 @@ if ($Evidence.Crashed -or $Evidence.Hung -or -not $Result) {
         if ($GameExe -and !$HasLog) { 'no-fresh-PREFLIGHT-receipt' } else { 'no-PREFLIGHT-line' }
     }
     $Reasons = (@($Reasons) + @(if ($Evidence.Crashed) { 'crash' }) + @(if ($Evidence.Hung) { 'hang' }) + @($Missing) | Where-Object { $_ }) -join ','
+}
+if ($Result -eq 'PASS') {
+    if (!$Receipt) { $Receipt = Get-ReviewPreflightReceipt (Join-Path $RunDir 'preflight.json') $Name $Started }
+    $TimingFailures = @(if ($Receipt) { Get-ReviewFrameTimingReasons $Receipt } else { 'no-fresh-PREFLIGHT-receipt' })
+    if ($TimingFailures.Count) {
+        $Result = 'FAIL'
+        $Reasons = $TimingFailures -join ','
+        Write-Host "  FAIL: $Reasons"
+    }
 }
 
 # The video, the contact sheet and the close-ups.

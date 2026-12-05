@@ -53,6 +53,8 @@ public:
 
 	/** Drivable surface height (world cm) under a world position; false where no tile is loaded. */
 	bool SurfaceHeightAt(const FVector& WorldCm, double& OutZCm) const;
+	/** Test a plant's space against building pieces on this tile and its loaded neighbours. */
+	bool IntersectsBuilding(const FVector& BaseCm, double RadiusM, double HeightM) const;
 
 	/**
 	 * A pose on a named road near a point: in the travel lane on the right,

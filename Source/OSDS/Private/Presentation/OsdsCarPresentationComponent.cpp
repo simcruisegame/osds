@@ -5,6 +5,7 @@
 #include "Misc/Parse.h"
 #include "Environment/OsdsEnvironment.h"
 #include "Environment/OsdsEnvironmentSubsystem.h"
+#include "Gameplay/OsdsSpeedUnits.h"
 #include "Presentation/OsdsCarClock.h"
 #include "Presentation/OsdsCarMirror.h"
 #include "ImageUtils.h"
@@ -146,6 +147,8 @@ void UOsdsCarPresentationComponent::ClearParts()
 	Materials.Reset();
 	ScreenMaterial = nullptr;
 	ScreenRpm = 0.0;
+	ScreenSpeed = 0;
+	bScreenSpeedMetric = false;
 	DialTargets.Reset();
 	DialShown.Reset();
 	Needles.Reset();
@@ -184,12 +187,19 @@ UMaterialInstanceDynamic* UOsdsCarPresentationComponent::MaterialFor(int32 Mater
 			ClockMinutes = -1;
 		}
 	}
-	// The digital cluster: its own picture, with the live speed and tachometer drawn over the painted ones.
+	// Use the profile's own digital layout on its selected material.
 	const TOptional<FOsdsScreenSpec>& Screen = Built->Profile.Screen;
 	if (MID && Screen.IsSet() && Built->Model.Materials.IsValidIndex(MaterialIndex) && Built->Model.Materials[MaterialIndex].Name == Screen->Material)
 	{
 		if (UMaterialInterface* ScreenBase = OsdsCarScreen::Get())
 		{
+			float SpeedOnlyParameter = 0.f;
+			if (Screen->bSpeedOnly && !ScreenBase->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("SpeedOnly")), SpeedOnlyParameter))
+			{
+				UE_LOG(LogTemp, Warning, TEXT("Speed display material is stale. Rebuild M_OsdsCarScreen with OsdsBuildWorldMaterials."));
+				Materials.Add(MaterialIndex, MID);
+				return MID;
+			}
 			const FOsdsGltfMaterial& Author = Built->Model.Materials[MaterialIndex];
 			UTexture* Texture = Built->Model.ImageFiles.IsValidIndex(Author.BaseColorImage)
 				? OsdsCarMaterials::LoadTexture(Built->Model.ImageFiles[Author.BaseColorImage], true, false) : nullptr;
@@ -206,6 +216,12 @@ UMaterialInstanceDynamic* UOsdsCarPresentationComponent::MaterialFor(int32 Mater
 			ScreenMID->SetVectorParameterValue(TEXT("Arc"), FLinearColor(S.TachStartDeg, S.TachDegPerThousand, S.TachPaintedEndDeg, 0.f));
 			ScreenMID->SetVectorParameterValue(TEXT("SpeedMin"), FLinearColor(S.SpeedBox.X, S.SpeedBox.Y, 0.f, 0.f));
 			ScreenMID->SetVectorParameterValue(TEXT("SpeedMax"), FLinearColor(S.SpeedBox.Z, S.SpeedBox.W, 0.f, 0.f));
+			if (S.bSpeedOnly)
+			{
+				ScreenMID->SetScalarParameterValue(TEXT("SpeedOnly"), 1.f);
+				ScreenMID->SetVectorParameterValue(TEXT("UnitMin"), FLinearColor(S.SpeedUnitBox.X, S.SpeedUnitBox.Y, 0.f, 0.f));
+				ScreenMID->SetVectorParameterValue(TEXT("UnitMax"), FLinearColor(S.SpeedUnitBox.Z, S.SpeedUnitBox.W, 0.f, 0.f));
+			}
 			ScreenMID->SetScalarParameterValue(TEXT("Backlight"), static_cast<float>(S.Backlight));
 			MID = ScreenMID;
 			ScreenMaterial = ScreenMID;
@@ -412,6 +428,17 @@ double UOsdsCarPresentationComponent::GetDialValue(const FString& Quantity) cons
 	return std::numeric_limits<double>::quiet_NaN();
 }
 
+double UOsdsCarPresentationComponent::GetScreenSpeed(FString& OutUnit) const
+{
+	OutUnit.Reset();
+	if (!ScreenMaterial || !Built.IsValid() || !Built->Profile.Screen.IsSet() || !Built->Profile.Screen->bSpeedOnly)
+	{
+		return std::numeric_limits<double>::quiet_NaN();
+	}
+	OutUnit = OsdsSpeedUnits::Label(bScreenSpeedMetric ? EOsdsSpeedUnits::Kmh : EOsdsSpeedUnits::Mph);
+	return ScreenSpeed;
+}
+
 double UOsdsCarPresentationComponent::NeedleAngleRad(const FOsdsDialSpec& Dial, double Value)
 {
 	const double Range = Dial.MaxValue - Dial.MinValue;
@@ -422,7 +449,16 @@ double UOsdsCarPresentationComponent::NeedleAngleRad(const FOsdsDialSpec& Dial, 
 
 void UOsdsCarPresentationComponent::UpdateDials(float DeltaTime)
 {
-	if (ScreenMaterial)
+	if (ScreenMaterial && Built.IsValid() && Built->Profile.Screen.IsSet() && Built->Profile.Screen->bSpeedOnly)
+	{
+		const EOsdsSpeedUnits Units = OsdsSpeedUnits::Get();
+		ScreenSpeed = FMath::Min(999, OsdsSpeedUnits::Shown(LastState.SpeedMps, Units));
+		bScreenSpeedMetric = Units == EOsdsSpeedUnits::Kmh;
+		// Mph is the existing material's digit input. The original layout sets its own unit label.
+		ScreenMaterial->SetScalarParameterValue(TEXT("Mph"), static_cast<float>(ScreenSpeed));
+		ScreenMaterial->SetScalarParameterValue(TEXT("Metric"), bScreenSpeedMetric ? 1.f : 0.f);
+	}
+	else if (ScreenMaterial)
 	{
 		// A digital tachometer's arc follows the engine closely (about 0.05 s); the speed as the car's.
 		const double Target = DialTarget(TEXT("rpm"), LastState);
@@ -919,6 +955,7 @@ void UOsdsCarPresentationComponent::SetMirrorsLive(bool bLive, USceneComponent* 
 		MirrorCapture->HiddenActors.Add(Car);
 	}
 	MirrorCapture->TextureTarget = MirrorTarget;
+	MirrorCapture->ProfilingEventName = TEXT("OSDS Rear-view Mirrors");
 	MirrorCapture->CaptureSource = SCS_SceneColorHDR;
 	MirrorCapture->bCaptureEveryFrame = false;
 	MirrorCapture->bCaptureOnMovement = false;

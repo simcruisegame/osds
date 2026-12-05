@@ -20,7 +20,21 @@ $ErrorActionPreference = 'Stop'
 $Path = (Resolve-Path $Path).Path
 $Sheets = @(Get-ChildItem $Path -Recurse -Filter 'review.md')
 if (-not $Sheets.Count) { Write-Host "No review.md under $Path"; exit 1 }
+$Report = Join-Path $Path 'report.md'
+$Marker = Join-Path $Path 'preflight-auto.txt'
+$IsPreflight = (Test-Path $Report) -and (Test-Path $Marker)
+$Auto = @(if ($IsPreflight) { Get-Content -LiteralPath $Marker })
+$Paired = $Auto -contains 'timing paired'
 $Incomplete = 0; $Failed = 0; $Invalid = 0
+if ($Paired) {
+    $ExpectedCases = @($Auto | Where-Object { $_ -like 'case *' } | ForEach-Object { $_.Substring(5) })
+    $ActualCases = @($Sheets | Where-Object { $_.Directory.Parent.FullName -eq $Path } | ForEach-Object { $_.Directory.Name })
+    if (!$ExpectedCases.Count -or $ActualCases.Count -ne $Sheets.Count -or $ActualCases.Count -ne $ExpectedCases.Count -or
+        (Compare-Object $ExpectedCases $ActualCases)) {
+        $Invalid++
+        Write-Host "NOT VALID FOR SIGN-OFF expected cases [$($ExpectedCases -join ', ')], found [$($ActualCases -join ', ')]"
+    }
+}
 foreach ($S in $Sheets) {
     $T = Test-ReviewSheet $S.FullName
     $Rel = $S.FullName.Substring($Path.Length).TrimStart('\')
@@ -31,17 +45,35 @@ foreach ($S in $Sheets) {
     # resolution or the preset's screen percentage, the run is not valid for sign-off.
     $Log = Join-Path $S.DirectoryName 'game.log'
     $Set = if (Test-Path $Log) { Select-String -Path $Log -Pattern 'REVIEW SETTINGS .*valid=(\w+) why=(\S+)' | Select-Object -Last 1 } else { $null }
+    $InvalidReasons = @()
     if (-not $Set -or $Set.Matches[0].Groups[1].Value -ne 'yes') {
+        $InvalidReasons += $(if ($Set) { $Set.Matches[0].Groups[2].Value } else { 'no REVIEW SETTINGS line in game.log' })
+    }
+    if ($IsPreflight) {
+        $StatsPath = Join-Path $S.DirectoryName 'preflight.json'
+        $Stats = Read-ReviewJson $StatsPath
+        if ($Paired) {
+            $TimingDir = Join-Path $S.DirectoryName 'timing'
+            if ($Stats -and "$($Stats.road)-$($Stats.car)" -ne $S.Directory.Name) { $InvalidReasons += 'visual-drive-mismatch' }
+            $Pair = @{
+                Visual = $Stats; Timing = (Read-ReviewJson (Join-Path $TimingDir 'preflight.json'))
+                VisualSettings = (Read-ReviewJson (Join-Path $S.DirectoryName 'review.json')).settings
+                TimingSettings = Read-ReviewJson (Join-Path $TimingDir 'settings.json')
+                Road = $Stats.road; Car = $Stats.car
+            }
+            $InvalidReasons += @(Get-PairedPreflightReasons @Pair)
+        } elseif ($Stats) {
+            $InvalidReasons += @(Get-ReviewFrameTimingReasons $Stats)
+        } else { $InvalidReasons += 'no pre-flight receipt' }
+    }
+    if ($InvalidReasons.Count) {
         $Invalid++
-        Write-Host "NOT VALID FOR SIGN-OFF $Rel : $(if ($Set) { $Set.Matches[0].Groups[2].Value } else { 'no REVIEW SETTINGS line in game.log' })"
+        Write-Host "NOT VALID FOR SIGN-OFF $Rel : $($InvalidReasons -join ', ')"
     }
 }
 
 # A pre-flight run: record the reviewed result for scripts\playtest.ps1.
-$Report = Join-Path $Path 'report.md'
-$Marker = Join-Path $Path 'preflight-auto.txt'
-if ((Test-Path $Report) -and (Test-Path $Marker) -and $Incomplete -eq 0) {
-    $Auto = Get-Content $Marker
+if ($IsPreflight -and $Incomplete -eq 0) {
     $Commit = ($Auto | Where-Object { $_ -like 'commit *' }) -replace '^commit ', ''
     $AutoResult = ($Auto | Where-Object { $_ -like 'result *' }) -replace '^result ', ''
     $Verdict = if ($AutoResult -eq 'PASS' -and $Failed -eq 0 -and $Invalid -eq 0) { 'PASS' } else { 'FAIL' }
@@ -53,6 +85,6 @@ if ((Test-Path $Report) -and (Test-Path $Marker) -and $Incomplete -eq 0) {
     }
 }
 Write-Host ("{0} sheets: {1} not reviewed, {2} with FAIL items, {3} NOT VALID FOR SIGN-OFF" -f $Sheets.Count, $Incomplete, $Failed, $Invalid)
-if ($Incomplete -or $Failed -or $Invalid) { exit 1 }
+if ($Incomplete -or $Failed -or $Invalid -or ($IsPreflight -and $AutoResult -ne 'PASS')) { exit 1 }
 Write-Host 'ALL REVIEWED, NO FAIL'
 exit 0

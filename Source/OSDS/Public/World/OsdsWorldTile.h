@@ -44,6 +44,8 @@ public:
 
 	FIntPoint GetTileId() const { return TileId; }
 	const FOsdsTileBuild* GetBuild() const { return Build.Get(); }
+	/** A newly streamed neighbour can bring walls that extend into this tile. */
+	void CullPalmsAgainst(const FOsdsTileBuild& Neighbour);
 	/** Frees the road faces kept for the start pick (FOsdsTileBuild::RoadTops) once the car is placed. */
 	void DropRoadTops() { if (Build.IsValid()) Build->RoadTops.Reset(); }
 	/** The named places' lettering on this tile. */

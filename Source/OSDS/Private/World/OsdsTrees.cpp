@@ -847,6 +847,14 @@ void AOsdsTrees::Refresh()
 {
 	AOsdsWorldStreamer* Stream = Streamer.Get();
 	if (!Stream || Rings.Num() != 6) return;
+	int32 BuildingConflicts = 0;
+	int32 CrownsTrimmed = 0;
+	auto BlockedByBuilding = [&](const FVector& BaseCm, double RadiusM, double HeightM)
+	{
+		if (!Stream->IntersectsBuilding(BaseCm, RadiusM, HeightM)) return false;
+		++BuildingConflicts;
+		return true;
+	};
 	for (UHierarchicalInstancedStaticMeshComponent* Ring : Rings) Ring->ClearInstances();
 	const FOsdsWorldFrame& Frame = Stream->GetFrame();
 	const double Side = Frame.TileSizeM;
@@ -999,9 +1007,15 @@ void AOsdsTrees::Refresh()
 					const int32 Variants = PalmRings.Num();
 					const int32 V = FMath::Clamp(FMath::RoundToInt((Row.HeightM - 8.0) / 8.0 * Variants - 0.5), 0, Variants - 1);
 					const double Nominal = 8.0 + 8.0 * (V + 0.5) / Variants;
-					PalmLists[V].Add(FTransform(FRotator(0.0, (H >> 10) % 360, 0.0), At, FVector(FMath::Clamp(Row.HeightM / Nominal, 0.6, 1.5))));
-					++Placed;
-					continue;
+					const double Scale = FMath::Clamp(Row.HeightM / Nominal, 0.6, 1.5);
+					const OsdsTileDetail::FPalmDimensions Space = OsdsTileDetail::PalmDimensions(V, Scale);
+					if (!Stream->IntersectsBuilding(At, Space.RadiusM, Space.HeightM))
+					{
+						PalmLists[V].Add(FTransform(FRotator(0.0, (H >> 10) % 360, 0.0), At, FVector(Scale)));
+						++Placed;
+						continue;
+					}
+					// A broadleaf can fit the measured spot when the palm's lean and span cannot.
 				}
 			}
 			// The species from the aerial reading: the region gives the share of conifers, and each
@@ -1029,8 +1043,20 @@ void AOsdsTrees::Refresh()
 			// A conifer's crown is narrower than the canopy peak's footprint suggests; a segmented
 			// crown is its own measured width (a conifer's mesh a little inside it).
 			const double Narrow = Row.bShape ? (bPine ? 0.85 : 1.0) : (bPine ? 0.75 : 1.0);
-			const double Long = FMath::Clamp(Fit.LongM * Narrow, 1.5, Row.HeightM * 0.95);
-			const double Short = FMath::Clamp(Fit.ShortM * Narrow, 1.5, Row.HeightM * 0.95);
+			double Long = FMath::Clamp(Fit.LongM * Narrow, 1.5, Row.HeightM * 0.95);
+			double Short = FMath::Clamp(Fit.ShortM * Narrow, 1.5, Row.HeightM * 0.95);
+			// The leaf cards extend a little outside their nominal one-metre crown.
+			const double RadiusM = 0.65 * FMath::Max(Long, Short);
+			const double HeightM = 1.05 * Row.HeightM;
+			if (Stream->IntersectsBuilding(At, RadiusM, HeightM))
+			{
+				// Keep a smaller crown in a tight verge when it still has enough clear space.
+				constexpr double Trim = 0.6;
+				if (BlockedByBuilding(At, RadiusM * Trim, HeightM)) continue;
+				Long *= Trim;
+				Short *= Trim;
+				++CrownsTrimmed;
+			}
 			// A round crown (within 15 %) keeps a random turn, so the meshes do not all face one way.
 			const double Yaw = Row.bShape && Fit.LongM > 1.15 * Fit.ShortM ? Fit.YawDeg : (H >> 10) % 360;
 			const FTransform Xf(FRotator(0.0, Yaw, 0.0), At, FVector(Long, Short, Row.HeightM));
@@ -1123,6 +1149,7 @@ void AOsdsTrees::Refresh()
 					if (!Stream->SurfaceHeightAt(At, Z)) continue;
 					At.Z = Z - 5.0;
 					const double Vary = 0.7 + ((H >> 20) & 255) / 255.0 * 0.6;
+					if (BlockedByBuilding(At, 0.65 * Crown * Vary, 1.4 * HeightM * Vary)) continue;
 					ShrubList.Add(FTransform(FRotator(0.0, (H >> 3) % 360, 0.0), At, FVector(Crown * Vary, Crown * Vary, HeightM * Vary * 1.3)));
 				}
 			}
@@ -1131,7 +1158,8 @@ void AOsdsTrees::Refresh()
 		ShrubRing->BuildTreeIfOutdated(false, true);
 	}
 	Shrubs = ShrubList.Num();
-	UE_LOG(LogOsdsTrees, Display, TEXT("%d trees and %d shrubs on %d tiles"), Placed, Shrubs, Shown.Num());
+	UE_LOG(LogOsdsTrees, Display, TEXT("%d trees and %d shrubs on %d tiles (%d building overlaps removed, %d crowns trimmed)"),
+		Placed, Shrubs, Shown.Num(), BuildingConflicts, CrownsTrimmed);
 }
 
 void AOsdsTrees::Tick(float DeltaSeconds)
@@ -1291,10 +1319,12 @@ void AOsdsTrees::Tick(float DeltaSeconds)
 		}
 	}
 
-	// Re-place when the tiles with trees change or the floating origin moves.
+	// A building may arrive from a neighbour after the canopy on this tile was placed.
 	TSet<FIntPoint> Ready;
 	for (const FIntPoint& Id : Present) if (Canopy.Contains(Id)) Ready.Add(Id);
-	if (Ready.Num() != Shown.Num() || !Ready.Includes(Shown) || Frame.OriginTile != ShownOrigin)
+	const bool bBuildingsChanged = ShownTilesInstalled != Stream->TilesInstalled && !Ready.IsEmpty();
+	ShownTilesInstalled = Stream->TilesInstalled;
+	if (Ready.Num() != Shown.Num() || !Ready.Includes(Shown) || Frame.OriginTile != ShownOrigin || bBuildingsChanged)
 	{
 		Shown = MoveTemp(Ready);
 		ShownOrigin = Frame.OriginTile;

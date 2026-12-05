@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Async/Future.h"
 
 class AOsdsPlayerController;
 
@@ -34,6 +35,8 @@ class OSDS_API FOsdsReviewRecorder
 {
 public:
 	void Begin(const FString& InOutputDir);
+	/** Guard the scripted drive and sample its renderer without taking any pictures. */
+	void BeginTiming(const FString& InOutputDir);
 	bool IsOn() const { return bOn; }
 
 	/** Each drive frame: the steering and gauge samples, the place card, and the timed shots. */
@@ -41,15 +44,22 @@ public:
 	/** Something worth a picture happened; at most one event shot a second. */
 	void Event(const FString& Name, float DriveSeconds);
 
-	/** A shot is due: the next screenshot is also saved full size. */
-	bool WantsShot() const { return bOn && !PendingName.IsEmpty() && !bPrepared; }
+	struct FShot
+	{
+		FString Name;
+		FString Sidecar;
+	};
+
 	/** At the screenshot request: the car's state and the close-up boxes for this frame. */
-	void PrepareShot(AOsdsPlayerController& Player, float DriveSeconds);
+	FShot PrepareShot(AOsdsPlayerController& Player, float DriveSeconds);
 	/** The screenshot's pixels: saves the PNG and its sidecar when a shot was prepared. */
-	void OnFrame(int32 Width, int32 Height, const TArray<FColor>& Pixels);
+	void OnFrame(FShot Shot, int32 Width, int32 Height, const TArray<FColor>& Pixels);
 
 	/** review.json: steering, gauges, events and shots. */
 	void Finish(const FString& Verdict, const FString& Reasons);
+
+	/** Stop input guarding and finish pending writes, including when a drive is interrupted. */
+	void EndCapture();
 
 	/**
 	 * The graphics the engine really has now, as one "REVIEW SETTINGS" log line and JSON: preset,
@@ -58,7 +68,7 @@ public:
 	 * group at the preset's level or higher, the screen's own resolution (-OsdsNativeRes=WxH,
 	 * else the primary display) and a screen percentage not below the preset's.
 	 */
-	FString SettingsJson(bool bLog);
+	FString SettingsJson(bool bLog, bool bGameplay = false);
 
 	/** Where the car is now (the pre-flight sets it each frame): written into each frame's sidecar. */
 	void SetPosition(double Lat, double Lon, double HeadingDeg, double PathM) { PosLat = Lat; PosLon = Lon; PosHeadingDeg = HeadingDeg; PosPathM = PathM; }
@@ -80,13 +90,12 @@ private:
 	float ResFractionMin = 0.f;
 	float ResFractionMax = 0.f;
 	bool bOn = false;
+	bool bTimingOnly = false;
 	FString OutputDir;
 	float NextTimedS = 0.f;
 	float LastEventS = -10.f;
 	int32 ShotIndex = 0;
 	FString PendingName;
-	bool bPrepared = false;
-	FString PendingSidecar;
 	FString LastPlaceCard;
 	float PlaceClock = 0.f;
 	/** The stick the driver (the robot) gives now, -1..1. */
@@ -113,5 +122,8 @@ private:
 	double LastSpeedMps = 0.0;
 
 	TArray<FString> Events;
+	static constexpr int32 MaxPendingShots = 4;
+	TArray<TSharedFuture<FString>> ShotJobs;
+	void CollectShots(bool bWait);
 	TArray<FString> Shots;
 };

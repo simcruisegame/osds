@@ -2,13 +2,17 @@
 
 The short version of each release, newest first. Every release has full notes in [docs/release/notes/](docs/release/notes/). OSDS was called SimCruise up to 2.0.3 and Sunday Driver up to 1.0.8 ([history](docs/history.md)).
 
-## 3.0 (in progress)
+## 3.0.0 playtest
+
+**Four drivable cars, a cleaner world, and a sport jet.** The Road America bridge crossing, building and tree overlaps, cockpit mirrors, and controller atlas received fixes. Pick **Fly the sport jet** in the pause menu to start in Salina, Kansas. [Windows install and playtest notes](docs/release/notes/3.0.0.md)
 
 **Road names on the map and HUD:** the HUD shows the name (and route number) of the road you are on above the speed, and the round map names streets along their roads, route numbers in plain plates, and towns and neighbourhoods, fewer of them as you zoom out (`osds.Hud.RoadName`, `osds.Hud.MapLabels` turn them off).
 
 **DLSS upscaling on NVIDIA RTX cards:** the High preset renders 58 % of the picture and rebuilds it with DLSS (a transformer model), which is cleaner than the engine's TSR at a lower resolution and 3-5 ms cheaper on the RTX 2070 Max-Q laptop at 28 W. Other GPUs, and any PC without the DLSS file, keep TSR. The DLSS file is not part of the source: `scripts/fetch-dlss.ps1` fetches it, and a release carries it only when built with `OSDS_SHIP_DLSS=1` (NVIDIA's credit terms are the Owner's call, `licenses/NVIDIA DLSS.txt`).
 
 **The steering wheel turns as one piece:** the Miata's wheel no longer splits in a turn (part of the rim stayed still while the rest turned), and on the Miata, Corvette and Mini the column stalks no longer swing round with it.
+
+**Porsche 911 Carrera S (992) to drive:** pick it in the car menu. It drives like the tested car on the bench: 0-60 mph in 3.13 s (Car and Driver and MotorWeek: 3.0 s), 70-0 mph in 134 ft (136 ft) and 1.07 g on the skidpad (1.06 g). Its tyres now grip like modern summer tyres, the front no longer runs out of grip first, and stability control no longer acts in ordinary corners.
 
 **Motion blur is back:** the gentle 2.x motion blur (`osds.MotionBlur.Scale` now defaults to 1; set it to 0 to turn it off). Car captures still switch it off on purpose.
 

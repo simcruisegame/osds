@@ -159,6 +159,7 @@ Assert-That ($Default[2] -eq $Native[2]) 'the screen is still named for the revi
 Assert-That ($Default -contains '-OsdsWindowRes=1920x1080') 'a visible run is asked for a 1920x1080 window'
 Assert-That ((@(Get-TestResolution 'native') -join ' ') -eq ($Native -join ' ')) "'native' is the screen's own size"
 Assert-That ((@(Get-TestResolution '1280x720'))[0] -eq '-ResX=1280') 'a chosen size is used'
+Assert-That ((@(Get-TestResolution '3440x1440')) -contains '-ForceRes') 'an explicit size is not clamped by the display'
 $Threw = $false
 try { Get-TestResolution 'huge' | Out-Null } catch { $Threw = $true }
 Assert-That $Threw 'a bad size is refused'
@@ -193,12 +194,48 @@ Assert-That ('unexpected-frame-capture' -in (Get-ReviewTimingReasons $Timing)) '
 $Timing.frames = 0
 $Timing.frame_p95_ms = $null
 Assert-That ('invalid-frame-p95' -in (Get-ReviewTimingReasons $Timing)) 'timing rejects an absent frame-time measurement'
+$ShortVisual = [pscustomobject]@{ result = 'PASS'; frames = 68; timed_frames = 86; frame_p95_ms = 114.7 }
+Assert-That (((Get-ReviewFrameTimingReasons $ShortVisual) -join ',') -eq 'insufficient-timed-frames') 'a short visual capture cannot pass on too few timing samples'
+$ShortVisual.timed_frames = 100
+Assert-That ((Get-ReviewFrameTimingReasons $ShortVisual).Count -eq 0) 'a visual capture can supply a complete timing sample'
+
+$Start = [pscustomobject]@{ lat = 25.781921; lon = -80.130308 }
+$Visual = [pscustomobject]@{ result = 'FAIL'; reasons = 'slow-frames-p95-100ms,hitches-49-over-100ms'; frames = 498
+    viewcheck_ran = $true; viewcheck_passed = $true
+    timed_frames = 913; frame_p95_ms = 100.1; road = 'ocean-drive'; car = 'nb2001_lowered'; drive_start = $Start; drive_seconds = 60 }
+$Gameplay = [pscustomobject]@{ result = 'FAIL'; reasons = 'few-frames-0'; frames = 0
+    viewcheck_ran = $false
+    timed_frames = 1238; frame_p95_ms = 47.6; hitches_over_100ms = 0; road = $Visual.road; car = $Visual.car; drive_start = $Start; drive_seconds = 60 }
+$SettingValues = @{ resolution = '3440x1440'; native = '3440x1440'; preset = 'ultra'; valid_for_sign_off = $true; live_mirrors = $true; mirror_interval = 1 }
+$VisualSettings = [pscustomobject]($SettingValues + @{ mode = 'visual' })
+$GameplaySettings = [pscustomobject]($SettingValues + @{ mode = 'gameplay' })
+$Pair = @{ Visual = $Visual; Timing = $Gameplay; VisualSettings = $VisualSettings; TimingSettings = $GameplaySettings; Road = $Visual.road; Car = $Visual.car }
+Assert-That ((Get-PairedPreflightReasons @Pair).Count -eq 0) 'a clean matched gameplay result supplies pacing alongside full-quality pictures'
+$Gameplay.viewcheck_ran = $true
+Assert-That ('unexpected-timing-viewcheck' -in (Get-PairedPreflightReasons @Pair)) 'the gameplay drive must omit the startup photograph'
+$Gameplay.viewcheck_ran = $false
+$Visual.reasons += ',road-gaps-1'
+Assert-That ('road-gaps-1' -in (Get-PairedPreflightReasons @Pair)) 'recording cannot excuse a visual run with road faults'
+$Visual.reasons = 'slow-frames-p95-100ms'
+$Gameplay.hitches_over_100ms = 6
+Assert-That ('gameplay-hitches-over-limit' -in (Get-PairedPreflightReasons @Pair)) 'the gameplay hitch limit still applies'
+$GameplaySettings.mirror_interval = 2
+Assert-That ('timing-mirror-settings' -in (Get-PairedPreflightReasons @Pair)) 'gameplay evidence keeps the shipped mirror refresh rate'
+$GameplaySettings.resolution = '1920x1080'
+Assert-That ('timing-display-mismatch' -in (Get-PairedPreflightReasons @Pair)) 'a smaller timing viewport cannot sign off a native visual run'
+$Pair.Timing = $null
+Assert-That ('missing-timing-receipt' -in (Get-PairedPreflightReasons @Pair)) 'native Ultra sign-off requires gameplay evidence'
 
 # The scripts use them.
 $Pre = Get-Content (Join-Path $PSScriptRoot 'preflight.ps1') -Raw
 Assert-That ($Pre -match "\[string\]\`$Resolution = '1920x1080'") 'preflight.ps1 defaults -Resolution to 1920x1080'
 Assert-That ($Pre -match 'Get-TestResolution \$Resolution' -and $Pre -notmatch '@\(Get-NativeResolution\)') 'preflight.ps1 uses Get-TestResolution, not the native size'
-Assert-That ($Pre -match 'timed_frames') 'preflight.ps1 fails a run that timed no frames'
+Assert-That ($Pre -match 'Get-ReviewFrameTimingReasons \$Stats') 'preflight.ps1 checks that the frame sample can support sign-off'
+Assert-That ($Pre -match '\$VisualArgs[^\r\n]+if \(\$ShowWindow\) \{ ''-OsdsAsyncPreflight''') 'visible pre-flight uses asynchronous capture'
+Assert-That ($Pre -match '\$TimingArgs[^\r\n]+-OsdsPreflightNoFrames[^\r\n]+-OsdsTimingEvidence' -and $Pre -match 'Get-PairedPreflightReasons @Pair') 'native Ultra pre-flight uses a separate gameplay timing drive'
+$Launch = Get-Content (Join-Path $PSScriptRoot 'launch-review.ps1') -Raw
+Assert-That ($Launch -match 'elseif \(\$ShowWindow\) \{\s*\$GameArgs \+= ''-OsdsAsyncPreflight''') 'visible visual reviews use asynchronous capture and timing-only runs take precedence'
+Assert-That ($Launch -match 'Get-ReviewFrameTimingReasons \$Receipt') 'visible reviews also check the frame sample'
 $Check = Get-Content (Join-Path $PSScriptRoot 'check.ps1') -Raw
 Assert-That ($Check -match 'Test-GpuTestLockHeld' -and $Check -match '-MaxParallelActions=' -and $Check -match 'PriorityClass') 'check.ps1 throttles while a GPU test runs'
 

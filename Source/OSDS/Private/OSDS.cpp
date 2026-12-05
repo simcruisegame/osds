@@ -3,8 +3,10 @@
 #include "OSDS.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
+#include "Misc/CoreDelegates.h"
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
+#include "Presentation/OsdsCarAssets.h"
 
 namespace
 {
@@ -49,7 +51,17 @@ namespace
 		virtual void StartupModule() override
 		{
 			MoveDataFromSimCruise();
+			CarPreparationsExit = FCoreDelegates::OnPreExit.AddStatic(&OsdsCarAssets::DrainPreparations);
 		}
+
+		virtual void ShutdownModule() override
+		{
+			FCoreDelegates::OnPreExit.Remove(CarPreparationsExit);
+			OsdsCarAssets::DrainPreparations();
+		}
+
+	private:
+		FDelegateHandle CarPreparationsExit;
 	};
 }
 

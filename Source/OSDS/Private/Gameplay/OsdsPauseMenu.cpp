@@ -96,6 +96,7 @@ const TArray<FRowInfo>& SOsdsPauseMenu::Rows(int32 InPage)
 		Row(EOsdsMenuRow::PlanRoute, EKind::Action, EIcon::Route, TEXT("Plan a route"), TEXT("Put stops on the map"), TEXT("Move the cross over the map and add stops. The GPS finds the roads between them.")),
 		Row(EOsdsMenuRow::FamousRoads, EKind::Action, EIcon::Star, TEXT("Famous roads"), TEXT("Great drives with the route ready"), TEXT("Go to the start of a famous road. The route to its end starts when you arrive.")),
 		Row(EOsdsMenuRow::RaceTracks, EKind::Action, EIcon::Flag, TEXT("Race tracks"), TEXT("Ovals and road courses across the US"), TEXT("Start on the start/finish straight of a real race track, facing the way the races run.")),
+		Row(EOsdsMenuRow::SportJet, EKind::Action, EIcon::Flag, TEXT("Fly the sport jet"), TEXT("Salina Regional Airport, Kansas"), TEXT("Start on runway 17. Fly with keyboard or controller.")),
 		Row(EOsdsMenuRow::Traffic, EKind::Value, EIcon::Traffic, TEXT("Traffic"), TEXT("Other cars on the road"), TEXT("How many other cars drive near you.")),
 		Row(EOsdsMenuRow::Atlas, EKind::Action, EIcon::Map, TEXT("Road atlas"), TEXT("Jump to any place on the map"), TEXT("The full map. Pin a place and drive there now.")),
 		Row(EOsdsMenuRow::Quit, EKind::Action, EIcon::Back, TEXT("Quit the game"), TEXT("Back to the desktop"), TEXT("You are asked first. Your settings are already saved.")),
@@ -303,27 +304,12 @@ TSharedRef<SWidget> SOsdsPauseMenu::BuildPage(int32 P)
 		}
 		Widget->SetTag(FName(*FString::Printf(TEXT("Row.%s"), *Info.Title)));
 		RowWidgets[P].Add(Widget);
-		// Eight rows (Settings) sit closer so the list stays above the hints.
 		Column->AddSlot().AutoHeight().Padding(0, 0, 0, List.Num() > 7 ? 4 : 14)[Widget.ToSharedRef()];
 	}
 
-	TSharedRef<SOverlay> Layout = SNew(SOverlay)
-		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(70.f, List.Num() > 7 ? 150.f : 190.f, 0.f, 0.f)
-		[
-			Column
-		]
-		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(0.f, 190.f, 96.f, 0.f)
-		[
-			bDrive ? BuildRouteCard() : BuildHelpCard()
-		]
-		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(96.f, 0.f, 0.f, 52.f)
-		[
-			BuildHints()
-		];
 	if (P == 2)
 	{
-		// What the two main lenses do, at the bottom left.
-		Layout->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(96.f, 0.f, 0.f, 128.f)
+		Column->AddSlot().AutoHeight().Padding(26.f, 14.f, 0.f, 0.f)
 		[
 			Card(720.f, SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight()[Text(TEXT("Natural or True FOV?"), EWeight::ExtraBold, 26.f, White())]
@@ -334,7 +320,33 @@ TSharedRef<SWidget> SOsdsPauseMenu::BuildPage(int32 P)
 				])
 		];
 	}
-	return Layout;
+
+	return SNew(SOverlay)
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Fill).Padding(70.f, List.Num() > 7 ? 150.f : 190.f, 0.f, 52.f)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().FillHeight(1.f).HAlign(HAlign_Left).Padding(0.f, 0.f, 0.f, 14.f)
+			[
+				SNew(SScrollBox)
+				.Clipping(EWidgetClipping::ClipToBounds)
+				.AllowOverscroll(EAllowOverscroll::No)
+				.ScrollWhenFocusChanges(EScrollWhenFocusChanges::InstantScroll)
+				.NavigationScrollPadding(12.f)
+				+ SScrollBox::Slot()
+				.Padding(0.f, 0.f, 22.f, 0.f) // Keep the focused row's rightward nudge inside the clip.
+				[
+					Column
+				]
+			]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left).Padding(26.f, 0.f, 0.f, 0.f)
+			[
+				BuildHints()
+			]
+		]
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(0.f, 190.f, 96.f, 0.f)
+		[
+			bDrive ? BuildRouteCard() : BuildHelpCard()
+		];
 }
 
 TSharedRef<SWidget> SOsdsPauseMenu::BuildRouteCard()

@@ -540,6 +540,114 @@ bool FOsdsPresentationRigWholeWheelTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// The 2020 Porsche 911 Carrera S (992.1): one "Rims" node holds all four wheels, so they are cut by
+// geometry. A generated analogue tachometer and an original digital speed readout fill two gauges.
+// No Porsche mark may remain (crest, lettering).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPresentationRigPorsche992Test, "OSDS.Presentation.Rig.Porsche992", Flags)
+bool FOsdsPresentationRigPorsche992Test::RunTest(const FString& Parameters)
+{
+	FLoaded L;
+	if (LoadAndRig(*this, TEXT("porsche992"), L))
+	{
+		CheckRig(*this, TEXT("porsche992"), L);
+		TestFalse(TEXT("porsche992 wheels are found by geometry (one Rims node)"), L.Rigged.bNamedWheels);
+		for (int32 W = 0; W < 4; ++W)
+		{
+			TestTrue(FString::Printf(TEXT("porsche992 wheel %d has triangles"), W), L.Rigged.Wheels[W].NumTriangles() > 100);
+		}
+		TestTrue(TEXT("porsche992 front hubs ahead of the rear"), L.Rigged.HubsCm[0].X > L.Rigged.HubsCm[2].X && L.Rigged.HubsCm[1].X > L.Rigged.HubsCm[3].X);
+		TestTrue(TEXT("porsche992 has a steering wheel part"), L.Rigged.bHasSteeringWheel && L.Rigged.SteeringWheel.NumTriangles() > 0);
+		const TArray<FVector4> Mirrors = OsdsCarModelRig::MirrorCentresCm(L.Rigged);
+		if (TestEqual(TEXT("the mirror rig has left, cabin and right slots"), Mirrors.Num(), 3))
+		{
+			TestTrue(TEXT("Porsche left door mirror has glass"), Mirrors[0].W > 0.0 && Mirrors[0].Y < -80.0);
+			TestTrue(TEXT("Porsche cabin mirror has glass"), Mirrors[1].W > 0.0 && FMath::Abs(Mirrors[1].Y) < 2.0 && Mirrors[1].Z > 108.0);
+			TestTrue(TEXT("Porsche right door mirror has glass"), Mirrors[2].W > 0.0 && Mirrors[2].Y > 80.0);
+		}
+		int32 MirrorTriangles = 0;
+		for (const FOsdsRigSection& Section : L.Rigged.Body.Sections)
+		{
+			if (Section.Role == EOsdsCarMaterialRole::MirrorGlass) MirrorTriangles += Section.NumTriangles();
+		}
+		TestEqual(TEXT("only the three mirror panes reflect the rear view"), MirrorTriangles, 268);
+		const FOsdsRiggedCar::FDial* Tach = L.Rigged.Dials.FindByPredicate([&L](const FOsdsRiggedCar::FDial& Dial)
+		{
+			return L.Profile.Dials.IsValidIndex(Dial.Spec) && L.Profile.Dials[Dial.Spec].Quantity == TEXT("rpm");
+		});
+		if (TestNotNull(TEXT("porsche992 has a central tachometer"), Tach) && L.Rigged.bHasSteeringWheel)
+		{
+			const FVector Wheel = L.Rigged.SteeringWheel.PartToVehicle.GetLocation();
+			TestTrue(TEXT("the tachometer is directly ahead of the steering wheel"),
+				Tach->CentreCm.X > Wheel.X && Tach->CentreCm.X < Wheel.X + 30.0
+				&& FMath::Abs(Tach->CentreCm.Y - Wheel.Y) < 2.0);
+			TestTrue(TEXT("the tachometer faces the driver"), Tach->Normal.X < -0.95);
+		}
+		const int32 GaugeSource = L.Model.Materials.IndexOfByPredicate([](const FOsdsGltfMaterial& Material)
+		{
+			return Material.Name == TEXT("07_-_Default343412");
+		});
+		const int32 GaugeExtra = L.Rigged.ExtraMaterials.IndexOfByPredicate([GaugeSource](const FOsdsRiggedCar::FExtraMaterial& Extra)
+		{
+			return Extra.Source == GaugeSource && Extra.Role == EOsdsCarMaterialRole::Gauge;
+		});
+		TestTrue(TEXT("porsche992 has a dedicated speed screen material"), L.Profile.Screen.IsSet()
+			&& L.Profile.Screen->bSpeedOnly && L.Profile.Screen->Material == TEXT("07_-_Default343412#gauge")
+			&& GaugeSource != INDEX_NONE && GaugeExtra != INDEX_NONE);
+		if (GaugeSource != INDEX_NONE && GaugeExtra != INDEX_NONE)
+		{
+			int32 DisplayTriangles = 0;
+			int32 OppositeTriangles = 0;
+			for (const FOsdsRigSection& Section : L.Rigged.Body.Sections)
+			{
+				if (Section.MaterialIndex == L.Model.Materials.Num() + GaugeExtra)
+				{
+					DisplayTriangles += Section.NumTriangles();
+					for (const FVector3f& Vertex : Section.Positions)
+					{
+						const FVector Vehicle = L.Rigged.Body.PartToVehicle.TransformPosition(FVector(Vertex));
+						if (Vehicle.Y < -30.3 || Vehicle.Y > -20.8)
+						{
+							AddError(TEXT("Porsche speed-screen geometry is outside the right inner gauge"));
+							break;
+						}
+					}
+				}
+				if (Section.MaterialIndex == GaugeSource) OppositeTriangles += Section.NumTriangles();
+			}
+			TestEqual(TEXT("right inner gauge island moves to the speed-screen material"), DisplayTriangles, 70);
+			TestEqual(TEXT("left inner gauge island keeps its original material"), OppositeTriangles, 70);
+		}
+		TestTrue(TEXT("porsche992 steering-wheel crest was removed"), L.Rigged.Log.ContainsByPredicate([](const FString& Line)
+		{
+			return Line.StartsWith(TEXT("badge 'crest plate on the steering-wheel hub':"))
+				&& !Line.EndsWith(TEXT(": 0 triangles removed"));
+		}));
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPresentationRigMiniMirrorsTest, "OSDS.Presentation.Rig.MiniMirrors", Flags)
+bool FOsdsPresentationRigMiniMirrorsTest::RunTest(const FString& Parameters)
+{
+	FLoaded L;
+	if (!LoadAndRig(*this, TEXT("mini15s"), L)) return false;
+
+	const TArray<FVector4> Mirrors = OsdsCarModelRig::MirrorCentresCm(L.Rigged);
+	if (TestEqual(TEXT("Mini has left, cabin and right mirror slots"), Mirrors.Num(), 3))
+	{
+		TestTrue(TEXT("Mini left door mirror has glass"), Mirrors[0].W > 0.0 && Mirrors[0].Y < -80.0);
+		TestTrue(TEXT("Mini cabin mirror has glass"), Mirrors[1].W > 0.0 && FMath::Abs(Mirrors[1].Y) < 2.0 && Mirrors[1].Z > 115.0);
+		TestTrue(TEXT("Mini right door mirror has glass"), Mirrors[2].W > 0.0 && Mirrors[2].Y > 80.0);
+	}
+	int32 MirrorTriangles = 0;
+	for (const FOsdsRigSection& Section : L.Rigged.Body.Sections)
+	{
+		if (Section.Role == EOsdsCarMaterialRole::MirrorGlass) MirrorTriangles += Section.NumTriangles();
+	}
+	TestEqual(TEXT("only the Mini's three mirror panes reflect the rear view"), MirrorTriangles, 62);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPresentationRolesTest, "OSDS.Presentation.Roles.Guess", Flags)
 bool FOsdsPresentationRolesTest::RunTest(const FString& Parameters)
 {
