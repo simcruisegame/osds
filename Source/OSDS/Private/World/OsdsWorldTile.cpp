@@ -48,15 +48,16 @@ namespace
 
 	/**
 	 * The cars that park: the bundled models with a fitted presentation. Mostly what a
-	 * Miami street holds (SUVs, a pickup, a minivan, an electric sedan), and the classics
-	 * and sports cars Ocean Drive is known for.
+	 * Miami street holds (a crossover SUV, a minivan, an electric sedan), and the classics
+	 * and sports cars Ocean Drive is known for. (The pickup and the large SUV left in
+	 * December 2026: their models came from other games, issue 211.)
 	 */
 	const TCHAR* ParkedCarFor(uint8 Pick)
 	{
 		struct FShare { int32 UpTo; const TCHAR* Id; };
 		static const FShare Shares[] = {
-			{ 25, TEXT("nb1999") }, { 50, TEXT("mustang65") }, { 75, TEXT("meridian_z") }, { 110, TEXT("model3") },
-			{ 145, TEXT("grandcherokee13") }, { 175, TEXT("f150raptor18") }, { 205, TEXT("odyssey18") }, { 256, TEXT("crv25") },
+			{ 25, TEXT("nb1999") }, { 50, TEXT("mustang65") }, { 75, TEXT("meridian_z") }, { 130, TEXT("model3") },
+			{ 185, TEXT("odyssey18") }, { 256, TEXT("crv25") },
 		};
 		for (const FShare& Share : Shares)
 		{

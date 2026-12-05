@@ -22,8 +22,8 @@
 // given, and then reminds you to remove badges and lettering before committing.
 //
 // Game rips: a CC BY label on Sketchfab is the uploader's claim, and models taken
-// from other games carry it too (issue 211: the shipped Corvette "from Forza
-// Horizon 4", F-150 and Jeep "from Need For Speed").
+// from other games carry it too (three shipped until December 2026, issue 211: a
+// Corvette "from Forza Horizon 4", an F-150 and a Jeep "from Need For Speed").
 // `fetch` refuses any model whose title, description or tags name a game or say
 // the model was ripped or extracted; there is no override. `search` marks them.
 //

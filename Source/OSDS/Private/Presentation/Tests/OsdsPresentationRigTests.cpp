@@ -366,9 +366,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPresentationRigParkedTest, "OSDS.Presentat
 bool FOsdsPresentationRigParkedTest::RunTest(const FString& Parameters)
 {
 	struct FCase { const TCHAR* Id; double LengthM; };
-	// Published overall lengths: Model 3 184.8 in, F-150 Raptor SuperCab 220.0 in,
-	// Grand Cherokee SRT8 (2013) 190.8 in, Odyssey (2018) 203.2 in.
-	const FCase Cases[] = { { TEXT("model3"), 4.694 }, { TEXT("f150raptor18"), 5.588 }, { TEXT("grandcherokee13"), 4.846 }, { TEXT("odyssey18"), 5.161 }, { TEXT("crv25"), 4.694 } };
+	// Published overall lengths: Model 3 184.8 in, Odyssey (2018) 203.2 in.
+	const FCase Cases[] = { { TEXT("model3"), 4.694 }, { TEXT("odyssey18"), 5.161 }, { TEXT("crv25"), 4.694 } };
 	for (const FCase& Case : Cases)
 	{
 		FString Error;

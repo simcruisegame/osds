@@ -6,7 +6,7 @@ How OSDS makes each car's engine sound, where the numbers come from, and how it 
 
 - **Recorded loops when a car has them.** A car with a recording plays loops recorded at steady engine speeds, on throttle and off, inside and outside, blended by engine speed and load. This is how racing games do it.
 - **A synthesized voice for every other car.** It now has the right layout for each car: inline four, 60-degree V6 or cross-plane V8. Each car also has its own exhaust colour.
-- **A turbo** (spool whine, intake whoosh, the sigh or hiss when you lift) for the Mini, the CR-V and the F-150 Raptor.
+- **A turbo** (spool whine, intake whoosh, the sigh or hiss when you lift) for the Mini and the CR-V.
 - **The Model 3's motor:** its magnetic whine and gear mesh, rising with speed and torque.
 - **Volume rows** in Settings: Master, Engine and World.
 
@@ -75,15 +75,13 @@ The lab renderer (`lab/sound/`) renders the voice without the editor, for spectr
 | Miata NB (three) | inline four | 1-3-4-2 | the 2.0 voice, matched to the TurboTheSergal recordings |
 | Mini Cooper S | inline four, turbo | 1-3-4-2 | body 200 Hz, rasp 2.2 kHz; spool from 1300 rpm |
 | CR-V | inline four, turbo | 1-3-4-2 | quiet (rasp 0.4), dark cabin; spool from 1700 rpm |
-| F-150 Raptor | 60° V6, twin turbo | 1-4-2-5-3-6, banks alternate | body 160 Hz; spool from 2500 rpm |
 | Odyssey | 60° V6 | 1-4-2-5-3-6, banks alternate | quiet (rasp 0.5) |
 | 1965 Mustang 289 | cross-plane V8 | 1-5-4-2-6-3-7-8 | deep body 140 Hz, soft rasp, a little lope |
 | Corvette C8 LT2 | cross-plane V8 | 1-8-7-2-6-5-4-3 | bright: body 210 Hz, rasp 2.4 kHz at 1.4 |
 | Camaro IROC-Z L98 | cross-plane V8 | 1-8-4-3-6-5-7-2 | muted: body 160 Hz, rasp 0.6, darker |
-| Grand Cherokee SRT8 | cross-plane V8 (6.4 HEMI) | 1-8-4-3-6-5-7-2 | body 175 Hz, rasp 1.1 |
 | Model 3 | electric | 3 pole pairs, 54 slots | see below |
 
-The Grand Cherokee in the game is the SRT8, which has a 6.4 L HEMI V8, not a V6. The V6 voice therefore goes to the Odyssey and the Raptor, whose EcoBoost engine is a V6.
+The V6 voice goes to the Odyssey. (The F-150 Raptor and the Grand Cherokee SRT8 left the game in December 2026.)
 
 ## Turbo
 
@@ -114,7 +112,7 @@ We searched Freesound for CC0 and CC BY recordings of each car (18 November 2026
 - **Mini Cooper S 2019:** a 54-second contact-microphone drive (TheLittleCrow, CC0). It is clean, but it picks up the engine block, not the exhaust. Tracking its engine speed through gear changes jumped past the 6500 rpm redline, so loops cut from it would be wrong. We did not ship them.
 - **Corvette C5 (LS1) and a 1974 Camaro:** idle and blips from the same engine families as the C8 and the L98 (CC0). These are useful as references, but not as loops.
 - **Turbo blow-off:** a drive-by (CC0).
-- **Nothing usable** for the Raptor's EcoBoost, the Odyssey, the CR-V, the Grand Cherokee SRT8 or the Model 3's motor.
+- **Nothing usable** for the Odyssey, the CR-V or the Model 3's motor.
 
 Racing-game loops need steady engine speeds from idle to the redline. None of these recordings has them. So no car ships with loops yet. The recordings serve as references (order levels in `data/sound/reference/`) and for listening. The owner's own Miata recordings are the first real bank; see [Recording your car](recording-your-car.md).
 

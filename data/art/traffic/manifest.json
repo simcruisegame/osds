@@ -73,42 +73,6 @@
       ]
     },
     {
-      "id": "f150raptor18-096aa1ba",
-      "uid": "096aa1ba46984eeeb196b75f4d213a0a",
-      "kind": "f150raptor18",
-      "length_m": 5.89,
-      "flip": false,
-      "scene": "data/art/traffic/f150raptor18-096aa1ba/scene.gltf",
-      "title": "2018 Ford F-150 Raptor",
-      "author": "Galaxy Car Showroom",
-      "author_url": "https://sketchfab.com/adrianaflak09",
-      "licence": "CC BY 4.0",
-      "source_url": "https://sketchfab.com/3d-models/2018-ford-f-150-raptor-096aa1ba46984eeeb196b75f4d213a0a",
-      "faces": 54340,
-      "fetched": "2026-11-10",
-      "branded": [
-        "ford"
-      ]
-    },
-    {
-      "id": "grandcherokee13-74686a75",
-      "uid": "74686a75e26146a19337724a7e1d458a",
-      "kind": "grandcherokee13",
-      "length_m": 4.82,
-      "flip": false,
-      "scene": "data/art/traffic/grandcherokee13-74686a75/scene.gltf",
-      "title": "2013 Jeep Grand Cherokee SRT8",
-      "author": "Galaxy Car Showroom",
-      "author_url": "https://sketchfab.com/adrianaflak09",
-      "licence": "CC BY 4.0",
-      "source_url": "https://sketchfab.com/3d-models/2013-jeep-grand-cherokee-srt8-74686a75e26146a19337724a7e1d458a",
-      "faces": 15657,
-      "fetched": "2026-11-10",
-      "branded": [
-        "jeep"
-      ]
-    },
-    {
       "id": "tahoe-39b86984",
       "uid": "39b86984238941b0b6a46da6a8c31907",
       "kind": "tahoe",

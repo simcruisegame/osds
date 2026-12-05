@@ -108,8 +108,6 @@ All car models are from [Sketchfab](https://sketchfab.com/) under [CC BY 4.0](ht
 | Formula Car (race car) | ["Formula F222 Ultimate"](https://sketchfab.com/3d-models/formula-f222-ultimate-de780743451748d6b5567b1e190c7908) by [CarlosCG31](https://sketchfab.com/CarlosCG31); changed: turned, wheels joined, plain colours |
 | Honda Accord | ["2018 Honda Accord"](https://sketchfab.com/3d-models/2018-honda-accord-54c227442c4b42dfbaa25e474ad9d736) by [roflowhale](https://sketchfab.com/roflowhale) |
 | Honda CR-V | ["2025 Honda CR-V 1.5 VTEC Turbo CVT"](https://sketchfab.com/3d-models/2025-honda-cr-v-15-vtec-turbo-cvt-91c6673859444597bf006a0ef8570005) by [Palma123 JAAT](https://sketchfab.com/palma123.jaat) |
-| Ford F-150 Raptor | ["2018 Ford F-150 Raptor"](https://sketchfab.com/3d-models/2018-ford-f-150-raptor-096aa1ba46984eeeb196b75f4d213a0a) by [Galaxy Car Showroom](https://sketchfab.com/adrianaflak09) |
-| Jeep Grand Cherokee SRT8 | ["2013 Jeep Grand Cherokee SRT8"](https://sketchfab.com/3d-models/2013-jeep-grand-cherokee-srt8-74686a75e26146a19337724a7e1d458a) by [Galaxy Car Showroom](https://sketchfab.com/adrianaflak09) |
 | Chevrolet Tahoe | ["Chevrolet Tahoe Suv"](https://sketchfab.com/3d-models/chevrolet-tahoe-suv-39b86984238941b0b6a46da6a8c31907) by [maznalamri80](https://sketchfab.com/maznalamri80) |
 | Honda Odyssey | ["Honda Odessey"](https://sketchfab.com/3d-models/honda-odessey-175ce6fbbb11469ab068965ce4854554) by [MattDoesBlender](https://sketchfab.com/MattDoesBlender) |
 | Tesla Model 3 | ["Tesla M3 model"](https://sketchfab.com/3d-models/tesla-m3-model-3a602469d7874d1397efa67182198705) by [wintrez](https://sketchfab.com/wintrez) |
