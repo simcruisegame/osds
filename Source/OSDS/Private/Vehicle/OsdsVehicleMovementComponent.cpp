@@ -44,6 +44,8 @@ struct FOsdsVehiclePhysicsState
 	bool bPendingEngineStart = false;
 	bool bPendingReset = false;
 	FTransform PendingResetTransform = FTransform::Identity;
+	/** Speed along the nose the reset car keeps (m/s, its wheels rolling with it). */
+	double PendingResetSpeedMps = 0.0;
 	FString LastGearMessage;
 	FOsdsVehicleTelemetry Telemetry;
 	TFunction<void(FOsdsVehicleDriverContext&)> Driver;
@@ -120,6 +122,8 @@ namespace
 		T.BodyVelocityLocalMps = Body.Rotation.UnrotateVector(Body.LinearVelocityMps);
 		T.BodyAngularVelocityLocalRadPerSecond = Body.Rotation.UnrotateVector(Body.AngularVelocityRadPerSecond);
 		T.EngineRpm = St.EngineRpm;
+		T.ManifoldGaugePsi = St.ManifoldGaugePsi;
+		T.MaxBoostPsi = S.Sim.GetCar().TurboBoostPsi;
 		T.Gear = St.bManual ? St.SelectedGear : (St.bInReverse ? -1 : St.Gear + 1);
 		T.GearText = S.Sim.GetGearText();
 		T.bManual = St.bManual;
@@ -250,9 +254,11 @@ static void StepVehicleOnPhysicsThread(FOsdsVehiclePhysicsState& S, double Delta
 	{
 		Handle->SetX(S.PendingResetTransform.GetLocation());
 		Handle->SetR(S.PendingResetTransform.GetRotation());
-		Handle->SetV(FVector3d::ZeroVector);
+		Handle->SetV(S.PendingResetTransform.GetRotation().GetForwardVector() * (S.PendingResetSpeedMps * 100.0));
 		Handle->SetW(FVector3d::ZeroVector);
 		S.Sim.ResetState();
+		S.Sim.SetRolling(S.PendingResetSpeedMps);
+		S.PendingResetSpeedMps = 0.0;
 		S.bPendingReset = false;
 		S.bHaveLastVelocity = false;
 	}
@@ -732,8 +738,14 @@ void UOsdsVehicleMovementComponent::SetSteeringAssist(bool bAssist)
 
 void UOsdsVehicleMovementComponent::ResetVehicle(const FTransform& BodyTransform)
 {
+	ResetVehicleRolling(BodyTransform, 0.0);
+}
+
+void UOsdsVehicleMovementComponent::ResetVehicleRolling(const FTransform& BodyTransform, double ForwardSpeedMps)
+{
 	FScopeLock Lock(&PhysicsState->Mutex);
 	PhysicsState->PendingResetTransform = BodyTransform;
+	PhysicsState->PendingResetSpeedMps = FMath::Max(ForwardSpeedMps, 0.0);
 	PhysicsState->bPendingReset = true;
 }
 

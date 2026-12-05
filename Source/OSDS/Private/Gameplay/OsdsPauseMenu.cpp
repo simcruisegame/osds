@@ -96,6 +96,7 @@ const TArray<FRowInfo>& SOsdsPauseMenu::Rows(int32 InPage)
 		Row(EOsdsMenuRow::PlanRoute, EKind::Action, EIcon::Route, TEXT("Plan a route"), TEXT("Put stops on the map"), TEXT("Move the cross over the map and add stops. The GPS finds the roads between them.")),
 		Row(EOsdsMenuRow::FamousRoads, EKind::Action, EIcon::Star, TEXT("Famous roads"), TEXT("Great drives with the route ready"), TEXT("Go to the start of a famous road. The route to its end starts when you arrive.")),
 		Row(EOsdsMenuRow::RaceTracks, EKind::Action, EIcon::Flag, TEXT("Race tracks"), TEXT("Ovals and road courses across the US"), TEXT("Start on the start/finish straight of a real race track, facing the way the races run.")),
+		Row(EOsdsMenuRow::Race, EKind::Value, EIcon::Flag, TEXT("Race"), TEXT("Against cars like yours, Rookie to Ace"), TEXT("At a race track: race cars the same as yours on the same physics. Left and right choose how good the drivers are; A starts the race from the back of the grid, or ends a race that is on.")),
 		Row(EOsdsMenuRow::SportJet, EKind::Action, EIcon::Flag, TEXT("Fly the sport jet"), TEXT("Salina Regional Airport, Kansas"), TEXT("Start on runway 17. Fly with keyboard or controller.")),
 		Row(EOsdsMenuRow::Traffic, EKind::Value, EIcon::Traffic, TEXT("Traffic"), TEXT("Other cars on the road"), TEXT("How many other cars drive near you.")),
 		Row(EOsdsMenuRow::Atlas, EKind::Action, EIcon::Map, TEXT("Road atlas"), TEXT("Jump to any place on the map"), TEXT("The full map. Pin a place and drive there now.")),

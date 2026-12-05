@@ -360,6 +360,8 @@ void AOsdsVehicle::ToDriveTelemetry(const FOsdsCarDefinition& Car, const FOsdsVe
 	Out.BodyVelocityMps = In.BodyVelocityLocalMps;
 	Out.BodyAngularVelocityRadPerS = In.BodyAngularVelocityLocalRadPerSecond;
 	Out.EngineSpeedRpm = In.EngineRpm;
+	Out.ManifoldGaugePsi = In.ManifoldGaugePsi;
+	Out.MaxBoostPsi = Car.TurboBoostPsi;
 	Out.SimTimeS = In.SimTimeS;
 	Out.Gear = In.Gear;
 	Out.bManualTransmission = In.bManual;

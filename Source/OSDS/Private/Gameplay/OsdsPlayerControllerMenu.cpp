@@ -21,6 +21,7 @@
 #include "Gameplay/OsdsPauseMenu.h"
 #include "Gameplay/OsdsPlayerCameraManager.h"
 #include "Gameplay/OsdsPreferences.h"
+#include "Gameplay/OsdsRaceSubsystem.h"
 #include "Gameplay/OsdsRoutePlanner.h"
 #include "Gameplay/OsdsRouteSubsystem.h"
 #include "HAL/IConsoleManager.h"
@@ -227,6 +228,10 @@ FOsdsMenuState AOsdsPlayerController::MenuState() const
 	const float Cars = MenuVar(TEXT("osds.Traffic.Cars"), 20.f);
 	// The driving update brings the traffic switch (ChangeSetting 13); until then the row says so.
 	Set(EOsdsMenuRow::Traffic, Cars < 0.5f ? TEXT("Off") : Cars < 12.f ? TEXT("Light") : TEXT("Normal"))->bUnavailable = !bTrafficSettingReady();
+	{
+		const UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld());
+		Set(EOsdsMenuRow::Race, Race && Race->IsOn() ? FString::Printf(TEXT("On · %s"), FOsdsRaceSkill::Name(Race->GetLevel())) : FString(FOsdsRaceSkill::Name(UOsdsRaceSubsystem::GetChosenLevel())));
+	}
 	Set(EOsdsMenuRow::Car, View.CarName);
 	Set(EOsdsMenuRow::Transmission, View.Transmission);
 	Set(EOsdsMenuRow::Stability, AfterDot(15));
@@ -304,6 +309,27 @@ void AOsdsPlayerController::MenuAction(EOsdsMenuRow Row, int32 Dir)
 	case EOsdsMenuRow::PlanRoute: OpenRoutePlanner(); break;
 	case EOsdsMenuRow::FamousRoads: OpenFamousRoads(); break;
 	case EOsdsMenuRow::RaceTracks: OpenRaceTracks(); break;
+	case EOsdsMenuRow::Race:
+		if (UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld()))
+		{
+			// Left and right choose the drivers' level; A starts a race, or ends the one that is on.
+			if (Dir != 0)
+			{
+				if (!Race->IsOn()) UOsdsRaceSubsystem::SetChosenLevel(UOsdsRaceSubsystem::GetChosenLevel() + Dir);
+			}
+			else if (Race->IsOn())
+			{
+				Race->EndRace();
+				ShowMessage(TEXT("Race ended"), 2.f);
+			}
+			else
+			{
+				FString Why;
+				if (Race->StartRace(UOsdsRaceSubsystem::GetChosenLevel(), &Why)) CloseOverlays();
+				else ShowMessage(Why, 3.f);
+			}
+		}
+		break;
 	case EOsdsMenuRow::SportJet:
 		if (Mode)
 		{

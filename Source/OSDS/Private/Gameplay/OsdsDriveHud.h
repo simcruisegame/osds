@@ -102,6 +102,10 @@ private:
 	void DrawTrackLine(AOsdsHUD& Hud, bool bVisible);
 	/** The next corner at the top centre: its number and direction, where to brake and the speed to carry. */
 	void DrawCornerCard(AOsdsHUD& Hud);
+	/** A race: the place, the lap and the gaps under the lap card; returns its bottom (Top when no race). */
+	float DrawRaceCard(AOsdsHUD& Hud, float Top);
+	/** A race's start lights at the top centre and, for a while after the flag, the results. */
+	void DrawRaceCentre(AOsdsHUD& Hud);
 	/** The name (and route number) of the road the car is on: a large plate above the speed card. */
 	void DrawRoadName(AOsdsHUD& Hud);
 	/** Street, route and place names on the round map, heading up, none touching. */
@@ -188,6 +192,12 @@ private:
 	FOsdsLineCar TrackLineCar;
 	FString TrackLineKey;
 	TArray<FVector> TrackLineCm;
+	/** The road's normal under each line point (traced with TrackLineCm). */
+	TArray<FVector> TrackLineUp;
+	/** The line on the road: a thin strip of road paint (lit, under the cars and the car's own body). */
+	TWeakObjectPtr<class AActor> TrackLineActor;
+	TWeakObjectPtr<class UProceduralMeshComponent> TrackLineMesh;
+	int32 TrackLineMeshPoints = 0;
 	double TrackLineTracedAt = -100.0;
 	int32 TrackLineTracedFrom = INDEX_NONE;
 	int32 TrackLineHint = INDEX_NONE;
@@ -196,7 +206,6 @@ private:
 	double TrackLineS = 0.0;
 	double TrackLineSpeedMps = 0.0;
 	/** The line's dashes' batch in the world's persistent line batcher. */
-	static constexpr uint32 TrackLineBatchId = 0x05D5;
 };
 
 /** Overpass as runtime UFonts for the canvas (FCanvasTextItem does not draw Slate composite fonts here). */

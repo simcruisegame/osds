@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Gameplay/OsdsPlayerController.h"
+#include "Gameplay/OsdsRaceSubsystem.h"
 #include "World/OsdsTracks.h"
 #include "Vehicle/OsdsSteeringGeometry.h"
 
@@ -363,7 +364,9 @@ void AOsdsPlayerController::PlayerTick(float DeltaTime)
 		bUsingGamepad = false;
 	}
 	LastCommand = Shaper.Update(Setup, Telemetry, Raw, DeltaTime);
-	Vehicle->ApplyDriverCommand(LastCommand);
+	// In a race with the bot at the wheel (osds.Race.Bot, test drives), the race drives this car.
+	const UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld());
+	if (!Race || !Race->IsDrivingPlayer()) Vehicle->ApplyDriverCommand(LastCommand);
 	UpdateRumble(DeltaTime);
 	TickSelfTest(DeltaTime);
 	TickCapture(DeltaTime);

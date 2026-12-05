@@ -18,6 +18,23 @@ Owners: **release** (this gate; fixed on `release/v2.0.0`), **physics** (lane1),
 | R8 | At night on an unlit rural road the low beams light the road to about 45-50 m | `docs/release/evidence/night.txt`: rural night cockpit capture, road brightness down the lane falls to 3/255 at about 50 m | cars | open (minor, routed); the rule asks for about 60 m |
 | R9 | The lowered NB stops 3.3 % shorter than its estimated target after the ride-height fix | `CarTrack.nb2001_lowered`: 70-0 154.8 ft against the 160 ft estimate (81a88f0 lowered the body 20 mm) | physics | FYI: the target is an estimate, not a test of the car |
 
+## Test escapes seen by the Owner at Laguna Seca (2026-12-05)
+
+The Owner watched the race pre-flight (`scripts\preflight.ps1 -ShowWindow -Roads track-lagunaseca -Cars nb2001_lowered -Seconds 90 -ExtraArgs "-OsdsHelpers=2 -OsdsRace=3"`, run `Saved/Review/20261205-064442-6256eba9d-preflight`). The pre-flight passed. No check looks at these faults, so each one escaped.
+
+| # | Bug | Run and evidence | Owner | Status |
+|---|---|---|---|---|
+| L1 | The racing line climbed over the race cars | The road-height trace hit any visible object, so a car's roof counted as road | tracks | fixed: the trace now hits only the world's static ground; check: frames with a car on the line |
+| L2 | The racing line looked like a flat neon strip floating over the road | It was drawn as an unlit camera-facing debug line in full green | tracks | fixed: the line is now a strip of lit road paint lying on the surface (lane-paint albedo) |
+| L3 | The hill grass is flat and looks like clay | Frame 002 and the Owner's frame: no grass blades or tufts, an even pale tan-green | world | open: compare with real photos of the Laguna Seca hills |
+| L4 | The track surface is almost white | Frames 000 to 011: the asphalt reads as pale concrete | world | open: measure the asphalt's albedo on screen against real track asphalt (about 0.05 to 0.12) |
+| L5 | The side mirror shows a blocky, low-resolution picture | Frame 002, the right mirror | car | open |
+| L6 | The buildings by the track are plain grey boxes | Frames 002 and 005 | world | open: shapes and detail from the place graph and open asset kits |
+| L7 | The car's steering wheel and dash turn light grey in some frames | Sheet frames 6 to 8 | car | open |
+| L8 | The test drive at the track was slow (about 15 m/s), so the frames did not show race speed | Pre-flight robot follows the lane at a cruise | tools | fixed: `-OsdsRaceBot` lets an Ace driver drive the player's car on the racing line |
+| L9 | In a race the AI cars spun and went off, most at the Corkscrew and Turns 2 and 3 | Telemetry (`-OsdsRaceLog=0.1`): slides past 8 degrees at 0.75 to 0.8 g, off the brakes too; the drivers planned 0.88 g, braked hard while turning, ignored the 6 to 10 degree downhill and had no answer to a slide | race AI | fixed: a grip margin per level, braking inside the friction circle (as planned and as the corner leaves), braking zones that start on time, the slope learnt along the line, and a catch for a slide (wheels to where the car goes, ease the throttle, release the brakes). Same race after: 2 laps, 6 cars, no spin, no car put back, worst slide 7.5 degrees |
+| L10 | From the driver's seat the road is hidden under the dash top and no bonnet shows | Cockpit frames of the 2026-12-05 race | car, camera | open |
+
 ## Found by the track course check (2026-12-05)
 
 `OSDS.World.Tracks.Data` measures each track's course line (`data/tracks/tracks.json`, from OpenStreetMap raceway ways) against its published length.

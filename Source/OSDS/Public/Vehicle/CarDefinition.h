@@ -257,6 +257,24 @@ struct FOsdsCarDefinition
 	/** "aspiration": "turbo" (else natural). A naturally aspirated engine's torque follows the air's
 	 *  density (thin air at altitude, hot air); a turbo's wastegate holds its boost, so it does not. */
 	bool bTurbocharged = false;
+	/**
+	 * A turbo's boost (0 = none modelled: the torque curve is the engine at every load). With boost, the
+	 * torque curve is the engine at full boost, and the torque follows the manifold pressure the turbo
+	 * makes now: none off the throttle or below the spool, full from TurboFullBoostRpm, rising with the
+	 * turbo's lag and falling at once when the blow-off valve vents (OsdsDynamics::TurboBoostStep).
+	 */
+	double TurboBoostPsi = 0.0;
+	/** Engine speed where the turbo starts to make boost, and where it makes full boost at full throttle. */
+	double TurboOnsetRpm = 2500.0;
+	double TurboFullBoostRpm = 4000.0;
+	/** Time constant of the boost rising (s): the turbo's lag. */
+	double TurboLagS = 0.5;
+	/** The engine's torque with no boost as a share of its full-boost torque (the engine breathing as
+	 *  a naturally aspirated engine of its compression). */
+	double TurboOffBoostFraction = 0.5;
+	/** Downforce: lift coefficient times area per axle [front, rear] (m2, + presses down): a wing, a
+	 *  splitter. 0.5 rho ClA v^2 at each axle. */
+	TArray<double> DownforceAreaM2ByAxle = {0.0, 0.0};
 	double ManualClutchCouplingNmPerRadPerSecond = 10.0;
 	FString TransmissionKind = TEXT("manual");
 	FString DrivetrainLayout = TEXT("rwd");
@@ -329,6 +347,9 @@ struct FOsdsCarDefinition
 	double TargetZeroToSixtySeconds = 7.97;
 	/** The 0-60 target is a magazine time with a 1 ft rollout (Car and Driver, Motor Trend): compare the bench's rollout time. */
 	bool bTargetZeroToSixtyWithRollout = false;
+	/** The published 0-60 was driven feeding the throttle in to hold the driven tyres near their peak slip
+	 *  (a car without traction control that can spin its tyres to 60 mph): the bench drives it that way. */
+	bool bTargetZeroToSixtyThrottleFeed = false;
 	double TargetSeventyToZeroFeet = 173.0;
 	double TargetSkidpadG = 0.89;
 

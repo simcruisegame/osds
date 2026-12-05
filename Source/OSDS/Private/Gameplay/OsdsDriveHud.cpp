@@ -355,9 +355,10 @@ void FOsdsDriveHud::Draw(AOsdsHUD& Hud, float DeltaTimeS)
 		if (bRoute) DrawRoadGuides(Hud, *Gps);
 		// At a track, the next-corner card where the turn sign goes.
 		if (!bRoute) DrawCornerCard(Hud);
+		DrawRaceCentre(Hud);
 		DrawSpeed(Hud, Alpha);
 		DrawRoadName(Hud);
-		DrawTyres(Hud, DrawLapTimer(Hud));
+		DrawTyres(Hud, DrawRaceCard(Hud, DrawLapTimer(Hud)));
 		DrawRoundMap(Hud, Gps, Alpha);
 	}
 
@@ -445,11 +446,34 @@ void FOsdsDriveHud::DrawSpeed(AOsdsHUD& Hud, float Alpha)
 	}
 	TextAt(FString::Printf(TEXT("%d rpm"), Hud.Readout.Rpm), EWeight::SemiBold, 20.f, BarX + BarW + P(14.f), BarY - P(8.f), A(Mist(), Alpha));
 
+	// The boost gauge, on a turbo car: a second bar under the revs, from -10 psi (vacuum, closed
+	// throttle) to the full boost, the zero marked; the reading in psi beside it, as the dash gauge reads.
+	if (Hud.MaxBoostPsi > 0.0)
+	{
+		const float GY = BarY + P(22.f), GH = P(8.f);
+		const double Lo = -10.0, Hi = FMath::Max(Hud.MaxBoostPsi, 5.0) * 1.1;
+		const float Zero = static_cast<float>(-Lo / (Hi - Lo));
+		const float At = static_cast<float>(FMath::Clamp((Hud.BoostGaugePsi - Lo) / (Hi - Lo), 0.0, 1.0));
+		RoundRect(BarX, GY, BarW, GH, GH * 0.5f, A(FLinearColor(1.f, 1.f, 1.f, 0.14f), Alpha));
+		if (At > Zero + 0.005f)
+		{
+			RoundRect(BarX + BarW * Zero, GY, BarW * (At - Zero), GH, GH * 0.5f, A(Amber(), Alpha));
+		}
+		else if (At < Zero - 0.005f)
+		{
+			RoundRect(BarX + BarW * At, GY, BarW * (Zero - At), GH, GH * 0.5f, A(Mist(), Alpha));
+		}
+		RoundRect(BarX + BarW * Zero - P(1.f), GY - P(3.f), P(2.f), GH + P(6.f), P(1.f), A(White(), Alpha));
+		const FString Psi = Hud.BoostGaugePsi >= 0.0 ? FString::Printf(TEXT("%.0f psi"), Hud.BoostGaugePsi)
+			: FString::Printf(TEXT("%.0f inHg"), -Hud.BoostGaugePsi * 2.036);
+		TextAt(Psi, EWeight::SemiBold, 20.f, BarX + BarW + P(14.f), GY - P(10.f), A(Hud.BoostGaugePsi > 0.5 ? Amber() : Mist(), Alpha));
+	}
+
 	if (bFull)
 	{
 		// Full: the car and the gearbox, and the g-g meter with the car's limits.
 		const FString Mode = Hud.bManual ? TEXT("Manual") : TEXT("Automatic");
-		TextAt(FString::Printf(TEXT("%s, %s"), *Hud.CarName, *Mode), EWeight::SemiBold, 21.f, BarX, BarY + P(28.f), A(White(), Alpha));
+		TextAt(FString::Printf(TEXT("%s, %s"), *Hud.CarName, *Mode), EWeight::SemiBold, 21.f, BarX, BarY + P(Hud.MaxBoostPsi > 0.0 ? 44.f : 28.f), A(White(), Alpha));
 		Hud.DrawGMeter(FVector2D(X - P(24.f) + CardW - P(96.f), CardY + CardH * 0.5f), P(72.f), Alpha);
 	}
 }

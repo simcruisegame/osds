@@ -647,6 +647,7 @@ bool FOsdsCarDefinitionLoader::ParseJson(const FString& JsonText, const FString&
 	OSDS_READ_NUMBER("brake_fade_end_c", BrakeFadeEndC);
 	OSDS_READ_NUMBER("brake_fade_floor", BrakeFadeFloor);
 	OSDS_READ_NUMBER("drag_area_m2", DragAreaM2);
+	OSDS_READ_ARRAY("downforce_area_m2", DownforceAreaM2ByAxle);
 
 	OSDS_READ_STRING("engine", EngineKind);
 	if (!OsdsCarData::ReadTorqueCurveIfPresent(*Root, Candidate.EngineTorqueCurve, Path, OutError)) return false;
@@ -694,6 +695,26 @@ bool FOsdsCarDefinitionLoader::ParseJson(const FString& JsonText, const FString&
 		FString Aspiration;
 		if (Root->TryGetStringField(TEXT("aspiration"), Aspiration)) Candidate.bTurbocharged = Aspiration == TEXT("turbo");
 	}
+	{
+		// "turbo": {"boost_psi", "onset_rpm", "full_boost_rpm", "lag_s", "off_boost_fraction"}.
+		const TSharedPtr<FJsonObject>* Turbo = nullptr;
+		if (Root->TryGetObjectField(TEXT("turbo"), Turbo) && Turbo && Turbo->IsValid())
+		{
+			const FJsonObject& T = **Turbo;
+			T.TryGetNumberField(TEXT("boost_psi"), Candidate.TurboBoostPsi);
+			T.TryGetNumberField(TEXT("onset_rpm"), Candidate.TurboOnsetRpm);
+			T.TryGetNumberField(TEXT("full_boost_rpm"), Candidate.TurboFullBoostRpm);
+			T.TryGetNumberField(TEXT("lag_s"), Candidate.TurboLagS);
+			T.TryGetNumberField(TEXT("off_boost_fraction"), Candidate.TurboOffBoostFraction);
+			if (Candidate.TurboBoostPsi < 0.0 || Candidate.TurboBoostPsi > 45.0 || Candidate.TurboFullBoostRpm <= Candidate.TurboOnsetRpm
+				|| Candidate.TurboLagS < 0.05 || Candidate.TurboLagS > 5.0 || Candidate.TurboOffBoostFraction < 0.2 || Candidate.TurboOffBoostFraction > 1.0)
+			{
+				OutError = FString::Printf(TEXT("%s: 'turbo' needs boost_psi 0-45, onset_rpm < full_boost_rpm, lag_s 0.05-5, off_boost_fraction 0.2-1"), *Path);
+				return false;
+			}
+			if (Candidate.TurboBoostPsi > 0.0) Candidate.bTurbocharged = true;
+		}
+	}
 	OSDS_READ_STRING("layout", DrivetrainLayout);
 	OSDS_READ_NUMBER("awd_front_share", AwdFrontTorqueShareFraction);
 	OSDS_READ_NUMBER("front_diff_bias", FrontDifferentialBiasRatio);
@@ -738,6 +759,7 @@ bool FOsdsCarDefinitionLoader::ParseJson(const FString& JsonText, const FString&
 	OSDS_READ_ARRAY("damper_knee_slope", DamperKneeSlopeByAxle);
 	OSDS_READ_NUMBER("target_0_60_s", TargetZeroToSixtySeconds);
 	OSDS_READ_BOOL("target_0_60_rollout", bTargetZeroToSixtyWithRollout);
+	OSDS_READ_BOOL("target_0_60_throttle_feed", bTargetZeroToSixtyThrottleFeed);
 	OSDS_READ_NUMBER("target_70_0_ft", TargetSeventyToZeroFeet);
 	OSDS_READ_NUMBER("target_skidpad_g", TargetSkidpadG);
 	OSDS_READ_STRING("calibration_open", CalibrationOpen);

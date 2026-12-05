@@ -2055,12 +2055,16 @@ namespace OsdsTileDetail
 		for (int32 r = 0; r < Roads.Ribbons.Num(); ++r)
 		{
 			const FOsdsRibbon& R = Roads.Ribbons[r];
-			if (R.bService || R.bTrack || R.St.Num() < 2) continue;
+			if (R.bService || R.St.Num() < 2) continue;
+			// A race track's verge: grass past the kerb and the run-off, not on it (a car that runs wide
+			// meets the run-off first). Real circuits leave 3 to 15 m of mown or gravel run-off (estimate,
+			// Laguna Seca and Lime Rock aerials); the grass grows from there out.
+			const bool bTrackVerge = R.bTrack;
 			for (int32 k = 0; k + 1 < R.St.Num(); ++k)
 			{
 				const FOsdsRibbonStation& A = R.St[k];
 				const double Len = R.St[k + 1].S - A.S;
-				const int32 Count = FMath::Max(0, FMath::RoundToInt(Len * 2.0 * Density)); // both sides
+				const int32 Count = FMath::Max(0, FMath::RoundToInt(Len * (bTrackVerge ? 3.0 : 2.0) * Density)); // both sides
 				for (int32 n = 0; n < Count && X.B.PropInstances.Num() < MaxInstances; ++n)
 				{
 					const uint32 H = Hash(GetTypeHash(X.Data.Id), static_cast<uint32>(r * 7919 + k * 131 + n));
@@ -2069,10 +2073,11 @@ namespace OsdsTileDetail
 					// Only rural edges grow a verge: a kerbed or built-up side has a sidewalk or a town
 					// edge there (grass sprouted from downtown Chicago's sidewalks without this).
 					const FOsdsRibbonSide& Side = R.Sides[SideSign > 0.0 ? 1 : 0];
-					if (!Side.Edge.IsValidIndex(k) || Side.Edge[k] != EOsdsRoadEdge::Rural) continue;
+					if (!bTrackVerge && (!Side.Edge.IsValidIndex(k) || Side.Edge[k] != EOsdsRoadEdge::Rural)) continue;
 					if (Side.Cut.IsValidIndex(k) && Side.Cut[k]) continue;
-					const bool bBush = !Bushes.IsEmpty() && Unit(Hash(H, 2)) < 0.07;
-					const double Out = A.HalfW + (bBush ? 2.5 + 6.0 * Unit(Hash(H, 3)) : 0.7 + 4.5 * Unit(Hash(H, 3)));
+					const bool bBush = !Bushes.IsEmpty() && Unit(Hash(H, 2)) < (bTrackVerge ? 0.03 : 0.07);
+					const double Out = A.HalfW + (bTrackVerge ? (bBush ? 14.0 + 20.0 * Unit(Hash(H, 3)) : 6.0 + 22.0 * Unit(Hash(H, 3)))
+						: bBush ? 2.5 + 6.0 * Unit(Hash(H, 3)) : 0.7 + 4.5 * Unit(Hash(H, 3)));
 					const FVector2d P = A.C + A.T * Along + A.R * (SideSign * Out);
 					if (P.X < 0.5 || P.Y < 0.5 || P.X > X.Side - 0.5 || P.Y > X.Side - 0.5) continue;
 					FOsdsRoadHit Hit;

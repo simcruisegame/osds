@@ -119,6 +119,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "OSDS|Vehicle")
 	void ResetVehicle(const FTransform& BodyTransform);
 
+	/** As ResetVehicle, but the car keeps rolling forward at this speed (its wheels with it), in automatic drive. */
+	void ResetVehicleRolling(const FTransform& BodyTransform, double ForwardSpeedMps);
+
 	// Telemetry (game thread copy of the last physics step).
 	UFUNCTION(BlueprintPure, Category = "OSDS|Vehicle|Telemetry")
 	FOsdsVehicleTelemetry GetTelemetry() const;

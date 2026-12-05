@@ -7,7 +7,9 @@
 #include "Camera/PlayerCameraManager.h"
 #include "CanvasItem.h"
 #include "CanvasTypes.h"
-#include "Components/LineBatchComponent.h"
+#include "ProceduralMeshComponent.h"
+#include "World/OsdsTileBuilder.h"
+#include "World/OsdsWorldResources.h"
 #include "Engine/Canvas.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -39,16 +41,17 @@ namespace
 	constexpr double LineFromOutsideM = 4.0;
 	/** Half the drawn line's width (m) and its height over the road (cm, clear of the surface's bumps). */
 	constexpr double LineHalfWidthM = 0.2;
-	constexpr double LineLiftCm = 6.0;
+	constexpr double LineLiftCm = 3.0;
 	/** The road height under the line ahead is traced again this often (s). */
 	constexpr double LineTraceEveryS = 0.25;
 	/** Further than this from the line (m), the car is not on the track (the paddock, the pits): no helpers. */
 	constexpr double LineReachM = 40.0;
 
-	/** Green: the planned speed is above the car's; amber: lift or brake soon; red: brake now (the line games' convention). */
-	FLinearColor LineGo() { return FLinearColor(0.15f, 0.85f, 0.35f, 1.f); }
-	FLinearColor LineEase() { return FLinearColor(1.0f, 0.75f, 0.1f, 1.f); }
-	FLinearColor LineBrake() { return FLinearColor(0.95f, 0.15f, 0.1f, 1.f); }
+	/** Green: the planned speed is above the car's; amber: lift or brake soon; red: brake now (the line games'
+	 *  convention). Paint albedos (linear), no brighter than road paint (white line paint about 0.6). */
+	FLinearColor LineGo() { return FLinearColor(0.04f, 0.32f, 0.08f, 1.f); }
+	FLinearColor LineEase() { return FLinearColor(0.55f, 0.32f, 0.02f, 1.f); }
+	FLinearColor LineBrake() { return FLinearColor(0.5f, 0.03f, 0.02f, 1.f); }
 }
 
 int32 FOsdsDriveHud::GetTrackHelpers()
@@ -106,6 +109,7 @@ void FOsdsDriveHud::UpdateTrackLine(AOsdsHUD& Hud)
 			return;
 		}
 		TrackLineCm.SetNum(TrackLine.Line.Num());
+		TrackLineUp.Init(FVector::UpVector, TrackLine.Line.Num());
 		for (int32 i = 0; i < TrackLine.Line.Num(); ++i)
 		{
 			const FVector2d LL = LapTimer.ToLonLat(TrackLine.Line[i]);
@@ -145,18 +149,20 @@ void FOsdsDriveHud::UpdateTrackLine(AOsdsHUD& Hud)
 	if (GetTrackHelpers() < 2 || (Clock - TrackLineTracedAt < LineTraceEveryS && TrackLineTracedFrom == At)) return;
 	TrackLineTracedAt = Clock;
 	TrackLineTracedFrom = At;
+	// The ground only (the world's static geometry): never a car's roof, the player's, a race car's or the ghost's.
 	FCollisionQueryParams Query(SCENE_QUERY_STAT(OsdsTrackLine), false, Car);
-	if (const AActor* Ghost = LapGhost.Get()) Query.AddIgnoredActor(Ghost);
+	const FCollisionObjectQueryParams Ground(ECC_WorldStatic);
 	double Z = CarCm.Z;
 	const int32 Count = FMath::CeilToInt(LineAheadM / FOsdsRacingLine::StepM) + 2;
 	for (int32 k = -1; k <= Count; ++k)
 	{
 		FVector& W = TrackLineCm[TrackLine.Wrap(At + k)];
 		FHitResult Hit;
-		if (World->LineTraceSingleByChannel(Hit, FVector(W.X, W.Y, Z + 400.0), FVector(W.X, W.Y, Z - 2500.0), ECC_Visibility, Query))
+		if (World->LineTraceSingleByObjectType(Hit, FVector(W.X, W.Y, Z + 400.0), FVector(W.X, W.Y, Z - 2500.0), Ground, Query))
 		{
 			Z = Hit.ImpactPoint.Z;
 			W.Z = Z;
+			TrackLineUp[TrackLine.Wrap(At + k)] = Hit.ImpactNormal;
 		}
 		else if (W.Z == TNumericLimits<double>::Lowest())
 		{
@@ -171,19 +177,49 @@ void FOsdsDriveHud::UpdateTrackLine(AOsdsHUD& Hud)
 
 void FOsdsDriveHud::DrawTrackLine(AOsdsHUD& Hud, bool bVisible)
 {
-	// Drawn in the world, not on the canvas: the car's own bonnet and dash hide it as they hide the road. The
-	// world's persistent line batcher holds this frame's dashes under one batch id (the HUD actor's own
-	// components are hidden with it); they show from the next frame: the dashes stay put on the road, only
-	// their colour is a frame old.
+	// A strip of road paint laid on the road ahead, 0.4 m wide, in the world: lit by the sun as the lane lines
+	// are, under the other cars and hidden by the car's own bonnet and dash. Its colour is the braking it asks
+	// for at the car's speed.
 	UWorld* World = Hud.GetWorld();
-	ULineBatchComponent* Batch = World ? World->GetLineBatcher(UWorld::ELineBatcherType::WorldPersistent) : nullptr;
-	if (!Batch) return;
-	Batch->ClearBatch(TrackLineBatchId);
-	if (!bVisible || TrackLineAt == INDEX_NONE || GetTrackHelpers() < 2) return;
+	UProceduralMeshComponent* Mesh = TrackLineMesh.Get();
+	const bool bWant = bVisible && TrackLineAt != INDEX_NONE && GetTrackHelpers() >= 2 && World;
+	if (!bWant)
+	{
+		if (Mesh) Mesh->SetVisibility(false);
+		return;
+	}
+	if (!Mesh)
+	{
+		const AOsdsGameMode* Mode = World->GetAuthGameMode<AOsdsGameMode>();
+		const AOsdsWorldStreamer* Stream = Mode ? Mode->GetStreamer() : nullptr;
+		UOsdsWorldResources* Resources = Stream ? Stream->GetResources() : nullptr;
+		if (!Resources) return;
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		Params.ObjectFlags |= RF_Transient;
+		AActor* Holder = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, Params);
+		if (!Holder) return;
+		Mesh = NewObject<UProceduralMeshComponent>(Holder, TEXT("RacingLine"));
+		Mesh->SetMobility(EComponentMobility::Movable);
+		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Mesh->SetCastShadow(false);
+		Mesh->bUseAsyncCooking = true;
+		Holder->SetRootComponent(Mesh);
+		Mesh->RegisterComponent();
+		Mesh->SetMaterial(0, Resources->GetLayerMaterial(EOsdsTileLayer::Paint));
+		TrackLineActor = Holder;
+		TrackLineMesh = Mesh;
+		TrackLineMeshPoints = 0;
+	}
 
 	const double V = FMath::Max(TrackLineSpeedMps, 0.0);
 	const double BrakeA = FMath::Max(TrackLineCar.BrakeG, 0.3) * 9.80665;
 	const int32 Count = FMath::CeilToInt(LineAheadM / FOsdsRacingLine::StepM) + 2;
+	TArray<FVector> Verts;
+	TArray<FVector> Normals;
+	TArray<FLinearColor> Colors;
+	TArray<FVector2D> UVs;
+	Verts.Reserve(2 * Count);
 	for (int32 k = 0; k <= Count; ++k)
 	{
 		const int32 i = TrackLine.Wrap(TrackLineAt + k), j = TrackLine.Wrap(i + 1);
@@ -191,8 +227,7 @@ void FOsdsDriveHud::DrawTrackLine(AOsdsHUD& Hud, bool bVisible)
 		if (D > TrackLine.LengthM * 0.5 || D < LineFromOutsideM) continue;  // behind the car, or under it
 		if (D > LineAheadM) break;
 		const FVector& A = TrackLineCm[i];
-		const FVector& B = TrackLineCm[j];
-		if (A.Z == TNumericLimits<double>::Lowest() || B.Z == TNumericLimits<double>::Lowest()) continue;
+		if (A.Z == TNumericLimits<double>::Lowest()) break;  // no ground traced yet: the strip ends here
 		// The braking this point asks for at the car's speed: v^2 - v_plan^2 over twice the distance to it, as a
 		// share of the car's brakes. Red from three quarters (brake now), amber from a third (ease off).
 		const double Vp = TrackLine.Speed[i];
@@ -200,12 +235,44 @@ void FOsdsDriveHud::DrawTrackLine(AOsdsHUD& Hud, bool bVisible)
 		const FLinearColor Color = Need >= 0.75 ? LineBrake()
 			: Need >= 0.35 ? FMath::Lerp(LineEase(), LineBrake(), static_cast<float>((Need - 0.35) / 0.4))
 			: FMath::Lerp(LineGo(), LineEase(), static_cast<float>(FMath::Max(Need, 0.0) / 0.35));
-		// One unbroken line (dashes stepped sideways where the line crosses the view), of the width in world
-		// units (it turns to face the camera, so it reads flat on the road ahead), a little higher with
-		// distance (clear of the surface's bumps and of the depth buffer's precision).
-		const FVector A1 = A + FVector(0.0, 0.0, LineLiftCm + 0.04 * D);
-		const FVector B1 = B + FVector(0.0, 0.0, LineLiftCm + 0.04 * (D + FOsdsRacingLine::StepM));
-		Batch->DrawLine(A1, B1, Color, SDPG_World, static_cast<float>(2.0 * LineHalfWidthM * 100.0), 1000.f, TrackLineBatchId);
+		// Across the road under the point (on a banked turn the strip lies on the banking), a little over the
+		// surface (clear of its bumps; higher further away, for the depth buffer's precision); narrowing over the
+		// last 30 m so it does not stop in a hard edge.
+		const FVector Up = TrackLineUp.IsValidIndex(i) ? TrackLineUp[i] : FVector::UpVector;
+		const FVector Along = (TrackLineCm[j].Z == TNumericLimits<double>::Lowest() ? A - TrackLineCm[TrackLine.Wrap(i - 1)] : TrackLineCm[j] - A).GetSafeNormal();
+		const FVector Across = FVector::CrossProduct(Up, Along).GetSafeNormal();
+		const double Half = LineHalfWidthM * 100.0 * FMath::Clamp((LineAheadM - D) / 30.0, 0.15, 1.0);
+		const FVector C = A + Up * (LineLiftCm + 0.02 * D);
+		Verts.Add(C - Across * Half);
+		Verts.Add(C + Across * Half);
+		Normals.Add(Up);
+		Normals.Add(Up);
+		Colors.Add(Color);
+		Colors.Add(Color);
+		UVs.Add(FVector2D(0.0, D));
+		UVs.Add(FVector2D(1.0, D));
+	}
+	const int32 Points = Verts.Num() / 2;
+	if (Points < 2)
+	{
+		Mesh->SetVisibility(false);
+		return;
+	}
+	Mesh->SetVisibility(true);
+	if (Points != TrackLineMeshPoints)
+	{
+		TArray<int32> Tris;
+		for (int32 p = 0; p + 1 < Points; ++p)
+		{
+			const int32 a = 2 * p;
+			Tris.Append({ a, a + 2, a + 1, a + 1, a + 2, a + 3 });
+		}
+		Mesh->CreateMeshSection_LinearColor(0, Verts, Tris, Normals, UVs, Colors, TArray<FProcMeshTangent>(), false);
+		TrackLineMeshPoints = Points;
+	}
+	else
+	{
+		Mesh->UpdateMeshSection_LinearColor(0, Verts, Normals, UVs, Colors, TArray<FProcMeshTangent>());
 	}
 }
 

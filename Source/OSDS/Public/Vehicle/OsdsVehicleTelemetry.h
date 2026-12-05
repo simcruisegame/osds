@@ -118,6 +118,13 @@ struct OSDS_API FOsdsVehicleTelemetry
 	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
 	double ForwardSpeedMps = 0.0;
 
+	/** Boost gauge (psi, < 0 vacuum) and whether the car has a turbo modelled (car file "turbo"). */
+	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
+	double ManifoldGaugePsi = 0.0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
+	double MaxBoostPsi = 0.0;
+
 	/** Speed magnitude of the centre of mass (m/s). */
 	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
 	double SpeedMps = 0.0;

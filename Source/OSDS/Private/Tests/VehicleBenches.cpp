@@ -77,6 +77,9 @@ namespace
 		double RampSpeed = 0.0;
 		/** The 70-0 stop's pedal (threshold braking without ABS). */
 		double ThresholdPedal = 1.0;
+		/** The 0-60 run's throttle: a tester feeds it in to keep a car without traction control at its
+		 *  driven tyres' peak slip, as threshold braking does for the brakes. */
+		double LaunchPedal = 1.0;
 		TArray<double> Window;
 		int32 WindowSize = 360;
 		std::atomic<bool> bDone{ false };
@@ -136,11 +139,24 @@ namespace
 					T = 0.0;
 					break;
 				}
+				if (C.Sim.GetCar().bTargetZeroToSixtyThrottleFeed && !C.Sim.GetCar().bTractionControlEnabled)
+				{
+					double Worst = 0.0;
+					for (const FOsdsWheelState& W : C.Sim.State.Wheels)
+					{
+						Worst = FMath::Max(Worst, W.SlipRatio / FMath::Max(W.PeakSlip, 0.03));
+					}
+					// Off in proportion to the spin past the peak (fast in a big spin), back on gently below it;
+					// never below 0.55, which keeps some of a turbo's boost.
+					const double Rate = FMath::Clamp(-4.0 * (Worst - 1.15), -12.0, 3.0);
+					LaunchPedal = FMath::Clamp(LaunchPedal + Dt * Rate, 0.55, 1.0);
+					C.Controls.Throttle = LaunchPedal;
+				}
 				if (bTrace && !bReached && Tick % FMath::Max<int64>(1, FMath::RoundToInt64(0.25 / Dt)) == 0)
 				{
 					const FOsdsVehicleSimState& St = C.Sim.State;
-					UE_LOG(LogTemp, Display, TEXT("LAUNCHTRACE t %.2f v %.1f mph gear %d rpm %.0f slip %.2f tc %.3f clutch %.0f front %.0f rear %.0f N"),
-						T, OsdsUnits::MpsToMph(Speed), St.Gear + 1, St.EngineRpm,
+					UE_LOG(LogTemp, Display, TEXT("LAUNCHTRACE t %.2f v %.1f mph thr %.2f gear %d rpm %.0f boost %.1f slip %.2f tc %.3f clutch %.0f front %.0f rear %.0f N"),
+						T, OsdsUnits::MpsToMph(Speed), C.Controls.Throttle, St.Gear + 1, St.EngineRpm, St.BoostPsi,
 						(St.Wheels[2].AngularSpeedRadPerSecond * C.Sim.GetTireRadiusM() - Speed) / FMath::Max(Speed, 1.0), St.TcCut, St.ClutchTorqueNm,
 						St.Wheels[0].LoadN + St.Wheels[1].LoadN, St.Wheels[2].LoadN + St.Wheels[3].LoadN);
 				}

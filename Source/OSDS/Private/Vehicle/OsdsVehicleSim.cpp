@@ -214,6 +214,25 @@ void FOsdsVehicleSim::ResetState()
 	State.EngineOmegaRadPerSecond = State.EngineRpm * Tau / 60.0;
 }
 
+void FOsdsVehicleSim::SetRolling(double SpeedMps)
+{
+	const double Speed = FMath::Max(SpeedMps, 0.0);
+	if (Speed <= 0.0 || TireRadiusM <= 0.0) return;
+	const double WheelOmega = Speed / TireRadiusM;
+	for (FOsdsWheelState& Wheel : State.Wheels) Wheel.AngularSpeedRadPerSecond = WheelOmega;
+	if (State.bManual || Car.ForwardGearRatios.Num() == 0) return;
+	// The automatic's gear for this speed: the lowest that keeps the engine under four fifths of its limit.
+	int32 Gear = Car.ForwardGearRatios.Num() - 1;
+	for (int32 g = 0; g < Car.ForwardGearRatios.Num(); ++g)
+	{
+		if (WheelOmega * Car.ForwardGearRatios[g] * Car.FinalDriveRatio * 60.0 / Tau < 0.8 * Car.MaximumGearSpeedRpm) { Gear = g; break; }
+	}
+	State.Gear = Gear;
+	State.SelectedGear = Gear + 1;
+	State.EngineRpm = FMath::Max(Car.IdleSpeedRpm, WheelOmega * Car.ForwardGearRatios[Gear] * Car.FinalDriveRatio * 60.0 / Tau);
+	State.EngineOmegaRadPerSecond = State.EngineRpm * Tau / 60.0;
+}
+
 bool FOsdsVehicleSim::IsElectric() const
 {
 	return Car.EngineKind == TEXT("electric");
@@ -1197,7 +1216,24 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			// 1.225 kg/m3 the cars are calibrated in. Denver's 1600 m takes about 15 % (the rule of
 			// thumb, about 3 % per 1000 ft); a turbo holds its boost.
 			const double AirCharge = Car.bTurbocharged ? 1.0 : FMath::Clamp(AirDensityKgPerM3 / 1.225, 0.5, 1.2);
-			double Torque = Rpm < Car.FuelCutSpeedRpm ? (OsdsDynamics::SampleEngineTorqueNm(Car, Rpm) + Friction) * AirCharge * Load : 0.0;
+			// The turbo: its boost builds with the engine's speed and an open throttle, behind its lag, and
+			// vents at once when the throttle shuts (the blow-off valve). The torque curve is the engine at
+			// full boost; with less, the cylinders take less air in proportion to the manifold pressure.
+			double BoostScale = 1.0;
+			if (Car.TurboBoostPsi > 0.0)
+			{
+				const double Spool = SmoothStep(Car.TurboOnsetRpm, Car.TurboFullBoostRpm, Rpm);
+				const double Open = FMath::Clamp((Load - 0.6) / 0.35, 0.0, 1.0);
+				const double Target = Car.TurboBoostPsi * Spool * Open;
+				const double Tc = Target > State.BoostPsi ? Car.TurboLagS : 0.12;
+				State.BoostPsi += (Target - State.BoostPsi) * FMath::Min(Ds / Tc, 1.0);
+				const double AtmPsi = 14.696;
+				const double Eta = (1.0 / FMath::Clamp(Car.TurboOffBoostFraction, 0.2, 1.0) - 1.0) * AtmPsi / Car.TurboBoostPsi;
+				BoostScale = (AtmPsi + Eta * State.BoostPsi) / (AtmPsi + Eta * Car.TurboBoostPsi);
+				// The gauge: boost, or the manifold's vacuum behind a part-closed plate (about -10 psi, 20 inHg, shut).
+				State.ManifoldGaugePsi = State.BoostPsi - 9.8 * (1.0 - Load);
+			}
+			double Torque = Rpm < Car.FuelCutSpeedRpm ? (OsdsDynamics::SampleEngineTorqueNm(Car, Rpm) * BoostScale + Friction) * AirCharge * Load : 0.0;
 			double Drag = Friction * (Rpm > Car.IdleSpeedRpm ? 1.0 : 0.5);
 			// A closed throttle also pumps against manifold vacuum; at full throttle that loss is
 			// already in the published curve.
@@ -1434,6 +1470,21 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 	if (AirSpeed > 0.02)
 	{
 		OutForces.ForceN += -AirVelocity / AirSpeed * 0.5 * AirDensityKgPerM3 * Car.DragAreaM2 * AirSpeed * AirSpeed;
+		// Downforce at each axle (a wing over the rear axle, a splitter at the front), on the speed along the car.
+		if (Car.DownforceAreaM2ByAxle.Num() == 2 && (Car.DownforceAreaM2ByAxle[0] != 0.0 || Car.DownforceAreaM2ByAxle[1] != 0.0))
+		{
+			const double Along = FMath::Max(AirVelocity.Dot(Forward), 0.0);
+			const double Q = 0.5 * AirDensityKgPerM3 * Along * Along;
+			const double ToFront = Car.WheelbaseM * (1.0 - Car.FrontWeightFraction);
+			const double ToRear = -Car.WheelbaseM * Car.FrontWeightFraction;
+			for (int32 Axle = 0; Axle < 2; ++Axle)
+			{
+				const FVector3d Down = -Up * (Q * Car.DownforceAreaM2ByAxle[Axle]);
+				const FVector3d Arm = Forward * (Axle == 0 ? ToFront : ToRear);
+				OutForces.ForceN += Down;
+				OutForces.TorqueNm += Arm.Cross(Down);
+			}
+		}
 	}
 	const double SpeedMagnitude = Velocity.Size();
 	if (SpeedMagnitude > 0.02)

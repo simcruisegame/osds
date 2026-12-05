@@ -133,6 +133,10 @@ struct FOsdsVehicleSimState
 	FOsdsWheelState Wheels[4];
 	double EngineRpm = 850.0;
 	double EngineOmegaRadPerSecond = 89.0;
+	/** The turbo's boost now (psi over the air outside, 0..the car's TurboBoostPsi), and the manifold
+	 *  pressure a boost gauge reads (psi, below 0 is vacuum: about -10 psi at a closed throttle). */
+	double BoostPsi = 0.0;
+	double ManifoldGaugePsi = 0.0;
 	/** Forward gear index (0 = first). */
 	int32 Gear = 0;
 	bool bInReverse = false;
@@ -213,6 +217,8 @@ public:
 
 	/** Powertrain.gd restart(): wheels stopped, idle, first (or neutral in manual). */
 	void ResetState();
+	/** After ResetState: the wheels roll at this road speed (m/s) and the automatic holds the gear for it. */
+	void SetRolling(double SpeedMps);
 
 	/** Advance one interval and return the forces to apply over it. */
 	void Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicleControls& Controls,

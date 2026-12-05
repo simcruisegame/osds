@@ -4,7 +4,9 @@ The short version of each release, newest first. Every release has full notes in
 
 ## Unreleased
 
+- The 2001 Miata is now a turbo build: about 300 hp at 20 psi (estimates for a typical NB 1.8 turbo street build), boost that builds from 2500 rpm with a short lag and vents when you lift, 225/45R15 tyres on 15x9 wheels, a rear wing with real downforce, and a boost gauge under the rev bar (psi on boost, inHg of vacuum off it). Skidpad 0.99 g; 0-60 mph is traction-limited at about 6 s on the bench.
 - Turn helpers at the race tracks (Settings, Track helpers; off by default): a card for the next corner with an arrow, the speed to carry and the distance to the brake point, and a racing line on the road that turns amber where you should ease off and red where you must brake. The line and its speeds are worked out for the car you drive (its grip, power, drag and brakes) on the track's real course from OpenStreetMap.
+- Races at the tracks (Drive, Race): up to 11 cars the same as yours, on the same physics, driven by Rookie to Ace drivers who follow the racing line through the pedals and the wheel, brake for each corner, keep a gap and pass a slower car where there is room. A grid behind the line, five red lights, your place, lap and gaps on the HUD, and the result at the flag. The drivers brake inside the friction circle, brake earlier downhill, and catch a slide.
 
 - A light squeeze of the trigger now pulls the car away, as a light pedal does in a real car (the Miata stayed still at half trigger in 3.0.0). The engine's throttle plate is modelled again, and traction control cuts torque, not air.
 - Lap times at the race tracks: cross the start/finish line and the clock runs (LAP, LAST, BEST at the top right). A lap counts only if it stays on the track, takes no short cut, is not reset and does not go the wrong way; the card says why when one does not.

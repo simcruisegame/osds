@@ -140,6 +140,9 @@ private:
 	double Rpm = 0.0;
 	double UpshiftRpm = 6700.0;
 	double RedlineRpm = 7000.0;
+	/** The manifold gauge (psi, - vacuum) and the turbo's full boost (0: no turbo, no gauge). */
+	double BoostGaugePsi = 0.0;
+	double MaxBoostPsi = 0.0;
 	double SkidpadG = 0.89;
 	double BrakingG = 0.95;
 	FString CarName;

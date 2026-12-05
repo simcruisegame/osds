@@ -23,7 +23,7 @@ class SWidgetSwitcher;
 enum class EOsdsMenuRow : uint8
 {
 	// Drive
-	Continue, WhereTo, PlanRoute, FamousRoads, RaceTracks, Traffic, Atlas, Quit, SportJet,
+	Continue, WhereTo, PlanRoute, FamousRoads, RaceTracks, Race, Traffic, Atlas, Quit, SportJet,
 	// Your car
 	Car, Transmission, Stability, Tune, Lights,
 	// Seat & view
