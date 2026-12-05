@@ -26,7 +26,7 @@ struct OSDS_API FOsdsCabinFilter
  * mode (about 230 Hz, a narrow hum strongest in the cabin); the road's low roar (60-120 Hz,
  * structure-borne); on concrete, a thump from each joint, front axle then rear; gravel crunch as Poisson bursts (25 + 4.5 v stones a second),
  * a 60 Hz rumble off the pavement and over rough road, and each tyre's scrub (near its
- * limit), squeal (past it: a resonant 700 Hz + 25 Hz per m/s of sliding) and skid hiss,
+ * limit), squeal (past it: a resonant 550 Hz + 15 Hz per m/s of sliding, Q 5) and skid hiss,
  * all through a tanh limiter below 0.90. Wind: level ~ v^3, 150 Hz to a cutoff rising with speed,
  * half shared by both ears, shared slow buffeting, limited below 0.85.
  *
@@ -102,7 +102,7 @@ private:
 	double BandL = 0.0, BandLLow = 0.0, BandR = 0.0, BandRLow = 0.0;
 	double CrunchEnv = 0.0, CrunchLow = 0.0, RumbleA = 0.0, RumbleB = 0.0;
 	double Wind = 0.0, WindCutoff = 250.0, WindL = 0.0, WindR = 0.0, WindL2 = 0.0, WindR2 = 0.0, WindLowL = 0.0, WindLowR = 0.0, GustL = 0.0, GustR = 0.0;
-	double ScrubHz = 500.0, SquealHz = 800.0;
+	double ScrubHz = 500.0, SquealHz = 650.0;
 	/** Structure-borne layers: the tyre cavity's hum, the road's low roar, concrete joints, the wheels' turn. */
 	double CavityZ[2][4] = {}, RoarZ[4] = {}, Cavity = 0.0, Roar = 0.0;
 	double Travelled = 0.0, NextJoint = SlabM, RearJoint = -1.0, ThumpEnv = 0.0, ThumpPhase = 0.0, WheelPhase = 0.0;

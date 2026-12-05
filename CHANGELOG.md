@@ -12,6 +12,10 @@ The short version of each release, newest first. Every release has full notes in
 
 **Cleaner engines in the cabin:** the intake no longer makes a wall of noise over the engine (the 1-2 kHz noise is 11 dB lower), the Corvette keeps its V8 burble inside, and the 911 and the Mini no longer buzz (a turbo buffer bug).
 
+**Fuller V8 and flat six at high revs:** the Corvette's and 911's two exhaust banks no longer cancel their main tone (the far tailpipe was a little too late), so full throttle is a solid roar, not a hollow lump; the Corvette's idle lope comes from uneven firing instead. At full throttle you hear the gas rush out of the tailpipe. In the cabin the Corvette's higher tones are no longer cut out on a cruise (two glass reflections made a 13-15 dB hole near 340 Hz).
+
+**Lower wind and tyre squeal:** the wind rush is lower (540 Hz at 108 km/h, was 700 Hz) and a sliding tyre squeals lower and less like a whistle (550 Hz + 15 Hz per m/s of slide, was 700 + 25).
+
 **Road sound:** the tyres' air cavity hums (about 230 Hz in the cabin), the road roars low through the body, and on a concrete road you hear each joint, front axle then rear.
 
 ## 3.0.0

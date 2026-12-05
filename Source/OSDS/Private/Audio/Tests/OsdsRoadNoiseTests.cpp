@@ -109,7 +109,7 @@ bool FOsdsRoadNoiseTest::RunTest(const FString& Parameters)
 	}
 
 	// The tyre layer: silent below the scrub onset, at least -22 dBFS just past the plateau,
-	// louder as slip grows; a squeal in the 600-1600 Hz band.
+	// louder as slip grows; a squeal in the 500-1300 Hz band.
 	{
 		FRoad Noise;
 		TArray<double> Levels;
@@ -142,7 +142,7 @@ bool FOsdsRoadNoiseTest::RunTest(const FString& Parameters)
 			if (M > Best) { Best = M; BestHz = Hz; }
 		}
 		AddInfo(FString::Printf(TEXT("squeal spectral peak %.0f Hz at s 1.5, 8 m/s sliding"), BestHz));
-		TestTrue(TEXT("squeal peak within 600-1600 Hz"), BestHz >= 600.0 && BestHz <= 1600.0);
+		TestTrue(TEXT("squeal peak within 500-1300 Hz"), BestHz >= 500.0 && BestHz <= 1300.0);
 	}
 
 	// No tyre sound on gravel; with no tyre slipping, the road is sample for sample the same.

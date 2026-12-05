@@ -21,8 +21,8 @@ namespace
 	constexpr double HissGain = .72, CrunchGain = .55, RumbleGain = 9.0, WindGain = 2.7;
 	constexpr double PavedGrip = .92, GravelGrip = .70;
 	constexpr double ScrubFromS = .6, SquealFullS = 1.4, SkidFullS = 2.5;
-	constexpr double SquealBaseHz = 700.0, SquealHzPerMps = 25.0;
-	constexpr double ScrubGain = 1.0, SquealGain = 2.0, SkidGain = .3;
+	constexpr double SquealBaseHz = 550.0, SquealHzPerMps = 15.0; // the owner heard 700 + 25/(m/s) as too high (estimate)
+	constexpr double ScrubGain = 1.0, SquealGain = 1.6, SkidGain = .3; // squeal 2.0 at Q 8; a wider band passes more noise
 	constexpr double TyreLooseGrip = .80, TyrePavedGrip = .95;
 }
 
@@ -211,10 +211,10 @@ bool FOsdsRoadNoiseSynth::RenderTyres(float* Out, int32 Frames, const FTyre* Tyr
 	{
 		return false;
 	}
-	if (HzWeight > 0.0) SquealHz += (FMath::Clamp(HzSum / HzWeight, 600.0, 1600.0) - SquealHz) * .3;
+	if (HzWeight > 0.0) SquealHz += (FMath::Clamp(HzSum / HzWeight, 500.0, 1300.0) - SquealHz) * .3;
 	if (SlideWeight > 0.0) ScrubHz += (480.0 + 12.0 * FMath::Clamp(SlideSum / SlideWeight, 0.0, 40.0) - ScrubHz) * .3;
 	const double Fs = 2.0 * FMath::Sin(UE_DOUBLE_PI * ScrubHz / SampleRate), Qs = 1.0 / 1.4;
-	const double Fq = 2.0 * FMath::Sin(UE_DOUBLE_PI * SquealHz / SampleRate), Qq = 1.0 / 8.0;
+	const double Fq = 2.0 * FMath::Sin(UE_DOUBLE_PI * SquealHz / SampleRate), Qq = 1.0 / 5.0;
 	// A noise-excited band-pass passes energy in proportion to its bandwidth (frequency at fixed Q).
 	const double GainSqueal = FMath::Sqrt(1000.0 / SquealHz) * SquealGain;
 	const double Hp = FMath::Exp(-UE_DOUBLE_TWO_PI * 1000.0 / SampleRate);
@@ -246,10 +246,10 @@ void FOsdsRoadNoiseSynth::RenderWind(float* Out, int32 Frames, double SpeedMps)
 	// rises with the sixth power of the air speed (Curle, 1955), so its pressure with the cube. It
 	// is faint in town and grows fast on the highway. Same level as before at 40 m/s.
 	const double LevelTarget = FMath::Clamp(FMath::Pow(Speed / 40.0, 3.0), 0.0, 1.4);
-	// A soft rush: two poles above 400 Hz + 10 Hz per m/s (700 Hz at 108 km/h), so its treble falls
+	// A soft rush: two poles above 300 Hz + 8 Hz per m/s (540 Hz at 108 km/h; 700 Hz was still a little high to the owner), so its treble falls
 	// 12 dB per octave, and one pole below 150 Hz. Cabin wind noise lies mostly in 100-2500 Hz
 	// (Acta Acustica 5, 2021); the 2.x wind had one pole (6 dB per octave) and a hard saturation.
-	WindCutoff += ((400.0 + 10.0 * Speed) - WindCutoff) * .3;
+	WindCutoff += ((300.0 + 8.0 * Speed) - WindCutoff) * .3;
 	const double A = 1.0 - FMath::Exp(-UE_DOUBLE_TWO_PI * WindCutoff / SampleRate);
 	const double HighPass = 1.0 - FMath::Exp(-UE_DOUBLE_TWO_PI * 150.0 / SampleRate);
 	const double Slow = UE_DOUBLE_TWO_PI * 1.2 / SampleRate;
