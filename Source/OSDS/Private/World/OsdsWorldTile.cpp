@@ -177,8 +177,14 @@ void AOsdsWorldTile::SurfaceAtFace(int32 FaceIndex, float& OutDryGrip, float& Ou
 		OutKind = static_cast<uint8>(EOsdsSurfaceKind::Concrete);
 		break;
 	case EOsdsTileLayer::Terrain:
-		OutDryGrip = 0.8f;
-		OutWetLoss = 0.19f;
+		// Grass and soil off the road (run-off, verges, lawns): between dry grass (about 0.5, skid tests
+		// quoted by reconstruction practice; a drag sled reads higher) and an earth road (0.68, Wong) a car
+		// finds about 0.55, 0.65 of dry asphalt (estimate). Wet, a grassy field falls to about 0.20 (Cenek
+		// et al., Frictional characteristics of roadside grass types) and earth to 0.55: about 0.35, a
+		// third less (estimate). It was 0.8 of asphalt: track run-off barely slowed a car (team
+		// review, 2026-12-05).
+		OutDryGrip = 0.65f;
+		OutWetLoss = 0.36f;
 		OutKind = static_cast<uint8>(EOsdsSurfaceKind::Grass);
 		break;
 	default:

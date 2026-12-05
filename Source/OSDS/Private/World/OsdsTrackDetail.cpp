@@ -22,6 +22,10 @@ namespace
 	constexpr double PitWallTopM = 1.05;
 	constexpr double KerbWidthM = 1.0;
 	constexpr double KerbBlockM = 1.2;       // alternate red and white every 4 ft
+	// A kerb you feel: it rises from the track to this at the paved edge. FIA kerbs stand at most 50 mm
+	// above the track (Appendix O, kerb profiles; the team's game-dev review gives 25-50 mm); 35 mm (estimate).
+	constexpr double KerbRiseM = 0.035;
+	constexpr double KerbBaseLiftM = 0.004;  // the kerb's concrete (it collides; the paint over it does not)
 	constexpr double OnLoopWeight = 0.95;
 	constexpr double WallCheckStepM = 0.25;  // the spacing of the "no wall on a carriageway" samples (estimate)
 	constexpr double OtherLevelM = 1.5;      // a carriageway this near in height is on the wall's level, not a bridge or tunnel (estimate)
@@ -35,8 +39,10 @@ namespace
 
 	FVector Cm(const FVector2d& P, double Z) { return FVector(P.X * 100.0, P.Y * 100.0, Z * 100.0); }
 
-	/** A flat quad on the carriageway between stations I and I+1, from lateral L0 to L1 (m), along t in [T0, T1]. */
-	void PaintQuad(FOsdsMeshData& Paint, const FOsdsRibbon& R, int32 I, double T0, double T1, double L0, double L1, double Lift, const FLinearColor& Color)
+	/** A quad on the carriageway between stations I and I+1, from lateral L0 to L1 (m), along t in [T0, T1]. With
+	 *  EdgeRiseM, it rises linearly over its width toward the nearer paved edge (a kerb's ramp) by that much. */
+	void PaintQuad(FOsdsMeshData& Paint, const FOsdsRibbon& R, int32 I, double T0, double T1, double L0, double L1, double Lift, const FLinearColor& Color,
+		double EdgeRiseM = 0.0)
 	{
 		const FOsdsRibbonStation& A = R.St[I];
 		const FOsdsRibbonStation& B = R.St[I + 1];
@@ -50,7 +56,9 @@ namespace
 			for (int32 s = 0; s < 2; ++s)
 			{
 				const double L = FMath::Clamp(s == 0 ? L0 : L1, -HalfW, HalfW);
-				const double H = FMath::Lerp(R.CarriagewayHeight(I, L), R.CarriagewayHeight(I + 1, L), T) + Lift;
+				const double Width = FMath::Max(FMath::Abs(L1 - L0), 1e-3);
+				const double Rise = EdgeRiseM * FMath::Clamp((FMath::Abs(L) - (HalfW - Width)) / Width, 0.0, 1.0);
+				const double H = FMath::Lerp(R.CarriagewayHeight(I, L), R.CarriagewayHeight(I + 1, L), T) + Lift + Rise;
 				Q[e * 2 + s] = Cm(C + Rn * L, H);
 			}
 		}
@@ -453,7 +461,9 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 					const double T1 = FMath::Min((S + KerbBlockM - R.St[i].S) / Seg, 1.0);
 					const bool bRed = (FMath::FloorToInt(S / KerbBlockM) & 1) == 0;
 					const double L1 = InsideSign * HalfW, L0 = InsideSign * (HalfW - KerbWidthM);
-					PaintQuad(Paint, R, i, T0, T1, FMath::Min(L0, L1), FMath::Max(L0, L1), KerbLiftM, bRed ? KerbRed : KerbWhite);
+					PaintQuad(Paint, R, i, T0, T1, FMath::Min(L0, L1), FMath::Max(L0, L1), KerbLiftM, bRed ? KerbRed : KerbWhite, KerbRiseM);
+					// The same ramp in concrete just under the paint: the wheels ride up it (Concrete collides).
+					PaintQuad(Concrete, R, i, T0, T1, FMath::Min(L0, L1), FMath::Max(L0, L1), KerbBaseLiftM, FLinearColor(0.f, 0.f, 0.f, 1.f), KerbRiseM);
 					++Out.KerbBlocks;
 				}
 			}
