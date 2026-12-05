@@ -65,7 +65,7 @@
  "load_sensitivity": 0.1,
  "drag_area_m2": 0.65,
  "tyre_model": "tmeasy",
- "tmeasy_peak_mu_y": 1.07,
+ "tmeasy_peak_mu_y": 1.09,
  "tmeasy_slide_mu_y": 0.83,
  "tmeasy_peak_mu_x": 0.92,
  "tmeasy_slide_mu_x": 0.8,
@@ -208,7 +208,7 @@
   "steering": "14.2:1 Servotronic EPS, 10.8 m circle (MINI media info); 2.4 turns from the forum (unverified).",
   "aero": "Cd 0.31 x 2.09 m2 = 0.65 m2 (MINI media information 03/2015).",
   "tyre_pressure": "35/35 psi for 195/55R16 run-flats (tirepressure.com, secondary).",
-  "calibration": "Car and Driver 2014 Cooper S Hardtop: 6.6 s, 172 ft, 0.91 g (Yahoo reprint; transmission not confirmed).",
+  "calibration": "Car and Driver 2014 Cooper S Hardtop: 6.6 s, 172 ft, 0.91 g (Yahoo reprint; transmission not confirmed). With tyre heat (OsdsTyreHeat) the loaded outer front runs near 98 C at the skidpad peak, past its working window, and the bench lost 0.015 g; tmeasy_peak_mu_y 1.07 -> 1.09 puts it back in band (0.895 g against the measured 0.91 g, which C/D also measured on warm tyres).",
   "estimates": "Weight split, CG, inertia, springs, bars, dampers, alignment, brake torques, clutch, ESC gradient, tyre curve, driver eye.",
   "research": "lab/cars/mini-research.md"
  },

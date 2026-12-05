@@ -105,6 +105,8 @@ AOsdsVehicle* FOsdsVehicleBenchWorld::SpawnVehicle(const FOsdsCarDefinition& Car
 	}
 	Vehicle->SetCarDefinition(Car);
 	Vehicle->GetVehicleMovement()->SetSteeringAssist(bSteeringAssist);
+	// Benches drive the measured car: tyres at their best temperature, as a magazine test warms them.
+	Vehicle->GetVehicleMovement()->StartWarm();
 	Vehicle->GetVehicleMovement()->MaxWheelSubstepSeconds = MaxWheelSubstepS;
 	Vehicle->GetVehicleMovement()->SetPhysicsThreadDriver(MoveTemp(Driver));
 	Vehicle->FinishSpawning(Transform);

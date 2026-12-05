@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Templates/Function.h"
+#include "Vehicle/OsdsTyreHeat.h"
 #include "Vehicle/CarDefinition.h"
 #include "Vehicle/OsdsDifferential.h"
 
@@ -118,6 +119,13 @@ struct FOsdsWheelState
 	bool bContact = false;
 	FVector3d ContactPointM = FVector3d::ZeroVector;
 	FVector3d ContactNormal = FVector3d::UnitZ();
+	/** Tread, carcass, inflation air and brake disc temperatures (OsdsTyreHeat). */
+	FOsdsWheelHeat Heat;
+	/** Gauge pressure now (psi): the cold fill pressure warmed with the air inside. */
+	double TyrePressurePsi = 0.0;
+	/** The tread's grip at its temperature (1 at the best) and the brake's share left at the disc's. */
+	double HeatGrip = 1.0;
+	double BrakeFade = 1.0;
 };
 
 struct FOsdsVehicleSimState
@@ -265,6 +273,12 @@ public:
 	 *  at the car's height (m/s, world axes). Drag acts on the car's speed through the air. */
 	double AirDensityKgPerM3 = 1.225;
 	FVector3d WindMps = FVector3d::ZeroVector;
+	/** The air's temperature (C): the tyres and brakes cool toward it. */
+	double AirTemperatureC = 20.0;
+	/** Tyre and brake heat on (the default). Initialize starts every wheel warm, as the measured car
+	 *  was; the game parks a new car at the air's temperature (SetWheelHeat). */
+	bool bTyreHeat = true;
+	void SetWheelHeat(const FOsdsWheelHeat& Heat);
 
 private:
 	double MotorTorqueNm(double Throttle, double Ratio, double SignDirection, double SpeedMps);

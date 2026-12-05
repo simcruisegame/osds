@@ -77,6 +77,23 @@ struct FOsdsCarDefinition
 	 *  OsdsDynamics::TyrePressureGripScale. */
 	TArray<double> TyrePressurePsiByAxle = {32.0, 32.0};
 	TArray<double> TyrePressureRefPsiByAxle = {32.0, 32.0};
+	/** Heat (OsdsTyreHeat): the middle of the tread's working window (C), its half width (full grip
+	 *  within it), and how far below and above the window the grip is 10 % less. A summer road tyre
+	 *  works from about 50 C to 90 C (estimate; car file tyre_best_temp_c, tyre_window_half_c,
+	 *  tyre_cold_window_c, tyre_hot_window_c). Fitted so the benches' skidpad (outer front about
+	 *  90 C at the peak) keeps its measured grip, as the magazine's warm tyres had. */
+	double TyreBestTempC = 70.0;
+	double TyreWindowHalfC = 15.0;
+	double TyreColdWindowC = 50.0;
+	double TyreHotWindowC = 50.0;
+	/** Brake discs per wheel (kg of cast iron; estimate: a 300 mm vented disc is 8-9 kg) and the pad's
+	 *  fade: full torque to BrakeFadeStartC, BrakeFadeFloor of it from BrakeFadeEndC (C; estimate for
+	 *  road pads, which start to fade near 400-500 C). */
+	double FrontBrakeDiscKg = 8.0;
+	double RearBrakeDiscKg = 6.0;
+	double BrakeFadeStartC = 450.0;
+	double BrakeFadeEndC = 750.0;
+	double BrakeFadeFloor = 0.6;
 	double MinimumFrictionCoefficient = 0.7;
 	double MaximumFrictionCoefficient = 1.16;
 	double SlipAngleStiffnessPerRad = 10.8;

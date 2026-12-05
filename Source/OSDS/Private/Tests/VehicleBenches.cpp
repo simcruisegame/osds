@@ -258,6 +258,14 @@ namespace
 				const double Beta = FMath::Abs(FMath::Atan2(C.Body.LinearVelocityMps.Dot(Right), FMath::Max(FMath::Abs(Speed), 1.0)));
 				if (T > 6.0 && FMath::Abs(Speed - RampSpeed) < 0.6)
 				{
+					if (Mean > Result.SkidpadG)
+					{
+						Result.SkidpadTyres.Reset();
+						for (const FOsdsWheelState& W : C.Sim.State.Wheels)
+						{
+							Result.SkidpadTyres += FString::Printf(TEXT(" %.0f C x%.3f"), 0.7 * W.Heat.SurfaceC + 0.3 * W.Heat.CoreC, W.HeatGrip);
+						}
+					}
 					Result.SkidpadG = FMath::Max(Result.SkidpadG, Mean);
 				}
 				const bool bEnd = Beta > OsdsUnits::ToRadians(10.0) || T > 120.0 || RampTurn >= 1.0;

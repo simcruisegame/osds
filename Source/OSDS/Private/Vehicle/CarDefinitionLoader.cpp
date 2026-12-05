@@ -637,6 +637,15 @@ bool FOsdsCarDefinitionLoader::ParseJson(const FString& JsonText, const FString&
 	OSDS_READ_NUMBER("exhaust_pops", ExhaustPopAmount);
 	OSDS_READ_ARRAY("tyre_pressure_psi", TyrePressurePsiByAxle);
 	Candidate.TyrePressureRefPsiByAxle = Candidate.TyrePressurePsiByAxle;
+	OSDS_READ_NUMBER("tyre_best_temp_c", TyreBestTempC);
+	OSDS_READ_NUMBER("tyre_window_half_c", TyreWindowHalfC);
+	OSDS_READ_NUMBER("tyre_cold_window_c", TyreColdWindowC);
+	OSDS_READ_NUMBER("tyre_hot_window_c", TyreHotWindowC);
+	OSDS_READ_NUMBER("front_brake_disc_kg", FrontBrakeDiscKg);
+	OSDS_READ_NUMBER("rear_brake_disc_kg", RearBrakeDiscKg);
+	OSDS_READ_NUMBER("brake_fade_start_c", BrakeFadeStartC);
+	OSDS_READ_NUMBER("brake_fade_end_c", BrakeFadeEndC);
+	OSDS_READ_NUMBER("brake_fade_floor", BrakeFadeFloor);
 	OSDS_READ_NUMBER("drag_area_m2", DragAreaM2);
 
 	OSDS_READ_STRING("engine", EngineKind);

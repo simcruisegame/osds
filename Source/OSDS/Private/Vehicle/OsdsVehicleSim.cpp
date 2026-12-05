@@ -110,6 +110,14 @@ FOsdsVehicleSim::FOsdsVehicleSim()
 	Initialize(FOsdsCarDefinition());
 }
 
+void FOsdsVehicleSim::SetWheelHeat(const FOsdsWheelHeat& Heat)
+{
+	for (FOsdsWheelState& Wheel : State.Wheels)
+	{
+		Wheel.Heat = Heat;
+	}
+}
+
 void FOsdsVehicleSim::Initialize(const FOsdsCarDefinition& InCar)
 {
 	Car = InCar;
@@ -143,6 +151,7 @@ void FOsdsVehicleSim::Initialize(const FOsdsCarDefinition& InCar)
 		Car.CenterOfGravityHeightM - Car.CollisionShapeCenterYM);
 
 	State = FOsdsVehicleSimState();
+	SetWheelHeat(OsdsTyreHeat::Warm(Car));
 	ResetShiftQueue();
 	State.EngineRpm = Car.IdleSpeedRpm;
 	State.EngineOmegaRadPerSecond = Car.RestartEngineSpeedRadPerSecond;
@@ -963,7 +972,14 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 		Wheel.SlipAngleRad = SlipAngle;
 		const int32 Axle = WheelIndex < 2 ? 0 : 1;
 		// The tyre's pressure moves its peak grip (MF-Tyre 6.1 pressure term), on every surface.
-		const double PressureGrip = OsdsDynamics::TyrePressureGripScale(AxleValue(Car.TyrePressurePsiByAxle, Axle, 32.0), AxleValue(Car.TyrePressureRefPsiByAxle, Axle, 32.0));
+		// The set (cold) pressure against the placard's moves the grip; the heat's own pressure rise is
+		// part of the tyre's temperature curve (measured on a tyre filled to its placard), so it is not
+		// counted twice. The pressure the tyre runs at now is shown.
+		const double ColdPsi = AxleValue(Car.TyrePressurePsiByAxle, Axle, 32.0);
+		const double RefColdPsi = AxleValue(Car.TyrePressureRefPsiByAxle, Axle, 32.0);
+		Wheel.TyrePressurePsi = OsdsTyreHeat::HotPressurePsi(ColdPsi, Wheel.Heat.GasC);
+		Wheel.HeatGrip = bTyreHeat ? OsdsTyreHeat::GripScale(Car, Wheel.Heat) : 1.0;
+		const double PressureGrip = OsdsDynamics::TyrePressureGripScale(ColdPsi, RefColdPsi) * Wheel.HeatGrip;
 		Row.Mu = OsdsDynamics::ComputeFrictionCoefficient(Car, Axle, Fz, Wheel.SurfaceGrip * PressureGrip);
 		Wheel.FrictionCoefficient = Row.Mu;
 		const double RoadLean = FMath::Asin(FMath::Clamp(Right.Dot(Row.Normal), -1.0, 1.0));
@@ -1088,6 +1104,8 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 	const bool bElectric = IsElectric();
 	const double Ds = Dt / Substeps;
 	const double SubstepWeight = 1.0 / Substeps;
+	// Mean brake power at each disc over the step (W), for the heat.
+	double BrakePowerW[4] = { 0.0, 0.0, 0.0, 0.0 };
 	State.HandbrakeAmount = MoveToward(State.HandbrakeAmount, Controls.bHandbrake ? 1.0 : 0.0,
 		Dt / (Controls.bHandbrake ? HandbrakeApplyS : HandbrakeReleaseS));
 	// An electric parking brake at speed brakes all four wheels through ABS (and ESC), as the C8's and
@@ -1315,6 +1333,9 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			FContactRow& Row = Rows[WheelIndex];
 			const double RearPedal = OsdsDynamics::RearBrakePedal(Car, BrakeAmount);
 			double BrakeNm = WheelIndex < 2 ? BrakeAmount * Car.FrontBrakeTorqueNm : RearPedal * Car.RearBrakeTorqueNm;
+			// A hot disc: the pads' friction falls and the same pedal stops less.
+			Wheel.BrakeFade = bTyreHeat ? OsdsTyreHeat::BrakeFadeScale(Car, Wheel.Heat.BrakeC) : 1.0;
+			BrakeNm *= Wheel.BrakeFade;
 			// Stability control's pump adds pressure at one wheel, up to that wheel's full brake; ABS
 			// below still keeps the wheel from locking.
 			BrakeNm = FMath::Min(BrakeNm + State.EscBrakeNm[WheelIndex], WheelIndex < 2 ? Car.FrontBrakeTorqueNm : Car.RearBrakeTorqueNm);
@@ -1341,6 +1362,7 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			const double Spin = MoveToward(Wheel.AngularSpeedRadPerSecond + DriveTorque[WheelIndex] * Ds / I, 0.0, BrakeNm * Ds / I);
 			if (!Row.bValid)
 			{
+				BrakePowerW[WheelIndex] += BrakeNm * 0.5 * FMath::Abs(Wheel.AngularSpeedRadPerSecond + Spin) * SubstepWeight;
 				Wheel.AngularSpeedRadPerSecond = Spin;
 				continue;
 			}
@@ -1364,6 +1386,7 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			Wheel.TractionControlSlip = Out.TractionControlSlip;
 			Wheel.PeakSlip = Out.PeakSlipRatio;
 			Wheel.GripUse = Out.GripUseFraction;
+			BrakePowerW[WheelIndex] += BrakeNm * 0.5 * FMath::Abs(Wheel.AngularSpeedRadPerSecond + Out.EndAngularSpeedRadPerSecond) * SubstepWeight;
 			Wheel.AngularSpeedRadPerSecond = Out.EndAngularSpeedRadPerSecond;
 			Row.MeanLongitudinal += Out.LongitudinalForceN * SubstepWeight;
 			Row.MeanLateral += Out.LateralForceN * SubstepWeight;
@@ -1424,4 +1447,27 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 		}
 	}
 	State.EngineRpm = State.EngineOmegaRadPerSecond * 60.0 / Tau;
+
+	// Heat: the tyres from the power their forces spend sliding and rolling, the discs from the brakes.
+	if (bTyreHeat)
+	{
+		for (int32 WheelIndex = 0; WheelIndex < 4; ++WheelIndex)
+		{
+			FOsdsWheelState& Wheel = State.Wheels[WheelIndex];
+			const FContactRow& Row = Rows[WheelIndex];
+			OsdsTyreHeat::FInput In;
+			In.AirC = AirTemperatureC;
+			In.bFront = WheelIndex < 2;
+			In.bContact = Row.bValid && Row.Load > 0.0;
+			In.SpeedMps = Row.bValid ? FVector2d(Row.ForwardSpeed, Row.LateralSpeed).Size() : FMath::Abs(Wheel.AngularSpeedRadPerSecond) * R;
+			In.LoadN = Row.bValid ? Row.Load : 0.0;
+			if (In.bContact)
+			{
+				const double SlideX = Wheel.AngularSpeedRadPerSecond * R - Row.ForwardSpeed;
+				In.SlidePowerW = FMath::Abs(Row.MeanLongitudinal * SlideX) + FMath::Abs(Row.MeanLateral * Row.LateralSpeed);
+			}
+			In.BrakePowerW = BrakePowerW[WheelIndex];
+			OsdsTyreHeat::Step(Wheel.Heat, Car, In, Dt);
+		}
+	}
 }

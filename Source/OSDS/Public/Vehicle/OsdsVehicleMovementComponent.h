@@ -104,8 +104,12 @@ public:
 	/** Water on the road (0 dry .. 1 soaked): the tyres' grip falls with it, by surface. */
 	void SetRoadWetness(float Wetness);
 
-	/** The air the car drives through: density (kg/m3) and wind at its height (m/s, world axes). */
-	void SetAir(double DensityKgPerM3, const FVector& WindMps);
+	/** The air the car drives through: density (kg/m3), wind at its height (m/s, world axes) and its
+	 *  temperature (C; below -100 keeps the last), which the tyres and brakes cool toward. */
+	/** Tyres at their best temperature and discs working warm, now, instead of parked at the air's (benches). */
+	void StartWarm();
+
+	void SetAir(double DensityKgPerM3, const FVector& WindMps, double TemperatureC = -1000.0);
 
 	/** Assisted steering for keys and sticks; off for a steering wheel or a bench servo. */
 	UFUNCTION(BlueprintCallable, Category = "OSDS|Vehicle|Controls")
