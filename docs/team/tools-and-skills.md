@@ -2,7 +2,7 @@
 
 Owner: "make sure you are utilizing skills and plugins as well." Tools engineer owns this list. The **plan step** of the loop (`docs/team/dev-loop.md`) names the tools for each item.
 
-Skills are Claude Code skills on this account (call them with the Skill tool, or `/name`). A cloud session and a PC Remote Control session can list different skills: run `/skills` (or check the Skill list) at the start of a session. Expert subagents are in `.claude/agents/` (18 roles).
+Skills are Claude Code skills on this account (call them with the Skill tool, or `/name`). A cloud session and a PC Remote Control session can list different skills: run `/skills` (or check the Skill list) at the start of a session. Expert subagents are in `.claude/agents/` (22 roles).
 
 ## For every thread
 
