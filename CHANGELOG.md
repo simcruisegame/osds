@@ -5,6 +5,9 @@ The short version of each release, newest first. Every release has full notes in
 ## Unreleased
 
 - A light squeeze of the trigger now pulls the car away, as a light pedal does in a real car (the Miata stayed still at half trigger in 3.0.0). The engine's throttle plate is modelled again, and traction control cuts torque, not air.
+- Lap times at the race tracks: cross the start/finish line and the clock runs (LAP, LAST, BEST at the top right). A lap counts only if it stays on the track, takes no short cut, is not reset and does not go the wrong way; the card says why when one does not.
+- Tyres and brakes heat up and cool down: four temperatures per wheel (tread, carcass, the air inside, the brake disc). Cold tyres grip a few % less and hot ones fade; pressure rises as they warm; a disc past about 450 C fades the brakes. At a track the HUD shows each tyre's temperature and pressure (osds.Hud.Tyres 1 shows it everywhere).
+- The Corvette's tyre pressure is the door placard's 30 psi.
 
 ## 3.0.0
 

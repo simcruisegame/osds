@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Gameplay/OsdsLapTimer.h"
 #include "Fonts/SlateFontInfo.h"
 #include "Gameplay/OsdsMapLabels.h"
 #include "Gameplay/OsdsUiTheme.h"
@@ -53,6 +54,8 @@ public:
 	FMapLabelStats& EditMapLabelStats() { return LabelStats; }
 	/** The labels placed on the map in the last frame (tests and captures read them). */
 	const TArray<OsdsMapLabels::FPlaced>& GetPlacedLabels() const { return Placed; }
+	/** Lap timing on the race track the car is at (no gate away from tracks). */
+	const FOsdsLapTimer& GetLapTimer() const { return LapTimer; }
 	/** The road the HUD shows now (empty when none). */
 	const OsdsMapLabels::FRoadHere& GetRoadHere() const { return RoadNow; }
 
@@ -75,6 +78,12 @@ private:
 	void DrawMessage(const FString& Text, float Y);
 	void DrawRoundMap(AOsdsHUD& Hud, const UOsdsRouteSubsystem* Gps, float Alpha);
 	void DrawRoadGuides(AOsdsHUD& Hud, const UOsdsRouteSubsystem& Gps);
+	/** Picks the race track the car is at (its start/finish line within LapTrackReachM) and feeds the lap timer. */
+	void UpdateLapTimer(AOsdsHUD& Hud);
+	/** One line at the top right while at a track: the running lap, the last and the best. Returns the card's bottom (0 when none). */
+	float DrawLapTimer(AOsdsHUD& Hud);
+	/** The four tyres' tread temperature and pressure (and a hot brake) under the lap card: at a track, or always with osds.Hud.Tyres 1. */
+	void DrawTyres(AOsdsHUD& Hud, float Top);
 	/** The name (and route number) of the road the car is on: a large plate above the speed card. */
 	void DrawRoadName(AOsdsHUD& Hud);
 	/** Street, route and place names on the round map, heading up, none touching. */
@@ -135,6 +144,17 @@ private:
 	OsdsMapLabels::FRoadHere RoadNow;
 	double RoadLookedAt = -100.0;
 	double RoadSeenAt = -100.0;
+
+	// Lap timing: the gate of the track the car is at, checked once a second.
+	FOsdsLapTimer LapTimer;
+	double LapTrackCheckedAt = -100.0;
+	double LapSurfaceCheckedAt = -100.0;
+	bool bLapOnTrack = true;
+	TWeakObjectPtr<const APawn> LapPawn;
+	FVector LapPrevCm = FVector::ZeroVector;
+	double LapPrevTimeS = 0.0;
+	double LapMessageUntil = 0.0;
+	FString LapMessage;
 };
 
 /** Overpass as runtime UFonts for the canvas (FCanvasTextItem does not draw Slate composite fonts here). */
