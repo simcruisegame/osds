@@ -185,7 +185,7 @@ private:
 	double TurbineLow[2] = { 0, 0 }, Prev[2] = { 0, 0 };
 	// Intake and mechanical.
 	FTube Runner;
-	FBiquad Plenum, Airbox, Whistle, BlockRes, TickRes, ValveHp, BodyLow, BodyLow2, BoomLow;
+	FBiquad Plenum, Airbox, Whistle, BlockRes, TickRes, ValveHp, BodyLow, BodyLow2, BoomLow, Firewall;
 	double IntakePrev = 0.0, Boom = 0.0;
 	double Cabin = 0.0;
 };

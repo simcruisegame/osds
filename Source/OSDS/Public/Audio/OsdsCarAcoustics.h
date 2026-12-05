@@ -33,7 +33,7 @@ public:
 
 	/** For the tests and the lab. */
 	static constexpr double GroundDelayMs = 0.5;
-	static constexpr double GroundGain = 0.85;
+	static constexpr double GroundGain = 0.6;
 	static constexpr double CabinRt60 = 0.07;
 
 private:

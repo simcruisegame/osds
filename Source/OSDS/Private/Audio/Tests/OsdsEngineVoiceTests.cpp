@@ -298,6 +298,21 @@ bool FOsdsCarVoicesTest::RunTest(const FString& Parameters)
 			continue;
 		}
 		const int32 Events = Spec.EventsPerCycle();
+		{
+			// The same sound in any block size: a buffer kept from the last block (the turbo's, in
+			// December 2026) plays it again every block, a buzz at Rate/512 Hz that grows.
+			auto InBlocks = [&](int32 Block)
+			{
+				TUniquePtr<FOsdsEngineVoice> V = Make();
+				TArray<float> Out;
+				Out.SetNumZeroed(3 * Rate);
+				for (int32 At = 0; At < Out.Num(); At += Block) V->Render(Out.GetData() + At, FMath::Min(Block, Out.Num() - At), OnLoad(3000.0, true));
+				return Tail(Out, 0.6);
+			};
+			const double Small = Rms(InBlocks(512)), Whole = Rms(InBlocks(3 * Rate));
+			TestTrue(FString::Printf(TEXT("%s: the same level in 512-sample blocks as in one block (%.4f, %.4f)"), *Id, Small, Whole),
+				FMath::Abs(Db(Small / FMath::Max(Whole, 1e-9))) < 1.0);
+		}
 		double LastOn = 0.0;
 		FString Table;
 		for (const double Rpm : { 1500.0, 3000.0, 4500.0 })

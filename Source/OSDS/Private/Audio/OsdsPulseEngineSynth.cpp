@@ -195,8 +195,11 @@ void FOsdsPulseEngineSynth::Configure(const FOsdsPulseEngineSpec& InSpec, int In
 	BlockRes.BandPass(Spec.BlockHz, 2.5, Fs);
 	TickRes.BandPass(6500.0, 4.0, Fs);
 	ValveHp.HighPass(4000.0, 0.7, Fs);
-	BodyLow.LowPass(520.0, 0.7, Fs);
-	BodyLow2.LowPass(520.0, 0.7, Fs);
+	// The body passes the exhaust's firing orders up to about 800 Hz (estimate), so a V8's C8 survives high revs.
+	BodyLow.LowPass(800.0, 0.7, Fs);
+	BodyLow2.LowPass(800.0, 0.7, Fs);
+	// The firewall and dash: the intake reaches the cabin below about 700 Hz (estimate; intake roughness sits at 200-800 Hz).
+	Firewall.LowPass(700.0, 0.7, Fs);
 	BoomLow.LowPass(110.0, 0.9, Fs);
 }
 
@@ -432,7 +435,8 @@ void FOsdsPulseEngineSynth::Render(float* Out, int Frames, const FInputs& In)
 		if (bSeparate)
 		{
 			Exterior = Spec.NearGain * Radiated[0] + Spec.FarGain * Far.Run(Radiated[1], FarSamples);
-			Through = 0.5 * (Radiated[0] + Radiated[1]);
+			// The near bank louder in the cabin too: an even sum cancels the banks' difference (a cross-plane V8's burble).
+			Through = 0.7 * Radiated[0] + 0.3 * Radiated[1];
 		}
 		else
 		{
@@ -441,7 +445,8 @@ void FOsdsPulseEngineSynth::Render(float* Out, int Frames, const FInputs& In)
 
 		// The intake: suction pulses with a little roar, the runner, the plenum, the airbox.
 		const double Throttle = std::max(Pedal, 0.8 * Load);
-		IntakeIn += 0.25 * IntakeIn * Noise();
+		// A little turbulence on the pulses (more becomes a wall of noise over the engine's orders).
+		IntakeIn += 0.075 * IntakeIn * Noise();
 		const double R = Runner.Run(IntakeIn, RunnerTrip);
 		const double Box = Airbox.Run(0.35 * R + 1.6 * Plenum.Run(R));
 		double IntakeOut = (Box - IntakePrev) * IntakeScale;
@@ -457,9 +462,9 @@ void FOsdsPulseEngineSynth::Render(float* Out, int Frames, const FInputs& In)
 		// The two pickups (always run, so a camera change does not click).
 		const double Outside = Exterior + 0.45 * Spec.IntakeGain * IntakeOut + 0.35 * Mech;
 		const double Body2 = BodyLow2.Run(BodyLow.Run(Through));
-		Boom = BoomLow.Run(Src[0] + Src[1]);
+		Boom = BoomLow.Run(Src[0] + 0.5 * Src[1]);
 		const double Inside = Spec.CabinExhaust * (0.55 * Body2 + 0.06 * Through) + 0.5 * Boom
-			+ Spec.IntakeGain * Clamp(In.CabinInletGain, 0.0, 1.0) * IntakeOut + Spec.CabinMech * Mech;
+			+ Spec.IntakeGain * Clamp(In.CabinInletGain, 0.0, 1.0) * Firewall.Run(IntakeOut) + Spec.CabinMech * (0.3 + 0.7 * Load) * Mech;
 		double Y = (Outside + (Inside - Outside) * Cabin) * Spec.Gain * Gain * Headroom;
 		// No DC (all exhaust pulses push outwards).
 		DcState += DcCoef * (Y - DcState);

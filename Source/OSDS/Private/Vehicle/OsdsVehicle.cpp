@@ -1,6 +1,8 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Vehicle/OsdsVehicle.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Vehicle/OsdsSurfaceKind.h"
 #include "Vehicle/OsdsSteeringGeometry.h"
 
@@ -557,8 +559,8 @@ void AOsdsVehicle::UpdateEngineSound(const FOsdsVehicleTelemetry& Telemetry, boo
 			Spec = Profile->EngineSound->Voice;
 			EngineCabinDistanceM = Profile->EngineSound->CabinEngineDistanceM;
 		}
-		// A voice file of the car's own (data/sound/voices) wins.
-		OsdsEngineVoice::LoadCarVoice(CarId, Spec, EngineCabinDistanceM);
+		// A voice file of the car's own (data/sound/voices) wins (-OsdsOldEngineVoice: the 2.x voice, for A/B listening).
+		if (!FParse::Param(FCommandLine::Get(), TEXT("OsdsOldEngineVoice"))) OsdsEngineVoice::LoadCarVoice(CarId, Spec, EngineCabinDistanceM);
 		if (bElectric && !Spec.IsElectric())
 		{
 			Spec = FOsdsEngineVoiceSpec();
@@ -571,7 +573,7 @@ void AOsdsVehicle::UpdateEngineSound(const FOsdsVehicleTelemetry& Telemetry, boo
 		}
 		EngineSound->ConfigureVoice(Spec);
 		// The player hears the car in its space: stereo, the road's reflection, the cabin's echo.
-		EngineSound->bStereoSpace = CVarEngineSpace.GetValueOnGameThread() != 0;
+		EngineSound->bStereoSpace = CVarEngineSpace.GetValueOnGameThread() != 0 && !FParse::Param(FCommandLine::Get(), TEXT("OsdsOldEngineVoice"));
 		EngineSound->RegisterComponent();
 	}
 	// The Godot mix: the Engine bus at -6 dB and its trim at -6 dB (RoadNoise.gd), times the menu's levels.

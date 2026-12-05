@@ -87,10 +87,12 @@ void FOsdsRoadNoiseSynth::RenderRoad(float* Out, int32 Frames, const FInputs& In
 	// dense-graded asphalt at the tyre (FHWA on-board sound intensity studies); +3 dB here, the
 	// low end, for any concrete under the tyres.
 	const double Concrete = FMath::Clamp(In.ConcreteShare, 0.0, 1.0);
-	const double HissTarget = (.04 + .96 * FMath::Pow(Pace, 1.5)) * (1.0 - .45 * Loose) * (1.0 + .41 * Concrete) * Contact;
+	// The cabin hears the tread's airborne hiss through glass and seals, 9 dB down (estimate): inside, the
+	// structure-borne roar near 100 Hz leads (arXiv 2207.02120), not a 1-2 kHz hiss.
+	const double HissTarget = (.04 + .96 * FMath::Pow(Pace, 1.5)) * (1.0 - .45 * Loose) * (1.0 + .41 * Concrete) * Contact * (In.bCabin ? .35 : 1.0);
 	const double CrunchTarget = SmoothStep(.5, 8.0, Speed) * (.35 + .65 * FMath::Clamp(Speed / 22.0, 0.0, 1.0)) * Loose * Contact;
 	const double RumbleTarget = FMath::Clamp(.28 * Offroad * SmoothStep(.5, 6.0, Speed) + 1.2 * In.Bump, 0.0, 1.0) * Contact;
-	const double CutoffTarget = (850.0 + 9.0 * Speed) * (1.0 - .35 * Loose) * (1.0 + .15 * Concrete);
+	const double CutoffTarget = (600.0 + 6.0 * Speed) * (1.0 - .35 * Loose) * (1.0 + .15 * Concrete);
 	HissCutoff += (CutoffTarget - HissCutoff) * .3;
 	const double F = 2.0 * FMath::Sin(UE_DOUBLE_PI * HissCutoff / SampleRate);
 	const double Smoothing = 1.0 - FMath::Exp(-1.0 / (SampleRate * .04));
@@ -98,8 +100,8 @@ void FOsdsRoadNoiseSynth::RenderRoad(float* Out, int32 Frames, const FInputs& In
 	// The structure-borne layers (levels are estimates; the cabin hears them most, the outside a little).
 	const double Pickup = In.bCabin ? 1.0 : 0.45;
 	const double Sealed = Paved * Contact;
-	const double CavityTarget = .05 * Pickup * FMath::Pow(Pace, 1.3) * Sealed;
-	const double RoarTarget = .09 * Pickup * FMath::Pow(Pace, 1.5) * (.6 + .4 * FMath::Max(Concrete, In.Bump)) * Contact;
+	const double CavityTarget = .08 * Pickup * FMath::Pow(Pace, 1.3) * Sealed;
+	const double RoarTarget = .40 * Pickup * FMath::Pow(Pace, 1.5) * (.6 + .4 * FMath::Max(Concrete, In.Bump)) * Contact;
 	auto BandPass = [](double Hz, double Q, double* C)
 	{
 		const double W = UE_DOUBLE_TWO_PI * Hz / SampleRate, A = FMath::Sin(W) / (2.0 * Q), N = 1.0 + A;
@@ -148,9 +150,9 @@ void FOsdsRoadNoiseSynth::RenderRoad(float* Out, int32 Frames, const FInputs& In
 		const double Low = 2.5 * Roar * Run(Next(RoadRandom), RoarC, RoarZ);
 		const double Wl = Next(RoadRandom);
 		const double Wr = Next(RoadRandom);
-		// Independent left and right white noise through a state-variable band-pass (Q about 1.1).
-		BandLLow += F * BandL; BandL += F * (Wl - BandLLow - .9 * BandL);
-		BandRLow += F * BandR; BandR += F * (Wr - BandRLow - .9 * BandR);
+		// Independent left and right white noise through a broad state-variable band-pass (Q about 0.6).
+		BandLLow += F * BandL; BandL += F * (Wl - BandLLow - 1.6 * BandL);
+		BandRLow += F * BandR; BandR += F * (Wr - BandRLow - 1.6 * BandR);
 		// Gravel: Poisson bursts of low-passed noise.
 		Next(RoadRandom);
 		if (RoadRandom < EventThreshold)
@@ -244,11 +246,12 @@ void FOsdsRoadNoiseSynth::RenderWind(float* Out, int32 Frames, double SpeedMps)
 	// rises with the sixth power of the air speed (Curle, 1955), so its pressure with the cube. It
 	// is faint in town and grows fast on the highway. Same level as before at 40 m/s.
 	const double LevelTarget = FMath::Clamp(FMath::Pow(Speed / 40.0, 3.0), 0.0, 1.4);
-	// A soft, dark rush: two poles above about 250 Hz + 5 Hz per m/s (430 Hz at 108 km/h), so its
-	// treble falls 12 dB per octave. The 2.x wind had one pole (6 dB per octave) and a hard
-	// saturation: a hiss that was harsh on the ears.
-	WindCutoff += ((250.0 + 6.0 * Speed) - WindCutoff) * .3;
+	// A soft rush: two poles above 400 Hz + 10 Hz per m/s (700 Hz at 108 km/h), so its treble falls
+	// 12 dB per octave, and one pole below 150 Hz. Cabin wind noise lies mostly in 100-2500 Hz
+	// (Acta Acustica 5, 2021); the 2.x wind had one pole (6 dB per octave) and a hard saturation.
+	WindCutoff += ((400.0 + 10.0 * Speed) - WindCutoff) * .3;
 	const double A = 1.0 - FMath::Exp(-UE_DOUBLE_TWO_PI * WindCutoff / SampleRate);
+	const double HighPass = 1.0 - FMath::Exp(-UE_DOUBLE_TWO_PI * 150.0 / SampleRate);
 	const double Slow = UE_DOUBLE_TWO_PI * 1.2 / SampleRate;
 	const double Smoothing = 1.0 - FMath::Exp(-1.0 / (SampleRate * .04));
 	// Two poles keep less of the noise's power than one: make it up (about 1.4x at these cutoffs).
@@ -256,13 +259,18 @@ void FOsdsRoadNoiseSynth::RenderWind(float* Out, int32 Frames, double SpeedMps)
 	for (int32 I = 0; I < Frames; ++I)
 	{
 		Wind += (LevelTarget - Wind) * Smoothing;
-		const double Wl = Next(WindRandom);
-		const double Wr = Next(WindRandom);
-		GustL += Slow * (Wl - GustL); GustR += Slow * (Wr - GustR);
+		// Half the noise is the same in both ears (the flow over the whole glasshouse), half each side's own:
+		// a left/right correlation of about 0.5. The gusts are the car's, so both ears share them.
+		const double Both = Next(WindRandom);
+		const double Wl = .7071 * (Both + Next(WindRandom));
+		const double Wr = .7071 * (Both + Next(WindRandom));
+		GustL += Slow * (Both - GustL);
 		WindL += A * (Wl - WindL); WindR += A * (Wr - WindR);
 		WindL2 += A * (WindL - WindL2); WindR2 += A * (WindR - WindR2);
-		const double L = Makeup * WindL2 * Wind * WindGain * (1.0 + FMath::Clamp(GustL * 40.0, -.35, .35));
-		const double R = Makeup * WindR2 * Wind * WindGain * (1.0 + FMath::Clamp(GustR * 40.0, -.35, .35));
+		WindLowL += HighPass * (WindL2 - WindLowL); WindLowR += HighPass * (WindR2 - WindLowR);
+		const double Gust = 1.0 + FMath::Clamp(GustL * 40.0, -.15, .15);
+		const double L = Makeup * (WindL2 - WindLowL) * Wind * WindGain * Gust;
+		const double R = Makeup * (WindR2 - WindLowR) * Wind * WindGain * Gust;
 		// Linear in its range; only a peak past 0.6 is softly limited (below .85 as before).
 		auto Soft = [](double X) { const double M = FMath::Abs(X); return M <= .6 ? X : FMath::Sign(X) * (.6 + .25 * FMath::Tanh((M - .6) / .25)); };
 		Out[I * 2] = static_cast<float>(Soft(L));

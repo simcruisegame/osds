@@ -592,7 +592,10 @@ void FOsdsEngineVoice::Render(float* Out, int32 Frames, const FOsdsInlineFourSyn
 		if (bTurbo)
 		{
 			// The turbo at the pulse voice's headroom, so the two keep their balance.
-			TurboScratch.SetNumZeroed(Frames, EAllowShrinking::No);
+			// Turbo.Render adds into its buffer: clear it every block (SetNumZeroed keeps old samples
+			// when the size does not change, and the last block played again as an 86 Hz buzz).
+			TurboScratch.SetNumUninitialized(Frames, EAllowShrinking::No);
+			FMemory::Memzero(TurboScratch.GetData(), Frames * sizeof(float));
 			Turbo.Render(TurboScratch.GetData(), Frames, Rate, In);
 			for (int32 I = 0; I < Frames; ++I) Out[I] += static_cast<float>(FOsdsPulseEngineSynth::Headroom) * TurboScratch[I];
 		}

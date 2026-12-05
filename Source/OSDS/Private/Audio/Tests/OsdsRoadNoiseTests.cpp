@@ -180,8 +180,9 @@ bool FOsdsRoadNoiseTest::RunTest(const FString& Parameters)
 		}
 	}
 
-	// Wind is a soft, dark rush, not a hiss: at 108 km/h its 2.5-4 kHz band is 25 dB or more
-	// below its 100-400 Hz band (the 2.x wind was about 17 dB: harsh on the ears).
+	// Wind is a soft rush, not a hiss: at 108 km/h its 2.5-4 kHz band is 20 dB or more below its
+	// 100-400 Hz band (the 2.x wind was about 17 dB: harsh on the ears). Cabin wind noise does
+	// reach about 2.5 kHz (Acta Acustica 5, 2021), so not darker than that.
 	{
 		FRoad Noise;
 		TArray<float> Stereo, Left;
@@ -198,7 +199,7 @@ bool FOsdsRoadNoiseTest::RunTest(const FString& Parameters)
 		};
 		const double TrebleDb = 10.0 * FMath::LogX(10.0, Band(2500.0, 4000.0, 75.0) / FMath::Max(Band(100.0, 400.0, 15.0), 1e-20));
 		AddInfo(FString::Printf(TEXT("wind at 30 m/s: 2.5-4 kHz is %.0f dB below 100-400 Hz"), -TrebleDb));
-		TestTrue(TEXT("wind treble 25 dB or more below its body"), TrebleDb < -25.0);
+		TestTrue(TEXT("wind treble 20 dB or more below its body"), TrebleDb < -20.0);
 	}
 
 	// The mix: the cabin takes the treble off, outside keeps it; road and wind together stay
