@@ -58,6 +58,8 @@ namespace
 		Stats.FrameP50 = FOsdsPerfStats::Percentile(W.Frame, 50.0);
 		Stats.FrameP95 = FOsdsPerfStats::Percentile(W.Frame, 95.0);
 		Stats.FrameP99 = FOsdsPerfStats::Percentile(W.Frame, 99.0);
+		Stats.FrameMax = W.Frame.IsEmpty() ? 0.0 : FMath::Max(W.Frame);
+		Stats.Hitches = FOsdsPerfStats::CountOver(W.Frame, FOsdsPerfStats::HitchMs);
 		Stats.GpuAvg = Average(W.Gpu);
 		Stats.GpuP95 = FOsdsPerfStats::Percentile(W.Gpu, 95.0);
 		Stats.GameAvg = Average(W.Game);
@@ -77,13 +79,21 @@ namespace
 		UE_LOG(LogOsdsPerf, Display, TEXT("%s"), *Line);
 
 		const FString CsvPath = FPaths::ProjectSavedDir() / TEXT("Profiling") / TEXT("OsdsPerf.csv");
+		const FString Header = TEXT("label,adapter,output,screen_pct,frames,fps,frame_avg,frame_p50,frame_p95,frame_p99,gpu_avg,gpu_p95,game_avg,render_avg,frame_max,hitches_over_50ms\n");
+		FString Existing;
+		if (FPaths::FileExists(CsvPath) && FFileHelper::LoadFileToString(Existing, *CsvPath) && !Existing.StartsWith(Header.LeftChop(1)))
+		{
+			// A file from before the hitch columns: keep it beside the new one.
+			IFileManager::Get().Move(*FPaths::Combine(FPaths::GetPath(CsvPath), TEXT("OsdsPerf-old.csv")), *CsvPath, true);
+		}
 		if (!FPaths::FileExists(CsvPath))
 		{
-			FFileHelper::SaveStringToFile(TEXT("label,adapter,output,screen_pct,frames,fps,frame_avg,frame_p50,frame_p95,frame_p99,gpu_avg,gpu_p95,game_avg,render_avg\n"), *CsvPath);
+			FFileHelper::SaveStringToFile(Header, *CsvPath);
 		}
-		const FString Row = FString::Printf(TEXT("%s,%s,%dx%d,%.1f,%d,%.1f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f\n"),
+		const FString Row = FString::Printf(TEXT("%s,%s,%dx%d,%.1f,%d,%.1f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%d\n"),
 			*Stats.Label, *GRHIAdapterName.Replace(TEXT(","), TEXT(" ")), Stats.Output.X, Stats.Output.Y, Stats.ScreenPercentage, Stats.Frames, Stats.Fps(),
-			Stats.FrameAvg, Stats.FrameP50, Stats.FrameP95, Stats.FrameP99, Stats.GpuAvg, Stats.GpuP95, Stats.GameAvg, Stats.RenderAvg);
+			Stats.FrameAvg, Stats.FrameP50, Stats.FrameP95, Stats.FrameP99, Stats.GpuAvg, Stats.GpuP95, Stats.GameAvg, Stats.RenderAvg,
+			Stats.FrameMax, Stats.Hitches);
 		FFileHelper::SaveStringToFile(Row, *CsvPath, FFileHelper::EEncodingOptions::AutoDetect, &IFileManager::Get(), FILEWRITE_Append);
 
 		TFunction<void(const FOsdsPerfStats&)> Done = MoveTemp(W.OnDone);
@@ -119,8 +129,18 @@ namespace
 FString FOsdsPerfStats::ToLogLine() const
 {
 	return FString::Printf(
-		TEXT("OsdsPerf: label=%s output=%dx%d screen_pct=%.0f frames=%d fps=%.1f frame_ms avg=%.2f p50=%.2f p95=%.2f p99=%.2f gpu_ms avg=%.2f p95=%.2f game_ms=%.2f render_ms=%.2f upscaler=\"%s\""),
-		*Label, Output.X, Output.Y, ScreenPercentage, Frames, Fps(), FrameAvg, FrameP50, FrameP95, FrameP99, GpuAvg, GpuP95, GameAvg, RenderAvg, *Upscaler);
+		TEXT("OsdsPerf: label=%s output=%dx%d screen_pct=%.0f frames=%d fps=%.1f frame_ms avg=%.2f p50=%.2f p95=%.2f p99=%.2f max=%.2f hitches_over_50ms=%d gpu_ms avg=%.2f p95=%.2f game_ms=%.2f render_ms=%.2f upscaler=\"%s\""),
+		*Label, Output.X, Output.Y, ScreenPercentage, Frames, Fps(), FrameAvg, FrameP50, FrameP95, FrameP99, FrameMax, Hitches, GpuAvg, GpuP95, GameAvg, RenderAvg, *Upscaler);
+}
+
+int32 FOsdsPerfStats::CountOver(const TArray<double>& Samples, double Ms)
+{
+	int32 Count = 0;
+	for (const double V : Samples)
+	{
+		Count += V > Ms ? 1 : 0;
+	}
+	return Count;
 }
 
 double FOsdsPerfStats::Percentile(TArray<double> Samples, double Percent)

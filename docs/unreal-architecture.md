@@ -210,6 +210,16 @@ once; the others wait for that file.
 - Water: open-water polygons lower the ground inside them; a water surface
   at mean sea level (NAVD88 - 0.1 m) for the sea, the low ground of the
   polygon for lakes. Pools are shaded through the land-cover mask.
+  The water layer keeps its source tags (`intermittent`, `tunnel`) and
+  `World/OsdsWater` gives each polygon a reason code: open, sea, pool,
+  intermittent (dry most of the year: a seasonal pond, a playa, a wash, a
+  flood basin) or culvert. Only open and sea are drawn; the others keep the
+  ground's own cover, the safe look when the data says the water is not
+  always there. `-OsdsScanView` also writes `Saved/Scan/view/<x>_<y>-water.png`
+  (blue open, dark blue sea, cyan pool, amber intermittent, magenta culvert)
+  and logs a `Water view` line with the counts. The water test places in
+  `data/test-places.json` are us-tucson-az (a wash), us-primm-nv (a playa),
+  us-lasvegas-nv (a detention basin) and us-madison-wi (a lake all year).
 - Buildings (`World/OsdsTileDetail::BuildBuildings`): footprints and
   heights from the tile, walls, parapets and flat roofs, with recipes by
   region. In the Miami Beach Architectural District, Art Deco hotels get

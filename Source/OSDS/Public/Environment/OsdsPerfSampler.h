@@ -14,6 +14,9 @@ struct OSDS_API FOsdsPerfStats
 	double FrameP50 = 0.0;
 	double FrameP95 = 0.0;
 	double FrameP99 = 0.0;
+	/** The longest frame, and the frames longer than HitchMs (a hitch the driver sees). */
+	double FrameMax = 0.0;
+	int32 Hitches = 0;
 	double GpuAvg = 0.0;
 	double GpuP95 = 0.0;
 	double GameAvg = 0.0;
@@ -28,6 +31,11 @@ struct OSDS_API FOsdsPerfStats
 
 	/** Percentile (0..100) of a set of samples, nearest-rank. */
 	static double Percentile(TArray<double> Samples, double Percent);
+
+	/** Frames at or over this are hitches: three frames at 60 fps, a jump the eye catches (estimate). */
+	static constexpr double HitchMs = 50.0;
+	/** Samples strictly over Ms. */
+	static int32 CountOver(const TArray<double>& Samples, double Ms);
 };
 
 /**

@@ -316,6 +316,7 @@ bool FOsdsGraphicsAutoPickTest::RunTest(const FString&)
 
 	TestEqual(TEXT("percentile"), FOsdsPerfStats::Percentile({4.0, 1.0, 3.0, 2.0}, 50.0), 2.0);
 	TestEqual(TEXT("p95 of 20"), FOsdsPerfStats::Percentile({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20}, 95.0), 19.0);
+	TestEqual(TEXT("hitches: frames strictly over 50 ms"), FOsdsPerfStats::CountOver({16.7, 50.0, 50.1, 120.0, 33.3}, FOsdsPerfStats::HitchMs), 2);
 	return true;
 }
 

@@ -67,6 +67,8 @@ struct FOsdsLandPolygon
 	FString Layer;
 	FString Class;
 	TArray<TArray<FVector2d>> Rings;
+	/** The source's tags the game decides from, comma separated (water: "intermittent", "tunnel"). */
+	FString Tags;
 };
 
 /** helper `buildings` row: [rings, parts, height m, min height m, cx, cy, use, subtype] (overture-buildings.mjs). */

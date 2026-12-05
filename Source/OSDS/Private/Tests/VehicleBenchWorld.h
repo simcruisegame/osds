@@ -34,8 +34,11 @@ public:
 		TFunction<void(FOsdsVehicleDriverContext&)> Driver, bool bSteeringAssist = false,
 		double MaxWheelSubstepS = 1.0 / 360.0);
 
-	/** Tick the world until Done() returns true or MaxSimSeconds of physics have elapsed. */
-	bool RunUntil(TFunctionRef<bool()> Done, double MaxSimSeconds);
+	/**
+	 * Tick the world until Done() returns true or MaxSimSeconds of game time have elapsed.
+	 * GameFrameS is the game frame time; 0 means about 1/60 s, a whole number of fixed steps.
+	 */
+	bool RunUntil(TFunctionRef<bool()> Done, double MaxSimSeconds, double GameFrameS = 0.0);
 
 	/** Body (root) location in metres for a car origin at GroundLocationM. */
 	static FVector3d BodyLocationForGround(const FOsdsCarDefinition& Car, const FVector3d& GroundLocationM);
