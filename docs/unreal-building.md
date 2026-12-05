@@ -257,6 +257,8 @@ The defaults live in `Config/DefaultGame.ini` under `[/Script/OSDS.OsdsGameMode]
 
 Broken pavement edges (worn, ragged road edges drawn in shading) are on by default; `-OsdsNoEdgeBreak` draws the old straight, opaque road for an A/B. It is read when the materials are built from code, so it has no effect in a packaged game.
 
+Rounded, worn building corners and the plinth at the wall's foot are on by default; `-OsdsNoBuildingEdges` builds the walls with sharp corners and no plinth for an A/B. The plinth is geometry and goes everywhere; the corner shading is read when the materials are built from code, so in a packaged game it follows the setting the materials were saved with.
+
 `-OsdsDriveCapture` photographs the drive and quits: the parked car from the driver's seat, from the chase camera and from straight above the road, then the car driving off (seat and chase, with the HUD). Highest settings, daylight:
 
 ```powershell

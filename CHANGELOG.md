@@ -8,6 +8,7 @@ The short version of each release, newest first. Every release has full notes in
 - Lap times at the race tracks: cross the start/finish line and the clock runs (LAP, LAST, BEST at the top right). A lap counts only if it stays on the track, takes no short cut, is not reset and does not go the wrong way; the card says why when one does not.
 - Tyres and brakes heat up and cool down: four temperatures per wheel (tread, carcass, the air inside, the brake disc). Cold tyres grip a few % less and hot ones fade; pressure rises as they warm; a disc past about 450 C fades the brakes. At a track the HUD shows each tyre's temperature and pressure (osds.Hud.Tyres 1 shows it everywhere).
 - The Corvette's tyre pressure is the door placard's 30 psi.
+- Building corners are no longer ruled lines: stucco and concrete corners are rounded (a 19 mm bead, as real ones are formed), brick and siding a few mm; their paint chips and their foot is grimy, inside corners hold dirt, and walls stand on a plinth (a concrete foundation or a darker painted base, 0.2-0.5 m). `-OsdsNoBuildingEdges` shows the walls as before.
 
 ## 3.0.0
 

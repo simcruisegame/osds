@@ -1188,6 +1188,52 @@ else if (kind < 8.5) { col = float3(0.8, 0.78, 0.72); rough = 0.2; emis = Lights
 else if (kind < 9.5) { col = float3(0.03, 0.045, 0.05); rough = 0.05; }
 // Painted metal panels are smoother than render, block and concrete rougher (not the glass).
 rough = lerp(rough, lerp(0.95, 0.5, rib.y), saturate(rib.x + rib.y) * (1.0 - rPane));
+// ---- Corners (4.0; the Owner: buildings' edges were "too hard and perfect"). UV2 (OsdsWallCorner): x half the
+// facade's span (along runs -x..x), y its two ends' flags (1 start outside, 2 start inside, 4 and 8 the end; 16:
+// along runs against up x normal).
+// No real arris is a ruled line. Stucco is formed over a corner bead (bullnose beads: 3/4 in, 19 mm radius) and
+// cast concrete over a 3/4 in chamfer strip; brick, block and stone arrises are worn a few mm, siding meets a
+// corner board, metal panels a folded trim (estimates). The rounded arris turns the normal toward the other face,
+// so a corner catches the sun over a few pixels instead of one; its paint chips, hands and bumpers grime its
+// foot, and an inside corner holds dirt (estimates).
+float cTilt = 0.0, cMirror = 1.0; // the normal's lean along the wall (+ toward the end)
+float cFlags = round(UV2.y);
+if (EdgeWear > 0.5 && cFlags > 0.5 && vertical > 0.5 && (kind < 1.5 || (kind > 10.5 && kind < 13.5)))
+{
+	float cHalf = UV2.x;
+	float cdS = along + cHalf, cdE = cHalf - along; // metres to the facade's start and end
+	float cfS = fmod(cFlags, 4.0), cfE = floor(fmod(cFlags, 16.0) / 4.0);
+	cMirror = cFlags > 15.5 ? -1.0 : 1.0;
+	float cVexS = step(0.5, cfS) * step(cfS, 1.5), cCaveS = step(1.5, cfS);
+	float cVexE = step(0.5, cfE) * step(cfE, 1.5), cCaveE = step(1.5, cfE);
+	// Render and concrete 19 mm; brick, block and stone 8; siding 6; metal 4.
+	float cRad = (wallMat < 0.5 || (wallMat > 4.5 && wallMat < 5.5)) ? 0.019 : (wallMat < 1.5 || wallMat > 2.5 && wallMat < 4.5 ? 0.008 : (wallMat < 2.5 ? 0.006 : 0.004));
+	// The arris wanders up the corner over 10-30 cm (plaster and worn masonry are never straight; estimate +-40 %).
+	// The grain texture is 1024 texels a repeat: h * 0.05 puts a texel every 2 cm up the corner.
+	float cWob = dot(Texture2DSampleLevel(Grain, GrainSampler, float2(h * 0.05, seed * 11.0 + 0.37), 3).rgb, W) / meanL;
+	cRad *= lerp(0.6, 1.4, saturate(cWob - 0.5));
+	float cFp = max(fwidth(along), 1e-4);
+	float cVis = saturate(1.5 - cFp / cRad); // gone once the round is under a pixel
+	// A quarter round of radius cRad on the mesh's sharp corner: on this face the normal turns up to 45 degrees,
+	// sin(turn) = 1 - d / cRad.
+	float cAS = min(asin(saturate(1.0 - cdS / cRad)), 0.7854) * cVexS;
+	float cAE = min(asin(saturate(1.0 - cdE / cRad)), 0.7854) * cVexE;
+	cTilt = (tan(cAE) - tan(cAS)) * cVis * (1.0 - rPane);
+	float cdV = min(lerp(1e4, cdS, cVexS), lerp(1e4, cdE, cVexE)); // to the nearest outside corner
+	float cdC = min(lerp(1e4, cdS, cCaveS), lerp(1e4, cdE, cCaveE)); // to the nearest inside corner
+	// Chips along an outside arris, most within reach of hands and bumpers: the render shows grey under the paint,
+	// masonry its broken face. Spots 1-4 cm into the face; faded where they would be under a pixel.
+	// A texel every 5 mm up the corner, read at mip 1: chips 1-4 cm tall.
+	float cChipN = dot(Texture2DSampleLevel(Grain, GrainSampler, float2(h * 0.2, seed * 7.7 + 0.11), 1).rgb, W) / meanL;
+	float cReach = lerp(1.0, 0.35, smoothstep(1.0, 2.5, h));
+	float cChip = (1.0 - smoothstep(0.01, 0.04, cdV)) * smoothstep(1.12, 1.4, cChipN) * cReach * saturate(1.5 - cFp / 0.02);
+	float3 cUnder = wallMat < 0.5 ? float3(0.42, 0.41, 0.38) : col * 0.8;
+	col = lerp(col, cUnder, cChip * 0.6 * (1.0 - rPane));
+	rough = lerp(rough, min(rough + 0.1, 1.0), cChip);
+	// Grime at an outside corner's foot (10 % darker under 0.3-1.6 m) and in an inside corner (10 % within 0.3 m).
+	float cGrime = (1.0 - smoothstep(0.0, 0.12, cdV)) * (1.0 - smoothstep(0.3, 1.6, h)) * 0.10 + (1.0 - smoothstep(0.0, 0.3, cdC)) * 0.10;
+	col *= 1.0 - cGrime * (1.0 - rPane);
+}
 float spec = 0.5;
 if (layOn > 0.5)
 {
@@ -1323,6 +1369,13 @@ Emis = emis;
 		float3 Tx = lerp(float3(1.0, 0.0, 0.0), Tw, vertical);
 		float3 By = lerp(float3(0.0, -1.0, 0.0), float3(0.0, 0.0, 1.0), vertical);
 		nrm = normalize(nrm + (Tx * (lTilt.x - bump.x) + By * (lTilt.y - bump.y)) * (1.0 - rPane)); // glass is flat
+	}
+	if (abs(cTilt) > 1e-4)
+	{
+		// The rounded corner (above): lean along the wall toward the corner. +along is up x normal, or its
+		// opposite on a footprint wound the other way (no screen derivatives: they straddle the corner).
+		float3 Tc = normalize(cross(float3(0.0, 0.0, 1.0), normalize(VN)) + float3(1e-5, 1e-5, 0.0)) * cMirror;
+		nrm = normalize(nrm + Tc * cTilt);
 	}
 	Nrm = nrm;
 }
@@ -1579,6 +1632,9 @@ return col;
 			AddInput(Custom, TEXT("Wet"), ScalarParam(Material, TEXT("Wet"), 0.f));
 			AddInput(Custom, TEXT("UV0"), TexCoord(Material, 0));
 			AddInput(Custom, TEXT("UV1"), TexCoord(Material, 1));
+			// A wall's corners (OsdsWallCorner): half the facade's span and its corner flags.
+			AddInput(Custom, TEXT("UV2"), TexCoord(Material, 2));
+			AddInput(Custom, TEXT("EdgeWear"), ScalarParam(Material, TEXT("EdgeWear"), OsdsWallCorner::IsOn() ? 1.f : 0.f));
 			AddInput(Custom, TEXT("Lights"), ScalarParam(Material, TEXT("Lights"), 0.f));
 			AddInput(Custom, TEXT("CV"), AddExpression<UMaterialExpressionCameraVectorWS>(Material)); // the rooms behind the windows
 			{

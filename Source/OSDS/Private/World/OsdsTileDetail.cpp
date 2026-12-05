@@ -12,6 +12,14 @@
 #include "World/OsdsTileData.h"
 #include "World/OsdsCarlaCatalog.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
+bool OsdsWallCorner::IsOn()
+{
+	static const bool bOn = !FParse::Param(FCommandLine::Get(), TEXT("OsdsNoBuildingEdges"));
+	return bOn;
+}
 
 namespace
 {
@@ -45,19 +53,27 @@ namespace
 	using OsdsTileDetail::MaxTowerAlbedo;
 	using OsdsTileDetail::WeatheredPaint;
 
-	/** Writes quads with the two texture coordinates the building material reads. */
+	/** No corner: what every building vertex outside a wall carries in UV2 (OsdsWallCorner). */
+	const FVector2D NoCorner(FOsdsMeshData::AcrossOffRoad, 0.0);
+
+	/** Writes quads with the texture coordinates the building material reads. */
 	struct FWriter
 	{
 		FOsdsMeshData& M;
 		float Seed = 0.f;
+		/** The wall's corners for the quads written now (UV2; OsdsWallCorner): set round a facade's wall panels. */
+		FVector2D Corner = NoCorner;
 
 		/** Corners in order around the quad (metres; z up), each with its UV0. */
 		void Quad(const FVector3d (&P)[4], const FVector& N, const FLinearColor& C, const FVector2D (&UV)[4], float SurfaceKind) const
 		{
 			int32 I[4];
+			// UV2 one per position: vertices other writers added (roofs) take no corner.
+			while (M.UV2.Num() < M.Positions.Num()) M.UV2.Add(NoCorner);
 			for (int32 k = 0; k < 4; ++k)
 			{
 				I[k] = M.Add(FVector(P[k].X * 100.0, P[k].Y * 100.0, P[k].Z * 100.0), N, C, UV[k], FVector2D(SurfaceKind, Seed));
+				M.UV2.Add(Corner);
 			}
 			M.Quad(I[0], I[1], I[2], I[3], N);
 		}
@@ -1294,6 +1310,17 @@ namespace OsdsTileDetail
 				return Zf + DoorH;
 			};
 
+			// Rounded, worn corners and the plinth (OsdsWallCorner); not on a canopy or overhang.
+			const bool bBuildingEdges = OsdsWallCorner::IsOn();
+			const bool bPlinth = bBuildingEdges && !bFloating;
+			const double PlinthH = 0.2 + 0.3 * Unit(Hash(H, 61));
+			const bool bPaintedPlinth = WallMat == OsdsWallMaterial::Render;
+			// Weathered cast concrete, sRGB 140 (linear 0.26; estimate: weathered concrete reflects 0.2-0.35).
+			FLinearColor PlinthColour = bPaintedPlinth ? Wall * 0.78f : Srgb(TEXT("8C8882"));
+			PlinthColour.A = Wall.A;
+			const float PlinthSeed = bPaintedPlinth ? W.Seed
+				: OsdsWallMaterial::Pack(OsdsMaterialLayer::Code(OsdsWallMaterial::Concrete, OsdsMaterialLayer::IsOn() ? OsdsMaterialLayer::ConcreteCast : 0), FMath::Frac(W.Seed));
+
 			for (int32 i = 0; i < N; ++i)
 			{
 				const FVector2d A = Ring[i], C = Ring[(i + 1) % N];
@@ -1309,6 +1336,19 @@ namespace OsdsTileDetail
 				const double Ext = Arc[i] ? 0.06 : 0.0;
 				const FVector2d BandA = Arc[i] ? A - T * Ext : (bArcBefore ? A : A + T * 0.15);
 				const FVector2d BandC = Arc[i] ? C + T * Ext : (bArcAfter ? C : C - T * 0.15);
+				// Its two corners (OsdsWallCorner): outside (convex) or inside, where the wall turns more than
+				// about 17 degrees; none on a rounded corner's chords.
+				int32 Corners = 0;
+				if (bBuildingEdges && !Arc[i])
+				{
+					const double TurnA = FVector2d::DotProduct(EdgeDirOf(Ring, (i + N - 1) % N), N2);
+					const double TurnC = FVector2d::DotProduct(EdgeDirOf(Ring, (i + 1) % N), N2);
+					if (!bArcBefore) Corners |= TurnA > 0.3 ? OsdsWallCorner::StartConvex : (TurnA < -0.3 ? OsdsWallCorner::StartConcave : 0);
+					if (!bArcAfter) Corners |= TurnC < -0.3 ? OsdsWallCorner::EndConvex : (TurnC > 0.3 ? OsdsWallCorner::EndConcave : 0);
+				}
+				// +along runs A to C, along up x N2 when the ring winds with Sign 1 (EdgeNormalOf); the shader needs the side.
+				if (Corners != 0 && Sign < 0.0) Corners |= OsdsWallCorner::Mirrored;
+				W.Corner = FVector2D(0.5 * Len, Corners);
 
 				const double WallStart = bPorch ? Ground + FloorH : Bottom;
 				// Street fronts: shop glass in the ground storey, and on Art Deco hotels the
@@ -1371,7 +1411,12 @@ namespace OsdsTileDetail
 							LotWall = WeatheredPaint(LotWall);
 							LotWall.A = Wall.A;
 							const double Rise = 0.35 * (Hash(H, 240 + Lot) % 3);
+							// The building's corners at the first lot's start and the last lot's end; party walls are not corners.
+							const bool bLastLot = S0 + Width >= Len - 1e-3;
+							const int32 LotCorners = (S0 <= 0.0 ? (Corners & 3) : 0) | (bLastLot ? (Corners & 12) : 0);
+							W.Corner = FVector2D(0.5 * Width, LotCorners ? LotCorners | (Corners & OsdsWallCorner::Mirrored) : 0);
 							FacadeWall(L0, L1, WallStart, Top + Parapet + Rise, LotWall, WallKind, -0.5 * Width);
+							W.Corner = NoCorner;
 							if (Rise > 0.0) W.Panel(L1, L0, Top + Parapet, Top + Parapet + Rise, -N2, LotWall, Kind::Trim, -0.5 * Width, Ground);
 							if (S0 > 0.0) W.Slab(L0 - T * 0.15, L0 + T * 0.15, N2, 0.0, 0.07, WallStart, Top + Parapet - 0.3, LotWall * 0.85f, Kind::Trim, 0.0, Ground, false, false);
 							S0 += Width;
@@ -1391,6 +1436,41 @@ namespace OsdsTileDetail
 					{
 						FacadeWall(A, C, WallStart, Top + Parapet, Wall, WallKind, Along0);
 					}
+				}
+				W.Corner = NoCorner;
+				// A plinth at the wall's foot (4.0; the Owner: buildings' edges "too hard and perfect"): the
+				// foundation or base course standing out of the ground, so the wall does not meet the ground in
+				// one ruled line. A house's foundation shows at least 6 in (0.15 m) above grade (IRC R404.1.6);
+				// here 0.2-0.5 m, 2.5 cm proud of the wall (estimates). Painted render keeps a darker band of its
+				// own paint; other walls stand on concrete. Not across a door, nor under a porch.
+				if (bPlinth && !bPorch)
+				{
+					const double Out = 0.025;
+					const double Up = Ground + PlinthH;
+					const float SavedSeed = W.Seed;
+					W.Seed = PlinthSeed;
+					auto Plinth = [&](double S0, double S1, bool bStart, bool bEnd)
+					{
+						// Outside corners: the two plinths meet round the corner; inside, they stop at the other one.
+						const double E0 = bStart ? ((Corners & OsdsWallCorner::StartConvex) ? Out : ((Corners & OsdsWallCorner::StartConcave) ? -Out : 0.0)) : 0.0;
+						const double E1 = bEnd ? ((Corners & OsdsWallCorner::EndConvex) ? Out : ((Corners & OsdsWallCorner::EndConcave) ? -Out : 0.0)) : 0.0;
+						const double Span = (S1 + E1) - (S0 - E0);
+						if (Span < 0.05) return;
+						const int32 Ends = (bStart ? (Corners & 3) : 0) | (bEnd ? (Corners & 12) : 0);
+						W.Corner = FVector2D(0.5 * Span, Ends ? Ends | (Corners & OsdsWallCorner::Mirrored) : 0);
+						W.Slab(A + T * (S0 - E0), A + T * (S1 + E1), N2, 0.0, Out, Bottom, Up, PlinthColour, Kind::Trim, -0.5 * Span, Ground, false, false);
+						W.Corner = NoCorner;
+					};
+					if (i == DoorEdge && !bCurtain)
+					{
+						Plinth(0.0, DoorS, true, false);
+						Plinth(DoorS + DoorW, Len, false, true);
+					}
+					else
+					{
+						Plinth(0.0, Len, true, true);
+					}
+					W.Seed = SavedSeed;
 				}
 				// The parapet's inside, seen from above and from taller neighbours.
 				if (Parapet > 0.05) W.Panel(C, A, Top, Top + Parapet, -N2, Wall, Kind::Trim, Along0, Ground);
@@ -1759,6 +1839,7 @@ namespace OsdsTileDetail
 			B.AddBuildingFootprint(MoveTemp(Ring), LowM, HighM);
 			++B.Buildings;
 		}
+		if (Mesh.UV2.Num() > 0) while (Mesh.UV2.Num() < Mesh.Positions.Num()) Mesh.UV2.Add(NoCorner);
 	}
 
 	FPalmDimensions PalmDimensions(int32 Variant, double Scale)
