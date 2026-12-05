@@ -5,6 +5,7 @@
 // preference keys as the road atlas's settings.
 
 #include "Gameplay/OsdsPlayerController.h"
+#include "Gameplay/OsdsLapBook.h"
 
 #include "Engine/World.h"
 #include "Environment/OsdsGraphics.h"
@@ -491,13 +492,21 @@ void AOsdsPlayerController::OpenRaceTracks()
 		Item.Value = FString::Printf(TEXT("%d"), TrackGroup(bOvals).Num());
 		Items.Add(Item);
 	}
+	{
+		SOsdsListMenu::FItem Item;
+		Item.Icon = OsdsTheme::EIcon::Star;
+		Item.Title = TEXT("Best laps");
+		Item.Note = TEXT("Each car's fastest valid lap at each track, with its sectors");
+		Item.Value = FString::Printf(TEXT("%d"), FOsdsLapBook::Get().Records().Num());
+		Items.Add(Item);
+	}
 	TSharedRef<SOsdsListMenu> List = SNew(SOsdsListMenu)
 		.Title(TEXT("Race tracks"))
 		.Help(TEXT("Start on the start/finish straight, facing the way the races run."))
 		.Footer(OsdsTracks::Disclaimer)
 		.Items(Items)
 		.bPad(bUsingGamepad)
-		.OnChoose_Lambda([this](int32 Index) { OpenTrackList(Index == 0); })
+		.OnChoose_Lambda([this](int32 Index) { if (Index == 2) OpenBestLaps(); else OpenTrackList(Index == 0); })
 		.OnBack_Lambda([this]() { LeaveSubScreen(); });
 	ListPanel = List;
 	ShowOverlay(List, List);
@@ -529,6 +538,59 @@ void AOsdsPlayerController::OpenTrackList(bool bOvals)
 			const TArray<const FOsdsTrack*> Group = TrackGroup(bOvals);
 			if (!Group.IsValidIndex(Index)) return;
 			ChoosePlace(OsdsTracks::ToPlace(*Group[Index]));
+			OsdsTracks::SetChosen(Group[Index]->Id);
+		})
+		.OnBack_Lambda([this]() { OpenRaceTracks(); });
+	ListPanel = List;
+	ShowOverlay(List, List);
+}
+
+void AOsdsPlayerController::OpenBestLaps()
+{
+	CloseOverlays();
+	// Track by track in the menu's order, the fastest car first.
+	TArray<FOsdsLapRecord> Recs = FOsdsLapBook::Get().Records();
+	auto Order = [](const FString& Id)
+	{
+		const int32 i = OsdsTracks::All().IndexOfByPredicate([&](const FOsdsTrack& T) { return T.Id == Id; });
+		return i == INDEX_NONE ? MAX_int32 : i;
+	};
+	Recs.Sort([&](const FOsdsLapRecord& A, const FOsdsLapRecord& B)
+	{
+		const int32 OA = Order(A.TrackId), OB = Order(B.TrackId);
+		return OA != OB ? OA < OB : A.LapS < B.LapS;
+	});
+	TArray<SOsdsListMenu::FItem> Items;
+	for (const FOsdsLapRecord& R : Recs)
+	{
+		const FOsdsTrack* Track = OsdsTracks::All().FindByPredicate([&](const FOsdsTrack& T) { return T.Id == R.TrackId; });
+		SOsdsListMenu::FItem Item;
+		Item.Icon = OsdsTheme::EIcon::Flag;
+		Item.Title = Track ? Track->Name : R.TrackId;
+		FString Note = R.CarName.IsEmpty() ? R.CarId : R.CarName;
+		if (R.SectorS[0] > 0.0 && R.SectorS[1] > 0.0 && R.SectorS[2] > 0.0)
+		{
+			Note += FString::Printf(TEXT(" · %s / %s / %s"), *FOsdsLapTimer::Format(R.SectorS[0]), *FOsdsLapTimer::Format(R.SectorS[1]),
+				*FOsdsLapTimer::Format(R.SectorS[2]));
+		}
+		if (R.Date.Len() >= 10) Note += FString::Printf(TEXT(" · %s"), *R.Date.Left(10));
+		Item.Note = Note;
+		Item.Value = FOsdsLapTimer::Format(R.LapS);
+		Items.Add(Item);
+	}
+	TSharedRef<SOsdsListMenu> List = SNew(SOsdsListMenu)
+		.Title(TEXT("Best laps"))
+		.Help(Items.Num() > 0 ? TEXT("Choose one to start on that track's line.") : TEXT("No laps yet: a valid lap at any race track is kept here."))
+		.Footer(OsdsTracks::Disclaimer)
+		.Items(Items)
+		.bPad(bUsingGamepad)
+		.OnChoose_Lambda([this, Recs](int32 Index)
+		{
+			if (!Recs.IsValidIndex(Index)) return;
+			const FOsdsTrack* Track = OsdsTracks::All().FindByPredicate([&](const FOsdsTrack& T) { return T.Id == Recs[Index].TrackId; });
+			if (!Track) return;
+			ChoosePlace(OsdsTracks::ToPlace(*Track));
+			OsdsTracks::SetChosen(Track->Id);
 		})
 		.OnBack_Lambda([this]() { OpenRaceTracks(); });
 	ListPanel = List;

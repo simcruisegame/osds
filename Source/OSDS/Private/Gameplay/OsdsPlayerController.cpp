@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Gameplay/OsdsPlayerController.h"
+#include "World/OsdsTracks.h"
 #include "Vehicle/OsdsSteeringGeometry.h"
 
 #include "EnhancedInputComponent.h"
@@ -857,6 +858,7 @@ void AOsdsPlayerController::CloseOverlays()
 void AOsdsPlayerController::ChoosePlace(const FOsdsPlace& Place)
 {
 	CloseOverlays();
+	OsdsTracks::SetChosen(FString());  // the Race tracks list sets it again after this
 	if (AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr)
 	{
 		Mode->TravelTo(Place);

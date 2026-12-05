@@ -47,6 +47,7 @@
  "tyre_pressure_psi": [26.0, 26.0],
  "exhaust_pops": 0.0,
  "tyre_model": "tmeasy",
+ "tyre_best_temp_c": 70,
  "tmeasy_peak_mu_x": 1.072,
  "tmeasy_slide_mu_x": 0.8576,
  "tmeasy_peak_mu_y": 1.0926,
@@ -262,6 +263,7 @@
  "target_70_0_ft": 160.0,
  "target_skidpad_g": 0.98,
  "sources": {
+  "tyre_temperature": "Street summer tyre: tyre_best_temp_c 70 C (the 60-77 C, 140-170 F, street-tyre track range in Grassroots Motorsports and tyre-retailer guides; estimate for this tyre).",
   "driver_eye": "Eye 0.969 m up and the stock fore-aft and side position (-0.347, 0.503): the stock NB eye (1.009 m, the code default) lowered 4 cm because the owner's car has Sparco racing buckets, which seat the driver lower than the stock seat (estimate: 3-5 cm from his side-view photograph of the car, top folded; replace with a measurement).",
    "tyre_pressure": "26 psi front and rear cold, the NB door placard for both factory tyre sizes (tirepressure.com 2001 Mazda Miata, secondary); the grip was calibrated at it. Tuning moves it 18-40 psi.",
   "abs": "The owner's own NB has ABS (owner, 13 November 2026); the 2001-2005 NB offered four-channel ABS as an option. The proportioning valve stays as the base system under it.",

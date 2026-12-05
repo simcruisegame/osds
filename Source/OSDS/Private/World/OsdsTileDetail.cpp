@@ -848,6 +848,7 @@ namespace OsdsTileDetail
 			const bool bUseOther = Row.Use == TEXT("multi_family") || Row.Use == TEXT("nonresidential") || Row.Use == TEXT("apartments") || Row.Use == TEXT("commercial")
 				|| Row.Use == TEXT("retail") || Row.Use == TEXT("industrial") || Row.Use == TEXT("office");
 			const bool bHouse = bPlain && Height <= 14.0 && (bUseHome || (Recipe(TEXT("recipe:house")) && !bUseOther));
+			if (bHouse && !bFloating && Area * Sign < 600.0) B.HomeBuildings.Add(b);
 			const bool bMainStreet = bPlain && !bHouse && Recipe(TEXT("recipe:main_street"));
 			const bool bDowntown = bPlain && !bHouse && !bMainStreet && Height >= 20.0 && (Recipe(TEXT("recipe:downtown")) || (!BP && Height > 45.0));
 			// A measured roof:shape wins over the region's house recipe. Use the existing
@@ -1792,8 +1793,68 @@ namespace OsdsTileDetail
 						Face({ At(U0 + Eave, V0 + Eave, Top), At(U0 + Eave, V1 - Eave, Top), At(U0 + Eave, Vm, Zg) }, Wall, Kind::Trim, -Uo);
 						Face({ At(U1 - Eave, V1 - Eave, Top), At(U1 - Eave, V0 + Eave, Top), At(U1 - Eave, Vm, Zg) }, Wall, Kind::Trim, Uo);
 					}
-					// Soffits under the eaves.
-					Face({ At(U0, V0, Top - 0.02), At(U1, V0, Top - 0.02), At(U1, V1, Top - 0.02), At(U0, V1, Top - 0.02) }, Srgb(TEXT("E8E6E0")), Kind::Trim, -Up);
+					// Soffits under the eaves, closed by a fascia board at the eave's edge (a 1x8 board shows about
+					// 0.18 m; estimate from US house framing).
+					constexpr double FasciaM = 0.18;
+					const FLinearColor TrimC = Srgb(TEXT("E8E6E0"));
+					Face({ At(U0, V0, Top - FasciaM), At(U1, V0, Top - FasciaM), At(U1, V1, Top - FasciaM), At(U0, V1, Top - FasciaM) }, TrimC, Kind::Trim, -Up);
+					Face({ At(U0, V0, Top), At(U1, V0, Top), At(U1, V0, Top - FasciaM), At(U0, V0, Top - FasciaM) }, TrimC, Kind::Trim, -Vo);
+					Face({ At(U1, V1, Top), At(U0, V1, Top), At(U0, V1, Top - FasciaM), At(U1, V1, Top - FasciaM) }, TrimC, Kind::Trim, Vo);
+					if (bHip)
+					{
+						Face({ At(U0, V1, Top), At(U0, V0, Top), At(U0, V0, Top - FasciaM), At(U0, V1, Top - FasciaM) }, TrimC, Kind::Trim, -Uo);
+						Face({ At(U1, V0, Top), At(U1, V1, Top), At(U1, V1, Top - FasciaM), At(U1, V0, Top - FasciaM) }, TrimC, Kind::Trim, Uo);
+					}
+					// Gutters on the two long eaves (5 in K-style: 0.125 m out, 0.1 m deep; the common US size) and a
+					// 3x4 in downspout at each end of one of them, down to the ground (estimates). Tile roofs in the
+					// south-west often have none.
+					if (!bTile || Unit(Hash(H, 60)) < 0.4)
+					{
+						static const TCHAR* GutterHex[] = { TEXT("EDEBE6"), TEXT("EDEBE6"), TEXT("EDEBE6"), TEXT("6B5444"), TEXT("8E8F8C") };
+						const FLinearColor GutterC = Srgb(GutterHex[Hash(H, 61) % 5]);
+						constexpr double GOut = 0.125, GTop = 0.03, GBot = 0.13;
+						for (const double Side : { -1.0, 1.0 })
+						{
+							const double Ve = Side < 0.0 ? V0 : V1, Vg = Ve + Side * GOut;
+							const FVector Out = Side < 0.0 ? -Vo : Vo;
+							Face({ At(U0, Vg, Top - GTop), At(U1, Vg, Top - GTop), At(U1, Vg, Top - GBot), At(U0, Vg, Top - GBot) }, GutterC, Kind::Trim, Out);
+							Face({ At(U0, Ve, Top - GBot), At(U1, Ve, Top - GBot), At(U1, Vg, Top - GBot), At(U0, Vg, Top - GBot) }, GutterC, Kind::Trim, -Up);
+							Face({ At(U0, Ve, Top - GTop), At(U0, Vg, Top - GTop), At(U0, Vg, Top - GBot), At(U0, Ve, Top - GBot) }, GutterC, Kind::Trim, -Uo);
+							Face({ At(U1, Vg, Top - GTop), At(U1, Ve, Top - GTop), At(U1, Ve, Top - GBot), At(U1, Vg, Top - GBot) }, GutterC, Kind::Trim, Uo);
+						}
+						const double Vs = Unit(Hash(H, 62)) < 0.5 ? V0 : V1, Sv = Vs == V0 ? -1.0 : 1.0;
+						const double Vw = Vs - Sv * Eave; // the wall line under that eave
+						for (const double Ud : { U0 + Eave + 0.06, U1 - Eave - 0.06 })
+						{
+							const double Va = Vw + Sv * 0.01, Vb = Vw + Sv * 0.085, Ua = Ud - 0.05, Ub = Ud + 0.05;
+							const double Zb = Ground, Zt = Top - GBot - 0.25;
+							// A leader from the gutter back to the wall, then the downspout down the wall.
+							Face({ At(Ua, Vs + Sv * 0.04, Top - GBot), At(Ub, Vs + Sv * 0.04, Top - GBot), At(Ub, Vb, Zt), At(Ua, Vb, Zt) }, GutterC, Kind::Trim, Up + (Sv < 0.0 ? -Vo : Vo));
+							Face({ At(Ua, Vb, Zt), At(Ub, Vb, Zt), At(Ub, Vb, Zb), At(Ua, Vb, Zb) }, GutterC, Kind::Trim, Sv < 0.0 ? -Vo : Vo);
+							Face({ At(Ua, Va, Zt), At(Ua, Vb, Zt), At(Ua, Vb, Zb), At(Ua, Va, Zb) }, GutterC, Kind::Trim, -Uo);
+							Face({ At(Ub, Vb, Zt), At(Ub, Va, Zt), At(Ub, Va, Zb), At(Ub, Vb, Zb) }, GutterC, Kind::Trim, Uo);
+						}
+					}
+					// A chimney through the ridge near one end on some houses (fireplaces: more in the cold north,
+					// few in the hot south, estimates; the place graph's detail:chimney). Brick, 0.6 x 0.9 m, its top 0.9 m
+					// over the ridge (the IRC R1003.9 rule: 3 ft above where it leaves the roof).
+					if (Unit(Hash(H, 63)) < ChanceOf(TEXT("detail:chimney"), 0.3) && (R1 - R0) > 3.0)
+					{
+						static const TCHAR* BrickHex[] = { TEXT("8A4B3A"), TEXT("7A4436"), TEXT("9B5B45"), TEXT("6E5A4E") };
+						const FLinearColor BrickC = Srgb(BrickHex[Hash(H, 64) % 4]);
+						const double Uc = Unit(Hash(H, 65)) < 0.5 ? R0 + 1.2 : R1 - 1.2;
+						const double Ca = Uc - 0.45, Cb = Uc + 0.45, Va = Vm - 0.3, Vb = Vm + 0.3;
+						const double Zb = Zr - Rise * 0.6 / Half - 0.05, Zt = Zr + 0.9;
+						Face({ At(Ca, Va, Zt), At(Cb, Va, Zt), At(Cb, Va, Zb), At(Ca, Va, Zb) }, BrickC, Kind::Trim, -Vo);
+						Face({ At(Cb, Vb, Zt), At(Ca, Vb, Zt), At(Ca, Vb, Zb), At(Cb, Vb, Zb) }, BrickC, Kind::Trim, Vo);
+						Face({ At(Ca, Vb, Zt), At(Ca, Va, Zt), At(Ca, Va, Zb), At(Ca, Vb, Zb) }, BrickC, Kind::Trim, -Uo);
+						Face({ At(Cb, Va, Zt), At(Cb, Vb, Zt), At(Cb, Vb, Zb), At(Cb, Va, Zb) }, BrickC, Kind::Trim, Uo);
+						// The concrete crown, a little wider than the stack.
+						const double Ov = 0.04;
+						Face({ At(Ca - Ov, Va - Ov, Zt + 0.06), At(Cb + Ov, Va - Ov, Zt + 0.06), At(Cb + Ov, Vb + Ov, Zt + 0.06), At(Ca - Ov, Vb + Ov, Zt + 0.06) }, Srgb(TEXT("8C8984")), Kind::Trim, Up);
+						Face({ At(Ca - Ov, Va - Ov, Zt + 0.06), At(Cb + Ov, Va - Ov, Zt + 0.06), At(Cb + Ov, Va - Ov, Zt), At(Ca - Ov, Va - Ov, Zt) }, Srgb(TEXT("8C8984")), Kind::Trim, -Vo);
+						Face({ At(Cb + Ov, Vb + Ov, Zt + 0.06), At(Ca - Ov, Vb + Ov, Zt + 0.06), At(Ca - Ov, Vb + Ov, Zt), At(Cb + Ov, Vb + Ov, Zt) }, Srgb(TEXT("8C8984")), Kind::Trim, Vo);
+					}
 					bRoofDone = true;
 				}
 			}

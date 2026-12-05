@@ -18,6 +18,7 @@
 #include "Materials/MaterialExpressionClearCoatNormalCustomOutput.h"
 #include "Materials/MaterialExpressionConstant.h"
 #include "Materials/MaterialExpressionCustom.h"
+#include "Materials/MaterialExpressionMultiply.h"
 #include "Materials/MaterialExpressionLocalPosition.h"
 #include "Materials/MaterialExpressionTextureBase.h"
 #include "Materials/MaterialExpressionTextureCoordinate.h"
@@ -34,9 +35,9 @@ DEFINE_LOG_CATEGORY_STATIC(LogOsdsCarMaterials, Log, All);
 
 namespace OsdsCarMaterialsPrivate
 {
-	const TCHAR* MasterNames[3] = {TEXT("M_OsdsCarOpaque"), TEXT("M_OsdsCarMasked"), TEXT("M_OsdsCarGlass")};
+	const TCHAR* MasterNames[4] = {TEXT("M_OsdsCarOpaque"), TEXT("M_OsdsCarMasked"), TEXT("M_OsdsCarGlass"), TEXT("M_OsdsCarGhost")};
 
-	TStrongObjectPtr<UMaterialInterface> Masters[3];
+	TStrongObjectPtr<UMaterialInterface> Masters[4];
 	TMap<FString, TStrongObjectPtr<UTexture2D>> TextureCache;
 
 	// Detail kinds understood by the surface HLSL (Det.x).
@@ -463,6 +464,41 @@ return Base.rgb * Tex;
 		return Material;
 	}
 
+	UMaterial* BuildGhostMaster()
+	{
+		UMaterial* Material = NewObject<UMaterial>(GetTransientPackage(), MasterNames[3], RF_Transient | RF_Public);
+		Material->SetShadingModel(MSM_DefaultLit);
+		Material->BlendMode = BLEND_Masked;
+		Material->OpacityMaskClipValue = 0.5f;
+		Material->TwoSided = false;
+		Material->SetUsageByFlag(MATUSAGE_StaticLighting, false);
+		UMaterialEditorOnlyData* Data = Material->GetEditorOnlyData();
+		UMaterialExpressionVectorParameter* Colour = Vector(Material, TEXT("GhostColor"), FLinearColor(0.55f, 0.72f, 0.95f, 0.35f), 0);
+		// Screen-door transparency: each pixel covered with the colour's alpha as its chance, the pattern
+		// (interleaved gradient noise) moving each frame so temporal AA resolves it to a see-through car.
+		UMaterialExpressionCustom* Dither = Add<UMaterialExpressionCustom>(Material, -300, 300);
+		Dither->Description = TEXT("OSDS ghost dither");
+		Dither->Code = TEXT("float2 p = Parameters.SvPosition.xy + 5.588238 * float(View.StateFrameIndexMod8);\n"
+			"float n = frac(52.9829189 * frac(dot(p, float2(0.06711056, 0.00583715))));\n"
+			"return A + n - 0.5;");
+		Dither->OutputType = CMOT_Float1;
+		Dither->Inputs.Reset();
+		AddInput(Dither, TEXT("A"), Colour, 4);
+		UMaterialExpressionConstant* Rough = Add<UMaterialExpressionConstant>(Material, -300, 150);
+		Rough->R = 0.35f;
+		UMaterialExpressionMultiply* Glow = Add<UMaterialExpressionMultiply>(Material, -300, 450);
+		Glow->A.Connect(0, Colour);
+		Glow->ConstB = 0.6f;
+		Data->BaseColor.Connect(0, Colour);
+		Data->Roughness.Connect(0, Rough);
+		Data->EmissiveColor.Connect(0, Glow);
+		Data->OpacityMask.Connect(0, Dither);
+		Material->PreEditChange(nullptr);
+		OsdsShaderSafety::PatchForRayTracing(Material);
+		Material->PostEditChange();
+		return Material;
+	}
+
 	UMaterial* BuildGlassMaster()
 	{
 		UMaterial* Material = NewObject<UMaterial>(GetTransientPackage(), MasterNames[2], RF_Transient | RF_Public);
@@ -552,7 +588,7 @@ UMaterialInterface* OsdsCarMaterials::GetMaster(EOsdsCarMaster Master)
 #if WITH_EDITOR
 	// In the editor the generated graph is the source of truth: always build it,
 	// so a code change is never hidden behind a stale saved asset.
-	Loaded = Master == EOsdsCarMaster::Glass ? BuildGlassMaster() : BuildSurfaceMaster(Master == EOsdsCarMaster::Masked);
+	Loaded = Master == EOsdsCarMaster::Ghost ? BuildGhostMaster() : Master == EOsdsCarMaster::Glass ? BuildGlassMaster() : BuildSurfaceMaster(Master == EOsdsCarMaster::Masked);
 #else
 	Loaded = LoadObject<UMaterialInterface>(nullptr, *Path);
 	if (!Loaded)
@@ -962,11 +998,11 @@ bool OsdsCarMaterials::SaveMasters(FString& OutReport)
 		OutReport += FString::Printf(TEXT("%s %s\n"), bSaved ? TEXT("saved") : TEXT("FAILED"), *File);
 		bOk &= bSaved;
 	}
-	for (int32 Index = 0; Index < 3; ++Index)
+	for (int32 Index = 0; Index < 4; ++Index)
 	{
 		const FString PackageName = FString::Printf(TEXT("/Game/Vehicles/Materials/%s"), MasterNames[Index]);
 		UPackage* Package = CreatePackage(*PackageName);
-		UMaterial* Built = Index == 2 ? BuildGlassMaster() : BuildSurfaceMaster(Index == 1);
+		UMaterial* Built = Index == 3 ? BuildGhostMaster() : Index == 2 ? BuildGlassMaster() : BuildSurfaceMaster(Index == 1);
 		UMaterial* Saved = DuplicateObject<UMaterial>(Built, Package, MasterNames[Index]);
 		PrepareSavedCopy(Saved);
 		for (UMaterialExpression* Expression : Saved->GetExpressions())

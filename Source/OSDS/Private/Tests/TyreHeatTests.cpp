@@ -155,4 +155,41 @@ bool FOsdsTyreHeatDriveTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTyreHeatPressureWetTest, "OSDS.Vehicle.TyreHeat.PressureAndWet", HeatTestFlags)
+bool FOsdsTyreHeatPressureWetTest::RunTest(const FString& Parameters)
+{
+	const FOsdsCarDefinition Car = HeatCar();
+	// The track session of OSDS.Vehicle.TyreHeat.Drive, with the tyre set at 18 psi against a 26 psi
+	// placard, then at the placard: the soft tyre's carcass runs hotter from its rolling hysteresis.
+	auto Session = [&](double PressureRatio, double Wetness, double Seconds)
+	{
+		FOsdsWheelHeat H = OsdsTyreHeat::AtAir(20.0);
+		OsdsTyreHeat::FInput In;
+		In.AirC = 20.0; In.SpeedMps = 35.0; In.LoadN = 3500.0; In.bContact = true;
+		In.PressureRatio = PressureRatio; In.Wetness = Wetness;
+		for (double T = 0.0; T < Seconds; T += 10.0)
+		{
+			In.SlidePowerW = 10000.0; Run(H, Car, In, 5.0);
+			In.SlidePowerW = 2000.0; Run(H, Car, In, 5.0);
+		}
+		return H;
+	};
+	const FOsdsWheelHeat Soft = Session(18.0 / 26.0, 0.0, 600.0);
+	const FOsdsWheelHeat Set = Session(1.0, 0.0, 600.0);
+	const FOsdsWheelHeat SoftLong = Session(18.0 / 26.0, 0.0, 1800.0);
+	const FOsdsWheelHeat SetLong = Session(1.0, 0.0, 1800.0);
+	AddInfo(FString::Printf(TEXT("TYREHEAT 18 psi against 26 psi: carcass %.1f / %.1f C after 10 min (+%.1f K), +%.1f K after 30 min"),
+		Soft.CoreC, Set.CoreC, Soft.CoreC - Set.CoreC, SoftLong.CoreC - SetLong.CoreC));
+	TestTrue(TEXT("soft: the carcass runs hotter after 10 min"), Soft.CoreC > Set.CoreC + 2.5);
+	TestTrue(TEXT("soft: 3 K+ hotter once settled"), SoftLong.CoreC > SetLong.CoreC + 3.0);
+	TestTrue(TEXT("soft: but not absurdly (rolling heat is a few hundred W)"), SoftLong.CoreC < SetLong.CoreC + 10.0);
+
+	// The same session in the rain: the water and spray cool the tread well below the dry one.
+	const FOsdsWheelHeat Wet = Session(1.0, 1.0, 600.0);
+	AddInfo(FString::Printf(TEXT("TYREHEAT wet: tread %.1f C, carcass %.1f C (dry %.1f / %.1f C)"), Wet.SurfaceC, Wet.CoreC, Set.SurfaceC, Set.CoreC));
+	TestTrue(TEXT("wet: the tread runs cooler"), Wet.SurfaceC < Set.SurfaceC - 10.0);
+	TestTrue(TEXT("wet: and the carcass"), Wet.CoreC < Set.CoreC - 5.0);
+	return true;
+}
+
 #endif

@@ -115,6 +115,13 @@ namespace OsdsTracks
 
 	/** The place a track's menu row travels to: its start/finish line, facing the racing direction. */
 	OSDS_API FOsdsPlace ToPlace(const FOsdsTrack& Track);
+	/**
+	 * The track the driver chose last (the pause menu's Race tracks, -OsdsTrack), empty after any
+	 * other place: where two tracks share a start line (an oval and its road course), the lap timer
+	 * times the chosen one.
+	 */
+	OSDS_API const FString& Chosen();
+	OSDS_API void SetChosen(const FString& TrackId);
 
 	/** The track's loop in a zoom-16 tile's metres; false when the track has no loop. */
 	OSDS_API bool MakeFrame(const FOsdsTrack& Track, const FIntPoint& TileId, double TileSizeM, FOsdsTrackFrame& Out);

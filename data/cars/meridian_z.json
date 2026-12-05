@@ -67,6 +67,7 @@
  "tmeasy_slide_mu_x": 0.8384,
  "tmeasy_peak_mu_x": 1.0481,
  "tyre_model": "tmeasy",
+ "tyre_best_temp_c": 80,
  "mu_max": 1.6,
  "drag_area_m2": 0.65,
  "parking_rack_deg": 34.0,
@@ -178,6 +179,7 @@
  "target_70_0_ft": 148.0,
  "target_skidpad_g": 1.03,
  "sources": {
+   "tyre_temperature": "Max-performance summer tyres work hotter than street tyres: tyre_best_temp_c 80 C (estimate: track-day pyrometer readings of 80-90 C on such tyres in owners' forums; no maker figure published). Working window +/-15 C.",
    "differential": "Chevrolet's 2020 Corvette owner's manual, Driving and Operating, lists the Z51 electronic rear clutch at 0 to 2250 Nm breakaway torque. The simulated pressure curve and timing are estimates. https://www.chevrolet.com/ownercenter/content/dam/gmownercenter/gmna/dynamic/manuals/2020/chevrolet/corvette/2020-chevrolet-corvette-owners-manual.pdf",
    "parking_brake": "The C8 has an electric parking brake (a switch): at speed it brakes through the ABS/ESC unit, so it cannot do a handbrake turn.",
    "stability_control": "Standard GM StabiliTrak with Performance Traction Management (every US car from model year 2012 has ESC, FMVSS 126). The reference understeer gradient, 0.95 deg/g, is this car's own from the 80 km/h step-steer bench, as a maker calibrates the yaw-rate model to the car.",

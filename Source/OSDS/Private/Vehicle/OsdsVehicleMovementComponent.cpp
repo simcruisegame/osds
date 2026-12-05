@@ -351,6 +351,7 @@ static void StepVehicleOnPhysicsThread(FOsdsVehiclePhysicsState& S, double Delta
 	S.Sim.AirDensityKgPerM3 = S.AirDensity;
 	S.Sim.WindMps = S.WindMps;
 	S.Sim.AirTemperatureC = S.AirTemperatureC;
+	S.Sim.RoadWetness = Wetness;
 	// A new car stands at the air's temperature, tyres and brakes cold. Wait a moment for the
 	// weather's temperature; without weather (a bench world), 20 C.
 	if (S.bParkHeatPending)

@@ -276,6 +276,9 @@ struct OSDS_API FOsdsTileBuild
 
 	/** CARLA models placed by rule: roadside grass and bushes, props (OsdsCarlaCatalog). */
 	TArray<FOsdsPropInstance> PropInstances;
+	/** The footprints built as houses (FOsdsTileData::Buildings rows): the street furniture gives each
+	 *  its mailbox and driveway. */
+	TArray<int32> HomeBuildings;
 
 	/** Parked cars in the painted stalls of parking lanes. */
 	TArray<FOsdsParkedCar> ParkedCars;

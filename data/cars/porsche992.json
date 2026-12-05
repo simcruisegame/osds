@@ -28,6 +28,7 @@
   45.0
  ],
  "tyre_model": "tmeasy",
+ "tyre_best_temp_c": 80,
  "tmeasy_peak_mu_y": 1.22,
  "tmeasy_slide_mu_y": 0.98,
  "tmeasy_peak_mu_x": 1.25,
@@ -154,6 +155,7 @@
  "target_70_0_ft": 136.0,
  "target_skidpad_g": 1.06,
  "sources": {
+  "tyre_temperature": "Max-performance summer tyres work hotter than street tyres: tyre_best_temp_c 80 C (estimate: track-day pyrometer readings of 80-90 C on such tyres in owners' forums; no maker figure published). Working window +/-15 C.",
   "mass": "3,382 lb PDK (Porsche 2020 US spec sheet); DIN 1515 kg (EU sheet). Split 38/62 and CG 0.46 m are estimates.",
   "engine": "Porsche: 443 hp at 6500 rpm, 390 lb-ft at 2300-5000 rpm, 7500 rpm maximum. Curve outside the plateau is an estimate. The 800 rad/s integration ceiling leaves headroom above the 7500 rpm fuel cut.",
   "gearing": "PDK ratios and 3.12 rear axle ratio (EU sheet; US sheet 3.39 x 0.92 constant = 3.12). Reverse 3.99 EU, 3.96 US.",

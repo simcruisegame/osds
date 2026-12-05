@@ -33,6 +33,11 @@ namespace
 	constexpr double SlideIntoSkin = 0.6;
 	/** The skin against the road, rolling (W/K per m2 of band; estimate: the patch's share of each turn). */
 	constexpr double RoadContactWPerKM2 = 60.0;
+	/** A soaked road: the water film between the tread and the road, and the spray over the band, take
+	 *  heat as well as the road (4x the road contact, 1.5x the air at full wetness; estimate: wet-race
+	 *  tyres run some 30-40 K cooler than dry ones on the same lap). */
+	constexpr double WetRoadContactGain = 3.0;
+	constexpr double WetAirGain = 0.5;
 	/** Cast iron: 460 J/(kg K) (handbook); disc area to the air, m2 per kg of disc (vented, estimate). */
 	constexpr double IronHeatJPerKgK = 460.0;
 	constexpr double DiscM2PerKg = 0.04;
@@ -63,13 +68,15 @@ namespace OsdsTyreHeat
 		const double GasHeat = GasPa * Band * CavityM3PerTreadM2 / (287.05 * (FillC + ZeroC)) * AirCvJPerKgK;
 
 		const double SkinToCore = RubberConductivity * Band / SkinToCoreM;
-		const double SkinToAir = AirH(In.SpeedMps, 7.0) * Band;
-		const double SkinToRoad = In.bContact ? RoadContactWPerKM2 * Band * FMath::Clamp(In.SpeedMps / 5.0, 0.2, 1.0) : 0.0;
+		const double Wet = FMath::Clamp(In.Wetness, 0.0, 1.0);
+		const double SkinToAir = AirH(In.SpeedMps, 7.0) * Band * (1.0 + WetAirGain * Wet);
+		const double SkinToRoad = In.bContact ? RoadContactWPerKM2 * Band * FMath::Clamp(In.SpeedMps / 5.0, 0.2, 1.0) * (1.0 + WetRoadContactGain * Wet) : 0.0;
 		const double CoreToAir = AirH(In.SpeedMps, 7.0) * Band * SidewallOverTread;
 		const double CoreToGas = LinerH * Band * 1.4;
 
 		const double Slide = FMath::Max(In.SlidePowerW, 0.0) * SlideIntoTyre;
-		const double Roll = In.bContact ? Car.RollingResistanceCoefficient * FMath::Max(In.LoadN, 0.0) * FMath::Abs(In.SpeedMps) : 0.0;
+		const double SoftRoll = FMath::Pow(FMath::Clamp(In.PressureRatio, 0.3, 3.0), PressureRollExponent);
+		const double Roll = In.bContact ? Car.RollingResistanceCoefficient * FMath::Max(In.LoadN, 0.0) * FMath::Abs(In.SpeedMps) * SoftRoll : 0.0;
 		const double RoadC = In.AirC;  // no sun on the road yet (estimate)
 
 		// The disc: brake power in; convection (a vented disc at speed, estimate) and radiation out.

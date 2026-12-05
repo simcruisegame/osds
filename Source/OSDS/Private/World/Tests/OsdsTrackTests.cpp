@@ -778,4 +778,90 @@ bool FOsdsTrackSmoothTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FOsdsTrackLapContinuousTest, FOsdsMapHelperTestBase, "OSDS.Network.Tracks.LapContinuous", OsdsTrackTest::Flags)
+bool FOsdsTrackLapContinuousTest::RunTest(const FString& Parameters)
+{
+	// The racing surface has no dead end inside a tile: every end of a raceway ribbon (not a pit
+	// lane) away from the tile's edge meets another raceway ribbon within 3 m, at its end or its
+	// side. Sebring's lap stopped at 2.9 km, where Collier Curve's ribbon ended and the next way
+	// was missing. Default: the Sebring tiles around that point; a parameter names a lon,lat.
+	double Lon = -81.3500, Lat = 27.4566;
+	if (!Parameters.IsEmpty())
+	{
+		FString A, B;
+		if (Parameters.Split(TEXT(","), &A, &B)) { Lon = FCString::Atod(*A); Lat = FCString::Atod(*B); }
+	}
+	const FOsdsAtlasConfig Config = FOsdsAtlasConfig::ResolveDefault();
+	const FOsdsWorldFrame Frame = FOsdsWorldFrame::ForPlace(Lon, Lat);
+	const FVector2d TileF = OsdsGeo::LonLatToTile(Lon, Lat);
+	const FIntPoint Home(FMath::FloorToInt(TileF.X), FMath::FloorToInt(TileF.Y));
+	TMap<FIntPoint, TSharedRef<FOsdsTileBuild>> Built;
+	for (int32 dy = -1; dy <= 1; ++dy)
+	for (int32 dx = -1; dx <= 1; ++dx)
+	{
+		const FIntPoint Id = Home + FIntPoint(dx, dy);
+		FOsdsAtlasRequest Request;
+		Request.Command = TEXT("tile");
+		Request.Args = { FString::FromInt(Id.X), FString::FromInt(Id.Y), TEXT("--without-lane-counts") };
+		Request.TimeoutSeconds = 120.0;
+		const FOsdsAtlasResult Result = FOsdsAtlasClient::RunBlocking(Config, Request, nullptr);
+		FOsdsTileData Data;
+		FString Error;
+		if (!Result.IsOk() || Result.Json->Type != EJson::Object || !OsdsTileData::ParseObject(Result.Json->AsObject(), Data, Error))
+		{
+			AddWarning(FString::Printf(TEXT("tile %d_%d not fetched (%s%s)"), Id.X, Id.Y, *Result.Describe(), *Error));
+			return true;
+		}
+		const TArray<FOsdsSeamEnd> Contracts = OsdsTileBuilder::NeighbourContracts(Id, Frame.TileSizeM, [&Built](const FIntPoint& P) -> const FOsdsTileBuild* { const TSharedRef<FOsdsTileBuild>* F = Built.Find(P); return F ? &F->Get() : nullptr; });
+		Built.Add(Id, OsdsTileBuilder::Build(Data, Frame.TileSizeM, Contracts));
+	}
+	struct FLine { FIntPoint Tile; const FOsdsRibbon* R; TArray<FVector2d> P; };
+	TArray<FLine> Lines;
+	for (const TPair<FIntPoint, TSharedRef<FOsdsTileBuild>>& Pair : Built)
+	{
+		const FVector2d Origin = FVector2d(Pair.Key.X - Home.X, Pair.Key.Y - Home.Y) * Frame.TileSizeM;
+		for (const FOsdsRibbon& R : Pair.Value->Roads.Ribbons)
+		{
+			if (!R.bTrack || R.bPit || R.St.Num() < 2) continue;
+			FLine& L = Lines.AddDefaulted_GetRef();
+			L.Tile = Pair.Key;
+			L.R = &R;
+			for (const FOsdsRibbonStation& S : R.St) L.P.Add(Origin + S.C);
+		}
+	}
+	auto ToLonLat = [&](const FVector2d& P) { double X = 0.0, Y = 0.0; OsdsGeo::TileToLonLat(FVector2d(Home.X, Home.Y) + P / Frame.TileSizeM, X, Y); return FVector2d(X, Y); };
+	int32 Ends = 0, Dead = 0;
+	for (int32 i = 0; i < Lines.Num(); ++i)
+	{
+		if (Lines[i].Tile != Home) continue;
+		AddInfo(FString::Printf(TEXT("LAPCONT ribbon '%s' %d stations, %.0f m"), *Lines[i].R->Name, Lines[i].P.Num(), Lines[i].R->St.Last().S - Lines[i].R->St[0].S));
+		for (const FVector2d& E : { Lines[i].P[0], Lines[i].P.Last() })
+		{
+			const double Side = Frame.TileSizeM;
+			if (E.X < 1.0 || E.Y < 1.0 || E.X > Side - 1.0 || E.Y > Side - 1.0) continue;  // clipped: goes on in the neighbour
+			++Ends;
+			double Best = TNumericLimits<double>::Max();
+			for (int32 j = 0; j < Lines.Num(); ++j)
+			{
+				if (j == i) continue;
+				const TArray<FVector2d>& Q = Lines[j].P;
+				for (int32 k = 0; k + 1 < Q.Num(); ++k)
+				{
+					const FVector2d AB = Q[k + 1] - Q[k];
+					const double T = FMath::Clamp(FVector2d::DotProduct(E - Q[k], AB) / FMath::Max(AB.SizeSquared(), 1e-9), 0.0, 1.0);
+					Best = FMath::Min(Best, FVector2d::Distance(E, Q[k] + AB * T));
+				}
+			}
+			if (Best > 3.0)
+			{
+				++Dead;
+				const FVector2d LL = ToLonLat(E);
+				AddError(FString::Printf(TEXT("dead end of raceway '%s' at %.6f,%.6f: the nearest other raceway is %.1f m away"), *Lines[i].R->Name, LL.Y, LL.X, Best));
+			}
+		}
+	}
+	AddInfo(FString::Printf(TEXT("LAPCONT tile %d_%d: %d raceway ribbons around, %d inner ends, %d dead"), Home.X, Home.Y, Lines.Num(), Ends, Dead));
+	return true;
+}
+
 #endif

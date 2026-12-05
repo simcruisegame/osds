@@ -1467,6 +1467,10 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 				In.SlidePowerW = FMath::Abs(Row.MeanLongitudinal * SlideX) + FMath::Abs(Row.MeanLateral * Row.LateralSpeed);
 			}
 			In.BrakePowerW = BrakePowerW[WheelIndex];
+			const int32 Axle = WheelIndex < 2 ? 0 : 1;
+			const double RefPsi = AxleValue(Car.TyrePressureRefPsiByAxle, Axle, 32.0);
+			In.PressureRatio = RefPsi > 0.0 ? AxleValue(Car.TyrePressurePsiByAxle, Axle, 32.0) / RefPsi : 1.0;
+			In.Wetness = RoadWetness;
 			OsdsTyreHeat::Step(Wheel.Heat, Car, In, Dt);
 		}
 	}

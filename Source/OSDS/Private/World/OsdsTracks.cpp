@@ -148,6 +148,25 @@ const FOsdsTrack* OsdsTracks::Near(double LonDeg, double LatDeg)
 	return Best;
 }
 
+namespace
+{
+	FString& ChosenTrackId()
+	{
+		static FString Id;
+		return Id;
+	}
+}
+
+const FString& OsdsTracks::Chosen()
+{
+	return ChosenTrackId();
+}
+
+void OsdsTracks::SetChosen(const FString& TrackId)
+{
+	ChosenTrackId() = TrackId;
+}
+
 FOsdsPlace OsdsTracks::ToPlace(const FOsdsTrack& Track)
 {
 	const FString Title = FString::Printf(TEXT("%s · %s"), *Track.Name, *Track.Place);

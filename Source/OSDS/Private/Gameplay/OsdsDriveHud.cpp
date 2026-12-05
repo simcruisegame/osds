@@ -17,10 +17,15 @@
 #include "GameFramework/PlayerController.h"
 #include "Gameplay/OsdsGameMode.h"
 #include "Gameplay/OsdsHUD.h"
+#include "Gameplay/OsdsLapBook.h"
 #include "Gameplay/OsdsPlayerCameraManager.h"
 #include "Gameplay/OsdsPlayerController.h"
 #include "Gameplay/OsdsPreferences.h"
 #include "Gameplay/OsdsRouteSubsystem.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Presentation/OsdsCarMaterialLibrary.h"
+#include "Presentation/OsdsCarPresentationComponent.h"
+#include "Vehicle/CarDefinitionLoader.h"
 #include "CanvasTypes.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
@@ -29,6 +34,7 @@
 #include "Rendering/SlateRenderer.h"
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsTracks.h"
+#include "Vehicle/OsdsTyreHeat.h"
 #include "Vehicle/OsdsVehicle.h"
 #include "Vehicle/OsdsVehicleMovementComponent.h"
 #include "World/OsdsWorldStreamer.h"
@@ -45,6 +51,10 @@ static TAutoConsoleVariable<int32> CVarHudTyres(
 static TAutoConsoleVariable<int32> CVarHudLapTimer(
 	TEXT("osds.Hud.LapTimer"), 1,
 	TEXT("1: a lap timer at the top right while the car is at a race track. 0: off."));
+
+static TAutoConsoleVariable<int32> CVarLapGhost(
+	TEXT("osds.Lap.Ghost"), 1,
+	TEXT("1: race a see-through ghost of this car's best lap at the track (from the lap book). 0: none."));
 
 namespace
 {
@@ -330,6 +340,8 @@ void FOsdsDriveHud::Draw(AOsdsHUD& Hud, float DeltaTimeS)
 	const bool bRoute = Gps && Gps->HasRoute();
 	RouteAlpha = bRoute ? FMath::Min(1.f, RouteAlpha + DeltaTimeS * 2.f) : 0.f;
 	const bool bShow = Hud.bHasVehicle && Hud.Level != EOsdsHudLevel::Off;
+	// The clock keeps running with the HUD turned off (a driver who hides it still laps).
+	if (Hud.bHasVehicle) UpdateLapTimer(Hud);
 
 	if (bShow)
 	{
@@ -339,7 +351,6 @@ void FOsdsDriveHud::Draw(AOsdsHUD& Hud, float DeltaTimeS)
 		if (bRoute) DrawRoadGuides(Hud, *Gps);
 		DrawSpeed(Hud, Alpha);
 		DrawRoadName(Hud);
-		UpdateLapTimer(Hud);
 		DrawTyres(Hud, DrawLapTimer(Hud));
 		DrawRoundMap(Hud, Gps, Alpha);
 	}
@@ -1025,6 +1036,7 @@ void FOsdsDriveHud::UpdateLapTimer(AOsdsHUD& Hud)
 	if (CVarHudLapTimer.GetValueOnGameThread() == 0 || Hud.bOnTestPad)
 	{
 		if (LapTimer.HasGate()) LapTimer.Clear();
+		if (AActor* Ghost = LapGhost.Get()) Ghost->SetActorHiddenInGame(true);
 		return;
 	}
 	UWorld* World = Hud.GetWorld();
@@ -1041,18 +1053,24 @@ void FOsdsDriveHud::UpdateLapTimer(AOsdsHUD& Hud)
 	if (Clock - LapTrackCheckedAt >= 1.0)
 	{
 		LapTrackCheckedAt = Clock;
+		// Two tracks share a start (the Charlotte oval and its Roval, the Indianapolis oval and its
+		// road course): the one the driver chose in the menu (or with -OsdsTrack) wins, then the one
+		// already timing, then the nearest.
 		const FOsdsTrack* Best = nullptr;
-		double BestM = TNumericLimits<double>::Max();
+		double BestScore = TNumericLimits<double>::Max();
+		const FString& Chosen = OsdsTracks::Chosen();
 		for (const FOsdsTrack& T : OsdsTracks::All())
 		{
 			if (!T.IsRaceway() || !T.bHasBearing) continue;
 			const double CosLat = FMath::Cos(FMath::DegreesToRadians(T.StartLat));
 			const double M = FVector2d((Lon - T.StartLon) * 111320.0 * CosLat, (Lat - T.StartLat) * 110574.0).Size();
 			const bool bCurrent = LapTimer.HasGate() && LapTimer.GetGate().TrackId == T.Id;
-			if (M < (bCurrent ? LapTrackLeaveM : LapTrackReachM) && M < BestM)
+			if (M >= (bCurrent ? LapTrackLeaveM : LapTrackReachM)) continue;
+			const double Score = M - (T.Id == Chosen ? 1.0e7 : 0.0) - (bCurrent ? 1.0e3 : 0.0);
+			if (Score < BestScore)
 			{
 				Best = &T;
-				BestM = M;
+				BestScore = Score;
 			}
 		}
 		if (!Best)
@@ -1068,13 +1086,30 @@ void FOsdsDriveHud::UpdateLapTimer(AOsdsHUD& Hud)
 			Gate.BearingDeg = Best->BearingDeg;
 			Gate.HalfWidthM = 0.5 * Best->WidthM;
 			Gate.LapLengthM = (Best->MappedMi > 0.0 ? Best->MappedMi : Best->LengthMi) * 1609.344;
+			FOsdsLapBook::Get().FindSplits(Gate.TrackId, Gate.Splits);
 			LapTimer.SetGate(Gate);
 			LapPawn.Reset();
+			LapCarId.Reset();  // the book's best for this car is set below
 			UE_LOG(LogOsdsLap, Display, TEXT("LAP GATE %s: line %.6f,%.6f bearing %.1f, half width %.1f m, lap %.0f m"),
 				*Gate.TrackId, Gate.OriginLat, Gate.OriginLon, Gate.BearingDeg, Gate.HalfWidthM, Gate.LapLengthM);
 		}
 	}
 	if (!LapTimer.HasGate()) return;
+
+	// The car's best here, from the lap book: on a new gate and when the car changes.
+	const AOsdsVehicle* LapVehicle = Cast<AOsdsVehicle>(Car);
+	const UOsdsVehicleMovementComponent* LapMovement = LapVehicle ? LapVehicle->GetVehicleMovement() : nullptr;
+	const FString CarId = LapMovement ? LapMovement->GetCarDefinition().Id : FString(TEXT("car"));
+	if (CarId != LapCarId)
+	{
+		LapCarId = CarId;
+		const FOsdsLapRecord* Rec = FOsdsLapBook::Get().Find(LapTimer.GetGate().TrackId, CarId);
+		LapTimer.SetReference(Rec ? Rec->ToReference() : FOsdsLapReference());
+		const double NoSectors[3] = {0.0, 0.0, 0.0};
+		LapTimer.SetBestSectors(Rec ? Rec->BestSectorS : NoSectors);
+		UE_LOG(LogOsdsLap, Display, TEXT("LAP BOOK %s|%s: best %s, %d path points, splits %s"), *LapTimer.GetGate().TrackId, *CarId,
+			Rec ? *FOsdsLapTimer::Format(Rec->LapS) : TEXT("none"), Rec ? Rec->Trace.Num() : 0, LapTimer.HasSplits() ? TEXT("yes") : TEXT("no"));
+	}
 
 	// On the racing surface (a kerb's width past its edge), ten times a second.
 	if (Clock - LapSurfaceCheckedAt >= 0.1)
@@ -1095,8 +1130,35 @@ void FOsdsDriveHud::UpdateLapTimer(AOsdsHUD& Hud)
 				{
 					bLapOnTrack = Build->Roads.Ribbons[Hit.Ribbon].bTrack;
 				}
+				// The highest surface there can be a paved pad over the track's ribbon (an infield apron, an
+				// airfield's concrete at Sebring): the racing surface under it still counts.
+				FOsdsRoadHit Near;
+				if (!bLapOnTrack && Build->Roads.FindNearest(P, 30.0, Near) && Build->Roads.Ribbons.IsValidIndex(Near.Ribbon))
+				{
+					bLapOnTrack = Build->Roads.Ribbons[Near.Ribbon].bTrack && FMath::Abs(Near.Lateral) <= Near.HalfW + LapKerbM;
+				}
 			}
 		}
+		// Where a lap leaves the racing surface, once per excursion: the place, and what the car is on.
+		if (!bLapOnTrack && bLapWasOnTrack && LapTimer.IsTiming())
+		{
+			FString What = TEXT("nothing within 30 m");
+			if (const AOsdsWorldTile* Tile = Stream->GetTile(Here))
+			{
+				if (const FOsdsTileBuild* Build = Tile->GetBuild())
+				{
+					const FVector2d P = FVector2d(CarCm.X - Tile->GetActorLocation().X, CarCm.Y - Tile->GetActorLocation().Y) / 100.0;
+					FOsdsRoadHit Hit;
+					if (Build->Roads.FindNearest(P, 30.0, Hit) && Build->Roads.Ribbons.IsValidIndex(Hit.Ribbon))
+					{
+						const FOsdsRibbon& R = Build->Roads.Ribbons[Hit.Ribbon];
+						What = FString::Printf(TEXT("%s \"%s\"%s, %.1f m from its centre"), *R.Class, *R.Name, R.bTrack ? TEXT(" (track)") : TEXT(""), FMath::Abs(Hit.Lateral));
+					}
+				}
+			}
+			UE_LOG(LogOsdsLap, Display, TEXT("LAP off track at %.6f,%.6f: nearest %s"), Lat, Lon, *What);
+		}
+		bLapWasOnTrack = bLapOnTrack;
 	}
 
 	FOsdsLapSample Sample;
@@ -1117,8 +1179,34 @@ void FOsdsDriveHud::UpdateLapTimer(AOsdsHUD& Hud)
 	if (Event == EOsdsLapEvent::Completed)
 	{
 		const FString Time = FOsdsLapTimer::Format(LapTimer.LastLapS());
-		UE_LOG(LogOsdsLap, Display, TEXT("LAP %s %d %s %s %s"), *LapTimer.GetGate().TrackId, LapTimer.CompletedLaps(), *Time,
-			LapTimer.IsLastValid() ? TEXT("valid") : TEXT("invalid"), *LapTimer.LastInvalidReason());
+		UE_LOG(LogOsdsLap, Display, TEXT("LAP %s %d %s %s %s sectors %.3f %.3f %.3f"), *LapTimer.GetGate().TrackId, LapTimer.CompletedLaps(), *Time,
+			LapTimer.IsLastValid() ? TEXT("valid") : TEXT("invalid"), *LapTimer.LastInvalidReason(),
+			LapTimer.LastSectorS(0), LapTimer.LastSectorS(1), LapTimer.LastSectorS(2));
+		FOsdsLapBook& Book = FOsdsLapBook::Get();
+		bool bWrite = false;
+		if (LapTimer.ConsumeMadeSplits())
+		{
+			Book.SetSplits(LapTimer.GetGate().TrackId, LapTimer.GetGate().Splits);
+			bWrite = true;
+		}
+		if (LapTimer.IsLastValid())
+		{
+			FOsdsLapRecord Rec;
+			Rec.TrackId = LapTimer.GetGate().TrackId;
+			Rec.CarId = LapCarId;
+			Rec.CarName = LapMovement ? LapMovement->GetCarDefinition().Name : LapCarId;
+			Rec.LapS = LapTimer.LastLapS();
+			for (int32 i = 0; i < 3; ++i)
+			{
+				Rec.SectorS[i] = LapTimer.LastSectorS(i);
+				Rec.BestSectorS[i] = LapTimer.BestSectorS(i);
+			}
+			Rec.Date = FDateTime::UtcNow().ToIso8601();
+			Rec.Trace = LapTimer.LastTrace();
+			Book.Keep(Rec);
+			bWrite = true;
+		}
+		if (bWrite) Book.Save();
 		LapMessage = LapTimer.IsLastValid()
 			? (LapTimer.BestLapS() == LapTimer.LastLapS() ? FString::Printf(TEXT("Lap %s, best"), *Time) : FString::Printf(TEXT("Lap %s"), *Time))
 			: FString::Printf(TEXT("Lap %s not counted: %s"), *Time, *LapTimer.LastInvalidReason());
@@ -1134,6 +1222,92 @@ void FOsdsDriveHud::UpdateLapTimer(AOsdsHUD& Hud)
 		LapMessage = TEXT("Wrong way: lap cancelled");
 		LapMessageUntil = Clock + 4.0;
 	}
+	UpdateLapGhost(World, Frame, Car);
+}
+
+void FOsdsDriveHud::UpdateLapGhost(UWorld* World, const FOsdsWorldFrame& Frame, const APawn* Car)
+{
+	AOsdsCarPresentationActor* Ghost = Cast<AOsdsCarPresentationActor>(LapGhost.Get());
+	FVector2d M, Dir;
+	const bool bWant = CVarLapGhost.GetValueOnGameThread() != 0 && World && Car && !LapCarId.IsEmpty() && LapTimer.IsTiming()
+		&& LapTimer.ReferenceAt(LapTimer.CurrentLapS(), M, Dir);
+	if (!bWant)
+	{
+		if (Ghost) Ghost->SetActorHiddenInGame(true);
+		return;
+	}
+	if (Ghost && LapGhostCarId != LapCarId)
+	{
+		Ghost->Destroy();
+		Ghost = nullptr;
+	}
+	if (!Ghost)
+	{
+		if (LapGhostFailed == LapCarId) return;
+		UMaterialInterface* Master = OsdsCarMaterials::GetMaster(EOsdsCarMaster::Ghost);
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		Params.ObjectFlags |= RF_Transient;
+		Ghost = Master ? World->SpawnActor<AOsdsCarPresentationActor>(FVector::ZeroVector, FRotator::ZeroRotator, Params) : nullptr;
+		if (!Ghost || !Ghost->Presentation->InitializeForCar(LapCarId))
+		{
+			UE_LOG(LogOsdsLap, Warning, TEXT("LAP GHOST %s: not built (%s)"), *LapCarId, Ghost ? *Ghost->Presentation->GetLastError() : TEXT("no ghost material"));
+			if (Ghost) Ghost->Destroy();
+			LapGhostFailed = LapCarId;
+			return;
+		}
+		Ghost->Tags.Add(TEXT("OsdsLapGhost"));
+		Ghost->SetActorEnableCollision(false);
+		// One see-through colour on every part, no shadow, nothing to hit.
+		UMaterialInstanceDynamic* Look = UMaterialInstanceDynamic::Create(Master, Ghost);
+		TArray<UPrimitiveComponent*> Parts;
+		Ghost->GetComponents(Parts);
+		for (UPrimitiveComponent* Part : Parts)
+		{
+			Part->SetCastShadow(false);
+			Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			for (int32 Slot = 0; Slot < Part->GetNumMaterials(); ++Slot) Part->SetMaterial(Slot, Look);
+		}
+		// On its tyres, as the turntable stands a car: the hub over the loaded radius (3 % in the patch).
+		FOsdsCarDefinition Definition;
+		FString Error;
+		LapGhostLiftCm = FOsdsCarDefinitionLoader::LoadById(LapCarId, Definition, Error)
+			? Definition.TireFreeRadiusM() * 100.0 * 0.97 - Ghost->Presentation->GetStaticHubLocation(0).Z : 0.0;
+		LapGhost = Ghost;
+		LapGhostCarId = LapCarId;
+		LapGhostZ = Car->GetActorLocation().Z;
+		UE_LOG(LogOsdsLap, Display, TEXT("LAP GHOST %s at %s: %s"), *LapCarId, *LapTimer.GetGate().TrackId, *FOsdsLapTimer::Format(LapTimer.GetReference().LapS));
+	}
+	const FVector2d LL = LapTimer.ToLonLat(M);
+	const FVector2d LA = LapTimer.ToLonLat(M + Dir * 5.0);
+	FVector At = Frame.LonLatToWorldCm(LL.X, LL.Y, 0.0);
+	const FVector Ahead = Frame.LonLatToWorldCm(LA.X, LA.Y, 0.0);
+	// The ground under it: down from a little over the car (or the ghost's last height), under any tree's crown.
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(OsdsLapGhost), false, Car);
+	Query.AddIgnoredActor(Ghost);
+	const double From = FMath::Max(Car->GetActorLocation().Z, LapGhostZ) + 400.0;
+	FHitResult Hit;
+	FVector Up = FVector::UpVector;
+	if (World->LineTraceSingleByChannel(Hit, FVector(At.X, At.Y, From), FVector(At.X, At.Y, From - 8000.0), ECC_Visibility, Query))
+	{
+		LapGhostZ = Hit.ImpactPoint.Z;
+		// Leaning with the road under it (a banked oval, a crest), as the car did.
+		if (Hit.ImpactNormal.Z > 0.7) Up = Hit.ImpactNormal;
+	}
+	const FVector Forward = FVector(Ahead.X - At.X, Ahead.Y - At.Y, 0.0).GetSafeNormal();
+	At.Z = LapGhostZ;
+	At += Up * LapGhostLiftCm;
+	Ghost->SetActorLocationAndRotation(At, FRotationMatrix::MakeFromZX(Up, Forward).Rotator());
+	// Not drawn over the driver's own seat (the two cars in one place).
+	Ghost->SetActorHiddenInGame(FVector::Dist2D(At, Car->GetActorLocation()) < 350.0);
+}
+
+namespace
+{
+	/** A sector or a delta faster than the best lap: green (the timing screens' convention). */
+	FLinearColor LapFaster() { return FLinearColor(0.10f, 0.55f, 0.22f, 0.92f); }
+	/** This car's fastest sector here: purple (the timing screens' convention). */
+	FLinearColor LapBestSector() { return FLinearColor(0.45f, 0.20f, 0.75f, 0.92f); }
 }
 
 float FOsdsDriveHud::DrawLapTimer(AOsdsHUD& Hud)
@@ -1155,18 +1329,72 @@ float FOsdsDriveHud::DrawLapTimer(AOsdsHUD& Hud)
 	const bool bMessage = Clock < LapMessageUntil;
 	const FString Note = bMessage ? LapMessage
 		: (bInvalid ? FString::Printf(TEXT("This lap will not count: %s"), *LapTimer.RunningInvalidReason()) : FString());
-	const FVector2D Size = Measure(Text, EWeight::Bold, Px);
+	// The rows are drawn tabular (one width for every digit): measured the same way, or a time
+	// overran its box.
+	auto Tabular = [this](const FString& T, EWeight Weight, float AtPx)
+	{
+		FVector2D Out = Measure(T, Weight, AtPx);
+		const float Digit = Measure(TEXT("0"), Weight, AtPx).X;
+		float Wd = 0.f;
+		for (const TCHAR Ch : T) Wd += FChar::IsDigit(Ch) ? Digit : Measure(FString(1, &Ch), Weight, AtPx).X;
+		Out.X = Wd;
+		return Out;
+	};
+	const FVector2D Size = Tabular(Text, EWeight::Bold, Px);
 	const FVector2D NoteSize = Note.IsEmpty() ? FVector2D::ZeroVector : Measure(Note, EWeight::SemiBold, NotePx);
-	const float W = FMath::Max(Size.X, NoteSize.X) + P(36.f);
+
+	// The second row: the delta to the best lap at this point of the track, and the three sectors
+	// (purple: this car's fastest here; green: faster than the best lap's; amber: slower). Right
+	// after the line, the lap just ended keeps its sectors on show while its message is up.
+	const float ChipPx = 22.f;
+	double Delta = 0.0;
+	const bool bDelta = LapTimer.GetDeltaS(Delta);
+	const bool bShowLast = LapTimer.SectorsDone() == 0 && bMessage && LapTimer.LastSectorS(0) > 0.0;
+	const bool bSectors = LapTimer.HasSplits();
+	TArray<TPair<FString, FLinearColor>> Chips;
+	if (bDelta)
+	{
+		Chips.Emplace(FString::Printf(TEXT("%s%.3f"), Delta >= 0.0 ? TEXT("+") : TEXT("-"), FMath::Abs(Delta)),
+			Delta > 0.0005 ? Amber() : Delta < -0.0005 ? LapFaster() : Glass(0.6f));
+	}
+	if (bSectors)
+	{
+		for (int32 i = 0; i < 3; ++i)
+		{
+			const double S = bShowLast ? LapTimer.LastSectorS(i) : (i < LapTimer.SectorsDone() ? LapTimer.SectorS(i) : 0.0);
+			const EOsdsSectorMark Mark = bShowLast ? LapTimer.LastSectorMark(i) : LapTimer.SectorMark(i);
+			const FLinearColor Fill = S <= 0.0 ? Glass(0.35f) : Mark == EOsdsSectorMark::Best ? LapBestSector()
+				: Mark == EOsdsSectorMark::Faster ? LapFaster() : Mark == EOsdsSectorMark::Slower ? Amber() : Glass(0.6f);
+			Chips.Emplace(S > 0.0 ? FString::Printf(TEXT("S%d %s"), i + 1, *FOsdsLapTimer::Format(S)) : FString::Printf(TEXT("S%d"), i + 1), Fill);
+		}
+	}
+	float ChipsW = 0.f;
+	TArray<FVector2D> ChipSizes;
+	for (const TPair<FString, FLinearColor>& C : Chips)
+	{
+		ChipSizes.Add(Tabular(C.Key, EWeight::Bold, ChipPx));
+		ChipsW += ChipSizes.Last().X + P(20.f) + P(8.f);
+	}
+	const float ChipH = P(36.f);
+	const float W = FMath::Max3(float(Size.X), float(NoteSize.X), ChipsW - P(8.f)) + P(36.f);
 	const float LineH = P(52.f);
-	const float H = LineH + (Note.IsEmpty() ? 0.f : NoteSize.Y + P(10.f));
+	const float ChipsRowH = Chips.Num() > 0 ? ChipH + P(10.f) : 0.f;
+	const float H = LineH + ChipsRowH + (Note.IsEmpty() ? 0.f : NoteSize.Y + P(10.f));
 	const float X = Canvas->ClipX - P(32.f) - W, Y = P(28.f);
 	RoundRect(X, Y, W, H, P(14.f), Glass(0.9f));
 	TextAt(Text, EWeight::Bold, Px, X + P(18.f), Y + (LineH - Size.Y) * 0.5f, bInvalid ? Amber() : White(), 0, true, false);
+	float CX = X + P(18.f);
+	for (int32 i = 0; i < Chips.Num(); ++i)
+	{
+		const float CW = ChipSizes[i].X + P(20.f);
+		RoundRect(CX, Y + LineH, CW, ChipH, P(8.f), Chips[i].Value);
+		TextAt(Chips[i].Key, EWeight::Bold, ChipPx, CX + P(10.f), Y + LineH + (ChipH - ChipSizes[i].Y) * 0.5f, White(), 0, true, false);
+		CX += CW + P(8.f);
+	}
 	if (!Note.IsEmpty())
 	{
 		const bool bWarn = bMessage ? !LapTimer.IsLastValid() && LapMessage.StartsWith(TEXT("Lap")) : bInvalid;
-		TextAt(Note, EWeight::SemiBold, NotePx, X + P(18.f), Y + LineH - P(4.f), bWarn ? Amber() : White(), 0, false, false);
+		TextAt(Note, EWeight::SemiBold, NotePx, X + P(18.f), Y + LineH + ChipsRowH - P(4.f), bWarn ? Amber() : White(), 0, false, false);
 	}
 	return Y + H;
 }
@@ -1195,9 +1423,15 @@ void FOsdsDriveHud::DrawTyres(AOsdsHUD& Hud, float Top)
 	for (int32 i = 0; i < 4; ++i)
 	{
 		const FOsdsWheelTelemetry& Wh = T.Wheels[i];
-		// The tread's working temperature, as GripScale weighs it: blue cold, white working, amber hot, red overheated.
+		// The tread's working temperature, as GripScale weighs it, coloured by the grip it gives (the
+		// same curve the tyre force uses): white within 2 % of full grip, blue colder, amber hotter,
+		// red where the hot tyre has lost 5 % or more.
 		const double TreadC = 0.7 * Wh.TreadC + 0.3 * Wh.CarcassC;
-		const FLinearColor Color = TreadC < BestC - 35.0 ? PadX() : TreadC > BestC + 45.0 ? RedZone() : TreadC > BestC + 20.0 ? Amber() : White();
+		FOsdsWheelHeat Heat;
+		Heat.SurfaceC = Wh.TreadC;
+		Heat.CoreC = Wh.CarcassC;
+		const double Grip = OsdsTyreHeat::GripScale(Movement->GetCarDefinition(), Heat);
+		const FLinearColor Color = Grip >= 0.98 ? White() : TreadC < BestC ? PadX() : Grip < 0.95 ? RedZone() : Amber();
 		const float CX = X + Pad + (i % 2) * CellW, CY = Y + P(34.f) + (i / 2) * CellH;
 		TextAt(Temp(TreadC), EWeight::Bold, 30.f, CX, CY, Color, 0, false, false);
 		FString Small = Pressure(Wh.PressurePsi);

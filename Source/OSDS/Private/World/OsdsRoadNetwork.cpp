@@ -258,7 +258,12 @@ namespace
 				const double Straight = -FVector2d::DotProduct(A.D, B.D) / (La * Lb);
 				const FPiece& PA = Pieces[A.Piece];
 				const FPiece& PB = Pieces[B.Piece];
-				const double Same = (PA.Name == PB.Name ? 0.3 : 0.0) + (PA.Class == PB.Class ? 0.2 : 0.0);
+				// A race track's lap goes on along the racing surface: a raceway end takes the raceway that
+				// meets it over any other road. At Sebring, Collier Curve's end met the next (unnamed) piece
+				// of track and an unnamed service road; the two unnamed lines scored "same name", the
+				// track went on as the service road and the lap ended in the grass.
+				const bool bRaceway = OsdsTracks::IsRacewayClass(PA.Class) && OsdsTracks::IsRacewayClass(PB.Class);
+				const double Same = (PA.Name == PB.Name ? 0.3 : 0.0) + (PA.Class == PB.Class ? 0.2 : 0.0) + (bRaceway ? 0.5 : 0.0);
 				if (Cluster.Num() > 2 && Straight < 0.5) continue;
 				Pairs.Add({ Straight + Same, Cluster[a], Cluster[b] });
 			}

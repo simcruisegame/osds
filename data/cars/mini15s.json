@@ -65,6 +65,7 @@
  "load_sensitivity": 0.1,
  "drag_area_m2": 0.65,
  "tyre_model": "tmeasy",
+ "tyre_best_temp_c": 70,
  "tmeasy_peak_mu_y": 1.09,
  "tmeasy_slide_mu_y": 0.83,
  "tmeasy_peak_mu_x": 0.92,
@@ -200,6 +201,7 @@
   0.08
  ],
  "sources": {
+  "tyre_temperature": "Street summer tyre: tyre_best_temp_c 70 C (the 60-77 C, 140-170 F, street-tyre track range in Grassroots Motorsports and tyre-retailer guides; estimate for this tyre). The 1.09 peak grip stays: the skidpad's heat loss is the hot outer front, not the best temperature.",
   "mass": "2,785 lb, 2015 Cooper S manual (KBB). Split 62/38 and CG 0.53 m are estimates.",
   "engine": "MINI US: 189 hp at 4700-6000 rpm, 207 lb-ft at 1250-4750 rpm; overboost 221 lb-ft not modelled. Curve outside the plateau is an estimate.",
   "gearing": "GS6-59SG ratios and 3.588 final drive from the NAM forum (secondary); 6th checked against an owner report of 2800 rpm at 75 mph. Reverse is an estimate.",

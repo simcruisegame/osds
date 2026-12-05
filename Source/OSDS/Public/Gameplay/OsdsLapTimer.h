@@ -4,6 +4,14 @@
 
 #include "CoreMinimal.h"
 
+/** A split line across the track (a sector's end): a point on it and the racing direction there. */
+struct OSDS_API FOsdsLapSplit
+{
+	double Lon = 0.0, Lat = 0.0;
+	/** Racing direction, degrees clockwise from north. */
+	double BearingDeg = 0.0;
+};
+
 /**
  * A race track's start/finish line as a timing gate: the curated start point and racing
  * bearing (data/tracks/tracks.json), the paved half width, and the lap's mapped length.
@@ -18,6 +26,31 @@ struct OSDS_API FOsdsLapGate
 	double HalfWidthM = 7.0;
 	/** The lap's length on the map (m), for the distance rule. */
 	double LapLengthM = 0.0;
+	/** The two split lines that cut the lap in three sectors, in racing order (none: no sectors). */
+	TArray<FOsdsLapSplit> Splits;
+};
+
+/** How a finished sector compares (the HUD's colours). */
+enum class EOsdsSectorMark : uint8
+{
+	None,
+	/** The fastest this car has driven the sector here (purple). */
+	Best,
+	/** Faster than the same sector of the reference (best) lap (green). */
+	Faster,
+	/** Slower than the reference lap's (amber). */
+	Slower,
+};
+
+/**
+ * A lap to race against: its time and where the car was when, every TraceStepM of the lap
+ * (local metres east and north of the gate's origin, and seconds since the lap's start).
+ */
+struct OSDS_API FOsdsLapReference
+{
+	double LapS = 0.0;
+	TArray<FVector3d> Trace;
+	bool IsValid() const { return LapS > 0.0 && Trace.Num() >= 2; }
 };
 
 /** One look at the car: where it is, how fast it goes forward, and what happened since the last look. */
@@ -72,6 +105,10 @@ public:
 	static constexpr double MaxSampleGapS = 0.5;
 	/** A car placed on the line, up to this far past it, starts its lap when it pulls away (a standing start). */
 	static constexpr double StandingStartM = 8.0;  // estimate: a car length and a half
+	/** The lap's trace keeps a point every this many metres driven (a 4 km lap: 2000 points). */
+	static constexpr double TraceStepM = 2.0;
+	/** The delta is shown only while the car is within this of the reference lap's path. */
+	static constexpr double DeltaReachM = 30.0;  // estimate: a wide line through a corner and the run-off
 
 	void SetGate(const FOsdsLapGate& InGate);
 	void Clear();
@@ -94,18 +131,64 @@ public:
 	/** Distance driven in the running lap (m). */
 	double LapDistanceM() const { return DistanceM; }
 
+	/**
+	 * The lap to race against (the best lap this car has driven here, from the lap book): the
+	 * delta reads against it and the best lap becomes its time. A faster valid lap replaces it.
+	 */
+	void SetReference(const FOsdsLapReference& Ref);
+	const FOsdsLapReference& GetReference() const { return Ref; }
+	/** The fastest time this car has driven each sector here (0: none), for the purple mark. */
+	void SetBestSectors(const double InBest[3]);
+	double BestSectorS(int32 Index) const { return Index >= 0 && Index < 3 ? BestSector[Index] : 0.0; }
+	/** Set the split lines (when the first valid lap made them, or the book had them). */
+	void SetSplits(const TArray<FOsdsLapSplit>& InSplits);
+	bool HasSplits() const { return SplitP.Num() == 2; }
+	/** True once after a completed lap made this track's split lines (none were set): the caller stores them. */
+	bool ConsumeMadeSplits() { const bool b = bMadeSplits; bMadeSplits = false; return b; }
+
+	/** The running lap's time against the reference at the same place (s, + is slower); false without one. */
+	bool GetDeltaS(double& OutDeltaS) const { OutDeltaS = DeltaS; return bHasDelta; }
+	/** Sectors finished in the running lap (0-3; the third ends with the lap). */
+	int32 SectorsDone() const { return bTiming ? RunSectorsDone : 0; }
+	/** A finished sector's time in the running lap (0: not yet). */
+	double SectorS(int32 Index) const { return Index >= 0 && Index < 3 ? RunSector[Index] : 0.0; }
+	EOsdsSectorMark SectorMark(int32 Index) const { return Index >= 0 && Index < 3 ? RunMark[Index] : EOsdsSectorMark::None; }
+	/** The last completed lap's sectors (all three, or zeros when a split was missed) and their marks. */
+	double LastSectorS(int32 Index) const { return Index >= 0 && Index < 3 ? LastSector[Index] : 0.0; }
+	EOsdsSectorMark LastSectorMark(int32 Index) const { return Index >= 0 && Index < 3 ? LastMark[Index] : EOsdsSectorMark::None; }
+	/** The last completed lap's trace (as FOsdsLapReference::Trace). */
+	const TArray<FVector3d>& LastTrace() const { return LastLapTrace; }
+	/** The reference's time at each split (s from the lap's start; 0 unknown). */
+	double ReferenceSplitS(int32 Index) const { return Index >= 0 && Index < 2 ? RefSplit[Index] : 0.0; }
+
 	/** Local metres (east, north) of a point about the gate's origin. */
 	FVector2d ToLocal(double Lon, double Lat) const;
+	/** The inverse: (lon, lat) of local metres. */
+	FVector2d ToLonLat(const FVector2d& LocalM) const;
+	/**
+	 * Where the reference lap was this far into its lap (the ghost): local metres and the heading
+	 * (unit, local), interpolated along its path. False without a reference, before its first point
+	 * or after it finished.
+	 */
+	bool ReferenceAt(double LapTimeS, FVector2d& OutM, FVector2d& OutDir) const;
 	/** "1:23.456" (or "23.456" under a minute). */
 	static FString Format(double Seconds);
 
 private:
-	void StartLap(double TimeS);
+	void StartLap(double TimeS, const FVector2d& AtM);
 	void Invalidate(const TCHAR* Reason);
+	void FinishSector(int32 Index, double SectorTimeS);
+	void UpdateDelta(const FVector2d& P);
+	void MakeSplitsFrom(const TArray<FVector3d>& Trace);
+	void ComputeReferenceSplits();
+	/** Crossing of a split line between two points: fraction along A-B, or -1. */
+	double CrossSplit(int32 Index, const FVector2d& A, const FVector2d& B) const;
 
 	FOsdsLapGate Gate;
 	bool bHasGate = false;
 	FVector2d Forward = FVector2d(0.0, 1.0);
+	/** The ghost's segment of the reference path at the last ReferenceAt (a cursor; times only grow in a lap). */
+	mutable int32 GhostSeg = 0;
 	double MetresPerDegLon = 0.0, MetresPerDegLat = 0.0;
 
 	bool bHavePrev = false;
@@ -128,4 +211,25 @@ private:
 	FString LastReason;
 	double BestS = 0.0;
 	int32 Laps = 0;
+
+	// Sectors: split lines in local metres, the running lap's sectors and their marks.
+	TArray<FVector2d> SplitP, SplitF;
+	bool bMadeSplits = false;
+	int32 RunSectorsDone = 0;
+	double RunSplitAtS[2] = {0.0, 0.0};
+	double RunSector[3] = {0.0, 0.0, 0.0};
+	EOsdsSectorMark RunMark[3] = {EOsdsSectorMark::None, EOsdsSectorMark::None, EOsdsSectorMark::None};
+	double LastSector[3] = {0.0, 0.0, 0.0};
+	EOsdsSectorMark LastMark[3] = {EOsdsSectorMark::None, EOsdsSectorMark::None, EOsdsSectorMark::None};
+	double BestSector[3] = {0.0, 0.0, 0.0};
+
+	// The running lap's trace and the reference lap to race against.
+	TArray<FVector3d> Trace;
+	double TraceDistM = 0.0;
+	TArray<FVector3d> LastLapTrace;
+	FOsdsLapReference Ref;
+	double RefSplit[2] = {0.0, 0.0};
+	int32 RefSeg = 0;
+	bool bHasDelta = false;
+	double DeltaS = 0.0;
 };

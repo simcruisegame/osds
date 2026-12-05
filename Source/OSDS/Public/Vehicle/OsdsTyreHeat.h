@@ -42,9 +42,19 @@ namespace OsdsTyreHeat
 		double LoadN = 0.0;
 		/** Brake torque times wheel spin (W). */
 		double BrakePowerW = 0.0;
+		/** The set (cold) pressure over the placard's: a soft tyre flexes more and its rolling
+		 *  hysteresis warms the carcass more (PressureRollExponent). */
+		double PressureRatio = 1.0;
+		/** Water on the road, 0 dry to 1 soaked: the film and the spray cool the tread. */
+		double Wetness = 0.0;
 		bool bContact = false;
 		bool bFront = true;
 	};
+
+	/** Rolling resistance against the fill pressure, RR ~ p^a, the form of SAE J2452's fit
+	 *  (P^a Z^b (a + bV + cV^2)); a = -0.4 is a typical passenger-tyre value (estimate: the fitted
+	 *  coefficients are in the paid standard; -0.3 to -0.5 in published fits). */
+	constexpr double PressureRollExponent = -0.4;
 
 	/** Fill temperature: the placard's "cold" pressure is set at about room temperature (estimate). */
 	constexpr double FillC = 20.0;

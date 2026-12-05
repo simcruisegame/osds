@@ -80,6 +80,8 @@ private:
 	void DrawRoadGuides(AOsdsHUD& Hud, const UOsdsRouteSubsystem& Gps);
 	/** Picks the race track the car is at (its start/finish line within LapTrackReachM) and feeds the lap timer. */
 	void UpdateLapTimer(AOsdsHUD& Hud);
+	/** The ghost: this car's best lap here, replayed as a see-through car at the running lap's time. */
+	void UpdateLapGhost(UWorld* World, const struct FOsdsWorldFrame& Frame, const class APawn* Car);
 	/** One line at the top right while at a track: the running lap, the last and the best. Returns the card's bottom (0 when none). */
 	float DrawLapTimer(AOsdsHUD& Hud);
 	/** The four tyres' tread temperature and pressure (and a hot brake) under the lap card: at a track, or always with osds.Hud.Tyres 1. */
@@ -150,7 +152,16 @@ private:
 	double LapTrackCheckedAt = -100.0;
 	double LapSurfaceCheckedAt = -100.0;
 	bool bLapOnTrack = true;
+	bool bLapWasOnTrack = true;
+	TWeakObjectPtr<class AActor> LapGhost;
+	FString LapGhostCarId;
+	/** A car whose ghost could not be built (not tried again). */
+	FString LapGhostFailed;
+	double LapGhostLiftCm = 0.0;
+	double LapGhostZ = 0.0;
 	TWeakObjectPtr<const APawn> LapPawn;
+	/** The car the timer's reference and sector bests are for (the lap book's key with the track). */
+	FString LapCarId;
 	FVector LapPrevCm = FVector::ZeroVector;
 	double LapPrevTimeS = 0.0;
 	double LapMessageUntil = 0.0;

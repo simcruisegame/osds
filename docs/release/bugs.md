@@ -18,6 +18,14 @@ Owners: **release** (this gate; fixed on `release/v2.0.0`), **physics** (lane1),
 | R8 | At night on an unlit rural road the low beams light the road to about 45-50 m | `docs/release/evidence/night.txt`: rural night cockpit capture, road brightness down the lane falls to 3/255 at about 50 m | cars | open (minor, routed); the rule asks for about 60 m |
 | R9 | The lowered NB stops 3.3 % shorter than its estimated target after the ride-height fix | `CarTrack.nb2001_lowered`: 70-0 154.8 ft against the 160 ft estimate (81a88f0 lowered the body 20 mm) | physics | FYI: the target is an estimate, not a test of the car |
 
+## Found by the 4.0 loop 5 drives (2026-12-05)
+
+`scripts\preflight.ps1 -ShowWindow -Roads atlanta-suburb,track-sebring -Cars nb2001_lowered -Seconds 390` on `claude/project-thread-ph47pi`. Run in `Saved/Review/20261205-032020-5f8db2aad-preflight`.
+
+| # | Bug | Run and evidence | Owner | Status |
+|---|---|---|---|---|
+| L1 | Marietta, Church Street Northwest: the ground covers the right-hand carriageway, the robot drives "on the road" across grass (offroad 0 s) and hits a brick building at 39 mph | `atlanta-suburb` frames 067-071 (225-246 s, 3779-4033 m, 33.97055,-84.55056 to 33.96829,-84.55020): a grass mound over the road with its yellow line showing at its edge; the car stops against the building at 4033 m. Earlier drives ended at 1847 m and never reached it. Not from the loop 5 house details (they sit behind the kerb, on houses only) | world | open |
+
 ## Found by the 2.2 nightly (2026-11-17, main cedfcc1)
 
 `scripts\preflight.ps1 -Roads randomus,hard -RandomCount 10` at Ultra, five cars (Miata, C8, Mustang 65, Mini, Camaro): 110 drives, 60 passed. Runs in `Saved/Review/20261117-223244-cedfcc1-preflight` (C:/sc/v204).

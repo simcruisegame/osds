@@ -210,6 +210,7 @@ void AOsdsGameMode::BeginWorldDrive()
 		if (Track)
 		{
 			First = OsdsTracks::ToPlace(*Track);
+			OsdsTracks::SetChosen(Track->Id);
 			Mode = TEXT("track");
 		}
 		else UE_LOG(LogOsdsDrive, Warning, TEXT("No race track '%s' in %s"), *TrackId, *OsdsTracks::DataPath());

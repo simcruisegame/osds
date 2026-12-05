@@ -240,6 +240,7 @@ Camber, rear toe and caster appear only where the real car has the adjustment (`
 | `osds.Gearbox.AutoClutch` | Automatic clutch in manual mode |
 | `osds.Assists.StabilityControl` | Stability control on / off |
 | `osds.Hud.LapTimer` | Lap timer at race tracks on / off |
+| `osds.Lap.Ghost` | A see-through ghost of this car's best lap at the track: 1 on (default), 0 off |
 | `osds.Hud.Tyres` | Tyre card: 2 at race tracks (default), 1 always, 0 off |
 | `osds.Vehicle.TyreHeat` | Tyre and brake heat on / off (off: grip as measured, for comparisons) |
 | `osds.Lens.ScreenInches`, `osds.Lens.ViewDistanceCm` | Screen size and eye distance for the true field of view |

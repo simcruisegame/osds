@@ -275,6 +275,8 @@ public:
 	FVector3d WindMps = FVector3d::ZeroVector;
 	/** The air's temperature (C): the tyres and brakes cool toward it. */
 	double AirTemperatureC = 20.0;
+	/** Water on the road (0 dry to 1 soaked): cools the tyres. */
+	double RoadWetness = 0.0;
 	/** Tyre and brake heat on (the default). Initialize starts every wheel warm, as the measured car
 	 *  was; the game parks a new car at the air's temperature (SetWheelHeat). */
 	bool bTyreHeat = true;
