@@ -8,6 +8,8 @@
 #include "Gameplay/OsdsPreferences.h"
 #include "Gameplay/OsdsVehicleControl.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Presentation/OsdsCarPresentationComponent.h"
 
 static TAutoConsoleVariable<float> CVarScreenInches(
@@ -59,6 +61,12 @@ AOsdsPlayerCameraManager::AOsdsPlayerCameraManager()
 	DefaultFOV = 90.f;
 	ViewPitchMin = -89.f;
 	ViewPitchMax = 89.f;
+	// -OsdsView=<0-4> starts in that view (driver, hood, near chase, far chase, scenic), for captures.
+	int32 StartView = 0;
+	if (!HasAnyFlags(RF_ClassDefaultObject) && FParse::Value(FCommandLine::Get(), TEXT("OsdsView="), StartView))
+	{
+		View = static_cast<EOsdsView>(FMath::Clamp(StartView, 0, OsdsViewCount - 1));
+	}
 }
 
 const TCHAR* AOsdsPlayerCameraManager::ViewName(EOsdsView InView)

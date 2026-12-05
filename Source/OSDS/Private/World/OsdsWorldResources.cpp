@@ -1234,11 +1234,11 @@ if (EdgeWear > 0.5 && cFlags > 0.5 && vertical > 0.5 && (kind < 1.5 || (kind > 1
 	float cGrime = (1.0 - smoothstep(0.0, 0.12, cdV)) * (1.0 - smoothstep(0.3, 1.6, h)) * 0.10 + (1.0 - smoothstep(0.0, 0.3, cdC)) * 0.10;
 	// Weathering band up the whole outside corner: wind eddies at the edge drop dirt and rain wets it longest, so the
 	// last 0.25 m of each face reads darker from the street (8-10 % in screen values, full from 0.2 m; estimate from
-	// photos of render and brick corners). The colour here is linear: 16 % darker linear is about 7-8 % darker once the
-	// frame is tone mapped and gamma encoded (10 % linear measured 3-4 % on screen). No fade with distance: it is a
-	// colour change a quarter of a metre wide, still several pixels at 60 m, which is what makes a corner read as an
-	// object rather than a ruled line.
-	float cBand = (1.0 - smoothstep(0.2, 0.26, cdV)) * 0.16;
+	// photos of render and brick corners). The colour here is linear, and the tone curve's shoulder flattens a sunlit
+	// wall: on screen 10 % linear measured 3-4 % darker, 16 % measured 5 % (Marietta, about 40 m); 22 % is for 6-8 %.
+	// No fade with distance: it is a colour change a quarter of a metre wide, still several pixels at 60 m, which is
+	// what makes a corner read as an object rather than a ruled line.
+	float cBand = (1.0 - smoothstep(0.2, 0.26, cdV)) * 0.22;
 	col *= (1.0 - cGrime * (1.0 - rPane)) * (1.0 - cBand * (1.0 - rPane));
 }
 float spec = 0.5;
