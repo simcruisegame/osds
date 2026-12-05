@@ -111,6 +111,101 @@ bool FOsdsUnpavedShoulderTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+namespace OsdsStartTest
+{
+	/** A synthetic tile whose ground rises RiseM from its south edge (v = 0) to its north edge, with the given roads. */
+	TSharedRef<FOsdsTileBuild> SlopedTile(const FString& Roads, double Side, double RiseM)
+	{
+		const int32 Grid = 32;
+		FString H;
+		for (int32 j = 0; j <= Grid; ++j)
+		for (int32 i = 0; i <= Grid; ++i)
+		{
+			if (i || j) H += TEXT(",");
+			H += FString::Printf(TEXT("%.3f"), 100.0 + RiseM * j / Grid);
+		}
+		FOsdsTileData Data;
+		FString Error;
+		OsdsTileData::Parse(FString::Printf(TEXT("{\"id\":[300,600],\"grid\":%d,\"h\":[%s],\"roads\":[%s]}"), Grid, *H, *Roads), Data, Error);
+		return OsdsTileBuilder::Build(Data, Side);
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsEdgeStepsSyntheticTest, "OSDS.World.EdgeSteps.Synthetic", OsdsStartTest::Flags)
+bool FOsdsEdgeStepsSyntheticTest::RunTest(const FString& Parameters)
+{
+	// Where a road's edge meets the ground no wall shows (owner's screenshots 2026-12-05: a 0.3 m
+	// skirt along a road shoulder and along Laguna Seca's infield). A country road and a race track,
+	// on flat ground and across a 7 % side slope (cut on the uphill side, fill on the downhill side).
+	struct FCase { const TCHAR* Name; const TCHAR* Road; double Rise; };
+	for (const FCase& Case : {
+		FCase{ TEXT("country road, flat"), TEXT("[\"secondary\",0,\"Country Road\",[[0.02,0.49],[0.98,0.49]],7]"), 0.0 },
+		FCase{ TEXT("country road, side slope"), TEXT("[\"secondary\",0,\"Country Road\",[[0.02,0.49],[0.98,0.49]],7]"), 38.0 },
+		FCase{ TEXT("race track, flat"), TEXT("[\"raceway\",0,\"Circuit\",[[0.02,0.49],[0.98,0.49]],12]"), 0.0 },
+		FCase{ TEXT("race track, side slope"), TEXT("[\"raceway\",0,\"Circuit\",[[0.02,0.49],[0.98,0.49]],12]"), 38.0 } })
+	{
+		const TSharedRef<FOsdsTileBuild> Build = OsdsStartTest::SlopedTile(Case.Road, 550.0, Case.Rise);
+		if (!TestEqual(FString::Printf(TEXT("%s: one road"), Case.Name), Build->Roads.Ribbons.Num(), 1)) continue;
+		const TArray<FOsdsEdgeStep> Steps = OsdsRoadCheck::FindEdgeSteps(*Build);
+		if (Steps.Num() > 0) AddInfo(OsdsRoadCheck::DescribeEdgeSteps(*Build, Steps, 4));
+		TestEqual(FString::Printf(TEXT("%s: no edge step over 5 cm"), Case.Name), Steps.Num(), 0);
+	}
+	// A race track has run-off, not a ditch: on flat ground the ground within 12 m of the edge stays
+	// within 0.25 m of the edge (the rural row's ditch is 0.6 m deep).
+	{
+		const TSharedRef<FOsdsTileBuild> Build = OsdsStartTest::SlopedTile(TEXT("[\"raceway\",0,\"Circuit\",[[0.02,0.49],[0.98,0.49]],12]"), 550.0, 0.0);
+		if (TestEqual(TEXT("track: one road"), Build->Roads.Ribbons.Num(), 1))
+		{
+			const FOsdsRibbon& Track = Build->Roads.Ribbons[0];
+			TestTrue(TEXT("the raceway is a track"), Track.bTrack);
+			const int32 Mid = Track.St.Num() / 2;
+			for (const int32 Side : { 0, 1 })
+			{
+				double OuterM, OuterH;
+				Build->Roads.OuterEdge(0, Mid, Side, OuterM, OuterH);
+				const FVector2d Out = Track.St[Mid].R * (Side == 0 ? -1.0 : 1.0);
+				double Lowest = OuterH;
+				for (double D = 0.5; D <= 12.0; D += 0.5) Lowest = FMath::Min(Lowest, Build->TerrainHeightAt(Track.St[Mid].C + Out * (OuterM + D)));
+				TestTrue(FString::Printf(TEXT("track side %d: no ditch beside the track (lowest %.2f m under the edge)"), Side, OuterH - Lowest), OuterH - Lowest < 0.25);
+			}
+		}
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsEdgeStepsBundledTest, "OSDS.World.EdgeSteps.BundledTiles", OsdsStartTest::Flags)
+bool FOsdsEdgeStepsBundledTest::RunTest(const FString& Parameters)
+{
+	// Every bundled tile (Miami Beach): edge steps over 5 cm where a road meets the ground.
+	const double Side = FOsdsWorldFrame::ForPlace(UOsdsWorldSubsystem::BundledLon, UOsdsWorldSubsystem::BundledLat).TileSizeM;
+	int32 Tiles = 0, Total = 0, Alone = 0;
+	double Worst = 0.0;
+	for (int32 X = 18178; X <= 18181; ++X)
+	for (int32 Y = 27905; Y <= 27910; ++Y)
+	{
+		FOsdsTileData Data;
+		FString Error;
+		if (!OsdsTileData::LoadFile(OsdsTileData::BundledTilePath(FIntPoint(X, Y)), Data, Error)) continue;
+		const TSharedRef<FOsdsTileBuild> Build = OsdsTileBuilder::Build(Data, Side);
+		const TArray<FOsdsEdgeStep> Steps = OsdsRoadCheck::FindEdgeSteps(*Build);
+		++Tiles;
+		Total += Steps.Num();
+		for (const FOsdsEdgeStep& E : Steps) Alone += !E.bNearOtherRoad;
+		if (Steps.Num() > 0)
+		{
+			Worst = FMath::Max(Worst, FMath::Abs(Steps[0].StepCm));
+			AddInfo(OsdsRoadCheck::DescribeEdgeSteps(*Build, Steps, 4));
+		}
+	}
+	AddInfo(FString::Printf(TEXT("%d tiles, %d edge steps over 5 cm (%d away from other roads), worst %.1f cm"), Tiles, Total, Alone, Worst));
+	TestEqual(TEXT("all bundled tiles checked"), Tiles, 24);
+	// A ratchet: it may only go down. 2026-12-05: 34909 (34300 away from other roads) before town and track
+	// edges graded onto the ground; 497 (74) after. The rest sit where another carriageway meets this one.
+	constexpr int32 MaxAlone = 74;
+	TestTrue(FString::Printf(TEXT("at most %d edge steps away from other roads (was %d)"), MaxAlone, Alone), Alone <= MaxAlone);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsStartOnRoadTest, "OSDS.World.Start.OnRoadNotDeadEnd", OsdsStartTest::Flags)
 bool FOsdsStartOnRoadTest::RunTest(const FString& Parameters)
 {

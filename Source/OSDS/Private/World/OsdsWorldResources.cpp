@@ -485,7 +485,10 @@ baseColor *= lerp(1.0, dl, 0.55 * veg + 0.25 * sand + 0.4 * (bare + paved)) * hu
 	baseColor = Lb + (baseColor - Lb) * (sat > sMax && den > 1e-5 ? saturate(sMax * Lb / den) : 1.0);
 	baseColor *= min(1.0, lerp(0.8, 0.18, veg) / Lb);
 }
-baseColor = lerp(baseColor, float3(0.025, 0.15, 0.17), water);
+// Inland water seen from a car reads dark, not teal: open water reflects about 6 % of sunlight (the
+// usual albedo figure for lakes, estimate here), and a pond in dry country is olive-brown with sediment
+// and algae (estimate). The teal stood out as bright pools beside Laguna Seca (2026-12-05).
+baseColor = lerp(baseColor, float3(0.028, 0.045, 0.040), water);
 // Transitions (ADR 0008, docs/transitions.md): where a road meets the ground the road's material spills onto it.
 // UV0 = (metres beyond the road's built edge, blend width), UV1 = (raggedness, fade), UV2 = (spill reach, 1 where a
 // Transition reaches this vertex), VC.rgb the spill's gravel, soil and turf shares (turf is the ground's own cover:

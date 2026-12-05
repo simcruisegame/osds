@@ -179,6 +179,81 @@ namespace OsdsRoadCheck
 		return Unique;
 	}
 
+	TArray<FOsdsEdgeStep> FindEdgeSteps(const FOsdsTileBuild& Build, double ThresholdCm)
+	{
+		TArray<FOsdsEdgeStep> Out;
+		if (Build.TerrainN <= 0) return Out;
+		FTriangleGrid G;
+		BuildGrid(Build, G);
+		const FOsdsRoadNetwork& Roads = Build.Roads;
+		const double Side = Build.TileSizeM;
+		constexpr double FromM = -0.5, ToM = 3.0, StepM = 0.05, InsetM = 1.0;
+		for (int32 r = 0; r < Roads.Ribbons.Num(); ++r)
+		{
+			const FOsdsRibbon& R = Roads.Ribbons[r];
+			for (int32 i = 0; i < R.St.Num(); ++i)
+			{
+				const FOsdsRibbonStation& St = R.St[i];
+				if (St.bBridge) continue;
+				for (int32 SideIndex = 0; SideIndex < 2; ++SideIndex)
+				{
+					const FOsdsRibbonSide& RS = R.Sides[SideIndex];
+					if (!RS.Cut.IsValidIndex(i) || RS.Cut[i]) continue;
+					if (RS.Edge.IsValidIndex(i) && RS.Edge[i] == EOsdsRoadEdge::Kerb) continue;
+					double OuterM, OuterH;
+					Roads.OuterEdge(r, i, SideIndex, OuterM, OuterH);
+					const FVector2d Out2 = St.R * (SideIndex == 0 ? -1.0 : 1.0);
+					const FVector2d P0 = St.C + Out2 * (OuterM + FromM), P1 = St.C + Out2 * (OuterM + ToM);
+					auto Inside = [&](const FVector2d& P) { return P.X > InsetM && P.Y > InsetM && P.X < Side - InsetM && P.Y < Side - InsetM; };
+					if (!Inside(P0) || !Inside(P1)) continue;
+					bool bNear = false;
+					double Prev = 0.0, Worst = 0.0, WorstAt = 0.0;
+					FVector2d WorstP = P0;
+					const int32 Count = FMath::RoundToInt((ToM - FromM) / StepM);
+					for (int32 k = 0; k <= Count; ++k)
+					{
+						const double L = OuterM + FromM + k * StepM;
+						const FVector2d P = St.C + Out2 * L;
+						double H = Build.TerrainHeightAt(P), Top;
+						if (G.Top(P, Top)) H = FMath::Max(H, Top);
+						if (k > 0 && FMath::Abs(Prev - H) > FMath::Abs(Worst)) { Worst = Prev - H; WorstAt = L - OuterM; WorstP = P; }
+						Prev = H;
+						FOsdsRoadHit Hit;
+						if (k % 10 == 0) bNear |= Roads.FindCarriageway(P, Hit, r, 0.15);
+					}
+					if (FMath::Abs(Worst) * 100.0 <= ThresholdCm) continue;
+					FOsdsEdgeStep E;
+					E.Ribbon = r; E.Side = SideIndex; E.S = St.S; E.BeyondEdgeM = WorstAt; E.PositionM = WorstP;
+					E.StepCm = Worst * 100.0; E.bNearOtherRoad = bNear;
+					Out.Add(E);
+				}
+			}
+		}
+		Out.Sort([](const FOsdsEdgeStep& A, const FOsdsEdgeStep& B) { return FMath::Abs(A.StepCm) > FMath::Abs(B.StepCm); });
+		TArray<FOsdsEdgeStep> Unique;
+		for (const FOsdsEdgeStep& E : Out)
+		{
+			bool bNear = false;
+			for (const FOsdsEdgeStep& U : Unique) bNear |= FVector2d::DistSquared(U.PositionM, E.PositionM) < 3.0 * 3.0;
+			if (!bNear) Unique.Add(E);
+		}
+		return Unique;
+	}
+
+	FString DescribeEdgeSteps(const FOsdsTileBuild& Build, const TArray<FOsdsEdgeStep>& Steps, int32 Max)
+	{
+		FString Text = FString::Printf(TEXT("Edge steps %s: %d over the threshold"), *OsdsTileName(Build.Tile), Steps.Num());
+		for (int32 i = 0; i < FMath::Min(Max, Steps.Num()); ++i)
+		{
+			const FOsdsEdgeStep& E = Steps[i];
+			const FOsdsRibbon& R = Build.Roads.Ribbons[E.Ribbon];
+			Text += FString::Printf(TEXT("\n  %+.1f cm on %s %s (ribbon %d) %s side at s %.1f m, %.2f m past the edge, (%.1f, %.1f) m%s"),
+				E.StepCm, *R.Class, R.Name.IsEmpty() ? TEXT("(unnamed)") : *R.Name, E.Ribbon, E.Side == 0 ? TEXT("left") : TEXT("right"),
+				E.S, E.BeyondEdgeM, E.PositionM.X, E.PositionM.Y, E.bNearOtherRoad ? TEXT(", near another road") : TEXT(""));
+		}
+		return Text;
+	}
+
 	FString Describe(const FOsdsTileBuild& Build, const TArray<FOsdsRoadStep>& Steps, int32 Max)
 	{
 		FString Text = FString::Printf(TEXT("Road steps %s: %d over the threshold"), *OsdsTileName(Build.Tile), Steps.Num());

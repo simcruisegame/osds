@@ -545,7 +545,7 @@ bool FOsdsTransitionsTest::RunTest(const FString& Parameters)
 	struct FCase { const TCHAR* Class; const TCHAR* Surface; EOsdsTransition Expect; };
 	for (const FCase& Case : { FCase{ TEXT("secondary"), TEXT("paved"), EOsdsTransition::RuralShoulderDitch }, FCase{ TEXT("motorway"), TEXT("paved"), EOsdsTransition::HighwayShoulder },
 		FCase{ TEXT("tertiary"), TEXT("unpaved"), EOsdsTransition::GravelRoad },
-		FCase{ TEXT("minor"), TEXT("unpaved"), EOsdsTransition::GravelRoad } })
+		FCase{ TEXT("minor"), TEXT("unpaved"), EOsdsTransition::GravelRoad }, FCase{ TEXT("raceway"), TEXT("paved"), EOsdsTransition::TrackRunoff } })
 	{
 		FOsdsTileData Data;
 		Data.Id = FIntPoint(100, 100);

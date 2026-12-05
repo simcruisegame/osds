@@ -29,6 +29,10 @@
   "road-engineering": {
    "title": "docs/research/road-engineering.md sections 1.2, 3.2-3.12, 7.8 and templates T1, T9 (generator defaults derived from the manuals above)",
    "url": ""
+  },
+  "fia-appendix-o": {
+   "title": "FIA International Sporting Code, Appendix O (circuit licensing): run-off area between the racing surface and the first line of protection",
+   "url": "https://www.fia.com/sites/default/files/appendix_o_2025_published_15.01.2025.pdf"
   }
  },
  "transitions": {
@@ -701,6 +705,93 @@
       "reach_m": {
        "value": 0.5,
        "source": "(estimate)"
+      }
+     }
+    ]
+   }
+  },
+  "track_runoff": {
+   "name": "Race track run-off",
+   "applies_to": "EOsdsRoadEdge::Rural on raceway ribbons (OsdsTracks::IsRacewayClass)",
+   "about": "A circuit has no ditch at the track edge: the run-off area (grass, gravel or asphalt) lies nearly level with the racing surface out to the barriers, falling gently to drain, then meets the natural ground. Where the track stands above the ground the run-off is a long gentle fill.",
+   "road_material": "surface:asphalt_aged",
+   "ground_materials": [
+    "surface:soil_bare",
+    "surface:grass_prairie",
+    "surface:turf_cool_season"
+   ],
+   "ground": {
+    "edge_width_m": {
+     "value": 1.2,
+     "source": "[fia-appendix-o] run-off starts at the racing surface edge; paved shoulder width (estimate)"
+    },
+    "edge_drop_m": {
+     "value": 0.02,
+     "source": "(estimate) run-off meets the track edge flush"
+    },
+    "kerb_reveal_m": {
+     "value": 0.0,
+     "source": "none: kerbs are track detail, not ground"
+    },
+    "foreslope_run": {
+     "value": 12.0,
+     "source": "(estimate) a gentle fall (about 8 %) away from the track to drain"
+    },
+    "ditch_depth_m": {
+     "value": 0.05,
+     "source": "(estimate) no ditch: the run-off only falls a few cm"
+    },
+    "ditch_bottom_m": {
+     "value": 12.0,
+     "source": "[fia-appendix-o] run-off area out to the first line of protection; width (estimate)"
+    },
+    "backslope_run": {
+     "value": 4.0,
+     "source": "(estimate) the ground beyond the run-off rises 1:4 to the natural hill"
+    },
+    "fill_slope_run": {
+     "value": 6.0,
+     "source": "(estimate) a 1:6 recoverable fill where the track stands over the ground"
+    },
+    "reach_m": {
+     "value": 20.0,
+     "source": "(estimate) run-off and its grading, within the 22 m the ground search reaches"
+    }
+   },
+   "blend": {
+    "width_m": {
+     "value": 2.0,
+     "source": "(estimate)"
+    },
+    "raggedness_m": {
+     "value": 0.4,
+     "source": "(estimate)"
+    },
+    "fade_m": {
+     "value": 1.5,
+     "source": "(estimate)"
+    },
+    "spill": [
+     {
+      "material": "surface:soil_bare",
+      "weight": {
+       "value": 0.35,
+       "source": "(estimate)"
+      },
+      "reach_m": {
+       "value": 1.0,
+       "source": "(estimate) worn verge where cars drop wheels"
+      }
+     },
+     {
+      "material": "surface:grass_prairie",
+      "weight": {
+       "value": 0.65,
+       "source": "(estimate)"
+      },
+      "reach_m": {
+       "value": 6.0,
+       "source": "(estimate) grass run-off"
       }
      }
     ]
