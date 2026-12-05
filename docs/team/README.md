@@ -52,6 +52,8 @@ The team charter and the map of teams, leads, owner threads and current work are
 | `racing-ai-engineer` | AI opponents, racing line, difficulty levels, the ghost car. |
 | `race-engineer` | Tyre and brake temperature and pressure, wear, setup, telemetry, per-car mechanics. |
 | `licence-auditor` | Licence check for every asset, model, data set and tool; CREDITS.md. |
+| `sim-racer` | What league sim racers expect: force feedback, tyre model, telemetry, setups, wheel and pedal support, replays, leagues, fair AI, mods. |
+| `drift-tuner` | What car enthusiasts expect: customisation, tuning screens, dyno, drift scoring, sound, photo mode, real cars. |
 
 ## How to call the team
 
@@ -78,7 +80,7 @@ Each expert returns ranked findings in one format:
 
 ## Team review (all members)
 
-To get a full team review, call every expert the question touches (up to all 27) in one message with the same
+To get a full team review, call every expert the question touches (up to all 29) in one message with the same
 question, then write one joint ranked list. The first review is in
 `docs/team/review-2026-11-12/` and the joint list is
 `docs/team/review-2026-11-12/joint-findings.md`.
