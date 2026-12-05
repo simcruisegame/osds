@@ -20,7 +20,7 @@ The short version of each release, newest first. Every release has full notes in
 
 **Softer wind and road:** the wind is a soft rush, not a hiss. Its treble falls 12 dB per octave (6 before), both ears share half of it and its gusts, and it grows with the cube of the speed, as real wind noise does: faint in town, the same as before at 145 km/h. In the cabin the tyre hiss is 9 dB quieter and lower (600 Hz + 6 Hz per m/s), and the road's low roar near 100 Hz leads, as in a real car.
 
-**Cleaner engines in the cabin:** the intake no longer makes a wall of noise over the engine (the 1-2 kHz noise is 14 dB lower), the Corvette keeps its V8 burble inside, and the 911 and the Mini no longer buzz (a turbo buffer bug).
+**Cleaner engines in the cabin:** the intake no longer makes a wall of noise over the engine (the 1-2 kHz noise is 11 dB lower), the Corvette keeps its V8 burble inside, and the 911 and the Mini no longer buzz (a turbo buffer bug).
 
 **Road sound:** the tyres' air cavity hums (about 230 Hz in the cabin), the road roars low through the body, and on a concrete road you hear each joint, front axle then rear.
 
