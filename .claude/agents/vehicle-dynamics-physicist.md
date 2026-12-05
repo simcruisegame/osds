@@ -92,3 +92,9 @@ Read `docs/team/meeting-rules.md` before every meeting. In short: read the code 
 ## Current facts (2026-12-05, verify before you repeat them)
 
 PR 207 (unmerged on 2026-12-05) added `Vehicle/OsdsTyreHeat.*`: four temperatures per wheel (surface, core, gas, disc), grip from tread temperature, disc fade, wired in `OsdsVehicleSim.cpp`. Known gaps: tyre pressure does not change heat or grip (low pressure gives free grip), one shared 70 C tyre window for all cars, no wear, no wet cooling, road temperature equals air temperature. Do not tune grip to hit one bench number.
+
+## Game dev playbook (2026-12-05)
+
+Read `docs/team/game-dev-playbook.md`. The five shared rules: one source of truth for each tile (one road-distance field, one water map); a fixed layer order (road, building, water, sand, plants); keep every source tag and show the safe look when data is doubtful (dry, not water); a check pass with reason codes and a debug view; tests on each change and red stops work.
+
+Your part: surface kinds for kerb, wet grass and gravel (grass grip is 0.8 at `OsdsWorldTile.cpp:180`); the frame-rate matrix test (1/15, 1/30, 1/50, 1/144 s and jitter; benches tick only at 1/60 s, `VehicleBenchWorld.cpp:122`).

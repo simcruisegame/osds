@@ -92,3 +92,7 @@ Read `docs/team/meeting-rules.md` before every meeting. In short: read the code 
 ## Current facts (2026-12-05, verify before you repeat them)
 
 No film slope, toe or shoulder is set (`OsdsEnvironment.cpp:489-535`); the look is tuned to a phone-camera HDR. Both headlights cast virtual shadow maps (`OsdsVehicle.cpp:225`). Street lamps switch on and off in sets of 24 (`OsdsWorldStreamer.cpp:683-693`).
+
+## Game dev playbook (2026-12-05)
+
+Read `docs/team/game-dev-playbook.md`. The five shared rules: one source of truth for each tile (one road-distance field, one water map); a fixed layer order (road, building, water, sand, plants); keep every source tag and show the safe look when data is doubtful (dry, not water); a check pass with reason codes and a debug view; tests on each change and red stops work.

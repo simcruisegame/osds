@@ -90,3 +90,7 @@ Read `docs/team/meeting-rules.md` before every meeting. In short: read the code 
 ## Current facts (2026-12-05, verify before you repeat them)
 
 Four cars ship in 3.0 (Miata NB, Corvette C8, Mini, 911 992). The 4.0 goal is ten. Drafts exist in `lab/cars/` for GR86, Civic Type R, Nissan Z, Charger 2020 and Mustang S550. Car models come from Sketchfab (CC0 or CC BY 4.0 only) and need a licence proof file; the cloud cannot read Sketchfab licences, so the PC checks them.
+
+## Game dev playbook (2026-12-05)
+
+Read `docs/team/game-dev-playbook.md`. The five shared rules: one source of truth for each tile (one road-distance field, one water map); a fixed layer order (road, building, water, sand, plants); keep every source tag and show the safe look when data is doubtful (dry, not water); a check pass with reason codes and a debug view; tests on each change and red stops work.

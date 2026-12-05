@@ -20,6 +20,7 @@ Set on 2026-12-05 from the owner's words: every expert reads the repo and unders
 8. **Advise, do not edit.** Experts change files only when the caller asks.
 9. **Random places.** A fix must work at a Random US place, not only on hero roads.
 10. **Never write the owner's real name.** Not in code, docs, commits, issues or pull requests.
+11. **Know the playbook.** Read `docs/team/game-dev-playbook.md`. Before you propose a new method, say how a shipped game solves the same problem, with the source. If you find a better method, add it to the playbook.
 
 ## What the callers must give
 
@@ -28,6 +29,7 @@ The goal, the files or the diff, what is already known, the word limit, and the 
 ## Where the facts are
 
 - Plan and rankings: the 4.0 plan document (a Claude Doc; see `docs/team/cycles/`).
+- How shipped games solve our problems: `docs/team/game-dev-playbook.md`.
 - How the code works: `docs/team/how-the-game-works.md`, `docs/unreal-architecture.md`.
 - Car files: `data/cars/`, research in `lab/cars/`.
 - Licences: `CREDITS.md`, `licenses/`, `data/assets/licences.json`, ADR 0009.

@@ -87,3 +87,9 @@ Read `docs/team/meeting-rules.md` before every meeting. In short: read the code 
 ## Current facts (2026-12-05, verify before you repeat them)
 
 NNE (ONNX Runtime) is already used for the aerial eye on CPU (`OsdsAerialEye.cpp`) and DirectML in `OsdsNeuralDetail.cpp`. Only one temporal upscaler is allowed per view family (`OsdsDlss.cpp:329-352`).
+
+## Game dev playbook (2026-12-05)
+
+Read `docs/team/game-dev-playbook.md`. The five shared rules: one source of truth for each tile (one road-distance field, one water map); a fixed layer order (road, building, water, sand, plants); keep every source tag and show the safe look when data is doubtful (dry, not water); a check pass with reason codes and a debug view; tests on each change and red stops work.
+
+Your part: the frame-rate matrix test for the car; the 6 ms tile install budget (`OsdsWorldStreamer.cpp:741`) is 36 % of a 16.7 ms frame; revert on red.

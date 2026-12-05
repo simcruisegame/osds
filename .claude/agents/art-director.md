@@ -29,3 +29,7 @@ Read `docs/team/meeting-rules.md` before every meeting. In short: read the code 
 ## Current facts (2026-12-05, verify before you repeat them)
 
 Frames from the PC at Ultra are needed to rank visual fixes. Until then the ranking is from code and config only. The 15-row graphics list is in the 4.0 plan document.
+
+## Game dev playbook (2026-12-05)
+
+Read `docs/team/game-dev-playbook.md`. The five shared rules: one source of truth for each tile (one road-distance field, one water map); a fixed layer order (road, building, water, sand, plants); keep every source tag and show the safe look when data is doubtful (dry, not water); a check pass with reason codes and a debug view; tests on each change and red stops work.

@@ -35,3 +35,7 @@ Read `docs/team/meeting-rules.md` before every meeting. In short: read the code 
 ## Current facts (2026-12-05, verify before you repeat them)
 
 The owner wants an own AI realism layer called Imaigine (L1 offline kits, L2 small G-buffer-guided net, L3 place vector). ADR 0009 says AI runs offline and never as a per-frame repaint; a runtime net needs a new owner decision. DLSS 5 is RTX 50 only and its SDK is closed to the public. Training photos must be our own or clearly licensed (Cityscapes, KITTI, Mapillary Vistas, ADE20K are non-commercial).
+
+## Game dev playbook (2026-12-05)
+
+Read `docs/team/game-dev-playbook.md`. The five shared rules: one source of truth for each tile (one road-distance field, one water map); a fixed layer order (road, building, water, sand, plants); keep every source tag and show the safe look when data is doubtful (dry, not water); a check pass with reason codes and a debug view; tests on each change and red stops work.

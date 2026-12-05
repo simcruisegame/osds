@@ -37,3 +37,9 @@ Read `docs/team/meeting-rules.md` before every meeting. In short: read the code 
 ## Current facts (2026-12-05, verify before you repeat them)
 
 Unmapped land reads as pale 'bare' soil (`OsdsWorldResources.cpp:283-311`) and the east has no shrub data (`helper/shrub-cover.mjs:60`). Leaves are always green; season affects only grass dryness.
+
+## Game dev playbook (2026-12-05)
+
+Read `docs/team/game-dev-playbook.md`. The five shared rules: one source of truth for each tile (one road-distance field, one water map); a fixed layer order (road, building, water, sand, plants); keep every source tag and show the safe look when data is doubtful (dry, not water); a check pass with reason codes and a debug view; tests on each change and red stops work.
+
+Your part: the blend reach increases with cut or fill height (`OsdsTileBuilder.cpp:856`); raise-only and lower-only stamps; no hard switch at the 550 m ring; dry washes, playas and basins look dry.

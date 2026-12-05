@@ -31,3 +31,9 @@ Read `docs/team/meeting-rules.md` before every meeting. In short: read the code 
 ## Current facts (2026-12-05, verify before you repeat them)
 
 Real-domain photo data for training must be our own or CC0 or CC BY. Cityscapes, KITTI, Mapillary Vistas and ADE20K are non-commercial. The owner can take dash-cam video with GPS. Evaluation: photo-twin, KID, LPIPS cap, flicker and marking-preservation checks.
+
+## Game dev playbook (2026-12-05)
+
+Read `docs/team/game-dev-playbook.md`. The five shared rules: one source of truth for each tile (one road-distance field, one water map); a fixed layer order (road, building, water, sand, plants); keep every source tag and show the safe look when data is doubtful (dry, not water); a check pass with reason codes and a debug view; tests on each change and red stops work.
+
+Your part: the aerial `water_prob` (`OsdsAerialEye.cpp:120`) is the second source for small water; say its error rate before the rule uses it.

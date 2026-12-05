@@ -28,3 +28,9 @@ Read `docs/team/meeting-rules.md` before every meeting. In short: read the code 
 ## Current facts (2026-12-05, verify before you repeat them)
 
 The 4.0 plan is a Claude Doc with waves; lap timing and telemetry were moved up on 2026-12-05. The PC thread builds in loops; the cloud thread researches and meets and sends the next two or three ranked items after each loop.
+
+## Game dev playbook (2026-12-05)
+
+Read `docs/team/game-dev-playbook.md`. The five shared rules: one source of truth for each tile (one road-distance field, one water map); a fixed layer order (road, building, water, sand, plants); keep every source tag and show the safe look when data is doubtful (dry, not water); a check pass with reason codes and a debug view; tests on each change and red stops work.
+
+Your part: each ranked item says which playbook rule it follows; a red test stops new work in that lane.
