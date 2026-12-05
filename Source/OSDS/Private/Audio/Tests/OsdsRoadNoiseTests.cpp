@@ -86,7 +86,9 @@ bool FOsdsRoadNoiseTest::RunTest(const FString& Parameters)
 		TestTrue(FString::Printf(TEXT("%s: headroom (peak %.3f under .95)"), *Name, S.Peak), S.Peak < .95);
 	};
 
-	// Tyre hiss on asphalt rises with speed; at 30 m/s it sits near -16 dBFS before its bus.
+	// The road on asphalt rises with speed; in the cabin at 30 m/s it sits near -26 dBFS before its bus
+	// (the 2.x level was -16: a 1-2 kHz tyre hiss at full level inside; now the hiss is 9 dB down and
+	// the low roar leads, as in a real cabin).
 	{
 		FRoad Noise;
 		double Last = -1.0;
@@ -98,7 +100,7 @@ bool FOsdsRoadNoiseTest::RunTest(const FString& Parameters)
 			Last = S.Rms;
 			if (Speed == 30.0)
 			{
-				TestTrue(FString::Printf(TEXT("asphalt at 30 m/s near -16 dBFS (%.1f)"), Db(S.Rms)), Db(S.Rms) > -19.0 && Db(S.Rms) < -13.0);
+				TestTrue(FString::Printf(TEXT("asphalt at 30 m/s in the cabin near -26 dBFS (%.1f)"), Db(S.Rms)), Db(S.Rms) > -29.0 && Db(S.Rms) < -23.0);
 			}
 		}
 		Report(TEXT("road gravel 20 m/s"), Measure([&](float* B, int32 N) { Noise.RenderRoad(B, N, Road(20.0, .76, .2)); }));

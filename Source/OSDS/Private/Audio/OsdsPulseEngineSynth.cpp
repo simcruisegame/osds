@@ -445,8 +445,8 @@ void FOsdsPulseEngineSynth::Render(float* Out, int Frames, const FInputs& In)
 
 		// The intake: suction pulses with a little roar, the runner, the plenum, the airbox.
 		const double Throttle = std::max(Pedal, 0.8 * Load);
-		// A little turbulence on the pulses (more becomes a wall of noise over the engine's orders).
-		IntakeIn += 0.075 * IntakeIn * Noise();
+		// Turbulence on the pulses: some keeps each cycle its own; 0.25 made a wall of noise over the orders in the cabin.
+		IntakeIn += 0.18 * IntakeIn * Noise();
 		const double R = Runner.Run(IntakeIn, RunnerTrip);
 		const double Box = Airbox.Run(0.35 * R + 1.6 * Plenum.Run(R));
 		double IntakeOut = (Box - IntakePrev) * IntakeScale;
