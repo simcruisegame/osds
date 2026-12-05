@@ -289,7 +289,24 @@ foreach ($Road in $Roads) {
         $Sheet = Join-Path $RunDir "$Name-sheet.png"
         $FrameCount = @(Get-ChildItem $Frames -Filter '*.jpg' -ErrorAction SilentlyContinue).Count
         if ($FrameCount -gt 0) {
-            & $Ffmpeg -hide_banner -loglevel error -y -framerate 10 -i (Join-Path $Frames '%05d.jpg') -c:v libx264 -pix_fmt yuv420p -crf 23 $Video
+            # The game's sound (audio.wav, recorded by the game for the drive): in the video, with
+            # the frames stretched to its length, plus a spectrogram and its loudness for the review.
+            $Wav = Join-Path $Out 'audio.wav'
+            $Probe = Join-Path (Split-Path $Ffmpeg) 'ffprobe.exe'
+            if ((Test-Path $Wav) -and (Test-Path $Probe)) {
+                $Dur = 0.0
+                [void][double]::TryParse((& $Probe -v error -show_entries format=duration -of csv=p=0 $Wav | Select-Object -First 1), [ref]$Dur)
+                $Fps = if ($Dur -gt 1) { [Math]::Round($FrameCount / $Dur, 3) } else { 10 }
+                & $Ffmpeg -hide_banner -loglevel error -y -framerate $Fps -i (Join-Path $Frames '%05d.jpg') -i $Wav -c:v libx264 -pix_fmt yuv420p -crf 23 -c:a aac -b:a 192k -shortest $Video
+                & $Ffmpeg -hide_banner -loglevel error -y -i $Wav -lavfi 'showspectrumpic=s=1600x600:legend=1:fscale=log' (Join-Path $RunDir "$Name-sound.png")
+                $Eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue' # ffmpeg reports on stderr
+                $Loud = & $Ffmpeg -hide_banner -nostats -i $Wav -af 'volumedetect' -f null - 2>&1 | Select-String 'mean_volume|max_volume'
+                $ErrorActionPreference = $Eap
+                ($Loud | ForEach-Object { $_.Line -replace '^.*\] ', '' }) -join "`n" | Set-Content -Encoding utf8 (Join-Path $RunDir "$Name-sound.txt")
+            }
+            else {
+                & $Ffmpeg -hide_banner -loglevel error -y -framerate 10 -i (Join-Path $Frames '%05d.jpg') -c:v libx264 -pix_fmt yuv420p -crf 23 $Video
+            }
             $Every = [Math]::Max(1, [Math]::Floor($FrameCount / 12))
             & $Ffmpeg -hide_banner -loglevel error -y -i (Join-Path $Frames '%05d.jpg') -vf "select='not(mod(n\,$Every))',scale=426:-1,tile=4x3" -frames:v 1 -fps_mode vfr $Sheet
             if (-not $KeepFrames -and (Test-Path $Video)) { Remove-Item -Recurse -Force $Frames }

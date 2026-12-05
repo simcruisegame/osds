@@ -354,6 +354,8 @@ private:
 	/** The next pose log time (index into the pose times). */
 	int32 PoseLogNext = 0;
 	FDelegateHandle FrameHandle;
+	/** The drive's sound is being recorded (StartRecordingOutput), saved as audio.wav at the end. */
+	bool bAudioRecording = false;
 	TSharedPtr<FOsdsPreflightReadback, ESPMode::ThreadSafe> AsyncCapture;
 	int32 FrameIndex = 0;
 	TArray<FVector2D> PendingSky;
