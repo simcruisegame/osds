@@ -552,7 +552,14 @@ float macro = dot(Texture2DSample(Asphalt, AsphaltSampler, m / sc.QP(23.0) + 0.4
 float macro2 = dot(Texture2DSample(Asphalt, AsphaltSampler, m / sc.QP(61.0) + 0.77).rgb, W) / meanL;
 float v = lerp(1.0, macro, 0.30) * lerp(1.0, macro2, 0.25);
 float fine = lerp(1.0, a, 0.45);
-float3 col = Tint.rgb * fine * v;
+// Pavement age by stretch (graphics review 2026-12-05): fresh asphalt is near black, albedo 0.04-0.07, and greys
+// to 0.10-0.14 as the binder oxidises and the aggregate shows (Pomerantz et al., LBNL cool pavements; estimate for
+// the split). A field a few hundred metres across picks each stretch's age, weighted toward aged roads.
+// Read at a coarse mip so a stretch keeps one age for a hundred metres or more (full detail drew 10-20 m blotches,
+// 2026-12-05 Big Sur A/B).
+float macro3 = dot(Texture2DSampleLevel(Asphalt, AsphaltSampler, m / sc.QP(1597.0) + 0.13, 6.0).rgb, W) / meanL;
+float paveAge = smoothstep(0.9, 1.06, macro3);
+float3 col = Tint.rgb * (lerp(0.055, 0.125, paveAge) / 0.085) * fine * v;
 float3 gravel = float3(0.26, 0.23, 0.19) * lerp(1.0, a, 1.0);
 // Broken edges (#129; UV0 = metres out from the ribbon's edge and the paved width beyond it, UV1 =
 // amplitude and gravel shoulder). The pavement ends on a ragged line about the true edge: slow wander
@@ -637,7 +644,8 @@ if (amp > 0.001 && UV0.x > -1.6)
 col = lerp(col, gravel, grav);
 col *= lerp(1.0, 0.7, ravel);
 col = lerp(col, float3(0.20, 0.16, 0.11) * lerp(1.0, a, 0.8), saturate(0.55 * dust + 0.8 * soil));
-Roughness = saturate(0.80 + 0.10 * (1.0 - a) + 0.05 * grav + 0.12 * max(dust, soil));
+// Dry asphalt about 0.7-0.78 (graphics review: 0.8-0.9 read as chalk at grazing angles; 0.66 read wet; estimate).
+Roughness = saturate(0.7 + 0.08 * (1.0 - a) + 0.1 * grav + 0.18 * max(dust, soil));
 // A race track (OsdsTileBuilder: alpha 0.5 racing asphalt, 0.25 concrete, 1 a road; B the rubbered-in groove). Racing
 // asphalt is a dense, even mix of hard aggregate, resurfaced every few years: darker, coarser in the
 // close-up grain, without the patched cracks of a public road. Concrete tracks (Bristol, Dover) are
@@ -645,10 +653,11 @@ Roughness = saturate(0.80 + 0.10 * (1.0 - a) + 0.05 * grav + 0.12 * max(dust, so
 float track = VA < 0.75 ? 1.0 : 0.0;
 float concreteTrack = VA < 0.375 ? 1.0 : 0.0;
 col = lerp(col, Tint.rgb * lerp(1.0, a, 0.6) * lerp(1.0, macro, 0.12) * 0.86, track * (1.0 - concreteTrack));
-col = lerp(col, float3(0.40, 0.39, 0.36) * lerp(1.0, a, 0.25) * lerp(1.0, macro, 0.18), concreteTrack);
+col = lerp(col, float3(0.29, 0.285, 0.265) * lerp(1.0, a, 0.25) * lerp(1.0, macro, 0.18), concreteTrack); // aged concrete 0.26-0.30 (estimate)
 col *= lerp(1.0, lerp(0.62, 0.45, concreteTrack), VC.b * track);
-Roughness = lerp(Roughness, lerp(0.86, 0.9, concreteTrack), track);
+Roughness = lerp(Roughness, lerp(0.74, 0.8, concreteTrack), track);
 Roughness = lerp(Roughness, 0.66, VC.b * track);
+)HLSL") TEXT(R"HLSL(
 // Sealed cracks ("tar snakes"): on the older stretches of a paved road, thin meandering lines of
 // black crack sealant, a few metres apart. Drawn as the 0.5 contour of a two-octave value noise,
 // 2.4 cm wide, filtered by the pixel's footprint (coverage, not aliasing) and faded out where a
@@ -659,10 +668,15 @@ Roughness = lerp(Roughness, 0.66, VC.b * track);
 	float2 tq = m / 3.7;
 	float fld = 0.72 * SC_VN(tq, float2(0.0, 0.0)) + 0.28 * SC_VN(tq * 2.6 + float2(3.1, 7.7), float2(11.0, 5.0));
 	float age = saturate((macro2 - 0.97) * 5.0) * (1.0 - grav) * (VA < 0.75 ? 0.0 : 1.0);
-	float px = max(length(fwidth(m)), 1e-4);
-	float hwpx = 0.012 / px;
+	// The footprint that matters is the one across the crack: a crack running down the road stays a few
+	// centimetres across a pixel long after the pixel is a metre long (it vanished at 12 m with the isotropic
+	// size). The field's gradient in metres comes from its screen gradient and the pixel's metres (mx, my, det).
+	float2 fs = float2(ddx(fld), ddy(fld));
+	float2 gm = float2(fs.x * my.y - fs.y * mx.y, fs.y * mx.x - fs.x * my.x) * (abs(det) > 1e-12 ? 1.0 / det : 0.0);
+	float across = max(fwidth(fld) / max(length(gm), 1e-4), 1e-4); // metres per pixel across the crack
+	float hwpx = 0.012 / across;
 	float dpx = abs(fld - 0.5) / max(fwidth(fld), 1e-6);
-	float tar = saturate(hwpx + 0.5 - dpx) * saturate(2.0 * hwpx) * (1.0 - smoothstep(0.03, 0.12, px)) * age;
+	float tar = saturate(hwpx + 0.5 - dpx) * saturate(2.0 * hwpx) * (1.0 - smoothstep(0.06, 0.24, across)) * age;
 	col = lerp(col, Tint.rgb * 0.38, tar);
 	Roughness = lerp(Roughness, 0.55, tar);
 	#undef SC_VN
@@ -736,7 +750,7 @@ float damp = saturate(Wet * 2.0);
 float low = macro * lerp(1.0, macro2, 0.5);
 float puddle = saturate((Wet - 0.4) * 2.5) * smoothstep(0.93, 0.82, low);
 col *= lerp(1.0, 0.6, damp) * lerp(1.0, 0.85, puddle);
-Roughness = lerp(lerp(Roughness, 0.35, damp), 0.04, puddle);
+Roughness = lerp(lerp(Roughness, 0.15, damp), 0.04, puddle); // a damp road's film: roughness about 0.15 (graphics review; estimate)
 Nrm = normalize(lerp(VN + g, VN, puddle));
 // Standing water reflects as water (F0 0.02, Specular 0.25), not as plastic (0.04, the default 0.5).
 Spec = lerp(0.5, 0.25, puddle);
@@ -822,7 +836,13 @@ if (EdgeBreak > 0.5)
 	}
 }
 float3 g = float3(-(ax - a), -(ay - a), 0.0) * Bump * (1.0 - vertical);
-Nrm = normalize(VN + g);
+// Rain: concrete is lighter and more porous than asphalt, so it darkens less in ratio but visibly (to about
+// 0.7 of its dry albedo; Lekner and Dorf 1988 for the form, estimate for concrete) and a damp film is glossy
+// (roughness about 0.15 on the flat; walls stay drier).
+float damp = saturate(Wet * 2.0) * (1.0 - 0.7 * vertical);
+col *= lerp(1.0, 0.7, damp);
+Roughness = lerp(Roughness, 0.15, damp);
+Nrm = normalize(VN + g * (1.0 - 0.6 * damp));
 return max(col, 0.0);
 )HLSL");
 
@@ -835,8 +855,12 @@ float a = dot(Texture2DSample(Grain, GrainSampler, m / sc.QP(2.6)).rgb, W) / mea
 float worn = dot(Texture2DSample(Grain, GrainSampler, m / sc.QP(9.0) + 0.61).rgb, W) / meanL;
 float keep = saturate(0.55 + 0.45 * a) * saturate(0.8 + 0.2 * worn);
 Roughness = 0.6 + 0.2 * (1.0 - keep);
+// Rain: road paint is less porous than the asphalt round it and darkens only a little (to about 0.85), but the
+// water film over it is glossy (estimates).
+float damp = saturate(Wet * 2.0);
+Roughness = lerp(Roughness, 0.15, damp);
 Nrm = normalize(VN);
-return VC.rgb * keep;
+return VC.rgb * keep * lerp(1.0, 0.85, damp);
 )HLSL");
 
 		const TCHAR* WaterCode = TEXT(R"HLSL(
@@ -1615,11 +1639,13 @@ return col;
 			AddInput(Custom, TEXT("GrainMean"), VectorParam(Material, TEXT("GrainMean"), FLinearColor(0.2f, 0.2f, 0.2f)));
 			AddInput(Custom, TEXT("Tint"), VectorParam(Material, TEXT("Tint"), FLinearColor(0.34f, 0.33f, 0.31f)));
 			AddInput(Custom, TEXT("Bump"), ScalarParam(Material, TEXT("Bump"), 0.15f));
+			AddInput(Custom, TEXT("Wet"), ScalarParam(Material, TEXT("Wet"), 0.f));
 			break;
 		case EOsdsTileLayer::Paint:
 			Custom->Code = FString(SeamCode) + PaintCode;
 			AddInput(Custom, TEXT("Grain"), TextureParam(Material, TEXT("Grain"), DefaultTexture));
 			AddInput(Custom, TEXT("GrainMean"), VectorParam(Material, TEXT("GrainMean"), FLinearColor(0.2f, 0.2f, 0.2f)));
+			AddInput(Custom, TEXT("Wet"), ScalarParam(Material, TEXT("Wet"), 0.f));
 			break;
 		case EOsdsTileLayer::Building:
 		case EOsdsTileLayer::Props:

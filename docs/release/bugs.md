@@ -25,6 +25,7 @@ Owners: **release** (this gate; fixed on `release/v2.0.0`), **physics** (lane1),
 | # | Bug | Run and evidence | Owner | Status |
 |---|---|---|---|---|
 | L1 | Marietta, Church Street Northwest: the ground covers the right-hand carriageway, the robot drives "on the road" across grass (offroad 0 s) and hits a brick building at 39 mph | `atlanta-suburb` frames 067-071 (225-246 s, 3779-4033 m, 33.97055,-84.55056 to 33.96829,-84.55020): a grass mound over the road with its yellow line showing at its edge; the car stops against the building at 4033 m. Earlier drives ended at 1847 m and never reached it. Not from the loop 5 house details (they sit behind the kerb, on houses only) | world | open |
+| L2 | A parked crossover on Ocean Drive shows its maker's model lettering ("CR-V") on the tailgate, against the no-badges rule | `ocean-drive` start frame, graphics review 2026-12-05 (`C:/aiwork/graphics-review/noon-clear-cockpit/ocean-drive`) | cars | open: remove the lettering from the traffic model's texture |
 
 ## Found by the 2.2 nightly (2026-11-17, main cedfcc1)
 
