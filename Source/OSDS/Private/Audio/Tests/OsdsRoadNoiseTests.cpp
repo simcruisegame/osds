@@ -86,7 +86,9 @@ bool FOsdsRoadNoiseTest::RunTest(const FString& Parameters)
 		TestTrue(FString::Printf(TEXT("%s: headroom (peak %.3f under .95)"), *Name, S.Peak), S.Peak < .95);
 	};
 
-	// Tyre hiss on asphalt rises with speed; at 30 m/s it sits near -16 dBFS before its bus.
+	// The road on asphalt rises with speed; in the cabin at 30 m/s it sits near -26 dBFS before its bus
+	// (the 2.x level was -16: a 1-2 kHz tyre hiss at full level inside; now the hiss is 9 dB down and
+	// the low roar leads, as in a real cabin).
 	{
 		FRoad Noise;
 		double Last = -1.0;
@@ -98,7 +100,7 @@ bool FOsdsRoadNoiseTest::RunTest(const FString& Parameters)
 			Last = S.Rms;
 			if (Speed == 30.0)
 			{
-				TestTrue(FString::Printf(TEXT("asphalt at 30 m/s near -16 dBFS (%.1f)"), Db(S.Rms)), Db(S.Rms) > -19.0 && Db(S.Rms) < -13.0);
+				TestTrue(FString::Printf(TEXT("asphalt at 30 m/s in the cabin near -26 dBFS (%.1f)"), Db(S.Rms)), Db(S.Rms) > -29.0 && Db(S.Rms) < -23.0);
 			}
 		}
 		Report(TEXT("road gravel 20 m/s"), Measure([&](float* B, int32 N) { Noise.RenderRoad(B, N, Road(20.0, .76, .2)); }));
@@ -107,7 +109,7 @@ bool FOsdsRoadNoiseTest::RunTest(const FString& Parameters)
 	}
 
 	// The tyre layer: silent below the scrub onset, at least -22 dBFS just past the plateau,
-	// louder as slip grows; a squeal in the 600-1600 Hz band.
+	// louder as slip grows; a squeal in the 500-1300 Hz band.
 	{
 		FRoad Noise;
 		TArray<double> Levels;
@@ -140,7 +142,7 @@ bool FOsdsRoadNoiseTest::RunTest(const FString& Parameters)
 			if (M > Best) { Best = M; BestHz = Hz; }
 		}
 		AddInfo(FString::Printf(TEXT("squeal spectral peak %.0f Hz at s 1.5, 8 m/s sliding"), BestHz));
-		TestTrue(TEXT("squeal peak within 600-1600 Hz"), BestHz >= 600.0 && BestHz <= 1600.0);
+		TestTrue(TEXT("squeal peak within 500-1300 Hz"), BestHz >= 500.0 && BestHz <= 1300.0);
 	}
 
 	// No tyre sound on gravel; with no tyre slipping, the road is sample for sample the same.
@@ -180,6 +182,28 @@ bool FOsdsRoadNoiseTest::RunTest(const FString& Parameters)
 		}
 	}
 
+	// Wind is a soft rush, not a hiss: at 108 km/h its 2.5-4 kHz band is 20 dB or more below its
+	// 100-400 Hz band (the 2.x wind was about 17 dB: harsh on the ears). Cabin wind noise does
+	// reach about 2.5 kHz (Acta Acustica 5, 2021), so not darker than that.
+	{
+		FRoad Noise;
+		TArray<float> Stereo, Left;
+		Stereo.SetNumZeroed(22050 * 2);
+		Noise.RenderWind(Stereo.GetData(), 11025, 30.0);  // settle
+		Noise.RenderWind(Stereo.GetData(), 22050, 30.0);
+		for (int32 I = 0; I < 22050; ++I) Left.Add(Stereo[2 * I]);
+		auto Band = [&Left](double From, double To, double Step)
+		{
+			double Sum = 0.0;
+			int32 N = 0;
+			for (double Hz = From; Hz <= To; Hz += Step, ++N) Sum += FMath::Square(Magnitude(Left, Hz));
+			return Sum / FMath::Max(N, 1);
+		};
+		const double TrebleDb = 10.0 * FMath::LogX(10.0, Band(2500.0, 4000.0, 75.0) / FMath::Max(Band(100.0, 400.0, 15.0), 1e-20));
+		AddInfo(FString::Printf(TEXT("wind at 30 m/s: 2.5-4 kHz is %.0f dB below 100-400 Hz"), -TrebleDb));
+		TestTrue(TEXT("wind treble 20 dB or more below its body"), TrebleDb < -20.0);
+	}
+
 	// The mix: the cabin takes the treble off, outside keeps it; road and wind together stay
 	// within the Godot level plan (road .358 + wind .027 at their peaks).
 	{
@@ -201,6 +225,39 @@ bool FOsdsRoadNoiseTest::RunTest(const FString& Parameters)
 		float Peak = 0.f;
 		for (const float V : B) Peak = FMath::Max(Peak, FMath::Abs(V));
 		TestTrue(FString::Printf(TEXT("the mixed road and wind stay under .40 (%.3f)"), Peak), Peak < .40f);
+	}
+	// The structure-borne layers: the tyre cavity's hum in the cabin, and the joints of a concrete road.
+	{
+		auto Left = [](FRoad::FInputs In, int32 Frames)
+		{
+			FRoad Synth;
+			TArray<float> Buf, L;
+			Buf.SetNumZeroed(Frames * 2);
+			for (int32 At = 0; At < Frames; At += 368) Synth.Render(Buf.GetData() + At * 2, FMath::Min(368, Frames - At), In);
+			for (int32 I = Frames / 4; I < Frames; ++I) L.Add(Buf[I * 2]);
+			return L;
+		};
+		FRoad::FInputs In = Road(25.0, 1.0, 0.0);
+		In.bCabin = true;
+		In.TyreRadiusM = 0.3;
+		const double Hz = FRoad::CavityHz(0.3);
+		const TArray<float> X = Left(In, 44100);
+		double Side = 0.0;
+		for (const double D : { -70.0, -50.0, 50.0, 70.0 }) Side += 0.25 * Magnitude(X, Hz + D);
+		double Peak = 0.0;
+		for (double F = Hz - 8.0; F <= Hz + 8.0; F += 2.0) Peak = FMath::Max(Peak, Magnitude(X, F));
+		AddInfo(FString::Printf(TEXT("cabin at 25 m/s: the tyre cavity at %.0f Hz %.1f dB over its sides"), Hz, Db(Peak / FMath::Max(Side, 1e-12))));
+		TestTrue(TEXT("the tyre cavity's hum stands 6 dB over its sides in the cabin"), Peak > 2.0 * Side);
+
+		FRoad::FInputs Concrete = Road(20.0, 1.0, 0.0);
+		Concrete.bCabin = true;
+		Concrete.ConcreteShare = 1.0;
+		Concrete.WheelbaseM = 2.3;
+		FRoad::FInputs Asphalt = Concrete;
+		Asphalt.ConcreteShare = 0.0;
+		const TArray<float> C = Left(Concrete, 88200), A = Left(Asphalt, 88200);
+		AddInfo(FString::Printf(TEXT("concrete / asphalt at 70 Hz (the joints' knock): %.1f dB"), Db(Magnitude(C, 70.0) / FMath::Max(Magnitude(A, 70.0), 1e-12))));
+		TestTrue(TEXT("concrete joints knock (6 dB more at 70 Hz than asphalt)"), Magnitude(C, 70.0) > 2.0 * Magnitude(A, 70.0));
 	}
 	return true;
 }
