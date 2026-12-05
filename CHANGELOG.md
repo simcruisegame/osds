@@ -2,6 +2,26 @@
 
 The short version of each release, newest first. Every release has full notes in [docs/release/notes/](docs/release/notes/). OSDS was called SimCruise up to 2.0.3 and Sunday Driver up to 1.0.8 ([history](docs/history.md)).
 
+## Unreleased
+
+- The 2001 Miata is now a turbo build: about 300 hp at 20 psi (estimates for a typical NB 1.8 turbo street build), boost that builds from 2500 rpm with a short lag and vents when you lift, 225/45R15 tyres on 15x9 wheels, a rear wing with real downforce, and a boost gauge under the rev bar (psi on boost, inHg of vacuum off it). Skidpad 0.99 g; 0-60 mph is traction-limited at about 6 s on the bench.
+- Roads meet the ground: the edge of a road with no kerb, and of a race track, now slopes down onto the ground instead of standing on a hidden wall that showed as a 10-70 cm step beside the road. A race track has level run-off beside it, not a roadside ditch. A new check counts such steps (34909 on the Miami test tiles before, 497 after, almost all where two roads meet).
+- Race-track kerbs are raised now: a 35 mm ramp up to the track edge that the wheels ride over (estimate; FIA kerbs stand at most 50 mm). Grass and dirt off the road grip less (about 0.65 of dry asphalt, a third less when wet; estimates from skid tests on grass and Wong's earth-road figure), so running wide at a track costs time.
+- Water that is dry most of the year (seasonal ponds, basins) is no longer drawn as water, and ponds and lakes are a dark olive, not bright teal.
+- Turn helpers at the race tracks (Settings, Track helpers; off by default): a card for the next corner with an arrow, the speed to carry and the distance to the brake point, and a racing line on the road that turns amber where you should ease off and red where you must brake. The line now shows on the road (its strip faced down before, so the game did not draw it) and stays in place when the world re-centres on a long lap. The line and its speeds are worked out for the car you drive (its grip, power, drag and brakes) on the track's real course from OpenStreetMap.
+- Races at the tracks (Drive, Race): up to 11 cars the same as yours, on the same physics, driven by Rookie to Ace drivers who follow the racing line through the pedals and the wheel, brake for each corner, keep a gap and pass a slower car where there is room. A grid behind the line, five red lights, your place, lap and gaps on the HUD, and the result at the flag. The drivers brake inside the friction circle, brake earlier downhill, and catch a slide.
+
+- A light squeeze of the trigger now pulls the car away, as a light pedal does in a real car (the Miata stayed still at half trigger in 3.0.0). The engine's throttle plate is modelled again, and traction control cuts torque, not air.
+- Lap times at the race tracks: cross the start/finish line and the clock runs (LAP, LAST, BEST at the top right). A lap counts only if it stays on the track, takes no short cut, is not reset and does not go the wrong way; the card says why when one does not.
+- Lap timer, part 2: three sectors per track (purple for your fastest, green faster than your best lap, amber slower), a live delta to your best lap at the same point of the track, and each car's best lap at each track kept between sessions (Saved/OSDS/laps.json). Race tracks has a new Best laps list; choose a lap to start at that track. The clock keeps running with the HUD hidden, and at a shared start line (the Charlotte Roval, the Indianapolis road course) it times the track you chose.
+- A ghost of your best lap: at a track where this car has a best lap, a see-through copy of it drives that lap with you, leaning with the banking (osds.Lap.Ghost 0 hides it).
+- Tyre pressure matters more truly: an under-inflated tyre runs hotter (18 psi in a 26 psi tyre: about 3 K hotter after ten minutes on a track), and its grip gain stops at about 20 % under the placard (+2 % at 18 psi, not +8 %). Rain cools the tread. Each car has its own best tyre temperature (street tyres 70 C, the Porsche's and the Corvette's 80 C), and the HUD colours each tyre by the grip it gives: blue cold, white working, amber and red hot.
+- Sebring: the lap no longer ends at Collier Curve (the road joined an unnamed service road there), and the old runway concrete counts as track.
+- Houses: fascia boards and gutters on the eaves, downspouts, brick chimneys (more in the cold north), a concrete driveway and a curbside mailbox at homes with a front yard, and a darker weathered band up each outside corner.
+- Tyres and brakes heat up and cool down: four temperatures per wheel (tread, carcass, the air inside, the brake disc). Cold tyres grip a few % less and hot ones fade; pressure rises as they warm; a disc past about 450 C fades the brakes. At a track the HUD shows each tyre's temperature and pressure (osds.Hud.Tyres 1 shows it everywhere).
+- The Corvette's tyre pressure is the door placard's 30 psi.
+- Building corners are no longer ruled lines: stucco and concrete corners are rounded (a 19 mm bead, as real ones are formed), brick and siding a few mm; their paint chips and their foot is grimy, inside corners hold dirt, and walls stand on a plinth (a concrete foundation or a darker painted base, 0.2-0.5 m). `-OsdsNoBuildingEdges` shows the walls as before.
+
 ## 3.0.0
 
 **Four cars and 36 real race tracks.**

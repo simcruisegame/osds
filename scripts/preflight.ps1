@@ -56,8 +56,10 @@ param(
     [int]$Seed = -1,
     # How many places 'random' draws from data\test-places.json.
     [int]$RandomCount = 3,
-    # More game arguments for every run, for A/B tests (for example "-DPCVars=osds.Reflex=1").
-    [string]$ExtraArgs = '',
+    # More game arguments for every run, for A/B tests (for example -ExtraArgs -DPCVars=osds.Reflex=1).
+    # It takes every argument the script does not know, so a value that starts with '-' binds
+    # (a single [string] refused one: "Missing an argument for parameter 'ExtraArgs'").
+    [Parameter(ValueFromRemainingArguments = $true)][string[]]$ExtraArgs = @(),
     # The graphics preset of every run (ultra by default; high for the second fps number).
     [ValidateSet('low', 'medium', 'high', 'ultra')][string]$Graphics = 'ultra',
     # The window size: 'WxH' (default 1920x1080, what the High preset's 45 fps target is tuned for) or
@@ -215,7 +217,10 @@ function Invoke-PreflightDrive {
     New-Item -ItemType Directory -Force $Out | Out-Null
     $Log = Join-Path $Out 'game.log'
     $GameArguments += @(('"-OsdsPreflightOut={0}"' -f $Out), ('"-abslog={0}"' -f $Log))
-    if ($ExtraArgs) { $GameArguments += $ExtraArgs }
+    # The game mutes itself while its window is not in front (UnfocusedVolumeMultiplier 0 by default),
+    # and a test window is rarely in front, so audio.wav came out silent. A later -ini in ExtraArgs wins.
+    $GameArguments += '-ini:Engine:[Audio]:UnfocusedVolumeMultiplier=1.0'
+    if ($ExtraArgs) { $GameArguments += @($ExtraArgs) }
     if (-not (Enter-EditorLock -GpuTest -TimeoutMinutes $LockTimeoutMinutes -Why "pre-flight $Name on $Root")) { exit 1 }
     $TimedOut = $false
     $Started = Get-Date
@@ -303,6 +308,15 @@ foreach ($Road in $Roads) {
                 $Loud = & $Ffmpeg -hide_banner -nostats -i $Wav -af 'volumedetect' -f null - 2>&1 | Select-String 'mean_volume|max_volume'
                 $ErrorActionPreference = $Eap
                 ($Loud | ForEach-Object { $_.Line -replace '^.*\] ', '' }) -join "`n" | Set-Content -Encoding utf8 (Join-Path $RunDir "$Name-sound.txt")
+                # A silent recording is a failed drive: the car always makes sound (engine, tyres, wind).
+                # Real drives measure -28 to -31 dBFS mean; a muted game writes -91 dB or -inf.
+                $Max = ($Loud | Where-Object { $_.Line -match 'max_volume' } | Select-Object -First 1)
+                $Mean = ($Loud | Where-Object { $_.Line -match 'mean_volume' } | Select-Object -First 1)
+                $MeanDb = if ($Mean -and $Mean.Line -match 'mean_volume:\s*(-?[\d.]+|-inf)') { $Matches[1] } else { '' }
+                $MaxDb = if ($Max -and $Max.Line -match 'max_volume:\s*(-?[\d.]+|-inf)') { $Matches[1] } else { '' }
+                if ($MaxDb -eq '-inf' -or $MeanDb -eq '-inf' -or ($MeanDb -and [double]$MeanDb -le -70.0)) {
+                    $Reasons += "silent audio (mean $MeanDb dB, max $MaxDb dB)"; $Result = 'FAIL'
+                }
             }
             else {
                 & $Ffmpeg -hide_banner -loglevel error -y -framerate 10 -i (Join-Path $Frames '%05d.jpg') -c:v libx264 -pix_fmt yuv420p -crf 23 $Video

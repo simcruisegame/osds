@@ -94,7 +94,8 @@ namespace
 		FSection S;
 		S.C = St.C; S.T = St.T; S.R = St.R; S.HalfW = St.HalfW; S.HL = St.HL; S.HC = St.HC; S.HR = St.HR; S.S = St.S;
 		S.Sidewalk = Ribbon.Sides[Side].SidewalkM[I];
-		S.bGroundedShoulder = !St.bBridge && !Ribbon.bTrack;
+		// A race track's shoulder grades onto its run-off too: a 0.3 m skirt stood along the infield (2026-12-05).
+		S.bGroundedShoulder = !St.bBridge;
 		S.bUnpaved = Ribbon.bUnpaved;
 		S.Break = Ribbon.Sides[Side].Cut[I] || St.bBridge || Ribbon.bTrack ? 0.f : static_cast<float>(EdgeBreakM(Ribbon.Class));
 		return S;
@@ -1234,11 +1235,14 @@ namespace OsdsTileBuilder
 					Unfold(Lines[p], RunT);
 				}
 				// A gravel shoulder can meet the triangulated terrain on a traversable grade.
-				// Keep the original skirt at decks, tracks and near other carriageways or Seams.
+				// Keep the original skirt at decks and near other carriageways or Seams.
 				constexpr double GroundInsetM = 0.005;
 				constexpr double ReachM = 1.5;
 				TBitArray<> Graded(false, Run.Num());
-				if (Edge == EOsdsRoadEdge::Rural)
+				// A town edge with no kerb grades onto the verge as well: its 0.3-0.7 m skirt stood in view along
+				// Miami's streets (OSDS.World.EdgeSteps.BundledTiles, 2026-12-05).
+				const bool bGradeable = Edge == EOsdsRoadEdge::Rural || Edge == EOsdsRoadEdge::Town;
+				if (bGradeable)
 				{
 										const auto IsInsideTile = [Side](const FVector2d& P) { return P.X > 0.0 && P.Y > 0.0 && P.X < Side && P.Y < Side; };
 					for (int32 Row = 0; Row < Run.Num(); ++Row)
@@ -1279,13 +1283,13 @@ namespace OsdsTileBuilder
 					}
 					// Asphalt: R gravel, G verge blend. Concrete: G gutter grime, B curb.
 					FLinearColor Color(0.f, 0.f, 0.f, 1.f);
-					if (Edge == EOsdsRoadEdge::Rural) Color.R = 1.f;
+					if (Edge == EOsdsRoadEdge::Rural || (Edge == EOsdsRoadEdge::Town && bLast)) Color.R = 1.f;
 					if (Edge == EOsdsRoadEdge::Kerb && Band == 0) Color.G = 1.f;
 					if (Edge == EOsdsRoadEdge::Kerb && Band >= 1 && Band <= 5) Color.B = 1.f;
 					FOsdsMeshData& Mesh = BandLayers[Band] == static_cast<uint8>(EOsdsTileLayer::Concrete) ? Concrete : Asphalt;
 					const int32 First = Mesh.Positions.Num();
 					// Per-face normals along a vertical band keep the strip readable.
-					EmitStrip(Mesh, BandRows, Reference, Color, !(bLast || bFace), bLast && Edge == EOsdsRoadEdge::Rural ? &Graded : nullptr);
+					EmitStrip(Mesh, BandRows, Reference, Color, !(bLast || bFace), bLast && bGradeable ? &Graded : nullptr);
 					// Broken edges (#129): the asphalt beyond the ribbon's edge (its skirt counts as the outer
 					// edge, so the two break together) and the gutter pan, which the asphalt laps onto.
 					const bool bAsphalt = &Mesh == &Asphalt;

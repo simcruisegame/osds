@@ -42,6 +42,8 @@ public:
 	void SetFocus(const FVector& WorldCm, const FVector& VelocityCmPerSecond);
 
 	const FOsdsWorldFrame& GetFrame() const { return Frame; }
+	/** The world's shared materials and textures (null before BeginPlay). */
+	UOsdsWorldResources* GetResources() const { return Resources; }
 	const FString& GetTitle() const { return Title; }
 	AOsdsWorldTile* GetTile(const FIntPoint& Tile) const;
 	void GatherVisibleTerrainTiles(TArray<FIntPoint>& Out) const;

@@ -23,13 +23,13 @@ class SWidgetSwitcher;
 enum class EOsdsMenuRow : uint8
 {
 	// Drive
-	Continue, WhereTo, PlanRoute, FamousRoads, RaceTracks, Traffic, Atlas, Quit, SportJet,
+	Continue, WhereTo, PlanRoute, FamousRoads, RaceTracks, Race, Traffic, Atlas, Quit, SportJet,
 	// Your car
 	Car, Transmission, Stability, Tune, Lights,
 	// Seat & view
 	Lens, HeadMotion, ScreenSize, EyeDistance, Seat,
 	// Settings
-	Sound, MasterVolume, EngineVolume, WorldVolume, HudLevel, HudMap, SpeedUnits, Rumble, StickSpeed, StickResponse, StickDeadZone, Trigger, Graphics,
+	Sound, MasterVolume, EngineVolume, WorldVolume, HudLevel, HudMap, TrackHelpers, SpeedUnits, Rumble, StickSpeed, StickResponse, StickDeadZone, Trigger, Graphics,
 	// Not a row: X on the Drive page while a route is on.
 	EndRoute,
 	Count,

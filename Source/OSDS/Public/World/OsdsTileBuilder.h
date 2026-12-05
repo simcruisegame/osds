@@ -83,6 +83,24 @@ namespace OsdsWallMaterial
 	}
 }
 
+/**
+ * A wall's corners: UV2 on the building mesh. x = half the span of the facade a wall quad belongs to
+ * (its along coordinate, UV0.x, runs from -x at the facade's start to +x at its end), y = which of the
+ * two ends are corners, the sum of the flags below. Every other building vertex carries (0.5, 0): no corner.
+ * The building shader rounds and wears the arris near a flagged end (OsdsWorldResources, BuildingCode).
+ */
+namespace OsdsWallCorner
+{
+	inline constexpr int32 StartConvex = 1;
+	inline constexpr int32 StartConcave = 2;
+	inline constexpr int32 EndConvex = 4;
+	inline constexpr int32 EndConcave = 8;
+	/** +along runs against up x the wall's normal (a footprint wound the other way); set with a corner flag only. */
+	inline constexpr int32 Mirrored = 16;
+	/** Rounded, worn corners and a plinth at the wall's foot; -OsdsNoBuildingEdges draws the walls as before (an A/B). */
+	OSDS_API bool IsOn();
+}
+
 /** Plain mesh buffers in tile-local centimetres (x east, y south, z up). */
 struct OSDS_API FOsdsMeshData
 {
@@ -258,6 +276,9 @@ struct OSDS_API FOsdsTileBuild
 
 	/** CARLA models placed by rule: roadside grass and bushes, props (OsdsCarlaCatalog). */
 	TArray<FOsdsPropInstance> PropInstances;
+	/** The footprints built as houses (FOsdsTileData::Buildings rows): the street furniture gives each
+	 *  its mailbox and driveway. */
+	TArray<int32> HomeBuildings;
 
 	/** Parked cars in the painted stalls of parking lanes. */
 	TArray<FOsdsParkedCar> ParkedCars;

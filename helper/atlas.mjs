@@ -163,7 +163,9 @@ async function chunk(X,Y){
    };
    for(let j=1;j<pts.length;j++){const v=clip(pts[j-1],pts[j]);if(!v){commit();continue}if(!run.length)run.push(v[0]);else if(run.at(-1)[0]!==v[0][0]||run.at(-1)[1]!==v[0][1]){commit();run.push(v[0])}run.push(v[1])}commit()
   }});
- for(const name of ['landcover','park','water'])each(name,(f,conv)=>{if(f.type===3)land.push([name,f.properties.class||'',f.loadGeometry().map(r=>r.map(conv))])});
+ // Water that is dry most of the year (intermittent: a seasonal pond, a detention basin) or runs in a culvert
+ // (brunnel tunnel) is not drawn as a sheet of water: the ground keeps its own cover there.
+ for(const name of ['landcover','park','water'])each(name,(f,conv)=>{if(f.type!==3)return;if(name==='water'&&(Number(f.properties.intermittent)===1||f.properties.brunnel==='tunnel'))return;land.push([name,f.properties.class||'',f.loadGeometry().map(r=>r.map(conv))])});
  each('poi',(f,conv)=>{if(f.type===1&&f.properties.name){const p=conv(f.loadGeometry()[0][0]);if(p.every(v=>v>=0&&v<1))pois.push([p,f.properties.name,String(f.properties.class||'')])}});
  // Mapped lane counts per road segment (lane-counts.mjs; markings in LaneMarkings.gd).
  const road_lanes=laneDocument(X,Y,roads,lane_ways);

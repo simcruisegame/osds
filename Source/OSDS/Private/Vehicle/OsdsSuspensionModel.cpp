@@ -85,6 +85,17 @@ namespace OsdsDynamics
 		return (1.0 - FMath::Exp(-K * P)) / (1.0 - FMath::Exp(-K));
 	}
 
+	double PedalForLoad(const FOsdsCarDefinition& Car, double Load, double EngineRpm)
+	{
+		const double L = FMath::Clamp(Load, 0.0, 1.0);
+		const double K = Car.ThrottleProgression * 3000.0 / FMath::Max(EngineRpm, Car.IdleSpeedRpm);
+		if (K < 1.0e-3)
+		{
+			return L;
+		}
+		return FMath::Clamp(-FMath::Loge(1.0 - L * (1.0 - FMath::Exp(-K))) / K, 0.0, 1.0);
+	}
+
 	double RearBrakePedal(const FOsdsCarDefinition& Car, double Pedal)
 	{
 		// A proportioning valve: past its knee the rear line pressure rises at a fraction of the

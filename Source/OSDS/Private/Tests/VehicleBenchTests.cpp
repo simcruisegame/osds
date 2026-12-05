@@ -53,7 +53,7 @@ namespace
 			Car.TargetZeroToSixtySeconds, R.SeventyToZeroFt, Car.TargetSeventyToZeroFeet,
 			R.SkidpadG, Car.TargetSkidpadG, (bAccel && bBrake && bSkid) ? TEXT("PASS") : TEXT("OFF"),
 			R.PhysicsSteps, 1.0 / OsdsShippingFixedStepS, R.MeanStepMicroseconds, R.SimSeconds, R.WallSeconds);
-		UE_LOG(LogTemp, Display, TEXT("%s"), *Line);
+		UE_LOG(LogTemp, Display, TEXT("%s  tyres at the skidpad peak:%s"), *Line, *R.SkidpadTyres);
 		Test.AddInfo(Line);
 		if (!Car.CalibrationOverlayChanges.IsEmpty())
 		{

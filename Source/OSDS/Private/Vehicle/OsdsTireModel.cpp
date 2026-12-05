@@ -101,7 +101,16 @@ namespace OsdsDynamics
 	{
 		if (!(Psi > 0.0) || !(RefPsi > 0.0)) return 1.0;
 		const double Dpi = (Psi - RefPsi) / RefPsi;
-		return FMath::Clamp(1.0 - 0.1677 * Dpi + 0.2811 * Dpi * Dpi, 0.85, 1.10);
+		// MF-Tyre 6.1's quadratic pressure term, used only inside the band its coefficients are fitted
+		// over (about 20 % either side of the nominal pressure; estimate). Softer still, the sidewall
+		// rolls over and the gain goes: from its +4.5 % at -20 % back to the measured grip at -40 %,
+		// and less below (estimate). So 18 psi on a 26 psi placard grips about +2 %, not +7.8 %.
+		constexpr double SoftEdge = -0.2;
+		constexpr double RollOverSpan = 0.2;
+		auto Quadratic = [](double D) { return 1.0 - 0.1677 * D + 0.2811 * D * D; };
+		if (Dpi >= SoftEdge) return FMath::Clamp(Quadratic(FMath::Min(Dpi, 0.3)), 0.85, 1.10);
+		const double AtEdge = Quadratic(SoftEdge);
+		return FMath::Clamp(AtEdge - (AtEdge - 1.0) * (SoftEdge - Dpi) / RollOverSpan, 0.85, 1.10);
 	}
 
 	void GetTmeasyCurves(const FOsdsCarDefinition& Car, double NormalLoadN, double GripScale,

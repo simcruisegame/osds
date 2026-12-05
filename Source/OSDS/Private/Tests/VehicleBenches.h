@@ -16,6 +16,8 @@ struct FOsdsCarTrackResult
 	double ZeroToSixtyRolloutS = TNumericLimits<double>::Max();
 	double SeventyToZeroFt = 0.0;
 	double SkidpadG = 0.0;
+	/** Tread working temperature (C, as the grip weighs it) of each tyre at the skidpad peak, and the grip that gave. */
+	FString SkidpadTyres;
 	bool bCompleted = false;
 	bool bTimedOut = false;
 	/** The car stopped harder than tyres can (over 5 g): it hit something on the pad. */

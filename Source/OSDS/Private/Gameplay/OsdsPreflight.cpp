@@ -213,7 +213,8 @@ namespace
 	{
 		for (const AActor* Each = Actor; Each; Each = Each->GetAttachParentActor())
 		{
-			if (Each->IsA<AOsdsTrafficCar>() || Each->IsA<AOsdsCarPresentationActor>()) return true;
+			// The lap ghost (a see-through replay, no collision) is not a car on the road.
+			if (Each->IsA<AOsdsTrafficCar>() || (Each->IsA<AOsdsCarPresentationActor>() && !Each->ActorHasTag(TEXT("OsdsLapGhost")))) return true;
 		}
 		return false;
 	}
@@ -814,6 +815,33 @@ bool AOsdsPreflight::Walk(FCursor& C, double DistanceCm) const
 		}
 		if (!Next.IsValid())
 		{
+			// What the robot saw where its road ended (once every 5 s): the lines whose ends or sides are near.
+			const double NowS = FPlatformTime::Seconds();
+			if (NowS - DeadEndLoggedAt > 5.0)
+			{
+				DeadEndLoggedAt = NowS;
+				const FOsdsRibbon* R = Lines[C.Line].Ribbon;
+				UE_LOG(LogOsdsPreflight, Display, TEXT("ROBOT dead end of '%s' (%s%s) at %.1f,%.1f m heading %.2f,%.2f"), R ? *R->Name : TEXT(""),
+					*Lines[C.Line].Class, bOnTrack ? TEXT(", track") : TEXT(""), End.X / 100.0, End.Y / 100.0, Heading.X, Heading.Y);
+				for (int32 L = 0; L < Lines.Num(); ++L)
+				{
+					if (L == C.Line) continue;
+					const TArray<FVector2d>& Q = Lines[L].P;
+					double Side = TNumericLimits<double>::Max();
+					for (int32 J = 0; J + 1 < Q.Num(); ++J)
+					{
+						const FVector2d A = Q[J], B = Q[J + 1];
+						const double Tt = FMath::Clamp(FVector2d::DotProduct(End - A, B - A) / FMath::Max((B - A).SizeSquared(), 1.0), 0.0, 1.0);
+						Side = FMath::Min(Side, FVector2d::Distance(End, FMath::Lerp(A, B, Tt)));
+					}
+					if (Side > 5000.0) continue;
+					const FOsdsRibbon* LR = Lines[L].Ribbon;
+					UE_LOG(LogOsdsPreflight, Display, TEXT("ROBOT   near '%s' (%s%s%s%s): start %.1f m, end %.1f m, side %.1f m, start dir %.2f, end dir %.2f"),
+						LR ? *LR->Name : TEXT(""), *Lines[L].Class, LR && LR->bTrack ? TEXT(", track") : TEXT(""), LR && LR->bPit ? TEXT(", pit") : TEXT(""),
+						Skip(L) ? TEXT(", skipped") : TEXT(""), FVector2d::Distance(Q[0], End) / 100.0, FVector2d::Distance(Q.Last(), End) / 100.0, Side / 100.0,
+						FVector2d::DotProduct((Q[1] - Q[0]).GetSafeNormal(), Heading), FVector2d::DotProduct((Q[Q.Num() - 2] - Q.Last()).GetSafeNormal(), Heading));
+				}
+			}
 			return false;
 		}
 		C = Next;
@@ -885,7 +913,7 @@ void AOsdsPreflight::Tick(float DeltaSeconds)
 			}
 			for (TActorIterator<AActor> It(GetWorld()); It; ++It)
 			{
-				if (It->IsA<AOsdsTrafficCar>() || It->IsA<AOsdsCarPresentationActor>()) KnownCars.Add(*It, It->GetActorLocation());
+				if (It->IsA<AOsdsTrafficCar>() || (It->IsA<AOsdsCarPresentationActor>() && !It->ActorHasTag(TEXT("OsdsLapGhost")))) KnownCars.Add(*It, It->GetActorLocation());
 			}
 			RebaseStream = Stream;
 			RebaseHandle = Stream->OnRebased.AddUObject(this, &AOsdsPreflight::OnRebased);
@@ -1604,7 +1632,7 @@ void AOsdsPreflight::MeasureTick(AOsdsPlayerController* Player, float DeltaSecon
 	{
 		AActor* Car = *It;
 		AOsdsTrafficCar* Traffic = Cast<AOsdsTrafficCar>(Car);
-		if (!Traffic && !Car->IsA<AOsdsCarPresentationActor>()) continue;
+		if (!Traffic && (!Car->IsA<AOsdsCarPresentationActor>() || Car->ActorHasTag(TEXT("OsdsLapGhost")))) continue;
 		// Not stuck: a car waiting behind the player (reason 2), or one that has stood since before
 		// the drive began (queued behind the player's car while the tiles built and the car settled).
 		if (Traffic && Traffic->StandS > 20.0 && Traffic->StopState != 2 && Traffic->Why != 3 && Traffic->Why != 2 &&

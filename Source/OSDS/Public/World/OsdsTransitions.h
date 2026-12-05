@@ -17,6 +17,7 @@ enum class EOsdsTransition : uint8
 	GravelRoad,
 	Driveway,
 	WallBase,
+	TrackRunoff,
 	Count
 };
 

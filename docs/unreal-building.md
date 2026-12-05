@@ -243,6 +243,11 @@ Options:
 |---|---|
 | `-OsdsCar=mustang65` | Another car from `data/cars/` (`nb2001`, the default; `nb1999`, `mustang65`, `meridian_z`) |
 | `-OsdsUtc=2026-11-11T16:00:00Z` | Fix the clock (11:00 in Miami Beach) instead of the morning start |
+| `-OsdsHelpers=2` | Turn helpers at a track for this run: 0 none, 1 the corner card, 2 the card and the racing line |
+| `-OsdsRace=3` | A race at the track (level 1 Rookie to 5 Ace) once the car stands on loaded ground for 3 s |
+| `-OsdsRaceBot` | With `-OsdsRace`: an Ace driver drives the player's car on the racing line, at race pace (track test drives) |
+| `-OsdsRaceCars=N` | Race cars against the player (0-11) |
+| `-OsdsView=2` | Start in another view: 0 driver, 1 hood, 2 near chase, 3 far chase, 4 scenic (for captures) |
 | `-OsdsRealTime` | Follow the computer's clock (the sun and moon where they are right now) |
 | `-OsdsGraphics=ultra` | Graphics preset (`low`, `medium`, `high`, `ultra`; default chosen from the GPU: High on the RTX 2070 Super Max-Q) |
 | `-OsdsStartRoad=<name>` | Start on another named road near the start |
@@ -256,6 +261,8 @@ The defaults live in `Config/DefaultGame.ini` under `[/Script/OSDS.OsdsGameMode]
 ### Drive captures
 
 Broken pavement edges (worn, ragged road edges drawn in shading) are on by default; `-OsdsNoEdgeBreak` draws the old straight, opaque road for an A/B. It is read when the materials are built from code, so it has no effect in a packaged game.
+
+Rounded, worn building corners and the plinth at the wall's foot are on by default; `-OsdsNoBuildingEdges` builds the walls with sharp corners and no plinth for an A/B. The plinth is geometry and goes everywhere; the corner shading is read when the materials are built from code, so in a packaged game it follows the setting the materials were saved with.
 
 `-OsdsDriveCapture` photographs the drive and quits: the parked car from the driver's seat, from the chase camera and from straight above the road, then the car driving off (seat and chase, with the HUD). Highest settings, daylight:
 
@@ -429,6 +436,8 @@ In each game, `-OsdsPreflight` (`AOsdsPreflight`) waits for the start's `VIEWCHE
 - **Run-off:** the car was off the road surface for more than 1 s (`left-the-road-..s`), or its centre was more than 2 m past the paved edge of the road ribbon for more than 0.5 s (`ran-off-..m-past-the-edge-for-..s`).
 - **Slow frames:** after 5 s of driving, and without the frames that the robot's own screenshots slow down, the 95th percentile frame time above 50 ms (`slow-frames-p95-..ms`) or more than 5 frames over 100 ms (`hitches-..-over-100ms`). These rules apply when at least 100 frames are timed.
 
+Every run records the game's sound to `audio.wav` and launches with `-ini:Engine:[Audio]:UnfocusedVolumeMultiplier=1.0`, because the game mutes itself while its window is not in front. A run whose recording is silent (mean volume -70 dB or lower, or -inf) FAILs with `silent audio`; real drives measure about -28 to -31 dBFS mean (`<run>-sound.txt`).
+
 Each FAIL reason is in the `PREFLIGHT` line, in `preflight.json`, in the report table (rear slip and backwards time, distance past the edge, frame p95 and hitches) and in the last column (`reasons`) of the index row. The negative test `scripts\preflight.ps1 -Roads dragon -Cars nb2001_lowered -ForceSpin` makes the robot pull full stick with the handbrake on for 2 s at speed (`-OsdsPreflightForceSpin`). Every run must FAIL with a spin: the script then prints `FORCED-SPIN TEST PASSED`, exits 0 and writes no index row.
 
 The game writes `PREFLIGHT PASS|FAIL road=.. car=.. ... reasons=..` and `preflight.json`. The script encodes the frames to `<road>-<car>.mp4` with ffmpeg (free: `winget install Gyan.FFmpeg`) and makes a 4 x 3 contact sheet `<road>-<car>-sheet.png`. It writes `report.md` with a table and links, all in `Saved\Review\<date-time>-<commit>-preflight\`, and adds a row to the PC-wide index `%LOCALAPPDATA%\OSDS\preflight-index.csv`. Look at every contact sheet, and watch the videos of failed runs. Put real game bugs in `docs/release/bugs.md` with the run, the frame and a screenshot.
@@ -437,7 +446,7 @@ The game writes `PREFLIGHT PASS|FAIL road=.. car=.. ... reasons=..` and `preflig
 
 Frame time on the drive: `-OsdsDrivePerf=medium,high,ultra` (with `-OsdsDriveCapture`, ideally `-fullscreen -ResX=1920 -ResY=1080`) waits for the car, then for each preset samples 10 s parked in the driver's seat and 10 s in the chase view, and logs one `OsdsPerf:` line each (also appended to `Saved/Profiling/OsdsPerf.csv`). `-OsdsDrivePerfProfile` adds a `ProfileGPU` pass breakdown after each window. In this capture mode, `-OsdsPerfCmds="r.X 1;r.Y 0"` runs the console commands after each sampled preset. Plain `-ExecCmds` runs before the preset can reset its settings. `-OsdsDriveAB=FILE` (with `-OsdsDriveCapture`) takes one variant per line, `name=r.X 1;r.Y 0`, and in one game, parked on the parking brake in the driver's seat at Ultra, saves `ab-<name>.png` and logs an `OsdsPerf: label=ab_<name>` line for each, putting the console variables back between variants.
 
-For a development A/B drive, pass the full quoted value after the preset, for example `-ExtraArgs '-OsdsPerfCmds="r.Lumen.Visualize 5"'` in `scripts/preflight.ps1`. The startup log records each requested and effective CVar value and priority. The review recorder pins dynamic resolution after startup by default. Add `-OsdsPlayerRes` alongside the override when deliberately testing dynamic resolution. Verify the diagnostic in the captured frames.
+For a development A/B drive, pass the full quoted value after the preset, for example `-ExtraArgs '-OsdsPerfCmds="r.Lumen.Visualize 5"'` in `scripts/preflight.ps1`. `-ExtraArgs` takes every argument the script does not know, so `-ExtraArgs -DPCVars=osds.Reflex=1` binds too, and so does a bare `-DPCVars=...` (a mistyped script option also lands there, so check the command line in `review.md`). The startup log records each requested and effective CVar value and priority. The review recorder pins dynamic resolution after startup by default. Add `-OsdsPlayerRes` alongside the override when deliberately testing dynamic resolution. Verify the diagnostic in the captured frames.
 
 Lumen surface cache (#164): runtime-built meshes get Lumen mesh cards from their bounds (`OsdsTileBuilder::AddLumenCards`); without them hardware Lumen (High, Ultra) shades ray hits black. `-dpcvars=osds.Lumen.TileCardSlabs=0` starts a game without the tile cards, for a before/after. `r.Lumen.Visualize 5` shows coverage (pink missing, yellow culled). `ProceduralMeshComponent` meshes (bridge decks, guard rails, regional terrain, signals) cannot carry cards.
 

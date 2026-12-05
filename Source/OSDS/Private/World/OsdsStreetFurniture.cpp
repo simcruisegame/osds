@@ -195,6 +195,27 @@ namespace
 		for (const double Side : { -0.2, 0.2 }) W.Box(S.P + S.Along * Side, S.ToRoad, 0.42, 0.05, S.Z, S.Z + 0.06, Srgb(40, 40, 42), Kind::Metal);
 	}
 
+	void Mailbox(const FProps& W, const FSpot& S, double RoadZ, const FLinearColor& Box, const FLinearColor& Post)
+	{
+		// A curbside mailbox: USPS asks for the box's floor 41-45 in (1.04-1.14 m) above the road and its door
+		// 6-8 in (15-20 cm) back from the curb face (USPS curbside mailbox guidelines); a No. 1 box is about
+		// 0.48 m long, 0.16 m wide and 0.22 m tall with a rounded top (estimate). A 4x4 post, set back so the
+		// door is over the curb line.
+		const double Floor = RoadZ + 1.09;
+		const FVector2d PostAt = S.P - S.ToRoad * 0.12;
+		W.Box(PostAt, S.ToRoad, 0.09, 0.09, S.Z - 0.05, Floor, Post, Kind::Trim);
+		W.Box(PostAt + S.ToRoad * 0.14, S.ToRoad, 0.52, 0.1, Floor - 0.06, Floor, Post, Kind::Trim, true);
+		const FVector2d BoxAt = PostAt + S.ToRoad * 0.16;
+		W.Box(BoxAt, S.ToRoad, 0.48, 0.16, Floor, Floor + 0.14, Box, Kind::Metal, true);
+		// The rounded top as a low ridge along the box.
+		const FVector2d Sd(-S.ToRoad.Y, S.ToRoad.X);
+		const FVector2d A = BoxAt - S.ToRoad * 0.24, Bp = BoxAt + S.ToRoad * 0.24;
+		W.Quad(FVector3d(A.X - Sd.X * 0.08, A.Y - Sd.Y * 0.08, Floor + 0.14), FVector3d(Bp.X - Sd.X * 0.08, Bp.Y - Sd.Y * 0.08, Floor + 0.14),
+			FVector3d(Bp.X, Bp.Y, Floor + 0.22), FVector3d(A.X, A.Y, Floor + 0.22), Box, Kind::Metal);
+		W.Quad(FVector3d(Bp.X + Sd.X * 0.08, Bp.Y + Sd.Y * 0.08, Floor + 0.14), FVector3d(A.X + Sd.X * 0.08, A.Y + Sd.Y * 0.08, Floor + 0.14),
+			FVector3d(A.X, A.Y, Floor + 0.22), FVector3d(Bp.X, Bp.Y, Floor + 0.22), Box, Kind::Metal);
+	}
+
 	void BikeRack(const FProps& W, const FSpot& S, const FLinearColor& Col)
 	{
 		// Three inverted-U hoops, 0.85 m tall and 0.6 m wide, 0.9 m apart, square to the kerb.
@@ -352,8 +373,102 @@ namespace OsdsStreetFurniture
 				}
 			}
 		}
-		UE_LOG(LogTemp, Display, TEXT("OSDS tile %s: %d street furniture (%d mapped of %d, %d hydrants by rule)"), *OsdsTileName(X.Data.Id),
-			Stats.Mapped + Stats.Inferred, Stats.Mapped, Items.Num(), Stats.Inferred);
+		// 3. A home's driveway and mailbox. Each house built under the pitched-roof recipe that stands back
+		// from a street (a front yard over 4 m) gets a concrete drive, 3.0-3.6 m wide (a single drive is 10-12 ft;
+		// estimate), from behind the sidewalk to its front wall near one end of the house, and (outside dense
+		// blocks) a curbside mailbox beside the drive's mouth. Neither where the drive would cross another
+		// building or reach no wall within 40 m.
+		int32 Drives = 0, Boxes = 0;
+		const FLinearColor DriveC = Srgb(150, 146, 138);
+		static const FLinearColor BoxColours[] = { Srgb(28, 28, 30), Srgb(28, 28, 30), Srgb(200, 200, 196), Srgb(90, 92, 94), Srgb(40, 60, 46) };
+		static const FLinearColor PostColours[] = { Srgb(226, 224, 218), Srgb(96, 72, 52), Srgb(40, 40, 42) };
+		for (int32 HomeIndex = 0; HomeIndex < (Mode == 1 ? B.HomeBuildings.Num() : 0); ++HomeIndex)
+		{
+			const int32 b = B.HomeBuildings[HomeIndex];
+			if (!X.Data.Buildings.IsValidIndex(b)) continue;
+			const TArray<FVector2d>& RingU = X.Data.Buildings[b].Ring;
+			if (RingU.Num() < 3) continue;
+			FVector2d Mid = FVector2d::ZeroVector;
+			for (const FVector2d& P : RingU) Mid += P * X.Side;
+			Mid /= RingU.Num();
+			FOsdsRoadHit Hit;
+			if (!Roads.FindNearest(Mid, 45.0, Hit) || !Roads.Ribbons.IsValidIndex(Hit.Ribbon)) continue;
+			const FOsdsRibbon& R = Roads.Ribbons[Hit.Ribbon];
+			if (R.bService || R.bTrack || R.bPit || R.Class.StartsWith(TEXT("motorway")) || R.Class.StartsWith(TEXT("trunk"))) continue;
+			if (!R.St.IsValidIndex(Hit.Station) || !R.St.IsValidIndex(Hit.Station + 1)) continue;
+			const FOsdsRibbonStation& A = R.St[Hit.Station];
+			const FOsdsRibbonStation& Bs = R.St[Hit.Station + 1];
+			const double Tt = FMath::Clamp(Hit.T, 0.0, 1.0);
+			const FVector2d C = FMath::Lerp(A.C, Bs.C, Tt);
+			const FVector2d Rv = FMath::Lerp(A.R, Bs.R, Tt).GetSafeNormal();
+			const double HalfW = FMath::Lerp(A.HalfW, Bs.HalfW, Tt);
+			const double Sgn = Hit.Lateral >= 0.0 ? 1.0 : -1.0;
+			const int32 SideIndex = Sgn > 0.0 ? 1 : 0;
+			const FOsdsRibbonSide& Side = R.Sides[SideIndex];
+			const bool bKerb = Side.Edge.IsValidIndex(Hit.Station) && Side.Edge[Hit.Station] == EOsdsRoadEdge::Kerb;
+			const double Walk = bKerb && Side.SidewalkM.IsValidIndex(Hit.Station) ? Side.SidewalkM[Hit.Station] : 0.0;
+			const double Behind = HalfW + (bKerb ? GutterM + CurbBatterM + CurbTopM : TownEdgeM);
+			const FVector2d Out = Rv * Sgn, Along(-Out.Y, Out.X);
+			double A0 = 1e9, A1 = -1e9, Near = 1e9;
+			for (const FVector2d& Pu : RingU)
+			{
+				const FVector2d D = Pu * X.Side - C;
+				A0 = FMath::Min(A0, FVector2d::DotProduct(D, Along));
+				A1 = FMath::Max(A1, FVector2d::DotProduct(D, Along));
+				Near = FMath::Min(Near, FVector2d::DotProduct(D, Out));
+			}
+			if (Near - Behind - Walk < 4.0 || A1 - A0 < 5.0) continue;
+			const uint32 H = HashCombine(GetTypeHash(X.Data.Id), static_cast<uint32>(b) * 2654435761u);
+			const double U1 = static_cast<double>((H >> 8) & 0xFFFF) / 65535.0, U2 = static_cast<double>((H >> 16) & 0xFFFF) / 65535.0;
+			const double DriveW = 3.0 + 0.6 * U2;
+			const double DriveA = U1 < 0.5 ? A0 + 0.5 * DriveW + 0.4 : A1 - 0.5 * DriveW - 0.4;
+			const double RoadEdgeZ = FMath::Lerp(A.Height(HalfW * Sgn), Bs.Height(HalfW * Sgn), Tt);
+			const double WalkZ = bKerb ? RoadEdgeZ - GutterDropM + CurbFaceM + SidewalkSlope * Walk : RoadEdgeZ - TownEdgeDropM;
+			// From the back of the walk out to the wall: stop at the first building.
+			const double Start = Behind + Walk + (bKerb ? 0.0 : 0.2);
+			double End = Start;
+			bool bWall = false;
+			for (double L = Start + 0.5; L < Start + 40.0; L += 0.5)
+			{
+				const FVector2d P = C + Along * DriveA + Out * L;
+				if (OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, P)) { bWall = true; break; }
+				End = L;
+			}
+			if (!bWall || End - Start < 3.0) continue;
+			// Strips of 2 m following the ground 5 cm proud (the ground mesh's own triangles lie within a few cm),
+			// level with the walk at the mouth.
+			FProps W{ Mesh, static_cast<float>(U1) };
+			const int32 Steps = FMath::Max(1, FMath::CeilToInt((End - Start) / 2.0));
+			auto Z = [&](const FVector2d& P, double L) { return L <= Start + 1e-3 ? FMath::Max(WalkZ, X.Data.HeightAtUnit(P / X.Side)) + 0.02 : X.Data.HeightAtUnit(P / X.Side) + 0.05; };
+			for (int32 k = 0; k < Steps; ++k)
+			{
+				const double La = Start + (End - Start) * k / Steps, Lb = Start + (End - Start) * (k + 1) / Steps;
+				const FVector2d Pa0 = C + Along * (DriveA - 0.5 * DriveW) + Out * La, Pa1 = C + Along * (DriveA + 0.5 * DriveW) + Out * La;
+				const FVector2d Pb0 = C + Along * (DriveA - 0.5 * DriveW) + Out * Lb, Pb1 = C + Along * (DriveA + 0.5 * DriveW) + Out * Lb;
+				W.Quad(FVector3d(Pa1.X, Pa1.Y, Z(Pa1, La)), FVector3d(Pa0.X, Pa0.Y, Z(Pa0, La)), FVector3d(Pb0.X, Pb0.Y, Z(Pb0, Lb)), FVector3d(Pb1.X, Pb1.Y, Z(Pb1, Lb)), DriveC, Kind::Terrazzo);
+			}
+			++Drives;
+			// The mailbox at the curb beside the drive's mouth, on the side away from the house's middle
+			// (none on blocks with alleys and slot boxes is beyond the map; most US homes off arterials have one;
+			// 70 %, estimate).
+			if (U2 > 0.3 && !R.bMajor)
+			{
+				FSpot S;
+				const double Side2 = DriveA < 0.5 * (A0 + A1) ? -1.0 : 1.0;
+				S.P = C + Along * (DriveA + Side2 * (0.5 * DriveW + 0.6)) + Out * (Behind + 0.18);
+				S.ToRoad = -Out;
+				S.Along = Along;
+				S.Z = bKerb ? RoadEdgeZ - GutterDropM + CurbFaceM : FMath::Max(RoadEdgeZ - TownEdgeDropM, X.Data.HeightAtUnit(S.P / X.Side));
+				S.bByRoad = true;
+				if (!IsInsideBuilding(X, S.P))
+				{
+					Mailbox(W, S, RoadEdgeZ, BoxColours[(H >> 4) % 5], PostColours[(H >> 12) % 3]);
+					++Boxes;
+				}
+			}
+		}
+		UE_LOG(LogTemp, Display, TEXT("OSDS tile %s: %d street furniture (%d mapped of %d, %d hydrants by rule, %d driveways, %d mailboxes)"), *OsdsTileName(X.Data.Id),
+			Stats.Mapped + Stats.Inferred + Drives + Boxes, Stats.Mapped, Items.Num(), Stats.Inferred, Drives, Boxes);
 		if (OutStats) *OutStats = Stats;
 	}
 

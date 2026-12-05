@@ -110,6 +110,14 @@ FOsdsVehicleSim::FOsdsVehicleSim()
 	Initialize(FOsdsCarDefinition());
 }
 
+void FOsdsVehicleSim::SetWheelHeat(const FOsdsWheelHeat& Heat)
+{
+	for (FOsdsWheelState& Wheel : State.Wheels)
+	{
+		Wheel.Heat = Heat;
+	}
+}
+
 void FOsdsVehicleSim::Initialize(const FOsdsCarDefinition& InCar)
 {
 	Car = InCar;
@@ -143,6 +151,7 @@ void FOsdsVehicleSim::Initialize(const FOsdsCarDefinition& InCar)
 		Car.CenterOfGravityHeightM - Car.CollisionShapeCenterYM);
 
 	State = FOsdsVehicleSimState();
+	SetWheelHeat(OsdsTyreHeat::Warm(Car));
 	ResetShiftQueue();
 	State.EngineRpm = Car.IdleSpeedRpm;
 	State.EngineOmegaRadPerSecond = Car.RestartEngineSpeedRadPerSecond;
@@ -202,6 +211,25 @@ void FOsdsVehicleSim::ResetState()
 	State.EscLightS = 0.0;
 	for (double& Nm : State.EscBrakeNm) Nm = 0.0;
 	State.EngineRpm = Car.IdleSpeedRpm;
+	State.EngineOmegaRadPerSecond = State.EngineRpm * Tau / 60.0;
+}
+
+void FOsdsVehicleSim::SetRolling(double SpeedMps)
+{
+	const double Speed = FMath::Max(SpeedMps, 0.0);
+	if (Speed <= 0.0 || TireRadiusM <= 0.0) return;
+	const double WheelOmega = Speed / TireRadiusM;
+	for (FOsdsWheelState& Wheel : State.Wheels) Wheel.AngularSpeedRadPerSecond = WheelOmega;
+	if (State.bManual || Car.ForwardGearRatios.Num() == 0) return;
+	// The automatic's gear for this speed: the lowest that keeps the engine under four fifths of its limit.
+	int32 Gear = Car.ForwardGearRatios.Num() - 1;
+	for (int32 g = 0; g < Car.ForwardGearRatios.Num(); ++g)
+	{
+		if (WheelOmega * Car.ForwardGearRatios[g] * Car.FinalDriveRatio * 60.0 / Tau < 0.8 * Car.MaximumGearSpeedRpm) { Gear = g; break; }
+	}
+	State.Gear = Gear;
+	State.SelectedGear = Gear + 1;
+	State.EngineRpm = FMath::Max(Car.IdleSpeedRpm, WheelOmega * Car.ForwardGearRatios[Gear] * Car.FinalDriveRatio * 60.0 / Tau);
 	State.EngineOmegaRadPerSecond = State.EngineRpm * Tau / 60.0;
 }
 
@@ -963,7 +991,14 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 		Wheel.SlipAngleRad = SlipAngle;
 		const int32 Axle = WheelIndex < 2 ? 0 : 1;
 		// The tyre's pressure moves its peak grip (MF-Tyre 6.1 pressure term), on every surface.
-		const double PressureGrip = OsdsDynamics::TyrePressureGripScale(AxleValue(Car.TyrePressurePsiByAxle, Axle, 32.0), AxleValue(Car.TyrePressureRefPsiByAxle, Axle, 32.0));
+		// The set (cold) pressure against the placard's moves the grip; the heat's own pressure rise is
+		// part of the tyre's temperature curve (measured on a tyre filled to its placard), so it is not
+		// counted twice. The pressure the tyre runs at now is shown.
+		const double ColdPsi = AxleValue(Car.TyrePressurePsiByAxle, Axle, 32.0);
+		const double RefColdPsi = AxleValue(Car.TyrePressureRefPsiByAxle, Axle, 32.0);
+		Wheel.TyrePressurePsi = OsdsTyreHeat::HotPressurePsi(ColdPsi, Wheel.Heat.GasC);
+		Wheel.HeatGrip = bTyreHeat ? OsdsTyreHeat::GripScale(Car, Wheel.Heat) : 1.0;
+		const double PressureGrip = OsdsDynamics::TyrePressureGripScale(ColdPsi, RefColdPsi) * Wheel.HeatGrip;
 		Row.Mu = OsdsDynamics::ComputeFrictionCoefficient(Car, Axle, Fz, Wheel.SurfaceGrip * PressureGrip);
 		Wheel.FrictionCoefficient = Row.Mu;
 		const double RoadLean = FMath::Asin(FMath::Clamp(Right.Dot(Row.Normal), -1.0, 1.0));
@@ -1088,6 +1123,8 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 	const bool bElectric = IsElectric();
 	const double Ds = Dt / Substeps;
 	const double SubstepWeight = 1.0 / Substeps;
+	// Mean brake power at each disc over the step (W), for the heat.
+	double BrakePowerW[4] = { 0.0, 0.0, 0.0, 0.0 };
 	State.HandbrakeAmount = MoveToward(State.HandbrakeAmount, Controls.bHandbrake ? 1.0 : 0.0,
 		Dt / (Controls.bHandbrake ? HandbrakeApplyS : HandbrakeReleaseS));
 	// An electric parking brake at speed brakes all four wheels through ABS (and ESC), as the C8's and
@@ -1170,13 +1207,33 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			const double Friction = Car.EngineFrictionTorqueNm + Car.EngineFrictionTorqueNmPerRpm * Rpm;
 			// The pedal opens the throttle plate; the cylinders fill by how much air that opening
 			// passes against what the engine draws at this speed (OsdsDynamics::EngineLoad).
-			const double Load = OsdsDynamics::EngineLoad(Car, Throttle, Rpm);
+			// Traction and stability control cut torque (spark and fuel), not air: their cut scales the
+			// load the plate gives, so a 30 % cut takes 30 % of the torque at any pedal.
+			const double Cut = PedalThrottle > 1.0e-6 ? FMath::Clamp(Throttle / PedalThrottle, 0.0, 1.0) : 1.0;
+			const double Load = OsdsDynamics::EngineLoad(Car, PedalThrottle, Rpm) * Cut;
 			// The cylinders burn the air they take in: a naturally aspirated engine's indicated torque
 			// (the published brake torque plus its friction) follows the air's density, against the
 			// 1.225 kg/m3 the cars are calibrated in. Denver's 1600 m takes about 15 % (the rule of
 			// thumb, about 3 % per 1000 ft); a turbo holds its boost.
 			const double AirCharge = Car.bTurbocharged ? 1.0 : FMath::Clamp(AirDensityKgPerM3 / 1.225, 0.5, 1.2);
-			double Torque = Rpm < Car.FuelCutSpeedRpm ? (OsdsDynamics::SampleEngineTorqueNm(Car, Rpm) + Friction) * AirCharge * Load : 0.0;
+			// The turbo: its boost builds with the engine's speed and an open throttle, behind its lag, and
+			// vents at once when the throttle shuts (the blow-off valve). The torque curve is the engine at
+			// full boost; with less, the cylinders take less air in proportion to the manifold pressure.
+			double BoostScale = 1.0;
+			if (Car.TurboBoostPsi > 0.0)
+			{
+				const double Spool = SmoothStep(Car.TurboOnsetRpm, Car.TurboFullBoostRpm, Rpm);
+				const double Open = FMath::Clamp((Load - 0.6) / 0.35, 0.0, 1.0);
+				const double Target = Car.TurboBoostPsi * Spool * Open;
+				const double Tc = Target > State.BoostPsi ? Car.TurboLagS : 0.12;
+				State.BoostPsi += (Target - State.BoostPsi) * FMath::Min(Ds / Tc, 1.0);
+				const double AtmPsi = 14.696;
+				const double Eta = (1.0 / FMath::Clamp(Car.TurboOffBoostFraction, 0.2, 1.0) - 1.0) * AtmPsi / Car.TurboBoostPsi;
+				BoostScale = (AtmPsi + Eta * State.BoostPsi) / (AtmPsi + Eta * Car.TurboBoostPsi);
+				// The gauge: boost, or the manifold's vacuum behind a part-closed plate (about -10 psi, 20 inHg, shut).
+				State.ManifoldGaugePsi = State.BoostPsi - 9.8 * (1.0 - Load);
+			}
+			double Torque = Rpm < Car.FuelCutSpeedRpm ? (OsdsDynamics::SampleEngineTorqueNm(Car, Rpm) * BoostScale + Friction) * AirCharge * Load : 0.0;
 			double Drag = Friction * (Rpm > Car.IdleSpeedRpm ? 1.0 : 0.5);
 			// A closed throttle also pumps against manifold vacuum; at full throttle that loss is
 			// already in the published curve.
@@ -1312,6 +1369,9 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			FContactRow& Row = Rows[WheelIndex];
 			const double RearPedal = OsdsDynamics::RearBrakePedal(Car, BrakeAmount);
 			double BrakeNm = WheelIndex < 2 ? BrakeAmount * Car.FrontBrakeTorqueNm : RearPedal * Car.RearBrakeTorqueNm;
+			// A hot disc: the pads' friction falls and the same pedal stops less.
+			Wheel.BrakeFade = bTyreHeat ? OsdsTyreHeat::BrakeFadeScale(Car, Wheel.Heat.BrakeC) : 1.0;
+			BrakeNm *= Wheel.BrakeFade;
 			// Stability control's pump adds pressure at one wheel, up to that wheel's full brake; ABS
 			// below still keeps the wheel from locking.
 			BrakeNm = FMath::Min(BrakeNm + State.EscBrakeNm[WheelIndex], WheelIndex < 2 ? Car.FrontBrakeTorqueNm : Car.RearBrakeTorqueNm);
@@ -1338,6 +1398,7 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			const double Spin = MoveToward(Wheel.AngularSpeedRadPerSecond + DriveTorque[WheelIndex] * Ds / I, 0.0, BrakeNm * Ds / I);
 			if (!Row.bValid)
 			{
+				BrakePowerW[WheelIndex] += BrakeNm * 0.5 * FMath::Abs(Wheel.AngularSpeedRadPerSecond + Spin) * SubstepWeight;
 				Wheel.AngularSpeedRadPerSecond = Spin;
 				continue;
 			}
@@ -1361,6 +1422,7 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			Wheel.TractionControlSlip = Out.TractionControlSlip;
 			Wheel.PeakSlip = Out.PeakSlipRatio;
 			Wheel.GripUse = Out.GripUseFraction;
+			BrakePowerW[WheelIndex] += BrakeNm * 0.5 * FMath::Abs(Wheel.AngularSpeedRadPerSecond + Out.EndAngularSpeedRadPerSecond) * SubstepWeight;
 			Wheel.AngularSpeedRadPerSecond = Out.EndAngularSpeedRadPerSecond;
 			Row.MeanLongitudinal += Out.LongitudinalForceN * SubstepWeight;
 			Row.MeanLateral += Out.LateralForceN * SubstepWeight;
@@ -1408,6 +1470,21 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 	if (AirSpeed > 0.02)
 	{
 		OutForces.ForceN += -AirVelocity / AirSpeed * 0.5 * AirDensityKgPerM3 * Car.DragAreaM2 * AirSpeed * AirSpeed;
+		// Downforce at each axle (a wing over the rear axle, a splitter at the front), on the speed along the car.
+		if (Car.DownforceAreaM2ByAxle.Num() == 2 && (Car.DownforceAreaM2ByAxle[0] != 0.0 || Car.DownforceAreaM2ByAxle[1] != 0.0))
+		{
+			const double Along = FMath::Max(AirVelocity.Dot(Forward), 0.0);
+			const double Q = 0.5 * AirDensityKgPerM3 * Along * Along;
+			const double ToFront = Car.WheelbaseM * (1.0 - Car.FrontWeightFraction);
+			const double ToRear = -Car.WheelbaseM * Car.FrontWeightFraction;
+			for (int32 Axle = 0; Axle < 2; ++Axle)
+			{
+				const FVector3d Down = -Up * (Q * Car.DownforceAreaM2ByAxle[Axle]);
+				const FVector3d Arm = Forward * (Axle == 0 ? ToFront : ToRear);
+				OutForces.ForceN += Down;
+				OutForces.TorqueNm += Arm.Cross(Down);
+			}
+		}
 	}
 	const double SpeedMagnitude = Velocity.Size();
 	if (SpeedMagnitude > 0.02)
@@ -1421,4 +1498,31 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 		}
 	}
 	State.EngineRpm = State.EngineOmegaRadPerSecond * 60.0 / Tau;
+
+	// Heat: the tyres from the power their forces spend sliding and rolling, the discs from the brakes.
+	if (bTyreHeat)
+	{
+		for (int32 WheelIndex = 0; WheelIndex < 4; ++WheelIndex)
+		{
+			FOsdsWheelState& Wheel = State.Wheels[WheelIndex];
+			const FContactRow& Row = Rows[WheelIndex];
+			OsdsTyreHeat::FInput In;
+			In.AirC = AirTemperatureC;
+			In.bFront = WheelIndex < 2;
+			In.bContact = Row.bValid && Row.Load > 0.0;
+			In.SpeedMps = Row.bValid ? FVector2d(Row.ForwardSpeed, Row.LateralSpeed).Size() : FMath::Abs(Wheel.AngularSpeedRadPerSecond) * R;
+			In.LoadN = Row.bValid ? Row.Load : 0.0;
+			if (In.bContact)
+			{
+				const double SlideX = Wheel.AngularSpeedRadPerSecond * R - Row.ForwardSpeed;
+				In.SlidePowerW = FMath::Abs(Row.MeanLongitudinal * SlideX) + FMath::Abs(Row.MeanLateral * Row.LateralSpeed);
+			}
+			In.BrakePowerW = BrakePowerW[WheelIndex];
+			const int32 Axle = WheelIndex < 2 ? 0 : 1;
+			const double RefPsi = AxleValue(Car.TyrePressureRefPsiByAxle, Axle, 32.0);
+			In.PressureRatio = RefPsi > 0.0 ? AxleValue(Car.TyrePressurePsiByAxle, Axle, 32.0) / RefPsi : 1.0;
+			In.Wetness = RoadWetness;
+			OsdsTyreHeat::Step(Wheel.Heat, Car, In, Dt);
+		}
+	}
 }

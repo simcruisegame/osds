@@ -126,6 +126,8 @@ void AOsdsHUD::SampleVehicle(float DeltaTimeS)
 	Rpm = Telemetry.EngineSpeedRpm;
 	UpshiftRpm = Setup.UpshiftRpm;
 	RedlineRpm = Setup.RedlineRpm;
+	BoostGaugePsi = Telemetry.ManifoldGaugePsi;
+	MaxBoostPsi = Telemetry.MaxBoostPsi;
 	SkidpadG = Setup.SkidpadG;
 	BrakingG = Setup.BrakingG;
 	CarName = Setup.DisplayName;

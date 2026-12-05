@@ -25,7 +25,7 @@ POSITIVE = {"edge_width_m", "width_m", "fade_m", "raggedness_m"}
 # Allowed range by field (estimate: physical limits, kept generous). A run is horizontal per vertical metre.
 RANGES = {
     "edge_width_m": (0.05, 6.0), "edge_drop_m": (0.0, 0.15), "kerb_reveal_m": (0.0, 0.25),
-    "foreslope_run": (0.0, 12.0), "ditch_depth_m": (0.0, 2.0), "ditch_bottom_m": (0.0, 3.0),
+    "foreslope_run": (0.0, 12.0), "ditch_depth_m": (0.0, 2.0), "ditch_bottom_m": (0.0, 15.0),  # a race track's level run-off is its flat bottom
     "backslope_run": (0.0, 12.0), "fill_slope_run": (0.0, 12.0), "reach_m": (0.0, 21.0),
     "width_m": (0.05, 6.0), "raggedness_m": (0.02, 2.0), "fade_m": (0.05, 6.0),
 }
