@@ -194,7 +194,7 @@ The lighting lab ([unreal-architecture.md](unreal-architecture.md#lighting-lab))
   -OsdsLabOut=D:\captures -OsdsLabQuit '-ExecCmds="DisableAllScreenMessages"'
 ```
 
-Frame timing per preset at 1080p (use `-fullscreen -ResX=1920 -ResY=1080`, vsync off, and nothing else using the GPU): replace the shot arguments with `-OsdsUtc=2025-04-24T17:19:00Z -OsdsLabPerf=low,medium,high,ultra -OsdsLabPerfSeconds=12` and add `r.VSync 0,t.MaxFPS 0` to `-ExecCmds`. Each window logs a `OsdsPerf:` line and appends `Saved/Profiling/OsdsPerf.csv`. For a pass-by-pass GPU breakdown run `r.ProfileGPU.ShowUI 0` and `ProfileGPU` (the lab accepts console commands after `#` in a shot, with `~` for spaces and `|` between commands); the tree is printed under `LogRHI`.
+Frame timing per preset at 1080p (use `-fullscreen -ResX=1920 -ResY=1080`, vsync off, and nothing else using the GPU): replace the shot arguments with `-OsdsUtc=2025-04-24T17:19:00Z -OsdsLabPerf=low,medium,high,ultra -OsdsLabPerfSeconds=12` and add `r.VSync 0,t.MaxFPS 0` to `-ExecCmds`. Each window logs a `OsdsPerf:` line and appends `Saved/Profiling/OsdsPerf.csv` (its last two columns are the longest frame and the hitches, frames over 50 ms; a file with the older header moves to `OsdsPerf-old.csv`). For a pass-by-pass GPU breakdown run `r.ProfileGPU.ShowUI 0` and `ProfileGPU` (the lab accepts console commands after `#` in a shot, with `~` for spaces and `|` between commands); the tree is printed under `LogRHI`.
 
 ## DLSS Super Resolution (RTX GPUs)
 
