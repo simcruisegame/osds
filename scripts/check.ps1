@@ -269,5 +269,9 @@ if (-not $NoViewCheck -and $Tier -ne 'fast') {
     & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'viewcheck.ps1') -EngineDir $EngineDir -LockTimeoutMinutes $LockTimeoutMinutes | Out-Host
     if ($LASTEXITCODE -ne 0) { Write-Host 'CHECKS FAILED (view check)'; exit 1 }
 }
+# The Stop hook (scripts/hooks/claude_guard.py) compares this file's time with the Source files.
+$PassStamp = Join-Path $Root 'Saved\Checks\last-pass.txt'
+New-Item -ItemType Directory -Force -Path (Split-Path $PassStamp) | Out-Null
+Set-Content -Path $PassStamp -Value ('{0} {1} {2} {3}' -f (Get-Date -Format s), (& git -C $Root rev-parse --short HEAD 2>$null), $Tier, $Filter) -Encoding ascii
 Write-Host 'CHECKS PASSED'
 exit 0
