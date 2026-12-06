@@ -310,6 +310,8 @@ struct OSDS_API FOsdsTileBuild
 	void AddBuildingFootprint(TArray<FVector2d>&& RingM, double BottomM, double TopM);
 	/** Does a vertical plant volume touch a building? XY is in tile metres, Z is absolute metres. */
 	bool IntersectsBuilding(const FVector2d& SiteM, double RadiusM, double BaseM, double TopM) const;
+	/** Has it any building outline (so a plant on a neighbouring tile may need to make way)? */
+	bool HasBuildings() const { return BuildingFootprints.Num() > 0; }
 
 private:
 	struct FBuildingFootprint
