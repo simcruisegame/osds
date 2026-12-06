@@ -84,6 +84,10 @@ Press Tab (Menu on the controller). The pages are Drive, Your car, Seat & view a
 
 **Race tracks:** choose **Oval tracks** or **Road courses** (A), then a track (D-pad or left stick up and down, A); B goes back a step. Long lists scroll with the selection. The car starts on the track's start/finish straight, facing the racing direction ([docs/tracks.md](tracks.md)). `-OsdsTrack=<id>` on the command line starts there too.
 
+**Lap times:** at a track the top right shows LAP (the running lap), LAST and BEST. The clock starts when you cross the start/finish line, or when you pull away if the car stands on it. A lap counts only if you stay on the track (a wheel off for more than 1.5 s does not count), take no short cut, are not put back on the road, do not back up for more than 2 s and do not cross the line the wrong way. The card turns amber and says why when a lap will not count; LAST then shows a `*`.
+
+**Tyres and brakes:** under the lap card, each tyre's working temperature and its pressure now (°F and psi, or °C and bar with km/h). Blue is cold, white is in the window (about 55-85 °C on road tyres), amber hot, red overheated. Cold tyres grip a few % less, so the first lap is slower; the pressure rises about 1 psi per 10 °F as they warm. A brake disc past about 350 °C shows its temperature; past about 450 °C the pads fade and the same pedal stops less.
+
 **Plan a route:**
 
 | To do this | Keyboard / mouse | Controller |
@@ -200,8 +204,10 @@ Camber, rear toe and caster appear only where the real car has the adjustment (`
 ## Settings
 
 - **Master, Engine and World volume** (Settings page): 0 to 100 % in steps of 10. Engine is your car's engine and turbo. World is the tyres, the road, the wind and the other cars. Left and right on the pad change a row; Y puts it back to 100 %. All three are saved.
-- **Speed units** (Settings page): mph (default) or km/h. The GPS uses miles and feet, or kilometres and metres. The HUD speed is rounded to a whole number and is 0 when you stand still. Engine speed shows to the nearest 50 rpm (idle is about 850 rpm in the Miata).
+- **Speed units** (Settings page): mph (default) or km/h. The GPS uses miles and feet, or kilometres and metres. The HUD speed is rounded to a whole number and is 0 when you stand still. Engine speed shows to the nearest 50 rpm (idle is about 850 rpm in the Miata). In a turbo car (the 2001 Miata) a second bar under the rev bar is the boost gauge: amber with the boost in psi, grey with the manifold vacuum in inHg when you lift; the white tick is zero.
 - **Map** (Settings page): *With route* (default) shows the round map only during a route; *Always* shows it all the time. In the driver's seat it is smaller (75 %) and sits top left, so it never covers the gauges or mirrors. In other views it is bottom right.
+- **Track helpers** (Settings page): at a race track. *Off* (default); *Corners* shows the next corner at the top centre: its number in racing order, an arrow for how far it turns, the speed to carry through it, and how far to the brake point (amber within about 1.5 s of it, red BRAKE when you are past it and still too fast); *Corners and line* also draws the racing line on the road ahead, green where you can keep accelerating, amber where you should ease off and red where you should brake now, worked out for the car you drive. Corner numbers count the corners the car must slow for, so they may differ from the track's official turn numbers.
+- **Race** (Drive page): at a race track, race cars the same as yours, on the same physics, driven through their pedals and wheel only (no extra grip, no catch-up). Left and right choose the drivers' level: *Rookie*, *Amateur*, *Club*, *Pro* or *Ace*; A starts the race, or ends the race that is on. You start at the back of the grid behind the start/finish line; five red lights come on one a second and go out after a random wait: go then (moving before the lights go out costs 5 s). The card under the lap timer shows your place, the lap and the gaps to the cars ahead and behind; after the flag the result shows for half a minute.
 - **Controls** (road atlas, all saved):
   - Stick steering speed: 60-150 %.
   - Stick response: fine centre (default), between, or linear.
@@ -235,6 +241,14 @@ Camber, rear toe and caster appear only where the real car has the adjustment (`
 | `osds.Hud.Units` | 1 = km/h, 0 = mph |
 | `osds.Gearbox.AutoClutch` | Automatic clutch in manual mode |
 | `osds.Assists.StabilityControl` | Stability control on / off |
+| `osds.Hud.LapTimer` | Lap timer at race tracks on / off |
+| `osds.Lap.Helpers` | Turn helpers at a race track: 0 none (default), 1 the next-corner card, 2 the card and the racing line (remembered as `track_helpers`) |
+| `osds.Race.Cars` | Race cars against you (0-11, default 5; 0 a lap alone) |
+| `osds.Race.Bot` | 1: an Ace driver drives your car in the race (test drives at race pace) |
+| `osds.Race.Laps` | Laps of a race (1-50, default 3) |
+| `osds.Lap.Ghost` | A see-through ghost of this car's best lap at the track: 1 on (default), 0 off |
+| `osds.Hud.Tyres` | Tyre card: 2 at race tracks (default), 1 always, 0 off |
+| `osds.Vehicle.TyreHeat` | Tyre and brake heat on / off (off: grip as measured, for comparisons) |
 | `osds.Lens.ScreenInches`, `osds.Lens.ViewDistanceCm` | Screen size and eye distance for the true field of view |
 | `osds.Wheel.Force` | Wheel force strength, 0 to 1 (default 0.6) |
 | `osds.Wheel.MaxTorqueNm` | Your wheel's peak torque (default 2.5) |

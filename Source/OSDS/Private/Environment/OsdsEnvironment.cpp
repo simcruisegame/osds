@@ -37,6 +37,12 @@ namespace
 		return FLinearColor(FMath::Pow(550.0f / 610.0f, AerosolAngstrom), 1.0f, FMath::Pow(550.0f / 465.0f, AerosolAngstrom));
 	}
 
+	void ReaimLight(USceneComponent* Light, const FRotator& Want)
+	{
+		const double OffRad = Light->GetComponentQuat().AngularDistance(Want.Quaternion());
+		if (OffRad > FMath::DegreesToRadians(0.1)) Light->SetWorldRotation(Want);
+	}
+
 	FRotator LightRotationToward(const FVector& DirectionToBody)
 	{
 		// A directional light shines along its forward (+X) axis, away from the body.
@@ -388,7 +394,10 @@ void AOsdsEnvironment::UpdateSky()
 
 	if (Sun)
 	{
-		Sun->SetWorldRotation(LightRotationToward(SunDirection));
+		// Turning a directional light throws away every cached virtual shadow map page it owns (a full shadow
+		// re-render, a hitch each sky update). The sun moves 0.25 degrees a minute, so it is re-aimed only once it
+		// is 0.1 degrees off (about every 25 s at normal speed); a fast clock or a time jump still moves it at once.
+		ReaimLight(Sun, LightRotationToward(SunDirection));
 		Sun->SetIntensity(static_cast<float>(FOsdsDaylightModel::ExtraterrestrialSunLux(SunPosition.Distance)));
 		// Below the horizon the sun still lights the upper atmosphere (twilight), but casts no shadows.
 		Sun->SetCastShadows(bSunUp);
@@ -396,7 +405,7 @@ void AOsdsEnvironment::UpdateSky()
 	}
 	if (MoonLight)
 	{
-		MoonLight->SetWorldRotation(LightRotationToward(MoonDirection));
+		ReaimLight(MoonLight, LightRotationToward(MoonDirection));
 		MoonLight->SetIntensity(static_cast<float>(MoonLux));
 		// Only one directional light pays for virtual shadow maps: the moon once the sun has set.
 		MoonLight->SetCastShadows(!bSunUp && bMoonUp);

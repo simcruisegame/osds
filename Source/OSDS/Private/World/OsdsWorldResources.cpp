@@ -485,7 +485,10 @@ baseColor *= lerp(1.0, dl, 0.55 * veg + 0.25 * sand + 0.4 * (bare + paved)) * hu
 	baseColor = Lb + (baseColor - Lb) * (sat > sMax && den > 1e-5 ? saturate(sMax * Lb / den) : 1.0);
 	baseColor *= min(1.0, lerp(0.8, 0.18, veg) / Lb);
 }
-baseColor = lerp(baseColor, float3(0.025, 0.15, 0.17), water);
+// Inland water seen from a car reads dark, not teal: open water reflects about 6 % of sunlight (the
+// usual albedo figure for lakes, estimate here), and a pond in dry country is olive-brown with sediment
+// and algae (estimate). The teal stood out as bright pools beside Laguna Seca (2026-12-05).
+baseColor = lerp(baseColor, float3(0.028, 0.045, 0.040), water);
 // Transitions (ADR 0008, docs/transitions.md): where a road meets the ground the road's material spills onto it.
 // UV0 = (metres beyond the road's built edge, blend width), UV1 = (raggedness, fade), UV2 = (spill reach, 1 where a
 // Transition reaches this vertex), VC.rgb the spill's gravel, soil and turf shares (turf is the ground's own cover:
@@ -552,7 +555,14 @@ float macro = dot(Texture2DSample(Asphalt, AsphaltSampler, m / sc.QP(23.0) + 0.4
 float macro2 = dot(Texture2DSample(Asphalt, AsphaltSampler, m / sc.QP(61.0) + 0.77).rgb, W) / meanL;
 float v = lerp(1.0, macro, 0.30) * lerp(1.0, macro2, 0.25);
 float fine = lerp(1.0, a, 0.45);
-float3 col = Tint.rgb * fine * v;
+// Pavement age by stretch (graphics review 2026-12-05): fresh asphalt is near black, albedo 0.04-0.07, and greys
+// to 0.10-0.14 as the binder oxidises and the aggregate shows (Pomerantz et al., LBNL cool pavements; estimate for
+// the split). A field a few hundred metres across picks each stretch's age, weighted toward aged roads.
+// Read at a coarse mip so a stretch keeps one age for a hundred metres or more (full detail drew 10-20 m blotches,
+// 2026-12-05 Big Sur A/B).
+float macro3 = dot(Texture2DSampleLevel(Asphalt, AsphaltSampler, m / sc.QP(1597.0) + 0.13, 6.0).rgb, W) / meanL;
+float paveAge = smoothstep(0.9, 1.06, macro3);
+float3 col = Tint.rgb * (lerp(0.055, 0.125, paveAge) / 0.085) * fine * v;
 float3 gravel = float3(0.26, 0.23, 0.19) * lerp(1.0, a, 1.0);
 // Broken edges (#129; UV0 = metres out from the ribbon's edge and the paved width beyond it, UV1 =
 // amplitude and gravel shoulder). The pavement ends on a ragged line about the true edge: slow wander
@@ -637,7 +647,8 @@ if (amp > 0.001 && UV0.x > -1.6)
 col = lerp(col, gravel, grav);
 col *= lerp(1.0, 0.7, ravel);
 col = lerp(col, float3(0.20, 0.16, 0.11) * lerp(1.0, a, 0.8), saturate(0.55 * dust + 0.8 * soil));
-Roughness = saturate(0.80 + 0.10 * (1.0 - a) + 0.05 * grav + 0.12 * max(dust, soil));
+// Dry asphalt about 0.7-0.78 (graphics review: 0.8-0.9 read as chalk at grazing angles; 0.66 read wet; estimate).
+Roughness = saturate(0.7 + 0.08 * (1.0 - a) + 0.1 * grav + 0.18 * max(dust, soil));
 // A race track (OsdsTileBuilder: alpha 0.5 racing asphalt, 0.25 concrete, 1 a road; B the rubbered-in groove). Racing
 // asphalt is a dense, even mix of hard aggregate, resurfaced every few years: darker, coarser in the
 // close-up grain, without the patched cracks of a public road. Concrete tracks (Bristol, Dover) are
@@ -645,10 +656,11 @@ Roughness = saturate(0.80 + 0.10 * (1.0 - a) + 0.05 * grav + 0.12 * max(dust, so
 float track = VA < 0.75 ? 1.0 : 0.0;
 float concreteTrack = VA < 0.375 ? 1.0 : 0.0;
 col = lerp(col, Tint.rgb * lerp(1.0, a, 0.6) * lerp(1.0, macro, 0.12) * 0.86, track * (1.0 - concreteTrack));
-col = lerp(col, float3(0.40, 0.39, 0.36) * lerp(1.0, a, 0.25) * lerp(1.0, macro, 0.18), concreteTrack);
+col = lerp(col, float3(0.29, 0.285, 0.265) * lerp(1.0, a, 0.25) * lerp(1.0, macro, 0.18), concreteTrack); // aged concrete 0.26-0.30 (estimate)
 col *= lerp(1.0, lerp(0.62, 0.45, concreteTrack), VC.b * track);
-Roughness = lerp(Roughness, lerp(0.86, 0.9, concreteTrack), track);
+Roughness = lerp(Roughness, lerp(0.74, 0.8, concreteTrack), track);
 Roughness = lerp(Roughness, 0.66, VC.b * track);
+)HLSL") TEXT(R"HLSL(
 // Sealed cracks ("tar snakes"): on the older stretches of a paved road, thin meandering lines of
 // black crack sealant, a few metres apart. Drawn as the 0.5 contour of a two-octave value noise,
 // 2.4 cm wide, filtered by the pixel's footprint (coverage, not aliasing) and faded out where a
@@ -659,10 +671,15 @@ Roughness = lerp(Roughness, 0.66, VC.b * track);
 	float2 tq = m / 3.7;
 	float fld = 0.72 * SC_VN(tq, float2(0.0, 0.0)) + 0.28 * SC_VN(tq * 2.6 + float2(3.1, 7.7), float2(11.0, 5.0));
 	float age = saturate((macro2 - 0.97) * 5.0) * (1.0 - grav) * (VA < 0.75 ? 0.0 : 1.0);
-	float px = max(length(fwidth(m)), 1e-4);
-	float hwpx = 0.012 / px;
+	// The footprint that matters is the one across the crack: a crack running down the road stays a few
+	// centimetres across a pixel long after the pixel is a metre long (it vanished at 12 m with the isotropic
+	// size). The field's gradient in metres comes from its screen gradient and the pixel's metres (mx, my, det).
+	float2 fs = float2(ddx(fld), ddy(fld));
+	float2 gm = float2(fs.x * my.y - fs.y * mx.y, fs.y * mx.x - fs.x * my.x) * (abs(det) > 1e-12 ? 1.0 / det : 0.0);
+	float across = max(fwidth(fld) / max(length(gm), 1e-4), 1e-4); // metres per pixel across the crack
+	float hwpx = 0.012 / across;
 	float dpx = abs(fld - 0.5) / max(fwidth(fld), 1e-6);
-	float tar = saturate(hwpx + 0.5 - dpx) * saturate(2.0 * hwpx) * (1.0 - smoothstep(0.03, 0.12, px)) * age;
+	float tar = saturate(hwpx + 0.5 - dpx) * saturate(2.0 * hwpx) * (1.0 - smoothstep(0.06, 0.24, across)) * age;
 	col = lerp(col, Tint.rgb * 0.38, tar);
 	Roughness = lerp(Roughness, 0.55, tar);
 	#undef SC_VN
@@ -736,7 +753,7 @@ float damp = saturate(Wet * 2.0);
 float low = macro * lerp(1.0, macro2, 0.5);
 float puddle = saturate((Wet - 0.4) * 2.5) * smoothstep(0.93, 0.82, low);
 col *= lerp(1.0, 0.6, damp) * lerp(1.0, 0.85, puddle);
-Roughness = lerp(lerp(Roughness, 0.35, damp), 0.04, puddle);
+Roughness = lerp(lerp(Roughness, 0.15, damp), 0.04, puddle); // a damp road's film: roughness about 0.15 (graphics review; estimate)
 Nrm = normalize(lerp(VN + g, VN, puddle));
 // Standing water reflects as water (F0 0.02, Specular 0.25), not as plastic (0.04, the default 0.5).
 Spec = lerp(0.5, 0.25, puddle);
@@ -822,7 +839,13 @@ if (EdgeBreak > 0.5)
 	}
 }
 float3 g = float3(-(ax - a), -(ay - a), 0.0) * Bump * (1.0 - vertical);
-Nrm = normalize(VN + g);
+// Rain: concrete is lighter and more porous than asphalt, so it darkens less in ratio but visibly (to about
+// 0.7 of its dry albedo; Lekner and Dorf 1988 for the form, estimate for concrete) and a damp film is glossy
+// (roughness about 0.15 on the flat; walls stay drier).
+float damp = saturate(Wet * 2.0) * (1.0 - 0.7 * vertical);
+col *= lerp(1.0, 0.7, damp);
+Roughness = lerp(Roughness, 0.15, damp);
+Nrm = normalize(VN + g * (1.0 - 0.6 * damp));
 return max(col, 0.0);
 )HLSL");
 
@@ -835,8 +858,12 @@ float a = dot(Texture2DSample(Grain, GrainSampler, m / sc.QP(2.6)).rgb, W) / mea
 float worn = dot(Texture2DSample(Grain, GrainSampler, m / sc.QP(9.0) + 0.61).rgb, W) / meanL;
 float keep = saturate(0.55 + 0.45 * a) * saturate(0.8 + 0.2 * worn);
 Roughness = 0.6 + 0.2 * (1.0 - keep);
+// Rain: road paint is less porous than the asphalt round it and darkens only a little (to about 0.85), but the
+// water film over it is glossy (estimates).
+float damp = saturate(Wet * 2.0);
+Roughness = lerp(Roughness, 0.15, damp);
 Nrm = normalize(VN);
-return VC.rgb * keep;
+return VC.rgb * keep * lerp(1.0, 0.85, damp);
 )HLSL");
 
 		const TCHAR* WaterCode = TEXT(R"HLSL(
@@ -1188,6 +1215,59 @@ else if (kind < 8.5) { col = float3(0.8, 0.78, 0.72); rough = 0.2; emis = Lights
 else if (kind < 9.5) { col = float3(0.03, 0.045, 0.05); rough = 0.05; }
 // Painted metal panels are smoother than render, block and concrete rougher (not the glass).
 rough = lerp(rough, lerp(0.95, 0.5, rib.y), saturate(rib.x + rib.y) * (1.0 - rPane));
+// ---- Corners (4.0; the Owner: buildings' edges were "too hard and perfect"). UV2 (OsdsWallCorner): x half the
+// facade's span (along runs -x..x), y its two ends' flags (1 start outside, 2 start inside, 4 and 8 the end; 16:
+// along runs against up x normal).
+// No real arris is a ruled line. Stucco is formed over a corner bead (bullnose beads: 3/4 in, 19 mm radius) and
+// cast concrete over a 3/4 in chamfer strip; brick, block and stone arrises are worn a few mm, siding meets a
+// corner board, metal panels a folded trim (estimates). The rounded arris turns the normal toward the other face,
+// so a corner catches the sun over a few pixels instead of one; its paint chips, hands and bumpers grime its
+// foot, and an inside corner holds dirt (estimates).
+float cTilt = 0.0, cMirror = 1.0; // the normal's lean along the wall (+ toward the end)
+float cFlags = round(UV2.y);
+if (EdgeWear > 0.5 && cFlags > 0.5 && vertical > 0.5 && (kind < 1.5 || (kind > 10.5 && kind < 13.5)))
+{
+	float cHalf = UV2.x;
+	float cdS = along + cHalf, cdE = cHalf - along; // metres to the facade's start and end
+	float cfS = fmod(cFlags, 4.0), cfE = floor(fmod(cFlags, 16.0) / 4.0);
+	cMirror = cFlags > 15.5 ? -1.0 : 1.0;
+	float cVexS = step(0.5, cfS) * step(cfS, 1.5), cCaveS = step(1.5, cfS);
+	float cVexE = step(0.5, cfE) * step(cfE, 1.5), cCaveE = step(1.5, cfE);
+	// Render and concrete 19 mm; brick, block and stone 8; siding 6; metal 4.
+	float cRad = (wallMat < 0.5 || (wallMat > 4.5 && wallMat < 5.5)) ? 0.019 : (wallMat < 1.5 || wallMat > 2.5 && wallMat < 4.5 ? 0.008 : (wallMat < 2.5 ? 0.006 : 0.004));
+	// The arris wanders up the corner over 10-30 cm (plaster and worn masonry are never straight; estimate +-40 %).
+	// The grain texture is 1024 texels a repeat: h * 0.05 puts a texel every 2 cm up the corner.
+	float cWob = dot(Texture2DSampleLevel(Grain, GrainSampler, float2(h * 0.05, seed * 11.0 + 0.37), 3).rgb, W) / meanL;
+	cRad *= lerp(0.6, 1.4, saturate(cWob - 0.5));
+	float cFp = max(fwidth(along), 1e-4);
+	float cVis = saturate(1.5 - cFp / cRad); // gone once the round is under a pixel
+	// A quarter round of radius cRad on the mesh's sharp corner: on this face the normal turns up to 45 degrees,
+	// sin(turn) = 1 - d / cRad.
+	float cAS = min(asin(saturate(1.0 - cdS / cRad)), 0.7854) * cVexS;
+	float cAE = min(asin(saturate(1.0 - cdE / cRad)), 0.7854) * cVexE;
+	cTilt = (tan(cAE) - tan(cAS)) * cVis * (1.0 - rPane);
+	float cdV = min(lerp(1e4, cdS, cVexS), lerp(1e4, cdE, cVexE)); // to the nearest outside corner
+	float cdC = min(lerp(1e4, cdS, cCaveS), lerp(1e4, cdE, cCaveE)); // to the nearest inside corner
+	// Chips along an outside arris, most within reach of hands and bumpers: the render shows grey under the paint,
+	// masonry its broken face. Spots 1-4 cm into the face; faded where they would be under a pixel.
+	// A texel every 5 mm up the corner, read at mip 1: chips 1-4 cm tall.
+	float cChipN = dot(Texture2DSampleLevel(Grain, GrainSampler, float2(h * 0.2, seed * 7.7 + 0.11), 1).rgb, W) / meanL;
+	float cReach = lerp(1.0, 0.35, smoothstep(1.0, 2.5, h));
+	float cChip = (1.0 - smoothstep(0.01, 0.04, cdV)) * smoothstep(1.12, 1.4, cChipN) * cReach * saturate(1.5 - cFp / 0.02);
+	float3 cUnder = wallMat < 0.5 ? float3(0.42, 0.41, 0.38) : col * 0.8;
+	col = lerp(col, cUnder, cChip * 0.6 * (1.0 - rPane));
+	rough = lerp(rough, min(rough + 0.1, 1.0), cChip);
+	// Grime at an outside corner's foot (10 % darker under 0.3-1.6 m) and in an inside corner (10 % within 0.3 m).
+	float cGrime = (1.0 - smoothstep(0.0, 0.12, cdV)) * (1.0 - smoothstep(0.3, 1.6, h)) * 0.10 + (1.0 - smoothstep(0.0, 0.3, cdC)) * 0.10;
+	// Weathering band up the whole outside corner: wind eddies at the edge drop dirt and rain wets it longest, so the
+	// last 0.25 m of each face reads darker from the street (8-10 % in screen values, full from 0.2 m; estimate from
+	// photos of render and brick corners). The colour here is linear, and the tone curve's shoulder flattens a sunlit
+	// wall: on screen 10 % linear measured 3-4 % darker, 16 % measured 5 % (Marietta, about 40 m); 22 % is for 6-8 %.
+	// No fade with distance: it is a colour change a quarter of a metre wide, still several pixels at 60 m, which is
+	// what makes a corner read as an object rather than a ruled line.
+	float cBand = (1.0 - smoothstep(0.2, 0.26, cdV)) * 0.22;
+	col *= (1.0 - cGrime * (1.0 - rPane)) * (1.0 - cBand * (1.0 - rPane));
+}
 float spec = 0.5;
 if (layOn > 0.5)
 {
@@ -1323,6 +1403,13 @@ Emis = emis;
 		float3 Tx = lerp(float3(1.0, 0.0, 0.0), Tw, vertical);
 		float3 By = lerp(float3(0.0, -1.0, 0.0), float3(0.0, 0.0, 1.0), vertical);
 		nrm = normalize(nrm + (Tx * (lTilt.x - bump.x) + By * (lTilt.y - bump.y)) * (1.0 - rPane)); // glass is flat
+	}
+	if (abs(cTilt) > 1e-4)
+	{
+		// The rounded corner (above): lean along the wall toward the corner. +along is up x normal, or its
+		// opposite on a footprint wound the other way (no screen derivatives: they straddle the corner).
+		float3 Tc = normalize(cross(float3(0.0, 0.0, 1.0), normalize(VN)) + float3(1e-5, 1e-5, 0.0)) * cMirror;
+		nrm = normalize(nrm + Tc * cTilt);
 	}
 	Nrm = nrm;
 }
@@ -1555,11 +1642,13 @@ return col;
 			AddInput(Custom, TEXT("GrainMean"), VectorParam(Material, TEXT("GrainMean"), FLinearColor(0.2f, 0.2f, 0.2f)));
 			AddInput(Custom, TEXT("Tint"), VectorParam(Material, TEXT("Tint"), FLinearColor(0.34f, 0.33f, 0.31f)));
 			AddInput(Custom, TEXT("Bump"), ScalarParam(Material, TEXT("Bump"), 0.15f));
+			AddInput(Custom, TEXT("Wet"), ScalarParam(Material, TEXT("Wet"), 0.f));
 			break;
 		case EOsdsTileLayer::Paint:
 			Custom->Code = FString(SeamCode) + PaintCode;
 			AddInput(Custom, TEXT("Grain"), TextureParam(Material, TEXT("Grain"), DefaultTexture));
 			AddInput(Custom, TEXT("GrainMean"), VectorParam(Material, TEXT("GrainMean"), FLinearColor(0.2f, 0.2f, 0.2f)));
+			AddInput(Custom, TEXT("Wet"), ScalarParam(Material, TEXT("Wet"), 0.f));
 			break;
 		case EOsdsTileLayer::Building:
 		case EOsdsTileLayer::Props:
@@ -1579,6 +1668,9 @@ return col;
 			AddInput(Custom, TEXT("Wet"), ScalarParam(Material, TEXT("Wet"), 0.f));
 			AddInput(Custom, TEXT("UV0"), TexCoord(Material, 0));
 			AddInput(Custom, TEXT("UV1"), TexCoord(Material, 1));
+			// A wall's corners (OsdsWallCorner): half the facade's span and its corner flags.
+			AddInput(Custom, TEXT("UV2"), TexCoord(Material, 2));
+			AddInput(Custom, TEXT("EdgeWear"), ScalarParam(Material, TEXT("EdgeWear"), OsdsWallCorner::IsOn() ? 1.f : 0.f));
 			AddInput(Custom, TEXT("Lights"), ScalarParam(Material, TEXT("Lights"), 0.f));
 			AddInput(Custom, TEXT("CV"), AddExpression<UMaterialExpressionCameraVectorWS>(Material)); // the rooms behind the windows
 			{

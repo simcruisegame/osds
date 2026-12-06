@@ -25,6 +25,7 @@ The tile build (`OsdsTileBuilder`) computes one **signed distance** per ground v
 | `gravel_road` | unpaved ribbon | `FOsdsRibbon::bUnpaved` |
 | `driveway` | service road, driveway, kerb cut | `FOsdsRibbon::bService` |
 | `wall_base` | wall meets ground | not read by the tile build yet |
+| `track_runoff` | race track (class `raceway`): level run-off, no ditch | `FOsdsRibbon::bTrack` |
 
 Which row a road side uses is a function of the road's tags only, so both Tiles of a Seam pick the same row.
 
@@ -43,6 +44,10 @@ Two checks, same rule (ADR 0008: no zero-width Transition):
 1. `check-transitions.py`: every row has positive `edge_width_m`, `blend.width_m`, `raggedness_m`, `fade_m` and spill `reach_m`; all material ids exist; every number has a source; weights sum to 1.
 2. Automation test `OSDS.World.Transitions`: tiles built at a city street, a rural road, a gravel road and a highway report the Transitions they used (`FOsdsTileBuild::TransitionsUsed`); a tile that used a row with zero width, or whose ground vertices beside a road carry zero blend width, fails.
 
+## Edge steps
+
+Where the built edge (a shoulder or a town edge with no kerb) meets the ground, the edge grades onto the terrain over 1.5 m instead of standing on a vertical skirt, except at a bridge, near another carriageway and at a Seam. `OsdsRoadCheck::FindEdgeSteps` samples the surface across every station's outer edge every 5 cm and reports any change over 5 cm; `OSDS.World.EdgeSteps.Synthetic` (country road and race track, flat and on a 7 % side slope) allows none, and `OSDS.World.EdgeSteps.BundledTiles` is a ratchet (2026-12-05: 34909 before town and track edges were graded, 497 after, 74 of them away from other roads).
+
 ## Noise
 
 The ragged edge is world-anchored deterministic noise, evaluated in the shader from world metres (the same field the asphalt edge uses, #129). It is not seeded per tile, so both Tiles of a Seam draw the same line and a cache rebuild draws the same edge (ADR 0005).
@@ -51,7 +56,7 @@ The ragged edge is world-anchored deterministic noise, evaluated in the shader f
 
 | Row | Ground shape (foreslope, ditch, backslope, fill, reach) | Blend |
 |---|---|---|
-| `rural_shoulder_ditch`, `highway_shoulder`, `gravel_road` | read, beyond the built edge | read |
+| `rural_shoulder_ditch`, `highway_shoulder`, `gravel_road`, `track_runoff` | read, beyond the built edge | read |
 | `city_kerb_gutter`, `suburban_edge`, `driveway` | not yet (the kerb, gutter, sidewalk and town-edge geometry is still `OsdsRoadSection`; a test pins the table's widths and drops to those constants) | read |
 | `wall_base` | not read by the tile build | not read |
 

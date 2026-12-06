@@ -615,8 +615,11 @@ namespace OsdsScan
 		TArray<FColor> Px;
 		Px.SetNumUninitialized(Stored * Stored);
 		for (int32 k = 0; k < Px.Num(); ++k) Px[k] = ClassColour(Scan.Clas.IsValidIndex(k) ? Scan.Clas[k].R : 0);
-		IImageWrapperModule& Module = FModuleManager::LoadModuleChecked<IImageWrapperModule>(TEXT("ImageWrapper"));
-		const TSharedPtr<IImageWrapper> Png = Module.CreateImageWrapper(EImageFormat::PNG);
+		// A tile builds on a worker: only the game thread may load the module (it asserts otherwise).
+		IImageWrapperModule* Module = FModuleManager::GetModulePtr<IImageWrapperModule>(TEXT("ImageWrapper"));
+		if (!Module && IsInGameThread()) Module = &FModuleManager::LoadModuleChecked<IImageWrapperModule>(TEXT("ImageWrapper"));
+		if (!Module) return false;
+		const TSharedPtr<IImageWrapper> Png = Module->CreateImageWrapper(EImageFormat::PNG);
 		if (!Png.IsValid() || !Png->SetRaw(Px.GetData(), Px.Num() * sizeof(FColor), Stored, Stored, ERGBFormat::BGRA, 8)) return false;
 		const FString Path = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Scan"), TEXT("view"), OsdsTileName(Scan.Tile) + TEXT(".png"));
 		const TArray64<uint8> Bytes = Png->GetCompressed();

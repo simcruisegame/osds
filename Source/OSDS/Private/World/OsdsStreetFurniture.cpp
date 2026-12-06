@@ -4,9 +4,12 @@
 
 #include "Knowledge/OsdsFurnitureData.h"
 #include "Knowledge/OsdsPlaceGraph.h"
+#include "World/OsdsCarlaCatalog.h"
 #include "World/OsdsCellContext.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsRoadNetwork.h"
+#include "World/OsdsStreetProps.h"
+#include "World/OsdsTileBuilder.h"
 #include "World/OsdsTileData.h"
 #include "World/OsdsTileDetail.h"
 #include "HAL/IConsoleManager.h"
@@ -83,10 +86,18 @@ namespace
 		return Default;
 	}
 
+	/** Whether an OSM colour word names a paint (else the default stands). */
+	bool HasPaint(const FString& Word)
+	{
+		FLinearColor C;
+		return !Word.IsEmpty() && (OsdsPlaceGraph::ParseColour(Word, C) || Word == TEXT("silver") || Word == TEXT("chrome"));
+	}
+
 	/** The look of a kind at this place: the strongest "<kind>:<colour>" fact of the region, or the default. */
-	FLinearColor PlaceColour(const FOsdsFactSet& Facts, const TCHAR* Kind, const FLinearColor& Default)
+	FLinearColor PlaceColour(const FOsdsFactSet& Facts, const TCHAR* Kind, const FLinearColor& Default, bool* bOutFact = nullptr)
 	{
 		const FName Best = Facts.Strongest(Kind);
+		if (bOutFact) *bOutFact = !Best.IsNone();
 		if (Best.IsNone()) return Default;
 		FString V = Best.ToString();
 		V.RemoveFromStart(FString(Kind) + TEXT(":"));
@@ -109,8 +120,13 @@ namespace
 	bool Place(const OsdsTileDetail::FContext& X, const FVector2d& P, double Setback, FSpot& Out)
 	{
 		const FOsdsRoadNetwork& Roads = X.B.Roads;
+		// The ground as drawn (the conditioned terrain), not the raw height data: near roads they differ.
+		auto GroundAt = [&X](const FVector2d& Q)
+		{
+			return X.B.TerrainN > 0 ? X.B.TerrainHeightAt(FVector2d(FMath::Clamp(Q.X, 0.0, X.Side), FMath::Clamp(Q.Y, 0.0, X.Side))) : X.Data.HeightAtUnit(Q / X.Side);
+		};
 		Out.P = P;
-		Out.Z = X.Data.HeightAtUnit(P / X.Side);
+		Out.Z = GroundAt(P);
 		FOsdsRoadHit Hit;
 		if (!Roads.FindNearest(P, 14.0, Hit) || !Roads.Ribbons.IsValidIndex(Hit.Ribbon)) return true;
 		const FOsdsRibbon& R = Roads.Ribbons[Hit.Ribbon];
@@ -133,10 +149,35 @@ namespace
 		Out.Along = FVector2d(-Out.ToRoad.Y, Out.ToRoad.X);
 		const double Edge = FMath::Lerp(A.Height(HalfW * Sgn), B.Height(HalfW * Sgn), Tt);
 		const double Walk = bKerb ? Edge - GutterDropM + CurbFaceM + SidewalkSlope * (Lateral - Behind) : Edge - TownEdgeDropM;
-		// Within the sidewalk's reach the walk's height; further back, the ground.
-		Out.Z = (Lateral - Behind) < 4.0 ? Walk : FMath::Max(Walk, Out.Z);
+		// On the walk as drawn (its own width at this station), the walk's height; behind it, the
+		// ground: a lawn behind a narrow walk can lie half a metre lower, and a cabinet mapped there
+		// stood in the air on the walk's height.
+		const double Reach = bKerb ? (Side.SidewalkM.IsValidIndex(Hit.Station) ? Side.SidewalkM[Hit.Station] : 0.0) + 0.1 : 0.5;
+		Out.Z = (Lateral - Behind) <= Reach ? Walk : GroundAt(Out.P);
 		Out.bByRoad = true;
 		return !OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, Out.P);
+	}
+
+	/**
+	 * The kind as a model (OsdsStreetProps) where one is usable: an instance at the spot, its front
+	 * (+X of the model after the entry's turn) toward Front, standing on Z (tile m). False: build
+	 * the code version. Tints are linear colours with an amount (0: the model's own colour).
+	 */
+	bool Model(const OsdsTileDetail::FContext& X, const TCHAR* Kind, const FVector2d& P, const FVector2d& Front, double Z, uint32 Hash,
+		const FLinearColor& Tint1, float Amount1, const FLinearColor& Tint2 = FLinearColor::Black, float Amount2 = 0.f)
+	{
+		const int32 Entry = OsdsStreetProps::EntryFor(Kind, Hash);
+		if (Entry == INDEX_NONE) return false;
+		const FOsdsCarlaEntry& E = OsdsCarlaCatalog::Entries()[Entry];
+		FOsdsPropInstance I;
+		I.Entry = Entry;
+		I.LocationCm = FVector(P.X * 100.0, P.Y * 100.0, Z * 100.0 + OsdsStreetProps::BaseOffsetCm(Entry));
+		I.YawDeg = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Front.Y, Front.X)) + E.YawDeg);
+		I.Scale = 1.f;
+		I.Tint1 = FVector4f(Tint1.R, Tint1.G, Tint1.B, Amount1);
+		I.Tint2 = FVector4f(Tint2.R, Tint2.G, Tint2.B, Amount2);
+		X.B.PropInstances.Add(I);
+		return true;
 	}
 
 	void Hydrant(const FProps& W, const FSpot& S, const FLinearColor& Body, const FLinearColor& Cap)
@@ -193,6 +234,27 @@ namespace
 		W.Box(S.P, S.ToRoad, 0.48, 0.53, S.Z + 0.05, S.Z + 1.05, Blue, Kind::Metal);
 		W.Cylinder(S.P, 0.26, 0.2, S.Z + 1.05, S.Z + 1.24, 8, Blue, Kind::Metal, true);
 		for (const double Side : { -0.2, 0.2 }) W.Box(S.P + S.Along * Side, S.ToRoad, 0.42, 0.05, S.Z, S.Z + 0.06, Srgb(40, 40, 42), Kind::Metal);
+	}
+
+	void Mailbox(const FProps& W, const FSpot& S, double RoadZ, const FLinearColor& Box, const FLinearColor& Post)
+	{
+		// A curbside mailbox: USPS asks for the box's floor 41-45 in (1.04-1.14 m) above the road and its door
+		// 6-8 in (15-20 cm) back from the curb face (USPS curbside mailbox guidelines); a No. 1 box is about
+		// 0.48 m long, 0.16 m wide and 0.22 m tall with a rounded top (estimate). A 4x4 post, set back so the
+		// door is over the curb line.
+		const double Floor = RoadZ + 1.09;
+		const FVector2d PostAt = S.P - S.ToRoad * 0.12;
+		W.Box(PostAt, S.ToRoad, 0.09, 0.09, S.Z - 0.05, Floor, Post, Kind::Trim);
+		W.Box(PostAt + S.ToRoad * 0.14, S.ToRoad, 0.52, 0.1, Floor - 0.06, Floor, Post, Kind::Trim, true);
+		const FVector2d BoxAt = PostAt + S.ToRoad * 0.16;
+		W.Box(BoxAt, S.ToRoad, 0.48, 0.16, Floor, Floor + 0.14, Box, Kind::Metal, true);
+		// The rounded top as a low ridge along the box.
+		const FVector2d Sd(-S.ToRoad.Y, S.ToRoad.X);
+		const FVector2d A = BoxAt - S.ToRoad * 0.24, Bp = BoxAt + S.ToRoad * 0.24;
+		W.Quad(FVector3d(A.X - Sd.X * 0.08, A.Y - Sd.Y * 0.08, Floor + 0.14), FVector3d(Bp.X - Sd.X * 0.08, Bp.Y - Sd.Y * 0.08, Floor + 0.14),
+			FVector3d(Bp.X, Bp.Y, Floor + 0.22), FVector3d(A.X, A.Y, Floor + 0.22), Box, Kind::Metal);
+		W.Quad(FVector3d(Bp.X + Sd.X * 0.08, Bp.Y + Sd.Y * 0.08, Floor + 0.14), FVector3d(A.X + Sd.X * 0.08, A.Y + Sd.Y * 0.08, Floor + 0.14),
+			FVector3d(A.X, A.Y, Floor + 0.22), FVector3d(Bp.X, Bp.Y, Floor + 0.22), Box, Kind::Metal);
 	}
 
 	void BikeRack(const FProps& W, const FSpot& S, const FLinearColor& Col)
@@ -263,12 +325,15 @@ namespace OsdsStreetFurniture
 			Rules.RegionFacts(X.LatDeg, X.LonDeg, Facts);
 			Rules.Infer(Facts);
 		}
-		const FLinearColor HydrantBody = PlaceColour(Facts, TEXT("hydrant"), Srgb(196, 40, 36));
+		// A model keeps its own colours unless the place (a fact) or the object (its OSM colour) says otherwise.
+		bool bHydrantFact = false, bBenchFact = false, bBinFact = false, bBollardFact = false;
+		const FLinearColor HydrantBody = PlaceColour(Facts, TEXT("hydrant"), Srgb(196, 40, 36), &bHydrantFact);
 		const FLinearColor HydrantCap = PlaceColour(Facts, TEXT("hydrant_cap"), HydrantBody);
-		const FLinearColor BenchSeat = PlaceColour(Facts, TEXT("bench"), Srgb(118, 84, 56));
+		const FLinearColor BenchSeat = PlaceColour(Facts, TEXT("bench"), Srgb(118, 84, 56), &bBenchFact);
 		const FLinearColor Frame = PlaceColour(Facts, TEXT("street_metal"), Srgb(40, 44, 42));
-		const FLinearColor BinColour = PlaceColour(Facts, TEXT("bin"), Srgb(34, 58, 44));
-		const FLinearColor BollardColour = PlaceColour(Facts, TEXT("bollard"), Srgb(70, 72, 72));
+		const FLinearColor BinColour = PlaceColour(Facts, TEXT("bin"), Srgb(34, 58, 44), &bBinFact);
+		const FLinearColor BollardColour = PlaceColour(Facts, TEXT("bollard"), Srgb(70, 72, 72), &bBollardFact);
+		auto Amount = [](bool bFact, const FString& Osm) { return bFact || HasPaint(Osm) ? 1.f : 0.f; };
 
 		// 1. What the map has, where the map has it.
 		TArray<FOsdsFurniture> Items;
@@ -279,15 +344,34 @@ namespace OsdsStreetFurniture
 			const FVector2d U = OsdsGeo::LonLatToTile(F.Lon, F.Lat) - FVector2d(X.Data.Id.X, X.Data.Id.Y);
 			if (U.X < 0.0 || U.Y < 0.0 || U.X >= 1.0 || U.Y >= 1.0) continue;
 			const FName K = F.Kind;
-			const double Setback = K == TEXT("fire_hydrant") ? 0.45 : K == TEXT("bollard") ? 0.3 : K == TEXT("bus_stop") ? 0.5 : 0.9;
+			const double Setback = K == TEXT("fire_hydrant") ? 0.45 : K == TEXT("bollard") ? 0.3 : K == TEXT("bus_stop") ? 0.5 : K == TEXT("street_cabinet") ? 0.6 : 0.9;
 			FSpot S;
 			if (!Place(X, U * X.Side, Setback, S)) continue;
 			const uint32 H = HashCombine(GetTypeHash(F.Lat), GetTypeHash(F.Lon));
 			FProps W{ Mesh, static_cast<float>((H >> 8) & 0xFFFF) / 65535.f };
-			if (K == TEXT("fire_hydrant")) { Hydrant(W, S, Paint(F.Colour, HydrantBody), Paint(F.Colour, HydrantCap)); Hydrants.Add(S.P); }
-			else if (K == TEXT("bench")) Bench(W, S, Paint(F.Colour, BenchSeat), Frame);
-			else if (K == TEXT("waste_basket")) Bin(W, S, Paint(F.Colour, BinColour));
-			else if (K == TEXT("bollard")) Bollard(W, S, Paint(F.Colour, BollardColour));
+			if (K == TEXT("fire_hydrant"))
+			{
+				const FLinearColor Body = Paint(F.Colour, HydrantBody);
+				if (!Model(X, TEXT("hydrant"), S.P, S.ToRoad, S.Z, H, Body, Amount(bHydrantFact, F.Colour))) Hydrant(W, S, Body, Paint(F.Colour, HydrantCap));
+				Hydrants.Add(S.P);
+			}
+			else if (K == TEXT("bench"))
+			{
+				const FLinearColor Seat = Paint(F.Colour, BenchSeat);
+				if (!Model(X, TEXT("bench"), S.P, S.ToRoad, S.Z, H, Seat, Amount(bBenchFact, F.Colour))) Bench(W, S, Seat, Frame);
+			}
+			else if (K == TEXT("waste_basket"))
+			{
+				const FLinearColor Col = Paint(F.Colour, BinColour);
+				if (!Model(X, TEXT("bin"), S.P, S.ToRoad, S.Z, H, Col, Amount(bBinFact, F.Colour))) Bin(W, S, Col);
+			}
+			else if (K == TEXT("bollard"))
+			{
+				const FLinearColor Col = Paint(F.Colour, BollardColour);
+				if (!Model(X, TEXT("bollard"), S.P, S.ToRoad, S.Z, H, Col, Amount(bBollardFact, F.Colour))) Bollard(W, S, Col);
+			}
+			// A utility cabinet has no code version: a model or nothing.
+			else if (K == TEXT("street_cabinet")) { if (!Model(X, TEXT("utility_box"), S.P, S.ToRoad, S.Z, H, FLinearColor::Black, 0.f)) continue; }
 			else if (K == TEXT("post_box")) PostBox(W, S);
 			else if (K == TEXT("bicycle_parking")) BikeRack(W, S, Frame);
 			else if (K == TEXT("bus_stop")) BusStop(W, S, F.bShelter, F.bBench, Frame);
@@ -346,14 +430,110 @@ namespace OsdsStreetFurniture
 					const double Edge = FMath::Lerp(A.Height(HalfW * Sgn), Bs.Height(HalfW * Sgn), Tt);
 					S.Z = Edge - GutterDropM + CurbFaceM;
 					FProps W{ Mesh, Cell ? static_cast<float>((Cell->Seed >> 8) & 0xFFFF) / 65535.f : 0.3f };
-					Hydrant(W, S, HydrantBody, HydrantCap);
+					if (!Model(X, TEXT("hydrant"), S.P, S.ToRoad, S.Z, HashCombine(GetTypeHash(r), GetTypeHash(i)), HydrantBody, bHydrantFact ? 1.f : 0.f)) Hydrant(W, S, HydrantBody, HydrantCap);
 					Hydrants.Add(P);
 					++Stats.Inferred;
 				}
 			}
 		}
-		UE_LOG(LogTemp, Display, TEXT("OSDS tile %s: %d street furniture (%d mapped of %d, %d hydrants by rule)"), *OsdsTileName(X.Data.Id),
-			Stats.Mapped + Stats.Inferred, Stats.Mapped, Items.Num(), Stats.Inferred);
+		// 3. A home's driveway and mailbox. Each house built under the pitched-roof recipe that stands back
+		// from a street (a front yard over 4 m) gets a concrete drive, 3.0-3.6 m wide (a single drive is 10-12 ft;
+		// estimate), from behind the sidewalk to its front wall near one end of the house, and (outside dense
+		// blocks) a curbside mailbox beside the drive's mouth. Neither where the drive would cross another
+		// building or reach no wall within 40 m.
+		int32 Drives = 0, Boxes = 0;
+		const FLinearColor DriveC = Srgb(150, 146, 138);
+		static const FLinearColor BoxColours[] = { Srgb(28, 28, 30), Srgb(28, 28, 30), Srgb(200, 200, 196), Srgb(90, 92, 94), Srgb(40, 60, 46) };
+		static const FLinearColor PostColours[] = { Srgb(226, 224, 218), Srgb(96, 72, 52), Srgb(40, 40, 42) };
+		for (int32 HomeIndex = 0; HomeIndex < (Mode == 1 ? B.HomeBuildings.Num() : 0); ++HomeIndex)
+		{
+			const int32 b = B.HomeBuildings[HomeIndex];
+			if (!X.Data.Buildings.IsValidIndex(b)) continue;
+			const TArray<FVector2d>& RingU = X.Data.Buildings[b].Ring;
+			if (RingU.Num() < 3) continue;
+			FVector2d Mid = FVector2d::ZeroVector;
+			for (const FVector2d& P : RingU) Mid += P * X.Side;
+			Mid /= RingU.Num();
+			FOsdsRoadHit Hit;
+			if (!Roads.FindNearest(Mid, 45.0, Hit) || !Roads.Ribbons.IsValidIndex(Hit.Ribbon)) continue;
+			const FOsdsRibbon& R = Roads.Ribbons[Hit.Ribbon];
+			if (R.bService || R.bTrack || R.bPit || R.Class.StartsWith(TEXT("motorway")) || R.Class.StartsWith(TEXT("trunk"))) continue;
+			if (!R.St.IsValidIndex(Hit.Station) || !R.St.IsValidIndex(Hit.Station + 1)) continue;
+			const FOsdsRibbonStation& A = R.St[Hit.Station];
+			const FOsdsRibbonStation& Bs = R.St[Hit.Station + 1];
+			const double Tt = FMath::Clamp(Hit.T, 0.0, 1.0);
+			const FVector2d C = FMath::Lerp(A.C, Bs.C, Tt);
+			const FVector2d Rv = FMath::Lerp(A.R, Bs.R, Tt).GetSafeNormal();
+			const double HalfW = FMath::Lerp(A.HalfW, Bs.HalfW, Tt);
+			const double Sgn = Hit.Lateral >= 0.0 ? 1.0 : -1.0;
+			const int32 SideIndex = Sgn > 0.0 ? 1 : 0;
+			const FOsdsRibbonSide& Side = R.Sides[SideIndex];
+			const bool bKerb = Side.Edge.IsValidIndex(Hit.Station) && Side.Edge[Hit.Station] == EOsdsRoadEdge::Kerb;
+			const double Walk = bKerb && Side.SidewalkM.IsValidIndex(Hit.Station) ? Side.SidewalkM[Hit.Station] : 0.0;
+			const double Behind = HalfW + (bKerb ? GutterM + CurbBatterM + CurbTopM : TownEdgeM);
+			const FVector2d Out = Rv * Sgn, Along(-Out.Y, Out.X);
+			double A0 = 1e9, A1 = -1e9, Near = 1e9;
+			for (const FVector2d& Pu : RingU)
+			{
+				const FVector2d D = Pu * X.Side - C;
+				A0 = FMath::Min(A0, FVector2d::DotProduct(D, Along));
+				A1 = FMath::Max(A1, FVector2d::DotProduct(D, Along));
+				Near = FMath::Min(Near, FVector2d::DotProduct(D, Out));
+			}
+			if (Near - Behind - Walk < 4.0 || A1 - A0 < 5.0) continue;
+			const uint32 H = HashCombine(GetTypeHash(X.Data.Id), static_cast<uint32>(b) * 2654435761u);
+			const double U1 = static_cast<double>((H >> 8) & 0xFFFF) / 65535.0, U2 = static_cast<double>((H >> 16) & 0xFFFF) / 65535.0;
+			const double DriveW = 3.0 + 0.6 * U2;
+			const double DriveA = U1 < 0.5 ? A0 + 0.5 * DriveW + 0.4 : A1 - 0.5 * DriveW - 0.4;
+			const double RoadEdgeZ = FMath::Lerp(A.Height(HalfW * Sgn), Bs.Height(HalfW * Sgn), Tt);
+			const double WalkZ = bKerb ? RoadEdgeZ - GutterDropM + CurbFaceM + SidewalkSlope * Walk : RoadEdgeZ - TownEdgeDropM;
+			// From the back of the walk out to the wall: stop at the first building.
+			const double Start = Behind + Walk + (bKerb ? 0.0 : 0.2);
+			double End = Start;
+			bool bWall = false;
+			for (double L = Start + 0.5; L < Start + 40.0; L += 0.5)
+			{
+				const FVector2d P = C + Along * DriveA + Out * L;
+				if (OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, P)) { bWall = true; break; }
+				End = L;
+			}
+			if (!bWall || End - Start < 3.0) continue;
+			// Strips of 2 m following the ground 5 cm proud (the ground mesh's own triangles lie within a few cm),
+			// level with the walk at the mouth.
+			FProps W{ Mesh, static_cast<float>(U1) };
+			const int32 Steps = FMath::Max(1, FMath::CeilToInt((End - Start) / 2.0));
+			auto Z = [&](const FVector2d& P, double L) { return L <= Start + 1e-3 ? FMath::Max(WalkZ, X.Data.HeightAtUnit(P / X.Side)) + 0.02 : X.Data.HeightAtUnit(P / X.Side) + 0.05; };
+			for (int32 k = 0; k < Steps; ++k)
+			{
+				const double La = Start + (End - Start) * k / Steps, Lb = Start + (End - Start) * (k + 1) / Steps;
+				const FVector2d Pa0 = C + Along * (DriveA - 0.5 * DriveW) + Out * La, Pa1 = C + Along * (DriveA + 0.5 * DriveW) + Out * La;
+				const FVector2d Pb0 = C + Along * (DriveA - 0.5 * DriveW) + Out * Lb, Pb1 = C + Along * (DriveA + 0.5 * DriveW) + Out * Lb;
+				W.Quad(FVector3d(Pa1.X, Pa1.Y, Z(Pa1, La)), FVector3d(Pa0.X, Pa0.Y, Z(Pa0, La)), FVector3d(Pb0.X, Pb0.Y, Z(Pb0, Lb)), FVector3d(Pb1.X, Pb1.Y, Z(Pb1, Lb)), DriveC, Kind::Terrazzo);
+			}
+			++Drives;
+			// The mailbox at the curb beside the drive's mouth, on the side away from the house's middle
+			// (none on blocks with alleys and slot boxes is beyond the map; most US homes off arterials have one;
+			// 70 %, estimate).
+			if (U2 > 0.3 && !R.bMajor)
+			{
+				FSpot S;
+				const double Side2 = DriveA < 0.5 * (A0 + A1) ? -1.0 : 1.0;
+				S.P = C + Along * (DriveA + Side2 * (0.5 * DriveW + 0.6)) + Out * (Behind + 0.18);
+				S.ToRoad = -Out;
+				S.Along = Along;
+				S.Z = bKerb ? RoadEdgeZ - GutterDropM + CurbFaceM : FMath::Max(RoadEdgeZ - TownEdgeDropM, X.Data.HeightAtUnit(S.P / X.Side));
+				S.bByRoad = true;
+				if (!IsInsideBuilding(X, S.P))
+				{
+					const FLinearColor BoxC = BoxColours[(H >> 4) % 5], PostC = PostColours[(H >> 12) % 3];
+					// The model's origin is the post's centre at road level (its floor 1.09 m above it).
+					if (!Model(X, TEXT("mailbox"), S.P - S.ToRoad * 0.12, S.ToRoad, RoadEdgeZ, H, BoxC, 1.f, PostC, 1.f)) Mailbox(W, S, RoadEdgeZ, BoxC, PostC);
+					++Boxes;
+				}
+			}
+		}
+		UE_LOG(LogTemp, Display, TEXT("OSDS tile %s: %d street furniture (%d mapped of %d, %d hydrants by rule, %d driveways, %d mailboxes)"), *OsdsTileName(X.Data.Id),
+			Stats.Mapped + Stats.Inferred + Drives + Boxes, Stats.Mapped, Items.Num(), Stats.Inferred, Drives, Boxes);
 		if (OutStats) *OutStats = Stats;
 	}
 

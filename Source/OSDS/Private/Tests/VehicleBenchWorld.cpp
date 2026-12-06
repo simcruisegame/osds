@@ -105,22 +105,25 @@ AOsdsVehicle* FOsdsVehicleBenchWorld::SpawnVehicle(const FOsdsCarDefinition& Car
 	}
 	Vehicle->SetCarDefinition(Car);
 	Vehicle->GetVehicleMovement()->SetSteeringAssist(bSteeringAssist);
+	// Benches drive the measured car: tyres at their best temperature, as a magazine test warms them.
+	Vehicle->GetVehicleMovement()->StartWarm();
 	Vehicle->GetVehicleMovement()->MaxWheelSubstepSeconds = MaxWheelSubstepS;
 	Vehicle->GetVehicleMovement()->SetPhysicsThreadDriver(MoveTemp(Driver));
 	Vehicle->FinishSpawning(Transform);
 	return Vehicle;
 }
 
-bool FOsdsVehicleBenchWorld::RunUntil(TFunctionRef<bool()> Done, double MaxSimSeconds)
+bool FOsdsVehicleBenchWorld::RunUntil(TFunctionRef<bool()> Done, double MaxSimSeconds, double GameFrameS)
 {
 	if (World == nullptr)
 	{
 		return false;
 	}
-	// Six fixed steps per game frame at 360 Hz: the frame rate does not
-	// matter to the vehicle, whose bench driver runs on the physics step.
+	// By default six fixed steps per game frame at 360 Hz: the frame rate does not
+	// matter to the vehicle, whose bench driver runs on the physics step. A given
+	// frame time (the frame-rate matrix) need not be a whole number of steps.
 	const int32 StepsPerFrame = FMath::Max(1, FMath::RoundToInt32((1.0 / 60.0) / FixedStepS));
-	const float FrameS = static_cast<float>(StepsPerFrame * FixedStepS);
+	const float FrameS = GameFrameS > 0.0 ? static_cast<float>(GameFrameS) : static_cast<float>(StepsPerFrame * FixedStepS);
 	double Elapsed = 0.0;
 	while (!Done())
 	{

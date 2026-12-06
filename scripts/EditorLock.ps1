@@ -86,6 +86,25 @@ function Wait-LockWithHolder {
     }
 }
 
+function Wait-ZenSettled {
+    # Unreal's Zen storage server (the derived data cache) stays up while an editor uses it and shuts down
+    # a little after the last one exits. An editor that starts while it is shutting down can hang for minutes
+    # in "ZenServer AutoLaunch" (2026-12-05: the Ocean Drive view check stalled 476 s right after the test
+    # editor ended). With no editor running, wait for a closing Zen to finish before the next start.
+    param([int]$TimeoutSeconds = 90)
+    $Start = Get-Date
+    while (@(Get-Process -Name 'zenserver' -ErrorAction SilentlyContinue).Count -gt 0 -and
+           @(Get-Process -Name 'UnrealEditor*' -ErrorAction SilentlyContinue).Count -eq 0) {
+        if (((Get-Date) - $Start).TotalSeconds -ge $TimeoutSeconds) {
+            Write-Host "Zen still up $TimeoutSeconds s after the last editor ended (left as it is)."
+            return
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    $Waited = [int]((Get-Date) - $Start).TotalSeconds
+    if ($Waited -gt 0) { Write-Host "Waited $Waited s for the last editor's Zen server to close." }
+}
+
 function Enter-EditorLock {
     param([int]$TimeoutMinutes = 60, [string]$Why = 'editor run', [switch]$GpuTest)
     if ($GpuTest) {
@@ -114,6 +133,7 @@ function Enter-EditorLock {
         # The last holder ended without releasing it; the lock is now ours.
     }
     Write-Host 'Editor lock taken.'
+    Wait-ZenSettled
     return $true
 }
 
@@ -167,6 +187,7 @@ function Enter-HeadlessSlot {
             if ($Taken) {
                 $script:HeadlessSlot = $M
                 Write-Host "Headless test slot $I taken."
+                Wait-ZenSettled
                 return $true
             }
             $M.Dispose()

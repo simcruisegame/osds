@@ -31,7 +31,7 @@ Style: ASD-STE100 Simplified Technical English. Facts marked **[unverified]** we
 - `ProfileGPU` (`r.ProfileGPU`): one frame, per pass. Use it for steady GPU cost.
 - `stat streaming`, `stat physics`, `stat chaos`: streaming and physics cost.
 - Epic: "there is no substitute for profiling directly on your target hardware".
-- OSDS sampler: `FOsdsPerfSampler` writes `Saved/Profiling/OsdsPerf.csv` (frame avg/p50/p95/p99, GPU avg/p95, game, render). `-OsdsDrivePerf` runs it on the drive.
+- OSDS sampler: `FOsdsPerfSampler` writes `Saved/Profiling/OsdsPerf.csv` (frame avg/p50/p95/p99, GPU avg/p95, game, render, longest frame, frames over 50 ms). `-OsdsDrivePerf` runs it on the drive.
 - Use Development or Test builds, not the editor in PIE, for numbers. Close other Unreal processes (they share the GPU).
 
 ### 3.2 Rendering costs (UE 5)

@@ -24,6 +24,7 @@
 #include "World/OsdsTileData.h"
 #include "World/OsdsTileDetail.h"
 #include "World/OsdsTileManager.h"
+#include "World/OsdsWater.h"
 #include "World/OsdsWorldStreamer.h"
 #include "World/OsdsWorldSubsystem.h"
 #include "World/OsdsWorldTile.h"
@@ -545,7 +546,7 @@ bool FOsdsTransitionsTest::RunTest(const FString& Parameters)
 	struct FCase { const TCHAR* Class; const TCHAR* Surface; EOsdsTransition Expect; };
 	for (const FCase& Case : { FCase{ TEXT("secondary"), TEXT("paved"), EOsdsTransition::RuralShoulderDitch }, FCase{ TEXT("motorway"), TEXT("paved"), EOsdsTransition::HighwayShoulder },
 		FCase{ TEXT("tertiary"), TEXT("unpaved"), EOsdsTransition::GravelRoad },
-		FCase{ TEXT("minor"), TEXT("unpaved"), EOsdsTransition::GravelRoad } })
+		FCase{ TEXT("minor"), TEXT("unpaved"), EOsdsTransition::GravelRoad }, FCase{ TEXT("raceway"), TEXT("paved"), EOsdsTransition::TrackRunoff } })
 	{
 		FOsdsTileData Data;
 		Data.Id = FIntPoint(100, 100);
@@ -1003,6 +1004,54 @@ bool FOsdsBuildDeterminismTest::RunTest(const FString& Parameters)
 	const uint32 HA = Hash(*Builds[0]), HB = Hash(*Builds[1]);
 	TestEqual(FString::Printf(TEXT("two concurrent builds hash the same (%08x / %08x)"), HA, HB), HA, HB);
 	TestEqual(TEXT("same triangle count"), Builds[0]->NumTriangles(), Builds[1]->NumTriangles());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWaterReasonsTest, "OSDS.World.Water.Reasons", OsdsWorldTest::Flags)
+bool FOsdsWaterReasonsTest::RunTest(const FString& Parameters)
+{
+	// The water layer keeps its source tags; the game draws only water that is there all year
+	// (the safe look elsewhere is dry ground), and says why for each polygon.
+	const FString Json = TEXT("{\"id\":[100,100],\"grid\":4,\"h\":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],\"roads\":[],\"land\":["
+		"[\"water\",\"lake\",[[[0.05,0.05],[0.3,0.05],[0.3,0.3],[0.05,0.3]]]],"
+		"[\"water\",\"lake\",[[[0.6,0.05],[0.95,0.05],[0.95,0.3],[0.6,0.3]]],\"intermittent\"],"
+		"[\"water\",\"river\",[[[0.05,0.6],[0.3,0.6],[0.3,0.95],[0.05,0.95]]],\"tunnel\"],"
+		"[\"water\",\"swimming_pool\",[[[0.6,0.6],[0.65,0.6],[0.65,0.65],[0.6,0.65]]]],"
+		"[\"landcover\",\"grass\",[[[0.4,0.4],[0.5,0.4],[0.5,0.5],[0.4,0.5]]]]]}");
+	FOsdsTileData Data;
+	FString Error;
+	if (!TestTrue(FString::Printf(TEXT("tile parses (%s)"), *Error), OsdsTileData::Parse(Json, Data, Error))) return false;
+	if (!TestEqual(TEXT("five land polygons"), Data.Land.Num(), 5)) return false;
+	TestEqual(TEXT("the intermittent tag is kept"), Data.Land[1].Tags, FString(TEXT("intermittent")));
+	TestTrue(TEXT("open lake"), OsdsWater::ReasonFor(Data.Land[0]) == EOsdsWaterReason::Open);
+	TestTrue(TEXT("seasonal lake"), OsdsWater::ReasonFor(Data.Land[1]) == EOsdsWaterReason::Intermittent);
+	TestTrue(TEXT("culvert"), OsdsWater::ReasonFor(Data.Land[2]) == EOsdsWaterReason::Culvert);
+	TestTrue(TEXT("pool"), OsdsWater::ReasonFor(Data.Land[3]) == EOsdsWaterReason::Pool);
+	TestTrue(TEXT("grass is not water"), OsdsWater::ReasonFor(Data.Land[4]) == EOsdsWaterReason::NotWater);
+	FOsdsLandPolygon Sea;
+	Sea.Layer = TEXT("water");
+	Sea.Class = TEXT("ocean");
+	TestTrue(TEXT("sea"), OsdsWater::ReasonFor(Sea) == EOsdsWaterReason::Sea);
+	const FString Line = OsdsWater::Describe(Data);
+	AddInfo(FString::Printf(TEXT("WATER %s"), *Line));
+	TestEqual(TEXT("the reason line"), Line, FString(TEXT("open 1, pool 1 (not drawn), intermittent 1 (not drawn), culvert 1 (not drawn)")));
+
+	// Built: only the all-year lake (the north-west quarter) becomes a sheet of water.
+	const double Side = OsdsWorldTest::MiamiTileSizeM();
+	const TSharedRef<FOsdsTileBuild> Build = OsdsTileBuilder::Build(Data, Side);
+	const FOsdsMeshData& W = Build->Layer(EOsdsTileLayer::Water);
+	int32 InLake = 0, Elsewhere = 0;
+	for (const FVector& P : W.Positions)
+	{
+		const double U = P.X / (Side * 100.0), V = P.Y / (Side * 100.0);
+		// The sheet follows the 4 x 4 height grid: the lake's cells reach to 0.5 of the tile at most.
+		const bool bLake = U > -0.01 && U < 0.51 && FMath::Abs(V) < 0.51;
+		(bLake ? InLake : Elsewhere) += 1;
+		if (!bLake) AddInfo(FString::Printf(TEXT("WATER vertex outside the lake at (%.3f, %.3f) of the tile"), U, V));
+	}
+	AddInfo(FString::Printf(TEXT("WATER vertices: %d in the lake, %d elsewhere"), InLake, Elsewhere));
+	TestTrue(TEXT("the all-year lake is drawn"), InLake > 0);
+	TestEqual(TEXT("no sheet of water on the dry basin, the culvert or the pool"), Elsewhere, 0);
 	return true;
 }
 

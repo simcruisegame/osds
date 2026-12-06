@@ -1,0 +1,231 @@
+// Copyright OSDS contributors. All Rights Reserved.
+
+#include "Gameplay/OsdsLapBook.h"
+
+#include "Dom/JsonObject.h"
+#include "Gameplay/OsdsPreferences.h"
+#include "HAL/FileManager.h"
+#include "HAL/PlatformProcess.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
+
+namespace
+{
+	double Round(double V, double Step)
+	{
+		return FMath::RoundToDouble(V / Step) * Step;
+	}
+
+	TArray<TSharedPtr<FJsonValue>> Numbers(const double* V, int32 N)
+	{
+		TArray<TSharedPtr<FJsonValue>> Out;
+		for (int32 i = 0; i < N; ++i) Out.Add(MakeShared<FJsonValueNumber>(Round(V[i], 0.0001)));
+		return Out;
+	}
+
+	void ReadNumbers(const TSharedPtr<FJsonObject>& O, const TCHAR* Field, double* Out, int32 N)
+	{
+		const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
+		if (!O->TryGetArrayField(Field, A) || A->Num() != N) return;
+		for (int32 i = 0; i < N; ++i)
+		{
+			const double V = (*A)[i]->AsNumber();
+			Out[i] = FMath::IsFinite(V) && V > 0.0 ? V : 0.0;
+		}
+	}
+}
+
+FOsdsLapReference FOsdsLapRecord::ToReference() const
+{
+	FOsdsLapReference Ref;
+	Ref.LapS = LapS;
+	Ref.Trace = Trace;
+	return Ref;
+}
+
+FOsdsLapBook& FOsdsLapBook::Get()
+{
+	static FOsdsLapBook Book = []()
+	{
+		FOsdsLapBook B;
+		B.bPersistent = OsdsPreferences::IsEnabled();
+		FString Text;
+		if (B.bPersistent && FFileHelper::LoadFileToString(Text, *Path()))
+		{
+			B.FromJson(Text);
+		}
+		return B;
+	}();
+	return Book;
+}
+
+FString FOsdsLapBook::Path()
+{
+	return FPaths::Combine(FPaths::GetPath(OsdsPreferences::Path()), TEXT("laps.json"));
+}
+
+const FOsdsLapRecord* FOsdsLapBook::Find(const FString& TrackId, const FString& CarId) const
+{
+	return Recs.FindByPredicate([&](const FOsdsLapRecord& R) { return R.TrackId == TrackId && R.CarId == CarId; });
+}
+
+bool FOsdsLapBook::Keep(const FOsdsLapRecord& Lap)
+{
+	if (Lap.TrackId.IsEmpty() || Lap.CarId.IsEmpty() || !(Lap.LapS > 0.0)) return false;
+	FOsdsLapRecord* R = Recs.FindByPredicate([&](const FOsdsLapRecord& E) { return E.TrackId == Lap.TrackId && E.CarId == Lap.CarId; });
+	if (!R)
+	{
+		Recs.Add(Lap);
+		return true;
+	}
+	for (int32 i = 0; i < 3; ++i)
+	{
+		const double S = Lap.BestSectorS[i] > 0.0 ? Lap.BestSectorS[i] : Lap.SectorS[i];
+		if (S > 0.0 && (R->BestSectorS[i] <= 0.0 || S < R->BestSectorS[i])) R->BestSectorS[i] = S;
+	}
+	if (R->LapS > 0.0 && Lap.LapS >= R->LapS) return false;
+	const TArray<double> KeepBest = { R->BestSectorS[0], R->BestSectorS[1], R->BestSectorS[2] };
+	*R = Lap;
+	for (int32 i = 0; i < 3; ++i)
+	{
+		if (KeepBest[i] > 0.0 && (R->BestSectorS[i] <= 0.0 || KeepBest[i] < R->BestSectorS[i])) R->BestSectorS[i] = KeepBest[i];
+	}
+	return true;
+}
+
+bool FOsdsLapBook::FindSplits(const FString& TrackId, TArray<FOsdsLapSplit>& Out) const
+{
+	const TArray<FOsdsLapSplit>* S = SplitsByTrack.Find(TrackId);
+	if (!S || S->Num() != 2) return false;
+	Out = *S;
+	return true;
+}
+
+void FOsdsLapBook::SetSplits(const FString& TrackId, const TArray<FOsdsLapSplit>& Splits)
+{
+	if (Splits.Num() == 2) SplitsByTrack.Add(TrackId, Splits);
+}
+
+FString FOsdsLapBook::ToJson() const
+{
+	TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
+	Root->SetNumberField(TEXT("version"), 1);
+	TSharedRef<FJsonObject> Tracks = MakeShared<FJsonObject>();
+	auto TrackObject = [&](const FString& Id)
+	{
+		const TSharedPtr<FJsonObject>* Existing = nullptr;
+		if (Tracks->TryGetObjectField(Id, Existing)) return *Existing;
+		TSharedPtr<FJsonObject> T = MakeShared<FJsonObject>();
+		T->SetObjectField(TEXT("cars"), MakeShared<FJsonObject>());
+		Tracks->SetObjectField(Id, T);
+		return T;
+	};
+	for (const TPair<FString, TArray<FOsdsLapSplit>>& Pair : SplitsByTrack)
+	{
+		TArray<TSharedPtr<FJsonValue>> Lines;
+		for (const FOsdsLapSplit& S : Pair.Value)
+		{
+			const double V[3] = { Round(S.Lat, 1.0e-7), Round(S.Lon, 1.0e-7), Round(S.BearingDeg, 0.01) };
+			TArray<TSharedPtr<FJsonValue>> Line;
+			for (const double X : V) Line.Add(MakeShared<FJsonValueNumber>(X));
+			Lines.Add(MakeShared<FJsonValueArray>(Line));
+		}
+		TrackObject(Pair.Key)->SetArrayField(TEXT("splits"), Lines);
+	}
+	for (const FOsdsLapRecord& R : Recs)
+	{
+		TSharedRef<FJsonObject> Car = MakeShared<FJsonObject>();
+		Car->SetNumberField(TEXT("lap_s"), Round(R.LapS, 0.0001));
+		Car->SetArrayField(TEXT("sectors_s"), Numbers(R.SectorS, 3));
+		Car->SetArrayField(TEXT("best_sectors_s"), Numbers(R.BestSectorS, 3));
+		Car->SetStringField(TEXT("date"), R.Date);
+		Car->SetStringField(TEXT("car_name"), R.CarName);
+		// The path as x, y (m, east and north of the start line's point) and t (s), flat.
+		TArray<TSharedPtr<FJsonValue>> Path;
+		Path.Reserve(R.Trace.Num() * 3);
+		for (const FVector3d& P : R.Trace)
+		{
+			Path.Add(MakeShared<FJsonValueNumber>(Round(P.X, 0.01)));
+			Path.Add(MakeShared<FJsonValueNumber>(Round(P.Y, 0.01)));
+			Path.Add(MakeShared<FJsonValueNumber>(Round(P.Z, 0.0001)));
+		}
+		Car->SetArrayField(TEXT("path"), Path);
+		TrackObject(R.TrackId)->GetObjectField(TEXT("cars"))->SetObjectField(R.CarId, Car);
+	}
+	Root->SetObjectField(TEXT("tracks"), Tracks);
+	FString Text;
+	const TSharedRef<TJsonWriter<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>> Writer = TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Text);
+	FJsonSerializer::Serialize(Root, Writer);
+	return Text;
+}
+
+bool FOsdsLapBook::FromJson(const FString& Json)
+{
+	TSharedPtr<FJsonObject> Root;
+	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Json);
+	const TSharedPtr<FJsonObject>* Tracks = nullptr;
+	if (!FJsonSerializer::Deserialize(Reader, Root) || !Root.IsValid() || !Root->TryGetObjectField(TEXT("tracks"), Tracks)) return false;
+	Recs.Reset();
+	SplitsByTrack.Reset();
+	for (const TPair<FString, TSharedPtr<FJsonValue>>& T : (*Tracks)->Values)
+	{
+		const TSharedPtr<FJsonObject> Track = T.Value.IsValid() ? T.Value->AsObject() : nullptr;
+		if (!Track.IsValid()) continue;
+		const TArray<TSharedPtr<FJsonValue>>* Lines = nullptr;
+		if (Track->TryGetArrayField(TEXT("splits"), Lines) && Lines->Num() == 2)
+		{
+			TArray<FOsdsLapSplit> Splits;
+			for (const TSharedPtr<FJsonValue>& L : *Lines)
+			{
+				const TArray<TSharedPtr<FJsonValue>>& V = L->AsArray();
+				if (V.Num() != 3) break;
+				FOsdsLapSplit S;
+				S.Lat = V[0]->AsNumber();
+				S.Lon = V[1]->AsNumber();
+				S.BearingDeg = V[2]->AsNumber();
+				Splits.Add(S);
+			}
+			SetSplits(T.Key, Splits);
+		}
+		const TSharedPtr<FJsonObject>* Cars = nullptr;
+		if (!Track->TryGetObjectField(TEXT("cars"), Cars)) continue;
+		for (const TPair<FString, TSharedPtr<FJsonValue>>& C : (*Cars)->Values)
+		{
+			const TSharedPtr<FJsonObject> Car = C.Value.IsValid() ? C.Value->AsObject() : nullptr;
+			if (!Car.IsValid()) continue;
+			FOsdsLapRecord R;
+			R.TrackId = T.Key;
+			R.CarId = C.Key;
+			Car->TryGetNumberField(TEXT("lap_s"), R.LapS);
+			if (!(R.LapS > 0.0) || !FMath::IsFinite(R.LapS)) continue;
+			ReadNumbers(Car, TEXT("sectors_s"), R.SectorS, 3);
+			ReadNumbers(Car, TEXT("best_sectors_s"), R.BestSectorS, 3);
+			Car->TryGetStringField(TEXT("date"), R.Date);
+			Car->TryGetStringField(TEXT("car_name"), R.CarName);
+			const TArray<TSharedPtr<FJsonValue>>* Path = nullptr;
+			if (Car->TryGetArrayField(TEXT("path"), Path) && Path->Num() % 3 == 0)
+			{
+				for (int32 i = 0; i + 2 < Path->Num(); i += 3)
+				{
+					R.Trace.Add(FVector3d((*Path)[i]->AsNumber(), (*Path)[i + 1]->AsNumber(), (*Path)[i + 2]->AsNumber()));
+				}
+			}
+			Recs.Add(MoveTemp(R));
+		}
+	}
+	return true;
+}
+
+void FOsdsLapBook::Save() const
+{
+	if (!bPersistent) return;
+	const FString Final = Path();
+	const FString Temp = Final + FString::Printf(TEXT(".%u.tmp"), FPlatformProcess::GetCurrentProcessId());
+	if (FFileHelper::SaveStringToFile(ToJson(), *Temp, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+	{
+		IFileManager::Get().Move(*Final, *Temp, /*bReplace=*/ true);
+	}
+}

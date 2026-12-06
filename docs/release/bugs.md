@@ -18,6 +18,42 @@ Owners: **release** (this gate; fixed on `release/v2.0.0`), **physics** (lane1),
 | R8 | At night on an unlit rural road the low beams light the road to about 45-50 m | `docs/release/evidence/night.txt`: rural night cockpit capture, road brightness down the lane falls to 3/255 at about 50 m | cars | open (minor, routed); the rule asks for about 60 m |
 | R9 | The lowered NB stops 3.3 % shorter than its estimated target after the ride-height fix | `CarTrack.nb2001_lowered`: 70-0 154.8 ft against the 160 ft estimate (81a88f0 lowered the body 20 mm) | physics | FYI: the target is an estimate, not a test of the car |
 
+## Test escapes seen by the Owner at Laguna Seca (2026-12-05)
+
+The Owner watched the race pre-flight (`scripts\preflight.ps1 -ShowWindow -Roads track-lagunaseca -Cars nb2001_lowered -Seconds 90 -ExtraArgs "-OsdsHelpers=2 -OsdsRace=3"`, run `Saved/Review/20261205-064442-6256eba9d-preflight`). The pre-flight passed. No check looks at these faults, so each one escaped.
+
+| # | Bug | Run and evidence | Owner | Status |
+|---|---|---|---|---|
+| L1 | The racing line climbed over the race cars | The road-height trace hit any visible object, so a car's roof counted as road | tracks | fixed: the trace now hits only the world's static ground; check: frames with a car on the line |
+| L2 | The racing line looked like a flat neon strip floating over the road | It was drawn as an unlit camera-facing debug line in full green | tracks | fixed: the line is now a strip of lit road paint lying on the surface (lane-paint albedo) |
+| L3 | The hill grass is flat and looks like clay | Frame 002 and the Owner's frame: no grass blades or tufts, an even pale tan-green | world | open: compare with real photos of the Laguna Seca hills |
+| L4 | The track surface is almost white | Frames 000 to 011: the asphalt reads as pale concrete | world | open: measure the asphalt's albedo on screen against real track asphalt (about 0.05 to 0.12) |
+| L5 | The side mirror shows a blocky, low-resolution picture | Frame 002, the right mirror | car | open |
+| L6 | The buildings by the track are plain grey boxes | Frames 002 and 005 | world | open: shapes and detail from the place graph and open asset kits |
+| L7 | The car's steering wheel and dash turn light grey in some frames | Sheet frames 6 to 8 | car | open |
+| L8 | The test drive at the track was slow (about 15 m/s), so the frames did not show race speed | Pre-flight robot follows the lane at a cruise | tools | fixed: `-OsdsRaceBot` lets an Ace driver drive the player's car on the racing line |
+| L9 | In a race the AI cars spun and went off, most at the Corkscrew and Turns 2 and 3 | Telemetry (`-OsdsRaceLog=0.1`): slides past 8 degrees at 0.75 to 0.8 g, off the brakes too; the drivers planned 0.88 g, braked hard while turning, ignored the 6 to 10 degree downhill and had no answer to a slide | race AI | fixed: a grip margin per level, braking inside the friction circle (as planned and as the corner leaves), braking zones that start on time, the slope learnt along the line, and a catch for a slide (wheels to where the car goes, ease the throttle, release the brakes). Same race after: 2 laps, 6 cars, no spin, no car put back, worst slide 7.5 degrees |
+| L10 | From the driver's seat the road is hidden under the dash top and no bonnet shows | Cockpit frames of the 2026-12-05 race | car, camera | open |
+
+## Found by the track course check (2026-12-05)
+
+`OSDS.World.Tracks.Data` measures each track's course line (`data/tracks/tracks.json`, from OpenStreetMap raceway ways) against its published length.
+
+| # | Bug | Run and evidence | Owner | Status |
+|---|---|---|---|---|
+| T1 | Sonoma's mapped course is the 1.99 mi Cup layout, not the 2.52 mi full course its card names | course 2.002 mi; the full course's extra loop is not in the outer boundary curate.py takes | tracks | open: name the layout, or route the full course |
+| T2 | Barber's course is 3.2 % shorter than the published 2.38 mi | course 2.304 mi (the test allows 3.5 % for Barber only) | tracks | open: compare the course with the OSM ways turn by turn |
+| T3 | The Charlotte Roval and the Indianapolis road course have no course line (no turn helpers): their outer boundary is the oval | `scripts/tracks/curate.py` skips them | tracks | open: route the infield through the raceway ways |
+
+## Found by the 4.0 loop 5 drives (2026-12-05)
+
+`scripts\preflight.ps1 -ShowWindow -Roads atlanta-suburb,track-sebring -Cars nb2001_lowered -Seconds 390` on `claude/project-thread-ph47pi`. Run in `Saved/Review/20261205-032020-5f8db2aad-preflight`.
+
+| # | Bug | Run and evidence | Owner | Status |
+|---|---|---|---|---|
+| L1 | Marietta, Church Street Northwest: the ground covers the right-hand carriageway, the robot drives "on the road" across grass (offroad 0 s) and hits a brick building at 39 mph | `atlanta-suburb` frames 067-071 (225-246 s, 3779-4033 m, 33.97055,-84.55056 to 33.96829,-84.55020): a grass mound over the road with its yellow line showing at its edge; the car stops against the building at 4033 m. Earlier drives ended at 1847 m and never reached it. Not from the loop 5 house details (they sit behind the kerb, on houses only) | world | open |
+| L2 | A parked crossover on Ocean Drive shows its maker's model lettering ("CR-V") on the tailgate, against the no-badges rule | `ocean-drive` start frame, graphics review 2026-12-05 (`C:/aiwork/graphics-review/noon-clear-cockpit/ocean-drive`) | cars | open: remove the lettering from the traffic model's texture |
+
 ## Found by the 2.2 nightly (2026-11-17, main cedfcc1)
 
 `scripts\preflight.ps1 -Roads randomus,hard -RandomCount 10` at Ultra, five cars (Miata, C8, Mustang 65, Mini, Camaro): 110 drives, 60 passed. Runs in `Saved/Review/20261117-223244-cedfcc1-preflight` (C:/sc/v204).
@@ -85,6 +121,16 @@ Run `scripts\preflight.ps1` on 841633c: `Saved\Preflight\20261113-001655\report.
 | CR9 | Engine-sound limiter fixed at 6950 rpm | CONFIRMED: `FOsdsInlineFourSynth::LimiterRpm = 6950` for every car (NB fuel cut 7250, Mustang 5000, C8 6600), so the Mustang and the C8 never sound their limiter and the NB sounds it 300 rpm early. | cars | fixed on main ff35887 (the limiter sounds at each car's fuel cut + 200 rpm; OSDS.Audio.Limiter) |
 | CR10 | Pad: LT brake and LB clutch on the same finger; HUD on L3 | CONFIRMED and FIXED: clutch A (hold), parking brake B (hold), shift up/down RB/LB, gearbox D-pad right, engine restart D-pad left, HUD X. `docs/controls.md`, HUD hints, the self-test and `OSDS.Gameplay.Input.BindingsMatchControlsDoc` updated. | release | fixed |
 | CR11 | Engine braking about half of the real value | CONFIRMED as an estimate: NB friction is 10 + 0.002 x rpm N m (16 N m at 3000 rpm); a 1.8 L engine with a closed throttle (friction and pumping, about 2 bar) gives about 30 N m. | physics | fixed on main 81a88f0 (NB engine braking raised) |
-| CR12 | Benches step the game at 1/60 s; drive robot drives no C8 or Mustang | Robot: FIXED, `scripts\drive-robot.ps1` now drives nb2001, nb2001_lowered, mustang65 and meridian_z. Benches: CONFIRMED in part: Chaos steps at 1/360 s, but the game frame is fixed at 1/60 s, so frame-rate-dependent game-thread code is not tested by the benches. | physics | robot fixed (release); the bench game-frame step is open (physics) |
+| CR12 | Benches step the game at 1/60 s; drive robot drives no C8 or Mustang | Robot: FIXED, `scripts\drive-robot.ps1` now drives nb2001, nb2001_lowered, mustang65 and meridian_z. Benches: CONFIRMED in part: Chaos steps at 1/360 s, but the game frame is fixed at 1/60 s, so frame-rate-dependent game-thread code is not tested by the benches. | physics | robot fixed (release); bench game frame fixed: `OSDS.Vehicle.FrameRateMatrix` drives the same 6 s at 1/15, 1/30, 1/50 and 1/144 s game frames (physics-step controls identical; game-thread controls within 0.4 m at 15 fps) |
 | Q21-1 | Camaro spins on the Mackinac Bridge at full throttle (QA 2.1, rand-bridge-5) | CONFIRMED by the robot: rear slip 65 deg, 17 s off the road; the Mini and the Miata passed the same run. No traction or stability control, as the real 1987 car. | cars | open for 2.2 (throttle model, rear grip check) |
 | Q21-2 | Jolt at a tile border (QA 2.1, rand-suburb-3, Mini) | CONFIRMED: one border jolt; the known tile-seam issue. | world | open |
+
+## Found at the water test places (2026-12-05)
+
+Pre-flight `Saved/Review/20261205-103351-2dd990bad-preflight` (`-Roads us-madison-wi,us-primm-nv,us-tucson-az,us-lasvegas-nv -ExtraArgs -OsdsScanView`).
+
+| # | Bug | Repro | Owner | Status |
+|---|---|---|---|---|
+| W1 | The car falls off the West Cheyenne Avenue overpass onto I-11 in Las Vegas | `-OsdsStart=36.2190,-115.2510` (nb2001, 30 s): road steps at 205-247 m (36.21813, -115.24863), max 19 cm, then 0.7 s with the wheels off the ground and the car lands on the freeway. The log says `Bridge span 11787_25685/r7` and `/r8` (the two parallel decks of the divided road) had faces removed over 11-12 m as "inside another carriageway at its level". It is not known if this is new: the road-edge grading of 93cba54 skips bridge stations, but the run did not compare with an older build | world | open |
+| W2 | `-OsdsScanView` crashed the game: the class-view PNG loaded the ImageWrapper module on a tile worker (assert NotLoadedByGameThread) | Madison run above, `OsdsScan::WriteClassView` | world | fixed: the module loads on the game thread at the streamer's BeginPlay; the PNG writers skip when it is not loaded |
+| W3 | The playa (us-primm-nv) fails the view check: no building in view | Primm run above: I-15 across Ivanpah Dry Lake has no building near it, as the real place | tools | open: the view check should accept an empty desert view |

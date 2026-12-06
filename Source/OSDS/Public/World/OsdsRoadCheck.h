@@ -27,8 +27,33 @@ struct OSDS_API FOsdsRoadStep
 	double HeightAfterM = 0.0;
 };
 
+/**
+ * The edge-step check: where a road's built edge meets the ground, the surface seen from the
+ * side (the higher of the road meshes and the terrain) must not drop or rise in a wall. Across
+ * every station's outer edge (shoulder or verge, not a kerb, a bridge or a side cut by another
+ * carriageway), from 0.5 m inside it to 3 m past it, every 5 cm: a change from one sample to the
+ * next above the threshold is a step (a skirt standing in view, ground over the shoulder).
+ */
+struct OSDS_API FOsdsEdgeStep
+{
+	int32 Ribbon = INDEX_NONE;
+	int32 Side = 0;              // 0 left, 1 right
+	double S = 0.0;              // station along the ribbon (m)
+	double BeyondEdgeM = 0.0;    // where across the edge (m past the outer edge)
+	FVector2d PositionM = FVector2d::ZeroVector; // tile metres
+	double StepCm = 0.0;         // positive: the ground is lower than the edge
+	bool bNearOtherRoad = false; // another carriageway within the sampled band
+};
+
 namespace OsdsRoadCheck
 {
+	inline constexpr double DefaultEdgeThresholdCm = 5.0;
+
+	/** Edge steps above ThresholdCm, largest first, one per 3 m. */
+	OSDS_API TArray<FOsdsEdgeStep> FindEdgeSteps(const FOsdsTileBuild& Build, double ThresholdCm = DefaultEdgeThresholdCm);
+
+	OSDS_API FString DescribeEdgeSteps(const FOsdsTileBuild& Build, const TArray<FOsdsEdgeStep>& Steps, int32 Max = 8);
+
 	inline constexpr double DefaultThresholdCm = 2.0;
 	inline constexpr double SpacingM = 0.1;
 

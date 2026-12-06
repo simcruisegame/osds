@@ -840,6 +840,10 @@ bool FOsdsTyrePressureTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("at the placard pressure, the measured grip"), OsdsDynamics::TyrePressureGripScale(26.0, 26.0), 1.0);
 	TestTrue(TEXT("lower pressure grips a little more"), OsdsDynamics::TyrePressureGripScale(20.0, 26.0) > 1.03);
 	TestTrue(TEXT("higher pressure grips a little less"), OsdsDynamics::TyrePressureGripScale(32.0, 26.0) < 0.99);
+	const double Soft18 = OsdsDynamics::TyrePressureGripScale(18.0, 26.0);
+	TestTrue(TEXT("very soft: the gain fades as the sidewall rolls over (18 on 26 psi about +2 %)"), Soft18 > 1.005 && Soft18 < 1.03);
+	TestTrue(TEXT("and softer still grips less than the placard"), OsdsDynamics::TyrePressureGripScale(10.0, 26.0) < 1.0);
+	TestTrue(TEXT("very hard never grips more"), OsdsDynamics::TyrePressureGripScale(40.0, 26.0) <= OsdsDynamics::TyrePressureGripScale(34.0, 26.0) + 1.0e-9);
 	TestTrue(TEXT("never far from the measured grip"), OsdsDynamics::TyrePressureGripScale(5.0, 26.0) <= 1.10 && OsdsDynamics::TyrePressureGripScale(80.0, 26.0) >= 0.85);
 	FOsdsCarDefinition Car;
 	Car.TyrePressurePsiByAxle = { 26.0, 26.0 };

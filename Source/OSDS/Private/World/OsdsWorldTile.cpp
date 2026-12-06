@@ -35,6 +35,7 @@
 #include "World/OsdsGeo.h"
 #include "World/OsdsWorldResources.h"
 #include "World/OsdsCarlaCatalog.h"
+#include "World/OsdsStreetProps.h"
 
 namespace
 {
@@ -177,8 +178,14 @@ void AOsdsWorldTile::SurfaceAtFace(int32 FaceIndex, float& OutDryGrip, float& Ou
 		OutKind = static_cast<uint8>(EOsdsSurfaceKind::Concrete);
 		break;
 	case EOsdsTileLayer::Terrain:
-		OutDryGrip = 0.8f;
-		OutWetLoss = 0.19f;
+		// Grass and soil off the road (run-off, verges, lawns): between dry grass (about 0.5, skid tests
+		// quoted by reconstruction practice; a drag sled reads higher) and an earth road (0.68, Wong) a car
+		// finds about 0.55, 0.65 of dry asphalt (estimate). Wet, a grassy field falls to about 0.20 (Cenek
+		// et al., Frictional characteristics of roadside grass types) and earth to 0.55: about 0.35, a
+		// third less (estimate). It was 0.8 of asphalt: track run-off barely slowed a car (team
+		// review, 2026-12-05).
+		OutDryGrip = 0.65f;
+		OutWetLoss = 0.36f;
 		OutKind = static_cast<uint8>(EOsdsSurfaceKind::Grass);
 		break;
 	default:
@@ -416,31 +423,63 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 	if (!InBuild->PropInstances.IsEmpty())
 	PendingSteps.Add([this, InBuild]()
 	{
-		TMap<int32, TArray<FTransform>> ByEntry;
-		for (const FOsdsPropInstance& P : InBuild->PropInstances)
-		{
-			ByEntry.FindOrAdd(P.Entry).Add(FTransform(FRotator(0.0, P.YawDeg, 0.0), P.LocationCm, FVector(P.Scale)));
-		}
+		TMap<int32, TArray<int32>> ByEntry;
+		for (int32 i = 0; i < InBuild->PropInstances.Num(); ++i) ByEntry.FindOrAdd(InBuild->PropInstances[i].Entry).Add(i);
 		const TArray<FOsdsCarlaEntry>& Catalogue = OsdsCarlaCatalog::Entries();
-		for (TPair<int32, TArray<FTransform>>& Pair : ByEntry)
+		for (TPair<int32, TArray<int32>>& Pair : ByEntry)
 		{
 			UStaticMesh* PropMesh = OsdsCarlaCatalog::Mesh(Pair.Key);
 			if (!PropMesh || !Catalogue.IsValidIndex(Pair.Key)) continue;
 			const FOsdsCarlaEntry& E = Catalogue[Pair.Key];
-			UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this);
-			C->SetMobility(EComponentMobility::Movable);
-			C->SetupAttachment(Mesh);
-			C->SetStaticMesh(PropMesh);
-			C->SetCollisionProfileName(E.bCollide ? UCollisionProfile::BlockAll_ProfileName : UCollisionProfile::NoCollision_ProfileName);
-			C->SetCastShadow(E.bShadow);
-			// Out of the ray-traced scene: thin plants cost the most to trace and change Lumen's light
-			// least, and CARLA's foliage master has no ray-tracing variant that compiles.
-			C->bVisibleInRayTracing = false;
-			C->SetCullDistances(0, FMath::RoundToInt(E.CullM * 100.0));
-			C->RegisterComponent();
-			C->AddInstances(Pair.Value, false, false);
-			AddInstanceComponent(C);
-			PropComponents.Add(C);
+			TArray<FTransform> Transforms;
+			Transforms.Reserve(Pair.Value.Num());
+			for (const int32 i : Pair.Value)
+			{
+				const FOsdsPropInstance& P = InBuild->PropInstances[i];
+				Transforms.Add(FTransform(FRotator(0.0, P.YawDeg, 0.0), P.LocationCm, FVector(P.Scale) * E.ScaleXYZ));
+			}
+			// Street furniture: shadows only near the car (a second, shadow-only copy drawn to
+			// ShadowM; Nanite and the virtual shadow map cull it by distance from the camera).
+			const bool bNearShadow = E.bShadow && E.ShadowM > 0.0;
+			auto Make = [&](bool bShadowOnly)
+			{
+				UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this);
+				C->SetMobility(EComponentMobility::Movable);
+				C->SetupAttachment(Mesh);
+				C->SetStaticMesh(PropMesh);
+				const bool bCollide = E.bCollide && !bShadowOnly;
+				C->SetCollisionProfileName(bCollide ? UCollisionProfile::BlockAll_ProfileName : UCollisionProfile::NoCollision_ProfileName);
+				C->SetCastShadow(bShadowOnly || (E.bShadow && !bNearShadow));
+				if (bShadowOnly) C->SetRenderInMainPass(false);
+				// Out of the ray-traced scene: thin plants cost the most to trace and change Lumen's light
+				// least, and CARLA's foliage master has no ray-tracing variant that compiles.
+				C->bVisibleInRayTracing = false;
+				C->SetCullDistances(0, FMath::RoundToInt((bShadowOnly ? FMath::Min(E.ShadowM, E.CullM) : E.CullM) * 100.0));
+				if (E.bFurniture)
+				{
+					for (int32 Slot = 0; Slot < PropMesh->GetStaticMaterials().Num(); ++Slot)
+					{
+						if (UMaterialInterface* M = OsdsStreetProps::Material(Pair.Key, Slot)) C->SetMaterial(Slot, M);
+					}
+					if (!bShadowOnly) C->SetNumCustomDataFloats(OsdsStreetProps::NumCustomFloats);
+				}
+				C->RegisterComponent();
+				C->AddInstances(Transforms, false, false);
+				if (E.bFurniture && !bShadowOnly)
+				{
+					for (int32 k = 0; k < Pair.Value.Num(); ++k)
+					{
+						const FOsdsPropInstance& P = InBuild->PropInstances[Pair.Value[k]];
+						float Data[OsdsStreetProps::NumCustomFloats];
+						OsdsStreetProps::PackTint(FLinearColor(P.Tint1.X, P.Tint1.Y, P.Tint1.Z), P.Tint1.W, FLinearColor(P.Tint2.X, P.Tint2.Y, P.Tint2.Z), P.Tint2.W, Data);
+						C->SetCustomData(k, MakeArrayView(Data, OsdsStreetProps::NumCustomFloats), k + 1 == Pair.Value.Num());
+					}
+				}
+				AddInstanceComponent(C);
+				PropComponents.Add(C);
+			};
+			Make(false);
+			if (bNearShadow) Make(true);
 		}
 		InBuild->PropInstances.Empty();
 	});

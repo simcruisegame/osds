@@ -56,6 +56,10 @@
  "tire_width_m": 0.305,
  "tire_aspect_ratio": 0.3,
  "rim_in": 20.0,
+ "tyre_pressure_psi": [
+  30.0,
+  30.0
+ ],
  "static_mu": 0.92,
  "lateral_grip_scale": 1.27,
  "tmeasy_slide_mu_y": 0.9457,
@@ -63,6 +67,7 @@
  "tmeasy_slide_mu_x": 0.8384,
  "tmeasy_peak_mu_x": 1.0481,
  "tyre_model": "tmeasy",
+ "tyre_best_temp_c": 80,
  "mu_max": 1.6,
  "drag_area_m2": 0.65,
  "parking_rack_deg": 34.0,
@@ -174,12 +179,14 @@
  "target_70_0_ft": 148.0,
  "target_skidpad_g": 1.03,
  "sources": {
+   "tyre_temperature": "Max-performance summer tyres work hotter than street tyres: tyre_best_temp_c 80 C (estimate: track-day pyrometer readings of 80-90 C on such tyres in owners' forums; no maker figure published). Working window +/-15 C.",
    "differential": "Chevrolet's 2020 Corvette owner's manual, Driving and Operating, lists the Z51 electronic rear clutch at 0 to 2250 Nm breakaway torque. The simulated pressure curve and timing are estimates. https://www.chevrolet.com/ownercenter/content/dam/gmownercenter/gmna/dynamic/manuals/2020/chevrolet/corvette/2020-chevrolet-corvette-owners-manual.pdf",
    "parking_brake": "The C8 has an electric parking brake (a switch): at speed it brakes through the ABS/ESC unit, so it cannot do a handbrake turn.",
    "stability_control": "Standard GM StabiliTrak with Performance Traction Management (every US car from model year 2012 has ESC, FMVSS 126). The reference understeer gradient, 0.95 deg/g, is this car's own from the 80 km/h step-steer bench, as a maker calibrates the yaw-rate model to the car.",
   "calibration": "Car and Driver: 2.8 s to 60 mph and 149 ft from 70 mph (first test), 148 ft and 1.03 g (long-term 2021 Z51); 3647 lb measured; 40/60 weight split (Chevrolet). The 0-60 target is timed with Car and Driver's 1 ft rollout (target_0_60_rollout).",
   "engine": "495 hp at 6450 rpm, 470 lb-ft at 5150 rpm with the Z51 exhaust (Chevrolet); curve shape estimated.",
   "gearing": "TREMEC TR-9080 dual clutch: 2.91/1.76/1.22/0.88/0.65/0.51/0.40/0.33, reverse 2.63; Z51 final drive 5.17 (1.46 transfer gear x 3.55 ring and pinion; National Corvette Museum gear table, corvsport 2022 specifications).",
+  "tyre_pressure": "30 psi front and rear cold, the 2020 Corvette Stingray and Z51 door placard (tirepressure.com 2020 Chevrolet Corvette, secondary; owners on corvetteforum.com report the same placard). The grip was calibrated at it.",
   "tyres": "Staggered 245/35ZR19 front, 305/30ZR20 rear: the rear axle grips 25 % harder (axle_grip, estimate); the model uses one rolling radius, the rear's.",
   "launch": "Automatic launch at 3000 rpm at full pedal (1800 + 1200 per unit of throttle; estimate, 580 Nm on this curve). The launch is tyre-limited with traction control on, so a higher speed only revs the engine longer before the clutch bites (4000 rpm: 3.61 s, 3000 rpm: 3.58 s on CarTrack).",
   "estimates": "Centre of gravity, inertia (scaled, 15 % less yaw for the mid engine), spring and bar rates (2.0/2.2 Hz), dampers, launch, brakes, tyre grip (calibrated).",

@@ -16,6 +16,7 @@
 #include "World/OsdsWorldResources.h"
 #include "World/OsdsCarlaCatalog.h"
 #include "World/OsdsCookList.h"
+#include "World/OsdsStreetProps.h"
 #include "Engine/StaticMesh.h"
 #include "Environment/OsdsRain.h"
 #include "Presentation/OsdsCarClock.h"
@@ -109,6 +110,8 @@ int32 UOsdsBuildWorldMaterialsCommandlet::Main(const FString& Params)
 	// light function (each built from the code, then saved as a copy).
 	FString Report;
 	if (!OsdsCarMaterials::SaveMasters(Report)) ++Failures;
+	// The street props' material (after the car masters: it samples their linear white by default).
+	if (!OsdsStreetProps::SaveAssets(Report)) ++Failures;
 	UE_LOG(LogOsdsMaterials, Display, TEXT("%s"), *Report);
 	auto SaveCopy = [&](UMaterialInterface* Built, const FString& PackagePath)
 	{

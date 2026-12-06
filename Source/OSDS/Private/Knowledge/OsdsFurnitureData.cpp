@@ -30,7 +30,7 @@ namespace OsdsFurniture
 	FString OverpassLines(const FString& B)
 	{
 		return FString::Printf(TEXT("node[\"amenity\"~\"^(bench|waste_basket|bicycle_parking|post_box)$\"]%s;node[\"emergency\"=\"fire_hydrant\"]%s;")
-			TEXT("node[\"barrier\"=\"bollard\"]%s;node[\"highway\"=\"bus_stop\"]%s;node[\"leisure\"=\"picnic_table\"]%s;"), *B, *B, *B, *B, *B);
+			TEXT("node[\"barrier\"=\"bollard\"]%s;node[\"highway\"=\"bus_stop\"]%s;node[\"leisure\"=\"picnic_table\"]%s;node[\"man_made\"=\"street_cabinet\"]%s;"), *B, *B, *B, *B, *B, *B);
 	}
 
 	bool ParseOverpass(const FString& Json, TArray<FOsdsFurniture>& Out, FString& OutError)
@@ -68,6 +68,8 @@ namespace OsdsFurniture
 				F.bBench = Tag(*Tags, TEXT("bench")) == TEXT("yes");
 			}
 			else if (Tag(*Tags, TEXT("leisure")) == TEXT("picnic_table")) F.Kind = FName(TEXT("picnic_table"));
+			// Utility cabinets (power, telecom, traffic signal controllers) by the kerb.
+			else if (Tag(*Tags, TEXT("man_made")) == TEXT("street_cabinet")) F.Kind = FName(TEXT("street_cabinet"));
 			else continue;
 			if (F.Colour.IsEmpty()) F.Colour = Tag(*Tags, TEXT("colour"));
 			const FString Dir = Tag(*Tags, TEXT("direction"));

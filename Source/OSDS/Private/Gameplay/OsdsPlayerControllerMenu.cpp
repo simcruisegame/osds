@@ -5,6 +5,7 @@
 // preference keys as the road atlas's settings.
 
 #include "Gameplay/OsdsPlayerController.h"
+#include "Gameplay/OsdsLapBook.h"
 
 #include "Engine/World.h"
 #include "Environment/OsdsGraphics.h"
@@ -20,6 +21,7 @@
 #include "Gameplay/OsdsPauseMenu.h"
 #include "Gameplay/OsdsPlayerCameraManager.h"
 #include "Gameplay/OsdsPreferences.h"
+#include "Gameplay/OsdsRaceSubsystem.h"
 #include "Gameplay/OsdsRoutePlanner.h"
 #include "Gameplay/OsdsRouteSubsystem.h"
 #include "HAL/IConsoleManager.h"
@@ -226,6 +228,10 @@ FOsdsMenuState AOsdsPlayerController::MenuState() const
 	const float Cars = MenuVar(TEXT("osds.Traffic.Cars"), 20.f);
 	// The driving update brings the traffic switch (ChangeSetting 13); until then the row says so.
 	Set(EOsdsMenuRow::Traffic, Cars < 0.5f ? TEXT("Off") : Cars < 12.f ? TEXT("Light") : TEXT("Normal"))->bUnavailable = !bTrafficSettingReady();
+	{
+		const UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld());
+		Set(EOsdsMenuRow::Race, Race && Race->IsOn() ? FString::Printf(TEXT("On · %s"), FOsdsRaceSkill::Name(Race->GetLevel())) : FString(FOsdsRaceSkill::Name(UOsdsRaceSubsystem::GetChosenLevel())));
+	}
 	Set(EOsdsMenuRow::Car, View.CarName);
 	Set(EOsdsMenuRow::Transmission, View.Transmission);
 	Set(EOsdsMenuRow::Stability, AfterDot(15));
@@ -249,6 +255,10 @@ FOsdsMenuState AOsdsPlayerController::MenuState() const
 	}
 	Set(EOsdsMenuRow::HudLevel, AfterDot(1));
 	Set(EOsdsMenuRow::HudMap, FOsdsDriveHud::IsMapAlways() ? TEXT("Always") : TEXT("With route"));
+	{
+		const int32 Helpers = FOsdsDriveHud::GetTrackHelpers();
+		Set(EOsdsMenuRow::TrackHelpers, Helpers == 0 ? TEXT("Off") : Helpers == 1 ? TEXT("Corners") : TEXT("Corners and line"));
+	}
 	Set(EOsdsMenuRow::SpeedUnits, OsdsSpeedUnits::Label(OsdsSpeedUnits::Get()))->Chosen = OsdsSpeedUnits::Get() == EOsdsSpeedUnits::Kmh ? 1 : 0;
 	const float Rumble = MenuVar(TEXT("osds.Rumble.Strength"));
 	Set(EOsdsMenuRow::Rumble, FString::FromInt(FMath::RoundToInt(Rumble * 100.f)), TEXT("%"), Along(RumbleLadder(), Rumble), 1.f);
@@ -299,6 +309,27 @@ void AOsdsPlayerController::MenuAction(EOsdsMenuRow Row, int32 Dir)
 	case EOsdsMenuRow::PlanRoute: OpenRoutePlanner(); break;
 	case EOsdsMenuRow::FamousRoads: OpenFamousRoads(); break;
 	case EOsdsMenuRow::RaceTracks: OpenRaceTracks(); break;
+	case EOsdsMenuRow::Race:
+		if (UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld()))
+		{
+			// Left and right choose the drivers' level; A starts a race, or ends the one that is on.
+			if (Dir != 0)
+			{
+				if (!Race->IsOn()) UOsdsRaceSubsystem::SetChosenLevel(UOsdsRaceSubsystem::GetChosenLevel() + Dir);
+			}
+			else if (Race->IsOn())
+			{
+				Race->EndRace();
+				ShowMessage(TEXT("Race ended"), 2.f);
+			}
+			else
+			{
+				FString Why;
+				if (Race->StartRace(UOsdsRaceSubsystem::GetChosenLevel(), &Why)) CloseOverlays();
+				else ShowMessage(Why, 3.f);
+			}
+		}
+		break;
 	case EOsdsMenuRow::SportJet:
 		if (Mode)
 		{
@@ -376,6 +407,14 @@ void AOsdsPlayerController::MenuAction(EOsdsMenuRow Row, int32 Dir)
 		if ((Dir < 0 && !FOsdsDriveHud::IsMapAlways()) || (Dir > 0 && FOsdsDriveHud::IsMapAlways())) break;
 		FOsdsDriveHud::SetMapAlways(!FOsdsDriveHud::IsMapAlways());
 		break;
+	case EOsdsMenuRow::TrackHelpers:
+	{
+		// Off, Corners, Corners and line: left and right step, A goes round.
+		const int32 Now = FOsdsDriveHud::GetTrackHelpers();
+		const int32 Want = Dir < 0 ? FMath::Max(Now - 1, 0) : Dir > 0 ? FMath::Min(Now + 1, 2) : (Now + 1) % 3;
+		if (Want != Now) FOsdsDriveHud::SetTrackHelpers(Want);
+		break;
+	}
 	case EOsdsMenuRow::SpeedUnits:
 		// Left picks mph, right km/h, A switches.
 		if ((Dir < 0 && OsdsSpeedUnits::Get() == EOsdsSpeedUnits::Mph) || (Dir > 0 && OsdsSpeedUnits::Get() == EOsdsSpeedUnits::Kmh)) break;
@@ -491,13 +530,21 @@ void AOsdsPlayerController::OpenRaceTracks()
 		Item.Value = FString::Printf(TEXT("%d"), TrackGroup(bOvals).Num());
 		Items.Add(Item);
 	}
+	{
+		SOsdsListMenu::FItem Item;
+		Item.Icon = OsdsTheme::EIcon::Star;
+		Item.Title = TEXT("Best laps");
+		Item.Note = TEXT("Each car's fastest valid lap at each track, with its sectors");
+		Item.Value = FString::Printf(TEXT("%d"), FOsdsLapBook::Get().Records().Num());
+		Items.Add(Item);
+	}
 	TSharedRef<SOsdsListMenu> List = SNew(SOsdsListMenu)
 		.Title(TEXT("Race tracks"))
 		.Help(TEXT("Start on the start/finish straight, facing the way the races run."))
 		.Footer(OsdsTracks::Disclaimer)
 		.Items(Items)
 		.bPad(bUsingGamepad)
-		.OnChoose_Lambda([this](int32 Index) { OpenTrackList(Index == 0); })
+		.OnChoose_Lambda([this](int32 Index) { if (Index == 2) OpenBestLaps(); else OpenTrackList(Index == 0); })
 		.OnBack_Lambda([this]() { LeaveSubScreen(); });
 	ListPanel = List;
 	ShowOverlay(List, List);
@@ -529,6 +576,59 @@ void AOsdsPlayerController::OpenTrackList(bool bOvals)
 			const TArray<const FOsdsTrack*> Group = TrackGroup(bOvals);
 			if (!Group.IsValidIndex(Index)) return;
 			ChoosePlace(OsdsTracks::ToPlace(*Group[Index]));
+			OsdsTracks::SetChosen(Group[Index]->Id);
+		})
+		.OnBack_Lambda([this]() { OpenRaceTracks(); });
+	ListPanel = List;
+	ShowOverlay(List, List);
+}
+
+void AOsdsPlayerController::OpenBestLaps()
+{
+	CloseOverlays();
+	// Track by track in the menu's order, the fastest car first.
+	TArray<FOsdsLapRecord> Recs = FOsdsLapBook::Get().Records();
+	auto Order = [](const FString& Id)
+	{
+		const int32 i = OsdsTracks::All().IndexOfByPredicate([&](const FOsdsTrack& T) { return T.Id == Id; });
+		return i == INDEX_NONE ? MAX_int32 : i;
+	};
+	Recs.Sort([&](const FOsdsLapRecord& A, const FOsdsLapRecord& B)
+	{
+		const int32 OA = Order(A.TrackId), OB = Order(B.TrackId);
+		return OA != OB ? OA < OB : A.LapS < B.LapS;
+	});
+	TArray<SOsdsListMenu::FItem> Items;
+	for (const FOsdsLapRecord& R : Recs)
+	{
+		const FOsdsTrack* Track = OsdsTracks::All().FindByPredicate([&](const FOsdsTrack& T) { return T.Id == R.TrackId; });
+		SOsdsListMenu::FItem Item;
+		Item.Icon = OsdsTheme::EIcon::Flag;
+		Item.Title = Track ? Track->Name : R.TrackId;
+		FString Note = R.CarName.IsEmpty() ? R.CarId : R.CarName;
+		if (R.SectorS[0] > 0.0 && R.SectorS[1] > 0.0 && R.SectorS[2] > 0.0)
+		{
+			Note += FString::Printf(TEXT(" · %s / %s / %s"), *FOsdsLapTimer::Format(R.SectorS[0]), *FOsdsLapTimer::Format(R.SectorS[1]),
+				*FOsdsLapTimer::Format(R.SectorS[2]));
+		}
+		if (R.Date.Len() >= 10) Note += FString::Printf(TEXT(" · %s"), *R.Date.Left(10));
+		Item.Note = Note;
+		Item.Value = FOsdsLapTimer::Format(R.LapS);
+		Items.Add(Item);
+	}
+	TSharedRef<SOsdsListMenu> List = SNew(SOsdsListMenu)
+		.Title(TEXT("Best laps"))
+		.Help(Items.Num() > 0 ? TEXT("Choose one to start on that track's line.") : TEXT("No laps yet: a valid lap at any race track is kept here."))
+		.Footer(OsdsTracks::Disclaimer)
+		.Items(Items)
+		.bPad(bUsingGamepad)
+		.OnChoose_Lambda([this, Recs](int32 Index)
+		{
+			if (!Recs.IsValidIndex(Index)) return;
+			const FOsdsTrack* Track = OsdsTracks::All().FindByPredicate([&](const FOsdsTrack& T) { return T.Id == Recs[Index].TrackId; });
+			if (!Track) return;
+			ChoosePlace(OsdsTracks::ToPlace(*Track));
+			OsdsTracks::SetChosen(Track->Id);
 		})
 		.OnBack_Lambda([this]() { OpenRaceTracks(); });
 	ListPanel = List;

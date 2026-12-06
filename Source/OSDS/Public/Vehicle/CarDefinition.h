@@ -77,6 +77,23 @@ struct FOsdsCarDefinition
 	 *  OsdsDynamics::TyrePressureGripScale. */
 	TArray<double> TyrePressurePsiByAxle = {32.0, 32.0};
 	TArray<double> TyrePressureRefPsiByAxle = {32.0, 32.0};
+	/** Heat (OsdsTyreHeat): the middle of the tread's working window (C), its half width (full grip
+	 *  within it), and how far below and above the window the grip is 10 % less. A summer road tyre
+	 *  works from about 50 C to 90 C (estimate; car file tyre_best_temp_c, tyre_window_half_c,
+	 *  tyre_cold_window_c, tyre_hot_window_c). Fitted so the benches' skidpad (outer front about
+	 *  90 C at the peak) keeps its measured grip, as the magazine's warm tyres had. */
+	double TyreBestTempC = 70.0;
+	double TyreWindowHalfC = 15.0;
+	double TyreColdWindowC = 50.0;
+	double TyreHotWindowC = 50.0;
+	/** Brake discs per wheel (kg of cast iron; estimate: a 300 mm vented disc is 8-9 kg) and the pad's
+	 *  fade: full torque to BrakeFadeStartC, BrakeFadeFloor of it from BrakeFadeEndC (C; estimate for
+	 *  road pads, which start to fade near 400-500 C). */
+	double FrontBrakeDiscKg = 8.0;
+	double RearBrakeDiscKg = 6.0;
+	double BrakeFadeStartC = 450.0;
+	double BrakeFadeEndC = 750.0;
+	double BrakeFadeFloor = 0.6;
 	double MinimumFrictionCoefficient = 0.7;
 	double MaximumFrictionCoefficient = 1.16;
 	double SlipAngleStiffnessPerRad = 10.8;
@@ -192,8 +209,11 @@ struct FOsdsCarDefinition
 	double EnginePumpingTorqueNm = 0.0;
 	double EnginePumpingTorqueNmPerRpm = 0.0;
 	/** How fast the throttle plate's flow saturates (OsdsDynamics::EngineLoad): 0 = pedal is load; 3 = a light pedal gives 70 % load at 1500 rpm, 35 % at 6000. */
-	// 0 until the trigger curve is retuned with it: at 3 a 70 % trigger gave 96 % load at launch revs.
-	double ThrottleProgression = 0.0;
+	// 1.5 (estimate): a 45 % trigger (pedal 0.24 through the 1.8 trigger curve) gives about half load at
+	// 1500 rpm, so a light squeeze pulls the car away as a real light pedal does (issue 206: at 0, the
+	// linear pedal, the Miata stayed at 0 mph on a 45 % trigger); 70 % trigger gives about 83 % there,
+	// short of the 96 % that made turning launches spin at 3 (2.0.1).
+	double ThrottleProgression = 1.5;
 	double MinimumAutomaticEngineSpeedRadPerSecond = 78.0;
 	double MaximumEngineSpeedRadPerSecond = 750.0;
 	double StallEngineSpeedRadPerSecond = 35.0;
@@ -237,6 +257,24 @@ struct FOsdsCarDefinition
 	/** "aspiration": "turbo" (else natural). A naturally aspirated engine's torque follows the air's
 	 *  density (thin air at altitude, hot air); a turbo's wastegate holds its boost, so it does not. */
 	bool bTurbocharged = false;
+	/**
+	 * A turbo's boost (0 = none modelled: the torque curve is the engine at every load). With boost, the
+	 * torque curve is the engine at full boost, and the torque follows the manifold pressure the turbo
+	 * makes now: none off the throttle or below the spool, full from TurboFullBoostRpm, rising with the
+	 * turbo's lag and falling at once when the blow-off valve vents (OsdsDynamics::TurboBoostStep).
+	 */
+	double TurboBoostPsi = 0.0;
+	/** Engine speed where the turbo starts to make boost, and where it makes full boost at full throttle. */
+	double TurboOnsetRpm = 2500.0;
+	double TurboFullBoostRpm = 4000.0;
+	/** Time constant of the boost rising (s): the turbo's lag. */
+	double TurboLagS = 0.5;
+	/** The engine's torque with no boost as a share of its full-boost torque (the engine breathing as
+	 *  a naturally aspirated engine of its compression). */
+	double TurboOffBoostFraction = 0.5;
+	/** Downforce: lift coefficient times area per axle [front, rear] (m2, + presses down): a wing, a
+	 *  splitter. 0.5 rho ClA v^2 at each axle. */
+	TArray<double> DownforceAreaM2ByAxle = {0.0, 0.0};
 	double ManualClutchCouplingNmPerRadPerSecond = 10.0;
 	FString TransmissionKind = TEXT("manual");
 	FString DrivetrainLayout = TEXT("rwd");
@@ -309,6 +347,9 @@ struct FOsdsCarDefinition
 	double TargetZeroToSixtySeconds = 7.97;
 	/** The 0-60 target is a magazine time with a 1 ft rollout (Car and Driver, Motor Trend): compare the bench's rollout time. */
 	bool bTargetZeroToSixtyWithRollout = false;
+	/** The published 0-60 was driven feeding the throttle in to hold the driven tyres near their peak slip
+	 *  (a car without traction control that can spin its tyres to 60 mph): the bench drives it that way. */
+	bool bTargetZeroToSixtyThrottleFeed = false;
 	double TargetSeventyToZeroFeet = 173.0;
 	double TargetSkidpadG = 0.89;
 

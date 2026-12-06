@@ -1,4 +1,4 @@
-# Records the tiles of the 18 places of data/test-places.json for OSDS.World.Start.EveryPlace:
+# Records the tiles of the places of data/test-places.json for OSDS.World.Start.EveryPlace:
 # the 3 x 3 zoom-16 tiles round each place (the helper's tile command, from the map cache where it
 # has them), into Saved\StartPlaces\<key>\x_y.json with a place.txt (the start and the build order,
 # the start tile first). CPU and network only, no game. The documents are map data (ODbL): they stay
