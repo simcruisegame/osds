@@ -396,7 +396,7 @@ void FOsdsDriveHud::Draw(AOsdsHUD& Hud, float DeltaTimeS)
 void FOsdsDriveHud::DrawSpeed(AOsdsHUD& Hud, float Alpha)
 {
 	// At a race track the card is the full one at any HUD level: the g-g meter is race telemetry.
-	const bool bFull = Hud.Level == EOsdsHudLevel::Full || LapTimer.HasGate();
+	const bool bFull = Hud.Level == EOsdsHudLevel::Full || IsOnTrackNow();
 	const float X = P(56.f);
 	const float Bottom = Canvas->ClipY - P(48.f);
 	const float CardW = P(bFull ? 720.f : 470.f), CardH = P(bFull ? 236.f : 200.f);
@@ -1039,7 +1039,7 @@ void FOsdsDriveHud::DrawRoadName(AOsdsHUD& Hud)
 	if (!RoadNow.IsValid() || Clock - RoadSeenAt > 1.5) return;
 
 	// Above the speed card, at its left edge: the card's own geometry (DrawSpeed).
-	const bool bFull = Hud.Level == EOsdsHudLevel::Full;
+	const bool bFull = Hud.Level == EOsdsHudLevel::Full || IsOnTrackNow();
 	const float CardTop = Canvas->ClipY - P(48.f) - P(bFull ? 236.f : 200.f);
 	const float Px = 30.f, RefPx = 28.f;
 	const FVector2D NameSize = RoadNow.Name.IsEmpty() ? FVector2D::ZeroVector : Measure(RoadNow.Name, EWeight::Bold, Px);
@@ -1471,7 +1471,7 @@ void FOsdsDriveHud::DrawTyres(AOsdsHUD& Hud, float Top)
 		TextAt(Temp(TreadC), EWeight::Bold, 30.f, CX, CY, Color, 0, false, false);
 		FString Small = Pressure(Wh.PressurePsi);
 		// At a track the brake's temperature always shows; on the road only a hot brake.
-		if (Wh.BrakeC > FadeC - 100.0 || LapTimer.HasGate())
+		if (Wh.BrakeC > FadeC - 100.0 || IsOnTrackNow())
 		{
 			Small += FString::Printf(TEXT("  brake %s"), *Temp(Wh.BrakeC));
 		}

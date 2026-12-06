@@ -677,10 +677,13 @@ void AOsdsPlayerController::OpenTrackStart(int32 Row)
 			case RowHotLap:
 				if (IConsoleVariable* Ghost = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Lap.Ghost"))) Ghost->Set(1, ECVF_SetByConsole);
 				CloseOverlays();
-				ShowMessage(TEXT("Hot lap: cross the line to start the clock"), 4.f);
+				if (Race->IsOn()) Race->EndRace();
+				ShowMessage(TEXT("Hot lap: the clock runs from the line. Your best valid lap is the ghost you race."), 5.f);
 				break;
 			case RowRace:
 			{
+				// The number the row shows (a console's 0 cars is 1 here).
+				UOsdsRaceSubsystem::SetChosenCars(UOsdsRaceSubsystem::GetChosenCars());
 				FString Why;
 				if (Race->StartRace(UOsdsRaceSubsystem::GetChosenLevel(), &Why)) CloseOverlays();
 				else ShowMessage(Why, 3.f);

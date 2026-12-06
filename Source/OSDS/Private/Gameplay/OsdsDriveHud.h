@@ -110,6 +110,8 @@ private:
 	void LayStartBox(AOsdsHUD& Hud, const FVector2d& CentreM, const FVector2d& Dir, const FVector2d& Right);
 	/** The start box's marker over the road (its name and the distance), and what a stop does while the car rolls in it. */
 	void DrawStartBox(AOsdsHUD& Hud);
+	/** On a race track now (on its surface, or a lap running): the track's telemetry shows. Within reach of a track on a public road is not that. */
+	bool IsOnTrackNow() const { return LapTimer.HasGate() && (bLapOnTrack || LapTimer.IsTiming()); }
 	/** A race: the place, the lap and the gaps under the lap card; returns its bottom (Top when no race). */
 	float DrawRaceCard(AOsdsHUD& Hud, float Top);
 	/** A race's start lights at the top centre and, for a while after the flag, the results. */
@@ -210,6 +212,8 @@ private:
 	FVector2d StartBoxDir = FVector2d(0.0, 1.0);
 	bool bStartBoxMissLogged = false;
 	double StartBoxTriedAt = -100.0;
+	double StartBoxAskedAt = 0.0;
+	bool bStartBoxWarned = false;
 	/** The car's distance to the box's centre (m), < 0 with no box. */
 	double StartBoxDistM = -1.0;
 

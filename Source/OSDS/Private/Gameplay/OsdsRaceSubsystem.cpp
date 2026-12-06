@@ -106,8 +106,9 @@ void UOsdsRaceSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
 	Super::OnWorldBeginPlay(InWorld);
 	// The driver's last choice in the track menu (the command line below wins for a run).
-	CVarRaceCars->Set(OsdsPreferences::GetInt(TEXT("race_cars"), 5, 1, 11), ECVF_SetByCode);
-	CVarRaceLaps->Set(OsdsPreferences::GetInt(TEXT("race_laps"), 3, 1, 50), ECVF_SetByCode);
+	// At a game setting's priority, under the command line's (a value set by code would refuse -OsdsRaceCars).
+	CVarRaceCars->Set(OsdsPreferences::GetInt(TEXT("race_cars"), 5, 1, 11), ECVF_SetByGameSetting);
+	CVarRaceLaps->Set(OsdsPreferences::GetInt(TEXT("race_laps"), 3, 1, 50), ECVF_SetByGameSetting);
 	// -OsdsRace=N: a race at level N as soon as the player is at a track and the ground is in (test drives).
 	FParse::Value(FCommandLine::Get(), TEXT("OsdsRace="), AutoStartLevel);
 	AutoStartLevel = AutoStartLevel > 0 ? FMath::Clamp(AutoStartLevel, 1, 5) : 0;

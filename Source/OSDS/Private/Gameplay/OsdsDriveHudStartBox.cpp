@@ -51,7 +51,7 @@ namespace
 	constexpr double BoxSquareM = 0.5;
 	constexpr int32 BoxSquareRows = 2;
 
-	/** White road paint (line paint albedo about 0.6, linear). */
+	/** White road paint: albedo about 0.6, linear (estimate; the racing line's paint uses the same figure). */
 	FLinearColor BoxPaint() { return FLinearColor(0.6f, 0.6f, 0.6f, 1.f); }
 }
 
@@ -86,45 +86,25 @@ void FOsdsDriveHud::UpdateStartBox(AOsdsHUD& Hud, float DeltaS)
 	if (Key != StartBoxKey)
 	{
 		StartBoxKey = Key;
-		// The box's own frame: positions the rule gets are metres along and across from the box's centre.
-		StartBox.Set(2.0 * Gate.HalfWidthM, 0.0);
+		StartBox.Set(2.0 * Gate.HalfWidthM);
 		// Where the box is: this far round the track's course from the line (a start straight is seldom straight:
 		// Laguna Seca's bends 12 m in 90 m), or along the line's bearing for a track with no course in its data.
 		const double B = FMath::DegreesToRadians(Gate.BearingDeg);
-		StartBoxDir = FVector2d(FMath::Sin(B), FMath::Cos(B));
-		StartBoxCentreM = StartBoxDir * CentreAlong;
+		const FVector2d LineDir(FMath::Sin(B), FMath::Cos(B));
 		const FOsdsTrack* Track = OsdsTracks::All().FindByPredicate([&Gate](const FOsdsTrack& T) { return T.Id == Gate.TrackId; });
-		if (Track && Track->CourseLonLat.Num() >= 8)
+		TArray<FVector2d> Course;
+		if (Track)
 		{
-			TArray<FVector2d> Course;
-			for (const FVector2d& LL : Track->CourseLonLat) Course.Add(LapTimer.ToLocal(LL.X, LL.Y));
-			if (Course.Num() > 1 && Course.Last().Equals(Course[0], 0.01)) Course.Pop();
-			const int32 N = Course.Num();
-			int32 Near = 0;
-			for (int32 i = 1; i < N; ++i) if (Course[i].SizeSquared() < Course[Near].SizeSquared()) Near = i;
-			// The way round: the course's own order, or against it when it runs against the racing direction.
-			const int32 Way = FVector2d::DotProduct(Course[(Near + 1) % N] - Course[Near], StartBoxDir) >= 0.0 ? 1 : -1;
-			const int32 Step = CentreAlong >= 0.0 ? Way : -Way;
-			// From the line itself (the nearest course point is up to a point's spacing off it).
-			double Left = FMath::Abs(CentreAlong) + (CentreAlong >= 0.0 ? -1.0 : 1.0) * FVector2d::DotProduct(Course[Near], StartBoxDir);
-			int32 i = Near;
-			for (int32 Guard = 0; Guard < N; ++Guard)
-			{
-				const int32 j = ((i + Step) % N + N) % N;
-				const double Seg = FVector2d::Distance(Course[i], Course[j]);
-				if (Seg > Left || Guard == N - 1)
-				{
-					const FVector2d Along = (Course[j] - Course[i]).GetSafeNormal();
-					StartBoxCentreM = Course[i] + Along * FMath::Max(Left, 0.0);
-					StartBoxDir = Step == Way ? Along : -Along;
-					break;
-				}
-				Left -= Seg;
-				i = j;
-			}
+			for (const FVector2d& LL : Track->CourseLonLat.Num() >= 3 ? Track->CourseLonLat : Track->LoopLonLat) Course.Add(LapTimer.ToLocal(LL.X, LL.Y));
 		}
+		const bool bOnCourse = FOsdsStartBox::Place(Course, LineDir, CentreAlong, StartBoxCentreM, StartBoxDir);
+		UE_LOG(LogOsdsStartBox, Display, TEXT("START BOX %s: %.0f m %s the line, %s (%d course points), %.1f m from the line in a straight line"),
+			*Gate.TrackId, FMath::Abs(CentreAlong), CentreAlong < 0.0 ? TEXT("behind") : TEXT("past"),
+			bOnCourse ? TEXT("along the course") : TEXT("along the line's bearing: the line is not on a course"), Course.Num(), StartBoxCentreM.Size());
+		StartBoxAskedAt = Clock;
 		bStartBoxLaid = false;
 		StartBoxTriedAt = -100.0;
+		bStartBoxWarned = false;
 		if (Mesh) Mesh->SetVisibility(false);
 	}
 
@@ -215,6 +195,8 @@ void FOsdsDriveHud::LayStartBox(AOsdsHUD& Hud, const FVector2d& CentreM, const F
 		return W - FVector(Origin.X, Origin.Y, 0.0);
 	};
 
+	// The centre first: its height is the marker's.
+	const double CentreZ = At(0.0, 0.0).Z - BoxLiftCm;
 	TArray<FVector> Verts, Normals;
 	TArray<FVector2D> UVs;
 	TArray<int32> Tris;
@@ -254,7 +236,16 @@ void FOsdsDriveHud::LayStartBox(AOsdsHUD& Hud, const FVector2d& CentreM, const F
 			Rect(Front - (r + 1) * BoxSquareM, Front - r * BoxSquareM, Left + c * BoxSquareM, Left + (c + 1) * BoxSquareM);
 		}
 	}
-	if (!bGround) return;  // a tile under the box is still building: tried again in half a second
+	if (!bGround)
+	{
+		// A tile under the box is still building: tried again in half a second. Said once if it goes on.
+		if (Clock - StartBoxAskedAt > 15.0 && !bStartBoxWarned)
+		{
+			bStartBoxWarned = true;
+			UE_LOG(LogOsdsStartBox, Warning, TEXT("START BOX %s: no ground under the box after 15 s near it (the box is off the built road, or far above or below the car): not painted"), *LapTimer.GetGate().TrackId);
+		}
+		return;
+	}
 
 	UProceduralMeshComponent* Mesh = StartBoxMesh.Get();
 	if (!Mesh)
@@ -284,10 +275,10 @@ void FOsdsDriveHud::LayStartBox(AOsdsHUD& Hud, const FVector2d& CentreM, const F
 	Mesh->CreateMeshSection(0, Verts, Tris, Normals, UVs, TArray<FColor>(), TArray<FProcMeshTangent>(), false);
 	Mesh->SetVisibility(true);
 	bStartBoxLaid = true;
-	StartBoxCentreCm = FVector(Origin.X, Origin.Y, Z);
+	StartBoxCentreCm = FVector(Origin.X, Origin.Y, CentreZ);
 	UE_LOG(LogOsdsStartBox, Display, TEXT("START BOX %s: laid %.0f m %s the line, %.1f m wide and %.0f m long (%d quads), ground at %.1f m"),
 		*LapTimer.GetGate().TrackId, CentreM.Size(), FVector2d::DotProduct(CentreM, Dir) < 0.0 ? TEXT("behind") : TEXT("past"),
-		2.0 * HW, 2.0 * HL, Verts.Num() / 4, Z / 100.0);
+		2.0 * HW, 2.0 * HL, Verts.Num() / 4, CentreZ / 100.0);
 }
 
 void FOsdsDriveHud::DrawStartBox(AOsdsHUD& Hud)
@@ -310,6 +301,9 @@ void FOsdsDriveHud::DrawStartBox(AOsdsHUD& Hud)
 		return;
 	}
 	if (StartBoxDistM > BoxMarkerFromM || StartBoxDistM < BoxMarkerUntilM) return;
+	// Not on a flying lap: a driver at speed with the clock running is not looking for the box.
+	const APawn* Car = Hud.GetOwningPawn();
+	if (LapTimer.IsTiming() && Car && Car->GetVelocity().Size() > 1500.0) return;
 
 	// The marker over the box: a label with the distance, where the box is on the screen.
 	const APlayerCameraManager* Camera = Hud.PlayerOwner ? Hud.PlayerOwner->PlayerCameraManager : nullptr;
