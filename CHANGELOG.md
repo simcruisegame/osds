@@ -16,6 +16,8 @@ The short version of each release, newest first. Every release has full notes in
 
 **Lower wind and tyre squeal:** the wind rush is lower (540 Hz at 108 km/h, was 700 Hz) and a sliding tyre squeals lower and less like a whistle (550 Hz + 15 Hz per m/s of slide, was 700 + 25).
 
+**Quieter wind:** the wind is 3 dB quieter (-33 dB, was -30 dB).
+
 **Road sound:** the tyres' air cavity hums (about 230 Hz in the cabin), the road roars low through the body, and on a concrete road you hear each joint, front axle then rear.
 
 ## 3.0.0

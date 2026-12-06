@@ -30,7 +30,7 @@ struct OSDS_API FOsdsCabinFilter
  * all through a tanh limiter below 0.90. Wind: level ~ v^3, 150 Hz to a cutoff rising with speed,
  * half shared by both ears, shared slow buffeting, limited below 0.85.
  *
- * The mix is the Godot bus plan: road -8 dB, wind -30 dB (the owner's request of
+ * The mix is the Godot bus plan: road -8 dB, wind -33 dB (3 dB under the plan) (the owner's request of
  * 10 November 2026: wind only a faint hiss at highway speed), and in the driver's seat a
  * 2.4 kHz low-pass over both. Pure DSP: no engine, no device, any thread.
  */
@@ -39,7 +39,7 @@ class OSDS_API FOsdsRoadNoiseSynth
 public:
 	static constexpr int32 SampleRate = 22050;
 	static constexpr double RoadBus = 0.39810717; // -8 dB
-	static constexpr double WindBus = 0.031622777; // -30 dB
+	static constexpr double WindBus = 0.022387211; // -33 dB (-30 dB was still a touch too strong to the owner; estimate)
 	static constexpr double CabinCutoffHz = 2400.0;
 
 	struct FTyre

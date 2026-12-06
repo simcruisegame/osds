@@ -205,7 +205,7 @@ bool FOsdsRoadNoiseTest::RunTest(const FString& Parameters)
 	}
 
 	// The mix: the cabin takes the treble off, outside keeps it; road and wind together stay
-	// within the Godot level plan (road .358 + wind .027 at their peaks).
+	// within the Godot level plan (road .358 + wind .019 at their peaks).
 	{
 		FRoad Inside, Outside;
 		FRoad::FInputs In = Road(30.0, 1.0, 0.0);
