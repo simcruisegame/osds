@@ -164,6 +164,31 @@ The `OSDS` game target builds the same way (`Build.bat OSDS Win64 Development ..
 
 Results are in `Saved/Logs/OSDS.log`. Add `-OsdsRigDebug` to log every steering-wheel candidate the car rig rejects.
 
+## Player cars
+
+A player can add a car without changing the game's files. Each car is one folder in `<Saved>/PlayerCars` (in a package `OSDS/Saved/PlayerCars`), or in the folder given with `-OsdsPlayerCars=<dir>`. The folder name is the car id:
+
+```
+PlayerCars/
+  my_e46/
+    car.json            a Car file in the data/cars format; its "id" is "my_e46"
+    presentation.json   one presentation profile (the format of a "cars" entry in Content/Vehicles/CarPresentation.json);
+                        "model" is the glTF file name in this folder
+    body.glb            the model (wheel nodes wheel_fl, wheel_fr, wheel_rl, wheel_rr), with its .bin and images if any
+```
+
+The car shows in the picker when its Car file sets `"drivable": true`; start it with `-OsdsCar=my_e46`. A car of `data/cars` with the same id always wins.
+
+The safe-load check (`OsdsPlayerCars::Check`) runs before the game reads a player car, and refuses the car when any rule fails. The log line `PLAYERCAR FAIL id=.. problems=..` names each problem.
+
+- The id holds only letters, digits, `_` and `-` (at most 64), and is the `id` in `car.json`.
+- The folder holds only data files (json, glb, gltf, bin, png, jpg, jpeg, txt, md): at most 64 files and 512 MB, a JSON file at most 1 MB, the model at most 256 MB and 2,000,000 triangles (estimates, about 4 x the largest model the game ships).
+- No string in `car.json` or `presentation.json` points out of the folder: no `../`, drive (`C:\`), rooted path or `file:` URI. Web links are fine.
+- `model` is a `.glb` or `.gltf` file inside the folder.
+- The glTF loader refuses a buffer or image URI that leaves the model's folder, for every model. Images stored in a `.glb` are written once to `Saved/Cache/GltfImages`.
+
+Tests: `OSDS.Vehicle.PlayerCars` (a good car loads; each way out of the folder is refused).
+
 ## Car turntable captures
 
 ```powershell
