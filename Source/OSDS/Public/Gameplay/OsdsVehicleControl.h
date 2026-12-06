@@ -83,6 +83,9 @@ struct FOsdsDriveTelemetry
 	FVector BodyVelocityMps = FVector::ZeroVector;
 	FVector BodyAngularVelocityRadPerS = FVector::ZeroVector;
 	double EngineSpeedRpm = 0.0;
+	/** The manifold gauge, psi (+ boost, - vacuum), and the turbo's full boost (0: no turbo). */
+	double ManifoldGaugePsi = 0.0;
+	double MaxBoostPsi = 0.0;
 	/** -1 reverse, 0 neutral, 1.. forward gears. */
 	int32 Gear = 0;
 	bool bManualTransmission = false;

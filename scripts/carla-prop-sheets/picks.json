@@ -1,0 +1,67 @@
+{
+ "rows": [
+  {"kind": "hydrant", "title": "Fire hydrant  (code: Hydrant(), mapped + every 91 m by rule)",
+   "ref": "US reference: dry-barrel hydrant (AWWA C502), about 0.75 m above grade; code version 0.77 m",
+   "box": "box_hydrant",
+   "candidates": [
+    {"kind": "hydrant", "name": "SM_FireHdrant", "us": "yes", "logo": "none", "note": "PICK. US dry-barrel shape, 0.79 m, red; low poly (698 tris), one 1024 px set; tint the red per place."},
+    {"kind": "hydrant", "name": "SM_FloorFireHydrant", "us": "no", "logo": "none", "note": "European pillar type, 1.74 m, no material assigned (default grey)."},
+    {"kind": "hydrant", "name": "SM_WallFireHydrant", "us": "no", "logo": "none", "note": "Wall outlet, not a street hydrant; no material assigned."}
+   ]},
+  {"kind": "bench", "title": "Bench  (code: Bench(), mapped OSM benches and bus stops)",
+   "ref": "US reference: seat about 0.45 m high (code 0.43-0.46 m), 1.8 m long",
+   "box": "box_bench",
+   "candidates": [
+    {"kind": "bench", "name": "SM_Bench01", "us": "yes", "logo": "none", "note": "PICK. Park bench, wood slats on black metal ends, arm rests; 1.79 m, 1,262 tris, 2048 px."},
+    {"kind": "bench", "name": "SM_Bench02__Static", "us": "yes", "logo": "none", "note": "Classic cast-iron end bench, but 18,708 tris and a 4096 px set: too heavy for many."},
+    {"kind": "bench", "name": "SM_Bench_03", "us": "partly", "logo": "none", "note": "Modern slatted block bench (plazas); 252 tris, 512 px."}
+   ]},
+  {"kind": "mailbox", "title": "Mailbox  (code: Mailbox() curbside box per house; PostBox() USPS collection box)",
+   "ref": "US reference: curbside box floor 1.04-1.14 m above the road (USPS); collection box about 0.53 x 0.48 x 1.24 m",
+   "box": "box_mailbox",
+   "candidates": [
+    {"us": "yes", "logo": "none", "licence": "OSDS's own (scripts/props/mailbox.py)", "size_m": [0.59, 0.16, 1.61], "tris": 156, "max_texture": "no maps,", "kind": "mailbox", "name": "OSDS_Mailbox_black_white", "note": "PICK (our own, Blender). No. 1 box 0.48 x 0.16 x 0.22 m, floor 1.09 m, 4x4 post, door, red flag; box and post painted per place."},
+    {"us": "yes", "logo": "none", "licence": "OSDS's own (scripts/props/mailbox.py)", "size_m": [0.59, 0.16, 1.61], "tris": 156, "max_texture": "no maps,", "kind": "mailbox", "name": "OSDS_Mailbox_white_wood", "note": "The same model in another of the game's box/post colours (also grey/black, green/white)."},
+    {"kind": "mailbox", "name": "SM_MailBox", "us": "yes (collection box)", "logo": "USPS eagle", "note": "A USPS blue collection box (fits PostBox, 1.16 m tall). Carries the USPS eagle logo: needs the decal painted out. CARLA has NO curbside house mailbox."},
+    {"kind": "_box", "name": "box_post_box", "us": "-", "logo": "-", "note": "TODAY (code): PostBox(), for comparison with SM_MailBox."}
+   ]},
+  {"kind": "bin", "title": "Litter bin  (code: Bin(), mapped waste baskets)",
+   "ref": "US reference: 32-gallon street receptacle, about 0.58 m across, 0.9 m tall (code)",
+   "box": "box_bin",
+   "candidates": [
+    {"kind": "bin", "name": "SM_TrashCan03", "us": "yes", "logo": "none", "note": "PICK. Slatted round steel can, very US downtown; 0.76 x 0.99 m, 2,217 tris, 2048 px."},
+    {"kind": "bin", "name": "SM_TrashCan01", "us": "yes", "logo": "small sticker", "note": "Tall black can, 1.21 m; a small sticker on top to check."},
+    {"kind": "bin", "name": "SM_Trashcan05", "us": "partly", "logo": "none", "note": "Perforated basket on legs (European park bin); 9,245 tris."}
+   ]},
+  {"kind": "bollard", "title": "Bollard  (code: Bollard(), mapped bollards)",
+   "ref": "US reference: steel pipe bollard, about 0.9 m tall, often safety yellow (code 0.93 m)",
+   "box": "box_bollard",
+   "candidates": [
+    {"kind": "bollard", "name": "SM_Bollard_Grey", "us": "yes", "logo": "none", "note": "PICK. Plain steel post with a reflective band, 0.78 m, 382 tris; tint yellow or grey per place."},
+    {"kind": "bollard", "name": "SM_Bollard01", "us": "yes", "logo": "none", "note": "Lighting bollard for paths, 0.68 m, 168 tris, 256 px."},
+    {"kind": "bollard", "name": "SM_Bollard_Green", "us": "no", "logo": "none", "note": "Plastic lane-divider post, 11,276 tris."}
+   ]},
+  {"kind": "bus_stop", "title": "Bus stop  (code: BusStop(), flag post + shelter + bench)",
+   "ref": "US reference: shelter about 3.6 x 1.5 m, roof 2.4 m (code); flag sign on a 2.9 m post",
+   "box": "box_bus_stop",
+   "candidates": [
+    {"kind": "bus_stop", "name": "SM_BusStop", "us": "partly", "logo": "CARLA advert", "note": "Shelter with a CARLA advert panel and other posters: not usable without new panel art."},
+    {"kind": "bus_stop", "name": "SM_BusStop02", "us": "partly", "logo": "posters", "note": "Open shelter with poster panels; 4096 px set."},
+    {"kind": "bus_stop", "name": "SM_BusStation", "us": "no", "logo": "none", "note": "8 m canopy, a station roof, not a street stop."}
+   ]},
+  {"kind": "utility_box", "title": "Utility box  (no code version today)",
+   "ref": "US reference: pad-mounted electric / traffic signal cabinet, about 0.6-1.0 m wide, 1.2-1.6 m tall (estimate)",
+   "box": null,
+   "candidates": [
+    {"kind": "utility_box", "name": "SM_ElectricBox05", "us": "yes", "logo": "none", "note": "PICK. Dark green cabinet like a US signal controller; 692 tris, 1024 px."},
+    {"kind": "utility_box", "name": "SM_ElectricBox01", "us": "yes", "logo": "none", "note": "Grey-green double-door cabinet; 472 tris, 2048 px."},
+    {"kind": "utility_box", "name": "SM_ElectricBox02", "us": "no", "logo": "warning sticker", "note": "European yellow lightning-triangle sticker; 4096 px."}
+   ]},
+  {"kind": "utility_box", "title": "Parking meter  (no code version today)",
+   "ref": "US reference: single-space meter on a post, head about 1.3-1.5 m high (estimate)",
+   "box": null,
+   "candidates": [
+    {"kind": "utility_box", "name": "SM_Parkingmeter", "us": "yes", "logo": "small decal text", "note": "PICK. US single-head meter on a post, 1.62 m, 396 tris, 1024 px; check the small blue decal text."}
+   ]}
+ ]
+}

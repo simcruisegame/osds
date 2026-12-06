@@ -1,0 +1,717 @@
+// Copyright OSDS contributors. All Rights Reserved.
+
+#include "Gameplay/OsdsRaceSubsystem.h"
+
+#include <limits>
+
+#include "Algo/BinarySearch.h"
+#include "CollisionQueryParams.h"
+#include "Components/PrimitiveComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "Gameplay/OsdsGameMode.h"
+#include "Gameplay/OsdsPlayerController.h"
+#include "Gameplay/OsdsPreferences.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Presentation/OsdsCarPresentationComponent.h"
+#include "Vehicle/OsdsVehicle.h"
+#include "Vehicle/OsdsVehicleMovementComponent.h"
+#include "Vehicle/OsdsVehicleSim.h"
+#include "World/OsdsTracks.h"
+#include "World/OsdsWorldStreamer.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogOsdsRace, Log, All);
+
+namespace
+{
+	TAutoConsoleVariable<int32> CVarRaceCars(TEXT("osds.Race.Cars"), 5, TEXT("Race cars against the player (0-11; 0 a lap alone)."));
+	TAutoConsoleVariable<float> CVarRaceLog(TEXT("osds.Race.Log"), 0.f, TEXT("> 0: log each race car's driving every this many seconds (RACELOG lines: place, speed, plan, pedals, rack, yaw rate, slip)."));
+	TAutoConsoleVariable<int32> CVarRaceBot(TEXT("osds.Race.Bot"), 0, TEXT("1: an Ace driver drives the player's car in a race (test drives at race pace)."));
+	TAutoConsoleVariable<int32> CVarRaceLaps(TEXT("osds.Race.Laps"), 3, TEXT("Laps of a race (1-50)."));
+
+	/** A start/finish line this far from the car counts as the track the car is at. */
+	constexpr double TrackReachM = 2500.0;
+	/** The grid: the first car this far behind the line, then one every SlotM, two abreast (estimates). */
+	constexpr double GridFirstM = 10.0;
+	constexpr double GridSlotM = 8.0;
+	/** A car's length for the gap to the car ahead (m, estimate: a small sports car). */
+	constexpr double CarLengthM = 4.2;
+	/** Two cars this far apart sideways (m) or more pass side by side. */
+	constexpr double SideBySideM = 2.4;
+	/** How far a car moves over to pass (m beside the car ahead) and how close it may go to the edge (m). */
+	constexpr double PassOffsetM = 2.8;
+	constexpr double EdgeMarginM = 1.3;
+
+	/** Car paints (linear) and numbers for the field. */
+	const FLinearColor Paints[] = {
+		FLinearColor(0.55f, 0.02f, 0.02f), FLinearColor(0.02f, 0.07f, 0.45f), FLinearColor(0.75f, 0.5f, 0.02f),
+		FLinearColor(0.03f, 0.28f, 0.06f), FLinearColor(0.75f, 0.75f, 0.75f), FLinearColor(0.02f, 0.02f, 0.02f),
+		FLinearColor(0.75f, 0.18f, 0.01f), FLinearColor(0.42f, 0.43f, 0.45f), FLinearColor(0.25f, 0.02f, 0.3f),
+		FLinearColor(0.02f, 0.35f, 0.4f), FLinearColor(0.6f, 0.45f, 0.3f),
+	};
+	const int32 Numbers[] = { 7, 12, 23, 31, 44, 58, 66, 88, 9, 17, 71 };
+}
+
+UOsdsRaceSubsystem* UOsdsRaceSubsystem::Get(const UWorld* World)
+{
+	return World ? World->GetSubsystem<UOsdsRaceSubsystem>() : nullptr;
+}
+
+bool UOsdsRaceSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
+{
+	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
+}
+
+TStatId UOsdsRaceSubsystem::GetStatId() const
+{
+	RETURN_QUICK_DECLARE_CYCLE_STAT(UOsdsRaceSubsystem, STATGROUP_Tickables);
+}
+
+int32 UOsdsRaceSubsystem::GetChosenLevel()
+{
+	return OsdsPreferences::GetInt(TEXT("race_level"), 3, 1, 5);
+}
+
+void UOsdsRaceSubsystem::SetChosenLevel(int32 InLevel)
+{
+	OsdsPreferences::SetInt(TEXT("race_level"), FMath::Clamp(InLevel, 1, 5));
+}
+
+void UOsdsRaceSubsystem::OnWorldBeginPlay(UWorld& InWorld)
+{
+	Super::OnWorldBeginPlay(InWorld);
+	// -OsdsRace=N: a race at level N as soon as the player is at a track and the ground is in (test drives).
+	FParse::Value(FCommandLine::Get(), TEXT("OsdsRace="), AutoStartLevel);
+	AutoStartLevel = AutoStartLevel > 0 ? FMath::Clamp(AutoStartLevel, 1, 5) : 0;
+	// -OsdsRaceBot: the bot drives the player's car too.
+	if (FParse::Param(FCommandLine::Get(), TEXT("OsdsRaceBot"))) CVarRaceBot->Set(1, ECVF_SetByCommandline);
+	float LogEvery = 0.f;
+	if (FParse::Value(FCommandLine::Get(), TEXT("OsdsRaceLog="), LogEvery)) CVarRaceLog->Set(LogEvery, ECVF_SetByCommandline);
+	int32 Cars = -1;
+	if (FParse::Value(FCommandLine::Get(), TEXT("OsdsRaceCars="), Cars)) CVarRaceCars->Set(FMath::Clamp(Cars, 0, 11), ECVF_SetByCommandline);
+}
+
+void UOsdsRaceSubsystem::Deinitialize()
+{
+	ClearCars();
+	Super::Deinitialize();
+}
+
+AOsdsVehicle* UOsdsRaceSubsystem::PlayerCar() const
+{
+	const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	return PC ? Cast<AOsdsVehicle>(PC->GetPawn()) : nullptr;
+}
+
+AOsdsWorldStreamer* UOsdsRaceSubsystem::Streamer() const
+{
+	const AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr;
+	return Mode ? Mode->GetStreamer() : nullptr;
+}
+
+FVector2d UOsdsRaceSubsystem::ToLocal(const FVector& WorldCm) const
+{
+	const AOsdsWorldStreamer* Stream = Streamer();
+	if (!Stream) return FVector2d::ZeroVector;
+	double Lon = 0.0, Lat = 0.0;
+	Stream->GetFrame().WorldCmToLonLat(WorldCm, Lon, Lat);
+	return FVector2d((Lon - OriginLon) * Kx, (Lat - OriginLat) * Ky);
+}
+
+FVector UOsdsRaceSubsystem::ToWorld(const FVector2d& LocalM, double ZCm) const
+{
+	const AOsdsWorldStreamer* Stream = Streamer();
+	if (!Stream) return FVector::ZeroVector;
+	FVector W = Stream->GetFrame().LonLatToWorldCm(OriginLon + LocalM.X / Kx, OriginLat + LocalM.Y / Ky, 0.0);
+	W.Z = ZCm;
+	return W;
+}
+
+int32 UOsdsRaceSubsystem::IndexAtS(double S) const
+{
+	const double L = Line.LengthM;
+	S = FMath::Fmod(S, L);
+	if (S < 0.0) S += L;
+	const int32 i = Algo::UpperBound(Line.S, S) - 1;
+	return FMath::Clamp(i, 0, Line.Line.Num() - 1);
+}
+
+void UOsdsRaceSubsystem::PoseAt(double S, double LateralM, bool bFromLine, FVector2d& OutPos, FVector2d& OutDir) const
+{
+	const int32 i = IndexAtS(S);
+	const int32 j = Line.Wrap(i + 1);
+	const double Si = Line.S[i];
+	const double Sj = j == 0 ? Line.LengthM : Line.S[j];
+	double Sw = FMath::Fmod(S, Line.LengthM);
+	if (Sw < 0.0) Sw += Line.LengthM;
+	const double F = FMath::Clamp((Sw - Si) / FMath::Max(Sj - Si, 1.0e-3), 0.0, 1.0);
+	const TArray<FVector2d>& Base = bFromLine ? Line.Line : Line.Centre;
+	const FVector2d Left = FMath::Lerp(Line.Left[i], Line.Left[j], F).GetSafeNormal();
+	OutPos = FMath::Lerp(Base[i], Base[j], F) + Left * LateralM;
+	OutDir = (Line.Line[j] - Line.Line[i]).GetSafeNormal();
+}
+
+bool UOsdsRaceSubsystem::GroundAt(const FVector2d& LocalM, double NearZCm, FVector& OutCm, FVector& OutNormal) const
+{
+	const AOsdsWorldStreamer* Stream = Streamer();
+	UWorld* World = GetWorld();
+	if (!Stream || !World) return false;
+	FVector At = ToWorld(LocalM, NearZCm);
+	if (!Stream->AreTilesReadyAround(At, 0)) return false;
+	double Z = NearZCm;
+	if (Stream->SurfaceHeightAt(At, Z)) At.Z = Z;
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(OsdsRaceGround), false);
+	if (World->LineTraceSingleByObjectType(Hit, At + FVector(0.0, 0.0, 400.0), At - FVector(0.0, 0.0, 1200.0), FCollisionObjectQueryParams(ECC_WorldStatic), Params))
+	{
+		OutCm = Hit.ImpactPoint;
+		OutNormal = Hit.ImpactNormal;
+		return true;
+	}
+	return false;
+}
+
+bool UOsdsRaceSubsystem::PlaceCar(AOsdsVehicle& Car, const FVector2d& LocalM, const FVector2d& Dir, double NearZCm, double SpeedMps, double* OutZCm) const
+{
+	FVector Ground, Normal;
+	if (!GroundAt(LocalM, NearZCm, Ground, Normal)) return false;
+	const FVector Ahead = ToWorld(LocalM + Dir * 10.0, Ground.Z) - ToWorld(LocalM, Ground.Z);
+	const float Yaw = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Ahead.Y, Ahead.X)));
+	const FTransform Body = Car.BodyTransformForGroundPose(Ground + FVector(0.0, 0.0, 3.0), Yaw, Normal);
+	Car.GetVehicleMovement()->ResetVehicleRolling(Body, SpeedMps);
+	Car.SetActorTransform(Body, false, nullptr, ETeleportType::TeleportPhysics);
+	if (OutZCm) *OutZCm = Ground.Z;
+	return true;
+}
+
+bool UOsdsRaceSubsystem::StartRace(int32 InLevel, FString* OutWhyNot)
+{
+	auto Fail = [OutWhyNot](const FString& Why) { if (OutWhyNot) *OutWhyNot = Why; UE_LOG(LogOsdsRace, Display, TEXT("RACE not started: %s"), *Why); return false; };
+	AOsdsVehicle* Player = PlayerCar();
+	AOsdsWorldStreamer* Stream = Streamer();
+	if (!Player || !Stream || !Stream->GetFrame().IsValid()) return Fail(TEXT("No car on the road yet"));
+	double Lon = 0.0, Lat = 0.0;
+	Stream->GetFrame().WorldCmToLonLat(Player->GetActorLocation(), Lon, Lat);
+
+	// The track: the chosen one if it is in reach, else the nearest start/finish line in reach.
+	const FOsdsTrack* Best = nullptr;
+	double BestScore = TNumericLimits<double>::Max();
+	for (const FOsdsTrack& T : OsdsTracks::All())
+	{
+		if (!T.IsRaceway() || !T.bHasBearing || T.CourseLonLat.Num() < 8) continue;
+		const double M = FVector2d((Lon - T.StartLon) * 111320.0 * FMath::Cos(FMath::DegreesToRadians(T.StartLat)), (Lat - T.StartLat) * 110574.0).Size();
+		if (M > TrackReachM) continue;
+		const double Score = M - (T.Id == OsdsTracks::Chosen() ? 1.0e7 : 0.0);
+		if (Score < BestScore) { Best = &T; BestScore = Score; }
+	}
+	if (!Best) return Fail(TEXT("Races run at the race tracks: pick one in Race tracks first"));
+
+	ClearCars();
+	TrackId = Best->Id;
+	TrackName = Best->Name;
+	OriginLon = Best->StartLon;
+	OriginLat = Best->StartLat;
+	Kx = 111320.0 * FMath::Cos(FMath::DegreesToRadians(OriginLat));
+	Ky = 110574.0;
+	WidthM = Best->WidthM;
+	TArray<FVector2d> Loop;
+	for (const FVector2d& LL : Best->CourseLonLat) Loop.Add(FVector2d((LL.X - OriginLon) * Kx, (LL.Y - OriginLat) * Ky));
+	const double B = FMath::DegreesToRadians(Best->BearingDeg);
+	LineCar = FOsdsLineCar::FromCar(Player->GetVehicleMovement()->GetCarDefinition());
+	Line = FOsdsRacingLine();
+	if (!Line.Build(Loop, WidthM, FVector2d::ZeroVector, FVector2d(FMath::Sin(B), FMath::Cos(B)), LineCar)) return Fail(TEXT("This track's course did not make a racing line"));
+	Grades.Init(std::numeric_limits<double>::quiet_NaN(), Line.Line.Num());
+
+	Level = FMath::Clamp(InLevel, 1, 5);
+	RaceLaps = FMath::Clamp(CVarRaceLaps.GetValueOnGameThread(), 1, 50);
+	Phase = EOsdsRacePhase::Waiting;
+	WaitS = 0.0;
+	PenaltyS = 0.0;
+	RaceClock = 0.0;
+	UE_LOG(LogOsdsRace, Display, TEXT("RACE %s: %d laps against %d %s cars, line %.0f m, planned lap %.1f s"), *TrackId, RaceLaps,
+		FMath::Clamp(CVarRaceCars.GetValueOnGameThread(), 0, 11), FOsdsRaceSkill::Name(Level), Line.LengthM, Line.LapTimeS());
+	return true;
+}
+
+void UOsdsRaceSubsystem::EndRace()
+{
+	if (Phase != EOsdsRacePhase::Off) UE_LOG(LogOsdsRace, Display, TEXT("RACE ended"));
+	ClearCars();
+	Phase = EOsdsRacePhase::Off;
+	Standings.Reset();
+	PlayerPosition = 0;
+}
+
+void UOsdsRaceSubsystem::ClearCars()
+{
+	for (FRacer& R : Racers)
+	{
+		if (!R.bPlayer)
+		{
+			if (AOsdsVehicle* Car = R.Car.Get()) Car->Destroy();
+		}
+	}
+	Racers.Reset();
+	if (AOsdsWorldStreamer* Stream = BoundStreamer.Get()) Stream->OnRebased.Remove(RebaseHandle);
+	BoundStreamer.Reset();
+	RebaseHandle.Reset();
+}
+
+void UOsdsRaceSubsystem::HandleRebased(const FVector& OffsetCm)
+{
+	// The player's car moves with the world (AOsdsGameMode); the race cars move here.
+	for (FRacer& R : Racers)
+	{
+		if (R.bPlayer) continue;
+		if (AOsdsVehicle* Car = R.Car.Get()) Car->AddActorWorldOffset(OffsetCm, false, nullptr, ETeleportType::TeleportPhysics);
+		R.LastZCm += OffsetCm.Z;
+		R.ParkTransform.AddToTranslation(OffsetCm);
+	}
+	PlayerGridCm += OffsetCm;
+}
+
+bool UOsdsRaceSubsystem::IsDrivingPlayer() const
+{
+	if (CVarRaceBot.GetValueOnGameThread() == 0) return false;
+	if (Phase != EOsdsRacePhase::Countdown && Phase != EOsdsRacePhase::Racing && Phase != EOsdsRacePhase::Finished) return false;
+	return Racers.ContainsByPredicate([](const FRacer& R) { return R.bPlayer && R.Driver.IsReady(); });
+}
+
+int32 UOsdsRaceSubsystem::GetLightsLit() const
+{
+	if (Phase != EOsdsRacePhase::Countdown) return 0;
+	return FMath::Clamp(FMath::FloorToInt(CountdownS), 0, 5);
+}
+
+void UOsdsRaceSubsystem::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+	Clock += DeltaTime;
+	if (AutoStartLevel > 0 && Phase == EOsdsRacePhase::Off)
+	{
+		// A test drive's race: once the player has stood on loaded ground for three seconds.
+		const AOsdsVehicle* Player = PlayerCar();
+		const AOsdsWorldStreamer* Stream = Streamer();
+		const bool bReady = Player && Stream && Stream->AreTilesReadyAround(Player->GetActorLocation(), 1);
+		AutoStartReadyS = bReady ? AutoStartReadyS + DeltaTime : 0.0;
+		if (AutoStartReadyS > 3.0)
+		{
+			StartRace(AutoStartLevel);
+			AutoStartLevel = 0;
+		}
+	}
+	switch (Phase)
+	{
+	case EOsdsRacePhase::Waiting: TryPlaceGrid(); WaitS += DeltaTime; break;
+	case EOsdsRacePhase::Countdown: TickCountdown(DeltaTime); break;
+	case EOsdsRacePhase::Racing:
+	case EOsdsRacePhase::Finished: TickRacing(DeltaTime); break;
+	default: break;
+	}
+}
+
+void UOsdsRaceSubsystem::TryPlaceGrid()
+{
+	AOsdsVehicle* Player = PlayerCar();
+	UWorld* World = GetWorld();
+	AOsdsWorldStreamer* Stream = Streamer();
+	if (!Player || !World || !Stream)
+	{
+		EndRace();
+		return;
+	}
+	const int32 N = FMath::Clamp(CVarRaceCars.GetValueOnGameThread(), 0, 11);
+	const double Side = FMath::Min(0.25 * WidthM, 3.0);
+	const double NearZ = Player->GetActorLocation().Z;
+	// Every slot's ground first: the race waits (up to half a minute) for the grid's tiles.
+	TArray<FVector2d> Pos, Dir;
+	for (int32 k = 0; k <= N; ++k)
+	{
+		FVector2d P, D;
+		PoseAt(Line.LengthM - (GridFirstM + GridSlotM * k), (k % 2 == 0 ? 1.0 : -1.0) * Side, false, P, D);
+		FVector G, Nrm;
+		if (!GroundAt(P, NearZ, G, Nrm))
+		{
+			if (WaitS > 30.0)
+			{
+				if (AOsdsPlayerController* PC = Cast<AOsdsPlayerController>(Player->GetController())) PC->ShowMessage(TEXT("The race could not start: the grid's ground did not load"), 4.f);
+				UE_LOG(LogOsdsRace, Warning, TEXT("RACE %s: no ground at grid slot %d after %.0f s"), *TrackId, k + 1, WaitS);
+				EndRace();
+			}
+			return;
+		}
+		Pos.Add(P);
+		Dir.Add(D);
+	}
+
+	const FOsdsCarDefinition& Def = Player->GetVehicleMovement()->GetCarDefinition();
+	const double Lock = FMath::DegreesToRadians(Def.ParkingRackAngleDeg);
+	for (int32 k = 0; k < N; ++k)
+	{
+		FVector G, Nrm;
+		GroundAt(Pos[k], NearZ, G, Nrm);
+		const FVector Ahead = ToWorld(Pos[k] + Dir[k] * 10.0, G.Z) - ToWorld(Pos[k], G.Z);
+		const float Yaw = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Ahead.Y, Ahead.X)));
+		AOsdsVehicle* Car = World->SpawnActorDeferred<AOsdsVehicle>(Player->GetClass(), FTransform(FRotator(0.f, Yaw, 0.f), G), nullptr, nullptr,
+			ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (!Car) continue;
+		Car->SetCarDefinition(Def);
+		Car->FinishSpawning(Car->BodyTransformForGroundPose(G + FVector(0.0, 0.0, 3.0), Yaw, Nrm));
+		Car->AttachCarModel();
+		Car->GetVehicleMovement()->SetManualTransmission(false);
+		FRacer& R = Racers.AddDefaulted_GetRef();
+		R.Car = Car;
+		R.Paint = Paints[k % UE_ARRAY_COUNT(Paints)];
+		R.Name = FString::Printf(TEXT("#%d"), Numbers[k % UE_ARRAY_COUNT(Numbers)]);
+		if (UOsdsCarPresentationComponent* Model = Car->GetCarModel()) Model->SetPaintColor(R.Paint);
+		// Each driver a shade different within the level (a hundredth of the grip either way), so the field spreads.
+		FOsdsRaceSkill Skill = FOsdsRaceSkill::ForLevel(Level);
+		const double Shade = 0.012 * ((k % 3) - 1);
+		Skill.GripShare = FMath::Min(Skill.GripShare + Shade, 0.995);
+		Skill.BrakeShare = FMath::Min(Skill.BrakeShare + Shade, 0.995);
+		R.Driver.Init(&Line, LineCar, Skill, Def.WheelbaseM, Lock, 17u + 31u * k);
+		R.Driver.SetGrades(&Grades);
+		R.LastZCm = G.Z;
+	}
+	// The player at the back of the grid.
+	FRacer& Me = Racers.AddDefaulted_GetRef();
+	Me.Car = Player;
+	Me.bPlayer = true;
+	Me.Name = TEXT("You");
+	double PlayerZ = NearZ;
+	PlaceCar(*Player, Pos[N], Dir[N], NearZ, 0.0, &PlayerZ);
+	if (CVarRaceBot.GetValueOnGameThread() != 0)
+	{
+		// The bot at the player's wheel: an Ace, in the automatic.
+		Me.Driver.Init(&Line, LineCar, FOsdsRaceSkill::ForLevel(5), Def.WheelbaseM, Lock, 5u);
+		Me.Driver.SetGrades(&Grades);
+		Player->GetVehicleMovement()->SetManualTransmission(false);
+	}
+	PlayerGridCm = ToWorld(Pos[N], PlayerZ);
+	for (FRacer& R : Racers)
+	{
+		R.Laps = -1;
+		R.S = R.LastS = Line.LengthM - 1.0;
+		UpdateRacerPlace(R);
+		R.LastS = R.S;
+	}
+	BoundStreamer = Stream;
+	RebaseHandle = Stream->OnRebased.AddUObject(this, &UOsdsRaceSubsystem::HandleRebased);
+	Phase = EOsdsRacePhase::Countdown;
+	CountdownS = 0.0;
+	// Five lights, one a second, then out after a random hold (0.2 to 3 s in Formula One; here 0.4 to 2 s).
+	LightsOutAtS = 5.0 + FMath::FRandRange(0.4, 2.0);
+	if (AOsdsPlayerController* PC = Cast<AOsdsPlayerController>(Player->GetController()))
+	{
+		PC->ShowMessage(FString::Printf(TEXT("%s · %d laps · %d %s cars · go when the lights go out"), *TrackName, RaceLaps, N, FOsdsRaceSkill::Name(Level)), 5.f);
+	}
+	UE_LOG(LogOsdsRace, Display, TEXT("RACE grid: %d cars placed, the player in slot %d"), N, N + 1);
+}
+
+void UOsdsRaceSubsystem::TickCountdown(float Dt)
+{
+	CountdownS += Dt;
+	// The race cars wait on the brakes; a player who rolls before the lights go out takes 5 s.
+	for (FRacer& R : Racers)
+	{
+		AOsdsVehicle* Car = R.Car.Get();
+		if (!Car) continue;
+		if (R.bPlayer && !IsDrivingPlayer())
+		{
+			if (PenaltyS == 0.0 && FVector::Dist2D(Car->GetActorLocation(), PlayerGridCm) > 150.0)
+			{
+				PenaltyS = 5.0;
+				if (AOsdsPlayerController* PC = Cast<AOsdsPlayerController>(Car->GetController())) PC->ShowMessage(TEXT("Jump start: 5 s penalty"), 3.f);
+				UE_LOG(LogOsdsRace, Display, TEXT("RACE jump start by the player"));
+			}
+			continue;
+		}
+		FOsdsVehicleControls C;
+		C.bFullBrake = true;
+		C.bDirectRack = true;
+		Car->GetVehicleMovement()->SetDriverControls(C);
+	}
+	if (CountdownS >= LightsOutAtS)
+	{
+		Phase = EOsdsRacePhase::Racing;
+		RaceClock = 0.0;
+		UE_LOG(LogOsdsRace, Display, TEXT("RACE lights out after %.2f s"), LightsOutAtS);
+	}
+}
+
+void UOsdsRaceSubsystem::UpdateRacerPlace(FRacer& R)
+{
+	if (!R.bVirtual)
+	{
+		const AOsdsVehicle* Car = R.Car.Get();
+		if (!Car) return;
+		const FVector2d P = ToLocal(Car->GetActorLocation());
+		int32 At = Line.Nearest(P, R.Hint);
+		if (FVector2d::Distance(P, Line.Line[At]) > 40.0) At = Line.Nearest(P);
+		R.Hint = At;
+		R.S = Line.ProjectS(P, At);
+		R.LateralM = (P - Line.Line[At]) | Line.Left[At];
+		R.SpeedMps = Car->GetVehicleMovement()->GetForwardSpeedMps();
+		// The slope of the track here, from the way the car travels (not its pitch, which dives under the
+		// brakes), for every driver's braking: learnt where a car has been.
+		const FVector Vel = Car->GetVelocity();
+		const FVector2d LineDir(Line.Left[At].Y, -Line.Left[At].X);
+		if (Vel.Size() > 300.0 && Grades.IsValidIndex(At)
+			&& ((ToLocal(Car->GetActorLocation() + Vel.GetSafeNormal2D() * 100.0) - P).GetSafeNormal() | LineDir) > 0.95)
+		{
+			const double Gr = FMath::Asin(FMath::Clamp(Vel.Z / Vel.Size(), -1.0, 1.0));
+			for (int32 d = -2; d <= 2; ++d)
+			{
+				double& Slot = Grades[Line.Wrap(At + d)];
+				if (FMath::IsNaN(Slot)) Slot = Gr;
+				else if (d == 0) Slot = FMath::Lerp(Slot, Gr, 0.3);
+			}
+		}
+	}
+	// Laps: across the line forward one more, backward one less.
+	const double L = Line.LengthM;
+	if (R.LastS > 0.75 * L && R.S < 0.25 * L)
+	{
+		++R.Laps;
+		if (R.Laps >= 1 && R.FinishS == 0.0 && Phase != EOsdsRacePhase::Countdown)
+		{
+			const double LapS = RaceClock - R.LapStartS;
+			R.BestLapS = R.BestLapS > 0.0 ? FMath::Min(R.BestLapS, LapS) : LapS;
+			R.LapStartS = RaceClock;
+			if (R.Laps >= RaceLaps)
+			{
+				R.FinishS = RaceClock + (R.bPlayer ? PenaltyS : 0.0);
+				UE_LOG(LogOsdsRace, Display, TEXT("RACE %s finished in %.2f s (best lap %.2f s)"), *R.Name, R.FinishS, R.BestLapS);
+			}
+			else
+			{
+				UE_LOG(LogOsdsRace, Display, TEXT("RACE %s lap %d: %.2f s"), *R.Name, R.Laps, LapS);
+			}
+		}
+	}
+	else if (R.LastS < 0.25 * L && R.S > 0.75 * L)
+	{
+		--R.Laps;
+	}
+	R.LastS = R.S;
+}
+
+void UOsdsRaceSubsystem::TickRacing(float Dt)
+{
+	RaceClock += Dt;
+	for (FRacer& R : Racers) UpdateRacerPlace(R);
+	for (FRacer& R : Racers)
+	{
+		if (!R.bPlayer || IsDrivingPlayer()) DriveRacer(R, Dt);
+	}
+	Racers.RemoveAll([](const FRacer& R) { return !R.Car.IsValid(); });
+	UpdateStandings();
+	const FRacer* Me = Racers.FindByPredicate([](const FRacer& R) { return R.bPlayer; });
+	if (!Me)
+	{
+		EndRace();  // the player's car is gone (a car change, a new place)
+		return;
+	}
+	if (Phase == EOsdsRacePhase::Racing && Me->FinishS > 0.0)
+	{
+		Phase = EOsdsRacePhase::Finished;
+		FinishedAtS = Clock;
+		if (AOsdsPlayerController* PC = Cast<AOsdsPlayerController>(Me->Car->GetController()))
+		{
+			PC->ShowMessage(FString::Printf(TEXT("Finished P%d of %d"), PlayerPosition, Racers.Num()), 5.f);
+		}
+	}
+}
+
+void UOsdsRaceSubsystem::DriveRacer(FRacer& R, float Dt)
+{
+	AOsdsVehicle* Car = R.Car.Get();
+	AOsdsWorldStreamer* Stream = Streamer();
+	if (!Car || !Stream) return;
+	UOsdsVehicleMovementComponent* Move = Car->GetVehicleMovement();
+	const double L = Line.LengthM;
+	const TArray<double>& Plan = R.Driver.GetPlan();
+
+	if (R.bVirtual && !R.bPlayer)
+	{
+		// Unseen: on along its own plan, the car parked where it left the loaded ground.
+		const int32 At = IndexAtS(R.S);
+		R.SpeedMps = Plan.IsValidIndex(At) ? Plan[At] : 20.0;
+		R.S = FMath::Fmod(R.S + R.SpeedMps * Dt, L);
+		R.LateralM = R.LaneM;
+		Move->ResetVehicle(R.ParkTransform);
+		// Back on the road, rolling, where the ground is in, with room round it.
+		FVector2d P, D;
+		PoseAt(R.S, R.LaneM, true, P, D);
+		FVector2d P2, D2;
+		PoseAt(R.S + 60.0, 0.0, true, P2, D2);
+		FVector G, N;
+		if (!GroundAt(P, R.LastZCm, G, N) || !GroundAt(P2, G.Z, G, N)) return;
+		for (const FRacer& O : Racers)
+		{
+			if (&O != &R && !O.bVirtual && FMath::Abs(FMath::Fmod(O.S - R.S + 1.5 * L, L) - 0.5 * L) < 15.0) return;
+		}
+		if (PlaceCar(*Car, P, D, R.LastZCm, 0.95 * R.SpeedMps, &R.LastZCm))
+		{
+			R.bVirtual = false;
+			R.Hint = INDEX_NONE;
+			R.Driver.ResetHint();
+			Car->SetActorHiddenInGame(false);
+			UE_LOG(LogOsdsRace, Display, TEXT("RACE %s back on the road at %.0f m, %.0f km/h"), *R.Name, R.S, R.SpeedMps * 3.6);
+		}
+		return;
+	}
+
+	// Off the loaded ground: unseen until the ground is in again.
+	if (!R.bPlayer && !Stream->AreTilesReadyAround(Car->GetActorLocation(), 0))
+	{
+		R.bVirtual = true;
+		R.LastZCm = Car->GetActorLocation().Z;
+		R.ParkTransform = Car->GetActorTransform();
+		Car->SetActorHiddenInGame(true);
+		Move->ResetVehicle(R.ParkTransform);
+		UE_LOG(LogOsdsRace, Display, TEXT("RACE %s runs on unseen at %.0f m (no ground loaded)"), *R.Name, R.S);
+		return;
+	}
+	R.LastZCm = Car->GetActorLocation().Z;
+
+	// The car ahead in this car's lane, and the cars round it.
+	double GapM = -1.0, LeaderMps = 0.0, LeaderLateral = 0.0;
+	bool bCarNear = false;
+	for (const FRacer& O : Racers)
+	{
+		if (&O == &R) continue;
+		const double Ahead = Line.Ahead(R.S, O.S);
+		const double Signed = Ahead > 0.5 * L ? Ahead - L : Ahead;
+		if (FMath::Abs(Signed) < 10.0) bCarNear = true;
+		if (Signed > 0.0 && Signed < 80.0 && FMath::Abs(O.LateralM - R.LateralM) < SideBySideM && (GapM < 0.0 || Signed - CarLengthM < GapM))
+		{
+			GapM = FMath::Max(Signed - CarLengthM, 0.0);
+			LeaderMps = O.SpeedMps;
+			LeaderLateral = O.LateralM;
+		}
+	}
+	// Passing: a slower car close ahead, move over beside it, to the side with room on the track.
+	const int32 At = R.Hint != INDEX_NONE ? R.Hint : IndexAtS(R.S);
+	const double LineOff = Line.Offset.IsValidIndex(At) ? Line.Offset[At] : 0.0;
+	const double Edge = 0.5 * WidthM - EdgeMarginM;
+	double WantLane = R.LaneM;
+	if (GapM >= 0.0 && GapM < 25.0 && LeaderMps < R.Driver.GetTargetMps() - 1.0)
+	{
+		const double First = R.LateralM >= LeaderLateral ? 1.0 : -1.0;
+		for (const double Side : { First, -First })
+		{
+			const double Lane = LeaderLateral + Side * PassOffsetM;
+			if (FMath::Abs(LineOff + Lane) <= Edge) { WantLane = Lane; break; }
+		}
+	}
+	else if (!bCarNear)
+	{
+		WantLane = 0.0;  // back to the line when no car is beside it
+	}
+	R.LaneM += FMath::Clamp(WantLane - R.LaneM, -1.5 * Dt, 1.5 * Dt);
+	R.Driver.SetLaneOffsetM(R.LaneM);
+
+	FOsdsRaceDriverView View;
+	const FVector Loc = Car->GetActorLocation();
+	View.PosM = ToLocal(Loc);
+	View.Forward = (ToLocal(Loc + Car->GetActorForwardVector() * 100.0) - View.PosM).GetSafeNormal();
+	View.SpeedMps = R.SpeedMps;
+	const FVector VelCm = Car->GetVelocity();
+	if (VelCm.Size2D() > 200.0) View.VelocityDir = (ToLocal(Loc + VelCm.GetSafeNormal2D() * 100.0) - View.PosM).GetSafeNormal();
+	View.GradeRad = VelCm.Size() > 200.0 ? FMath::Asin(FMath::Clamp(VelCm.Z / VelCm.Size(), -1.0, 1.0))
+		: FMath::Asin(FMath::Clamp(Car->GetActorForwardVector().Z, -1.0, 1.0));
+	View.LeaderGapM = GapM;
+	View.LeaderSpeedMps = LeaderMps;
+	const FOsdsRaceDriverControls Out = R.Driver.Drive(View, Dt);
+	FOsdsVehicleControls C;
+	C.bDirectRack = true;
+	C.RackAngleRad = Out.RackRad;
+	C.Throttle = Out.Throttle;
+	C.Brake = Out.Brake;
+	// Held still: the full brake, not the pedal (the automatic would take the pedal at rest for reverse).
+	if (Out.Brake > 0.f && R.SpeedMps < 0.6)
+	{
+		C.Brake = 0.0;
+		C.bFullBrake = true;
+	}
+	Move->SetDriverControls(C);
+
+	// The driving log (osds.Race.Log): what the driver saw and did, and how the car answered.
+	const float LogEvery = CVarRaceLog.GetValueOnGameThread();
+	if (LogEvery > 0.f && FMath::FloorToInt(RaceClock / LogEvery) != FMath::FloorToInt((RaceClock - Dt) / LogEvery))
+	{
+		const FVector Vel = Car->GetVelocity() / 100.0;
+		const double Slip = Vel.Size2D() > 2.0 ? FMath::RadiansToDegrees(FMath::Atan2(Vel | Car->GetActorRightVector(), Vel | Car->GetActorForwardVector())) : 0.0;
+		const double YawRate = FMath::RadiansToDegrees(Car->GetRootComponent()->GetComponentTransform().InverseTransformVectorNoScale(
+			Cast<UPrimitiveComponent>(Car->GetRootComponent()) ? Cast<UPrimitiveComponent>(Car->GetRootComponent())->GetPhysicsAngularVelocityInRadians() : FVector::ZeroVector).Z);
+		const double Grade = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(Car->GetActorForwardVector().Z, -1.0, 1.0)));
+		const int32 Ix = IndexAtS(R.S);
+		UE_LOG(LogOsdsRace, Display, TEXT("RACELOG t=%.2f car=%s s=%.1f lat=%.2f v=%.2f plan=%.2f want=%.2f thr=%.2f brk=%.2f full=%d rack=%.2f kappa=%.4f yawrate=%.1f slip=%.1f grade=%.1f gap=%.1f lane=%.2f"),
+			RaceClock, *R.Name, R.S, R.LateralM, R.SpeedMps, Plan.IsValidIndex(Ix) ? Plan[Ix] : 0.0, R.Driver.GetTargetMps(), C.Throttle, C.Brake, C.bFullBrake ? 1 : 0,
+			FMath::RadiansToDegrees(C.RackAngleRad), Line.Kappa.IsValidIndex(Ix) ? Line.Kappa[Ix] : 0.0, YawRate, Slip, Grade, GapM, R.LaneM);
+	}
+
+	// Stuck or off: back on the line after a while, out of the other cars' way.
+	const bool bHeld = GapM >= 0.0 && GapM < 12.0;
+	R.StuckS = (R.SpeedMps < 2.0 && !bHeld && RaceClock > 6.0) ? R.StuckS + Dt : 0.0;
+	R.OffS = (FMath::Abs(LineOff + R.LateralM) > 0.5 * WidthM + 6.0 || Car->GetActorUpVector().Z < 0.4) ? R.OffS + Dt : 0.0;
+	if (R.StuckS > 6.0 || R.OffS > 5.0)
+	{
+		FVector2d P, D;
+		PoseAt(R.S, 0.0, true, P, D);
+		for (const FRacer& O : Racers)
+		{
+			if (&O != &R && FMath::Abs(FMath::Fmod(O.S - R.S + 1.5 * L, L) - 0.5 * L) < 12.0) return;
+		}
+		if (PlaceCar(*Car, P, D, R.LastZCm, 6.0))
+		{
+			UE_LOG(LogOsdsRace, Display, TEXT("RACE %s put back on the track at %.0f m (%s)"), *R.Name, R.S, R.StuckS > 6.0 ? TEXT("stuck") : TEXT("off"));
+			R.StuckS = R.OffS = 0.0;
+			R.LaneM = 0.0;
+			R.Hint = INDEX_NONE;
+			R.Driver.ResetHint();
+		}
+	}
+}
+
+void UOsdsRaceSubsystem::UpdateStandings()
+{
+	const double L = Line.LengthM;
+	TArray<int32> Order;
+	for (int32 i = 0; i < Racers.Num(); ++i) Order.Add(i);
+	auto Progress = [this, L](const FRacer& R) { return R.Laps * L + R.S; };
+	Order.Sort([this, &Progress](int32 A, int32 B)
+	{
+		const FRacer& Ra = Racers[A];
+		const FRacer& Rb = Racers[B];
+		if ((Ra.FinishS > 0.0) != (Rb.FinishS > 0.0)) return Ra.FinishS > 0.0;
+		if (Ra.FinishS > 0.0) return Ra.FinishS < Rb.FinishS;
+		return Progress(Ra) > Progress(Rb);
+	});
+	Standings.Reset();
+	PlayerPosition = 0;
+	GapAheadS = GapBehindS = -1.0;
+	for (int32 k = 0; k < Order.Num(); ++k)
+	{
+		const FRacer& R = Racers[Order[k]];
+		FOsdsRaceStanding& S = Standings.AddDefaulted_GetRef();
+		S.Name = R.Name;
+		S.bPlayer = R.bPlayer;
+		S.ProgressM = Progress(R);
+		S.LapsDone = FMath::Clamp(R.Laps, 0, RaceLaps);
+		S.FinishS = R.FinishS;
+		S.BestLapS = R.BestLapS;
+		S.Paint = R.Paint;
+		if (R.bPlayer) PlayerPosition = k + 1;
+	}
+	if (PlayerPosition > 0)
+	{
+		const FOsdsRaceStanding& Me = Standings[PlayerPosition - 1];
+		const FRacer* MeR = Racers.FindByPredicate([](const FRacer& R) { return R.bPlayer; });
+		const double V = FMath::Max(MeR ? MeR->SpeedMps : 0.0, 10.0);
+		if (PlayerPosition > 1 && Me.FinishS == 0.0 && Standings[PlayerPosition - 2].FinishS == 0.0) GapAheadS = (Standings[PlayerPosition - 2].ProgressM - Me.ProgressM) / V;
+		if (PlayerPosition < Standings.Num() && Me.FinishS == 0.0) GapBehindS = (Me.ProgressM - Standings[PlayerPosition].ProgressM) / V;
+	}
+}

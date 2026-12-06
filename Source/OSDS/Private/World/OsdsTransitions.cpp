@@ -14,7 +14,7 @@ namespace
 {
 	const TCHAR* const Ids[static_cast<int32>(EOsdsTransition::Count)] = {
 		TEXT("city_kerb_gutter"), TEXT("suburban_edge"), TEXT("rural_shoulder_ditch"), TEXT("highway_shoulder"),
-		TEXT("gravel_road"), TEXT("driveway"), TEXT("wall_base") };
+		TEXT("gravel_road"), TEXT("driveway"), TEXT("wall_base"), TEXT("track_runoff") };
 
 	/** {value, source}: the value, or false when it is not there. */
 	bool Num(const TSharedPtr<FJsonObject>& Object, const TCHAR* Field, double& Out)
@@ -178,6 +178,8 @@ const FOsdsTransition* OsdsTransitions::Find(const TArray<FOsdsTransition>& Rows
 EOsdsTransition OsdsTransitions::For(EOsdsRoadEdge Edge, const FOsdsRibbon& Ribbon)
 {
 	if (Edge == EOsdsRoadEdge::Kerb) return EOsdsTransition::CityKerbGutter;
+	// A circuit (class "raceway"; OSM's "track" is a farm track, below) has level run-off, not a ditch.
+	if (Ribbon.bTrack) return EOsdsTransition::TrackRunoff;
 	if (Ribbon.bUnpaved || Ribbon.Class.StartsWith(TEXT("track"))) return EOsdsTransition::GravelRoad;
 	if (Ribbon.bService) return EOsdsTransition::Driveway;
 	if (Edge == EOsdsRoadEdge::Town) return EOsdsTransition::SuburbanEdge;

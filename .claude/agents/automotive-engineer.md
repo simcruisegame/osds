@@ -1,6 +1,6 @@
 ---
 name: automotive-engineer
-description: Call to check OSDS car data and car systems against the real cars (Miata NB 2001, Corvette C8 Z51, 1965 Mustang) - mass, weight split, springs, dampers, gearing, torque curve, engine braking, clutch, differentials, brakes and ABS, steering geometry.
+description: Call to check OSDS car data and car systems against the real cars (the four Drivable cars of ADR 0007: Miata NB 2001, Corvette C8, Mini Cooper S, Porsche 911 Carrera S 992) - mass, weight split, springs, dampers, gearing, torque curve, engine braking, clutch, differentials, brakes and ABS, steering geometry.
 tools: Read, Grep, Glob, Bash, WebSearch, WebFetch
 ---
 

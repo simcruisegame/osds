@@ -354,6 +354,7 @@ namespace OsdsTileData
 				FOsdsLandPolygon Polygon;
 				Polygon.Layer = StringAt(*Row, 0);
 				Polygon.Class = StringAt(*Row, 1);
+				if (Row->Num() > 3) Polygon.Tags = StringAt(*Row, 3);
 				for (const TSharedPtr<FJsonValue>& Ring : *Rings)
 				{
 					TArray<FVector2d> Points;

@@ -12,6 +12,14 @@
 #include "World/OsdsTileData.h"
 #include "World/OsdsCarlaCatalog.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
+bool OsdsWallCorner::IsOn()
+{
+	static const bool bOn = !FParse::Param(FCommandLine::Get(), TEXT("OsdsNoBuildingEdges"));
+	return bOn;
+}
 
 namespace
 {
@@ -45,19 +53,27 @@ namespace
 	using OsdsTileDetail::MaxTowerAlbedo;
 	using OsdsTileDetail::WeatheredPaint;
 
-	/** Writes quads with the two texture coordinates the building material reads. */
+	/** No corner: what every building vertex outside a wall carries in UV2 (OsdsWallCorner). */
+	const FVector2D NoCorner(FOsdsMeshData::AcrossOffRoad, 0.0);
+
+	/** Writes quads with the texture coordinates the building material reads. */
 	struct FWriter
 	{
 		FOsdsMeshData& M;
 		float Seed = 0.f;
+		/** The wall's corners for the quads written now (UV2; OsdsWallCorner): set round a facade's wall panels. */
+		FVector2D Corner = NoCorner;
 
 		/** Corners in order around the quad (metres; z up), each with its UV0. */
 		void Quad(const FVector3d (&P)[4], const FVector& N, const FLinearColor& C, const FVector2D (&UV)[4], float SurfaceKind) const
 		{
 			int32 I[4];
+			// UV2 one per position: vertices other writers added (roofs) take no corner.
+			while (M.UV2.Num() < M.Positions.Num()) M.UV2.Add(NoCorner);
 			for (int32 k = 0; k < 4; ++k)
 			{
 				I[k] = M.Add(FVector(P[k].X * 100.0, P[k].Y * 100.0, P[k].Z * 100.0), N, C, UV[k], FVector2D(SurfaceKind, Seed));
+				M.UV2.Add(Corner);
 			}
 			M.Quad(I[0], I[1], I[2], I[3], N);
 		}
@@ -832,6 +848,7 @@ namespace OsdsTileDetail
 			const bool bUseOther = Row.Use == TEXT("multi_family") || Row.Use == TEXT("nonresidential") || Row.Use == TEXT("apartments") || Row.Use == TEXT("commercial")
 				|| Row.Use == TEXT("retail") || Row.Use == TEXT("industrial") || Row.Use == TEXT("office");
 			const bool bHouse = bPlain && Height <= 14.0 && (bUseHome || (Recipe(TEXT("recipe:house")) && !bUseOther));
+			if (bHouse && !bFloating && Area * Sign < 600.0) B.HomeBuildings.Add(b);
 			const bool bMainStreet = bPlain && !bHouse && Recipe(TEXT("recipe:main_street"));
 			const bool bDowntown = bPlain && !bHouse && !bMainStreet && Height >= 20.0 && (Recipe(TEXT("recipe:downtown")) || (!BP && Height > 45.0));
 			// A measured roof:shape wins over the region's house recipe. Use the existing
@@ -1294,6 +1311,17 @@ namespace OsdsTileDetail
 				return Zf + DoorH;
 			};
 
+			// Rounded, worn corners and the plinth (OsdsWallCorner); not on a canopy or overhang.
+			const bool bBuildingEdges = OsdsWallCorner::IsOn();
+			const bool bPlinth = bBuildingEdges && !bFloating;
+			const double PlinthH = 0.2 + 0.3 * Unit(Hash(H, 61));
+			const bool bPaintedPlinth = WallMat == OsdsWallMaterial::Render;
+			// Weathered cast concrete, sRGB 140 (linear 0.26; estimate: weathered concrete reflects 0.2-0.35).
+			FLinearColor PlinthColour = bPaintedPlinth ? Wall * 0.78f : Srgb(TEXT("8C8882"));
+			PlinthColour.A = Wall.A;
+			const float PlinthSeed = bPaintedPlinth ? W.Seed
+				: OsdsWallMaterial::Pack(OsdsMaterialLayer::Code(OsdsWallMaterial::Concrete, OsdsMaterialLayer::IsOn() ? OsdsMaterialLayer::ConcreteCast : 0), FMath::Frac(W.Seed));
+
 			for (int32 i = 0; i < N; ++i)
 			{
 				const FVector2d A = Ring[i], C = Ring[(i + 1) % N];
@@ -1309,6 +1337,19 @@ namespace OsdsTileDetail
 				const double Ext = Arc[i] ? 0.06 : 0.0;
 				const FVector2d BandA = Arc[i] ? A - T * Ext : (bArcBefore ? A : A + T * 0.15);
 				const FVector2d BandC = Arc[i] ? C + T * Ext : (bArcAfter ? C : C - T * 0.15);
+				// Its two corners (OsdsWallCorner): outside (convex) or inside, where the wall turns more than
+				// about 17 degrees; none on a rounded corner's chords.
+				int32 Corners = 0;
+				if (bBuildingEdges && !Arc[i])
+				{
+					const double TurnA = FVector2d::DotProduct(EdgeDirOf(Ring, (i + N - 1) % N), N2);
+					const double TurnC = FVector2d::DotProduct(EdgeDirOf(Ring, (i + 1) % N), N2);
+					if (!bArcBefore) Corners |= TurnA > 0.3 ? OsdsWallCorner::StartConvex : (TurnA < -0.3 ? OsdsWallCorner::StartConcave : 0);
+					if (!bArcAfter) Corners |= TurnC < -0.3 ? OsdsWallCorner::EndConvex : (TurnC > 0.3 ? OsdsWallCorner::EndConcave : 0);
+				}
+				// +along runs A to C, along up x N2 when the ring winds with Sign 1 (EdgeNormalOf); the shader needs the side.
+				if (Corners != 0 && Sign < 0.0) Corners |= OsdsWallCorner::Mirrored;
+				W.Corner = FVector2D(0.5 * Len, Corners);
 
 				const double WallStart = bPorch ? Ground + FloorH : Bottom;
 				// Street fronts: shop glass in the ground storey, and on Art Deco hotels the
@@ -1371,7 +1412,12 @@ namespace OsdsTileDetail
 							LotWall = WeatheredPaint(LotWall);
 							LotWall.A = Wall.A;
 							const double Rise = 0.35 * (Hash(H, 240 + Lot) % 3);
+							// The building's corners at the first lot's start and the last lot's end; party walls are not corners.
+							const bool bLastLot = S0 + Width >= Len - 1e-3;
+							const int32 LotCorners = (S0 <= 0.0 ? (Corners & 3) : 0) | (bLastLot ? (Corners & 12) : 0);
+							W.Corner = FVector2D(0.5 * Width, LotCorners ? LotCorners | (Corners & OsdsWallCorner::Mirrored) : 0);
 							FacadeWall(L0, L1, WallStart, Top + Parapet + Rise, LotWall, WallKind, -0.5 * Width);
+							W.Corner = NoCorner;
 							if (Rise > 0.0) W.Panel(L1, L0, Top + Parapet, Top + Parapet + Rise, -N2, LotWall, Kind::Trim, -0.5 * Width, Ground);
 							if (S0 > 0.0) W.Slab(L0 - T * 0.15, L0 + T * 0.15, N2, 0.0, 0.07, WallStart, Top + Parapet - 0.3, LotWall * 0.85f, Kind::Trim, 0.0, Ground, false, false);
 							S0 += Width;
@@ -1391,6 +1437,41 @@ namespace OsdsTileDetail
 					{
 						FacadeWall(A, C, WallStart, Top + Parapet, Wall, WallKind, Along0);
 					}
+				}
+				W.Corner = NoCorner;
+				// A plinth at the wall's foot (4.0; the Owner: buildings' edges "too hard and perfect"): the
+				// foundation or base course standing out of the ground, so the wall does not meet the ground in
+				// one ruled line. A house's foundation shows at least 6 in (0.15 m) above grade (IRC R404.1.6);
+				// here 0.2-0.5 m, 2.5 cm proud of the wall (estimates). Painted render keeps a darker band of its
+				// own paint; other walls stand on concrete. Not across a door, nor under a porch.
+				if (bPlinth && !bPorch)
+				{
+					const double Out = 0.025;
+					const double Up = Ground + PlinthH;
+					const float SavedSeed = W.Seed;
+					W.Seed = PlinthSeed;
+					auto Plinth = [&](double S0, double S1, bool bStart, bool bEnd)
+					{
+						// Outside corners: the two plinths meet round the corner; inside, they stop at the other one.
+						const double E0 = bStart ? ((Corners & OsdsWallCorner::StartConvex) ? Out : ((Corners & OsdsWallCorner::StartConcave) ? -Out : 0.0)) : 0.0;
+						const double E1 = bEnd ? ((Corners & OsdsWallCorner::EndConvex) ? Out : ((Corners & OsdsWallCorner::EndConcave) ? -Out : 0.0)) : 0.0;
+						const double Span = (S1 + E1) - (S0 - E0);
+						if (Span < 0.05) return;
+						const int32 Ends = (bStart ? (Corners & 3) : 0) | (bEnd ? (Corners & 12) : 0);
+						W.Corner = FVector2D(0.5 * Span, Ends ? Ends | (Corners & OsdsWallCorner::Mirrored) : 0);
+						W.Slab(A + T * (S0 - E0), A + T * (S1 + E1), N2, 0.0, Out, Bottom, Up, PlinthColour, Kind::Trim, -0.5 * Span, Ground, false, false);
+						W.Corner = NoCorner;
+					};
+					if (i == DoorEdge && !bCurtain)
+					{
+						Plinth(0.0, DoorS, true, false);
+						Plinth(DoorS + DoorW, Len, false, true);
+					}
+					else
+					{
+						Plinth(0.0, Len, true, true);
+					}
+					W.Seed = SavedSeed;
 				}
 				// The parapet's inside, seen from above and from taller neighbours.
 				if (Parapet > 0.05) W.Panel(C, A, Top, Top + Parapet, -N2, Wall, Kind::Trim, Along0, Ground);
@@ -1712,8 +1793,68 @@ namespace OsdsTileDetail
 						Face({ At(U0 + Eave, V0 + Eave, Top), At(U0 + Eave, V1 - Eave, Top), At(U0 + Eave, Vm, Zg) }, Wall, Kind::Trim, -Uo);
 						Face({ At(U1 - Eave, V1 - Eave, Top), At(U1 - Eave, V0 + Eave, Top), At(U1 - Eave, Vm, Zg) }, Wall, Kind::Trim, Uo);
 					}
-					// Soffits under the eaves.
-					Face({ At(U0, V0, Top - 0.02), At(U1, V0, Top - 0.02), At(U1, V1, Top - 0.02), At(U0, V1, Top - 0.02) }, Srgb(TEXT("E8E6E0")), Kind::Trim, -Up);
+					// Soffits under the eaves, closed by a fascia board at the eave's edge (a 1x8 board shows about
+					// 0.18 m; estimate from US house framing).
+					constexpr double FasciaM = 0.18;
+					const FLinearColor TrimC = Srgb(TEXT("E8E6E0"));
+					Face({ At(U0, V0, Top - FasciaM), At(U1, V0, Top - FasciaM), At(U1, V1, Top - FasciaM), At(U0, V1, Top - FasciaM) }, TrimC, Kind::Trim, -Up);
+					Face({ At(U0, V0, Top), At(U1, V0, Top), At(U1, V0, Top - FasciaM), At(U0, V0, Top - FasciaM) }, TrimC, Kind::Trim, -Vo);
+					Face({ At(U1, V1, Top), At(U0, V1, Top), At(U0, V1, Top - FasciaM), At(U1, V1, Top - FasciaM) }, TrimC, Kind::Trim, Vo);
+					if (bHip)
+					{
+						Face({ At(U0, V1, Top), At(U0, V0, Top), At(U0, V0, Top - FasciaM), At(U0, V1, Top - FasciaM) }, TrimC, Kind::Trim, -Uo);
+						Face({ At(U1, V0, Top), At(U1, V1, Top), At(U1, V1, Top - FasciaM), At(U1, V0, Top - FasciaM) }, TrimC, Kind::Trim, Uo);
+					}
+					// Gutters on the two long eaves (5 in K-style: 0.125 m out, 0.1 m deep; the common US size) and a
+					// 3x4 in downspout at each end of one of them, down to the ground (estimates). Tile roofs in the
+					// south-west often have none.
+					if (!bTile || Unit(Hash(H, 60)) < 0.4)
+					{
+						static const TCHAR* GutterHex[] = { TEXT("EDEBE6"), TEXT("EDEBE6"), TEXT("EDEBE6"), TEXT("6B5444"), TEXT("8E8F8C") };
+						const FLinearColor GutterC = Srgb(GutterHex[Hash(H, 61) % 5]);
+						constexpr double GOut = 0.125, GTop = 0.03, GBot = 0.13;
+						for (const double Side : { -1.0, 1.0 })
+						{
+							const double Ve = Side < 0.0 ? V0 : V1, Vg = Ve + Side * GOut;
+							const FVector Out = Side < 0.0 ? -Vo : Vo;
+							Face({ At(U0, Vg, Top - GTop), At(U1, Vg, Top - GTop), At(U1, Vg, Top - GBot), At(U0, Vg, Top - GBot) }, GutterC, Kind::Trim, Out);
+							Face({ At(U0, Ve, Top - GBot), At(U1, Ve, Top - GBot), At(U1, Vg, Top - GBot), At(U0, Vg, Top - GBot) }, GutterC, Kind::Trim, -Up);
+							Face({ At(U0, Ve, Top - GTop), At(U0, Vg, Top - GTop), At(U0, Vg, Top - GBot), At(U0, Ve, Top - GBot) }, GutterC, Kind::Trim, -Uo);
+							Face({ At(U1, Vg, Top - GTop), At(U1, Ve, Top - GTop), At(U1, Ve, Top - GBot), At(U1, Vg, Top - GBot) }, GutterC, Kind::Trim, Uo);
+						}
+						const double Vs = Unit(Hash(H, 62)) < 0.5 ? V0 : V1, Sv = Vs == V0 ? -1.0 : 1.0;
+						const double Vw = Vs - Sv * Eave; // the wall line under that eave
+						for (const double Ud : { U0 + Eave + 0.06, U1 - Eave - 0.06 })
+						{
+							const double Va = Vw + Sv * 0.01, Vb = Vw + Sv * 0.085, Ua = Ud - 0.05, Ub = Ud + 0.05;
+							const double Zb = Ground, Zt = Top - GBot - 0.25;
+							// A leader from the gutter back to the wall, then the downspout down the wall.
+							Face({ At(Ua, Vs + Sv * 0.04, Top - GBot), At(Ub, Vs + Sv * 0.04, Top - GBot), At(Ub, Vb, Zt), At(Ua, Vb, Zt) }, GutterC, Kind::Trim, Up + (Sv < 0.0 ? -Vo : Vo));
+							Face({ At(Ua, Vb, Zt), At(Ub, Vb, Zt), At(Ub, Vb, Zb), At(Ua, Vb, Zb) }, GutterC, Kind::Trim, Sv < 0.0 ? -Vo : Vo);
+							Face({ At(Ua, Va, Zt), At(Ua, Vb, Zt), At(Ua, Vb, Zb), At(Ua, Va, Zb) }, GutterC, Kind::Trim, -Uo);
+							Face({ At(Ub, Vb, Zt), At(Ub, Va, Zt), At(Ub, Va, Zb), At(Ub, Vb, Zb) }, GutterC, Kind::Trim, Uo);
+						}
+					}
+					// A chimney through the ridge near one end on some houses (fireplaces: more in the cold north,
+					// few in the hot south, estimates; the place graph's detail:chimney). Brick, 0.6 x 0.9 m, its top 0.9 m
+					// over the ridge (the IRC R1003.9 rule: 3 ft above where it leaves the roof).
+					if (Unit(Hash(H, 63)) < ChanceOf(TEXT("detail:chimney"), 0.3) && (R1 - R0) > 3.0)
+					{
+						static const TCHAR* BrickHex[] = { TEXT("8A4B3A"), TEXT("7A4436"), TEXT("9B5B45"), TEXT("6E5A4E") };
+						const FLinearColor BrickC = Srgb(BrickHex[Hash(H, 64) % 4]);
+						const double Uc = Unit(Hash(H, 65)) < 0.5 ? R0 + 1.2 : R1 - 1.2;
+						const double Ca = Uc - 0.45, Cb = Uc + 0.45, Va = Vm - 0.3, Vb = Vm + 0.3;
+						const double Zb = Zr - Rise * 0.6 / Half - 0.05, Zt = Zr + 0.9;
+						Face({ At(Ca, Va, Zt), At(Cb, Va, Zt), At(Cb, Va, Zb), At(Ca, Va, Zb) }, BrickC, Kind::Trim, -Vo);
+						Face({ At(Cb, Vb, Zt), At(Ca, Vb, Zt), At(Ca, Vb, Zb), At(Cb, Vb, Zb) }, BrickC, Kind::Trim, Vo);
+						Face({ At(Ca, Vb, Zt), At(Ca, Va, Zt), At(Ca, Va, Zb), At(Ca, Vb, Zb) }, BrickC, Kind::Trim, -Uo);
+						Face({ At(Cb, Va, Zt), At(Cb, Vb, Zt), At(Cb, Vb, Zb), At(Cb, Va, Zb) }, BrickC, Kind::Trim, Uo);
+						// The concrete crown, a little wider than the stack.
+						const double Ov = 0.04;
+						Face({ At(Ca - Ov, Va - Ov, Zt + 0.06), At(Cb + Ov, Va - Ov, Zt + 0.06), At(Cb + Ov, Vb + Ov, Zt + 0.06), At(Ca - Ov, Vb + Ov, Zt + 0.06) }, Srgb(TEXT("8C8984")), Kind::Trim, Up);
+						Face({ At(Ca - Ov, Va - Ov, Zt + 0.06), At(Cb + Ov, Va - Ov, Zt + 0.06), At(Cb + Ov, Va - Ov, Zt), At(Ca - Ov, Va - Ov, Zt) }, Srgb(TEXT("8C8984")), Kind::Trim, -Vo);
+						Face({ At(Cb + Ov, Vb + Ov, Zt + 0.06), At(Ca - Ov, Vb + Ov, Zt + 0.06), At(Ca - Ov, Vb + Ov, Zt), At(Cb + Ov, Vb + Ov, Zt) }, Srgb(TEXT("8C8984")), Kind::Trim, Vo);
+					}
 					bRoofDone = true;
 				}
 			}
@@ -1759,6 +1900,7 @@ namespace OsdsTileDetail
 			B.AddBuildingFootprint(MoveTemp(Ring), LowM, HighM);
 			++B.Buildings;
 		}
+		if (Mesh.UV2.Num() > 0) while (Mesh.UV2.Num() < Mesh.Positions.Num()) Mesh.UV2.Add(NoCorner);
 	}
 
 	FPalmDimensions PalmDimensions(int32 Variant, double Scale)
@@ -1913,12 +2055,16 @@ namespace OsdsTileDetail
 		for (int32 r = 0; r < Roads.Ribbons.Num(); ++r)
 		{
 			const FOsdsRibbon& R = Roads.Ribbons[r];
-			if (R.bService || R.bTrack || R.St.Num() < 2) continue;
+			if (R.bService || R.St.Num() < 2) continue;
+			// A race track's verge: grass past the kerb and the run-off, not on it (a car that runs wide
+			// meets the run-off first). Real circuits leave 3 to 15 m of mown or gravel run-off (estimate,
+			// Laguna Seca and Lime Rock aerials); the grass grows from there out.
+			const bool bTrackVerge = R.bTrack;
 			for (int32 k = 0; k + 1 < R.St.Num(); ++k)
 			{
 				const FOsdsRibbonStation& A = R.St[k];
 				const double Len = R.St[k + 1].S - A.S;
-				const int32 Count = FMath::Max(0, FMath::RoundToInt(Len * 2.0 * Density)); // both sides
+				const int32 Count = FMath::Max(0, FMath::RoundToInt(Len * (bTrackVerge ? 3.0 : 2.0) * Density)); // both sides
 				for (int32 n = 0; n < Count && X.B.PropInstances.Num() < MaxInstances; ++n)
 				{
 					const uint32 H = Hash(GetTypeHash(X.Data.Id), static_cast<uint32>(r * 7919 + k * 131 + n));
@@ -1927,10 +2073,11 @@ namespace OsdsTileDetail
 					// Only rural edges grow a verge: a kerbed or built-up side has a sidewalk or a town
 					// edge there (grass sprouted from downtown Chicago's sidewalks without this).
 					const FOsdsRibbonSide& Side = R.Sides[SideSign > 0.0 ? 1 : 0];
-					if (!Side.Edge.IsValidIndex(k) || Side.Edge[k] != EOsdsRoadEdge::Rural) continue;
+					if (!bTrackVerge && (!Side.Edge.IsValidIndex(k) || Side.Edge[k] != EOsdsRoadEdge::Rural)) continue;
 					if (Side.Cut.IsValidIndex(k) && Side.Cut[k]) continue;
-					const bool bBush = !Bushes.IsEmpty() && Unit(Hash(H, 2)) < 0.07;
-					const double Out = A.HalfW + (bBush ? 2.5 + 6.0 * Unit(Hash(H, 3)) : 0.7 + 4.5 * Unit(Hash(H, 3)));
+					const bool bBush = !Bushes.IsEmpty() && Unit(Hash(H, 2)) < (bTrackVerge ? 0.03 : 0.07);
+					const double Out = A.HalfW + (bTrackVerge ? (bBush ? 14.0 + 20.0 * Unit(Hash(H, 3)) : 6.0 + 22.0 * Unit(Hash(H, 3)))
+						: bBush ? 2.5 + 6.0 * Unit(Hash(H, 3)) : 0.7 + 4.5 * Unit(Hash(H, 3)));
 					const FVector2d P = A.C + A.T * Along + A.R * (SideSign * Out);
 					if (P.X < 0.5 || P.Y < 0.5 || P.X > X.Side - 0.5 || P.Y > X.Side - 0.5) continue;
 					FOsdsRoadHit Hit;

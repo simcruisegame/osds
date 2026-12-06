@@ -1,0 +1,174 @@
+// Copyright OSDS contributors. All Rights Reserved.
+
+#include "Misc/AutomationTest.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+#include "Gameplay/OsdsRaceDriver.h"
+#include "Vehicle/CarDefinition.h"
+#include "World/OsdsTracks.h"
+
+namespace
+{
+	constexpr EAutomationTestFlags DriverTestFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext |
+		EAutomationTestFlags::EngineFilter;
+
+	/**
+	 * A plain car for the driver to drive: a bicycle model with the car's power, drag, brakes and a grip
+	 * limit (past it the car runs wide: its path bends no tighter than the grip allows). Not the game's
+	 * physics: only enough to show the driver steers, brakes and laps.
+	 */
+	struct FBenchCar
+	{
+		FVector2d P;
+		double Heading = 0.0;
+		double V = 0.0;
+		double SteerRad = 0.0;
+
+		void Step(const FOsdsRaceDriverControls& C, const FOsdsLineCar& Car, double Wheelbase, double MaxSteer, double Dt)
+		{
+			SteerRad = -C.RackRad;
+			const double Drive = C.Throttle * FMath::Min(Car.WheelPowerW / FMath::Max(V, 3.0), Car.GripG * Car.MassKg * 9.80665);
+			const double Drag = 0.5 * 1.2 * Car.DragAreaM2 * V * V + 0.015 * Car.MassKg * 9.80665;
+			const double BrakeF = C.Brake * Car.BrakeG * Car.MassKg * 9.80665;
+			V = FMath::Max(0.0, V + (Drive - Drag - (V > 0.1 ? BrakeF : 0.0)) / Car.MassKg * Dt);
+			double Kappa = FMath::Tan(SteerRad) / Wheelbase;
+			const double MaxKappa = Car.GripG * 9.80665 / FMath::Max(V * V, 1.0);
+			Kappa = FMath::Clamp(Kappa, -MaxKappa, MaxKappa);
+			Heading += Kappa * V * Dt;
+			P += FVector2d(FMath::Cos(Heading), FMath::Sin(Heading)) * V * Dt;
+		}
+	};
+
+	/** Drives a car from the line's start for up to MaxS seconds: returns the time of the first full lap (0 none) and the worst miss of the line. */
+	FString OutWorstWhere;
+	double DriveLap(const FOsdsRacingLine& Line, const FOsdsLineCar& Car, int32 Level, double& OutWorstM, double MaxS = 600.0)
+	{
+		const double Wheelbase = 2.27, MaxSteer = 0.6;
+		FOsdsRaceDriver Driver;
+		Driver.Init(&Line, Car, FOsdsRaceSkill::ForLevel(Level), Wheelbase, MaxSteer, 7);
+		FBenchCar B;
+		B.P = Line.Line[0];
+		const FVector2d D0 = Line.Line[1] - Line.Line[0];
+		B.Heading = FMath::Atan2(D0.Y, D0.X);
+		const double Dt = 1.0 / 60.0;
+		double Travelled = 0.0, Worst = 0.0;
+		int32 Hint = INDEX_NONE;
+		for (double T = 0.0; T < MaxS; T += Dt)
+		{
+			FOsdsRaceDriverView View;
+			View.PosM = B.P;
+			View.Forward = FVector2d(FMath::Cos(B.Heading), FMath::Sin(B.Heading));
+			View.SpeedMps = B.V;
+			View.VelocityDir = View.Forward;
+			const FOsdsRaceDriverControls C = Driver.Drive(View, Dt);
+			B.Step(C, Car, Wheelbase, MaxSteer, Dt);
+			Travelled += B.V * Dt;
+			const int32 At = Line.Nearest(B.P, Hint);
+			Hint = At;
+			const double Miss = FVector2d::Distance(B.P, Line.Line[At]);
+			if (Miss > Worst)
+			{
+				Worst = Miss;
+				OutWorstWhere = FString::Printf(TEXT("at %.0f m, %.1f s, %.1f m/s, target %.1f, plan %.1f, kappa %.4f"), Line.S[At], T, B.V, Driver.GetTargetMps(), Driver.GetPlan()[At], Line.Kappa[At]);
+			}
+			if (Travelled > Line.LengthM)
+			{
+				OutWorstM = Worst;
+				return T;
+			}
+		}
+		OutWorstM = Worst;
+		return 0.0;
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRaceDriverStadiumTest, "OSDS.Gameplay.RaceDriver.Stadium", DriverTestFlags)
+bool FOsdsRaceDriverStadiumTest::RunTest(const FString&)
+{
+	TArray<FVector2d> P;
+	const double R = 40.0;
+	for (double x = -100.0; x < 100.0; x += 5.0) P.Add(FVector2d(x, -R));
+	for (int32 k = 0; k < 36; ++k) { const double a = -UE_DOUBLE_HALF_PI + UE_DOUBLE_PI * k / 36.0; P.Add(FVector2d(100.0 + R * FMath::Cos(a), R * FMath::Sin(a))); }
+	for (double x = 100.0; x > -100.0; x -= 5.0) P.Add(FVector2d(x, R));
+	for (int32 k = 0; k < 36; ++k) { const double a = UE_DOUBLE_HALF_PI + UE_DOUBLE_PI * k / 36.0; P.Add(FVector2d(-100.0 + R * FMath::Cos(a), R * FMath::Sin(a))); }
+	const FOsdsLineCar Car = FOsdsLineCar::FromCar(FOsdsCarDefinition());
+	FOsdsRacingLine Line;
+	if (!TestTrue(TEXT("line"), Line.Build(P, 12.0, FVector2d(0.0, -R), FVector2d(1.0, 0.0), Car))) return false;
+
+	// Every level laps, on the line (within the track's half width), the faster levels faster.
+	double Last = TNumericLimits<double>::Max();
+	for (int32 Level = 1; Level <= 5; ++Level)
+	{
+		double Worst = 0.0;
+		const double Lap = DriveLap(Line, Car, Level, Worst);
+		AddInfo(FString::Printf(TEXT("level %d (%s): lap %.2f s from a standing start, worst %.2f m off the line %s"), Level, FOsdsRaceSkill::Name(Level), Lap, Worst, *OutWorstWhere));
+		TestTrue(FString::Printf(TEXT("level %d laps"), Level), Lap > 0.0);
+		TestTrue(FString::Printf(TEXT("level %d stays on the track (%.2f m off the line)"), Level, Worst), Worst < 4.5);
+		TestTrue(FString::Printf(TEXT("level %d (%.2f s) faster than level %d"), Level, Lap, Level - 1), Lap < Last);
+		Last = Lap;
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRaceDriverTracksTest, "OSDS.Gameplay.RaceDriver.Tracks", DriverTestFlags)
+bool FOsdsRaceDriverTracksTest::RunTest(const FString&)
+{
+	// The real courses: the top level laps each without leaving the track, near its plan.
+	const FOsdsLineCar Car = FOsdsLineCar::FromCar(FOsdsCarDefinition());
+	for (const TCHAR* Id : { TEXT("lagunaseca"), TEXT("watkinsglen"), TEXT("bristol"), TEXT("limerock") })
+	{
+		const FOsdsTrack* T = OsdsTracks::All().FindByPredicate([Id](const FOsdsTrack& X) { return X.Id == Id; });
+		if (!TestNotNull(FString::Printf(TEXT("%s in the data"), Id), T) || T->CourseLonLat.Num() < 8) continue;
+		const double Kx = 111320.0 * FMath::Cos(FMath::DegreesToRadians(T->StartLat)), Ky = 110574.0;
+		TArray<FVector2d> Loop;
+		for (const FVector2d& LL : T->CourseLonLat) Loop.Add(FVector2d((LL.X - T->StartLon) * Kx, (LL.Y - T->StartLat) * Ky));
+		const double B = FMath::DegreesToRadians(T->BearingDeg);
+		FOsdsRacingLine Line;
+		if (!Line.Build(Loop, T->WidthM, FVector2d::ZeroVector, FVector2d(FMath::Sin(B), FMath::Cos(B)), Car)) continue;
+		double Worst = 0.0;
+		const double Lap = DriveLap(Line, Car, 5, Worst);
+		AddInfo(FString::Printf(TEXT("%s: level 5 lap %.1f s from a standing start (plan %.1f s flying), worst %.2f m off the line %s"), Id, Lap, Line.LapTimeS(), Worst, *OutWorstWhere));
+		TestTrue(FString::Printf(TEXT("%s: laps"), Id), Lap > 0.0);
+		TestTrue(FString::Printf(TEXT("%s: on the track (%.2f m off the line, half width %.1f)"), Id, Worst, 0.5 * T->WidthM), Worst < 0.5 * T->WidthM);
+		TestTrue(FString::Printf(TEXT("%s: within 15 %% of the plan"), Id), Lap > 0.0 && Lap < Line.LapTimeS() * 1.15);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRaceDriverSlideTest, "OSDS.Gameplay.RaceDriver.Slide", DriverTestFlags)
+bool FOsdsRaceDriverSlideTest::RunTest(const FString&)
+{
+	// A car sliding on a straight (travelling 12 degrees left of its nose, the rear out to the left): the
+	// driver steers into the slide (left), eases the throttle and lets the brakes go.
+	TArray<FVector2d> P;
+	for (double x = 0.0; x < 2000.0; x += 5.0) P.Add(FVector2d(x, 0.0));
+	for (double x = 2000.0; x > 0.0; x -= 5.0) P.Add(FVector2d(x, 60.0));
+	const FOsdsLineCar Car = FOsdsLineCar::FromCar(FOsdsCarDefinition());
+	FOsdsRacingLine Line;
+	if (!TestTrue(TEXT("line"), Line.Build(P, 12.0, FVector2d(200.0, 0.0), FVector2d(1.0, 0.0), Car))) return false;
+	auto Run = [&](double SlipDeg)
+	{
+		FOsdsRaceDriver Driver;
+		Driver.Init(&Line, Car, FOsdsRaceSkill::ForLevel(5), 2.27, 0.6, 3);
+		FOsdsRaceDriverView View;
+		const FVector2d Start = Line.Line[Line.Nearest(FVector2d(400.0, 0.0))];
+		View.PosM = Start;
+		View.Forward = FVector2d(1.0, 0.0);
+		const double A = FMath::DegreesToRadians(SlipDeg);
+		View.VelocityDir = FVector2d(FMath::Cos(A), FMath::Sin(A));
+		View.SpeedMps = 20.0;
+		FOsdsRaceDriverControls C;
+		for (int32 i = 0; i < 60; ++i) C = Driver.Drive(View, 1.0 / 60.0);
+		return C;
+	};
+	const FOsdsRaceDriverControls Clean = Run(0.0), Slide = Run(12.0);
+	AddInfo(FString::Printf(TEXT("clean: rack %.3f rad, throttle %.2f; sliding 12 deg: rack %.3f rad, throttle %.2f, brake %.2f"), Clean.RackRad, Clean.Throttle, Slide.RackRad, Slide.Throttle, Slide.Brake));
+	TestTrue(TEXT("steers into the slide (left, rack < 0)"), Slide.RackRad < Clean.RackRad - FMath::DegreesToRadians(6.0));
+	TestTrue(TEXT("eases the throttle"), Slide.Throttle <= 0.2f);
+	TestTrue(TEXT("no brakes in the slide"), Slide.Brake == 0.f);
+	return true;
+}
+
+#endif
+

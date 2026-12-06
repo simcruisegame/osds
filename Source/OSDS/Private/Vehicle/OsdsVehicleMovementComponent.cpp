@@ -22,6 +22,10 @@ static TAutoConsoleVariable<int32> CVarGearboxAutoClutch(
 	TEXT("osds.Gearbox.AutoClutch"), 1,
 	TEXT("Manual gearbox: 1 (default) the game works the clutch for you (shift with RB/LB or E/Q, a throttle blip on downshifts, no stall at a stop); 0 you hold the clutch (A or Shift) to shift."));
 
+static TAutoConsoleVariable<int32> CVarTyreHeat(
+	TEXT("osds.Vehicle.TyreHeat"), 1,
+	TEXT("Tyre and brake heat: 1 (default) the grip follows the tread's temperature and hot discs fade; 0 off (grip as measured, for A/B)."));
+
 static TAutoConsoleVariable<int32> CVarStabilityControl(
 	TEXT("osds.Assists.StabilityControl"), 1,
 	TEXT("Stability control (ESC) on the cars that have it in real life: 1 (default) on, as the real car starts; 0 off."));
@@ -40,6 +44,8 @@ struct FOsdsVehiclePhysicsState
 	bool bPendingEngineStart = false;
 	bool bPendingReset = false;
 	FTransform PendingResetTransform = FTransform::Identity;
+	/** Speed along the nose the reset car keeps (m/s, its wheels rolling with it). */
+	double PendingResetSpeedMps = 0.0;
 	FString LastGearMessage;
 	FOsdsVehicleTelemetry Telemetry;
 	TFunction<void(FOsdsVehicleDriverContext&)> Driver;
@@ -70,6 +76,11 @@ struct FOsdsVehiclePhysicsState
 	/** The air: density (kg/m3) and wind at the car's height (m/s, world axes). */
 	double AirDensity = 1.225;
 	FVector3d WindMps = FVector3d::ZeroVector;
+	/** The air's temperature (C), once the weather has told it, and a new car still to park at it. */
+	double AirTemperatureC = 20.0;
+	bool bAirTemperatureKnown = false;
+	bool bParkHeatPending = true;
+	double ParkHeatWaitS = 0.0;
 
 	FOsdsVehiclePhysicsState()
 	{
@@ -111,6 +122,8 @@ namespace
 		T.BodyVelocityLocalMps = Body.Rotation.UnrotateVector(Body.LinearVelocityMps);
 		T.BodyAngularVelocityLocalRadPerSecond = Body.Rotation.UnrotateVector(Body.AngularVelocityRadPerSecond);
 		T.EngineRpm = St.EngineRpm;
+		T.ManifoldGaugePsi = St.ManifoldGaugePsi;
+		T.MaxBoostPsi = S.Sim.GetCar().TurboBoostPsi;
 		T.Gear = St.bManual ? St.SelectedGear : (St.bInReverse ? -1 : St.Gear + 1);
 		T.GearText = S.Sim.GetGearText();
 		T.bManual = St.bManual;
@@ -173,6 +186,12 @@ namespace
 			Out.SurfaceKind = W.bContact ? W.SurfaceKind : 0;
 			Out.bKerb = W.bContact && W.bKerb;
 			Out.AbsRelease = W.AbsRelease;
+			Out.TreadC = W.Heat.SurfaceC;
+			Out.CarcassC = W.Heat.CoreC;
+			Out.PressurePsi = W.TyrePressurePsi;
+			Out.BrakeC = W.Heat.BrakeC;
+			Out.HeatGrip = W.HeatGrip;
+			Out.BrakeFade = W.BrakeFade;
 			Out.ContactPointCm = OsdsUnits::ToUnrealLength(W.ContactPointM);
 			Out.ContactNormal = W.ContactNormal;
 			T.bAbsActive |= W.AbsRelease < 0.999;
@@ -235,9 +254,11 @@ static void StepVehicleOnPhysicsThread(FOsdsVehiclePhysicsState& S, double Delta
 	{
 		Handle->SetX(S.PendingResetTransform.GetLocation());
 		Handle->SetR(S.PendingResetTransform.GetRotation());
-		Handle->SetV(FVector3d::ZeroVector);
+		Handle->SetV(S.PendingResetTransform.GetRotation().GetForwardVector() * (S.PendingResetSpeedMps * 100.0));
 		Handle->SetW(FVector3d::ZeroVector);
 		S.Sim.ResetState();
+		S.Sim.SetRolling(S.PendingResetSpeedMps);
+		S.PendingResetSpeedMps = 0.0;
 		S.bPendingReset = false;
 		S.bHaveLastVelocity = false;
 	}
@@ -301,6 +322,7 @@ static void StepVehicleOnPhysicsThread(FOsdsVehiclePhysicsState& S, double Delta
 	}
 	S.Sim.bAutoClutch = CVarGearboxAutoClutch.GetValueOnAnyThread() != 0;
 	S.Sim.bStabilityControlSwitch = CVarStabilityControl.GetValueOnAnyThread() != 0;
+	S.Sim.bTyreHeat = CVarTyreHeat.GetValueOnAnyThread() != 0;
 	while (S.PendingShift != 0)
 	{
 		const int32 Direction = S.PendingShift > 0 ? 1 : -1;
@@ -334,6 +356,19 @@ static void StepVehicleOnPhysicsThread(FOsdsVehiclePhysicsState& S, double Delta
 	const float Wetness = FMath::Clamp(S.RoadWetness, 0.f, 1.f);
 	S.Sim.AirDensityKgPerM3 = S.AirDensity;
 	S.Sim.WindMps = S.WindMps;
+	S.Sim.AirTemperatureC = S.AirTemperatureC;
+	S.Sim.RoadWetness = Wetness;
+	// A new car stands at the air's temperature, tyres and brakes cold. Wait a moment for the
+	// weather's temperature; without weather (a bench world), 20 C.
+	if (S.bParkHeatPending)
+	{
+		S.ParkHeatWaitS += DeltaTimeS;
+		if (S.bAirTemperatureKnown || S.ParkHeatWaitS > 2.0)
+		{
+			S.Sim.SetWheelHeat(OsdsTyreHeat::AtAir(S.AirTemperatureC));
+			S.bParkHeatPending = false;
+		}
+	}
 	auto Ground = [World, Channel, &QueryParams, Wetness](const FVector3d& StartM, const FVector3d& EndM, FOsdsGroundHit& OutHit)
 	{
 		if (World == nullptr)
@@ -414,7 +449,21 @@ void UOsdsVehicleMovementComponent::SetCarDefinition(const FOsdsCarDefinition& C
 {
 	{
 		FScopeLock Lock(&PhysicsState->Mutex);
+		// The same car with a new setup keeps its tyres' and brakes' heat; a new car starts parked
+		// (Initialize starts the wheels warm, as the measured car was).
+		const bool bSameCar = PhysicsState->Sim.GetCar().Id == Car.Id && !PhysicsState->bParkHeatPending;
+		FOsdsWheelHeat Kept[4];
+		for (int32 i = 0; i < 4; ++i) Kept[i] = PhysicsState->Sim.State.Wheels[i].Heat;
 		PhysicsState->Sim.Initialize(Car);
+		if (bSameCar)
+		{
+			for (int32 i = 0; i < 4; ++i) PhysicsState->Sim.State.Wheels[i].Heat = Kept[i];
+		}
+		else
+		{
+			PhysicsState->bParkHeatPending = true;
+			PhysicsState->ParkHeatWaitS = 0.0;
+		}
 		PhysicsState->Sim.bSteeringAssist = bSteeringAssist;
 		if (bStartManual)
 		{
@@ -655,11 +704,23 @@ void UOsdsVehicleMovementComponent::RequestEngineStart()
 	PhysicsState->bPendingEngineStart = true;
 }
 
-void UOsdsVehicleMovementComponent::SetAir(double DensityKgPerM3, const FVector& WindMps)
+void UOsdsVehicleMovementComponent::StartWarm()
+{
+	FScopeLock Lock(&PhysicsState->Mutex);
+	PhysicsState->Sim.SetWheelHeat(OsdsTyreHeat::Warm(PhysicsState->Sim.GetCar()));
+	PhysicsState->bParkHeatPending = false;
+}
+
+void UOsdsVehicleMovementComponent::SetAir(double DensityKgPerM3, const FVector& WindMps, double TemperatureC)
 {
 	FScopeLock Lock(&PhysicsState->Mutex);
 	PhysicsState->AirDensity = FMath::Clamp(DensityKgPerM3, 0.5, 1.6);
 	PhysicsState->WindMps = FVector3d(WindMps);
+	if (TemperatureC > -100.0)
+	{
+		PhysicsState->AirTemperatureC = FMath::Clamp(TemperatureC, -50.0, 60.0);
+		PhysicsState->bAirTemperatureKnown = true;
+	}
 }
 
 void UOsdsVehicleMovementComponent::SetRoadWetness(float Wetness)
@@ -677,8 +738,14 @@ void UOsdsVehicleMovementComponent::SetSteeringAssist(bool bAssist)
 
 void UOsdsVehicleMovementComponent::ResetVehicle(const FTransform& BodyTransform)
 {
+	ResetVehicleRolling(BodyTransform, 0.0);
+}
+
+void UOsdsVehicleMovementComponent::ResetVehicleRolling(const FTransform& BodyTransform, double ForwardSpeedMps)
+{
 	FScopeLock Lock(&PhysicsState->Mutex);
 	PhysicsState->PendingResetTransform = BodyTransform;
+	PhysicsState->PendingResetSpeedMps = FMath::Max(ForwardSpeedMps, 0.0);
 	PhysicsState->bPendingReset = true;
 }
 

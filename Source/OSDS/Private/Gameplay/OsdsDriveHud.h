@@ -3,6 +3,8 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Gameplay/OsdsLapTimer.h"
+#include "Gameplay/OsdsRacingLine.h"
 #include "Fonts/SlateFontInfo.h"
 #include "Gameplay/OsdsMapLabels.h"
 #include "Gameplay/OsdsUiTheme.h"
@@ -36,6 +38,15 @@ public:
 	static bool IsMapAlways();
 	static void SetMapAlways(bool bAlways, bool bRemember = true);
 
+	/**
+	 * The turn helpers at a race track (osds.Lap.Helpers, remembered as track_helpers; -OsdsHelpers=N):
+	 * 0 none (the default), 1 the next-corner card, 2 the card and the racing line on the road.
+	 */
+	static int32 GetTrackHelpers();
+	static void SetTrackHelpers(int32 Level, bool bRemember = true);
+	/** The racing line of the track the car is at (invalid away from tracks or with the helpers off). */
+	const FOsdsRacingLine& GetTrackLine() const { return TrackLine; }
+
 	void Draw(AOsdsHUD& Hud, float DeltaTimeS);
 
 	/** What the map's names cost (gather, layout and drawing), for the review frames and the log. */
@@ -53,6 +64,8 @@ public:
 	FMapLabelStats& EditMapLabelStats() { return LabelStats; }
 	/** The labels placed on the map in the last frame (tests and captures read them). */
 	const TArray<OsdsMapLabels::FPlaced>& GetPlacedLabels() const { return Placed; }
+	/** Lap timing on the race track the car is at (no gate away from tracks). */
+	const FOsdsLapTimer& GetLapTimer() const { return LapTimer; }
 	/** The road the HUD shows now (empty when none). */
 	const OsdsMapLabels::FRoadHere& GetRoadHere() const { return RoadNow; }
 
@@ -75,6 +88,24 @@ private:
 	void DrawMessage(const FString& Text, float Y);
 	void DrawRoundMap(AOsdsHUD& Hud, const UOsdsRouteSubsystem* Gps, float Alpha);
 	void DrawRoadGuides(AOsdsHUD& Hud, const UOsdsRouteSubsystem& Gps);
+	/** Picks the race track the car is at (its start/finish line within LapTrackReachM) and feeds the lap timer. */
+	void UpdateLapTimer(AOsdsHUD& Hud);
+	/** The ghost: this car's best lap here, replayed as a see-through car at the running lap's time. */
+	void UpdateLapGhost(UWorld* World, const struct FOsdsWorldFrame& Frame, const class APawn* Car);
+	/** One line at the top right while at a track: the running lap, the last and the best. Returns the card's bottom (0 when none). */
+	float DrawLapTimer(AOsdsHUD& Hud);
+	/** The four tyres' tread temperature and pressure (and a hot brake) under the lap card: at a track, or always with osds.Hud.Tyres 1. */
+	void DrawTyres(AOsdsHUD& Hud, float Top);
+	/** Builds the racing line when the track or the car changes, finds the car on it and the road height under it ahead. */
+	void UpdateTrackLine(AOsdsHUD& Hud);
+	/** The racing line on the road ahead, coloured by the braking it asks for at the car's speed (cleared when not bVisible). */
+	void DrawTrackLine(AOsdsHUD& Hud, bool bVisible);
+	/** The next corner at the top centre: its number and direction, where to brake and the speed to carry. */
+	void DrawCornerCard(AOsdsHUD& Hud);
+	/** A race: the place, the lap and the gaps under the lap card; returns its bottom (Top when no race). */
+	float DrawRaceCard(AOsdsHUD& Hud, float Top);
+	/** A race's start lights at the top centre and, for a while after the flag, the results. */
+	void DrawRaceCentre(AOsdsHUD& Hud);
 	/** The name (and route number) of the road the car is on: a large plate above the speed card. */
 	void DrawRoadName(AOsdsHUD& Hud);
 	/** Street, route and place names on the round map, heading up, none touching. */
@@ -135,6 +166,49 @@ private:
 	OsdsMapLabels::FRoadHere RoadNow;
 	double RoadLookedAt = -100.0;
 	double RoadSeenAt = -100.0;
+
+	// Lap timing: the gate of the track the car is at, checked once a second.
+	FOsdsLapTimer LapTimer;
+	double LapTrackCheckedAt = -100.0;
+	double LapSurfaceCheckedAt = -100.0;
+	bool bLapOnTrack = true;
+	bool bLapWasOnTrack = true;
+	TWeakObjectPtr<class AActor> LapGhost;
+	FString LapGhostCarId;
+	/** A car whose ghost could not be built (not tried again). */
+	FString LapGhostFailed;
+	double LapGhostLiftCm = 0.0;
+	double LapGhostZ = 0.0;
+	TWeakObjectPtr<const APawn> LapPawn;
+	/** The car the timer's reference and sector bests are for (the lap book's key with the track). */
+	FString LapCarId;
+	FVector LapPrevCm = FVector::ZeroVector;
+	double LapPrevTimeS = 0.0;
+	double LapMessageUntil = 0.0;
+	FString LapMessage;
+
+	// The turn helpers: the racing line of the track and car (key "track|car"), its points in the world.
+	FOsdsRacingLine TrackLine;
+	FOsdsLineCar TrackLineCar;
+	FString TrackLineKey;
+	TArray<FVector> TrackLineCm;
+	/** Where the line's first point was in the world when TrackLineCm was laid (the world origin moves: OsdsWorldStreamer rebases it every 2 km). */
+	FVector2d TrackLineOriginLonLat = FVector2d::ZeroVector;
+	FVector TrackLineOriginCm = FVector::ZeroVector;
+	/** The road's normal under each line point (traced with TrackLineCm). */
+	TArray<FVector> TrackLineUp;
+	/** The line on the road: a thin strip of road paint (lit, under the cars and the car's own body). */
+	TWeakObjectPtr<class AActor> TrackLineActor;
+	TWeakObjectPtr<class UProceduralMeshComponent> TrackLineMesh;
+	int32 TrackLineMeshPoints = 0;
+	double TrackLineTracedAt = -100.0;
+	int32 TrackLineTracedFrom = INDEX_NONE;
+	int32 TrackLineHint = INDEX_NONE;
+	/** This frame: the car's nearest line point (none away from the line), its distance along it and its speed. */
+	int32 TrackLineAt = INDEX_NONE;
+	double TrackLineS = 0.0;
+	double TrackLineSpeedMps = 0.0;
+	/** The line's dashes' batch in the world's persistent line batcher. */
 };
 
 /** Overpass as runtime UFonts for the canvas (FCanvasTextItem does not draw Slate composite fonts here). */

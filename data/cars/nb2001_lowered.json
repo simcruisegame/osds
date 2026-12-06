@@ -1,5 +1,5 @@
 {
- "_comment": "The project owner's own 2001 MX-5 (NB2), from photos of the car: lowered about 35 mm on coilovers (small arch gap), 15x8 wheels, 205/50R15 200-treadwear tyres. Built from nb2001.json (the stock car, kept for the published-test calibration): body lowered 35 mm (the suspension mounts 35 mm higher in the body at the same static length, so body and centre of mass sit 35 mm lower over the road), coilover springs 7 / 5 kg/mm (392 / 280 lb/in, a common NB street coilover pairing; estimate), the TMeasy tyre stiffer and grippier for a 200TW tyre (estimates: skidpad target 0.98 g, 70-0 160 ft, typical for a lowered NB on 200TW tyres; replace with a measurement of this car when there is one). Stock text follows: 2001-05 Mazda MX-5 Miata (NB2 facelift), US LS five-speed: the car the downloaded Sketchfab model shows (niev, CC BY 4.0). Built from nb1999.json (kept as the calibrated 1999 reference): the BP-Z3 engine with sequential valve timing, 2001 curb weight; chassis, tyres, brakes and gearing carried over from the 1999 Sport.",
+ "_comment": "The project owner's own 2001 MX-5 (NB2) as built: turbocharged to about 300 hp at 20 psi, a roll bar, a GT wing on stands, 15x9 wheels with 225/45R15 200-treadwear tyres, lowered on coilovers (owner, 5 December 2026: this car becomes the turbo build; the turbo changes, with their sources, are under sources.turbo_build). The naturally aspirated build before it (205/50R15 on 15x8, 140 hp) is in git history before this change, and nb2001.json keeps the stock car for the published-test calibration. Earlier text: The project owner's own 2001 MX-5 (NB2), from photos of the car: lowered about 35 mm on coilovers (small arch gap), 15x8 wheels, 205/50R15 200-treadwear tyres. Built from nb2001.json (the stock car, kept for the published-test calibration): body lowered 35 mm (the suspension mounts 35 mm higher in the body at the same static length, so body and centre of mass sit 35 mm lower over the road), coilover springs 7 / 5 kg/mm (392 / 280 lb/in, a common NB street coilover pairing; estimate), the TMeasy tyre stiffer and grippier for a 200TW tyre (estimates: skidpad target 0.98 g, 70-0 160 ft, typical for a lowered NB on 200TW tyres; replace with a measurement of this car when there is one). Stock text follows: 2001-05 Mazda MX-5 Miata (NB2 facelift), US LS five-speed: the car the downloaded Sketchfab model shows (niev, CC BY 4.0). Built from nb1999.json (kept as the calibrated 1999 reference): the BP-Z3 engine with sequential valve timing, 2001 curb weight; chassis, tyres, brakes and gearing carried over from the 1999 Sport.",
  "id": "nb2001_lowered",
  "drivable": true,
  "picker_order": 1,
@@ -8,9 +8,9 @@
  "body": "roadster",
  "seats": 2,
  "driver_eye": [-0.347, 0.969, 0.503],
- "mass_kg": 1083.0,
+ "mass_kg": 1123.0,
  "front_weight": 0.515,
- "cg_height_m": 0.435,
+ "cg_height_m": 0.44,
  "inertia": [
   1173,
   1308,
@@ -28,11 +28,11 @@
  "track_rear_m": 1.44,
  "mount_height_m": 0.545,
  "hub_drop_m": 0.205,
- "tire_width_m": 0.205,
- "tire_aspect_ratio": 0.5,
+ "tire_width_m": 0.225,
+ "tire_aspect_ratio": 0.45,
  "rim_in": 15.0,
  "static_mu": 0.963,
- "lateral_grip_scale": 1.105,
+ "lateral_grip_scale": 1.165,
  "load_sensitivity": 0.095,
  "reference_corner_load_n": 2557.0,
  "mu_min": 0.7,
@@ -47,10 +47,11 @@
  "tyre_pressure_psi": [26.0, 26.0],
  "exhaust_pops": 0.0,
  "tyre_model": "tmeasy",
+ "tyre_best_temp_c": 70,
  "tmeasy_peak_mu_x": 1.072,
  "tmeasy_slide_mu_x": 0.8576,
- "tmeasy_peak_mu_y": 1.0926,
- "tmeasy_slide_mu_y": 0.9105,
+ "tmeasy_peak_mu_y": 1.1219,
+ "tmeasy_slide_mu_y": 0.9349,
  "tmeasy_stiffness_y": 18.5,
  "wheel_inertia": 1.05,
  "rolling_resistance": 0.012,
@@ -63,50 +64,23 @@
  "brake_front_nm": 1600.0,
  "brake_rear_nm": 700.0,
  "abs_enabled": true,
- "brake_rear_knee": 0.30,
+ "brake_rear_knee": 0.3,
  "brake_rear_slope": 0.5,
  "parking_brake_nm": 900.0,
- "drag_area_m2": 0.65,
+ "drag_area_m2": 0.71,
  "engine": "combustion",
  "torque_curve": [
-  [
-   800,
-   98
-  ],
-  [
-   1750,
-   133
-  ],
-  [
-   3000,
-   152
-  ],
-  [
-   4150,
-   158
-  ],
-  [
-   5000,
-   165
-  ],
-  [
-   5500,
-   169
-  ],
-  [
-   6500,
-   160
-  ],
-  [
-   7000,
-   144
-  ],
-  [
-   7300,
-   128
-  ]
+  [800, 200],
+  [1750, 271],
+  [3000, 310],
+  [4150, 330],
+  [5000, 345],
+  [5500, 345],
+  [6500, 328],
+  [7000, 295],
+  [7300, 262]
  ],
- "torque_past_curve_nm": 120.0,
+ "torque_past_curve_nm": 240.0,
  "idle_rpm": 850.0,
  "idle_omega": 89.0,
  "governor_rpm": 875.0,
@@ -135,7 +109,7 @@
  "upshift_min_omega": 610.0,
  "downshift_rpm": 2100.0,
  "clutch_stiffness": 12.0,
- "clutch_capacity_nm": 210.0,
+ "clutch_capacity_nm": 450.0,
  "clutch_back_nm": 200.0,
  "launch_rpm": 1000.0,
  "launch_rpm_per_throttle": 2250.0,
@@ -177,8 +151,8 @@
  "bump_stiffness": 800000.0,
  "max_contact_load_n": 14200.0,
  "static_camber_deg": [
-  -0.53,
-  -1.1
+  -1.5,
+  -2.0
  ],
  "camber_per_m": [
   23.0,
@@ -258,12 +232,14 @@
   ]
  ],
  "model_scene": "data/art/traffic/miata_nb-5d103c56/scene.gltf",
- "target_0_60_s": 7.8,
+ "target_0_60_s": 5.0,
  "target_70_0_ft": 160.0,
- "target_skidpad_g": 0.98,
+ "target_skidpad_g": 1.0,
+ "target_0_60_throttle_feed": true,
  "sources": {
+  "tyre_temperature": "Street summer tyre: tyre_best_temp_c 70 C (the 60-77 C, 140-170 F, street-tyre track range in Grassroots Motorsports and tyre-retailer guides; estimate for this tyre).",
   "driver_eye": "Eye 0.969 m up and the stock fore-aft and side position (-0.347, 0.503): the stock NB eye (1.009 m, the code default) lowered 4 cm because the owner's car has Sparco racing buckets, which seat the driver lower than the stock seat (estimate: 3-5 cm from his side-view photograph of the car, top folded; replace with a measurement).",
-   "tyre_pressure": "26 psi front and rear cold, the NB door placard for both factory tyre sizes (tirepressure.com 2001 Mazda Miata, secondary); the grip was calibrated at it. Tuning moves it 18-40 psi.",
+  "tyre_pressure": "26 psi front and rear cold, the NB door placard for both factory tyre sizes (tirepressure.com 2001 Mazda Miata, secondary); the grip was calibrated at it. Tuning moves it 18-40 psi.",
   "abs": "The owner's own NB has ABS (owner, 13 November 2026); the 2001-2005 NB offered four-channel ABS as an option. The proportioning valve stays as the base system under it.",
   "brake_proportioning": "The non-ABS NA/NB Miata has a rear brake proportioning valve; knee at 30 % pedal and 0.5 slope above it keep the rear share of braking at or under the rear load share from 0.15 to 0.8 g in a straight line (fronts lock first; BRAKESPLIT lines) and the car in line braking in a 0.5 g bend within the friction circle (ISO 7975 bench) (the dynamic front load share at 0.95 g is about 0.70, the brake torque split 0.64). Full-pedal capacity 1600 N m front, 700 rear per wheel (rear share 0.30 below the knee: caliper piston areas about 54 mm front to 35 mm rear on rotors of about the same size, estimate): a panic stop reaches about 80 bar line pressure (estimate), and the full pedal must be able to lock the fronts, as on the non-ABS car; the old 1150/650 could not reach the grip of 1.0 g tyres once the valve cut the rear.",
   "engine_friction": "Motoring friction 12 N m + 0.005 N m/rpm (27 N m at 3000 rpm, 42 at 6000): a 1.8 L four's friction mean effective pressure of about 1.9 bar at 3000 rpm (estimate from typical SI-engine FMEP), which sets the engine braking on a lift. Full-throttle torque is the published curve either way.",
@@ -274,19 +250,29 @@
   "springs_bars": "Fat Cat Motorsports NB Ride Harmonizer, NB Sport row.",
   "rear_damper": "Fat Cat Motorsports Bilstein Hard S rear dyno trace (NB1999Sport.gd).",
   "gearing": "Mazda specification: 3.136/1.888/1.330/1.000/0.814, 4.30 final drive.",
-  "tyre_tmeasy": "TMeasy (G. Rill) with the curve shape of Project Chrono's GuessPassCar70Par set (BSD-3): stiffness 18.4 / 16.0 per unit slip times load, peak slip 0.139 / 0.149, at the nominal load 2557 N and twice it. Grip levels: braking peak 1.10 and sliding 0.91 (0.83 of peak), fitted to the published full-pedal 70-0 stop of 173 ft: at full pedal the front brakes lock these tyres, so the stop is set mostly by the sliding grip (1.20 / 0.963 gave 158.8 ft, 1.10 / 0.85 gave 184.7 ft); lateral peak 1.064 = 0.963 x 1.105, the calibrated skidpad grip, sliding at Chrono's 0.833 of it.",
- "tyre_slip": "Slip-ratio curve flat (slip_ratio_falloff 0, CarSpec default): the only braking figure, the 173 ft full-pedal stop without ABS, pins the grip of a locked tyre at 0.963, and a fall-off would need a peak above it with no measurement behind it (peak 1.07 sliding to 0.963 raised trail-braking grip 5.3 % in checks/CombinedSlip.gd). Peak grip 0.963 and lateral scale 1.105 as calibrated before the curve.",
+  "tyre_tmeasy": "TMeasy (G. Rill) with the curve shape of Project Chrono's GuessPassCar70Par set (BSD-3): stiffness 18.4 / 16.0 per unit slip times load, peak slip 0.139 / 0.149, at the nominal load 2557 N and twice it. Grip levels: braking peak 1.10 and sliding 0.91 (0.83 of peak), fitted to the published full-pedal 70-0 stop of 173 ft: at full pedal the front brakes lock these tyres, so the stop is set mostly by the sliding grip (1.20 / 0.963 gave 158.8 ft, 1.10 / 0.85 gave 184.7 ft); lateral peak 1.064 = 0.963 x 1.105 on the stock tyre, the calibrated skidpad grip, sliding at Chrono's 0.833 of it; 1.122 = 0.963 x 1.165 on the turbo build's 225/45R15 200-treadwear tyre (turbo_build).",
+  "tyre_slip": "Slip-ratio curve flat (slip_ratio_falloff 0, CarSpec default): the only braking figure, the 173 ft full-pedal stop without ABS, pins the grip of a locked tyre at 0.963, and a fall-off would need a peak above it with no measurement behind it (peak 1.07 sliding to 0.963 raised trail-braking grip 5.3 % in checks/CombinedSlip.gd). Peak grip 0.963 and lateral scale 1.105 as calibrated before the curve.",
   "estimates": "Front damping, tyre curve, camber gain, inertia and differential bias are development estimates (see Powertrain.gd and NB1999Sport.gd comments).",
   "engine": "Mazda US specification for the 2001 MX-5 Miata: 1.8 L BP-Z3 with sequential valve timing, 142 hp at 7000 rpm, 125 lb-ft at 5500 rpm; curve shape from the 1999 BP-4W scaled to those points.",
   "mass": "Curb weight 2,387 lb (LS, cars.com and autotk.com specification listings); inertia scaled from the 1999 car by mass.",
-  "body": "The NB2 body has added bracing and is stiffer than the NB1; the simulation has no chassis compliance yet, so it changes nothing here."
+  "body": "The NB2 body has added bracing and is stiffer than the NB1; the simulation has no chassis compliance yet, so it changes nothing here.",
+  "turbo_build": "All turbo build figures are estimates for a typical 20 psi NB 1.8 turbo street build (no dyno sheet of this car yet): full-boost torque curve = the 1.8's curve x about 2.05 (300 hp, 299 hp at 6500 rpm, 345 N m peak at 5000-5500); off-boost torque 0.49 of it (the stock-compression engine); boost from 2500 rpm, full at 4000, lag 0.45 s (a mid-size ball-bearing turbo on a 1.8); clutch 450 N m (an uprated street clutch). Mass +40 kg: turbo kit and intercooler about 15 kg, roll bar about 16 kg, wing about 6 kg, wider wheels and tyres about 3 kg (estimates). Wheels and tyres: 15x9 with 225/45R15 needs coilovers and at least a flat fender roll on an NB, and -1.5 to -2.5 degrees of camber (rimlist NB wheel and tyre cheatsheet, https://rimlist.pages.dev/guides/mazda/miata/nb/wheel-tire-cheatsheet; Flyin' Miata 15x9 wheels for NA/NB). Wing: a GT wing about 1.5 m wide on trunk stands, CL about 1.0 in the cockpit's wake over a 0.35 m2 plan: ClA 0.35 m2 at the rear axle, about 42 kg at 100 mph, and about 0.06 m2 more drag area (estimates). Targets: 0-60 mph 5.0 s: the quickest NB in the 0-60specs.com table is a 2002 Flyin' Miata build at 5.20 s, and BBR's 248 hp MX-5 turbo is quoted at 5.0 s (Motor1, https://www.motor1.com/news/143243/bbr-mazda-mx-5-miata/); this car has more power but street tyres, so 5.0 s (estimate), timed with the throttle fed to hold the rear tyres near their peak slip (target_0_60_throttle_feed). Skidpad 1.00 g (estimate for a 200-treadwear 225 tyre with camber). lateral_grip_scale 1.105 to 1.165 for the wider 225 tyre of a stickier 200-treadwear compound (+5 %, estimate)."
  },
- "calibration_open": "70-0 and skidpad: no published NB2 brake or skidpad test was found, so the 1999 Sport's 173 ft and 0.89 g stand in (same brakes and tyres here). The 0-60 target, 7.8 s, is the one published NB2 figure found and is held (7.75 s on the bench, untuned).",
+ "calibration_open": "0-60, 70-0 and skidpad: no published test of a 20 psi NB on 225/45R15 200-treadwear tyres was found; the 5.0 s, 160 ft and 1.00 g targets are estimates. 0-60 is 5.98 s on the bench (2026-12-05): the car is traction-limited in 1st and 2nd (rear tyres about 7 kN of grip against about 8 kN of drive in 1st even off boost), and the bench's simple throttle feed overshoots into big spins (slip ratio 0.8-3) and then lets the boost fall; a launch that holds the peak slip would run about 5.0-5.3 s (estimate from 0.62 g in 1st and 2nd). A better launch feed is the open item.",
  "card": {
   "turning_circle_m": 9.2,
-  "curb_mass_kg": 1083,
+  "curb_mass_kg": 1123,
   "steering_ratio": 15.0,
-  "handling": "Light, quick steering (2.6 turns lock to lock with power assist) and mild tuck-in on lifting in a corner; reviewers call it balanced and forgiving.",
+  "handling": "Quick steering and a playful rear: about 300 hp through a Torsen and 225 tyres, so the throttle steers the car out of slow corners; full boost from about 4000 rpm, with a short lag below it.",
   "sources": "Turning circle 9.2 m (30.2 ft): cars-data.com NB 1.8 specification. Curb 2,387 lb: the car file's NB2 LS listing. Steering 15:1, 2.6 turns: GoAuto 2001 MX-5 review. Handling: Cars.com 1999 review, Grassroots Motorsports owners."
+ },
+ "downforce_area_m2": [0.0, 0.35],
+ "aspiration": "turbo",
+ "turbo": {
+  "boost_psi": 20.0,
+  "onset_rpm": 2500.0,
+  "full_boost_rpm": 4000.0,
+  "lag_s": 0.45,
+  "off_boost_fraction": 0.49
  }
 }

@@ -360,6 +360,8 @@ void AOsdsVehicle::ToDriveTelemetry(const FOsdsCarDefinition& Car, const FOsdsVe
 	Out.BodyVelocityMps = In.BodyVelocityLocalMps;
 	Out.BodyAngularVelocityRadPerS = In.BodyAngularVelocityLocalRadPerSecond;
 	Out.EngineSpeedRpm = In.EngineRpm;
+	Out.ManifoldGaugePsi = In.ManifoldGaugePsi;
+	Out.MaxBoostPsi = Car.TurboBoostPsi;
 	Out.SimTimeS = In.SimTimeS;
 	Out.Gear = In.Gear;
 	Out.bManualTransmission = In.bManual;
@@ -482,7 +484,7 @@ void AOsdsVehicle::Tick(float DeltaSeconds)
 			const double Toward = FMath::DegreesToRadians(Weather.WindFromDeg + 180.0);
 			const FVector Wind(FMath::Sin(Toward), -FMath::Cos(Toward), 0.0);
 			AirWindMps = Wind * (0.7 * Weather.WindSpeedMs);
-			VehicleMovement->SetAir(Density, AirWindMps);
+			VehicleMovement->SetAir(Density, AirWindMps, Weather.TemperatureC);
 		}
 	}
 	// Live mirrors for the car being driven, from the driver's seat (from outside they are

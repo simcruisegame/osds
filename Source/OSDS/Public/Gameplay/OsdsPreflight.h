@@ -282,6 +282,8 @@ private:
 	FCursor FindCursor(const FVector2d& CarXY, const FVector2d& Forward) const;
 	/** Walk DistanceCm along the road; false at a dead end (the cursor stops at the end). */
 	bool Walk(FCursor& Cursor, double DistanceCm) const;
+	/** When Walk last logged a dead end (the log is kept to one every 5 s). */
+	mutable double DeadEndLoggedAt = -100.0;
 	FVector2d PointAt(const FCursor& Cursor) const;
 	FVector2d TangentAt(const FCursor& Cursor) const;
 

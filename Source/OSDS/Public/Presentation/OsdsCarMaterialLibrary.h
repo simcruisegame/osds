@@ -22,6 +22,8 @@ enum class EOsdsCarMaster : uint8
 	Masked,
 	/** Thin translucent glass and lamp lenses: coloured transmittance and Fresnel reflection. */
 	Glass,
+	/** The lap ghost: one pale colour, dithered to about a third covered (temporal AA resolves it to a see-through car). */
+	Ghost,
 };
 
 /**

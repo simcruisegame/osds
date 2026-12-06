@@ -1,0 +1,162 @@
+// Copyright OSDS contributors. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Gameplay/OsdsRaceDriver.h"
+#include "Gameplay/OsdsRacingLine.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "OsdsRaceSubsystem.generated.h"
+
+class AOsdsVehicle;
+class AOsdsWorldStreamer;
+
+enum class EOsdsRacePhase : uint8
+{
+	Off,
+	/** Asked for: waiting for the ground under the grid to load. */
+	Waiting,
+	/** On the grid: the five red lights come on one a second, then go out. */
+	Countdown,
+	Racing,
+	/** The player has taken the flag (the others still finish their last lap). */
+	Finished,
+};
+
+/** One car of the race as the HUD shows it. */
+struct OSDS_API FOsdsRaceStanding
+{
+	/** "You" or the car's number, "#7". */
+	FString Name;
+	bool bPlayer = false;
+	/** Distance raced from the start line (m): laps done times the lap, plus the way round this lap. */
+	double ProgressM = 0.0;
+	/** Laps completed (0 on the first lap). */
+	int32 LapsDone = 0;
+	/** Race time at the flag (s), 0 while still racing. */
+	double FinishS = 0.0;
+	double BestLapS = 0.0;
+	FLinearColor Paint = FLinearColor::White;
+};
+
+/**
+ * A race at a real track against cars driven by FOsdsRaceDriver: the same car as the player's, on the
+ * same physics, driven only through the pedals and the wheel (no extra grip, no catch-up). Five levels,
+ * Rookie to Ace. The cars line up on a grid behind the start/finish line, the player at the back, five
+ * red lights come on one a second and go out, and the race runs for osds.Race.Laps laps.
+ *
+ * The world loads only round the player (OsdsWorldStreamer): a race car beyond the loaded ground runs on
+ * along its own speed plan, unseen, and comes back on the road, rolling, where the ground is ready.
+ */
+UCLASS()
+class OSDS_API UOsdsRaceSubsystem : public UTickableWorldSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	static UOsdsRaceSubsystem* Get(const UWorld* World);
+
+	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
+	virtual void Deinitialize() override;
+	virtual void Tick(float DeltaTime) override;
+	virtual TStatId GetStatId() const override;
+	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
+
+	/** Starts a race at the track the player is at (the nearest start/finish line within reach): false and why not, when none. */
+	bool StartRace(int32 Level, FString* OutWhyNot = nullptr);
+	/** Ends the race: the race cars go. */
+	void EndRace();
+
+	EOsdsRacePhase GetPhase() const { return Phase; }
+	bool IsOn() const { return Phase != EOsdsRacePhase::Off; }
+	int32 GetLevel() const { return Level; }
+	int32 GetLaps() const { return RaceLaps; }
+	const FString& GetTrackName() const { return TrackName; }
+	/** Red lights lit on the gantry (0..5) during the countdown. */
+	int32 GetLightsLit() const;
+	/** Seconds since the lights went out (0 before). */
+	double GetRaceTimeS() const { return RaceClock; }
+	/** Seconds since the player took the flag (0 before). */
+	double GetFinishedForS() const { return Phase == EOsdsRacePhase::Finished ? Clock - FinishedAtS : 0.0; }
+	/** All the cars, the leader first. */
+	const TArray<FOsdsRaceStanding>& GetStandings() const { return Standings; }
+	/** The player's place (1 the leader), 0 off. */
+	int32 GetPlayerPosition() const { return PlayerPosition; }
+	/** Seconds to the car ahead and to the car behind (< 0 none), at the player's speed. */
+	double GetGapAheadS() const { return GapAheadS; }
+	double GetGapBehindS() const { return GapBehindS; }
+	/** The bot drives the player's car (osds.Race.Bot, -OsdsRaceBot: test drives at race pace). */
+	bool IsDrivingPlayer() const;
+	/** The race's start penalty (s): the player moved before the lights went out. */
+	double GetPenaltyS() const { return PenaltyS; }
+
+	/** The level the menu offers (1..5, saved). */
+	static int32 GetChosenLevel();
+	static void SetChosenLevel(int32 InLevel);
+
+private:
+	struct FRacer
+	{
+		TWeakObjectPtr<AOsdsVehicle> Car;
+		FOsdsRaceDriver Driver;
+		FString Name;
+		FLinearColor Paint = FLinearColor::White;
+		bool bPlayer = false;
+		int32 Hint = INDEX_NONE;
+		/** Where it is round the lap (m from the line), last frame's, and laps crossed (-1 on the grid behind the line). */
+		double S = 0.0, LastS = 0.0;
+		int32 Laps = -1;
+		/** Metres left of the line (+) and speed (m/s) this frame. */
+		double LateralM = 0.0, SpeedMps = 0.0;
+		/** Running on along its plan, unseen (no ground loaded where it is). */
+		bool bVirtual = false;
+		double LastZCm = 0.0;
+		double StuckS = 0.0, OffS = 0.0;
+		double LaneM = 0.0;
+		double LapStartS = 0.0, BestLapS = 0.0, FinishS = 0.0;
+		/** Where an unseen car's body waits. */
+		FTransform ParkTransform;
+	};
+
+	void TryPlaceGrid();
+	void TickCountdown(float Dt);
+	void TickRacing(float Dt);
+	void DriveRacer(FRacer& R, float Dt);
+	void UpdateRacerPlace(FRacer& R);
+	void UpdateStandings();
+	void ClearCars();
+	void HandleRebased(const FVector& OffsetCm);
+
+	AOsdsVehicle* PlayerCar() const;
+	AOsdsWorldStreamer* Streamer() const;
+	FVector2d ToLocal(const FVector& WorldCm) const;
+	FVector ToWorld(const FVector2d& LocalM, double ZCm) const;
+	/** The point (local m) and racing direction at distance S round the lap, Lateral m left of the centre line (or of the racing line). */
+	void PoseAt(double S, double LateralM, bool bFromLine, FVector2d& OutPos, FVector2d& OutDir) const;
+	/** The ground under a local point: false where it is not loaded. */
+	bool GroundAt(const FVector2d& LocalM, double NearZCm, FVector& OutCm, FVector& OutNormal) const;
+	/** Puts a car on the road at a local point, facing Dir, rolling at the speed given. */
+	bool PlaceCar(AOsdsVehicle& Car, const FVector2d& LocalM, const FVector2d& Dir, double NearZCm, double SpeedMps, double* OutZCm = nullptr) const;
+	int32 IndexAtS(double S) const;
+
+	EOsdsRacePhase Phase = EOsdsRacePhase::Off;
+	int32 Level = 3;
+	int32 RaceLaps = 3;
+	int32 AutoStartLevel = 0;
+	double AutoStartReadyS = 0.0;
+	FString TrackId, TrackName;
+	double OriginLon = 0.0, OriginLat = 0.0, Kx = 1.0, Ky = 1.0;
+	double WidthM = 12.0;
+	FOsdsRacingLine Line;
+	/** The slope along the line at each point (rad, + uphill), learnt as the cars drive it (NaN not yet). */
+	TArray<double> Grades;
+	FOsdsLineCar LineCar;
+	TArray<FRacer> Racers;
+	TArray<FOsdsRaceStanding> Standings;
+	int32 PlayerPosition = 0;
+	double GapAheadS = -1.0, GapBehindS = -1.0;
+	double Clock = 0.0, WaitS = 0.0, CountdownS = 0.0, LightsOutAtS = 5.0, RaceClock = 0.0, PenaltyS = 0.0, FinishedAtS = 0.0;
+	FVector PlayerGridCm = FVector::ZeroVector;
+	FDelegateHandle RebaseHandle;
+	TWeakObjectPtr<AOsdsWorldStreamer> BoundStreamer;
+};

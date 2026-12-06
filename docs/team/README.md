@@ -17,6 +17,8 @@ Reviews of the current game are input to the plan. Current driving bugs that the
 
 **Meeting rules (read first):** `docs/team/meeting-rules.md`. Every expert reads the code before it speaks and cites file and line. Licences must be free, open and commercial-use OK.
 
+The experts review and advise the sessions that do the work. The work flow is `docs/agents/workflow.md`. Bugs that an expert finds go to the issue tracker through the session that called the expert.
+
 ## Charter and ownership
 
 The team charter and the map of teams, leads, owner threads and current work are in `docs/team/ownership.md`. Read it first.
@@ -28,7 +30,7 @@ The team charter and the map of teams, leads, owner threads and current work are
 | `game-developer` | Unreal 5.8 C++ review: tick order, physics substeps, GC, `WITH_EDITOR`, packaging, tests. |
 | `qa-playtester` | Test plans, repro steps, regression and soak tests, bug severity, controller-only play. |
 | `vehicle-dynamics-physicist` | Tyre model, load transfer, understeer, yaw, stability of the integrator, ISO/SAE test manoeuvres. |
-| `automotive-engineer` | Real-car numbers for the Miata NB, Corvette C8 and 1965 Mustang: mass, springs, gearing, torque, brakes, diffs, steering. |
+| `automotive-engineer` | Real-car numbers for the four Drivable cars (ADR 0007): mass, springs, gearing, torque, brakes, diffs, steering. |
 | `magician` | Perception: what the driver notices, how to hide pop-in and LOD swaps, how a cheap world feels detailed. |
 | `cinematographer` | Cameras, lenses, FOV, head motion, exposure, tone map, colour, light, replay shots. |
 | `lighting-director` | Light in physical units (lux, cd, cd/m²), night and street lighting, auto exposure chain, tone range, SDR/HDR output (PQ, paper white, "Dolby style"), Lumen GI/reflection correctness. |
@@ -68,7 +70,11 @@ Agent(subagent_type: "vehicle-dynamics-physicist",
 Rules for callers:
 
 1. Give the expert the goal, the files or the diff, and what you already know.
-2. Call only the experts that the change touches. Two or three is normal.
+2. Call only the experts that the change touches. Two or three is normal,
+   and three is the limit unless the Owner asks for more. Each expert is a
+   full session that reads its notes and the code again, so each one costs
+   tokens and time. An expert gives a second pair of eyes, not a smarter
+   model.
 3. For a large question, call several experts in one message. They run at
    the same time. Then merge their findings into one ranked list.
 4. The experts review and advise. They do not change files unless you ask.
@@ -80,8 +86,9 @@ Each expert returns ranked findings in one format:
 
 ## Team review (all members)
 
-To get a full team review, call every expert the question touches (up to all 29) in one message with the same
-question, then write one joint ranked list. The first review is in
+A full team review calls every expert the question touches (up to all 29) in one message with the same
+question, then writes one joint ranked list. It is the most expensive call
+in this repository. Run it only when the Owner asks for it. The first review is in
 `docs/team/review-2026-11-12/` and the joint list is
 `docs/team/review-2026-11-12/joint-findings.md`.
 

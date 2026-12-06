@@ -50,6 +50,21 @@ struct OSDS_API FOsdsWheelTelemetry
 	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
 	double SpinAngleDeg = 0.0;
 
+	/** Tread surface and carcass temperature (C), gauge pressure now (psi), brake disc temperature (C). */
+	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
+	double TreadC = 20.0;
+	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
+	double CarcassC = 20.0;
+	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
+	double PressurePsi = 0.0;
+	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
+	double BrakeC = 20.0;
+	/** The tread's grip at its temperature (1 at its best) and the brake's share left at the disc's. */
+	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
+	double HeatGrip = 1.0;
+	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
+	double BrakeFade = 1.0;
+
 	/** Mount-to-hub length along the body's up axis (cm). */
 	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
 	double SuspensionLengthCm = 0.0;
@@ -102,6 +117,13 @@ struct OSDS_API FOsdsVehicleTelemetry
 	/** Forward speed along the body (m/s, - in reverse). */
 	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
 	double ForwardSpeedMps = 0.0;
+
+	/** Boost gauge (psi, < 0 vacuum) and whether the car has a turbo modelled (car file "turbo"). */
+	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
+	double ManifoldGaugePsi = 0.0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
+	double MaxBoostPsi = 0.0;
 
 	/** Speed magnitude of the centre of mass (m/s). */
 	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")

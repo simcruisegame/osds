@@ -1,6 +1,8 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Gameplay/OsdsPlayerController.h"
+#include "Gameplay/OsdsRaceSubsystem.h"
+#include "World/OsdsTracks.h"
 #include "Vehicle/OsdsSteeringGeometry.h"
 
 #include "EnhancedInputComponent.h"
@@ -286,6 +288,8 @@ void AOsdsPlayerController::PlayerTick(float DeltaTime)
 			if (TrafficCars >= 0) if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Traffic.Cars"))) Var->Set(TrafficCars, ECVF_SetByCode);
 			// The round map: with a route only (the default) or always.
 			FOsdsDriveHud::SetMapAlways(OsdsPreferences::GetBool(TEXT("hud_map_always"), false), false);
+			// The turn helpers at a track: none (the default), the corner card, or the card and the line.
+			FOsdsDriveHud::SetTrackHelpers(OsdsPreferences::GetInt(TEXT("track_helpers"), 0, 0, 2), false);
 			// The screen the true-FOV lens is computed for: diagonal in tenths of an inch, eye distance in cm.
 			const int32 Tenths = OsdsPreferences::GetInt(TEXT("screen_tenths_inch"), -1, -1, 1000);
 			const int32 Distance = OsdsPreferences::GetInt(TEXT("view_distance_cm"), -1, -1, 400);
@@ -360,7 +364,9 @@ void AOsdsPlayerController::PlayerTick(float DeltaTime)
 		bUsingGamepad = false;
 	}
 	LastCommand = Shaper.Update(Setup, Telemetry, Raw, DeltaTime);
-	Vehicle->ApplyDriverCommand(LastCommand);
+	// In a race with the bot at the wheel (osds.Race.Bot, test drives), the race drives this car.
+	const UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld());
+	if (!Race || !Race->IsDrivingPlayer()) Vehicle->ApplyDriverCommand(LastCommand);
 	UpdateRumble(DeltaTime);
 	TickSelfTest(DeltaTime);
 	TickCapture(DeltaTime);
@@ -857,6 +863,7 @@ void AOsdsPlayerController::CloseOverlays()
 void AOsdsPlayerController::ChoosePlace(const FOsdsPlace& Place)
 {
 	CloseOverlays();
+	OsdsTracks::SetChosen(FString());  // the Race tracks list sets it again after this
 	if (AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr)
 	{
 		Mode->TravelTo(Place);

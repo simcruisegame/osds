@@ -13,6 +13,7 @@
 #include "Serialization/JsonSerializer.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsTileData.h"
+#include "World/OsdsWater.h"
 
 namespace
 {
@@ -547,6 +548,9 @@ namespace OsdsPlaceGraph
 		if (AreaFacts) Out.TileFacts.Append(*AreaFacts);
 		for (const FOsdsLandPolygon& L : Data.Land)
 		{
+			// Not a dry basin or a culvert (OsdsWater reason codes).
+			const EOsdsWaterReason Reason = OsdsWater::ReasonFor(L);
+			if (Reason == EOsdsWaterReason::Intermittent || Reason == EOsdsWaterReason::Culvert) continue;
 			if (L.Layer == TEXT("water") || L.Class == TEXT("ocean") || L.Class == TEXT("sea") || L.Class == TEXT("lake"))
 			{
 				Out.TileFacts.Add(FName(TEXT("near:water")), 1.0f, TEXT("water on the tile"));
