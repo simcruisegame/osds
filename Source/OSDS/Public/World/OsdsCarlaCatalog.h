@@ -41,6 +41,8 @@ struct OSDS_API FOsdsCarlaEntry
 	double Metal = 0.0;
 	/** Shadows only within this distance (m); 0: as far as it is drawn. */
 	double ShadowM = 0.0;
+	/** Furniture: a per-axis size factor on every instance (props.json "scale_xyz"), to bring a model to the real object's size; each use names its source. */
+	FVector ScaleXYZ = FVector::OneVector;
 };
 
 namespace OsdsCarlaCatalog

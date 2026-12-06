@@ -41,7 +41,8 @@ scripts/check-asset-licenses.py fails when one is missing):
   Static/Static/Materials/BusStop/T_busStop_Glow, the weather parameter collection
   Blueprints/Weather/Materials/WeatherMaterialParameters and the rain ripple map
   Static/FX/Particles/Rain/T_Rain_Ripples_n. Changes made: drawn with OSDS's own prop material from
-  the models' colour, normal and ORM maps, tinted to a place's colours; maps capped at 1024 px.
+  the models' colour, normal and ORM maps, tinted to a place's colours; maps capped at 1024 px; the hydrant's height map,
+  which its own material names but OSDS's material does not use, is not fetched or shipped.
   The parking meter (SM_Parkingmeter) is not used: its decals carry card-network logos and a
   parking brand.
 - Static/FX/Decals/Road: road crack, tar-seal and road-dirt masks, used as wear masks in OSDS's

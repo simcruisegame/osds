@@ -58,10 +58,18 @@ for dirpath, _, files in os.walk(os.path.join(static, 'Vegetation')):
                 entries.append({'key': name, 'path': f'/Game/Carla/Static/{rel}.{name}', 'kind': kind, 'bands': bands,
                                 'cull_m': cull, 'shadow': shadow, 'collide': collide, 'min_scale': lo, 'max_scale': hi})
                 break
+# Per-axis size factors that bring a model to the real object's size (each names its source).
+# SM_Bollard_Grey is 0.079 m across and 0.78 m tall; a US steel pipe bollard is a 6 in pipe
+# (6.625 in = 0.168 m outside, ASME B36.10 NPS 6) standing 3 ft (0.914 m) above grade, with a
+# smooth round cap: City of Raleigh standard detail GW-10.06 "Permanent bollard" (12/2022).
+SCALE_XYZ = {'SM_Bollard_Grey': [2.13, 2.13, 1.17]}
 for key, path, kind, cull, collide, yaw, tint, native, rough, metal in FURNITURE:
-    entries.append({'key': key, 'path': path, 'kind': kind, 'bands': [], 'cull_m': cull, 'shadow': True, 'shadow_m': 30,
-                    'collide': collide, 'min_scale': 1.0, 'max_scale': 1.0, 'furniture': True, 'yaw_deg': yaw, 'tint': tint,
-                    'native': native, 'rough': rough, 'metal': metal})
+    e = {'key': key, 'path': path, 'kind': kind, 'bands': [], 'cull_m': cull, 'shadow': True, 'shadow_m': 30,
+         'collide': collide, 'min_scale': 1.0, 'max_scale': 1.0, 'furniture': True, 'yaw_deg': yaw, 'tint': tint,
+         'native': native, 'rough': rough, 'metal': metal}
+    if key in SCALE_XYZ:
+        e['scale_xyz'] = SCALE_XYZ[key]
+    entries.append(e)
 out = {'source': 'CARLA simulator content (bitbucket.org/carla-simulator/carla-content, ue5-dev), CC-BY 4.0, CARLA Team; fetched by scripts/fetch-carla.ps1',
        'made_by': 'scripts/carla-catalog.py', 'entries': entries}
 os.makedirs('data/carla', exist_ok=True)

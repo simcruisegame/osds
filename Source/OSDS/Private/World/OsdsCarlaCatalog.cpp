@@ -56,6 +56,11 @@ TArray<FOsdsCarlaEntry> OsdsCarlaCatalog::Parse(const FString& Text)
 		(*O)->TryGetNumberField(TEXT("rough"), E.Rough);
 		(*O)->TryGetNumberField(TEXT("metal"), E.Metal);
 		(*O)->TryGetNumberField(TEXT("shadow_m"), E.ShadowM);
+		const TArray<TSharedPtr<FJsonValue>>* Xyz = nullptr;
+		if ((*O)->TryGetArrayField(TEXT("scale_xyz"), Xyz) && Xyz->Num() == 3)
+		{
+			E.ScaleXYZ = FVector((*Xyz)[0]->AsNumber(), (*Xyz)[1]->AsNumber(), (*Xyz)[2]->AsNumber());
+		}
 		const TArray<TSharedPtr<FJsonValue>>* Native = nullptr;
 		if ((*O)->TryGetArrayField(TEXT("native"), Native) && Native->Num() >= 3)
 		{

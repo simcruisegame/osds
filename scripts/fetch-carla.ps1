@@ -60,10 +60,13 @@ $GameFolders = @(
 # listed by scripts/carla-deps.py, and what CARLA's master material needs besides its folder: the
 # weather parameter collection and the rain ripple map (without them the master does not compile and
 # every model on it is drawn default grey). The rest of Static/Static (about 1 GB) is not fetched.
+# Left out on purpose: T_FireHydrant_h, which the hydrant's own material names but OSDS's prop
+# material never samples (the cook leaves it out and the material still cooks). T_busStop_Glow must
+# stay although OSDS never samples it either: without it CARLA's master material crashes the cooker
+# (array index out of bounds; tested 2026-12-06).
 $GameFiles = @(
     'Static/Static/00_LegacyAssets/Materials/FireHydrant/M_FireHydrant',
     'Static/Static/00_LegacyAssets/Materials/FireHydrant/T_FireHydrant_d',
-    'Static/Static/00_LegacyAssets/Materials/FireHydrant/T_FireHydrant_h',
     'Static/Static/00_LegacyAssets/Materials/FireHydrant/T_FireHydrant_n',
     'Static/Static/00_LegacyAssets/Materials/FireHydrant/T_FireHydrant_orm',
     'Static/Static/00_LegacyAssets/Materials/Trashcans/MI_TrashCan_3',

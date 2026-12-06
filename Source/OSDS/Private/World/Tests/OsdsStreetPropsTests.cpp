@@ -86,7 +86,9 @@ bool FOsdsStreetPropsLookupTest::RunTest(const FString& Parameters)
 		if (!E.bFurniture) continue;
 		const FString Problem = OsdsStreetProps::Problem(i);
 		UStaticMesh* Mesh = OsdsCarlaCatalog::Mesh(i);
-		const FBox Box = Mesh ? Mesh->GetBoundingBox() : FBox(ForceInit);
+		// As placed: the mesh's bounds times the entry's per-axis size factor.
+		const FBox Raw = Mesh ? Mesh->GetBoundingBox() : FBox(ForceInit);
+		const FBox Box = Mesh ? FBox(Raw.Min * E.ScaleXYZ, Raw.Max * E.ScaleXYZ) : Raw;
 		Lines.Add(FString::Printf(TEXT("%s %s %s size %.2fx%.2fx%.2f m z %.2f..%.2f %s"), Problem.IsEmpty() ? TEXT("MODEL") : TEXT("CODE "), *E.Kind, *E.Key,
 			Box.GetSize().X / 100.0, Box.GetSize().Y / 100.0, Box.GetSize().Z / 100.0, Box.Min.Z / 100.0, Box.Max.Z / 100.0, *Problem));
 		if (!Problem.IsEmpty())
@@ -113,6 +115,13 @@ bool FOsdsStreetPropsLookupTest::RunTest(const FString& Parameters)
 		{
 			const UBodySetup* Body = Mesh->GetBodySetup();
 			TestTrue(FString::Printf(TEXT("%s: a car stops at it"), *E.Key), Body && Body->AggGeom.GetElementCount() > 0);
+		}
+		// A bollard is a US 6 in steel pipe (0.168 m outside) standing 3 ft (0.914 m) above grade:
+		// City of Raleigh standard detail GW-10.06.
+		if (E.Kind == TEXT("bollard"))
+		{
+			TestNearlyEqual(FString::Printf(TEXT("%s: 6 in pipe across"), *E.Key), Box.GetSize().X / 100.0, 0.168, 0.01);
+			TestNearlyEqual(FString::Printf(TEXT("%s: 3 ft above grade"), *E.Key), Box.Max.Z / 100.0, 0.914, 0.03);
 		}
 		// Asked for its kind, the lookup hands out one of the kind's drawn models.
 		const int32 Got = OsdsStreetProps::EntryFor(E.Kind, 0u);

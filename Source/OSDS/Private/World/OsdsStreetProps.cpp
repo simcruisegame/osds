@@ -520,7 +520,7 @@ namespace OsdsStreetProps
 				if (E.bCollide) EnsureCollision(Mesh);
 				// A CARLA model's pivot may not be at its foot: stand it on the ground, 2 cm sunk so no
 				// gap shows on a sloped walk. A model of ours has its origin where the code says.
-				if (!GlbModels.Contains(E.Path)) Model.BaseOffsetCm = -Mesh->GetBoundingBox().Min.Z - 2.0;
+				if (!GlbModels.Contains(E.Path)) Model.BaseOffsetCm = -Mesh->GetBoundingBox().Min.Z * E.ScaleXYZ.Z - 2.0;
 				UsableByKind.FindOrAdd(E.Kind).Add(i);
 				++Usable;
 			}

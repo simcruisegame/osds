@@ -436,7 +436,7 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 			for (const int32 i : Pair.Value)
 			{
 				const FOsdsPropInstance& P = InBuild->PropInstances[i];
-				Transforms.Add(FTransform(FRotator(0.0, P.YawDeg, 0.0), P.LocationCm, FVector(P.Scale)));
+				Transforms.Add(FTransform(FRotator(0.0, P.YawDeg, 0.0), P.LocationCm, FVector(P.Scale) * E.ScaleXYZ));
 			}
 			// Street furniture: shadows only near the car (a second, shadow-only copy drawn to
 			// ShadowM; Nanite and the virtual shadow map cull it by distance from the camera).

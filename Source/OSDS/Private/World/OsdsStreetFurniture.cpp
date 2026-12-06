@@ -120,8 +120,13 @@ namespace
 	bool Place(const OsdsTileDetail::FContext& X, const FVector2d& P, double Setback, FSpot& Out)
 	{
 		const FOsdsRoadNetwork& Roads = X.B.Roads;
+		// The ground as drawn (the conditioned terrain), not the raw height data: near roads they differ.
+		auto GroundAt = [&X](const FVector2d& Q)
+		{
+			return X.B.TerrainN > 0 ? X.B.TerrainHeightAt(FVector2d(FMath::Clamp(Q.X, 0.0, X.Side), FMath::Clamp(Q.Y, 0.0, X.Side))) : X.Data.HeightAtUnit(Q / X.Side);
+		};
 		Out.P = P;
-		Out.Z = X.Data.HeightAtUnit(P / X.Side);
+		Out.Z = GroundAt(P);
 		FOsdsRoadHit Hit;
 		if (!Roads.FindNearest(P, 14.0, Hit) || !Roads.Ribbons.IsValidIndex(Hit.Ribbon)) return true;
 		const FOsdsRibbon& R = Roads.Ribbons[Hit.Ribbon];
@@ -144,8 +149,11 @@ namespace
 		Out.Along = FVector2d(-Out.ToRoad.Y, Out.ToRoad.X);
 		const double Edge = FMath::Lerp(A.Height(HalfW * Sgn), B.Height(HalfW * Sgn), Tt);
 		const double Walk = bKerb ? Edge - GutterDropM + CurbFaceM + SidewalkSlope * (Lateral - Behind) : Edge - TownEdgeDropM;
-		// Within the sidewalk's reach the walk's height; further back, the ground.
-		Out.Z = (Lateral - Behind) < 4.0 ? Walk : FMath::Max(Walk, Out.Z);
+		// On the walk as drawn (its own width at this station), the walk's height; behind it, the
+		// ground: a lawn behind a narrow walk can lie half a metre lower, and a cabinet mapped there
+		// stood in the air on the walk's height.
+		const double Reach = bKerb ? (Side.SidewalkM.IsValidIndex(Hit.Station) ? Side.SidewalkM[Hit.Station] : 0.0) + 0.1 : 0.5;
+		Out.Z = (Lateral - Behind) <= Reach ? Walk : GroundAt(Out.P);
 		Out.bByRoad = true;
 		return !OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, Out.P);
 	}

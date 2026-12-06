@@ -1364,7 +1364,12 @@
     122
    ],
    "rough": 0.5,
-   "metal": 0.6
+   "metal": 0.6,
+   "scale_xyz": [
+    2.13,
+    2.13,
+    1.17
+   ]
   },
   {
    "key": "SM_ElectricBox05",
