@@ -7,6 +7,7 @@
 #include "HAL/PlatformMisc.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Guid.h"
 #include "Misc/Paths.h"
 #include "Presentation/OsdsCarAssets.h"
 #include "World/OsdsGeo.h"
@@ -1503,6 +1504,50 @@ bool FOsdsMarkingsAndPolesTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+namespace OsdsStartTest
+{
+	/** How many recorded places (one folder each) stand under the roots; a root that does not exist has none. */
+	int32 CountRecordedPlaces(const TArray<FString>& Roots)
+	{
+		int32 Count = 0;
+		for (const FString& Root : Roots)
+		{
+			TArray<FString> Dirs;
+			IFileManager::Get().FindFiles(Dirs, *FPaths::Combine(Root, TEXT("*")), false, true);
+			Count += Dirs.Num();
+		}
+		return Count;
+	}
+
+	/** What a test over recorded places says when there are none (every fresh worktree): it is skipped, not failed. */
+	FString NoRecordedPlacesMessage(const TArray<FString>& Roots)
+	{
+		return FString::Printf(TEXT("SKIPPED: no recorded places under %s. Record them with scripts/record-start-places.ps1 (it fills Saved/StartPlaces), then run this test again."),
+			*FString::Join(Roots, TEXT(" or ")));
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRecordedPlacesSkipTest, "OSDS.World.RecordedPlacesSkip", OsdsStartTest::Flags)
+bool FOsdsRecordedPlacesSkipTest::RunTest(const FString& Parameters)
+{
+	// Issue 85: TerrainNeverOverRoad failed in every fresh worktree, where Saved/StartPlaces does not exist.
+	const FString Base = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Automation"), TEXT("Places-") + FGuid::NewGuid().ToString(EGuidFormats::Digits)));
+	const FString Missing = FPaths::Combine(Base, TEXT("missing"));
+	const FString Empty = FPaths::Combine(Base, TEXT("empty"));
+	const FString Filled = FPaths::Combine(Base, TEXT("filled"));
+	IFileManager::Get().MakeDirectory(*Empty, true);
+	IFileManager::Get().MakeDirectory(*FPaths::Combine(Filled, TEXT("doraville")), true);
+	IFileManager::Get().MakeDirectory(*FPaths::Combine(Filled, TEXT("welch")), true);
+	TestEqual(TEXT("a folder that does not exist has no places"), OsdsStartTest::CountRecordedPlaces({ Missing }), 0);
+	TestEqual(TEXT("an empty folder has no places"), OsdsStartTest::CountRecordedPlaces({ Empty }), 0);
+	TestEqual(TEXT("each folder under a root is a place"), OsdsStartTest::CountRecordedPlaces({ Missing, Empty, Filled }), 2);
+	const FString Message = OsdsStartTest::NoRecordedPlacesMessage({ Empty });
+	TestTrue(TEXT("the message names the folder"), Message.Contains(Empty));
+	TestTrue(TEXT("the message says how to fill it"), Message.Contains(TEXT("record-start-places.ps1")));
+	IFileManager::Get().DeleteDirectory(*Base, false, true);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTerrainNeverOverRoadTest, "OSDS.World.TerrainNeverOverRoad", OsdsStartTest::Flags)
 bool FOsdsTerrainNeverOverRoadTest::RunTest(const FString& Parameters)
 {
@@ -1513,6 +1558,12 @@ bool FOsdsTerrainNeverOverRoadTest::RunTest(const FString& Parameters)
 	TArray<FString> Roots = { FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("StartPlaces")) };
 	const FString Probe = FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_PROBE_DIR"));
 	if (!Probe.IsEmpty()) Roots.Add(Probe);
+	// No recordings (a fresh worktree): skipped with a message, not failed. With recordings the gate below stands.
+	if (OsdsStartTest::CountRecordedPlaces(Roots) == 0)
+	{
+		AddInfo(OsdsStartTest::NoRecordedPlacesMessage(Roots));
+		return true;
+	}
 	// A gate on the recorded start places (Saved/StartPlaces): any point fails. The places under
 	// OSDS_PROBE_DIR (the review lane's civil-structure places) are a report: each place's five
 	// worst as warnings. The first run found 1,638 points on the start places, nearly all where a
