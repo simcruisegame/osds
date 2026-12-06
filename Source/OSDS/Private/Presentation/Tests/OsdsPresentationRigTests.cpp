@@ -385,6 +385,8 @@ bool FOsdsPresentationRigParkedTest::RunTest(const FString& Parameters)
 		AddInfo(FString::Printf(TEXT("%s: length %.3f m, width %.3f m, track %.3f / %.3f m, tyre radius %.3f m, %lld triangles"), Case.Id,
 			R.ModelLengthM, R.ModelWidthM, R.ModelFrontTrackM, R.ModelRearTrackM, R.ModelTyreRadiusM, R.NumTriangles()));
 		TestTrue(FString::Printf(TEXT("%s length %.3f m within 4%% of %.3f m"), Case.Id, R.ModelLengthM, Case.LengthM), FMath::Abs(R.ModelLengthM / Case.LengthM - 1.0) < 0.04);
+		// The CR-V's lettering is a texture on its "license" material (front and rear): the profile's badge entry takes those parts off.
+		if (FCString::Strcmp(Case.Id, TEXT("crv25")) == 0) TestEqual(TEXT("crv25: the lettering and both emblems are removed (over 5000 triangles in the model)"), R.BadgeTrianglesRemoved >= 5000, true);
 		TestTrue(FString::Printf(TEXT("%s front track within 8%%"), Case.Id), FMath::Abs(R.ModelFrontTrackM / Inputs.FrontTrackM - 1.0) < 0.08);
 		TestTrue(FString::Printf(TEXT("%s front hubs ahead of the rear"), Case.Id), R.HubsCm[0].X > R.HubsCm[2].X && R.HubsCm[1].X > R.HubsCm[3].X);
 		TestTrue(FString::Printf(TEXT("%s left hubs on -Y"), Case.Id), R.HubsCm[0].Y < 0 && R.HubsCm[2].Y < 0 && R.HubsCm[1].Y > 0 && R.HubsCm[3].Y > 0);
