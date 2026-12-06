@@ -211,6 +211,8 @@ struct AOsdsRegionalTerrain::FJob
 	TArray<int32> ApertureIndices;
 	int32 InputTriangles = 0;
 	TArray<FColor> Photo, Middle, Snow;
+	/** The textures' mip chains, built on the worker: on the game thread they cost tens of ms a picture (one long frame as the landscape arrived). */
+	TArray<TArray<FColor>> PhotoMips, MiddleMips, SnowMips;
 	int32 PhotoW = 0, PhotoH = 0, MiddleW = 0, MiddleH = 0, SnowW = 0, SnowH = 0;
 	FString SnowDate;
 	double MaxErrorM = 0.0;
@@ -572,10 +574,12 @@ void AOsdsRegionalTerrain::StartJob(const FIntPoint& Region)
 		if (Doc->TryGetStringField(TEXT("aerial"), Aerial) && Aerial == FString::Printf(TEXT("relief-aerial-v1-%d-%d.jpg"), J.Region.X, J.Region.Y))
 		{
 			UOsdsWorldResources::DecodeImageFile(FPaths::Combine(Config.CacheDir, Aerial), J.Photo, J.PhotoW, J.PhotoH);
+			UOsdsWorldResources::BuildMipChain(J.Photo, J.PhotoW, J.PhotoH, true, J.PhotoMips);
 		}
 		if (Doc->TryGetStringField(TEXT("middle"), MiddleName) && MiddleName == FString::Printf(TEXT("relief-middle-v1-%d-%d.jpg"), J.Region.X, J.Region.Y))
 		{
 			UOsdsWorldResources::DecodeImageFile(FPaths::Combine(Config.CacheDir, MiddleName), J.Middle, J.MiddleW, J.MiddleH);
+			UOsdsWorldResources::BuildMipChain(J.Middle, J.MiddleW, J.MiddleH, true, J.MiddleMips);
 		}
 		// Snow on the ground now (RegionalSnow.gd): the helper's `snow` reads a day's MODIS snow
 		// cover over the same 90 km square as a 256 px mask. NASA GIBS publishes a day two to
@@ -599,6 +603,7 @@ void AOsdsRegionalTerrain::StartJob(const FIntPoint& Region)
 				if (FFileHelper::SaveArrayToFile(Png, *File))
 				{
 					UOsdsWorldResources::DecodeImageFile(File, J.Snow, J.SnowW, J.SnowH);
+					UOsdsWorldResources::BuildMipChain(J.Snow, J.SnowW, J.SnowH, false, J.SnowMips);
 				}
 			}
 			break;
@@ -619,6 +624,7 @@ void AOsdsRegionalTerrain::Install(FJob& Done)
 		}
 	}
 #endif
+	const double InstallBegin = FPlatformTime::Seconds();
 	TArray<FVector2D> UV;
 	UV.SetNumUninitialized(Done.Positions.Num());
 	for (int32 i = 0; i < Done.Positions.Num(); ++i)
@@ -627,6 +633,7 @@ void AOsdsRegionalTerrain::Install(FJob& Done)
 	}
 	Mesh->ClearAllMeshSections();
 	Mesh->CreateMeshSection(0, Done.Positions, Done.Indices, Done.Normals, UV, TArray<FColor>(), TArray<FProcMeshTangent>(), false);
+	const double MeshMs = (FPlatformTime::Seconds() - InstallBegin) * 1000.0;
 	Textures.Reset();
 	if (BaseMaterial)
 	{
@@ -657,16 +664,16 @@ void AOsdsRegionalTerrain::Install(FJob& Done)
 		Material->SetScalarParameterValue(TEXT("GrassField"), bGrassField && Noise ? 1.f : 0.f);
 		Material->SetScalarParameterValue(TEXT("GrassDry"), FMath::Clamp(GrassDry, 0.f, 1.f));
 		Material->SetScalarParameterValue(TEXT("Dormant"), Dormant);
-		if (Done.Photo.Num() > 0)
+		if (Done.PhotoMips.Num() > 0)
 		{
-			UTexture2D* Photo = UOsdsWorldResources::CreateTexture(this, TEXT("T_OsdsLandscapePhoto"), Done.Photo, Done.PhotoW, Done.PhotoH, true, false);
+			UTexture2D* Photo = UOsdsWorldResources::CreateTextureFromMips(this, TEXT("T_OsdsLandscapePhoto"), MoveTemp(Done.PhotoMips), Done.PhotoW, Done.PhotoH, true, false);
 			Textures.Add(Photo);
 			Material->SetTextureParameterValue(TEXT("Photo"), Photo);
 			Material->SetScalarParameterValue(TEXT("HasPhoto"), 1.f);
 		}
-		if (Done.Middle.Num() > 0)
+		if (Done.MiddleMips.Num() > 0)
 		{
-			UTexture2D* MiddlePhoto = UOsdsWorldResources::CreateTexture(this, TEXT("T_OsdsLandscapeMiddle"), Done.Middle, Done.MiddleW, Done.MiddleH, true, false);
+			UTexture2D* MiddlePhoto = UOsdsWorldResources::CreateTextureFromMips(this, TEXT("T_OsdsLandscapeMiddle"), MoveTemp(Done.MiddleMips), Done.MiddleW, Done.MiddleH, true, false);
 			Textures.Add(MiddlePhoto);
 			Material->SetTextureParameterValue(TEXT("Middle"), MiddlePhoto);
 			Material->SetScalarParameterValue(TEXT("HasMiddle"), 1.f);
@@ -674,9 +681,9 @@ void AOsdsRegionalTerrain::Install(FJob& Done)
 		SnowMask = Done.Snow;
 		SnowMaskSize = Done.Snow.Num() > 0 ? Done.SnowW : 0;
 		NextSnowGround = 0.0;
-		if (Done.Snow.Num() > 0)
+		if (Done.SnowMips.Num() > 0)
 		{
-			UTexture2D* SnowTexture = UOsdsWorldResources::CreateTexture(this, TEXT("T_OsdsLandscapeSnow"), Done.Snow, Done.SnowW, Done.SnowH, false, false);
+			UTexture2D* SnowTexture = UOsdsWorldResources::CreateTextureFromMips(this, TEXT("T_OsdsLandscapeSnow"), MoveTemp(Done.SnowMips), Done.SnowW, Done.SnowH, false, false);
 			Textures.Add(SnowTexture);
 			Material->SetTextureParameterValue(TEXT("Snow"), SnowTexture);
 			Material->SetScalarParameterValue(TEXT("HasSnow"), 1.f);
@@ -705,9 +712,10 @@ void AOsdsRegionalTerrain::Install(FJob& Done)
 	Triangles = Done.InputTriangles;
 	Shown = Done.Region;
 	Failed = FIntPoint(-1, -1);
-	UE_LOG(LogOsdsLandscape, Display, TEXT("Landscape %d_%d: %d triangles to %.0f km, %.0f m tolerance, photo %s, middle %s, snow of %s %s, %d requests"),
+	UE_LOG(LogOsdsLandscape, Display, TEXT("Landscape %d_%d: %d triangles to %.0f km, %.0f m tolerance, photo %s, middle %s, snow of %s %s, %d requests, install %.1f ms on the game thread (mesh %.1f ms, photo %dx%d, middle %dx%d)"),
 		Shown.X, Shown.Y, Triangles, RadiusM / 1000.0, Done.MaxErrorM, Done.Photo.Num() ? TEXT("yes") : TEXT("no"), Done.Middle.Num() ? TEXT("yes") : TEXT("no"),
-		*Done.SnowDate, Done.Snow.Num() ? TEXT("seen") : TEXT("none"), Done.Requests);
+		*Done.SnowDate, Done.Snow.Num() ? TEXT("seen") : TEXT("none"), Done.Requests,
+		(FPlatformTime::Seconds() - InstallBegin) * 1000.0, MeshMs, Done.PhotoW, Done.PhotoH, Done.MiddleW, Done.MiddleH);
 #if !UE_BUILD_SHIPPING
 	UE_LOG(LogOsdsLandscape, Display, TEXT("LANDSCAPE_RENDER region=%d_%d ray_tracing_visible=%d main_pass=%d"),
 		Shown.X, Shown.Y, Mesh->bVisibleInRayTracing, Mesh->bRenderInMainPass);
