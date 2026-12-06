@@ -1459,7 +1459,11 @@ void FOsdsDriveHud::DrawTyres(AOsdsHUD& Hud, float Top)
 	const float CellW = P(150.f), CellH = P(74.f), Pad = P(16.f);
 	const float W = 2.f * CellW + 2.f * Pad, H = P(34.f) + 2.f * CellH + Pad;
 	const float X = Canvas->ClipX - P(32.f) - W;
-	const float Y = (Top > 0.f ? Top : P(28.f)) + P(12.f);
+	// From the driver's seat the rear-view mirror hangs just under the lap and race cards (the Miata's
+	// at 71-81 % of the width, 19-28 % of the height at 1080p): a card there hides the cars behind.
+	// The tyres go to the bottom right instead, over the passenger side of the dash, level with the
+	// speed card. The other views have the map there and keep the tyres under the race card.
+	const float Y = IsCockpitView(Hud) ? Canvas->ClipY - P(48.f) - H : (Top > 0.f ? Top : P(28.f)) + P(12.f);
 	RoundRect(X, Y, W, H, P(14.f), Glass(0.9f));
 	TextAt(TEXT("TYRES"), EWeight::Bold, 18.f, X + Pad, Y + P(8.f), Mist(), 0, false, false);
 	for (int32 i = 0; i < 4; ++i)

@@ -49,6 +49,33 @@ struct OSDS_API FOsdsRaceStanding
  * The world loads only round the player (OsdsWorldStreamer): a race car beyond the loaded ground runs on
  * along its own speed plan, unseen, and comes back on the road, rolling, where the ground is ready.
  */
+/**
+ * When a car first reached each 25 m of its race (metres from the grid, laps included): what a timing
+ * gap is read from. The gap to the car ahead is the time since it passed where the player is now, as a
+ * pit board shows it, not the distance over the player's speed (which reads half a minute behind a car
+ * 300 m up the road while the player crawls).
+ */
+struct OSDS_API FOsdsRaceTrace
+{
+	static constexpr double StepM = 25.0;
+
+	void Reset(double InBaseM) { BaseM = InBaseM; StartM = 0.0; First = INDEX_NONE; Times.Reset(); }
+	/** The car is at ProgressM at ClockS: fills every step it has passed since the last call. */
+	void Note(double ProgressM, double ClockS);
+	/** The clock when the car first reached ProgressM (between two steps: in proportion), or -1 when it never has or started beyond it. */
+	double TimeAt(double ProgressM) const;
+
+	/** Where it started (m), or 0 before the first note. */
+	double GetStartM() const { return StartM; }
+	/** The clock when it left the 25 m it started in (about when it pulled away), or -1 while it has not. */
+	double LeftStartAt() const { return Times.IsValidIndex(First + 1) ? double(Times[First + 1]) : -1.0; }
+
+private:
+	double BaseM = 0.0, StartM = 0.0;
+	int32 First = INDEX_NONE;
+	TArray<float> Times;
+};
+
 UCLASS()
 class OSDS_API UOsdsRaceSubsystem : public UTickableWorldSubsystem
 {
@@ -120,6 +147,7 @@ private:
 		double StuckS = 0.0, OffS = 0.0;
 		double LaneM = 0.0;
 		double LapStartS = 0.0, BestLapS = 0.0, FinishS = 0.0;
+		FOsdsRaceTrace Trace;
 		/** Where an unseen car's body waits. */
 		FTransform ParkTransform;
 	};
