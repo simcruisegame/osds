@@ -134,6 +134,12 @@ def main():
             "gain": [round(float(np.clip(x, *LIMITS["gain"])), 3) for x in gain],
             "poses": sorted(r[0] for r in rows if r[1] == cls),
         }
+    # Keep the hand-set "default" look (classes with no fit) from the file being replaced.
+    old = Path(args.out)
+    if old.exists():
+        prev = json.loads(old.read_text(encoding="utf-8")).get("classes", {})
+        if "default" in prev:
+            looks = {"default": prev["default"], **looks}
     out = {
         "version": 1,
         "note": "Per-climate colour look (lab/look/fit_look.py). Fitted " + datetime.date.today().isoformat()

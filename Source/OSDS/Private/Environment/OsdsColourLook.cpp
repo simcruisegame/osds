@@ -68,9 +68,12 @@ bool OsdsColourLooks::Parse(const FString& Json, TMap<FString, FOsdsColourLook>&
 
 FOsdsColourLook OsdsColourLooks::Pick(const TMap<FString, FOsdsColourLook>& ByClass, const FString& KoppenCode)
 {
+	// "default": the look of a place whose class and group have no fit of their own (and of an
+	// unknown place), so the camera is never left at the engine's flat neutral.
+	const FOsdsColourLook* Default = ByClass.Find(TEXT("default"));
 	if (KoppenCode.IsEmpty())
 	{
-		return FOsdsColourLook();
+		return Default ? *Default : FOsdsColourLook();
 	}
 	if (const FOsdsColourLook* Found = ByClass.Find(KoppenCode))
 	{
@@ -93,7 +96,7 @@ FOsdsColourLook OsdsColourLooks::Pick(const TMap<FString, FOsdsColourLook>& ByCl
 	}
 	if (Count == 0)
 	{
-		return FOsdsColourLook();
+		return Default ? *Default : FOsdsColourLook();
 	}
 	Mean.Name = FString::Printf(TEXT("%c (group of %d)"), KoppenCode[0], Count);
 	Mean.Saturation = SatSum / Count;

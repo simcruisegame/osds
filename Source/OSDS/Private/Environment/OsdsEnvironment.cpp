@@ -279,8 +279,10 @@ void AOsdsEnvironment::ApplyAtmosphere()
 	Atmosphere->SetMieScatteringScale(static_cast<float>(Aerosol * Albedo));
 	Atmosphere->SetMieAbsorptionScale(static_cast<float>(Aerosol * (1.0f - Albedo)));
 	Atmosphere->SetMieExponentialDistribution(FMath::Max(AerosolScaleHeightKm, 0.1f));
-	// Continental and marine aerosols scatter strongly forward (asymmetry g about 0.7-0.8).
-	Atmosphere->SetMieAnisotropy(0.76f);
+	// Continental and marine aerosols scatter strongly forward (asymmetry g about 0.7-0.8). The low
+	// end since 2026-12-06: at 0.76 a white glow filled a third of the sky round a low sun at Laguna
+	// Seca; at 0.6 it shrank to a halo (lab/look/loop1-light.md).
+	Atmosphere->SetMieAnisotropy(0.7f);
 
 	ApplyFog();
 }

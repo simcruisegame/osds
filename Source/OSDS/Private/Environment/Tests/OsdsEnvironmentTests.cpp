@@ -77,7 +77,7 @@ bool FOsdsCameraWhiteBalanceTest::RunTest(const FString&)
 	// under a closed overcast, warmer light (a lower setting) the lower the clear-sky sun.
 	TestEqual(TEXT("night is left alone"), FOsdsDaylightModel::CameraWhiteBalanceK(-10.0, 0.0), 6500.0);
 	TestEqual(TEXT("overcast is left alone"), FOsdsDaylightModel::CameraWhiteBalanceK(30.0, 1.0), 6500.0);
-	TestEqual(TEXT("high sun"), FOsdsDaylightModel::CameraWhiteBalanceK(70.0, 0.0), 6000.0);
+	TestEqual(TEXT("high sun"), FOsdsDaylightModel::CameraWhiteBalanceK(70.0, 0.0), 6500.0);
 	TestEqual(TEXT("low sun"), FOsdsDaylightModel::CameraWhiteBalanceK(10.0, 0.0), 5000.0);
 	double Last = 0.0;
 	for (double Elevation = 5.0; Elevation <= 80.0; Elevation += 5.0)
@@ -351,7 +351,9 @@ bool FOsdsSkyActorTest::RunTest(const FString&)
 		TestTrue(FString::Printf(TEXT("noon reference EV100 %.2f"), Env->GetReferenceEV100()), Env->GetReferenceEV100() > 15.0f && Env->GetReferenceEV100() < 16.0f);
 		// The daylight camera: warm light white-balanced, shadows lifted, daylight compensation on.
 		const FPostProcessSettings& Day = Env->Camera->Settings;
-		TestTrue(FString::Printf(TEXT("daylight white balance %.0f K"), Day.WhiteTemp), Day.WhiteTemp >= 5000.0f && Day.WhiteTemp < 6500.0f);
+		// A high noon sun keeps its warmth (6500 K since 2026-12-06: the asphalt red minus blue came out +3 to +4,
+		// inside the photographs' -5..+10, where 5800-6000 K drew it blue-grey).
+		TestTrue(FString::Printf(TEXT("daylight white balance %.0f K"), Day.WhiteTemp), Day.WhiteTemp >= 5000.0f && Day.WhiteTemp <= 6500.0f);
 		// The osds.Look.ShadowContrast setting in clear daylight (0.7 since 2026-12-06).
 		const IConsoleVariable* ShadowCVar = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Look.ShadowContrast"));
 		TestTrue(TEXT("shadow contrast setting exists"), ShadowCVar != nullptr);

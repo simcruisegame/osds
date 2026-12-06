@@ -3,6 +3,16 @@
  "note": "Per-climate colour look (lab/look/fit_look.py). Fitted 2026-12-06 from the realism poses' licensed photographs (links and licences in lab/realism/poses.json).",
  "shrink": 0.5,
  "classes": {
+  "default": {
+   "saturation": 1.1,
+   "contrast": 1.045,
+   "gain": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "note": "No photographs of its own: the one fitted class (Dfa) moved halfway again toward neutral (estimate). Fixes the flat, washed-out frame where a climate has no fit yet (lab/look/loop1-light.md)."
+  },
   "Dfa": {
    "saturation": 1.193,
    "contrast": 1.09,

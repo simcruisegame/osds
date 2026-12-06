@@ -39,6 +39,13 @@ bool FOsdsColourLookPickTest::RunTest(const FString&)
 	// Strength 0 is neutral, 0.5 half way.
 	TestTrue(TEXT("strength 0 neutral"), Csb.Scaled(0.0f).IsNeutral() && Csb.Scaled(0.0f).Saturation == 1.0f);
 	TestTrue(TEXT("strength half"), FMath::IsNearlyEqual(Csb.Scaled(0.5f).Saturation, 1.1f, 1e-4f));
+	// A "default" entry covers a group with no fit, and an unknown place.
+	TMap<FString, FOsdsColourLook> WithDefault;
+	TestTrue(TEXT("parses with default"), OsdsColourLooks::Parse(TEXT(R"({"classes": {"default": {"saturation": 1.1, "contrast": 1.05}, "Dfa": {"saturation": 1.2}}})"), WithDefault, Error));
+	TestTrue(TEXT("no group: default"), FMath::IsNearlyEqual(OsdsColourLooks::Pick(WithDefault, TEXT("Af")).Saturation, 1.1f, 1e-4f));
+	TestTrue(TEXT("unknown place: default"), FMath::IsNearlyEqual(OsdsColourLooks::Pick(WithDefault, FString()).Contrast, 1.05f, 1e-4f));
+	TestTrue(TEXT("own fit wins"), FMath::IsNearlyEqual(OsdsColourLooks::Pick(WithDefault, TEXT("Dfa")).Saturation, 1.2f, 1e-4f));
+	TestTrue(TEXT("default is not in the D group mean"), FMath::IsNearlyEqual(OsdsColourLooks::Pick(WithDefault, TEXT("Dfb")).Saturation, 1.2f, 1e-4f));
 	// Broken files are refused.
 	TestFalse(TEXT("not JSON"), OsdsColourLooks::Parse(TEXT("{"), Looks, Error));
 	TestFalse(TEXT("no classes"), OsdsColourLooks::Parse(TEXT("{}"), Looks, Error));
