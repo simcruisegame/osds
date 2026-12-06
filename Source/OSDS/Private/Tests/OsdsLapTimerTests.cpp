@@ -132,6 +132,19 @@ bool FOsdsLapTimerRulesTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("rule 5: reason"), C.Timer.LastInvalidReason(), FString(TEXT("reset")));
 	}
 	{
+		// On a race's grid the running lap is abandoned: no time, no reason, and the next crossing starts a lap that counts.
+		FCircle C;
+		double T = C.Drive(0.0, -30.0, 200.0, V, Step);
+		TestTrue(TEXT("grid: a lap was running"), C.Timer.IsTiming());
+		C.Timer.AbandonLap();
+		TestFalse(TEXT("grid: the lap is over"), C.Timer.IsTiming());
+		TestTrue(TEXT("grid: no reason shown"), C.Timer.RunningInvalidReason().IsEmpty());
+		TestEqual(TEXT("grid: no lap counted"), C.Timer.CompletedLaps(), 0);
+		C.Drive(T + 10.0, -60.0, C.Gate.LapLengthM + 30.0, V, Step);
+		TestEqual(TEXT("grid: the lap from the grid counted"), C.Timer.CompletedLaps(), 1);
+		TestTrue(TEXT("grid: and it is valid"), C.Timer.IsLastValid());
+	}
+	{
 		// Rule 6: 3 s off the surface.
 		FCircle C;
 		C.Drive(0.0, -30.0, C.Gate.LapLengthM + 30.0, V, Step, nullptr, [&](FOsdsLapSample& S) { S.bOnTrack = !(S.TimeS > 10.0 && S.TimeS < 13.0); });

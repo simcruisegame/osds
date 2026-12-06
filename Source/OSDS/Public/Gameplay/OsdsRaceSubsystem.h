@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Async/Future.h"
 #include "Gameplay/OsdsRaceDriver.h"
 #include "Gameplay/OsdsRacingLine.h"
 #include "Subsystems/WorldSubsystem.h"
@@ -153,6 +154,9 @@ private:
 	double OriginLon = 0.0, OriginLat = 0.0, Kx = 1.0, Ky = 1.0;
 	double WidthM = 12.0;
 	FOsdsRacingLine Line;
+	/** The line is built on a worker (about 150 ms for a 6 km track: one long frame when it was built in StartRace); the race waits for it. */
+	TFuture<TSharedPtr<FOsdsRacingLine>> LineJob;
+	bool bLineReady = false;
 	/** The slope along the line at each point (rad, + uphill), learnt as the cars drive it (NaN not yet). */
 	TArray<double> Grades;
 	FOsdsLineCar LineCar;
@@ -162,6 +166,9 @@ private:
 	double GapAheadS = -1.0, GapBehindS = -1.0;
 	double Clock = 0.0, WaitS = 0.0, CountdownS = 0.0, LightsOutAtS = 5.0, RaceClock = 0.0, PenaltyS = 0.0, FinishedAtS = 0.0;
 	FVector PlayerGridCm = FVector::ZeroVector;
+	/** The grid is made over several frames (one car a frame): how many slots are done, and the player's ground height there. */
+	int32 GridMade = -1;
+	double GridPlayerZ = 0.0;
 	FDelegateHandle RebaseHandle;
 	TWeakObjectPtr<AOsdsWorldStreamer> BoundStreamer;
 };

@@ -21,6 +21,7 @@
 #include "Gameplay/OsdsPlayerCameraManager.h"
 #include "Gameplay/OsdsPlayerController.h"
 #include "Gameplay/OsdsPreferences.h"
+#include "Gameplay/OsdsRaceSubsystem.h"
 #include "Gameplay/OsdsRouteSubsystem.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Presentation/OsdsCarMaterialLibrary.h"
@@ -1210,6 +1211,12 @@ void FOsdsDriveHud::UpdateLapTimer(AOsdsHUD& Hud)
 	LapPrevCm = CarCm;
 	LapPrevTimeS = Sample.TimeS;
 
+	// On a race's grid the lap that was running is over: no "this lap will not count" through the countdown.
+	if (const UOsdsRaceSubsystem* GridRace = UOsdsRaceSubsystem::Get(World))
+	{
+		const EOsdsRacePhase GridPhase = GridRace->GetPhase();
+		if (LapTimer.IsTiming() && (GridPhase == EOsdsRacePhase::Waiting || GridPhase == EOsdsRacePhase::Countdown)) LapTimer.AbandonLap();
+	}
 	const EOsdsLapEvent Event = LapTimer.Update(Sample);
 	if (Event == EOsdsLapEvent::Completed)
 	{
