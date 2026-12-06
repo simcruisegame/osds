@@ -501,6 +501,7 @@ void AOsdsPreflight::BeginPlay()
 	// way to), hold N s on the parking brake, then pull out: the gap-acceptance case for the traffic.
 	FParse::Value(Cmd, TEXT("OsdsPreflightStopAtJunction="), StopAtJunctionS);
 	StopAtJunctionS = FMath::Clamp(StopAtJunctionS, 0.f, 120.f);
+	FParse::Value(Cmd, TEXT("OsdsPreflightStopAtM="), StopAtPathM);
 	Stats.JunctionHoldAskedS = StopAtJunctionS;
 	FParse::Value(Cmd, TEXT("OsdsPreflightRoad="), RoadName);
 	FParse::Value(Cmd, TEXT("OsdsCar="), CarId);
@@ -1232,6 +1233,11 @@ void AOsdsPreflight::DriveTick(AOsdsPlayerController* Player, float DeltaSeconds
 				TargetMps = FMath::Min(TargetMps, FMath::Max(0.0, (Hit.Distance / 100.0 - 6.0) / 1.8));
 			}
 		}
+	}
+	// The start box's test: a gentle stop this far into the drive, held to the end.
+	if (StopAtPathM > 0.0)
+	{
+		TargetMps = FMath::Min(TargetMps, FMath::Sqrt(2.0 * 2.0 * FMath::Max(0.0, StopAtPathM - PathM)));
 	}
 	// The gap-acceptance case: stop at the first stop line, hold, then pull out as a driver would.
 	if (StopAtJunctionS > 0.f && !bJunctionDone)

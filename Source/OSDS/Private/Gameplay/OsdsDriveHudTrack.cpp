@@ -193,6 +193,18 @@ void FOsdsDriveHud::UpdateTrackLine(AOsdsHUD& Hud)
 	}
 }
 
+UMaterialInterface* FOsdsDriveHud::LinePaintBase(UObject* Outer, UOsdsWorldResources* Resources)
+{
+	UMaterialInterface* Base = nullptr;
+#if WITH_EDITOR
+	Base = AOsdsSignals::BuildMaterial(Outer, TEXT("M_OsdsLinePaint"), RF_Transient);
+#else
+	Base = LoadObject<UMaterialInterface>(nullptr, *AOsdsSignals::MaterialPath(), nullptr, LOAD_NoWarn | LOAD_Quiet);
+#endif
+	if (!Base && Resources) Base = Resources->GetLayerMaterial(EOsdsTileLayer::Paint);
+	return Base;
+}
+
 void FOsdsDriveHud::DrawTrackLine(AOsdsHUD& Hud, bool bVisible)
 {
 	// A strip of road paint laid on the road ahead, 0.4 m wide, in the world: lit by the sun as the lane lines
@@ -229,13 +241,7 @@ void FOsdsDriveHud::DrawTrackLine(AOsdsHUD& Hud, bool bVisible)
 		// material drew nothing on this strip (2026-12-05, Laguna Seca: built and placed, not one pixel, also
 		// as an instance set up as the tiles set theirs), and the engine's vertex-colour materials came out
 		// black (unlit, far under the daylight exposure).
-		UMaterialInterface* Base = nullptr;
-#if WITH_EDITOR
-		Base = AOsdsSignals::BuildMaterial(Mesh, TEXT("M_OsdsLinePaint"), RF_Transient);
-#else
-		Base = LoadObject<UMaterialInterface>(nullptr, *AOsdsSignals::MaterialPath(), nullptr, LOAD_NoWarn | LOAD_Quiet);
-#endif
-		if (!Base) Base = Resources->GetLayerMaterial(EOsdsTileLayer::Paint);
+		UMaterialInterface* Base = LinePaintBase(Mesh, Resources);
 		const FLinearColor Bands[3] = { LineGo(), LineEase(), LineBrake() };
 		for (int32 b = 0; b < 3; ++b)
 		{

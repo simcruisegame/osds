@@ -650,6 +650,7 @@ void SOsdsListMenu::Construct(const FArguments& InArgs)
 	OnChoose = InArgs._OnChoose;
 	OnBack = InArgs._OnBack;
 	bPad = InArgs._bPad;
+	Selected = FMath::Clamp(InArgs._Row, 0, FMath::Max(Items.Num() - 1, 0));
 	TSharedRef<SVerticalBox> Column = SNew(SVerticalBox);
 	for (int32 i = 0; i < Items.Num(); ++i)
 	{
