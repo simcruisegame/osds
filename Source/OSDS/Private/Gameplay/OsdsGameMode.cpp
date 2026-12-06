@@ -979,13 +979,16 @@ void AOsdsGameMode::Tick(float DeltaSeconds)
 	{
 		return;
 	}
-	// The world streams around the first player's car.
+	// The world streams around the first player's car, or around the camera it views through when that
+	// is not the car (the realism and bake poses: a camera far from the hidden car).
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
 		if (const APlayerController* Player = It->Get())
 		{
 			if (const APawn* Pawn = Player->GetPawn())
 			{
+				const AActor* View = Player->GetViewTarget();
+				if (View && View != Pawn && Pawn->IsHidden()) { Stream->SetFocus(View->GetActorLocation(), FVector::ZeroVector); break; }
 				Stream->SetFocus(Pawn->GetActorLocation(), Pawn->GetVelocity());
 				break;
 			}

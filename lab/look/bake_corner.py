@@ -57,6 +57,17 @@ def resize(a, w, h, nearest=False):
     return out[0] if a.ndim == 2 else np.stack(out, -1)
 
 
+def box_blur(a, r):
+    """Mean over a (2r+1)^2 box, edges clamped (summed-area table)."""
+    if r <= 0:
+        return a
+    p = np.pad(a, ((r + 1, r), (r + 1, r), (0, 0)), mode="edge").astype(np.float64)
+    c = p.cumsum(0).cumsum(1)
+    k = 2 * r + 1
+    out = c[k:, k:] - c[:-k, k:] - c[k:, :-k] + c[:-k, :-k]
+    return (out / (k * k)).astype(np.float32)
+
+
 def srgb_to_lin(c):
     return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
 
@@ -88,14 +99,17 @@ def rotation(yaw, pitch, roll):
 
 
 def world_positions(depth_m, loc_cm, yaw, pitch, roll, hfov):
-    """World cm of every pixel from Unreal's scene depth (distance along the view axis, metres)."""
+    """World cm of every pixel from the dumped scene depth (metres along the pixel's ray)."""
     h, w = depth_m.shape
     fwd, right, up = rotation(yaw, pitch, roll)
     tx = math.tan(math.radians(hfov) * 0.5)
     xs = ((np.arange(w) + 0.5) / w * 2 - 1) * tx
     ys = (1 - (np.arange(h) + 0.5) / h * 2) * tx * h / w
     X, Y = np.meshgrid(xs, ys)
-    d = depth_m * 100.0
+    # The dumped SceneDepthWorldUnits behaves as the distance along the pixel's ray, not along the view
+    # axis: read as view depth, a flat road bent down 0.5 m at the frame's sides (bake030); as ray
+    # distance it is flat to 5 cm.
+    d = depth_m * 100.0 / np.sqrt(1.0 + X * X + Y * Y)
     return loc_cm[None, None, :] + d[..., None] * (fwd[None, None, :] + X[..., None] * right[None, None, :] + Y[..., None] * up[None, None, :])
 
 
@@ -146,6 +160,9 @@ def main():
     ap.add_argument("--max-depth", type=float, default=45.0, help="metres: farther pixels are too coarse to bake")
     ap.add_argument("--only", type=int, default=0, help="first N views (test)")
     ap.add_argument("--no-repaint", action="store_true", help="project the frame's own albedo (checks the geometry)")
+    ap.add_argument("--reuse", default="", help="a folder of earlier NAME.repaint.png to use instead of repainting")
+    ap.add_argument("--detail-only", action="store_true", help="carry over the repaint's detail, not its tone (no panels)")
+    ap.add_argument("--detail-radius", type=float, default=12.0, help="pixels of the blur that splits detail from tone")
     a = ap.parse_args()
 
     import torch
@@ -153,11 +170,13 @@ def main():
     rules = {r["id"]: r for r in json.load(open(os.path.join(ROOT, "data", "look", "composite-rules.json"), encoding="utf-8"))["rules"]}
     never = "people, cars, text, letters, numbers, logo, watermark, signature, shadows, lens flare"
     os.makedirs(a.out, exist_ok=True)
-    views = sorted(glob.glob(os.path.join(a.capture, "realism-bake*.png")))
+    # The realism sidecars (.txt) name the views; the frame is the .png beside it, or the frame dump's own
+    # HighresScreenshot png (the shot and the dump fall on the same frame, and the dump's wins).
+    views = sorted(p[:-4] + ".png" for p in glob.glob(os.path.join(a.capture, "realism-bake*.txt")))
     if a.only:
         views = views[:a.only]
     t0 = time.time()
-    pipe = None if a.no_repaint else load_pipe(r"D:\aiwork\look-lane\models\sd15", r"D:\aiwork\look-lane\models\controlnet-depth-sd15")[0]
+    pipe = None if (a.no_repaint or a.reuse) else load_pipe(r"D:\aiwork\look-lane\models\sd15", r"D:\aiwork\look-lane\models\controlnet-depth-sd15")[0]
     acc = None
     log = []
     for vi, vpath in enumerate(views):
@@ -169,7 +188,7 @@ def main():
             print(f"{name}: dumps {n0}/{n0 + 1} missing, skipped", flush=True)
             continue
         loc, yaw, pitch, roll, fov, frame = read_camera(vpath[:-4] + ".txt")
-        img = Image.open(vpath).convert("RGB")
+        img = Image.open(vpath if os.path.exists(vpath) else frame_dump + ".png").convert("RGB")
         W, H = img.size
         depth = resize(exr(frame_dump + "_SceneDepthWorldUnits.exr")[..., 0], W, H, nearest=True)
         base = resize(exr(frame_dump + "_BaseColor.exr")[..., :3], W, H)
@@ -177,6 +196,9 @@ def main():
         sp = id_dump + "_CustomStencil.exr"
         stencil = resize(exr(sp)[..., 0], W, H, nearest=True) if os.path.exists(sp) else np.zeros((H, W), np.float32)
         lab = labels(idbase, stencil, depth, idmap)
+        # Anything the id view did not repaint (cars, trees, the sky's objects) kept its own base colour:
+        # it is not a labelled surface, so no rule may touch it (cars are never repainted).
+        lab[np.abs(idbase - base).max(-1) < 0.01] = "other"
 
         # 2. repaint per rule, at the model's size
         s = a.size / max(W, H)
@@ -190,7 +212,11 @@ def main():
         lab_small = lab[(np.arange(h8) * H // h8)[:, None], (np.arange(w8) * W // w8)[None, :]]
         tv = time.time()
         done = []
-        if pipe is not None:
+        reused = os.path.join(a.reuse, f"{name}.repaint.png") if a.reuse else ""
+        if reused and os.path.exists(reused):
+            out = np.asarray(Image.open(reused).convert("RGB").resize((w8, h8)), np.float32) / 255.0
+            done.append("reused")
+        elif pipe is not None:
             by_rule = {}
             for L in set(lab_small.ravel().tolist()):
                 r = rule_for(L, a.month, rules)
@@ -202,7 +228,7 @@ def main():
                     continue
                 g = torch.Generator("cuda").manual_seed(7 + vi)
                 res = pipe(prompt=rules[rid]["prompt"] + ", photograph, natural colours, sharp detail",
-                           negative_prompt=never + ", painting, cartoon, oversaturated, blurry",
+                           negative_prompt=never + ", painting, cartoon, oversaturated, blurry" + (", " + rules[rid]["negative"] if rules[rid].get("negative") else ""),
                            image=small, control_image=control, strength=float(rules[rid]["strength"]),
                            num_inference_steps=a.steps, guidance_scale=6.0, controlnet_conditioning_scale=0.8,
                            generator=g).images[0]
@@ -217,6 +243,15 @@ def main():
         rep_full = np.asarray(Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8)).resize((W, H), Image.LANCZOS), np.float32) / 255.0
         frm = np.asarray(img, np.float32) / 255.0
         ratio = np.clip((srgb_to_lin(rep_full) + 0.01) / (srgb_to_lin(frm) + 0.01), 0.5, 2.0)
+        # Only the repaint's detail carries over, not its tone: each view's repaint shifts the overall
+        # tone a little differently, and averaged over 63 views those shifts showed as panels along the
+        # track (bake-sd1). The ratio divided by its own blur (about 1 m on the near ground) keeps
+        # aggregate, cracks in kerb paint, grass tufts and dust, and leaves the tone to the game.
+        if a.detail_only:
+            blur = ratio.astype(np.float32)
+            for _ in range(3):  # three box blurs make a near-Gaussian
+                blur = box_blur(blur, int(a.detail_radius))
+            ratio = np.clip(ratio / np.maximum(blur, 1e-3), 0.6, 1.6)
         alb = np.clip(base * ratio, 0, 1)
 
         # 4. splat ground pixels into the grid (zoom-16 tile coordinates)
@@ -265,7 +300,7 @@ def main():
     Image.fromarray((rgba * 255).astype(np.uint8), "RGBA").save(os.path.join(a.out, "bake.png"))
     meta = {"version": 1, "tile_rect": [x0, y0, x0 + gw * tt, y0 + gh * tt], "size": [gw, gh],
             "texel_m": tt * frame[2], "frame_origin_tile": [frame[0], frame[1]], "views": len(log),
-            "model": "SD 1.5 + ControlNet depth (CreativeML OpenRAIL-M)" if pipe is not None else "none (frame albedo)",
+            "model": "SD 1.5 + ControlNet depth (CreativeML OpenRAIL-M)" if (pipe is not None or a.reuse) else "none (frame albedo)",
             "seconds": round(time.time() - t0, 1),
             "vram_peak_gb": round(torch.cuda.max_memory_allocated() / 1e9, 2) if pipe is not None else 0.0,
             "log": log}

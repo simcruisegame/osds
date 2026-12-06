@@ -39,3 +39,25 @@ Images are in `C:\aiwork\look-lane\baked-ai-detail\repaint1\` (`laguna-t2.side.p
 5. Measure the disk MB of the baked textures and their VRAM in game, then drive the corner with video.
 
 Estimate (not measured): 100 views × 6 rules × about 25 s ≈ 4 h offline per corner on this GPU with SD 1.5, and about 3 times that with SDXL.
+
+## Second test: the whole corner, baked and driven (2026-12-06)
+
+What ran, in order (tools in this folder):
+
+1. `osds.Look.IdView 1` paints each surface by its class (`data/look/id-map.json`). Anything the id view leaves unchanged keeps its own base colour, so cars, trees and other non-tile actors are never repainted.
+2. `bake_poses.py lagunaseca --from 250 --to 450 --step 10` gives 63 views, at -4, 0 and +4 m across the track, 1.65 m above the ground and pitched down 18 degrees. `-OsdsRealismPose=<poses> -OsdsRealismDump` captures each view with its buffers, then the id view. While the car is hidden, the world now streams around the pose camera; before that change every pose 300 m from the car timed out.
+3. `bake_corner.py` repaints each view with SD 1.5 + ControlNet depth, per rule (asphalt, cured grass, run-off), at 768 px and 16 steps. It projects each ground pixel within 30 m into a 5 cm top-down grid in tile coordinates, weighted 1/depth². The result is `bake.png` (2126 x 3955, 6.5 MB) and `bake.json`.
+4. `-OsdsBake=<dir>` or `osds.Look.Bake <dir>` lays the bake over the ground as a translucent deferred decal, 106 x 198 m. The decal places the texture by world position, and only world tiles receive it.
+
+Results:
+
+- **Geometry.** The dumped `SceneDepthWorldUnits` behaves as distance along each pixel's ray, not along the view axis. Read as view depth, a flat road bent down by 0.5 m at the frame's sides and every view's edge lines landed in a different place. Read as ray distance, the road is flat to 5 cm and 63 views give one sharp edge line and one set of kerbs.
+- **Repaint.** 63 views took 12 min (about 10 s per rule per view after loading), with 3.75 GB of VRAM at peak. With "aged" in its prompt and strength 0.45, the asphalt rule drew alligator cracking over the whole track. It is now "smooth, well-kept" at 0.3, with cracks in its negative prompt.
+- **Seams.** Averaging 63 repaints showed each view's own tone shift as panels along the track. `--detail-only` passes only the repaint's detail (the repaint divided by the frame, then divided by its own blur of about 1 m). With it the panels are gone, and the game keeps the tone.
+- **In game.** The decal costs 0.02 ms of GPU time (16.92 against 16.94 ms) and holds a 2126 x 3955 RGBA8 texture, about 34 MB without mips. Placement checks out with `osds.Look.BakeDebug 1`, a UV grid. From the chase camera the gain is small: the asphalt and run-off get finer aggregate and dust, but at 5 cm a texel the detail is about what the game's own grain textures already give. Two bugs came up and are fixed. The first decal material failed to compile (a vector parameter's RGB output has no A) and drew black. A decal also projects onto anything in its box, including the car, so only the ground receives it now.
+- **The drive.** Preflight `track-lagunaseca`, Miata, keen driver, traffic off, window shown, with sound: PASS, 754 m. Its p95 frame time is 44.7 ms, the same as the drive without the bake (44.4 ms).
+- **Not the bake:** the Miata's cockpit turns light grey in direct sun from about 28 s into this drive, with or without the bake. It is a separate look bug (interior albedo or missing sun shadowing in an open car).
+
+Offline cost of one corner: 4 min capture + 12 min repaint + 3 min projection ≈ 20 min, 2.7 GB of buffer dumps (moved to D:), 6.5 MB per bake.
+
+What would make it worth it: repaint at 1024+ px with SDXL on crops near the camera (the texel is the limit, not the model), keep the repaint's tone where views agree, and bake per tile layer rather than as one decal.
