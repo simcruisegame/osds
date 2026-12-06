@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Gameplay/OsdsLapTimer.h"
+#include "Gameplay/OsdsStartBox.h"
 #include "Gameplay/OsdsRacingLine.h"
 #include "Fonts/SlateFontInfo.h"
 #include "Gameplay/OsdsMapLabels.h"
@@ -102,6 +103,13 @@ private:
 	void DrawTrackLine(AOsdsHUD& Hud, bool bVisible);
 	/** The next corner at the top centre: its number and direction, where to brake and the speed to carry. */
 	void DrawCornerCard(AOsdsHUD& Hud);
+	/** The paint material of the racing line and the start box: lit, its colour the "Colour" parameter. */
+	static class UMaterialInterface* LinePaintBase(UObject* Outer, class UOsdsWorldResources* Resources);
+	/** The start box of the track the car is at: lays its paint when the car is near, and opens the track menu when the car stops in it. */
+	void UpdateStartBox(AOsdsHUD& Hud, float DeltaS);
+	void LayStartBox(AOsdsHUD& Hud, const FVector2d& CentreM, const FVector2d& Dir, const FVector2d& Right);
+	/** The start box's marker over the road (its name and the distance), and what a stop does while the car rolls in it. */
+	void DrawStartBox(AOsdsHUD& Hud);
 	/** A race: the place, the lap and the gaps under the lap card; returns its bottom (Top when no race). */
 	float DrawRaceCard(AOsdsHUD& Hud, float Top);
 	/** A race's start lights at the top centre and, for a while after the flag, the results. */
@@ -188,6 +196,19 @@ private:
 	FString LapMessage;
 
 	// The turn helpers: the racing line of the track and car (key "track|car"), its points in the world.
+	// The start box behind the line (OsdsDriveHudStartBox.cpp).
+	FOsdsStartBox StartBox;
+	FString StartBoxKey;
+	TWeakObjectPtr<class AActor> StartBoxActor;
+	TWeakObjectPtr<class UProceduralMeshComponent> StartBoxMesh;
+	/** The box's centre in the world (cm; the road's height once the paint is laid). */
+	FVector StartBoxCentreCm = FVector::ZeroVector;
+	bool bStartBoxLaid = false;
+	bool bInStartBox = false;
+	double StartBoxTriedAt = -100.0;
+	/** The car's distance to the box's centre (m), < 0 with no box. */
+	double StartBoxDistM = -1.0;
+
 	FOsdsRacingLine TrackLine;
 	FOsdsLineCar TrackLineCar;
 	FString TrackLineKey;

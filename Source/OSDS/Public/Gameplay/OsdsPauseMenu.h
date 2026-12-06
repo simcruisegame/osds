@@ -173,12 +173,14 @@ public:
 	};
 	DECLARE_DELEGATE_OneParam(FOnChoose, int32);
 
-	SLATE_BEGIN_ARGS(SOsdsListMenu) : _bPad(true) {}
+	SLATE_BEGIN_ARGS(SOsdsListMenu) : _Row(0), _bPad(true) {}
 		SLATE_ARGUMENT(FString, Title)
 		SLATE_ARGUMENT(FString, Help)
 		/** A small line above the pad hints (the race tracks' not-affiliated line). */
 		SLATE_ARGUMENT(FString, Footer)
 		SLATE_ARGUMENT(TArray<FItem>, Items)
+		/** The row chosen when the list opens (a list opened again after one of its rows changed a value). */
+		SLATE_ARGUMENT(int32, Row)
 		SLATE_ARGUMENT(bool, bPad)
 		SLATE_EVENT(FOnChoose, OnChoose)
 		SLATE_EVENT(FSimpleDelegate, OnBack)

@@ -344,6 +344,9 @@ void FOsdsDriveHud::Draw(AOsdsHUD& Hud, float DeltaTimeS)
 	if (Hud.bHasVehicle) UpdateLapTimer(Hud);
 	if (Hud.bHasVehicle) UpdateTrackLine(Hud);
 	else TrackLineAt = INDEX_NONE;
+	// The start box works with the HUD turned off too (its paint is on the road).
+	if (Hud.bHasVehicle && !Hud.bOnTestPad) UpdateStartBox(Hud, DeltaTimeS);
+	else StartBoxDistM = -1.0;
 	// The racing line lies on the road in the world: drawn every frame while the HUD shows, cleared otherwise.
 	DrawTrackLine(Hud, bShow);
 
@@ -356,6 +359,7 @@ void FOsdsDriveHud::Draw(AOsdsHUD& Hud, float DeltaTimeS)
 		// At a track, the next-corner card where the turn sign goes.
 		if (!bRoute) DrawCornerCard(Hud);
 		DrawRaceCentre(Hud);
+		DrawStartBox(Hud);
 		DrawSpeed(Hud, Alpha);
 		DrawRoadName(Hud);
 		DrawTyres(Hud, DrawRaceCard(Hud, DrawLapTimer(Hud)));
@@ -391,7 +395,8 @@ void FOsdsDriveHud::Draw(AOsdsHUD& Hud, float DeltaTimeS)
 
 void FOsdsDriveHud::DrawSpeed(AOsdsHUD& Hud, float Alpha)
 {
-	const bool bFull = Hud.Level == EOsdsHudLevel::Full;
+	// At a race track the card is the full one at any HUD level: the g-g meter is race telemetry.
+	const bool bFull = Hud.Level == EOsdsHudLevel::Full || LapTimer.HasGate();
 	const float X = P(56.f);
 	const float Bottom = Canvas->ClipY - P(48.f);
 	const float CardW = P(bFull ? 720.f : 470.f), CardH = P(bFull ? 236.f : 200.f);
@@ -1465,7 +1470,8 @@ void FOsdsDriveHud::DrawTyres(AOsdsHUD& Hud, float Top)
 		const float CX = X + Pad + (i % 2) * CellW, CY = Y + P(34.f) + (i / 2) * CellH;
 		TextAt(Temp(TreadC), EWeight::Bold, 30.f, CX, CY, Color, 0, false, false);
 		FString Small = Pressure(Wh.PressurePsi);
-		if (Wh.BrakeC > FadeC - 100.0)
+		// At a track the brake's temperature always shows; on the road only a hot brake.
+		if (Wh.BrakeC > FadeC - 100.0 || LapTimer.HasGate())
 		{
 			Small += FString::Printf(TEXT("  brake %s"), *Temp(Wh.BrakeC));
 		}

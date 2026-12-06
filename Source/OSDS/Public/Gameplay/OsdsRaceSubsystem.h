@@ -93,6 +93,11 @@ public:
 	/** The level the menu offers (1..5, saved). */
 	static int32 GetChosenLevel();
 	static void SetChosenLevel(int32 InLevel);
+	/** The race cars against the player the menu offers (1..11, saved) and the laps (1..50, saved); -OsdsRaceCars wins for a run. */
+	static int32 GetChosenCars();
+	static void SetChosenCars(int32 InCars);
+	static int32 GetChosenLaps();
+	static void SetChosenLaps(int32 InLaps);
 
 private:
 	struct FRacer

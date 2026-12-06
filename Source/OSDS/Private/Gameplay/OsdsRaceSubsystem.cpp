@@ -78,9 +78,36 @@ void UOsdsRaceSubsystem::SetChosenLevel(int32 InLevel)
 	OsdsPreferences::SetInt(TEXT("race_level"), FMath::Clamp(InLevel, 1, 5));
 }
 
+int32 UOsdsRaceSubsystem::GetChosenCars()
+{
+	return FMath::Clamp(CVarRaceCars.GetValueOnGameThread(), 0, 11);
+}
+
+void UOsdsRaceSubsystem::SetChosenCars(int32 InCars)
+{
+	const int32 Cars = FMath::Clamp(InCars, 1, 11);
+	CVarRaceCars->Set(Cars, ECVF_SetByConsole);
+	OsdsPreferences::SetInt(TEXT("race_cars"), Cars);
+}
+
+int32 UOsdsRaceSubsystem::GetChosenLaps()
+{
+	return FMath::Clamp(CVarRaceLaps.GetValueOnGameThread(), 1, 50);
+}
+
+void UOsdsRaceSubsystem::SetChosenLaps(int32 InLaps)
+{
+	const int32 Laps = FMath::Clamp(InLaps, 1, 50);
+	CVarRaceLaps->Set(Laps, ECVF_SetByConsole);
+	OsdsPreferences::SetInt(TEXT("race_laps"), Laps);
+}
+
 void UOsdsRaceSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
 	Super::OnWorldBeginPlay(InWorld);
+	// The driver's last choice in the track menu (the command line below wins for a run).
+	CVarRaceCars->Set(OsdsPreferences::GetInt(TEXT("race_cars"), 5, 1, 11), ECVF_SetByCode);
+	CVarRaceLaps->Set(OsdsPreferences::GetInt(TEXT("race_laps"), 3, 1, 50), ECVF_SetByCode);
 	// -OsdsRace=N: a race at level N as soon as the player is at a track and the ground is in (test drives).
 	FParse::Value(FCommandLine::Get(), TEXT("OsdsRace="), AutoStartLevel);
 	AutoStartLevel = AutoStartLevel > 0 ? FMath::Clamp(AutoStartLevel, 1, 5) : 0;
