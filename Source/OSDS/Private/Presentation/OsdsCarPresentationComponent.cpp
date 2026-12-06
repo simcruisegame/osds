@@ -191,16 +191,18 @@ UMaterialInstanceDynamic* UOsdsCarPresentationComponent::MaterialFor(int32 Mater
 	}
 	if (bSharedMaterials)
 	{
-		// The key holds the built model (a reloaded car is another one), the world, the surface and the paint.
-		const FString Key = FString::Printf(TEXT("%p|%p|%d|%08X"), Built.Get(), GetWorld(), MaterialIndex, SharedPaint.ToFColor(true).ToPackedARGB());
+		// The key holds the built model (a reloaded car is another one), the world and the surface, and the paint
+		// for the surfaces that take it: glass, tyres, trim and lamps are the same on a white car and a red one.
+		const FOsdsGltfMaterial* KeyAuthor = Built->Model.Materials.IsValidIndex(MaterialIndex) ? &Built->Model.Materials[MaterialIndex] : nullptr;
+		const bool bPainted = Built->RoleOf(MaterialIndex) == EOsdsCarMaterialRole::Paint && !(KeyAuthor && Built->Model.ImageFiles.IsValidIndex(KeyAuthor->BaseColorImage));
+		const FString Key = FString::Printf(TEXT("%p|%p|%d|%08X"), Built.Get(), GetWorld(), MaterialIndex, bPainted ? SharedPaint.ToFColor(true).ToPackedARGB() : 0u);
 		UMaterialInstanceDynamic* Shared = FindSharedCarMaterial(Key);
 		if (!Shared)
 		{
 			UObject* Outer = GetWorld() ? static_cast<UObject*>(GetWorld()) : static_cast<UObject*>(GetTransientPackage());
 			Shared = OsdsCarMaterials::MakeInstance(Outer, Built->RoleOf(MaterialIndex), Built->Model, MaterialIndex, Built->Profile);
-			const FOsdsGltfMaterial* Author = Built->Model.Materials.IsValidIndex(MaterialIndex) ? &Built->Model.Materials[MaterialIndex] : nullptr;
 			// The paint, as SetPaintColor puts it on: plain painted surfaces only (an atlas carries its own colour).
-			if (Shared && Built->RoleOf(MaterialIndex) == EOsdsCarMaterialRole::Paint && !(Author && Built->Model.ImageFiles.IsValidIndex(Author->BaseColorImage)))
+			if (Shared && bPainted)
 			{
 				Shared->SetVectorParameterValue(TEXT("BaseColor"), SharedPaint);
 			}

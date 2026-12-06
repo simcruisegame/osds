@@ -221,7 +221,7 @@ bool FOsdsPresentationSharedMaterialsTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("a car has materials"), SetA.Num() > 3);
 		TestEqual(TEXT("two cars of one model and paint draw with the same materials"), SetA.Union(SetB).Num(), SetA.Num());
 		const int32 OnlyRed = SetC.Difference(SetA).Num();
-		TestTrue(FString::Printf(TEXT("another paint has its own paint materials only (%d of %d differ)"), OnlyRed, SetC.Num()), OnlyRed >= 1 && OnlyRed < SetC.Num());
+		TestTrue(FString::Printf(TEXT("another paint has its own paint materials only (%d of %d differ)"), OnlyRed, SetC.Num()), OnlyRed >= 1 && OnlyRed * 4 < SetC.Num());
 		TestEqual(TEXT("a car without shared materials shares none"), SetA.Intersect(SetOwn).Num(), 0);
 		TestFalse(TEXT("a shared car keeps its paint"), A->Presentation->SetPaintColor(Red));
 		TestTrue(TEXT("a car with its own materials takes paint"), Own->Presentation->SetPaintColor(Red));
