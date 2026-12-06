@@ -23,6 +23,8 @@ The short version of each release, newest first. Every release has full notes in
 - The Corvette's tyre pressure is the door placard's 30 psi.
 - Building corners are no longer ruled lines: stucco and concrete corners are rounded (a 19 mm bead, as real ones are formed), brick and siding a few mm; their paint chips and their foot is grimy, inside corners hold dirt, and walls stand on a plinth (a concrete foundation or a darker painted base, 0.2-0.5 m). `-OsdsNoBuildingEdges` shows the walls as before.
 
+- Street furniture as real models: fire hydrants (in their mapped colour), benches, litter bins, steel bollards and utility cabinets from CARLA's open assets, and our own curbside mailbox with each house's box and post colours, in place of the plain boxes. Bollards are a US 6 in steel pipe standing 3 ft above the ground (City of Raleigh standard detail GW-10.06). Utility cabinets mapped in OpenStreetMap appear for the first time. Furniture behind a narrow sidewalk now stands on the ground as drawn (a cabinet on a lawn floated at the sidewalk's height). About +0.1 to +0.5 ms GPU at close views (this laptop, Ultra).
+
 ## 3.0.0
 
 **Four cars and 36 real race tracks.**

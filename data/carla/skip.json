@@ -82,29 +82,49 @@
    "note": "header names an advert string; unchecked, so left out"
   },
   {
-   "path": "Static/Dynamic/00_LegacyAssets/Trash/SM_ColaCan",
+   "path": "Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_ColaCan",
    "why": "logo",
-   "note": "a cola can: brand label"
+   "note": "a cola can: brand label (path fixed 2026-12-06: the files are under Trash/Wastes)"
   },
   {
-   "path": "Static/Dynamic/00_LegacyAssets/Trash/SM_Can*",
+   "path": "Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Can*",
    "why": "logo",
-   "note": "drink cans with printed labels, not checked one by one"
+   "note": "drink cans with printed labels, not checked one by one (path fixed 2026-12-06: the files are under Trash/Wastes)"
   },
   {
-   "path": "Static/Dynamic/00_LegacyAssets/Trash/SM_CigaretteBox",
+   "path": "Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_CigaretteBox",
    "why": "logo",
-   "note": "a cigarette pack: brand print"
+   "note": "a cigarette pack: brand print (path fixed 2026-12-06: the files are under Trash/Wastes)"
   },
   {
-   "path": "Static/Dynamic/00_LegacyAssets/Trash/SM_BottlePlastic",
+   "path": "Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_BottlePlastic",
    "why": "logo",
-   "note": "bottle label, not checked"
+   "note": "bottle label, not checked (path fixed 2026-12-06: the files are under Trash/Wastes)"
   },
   {
-   "path": "Static/Dynamic/00_LegacyAssets/Trash/SM_CupPaper",
+   "path": "Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_CupPaper",
    "why": "logo",
-   "note": "paper cup print, not checked"
+   "note": "paper cup print, not checked (path fixed 2026-12-06: the files are under Trash/Wastes)"
+  },
+  {
+   "path": "Static/Dynamic/00_LegacyAssets/Trash/Wastes/SMF_Can*",
+   "why": "logo",
+   "note": "the drink cans' fractured versions, same labels"
+  },
+  {
+   "path": "Static/Dynamic/00_LegacyAssets/Trash/Wastes/SMF_BottlePlastic",
+   "why": "logo",
+   "note": "the bottle's fractured version, label not checked"
+  },
+  {
+   "path": "Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Cigarette*",
+   "why": "logo",
+   "note": "cigarettes and the cigarette pack: brand print, and not street furniture"
+  },
+  {
+   "path": "Static/Dynamic/00_LegacyAssets/Trash/Materials/ColaCan",
+   "why": "logo",
+   "note": "the cola can's label textures"
   },
   {
    "path": "Static/Vegetation/Trees/Base",

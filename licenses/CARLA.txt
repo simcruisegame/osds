@@ -31,6 +31,20 @@ scripts/check-asset-licenses.py fails when one is missing):
   Static/GenericMaterials/00_Textures, Static/GenericMaterials/FoliageMaterialAssets,
   Static/GenericMaterials/Gutters_Curbs and Static/GenericMaterials/Roads.
 - Static/Building/Props, Static/Building/Roofs: building parts and props.
+- Street furniture, single packages only (the rest of Static/Static is not fetched), drawn by OSDS
+  at the spots and by the rules of its own street furniture (data/carla/props.json "furniture"):
+  the fire hydrant SM_FireHdrant with Static/Static/00_LegacyAssets/Materials/FireHydrant; the bench
+  SM_Bench01 with Static/Static/Materials/Bench/Bench; the litter bin SM_TrashCan03 with
+  Static/Static/00_LegacyAssets/Materials/Trashcans; the bollard SM_Bollard_Grey with
+  Static/Static/Materials/Bollard; the utility cabinet SM_ElectricBox05 with
+  Static/Static/Town_C/Props/Material/ElectricBox; and what their master material needs:
+  Static/Static/Materials/BusStop/T_busStop_Glow, the weather parameter collection
+  Blueprints/Weather/Materials/WeatherMaterialParameters and the rain ripple map
+  Static/FX/Particles/Rain/T_Rain_Ripples_n. Changes made: drawn with OSDS's own prop material from
+  the models' colour, normal and ORM maps, tinted to a place's colours; maps capped at 1024 px; the hydrant's height map,
+  which its own material names but OSDS's material does not use, is not fetched or shipped.
+  The parking meter (SM_Parkingmeter) is not used: its decals carry card-network logos and a
+  parking brand.
 - Static/FX/Decals/Road: road crack, tar-seal and road-dirt masks, used as wear masks in OSDS's
   road and building shaders; Static/FX/Decals/Pavement, Static/FX/Decals/GroundDeformation and
   Static/FX/Decals/LargeDecalsMaterials for evaluation.
