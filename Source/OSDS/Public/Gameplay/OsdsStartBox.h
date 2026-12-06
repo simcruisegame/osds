@@ -53,7 +53,7 @@ struct OSDS_API FOsdsStartBox
 		OutCentreM = LineDir * AlongM;
 		OutDir = LineDir;
 		TArray<FVector2d> Pts = Course;
-		if (Pts.Num() > 2 && !Pts.Last().Equals(Pts[0], 0.01)) Pts.Add(Pts[0]);  // closed: the last point is the first
+		if (Pts.Num() > 2 && !Pts.Last().Equals(Pts[0], 0.01)) Pts.Add(FVector2d(Pts[0]));  // closed: the last point is the first (a copy: Add takes no element of its own array)
 		const int32 Segs = Pts.Num() - 1;
 		if (Segs < 2) return false;
 		int32 Best = INDEX_NONE;
