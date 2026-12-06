@@ -28,6 +28,9 @@
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
 #include "Async/Async.h"
+#include "Tasks/Pipe.h"
+#include "DynamicRHI.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
@@ -56,6 +59,10 @@
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsPreflight, Log, All);
 
 // Slate's presented frames and game-thread capture requests must have the same frame number.
+//
+// The pixels leave the staging texture on a worker task, one frame after the other. On the render thread the
+// 8 MB copy took 18 ms (Unreal Insights, Ocean Drive, 2026-12-06): each grabbed frame showed as a 50 ms
+// frame and failed the frame-time limit on a drive that runs at 28 ms.
 struct FOsdsPreflightReadback
 {
 	static constexpr int32 MaxOutstanding = 4;
@@ -82,7 +89,8 @@ struct FOsdsPreflightReadback
 	};
 
 	TQueue<FRequest, EQueueMode::Spsc> Requests;
-	TQueue<FResult, EQueueMode::Spsc> Results;
+	// Filled by the copy tasks (one at a time, in capture order), read by the game thread.
+	TQueue<FResult, EQueueMode::Mpsc> Results;
 	TWeakPtr<SWindow> Window;
 
 	// Game thread only.
@@ -98,17 +106,25 @@ struct FOsdsPreflightReadback
 	{
 		bStopped = true;
 		Active.Reset();
+		CopyPipe.WaitUntilEmpty();
 	}
 
 	void OnBackBuffer_RenderThread(SWindow& SlateWindow, ISlateViewportProvider& Provider)
 	{
 		if (bStopped || Window.Pin().Get() != &SlateWindow) return;
+		TRACE_CPUPROFILER_EVENT_SCOPE(OsdsReadback_OnBackBuffer);
 		while (!Active.IsEmpty())
 		{
 			FSlot& Slot = Active[0];
 			if (Slot.Readback && !Slot.Readback->IsReady()) break;
-			if (Slot.Readback) CompleteSlot(Slot);
-			Results.Enqueue(MoveTemp(Slot.Result));
+			// The pipe runs the copies in the order they were launched: the frames stay in capture order.
+			// Stop_RenderThread waits for the pipe before this object can go.
+			CopyPipe.Launch(TEXT("OsdsReadbackCopy"), [this, Done = MoveTemp(Slot)]() mutable
+			{
+				if (Done.Readback) CompleteSlot(Done);
+				Done.Readback.Reset();
+				Results.Enqueue(MoveTemp(Done.Result));
+			});
 			Active.RemoveAt(0, 1, EAllowShrinking::No);
 		}
 
@@ -138,6 +154,7 @@ struct FOsdsPreflightReadback
 
 			Slot.Readback = MakeUnique<FRHIGPUTextureReadback>(TEXT("OsdsPreflightAsync"));
 			Slot.CopyStarted = FPlatformTime::Seconds();
+			TRACE_CPUPROFILER_EVENT_SCOPE(OsdsReadback_EnqueueCopy);
 			FRDGBuilder GraphBuilder(FRHICommandListImmediate::Get());
 			FRDGTextureRef Texture = RegisterExternalTexture(GraphBuilder, Source, TEXT("OsdsPreflightSlateBackBuffer"));
 			AddEnqueueCopyPass(GraphBuilder, Slot.Readback.Get(), Texture);
@@ -156,9 +173,15 @@ private:
 
 	static void CompleteSlot(FSlot& Slot)
 	{
+		TRACE_CPUPROFILER_EVENT_SCOPE(OsdsReadback_LockAndCopy);
 		FResult& Result = Slot.Result;
 		int32 Pitch = 0, BufferHeight = 0;
-		void* Mapped = Slot.Readback->Lock(Pitch, &BufferHeight);
+		// Straight to the RHI: FRHIGPUTextureReadback::Lock needs the render thread's command list. The copy is
+		// ready (IsReady on the render thread), so no fence is given, and D3D12 maps from any thread
+		// (StartReadback takes D3D12 only).
+		FRHITexture* Staging = Slot.Readback->DestinationStagingTextures[0];
+		void* Mapped = nullptr;
+		if (Staging) GDynamicRHI->RHIMapStagingSurface(Staging, nullptr, Mapped, Pitch, BufferHeight, 0);
 		const int32 Width = Result.Request.Extent.X;
 		const int32 Height = Result.Request.Extent.Y;
 		Result.CopyToReadyMs = (FPlatformTime::Seconds() - Slot.CopyStarted) * 1000.0;
@@ -183,10 +206,11 @@ private:
 			}
 			for (FColor& Pixel : Result.Pixels) Pixel.A = 255;
 		}
-		if (Mapped) Slot.Readback->Unlock();
+		if (Mapped) GDynamicRHI->RHIUnmapStagingSurface(Staging, 0);
 	}
 
 	TArray<FSlot, TInlineAllocator<MaxOutstanding>> Active;
+	UE::Tasks::FPipe CopyPipe{ TEXT("OsdsReadbackCopy") };
 	bool bStopped = false;
 };
 
@@ -1661,6 +1685,7 @@ void AOsdsPreflight::MeasureTick(AOsdsPlayerController* Player, float DeltaSecon
 
 void AOsdsPreflight::RequestFrame(APlayerController* Player)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE_STR("OsdsPreflight_RequestFrame");
 	// Where the sky is: view rays that hit nothing (the car itself counts as a hit: its roof is not sky).
 	PendingSky.Reset();
 	int32 SizeX = 0, SizeY = 0;
@@ -1712,6 +1737,7 @@ void AOsdsPreflight::OnFrame(int32 Width, int32 Height, const TArray<FColor>& Pi
 void AOsdsPreflight::StoreFrame(int32 Width, int32 Height, const TArray<FColor>& Pixels,
 	const TArray<FVector2D>& Sky, const FRotator& Rotation, FOsdsReviewRecorder::FShot Shot)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE_STR("OsdsPreflight_StoreFrame");
 	if (Width < ThumbW || Height < ThumbH || Pixels.Num() != int64(Width) * Height)
 	{
 		CaptureFailure = TEXT("invalid-captured-frame");
