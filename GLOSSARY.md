@@ -87,6 +87,10 @@ _Avoid_: car (when it matters which kind)
 **Traffic car**:
 A car the game drives as traffic. Traffic cars are never offered in the car picker.
 
+**Player car**:
+A car a player adds as a folder of data (Car file, presentation profile, glTF model) in the player cars folder, outside the game's own files. It loads only after the safe-load check.
+_Avoid_: mod (a player car holds no code)
+
 **Car file**:
 The data file that describes one car: its real-world numbers, model, tuning ranges and sources.
 
