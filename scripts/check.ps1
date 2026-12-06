@@ -260,6 +260,15 @@ foreach ($L in $Lines) {
     if ($L -match 'Test Skipped\. Name=\{[^}]*\} Reason=\{(.*)\} Path=\{([^}]*)\}') { Write-Host "SKIPPED $($Matches[2]): $($Matches[1])" }
 }
 $Timing.Passed = $Passed; $Timing.Failed = $Failures.Count
+# A crashed editor stops the queue: the tests that finished can all have passed.
+$Broken = Get-TestRunBrokenReasons $Lines
+if ($Broken.Count -gt 0) {
+    foreach ($B in $Broken) { Write-Host "BROKEN RUN $B" }
+    Write-CheckTime 'crashed'
+    Write-Host ("{0} passed, {1} failed before the run broke (log: {2})" -f $Passed, $Failures.Count, $Log)
+    Write-Host 'CHECKS FAILED (the test run did not finish)'
+    exit 1
+}
 if ($Results.Count -eq 0) { Write-Host "No test results in $Log (no test matched '$Filter'?)."; Write-CheckTime 'no-results'; exit 1 }
 Write-CheckTime $(if ($Failures.Count -gt 0 -or @($Logged).Count -gt 0) { 'failed' } else { 'passed' })
 Write-Host ("{0} passed, {1} failed, {2} logged errors in {3} s (log: {4})" -f $Passed, $Failures.Count, @($Logged).Count, $Seconds, $Log)
