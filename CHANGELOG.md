@@ -4,7 +4,7 @@ The short version of each release, newest first. Every release has full notes in
 
 ## Unreleased
 
-## 4.1.0 (2026-12-06)
+## 3.1.0 (2026-12-06)
 
 **Race at the tracks, with a lap timer, hot tyres and new engine sound.**
 
@@ -18,7 +18,7 @@ The short version of each release, newest first. Every release has full notes in
 - Two long frames removed; the sport jet has a new flight model and HUD.
 - Known faults: the dashboard is too pale in some light, the jet's trails are faint, a small bump at Road America, no practice or qualifying session yet.
 
-[Full notes](docs/release/notes/4.1.0.md)
+[Full notes](docs/release/notes/3.1.0.md)
 
 ## 3.0.0
 

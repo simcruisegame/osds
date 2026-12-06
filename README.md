@@ -12,7 +12,7 @@
   Cars are calibrated against real road tests. Keyboard, Xbox controller or USB wheel.
 </p>
 
-> **Note from the developer:** (PLEASE STAR ON GITHUB <3) 4.1 is out, with races against other cars, a lap timer, tyre heat and new engine sound, and more is in the works ([see what is coming](#coming-next)). This is an open-source project started by a solo developer (and Claude, mostly). Everyone is encouraged to jump in, contribute, and send PRs to help build this together!
+> **Note from the developer:** (PLEASE STAR ON GITHUB <3) 3.1 is out, with races against other cars, a lap timer, tyre heat and new engine sound, and more is in the works ([see what is coming](#coming-next)). This is an open-source project started by a solo developer (and Claude, mostly). Everyone is encouraged to jump in, contribute, and send PRs to help build this together!
 >
 > Backstory: a couple of weeks ago this whole game was just a random idea. I started messaging Claude about modern game development, open-source architecture, and licensing for integrating other projects and data, and it started blowing my mind. This is a fun project, and I would love to see others contribute! I know it has a lot of bugs, but I don't want to throw a ton of money at this, so I have a $20 a month Claude sub developing as efficiently as possible.
 >
@@ -93,7 +93,7 @@ More in [docs/images/](docs/images/).
 
 There is no date yet. This is the plan, and plans can change.
 
-**New in 4.1:** races against 1 to 11 cars at the race tracks, a lap timer with sectors and a ghost of your best lap, tyre and brake heat, a new engine sound, your own cars from a folder, and a message in the menu when a newer version is out. [Full notes](docs/release/notes/4.1.0.md)
+**New in 3.1:** races against 1 to 11 cars at the race tracks, a lap timer with sectors and a ghost of your best lap, tyre and brake heat, a new engine sound, your own cars from a folder, and a message in the menu when a newer version is out. [Full notes](docs/release/notes/3.1.0.md)
 
 **In work now:**
 
