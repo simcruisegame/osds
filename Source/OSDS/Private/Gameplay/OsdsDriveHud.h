@@ -205,6 +205,7 @@ private:
 	FVector StartBoxCentreCm = FVector::ZeroVector;
 	bool bStartBoxLaid = false;
 	bool bInStartBox = false;
+	bool bStartBoxMissLogged = false;
 	double StartBoxTriedAt = -100.0;
 	/** The car's distance to the box's centre (m), < 0 with no box. */
 	double StartBoxDistM = -1.0;

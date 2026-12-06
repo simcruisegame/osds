@@ -62,6 +62,7 @@ bool FOsdsStartBoxBlockedTest::RunTest(const FString&)
 	Narrow.Set(8.0);
 	Wide.Set(24.0);
 	TestTrue(TEXT("narrow box inside the track"), Narrow.GetHalfWidthM() <= 3.0);
+	TestTrue(TEXT("a usual track's box is 1 m inside each edge"), FMath::IsNearlyEqual(Box.GetHalfWidthM(), 6.0));
 	TestEqual(TEXT("wide box"), Wide.GetHalfWidthM(), FOsdsStartBox::MaxHalfWidthM);
 	// A rolling car (a creep above the stop speed) does not count as stopped.
 	TestEqual(TEXT("creeping"), Hold(Wide, C, 0.0, 1.0, 5.0), 0);

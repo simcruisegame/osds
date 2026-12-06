@@ -25,6 +25,8 @@
 #include "Gameplay/OsdsRoutePlanner.h"
 #include "Gameplay/OsdsRouteSubsystem.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Live/OsdsLiveWorldSubsystem.h"
 #include "Vehicle/OsdsVehicle.h"
@@ -711,7 +713,8 @@ void AOsdsPlayerController::OpenTrackStart(int32 Row)
 		})
 		.OnBack_Lambda([this]() { CloseOverlays(); });
 	ListPanel = List;
-	ShowOverlay(List, List);
+	// A review drive (-OsdsPreflight) keeps running under the menu, so its frames show it.
+	ShowOverlay(List, List, !FParse::Param(FCommandLine::Get(), TEXT("OsdsPreflight")));
 }
 
 void AOsdsPlayerController::OpenQuitConfirm()

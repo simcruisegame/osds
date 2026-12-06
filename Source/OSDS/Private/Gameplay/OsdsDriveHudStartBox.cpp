@@ -134,6 +134,14 @@ void FOsdsDriveHud::UpdateStartBox(AOsdsHUD& Hud, float DeltaS)
 		return;
 	}
 	bInStartBox = !bBlocked && StartBox.IsArmed() && StartBox.IsInside(Along, Across);
+	// A stop near the box that is not in it, once a stop: where the car is (a driver who missed the box, a test).
+	const bool bStoppedNear = Speed < FOsdsStartBox::StopSpeedMps && StartBoxDistM < 40.0 && !bInStartBox;
+	if (bStoppedNear && !bStartBoxMissLogged)
+	{
+		UE_LOG(LogOsdsStartBox, Display, TEXT("START BOX %s: the car stopped near the box and not in it: %.1f m along (box %.1f to %.1f), %.1f m across (box to %.1f each side)%s"),
+			*Gate.TrackId, Along, CentreAlong - FOsdsStartBox::HalfLengthM, CentreAlong + FOsdsStartBox::HalfLengthM, Across, StartBox.GetHalfWidthM(), bBlocked ? TEXT(", menu or race on") : TEXT(""));
+	}
+	bStartBoxMissLogged = bStoppedNear;
 }
 
 void FOsdsDriveHud::LayStartBox(AOsdsHUD& Hud, const FVector2d& CentreM, const FVector2d& Dir, const FVector2d& Right)

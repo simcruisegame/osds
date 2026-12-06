@@ -19,9 +19,9 @@ struct OSDS_API FOsdsStartBox
 	/** The box's centre behind the line (m). (estimate: behind a grid of six cars, 10 m + 8 m a slot) */
 	static constexpr double BehindLineM = 60.0;
 	/** Half the box's length along the track (m): a car length and a half each way. (estimate) */
-	static constexpr double HalfLengthM = 5.0;
-	/** The box is no wider than this each side of the centre (m), and stays 1 m inside the track's edge. (estimate) */
-	static constexpr double MaxHalfWidthM = 3.5;
+	static constexpr double HalfLengthM = 6.0;
+	/** The box goes across the track to 1 m inside each edge, and is no wider than this each side of the centre (m). (estimate) */
+	static constexpr double MaxHalfWidthM = 6.0;
 	/** Slower than this is stopped (m/s), and stopped for this long opens the menu (s). (estimate) */
 	static constexpr double StopSpeedMps = 0.5;
 	static constexpr double StopForS = 0.8;
