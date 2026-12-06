@@ -1354,6 +1354,7 @@ namespace
 
 float FOsdsDriveHud::DrawLapTimer(AOsdsHUD& Hud)
 {
+	LapCardLeftX = 0.f;
 	if (!LapTimer.HasGate()) return 0.f;
 	const float Px = 28.f, NotePx = 22.f;
 	FString Text = LapTimer.IsTiming()
@@ -1423,6 +1424,7 @@ float FOsdsDriveHud::DrawLapTimer(AOsdsHUD& Hud)
 	const float ChipsRowH = Chips.Num() > 0 ? ChipH + P(10.f) : 0.f;
 	const float H = LineH + ChipsRowH + (Note.IsEmpty() ? 0.f : NoteSize.Y + P(10.f));
 	const float X = Canvas->ClipX - P(32.f) - W, Y = P(28.f);
+	LapCardLeftX = X;
 	RoundRect(X, Y, W, H, P(14.f), Glass(0.9f));
 	TextAt(Text, EWeight::Bold, Px, X + P(18.f), Y + (LineH - Size.Y) * 0.5f, bInvalid ? Amber() : White(), 0, true, false);
 	float CX = X + P(18.f);
@@ -1456,7 +1458,8 @@ void FOsdsDriveHud::DrawTyres(AOsdsHUD& Hud, float Top)
 	auto Temp = [bImperial](double C) { return FString::Printf(TEXT("%d\u00B0"), FMath::RoundToInt(bImperial ? C * 1.8 + 32.0 : C)); };
 	auto Pressure = [bImperial](double Psi) { return bImperial ? FString::Printf(TEXT("%.1f psi"), Psi) : FString::Printf(TEXT("%.2f bar"), Psi * 0.0689476); };
 
-	const float CellW = P(150.f), CellH = P(74.f), Pad = P(16.f);
+	// A cell holds "26.1 psi  brake 124°" at its widest (three figures of brake heat).
+	const float CellW = P(176.f), CellH = P(74.f), Pad = P(16.f);
 	const float W = 2.f * CellW + 2.f * Pad, H = P(34.f) + 2.f * CellH + Pad;
 	const float X = Canvas->ClipX - P(32.f) - W;
 	// From the driver's seat the rear-view mirror hangs just under the lap and race cards (the Miata's

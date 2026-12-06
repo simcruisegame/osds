@@ -110,7 +110,7 @@ public:
 	const TArray<FOsdsRaceStanding>& GetStandings() const { return Standings; }
 	/** The player's place (1 the leader), 0 off. */
 	int32 GetPlayerPosition() const { return PlayerPosition; }
-	/** Seconds to the car ahead and to the car behind (< 0 none), at the player's speed. */
+	/** Seconds to the car ahead and to the car behind (< 0 none): time on the clock (FOsdsRaceTrace). */
 	double GetGapAheadS() const { return GapAheadS; }
 	double GetGapBehindS() const { return GapBehindS; }
 	/** The bot drives the player's car (osds.Race.Bot, -OsdsRaceBot: test drives at race pace). */
