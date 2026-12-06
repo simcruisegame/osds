@@ -50,17 +50,17 @@
   },
   {
    "id": "grass-coastal-california-dry",
-   "applies": {"layer": "Terrain", "tags": ["koppen:Csb", "grass"], "months": [5, 6, 7, 8, 9, 10]},
-   "add": "dry golden summer grass with green patches where irrigated near the track, seed heads, bare soil showing through",
+   "applies": {"layer": "Terrain", "tags": ["koppen:Csb", "grass"], "months": [5, 6, 7, 8, 9, 10, 11]},
+   "add": "dry golden grass with green patches where irrigated near the track and, after the first autumn rains (November), short green shoots in the hollows; seed heads, bare soil showing through",
    "keep": ["boundary with asphalt and run-off"],
    "mask": "grass pixels",
-   "prompt": "dry golden summer grass on coastal California hills, sparse green, bare soil patches, daylight, no shadows",
+   "prompt": "dry golden grass on coastal California hills, patches of short green shoots, bare soil patches, daylight, no shadows",
    "strength": 0.55,
    "check": "grass mean hue and dryness inside the band of the place's aerial photo for that month"
   },
   {
    "id": "grass-coastal-california-wet",
-   "applies": {"layer": "Terrain", "tags": ["koppen:Csb", "grass"], "months": [11, 12, 1, 2, 3, 4]},
+   "applies": {"layer": "Terrain", "tags": ["koppen:Csb", "grass"], "months": [12, 1, 2, 3, 4]},
    "add": "short green winter grass, darker in hollows, patches of last year's straw",
    "keep": ["boundary with asphalt and run-off"],
    "mask": "grass pixels",

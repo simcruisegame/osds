@@ -493,6 +493,9 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 			const float Dormant = bGrassDryOverride ? OsdsClimate::DormantShareOfDry(GrassDry)
 				: (Ctx ? Ctx->Dormant : 0.0f);
 			MID->SetScalarParameterValue(TEXT("Dormant"), Dormant);
+			MID->SetScalarParameterValue(TEXT("WildGrass"), Ctx ? OsdsClimate::WildGrassShare(Ctx->Koppen, Ctx->Climate)
+				* OsdsClimate::WildGrassBuiltFactor(InBuild->BuildingCount, InBuild->TileSizeM) : 0.0f);
+			MID->SetScalarParameterValue(TEXT("WildCured"), Ctx ? OsdsClimate::WildCuredShare(Ctx->Koppen, Ctx->Climate, OsdsGeo::TileRowLatitudeDeg(InBuild->Tile.Y), Ctx->Month) : 0.0f);
 			// TINT (the place's own grass, soil, sand and paving hues): the scan's when there is one
 			// (an eye may have filled it), else the build's colour match; x1 without a photograph.
 			{

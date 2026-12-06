@@ -141,14 +141,19 @@ void AOsdsDriveCapture::Shoot(const FString& Name, bool bWithHud)
 		const FVector Eye = Player->PlayerCameraManager->GetCameraLocation();
 		const FRotator Look = Player->PlayerCameraManager->GetCameraRotation();
 		double Lon = 0.0, Lat = 0.0;
+		FString FrameLine = TEXT("frame none");
 		const AOsdsGameMode* Mode = GetWorld()->GetAuthGameMode<AOsdsGameMode>();
 		if (const AOsdsWorldStreamer* Stream = Mode ? Mode->GetStreamer() : nullptr; Stream && Stream->GetFrame().IsValid())
 		{
 			Stream->GetFrame().WorldCmToLonLat(Eye, Lon, Lat);
+			// World cm = (zoom-16 tile coordinate - origin tile) x tile size: the bake projects views with it.
+			FrameLine = FString::Printf(TEXT("frame origin tile %d %d size m %.6f"),
+				Stream->GetFrame().OriginTile.X, Stream->GetFrame().OriginTile.Y, Stream->GetFrame().TileSizeM);
 		}
 		FFileHelper::SaveStringToFile(FString::Printf(
-			TEXT("camera world cm %s\ncamera lat %.7f lon %.7f\nheading (deg from north) %.2f pitch %.2f roll %.2f\nhorizontal fov %.2f\ncar %s yaw %.2f\n%s\n"),
+			TEXT("camera world cm %s\ncamera lat %.7f lon %.7f\nheading (deg from north) %.2f pitch %.2f roll %.2f\ncamera yaw %.4f pitch %.4f roll %.4f\n%s\nhorizontal fov %.2f\ncar %s yaw %.2f\n%s\n"),
 			*Eye.ToString(), Lat, Lon, FMath::Fmod(Look.Yaw + 90.0 + 360.0, 360.0), Look.Pitch, Look.Roll,
+			Look.Yaw, Look.Pitch, Look.Roll, *FrameLine,
 			Player->PlayerCameraManager->GetFOVAngle(), Pawn ? *Pawn->GetActorLocation().ToString() : TEXT("-"),
 			Pawn ? Pawn->GetActorRotation().Yaw : 0.0, *Sky), *FPaths::ChangeExtension(File, TEXT("txt")));
 	}
@@ -538,10 +543,38 @@ void AOsdsDriveCapture::TickRealism(float DeltaSeconds, AOsdsPlayerController* P
 		}
 		return;
 	}
+	// -OsdsRealismDump (the bake, lab/look/baked-ai-detail.md): the buffers of the shot (HighResShot with
+	// r.BufferVisualizationDumpFrames: base colour, depth, normals as EXR), then the same view in the id
+	// view, then the next pose. Ten frames between steps let a toggle reach the renderer.
+	static const bool bRealismDump = FParse::Param(FCommandLine::Get(), TEXT("OsdsRealismDump"));
+	if (bRealismDump && DumpStage > 0)
+	{
+		if (++DumpWait < 10) { return; }
+		DumpWait = 0;
+		if (DumpStage == 1) { Player->ConsoleCommand(TEXT("osds.Look.IdView 1")); DumpStage = 2; return; }
+		if (DumpStage == 2) { Player->ConsoleCommand(TEXT("HighResShot 1")); DumpStage = 3; return; }
+		Player->ConsoleCommand(TEXT("osds.Look.IdView 0"));
+		DumpStage = 0;
+		++RealismIndex;
+		RealismFrames = 0;
+		Clock = 0.f;
+		StageStarted = Now;
+		return;
+	}
 	Clock += DeltaSeconds;
 	if (++RealismFrames >= 120 && Clock > 4.f)
 	{
 		Shoot(TEXT("realism-") + Pose.Name, false);
+		if (bRealismDump)
+		{
+			Player->ConsoleCommand(TEXT("r.BufferVisualizationDumpFrames 1"));
+			Player->ConsoleCommand(TEXT("r.BufferVisualizationDumpFramesAsHDR 1"));
+			Player->ConsoleCommand(TEXT("HighResShot 1"));
+			UE_LOG(LogOsdsDriveCapture, Display, TEXT("REALISM %s: buffers dumped (then the id view)"), *Pose.Name);
+			DumpStage = 1;
+			DumpWait = 0;
+			return;
+		}
 		UE_LOG(LogOsdsDriveCapture, Display, TEXT("REALISM %s: lat %.7f lon %.7f heading %.1f hfov %.1f eye %s ground %.2f m"),
 			*Pose.Name, Pose.LatDeg, Pose.LonDeg, Pose.HeadingDeg, Pose.HorizontalFovDeg, *Eye.ToString(), GroundCm / 100.0);
 		++RealismIndex;

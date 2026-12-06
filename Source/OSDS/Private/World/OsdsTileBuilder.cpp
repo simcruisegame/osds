@@ -600,6 +600,7 @@ namespace OsdsTileBuilder
 		B.Tile = Data.Id;
 		B.TileSizeM = TileSizeM;
 		B.AerialKey = Data.AerialKey;
+		B.BuildingCount = Data.Buildings.Num();
 		B.MapPlaces = Data.Places;
 		const double Side = TileSizeM;
 

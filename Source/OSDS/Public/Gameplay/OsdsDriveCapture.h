@@ -89,6 +89,9 @@ private:
 	TArray<FRealismPose> RealismPoses;
 	int32 RealismIndex = 0;
 	int32 RealismFrames = 0;
+	/** -OsdsRealismDump: after each pose's shot, the buffer dump, then the id view's dump (osds.Look.IdView). */
+	int32 DumpStage = 0;
+	int32 DumpWait = 0;
 
 	UPROPERTY(Transient)
 	TObjectPtr<ACameraActor> PoseCamera;

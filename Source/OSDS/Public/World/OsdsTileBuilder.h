@@ -219,6 +219,7 @@ struct OSDS_API FOsdsTileBuild
 	TArray<FColor> Mask;                   // OsdsGroundMask::Size^2, linear
 	TArray<TArray<FColor>> MaskMips;       // its mip chain, built on the worker (drawn runs)
 	FString AerialKey;
+	int32 BuildingCount = 0; // the tile's building footprints (OsdsClimate::WildGrassBuiltFactor)
 	FOsdsRoadNetwork Roads;
 	/** Town and neighbourhood names for the map (the tile's `places`). */
 	TArray<FOsdsMapPlace> MapPlaces;

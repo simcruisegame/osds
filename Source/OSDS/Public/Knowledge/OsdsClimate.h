@@ -74,6 +74,30 @@ namespace OsdsClimate
 	 */
 	OSDS_API float DormantShare(uint8 Class, FName ClimateFallback, double LatDeg, int32 Month);
 
+	/**
+	 * Share of unmapped natural ground (no land cover in the map, not rock or gravel in the photograph)
+	 * that is wild grass, 0..1: the ground shader's WildGrass. Grassland and grassy hills cover most
+	 * unbuilt land outside the deserts; the hot and cold deserts (BW) are mostly bare between shrubs,
+	 * steppe (BS) partly. Estimates from the land-cover mix of each climate (no table yet; for #178).
+	 */
+	OSDS_API float WildGrassShare(uint8 Class, FName ClimateFallback);
+
+	/**
+	 * How much of WildGrassShare holds where the tile is built up, 0..1, from its building density:
+	 * unmapped ground between houses and shops is yards, lots and sidewalks, not wild grass. 1 up to
+	 * 50 buildings a km2 (farms, ranches, a race track's paddock), 0 from 300 (suburbs; estimates).
+	 */
+	OSDS_API float WildGrassBuiltFactor(int32 Buildings, double TileSizeM);
+
+	/**
+	 * Share of wild (unwatered) grass that is cured straw this month, 0..1: the ground shader's
+	 * WildCured, which leads the photograph's own green (taken in another season). Wild grass cures
+	 * later and greens later than a watered lawn (GrassDry): California's annual grasses dry in May and
+	 * June and stay gold until the first autumn rains germinate them, green by January (UC ANR,
+	 * California annual grassland phenology; monthly values are estimates). Other climates use GrassDry.
+	 */
+	OSDS_API float WildCuredShare(uint8 Class, FName ClimateFallback, double LatDeg, int32 Month);
+
 	/** The same line from a GrassDry value, for the -OsdsGrassDry override. */
 	OSDS_API float DormantShareOfDry(float GrassDry);
 
