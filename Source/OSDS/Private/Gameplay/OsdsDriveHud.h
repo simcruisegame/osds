@@ -205,6 +205,9 @@ private:
 	FVector StartBoxCentreCm = FVector::ZeroVector;
 	bool bStartBoxLaid = false;
 	bool bInStartBox = false;
+	/** The box's centre and the racing direction there, in the lap timer's local metres (east, north of the line). */
+	FVector2d StartBoxCentreM = FVector2d::ZeroVector;
+	FVector2d StartBoxDir = FVector2d(0.0, 1.0);
 	bool bStartBoxMissLogged = false;
 	double StartBoxTriedAt = -100.0;
 	/** The car's distance to the box's centre (m), < 0 with no box. */

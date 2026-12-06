@@ -19,6 +19,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "ProceduralMeshComponent.h"
+#include "World/OsdsTracks.h"
 #include "World/OsdsWorldResources.h"
 #include "World/OsdsWorldStreamer.h"
 
@@ -85,21 +86,56 @@ void FOsdsDriveHud::UpdateStartBox(AOsdsHUD& Hud, float DeltaS)
 	if (Key != StartBoxKey)
 	{
 		StartBoxKey = Key;
-		StartBox.Set(2.0 * Gate.HalfWidthM, CentreAlong);
+		// The box's own frame: positions the rule gets are metres along and across from the box's centre.
+		StartBox.Set(2.0 * Gate.HalfWidthM, 0.0);
+		// Where the box is: this far round the track's course from the line (a start straight is seldom straight:
+		// Laguna Seca's bends 12 m in 90 m), or along the line's bearing for a track with no course in its data.
+		const double B = FMath::DegreesToRadians(Gate.BearingDeg);
+		StartBoxDir = FVector2d(FMath::Sin(B), FMath::Cos(B));
+		StartBoxCentreM = StartBoxDir * CentreAlong;
+		const FOsdsTrack* Track = OsdsTracks::All().FindByPredicate([&Gate](const FOsdsTrack& T) { return T.Id == Gate.TrackId; });
+		if (Track && Track->CourseLonLat.Num() >= 8)
+		{
+			TArray<FVector2d> Course;
+			for (const FVector2d& LL : Track->CourseLonLat) Course.Add(LapTimer.ToLocal(LL.X, LL.Y));
+			if (Course.Num() > 1 && Course.Last().Equals(Course[0], 0.01)) Course.Pop();
+			const int32 N = Course.Num();
+			int32 Near = 0;
+			for (int32 i = 1; i < N; ++i) if (Course[i].SizeSquared() < Course[Near].SizeSquared()) Near = i;
+			// The way round: the course's own order, or against it when it runs against the racing direction.
+			const int32 Way = FVector2d::DotProduct(Course[(Near + 1) % N] - Course[Near], StartBoxDir) >= 0.0 ? 1 : -1;
+			const int32 Step = CentreAlong >= 0.0 ? Way : -Way;
+			// From the line itself (the nearest course point is up to a point's spacing off it).
+			double Left = FMath::Abs(CentreAlong) + (CentreAlong >= 0.0 ? -1.0 : 1.0) * FVector2d::DotProduct(Course[Near], StartBoxDir);
+			int32 i = Near;
+			for (int32 Guard = 0; Guard < N; ++Guard)
+			{
+				const int32 j = ((i + Step) % N + N) % N;
+				const double Seg = FVector2d::Distance(Course[i], Course[j]);
+				if (Seg > Left || Guard == N - 1)
+				{
+					const FVector2d Along = (Course[j] - Course[i]).GetSafeNormal();
+					StartBoxCentreM = Course[i] + Along * FMath::Max(Left, 0.0);
+					StartBoxDir = Step == Way ? Along : -Along;
+					break;
+				}
+				Left -= Seg;
+				i = j;
+			}
+		}
 		bStartBoxLaid = false;
 		StartBoxTriedAt = -100.0;
 		if (Mesh) Mesh->SetVisibility(false);
 	}
 
 	// The line's frame: metres east and north of the line's centre; Dir the racing direction, Right its right.
-	const double B = FMath::DegreesToRadians(Gate.BearingDeg);
-	const FVector2d Dir(FMath::Sin(B), FMath::Cos(B)), Right(FMath::Cos(B), -FMath::Sin(B));
+	const FVector2d Dir = StartBoxDir, Right(StartBoxDir.Y, -StartBoxDir.X);
 	const FVector CarCm = Car->GetActorLocation();
 	double Lon = 0.0, Lat = 0.0;
 	Frame.WorldCmToLonLat(CarCm, Lon, Lat);
 	const FVector2d P = LapTimer.ToLocal(Lon, Lat);
-	const double Along = FVector2d::DotProduct(P, Dir), Across = FVector2d::DotProduct(P, Right);
-	const FVector2d CentreM = Dir * CentreAlong;
+	const FVector2d CentreM = StartBoxCentreM;
+	const double Along = FVector2d::DotProduct(P - CentreM, Dir), Across = FVector2d::DotProduct(P - CentreM, Right);
 	StartBoxDistM = FVector2d::Distance(P, CentreM);
 	const FVector2d CentreLL = LapTimer.ToLonLat(CentreM);
 	const FVector CentreCm = Frame.LonLatToWorldCm(CentreLL.X, CentreLL.Y, 0.0);
@@ -135,11 +171,11 @@ void FOsdsDriveHud::UpdateStartBox(AOsdsHUD& Hud, float DeltaS)
 	}
 	bInStartBox = !bBlocked && StartBox.IsArmed() && StartBox.IsInside(Along, Across);
 	// A stop near the box that is not in it, once a stop: where the car is (a driver who missed the box, a test).
-	const bool bStoppedNear = Speed < FOsdsStartBox::StopSpeedMps && StartBoxDistM < 40.0 && !bInStartBox;
+	const bool bStoppedNear = Speed < FOsdsStartBox::StopSpeedMps && StartBoxDistM < 40.0 && !StartBox.IsInside(Along, Across);
 	if (bStoppedNear && !bStartBoxMissLogged)
 	{
-		UE_LOG(LogOsdsStartBox, Display, TEXT("START BOX %s: the car stopped near the box and not in it: %.1f m along (box %.1f to %.1f), %.1f m across (box to %.1f each side)%s"),
-			*Gate.TrackId, Along, CentreAlong - FOsdsStartBox::HalfLengthM, CentreAlong + FOsdsStartBox::HalfLengthM, Across, StartBox.GetHalfWidthM(), bBlocked ? TEXT(", menu or race on") : TEXT(""));
+		UE_LOG(LogOsdsStartBox, Display, TEXT("START BOX %s: the car stopped near the box and not in it: %.1f m along from its centre (box %.1f each way), %.1f m across (box %.1f each side)"),
+			*Gate.TrackId, Along, FOsdsStartBox::HalfLengthM, Across, StartBox.GetHalfWidthM());
 	}
 	bStartBoxMissLogged = bStoppedNear;
 }
@@ -250,7 +286,7 @@ void FOsdsDriveHud::LayStartBox(AOsdsHUD& Hud, const FVector2d& CentreM, const F
 	bStartBoxLaid = true;
 	StartBoxCentreCm = FVector(Origin.X, Origin.Y, Z);
 	UE_LOG(LogOsdsStartBox, Display, TEXT("START BOX %s: laid %.0f m %s the line, %.1f m wide and %.0f m long (%d quads), ground at %.1f m"),
-		*LapTimer.GetGate().TrackId, FMath::Abs(StartBox.GetCentreAlongM()), StartBox.GetCentreAlongM() < 0.0 ? TEXT("behind") : TEXT("past"),
+		*LapTimer.GetGate().TrackId, CentreM.Size(), FVector2d::DotProduct(CentreM, Dir) < 0.0 ? TEXT("behind") : TEXT("past"),
 		2.0 * HW, 2.0 * HL, Verts.Num() / 4, Z / 100.0);
 }
 

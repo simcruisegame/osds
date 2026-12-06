@@ -657,9 +657,9 @@ void AOsdsPlayerController::OpenTrackStart(int32 Row)
 	Add(OsdsTheme::EIcon::Flag, TEXT("Hot lap"), TEXT("Alone on the track, against the ghost of this car's best lap here"));
 	Add(OsdsTheme::EIcon::Flag, TEXT("Race"), FString::Printf(TEXT("%d %s like yours on the same physics, from the back of the grid"), Cars, Cars == 1 ? TEXT("car") : TEXT("cars")),
 		FString::Printf(TEXT("%d %s"), Laps, Laps == 1 ? TEXT("lap") : TEXT("laps")));
-	Add(OsdsTheme::EIcon::Star, TEXT("Cars"), TEXT("How many cars race against you (1 to 11). A changes it."), FString::FromInt(Cars));
-	Add(OsdsTheme::EIcon::Star, TEXT("Drivers"), TEXT("How good the other drivers are, Rookie to Ace. A changes it."), FOsdsRaceSkill::Name(Level));
-	Add(OsdsTheme::EIcon::Star, TEXT("Laps"), TEXT("The length of the race. A changes it."), FString::FromInt(Laps));
+	Add(OsdsTheme::EIcon::Star, TEXT("Cars"), TEXT("How many cars race against you (1 to 11). Choose it to change it."), FString::FromInt(Cars));
+	Add(OsdsTheme::EIcon::Star, TEXT("Drivers"), TEXT("How good the other drivers are, Rookie to Ace. Choose it to change it."), FOsdsRaceSkill::Name(Level));
+	Add(OsdsTheme::EIcon::Star, TEXT("Laps"), TEXT("The length of the race. Choose it to change it."), FString::FromInt(Laps));
 	Add(OsdsTheme::EIcon::Drive, TEXT("Keep driving"), TEXT("Close this menu. Leave the box and stop in it again to open it."));
 	TSharedRef<SOsdsListMenu> List = SNew(SOsdsListMenu)
 		.Title(TEXT("At the start box"))
