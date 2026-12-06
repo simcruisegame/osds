@@ -661,14 +661,7 @@ void AOsdsPlayerController::OpenTrackStart(int32 Row)
 	Add(OsdsTheme::EIcon::Star, TEXT("Drivers"), TEXT("How good the other drivers are, Rookie to Ace. Choose it to change it."), FOsdsRaceSkill::Name(Level));
 	Add(OsdsTheme::EIcon::Star, TEXT("Laps"), TEXT("The length of the race. Choose it to change it."), FString::FromInt(Laps));
 	Add(OsdsTheme::EIcon::Drive, TEXT("Keep driving"), TEXT("Close this menu. Leave the box and stop in it again to open it."));
-	TSharedRef<SOsdsListMenu> List = SNew(SOsdsListMenu)
-		.Title(TEXT("At the start box"))
-		.Help(TEXT("Set a lap time alone, or race other cars. The lap times, the place and the tyres show by themselves."))
-		.Footer(OsdsTracks::Disclaimer)
-		.Items(Items)
-		.Row(Row)
-		.bPad(bUsingGamepad)
-		.OnChoose_Lambda([this](int32 Index)
+	auto Choose = [this](int32 Index)
 		{
 			UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld());
 			if (!Race) return;
@@ -713,11 +706,33 @@ void AOsdsPlayerController::OpenTrackStart(int32 Row)
 			}
 			default: CloseOverlays(); break;
 			}
-		})
+		};
+	TSharedRef<SOsdsListMenu> List = SNew(SOsdsListMenu)
+		.Title(TEXT("At the start box"))
+		.Help(TEXT("Set a lap time alone, or race other cars. The lap times, the place and the tyres show by themselves."))
+		.Footer(OsdsTracks::Disclaimer)
+		.Items(Items)
+		.Row(Row)
+		.bPad(bUsingGamepad)
+		.OnChoose_Lambda(Choose)
 		.OnBack_Lambda([this]() { CloseOverlays(); });
 	ListPanel = List;
 	// A review drive (-OsdsPreflight) keeps running under the menu, so its frames show it.
 	ShowOverlay(List, List, !FParse::Param(FCommandLine::Get(), TEXT("OsdsPreflight")));
+	// A review drive can choose a row itself, 3 s after the menu opens (once): -OsdsTrackMenuPick=race or hotlap.
+	static bool bPicked = false;
+	FString Pick;
+	if (!bPicked && FParse::Param(FCommandLine::Get(), TEXT("OsdsPreflight")) && FParse::Value(FCommandLine::Get(), TEXT("OsdsTrackMenuPick="), Pick))
+	{
+		bPicked = true;
+		const int32 PickRow = Pick.Equals(TEXT("race"), ESearchCase::IgnoreCase) ? int32(RowRace) : int32(RowHotLap);
+		FTimerHandle Handle;
+		GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [Choose, PickRow, Pick]()
+		{
+			UE_LOG(LogTemp, Display, TEXT("TRACK MENU: the review drive chooses '%s'"), *Pick);
+			Choose(PickRow);
+		}), 3.f, false);
+	}
 }
 
 void AOsdsPlayerController::OpenQuitConfirm()
