@@ -221,7 +221,9 @@ struct OSDS_API FOsdsTileBuild
 	FOsdsMeshData Layers[static_cast<int32>(EOsdsTileLayer::Count)];
 	TArray<FColor> Mask;                   // OsdsGroundMask::Size^2, linear
 	TArray<TArray<FColor>> MaskMips;       // its mip chain, built on the worker (drawn runs)
+	TArray<TArray<FColor>> RecipeMips;     // the ground recipe (OsdsGroundRecipe) and its mips, built on the worker (drawn runs)
 	FString AerialKey;
+	int32 BuildingCount = 0; // the tile's building footprints (OsdsClimate::WildGrassBuiltFactor)
 	FOsdsRoadNetwork Roads;
 	/** Town and neighbourhood names for the map (the tile's `places`). */
 	TArray<FOsdsMapPlace> MapPlaces;
@@ -237,6 +239,7 @@ struct OSDS_API FOsdsTileBuild
 	int32 BlendVertices = 0;
 	int32 BlendZeroWidth = 0;
 	double TransitionMs = 0.0; // the per-vertex Transition pass, for the frame-time report
+	double RecipeMs = 0.0;     // the ground recipe (OsdsGroundRecipe), on the worker
 
 	// Road ends on this tile's edges (seam contracts for neighbours built later).
 	TArray<FOsdsSeamEnd> SeamEnds;
@@ -315,6 +318,8 @@ struct OSDS_API FOsdsTileBuild
 	bool IntersectsBuilding(const FVector2d& SiteM, double RadiusM, double BaseM, double TopM) const;
 	/** Has it any building outline (so a plant on a neighbouring tile may need to make way)? */
 	bool HasBuildings() const { return BuildingFootprints.Num() > 0; }
+	/** Every retained building outline (tile metres), for the ground recipe (OsdsGroundRecipe). */
+	void ForEachBuildingFootprint(TFunctionRef<void(const TArray<FVector2d>& RingM)> Visit) const { for (const FBuildingFootprint& F : BuildingFootprints) Visit(F.RingM); }
 
 private:
 	struct FBuildingFootprint

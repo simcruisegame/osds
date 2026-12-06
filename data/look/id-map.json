@@ -1,0 +1,28 @@
+{
+ "version": 1,
+ "note": "Surface ids of the id view (osds.Look.IdView 1, Source/OSDS/Private/Environment/OsdsIdView.cpp). base_colour: the linear BaseColor of a world-tile layer in the id view (the ground split by its shader). stencil: the CustomStencil value of actors that are not tile layers. Keep both equal to the code. repaint: whether the offline repaint may touch it (cars never).",
+ "base_colour": {
+  "grass": {"rgb": [0.0, 0.6, 0.0], "repaint": true},
+  "grass-cured": {"rgb": [0.6, 0.5, 0.0], "repaint": true},
+  "bare-soil": {"rgb": [0.4, 0.2, 0.0], "repaint": true},
+  "sand": {"rgb": [0.8, 0.8, 0.0], "repaint": true},
+  "paved-ground": {"rgb": [0.5, 0.5, 0.5], "repaint": true},
+  "water": {"rgb": [0.0, 0.0, 0.6], "repaint": false},
+  "asphalt": {"rgb": [0.2, 0.2, 0.2], "repaint": true},
+  "concrete": {"rgb": [0.8, 0.8, 0.8], "repaint": true},
+  "paint": {"rgb": [1.0, 0.0, 0.0], "repaint": true},
+  "building": {"rgb": [0.6, 0.0, 0.6], "repaint": true},
+  "props": {"rgb": [0.0, 0.6, 0.6], "repaint": false},
+  "foliage": {"rgb": [0.0, 0.3, 0.0], "repaint": true},
+  "signs": {"rgb": [1.0, 1.0, 1.0], "repaint": false}
+ },
+ "stencil": {
+  "player-car": {"value": 10, "repaint": false},
+  "traffic-car": {"value": 11, "repaint": false},
+  "tree": {"value": 20, "repaint": true},
+  "barrier": {"value": 30, "repaint": true},
+  "bridge": {"value": 31, "repaint": true},
+  "signal": {"value": 32, "repaint": false},
+  "far-landscape": {"value": 40, "repaint": true}
+ }
+}

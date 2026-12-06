@@ -55,8 +55,11 @@ struct OSDS_API FOsdsDaylightModel
 	/**
 	 * The white point (K) a camera's auto white balance picks under this daylight: the engine's
 	 * neutral 6500 K with the sun 4 degrees or more below the horizon and under overcast; under
-	 * a clear sky 5000 K for a low sun up to 6000 K for a high one, blending between at dawn and
-	 * dusk. The warmer the light, the lower the setting. Estimates inside the 4000-6500 K that
+	 * a clear sky 5000 K for a low sun up to 6500 K for a high one, blending between at dawn and
+	 * dusk (5600 K at 20 degrees, 6200 K at 40). The high-sun points were 5300 / 5800 / 6000 K until
+	 * 2026-12-06: they took nearly all the warmth out of midday sun, and Ocean Drive and Laguna Seca
+	 * read cool and grey beside the launch-video target frames; a camera on its daylight setting keeps
+	 * that warmth (lab/look/loop1-light.md). The warmer the light, the lower the setting. Estimates inside the 4000-6500 K that
 	 * global daylight spans (Hernandez-Andres et al. 1999, correlated colour temperature of
 	 * daylight and skylight); phone and dash cameras remove most, not all, of the warmth.
 	 */
