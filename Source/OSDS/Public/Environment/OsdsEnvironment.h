@@ -291,6 +291,8 @@ private:
 	double SkyGlowNits = 0.0;
 	void ApplyClouds();
 	void ApplyExposure();
+	/** The camera-look pass (osds.Look.Cine): bloom, vignette, grain, depth of field, split tone, sun rays, far haze. */
+	void ApplyCameraLook(float Day);
 	bool bDriverView = false;
 	FOsdsColourLook ColourLook;
 

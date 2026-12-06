@@ -517,6 +517,27 @@ baseColor *= lerp(1.0, dl, 0.55 * veg + 0.25 * sand + 0.4 * (bare + paved)) * hu
 	baseColor = Lb + (baseColor - Lb) * (sat > sMax && den > 1e-5 ? saturate(sMax * Lb / den) : 1.0);
 	baseColor *= min(1.0, lerp(0.8, 0.18, veg) / Lb);
 }
+// The ground recipe (OsdsGroundRecipe, lab/look/tile-projector.md; RecipeOn 0 without one): one texel
+// per 0.54 m, built on the tile worker from what the tile placed. R wear (grass trodden thin beside paths
+// and in patches), G grime (wall bases, kerbs), B litter (the ring under a palm), A edge (near a cover
+// boundary, where the cover frays). Noise breaks each one up below the texel. Colours and weights are
+// estimates, tuned on the Ocean Drive park against the owner's targets.
+if (RecipeOn > 0.5)
+{
+	float4 rec = saturate(Texture2DSample(Recipe, RecipeSampler, uv));
+	rec.rgb = pow(rec.rgb, 1.0 / 2.2); // stored sRGB as the mask; alpha is linear
+	FEB rb; float rpx = max(fpx, 1e-4);
+	float n1 = rb.N(m, 1.7, 61.0, rpx), n2 = rb.N(m, 0.45, 62.0, rpx);
+	float wear = saturate(rec.r + rec.a * saturate(0.35 + n1) * 0.6);
+	wear = saturate((wear - 0.25 + 0.45 * n1 + 0.25 * n2) * 1.8) * saturate(veg * 1.4) * (1.0 - saturate(paved * 2.0)) * (1.0 - water); // the path itself stays paving
+	float3 trod = float3(0.115, 0.095, 0.068) * lerp(float3(1.0, 1.0, 1.0), p1, 0.5);
+	baseColor = lerp(baseColor, trod, wear * RecipeGain * 0.85);
+	float lit = saturate((rec.b - 0.3 + 0.55 * n2 + 0.35 * n1) * 1.6) * (1.0 - water) * (1.0 - saturate(paved * 2.0)); // ragged, not a disc
+	float3 litterCol = float3(0.105, 0.080, 0.050) * lerp(0.75, 1.25, saturate(0.5 + n2 * 1.5));
+	baseColor = lerp(baseColor, litterCol, lit * RecipeGain * 0.8);
+	float grime = saturate(rec.g * (0.6 + 0.8 * n1));
+	baseColor *= 1.0 - 0.38 * grime * RecipeGain;
+}
 // Inland water seen from a car reads dark, not teal: open water reflects about 6 % of sunlight (the
 // usual albedo figure for lakes, estimate here), and a pond in dry country is olive-brown with sediment
 // and algae (estimate). The teal stood out as bright pools beside Laguna Seca (2026-12-05).
@@ -1599,6 +1620,9 @@ return col;
 			AddInput(Custom, TEXT("TintPaved"), VectorParam(Material, TEXT("TintPaved"), FLinearColor(1, 1, 1, 1)));
 			AddInput(Custom, TEXT("SnowCover"), ScalarParam(Material, TEXT("SnowCover"), 0.f));
 			AddInput(Custom, TEXT("Mask"), TextureParam(Material, TEXT("Mask"), DefaultTexture));
+			AddInput(Custom, TEXT("Recipe"), TextureParam(Material, TEXT("Recipe"), DefaultTexture));
+			AddInput(Custom, TEXT("RecipeOn"), ScalarParam(Material, TEXT("RecipeOn"), 0.f));
+			AddInput(Custom, TEXT("RecipeGain"), ScalarParam(Material, TEXT("RecipeGain"), 1.f));
 			AddInput(Custom, TEXT("Aerial"), TextureParam(Material, TEXT("Aerial"), DefaultTexture));
 			AddInput(Custom, TEXT("AerialPrev"), TextureParam(Material, TEXT("AerialPrev"), DefaultTexture));
 			AddInput(Custom, TEXT("AerialBlend"), ScalarParam(Material, TEXT("AerialBlend"), 1.f));

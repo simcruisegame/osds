@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "World/OsdsTileBuilder.h"
+#include "World/OsdsGroundRecipe.h"
 #include "World/OsdsTransitions.h"
 #include "Algo/Reverse.h"
 #include "MeshCardBuild.h"
@@ -1906,6 +1907,19 @@ namespace OsdsTileBuilder
 			B.RenderData = MakeRenderData(Parts);
 			// The ground mask's mip chain too, so the game thread only uploads it.
 			UOsdsWorldResources::BuildMipChain(B.Mask, OsdsGroundMask::Size, OsdsGroundMask::Size, true, B.MaskMips);
+			// The ground recipe (lab/look/tile-projector.md): wear, grime, litter and edge break-up per cell,
+			// from what this build already placed. -OsdsNoGroundRecipe leaves it out (the shader then reads blank).
+			static const bool bNoRecipe = FParse::Param(FCommandLine::Get(), TEXT("OsdsNoGroundRecipe"));
+			if (!bNoRecipe)
+			{
+				const double RecipeStart = FPlatformTime::Seconds();
+				TArray<FColor> Recipe;
+				OsdsGroundRecipe::Build(B, Recipe);
+				UOsdsWorldResources::BuildMipChain(Recipe, OsdsGroundRecipe::Size, OsdsGroundRecipe::Size, true, B.RecipeMips); // sRGB as the mask (every material texture here is)
+				B.RecipeMs = (FPlatformTime::Seconds() - RecipeStart) * 1000.0;
+				static std::atomic<int32> Logged{0};
+				if (Logged.fetch_add(1) < 12) UE_LOG(LogTemp, Display, TEXT("OsdsRecipe: %s %.1f ms"), *OsdsTileName(Data.Id), B.RecipeMs);
+			}
 		}
 
 		// The road faces for the start pick, before an install empties the layers.
