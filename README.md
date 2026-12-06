@@ -6,14 +6,17 @@
 </p>
 
 <p align="center">
-  <b>Drive any real road in the US, and 36 real race tracks.</b> A free, open-source driving simulator for Windows, made in Unreal Engine 5.<br>
+  <b>Drive any real road in the US, and 36 real race tracks.</b><br>
+  A free, open-source driving simulator for Windows, made in Unreal Engine 5.<br>
   Roads, terrain, buildings and trees are built live from OpenStreetMap, USGS elevation and aerial photos.<br>
   Cars are calibrated against real road tests. Keyboard, Xbox controller or USB wheel.
 </p>
 
-<div style="background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 12px 16px; margin-bottom: 16px; border-radius: 4px;">
-  <strong>Note from the developer:</strong> (PLEASE STAR IN GITHUB <3) 3.0 is out, with real race tracks and better physics. This is an open-source project started by a solo developer (And Claude, Mostly). Everyone is encouraged to jump in, contribute, and send PRs to help build this together! Backstory: A couple of weeks ago this whole game was just a random idea - I started messaging Claude about modern game development, open-source architecture, licensing for integrating other projects and data, and it started blowing my mind. This is a fun project, would love to see others contribute! I know it has a lot of bugs but I don't want to throw a ton of money at this so I have a 20$ a month Claude sub developing as efficiently as possible. So, more to come! 
-</div>
+> **Note from the developer:** (PLEASE STAR ON GITHUB <3) 3.0 is out, with real race tracks and better physics, and 4.0 is in the works ([see what is coming](#coming-in-40)). This is an open-source project started by a solo developer (and Claude, mostly). Everyone is encouraged to jump in, contribute, and send PRs to help build this together!
+>
+> Backstory: a couple of weeks ago this whole game was just a random idea. I started messaging Claude about modern game development, open-source architecture, and licensing for integrating other projects and data, and it started blowing my mind. This is a fun project, and I would love to see others contribute! I know it has a lot of bugs, but I don't want to throw a ton of money at this, so I have a $20 a month Claude sub developing as efficiently as possible.
+>
+> Thank you for being a part of my new hobby. Questions? Write to [hello@maeaisolutions.com](mailto:hello@maeaisolutions.com). More to come!
 
 <p align="center">
   <a href="https://github.com/simcruisegame/osds/releases/latest"><b>Download for Windows</b></a>
