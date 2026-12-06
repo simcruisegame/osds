@@ -196,6 +196,11 @@ void SOsdsPauseMenu::Construct(const FArguments& InArgs)
 			[
 				SNew(STextBlock).Text_Lambda([this]() { return FText::FromString(State.Where); }).Font(Font(EWeight::Regular, 22.f)).ColorAndOpacity(Mist())
 			]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(0.f, 6.f, 0.f, 0.f)
+			[
+				SNew(STextBlock).Text_Lambda([this]() { return FText::FromString(State.NewVersion); }).Font(Font(EWeight::Regular, 20.f)).ColorAndOpacity(Amber())
+					.Visibility_Lambda([this]() { return State.NewVersion.IsEmpty() ? EVisibility::Collapsed : EVisibility::HitTestInvisible; })
+			]
 		]
 		+ SOverlay::Slot()
 		[
