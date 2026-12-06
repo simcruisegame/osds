@@ -24,6 +24,7 @@
 #include "Gameplay/OsdsRaceSubsystem.h"
 #include "Gameplay/OsdsRoutePlanner.h"
 #include "Gameplay/OsdsRouteSubsystem.h"
+#include "Gameplay/OsdsVersionCheck.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Live/OsdsLiveWorldSubsystem.h"
@@ -215,6 +216,10 @@ FOsdsMenuState AOsdsPlayerController::MenuState() const
 		if (Live->GetWeather().bValid) Where += FString::Printf(TEXT(", %d F"), FMath::RoundToInt(Live->GetWeather().TemperatureC * 9.f / 5.f + 32.f));
 	}
 	State.Where = Rest.IsEmpty() ? Where : Rest + TEXT(", ") + Where;
+	if (const UGameInstance* Instance = GetGameInstance())
+	{
+		if (const UOsdsVersionSubsystem* Version = Instance->GetSubsystem<UOsdsVersionSubsystem>()) State.NewVersion = Version->GetMenuLine();
+	}
 
 	auto Set = [&State](EOsdsMenuRow Row, const FString& Text, const FString& Unit = FString(), float Fraction = 0.f, float Stock = -1.f)
 	{

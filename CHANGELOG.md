@@ -4,6 +4,7 @@ The short version of each release, newest first. Every release has full notes in
 
 ## Unreleased
 
+- The menu says when a newer version is out: "Version 3.1.0 is available (you have 3.0.0)" under the place name. The game asks once per launch with one request to the project's public releases page and sends nothing about the player or the PC; with no network it shows nothing. `-OsdsNoUpdateCheck` turns it off.
 - The 2001 Miata is now a turbo build: about 300 hp at 20 psi (estimates for a typical NB 1.8 turbo street build), boost that builds from 2500 rpm with a short lag and vents when you lift, 225/45R15 tyres on 15x9 wheels, a rear wing with real downforce, and a boost gauge under the rev bar (psi on boost, inHg of vacuum off it). Skidpad 0.99 g; 0-60 mph is traction-limited at about 6 s on the bench.
 - Roads meet the ground: the edge of a road with no kerb, and of a race track, now slopes down onto the ground instead of standing on a hidden wall that showed as a 10-70 cm step beside the road. A race track has level run-off beside it, not a roadside ditch. A new check counts such steps (34909 on the Miami test tiles before, 497 after, almost all where two roads meet).
 - Race-track kerbs are raised now: a 35 mm ramp up to the track edge that the wheels ride over (estimate; FIA kerbs stand at most 50 mm). Grass and dirt off the road grip less (about 0.65 of dry asphalt, a third less when wet; estimates from skid tests on grass and Wong's earth-road figure), so running wide at a track costs time.

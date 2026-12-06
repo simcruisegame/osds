@@ -247,6 +247,8 @@ Options:
 | `-OsdsRace=3` | A race at the track (level 1 Rookie to 5 Ace) once the car stands on loaded ground for 3 s |
 | `-OsdsRaceBot` | With `-OsdsRace`: an Ace driver drives the player's car on the racing line, at race pace (track test drives) |
 | `-OsdsRaceCars=N` | Race cars against the player (0-11) |
+| `-OsdsNoUpdateCheck` | Do not ask for the latest release at launch (the game asks once, with one request to the project's public releases page; `OSDS_MAP_OFFLINE=1`, unattended runs and tests also skip it) |
+| `-OsdsLatestVersion=3.1.0` | Take this as the latest release without the network, to see the "Version ... is available" line on the menu |
 | `-OsdsView=2` | Start in another view: 0 driver, 1 hood, 2 near chase, 3 far chase, 4 scenic (for captures) |
 | `-OsdsRealTime` | Follow the computer's clock (the sun and moon where they are right now) |
 | `-OsdsGraphics=ultra` | Graphics preset (`low`, `medium`, `high`, `ultra`; default chosen from the GPU: High on the RTX 2070 Super Max-Q) |
