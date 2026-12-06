@@ -12,7 +12,7 @@
   Cars are calibrated against real road tests. Keyboard, Xbox controller or USB wheel.
 </p>
 
-> **Note from the developer:** (PLEASE STAR ON GITHUB <3) 3.0 is out, with real race tracks and better physics, and 4.0 is in the works ([see what is coming](#coming-in-40)). This is an open-source project started by a solo developer (and Claude, mostly). Everyone is encouraged to jump in, contribute, and send PRs to help build this together!
+> **Note from the developer:** (PLEASE STAR ON GITHUB <3) 4.1 is out, with races against other cars, a lap timer, tyre heat and new engine sound, and more is in the works ([see what is coming](#coming-next)). This is an open-source project started by a solo developer (and Claude, mostly). Everyone is encouraged to jump in, contribute, and send PRs to help build this together!
 >
 > Backstory: a couple of weeks ago this whole game was just a random idea. I started messaging Claude about modern game development, open-source architecture, and licensing for integrating other projects and data, and it started blowing my mind. This is a fun project, and I would love to see others contribute! I know it has a lot of bugs, but I don't want to throw a ton of money at this, so I have a $20 a month Claude sub developing as efficiently as possible.
 >
@@ -23,7 +23,7 @@
   · <a href="https://simcruisegame.github.io/osds/">Website</a>
   · <a href="docs/controls.md">Controls</a>
   · <a href="CHANGELOG.md">What's new</a>
-  · <a href="#coming-in-40">Coming in 4.0</a>
+  · <a href="#coming-next">Coming next</a>
   · <a href="docs/technical-deep-dive.md">How it works</a>
 </p>
 
@@ -89,28 +89,24 @@ Everything else, including stability control (ESC): [docs/controls.md](docs/cont
 
 More in [docs/images/](docs/images/).
 
-## Coming in 4.0
+## Coming next
 
-4.0 is the next big release. There is no date yet. This is the plan, and plans can change.
+There is no date yet. This is the plan, and plans can change.
 
-**Built, and in the next release:**
-
-- **Lap timer.** The clock starts when you cross the start/finish line. You see your lap, your last lap and your best lap, with three sectors per track.
-- **Tyre and brake heat.** Cold tyres grip less. Hot tyres and hot brakes fade. The HUD shows the temperature of each tyre.
+**New in 4.1:** races against 1 to 11 cars at the race tracks, a lap timer with sectors and a ghost of your best lap, tyre and brake heat, a new engine sound, your own cars from a folder, and a message in the menu when a newer version is out. [Full notes](docs/release/notes/4.1.0.md)
 
 **In work now:**
 
+- **Race setup.** Practice, qualifying and time trial sessions, a grid from qualifying, and a results screen.
 - **Carstellation, the car builder.** It makes a car for the game from photos and documents of the real car. An engineer check makes sure that the numbers agree with the real car.
 - **Real cockpits.** The inside of each car will look like the inside of the real car.
-- **Track mode.** At a race track, the race HUD and the telemetry come on by themselves, and a ghost of your best lap drives with you.
+- **A more real world.** Ground cover, plants, worn surfaces and building depth near the car.
 
 **Planned:**
 
-- 10 cars.
 - A garage where you change the rims, the tyres and the colour.
 - Updates from inside the game.
 - The map is saved while you play, so a place loads faster the next time.
-- Your own cars: build a car with Carstellation and drive it.
 
 Do you want to help? Read [CONTRIBUTING.md](CONTRIBUTING.md) and open a pull request.
 
@@ -121,7 +117,9 @@ Do you want to help? Read [CONTRIBUTING.md](CONTRIBUTING.md) and open a pull req
 - Phoenix and Dover have one small bump each where two map tiles meet.
 - Very long bridges (the 8 km Mackinac Bridge) can still throw the car at a map-tile border.
 - The Ultra preset needs a strong graphics card; on a laptop, use High or Medium.
-- A new engine sound is in work. The garage (rims, tyres, colour) is planned for 4.0; see [Coming in 4.0](#coming-in-40).
+- The dashboard is too pale in some light (the low sun from the side).
+- The sport jet's wingtip trails are faint.
+- There is no practice or qualifying session yet; the garage (rims, tyres, colour) is planned. See [Coming next](#coming-next).
 - Full list per release: [CHANGELOG.md](CHANGELOG.md).
 
 ## Build from source
