@@ -125,6 +125,38 @@ private:
 	TMap<FIntPoint, TSharedPtr<FFetch, ESPMode::ThreadSafe>> Fetches;
 	TMap<FIntPoint, double> RetryAt;
 	TSet<FIntPoint> Shown;
+	/**
+	 * Where one tile's trees stand, worked out once (its crowns against the photograph, the roads, the
+	 * ground and the buildings) and kept while the tile is shown: a new tile's canopy no longer plants
+	 * every other tile again (Tail of the Dragon: 12,000 trees re-planted on each arrival, a frame of
+	 * 90 to 100 ms each time, 2026-12-06). Places are relative to the tile, so a rebase keeps them.
+	 */
+	struct FTilePlan
+	{
+		/** What the plan was made from: the tile's build, its photograph, palms, and which neighbours had buildings. */
+		const void* Build = nullptr;
+		uint16 Around = 0xFFFF;
+		TArray<FTransform> Trees;
+		TArray<FLinearColor> Colours;
+		TArray<bool> Pine;
+		TArray<FTransform> Palms;
+		TArray<int32> PalmVariant;
+		int32 Conflicts = 0, Trimmed = 0;
+	};
+	TMap<FIntPoint, FTilePlan> Plans;
+	/**
+	 * The crowns to draw, one ring (a species at one distance) a frame: filling all six in one frame
+	 * was 62 to 70 ms for 10,000 trees (measured on Tail of the Dragon, 2026-12-06), a stall on every
+	 * arriving tile. A ring is cleared and filled within its frame, so no frame is bare. After a
+	 * rebase all six go at once (the old places are wrong).
+	 */
+	TArray<TArray<FTransform>> PendingLists;
+	TArray<TArray<float>> PendingColours;
+	int32 PendingRing = INDEX_NONE;
+	void DrawRing(int32 Ring);
+	/** What the rings hold (or are being filled with): a refresh that would draw the same again is skipped. */
+	TSet<FIntPoint> Drawn;
+	FIntPoint DrawnOrigin = FIntPoint(MAX_int32, MAX_int32);
 	FIntPoint ShownOrigin = FIntPoint(MAX_int32, MAX_int32);
 	int32 ShownTilesInstalled = 0;
 	FString SeenTitle;

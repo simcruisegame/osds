@@ -155,6 +155,8 @@ private:
 	float RouteAlpha = 0.f;
 	/** This frame: the width the map holds in a top corner (the turn sign keeps clear of it on both sides). */
 	float TopCornerReserveX = 0.f;
+	/** The lap card's left edge this frame (0: no lap card): from the driver's seat the race card sits beside it, not under it. */
+	float LapCardLeftX = 0.f;
 
 	// Names on the map: the anchors of each built tile (made once), what was shown last frame, the cost.
 	struct FLabelTile

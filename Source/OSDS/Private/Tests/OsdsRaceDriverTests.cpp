@@ -5,6 +5,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Gameplay/OsdsRaceDriver.h"
+#include "Gameplay/OsdsRaceSubsystem.h"
 #include "Vehicle/CarDefinition.h"
 #include "World/OsdsTracks.h"
 
@@ -170,5 +171,33 @@ bool FOsdsRaceDriverSlideTest::RunTest(const FString&)
 	return true;
 }
 
-#endif
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRaceGapTest, "OSDS.Gameplay.Race.GapIsTime", DriverTestFlags)
+bool FOsdsRaceGapTest::RunTest(const FString&)
+{
+	// A car leaves the 100 m mark at 40 m/s; ten seconds on it is at 500 m. A player crawling past 300 m
+	// is five seconds behind it (it was there at 5 s), whatever the player's own speed.
+	FOsdsRaceTrace Ahead;
+	Ahead.Reset(-1000.0);
+	for (int32 i = 0; i <= 600; ++i) Ahead.Note(100.0 + 40.0 * i / 60.0, i / 60.0);
+	TestTrue(TEXT("the car ahead passed 300 m at 5 s"), FMath::IsNearlyEqual(Ahead.TimeAt(300.0), 5.0, 0.05));
+	TestTrue(TEXT("between two marks the time is in proportion"), FMath::IsNearlyEqual(Ahead.TimeAt(310.0), 5.25, 0.05));
+	TestEqual(TEXT("road it never drove (behind its grid slot) has no time"), Ahead.TimeAt(60.0), -1.0);
+	TestEqual(TEXT("road it has not reached has no time"), Ahead.TimeAt(560.0), -1.0);
+	TestTrue(TEXT("it pulled away within the first second"), Ahead.LeftStartAt() > 0.0 && Ahead.LeftStartAt() < 1.0);
+	TestEqual(TEXT("its grid slot is kept"), Ahead.GetStartM(), 100.0);
+	// One long frame (a hitch) fills the marks it jumped, in proportion.
+	FOsdsRaceTrace Jump;
+	Jump.Reset(0.0);
+	Jump.Note(0.0, 0.0);
+	Jump.Note(100.0, 4.0);
+	TestTrue(TEXT("a jumped mark is filled"), FMath::IsNearlyEqual(Jump.TimeAt(50.0), 2.0, 0.01));
+	// A lap round: the grid is behind the line (negative metres).
+	FOsdsRaceTrace Grid;
+	Grid.Reset(-6000.0);
+	Grid.Note(-20.0, 0.0);
+	Grid.Note(30.0, 3.0);
+	TestTrue(TEXT("across the line"), Grid.TimeAt(5.0) > 0.0 && Grid.TimeAt(5.0) < 3.0);
+	return true;
+}
 
+#endif
