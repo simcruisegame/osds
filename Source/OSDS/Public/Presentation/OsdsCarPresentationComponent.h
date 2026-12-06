@@ -214,7 +214,8 @@ private:
 	void AddAddons();
 	UStaticMeshComponent* MakeMeshComponent(USceneComponent* Parent, FName Name, class UStaticMesh* Mesh, const FTransform& Relative,
 		const TArray<int32>& SectionMaterials);
-	UMaterialInstanceDynamic* MaterialFor(int32 MaterialIndex);
+	/** bOwn: this car's own material even with shared materials (a surface the car draws on: a dial's face). */
+	UMaterialInstanceDynamic* MaterialFor(int32 MaterialIndex, bool bOwn = false);
 
 	UPROPERTY(VisibleAnywhere, Category = "OSDS|Presentation")
 	FString CarId;

@@ -219,9 +219,27 @@ bool FOsdsPresentationSharedMaterialsTest::RunTest(const FString& Parameters)
 		AddInfo(FString::Printf(TEXT("meridian_z parked: %d materials a car; two white cars %d together, white and red %d, shared and own %d"),
 			SetA.Num(), SetA.Union(SetB).Num(), SetA.Union(SetC).Num(), SetA.Union(SetOwn).Num()));
 		TestTrue(TEXT("a car has materials"), SetA.Num() > 3);
-		TestEqual(TEXT("two cars of one model and paint draw with the same materials"), SetA.Union(SetB).Num(), SetA.Num());
-		const int32 OnlyRed = SetC.Difference(SetA).Num();
+		// All but the surfaces a car draws on itself (its dial faces): at most a tenth of them.
+		const int32 OwnOfB = SetB.Difference(SetA).Num();
+		TestTrue(FString::Printf(TEXT("two cars of one model and paint draw with the same materials (%d of %d are the car's own)"), OwnOfB, SetB.Num()), OwnOfB * 10 <= SetB.Num());
+		// The red car against a second red car: what those two share and the white car does not have is the paint.
+		AOsdsCarPresentationActor* C2 = Park(TEXT("meridian_z"), &Red);
+		const TSet<UMaterialInterface*> RedPaint = C2 ? SetC.Intersect(MaterialsOf(C2)).Difference(SetA) : TSet<UMaterialInterface*>();
+		const int32 OnlyRed = RedPaint.Num();
 		TestTrue(FString::Printf(TEXT("another paint has its own paint materials only (%d of %d differ)"), OnlyRed, SetC.Num()), OnlyRed >= 1 && OnlyRed * 4 < SetC.Num());
+		for (UMaterialInterface* Material : RedPaint)
+		{
+			FLinearColor Base = FLinearColor::Black;
+			Material->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("BaseColor")), Base);
+			TestTrue(FString::Printf(TEXT("%s is red (%s)"), *Material->GetName(), *Base.ToString()), Base.Equals(Red, 0.01f));
+		}
+		// No lamp of a parked car is lit: nothing shared glows as a lit lamp does (a tail lamp is 300 nits, a dial's marks 250 on the car's own material).
+		for (UMaterialInterface* Material : SetA.Intersect(SetB))
+		{
+			FLinearColor Emissive = FLinearColor::Black;
+			Material->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("Emissive")), Emissive);
+			TestTrue(FString::Printf(TEXT("%s is not lit (%.0f nits)"), *Material->GetName(), Emissive.A), Emissive.A < 100.f);
+		}
 		TestEqual(TEXT("a car without shared materials shares none"), SetA.Intersect(SetOwn).Num(), 0);
 		TestFalse(TEXT("a shared car keeps its paint"), A->Presentation->SetPaintColor(Red));
 		TestTrue(TEXT("a car with its own materials takes paint"), Own->Presentation->SetPaintColor(Red));
