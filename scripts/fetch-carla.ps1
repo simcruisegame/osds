@@ -13,10 +13,12 @@
 .PARAMETER ListFolders
   Print the source and game folder lists and the skip list without cloning or copying assets.
 .PARAMETER Only
-  Fetch just these game folders (for example Static/Rock); a trial run, or to add one folder.
+  Fetch just these game folders (for example Static/Rock), and the single packages with Files; a
+  trial run, or to add one folder.
 .PARAMETER UseCacheAsIs
-  Do not touch git: copy from a cache that already holds the files' real contents (a full mirror),
-  and stop if any selected file is still an LFS pointer. The cache's sparse-checkout list is left alone.
+  Do not touch the cache's checkout: copy from a cache that already holds the files' real contents (a
+  full mirror), and stop if any selected file is still an LFS pointer. A single package outside the
+  cache's sparse checkout is read from its git objects and LFS store. The sparse-checkout list is left alone.
 #>
 param(
     [string]$Cache = 'C:\sc\carla-content',
@@ -53,19 +55,56 @@ $GameFolders = @(
     'Static/FX/Decals/Road', 'Static/FX/Decals/Pavement', 'Static/FX/Decals/GroundDeformation',
     'Static/FX/Decals/LargeDecalsMaterials'
 )
+# Single packages (no extension; .uasset, .uexp and .ubulk come with each): the street furniture
+# OsdsStreetProps draws (data/carla/props.json "furniture" entries) with their materials and maps,
+# listed by scripts/carla-deps.py, and what CARLA's master material needs besides its folder: the
+# weather parameter collection and the rain ripple map (without them the master does not compile and
+# every model on it is drawn default grey). The rest of Static/Static (about 1 GB) is not fetched.
+$GameFiles = @(
+    'Static/Static/00_LegacyAssets/Materials/FireHydrant/M_FireHydrant',
+    'Static/Static/00_LegacyAssets/Materials/FireHydrant/T_FireHydrant_d',
+    'Static/Static/00_LegacyAssets/Materials/FireHydrant/T_FireHydrant_h',
+    'Static/Static/00_LegacyAssets/Materials/FireHydrant/T_FireHydrant_n',
+    'Static/Static/00_LegacyAssets/Materials/FireHydrant/T_FireHydrant_orm',
+    'Static/Static/00_LegacyAssets/Materials/Trashcans/MI_TrashCan_3',
+    'Static/Static/00_LegacyAssets/Materials/Trashcans/T_TrashCan3_d',
+    'Static/Static/00_LegacyAssets/Materials/Trashcans/T_TrashCan3_n',
+    'Static/Static/00_LegacyAssets/Materials/Trashcans/T_TrashCan3_orm',
+    'Static/Static/00_LegacyAssets/SM_FireHdrant',
+    'Static/Static/Materials/Bench/Bench/MI_Bench_ATM',
+    'Static/Static/Materials/Bench/Bench/T_AtmBench_d',
+    'Static/Static/Materials/Bench/Bench/T_AtmBench_n',
+    'Static/Static/Materials/Bench/Bench/T_AtmBench_orm',
+    'Static/Static/Materials/Bollard/MI_Bollard_Grey',
+    'Static/Static/Materials/Bollard/T_Bollard_Grey_d',
+    'Static/Static/Materials/Bollard/T_Bollard_Grey_n',
+    'Static/Static/Materials/Bollard/T_Bollard_Grey_orm',
+    'Static/Static/Materials/BusStop/T_busStop_Glow',
+    'Static/Static/SM_Bench01',
+    'Static/Static/SM_Bollard_Grey',
+    'Static/Static/SM_TrashCan03',
+    'Static/Static/Town_C/Props/Material/ElectricBox/MI_ElectricBox05',
+    'Static/Static/Town_C/Props/Material/ElectricBox/T_ElectricBox05_D',
+    'Static/Static/Town_C/Props/Material/ElectricBox/T_ElectricBox05_N',
+    'Static/Static/Town_C/Props/Material/ElectricBox/T_ElectricBox05_ORM',
+    'Static/Static/Town_C/Props/SM_ElectricBox05',
+    'Blueprints/Weather/Materials/WeatherMaterialParameters',
+    'Static/FX/Particles/Rain/T_Rain_Ripples_n'
+)
 $SourceOnly = @(
     if ($VehicleSource.Count -gt 0) { 'Static/Car/GeneralMaterials' }
     foreach ($Vehicle in ($VehicleSource | Select-Object -Unique)) { "Static/Car/4Wheeled/$Vehicle" }
 )
 if ($Only.Count -gt 0) {
-    foreach ($O in $Only) { if ($GameFolders -notcontains $O) { throw "-Only $O is not a game folder (see -ListFolders)" } }
+    foreach ($O in $Only) { if ($O -ne 'Files' -and $GameFolders -notcontains $O) { throw "-Only $O is not a game folder or Files (see -ListFolders)" } }
     $GameFolders = @($GameFolders | Where-Object { $Only -contains $_ })
+    if ($Only -notcontains 'Files') { $GameFiles = @() }
 }
 $Folders = $GameFolders + $SourceOnly
 $SkipFile = Join-Path $Root 'data\carla\skip.json'
 $SkipPaths = @((Get-Content -Raw -LiteralPath $SkipFile | ConvertFrom-Json).skip | ForEach-Object { $_.path })
 if ($ListFolders) {
-    [pscustomobject]@{ Game = $GameFolders; SourceOnly = $SourceOnly; Skip = $SkipPaths } | ConvertTo-Json
+    [pscustomobject]@{ Game = $GameFolders; Files = $GameFiles; SourceOnly = $SourceOnly; Skip = $SkipPaths } | ConvertTo-Json
     return
 }
 # True when a file (a path under the cache) is on the skip list. A skip path matches itself (with or
@@ -80,6 +119,36 @@ function Test-Skipped([string]$Full, [string]$Base) {
     }
     return $false
 }
+# The checked-out files of $GameFiles in a checkout (each package's .uasset, .uexp and .ubulk that exist).
+function Get-FileSet([string]$Base) {
+    foreach ($P in $GameFiles) {
+        foreach ($Ext in '.uasset', '.uexp', '.ubulk') {
+            $Path = Join-Path $Base ($P.Replace('/', [string][char]92) + $Ext)
+            if (Test-Path -LiteralPath $Path) { Get-Item -LiteralPath $Path }
+        }
+    }
+}
+# A package of $GameFiles the cache's working tree does not have (outside its sparse checkout): read
+# from the cache's git objects and LFS store without touching its checkout (git cat-file, git lfs smudge).
+function Copy-FromObjects([string]$Base, [string]$Package, [string]$ToRoot) {
+    $Got = 0
+    foreach ($Ext in '.uasset', '.uexp', '.ubulk') {
+        $Rel = $Package + $Ext
+        # Through cmd: under -ErrorAction Stop, Windows PowerShell turns git's "does not exist" on stderr into an error.
+        cmd /c "git -C `"$Base`" cat-file -e `"HEAD:$Rel`" 2>nul"
+        if ($LASTEXITCODE -ne 0) { continue }
+        $To = Join-Path $ToRoot $Rel.Replace('/', [string][char]92)
+        New-Item -ItemType Directory -Force (Split-Path -Parent $To) | Out-Null
+        $Pointer = "$To.pointer"
+        cmd /c "git -C `"$Base`" cat-file -p `"HEAD:$Rel`" > `"$Pointer`""
+        if ($LASTEXITCODE -ne 0) { throw "CARLA read failed for $Rel" }
+        $Download = Start-Process git -ArgumentList 'lfs', 'smudge', '--', $Rel -WorkingDirectory $Base -WindowStyle Hidden -Wait -PassThru -RedirectStandardInput $Pointer -RedirectStandardOutput $To
+        Remove-Item -LiteralPath $Pointer
+        if ($Download.ExitCode -ne 0 -or (Get-Item -LiteralPath $To).Length -lt 300) { throw "CARLA LFS download failed for $Rel" }
+        $Got++
+    }
+    if ($Got -eq 0) { throw "CARLA has no $Package" }
+}
 function Get-Pointers([string]$Base) {
     foreach ($F in $Folders) {
         $Dir = Join-Path $Base $F.Replace('/', '\')
@@ -88,6 +157,9 @@ function Get-Pointers([string]$Base) {
             $_.Length -lt 300 -and -not (Test-Skipped $_.FullName $Base) -and
             (Get-Content -LiteralPath $_.FullName -TotalCount 1) -eq 'version https://git-lfs.github.com/spec/v1'
         }
+    }
+    foreach ($F in (Get-FileSet $Base)) {
+        if ($F.Length -lt 300 -and (Get-Content -LiteralPath $F.FullName -TotalCount 1) -eq 'version https://git-lfs.github.com/spec/v1') { $F }
     }
 }
 if ($UseCacheAsIs) {
@@ -105,7 +177,7 @@ if ($UseCacheAsIs) {
             if ($LASTEXITCODE -ne 0) { throw 'CARLA clone failed' }
         }
         $Cache = (Resolve-Path -LiteralPath $Cache).Path
-        (@('/LICENSE') + ($Folders | ForEach-Object { "/$_/" })) | git -C $Cache sparse-checkout set --no-cone --stdin
+        (@('/LICENSE') + ($Folders | ForEach-Object { "/$_/" }) + ($GameFiles | ForEach-Object { "/$_.*" })) | git -C $Cache sparse-checkout set --no-cone --stdin
         if ($LASTEXITCODE -ne 0) { throw 'CARLA sparse checkout setup failed' }
         git -C $Cache checkout -q ue5-dev
         if ($LASTEXITCODE -ne 0) { throw 'CARLA checkout failed' }
@@ -134,6 +206,19 @@ foreach ($F in $GameFolders) {
     New-Item -ItemType Directory -Force (Split-Path -Parent $To) | Out-Null
     robocopy (Join-Path $Cache $F.Replace('/', '\')) $To /E /NFL /NDL /NJH /NJS /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "CARLA copy failed for $F (Robocopy exit $LASTEXITCODE)" }
+}
+foreach ($P in $GameFiles) {
+    $From = Join-Path $Cache $P.Replace('/', [string][char]92)
+    $Have = @(Get-ChildItem -Path "$From.*" -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.uasset', '.uexp', '.ubulk' })
+    if ($Have.Count -gt 0) {
+        foreach ($F in $Have) {
+            $To = Join-Path $Root ("Content\Carla\" + $P.Replace('/', [string][char]92) + $F.Extension)
+            New-Item -ItemType Directory -Force (Split-Path -Parent $To) | Out-Null
+            Copy-Item -LiteralPath $F.FullName -Destination $To -Force
+        }
+    } elseif ($UseCacheAsIs) {
+        Copy-FromObjects $Cache $P (Join-Path $Root 'Content\Carla')
+    } else { throw "CARLA has no $P after the checkout" }
 }
 # Skip list, applied to the copy: deletes what an older run (or a folder copy above) brought in.
 $Removed = 0

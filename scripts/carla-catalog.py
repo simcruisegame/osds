@@ -23,6 +23,21 @@ RULES = [
     (r'^SM_WillowBush01$', 'bush', ['wet', 'north'], 150, True, False, 0.8, 1.2),
     (r'^SM_CypressBush01$', 'bush', ['south'], 150, True, False, 0.8, 1.2),
 ]
+# Street furniture (OsdsStreetProps): placed on OsdsStreetFurniture's spots instead of its code-built
+# boxes, drawn with the game's prop material from the model's textures. The picks and why:
+# lab/street-props/README.md. yaw_deg turns the model's front to +X (toward the road); tint says how
+# a place's colour paints it; native is its own main colour (sRGB, from the render sheets; estimate).
+# The mailbox is our own model (data/art/props/mailbox.glb, made in Blender; no third-party licence).
+# SM_Parkingmeter is left out: its decals carry card-network logos and a parking brand.
+FURNITURE = [
+    # (key, path, kind, cull m, collide, yaw deg, tint, native sRGB, rough, metal)
+    ('SM_FireHdrant', '/Game/Carla/Static/Static/00_LegacyAssets/SM_FireHdrant.SM_FireHdrant', 'hydrant', 120, True, 0, 'saturated', [150, 28, 26], 0.5, 0.0),
+    ('SM_Bench01', '/Game/Carla/Static/Static/SM_Bench01.SM_Bench01', 'bench', 120, True, -90, 'saturated', [92, 56, 36], 0.6, 0.0),
+    ('SM_TrashCan03', '/Game/Carla/Static/Static/SM_TrashCan03.SM_TrashCan03', 'bin', 120, True, 0, 'all', [46, 48, 50], 0.5, 0.6),
+    ('SM_Bollard_Grey', '/Game/Carla/Static/Static/SM_Bollard_Grey.SM_Bollard_Grey', 'bollard', 100, True, 0, 'all', [120, 122, 122], 0.5, 0.6),
+    ('SM_ElectricBox05', '/Game/Carla/Static/Static/Town_C/Props/SM_ElectricBox05.SM_ElectricBox05', 'utility_box', 150, True, -90, 'none', [40, 62, 52], 0.6, 0.0),
+    ('mailbox', 'data/art/props/mailbox.glb', 'mailbox', 100, True, 0, 'slots', [128, 128, 128], 0.5, 0.0),
+]
 # Only models that load with all their materials (OSDS.World.CarlaAssets writes Saved/CarlaAssets.txt).
 complete = None
 if os.path.exists('Saved/CarlaAssets.txt'):
@@ -43,6 +58,10 @@ for dirpath, _, files in os.walk(os.path.join(static, 'Vegetation')):
                 entries.append({'key': name, 'path': f'/Game/Carla/Static/{rel}.{name}', 'kind': kind, 'bands': bands,
                                 'cull_m': cull, 'shadow': shadow, 'collide': collide, 'min_scale': lo, 'max_scale': hi})
                 break
+for key, path, kind, cull, collide, yaw, tint, native, rough, metal in FURNITURE:
+    entries.append({'key': key, 'path': path, 'kind': kind, 'bands': [], 'cull_m': cull, 'shadow': True, 'shadow_m': 30,
+                    'collide': collide, 'min_scale': 1.0, 'max_scale': 1.0, 'furniture': True, 'yaw_deg': yaw, 'tint': tint,
+                    'native': native, 'rough': rough, 'metal': metal})
 out = {'source': 'CARLA simulator content (bitbucket.org/carla-simulator/carla-content, ue5-dev), CC-BY 4.0, CARLA Team; fetched by scripts/fetch-carla.ps1',
        'made_by': 'scripts/carla-catalog.py', 'entries': entries}
 os.makedirs('data/carla', exist_ok=True)

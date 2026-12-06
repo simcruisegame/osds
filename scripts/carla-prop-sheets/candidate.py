@@ -56,7 +56,7 @@ def main():
     rows_h = sum(head_h + T + text_h for _ in picks["rows"])
     img = Image.new("RGB", (cols * T, 70 + rows_h), (22, 22, 22))
     d = ImageDraw.Draw(img)
-    d.text((14, 14), "OSDS street props: CARLA candidates beside today's code-built version (proposal; nothing in the game yet)",
+    d.text((14, 14), "OSDS street props: picks (CARLA and our own) beside today's code-built version",
            fill=(245, 245, 245), font=fT)
     y = 70
     for r in picks["rows"]:
@@ -75,7 +75,7 @@ def main():
             p = os.path.join(a.raw, kind, name + ".png")
             if os.path.exists(p):
                 img.paste(Image.open(p).convert("RGB").resize((T, T), Image.LANCZOS), (x, y))
-            m = meta.get(kind, {}).get(name, {})
+            m = meta.get(kind, {}).get(name, {}) or {k: c[k] for k in ("size_m", "tris", "max_texture") if c and k in c}
             ty = y + T + 4
             label = "TODAY (code)" if kind == "_box" else name
             d.text((x + 8, ty), label, fill=(255, 230, 120) if kind == "_box" else (255, 255, 255), font=fB)
@@ -90,7 +90,7 @@ def main():
                 d.text((x + 8, ty), "%s tris   %.2f x %.2f x %.2f m   tex %s px" % (
                     "{:,}".format(tris) if tris else "?", sx, sy, sz, m.get("max_texture", "?")), fill=(210, 210, 210), font=fS)
                 ty += 21
-                d.text((x + 8, ty), "licence: CC BY 4.0 (CARLA Team)", fill=(170, 170, 170), font=fS)
+                d.text((x + 8, ty), "licence: " + c.get("licence", "CC BY 4.0 (CARLA Team)"), fill=(170, 170, 170), font=fS)
                 ty += 21
             else:
                 sx, sy, sz = m.get("size_m", [0, 0, 0])

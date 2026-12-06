@@ -1277,6 +1277,138 @@
    "collide": false,
    "min_scale": 0.8,
    "max_scale": 1.2
+  },
+  {
+   "key": "SM_FireHdrant",
+   "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_FireHdrant.SM_FireHdrant",
+   "kind": "hydrant",
+   "bands": [],
+   "cull_m": 120,
+   "shadow": true,
+   "shadow_m": 30,
+   "collide": true,
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "furniture": true,
+   "yaw_deg": 0,
+   "tint": "saturated",
+   "native": [
+    150,
+    28,
+    26
+   ],
+   "rough": 0.5,
+   "metal": 0.0
+  },
+  {
+   "key": "SM_Bench01",
+   "path": "/Game/Carla/Static/Static/SM_Bench01.SM_Bench01",
+   "kind": "bench",
+   "bands": [],
+   "cull_m": 120,
+   "shadow": true,
+   "shadow_m": 30,
+   "collide": true,
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "furniture": true,
+   "yaw_deg": -90,
+   "tint": "saturated",
+   "native": [
+    92,
+    56,
+    36
+   ],
+   "rough": 0.6,
+   "metal": 0.0
+  },
+  {
+   "key": "SM_TrashCan03",
+   "path": "/Game/Carla/Static/Static/SM_TrashCan03.SM_TrashCan03",
+   "kind": "bin",
+   "bands": [],
+   "cull_m": 120,
+   "shadow": true,
+   "shadow_m": 30,
+   "collide": true,
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "furniture": true,
+   "yaw_deg": 0,
+   "tint": "all",
+   "native": [
+    46,
+    48,
+    50
+   ],
+   "rough": 0.5,
+   "metal": 0.6
+  },
+  {
+   "key": "SM_Bollard_Grey",
+   "path": "/Game/Carla/Static/Static/SM_Bollard_Grey.SM_Bollard_Grey",
+   "kind": "bollard",
+   "bands": [],
+   "cull_m": 100,
+   "shadow": true,
+   "shadow_m": 30,
+   "collide": true,
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "furniture": true,
+   "yaw_deg": 0,
+   "tint": "all",
+   "native": [
+    120,
+    122,
+    122
+   ],
+   "rough": 0.5,
+   "metal": 0.6
+  },
+  {
+   "key": "SM_ElectricBox05",
+   "path": "/Game/Carla/Static/Static/Town_C/Props/SM_ElectricBox05.SM_ElectricBox05",
+   "kind": "utility_box",
+   "bands": [],
+   "cull_m": 150,
+   "shadow": true,
+   "shadow_m": 30,
+   "collide": true,
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "furniture": true,
+   "yaw_deg": -90,
+   "tint": "none",
+   "native": [
+    40,
+    62,
+    52
+   ],
+   "rough": 0.6,
+   "metal": 0.0
+  },
+  {
+   "key": "mailbox",
+   "path": "data/art/props/mailbox.glb",
+   "kind": "mailbox",
+   "bands": [],
+   "cull_m": 100,
+   "shadow": true,
+   "shadow_m": 30,
+   "collide": true,
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "furniture": true,
+   "yaw_deg": 0,
+   "tint": "slots",
+   "native": [
+    128,
+    128,
+    128
+   ],
+   "rough": 0.5,
+   "metal": 0.0
   }
  ]
 }

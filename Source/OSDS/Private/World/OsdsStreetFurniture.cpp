@@ -4,9 +4,12 @@
 
 #include "Knowledge/OsdsFurnitureData.h"
 #include "Knowledge/OsdsPlaceGraph.h"
+#include "World/OsdsCarlaCatalog.h"
 #include "World/OsdsCellContext.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsRoadNetwork.h"
+#include "World/OsdsStreetProps.h"
+#include "World/OsdsTileBuilder.h"
 #include "World/OsdsTileData.h"
 #include "World/OsdsTileDetail.h"
 #include "HAL/IConsoleManager.h"
@@ -83,10 +86,18 @@ namespace
 		return Default;
 	}
 
+	/** Whether an OSM colour word names a paint (else the default stands). */
+	bool HasPaint(const FString& Word)
+	{
+		FLinearColor C;
+		return !Word.IsEmpty() && (OsdsPlaceGraph::ParseColour(Word, C) || Word == TEXT("silver") || Word == TEXT("chrome"));
+	}
+
 	/** The look of a kind at this place: the strongest "<kind>:<colour>" fact of the region, or the default. */
-	FLinearColor PlaceColour(const FOsdsFactSet& Facts, const TCHAR* Kind, const FLinearColor& Default)
+	FLinearColor PlaceColour(const FOsdsFactSet& Facts, const TCHAR* Kind, const FLinearColor& Default, bool* bOutFact = nullptr)
 	{
 		const FName Best = Facts.Strongest(Kind);
+		if (bOutFact) *bOutFact = !Best.IsNone();
 		if (Best.IsNone()) return Default;
 		FString V = Best.ToString();
 		V.RemoveFromStart(FString(Kind) + TEXT(":"));
@@ -137,6 +148,28 @@ namespace
 		Out.Z = (Lateral - Behind) < 4.0 ? Walk : FMath::Max(Walk, Out.Z);
 		Out.bByRoad = true;
 		return !OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, Out.P);
+	}
+
+	/**
+	 * The kind as a model (OsdsStreetProps) where one is usable: an instance at the spot, its front
+	 * (+X of the model after the entry's turn) toward Front, standing on Z (tile m). False: build
+	 * the code version. Tints are linear colours with an amount (0: the model's own colour).
+	 */
+	bool Model(const OsdsTileDetail::FContext& X, const TCHAR* Kind, const FVector2d& P, const FVector2d& Front, double Z, uint32 Hash,
+		const FLinearColor& Tint1, float Amount1, const FLinearColor& Tint2 = FLinearColor::Black, float Amount2 = 0.f)
+	{
+		const int32 Entry = OsdsStreetProps::EntryFor(Kind, Hash);
+		if (Entry == INDEX_NONE) return false;
+		const FOsdsCarlaEntry& E = OsdsCarlaCatalog::Entries()[Entry];
+		FOsdsPropInstance I;
+		I.Entry = Entry;
+		I.LocationCm = FVector(P.X * 100.0, P.Y * 100.0, Z * 100.0 + OsdsStreetProps::BaseOffsetCm(Entry));
+		I.YawDeg = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Front.Y, Front.X)) + E.YawDeg);
+		I.Scale = 1.f;
+		I.Tint1 = FVector4f(Tint1.R, Tint1.G, Tint1.B, Amount1);
+		I.Tint2 = FVector4f(Tint2.R, Tint2.G, Tint2.B, Amount2);
+		X.B.PropInstances.Add(I);
+		return true;
 	}
 
 	void Hydrant(const FProps& W, const FSpot& S, const FLinearColor& Body, const FLinearColor& Cap)
@@ -284,12 +317,15 @@ namespace OsdsStreetFurniture
 			Rules.RegionFacts(X.LatDeg, X.LonDeg, Facts);
 			Rules.Infer(Facts);
 		}
-		const FLinearColor HydrantBody = PlaceColour(Facts, TEXT("hydrant"), Srgb(196, 40, 36));
+		// A model keeps its own colours unless the place (a fact) or the object (its OSM colour) says otherwise.
+		bool bHydrantFact = false, bBenchFact = false, bBinFact = false, bBollardFact = false;
+		const FLinearColor HydrantBody = PlaceColour(Facts, TEXT("hydrant"), Srgb(196, 40, 36), &bHydrantFact);
 		const FLinearColor HydrantCap = PlaceColour(Facts, TEXT("hydrant_cap"), HydrantBody);
-		const FLinearColor BenchSeat = PlaceColour(Facts, TEXT("bench"), Srgb(118, 84, 56));
+		const FLinearColor BenchSeat = PlaceColour(Facts, TEXT("bench"), Srgb(118, 84, 56), &bBenchFact);
 		const FLinearColor Frame = PlaceColour(Facts, TEXT("street_metal"), Srgb(40, 44, 42));
-		const FLinearColor BinColour = PlaceColour(Facts, TEXT("bin"), Srgb(34, 58, 44));
-		const FLinearColor BollardColour = PlaceColour(Facts, TEXT("bollard"), Srgb(70, 72, 72));
+		const FLinearColor BinColour = PlaceColour(Facts, TEXT("bin"), Srgb(34, 58, 44), &bBinFact);
+		const FLinearColor BollardColour = PlaceColour(Facts, TEXT("bollard"), Srgb(70, 72, 72), &bBollardFact);
+		auto Amount = [](bool bFact, const FString& Osm) { return bFact || HasPaint(Osm) ? 1.f : 0.f; };
 
 		// 1. What the map has, where the map has it.
 		TArray<FOsdsFurniture> Items;
@@ -300,15 +336,34 @@ namespace OsdsStreetFurniture
 			const FVector2d U = OsdsGeo::LonLatToTile(F.Lon, F.Lat) - FVector2d(X.Data.Id.X, X.Data.Id.Y);
 			if (U.X < 0.0 || U.Y < 0.0 || U.X >= 1.0 || U.Y >= 1.0) continue;
 			const FName K = F.Kind;
-			const double Setback = K == TEXT("fire_hydrant") ? 0.45 : K == TEXT("bollard") ? 0.3 : K == TEXT("bus_stop") ? 0.5 : 0.9;
+			const double Setback = K == TEXT("fire_hydrant") ? 0.45 : K == TEXT("bollard") ? 0.3 : K == TEXT("bus_stop") ? 0.5 : K == TEXT("street_cabinet") ? 0.6 : 0.9;
 			FSpot S;
 			if (!Place(X, U * X.Side, Setback, S)) continue;
 			const uint32 H = HashCombine(GetTypeHash(F.Lat), GetTypeHash(F.Lon));
 			FProps W{ Mesh, static_cast<float>((H >> 8) & 0xFFFF) / 65535.f };
-			if (K == TEXT("fire_hydrant")) { Hydrant(W, S, Paint(F.Colour, HydrantBody), Paint(F.Colour, HydrantCap)); Hydrants.Add(S.P); }
-			else if (K == TEXT("bench")) Bench(W, S, Paint(F.Colour, BenchSeat), Frame);
-			else if (K == TEXT("waste_basket")) Bin(W, S, Paint(F.Colour, BinColour));
-			else if (K == TEXT("bollard")) Bollard(W, S, Paint(F.Colour, BollardColour));
+			if (K == TEXT("fire_hydrant"))
+			{
+				const FLinearColor Body = Paint(F.Colour, HydrantBody);
+				if (!Model(X, TEXT("hydrant"), S.P, S.ToRoad, S.Z, H, Body, Amount(bHydrantFact, F.Colour))) Hydrant(W, S, Body, Paint(F.Colour, HydrantCap));
+				Hydrants.Add(S.P);
+			}
+			else if (K == TEXT("bench"))
+			{
+				const FLinearColor Seat = Paint(F.Colour, BenchSeat);
+				if (!Model(X, TEXT("bench"), S.P, S.ToRoad, S.Z, H, Seat, Amount(bBenchFact, F.Colour))) Bench(W, S, Seat, Frame);
+			}
+			else if (K == TEXT("waste_basket"))
+			{
+				const FLinearColor Col = Paint(F.Colour, BinColour);
+				if (!Model(X, TEXT("bin"), S.P, S.ToRoad, S.Z, H, Col, Amount(bBinFact, F.Colour))) Bin(W, S, Col);
+			}
+			else if (K == TEXT("bollard"))
+			{
+				const FLinearColor Col = Paint(F.Colour, BollardColour);
+				if (!Model(X, TEXT("bollard"), S.P, S.ToRoad, S.Z, H, Col, Amount(bBollardFact, F.Colour))) Bollard(W, S, Col);
+			}
+			// A utility cabinet has no code version: a model or nothing.
+			else if (K == TEXT("street_cabinet")) { if (!Model(X, TEXT("utility_box"), S.P, S.ToRoad, S.Z, H, FLinearColor::Black, 0.f)) continue; }
 			else if (K == TEXT("post_box")) PostBox(W, S);
 			else if (K == TEXT("bicycle_parking")) BikeRack(W, S, Frame);
 			else if (K == TEXT("bus_stop")) BusStop(W, S, F.bShelter, F.bBench, Frame);
@@ -367,7 +422,7 @@ namespace OsdsStreetFurniture
 					const double Edge = FMath::Lerp(A.Height(HalfW * Sgn), Bs.Height(HalfW * Sgn), Tt);
 					S.Z = Edge - GutterDropM + CurbFaceM;
 					FProps W{ Mesh, Cell ? static_cast<float>((Cell->Seed >> 8) & 0xFFFF) / 65535.f : 0.3f };
-					Hydrant(W, S, HydrantBody, HydrantCap);
+					if (!Model(X, TEXT("hydrant"), S.P, S.ToRoad, S.Z, HashCombine(GetTypeHash(r), GetTypeHash(i)), HydrantBody, bHydrantFact ? 1.f : 0.f)) Hydrant(W, S, HydrantBody, HydrantCap);
 					Hydrants.Add(P);
 					++Stats.Inferred;
 				}
@@ -462,7 +517,9 @@ namespace OsdsStreetFurniture
 				S.bByRoad = true;
 				if (!IsInsideBuilding(X, S.P))
 				{
-					Mailbox(W, S, RoadEdgeZ, BoxColours[(H >> 4) % 5], PostColours[(H >> 12) % 3]);
+					const FLinearColor BoxC = BoxColours[(H >> 4) % 5], PostC = PostColours[(H >> 12) % 3];
+					// The model's origin is the post's centre at road level (its floor 1.09 m above it).
+					if (!Model(X, TEXT("mailbox"), S.P - S.ToRoad * 0.12, S.ToRoad, RoadEdgeZ, H, BoxC, 1.f, PostC, 1.f)) Mailbox(W, S, RoadEdgeZ, BoxC, PostC);
 					++Boxes;
 				}
 			}

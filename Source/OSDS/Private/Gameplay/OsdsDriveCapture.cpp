@@ -481,6 +481,11 @@ void AOsdsDriveCapture::TickRealism(float DeltaSeconds, AOsdsPlayerController* P
 	// Compass heading (0 north, clockwise) to yaw: the world's X runs east and Y south.
 	PoseCamera->SetActorLocationAndRotation(Eye, FRotator(Pose.PitchDeg, Yaw, 0.0));
 	PoseCamera->GetCameraComponent()->SetFieldOfView(Pose.HorizontalFovDeg);
+	// -OsdsRealismPerf=<s>: after the picture, frame and GPU time at the same view (an A/B of two runs).
+	if (bPerfSampling)
+	{
+		return;
+	}
 
 	// Wait for the ground and tiles at the pose, compiled shaders, then 4 s and 120 frames for
 	// exposure, TSR, Lumen and virtual shadow pages; give up on a pose after 300 s.
@@ -503,9 +508,27 @@ void AOsdsDriveCapture::TickRealism(float DeltaSeconds, AOsdsPlayerController* P
 		Shoot(TEXT("realism-") + Pose.Name, false);
 		UE_LOG(LogOsdsDriveCapture, Display, TEXT("REALISM %s: lat %.7f lon %.7f heading %.1f hfov %.1f eye %s ground %.2f m"),
 			*Pose.Name, Pose.LatDeg, Pose.LonDeg, Pose.HeadingDeg, Pose.HorizontalFovDeg, *Eye.ToString(), GroundCm / 100.0);
-		++RealismIndex;
 		RealismFrames = 0;
 		Clock = 0.f;
+		float PerfSeconds = 0.f;
+		if (FParse::Value(FCommandLine::Get(), TEXT("OsdsRealismPerf="), PerfSeconds) && PerfSeconds > 0.f)
+		{
+			bPerfSampling = true;
+			FOsdsPerfSampler::Start(TEXT("realism_") + Pose.Name, PerfSeconds,
+				[WeakThis = TWeakObjectPtr<AOsdsDriveCapture>(this)](const FOsdsPerfStats&)
+				{
+					if (AOsdsDriveCapture* Self = WeakThis.Get())
+					{
+						Self->bPerfSampling = false;
+						++Self->RealismIndex;
+						Self->RealismFrames = 0;
+						Self->Clock = 0.f;
+						Self->StageStarted = FPlatformTime::Seconds();
+					}
+				});
+			return;
+		}
+		++RealismIndex;
 		StageStarted = Now;
 	}
 }

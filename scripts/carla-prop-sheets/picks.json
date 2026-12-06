@@ -20,8 +20,9 @@
    "ref": "US reference: curbside box floor 1.04-1.14 m above the road (USPS); collection box about 0.53 x 0.48 x 1.24 m",
    "box": "box_mailbox",
    "candidates": [
+    {"us": "yes", "logo": "none", "licence": "OSDS's own (scripts/props/mailbox.py)", "size_m": [0.59, 0.16, 1.61], "tris": 156, "max_texture": "no maps,", "kind": "mailbox", "name": "OSDS_Mailbox_black_white", "note": "PICK (our own, Blender). No. 1 box 0.48 x 0.16 x 0.22 m, floor 1.09 m, 4x4 post, door, red flag; box and post painted per place."},
+    {"us": "yes", "logo": "none", "licence": "OSDS's own (scripts/props/mailbox.py)", "size_m": [0.59, 0.16, 1.61], "tris": 156, "max_texture": "no maps,", "kind": "mailbox", "name": "OSDS_Mailbox_white_wood", "note": "The same model in another of the game's box/post colours (also grey/black, green/white)."},
     {"kind": "mailbox", "name": "SM_MailBox", "us": "yes (collection box)", "logo": "USPS eagle", "note": "A USPS blue collection box (fits PostBox, 1.16 m tall). Carries the USPS eagle logo: needs the decal painted out. CARLA has NO curbside house mailbox."},
-    {"kind": "mailbox", "name": "SM_POboxWall", "us": "no", "logo": "none", "note": "Wall slot plate; no material assigned."},
     {"kind": "_box", "name": "box_post_box", "us": "-", "logo": "-", "note": "TODAY (code): PostBox(), for comparison with SM_MailBox."}
    ]},
   {"kind": "bin", "title": "Litter bin  (code: Bin(), mapped waste baskets)",

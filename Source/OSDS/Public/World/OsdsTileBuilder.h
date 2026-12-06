@@ -153,6 +153,9 @@ struct FOsdsPropInstance
 	FVector LocationCm = FVector::ZeroVector;
 	float YawDeg = 0.f;
 	float Scale = 1.f;
+	/** Street furniture: the place's colours (OsdsStreetProps::PackTint: tint 1 + amount, tint 2 + amount). */
+	FVector4f Tint1 = FVector4f(0.f, 0.f, 0.f, 0.f);
+	FVector4f Tint2 = FVector4f(0.f, 0.f, 0.f, 0.f);
 };
 
 /** A parked car: on the ground at a stall's centre (tile cm), facing the traffic beside it. */
