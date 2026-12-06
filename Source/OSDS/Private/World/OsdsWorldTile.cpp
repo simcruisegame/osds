@@ -740,12 +740,13 @@ int32 AOsdsWorldTile::PlaceParkedCars(int32 Budget)
 		{
 			continue;
 		}
+		// Parked cars never change: cars of one model and colour share their materials, so they batch.
+		Car->Presentation->UseSharedMaterials(ParkedColourFor(Stall.Colour));
 		if (!Car->Presentation->InitializeForCar(CarId))
 		{
 			Car->Destroy();
 			continue;
 		}
-		Car->Presentation->SetPaintColor(ParkedColourFor(Stall.Colour));
 		Car->Presentation->SetParked();
 		// Solid: a box round the body.
 		const FBox Body = Built->Body.Mesh->GetBoundingBox().TransformBy(Built->Body.PartToVehicle);

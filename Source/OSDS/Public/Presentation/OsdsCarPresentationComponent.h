@@ -169,6 +169,15 @@ public:
 	bool SetPaintColor(const FLinearColor& Linear);
 
 	/**
+	 * For cars that never change after they are placed (parked cars). Call it before InitializeForCar.
+	 * Cars of one model and one paint then share one material per surface, instead of one each.
+	 * The renderer can draw equal parts of such cars as instances, and Nanite shades one material
+	 * bin for them all. A car with shared materials keeps its paint: SetPaintColor does nothing.
+	 */
+	void UseSharedMaterials(const FLinearColor& Paint);
+	bool HasSharedMaterials() const { return bSharedMaterials; }
+
+	/**
 	 * A parked car's cheaper drawing: no tick, nothing past DrawDistanceCm, no part in
 	 * Lumen's scene (it neither bounces nor blocks the sky's light), and beyond
 	 * GlassNearCm its glass and lenses swap to an opaque copy (dark glossy glass, lenses
@@ -235,6 +244,8 @@ private:
 	TScriptInterface<IOsdsWheelStateProvider> StateProvider;
 
 	TSharedPtr<FOsdsBuiltCar> Built;
+	bool bSharedMaterials = false;
+	FLinearColor SharedPaint = FLinearColor::White;
 	FVector StaticHubs[4];
 	FTransform SteeringRest = FTransform::Identity;
 	FVector DriverEyeCm = FVector::ZeroVector;

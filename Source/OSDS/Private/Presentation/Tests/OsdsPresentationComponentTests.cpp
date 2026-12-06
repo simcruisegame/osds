@@ -171,4 +171,64 @@ bool FOsdsPresentationComponentBuildTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+/**
+ * Parked cars share their materials. Two cars of one model and one paint draw every part with the same
+ * material objects, so 550 parked cars cost the renderer one set of materials for each model and colour
+ * (Ocean Drive, 2026-12-05: one material per surface per car took 2 ms a frame in Nanite's base pass).
+ * Another paint gets its own paint material; a car without shared materials keeps its own set.
+ */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPresentationSharedMaterialsTest, "OSDS.Presentation.Component.ParkedCarsShareMaterials", Flags)
+bool FOsdsPresentationSharedMaterialsTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("OsdsSharedMaterialsTest"));
+	FWorldContext& Context = GEngine->CreateNewWorldContext(EWorldType::Game);
+	Context.SetCurrentWorld(World);
+	World->InitializeActorsForPlay(FURL());
+
+	const FLinearColor White(0.8f, 0.8f, 0.75f), Red(0.3f, 0.01f, 0.01f);
+	auto Park = [this, World](const TCHAR* Id, const FLinearColor* Paint) -> AOsdsCarPresentationActor*
+	{
+		AOsdsCarPresentationActor* Actor = World->SpawnActor<AOsdsCarPresentationActor>();
+		if (!TestNotNull(TEXT("presentation actor"), Actor)) return nullptr;
+		if (Paint) Actor->Presentation->UseSharedMaterials(*Paint);
+		if (!TestTrue(FString(Id) + TEXT(" builds: ") + Actor->Presentation->GetLastError(), Actor->Presentation->InitializeForCar(Id))) return nullptr;
+		Actor->Presentation->SetParked();
+		return Actor;
+	};
+	auto MaterialsOf = [](AOsdsCarPresentationActor* Actor)
+	{
+		TSet<UMaterialInterface*> Set;
+		TArray<UStaticMeshComponent*> Meshes;
+		Actor->GetComponents<UStaticMeshComponent>(Meshes);
+		for (UStaticMeshComponent* Mesh : Meshes)
+		{
+			for (int32 Slot = 0; Slot < Mesh->GetNumMaterials(); ++Slot)
+			{
+				if (UMaterialInterface* Material = Mesh->GetMaterial(Slot)) Set.Add(Material);
+			}
+		}
+		return Set;
+	};
+	AOsdsCarPresentationActor* A = Park(TEXT("meridian_z"), &White);
+	AOsdsCarPresentationActor* B = Park(TEXT("meridian_z"), &White);
+	AOsdsCarPresentationActor* C = Park(TEXT("meridian_z"), &Red);
+	AOsdsCarPresentationActor* Own = Park(TEXT("meridian_z"), nullptr);
+	if (A && B && C && Own)
+	{
+		const TSet<UMaterialInterface*> SetA = MaterialsOf(A), SetB = MaterialsOf(B), SetC = MaterialsOf(C), SetOwn = MaterialsOf(Own);
+		AddInfo(FString::Printf(TEXT("meridian_z parked: %d materials a car; two white cars %d together, white and red %d, shared and own %d"),
+			SetA.Num(), SetA.Union(SetB).Num(), SetA.Union(SetC).Num(), SetA.Union(SetOwn).Num()));
+		TestTrue(TEXT("a car has materials"), SetA.Num() > 3);
+		TestEqual(TEXT("two cars of one model and paint draw with the same materials"), SetA.Union(SetB).Num(), SetA.Num());
+		const int32 OnlyRed = SetC.Difference(SetA).Num();
+		TestTrue(FString::Printf(TEXT("another paint has its own paint materials only (%d of %d differ)"), OnlyRed, SetC.Num()), OnlyRed >= 1 && OnlyRed < SetC.Num());
+		TestEqual(TEXT("a car without shared materials shares none"), SetA.Intersect(SetOwn).Num(), 0);
+		TestFalse(TEXT("a shared car keeps its paint"), A->Presentation->SetPaintColor(Red));
+		TestTrue(TEXT("a car with its own materials takes paint"), Own->Presentation->SetPaintColor(Red));
+	}
+	GEngine->DestroyWorldContext(World);
+	World->DestroyWorld(false);
+	return true;
+}
+
 #endif
