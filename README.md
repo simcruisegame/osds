@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <b>Drive any real road in the US.</b> Free, open source, Unreal Engine 5, Windows.<br>
+  <b>Drive any real road in the US, and 36 real race tracks.</b> A free, open-source driving simulator for Windows, made in Unreal Engine 5.<br>
   Roads, terrain, buildings and trees are built live from OpenStreetMap, USGS elevation and aerial photos.<br>
   Cars are calibrated against real road tests. Keyboard, Xbox controller or USB wheel.
 </p>
@@ -20,6 +20,7 @@
   · <a href="https://simcruisegame.github.io/osds/">Website</a>
   · <a href="docs/controls.md">Controls</a>
   · <a href="CHANGELOG.md">What's new</a>
+  · <a href="#coming-in-40">Coming in 4.0</a>
   · <a href="docs/technical-deep-dive.md">How it works</a>
 </p>
 
@@ -39,6 +40,7 @@
 - **Download** the setup from [Releases](https://github.com/simcruisegame/osds/releases/latest), install, play. Windows 10/11, DirectX 12 GPU with 6 GB, 16 GB RAM, internet ([details](docs/install.md)).
 - **Drive anywhere:** press `/` and type a US place. Tab (Menu on the pad) opens the pause menu: GPS route, famous roads, car, view, settings.
 - **No account, no keys, no telemetry.** Only free public data, cached on your disk.
+- **36 real race tracks:** Daytona, Talladega, Watkins Glen, Road America, Laguna Seca and more, with the real banking ([the tracks](docs/tracks.md)).
 - **Four cars:** Mazda Miata (2001), Corvette C8, MINI Cooper S and Porsche 911 Carrera S, each tuned to real road tests ([the cars](docs/cars.md)).
 - **Early days.** It is a driving simulator first. See [known issues](#known-issues).
 
@@ -84,6 +86,31 @@ Everything else, including stability control (ESC): [docs/controls.md](docs/cont
 
 More in [docs/images/](docs/images/).
 
+## Coming in 4.0
+
+4.0 is the next big release. There is no date yet. This is the plan, and plans can change.
+
+**Built, and in the next release:**
+
+- **Lap timer.** The clock starts when you cross the start/finish line. You see your lap, your last lap and your best lap, with three sectors per track.
+- **Tyre and brake heat.** Cold tyres grip less. Hot tyres and hot brakes fade. The HUD shows the temperature of each tyre.
+
+**In work now:**
+
+- **Carstellation, the car builder.** It makes a car for the game from photos and documents of the real car. An engineer check makes sure that the numbers agree with the real car.
+- **Real cockpits.** The inside of each car will look like the inside of the real car.
+- **Track mode.** At a race track, the race HUD and the telemetry come on by themselves, and a ghost of your best lap drives with you.
+
+**Planned:**
+
+- 10 cars.
+- A garage where you change the rims, the tyres and the colour.
+- Updates from inside the game.
+- The map is saved while you play, so a place loads faster the next time.
+- Your own cars: build a car with Carstellation and drive it.
+
+Do you want to help? Read [CONTRIBUTING.md](CONTRIBUTING.md) and open a pull request.
+
 ## Known issues
 
 - Some shade (the inside of tree crowns, a car's cabin in some light) is still too dark.
@@ -91,7 +118,7 @@ More in [docs/images/](docs/images/).
 - Phoenix and Dover have one small bump each where two map tiles meet.
 - Very long bridges (the 8 km Mackinac Bridge) can still throw the car at a map-tile border.
 - The Ultra preset needs a strong graphics card; on a laptop, use High or Medium.
-- A new engine sound and the garage (paint, wheels) come in 3.1.
+- A new engine sound is in work. The garage (rims, tyres, colour) is planned for 4.0; see [Coming in 4.0](#coming-in-40).
 - Full list per release: [CHANGELOG.md](CHANGELOG.md).
 
 ## Build from source
@@ -118,6 +145,12 @@ Tests: `powershell -ExecutionPolicy Bypass -File scripts\check.ps1` (add `-Filte
 For players: [Installing and PC needs](docs/install.md) · [Controls and menus](docs/controls.md) · [The cars](docs/cars.md) · [What's next (roadmap)](docs/roadmap.md)
 
 For developers: [How the game works](docs/technical-deep-dive.md) · [How the code is organised](docs/unreal-architecture.md) · [Building from source](docs/unreal-building.md) · [Where the data comes from](docs/data-sources.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
+
+## Questions, and thank you
+
+Do you have a question or an idea? Write to [hello@maeaisolutions.com](mailto:hello@maeaisolutions.com). For a bug, please [open an issue](https://github.com/simcruisegame/osds/issues/new?template=bug_report.yml).
+
+Thank you for being part of my new hobby. Each download, star, bug report and pull request helps. If you like OSDS, please star the repo and show it to a friend who likes cars.
 
 ## License and credits
 
