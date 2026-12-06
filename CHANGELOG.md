@@ -31,6 +31,22 @@ The short version of each release, newest first. Every release has full notes in
 
 - Street furniture as real models: fire hydrants (in their mapped colour), benches, litter bins, steel bollards and utility cabinets from CARLA's open assets, and our own curbside mailbox with each house's box and post colours, in place of the plain boxes. Bollards are a US 6 in steel pipe standing 3 ft above the ground (City of Raleigh standard detail GW-10.06). Utility cabinets mapped in OpenStreetMap appear for the first time. Furniture behind a narrow sidewalk now stands on the ground as drawn (a cabinet on a lawn floated at the sidewalk's height). About +0.1 to +0.5 ms GPU at close views (this laptop, Ultra).
 
+**Engines sound like engines:** the Miata, Corvette C8, Mini and 911 have a new engine voice built from what an engine does. Each cylinder's exhaust pulse travels through the header, pipe, muffler and tailpipe, which ring at their own fixed frequencies; no two engine cycles are the same; the intake breathes; and you hear direct-injection ticks, valves and the block. The 911 now has its own twin-turbo flat six (it played a generic four before). The Miata's idle is 3.6 dB from a real recording (6.7 dB before). [docs/engine-sound.md](docs/engine-sound.md)
+
+**The engine is in a place:** you hear your car's engine in stereo. Outside, the road reflects it; in the cabin, the side glass, roof, windscreen and a short echo (about 70 ms) put the sound around your head, not inside it. The rev limiter cuts are no longer a fixed 14 Hz buzz. Engines grow louder as they rev, as real ones do (the C8 and 911 stayed almost flat), and full throttle no longer squashes the sound. `osds.Audio.EngineSpace 0` gives the old dry mono sound.
+
+**Softer wind and road:** the wind is a soft rush, not a hiss. Its treble falls 12 dB per octave (6 before), both ears share half of it and its gusts, and it grows with the cube of the speed, as real wind noise does: faint in town, the same as before at 145 km/h. In the cabin the tyre hiss is 12 dB quieter and lower (400 Hz + 5 Hz per m/s), and the road's low roar near 100 Hz leads, as in a real car.
+
+**Cleaner engines in the cabin:** the intake no longer makes a wall of noise over the engine (the 1-2 kHz noise is 11 dB lower), the Corvette keeps its V8 burble inside, and the 911 and the Mini no longer buzz (a turbo buffer bug).
+
+**Fuller V8 and flat six at high revs:** the Corvette's and 911's two exhaust banks no longer cancel their main tone (the far tailpipe was a little too late), so full throttle is a solid roar, not a hollow lump; the Corvette's idle lope comes from uneven firing instead. At full throttle you hear the gas rush out of the tailpipe. In the cabin the Corvette's higher tones are no longer cut out on a cruise (two glass reflections made a 13-15 dB hole near 340 Hz).
+
+**Lower wind and tyre squeal:** the wind rush is lower (540 Hz at 108 km/h, was 700 Hz) and a sliding tyre squeals lower and less like a whistle (550 Hz + 15 Hz per m/s of slide, was 700 + 25).
+
+**Quieter wind:** the wind is 3 dB quieter (-33 dB, was -30 dB).
+
+**Road sound:** the tyres' air cavity hums (about 230 Hz in the cabin), the road roars low through the body, and on a concrete road you hear each joint, front axle then rear.
+
 ## 3.0.0
 
 **Four cars and 36 real race tracks.**
