@@ -6,6 +6,7 @@
 
 #include "Tests/VehicleBenchWorld.h"
 #include "Tests/VehicleBenches.h"
+#include "Vehicle/OsdsPlayerCars.h"
 #include "Vehicle/OsdsUnits.h"
 #include "Vehicle/OsdsVehicleDynamics.h"
 
@@ -727,5 +728,29 @@ OSDS_VEHICLE_CONVERGENCE(mustang65)
 OSDS_VEHICLE_CONVERGENCE(meridian_z)
 
 #undef OSDS_VEHICLE_CONVERGENCE
+
+/**
+ * Player cars on the CarTrack bench: one test per folder in the player cars folder
+ * (OsdsPlayerCars::FindIds), so a car added as data can be fitted to its 0-60, 70-0 and
+ * skidpad targets without being compiled into the game. With no player cars there are no tests.
+ */
+IMPLEMENT_COMPLEX_AUTOMATION_TEST(FOsdsVehiclePlayerCarTrack, "OSDS.Vehicle.PlayerCarTrack", VehicleBenchFlags)
+
+void FOsdsVehiclePlayerCarTrack::GetTests(TArray<FString>& OutBeautifiedNames, TArray<FString>& OutTestCommands) const
+{
+	for (const FString& Id : OsdsPlayerCars::FindIds())
+	{
+		if (OsdsPlayerCars::Exists(Id))
+		{
+			OutBeautifiedNames.Add(Id);
+			OutTestCommands.Add(Id);
+		}
+	}
+}
+
+bool FOsdsVehiclePlayerCarTrack::RunTest(const FString& Parameters)
+{
+	return RunCarTrackTest(*this, *Parameters);
+}
 
 #endif
