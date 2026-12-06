@@ -25,6 +25,8 @@
 #include "ShaderCompiler.h"
 #include "UnrealClient.h"
 #include "World/OsdsWorldStreamer.h"
+#include "Presentation/OsdsCarPresentationComponent.h"
+#include "Vehicle/OsdsVehicle.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsDriveCapture, Log, All);
 
@@ -133,6 +135,23 @@ void AOsdsDriveCapture::Shoot(const FString& Name, bool bWithHud)
 		}
 	}
 	const APawn* Pawn = Player ? Player->GetPawn() : nullptr;
+	if (Player && Player->PlayerCameraManager)
+	{
+		// The camera of the shot, so a later step can repeat the framing (lab/look matched frames).
+		const FVector Eye = Player->PlayerCameraManager->GetCameraLocation();
+		const FRotator Look = Player->PlayerCameraManager->GetCameraRotation();
+		double Lon = 0.0, Lat = 0.0;
+		const AOsdsGameMode* Mode = GetWorld()->GetAuthGameMode<AOsdsGameMode>();
+		if (const AOsdsWorldStreamer* Stream = Mode ? Mode->GetStreamer() : nullptr; Stream && Stream->GetFrame().IsValid())
+		{
+			Stream->GetFrame().WorldCmToLonLat(Eye, Lon, Lat);
+		}
+		FFileHelper::SaveStringToFile(FString::Printf(
+			TEXT("camera world cm %s\ncamera lat %.7f lon %.7f\nheading (deg from north) %.2f pitch %.2f roll %.2f\nhorizontal fov %.2f\ncar %s yaw %.2f\n%s\n"),
+			*Eye.ToString(), Lat, Lon, FMath::Fmod(Look.Yaw + 90.0 + 360.0, 360.0), Look.Pitch, Look.Roll,
+			Player->PlayerCameraManager->GetFOVAngle(), Pawn ? *Pawn->GetActorLocation().ToString() : TEXT("-"),
+			Pawn ? Pawn->GetActorRotation().Yaw : 0.0, *Sky), *FPaths::ChangeExtension(File, TEXT("txt")));
+	}
 	UE_LOG(LogOsdsDriveCapture, Display, TEXT("SHOT %s -> %s: %.1f mph, gear %d, %.0f rpm, %d wheels on the ground, car at %s yaw %.1f; %s"),
 		*Name, *File, T ? T->BodyVelocityMps.X * 2.236936 : 0.0, T ? T->Gear : 0, T ? T->EngineSpeedRpm : 0.0, Contacts,
 		Pawn ? *Pawn->GetActorLocation().ToString() : TEXT("-"), Pawn ? Pawn->GetActorRotation().Yaw : 0.0, *Sky);
@@ -152,6 +171,13 @@ void AOsdsDriveCapture::ApplyABVariant(int32 Index)
 		IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(*Name);
 		if (!Var)
 		{
+			// Not a console variable: run it as a command (OSDS.Env.Look Name Value). Commands are not
+			// restored, so each variant states every look knob it relies on.
+			if (APlayerController* Player = GetPlayer())
+			{
+				Player->ConsoleCommand(Cmd.TrimStartAndEnd());
+				continue;
+			}
 			UE_LOG(LogOsdsDriveCapture, Warning, TEXT("-OsdsDriveAB %s: no console variable '%s'"), *ABVariants[Index].Key, *Name);
 			continue;
 		}
@@ -211,6 +237,15 @@ void AOsdsDriveCapture::Tick(float DeltaSeconds)
 		const bool bTiles = !Stream || (Pawn && Stream->AreTilesReadyAround(Pawn->GetActorLocation(), 1));
 		if ((Pawn && bPlaced && bTiles) || Now - StageStarted > 400.0)
 		{
+			// -OsdsPaint=RRGGBB (sRGB hex): repaint the player's car, for captures that must match a framing.
+			FString PaintHex;
+			if (FParse::Value(FCommandLine::Get(), TEXT("OsdsPaint="), PaintHex))
+			{
+				if (const AOsdsVehicle* Car = Cast<AOsdsVehicle>(Pawn); Car && Car->GetCarModel())
+				{
+					Car->GetCarModel()->SetPaintColor(FLinearColor(FColor::FromHex(PaintHex)));
+				}
+			}
 			Stage = EStage::Settle;
 			StageStarted = Now;
 			SettleFrames = 0;
@@ -392,6 +427,12 @@ void AOsdsDriveCapture::Tick(float DeltaSeconds)
 				ApplyABVariant(AB);
 				// Held on the parking brake, so every variant photographs the same spot.
 				Player->InjectKey(EKeys::Gamepad_FaceButton_Right, true);
+			}
+			// -OsdsDriveABView=chase takes the A/B variants from the chase camera (default the driver's seat).
+			if (const int32 AB = PerfIndex - (PerfSteps.Num() - ABVariants.Num()); ABVariants.IsValidIndex(AB))
+			{
+				FString ABView;
+				if (FParse::Value(FCommandLine::Get(), TEXT("OsdsDriveABView="), ABView)) { View = ABView; }
 			}
 			if (Camera) { Camera->SetView(View == TEXT("chase") ? EOsdsView::Chase : EOsdsView::Driver); }
 			if (AOsdsHUD* Hud = Cast<AOsdsHUD>(Player->GetHUD())) { Hud->SetLevel(EOsdsHudLevel::Off); }

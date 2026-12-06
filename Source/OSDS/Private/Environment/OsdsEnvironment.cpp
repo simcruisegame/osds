@@ -200,6 +200,7 @@ void AOsdsEnvironment::SetPlace(double InLatitudeDeg, double InLongitudeDeg, dou
 	LatitudeDeg = FMath::Clamp(InLatitudeDeg, -90.0, 90.0);
 	LongitudeDeg = FMath::Wrap(InLongitudeDeg, -180.0, 180.0);
 	ElevationM = InElevationM;
+	ColourLook = OsdsColourLooks::At(LatitudeDeg, LongitudeDeg);
 	if (bDaylightStart)
 	{
 		UtcTime = MorningUtc(LongitudeDeg, FDateTime::UtcNow());
@@ -346,7 +347,7 @@ void AOsdsEnvironment::ApplyClouds()
 void AOsdsEnvironment::SetLookParameter(FName Name, float Value)
 {
 	if (Name == TEXT("AerosolScaleHeightKm") || Name == TEXT("AerosolAlbedo") || Name == TEXT("Saturation") || Name == TEXT("ExposureCompensation")
-		|| Name == TEXT("OpenStops") || Name == TEXT("DaylightOpenStops") || Name == TEXT("LowPercent") || Name == TEXT("DriverDaylightOpenStops") || Name == TEXT("CloseStops") || Name == TEXT("MultiScattering") || Name == TEXT("MieAnisotropy") || Name == TEXT("WhiteBalanceK"))
+		|| Name == TEXT("OpenStops") || Name == TEXT("DaylightOpenStops") || Name == TEXT("LowPercent") || Name == TEXT("HighlightContrast") || Name == TEXT("DriverLowPercent") || Name == TEXT("DriverDaylightOpenStops") || Name == TEXT("CloseStops") || Name == TEXT("MultiScattering") || Name == TEXT("MieAnisotropy") || Name == TEXT("WhiteBalanceK"))
 	{
 		if (Name == TEXT("AerosolScaleHeightKm")) { AerosolScaleHeightKm = Value; }
 		if (Name == TEXT("AerosolAlbedo")) { AerosolSingleScatteringAlbedo = Value; }
@@ -357,6 +358,8 @@ void AOsdsEnvironment::SetLookParameter(FName Name, float Value)
 		if (Name == TEXT("DriverDaylightOpenStops")) { DriverDaylightOpenStops = Value; }
 		if (Name == TEXT("CloseStops")) { ExposureCloseStops = Value; }
 		if (Name == TEXT("WhiteBalanceK")) { WhiteBalanceK = Value; }
+		if (Name == TEXT("HighlightContrast")) { HighlightContrast = Value; }
+		if (Name == TEXT("DriverLowPercent")) { DriverLowPercent = Value; }
 		ApplyAtmosphere();
 		ApplyExposure();
 		if (Name == TEXT("MultiScattering") && Atmosphere) { Atmosphere->SetMultiScatteringFactor(Value); }
@@ -448,10 +451,17 @@ static TAutoConsoleVariable<float> CVarMotionBlurScale(
 	ECVF_Default);
 
 // Shadow detail (Owner, 2026-12-01: "darks are way too dark"); a cvar so one game can A/B it
-// (-OsdsDriveAB) and a later brightness setting (#68) has a hook.
+// (-OsdsDriveAB) and a later brightness setting (#68) has a hook. 0.7 since 2026-12-06 with
+// HighlightContrast 0.8: 0.55 lifted shade toward mid grey and read flat next to photographs
+// (realism sweeps in lab/look/README.md); shade stays readable because the meter is unchanged.
 static TAutoConsoleVariable<float> CVarShadowContrast(
-	TEXT("osds.Look.ShadowContrast"), 0.55f,
+	TEXT("osds.Look.ShadowContrast"), 0.7f,
 	TEXT("Local exposure shadow contrast in clear daylight, 0.2 to 1 (lower lifts shadows). Read at the next sky update."), ECVF_Default);
+
+// The place's colour look (data/look/looks.json): 1 = as fitted, 0 = off (neutral camera).
+static TAutoConsoleVariable<float> CVarLookGrade(
+	TEXT("osds.Look.Grade"), 1.0f,
+	TEXT("Strength of the place's colour look, 0 (neutral) to 1 (as fitted from photographs). Read at the next sky update."), ECVF_Default);
 
 void AOsdsEnvironment::ApplyExposure()
 {
@@ -485,7 +495,7 @@ void AOsdsEnvironment::ApplyExposure()
 	S.bOverride_AutoExposureSpeedDown = true;
 	S.AutoExposureSpeedDown = bDriverView ? 0.5f : 1.0f;
 	S.bOverride_AutoExposureLowPercent = true;
-	S.AutoExposureLowPercent = ExposureLowPercent;
+	S.AutoExposureLowPercent = bDriverView ? FMath::Lerp(ExposureLowPercent, DriverLowPercent, Day) : ExposureLowPercent;
 	S.bOverride_AutoExposureHighPercent = true;
 	S.AutoExposureHighPercent = 90.0f;
 	S.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
@@ -511,7 +521,7 @@ void AOsdsEnvironment::ApplyExposure()
 	const float ClearShadows = FMath::Lerp(0.7f, FMath::Clamp(CVarShadowContrast.GetValueOnGameThread(), 0.2f, 1.0f), Day);
 	S.LocalExposureShadowContrastScale = FMath::Lerp(ClearShadows, 0.95f, Overcast);
 	S.bOverride_LocalExposureHighlightContrastScale = true;
-	S.LocalExposureHighlightContrastScale = FMath::Lerp(0.55f, 0.9f, Overcast);
+	S.LocalExposureHighlightContrastScale = FMath::Lerp(FMath::Clamp(HighlightContrast, 0.3f, 1.0f), 0.9f, Overcast);
 
 	// Lens: no game-style flares or heavy vignette; a modern camera corrects most falloff.
 	S.bOverride_LensFlareIntensity = true;
@@ -538,8 +548,17 @@ void AOsdsEnvironment::ApplyExposure()
 	// about 3 cd/m2). Full colour down to reference EV 6 (deep civil twilight), a third of it
 	// by EV -2 (moonlight).
 	const float Night = FMath::SmoothStep(0.0f, 1.0f, FMath::Clamp((6.0f - ReferenceEV100) / 8.0f, 0.0f, 1.0f));
+	// The place's colour look (FOsdsColourLook), fitted from daylight photographs: full in daylight,
+	// gone by night (the eye's night vision is above). The engine folds saturation, contrast and gain
+	// into the tone-mapping LUT it builds every frame anyway, so the look costs no per-pixel work.
+	const FOsdsColourLook Look = ColourLook.Scaled(FMath::Clamp(CVarLookGrade.GetValueOnGameThread(), 0.0f, 1.0f) * Day);
 	S.bOverride_ColorSaturation = true;
-	S.ColorSaturation = FVector4(1.0, 1.0, 1.0, CameraSaturation * FMath::Lerp(1.0f, 0.35f, Night));
+	const float Saturation = CameraSaturation * FMath::Lerp(1.0f, 0.35f, Night) * Look.Saturation;
+	S.ColorSaturation = FVector4(1.0, 1.0, 1.0, Saturation);
+	S.bOverride_ColorContrast = true;
+	S.ColorContrast = FVector4(1.0, 1.0, 1.0, Look.Contrast);
+	S.bOverride_ColorGain = true;
+	S.ColorGain = FVector4(Look.Gain.R, Look.Gain.G, Look.Gain.B, 1.0);
 }
 
 void AOsdsEnvironment::TakeOverLevelLighting(const ULevel* OnlyLevel)
@@ -604,5 +623,6 @@ FString AOsdsEnvironment::Describe() const
 		SunPosition.AzimuthDeg, SunPosition.ApparentElevationDeg,
 		MoonPosition.AzimuthDeg, MoonPosition.ApparentElevationDeg, MoonPosition.IlluminatedFraction * 100.0,
 		ReferenceEV100, FOsdsDaylightModel::DisplayEV100(ReferenceEV100) - ExposureOpenStops, FOsdsDaylightModel::DisplayEV100(ReferenceEV100) + ExposureCloseStops,
-		Weather.CloudCover, Weather.VisibilityM / 1000.0f, Weather.bRaining ? 1 : 0, RoadWetness);
+		Weather.CloudCover, Weather.VisibilityM / 1000.0f, Weather.bRaining ? 1 : 0, RoadWetness)
+		+ (ColourLook.IsNeutral() ? FString() : FString::Printf(TEXT(" | look %s sat %.2f contrast %.2f"), *ColourLook.Name, ColourLook.Saturation, ColourLook.Contrast));
 }

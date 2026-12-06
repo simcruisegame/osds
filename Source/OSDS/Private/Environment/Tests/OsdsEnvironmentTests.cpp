@@ -5,6 +5,7 @@
 #include "Engine/DirectionalLight.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
 #include "Environment/OsdsDaylightModel.h"
 #include "Environment/OsdsEnvironment.h"
 #include "Environment/OsdsGraphics.h"
@@ -351,7 +352,10 @@ bool FOsdsSkyActorTest::RunTest(const FString&)
 		// The daylight camera: warm light white-balanced, shadows lifted, daylight compensation on.
 		const FPostProcessSettings& Day = Env->Camera->Settings;
 		TestTrue(FString::Printf(TEXT("daylight white balance %.0f K"), Day.WhiteTemp), Day.WhiteTemp >= 5000.0f && Day.WhiteTemp < 6500.0f);
-		TestEqual(TEXT("daylight shadow contrast"), Day.LocalExposureShadowContrastScale, 0.55f);
+		// The osds.Look.ShadowContrast setting in clear daylight (0.7 since 2026-12-06).
+		const IConsoleVariable* ShadowCVar = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Look.ShadowContrast"));
+		TestTrue(TEXT("shadow contrast setting exists"), ShadowCVar != nullptr);
+		if (ShadowCVar) { TestEqual(TEXT("daylight shadow contrast"), Day.LocalExposureShadowContrastScale, ShadowCVar->GetFloat(), 1e-3f); }
 		TestEqual(TEXT("daylight exposure bias"), Day.AutoExposureBias, Env->ExposureCompensation + Env->DaylightCompensation);
 
 		// The level's own sun is turned off, the environment's stays on; a level-scoped pass does the same.

@@ -1,0 +1,22 @@
+{
+ "version": 1,
+ "note": "Per-climate colour look (lab/look/fit_look.py). Fitted 2026-12-06 from the realism poses' licensed photographs (links and licences in lab/realism/poses.json).",
+ "shrink": 0.5,
+ "classes": {
+  "Dfa": {
+   "saturation": 1.193,
+   "contrast": 1.09,
+   "gain": [
+    0.988,
+    1.009,
+    1.003
+   ],
+   "poses": [
+    "chicago",
+    "detroit",
+    "nebraska",
+    "r30-2-plains"
+   ]
+  }
+ }
+}

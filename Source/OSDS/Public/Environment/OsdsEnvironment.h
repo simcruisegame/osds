@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Environment/OsdsSolarPosition.h"
 #include "Environment/OsdsWeather.h"
+#include "Environment/OsdsColourLook.h"
 #include "GameFramework/Actor.h"
 #include "OsdsEnvironment.generated.h"
 
@@ -190,9 +191,12 @@ public:
 	 * of Ocean Drive, but phones hold the sky with HDR tone mapping and ours turned it milky
 	 * white; +0.2 with stronger highlight compression (DefaultEngine.ini LocalExposure) keeps
 	 * the street bright and the sky the deep blue of the reference frame (Panoramax 4b6d216b).
+	 * +0.35 since 2026-12-06 with the firmer local exposure below: over six realism poses +0.2
+	 * scored 47.7 and +0.5 scored 48.6 against 46.1 before (base), but +0.5 washed out the Lummus
+	 * promenade, so the midpoint (estimate between two measured points).
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Exposure")
-	float ExposureCompensation = 0.2f;
+	float ExposureCompensation = 0.35f;
 
 	/**
 	 * Daylight only (reference EV100 above 11, fading in from 8, so night is untouched): a third
@@ -204,6 +208,26 @@ public:
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Exposure")
 	float DaylightCompensation = -0.1f;
+
+	/**
+	 * Local exposure highlight contrast in clear daylight (1 = none, lower compresses the bright end
+	 * as a phone's HDR does). It eases to 0.9 under overcast. 0.55 squashed sunlit walls and
+	 * concrete toward the sky's grey, the flat look against photographs; 0.8 (with shadow
+	 * contrast 0.7) raised the realism mean on lummus, detroit, nyc and plains from 44.95 to 45.65
+	 * and kept the frame's p95 at 179 of 255 instead of 172 (look lane sweeps, 2026-12-06).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Exposure")
+	float HighlightContrast = 0.8f;
+
+	/**
+	 * Darkest part of the picture the meter ignores in the driver's seat (percent). The dark cabin
+	 * fills about half the frame; a camera on the dash meters the road and sky through the glass.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Exposure")
+	float DriverLowPercent = 10.0f;
+
+	/** The colour look of the place (FOsdsColourLook, data/look/looks.json), set by SetPlace. */
+	const FOsdsColourLook& GetColourLook() const { return ColourLook; }
 
 	/** Colour saturation of the camera rendering in daylight (1 = neutral); night desaturation multiplies it. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Exposure")
@@ -217,9 +241,15 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Atmosphere")
 	FLinearColor GroundAlbedo = FLinearColor(0.12f, 0.12f, 0.11f);
 
-	/** Aerosol scale height, km: sea salt sits low in the marine boundary layer (about 0.5-1 km). */
+	/**
+	 * Aerosol scale height, km: sea salt sits low in the marine boundary layer (about 0.5-1 km).
+	 * 0.45 since 2026-12-06: at 0.7 the Mie haze greyed the whole sky dome (Ocean Drive sky
+	 * pixels about RGB 116,134,149 vs a clear blue in the photographs); 0.3 scored best at
+	 * Lummus but lost the cirrus-pale sky of the plains photo, 0.45 sits between (estimate).
+	 * The optical depth itself still comes from the weather data or the visibility.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Atmosphere")
-	float AerosolScaleHeightKm = 0.7f;
+	float AerosolScaleHeightKm = 0.45f;
 
 	/** Fraction of aerosol extinction that is scattering (maritime about 0.97, urban 0.85). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Atmosphere")
@@ -262,6 +292,7 @@ private:
 	void ApplyClouds();
 	void ApplyExposure();
 	bool bDriverView = false;
+	FOsdsColourLook ColourLook;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> CloudMaterial;
