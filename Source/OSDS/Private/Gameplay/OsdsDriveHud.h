@@ -116,6 +116,8 @@ private:
 	float DrawRaceCard(AOsdsHUD& Hud, float Top);
 	/** A race's start lights at the top centre and, for a while after the flag, the results. */
 	void DrawRaceCentre(AOsdsHUD& Hud);
+	/** A small flag on the race card (1 white, 2 chequered). */
+	void DrawRaceFlag(int32 Kind, float X, float Y, float W, float H);
 	/** The name (and route number) of the road the car is on: a large plate above the speed card. */
 	void DrawRoadName(AOsdsHUD& Hud);
 	/** Street, route and place names on the round map, heading up, none touching. */

@@ -265,6 +265,8 @@ bool UOsdsRaceSubsystem::StartRace(int32 InLevel, FString* OutWhyNot)
 	GridMade = -1;
 	PenaltyS = 0.0;
 	RaceClock = 0.0;
+	WhiteFlagAtS = -1.0;
+	bFlagOut = false;
 	UE_LOG(LogOsdsRace, Display, TEXT("RACE %s: %d laps against %d %s cars"), *TrackId, RaceLaps,
 		FMath::Clamp(CVarRaceCars.GetValueOnGameThread(), 0, 11), FOsdsRaceSkill::Name(Level));
 	return true;
@@ -312,6 +314,57 @@ bool UOsdsRaceSubsystem::IsDrivingPlayer() const
 	if (CVarRaceBot.GetValueOnGameThread() == 0) return false;
 	if (Phase != EOsdsRacePhase::Countdown && Phase != EOsdsRacePhase::Racing && Phase != EOsdsRacePhase::Finished) return false;
 	return Racers.ContainsByPredicate([](const FRacer& R) { return R.bPlayer && R.Driver.IsReady(); });
+}
+
+double UOsdsRaceSubsystem::GetPenaltyS() const
+{
+	const FRacer* Me = Racers.FindByPredicate([](const FRacer& R) { return R.bPlayer; });
+	return PenaltyS + (Me ? Me->Limits.GetPenaltyS() : 0.0);
+}
+
+int32 UOsdsRaceSubsystem::GetTrackLimitStrikes() const
+{
+	const FRacer* Me = Racers.FindByPredicate([](const FRacer& R) { return R.bPlayer; });
+	return Me ? Me->Limits.GetStrikes() : 0;
+}
+
+bool UOsdsRaceSubsystem::IsPlayerOnLastLap() const
+{
+	if (Phase != EOsdsRacePhase::Racing) return false;
+	const FRacer* Me = Racers.FindByPredicate([](const FRacer& R) { return R.bPlayer; });
+	return Me && Me->FinishS == 0.0 && OsdsRaceRules::IsOnLastLap(Me->Laps, RaceLaps, Me->LapStartS, WhiteFlagAtS, bFlagOut);
+}
+
+void UOsdsRaceSubsystem::Tell(const FRacer& R, const FString& Text, float Seconds) const
+{
+	const AOsdsVehicle* Car = R.Car.Get();
+	if (AOsdsPlayerController* PC = Car ? Cast<AOsdsPlayerController>(Car->GetController()) : nullptr) PC->ShowMessage(Text, Seconds);
+}
+
+void UOsdsRaceSubsystem::UpdateTrackLimits(FRacer& R, float Dt)
+{
+	const double ProgressM = R.Laps * Line.LengthM + R.S;
+	const double RoundM = ProgressM - R.LastProgressM;
+	R.LastProgressM = ProgressM;
+	// A car moved by the game (back on the road) jumps: not a cut.
+	if (R.FinishS > 0.0 || FMath::Abs(RoundM) > 100.0) return;
+	const int32 At = R.Hint != INDEX_NONE ? R.Hint : IndexAtS(R.S);
+	const double FromCentreM = (Line.Offset.IsValidIndex(At) ? Line.Offset[At] : 0.0) + R.LateralM;
+	switch (R.Limits.Update(RoundM, FMath::Abs(R.SpeedMps) * Dt, FromCentreM, WidthM))
+	{
+	case EOsdsLimitsEvent::Warning:
+		Tell(R, FString::Printf(TEXT("Track limits: corner cut, warning %d"), R.Limits.GetStrikes()), 3.f);
+		break;
+	case EOsdsLimitsEvent::LastWarning:
+		Tell(R, TEXT("Black and white flag: the next cut is a 5 s penalty"), 4.f);
+		break;
+	case EOsdsLimitsEvent::Penalty:
+		Tell(R, FString::Printf(TEXT("Track limits: 5 s penalty (%.0f s in all)"), GetPenaltyS()), 4.f);
+		break;
+	default:
+		return;
+	}
+	UE_LOG(LogOsdsRace, Display, TEXT("RACE track limits: %s offence %d at %.0f m, penalties %.0f s"), *R.Name, R.Limits.GetStrikes(), R.S, GetPenaltyS());
 }
 
 int32 UOsdsRaceSubsystem::GetLightsLit() const
@@ -465,6 +518,8 @@ void UOsdsRaceSubsystem::TryPlaceGrid()
 		R.LastS = R.S;
 		R.Trace.Reset(-Line.LengthM);
 		R.Trace.Note(R.Laps * Line.LengthM + R.S, 0.0);
+		R.LastProgressM = R.Laps * Line.LengthM + R.S;
+		R.Limits.Reset();
 	}
 	BoundStreamer = Stream;
 	RebaseHandle = Stream->OnRebased.AddUObject(this, &UOsdsRaceSubsystem::HandleRebased);
@@ -551,15 +606,30 @@ void UOsdsRaceSubsystem::UpdateRacerPlace(FRacer& R)
 			const double LapS = RaceClock - R.LapStartS;
 			R.BestLapS = R.BestLapS > 0.0 ? FMath::Min(R.BestLapS, LapS) : LapS;
 			R.LapStartS = RaceClock;
-			if (R.Laps >= RaceLaps)
+			// The first car home brings out the chequered flag; after it, every car finishes at its next crossing.
+			if (OsdsRaceRules::FinishesAtCrossing(R.Laps, RaceLaps, bFlagOut))
 			{
-				R.FinishS = RaceClock + (R.bPlayer ? PenaltyS : 0.0);
-				UE_LOG(LogOsdsRace, Display, TEXT("RACE %s finished in %.2f s (best lap %.2f s)"), *R.Name, R.FinishS, R.BestLapS);
+				R.FinishS = RaceClock + (R.bPlayer ? GetPenaltyS() : 0.0);
+				if (!bFlagOut) UE_LOG(LogOsdsRace, Display, TEXT("RACE chequered flag: %s wins"), *R.Name);
+				bFlagOut = true;
+				UE_LOG(LogOsdsRace, Display, TEXT("RACE %s finished in %.2f s, %d laps (best lap %.2f s)"), *R.Name, R.FinishS, R.Laps, R.BestLapS);
 			}
 			else
 			{
 				UE_LOG(LogOsdsRace, Display, TEXT("RACE %s lap %d: %.2f s"), *R.Name, R.Laps, LapS);
 			}
+		}
+		// The leader beginning the last lap brings out the white flag (a one-lap race: at the start).
+		if (R.FinishS == 0.0 && WhiteFlagAtS < 0.0 && R.Laps == RaceLaps - 1 && Phase != EOsdsRacePhase::Countdown)
+		{
+			WhiteFlagAtS = RaceClock;
+			UE_LOG(LogOsdsRace, Display, TEXT("RACE white flag: %s begins the last lap"), *R.Name);
+		}
+		if (R.bPlayer && R.FinishS == 0.0 && !R.bToldLastLap && Phase != EOsdsRacePhase::Countdown
+			&& OsdsRaceRules::IsOnLastLap(R.Laps, RaceLaps, R.LapStartS, WhiteFlagAtS, bFlagOut))
+		{
+			R.bToldLastLap = true;
+			Tell(R, TEXT("White flag: last lap"), 3.f);
 		}
 	}
 	else if (R.LastS < 0.25 * L && R.S > 0.75 * L)
@@ -572,10 +642,24 @@ void UOsdsRaceSubsystem::UpdateRacerPlace(FRacer& R)
 void UOsdsRaceSubsystem::TickRacing(float Dt)
 {
 	RaceClock += Dt;
+	const bool bFlagWasOut = bFlagOut;
 	for (FRacer& R : Racers)
 	{
 		UpdateRacerPlace(R);
 		R.Trace.Note(R.Laps * Line.LengthM + R.S, RaceClock);
+		if (R.bPlayer) UpdateTrackLimits(R, Dt);
+	}
+	if (bFlagOut && !bFlagWasOut)
+	{
+		// The flag fell for another car while the player is still out: the player's next crossing ends it.
+		for (FRacer& R : Racers)
+		{
+			if (R.bPlayer && R.FinishS == 0.0)
+			{
+				R.bToldLastLap = true;
+				Tell(R, TEXT("Chequered flag is out: your race ends at the line"), 4.f);
+			}
+		}
 	}
 	for (FRacer& R : Racers)
 	{
@@ -758,14 +842,16 @@ void UOsdsRaceSubsystem::UpdateStandings()
 	TArray<int32> Order;
 	for (int32 i = 0; i < Racers.Num(); ++i) Order.Add(i);
 	auto Progress = [this, L](const FRacer& R) { return R.Laps * L + R.S; };
-	Order.Sort([this, &Progress](int32 A, int32 B)
+	auto Entry = [&Progress](const FRacer& R)
 	{
-		const FRacer& Ra = Racers[A];
-		const FRacer& Rb = Racers[B];
-		if ((Ra.FinishS > 0.0) != (Rb.FinishS > 0.0)) return Ra.FinishS > 0.0;
-		if (Ra.FinishS > 0.0) return Ra.FinishS < Rb.FinishS;
-		return Progress(Ra) > Progress(Rb);
-	});
+		OsdsRaceRules::FEntry E;
+		E.Laps = R.Laps;
+		E.ProgressM = Progress(R);
+		E.FinishS = R.FinishS;
+		return E;
+	};
+	// More laps first, then time at the flag, then distance (OsdsRaceRules::IsAhead).
+	Order.StableSort([this, &Entry](int32 A, int32 B) { return OsdsRaceRules::IsAhead(Entry(Racers[A]), Entry(Racers[B]), bFlagOut); });
 	Standings.Reset();
 	PlayerPosition = 0;
 	GapAheadS = GapBehindS = -1.0;
@@ -780,8 +866,13 @@ void UOsdsRaceSubsystem::UpdateStandings()
 		S.FinishS = R.FinishS;
 		S.BestLapS = R.BestLapS;
 		S.Paint = R.Paint;
+		S.LapsDown = Order.Num() > 0 ? FMath::Max(OsdsRaceRules::FinalLaps(Entry(Racers[Order[0]]), bFlagOut) - OsdsRaceRules::FinalLaps(Entry(R), bFlagOut), 0) : 0;
 		if (R.bPlayer) PlayerPosition = k + 1;
 	}
+	TArray<double> Best;
+	for (const FOsdsRaceStanding& S : Standings) Best.Add(S.BestLapS);
+	const int32 Fastest = OsdsRaceRules::FastestLap(Best);
+	if (Fastest != INDEX_NONE) Standings[Fastest].bFastestLap = true;
 	const FRacer* MeR = Racers.FindByPredicate([](const FRacer& R) { return R.bPlayer; });
 	if (PlayerPosition > 0 && MeR && MeR->FinishS == 0.0)
 	{

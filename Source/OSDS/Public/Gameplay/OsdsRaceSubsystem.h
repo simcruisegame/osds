@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Async/Future.h"
 #include "Gameplay/OsdsRaceDriver.h"
+#include "Gameplay/OsdsRaceRules.h"
 #include "Gameplay/OsdsRacingLine.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "OsdsRaceSubsystem.generated.h"
@@ -38,6 +39,10 @@ struct OSDS_API FOsdsRaceStanding
 	double FinishS = 0.0;
 	double BestLapS = 0.0;
 	FLinearColor Paint = FLinearColor::White;
+	/** Laps behind the winner at the flag (0 on the lead lap; read once the flag is out). */
+	int32 LapsDown = 0;
+	/** The fastest lap of the race so far is this car's. */
+	bool bFastestLap = false;
 };
 
 /**
@@ -115,8 +120,14 @@ public:
 	double GetGapBehindS() const { return GapBehindS; }
 	/** The bot drives the player's car (osds.Race.Bot, -OsdsRaceBot: test drives at race pace). */
 	bool IsDrivingPlayer() const;
-	/** The race's start penalty (s): the player moved before the lights went out. */
-	double GetPenaltyS() const { return PenaltyS; }
+	/** The player's time penalties (s): a jump start (5 s) and track limits (5 s from the fourth offence). */
+	double GetPenaltyS() const;
+	/** The player's track limits offences so far (the third is the black and white flag). */
+	int32 GetTrackLimitStrikes() const;
+	/** The chequered flag is out: the first car has finished, and every car finishes at its next crossing. */
+	bool IsFlagOut() const { return bFlagOut; }
+	/** The player is on the last lap (the white flag): the flag falls for them at their next crossing. */
+	bool IsPlayerOnLastLap() const;
 
 	/** The level the menu offers (1..5, saved). */
 	static int32 GetChosenLevel();
@@ -147,6 +158,10 @@ private:
 		double StuckS = 0.0, OffS = 0.0;
 		double LaneM = 0.0;
 		double LapStartS = 0.0, BestLapS = 0.0, FinishS = 0.0;
+		/** Track limits (the player's only: the race cars drive the line). */
+		FOsdsTrackLimits Limits;
+		double LastProgressM = 0.0;
+		bool bToldLastLap = false;
 		FOsdsRaceTrace Trace;
 		/** Where an unseen car's body waits. */
 		FTransform ParkTransform;
@@ -157,6 +172,9 @@ private:
 	void TickRacing(float Dt);
 	void DriveRacer(FRacer& R, float Dt);
 	void UpdateRacerPlace(FRacer& R);
+	/** The player's track limits this frame (after UpdateRacerPlace). */
+	void UpdateTrackLimits(FRacer& R, float Dt);
+	void Tell(const FRacer& R, const FString& Text, float Seconds) const;
 	void UpdateStandings();
 	void ClearCars();
 	void HandleRebased(const FVector& OffsetCm);
@@ -193,6 +211,9 @@ private:
 	int32 PlayerPosition = 0;
 	double GapAheadS = -1.0, GapBehindS = -1.0;
 	double Clock = 0.0, WaitS = 0.0, CountdownS = 0.0, LightsOutAtS = 5.0, RaceClock = 0.0, PenaltyS = 0.0, FinishedAtS = 0.0;
+	/** Race time the leader began the last lap (the white flag), < 0 not yet; the chequered flag is out. */
+	double WhiteFlagAtS = -1.0;
+	bool bFlagOut = false;
 	FVector PlayerGridCm = FVector::ZeroVector;
 	/** The grid is made over several frames (one car a frame): how many slots are done, and the player's ground height there. */
 	int32 GridMade = -1;
