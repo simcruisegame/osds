@@ -129,6 +129,13 @@ public:
 	/** The player is on the last lap (the white flag): the flag falls for them at their next crossing. */
 	bool IsPlayerOnLastLap() const;
 
+	/**
+	 * Whether a point is on a race track's surface as the map draws it (a raceway ribbon of the loaded tiles),
+	 * up to MarginM past its edge: what the lap timer's track limits and a race's read. False where no tile
+	 * round the point is built (bOutKnown false then).
+	 */
+	static bool IsOnRacingSurface(const AOsdsWorldStreamer& Stream, const FVector& WorldCm, double MarginM, bool* bOutKnown = nullptr);
+
 	/** The level the menu offers (1..5, saved). */
 	static int32 GetChosenLevel();
 	static void SetChosenLevel(int32 InLevel);
@@ -161,6 +168,9 @@ private:
 		/** Track limits (the player's only: the race cars drive the line). */
 		FOsdsTrackLimits Limits;
 		double LastProgressM = 0.0;
+		/** The whole car off the racing surface, checked ten times a second. */
+		bool bWhollyOff = false;
+		double SurfaceCheckedAt = -1.0;
 		bool bToldLastLap = false;
 		FOsdsRaceTrace Trace;
 		/** Where an unseen car's body waits. */

@@ -57,10 +57,9 @@ void FOsdsTrackLimits::Reset()
 	PenaltyS = 0.0;
 }
 
-EOsdsLimitsEvent FOsdsTrackLimits::Update(double RoundM, double DrivenM, double FromCentreM, double WidthM)
+EOsdsLimitsEvent FOsdsTrackLimits::Update(double RoundM, double DrivenM, bool bWhollyOff)
 {
-	const bool bNowOff = FMath::Abs(FromCentreM) > 0.5 * WidthM + KerbM + HalfCarM;
-	if (bNowOff)
+	if (bWhollyOff)
 	{
 		// What the cut saved: round the lap beyond what the car drove (negative running wide).
 		GainedM += RoundM - FMath::Max(DrivenM, 0.0);

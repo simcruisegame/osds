@@ -19,8 +19,10 @@
 #include "Vehicle/OsdsVehicle.h"
 #include "Vehicle/OsdsVehicleMovementComponent.h"
 #include "Vehicle/OsdsVehicleSim.h"
+#include "World/OsdsTileBuilder.h"
 #include "World/OsdsTracks.h"
 #include "World/OsdsWorldStreamer.h"
+#include "World/OsdsWorldTile.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsRace, Log, All);
 
@@ -348,9 +350,18 @@ void UOsdsRaceSubsystem::UpdateTrackLimits(FRacer& R, float Dt)
 	R.LastProgressM = ProgressM;
 	// A car moved by the game (back on the road) jumps: not a cut.
 	if (R.FinishS > 0.0 || FMath::Abs(RoundM) > 100.0) return;
-	const int32 At = R.Hint != INDEX_NONE ? R.Hint : IndexAtS(R.S);
-	const double FromCentreM = (Line.Offset.IsValidIndex(At) ? Line.Offset[At] : 0.0) + R.LateralM;
-	switch (R.Limits.Update(RoundM, FMath::Abs(R.SpeedMps) * Dt, FromCentreM, WidthM))
+	// Wholly off: no part of the car within a kerb of the map's racing surface (the curated course line is too
+	// coarse to judge it: its points lie up to a kilometre apart). Unknown ground counts as on.
+	const AOsdsVehicle* Car = R.Car.Get();
+	const AOsdsWorldStreamer* Stream = Streamer();
+	if (Car && Stream && Clock - R.SurfaceCheckedAt >= 0.1)
+	{
+		R.SurfaceCheckedAt = Clock;
+		bool bKnown = false;
+		const bool bOn = IsOnRacingSurface(*Stream, Car->GetActorLocation(), FOsdsTrackLimits::KerbM + FOsdsTrackLimits::HalfCarM, &bKnown);
+		R.bWhollyOff = bKnown && !bOn;
+	}
+	switch (R.Limits.Update(RoundM, FMath::Abs(R.SpeedMps) * Dt, R.bWhollyOff))
 	{
 	case EOsdsLimitsEvent::Warning:
 		Tell(R, FString::Printf(TEXT("Track limits: corner cut, warning %d"), R.Limits.GetStrikes()), 3.f);
@@ -365,6 +376,37 @@ void UOsdsRaceSubsystem::UpdateTrackLimits(FRacer& R, float Dt)
 		return;
 	}
 	UE_LOG(LogOsdsRace, Display, TEXT("RACE track limits: %s offence %d at %.0f m, penalties %.0f s"), *R.Name, R.Limits.GetStrikes(), R.S, GetPenaltyS());
+}
+
+bool UOsdsRaceSubsystem::IsOnRacingSurface(const AOsdsWorldStreamer& Stream, const FVector& WorldCm, double MarginM, bool* bOutKnown)
+{
+	bool bKnown = false, bOn = false;
+	const FIntPoint Here = Stream.GetFrame().TileAtWorldCm(WorldCm);
+	for (int32 dx = -1; dx <= 1 && !bOn; ++dx)
+	{
+		for (int32 dy = -1; dy <= 1 && !bOn; ++dy)
+		{
+			const AOsdsWorldTile* Tile = Stream.GetTile(Here + FIntPoint(dx, dy));
+			const FOsdsTileBuild* Build = Tile ? Tile->GetBuild() : nullptr;
+			if (!Build) continue;
+			bKnown = true;
+			const FVector2d P = FVector2d(WorldCm.X - Tile->GetActorLocation().X, WorldCm.Y - Tile->GetActorLocation().Y) / 100.0;
+			FOsdsRoadHit Hit;
+			if (Build->Roads.FindCarriageway(P, Hit, INDEX_NONE, MarginM) && Build->Roads.Ribbons.IsValidIndex(Hit.Ribbon))
+			{
+				bOn = Build->Roads.Ribbons[Hit.Ribbon].bTrack;
+			}
+			// The highest surface there can be a paved pad over the track's ribbon (an infield apron, an
+			// airfield's concrete at Sebring): the racing surface under it still counts.
+			FOsdsRoadHit Near;
+			if (!bOn && Build->Roads.FindNearest(P, 30.0, Near) && Build->Roads.Ribbons.IsValidIndex(Near.Ribbon))
+			{
+				bOn = Build->Roads.Ribbons[Near.Ribbon].bTrack && FMath::Abs(Near.Lateral) <= Near.HalfW + MarginM;
+			}
+		}
+	}
+	if (bOutKnown) *bOutKnown = bKnown;
+	return bOn;
 }
 
 int32 UOsdsRaceSubsystem::GetLightsLit() const

@@ -28,13 +28,13 @@ namespace
 		return E;
 	}
 
-	/** Steps a car through FOsdsTrackLimits for Seconds at 60 Hz: round the lap and driven per second, its distance from the centre. */
-	EOsdsLimitsEvent Excursion(FOsdsTrackLimits& Limits, double Seconds, double RoundMps, double DrivenMps, double FromCentreM, double WidthM)
+	/** Steps a car through FOsdsTrackLimits for Seconds at 60 Hz: round the lap and driven per second, wholly off the track or not. */
+	EOsdsLimitsEvent Excursion(FOsdsTrackLimits& Limits, double Seconds, double RoundMps, double DrivenMps, bool bOff)
 	{
 		const double Dt = 1.0 / 60.0;
-		for (double T = 0.0; T < Seconds; T += Dt) Limits.Update(RoundMps * Dt, DrivenMps * Dt, FromCentreM, WidthM);
+		for (double T = 0.0; T < Seconds; T += Dt) Limits.Update(RoundMps * Dt, DrivenMps * Dt, bOff);
 		// Back on the track: the excursion is judged.
-		return Limits.Update(DrivenMps * Dt, DrivenMps * Dt, 0.0, WidthM);
+		return Limits.Update(DrivenMps * Dt, DrivenMps * Dt, false);
 	}
 }
 
@@ -99,39 +99,38 @@ bool FOsdsRaceRulesOrderTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRaceRulesLimitsTest, "OSDS.Gameplay.RaceRules.TrackLimits", RulesTestFlags)
 bool FOsdsRaceRulesLimitsTest::RunTest(const FString& Parameters)
 {
-	const double Width = 12.0;  // half 6 m: wholly off past 6 + 1 + 0.85 = 7.85 m from the centre
 	{
 		// A cut across the inside of a hairpin: 1.5 s off, 30 m/s round the lap while driving 15 m/s.
 		FOsdsTrackLimits L;
-		TestTrue(TEXT("a cut that gains is an offence"), Excursion(L, 1.5, 30.0, 15.0, -12.0, Width) == EOsdsLimitsEvent::Warning);
+		TestTrue(TEXT("a cut that gains is an offence"), Excursion(L, 1.5, 30.0, 15.0, true) == EOsdsLimitsEvent::Warning);
 		TestEqual(TEXT("one strike"), L.GetStrikes(), 1);
 		TestEqual(TEXT("no time yet"), L.GetPenaltyS(), 0.0);
 	}
 	{
 		// Running wide on the outside of a corner: it drives further than it goes round.
 		FOsdsTrackLimits L;
-		TestTrue(TEXT("running wide gains nothing"), Excursion(L, 2.0, 20.0, 25.0, 10.0, Width) == EOsdsLimitsEvent::None);
+		TestTrue(TEXT("running wide gains nothing"), Excursion(L, 2.0, 20.0, 25.0, true) == EOsdsLimitsEvent::None);
 		TestEqual(TEXT("no strike"), L.GetStrikes(), 0);
 	}
 	{
-		// Two wheels over the kerb (centre 7 m out on a 12 m track): part of the car is on the track.
+		// Inside the line through a corner but on the track (two wheels on the kerb): gaining there is racing.
 		FOsdsTrackLimits L;
-		TestTrue(TEXT("a car partly on the track is not off"), Excursion(L, 1.5, 30.0, 15.0, 7.0, Width) == EOsdsLimitsEvent::None);
+		TestTrue(TEXT("a gain with part of the car on the track is not an offence"), Excursion(L, 1.5, 30.0, 15.0, false) == EOsdsLimitsEvent::None);
 	}
 	{
 		// A wheel-drop and back: a metre or two gained is not an offence.
 		FOsdsTrackLimits L;
-		TestTrue(TEXT("a small gain is not an offence"), Excursion(L, 0.3, 30.0, 15.0, -9.0, Width) == EOsdsLimitsEvent::None);
+		TestTrue(TEXT("a small gain is not an offence"), Excursion(L, 0.3, 30.0, 15.0, true) == EOsdsLimitsEvent::None);
 	}
 	{
 		// Four cuts: two warnings, the black and white flag, then 5 s.
 		FOsdsTrackLimits L;
-		TestTrue(TEXT("cut 1"), Excursion(L, 1.5, 30.0, 15.0, -12.0, Width) == EOsdsLimitsEvent::Warning);
-		TestTrue(TEXT("cut 2"), Excursion(L, 1.5, 30.0, 15.0, -12.0, Width) == EOsdsLimitsEvent::Warning);
-		TestTrue(TEXT("cut 3: black and white flag"), Excursion(L, 1.5, 30.0, 15.0, -12.0, Width) == EOsdsLimitsEvent::LastWarning);
-		TestTrue(TEXT("cut 4: penalty"), Excursion(L, 1.5, 30.0, 15.0, -12.0, Width) == EOsdsLimitsEvent::Penalty);
+		TestTrue(TEXT("cut 1"), Excursion(L, 1.5, 30.0, 15.0, true) == EOsdsLimitsEvent::Warning);
+		TestTrue(TEXT("cut 2"), Excursion(L, 1.5, 30.0, 15.0, true) == EOsdsLimitsEvent::Warning);
+		TestTrue(TEXT("cut 3: black and white flag"), Excursion(L, 1.5, 30.0, 15.0, true) == EOsdsLimitsEvent::LastWarning);
+		TestTrue(TEXT("cut 4: penalty"), Excursion(L, 1.5, 30.0, 15.0, true) == EOsdsLimitsEvent::Penalty);
 		TestEqual(TEXT("5 s"), L.GetPenaltyS(), FOsdsTrackLimits::PenaltyPerS);
-		TestTrue(TEXT("cut 5: another penalty"), Excursion(L, 1.5, 30.0, 15.0, -12.0, Width) == EOsdsLimitsEvent::Penalty);
+		TestTrue(TEXT("cut 5: another penalty"), Excursion(L, 1.5, 30.0, 15.0, true) == EOsdsLimitsEvent::Penalty);
 		TestEqual(TEXT("10 s"), L.GetPenaltyS(), 2.0 * FOsdsTrackLimits::PenaltyPerS);
 		L.Reset();
 		TestEqual(TEXT("a new race starts clean"), L.GetStrikes(), 0);

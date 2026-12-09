@@ -77,16 +77,18 @@ enum class EOsdsLimitsEvent : uint8
  * (PlanetF1, "Explained: F1's track limits rules", https://www.planetf1.com/news/explained-f1-track-limits-rules;
  * FIA F1 Sporting Regulations 33.3: no leaving the track without a justifiable reason).
  *
- * The car is off when no part of it is on the track: its centre farther from the track's centre than half
- * the track plus half the car and a kerb. While it is off, the distance it gains round the lap beyond the
- * distance it drives is summed; when it comes back on, a gain of GainM or more is one offence. Running wide
- * on the outside of a corner gains nothing (the car drives further than it goes round), so it is never one.
+ * The car is off when no part of it is on the track: the caller judges it from the map's racing surface
+ * (UOsdsRaceSubsystem::IsOnRacingSurface, with KerbM plus HalfCarM past the edge), not from the curated
+ * course line, whose points lie up to a kilometre apart and cut the real corners. While it is off, the
+ * distance it gains round the lap beyond the distance it drives is summed; when it comes back on, a gain of
+ * GainM or more is one offence. Running wide on the outside of a corner gains nothing (the car drives
+ * further than it goes round), so it is never one.
  */
 class OSDS_API FOsdsTrackLimits
 {
 public:
-	/** A kerb's width past the painted edge that still counts as track (m, estimate). */
-	static constexpr double KerbM = 1.0;
+	/** A kerb's width past the painted edge that still counts as track (m, estimate: kerbs are 1-1.5 m wide, as the lap timer's). */
+	static constexpr double KerbM = 1.5;
 	/** Half a car's width (m, estimate: a small sports car is about 1.7 m wide). */
 	static constexpr double HalfCarM = 0.85;
 	/** Gained round the lap while off, for an offence (m, estimate: about a car length and a half; less is a wheel over and back). */
@@ -95,11 +97,8 @@ public:
 	static constexpr double PenaltyPerS = 5.0;
 
 	void Reset();
-	/**
-	 * One step of the car: how far it went round the lap (m along the line, + forward), how far it drove (m),
-	 * and how far its centre is from the track's centre (m, either side) on a track of WidthM.
-	 */
-	EOsdsLimitsEvent Update(double RoundM, double DrivenM, double FromCentreM, double WidthM);
+	/** One step of the car: how far it went round the lap (m along the line, + forward), how far it drove (m), and whether the whole car is off the track. */
+	EOsdsLimitsEvent Update(double RoundM, double DrivenM, bool bWhollyOff);
 
 	/** Offences so far. */
 	int32 GetStrikes() const { return Strikes; }
