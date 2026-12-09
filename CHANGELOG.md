@@ -4,6 +4,7 @@ The short version of each release, newest first. Every release has full notes in
 
 ## Unreleased
 
+- Cars from Meshy: `/meshy-car` (a Claude Code skill) and `scripts/meshy-car` bring a car made on meshy.ai into the game as a car you can drive. The skill looks up the real car's data, and the tool finds and cuts out the wheels, scales the body to the real wheelbase and track, cuts the mesh to about 150,000 triangles, gives paint, glass, tyres and lamps the game's materials (so Meshy's baked shine leaves the paint), and draws a check picture.
 - Tests: `OSDS.World.TerrainNeverOverRoad` is skipped with a message when no places are recorded (every fresh worktree), instead of failing; with recordings it gates as before.
 - The 2001 Miata is now a turbo build: about 300 hp at 20 psi (estimates for a typical NB 1.8 turbo street build), boost that builds from 2500 rpm with a short lag and vents when you lift, 225/45R15 tyres on 15x9 wheels, a rear wing with real downforce, and a boost gauge under the rev bar (psi on boost, inHg of vacuum off it). Skidpad 0.99 g; 0-60 mph is traction-limited at about 6 s on the bench.
 - Roads meet the ground: the edge of a road with no kerb, and of a race track, now slopes down onto the ground instead of standing on a hidden wall that showed as a 10-70 cm step beside the road. A race track has level run-off beside it, not a roadside ditch. A new check counts such steps (34909 on the Miami test tiles before, 497 after, almost all where two roads meet).
