@@ -155,6 +155,10 @@ Only CC0 and CC BY models are accepted. Models with a car maker in the title are
 
 Name a car by its model, as the other files do ("2001 Miata", "Corvette Stingray Z51 (C8)"), and keep manufacturer logos and badges off the models.
 
+### A car from Meshy
+
+A player can bring in a car they made on [meshy.ai](https://www.meshy.ai): the Claude Code skill `/meshy-car` looks up the real car's data and writes its car file, and `scripts/meshy-car/meshy-car.mjs` fits the one-piece Meshy model to it (wheels found and cut out to spin, scaled to the real wheelbase and track, reduced to about 150,000 triangles, paint, glass, tyres and lamps given the game's materials) and installs it. See [scripts/meshy-car/README.md](../scripts/meshy-car/README.md). Imported cars stay on the player's computer.
+
 ## Car file fields
 
 `godot-final:game/CarSpec.gd` lists every field with its unit and the 1999 car's value as the default; the main groups are mass and body, geometry, tyres, steering, brakes, aerodynamics, engine (`combustion` with a torque curve, or `electric` with peak torque, power and speed), gearbox and clutch, drivetrain (`rwd`, `fwd` or `awd` with a centre split and differential bias ratios; every car here is `rwd` and combustion, and the other layouts and the electric motor stay supported for future cars), suspension per axle, and the calibration targets. `axle_grip` gives staggered tyres their own grip per axle.

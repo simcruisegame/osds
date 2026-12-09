@@ -21,6 +21,7 @@ build/
 !.claude/agents/
 !.claude/rules/
 !.claude/settings.json
+!.claude/skills/
 
 # Unreal Engine generated files
 Binaries/
@@ -67,3 +68,7 @@ Content/ThirdParty/Megascans/
 
 # NVIDIA DLSS SDK (RTX SDKs licence), fetched by scripts/fetch-dlss.ps1, not kept in git
 ThirdParty/DLSS/
+
+# Cars players import with scripts/meshy-car stay on their computer
+data/art/player/
+Content/Vehicles/CarPresentation.json.before-meshy-car
