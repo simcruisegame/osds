@@ -56,6 +56,7 @@ TArray<FOsdsCarlaEntry> OsdsCarlaCatalog::Parse(const FString& Text)
 		(*O)->TryGetNumberField(TEXT("rough"), E.Rough);
 		(*O)->TryGetNumberField(TEXT("metal"), E.Metal);
 		(*O)->TryGetNumberField(TEXT("shadow_m"), E.ShadowM);
+		(*O)->TryGetNumberField(TEXT("size_m"), E.SizeM);
 		const TArray<TSharedPtr<FJsonValue>>* Xyz = nullptr;
 		if ((*O)->TryGetArrayField(TEXT("scale_xyz"), Xyz) && Xyz->Num() == 3)
 		{

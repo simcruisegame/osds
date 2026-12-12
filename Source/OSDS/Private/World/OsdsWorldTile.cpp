@@ -423,20 +423,30 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 	if (!InBuild->PropInstances.IsEmpty())
 	PendingSteps.Add([this, InBuild]()
 	{
-		TMap<int32, TArray<int32>> ByEntry;
-		for (int32 i = 0; i < InBuild->PropInstances.Num(); ++i) ByEntry.FindOrAdd(InBuild->PropInstances[i].Entry).Add(i);
-		const TArray<FOsdsCarlaEntry>& Catalogue = OsdsCarlaCatalog::Entries();
-		for (TPair<int32, TArray<int32>>& Pair : ByEntry)
+		// One component per model and draw distance (the close-up ground scatter is drawn nearer than the verges).
+		TMap<TPair<int32, int32>, TArray<int32>> ByEntry;
+		for (int32 i = 0; i < InBuild->PropInstances.Num(); ++i)
 		{
-			UStaticMesh* PropMesh = OsdsCarlaCatalog::Mesh(Pair.Key);
-			if (!PropMesh || !Catalogue.IsValidIndex(Pair.Key)) continue;
-			const FOsdsCarlaEntry& E = Catalogue[Pair.Key];
+			const FOsdsPropInstance& P = InBuild->PropInstances[i];
+			ByEntry.FindOrAdd(TPair<int32, int32>(P.Entry, FMath::RoundToInt(P.CullM))).Add(i);
+		}
+		const TArray<FOsdsCarlaEntry>& Catalogue = OsdsCarlaCatalog::Entries();
+		for (TPair<TPair<int32, int32>, TArray<int32>>& Pair : ByEntry)
+		{
+			const int32 EntryIndex = Pair.Key.Key;
+			UStaticMesh* PropMesh = OsdsCarlaCatalog::Mesh(EntryIndex);
+			if (!PropMesh || !Catalogue.IsValidIndex(EntryIndex)) continue;
+			const FOsdsCarlaEntry& E = Catalogue[EntryIndex];
+			const double CullM = Pair.Key.Value > 0 ? static_cast<double>(Pair.Key.Value) : E.CullM;
+			// size_m: the model's largest extent brought to that size (pebbles from CARLA's rocks).
+			const double Extent = 2.0 * PropMesh->GetBounds().BoxExtent.GetMax();
+			const double Fit = E.SizeM > 0.0 && Extent > 1.0 ? E.SizeM * 100.0 / Extent : 1.0;
 			TArray<FTransform> Transforms;
 			Transforms.Reserve(Pair.Value.Num());
 			for (const int32 i : Pair.Value)
 			{
 				const FOsdsPropInstance& P = InBuild->PropInstances[i];
-				Transforms.Add(FTransform(FRotator(0.0, P.YawDeg, 0.0), P.LocationCm, FVector(P.Scale) * E.ScaleXYZ));
+				Transforms.Add(FTransform(FRotator(0.0, P.YawDeg, 0.0), P.LocationCm, FVector(P.Scale * Fit) * E.ScaleXYZ));
 			}
 			// Street furniture: shadows only near the car (a second, shadow-only copy drawn to
 			// ShadowM; Nanite and the virtual shadow map cull it by distance from the camera).
@@ -454,12 +464,12 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 				// Out of the ray-traced scene: thin plants cost the most to trace and change Lumen's light
 				// least, and CARLA's foliage master has no ray-tracing variant that compiles.
 				C->bVisibleInRayTracing = false;
-				C->SetCullDistances(0, FMath::RoundToInt((bShadowOnly ? FMath::Min(E.ShadowM, E.CullM) : E.CullM) * 100.0));
+				C->SetCullDistances(0, FMath::RoundToInt((bShadowOnly ? FMath::Min(E.ShadowM, CullM) : CullM) * 100.0));
 				if (E.bFurniture)
 				{
 					for (int32 Slot = 0; Slot < PropMesh->GetStaticMaterials().Num(); ++Slot)
 					{
-						if (UMaterialInterface* M = OsdsStreetProps::Material(Pair.Key, Slot)) C->SetMaterial(Slot, M);
+						if (UMaterialInterface* M = OsdsStreetProps::Material(EntryIndex, Slot)) C->SetMaterial(Slot, M);
 					}
 					if (!bShadowOnly) C->SetNumCustomDataFloats(OsdsStreetProps::NumCustomFloats);
 				}

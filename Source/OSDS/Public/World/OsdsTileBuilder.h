@@ -153,6 +153,8 @@ struct FOsdsPropInstance
 	FVector LocationCm = FVector::ZeroVector;
 	float YawDeg = 0.f;
 	float Scale = 1.f;
+	/** Drawn to this distance (m); 0: the catalogue entry's cull_m. The close-up ground scatter is 40 m. */
+	float CullM = 0.f;
 	/** Street furniture: the place's colours (OsdsStreetProps::PackTint: tint 1 + amount, tint 2 + amount). */
 	FVector4f Tint1 = FVector4f(0.f, 0.f, 0.f, 0.f);
 	FVector4f Tint2 = FVector4f(0.f, 0.f, 0.f, 0.f);

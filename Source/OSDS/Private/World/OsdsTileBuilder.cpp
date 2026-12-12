@@ -1562,6 +1562,7 @@ namespace OsdsTileBuilder
 			OsdsTileDetail::BuildPalms(Context);
 			OsdsTileDetail::BuildStreetLights(Context);
 			OsdsTileDetail::BuildCarlaVerges(Context);
+			OsdsTileDetail::BuildGroundScatter(Context);
 			OsdsTileDetail::BuildPromenades(Context);
 			OsdsStreetFurniture::Build(Context);
 			// A race track's lines, walls, fences and kerbs (only on tiles with raceway ribbons).

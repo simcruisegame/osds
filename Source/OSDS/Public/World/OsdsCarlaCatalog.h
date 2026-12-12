@@ -43,6 +43,8 @@ struct OSDS_API FOsdsCarlaEntry
 	double ShadowM = 0.0;
 	/** Furniture: a per-axis size factor on every instance (props.json "scale_xyz"), to bring a model to the real object's size; each use names its source. */
 	FVector ScaleXYZ = FVector::OneVector;
+	/** Over 0: the model is scaled so its largest extent is this many metres (times the instance's scale); props.json "size_m". */
+	double SizeM = 0.0;
 };
 
 namespace OsdsCarlaCatalog

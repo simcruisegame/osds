@@ -2149,6 +2149,120 @@ namespace OsdsTileDetail
 		UE_LOG(LogTemp, Verbose, TEXT("CARLA verges: %d clumps (%s band)"), X.B.PropInstances.Num(), *Band);
 	}
 
+	int32 BuildGroundScatter(const FContext& X)
+	{
+		static IConsoleVariable* Enabled = IConsoleManager::Get().RegisterConsoleVariable(TEXT("osds.World.GroundScatter"), 1,
+			TEXT("1 (default): grass tufts, pebbles, low shrubs and rushes within 40 m of the camera; 0: none."), ECVF_Default);
+		if (!Enabled || Enabled->GetInt() == 0 || X.B.Mask.Num() != OsdsGroundMask::Size * OsdsGroundMask::Size) return 0;
+		const FString Band = OsdsCarlaCatalog::BandAt(X.LatDeg, X.LonDeg);
+		const TArray<FOsdsCarlaEntry>& Catalogue = OsdsCarlaCatalog::Entries();
+		TArray<int32> Tufts, Dry, Rushes, Shrubs;
+		for (const int32 i : OsdsCarlaCatalog::Find(TEXT("grass"), FString()))
+		{
+			const FString& Key = Catalogue[i].Key;
+			(Key.Contains(TEXT("Rushes")) ? Rushes : Key.Contains(TEXT("SmallGrass")) ? Dry : Tufts).Add(i);
+		}
+		const TArray<int32> Pebbles = OsdsCarlaCatalog::Find(TEXT("pebble"), FString());
+		Shrubs = OsdsCarlaCatalog::Find(TEXT("bush"), Band);
+		if (Dry.IsEmpty()) Dry = Tufts;
+		if (Tufts.IsEmpty() && Pebbles.IsEmpty()) return 0;
+
+		// Buildings binned once (a 16 x 16 grid of their boxes): the plain per-point test walks every building.
+		constexpr int32 Bins = 16;
+		TArray<TArray<int32>> BinRows; BinRows.SetNum(Bins * Bins);
+		for (int32 b = 0; b < X.Data.Buildings.Num(); ++b)
+		{
+			const FOsdsBuildingRow& Row = X.Data.Buildings[b];
+			if (Row.Ring.Num() < 3) continue;
+			FBox2d Box(Row.Ring);
+			const int32 X0 = FMath::Clamp(FMath::FloorToInt(Box.Min.X * Bins), 0, Bins - 1), X1 = FMath::Clamp(FMath::FloorToInt(Box.Max.X * Bins), 0, Bins - 1);
+			const int32 Y0 = FMath::Clamp(FMath::FloorToInt(Box.Min.Y * Bins), 0, Bins - 1), Y1 = FMath::Clamp(FMath::FloorToInt(Box.Max.Y * Bins), 0, Bins - 1);
+			for (int32 y = Y0; y <= Y1; ++y) for (int32 x = X0; x <= X1; ++x) BinRows[y * Bins + x].Add(b);
+		}
+		auto InBuilding = [&](const FVector2d& P)
+		{
+			const FVector2d U = P / X.Side;
+			const int32 Bx = FMath::Clamp(FMath::FloorToInt(U.X * Bins), 0, Bins - 1), By = FMath::Clamp(FMath::FloorToInt(U.Y * Bins), 0, Bins - 1);
+			for (const int32 b : BinRows[By * Bins + Bx]) if (PointInRing(X.Data.Buildings[b].Ring, U)) return true;
+			return false;
+		};
+		auto MaskAt = [&](const FVector2d& P)
+		{
+			const int32 S = OsdsGroundMask::Size;
+			const int32 Mx = FMath::Clamp(FMath::FloorToInt(P.X / X.Side * S), 0, S - 1), My = FMath::Clamp(FMath::FloorToInt(P.Y / X.Side * S), 0, S - 1);
+			return X.B.Mask[My * S + Mx];
+		};
+		// The photograph at a point: green (grass that grows) or not (dry grass, soil).
+		const FOsdsAerialImage* A = X.Aerial && X.Aerial->Width > 0 ? X.Aerial : nullptr;
+		const FIntPoint Z14 = OsdsGeo::AerialTileOf(X.Data.Id);
+		const FVector2d CellUnit(X.Data.Id.X - Z14.X * 4, X.Data.Id.Y - Z14.Y * 4);
+		auto Greenness = [&](const FVector2d& P) -> double
+		{
+			if (!A) return Band == TEXT("dry") ? -1.0 : 1.0;
+			const int32 Px = FMath::Clamp(FMath::FloorToInt((P.X / X.Side + CellUnit.X) / 4.0 * A->Width), 0, A->Width - 1);
+			const int32 Py = FMath::Clamp(FMath::FloorToInt((P.Y / X.Side + CellUnit.Y) / 4.0 * A->Height), 0, A->Height - 1);
+			const FColor C = A->Pixels[Py * A->Width + Px];
+			// Excess green (2G - R - B) over brightness: above about 0.05 a canopy or a watered lawn.
+			return (2.0 * C.G - C.R - C.B) / FMath::Max(1.0, static_cast<double>(C.R + C.G + C.B)) - 0.05;
+		};
+
+		// A jittered 2 m grid: up to one piece in 4 m2. Density per ground (estimates, from the
+		// Street View look at verges, pasture and dirt lots): tufts on half of the green cells, pebbles
+		// on a quarter of the bare ones, a low shrub in one green cell in 80.
+		constexpr double Step = 2.0;
+		constexpr int32 MaxScatter = 40000;
+		const FOsdsRoadNetwork& Roads = X.B.Roads;
+		const int32 N = FMath::FloorToInt(X.Side / Step);
+		int32 Added = 0;
+		for (int32 j = 0; j < N; ++j)
+		for (int32 i = 0; i < N && Added < MaxScatter; ++i)
+		{
+			const uint32 H = Hash(GetTypeHash(X.Data.Id) ^ 0x5CA77E12u, static_cast<uint32>(j * 4099 + i));
+			const FVector2d P((i + Unit(Hash(H, 1))) * Step, (j + Unit(Hash(H, 2))) * Step);
+			const FColor M = MaskAt(P);
+			const bool bWater = M.A > 127;
+			if (bWater || M.B > 127) continue; // in water, on a paved path
+			const double Roll = Unit(Hash(H, 3));
+			const bool bGreenLand = M.R > 127;
+			const bool bSand = M.G > 127;
+			// Rushes: wet ground within 3 m of water.
+			bool bShore = false;
+			if (!Rushes.IsEmpty() && X.IsWater)
+			{
+				for (int32 k = 0; k < 4 && !bShore; ++k) bShore = X.IsWater(P + FVector2d(k == 0 ? 3.0 : k == 1 ? -3.0 : 0.0, k == 2 ? 3.0 : k == 3 ? -3.0 : 0.0));
+			}
+			const TArray<int32>* Pool = nullptr;
+			double Lo = 1.0, Hi = 1.0;
+			if (bShore && Roll < 0.6) { Pool = &Rushes; Lo = 0.7; Hi = 1.2; }
+			else if (bGreenLand && !bSand)
+			{
+				const bool bGreen = Greenness(P) > 0.0 && Band != TEXT("dry");
+				if (Roll < 0.0125 && !Shrubs.IsEmpty()) { Pool = &Shrubs; Lo = 0.35; Hi = 0.6; }
+				else if (Roll < 0.5) { Pool = bGreen ? &Tufts : &Dry; Lo = 0.5; Hi = 0.9; }
+				else if (Roll < 0.53 && !Pebbles.IsEmpty()) Pool = &Pebbles;
+			}
+			else if (Roll < (bSand ? 0.08 : 0.25) && !Pebbles.IsEmpty()) Pool = &Pebbles;
+			if (!Pool || Pool->IsEmpty()) continue;
+			FOsdsRoadHit Hit;
+			if (Roads.FindCarriageway(P, Hit, INDEX_NONE, 0.6) || InBuilding(P)) continue;
+			if (X.IsPavedPath && X.IsPavedPath(P)) continue;
+			const int32 Entry = (*Pool)[Hash(H, 4) % Pool->Num()];
+			const FOsdsCarlaEntry& E = Catalogue[Entry];
+			FOsdsPropInstance I;
+			I.Entry = Entry;
+			// Pebbles sit a third into the ground; plants 3 cm, as the verges.
+			const double Sink = E.Kind == TEXT("pebble") ? 0.05 : 0.03;
+			I.LocationCm = FVector(P.X * 100.0, P.Y * 100.0, (X.B.TerrainHeightAt(P) - Sink) * 100.0);
+			I.YawDeg = static_cast<float>(360.0 * Unit(Hash(H, 5)));
+			I.Scale = static_cast<float>(FMath::Lerp(E.MinScale, E.MaxScale, Unit(Hash(H, 6))) * FMath::Lerp(Lo, Hi, Unit(Hash(H, 7))));
+			I.CullM = 40.f;
+			X.B.PropInstances.Add(I);
+			++Added;
+		}
+		UE_LOG(LogTemp, Verbose, TEXT("Ground scatter %d,%d: %d pieces (%s band)"), X.Data.Id.X, X.Data.Id.Y, Added, *Band);
+		return Added;
+	}
+
 	void BuildStreetLights(const FContext& X)
 	{
 		FOsdsTileBuild& B = X.B;

@@ -1279,6 +1279,438 @@
    "max_scale": 1.2
   },
   {
+   "key": "SM_Rock01_A",
+   "path": "/Game/Carla/Static/Rock/SM_Rock01_A.SM_Rock01_A",
+   "kind": "pebble",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 40,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.4,
+   "max_scale": 1.6,
+   "size_m": 0.15
+  },
+  {
+   "key": "SM_Rock01_B",
+   "path": "/Game/Carla/Static/Rock/SM_Rock01_B.SM_Rock01_B",
+   "kind": "pebble",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 40,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.4,
+   "max_scale": 1.6,
+   "size_m": 0.15
+  },
+  {
+   "key": "SM_Rock01_C",
+   "path": "/Game/Carla/Static/Rock/SM_Rock01_C.SM_Rock01_C",
+   "kind": "pebble",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 40,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.4,
+   "max_scale": 1.6,
+   "size_m": 0.15
+  },
+  {
+   "key": "SM_Rock01_D",
+   "path": "/Game/Carla/Static/Rock/SM_Rock01_D.SM_Rock01_D",
+   "kind": "pebble",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 40,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.4,
+   "max_scale": 1.6,
+   "size_m": 0.15
+  },
+  {
+   "key": "SM_Rock01_E",
+   "path": "/Game/Carla/Static/Rock/SM_Rock01_E.SM_Rock01_E",
+   "kind": "pebble",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 40,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.4,
+   "max_scale": 1.6,
+   "size_m": 0.15
+  },
+  {
+   "key": "SM_Rock01_F",
+   "path": "/Game/Carla/Static/Rock/SM_Rock01_F.SM_Rock01_F",
+   "kind": "pebble",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 40,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.4,
+   "max_scale": 1.6,
+   "size_m": 0.15
+  },
+  {
+   "key": "SM_Rock01_G",
+   "path": "/Game/Carla/Static/Rock/SM_Rock01_G.SM_Rock01_G",
+   "kind": "pebble",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 40,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.4,
+   "max_scale": 1.6,
+   "size_m": 0.15
+  },
+  {
+   "key": "SM_Rock01_H",
+   "path": "/Game/Carla/Static/Rock/SM_Rock01_H.SM_Rock01_H",
+   "kind": "pebble",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 40,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.4,
+   "max_scale": 1.6,
+   "size_m": 0.15
+  },
+  {
+   "key": "SM_Rock02_A",
+   "path": "/Game/Carla/Static/Rock/SM_Rock02_A.SM_Rock02_A",
+   "kind": "pebble",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 40,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.4,
+   "max_scale": 1.6,
+   "size_m": 0.15
+  },
+  {
+   "key": "SM_Rock02_B",
+   "path": "/Game/Carla/Static/Rock/SM_Rock02_B.SM_Rock02_B",
+   "kind": "pebble",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 40,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.4,
+   "max_scale": 1.6,
+   "size_m": 0.15
+  },
+  {
+   "key": "SM_Rock02_C",
+   "path": "/Game/Carla/Static/Rock/SM_Rock02_C.SM_Rock02_C",
+   "kind": "pebble",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 40,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.4,
+   "max_scale": 1.6,
+   "size_m": 0.15
+  },
+  {
+   "key": "SM_Rock02_D",
+   "path": "/Game/Carla/Static/Rock/SM_Rock02_D.SM_Rock02_D",
+   "kind": "pebble",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 40,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.4,
+   "max_scale": 1.6,
+   "size_m": 0.15
+  },
+  {
+   "key": "SM_Rock02_E",
+   "path": "/Game/Carla/Static/Rock/SM_Rock02_E.SM_Rock02_E",
+   "kind": "pebble",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 40,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.4,
+   "max_scale": 1.6,
+   "size_m": 0.15
+  },
+  {
+   "key": "SM_Rock02_F",
+   "path": "/Game/Carla/Static/Rock/SM_Rock02_F.SM_Rock02_F",
+   "kind": "pebble",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 40,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.4,
+   "max_scale": 1.6,
+   "size_m": 0.15
+  },
+  {
+   "key": "SM_Rock02_G",
+   "path": "/Game/Carla/Static/Rock/SM_Rock02_G.SM_Rock02_G",
+   "kind": "pebble",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 40,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.4,
+   "max_scale": 1.6,
+   "size_m": 0.15
+  },
+  {
+   "key": "SM_Rock02_H",
+   "path": "/Game/Carla/Static/Rock/SM_Rock02_H.SM_Rock02_H",
+   "kind": "pebble",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 40,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.4,
+   "max_scale": 1.6,
+   "size_m": 0.15
+  },
+  {
+   "key": "SM_Rock04_A",
+   "path": "/Game/Carla/Static/Rock/SM_Rock04_A.SM_Rock04_A",
+   "kind": "pebble",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 40,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.4,
+   "max_scale": 1.6,
+   "size_m": 0.15
+  },
+  {
+   "key": "SM_Rock04_B",
+   "path": "/Game/Carla/Static/Rock/SM_Rock04_B.SM_Rock04_B",
+   "kind": "pebble",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 40,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.4,
+   "max_scale": 1.6,
+   "size_m": 0.15
+  },
+  {
+   "key": "SM_Rock04_C",
+   "path": "/Game/Carla/Static/Rock/SM_Rock04_C.SM_Rock04_C",
+   "kind": "pebble",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 40,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.4,
+   "max_scale": 1.6,
+   "size_m": 0.15
+  },
+  {
+   "key": "SM_Rock04_D",
+   "path": "/Game/Carla/Static/Rock/SM_Rock04_D.SM_Rock04_D",
+   "kind": "pebble",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 40,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.4,
+   "max_scale": 1.6,
+   "size_m": 0.15
+  },
+  {
+   "key": "SM_Rock04_E",
+   "path": "/Game/Carla/Static/Rock/SM_Rock04_E.SM_Rock04_E",
+   "kind": "pebble",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 40,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.4,
+   "max_scale": 1.6,
+   "size_m": 0.15
+  },
+  {
+   "key": "SM_Rock04_F",
+   "path": "/Game/Carla/Static/Rock/SM_Rock04_F.SM_Rock04_F",
+   "kind": "pebble",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 40,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.4,
+   "max_scale": 1.6,
+   "size_m": 0.15
+  },
+  {
+   "key": "SM_Rock04_G",
+   "path": "/Game/Carla/Static/Rock/SM_Rock04_G.SM_Rock04_G",
+   "kind": "pebble",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 40,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.4,
+   "max_scale": 1.6,
+   "size_m": 0.15
+  },
+  {
+   "key": "SM_Rock04_H",
+   "path": "/Game/Carla/Static/Rock/SM_Rock04_H.SM_Rock04_H",
+   "kind": "pebble",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry",
+    "tropic"
+   ],
+   "cull_m": 40,
+   "shadow": false,
+   "collide": false,
+   "min_scale": 0.4,
+   "max_scale": 1.6,
+   "size_m": 0.15
+  },
+  {
    "key": "SM_FireHdrant",
    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_FireHdrant.SM_FireHdrant",
    "kind": "hydrant",
