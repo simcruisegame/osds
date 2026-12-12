@@ -49,7 +49,7 @@ The Owner watched the race pre-flight (`scripts\preflight.ps1 -ShowWindow -Roads
 
 | # | Bug | Evidence | Area | State |
 |---|---|---|---|---|
-| W1 | Saw-tooth ridges on banks beside minor rural roads at bends and joins (up to about 1.4 m teeth along the road) | OSDS.World.Terrain.BankSmoothAlongRoad reports them on the Laguna Seca fixture (South Boundary Road); the track's run-off banks are fixed | world | open: smooth the nearest-segment switch of the rural cross-section |
+| W1 | Saw-tooth ridges on banks beside minor rural roads at bends and joins (up to about 1.4 m teeth along the road) | OSDS.World.Terrain.BankSmoothAlongRoad reports them on the Laguna Seca fixture (South Boundary Road); the track's run-off banks are fixed | world | open: the worst one (141.8, 258.9 m in the fixture) is a straight step of about 1 m between ground lowered under a mapped line that has no ribbon (the RowSegs carriageway cap) and the untouched ground beside it; filling the wedges outside bends and fading sections past road ends did not change it (tried 2026-12-12) |
 
 ## Found by the 4.0 loop 5 drives (2026-12-05)
 
