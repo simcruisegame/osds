@@ -471,10 +471,15 @@ void AOsdsEnvironment::ApplyExposure()
 	// Daylight may use its own limit (DaylightOpenStops, a look knob). 1.5 EV made the sunlit
 	// Miata dash black again under trees but dropped the Tail of the Dragon realism score 45.8 ->
 	// 37.3 (the reference photo is exposed for the forest), so both stay at 3 EV for now.
+	const float Day0 = FMath::SmoothStep(8.f, 11.f, static_cast<float>(ReferenceEV100));
 	const float DayOpen = FMath::Lerp(ExposureOpenStops, FMath::Min(ExposureOpenStops, bDriverView ? DriverDaylightOpenStops : DaylightOpenStops), FMath::SmoothStep(8.f, 11.f, static_cast<float>(ReferenceEV100)));
 	S.AutoExposureMinBrightness = Target - DayOpen;
 	S.bOverride_AutoExposureMaxBrightness = true;
-	S.AutoExposureMaxBrightness = Target + ExposureCloseStops;
+	// From the seat or hood in sunlight the dark car fills the lower frame and the meter opens up: the
+	// band's top was half a stop over the grey card (ExposureCloseStops), so a sunlit dry hill was
+	// always at least that bright (the Owner's Laguna Seca frames, 2026-12-12: "too bright"). There the
+	// band ends at the grey card itself.
+	S.AutoExposureMaxBrightness = Target + FMath::Lerp(ExposureCloseStops, FMath::Max(ExposureCloseStops, 0.0f), bDriverView ? Day0 : 0.0f);
 	S.bOverride_AutoExposureBias = true;
 	const float Day = FMath::SmoothStep(8.f, 11.f, static_cast<float>(ReferenceEV100));
 	S.AutoExposureBias = ExposureCompensation + DaylightCompensation * Day;

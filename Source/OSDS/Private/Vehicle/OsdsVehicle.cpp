@@ -496,7 +496,11 @@ void AOsdsVehicle::Tick(float DeltaSeconds)
 	{
 		if (const UOsdsEnvironmentSubsystem* Environments = UOsdsEnvironmentSubsystem::Get(GetWorld()))
 		{
-			if (AOsdsEnvironment* Environment = Environments->GetEnvironment()) Environment->SetDriverView(bInSeat && !IsHidden()); // hidden: a capture of the world alone
+			// The seat and the hood view both have the dark car filling the lower frame: both meter like
+			// the driver's eye, or the dark hood opens the exposure 3 stops and the sunlit ground goes
+			// white (the Owner's Laguna Seca hood frame, 2026-12-12).
+			const bool bCarInFrame = !Camera || Camera->GetShownView() == EOsdsView::Driver || Camera->GetShownView() == EOsdsView::Hood;
+			if (AOsdsEnvironment* Environment = Environments->GetEnvironment()) Environment->SetDriverView(bCarInFrame && !IsHidden()); // hidden: a capture of the world alone
 		}
 	}
 	const bool bWantMirrors = IsPlayerControlled() && bInSeat && CVarMirrors.GetValueOnGameThread() != 0 && CarModel;

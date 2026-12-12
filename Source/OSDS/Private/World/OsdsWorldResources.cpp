@@ -200,8 +200,15 @@ struct FDK
 	float3 Sample(Texture2D Alb, SamplerState AlbS, Texture2D Nor, SamplerState NorS, float slice, float2 p, float scale,
 		float fpx, float depthCm, float on, out float2 nOut)
 	{
+		return SampleD(Alb, AlbS, Nor, NorS, slice, p, scale, fpx, depthCm, on, 50.0, 4000.0, nOut);
+	}
+	// The same, fading in from nearCm (over nearCm) and out by farCm (over a quarter of it): the
+	// terrain's larger octaves of one slice (the terrain texture engine, OsdsWorldResources ground).
+	float3 SampleD(Texture2D Alb, SamplerState AlbS, Texture2D Nor, SamplerState NorS, float slice, float2 p, float scale,
+		float fpx, float depthCm, float on, float nearCm, float farCm, out float2 nOut)
+	{
 		scale = 1664.0 / (26.0 * max(round(1664.0 / (26.0 * scale)), 1.0));
-		float w = on * saturate((depthCm - 50.0) / 50.0) * saturate((4000.0 - depthCm) / 1000.0) * saturate(2.0 - fpx * 60.0 / scale);
+		float w = on * saturate((depthCm - nearCm) / nearCm) * saturate((farCm - depthCm) / (0.25 * farCm)) * saturate(2.0 - fpx * 60.0 / scale);
 		nOut = float2(0.0, 0.0);
 		float2 q = p / scale;
 		float2 gx = ddx(q), gy = ddy(q);
@@ -323,6 +330,11 @@ float classL = max(dot(classColor, W), 0.0001);
 	// weights and the clamps are estimates, tuned on the Nebraska and Kansas views).
 	float3 led = classColor * lerp(1.0, clamp(sl / classL, 0.5, 1.8), 0.6) * lerp(float3(1.0, 1.0, 1.0), clamp((shot / sl) / (classColor / classL + 1e-4), 0.6, 1.6), 0.45);
 float lead = saturate(0.8 * veg + 0.7 * sand);
+// The class colour leads only while the photograph agrees with it: a cell the land cover calls sand or
+// lawn but the photograph shows as dark scrub (Laguna Seca's chaparral and oaks, about 0.1 against beach
+// sand's 0.45) keeps the photograph, or the whole hill turned white (the Owner's frame, 2026-12-12).
+// Two stops apart the class colour stops leading (estimate).
+lead *= saturate(1.0 - abs(log2(sl / classL)) * 0.5);
 float3 baseColor = Cell.z > 0.5 ? lerp(shot, led, lead) : classColor;
 float3 grass = g1 * lerp(1.0, g2, 0.5);
 float fpx = length(fwidth(m)); // ground metres per pixel (outside the branch, so the derivative is defined)
@@ -366,7 +378,12 @@ if (GrassField > 0.5 && veg > 0.01)
 	float3 meso = gf.Meso(FieldNoise, FieldNoiseSampler, gm, dmx, dmy, GrassDry, 1.0, 1.0, clump, dryShare, 1664.0);
 	// Dry patches stand out as straw on green grass; on a dormant lawn, already straw, they barely do.
 	// (On straw the patches are only a little paler or yellower: 1.15, 1.12, 1.05, estimate.)
-	meso = lerp(meso, lerp(float3(2.6, 1.6, 2.4), float3(1.15, 1.12, 1.05), Dormant), dryShare);
+	// Whether the ground is still green decides it, not the calendar alone: a Mediterranean summer
+	// (Laguna Seca in August) is dry without being "dormant", and the green-to-straw ratios on its
+	// already golden grass drew it grey-white (the Owner's frame, 2026-12-12).
+	float baseL = max(dot(baseColor, W), 1e-4);
+	float stillGreen = saturate((baseColor.g - max(baseColor.r, baseColor.b)) / baseL * 4.0) * (1.0 - Dormant);
+	meso = lerp(meso, lerp(float3(1.15, 1.12, 1.05), float3(2.6, 1.6, 2.4), stillGreen), dryShare);
 	grass = micro * meso;
 	// nearW: parallax blade shells within 22 m
 	float nearW = saturate((2200.0 - Depth) / 400.0);
@@ -445,6 +462,21 @@ float3 detail = (lerp(float3(1.0, 1.0, 1.0), p1, grainW) * lerp(1.0, p2, 0.4)) *
 		float3 gr = dk.Sample(DetailAlb, DetailAlbSampler, DetailNrm, DetailNrmSampler, gsl, m + 0.37, 0.9, fpx, Depth, DetailLayer, gn);
 		detail *= lerp(float3(1.0, 1.0, 1.0), lerp(1.0, dot(gr, W), lerp(0.7, 1.0, photoMag)), gw);
 		VN = normalize(VN + float3(gn * gw, 0.0));
+	}
+	// Terrain texture engine, the far octaves (the Owner: "terrain still has no texture"). The scans
+	// above stop at 40 m, where the ground is only the 0.5-2 m photograph and reads as smooth. Two
+	// larger octaves of the same class's scan carry its pattern out: one slice per 6.4 m from 15 m to
+	// 300 m, one per 37 m from 50 m to 3 km (clumps, stones, bare patches and tufts become the field's
+	// mottling at those sizes). Each fades in where the one below has room, so no size repeats on
+	// screen; luminance only, so the photograph keeps the colour. About 0.2 ms (estimate: 12 fetches).
+	{
+		float fsl = veg > max(max(bare, sand), paved) ? (kslope > 0.4 ? 15.0 : (GrassDry > 0.5 ? 9.0 : 8.0)) : ksl;
+		float fw = (1.0 - water) * (1.0 - 0.7 * paved);
+		float2 n1, n2;
+		float3 f1 = dk.SampleD(DetailAlb, DetailAlbSampler, DetailNrm, DetailNrmSampler, fsl, m + 0.11, 6.4, fpx, Depth, DetailLayer, 1500.0, 30000.0, n1);
+		float3 f2 = dk.SampleD(DetailAlb, DetailAlbSampler, DetailNrm, DetailNrmSampler, fsl, m + 0.53, 37.0, fpx, Depth, DetailLayer, 5000.0, 300000.0, n2);
+		detail *= lerp(1.0, dot(f1, W), 0.8 * fw) * lerp(1.0, dot(f2, W), 0.6 * fw);
+		VN = normalize(VN + float3((n1 * 0.5 + n2 * 0.25) * fw, 0.0));
 	}
 }
 float dl = dot(detail, W);
@@ -1376,6 +1408,10 @@ if (layOn > 0.5)
 	r0 = lerp(r0, 1.0, mt1.a * ageL * 0.3);
 	float wetL = saturate(Wet);
 	r0 = lerp(r0, mt1.g, wetL);
+	// Unglazed mineral walls (concrete, render, brick, stone) are matte, roughness about 0.8-0.95
+	// (estimate); a low table value or scan ratio made concrete boxes shine (the Owner, 2026-12-12).
+	// Metals and glazes (F0 above a dielectric's 0.04; mt0.r is F0 x 10) keep theirs.
+	if (mt0.a < 0.5 && mt0.r <= 0.45) r0 = max(r0, 0.78);
 	rough = lerp(r0, rough, rPane); // the panes keep their glass roughness
 	col *= lerp(1.0, mt1.r * 2.5, wetL * (1.0 - rPane));
 	metal = mt0.a * (1.0 - rPane);
