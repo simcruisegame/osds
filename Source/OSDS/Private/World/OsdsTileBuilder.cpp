@@ -1142,7 +1142,7 @@ namespace OsdsTileBuilder
 			const int32 FirstVertex = Asphalt.Positions.Num();
 			const bool bConcrete = !Ribbon.bUnpaved && !Ribbon.bTrack && IsConcretePavement(Ribbon, Data.Id, TileSizeM, Aerial);
 			if (bConcrete && ++ConcreteRibbons == 1) UE_LOG(LogTemp, Display, TEXT("Concrete pavement read from the aerial: tile %d_%d %s %s"), Data.Id.X, Data.Id.Y, *Ribbon.Class, *Ribbon.Name);
-			EmitStrip(Asphalt, Rows, { FVector::UpVector }, FLinearColor(Ribbon.bUnpaved ? 1.f : 0.f, bConcrete ? 1.f : 0.f, 0.f, 1.f), true);
+			EmitStrip(Asphalt, Rows, { FVector::UpVector }, FLinearColor(Ribbon.bUnpaved ? 1.f : 0.f, 0.f, 0.f, bConcrete ? 0.85f : 1.f), true); // alpha 0.85: concrete (channels.json)
 			// Broken edges (#129): how far each carriageway vertex is inside its nearer edge, and what lies beyond.
 			for (int32 i = 0; i < NS; ++i)
 			{

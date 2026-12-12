@@ -50,7 +50,7 @@ $BuildBat = Join-Path $EngineDir 'Engine\Build\BatchFiles\Build.bat'
 if (-not (Test-Path $Editor)) { Write-Host "No Unreal Editor at $Editor (set -EngineDir or UE_ROOT)."; exit 2 }
 
 $Poses = @((Get-Content -Raw (Join-Path $Root 'lab\realism\poses.json') | ConvertFrom-Json).poses)
-if ($Pose) { $Poses = @($Poses | Where-Object { $_.name -eq $Pose }) }
+if ($Pose) { $Want = @($Pose -split ',' | ForEach-Object { $_.Trim() }); $Poses = @($Poses | Where-Object { $Want -contains $_.name }) }
 if ($Poses.Count -eq 0) { Write-Host "No pose named '$Pose' in lab\realism\poses.json."; exit 2 }
 
 $Work = Join-Path $Root 'Saved\Realism'

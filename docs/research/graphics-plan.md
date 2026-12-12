@@ -104,3 +104,19 @@ Ranked changes (owner in brackets):
 6. Light under trees: dappled sun on the road; game shadows on the bank read blue (graphics: shadow tint and sky light).
 7. Camera: the edit puts the horizon near the middle with a wider view; the game frame is mostly sky above a tall dashboard (camera team).
 8. Two plain white pillars on the Asheville road are not in the edit, nor on the aerial (world: likely a wrong object).
+
+## 9. Fine detail up close (Owner ask, 12 Dec 2026)
+
+Already in the materials: road cracks and crack sealing, patches, tar snakes, oil drip line, wheel-path polish, concrete joints; ground grass field (micro, meso and blade shells near the car), triplanar grain and mottling on steep banks, dormant grass, snow. Gaps and plan. Costs are GPU time at the Ultra preset on this PC, all (estimate) until measured with `-OsdsRealismPerf`; every item is a rule from data, so it works at any US place.
+
+| # | Detail | How (generic) | Cost | Test |
+|---|---|---|---|---|
+| D1 | Tyre tracks and skid marks on roads | World thread writes VC.b masks (braking zones, junctions); the asphalt shader darkens and polishes there | < 0.05 ms | Junction and stop-line frames show marks; none on straight empty road |
+| D2 | Dust and dirt at road edges | Edge darkening from the verge's soil colour, stronger on unkerbed rural roads and in dry climates | < 0.05 ms | Rural poses: edge band 1-2 m in the soil's hue; residual map smaller at the edge |
+| D3 | Ground micro relief near the car | Parallax occlusion on soil, gravel and dry grass within 25 m, height from the CC0 detail sets | 0.5-1.0 ms | Grazing-light frames show stones casting shadows; frame time within budget |
+| D4 | Pebbles, stones and rock outcrops | Pebbles as a shader layer on bare soil; outcrops on slopes over 35 degrees coloured by geology (USGS state geologic map) | 0.2 ms shader; outcrop meshes are the world scatter | Mountain and desert poses: rock where slope and geology say; none on lawns |
+| D5 | Leaf litter and needles | Under broadleaf canopy in autumn and winter, needles under conifers, from the tree layer's canopy mask and month | < 0.1 ms | Asheville and Minnesota: brown litter at banks and edges in October |
+| D6 | Gravel road ruts and potholes | Two wheel ruts and a crown on unpaved ribbons, puddles in ruts when wet | < 0.1 ms | Gravel poses: ruts visible, grip unchanged (cars thread owns grip) |
+| D7 | Erosion and drainage | Darker damp soil in ditches and culverts from the flow accumulation of the elevation data | 0.1 ms | Ditch frames: damp band along the low line |
+
+Order: D1 and D2 first (cheap, every road), then D5, D4, D6, D7, and D3 last, because it is the only one that costs real frame time.

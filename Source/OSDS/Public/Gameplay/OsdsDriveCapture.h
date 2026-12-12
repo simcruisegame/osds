@@ -89,6 +89,8 @@ private:
 	TArray<FRealismPose> RealismPoses;
 	int32 RealismIndex = 0;
 	int32 RealismFrames = 0;
+	/** Frames left before the next pose while the buffer dump of the last shot is written (-OsdsRealismBuffers). */
+	int32 BufferDumpFrames = 0;
 
 	UPROPERTY(Transient)
 	TObjectPtr<ACameraActor> PoseCamera;
