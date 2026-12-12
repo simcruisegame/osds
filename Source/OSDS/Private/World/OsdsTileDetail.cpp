@@ -803,6 +803,20 @@ namespace OsdsTileDetail
 			const double Area = Areas[b];
 			double Ground = TNumericLimits<double>::Max();
 			for (const FVector2d& P : Footprint) Ground = FMath::Min(Ground, Data.HeightAtUnit(P / X.Side));
+			// The walls go down to the ground as built, not only the source ground: beside a road or a track the
+			// conditioned ground can be metres lower (a cut, a run-off), and a building there floated with its
+			// base in the air (the owner's Laguna Seca frame, 2026-12-12). Sampled along every wall every 2 m.
+			double Footing = Ground;
+			if (X.B.TerrainN > 0)
+			{
+				for (int32 e = 0; e < Footprint.Num(); ++e)
+				{
+					const FVector2d& A = Footprint[e];
+					const FVector2d& Bp = Footprint[(e + 1) % Footprint.Num()];
+					const int32 Steps = FMath::Clamp(FMath::CeilToInt(FVector2d::Distance(A, Bp) / 2.0), 1, 200);
+					for (int32 k = 0; k < Steps; ++k) Footing = FMath::Min(Footing, X.B.TerrainHeightAt(FMath::Lerp(A, Bp, static_cast<double>(k) / Steps)));
+				}
+			}
 			const double Sign = Area >= 0.0 ? 1.0 : -1.0;
 			const FOsdsBuildingPlan* PlanOf = bGraph ? Plan.Find(b) : nullptr;
 			// A house keeps to two storeys when its height was a guess.
@@ -810,7 +824,8 @@ namespace OsdsTileDetail
 			const double Height = FMath::Clamp(Guess, 2.8, 650.0);
 			const double Top = Ground + Height;
 			const bool bFloating = Row.MinHeightM > 0.5;
-			const double Bottom = bFloating ? Ground + Row.MinHeightM : Ground - 0.3;
+			const double Bottom = bFloating ? Ground + Row.MinHeightM : Footing - 0.3;
+			const double SourceBottom = bFloating ? Bottom : Ground - 0.3; // the road check keeps the source ground
 			if (Top <= Bottom + 0.5) continue;
 			// Nothing built in a public road's driving space: a footprint whose middle is on a carriageway
 			// whose surface lies inside the building's height, with less than 4.5 m to drive under. The
@@ -823,7 +838,7 @@ namespace OsdsTileDetail
 				Mid /= FMath::Max(Footprint.Num(), 1);
 				FOsdsRoadHit RoadHit;
 				if (Roads.FindCarriageway(Mid, RoadHit) && Roads.Ribbons.IsValidIndex(RoadHit.Ribbon) && !Roads.Ribbons[RoadHit.Ribbon].bService
-					&& RoadHit.Height > Bottom - 0.5 && RoadHit.Height < Top && Bottom < RoadHit.Height + 4.5)
+					&& RoadHit.Height > SourceBottom - 0.5 && RoadHit.Height < Top && SourceBottom < RoadHit.Height + 4.5)
 				{
 					continue;
 				}
