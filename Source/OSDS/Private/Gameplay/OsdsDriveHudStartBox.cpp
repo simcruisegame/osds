@@ -160,6 +160,29 @@ void FOsdsDriveHud::UpdateStartBox(AOsdsHUD& Hud, float DeltaS)
 	bStartBoxMissLogged = bStoppedNear;
 }
 
+bool FOsdsDriveHud::GetStartBoxPose(const UWorld* World, FVector& OutGroundCm, FRotator& OutHeading) const
+{
+	const AOsdsGameMode* Mode = World ? World->GetAuthGameMode<AOsdsGameMode>() : nullptr;
+	const AOsdsWorldStreamer* Stream = Mode ? Mode->GetStreamer() : nullptr;
+	if (StartBoxKey.IsEmpty() || !LapTimer.HasGate() || !Stream || !Stream->GetFrame().IsValid()) return false;
+	const FOsdsWorldFrame& Frame = Stream->GetFrame();
+	const FVector2d CentreLL = LapTimer.ToLonLat(StartBoxCentreM), AheadLL = LapTimer.ToLonLat(StartBoxCentreM + StartBoxDir * 10.0);
+	const FVector Centre = Frame.LonLatToWorldCm(CentreLL.X, CentreLL.Y, 0.0), Ahead = Frame.LonLatToWorldCm(AheadLL.X, AheadLL.Y, 0.0);
+	// The ground only (the world's static geometry), from over the box's paint height when it is laid, else
+	// from well over the car (a track climbs and falls, Laguna Seca by about 55 m).
+	const double FromZ = bStartBoxLaid ? StartBoxCentreCm.Z + 500.0 : StartBoxCentreCm.Z + 10000.0;
+	FHitResult Hit;
+	const FCollisionObjectQueryParams Ground(ECC_WorldStatic);
+	if (!World->LineTraceSingleByObjectType(Hit, FVector(Centre.X, Centre.Y, FromZ), FVector(Centre.X, Centre.Y, FromZ - 20000.0), Ground,
+		FCollisionQueryParams(SCENE_QUERY_STAT(OsdsStartBoxPose), false)))
+	{
+		return false;
+	}
+	OutGroundCm = Hit.ImpactPoint;
+	OutHeading = FRotator(0.0, FMath::RadiansToDegrees(FMath::Atan2(Ahead.Y - Centre.Y, Ahead.X - Centre.X)), 0.0);
+	return true;
+}
+
 void FOsdsDriveHud::LayStartBox(AOsdsHUD& Hud, const FVector2d& CentreM, const FVector2d& Dir, const FVector2d& Right)
 {
 	UWorld* World = Hud.GetWorld();

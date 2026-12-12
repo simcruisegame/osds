@@ -72,9 +72,11 @@ bool FOsdsPauseMenuPadTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("on Continue driving"), Menu->GetSelectedRow(), EOsdsMenuRow::Continue);
 	TestTrue(TEXT("D-pad down is handled"), Press(*Menu, EKeys::Gamepad_DPad_Down).IsEventHandled());
 	Press(*Menu, EKeys::Gamepad_DPad_Down);
-	TestEqual(TEXT("two down: Plan a route"), Menu->GetSelectedRow(), EOsdsMenuRow::PlanRoute);
+	Press(*Menu, EKeys::Gamepad_DPad_Down);
+	TestEqual(TEXT("three down: Plan a route"), Menu->GetSelectedRow(), EOsdsMenuRow::PlanRoute);
 	Press(*Menu, EKeys::Gamepad_FaceButton_Bottom);
 	TestTrue(TEXT("A chooses Plan a route"), Actions.Num() == 1 && Actions[0].Key == EOsdsMenuRow::PlanRoute && Actions[0].Value == 0);
+	Press(*Menu, EKeys::Gamepad_DPad_Up);
 	Press(*Menu, EKeys::Gamepad_DPad_Up);
 	Press(*Menu, EKeys::Gamepad_DPad_Up);
 	Press(*Menu, EKeys::Gamepad_DPad_Up);
@@ -114,6 +116,7 @@ bool FOsdsPauseMenuPadTest::RunTest(const FString& Parameters)
 	Press(*Menu, EKeys::Q);
 	TestEqual(TEXT("Q: previous page"), Menu->GetPage(), 0);
 	TestEqual(TEXT("the Drive page opens on its first row"), Menu->GetSelectedRow(), EOsdsMenuRow::Continue);
+	Press(*Menu, EKeys::Down);
 	Press(*Menu, EKeys::Down);
 	Press(*Menu, EKeys::Enter);
 	TestEqual(TEXT("Enter chooses Where to?"), Actions.Last().Key, EOsdsMenuRow::WhereTo);

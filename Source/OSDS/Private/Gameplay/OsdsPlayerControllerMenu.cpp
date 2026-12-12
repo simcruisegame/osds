@@ -232,6 +232,11 @@ FOsdsMenuState AOsdsPlayerController::MenuState() const
 	Set(EOsdsMenuRow::Traffic, Cars < 0.5f ? TEXT("Off") : Cars < 12.f ? TEXT("Light") : TEXT("Normal"))->bUnavailable = !bTrafficSettingReady();
 	{
 		const UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld());
+		// What Restart does here (RestartDrive): the race, the start box, or the drive's start.
+		const AOsdsHUD* Hud = Cast<AOsdsHUD>(GetHUD());
+		const TSharedPtr<FOsdsDriveHud> Drive = Hud ? Hud->GetDriveHud() : nullptr;
+		Set(EOsdsMenuRow::Restart, Race && Race->IsOn() ? TEXT("Race")
+			: Drive.IsValid() && Drive->GetLapTimer().HasGate() ? TEXT("Start box") : TEXT("Drive start"));
 		Set(EOsdsMenuRow::Race, Race && Race->IsOn() ? FString::Printf(TEXT("On · %s"), FOsdsRaceSkill::Name(Race->GetLevel())) : FString(FOsdsRaceSkill::Name(UOsdsRaceSubsystem::GetChosenLevel())));
 	}
 	Set(EOsdsMenuRow::Car, View.CarName);
@@ -307,6 +312,7 @@ void AOsdsPlayerController::MenuAction(EOsdsMenuRow Row, int32 Dir)
 	switch (Row)
 	{
 	case EOsdsMenuRow::Continue: CloseOverlays(); break;
+	case EOsdsMenuRow::Restart: RestartDrive(); break;
 	case EOsdsMenuRow::WhereTo: OpenWhereTo(); break;
 	case EOsdsMenuRow::PlanRoute: OpenRoutePlanner(); break;
 	case EOsdsMenuRow::FamousRoads: OpenFamousRoads(); break;
@@ -733,6 +739,52 @@ void AOsdsPlayerController::OpenTrackStart(int32 Row)
 			Choose(PickRow);
 		}), 3.f, false);
 	}
+}
+
+void AOsdsPlayerController::RestartDrive()
+{
+	UWorld* World = GetWorld();
+	AOsdsGameMode* Mode = World ? World->GetAuthGameMode<AOsdsGameMode>() : nullptr;
+	if (!Mode) return;
+	// A race: the same race again, from the back of the grid.
+	if (UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(World); Race && Race->IsOn())
+	{
+		const int32 Level = Race->GetLevel();
+		Race->EndRace();
+		FString Why;
+		CloseOverlays();
+		if (Race->StartRace(Level, &Why))
+		{
+			UE_LOG(LogTemp, Display, TEXT("RESTART race at %s (level %d)"), *Race->GetTrackName(), Level);
+			ShowMessage(TEXT("Race restarted"), 2.f);
+		}
+		else
+		{
+			ShowMessage(Why, 3.f);
+		}
+		return;
+	}
+	// At a race track: back to the start box, stopped, and the lap that ran is dropped.
+	const AOsdsHUD* Hud = Cast<AOsdsHUD>(GetHUD());
+	const TSharedPtr<FOsdsDriveHud> Drive = Hud ? Hud->GetDriveHud() : nullptr;
+	FVector Ground;
+	FRotator Heading;
+	if (Drive.IsValid() && Drive->GetStartBoxPose(World, Ground, Heading) && Mode->PlaceCarAt(this, Ground, Heading))
+	{
+		Drive->AbandonLap();
+		CloseOverlays();
+		UE_LOG(LogTemp, Display, TEXT("RESTART at the start box of %s"), *Drive->GetLapTimer().GetGate().TrackId);
+		ShowMessage(TEXT("Back at the start box: the clock starts at the line"), 3.f);
+		return;
+	}
+	if (Mode->ReturnToDriveStart(this))
+	{
+		CloseOverlays();
+		UE_LOG(LogTemp, Display, TEXT("RESTART at the start of the drive"));
+		ShowMessage(TEXT("Back where this drive began"), 3.f);
+		return;
+	}
+	ShowMessage(Mode->HasDriveStart() ? TEXT("The start is too far away now: use Where to? to go somewhere new") : TEXT("Nothing to restart yet"), 3.f);
 }
 
 void AOsdsPlayerController::OpenQuitConfirm()

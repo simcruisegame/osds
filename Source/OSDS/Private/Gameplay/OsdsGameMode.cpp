@@ -360,6 +360,7 @@ void AOsdsGameMode::BeginTravel(const FOsdsPlace& Place, bool bRestartWorld)
 	CurrentPlace = Place;
 	StartRoadName = Place.Street;
 	bCarPlaced = false;
+	bHasDriveStart = false;
 	if (bRestartWorld)
 	{
 		Stream->StartAt(Place.Lon, Place.Lat, Place.Title);
@@ -772,6 +773,9 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 		{
 			if (APawn* Pawn = SpawnVehicleAt(Player, Ground, Heading, GroundNormal))
 			{
+				DriveStartCm = Ground;
+				DriveStartHeading = Heading;
+				bHasDriveStart = true;
 				UE_LOG(LogOsdsDrive, Display, TEXT("Car placed%s at %s heading %.1f deg after %.1f s"),
 					bOnRoad ? *FString::Printf(TEXT(" on %s"), bNamed ? *StartRoadName : TEXT("the nearest road")) : TEXT(""),
 					*Ground.ToString(), Heading.Yaw, FPlatformTime::Seconds() - WaitStartedSeconds);
@@ -946,6 +950,7 @@ void AOsdsGameMode::Tick(float DeltaSeconds)
 void AOsdsGameMode::HandleRebased(const FVector& OffsetCm)
 {
 	StartCm += OffsetCm;
+	DriveStartCm += OffsetCm;
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
 		APlayerController* Player = It->Get();
@@ -960,6 +965,28 @@ void AOsdsGameMode::HandleRebased(const FVector& OffsetCm)
 			Camera->SnapNextFrame();
 		}
 	}
+}
+
+bool AOsdsGameMode::PlaceCarAt(APlayerController* Player, const FVector& GroundCm, const FRotator& Heading)
+{
+	APawn* Pawn = Player ? Player->GetPawn() : nullptr;
+	IOsdsVehicleControl* Vehicle = Cast<IOsdsVehicleControl>(Pawn);
+	const AOsdsWorldStreamer* Stream = Streamer.Get();
+	if (!Vehicle || !bCarPlaced || (Stream && !Stream->AreTilesReadyAround(GroundCm, 0)))
+	{
+		return false;
+	}
+	Vehicle->ResetVehicle(FTransform(FRotator(0.0, Heading.Yaw, 0.0), GroundCm + FVector(0.0, 0.0, SpawnLiftCm)));
+	if (AOsdsPlayerCameraManager* Camera = Cast<AOsdsPlayerCameraManager>(Player->PlayerCameraManager))
+	{
+		Camera->SnapNextFrame();
+	}
+	return true;
+}
+
+bool AOsdsGameMode::ReturnToDriveStart(APlayerController* Player)
+{
+	return bHasDriveStart && PlaceCarAt(Player, DriveStartCm, DriveStartHeading);
 }
 
 void AOsdsGameMode::RecoverVehicle(APlayerController* Player)

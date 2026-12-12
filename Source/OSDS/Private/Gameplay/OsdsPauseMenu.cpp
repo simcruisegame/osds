@@ -92,6 +92,7 @@ const TArray<FRowInfo>& SOsdsPauseMenu::Rows(int32 InPage)
 {
 	static const TArray<FRowInfo> DriveWithTraffic = {
 		Row(EOsdsMenuRow::Continue, EKind::Action, EIcon::Drive, TEXT("Continue driving"), TEXT("Back to the road"), TEXT("Close the menu and drive on.")),
+		Row(EOsdsMenuRow::Restart, EKind::Action, EIcon::Back, TEXT("Restart"), TEXT("Race again, or back to the start"), TEXT("In a race: the same race again from the grid. At a race track: back to the start box, stopped, with the lap clock cleared. Anywhere else: back to where this drive began.")),
 		Row(EOsdsMenuRow::WhereTo, EKind::Action, EIcon::Search, TEXT("Where to?"), TEXT("Find a place, then go there or make it your stop"), TEXT("Type a place or an address. Go there now, or let the GPS take you there.")),
 		Row(EOsdsMenuRow::PlanRoute, EKind::Action, EIcon::Route, TEXT("Plan a route"), TEXT("Put stops on the map"), TEXT("Move the cross over the map and add stops. The GPS finds the roads between them.")),
 		Row(EOsdsMenuRow::FamousRoads, EKind::Action, EIcon::Star, TEXT("Famous roads"), TEXT("Great drives with the route ready"), TEXT("Go to the start of a famous road. The route to its end starts when you arrive.")),

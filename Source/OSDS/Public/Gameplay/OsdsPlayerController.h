@@ -155,6 +155,8 @@ public:
 	void OpenTrackStart(int32 Row = 0);
 	void OpenWhereTo();
 	/** "Quit the game?": Keep driving (first, so a stray A keeps you driving) or Quit to the desktop; B goes back. */
+	/** Restart: the same race again from the grid; at a race track, the start box; anywhere else, where this drive began. */
+	void RestartDrive();
 	void OpenQuitConfirm();
 	TSharedPtr<SOsdsPauseMenu> GetPauseMenu() const { return PausePanel; }
 	TSharedPtr<SOsdsRoutePlanner> GetRoutePlanner() const { return PlannerPanel; }
