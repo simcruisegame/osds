@@ -53,15 +53,24 @@ namespace
 	constexpr int32 BoxSquareRows = 2;
 
 	/**
-	 * The beacon: three crossed vertical planes (seen alike from every side), BeamHalfWidthM each side of the centre,
-	 * BeamHeightM tall, soft at the edges and fading upward. Shown from BeamFromM and hidden nearer than BeamUntilM
-	 * (the camera would sit inside it). Look values (estimate).
+	 * The beacon: a checkered lantern on the start box (LanternHalfM each side, LanternHighM tall, its sides
+	 * LanternCells x LanternCells squares, lit and clear in turn) and a beam of light out of it into the sky:
+	 * three crossed vertical planes (seen alike from every side), BeamHalfWidthM each side of the centre, BeamHeightM
+	 * tall, soft at the edges and fading upward, inside a wider, fainter glow (GlowHalfWidthM, GlowAlpha). Shown from
+	 * BeamFromM and hidden nearer than BeamUntilM (the camera would sit inside it). Look values (estimate).
 	 */
-	constexpr double BeamHalfWidthM = 2.0;
+	constexpr double BeamHalfWidthM = 3.0;
 	constexpr double BeamHeightM = 600.0;
 	constexpr double BeamFromM = 5000.0;
 	constexpr double BeamUntilM = 30.0;
-	constexpr uint8 BeamAlpha = 150;
+	constexpr uint8 BeamAlpha = 210;
+	constexpr double GlowHalfWidthM = 12.0;
+	constexpr uint8 GlowAlpha = 45;
+	constexpr double LanternHalfM = 3.0;
+	constexpr double LanternHighM = 6.0;
+	constexpr int32 LanternCells = 4;
+	constexpr uint8 LanternLit = 235;
+	constexpr uint8 LanternClear = 25;
 
 	/** White road paint: albedo about 0.6, linear (estimate; the racing line's paint uses the same figure). */
 	FLinearColor BoxPaint() { return FLinearColor(0.6f, 0.6f, 0.6f, 1.f); }
@@ -203,44 +212,76 @@ void FOsdsDriveHud::UpdateStartBeam(AOsdsHUD& Hud, const FVector& CentreCm, bool
 		Beam->bAffectDistanceFieldLighting = false;
 		Holder->SetRootComponent(Beam);
 		Beam->RegisterComponent();
-		// Each plane: columns at the left edge, the centre and the right edge (alpha 0, full, 0: soft edges), rows up
-		// the column (the light fades with height). 3 planes x 3 columns x 4 rows: 36 vertices, 36 triangles.
-		const double Rows[] = { 0.0, 0.05, 0.25, 1.0 };
-		const double RowAlpha[] = { 1.0, 0.85, 0.45, 0.0 };
+		// The beam and its glow: each plane has columns at the left edge, the centre and the right edge (alpha 0,
+		// full, 0: soft edges) and rows up the column (the light fades with height); it starts on the lantern's top.
 		TArray<FVector> Verts, Normals;
 		TArray<FVector2D> UVs;
 		TArray<FColor> Colours;
 		TArray<int32> Tris;
-		for (int32 Plane = 0; Plane < 3; ++Plane)
+		auto AddColumn = [&](double HalfWidthM, uint8 Alpha, double BottomM, double TopM)
 		{
-			const double Yaw = FMath::DegreesToRadians(60.0 * Plane);
-			const FVector Across(FMath::Cos(Yaw), FMath::Sin(Yaw), 0.0);
-			const FVector Normal(-Across.Y, Across.X, 0.0);
-			const int32 First = Verts.Num();
-			for (int32 r = 0; r < UE_ARRAY_COUNT(Rows); ++r)
+			const double Rows[] = { 0.0, 0.05, 0.25, 1.0 };
+			const double RowAlpha[] = { 1.0, 0.85, 0.45, 0.0 };
+			for (int32 Plane = 0; Plane < 3; ++Plane)
 			{
-				for (int32 c = 0; c < 3; ++c)
+				const double Yaw = FMath::DegreesToRadians(60.0 * Plane);
+				const FVector Across(FMath::Cos(Yaw), FMath::Sin(Yaw), 0.0);
+				const FVector Normal(-Across.Y, Across.X, 0.0);
+				const int32 First = Verts.Num();
+				for (int32 r = 0; r < UE_ARRAY_COUNT(Rows); ++r)
 				{
-					Verts.Add(Across * ((c - 1) * BeamHalfWidthM * 100.0) + FVector(0.0, 0.0, Rows[r] * BeamHeightM * 100.0));
-					Normals.Add(Normal);
-					UVs.Add(FVector2D(0.5 * c, Rows[r]));
-					Colours.Add(FColor(255, 255, 255, c == 1 ? uint8(BeamAlpha * RowAlpha[r]) : 0));
+					for (int32 c = 0; c < 3; ++c)
+					{
+						Verts.Add(Across * ((c - 1) * HalfWidthM * 100.0) + FVector(0.0, 0.0, (BottomM + Rows[r] * (TopM - BottomM)) * 100.0));
+						Normals.Add(Normal);
+						UVs.Add(FVector2D(0.5 * c, Rows[r]));
+						Colours.Add(FColor(255, 255, 255, c == 1 ? uint8(Alpha * RowAlpha[r]) : 0));
+					}
+				}
+				for (int32 r = 0; r + 1 < UE_ARRAY_COUNT(Rows); ++r)
+				{
+					for (int32 c = 0; c < 2; ++c)
+					{
+						const int32 A = First + r * 3 + c, B = A + 1, C = A + 3, D = A + 4;
+						Tris.Append({ A, C, B, B, C, D });
+					}
 				}
 			}
-			for (int32 r = 0; r + 1 < UE_ARRAY_COUNT(Rows); ++r)
+		};
+		AddColumn(BeamHalfWidthM, BeamAlpha, LanternHighM, BeamHeightM);
+		AddColumn(GlowHalfWidthM, GlowAlpha, LanternHighM, 0.4 * BeamHeightM);
+		// The lantern: four sides of checkered squares, lit and clear in turn (the unlit material has one colour,
+		// so the "black" squares are clear), and a lit top. 4 sides x 16 squares + 1: 260 vertices.
+		const double Cell = 2.0 * LanternHalfM / LanternCells * 100.0, CellHigh = LanternHighM / LanternCells * 100.0;
+		auto AddQuad = [&](const FVector& P0, const FVector& Right, const FVector& Up, uint8 Alpha)
+		{
+			const int32 A = Verts.Num();
+			const FVector Normal = FVector::CrossProduct(Up, Right).GetSafeNormal();
+			Verts.Append({ P0, P0 + Right, P0 + Up, P0 + Right + Up });
+			Normals.Append({ Normal, Normal, Normal, Normal });
+			UVs.Append({ FVector2D(0, 0), FVector2D(1, 0), FVector2D(0, 1), FVector2D(1, 1) });
+			const FColor C(255, 255, 255, Alpha);
+			Colours.Append({ C, C, C, C });
+			Tris.Append({ A, A + 2, A + 1, A + 1, A + 2, A + 3 });
+		};
+		for (int32 Side = 0; Side < 4; ++Side)
+		{
+			const double Yaw = FMath::DegreesToRadians(90.0 * Side);
+			const FVector Right(FMath::Cos(Yaw), FMath::Sin(Yaw), 0.0);
+			const FVector Out(Right.Y, -Right.X, 0.0);
+			const FVector Corner = Out * (LanternHalfM * 100.0) - Right * (LanternHalfM * 100.0);
+			for (int32 Row = 0; Row < LanternCells; ++Row)
+			for (int32 Col = 0; Col < LanternCells; ++Col)
 			{
-				for (int32 c = 0; c < 2; ++c)
-				{
-					const int32 A = First + r * 3 + c, B = A + 1, C = A + 3, D = A + 4;
-					Tris.Append({ A, C, B, B, C, D });
-				}
+				AddQuad(Corner + Right * (Col * Cell) + FVector(0, 0, Row * CellHigh), Right * Cell, FVector(0, 0, CellHigh), (Row + Col + Side) % 2 == 0 ? LanternLit : LanternClear);
 			}
 		}
+		AddQuad(FVector(-LanternHalfM * 100.0, -LanternHalfM * 100.0, LanternHighM * 100.0), FVector(2.0 * LanternHalfM * 100.0, 0, 0), FVector(0, 2.0 * LanternHalfM * 100.0, 0), LanternLit / 2);
 		Beam->CreateMeshSection(0, Verts, Tris, Normals, UVs, Colours, TArray<FProcMeshTangent>(), false);
 		Beam->SetMaterial(0, Material);
 		StartBeamActor = Holder;
 		StartBeamMesh = Beam;
-		UE_LOG(LogOsdsStartBox, Display, TEXT("START BEAM: a %.0f m column of light over the start box"), BeamHeightM);
+		UE_LOG(LogOsdsStartBox, Display, TEXT("START BEAM: a %.0f m checkered lantern and a %.0f m column of light over the start box"), LanternHighM, BeamHeightM);
 	}
 	// The ground under the beacon, once a second (the world origin can move, and the box's tiles build late);
 	// until it is found, from below the car, so the column still stands out of the ground.
