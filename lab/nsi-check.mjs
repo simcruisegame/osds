@@ -56,3 +56,11 @@ try{
  assert.equal((await buildingUses(x,y,dir,()=>{throw Error('retry too early')},base)).requests,0);
 }finally{fs.rmSync(directory,{recursive:true,force:true})}
 console.log('NSI PASS: unique interior join, source-tag veto, ambiguity, hole, boundary, categories, bounded network and sanitized warm/negative cache.');
+{
+ // Added outlines: one point strictly inside gives the use; a point on the edge, or none, gives none.
+ const {matchedAdditionUses}=await import('../helper/nsi-buildings.mjs');
+ const sq=(x,y)=>({ring:[[x,y],[x+.02,y],[x+.02,y+.02],[x,y+.02]]});
+ const uses=matchedAdditionUses([sq(.1,.1),sq(.3,.3),sq(.5,.5)],[[.11,.11,'single_family',2],[.3,.31,'single_family',1],[.51,.51,null,1]],.001);
+ if(uses.length!==1||uses[0].index!==0||uses[0].use!=='single_family'||uses[0].stories!==2)throw Error('addition uses '+JSON.stringify(uses));
+ console.log('Addition uses passed.');
+}

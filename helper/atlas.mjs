@@ -34,7 +34,7 @@ import {signalControls} from './signal-controls.mjs';
 import {applyMunicipalCrowns} from './municipal-crowns.mjs';
 import {anchorCrowns,cityInventory} from './civic-trees.mjs';
 import {cacheReader} from './atlas-cache.mjs';
-import {buildingUses} from './nsi-buildings.mjs';
+import {buildingUses,additionUses} from './nsi-buildings.mjs';
 import {buildingRows,buildingEnrichment,localBuildingTile,buildingFingerprint} from './overture-buildings.mjs';
 import {vectorTile} from './vector-tile.mjs';
 import {hasFootprintSurvey} from './verified-footprints.mjs';
@@ -225,6 +225,11 @@ try{
    if(occupancy.status==='fulfilled'){
     result.uses=occupancy.value.uses;result.usesStatus=occupancy.value.status;
     result.requests+=occupancy.value.requests;result.bytes+=occupancy.value.bytes;
+   }
+   if(result.additions?.length){
+    const extra=await additionUses(x,y,cache,result.additions);
+    for(const u of extra.uses)result.additions[u.index]={...result.additions[u.index],use:u.use,stories:u.stories,useSource:'USACE NSI'};
+    result.requests+=extra.requests;result.bytes+=extra.bytes;
    }
   }
  }

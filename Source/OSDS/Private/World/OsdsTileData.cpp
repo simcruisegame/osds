@@ -566,6 +566,20 @@ FOsdsBuildingFactsCount ApplyBuildingFacts(FOsdsTileData& Data, const TSharedPtr
 		Row.HeightM = Height;
 		Row.bHeightMeasured = Record->HasField(TEXT("heightM"));
 		Row.bAddedOutline = true;
+		// The inventory's use and storeys for the one structure point inside the outline (helper
+		// `additions[].use`, USACE NSI). With storeys known, a model's height gives way to them: the
+		// height becomes the unknown 5 m, which OsdsTileDetail turns into storeys x a storey.
+		FString Use;
+		if (Record->TryGetStringField(TEXT("use"), Use) && (Use == TEXT("single_family") || Use == TEXT("duplex") || Use == TEXT("multi_family") || Use == TEXT("nonresidential")))
+		{
+			Row.Use = Use;
+			double Stories = 0.0;
+			if (Record->TryGetNumberField(TEXT("stories"), Stories) && Stories >= 1.0 && Stories <= 60.0)
+			{
+				Row.Stories = FMath::RoundToInt32(Stories);
+				if (!Row.bHeightMeasured) Row.HeightM = 5.0;
+			}
+		}
 		Data.BuildingCentres.Add(Ring[0]);
 		Data.BuildingFootprints.Add(Ring);
 		Data.Buildings.Add(MoveTemp(Row));

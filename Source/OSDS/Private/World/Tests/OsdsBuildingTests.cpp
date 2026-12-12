@@ -365,7 +365,8 @@ bool FOsdsBuildingAdditionsTest::RunTest(const FString& Parameters)
 	Mapped.HeightM = 5.0;
 	Data.Buildings.Add(Mapped);
 	const FString Json = TEXT("{\"id\":[100,200],\"status\":\"available\",\"additions\":[")
-		TEXT("{\"ring\":[[0.5,0.5],[0.52,0.5],[0.52,0.52],[0.5,0.52]],\"displayHeightM\":5.4},")
+		TEXT("{\"ring\":[[0.5,0.5],[0.52,0.5],[0.52,0.52],[0.5,0.52]],\"displayHeightM\":5.4,\"use\":\"castle\",\"stories\":3},")
+		TEXT("{\"ring\":[[0.7,0.7],[0.72,0.7],[0.72,0.72]],\"displayHeightM\":5.6,\"use\":\"single_family\",\"stories\":2},")
 		TEXT("{\"ring\":[[0.6,0.6],[0.62,0.6],[0.62,0.62]],\"heightM\":7.5},")
 		TEXT("{\"ring\":[[0.99,0.5],[1.04,0.5],[1.04,0.52]],\"displayHeightM\":5},")
 		TEXT("{\"ring\":[[0.3,0.3],[0.32,0.3],[0.32,0.32]],\"displayHeightM\":400},")
@@ -375,15 +376,19 @@ bool FOsdsBuildingAdditionsTest::RunTest(const FString& Parameters)
 	if (!TestTrue(TEXT("reply parses"), FJsonSerializer::Deserialize(Reader, Reply) && Reply.IsValid())) return false;
 
 	const FOsdsBuildingFactsCount Count = OsdsTileData::ApplyBuildingFacts(Data, Reply);
-	TestEqual(TEXT("two outlines join (outside the tile, too tall and two points are dropped)"), Count.Additions, 2);
-	if (!TestEqual(TEXT("rows"), Data.Buildings.Num(), 3)) return false;
+	TestEqual(TEXT("three outlines join (outside the tile, too tall and two points are dropped)"), Count.Additions, 3);
+	if (!TestEqual(TEXT("rows"), Data.Buildings.Num(), 4)) return false;
 	TestFalse(TEXT("the mapped row stays first and unflagged"), Data.Buildings[0].bAddedOutline);
 	TestTrue(TEXT("added row flagged"), Data.Buildings[1].bAddedOutline);
 	TestEqual(TEXT("model height"), Data.Buildings[1].HeightM, 5.4);
 	TestFalse(TEXT("a model height is not a measured one"), Data.Buildings[1].bHeightMeasured);
-	TestTrue(TEXT("a surveyed height is measured"), Data.Buildings[2].bHeightMeasured);
-	TestEqual(TEXT("footprints for the built-up rule"), Data.BuildingFootprints.Num(), 2);
-	TestEqual(TEXT("centres for the built-up rule"), Data.BuildingCentres.Num(), 2);
+	TestTrue(TEXT("an unknown use is dropped"), Data.Buildings[1].Use.IsEmpty() && Data.Buildings[1].Stories == 0);
+	TestEqual(TEXT("inventory use"), Data.Buildings[2].Use, FString(TEXT("single_family")));
+	TestEqual(TEXT("inventory storeys"), Data.Buildings[2].Stories, 2);
+	TestEqual(TEXT("storeys known: the model height gives way (unknown 5 m)"), Data.Buildings[2].HeightM, 5.0);
+	TestTrue(TEXT("a surveyed height is measured"), Data.Buildings[3].bHeightMeasured);
+	TestEqual(TEXT("footprints for the built-up rule"), Data.BuildingFootprints.Num(), 3);
+	TestEqual(TEXT("centres for the built-up rule"), Data.BuildingCentres.Num(), 3);
 	return true;
 }
 

@@ -847,7 +847,11 @@ namespace OsdsTileDetail
 				|| Row.Use == TEXT("semidetached_house") || Row.Use == TEXT("bungalow");
 			const bool bUseOther = Row.Use == TEXT("multi_family") || Row.Use == TEXT("nonresidential") || Row.Use == TEXT("apartments") || Row.Use == TEXT("commercial")
 				|| Row.Use == TEXT("retail") || Row.Use == TEXT("industrial") || Row.Use == TEXT("office");
-			const bool bHouse = bPlain && Height <= 14.0 && (bUseHome || (Recipe(TEXT("recipe:house")) && !bUseOther));
+			// An outline OSM lacks (Microsoft's, from aerial photos) with no use from any source: a small
+			// one is a home. About two thirds of US housing units are single-family homes (US Census ACS,
+			// table DP04); the 350 m^2 and 10 m limits are estimates. Larger ones stay plain boxes.
+			const bool bAddedHome = Row.bAddedOutline && Row.Use.IsEmpty() && FMath::Abs(Area) < 350.0 && Height <= 10.0;
+			const bool bHouse = bPlain && Height <= 14.0 && (bUseHome || bAddedHome || (Recipe(TEXT("recipe:house")) && !bUseOther));
 			if (bHouse && !bFloating && Area * Sign < 600.0) B.HomeBuildings.Add(b);
 			const bool bMainStreet = bPlain && !bHouse && Recipe(TEXT("recipe:main_street"));
 			const bool bDowntown = bPlain && !bHouse && !bMainStreet && Height >= 20.0 && (Recipe(TEXT("recipe:downtown")) || (!BP && Height > 45.0));

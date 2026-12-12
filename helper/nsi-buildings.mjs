@@ -153,3 +153,41 @@ export async function buildingUses(x,y,cache,fetcher=fetch,baseline=null){
   return empty('unavailable');
  }
 }
+
+// The buildings OpenStreetMap lacks (overture-buildings `additions`) take the inventory's use and
+// storeys from the one structure point strictly inside them. No OSM tag exists to cross-check, so a
+// point near an edge, or inside two outlines, leaves the outline without a use.
+export function matchedAdditionUses(additions,points,margin){
+ if(additions.length>maxRows||points.length>maxRows)return [];
+ const shapes=additions.map((a,index)=>({rings:[a.ring],box:bounds(a.ring),index}));
+ const found=additions.map(()=>({points:[],uncertain:false}));
+ for(const p of points){
+  const hits=[];
+  for(const shape of shapes){const hit=relation(shape,p,margin);if(hit)hits.push([shape.index,hit])}
+  for(const [i,hit] of hits){if(hits.length!==1||hit!==2)found[i].uncertain=true;else found[i].points.push(p)}
+ }
+ const uses=[];
+ for(const [i,a] of additions.entries()){
+  const f=found[i];
+  if(f.uncertain||f.points.length!==1||!f.points[0][2])continue;
+  uses.push({index:i,use:f.points[0][2],stories:f.points[0][3]});
+ }
+ return uses;
+}
+export async function additionUses(x,y,cache,additions,fetcher=fetch){
+ const stats={requests:0,bytes:0};
+ if(!additions?.length||![x,y].every(v=>Number.isInteger(v)&&v>=0&&v<65536))return {uses:[],...stats};
+ const key='nsi-uses-v1-'+x+'-'+y,pause=path.join(cache,key+'.pause');
+ try{
+  if(Date.now()-(fs.statSync(pause,{throwIfNoEntry:false})?.mtimeMs??0)<90000)return {uses:[],...stats};
+  const poly=[[x,y],[x+1,y],[x+1,y+1],[x,y+1],[x,y]];
+  const bbox=poly.flatMap(([u,v])=>[lon(u).toFixed(7),lat(v).toFixed(7)]).join(',');
+  const read=cacheReader(cache,()=>stats.requests++,(url,opts)=>filteredResponse(url,opts,fetcher,x,y,stats));
+  const points=JSON.parse((await read(key,endpoint+'?fmt=fc&bbox='+bbox,30*day,null,2600)).toString());
+  const scale=40075016.68557849/65536*Math.cos(lat(y+.5)*Math.PI/180);
+  return {uses:matchedAdditionUses(additions,points,1/scale),...stats};
+ }catch{
+  try{fs.writeFileSync(pause,'')}catch{}
+  return {uses:[],...stats};
+ }
+}
