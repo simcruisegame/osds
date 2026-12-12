@@ -154,6 +154,10 @@ private:
 		TArray<TArray<FColor>> AerialMips;
 		int32 AerialWidth = 0;
 		int32 AerialHeight = 0;
+		/** The tile's own zoom-16 photograph (osds.World.Photo16), its key and mip chain; empty without it. */
+		FString Photo16Key;
+		TArray<TArray<FColor>> Photo16Mips;
+		int32 Photo16Size = 0;
 		/** When the worker finished it (FPlatformTime::Seconds), for the load-time mean. */
 		double FinishedAt = 0.0;
 	};

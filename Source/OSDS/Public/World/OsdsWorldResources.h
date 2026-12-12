@@ -41,6 +41,8 @@ public:
 
 	/** A cached aerial photograph by key, or null. */
 	UTexture2D* FindAerial(const FString& Key) const;
+	/** Forgets a photograph only one tile used (a zoom-16 one) when that tile unloads, so its memory is freed. */
+	void ForgetAerial(const FString& Key) { Aerials.Remove(Key); }
 	/** Create and cache an aerial texture from decoded pixels (game thread). */
 	UTexture2D* AddAerial(const FString& Key, const TArray<FColor>& Pixels, int32 Width, int32 Height);
 	void TrimAerials(const TSet<FString>& Keep);

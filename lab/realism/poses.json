@@ -450,6 +450,44 @@
       },
       "notes": "Random US place (dense-city, seed 30), the nearest daylight Panoramax frame to 40.8370,-73.9220. motorola moto g(9) plus, flat frame.",
       "set": "random"
+    },
+    {
+      "name": "laguna-start",
+      "lat": 36.586303,
+      "lon": -121.756758,
+      "heading": 216,
+      "hfov": 75.0,
+      "utc": "2025-08-15T19:07:00Z",
+      "cloud": 0.0,
+      "width": 1600,
+      "height": 900,
+      "world": "helper",
+      "photo": {
+        "source": "none"
+      },
+      "snap": "road",
+      "pitch": -2,
+      "notes": "Laguna Seca start straight (data/tracks/tracks.json start), looking along the track: the Owner's frame of 2026-12-12 (pale, smooth banks). No reference photo: a ground-detail before/after spot, not scored.",
+      "set": "gfx"
+    },
+    {
+      "name": "laguna-bank",
+      "lat": 36.586303,
+      "lon": -121.756758,
+      "heading": 290,
+      "hfov": 75.0,
+      "utc": "2025-08-15T19:07:00Z",
+      "cloud": 0.0,
+      "width": 1600,
+      "height": 900,
+      "world": "helper",
+      "photo": {
+        "source": "none"
+      },
+      "snap": "road",
+      "pitch": -2,
+      "notes": "Laguna Seca start, looking right at the grass bank: ground-detail before/after spot, no reference photo, not scored.",
+      "set": "gfx"
     }
   ]
 }

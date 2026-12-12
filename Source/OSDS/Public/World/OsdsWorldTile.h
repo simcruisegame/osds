@@ -40,7 +40,8 @@ public:
 	AOsdsWorldTile();
 
 	/** Create the mesh sections, collision and per-tile materials (game thread). */
-	void Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWorldResources* Resources, UTexture2D* Aerial, bool bAsyncCollision);
+	/** Photo16: the tile's own zoom-16 photograph, drawn on the ground instead of its quarter of Aerial. */
+	void Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWorldResources* Resources, UTexture2D* Aerial, bool bAsyncCollision, UTexture2D* Photo16 = nullptr);
 
 	FIntPoint GetTileId() const { return TileId; }
 	const FOsdsTileBuild* GetBuild() const { return Build.Get(); }

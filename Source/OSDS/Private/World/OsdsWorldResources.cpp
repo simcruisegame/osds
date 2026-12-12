@@ -207,7 +207,7 @@ struct FDK
 		float2 gx = ddx(q), gy = ddy(q);
 		[branch] if (w <= 0.0) return float3(1.0, 1.0, 1.0);
 		float2 cell = float2(fmod(slice, 4.0), floor(slice / 4.0));
-		const float2 CS = float2(0.25, 0.5), INNER = float2(480.0 / 512.0, 480.0 / 512.0), TEX = float2(2048.0, 1024.0);
+		const float2 CS = float2(0.25, 0.25), INNER = float2(480.0 / 512.0, 480.0 / 512.0), TEX = float2(2048.0, 2048.0); // 4 x 4 slices
 		// clamp the footprint to mip 4 (16 atlas texels a pixel)
 		float lg = max(length(gx * CS * INNER * TEX), length(gy * CS * INNER * TEX));
 		float k = lg > 16.0 ? 16.0 / lg : 1.0;
@@ -261,10 +261,24 @@ float2 uv = LP.xy / TileSizeCm;
 float2 m = LP.xy * 0.01 + Anchor.xy;
 float4 mask = saturate(Texture2DSample(Mask, MaskSampler, uv));
 mask.rgb = pow(mask.rgb, 1.0 / 2.2); // stored as an sRGB texture; alpha is linear
-float3 photo = Texture2DSample(Aerial, AerialSampler, (Cell.xy + uv) * 0.25).rgb;
+// Cell.z 2: Aerial is the tile's own zoom-16 photograph (about 0.5 m a pixel), else a quarter of the
+// zoom-14 one (about 2 m a pixel) at Cell.xy.
+float aq = Cell.z > 1.5 ? 1.0 : 0.25;
+float3 photo = Texture2DSample(Aerial, AerialSampler, (Cell.xy + uv) * aq).rgb;
 // A sharper photograph from the AI detail engine fades in over the old one (AerialBlend 0 -> 1 over
 // 1.5 s), so the ground never changes in one frame; at 1 the old photograph is not sampled.
-if (AerialBlend < 0.999) photo = lerp(Texture2DSample(AerialPrev, AerialPrevSampler, (Cell.xy + uv) * 0.25).rgb, photo, saturate(AerialBlend));
+if (AerialBlend < 0.999) photo = lerp(Texture2DSample(AerialPrev, AerialPrevSampler, (Cell.xy + uv) * aq).rgb, photo, saturate(AerialBlend));
+// Near the car one photograph pixel (0.5-2 m) covers dozens of screen pixels: its 1-3 m blotches of
+// shadow and shrub then read as smears down a bank (Laguna Seca, the Owner's frames). There the
+// photograph only gives the colour of the ground about 8 m around (a coarser mip) and the scanned
+// ground kit below gives the detail. photoMag: 0 while a photograph pixel is under 4 screen pixels,
+// 1 from 12 (estimates, by eye on the Laguna Seca captures).
+float photoPx = TileSizeCm * 0.01 / (1024.0 * aq);
+// The narrow side of the pixel's footprint: at a grazing view a pixel is long down the road and
+// thin across it, and the smear shows across.
+float photoMag = saturate((photoPx / max(min(length(ddx(m)), length(ddy(m))), 1e-4) - 4.0) / 8.0);
+[branch] if (photoMag > 0.0)
+	photo = lerp(photo, Texture2DSampleLevel(Aerial, AerialSampler, (Cell.xy + uv) * aq, clamp(log2(8.0 / photoPx), 0.0, 8.0)).rgb, photoMag);
 float3 g1 = Texture2DSample(Grass, GrassSampler, m / sc.QP(2.3)).rgb / max(GrassMean.rgb, 0.001);
 float3 g2 = Texture2DSample(Grass, GrassSampler, m / sc.QP(9.7) + 0.31).rgb / max(GrassMean.rgb, 0.001);
 // Two scales at an irrational ratio and a rotation, so the 512 px photograph never reads as a grid.
@@ -410,14 +424,28 @@ float3 detail = (lerp(float3(1.0, 1.0, 1.0), p1, grainW) * lerp(1.0, p2, 0.4)) *
 // tilts VN, which the normal output below takes.
 {
 	FDK dk; float2 dn;
-	float ksl = 4.0, kw = bare;
+	// Slices (lab/detail-kit/make_kit.py; 4 soil, 5 sand, 6 forest litter, 8 grass, 9 meadow, 10 gravel,
+	// 11 scree, 12 crop soil, 13 wetland, 14 cracked mud, 15 stony grass): CC0 photo scans.
+	float kslope = saturate((1.0 - VN.z) * 4.0);
+	float ksl = kslope > 0.6 ? 11.0 : (GrassDry > 0.7 ? 14.0 : (GrassDry < 0.3 ? 12.0 : 4.0)), kw = bare;
 	if (paved > kw) { ksl = 1.0; kw = paved; }
 	if (sand > kw) { ksl = 5.0; kw = sand; }
 	if (forest > kw) { ksl = 6.0; kw = forest; }
-	kw = saturate(kw * 1.5);
+	kw = max(saturate(kw * 1.5), 0.8 * photoMag * (1.0 - veg) * (1.0 - water)); // the kit carries the near detail the photograph cannot
 	float3 kr = dk.Sample(DetailAlb, DetailAlbSampler, DetailNrm, DetailNrmSampler, ksl, m, ksl == 1.0 ? 1.5 : 1.2, fpx, Depth, DetailLayer, dn);
 	detail *= lerp(float3(1.0, 1.0, 1.0), kr, kw);
 	VN = normalize(VN + float3(dn * kw, 0.0));
+	// Grass gets a scanned relief too (its colour stays the grass field's): meadow where the season
+	// dries it, stones in it on slopes, wet ground in a humid climate's hollows.
+	float gw = saturate(veg * (1.0 - forest) * 1.5);
+	if (gw > 0.01)
+	{
+		float2 gn;
+		float gsl = kslope > 0.4 ? 15.0 : (GrassDry > 0.5 ? 9.0 : 8.0);
+		float3 gr = dk.Sample(DetailAlb, DetailAlbSampler, DetailNrm, DetailNrmSampler, gsl, m + 0.37, 0.9, fpx, Depth, DetailLayer, gn);
+		detail *= lerp(float3(1.0, 1.0, 1.0), lerp(1.0, dot(gr, W), lerp(0.7, 1.0, photoMag)), gw);
+		VN = normalize(VN + float3(gn * gw, 0.0));
+	}
 }
 float dl = dot(detail, W);
 float3 hue = lerp(float3(1.0, 1.0, 1.0), detail / max(dl, 0.001), 0.3 * veg + 0.15 * sand);
@@ -812,7 +840,7 @@ g += float3(lip, 0.0);
 // The AI detail kit (DetailKitCode): aggregate and cracks up close; the gravel edge is soil.
 {
 	FDK dk; float2 dn;
-	float3 kr = dk.Sample(DetailAlb, DetailAlbSampler, DetailNrm, DetailNrmSampler, grav > 0.5 ? 4.0 : 0.0, m, 1.0, length(fwidth(m)), Depth, DetailLayer, dn);
+	float3 kr = dk.Sample(DetailAlb, DetailAlbSampler, DetailNrm, DetailNrmSampler, grav > 0.5 ? 10.0 : 0.0, m, 1.0, length(fwidth(m)), Depth, DetailLayer, dn);
 	col *= kr;
 	g += float3(dn * 0.6, 0.0);
 }
@@ -846,7 +874,7 @@ if (cover01 > 0.001)
 	// saturation (GroundCode). The bare class palette is a saturated green that, on dry or
 	// photo-led ground, read as a neon band along the road edge; follow the terrain's own steps.
 	{
-		float3 pic = Texture2DSampleGrad(Aerial, AerialSampler, (Cell.xy + vergeUv) * 0.25, vergeDx * 0.25, vergeDy * 0.25).rgb * AerialGain;
+		float3 pic = Texture2DSampleGrad(Aerial, AerialSampler, (Cell.xy + vergeUv) * (Cell.z > 1.5 ? 1.0 : 0.25), vergeDx * (Cell.z > 1.5 ? 1.0 : 0.25), vergeDy * (Cell.z > 1.5 ? 1.0 : 0.25)).rgb * AerialGain;
 		float pl = max(dot(pic, W), 0.0001);
 		float tgt = pl < 0.16 ? pl : 0.16 + (pl - 0.16) * 0.4;
 		pic *= tgt / pl;
@@ -1923,7 +1951,11 @@ void UOsdsWorldResources::Initialise()
 		return CreateTexture(this, Name, Pixels, W, H, true, true);
 	};
 	AsphaltTexture = LoadDetail(TEXT("data/art/ground/asphalt.jpg"), TEXT("T_OsdsAsphalt"), AsphaltMean);
-	GrassTexture = LoadDetail(TEXT("data/art/ground/grass-detail.jpg"), TEXT("T_OsdsGrass"), GrassMean);
+	// The lawn's micro texture: ambientCG Grass004 (CC0, a 2K blade-level scan, scripts/fetch-cc0.ps1
+	// -Resolution 2k) when fetched, else the 640 px photograph kept in git.
+	GrassTexture = FPaths::FileExists(FPaths::Combine(OsdsTileData::RepositoryRoot(), TEXT("data/art/cc0/ambientcg/Grass004/Grass004_2K-JPG_Color.jpg")))
+		? LoadDetail(TEXT("data/art/cc0/ambientcg/Grass004/Grass004_2K-JPG_Color.jpg"), TEXT("T_OsdsGrass"), GrassMean)
+		: LoadDetail(TEXT("data/art/ground/grass-detail.jpg"), TEXT("T_OsdsGrass"), GrassMean);
 	SandTexture = LoadDetail(TEXT("data/art/ground/mineral-ground.png"), TEXT("T_OsdsSand"), SandMean);
 	// The AI detail kit (lab/detail-kit, docs/research/world-detail-methods.md): albedo ratios and
 	// normals, 4 x 2 slices; when missing, a flat stand-in (ratio 1, flat normal) keeps it inert.

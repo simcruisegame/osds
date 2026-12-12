@@ -204,7 +204,7 @@ AOsdsWorldTile::AOsdsWorldTile()
 	RootComponent = Mesh;
 }
 
-void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWorldResources* Resources, UTexture2D* Aerial, bool bAsyncCollision)
+void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWorldResources* Resources, UTexture2D* Aerial, bool bAsyncCollision, UTexture2D* Photo16)
 {
 
 	Build = InBuild;
@@ -493,7 +493,10 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 			: nullptr;
 		const FVector2d Anchor = OsdsTileBuilder::TextureAnchorM(TileId, InBuild->TileSizeM);
 		const FIntPoint AerialTile = OsdsGeo::AerialTileOf(TileId);
-		const FLinearColor Cell(TileId.X - AerialTile.X * 4, TileId.Y - AerialTile.Y * 4, Aerial ? 1.f : 0.f, 0.f);
+		// With the tile's own zoom-16 photograph: the whole texture is this tile (Cell.z 2).
+		const FLinearColor Cell = (Aerial && Photo16) ? FLinearColor(0.f, 0.f, 2.f, 0.f)
+			: FLinearColor(TileId.X - AerialTile.X * 4, TileId.Y - AerialTile.Y * 4, Aerial ? 1.f : 0.f, 0.f);
+		if (Aerial && Photo16) Aerial = Photo16;
 		Materials.Reset();
 		for (int32 i = 0; i < static_cast<int32>(EOsdsTileLayer::Count); ++i)
 		{
