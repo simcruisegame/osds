@@ -354,11 +354,28 @@ namespace
 		const bool bC8 = FString(CarId) == TEXT("meridian_z");
 		const bool bPorsche = FString(CarId) == TEXT("porsche992");
 		const FString Line = FString::Printf(TEXT("TOPSPEED %-11s %.1f mph in gear %d at %.0f rpm after %.0f s, %.1f km%s"),
-			CarId, Mph, R.Gear, R.Rpm, R.SimSeconds, R.DistanceM / 1000.0, bC8 ? TEXT(" (target 194 mph, Chevrolet)") : bPorsche ? TEXT(" (target 191 mph, Porsche)") : TEXT(" (no sourced figure: logged only)"));
+			CarId, Mph, R.Gear, R.Rpm, R.SimSeconds, R.DistanceM / 1000.0, bC8 ? TEXT(" (target 194 mph, Chevrolet)") : bPorsche ? TEXT(" (target 191 mph, Porsche)") : FString(CarId) == TEXT("mini15s") ? TEXT(" (target 146 mph, KBB)") : TEXT(" (no sourced figure: logged only)"));
 		UE_LOG(LogTemp, Display, TEXT("%s"), *Line);
 		Test.AddInfo(Line);
 		UE_LOG(LogTemp, Display, TEXT("TOPSPEED %s gears:%s"), CarId, *R.GearTrace);
+		// The drag strip on the way up, against the published runs (logged, not gated: the magazines
+		// launch with a 1 ft rollout and a driver feeding the pedal; this is full pedal from rest).
+		const FString Id(CarId);
+		const TCHAR* RealQuarter = Id == TEXT("meridian_z") ? TEXT("real 11.2 s @ 122 mph (Car and Driver), 11.1 s @ 123.2 mph (Motor Trend)")
+			: Id == TEXT("porsche992") ? TEXT("real 11.3 s @ 124 mph (MotorWeek, PDK); Porsche 11.7 s with launch control")
+			: Id == TEXT("mini15s") ? TEXT("real 14.6 s (Edmunds 2015 Cooper S); 14.7 s @ 96 mph (Car and Driver 2016 convertible, manual)")
+			: Id == TEXT("nb2001_lowered") ? TEXT("real about 13-14 s for a 250-300 hp turbo NB (owner and forum runs, estimate)")
+			: TEXT("no sourced figure");
+		const FString Strip = FString::Printf(TEXT("DRAGSTRIP %-11s quarter mile %.2f s @ %.1f mph, 0-100 mph %.2f s (%s)"), CarId,
+			R.QuarterMileS, R.QuarterMileTrapMps * 3600.0 / 1609.344, R.ZeroToHundredS, RealQuarter);
+		UE_LOG(LogTemp, Display, TEXT("%s"), *Strip);
+		Test.AddInfo(Strip);
 		Test.TestTrue(TEXT("speed levelled off on the pad"), R.bCompleted);
+		if (Id == TEXT("mini15s"))
+		{
+			// Kelley Blue Book, 2014 and 2016 Cooper S hardtop 2 door: 146 mph (governed or drag-limited in 5th/6th).
+			Test.TestTrue(TEXT("Mini Cooper S top speed 146 +/- 6 mph"), FMath::Abs(Mph - 146.0) <= 6.0);
+		}
 		if (bC8)
 		{
 			Test.TestTrue(TEXT("C8 Z51 top speed 194 +/- 6 mph"), FMath::Abs(Mph - 194.0) <= 6.0);
@@ -620,10 +637,12 @@ OSDS_VEHICLE_BENCH(TopSpeed, nb2001_lowered)
 OSDS_VEHICLE_BENCH(TopSpeed, mustang65)
 OSDS_VEHICLE_BENCH(TopSpeed, meridian_z)
 OSDS_VEHICLE_BENCH(TopSpeed, porsche992)
+OSDS_VEHICLE_BENCH(TopSpeed, mini15s)
 OSDS_VEHICLE_BENCH(ShiftDrive, nb2001_lowered)
 OSDS_VEHICLE_BENCH(ShiftDrive, mustang65)
 OSDS_VEHICLE_BENCH(ShiftDrive, meridian_z)
 OSDS_VEHICLE_BENCH(ShiftDrive, porsche992)
+OSDS_VEHICLE_BENCH(ShiftDrive, mini15s)
 OSDS_VEHICLE_BENCH(Passing, nb2001_lowered)
 OSDS_VEHICLE_BENCH(Passing, mustang65)
 OSDS_VEHICLE_BENCH(Passing, meridian_z)
