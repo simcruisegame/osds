@@ -554,12 +554,72 @@ double FOsdsTileBuild::TerrainHeightAt(const FVector2d& P) const
 	const int32 Stride = TerrainN + 1;
 	const int32 I = Y * Stride + X;
 	const double H00 = TerrainHeights[I], H10 = TerrainHeights[I + 1], H01 = TerrainHeights[I + Stride], H11 = TerrainHeights[I + Stride + 1];
+	if (OsdsTileBuilder::SplitsOnMainDiagonal(H00, H10, H01, H11))
+	{
+		// Triangles (00, 10, 11) and (00, 11, 01), split along 00-11.
+		if (U >= V) return H00 + (H10 - H00) * U + (H11 - H10) * V;
+		return H00 + (H01 - H00) * V + (H11 - H01) * U;
+	}
 	if (U + V <= 1.0) return H00 + (H10 - H00) * U + (H01 - H00) * V;
 	return H11 + (H10 - H11) * (1.0 - V) + (H01 - H11) * (1.0 - U);
 }
 
 namespace OsdsTileBuilder
 {
+	bool SplitsOnMainDiagonal(double H00, double H10, double H01, double H11)
+	{
+		// Ties keep the old split (10-01), so flat and gently even ground is unchanged.
+		return FMath::Abs(H00 - H11) + 0.05 < FMath::Abs(H10 - H01);
+	}
+
+	int32 LimitBankSlopes(TArray<float>& Heights, const TArray<float>& Natural, int32 N, double Cell)
+	{
+		// Where the ground was lowered (under a road, a cut, a water body), the natural ground beside it rises
+		// back at no more than 1:1 (45 degrees; a common earth cut slope is 1:1 to 1:2, so this is an estimate
+		// on the steep side). Done as two chamfer sweeps from the lowered vertices, so a bank's crest follows
+		// its distance from the road or shore and not the grid's steps. Only ever lowers: ground never rises
+		// over a carriageway. Seam vertices keep the ground both tiles share.
+		constexpr double Slope = 1.0;
+		constexpr float Shaped = 0.05f;
+		const int32 Stride = N + 1;
+		if (N <= 0 || Heights.Num() != Stride * Stride || Natural.Num() != Stride * Stride) return 0;
+		TArray<float> Cap;
+		Cap.Init(TNumericLimits<float>::Max(), Stride * Stride);
+		bool bAny = false;
+		for (int32 K = 0; K < Stride * Stride; ++K)
+		{
+			if (Heights[K] < Natural[K] - Shaped) { Cap[K] = Heights[K]; bAny = true; }
+		}
+		if (!bAny) return 0;
+		const float Step = static_cast<float>(Slope * Cell), Diag = static_cast<float>(Slope * Cell * UE_DOUBLE_SQRT_2);
+		const int32 Di[4] = { -1, -1, 0, 1 }, Dj[4] = { 0, -1, -1, -1 };
+		auto Relax = [&](int32 i, int32 j, int32 Sign)
+		{
+			const int32 K = j * Stride + i;
+			for (int32 n = 0; n < 4; ++n)
+			{
+				const int32 Ni = i + Sign * Di[n], Nj = j + Sign * Dj[n];
+				if (Ni < 0 || Nj < 0 || Ni > N || Nj > N) continue;
+				const int32 M = Nj * Stride + Ni;
+				const float D = (Di[n] != 0 && Dj[n] != 0) ? Diag : Step;
+				Cap[K] = FMath::Min(Cap[K], Cap[M] + D);
+			}
+		};
+		for (int32 Pass = 0; Pass < 2; ++Pass)
+		{
+			for (int32 j = 0; j <= N; ++j) for (int32 i = 0; i <= N; ++i) Relax(i, j, 1);
+			for (int32 j = N; j >= 0; --j) for (int32 i = N; i >= 0; --i) Relax(i, j, -1);
+		}
+		int32 Changed = 0;
+		for (int32 j = 1; j < N; ++j)
+		for (int32 i = 1; i < N; ++i)
+		{
+			const int32 K = j * Stride + i;
+			if (Heights[K] > Cap[K]) { Heights[K] = Cap[K]; ++Changed; }
+		}
+		return Changed;
+	}
+
 	void UnfoldLine(TArray<FVector2d>& Line, const TArray<FVector2d>& Tangents)
 	{
 		Unfold(Line, Tangents);
@@ -980,6 +1040,7 @@ namespace OsdsTileBuilder
 			if (FMath::Abs(H - B.NaturalHeights[K]) > 0.001) ++B.ConditionedVertices;
 			B.TerrainHeights[K] = static_cast<float>(H);
 		}
+		B.ConditionedVertices += OsdsTileBuilder::LimitBankSlopes(B.TerrainHeights, B.NaturalHeights, N, Cell);
 
 		// ---------------------------------------------------------------- terrain mesh
 		{
@@ -1013,9 +1074,19 @@ namespace OsdsTileBuilder
 			for (int32 i = 0; i < N; ++i)
 			{
 				const int32 A = j * Stride + i, Bx = A + 1, Cy = A + Stride, D = Cy + 1;
-				// The NE-SW diagonal, as the helper's grid interpolates.
-				Mesh.Tri(A, Bx, Cy, Up);
-				Mesh.Tri(D, Bx, Cy, Up);
+				// Each cell split along the diagonal whose ends differ least in height (the one that follows
+				// a bank or a ridge): one fixed diagonal across a steep bank at an angle to the grid made a
+				// saw-tooth of creases (the Bronx review, 2026-12-12). TerrainHeightAt splits the same way.
+				if (OsdsTileBuilder::SplitsOnMainDiagonal(B.TerrainHeights[A], B.TerrainHeights[Bx], B.TerrainHeights[Cy], B.TerrainHeights[D]))
+				{
+					Mesh.Tri(A, Bx, D, Up);
+					Mesh.Tri(A, D, Cy, Up);
+				}
+				else
+				{
+					Mesh.Tri(A, Bx, Cy, Up);
+					Mesh.Tri(D, Bx, Cy, Up);
+				}
 			}
 		}
 

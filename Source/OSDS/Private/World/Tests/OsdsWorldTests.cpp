@@ -214,6 +214,71 @@ bool FOsdsLandscapeStreamedFootprintTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// A road cut 8 m into flat ground, its edge at 30 degrees to the ground grid (the Bronx review: a
+// saw-tooth of ridges on a steep bank beside an avenue, and along shores). The bank must rise at no more
+// than 1:1, its crest must follow the road and not the grid's steps, and the height the game reads must
+// lie on the triangles it draws.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsBankSlopeTest, "OSDS.World.Terrain.BankSlope", OsdsWorldTest::Flags)
+bool FOsdsBankSlopeTest::RunTest(const FString& Parameters)
+{
+	constexpr int32 N = 60;
+	constexpr double Cell = 2.2;
+	const int32 Stride = N + 1;
+	const FVector2d Dir(FMath::Cos(FMath::DegreesToRadians(30.0)), FMath::Sin(FMath::DegreesToRadians(30.0)));
+	const FVector2d Nrm(-Dir.Y, Dir.X), Origin(0.5 * N * Cell, 0.5 * N * Cell);
+	auto Lateral = [&](const FVector2d& P) { return FVector2d::DotProduct(P - Origin, Nrm); };
+	TArray<float> Natural, Heights;
+	Natural.Init(10.f, Stride * Stride);
+	Heights = Natural;
+	for (int32 j = 1; j < N; ++j)
+	for (int32 i = 1; i < N; ++i)
+	{
+		// The carriageway and its edge ramp: ground lowered to 2 m within 6 m of the centre line.
+		if (FMath::Abs(Lateral(FVector2d(i * Cell, j * Cell))) <= 6.0) Heights[j * Stride + i] = 2.f;
+	}
+	const int32 Changed = OsdsTileBuilder::LimitBankSlopes(Heights, Natural, N, Cell);
+	TestTrue(TEXT("the bank was eased"), Changed > 0);
+	double Steepest = 0.0;
+	for (int32 j = 1; j < N - 1; ++j)
+	for (int32 i = 1; i < N - 1; ++i)
+	{
+		const double H = Heights[j * Stride + i];
+		Steepest = FMath::Max(Steepest, FMath::Abs(Heights[j * Stride + i + 1] - H) / Cell);
+		Steepest = FMath::Max(Steepest, FMath::Abs(Heights[(j + 1) * Stride + i] - H) / Cell);
+	}
+	TestTrue(FString::Printf(TEXT("no bank steeper than 1:1 between grid neighbours (steepest %.2f)"), Steepest), Steepest <= 1.0 + 1e-3);
+
+	// The drawn ground along lines parallel to the road, 3 to 9 m past its edge: a saw-tooth shows as heights
+	// that rise and fall along the line.
+	FOsdsTileBuild Build;
+	Build.TerrainN = N;
+	Build.TileSizeM = N * Cell;
+	Build.TerrainHeights = Heights;
+	double WorstRipple = 0.0;
+	for (const double Off : { 9.0, 12.0, 15.0 })
+	{
+		double Lo = TNumericLimits<double>::Max(), Hi = TNumericLimits<double>::Lowest();
+		for (double S = -25.0; S <= 25.0; S += 0.25)
+		{
+			const double H = Build.TerrainHeightAt(Origin + Dir * S + Nrm * Off);
+			Lo = FMath::Min(Lo, H); Hi = FMath::Max(Hi, H);
+		}
+		WorstRipple = FMath::Max(WorstRipple, Hi - Lo);
+	}
+	// A 1:1 bank sampled on a 2.2 m grid can still vary by up to about a cell's rise across a step (estimate).
+	TestTrue(FString::Printf(TEXT("the bank's height along the road varies little (worst %.2f m)"), WorstRipple), WorstRipple <= 2.3);
+
+	// The height the game reads follows the split the mesh draws.
+	TestTrue(TEXT("ridge along 00-11 splits on that diagonal"), OsdsTileBuilder::SplitsOnMainDiagonal(0.0, 5.0, 0.0, 0.0));
+	TestFalse(TEXT("flat ground keeps the old split"), OsdsTileBuilder::SplitsOnMainDiagonal(1.0, 1.0, 1.0, 1.0));
+	FOsdsTileBuild One;
+	One.TerrainN = 1; One.TileSizeM = Cell;
+	One.TerrainHeights = { 0.f, 5.f, 0.f, 0.f }; // 00, 10, 01, 11
+	TestEqual(TEXT("cell centre on the 00-11 diagonal"), One.TerrainHeightAt(FVector2d(0.5 * Cell, 0.5 * Cell)), 0.0, 1e-6);
+	TestEqual(TEXT("the raised corner's triangle"), One.TerrainHeightAt(FVector2d(0.75 * Cell, 0.25 * Cell)), 2.5, 1e-6);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTileMathTest, "OSDS.World.TileMath", OsdsWorldTest::Flags)
 bool FOsdsTileMathTest::RunTest(const FString& Parameters)
 {
