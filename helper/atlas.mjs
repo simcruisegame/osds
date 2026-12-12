@@ -228,7 +228,7 @@ try{
    }
    if(result.additions?.length){
     const extra=await additionUses(x,y,cache,result.additions);
-    for(const u of extra.uses)result.additions[u.index]={...result.additions[u.index],use:u.use,stories:u.stories,useSource:'USACE NSI'};
+    for(const u of extra.uses)result.additions[u.index]={...result.additions[u.index],use:u.use,stories:u.stories,construction:u.construction,yearBuilt:u.yearBuilt,useSource:'USACE NSI'};
     result.requests+=extra.requests;result.bytes+=extra.bytes;
    }
   }

@@ -11,7 +11,7 @@ const tag={building:'yes',center:[.52,.47],amenity:null};
 function match(rows=[shape],points=[point],tags=[tag],blocks=[]){
  return matchedBuildingUses(rows,points,new Map(tags.map((v,i)=>[String(i),v])),.002,blocks);
 }
-assert.deepEqual(match()[0],{baseIndex:0,center:[.5,.5],use:'single_family',stories:2,source:'USACE NSI',basis:'modeled occupancy'});
+assert.deepEqual(match()[0],{baseIndex:0,center:[.5,.5],use:'single_family',stories:2,construction:null,yearBuilt:null,source:'USACE NSI',basis:'modeled occupancy'});
 for(const [rows,points,tags,blocks] of [
  [[shape],[point,point]], [[shape],[point,[.44,.45,null,null]]], [[shape],[point],[]], [[shape],[point],[tag,tag]],
  [[shape,shape]],[ [row(ring(.1,.1,.9,.9),[ring(.4,.4,.6,.6)])] ],[[shape],[[.101,.45,'single_family',1]]],
@@ -24,7 +24,7 @@ for(const [rows,points,tags,blocks] of [
 const x=18166,y=27914;
 function feature(u,v,occ='RES1-2SNB',stories=2){
  const lon=(x+u)/65536*360-180,lat=Math.atan(Math.sinh(Math.PI*(1-2*(y+v)/65536)))*180/Math.PI;
- return {type:'Feature',geometry:{type:'Point',coordinates:[lon,lat]},properties:{occtype:occ,num_story:stories,pop2amu65:1234,val_struct:'SENSITIVE_MARKER'}};
+ return {type:'Feature',geometry:{type:'Point',coordinates:[lon,lat]},properties:{occtype:occ,num_story:stories,bldgtype:'W',med_yr_blt:1987,pop2amu65:1234,val_struct:'SENSITIVE_MARKER'}};
 }
 const directory=fs.mkdtempSync(path.join(os.tmpdir(),'nsi-check-'));
 try{
@@ -37,8 +37,8 @@ try{
   assert.equal(cold.status,want?'available':'empty');
   assert.equal(cold.uses[0]?.use??null,want);assert.equal(cold.uses[0]?.stories??null,null);assert.equal(cold.requests,1);
   const warm=await buildingUses(x,y,dir,()=>{throw Error('unexpected network request')},base);assert.equal(warm.requests,0);assert.deepEqual(warm.uses,cold.uses);
-  const saved=fs.readFileSync(path.join(dir,'nsi-uses-v1-'+x+'-'+y),'utf8');
-  assert(!/pop2amu65|val_struct|SENSITIVE_MARKER|occtype|geometry/.test(saved));assert.deepEqual(JSON.parse(saved)[0].slice(2),[want,null]);
+  const saved=fs.readFileSync(path.join(dir,'nsi-uses-v2-'+x+'-'+y),'utf8');
+  assert(!/pop2amu65|val_struct|SENSITIVE_MARKER|occtype|geometry/.test(saved));assert.deepEqual(JSON.parse(saved)[0].slice(2),[want,null,'wood',1987]);
  }
  // OpenMapTiles groups disconnected buildings into one feature. Only rings
  // intersecting this z16 tile may count against its geometry safety budget.

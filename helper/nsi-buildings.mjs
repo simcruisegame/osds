@@ -30,8 +30,13 @@ function minimalPoints(doc,x,y){
   const u=(east+180)/360*65536-x,v=(1-Math.asinh(Math.tan(north*Math.PI/180))/Math.PI)*32768-y;
   if(!Number.isFinite(u)||!Number.isFinite(v))throw Error('Invalid structure coordinates');
   const stories=Number.isFinite(p.num_story)&&p.num_story>=.5&&p.num_story<=150?p.num_story:null;
+  // The inventory's construction class (W wood frame, M masonry, S steel, H manufactured home, C concrete)
+  // and the census block's median year built: both modeled by USACE from Hazus building-stock tables, not
+  // surveyed per house (NSI technical documentation), so the game treats them as strong odds, not facts.
+  const construction={W:'wood',M:'masonry',S:'steel',H:'manufactured',C:'concrete'}[p.bldgtype]??null;
+  const built=Number.isInteger(p.med_yr_blt)&&p.med_yr_blt>=1700&&p.med_yr_blt<=2030?p.med_yr_blt:null;
   // Unsupported occupancy remains an ambiguity blocker for stacked records.
-  return [u,v,occupancy(p.occtype),stories];
+  return [u,v,occupancy(p.occtype),stories,construction,built];
  });
 }
 
@@ -106,7 +111,7 @@ export function matchedBuildingUses(rows,points,tags,margin,blocks=[]){
   const tag=a.osm[0],point=a.nsi[0];
   if(!['building','yes'].includes(tag.building)||!point[2])continue;
   if(['usage','building_use','amenity','shop','office','tourism','historic','man_made','religion','leisure','landuse'].some(k=>tag[k]!=null&&tag[k]!==''))continue;
-  uses.push({baseIndex:i,center:[r[4],r[5]],use:point[2],stories:point[3],source:'USACE NSI',basis:'modeled occupancy'});
+  uses.push({baseIndex:i,center:[r[4],r[5]],use:point[2],stories:point[3],construction:point[4]??null,yearBuilt:point[5]??null,source:'USACE NSI',basis:'modeled occupancy'});
  }
  return uses;
 }
@@ -132,7 +137,7 @@ export async function buildingUses(x,y,cache,fetcher=fetch,baseline=null){
  const stats={requests:0,bytes:0};
  const empty=status=>({status,uses:[],...stats});
  if(![x,y].every(v=>Number.isInteger(v)&&v>=0&&v<65536))return empty('unavailable');
- const key='nsi-uses-v1-'+x+'-'+y,pause=path.join(cache,key+'.pause');
+ const key='nsi-uses-v2-'+x+'-'+y,pause=path.join(cache,key+'.pause');
  try{
   const base=baseline??localBuildingTile(x,y,cache,fetcher);
   if(!base.rows.length||base.rows.length>maxRows)return empty('empty');
@@ -170,14 +175,14 @@ export function matchedAdditionUses(additions,points,margin){
  for(const [i,a] of additions.entries()){
   const f=found[i];
   if(f.uncertain||f.points.length!==1||!f.points[0][2])continue;
-  uses.push({index:i,use:f.points[0][2],stories:f.points[0][3]});
+  uses.push({index:i,use:f.points[0][2],stories:f.points[0][3],construction:f.points[0][4]??null,yearBuilt:f.points[0][5]??null});
  }
  return uses;
 }
 export async function additionUses(x,y,cache,additions,fetcher=fetch){
  const stats={requests:0,bytes:0};
  if(!additions?.length||![x,y].every(v=>Number.isInteger(v)&&v>=0&&v<65536))return {uses:[],...stats};
- const key='nsi-uses-v1-'+x+'-'+y,pause=path.join(cache,key+'.pause');
+ const key='nsi-uses-v2-'+x+'-'+y,pause=path.join(cache,key+'.pause');
  try{
   if(Date.now()-(fs.statSync(pause,{throwIfNoEntry:false})?.mtimeMs??0)<90000)return {uses:[],...stats};
   const poly=[[x,y],[x+1,y],[x+1,y+1],[x,y+1],[x,y]];
