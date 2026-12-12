@@ -8,6 +8,7 @@
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "Vehicle/OsdsPlayerCars.h"
 
 EOsdsCarMaterialRole FOsdsCarPresentationProfile::RoleFor(const FString& MaterialName, const FString& OwnerLabel) const
 {
@@ -116,9 +117,22 @@ TArray<FString> OsdsPresentationProfiles::AvailableIds()
 		{
 			Ids.Add(Pair.Key);
 		}
+		for (const FString& Id : OsdsPlayerCars::FindIds())
+		{
+			if (!Cars->HasField(Id) && OsdsPlayerCars::Exists(Id))
+			{
+				Ids.Add(Id);
+			}
+		}
 		Ids.Sort();
 	}
 	return Ids;
+}
+
+FString OsdsPresentationProfiles::ModelFullPath(const FString& ModelPath)
+{
+	// Player cars carry an absolute path (checked to be inside their folder); the game's own cars a project-relative one.
+	return FPaths::ConvertRelativePathToFull(FPaths::IsRelative(ModelPath) ? FPaths::Combine(FPaths::ProjectDir(), ModelPath) : ModelPath);
 }
 
 bool OsdsPresentationProfiles::Load(const FString& CarId, FOsdsCarPresentationProfile& OutProfile, FString& OutError)
@@ -130,18 +144,46 @@ bool OsdsPresentationProfiles::Load(const FString& CarId, FOsdsCarPresentationPr
 	{
 		return false;
 	}
-	const FString Where = ProfilePath() + TEXT(": cars.") + CarId;
+	FString Where = ProfilePath() + TEXT(": cars.") + CarId;
 	const TSharedPtr<FJsonObject>* CarObject = nullptr;
-	if (!Cars->TryGetObjectField(CarId, CarObject) || !CarObject)
+	TSharedPtr<FJsonObject> Car;
+	FString PlayerModel;
+	if (Cars->TryGetObjectField(CarId, CarObject) && CarObject)
+	{
+		Car = *CarObject;
+	}
+	else if (OsdsPlayerCars::Exists(CarId))
+	{
+		// A player car: its own presentation.json, read only after the safe-load check; the model path becomes absolute.
+		Where = OsdsPlayerCars::PresentationFilePath(CarId);
+		const FOsdsPlayerCarCheck Check = OsdsPlayerCars::Check(CarId, false);
+		if (!Check.Passed())
+		{
+			OutError = Where + TEXT(": player car refused: ") + FString::Join(Check.Problems, TEXT("; "));
+			return false;
+		}
+		FString Text;
+		const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(FFileHelper::LoadFileToString(Text, *Where) ? Text : FString());
+		if (!FJsonSerializer::Deserialize(Reader, Car) || !Car.IsValid())
+		{
+			OutError = Where + TEXT(": invalid JSON");
+			return false;
+		}
+		PlayerModel = Check.ModelPath;
+	}
+	else
 	{
 		OutError = Where + TEXT(": no presentation profile for this car");
 		return false;
 	}
-	const TSharedPtr<FJsonObject> Car = *CarObject;
 	if (!Car->TryGetStringField(TEXT("model"), OutProfile.ModelPath) || OutProfile.ModelPath.IsEmpty())
 	{
 		OutError = Where + TEXT(": 'model' (glTF path relative to the project) is required");
 		return false;
+	}
+	if (!PlayerModel.IsEmpty())
+	{
+		OutProfile.ModelPath = PlayerModel;
 	}
 	Car->TryGetStringField(TEXT("credit"), OutProfile.Credit);
 	bool bFlip = false;

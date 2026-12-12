@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "World/OsdsWorldTile.h"
+#include "World/OsdsGroundRecipe.h"
 #include "World/OsdsTileDetail.h"
 #include "World/OsdsWorldStreamer.h"
 #include "Knowledge/OsdsClimate.h"
@@ -35,6 +36,7 @@
 #include "World/OsdsGeo.h"
 #include "World/OsdsWorldResources.h"
 #include "World/OsdsCarlaCatalog.h"
+#include "World/OsdsStreetProps.h"
 
 namespace
 {
@@ -422,31 +424,63 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 	if (!InBuild->PropInstances.IsEmpty())
 	PendingSteps.Add([this, InBuild]()
 	{
-		TMap<int32, TArray<FTransform>> ByEntry;
-		for (const FOsdsPropInstance& P : InBuild->PropInstances)
-		{
-			ByEntry.FindOrAdd(P.Entry).Add(FTransform(FRotator(0.0, P.YawDeg, 0.0), P.LocationCm, FVector(P.Scale)));
-		}
+		TMap<int32, TArray<int32>> ByEntry;
+		for (int32 i = 0; i < InBuild->PropInstances.Num(); ++i) ByEntry.FindOrAdd(InBuild->PropInstances[i].Entry).Add(i);
 		const TArray<FOsdsCarlaEntry>& Catalogue = OsdsCarlaCatalog::Entries();
-		for (TPair<int32, TArray<FTransform>>& Pair : ByEntry)
+		for (TPair<int32, TArray<int32>>& Pair : ByEntry)
 		{
 			UStaticMesh* PropMesh = OsdsCarlaCatalog::Mesh(Pair.Key);
 			if (!PropMesh || !Catalogue.IsValidIndex(Pair.Key)) continue;
 			const FOsdsCarlaEntry& E = Catalogue[Pair.Key];
-			UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this);
-			C->SetMobility(EComponentMobility::Movable);
-			C->SetupAttachment(Mesh);
-			C->SetStaticMesh(PropMesh);
-			C->SetCollisionProfileName(E.bCollide ? UCollisionProfile::BlockAll_ProfileName : UCollisionProfile::NoCollision_ProfileName);
-			C->SetCastShadow(E.bShadow);
-			// Out of the ray-traced scene: thin plants cost the most to trace and change Lumen's light
-			// least, and CARLA's foliage master has no ray-tracing variant that compiles.
-			C->bVisibleInRayTracing = false;
-			C->SetCullDistances(0, FMath::RoundToInt(E.CullM * 100.0));
-			C->RegisterComponent();
-			C->AddInstances(Pair.Value, false, false);
-			AddInstanceComponent(C);
-			PropComponents.Add(C);
+			TArray<FTransform> Transforms;
+			Transforms.Reserve(Pair.Value.Num());
+			for (const int32 i : Pair.Value)
+			{
+				const FOsdsPropInstance& P = InBuild->PropInstances[i];
+				Transforms.Add(FTransform(FRotator(0.0, P.YawDeg, 0.0), P.LocationCm, FVector(P.Scale) * E.ScaleXYZ));
+			}
+			// Street furniture: shadows only near the car (a second, shadow-only copy drawn to
+			// ShadowM; Nanite and the virtual shadow map cull it by distance from the camera).
+			const bool bNearShadow = E.bShadow && E.ShadowM > 0.0;
+			auto Make = [&](bool bShadowOnly)
+			{
+				UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this);
+				C->SetMobility(EComponentMobility::Movable);
+				C->SetupAttachment(Mesh);
+				C->SetStaticMesh(PropMesh);
+				const bool bCollide = E.bCollide && !bShadowOnly;
+				C->SetCollisionProfileName(bCollide ? UCollisionProfile::BlockAll_ProfileName : UCollisionProfile::NoCollision_ProfileName);
+				C->SetCastShadow(bShadowOnly || (E.bShadow && !bNearShadow));
+				if (bShadowOnly) C->SetRenderInMainPass(false);
+				// Out of the ray-traced scene: thin plants cost the most to trace and change Lumen's light
+				// least, and CARLA's foliage master has no ray-tracing variant that compiles.
+				C->bVisibleInRayTracing = false;
+				C->SetCullDistances(0, FMath::RoundToInt((bShadowOnly ? FMath::Min(E.ShadowM, E.CullM) : E.CullM) * 100.0));
+				if (E.bFurniture)
+				{
+					for (int32 Slot = 0; Slot < PropMesh->GetStaticMaterials().Num(); ++Slot)
+					{
+						if (UMaterialInterface* M = OsdsStreetProps::Material(Pair.Key, Slot)) C->SetMaterial(Slot, M);
+					}
+					if (!bShadowOnly) C->SetNumCustomDataFloats(OsdsStreetProps::NumCustomFloats);
+				}
+				C->RegisterComponent();
+				C->AddInstances(Transforms, false, false);
+				if (E.bFurniture && !bShadowOnly)
+				{
+					for (int32 k = 0; k < Pair.Value.Num(); ++k)
+					{
+						const FOsdsPropInstance& P = InBuild->PropInstances[Pair.Value[k]];
+						float Data[OsdsStreetProps::NumCustomFloats];
+						OsdsStreetProps::PackTint(FLinearColor(P.Tint1.X, P.Tint1.Y, P.Tint1.Z), P.Tint1.W, FLinearColor(P.Tint2.X, P.Tint2.Y, P.Tint2.Z), P.Tint2.W, Data);
+						C->SetCustomData(k, MakeArrayView(Data, OsdsStreetProps::NumCustomFloats), k + 1 == Pair.Value.Num());
+					}
+				}
+				AddInstanceComponent(C);
+				PropComponents.Add(C);
+			};
+			Make(false);
+			if (bNearShadow) Make(true);
 		}
 		InBuild->PropInstances.Empty();
 	});
@@ -457,6 +491,9 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 		// blank mask for a frame or two any more).
 		MaskTexture = InBuild->MaskMips.Num() > 0
 			? UOsdsWorldResources::CreateTextureFromMips(this, NAME_None, MoveTemp(InBuild->MaskMips), OsdsGroundMask::Size, OsdsGroundMask::Size, true, false)
+			: nullptr;
+		RecipeTexture = InBuild->RecipeMips.Num() > 0
+			? UOsdsWorldResources::CreateTextureFromMips(this, NAME_None, MoveTemp(InBuild->RecipeMips), OsdsGroundRecipe::Size, OsdsGroundRecipe::Size, true, false)
 			: nullptr;
 		const FVector2d Anchor = OsdsTileBuilder::TextureAnchorM(TileId, InBuild->TileSizeM);
 		const FIntPoint AerialTile = OsdsGeo::AerialTileOf(TileId);
@@ -470,6 +507,8 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 			MID->SetScalarParameterValue(TEXT("TileSizeCm"), InBuild->TileSizeM * 100.0);
 			MID->SetVectorParameterValue(TEXT("Cell"), Cell);
 			MID->SetTextureParameterValue(TEXT("Mask"), MaskTexture ? MaskTexture.Get() : Resources->BlankTexture.Get());
+			MID->SetTextureParameterValue(TEXT("Recipe"), RecipeTexture ? RecipeTexture.Get() : Resources->BlankTexture.Get());
+			MID->SetScalarParameterValue(TEXT("RecipeOn"), RecipeTexture ? 1.f : 0.f);
 			MID->SetTextureParameterValue(TEXT("Aerial"), Aerial ? Aerial : Resources->BlankTexture.Get());
 			MID->SetTextureParameterValue(TEXT("Grass"), Resources->GrassTexture);
 			MID->SetTextureParameterValue(TEXT("Sand"), Resources->SandTexture);
@@ -493,6 +532,9 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 			const float Dormant = bGrassDryOverride ? OsdsClimate::DormantShareOfDry(GrassDry)
 				: (Ctx ? Ctx->Dormant : 0.0f);
 			MID->SetScalarParameterValue(TEXT("Dormant"), Dormant);
+			MID->SetScalarParameterValue(TEXT("WildGrass"), Ctx ? OsdsClimate::WildGrassShare(Ctx->Koppen, Ctx->Climate)
+				* OsdsClimate::WildGrassBuiltFactor(InBuild->BuildingCount, InBuild->TileSizeM) : 0.0f);
+			MID->SetScalarParameterValue(TEXT("WildCured"), Ctx ? OsdsClimate::WildCuredShare(Ctx->Koppen, Ctx->Climate, OsdsGeo::TileRowLatitudeDeg(InBuild->Tile.Y), Ctx->Month) : 0.0f);
 			// TINT (the place's own grass, soil, sand and paving hues): the scan's when there is one
 			// (an eye may have filled it), else the build's colour match; x1 without a photograph.
 			{

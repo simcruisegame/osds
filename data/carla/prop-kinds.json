@@ -1,0 +1,2171 @@
+{
+ "about": "Proposal only: CARLA meshes OSDS fetched but does not place yet, sorted into street-prop kinds by name. The game does not read this file. Made by scripts/carla-prop-kinds.py. Licence: CC BY 4.0, CARLA Team.",
+ "counts": {
+  "candidates": 1159,
+  "already_used": 83,
+  "other_folder": 579,
+  "sorted": 310,
+  "unsorted": 96,
+  "left_out": 91,
+  "per_kind": {
+   "barrier": 13,
+   "bench": 5,
+   "bike_rack": 5,
+   "bin": 22,
+   "bollard": 6,
+   "building_part": 8,
+   "bus_stop": 3,
+   "cone": 4,
+   "construction": 19,
+   "farm": 1,
+   "fence": 86,
+   "fountain": 4,
+   "guard_rail": 5,
+   "hydrant": 3,
+   "litter": 15,
+   "mailbox": 2,
+   "planter": 30,
+   "power_line": 2,
+   "rock": 33,
+   "speed_bump": 6,
+   "street_light": 13,
+   "unsorted": 96,
+   "utility_box": 9,
+   "wall": 7,
+   "yard": 9
+  }
+ },
+ "kinds": {
+  "barrier": [
+   {
+    "name": "SM_RoadBlocker_03",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Construction/SM_RoadBlocker_03.SM_RoadBlocker_03"
+   },
+   {
+    "name": "SM_StreetBarrier",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Construction/SM_StreetBarrier.SM_StreetBarrier"
+   },
+   {
+    "name": "SM_ChainBarrier",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_ChainBarrier.SM_ChainBarrier"
+   },
+   {
+    "name": "SM_ChainBarrierEnd",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_ChainBarrierEnd.SM_ChainBarrierEnd"
+   },
+   {
+    "name": "SM_ParkingBarrier_Opt",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_ParkingBarrier_Opt.SM_ParkingBarrier_Opt"
+   },
+   {
+    "name": "SM_ParkingBarrier_Short_Opt",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_ParkingBarrier_Short_Opt.SM_ParkingBarrier_Short_Opt"
+   },
+   {
+    "name": "SM_Movable_Barrier",
+    "path": "/Game/Carla/Static/Static/SM_Movable_Barrier.SM_Movable_Barrier"
+   },
+   {
+    "name": "SM_RoadBlocker01",
+    "path": "/Game/Carla/Static/Static/Town15/SM_RoadBlocker01.SM_RoadBlocker01"
+   },
+   {
+    "name": "SM_RoadBlocker02",
+    "path": "/Game/Carla/Static/Static/Town15/SM_RoadBlocker02.SM_RoadBlocker02"
+   },
+   {
+    "name": "SM_RoadBlocker03",
+    "path": "/Game/Carla/Static/Static/Town15/SM_RoadBlocker03.SM_RoadBlocker03"
+   },
+   {
+    "name": "SM_StonePillarBarrier",
+    "path": "/Game/Carla/Static/Static/Town_C/Props/Material/StonePillarBarrier/SM_StonePillarBarrier.SM_StonePillarBarrier"
+   },
+   {
+    "name": "SM_RoadBarrier02",
+    "path": "/Game/Carla/Static/Static/Town_C/Props/SM_RoadBarrier02.SM_RoadBarrier02"
+   },
+   {
+    "name": "SM_StonePillarBarrier",
+    "path": "/Game/Carla/Static/Static/Town_C/Props/SM_StonePillarBarrier.SM_StonePillarBarrier"
+   }
+  ],
+  "bench": [
+   {
+    "name": "SM_Bench02",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_Bench02.SM_Bench02"
+   },
+   {
+    "name": "SM_Bench01",
+    "path": "/Game/Carla/Static/Static/SM_Bench01.SM_Bench01"
+   },
+   {
+    "name": "SM_Bench02",
+    "path": "/Game/Carla/Static/Static/SM_Bench02.SM_Bench02"
+   },
+   {
+    "name": "SM_Bench_Plant",
+    "path": "/Game/Carla/Static/Static/SM_Bench_Plant.SM_Bench_Plant"
+   },
+   {
+    "name": "SM_Bench_03",
+    "path": "/Game/Carla/Static/Static/Town_C/Props/SM_Bench_03.SM_Bench_03"
+   }
+  ],
+  "bike_rack": [
+   {
+    "name": "SM_bikehelmet",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/PedestrianProps/SM_bikehelmet.SM_bikehelmet"
+   },
+   {
+    "name": "SM_BikeParking_Opt",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_BikeParking_Opt.SM_BikeParking_Opt"
+   },
+   {
+    "name": "SM_BikeParking01",
+    "path": "/Game/Carla/Static/Static/SM_BikeParking01.SM_BikeParking01"
+   },
+   {
+    "name": "SM_BikeParking02",
+    "path": "/Game/Carla/Static/Static/SM_BikeParking02.SM_BikeParking02"
+   },
+   {
+    "name": "SM_Ebike",
+    "path": "/Game/Carla/Static/Static/Town_C/Props/SM_Ebike.SM_Ebike"
+   }
+  ],
+  "bin": [
+   {
+    "name": "SM_Dumpster",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/SM_Dumpster.SM_Dumpster"
+   },
+   {
+    "name": "SM_Dumpster02",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/SM_Dumpster02.SM_Dumpster02"
+   },
+   {
+    "name": "SM_Recycle_Cardboard",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/SM_Recycle_Cardboard.SM_Recycle_Cardboard"
+   },
+   {
+    "name": "SM_Recycle_Organic",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/SM_Recycle_Organic.SM_Recycle_Organic"
+   },
+   {
+    "name": "SM_Recycle_Others",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/SM_Recycle_Others.SM_Recycle_Others"
+   },
+   {
+    "name": "SM_Recycle_Plastic",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/SM_Recycle_Plastic.SM_Recycle_Plastic"
+   },
+   {
+    "name": "SM_Garbage01",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Garbage01.SM_Garbage01"
+   },
+   {
+    "name": "SM_Garbage02",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Garbage02.SM_Garbage02"
+   },
+   {
+    "name": "SM_Garbage03",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Garbage03.SM_Garbage03"
+   },
+   {
+    "name": "SM_Garbage04",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Garbage04.SM_Garbage04"
+   },
+   {
+    "name": "SM_Garbage05",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Garbage05.SM_Garbage05"
+   },
+   {
+    "name": "SM_Garbage06",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Garbage06.SM_Garbage06"
+   },
+   {
+    "name": "SM_Garbage07",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Garbage07.SM_Garbage07"
+   },
+   {
+    "name": "SM_Garbage08",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Garbage08.SM_Garbage08"
+   },
+   {
+    "name": "SM_DebrisContainer",
+    "path": "/Game/Carla/Static/Dynamic/Construction/SM_DebrisContainer.SM_DebrisContainer"
+   },
+   {
+    "name": "SM_PlatformGarbage01",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_PlatformGarbage01.SM_PlatformGarbage01"
+   },
+   {
+    "name": "SM_TrashCan01",
+    "path": "/Game/Carla/Static/Static/SM_TrashCan01.SM_TrashCan01"
+   },
+   {
+    "name": "SM_TrashCan02",
+    "path": "/Game/Carla/Static/Static/SM_TrashCan02.SM_TrashCan02"
+   },
+   {
+    "name": "SM_TrashCan03",
+    "path": "/Game/Carla/Static/Static/SM_TrashCan03.SM_TrashCan03"
+   },
+   {
+    "name": "SM_Trashcan05",
+    "path": "/Game/Carla/Static/Static/SM_Trashcan05.SM_Trashcan05"
+   },
+   {
+    "name": "SM_trashCan04",
+    "path": "/Game/Carla/Static/Static/SM_trashCan04.SM_trashCan04"
+   },
+   {
+    "name": "SM_Trashcan06",
+    "path": "/Game/Carla/Static/Static/Town_C/Props/SM_Trashcan06.SM_Trashcan06"
+   }
+  ],
+  "bollard": [
+   {
+    "name": "SM_Bollard_Concrete",
+    "path": "/Game/Carla/Static/Static/SM_Bollard_Concrete.SM_Bollard_Concrete"
+   },
+   {
+    "name": "SM_Bollard_Green",
+    "path": "/Game/Carla/Static/Static/SM_Bollard_Green.SM_Bollard_Green"
+   },
+   {
+    "name": "SM_Bollard_Grey",
+    "path": "/Game/Carla/Static/Static/SM_Bollard_Grey.SM_Bollard_Grey"
+   },
+   {
+    "name": "SM_Bollard_Grey_Cover",
+    "path": "/Game/Carla/Static/Static/SM_Bollard_Grey_Cover.SM_Bollard_Grey_Cover"
+   },
+   {
+    "name": "SM_Bollard01",
+    "path": "/Game/Carla/Static/StreetLight/00_LegacyAssets/SM_Bollard01.SM_Bollard01"
+   },
+   {
+    "name": "SM_Bollard02",
+    "path": "/Game/Carla/Static/StreetLight/00_LegacyAssets/SM_Bollard02.SM_Bollard02"
+   }
+  ],
+  "building_part": [
+   {
+    "name": "SM_AirConditioner01",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_AirConditioner01.SM_AirConditioner01"
+   },
+   {
+    "name": "SM_AirConditioner02",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_AirConditioner02.SM_AirConditioner02"
+   },
+   {
+    "name": "SM_Awning01",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_Awning01.SM_Awning01"
+   },
+   {
+    "name": "SM_Awning02",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_Awning02.SM_Awning02"
+   },
+   {
+    "name": "SM_WallGrate",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_WallGrate.SM_WallGrate"
+   },
+   {
+    "name": "SM_ACwall",
+    "path": "/Game/Carla/Static/Static/SM_ACwall.SM_ACwall"
+   },
+   {
+    "name": "SM_Gutter",
+    "path": "/Game/Carla/Static/Static/SM_Gutter.SM_Gutter"
+   },
+   {
+    "name": "SM_WaterDrain",
+    "path": "/Game/Carla/Static/Static/SM_WaterDrain.SM_WaterDrain"
+   }
+  ],
+  "bus_stop": [
+   {
+    "name": "SM_BusStop",
+    "path": "/Game/Carla/Static/Static/Materials/BusStop/SM_BusStop.SM_BusStop"
+   },
+   {
+    "name": "SM_BusStop02",
+    "path": "/Game/Carla/Static/Static/Materials/BusStop02/SM_BusStop02.SM_BusStop02"
+   },
+   {
+    "name": "SM_BusStation",
+    "path": "/Game/Carla/Static/Static/SM_BusStation.SM_BusStation"
+   }
+  ],
+  "cone": [
+   {
+    "name": "SM_TrafficCones_01",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Construction/SM_TrafficCones_01.SM_TrafficCones_01"
+   },
+   {
+    "name": "SM_TrafficCones_02",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Construction/SM_TrafficCones_02.SM_TrafficCones_02"
+   },
+   {
+    "name": "SM_TrafficCones_03",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Construction/SM_TrafficCones_03.SM_TrafficCones_03"
+   },
+   {
+    "name": "SM_ConstructionCone",
+    "path": "/Game/Carla/Static/Dynamic/Construction/SM_ConstructionCone.SM_ConstructionCone"
+   }
+  ],
+  "construction": [
+   {
+    "name": "SM_WarningAccident",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Construction/SM_WarningAccident.SM_WarningAccident"
+   },
+   {
+    "name": "SM_WarningConstruction",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Construction/SM_WarningConstruction.SM_WarningConstruction"
+   },
+   {
+    "name": "SM_ConstructionLight",
+    "path": "/Game/Carla/Static/Dynamic/Construction/SM_ConstructionLight.SM_ConstructionLight"
+   },
+   {
+    "name": "SM_Scaffolding01",
+    "path": "/Game/Carla/Static/Dynamic/Construction/Scaffoldings/SM_Scaffolding01.SM_Scaffolding01"
+   },
+   {
+    "name": "SM_Scaffolding02",
+    "path": "/Game/Carla/Static/Dynamic/Construction/Scaffoldings/SM_Scaffolding02.SM_Scaffolding02"
+   },
+   {
+    "name": "SM_Scaffolding03",
+    "path": "/Game/Carla/Static/Dynamic/Construction/Scaffoldings/SM_Scaffolding03.SM_Scaffolding03"
+   },
+   {
+    "name": "SM_Scaffolding04",
+    "path": "/Game/Carla/Static/Dynamic/Construction/Scaffoldings/SM_Scaffolding04.SM_Scaffolding04"
+   },
+   {
+    "name": "SM_Scaffolding05",
+    "path": "/Game/Carla/Static/Dynamic/Construction/Scaffoldings/SM_Scaffolding05.SM_Scaffolding05"
+   },
+   {
+    "name": "SM_Scaffolding07",
+    "path": "/Game/Carla/Static/Dynamic/Construction/Scaffoldings/SM_Scaffolding07.SM_Scaffolding07"
+   },
+   {
+    "name": "SM_Scaffolding08",
+    "path": "/Game/Carla/Static/Dynamic/Construction/Scaffoldings/SM_Scaffolding08.SM_Scaffolding08"
+   },
+   {
+    "name": "SM_Scaffolding09",
+    "path": "/Game/Carla/Static/Dynamic/Construction/Scaffoldings/SM_Scaffolding09.SM_Scaffolding09"
+   },
+   {
+    "name": "SM_Scaffolding10",
+    "path": "/Game/Carla/Static/Dynamic/Construction/Scaffoldings/SM_Scaffolding10.SM_Scaffolding10"
+   },
+   {
+    "name": "SM_Scaffolding11",
+    "path": "/Game/Carla/Static/Dynamic/Construction/Scaffoldings/SM_Scaffolding11.SM_Scaffolding11"
+   },
+   {
+    "name": "SM_Scaffolding12",
+    "path": "/Game/Carla/Static/Dynamic/Construction/Scaffoldings/SM_Scaffolding12.SM_Scaffolding12"
+   },
+   {
+    "name": "SM_Scaffolding13",
+    "path": "/Game/Carla/Static/Dynamic/Construction/Scaffoldings/SM_Scaffolding13.SM_Scaffolding13"
+   },
+   {
+    "name": "SM_ScaffoldingStairs01",
+    "path": "/Game/Carla/Static/Dynamic/Construction/Scaffoldings/SM_ScaffoldingStairs01.SM_ScaffoldingStairs01"
+   },
+   {
+    "name": "SM_ScaffoldingStairs02",
+    "path": "/Game/Carla/Static/Dynamic/Construction/Scaffoldings/SM_ScaffoldingStairs02.SM_ScaffoldingStairs02"
+   },
+   {
+    "name": "SM_Tarp_1",
+    "path": "/Game/Carla/Static/Fence/TarpFences/SM_Tarp_1.SM_Tarp_1"
+   },
+   {
+    "name": "SM_Tarp_2",
+    "path": "/Game/Carla/Static/Fence/TarpFences/SM_Tarp_2.SM_Tarp_2"
+   }
+  ],
+  "farm": [
+   {
+    "name": "SM_hayBale",
+    "path": "/Game/Carla/Static/Dynamic/Farm/SM_hayBale.SM_hayBale"
+   }
+  ],
+  "fence": [
+   {
+    "name": "SM_ConcreteFence01",
+    "path": "/Game/Carla/Static/Dynamic/Construction/SM_ConcreteFence01.SM_ConcreteFence01"
+   },
+   {
+    "name": "SM_ConcreteFence02",
+    "path": "/Game/Carla/Static/Dynamic/Construction/SM_ConcreteFence02.SM_ConcreteFence02"
+   },
+   {
+    "name": "SM_ConcreteFence05",
+    "path": "/Game/Carla/Static/Dynamic/Construction/SM_ConcreteFence05.SM_ConcreteFence05"
+   },
+   {
+    "name": "SM_Fence01",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_Fence01.SM_Fence01"
+   },
+   {
+    "name": "SM_Fence02_A",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_Fence02_A.SM_Fence02_A"
+   },
+   {
+    "name": "SM_Fence02_B",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_Fence02_B.SM_Fence02_B"
+   },
+   {
+    "name": "SM_Fence02_C",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_Fence02_C.SM_Fence02_C"
+   },
+   {
+    "name": "SM_FenceCorner",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_FenceCorner.SM_FenceCorner"
+   },
+   {
+    "name": "SM_FenceMiddle",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_FenceMiddle.SM_FenceMiddle"
+   },
+   {
+    "name": "SM_FenceWood",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_FenceWood.SM_FenceWood"
+   },
+   {
+    "name": "SM_UrbanFence01",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_UrbanFence01.SM_UrbanFence01"
+   },
+   {
+    "name": "SM_UrbanFence02",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_UrbanFence02.SM_UrbanFence02"
+   },
+   {
+    "name": "SM_WireFence",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_WireFence.SM_WireFence"
+   },
+   {
+    "name": "SM_fence03_A",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_fence03_A.SM_fence03_A"
+   },
+   {
+    "name": "SM_fence03_B",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_fence03_B.SM_fence03_B"
+   },
+   {
+    "name": "SM_fence03_C",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_fence03_C.SM_fence03_C"
+   },
+   {
+    "name": "SM_fence03_D",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_fence03_D.SM_fence03_D"
+   },
+   {
+    "name": "SM_fence03_E",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_fence03_E.SM_fence03_E"
+   },
+   {
+    "name": "SM_fence03_F",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_fence03_F.SM_fence03_F"
+   },
+   {
+    "name": "SM_fence03_G",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_fence03_G.SM_fence03_G"
+   },
+   {
+    "name": "SM_fence04_A",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_fence04_A.SM_fence04_A"
+   },
+   {
+    "name": "SM_fence04_B",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_fence04_B.SM_fence04_B"
+   },
+   {
+    "name": "SM_fence04_C",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_fence04_C.SM_fence04_C"
+   },
+   {
+    "name": "SM_fence04_D",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_fence04_D.SM_fence04_D"
+   },
+   {
+    "name": "SM_fence05_A",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_fence05_A.SM_fence05_A"
+   },
+   {
+    "name": "SM_fence05_B",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_fence05_B.SM_fence05_B"
+   },
+   {
+    "name": "SM_fence05_C",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_fence05_C.SM_fence05_C"
+   },
+   {
+    "name": "SM_fence05_D",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_fence05_D.SM_fence05_D"
+   },
+   {
+    "name": "SM_fence05_E",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_fence05_E.SM_fence05_E"
+   },
+   {
+    "name": "SM_fence05_F",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_fence05_F.SM_fence05_F"
+   },
+   {
+    "name": "SM_fence05_G",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_fence05_G.SM_fence05_G"
+   },
+   {
+    "name": "SM_fence05_H",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_fence05_H.SM_fence05_H"
+   },
+   {
+    "name": "SM_fence06_A",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_fence06_A.SM_fence06_A"
+   },
+   {
+    "name": "SM_fence06_B",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_fence06_B.SM_fence06_B"
+   },
+   {
+    "name": "SM_fence06_C",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_fence06_C.SM_fence06_C"
+   },
+   {
+    "name": "SM_fence06_D",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_fence06_D.SM_fence06_D"
+   },
+   {
+    "name": "SM_fence07_A",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_fence07_A.SM_fence07_A"
+   },
+   {
+    "name": "SM_fence07_B",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_fence07_B.SM_fence07_B"
+   },
+   {
+    "name": "SM_fence07_C",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_fence07_C.SM_fence07_C"
+   },
+   {
+    "name": "SM_fence07_D",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_fence07_D.SM_fence07_D"
+   },
+   {
+    "name": "SM_fence07_E",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_fence07_E.SM_fence07_E"
+   },
+   {
+    "name": "SM_fence07_F",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_fence07_F.SM_fence07_F"
+   },
+   {
+    "name": "SM_Green_Fence",
+    "path": "/Game/Carla/Static/Fence/GreenFence/SM_Green_Fence.SM_Green_Fence"
+   },
+   {
+    "name": "SM_Green_Fence_Pillar01",
+    "path": "/Game/Carla/Static/Fence/GreenFence/SM_Green_Fence_Pillar01.SM_Green_Fence_Pillar01"
+   },
+   {
+    "name": "SM_Green_Fence_Pillar02",
+    "path": "/Game/Carla/Static/Fence/GreenFence/SM_Green_Fence_Pillar02.SM_Green_Fence_Pillar02"
+   },
+   {
+    "name": "SM_Green_Fence_Wire",
+    "path": "/Game/Carla/Static/Fence/GreenFence/SM_Green_Fence_Wire.SM_Green_Fence_Wire"
+   },
+   {
+    "name": "SM_NestedFence_ORM",
+    "path": "/Game/Carla/Static/Fence/Materials/NestedFence/SM_NestedFence_ORM.SM_NestedFence_ORM"
+   },
+   {
+    "name": "SM_NestedFence_d",
+    "path": "/Game/Carla/Static/Fence/Materials/NestedFence/SM_NestedFence_d.SM_NestedFence_d"
+   },
+   {
+    "name": "SM_NestedFence_n",
+    "path": "/Game/Carla/Static/Fence/Materials/NestedFence/SM_NestedFence_n.SM_NestedFence_n"
+   },
+   {
+    "name": "SM_Fence_Small",
+    "path": "/Game/Carla/Static/Fence/SM_Fence_Small.SM_Fence_Small"
+   },
+   {
+    "name": "SM_NestedFence",
+    "path": "/Game/Carla/Static/Fence/SM_NestedFence.SM_NestedFence"
+   },
+   {
+    "name": "SM_RuralFence01_A",
+    "path": "/Game/Carla/Static/Fence/SM_RuralFence01_A.SM_RuralFence01_A"
+   },
+   {
+    "name": "SM_RuralFence01_B",
+    "path": "/Game/Carla/Static/Fence/SM_RuralFence01_B.SM_RuralFence01_B"
+   },
+   {
+    "name": "SM_Fence",
+    "path": "/Game/Carla/Static/Fence/TarpFences/SM_Fence.SM_Fence"
+   },
+   {
+    "name": "SM_BasketFence",
+    "path": "/Game/Carla/Static/Fence/Unique/SM_BasketFence.SM_BasketFence"
+   },
+   {
+    "name": "SM_fenceT01_1",
+    "path": "/Game/Carla/Static/Fence/Unique/SM_fenceT01_1.SM_fenceT01_1"
+   },
+   {
+    "name": "SM_fenceT01_2",
+    "path": "/Game/Carla/Static/Fence/Unique/SM_fenceT01_2.SM_fenceT01_2"
+   },
+   {
+    "name": "SM_fenceT01_3",
+    "path": "/Game/Carla/Static/Fence/Unique/SM_fenceT01_3.SM_fenceT01_3"
+   },
+   {
+    "name": "SM_fenceT01_4",
+    "path": "/Game/Carla/Static/Fence/Unique/SM_fenceT01_4.SM_fenceT01_4"
+   },
+   {
+    "name": "SM_fenceT01_5",
+    "path": "/Game/Carla/Static/Fence/Unique/SM_fenceT01_5.SM_fenceT01_5"
+   },
+   {
+    "name": "SM_fenceT01_6",
+    "path": "/Game/Carla/Static/Fence/Unique/SM_fenceT01_6.SM_fenceT01_6"
+   },
+   {
+    "name": "SM_fenceT01_7",
+    "path": "/Game/Carla/Static/Fence/Unique/SM_fenceT01_7.SM_fenceT01_7"
+   },
+   {
+    "name": "SM_fenceT01_8",
+    "path": "/Game/Carla/Static/Fence/Unique/SM_fenceT01_8.SM_fenceT01_8"
+   },
+   {
+    "name": "SM_fenceT03_1",
+    "path": "/Game/Carla/Static/Fence/Unique/SM_fenceT03_1.SM_fenceT03_1"
+   },
+   {
+    "name": "SM_fenceT03_2",
+    "path": "/Game/Carla/Static/Fence/Unique/SM_fenceT03_2.SM_fenceT03_2"
+   },
+   {
+    "name": "SM_fenceT03_3",
+    "path": "/Game/Carla/Static/Fence/Unique/SM_fenceT03_3.SM_fenceT03_3"
+   },
+   {
+    "name": "SM_fenceT03_4",
+    "path": "/Game/Carla/Static/Fence/Unique/SM_fenceT03_4.SM_fenceT03_4"
+   },
+   {
+    "name": "SM_fenceT03_5",
+    "path": "/Game/Carla/Static/Fence/Unique/SM_fenceT03_5.SM_fenceT03_5"
+   },
+   {
+    "name": "SM_fenceT03_6",
+    "path": "/Game/Carla/Static/Fence/Unique/SM_fenceT03_6.SM_fenceT03_6"
+   },
+   {
+    "name": "SM_fenceT03_7",
+    "path": "/Game/Carla/Static/Fence/Unique/SM_fenceT03_7.SM_fenceT03_7"
+   },
+   {
+    "name": "SM_fenceT03_8",
+    "path": "/Game/Carla/Static/Fence/Unique/SM_fenceT03_8.SM_fenceT03_8"
+   },
+   {
+    "name": "SM_Fence_Pole",
+    "path": "/Game/Carla/Static/Fence/WiredFence/SM_Fence_Pole.SM_Fence_Pole"
+   },
+   {
+    "name": "SM_Wired_Fence",
+    "path": "/Game/Carla/Static/Fence/WiredFence/SM_Wired_Fence.SM_Wired_Fence"
+   },
+   {
+    "name": "SM_SecFence01",
+    "path": "/Game/Carla/Static/GuardRail/SM_SecFence01.SM_SecFence01"
+   },
+   {
+    "name": "SM_SecFence02",
+    "path": "/Game/Carla/Static/GuardRail/SM_SecFence02.SM_SecFence02"
+   },
+   {
+    "name": "SM_SecFence03",
+    "path": "/Game/Carla/Static/GuardRail/SM_SecFence03.SM_SecFence03"
+   },
+   {
+    "name": "SM_SecFence04",
+    "path": "/Game/Carla/Static/GuardRail/SM_SecFence04.SM_SecFence04"
+   },
+   {
+    "name": "SM_SecFence05",
+    "path": "/Game/Carla/Static/GuardRail/SM_SecFence05.SM_SecFence05"
+   },
+   {
+    "name": "SM_SecFence06",
+    "path": "/Game/Carla/Static/GuardRail/SM_SecFence06.SM_SecFence06"
+   },
+   {
+    "name": "SM_Fence01_T03",
+    "path": "/Game/Carla/Static/GuardRail/Unique/SM_Fence01_T03.SM_Fence01_T03"
+   },
+   {
+    "name": "SM_Fence06_T01",
+    "path": "/Game/Carla/Static/GuardRail/Unique/SM_Fence06_T01.SM_Fence06_T01"
+   },
+   {
+    "name": "SM_Fence07_T01",
+    "path": "/Game/Carla/Static/GuardRail/Unique/SM_Fence07_T01.SM_Fence07_T01"
+   },
+   {
+    "name": "SM_Fence08_T01",
+    "path": "/Game/Carla/Static/GuardRail/Unique/SM_Fence08_T01.SM_Fence08_T01"
+   },
+   {
+    "name": "SM_fence01",
+    "path": "/Game/Carla/Static/Static/Town15/SM_fence01.SM_fence01"
+   },
+   {
+    "name": "SM_Gate_01",
+    "path": "/Game/Carla/Static/Static/Town_C/Props/SM_Gate_01.SM_Gate_01"
+   },
+   {
+    "name": "SM_Gate_02",
+    "path": "/Game/Carla/Static/Static/Town_C/Props/SM_Gate_02.SM_Gate_02"
+   }
+  ],
+  "fountain": [
+   {
+    "name": "SM_Fountain",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_Fountain.SM_Fountain"
+   },
+   {
+    "name": "SM_Fountain_03",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_Fountain_03.SM_Fountain_03"
+   },
+   {
+    "name": "SM_StreetFountain",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_StreetFountain.SM_StreetFountain"
+   },
+   {
+    "name": "SM_fountainSmall",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_fountainSmall.SM_fountainSmall"
+   }
+  ],
+  "guard_rail": [
+   {
+    "name": "SM_GuardRail_high",
+    "path": "/Game/Carla/Static/GuardRail/SM_GuardRail_high.SM_GuardRail_high"
+   },
+   {
+    "name": "SM_Guardrail",
+    "path": "/Game/Carla/Static/GuardRail/SM_Guardrail.SM_Guardrail"
+   },
+   {
+    "name": "SM_Guardrail02",
+    "path": "/Game/Carla/Static/GuardRail/SM_Guardrail02.SM_Guardrail02"
+   },
+   {
+    "name": "SM_Guardrail_EndL",
+    "path": "/Game/Carla/Static/GuardRail/SM_Guardrail_EndL.SM_Guardrail_EndL"
+   },
+   {
+    "name": "SM_Guardrail_EndR",
+    "path": "/Game/Carla/Static/GuardRail/SM_Guardrail_EndR.SM_Guardrail_EndR"
+   }
+  ],
+  "hydrant": [
+   {
+    "name": "SM_FireHdrant",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_FireHdrant.SM_FireHdrant"
+   },
+   {
+    "name": "SM_FloorFireHydrant",
+    "path": "/Game/Carla/Static/Static/SM_FloorFireHydrant.SM_FloorFireHydrant"
+   },
+   {
+    "name": "SM_WallFireHydrant",
+    "path": "/Game/Carla/Static/Static/SM_WallFireHydrant.SM_WallFireHydrant"
+   }
+  ],
+  "litter": [
+   {
+    "name": "SM_BarBottle",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/BarRestaurant/SM_BarBottle.SM_BarBottle"
+   },
+   {
+    "name": "SM_PlasticBag",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/PedestrianProps/SM_PlasticBag.SM_PlasticBag"
+   },
+   {
+    "name": "SM_ShoppingBag",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/PedestrianProps/SM_ShoppingBag.SM_ShoppingBag"
+   },
+   {
+    "name": "SM_CreasedBox01",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/SM_CreasedBox01.SM_CreasedBox01"
+   },
+   {
+    "name": "SM_TrasdhBag",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/SM_TrasdhBag.SM_TrasdhBag"
+   },
+   {
+    "name": "SM_BagPaper",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_BagPaper.SM_BagPaper"
+   },
+   {
+    "name": "SM_BagPlastic",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_BagPlastic.SM_BagPlastic"
+   },
+   {
+    "name": "SM_BottlePlastic",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_BottlePlastic.SM_BottlePlastic"
+   },
+   {
+    "name": "SM_ColaCan",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_ColaCan.SM_ColaCan"
+   },
+   {
+    "name": "SM_CupPaper",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_CupPaper.SM_CupPaper"
+   },
+   {
+    "name": "SM_Newspaper01",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Newspaper01.SM_Newspaper01"
+   },
+   {
+    "name": "SM_Newspaper02",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Newspaper02.SM_Newspaper02"
+   },
+   {
+    "name": "SM_Newspaper02_v2",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Newspaper02_v2.SM_Newspaper02_v2"
+   },
+   {
+    "name": "SM_Newspaper03",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Newspaper03.SM_Newspaper03"
+   },
+   {
+    "name": "SM_Newspaper03_v2",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Newspaper03_v2.SM_Newspaper03_v2"
+   }
+  ],
+  "mailbox": [
+   {
+    "name": "SM_MailBox",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_MailBox.SM_MailBox"
+   },
+   {
+    "name": "SM_POboxWall",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_POboxWall.SM_POboxWall"
+   }
+  ],
+  "planter": [
+   {
+    "name": "SM_PlantPot02",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_PlantPot02.SM_PlantPot02"
+   },
+   {
+    "name": "SM_PlantPot03",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_PlantPot03.SM_PlantPot03"
+   },
+   {
+    "name": "SM_PlantPot04",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_PlantPot04.SM_PlantPot04"
+   },
+   {
+    "name": "SM_PlantPot05",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_PlantPot05.SM_PlantPot05"
+   },
+   {
+    "name": "SM_PlantPot06",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_PlantPot06.SM_PlantPot06"
+   },
+   {
+    "name": "SM_PlantPot07",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_PlantPot07.SM_PlantPot07"
+   },
+   {
+    "name": "SM_Plantpot01",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_Plantpot01.SM_Plantpot01"
+   },
+   {
+    "name": "SM_PlantpotM2",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_PlantpotM2.SM_PlantpotM2"
+   },
+   {
+    "name": "SM_PlantpotM3",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_PlantpotM3.SM_PlantpotM3"
+   },
+   {
+    "name": "SM_PlantPot01",
+    "path": "/Game/Carla/Static/Static/SM_PlantPot01.SM_PlantPot01"
+   },
+   {
+    "name": "SM_PlantPot01_B",
+    "path": "/Game/Carla/Static/Static/SM_PlantPot01_B.SM_PlantPot01_B"
+   },
+   {
+    "name": "SM_PlantPot02",
+    "path": "/Game/Carla/Static/Static/SM_PlantPot02.SM_PlantPot02"
+   },
+   {
+    "name": "SM_PlantPot02_B",
+    "path": "/Game/Carla/Static/Static/SM_PlantPot02_B.SM_PlantPot02_B"
+   },
+   {
+    "name": "SM_PlantPot03",
+    "path": "/Game/Carla/Static/Static/SM_PlantPot03.SM_PlantPot03"
+   },
+   {
+    "name": "SM_PlantPot03_B",
+    "path": "/Game/Carla/Static/Static/SM_PlantPot03_B.SM_PlantPot03_B"
+   },
+   {
+    "name": "SM_PlantPot04",
+    "path": "/Game/Carla/Static/Static/SM_PlantPot04.SM_PlantPot04"
+   },
+   {
+    "name": "SM_PlantPot04_C",
+    "path": "/Game/Carla/Static/Static/SM_PlantPot04_C.SM_PlantPot04_C"
+   },
+   {
+    "name": "SM_PlanterGrass01",
+    "path": "/Game/Carla/Static/Static/SM_PlanterGrass01.SM_PlanterGrass01"
+   },
+   {
+    "name": "SM_PlanterGrass02",
+    "path": "/Game/Carla/Static/Static/SM_PlanterGrass02.SM_PlanterGrass02"
+   },
+   {
+    "name": "SM_PlanterGrass03",
+    "path": "/Game/Carla/Static/Static/SM_PlanterGrass03.SM_PlanterGrass03"
+   },
+   {
+    "name": "SM_PlanterGrass04",
+    "path": "/Game/Carla/Static/Static/SM_PlanterGrass04.SM_PlanterGrass04"
+   },
+   {
+    "name": "SM_PlanterGrass05",
+    "path": "/Game/Carla/Static/Static/SM_PlanterGrass05.SM_PlanterGrass05"
+   },
+   {
+    "name": "SM_PlanterGrass06",
+    "path": "/Game/Carla/Static/Static/SM_PlanterGrass06.SM_PlanterGrass06"
+   },
+   {
+    "name": "SM_PlanterGrass07",
+    "path": "/Game/Carla/Static/Static/SM_PlanterGrass07.SM_PlanterGrass07"
+   },
+   {
+    "name": "SM_PlanterGrass08",
+    "path": "/Game/Carla/Static/Static/SM_PlanterGrass08.SM_PlanterGrass08"
+   },
+   {
+    "name": "SM_SM_PlanterGrass09",
+    "path": "/Game/Carla/Static/Static/SM_SM_PlanterGrass09.SM_SM_PlanterGrass09"
+   },
+   {
+    "name": "SM_SM_PlanterGrass10",
+    "path": "/Game/Carla/Static/Static/SM_SM_PlanterGrass10.SM_SM_PlanterGrass10"
+   },
+   {
+    "name": "SM_SidewalkPlantPot",
+    "path": "/Game/Carla/Static/Static/SM_SidewalkPlantPot.SM_SidewalkPlantPot"
+   },
+   {
+    "name": "SM_TreeBase01",
+    "path": "/Game/Carla/Static/Static/SM_TreeBase01.SM_TreeBase01"
+   },
+   {
+    "name": "SM_TreeBase02",
+    "path": "/Game/Carla/Static/Static/SM_TreeBase02.SM_TreeBase02"
+   }
+  ],
+  "power_line": [
+   {
+    "name": "SM_HighVoltageCable01",
+    "path": "/Game/Carla/Static/Other/SM_HighVoltageCable01.SM_HighVoltageCable01"
+   },
+   {
+    "name": "SM_wire",
+    "path": "/Game/Carla/Static/Other/SM_wire.SM_wire"
+   }
+  ],
+  "rock": [
+   {
+    "name": "SM_Rock03_Group01",
+    "path": "/Game/Carla/Static/Rock/00_LegacyAssets/00_MapsSpecificAssets/Town02/SM_Rock03_Group01.SM_Rock03_Group01"
+   },
+   {
+    "name": "SM_Rock03_Group02",
+    "path": "/Game/Carla/Static/Rock/00_LegacyAssets/00_MapsSpecificAssets/Town02/SM_Rock03_Group02.SM_Rock03_Group02"
+   },
+   {
+    "name": "SM_Rock03_A",
+    "path": "/Game/Carla/Static/Rock/00_LegacyAssets/SM_Rock03_A.SM_Rock03_A"
+   },
+   {
+    "name": "SM_Rock03_B",
+    "path": "/Game/Carla/Static/Rock/00_LegacyAssets/SM_Rock03_B.SM_Rock03_B"
+   },
+   {
+    "name": "SM_Rock03_C",
+    "path": "/Game/Carla/Static/Rock/00_LegacyAssets/SM_Rock03_C.SM_Rock03_C"
+   },
+   {
+    "name": "SM_Rock03_D",
+    "path": "/Game/Carla/Static/Rock/00_LegacyAssets/SM_Rock03_D.SM_Rock03_D"
+   },
+   {
+    "name": "SM_Rock01_A",
+    "path": "/Game/Carla/Static/Rock/SM_Rock01_A.SM_Rock01_A"
+   },
+   {
+    "name": "SM_Rock01_B",
+    "path": "/Game/Carla/Static/Rock/SM_Rock01_B.SM_Rock01_B"
+   },
+   {
+    "name": "SM_Rock01_C",
+    "path": "/Game/Carla/Static/Rock/SM_Rock01_C.SM_Rock01_C"
+   },
+   {
+    "name": "SM_Rock01_D",
+    "path": "/Game/Carla/Static/Rock/SM_Rock01_D.SM_Rock01_D"
+   },
+   {
+    "name": "SM_Rock01_E",
+    "path": "/Game/Carla/Static/Rock/SM_Rock01_E.SM_Rock01_E"
+   },
+   {
+    "name": "SM_Rock01_F",
+    "path": "/Game/Carla/Static/Rock/SM_Rock01_F.SM_Rock01_F"
+   },
+   {
+    "name": "SM_Rock01_G",
+    "path": "/Game/Carla/Static/Rock/SM_Rock01_G.SM_Rock01_G"
+   },
+   {
+    "name": "SM_Rock01_H",
+    "path": "/Game/Carla/Static/Rock/SM_Rock01_H.SM_Rock01_H"
+   },
+   {
+    "name": "SM_Rock02_A",
+    "path": "/Game/Carla/Static/Rock/SM_Rock02_A.SM_Rock02_A"
+   },
+   {
+    "name": "SM_Rock02_B",
+    "path": "/Game/Carla/Static/Rock/SM_Rock02_B.SM_Rock02_B"
+   },
+   {
+    "name": "SM_Rock02_C",
+    "path": "/Game/Carla/Static/Rock/SM_Rock02_C.SM_Rock02_C"
+   },
+   {
+    "name": "SM_Rock02_D",
+    "path": "/Game/Carla/Static/Rock/SM_Rock02_D.SM_Rock02_D"
+   },
+   {
+    "name": "SM_Rock02_E",
+    "path": "/Game/Carla/Static/Rock/SM_Rock02_E.SM_Rock02_E"
+   },
+   {
+    "name": "SM_Rock02_F",
+    "path": "/Game/Carla/Static/Rock/SM_Rock02_F.SM_Rock02_F"
+   },
+   {
+    "name": "SM_Rock02_G",
+    "path": "/Game/Carla/Static/Rock/SM_Rock02_G.SM_Rock02_G"
+   },
+   {
+    "name": "SM_Rock02_H",
+    "path": "/Game/Carla/Static/Rock/SM_Rock02_H.SM_Rock02_H"
+   },
+   {
+    "name": "SM_Rock04_A",
+    "path": "/Game/Carla/Static/Rock/SM_Rock04_A.SM_Rock04_A"
+   },
+   {
+    "name": "SM_Rock04_B",
+    "path": "/Game/Carla/Static/Rock/SM_Rock04_B.SM_Rock04_B"
+   },
+   {
+    "name": "SM_Rock04_C",
+    "path": "/Game/Carla/Static/Rock/SM_Rock04_C.SM_Rock04_C"
+   },
+   {
+    "name": "SM_Rock04_D",
+    "path": "/Game/Carla/Static/Rock/SM_Rock04_D.SM_Rock04_D"
+   },
+   {
+    "name": "SM_Rock04_E",
+    "path": "/Game/Carla/Static/Rock/SM_Rock04_E.SM_Rock04_E"
+   },
+   {
+    "name": "SM_Rock04_F",
+    "path": "/Game/Carla/Static/Rock/SM_Rock04_F.SM_Rock04_F"
+   },
+   {
+    "name": "SM_Rock04_G",
+    "path": "/Game/Carla/Static/Rock/SM_Rock04_G.SM_Rock04_G"
+   },
+   {
+    "name": "SM_Rock04_H",
+    "path": "/Game/Carla/Static/Rock/SM_Rock04_H.SM_Rock04_H"
+   },
+   {
+    "name": "SM_Rock01",
+    "path": "/Game/Carla/Static/Static/Town15/SM_Rock01.SM_Rock01"
+   },
+   {
+    "name": "SM_Rock02",
+    "path": "/Game/Carla/Static/Static/Town15/SM_Rock02.SM_Rock02"
+   },
+   {
+    "name": "SM_Rock03",
+    "path": "/Game/Carla/Static/Static/Town15/SM_Rock03.SM_Rock03"
+   }
+  ],
+  "speed_bump": [
+   {
+    "name": "SM_SpeedBump_10m",
+    "path": "/Game/Carla/Static/Static/SM_SpeedBump_10m.SM_SpeedBump_10m"
+   },
+   {
+    "name": "SM_SpeedBump_End01",
+    "path": "/Game/Carla/Static/Static/SM_SpeedBump_End01.SM_SpeedBump_End01"
+   },
+   {
+    "name": "SM_SpeedBump_End02",
+    "path": "/Game/Carla/Static/Static/SM_SpeedBump_End02.SM_SpeedBump_End02"
+   },
+   {
+    "name": "SM_SpeedBump_Mid01",
+    "path": "/Game/Carla/Static/Static/SM_SpeedBump_Mid01.SM_SpeedBump_Mid01"
+   },
+   {
+    "name": "SM_SpeedBump_Mid02",
+    "path": "/Game/Carla/Static/Static/SM_SpeedBump_Mid02.SM_SpeedBump_Mid02"
+   },
+   {
+    "name": "SM_SpeedBump01",
+    "path": "/Game/Carla/Static/Static/Town15/SM_SpeedBump01.SM_SpeedBump01"
+   }
+  ],
+  "street_light": [
+   {
+    "name": "SM_HighwayLight01",
+    "path": "/Game/Carla/Static/Static/Streetlights/SM_HighwayLight01.SM_HighwayLight01"
+   },
+   {
+    "name": "SM_HighwayLight02",
+    "path": "/Game/Carla/Static/Static/Streetlights/SM_HighwayLight02.SM_HighwayLight02"
+   },
+   {
+    "name": "SM_StreetLight01",
+    "path": "/Game/Carla/Static/Static/Streetlights/SM_StreetLight01.SM_StreetLight01"
+   },
+   {
+    "name": "SM_StreetLight02",
+    "path": "/Game/Carla/Static/Static/Streetlights/SM_StreetLight02.SM_StreetLight02"
+   },
+   {
+    "name": "SM_StreetLight03",
+    "path": "/Game/Carla/Static/Static/Streetlights/SM_StreetLight03.SM_StreetLight03"
+   },
+   {
+    "name": "SM_StreetLight04",
+    "path": "/Game/Carla/Static/Static/Streetlights/SM_StreetLight04.SM_StreetLight04"
+   },
+   {
+    "name": "SM_StreetLight05",
+    "path": "/Game/Carla/Static/Static/Streetlights/SM_StreetLight05.SM_StreetLight05"
+   },
+   {
+    "name": "SM_StreetLight06",
+    "path": "/Game/Carla/Static/Static/Streetlights/SM_StreetLight06.SM_StreetLight06"
+   },
+   {
+    "name": "SM_StreetLight06_A",
+    "path": "/Game/Carla/Static/Static/Streetlights/SM_StreetLight06_A.SM_StreetLight06_A"
+   },
+   {
+    "name": "SM_StreetLight06_B",
+    "path": "/Game/Carla/Static/Static/Streetlights/SM_StreetLight06_B.SM_StreetLight06_B"
+   },
+   {
+    "name": "SM_StreetLight06_E",
+    "path": "/Game/Carla/Static/Static/Streetlights/SM_StreetLight06_E.SM_StreetLight06_E"
+   },
+   {
+    "name": "SM_StreetLight07",
+    "path": "/Game/Carla/Static/Static/Streetlights/SM_StreetLight07.SM_StreetLight07"
+   },
+   {
+    "name": "SM_FreewayLights01",
+    "path": "/Game/Carla/Static/StreetLight/00_LegacyAssets/SM_FreewayLights01.SM_FreewayLights01"
+   }
+  ],
+  "unsorted": [
+   {
+    "name": "SM_Briefcase",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/PedestrianProps/SM_Briefcase.SM_Briefcase"
+   },
+   {
+    "name": "SM_GuitarCase",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/PedestrianProps/SM_GuitarCase.SM_GuitarCase"
+   },
+   {
+    "name": "SM_Letter",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/PedestrianProps/SM_Letter.SM_Letter"
+   },
+   {
+    "name": "SM_Mobile",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/PedestrianProps/SM_Mobile.SM_Mobile"
+   },
+   {
+    "name": "SM_Purse",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/PedestrianProps/SM_Purse.SM_Purse"
+   },
+   {
+    "name": "SM_ShoppinCart_Opt",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/PedestrianProps/SM_ShoppinCart_Opt.SM_ShoppinCart_Opt"
+   },
+   {
+    "name": "SM_ShoppingTrolley",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/PedestrianProps/SM_ShoppingTrolley.SM_ShoppingTrolley"
+   },
+   {
+    "name": "SM_TravelCase",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/PedestrianProps/SM_TravelCase.SM_TravelCase"
+   },
+   {
+    "name": "SM_Cigar_Butts_01_d",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Materials/SM_Cigar_Butts/SM_Cigar_Butts_01_d.SM_Cigar_Butts_01_d"
+   },
+   {
+    "name": "SM_Cigar_Butts_02_d",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Materials/SM_Cigar_Butts/SM_Cigar_Butts_02_d.SM_Cigar_Butts_02_d"
+   },
+   {
+    "name": "SM_Cigar_Butts_03_d",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Materials/SM_Cigar_Butts/SM_Cigar_Butts_03_d.SM_Cigar_Butts_03_d"
+   },
+   {
+    "name": "SM_Barrel",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/SM_Barrel.SM_Barrel"
+   },
+   {
+    "name": "SM_BrokenTile01",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_BrokenTile01.SM_BrokenTile01"
+   },
+   {
+    "name": "SM_BrokenTile02",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_BrokenTile02.SM_BrokenTile02"
+   },
+   {
+    "name": "SM_BrokenTile03",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_BrokenTile03.SM_BrokenTile03"
+   },
+   {
+    "name": "SM_BrokenTile04",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_BrokenTile04.SM_BrokenTile04"
+   },
+   {
+    "name": "SM_Cigar_Butts_v01",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Cigar_Butts_v01.SM_Cigar_Butts_v01"
+   },
+   {
+    "name": "SM_Cigar_Butts_v02",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Cigar_Butts_v02.SM_Cigar_Butts_v02"
+   },
+   {
+    "name": "SM_Cigar_Butts_v03",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Cigar_Butts_v03.SM_Cigar_Butts_v03"
+   },
+   {
+    "name": "SM_Cigar_Butts_v04",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Cigar_Butts_v04.SM_Cigar_Butts_v04"
+   },
+   {
+    "name": "SM_PortableRestroom",
+    "path": "/Game/Carla/Static/Dynamic/Construction/SM_PortableRestroom.SM_PortableRestroom"
+   },
+   {
+    "name": "SM_SecWaterDrums01",
+    "path": "/Game/Carla/Static/GuardRail/SM_SecWaterDrums01.SM_SecWaterDrums01"
+   },
+   {
+    "name": "SM_SecWaterDrums02",
+    "path": "/Game/Carla/Static/GuardRail/SM_SecWaterDrums02.SM_SecWaterDrums02"
+   },
+   {
+    "name": "SM_SecWaterDrums03",
+    "path": "/Game/Carla/Static/GuardRail/SM_SecWaterDrums03.SM_SecWaterDrums03"
+   },
+   {
+    "name": "SM_DirtDebris01",
+    "path": "/Game/Carla/Static/Other/SM_DirtDebris01.SM_DirtDebris01"
+   },
+   {
+    "name": "SM_DirtDebris02",
+    "path": "/Game/Carla/Static/Other/SM_DirtDebris02.SM_DirtDebris02"
+   },
+   {
+    "name": "SM_DirtDebris03",
+    "path": "/Game/Carla/Static/Other/SM_DirtDebris03.SM_DirtDebris03"
+   },
+   {
+    "name": "SM_Plane",
+    "path": "/Game/Carla/Static/Other/SM_Plane.SM_Plane"
+   },
+   {
+    "name": "SM_StairField",
+    "path": "/Game/Carla/Static/Other/SM_StairField.SM_StairField"
+   },
+   {
+    "name": "SM_SkatePark01",
+    "path": "/Game/Carla/Static/Other/SkatePark/SM_SkatePark01.SM_SkatePark01"
+   },
+   {
+    "name": "SM_SkatePark02",
+    "path": "/Game/Carla/Static/Other/SkatePark/SM_SkatePark02.SM_SkatePark02"
+   },
+   {
+    "name": "SM_SkatePark03",
+    "path": "/Game/Carla/Static/Other/SkatePark/SM_SkatePark03.SM_SkatePark03"
+   },
+   {
+    "name": "SM_SkatePark04",
+    "path": "/Game/Carla/Static/Other/SkatePark/SM_SkatePark04.SM_SkatePark04"
+   },
+   {
+    "name": "SM_BlackRedPost",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_BlackRedPost.SM_BlackRedPost"
+   },
+   {
+    "name": "SM_BlueWhitePost",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_BlueWhitePost.SM_BlueWhitePost"
+   },
+   {
+    "name": "SM_LightPost",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_LightPost.SM_LightPost"
+   },
+   {
+    "name": "SM_MapTable",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_MapTable.SM_MapTable"
+   },
+   {
+    "name": "SM_Sculpture02",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_Sculpture02.SM_Sculpture02"
+   },
+   {
+    "name": "SM_Sculpture03",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_Sculpture03.SM_Sculpture03"
+   },
+   {
+    "name": "SM_TreePot",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_TreePot.SM_TreePot"
+   },
+   {
+    "name": "SM_TreePot_round",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_TreePot_round.SM_TreePot_round"
+   },
+   {
+    "name": "SM_basket1",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_basket1.SM_basket1"
+   },
+   {
+    "name": "SM_Crosswalk_Bump",
+    "path": "/Game/Carla/Static/Static/SM_Crosswalk_Bump.SM_Crosswalk_Bump"
+   },
+   {
+    "name": "SM_Curb",
+    "path": "/Game/Carla/Static/Static/SM_Curb.SM_Curb"
+   },
+   {
+    "name": "SM_HighTension_Tower",
+    "path": "/Game/Carla/Static/Static/SM_HighTension_Tower.SM_HighTension_Tower"
+   },
+   {
+    "name": "SM_RampEndLeft",
+    "path": "/Game/Carla/Static/Static/SM_RampEndLeft.SM_RampEndLeft"
+   },
+   {
+    "name": "SM_RampEndRight",
+    "path": "/Game/Carla/Static/Static/SM_RampEndRight.SM_RampEndRight"
+   },
+   {
+    "name": "SM_RampMid",
+    "path": "/Game/Carla/Static/Static/SM_RampMid.SM_RampMid"
+   },
+   {
+    "name": "SM_RoadBump1x1",
+    "path": "/Game/Carla/Static/Static/SM_RoadBump1x1.SM_RoadBump1x1"
+   },
+   {
+    "name": "SM_RoadBump2x1",
+    "path": "/Game/Carla/Static/Static/SM_RoadBump2x1.SM_RoadBump2x1"
+   },
+   {
+    "name": "SM_RoadBump3x1",
+    "path": "/Game/Carla/Static/Static/SM_RoadBump3x1.SM_RoadBump3x1"
+   },
+   {
+    "name": "SM_RoofSculpture",
+    "path": "/Game/Carla/Static/Static/SM_RoofSculpture.SM_RoofSculpture"
+   },
+   {
+    "name": "SM_SM_RoadBump3x1_yellow",
+    "path": "/Game/Carla/Static/Static/SM_SM_RoadBump3x1_yellow.SM_SM_RoadBump3x1_yellow"
+   },
+   {
+    "name": "SM_Sculpture01",
+    "path": "/Game/Carla/Static/Static/SM_Sculpture01.SM_Sculpture01"
+   },
+   {
+    "name": "SM_SpotLight01",
+    "path": "/Game/Carla/Static/Static/Streetlights/SM_SpotLight01.SM_SpotLight01"
+   },
+   {
+    "name": "SM_RoadHoleClose",
+    "path": "/Game/Carla/Static/Static/Town15/SM_RoadHoleClose.SM_RoadHoleClose"
+   },
+   {
+    "name": "SM_BumpAhead",
+    "path": "/Game/Carla/Static/Static/Town15/Signals/SM_BumpAhead.SM_BumpAhead"
+   },
+   {
+    "name": "SM_CrossWalk",
+    "path": "/Game/Carla/Static/Static/Town15/Signals/SM_CrossWalk.SM_CrossWalk"
+   },
+   {
+    "name": "SM_LevelDifference",
+    "path": "/Game/Carla/Static/Static/Town15/Signals/SM_LevelDifference.SM_LevelDifference"
+   },
+   {
+    "name": "SM_MaximunHeight",
+    "path": "/Game/Carla/Static/Static/Town15/Signals/SM_MaximunHeight.SM_MaximunHeight"
+   },
+   {
+    "name": "SM_NoParking",
+    "path": "/Game/Carla/Static/Static/Town15/Signals/SM_NoParking.SM_NoParking"
+   },
+   {
+    "name": "SM_NoParkingStop01",
+    "path": "/Game/Carla/Static/Static/Town15/Signals/SM_NoParkingStop01.SM_NoParkingStop01"
+   },
+   {
+    "name": "SM_NoParkingStop02",
+    "path": "/Game/Carla/Static/Static/Town15/Signals/SM_NoParkingStop02.SM_NoParkingStop02"
+   },
+   {
+    "name": "SM_Parking",
+    "path": "/Game/Carla/Static/Static/Town15/Signals/SM_Parking.SM_Parking"
+   },
+   {
+    "name": "SM_Pedestrian",
+    "path": "/Game/Carla/Static/Static/Town15/Signals/SM_Pedestrian.SM_Pedestrian"
+   },
+   {
+    "name": "SM_TrafficCircle",
+    "path": "/Game/Carla/Static/Static/Town15/Signals/SM_TrafficCircle.SM_TrafficCircle"
+   },
+   {
+    "name": "SM_Office_Build_A_01",
+    "path": "/Game/Carla/Static/Static/Town_C/Building/SM_Office_Build_A_01.SM_Office_Build_A_01"
+   },
+   {
+    "name": "SM_Office_Build_B_02",
+    "path": "/Game/Carla/Static/Static/Town_C/Building/SM_Office_Build_B_02.SM_Office_Build_B_02"
+   },
+   {
+    "name": "SM_SIAC_Building",
+    "path": "/Game/Carla/Static/Static/Town_C/Building/SM_SIAC_Building.SM_SIAC_Building"
+   },
+   {
+    "name": "SM_ShanghaiAutoMuseum",
+    "path": "/Game/Carla/Static/Static/Town_C/Building/SM_ShanghaiAutoMuseum.SM_ShanghaiAutoMuseum"
+   },
+   {
+    "name": "SM_ShanghaiAutomotiveExhibitionCenter",
+    "path": "/Game/Carla/Static/Static/Town_C/Building/SM_ShanghaiAutomotiveExhibitionCenter.SM_ShanghaiAutomotiveExhibitionCenter"
+   },
+   {
+    "name": "SM_ShanghaiPolyGrandTheatre",
+    "path": "/Game/Carla/Static/Static/Town_C/Building/SM_ShanghaiPolyGrandTheatre.SM_ShanghaiPolyGrandTheatre"
+   },
+   {
+    "name": "SM_SorlHotel",
+    "path": "/Game/Carla/Static/Static/Town_C/Building/SM_SorlHotel.SM_SorlHotel"
+   },
+   {
+    "name": "SM_YuTian_Building",
+    "path": "/Game/Carla/Static/Static/Town_C/Building/SM_YuTian_Building.SM_YuTian_Building"
+   },
+   {
+    "name": "SM_BZP_3",
+    "path": "/Game/Carla/Static/Static/Town_C/Props/SM_BZP_3.SM_BZP_3"
+   },
+   {
+    "name": "SM_Bumping_post_2",
+    "path": "/Game/Carla/Static/Static/Town_C/Props/SM_Bumping_post_2.SM_Bumping_post_2"
+   },
+   {
+    "name": "SM_Elm12",
+    "path": "/Game/Carla/Static/Static/Town_C/Props/SM_Elm12.SM_Elm12"
+   },
+   {
+    "name": "SM_IronHalfCirle_01",
+    "path": "/Game/Carla/Static/Static/Town_C/Props/SM_IronHalfCirle_01.SM_IronHalfCirle_01"
+   },
+   {
+    "name": "SM_NoStopping_1",
+    "path": "/Game/Carla/Static/Static/Town_C/Props/SM_NoStopping_1.SM_NoStopping_1"
+   },
+   {
+    "name": "SM_Pole_250cm",
+    "path": "/Game/Carla/Static/Static/Town_C/Props/SM_Pole_250cm.SM_Pole_250cm"
+   },
+   {
+    "name": "SM_RoadSigns_10",
+    "path": "/Game/Carla/Static/Static/Town_C/Props/SM_RoadSigns_10.SM_RoadSigns_10"
+   },
+   {
+    "name": "SM_RoadSigns_2",
+    "path": "/Game/Carla/Static/Static/Town_C/Props/SM_RoadSigns_2.SM_RoadSigns_2"
+   },
+   {
+    "name": "SM_RoadSigns_3",
+    "path": "/Game/Carla/Static/Static/Town_C/Props/SM_RoadSigns_3.SM_RoadSigns_3"
+   },
+   {
+    "name": "SM_RoadSigns_8",
+    "path": "/Game/Carla/Static/Static/Town_C/Props/SM_RoadSigns_8.SM_RoadSigns_8"
+   },
+   {
+    "name": "SM_RoadSigns_9",
+    "path": "/Game/Carla/Static/Static/Town_C/Props/SM_RoadSigns_9.SM_RoadSigns_9"
+   },
+   {
+    "name": "SM_Route_Signs_1",
+    "path": "/Game/Carla/Static/Static/Town_C/Props/SM_Route_Signs_1.SM_Route_Signs_1"
+   },
+   {
+    "name": "SM_ShangHaiSigns_01",
+    "path": "/Game/Carla/Static/Static/Town_C/Props/SM_ShangHaiSigns_01.SM_ShangHaiSigns_01"
+   },
+   {
+    "name": "SM_Sign_1000mm_2",
+    "path": "/Game/Carla/Static/Static/Town_C/Props/SM_Sign_1000mm_2.SM_Sign_1000mm_2"
+   },
+   {
+    "name": "SM_Sign_800mm_1",
+    "path": "/Game/Carla/Static/Static/Town_C/Props/SM_Sign_800mm_1.SM_Sign_800mm_1"
+   },
+   {
+    "name": "SM_ground_lock_open_1",
+    "path": "/Game/Carla/Static/Static/Town_C/Props/SM_ground_lock_open_1.SM_ground_lock_open_1"
+   },
+   {
+    "name": "SM_GroundShape_A_001",
+    "path": "/Game/Carla/Static/Static/Town_C/RoadLine/SM_GroundShape_A_001.SM_GroundShape_A_001"
+   },
+   {
+    "name": "SM_GroundShape_A_003",
+    "path": "/Game/Carla/Static/Static/Town_C/RoadLine/SM_GroundShape_A_003.SM_GroundShape_A_003"
+   },
+   {
+    "name": "SM_GroundShape_I1",
+    "path": "/Game/Carla/Static/Static/Town_C/RoadLine/SM_GroundShape_I1.SM_GroundShape_I1"
+   },
+   {
+    "name": "SM_GroundShape_I2",
+    "path": "/Game/Carla/Static/Static/Town_C/RoadLine/SM_GroundShape_I2.SM_GroundShape_I2"
+   },
+   {
+    "name": "SM_GroundShape_I3",
+    "path": "/Game/Carla/Static/Static/Town_C/RoadLine/SM_GroundShape_I3.SM_GroundShape_I3"
+   },
+   {
+    "name": "SM_GroundShape_L",
+    "path": "/Game/Carla/Static/Static/Town_C/RoadLine/SM_GroundShape_L.SM_GroundShape_L"
+   }
+  ],
+  "utility_box": [
+   {
+    "name": "SM_Atm",
+    "path": "/Game/Carla/Static/Static/SM_Atm.SM_Atm"
+   },
+   {
+    "name": "SM_Convex_Mirror",
+    "path": "/Game/Carla/Static/Static/SM_Convex_Mirror.SM_Convex_Mirror"
+   },
+   {
+    "name": "SM_ElectricBox01",
+    "path": "/Game/Carla/Static/Static/SM_ElectricBox01.SM_ElectricBox01"
+   },
+   {
+    "name": "SM_ElectricBox02",
+    "path": "/Game/Carla/Static/Static/SM_ElectricBox02.SM_ElectricBox02"
+   },
+   {
+    "name": "SM_ElectricBox03",
+    "path": "/Game/Carla/Static/Static/SM_ElectricBox03.SM_ElectricBox03"
+   },
+   {
+    "name": "SM_Intercom",
+    "path": "/Game/Carla/Static/Static/SM_Intercom.SM_Intercom"
+   },
+   {
+    "name": "SM_Parkingmeter",
+    "path": "/Game/Carla/Static/Static/SM_Parkingmeter.SM_Parkingmeter"
+   },
+   {
+    "name": "SM_SecCamera",
+    "path": "/Game/Carla/Static/Static/SM_SecCamera.SM_SecCamera"
+   },
+   {
+    "name": "SM_ElectricBox05",
+    "path": "/Game/Carla/Static/Static/Town_C/Props/SM_ElectricBox05.SM_ElectricBox05"
+   }
+  ],
+  "wall": [
+   {
+    "name": "SM_Wall01",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_Wall01.SM_Wall01"
+   },
+   {
+    "name": "SM_Wall02",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_Wall02.SM_Wall02"
+   },
+   {
+    "name": "SM_Wall3",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_Wall3.SM_Wall3"
+   },
+   {
+    "name": "SM_WallBridge01",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_WallBridge01.SM_WallBridge01"
+   },
+   {
+    "name": "SM_WallBridge02",
+    "path": "/Game/Carla/Static/Fence/00_LegacyAssets/SM_WallBridge02.SM_WallBridge02"
+   },
+   {
+    "name": "SM_CityWall",
+    "path": "/Game/Carla/Static/Fence/Unique/SM_CityWall.SM_CityWall"
+   },
+   {
+    "name": "SM_wallThing",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_wallThing.SM_wallThing"
+   }
+  ],
+  "yard": [
+   {
+    "name": "SM_Barbecue",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Garden/SM_Barbecue.SM_Barbecue"
+   },
+   {
+    "name": "SM_DogHouse",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Garden/SM_DogHouse.SM_DogHouse"
+   },
+   {
+    "name": "SM_Gnome",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Garden/SM_Gnome.SM_Gnome"
+   },
+   {
+    "name": "SM_Pergola",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Garden/SM_Pergola.SM_Pergola"
+   },
+   {
+    "name": "SM_PlasticChair",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Garden/SM_PlasticChair.SM_PlasticChair"
+   },
+   {
+    "name": "SM_PlasticTable",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Garden/SM_PlasticTable.SM_PlasticTable"
+   },
+   {
+    "name": "SM_SwingCouch",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Garden/SM_SwingCouch.SM_SwingCouch"
+   },
+   {
+    "name": "SM_Trampoline",
+    "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Garden/SM_Trampoline.SM_Trampoline"
+   },
+   {
+    "name": "SM_Swing",
+    "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_Swing.SM_Swing"
+   }
+  ]
+ },
+ "left_out": [
+  {
+   "name": "SM_BarAdvertise",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/BarRestaurant/SM_BarAdvertise.SM_BarAdvertise",
+   "why": "name: Advert"
+  },
+  {
+   "name": "SM_SheelBarrow",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Construction/SM_SheelBarrow.SM_SheelBarrow",
+   "why": "skip.json"
+  },
+  {
+   "name": "SM_RecycleGlass",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/SM_RecycleGlass.SM_RecycleGlass",
+   "why": "name: Glass"
+  },
+  {
+   "name": "SM_Can01",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Can01.SM_Can01",
+   "why": "name: SM_Can0"
+  },
+  {
+   "name": "SM_Can02",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Can02.SM_Can02",
+   "why": "name: SM_Can0"
+  },
+  {
+   "name": "SM_Can03",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Can03.SM_Can03",
+   "why": "name: SM_Can0"
+  },
+  {
+   "name": "SM_Can04",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Can04.SM_Can04",
+   "why": "name: SM_Can0"
+  },
+  {
+   "name": "SM_Can05",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Can05.SM_Can05",
+   "why": "name: SM_Can0"
+  },
+  {
+   "name": "SM_Cigarette01",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Cigarette01.SM_Cigarette01",
+   "why": "name: Cigarette"
+  },
+  {
+   "name": "SM_Cigarette02",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_Cigarette02.SM_Cigarette02",
+   "why": "name: Cigarette"
+  },
+  {
+   "name": "SM_CigaretteBox",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Trash/Wastes/SM_CigaretteBox.SM_CigaretteBox",
+   "why": "name: Cigarette"
+  },
+  {
+   "name": "SM_FoodCart_Body",
+   "path": "/Game/Carla/Static/Dynamic/Street/Materials/SM_FoodCart_Body.SM_FoodCart_Body",
+   "why": "skip.json"
+  },
+  {
+   "name": "SM_FoodCart_Lights01",
+   "path": "/Game/Carla/Static/Dynamic/Street/Materials/SM_FoodCart_Lights01.SM_FoodCart_Lights01",
+   "why": "skip.json"
+  },
+  {
+   "name": "SM_FoodCart_Lights02",
+   "path": "/Game/Carla/Static/Dynamic/Street/Materials/SM_FoodCart_Lights02.SM_FoodCart_Lights02",
+   "why": "skip.json"
+  },
+  {
+   "name": "SM_FoodCart_Umbrella01",
+   "path": "/Game/Carla/Static/Dynamic/Street/Materials/SM_FoodCart_Umbrella01.SM_FoodCart_Umbrella01",
+   "why": "skip.json"
+  },
+  {
+   "name": "SM_FoodCart_Umbrella02",
+   "path": "/Game/Carla/Static/Dynamic/Street/Materials/SM_FoodCart_Umbrella02.SM_FoodCart_Umbrella02",
+   "why": "skip.json"
+  },
+  {
+   "name": "SM_Guardrail_UAB",
+   "path": "/Game/Carla/Static/GuardRail/SM_Guardrail_UAB.SM_Guardrail_UAB",
+   "why": "name: UAB"
+  },
+  {
+   "name": "SM_Town12_Tile_1_0_LaneMarking00",
+   "path": "/Game/Carla/Static/GuardRail/Unique/Town12/SM_Town12_Tile_1_0_LaneMarking00.SM_Town12_Tile_1_0_LaneMarking00",
+   "why": "name: Town12_Tile"
+  },
+  {
+   "name": "SM_Town12_Tile_1_0_LaneMarking01",
+   "path": "/Game/Carla/Static/GuardRail/Unique/Town12/SM_Town12_Tile_1_0_LaneMarking01.SM_Town12_Tile_1_0_LaneMarking01",
+   "why": "name: Town12_Tile"
+  },
+  {
+   "name": "SM_Town12_Tile_1_0_LaneMarking02",
+   "path": "/Game/Carla/Static/GuardRail/Unique/Town12/SM_Town12_Tile_1_0_LaneMarking02.SM_Town12_Tile_1_0_LaneMarking02",
+   "why": "name: Town12_Tile"
+  },
+  {
+   "name": "SM_Town12_Tile_1_0_LaneMarking03",
+   "path": "/Game/Carla/Static/GuardRail/Unique/Town12/SM_Town12_Tile_1_0_LaneMarking03.SM_Town12_Tile_1_0_LaneMarking03",
+   "why": "name: Town12_Tile"
+  },
+  {
+   "name": "SM_Town12_Tile_1_0_LaneMarking04",
+   "path": "/Game/Carla/Static/GuardRail/Unique/Town12/SM_Town12_Tile_1_0_LaneMarking04.SM_Town12_Tile_1_0_LaneMarking04",
+   "why": "name: Town12_Tile"
+  },
+  {
+   "name": "SM_Town12_Tile_1_0_LaneMarking05",
+   "path": "/Game/Carla/Static/GuardRail/Unique/Town12/SM_Town12_Tile_1_0_LaneMarking05.SM_Town12_Tile_1_0_LaneMarking05",
+   "why": "name: Town12_Tile"
+  },
+  {
+   "name": "SM_Town12_Tile_1_0_LaneMarking06",
+   "path": "/Game/Carla/Static/GuardRail/Unique/Town12/SM_Town12_Tile_1_0_LaneMarking06.SM_Town12_Tile_1_0_LaneMarking06",
+   "why": "name: Town12_Tile"
+  },
+  {
+   "name": "SM_Town12_Tile_1_0_LaneMarking07",
+   "path": "/Game/Carla/Static/GuardRail/Unique/Town12/SM_Town12_Tile_1_0_LaneMarking07.SM_Town12_Tile_1_0_LaneMarking07",
+   "why": "name: Town12_Tile"
+  },
+  {
+   "name": "SM_Town12_Tile_1_0_LaneMarking08",
+   "path": "/Game/Carla/Static/GuardRail/Unique/Town12/SM_Town12_Tile_1_0_LaneMarking08.SM_Town12_Tile_1_0_LaneMarking08",
+   "why": "name: Town12_Tile"
+  },
+  {
+   "name": "SM_Town12_Tile_1_0_LaneMarking09",
+   "path": "/Game/Carla/Static/GuardRail/Unique/Town12/SM_Town12_Tile_1_0_LaneMarking09.SM_Town12_Tile_1_0_LaneMarking09",
+   "why": "name: Town12_Tile"
+  },
+  {
+   "name": "SM_Banner01",
+   "path": "/Game/Carla/Static/Other/Banner/SM_Banner01.SM_Banner01",
+   "why": "skip.json"
+  },
+  {
+   "name": "SM_Banner02",
+   "path": "/Game/Carla/Static/Other/Banner/SM_Banner02.SM_Banner02",
+   "why": "skip.json"
+  },
+  {
+   "name": "SM_Banner03",
+   "path": "/Game/Carla/Static/Other/Banner/SM_Banner03.SM_Banner03",
+   "why": "skip.json"
+  },
+  {
+   "name": "SM_Banner04",
+   "path": "/Game/Carla/Static/Other/Banner/SM_Banner04.SM_Banner04",
+   "why": "skip.json"
+  },
+  {
+   "name": "SM_Banner05",
+   "path": "/Game/Carla/Static/Other/Banner/SM_Banner05.SM_Banner05",
+   "why": "skip.json"
+  },
+  {
+   "name": "SM_Banner06",
+   "path": "/Game/Carla/Static/Other/Banner/SM_Banner06.SM_Banner06",
+   "why": "skip.json"
+  },
+  {
+   "name": "SM_Banner07",
+   "path": "/Game/Carla/Static/Other/Banner/SM_Banner07.SM_Banner07",
+   "why": "skip.json"
+  },
+  {
+   "name": "SM_Banner08",
+   "path": "/Game/Carla/Static/Other/Banner/SM_Banner08.SM_Banner08",
+   "why": "skip.json"
+  },
+  {
+   "name": "SM_BannerIndUAB_01",
+   "path": "/Game/Carla/Static/Other/Banner/SM_BannerIndUAB_01.SM_BannerIndUAB_01",
+   "why": "skip.json"
+  },
+  {
+   "name": "SM_BannerIndUAB_02",
+   "path": "/Game/Carla/Static/Other/Banner/SM_BannerIndUAB_02.SM_BannerIndUAB_02",
+   "why": "skip.json"
+  },
+  {
+   "name": "SM_BannerIndUAB_03",
+   "path": "/Game/Carla/Static/Other/Banner/SM_BannerIndUAB_03.SM_BannerIndUAB_03",
+   "why": "skip.json"
+  },
+  {
+   "name": "SM_banner",
+   "path": "/Game/Carla/Static/Other/Banner/SM_banner.SM_banner",
+   "why": "skip.json"
+  },
+  {
+   "name": "SM_bannerUAB_01",
+   "path": "/Game/Carla/Static/Other/Banner/SM_bannerUAB_01.SM_bannerUAB_01",
+   "why": "skip.json"
+  },
+  {
+   "name": "SM_bannerUAB_02",
+   "path": "/Game/Carla/Static/Other/Banner/SM_bannerUAB_02.SM_bannerUAB_02",
+   "why": "skip.json"
+  },
+  {
+   "name": "SM_bannerUAB_03",
+   "path": "/Game/Carla/Static/Other/Banner/SM_bannerUAB_03.SM_bannerUAB_03",
+   "why": "skip.json"
+  },
+  {
+   "name": "SM_Billboard1",
+   "path": "/Game/Carla/Static/Static/00_LegacyAssets/Materials/Billboard/SM_Billboard1.SM_Billboard1",
+   "why": "name: Billboard"
+  },
+  {
+   "name": "SM_Billboard2",
+   "path": "/Game/Carla/Static/Static/00_LegacyAssets/Materials/Billboard/SM_Billboard2.SM_Billboard2",
+   "why": "name: Billboard"
+  },
+  {
+   "name": "SM_Billboard3",
+   "path": "/Game/Carla/Static/Static/00_LegacyAssets/Materials/Billboard/SM_Billboard3.SM_Billboard3",
+   "why": "name: Billboard"
+  },
+  {
+   "name": "SM_StreetAD04_d",
+   "path": "/Game/Carla/Static/Static/00_LegacyAssets/Materials/StreetAD04/SM_StreetAD04_d.SM_StreetAD04_d",
+   "why": "name: StreetAD"
+  },
+  {
+   "name": "SM_StreetAD04_n",
+   "path": "/Game/Carla/Static/Static/00_LegacyAssets/Materials/StreetAD04/SM_StreetAD04_n.SM_StreetAD04_n",
+   "why": "name: StreetAD"
+  },
+  {
+   "name": "SM_StreetAD04_orm",
+   "path": "/Game/Carla/Static/Static/00_LegacyAssets/Materials/StreetAD04/SM_StreetAD04_orm.SM_StreetAD04_orm",
+   "why": "name: StreetAD"
+  },
+  {
+   "name": "SM_CarlaCola",
+   "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_CarlaCola.SM_CarlaCola",
+   "why": "name: CarlaCola"
+  },
+  {
+   "name": "SM_LightBox1",
+   "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_LightBox1.SM_LightBox1",
+   "why": "name: LightBox"
+  },
+  {
+   "name": "SM_StreetAD01",
+   "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_StreetAD01.SM_StreetAD01",
+   "why": "name: StreetAD"
+  },
+  {
+   "name": "SM_StreetAD02",
+   "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_StreetAD02.SM_StreetAD02",
+   "why": "name: StreetAD"
+  },
+  {
+   "name": "SM_StreetAD03",
+   "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_StreetAD03.SM_StreetAD03",
+   "why": "name: StreetAD"
+  },
+  {
+   "name": "SM_StreetAD04",
+   "path": "/Game/Carla/Static/Static/00_LegacyAssets/SM_StreetAD04.SM_StreetAD04",
+   "why": "name: StreetAD"
+  },
+  {
+   "name": "SM_Billboard",
+   "path": "/Game/Carla/Static/Static/Materials/Billboard/SM_Billboard.SM_Billboard",
+   "why": "name: Billboard"
+  },
+  {
+   "name": "SM_Billboard_Glass",
+   "path": "/Game/Carla/Static/Static/Materials/Billboard/SM_Billboard_Glass.SM_Billboard_Glass",
+   "why": "name: Billboard"
+  },
+  {
+   "name": "SM_BusStop_Glasses",
+   "path": "/Game/Carla/Static/Static/Materials/BusStop/SM_BusStop_Glasses.SM_BusStop_Glasses",
+   "why": "name: Glass"
+  },
+  {
+   "name": "SM_BusStop02_Glass",
+   "path": "/Game/Carla/Static/Static/Materials/BusStop02/SM_BusStop02_Glass.SM_BusStop02_Glass",
+   "why": "name: Glass"
+  },
+  {
+   "name": "SM_calibration",
+   "path": "/Game/Carla/Static/Static/Materials/Calibrator/SM_calibration.SM_calibration",
+   "why": "name: calibration"
+  },
+  {
+   "name": "SM_AdvertisingPost",
+   "path": "/Game/Carla/Static/Static/SM_AdvertisingPost.SM_AdvertisingPost",
+   "why": "name: Advert"
+  },
+  {
+   "name": "SM_CubeFiller",
+   "path": "/Game/Carla/Static/Static/SM_CubeFiller.SM_CubeFiller",
+   "why": "name: CubeFiller"
+  },
+  {
+   "name": "SM_HighAdd",
+   "path": "/Game/Carla/Static/Static/SM_HighAdd.SM_HighAdd",
+   "why": "name: HighAdd"
+  },
+  {
+   "name": "SM_lightRig",
+   "path": "/Game/Carla/Static/Static/SM_lightRig.SM_lightRig",
+   "why": "name: lightRig"
+  },
+  {
+   "name": "SM_HighwayLight01_GlassExt",
+   "path": "/Game/Carla/Static/Static/Streetlights/SM_HighwayLight01_GlassExt.SM_HighwayLight01_GlassExt",
+   "why": "name: Glass"
+  },
+  {
+   "name": "SM_HighwayLight01_GlassInt",
+   "path": "/Game/Carla/Static/Static/Streetlights/SM_HighwayLight01_GlassInt.SM_HighwayLight01_GlassInt",
+   "why": "name: Glass"
+  },
+  {
+   "name": "SM_HighwayLight02_GlassExt",
+   "path": "/Game/Carla/Static/Static/Streetlights/SM_HighwayLight02_GlassExt.SM_HighwayLight02_GlassExt",
+   "why": "name: Glass"
+  },
+  {
+   "name": "SM_HighwayLight02_GlassInt",
+   "path": "/Game/Carla/Static/Static/Streetlights/SM_HighwayLight02_GlassInt.SM_HighwayLight02_GlassInt",
+   "why": "name: Glass"
+  },
+  {
+   "name": "SM_StreetLight01_GlassExt",
+   "path": "/Game/Carla/Static/Static/Streetlights/SM_StreetLight01_GlassExt.SM_StreetLight01_GlassExt",
+   "why": "name: Glass"
+  },
+  {
+   "name": "SM_StreetLight01_GlassInt",
+   "path": "/Game/Carla/Static/Static/Streetlights/SM_StreetLight01_GlassInt.SM_StreetLight01_GlassInt",
+   "why": "name: Glass"
+  },
+  {
+   "name": "SM_StreetLight02_GlassExt",
+   "path": "/Game/Carla/Static/Static/Streetlights/SM_StreetLight02_GlassExt.SM_StreetLight02_GlassExt",
+   "why": "name: Glass"
+  },
+  {
+   "name": "SM_StreetLight02_GlassInt",
+   "path": "/Game/Carla/Static/Static/Streetlights/SM_StreetLight02_GlassInt.SM_StreetLight02_GlassInt",
+   "why": "name: Glass"
+  },
+  {
+   "name": "SM_StreetLight03_Glass",
+   "path": "/Game/Carla/Static/Static/Streetlights/SM_StreetLight03_Glass.SM_StreetLight03_Glass",
+   "why": "name: Glass"
+  },
+  {
+   "name": "SM_StreetLight04_Glass",
+   "path": "/Game/Carla/Static/Static/Streetlights/SM_StreetLight04_Glass.SM_StreetLight04_Glass",
+   "why": "name: Glass"
+  },
+  {
+   "name": "SM_StreetLight06_A_GlassExt",
+   "path": "/Game/Carla/Static/Static/Streetlights/SM_StreetLight06_A_GlassExt.SM_StreetLight06_A_GlassExt",
+   "why": "name: Glass"
+  },
+  {
+   "name": "SM_StreetLight06_A_GlassInt",
+   "path": "/Game/Carla/Static/Static/Streetlights/SM_StreetLight06_A_GlassInt.SM_StreetLight06_A_GlassInt",
+   "why": "name: Glass"
+  },
+  {
+   "name": "SM_StreetLight06_B_GlassExt",
+   "path": "/Game/Carla/Static/Static/Streetlights/SM_StreetLight06_B_GlassExt.SM_StreetLight06_B_GlassExt",
+   "why": "name: Glass"
+  },
+  {
+   "name": "SM_StreetLight06_B_GlassInt",
+   "path": "/Game/Carla/Static/Static/Streetlights/SM_StreetLight06_B_GlassInt.SM_StreetLight06_B_GlassInt",
+   "why": "name: Glass"
+  },
+  {
+   "name": "SM_StreetLight06_E_GlassExt",
+   "path": "/Game/Carla/Static/Static/Streetlights/SM_StreetLight06_E_GlassExt.SM_StreetLight06_E_GlassExt",
+   "why": "name: Glass"
+  },
+  {
+   "name": "SM_StreetLight06_E_GlassInt",
+   "path": "/Game/Carla/Static/Static/Streetlights/SM_StreetLight06_E_GlassInt.SM_StreetLight06_E_GlassInt",
+   "why": "name: Glass"
+  },
+  {
+   "name": "SM_UAB_Panel",
+   "path": "/Game/Carla/Static/Static/Town15/Materials/UABLetters/SM_UAB_Panel.SM_UAB_Panel",
+   "why": "name: UAB"
+  },
+  {
+   "name": "SM_UABLetters",
+   "path": "/Game/Carla/Static/Static/Town15/SM_UABLetters.SM_UABLetters",
+   "why": "name: UAB"
+  },
+  {
+   "name": "SM_UABPanel",
+   "path": "/Game/Carla/Static/Static/Town15/SM_UABPanel.SM_UABPanel",
+   "why": "name: UAB"
+  },
+  {
+   "name": "SM_UabSign01",
+   "path": "/Game/Carla/Static/Static/Town15/SM_UabSign01.SM_UabSign01",
+   "why": "name: Uab"
+  },
+  {
+   "name": "SM_UabSign02",
+   "path": "/Game/Carla/Static/Static/Town15/SM_UabSign02.SM_UabSign02",
+   "why": "name: Uab"
+  },
+  {
+   "name": "SM_UabSign03",
+   "path": "/Game/Carla/Static/Static/Town15/SM_UabSign03.SM_UabSign03",
+   "why": "name: Uab"
+  },
+  {
+   "name": "SM_UabSign04",
+   "path": "/Game/Carla/Static/Static/Town15/SM_UabSign04.SM_UabSign04",
+   "why": "name: Uab"
+  },
+  {
+   "name": "SM_WallFiller",
+   "path": "/Game/Carla/Static/Static/Town15/SM_WallFiller.SM_WallFiller",
+   "why": "name: WallFiller"
+  },
+  {
+   "name": "SM_WallFiller_Rotated",
+   "path": "/Game/Carla/Static/Static/Town15/SM_WallFiller_Rotated.SM_WallFiller_Rotated",
+   "why": "name: WallFiller"
+  },
+  {
+   "name": "SM_LogoAnnova_01",
+   "path": "/Game/Carla/Static/Static/Town_C/Props/SM_LogoAnnova_01.SM_LogoAnnova_01",
+   "why": "name: Logo"
+  },
+  {
+   "name": "SM_TextMesh_01",
+   "path": "/Game/Carla/Static/Static/Town_C/Props/SM_TextMesh_01.SM_TextMesh_01",
+   "why": "name: TextMesh"
+  },
+  {
+   "name": "SM_TextMesh_02",
+   "path": "/Game/Carla/Static/Static/Town_C/Props/SM_TextMesh_02.SM_TextMesh_02",
+   "why": "name: TextMesh"
+  }
+ ]
+}

@@ -6,20 +6,18 @@
 </p>
 
 <p align="center">
-  <b>Drive any real road in the US.</b> Free, open source, Unreal Engine 5, Windows.<br>
+  <b>Drive real roads in the US, and race at 36 real race tracks.</b><br>
+  A free, open-source driving simulator for Windows, made in Unreal Engine 5.<br>
   Roads, terrain, buildings and trees are built live from OpenStreetMap, USGS elevation and aerial photos.<br>
-  Cars are calibrated against real road tests. Keyboard, Xbox controller or USB wheel.
+  Car physics are checked against published road tests. Keyboard, Xbox controller or USB wheel.
 </p>
-
-<div style="background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 12px 16px; margin-bottom: 16px; border-radius: 4px;">
-  <strong>Note from the developer:</strong> (PLEASE STAR IN GITHUB <3) 3.0 is out, with real race tracks and better physics. This is an open-source project started by a solo developer (And Claude, Mostly). Everyone is encouraged to jump in, contribute, and send PRs to help build this together! Backstory: A couple of weeks ago this whole game was just a random idea - I started messaging Claude about modern game development, open-source architecture, licensing for integrating other projects and data, and it started blowing my mind. This is a fun project, would love to see others contribute! I know it has a lot of bugs but I don't want to throw a ton of money at this so I have a 20$ a month Claude sub developing as efficiently as possible. So, more to come! 
-</div>
 
 <p align="center">
   <a href="https://github.com/simcruisegame/osds/releases/latest"><b>Download for Windows</b></a>
   · <a href="https://simcruisegame.github.io/osds/">Website</a>
   · <a href="docs/controls.md">Controls</a>
   · <a href="CHANGELOG.md">What's new</a>
+  · <a href="docs/roadmap.md">Roadmap</a>
   · <a href="docs/technical-deep-dive.md">How it works</a>
 </p>
 
@@ -34,13 +32,14 @@
   <img src="docs/images/release-3.0.0/01-porsche-ocean-drive-chase.jpg" alt="The Porsche 911 Carrera S on Ocean Drive, Miami Beach, past the Art Deco hotels, built from real map data" width="900">
 </p>
 
-## TL;DR
+## Summary
 
-- **Download** the setup from [Releases](https://github.com/simcruisegame/osds/releases/latest), install, play. Windows 10/11, DirectX 12 GPU with 6 GB, 16 GB RAM, internet ([details](docs/install.md)).
-- **Drive anywhere:** press `/` and type a US place. Tab (Menu on the pad) opens the pause menu: GPS route, famous roads, car, view, settings.
-- **No account, no keys, no telemetry.** Only free public data, cached on your disk.
-- **Four cars:** Mazda Miata (2001), Corvette C8, MINI Cooper S and Porsche 911 Carrera S, each tuned to real road tests ([the cars](docs/cars.md)).
-- **Early days.** It is a driving simulator first. See [known issues](#known-issues).
+- **Download** the setup from [Releases](https://github.com/simcruisegame/osds/releases/latest), install it and play. You need Windows 10 or 11, a DirectX 12 graphics card with 6 GB, 16 GB of memory and an internet connection ([details](docs/install.md)).
+- **Drive anywhere in the US:** press `/` and type a US place. Tab (Menu on the controller) opens the pause menu: GPS route, famous roads, race tracks, car, view and settings.
+- **36 real race tracks:** Daytona, Talladega, Watkins Glen, Road America, Laguna Seca and more, with the published banking ([the tracks](docs/tracks.md)). Drive a hot lap against the ghost of your best lap, or start a race with up to 11 cars.
+- **Cars:** the 2001 Miata (turbo build), Corvette C8, MINI Cooper S, Porsche 911 Carrera S and more. Each car is checked against a published road test ([the cars](docs/cars.md)).
+- **No account, no keys, no telemetry.** The game uses only free public data and keeps it in a cache on your disk. It sends nothing about you or your PC.
+- **Status:** OSDS is in active development and has known faults. See [Known issues](#known-issues).
 
 ## Famous roads
 
@@ -55,7 +54,14 @@ Pause menu > **Famous roads**, and the GPS takes you along:
 
 ## Race tracks
 
-Pause menu > **Race tracks**: 22 ovals (every oval on the top US stock-car schedule, plus Chicagoland, Gateway and more) and 14 road courses (Watkins Glen, Road America, Laguna Seca, Sebring, Road Atlanta, VIR, COTA, Mid-Ohio, Barber, Lime Rock, Sonoma, the Charlotte Roval, the Indianapolis road course, the Long Beach streets). You start on the start/finish straight, facing the way the races run, on the track as OpenStreetMap maps it, banked as published (Daytona 31°, Talladega 33°, Bristol 26°), with walls and catch fences on the ovals and kerbs on the road courses. The list, figures and sources are in [docs/tracks.md](docs/tracks.md). OSDS is not affiliated with or endorsed by any track or racing series.
+Pause menu > **Race tracks**: 22 ovals (every oval on the top US stock-car schedule, plus Chicagoland, Gateway and more) and 14 road courses (Watkins Glen, Road America, Laguna Seca, Sebring, Road Atlanta, VIR, COTA, Mid-Ohio, Barber, Lime Rock, Sonoma, the Charlotte Roval, the Indianapolis road course, the Long Beach streets). You start on the start/finish straight, facing the way the races run, on the track as OpenStreetMap maps it, banked as published (Daytona 31°, Talladega 33°, Bristol 26°), with walls and catch fences on the ovals and kerbs on the road courses.
+
+Stop in the painted start box behind the start/finish line to open the track menu:
+
+- **Hot lap:** a lap timer with three sectors, the gap to your best lap, and a ghost car that drives your best lap. The game keeps the best lap for each car at each track.
+- **Race:** choose the number of cars (1 to 11), the driver level (Rookie to Ace) and the laps (1, 3, 5, 10 or 20). The other cars are the same model as yours, on the same physics.
+
+Tyres and brakes have a temperature. Cold tyres grip less, and hot tyres and brakes fade. The list of tracks, the figures and the sources are in [docs/tracks.md](docs/tracks.md). OSDS is not affiliated with or endorsed by any track or racing series.
 
 ## Controls
 
@@ -69,34 +75,50 @@ Pause menu > **Race tracks**: 22 ovals (every oval on the top US stock-car sched
 | Back on the road | R | View |
 | Pause menu | Tab | Menu |
 
-Everything else, including stability control (ESC): [docs/controls.md](docs/controls.md).
+All other controls, including stability control (ESC): [docs/controls.md](docs/controls.md).
 
 ## Screenshots
 
 | | |
 |---|---|
 | ![The Corvette C8 on the banking at Daytona International Speedway, below the catch fence](docs/images/release-3.0.0/02-c8-daytona-chase.jpg) | ![From the Corvette C8's seat at Daytona](docs/images/release-3.0.0/03-c8-daytona-cockpit.jpg) |
-| *Corvette C8, Daytona (new in 3.0)* | *Corvette cockpit, Daytona* |
-| ![From the 2001 Miata's seat on the front straight at Road America](docs/images/release-3.0.0/04-miata-road-america-cockpit.jpg) | ![The Mini Cooper S at a junction in a small Maine town, with traffic](docs/images/release-3.0.0/05-mini-maine-traffic-chase.jpg) |
-| *Miata cockpit, Road America (new in 3.0)* | *Mini Cooper S, Maine* |
+| *Corvette C8, Daytona* | *Corvette cockpit, Daytona* |
+| ![From the 2001 Miata's seat on the front straight at Road America](docs/images/release-3.0.0/04-miata-road-america-cockpit.jpg) | ![The Mini Cooper S at a junction in a small Maine town](docs/images/release-3.0.0/05-mini-maine-traffic-chase.jpg) |
+| *Miata cockpit, Road America* | *Mini Cooper S, Maine* |
 | ![The Corvette C8 on US 129, the Tail of the Dragon](docs/images/release-3.0.0/06-c8-tail-of-the-dragon-chase.jpg) | ![The Porsche 911 Carrera S on Ocean Drive, Miami Beach](docs/images/release-3.0.0/01-porsche-ocean-drive-chase.jpg) |
-| *Corvette C8, Tail of the Dragon* | *Porsche 911, Ocean Drive (new in 3.0)* |
+| *Corvette C8, Tail of the Dragon* | *Porsche 911, Ocean Drive* |
 
 More in [docs/images/](docs/images/).
+
+## What comes next
+
+Version 4.0 is the next large release. It has no date yet, and the plan can change. The full plan is in the [roadmap](docs/roadmap.md).
+
+**In work:**
+
+- **Carstellation, the car builder.** It makes a game car from photos and documents of the real car. An engineering check makes sure that the numbers agree with the real car.
+- **Real cockpits.** The inside of each car will look like the inside of the real car.
+
+**Planned:**
+
+- More cars.
+- A garage where you change the rims, the tyres and the colour.
+- Install updates from inside the game.
+- The map is saved while you play, so a place loads faster the next time.
 
 ## Known issues
 
 - Some shade (the inside of tree crowns, a car's cabin in some light) is still too dark.
-- About 14 of the 36 race tracks have no road into them; start them from **Race tracks** in the pause menu.
-- Phoenix and Dover have one small bump each where two map tiles meet.
+- A race starts from the back of the grid. There is no practice or qualifying session yet.
+- About 14 of the 36 race tracks have no road into them. Start them from **Race tracks** in the pause menu.
+- Some tracks have a small bump where two map tiles meet (Phoenix, Dover, and 8 cm on the main straight at Road America).
 - Very long bridges (the 8 km Mackinac Bridge) can still throw the car at a map-tile border.
-- The Ultra preset needs a strong graphics card; on a laptop, use High or Medium.
-- A new engine sound and the garage (paint, wheels) come in 3.1.
-- Full list per release: [CHANGELOG.md](CHANGELOG.md).
+- The Ultra preset needs a strong graphics card. On a laptop, use High or Medium.
+- The full list for each release is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Build from source
 
-Needs Unreal Engine 5.8, Visual Studio 2022 Build Tools (C++ game workload) and [Bun](https://bun.com/). In PowerShell, editor closed:
+You need Unreal Engine 5.8, Visual Studio 2022 Build Tools (C++ game workload) and [Bun](https://bun.com/). In PowerShell, with the editor closed:
 
 ```powershell
 & 'C:\Program Files\Epic Games\UE_5.8\Engine\Build\BatchFiles\Build.bat' OSDSEditor Win64 Development -Project="$PWD\OSDS.uproject" -WaitMutex
@@ -115,9 +137,16 @@ Tests: `powershell -ExecutionPolicy Bypass -File scripts\check.ps1` (add `-Filte
 
 ## Docs
 
-For players: [Installing and PC needs](docs/install.md) · [Controls and menus](docs/controls.md) · [The cars](docs/cars.md) · [What's next (roadmap)](docs/roadmap.md)
+For players: [Installing and PC needs](docs/install.md) · [Controls and menus](docs/controls.md) · [The cars](docs/cars.md) · [The race tracks](docs/tracks.md) · [Roadmap](docs/roadmap.md)
 
 For developers: [How the game works](docs/technical-deep-dive.md) · [How the code is organised](docs/unreal-architecture.md) · [Building from source](docs/unreal-building.md) · [Where the data comes from](docs/data-sources.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
+
+## Contributing and contact
+
+OSDS is open source, and contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request.
+
+- **Bug:** [open an issue](https://github.com/simcruisegame/osds/issues/new?template=bug_report.yml). Tell us the car, the place, and what happened just before the fault.
+- **Question or idea:** write to [hello@maeaisolutions.com](mailto:hello@maeaisolutions.com).
 
 ## License and credits
 
@@ -128,5 +157,7 @@ Code: [MIT](LICENSE). Data, imagery, models and fonts keep their own licences: [
 - AI models: Stable Diffusion XL (textures), Real-ESRGAN, SatlasPretrain, Detectron2, run with ONNX Runtime ([details](CREDITS.md)).
 - Cars: Sketchfab models under CC BY 4.0, among them the Mazda MX-5 (NB) by [niev](https://sketchfab.com/niev), the 1965 Mustang by Kristian LaGrange, the Corvette C8 by Hari Prasath R, the Porsche 911 992 Carrera S by [Nieve5677](https://sketchfab.com/niev) and the 1985 Camaro IROC-Z by Tony; the Mini Cooper S is the [CARLA](https://carla.org/) Team's model. Signal poles, roadside plants and wall textures: CARLA simulator content (CC BY 4.0). Textures: Poly Haven, Innerscene, OpenGameArt (CC0). Font: Overpass (SIL OFL 1.1).
 - Built with [Unreal Engine](https://www.unrealengine.com/) and [Bun](https://bun.com/).
+
+Car names are trademarks of their owners. OSDS uses them only to name the real cars that the models show.
 
 OSDS was called SimCruise until 2.0.3, and the code kept that name inside until 2.1.1; from 2.1.2 everything is OSDS, and the game moves old settings and the map cache from `%LOCALAPPDATA%\SimCruise` to `%LOCALAPPDATA%\OSDS` on its first start.

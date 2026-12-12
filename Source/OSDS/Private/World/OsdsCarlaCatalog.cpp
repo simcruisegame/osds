@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "World/OsdsCarlaCatalog.h"
+#include "World/OsdsStreetProps.h"
 
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
@@ -16,51 +17,71 @@ namespace
 {
 	TArray<FOsdsCarlaEntry> LoadCatalogue()
 	{
-		TArray<FOsdsCarlaEntry> Out;
-		const FString Root = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());
-#if WITH_EDITOR
-		// No art, no catalogue: the world is built as before. (A packaged game has no Content
-		// folder on disk, its art is in the paks: it checks the first model below instead.)
-		if (!IFileManager::Get().DirectoryExists(*FPaths::Combine(FPaths::ProjectContentDir(), TEXT("Carla"))))
-		{
-			return Out;
-		}
-#endif
 		FString Text;
-		if (!FFileHelper::LoadFileToString(Text, *FPaths::Combine(Root, TEXT("data"), TEXT("carla"), TEXT("props.json")))) return Out;
-		TSharedPtr<FJsonObject> Json;
-		if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Json) || !Json.IsValid()) return Out;
-		const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
-		if (!Json->TryGetArrayField(TEXT("entries"), Rows)) return Out;
-		for (const TSharedPtr<FJsonValue>& V : *Rows)
-		{
-			const TSharedPtr<FJsonObject>* O = nullptr;
-			if (!V.IsValid() || !V->TryGetObject(O)) continue;
-			FOsdsCarlaEntry E;
-			(*O)->TryGetStringField(TEXT("key"), E.Key);
-			(*O)->TryGetStringField(TEXT("path"), E.Path);
-			(*O)->TryGetStringField(TEXT("kind"), E.Kind);
-			(*O)->TryGetStringArrayField(TEXT("bands"), E.Bands);
-			(*O)->TryGetNumberField(TEXT("cull_m"), E.CullM);
-			(*O)->TryGetBoolField(TEXT("shadow"), E.bShadow);
-			(*O)->TryGetBoolField(TEXT("collide"), E.bCollide);
-			(*O)->TryGetNumberField(TEXT("min_scale"), E.MinScale);
-			(*O)->TryGetNumberField(TEXT("max_scale"), E.MaxScale);
-			if (!E.Path.IsEmpty() && !E.Kind.IsEmpty()) Out.Add(MoveTemp(E));
-		}
-		// The art must really be there (a package cooked without it, or a checkout that never
-		// fetched it): otherwise the tiles would place instances of meshes that do not load.
-		if (!Out.IsEmpty() && !FPackageName::DoesPackageExist(FString(FPackageName::ObjectPathToPackageName(FStringView(Out[0].Path)))))
-		{
-			UE_LOG(LogTemp, Display, TEXT("CARLA catalogue: %s is not in this build; no CARLA plants"), *Out[0].Path);
-			Out.Reset();
-		}
-		UE_LOG(LogTemp, Display, TEXT("CARLA catalogue: %d models"), Out.Num());
-		return Out;
+		const FString Root = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());
+		if (!FFileHelper::LoadFileToString(Text, *FPaths::Combine(Root, TEXT("data"), TEXT("carla"), TEXT("props.json")))) return {};
+		return OsdsCarlaCatalog::Parse(Text);
 	}
 
 	FCriticalSection MeshLock;
 	TMap<int32, UStaticMesh*> Meshes;
+}
+
+TArray<FOsdsCarlaEntry> OsdsCarlaCatalog::Parse(const FString& Text)
+{
+	TArray<FOsdsCarlaEntry> Out;
+	const FString Root = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());
+	TSharedPtr<FJsonObject> Json;
+	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Json) || !Json.IsValid()) return Out;
+	const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
+	if (!Json->TryGetArrayField(TEXT("entries"), Rows)) return Out;
+	int32 Absent = 0;
+	for (const TSharedPtr<FJsonValue>& V : *Rows)
+	{
+		const TSharedPtr<FJsonObject>* O = nullptr;
+		if (!V.IsValid() || !V->TryGetObject(O)) continue;
+		FOsdsCarlaEntry E;
+		(*O)->TryGetStringField(TEXT("key"), E.Key);
+		(*O)->TryGetStringField(TEXT("path"), E.Path);
+		(*O)->TryGetStringField(TEXT("kind"), E.Kind);
+		(*O)->TryGetStringArrayField(TEXT("bands"), E.Bands);
+		(*O)->TryGetNumberField(TEXT("cull_m"), E.CullM);
+		(*O)->TryGetBoolField(TEXT("shadow"), E.bShadow);
+		(*O)->TryGetBoolField(TEXT("collide"), E.bCollide);
+		(*O)->TryGetNumberField(TEXT("min_scale"), E.MinScale);
+		(*O)->TryGetNumberField(TEXT("max_scale"), E.MaxScale);
+		(*O)->TryGetBoolField(TEXT("furniture"), E.bFurniture);
+		(*O)->TryGetNumberField(TEXT("yaw_deg"), E.YawDeg);
+		(*O)->TryGetStringField(TEXT("tint"), E.Tint);
+		(*O)->TryGetNumberField(TEXT("rough"), E.Rough);
+		(*O)->TryGetNumberField(TEXT("metal"), E.Metal);
+		(*O)->TryGetNumberField(TEXT("shadow_m"), E.ShadowM);
+		const TArray<TSharedPtr<FJsonValue>>* Xyz = nullptr;
+		if ((*O)->TryGetArrayField(TEXT("scale_xyz"), Xyz) && Xyz->Num() == 3)
+		{
+			E.ScaleXYZ = FVector((*Xyz)[0]->AsNumber(), (*Xyz)[1]->AsNumber(), (*Xyz)[2]->AsNumber());
+		}
+		const TArray<TSharedPtr<FJsonValue>>* Native = nullptr;
+		if ((*O)->TryGetArrayField(TEXT("native"), Native) && Native->Num() >= 3)
+		{
+			E.Native = FLinearColor::FromSRGBColor(FColor(static_cast<uint8>((*Native)[0]->AsNumber()), static_cast<uint8>((*Native)[1]->AsNumber()), static_cast<uint8>((*Native)[2]->AsNumber())));
+		}
+		if (E.Path.IsEmpty() || E.Kind.IsEmpty()) continue;
+		// Each model must really be there (a package cooked without it, a checkout that never
+		// fetched the art, a missing model file): otherwise the tiles would place instances of
+		// meshes that do not load. Its kind falls back to what the world had before.
+		const bool bThere = E.Path.EndsWith(TEXT(".glb"))
+			? FPaths::FileExists(FPaths::Combine(Root, E.Path))
+			: FPackageName::DoesPackageExist(FString(FPackageName::ObjectPathToPackageName(FStringView(E.Path))));
+		if (!bThere)
+		{
+			++Absent;
+			continue;
+		}
+		Out.Add(MoveTemp(E));
+	}
+	UE_LOG(LogTemp, Display, TEXT("CARLA catalogue: %d models (%d not in this build)"), Out.Num(), Absent);
+	return Out;
 }
 
 const TArray<FOsdsCarlaEntry>& OsdsCarlaCatalog::Entries()
@@ -86,9 +107,11 @@ UStaticMesh* OsdsCarlaCatalog::Mesh(int32 Index)
 	if (!All.IsValidIndex(Index)) return nullptr;
 	FScopeLock Guard(&MeshLock);
 	if (UStaticMesh** Known = Meshes.Find(Index)) return *Known;
-	UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *All[Index].Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
-	// Kept for the session: a handful of meshes shared by every tile.
-	if (M) M->AddToRoot();
+	UStaticMesh* M = All[Index].Path.EndsWith(TEXT(".glb"))
+		? OsdsStreetProps::LoadModelMesh(All[Index].Path)
+		: LoadObject<UStaticMesh>(nullptr, *All[Index].Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+	// Kept for the session: a handful of meshes shared by every tile (a built model is kept by OsdsStreetProps).
+	if (M && !All[Index].Path.EndsWith(TEXT(".glb"))) M->AddToRoot();
 	Meshes.Add(Index, M);
 	return M;
 }

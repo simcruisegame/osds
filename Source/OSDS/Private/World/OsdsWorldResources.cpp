@@ -3,6 +3,7 @@
 #include "World/OsdsWorldResources.h"
 #include "World/OsdsTileBuilder.h"
 #include "Rendering/OsdsShaderSafety.h"
+#include "Environment/OsdsIdView.h"
 
 #include "Async/ParallelFor.h"
 #include <atomic>
@@ -281,10 +282,26 @@ float sand = mask.g * (1.0 - veg);
 float water = mask.a;
 float paved = mask.b * (1.0 - water);
 float bare = saturate(1.0 - veg - sand - paved);
+// Unmapped natural ground is mostly wild grass outside the deserts (WildGrass, OsdsClimate::
+// WildGrassShare): where the map has no land cover and the photograph shows plants (warm or green,
+// not grey rock or gravel), it is grass: green where the photograph is green, cured straw where it
+// is tan. Without this a California hillside in its dry season was bare soil lit to the photograph's
+// brightness, a near-white beige (Laguna Seca, albedo 0.28-0.31 against 0.10-0.25 for dry grass,
+// USGS Spectral Library).
+float pmx = max(photo.r, max(photo.g, photo.b)), pmn = min(photo.r, min(photo.g, photo.b));
+float psat = (pmx - pmn) / max(pmx, 1e-4);
+float herb = Cell.z > 0.5 ? bare * WildGrass * saturate((psat - 0.10) * 6.0) * step(photo.b, max(photo.r, photo.g)) : 0.0;
+// The season leads (WildCured, OsdsClimate::WildCuredShare: the photograph may be from another
+// month); the photograph's own green keeps 35 % so green swales and patches still show (estimate).
+float cured = herb * lerp(1.0 - green, WildCured, 0.65);
+veg += herb;
+bare -= herb;
 // The place's own soil, grass, sand and paving hues (TINT: the photograph's colour match or an
 // eye's; x1 without it). Keep these class colours equal to OsdsScan::GroundClassColour.
 FGroundPalette palette;
 float3 classColor = palette.Mix(veg, sand, paved, bare, TintGrass.rgb, TintSoil.rgb, TintSand.rgb, TintPaved.rgb);
+// Cured grass is straw, linear albedo (0.19, 0.155, 0.105) (OsdsClimate::DormantGrassTint), not the green class.
+classColor += cured * (float3(0.19, 0.155, 0.105) - float3(0.052, 0.088, 0.026) * TintGrass.rgb);
 // The photograph is taken from above: white roofs, sand and glare. Ground seen from the
 // street is darker (grass ~0.1, concrete ~0.3, sand ~0.35 albedo), so highlights compress.
 float3 shot = photo * AerialGain;
@@ -310,6 +327,13 @@ float classL = max(dot(classColor, W), 0.0001);
 	float3 led = classColor * lerp(1.0, clamp(sl / classL, 0.5, 1.8), 0.6) * lerp(float3(1.0, 1.0, 1.0), clamp((shot / sl) / (classColor / classL + 1e-4), 0.6, 1.6), 0.45);
 float lead = saturate(0.8 * veg + 0.7 * sand);
 float3 baseColor = Cell.z > 0.5 ? lerp(shot, led, lead) : classColor;
+// Wild cured grass keeps its own straw hue: from above, the photograph of a dry hillside is a pale
+// grey-beige (glare and 10 m blur), and letting it lead gave linear (0.25, 0.25, 0.19), white in sun.
+// Summer-cured grass (not the greyer winter-dormant straw of DormantGrassTint) is about 0.09 blue,
+// 0.15 green, 0.21 red (USGS Spectral Library dry grass, band means; estimate). The photograph keeps
+// only a little of its tone (x0.85-1.15) so the slopes still vary.
+float3 curedStraw = float3(0.205, 0.152, 0.088) * clamp(sl / 0.16, 0.85, 1.15);
+baseColor = lerp(baseColor, curedStraw, saturate(cured * 1.1));
 float3 grass = g1 * lerp(1.0, g2, 0.5);
 float fpx = length(fwidth(m)); // ground metres per pixel (outside the branch, so the derivative is defined)
 float2 dmx = ddx(m), dmy = ddy(m); // for the field noise's fetches inside the branches
@@ -352,7 +376,7 @@ if (GrassField > 0.5 && veg > 0.01)
 	float3 meso = gf.Meso(FieldNoise, FieldNoiseSampler, gm, dmx, dmy, GrassDry, 1.0, 1.0, clump, dryShare, 1664.0);
 	// Dry patches stand out as straw on green grass; on a dormant lawn, already straw, they barely do.
 	// (On straw the patches are only a little paler or yellower: 1.15, 1.12, 1.05, estimate.)
-	meso = lerp(meso, lerp(float3(2.6, 1.6, 2.4), float3(1.15, 1.12, 1.05), Dormant), dryShare);
+	meso = lerp(meso, lerp(float3(2.6, 1.6, 2.4), float3(1.15, 1.12, 1.05), max(Dormant, cured / max(veg, 1e-3))), dryShare);
 	grass = micro * meso;
 	// nearW: parallax blade shells within 22 m
 	float nearW = saturate((2200.0 - Depth) / 400.0);
@@ -472,6 +496,14 @@ baseColor *= lerp(1.0, dl, 0.55 * veg + 0.25 * sand + 0.4 * (bare + paved)) * hu
 	float3 straw = float3(1.2, 0.98, 0.66) * min(Lg * 1.6, 0.16);
 	baseColor = lerp(baseColor, straw, greenness * Dormant * (1.0 - water));
 }
+// Wild cured grass, after the grass field and the detail kit have shaded it: their variation stays as
+// tone, the hue is straw's and the luminance at most 0.17 (dry grass 0.1-0.25, USGS; the 0.17 is an
+// estimate: brighter read white in sun at Laguna Seca).
+{
+	float Lc = max(dot(baseColor, W), 1e-4);
+	float3 strawHue = curedStraw / max(dot(curedStraw, W), 1e-4);
+	baseColor = lerp(baseColor, strawHue * min(Lc, 0.17), saturate(cured * 1.1) * (1.0 - water));
+}
 // Albedo limits (docs/team/research/realtime-context.md, item 4): lawns and meadows keep a
 // grass albedo (luminance 0.18 at most) and a natural saturation (0.55 at most), so a field
 // never turns neon; the photograph's tone and the class colour keep their hue.
@@ -484,6 +516,27 @@ baseColor *= lerp(1.0, dl, 0.55 * veg + 0.25 * sand + 0.4 * (bare + paved)) * hu
 	float den = (mx - mn) - sMax * (mx - Lb);
 	baseColor = Lb + (baseColor - Lb) * (sat > sMax && den > 1e-5 ? saturate(sMax * Lb / den) : 1.0);
 	baseColor *= min(1.0, lerp(0.8, 0.18, veg) / Lb);
+}
+// The ground recipe (OsdsGroundRecipe, lab/look/tile-projector.md; RecipeOn 0 without one): one texel
+// per 0.54 m, built on the tile worker from what the tile placed. R wear (grass trodden thin beside paths
+// and in patches), G grime (wall bases, kerbs), B litter (the ring under a palm), A edge (near a cover
+// boundary, where the cover frays). Noise breaks each one up below the texel. Colours and weights are
+// estimates, tuned on the Ocean Drive park against the owner's targets.
+if (RecipeOn > 0.5)
+{
+	float4 rec = saturate(Texture2DSample(Recipe, RecipeSampler, uv));
+	rec.rgb = pow(rec.rgb, 1.0 / 2.2); // stored sRGB as the mask; alpha is linear
+	FEB rb; float rpx = max(fpx, 1e-4);
+	float n1 = rb.N(m, 1.7, 61.0, rpx), n2 = rb.N(m, 0.45, 62.0, rpx);
+	float wear = saturate(rec.r + rec.a * saturate(0.35 + n1) * 0.6);
+	wear = saturate((wear - 0.25 + 0.45 * n1 + 0.25 * n2) * 1.8) * saturate(veg * 1.4) * (1.0 - saturate(paved * 2.0)) * (1.0 - water); // the path itself stays paving
+	float3 trod = float3(0.115, 0.095, 0.068) * lerp(float3(1.0, 1.0, 1.0), p1, 0.5);
+	baseColor = lerp(baseColor, trod, wear * RecipeGain * 0.85);
+	float lit = saturate((rec.b - 0.3 + 0.55 * n2 + 0.35 * n1) * 1.6) * (1.0 - water) * (1.0 - saturate(paved * 2.0)); // ragged, not a disc
+	float3 litterCol = float3(0.105, 0.080, 0.050) * lerp(0.75, 1.25, saturate(0.5 + n2 * 1.5));
+	baseColor = lerp(baseColor, litterCol, lit * RecipeGain * 0.8);
+	float grime = saturate(rec.g * (0.6 + 0.8 * n1));
+	baseColor *= 1.0 - 0.38 * grime * RecipeGain;
 }
 // Inland water seen from a car reads dark, not teal: open water reflects about 6 % of sunlight (the
 // usual albedo figure for lakes, estimate here), and a pond in dry country is olive-brown with sediment
@@ -520,6 +573,9 @@ Roughness = lerp(lerp(lerp(0.9, 0.97, veg), 0.86, sand), 0.08, water);
 Roughness = lerp(Roughness, 0.95, spillCover * saturate(VC.r * 2.0));
 Roughness = lerp(Roughness, 0.92, saturate((0.866 - VN.z) / 0.047) * (1.0 - water));
 Nrm = normalize(VN);
+// The id view's ground class (osds.Look.IdView): 1 grass, 2 cured grass, 3 bare soil, 4 sand, 5 paved, 6 water.
+IdClass = water > 0.5 ? 6.0 : (veg >= max(bare, max(sand, paved)) ? (cured > 0.5 * veg ? 2.0 : 1.0)
+	: (paved >= max(bare, sand) ? 5.0 : (sand >= bare ? 4.0 : 3.0)));
 return max(baseColor, 0.0);
 )HLSL");
 
@@ -1546,6 +1602,7 @@ return col;
 		case EOsdsTileLayer::Terrain:
 		{
 			Custom->Code = FString(SeamCode) + EdgeNoiseCode + GrassFieldCode + DetailKitCode + GroundPaletteCode + GroundCode;
+			Custom->AdditionalOutputs.Add({ FName(TEXT("IdClass")), CMOT_Float1 }); // the id view's ground class (IdViewCode)
 			AddInput(Custom, TEXT("UV0"), TexCoord(Material, 0));
 			AddInput(Custom, TEXT("UV1"), TexCoord(Material, 1));
 			AddInput(Custom, TEXT("UV2"), TexCoord(Material, 2));
@@ -1563,6 +1620,9 @@ return col;
 			AddInput(Custom, TEXT("TintPaved"), VectorParam(Material, TEXT("TintPaved"), FLinearColor(1, 1, 1, 1)));
 			AddInput(Custom, TEXT("SnowCover"), ScalarParam(Material, TEXT("SnowCover"), 0.f));
 			AddInput(Custom, TEXT("Mask"), TextureParam(Material, TEXT("Mask"), DefaultTexture));
+			AddInput(Custom, TEXT("Recipe"), TextureParam(Material, TEXT("Recipe"), DefaultTexture));
+			AddInput(Custom, TEXT("RecipeOn"), ScalarParam(Material, TEXT("RecipeOn"), 0.f));
+			AddInput(Custom, TEXT("RecipeGain"), ScalarParam(Material, TEXT("RecipeGain"), 1.f));
 			AddInput(Custom, TEXT("Aerial"), TextureParam(Material, TEXT("Aerial"), DefaultTexture));
 			AddInput(Custom, TEXT("AerialPrev"), TextureParam(Material, TEXT("AerialPrev"), DefaultTexture));
 			AddInput(Custom, TEXT("AerialBlend"), ScalarParam(Material, TEXT("AerialBlend"), 1.f));
@@ -1575,6 +1635,8 @@ return col;
 			AddInput(Custom, TEXT("GrassField"), ScalarParam(Material, TEXT("GrassField"), 0.f));
 			AddInput(Custom, TEXT("GrassDry"), ScalarParam(Material, TEXT("GrassDry"), 0.f));
 			AddInput(Custom, TEXT("Dormant"), ScalarParam(Material, TEXT("Dormant"), 0.f));
+			AddInput(Custom, TEXT("WildGrass"), ScalarParam(Material, TEXT("WildGrass"), 0.f));
+			AddInput(Custom, TEXT("WildCured"), ScalarParam(Material, TEXT("WildCured"), 0.f));
 			AddInput(Custom, TEXT("FieldNoise"), TextureParam(Material, TEXT("FieldNoise"), DefaultTexture));
 			AddInput(Custom, TEXT("CV"), AddExpression<UMaterialExpressionCameraVectorWS>(Material));
 			AddInput(Custom, TEXT("Depth"), AddExpression<UMaterialExpressionPixelDepth>(Material));
@@ -1789,7 +1851,31 @@ return float3(dir * bend, -0.25 * bend + flutter);
 		{
 			Material->SetUsageByFlag(MATUSAGE_InstancedStaticMeshes, true);
 		}
-		Material->GetEditorOnlyData()->BaseColor.Connect(0, Custom);
+		// The id view (osds.Look.IdView, OsdsIdView): each layer's base colour becomes its id colour, so the
+		// BaseColor buffer is a surface-id map for the offline repaint (lab/look/baked-ai-detail.md).
+		{
+			UMaterialExpressionCustom* IdMix = AddExpression<UMaterialExpressionCustom>(Material);
+			IdMix->OutputType = CMOT_Float3;
+			IdMix->Inputs.Reset();
+			IdMix->Description = TEXT("OSDS id view");
+			AddInput(IdMix, TEXT("C"), Custom, 0);
+			AddInput(IdMix, TEXT("IdView"), ScalarParam(Material, TEXT("IdView"), 0.f));
+			const FLinearColor Id = OsdsIdView::LayerColour(Layer);
+			if (Layer == EOsdsTileLayer::Terrain)
+			{
+				AddInput(IdMix, TEXT("Sub"), Custom, Custom->AdditionalOutputs.Num()); // IdClass is the last output
+				IdMix->Code = TEXT("if (IdView < 0.5) return C;\n")
+					TEXT("int k = (int)round(Sub);\n")
+					TEXT("return k == 1 ? float3(0.0, 0.6, 0.0) : k == 2 ? float3(0.6, 0.5, 0.0) : k == 3 ? float3(0.4, 0.2, 0.0)\n")
+					TEXT("  : k == 4 ? float3(0.8, 0.8, 0.0) : k == 5 ? float3(0.5, 0.5, 0.5) : float3(0.0, 0.0, 0.6);");
+			}
+			else
+			{
+				AddInput(IdMix, TEXT("IdColour"), VectorParam(Material, TEXT("IdColour"), Id));
+				IdMix->Code = TEXT("return IdView > 0.5 ? IdColour.rgb : C;");
+			}
+			Material->GetEditorOnlyData()->BaseColor.Connect(0, IdMix);
+		}
 		Material->GetEditorOnlyData()->Roughness.Connect(1, Custom);
 		Material->GetEditorOnlyData()->Normal.Connect(2, Custom);
 		Material->PreEditChange(nullptr);

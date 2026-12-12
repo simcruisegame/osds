@@ -69,7 +69,7 @@ struct FOsdsGltfModel
 	FString SourcePath;
 	TArray<FOsdsGltfMaterial> Materials;
 	TArray<FOsdsGltfPrimitive> Primitives;
-	/** Absolute paths of the images (external files only). */
+	/** Absolute paths of the images: external files, or a cache file under Saved/Cache/GltfImages for an image stored in a .glb. */
 	TArray<FString> ImageFiles;
 	/** asset.extras: title/author/license/source when the exporter wrote them. */
 	TMap<FString, FString> AssetExtras;

@@ -239,6 +239,17 @@ Assert-That ($Launch -match 'Get-ReviewFrameTimingReasons \$Receipt') 'visible r
 $Check = Get-Content (Join-Path $PSScriptRoot 'check.ps1') -Raw
 Assert-That ($Check -match 'Test-GpuTestLockHeld' -and $Check -match '-MaxParallelActions=' -and $Check -match 'PriorityClass') 'check.ps1 throttles while a GPU test runs'
 
+# A crashed test run is never a pass.
+$Done = 'X: Display: Found 3 automation tests based on ''OSDS''', 'Test Started. Name={A} Path={OSDS.A}', 'Test Completed. Result={Success} Name={A} Path={OSDS.A}',
+    'Test Started. Name={B} Path={OSDS.B}', 'Test Completed. Result={Fail} Name={B} Path={OSDS.B}', 'Test Skipped. Name={C} Reason={no GPU} Path={OSDS.C}'
+Assert-That ((Get-TestRunBrokenReasons $Done).Count -eq 0) 'a run that finished every test it found is not broken (a failed or skipped test is finished)'
+$Crashed = 'X: Display: Found 3 automation tests based on ''OSDS''', 'Test Started. Name={A} Path={OSDS.A}', 'Test Completed. Result={Success} Name={A} Path={OSDS.A}',
+    'Test Started. Name={B} Path={OSDS.B}', 'LogWindows: Error: appError called: Assertion failed: Addr < GetData() [File:Array.h] [Line: 2196]', 'LogWindows: Error: === Critical error: ==='
+$Why = Get-TestRunBrokenReasons $Crashed
+Assert-That (($Why -join '|') -match 'the editor crashed' -and ($Why -join '|') -match 'OSDS\.B started and never finished' -and ($Why -join '|') -match '1 of 3 tests finished') 'a crash mid-run is reported with the test it stopped in and the count'
+Assert-That (((Get-TestRunBrokenReasons ($Done | Select-Object -First 3)) -join '|') -match '1 of 3 tests finished') 'a run that stops early without a crash line is broken too'
+Assert-That ($Check -match 'Get-TestRunBrokenReasons \$Lines' -and $Check -match 'CHECKS FAILED \(the test run did not finish\)') 'check.ps1 fails a run that did not finish'
+
 if ($Failed -gt 0) { Write-Host "$Failed helper test(s) failed."; exit 1 }
 Write-Host 'Script helper tests passed.'
 exit 0

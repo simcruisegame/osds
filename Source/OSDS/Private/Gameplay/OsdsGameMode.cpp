@@ -184,9 +184,22 @@ void AOsdsGameMode::BeginWorldDrive()
 	FString Mode = TEXT("bundled");
 	FString Start;
 	double Lat = 0.0, Lon = 0.0;
-	if (FParse::Value(Cmd, TEXT("OsdsStart="), Start, /*bShouldStopOnSeparator=*/ false) && ParseLatLon(Start, Lat, Lon))
+	// -OsdsStart=lat,lon[,bearing]: a third field faces the car that way (degrees from north), for
+	// captures that must repeat a framing (lab/look: the matched chase frames).
+	double StartBearing = -1.0;
+	if (FParse::Value(Cmd, TEXT("OsdsStart="), Start, /*bShouldStopOnSeparator=*/ false))
 	{
-		First = FOsdsPlace::Make(Lon, Lat, FString::Printf(TEXT("%.5f, %.5f"), Lat, Lon));
+		TArray<FString> Parts;
+		Start.ParseIntoArray(Parts, TEXT(","));
+		if (Parts.Num() == 3 && Parts[2].IsNumeric())
+		{
+			StartBearing = FMath::Fmod(FCString::Atod(*Parts[2]) + 360.0, 360.0);
+			Start = Parts[0] + TEXT(",") + Parts[1];
+		}
+	}
+	if (!Start.IsEmpty() && ParseLatLon(Start, Lat, Lon))
+	{
+		First = FOsdsPlace::Make(Lon, Lat, FString::Printf(TEXT("%.5f, %.5f"), Lat, Lon), FString(), StartBearing);
 		Mode = TEXT("chosen");
 	}
 	else if (WantsRandomStart(Cmd, bRandomStart))
@@ -209,7 +222,44 @@ void AOsdsGameMode::BeginWorldDrive()
 		const FOsdsTrack* Track = OsdsTracks::All().FindByPredicate([&](const FOsdsTrack& T) { return T.Id.Equals(TrackId, ESearchCase::IgnoreCase); });
 		if (Track)
 		{
-			First = OsdsTracks::ToPlace(*Track);
+			// -OsdsTrackAt=M starts M metres round the course from the line, facing along it (a corner
+			// for a matched capture; the course runs in the racing direction).
+			FOsdsTrack At = *Track;
+			double AheadM = 0.0;
+			if (FParse::Value(Cmd, TEXT("OsdsTrackAt="), AheadM) && AheadM > 0.0 && Track->CourseLonLat.Num() > 2)
+			{
+				const TArray<FVector2d>& C = Track->CourseLonLat;
+				const double MPerLat = 110540.0, MPerLon = 111320.0 * FMath::Cos(FMath::DegreesToRadians(Track->StartLat));
+				auto Metres = [&](const FVector2d& A, const FVector2d& B) { return FVector2d((B.X - A.X) * MPerLon, (B.Y - A.Y) * MPerLat); };
+				int32 I = 0;
+				double Best = TNumericLimits<double>::Max();
+				for (int32 k = 0; k < C.Num(); ++k)
+				{
+					const double D = Metres(FVector2d(Track->StartLon, Track->StartLat), C[k]).SquaredLength();
+					if (D < Best) { Best = D; I = k; }
+				}
+				double Left = AheadM;
+				for (int32 Step = 0; Step < C.Num(); ++Step)
+				{
+					const FVector2d& A = C[I];
+					const FVector2d& B = C[(I + 1) % C.Num()];
+					const FVector2d Seg = Metres(A, B);
+					const double Len = Seg.Length();
+					if (Len > 1e-3 && Left <= Len)
+					{
+						const FVector2d P = A + (B - A) * (Left / Len);
+						At.StartLon = P.X;
+						At.StartLat = P.Y;
+						At.bHasBearing = true;
+						At.BearingDeg = FMath::Fmod(FMath::RadiansToDegrees(FMath::Atan2(Seg.X, Seg.Y)) + 360.0, 360.0);
+						break;
+					}
+					Left -= Len;
+					I = (I + 1) % C.Num();
+				}
+				UE_LOG(LogOsdsDrive, Display, TEXT("Track start %.0f m round the course: %.6f,%.6f bearing %.0f"), AheadM, At.StartLat, At.StartLon, At.BearingDeg);
+			}
+			First = OsdsTracks::ToPlace(At);
 			OsdsTracks::SetChosen(Track->Id);
 			Mode = TEXT("track");
 		}
@@ -929,13 +979,16 @@ void AOsdsGameMode::Tick(float DeltaSeconds)
 	{
 		return;
 	}
-	// The world streams around the first player's car.
+	// The world streams around the first player's car, or around the camera it views through when that
+	// is not the car (the realism and bake poses: a camera far from the hidden car).
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
 		if (const APlayerController* Player = It->Get())
 		{
 			if (const APawn* Pawn = Player->GetPawn())
 			{
+				const AActor* View = Player->GetViewTarget();
+				if (View && View != Pawn && Pawn->IsHidden()) { Stream->SetFocus(View->GetActorLocation(), FVector::ZeroVector); break; }
 				Stream->SetFocus(Pawn->GetActorLocation(), Pawn->GetVelocity());
 				break;
 			}

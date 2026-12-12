@@ -119,8 +119,8 @@ double FOsdsDaylightModel::CameraWhiteBalanceK(double SunElevationDeg, double Cl
 {
 	constexpr double Neutral = 6500.0;
 	// Elevation (deg) to white point (K), straight lines between (estimates; see the header).
-	static const double Knots[][2] = {{-4.0, Neutral}, {4.0, 5000.0}, {10.0, 5000.0}, {20.0, 5300.0}, {40.0, 5800.0}, {60.0, 6000.0}};
-	double Clear = SunElevationDeg <= Knots[0][0] ? Neutral : 6000.0;
+	static const double Knots[][2] = {{-4.0, Neutral}, {4.0, 5000.0}, {10.0, 5000.0}, {20.0, 5600.0}, {40.0, 6200.0}, {60.0, 6500.0}};
+	double Clear = SunElevationDeg <= Knots[0][0] ? Neutral : 6500.0;
 	for (int32 i = 1; i < UE_ARRAY_COUNT(Knots); ++i)
 	{
 		if (SunElevationDeg > Knots[i - 1][0] && SunElevationDeg <= Knots[i][0])

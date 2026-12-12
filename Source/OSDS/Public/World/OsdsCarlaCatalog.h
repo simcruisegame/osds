@@ -17,7 +17,7 @@ class UStaticMesh;
 struct OSDS_API FOsdsCarlaEntry
 {
 	FString Key;
-	/** The asset, /Game/Carla/Static/... */
+	/** The asset, /Game/Carla/Static/..., or a model file under data/ (data/art/props/*.glb). */
 	FString Path;
 	/** grass, bush, tree, crop, prop */
 	FString Kind;
@@ -28,12 +28,29 @@ struct OSDS_API FOsdsCarlaEntry
 	bool bCollide = false;
 	double MinScale = 0.85;
 	double MaxScale = 1.15;
+	/** Street furniture (OsdsStreetProps) rather than a plant placed by OsdsTileDetail. */
+	bool bFurniture = false;
+	/** Turn that brings the model's front (+X: toward the road) round, degrees. */
+	double YawDeg = 0.0;
+	/** How a place's colour paints it: none, saturated (the coloured parts), all. */
+	FString Tint;
+	/** The model's own main colour (linear), to keep its light and dark when tinted. */
+	FLinearColor Native = FLinearColor(0.2f, 0.2f, 0.2f);
+	/** Roughness and metalness where the model has no usable ORM map. */
+	double Rough = 0.6;
+	double Metal = 0.0;
+	/** Shadows only within this distance (m); 0: as far as it is drawn. */
+	double ShadowM = 0.0;
+	/** Furniture: a per-axis size factor on every instance (props.json "scale_xyz"), to bring a model to the real object's size; each use names its source. */
+	FVector ScaleXYZ = FVector::OneVector;
 };
 
 namespace OsdsCarlaCatalog
 {
 	/** The catalogue (read once; empty when the art or the file is missing). Safe on any thread. */
 	OSDS_API const TArray<FOsdsCarlaEntry>& Entries();
+	/** The entries of a props.json text whose model is in this build (the others are left out). */
+	OSDS_API TArray<FOsdsCarlaEntry> Parse(const FString& JsonText);
 	/** The entries of a kind that belong in a climate band. */
 	OSDS_API TArray<int32> Find(const FString& Kind, const FString& Band);
 	/** The mesh of an entry, loaded once and kept (game thread); null when it does not load. */
