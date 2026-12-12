@@ -1,0 +1,494 @@
+{
+ "version": 1,
+ "about": "The Hive vocabulary (hive mind step 1): one id for each surface, and how every other table and enum names it. Materials (data/knowledge/materials.json) are the ids; the other names are views of them. lab/surface-graph/check-vocab.py checks this file against the materials, the rule files and the C++ enums, so a new name in one place that the others do not know fails the fast check. Mappings say what the code does today; 'note' marks a gap.",
+ "code_lists": {
+  "tyre": {
+   "file": "Source/OSDS/Public/Vehicle/OsdsSurfaceKind.h",
+   "enum": "EOsdsSurfaceKind",
+   "values": [
+    "Unknown",
+    "Asphalt",
+    "Concrete",
+    "Gravel",
+    "Grass",
+    "Dirt"
+   ]
+  },
+  "scan": {
+   "file": "Source/OSDS/Public/World/OsdsScan.h",
+   "enum": "EClass",
+   "values": [
+    "Unknown",
+    "Asphalt",
+    "Concrete",
+    "Paving",
+    "Gravel",
+    "DirtTrack",
+    "BareSoil",
+    "Rock",
+    "Scree",
+    "Sand",
+    "GrassShort",
+    "GrassTall",
+    "DryGrass",
+    "Crop",
+    "Shrub",
+    "ForestBroadleaf",
+    "ForestConifer",
+    "Wetland",
+    "Water",
+    "SnowIce",
+    "Roof",
+    "Parking",
+    "Rail",
+    "Kerb",
+    "ShoulderGravel",
+    "RoadMarking"
+   ]
+  },
+  "layer": {
+   "file": "Source/OSDS/Public/World/OsdsTileBuilder.h",
+   "enum": "EOsdsTileLayer",
+   "values": [
+    "Terrain",
+    "Asphalt",
+    "Concrete",
+    "Paint",
+    "Water",
+    "Building",
+    "Props",
+    "Foliage",
+    "Signs"
+   ]
+  },
+  "building_kind": {
+   "file": "Source/OSDS/Public/World/OsdsTileBuilder.h",
+   "namespace": "OsdsSurfaceKind",
+   "values": [
+    "Wall",
+    "Trim",
+    "Roof",
+    "Neon",
+    "Storefront",
+    "Terrazzo",
+    "Metal",
+    "Bark",
+    "LampGlass",
+    "Railing",
+    "Frond",
+    "WallFront",
+    "DecoFront",
+    "DecoUpper"
+   ],
+   "note": "Same name as EOsdsSurfaceKind (the tyre's): two meanings for one word. Rename one in a later step."
+  },
+  "idview": {
+   "file": "data/look/id-map.json",
+   "key": "base_colour",
+   "values": [
+    "grass",
+    "grass-cured",
+    "bare-soil",
+    "sand",
+    "paved-ground",
+    "water",
+    "asphalt",
+    "concrete",
+    "paint",
+    "building",
+    "props",
+    "foliage",
+    "signs"
+   ]
+  }
+ },
+ "tyre_today": {
+  "source": "Source/OSDS/Private/World/OsdsWorldTile.cpp AOsdsWorldTile::SurfaceAtFace (Wong, Theory of Ground Vehicles, table 1.3; Cenek et al.)",
+  "about": "Grip relative to dry asphalt and the share lost when fully wet, as the tyre reads them today. Hive step 2 moves these into Material knowledge.",
+  "Asphalt": {
+   "dry_grip": 1.0,
+   "wet_loss": 0.3
+  },
+  "Concrete": {
+   "dry_grip": 1.0,
+   "wet_loss": 0.3
+  },
+  "Gravel": {
+   "dry_grip": 0.7,
+   "wet_loss": 0.1
+  },
+  "Grass": {
+   "dry_grip": 0.65,
+   "wet_loss": 0.36
+  }
+ },
+ "surfaces": {
+  "surface:asphalt_fresh": {
+   "tyre": "Asphalt",
+   "scan": [
+    "Asphalt"
+   ],
+   "layer": "Asphalt",
+   "idview": "asphalt"
+  },
+  "surface:asphalt_mid": {
+   "tyre": "Asphalt",
+   "scan": [
+    "Asphalt"
+   ],
+   "layer": "Asphalt",
+   "idview": "asphalt"
+  },
+  "surface:asphalt_aged": {
+   "tyre": "Asphalt",
+   "scan": [
+    "Asphalt",
+    "Parking"
+   ],
+   "layer": "Asphalt",
+   "idview": "asphalt"
+  },
+  "surface:asphalt_patched": {
+   "tyre": "Asphalt",
+   "scan": [
+    "Asphalt"
+   ],
+   "layer": "Asphalt",
+   "idview": "asphalt"
+  },
+  "surface:asphalt_crack_seal": {
+   "tyre": "Asphalt",
+   "scan": [
+    "Asphalt"
+   ],
+   "layer": "Asphalt",
+   "idview": "asphalt"
+  },
+  "surface:chip_seal": {
+   "tyre": "Asphalt",
+   "scan": [
+    "Asphalt"
+   ],
+   "layer": "Asphalt",
+   "idview": "asphalt"
+  },
+  "surface:concrete_slabs": {
+   "tyre": "Concrete",
+   "scan": [
+    "Concrete"
+   ],
+   "layer": "Concrete",
+   "idview": "concrete"
+  },
+  "surface:concrete_sidewalk": {
+   "tyre": "Concrete",
+   "scan": [
+    "Concrete",
+    "Kerb"
+   ],
+   "layer": "Concrete",
+   "idview": "concrete"
+  },
+  "surface:pavers_coral": {
+   "tyre": "Concrete",
+   "scan": [
+    "Paving"
+   ],
+   "layer": "Terrain",
+   "idview": "paved-ground",
+   "note": "The tyre reads paved paths on the ground as Grass today (Terrain layer)."
+  },
+  "surface:paint_white": {
+   "tyre": "Asphalt",
+   "scan": [
+    "RoadMarking"
+   ],
+   "layer": "Paint",
+   "idview": "paint",
+   "note": "No tyre kind for paint: the tyre reads the road under it."
+  },
+  "surface:paint_yellow": {
+   "tyre": "Asphalt",
+   "scan": [
+    "RoadMarking"
+   ],
+   "layer": "Paint",
+   "idview": "paint",
+   "note": "No tyre kind for paint: the tyre reads the road under it."
+  },
+  "surface:gravel": {
+   "tyre": "Gravel",
+   "scan": [
+    "Gravel",
+    "ShoulderGravel"
+   ],
+   "layer": "Asphalt",
+   "idview": "asphalt",
+   "note": "Gravel roads and shoulders are faces of the Asphalt layer (GravelAsphalt)."
+  },
+  "surface:soil_bare": {
+   "tyre": "Grass",
+   "scan": [
+    "BareSoil",
+    "DirtTrack"
+   ],
+   "layer": "Terrain",
+   "idview": "bare-soil",
+   "note": "EOsdsSurfaceKind::Dirt is reserved; the tyre reads all ground as Grass today."
+  },
+  "surface:sand_quartz_shell": {
+   "tyre": "Grass",
+   "scan": [
+    "Sand"
+   ],
+   "layer": "Terrain",
+   "idview": "sand",
+   "note": "No sand tyre kind; reads as Grass today."
+  },
+  "surface:rock_cut_shale": {
+   "scan": [
+    "Rock"
+   ],
+   "layer": "Terrain",
+   "idview": "bare-soil"
+  },
+  "surface:turf_st_augustine": {
+   "tyre": "Grass",
+   "scan": [
+    "GrassShort"
+   ],
+   "layer": "Terrain",
+   "idview": "grass"
+  },
+  "surface:turf_bermuda": {
+   "tyre": "Grass",
+   "scan": [
+    "GrassShort"
+   ],
+   "layer": "Terrain",
+   "idview": "grass"
+  },
+  "surface:turf_cool_season": {
+   "tyre": "Grass",
+   "scan": [
+    "GrassShort"
+   ],
+   "layer": "Terrain",
+   "idview": "grass"
+  },
+  "surface:grass_prairie": {
+   "tyre": "Grass",
+   "scan": [
+    "GrassTall",
+    "DryGrass"
+   ],
+   "layer": "Terrain",
+   "idview": "grass-cured"
+  },
+  "surface:leaf_broadleaf": {
+   "scan": [],
+   "layer": "Foliage",
+   "idview": "foliage"
+  },
+  "surface:leaf_litter_broadleaf": {
+   "tyre": "Grass",
+   "scan": [
+    "ForestBroadleaf"
+   ],
+   "layer": "Terrain",
+   "idview": "grass"
+  },
+  "surface:bark": {
+   "scan": [],
+   "layer": "Props",
+   "idview": "props"
+  },
+  "surface:stucco_smooth": {
+   "scan": [],
+   "layer": "Building",
+   "idview": "building"
+  },
+  "surface:stucco_textured": {
+   "scan": [],
+   "layer": "Building",
+   "idview": "building"
+  },
+  "surface:stucco_sand_finish": {
+   "scan": [],
+   "layer": "Building",
+   "idview": "building"
+  },
+  "surface:concrete_painted": {
+   "scan": [],
+   "layer": "Building",
+   "idview": "building"
+  },
+  "surface:brick_common": {
+   "scan": [],
+   "layer": "Building",
+   "idview": "building"
+  },
+  "surface:vinyl_siding": {
+   "scan": [],
+   "layer": "Building",
+   "idview": "building"
+  },
+  "surface:wood_siding_painted": {
+   "scan": [],
+   "layer": "Building",
+   "idview": "building"
+  },
+  "surface:roof_asphalt_shingle": {
+   "scan": [
+    "Roof"
+   ],
+   "layer": "Building",
+   "idview": "building"
+  },
+  "surface:roof_metal_painted": {
+   "scan": [
+    "Roof"
+   ],
+   "layer": "Building",
+   "idview": "building"
+  },
+  "surface:roof_tile_clay": {
+   "scan": [
+    "Roof"
+   ],
+   "layer": "Building",
+   "idview": "building"
+  },
+  "surface:roof_membrane": {
+   "scan": [
+    "Roof"
+   ],
+   "layer": "Building",
+   "idview": "building"
+  },
+  "surface:steel_galvanized": {
+   "scan": [],
+   "layer": "Props",
+   "idview": "props"
+  },
+  "surface:steel_rusted": {
+   "scan": [],
+   "layer": "Props",
+   "idview": "props"
+  },
+  "surface:glass_curtain": {
+   "scan": [],
+   "layer": "Building",
+   "idview": "building"
+  },
+  "surface:sign_sheeting": {
+   "scan": [],
+   "layer": "Props",
+   "idview": "props"
+  },
+  "surface:rubber": {
+   "scan": [],
+   "layer": "Props",
+   "idview": "props",
+   "note": "Tyre walls on tracks."
+  },
+  "surface:water": {
+   "scan": [
+    "Water"
+   ],
+   "layer": "Water",
+   "idview": "water"
+  },
+  "surface:snow": {
+   "scan": [
+    "SnowIce"
+   ],
+   "layer": "Terrain",
+   "idview": "grass",
+   "note": "No snow tyre kind yet."
+  },
+  "surface:stone_limestone": {
+   "scan": [],
+   "layer": "Building",
+   "idview": "building"
+  }
+ },
+ "building_kinds": {
+  "Wall": [
+   "surface:stucco_smooth",
+   "surface:stucco_textured",
+   "surface:stucco_sand_finish",
+   "surface:brick_common",
+   "surface:vinyl_siding",
+   "surface:wood_siding_painted",
+   "surface:concrete_painted",
+   "surface:stone_limestone"
+  ],
+  "Trim": [
+   "surface:stucco_smooth"
+  ],
+  "Roof": [
+   "surface:roof_asphalt_shingle",
+   "surface:roof_metal_painted",
+   "surface:roof_tile_clay",
+   "surface:roof_membrane"
+  ],
+  "Storefront": [
+   "surface:glass_curtain"
+  ],
+  "Metal": [
+   "surface:steel_galvanized",
+   "surface:steel_rusted"
+  ],
+  "Bark": [
+   "surface:bark"
+  ],
+  "Railing": [
+   "surface:glass_curtain"
+  ],
+  "Frond": [
+   "surface:leaf_broadleaf"
+  ],
+  "WallFront": [
+   "surface:stucco_smooth",
+   "surface:glass_curtain"
+  ],
+  "DecoFront": [
+   "surface:stucco_smooth",
+   "surface:glass_curtain"
+  ],
+  "DecoUpper": [
+   "surface:stucco_smooth"
+  ]
+ },
+ "gaps": {
+  "scan": {
+   "Unknown": "no surface by definition",
+   "Scree": "needs a material",
+   "Crop": "needs a material",
+   "Shrub": "needs a material",
+   "ForestConifer": "needs a needle-litter material",
+   "Wetland": "needs a material",
+   "Rail": "needs ballast and steel materials"
+  },
+  "layer": {
+   "Signs": "facade lettering: emissive text, no material entry"
+  },
+  "tyre": {
+   "Unknown": "no surface by definition",
+   "Dirt": "reserved, nothing writes it yet"
+  },
+  "building_kind": {
+   "Neon": "emissive tube, no material entry",
+   "Terrazzo": "needs a material",
+   "LampGlass": "emissive lens, no material entry"
+  },
+  "idview": {
+   "signs": "facade lettering (Signs layer): no material entry"
+  }
+ },
+ "state_words": {
+  "surface:wet": "a live state in place-graph.json live_rules, not a material; rename to state:wet later",
+  "surface:puddles": "a live state in place-graph.json live_rules, not a material; rename to state:puddles later"
+ }
+}

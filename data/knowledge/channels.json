@@ -1,0 +1,356 @@
+{
+ "version": 1,
+ "about": "Every per-cell or per-vertex channel the world writes, with its ONE writer and its readers (hive mind step 1). A new channel goes here before its code: lab/surface-graph/check-vocab.py fails when two entries claim the same carrier. A carrier is <layer or file>:<slot>. Owner areas: world, graphics, cars, sound, gameplay, hive. Verified against origin/main bae254fc (OsdsWorldResources.cpp shaders, OsdsTileBuilder.h, OsdsGroundRecipe.h, OsdsScan.h).",
+ "owners": [
+  "world",
+  "graphics",
+  "cars",
+  "sound",
+  "gameplay",
+  "hive"
+ ],
+ "statuses": [
+  "main",
+  "branch",
+  "planned"
+ ],
+ "channels": [
+  {
+   "carrier": "Terrain:GroundMask.R",
+   "meaning": "vegetation cover",
+   "writer": "OsdsTileBuilder (ground mask)",
+   "readers": [
+    "ground shader",
+    "OsdsGroundRecipe"
+   ],
+   "owner": "world",
+   "status": "main"
+  },
+  {
+   "carrier": "Terrain:GroundMask.G",
+   "meaning": "sand cover",
+   "writer": "OsdsTileBuilder (ground mask)",
+   "readers": [
+    "ground shader",
+    "OsdsGroundRecipe"
+   ],
+   "owner": "world",
+   "status": "main"
+  },
+  {
+   "carrier": "Terrain:GroundMask.B",
+   "meaning": "paved paths",
+   "writer": "OsdsTileBuilder (ground mask)",
+   "readers": [
+    "ground shader",
+    "OsdsGroundRecipe"
+   ],
+   "owner": "world",
+   "status": "main"
+  },
+  {
+   "carrier": "Terrain:GroundMask.A",
+   "meaning": "water",
+   "writer": "OsdsTileBuilder (ground mask)",
+   "readers": [
+    "ground shader",
+    "OsdsGroundRecipe"
+   ],
+   "owner": "world",
+   "status": "main"
+  },
+  {
+   "carrier": "Terrain:GroundRecipe.R",
+   "meaning": "wear: grass worn thin beside paths",
+   "writer": "OsdsGroundRecipe::Build",
+   "readers": [
+    "ground shader"
+   ],
+   "owner": "graphics",
+   "status": "main"
+  },
+  {
+   "carrier": "Terrain:GroundRecipe.G",
+   "meaning": "grime at wall bases and road edges",
+   "writer": "OsdsGroundRecipe::Build",
+   "readers": [
+    "ground shader"
+   ],
+   "owner": "graphics",
+   "status": "main"
+  },
+  {
+   "carrier": "Terrain:GroundRecipe.B",
+   "meaning": "leaf and frond litter",
+   "writer": "OsdsGroundRecipe::Build",
+   "readers": [
+    "ground shader"
+   ],
+   "owner": "graphics",
+   "status": "main"
+  },
+  {
+   "carrier": "Terrain:GroundRecipe.A",
+   "meaning": "broken cover edges",
+   "writer": "OsdsGroundRecipe::Build",
+   "readers": [
+    "ground shader"
+   ],
+   "owner": "graphics",
+   "status": "main"
+  },
+  {
+   "carrier": "Terrain:VC.r",
+   "meaning": "Transition spill share: gravel",
+   "writer": "OsdsTransitions via Source/OSDS/Private/World/OsdsTileBuilder.cpp",
+   "readers": [
+    "ground shader"
+   ],
+   "owner": "world",
+   "status": "main"
+  },
+  {
+   "carrier": "Terrain:VC.g",
+   "meaning": "Transition spill share: soil",
+   "writer": "OsdsTransitions via Source/OSDS/Private/World/OsdsTileBuilder.cpp",
+   "readers": [
+    "ground shader"
+   ],
+   "owner": "world",
+   "status": "main"
+  },
+  {
+   "carrier": "Terrain:VC.b",
+   "meaning": "Transition spill share: turf (paints nothing)",
+   "writer": "OsdsTransitions via Source/OSDS/Private/World/OsdsTileBuilder.cpp",
+   "readers": [
+    "ground shader"
+   ],
+   "owner": "world",
+   "status": "main"
+  },
+  {
+   "carrier": "Terrain:UV0",
+   "meaning": "Transition: metres beyond the road edge, blend width",
+   "writer": "OsdsTransitions via Source/OSDS/Private/World/OsdsTileBuilder.cpp",
+   "readers": [
+    "ground shader"
+   ],
+   "owner": "world",
+   "status": "main"
+  },
+  {
+   "carrier": "Terrain:UV1",
+   "meaning": "Transition: raggedness, fade",
+   "writer": "OsdsTransitions via Source/OSDS/Private/World/OsdsTileBuilder.cpp",
+   "readers": [
+    "ground shader"
+   ],
+   "owner": "world",
+   "status": "main"
+  },
+  {
+   "carrier": "Terrain:UV2",
+   "meaning": "Transition: spill reach",
+   "writer": "OsdsTransitions via Source/OSDS/Private/World/OsdsTileBuilder.cpp",
+   "readers": [
+    "ground shader"
+   ],
+   "owner": "world",
+   "status": "main"
+  },
+  {
+   "carrier": "Asphalt:VC.r",
+   "meaning": "gravel share (gravel road or shoulder)",
+   "writer": "Source/OSDS/Private/World/OsdsTileBuilder.cpp",
+   "readers": [
+    "asphalt shader"
+   ],
+   "owner": "world",
+   "status": "main"
+  },
+  {
+   "carrier": "Asphalt:VC.g",
+   "meaning": "graded gravel strip cover at the verge",
+   "writer": "Source/OSDS/Private/World/OsdsTileBuilder.cpp",
+   "readers": [
+    "asphalt shader"
+   ],
+   "owner": "world",
+   "status": "main"
+  },
+  {
+   "carrier": "Asphalt:VC.b",
+   "meaning": "tyre rubber: the rubbered-in groove on a race track",
+   "writer": "Source/OSDS/Private/World/OsdsTileBuilder.cpp",
+   "readers": [
+    "asphalt shader"
+   ],
+   "owner": "world",
+   "status": "main",
+   "note": "Off the track (VC.a 1) the shader ignores it today. Proposed: the same channel carries braking and skid marks on public roads, so all tyre rubber has one writer."
+  },
+  {
+   "carrier": "Asphalt:VC.a",
+   "meaning": "track type: 1 road, 0.5 racing asphalt, 0.25 concrete track",
+   "writer": "Source/OSDS/Private/World/OsdsTileBuilder.cpp",
+   "readers": [
+    "asphalt shader"
+   ],
+   "owner": "world",
+   "status": "main"
+  },
+  {
+   "carrier": "Asphalt:UV0",
+   "meaning": "broken edge: metres out from the ribbon edge, paved width beyond",
+   "writer": "Source/OSDS/Private/World/OsdsTileBuilder.cpp",
+   "readers": [
+    "asphalt shader"
+   ],
+   "owner": "world",
+   "status": "main"
+  },
+  {
+   "carrier": "Asphalt:UV1",
+   "meaning": "broken edge: amplitude, gravel shoulder",
+   "writer": "Source/OSDS/Private/World/OsdsTileBuilder.cpp",
+   "readers": [
+    "asphalt shader"
+   ],
+   "owner": "world",
+   "status": "main"
+  },
+  {
+   "carrier": "Asphalt:faces.GravelAsphalt",
+   "meaning": "gravel faces for the tyre",
+   "writer": "Source/OSDS/Private/World/OsdsTileBuilder.cpp (FSurfaceMap)",
+   "readers": [
+    "AOsdsWorldTile::SurfaceAtFace (tyre grip, road noise, rumble)"
+   ],
+   "owner": "world",
+   "status": "main"
+  },
+  {
+   "carrier": "Concrete:VC.g",
+   "meaning": "gutter pan grime",
+   "writer": "Source/OSDS/Private/World/OsdsTileBuilder.cpp",
+   "readers": [
+    "concrete shader"
+   ],
+   "owner": "world",
+   "status": "main"
+  },
+  {
+   "carrier": "Concrete:VC.b",
+   "meaning": "curb",
+   "writer": "Source/OSDS/Private/World/OsdsTileBuilder.cpp",
+   "readers": [
+    "concrete shader"
+   ],
+   "owner": "world",
+   "status": "main"
+  },
+  {
+   "carrier": "Water:VC.r",
+   "meaning": "water colour blend",
+   "writer": "Source/OSDS/Private/World/OsdsTileBuilder.cpp",
+   "readers": [
+    "water shader"
+   ],
+   "owner": "world",
+   "status": "main"
+  },
+  {
+   "carrier": "Building:UV1.x",
+   "meaning": "building shader kind (OsdsSurfaceKind namespace)",
+   "writer": "OsdsTileDetail::BuildBuildings",
+   "readers": [
+    "building shader"
+   ],
+   "owner": "world",
+   "status": "main"
+  },
+  {
+   "carrier": "Building:UV1.y",
+   "meaning": "stable per-object seed",
+   "writer": "OsdsTileDetail::BuildBuildings",
+   "readers": [
+    "building, props and foliage shaders"
+   ],
+   "owner": "world",
+   "status": "main"
+  },
+  {
+   "carrier": "Scan:CLAS",
+   "meaning": "surface class a, class b, weight, confidence",
+   "writer": "OsdsScan (only with -OsdsScan)",
+   "readers": [],
+   "owner": "world",
+   "status": "main",
+   "note": "No reader yet (OsdsTileBuilder.h)."
+  },
+  {
+   "carrier": "Scan:ALBD",
+   "meaning": "de-lit albedo, canopy cover",
+   "writer": "OsdsScan (only with -OsdsScan)",
+   "readers": [],
+   "owner": "graphics",
+   "status": "main",
+   "note": "No reader yet."
+  },
+  {
+   "carrier": "Scan:HGHT",
+   "meaning": "ground offset, canopy top",
+   "writer": "OsdsScan (only with -OsdsScan)",
+   "readers": [],
+   "owner": "world",
+   "status": "main",
+   "note": "No reader yet."
+  },
+  {
+   "carrier": "Scan:BLDG",
+   "meaning": "building records: footprint, height, roof form, colours",
+   "writer": "lidar roof fit",
+   "readers": [
+    "building builder"
+   ],
+   "owner": "world",
+   "status": "planned",
+   "note": "World thread loop 3. Roof colour is measured here and owned by graphics."
+  },
+  {
+   "carrier": "Scan:INST",
+   "meaning": "object records: scatter, trees, furniture",
+   "writer": "ground detail scatter",
+   "readers": [
+    "HISM placement"
+   ],
+   "owner": "world",
+   "status": "planned",
+   "note": "World thread loop 4."
+  },
+  {
+   "carrier": "Scan:FACT",
+   "meaning": "place facts per building and cell, with confidence and source",
+   "writer": "OsdsPlaceHub bake",
+   "readers": [
+    "every system",
+    "OSDS.Knowledge.Explain"
+   ],
+   "owner": "hive",
+   "status": "planned",
+   "note": "Hive step 3."
+  },
+  {
+   "carrier": "Scan:RCPE",
+   "meaning": "the tile recipe: ground recipe and projector channels in one texture",
+   "writer": "OsdsGroundRecipe + projector",
+   "readers": [
+    "ground and asphalt shaders"
+   ],
+   "owner": "hive",
+   "status": "planned",
+   "note": "Hive step 3."
+  }
+ ]
+}

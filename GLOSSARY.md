@@ -65,6 +65,18 @@ _Avoid_: seam (a Seam is a Tile border), edge line
 The rules about how real surfaces age and weather (where puddles, oil, cracks, dirt, grime, moss, rust and wear appear) that the materials follow everywhere.
 _Avoid_: detail rules, weathering table
 
+**Hive**:
+The one shared knowledge layer that every system reads and feeds: the Vocabulary, the knowledge rules (Material knowledge, Place graph, Transitions, car data), each Tile's knowledge and the live facts. Many readers, one writer per channel. docs/hive.md.
+_Avoid_: hive mind (in code and docs), blackboard
+
+**Vocabulary**:
+The list of ids in `data/knowledge/vocab.json`: each surface once (its Material knowledge id) and how the tyre, the scan, the tile layers and the id view name it.
+_Avoid_: surface map, id table
+
+**Channel map**:
+The list in `data/knowledge/channels.json` of every per-cell or per-vertex channel the world writes, with its one writer and its readers.
+_Avoid_: mask list
+
 **World cache**:
 The generated results for each Tile (Place recipe, cleaned Aerial imagery, AI-made surface detail) saved on the player's disk and reused on later visits.
 _Avoid_: map cache (that holds raw downloads)
