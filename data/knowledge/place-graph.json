@@ -188,7 +188,7 @@
       "why": "Desert cities: stucco in sand and earth tones, flat roofs behind parapets." },
     { "if": ["climate:mediterranean"], "then": { "detail:chimney": 0.15, "palette:california_stucco": 0.7, "detail:tile_roof": 0.4 } },
     { "if": ["climate:oceanic", "form:lowrise"], "then": { "palette:painted_wood": 0.6, "detail:pitched_roof": 0.7 } },
-    { "if": ["climate:humid_continental"], "then": { "detail:chimney": 0.55, "palette:brick_red": 0.55 } },
+    { "if": ["climate:humid_continental"], "then": { "detail:chimney": 0.55 } },
     { "if": ["climate:humid_continental", "form:lowrise"], "then": { "detail:pitched_roof": 0.6 } },
     { "if": ["region:northeast", "era:before_1945"], "then": { "detail:cornice": 0.7, "palette:brick_red": 0.8 } },
     { "if": ["region:midwest", "era:before_1945"], "then": { "detail:cornice": 0.6, "palette:brick_red": 0.8 } },

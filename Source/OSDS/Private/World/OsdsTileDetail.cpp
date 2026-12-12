@@ -408,7 +408,10 @@ namespace OsdsTileDetail
 		{
 			switch (Band)
 			{
-			case North: Set({ 0.08f, 0.30f, 0.58f, 0.f, 0.04f, 0.f, 0.f }); break;
+			// The North's houses: vinyl and other siding most, brick about one in eight (US Census Survey of
+			// Construction, principal exterior wall material of new single-family homes, Northeast and
+			// Midwest; the 0.12 brick share is an estimate across the older stock).
+			case North: Set({ 0.08f, 0.12f, 0.76f, 0.f, 0.04f, 0.f, 0.f }); break;
 			case South: Set({ 0.10f, 0.50f, 0.38f, 0.f, 0.02f, 0.f, 0.f }); break;
 			case Dry: Set({ 0.80f, 0.06f, 0.12f, 0.02f, 0.f, 0.f, 0.f }); break;
 			case Tropic: Set({ 0.78f, 0.06f, 0.12f, 0.04f, 0.f, 0.f, 0.f }); break;
@@ -913,6 +916,12 @@ namespace OsdsTileDetail
 				In.bHouse = bHouse; In.bMainStreet = bMainStreet; In.bDowntown = bDowntown; In.bCurtain = bCurtain; In.bDeco = bDeco; In.bTower = bTower || bFloating;
 				In.Hash = Hash(H, 41);
 				WallMat = WallMaterialFor(In);
+				// A brick palette the place graph guessed (not a colour measured or mapped) belongs on a brick wall
+				// only: on siding, render or block it painted every house brick red (Barnegat NJ review, where
+				// Street View shows grey and beige vinyl siding).
+				const bool bPaletteMismatch = BP && BP->bHasColour && !BP->bColourFromData && WallMat != OsdsWallMaterial::Brick
+					&& BP->Palette.ToString().Contains(TEXT("brick"));
+				if (bPaletteMismatch) Wall = Pick(MaterialWalls(WallMat), Hash(H, 42));
 				if (WallMat != OsdsWallMaterial::Render && !(BP && BP->bHasColour) && !bMappedColour) Wall = Pick(MaterialWalls(WallMat), Hash(H, 42));
 				// The Material layer (ADR 0008, #178): the knowledge entry this wall is, so the shader
 				// answers light with that material's roughness, specular and wet response; unpainted
@@ -928,7 +937,7 @@ namespace OsdsTileDetail
 					LayerRow = OsdsMaterialLayer::WallRow(Choice);
 					const bool bOwnColour = LayerRow == OsdsMaterialLayer::BrickCommon || LayerRow == OsdsMaterialLayer::StoneLimestone || LayerRow == OsdsMaterialLayer::ConcreteCast
 						|| LayerRow == OsdsMaterialLayer::SteelGalvanized || LayerRow == OsdsMaterialLayer::SteelRusted;
-					if (bOwnColour && !(BP && BP->bHasColour) && !bMappedColour)
+					if (bOwnColour && !(BP && BP->bHasColour && !bPaletteMismatch) && !bMappedColour)
 					{
 						// Each building's own lot of the material: a little lighter or darker, a little more or less saturated (estimate).
 						const FLinearColor Base = OsdsMaterialLayer::Table()[LayerRow].Albedo;
@@ -2110,9 +2119,12 @@ namespace OsdsTileDetail
 		const FOsdsRoadNetwork& Roads = B.Roads;
 		FOsdsMeshData& Props = B.Layer(EOsdsTileLayer::Props);
 		const bool bDeco = StyleForPlace(X.LatDeg, X.LonDeg) == EBuildingStyle::MiamiBeachDeco;
-		// Poles every 33 m on curbed sides, staggered side to side, anchored to the world
-		// so the rhythm runs on across tile seams.
-		constexpr double SpacingM = 33.0;
+		// Poles on curbed and town sides, anchored to the world so the rhythm runs on across tile seams.
+		// Spacing by road class: arterials both sides, staggered, every 33 m; a collector (tertiary) one
+		// side every 45 m; a residential or minor street one side every 70 m, about a pole at each end of
+		// an ordinary block (US cities light residential streets at 150-250 ft spacing on one side,
+		// arterials on both; estimate from typical city lighting standards). OSM street_lamp nodes, where
+		// mapped, are the better source (Knowledge/OsdsRoadsideData, -OsdsLive only for now).
 		// Miami Beach's poles are light grey (as in the reference frame), the lanterns small drums.
 		const FLinearColor PoleColour = bDeco ? FLinearColor::FromSRGBColor(FColor(176, 180, 180)) : FLinearColor::FromSRGBColor(FColor(150, 152, 150));
 		const FLinearColor LensColour(1.0f, 0.86f, 0.68f);
@@ -2120,12 +2132,19 @@ namespace OsdsTileDetail
 		{
 			const FOsdsRibbon& Ribbon = Roads.Ribbons[r];
 			if (Ribbon.bService || Ribbon.bTrack || Ribbon.St.Num() < 2) continue;
+			const bool bArterial = Ribbon.Class == TEXT("motorway") || Ribbon.Class == TEXT("trunk") || Ribbon.Class == TEXT("primary") || Ribbon.Class == TEXT("secondary");
+			const bool bCollector = Ribbon.Class == TEXT("tertiary");
+			const double SpacingM = bDeco ? 33.0 : bArterial ? 33.0 : bCollector ? 45.0 : 70.0;
+			const int32 Sides = (bDeco || bArterial) ? 2 : 1;
 			const FVector2d T0 = Ribbon.St[0].T;
 			const double Canon = (T0.X > 1e-6 || (FMath::Abs(T0.X) <= 1e-6 && T0.Y > 0.0)) ? 1.0 : -1.0;
 			const FVector2d World0(static_cast<double>(X.Data.Id.X) * X.Side + Ribbon.St[0].C.X, static_cast<double>(X.Data.Id.Y) * X.Side + Ribbon.St[0].C.Y);
 			const double Anchor = FVector2d::DotProduct(World0, T0) * Canon;
+			// One-sided streets keep their poles on the same side along the whole way (the side the world
+			// anchor's direction puts first), so a street does not alternate sides at each tile seam.
 			for (int32 SideIndex = 0; SideIndex < 2; ++SideIndex)
 			{
+				if (Sides == 1 && SideIndex != (Canon > 0.0 ? 1 : 0)) continue;
 				const FOsdsRibbonSide& Side = Ribbon.Sides[SideIndex];
 				const double Sgn = SideIndex == 0 ? -1.0 : 1.0;
 				const double Stagger = SideIndex == 0 ? 0.0 : 0.5 * SpacingM;
