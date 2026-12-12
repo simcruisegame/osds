@@ -840,7 +840,7 @@ g += float3(lip, 0.0);
 // The AI detail kit (DetailKitCode): aggregate and cracks up close; the gravel edge is soil.
 {
 	FDK dk; float2 dn;
-	float3 kr = dk.Sample(DetailAlb, DetailAlbSampler, DetailNrm, DetailNrmSampler, grav > 0.5 ? 10.0 : 0.0, m, 1.0, length(fwidth(m)), Depth, DetailLayer, dn);
+	float3 kr = dk.Sample(DetailAlb, DetailAlbSampler, DetailNrm, DetailNrmSampler, grav > 0.5 ? 4.0 : 0.0, m, 1.0, length(fwidth(m)), Depth, DetailLayer, dn);
 	col *= kr;
 	g += float3(dn * 0.6, 0.0);
 }

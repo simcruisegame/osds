@@ -100,7 +100,9 @@ if (-not $NoBuild) {
 # 3. One game run per pose, so each pose gets its own window size, time and start.
 foreach ($P in $Poses) {
     $PoseArg = "$($P.name),$($P.lat),$($P.lon),$($P.heading),$($P.hfov)"
-    if ($P.snap -or $P.pitch) { $PoseArg += ",$(if ($P.snap) { $P.snap } else { '-' }),$(if ($P.pitch) { $P.pitch } else { 0 })" }
+    if ($P.snap -or $P.pitch -or $P.turn) { $PoseArg += ",$(if ($P.snap) { $P.snap } else { '-' }),$(if ($P.pitch) { $P.pitch } else { 0 })" }
+    # turn: degrees to look away from the snapped road (a roadside close-up), after the snap.
+    if ($P.turn) { $PoseArg += ",$($P.turn)" }
     $Start = if ($P.world -eq 'bundled') { '-OsdsWorld' } else { "-OsdsStart=$($P.lat),$($P.lon)" }
     # The photograph's month (grass and season follow it, not the PC's date) and its sky cover when the pose states one.
     $Sky = "-OsdsMonth=$(([datetime]$P.utc).ToUniversalTime().Month)"
