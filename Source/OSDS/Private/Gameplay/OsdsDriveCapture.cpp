@@ -4,6 +4,7 @@
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
+#include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "Environment/OsdsEnvironment.h"
 #include "Environment/OsdsEnvironmentSubsystem.h"
@@ -506,6 +507,15 @@ void AOsdsDriveCapture::TickRealism(float DeltaSeconds, AOsdsPlayerController* P
 	if (++RealismFrames >= 120 && Clock > 4.f)
 	{
 		Shoot(TEXT("realism-") + Pose.Name, false);
+		// -OsdsRealismBuffers: also dump the G-buffer and the HDR scene colour (linear, EXR) for the
+		// offline look fit (lab/realism/lookfit.py). Unreal writes them to Saved/Screenshots.
+		if (FParse::Param(FCommandLine::Get(), TEXT("OsdsRealismBuffers")) && GEngine)
+		{
+			GEngine->Exec(GetWorld(), TEXT("r.BufferVisualizationDumpFramesAsHDR 1"));
+			GEngine->Exec(GetWorld(), TEXT("r.BufferVisualizationDumpFrames 1"));
+			GEngine->Exec(GetWorld(), *FString::Printf(TEXT("HighResShot 1 filename=%s"),
+				*FPaths::Combine(OutputDir, TEXT("buffers-") + Pose.Name + TEXT(".png"))));
+		}
 		UE_LOG(LogOsdsDriveCapture, Display, TEXT("REALISM %s: lat %.7f lon %.7f heading %.1f hfov %.1f eye %s ground %.2f m"),
 			*Pose.Name, Pose.LatDeg, Pose.LonDeg, Pose.HeadingDeg, Pose.HorizontalFovDeg, *Eye.ToString(), GroundCm / 100.0);
 		RealismFrames = 0;

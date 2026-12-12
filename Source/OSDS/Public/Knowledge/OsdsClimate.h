@@ -78,6 +78,14 @@ namespace OsdsClimate
 	OSDS_API float DormantShareOfDry(float GrassDry);
 
 	/**
+	 * Share of deciduous broadleaf trees bare of leaves at a place and month (0 in leaf, 1 bare),
+	 * by Köppen class family (generative-realism loop 2). Estimates after the USA National
+	 * Phenology Network leaf-out and leaf-fall maps and MODIS land-surface phenology; the trees
+	 * draw their twig look above 0.5.
+	 */
+	OSDS_API float LeafOffShare(uint8 Class, FName ClimateFallback, double LatDeg, int32 Month);
+
+	/**
 	 * Multiplier on the green grass class colour for a dormant share. At 1 it gives straw of
 	 * linear albedo (0.19, 0.155, 0.105), weathered and greyer than fresh straw (luminance 0.159,
 	 * 2.1 times the green class colour's): an estimate inside dry-grass visible reflectance of

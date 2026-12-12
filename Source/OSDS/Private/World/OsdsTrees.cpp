@@ -39,6 +39,8 @@
 #include "Misc/App.h"
 #include "Misc/Paths.h"
 #include "Presentation/OsdsGltfModel.h"
+#include "Knowledge/OsdsClimate.h"
+#include "World/OsdsCellContext.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsTileData.h"
@@ -640,15 +642,28 @@ bool AOsdsTrees::BuildMeshes()
 	if (UTexture2D* T = Texture(TEXT("tree-bark.jpg"))) Bark->SetTextureParameterValue(TEXT("Bark"), T);
 	Materials.Add(Bark);
 
+	// The season (generative-realism loop 2): in a leaf-off month deciduous broadleaves are twigs,
+	// grey-brown with the sky through them, not green crowns.
+	{
+		double Lon = 0.0, Lat = 0.0;
+		if (const AOsdsWorldStreamer* Stream = Streamer.Get()) Stream->GetFrame().WorldCmToLonLat(FVector::ZeroVector, Lon, Lat);
+		int32 Force = -1;
+		FParse::Value(FCommandLine::Get(), TEXT("OsdsLeafOff="), Force);
+		const float Share = OsdsClimate::LeafOffShare(OsdsClimate::KoppenAt(Lat, Lon), OsdsClimate::LatitudeBandFact(Lat), Lat, OsdsCellContext::CurrentMonth());
+		bLeafOff = Force >= 0 ? Force > 0 : Share >= 0.5f;
+		UE_LOG(LogOsdsTrees, Display, TEXT("Broadleaf leaf-off share %.2f at %.3f, %.3f month %d: %s"), Share, Lat, Lon, OsdsCellContext::CurrentMonth(), bLeafOff ? TEXT("bare") : TEXT("in leaf"));
+	}
 	const TCHAR* Species[2] = { TEXT("leaf"), TEXT("pine") };
+	const TCHAR* Art[2] = { bLeafOff ? TEXT("twig") : TEXT("leaf"), TEXT("pine") };
 	for (int32 S = 0; S < 2; ++S)
 	{
-		UMaterialInstanceDynamic* Crown = Leaf(*FString::Printf(TEXT("cluster-%s.png"), Species[S]));
+		UMaterialInstanceDynamic* Crown = Leaf(*FString::Printf(TEXT("cluster-%s.png"), Art[S]));
+		if (S == 0 && bLeafOff) Crown->SetVectorParameterValue(TEXT("Tint"), FLinearColor(1.f, 1.f, 1.05f));
 		{
 			// The species' leaf colour as drawn: its cluster texture's mean (alpha weighted, linear) times the tint.
 			TArray<FColor> Px;
 			int32 W = 0, H = 0;
-			if (UOsdsWorldResources::DecodeImageFile(TreeArt(FString::Printf(TEXT("cluster-%s.png"), Species[S])), Px, W, H))
+			if (UOsdsWorldResources::DecodeImageFile(TreeArt(FString::Printf(TEXT("cluster-%s.png"), Art[S])), Px, W, H))
 			{
 				FLinearColor Sum(0, 0, 0, 0);
 				double Wt = 0.0;
@@ -656,7 +671,8 @@ bool AOsdsTrees::BuildMeshes()
 				if (Wt > 0.0) LeafMean[S] = Sum * static_cast<float>(1.0 / Wt) * LeafTint;
 			}
 		}
-		UMaterialInstanceDynamic* Spray = Leaf(*FString::Printf(TEXT("spray-%s.png"), Species[S]));
+		UMaterialInstanceDynamic* Spray = Leaf(*FString::Printf(TEXT("spray-%s.png"), Art[S]));
+		if (S == 0 && bLeafOff) Spray->SetVectorParameterValue(TEXT("Tint"), FLinearColor(1.f, 1.f, 1.05f));
 		UStaticMesh* LevelMeshes[3] = { nullptr, nullptr, nullptr };
 		TArray<UMaterialInstanceDynamic*> LevelMaterials;
 		for (int32 Level = 0; Level < 3; ++Level)
@@ -1063,8 +1079,10 @@ void AOsdsTrees::Refresh()
 			// The crown's colour: its own difference from the tile's crowns in the photograph (softened
 			// to 70 %, at most -30 %/+35 % a channel), the tile's hue, and a jitter of its own: hue
 			// +-8 % (red against blue) and brightness +-15 %.
-			FLinearColor Own = TileHue;
-			if (Seen[RowIndex].A > 0.f)
+			// A bare broadleaf takes nothing from the (summer) aerial photograph's green.
+			const bool bBare = bLeafOff && !bPine;
+			FLinearColor Own = bBare ? FLinearColor::White : TileHue;
+			if (!bBare && Seen[RowIndex].A > 0.f)
 			{
 				const FLinearColor& S = Seen[RowIndex];
 				Own *= FLinearColor(FMath::Clamp(FMath::Pow(S.R, 0.7f), 0.7f, 1.35f), FMath::Clamp(FMath::Pow(S.G, 0.7f), 0.7f, 1.35f), FMath::Clamp(FMath::Pow(S.B, 0.7f), 0.7f, 1.35f), 1.f);

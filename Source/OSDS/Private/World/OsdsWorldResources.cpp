@@ -563,6 +563,32 @@ float fine = lerp(1.0, a, 0.45);
 float macro3 = dot(Texture2DSampleLevel(Asphalt, AsphaltSampler, m / sc.QP(1597.0) + 0.13, 6.0).rgb, W) / meanL;
 float paveAge = smoothstep(0.9, 1.06, macro3);
 float3 col = Tint.rgb * (lerp(0.055, 0.125, paveAge) / 0.085) * fine * v;
+// A concrete pavement (VC.g, read from the aerial photograph; generative-realism loop 3): aged
+// portland-cement concrete, albedo about 0.25-0.35 (Pomerantz et al., LBNL; estimate for the
+// mix), lighter and greyer than asphalt, with transverse contraction joints every 4.5 m (AASHTO
+// jointed plain concrete pavement spacing, 4-6 m), dark sealed lines a centimetre wide.
+{
+	float3 pcc = float3(0.30, 0.295, 0.275) * lerp(1.0, a, 0.22) * lerp(1.0, macro, 0.2) * lerp(1.0, macro2, 0.15);
+	float joint = 0.0;
+	if (VC.g > 0.5)
+	{
+		// Joints across the road: the world grid's nearer axis to the road (the ribbon's own
+		// station is not in the material), drawn as a filtered line so it neither shimmers nor vanishes.
+		// The across-road direction is the gradient of UV0.x (metres to the edge) in world metres; the
+		// joints run along it. Its sign flips at the crown, which mirrors nothing: the joints sit at
+		// whole multiples of 4.5 m either way.
+		float2 jmx = ddx(m), jmy = ddy(m);
+		float2 jdd = float2(ddx(UV0.x), ddy(UV0.x));
+		float jdet = jmx.x * jmy.y - jmx.y * jmy.x;
+		float2 acrossDir = float2(jdd.x * jmy.y - jdd.y * jmx.y, jdd.y * jmx.x - jdd.x * jmx.x) * (abs(jdet) > 1e-12 ? 1.0 / jdet : 0.0);
+		acrossDir = length(acrossDir) > 1e-4 ? normalize(acrossDir) : float2(1.0, 0.0);
+		float along = dot(m, float2(-acrossDir.y, acrossDir.x));
+		float jw = max(fwidth(along), 1e-4);
+		float jd = abs(frac(along / 4.5 + 0.5) - 0.5) * 4.5;
+		joint = saturate(1.0 - jd / max(0.012, jw)) * (1.0 - smoothstep(0.05, 0.25, jw));
+	}
+	col = lerp(col, pcc * lerp(1.0, 0.55, joint), VC.g);
+}
 float3 gravel = float3(0.26, 0.23, 0.19) * lerp(1.0, a, 1.0);
 // Broken edges (#129; UV0 = metres out from the ribbon's edge and the paved width beyond it, UV1 =
 // amplitude and gravel shoulder). The pavement ends on a ragged line about the true edge: slow wander
@@ -670,7 +696,7 @@ Roughness = lerp(Roughness, 0.66, VC.b * track);
 	#define SC_VN(q, o) (lerp(lerp(SC_TH(floor(q) + o), SC_TH(floor(q) + o + float2(1.0, 0.0)), smoothstep(0.0, 1.0, frac(q).x)), lerp(SC_TH(floor(q) + o + float2(0.0, 1.0)), SC_TH(floor(q) + o + float2(1.0, 1.0)), smoothstep(0.0, 1.0, frac(q).x)), smoothstep(0.0, 1.0, frac(q).y)))
 	float2 tq = m / 3.7;
 	float fld = 0.72 * SC_VN(tq, float2(0.0, 0.0)) + 0.28 * SC_VN(tq * 2.6 + float2(3.1, 7.7), float2(11.0, 5.0));
-	float age = saturate((macro2 - 0.97) * 5.0) * (1.0 - grav) * (VA < 0.75 ? 0.0 : 1.0);
+	float age = saturate((macro2 - 0.97) * 5.0) * (1.0 - grav) * (VA < 0.75 ? 0.0 : 1.0) * (1.0 - VC.g);
 	// The footprint that matters is the one across the crack: a crack running down the road stays a few
 	// centimetres across a pixel long after the pixel is a metre long (it vanished at 12 m with the isotropic
 	// size). The field's gradient in metres comes from its screen gradient and the pixel's metres (mx, my, det).

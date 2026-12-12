@@ -132,6 +132,8 @@ private:
 	bool bDirty = false;
 	/** Colour per crown, rounded crown light, darker crown inside and trunk foot (off: -OsdsOldTreeLook). */
 	bool bCrownLook = true;
+	/** Broadleaf crowns drawn bare (twigs) for the season at the start place (-OsdsLeafOff=0|1 forces it). */
+	bool bLeafOff = false;
 	/** Each species' leaf colour (its cluster texture's mean, linear, times its tint): the colour per crown is relative to it. */
 	FLinearColor LeafMean[2] = { FLinearColor(0.12f, 0.16f, 0.06f), FLinearColor(0.08f, 0.11f, 0.06f) };
 	int32 Placed = 0;

@@ -249,6 +249,30 @@ namespace OsdsClimate
 		return C < FirstHumidTemperate || C > LastContinental ? 0.0f : DormantShareOfDry(GrassDry(C, Fallback, LatDeg, Month));
 	}
 
+	float LeafOffShare(uint8 C, FName Fallback, double LatDeg, int32 Month)
+	{
+		if (C == 0) C = ClassOfFact(Fallback);
+		if (C == 0) return 0.0f;
+		const int32 M = NorthMonth(LatDeg, Month) - 1;
+		// Estimates, January to December (northern months), per class family (see the header).
+		static const float HotDry[12] = { 0.5f, 0.4f, 0.1f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.1f, 0.4f };
+		static const float ColdDry[12] = { 1.f, 1.f, 0.8f, 0.3f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.2f, 0.8f, 1.f };
+		static const float Cs[12] = { 0.4f, 0.35f, 0.15f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.15f, 0.35f };
+		static const float Cfa[12] = { 1.f, 1.f, 0.6f, 0.1f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.3f, 0.9f };
+		static const float Cfb[12] = { 1.f, 1.f, 0.7f, 0.2f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.1f, 0.6f, 1.f };
+		static const float D[12] = { 1.f, 1.f, 1.f, 0.6f, 0.1f, 0.f, 0.f, 0.f, 0.f, 0.3f, 0.9f, 1.f };
+		static const float E[12] = { 1.f, 1.f, 1.f, 1.f, 0.6f, 0.f, 0.f, 0.f, 0.3f, 1.f, 1.f, 1.f };
+		if (C <= 3) return 0.0f;
+		if (C == 4 || C == 6) return HotDry[M];
+		if (C == 5 || C == 7) return ColdDry[M];
+		if (C <= 10) return Cs[M];
+		// The Gulf coast and Florida keep many evergreen broadleaves (live oak, magnolia).
+		if (C <= 14) return Cfa[M] * (FMath::Abs(LatDeg) < 30.0 ? 0.4f : 1.0f);
+		if (C <= 16) return Cfb[M];
+		if (C <= 28) return D[M];
+		return E[M];
+	}
+
 	float DormantShareOfDry(float GrassDry)
 	{
 		return FMath::Clamp((GrassDry - 0.25f) * 2.5f, 0.0f, 1.0f);
