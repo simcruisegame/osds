@@ -2151,18 +2151,20 @@ namespace OsdsTileDetail
 
 	int32 BuildGroundScatter(const FContext& X)
 	{
-		static IConsoleVariable* Enabled = IConsoleManager::Get().RegisterConsoleVariable(TEXT("osds.World.GroundScatter"), 1,
-			TEXT("1 (default): grass tufts, pebbles, low shrubs and rushes within 40 m of the camera; 0: none."), ECVF_Default);
-		if (!Enabled || Enabled->GetInt() == 0 || X.B.Mask.Num() != OsdsGroundMask::Size * OsdsGroundMask::Size) return 0;
+		static IConsoleVariable* Enabled = IConsoleManager::Get().RegisterConsoleVariable(TEXT("osds.World.GroundScatter"), 0,
+			TEXT("1: grass tufts, pebbles, low shrubs and rushes within 40 m of the camera; 0 (default): none. Off until it fits the 1 ms budget (Nebraska framecheck 2026-12-12: +2.6 ms p50 on, Big Sur +0.0)."), ECVF_Default);
+		static const bool bOffFlag = FParse::Param(FCommandLine::Get(), TEXT("OsdsNoGroundScatter")); // before/after frame checks
+		if (bOffFlag || !Enabled || Enabled->GetInt() == 0 || X.B.Mask.Num() != OsdsGroundMask::Size * OsdsGroundMask::Size) return 0;
 		const FString Band = OsdsCarlaCatalog::BandAt(X.LatDeg, X.LonDeg);
 		const TArray<FOsdsCarlaEntry>& Catalogue = OsdsCarlaCatalog::Entries();
-		TArray<int32> Tufts, Dry, Rushes, Shrubs;
-		for (const int32 i : OsdsCarlaCatalog::Find(TEXT("grass"), FString()))
+		// Every band's grass and pebbles (Find with a band leaves out the rushes and the dry grass elsewhere).
+		TArray<int32> Tufts, Dry, Rushes, Shrubs, Pebbles;
+		for (int32 i = 0; i < Catalogue.Num(); ++i)
 		{
 			const FString& Key = Catalogue[i].Key;
-			(Key.Contains(TEXT("Rushes")) ? Rushes : Key.Contains(TEXT("SmallGrass")) ? Dry : Tufts).Add(i);
+			if (Catalogue[i].Kind == TEXT("pebble")) Pebbles.Add(i);
+			else if (Catalogue[i].Kind == TEXT("grass")) (Key.Contains(TEXT("Rushes")) ? Rushes : Key.Contains(TEXT("SmallGrass")) ? Dry : Tufts).Add(i);
 		}
-		const TArray<int32> Pebbles = OsdsCarlaCatalog::Find(TEXT("pebble"), FString());
 		Shrubs = OsdsCarlaCatalog::Find(TEXT("bush"), Band);
 		if (Dry.IsEmpty()) Dry = Tufts;
 		if (Tufts.IsEmpty() && Pebbles.IsEmpty()) return 0;
@@ -2192,39 +2194,77 @@ namespace OsdsTileDetail
 			const int32 Mx = FMath::Clamp(FMath::FloorToInt(P.X / X.Side * S), 0, S - 1), My = FMath::Clamp(FMath::FloorToInt(P.Y / X.Side * S), 0, S - 1);
 			return X.B.Mask[My * S + Mx];
 		};
-		// The photograph at a point: green (grass that grows) or not (dry grass, soil).
+		// What the photograph shows at a point: green growth, brown or tan (dry grass, the golden
+		// hills of a California summer), or grey (bare rock, gravel, pavement the map does not have).
+		enum class EPhoto : uint8 { Unknown, Green, Brown, Grey };
 		const FOsdsAerialImage* A = X.Aerial && X.Aerial->Width > 0 ? X.Aerial : nullptr;
 		const FIntPoint Z14 = OsdsGeo::AerialTileOf(X.Data.Id);
 		const FVector2d CellUnit(X.Data.Id.X - Z14.X * 4, X.Data.Id.Y - Z14.Y * 4);
-		auto Greenness = [&](const FVector2d& P) -> double
+		auto PhotoAt = [&](const FVector2d& P) -> EPhoto
 		{
-			if (!A) return Band == TEXT("dry") ? -1.0 : 1.0;
+			if (!A) return EPhoto::Unknown;
 			const int32 Px = FMath::Clamp(FMath::FloorToInt((P.X / X.Side + CellUnit.X) / 4.0 * A->Width), 0, A->Width - 1);
 			const int32 Py = FMath::Clamp(FMath::FloorToInt((P.Y / X.Side + CellUnit.Y) / 4.0 * A->Height), 0, A->Height - 1);
 			const FColor C = A->Pixels[Py * A->Width + Px];
-			// Excess green (2G - R - B) over brightness: above about 0.05 a canopy or a watered lawn.
-			return (2.0 * C.G - C.R - C.B) / FMath::Max(1.0, static_cast<double>(C.R + C.G + C.B)) - 0.05;
+			const double Sum = FMath::Max(1.0, static_cast<double>(C.R + C.G + C.B));
+			// Excess green (2G - R - B) over brightness above 0.05: a canopy or a watered lawn (estimate,
+			// from the aerials of the test places). Saturation under 0.12: grey.
+			if ((2.0 * C.G - C.R - C.B) / Sum > 0.05) return EPhoto::Green;
+			const double Mx = FMath::Max3(C.R, C.G, C.B), Mn = FMath::Min3(C.R, C.G, C.B);
+			if ((Mx - Mn) / FMath::Max(1.0, Mx) < 0.12) return EPhoto::Grey;
+			return C.R >= C.B ? EPhoto::Brown : EPhoto::Grey;
 		};
 
-		// A jittered 2 m grid: up to one piece in 4 m2. Density per ground (estimates, from the
-		// Street View look at verges, pasture and dirt lots): tufts on half of the green cells, pebbles
+		// A jittered 1.5 m grid: up to one piece in 2.25 m2. Density per ground (estimates, from the
+		// Street View look at verges, pasture and dirt lots): tufts on 30 % of the grass cells, pebbles
 		// on a quarter of the bare ones, a low shrub in one green cell in 80.
-		constexpr double Step = 2.0;
-		constexpr int32 MaxScatter = 40000;
+		constexpr double Step = 1.5;
+		constexpr int32 MaxScatter = 70000; // above what a tile reaches, so a full tile is never cut off in its south rows
 		const FOsdsRoadNetwork& Roads = X.B.Roads;
 		const int32 N = FMath::FloorToInt(X.Side / Step);
+		// Only where a driver can see it: within 45 m of a road (a 4 m raster stamped from every ribbon
+		// station). Away from the roads the pieces were never within 40 m of the camera and in a field
+		// country tile (Nebraska) cost 1.9 ms for nothing.
+		constexpr double NearCellM = 4.0, NearM = 45.0;
+		const int32 NC = FMath::CeilToInt(X.Side / NearCellM);
+		TBitArray<> NearRoad(false, NC * NC);
+		const int32 R = FMath::CeilToInt(NearM / NearCellM);
+		for (const FOsdsRibbon& Rb : Roads.Ribbons)
+		{
+			for (int32 k = 0; k < Rb.St.Num(); ++k)
+			{
+				// Stations can be far apart on a straight: stamp every 8 m along the segment to the next.
+				const FVector2d A0 = Rb.St[k].C;
+				const FVector2d A1 = k + 1 < Rb.St.Num() ? Rb.St[k + 1].C : A0;
+				const int32 Steps = FMath::Max(1, FMath::CeilToInt(FVector2d::Distance(A0, A1) / 8.0));
+				for (int32 t = 0; t < Steps; ++t)
+				{
+					const FVector2d C = FMath::Lerp(A0, A1, static_cast<double>(t) / Steps);
+					const int32 Cx = FMath::FloorToInt(C.X / NearCellM), Cy = FMath::FloorToInt(C.Y / NearCellM);
+					for (int32 y = FMath::Max(0, Cy - R); y <= FMath::Min(NC - 1, Cy + R); ++y)
+					for (int32 x = FMath::Max(0, Cx - R); x <= FMath::Min(NC - 1, Cx + R); ++x)
+					{
+						if (FMath::Square(x - Cx) + FMath::Square(y - Cy) <= R * R) NearRoad[y * NC + x] = true;
+					}
+				}
+			}
+		}
 		int32 Added = 0;
+		int32 Skipped[4] = { 0, 0, 0, 0 };
 		for (int32 j = 0; j < N; ++j)
 		for (int32 i = 0; i < N && Added < MaxScatter; ++i)
 		{
 			const uint32 H = Hash(GetTypeHash(X.Data.Id) ^ 0x5CA77E12u, static_cast<uint32>(j * 4099 + i));
 			const FVector2d P((i + Unit(Hash(H, 1))) * Step, (j + Unit(Hash(H, 2))) * Step);
+			if (!NearRoad[FMath::Min(NC - 1, FMath::FloorToInt(P.Y / NearCellM)) * NC + FMath::Min(NC - 1, FMath::FloorToInt(P.X / NearCellM))]) continue;
 			const FColor M = MaskAt(P);
 			const bool bWater = M.A > 127;
-			if (bWater || M.B > 127) continue; // in water, on a paved path
+			if (bWater || M.B > 127) { ++Skipped[0]; continue; } // in water, on a paved path
 			const double Roll = Unit(Hash(H, 3));
-			const bool bGreenLand = M.R > 127;
 			const bool bSand = M.G > 127;
+			const EPhoto Photo = PhotoAt(P);
+			// Grassland the map leaves blank (most of the rural US): the photo is green or brown there.
+			const bool bGreenLand = M.R > 127 || (!bSand && (Photo == EPhoto::Green || Photo == EPhoto::Brown));
 			// Rushes: wet ground within 3 m of water.
 			bool bShore = false;
 			if (!Rushes.IsEmpty() && X.IsWater)
@@ -2236,16 +2276,16 @@ namespace OsdsTileDetail
 			if (bShore && Roll < 0.6) { Pool = &Rushes; Lo = 0.7; Hi = 1.2; }
 			else if (bGreenLand && !bSand)
 			{
-				const bool bGreen = Greenness(P) > 0.0 && Band != TEXT("dry");
+				const bool bGreen = Band != TEXT("dry") && (Photo == EPhoto::Green || (Photo == EPhoto::Unknown && M.R > 127));
 				if (Roll < 0.0125 && !Shrubs.IsEmpty()) { Pool = &Shrubs; Lo = 0.35; Hi = 0.6; }
-				else if (Roll < 0.5) { Pool = bGreen ? &Tufts : &Dry; Lo = 0.5; Hi = 0.9; }
-				else if (Roll < 0.53 && !Pebbles.IsEmpty()) Pool = &Pebbles;
+				else if (Roll < 0.3) { Pool = bGreen ? &Tufts : &Dry; Lo = 0.8; Hi = 1.3; }
+				else if (Roll < 0.32 && !Pebbles.IsEmpty()) Pool = &Pebbles;
 			}
-			else if (Roll < (bSand ? 0.08 : 0.25) && !Pebbles.IsEmpty()) Pool = &Pebbles;
-			if (!Pool || Pool->IsEmpty()) continue;
+			else if (Roll < (bSand ? 0.08 : Photo == EPhoto::Grey ? 0.3 : 0.15) && !Pebbles.IsEmpty()) Pool = &Pebbles;
+			if (!Pool || Pool->IsEmpty()) { ++Skipped[3]; continue; }
 			FOsdsRoadHit Hit;
-			if (Roads.FindCarriageway(P, Hit, INDEX_NONE, 0.6) || InBuilding(P)) continue;
-			if (X.IsPavedPath && X.IsPavedPath(P)) continue;
+			if (Roads.FindCarriageway(P, Hit, INDEX_NONE, 0.6)) { ++Skipped[1]; continue; }
+			if (InBuilding(P) || (X.IsPavedPath && X.IsPavedPath(P))) { ++Skipped[2]; continue; }
 			const int32 Entry = (*Pool)[Hash(H, 4) % Pool->Num()];
 			const FOsdsCarlaEntry& E = Catalogue[Entry];
 			FOsdsPropInstance I;
@@ -2259,7 +2299,8 @@ namespace OsdsTileDetail
 			X.B.PropInstances.Add(I);
 			++Added;
 		}
-		UE_LOG(LogTemp, Verbose, TEXT("Ground scatter %d,%d: %d pieces (%s band)"), X.Data.Id.X, X.Data.Id.Y, Added, *Band);
+		UE_LOG(LogTemp, Display, TEXT("Ground scatter %d,%d: %d pieces (%s band; %d grid points left out: water %d, road %d, building or path %d, none drawn %d)"),
+			X.Data.Id.X, X.Data.Id.Y, Added, *Band, Skipped[0] + Skipped[1] + Skipped[2] + Skipped[3], Skipped[0], Skipped[1], Skipped[2], Skipped[3]);
 		return Added;
 	}
 
