@@ -8,6 +8,8 @@
 #include "Environment/OsdsDaylightModel.h"
 #include "Environment/OsdsEnvironment.h"
 #include "Environment/OsdsGraphics.h"
+#include "Gameplay/OsdsPreferences.h"
+#include "HAL/IConsoleManager.h"
 #include "Environment/OsdsPerfSampler.h"
 #include "Environment/OsdsSolarPosition.h"
 #include "Environment/OsdsWeather.h"
@@ -302,7 +304,16 @@ bool FOsdsGraphicsAutoPickTest::RunTest(const FString&)
 		TestTrue(TEXT("DLSS never renders more than TSR"), Spec.DlssScreenPercentage <= Spec.ScreenPercentage);
 		TestTrue(TEXT("DLSS renders at 33 % or more, within what its modes allow"), Spec.DlssScreenPercentage == 0.0f || Spec.DlssScreenPercentage >= 33.0f);
 	}
-	TestTrue(TEXT("High asks for DLSS"), FOsdsGraphics::Spec(P::High).DlssScreenPercentage > 0.0f);
+	TestTrue(TEXT("High can use DLSS when the player opts in"), FOsdsGraphics::Spec(P::High).DlssScreenPercentage > 0.0f);
+	{
+		// TSR is the default: with no saved choice, no console override and no launch flag, DLSS is off.
+		IConsoleVariable* Dlss = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Graphics.Dlss"));
+		FString Forced;
+		if (Dlss && Dlss->GetInt() < 0 && !OsdsPreferences::GetBool(TEXT("dlss"), false) && !FParse::Value(FCommandLine::Get(), TEXT("OsdsUpscaler="), Forced))
+		{
+			TestFalse(TEXT("TSR is the default upscaler"), FOsdsGraphics::WantsDlss());
+		}
+	}
 	TestEqual(TEXT("preset K"), OsdsUpscaler::ParseDlssPreset(TEXT("k")), 11);
 	TestEqual(TEXT("preset E"), OsdsUpscaler::ParseDlssPreset(TEXT("E")), 5);
 	TestEqual(TEXT("preset M"), OsdsUpscaler::ParseDlssPreset(TEXT("M")), 13);

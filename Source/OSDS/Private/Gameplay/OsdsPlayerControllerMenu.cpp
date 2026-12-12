@@ -9,6 +9,7 @@
 
 #include "Engine/World.h"
 #include "Environment/OsdsGraphics.h"
+#include "OsdsUpscaler.h"
 #include "Framework/Application/IInputProcessor.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Gameplay/OsdsAtlasUI.h"
@@ -270,6 +271,7 @@ FOsdsMenuState AOsdsPlayerController::MenuState() const
 	Set(EOsdsMenuRow::Trigger, AfterDot(10));
 	FOsdsMenuValue* Graphics = Set(EOsdsMenuRow::Graphics, FOsdsGraphics::ChoiceDisplay());
 	Graphics->Chosen = static_cast<int32>(FOsdsGraphics::SavedChoice());
+	Set(EOsdsMenuRow::Upscaler, FOsdsGraphics::WantsDlss() ? TEXT("DLSS") : TEXT("TSR"))->Chosen = FOsdsGraphics::WantsDlss() ? 1 : 0;
 
 	if (const UOsdsRouteSubsystem* Gps = UOsdsRouteSubsystem::Get(GetWorld()); Gps && Gps->HasRoute())
 	{
@@ -427,6 +429,11 @@ void AOsdsPlayerController::MenuAction(EOsdsMenuRow Row, int32 Dir)
 	case EOsdsMenuRow::StickResponse: ChangeSetting(8); break;
 	case EOsdsMenuRow::Trigger: ChangeSetting(10); break;
 	case EOsdsMenuRow::Graphics: FOsdsGraphics::ChooseQuality(Dir); break;
+	case EOsdsMenuRow::Upscaler:
+		if ((Dir < 0) == !FOsdsGraphics::WantsDlss()) break;
+		FOsdsGraphics::SetWantsDlss(Dir > 0);
+		ShowMessage(FOsdsGraphics::WantsDlss() ? (OsdsUpscaler::IsDlssAvailable() ? TEXT("Upscaler: DLSS") : TEXT("DLSS is not installed on this PC: TSR upscales")) : TEXT("Upscaler: TSR"), 2.f);
+		break;
 	default: break;
 	}
 }
