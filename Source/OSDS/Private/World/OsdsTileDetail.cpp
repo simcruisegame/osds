@@ -2144,15 +2144,45 @@ namespace OsdsTileDetail
 		// Spacing by road class: arterials both sides, staggered, every 33 m; a collector (tertiary) one
 		// side every 45 m; a residential or minor street one side every 70 m, about a pole at each end of
 		// an ordinary block (US cities light residential streets at 150-250 ft spacing on one side,
-		// arterials on both; estimate from typical city lighting standards). OSM street_lamp nodes, where
-		// mapped, are the better source (Knowledge/OsdsRoadsideData, -OsdsLive only for now).
+		// arterials on both; estimate from typical city lighting standards). The map first: a road with OSM
+		// street_lamp nodes snapped to it (the tile's context record) has poles where those are and nowhere
+		// else; a road mapped lit=no has none; the spacing rule fills the rest. (The roadside map arrives
+		// with the open-data fetch, -OsdsLive, for now.)
 		// Miami Beach's poles are light grey (as in the reference frame), the lanterns small drums.
 		const FLinearColor PoleColour = bDeco ? FLinearColor::FromSRGBColor(FColor(176, 180, 180)) : FLinearColor::FromSRGBColor(FColor(150, 152, 150));
 		const FLinearColor LensColour(1.0f, 0.86f, 0.68f);
+		const FOsdsTileContext* Ctx = X.Cells ? X.Cells : B.Context.Get();
+		TMultiMap<int32, TPair<int32, double>> MappedLamps; // ribbon -> (side, station)
+		if (Ctx)
+		{
+			for (const FOsdsPlacedPoint& P : Ctx->Points)
+			{
+				if (P.Kind == FName(TEXT("street_lamp")) && P.Ribbon != INDEX_NONE) MappedLamps.Add(P.Ribbon, TPair<int32, double>(P.Side, P.S));
+			}
+		}
+		auto MappedUnlit = [&](int32 r)
+		{
+			if (!Ctx || !Ctx->RibbonCells.IsValidIndex(r)) return false;
+			const FIntPoint Span = Ctx->RibbonCells[r];
+			bool bNo = false;
+			for (int32 c = Span.X; c < Span.X + Span.Y && Ctx->Cells.IsValidIndex(c); ++c)
+			{
+				const FOsdsCellContext& Cell = Ctx->Cells[c];
+				if (!Cell.bLitMapped) continue;
+				if (Cell.Lit == FName(TEXT("yes"))) return false;
+				bNo = true;
+			}
+			return bNo;
+		};
 		for (int32 r = 0; r < Roads.Ribbons.Num(); ++r)
 		{
 			const FOsdsRibbon& Ribbon = Roads.Ribbons[r];
-			if (Ribbon.bService || Ribbon.bTrack || Ribbon.St.Num() < 2) continue;
+			if (Ribbon.St.Num() < 2) continue;
+			TArray<TPair<int32, double>> Mapped;
+			MappedLamps.MultiFind(r, Mapped);
+			const bool bMapped = Mapped.Num() > 0;
+			// A mapped lamp stands wherever it is mapped (a lit car park lane too); the rule lights public streets only.
+			if (!bMapped && (Ribbon.bService || Ribbon.bTrack || MappedUnlit(r))) continue;
 			const bool bArterial = Ribbon.Class == TEXT("motorway") || Ribbon.Class == TEXT("trunk") || Ribbon.Class == TEXT("primary") || Ribbon.Class == TEXT("secondary");
 			const bool bCollector = Ribbon.Class == TEXT("tertiary");
 			const double SpacingM = bDeco ? 33.0 : bArterial ? 33.0 : bCollector ? 45.0 : 70.0;
@@ -2165,27 +2195,39 @@ namespace OsdsTileDetail
 			// anchor's direction puts first), so a street does not alternate sides at each tile seam.
 			for (int32 SideIndex = 0; SideIndex < 2; ++SideIndex)
 			{
-				if (Sides == 1 && SideIndex != (Canon > 0.0 ? 1 : 0)) continue;
+				if (!bMapped && Sides == 1 && SideIndex != (Canon > 0.0 ? 1 : 0)) continue;
 				const FOsdsRibbonSide& Side = Ribbon.Sides[SideIndex];
 				const double Sgn = SideIndex == 0 ? -1.0 : 1.0;
 				const double Stagger = SideIndex == 0 ? 0.0 : 0.5 * SpacingM;
 				for (int32 i = 0; i + 1 < Ribbon.St.Num(); ++i)
 				{
-					if (!Side.Edge.IsValidIndex(i) || Side.Edge[i] == EOsdsRoadEdge::Rural) continue;
+					if (!Side.Edge.IsValidIndex(i) || (!bMapped && Side.Edge[i] == EOsdsRoadEdge::Rural)) continue;
 					if (Side.Cut.IsValidIndex(i) && (Side.Cut[i] || (Side.Cut.IsValidIndex(i + 1) && Side.Cut[i + 1]))) continue;
 					const FOsdsRibbonStation& A = Ribbon.St[i];
 					const FOsdsRibbonStation& Bs = Ribbon.St[i + 1];
 					const double U0 = Anchor + Canon * (A.S - Ribbon.St[0].S) - Stagger, U1 = Anchor + Canon * (Bs.S - Ribbon.St[0].S) - Stagger;
 					const double Lo = FMath::Min(U0, U1), Hi = FMath::Max(U0, U1);
-					for (double Mark = FMath::CeilToDouble(Lo / SpacingM) * SpacingM; Mark < Hi; Mark += SpacingM)
+					TArray<double, TInlineAllocator<4>> Marks;
+					if (bMapped)
 					{
-						const double Tt = (Mark - U0) / (U1 - U0);
+						const double Len = Bs.S - A.S;
+						for (const TPair<int32, double>& L : Mapped)
+						{
+							if (L.Key == SideIndex && Len > 1e-6 && L.Value >= A.S && L.Value < Bs.S) Marks.Add((L.Value - A.S) / Len);
+						}
+					}
+					else
+					{
+						for (double Mark = FMath::CeilToDouble(Lo / SpacingM) * SpacingM; Mark < Hi; Mark += SpacingM) Marks.Add((Mark - U0) / (U1 - U0));
+					}
+					for (const double Tt : Marks)
+					{
 						const FVector2d C = FMath::Lerp(A.C, Bs.C, Tt);
 						const FVector2d R = FMath::Lerp(A.R, Bs.R, Tt).GetSafeNormal();
 						const double HalfW = FMath::Lerp(A.HalfW, Bs.HalfW, Tt);
 						const bool bKerb = Side.Edge[i] == EOsdsRoadEdge::Kerb;
 						const double Walk = Side.SidewalkM.IsValidIndex(i) ? Side.SidewalkM[i] : 1.8;
-						if (bKerb && Walk < 1.2) continue;
+						if (!bMapped && bKerb && Walk < 1.2) continue;
 						const FVector2d Out = R * Sgn;
 						const FVector2d Base2 = C + Out * (HalfW + (bKerb ? OsdsRoadSection::GutterM + OsdsRoadSection::CurbBatterM + OsdsRoadSection::CurbTopM + 0.55 : OsdsRoadSection::TownEdgeM + 0.3));
 						if (IsInsideBuilding(X.Data, X.Side, Base2)) continue;
