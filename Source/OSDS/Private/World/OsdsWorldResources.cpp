@@ -436,6 +436,7 @@ if (GrassField > 0.5 && veg > 0.01)
 // upscaler's negative mip bias), or it reads as fine black speckle over every field (#197).
 float grainW = saturate(2.0 - fpx / 0.02);
 float3 detail = (lerp(float3(1.0, 1.0, 1.0), p1, grainW) * lerp(1.0, p2, 0.4)) * (bare + paved) + grass * veg + s1 * lerp(1.0, s2, 0.6) * sand;
+float clumpMul = 1.0; // the clump field (pass 2b), applied after the detail's damping below
 // The AI detail kit (DetailKitCode): the dominant ground class picks its slice (bare soil,
 // pavement concrete, sand, leaf litter under a canopy); lawns keep the grass field. Its slope
 // tilts VN, which the normal output below takes.
@@ -477,6 +478,30 @@ float3 detail = (lerp(float3(1.0, 1.0, 1.0), p1, grainW) * lerp(1.0, p2, 0.4)) *
 		float3 f2 = dk.SampleD(DetailAlb, DetailAlbSampler, DetailNrm, DetailNrmSampler, fsl, m + 0.53, 37.0, fpx, Depth, DetailLayer, 5000.0, 300000.0, n2);
 		detail *= lerp(1.0, dot(f1, W), 0.8 * fw) * lerp(1.0, dot(f2, W), 0.6 * fw);
 		VN = normalize(VN + float3((n1 * 0.5 + n2 * 0.25) * fw, 0.0));
+		// Clumps at the scale the eye resolves (pass 2b). Past about 20 m a scan's own grain is finer than
+		// a pixel and its mips average it to grey; a real dry hillside still reads as texture because its
+		// grass grows in tussocks and shrubs with shaded gaps between, about 0.3-4 m apart (estimate,
+		// California annual grassland and chaparral). So the clump field is picked per pixel at about six
+		// pixels a clump, between world-anchored octaves 0.25 m to 4 m apart (two fetches, crossfaded
+		// by distance, so it never swims), and given a hard edge: lit tops, shaded gaps.
+		// The footprint's geometric mean, and derivatives with the anisotropy clamped to 2:1, so a grazing
+		// bank is not blurred by the long axis of a trilinear (isotropic) fetch.
+		float la = length(dmx), lb = length(dmy);
+		float cpx = max(sqrt(la * lb), 1e-4);
+		float2 cdx = dmx * min(1.0, 2.0 * cpx / max(la, 1e-5)), cdy = dmy * min(1.0, 2.0 * cpx / max(lb, 1e-5));
+		float cL = clamp(log2(cpx * 6.0), -2.0, 2.0);
+		float cw = saturate((cpx - 0.012) / 0.02) * saturate((3.0 - log2(cpx * 6.0)) * 1.0) * (1.0 - water) * (1.0 - paved);
+		[branch] if (cw > 0.0)
+		{
+			FGF fc;
+			float o0 = floor(cL), ct = cL - o0;
+			float c0 = fc.T(FieldNoise, FieldNoiseSampler, m, cdx, cdy, exp2(-o0), 1664.0, float2(0.37, 0.19)).b;
+			float c1 = fc.T(FieldNoise, FieldNoiseSampler, m, cdx, cdy, exp2(-o0 - 1.0), 1664.0, float2(0.61, 0.47)).b;
+			float cn = smoothstep(0.32, 0.68, lerp(c0, c1, ct));
+			// Dry grass and scrub: strong (tussocks); green lawn weaker (estimate).
+			float cs = (0.55 * veg * lerp(0.6, 1.0, GrassDry) + 0.3 * bare + 0.2 * sand) * cw;
+			clumpMul = lerp(1.0, lerp(0.55, 1.3, cn), cs);
+		}
 	}
 }
 float dl = dot(detail, W);
@@ -561,6 +586,28 @@ baseColor *= lerp(1.0, dl, 0.55 * veg + 0.25 * sand + 0.4 * (bare + paved)) * hu
 		baseColor = lerp(baseColor, face, steep * bareShare * (1.0 - water));
 	}
 }
+// Terrain texture engine, pass 2: relief you see at 40 m to 3 km. Colour detail blurs away there (a
+// pixel covers 0.2-1 m); what makes a real hillside read as textured is light on its shape: shrubs,
+// oak crowns and grass clumps stand up and throw shade. The aerial photograph tells where they are:
+// on vegetated and bare ground, darker is taller (crowns and shrubs over grass and soil), so the
+// photograph's log luminance is a height field, about 1 m of height per e-fold of brightness
+// (estimate), and its slope tilts the normal the sun lights. Sampled at the mip the pixel covers,
+// so it never aliases; off on water and pavement. Four fetches (about 0.1 ms, estimate).
+{
+	float tex = 1.0 / 1024.0;
+	float2 tuv = (Cell.xy + uv) * aq;
+	float plod = clamp(log2(max(min(length(ddx(m)), length(ddy(m))) / photoPx, 1.0)), 0.0, 6.0);
+	float ts = tex * exp2(plod); // one texel of that mip
+	float hx1 = log(max(dot(Texture2DSampleLevel(Aerial, AerialSampler, tuv + float2(ts, 0.0), plod).rgb, W), 1e-3));
+	float hx0 = log(max(dot(Texture2DSampleLevel(Aerial, AerialSampler, tuv - float2(ts, 0.0), plod).rgb, W), 1e-3));
+	float hy1 = log(max(dot(Texture2DSampleLevel(Aerial, AerialSampler, tuv + float2(0.0, ts), plod).rgb, W), 1e-3));
+	float hy0 = log(max(dot(Texture2DSampleLevel(Aerial, AerialSampler, tuv - float2(0.0, ts), plod).rgb, W), 1e-3));
+	float span = 2.0 * photoPx * exp2(plod); // metres between the two taps
+	float2 grad = -float2(hx1 - hx0, hy1 - hy0) / span * 1.0; // metres of height per metre (darker is taller)
+	grad = clamp(grad, -0.6, 0.6);
+	float rw = (1.0 - water) * (1.0 - paved) * (Cell.z > 0.5 ? 1.0 : 0.0) * saturate((300000.0 - Depth) / 100000.0);
+	VN = normalize(VN - float3(grad * rw, 0.0));
+}
 // Winter dormancy (Dormant, OsdsClimate::DormantShare): anything green, from the class colour or
 // from a summer photograph, turns straw: the same hue as DormantGrassTint (1.2, 0.98, 0.66) at
 // 1.6x the photograph's luminance, capped at 0.16 (green grass reflects about 0.07 of visible
@@ -586,6 +633,9 @@ baseColor *= lerp(1.0, dl, 0.55 * veg + 0.25 * sand + 0.4 * (bare + paved)) * hu
 	baseColor = Lb + (baseColor - Lb) * (sat > sMax && den > 1e-5 ? saturate(sMax * Lb / den) : 1.0);
 	baseColor *= min(1.0, lerp(0.8, 0.18, veg) / Lb);
 }
+// The clumps go on after the albedo cap: a pale dry hill sits at the cap, and a cap applied after them
+// flattened their lit half and with it the whole pattern (seen 2026-12-12, Laguna Seca bank).
+baseColor *= clumpMul;
 // Inland water seen from a car reads dark, not teal: open water reflects about 6 % of sunlight (the
 // usual albedo figure for lakes, estimate here), and a pond in dry country is olive-brown with sediment
 // and algae (estimate). The teal stood out as bright pools beside Laguna Seca (2026-12-05).
