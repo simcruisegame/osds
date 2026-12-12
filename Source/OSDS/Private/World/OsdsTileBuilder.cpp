@@ -868,6 +868,8 @@ namespace OsdsTileBuilder
 
 		// Road conditioning: ground under every paved footprint sits just below it.
 		const double EdgeReach = 1.42 * Cell; // a ground cell's diagonal
+		// Every road within this distance of a vertex is found (GatherSegments' bins); beyond it, only some.
+		constexpr double SearchM = 22.0;
 		TArray<TPair<int32, int32>> Segments;
 		for (int32 j = 0; j <= N; ++j)
 		for (int32 i = 0; i <= N; ++i)
@@ -907,8 +909,13 @@ namespace OsdsTileBuilder
 			double SectionDist = TNumericLimits<double>::Max(), SectionTarget = H;
 			auto Consider = [&](double AbsL, double HalfW, double Outer, double Lowest, double OuterH, double Along, const FOsdsTransition* Transition = nullptr, bool bUnpaved = false)
 			{
-				// Beyond a rural shoulder, the nearest road's cross-section shapes the ground.
-				if (Transition && AbsL > Outer && Along <= 0.0 && AbsL - Outer < Transition->ReachM)
+				// Beyond a rural shoulder, the nearest road's cross-section shapes the ground. It must be back on
+				// the natural ground before the segment search's sure reach (SearchM from the centre line): past
+				// it the search finds a road only where a bin happens to hold it, so a section reaching further
+				// stopped on the bins' staircase, a saw-tooth ridge along the bank (Laguna Seca's run-off, 20 m
+				// past a 7.7 m edge, 2026-12-12).
+				const double Reach = Transition ? FMath::Min(Transition->ReachM, SearchM - Outer - Cell) : 0.0;
+				if (Transition && AbsL > Outer && Along <= 0.0 && AbsL - Outer < Reach)
 				{
 					const double D = AbsL - Outer;
 					if (D < SectionDist)
@@ -916,7 +923,8 @@ namespace OsdsTileBuilder
 						SectionDist = D;
 						// The far end blends back to the natural ground, so a cut into a steep hill or a
 						// fill over a deep valley never ends in a cliff at the edge of the search.
-						const double EndW = Smooth01((D - (Transition->ReachM - SectionEndFadeM)) / SectionEndFadeM);
+						const double EndFade = FMath::Min(SectionEndFadeM, Reach);
+						const double EndW = Smooth01((D - (Reach - EndFade)) / FMath::Max(EndFade, 1e-3));
 						const double Base = OuterH - OuterGapM;
 						// Gravel roads meet the existing verge with cut and fill where needed.
 						// Creating a ditch even in flat source terrain dug a trough across the Princeton Road pull-off.
@@ -951,7 +959,7 @@ namespace OsdsTileBuilder
 				Consider(D, R, R, Pad.Height, Pad.Height, 0.0);
 			}
 			{
-				Roads.GatherSegments(P, 22.0, Segments);
+				Roads.GatherSegments(P, SearchM, Segments);
 				for (const TPair<int32, int32>& Seg : Segments)
 				{
 					const FOsdsRibbon& Ribbon = Roads.Ribbons[Seg.Key];

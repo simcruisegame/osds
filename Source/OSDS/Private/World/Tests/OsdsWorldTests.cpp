@@ -218,6 +218,97 @@ bool FOsdsLandscapeStreamedFootprintTest::RunTest(const FString& Parameters)
 // saw-tooth of ridges on a steep bank beside an avenue, and along shores). The bank must rise at no more
 // than 1:1, its crest must follow the road and not the grid's steps, and the height the game reads must
 // lie on the triangles it draws.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsBankAlongTest, "OSDS.World.Terrain.BankSmoothAlongRoad", OsdsWorldTest::Flags)
+bool FOsdsBankAlongTest::RunTest(const FString& Parameters)
+{
+	// Aaron's frame at Laguna Seca's start box (2026-12-12): saw-tooth ridges along the bank beside the run-off.
+	// The ground beside a road changes smoothly along the road: at a fixed distance from a rural edge, the
+	// conditioned change (ground less natural ground) has no metre-scale teeth. Fixture: the map helper's
+	// answer for tile 10602,25602 (OpenStreetMap ODbL roads, USGS 3DEP ground), trimmed to ground and roads.
+	FOsdsTileData Data;
+	FString Error;
+	if (!TestTrue(TEXT("fixture loads"), OsdsTileData::LoadFile(FPaths::ProjectDir() / TEXT("lab/fixtures/laguna-start-tile.json"), Data, Error))) { AddError(Error); return false; }
+	double Lon, Lat;
+	OsdsGeo::TileToLonLat(FVector2d(Data.Id.X + 0.5, Data.Id.Y + 0.5), Lon, Lat);
+	const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, OsdsGeo::TileSizeMetres(Lat));
+	const int32 N = B->TerrainN;
+	const double Cell = OsdsGeo::TileSizeMetres(Lat) / N;
+	auto NaturalAt = [&](const FVector2d& P)
+	{
+		const double Gx = FMath::Clamp(P.X / Cell, 0.0, N - 1e-6), Gy = FMath::Clamp(P.Y / Cell, 0.0, N - 1e-6);
+		const int32 I = static_cast<int32>(Gx), J = static_cast<int32>(Gy);
+		const double U = Gx - I, V = Gy - J;
+		const TArray<float>& H = B->NaturalHeights;
+		return FMath::Lerp(FMath::Lerp((double)H[J * (N + 1) + I], (double)H[J * (N + 1) + I + 1], U), FMath::Lerp((double)H[(J + 1) * (N + 1) + I], (double)H[(J + 1) * (N + 1) + I + 1], U), V);
+	};
+	double Worst = 0.0;
+	FString Where;
+	int32 Samples = 0, Teeth = 0;
+	TMap<FString, double> WorstByClass;
+	for (int32 r = 0; r < B->Roads.Ribbons.Num(); ++r)
+	{
+		const FOsdsRibbon& R = B->Roads.Ribbons[r];
+		if (R.St.Num() < 3) continue;
+		for (int32 Side = 0; Side < 2; ++Side)
+		for (double Off = 4.0; Off <= 26.0; Off += 2.0)
+		{
+			TArray<double> Change;
+			TArray<FVector2d> At;
+			for (int32 i = 0; i + 1 < R.St.Num(); ++i)
+			{
+				const FOsdsRibbonStation& A = R.St[i];
+				const FOsdsRibbonStation& Bs = R.St[i + 1];
+				const bool bRural = R.Sides[Side].Edge.IsValidIndex(i) && R.Sides[Side].Edge[i] == EOsdsRoadEdge::Rural && !R.Sides[Side].Cut[i] && !A.bBridge && !Bs.bBridge;
+				double Outer, OuterH;
+				B->Roads.OuterEdge(r, i, Side, Outer, OuterH);
+				const int32 Steps = FMath::Max(1, FMath::CeilToInt((Bs.S - A.S) / 1.0));
+				for (int32 k = 0; k < Steps; ++k)
+				{
+					const double T = static_cast<double>(k) / Steps;
+					const FVector2d P = FMath::Lerp(A.C, Bs.C, T) + FMath::Lerp(A.R, Bs.R, T).GetSafeNormal() * ((Side ? 1.0 : -1.0) * (Outer + Off));
+					const bool bIn = bRural && P.X > 4.0 && P.Y > 4.0 && P.X < N * Cell - 4.0 && P.Y < N * Cell - 4.0;
+					// Only where this road is the nearest: elsewhere another road's shape is meant to win.
+					bool bNearest = bIn;
+					if (bIn)
+					{
+						TArray<TPair<int32, int32>> Segs;
+						B->Roads.GatherSegments(P, Outer + Off + 2.0, Segs);
+						for (const TPair<int32, int32>& Sg : Segs)
+						{
+							if (Sg.Key == r) continue;
+							const FOsdsRoadHit H = B->Roads.Project(Sg.Key, Sg.Value, P);
+							if (FMath::Abs(H.Along) < 0.01 && FMath::Abs(H.Lateral) < Outer + Off + 8.0) { bNearest = false; break; }
+						}
+					}
+					Change.Add(bNearest ? B->TerrainHeightAt(P) - NaturalAt(P) : TNumericLimits<double>::Max());
+					At.Add(P);
+				}
+			}
+			for (int32 k = 2; k + 2 < Change.Num(); ++k)
+			{
+				const double C0 = Change[k - 2], C1 = Change[k], C2 = Change[k + 2];
+				if (C0 == TNumericLimits<double>::Max() || C1 == TNumericLimits<double>::Max() || C2 == TNumericLimits<double>::Max()) continue;
+				++Samples;
+				const double Tooth = FMath::Abs(C0 - 2.0 * C1 + C2);
+				Teeth += Tooth > 0.3 ? 1 : 0;
+				double& ByClass = WorstByClass.FindOrAdd(FString::Printf(TEXT("%s/%.0f"), *R.Class, Off));
+				ByClass = FMath::Max(ByClass, Tooth);
+				if (Tooth > Worst) { Worst = Tooth; Where = FString::Printf(TEXT("%s %s side %d %.0f m past the edge at (%.1f, %.1f)"), *R.Class, *R.Name, Side, Off, At[k].X, At[k].Y); }
+			}
+		}
+	}
+	FString Classes;
+	for (const TPair<FString, double>& C : WorstByClass) if (C.Value > 0.3) Classes += FString::Printf(TEXT(" %s:%.2f"), *C.Key, C.Value);
+	AddInfo(FString::Printf(TEXT("BANKALONG %d samples, %d teeth over 0.3 m; worst along-road tooth %.2f m: %s; by class/offset:%s"), Samples, Teeth, Worst, *Where, *Classes));
+	TestTrue(TEXT("rural banks sampled"), Samples > 1000);
+	// The track's run-off banks (Aaron's frame): 1.13 m teeth 16 m out before the fix. Minor roads still show
+	// up to about 1.4 m at bends and joins (reported above; an open item, docs/release/bugs.md).
+	double Raceway = 0.0;
+	for (const TPair<FString, double>& C : WorstByClass) if (C.Key.StartsWith(TEXT("raceway/"))) Raceway = FMath::Max(Raceway, C.Value);
+	TestTrue(FString::Printf(TEXT("no tooth over 0.6 m along the track's run-off banks (worst %.2f m)"), Raceway), Raceway <= 0.6);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsBankSlopeTest, "OSDS.World.Terrain.BankSlope", OsdsWorldTest::Flags)
 bool FOsdsBankSlopeTest::RunTest(const FString& Parameters)
 {

@@ -1,6 +1,9 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "IImageWrapper.h"
+#include "Serialization/MemoryWriter.h"
+#include "Misc/FileHelper.h"
+#include "HAL/PlatformMisc.h"
 #include "IImageWrapperModule.h"
 #include "Knowledge/OsdsClimate.h"
 #include "Knowledge/OsdsRoadsideData.h"
@@ -384,6 +387,34 @@ bool FOsdsRoadStepsTest::RunTest(const FString& Parameters)
 #endif
 
 #if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTerrainProbe, "OSDS.Debug.TerrainProbe", OsdsCellContextTest::Flags)
+bool FOsdsTerrainProbe::RunTest(const FString& Parameters)
+{
+	// Debug only: builds the helper tile named by OSDS_PROBE_TILE (a saved "tile" answer) and writes its
+	// natural and conditioned ground grids to Saved/terrain-probe.bin (N, side, then 2 x (N+1)^2 floats).
+	const FString Path = FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_PROBE_TILE"));
+	if (Path.IsEmpty()) { AddInfo(TEXT("OSDS_PROBE_TILE not set: nothing to probe")); return true; }
+	FOsdsTileData Data;
+	FString Error;
+	if (!TestTrue(Error, OsdsTileData::LoadFile(Path, Data, Error))) return false;
+	double Lon, Lat;
+	OsdsGeo::TileToLonLat(FVector2d(Data.Id.X + 0.5, Data.Id.Y + 0.5), Lon, Lat);
+	const double Side = FOsdsWorldFrame::ForPlace(Lon, Lat).TileSizeM;
+	const TSharedRef<FOsdsTileBuild> Build = OsdsTileBuilder::Build(Data, Side);
+	TArray<uint8> Bytes;
+	FMemoryWriter W(Bytes);
+	int32 N = Build->TerrainN;
+	double S = Side;
+	W << N << S;
+	TArray<float> T = Build->TerrainHeights, Nat = Build->NaturalHeights;
+	for (float& V : T) W << V;
+	for (float& V : Nat) W << V;
+	const FString Out = FPaths::ProjectSavedDir() / TEXT("terrain-probe.bin");
+	FFileHelper::SaveArrayToFile(Bytes, *Out);
+	AddInfo(FString::Printf(TEXT("TERRAINPROBE tile %d,%d N %d side %.1f -> %s"), Data.Id.X, Data.Id.Y, N, Side, *Out));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRoadStepProbe, "OSDS.Debug.RoadStepProbe", OsdsCellContextTest::Flags)
 bool FOsdsRoadStepProbe::RunTest(const FString& Parameters)
 {
