@@ -152,6 +152,11 @@ private:
 		int32 Placed = 0;
 		int32 Conflicts = 0;
 		int32 Trimmed = 0;
+		/** The components that draw this tile's trees (copies of the rings), where they stand, and the shrubs they hold. */
+		TArray<TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent>> Parts;
+		bool bInstalled = false;
+		FVector InstalledAt = FVector::ZeroVector;
+		int32 InstalledShrubs = 0;
 	};
 	TMap<FIntPoint, FTileTrees> TileTrees;
 	/** The build each tile had when last seen: a new build there plants its trees and its neighbours' again. */
@@ -162,4 +167,6 @@ private:
 	double ReplantAt = 0.0;
 	void PlantTile(const FIntPoint& Id, FTileTrees& Out);
 	void PlantShrubs(const FIntPoint& Id, FTileTrees& Out);
+	void InstallTile(FTileTrees& Trees, const FVector& Origin);
+	void DropTileComponents(FTileTrees& Trees);
 };

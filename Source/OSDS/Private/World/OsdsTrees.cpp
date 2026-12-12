@@ -1100,6 +1100,51 @@ void AOsdsTrees::PlantShrubs(const FIntPoint& Id, FTileTrees& Out)
 	}
 }
 
+void AOsdsTrees::DropTileComponents(FTileTrees& Trees)
+{
+	for (const TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent>& Part : Trees.Parts)
+	{
+		if (UHierarchicalInstancedStaticMeshComponent* Component = Part.Get()) Component->DestroyComponent();
+	}
+	Trees.Parts.Reset();
+	Trees.bInstalled = false;
+}
+
+void AOsdsTrees::InstallTile(FTileTrees& Trees, const FVector& Origin)
+{
+	DropTileComponents(Trees);
+	// A copy of the ring (its mesh, materials, draw distances, shadows and collision), at the tile's
+	// corner, with the tile's instances. Its cluster tree is built now, not on a worker: an async build
+	// draws nothing until it finishes (one frame of bare hills, Tail of the Dragon pre-flight 2026-11-13).
+	auto Add = [&](UHierarchicalInstancedStaticMeshComponent* Ring, const TArray<FTransform>& List, const TArray<float>* Colours)
+	{
+		if (!Ring || List.Num() == 0) return;
+		UHierarchicalInstancedStaticMeshComponent* Part = NewObject<UHierarchicalInstancedStaticMeshComponent>(this, NAME_None, RF_Transient, Ring);
+		Part->ClearInstances();
+		Part->SetupAttachment(RootComponent);
+		Part->RegisterComponent();
+		Part->SetWorldLocation(Origin);
+		Part->AddInstances(List, false, false, false);
+		if (Colours && Part->NumCustomDataFloats == 3 && Colours->Num() == 3 * List.Num())
+		{
+			// One instance at a time: the hierarchical component's own SetCustomData keeps its
+			// instance order (it hides the engine's range form).
+			for (int32 n = 0; n < List.Num(); ++n)
+			{
+				Part->SetCustomData(n, TArrayView<const float>(Colours->GetData() + 3 * n, 3), false);
+			}
+		}
+		Part->BuildTreeIfOutdated(false, true);
+		Trees.Parts.Add(Part);
+	};
+	for (int32 i = 0; i < 6 && i < Rings.Num(); ++i) Add(Rings[i], Trees.Lists[i], &Trees.Colours[i]);
+	for (int32 i = 0; i < PalmRings.Num() && i < Trees.Palms.Num(); ++i) Add(PalmRings[i], Trees.Palms[i], nullptr);
+	Add(ShrubRing, Trees.Shrubs, nullptr);
+	Trees.bInstalled = true;
+	Trees.InstalledAt = Origin;
+	Trees.InstalledShrubs = Trees.Shrubs.Num();
+}
+
 void AOsdsTrees::Refresh()
 {
 	AOsdsWorldStreamer* Stream = Streamer.Get();
@@ -1136,6 +1181,7 @@ void AOsdsTrees::Refresh()
 		{
 			bReplanted |= bStale;
 			StaleTiles.Remove(Id);
+			if (Trees) DropTileComponents(*Trees);
 			Trees = &TileTrees.Add(Id, FTileTrees());
 			PlantTile(Id, *Trees);
 			++NewTiles;
@@ -1148,39 +1194,40 @@ void AOsdsTrees::Refresh()
 	}
 	const double PlantedS = FPlatformTime::Seconds();
 
-	// All shown tiles' trees, moved to where each tile is now.
-	TArray<TArray<FTransform>> Lists;
-	Lists.SetNum(6);
-	TArray<TArray<float>> Colours; // 3 floats per instance of each list: the crown's colour
-	Colours.SetNum(6);
-	TArray<TArray<FTransform>> PalmLists;
-	PalmLists.SetNum(PalmRings.Num());
-	TArray<FTransform> ShrubList;
+	// Each shown tile draws its trees with components of its own (copies of the rings, at the tile's
+	// corner), so a new tile builds only its own clusters: building every ring again took 35-45 ms
+	// a tile (Dragon pre-flight, 2026-12-12). The trees' feet, for the trunk pool, are gathered from all.
 	int32 BuildingConflicts = 0;
 	int32 CrownsTrimmed = 0;
+	int32 ShrubCount = 0;
 	Placed = 0;
 	Feet.Reset();
 	LastTrunkFocus = FVector(1e30);
-	auto Moved = [](TArray<FTransform>& To, const TArray<FTransform>& From, const FVector& Origin)
+	for (TPair<FIntPoint, FTileTrees>& Pair : TileTrees)
 	{
-		To.Reserve(To.Num() + From.Num());
-		for (const FTransform& Xf : From) To.Add(FTransform(Xf.GetRotation(), Xf.GetTranslation() + Origin, Xf.GetScale3D()));
-	};
+		if (!Shown.Contains(Pair.Key)) DropTileComponents(Pair.Value);
+	}
 	for (const FIntPoint& Id : Shown)
 	{
 		const AOsdsWorldTile* Tile = Stream->GetTile(Id);
-		const FTileTrees* Trees = TileTrees.Find(Id);
+		FTileTrees* Trees = TileTrees.Find(Id);
 		if (!Tile || !Trees || !Tile->GetBuild() || !Canopy.Contains(Id)) continue;
 		const FVector Origin = Tile->GetActorLocation();
-		for (int32 i = 0; i < 6; ++i)
+		if (!Trees->bInstalled || Trees->InstalledShrubs != Trees->Shrubs.Num())
 		{
-			Moved(Lists[i], Trees->Lists[i], Origin);
-			Colours[i].Append(Trees->Colours[i]);
+			InstallTile(*Trees, Origin);
 		}
-		for (int32 i = 0; i < PalmLists.Num() && i < Trees->Palms.Num(); ++i) Moved(PalmLists[i], Trees->Palms[i], Origin);
-		Moved(ShrubList, Trees->Shrubs, Origin);
+		else if (!Trees->InstalledAt.Equals(Origin, 1.0))
+		{
+			for (const TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent>& Part : Trees->Parts)
+			{
+				if (UHierarchicalInstancedStaticMeshComponent* Component = Part.Get()) Component->SetWorldLocation(Origin);
+			}
+			Trees->InstalledAt = Origin;
+		}
 		for (const FVector4& F : Trees->Feet) Feet.Add(FVector4(F.X + Origin.X, F.Y + Origin.Y, F.Z + Origin.Z, F.W));
 		Placed += Trees->Placed;
+		ShrubCount += Trees->Shrubs.Num();
 		BuildingConflicts += Trees->Conflicts;
 		CrownsTrimmed += Trees->Trimmed;
 	}
@@ -1189,40 +1236,7 @@ void AOsdsTrees::Refresh()
 	{
 		for (auto It = TileTrees.CreateIterator(); It; ++It) if (!Shown.Contains(It.Key())) It.RemoveCurrent();
 	}
-
-	for (UHierarchicalInstancedStaticMeshComponent* Ring : Rings) Ring->ClearInstances();
-	// Rebuild each ring's cluster tree now, not on a worker: with the async build the cleared
-	// rings drew no trees until it finished, so every refresh (each canopy tile that arrives)
-	// showed one frame of bare hills and a sunlit cabin (Tail of the Dragon pre-flight, the
-	// Miata's "flash frames", 2026-11-13).
-	for (int32 i = 0; i < 6; ++i)
-	{
-		Rings[i]->AddInstances(Lists[i], false, true, false);
-		if (Rings[i]->NumCustomDataFloats == 3 && Lists[i].Num() > 0)
-		{
-			// One instance at a time: the hierarchical component's own SetCustomData keeps its
-			// instance order (it hides the engine's range form).
-			for (int32 n = 0; n < Lists[i].Num(); ++n)
-			{
-				Rings[i]->SetCustomData(n, TArrayView<const float>(Colours[i].GetData() + 3 * n, 3), false);
-			}
-		}
-		Rings[i]->BuildTreeIfOutdated(false, true);
-	}
-	for (int32 i = 0; i < PalmRings.Num(); ++i)
-	{
-		PalmRings[i]->ClearInstances();
-		PalmRings[i]->AddInstances(PalmLists[i], false, true, false);
-		PalmRings[i]->BuildTreeIfOutdated(false, true);
-	}
-
-	if (ShrubRing)
-	{
-		ShrubRing->ClearInstances();
-		ShrubRing->AddInstances(ShrubList, false, true, false);
-		ShrubRing->BuildTreeIfOutdated(false, true);
-	}
-	Shrubs = ShrubList.Num();
+	Shrubs = ShrubCount;
 	const double DoneS = FPlatformTime::Seconds();
 	UE_LOG(LogOsdsTrees, Display, TEXT("%d trees and %d shrubs on %d tiles (%d planted now; %d building overlaps removed, %d crowns trimmed; %.0f ms planting, %.0f ms installing)"),
 		Placed, Shrubs, Shown.Num(), NewTiles, BuildingConflicts, CrownsTrimmed, (PlantedS - StartS) * 1000.0, (DoneS - PlantedS) * 1000.0);
@@ -1273,6 +1287,7 @@ void AOsdsTrees::Tick(float DeltaSeconds)
 		Fetches.Reset();
 		RetryAt.Reset();
 		Shown.Reset();
+		for (TPair<FIntPoint, FTileTrees>& Pair : TileTrees) DropTileComponents(Pair.Value);
 		TileTrees.Reset();
 		SeenBuilds.Reset();
 		StaleTiles.Reset();
