@@ -4,6 +4,9 @@ The short version of each release, newest first. Every release has full notes in
 
 ## Unreleased
 
+- Races end as real races do: once the winner takes the chequered flag, every car finishes the next time it crosses the line, so a lapped car no longer has to drive the lap it is down, and the result lists it as "+1 lap". The order is laps first, then time with penalties (FIA WEC: the distance each car covered up to the flag). A white flag shows on the race card on your last lap (a lapped car's too, once the leader has begun it), a chequered flag at the finish, and the fastest lap of the race is marked in purple in the result.
+- Track limits in a race: cut a corner with the whole car off the track and gain by it, and it counts as an offence. The first two are warnings, the third the black and white flag, and the fourth and every one after a 5 s penalty, as Formula One does it. Running wide gains nothing and never counts. The penalty shows on the race card and is added to your time.
+
 ## 3.1.0 (2026-12-06)
 
 **Race at the tracks, with a lap timer, hot tyres and new engine sound.**

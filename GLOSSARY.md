@@ -85,6 +85,13 @@ _Avoid_: start marker, pit marker
 **Track menu**:
 The menu the Start box opens: a Hot lap, or a race with the number of cars, the drivers' level and the laps.
 
+**Chequered flag**:
+The end of a race: shown to the first car to finish its laps, and from then on to every car at its next crossing of the line, whatever laps it has done. The White flag goes out when the leader begins the last lap.
+
+**Track limits**:
+In a race, gaining distance round the lap with the whole car off the track. Two warnings, the black and white flag on the third, a 5 s penalty for the fourth and each one after.
+_Avoid_: corner cutting penalty
+
 **Hot lap**:
 A timed lap alone on a Race track, against the ghost of the car's best valid lap there.
 
