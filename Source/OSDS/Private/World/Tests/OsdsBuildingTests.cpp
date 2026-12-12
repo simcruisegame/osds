@@ -144,6 +144,24 @@ bool FOsdsWallMaterialTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Portland OR houses mostly siding"), Share(45.52, -122.68, TEXT("house"), true, 160.0, 7.0, M::Siding) > 0.65);
 	TestTrue(TEXT("warehouses metal or block"), Share(39.96, -83.0, TEXT("warehouse"), false, 4000.0, 9.0, M::Metal) + Share(39.96, -83.0, TEXT("warehouse"), false, 4000.0, 9.0, M::Block) > 0.8);
 	TestTrue(TEXT("no siding on a big box"), Share(33.75, -84.39, TEXT("retail"), false, 6000.0, 8.0, M::Siding) < 0.01);
+	// The inventory's construction class shifts the odds: a wood frame in Atlanta mostly siding, a masonry
+	// house in Columbus mostly brick, a wood frame in Phoenix still stucco.
+	auto Built = [](double Lat, double Lon, const TCHAR* Construction, int32 Material)
+	{
+		int32 N = 0;
+		for (uint32 i = 0; i < 2000; ++i)
+		{
+			FWallMaterialInput In;
+			In.LatDeg = Lat; In.LonDeg = Lon; In.Use = TEXT("single_family"); In.bHouse = true; In.AreaM2 = 160.0; In.HeightM = 7.0; In.Construction = Construction;
+			In.Hash = HashCombine(i * 2654435761u, 0x9E3779B9u);
+			N += WallMaterialFor(In) == Material ? 1 : 0;
+		}
+		return N / 2000.0;
+	};
+	TestTrue(TEXT("wood frame in Atlanta mostly siding"), Built(33.75, -84.39, TEXT("wood"), M::Siding) > 0.5);
+	TestTrue(TEXT("masonry in Columbus mostly brick"), Built(39.96, -83.0, TEXT("masonry"), M::Brick) > 0.7);
+	TestTrue(TEXT("wood frame in Phoenix stucco"), Built(33.45, -112.07, TEXT("wood"), M::Render) > 0.7);
+	TestTrue(TEXT("manufactured home siding"), Built(39.96, -83.0, TEXT("manufactured"), M::Siding) > 0.9);
 	// The same building always gets the same material.
 	{
 		FWallMaterialInput In;
@@ -366,7 +384,7 @@ bool FOsdsBuildingAdditionsTest::RunTest(const FString& Parameters)
 	Data.Buildings.Add(Mapped);
 	const FString Json = TEXT("{\"id\":[100,200],\"status\":\"available\",\"additions\":[")
 		TEXT("{\"ring\":[[0.5,0.5],[0.52,0.5],[0.52,0.52],[0.5,0.52]],\"displayHeightM\":5.4,\"use\":\"castle\",\"stories\":3},")
-		TEXT("{\"ring\":[[0.7,0.7],[0.72,0.7],[0.72,0.72]],\"displayHeightM\":5.6,\"use\":\"single_family\",\"stories\":2},")
+		TEXT("{\"ring\":[[0.7,0.7],[0.72,0.7],[0.72,0.72]],\"displayHeightM\":5.6,\"use\":\"single_family\",\"stories\":2,\"construction\":\"wood\",\"yearBuilt\":1987},")
 		TEXT("{\"ring\":[[0.6,0.6],[0.62,0.6],[0.62,0.62]],\"heightM\":7.5},")
 		TEXT("{\"ring\":[[0.99,0.5],[1.04,0.5],[1.04,0.52]],\"displayHeightM\":5},")
 		TEXT("{\"ring\":[[0.3,0.3],[0.32,0.3],[0.32,0.32]],\"displayHeightM\":400},")
@@ -386,6 +404,8 @@ bool FOsdsBuildingAdditionsTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("inventory use"), Data.Buildings[2].Use, FString(TEXT("single_family")));
 	TestEqual(TEXT("inventory storeys"), Data.Buildings[2].Stories, 2);
 	TestEqual(TEXT("storeys known: the model height gives way (unknown 5 m)"), Data.Buildings[2].HeightM, 5.0);
+	TestEqual(TEXT("inventory construction"), Data.Buildings[2].Construction, FString(TEXT("wood")));
+	TestEqual(TEXT("block median year built"), Data.Buildings[2].YearBuilt, 1987);
 	TestTrue(TEXT("a surveyed height is measured"), Data.Buildings[3].bHeightMeasured);
 	TestEqual(TEXT("footprints for the built-up rule"), Data.BuildingFootprints.Num(), 3);
 	TestEqual(TEXT("centres for the built-up rule"), Data.BuildingCentres.Num(), 3);

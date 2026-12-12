@@ -510,6 +510,11 @@ FOsdsBuildingFactsCount ApplyBuildingFacts(FOsdsTileData& Data, const TSharedPtr
 		if (Row.Use.IsEmpty() || Row.Use == TEXT("yes")) Row.Use = Use;
 		double Stories = 0.0;
 		if (Record->TryGetNumberField(TEXT("stories"), Stories) && Stories >= 1.0 && Stories <= 60.0) Row.Stories = FMath::RoundToInt32(Stories);
+		FString Construction;
+		if (Record->TryGetStringField(TEXT("construction"), Construction) && (Construction == TEXT("wood") || Construction == TEXT("masonry") || Construction == TEXT("steel")
+			|| Construction == TEXT("manufactured") || Construction == TEXT("concrete"))) Row.Construction = Construction;
+		double Year = 0.0;
+		if (Record->TryGetNumberField(TEXT("yearBuilt"), Year) && Year >= 1700.0 && Year <= 2030.0) Row.YearBuilt = FMath::RoundToInt32(Year);
 		++Count.Uses;
 	}
 	Seen.Reset();
@@ -579,6 +584,11 @@ FOsdsBuildingFactsCount ApplyBuildingFacts(FOsdsTileData& Data, const TSharedPtr
 				Row.Stories = FMath::RoundToInt32(Stories);
 				if (!Row.bHeightMeasured) Row.HeightM = 5.0;
 			}
+			FString Construction;
+			if (Record->TryGetStringField(TEXT("construction"), Construction) && (Construction == TEXT("wood") || Construction == TEXT("masonry") || Construction == TEXT("steel")
+				|| Construction == TEXT("manufactured") || Construction == TEXT("concrete"))) Row.Construction = Construction;
+			double Year = 0.0;
+			if (Record->TryGetNumberField(TEXT("yearBuilt"), Year) && Year >= 1700.0 && Year <= 2030.0) Row.YearBuilt = FMath::RoundToInt32(Year);
 		}
 		Data.BuildingCentres.Add(Ring[0]);
 		Data.BuildingFootprints.Add(Ring);

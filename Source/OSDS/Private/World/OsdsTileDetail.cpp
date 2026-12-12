@@ -404,6 +404,24 @@ namespace OsdsTileDetail
 			if (Band == Dry || Band == Tropic) Set({ 0.50f, 0.f, 0.f, 0.30f, 0.f, 0.f, 0.20f });
 			else Set({ 0.10f, 0.f, 0.50f, 0.20f, 0.f, 0.f, 0.20f });
 		}
+		else if (bHouse && !In.Construction.IsEmpty())
+		{
+			// The inventory's construction class (USACE NSI, modeled per census block): a wood frame takes
+			// siding, or stucco in the dry West and Florida, brick only as a veneer (more of it in the South);
+			// a masonry house is brick, or block and stucco in the dry West and Florida; a manufactured home
+			// vinyl siding. The shares are estimates.
+			const bool bHot = Band == Dry || Band == Tropic;
+			if (In.Construction == TEXT("manufactured")) Set({ 0.03f, 0.f, 0.95f, 0.f, 0.f, 0.f, 0.02f });
+			else if (In.Construction == TEXT("masonry") || In.Construction == TEXT("concrete"))
+			{
+				if (bHot) Set({ 0.60f, 0.10f, 0.f, 0.30f, 0.f, 0.f, 0.f });
+				else Set({ 0.07f, 0.78f, 0.f, 0.10f, 0.05f, 0.f, 0.f });
+			}
+			else if (In.Construction == TEXT("steel")) Set({ 0.10f, 0.10f, 0.30f, 0.f, 0.f, 0.f, 0.50f });
+			else if (bHot) Set({ 0.80f, 0.02f, 0.16f, 0.02f, 0.f, 0.f, 0.f });
+			else if (Band == South) Set({ 0.08f, 0.30f, 0.60f, 0.f, 0.02f, 0.f, 0.f });
+			else Set({ 0.05f, 0.05f, 0.88f, 0.f, 0.02f, 0.f, 0.f });
+		}
 		else if (bHouse)
 		{
 			switch (Band)
@@ -911,6 +929,9 @@ namespace OsdsTileDetail
 					In.bAfter1975 = BP->Facts.Has(TEXT("era:after_1975"));
 				}
 				if (In.MaterialFact.IsNone() && !Row.WallMaterial.IsEmpty()) In.MaterialFact = FName(*(TEXT("material:") + Row.WallMaterial));
+				In.Construction = Row.Construction;
+				// The census block's median year built where the place graph gives no era.
+				if (!In.bBefore1945 && !In.bAfter1975 && Row.YearBuilt > 0) { In.bBefore1945 = Row.YearBuilt < 1945; In.bAfter1975 = Row.YearBuilt > 1975; }
 				// A raceway building: cast concrete (grandstands, garages and suites), whatever the region.
 				if (bRaceway) In.MaterialFact = FName(TEXT("material:concrete"));
 				In.bHouse = bHouse; In.bMainStreet = bMainStreet; In.bDowntown = bDowntown; In.bCurtain = bCurtain; In.bDeco = bDeco; In.bTower = bTower || bFloating;

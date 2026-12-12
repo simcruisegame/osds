@@ -96,6 +96,10 @@ struct FOsdsBuildingRow
 	/** Added by the helper's `buildings` reply where OpenStreetMap has no building: a Microsoft ML
 	 *  outline (via Overture, ODbL) or a lidar-surveyed one. Its height is the source model's estimate. */
 	bool bAddedOutline = false;
+	/** USACE NSI construction class of the structure inside (wood, masonry, steel, manufactured, concrete)
+	 *  and its census block's median year built (0 unknown): modeled by the inventory, used as odds. */
+	FString Construction;
+	int32 YearBuilt = 0;
 };
 
 /** What ApplyBuildingFacts took from a `buildings` reply. */

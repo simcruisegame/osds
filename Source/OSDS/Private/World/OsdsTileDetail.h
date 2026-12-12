@@ -82,6 +82,8 @@ namespace OsdsTileDetail
 		FName MaterialFact;       // the strongest material:* fact (OSM building:material, Wikidata P186), or none
 		FName Region, Climate;    // region:* and climate:* facts, or none
 		bool bBefore1945 = false, bAfter1975 = false;
+		/** USACE NSI construction class (wood, masonry, steel, manufactured, concrete; modeled per census block), or empty. */
+		FString Construction;
 		bool bHouse = false, bMainStreet = false, bDowntown = false, bCurtain = false, bDeco = false, bTower = false;
 		uint32 Hash = 0;
 	};
