@@ -536,6 +536,41 @@ FOsdsBuildingFactsCount ApplyBuildingFacts(FOsdsTileData& Data, const TSharedPtr
 		if ((*Style)->TryGetBoolField(TEXT("across"), bAcross)) Row.bRidgeAcross = bAcross;
 		++Count.Finishes;
 	}
+	// Buildings OpenStreetMap lacks (helper `additions`: Microsoft ML outlines that touch no mapped
+	// building or road, or lidar-surveyed ones). Appended after the mapped rows so their indices hold.
+	const int32 MaxAdditions = 600;
+	for (const TSharedPtr<FJsonObject>& Record : Records(TEXT("additions")))
+	{
+		if (Count.Additions >= MaxAdditions) break;
+		const TArray<TSharedPtr<FJsonValue>>* Points = nullptr;
+		if (!Record.IsValid() || !Record->TryGetArrayField(TEXT("ring"), Points) || Points->Num() < 3 || Points->Num() > 96) continue;
+		TArray<FVector2d> Ring;
+		FVector2d Centre = FVector2d::ZeroVector;
+		for (const TSharedPtr<FJsonValue>& P : *Points)
+		{
+			const TArray<TSharedPtr<FJsonValue>>* XY = nullptr;
+			if (!P.IsValid() || !P->TryGetArray(XY) || XY->Num() != 2) break;
+			const FVector2d U((*XY)[0]->AsNumber(), (*XY)[1]->AsNumber());
+			if (U.X < -0.05 || U.X > 1.05 || U.Y < -0.05 || U.Y > 1.05) break;
+			Ring.Add(U);
+			Centre += U;
+		}
+		if (Ring.Num() != Points->Num()) continue;
+		Centre /= Ring.Num();
+		if (Centre.X < 0.0 || Centre.X >= 1.0 || Centre.Y < 0.0 || Centre.Y >= 1.0) continue;
+		double Height = 0.0;
+		if (!Record->TryGetNumberField(TEXT("heightM"), Height)) Record->TryGetNumberField(TEXT("displayHeightM"), Height);
+		if (!(Height >= 2.0 && Height <= 85.0)) continue;
+		FOsdsBuildingRow Row;
+		Row.Ring = Ring;
+		Row.HeightM = Height;
+		Row.bHeightMeasured = Record->HasField(TEXT("heightM"));
+		Row.bAddedOutline = true;
+		Data.BuildingCentres.Add(Ring[0]);
+		Data.BuildingFootprints.Add(Ring);
+		Data.Buildings.Add(MoveTemp(Row));
+		++Count.Additions;
+	}
 	return Count;
 }
 

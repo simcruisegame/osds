@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto';
 import {archiveTile} from './overture-archive.mjs';
 import {classifyRings} from '@mapbox/vector-tile';
 import {vectorTile} from './vector-tile.mjs';
-import {verifiedFootprints,hasFootprintSurvey,footprintCandidates,footprintSurveyVersion} from './verified-footprints.mjs';
+import {verifiedFootprints,hasFootprintSurvey,footprintCandidates,footprintSurveyVersion,modelFootprints} from './verified-footprints.mjs';
 import earcut from 'earcut';
 import {cacheReader} from './atlas-cache.mjs';
 
@@ -258,7 +258,6 @@ export async function buildingEnrichment(x,y,cache,fetcher=fetch,baseline=null){
   baseline??=localBuildingTile(x,y,cache,fetcher);
   const {rows:baseRows,fingerprint,read}=baseline;stats=baseline.stats;
   base.baselineFingerprint=fingerprint;
-  if(!baseRows.length&&!hasFootprintSurvey(x,y))return {...base,status:'empty',...stats};
   const catalogKey='ov-catalog-v1';
   // A failed neighboring archive read needn't hide an already cached district.
   const catalogFile=path.join(cache,catalogKey);
@@ -268,15 +267,15 @@ export async function buildingEnrichment(x,y,cache,fetcher=fetch,baseline=null){
   if(!/^20\d\d-\d\d-\d\d\.\d{1,3}$/.test(release))throw Error('Invalid Overture release');
   base.release=release;
   const surveyVersion=footprintSurveyVersion(x,y);
-  const key=(surveyVersion?'ov-verified-v1-'+surveyVersion+'-':'ov-properties-v5-')+x+'-'+y+'-'+release+'-'+fingerprint,entry=path.join(cache,key);
+  const key=(surveyVersion?'ov-verified-v1-'+surveyVersion+'-':'ov-properties-v6-')+x+'-'+y+'-'+release+'-'+fingerprint,entry=path.join(cache,key);
   const complete=cachedProperties(entry,7*day);
-  if(complete)return {...base,...complete,additionsStatus:complete.additions?.length?'available':'empty',status:complete.updates.length||complete.finishes.length?'available':'empty',...stats};
+  if(complete)return {...base,...complete,additionsStatus:complete.additions?.length?'available':'empty',status:complete.updates.length||complete.finishes.length||complete.additions?.length?'available':'empty',...stats};
   const partial=cachedProperties(entry+'.partial',90000);
   if(partial)return {...base,...partial,additionsStatus:partial.additions?.length?'available':'empty',status:'unavailable',...stats};
   if(paused)return {...base,status:'unavailable',...stats};
   const bytes=await archiveTile(mx,my,release,read);
   const observed=bytes?records(vectorTile(bytes).layers.building,x,y):[];
-  const additions=verifiedFootprints(x,y,baseline.layers,observed);
+  const additions=surveyVersion?verifiedFootprints(x,y,baseline.layers,observed):modelFootprints(x,y,baseline.layers,observed);
   let verifyFailed=false;
   const matches=footprintMatches(baseRows,observed),finishes=surfaceUpdates(matches);
   const updates=await heightUpdates(matches,async()=>{
@@ -286,7 +285,7 @@ export async function buildingEnrichment(x,y,cache,fetcher=fetch,baseline=null){
   // Keep independently sourced finish observations usable during a transient
   // tag-replica failure. A partial response can never overwrite a verified one.
   saveProperties(verifyFailed?entry+'.partial':entry,updates,finishes,additions);
-  return {...base,updates,finishes,additions,additionsStatus:additions.length?'available':'empty',status:verifyFailed?'unavailable':updates.length||finishes.length?'available':'empty',...stats};
+  return {...base,updates,finishes,additions,additionsStatus:additions.length?'available':'empty',status:verifyFailed?'unavailable':updates.length||finishes.length||additions.length?'available':'empty',...stats};
  }catch{
   fs.writeFileSync(miss,'');return {...base,status:'unavailable',...stats};
  }

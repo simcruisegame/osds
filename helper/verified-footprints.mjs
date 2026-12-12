@@ -77,7 +77,7 @@ function occupied(layers,candidate,x,y,side){
 }
 
 // Detection can produce source candidates that fail both independent evidence checks.
-export function footprintCandidates(x,y,layers,observed,certificates=null){
+export function footprintCandidates(x,y,layers,observed,certificates=null,limit=64){
  if(!layers || observed.length>maxInputs)return [];
  const side=611.496226/Math.cosh(Math.PI*(1-2*(y+.5)/65536));
  const result=[];
@@ -100,7 +100,7 @@ export function footprintCandidates(x,y,layers,observed,certificates=null){
   result.push({id:p.id,ring,outlineHash:digest(ring),geometrySource:source.dataset,license:source.license,sourceVersion:source.version??null,
    confidence:source.confidence??null,estimatedHeight:p.height??null,
    estimateOwner:p['@height_source']===source.dataset && !sources.some(s=>s.property==='/height' && (s.dataset!==source.dataset || s.license!==source.license))?source.dataset:null});
-  if(result.length===64)break;
+  if(result.length===limit)break;
  }
  return result;
 }
@@ -154,4 +154,26 @@ export function verifiedFootprints(x,y,layers,observed,certificates=surveys.tile
  if(!district)return measured;
  const measuredIds=new Set(measured.map(row=>row.id));
  return [...measured,...corroboratedFootprints(x,y,layers,observed,district,measuredIds)].sort((a,b)=>a.id.localeCompare(b.id));
+}
+
+// Where no survey covers the tile: Microsoft's machine-learned outlines (carried by Overture under
+// ODbL) that no OpenStreetMap building or drawn road touches. Microsoft reports these US outlines
+// at 98.5 % precision and 92.4 % recall per polygon (microsoft/USBuildingFootprints
+// README); OSM has no building on many US streets, so without them whole towns are empty lots.
+// Height: Microsoft's own model estimate when plausible, else 5 m, the OpenFreeMap default height
+// for an unmapped building (estimate).
+export const modelOutlineLimit=600;
+export function modelFootprints(x,y,layers,observed){
+ const result=[];
+ for(const f of footprintCandidates(x,y,layers,observed,null,modelOutlineLimit)){
+  if(f.geometrySource!=='Microsoft ML Buildings')continue;
+  const triangles=earcut(f.ring.flat(),[],2);
+  if(triangles.length!==3*(f.ring.length-2))continue;
+  const center=f.ring.reduce((sum,p)=>[sum[0]+p[0]/f.ring.length,sum[1]+p[1]/f.ring.length],[0,0]);
+  if(center.some(v=>v<0||v>=1))continue;
+  const estimated=f.estimateOwner==='Microsoft ML Buildings' && Number.isFinite(f.estimatedHeight) && f.estimatedHeight>=2.8 && f.estimatedHeight<=35;
+  result.push({id:f.id,ring:f.ring,triangles,center,geometryStatus:'model-outline',geometrySource:f.geometrySource,license:f.license,
+   heightStatus:estimated?'source-model':'unknown',displayHeightM:estimated?f.estimatedHeight:5,displayHeightSource:estimated?f.estimateOwner:'visual assumption'});
+ }
+ return result.sort((a,b)=>a.id.localeCompare(b.id));
 }

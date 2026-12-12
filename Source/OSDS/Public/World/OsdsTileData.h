@@ -93,6 +93,9 @@ struct FOsdsBuildingRow
 	FString RoofMaterial;
 	FString WallColour;
 	FString RoofColour;
+	/** Added by the helper's `buildings` reply where OpenStreetMap has no building: a Microsoft ML
+	 *  outline (via Overture, ODbL) or a lidar-surveyed one. Its height is the source model's estimate. */
+	bool bAddedOutline = false;
 };
 
 /** What ApplyBuildingFacts took from a `buildings` reply. */
@@ -101,6 +104,7 @@ struct FOsdsBuildingFactsCount
 	int32 Heights = 0;
 	int32 Uses = 0;
 	int32 Finishes = 0;
+	int32 Additions = 0;
 };
 
 /** helper `pois` row: [[x, y], name, kind] — a named place (OpenStreetMap / Overture), e.g. "lodging", "restaurant". */

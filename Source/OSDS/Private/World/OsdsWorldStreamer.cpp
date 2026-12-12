@@ -38,7 +38,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogOsdsWorld, Log, All);
 
 static TAutoConsoleVariable<int32> CVarBuildingFacts(
 	TEXT("osds.World.BuildingFacts"), 1,
-	TEXT("1 (default): each tile's buildings take measured heights, use, storeys and mapped finishes from the helper (Overture, USACE NSI); 0: the tile's rows only."));
+	TEXT("1 (default): each tile's buildings take measured heights, use, storeys and mapped finishes from the helper (Overture, USACE NSI), and the tile gains the buildings OpenStreetMap lacks (Microsoft ML outlines via Overture); 0: the tile's rows only."));
 
 AOsdsWorldStreamer::AOsdsWorldStreamer()
 {
@@ -366,7 +366,7 @@ void AOsdsWorldStreamer::Launch(const FOsdsTileJobTicket& Ticket)
 		// The buildings' measured heights, use, storeys and mapped finishes (helper `buildings`: Overture,
 		// the USACE National Structure Inventory). The helper caches the reply a week per tile; a first
 		// visit waits at most a few seconds (on this worker, never the game thread), then builds without.
-		if (Client.IsValid() && Client->GetConfig().IsConfigured() && Data.Buildings.Num() > 0 && CVarBuildingFacts.GetValueOnAnyThread() != 0)
+		if (Client.IsValid() && Client->GetConfig().IsConfigured() && CVarBuildingFacts.GetValueOnAnyThread() != 0)
 		{
 			FOsdsAtlasRequest Request;
 			Request.Command = TEXT("buildings");
@@ -376,8 +376,8 @@ void AOsdsWorldStreamer::Launch(const FOsdsTileJobTicket& Ticket)
 			if (Facts.IsOk() && Facts.Json.IsValid() && Facts.Json->Type == EJson::Object)
 			{
 				const FOsdsBuildingFactsCount Count = OsdsTileData::ApplyBuildingFacts(Data, Facts.Json->AsObject());
-				UE_LOG(LogOsdsWorld, Log, TEXT("Tile %s buildings: %d measured heights, %d uses, %d mapped finishes (of %d)"),
-					*OsdsTileName(Data.Id), Count.Heights, Count.Uses, Count.Finishes, Data.Buildings.Num());
+				UE_LOG(LogOsdsWorld, Log, TEXT("Tile %s buildings: %d measured heights, %d uses, %d mapped finishes, %d added outlines (of %d)"),
+					*OsdsTileName(Data.Id), Count.Heights, Count.Uses, Count.Finishes, Count.Additions, Data.Buildings.Num());
 			}
 		}
 		Result->Build = OsdsTileBuilder::Build(Data, TileSizeM, Contracts, Photo.Get());

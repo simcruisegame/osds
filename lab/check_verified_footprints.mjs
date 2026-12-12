@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {footprintCandidates,verifiedFootprints,hasFootprintSurvey} from '../helper/verified-footprints.mjs';
+import {footprintCandidates,verifiedFootprints,hasFootprintSurvey,modelFootprints} from '../helper/verified-footprints.mjs';
 const id='37265c92-a1f3-4136-998c-86a1aa292ca8',ring=[[.3,.3],[.35,.3],[.35,.34],[.3,.34]];
 const props={id,has_parts:false,is_underground:false,'@geometry_source':'Microsoft ML Buildings',sources:JSON.stringify([{property:'',dataset:'Microsoft ML Buildings',license:'ODbL-1.0'}])};
 const observed={props,rings:[ring],box:[.3,.3,.35,.34]};
@@ -52,3 +52,9 @@ assert.deepEqual(supplement({},district(),{...layers,building:overlap}),[]);
 const duplicate=verifiedFootprints(0,32768,layers,[observed],{[id]:entry},district());
 assert.equal(duplicate.length,1);assert.equal(duplicate[0].heightM,5.6);assert.equal(duplicate[0].survey,'miami-dade-2021');
 console.log('Corroborated outlines, independent photo years, source-owned estimates, unknown height, geometry conflict and measured precedence passed.');
+// Where no survey covers the tile, the Microsoft outline joins with its model height, or 5 m (estimate).
+const unsurveyed=(p=props,data=[{...observed,props:p}])=>modelFootprints(0,32768,layers,data);
+assert.equal(unsurveyed().length,1);assert.equal(unsurveyed()[0].displayHeightM,5);assert.equal(unsurveyed()[0].heightStatus,'unknown');
+assert.equal(unsurveyed({...props,height:6.2,'@height_source':'Microsoft ML Buildings'})[0].displayHeightM,6.2);
+assert.equal(unsurveyed({...props,'@geometry_source':'OpenStreetMap',sources:JSON.stringify([{property:'',dataset:'OpenStreetMap',license:'ODbL-1.0'}])}).length,0);
+console.log('model footprints ok');

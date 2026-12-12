@@ -353,4 +353,38 @@ bool FOsdsBuildingFactsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// Buildings OpenStreetMap lacks (helper `additions`) join the tile after its mapped rows: the source
+// model's height when plausible, a centre inside the tile, at most 96 points; anything else is dropped.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsBuildingAdditionsTest, "OSDS.World.Buildings.Additions", OsdsBuildingTest::Flags)
+bool FOsdsBuildingAdditionsTest::RunTest(const FString& Parameters)
+{
+	FOsdsTileData Data;
+	Data.Id = FIntPoint(100, 200);
+	FOsdsBuildingRow Mapped;
+	Mapped.Ring = { FVector2d(0.1, 0.1), FVector2d(0.15, 0.1), FVector2d(0.15, 0.15) };
+	Mapped.HeightM = 5.0;
+	Data.Buildings.Add(Mapped);
+	const FString Json = TEXT("{\"id\":[100,200],\"status\":\"available\",\"additions\":[")
+		TEXT("{\"ring\":[[0.5,0.5],[0.52,0.5],[0.52,0.52],[0.5,0.52]],\"displayHeightM\":5.4},")
+		TEXT("{\"ring\":[[0.6,0.6],[0.62,0.6],[0.62,0.62]],\"heightM\":7.5},")
+		TEXT("{\"ring\":[[0.99,0.5],[1.04,0.5],[1.04,0.52]],\"displayHeightM\":5},")
+		TEXT("{\"ring\":[[0.3,0.3],[0.32,0.3],[0.32,0.32]],\"displayHeightM\":400},")
+		TEXT("{\"ring\":[[0.3,0.3],[0.32,0.3]],\"displayHeightM\":5}]}");
+	TSharedPtr<FJsonObject> Reply;
+	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Json);
+	if (!TestTrue(TEXT("reply parses"), FJsonSerializer::Deserialize(Reader, Reply) && Reply.IsValid())) return false;
+
+	const FOsdsBuildingFactsCount Count = OsdsTileData::ApplyBuildingFacts(Data, Reply);
+	TestEqual(TEXT("two outlines join (outside the tile, too tall and two points are dropped)"), Count.Additions, 2);
+	if (!TestEqual(TEXT("rows"), Data.Buildings.Num(), 3)) return false;
+	TestFalse(TEXT("the mapped row stays first and unflagged"), Data.Buildings[0].bAddedOutline);
+	TestTrue(TEXT("added row flagged"), Data.Buildings[1].bAddedOutline);
+	TestEqual(TEXT("model height"), Data.Buildings[1].HeightM, 5.4);
+	TestFalse(TEXT("a model height is not a measured one"), Data.Buildings[1].bHeightMeasured);
+	TestTrue(TEXT("a surveyed height is measured"), Data.Buildings[2].bHeightMeasured);
+	TestEqual(TEXT("footprints for the built-up rule"), Data.BuildingFootprints.Num(), 2);
+	TestEqual(TEXT("centres for the built-up rule"), Data.BuildingCentres.Num(), 2);
+	return true;
+}
+
 #endif
