@@ -563,6 +563,7 @@ float fine = lerp(1.0, a, 0.45);
 float macro3 = dot(Texture2DSampleLevel(Asphalt, AsphaltSampler, m / sc.QP(1597.0) + 0.13, 6.0).rgb, W) / meanL;
 float paveAge = smoothstep(0.9, 1.06, macro3);
 float3 col = Tint.rgb * (lerp(0.055, 0.125, paveAge) / 0.085) * fine * v;
+)HLSL") TEXT(R"HLSL(
 // A concrete pavement (VC.g, read from the aerial photograph; generative-realism loop 3): aged
 // portland-cement concrete, albedo about 0.25-0.35 (Pomerantz et al., LBNL; estimate for the
 // mix), lighter and greyer than asphalt, with transverse contraction joints every 4.5 m (AASHTO
@@ -589,6 +590,7 @@ float3 col = Tint.rgb * (lerp(0.055, 0.125, paveAge) / 0.085) * fine * v;
 	}
 	col = lerp(col, pcc * lerp(1.0, 0.55, joint), VC.g);
 }
+)HLSL") TEXT(R"HLSL(
 float3 gravel = float3(0.26, 0.23, 0.19) * lerp(1.0, a, 1.0);
 // Broken edges (#129; UV0 = metres out from the ribbon's edge and the paved width beyond it, UV1 =
 // amplitude and gravel shoulder). The pavement ends on a ragged line about the true edge: slow wander

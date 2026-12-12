@@ -120,6 +120,16 @@ foreach ($P in $Poses) {
     finally { Exit-EditorLock }
 }
 
+# 3b. A 360 photograph is turned once to the direction the game camera looks (its centre is not
+# always the direction of travel); the yaw is kept in <pose>.yaw so later runs score the same cut.
+foreach ($P in $Poses) {
+    if (-not $P.photo.view) { continue }
+    $Game = Join-Path $Captures "realism-$($P.name).png"
+    if ((Test-Path $Game) -and -not (Test-Path (Join-Path $Photos "$($P.name).yaw"))) {
+        & python (Join-Path $Root 'lab\realism\align-pano.py') $P.name $Game --photos $Photos | Out-Host
+    }
+}
+
 # 4. The score.
 $Label = (& git -C $Root rev-parse --short HEAD).Trim()
 if (& git -C $Root status --porcelain --untracked-files=no) { $Label += '+changes' }
