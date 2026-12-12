@@ -21,6 +21,7 @@
 #include "Gameplay/OsdsPlayerCameraManager.h"
 #include "Gameplay/OsdsPlayerController.h"
 #include "Gameplay/OsdsPreferences.h"
+#include "Gameplay/OsdsRaceSubsystem.h"
 #include "Gameplay/OsdsRouteSubsystem.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Presentation/OsdsCarMaterialLibrary.h"
@@ -344,6 +345,9 @@ void FOsdsDriveHud::Draw(AOsdsHUD& Hud, float DeltaTimeS)
 	if (Hud.bHasVehicle) UpdateLapTimer(Hud);
 	if (Hud.bHasVehicle) UpdateTrackLine(Hud);
 	else TrackLineAt = INDEX_NONE;
+	// The start box works with the HUD turned off too (its paint is on the road).
+	if (Hud.bHasVehicle && !Hud.bOnTestPad) UpdateStartBox(Hud, DeltaTimeS);
+	else StartBoxDistM = -1.0;
 	// The racing line lies on the road in the world: drawn every frame while the HUD shows, cleared otherwise.
 	DrawTrackLine(Hud, bShow);
 
@@ -356,6 +360,7 @@ void FOsdsDriveHud::Draw(AOsdsHUD& Hud, float DeltaTimeS)
 		// At a track, the next-corner card where the turn sign goes.
 		if (!bRoute) DrawCornerCard(Hud);
 		DrawRaceCentre(Hud);
+		DrawStartBox(Hud);
 		DrawSpeed(Hud, Alpha);
 		DrawRoadName(Hud);
 		DrawTyres(Hud, DrawRaceCard(Hud, DrawLapTimer(Hud)));
@@ -391,7 +396,8 @@ void FOsdsDriveHud::Draw(AOsdsHUD& Hud, float DeltaTimeS)
 
 void FOsdsDriveHud::DrawSpeed(AOsdsHUD& Hud, float Alpha)
 {
-	const bool bFull = Hud.Level == EOsdsHudLevel::Full;
+	// At a race track the card is the full one at any HUD level: the g-g meter is race telemetry.
+	const bool bFull = Hud.Level == EOsdsHudLevel::Full || IsOnTrackNow();
 	const float X = P(56.f);
 	const float Bottom = Canvas->ClipY - P(48.f);
 	const float CardW = P(bFull ? 720.f : 470.f), CardH = P(bFull ? 236.f : 200.f);
@@ -1034,7 +1040,7 @@ void FOsdsDriveHud::DrawRoadName(AOsdsHUD& Hud)
 	if (!RoadNow.IsValid() || Clock - RoadSeenAt > 1.5) return;
 
 	// Above the speed card, at its left edge: the card's own geometry (DrawSpeed).
-	const bool bFull = Hud.Level == EOsdsHudLevel::Full;
+	const bool bFull = Hud.Level == EOsdsHudLevel::Full || IsOnTrackNow();
 	const float CardTop = Canvas->ClipY - P(48.f) - P(bFull ? 236.f : 200.f);
 	const float Px = 30.f, RefPx = 28.f;
 	const FVector2D NameSize = RoadNow.Name.IsEmpty() ? FVector2D::ZeroVector : Measure(RoadNow.Name, EWeight::Bold, Px);
@@ -1205,6 +1211,12 @@ void FOsdsDriveHud::UpdateLapTimer(AOsdsHUD& Hud)
 	LapPrevCm = CarCm;
 	LapPrevTimeS = Sample.TimeS;
 
+	// On a race's grid the lap that was running is over: no "this lap will not count" through the countdown.
+	if (const UOsdsRaceSubsystem* GridRace = UOsdsRaceSubsystem::Get(World))
+	{
+		const EOsdsRacePhase GridPhase = GridRace->GetPhase();
+		if (LapTimer.IsTiming() && (GridPhase == EOsdsRacePhase::Waiting || GridPhase == EOsdsRacePhase::Countdown)) LapTimer.AbandonLap();
+	}
 	const EOsdsLapEvent Event = LapTimer.Update(Sample);
 	if (Event == EOsdsLapEvent::Completed)
 	{
@@ -1465,7 +1477,8 @@ void FOsdsDriveHud::DrawTyres(AOsdsHUD& Hud, float Top)
 		const float CX = X + Pad + (i % 2) * CellW, CY = Y + P(34.f) + (i / 2) * CellH;
 		TextAt(Temp(TreadC), EWeight::Bold, 30.f, CX, CY, Color, 0, false, false);
 		FString Small = Pressure(Wh.PressurePsi);
-		if (Wh.BrakeC > FadeC - 100.0)
+		// At a track the brake's temperature always shows; on the road only a hot brake.
+		if (Wh.BrakeC > FadeC - 100.0 || IsOnTrackNow())
 		{
 			Small += FString::Printf(TEXT("  brake %s"), *Temp(Wh.BrakeC));
 		}

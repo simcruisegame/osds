@@ -5,6 +5,7 @@
 #include <limits>
 
 #include "Algo/BinarySearch.h"
+#include "Async/Async.h"
 #include "CollisionQueryParams.h"
 #include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"
@@ -78,9 +79,37 @@ void UOsdsRaceSubsystem::SetChosenLevel(int32 InLevel)
 	OsdsPreferences::SetInt(TEXT("race_level"), FMath::Clamp(InLevel, 1, 5));
 }
 
+int32 UOsdsRaceSubsystem::GetChosenCars()
+{
+	return FMath::Clamp(CVarRaceCars.GetValueOnGameThread(), 0, 11);
+}
+
+void UOsdsRaceSubsystem::SetChosenCars(int32 InCars)
+{
+	const int32 Cars = FMath::Clamp(InCars, 1, 11);
+	CVarRaceCars->Set(Cars, ECVF_SetByConsole);
+	OsdsPreferences::SetInt(TEXT("race_cars"), Cars);
+}
+
+int32 UOsdsRaceSubsystem::GetChosenLaps()
+{
+	return FMath::Clamp(CVarRaceLaps.GetValueOnGameThread(), 1, 50);
+}
+
+void UOsdsRaceSubsystem::SetChosenLaps(int32 InLaps)
+{
+	const int32 Laps = FMath::Clamp(InLaps, 1, 50);
+	CVarRaceLaps->Set(Laps, ECVF_SetByConsole);
+	OsdsPreferences::SetInt(TEXT("race_laps"), Laps);
+}
+
 void UOsdsRaceSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
 	Super::OnWorldBeginPlay(InWorld);
+	// The driver's last choice in the track menu (the command line below wins for a run).
+	// At a game setting's priority, under the command line's (a value set by code would refuse -OsdsRaceCars).
+	CVarRaceCars->Set(OsdsPreferences::GetInt(TEXT("race_cars"), 5, 1, 11), ECVF_SetByGameSetting);
+	CVarRaceLaps->Set(OsdsPreferences::GetInt(TEXT("race_laps"), 3, 1, 50), ECVF_SetByGameSetting);
 	// -OsdsRace=N: a race at level N as soon as the player is at a track and the ground is in (test drives).
 	FParse::Value(FCommandLine::Get(), TEXT("OsdsRace="), AutoStartLevel);
 	AutoStartLevel = AutoStartLevel > 0 ? FMath::Clamp(AutoStartLevel, 1, 5) : 0;
@@ -220,17 +249,24 @@ bool UOsdsRaceSubsystem::StartRace(int32 InLevel, FString* OutWhyNot)
 	const double B = FMath::DegreesToRadians(Best->BearingDeg);
 	LineCar = FOsdsLineCar::FromCar(Player->GetVehicleMovement()->GetCarDefinition());
 	Line = FOsdsRacingLine();
-	if (!Line.Build(Loop, WidthM, FVector2d::ZeroVector, FVector2d(FMath::Sin(B), FMath::Cos(B)), LineCar)) return Fail(TEXT("This track's course did not make a racing line"));
-	Grades.Init(std::numeric_limits<double>::quiet_NaN(), Line.Line.Num());
+	Grades.Reset();
+	bLineReady = false;
+	LineJob = Async(EAsyncExecution::ThreadPool, [Loop = MoveTemp(Loop), Width = WidthM, Dir = FVector2d(FMath::Sin(B), FMath::Cos(B)), Car = LineCar]()
+	{
+		TSharedPtr<FOsdsRacingLine> Built = MakeShared<FOsdsRacingLine>();
+		if (!Built->Build(Loop, Width, FVector2d::ZeroVector, Dir, Car)) Built.Reset();
+		return Built;
+	});
 
 	Level = FMath::Clamp(InLevel, 1, 5);
 	RaceLaps = FMath::Clamp(CVarRaceLaps.GetValueOnGameThread(), 1, 50);
 	Phase = EOsdsRacePhase::Waiting;
 	WaitS = 0.0;
+	GridMade = -1;
 	PenaltyS = 0.0;
 	RaceClock = 0.0;
-	UE_LOG(LogOsdsRace, Display, TEXT("RACE %s: %d laps against %d %s cars, line %.0f m, planned lap %.1f s"), *TrackId, RaceLaps,
-		FMath::Clamp(CVarRaceCars.GetValueOnGameThread(), 0, 11), FOsdsRaceSkill::Name(Level), Line.LengthM, Line.LapTimeS());
+	UE_LOG(LogOsdsRace, Display, TEXT("RACE %s: %d laps against %d %s cars"), *TrackId, RaceLaps,
+		FMath::Clamp(CVarRaceCars.GetValueOnGameThread(), 0, 11), FOsdsRaceSkill::Name(Level));
 	return true;
 }
 
@@ -303,7 +339,29 @@ void UOsdsRaceSubsystem::Tick(float DeltaTime)
 	}
 	switch (Phase)
 	{
-	case EOsdsRacePhase::Waiting: TryPlaceGrid(); WaitS += DeltaTime; break;
+	case EOsdsRacePhase::Waiting:
+		WaitS += DeltaTime;
+		if (!bLineReady)
+		{
+			if (!LineJob.IsValid() || !LineJob.IsReady()) break;
+			const TSharedPtr<FOsdsRacingLine> Built = LineJob.Get();
+			if (!Built.IsValid())
+			{
+				if (AOsdsVehicle* Player = PlayerCar())
+				{
+					if (AOsdsPlayerController* PC = Cast<AOsdsPlayerController>(Player->GetController())) PC->ShowMessage(TEXT("This track's course did not make a racing line"), 4.f);
+				}
+				UE_LOG(LogOsdsRace, Display, TEXT("RACE not started: no racing line for %s"), *TrackId);
+				EndRace();
+				break;
+			}
+			Line = MoveTemp(*Built);
+			Grades.Init(std::numeric_limits<double>::quiet_NaN(), Line.Line.Num());
+			bLineReady = true;
+			UE_LOG(LogOsdsRace, Display, TEXT("RACE %s: line %.0f m, planned lap %.1f s, ready after %.2f s"), *TrackId, Line.LengthM, Line.LapTimeS(), WaitS);
+		}
+		TryPlaceGrid();
+		break;
 	case EOsdsRacePhase::Countdown: TickCountdown(DeltaTime); break;
 	case EOsdsRacePhase::Racing:
 	case EOsdsRacePhase::Finished: TickRacing(DeltaTime); break;
@@ -347,15 +405,25 @@ void UOsdsRaceSubsystem::TryPlaceGrid()
 
 	const FOsdsCarDefinition& Def = Player->GetVehicleMovement()->GetCarDefinition();
 	const double Lock = FMath::DegreesToRadians(Def.ParkingRackAngleDeg);
-	for (int32 k = 0; k < N; ++k)
+	// One step a frame: making every car in one frame was a 144 ms frame for five cars. The player goes
+	// to the back of the grid first (the start box can lie on a slot: a car made there would hit it).
+	if (GridMade < 0)
 	{
+		GridPlayerZ = NearZ;
+		PlaceCar(*Player, Pos[N], Dir[N], NearZ, 0.0, &GridPlayerZ);
+		GridMade = 0;
+		if (N > 0) return;
+	}
+	if (GridMade < N)
+	{
+		const int32 k = GridMade++;
 		FVector G, Nrm;
 		GroundAt(Pos[k], NearZ, G, Nrm);
 		const FVector Ahead = ToWorld(Pos[k] + Dir[k] * 10.0, G.Z) - ToWorld(Pos[k], G.Z);
 		const float Yaw = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Ahead.Y, Ahead.X)));
 		AOsdsVehicle* Car = World->SpawnActorDeferred<AOsdsVehicle>(Player->GetClass(), FTransform(FRotator(0.f, Yaw, 0.f), G), nullptr, nullptr,
 			ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-		if (!Car) continue;
+		if (!Car) return;
 		Car->SetCarDefinition(Def);
 		Car->FinishSpawning(Car->BodyTransformForGroundPose(G + FVector(0.0, 0.0, 3.0), Yaw, Nrm));
 		Car->AttachCarModel();
@@ -373,14 +441,14 @@ void UOsdsRaceSubsystem::TryPlaceGrid()
 		R.Driver.Init(&Line, LineCar, Skill, Def.WheelbaseM, Lock, 17u + 31u * k);
 		R.Driver.SetGrades(&Grades);
 		R.LastZCm = G.Z;
+		if (GridMade < N) return;
 	}
 	// The player at the back of the grid.
 	FRacer& Me = Racers.AddDefaulted_GetRef();
 	Me.Car = Player;
 	Me.bPlayer = true;
 	Me.Name = TEXT("You");
-	double PlayerZ = NearZ;
-	PlaceCar(*Player, Pos[N], Dir[N], NearZ, 0.0, &PlayerZ);
+	const double PlayerZ = GridPlayerZ;
 	if (CVarRaceBot.GetValueOnGameThread() != 0)
 	{
 		// The bot at the player's wheel: an Ace, in the automatic.
@@ -400,6 +468,8 @@ void UOsdsRaceSubsystem::TryPlaceGrid()
 	RebaseHandle = Stream->OnRebased.AddUObject(this, &UOsdsRaceSubsystem::HandleRebased);
 	Phase = EOsdsRacePhase::Countdown;
 	CountdownS = 0.0;
+	// The race card counts the cars through the countdown (it read "P1/0").
+	UpdateStandings();
 	// Five lights, one a second, then out after a random hold (0.2 to 3 s in Formula One; here 0.4 to 2 s).
 	LightsOutAtS = 5.0 + FMath::FRandRange(0.4, 2.0);
 	if (AOsdsPlayerController* PC = Cast<AOsdsPlayerController>(Player->GetController()))

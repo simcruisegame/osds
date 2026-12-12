@@ -25,6 +25,8 @@
 #include "Gameplay/OsdsRoutePlanner.h"
 #include "Gameplay/OsdsRouteSubsystem.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Live/OsdsLiveWorldSubsystem.h"
 #include "Vehicle/OsdsVehicle.h"
@@ -633,6 +635,104 @@ void AOsdsPlayerController::OpenBestLaps()
 		.OnBack_Lambda([this]() { OpenRaceTracks(); });
 	ListPanel = List;
 	ShowOverlay(List, List);
+}
+
+void AOsdsPlayerController::OpenTrackStart(int32 Row)
+{
+	CloseOverlays();
+	UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld());
+	if (!Race) return;
+	const int32 Cars = FMath::Max(UOsdsRaceSubsystem::GetChosenCars(), 1), Laps = UOsdsRaceSubsystem::GetChosenLaps(), Level = UOsdsRaceSubsystem::GetChosenLevel();
+	enum { RowHotLap, RowRace, RowCars, RowDrivers, RowLaps, RowDrive };
+	TArray<SOsdsListMenu::FItem> Items;
+	auto Add = [&Items](OsdsTheme::EIcon Icon, const FString& Title, const FString& Note, const FString& Value = FString())
+	{
+		SOsdsListMenu::FItem Item;
+		Item.Icon = Icon;
+		Item.Title = Title;
+		Item.Note = Note;
+		Item.Value = Value;
+		Items.Add(Item);
+	};
+	Add(OsdsTheme::EIcon::Flag, TEXT("Hot lap"), TEXT("Alone on the track, against the ghost of this car's best lap here"));
+	Add(OsdsTheme::EIcon::Flag, TEXT("Race"), FString::Printf(TEXT("%d %s like yours on the same physics, from the back of the grid"), Cars, Cars == 1 ? TEXT("car") : TEXT("cars")),
+		FString::Printf(TEXT("%d %s"), Laps, Laps == 1 ? TEXT("lap") : TEXT("laps")));
+	Add(OsdsTheme::EIcon::Star, TEXT("Cars"), TEXT("How many cars race against you (1 to 11). Choose it to change it."), FString::FromInt(Cars));
+	Add(OsdsTheme::EIcon::Star, TEXT("Drivers"), TEXT("How good the other drivers are, Rookie to Ace. Choose it to change it."), FOsdsRaceSkill::Name(Level));
+	Add(OsdsTheme::EIcon::Star, TEXT("Laps"), TEXT("The length of the race. Choose it to change it."), FString::FromInt(Laps));
+	Add(OsdsTheme::EIcon::Drive, TEXT("Keep driving"), TEXT("Close this menu. Leave the box and stop in it again to open it."));
+	auto Choose = [this](int32 Index)
+		{
+			UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld());
+			if (!Race) return;
+			switch (Index)
+			{
+			case RowHotLap:
+				if (IConsoleVariable* Ghost = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Lap.Ghost"))) Ghost->Set(1, ECVF_SetByConsole);
+				CloseOverlays();
+				if (Race->IsOn()) Race->EndRace();
+				ShowMessage(TEXT("Hot lap: the clock runs from the line. Your best valid lap is the ghost you race."), 5.f);
+				break;
+			case RowRace:
+			{
+				// The number the row shows (a console's 0 cars is 1 here).
+				UOsdsRaceSubsystem::SetChosenCars(UOsdsRaceSubsystem::GetChosenCars());
+				FString Why;
+				if (Race->StartRace(UOsdsRaceSubsystem::GetChosenLevel(), &Why)) CloseOverlays();
+				else ShowMessage(Why, 3.f);
+				break;
+			}
+			case RowCars:
+			{
+				// 1, 3, 5, 7, 9, 11, then 1 again (and any other number set on the console goes to the next of these).
+				const int32 Now = UOsdsRaceSubsystem::GetChosenCars();
+				UOsdsRaceSubsystem::SetChosenCars(Now >= 11 ? 1 : FMath::Min(Now % 2 == 0 ? Now + 1 : Now + 2, 11));
+				OpenTrackStart(RowCars);
+				break;
+			}
+			case RowDrivers:
+			{
+				const int32 Now = UOsdsRaceSubsystem::GetChosenLevel();
+				UOsdsRaceSubsystem::SetChosenLevel(Now >= 5 ? 1 : Now + 1);
+				OpenTrackStart(RowDrivers);
+				break;
+			}
+			case RowLaps:
+			{
+				const int32 Now = UOsdsRaceSubsystem::GetChosenLaps();
+				UOsdsRaceSubsystem::SetChosenLaps(Now < 1 ? 1 : Now < 3 ? 3 : Now < 5 ? 5 : Now < 10 ? 10 : Now < 20 ? 20 : 1);
+				OpenTrackStart(RowLaps);
+				break;
+			}
+			default: CloseOverlays(); break;
+			}
+		};
+	TSharedRef<SOsdsListMenu> List = SNew(SOsdsListMenu)
+		.Title(TEXT("At the start box"))
+		.Help(TEXT("Set a lap time alone, or race other cars. The lap times, the place and the tyres show by themselves."))
+		.Footer(OsdsTracks::Disclaimer)
+		.Items(Items)
+		.Row(Row)
+		.bPad(bUsingGamepad)
+		.OnChoose_Lambda(Choose)
+		.OnBack_Lambda([this]() { CloseOverlays(); });
+	ListPanel = List;
+	// A review drive (-OsdsPreflight) keeps running under the menu, so its frames show it.
+	ShowOverlay(List, List, !FParse::Param(FCommandLine::Get(), TEXT("OsdsPreflight")));
+	// A review drive can choose a row itself, 3 s after the menu opens (once): -OsdsTrackMenuPick=race or hotlap.
+	static bool bPicked = false;
+	FString Pick;
+	if (!bPicked && FParse::Param(FCommandLine::Get(), TEXT("OsdsPreflight")) && FParse::Value(FCommandLine::Get(), TEXT("OsdsTrackMenuPick="), Pick))
+	{
+		bPicked = true;
+		const int32 PickRow = Pick.Equals(TEXT("race"), ESearchCase::IgnoreCase) ? int32(RowRace) : int32(RowHotLap);
+		FTimerHandle Handle;
+		GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [Choose, PickRow, Pick]()
+		{
+			UE_LOG(LogTemp, Display, TEXT("TRACK MENU: the review drive chooses '%s'"), *Pick);
+			Choose(PickRow);
+		}), 3.f, false);
+	}
 }
 
 void AOsdsPlayerController::OpenQuitConfirm()
