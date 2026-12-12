@@ -422,6 +422,47 @@ float3 detail = (lerp(float3(1.0, 1.0, 1.0), p1, grainW) * lerp(1.0, p2, 0.4)) *
 float dl = dot(detail, W);
 float3 hue = lerp(float3(1.0, 1.0, 1.0), detail / max(dl, 0.001), 0.3 * veg + 0.15 * sand);
 baseColor *= lerp(1.0, dl, 0.55 * veg + 0.25 * sand + 0.4 * (bare + paved)) * hue;
+)HLSL" /* MSVC caps one literal at 16 KB */ R"HLSL(// Weathering (generative-realism loop 4; the Owner: "organic imperfection, weathering, randomness"). Real
+// ground is never one cover: a lawn has worn and bare spots, a field edge has tufts, bare soil has damp
+// hollows, stones and a crust. Three world-anchored noises (2.7 m, 9 m, 31 m; periods that divide the
+// anchor, so both tiles of a seam agree) mix the tile's own classes by rules of aridity (GrassDry),
+// slope and cover. Shares and colours are (estimate), checked against photoreal edits and Street View
+// by eye (docs/research/graphics-plan.md, section 8). About 0.1 ms: two fetches and a stone hash.
+{
+	FGF wf;
+	float4 nA = wf.T(FieldNoise, FieldNoiseSampler, m, dmx, dmy, 1.0 / 2.7, 1664.0, float2(0.41, 0.17));
+	float4 nB = wf.T(FieldNoise, FieldNoiseSampler, m, dmx, dmy, 1.0 / 31.0, 1664.0, float2(0.77, 0.53));
+	float n1 = nA.r, n2 = nA.b * 0.6 + nB.g * 0.4, n3 = nB.a;
+	float slope = saturate((1.0 - VN.z) * 4.0); // 0 flat, 1 at about 40 degrees
+	float wet = 1.0 - GrassDry;
+	float3 soil = palette.Mix(0.0, 0.0, 0.0, 1.0, TintGrass.rgb, TintSoil.rgb, TintSand.rgb, TintPaved.rgb);
+	// 1. Worn and bare spots in grass: more where it is dry and on slopes, in clusters (n1 inside n3).
+	float bareShare = lerp(0.04, 0.22, GrassDry) + 0.12 * slope;
+	float worn = smoothstep(1.0 - bareShare, 1.0 - bareShare + 0.08, n1 * 0.6 + n3 * 0.4) * veg * (1.0 - forest);
+	baseColor = lerp(baseColor, soil * lerp(0.8, 1.15, n2), worn * (1.0 - water));
+	// 2. Tufts and weeds on bare soil and gravel where it ever rains (not on pavement or desert sand).
+	float tuft = smoothstep(0.62, 0.72, n1) * bare * saturate(wet * 1.5) * (1.0 - slope);
+	float3 weed = lerp(float3(0.05, 0.075, 0.03), float3(0.13, 0.11, 0.07), saturate(GrassDry + Dormant));
+	baseColor = lerp(baseColor, weed, tuft * 0.8 * (1.0 - water));
+	// 3. Moisture: hollows and shaded patches of soil are darker (wet soil reflects about 0.6x, Lobell and
+	// Asner 2002), more so in humid climates; dry crust is paler and greyer.
+	float damp = smoothstep(0.35, 0.15, n2) * wet * (bare + sand * 0.5 + veg * 0.3);
+	float crust = smoothstep(0.65, 0.85, n2) * GrassDry * (bare + sand);
+	baseColor *= lerp(1.0, 0.62, damp);
+	baseColor = lerp(baseColor, dot(baseColor, W) * float3(1.08, 1.05, 1.0) * 1.15, crust * 0.5);
+	// 4. Stones on bare ground, slopes and gravel, within 20 m: 6.4 cm cells, a few per square metre.
+	float nearS = saturate((2000.0 - Depth) / 500.0) * saturate(2.0 - fpx / 0.03);
+	if (nearS > 0.0)
+	{
+		float2 sc6 = m / 0.064; // 6.4 cm cells: 26000 of them per 1664 m anchor period
+		float2 si = floor(sc6), sf = frac(sc6) - 0.5;
+		float h = sc.Hash(si, 37.0, 26000.0);
+		float rad = 0.18 + 0.25 * frac(h * 7.13);
+		float stone = step(1.0 - (0.06 + 0.25 * slope) * (bare + 0.4 * sand + 0.2 * veg * GrassDry), h) * (1.0 - smoothstep(rad - 0.08, rad, length(sf)));
+		float3 rockc = float3(0.20, 0.19, 0.17) * lerp(0.7, 1.4, frac(h * 31.7));
+		baseColor = lerp(baseColor, rockc, stone * nearS * (1.0 - water));
+	}
+}
 // Steep ground (road cuts, banks, gullies): bare soil from 30 degrees, rock from 35 to 45,
 // rock with horizontal bedding bands. Within 60 m the grain is sampled triplanar so a cut face
 // is not stretched; farther away a pixel covers centimetres of face, the grain averages out
