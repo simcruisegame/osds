@@ -58,3 +58,11 @@ assert.equal(unsurveyed().length,1);assert.equal(unsurveyed()[0].displayHeightM,
 assert.equal(unsurveyed({...props,height:6.2,'@height_source':'Microsoft ML Buildings'})[0].displayHeightM,6.2);
 assert.equal(unsurveyed({...props,'@geometry_source':'OpenStreetMap',sources:JSON.stringify([{property:'',dataset:'OpenStreetMap',license:'ODbL-1.0'}])}).length,0);
 console.log('model footprints ok');
+{
+ // The lidar survey for a place: the newest project whose boundary holds the point.
+ const {projectsAt}=await import('../helper/roof-survey.mjs');
+ const sq=(name,x0)=>({properties:{name},geometry:{type:'MultiPolygon',coordinates:[[[[x0,0],[x0+2,0],[x0+2,2],[x0,2],[x0,0]]]]}});
+ const found=projectsAt(1,1,[sq('NJ_Old_2010',0),sq('NJ_New_2018',0),sq('Far_2020',5),sq('bad name!',0)]);
+ assert.deepEqual(found.map(p=>p.name),['NJ_New_2018','NJ_Old_2010']);
+ console.log('lidar project lookup ok');
+}
