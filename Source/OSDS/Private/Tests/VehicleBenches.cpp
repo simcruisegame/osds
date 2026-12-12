@@ -995,6 +995,16 @@ namespace
 			// Top speed: no gain of 0.1 m/s in the last 8 s.
 			if (Speed > Best + 0.1) { Best = Speed; BestAt = T; }
 			const double Distance = (C.Body.PositionM - Start).Size();
+			// The drag strip on the way: quarter mile (402.336 m) time and trap speed, and 0-100 mph, from rest.
+			if (Result.QuarterMileS <= 0.0 && Distance >= 402.336)
+			{
+				Result.QuarterMileS = T - 0.5;
+				Result.QuarterMileTrapMps = Speed;
+			}
+			if (Result.ZeroToHundredS <= 0.0 && Speed >= 44.704)
+			{
+				Result.ZeroToHundredS = T - 0.5;
+			}
 			if (T - BestAt > 8.0 || T > 400.0 || Distance > 19000.0)
 			{
 				Result.TopSpeedMps = Best;
