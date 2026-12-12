@@ -1,6 +1,6 @@
 # Race tracks
 
-The pause menu's **Race tracks** row lists 22 oval tracks and 14 road courses (among them the Charlotte Roval, the Indianapolis road course and the Long Beach street circuit) across the US. Choose one and the car starts on its start/finish straight, facing the way the races run. The tracks are empty: no traffic and no parked cars.
+The pause menu's **Race tracks** row lists 22 oval tracks and 14 road courses (among them the Charlotte Roval, the Indianapolis road course and the Long Beach street circuit) across the US. Choose one and the car starts on its start/finish straight, facing the way the races run. There is no traffic and there are no parked cars. Since 3.0 you can race up to 11 AI cars, set a lap time with sectors and chase your best-lap ghost.
 
 OSDS is not affiliated with or endorsed by any track or racing series. Track names identify the places; there are no track or series logos, no sponsor names and no lettering in the world.
 

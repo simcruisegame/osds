@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "World/OsdsWorldTile.h"
+#include "World/OsdsGroundRecipe.h"
 #include "World/OsdsTileDetail.h"
 #include "World/OsdsWorldStreamer.h"
 #include "Knowledge/OsdsClimate.h"
@@ -491,6 +492,9 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 		MaskTexture = InBuild->MaskMips.Num() > 0
 			? UOsdsWorldResources::CreateTextureFromMips(this, NAME_None, MoveTemp(InBuild->MaskMips), OsdsGroundMask::Size, OsdsGroundMask::Size, true, false)
 			: nullptr;
+		RecipeTexture = InBuild->RecipeMips.Num() > 0
+			? UOsdsWorldResources::CreateTextureFromMips(this, NAME_None, MoveTemp(InBuild->RecipeMips), OsdsGroundRecipe::Size, OsdsGroundRecipe::Size, true, false)
+			: nullptr;
 		const FVector2d Anchor = OsdsTileBuilder::TextureAnchorM(TileId, InBuild->TileSizeM);
 		const FIntPoint AerialTile = OsdsGeo::AerialTileOf(TileId);
 		const FLinearColor Cell(TileId.X - AerialTile.X * 4, TileId.Y - AerialTile.Y * 4, Aerial ? 1.f : 0.f, 0.f);
@@ -503,6 +507,8 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 			MID->SetScalarParameterValue(TEXT("TileSizeCm"), InBuild->TileSizeM * 100.0);
 			MID->SetVectorParameterValue(TEXT("Cell"), Cell);
 			MID->SetTextureParameterValue(TEXT("Mask"), MaskTexture ? MaskTexture.Get() : Resources->BlankTexture.Get());
+			MID->SetTextureParameterValue(TEXT("Recipe"), RecipeTexture ? RecipeTexture.Get() : Resources->BlankTexture.Get());
+			MID->SetScalarParameterValue(TEXT("RecipeOn"), RecipeTexture ? 1.f : 0.f);
 			MID->SetTextureParameterValue(TEXT("Aerial"), Aerial ? Aerial : Resources->BlankTexture.Get());
 			MID->SetTextureParameterValue(TEXT("Grass"), Resources->GrassTexture);
 			MID->SetTextureParameterValue(TEXT("Sand"), Resources->SandTexture);
@@ -526,6 +532,9 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 			const float Dormant = bGrassDryOverride ? OsdsClimate::DormantShareOfDry(GrassDry)
 				: (Ctx ? Ctx->Dormant : 0.0f);
 			MID->SetScalarParameterValue(TEXT("Dormant"), Dormant);
+			MID->SetScalarParameterValue(TEXT("WildGrass"), Ctx ? OsdsClimate::WildGrassShare(Ctx->Koppen, Ctx->Climate)
+				* OsdsClimate::WildGrassBuiltFactor(InBuild->BuildingCount, InBuild->TileSizeM) : 0.0f);
+			MID->SetScalarParameterValue(TEXT("WildCured"), Ctx ? OsdsClimate::WildCuredShare(Ctx->Koppen, Ctx->Climate, OsdsGeo::TileRowLatitudeDeg(InBuild->Tile.Y), Ctx->Month) : 0.0f);
 			// TINT (the place's own grass, soil, sand and paving hues): the scan's when there is one
 			// (an eye may have filled it), else the build's colour match; x1 without a photograph.
 			{
@@ -773,12 +782,13 @@ int32 AOsdsWorldTile::PlaceParkedCars(int32 Budget)
 		{
 			continue;
 		}
+		// Parked cars never change: cars of one model and colour share their materials, so they batch.
+		Car->Presentation->UseSharedMaterials(ParkedColourFor(Stall.Colour));
 		if (!Car->Presentation->InitializeForCar(CarId))
 		{
 			Car->Destroy();
 			continue;
 		}
-		Car->Presentation->SetPaintColor(ParkedColourFor(Stall.Colour));
 		Car->Presentation->SetParked();
 		// Solid: a box round the body.
 		const FBox Body = Built->Body.Mesh->GetBoundingBox().TransformBy(Built->Body.PartToVehicle);

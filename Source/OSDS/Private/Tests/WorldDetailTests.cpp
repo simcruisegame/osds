@@ -7,6 +7,7 @@
 #include "Presentation/OsdsCarClock.h"
 #include "Presentation/OsdsPresentationProfile.h"
 #include "Presentation/OsdsLowBeamPattern.h"
+#include "World/OsdsGroundRecipe.h"
 #include "World/OsdsRoadNetwork.h"
 #include "World/OsdsTileDetail.h"
 
@@ -95,6 +96,29 @@ bool FOsdsCarClockTest::RunTest(const FString& Parameters)
 	{
 		TestNearlyEqual(TEXT("the radio is tuned to 91.3 FM"), Nb.Clock->RadioMHz, 91.3, 1e-6);
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsGroundRecipeDistanceTest, "OSDS.World.GroundRecipeDistance", WorldDetailTestFlags)
+bool FOsdsGroundRecipeDistanceTest::RunTest(const FString& Parameters)
+{
+	// One source cell in the middle of a 33-cell grid: the chamfer distance is near the true distance.
+	constexpr int32 N = 33;
+	TArray<uint8> Source;
+	Source.Init(0, N * N);
+	Source[16 * N + 16] = 1;
+	TArray<float> D;
+	OsdsGroundRecipe::Distance(Source, N, D);
+	TestEqual(TEXT("zero on the source"), D[16 * N + 16], 0.f);
+	TestEqual(TEXT("straight: 10 cells"), D[16 * N + 26], 10.f, 0.01f);
+	const float Diag = D[26 * N + 26]; // true 14.14
+	TestTrue(TEXT("diagonal within 8 %"), FMath::Abs(Diag - 14.142f) / 14.142f < 0.08f);
+	const float Knight = D[21 * N + 26]; // (10, 5): true 11.18
+	TestTrue(TEXT("oblique within 8 %"), FMath::Abs(Knight - 11.18f) / 11.18f < 0.08f);
+	// No source: every cell is far.
+	Source.Init(0, N * N);
+	OsdsGroundRecipe::Distance(Source, N, D);
+	TestTrue(TEXT("no source: far"), D[0] > 1.0e5f);
 	return true;
 }
 

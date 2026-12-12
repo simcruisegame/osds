@@ -6,7 +6,9 @@ namespace
 {
 	constexpr double MassKg = 4900.0;
 	constexpr double WingAreaM2 = 29.0;
-	constexpr double MaxThrustN = 31000.0;
+	/** Two small turbofans, 12 kN (2,700 lbf) each at sea level and rest. */
+	constexpr double MaxThrustN = 24000.0;
+	constexpr double SeaLevelDensity = 1.225;
 	constexpr double GravityMps2 = 9.80665;
 	constexpr double RotationSpeedMps = 43.0;
 }
@@ -43,14 +45,19 @@ FOsdsJetStep FOsdsSportJet::Step(const FOsdsJetControls& Controls, bool bOnRunwa
 	const double PressureArea = 0.5 * FMath::Max(AirDensityKgM3, 0.0) * Airspeed * Airspeed * WingAreaM2;
 	const double ForwardFlow = FMath::Clamp(LocalAir.X / 15.0, 0.0, 1.0);
 	const double Lift = PressureArea * LiftCoefficient * ForwardFlow;
-	const double Drag = PressureArea * (0.027 + 0.066 * FMath::Square(LiftCoefficient) + 0.33 * Stall + 0.35 * FMath::Square(Beta));
+	// Wave drag above the critical Mach number (0.72): the drag rise that limits cruise to about Mach 0.78.
+	const double Mach = Airspeed / FMath::Max(SpeedOfSoundMps, 1.0);
+	const double Wave = Mach > 0.72 ? 20.0 * FMath::Pow(Mach - 0.72, 4.0) + 0.9 * FMath::Square(FMath::Max(Mach - 0.80, 0.0)) : 0.0;
+	const double Drag = PressureArea * (0.027 + 0.066 * FMath::Square(LiftCoefficient) + 0.33 * Stall + 0.35 * FMath::Square(Beta) + Wave + 0.014 * FMath::Clamp(Controls.GearDown, 0.0, 1.0));
 
 	const FVector AirDirection = Air.GetSafeNormal();
 	const FVector Up = Attitude.GetUpVector();
 	const FVector LiftDirection = (Up - AirDirection * Up.Dot(AirDirection)).GetSafeNormal();
 	const FVector Forward = Attitude.GetForwardVector();
 	Engine += (FMath::Clamp(Controls.Throttle, 0.0, 1.0) - Engine) * (1.0 - FMath::Exp(-Dt / 1.15));
-	const double Thrust = Engine * MaxThrustN * FMath::Clamp(1.0 - 0.0013 * Airspeed, 0.5, 1.0);
+	// A turbofan's thrust falls with the air density (about density ratio ^ 0.7) and a little with Mach number.
+	const double DensityLapse = FMath::Pow(FMath::Clamp(AirDensityKgM3 / SeaLevelDensity, 0.0, 1.2), 0.7);
+	const double Thrust = Engine * MaxThrustN * DensityLapse * FMath::Clamp(1.0 - 0.25 * Mach, 0.6, 1.0);
 	FVector Acceleration = (Forward * Thrust + LiftDirection * Lift - AirDirection * Drag) / MassKg;
 	Acceleration.Z -= GravityMps2;
 
@@ -68,5 +75,14 @@ FOsdsJetStep FOsdsSportJet::Step(const FOsdsJetControls& Controls, bool bOnRunwa
 	{
 		VelocityMps += Acceleration * Dt;
 	}
-	return { Airspeed, Lift, Drag };
+	FOsdsJetStep Out;
+	Out.AirspeedMps = Airspeed;
+	Out.LiftN = Lift;
+	Out.DragN = Drag;
+	Out.AlphaRad = Alpha;
+	Out.BetaRad = Beta;
+	Out.Stall = Stall;
+	Out.Mach = Mach;
+	Out.ThrustN = Thrust;
+	return Out;
 }

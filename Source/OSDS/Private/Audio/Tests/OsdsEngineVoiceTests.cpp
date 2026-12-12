@@ -3,10 +3,12 @@
 #include "Misc/AutomationTest.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "HAL/FileManager.h"
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "Audio/OsdsEngineVoice.h"
+#include "Audio/OsdsEngineSoundComponent.h"
 #include "Presentation/OsdsPresentationProfile.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -55,6 +57,32 @@ namespace OsdsVoiceTests
 	{
 		FIn In; In.Rpm = Rpm; In.Combustion = 0.9; In.ShaftLoad = 0.8; In.Pedal = 1.0; In.bCabin = bCabin; In.PopAmount = 0.0; In.LimiterRpm = 8000.0;
 		return In;
+	}
+
+	/** Every car with a voice: CarPresentation.json and data/sound/voices. */
+	TArray<FString> VoiceIds()
+	{
+		TArray<FString> Ids = OsdsPresentationProfiles::AvailableIds();
+		TArray<FString> Files;
+		IFileManager::Get().FindFiles(Files, *FPaths::Combine(FPaths::ProjectDir(), TEXT("data"), TEXT("sound"), TEXT("voices"), TEXT("*.json")), true, false);
+		for (const FString& F : Files) Ids.AddUnique(FPaths::GetBaseFilename(F));
+		Ids.Sort();
+		return Ids;
+	}
+
+	/** The voice the game plays for a car: its voice file, else its CarPresentation entry, else the inline four. */
+	bool SpecFor(const FString& Id, FOsdsEngineVoiceSpec& Out, FString& OutError)
+	{
+		Out = FOsdsEngineVoiceSpec();
+		FOsdsCarPresentationProfile Profile;
+		if (OsdsPresentationProfiles::AvailableIds().Contains(Id))
+		{
+			if (!OsdsPresentationProfiles::Load(Id, Profile, OutError)) return false;
+			if (Profile.EngineSound.IsSet()) Out = Profile.EngineSound->Voice;
+		}
+		double Distance = 2.0;
+		OsdsEngineVoice::LoadCarVoiceFile(Id, Out, Distance);
+		return true;
 	}
 
 	FIn OffLoad(double Rpm, bool bCabin)
@@ -242,17 +270,44 @@ bool FOsdsV6Test::RunTest(const FString& Parameters)
  * has a reference recording (data/sound/reference/<car>.json, from cut_loops.py analyze),
  * its order levels against the recording's.
  */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsEngineInputGlideTest, "OSDS.Audio.InputGlide", OsdsVoiceTests::Flags)
+bool FOsdsEngineInputGlideTest::RunTest(const FString& Parameters)
+{
+	// The game sets the engine's speed once a frame; the sound glides between frames, one frame late.
+	FOsdsEngineInputGlide G;
+	FIn In = OnLoad(1000.0, true);
+	G.Push(In, 0.0);
+	TestEqual(TEXT("the first state plays as it is"), G.At(0.01).Rpm, 1000.0, 1e-9);
+	In.Rpm = 2000.0;
+	G.Push(In, 0.05);
+	TestEqual(TEXT("a new frame starts from where the sound was"), G.At(0.05).Rpm, 1000.0, 1e-6);
+	TestEqual(TEXT("halfway through the frame's time, halfway there"), G.At(0.075).Rpm, 1500.0, 1e-6);
+	TestEqual(TEXT("there after one frame's time"), G.At(0.10).Rpm, 2000.0, 1e-6);
+	TestEqual(TEXT("and holds"), G.At(0.5).Rpm, 2000.0, 1e-6);
+	// A frame that comes early starts from the glide's current value (no jump back).
+	G.Push(In, 0.12);
+	In.Rpm = 3000.0;
+	G.Push(In, 0.13);
+	TestEqual(TEXT("an early frame starts where the sound is"), G.At(0.13).Rpm, 2000.0, 1e-6);
+	TestEqual(TEXT("and glides over the 15 ms floor"), G.At(0.145).Rpm, 3000.0, 1e-6);
+	// Everything else is the newest state at once (load, pedal, the camera).
+	In.Rpm = 3000.0; In.Pedal = 0.0; In.bCabin = false;
+	G.Push(In, 0.2);
+	TestEqual(TEXT("the pedal is the newest"), G.At(0.2).Pedal, 0.0, 1e-9);
+	TestFalse(TEXT("the camera is the newest"), G.At(0.2).bCabin);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsCarVoicesTest, "OSDS.Audio.CarVoices", OsdsVoiceTests::Flags)
 bool FOsdsCarVoicesTest::RunTest(const FString& Parameters)
 {
-	const TArray<FString> Ids = OsdsPresentationProfiles::AvailableIds();
+	const TArray<FString> Ids = VoiceIds();
 	TestTrue(TEXT("cars to check"), Ids.Num() > 0);
 	for (const FString& Id : Ids)
 	{
-		FOsdsCarPresentationProfile Profile;
+		FOsdsEngineVoiceSpec Spec;
 		FString Error;
-		if (!TestTrue(Id + TEXT(": profile loads ") + Error, OsdsPresentationProfiles::Load(Id, Profile, Error))) continue;
-		const FOsdsEngineVoiceSpec Spec = Profile.EngineSound.IsSet() ? Profile.EngineSound->Voice : FOsdsEngineVoiceSpec();
+		if (!TestTrue(Id + TEXT(": voice loads ") + Error, SpecFor(Id, Spec, Error))) continue;
 		auto Make = [&Spec]() { TUniquePtr<FOsdsEngineVoice> V = MakeUnique<FOsdsEngineVoice>(); V->Configure(Spec); return V; };
 		const int32 Rate = Make()->GetSampleRate();
 		auto Play = [&](const FIn& In, double Seconds = 1.2)
@@ -272,6 +327,21 @@ bool FOsdsCarVoicesTest::RunTest(const FString& Parameters)
 			continue;
 		}
 		const int32 Events = Spec.EventsPerCycle();
+		{
+			// The same sound in any block size: a buffer kept from the last block (the turbo's, in
+			// December 2026) plays it again every block, a buzz at Rate/512 Hz that grows.
+			auto InBlocks = [&](int32 Block)
+			{
+				TUniquePtr<FOsdsEngineVoice> V = Make();
+				TArray<float> Out;
+				Out.SetNumZeroed(3 * Rate);
+				for (int32 At = 0; At < Out.Num(); At += Block) V->Render(Out.GetData() + At, FMath::Min(Block, Out.Num() - At), OnLoad(3000.0, true));
+				return Tail(Out, 0.6);
+			};
+			const double Small = Rms(InBlocks(512)), Whole = Rms(InBlocks(3 * Rate));
+			TestTrue(FString::Printf(TEXT("%s: the same level in 512-sample blocks as in one block (%.4f, %.4f)"), *Id, Small, Whole),
+				FMath::Abs(Db(Small / FMath::Max(Whole, 1e-9))) < 1.0);
+		}
 		double LastOn = 0.0;
 		FString Table;
 		for (const double Rpm : { 1500.0, 3000.0, 4500.0 })
@@ -294,6 +364,13 @@ bool FOsdsCarVoicesTest::RunTest(const FString& Parameters)
 			TestTrue(FString::Printf(TEXT("%s: %.0f rpm, the firing line (%.0f Hz) stands 6 dB over the other orders"), *Id, Rpm, Firing), Db(MF / FMath::Max(Neighbours, 1e-12)) > 6.0);
 			TestTrue(FString::Printf(TEXT("%s: %.0f rpm, louder on throttle than off"), *Id, Rpm), ROn > 1.4 * ROff);
 			TestTrue(FString::Printf(TEXT("%s: louder at %.0f rpm than below"), *Id, Rpm), ROn > 0.97 * LastOn);
+			if (Make()->GetKind() == FOsdsEngineVoice::EKind::Pulse)
+			{
+				// Full load stays clear of the output's soft limit (it squashed the peaks, flat and buzzy).
+				float Peak = 0.0f;
+				for (const float Y : On) Peak = FMath::Max(Peak, FMath::Abs(Y));
+				TestTrue(FString::Printf(TEXT("%s: %.0f rpm on load, peak %.2f below 0.65 (nearly linear)"), *Id, Rpm, Peak), Peak < 0.65f);
+			}
 			LastOn = ROn;
 		}
 		AddInfo(FString::Printf(TEXT("%s (%s, %d events a cycle)%s"), *Id, Make()->Describe(), Events, *Table));
@@ -337,15 +414,82 @@ bool FOsdsCarVoicesTest::RunTest(const FString& Parameters)
 }
 
 /** Every car's voice through a pull, a lift and the limiter, outside and in, as WAVs in Saved/Audio (the A/B material). */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPulseEngineTest, "OSDS.Audio.PulseEngine", OsdsVoiceTests::Flags)
+bool FOsdsPulseEngineTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsVoiceTests;
+	const int32 Rate = 44100;
+	auto Play = [Rate](const FOsdsPulseEngineSpec& Spec, const FOsdsPulseEngineSynth::FInputs& In, double Seconds)
+	{
+		FOsdsPulseEngineSynth V;
+		V.Configure(Spec, Rate);
+		return Tail(Render(Rate, Seconds, [&](float* O, int32 F, int32) { V.Render(O, F, In); }), 0.3);
+	};
+	auto On = [](double Rpm) { FOsdsPulseEngineSynth::FInputs In; In.Rpm = Rpm; In.Load = 0.9; In.ShaftLoad = 0.8; In.Pedal = 1.0; In.bCabin = false; In.LimiterRpm = 8000.0; return In; };
+	auto Off = [&On](double Rpm) { FOsdsPulseEngineSynth::FInputs In = On(Rpm); In.Load = 0.0; In.ShaftLoad = -0.3; In.Pedal = 0.0; return In; };
+
+	// The inline four: two firings a revolution, louder on throttle and with revs.
+	const FOsdsPulseEngineSpec I4 = FOsdsPulseEngineSpec::EvenFiring(4, {});
+	TestEqual(TEXT("i4 spec makes sense"), FString(UTF8_TO_TCHAR(I4.Check().c_str())), FString());
+	const TArray<float> A = Play(I4, On(3000.0), 1.5), B = Play(I4, Off(3000.0), 1.5), C = Play(I4, On(1500.0), 1.5);
+	const double Fire = Magnitude(A, 100.0, Rate), Half = Magnitude(A, 25.0, Rate), Gap = Magnitude(A, 75.0, Rate);
+	AddInfo(FString::Printf(TEXT("i4 3000 rpm: firing 100 Hz %.5f, order 0.5 %.5f, order 1.5 %.5f; RMS on %.4f off %.4f, 1500 on %.4f"), Fire, Half, Gap, Rms(A), Rms(B), Rms(C)));
+	TestTrue(TEXT("i4: the firing line (rpm / 30) stands 12 dB over the half orders"), Fire > 4.0 * FMath::Max(Half, Gap));
+	TestTrue(TEXT("i4: louder on throttle than off (6 dB)"), Rms(A) > 2.0 * Rms(B));
+	TestTrue(TEXT("i4: louder at 3000 than 1500 rpm"), Rms(A) > Rms(C));
+
+	// No two engine cycles alike (combustion varies), but alike enough to be one engine.
+	{
+		const int32 Cycle = FMath::RoundToInt(Rate * 120.0 / 3000.0);
+		double Sxy = 0.0, Sxx = 0.0, Syy = 0.0;
+		for (int32 I = 0; I < 6 * Cycle && I + Cycle < A.Num(); ++I) { Sxy += A[I] * A[I + Cycle]; Sxx += A[I] * A[I]; Syy += A[I + Cycle] * A[I + Cycle]; }
+		const double R = Sxy / FMath::Sqrt(FMath::Max(Sxx * Syy, 1e-20));
+		AddInfo(FString::Printf(TEXT("i4 3000 rpm: correlation of one engine cycle with the next %.4f"), R));
+		TestTrue(TEXT("successive engine cycles differ (not a loop)"), R < 0.995);
+		TestTrue(TEXT("successive engine cycles are the same engine"), R > 0.5);
+	}
+
+	// A flat six with alternating banks, each to its own pipe: the 1.5 order under the firing order.
+	FOsdsPulseEngineSpec H6 = FOsdsPulseEngineSpec::EvenFiring(6, { 0, 1, 0, 1, 0, 1 });
+	H6.bSeparateBanks = true;
+	H6.NearGain = 1.0; H6.FarGain = 0.7;
+	const TArray<float> H = Play(H6, On(3000.0), 1.5);
+	const double H6Fire = Magnitude(H, 150.0, Rate), H6Growl = Magnitude(H, 75.0, Rate), H6Gap = Magnitude(H, 125.0, Rate);
+	AddInfo(FString::Printf(TEXT("h6 3000 rpm: firing 150 Hz %.5f, order 1.5 %.5f, order 2.5 %.5f"), H6Fire, H6Growl, H6Gap));
+	TestTrue(TEXT("h6: the firing line (rpm / 20)"), H6Fire > 2.0 * H6Gap);
+	TestTrue(TEXT("h6: unequal banks give the 1.5 order"), H6Growl > 2.0 * H6Gap);
+
+	// A stall fades to silence; nothing clips over a sweep to the limiter.
+	{
+		FOsdsPulseEngineSynth V;
+		V.Configure(I4, Rate);
+		FOsdsPulseEngineSynth::FInputs In = On(800.0);
+		In.bStalled = true;
+		const TArray<float> S = Render(Rate, 1.0, [&](float* O, int32 F, int32) { V.Render(O, F, In); });
+		TestTrue(TEXT("a stalled engine is silent"), Rms(Tail(S, 0.7)) < 1e-4);
+		FOsdsPulseEngineSynth W;
+		W.Configure(I4, Rate);
+		int32 Bad = 0;
+		const TArray<float> Sweep = Render(Rate, 6.0, [&](float* O, int32 F, int32 At)
+		{
+			FOsdsPulseEngineSynth::FInputs X = On(900.0 + 6500.0 * At / (6.0 * Rate));
+			X.LimiterRpm = 7000.0;
+			W.Render(O, F, X);
+		});
+		for (const float Y : Sweep) if (!FMath::IsFinite(Y) || FMath::Abs(Y) > 0.94f) ++Bad;
+		TestEqual(TEXT("a sweep to the limiter: finite and within +-0.94"), Bad, 0);
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsCarSweepsTest, "OSDS.Audio.CarSweeps", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FOsdsCarSweepsTest::RunTest(const FString& Parameters)
 {
-	for (const FString& Id : OsdsPresentationProfiles::AvailableIds())
+	for (const FString& Id : OsdsVoiceTests::VoiceIds())
 	{
-		FOsdsCarPresentationProfile Profile;
+		FOsdsEngineVoiceSpec Spec;
 		FString Error;
-		if (!OsdsPresentationProfiles::Load(Id, Profile, Error)) continue;
-		const FOsdsEngineVoiceSpec Spec = Profile.EngineSound.IsSet() ? Profile.EngineSound->Voice : FOsdsEngineVoiceSpec();
+		if (!OsdsVoiceTests::SpecFor(Id, Spec, Error)) continue;
 		for (const bool bCabin : { false, true })
 		{
 			FOsdsEngineVoice V;

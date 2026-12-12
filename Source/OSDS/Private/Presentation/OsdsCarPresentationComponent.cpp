@@ -158,11 +158,74 @@ void UOsdsCarPresentationComponent::ClearParts()
 	LampLevel = -1;
 }
 
-UMaterialInstanceDynamic* UOsdsCarPresentationComponent::MaterialFor(int32 MaterialIndex)
+namespace
+{
+	/**
+	 * Materials that parked cars share: one for each built model, surface and paint (see UseSharedMaterials).
+	 * Weak, so a material goes when the last car that draws with it goes. Game thread only.
+	 */
+	TMap<FString, TWeakObjectPtr<UMaterialInstanceDynamic>> SharedCarMaterials;
+
+	UMaterialInstanceDynamic* FindSharedCarMaterial(const FString& Key)
+	{
+		if (const TWeakObjectPtr<UMaterialInstanceDynamic>* Found = SharedCarMaterials.Find(Key))
+		{
+			if (Found->IsValid()) return Found->Get();
+			SharedCarMaterials.Remove(Key);
+		}
+		return nullptr;
+	}
+}
+
+void UOsdsCarPresentationComponent::UseSharedMaterials(const FLinearColor& Paint)
+{
+	bSharedMaterials = true;
+	SharedPaint = Paint;
+}
+
+UMaterialInstanceDynamic* UOsdsCarPresentationComponent::MaterialFor(int32 MaterialIndex, bool bOwn)
 {
 	if (TObjectPtr<UMaterialInstanceDynamic>* Found = Materials.Find(MaterialIndex))
 	{
 		return *Found;
+	}
+	if (bSharedMaterials && !bOwn)
+	{
+		// The key holds the car and its built model (a reloaded car is another one), the world and the surface, and the paint
+		// for the surfaces that take it: glass, tyres, trim and lamps are the same on a white car and a red one.
+		const FOsdsGltfMaterial* KeyAuthor = Built->Model.Materials.IsValidIndex(MaterialIndex) ? &Built->Model.Materials[MaterialIndex] : nullptr;
+		const bool bPainted = Built->RoleOf(MaterialIndex) == EOsdsCarMaterialRole::Paint && !(KeyAuthor && Built->Model.ImageFiles.IsValidIndex(KeyAuthor->BaseColorImage));
+		const FString Key = FString::Printf(TEXT("%s|%p|%p|%d|%08X"), *Built->CarId, Built.Get(), GetWorld(), MaterialIndex, bPainted ? SharedPaint.ToFColor(true).ToPackedARGB() : 0u);
+		UMaterialInstanceDynamic* Shared = FindSharedCarMaterial(Key);
+		if (!Shared)
+		{
+			UObject* Outer = GetWorld() ? static_cast<UObject*>(GetWorld()) : static_cast<UObject*>(GetTransientPackage());
+			Shared = OsdsCarMaterials::MakeInstance(Outer, Built->RoleOf(MaterialIndex), Built->Model, MaterialIndex, Built->Profile);
+			// The paint, as SetPaintColor puts it on: plain painted surfaces only (an atlas carries its own colour).
+			if (Shared && bPainted)
+			{
+				Shared->SetVectorParameterValue(TEXT("BaseColor"), SharedPaint);
+			}
+			// Lamps off, once: a car with shared materials is not in the lamp lists, so ApplyVisualState never sets them.
+			const EOsdsCarMaterialRole SharedRole = Built->RoleOf(MaterialIndex);
+			if (Shared && (SharedRole == EOsdsCarMaterialRole::LampRear || SharedRole == EOsdsCarMaterialRole::LampFront))
+			{
+				OsdsCarMaterials::SetLampLevel(Shared, SharedRole, 0.f);
+			}
+			if (Shared)
+			{
+				// Entries of cars and worlds that are gone go here, so the map does not grow from world to world.
+				for (auto It = SharedCarMaterials.CreateIterator(); It; ++It)
+				{
+					if (!It->Value.IsValid()) It.RemoveCurrent();
+				}
+				SharedCarMaterials.Add(Key, Shared);
+			}
+		}
+		// No clock, screen, mirror or lamp lists: lamps are set off above, and the one surface a car draws on
+		// (a dial's face) asks for its own material (bOwn).
+		Materials.Add(MaterialIndex, Shared);
+		return Shared;
 	}
 	const EOsdsCarMaterialRole Role = Built->RoleOf(MaterialIndex);
 	UMaterialInstanceDynamic* MID = OsdsCarMaterials::MakeInstance(this, Role, Built->Model, MaterialIndex, Built->Profile);
@@ -364,7 +427,7 @@ bool UOsdsCarPresentationComponent::InitializeForCar(const FString& InCarId)
 		{
 			AddPart(this, Part, Part.PartToVehicle);
 		}
-		if (UMaterialInstanceDynamic* Face = bFace ? MaterialFor(OsdsCarAssets::DialMaterialIndex(D)) : nullptr)
+		if (UMaterialInstanceDynamic* Face = bFace ? MaterialFor(OsdsCarAssets::DialMaterialIndex(D), true) : nullptr)
 		{
 			Face->SetTextureParameterValue(TEXT("BaseTexture"), Target);
 			Face->SetTextureParameterValue(TEXT("EmissiveTexture"), Target);
@@ -626,6 +689,11 @@ bool UOsdsCarPresentationComponent::SetPaintColor(const FLinearColor& Linear)
 	{
 		return false;
 	}
+	if (bSharedMaterials)
+	{
+		// The paint came with UseSharedMaterials; other cars draw with the same materials.
+		return false;
+	}
 	bool bAny = false;
 	for (const TPair<int32, TObjectPtr<UMaterialInstanceDynamic>>& Pair : Materials)
 	{
@@ -649,17 +717,25 @@ void UOsdsCarPresentationComponent::SetParked(float GlassNearCm, float GlassFarC
 	auto FarMaterial = [this](int32 MaterialIndex) -> UMaterialInstanceDynamic*
 	{
 		const R Role = Built->RoleOf(MaterialIndex);
+		// The far copy depends on the role only: cars with shared materials share it too.
+		const FString Key = FString::Printf(TEXT("far|%p|%d"), GetWorld(), static_cast<int32>(Role));
+		if (bSharedMaterials)
+		{
+			if (UMaterialInstanceDynamic* Shared = FindSharedCarMaterial(Key)) return Shared;
+		}
 		FLinearColor Base(0.012f, 0.014f, 0.016f), Surface(0.f, 0.06f, 1.f, 0.02f);
 		if (Role == R::LampRear) Base = FLinearColor(0.22f, 0.006f, 0.005f);
 		else if (Role == R::LampAmber) Base = FLinearColor(0.45f, 0.16f, 0.01f);
 		else if (Role == R::LampFront) Base = FLinearColor(0.35f, 0.36f, 0.37f);
-		UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(OsdsCarMaterials::GetMaster(EOsdsCarMaster::Opaque), this);
+		UObject* MaterialOuter = bSharedMaterials && GetWorld() ? static_cast<UObject*>(GetWorld()) : static_cast<UObject*>(this);
+		UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(OsdsCarMaterials::GetMaster(EOsdsCarMaster::Opaque), MaterialOuter);
 		MID->SetVectorParameterValue(TEXT("BaseColor"), Base);
 		MID->SetVectorParameterValue(TEXT("Surface"), Surface);
 		MID->SetVectorParameterValue(TEXT("Detail"), FLinearColor(0.f, 0.f, 0.f, 1.f));
 		MID->SetVectorParameterValue(TEXT("TextureFlags"), FLinearColor(0.f, 0.f, 0.f, 0.f));
 		MID->SetVectorParameterValue(TEXT("Extra"), FLinearColor(0.f, 0.f, 0.f, 0.f));
 		MID->SetVectorParameterValue(TEXT("Emissive"), FLinearColor(0.f, 0.f, 0.f, 0.f));
+		if (bSharedMaterials) SharedCarMaterials.Add(Key, MID);
 		return MID;
 	};
 	const FOsdsBuiltPart* AllParts[] = { &Built->Body, &Built->Wheels[0], &Built->Wheels[1], &Built->Wheels[2], &Built->Wheels[3],

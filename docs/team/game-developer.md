@@ -194,7 +194,7 @@ their code. Gaffer on Games and Microsoft Learn are read for reference only.
 ## What I now know (onboarding, 2026-11-14)
 
 **How my area works today.**
-- Physics runs async at a fixed 1/360 s. `MaxPhysicsDeltaTime=0.1` is now set (`Config/DefaultEngine.ini:93-97`), so a 30 fps frame does not lose sim time.
+- Physics runs async at a fixed 1/360 s. `MaxPhysicsDeltaTime=0.1` is now set (`Config/DefaultEngine.ini:106-110`), so a 30 fps frame does not lose sim time.
 - `StepVehicleOnPhysicsThread` (`Vehicle/OsdsVehicleMovementComponent.cpp:167`) holds the vehicle mutex for the whole step. It puts back the car's mass properties if they changed (190-215) and applies a queued reset (217-226). A contact guard limits speed gain to 3 g, spin gain to 40 rad/s², and spin to 12 rad/s (235-271). Four suspension rays call `World->LineTraceSingleByChannel` from the physics thread (326). Grip comes from `AOsdsWorldTile::SurfaceGripAtFace` through `Cast<AOsdsWorldTile>(Hit.GetActor())` (335).
 - Lifetime: `BeginPlay` registers the sim callback (505). `EndPlay` unregisters it (550). A physics-state destroy clears the proxy (517-523).
 - `AOsdsWorldStreamer::TickStreaming` runs in `TG_PrePhysics` (`World/OsdsWorldStreamer.cpp:29,483`). The order in each frame is:

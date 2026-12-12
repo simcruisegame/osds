@@ -260,6 +260,8 @@ namespace OsdsPresentationProfiles
 	OSDS_API FString ProfilePath();
 	OSDS_API bool Load(const FString& CarId, FOsdsCarPresentationProfile& OutProfile, FString& OutError);
 	OSDS_API TArray<FString> AvailableIds();
+	/** Absolute path of a profile's model: project-relative for the game's cars, already absolute for player cars. */
+	OSDS_API FString ModelFullPath(const FString& ModelPath);
 	/** "#rrggbb" (sRGB) or [r,g,b] linear -> linear colour. */
 	OSDS_API bool ParseColor(const FString& Text, FLinearColor& OutColor);
 }
