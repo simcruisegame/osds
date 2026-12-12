@@ -843,25 +843,268 @@ bool AOsdsTrees::BuildMeshes()
 	return true;
 }
 
+void AOsdsTrees::PlantTile(const FIntPoint& Id, FTileTrees& Out)
+{
+	AOsdsWorldStreamer* Stream = Streamer.Get();
+	const FOsdsWorldFrame& Frame = Stream->GetFrame();
+	const double Side = Frame.TileSizeM;
+	Out.Palms.SetNum(PalmRings.Num());
+	auto BlockedByBuilding = [&](const FVector& BaseCm, double RadiusM, double HeightM)
+	{
+		if (!Stream->IntersectsBuilding(BaseCm, RadiusM, HeightM)) return false;
+		++Out.Conflicts;
+		return true;
+	};
+	const AOsdsWorldTile* Tile = Stream->GetTile(Id);
+	const TArray<FOsdsTreeRow>* Rows = Canopy.Find(Id);
+	if (!Tile || !Rows || !Tile->GetBuild()) return;
+	const FVector Origin = Tile->GetActorLocation();
+	double Lon = 0.0, Lat = 0.0;
+	Frame.WorldCmToLonLat(Origin, Lon, Lat);
+	const double Conifers = ConiferShare(Lat, Lon, Tile->GetBuild()->MinHeightM);
+	const bool bPalms = PalmRings.Num() > 0 && OsdsTileDetail::IsCoconutPalmRegion(Lat, Lon);
+	const TArray<FColor>& Mask = Tile->GetBuild()->Mask;
+
+	// Roads keep clear: a coarse grid of the carriageway's centre points and half widths.
+	TMultiMap<FIntPoint, FVector3d> RoadCells;
+	for (const FOsdsRibbon& Ribbon : Tile->GetBuild()->Roads.Ribbons)
+	{
+		for (const FOsdsRibbonStation& St : Ribbon.St)
+		{
+			RoadCells.Add(FIntPoint(FMath::FloorToInt(St.C.X / 20.0), FMath::FloorToInt(St.C.Y / 20.0)), FVector3d(St.C.X, St.C.Y, St.HalfW));
+		}
+	}
+	// Each crown's colour in the aerial photograph (the middle of the crown, its sunlit top),
+	// and the tile's crowns as a whole: a crown takes its difference from the tile's (the
+	// photograph's own exposure and white balance cancel out) and half the tile's hue against
+	// the species' leaf colour (dry olive crowns in the west, blue-green in the north woods).
+	TArray<FLinearColor> Seen;
+	Seen.Init(FLinearColor::Transparent, Rows->Num());
+	FLinearColor TileHue = FLinearColor::White;
+	if (bCrownLook)
+	{
+		const TSharedPtr<const FOsdsAerialImage, ESPMode::ThreadSafe> Photo = OsdsAerialCache::Find(Tile->GetBuild()->AerialKey);
+		if (Photo.IsValid() && Photo->Width > 0 && Photo->Pixels.Num() == Photo->Width * Photo->Height)
+		{
+			const FIntPoint Z14 = OsdsGeo::AerialTileOf(Id);
+			const FVector2D CellUnit(Id.X - Z14.X * 4, Id.Y - Z14.Y * 4);
+			const double PxM = Side * 4.0 / Photo->Width;
+			TArray<float> Rs, Gs, Bs;
+			for (int32 r = 0; r < Rows->Num(); ++r)
+			{
+				const FOsdsTreeRow& Row = (*Rows)[r];
+				const FOsdsCrownFit Fit = FitCrown(Row);
+				const FVector2D Mid = Row.TileUV * Side + Fit.OffsetM;
+				const double Reach = FMath::Max(0.25 * FMath::Min(Fit.LongM, Fit.ShortM), 0.6 * PxM);
+				const int32 Cx = FMath::FloorToInt((Mid.X / Side + CellUnit.X) / 4.0 * Photo->Width);
+				const int32 Cy = FMath::FloorToInt((Mid.Y / Side + CellUnit.Y) / 4.0 * Photo->Height);
+				const int32 Rp = FMath::Clamp(FMath::FloorToInt(Reach / PxM), 0, 6);
+				FLinearColor Sum(0, 0, 0, 0);
+				int32 N = 0;
+				for (int32 dy = -Rp; dy <= Rp; ++dy)
+				for (int32 dx = -Rp; dx <= Rp; ++dx)
+				{
+					if (dx * dx + dy * dy > Rp * Rp) continue;
+					const int32 X = Cx + dx, Y = Cy + dy;
+					if (X < 0 || Y < 0 || X >= Photo->Width || Y >= Photo->Height) continue;
+					Sum += FLinearColor::FromSRGBColor(Photo->Pixels[Y * Photo->Width + X]);
+					++N;
+				}
+				if (N == 0) continue;
+				const FLinearColor C = Sum / static_cast<float>(N);
+				// Leaves only: roofs, roads and bare ground under a mapped crown (the canopy map is
+				// from another year than the photograph) and deep shadow say nothing about them.
+				if (C.G < 0.85f * FMath::Max(C.R, C.B) || C.G < 0.008f) continue;
+				Seen[r] = FLinearColor(C.R, C.G, C.B, 1.f);
+				Rs.Add(C.R); Gs.Add(C.G); Bs.Add(C.B);
+			}
+			if (Rs.Num() >= 8)
+			{
+				Rs.Sort(); Gs.Sort(); Bs.Sort();
+				const FLinearColor Median(Rs[Rs.Num() / 2], Gs[Gs.Num() / 2], Bs[Bs.Num() / 2], 1.f);
+				for (FLinearColor& S : Seen) if (S.A > 0.f) S = FLinearColor(S.R / FMath::Max(Median.R, 1e-4f), S.G / FMath::Max(Median.G, 1e-4f), S.B / FMath::Max(Median.B, 1e-4f), 1.f);
+				// The tile's hue (chroma at equal brightness) against the broadleaf leaf colour's.
+				auto Chroma = [](const FLinearColor& C) { const float L = FMath::Max(0.2126f * C.R + 0.7152f * C.G + 0.0722f * C.B, 1e-4f); return FLinearColor(C.R / L, C.G / L, C.B / L, 1.f); };
+				const FLinearColor Want = Chroma(Median), Have = Chroma(LeafMean[0]);
+				TileHue = FLinearColor(
+					FMath::Clamp(FMath::Sqrt(Want.R / FMath::Max(Have.R, 1e-3f)), 0.8f, 1.25f),
+					FMath::Clamp(FMath::Sqrt(Want.G / FMath::Max(Have.G, 1e-3f)), 0.8f, 1.25f),
+					FMath::Clamp(FMath::Sqrt(Want.B / FMath::Max(Have.B, 1e-3f)), 0.8f, 1.25f), 1.f);
+			}
+			else
+			{
+				for (FLinearColor& S : Seen) S = FLinearColor::Transparent;
+			}
+		}
+	}
+	for (int32 RowIndex = 0; RowIndex < Rows->Num(); ++RowIndex)
+	{
+		const FOsdsTreeRow& Row = (*Rows)[RowIndex];
+		// A segmented crown stands at its own middle (its top is where the canopy is highest,
+		// which for a one-sided or leaning crown is off the middle), turned to its long axis.
+		const FOsdsCrownFit Fit = FitCrown(Row);
+		const FVector2D Local = Row.TileUV * Side + Fit.OffsetM;
+		const double Clear = FMath::Max(1.5, Row.CrownM * 0.3);
+		bool bOnRoad = false;
+		const FIntPoint Cell(FMath::FloorToInt(Local.X / 20.0), FMath::FloorToInt(Local.Y / 20.0));
+		for (int32 dx = -1; dx <= 1 && !bOnRoad; ++dx)
+		for (int32 dy = -1; dy <= 1 && !bOnRoad; ++dy)
+		{
+			TArray<FVector3d> Points;
+			RoadCells.MultiFind(Cell + FIntPoint(dx, dy), Points);
+			for (const FVector3d& P : Points)
+			{
+				if (FVector2D::Distance(Local, FVector2D(P.X, P.Y)) < P.Z + Clear) { bOnRoad = true; break; }
+			}
+		}
+		if (bOnRoad) continue;
+		FVector At = Origin + FVector(Local.X * 100.0, Local.Y * 100.0, 0.0);
+		double Z = 0.0;
+		if (!Stream->SurfaceHeightAt(At, Z)) continue;
+		At.Z = Z - 10.0;
+		const uint32 H = Hash2(FMath::RoundToInt(Local.X * 10.0) + Id.X * 7919, FMath::RoundToInt(Local.Y * 10.0) + Id.Y * 104729);
+		if (bPalms)
+		{
+			// Lawns and parks have the tile's own palms; elsewhere half the crowns are coconut palms
+			// (variants 8.7 to 15.3 m tall: the nearest to the measured height, scaled to it).
+			const int32 MaskSize = OsdsGroundMask::Size;
+			const int32 Mx = FMath::Clamp(FMath::FloorToInt(Local.X / Side * MaskSize), 0, MaskSize - 1);
+			const int32 My = FMath::Clamp(FMath::FloorToInt(Local.Y / Side * MaskSize), 0, MaskSize - 1);
+			if (Mask.Num() == MaskSize * MaskSize && Mask[My * MaskSize + Mx].R > 128) continue;
+			if ((H >> 7) % 2 == 0)
+			{
+				const int32 Variants = PalmRings.Num();
+				const int32 V = FMath::Clamp(FMath::RoundToInt((Row.HeightM - 8.0) / 8.0 * Variants - 0.5), 0, Variants - 1);
+				const double Nominal = 8.0 + 8.0 * (V + 0.5) / Variants;
+				const double Scale = FMath::Clamp(Row.HeightM / Nominal, 0.6, 1.5);
+				const OsdsTileDetail::FPalmDimensions Space = OsdsTileDetail::PalmDimensions(V, Scale);
+				if (!Stream->IntersectsBuilding(At, Space.RadiusM, Space.HeightM))
+				{
+					Out.Palms[V].Add(FTransform(FRotator(0.0, (H >> 10) % 360, 0.0), At - Origin, FVector(Scale)));
+					++Out.Placed;
+					continue;
+				}
+				// A broadleaf can fit the measured spot when the palm's lean and span cannot.
+			}
+		}
+		// The species from the aerial reading: the region gives the share of conifers, and each
+		// crown's own look moves its odds. Conifer crowns photograph darker than broadleaf ones
+		// (needles, deep self-shadowed crowns) and stand taller for their width, so a crown darker
+		// than the tile's median, or slender for its measured height, leans pine; a bright, wide
+		// crown leans broadleaf. Without a photograph or a measured shape, the share alone decides.
+		double PineShare = Conifers;
+		if (PineShare > 0.0 && PineShare < 1.0)
+		{
+			double Logit = FMath::Loge(FMath::Clamp(PineShare, 0.02, 0.98) / (1.0 - FMath::Clamp(PineShare, 0.02, 0.98)));
+			const FLinearColor& Look = Seen.IsValidIndex(RowIndex) ? Seen[RowIndex] : FLinearColor::Transparent;
+			if (Look.A > 0.f)
+			{
+				const double Luma = FMath::Max(0.2126 * Look.R + 0.7152 * Look.G + 0.0722 * Look.B, 0.05);
+				Logit -= 3.0 * FMath::Clamp(FMath::Loge(Luma), -1.0, 1.0);
+			}
+			if (Row.bShape && Fit.LongM > 0.5)
+			{
+				Logit += 1.5 * FMath::Clamp(FMath::Loge(Row.HeightM / FMath::Max(Fit.LongM, 1.0) / 1.6), -1.0, 1.0);
+			}
+			PineShare = 1.0 / (1.0 + FMath::Exp(-Logit));
+		}
+		const bool bPine = !bPalms && (H % 1000) < PineShare * 1000.0;
+		// A conifer's crown is narrower than the canopy peak's footprint suggests; a segmented
+		// crown is its own measured width (a conifer's mesh a little inside it).
+		const double Narrow = Row.bShape ? (bPine ? 0.85 : 1.0) : (bPine ? 0.75 : 1.0);
+		double Long = FMath::Clamp(Fit.LongM * Narrow, 1.5, Row.HeightM * 0.95);
+		double Short = FMath::Clamp(Fit.ShortM * Narrow, 1.5, Row.HeightM * 0.95);
+		// The leaf cards extend a little outside their nominal one-metre crown.
+		const double RadiusM = 0.65 * FMath::Max(Long, Short);
+		const double HeightM = 1.05 * Row.HeightM;
+		if (Stream->IntersectsBuilding(At, RadiusM, HeightM))
+		{
+			// Keep a smaller crown in a tight verge when it still has enough clear space.
+			constexpr double Trim = 0.6;
+			if (BlockedByBuilding(At, RadiusM * Trim, HeightM)) continue;
+			Long *= Trim;
+			Short *= Trim;
+			++Out.Trimmed;
+		}
+		// A round crown (within 15 %) keeps a random turn, so the meshes do not all face one way.
+		const double Yaw = Row.bShape && Fit.LongM > 1.15 * Fit.ShortM ? Fit.YawDeg : (H >> 10) % 360;
+		const FTransform Xf(FRotator(0.0, Yaw, 0.0), At - Origin, FVector(Long, Short, Row.HeightM));
+		// The crown's colour: its own difference from the tile's crowns in the photograph (softened
+		// to 70 %, at most -30 %/+35 % a channel), the tile's hue, and a jitter of its own: hue
+		// +-8 % (red against blue) and brightness +-15 %.
+		FLinearColor Own = TileHue;
+		if (Seen[RowIndex].A > 0.f)
+		{
+			const FLinearColor& S = Seen[RowIndex];
+			Own *= FLinearColor(FMath::Clamp(FMath::Pow(S.R, 0.7f), 0.7f, 1.35f), FMath::Clamp(FMath::Pow(S.G, 0.7f), 0.7f, 1.35f), FMath::Clamp(FMath::Pow(S.B, 0.7f), 0.7f, 1.35f), 1.f);
+		}
+		const float HueJ = ((H >> 16) & 255) / 255.f * 2.f - 1.f, LumJ = ((H >> 24) & 255) / 255.f * 2.f - 1.f;
+		Own *= FLinearColor(1.f + 0.08f * HueJ, 1.f, 1.f - 0.08f * HueJ, 1.f) * (1.f + 0.15f * LumJ);
+		for (int32 Level = 0; Level < 3; ++Level)
+		{
+			Out.Lists[(bPine ? 3 : 0) + Level].Add(Xf);
+			Out.Colours[(bPine ? 3 : 0) + Level].Append({ Own.R, Own.G, Own.B });
+		}
+		// Trunk about a sixtieth of the height across (Grove.gd row[4]), 8 to 45 cm radius.
+		Out.Feet.Add(FVector4(At.X - Origin.X, At.Y - Origin.Y, At.Z - Origin.Z, FMath::Clamp(Row.HeightM * 100.0 / 120.0, 8.0, 45.0)));
+		++Out.Placed;
+	}
+}
+
+	// Shrubs: each 34 m cell of the zoom-12 shrub map holds its cover fraction of crowns of its
+// height (crown about 2.2 times as wide as tall), at most sixteen drawn per cell.
+void AOsdsTrees::PlantShrubs(const FIntPoint& Id, FTileTrees& Out)
+{
+	AOsdsWorldStreamer* Stream = Streamer.Get();
+	const double Side = Stream->GetFrame().TileSizeM;
+	const AOsdsWorldTile* Tile = Stream->GetTile(Id);
+	const TArray<FColor>* Mask = ShrubMasks.Find(FIntPoint(Id.X >> 4, Id.Y >> 4));
+	if (!Tile || !Tile->GetBuild() || !Mask || Mask->Num() != 256 * 256) return;
+	Out.bShrubs = true;
+	const FVector Origin = Tile->GetActorLocation();
+	const double Px = Side / 16.0;
+	TMultiMap<FIntPoint, FVector3d> RoadCells;
+	for (const FOsdsRibbon& Ribbon : Tile->GetBuild()->Roads.Ribbons)
+		for (const FOsdsRibbonStation& St : Ribbon.St)
+			RoadCells.Add(FIntPoint(FMath::FloorToInt(St.C.X / 20.0), FMath::FloorToInt(St.C.Y / 20.0)), FVector3d(St.C.X, St.C.Y, St.HalfW));
+	for (int32 j = 0; j < 16; ++j)
+	for (int32 i = 0; i < 16; ++i)
+	{
+		const FColor C = (*Mask)[((Id.Y & 15) * 16 + j) * 256 + (Id.X & 15) * 16 + i];
+		const double Cover = C.R / 100.0, HeightM = C.G / 100.0;
+		if (Cover <= 0.03 || HeightM < 0.08) continue;
+		const double Crown = FMath::Clamp(HeightM * 2.2, 0.5, 3.0);
+		const int32 Count = FMath::Min(16, FMath::RoundToInt(Cover * Px * Px / (Crown * Crown) * 0.15));
+		for (int32 n = 0; n < Count; ++n)
+		{
+			const uint32 H = Hash2(Id.X * 4099 + i * 131 + n, Id.Y * 7919 + j * 197 + n * 31);
+			const FVector2D Local((i + (H & 1023) / 1024.0) * Px, (j + ((H >> 10) & 1023) / 1024.0) * Px);
+			bool bOnRoad = false;
+			const FIntPoint Cell(FMath::FloorToInt(Local.X / 20.0), FMath::FloorToInt(Local.Y / 20.0));
+			for (int32 dx = -1; dx <= 1 && !bOnRoad; ++dx)
+			for (int32 dy = -1; dy <= 1 && !bOnRoad; ++dy)
+			{
+				TArray<FVector3d> Points;
+				RoadCells.MultiFind(Cell + FIntPoint(dx, dy), Points);
+				for (const FVector3d& P : Points) if (FVector2D::Distance(Local, FVector2D(P.X, P.Y)) < P.Z + 2.0) { bOnRoad = true; break; }
+			}
+			if (bOnRoad) continue;
+			FVector At = Origin + FVector(Local.X * 100.0, Local.Y * 100.0, 0.0);
+			double Z = 0.0;
+			if (!Stream->SurfaceHeightAt(At, Z)) continue;
+			At.Z = Z - 5.0;
+			const double Vary = 0.7 + ((H >> 20) & 255) / 255.0 * 0.6;
+			if (Stream->IntersectsBuilding(At, 0.65 * Crown * Vary, 1.4 * HeightM * Vary)) { ++Out.Conflicts; continue; }
+			Out.Shrubs.Add(FTransform(FRotator(0.0, (H >> 3) % 360, 0.0), At - Origin, FVector(Crown * Vary, Crown * Vary, HeightM * Vary * 1.3)));
+		}
+	}
+}
+
 void AOsdsTrees::Refresh()
 {
 	AOsdsWorldStreamer* Stream = Streamer.Get();
 	if (!Stream || Rings.Num() != 6) return;
-	int32 BuildingConflicts = 0;
-	int32 CrownsTrimmed = 0;
-	auto BlockedByBuilding = [&](const FVector& BaseCm, double RadiusM, double HeightM)
-	{
-		if (!Stream->IntersectsBuilding(BaseCm, RadiusM, HeightM)) return false;
-		++BuildingConflicts;
-		return true;
-	};
-	for (UHierarchicalInstancedStaticMeshComponent* Ring : Rings) Ring->ClearInstances();
-	const FOsdsWorldFrame& Frame = Stream->GetFrame();
-	const double Side = Frame.TileSizeM;
-	TArray<TArray<FTransform>> Lists;
-	Lists.SetNum(6);
-	TArray<TArray<float>> Colours; // 3 floats per instance of each list: the crown's colour
-	Colours.SetNum(6);
+	const double StartS = FPlatformTime::Seconds();
 	// The palm variants the tiles plant on lawns, for the measured trees where palms grow.
 	if (PalmRings.Num() == 0 && Stream->Resources && Stream->Resources->PalmMeshes.Num() > 0)
 	{
@@ -878,209 +1121,76 @@ void AOsdsTrees::Refresh()
 			PalmRings.Add(Ring);
 		}
 	}
-	for (UHierarchicalInstancedStaticMeshComponent* Ring : PalmRings) Ring->ClearInstances();
-	TArray<TArray<FTransform>> PalmLists;
-	PalmLists.SetNum(PalmRings.Num());
-	Placed = 0;
-	Feet.Reset();
-	LastTrunkFocus = FVector(1e30);
+	// Each tile's trees are planted once and kept (FTileTrees); a new tile plants only its own, and
+	// a tile whose neighbour got a new build (its walls may cross the edge) plants again, one a refresh.
+	int32 NewTiles = 0;
+	bool bReplanted = false;
+	bStaleTrees = false;
 	for (const FIntPoint& Id : Shown)
 	{
 		const AOsdsWorldTile* Tile = Stream->GetTile(Id);
-		const TArray<FOsdsTreeRow>* Rows = Canopy.Find(Id);
-		if (!Tile || !Rows || !Tile->GetBuild()) continue;
-		const FVector Origin = Tile->GetActorLocation();
-		double Lon = 0.0, Lat = 0.0;
-		Frame.WorldCmToLonLat(Origin, Lon, Lat);
-		const double Conifers = ConiferShare(Lat, Lon, Tile->GetBuild()->MinHeightM);
-		const bool bPalms = PalmRings.Num() > 0 && OsdsTileDetail::IsCoconutPalmRegion(Lat, Lon);
-		const TArray<FColor>& Mask = Tile->GetBuild()->Mask;
-
-		// Roads keep clear: a coarse grid of the carriageway's centre points and half widths.
-		TMultiMap<FIntPoint, FVector3d> RoadCells;
-		for (const FOsdsRibbon& Ribbon : Tile->GetBuild()->Roads.Ribbons)
+		if (!Tile || !Tile->GetBuild() || !Canopy.Contains(Id)) continue;
+		FTileTrees* Trees = TileTrees.Find(Id);
+		const bool bStale = Trees && StaleTiles.Contains(Id);
+		if (!Trees || Trees->Palms.Num() != PalmRings.Num() || (bStale && !bReplanted))
 		{
-			for (const FOsdsRibbonStation& St : Ribbon.St)
-			{
-				RoadCells.Add(FIntPoint(FMath::FloorToInt(St.C.X / 20.0), FMath::FloorToInt(St.C.Y / 20.0)), FVector3d(St.C.X, St.C.Y, St.HalfW));
-			}
+			bReplanted |= bStale;
+			StaleTiles.Remove(Id);
+			Trees = &TileTrees.Add(Id, FTileTrees());
+			PlantTile(Id, *Trees);
+			++NewTiles;
 		}
-		// Each crown's colour in the aerial photograph (the middle of the crown, its sunlit top),
-		// and the tile's crowns as a whole: a crown takes its difference from the tile's (the
-		// photograph's own exposure and white balance cancel out) and half the tile's hue against
-		// the species' leaf colour (dry olive crowns in the west, blue-green in the north woods).
-		TArray<FLinearColor> Seen;
-		Seen.Init(FLinearColor::Transparent, Rows->Num());
-		FLinearColor TileHue = FLinearColor::White;
-		if (bCrownLook)
+		else if (bStale)
 		{
-			const TSharedPtr<const FOsdsAerialImage, ESPMode::ThreadSafe> Photo = OsdsAerialCache::Find(Tile->GetBuild()->AerialKey);
-			if (Photo.IsValid() && Photo->Width > 0 && Photo->Pixels.Num() == Photo->Width * Photo->Height)
-			{
-				const FIntPoint Z14 = OsdsGeo::AerialTileOf(Id);
-				const FVector2D CellUnit(Id.X - Z14.X * 4, Id.Y - Z14.Y * 4);
-				const double PxM = Side * 4.0 / Photo->Width;
-				TArray<float> Rs, Gs, Bs;
-				for (int32 r = 0; r < Rows->Num(); ++r)
-				{
-					const FOsdsTreeRow& Row = (*Rows)[r];
-					const FOsdsCrownFit Fit = FitCrown(Row);
-					const FVector2D Mid = Row.TileUV * Side + Fit.OffsetM;
-					const double Reach = FMath::Max(0.25 * FMath::Min(Fit.LongM, Fit.ShortM), 0.6 * PxM);
-					const int32 Cx = FMath::FloorToInt((Mid.X / Side + CellUnit.X) / 4.0 * Photo->Width);
-					const int32 Cy = FMath::FloorToInt((Mid.Y / Side + CellUnit.Y) / 4.0 * Photo->Height);
-					const int32 Rp = FMath::Clamp(FMath::FloorToInt(Reach / PxM), 0, 6);
-					FLinearColor Sum(0, 0, 0, 0);
-					int32 N = 0;
-					for (int32 dy = -Rp; dy <= Rp; ++dy)
-					for (int32 dx = -Rp; dx <= Rp; ++dx)
-					{
-						if (dx * dx + dy * dy > Rp * Rp) continue;
-						const int32 X = Cx + dx, Y = Cy + dy;
-						if (X < 0 || Y < 0 || X >= Photo->Width || Y >= Photo->Height) continue;
-						Sum += FLinearColor::FromSRGBColor(Photo->Pixels[Y * Photo->Width + X]);
-						++N;
-					}
-					if (N == 0) continue;
-					const FLinearColor C = Sum / static_cast<float>(N);
-					// Leaves only: roofs, roads and bare ground under a mapped crown (the canopy map is
-					// from another year than the photograph) and deep shadow say nothing about them.
-					if (C.G < 0.85f * FMath::Max(C.R, C.B) || C.G < 0.008f) continue;
-					Seen[r] = FLinearColor(C.R, C.G, C.B, 1.f);
-					Rs.Add(C.R); Gs.Add(C.G); Bs.Add(C.B);
-				}
-				if (Rs.Num() >= 8)
-				{
-					Rs.Sort(); Gs.Sort(); Bs.Sort();
-					const FLinearColor Median(Rs[Rs.Num() / 2], Gs[Gs.Num() / 2], Bs[Bs.Num() / 2], 1.f);
-					for (FLinearColor& S : Seen) if (S.A > 0.f) S = FLinearColor(S.R / FMath::Max(Median.R, 1e-4f), S.G / FMath::Max(Median.G, 1e-4f), S.B / FMath::Max(Median.B, 1e-4f), 1.f);
-					// The tile's hue (chroma at equal brightness) against the broadleaf leaf colour's.
-					auto Chroma = [](const FLinearColor& C) { const float L = FMath::Max(0.2126f * C.R + 0.7152f * C.G + 0.0722f * C.B, 1e-4f); return FLinearColor(C.R / L, C.G / L, C.B / L, 1.f); };
-					const FLinearColor Want = Chroma(Median), Have = Chroma(LeafMean[0]);
-					TileHue = FLinearColor(
-						FMath::Clamp(FMath::Sqrt(Want.R / FMath::Max(Have.R, 1e-3f)), 0.8f, 1.25f),
-						FMath::Clamp(FMath::Sqrt(Want.G / FMath::Max(Have.G, 1e-3f)), 0.8f, 1.25f),
-						FMath::Clamp(FMath::Sqrt(Want.B / FMath::Max(Have.B, 1e-3f)), 0.8f, 1.25f), 1.f);
-				}
-				else
-				{
-					for (FLinearColor& S : Seen) S = FLinearColor::Transparent;
-				}
-			}
+			bStaleTrees = true;
 		}
-		for (int32 RowIndex = 0; RowIndex < Rows->Num(); ++RowIndex)
-		{
-			const FOsdsTreeRow& Row = (*Rows)[RowIndex];
-			// A segmented crown stands at its own middle (its top is where the canopy is highest,
-			// which for a one-sided or leaning crown is off the middle), turned to its long axis.
-			const FOsdsCrownFit Fit = FitCrown(Row);
-			const FVector2D Local = Row.TileUV * Side + Fit.OffsetM;
-			const double Clear = FMath::Max(1.5, Row.CrownM * 0.3);
-			bool bOnRoad = false;
-			const FIntPoint Cell(FMath::FloorToInt(Local.X / 20.0), FMath::FloorToInt(Local.Y / 20.0));
-			for (int32 dx = -1; dx <= 1 && !bOnRoad; ++dx)
-			for (int32 dy = -1; dy <= 1 && !bOnRoad; ++dy)
-			{
-				TArray<FVector3d> Points;
-				RoadCells.MultiFind(Cell + FIntPoint(dx, dy), Points);
-				for (const FVector3d& P : Points)
-				{
-					if (FVector2D::Distance(Local, FVector2D(P.X, P.Y)) < P.Z + Clear) { bOnRoad = true; break; }
-				}
-			}
-			if (bOnRoad) continue;
-			FVector At = Origin + FVector(Local.X * 100.0, Local.Y * 100.0, 0.0);
-			double Z = 0.0;
-			if (!Stream->SurfaceHeightAt(At, Z)) continue;
-			At.Z = Z - 10.0;
-			const uint32 H = Hash2(FMath::RoundToInt(Local.X * 10.0) + Id.X * 7919, FMath::RoundToInt(Local.Y * 10.0) + Id.Y * 104729);
-			if (bPalms)
-			{
-				// Lawns and parks have the tile's own palms; elsewhere half the crowns are coconut palms
-				// (variants 8.7 to 15.3 m tall: the nearest to the measured height, scaled to it).
-				const int32 MaskSize = OsdsGroundMask::Size;
-				const int32 Mx = FMath::Clamp(FMath::FloorToInt(Local.X / Side * MaskSize), 0, MaskSize - 1);
-				const int32 My = FMath::Clamp(FMath::FloorToInt(Local.Y / Side * MaskSize), 0, MaskSize - 1);
-				if (Mask.Num() == MaskSize * MaskSize && Mask[My * MaskSize + Mx].R > 128) continue;
-				if ((H >> 7) % 2 == 0)
-				{
-					const int32 Variants = PalmRings.Num();
-					const int32 V = FMath::Clamp(FMath::RoundToInt((Row.HeightM - 8.0) / 8.0 * Variants - 0.5), 0, Variants - 1);
-					const double Nominal = 8.0 + 8.0 * (V + 0.5) / Variants;
-					const double Scale = FMath::Clamp(Row.HeightM / Nominal, 0.6, 1.5);
-					const OsdsTileDetail::FPalmDimensions Space = OsdsTileDetail::PalmDimensions(V, Scale);
-					if (!Stream->IntersectsBuilding(At, Space.RadiusM, Space.HeightM))
-					{
-						PalmLists[V].Add(FTransform(FRotator(0.0, (H >> 10) % 360, 0.0), At, FVector(Scale)));
-						++Placed;
-						continue;
-					}
-					// A broadleaf can fit the measured spot when the palm's lean and span cannot.
-				}
-			}
-			// The species from the aerial reading: the region gives the share of conifers, and each
-			// crown's own look moves its odds. Conifer crowns photograph darker than broadleaf ones
-			// (needles, deep self-shadowed crowns) and stand taller for their width, so a crown darker
-			// than the tile's median, or slender for its measured height, leans pine; a bright, wide
-			// crown leans broadleaf. Without a photograph or a measured shape, the share alone decides.
-			double PineShare = Conifers;
-			if (PineShare > 0.0 && PineShare < 1.0)
-			{
-				double Logit = FMath::Loge(FMath::Clamp(PineShare, 0.02, 0.98) / (1.0 - FMath::Clamp(PineShare, 0.02, 0.98)));
-				const FLinearColor& Look = Seen.IsValidIndex(RowIndex) ? Seen[RowIndex] : FLinearColor::Transparent;
-				if (Look.A > 0.f)
-				{
-					const double Luma = FMath::Max(0.2126 * Look.R + 0.7152 * Look.G + 0.0722 * Look.B, 0.05);
-					Logit -= 3.0 * FMath::Clamp(FMath::Loge(Luma), -1.0, 1.0);
-				}
-				if (Row.bShape && Fit.LongM > 0.5)
-				{
-					Logit += 1.5 * FMath::Clamp(FMath::Loge(Row.HeightM / FMath::Max(Fit.LongM, 1.0) / 1.6), -1.0, 1.0);
-				}
-				PineShare = 1.0 / (1.0 + FMath::Exp(-Logit));
-			}
-			const bool bPine = !bPalms && (H % 1000) < PineShare * 1000.0;
-			// A conifer's crown is narrower than the canopy peak's footprint suggests; a segmented
-			// crown is its own measured width (a conifer's mesh a little inside it).
-			const double Narrow = Row.bShape ? (bPine ? 0.85 : 1.0) : (bPine ? 0.75 : 1.0);
-			double Long = FMath::Clamp(Fit.LongM * Narrow, 1.5, Row.HeightM * 0.95);
-			double Short = FMath::Clamp(Fit.ShortM * Narrow, 1.5, Row.HeightM * 0.95);
-			// The leaf cards extend a little outside their nominal one-metre crown.
-			const double RadiusM = 0.65 * FMath::Max(Long, Short);
-			const double HeightM = 1.05 * Row.HeightM;
-			if (Stream->IntersectsBuilding(At, RadiusM, HeightM))
-			{
-				// Keep a smaller crown in a tight verge when it still has enough clear space.
-				constexpr double Trim = 0.6;
-				if (BlockedByBuilding(At, RadiusM * Trim, HeightM)) continue;
-				Long *= Trim;
-				Short *= Trim;
-				++CrownsTrimmed;
-			}
-			// A round crown (within 15 %) keeps a random turn, so the meshes do not all face one way.
-			const double Yaw = Row.bShape && Fit.LongM > 1.15 * Fit.ShortM ? Fit.YawDeg : (H >> 10) % 360;
-			const FTransform Xf(FRotator(0.0, Yaw, 0.0), At, FVector(Long, Short, Row.HeightM));
-			// The crown's colour: its own difference from the tile's crowns in the photograph (softened
-			// to 70 %, at most -30 %/+35 % a channel), the tile's hue, and a jitter of its own: hue
-			// +-8 % (red against blue) and brightness +-15 %.
-			FLinearColor Own = TileHue;
-			if (Seen[RowIndex].A > 0.f)
-			{
-				const FLinearColor& S = Seen[RowIndex];
-				Own *= FLinearColor(FMath::Clamp(FMath::Pow(S.R, 0.7f), 0.7f, 1.35f), FMath::Clamp(FMath::Pow(S.G, 0.7f), 0.7f, 1.35f), FMath::Clamp(FMath::Pow(S.B, 0.7f), 0.7f, 1.35f), 1.f);
-			}
-			const float HueJ = ((H >> 16) & 255) / 255.f * 2.f - 1.f, LumJ = ((H >> 24) & 255) / 255.f * 2.f - 1.f;
-			Own *= FLinearColor(1.f + 0.08f * HueJ, 1.f, 1.f - 0.08f * HueJ, 1.f) * (1.f + 0.15f * LumJ);
-			for (int32 Level = 0; Level < 3; ++Level)
-			{
-				Lists[(bPine ? 3 : 0) + Level].Add(Xf);
-				Colours[(bPine ? 3 : 0) + Level].Append({ Own.R, Own.G, Own.B });
-			}
-			// Trunk about a sixtieth of the height across (Grove.gd row[4]), 8 to 45 cm radius.
-			Feet.Add(FVector4(At.X, At.Y, At.Z, FMath::Clamp(Row.HeightM * 100.0 / 120.0, 8.0, 45.0)));
-			++Placed;
-		}
+		if (!Trees->bShrubs && ShrubRing) PlantShrubs(Id, *Trees);
 	}
+	const double PlantedS = FPlatformTime::Seconds();
+
+	// All shown tiles' trees, moved to where each tile is now.
+	TArray<TArray<FTransform>> Lists;
+	Lists.SetNum(6);
+	TArray<TArray<float>> Colours; // 3 floats per instance of each list: the crown's colour
+	Colours.SetNum(6);
+	TArray<TArray<FTransform>> PalmLists;
+	PalmLists.SetNum(PalmRings.Num());
+	TArray<FTransform> ShrubList;
+	int32 BuildingConflicts = 0;
+	int32 CrownsTrimmed = 0;
+	Placed = 0;
+	Feet.Reset();
+	LastTrunkFocus = FVector(1e30);
+	auto Moved = [](TArray<FTransform>& To, const TArray<FTransform>& From, const FVector& Origin)
+	{
+		To.Reserve(To.Num() + From.Num());
+		for (const FTransform& Xf : From) To.Add(FTransform(Xf.GetRotation(), Xf.GetTranslation() + Origin, Xf.GetScale3D()));
+	};
+	for (const FIntPoint& Id : Shown)
+	{
+		const AOsdsWorldTile* Tile = Stream->GetTile(Id);
+		const FTileTrees* Trees = TileTrees.Find(Id);
+		if (!Tile || !Trees || !Tile->GetBuild() || !Canopy.Contains(Id)) continue;
+		const FVector Origin = Tile->GetActorLocation();
+		for (int32 i = 0; i < 6; ++i)
+		{
+			Moved(Lists[i], Trees->Lists[i], Origin);
+			Colours[i].Append(Trees->Colours[i]);
+		}
+		for (int32 i = 0; i < PalmLists.Num() && i < Trees->Palms.Num(); ++i) Moved(PalmLists[i], Trees->Palms[i], Origin);
+		Moved(ShrubList, Trees->Shrubs, Origin);
+		for (const FVector4& F : Trees->Feet) Feet.Add(FVector4(F.X + Origin.X, F.Y + Origin.Y, F.Z + Origin.Z, F.W));
+		Placed += Trees->Placed;
+		BuildingConflicts += Trees->Conflicts;
+		CrownsTrimmed += Trees->Trimmed;
+	}
+	// Far tiles' trees go (they plant again if the car comes back).
+	if (TileTrees.Num() > 4 * FMath::Max(Shown.Num(), 9))
+	{
+		for (auto It = TileTrees.CreateIterator(); It; ++It) if (!Shown.Contains(It.Key())) It.RemoveCurrent();
+	}
+
+	for (UHierarchicalInstancedStaticMeshComponent* Ring : Rings) Ring->ClearInstances();
 	// Rebuild each ring's cluster tree now, not on a worker: with the async build the cleared
 	// rings drew no trees until it finished, so every refresh (each canopy tile that arrives)
 	// showed one frame of bare hills and a sunlit cabin (Tail of the Dragon pre-flight, the
@@ -1101,65 +1211,21 @@ void AOsdsTrees::Refresh()
 	}
 	for (int32 i = 0; i < PalmRings.Num(); ++i)
 	{
+		PalmRings[i]->ClearInstances();
 		PalmRings[i]->AddInstances(PalmLists[i], false, true, false);
 		PalmRings[i]->BuildTreeIfOutdated(false, true);
 	}
 
-	// Shrubs: each 34 m cell of the zoom-12 shrub map holds its cover fraction of crowns of its
-	// height (crown about 2.2 times as wide as tall), at most sixteen drawn per cell.
-	TArray<FTransform> ShrubList;
 	if (ShrubRing)
 	{
 		ShrubRing->ClearInstances();
-		for (const FIntPoint& Id : Shown)
-		{
-			const AOsdsWorldTile* Tile = Stream->GetTile(Id);
-			const TArray<FColor>* Mask = ShrubMasks.Find(FIntPoint(Id.X >> 4, Id.Y >> 4));
-			if (!Tile || !Tile->GetBuild() || !Mask || Mask->Num() != 256 * 256) continue;
-			const FVector Origin = Tile->GetActorLocation();
-			const double Px = Side / 16.0;
-			TMultiMap<FIntPoint, FVector3d> RoadCells;
-			for (const FOsdsRibbon& Ribbon : Tile->GetBuild()->Roads.Ribbons)
-				for (const FOsdsRibbonStation& St : Ribbon.St)
-					RoadCells.Add(FIntPoint(FMath::FloorToInt(St.C.X / 20.0), FMath::FloorToInt(St.C.Y / 20.0)), FVector3d(St.C.X, St.C.Y, St.HalfW));
-			for (int32 j = 0; j < 16; ++j)
-			for (int32 i = 0; i < 16; ++i)
-			{
-				const FColor C = (*Mask)[((Id.Y & 15) * 16 + j) * 256 + (Id.X & 15) * 16 + i];
-				const double Cover = C.R / 100.0, HeightM = C.G / 100.0;
-				if (Cover <= 0.03 || HeightM < 0.08) continue;
-				const double Crown = FMath::Clamp(HeightM * 2.2, 0.5, 3.0);
-				const int32 Count = FMath::Min(16, FMath::RoundToInt(Cover * Px * Px / (Crown * Crown) * 0.15));
-				for (int32 n = 0; n < Count; ++n)
-				{
-					const uint32 H = Hash2(Id.X * 4099 + i * 131 + n, Id.Y * 7919 + j * 197 + n * 31);
-					const FVector2D Local((i + (H & 1023) / 1024.0) * Px, (j + ((H >> 10) & 1023) / 1024.0) * Px);
-					bool bOnRoad = false;
-					const FIntPoint Cell(FMath::FloorToInt(Local.X / 20.0), FMath::FloorToInt(Local.Y / 20.0));
-					for (int32 dx = -1; dx <= 1 && !bOnRoad; ++dx)
-					for (int32 dy = -1; dy <= 1 && !bOnRoad; ++dy)
-					{
-						TArray<FVector3d> Points;
-						RoadCells.MultiFind(Cell + FIntPoint(dx, dy), Points);
-						for (const FVector3d& P : Points) if (FVector2D::Distance(Local, FVector2D(P.X, P.Y)) < P.Z + 2.0) { bOnRoad = true; break; }
-					}
-					if (bOnRoad) continue;
-					FVector At = Origin + FVector(Local.X * 100.0, Local.Y * 100.0, 0.0);
-					double Z = 0.0;
-					if (!Stream->SurfaceHeightAt(At, Z)) continue;
-					At.Z = Z - 5.0;
-					const double Vary = 0.7 + ((H >> 20) & 255) / 255.0 * 0.6;
-					if (BlockedByBuilding(At, 0.65 * Crown * Vary, 1.4 * HeightM * Vary)) continue;
-					ShrubList.Add(FTransform(FRotator(0.0, (H >> 3) % 360, 0.0), At, FVector(Crown * Vary, Crown * Vary, HeightM * Vary * 1.3)));
-				}
-			}
-		}
 		ShrubRing->AddInstances(ShrubList, false, true, false);
 		ShrubRing->BuildTreeIfOutdated(false, true);
 	}
 	Shrubs = ShrubList.Num();
-	UE_LOG(LogOsdsTrees, Display, TEXT("%d trees and %d shrubs on %d tiles (%d building overlaps removed, %d crowns trimmed)"),
-		Placed, Shrubs, Shown.Num(), BuildingConflicts, CrownsTrimmed);
+	const double DoneS = FPlatformTime::Seconds();
+	UE_LOG(LogOsdsTrees, Display, TEXT("%d trees and %d shrubs on %d tiles (%d planted now; %d building overlaps removed, %d crowns trimmed; %.0f ms planting, %.0f ms installing)"),
+		Placed, Shrubs, Shown.Num(), NewTiles, BuildingConflicts, CrownsTrimmed, (PlantedS - StartS) * 1000.0, (DoneS - PlantedS) * 1000.0);
 }
 
 void AOsdsTrees::Tick(float DeltaSeconds)
@@ -1207,6 +1273,10 @@ void AOsdsTrees::Tick(float DeltaSeconds)
 		Fetches.Reset();
 		RetryAt.Reset();
 		Shown.Reset();
+		TileTrees.Reset();
+		SeenBuilds.Reset();
+		StaleTiles.Reset();
+		bStaleTrees = false;
 		for (UHierarchicalInstancedStaticMeshComponent* Ring : Rings) Ring->ClearInstances();
 		Placed = 0;
 	}
@@ -1319,15 +1389,44 @@ void AOsdsTrees::Tick(float DeltaSeconds)
 		}
 	}
 
-	// A building may arrive from a neighbour after the canopy on this tile was placed.
+	// A building may arrive from a neighbour after the canopy on this tile was placed: a tile with a
+	// new build plants its own trees again, and its neighbours' (its walls can cross the edge).
 	TSet<FIntPoint> Ready;
 	for (const FIntPoint& Id : Present) if (Canopy.Contains(Id)) Ready.Add(Id);
-	const bool bBuildingsChanged = ShownTilesInstalled != Stream->TilesInstalled && !Ready.IsEmpty();
-	ShownTilesInstalled = Stream->TilesInstalled;
+	bool bBuildingsChanged = false;
+	if (ShownTilesInstalled != Stream->TilesInstalled)
+	{
+		ShownTilesInstalled = Stream->TilesInstalled;
+		for (const FIntPoint& Id : Present)
+		{
+			const void* Build = Stream->GetTile(Id)->GetBuild();
+			const void** Seen = SeenBuilds.Find(Id);
+			if (Seen && *Seen == Build) continue;
+			const bool bRebuilt = Seen != nullptr;
+			SeenBuilds.Add(Id, Build);
+			if (bRebuilt && TileTrees.Remove(Id) > 0) bBuildingsChanged |= Shown.Contains(Id);
+			for (int32 dx = -1; dx <= 1; ++dx)
+			for (int32 dy = -1; dy <= 1; ++dy)
+			{
+				const FIntPoint Near = Id + FIntPoint(dx, dy);
+				if ((dx || dy) && TileTrees.Contains(Near))
+				{
+					StaleTiles.Add(Near);
+					bBuildingsChanged |= Shown.Contains(Near);
+				}
+			}
+		}
+	}
+	// Stale tiles plant again one a refresh, at most twice a second.
+	if (bStaleTrees && Now >= ReplantAt)
+	{
+		bBuildingsChanged = true;
+	}
 	if (Ready.Num() != Shown.Num() || !Ready.Includes(Shown) || Frame.OriginTile != ShownOrigin || bBuildingsChanged)
 	{
 		Shown = MoveTemp(Ready);
 		ShownOrigin = Frame.OriginTile;
+		ReplantAt = Now + 0.5;
 		Refresh();
 	}
 }

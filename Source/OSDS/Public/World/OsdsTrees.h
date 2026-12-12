@@ -135,4 +135,31 @@ private:
 	/** Each species' leaf colour (its cluster texture's mean, linear, times its tint): the colour per crown is relative to it. */
 	FLinearColor LeafMean[2] = { FLinearColor(0.12f, 0.16f, 0.06f), FLinearColor(0.08f, 0.11f, 0.06f) };
 	int32 Placed = 0;
+
+	/**
+	 * One tile's planted trees, kept so that a new tile does not plant all the others again
+	 * (planting every shown tile on each arrival stalled the game thread 100-150 ms, Tail of the
+	 * Dragon pre-flight 2026-12-12). Positions are from the tile's corner (cm): a rebase keeps them.
+	 */
+	struct FTileTrees
+	{
+		TArray<FTransform> Lists[6];
+		TArray<float> Colours[6];
+		TArray<TArray<FTransform>> Palms;
+		TArray<FVector4> Feet;
+		TArray<FTransform> Shrubs;
+		bool bShrubs = false;
+		int32 Placed = 0;
+		int32 Conflicts = 0;
+		int32 Trimmed = 0;
+	};
+	TMap<FIntPoint, FTileTrees> TileTrees;
+	/** The build each tile had when last seen: a new build there plants its trees and its neighbours' again. */
+	TMap<FIntPoint, const void*> SeenBuilds;
+	/** Tiles whose neighbour got a new build: they plant again, one a refresh. */
+	TSet<FIntPoint> StaleTiles;
+	bool bStaleTrees = false;
+	double ReplantAt = 0.0;
+	void PlantTile(const FIntPoint& Id, FTileTrees& Out);
+	void PlantShrubs(const FIntPoint& Id, FTileTrees& Out);
 };
