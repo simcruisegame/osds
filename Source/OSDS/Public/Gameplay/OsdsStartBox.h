@@ -130,6 +130,13 @@ struct OSDS_API FOsdsStartBox
 		return true;
 	}
 
+	/** The game put the car in the box (Restart): it opens the menu only after the car has left the box once. */
+	void Disarm()
+	{
+		bArmed = false;
+		StoppedS = 0.0;
+	}
+
 	double GetHalfWidthM() const { return HalfWidthM; }
 	bool IsArmed() const { return bArmed; }
 

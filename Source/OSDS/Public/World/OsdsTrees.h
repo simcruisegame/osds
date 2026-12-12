@@ -160,7 +160,7 @@ private:
 	};
 	TMap<FIntPoint, FTileTrees> TileTrees;
 	/** The build each tile had when last seen: a new build there plants its trees and its neighbours' again. */
-	TMap<FIntPoint, const void*> SeenBuilds;
+	TMap<FIntPoint, const struct FOsdsTileBuild*> SeenBuilds;
 	/** Tiles whose neighbour got a new build: they plant again, one a refresh. */
 	TSet<FIntPoint> StaleTiles;
 	bool bStaleTrees = false;

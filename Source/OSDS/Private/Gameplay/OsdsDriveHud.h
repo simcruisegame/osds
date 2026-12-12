@@ -73,7 +73,8 @@ public:
 	 */
 	bool GetStartBoxPose(const UWorld* World, FVector& OutGroundCm, FRotator& OutHeading) const;
 	/** Drops the lap that runs (a restart): the clock starts again at the next crossing of the line. */
-	void AbandonLap() { LapTimer.AbandonLap(); }
+	/** Restart put the car in the start box: the lap that ran is dropped and the box waits for the car to leave it. */
+	void AbandonLap() { LapTimer.AbandonLap(); StartBox.Disarm(); }
 	/** The road the HUD shows now (empty when none). */
 	const OsdsMapLabels::FRoadHere& GetRoadHere() const { return RoadNow; }
 

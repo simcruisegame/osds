@@ -1051,7 +1051,7 @@ void AOsdsTrees::PlantTile(const FIntPoint& Id, FTileTrees& Out)
 	}
 }
 
-	// Shrubs: each 34 m cell of the zoom-12 shrub map holds its cover fraction of crowns of its
+// Shrubs: each 34 m cell of the zoom-12 shrub map holds its cover fraction of crowns of its
 // height (crown about 2.2 times as wide as tall), at most sixteen drawn per cell.
 void AOsdsTrees::PlantShrubs(const FIntPoint& Id, FTileTrees& Out)
 {
@@ -1414,12 +1414,18 @@ void AOsdsTrees::Tick(float DeltaSeconds)
 		ShownTilesInstalled = Stream->TilesInstalled;
 		for (const FIntPoint& Id : Present)
 		{
-			const void* Build = Stream->GetTile(Id)->GetBuild();
-			const void** Seen = SeenBuilds.Find(Id);
-			if (Seen && *Seen == Build) continue;
+			const AOsdsWorldTile* Tile = Stream->GetTile(Id);
+			const FOsdsTileBuild* Build = Tile ? Tile->GetBuild() : nullptr;
+			const FOsdsTileBuild** Seen = SeenBuilds.Find(Id);
+			if (!Build || (Seen && *Seen == Build)) continue;
 			const bool bRebuilt = Seen != nullptr;
 			SeenBuilds.Add(Id, Build);
-			if (bRebuilt && TileTrees.Remove(Id) > 0) bBuildingsChanged |= Shown.Contains(Id);
+			if (FTileTrees* Old = bRebuilt ? TileTrees.Find(Id) : nullptr)
+			{
+				DropTileComponents(*Old);
+				TileTrees.Remove(Id);
+				bBuildingsChanged |= Shown.Contains(Id);
+			}
 			for (int32 dx = -1; dx <= 1; ++dx)
 			for (int32 dy = -1; dy <= 1; ++dy)
 			{
@@ -1431,6 +1437,11 @@ void AOsdsTrees::Tick(float DeltaSeconds)
 				}
 			}
 		}
+	}
+	// Builds of tiles far behind are forgotten (a tile seen again counts as new, its neighbours replant).
+	if (SeenBuilds.Num() > 200)
+	{
+		for (auto It = SeenBuilds.CreateIterator(); It; ++It) if (!Present.Contains(It.Key())) It.RemoveCurrent();
 	}
 	// Stale tiles plant again one a refresh, at most twice a second.
 	if (bStaleTrees && Now >= ReplantAt)

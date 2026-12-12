@@ -61,7 +61,7 @@ namespace
 	 */
 	constexpr double BeamHalfWidthM = 3.0;
 	constexpr double BeamHeightM = 600.0;
-	constexpr double BeamFromM = 5000.0;
+	constexpr double BeamFromM = 4000.0; // the lap gate (and so the box) is on from 2.5 km, kept to 4 km
 	constexpr double BeamUntilM = 30.0;
 	constexpr uint8 BeamAlpha = 210;
 	constexpr double GlowHalfWidthM = 12.0;
@@ -311,7 +311,7 @@ bool FOsdsDriveHud::GetStartBoxPose(const UWorld* World, FVector& OutGroundCm, F
 	const FVector2d CentreLL = LapTimer.ToLonLat(StartBoxCentreM), AheadLL = LapTimer.ToLonLat(StartBoxCentreM + StartBoxDir * 10.0);
 	const FVector Centre = Frame.LonLatToWorldCm(CentreLL.X, CentreLL.Y, 0.0), Ahead = Frame.LonLatToWorldCm(AheadLL.X, AheadLL.Y, 0.0);
 	// The ground only (the world's static geometry), from over the box's paint height when it is laid, else
-	// from well over the car (a track climbs and falls, Laguna Seca by about 55 m).
+	// from well over the car (a track climbs and falls, Laguna Seca by about 55 m, estimate).
 	const double FromZ = bStartBoxLaid ? StartBoxCentreCm.Z + 500.0 : StartBoxCentreCm.Z + 10000.0;
 	FHitResult Hit;
 	const FCollisionObjectQueryParams Ground(ECC_WorldStatic);
