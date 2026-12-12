@@ -84,3 +84,23 @@ Baseline features a modern driving game has (to check one by one, not assumed): 
 | 9 | Blind look test | Fool rate reported on 10 poses |
 
 Gate for "done": mean realness at or above 80 on the held-out poses and Random US poses, at the preset from item 2, with frames posted.
+
+## 8. Look targets from an image model (12 Dec 2026, read by eye only)
+
+Two game frames from the world team's places (Nebraska plains, Asheville mountains) went through Google Flow (Nano Banana 3), with the instruction to keep the framing and make them look like a real dashcam photo of that spot in mid-October. The outputs are look targets read by eye. They are not kept in the repo and not used to train anything. Measured on the two outputs (sRGB means over a field or road patch):
+
+| What | Game | Photoreal edit | Change |
+|---|---|---|---|
+| Field beside the road (Nebraska) | (208, 204, 174) | (119-146, 109-120, 77-84) | ground about 3x too bright in linear light; must be darker than the sky |
+| Sky near the zenith (Nebraska) | (132, 185, 219) | (158, 185, 217) | close; real sky a little paler, with high thin cloud |
+
+Ranked changes (owner in brackets):
+
+1. Ground brightness and colour from the aerial: green pasture and golden stubble, darker than the sky (graphics, item 3 above).
+2. Forest structure: tall straight trunks with a high canopy, colour varying tree by tree in autumn, leaf litter on banks and road edges (world for species and height; graphics for leaf colour by season).
+3. Far hills: forested ridges, not bare pale slopes (same cause as 1, on the far landscape).
+4. Road furniture: utility poles with sagging wires, wire fences on wooden posts, irrigation pivots (world scatter).
+5. Road surface: older asphalt with patches, darker wheel paths, gravel shoulder, faded lines (graphics: the asphalt material already has these, so check the parameters on rural roads).
+6. Light under trees: dappled sun on the road; game shadows on the bank read blue (graphics: shadow tint and sky light).
+7. Camera: the edit puts the horizon near the middle with a wider view; the game frame is mostly sky above a tall dashboard (camera team).
+8. Two plain white pillars on the Asheville road are not in the edit, nor on the aerial (world: likely a wrong object).
