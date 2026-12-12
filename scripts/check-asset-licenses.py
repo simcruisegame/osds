@@ -5,8 +5,8 @@ Reads data/assets/licences.json (the register) and checks, against the repositor
   2. every source has a licence, a credit file that exists, and its credit names appear in Credits.txt
      or the credit file;
   3. a source marked tracked=false or local_only has no tracked file (Megascans, CARLA, CC0 caches);
-  4. every folder scripts/fetch-carla.ps1 fetches sits under Static/ and is named in licenses/CARLA.txt,
-     and data/carla/skip.json is well formed;
+  4. every folder scripts/fetch-carla.ps1 fetches sits under Static/ and is named in licenses/CARLA.txt
+     (a single package by its name or folder), and data/carla/skip.json is well formed;
   5. data/carla/props.json names no skipped CARLA asset;
   6. data/assets/cc0-manifest.json lists every Poly Haven and ambientCG id the texture manifest and
      cc0-extras.json want, each CC0-1.0 with a SHA-256 for every file;
@@ -36,6 +36,13 @@ def carla_folders(root):
     text = (root / 'scripts' / 'fetch-carla.ps1').read_text(encoding='utf-8')
     block = re.search(r'\$GameFolders = @\((.*?)\n\)', text, re.S)
     return re.findall(r"'(Static/[^']+)'", block.group(1)) if block else []
+
+
+def carla_files(root):
+    """The single packages fetch-carla.ps1 fetches ($GameFiles)."""
+    text = (root / 'scripts' / 'fetch-carla.ps1').read_text(encoding='utf-8')
+    block = re.search(r'\$GameFiles = @\((.*?)\n\)', text, re.S)
+    return re.findall(r"'((?:Static|Blueprints)/[^']+)'", block.group(1)) if block else []
 
 
 def covered(path, sources):
@@ -84,6 +91,13 @@ def check(root, files=None):
     for folder in carla_folders(root):
         if not re.search(re.escape(folder) + r'(?![\w])', credits):
             errors.append(f'{folder}: fetched by fetch-carla.ps1 but not named in licenses/CARLA.txt')
+    # A single package is credited by its own name or its folder.
+    for package in carla_files(root):
+        folder, name = package.rsplit('/', 1)
+        if not re.search(re.escape(name) + r'(?![\w])', credits) and not re.search(re.escape(folder) + r'(?![\w/])', credits):
+            errors.append(f'{package}: fetched by fetch-carla.ps1 but neither it nor its folder is named in licenses/CARLA.txt')
+        if any(package.lower() == s or package.lower().startswith(s.rstrip('*')) and s.endswith('*') for s in skip_paths):
+            errors.append(f'{package}: fetched by fetch-carla.ps1 but on the CARLA skip list')
     fetched = root / 'Content' / 'Carla'
     if fetched.is_dir():
         for file in (f for f in fetched.rglob('*') if f.is_file()):

@@ -19,7 +19,7 @@
 <meta property="og:image" content="https://simcruisegame.github.io/osds/images/social-preview.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
-<meta property="og:image:alt" content="OSDS, a free open-source driving simulator: a red Corvette on California 1 at Big Sur">
+<meta property="og:image:alt" content="OSDS, a free open-source driving simulator: a red Porsche 911 on Ocean Drive, Miami Beach">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="OSDS: Open Source Driving Simulator for real US roads">
 <meta name="twitter:description" content="Type any US address and drive the real roads there. Free for Windows, made in Unreal Engine 5.">
@@ -31,7 +31,7 @@
   "name": "OSDS",
   "alternateName": ["Open Source Driving Simulator", "OSDS"],
   "url": "https://simcruisegame.github.io/osds/",
-  "description": "A free, open-source driving simulator for Windows. Type any US address and drive the real roads there, built live from OpenStreetMap, USGS elevation and aerial photographs. Realistic car physics with stability control, a GPS, wheel and controller support. Made in Unreal Engine 5.",
+  "description": "A free, open-source driving simulator for Windows. Type any US address and drive the real roads there, or race at 36 real US race tracks. The world is built live from OpenStreetMap, USGS elevation and aerial photographs. Realistic car physics with stability control, a GPS, wheel and controller support. Made in Unreal Engine 5.",
   "image": "https://simcruisegame.github.io/osds/images/social-preview.png",
   "screenshot": [
     "https://simcruisegame.github.io/osds/images/release-3.0.0/01-porsche-ocean-drive-chase.jpg",
@@ -48,7 +48,7 @@
   "license": "https://github.com/simcruisegame/osds/blob/main/LICENSE",
   "codeRepository": "https://github.com/simcruisegame/osds",
   "downloadUrl": "https://github.com/simcruisegame/osds/releases/latest",
-  "softwareVersion": "3.0.0",
+  "softwareVersion": "3.1.0",
   "isAccessibleForFree": true,
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
   "author": { "@type": "Organization", "name": "OSDS contributors", "url": "https://github.com/simcruisegame" }
@@ -60,9 +60,9 @@
   "@type": "FAQPage",
   "mainEntity": [
     { "@type": "Question", "name": "Is OSDS free?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. OSDS is free and open source; the code is under the MIT License. There is no account, no API key, no subscription, no ads and no telemetry." } },
-    { "@type": "Question", "name": "What do I need to play OSDS?", "acceptedAnswer": { "@type": "Answer", "text": "64-bit Windows 10 or 11, a DirectX 12 graphics card with 6 GB of video memory (for example an NVIDIA GTX 1660 or AMD RX 5600), 8 GB of memory, 3 GB of disk and an internet connection for the map data." } },
+    { "@type": "Question", "name": "What do I need to play OSDS?", "acceptedAnswer": { "@type": "Answer", "text": "64-bit Windows 10 or 11, a DirectX 12 graphics card with 6 GB of video memory (for example an NVIDIA GTX 1660 or AMD RX 5600), 16 GB of memory, 3 GB of disk and an internet connection for the map data." } },
     { "@type": "Question", "name": "Can I drive my own street in OSDS?", "acceptedAnswer": { "@type": "Answer", "text": "Yes, if it is in the United States. Press / and type the address or the place name. The game builds the roads, terrain, buildings and trees there from public data." } },
-    { "@type": "Question", "name": "Is OSDS a racing game?", "acceptedAnswer": { "@type": "Answer", "text": "No. OSDS is a driving simulator: you drive real roads with realistic car physics and a GPS. It has no races or opponents." } },
+    { "@type": "Question", "name": "Can I race in OSDS?", "acceptedAnswer": { "@type": "Answer", "text": "Yes, at the 36 race tracks. Stop in the start box behind the start/finish line and choose a hot lap or a race. In a race you choose the number of cars (1 to 11), the driver level and the laps." } },
     { "@type": "Question", "name": "Can I use a steering wheel with OSDS?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. A USB wheel with a Windows GameInput driver, an Xbox controller and the keyboard all work." } }
   ]
 }
@@ -129,12 +129,12 @@ footer { padding: 40px 0 48px; color: var(--muted); font-size: 14px; }
     <div class="wrap">
       <div class="brand"><img src="brand/svg/osds-symbol-color.svg" alt="" width="44" height="44">OSDS</div>
       <h1>A free, open-source driving simulator for real roads</h1>
-      <p class="lead">Type any US address and drive there. The roads, terrain, buildings and trees are built live from OpenStreetMap, USGS elevation data and aerial photographs. Realistic car physics and a GPS. Keyboard, Xbox controller or USB wheel.</p>
+      <p class="lead">Type any US address and drive there. The roads, terrain, buildings and trees are built live from OpenStreetMap, USGS elevation data and aerial photographs. Realistic car physics, a GPS and 36 real race tracks. Keyboard, Xbox controller or USB wheel.</p>
       <div class="buttons">
         <a class="btn primary" href="https://github.com/simcruisegame/osds/releases/latest">Download for Windows (free)</a>
         <a class="btn ghost" href="https://github.com/simcruisegame/osds">Source code on GitHub</a>
       </div>
-      <p class="small">Version 3.0.0 · Windows 10 and 11 (64-bit) · Made in Unreal Engine 5 · MIT License</p>
+      <p class="small">Version 3.1.0 · Windows 10 and 11 (64-bit) · Made in Unreal Engine 5 · MIT License</p>
     </div>
   </div>
 </header>
@@ -143,8 +143,8 @@ footer { padding: 40px 0 48px; color: var(--muted); font-size: 14px; }
 
 <section id="about">
   <h2>What OSDS is</h2>
-  <p>OSDS, the Open Source Driving Simulator (named OSDS until November 2026), puts you behind the wheel anywhere in the United States. Pick a famous road or type your own street, and the game builds it as you drive, from free public map, elevation and aerial data. Each car is physically modelled and calibrated against published road-test numbers: the 2001 Mazda MX-5 Miata, the Corvette Stingray (C8), the MINI Cooper S and the Porsche 911 Carrera S. Version 3.0 adds 36 real US race tracks, from Daytona to Road America.</p>
-  <p>It is a driving simulator, not a racing game: there are no races or opponents. You drive real roads at your own pace, with a GPS, the real sun and sky for the place and time, and the live weather.</p>
+  <p>OSDS, the Open Source Driving Simulator (named SimCruise until November 2026), puts you behind the wheel anywhere in the United States. Pick a famous road or type your own street, and the game builds it as you drive, from free public map, elevation and aerial data. Each car is physically modelled and calibrated against published road-test numbers: the 2001 Mazda MX-5 Miata, the Corvette Stingray (C8), the MINI Cooper S and the Porsche 911 Carrera S. Version 3.0 adds 36 real US race tracks, from Daytona to Road America.</p>
+  <p>On the open road you drive at your own pace, with a GPS, the real sun and sky for the place and time, and the live weather. At a race track you can drive a hot lap against the ghost of your best lap, or start a race with up to 11 cars.</p>
   <p>No account, no API keys, no subscription, no ads and no telemetry. The game and all of its source code are free under the MIT License.</p>
 </section>
 
@@ -155,7 +155,7 @@ footer { padding: 40px 0 48px; color: var(--muted); font-size: 14px; }
     <figure><img src="images/release-2.0.2/01-gps-route-ocean-drive.jpg" alt="Ocean Drive in Miami Beach with a GPS route: the turn sign, the speed and gear, and the round map" width="1920" height="1080" loading="lazy"><figcaption>The GPS on Ocean Drive, Miami Beach</figcaption></figure>
     <figure><img src="images/release-3.0.0/02-c8-daytona-chase.jpg" alt="The Corvette C8 on the banking at Daytona International Speedway, below the catch fence" width="1600" height="900" loading="lazy"><figcaption>Corvette C8, Daytona (new in 3.0)</figcaption></figure>
     <figure><img src="images/release-3.0.0/04-miata-road-america-cockpit.jpg" alt="From the 2001 Miata's seat on the front straight at Road America" width="1600" height="900" loading="lazy"><figcaption>Miata cockpit, Road America (new in 3.0)</figcaption></figure>
-    <figure><img src="images/release-3.0.0/05-mini-maine-traffic-chase.jpg" alt="The Mini Cooper S at a junction in a small Maine town, with traffic" width="1600" height="900" loading="lazy"><figcaption>Mini Cooper S, Maine</figcaption></figure>
+    <figure><img src="images/release-3.0.0/05-mini-maine-traffic-chase.jpg" alt="The Mini Cooper S at a junction in a small Maine town" width="1600" height="900" loading="lazy"><figcaption>Mini Cooper S, Maine</figcaption></figure>
     <figure><img src="images/release-2.0.2/03-route-planner.jpg" alt="The route planner: a map of Miami Beach with two stops and the Start the route button" width="1920" height="1080" loading="lazy"><figcaption>Plan a route on the real map</figcaption></figure>
     <figure><img src="images/release-2.0.2/05-tune-car.jpg" alt="The Tune car menu: springs, damping, ride height, anti-roll bars, engine torque, final drive and steering ratio" width="1920" height="1080" loading="lazy"><figcaption>Tune the car</figcaption></figure>
   </div>
@@ -182,8 +182,8 @@ footer { padding: 40px 0 48px; color: var(--muted); font-size: 14px; }
   <div class="cards">
     <div class="card"><h3>Real places from public data</h3><p>Roads, terrain, buildings, trees and water from OpenStreetMap, USGS and Overture, streamed in tiles around the car.</p></div>
     <div class="card"><h3>Cars that drive like the real ones</h3><p>Physics at 360 Hz with tyres, suspension, engine, clutch, gearbox and differential from published specifications, checked against magazine 0–60 mph, braking and skidpad figures. The modern cars have stability control, as the real ones do, and pass the US legal ESC test.</p></div>
-    <div class="card"><h3>A GPS on the real roads</h3><p>The GPS routes you on the real roads, with a turn sign and a round map. Parked cars line the streets, and light traffic drives with you.</p></div>
-    <div class="card"><h3>The real sky and weather</h3><p>The sun and moon where they are at that place and time, with the live weather, tide and real aircraft overhead from free public feeds.</p></div>
+    <div class="card"><h3>A GPS on the real roads</h3><p>The GPS routes you on the real roads, with a turn sign and a round map. Parked cars line the streets.</p></div>
+    <div class="card"><h3>The real sky and weather</h3><p>The sun and moon where they are at that place and time, with the live weather and tide from free public feeds.</p></div>
     <div class="card"><h3>Wheel, controller or keyboard</h3><p>USB wheel, Xbox controller or keyboard, with rumble, a manual gearbox, a tuning menu, and seat, hood and chase cameras.</p></div>
     <div class="card"><h3>Open data, open code</h3><p>Every data source is free and keyless. The full C++ source is on GitHub under the MIT License, for anyone to build and change.</p></div>
   </div>
@@ -195,11 +195,11 @@ footer { padding: 40px 0 48px; color: var(--muted); font-size: 14px; }
     <dt>Is OSDS free?</dt>
     <dd>Yes. The game is free and open source (the code is under the MIT License). There is no account, no API key, no subscription, no ads and no telemetry.</dd>
     <dt>What do I need to play?</dt>
-    <dd>64-bit Windows 10 or 11, a DirectX 12 graphics card with 6 GB of video memory (for example an NVIDIA GTX 1660 or AMD RX 5600), 8 GB of memory, 3 GB of disk and an internet connection for the map data. See the <a href="https://github.com/simcruisegame/osds/blob/main/docs/install.md">install guide</a>. There is no macOS or Linux build yet.</dd>
+    <dd>64-bit Windows 10 or 11, a DirectX 12 graphics card with 6 GB of video memory (for example an NVIDIA GTX 1660 or AMD RX 5600), 16 GB of memory, 3 GB of disk and an internet connection for the map data. See the <a href="https://github.com/simcruisegame/osds/blob/main/docs/install.md">install guide</a>. There is no macOS or Linux build yet.</dd>
     <dt>Can I drive my own street?</dt>
     <dd>Yes, if it is in the United States. Press / and type the address or the place name. The detail depends on how well OpenStreetMap maps that place.</dd>
-    <dt>Is it a racing game?</dt>
-    <dd>No. OSDS is a driving simulator: you drive real roads with realistic car physics and a GPS. It has no races or opponents.</dd>
+    <dt>Can I race?</dt>
+    <dd>Yes, at the 36 race tracks. Stop in the start box behind the start/finish line and choose a hot lap or a race. In a race you choose the number of cars (1 to 11), the driver level and the laps.</dd>
     <dt>Can I use a steering wheel?</dt>
     <dd>Yes. A USB wheel with a Windows GameInput driver, an Xbox controller and the keyboard all work. See the <a href="https://github.com/simcruisegame/osds/blob/main/docs/controls.md">controls</a>.</dd>
     <dt>Can I build it or change it?</dt>

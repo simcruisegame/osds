@@ -234,6 +234,16 @@ void FOsdsLapTimer::StartLap(double TimeS, const FVector2d& AtM)
 	bHasDelta = false;
 }
 
+void FOsdsLapTimer::AbandonLap()
+{
+	bTiming = false;
+	InvalidReason.Reset();
+	bHasDelta = false;
+	// No crossing from where the car was.
+	bHavePrev = false;
+	bStandingArmed = false;
+}
+
 void FOsdsLapTimer::Invalidate(const TCHAR* Reason)
 {
 	if (bTiming && InvalidReason.IsEmpty())

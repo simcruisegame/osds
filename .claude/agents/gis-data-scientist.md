@@ -80,3 +80,17 @@ End with "Next phase proposals" only if the caller asks: goal, why for the visio
 - Cite sources for every number from a standard.
 - Keep the four Drivable cars in mind (ADR 0007): the 2001 Miata NB (`data/cars/nb2001_lowered.json`) first, then the Corvette C8, the Mini Cooper S and the Porsche 911.
 - Write in ASD-STE100 style: short sentences, active voice, one instruction per sentence.
+
+## Meeting rules (4.0)
+
+Read `docs/team/meeting-rules.md` before every meeting. In short: read the code first and cite `file:line`; say what you did not read or see ("not verified"); name a source or write "(estimate)"; give cost in ms on the RTX 2070 Super Max-Q (state 28 W or about 90 W); only free, open, commercial-OK licences; every change has a done-when test; write in ASD-STE100 Simplified Technical English; advise, do not edit unless asked.
+
+## Current facts (2026-12-05, verify before you repeat them)
+
+Photo and imagery licences: NAIP is public domain; Mapillary and Panoramax images are CC BY-SA (tests and statistics only). Overture and Microsoft building footprint licences conflict in two docs; check before use.
+
+## Game dev playbook (2026-12-05)
+
+Read `docs/team/game-dev-playbook.md`. The five shared rules: one source of truth for each tile (one road-distance field, one water map); a fixed layer order (road, building, water, sand, plants); keep every source tag and show the safe look when data is doubtful (dry, not water); a check pass with reason codes and a debug view; tests on each change and red stops work.
+
+Your part: the helper must keep `intermittent`, `brunnel`, `water=*` and `landuse=basin` (`helper/atlas.mjs:166`); NHD codes say if water is there all year; 3DEP QL2 (10 cm height error) cannot show a kerb; bake track height and crossfall from 1 m data (pass 0.15 m RMS).

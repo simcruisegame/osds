@@ -22,13 +22,15 @@ struct OSDS_API FOsdsCabinFilter
  * feel/slip-haptics-audio tyre layer and the audio/no-wind level, ported): no sample files.
  *
  * Road layer (stereo): tyre hiss whose amplitude rises with speed^1.5 through a band-pass
- * at 850 Hz + 9 Hz per m/s, gravel crunch as Poisson bursts (25 + 4.5 v stones a second),
+ * at 400 Hz + 5 Hz per m/s (12 dB down in the cabin), with a faint once-a-wheel-turn swell; the tyre's air cavity ring
+ * mode (about 230 Hz, a narrow hum strongest in the cabin); the road's low roar (60-120 Hz,
+ * structure-borne); on concrete, a thump from each joint, front axle then rear; gravel crunch as Poisson bursts (25 + 4.5 v stones a second),
  * a 60 Hz rumble off the pavement and over rough road, and each tyre's scrub (near its
- * limit), squeal (past it: a resonant 700 Hz + 25 Hz per m/s of sliding) and skid hiss,
- * all through a tanh limiter below 0.90. Wind: level ~ v^2, cutoff rising with speed,
- * slow buffeting, limited below 0.85.
+ * limit), squeal (past it: a resonant 550 Hz + 15 Hz per m/s of sliding, Q 5) and skid hiss,
+ * all through a tanh limiter below 0.90. Wind: level ~ v^3, 150 Hz to a cutoff rising with speed,
+ * half shared by both ears, shared slow buffeting, limited below 0.85.
  *
- * The mix is the Godot bus plan: road -8 dB, wind -30 dB (the owner's request of
+ * The mix is the Godot bus plan: road -8 dB, wind -33 dB (3 dB under the plan) (the owner's request of
  * 10 November 2026: wind only a faint hiss at highway speed), and in the driver's seat a
  * 2.4 kHz low-pass over both. Pure DSP: no engine, no device, any thread.
  */
@@ -37,7 +39,7 @@ class OSDS_API FOsdsRoadNoiseSynth
 public:
 	static constexpr int32 SampleRate = 22050;
 	static constexpr double RoadBus = 0.39810717; // -8 dB
-	static constexpr double WindBus = 0.031622777; // -30 dB
+	static constexpr double WindBus = 0.022387211; // -33 dB (-30 dB was still a touch too strong to the owner; estimate)
 	static constexpr double CabinCutoffHz = 2400.0;
 
 	struct FTyre
@@ -67,7 +69,15 @@ public:
 		double ConcreteShare = 0.0;
 		/** Air speed past the car, m/s (the wind noise); below 0 the road speed stands in. */
 		double AirSpeedMps = -1.0;
+		/** The tyre's radius (its air cavity's ring mode) and the wheelbase (the rear axle meets a joint after the front). */
+		double TyreRadiusM = 0.3;
+		double WheelbaseM = 2.4;
 	};
+
+	/** The tyre's air cavity ring mode: sound speed over the cavity's mean circumference (the cavity's mean radius is about 0.8 of the tyre's). */
+	static double CavityHz(double TyreRadiusM) { return 343.0 / (UE_DOUBLE_TWO_PI * 0.8 * FMath::Clamp(TyreRadiusM, 0.2, 0.5)); }
+	/** Joints in a jointed concrete road, metres apart (FHWA: 4.6 m, 15 ft, is common for jointed plain concrete). */
+	static constexpr double SlabM = 4.6;
 
 	FOsdsRoadNoiseSynth();
 
@@ -91,8 +101,11 @@ private:
 	double Hiss = 0.0, Crunch = 0.0, Rumble = 0.0, HissCutoff = 900.0;
 	double BandL = 0.0, BandLLow = 0.0, BandR = 0.0, BandRLow = 0.0;
 	double CrunchEnv = 0.0, CrunchLow = 0.0, RumbleA = 0.0, RumbleB = 0.0;
-	double Wind = 0.0, WindCutoff = 200.0, WindL = 0.0, WindR = 0.0, GustL = 0.0, GustR = 0.0;
-	double ScrubHz = 500.0, SquealHz = 800.0;
+	double Wind = 0.0, WindCutoff = 250.0, WindL = 0.0, WindR = 0.0, WindL2 = 0.0, WindR2 = 0.0, WindLowL = 0.0, WindLowR = 0.0, GustL = 0.0, GustR = 0.0;
+	double ScrubHz = 500.0, SquealHz = 650.0;
+	/** Structure-borne layers: the tyre cavity's hum, the road's low roar, concrete joints, the wheels' turn. */
+	double CavityZ[2][4] = {}, RoarZ[4] = {}, Cavity = 0.0, Roar = 0.0;
+	double Travelled = 0.0, NextJoint = SlabM, RearJoint = -1.0, ThumpEnv = 0.0, ThumpPhase = 0.0, WheelPhase = 0.0;
 	double ScrubLevel[2] = {}, SquealLevel[2] = {}, SkidLevel[2] = {};
 	double ScrubLow[2] = {}, ScrubBand[2] = {}, SquealLow[2] = {}, SquealBand[2] = {}, SkidLow[2] = {};
 	TArray<float> RoadScratch, WindScratch;

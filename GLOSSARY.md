@@ -78,6 +78,16 @@ The most requests per kilometre driven that OSDS may make to one public service.
 **Race track**:
 A real oval or road course the player can pick, built from map data and published banking.
 
+**Start box**:
+The painted bay on a Race track's start straight, 60 m behind the start/finish line. A driver who stops in it gets the Track menu.
+_Avoid_: start marker, pit marker
+
+**Track menu**:
+The menu the Start box opens: a Hot lap, or a race with the number of cars, the drivers' level and the laps.
+
+**Hot lap**:
+A timed lap alone on a Race track, against the ghost of the car's best valid lap there.
+
 ## Cars and driving
 
 **Drivable car**:

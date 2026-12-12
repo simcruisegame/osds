@@ -272,6 +272,11 @@ Options:
 | `-OsdsRace=3` | A race at the track (level 1 Rookie to 5 Ace) once the car stands on loaded ground for 3 s |
 | `-OsdsRaceBot` | With `-OsdsRace`: an Ace driver drives the player's car on the racing line, at race pace (track test drives) |
 | `-OsdsRaceCars=N` | Race cars against the player (0-11) |
+| `-OsdsStartBoxAt=N` | Test drives: the track's start box N metres past the line (negative: behind it) instead of 60 m behind it (`osds.Track.StartBoxAtM`; `osds.Track.StartBox 0` removes the box) |
+| `-OsdsPreflightStopAtM=N` | Review and pre-flight drives: the driver brakes to a stop N metres into the drive and stays there (the start box's test) |
+| `-OsdsTrackMenuPick=race` or `hotlap` | Review and pre-flight drives: 3 s after the track menu first opens, the drive chooses that row itself |
+| `-OsdsNoUpdateCheck` | Do not ask for the latest release at launch (the game asks once, with one request to the project's public releases page; `OSDS_MAP_OFFLINE=1`, unattended runs and tests also skip it) |
+| `-OsdsLatestVersion=3.1.0` | Take this as the latest release without the network, to see the "Version ... is available" line on the menu |
 | `-OsdsView=2` | Start in another view: 0 driver, 1 hood, 2 near chase, 3 far chase, 4 scenic (for captures) |
 | `-OsdsRealTime` | Follow the computer's clock (the sun and moon where they are right now) |
 | `-OsdsGraphics=ultra` | Graphics preset (`low`, `medium`, `high`, `ultra`; default chosen from the GPU: High on the RTX 2070 Super Max-Q) |
@@ -297,6 +302,8 @@ Rounded, worn building corners and the plinth at the wall's foot are on by defau
 ```
 
 Pictures go to `Saved/Screenshots/OSDS/Drive/` (`-OsdsDriveCaptureOut=DIR` changes it), with one `SHOT` line per picture in the log; the whole run takes about a minute. Leave out `-OsdsUtc` to photograph the morning start, or add `-OsdsRealTime` for the real time of day.
+
+Street furniture models (hydrants, benches, bins, bollards, utility cabinets, curbside mailboxes) are on by default; `-OsdsFurnitureModels=0` (the console variable `osds.World.FurnitureModels`) builds the code versions instead, for an A/B. A model that is missing or fails its checks falls back to its code version by itself. `-OsdsRealismPerf=<seconds>` with `-OsdsRealismPose` measures the frame and GPU time at each pose for that long after its photograph (`LogOsdsPerf`, label `realism_<name>`).
 
 Realism score: `-OsdsRealismPose=name,lat,lon,heading,hfov` (several joined with `+`) with `-OsdsDriveCapture` photographs the world from each pose instead of driving: the eye 1.65 m above the ground, the compass heading, the horizontal field of view, the player car hidden, as `realism-<name>.png`, then quits. `scripts\realism.ps1` runs it at the pose, time and size of each licensed photograph in `lab/realism/poses.json` and scores the captures with `lab/realism/score.py` (see [lab/realism/README.md](../lab/realism/README.md)).
 

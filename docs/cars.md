@@ -3,7 +3,7 @@
 ## In short
 
 - This page is about the cars: which cars you can drive, where their numbers come from, and how they are checked. It is for curious players and for anyone adding or tuning a car.
-- There are **eleven drivable cars**. You start in the 2001 Miata. The others are a 1999 Miata (the calibration reference), the 1965 Mustang, the Corvette C8, two new in 2.1 (the 2015 Mini Cooper S and the 1987 Camaro IROC-Z) and five cars from traffic: Tesla Model 3, Ford F-150 Raptor, Jeep Grand Cherokee SRT8, Honda Odyssey and Honda CR-V.
+- **Four drivable cars** are in the car picker in 3.0: the 2001 Miata (the default), the Corvette C8, the 2015 Mini Cooper S and the 911 Carrera S (992). The other car files stay as traffic cars. 4.0 aims at ten Drivable cars under the rule in [ADR 0011](adr/0011-ten-drivable-cars-rule.md).
 - Each car is one data file in [`data/cars/`](../data/cars/). Adding a car means writing data, not code.
 - Numbers come from published sources (maker specs, magazine road tests), and each one names its source. Guesses are labelled as estimates.
 - Every car is tested against a real road test: 0-60 mph, 70-0 mph braking and skidpad grip. It must land within 0.15 s, 5 ft and 0.02 g.

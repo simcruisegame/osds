@@ -25,6 +25,8 @@
 #include "ShaderCompiler.h"
 #include "UnrealClient.h"
 #include "World/OsdsWorldStreamer.h"
+#include "Presentation/OsdsCarPresentationComponent.h"
+#include "Vehicle/OsdsVehicle.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsDriveCapture, Log, All);
 
@@ -85,9 +87,9 @@ void AOsdsDriveCapture::BeginPlay()
 		{
 			TArray<FString> Fields;
 			Entry.ParseIntoArray(Fields, TEXT(","));
-			if (Fields.Num() < 5 || Fields.Num() > 8)
+			if (Fields.Num() < 5 || Fields.Num() > 9)
 			{
-				UE_LOG(LogOsdsDriveCapture, Error, TEXT("Realism pose '%s' is not name,lat,lon,heading,hfov[,road|-][,pitch][,turn]"), *Entry);
+				UE_LOG(LogOsdsDriveCapture, Error, TEXT("Realism pose '%s' is not name,lat,lon,heading,hfov[,road|-][,pitch][,turn][,height m]"), *Entry);
 				continue;
 			}
 			FRealismPose Pose;
@@ -97,8 +99,10 @@ void AOsdsDriveCapture::BeginPlay()
 			Pose.HeadingDeg = FCString::Atod(*Fields[3]);
 			Pose.HorizontalFovDeg = FMath::Clamp(FCString::Atof(*Fields[4]), 5.f, 170.f);
 			Pose.bSnapToRoad = Fields.Num() > 5 && Fields[5].Equals(TEXT("road"), ESearchCase::IgnoreCase);
-			Pose.PitchDeg = Fields.Num() > 6 ? FMath::Clamp(FCString::Atof(*Fields[6]), -60.f, 60.f) : 0.f;
 			Pose.TurnDeg = Fields.Num() > 7 ? FCString::Atod(*Fields[7]) : 0.0;
+			Pose.EyeHeightM = Fields.Num() > 8 ? FMath::Clamp(FCString::Atod(*Fields[8]), 0.3, 3000.0) : 1.65;
+			const float PitchLimit = Pose.EyeHeightM > 10.0 ? 90.f : 60.f;
+			Pose.PitchDeg = Fields.Num() > 6 ? FMath::Clamp(FCString::Atof(*Fields[6]), -PitchLimit, PitchLimit) : 0.f;
 			RealismPoses.Add(Pose);
 		}
 	}
@@ -133,6 +137,28 @@ void AOsdsDriveCapture::Shoot(const FString& Name, bool bWithHud)
 		}
 	}
 	const APawn* Pawn = Player ? Player->GetPawn() : nullptr;
+	if (Player && Player->PlayerCameraManager)
+	{
+		// The camera of the shot, so a later step can repeat the framing (lab/look matched frames).
+		const FVector Eye = Player->PlayerCameraManager->GetCameraLocation();
+		const FRotator Look = Player->PlayerCameraManager->GetCameraRotation();
+		double Lon = 0.0, Lat = 0.0;
+		FString FrameLine = TEXT("frame none");
+		const AOsdsGameMode* Mode = GetWorld()->GetAuthGameMode<AOsdsGameMode>();
+		if (const AOsdsWorldStreamer* Stream = Mode ? Mode->GetStreamer() : nullptr; Stream && Stream->GetFrame().IsValid())
+		{
+			Stream->GetFrame().WorldCmToLonLat(Eye, Lon, Lat);
+			// World cm = (zoom-16 tile coordinate - origin tile) x tile size: the bake projects views with it.
+			FrameLine = FString::Printf(TEXT("frame origin tile %d %d size m %.6f"),
+				Stream->GetFrame().OriginTile.X, Stream->GetFrame().OriginTile.Y, Stream->GetFrame().TileSizeM);
+		}
+		FFileHelper::SaveStringToFile(FString::Printf(
+			TEXT("camera world cm %s\ncamera lat %.7f lon %.7f\nheading (deg from north) %.2f pitch %.2f roll %.2f\ncamera yaw %.4f pitch %.4f roll %.4f\n%s\nhorizontal fov %.2f\ncar %s yaw %.2f\n%s\n"),
+			*Eye.ToString(), Lat, Lon, FMath::Fmod(Look.Yaw + 90.0 + 360.0, 360.0), Look.Pitch, Look.Roll,
+			Look.Yaw, Look.Pitch, Look.Roll, *FrameLine,
+			Player->PlayerCameraManager->GetFOVAngle(), Pawn ? *Pawn->GetActorLocation().ToString() : TEXT("-"),
+			Pawn ? Pawn->GetActorRotation().Yaw : 0.0, *Sky), *FPaths::ChangeExtension(File, TEXT("txt")));
+	}
 	UE_LOG(LogOsdsDriveCapture, Display, TEXT("SHOT %s -> %s: %.1f mph, gear %d, %.0f rpm, %d wheels on the ground, car at %s yaw %.1f; %s"),
 		*Name, *File, T ? T->BodyVelocityMps.X * 2.236936 : 0.0, T ? T->Gear : 0, T ? T->EngineSpeedRpm : 0.0, Contacts,
 		Pawn ? *Pawn->GetActorLocation().ToString() : TEXT("-"), Pawn ? Pawn->GetActorRotation().Yaw : 0.0, *Sky);
@@ -152,6 +178,13 @@ void AOsdsDriveCapture::ApplyABVariant(int32 Index)
 		IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(*Name);
 		if (!Var)
 		{
+			// Not a console variable: run it as a command (OSDS.Env.Look Name Value). Commands are not
+			// restored, so each variant states every look knob it relies on.
+			if (APlayerController* Player = GetPlayer())
+			{
+				Player->ConsoleCommand(Cmd.TrimStartAndEnd());
+				continue;
+			}
 			UE_LOG(LogOsdsDriveCapture, Warning, TEXT("-OsdsDriveAB %s: no console variable '%s'"), *ABVariants[Index].Key, *Name);
 			continue;
 		}
@@ -211,6 +244,15 @@ void AOsdsDriveCapture::Tick(float DeltaSeconds)
 		const bool bTiles = !Stream || (Pawn && Stream->AreTilesReadyAround(Pawn->GetActorLocation(), 1));
 		if ((Pawn && bPlaced && bTiles) || Now - StageStarted > 400.0)
 		{
+			// -OsdsPaint=RRGGBB (sRGB hex): repaint the player's car, for captures that must match a framing.
+			FString PaintHex;
+			if (FParse::Value(FCommandLine::Get(), TEXT("OsdsPaint="), PaintHex))
+			{
+				if (const AOsdsVehicle* Car = Cast<AOsdsVehicle>(Pawn); Car && Car->GetCarModel())
+				{
+					Car->GetCarModel()->SetPaintColor(FLinearColor(FColor::FromHex(PaintHex)));
+				}
+			}
 			Stage = EStage::Settle;
 			StageStarted = Now;
 			SettleFrames = 0;
@@ -393,6 +435,12 @@ void AOsdsDriveCapture::Tick(float DeltaSeconds)
 				// Held on the parking brake, so every variant photographs the same spot.
 				Player->InjectKey(EKeys::Gamepad_FaceButton_Right, true);
 			}
+			// -OsdsDriveABView=chase takes the A/B variants from the chase camera (default the driver's seat).
+			if (const int32 AB = PerfIndex - (PerfSteps.Num() - ABVariants.Num()); ABVariants.IsValidIndex(AB))
+			{
+				FString ABView;
+				if (FParse::Value(FCommandLine::Get(), TEXT("OsdsDriveABView="), ABView)) { View = ABView; }
+			}
 			if (Camera) { Camera->SetView(View == TEXT("chase") ? EOsdsView::Chase : EOsdsView::Driver); }
 			if (AOsdsHUD* Hud = Cast<AOsdsHUD>(Player->GetHUD())) { Hud->SetLevel(EOsdsHudLevel::Off); }
 		}
@@ -466,7 +514,7 @@ void AOsdsDriveCapture::TickRealism(float DeltaSeconds, AOsdsPlayerController* P
 	Yaw += Pose.TurnDeg; // after the road snap: look across the street at the facades
 	double GroundCm = 0.0;
 	const bool bGround = Stream->SurfaceHeightAt(Eye, GroundCm);
-	Eye.Z = GroundCm + 165.0;
+	Eye.Z = GroundCm + Pose.EyeHeightM * 100.0;
 	if (!PoseCamera)
 	{
 		FActorSpawnParameters Params;
@@ -481,6 +529,11 @@ void AOsdsDriveCapture::TickRealism(float DeltaSeconds, AOsdsPlayerController* P
 	// Compass heading (0 north, clockwise) to yaw: the world's X runs east and Y south.
 	PoseCamera->SetActorLocationAndRotation(Eye, FRotator(Pose.PitchDeg, Yaw, 0.0));
 	PoseCamera->GetCameraComponent()->SetFieldOfView(Pose.HorizontalFovDeg);
+	// -OsdsRealismPerf=<s>: after the picture, frame and GPU time at the same view (an A/B of two runs).
+	if (bPerfSampling)
+	{
+		return;
+	}
 
 	// Wait for the ground and tiles at the pose, compiled shaders, then 4 s and 120 frames for
 	// exposure, TSR, Lumen and virtual shadow pages; give up on a pose after 300 s.
@@ -497,15 +550,61 @@ void AOsdsDriveCapture::TickRealism(float DeltaSeconds, AOsdsPlayerController* P
 		}
 		return;
 	}
+	// -OsdsRealismDump (the bake, lab/look/baked-ai-detail.md): the buffers of the shot (HighResShot with
+	// r.BufferVisualizationDumpFrames: base colour, depth, normals as EXR), then the same view in the id
+	// view, then the next pose. Ten frames between steps let a toggle reach the renderer.
+	static const bool bRealismDump = FParse::Param(FCommandLine::Get(), TEXT("OsdsRealismDump"));
+	if (bRealismDump && DumpStage > 0)
+	{
+		if (++DumpWait < 10) { return; }
+		DumpWait = 0;
+		if (DumpStage == 1) { Player->ConsoleCommand(TEXT("osds.Look.IdView 1")); DumpStage = 2; return; }
+		if (DumpStage == 2) { Player->ConsoleCommand(TEXT("HighResShot 1")); DumpStage = 3; return; }
+		Player->ConsoleCommand(TEXT("osds.Look.IdView 0"));
+		DumpStage = 0;
+		++RealismIndex;
+		RealismFrames = 0;
+		Clock = 0.f;
+		StageStarted = Now;
+		return;
+	}
 	Clock += DeltaSeconds;
 	if (++RealismFrames >= 120 && Clock > 4.f)
 	{
 		Shoot(TEXT("realism-") + Pose.Name, false);
+		if (bRealismDump)
+		{
+			Player->ConsoleCommand(TEXT("r.BufferVisualizationDumpFrames 1"));
+			Player->ConsoleCommand(TEXT("r.BufferVisualizationDumpFramesAsHDR 1"));
+			Player->ConsoleCommand(TEXT("HighResShot 1"));
+			UE_LOG(LogOsdsDriveCapture, Display, TEXT("REALISM %s: buffers dumped (then the id view)"), *Pose.Name);
+			DumpStage = 1;
+			DumpWait = 0;
+			return;
+		}
 		UE_LOG(LogOsdsDriveCapture, Display, TEXT("REALISM %s: lat %.7f lon %.7f heading %.1f hfov %.1f eye %s ground %.2f m"),
 			*Pose.Name, Pose.LatDeg, Pose.LonDeg, Pose.HeadingDeg, Pose.HorizontalFovDeg, *Eye.ToString(), GroundCm / 100.0);
-		++RealismIndex;
 		RealismFrames = 0;
 		Clock = 0.f;
+		float PerfSeconds = 0.f;
+		if (FParse::Value(FCommandLine::Get(), TEXT("OsdsRealismPerf="), PerfSeconds) && PerfSeconds > 0.f)
+		{
+			bPerfSampling = true;
+			FOsdsPerfSampler::Start(TEXT("realism_") + Pose.Name, PerfSeconds,
+				[WeakThis = TWeakObjectPtr<AOsdsDriveCapture>(this)](const FOsdsPerfStats&)
+				{
+					if (AOsdsDriveCapture* Self = WeakThis.Get())
+					{
+						Self->bPerfSampling = false;
+						++Self->RealismIndex;
+						Self->RealismFrames = 0;
+						Self->Clock = 0.f;
+						Self->StageStarted = FPlatformTime::Seconds();
+					}
+				});
+			return;
+		}
+		++RealismIndex;
 		StageStarted = Now;
 	}
 }

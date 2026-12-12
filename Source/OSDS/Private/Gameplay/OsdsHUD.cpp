@@ -13,6 +13,7 @@
 #include "Engine/World.h"
 #include "Flight/OsdsSportJetPawn.h"
 #include "Gameplay/OsdsDriveHud.h"
+#include "Gameplay/OsdsJetHud.h"
 #include "Gameplay/OsdsDriveTest.h"
 #include "Gameplay/OsdsPlayerCameraManager.h"
 #include "Gameplay/OsdsGameMode.h"
@@ -178,16 +179,9 @@ void AOsdsHUD::DrawHUD()
 	const float Scale = Canvas->ClipY / 900.f;
 	if (const AOsdsSportJetPawn* Jet = Cast<AOsdsSportJetPawn>(PlayerOwner ? PlayerOwner->GetPawn() : nullptr))
 	{
-		const float X = 30.f * Scale;
-		const float Y = Canvas->ClipY - 110.f * Scale;
-		DrawRect(FLinearColor(0.025f, 0.035f, 0.055f, 0.88f), X, Y, 522.f * Scale, 84.f * Scale);
-		const FString Numbers = FString::Printf(TEXT("%d kt   %d ft   THROTTLE %d%%"), FMath::RoundToInt(Jet->AirspeedKnots()),
-			FMath::RoundToInt(Jet->AltitudeFeet()), Jet->ThrottlePercent());
-		DrawTextAt(Numbers, true, 22.f * Scale, X + 14.f * Scale, Y + 9.f * Scale, FLinearColor::White);
-		const TCHAR* Hint = Jet->HasCrashed() ? TEXT("R or Y · Restart at Salina")
-			: Jet->IsOnGround() ? TEXT("W/S or triggers throttle · ↓ or pull back to lift off · Space/A brake")
-			: TEXT("Arrows or left stick · Q/E or bumpers yaw · R or Y restart");
-		DrawTextAt(Hint, false, 13.f * Scale, X + 14.f * Scale, Y + 51.f * Scale, FLinearColor::White);
+		if (!JetHud.IsValid()) JetHud = MakeShared<FOsdsJetHud>();
+		JetHud->Draw(*this, *Jet, DeltaTimeS);
+		DrawMessage(Scale);
 		return;
 	}
 

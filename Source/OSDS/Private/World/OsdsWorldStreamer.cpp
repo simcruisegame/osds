@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "World/OsdsWorldStreamer.h"
+#include "World/OsdsStreetProps.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -72,6 +73,9 @@ void AOsdsWorldStreamer::BeginPlay()
 	}
 	Resources = NewObject<UOsdsWorldResources>(this);
 	Resources->Initialise();
+	// Street furniture models (hydrants, benches, bins, bollards, mailboxes): loaded and checked
+	// here, on the game thread, before the first tile is built on a worker.
+	if (FApp::CanEverRender()) OsdsStreetProps::Warm();
 	FOsdsAtlasConfig Config = FOsdsAtlasConfig::ResolveDefault();
 	Config.MaxConcurrent = FMath::Max(1, MaxConcurrentBuilds);
 	Atlas = MakeShared<FOsdsAtlasClient, ESPMode::ThreadSafe>(Config);
