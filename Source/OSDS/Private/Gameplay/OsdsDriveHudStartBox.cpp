@@ -8,6 +8,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/Canvas.h"
 #include "Engine/World.h"
+#include "Environment/OsdsRain.h"
 #include "GameFramework/PlayerController.h"
 #include "Gameplay/OsdsGameMode.h"
 #include "Gameplay/OsdsHUD.h"
@@ -37,9 +38,9 @@ static TAutoConsoleVariable<float> CVarStartBoxAt(
 
 namespace
 {
-	/** The paint is laid when the car is within this of the box (m), and the marker shows from this far. */
+	/** The paint is laid when the car is within this of the box (m), and the label shows from this far (the beacon marks it from further). */
 	constexpr double BoxLayWithinM = 400.0;
-	constexpr double BoxMarkerFromM = 400.0;
+	constexpr double BoxMarkerFromM = 150.0;
 	/** Nearer than this the marker goes (the paint itself is in view, m). */
 	constexpr double BoxMarkerUntilM = 14.0;
 	/** The marker floats this high over the box (cm). */
@@ -50,6 +51,17 @@ namespace
 	/** The chequered band across the front of the box: square size (m) and rows. */
 	constexpr double BoxSquareM = 0.5;
 	constexpr int32 BoxSquareRows = 2;
+
+	/**
+	 * The beacon: three crossed vertical planes (seen alike from every side), BeamHalfWidthM each side of the centre,
+	 * BeamHeightM tall, soft at the edges and fading upward. Shown from BeamFromM and hidden nearer than BeamUntilM
+	 * (the camera would sit inside it). Look values (estimate).
+	 */
+	constexpr double BeamHalfWidthM = 2.0;
+	constexpr double BeamHeightM = 600.0;
+	constexpr double BeamFromM = 5000.0;
+	constexpr double BeamUntilM = 30.0;
+	constexpr uint8 BeamAlpha = 150;
 
 	/** White road paint: albedo about 0.6, linear (estimate; the racing line's paint uses the same figure). */
 	FLinearColor BoxPaint() { return FLinearColor(0.6f, 0.6f, 0.6f, 1.f); }
@@ -67,6 +79,7 @@ void FOsdsDriveHud::UpdateStartBox(AOsdsHUD& Hud, float DeltaS)
 	if (CVarStartBox.GetValueOnGameThread() == 0 || !LapTimer.HasGate() || !Stream || !Car || !Stream->GetFrame().IsValid())
 	{
 		if (Mesh) Mesh->SetVisibility(false);
+		if (UProceduralMeshComponent* Beam = StartBeamMesh.Get()) Beam->SetVisibility(false);
 		StartBoxKey.Reset();
 		return;
 	}
@@ -105,6 +118,8 @@ void FOsdsDriveHud::UpdateStartBox(AOsdsHUD& Hud, float DeltaS)
 		bStartBoxLaid = false;
 		StartBoxTriedAt = -100.0;
 		bStartBoxWarned = false;
+		bStartBeamGround = false;
+		StartBeamTriedAt = -100.0;
 		if (Mesh) Mesh->SetVisibility(false);
 	}
 
@@ -141,6 +156,7 @@ void FOsdsDriveHud::UpdateStartBox(AOsdsHUD& Hud, float DeltaS)
 	// The rule: a stop in the box opens the track menu. Not on the test pad, with a menu open, or in a race.
 	AOsdsPlayerController* Driver = Cast<AOsdsPlayerController>(Hud.PlayerOwner);
 	const UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(World);
+	UpdateStartBeam(Hud, CentreCm, !(Race && Race->IsOn()) && StartBoxDistM > BeamUntilM && StartBoxDistM < BeamFromM);
 	const bool bBlocked = !Driver || Driver->IsOverlayOpen() || (Race && Race->IsOn());
 	const double Speed = Car->GetVelocity().Size() / 100.0;
 	if (StartBox.Update(Along, Across, Speed, DeltaS, bBlocked))
@@ -158,6 +174,91 @@ void FOsdsDriveHud::UpdateStartBox(AOsdsHUD& Hud, float DeltaS)
 			*Gate.TrackId, Along, FOsdsStartBox::HalfLengthM, Across, StartBox.GetHalfWidthM());
 	}
 	bStartBoxMissLogged = bStoppedNear;
+}
+
+void FOsdsDriveHud::UpdateStartBeam(AOsdsHUD& Hud, const FVector& CentreCm, bool bShow)
+{
+	UWorld* World = Hud.GetWorld();
+	const APawn* Car = Hud.GetOwningPawn();
+	UProceduralMeshComponent* Beam = StartBeamMesh.Get();
+	if (!bShow || !World || !Car)
+	{
+		if (Beam) Beam->SetVisibility(false);
+		return;
+	}
+	if (!Beam)
+	{
+		UMaterialInterface* Material = OsdsRain::GetMaterial();  // unlit, translucent, two-sided, opacity from the vertex alpha
+		if (!Material) return;
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		Params.ObjectFlags |= RF_Transient;
+		AActor* Holder = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, Params);
+		if (!Holder) return;
+		Beam = NewObject<UProceduralMeshComponent>(Holder, TEXT("StartBeam"));
+		Beam->SetMobility(EComponentMobility::Movable);
+		Beam->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Beam->SetCastShadow(false);
+		Beam->SetVisibleInRayTracing(false);
+		Beam->bAffectDistanceFieldLighting = false;
+		Holder->SetRootComponent(Beam);
+		Beam->RegisterComponent();
+		// Each plane: columns at the left edge, the centre and the right edge (alpha 0, full, 0: soft edges), rows up
+		// the column (the light fades with height). 3 planes x 3 columns x 4 rows: 36 vertices, 36 triangles.
+		const double Rows[] = { 0.0, 0.05, 0.25, 1.0 };
+		const double RowAlpha[] = { 1.0, 0.85, 0.45, 0.0 };
+		TArray<FVector> Verts, Normals;
+		TArray<FVector2D> UVs;
+		TArray<FColor> Colours;
+		TArray<int32> Tris;
+		for (int32 Plane = 0; Plane < 3; ++Plane)
+		{
+			const double Yaw = FMath::DegreesToRadians(60.0 * Plane);
+			const FVector Across(FMath::Cos(Yaw), FMath::Sin(Yaw), 0.0);
+			const FVector Normal(-Across.Y, Across.X, 0.0);
+			const int32 First = Verts.Num();
+			for (int32 r = 0; r < UE_ARRAY_COUNT(Rows); ++r)
+			{
+				for (int32 c = 0; c < 3; ++c)
+				{
+					Verts.Add(Across * ((c - 1) * BeamHalfWidthM * 100.0) + FVector(0.0, 0.0, Rows[r] * BeamHeightM * 100.0));
+					Normals.Add(Normal);
+					UVs.Add(FVector2D(0.5 * c, Rows[r]));
+					Colours.Add(FColor(255, 255, 255, c == 1 ? uint8(BeamAlpha * RowAlpha[r]) : 0));
+				}
+			}
+			for (int32 r = 0; r + 1 < UE_ARRAY_COUNT(Rows); ++r)
+			{
+				for (int32 c = 0; c < 2; ++c)
+				{
+					const int32 A = First + r * 3 + c, B = A + 1, C = A + 3, D = A + 4;
+					Tris.Append({ A, C, B, B, C, D });
+				}
+			}
+		}
+		Beam->CreateMeshSection(0, Verts, Tris, Normals, UVs, Colours, TArray<FProcMeshTangent>(), false);
+		Beam->SetMaterial(0, Material);
+		StartBeamActor = Holder;
+		StartBeamMesh = Beam;
+		UE_LOG(LogOsdsStartBox, Display, TEXT("START BEAM: a %.0f m column of light over the start box"), BeamHeightM);
+	}
+	// The ground under the beacon, once a second (the world origin can move, and the box's tiles build late);
+	// until it is found, from below the car, so the column still stands out of the ground.
+	if (Clock - StartBeamTriedAt >= 1.0)
+	{
+		StartBeamTriedAt = Clock;
+		FHitResult Hit;
+		const double FromZ = Car->GetActorLocation().Z + 10000.0;
+		if (World->LineTraceSingleByObjectType(Hit, FVector(CentreCm.X, CentreCm.Y, FromZ), FVector(CentreCm.X, CentreCm.Y, FromZ - 20000.0),
+			FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams(SCENE_QUERY_STAT(OsdsStartBeam), false)))
+		{
+			StartBeamGroundZ = Hit.ImpactPoint.Z;
+			bStartBeamGround = true;
+		}
+	}
+	const double BaseZ = bStartBeamGround ? StartBeamGroundZ : Car->GetActorLocation().Z - 3000.0;
+	if (AActor* Holder = StartBeamActor.Get()) Holder->SetActorLocation(FVector(CentreCm.X, CentreCm.Y, BaseZ));
+	Beam->SetVisibility(true);
 }
 
 bool FOsdsDriveHud::GetStartBoxPose(const UWorld* World, FVector& OutGroundCm, FRotator& OutHeading) const

@@ -115,6 +115,8 @@ private:
 	/** The start box of the track the car is at: lays its paint when the car is near, and opens the track menu when the car stops in it. */
 	void UpdateStartBox(AOsdsHUD& Hud, float DeltaS);
 	void LayStartBox(AOsdsHUD& Hud, const FVector2d& CentreM, const FVector2d& Dir, const FVector2d& Right);
+	/** The beacon over the start box: a column of light into the sky, seen from across the track. */
+	void UpdateStartBeam(AOsdsHUD& Hud, const FVector& CentreCm, bool bShow);
 	/** The start box's marker over the road (its name and the distance), and what a stop does while the car rolls in it. */
 	void DrawStartBox(AOsdsHUD& Hud);
 	/** On a race track now (on its surface, or a lap running): the track's telemetry shows. Within reach of a track on a public road is not that. */
@@ -223,6 +225,12 @@ private:
 	bool bStartBoxWarned = false;
 	/** The car's distance to the box's centre (m), < 0 with no box. */
 	double StartBoxDistM = -1.0;
+	// The beacon (OsdsDriveHudStartBox.cpp): its holder, its mesh, and the ground under it (world cm, re-found each second).
+	TWeakObjectPtr<class AActor> StartBeamActor;
+	TWeakObjectPtr<class UProceduralMeshComponent> StartBeamMesh;
+	double StartBeamGroundZ = 0.0;
+	bool bStartBeamGround = false;
+	double StartBeamTriedAt = -100.0;
 
 	FOsdsRacingLine TrackLine;
 	FOsdsLineCar TrackLineCar;
