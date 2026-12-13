@@ -1586,11 +1586,49 @@ bool OsdsCarModelRig::Build(const FOsdsGltfModel& Model, const FOsdsCarPresentat
 					}
 				}
 			}
+			// A deep-dish wheel (the 1965 Mustang's): the hub lies several centimetres behind the rim's
+			// plane and the spokes run back to it as a cone. The slab below (8.5 cm toward the dash, sized
+			// for a flat wheel) then holds the rim and the spokes but not the hub: the Mustang's hub and horn
+			// button, 10 cm behind its rim, stood still while rim and spokes turned round them. Measure the
+			// dish on the model: the hub's face is the body's nearest point to the driver close to the column
+			// (within 30 % of the rim's radius; nothing but the wheel is between the driver and the hub).
+			// DishM is how far that face lies behind the rim's plane, 0 for a flat wheel (less than 3 cm),
+			// at most 16 cm (estimate: no road car's wheel is dished deeper), so the column shroud, the
+			// stalks and the gauges further back stay. A declared wheel (profile parts or node) is not guessed.
+			double DishM = 0.0;
+			if (Profile.SteeringWheelParts.Num() == 0 && !bTakenByNode)
+			{
+				double HubFace = -1.0;
+				int32 HubPoints = 0;
+				for (const FJob& Job : Context.Jobs)
+				{
+					for (const uint32 VI : Job.Dest[DestBody])
+					{
+						const FVector D = Job.Pos[VI] - Centre;
+						const double Axial = D | N;
+						if (Axial < -0.20 || Axial > 0.09 || (D - N * Axial).Size() > 0.3 * R) continue;
+						HubFace = FMath::Max(HubFace, Axial);
+						++HubPoints;
+					}
+				}
+				if (HubPoints >= 12 && HubFace < -0.03)
+				{
+					DishM = FMath::Min(-HubFace, 0.16);
+					Context.Note(FString::Printf(TEXT("steering wheel: deep dish, the hub's face is %.3f m behind the rim's plane; the turning slab follows the dish"), DishM));
+				}
+			}
+			// How far toward the dash the wheel reaches at a radius: the flat wheel's slab (BaseM), and for
+			// a dished wheel the cone its spokes follow from the rim's plane back to the hub.
+			auto DishAt = [&](double Radial)
+			{
+				return DishM * FMath::Clamp(1.0 - (Radial - 0.3 * R) / (0.6 * R), 0.0, 1.0);
+			};
 			auto InDisc = [&](const FVector& V, double AxialMin, double AxialMax, double RadiusLimit)
 			{
 				const FVector D = V - Centre;
 				const double Axial = D | N;
-				return Axial >= AxialMin && Axial <= AxialMax && (D - N * Axial).Size() <= RadiusLimit;
+				const double Radial = (D - N * Axial).Size();
+				return Axial >= AxialMin - DishAt(Radial) && Axial <= AxialMax && Radial <= RadiusLimit;
 			};
 			const FVector RimU = (FVector(0, 1, 0) - N * (N | FVector(0, 1, 0))).GetSafeNormal();
 			const FVector RimV = N ^ RimU;
@@ -1745,7 +1783,7 @@ bool OsdsCarModelRig::Build(const FOsdsGltfModel& Model, const FOsdsCarPresentat
 								const FVector D = V - Centre;
 								const double Axial = D | N;
 								const double Radial = (D - N * Axial).Size();
-								bIn = InDisc(V, -0.085, 0.09, R * 1.08) && !(Radial < 0.25 * R && Axial < -0.03);
+								bIn = InDisc(V, -0.085, 0.09, R * 1.08) && !(Radial < 0.25 * R && Axial < -0.03 - DishM);
 							}
 							if (bIn)
 							{

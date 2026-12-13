@@ -4,6 +4,9 @@ The short version of each release, newest first. Every release has full notes in
 
 ## Unreleased
 
+- Engine sound follows each car's own torque: a light pedal in the big-engine cars no longer sounds like full throttle.
+- The 1965 Mustang's steering wheel hub now turns with the rim and spokes.
+
 ## 3.1.0 (2026-12-06)
 
 **Race at the tracks, with a lap timer, hot tyres and new engine sound.**
