@@ -151,11 +151,31 @@ struct FOsdsTopSpeedResult
 	double Rpm = 0.0;
 	double SimSeconds = 0.0;
 	double DistanceM = 0.0;
+	/** From rest at full pedal on the way up: quarter mile time (s) and trap speed (m/s),
+	 *  0-100 mph (s); 0 when not reached. These clocks start with the pedal. */
+	double QuarterMileS = 0.0;
+	double QuarterMileTrapMps = 0.0;
+	double ZeroToHundredS = 0.0;
+	/** When the car had rolled its first foot (0.3048 m), in s after the pedal; 0 when not reached. A drag
+	 *  strip's clock, and the US magazines', starts there: subtract it from the times above. */
+	double RolloutS = 0.0;
+	double QuarterMileRolloutS() const { return QuarterMileS > 0.0 ? QuarterMileS - RolloutS : 0.0; }
+	double ZeroToHundredRolloutS() const { return ZeroToHundredS > 0.0 ? ZeroToHundredS - RolloutS : 0.0; }
 	/** Each gear change: time, gear, speed, engine and road rpm. */
 	FString GearTrace;
 };
 
-FOsdsTopSpeedResult OsdsRunTopSpeed(const FOsdsCarDefinition& Car, double FixedStepS);
+FOsdsTopSpeedResult OsdsRunTopSpeed(const FOsdsCarDefinition& Car, double FixedStepS, bool bDragStripOnly = false);
+
+/**
+ * A test driver's mass for the drag-strip and 0-60 mph benches: 80 kg (estimate; the car files hold the
+ * kerb mass, and a magazine's run has a driver in the seat). EU kerb mass counts 75 kg for the driver
+ * and luggage (Directive 95/48/EC), the SAE J1100 95th percentile man is about 100 kg.
+ */
+constexpr double OsdsTestDriverMassKg = 80.0;
+
+/** The car with the test driver in it: the mass added at the centre of gravity (estimate), nothing else changed. */
+FOsdsCarDefinition OsdsWithTestDriver(const FOsdsCarDefinition& Car);
 
 /** A magazine passing time: cruise steady at FromMps in the automatic's own gear for 4 s, then
  *  full pedal (kickdown allowed, as Car and Driver times an automatic) until ToMps. */

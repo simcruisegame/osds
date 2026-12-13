@@ -340,8 +340,8 @@ namespace
 {
 	/**
 	 * Top speed at full throttle on the flat. A reference only where it is published: the 2020
-	 * Corvette Stingray Z51, 194 mph (Chevrolet's specification). The others are logged until a
-	 * figure is sourced.
+	 * Corvette Stingray, 194 mph (Chevrolet's specification for the base car; the Z51 is 184 mph).
+	 * The others are logged until a figure is sourced.
 	 */
 	bool RunTopSpeedTest(FAutomationTestBase& Test, const TCHAR* CarId)
 	{
@@ -354,15 +354,64 @@ namespace
 		const double Mph = R.TopSpeedMps * 3600.0 / 1609.344;
 		const bool bC8 = FString(CarId) == TEXT("meridian_z");
 		const bool bPorsche = FString(CarId) == TEXT("porsche992");
+		const FString Id(CarId);
+		// Chevrolet's 194 mph is the base Stingray; the Z51 (the car in the file: its tyres, brakes, gearing
+		// and spoiler) is 184 mph (https://autos.yahoo.com/2020-chevy-corvette-z51s-top-143000923.html).
+		const FString Target = bC8 ? FString::Printf(TEXT(" (%+.1f mph against the base Stingray's 194 mph, %+.1f mph against the Z51's 184 mph)"), Mph - 194.0, Mph - 184.0)
+			: bPorsche ? FString(TEXT(" (target 191 mph, Porsche)")) : Id == TEXT("mini15s") ? FString(TEXT(" (target 146 mph, KBB)")) : FString(TEXT(" (no sourced figure: logged only)"));
 		const FString Line = FString::Printf(TEXT("TOPSPEED %-11s %.1f mph in gear %d at %.0f rpm after %.0f s, %.1f km%s"),
-			CarId, Mph, R.Gear, R.Rpm, R.SimSeconds, R.DistanceM / 1000.0, bC8 ? TEXT(" (target 194 mph, Chevrolet)") : bPorsche ? TEXT(" (target 191 mph, Porsche)") : TEXT(" (no sourced figure: logged only)"));
+			CarId, Mph, R.Gear, R.Rpm, R.SimSeconds, R.DistanceM / 1000.0, *Target);
 		UE_LOG(LogTemp, Display, TEXT("%s"), *Line);
 		Test.AddInfo(Line);
 		UE_LOG(LogTemp, Display, TEXT("TOPSPEED %s gears:%s"), CarId, *R.GearTrace);
+		// The drag strip on the way up, against the published runs. A strip's clock, and the US
+		// magazines', starts when the car has rolled its first foot (0.3048 m), so each time is given
+		// from rest and with that rollout taken off; the trap speed is the same. Logged, not gated:
+		// this is full pedal from rest, and a tester feeds the pedal and has launch control.
+		const TCHAR* RealQuarter = Id == TEXT("meridian_z") ? TEXT("real 11.2 s @ 122 mph (Car and Driver), 11.1 s @ 123.2 mph (Motor Trend), both with rollout")
+			: Id == TEXT("porsche992") ? TEXT("real 11.3 s @ 124 mph (MotorWeek, PDK); Porsche 11.7 s with launch control")
+			// The manual hardtop of the 6.6 s 0-60 target: Car and Driver, by https://www.0-60specs.com/mini/cooper-0-60-times
+			// (a secondary source). Edmunds' 14.6 s and the 14.7 s @ 96 mph of the 2016 convertible on summer tyres
+			// (https://autos.yahoo.com/2016-mini-cooper-convertible-manual-180300950.html) are other cars.
+			: Id == TEXT("mini15s") ? TEXT("real about 15.1 s @ 94-95 mph, the manual hardtop of the 6.6 s 0-60 (Car and Driver by 0-60specs.com, secondary); other cars: 14.6 s (Edmunds), 14.7 s @ 96 mph (2016 convertible, summer tyres)")
+			: Id == TEXT("nb2001_lowered") ? TEXT("real about 13-14 s for a 250-300 hp turbo NB (owner and forum runs, estimate)")
+			: TEXT("no sourced figure");
+		auto StripLine = [CarId](const TCHAR* Who, const FOsdsTopSpeedResult& S)
+		{
+			return FString::Printf(TEXT("DRAGSTRIP %-11s %s: quarter mile %.2f s with the 1 ft rollout (%.2f s from rest, rollout %.2f s) @ %.1f mph, 0-100 mph %.2f s with rollout (%.2f s from rest)"),
+				CarId, Who, S.QuarterMileRolloutS(), S.QuarterMileS, S.RolloutS, S.QuarterMileTrapMps * 3600.0 / 1609.344, S.ZeroToHundredRolloutS(), S.ZeroToHundredS);
+		};
+		const FString Strip = StripLine(TEXT("kerb mass"), R) + FString::Printf(TEXT(" (%s)"), RealQuarter);
+		UE_LOG(LogTemp, Display, TEXT("%s"), *Strip);
+		Test.AddInfo(Strip);
+		// The same strip and the 0-60 mph run with a test driver in the seat (80 kg, estimate): the car
+		// files hold the kerb mass. Logged next to the kerb-mass runs; no band is gated on these.
+		{
+			const FOsdsCarDefinition Driven = OsdsWithTestDriver(Car);
+			const FOsdsTopSpeedResult D = OsdsRunTopSpeed(Driven, OsdsShippingFixedStepS, true);
+			const FString DriverStrip = StripLine(*FString::Printf(TEXT("with a %.0f kg driver (estimate)"), OsdsTestDriverMassKg), D);
+			UE_LOG(LogTemp, Display, TEXT("%s"), *DriverStrip);
+			Test.AddInfo(DriverStrip);
+			const FOsdsCarTrackResult Kerb = OsdsRunCarTrack(Car, OsdsShippingFixedStepS, 1.0 / 360.0, true);
+			const FOsdsCarTrackResult With = OsdsRunCarTrack(Driven, OsdsShippingFixedStepS, 1.0 / 360.0, true);
+			const double Target060 = Car.TargetZeroToSixtySeconds;
+			const FString Sixty = FString::Printf(TEXT("ZEROSIXTY %-11s kerb mass %.0f kg: %s with rollout, %s from rest; with a %.0f kg driver (estimate): %s with rollout, %s from rest (target %.2f s %s)"),
+				CarId, Car.MassKg, *Seconds(Kerb.ZeroToSixtyRolloutS), *Seconds(Kerb.ZeroToSixtyS), OsdsTestDriverMassKg,
+				*Seconds(With.ZeroToSixtyRolloutS), *Seconds(With.ZeroToSixtyS), Target060, Car.bTargetZeroToSixtyWithRollout ? TEXT("with rollout") : TEXT("from rest"));
+			UE_LOG(LogTemp, Display, TEXT("%s"), *Sixty);
+			Test.AddInfo(Sixty);
+		}
 		Test.TestTrue(TEXT("speed levelled off on the pad"), R.bCompleted);
+		if (Id == TEXT("mini15s"))
+		{
+			// Kelley Blue Book, 2014 and 2016 Cooper S hardtop 2 door: 146 mph (governed or drag-limited in 5th/6th).
+			Test.TestTrue(TEXT("Mini Cooper S top speed 146 +/- 6 mph"), FMath::Abs(Mph - 146.0) <= 6.0);
+		}
 		if (bC8)
 		{
-			Test.TestTrue(TEXT("C8 Z51 top speed 194 +/- 6 mph"), FMath::Abs(Mph - 194.0) <= 6.0);
+			// The band is unchanged (194 +/- 6 mph); its name was wrong: 194 mph is the base Stingray, the
+			// Z51 is 184 mph. Which figure the car should meet is an open car-data question.
+			Test.TestTrue(TEXT("C8 top speed 194 +/- 6 mph (the base Stingray's figure; the Z51's is 184 mph, logged)"), FMath::Abs(Mph - 194.0) <= 6.0);
 		}
 		if (bPorsche)
 		{
@@ -621,10 +670,12 @@ OSDS_VEHICLE_BENCH(TopSpeed, nb2001_lowered)
 OSDS_VEHICLE_BENCH(TopSpeed, mustang65)
 OSDS_VEHICLE_BENCH(TopSpeed, meridian_z)
 OSDS_VEHICLE_BENCH(TopSpeed, porsche992)
+OSDS_VEHICLE_BENCH(TopSpeed, mini15s)
 OSDS_VEHICLE_BENCH(ShiftDrive, nb2001_lowered)
 OSDS_VEHICLE_BENCH(ShiftDrive, mustang65)
 OSDS_VEHICLE_BENCH(ShiftDrive, meridian_z)
 OSDS_VEHICLE_BENCH(ShiftDrive, porsche992)
+OSDS_VEHICLE_BENCH(ShiftDrive, mini15s)
 OSDS_VEHICLE_BENCH(Passing, nb2001_lowered)
 OSDS_VEHICLE_BENCH(Passing, mustang65)
 OSDS_VEHICLE_BENCH(Passing, meridian_z)
