@@ -612,6 +612,9 @@ namespace OsdsPlaceGraph
 			if (FCString::Strcmp(Form, TEXT("form:highrise")) == 0) F.Add(FName(TEXT("form:tower")), 1.0f, FString::Printf(TEXT("height %.0f m"), H));
 			const double Area = Rings[b].Num() >= 3 ? RingArea(Rings[b]) : 0.0;
 			if (Area > 0.0) F.Add(FName(Area < 150.0 ? TEXT("size:small") : Area > 2500.0 ? TEXT("size:large") : TEXT("size:medium")), 1.0f, FString::Printf(TEXT("footprint %.0f m2"), Area));
+			// A house's footprint: 60 to 450 m2 (estimate). A US house with an attached garage covers more
+			// ground than size:small's 150 m2, so most houses were size:medium and stood as flat boxes.
+			if (Area >= 60.0 && Area <= 450.0) F.Add(FName(TEXT("size:house")), 1.0f, FString::Printf(TEXT("footprint %.0f m2"), Area));
 			if (!Row.Use.IsEmpty()) F.Add(Token(TEXT("use"), Slug(Row.Use)), 1.0f, TEXT("Overture building class"));
 			Out.Buildings[b].Building = b;
 			Out.Buildings[b].CentreM = Centres[b];
