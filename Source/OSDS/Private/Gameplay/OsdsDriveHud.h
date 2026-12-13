@@ -67,6 +67,14 @@ public:
 	const TArray<OsdsMapLabels::FPlaced>& GetPlacedLabels() const { return Placed; }
 	/** Lap timing on the race track the car is at (no gate away from tracks). */
 	const FOsdsLapTimer& GetLapTimer() const { return LapTimer; }
+	/**
+	 * The start box of the track the car is at, as a ground point and the racing direction (Restart puts the car
+	 * there). False away from tracks, before the box is placed, or when its ground is not built.
+	 */
+	bool GetStartBoxPose(const UWorld* World, FVector& OutGroundCm, FRotator& OutHeading) const;
+	/** Drops the lap that runs (a restart): the clock starts again at the next crossing of the line. */
+	/** Restart put the car in the start box: the lap that ran is dropped and the box waits for the car to leave it. */
+	void AbandonLap() { LapTimer.AbandonLap(); StartBox.Disarm(); }
 	/** The road the HUD shows now (empty when none). */
 	const OsdsMapLabels::FRoadHere& GetRoadHere() const { return RoadNow; }
 
@@ -108,6 +116,8 @@ private:
 	/** The start box of the track the car is at: lays its paint when the car is near, and opens the track menu when the car stops in it. */
 	void UpdateStartBox(AOsdsHUD& Hud, float DeltaS);
 	void LayStartBox(AOsdsHUD& Hud, const FVector2d& CentreM, const FVector2d& Dir, const FVector2d& Right);
+	/** The beacon over the start box: a column of light into the sky, seen from across the track. */
+	void UpdateStartBeam(AOsdsHUD& Hud, const FVector& CentreCm, bool bShow);
 	/** The start box's marker over the road (its name and the distance), and what a stop does while the car rolls in it. */
 	void DrawStartBox(AOsdsHUD& Hud);
 	/** On a race track now (on its surface, or a lap running): the track's telemetry shows. Within reach of a track on a public road is not that. */
@@ -220,6 +230,12 @@ private:
 	bool bStartBoxWarned = false;
 	/** The car's distance to the box's centre (m), < 0 with no box. */
 	double StartBoxDistM = -1.0;
+	// The beacon (OsdsDriveHudStartBox.cpp): its holder, its mesh, and the ground under it (world cm, re-found each second).
+	TWeakObjectPtr<class AActor> StartBeamActor;
+	TWeakObjectPtr<class UProceduralMeshComponent> StartBeamMesh;
+	double StartBeamGroundZ = 0.0;
+	bool bStartBeamGround = false;
+	double StartBeamTriedAt = -100.0;
 
 	FOsdsRacingLine TrackLine;
 	FOsdsLineCar TrackLineCar;

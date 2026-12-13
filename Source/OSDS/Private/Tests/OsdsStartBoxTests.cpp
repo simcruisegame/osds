@@ -70,6 +70,21 @@ bool FOsdsStartBoxBlockedTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsStartBoxRestartTest, "OSDS.Gameplay.StartBox.RestartPutsTheCarInIt", StartBoxTestFlags)
+bool FOsdsStartBoxRestartTest::RunTest(const FString&)
+{
+	FOsdsStartBox Box;
+	Box.Set(14.0);
+	// Restart puts the car in the box, stopped: the menu does not open however long it stands there.
+	Hold(Box, 200.0, 0.0, 30.0, 1.0);
+	Box.Disarm();
+	TestEqual(TEXT("stands in the box after Restart"), Hold(Box, 0.0, 0.0, 0.0, 10.0), 0);
+	// It drives a lap and stops in the box: the menu opens.
+	Hold(Box, 200.0, 0.0, 30.0, 1.0);
+	TestEqual(TEXT("stops in the box a lap later"), Hold(Box, 0.0, 0.0, 0.0, 3.0), 1);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsStartBoxPlaceTest, "OSDS.Gameplay.StartBox.PlacedAlongTheCourse", StartBoxTestFlags)
 bool FOsdsStartBoxPlaceTest::RunTest(const FString&)
 {

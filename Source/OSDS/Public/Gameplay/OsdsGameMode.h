@@ -55,6 +55,15 @@ public:
 	 *  real place is streamed, otherwise on the ground below it. */
 	void RecoverVehicle(APlayerController* Player);
 
+	/**
+	 * Put the player's car at rest at this pose (ground point and heading), as a restart does. False, with
+	 * nothing moved, when the ground there is not built (the place is too far from the car).
+	 */
+	bool PlaceCarAt(APlayerController* Player, const FVector& GroundCm, const FRotator& Heading);
+	/** Back to where the car was first placed for this drive (the start of the place): false when that is not loaded now. */
+	bool ReturnToDriveStart(APlayerController* Player);
+	bool HasDriveStart() const { return bHasDriveStart; }
+
 	/** True while the real place streams around the car. */
 	bool IsWorldDrive() const { return bWorldDrive; }
 	AOsdsWorldStreamer* GetStreamer() const;
@@ -139,6 +148,10 @@ private:
 	/** Traffic and parked-car models built so far while the start tiles load. */
 	int32 PrebuiltModels = 0;
 	FVector StartCm = FVector::ZeroVector;
+	/** Where the car was first placed for this place (moves with the floating origin): Restart goes back here. */
+	FVector DriveStartCm = FVector::ZeroVector;
+	FRotator DriveStartHeading = FRotator::ZeroRotator;
+	bool bHasDriveStart = false;
 	/**
 	 * A start point with no road in its tiles (the sea off a beach, back country): the start
 	 * steps outwards in rings of tiles until one has a road (RoadHuntStep steps so far, from

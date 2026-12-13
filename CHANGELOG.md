@@ -8,6 +8,9 @@ The short version of each release, newest first. Every release has full notes in
 - Track limits in a race: cut a corner with the whole car off the track and gain by it, and it counts as an offence. The first two are warnings, the third the black and white flag, and the fourth and every one after a 5 s penalty, as Formula One does it. Running wide gains nothing and never counts. The penalty shows on the race card and is added to your time.
 - Engine sound follows each car's own torque: a light pedal in the big-engine cars no longer sounds like full throttle.
 - The 1965 Mustang's steering wheel hub now turns with the rim and spokes.
+- Restart in the Drive menu: in a race, the same race again from the grid; at a race track, back to the start box, stopped, with the lap clock cleared; anywhere else, back to where the drive began.
+- The start box has a beacon: a chequered lantern on the box and a 600 m beam of light out of it, seen from about 2.5 km (where the track's lap clock turns on) and hidden within 30 m; the floating START BOX label now shows only within 150 m. No measurable frame cost (Laguna Seca pre-flight p95 30.9 ms before, 30.0 ms after).
+- Fewer stalls in forests: each map tile keeps its planted trees and draws them with its own instance batches, so a new tile plants and builds only its own (Tail of the Dragon: tree work per new tile 100+ ms -> 5-20 ms; frame check p99 72 -> 32 ms, stalls over 100 ms 14 -> 1). The tree log line gives planting and installing ms.
 
 ## 3.1.0 (2026-12-06)
 

@@ -125,38 +125,6 @@ private:
 	TMap<FIntPoint, TSharedPtr<FFetch, ESPMode::ThreadSafe>> Fetches;
 	TMap<FIntPoint, double> RetryAt;
 	TSet<FIntPoint> Shown;
-	/**
-	 * Where one tile's trees stand, worked out once (its crowns against the photograph, the roads, the
-	 * ground and the buildings) and kept while the tile is shown: a new tile's canopy no longer plants
-	 * every other tile again (Tail of the Dragon: 12,000 trees re-planted on each arrival, a frame of
-	 * 90 to 100 ms each time, 2026-12-06). Places are relative to the tile, so a rebase keeps them.
-	 */
-	struct FTilePlan
-	{
-		/** What the plan was made from: the tile's build, its photograph, palms, and which neighbours had buildings. */
-		const void* Build = nullptr;
-		uint16 Around = 0xFFFF;
-		TArray<FTransform> Trees;
-		TArray<FLinearColor> Colours;
-		TArray<bool> Pine;
-		TArray<FTransform> Palms;
-		TArray<int32> PalmVariant;
-		int32 Conflicts = 0, Trimmed = 0;
-	};
-	TMap<FIntPoint, FTilePlan> Plans;
-	/**
-	 * The crowns to draw, one ring (a species at one distance) a frame: filling all six in one frame
-	 * was 62 to 70 ms for 10,000 trees (measured on Tail of the Dragon, 2026-12-06), a stall on every
-	 * arriving tile. A ring is cleared and filled within its frame, so no frame is bare. After a
-	 * rebase all six go at once (the old places are wrong).
-	 */
-	TArray<TArray<FTransform>> PendingLists;
-	TArray<TArray<float>> PendingColours;
-	int32 PendingRing = INDEX_NONE;
-	void DrawRing(int32 Ring);
-	/** What the rings hold (or are being filled with): a refresh that would draw the same again is skipped. */
-	TSet<FIntPoint> Drawn;
-	FIntPoint DrawnOrigin = FIntPoint(MAX_int32, MAX_int32);
 	FIntPoint ShownOrigin = FIntPoint(MAX_int32, MAX_int32);
 	int32 ShownTilesInstalled = 0;
 	FString SeenTitle;
@@ -169,4 +137,40 @@ private:
 	/** Each species' leaf colour (its cluster texture's mean, linear, times its tint): the colour per crown is relative to it. */
 	FLinearColor LeafMean[2] = { FLinearColor(0.12f, 0.16f, 0.06f), FLinearColor(0.08f, 0.11f, 0.06f) };
 	int32 Placed = 0;
+
+	/**
+	 * One tile's planted trees, kept so that a new tile does not plant all the others again
+	 * (planting every shown tile on each arrival stalled the game thread 100-150 ms, Tail of the
+	 * Dragon pre-flight 2026-12-12). Positions are from the tile's corner (cm): a rebase keeps them.
+	 */
+	struct FTileTrees
+	{
+		TArray<FTransform> Lists[6];
+		TArray<float> Colours[6];
+		TArray<TArray<FTransform>> Palms;
+		TArray<FVector4> Feet;
+		TArray<FTransform> Shrubs;
+		bool bShrubs = false;
+		/** Planted with the aerial photograph (crown colours); planted before it arrived, the tile plants again once it has. */
+		bool bPhoto = false;
+		int32 Placed = 0;
+		int32 Conflicts = 0;
+		int32 Trimmed = 0;
+		/** The components that draw this tile's trees (copies of the rings), where they stand, and the shrubs they hold. */
+		TArray<TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent>> Parts;
+		bool bInstalled = false;
+		FVector InstalledAt = FVector::ZeroVector;
+		int32 InstalledShrubs = 0;
+	};
+	TMap<FIntPoint, FTileTrees> TileTrees;
+	/** The build each tile had when last seen: a new build there plants its trees and its neighbours' again. */
+	TMap<FIntPoint, const struct FOsdsTileBuild*> SeenBuilds;
+	/** Tiles whose neighbour got a new build: they plant again, one a refresh. */
+	TSet<FIntPoint> StaleTiles;
+	bool bStaleTrees = false;
+	double ReplantAt = 0.0;
+	void PlantTile(const FIntPoint& Id, FTileTrees& Out);
+	void PlantShrubs(const FIntPoint& Id, FTileTrees& Out);
+	void InstallTile(FTileTrees& Trees, const FVector& Origin);
+	void DropTileComponents(FTileTrees& Trees);
 };
