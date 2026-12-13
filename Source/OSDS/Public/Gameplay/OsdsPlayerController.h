@@ -151,6 +151,8 @@ public:
 	void OpenTrackList(bool bOvals);
 	/** Each car's best lap at each track (the lap book); choosing one starts at that track. */
 	void OpenBestLaps();
+	/** The track menu of the start box: a hot lap against the ghost, or a race (cars, drivers, laps). Row: the row chosen when it opens. */
+	void OpenTrackStart(int32 Row = 0);
 	void OpenWhereTo();
 	/** "Quit the game?": Keep driving (first, so a stray A keeps you driving) or Quit to the desktop; B goes back. */
 	void OpenQuitConfirm();

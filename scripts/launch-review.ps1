@@ -161,12 +161,14 @@ if (-not $OutRoot) { $OutRoot = Get-ReviewRoot $Root }
 $RunDir = Join-Path $OutRoot $Name
 New-Item -ItemType Directory -Force $RunDir | Out-Null
 $Log = Join-Path $RunDir 'game.log'
+# The game mutes itself while its window is not in front, so audio.wav came out silent (-91 dB) when
+# another window had the focus. The unfocused-volume flag below keeps the sound; a later -ini in ExtraArgs wins.
 # A game run needs no platform SDK check: skip the start-up call to Unreal Build Tool.
 $env:UE_SKIP_UBT_SDK_SETUP = '1'
 $WindowArgs = if ($ShowWindow -and $Resolution -ne 'native') { @('-Windowed') } else { @(Get-TestWindowArgs $ShowWindow) }
 $GameArgs = @(if ($GameExe) { '-OsdsWorld' } else { "`"$Project`"", '-game', '-OsdsWorld', '-log' }) + @(if ($Case -notin 'eye', 'eyeoff') { '-OsdsNoLive' }) + @('-OsdsNoNeural', "-OsdsGraphics=$Graphics", "-OsdsUtc=$Utc",
     "-OsdsCar=$Car", '-OsdsViewCheck', '-OsdsPreflight', '-OsdsReview', "-OsdsPreflightRoad=$Name", "-OsdsPreflightSeconds=$Seconds",
-    "`"-OsdsPreflightOut=$RunDir`"", '-NoLiveCoding', '-nosplash', '-unattended', "`"-abslog=$Log`"") + @($WindowArgs) + @(Get-TestResolution $Resolution) + $PlaceArgs + $ExtraArgs + @(switch ($Case) { 'fallback' { "-OsdsFailTiles=$FailTiles" } 'eye' { '-OsdsScanEye=satlas_landcover' } 'standstill' { '-OsdsStandstillTest' } 'speed' { '-OsdsSpeedTest' } }) + @(if (-not $NoCockpit) { '-OsdsCockpitTest' }) + @(if ($StartSeed -gt 0) { "-OsdsStartSeed=$StartSeed" }) + @(if ($StopAtJunction -gt 0) { "-OsdsPreflightStopAtJunction=$StopAtJunction" }) + @(if ($Trace) { '-trace=cpu,frame,bookmark,log', "`"-tracefile=$(Join-Path $RunDir 'trace.utrace')`"" })
+    "`"-OsdsPreflightOut=$RunDir`"", '-NoLiveCoding', '-nosplash', '-unattended', "`"-abslog=$Log`"") + @($WindowArgs) + @(Get-TestResolution $Resolution) + @('-ini:Engine:[Audio]:UnfocusedVolumeMultiplier=1.0') + $PlaceArgs + $ExtraArgs + @(switch ($Case) { 'fallback' { "-OsdsFailTiles=$FailTiles" } 'eye' { '-OsdsScanEye=satlas_landcover' } 'standstill' { '-OsdsStandstillTest' } 'speed' { '-OsdsSpeedTest' } }) + @(if (-not $NoCockpit) { '-OsdsCockpitTest' }) + @(if ($StartSeed -gt 0) { "-OsdsStartSeed=$StartSeed" }) + @(if ($StopAtJunction -gt 0) { "-OsdsPreflightStopAtJunction=$StopAtJunction" }) + @(if ($Trace) { '-trace=cpu,gpu,frame,bookmark,log', "`"-tracefile=$(Join-Path $RunDir 'trace.utrace')`"" })
 if ($TimingOnly) {
     $GameArgs = @($GameArgs | Where-Object { $_ -notin @('-OsdsReview', '-OsdsCockpitTest') }) + @('-OsdsPreflightNoFrames')
 }

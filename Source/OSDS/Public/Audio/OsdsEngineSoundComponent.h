@@ -7,6 +7,7 @@
 #include "Audio/OsdsInlineFourSynth.h"
 #include "Audio/OsdsEngineVoice.h"
 #include "Audio/OsdsRoadNoiseSynth.h"
+#include "Audio/OsdsCarAcoustics.h"
 #include "OsdsEngineSoundComponent.generated.h"
 
 /**
@@ -16,6 +17,26 @@
  * 44.1 kHz for recordings and the motor). Not spatialised: the pickup (cabin or outside) is
  * a choice of recording or filter.
  */
+/**
+ * The engine's speed between game frames. The game sets the engine state once a frame (every
+ * 15 to 300 ms) and the audio renders every 11.6 ms: played as it came, the pitch jumps at each
+ * frame and holds between (a staircase you hear as a stepped, synthetic rev). This plays the
+ * speed one frame late and glides it from the last frame's value to this frame's over the time
+ * the frame took, so it moves as smoothly as the real shaft. Plain data, any thread.
+ */
+struct OSDS_API FOsdsEngineInputGlide
+{
+	/** A new engine state from the game at time Now (seconds). */
+	void Push(const FOsdsInlineFourSynth::FInputs& In, double Now);
+	/** The state to play at time Now: the newest, with its speeds glided from the one before. */
+	FOsdsInlineFourSynth::FInputs At(double Now) const;
+
+private:
+	FOsdsInlineFourSynth::FInputs Prev, Latest;
+	double LatestTime = 0.0, Interval = 0.05;
+	bool bHasPrev = false, bHasLatest = false;
+};
+
 UCLASS(ClassGroup = OSDS, meta = (BlueprintSpawnableComponent))
 class OSDS_API UOsdsEngineSoundComponent : public USynthComponent
 {
@@ -31,6 +52,13 @@ public:
 	void ConfigureVoice(const FOsdsEngineVoiceSpec& Spec) { Voice.Configure(Spec); }
 	const FOsdsEngineVoice& GetVoice() const { return Voice; }
 
+	/**
+	 * Before Start: play in stereo through the car's acoustics (FOsdsCarAcoustics: the road's
+	 * reflection outside, the cabin's glass and short echo inside). For the player's car; a
+	 * traffic car stays mono and the engine places it in the world.
+	 */
+	bool bStereoSpace = false;
+
 protected:
 	virtual bool Init(int32& SampleRate) override;
 	virtual int32 OnGenerateAudio(float* OutAudio, int32 NumSamples) override;
@@ -38,10 +66,14 @@ protected:
 private:
 	FOsdsEngineVoice Voice;
 	/** The cabin's 2.4 kHz low-pass, which the engine passes through as the road does. */
+	void RenderMono(float* OutAudio, int32 NumSamples, const FOsdsInlineFourSynth::FInputs& Inputs);
+
 	FOsdsCabinFilter Cabin;
 	bool bCabinSet = false;
+	FOsdsCarAcoustics Space;
+	TArray<float> Mono;
 	FCriticalSection InputsLock;
-	FOsdsInlineFourSynth::FInputs Latest;
+	FOsdsEngineInputGlide Glide;
 };
 
 /** Plays FOsdsRoadNoiseSynth (stereo, 22.05 kHz): tyres, road and wind. */

@@ -21,8 +21,8 @@ namespace
 	constexpr double HissGain = .72, CrunchGain = .55, RumbleGain = 9.0, WindGain = 2.7;
 	constexpr double PavedGrip = .92, GravelGrip = .70;
 	constexpr double ScrubFromS = .6, SquealFullS = 1.4, SkidFullS = 2.5;
-	constexpr double SquealBaseHz = 700.0, SquealHzPerMps = 25.0;
-	constexpr double ScrubGain = 1.0, SquealGain = 2.0, SkidGain = .3;
+	constexpr double SquealBaseHz = 550.0, SquealHzPerMps = 15.0; // the owner heard 700 + 25/(m/s) as too high (estimate)
+	constexpr double ScrubGain = 1.0, SquealGain = 1.6, SkidGain = .3; // squeal 2.0 at Q 8; a wider band passes more noise
 	constexpr double TyreLooseGrip = .80, TyrePavedGrip = .95;
 }
 
@@ -87,25 +87,72 @@ void FOsdsRoadNoiseSynth::RenderRoad(float* Out, int32 Frames, const FInputs& In
 	// dense-graded asphalt at the tyre (FHWA on-board sound intensity studies); +3 dB here, the
 	// low end, for any concrete under the tyres.
 	const double Concrete = FMath::Clamp(In.ConcreteShare, 0.0, 1.0);
-	const double HissTarget = (.04 + .96 * FMath::Pow(Pace, 1.5)) * (1.0 - .45 * Loose) * (1.0 + .41 * Concrete) * Contact;
+	// The cabin hears the tread's airborne hiss through glass and seals, 12 dB down (estimate): inside, the
+	// structure-borne roar near 100 Hz leads (arXiv 2207.02120), not a 1-2 kHz hiss.
+	const double HissTarget = (.04 + .96 * FMath::Pow(Pace, 1.5)) * (1.0 - .45 * Loose) * (1.0 + .41 * Concrete) * Contact * (In.bCabin ? .25 : 1.0);
 	const double CrunchTarget = SmoothStep(.5, 8.0, Speed) * (.35 + .65 * FMath::Clamp(Speed / 22.0, 0.0, 1.0)) * Loose * Contact;
 	const double RumbleTarget = FMath::Clamp(.28 * Offroad * SmoothStep(.5, 6.0, Speed) + 1.2 * In.Bump, 0.0, 1.0) * Contact;
-	const double CutoffTarget = (850.0 + 9.0 * Speed) * (1.0 - .35 * Loose) * (1.0 + .15 * Concrete);
+	const double CutoffTarget = (400.0 + 5.0 * Speed) * (1.0 - .35 * Loose) * (1.0 + .15 * Concrete);
 	HissCutoff += (CutoffTarget - HissCutoff) * .3;
 	const double F = 2.0 * FMath::Sin(UE_DOUBLE_PI * HissCutoff / SampleRate);
 	const double Smoothing = 1.0 - FMath::Exp(-1.0 / (SampleRate * .04));
 	const double CrunchDecay = FMath::Exp(-1.0 / (SampleRate * .0055));
+	// The structure-borne layers (levels are estimates; the cabin hears them most, the outside a little).
+	const double Pickup = In.bCabin ? 1.0 : 0.45;
+	const double Sealed = Paved * Contact;
+	const double CavityTarget = .08 * Pickup * FMath::Pow(Pace, 1.3) * Sealed;
+	const double RoarTarget = .40 * Pickup * FMath::Pow(Pace, 1.5) * (.6 + .4 * FMath::Max(Concrete, In.Bump)) * Contact;
+	auto BandPass = [](double Hz, double Q, double* C)
+	{
+		const double W = UE_DOUBLE_TWO_PI * Hz / SampleRate, A = FMath::Sin(W) / (2.0 * Q), N = 1.0 + A;
+		C[0] = A / N; C[1] = -2.0 * FMath::Cos(W) / N; C[2] = (1.0 - A) / N;
+	};
+	// The cavity mode splits a little as the tyre turns (the forward and backward waves), two narrow peaks.
+	const double CavityBase = CavityHz(In.TyreRadiusM);
+	double CavC[2][3], RoarC[3];
+	BandPass(CavityBase * (1.0 - .004 * Speed / 10.0), 14.0, CavC[0]);
+	BandPass(CavityBase * (1.0 + .004 * Speed / 10.0), 14.0, CavC[1]);
+	BandPass(85.0, .8, RoarC);
+	auto Run = [](double X, const double* C, double* Z)
+	{
+		// Z: x1, x2, y1, y2 (band-pass: b0 = a, b1 = 0, b2 = -a).
+		const double Y = C[0] * (X - Z[1]) - C[1] * Z[2] - C[2] * Z[3];
+		Z[1] = Z[0]; Z[0] = X; Z[3] = Z[2]; Z[2] = Y;
+		return Y;
+	};
+	// Concrete joints: each axle thumps as it crosses one (a 70 Hz knock with a short click).
+	const bool bJoints = Concrete > .5 && Contact > .5 && Speed > 2.0;
+	const double ThumpDecay = FMath::Exp(-1.0 / (SampleRate * .035));
+	const double ThumpLevel = .5 * Pickup * FMath::Pow(FMath::Clamp(Speed / 30.0, 0.0, 1.3), .8);
+	const double Wheelbase = FMath::Clamp(In.WheelbaseM, 1.5, 4.0);
+	const double WheelHz = Speed / (UE_DOUBLE_TWO_PI * FMath::Clamp(In.TyreRadiusM, 0.2, 0.5));
 	const int64 EventThreshold = static_cast<int64>((25.0 + 4.5 * Speed) / SampleRate * 2147483647.0);
 	for (int32 I = 0; I < Frames; ++I)
 	{
 		Hiss += (HissTarget - Hiss) * Smoothing;
 		Crunch += (CrunchTarget - Crunch) * Smoothing;
 		Rumble += (RumbleTarget - Rumble) * Smoothing;
+		Cavity += (CavityTarget - Cavity) * Smoothing;
+		Roar += (RoarTarget - Roar) * Smoothing;
+		Travelled += Speed / SampleRate;
+		if (!bJoints) { NextJoint = Travelled + SlabM * .5; RearJoint = -1.0; }
+		else
+		{
+			if (Travelled >= NextJoint) { ThumpEnv = ThumpLevel; ThumpPhase = 0.0; RearJoint = NextJoint + Wheelbase; NextJoint += SlabM; }
+			if (RearJoint > 0.0 && Travelled >= RearJoint) { ThumpEnv = ThumpLevel * .85; ThumpPhase = 0.0; RearJoint = -1.0; }
+		}
+		ThumpPhase += 70.0 / SampleRate;
+		ThumpEnv *= ThumpDecay;
+		const double Thump = ThumpEnv * (FMath::Sin(UE_DOUBLE_TWO_PI * ThumpPhase) + (ThumpPhase < .15 ? .3 * Next(RoadRandom) : 0.0));
+		WheelPhase = FMath::Fmod(WheelPhase + WheelHz / SampleRate, 1.0);
+		const double Turn = 1.0 + .06 * FMath::Sin(UE_DOUBLE_TWO_PI * WheelPhase);
+		const double Hum = 6.0 * Cavity * (Run(Next(RoadRandom), CavC[0], CavityZ[0]) + Run(Next(RoadRandom), CavC[1], CavityZ[1]));
+		const double Low = 2.5 * Roar * Run(Next(RoadRandom), RoarC, RoarZ);
 		const double Wl = Next(RoadRandom);
 		const double Wr = Next(RoadRandom);
-		// Independent left and right white noise through a state-variable band-pass (Q about 1.1).
-		BandLLow += F * BandL; BandL += F * (Wl - BandLLow - .9 * BandL);
-		BandRLow += F * BandR; BandR += F * (Wr - BandRLow - .9 * BandR);
+		// Independent left and right white noise through a broad state-variable band-pass (Q about 0.6).
+		BandLLow += F * BandL; BandL += F * (Wl - BandLLow - 1.6 * BandL);
+		BandRLow += F * BandR; BandR += F * (Wr - BandRLow - 1.6 * BandR);
 		// Gravel: Poisson bursts of low-passed noise.
 		Next(RoadRandom);
 		if (RoadRandom < EventThreshold)
@@ -118,9 +165,9 @@ void FOsdsRoadNoiseSynth::RenderRoad(float* Out, int32 Frames, const FInputs& In
 		// Rumble: white noise through two one-pole low-passes at 60 Hz.
 		RumbleA += .0171 * (Next(RoadRandom) - RumbleA);
 		RumbleB += .0171 * (RumbleA - RumbleB);
-		const double Shared = CrunchLow * Crunch * CrunchGain + RumbleB * Rumble * RumbleGain;
-		double L = BandL * Hiss * HissGain + Shared;
-		double R = BandR * Hiss * HissGain + Shared;
+		const double Shared = CrunchLow * Crunch * CrunchGain + RumbleB * Rumble * RumbleGain + Hum + Low + Thump;
+		double L = BandL * Hiss * HissGain * Turn + Shared;
+		double R = BandR * Hiss * HissGain * Turn + Shared;
 		if (bTyre)
 		{
 			L += Out[I * 2];
@@ -164,10 +211,10 @@ bool FOsdsRoadNoiseSynth::RenderTyres(float* Out, int32 Frames, const FTyre* Tyr
 	{
 		return false;
 	}
-	if (HzWeight > 0.0) SquealHz += (FMath::Clamp(HzSum / HzWeight, 600.0, 1600.0) - SquealHz) * .3;
+	if (HzWeight > 0.0) SquealHz += (FMath::Clamp(HzSum / HzWeight, 500.0, 1300.0) - SquealHz) * .3;
 	if (SlideWeight > 0.0) ScrubHz += (480.0 + 12.0 * FMath::Clamp(SlideSum / SlideWeight, 0.0, 40.0) - ScrubHz) * .3;
 	const double Fs = 2.0 * FMath::Sin(UE_DOUBLE_PI * ScrubHz / SampleRate), Qs = 1.0 / 1.4;
-	const double Fq = 2.0 * FMath::Sin(UE_DOUBLE_PI * SquealHz / SampleRate), Qq = 1.0 / 8.0;
+	const double Fq = 2.0 * FMath::Sin(UE_DOUBLE_PI * SquealHz / SampleRate), Qq = 1.0 / 5.0;
 	// A noise-excited band-pass passes energy in proportion to its bandwidth (frequency at fixed Q).
 	const double GainSqueal = FMath::Sqrt(1000.0 / SquealHz) * SquealGain;
 	const double Hp = FMath::Exp(-UE_DOUBLE_TWO_PI * 1000.0 / SampleRate);
@@ -195,21 +242,38 @@ void FOsdsRoadNoiseSynth::RenderWind(float* Out, int32 Frames, double SpeedMps)
 {
 	if (Frames < 1) return;
 	const double Speed = FMath::Abs(SpeedMps);
-	const double LevelTarget = FMath::Clamp(Speed * Speed / 1600.0, 0.0, 1.4);
-	WindCutoff += ((160.0 + 7.0 * Speed) - WindCutoff) * .3;
+	// Wind noise is aerodynamic dipole sound (flow over the mirrors, pillars and seals): its power
+	// rises with the sixth power of the air speed (Curle, 1955), so its pressure with the cube. It
+	// is faint in town and grows fast on the highway. Same level as before at 40 m/s.
+	const double LevelTarget = FMath::Clamp(FMath::Pow(Speed / 40.0, 3.0), 0.0, 1.4);
+	// A soft rush: two poles above 300 Hz + 8 Hz per m/s (540 Hz at 108 km/h; 700 Hz was still a little high to the owner), so its treble falls
+	// 12 dB per octave, and one pole below 150 Hz. Cabin wind noise lies mostly in 100-2500 Hz
+	// (Acta Acustica 5, 2021); the 2.x wind had one pole (6 dB per octave) and a hard saturation.
+	WindCutoff += ((300.0 + 8.0 * Speed) - WindCutoff) * .3;
 	const double A = 1.0 - FMath::Exp(-UE_DOUBLE_TWO_PI * WindCutoff / SampleRate);
+	const double HighPass = 1.0 - FMath::Exp(-UE_DOUBLE_TWO_PI * 150.0 / SampleRate);
 	const double Slow = UE_DOUBLE_TWO_PI * 1.2 / SampleRate;
 	const double Smoothing = 1.0 - FMath::Exp(-1.0 / (SampleRate * .04));
+	// Two poles keep less of the noise's power than one: make it up (about 1.4x at these cutoffs).
+	const double Makeup = 1.4;
 	for (int32 I = 0; I < Frames; ++I)
 	{
 		Wind += (LevelTarget - Wind) * Smoothing;
-		const double Wl = Next(WindRandom);
-		const double Wr = Next(WindRandom);
-		GustL += Slow * (Wl - GustL); GustR += Slow * (Wr - GustR);
+		// Half the noise is the same in both ears (the flow over the whole glasshouse), half each side's own:
+		// a left/right correlation of about 0.5. The gusts are the car's, so both ears share them.
+		const double Both = Next(WindRandom);
+		const double Wl = .7071 * (Both + Next(WindRandom));
+		const double Wr = .7071 * (Both + Next(WindRandom));
+		GustL += Slow * (Both - GustL);
 		WindL += A * (Wl - WindL); WindR += A * (Wr - WindR);
-		const double L = WindL * Wind * WindGain * (1.0 + FMath::Clamp(GustL * 40.0, -.35, .35));
-		const double R = WindR * Wind * WindGain * (1.0 + FMath::Clamp(GustR * 40.0, -.35, .35));
-		Out[I * 2] = static_cast<float>(.85 * FMath::Tanh(L / .85));
-		Out[I * 2 + 1] = static_cast<float>(.85 * FMath::Tanh(R / .85));
+		WindL2 += A * (WindL - WindL2); WindR2 += A * (WindR - WindR2);
+		WindLowL += HighPass * (WindL2 - WindLowL); WindLowR += HighPass * (WindR2 - WindLowR);
+		const double Gust = 1.0 + FMath::Clamp(GustL * 40.0, -.15, .15);
+		const double L = Makeup * (WindL2 - WindLowL) * Wind * WindGain * Gust;
+		const double R = Makeup * (WindR2 - WindLowR) * Wind * WindGain * Gust;
+		// Linear in its range; only a peak past 0.6 is softly limited (below .85 as before).
+		auto Soft = [](double X) { const double M = FMath::Abs(X); return M <= .6 ? X : FMath::Sign(X) * (.6 + .25 * FMath::Tanh((M - .6) / .25)); };
+		Out[I * 2] = static_cast<float>(Soft(L));
+		Out[I * 2 + 1] = static_cast<float>(Soft(R));
 	}
 }

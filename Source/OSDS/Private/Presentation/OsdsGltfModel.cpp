@@ -5,6 +5,7 @@
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "Misc/Base64.h"
+#include "Misc/Crc.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
@@ -217,6 +218,27 @@ namespace OsdsGltfPrivate
 		return true;
 	}
 
+	/** A file URI of the model must stay in the model's folder: no drive, scheme, rooted path or "../" out of it.
+	 *  Player cars load models the game did not ship (OsdsPlayerCars), so this holds for every model. */
+	static bool ResolveInside(FContext& Context, const FString& Where, const FString& Uri, FString& OutFile)
+	{
+		const FString Decoded = UriDecode(Uri);
+		if (Decoded.IsEmpty() || !FPaths::IsRelative(Decoded) || Decoded.Contains(TEXT(":")))
+		{
+			return Context.Fail(Where, FString::Printf(TEXT("uri '%s' must be a file name relative to the model"), *Uri));
+		}
+		FString Root = FPaths::ConvertRelativePathToFull(Context.Directory);
+		FPaths::NormalizeDirectoryName(Root);
+		FString Full = FPaths::ConvertRelativePathToFull(FPaths::Combine(Context.Directory, Decoded));
+		FPaths::NormalizeFilename(Full);
+		if (!FPaths::CollapseRelativeDirectories(Full) || !Full.StartsWith(Root + TEXT("/"), ESearchCase::IgnoreCase))
+		{
+			return Context.Fail(Where, FString::Printf(TEXT("uri '%s' points out of the model's folder"), *Uri));
+		}
+		OutFile = Full;
+		return true;
+	}
+
 	static bool LoadBuffers(FContext& Context, const TArray<uint8>* GlbBinary)
 	{
 		const TArray<TSharedPtr<FJsonValue>>& Buffers = GetArray(Context.Root, TEXT("buffers"));
@@ -243,13 +265,51 @@ namespace OsdsGltfPrivate
 				}
 				continue;
 			}
-			const FString File = FPaths::Combine(Context.Directory, UriDecode(Uri));
+			FString File;
+			if (!ResolveInside(Context, FString::Printf(TEXT("buffer %d"), Index), Uri, File))
+			{
+				return false;
+			}
 			if (!FFileHelper::LoadFileToArray(Data, *File))
 			{
 				return Context.Fail(FString::Printf(TEXT("buffer %d"), Index), FString::Printf(TEXT("cannot read %s"), *File));
 			}
 		}
 		return true;
+	}
+
+	/** An image stored in a buffer view (the usual .glb export): written once to Saved/Cache/GltfImages, so the
+	 *  texture loader, which reads files, can use it. Returns the file, or an empty string. */
+	static FString ExtractImage(const FContext& Context, int32 ViewIndex, const FString& MimeType)
+	{
+		if (!Context.Views.IsValidIndex(ViewIndex))
+		{
+			return FString();
+		}
+		const FBufferView& View = Context.Views[ViewIndex];
+		if (!Context.Buffers.IsValidIndex(View.Buffer) || View.ByteOffset < 0 || View.ByteLength <= 0 ||
+			View.ByteOffset + View.ByteLength > Context.Buffers[View.Buffer].Num())
+		{
+			return FString();
+		}
+		const uint8* Bytes = Context.Buffers[View.Buffer].GetData() + View.ByteOffset;
+		const TCHAR* Extension = MimeType == TEXT("image/png") ? TEXT("png") : MimeType == TEXT("image/jpeg") ? TEXT("jpg") : nullptr;
+		if (!Extension)
+		{
+			return FString();
+		}
+		const uint32 Crc = FCrc::MemCrc32(Bytes, static_cast<int32>(View.ByteLength));
+		const FString File = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Cache"), TEXT("GltfImages"),
+			FString::Printf(TEXT("%08x_%lld.%s"), Crc, View.ByteLength, Extension)));
+		if (!FPaths::FileExists(File))
+		{
+			const TArrayView<const uint8> Data(Bytes, static_cast<int32>(View.ByteLength));
+			if (!FFileHelper::SaveArrayToFile(Data, *File))
+			{
+				return FString();
+			}
+		}
+		return File;
 	}
 
 	static FMatrix NodeLocalMatrix(const TSharedPtr<FJsonObject>& Node)
@@ -529,14 +589,28 @@ bool OsdsGltf::Load(const FString& Path, FOsdsGltfModel& OutModel, FString& OutE
 		Out.bSparse = Accessor->HasField(TEXT("sparse"));
 	}
 
-	// Images and textures: only external files are used by the car models.
+	// Images and textures: external files, or images stored in the .glb (extracted to a cache file).
+	int32 ImageIndex = 0;
 	for (const TSharedPtr<FJsonValue>& Value : GetArray(Context.Root, TEXT("images")))
 	{
-		FString Uri;
-		Value->AsObject()->TryGetStringField(TEXT("uri"), Uri);
-		OutModel.ImageFiles.Add(Uri.IsEmpty() || Uri.StartsWith(TEXT("data:"))
-			? FString()
-			: FPaths::ConvertRelativePathToFull(FPaths::Combine(Context.Directory, UriDecode(Uri))));
+		const TSharedPtr<FJsonObject> Image = Value->AsObject();
+		FString Uri, MimeType, File;
+		Image->TryGetStringField(TEXT("uri"), Uri);
+		Image->TryGetStringField(TEXT("mimeType"), MimeType);
+		if (!Uri.IsEmpty() && !Uri.StartsWith(TEXT("data:")))
+		{
+			if (!ResolveInside(Context, FString::Printf(TEXT("image %d"), ImageIndex), Uri, File))
+			{
+				OutError = Context.Error;
+				return false;
+			}
+		}
+		else if (Uri.IsEmpty())
+		{
+			File = ExtractImage(Context, GetInt(Image, TEXT("bufferView"), INDEX_NONE), MimeType);
+		}
+		OutModel.ImageFiles.Add(File);
+		++ImageIndex;
 	}
 	for (const TSharedPtr<FJsonValue>& Value : GetArray(Context.Root, TEXT("textures")))
 	{

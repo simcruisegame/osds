@@ -230,7 +230,7 @@ namespace OsdsCarAssetsPrivate
 			}
 			Inputs = FOsdsRigInputs::FromCar(Definition);
 		}
-		const FString ModelPath = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), Car->Profile.ModelPath));
+		const FString ModelPath = OsdsPresentationProfiles::ModelFullPath(Car->Profile.ModelPath);
 		if (!OsdsGltf::Load(ModelPath, Car->Model, OutError))
 		{
 			{ Out->Error = OutError; return Out; }
@@ -525,7 +525,7 @@ int64 OsdsCarAssets::ModelBytes(const FString& CarId)
 	FString Error;
 	if (OsdsPresentationProfiles::Load(CarId, Profile, Error) && !Profile.ModelPath.IsEmpty())
 	{
-		const FString Model = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), Profile.ModelPath));
+		const FString Model = OsdsPresentationProfiles::ModelFullPath(Profile.ModelPath);
 		IFileManager& Files = IFileManager::Get();
 		if (FPaths::GetExtension(Model).Equals(TEXT("glb"), ESearchCase::IgnoreCase))
 		{

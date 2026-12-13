@@ -10,6 +10,7 @@
 
 class UFont;
 class FOsdsDriveHud;
+class FOsdsJetHud;
 struct FOsdsDriveTelemetry;
 
 /** HUD levels, cycled with F2 or the left-stick click (godot-final:game/Hud.gd).
@@ -63,6 +64,7 @@ public:
 	AOsdsHUD();
 	/** The 2.0.2 HUD (OsdsDriveHud.cpp) reads the frame's snapshot and draws the g-g meter. */
 	friend class FOsdsDriveHud;
+	friend class FOsdsJetHud;
 
 	virtual void DrawHUD() override;
 
@@ -111,6 +113,8 @@ private:
 
 	/** The guide-sign HUD and GPS (osds.Hud.Look 1); the drawing below is the earlier HUD. */
 	TSharedPtr<FOsdsDriveHud> DriveHud;
+	/** The sport jet's instruments (OsdsJetHud.cpp). */
+	TSharedPtr<FOsdsJetHud> JetHud;
 
 	EOsdsHudLevel Level = EOsdsHudLevel::Glance;
 	FString Message;

@@ -63,13 +63,16 @@ float FOsdsDriveHud::DrawRaceCard(AOsdsHUD& Hud, float Top)
 	const float RowH = P(58.f);
 	const float W = FMath::Max(float(BigSize.X) + P(18.f) + float(SmallSize.X), float(NoteSize.X)) + P(36.f);
 	const float H = RowH + (Note.IsEmpty() ? 0.f : NoteSize.Y + P(12.f));
-	const float X = Canvas->ClipX - P(32.f) - W;
-	const float Y = Top > 0.f ? Top + P(12.f) : P(28.f);
+	// From the driver's seat the rear-view mirror hangs under the lap card: the race card goes beside
+	// the lap card, to its left, not under it (a two-line lap card pushed it onto the mirror).
+	const bool bBeside = IsCockpitView(Hud) && Top > 0.f && LapCardLeftX > 0.f;
+	const float X = bBeside ? LapCardLeftX - P(12.f) - W : Canvas->ClipX - P(32.f) - W;
+	const float Y = bBeside || Top <= 0.f ? P(28.f) : Top + P(12.f);
 	RoundRect(X, Y, W, H, P(14.f), Glass(0.9f));
 	TextAt(Big, EWeight::Black, 40.f, X + P(18.f), Y + (RowH - BigSize.Y) * 0.5f, White(), 0, true);
 	TextAt(Small, EWeight::Bold, 26.f, X + P(18.f) + BigSize.X + P(18.f), Y + (RowH - SmallSize.Y) * 0.5f, White(), 0, true);
 	if (!Note.IsEmpty()) TextAt(Note, EWeight::SemiBold, 22.f, X + P(18.f), Y + RowH - P(4.f), White(), 0, true, false);
-	return Y + H;
+	return FMath::Max(Top, Y + H);
 }
 
 void FOsdsDriveHud::DrawRaceCentre(AOsdsHUD& Hud)
