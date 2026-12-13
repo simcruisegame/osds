@@ -4,6 +4,14 @@ The short version of each release, newest first. Every release has full notes in
 
 ## Unreleased
 
+- Hold View (or R) for 0.4 s to restart the drive; a ring on the HUD fills while you hold. A tap still puts the car back on the nearest road.
+- The pause menu always opens on the Drive page, on its first row: Menu, Down, A restarts.
+- Lap times no longer change when the game stalls or runs in slow motion: the lap clock counts the 1/360 s physics steps. A stall no longer voids a lap with "timing gap".
+- Tyre card: larger text (26 px and more at 1080p) and a state word, COLD, OK or HOT. Racing line: the brake band is wide dashes and the ease-off band has gaps, so the bands differ by shape and not only by colour.
+- Banked ovals: the racing line's speed plan and the race drivers use the banking and the slopes (Daytona, default car: planned lap 68.5 s, 80.8 s on a flat road). Road courses are still planned flat.
+- "Version X.Y.Z is available" on the pause menu now has a row, Get the new version, that opens the release page in your web browser (only pages of the project on GitHub). Settings has Check for updates to turn the one request per start off. The request gives up after 5 s.
+- For developers: a frame longer than 50 ms logs one HITCH line that names what ran (tile install steps, tiles evicted, trees, signals, guard rails, parked cars, garbage collection). `scripts\framecheck.ps1 -Watchdog` fails on any such frame in two fixed drives. `scripts\latency-check.ps1` measures stick-to-picture delay at a 30 fps cap against a 100 ms budget.
+- Docs: trigger rumble is not sent on XInput (the controls page said it was).
 - Restart in the Drive menu: in a race, the same race again from the grid; at a race track, back to the start box, stopped, with the lap clock cleared; anywhere else, back to where the drive began.
 - The start box has a beacon: a chequered lantern on the box and a 600 m beam of light out of it, seen from about 2.5 km (where the track's lap clock turns on) and hidden within 30 m; the floating START BOX label now shows only within 150 m. No measurable frame cost (Laguna Seca pre-flight p95 30.9 ms before, 30.0 ms after).
 - Fewer stalls in forests: each map tile keeps its planted trees and draws them with its own instance batches, so a new tile plants and builds only its own (Tail of the Dragon: tree work per new tile 100+ ms -> 5-20 ms; frame check p99 72 -> 32 ms, stalls over 100 ms 14 -> 1). The tree log line gives planting and installing ms.
