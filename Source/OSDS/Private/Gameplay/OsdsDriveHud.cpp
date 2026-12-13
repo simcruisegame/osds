@@ -1151,30 +1151,8 @@ void FOsdsDriveHud::UpdateLapTimer(AOsdsHUD& Hud)
 	if (Clock - LapSurfaceCheckedAt >= 0.1)
 	{
 		LapSurfaceCheckedAt = Clock;
-		bLapOnTrack = false;
 		const FIntPoint Here = Frame.TileAtWorldCm(CarCm);
-		for (int32 dx = -1; dx <= 1 && !bLapOnTrack; ++dx)
-		{
-			for (int32 dy = -1; dy <= 1 && !bLapOnTrack; ++dy)
-			{
-				const AOsdsWorldTile* Tile = Stream->GetTile(Here + FIntPoint(dx, dy));
-				const FOsdsTileBuild* Build = Tile ? Tile->GetBuild() : nullptr;
-				if (!Build) continue;
-				const FVector2d P = FVector2d(CarCm.X - Tile->GetActorLocation().X, CarCm.Y - Tile->GetActorLocation().Y) / 100.0;
-				FOsdsRoadHit Hit;
-				if (Build->Roads.FindCarriageway(P, Hit, INDEX_NONE, LapKerbM) && Build->Roads.Ribbons.IsValidIndex(Hit.Ribbon))
-				{
-					bLapOnTrack = Build->Roads.Ribbons[Hit.Ribbon].bTrack;
-				}
-				// The highest surface there can be a paved pad over the track's ribbon (an infield apron, an
-				// airfield's concrete at Sebring): the racing surface under it still counts.
-				FOsdsRoadHit Near;
-				if (!bLapOnTrack && Build->Roads.FindNearest(P, 30.0, Near) && Build->Roads.Ribbons.IsValidIndex(Near.Ribbon))
-				{
-					bLapOnTrack = Build->Roads.Ribbons[Near.Ribbon].bTrack && FMath::Abs(Near.Lateral) <= Near.HalfW + LapKerbM;
-				}
-			}
-		}
+		bLapOnTrack = UOsdsRaceSubsystem::IsOnRacingSurface(*Stream, CarCm, LapKerbM);
 		// Where a lap leaves the racing surface, once per excursion: the place, and what the car is on.
 		if (!bLapOnTrack && bLapWasOnTrack && LapTimer.IsTiming())
 		{

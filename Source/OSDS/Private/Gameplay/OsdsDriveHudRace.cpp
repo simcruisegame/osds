@@ -18,6 +18,32 @@ namespace
 	{
 		return FString::Printf(TEXT("%.1f s"), FMath::Max(S, 0.0));
 	}
+
+	/** The flag beside the lap: white on the last lap, chequered at the finish. */
+	enum class ERaceFlag : uint8 { None, White, Chequered };
+
+	/** The fastest lap of the race (the purple of a best sector, lighter for text on glass). */
+	FLinearColor FastestLapText() { return FLinearColor(0.72f, 0.52f, 1.f, 1.f); }
+}
+
+void FOsdsDriveHud::DrawRaceFlag(int32 Kind, float X, float Y, float W, float H)
+{
+	if (Kind == int32(ERaceFlag::White))
+	{
+		RoundRect(X, Y, W, H, P(2.f), White());
+		return;
+	}
+	// Four by three squares, black and white.
+	const int32 Cols = 4, Rows = 3;
+	const float Cw = W / Cols, Ch = H / Rows;
+	RoundRect(X, Y, W, H, P(2.f), White());
+	for (int32 r = 0; r < Rows; ++r)
+	{
+		for (int32 c = 0; c < Cols; ++c)
+		{
+			if ((r + c) % 2 == 1) RoundRect(X + c * Cw, Y + r * Ch, Cw, Ch, 0.f, FLinearColor(0.02f, 0.02f, 0.02f, 1.f));
+		}
+	}
 }
 
 float FOsdsDriveHud::DrawRaceCard(AOsdsHUD& Hud, float Top)
@@ -30,6 +56,7 @@ float FOsdsDriveHud::DrawRaceCard(AOsdsHUD& Hud, float Top)
 	const int32 Count = All.Num();
 
 	FString Big, Small, Note;
+	ERaceFlag Flag = ERaceFlag::None;
 	if (Phase == EOsdsRacePhase::Waiting)
 	{
 		Big = TEXT("RACE");
@@ -45,15 +72,30 @@ float FOsdsDriveHud::DrawRaceCard(AOsdsHUD& Hud, float Top)
 		else if (Phase == EOsdsRacePhase::Finished)
 		{
 			Small = TEXT("FINISHED");
-			if (Pos > 0) Note = FString::Printf(TEXT("%s%s"), *FOsdsLapTimer::Format(All[Pos - 1].FinishS), Race->GetPenaltyS() > 0.0 ? TEXT(" (with 5 s penalty)") : TEXT(""));
+			Flag = ERaceFlag::Chequered;
+			if (Pos > 0)
+			{
+				const FString Down = OsdsRaceRules::LapsDownText(All[Pos - 1].LapsDown);
+				Note = Down.IsEmpty() ? FOsdsLapTimer::Format(All[Pos - 1].FinishS) : Down;
+				if (Race->GetPenaltyS() > 0.0) Note += FString::Printf(TEXT(" (with %.0f s penalty)"), Race->GetPenaltyS());
+			}
 		}
 		else
 		{
 			const int32 Lap = Pos > 0 ? FMath::Clamp(All[Pos - 1].LapsDone + 1, 1, Race->GetLaps()) : 1;
-			Small = FString::Printf(TEXT("LAP %d/%d"), Lap, Race->GetLaps());
+			if (Race->IsPlayerOnLastLap())
+			{
+				Small = TEXT("LAST LAP");
+				Flag = Race->IsFlagOut() ? ERaceFlag::Chequered : ERaceFlag::White;
+			}
+			else
+			{
+				Small = FString::Printf(TEXT("LAP %d/%d"), Lap, Race->GetLaps());
+			}
 			TArray<FString> Gaps;
 			if (Race->GetGapAheadS() >= 0.0 && Pos > 1) Gaps.Add(FString::Printf(TEXT("%s ahead %s"), *All[Pos - 2].Name, *GapText(Race->GetGapAheadS())));
 			if (Race->GetGapBehindS() >= 0.0 && Pos < Count) Gaps.Add(FString::Printf(TEXT("%s behind %s"), *All[Pos].Name, *GapText(Race->GetGapBehindS())));
+			if (Race->GetPenaltyS() > 0.0) Gaps.Add(FString::Printf(TEXT("+%.0f s pen."), Race->GetPenaltyS()));
 			Note = FString::Join(Gaps, TEXT("   "));
 		}
 	}
@@ -61,7 +103,9 @@ float FOsdsDriveHud::DrawRaceCard(AOsdsHUD& Hud, float Top)
 	const FVector2D SmallSize = Measure(Small, EWeight::Bold, 26.f);
 	const FVector2D NoteSize = Note.IsEmpty() ? FVector2D::ZeroVector : Measure(Note, EWeight::SemiBold, 22.f);
 	const float RowH = P(58.f);
-	const float W = FMath::Max(float(BigSize.X) + P(18.f) + float(SmallSize.X), float(NoteSize.X)) + P(36.f);
+	const float FlagW = P(33.f), FlagH = P(24.f);
+	const float FlagRoom = Flag == ERaceFlag::None ? 0.f : FlagW + P(14.f);
+	const float W = FMath::Max(float(BigSize.X) + P(18.f) + float(SmallSize.X) + FlagRoom, float(NoteSize.X)) + P(36.f);
 	const float H = RowH + (Note.IsEmpty() ? 0.f : NoteSize.Y + P(12.f));
 	// From the driver's seat the rear-view mirror hangs under the lap card: the race card goes beside
 	// the lap card, to its left, not under it (a two-line lap card pushed it onto the mirror).
@@ -71,6 +115,7 @@ float FOsdsDriveHud::DrawRaceCard(AOsdsHUD& Hud, float Top)
 	RoundRect(X, Y, W, H, P(14.f), Glass(0.9f));
 	TextAt(Big, EWeight::Black, 40.f, X + P(18.f), Y + (RowH - BigSize.Y) * 0.5f, White(), 0, true);
 	TextAt(Small, EWeight::Bold, 26.f, X + P(18.f) + BigSize.X + P(18.f), Y + (RowH - SmallSize.Y) * 0.5f, White(), 0, true);
+	if (Flag != ERaceFlag::None) DrawRaceFlag(int32(Flag), X + P(18.f) + BigSize.X + P(18.f) + SmallSize.X + P(14.f), Y + (RowH - FlagH) * 0.5f, FlagW, FlagH);
 	if (!Note.IsEmpty()) TextAt(Note, EWeight::SemiBold, 22.f, X + P(18.f), Y + RowH - P(4.f), White(), 0, true, false);
 	return FMath::Max(Top, Y + H);
 }
@@ -109,6 +154,7 @@ void FOsdsDriveHud::DrawRaceCentre(AOsdsHUD& Hud)
 	const float X = (Canvas->ClipX - W) * 0.5f, Y = P(150.f);
 	RoundRect(X, Y, W, H, P(16.f), Glass(0.92f));
 	TextAt(FString::Printf(TEXT("RESULT · %s"), *Race->GetTrackName()), EWeight::Black, 30.f, X + P(22.f), Y + P(18.f), White());
+	DrawRaceFlag(int32(ERaceFlag::Chequered), X + W - P(22.f) - P(44.f), Y + P(20.f), P(44.f), P(30.f));
 	for (int32 i = 0; i < All.Num(); ++i)
 	{
 		const FOsdsRaceStanding& S = All[i];
@@ -117,9 +163,15 @@ void FOsdsDriveHud::DrawRaceCentre(AOsdsHUD& Hud)
 		RoundRect(X + P(64.f), RY + P(9.f), P(18.f), P(18.f), P(4.f), S.bPlayer ? White() : S.Paint);
 		TextAt(FString::Printf(TEXT("%d"), i + 1), EWeight::Bold, Px, X + P(22.f), RY + P(4.f), White(), 0, true);
 		TextAt(S.Name, S.bPlayer ? EWeight::Black : EWeight::SemiBold, Px, X + P(96.f), RY + P(4.f), White());
-		const FString Time = S.FinishS > 0.0 ? (i == 0 ? FOsdsLapTimer::Format(S.FinishS) : FString::Printf(TEXT("+%.3f"), S.FinishS - Winner))
-			: TEXT("racing");
+		// The winner's time; on the winner's lap, the time behind; a lap or more down, the laps; still out on its last lap, "last lap".
+		const FString Down = OsdsRaceRules::LapsDownText(S.LapsDown);
+		const FString Time = S.FinishS > 0.0 ? (i == 0 ? FOsdsLapTimer::Format(S.FinishS) : !Down.IsEmpty() ? Down : FString::Printf(TEXT("+%.3f"), S.FinishS - Winner))
+			: Race->IsFlagOut() ? TEXT("last lap") : TEXT("racing");
 		TextAt(Time, EWeight::Bold, Px, X + W - P(22.f), RY + P(4.f), White(), 2, true);
-		if (S.BestLapS > 0.0) TextAt(FString::Printf(TEXT("best %s"), *FOsdsLapTimer::Format(S.BestLapS)), EWeight::SemiBold, 20.f, X + P(240.f), RY + P(8.f), FLinearColor(0.8f, 0.8f, 0.8f, 1.f), 0, true);
+		if (S.BestLapS > 0.0)
+		{
+			TextAt(FString::Printf(TEXT("%s %s"), S.bFastestLap ? TEXT("fastest") : TEXT("best"), *FOsdsLapTimer::Format(S.BestLapS)), S.bFastestLap ? EWeight::Bold : EWeight::SemiBold, 20.f,
+				X + P(240.f), RY + P(8.f), S.bFastestLap ? FastestLapText() : FLinearColor(0.8f, 0.8f, 0.8f, 1.f), 0, true);
+		}
 	}
 }
