@@ -6,6 +6,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Gameplay/OsdsDriverShaping.h"
 #include "Gameplay/OsdsHaptics.h"
+#include "Gameplay/OsdsHoldRestart.h"
 #include "Gameplay/OsdsVehicleControl.h"
 #include "Gameplay/OsdsWheelDevice.h"
 #include "OsdsPlayerController.generated.h"
@@ -120,6 +121,9 @@ private:
 	void OnToggleAtlas();
 	void OnFindPlace();
 	void OnRecover();
+	/** Recover went down / came up: a tap recovers, a hold restarts (FOsdsHoldRestart). */
+	void OnRecoverPressed();
+	void OnRecoverReleased();
 	void OnToggleSound();
 	/** D-pad Right / F4: the tuning menu, standing still. */
 	void OnTuning();
@@ -136,6 +140,8 @@ public:
 	void OpenPauseMenu(int32 Page = 0, int32 Row = 0);
 	/** The page the Menu button opens the pause menu on, every time: Drive, on its first row. */
 	static constexpr int32 PauseMenuOpenPage = 0;
+	/** How far the hold of Recover (View, R) has come toward a restart, 0 to 1: the HUD's ring. */
+	float GetRestartHoldFraction() const;
 	/** Leave a screen the pause menu opened: B goes back to the menu, on the row that opened it;
 	 *  Menu (Start), or a screen opened from the drive, goes back to the drive. */
 	void LeaveSubScreen();
@@ -216,6 +222,7 @@ protected:
 	TSharedPtr<SOsdsRoutePlanner> PlannerPanel;
 	/** Famous roads, and what to do with a found place. */
 	TSharedPtr<SWidget> ListPanel;
+	FOsdsHoldRestart RestartHold;
 	FString PendingMessage;
 	float PendingMessageSeconds = 0.f;
 

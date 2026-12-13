@@ -137,7 +137,10 @@ void AOsdsPlayerController::SetupInputComponent()
 	Input->BindAction(InputConfig->ToggleAtlas, ETriggerEvent::Started, this, &AOsdsPlayerController::OnToggleAtlas);
 	Input->BindAction(InputConfig->Tuning, ETriggerEvent::Started, this, &AOsdsPlayerController::OnTuning);
 	Input->BindAction(InputConfig->FindPlace, ETriggerEvent::Started, this, &AOsdsPlayerController::OnFindPlace);
-	Input->BindAction(InputConfig->Recover, ETriggerEvent::Started, this, &AOsdsPlayerController::OnRecover);
+	// A tap recovers the car (on release); held 0.4 s it restarts the drive.
+	Input->BindAction(InputConfig->Recover, ETriggerEvent::Started, this, &AOsdsPlayerController::OnRecoverPressed);
+	Input->BindAction(InputConfig->Recover, ETriggerEvent::Completed, this, &AOsdsPlayerController::OnRecoverReleased);
+	Input->BindAction(InputConfig->Recover, ETriggerEvent::Canceled, this, &AOsdsPlayerController::OnRecoverReleased);
 	Input->BindActionValueLambda(InputConfig->MinimapIn, ETriggerEvent::Started, [this](const FInputActionValue&) { if (AOsdsHUD* Hud = GetSimHUD()) Hud->ZoomMinimap(-1); });
 	Input->BindActionValueLambda(InputConfig->MinimapOut, ETriggerEvent::Started, [this](const FInputActionValue&) { if (AOsdsHUD* Hud = GetSimHUD()) Hud->ZoomMinimap(1); });
 	Input->BindAction(InputConfig->ToggleSound, ETriggerEvent::Started, this, &AOsdsPlayerController::OnToggleSound);
@@ -258,6 +261,12 @@ FOsdsRawControls AOsdsPlayerController::ReadRawControls() const
 void AOsdsPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
+	if (RestartHold.IsHeld())
+	{
+		// A menu over the drive takes the button: the hold is dropped.
+		if (IsOverlayOpen()) RestartHold.Cancel();
+		else if (RestartHold.Tick(FPlatformTime::Seconds()) == FOsdsHoldRestart::EResult::Restart) RestartDrive();
+	}
 	if (!bPreferencesApplied)
 	{
 		AOsdsHUD* Hud = GetSimHUD();
@@ -880,6 +889,26 @@ bool AOsdsPlayerController::SurpriseMe()
 	}
 	CloseOverlays();
 	return true;
+}
+
+void AOsdsPlayerController::OnRecoverPressed()
+{
+	if (!IsOverlayOpen()) RestartHold.Press(FPlatformTime::Seconds());
+}
+
+void AOsdsPlayerController::OnRecoverReleased()
+{
+	switch (RestartHold.Release(FPlatformTime::Seconds()))
+	{
+	case FOsdsHoldRestart::EResult::Recover: OnRecover(); break;
+	case FOsdsHoldRestart::EResult::Restart: RestartDrive(); break;
+	default: break;
+	}
+}
+
+float AOsdsPlayerController::GetRestartHoldFraction() const
+{
+	return RestartHold.Fraction(FPlatformTime::Seconds());
 }
 
 void AOsdsPlayerController::OnRecover()

@@ -82,6 +82,9 @@ static TAutoConsoleVariable<int32> CVarHudRoadName(
 	TEXT("osds.Hud.RoadName"), 1,
 	TEXT("1: the name or number of the road the car is on, in a plate above the speed. 0: off."));
 
+static TAutoConsoleVariable<float> CVarHudTestRestartHold(
+	TEXT("osds.Hud.TestRestartHold"), 0.f,
+	TEXT("Captures only: the HUD shows the hold-to-restart ring this full (0 to 1; 0: only while Recover is held)."));
 static TAutoConsoleVariable<int32> CVarHudTestSpeed(
 	TEXT("osds.Hud.TestSpeed"), -1,
 	TEXT("Captures only: the HUD shows this speed instead of the car's (-1: the car's)."));
@@ -370,6 +373,8 @@ void FOsdsDriveHud::Draw(AOsdsHUD& Hud, float DeltaTimeS)
 	// A menu covers the top of the screen: the turn sign waits.
 	const AOsdsPlayerController* Driver = Cast<AOsdsPlayerController>(Hud.PlayerOwner);
 	if (Driver && Driver->IsOverlayOpen()) return;
+	// Shown at any HUD level: it answers a button the driver is holding.
+	if (Driver) DrawRestartHold(FMath::Max(Driver->GetRestartHoldFraction(), CVarHudTestRestartHold.GetValueOnGameThread()));
 	float TopY = P(28.f);
 	if (Gps && !Gps->GetRoute().GetArrivalMessage().IsEmpty())
 	{
@@ -390,6 +395,35 @@ void FOsdsDriveHud::Draw(AOsdsHUD& Hud, float DeltaTimeS)
 	{
 		DrawMessage(Hud.Message, TopY);
 	}
+}
+
+void FOsdsDriveHud::DrawRestartHold(float Fraction)
+{
+	if (Fraction <= 0.f || !Canvas) return;
+	// Under the middle of the screen, clear of the road ahead and of the speed card.
+	const FVector2D C(Canvas->ClipX * 0.5f, Canvas->ClipY * 0.66f);
+	const float Outer = P(46.f), Inner = P(35.f);
+	auto Arc = [&](float From, float To, const FLinearColor& Color)
+	{
+		// From the top, clockwise; 4.5 degrees a segment.
+		const int32 Segments = FMath::Max(1, FMath::CeilToInt32((To - From) * 80.f));
+		TArray<FCanvasUVTri> Tris;
+		for (int32 i = 0; i < Segments; ++i)
+		{
+			const double T0 = UE_DOUBLE_TWO_PI * FMath::Lerp(From, To, float(i) / Segments) - UE_DOUBLE_HALF_PI;
+			const double T1 = UE_DOUBLE_TWO_PI * FMath::Lerp(From, To, float(i + 1) / Segments) - UE_DOUBLE_HALF_PI;
+			const FVector2D D0(FMath::Cos(T0), FMath::Sin(T0)), D1(FMath::Cos(T1), FMath::Sin(T1));
+			Tris.Add(Tri(C + D0 * Inner, C + D0 * Outer, C + D1 * Outer, Color));
+			Tris.Add(Tri(C + D0 * Inner, C + D1 * Outer, C + D1 * Inner, Color));
+		}
+		FCanvasTriangleItem Item(Tris, GWhiteTexture);
+		Item.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Item);
+	};
+	Disc(C, Outer + P(6.f), Glass(0.9f), 48);
+	Arc(0.f, 1.f, A(Mist(), 0.35f));
+	Arc(0.f, FMath::Clamp(Fraction, 0.f, 1.f), White());
+	TextAt(TEXT("RESTART"), EWeight::Bold, 26.f, C.X, C.Y + Outer + P(14.f), White(), 1, false, true);
 }
 
 // ------------------------------------------------------------------ speed, gear, rev bar

@@ -136,6 +136,8 @@ private:
 	/** The camera is in the driver's seat (the dash and its instruments are on screen). */
 	static bool IsCockpitView(const AOsdsHUD& Hud);
 	void GatherStations(AOsdsHUD& Hud, const FVector2D& CarM);
+	/** The ring that fills while Recover (View, R) is held toward a restart (Fraction 0 to 1; nothing at 0). */
+	void DrawRestartHold(float Fraction);
 	/** World height (cm) of the road surface at a point in world metres, from the nearest ribbon station. */
 	bool RoadHeightCm(const FVector2D& PointM, double& OutZCm) const;
 
