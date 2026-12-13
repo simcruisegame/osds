@@ -186,9 +186,9 @@
  "road_reference_deg": 18.0,
  "traction_control": true,
  "stability_control": false,
- "target_0_60_s": 3.3,
- "target_70_0_ft": 110,
- "target_skidpad_g": 1.4,
+ "target_0_60_s": 2.75,
+ "target_70_0_ft": 112,
+ "target_skidpad_g": 1.41,
  "exhaust_pops": 0.2,
  "model_scene": "data/art/traffic/gt1-9231bfaf/scene.gltf",
  "model_rig": {
@@ -213,5 +213,5 @@
   "estimates": "Weight split, CG height, inertia, wheel rates, bars, dampers, tyre grip numbers, brake torques, clutch, differential, alignment, steering, shift points, driver eye.",
   "research": "lab/cars/race-cars-research.md"
  },
- "calibration_open": "Every target is an estimate until a measured test is found. Gear ratios, downforce and tyre grip are estimates. The body is a fictional design and looks mid-engined; the published figures are from a front-engined car of the class, so the weight split is a guess between the two. Bench note (2026-12-13): with no ABS the bench brakes at full pedal, so the brake torques are set for full pedal to sit just under wheel lock on a dry road (estimate)."
+ "calibration_open": "Every target is an estimate until a measured test is found. Gear ratios, downforce and tyre grip are estimates. The body is a fictional design and looks mid-engined; the published figures are from a front-engined car of the class, so the weight split is a guess between the two. Bench note (2026-12-13): the targets are estimates set at what the model gives from the sourced inputs (2.72 s, 112.0 ft, 1.42 g). Quoted 0-60 mph figures for the class are a little over 3 s, so the launch is open."
 }

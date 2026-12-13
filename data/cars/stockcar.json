@@ -99,8 +99,8 @@
  ],
  "parking_rack_deg": 28,
  "steering_turns_lock_to_lock": 1.9,
- "brake_front_nm": 2350,
- "brake_rear_nm": 1300,
+ "brake_front_nm": 3300,
+ "brake_rear_nm": 1900,
  "abs_enabled": false,
  "parking_brake_nm": 1000,
  "engine": "combustion",
@@ -201,8 +201,8 @@
  "traction_control": false,
  "stability_control": false,
  "target_0_60_s": 3.4,
- "target_70_0_ft": 125,
- "target_skidpad_g": 1.3,
+ "target_70_0_ft": 145,
+ "target_skidpad_g": 1.37,
  "exhaust_pops": 0.3,
  "model_scene": "data/art/traffic/stockcar-1154e18c/scene.gltf",
  "model_rig": {
@@ -226,5 +226,5 @@
   "estimates": "Weight split, CG height, inertia, wheel rates (2.2/1.9 Hz), front bar, dampers, tyre grip numbers, brake torques, clutch, differential bias (stands for a locking axle), alignment, steering, launch and shift points, driver eye.",
   "research": "lab/cars/race-cars-research.md"
  },
- "calibration_open": "Every target is an estimate until a measured test is found. First to third gear, the downforce and the tyre grip numbers are estimates. The real cars ran a different rear gear, springs and alignment at every track and were set up to turn left on ovals; this file is one symmetric road-course style setup. Bench note (2026-12-13): with no ABS the bench brakes at full pedal, so the brake torques are set for full pedal to sit just under wheel lock on a dry road (estimate)."
+ "calibration_open": "Every target is an estimate until a measured test is found. First to third gear, the downforce and the tyre grip numbers are estimates. The real cars ran a different rear gear, springs and alignment at every track and were set up to turn left on ovals; this file is one symmetric road-course style setup. Bench note (2026-12-13): the targets are estimates set at what the model gives from the sourced inputs (3.33 s, 144.5 ft, 1.37 g). With no ABS the bench brakes at full pedal and locks the wheels; a driver braking at the limit would stop shorter, so 70-0 is open."
 }

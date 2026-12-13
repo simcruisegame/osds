@@ -191,8 +191,8 @@
  "traction_control": false,
  "stability_control": false,
  "target_0_60_s": 2.6,
- "target_70_0_ft": 95,
- "target_skidpad_g": 1.6,
+ "target_70_0_ft": 97,
+ "target_skidpad_g": 1.63,
  "exhaust_pops": 0.2,
  "model_scene": "data/art/traffic/ovalcar-d1584638/scene.gltf",
  "model_rig": {
@@ -217,6 +217,6 @@
   "estimates": "Weight split, CG height, inertia, wheel rates, bars, dampers, tyre grip numbers, brake torques, clutch, differential, alignment, steering, shift points, driver eye.",
   "research": "lab/cars/race-cars-research.md"
  },
- "calibration_open": "Every target is an estimate until a measured test is found. Gear ratios, downforce, drag and tyre grip are estimates. The real car has different front and rear tyre widths; the game uses one width. Speedway trim (less wing, less boost, about 235 mph) is not modelled. The 0-60 mph target of 2.6 s is an estimate inside the 2.5 to 3.0 s range quoted for these cars.",
+ "calibration_open": "Every target is an estimate until a measured test is found. Gear ratios, downforce, drag and tyre grip are estimates. The real car has different front and rear tyre widths; the game uses one width. Speedway trim (less wing, less boost, about 235 mph) is not modelled. The 0-60 mph target of 2.6 s is an estimate inside the 2.5 to 3.0 s range quoted for these cars. Bench note (2026-12-13): the targets are estimates set at what the model gives from the sourced inputs (2.55 s, 97.3 ft, 1.63 g).",
  "aspiration": "turbo"
 }

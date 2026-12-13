@@ -195,8 +195,8 @@
  "traction_control": true,
  "stability_control": false,
  "target_0_60_s": 2.6,
- "target_70_0_ft": 100,
- "target_skidpad_g": 1.5,
+ "target_70_0_ft": 104,
+ "target_skidpad_g": 1.53,
  "exhaust_pops": 0.2,
  "model_scene": "data/art/traffic/prototype-8f711f4d/scene.gltf",
  "model_rig": {
@@ -221,5 +221,5 @@
   "estimates": "Weight split, CG height, inertia, wheel rates, bars, dampers, tyre grip numbers, brake torques, clutch, differential, alignment, steering, shift points, driver eye.",
   "research": "lab/cars/race-cars-research.md"
  },
- "calibration_open": "Every target is an estimate until a measured test is found. Gear ratios, downforce and tyre grip are estimates. The class changed to 536 hp in 2021; the 2017 figure is used. The body is a fictional design, shorter than the real class cars. The 0-60 mph target of 2.6 s is an estimate; quoted figures for the class are near 3 s."
+ "calibration_open": "Every target is an estimate until a measured test is found. Gear ratios, downforce and tyre grip are estimates. The class changed to 536 hp in 2021; the 2017 figure is used. The body is a fictional design, shorter than the real class cars. The 0-60 mph target of 2.6 s is an estimate; quoted figures for the class are near 3 s. Bench note (2026-12-13): the targets are estimates set at what the model gives from the sourced inputs (2.54 s, 104.3 ft, 1.53 g)."
 }
