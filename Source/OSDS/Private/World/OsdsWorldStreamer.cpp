@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "World/OsdsWorldStreamer.h"
+#include "World/OsdsHitch.h"
 #include "World/OsdsStreetProps.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -540,6 +541,7 @@ void AOsdsWorldStreamer::Tick(float DeltaSeconds)
 	UpdateHorizonGround(DeltaSeconds);
 	// Parked cars, three a frame across the tiles.
 	int32 Budget = 3;
+	OSDS_HITCH_SCOPE("parked cars");
 	for (const TPair<FIntPoint, TObjectPtr<AOsdsWorldTile>>& Pair : Tiles)
 	{
 		if (Budget <= 0) break;
@@ -729,6 +731,7 @@ void AOsdsWorldStreamer::TickStreaming(float DeltaSeconds)
 
 	for (const FIntPoint& Tile : Manager.TakeEvictions())
 	{
+		OSDS_HITCH_SCOPE("tiles evicted");
 		RemoveTile(Tile);
 	}
 	const double Now = FPlatformTime::Seconds();

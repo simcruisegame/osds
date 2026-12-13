@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "World/OsdsWorldTile.h"
+#include "World/OsdsHitch.h"
 #include "World/OsdsGroundRecipe.h"
 #include "World/OsdsTileDetail.h"
 #include "World/OsdsWorldStreamer.h"
@@ -207,6 +208,7 @@ AOsdsWorldTile::AOsdsWorldTile()
 
 void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWorldResources* Resources, UTexture2D* Aerial, bool bAsyncCollision)
 {
+	OSDS_HITCH_SCOPE("tile install: start and render mesh");
 
 	Build = InBuild;
 	TileId = InBuild->Tile;
@@ -317,6 +319,7 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 		CollisionSections.Add(bCollision ? i : INDEX_NONE);
 		PendingSteps.Add([this, InBuild, i]()
 		{
+			OSDS_HITCH_SCOPE("tile install: mesh section");
 			FOsdsMeshData& L = InBuild->Layers[i];
 			const TArray<FVector2D> NoUVs;
 			if (RenderMesh)
@@ -352,6 +355,7 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 	// with collision used to cook the whole tile again and swap the body).
 	PendingSteps.Add([this]()
 	{
+		OSDS_HITCH_SCOPE("tile install: collision cook");
 		for (const int32 Section : CollisionSections)
 		{
 			if (Section == INDEX_NONE) continue;
@@ -387,6 +391,7 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 	if (Resources && !InBuild->PalmInstances.IsEmpty())
 	PendingSteps.Add([this, InBuild, Resources]()
 	{
+		OSDS_HITCH_SCOPE("tile install: palms");
 		const AOsdsWorldStreamer* Stream = Cast<AOsdsWorldStreamer>(GetOwner());
 		PalmComponents.SetNum(Resources->PalmMeshes.Num());
 		for (int32 Variant = 0; Variant < Resources->PalmMeshes.Num(); ++Variant)
@@ -424,6 +429,7 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 	if (!InBuild->PropInstances.IsEmpty())
 	PendingSteps.Add([this, InBuild]()
 	{
+		OSDS_HITCH_SCOPE("tile install: props");
 		TMap<int32, TArray<int32>> ByEntry;
 		for (int32 i = 0; i < InBuild->PropInstances.Num(); ++i) ByEntry.FindOrAdd(InBuild->PropInstances[i].Entry).Add(i);
 		const TArray<FOsdsCarlaEntry>& Catalogue = OsdsCarlaCatalog::Entries();
@@ -577,6 +583,7 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 		// First of the steps: the ground mask (the collision sections queued above run after it).
 		if (!MaskTexture) PendingSteps.Insert([this, InBuild]()
 		{
+			OSDS_HITCH_SCOPE("tile install: ground mask");
 			MaskTexture = UOsdsWorldResources::CreateTexture(this, NAME_None, InBuild->Mask, OsdsGroundMask::Size, OsdsGroundMask::Size, true, false);
 			InBuild->Mask.Empty();
 			for (UMaterialInstanceDynamic* MID : Materials)
@@ -596,6 +603,7 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 	if (Resources && Materials.IsValidIndex(SignsSlot) && CVarSigns.GetValueOnGameThread() != 0)
 	PendingSteps.Add([this, InBuild, SignsSlot]()
 	{
+		OSDS_HITCH_SCOPE("tile install: signs");
 		for (int32 s = 0; s < InBuild->Signs.Num(); ++s)
 		{
 			const FOsdsSign& Sign = InBuild->Signs[s];

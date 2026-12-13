@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "World/OsdsSignals.h"
+#include "World/OsdsHitch.h"
 #include "Rendering/OsdsShaderSafety.h"
 
 #include "Engine/World.h"
@@ -202,6 +203,7 @@ bool AOsdsSignals::HasCarlaParts()
 
 void AOsdsSignals::Rebuild()
 {
+	OSDS_HITCH_SCOPE("signals rebuild");
 	AOsdsWorldStreamer* Stream = Streamer.Get();
 	Junctions.Reset();
 	Mesh->ClearAllMeshSections();
