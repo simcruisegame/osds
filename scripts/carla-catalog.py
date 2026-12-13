@@ -16,7 +16,8 @@ RULES = [
     (r'^SM_SmallGrassv\d$', 'grass', ALL, 50, False, False, 0.8, 1.2),
     (r'^SM_Rushes$', 'grass', ['wet', 'south'], 60, False, False, 0.8, 1.1),
     (r'^SM_Bush0[1-6](_[A-Z])?$', 'bush', ['north', 'south', 'wet'], 150, True, False, 0.8, 1.2),
-    (r'^SM_Bush03_[LM]_[A-Z]$', 'bush', ['north', 'south', 'wet'], 150, True, False, 0.8, 1.2),
+    # SM_Bush03_L_* and SM_Bush03_M_* are left out: their leaf materials come from Pine_OLD, whose textures
+    # were made from Megascans scans (Fab licence, not CC BY; data/carla/skip.json).
     (r'^SM_BushOleander_\d+$', 'bush', ['south', 'tropic', 'dry'], 150, True, False, 0.8, 1.2),
     (r'^SM_Phormium_\d+$', 'bush', ['tropic', 'wet'], 120, True, False, 0.8, 1.2),
     (r'^SM_PineBush01$', 'bush', ['dry', 'north'], 150, True, False, 0.8, 1.2),

@@ -221,7 +221,7 @@ bool FOsdsLandscapeStreamedFootprintTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsBankAlongTest, "OSDS.World.Terrain.BankSmoothAlongRoad", OsdsWorldTest::Flags)
 bool FOsdsBankAlongTest::RunTest(const FString& Parameters)
 {
-	// Aaron's frame at Laguna Seca's start box (2026-12-12): saw-tooth ridges along the bank beside the run-off.
+	// The Owner's frame at Laguna Seca's start box (2026-12-12): saw-tooth ridges along the bank beside the run-off.
 	// The ground beside a road changes smoothly along the road: at a fixed distance from a rural edge, the
 	// conditioned change (ground less natural ground) has no metre-scale teeth. Fixture: the map helper's
 	// answer for tile 10602,25602 (OpenStreetMap ODbL roads, USGS 3DEP ground), trimmed to ground and roads.
@@ -301,7 +301,7 @@ bool FOsdsBankAlongTest::RunTest(const FString& Parameters)
 	for (const TPair<FString, double>& C : WorstByClass) if (C.Value > 0.3) Classes += FString::Printf(TEXT(" %s:%.2f"), *C.Key, C.Value);
 	AddInfo(FString::Printf(TEXT("BANKALONG %d samples, %d teeth over 0.3 m; worst along-road tooth %.2f m: %s; by class/offset:%s"), Samples, Teeth, Worst, *Where, *Classes));
 	TestTrue(TEXT("rural banks sampled"), Samples > 1000);
-	// The track's run-off banks (Aaron's frame): 1.13 m teeth 16 m out before the fix. Minor roads still show
+	// The track's run-off banks (the Owner's frame): 1.13 m teeth 16 m out before the fix. Minor roads still show
 	// up to about 1.4 m at bends and joins (reported above; an open item, docs/release/bugs.md).
 	double Raceway = 0.0;
 	for (const TPair<FString, double>& C : WorstByClass) if (C.Key.StartsWith(TEXT("raceway/"))) Raceway = FMath::Max(Raceway, C.Value);
