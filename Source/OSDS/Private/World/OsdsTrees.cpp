@@ -884,6 +884,7 @@ void AOsdsTrees::PlantTile(const FIntPoint& Id, FTileTrees& Out)
 	if (bCrownLook)
 	{
 		const TSharedPtr<const FOsdsAerialImage, ESPMode::ThreadSafe> Photo = OsdsAerialCache::Find(Tile->GetBuild()->AerialKey);
+		Out.bPhoto = Photo.IsValid();
 		if (Photo.IsValid() && Photo->Width > 0 && Photo->Pixels.Num() == Photo->Width * Photo->Height)
 		{
 			const FIntPoint Z14 = OsdsGeo::AerialTileOf(Id);
@@ -1176,6 +1177,8 @@ void AOsdsTrees::Refresh()
 		const AOsdsWorldTile* Tile = Stream->GetTile(Id);
 		if (!Tile || !Tile->GetBuild() || !Canopy.Contains(Id)) continue;
 		FTileTrees* Trees = TileTrees.Find(Id);
+		// Planted before its photograph came: the crowns take their colours from it now.
+		if (Trees && bCrownLook && !Trees->bPhoto && OsdsAerialCache::Find(Tile->GetBuild()->AerialKey).IsValid()) StaleTiles.Add(Id);
 		const bool bStale = Trees && StaleTiles.Contains(Id);
 		if (!Trees || Trees->Palms.Num() != PalmRings.Num() || (bStale && !bReplanted))
 		{

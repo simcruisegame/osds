@@ -149,6 +149,8 @@ private:
 		TArray<FVector4> Feet;
 		TArray<FTransform> Shrubs;
 		bool bShrubs = false;
+		/** Planted with the aerial photograph (crown colours); planted before it arrived, the tile plants again once it has. */
+		bool bPhoto = false;
 		int32 Placed = 0;
 		int32 Conflicts = 0;
 		int32 Trimmed = 0;

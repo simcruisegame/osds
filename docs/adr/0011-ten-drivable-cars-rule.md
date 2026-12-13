@@ -1,0 +1,5 @@
+# OSDS 4.0 counts a car only when it is Drivable, clean and proven
+
+Status: proposed (W0, 2026-12-06). Supersedes [ADR 0007](0007-four-drivable-cars.md) in the car count only; its rule stands (depth over breadth).
+
+OSDS 4.0 aims at ten Drivable cars. A car counts toward the ten only when all four of these are true: it is Drivable in the car picker; its model has a confirmed free licence that allows commercial use, recorded as a provenance field ("own work", "scan" or "CARLA") and not only as a licence name; it passes its `OSDS.Vehicle.CarProof.<id>` Bench; and it passes its `OSDS.Presentation.CarAsset.<id>` check. Traffic cars do not count. A model taken from another game is never used, even with a free licence on the page (issue #211); the licence rule is above the car count, so the Corvette C8 model is removed and its Car file and Benches stay until a clean model exists. We chose this rule because, at the team meeting of 2026-12-06, only one of the four 3.0 picker cars had a confirmed clean model.

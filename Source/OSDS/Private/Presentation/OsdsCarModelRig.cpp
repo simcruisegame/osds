@@ -943,7 +943,7 @@ bool OsdsCarModelRig::Build(const FOsdsGltfModel& Model, const FOsdsCarPresentat
 	else
 	{
 		TOptional<bool> ManifestFlip;
-		if (ReadManifestFlip(FPaths::Combine(FPaths::ProjectDir(), Profile.ModelPath), ManifestFlip) && ManifestFlip.IsSet())
+		if (ReadManifestFlip(OsdsPresentationProfiles::ModelFullPath(Profile.ModelPath), ManifestFlip) && ManifestFlip.IsSet())
 		{
 			// cars/rig-infra: geometric wheels put the front at the positive
 			// end of the long axis; turn when the manifest's front is the negative end.

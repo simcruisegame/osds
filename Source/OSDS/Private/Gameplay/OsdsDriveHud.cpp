@@ -1354,6 +1354,7 @@ namespace
 
 float FOsdsDriveHud::DrawLapTimer(AOsdsHUD& Hud)
 {
+	LapCardLeftX = 0.f;
 	if (!LapTimer.HasGate()) return 0.f;
 	const float Px = 28.f, NotePx = 22.f;
 	FString Text = LapTimer.IsTiming()
@@ -1423,6 +1424,7 @@ float FOsdsDriveHud::DrawLapTimer(AOsdsHUD& Hud)
 	const float ChipsRowH = Chips.Num() > 0 ? ChipH + P(10.f) : 0.f;
 	const float H = LineH + ChipsRowH + (Note.IsEmpty() ? 0.f : NoteSize.Y + P(10.f));
 	const float X = Canvas->ClipX - P(32.f) - W, Y = P(28.f);
+	LapCardLeftX = X;
 	RoundRect(X, Y, W, H, P(14.f), Glass(0.9f));
 	TextAt(Text, EWeight::Bold, Px, X + P(18.f), Y + (LineH - Size.Y) * 0.5f, bInvalid ? Amber() : White(), 0, true, false);
 	float CX = X + P(18.f);
@@ -1456,10 +1458,15 @@ void FOsdsDriveHud::DrawTyres(AOsdsHUD& Hud, float Top)
 	auto Temp = [bImperial](double C) { return FString::Printf(TEXT("%d\u00B0"), FMath::RoundToInt(bImperial ? C * 1.8 + 32.0 : C)); };
 	auto Pressure = [bImperial](double Psi) { return bImperial ? FString::Printf(TEXT("%.1f psi"), Psi) : FString::Printf(TEXT("%.2f bar"), Psi * 0.0689476); };
 
-	const float CellW = P(150.f), CellH = P(74.f), Pad = P(16.f);
+	// A cell holds "26.1 psi  brake 124°" at its widest (three figures of brake heat).
+	const float CellW = P(176.f), CellH = P(74.f), Pad = P(16.f);
 	const float W = 2.f * CellW + 2.f * Pad, H = P(34.f) + 2.f * CellH + Pad;
 	const float X = Canvas->ClipX - P(32.f) - W;
-	const float Y = (Top > 0.f ? Top : P(28.f)) + P(12.f);
+	// From the driver's seat the rear-view mirror hangs just under the lap and race cards (the Miata's
+	// at 71-81 % of the width, 19-28 % of the height at 1080p): a card there hides the cars behind.
+	// The tyres go to the bottom right instead, over the passenger side of the dash, level with the
+	// speed card. The other views have the map there and keep the tyres under the race card.
+	const float Y = IsCockpitView(Hud) ? Canvas->ClipY - P(48.f) - H : (Top > 0.f ? Top : P(28.f)) + P(12.f);
 	RoundRect(X, Y, W, H, P(14.f), Glass(0.9f));
 	TextAt(TEXT("TYRES"), EWeight::Bold, 18.f, X + Pad, Y + P(8.f), Mist(), 0, false, false);
 	for (int32 i = 0; i < 4; ++i)

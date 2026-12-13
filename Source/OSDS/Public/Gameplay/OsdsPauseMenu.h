@@ -55,6 +55,8 @@ struct FOsdsMenuState
 {
 	FString Place;
 	FString Where;
+	/** "Version 3.1.0 is available (you have 3.0.0)"; empty when there is nothing newer or no answer. */
+	FString NewVersion;
 	TMap<EOsdsMenuRow, FOsdsMenuValue> Values;
 	bool bRoute = false;
 	FString RouteTitle;

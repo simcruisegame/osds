@@ -12,6 +12,8 @@ One loop for every team. Short and light. One **cycle** = one version; all teams
 
 ## The release train (owner, 2026-11-14 03:19Z)
 
+> **Test rule on main (Owner, 2026-12-05):** one Integration Preflight runs after each code merge, as `docs/agents/workflow.md` ("Testing together") says. That rule governs. The "Test once" step below stays as the full test of a release candidate; it does not replace the Preflight after each merge.
+
 Owner: "all meeting and then going off in their corners and working on stuff, adding it, testing it and then next version ... the whole team is testing their stuff at once." So one cycle = one **version**, and all teams work at the same time.
 
 | Step | Owner | Output before the next step |

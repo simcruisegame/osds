@@ -100,6 +100,8 @@ public:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture2D> MaskTexture;
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> RecipeTexture; // the ground recipe (OsdsGroundRecipe), or null
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> Materials;
