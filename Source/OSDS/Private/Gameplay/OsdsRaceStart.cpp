@@ -1,0 +1,88 @@
+// Copyright OSDS contributors. All Rights Reserved.
+
+#include "Gameplay/OsdsRaceStart.h"
+
+EOsdsStartType OsdsRaceStart::SeriesStart(EOsdsTrackKind Kind, EOsdsRaceCarClass Class)
+{
+	if (Kind == EOsdsTrackKind::Oval) return EOsdsStartType::Rolling;
+	// A road or street course: NASCAR and IMSA roll; formula cars stand (FIA B5.7.1); a road car's club race
+	// stands here too (the game's grid and five lights, as before).
+	return Class == EOsdsRaceCarClass::StockCar || Class == EOsdsRaceCarClass::SportsCar ? EOsdsStartType::Rolling : EOsdsStartType::Standing;
+}
+
+FOsdsStartPlan OsdsRaceStart::Plan(EOsdsTrackKind Kind, EOsdsRaceCarClass Class, EOsdsStartChoice Choice, double LapM, double LengthMi, const FString& TrackId)
+{
+	FOsdsStartPlan P;
+	P.Type = SeriesStart(Kind, Class);
+	if (Kind != EOsdsTrackKind::Oval)
+	{
+		if (Choice == EOsdsStartChoice::Standing) P.Type = EOsdsStartType::Standing;
+		else if (Choice == EOsdsStartChoice::Rolling) P.Type = EOsdsStartType::Rolling;
+	}
+	// Three abreast: the Indianapolis 500's rows (indycar.com, "Three-wide starts at Pocono, Fontana", 2013).
+	P.Abreast = Kind == EOsdsTrackKind::Oval && Class == EOsdsRaceCarClass::OvalOpenWheel && TrackId == TEXT("indianapolis") ? 3 : 2;
+	// Pace speed, inside pit road's 35 to 55 mph (estimates): 45 on a short oval, 55 on the others, 50 on a road course.
+	const double PaceMph = Kind != EOsdsTrackKind::Oval ? 50.0 : LengthMi > 0.0 && LengthMi < ShortOvalMi ? 45.0 : 55.0;
+	P.PaceMps = PaceMph * MphToMps;
+	// One pace lap, or half of a lap over 3 km (estimate: under about two minutes of waiting).
+	const double Lap = FMath::Max(LapM, 0.0);
+	P.PaceDistanceM = Lap > 3000.0 ? 0.5 * Lap : Lap;
+	// The lights go off 600 m out, or a third of the way on a short lap; the zone is 150 m to 50 m before the line (estimates).
+	P.LightsOffM = FMath::Min(600.0, P.PaceDistanceM / 3.0);
+	P.ZoneFromM = FMath::Min(150.0, 0.5 * P.LightsOffM);
+	P.ZoneToM = FMath::Min(50.0, 0.5 * P.ZoneFromM);
+	P.bPassAtGreen = Kind == EOsdsTrackKind::Oval;
+	return P;
+}
+
+void OsdsRaceStart::FormationSlot(int32 Index, int32 Abreast, double& OutBehindM, int32& OutLane)
+{
+	const int32 Wide = FMath::Max(Abreast, 1);
+	const int32 I = FMath::Max(Index, 0);
+	OutBehindM = (I / Wide) * RowGapM;
+	OutLane = I % Wide;
+}
+
+void FOsdsRollingStart::Reset(const FOsdsStartPlan& InPlan)
+{
+	StartPlan = InPlan;
+	Phase = EOsdsRollPhase::Pace;
+	SlowS = 0.0;
+	bToldEarly = bToldSlow = false;
+}
+
+EOsdsRollFault FOsdsRollingStart::Update(double LeaderToLineM, double LeaderMps, double DeltaS)
+{
+	if (Phase == EOsdsRollPhase::Green) return EOsdsRollFault::None;
+	const bool bGoing = LeaderMps > StartPlan.PaceMps * GoFactor;
+	EOsdsRollFault Fault = EOsdsRollFault::None;
+
+	if (Phase == EOsdsRollPhase::Pace && LeaderToLineM <= StartPlan.LightsOffM) Phase = EOsdsRollPhase::LightsOff;
+	if (Phase == EOsdsRollPhase::LightsOff)
+	{
+		if (LeaderToLineM <= StartPlan.ZoneFromM) Phase = EOsdsRollPhase::Zone;
+		else
+		{
+			if (bGoing && !bToldEarly)
+			{
+				bToldEarly = true;
+				Fault = EOsdsRollFault::WentEarly;
+			}
+			SlowS = LeaderMps < StartPlan.PaceMps * SlowFactor ? SlowS + FMath::Max(DeltaS, 0.0) : 0.0;
+			if (SlowS >= SlowForS && !bToldSlow)
+			{
+				bToldSlow = true;
+				if (Fault == EOsdsRollFault::None) Fault = EOsdsRollFault::TooSlow;
+			}
+		}
+	}
+	// In the zone the leader's move is the green; at its end the green is declared whatever the leader does.
+	if (Phase == EOsdsRollPhase::Zone && (bGoing || LeaderToLineM <= StartPlan.ZoneToM)) Phase = EOsdsRollPhase::Green;
+	return Fault;
+}
+
+bool FOsdsRollingStart::MayPass(bool bCarPastLine) const
+{
+	if (Phase != EOsdsRollPhase::Green) return false;
+	return StartPlan.bPassAtGreen || bCarPastLine;
+}
