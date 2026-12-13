@@ -213,6 +213,13 @@ namespace OsdsDynamics
 	/** Full-load crank torque from the car's curve (N·m). */
 	double SampleEngineTorqueNm(const FOsdsCarDefinition& Car, double EngineSpeedRpm);
 
+	/**
+	 * The largest full-load crank torque on the car's curve (N m, at least 1). A turbo car's curve is
+	 * the engine at full boost, so this is its peak with boost. The engine sound's load is the torque
+	 * the engine makes now against this, so every car reaches full sound load at its own full torque.
+	 */
+	double PeakEngineTorqueNm(const FOsdsCarDefinition& Car);
+
 	void SplitDriveTorqueToWheels(
 		const FOsdsCarDefinition& Car,
 		double AxleTorqueNm,

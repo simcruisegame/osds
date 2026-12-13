@@ -969,6 +969,9 @@ namespace
 		double T = 0.0;
 		double Best = 0.0;
 		double BestAt = 0.0;
+		double LastSpeed = 0.0;
+		/** Stop once the quarter mile and 100 mph are passed (the drag strip alone). */
+		bool bDragStripOnly = false;
 		FVector3d Start = FVector3d::ZeroVector;
 		bool bStarted = false;
 		int32 TraceGear = -1;
@@ -995,15 +998,34 @@ namespace
 			// Top speed: no gain of 0.1 m/s in the last 8 s.
 			if (Speed > Best + 0.1) { Best = Speed; BestAt = T; }
 			const double Distance = (C.Body.PositionM - Start).Size();
-			// The drag strip on the way: quarter mile (402.336 m) time and trap speed, and 0-100 mph, from rest.
+			// The drag strip on the way: quarter mile (402.336 m) time and trap speed, and 0-100 mph, from
+			// rest, and the first foot (0.3048 m) where a strip's clock starts. Each crossing is placed
+			// inside its step.
+			const double Clock = T - 0.5;
+			if (Result.RolloutS <= 0.0 && Distance >= 0.3048)
+			{
+				Result.RolloutS = Clock - (Distance - 0.3048) / FMath::Max(Speed, 0.01);
+			}
 			if (Result.QuarterMileS <= 0.0 && Distance >= 402.336)
 			{
-				Result.QuarterMileS = T - 0.5;
+				Result.QuarterMileS = Clock - (Distance - 402.336) / FMath::Max(Speed, 0.01);
 				Result.QuarterMileTrapMps = Speed;
 			}
 			if (Result.ZeroToHundredS <= 0.0 && Speed >= 44.704)
 			{
-				Result.ZeroToHundredS = T - 0.5;
+				Result.ZeroToHundredS = Clock - (Speed - 44.704) / FMath::Max(Speed - LastSpeed, 1.0e-6) * Dt;
+			}
+			LastSpeed = Speed;
+			if (bDragStripOnly && ((Result.QuarterMileS > 0.0 && Result.ZeroToHundredS > 0.0) || T > 90.0))
+			{
+				Result.TopSpeedMps = Best;
+				Result.Gear = C.Sim.State.Gear + 1;
+				Result.Rpm = C.Sim.State.EngineOmegaRadPerSecond * 60.0 / Tau;
+				Result.SimSeconds = T;
+				Result.DistanceM = Distance;
+				Result.bCompleted = Result.QuarterMileS > 0.0;
+				bDone = true;
+				return;
 			}
 			if (T - BestAt > 8.0 || T > 400.0 || Distance > 19000.0)
 			{
@@ -1019,10 +1041,18 @@ namespace
 	};
 }
 
-FOsdsTopSpeedResult OsdsRunTopSpeed(const FOsdsCarDefinition& Car, double FixedStepS)
+FOsdsCarDefinition OsdsWithTestDriver(const FOsdsCarDefinition& Car)
+{
+	FOsdsCarDefinition WithDriver = Car;
+	WithDriver.MassKg += OsdsTestDriverMassKg;
+	return WithDriver;
+}
+
+FOsdsTopSpeedResult OsdsRunTopSpeed(const FOsdsCarDefinition& Car, double FixedStepS, bool bDragStripOnly)
 {
 	TSharedRef<FTopSpeedDriver> Driver = MakeShared<FTopSpeedDriver>();
 	Driver->Dt = FixedStepS;
+	Driver->bDragStripOnly = bDragStripOnly;
 	// A pad 20 km each way from the start.
 	const FVector3d Ground(0.0, 0.0, 0.15);
 	FOsdsVehicleBenchWorld World(FixedStepS, 20000.0);

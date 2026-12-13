@@ -1121,6 +1121,7 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 	State.SoundCombustion = 0.0;
 	State.SoundShaftLoad = 0.0;
 	const bool bElectric = IsElectric();
+	const double SoundPeakTorqueNm = OsdsDynamics::PeakEngineTorqueNm(Car);
 	const double Ds = Dt / Substeps;
 	const double SubstepWeight = 1.0 / Substeps;
 	// Mean brake power at each disc over the step (W), for the heat.
@@ -1331,8 +1332,10 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 				const double CouplingPoint = FMath::Max(Car.TorqueConverterCouplingSpeedRatio, 0.1);
 				OutputLoad = ClutchLoad * (1.0 + (Car.TorqueConverterStallRatio - 1.0) * FMath::Max(0.0, 1.0 - SpeedRatio / CouplingPoint));
 			}
-			State.SoundCombustion += (Torque + Governor) / (Substeps * 180.0);
-			State.SoundShaftLoad += ClutchLoad / (Substeps * 180.0);
+			// The sound's load is the torque against this car's own peak. It was a fixed 180 N m (the
+			// Miata's), so the 637 N m Corvette reached full sound load at 28 % of its torque.
+			State.SoundCombustion += (Torque + Governor) / (Substeps * SoundPeakTorqueNm);
+			State.SoundShaftLoad += ClutchLoad / (Substeps * SoundPeakTorqueNm);
 			State.EngineOmegaRadPerSecond = FMath::Clamp(
 				State.EngineOmegaRadPerSecond + (Torque + Governor - Drag - ClutchLoad) * Ds / Car.EngineRotationalInertiaKgM2,
 				State.bManual ? 0.0 : Car.MinimumAutomaticEngineSpeedRadPerSecond,
