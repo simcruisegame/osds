@@ -151,6 +151,11 @@ struct FOsdsTopSpeedResult
 	double Rpm = 0.0;
 	double SimSeconds = 0.0;
 	double DistanceM = 0.0;
+	/** From rest at full pedal on the way up (no rollout): quarter mile time (s) and trap speed (m/s),
+	 *  0-100 mph (s); 0 when not reached. */
+	double QuarterMileS = 0.0;
+	double QuarterMileTrapMps = 0.0;
+	double ZeroToHundredS = 0.0;
 	/** Each gear change: time, gear, speed, engine and road rpm. */
 	FString GearTrace;
 };
