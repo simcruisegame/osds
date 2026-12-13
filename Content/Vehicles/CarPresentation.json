@@ -1271,6 +1271,114 @@
    "badges": [
     "chevrolet"
    ]
+  },
+  "stockcar": {
+   "model": "data/art/traffic/stockcar-1154e18c/scene.gltf",
+   "credit": "\"Custom Gen 4 Stock Car\" by SpeedX06 (https://sketchfab.com/SpeedX06), CC BY 4.0; changed: scaled, wheelbase set to 110 in, tyre lettering removed, body coloured",
+   "fit_note": "Prepared in Blender (2026-12-13): scale 0.585 gives the 60.5 in tread and 27.5 in tyres; the body, cage and frame are stretched 0.278 m between the axles to the real 110 in wheelbase. Wheels are named wheel_fl..wheel_rr. The body colour and the lamp stickers are in the body map, so the paint role keeps the map. Not yet looked at in the game.",
+   "steering_ratio": 12.0,
+   "steering_ratio_source": "(estimate) quick-ratio steering box of a stock car; no published figure found.",
+   "engine_sound": {
+    "layout": "v8_crossplane",
+    "tone": {
+     "body_hz": 190,
+     "rasp_hz": 2100,
+     "rasp_gain": 0.9,
+     "exterior_filter": 0.7,
+     "cylinder_spread": 0.12,
+     "lope": 0.06
+    },
+    "bank_of_event": [
+     0,
+     1,
+     1,
+     0,
+     1,
+     0,
+     0,
+     1
+    ],
+    "near_gain": 1.0,
+    "far_gain": 0.8,
+    "source": "358 cu in pushrod V8 with a cross-plane crank, firing order 1-8-4-3-6-5-7-2 (small-block pattern), open side exhaust with no silencer. Tone numbers are estimates."
+   },
+   "paint": {
+    "name": "Blue",
+    "base": "#183c8c",
+    "metallic": 0.0,
+    "base_roughness": 0.35,
+    "flake": 0.0,
+    "clear_coat_roughness": 0.08,
+    "orange_peel": 0.2,
+    "source": "An original plain colour; race cars of this kind carry a vinyl wrap, which is smoother than paint but less glossy (estimate)."
+   },
+   "roles": {
+    "sc_body": "paint",
+    "sc_glass": "glass",
+    "sc_tire_front": "tyre",
+    "sc_tire_rear": "tyre",
+    "sc_rim_front": "wheel_alloy",
+    "sc_rim_rear": "wheel_alloy",
+    "sc_metal1": "bare_metal",
+    "sc_metal2": "bare_metal",
+    "sc_metal3": "underbody",
+    "sc_leather": "leather",
+    "sc_leather_b": "leather",
+    "sc_extra": "cloth"
+   },
+   "badges": []
+  },
+  "ovalcar": {
+   "model": "data/art/traffic/ovalcar-d1584638/scene.gltf",
+   "credit": "\"Fictional American Formula Oval\" by CarlosCG31 (https://sketchfab.com/CarlosCG31), CC BY 4.0; changed: scaled, wheels joined, tyre lettering removed",
+   "fit_note": "Prepared in Blender (2026-12-13): scale 0.944 gives a 120 in wheelbase; tyre, rim and disc joined per corner as wheel_fl..wheel_rr. The driver sits on the centre line. Not yet looked at in the game.",
+   "steering_ratio": 9.0,
+   "steering_ratio_source": "(estimate) open-wheel race car steering rack; no published figure found.",
+   "engine_sound": {
+    "layout": "v6_60",
+    "bank_of_event": [
+     0,
+     1,
+     0,
+     1,
+     0,
+     1
+    ],
+    "tone": {
+     "body_hz": 240,
+     "rasp_hz": 2600,
+     "rasp_gain": 0.8,
+     "exterior_filter": 0.6,
+     "cylinder_spread": 0.1,
+     "lope": 0.0
+    },
+    "near_gain": 1.0,
+    "far_gain": 0.9,
+    "source": "2.2 L twin-turbo V6 to 12,000 rpm; the turbos soften the exhaust. Tone numbers are estimates."
+   },
+   "paint": {
+    "name": "White",
+    "base": "#e8e8e8",
+    "metallic": 0.0,
+    "base_roughness": 0.3,
+    "flake": 0.0,
+    "clear_coat_roughness": 0.06,
+    "orange_peel": 0.1,
+    "source": "The model's own white body with red wings; an original plain scheme."
+   },
+   "roles": {
+    "ow_Body": "paint",
+    "ow_Tyre": "tyre",
+    "ow_Rim": "wheel_alloy",
+    "ow_Disk": "brake_disc",
+    "ow_Disk_001": "brake_disc",
+    "ow_Disk_002": "brake_disc",
+    "ow_Disk_003": "brake_disc",
+    "ow_Light": "lamp_rear",
+    "ow_Mirrors": "mirror_glass",
+    "ow_Window": "glass_dark"
+   },
+   "badges": []
   }
  }
 }

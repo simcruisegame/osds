@@ -48,4 +48,18 @@ bool FOsdsCarFileAuditTTTest::RunTest(const FString& Parameters)
 	return RunCarFileTest(*this, TEXT("audittt"), 1476.0, 2.468, 6, TEXT("awd"));
 }
 
+// The stock car: 3,400 lb plus a 200 lb driver, 110 in wheelbase, four-speed (the published rules of the 2000s cars).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsCarFileStockCarTest, "OSDS.Vehicle.CarFile.stockcar", CarFileFlags)
+bool FOsdsCarFileStockCarTest::RunTest(const FString& Parameters)
+{
+	return RunCarFileTest(*this, TEXT("stockcar"), 1633.0, 2.794, 4, TEXT("rwd"));
+}
+
+// The open-wheel car: 1,700 lb plus a 185 lb driver, 120 in wheelbase, six-speed (the published class figures).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsCarFileOvalCarTest, "OSDS.Vehicle.CarFile.ovalcar", CarFileFlags)
+bool FOsdsCarFileOvalCarTest::RunTest(const FString& Parameters)
+{
+	return RunCarFileTest(*this, TEXT("ovalcar"), 855.0, 3.048, 6, TEXT("rwd"));
+}
+
 #endif

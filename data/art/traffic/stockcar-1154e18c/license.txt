@@ -1,0 +1,13 @@
+Model Information:
+* title:	Custom Gen 4 Stock Car
+* source:	https://sketchfab.com/3d-models/custom-gen-4-stock-car-1154e18cb5c8404faa0285b713d3a7a2
+* author:	SpeedX06 (https://sketchfab.com/SpeedX06). The author credits a friend, Tristan, for the head and tail lights.
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+Changes made for OSDS (2026-12-13): scaled to real size (60.5 in tread, 27.5 in tyres), stretched between the axles to the real 110 in wheelbase, wheels renamed wheel_fl..wheel_rr, materials renamed, the tyre sidewall lettering painted out, the white body map coloured blue, textures reduced to 512 px (body map 2048 px).
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Custom Gen 4 Stock Car" (https://sketchfab.com/3d-models/custom-gen-4-stock-car-1154e18cb5c8404faa0285b713d3a7a2) by SpeedX06 (https://sketchfab.com/SpeedX06) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
