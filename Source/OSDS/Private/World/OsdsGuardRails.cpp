@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "World/OsdsGuardRails.h"
+#include "World/OsdsHitch.h"
 #include "Rendering/OsdsShaderSafety.h"
 #include "World/OsdsCellContext.h"
 
@@ -126,6 +127,7 @@ AOsdsGuardRails::AOsdsGuardRails()
 
 void AOsdsGuardRails::BuildTile(const FIntPoint& Id)
 {
+	OSDS_HITCH_SCOPE("guard rails");
 	AOsdsWorldStreamer* Stream = Streamer.Get();
 	const AOsdsWorldTile* Tile = Stream ? Stream->GetTile(Id) : nullptr;
 	const FOsdsTileBuild* Build = Tile ? Tile->GetBuild() : nullptr;

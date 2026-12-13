@@ -106,7 +106,10 @@ void FOsdsDriveHud::UpdateTrackLine(AOsdsHUD& Hud)
 		for (const FVector2d& LL : Track->CourseLonLat) Loop.Add(LapTimer.ToLocal(LL.X, LL.Y));
 		const double B = FMath::DegreesToRadians(Gate.BearingDeg);
 		const double Start = FPlatformTime::Seconds();
-		if (!TrackLine.Build(Loop, Track->WidthM, FVector2d::ZeroVector, FVector2d(FMath::Sin(B), FMath::Cos(B)), TrackLineCar))
+		// A banked oval's line is planned on its banking and slopes (the track data); a road course's on a flat road.
+		FOsdsLineSurface Road;
+		const bool bRoad = FOsdsLineSurface::ForTrack(*Track, Road);
+		if (!TrackLine.Build(Loop, Track->WidthM, FVector2d::ZeroVector, FVector2d(FMath::Sin(B), FMath::Cos(B)), TrackLineCar, bRoad ? &Road : nullptr))
 		{
 			UE_LOG(LogOsdsLine, Warning, TEXT("LINE %s: the course did not make a line"), *Gate.TrackId);
 			return;
@@ -259,7 +262,7 @@ void FOsdsDriveHud::DrawTrackLine(AOsdsHUD& Hud, bool bVisible)
 	const int32 Count = FMath::CeilToInt(LineAheadM / FOsdsRacingLine::StepM) + 2;
 	// The points drawn: the strip's two edges and the band (0 go, 1 ease off, 2 brake).
 	TArray<FVector> Left, Right, Ups;
-	TArray<int32> Band;
+	TArray<int32> Band, LinePoint;
 	for (int32 k = 0; k <= Count; ++k)
 	{
 		const int32 i = TrackLine.Wrap(TrackLineAt + k), j = TrackLine.Wrap(i + 1);
@@ -283,7 +286,8 @@ void FOsdsDriveHud::DrawTrackLine(AOsdsHUD& Hud, bool bVisible)
 		Left.Add(C - Across * Half);
 		Right.Add(C + Across * Half);
 		Ups.Add(Up);
-		Band.Add(Need >= 0.75 ? 2 : Need >= 0.35 ? 1 : 0);
+		Band.Add(TrackLineBand(Need));
+		LinePoint.Add(i);
 	}
 	const int32 Points = Left.Num();
 	if (Points < 2)
@@ -302,9 +306,17 @@ void FOsdsDriveHud::DrawTrackLine(AOsdsHUD& Hud, bool bVisible)
 		Verts.Reserve(4 * Quads);
 		for (int32 q = 0; q < Quads; ++q)
 		{
-			const bool bHere = q + 1 < Points && Band[q] == b;
+			// The brake band is dashes and the ease-off band has gaps (TrackLineQuadDrawn): shape, not only colour.
+			const bool bHere = q + 1 < Points && Band[q] == b && TrackLineQuadDrawn(b, LinePoint[q]);
 			const int32 p0 = FMath::Min(q, Points - 1), p1 = FMath::Min(q + 1, Points - 1);
-			if (bHere)
+			if (bHere && b == 2)
+			{
+				// A wide bar across the path.
+				const FVector M0 = (Left[p0] + Right[p0]) * 0.5, M1 = (Left[p1] + Right[p1]) * 0.5;
+				const FVector H0 = (Right[p0] - Left[p0]) * 0.5 * TrackLineBrakeWiden, H1 = (Right[p1] - Left[p1]) * 0.5 * TrackLineBrakeWiden;
+				Verts.Append({ M0 - H0, M0 + H0, M1 - H1, M1 + H1 });
+			}
+			else if (bHere)
 			{
 				Verts.Append({ Left[p0], Right[p0], Left[p1], Right[p1] });
 			}

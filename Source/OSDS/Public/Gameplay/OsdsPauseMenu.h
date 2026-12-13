@@ -23,13 +23,13 @@ class SWidgetSwitcher;
 enum class EOsdsMenuRow : uint8
 {
 	// Drive
-	Continue, Restart, WhereTo, PlanRoute, FamousRoads, RaceTracks, Race, Traffic, Atlas, Quit, SportJet,
+	Continue, Restart, WhereTo, PlanRoute, FamousRoads, RaceTracks, Race, Traffic, Atlas, Quit, SportJet, GetUpdate,
 	// Your car
 	Car, Transmission, Stability, Tune, Lights,
 	// Seat & view
 	Lens, HeadMotion, ScreenSize, EyeDistance, Seat,
 	// Settings
-	Sound, MasterVolume, EngineVolume, WorldVolume, HudLevel, HudMap, TrackHelpers, SpeedUnits, Rumble, StickSpeed, StickResponse, StickDeadZone, Trigger, Graphics, Upscaler,
+	Sound, MasterVolume, EngineVolume, WorldVolume, HudLevel, HudMap, TrackHelpers, SpeedUnits, Rumble, StickSpeed, StickResponse, StickDeadZone, Trigger, Graphics, Upscaler, UpdateCheck,
 	// Not a row: X on the Drive page while a route is on.
 	EndRoute,
 	Count,
@@ -99,6 +99,8 @@ public:
 	};
 	static constexpr int32 NumPages = 4;
 	static const TArray<FRowInfo>& Rows(int32 Page);
+	/** The Drive page gets a last row "Get the new version" while a newer release is known. Set before the menu is made. */
+	static void SetUpdateOffered(bool bOffered);
 	static FString PageName(int32 Page);
 
 	void Construct(const FArguments& InArgs);

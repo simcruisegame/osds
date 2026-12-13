@@ -82,6 +82,9 @@ static TAutoConsoleVariable<int32> CVarHudRoadName(
 	TEXT("osds.Hud.RoadName"), 1,
 	TEXT("1: the name or number of the road the car is on, in a plate above the speed. 0: off."));
 
+static TAutoConsoleVariable<float> CVarHudTestRestartHold(
+	TEXT("osds.Hud.TestRestartHold"), 0.f,
+	TEXT("Captures only: the HUD shows the hold-to-restart ring this full (0 to 1; 0: only while Recover is held)."));
 static TAutoConsoleVariable<int32> CVarHudTestSpeed(
 	TEXT("osds.Hud.TestSpeed"), -1,
 	TEXT("Captures only: the HUD shows this speed instead of the car's (-1: the car's)."));
@@ -370,6 +373,8 @@ void FOsdsDriveHud::Draw(AOsdsHUD& Hud, float DeltaTimeS)
 	// A menu covers the top of the screen: the turn sign waits.
 	const AOsdsPlayerController* Driver = Cast<AOsdsPlayerController>(Hud.PlayerOwner);
 	if (Driver && Driver->IsOverlayOpen()) return;
+	// Shown at any HUD level: it answers a button the driver is holding.
+	if (Driver) DrawRestartHold(FMath::Max(Driver->GetRestartHoldFraction(), CVarHudTestRestartHold.GetValueOnGameThread()));
 	float TopY = P(28.f);
 	if (Gps && !Gps->GetRoute().GetArrivalMessage().IsEmpty())
 	{
@@ -390,6 +395,35 @@ void FOsdsDriveHud::Draw(AOsdsHUD& Hud, float DeltaTimeS)
 	{
 		DrawMessage(Hud.Message, TopY);
 	}
+}
+
+void FOsdsDriveHud::DrawRestartHold(float Fraction)
+{
+	if (Fraction <= 0.f || !Canvas) return;
+	// Under the middle of the screen, clear of the road ahead and of the speed card.
+	const FVector2D C(Canvas->ClipX * 0.5f, Canvas->ClipY * 0.66f);
+	const float Outer = P(46.f), Inner = P(35.f);
+	auto Arc = [&](float From, float To, const FLinearColor& Color)
+	{
+		// From the top, clockwise; 4.5 degrees a segment.
+		const int32 Segments = FMath::Max(1, FMath::CeilToInt32((To - From) * 80.f));
+		TArray<FCanvasUVTri> Tris;
+		for (int32 i = 0; i < Segments; ++i)
+		{
+			const double T0 = UE_DOUBLE_TWO_PI * FMath::Lerp(From, To, float(i) / Segments) - UE_DOUBLE_HALF_PI;
+			const double T1 = UE_DOUBLE_TWO_PI * FMath::Lerp(From, To, float(i + 1) / Segments) - UE_DOUBLE_HALF_PI;
+			const FVector2D D0(FMath::Cos(T0), FMath::Sin(T0)), D1(FMath::Cos(T1), FMath::Sin(T1));
+			Tris.Add(Tri(C + D0 * Inner, C + D0 * Outer, C + D1 * Outer, Color));
+			Tris.Add(Tri(C + D0 * Inner, C + D1 * Outer, C + D1 * Inner, Color));
+		}
+		FCanvasTriangleItem Item(Tris, GWhiteTexture);
+		Item.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Item);
+	};
+	Disc(C, Outer + P(6.f), Glass(0.9f), 48);
+	Arc(0.f, 1.f, A(Mist(), 0.35f));
+	Arc(0.f, FMath::Clamp(Fraction, 0.f, 1.f), White());
+	TextAt(TEXT("RESTART"), EWeight::Bold, 26.f, C.X, C.Y + Outer + P(14.f), White(), 1, false, true);
 }
 
 // ------------------------------------------------------------------ speed, gear, rev bar
@@ -1175,19 +1209,24 @@ void FOsdsDriveHud::UpdateLapTimer(AOsdsHUD& Hud)
 		bLapWasOnTrack = bLapOnTrack;
 	}
 
-	FOsdsLapSample Sample;
-	Sample.TimeS = World->GetTimeSeconds();
-	Sample.Lon = Lon;
-	Sample.Lat = Lat;
-	Sample.ForwardSpeedMps = FVector::DotProduct(Car->GetVelocity(), Car->GetActorForwardVector()) / 100.0;
-	Sample.bOnTrack = bLapOnTrack;
-	// The game moved the car (back on the road, a new car): a jump no car makes in one frame.
-	const double Dt = Sample.TimeS - LapPrevTimeS;
-	Sample.bReset = LapPawn.Get() != Car
-		|| (Dt > 0.0 && FVector::Dist(CarCm, LapPrevCm) / 100.0 > 20.0 + 120.0 * Dt);
-	LapPawn = Car;
-	LapPrevCm = CarCm;
-	LapPrevTimeS = Sample.TimeS;
+	// The clock is the physics: one sample for each physics step since the last frame, timed by the count
+	// of steps (FOsdsLapClock). The game's time is not read, so a long frame or slow motion changes no lap time.
+	if (!LapMovement) return;
+	LapMovement->SetPoseTrace(true);
+	if (LapPawn.Get() != Car)
+	{
+		// Another car: its steps count from somewhere else, and the lap that ran cannot count (rule 5).
+		LapClock.Reset();
+		LapPawn = Car;
+		LapOriginTile = Frame.OriginTile;
+	}
+	if (Frame.OriginTile != LapOriginTile)
+	{
+		// The world moved (the floating origin): where the old origin is now is how far.
+		LapClock.NoteWorldShift(Frame.TileOriginCm(LapOriginTile) / 100.0);
+		LapOriginTile = Frame.OriginTile;
+	}
+	LapMovement->TakeStepPoses(LapPoses);
 
 	// On a race's grid the lap that was running is over: no "this lap will not count" through the countdown.
 	if (const UOsdsRaceSubsystem* GridRace = UOsdsRaceSubsystem::Get(World))
@@ -1195,6 +1234,9 @@ void FOsdsDriveHud::UpdateLapTimer(AOsdsHUD& Hud)
 		const EOsdsRacePhase GridPhase = GridRace->GetPhase();
 		if (LapTimer.IsTiming() && (GridPhase == EOsdsRacePhase::Waiting || GridPhase == EOsdsRacePhase::Countdown)) LapTimer.AbandonLap();
 	}
+	auto ToLonLat = [&Frame](const FVector3d& WorldM, double& OutLon, double& OutLat) { Frame.WorldCmToLonLat(FVector(WorldM * 100.0), OutLon, OutLat); };
+	LapClock.Feed(LapPoses, bLapOnTrack, ToLonLat, [&](const FOsdsLapSample& Sample)
+	{
 	const EOsdsLapEvent Event = LapTimer.Update(Sample);
 	if (Event == EOsdsLapEvent::Completed)
 	{
@@ -1242,6 +1284,7 @@ void FOsdsDriveHud::UpdateLapTimer(AOsdsHUD& Hud)
 		LapMessage = TEXT("Wrong way: lap cancelled");
 		LapMessageUntil = Clock + 4.0;
 	}
+	});
 	UpdateLapGhost(World, Frame, Car);
 }
 
@@ -1421,6 +1464,12 @@ float FOsdsDriveHud::DrawLapTimer(AOsdsHUD& Hud)
 	return Y + H;
 }
 
+const TCHAR* FOsdsDriveHud::TyreStateWord(double Grip, double TreadC, double BestC)
+{
+	// As the colour: within 2 % of full grip the tyre is in its window; outside it, colder or hotter than its best.
+	return Grip >= 0.98 ? TEXT("OK") : TreadC < BestC ? TEXT("COLD") : TEXT("HOT");
+}
+
 void FOsdsDriveHud::DrawTyres(AOsdsHUD& Hud, float Top)
 {
 	const int32 Mode = CVarHudTyres.GetValueOnGameThread();
@@ -1436,8 +1485,12 @@ void FOsdsDriveHud::DrawTyres(AOsdsHUD& Hud, float Top)
 	auto Temp = [bImperial](double C) { return FString::Printf(TEXT("%d\u00B0"), FMath::RoundToInt(bImperial ? C * 1.8 + 32.0 : C)); };
 	auto Pressure = [bImperial](double Psi) { return bImperial ? FString::Printf(TEXT("%.1f psi"), Psi) : FString::Printf(TEXT("%.2f bar"), Psi * 0.0689476); };
 
-	// A cell holds "26.1 psi  brake 124°" at its widest (three figures of brake heat).
-	const float CellW = P(176.f), CellH = P(74.f), Pad = P(16.f);
+	// A cell: the tread's temperature and its state word, the pressure, and the brake's temperature when
+	// it shows. Every figure is TyreTextPx (26 px at 1080p) or more: the 17 px row was not readable from
+	// a sofa (the 2026-12-12 review).
+	const bool bAnyBrake = IsOnTrackNow() || T.Wheels.ContainsByPredicate([FadeC](const FOsdsWheelTelemetry& Wh) { return Wh.BrakeC > FadeC - 100.0; });
+	const float RowH = P(TyreTextPx + 6.f);
+	const float CellW = P(236.f), CellH = P(TyreTempPx + 8.f) + RowH * (bAnyBrake ? 2.f : 1.f) + P(8.f), Pad = P(16.f);
 	const float W = 2.f * CellW + 2.f * Pad, H = P(34.f) + 2.f * CellH + Pad;
 	const float X = Canvas->ClipX - P(32.f) - W;
 	// From the driver's seat the rear-view mirror hangs just under the lap and race cards (the Miata's
@@ -1460,13 +1513,15 @@ void FOsdsDriveHud::DrawTyres(AOsdsHUD& Hud, float Top)
 		const double Grip = OsdsTyreHeat::GripScale(Movement->GetCarDefinition(), Heat);
 		const FLinearColor Color = Grip >= 0.98 ? White() : TreadC < BestC ? PadX() : Grip < 0.95 ? RedZone() : Amber();
 		const float CX = X + Pad + (i % 2) * CellW, CY = Y + P(34.f) + (i / 2) * CellH;
-		TextAt(Temp(TreadC), EWeight::Bold, 30.f, CX, CY, Color, 0, false, false);
-		FString Small = Pressure(Wh.PressurePsi);
+		const float TempW = TextAt(Temp(TreadC), EWeight::Bold, TyreTempPx, CX, CY, Color, 0, false, false);
+		// The state in a word too, so it does not rest on the colour alone.
+		TextAt(TyreStateWord(Grip, TreadC, BestC), EWeight::Bold, TyreTextPx, CX + TempW + P(10.f), CY + P(TyreTempPx - TyreTextPx), Color, 0, false, false);
+		TextAt(Pressure(Wh.PressurePsi), EWeight::SemiBold, TyreTextPx, CX, CY + P(TyreTempPx + 8.f), Mist(), 0, false, false);
 		// At a track the brake's temperature always shows; on the road only a hot brake.
 		if (Wh.BrakeC > FadeC - 100.0 || IsOnTrackNow())
 		{
-			Small += FString::Printf(TEXT("  brake %s"), *Temp(Wh.BrakeC));
+			TextAt(FString::Printf(TEXT("brake %s%s"), *Temp(Wh.BrakeC), Wh.BrakeC > FadeC ? TEXT(" HOT") : TEXT("")), EWeight::SemiBold, TyreTextPx, CX,
+				CY + P(TyreTempPx + 8.f) + RowH, Wh.BrakeC > FadeC ? RedZone() : Wh.BrakeC > FadeC - 100.0 ? Amber() : Mist(), 0, false, false);
 		}
-		TextAt(Small, EWeight::SemiBold, 17.f, CX, CY + P(38.f), Wh.BrakeC > FadeC ? RedZone() : Wh.BrakeC > FadeC - 100.0 ? Amber() : Mist(), 0, false, false);
 	}
 }

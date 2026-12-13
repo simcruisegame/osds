@@ -284,6 +284,7 @@ FOsdsMenuState AOsdsPlayerController::MenuState() const
 	FOsdsMenuValue* Graphics = Set(EOsdsMenuRow::Graphics, FOsdsGraphics::ChoiceDisplay());
 	Graphics->Chosen = static_cast<int32>(FOsdsGraphics::SavedChoice());
 	Set(EOsdsMenuRow::Upscaler, FOsdsGraphics::WantsDlss() ? TEXT("DLSS") : TEXT("TSR"))->Chosen = FOsdsGraphics::WantsDlss() ? 1 : 0;
+	Set(EOsdsMenuRow::UpdateCheck, UOsdsVersionSubsystem::IsCheckEnabled() ? TEXT("On") : TEXT("Off"))->Chosen = UOsdsVersionSubsystem::IsCheckEnabled() ? 0 : 1;
 
 	if (const UOsdsRouteSubsystem* Gps = UOsdsRouteSubsystem::Get(GetWorld()); Gps && Gps->HasRoute())
 	{
@@ -353,6 +354,13 @@ void AOsdsPlayerController::MenuAction(EOsdsMenuRow Row, int32 Dir)
 		}
 		break;
 	case EOsdsMenuRow::Atlas: OpenRoadAtlas(); break;
+	case EOsdsMenuRow::GetUpdate:
+		if (const UGameInstance* Instance = GetGameInstance())
+		{
+			const UOsdsVersionSubsystem* Version = Instance->GetSubsystem<UOsdsVersionSubsystem>();
+			ShowMessage(Version && Version->OpenReleasePage() ? TEXT("The download page is open in your web browser") : TEXT("The download page did not open"), 3.f);
+		}
+		break;
 	case EOsdsMenuRow::Quit: OpenQuitConfirm(); break;
 	case EOsdsMenuRow::EndRoute:
 		if (Gps) Gps->ClearRoute();
@@ -447,6 +455,16 @@ void AOsdsPlayerController::MenuAction(EOsdsMenuRow Row, int32 Dir)
 		FOsdsGraphics::SetWantsDlss(Dir > 0);
 		ShowMessage(FOsdsGraphics::WantsDlss() ? (OsdsUpscaler::IsDlssAvailable() ? TEXT("Upscaler: DLSS") : TEXT("DLSS is not installed on this PC: TSR upscales")) : TEXT("Upscaler: TSR"), 2.f);
 		break;
+	case EOsdsMenuRow::UpdateCheck:
+	{
+		// Left picks On, right Off, A switches.
+		const bool bNow = UOsdsVersionSubsystem::IsCheckEnabled();
+		const bool bWant = Dir < 0 ? true : Dir > 0 ? false : !bNow;
+		if (bWant == bNow) break;
+		UOsdsVersionSubsystem::SetCheckEnabled(bWant);
+		ShowMessage(bWant ? TEXT("The game checks for updates at the next start") : TEXT("No update check from the next start"), 3.f);
+		break;
+	}
 	default: break;
 	}
 }
@@ -454,7 +472,11 @@ void AOsdsPlayerController::MenuAction(EOsdsMenuRow Row, int32 Dir)
 void AOsdsPlayerController::OpenPauseMenu(int32 Page, int32 Row)
 {
 	CloseOverlays();
-	MenuPage = Page;
+	{
+		const UGameInstance* Instance = GetGameInstance();
+		const UOsdsVersionSubsystem* Version = Instance ? Instance->GetSubsystem<UOsdsVersionSubsystem>() : nullptr;
+		SOsdsPauseMenu::SetUpdateOffered(Version && !Version->GetMenuLine().IsEmpty() && !Version->GetReleasePage().IsEmpty());
+	}
 	PausePanel = SNew(SOsdsPauseMenu)
 		.Page(Page)
 		.Row(Row)
@@ -462,7 +484,6 @@ void AOsdsPlayerController::OpenPauseMenu(int32 Page, int32 Row)
 		.OnAction_Lambda([this](EOsdsMenuRow Row, int32 Dir) { MenuAction(Row, Dir); })
 		.OnPage_Lambda([this](int32 P)
 		{
-			MenuPage = P;
 			// Seat & view keeps the world running so the view can be judged.
 			if (PausePanel.IsValid()) SetPause(P != 2);
 		})

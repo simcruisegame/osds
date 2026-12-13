@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "World/OsdsTrees.h"
+#include "World/OsdsHitch.h"
 #include "Rendering/OsdsShaderSafety.h"
 #include "Environment/OsdsEnvironment.h"
 #include "Environment/OsdsEnvironmentSubsystem.h"
@@ -861,6 +862,7 @@ bool AOsdsTrees::BuildMeshes()
 
 void AOsdsTrees::PlantTile(const FIntPoint& Id, FTileTrees& Out)
 {
+	OSDS_HITCH_SCOPE("trees plant");
 	AOsdsWorldStreamer* Stream = Streamer.Get();
 	const FOsdsWorldFrame& Frame = Stream->GetFrame();
 	const double Side = Frame.TileSizeM;
@@ -1074,6 +1076,7 @@ void AOsdsTrees::PlantTile(const FIntPoint& Id, FTileTrees& Out)
 // height (crown about 2.2 times as wide as tall), at most sixteen drawn per cell.
 void AOsdsTrees::PlantShrubs(const FIntPoint& Id, FTileTrees& Out)
 {
+	OSDS_HITCH_SCOPE("trees plant shrubs");
 	AOsdsWorldStreamer* Stream = Streamer.Get();
 	const double Side = Stream->GetFrame().TileSizeM;
 	const AOsdsWorldTile* Tile = Stream->GetTile(Id);
@@ -1121,6 +1124,7 @@ void AOsdsTrees::PlantShrubs(const FIntPoint& Id, FTileTrees& Out)
 
 void AOsdsTrees::DropTileComponents(FTileTrees& Trees)
 {
+	OSDS_HITCH_SCOPE("trees drop");
 	for (const TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent>& Part : Trees.Parts)
 	{
 		if (UHierarchicalInstancedStaticMeshComponent* Component = Part.Get()) Component->DestroyComponent();
@@ -1131,6 +1135,7 @@ void AOsdsTrees::DropTileComponents(FTileTrees& Trees)
 
 void AOsdsTrees::InstallTile(FTileTrees& Trees, const FVector& Origin)
 {
+	OSDS_HITCH_SCOPE("trees install");
 	DropTileComponents(Trees);
 	// A copy of the ring (its mesh, materials, draw distances, shadows and collision), at the tile's
 	// corner, with the tile's instances. Its cluster tree is built now, not on a worker: an async build
@@ -1166,6 +1171,7 @@ void AOsdsTrees::InstallTile(FTileTrees& Trees, const FVector& Origin)
 
 void AOsdsTrees::Refresh()
 {
+	OSDS_HITCH_SCOPE("trees refresh");
 	AOsdsWorldStreamer* Stream = Streamer.Get();
 	if (!Stream || Rings.Num() != 6) return;
 	const double StartS = FPlatformTime::Seconds();

@@ -23,7 +23,8 @@ You start in the 2001 Miata on Ocean Drive, Miami Beach, on a sunny morning. Thi
 | Frame time and stats | F3 | — |
 | Driver lens: natural, true field of view, wide | F6 | Seat & view page: Lens (or View in the road atlas) |
 | Headlights on / off | L | — |
-| Back on the nearest road | R | View |
+| Back on the nearest road | R (tap) | View (tap) |
+| Restart the drive (a ring on the HUD fills) | R, held for 0.4 s | View, held for 0.4 s |
 | Sound on / off | M | — |
 | Pause menu | Tab | Menu |
 | Next / previous menu page | E / Q | RB / LB |
@@ -216,6 +217,13 @@ Camber, rear toe and caster appear only where the real car has the adjustment (`
 - **Night:** the picture adjusts to the road your low beams light. The beams reach 250 m.
 - **Time of day:** a drive starts at 10:00 local sun time at the place.
 
+### New versions
+
+- At each start the game sends one request to GitHub (the public releases page of the project) to ask for the newest version. It sends nothing about you or your PC, and it gives up after 5 seconds.
+- When there is a newer version, the pause menu shows "Version X.Y.Z is available", and the Drive page gets a last row, **Get the new version**. The row opens the release page in your web browser. The game downloads and installs nothing itself.
+- When you are offline, or GitHub does not answer, nothing is shown.
+- Settings > **Check for updates** turns the request off (from the next start).
+
 ## A USB steering wheel
 
 - Plug it in before you start the game. It needs a Windows GameInput driver (for example Logitech G920/G923, or Thrustmaster and Fanatec wheels with Xbox support). The HUD shows its name.
@@ -232,7 +240,7 @@ Camber, rear toe and caster appear only where the real car has the adjustment (`
 - Hold the stick toward a slide to get extra opposite lock (up to the slide angle plus 5°).
 - The right trigger follows a curve, because a trigger moves about 1 cm and a real pedal about 6 cm. Half trigger is 29 % throttle, three quarters is 60 %, full is full. In a tight turn in 1st or 2nd, full throttle spins the inside rear wheel and steps the tail out, as in the real car; part throttle pulls the car round.
 - The brake trigger has a gentler curve: half a squeeze is about 38 % brake.
-- The controller rumbles from tyre slip, ABS and the road. With Windows GameInput, the trigger motors carry wheelspin (RT) and wheel lock or ABS (LT).
+- The controller rumbles from tyre slip, ABS and the road, with the two motors in the grips. Trigger rumble is not sent on XInput: the game reads the pad through XInput, which has no trigger motors, so the trigger motors of an Xbox controller stay still.
 
 ### Console variables and launch options
 

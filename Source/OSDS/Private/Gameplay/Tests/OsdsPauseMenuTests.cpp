@@ -10,6 +10,7 @@
 #include "HAL/FileManager.h"
 #include "HAL/PlatformMisc.h"
 #include "Gameplay/OsdsPauseMenu.h"
+#include "Gameplay/OsdsPlayerController.h"
 #include "Gameplay/OsdsPreferences.h"
 #include "Gameplay/OsdsUiTheme.h"
 #include "Misc/FileHelper.h"
@@ -128,6 +129,43 @@ bool FOsdsPauseMenuPadTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Menu closes"), Closed, 2);
 	Press(*Menu, EKeys::Escape);
 	TestEqual(TEXT("Esc closes"), Closed, 3);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPauseMenuOpensOnDriveTest, "OSDS.UI.PauseMenuOpensOnDrive", OsdsPauseMenuTest::Flags)
+bool FOsdsPauseMenuOpensOnDriveTest::RunTest(const FString& Parameters)
+{
+	if (!FSlateApplication::IsInitialized())
+	{
+		AddWarning(TEXT("No Slate application: the menu test needs one"));
+		return true;
+	}
+	using OsdsPauseMenuTest::Press;
+	TArray<EOsdsMenuRow> Chosen;
+	auto Open = [&Chosen]()
+	{
+		// As AOsdsPlayerController::OnToggleAtlas opens it (the Menu button).
+		return TSharedRef<SOsdsPauseMenu>(SNew(SOsdsPauseMenu)
+			.Page(AOsdsPlayerController::PauseMenuOpenPage)
+			.GetState_Lambda([]() { return FOsdsMenuState(); })
+			.OnAction_Lambda([&Chosen](EOsdsMenuRow Row, int32 Dir) { if (Dir == 0) Chosen.Add(Row); }));
+	};
+	// The driver uses another page and another row, then closes the menu.
+	TSharedRef<SOsdsPauseMenu> First = Open();
+	Press(*First, EKeys::Gamepad_RightShoulder);
+	Press(*First, EKeys::Gamepad_RightShoulder);
+	Press(*First, EKeys::Gamepad_RightShoulder);
+	Press(*First, EKeys::Gamepad_DPad_Down);
+	TestEqual(TEXT("the driver was on Settings"), First->GetPage(), 3);
+	Press(*First, EKeys::Gamepad_Special_Right);
+
+	// Menu again: the Drive page, first row. Down, A restarts.
+	TSharedRef<SOsdsPauseMenu> Second = Open();
+	TestEqual(TEXT("opens on the Drive page"), Second->GetPage(), 0);
+	TestEqual(TEXT("on its first row"), Second->GetSelectedRow(), EOsdsMenuRow::Continue);
+	Press(*Second, EKeys::Gamepad_DPad_Down);
+	Press(*Second, EKeys::Gamepad_FaceButton_Bottom);
+	TestTrue(TEXT("Menu, Down, A: Restart"), Chosen.Num() == 1 && Chosen[0] == EOsdsMenuRow::Restart);
 	return true;
 }
 

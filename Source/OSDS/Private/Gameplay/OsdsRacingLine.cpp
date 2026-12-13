@@ -3,7 +3,10 @@
 #include "Gameplay/OsdsRacingLine.h"
 
 #include "Algo/Reverse.h"
+#include <limits>
 #include "Vehicle/CarDefinition.h"
+#include "World/OsdsGeo.h"
+#include "World/OsdsTracks.h"
 
 namespace
 {
@@ -101,7 +104,71 @@ FOsdsLineCar FOsdsLineCar::FromCar(const FOsdsCarDefinition& Car)
 	return Out;
 }
 
-bool FOsdsRacingLine::Build(const TArray<FVector2d>& LoopIn, double WidthM, const FVector2d& StartM, const FVector2d& StartDir, const FOsdsLineCar& Car)
+bool FOsdsLineSurface::ForTrack(const FOsdsTrack& Track, FOsdsLineSurface& Out)
+{
+	Out = FOsdsLineSurface();
+	if (!Track.bBanked) return false;
+	// The track's loop with its banking, as the tiles lay it (OsdsTracks::MakeFrame), in the metres of the
+	// tile the start is in: +X east, +Y south.
+	const FVector2d StartTile = OsdsGeo::LonLatToTile(Track.StartLon, Track.StartLat);
+	const FIntPoint TileId(FMath::FloorToInt32(StartTile.X), FMath::FloorToInt32(StartTile.Y));
+	const TSharedRef<FOsdsTrackFrame> Frame = MakeShared<FOsdsTrackFrame>();
+	if (!OsdsTracks::MakeFrame(Track, TileId, OsdsGeo::TileSizeMetres(Track.StartLat), *Frame) || Frame->Loop.Num() < 4) return false;
+	const TSharedPtr<const FOsdsTrackSurface> Heights = OsdsTracks::SurfaceFor(*Frame);
+	Out.At = [Frame, Heights](const FVector2d& PointM, const FVector2d& LeftDir, double& OutBankRad, double& OutHeightM)
+	{
+		const FVector2d Q(Frame->StartM.X + PointM.X, Frame->StartM.Y - PointM.Y);
+		const FVector2d Left(LeftDir.X, -LeftDir.Y);
+		double Dist = 0.0, Deg = 0.0, T = 0.0;
+		FVector2d Outward;
+		int32 K = 0;
+		if (!Frame->Nearest(Q, Dist, Outward, &Deg, &K, &T)) return false;
+		const double Slope = FMath::Min(FMath::Tan(FMath::DegreesToRadians(FMath::Max(Deg, 0.0))), OsdsTracks::MaxBankSlope);
+		// The road falls toward the inside of the oval: to the line's left where its left is the inside.
+		OutBankRad = -FMath::Atan(Slope) * FVector2d::DotProduct(Left, Outward);
+		OutHeightM = std::numeric_limits<double>::quiet_NaN();
+		const int32 N = Frame->Loop.Num() - 1;
+		if (Heights.IsValid() && Heights->CentreZ.Num() == N)
+		{
+			const FVector2d On = FMath::Lerp(Frame->Loop[K], Frame->Loop[K + 1], T);
+			OutHeightM = FMath::Lerp(Heights->CentreZ[K], Heights->CentreZ[(K + 1) % N], T) + Slope * FVector2d::DotProduct(Q - On, Outward);
+		}
+		return true;
+	};
+	return true;
+}
+
+double FOsdsRacingLine::NormalAccel(int32 I, double V) const
+{
+	const double B = BankRad.IsValidIndex(I) ? BankRad[I] : 0.0, Gr = GradeRad.IsValidIndex(I) ? GradeRad[I] : 0.0;
+	return FMath::Max(G * FMath::Cos(Gr) * FMath::Cos(B) + V * V * Kappa[I] * FMath::Sin(B), 0.0);
+}
+
+double FOsdsRacingLine::GripUse(double GripG, int32 I, double V) const
+{
+	const double B = BankRad.IsValidIndex(I) ? BankRad[I] : 0.0, Gr = GradeRad.IsValidIndex(I) ? GradeRad[I] : 0.0;
+	// Sideways along the road, what the turn asks less what the banking gives.
+	const double Side = V * V * Kappa[I] * FMath::Cos(B) - G * FMath::Cos(Gr) * FMath::Sin(B);
+	const double Normal = NormalAccel(I, V);
+	return Normal > 1e-6 ? FMath::Clamp(FMath::Abs(Side) / (FMath::Max(GripG, 0.1) * Normal), 0.0, 1.0) : 1.0;
+}
+
+double FOsdsRacingLine::GripLimitSpeed(double GripG, int32 I) const
+{
+	const double Mu = FMath::Max(GripG, 0.1);
+	const double K = FMath::Max(FMath::Abs(Kappa[I]), 1e-5);
+	// The bank as the turn sees it: + toward its inside.
+	const double B = (BankRad.IsValidIndex(I) ? BankRad[I] : 0.0) * (Kappa[I] >= 0.0 ? 1.0 : -1.0);
+	const double Gn = G * FMath::Cos(GradeRad.IsValidIndex(I) ? GradeRad[I] : 0.0);
+	const double Num = Gn * (FMath::Sin(B) + Mu * FMath::Cos(B));
+	const double Den = K * (FMath::Cos(B) - Mu * FMath::Sin(B));
+	if (Den <= 1e-9) return 1000.0;   // the banking holds the car at any speed
+	if (Num <= 0.0) return 1.0;       // banked the wrong way, steeper than the tyres hold
+	return FMath::Sqrt(Num / Den);
+}
+
+bool FOsdsRacingLine::Build(const TArray<FVector2d>& LoopIn, double WidthM, const FVector2d& StartM, const FVector2d& StartDir, const FOsdsLineCar& Car,
+	const FOsdsLineSurface* Surface)
 {
 	*this = FOsdsRacingLine();
 	TArray<FVector2d> Loop = LoopIn;
@@ -177,6 +244,34 @@ bool FOsdsRacingLine::Build(const TArray<FVector2d>& LoopIn, double WidthM, cons
 	for (int32 i = 0; i < N; ++i)
 	{
 		Kappa[i] = (Raw[Wrap(i - 2)] + Raw[Wrap(i - 1)] + Raw[i] + Raw[Wrap(i + 1)] + Raw[Wrap(i + 2)]) / 5.0;
+	}
+
+	// The road under the line: its bank at each point, and its slope from the heights two points each way.
+	if (Surface && Surface->At)
+	{
+		TArray<double> Z;
+		Z.SetNum(N);
+		BankRad.SetNum(N);
+		bool bRoad = true, bHeights = true;
+		for (int32 i = 0; i < N && bRoad; ++i)
+		{
+			const FVector2d T = (Line[Wrap(i + 1)] - Line[Wrap(i - 1)]).GetSafeNormal();
+			bRoad = Surface->At(Line[i], FVector2d(-T.Y, T.X), BankRad[i], Z[i]);
+			bHeights &= !FMath::IsNaN(Z[i]);
+		}
+		if (!bRoad)
+		{
+			BankRad.Reset();
+		}
+		else
+		{
+			GradeRad.Init(0.0, N);
+			for (int32 i = 0; i < N && bHeights; ++i)
+			{
+				const int32 a = Wrap(i - 2), b = Wrap(i + 2);
+				GradeRad[i] = FMath::Atan2(Z[b] - Z[a], FMath::Max(Ahead(S[a], S[b]), 1.0));
+			}
+		}
 	}
 
 	PlanSpeed(Car, Speed);
@@ -259,36 +354,38 @@ void FOsdsRacingLine::PlanSpeed(const FOsdsLineCar& Car, TArray<double>& Out) co
 	const int32 N = Line.Num();
 	Out.SetNum(N);
 	if (N == 0) return;
-	const double Lat = FMath::Max(Car.GripG, 0.1) * G;
+	const double Mu = FMath::Max(Car.GripG, 0.1);
 	TArray<double> Limit;
 	Limit.SetNum(N);
 	for (int32 i = 0; i < N; ++i)
 	{
-		Limit[i] = FMath::Min(FMath::Sqrt(Lat / FMath::Max(FMath::Abs(Kappa[i]), 1e-5)), Car.TopSpeedMps);
+		Limit[i] = FMath::Min(GripLimitSpeed(Mu, i), Car.TopSpeedMps);
 		Out[i] = Limit[i];
 	}
-	auto Used = [&](double V, int32 i) { return FMath::Clamp(V * V * FMath::Abs(Kappa[i]) / Lat, 0.0, 1.0); };
+	auto Used = [&](double V, int32 i) { return GripUse(Mu, i, V); };
 	auto Drag = [&](double V) { return 0.5 * AirDensity * Car.DragAreaM2 * V * V / Car.MassKg; };
+	// Along the road, gravity: against the car uphill.
+	auto Slope = [&](int32 i) { return GradeRad.IsValidIndex(i) ? G * FMath::Sin(GradeRad[i]) : 0.0; };
 	for (int32 Round = 0; Round < 2; ++Round)
 	{
-		// Forward: power (traction-limited at low speed), less drag and rolling, inside the friction circle.
+		// Forward: power (traction-limited at low speed), less drag, rolling and the slope, inside the friction circle.
 		for (int32 k = 0; k < N; ++k)
 		{
 			const int32 i = k, j = Wrap(k + 1);
 			const double V = FMath::Max(Out[i], 1.0);
 			const double Ds = FVector2d::Distance(Line[i], Line[j]);
-			const double Push = FMath::Min(Car.WheelPowerW / (Car.MassKg * V), Lat) * FMath::Sqrt(1.0 - FMath::Square(Used(V, i)));
-			const double A = Push - Drag(V) - RollingCoeff * G;
+			const double Push = FMath::Min(Car.WheelPowerW / (Car.MassKg * V), Mu * NormalAccel(i, V)) * FMath::Sqrt(1.0 - FMath::Square(Used(V, i)));
+			const double A = Push - Drag(V) - RollingCoeff * G - Slope(i);
 			Out[j] = FMath::Min(Out[j], FMath::Sqrt(FMath::Max(V * V + 2.0 * A * Ds, 1.0)));
 		}
-		// Backward: brakes and drag, inside the friction circle.
+		// Backward: brakes, drag and the slope, inside the friction circle.
 		for (int32 k = N - 1; k >= 0; --k)
 		{
 			const int32 i = Wrap(k), j = Wrap(k + 1);
 			const double V = FMath::Max(Out[j], 1.0);
 			const double Ds = FVector2d::Distance(Line[i], Line[j]);
-			const double A = FMath::Max(Car.BrakeG, 0.1) * G * FMath::Sqrt(1.0 - FMath::Square(Used(V, j))) + Drag(V) + RollingCoeff * G;
-			Out[i] = FMath::Min(Out[i], FMath::Sqrt(V * V + 2.0 * A * Ds));
+			const double A = FMath::Max(Car.BrakeG, 0.1) * NormalAccel(j, V) * FMath::Sqrt(1.0 - FMath::Square(Used(V, j))) + Drag(V) + RollingCoeff * G + Slope(j);
+			Out[i] = FMath::Min(Out[i], FMath::Sqrt(FMath::Max(V * V + 2.0 * A * Ds, 1.0)));
 		}
 	}
 }

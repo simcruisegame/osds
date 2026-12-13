@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 
 struct FOsdsCarDefinition;
+struct FOsdsTrack;
 
 /** What a car can do, for the line's speed plan: grip, brakes, power and drag (SI units). */
 struct OSDS_API FOsdsLineCar
@@ -22,6 +23,28 @@ struct OSDS_API FOsdsLineCar
 
 	/** From a car's data: mass, drag, peak engine power less driveline loss, and its tyres' friction. */
 	static FOsdsLineCar FromCar(const FOsdsCarDefinition& Car);
+};
+
+/**
+ * The road under a racing line: its bank and its height, asked for at each point of the line. Without one
+ * the line is planned on a flat road.
+ */
+struct OSDS_API FOsdsLineSurface
+{
+	/**
+	 * At a point (the line's local metres, +X east, +Y north) with the line's left there (unit): the bank
+	 * (rad, + when the road falls to the line's left, so a left-hander is banked for the car) and the road's
+	 * height (m; NaN when not known, the line then has no slopes). False: no surface here (the line is flat).
+	 */
+	TFunction<bool(const FVector2d& PointM, const FVector2d& LeftDir, double& OutBankRad, double& OutHeightM)> At;
+
+	/**
+	 * A banked oval's surface from the track data (data/tracks/tracks.json: the published or measured
+	 * banking round the loop; data/tracks/surfaces.json: the centre heights from USGS 3DEP), about the
+	 * track's start. False for a track with no banking in the data (the road courses): their slopes are
+	 * known only where the ground is loaded, so their lines stay flat.
+	 */
+	static bool ForTrack(const FOsdsTrack& Track, FOsdsLineSurface& Out);
 };
 
 /** One numbered corner of the line, in racing order from the start/finish line. */
@@ -46,6 +69,13 @@ struct OSDS_API FOsdsLineCorner
  * minimum-curvature line racing drivers approximate, Braghin et al. 2008). The speed plan is the classic
  * three passes: the grip limit v = sqrt(a / curvature), then forward under the power and drag, then
  * backward under the brakes, both inside the friction circle with the cornering already used.
+ *
+ * On a banked or sloping road (BankRad, GradeRad; empty on a flat one) the three passes use the banked
+ * turn with friction of any mechanics text (for example Halliday, Resnick and Walker, Fundamentals of
+ * Physics, "banked curves"): with the bank B toward the inside of a turn of curvature k, the tyres carry
+ * N = g cos(slope) cos B + v^2 k sin B per unit mass and must give v^2 k cos B - g cos(slope) sin B
+ * sideways, so the grip limit is v^2 = g cos(slope) (sin B + mu cos B) / (k (cos B - mu sin B)). The slope
+ * adds g sin(slope) to the braking uphill and takes it from the drive.
  */
 struct OSDS_API FOsdsRacingLine
 {
@@ -61,6 +91,11 @@ struct OSDS_API FOsdsRacingLine
 	/** Distance along the line from point 0 (m), signed curvature (1/m, + turning left) and planned speed (m/s). */
 	TArray<double> S, Kappa, Speed;
 	double LengthM = 0.0;
+	/**
+	 * The road at each point, or empty for a flat road: the bank (rad, + falling to the line's left) and the
+	 * slope along the line (rad, + uphill the racing way).
+	 */
+	TArray<double> BankRad, GradeRad;
 	TArray<FOsdsLineCorner> Corners;
 
 	bool IsValid() const { return Line.Num() >= 8 && LengthM > 0.0; }
@@ -69,7 +104,15 @@ struct OSDS_API FOsdsRacingLine
 	 * Builds the line round a closed loop (local metres; the last point may repeat the first) of the given
 	 * paved width, starting at the loop point nearest StartM and running toward StartDir.
 	 */
-	bool Build(const TArray<FVector2d>& LoopM, double WidthM, const FVector2d& StartM, const FVector2d& StartDir, const FOsdsLineCar& Car);
+	bool Build(const TArray<FVector2d>& LoopM, double WidthM, const FVector2d& StartM, const FVector2d& StartDir, const FOsdsLineCar& Car,
+		const FOsdsLineSurface* Surface = nullptr);
+
+	/** What presses the tyres on the road at point I at speed V (m/s^2 per unit mass): g on a flat road, more on a banking at speed. */
+	double NormalAccel(int32 I, double V) const;
+	/** The share (0 to 1) of a car's grip (GripG, its friction in g) the corner at point I takes at speed V: v^2 k / (mu g) on a flat road. */
+	double GripUse(double GripG, int32 I, double V) const;
+	/** The fastest a car of this grip holds the curve at point I (m/s; very large on a straight or where the banking alone holds it). */
+	double GripLimitSpeed(double GripG, int32 I) const;
 
 	/** The speed plan alone, for the current Line (Kappa set): used by Build and by a race car's own skill. */
 	void PlanSpeed(const FOsdsLineCar& Car, TArray<double>& OutSpeed) const;

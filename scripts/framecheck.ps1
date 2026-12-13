@@ -10,8 +10,15 @@
   and one "stall <ms> at <m>" line for each frame over 50 ms. This script prints them and writes
   Saved\FrameCheck\<time>\report.md. It does not count as a pre-flight (no index entry).
 
+  -Watchdog is the Hitch watchdog test: two fixed drives (a robot lap of Laguna Seca at 110 km/h
+  for 150 s and Ocean Drive at 60 km/h for 90 s, the lowered Miata). It fails (exit code 1) when a
+  frame after the warm-up is longer than 50 ms, or when a run gives no PREFLIGHT FRAMES line, and
+  it prints the game's HITCH lines, which name what ran in each long frame (World/OsdsHitch.h).
+  HITCH lines from the warm-up are printed too; only frames after the warm-up are judged.
+
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\framecheck.ps1 -Roads nebraska,big-sur -Kmh 130 -Graphics ultra
+  powershell -ExecutionPolicy Bypass -File scripts\framecheck.ps1 -Watchdog
 #>
 param(
     [string[]]$Roads = @('nebraska', 'big-sur', 'dragon'),
@@ -27,7 +34,9 @@ param(
     [string]$Exe = '',
     [string]$EngineDir = $(if ($env:UE_ROOT) { $env:UE_ROOT } else { 'C:\Program Files\Epic Games\UE_5.8' }),
     [int]$TimeoutMinutes = 15,
-    [int]$LockTimeoutMinutes = 120
+    [int]$LockTimeoutMinutes = 120,
+    # The Hitch watchdog test: the two fixed drives, and exit code 1 on any frame over 50 ms after the warm-up.
+    [switch]$Watchdog
 )
 
 # A game launched while another checkout builds waits on the UBT mutex in ValidatePlatforms; skip it (see check.ps1).
@@ -49,14 +58,24 @@ $Defs = @{
     'mackinac'    = @('-OsdsStart=45.817,-84.728')
     'seven-mile'  = @('-OsdsStart=24.706,-81.154')
     'high-five'   = @('-OsdsStart=32.925,-96.764')
+    # The start/finish line of the track (data\tracks\tracks.json); the robot laps its racing surface.
+    'lagunaseca'  = @('-OsdsTrack=lagunaseca')
 }
+# The watchdog's drives are fixed, so that two runs compare.
+$Fixed = @{ 'lagunaseca' = @{ Kmh = 110; Seconds = 150 }; 'ocean-drive' = @{ Kmh = 60; Seconds = 90 } }
+if ($Watchdog) {
+    $Roads = @('lagunaseca', 'ocean-drive')
+    if (-not $PSBoundParameters.ContainsKey('Car')) { $Car = 'nb2001_lowered' }
+}
+$Failures = @()
 $Stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $RunDir = Join-Path $Root "Saved\FrameCheck\$Stamp"
 New-Item -ItemType Directory -Force $RunDir | Out-Null
-$Md = @("# Frame check $Stamp", '', "$(if ($Exe) { "Packaged $Exe. " })Commit ``$(git -C $Root rev-parse --short HEAD)``, $Car at $Kmh km/h, $Graphics, ${ResX}x$ResY, $Seconds s, no screenshots. $ExtraArgs", '')
+$Md = @("# Frame check $Stamp", '', "$(if ($Exe) { "Packaged $Exe. " })Commit ``$(git -C $Root rev-parse --short HEAD)``, $Car$(if ($Watchdog) { ', the Hitch watchdog drives' } else { " at $Kmh km/h, $Seconds s" }), $Graphics, ${ResX}x$ResY, no screenshots. $ExtraArgs", '')
 foreach ($Road in $Roads) {
     if (-not $Defs.ContainsKey($Road)) { Write-Host "Unknown road $Road"; continue }
     $Out = Join-Path $RunDir $Road
+    if ($Watchdog) { $Kmh = $Fixed[$Road].Kmh; $Seconds = $Fixed[$Road].Seconds }
     New-Item -ItemType Directory -Force $Out | Out-Null
     $Log = Join-Path $Out 'game.log'
     $Args = @("`"$Project`"", '-game', '-OsdsWorld', '-OsdsNoLive', '-OsdsNoNeural', "-OsdsGraphics=$Graphics", "-OsdsUtc=$Utc",
@@ -75,6 +94,23 @@ foreach ($Road in $Roads) {
     $Lines = if (Test-Path $Log) { @(Select-String -Path $Log -Pattern 'PREFLIGHT (FRAMES|PASS|FAIL) .*|Pre-flight: stall .*' | ForEach-Object { $_.Matches[0].Value }) } else { @('no log') }
     $Lines | ForEach-Object { Write-Host "  $_" }
     $Md += "## $Road"; $Md += ''; $Md += ($Lines | ForEach-Object { "    $_" }); $Md += ''
+    if ($Watchdog) {
+        $Hitches = if (Test-Path $Log) { @(Select-String -Path $Log -Pattern 'HITCH frame .*' | ForEach-Object { $_.Matches[0].Value }) } else { @() }
+        $Hitches | ForEach-Object { Write-Host "  $_" }
+        $Md += ($Hitches | ForEach-Object { "    $_" }); $Md += ''
+        $Frames = @($Lines | Where-Object { $_ -match 'PREFLIGHT FRAMES' }) | Select-Object -Last 1
+        if (-not $Frames) { $Failures += "${Road}: no PREFLIGHT FRAMES line" }
+        elseif ($Frames -match 'over50=(\d+)') {
+            if ([int]$Matches[1] -gt 0) { $Failures += "${Road}: $($Matches[1]) frames over 50 ms after the warm-up ($(if ($Frames -match 'worst=(\S+)') { $Matches[1] }) worst)" }
+        }
+        else { $Failures += "${Road}: no frame times in the PREFLIGHT FRAMES line" }
+    }
+}
+if ($Watchdog) {
+    $Verdict = if ($Failures.Count) { "HITCH WATCHDOG FAIL: $($Failures -join '; ')" } else { 'HITCH WATCHDOG PASS: no frame over 50 ms after the warm-up' }
+    $Md += $Verdict
+    Write-Host $Verdict
 }
 $Md | Set-Content -Encoding utf8 (Join-Path $RunDir 'report.md')
 Write-Host "Report: $(Join-Path $RunDir 'report.md')"
+if ($Watchdog -and $Failures.Count) { exit 1 }

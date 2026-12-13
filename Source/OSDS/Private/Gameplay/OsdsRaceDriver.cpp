@@ -112,8 +112,9 @@ FOsdsRaceDriverControls FOsdsRaceDriver::Drive(const FOsdsRaceDriverView& View, 
 		const int32 j = L.Wrap(At + k);
 		const double D = L.Ahead(S, L.S[j]);
 		// Inside the friction circle, as the plan brakes: what the corner there leaves of the driver's grip.
-		const double Used = FMath::Clamp(Plan[j] * Plan[j] * FMath::Abs(L.Kappa[j]) / LatG, 0.0, 1.0);
-		const double Decel = FMath::Max(Brake * FMath::Sqrt(1.0 - Used * Used) + G * FMath::Sin(GradeAt(j)), 0.05 * G);
+		const double Used = L.GripUse(LatG / G, j, Plan[j]);
+		// On a banking the tyres carry more than the car's weight: the brakes have that much more.
+		const double Decel = FMath::Max(Brake * L.NormalAccel(j, Plan[j]) / G * FMath::Sqrt(1.0 - Used * Used) + G * FMath::Sin(GradeAt(j)), 0.05 * G);
 		Energy += 2.0 * Decel * FMath::Max(D - LastD, 0.0);
 		LastD = D;
 		Want = FMath::Min(Want, FMath::Sqrt(Plan[j] * Plan[j] + Energy));
@@ -131,7 +132,7 @@ FOsdsRaceDriverControls FOsdsRaceDriver::Drive(const FOsdsRaceDriverView& View, 
 	const double Err = Want - V;
 	// How much of the tyres the corner takes now (0 straight, 1 at the driver's own limit): the rest is
 	// what the throttle and the brakes may use (the friction circle).
-	const double Lateral = FMath::Clamp(FMath::Abs(L.Kappa[At]) * V * V / LatG, 0.0, 1.0);
+	const double Lateral = L.GripUse(LatG / G, At, V);
 	// In a slide (the rear out past about 4 degrees): ease the throttle and let the brakes go, so the
 	// tyres can grip again, as a driver does while catching it.
 	const double Calm = 1.0 - FMath::Clamp((SlipDeg - 4.0) / 6.0, 0.0, 1.0);
@@ -152,10 +153,10 @@ FOsdsRaceDriverControls FOsdsRaceDriver::Drive(const FOsdsRaceDriverView& View, 
 		// under the plan.
 		const int32 Soon = L.Wrap(At + FMath::CeilToInt(FMath::Max(3.0, 0.5 * V) / FOsdsRacingLine::StepM));
 		const bool bBrakeZone = Plan[Soon] < Want - 0.2 || Want < PlanHere - 0.5;
-		const double PlanLateral = FMath::Clamp(FMath::Abs(L.Kappa[At]) * Want * Want / LatG, 0.0, 1.0);
+		const double PlanLateral = L.GripUse(LatG / G, At, Want);
 		const double Pedal = bBrakeZone ? Skill.BrakeShare * FMath::Sqrt(1.0 - PlanLateral * PlanLateral) * FMath::SmoothStep(0.0, 0.6, -Err) + 0.25 * FMath::Max(-Err - 0.6, 0.0)
 			: (Err < -0.6 ? -Err / 4.0 : 0.0);
-		const double CarLateral = FMath::Clamp(FMath::Abs(L.Kappa[At]) * V * V / (FMath::Max(Car.GripG, 0.3) * G), 0.0, 1.0);
+		const double CarLateral = L.GripUse(FMath::Max(Car.GripG, 0.3), At, V);
 		const double Cap = FMath::Max(FMath::Sqrt(1.0 - CarLateral * CarLateral), 0.35) * Calm;
 		Out.Brake = static_cast<float>(FMath::Clamp(Pedal, 0.0, Cap));
 	}

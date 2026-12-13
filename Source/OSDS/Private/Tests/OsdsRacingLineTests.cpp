@@ -139,4 +139,96 @@ bool FOsdsRacingLineTracksTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRacingLineBankTest, "OSDS.Gameplay.RacingLine.BankAndSlope", LineTestFlags)
+bool FOsdsRacingLineBankTest::RunTest(const FString&)
+{
+	// A stadium with 300 m ends banked 31 degrees: Daytona's turns (31 degrees, 1000 ft = 305 m radius, the
+	// track's media guide in data/tracks/tracks.json). A car with power to spare, so grip sets the corner speed.
+	const double R = 300.0, W = 12.0, Bank = FMath::DegreesToRadians(31.0), Mu = 0.9, G0 = 9.80665;
+	FOsdsLineCar Car;
+	Car.GripG = Mu;
+	Car.WheelPowerW = 600000.0;
+	Car.TopSpeedMps = 150.0;
+	FOsdsLineSurface Banked, Level;
+	Banked.At = [Bank](const FVector2d&, const FVector2d&, double& B, double& Z) { B = Bank; Z = 0.0; return true; };
+	Level.At = [](const FVector2d&, const FVector2d&, double& B, double& Z) { B = 0.0; Z = 0.0; return true; };
+	FOsdsRacingLine Flat, OnLevel, OnBank;
+	const TArray<FVector2d> Loop = Stadium(R);
+	TestTrue(TEXT("flat builds"), Flat.Build(Loop, W, FVector2d(0.0, -R), FVector2d(1.0, 0.0), Car));
+	TestTrue(TEXT("level road builds"), OnLevel.Build(Loop, W, FVector2d(0.0, -R), FVector2d(1.0, 0.0), Car, &Level));
+	TestTrue(TEXT("banked builds"), OnBank.Build(Loop, W, FVector2d(0.0, -R), FVector2d(1.0, 0.0), Car, &Banked));
+	if (!Flat.IsValid() || !OnLevel.IsValid() || !OnBank.IsValid() || Flat.Speed.Num() != OnBank.Speed.Num() || Flat.Speed.Num() != OnLevel.Speed.Num()) return false;
+
+	// A level road with heights changes nothing (within 1 %).
+	double WorstLevel = 0.0;
+	for (int32 i = 0; i < Flat.Speed.Num(); ++i) WorstLevel = FMath::Max(WorstLevel, FMath::Abs(OnLevel.Speed[i] / Flat.Speed[i] - 1.0));
+	TestTrue(FString::Printf(TEXT("level road: plan as the flat plan (worst %.3f %%)"), WorstLevel * 100.0), WorstLevel < 0.01);
+
+	// In the turns: the flat plan holds sqrt(mu g r); the banked plan holds the banked-turn speed,
+	// v^2 = g r (sin B + mu cos B) / (cos B - mu sin B), for the radius of the line there.
+	int32 Tightest = 0;
+	for (int32 i = 0; i < Flat.Kappa.Num(); ++i) if (Flat.Kappa[i] > Flat.Kappa[Tightest]) Tightest = i;
+	const double Radius = 1.0 / Flat.Kappa[Tightest];
+	TestTrue(FString::Printf(TEXT("the line's tightest radius %.0f m is the turn's"), Radius), Radius > R - W && Radius < R + 2.0 * W);
+	const double FlatV = FMath::Sqrt(Mu * G0 * Radius);
+	const double BankV = FMath::Sqrt(G0 * Radius * (FMath::Sin(Bank) + Mu * FMath::Cos(Bank)) / (FMath::Cos(Bank) - Mu * FMath::Sin(Bank)));
+	TestTrue(FString::Printf(TEXT("flat: %.1f m/s at the tightest point, formula %.1f"), Flat.Speed[Tightest], FlatV), FMath::Abs(Flat.Speed[Tightest] / FlatV - 1.0) < 0.01);
+	TestTrue(FString::Printf(TEXT("banked 31 deg: grip limit %.1f m/s at the tightest point, formula %.1f"), OnBank.GripLimitSpeed(Mu, Tightest), BankV),
+		FMath::Abs(OnBank.GripLimitSpeed(Mu, Tightest) / BankV - 1.0) < 0.01);
+	// The plan is under that limit there: with the grip nearly all used by the turn, little is left to
+	// gain speed on the way in.
+	TestTrue(FString::Printf(TEXT("banked 31 deg: plan %.1f m/s, not over the limit %.1f"), OnBank.Speed[Tightest], BankV), OnBank.Speed[Tightest] <= BankV * 1.001);
+	TestTrue(FString::Printf(TEXT("banked faster than flat (%.1f > %.1f m/s)"), OnBank.Speed[Tightest], Flat.Speed[Tightest]), OnBank.Speed[Tightest] > 1.5 * Flat.Speed[Tightest]);
+	// At that speed the tyres are at their limit and carry more than the car's weight.
+	TestTrue(TEXT("grip all used at the limit"), FMath::Abs(OnBank.GripUse(Mu, Tightest, BankV) - 1.0) < 0.01);
+	TestTrue(TEXT("the banking presses the car down"), OnBank.NormalAccel(Tightest, BankV) > 1.5 * G0);
+	TestTrue(FString::Printf(TEXT("banked lap %.1f s quicker than flat %.1f s"), OnBank.LapTimeS(), Flat.LapTimeS()), OnBank.LapTimeS() < Flat.LapTimeS());
+
+	// A hill: the road climbs 6 % along the bottom straight and falls along the top one. Part way up, where
+	// the car is still gaining speed, it is slower than on the flat.
+	FOsdsLineSurface Hill;
+	Hill.At = [](const FVector2d& P, const FVector2d&, double& B, double& Z) { B = 0.0; Z = 0.06 * FMath::Clamp(P.X, -100.0, 100.0); return true; };
+	FOsdsLineCar Small;   // the default street car
+	FOsdsRacingLine FlatSmall, OnHill;
+	TestTrue(TEXT("hill builds"), FlatSmall.Build(Stadium(40.0), W, FVector2d(-90.0, -40.0), FVector2d(1.0, 0.0), Small)
+		&& OnHill.Build(Stadium(40.0), W, FVector2d(-90.0, -40.0), FVector2d(1.0, 0.0), Small, &Hill));
+	if (FlatSmall.IsValid() && OnHill.IsValid())
+	{
+		const int32 A = FlatSmall.Nearest(FVector2d(30.0, -40.0)), B2 = OnHill.Nearest(FVector2d(30.0, -40.0));
+		TestTrue(FString::Printf(TEXT("uphill %.1f m/s, flat %.1f m/s part way up the climb"), OnHill.Speed[B2], FlatSmall.Speed[A]), OnHill.Speed[B2] < FlatSmall.Speed[A] - 0.3);
+	}
+
+	// The track data: Daytona's line is banked toward the inside of its turns, about 31 degrees at most,
+	// and its plan is quicker than on a flat road.
+	for (const FOsdsTrack& T : OsdsTracks::All())
+	{
+		if (T.Id != TEXT("daytona")) continue;
+		const double Kx = 111320.0 * FMath::Cos(FMath::DegreesToRadians(T.StartLat)), Ky = 110574.0;
+		TArray<FVector2d> Course;
+		for (const FVector2d& LL : T.CourseLonLat) Course.Add(FVector2d((LL.X - T.StartLon) * Kx, (LL.Y - T.StartLat) * Ky));
+		const double Bear = FMath::DegreesToRadians(T.BearingDeg);
+		const FVector2d Dir(FMath::Sin(Bear), FMath::Cos(Bear));
+		FOsdsLineSurface Road;
+		if (!TestTrue(TEXT("daytona: has a banked road in the data"), FOsdsLineSurface::ForTrack(T, Road))) break;
+		const FOsdsLineCar Miata = FOsdsLineCar::FromCar(FOsdsCarDefinition());
+		FOsdsRacingLine DFlat, DBank;
+		if (!TestTrue(TEXT("daytona: builds"), DFlat.Build(Course, T.WidthM, FVector2d::ZeroVector, Dir, Miata) && DBank.Build(Course, T.WidthM, FVector2d::ZeroVector, Dir, Miata, &Road))) break;
+		if (!TestEqual(TEXT("daytona: a bank at every point"), DBank.BankRad.Num(), DBank.Kappa.Num())) break;
+		double Most = 0.0, Inward = 0.0, Turned = 0.0, MaxGrade = 0.0;
+		for (int32 i = 0; i < DBank.Kappa.Num(); ++i)
+		{
+			const double Toward = DBank.BankRad[i] * (DBank.Kappa[i] >= 0.0 ? 1.0 : -1.0);
+			Most = FMath::Max(Most, FMath::RadiansToDegrees(Toward));
+			if (FMath::Abs(DBank.Kappa[i]) > 1.0 / 600.0) { Turned += 1.0; if (Toward > FMath::DegreesToRadians(10.0)) Inward += 1.0; }
+			if (DBank.GradeRad.IsValidIndex(i)) MaxGrade = FMath::Max(MaxGrade, FMath::Abs(FMath::RadiansToDegrees(DBank.GradeRad[i])));
+		}
+		TestTrue(FString::Printf(TEXT("daytona: steepest bank toward the inside %.1f deg (31 published)"), Most), Most > 26.0 && Most < 33.0);
+		TestTrue(FString::Printf(TEXT("daytona: %.0f of %.0f turning points banked toward the inside"), Inward, Turned), Turned > 10.0 && Inward > 0.8 * Turned);
+		TestTrue(FString::Printf(TEXT("daytona: slopes along the line stay small (%.1f deg at most)"), MaxGrade), MaxGrade < 6.0);
+		TestTrue(FString::Printf(TEXT("daytona: banked lap %.1f s, flat %.1f s"), DBank.LapTimeS(), DFlat.LapTimeS()), DBank.LapTimeS() <= DFlat.LapTimeS());
+		AddInfo(FString::Printf(TEXT("daytona: banked lap %.1f s, flat lap %.1f s, slowest %.1f against %.1f m/s"), DBank.LapTimeS(), DFlat.LapTimeS(), FMath::Min(DBank.Speed), FMath::Min(DFlat.Speed)));
+	}
+	return true;
+}
+
 #endif

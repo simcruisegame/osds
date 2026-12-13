@@ -88,6 +88,16 @@ TSharedRef<SWidget> OsdsMenuBackdrop(TAttribute<float> LeftFraction, TAttribute<
 
 // ====================================================================== pause menu
 
+namespace
+{
+	bool GOsdsUpdateOffered = false;
+}
+
+void SOsdsPauseMenu::SetUpdateOffered(bool bOffered)
+{
+	GOsdsUpdateOffered = bOffered;
+}
+
 const TArray<FRowInfo>& SOsdsPauseMenu::Rows(int32 InPage)
 {
 	static const TArray<FRowInfo> DriveWithTraffic = {
@@ -105,6 +115,10 @@ const TArray<FRowInfo>& SOsdsPauseMenu::Rows(int32 InPage)
 	};
 	// Traffic off for this release (OsdsFeatures): the same page without its row.
 	static const TArray<FRowInfo> Drive = DriveWithTraffic.FilterByPredicate([](const FRowInfo& R) { return R.Row != EOsdsMenuRow::Traffic; });
+	// A newer release is known: the same pages with one more row, the last, so no other row moves.
+	static const FRowInfo Update = Row(EOsdsMenuRow::GetUpdate, EKind::Action, EIcon::Star, TEXT("Get the new version"), TEXT("Opens the download page in your browser"), TEXT("Opens the release page of the game on GitHub in your web browser. The game downloads and installs nothing itself."));
+	static const TArray<FRowInfo> DriveWithTrafficUpdate = [&]() { TArray<FRowInfo> R = DriveWithTraffic; R.Add(Update); return R; }();
+	static const TArray<FRowInfo> DriveUpdate = [&]() { TArray<FRowInfo> R = Drive; R.Add(Update); return R; }();
 	static const TArray<FRowInfo> Car = {
 		Row(EOsdsMenuRow::Car, EKind::Value, EIcon::Car, TEXT("Car"), TEXT("Change the car you drive"), TEXT("Change to the next car. You keep your place on the road.")),
 		Row(EOsdsMenuRow::Transmission, EKind::Value, EIcon::Gearbox, TEXT("Gearbox"), TEXT("Automatic, manual, or manual with your clutch"), TEXT("Manual: shift with RB and LB (E and Q); the game works the clutch and blips the throttle on a downshift. Manual with your clutch: hold A (Shift) to shift.")),
@@ -135,13 +149,14 @@ const TArray<FRowInfo>& SOsdsPauseMenu::Rows(int32 InPage)
 		Row(EOsdsMenuRow::Trigger, EKind::Value, EIcon::Trigger, TEXT("Throttle trigger"), TEXT("Linear to very progressive"), TEXT("Progressive gives fine throttle at the start of the trigger.")),
 		Row(EOsdsMenuRow::Graphics, EKind::Segmented, EIcon::Screen, TEXT("Graphics quality"), TEXT("Auto, Low, Medium, High or Ultra"), TEXT("Auto chooses a quality preset for this graphics card. Lower settings reduce the GPU load.")),
 		Row(EOsdsMenuRow::Upscaler, EKind::Segmented, EIcon::Screen, TEXT("Upscaler"), TEXT(""), TEXT("TSR is the default. DLSS works on NVIDIA RTX cards only after you fetch it yourself (scripts/fetch-dlss.ps1, editor build); otherwise TSR is used.")),
+		Row(EOsdsMenuRow::UpdateCheck, EKind::Segmented, EIcon::Star, TEXT("Check for updates"), TEXT(""), TEXT("On: at each start the game asks GitHub once for the newest version and tells you here when there is one. It sends nothing about you or your PC. Off: no request. The change counts from the next start.")),
 	};
 	switch (InPage)
 	{
 	case 1: return Car;
 	case 2: return Seat;
 	case 3: return Settings;
-	default: return OsdsFeatures::IsTrafficEnabled() ? DriveWithTraffic : Drive;
+	default: return OsdsFeatures::IsTrafficEnabled() ? (GOsdsUpdateOffered ? DriveWithTrafficUpdate : DriveWithTraffic) : (GOsdsUpdateOffered ? DriveUpdate : Drive);
 	}
 }
 
@@ -293,6 +308,7 @@ TSharedRef<SWidget> SOsdsPauseMenu::BuildPage(int32 P)
 			TArray<FString> Options;
 			if (R == EOsdsMenuRow::SpeedUnits) Options = { TEXT("mph"), TEXT("km/h") };
 			else if (R == EOsdsMenuRow::Upscaler) Options = { TEXT("TSR"), TEXT("DLSS") };
+			else if (R == EOsdsMenuRow::UpdateCheck) Options = { TEXT("On"), TEXT("Off") };
 			else if (R == EOsdsMenuRow::Graphics) Options = { TEXT("Auto"), TEXT("Low"), TEXT("Medium"), TEXT("High"), TEXT("Ultra") };
 			else Options = { TEXT("Natural"), TEXT("True FOV"), TEXT("Wide") };
 			Widget = SNew(SOsdsSegmentedRow).Width(RowWidth).Focused(Focused).OnHover(Hover).OnClick(Click)

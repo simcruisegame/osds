@@ -4,6 +4,8 @@
 
 #include "Atlas/OsdsUserAgent.h"
 #include "Dom/JsonObject.h"
+#include "Gameplay/OsdsPreferences.h"
+#include "HAL/PlatformProcess.h"
 #include "HAL/PlatformMisc.h"
 #include "HttpModule.h"
 #include "Interfaces/IHttpResponse.h"
@@ -79,6 +81,57 @@ FString FOsdsVersionCheck::MenuLine(const FString& Latest, const FString& Curren
 	return FString::Printf(TEXT("Version %s is available (you have %s)"), *Shown, *Current);
 }
 
+bool FOsdsVersionCheck::IsReleasePage(const FString& Url)
+{
+	// The exact start, lower case as GitHub writes it, and nothing that could end the address early or
+	// start a second one.
+	if (!Url.StartsWith(TEXT("https://github.com/simcruisegame/osds/"), ESearchCase::CaseSensitive) || Url.Len() > 200) return false;
+	for (const TCHAR C : Url)
+	{
+		if (C <= 32 || C >= 127 || C == TEXT('"') || C == TEXT('\\') || C == TEXT('@') || C == TEXT('<') || C == TEXT('>')) return false;
+	}
+	return !Url.Contains(TEXT(".."));
+}
+
+FString FOsdsVersionCheck::ParseReleasePage(const FString& JsonBody)
+{
+	TSharedPtr<FJsonObject> Root;
+	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(JsonBody);
+	FString Url;
+	if (!FJsonSerializer::Deserialize(Reader, Root) || !Root.IsValid() || !Root->TryGetStringField(TEXT("html_url"), Url)) return FString();
+	return IsReleasePage(Url) ? Url : FString();
+}
+
+void FOsdsVersionCheck::Answer(bool bGotAnswer, int32 HttpCode, const FString& Body, const FString& Current, FString& OutLine, FString& OutPage)
+{
+	OutLine.Reset();
+	OutPage.Reset();
+	if (!bGotAnswer || HttpCode != 200) return;
+	OutLine = MenuLine(ParseLatest(Body), Current);
+	if (OutLine.IsEmpty()) return;
+	OutPage = ParseReleasePage(Body);
+	if (OutPage.IsEmpty()) OutPage = LatestPage();
+}
+
+bool UOsdsVersionSubsystem::OpenReleasePage() const
+{
+	if (!FOsdsVersionCheck::IsReleasePage(ReleasePage)) return false;
+	FString Error;
+	FPlatformProcess::LaunchURL(*ReleasePage, nullptr, &Error);
+	if (!Error.IsEmpty()) UE_LOG(LogOsdsVersion, Display, TEXT("Version check: the browser did not open (%s)"), *Error);
+	return Error.IsEmpty();
+}
+
+bool UOsdsVersionSubsystem::IsCheckEnabled()
+{
+	return OsdsPreferences::GetBool(TEXT("update_check"), true);
+}
+
+void UOsdsVersionSubsystem::SetCheckEnabled(bool bEnabled)
+{
+	OsdsPreferences::SetBool(TEXT("update_check"), bEnabled);
+}
+
 FString UOsdsVersionSubsystem::CurrentVersion()
 {
 	FString Version;
@@ -90,6 +143,7 @@ void UOsdsVersionSubsystem::SetLatest(const FString& Latest, const TCHAR* From)
 {
 	const FString Current = CurrentVersion();
 	MenuLine = FOsdsVersionCheck::MenuLine(Latest, Current);
+	ReleasePage = MenuLine.IsEmpty() ? FString() : FString(FOsdsVersionCheck::LatestPage());
 	UE_LOG(LogOsdsVersion, Display, TEXT("Version check (%s): latest %s, this build %s: %s"), From, *Latest, *Current,
 		MenuLine.IsEmpty() ? TEXT("nothing to show") : *MenuLine);
 }
@@ -105,7 +159,7 @@ void UOsdsVersionSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		return;
 	}
 	if (FParse::Param(Cmd, TEXT("OsdsNoUpdateCheck")) || FApp::IsUnattended() || GIsAutomationTesting || IsRunningCommandlet()
-		|| FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_MAP_OFFLINE")) == TEXT("1"))
+		|| FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_MAP_OFFLINE")) == TEXT("1") || !IsCheckEnabled())
 	{
 		return;
 	}
@@ -114,23 +168,15 @@ void UOsdsVersionSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	Request->SetURL(TEXT("https://api.github.com/repos/simcruisegame/osds/releases/latest"));
 	Request->SetHeader(TEXT("User-Agent"), OsdsUserAgent::Get());
 	Request->SetHeader(TEXT("Accept"), TEXT("application/vnd.github+json"));
-	Request->SetTimeout(10.0f);
+	Request->SetTimeout(TimeLimitS);
 	Request->OnProcessRequestComplete().BindWeakLambda(this, [this](FHttpRequestPtr, FHttpResponsePtr Response, bool bOk)
 	{
 		Request.Reset();
-		if (!bOk || !Response.IsValid() || Response->GetResponseCode() != 200)
-		{
-			// No network, or the site said no: the menu shows nothing and the game goes on.
-			UE_LOG(LogOsdsVersion, Display, TEXT("Version check: no answer (%d)"), Response.IsValid() ? Response->GetResponseCode() : 0);
-			return;
-		}
-		const FString Latest = FOsdsVersionCheck::ParseLatest(Response->GetContentAsString());
-		if (Latest.IsEmpty())
-		{
-			UE_LOG(LogOsdsVersion, Display, TEXT("Version check: the answer names no release version"));
-			return;
-		}
-		SetLatest(Latest, TEXT("from the releases page"));
+		// No network, the site said no, or an answer that is not a release: the menu shows nothing and the game goes on.
+		const bool bGot = bOk && Response.IsValid();
+		const int32 Code = Response.IsValid() ? Response->GetResponseCode() : 0;
+		FOsdsVersionCheck::Answer(bGot, Code, bGot ? Response->GetContentAsString() : FString(), CurrentVersion(), MenuLine, ReleasePage);
+		UE_LOG(LogOsdsVersion, Display, TEXT("Version check (from the releases page, answer %d): %s"), Code, MenuLine.IsEmpty() ? TEXT("nothing to show") : *MenuLine);
 	});
 	Request->ProcessRequest();
 }
