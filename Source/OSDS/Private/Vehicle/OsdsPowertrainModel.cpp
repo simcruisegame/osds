@@ -84,6 +84,16 @@ namespace OsdsDynamics
 		return Car.TorquePastCurveNm * Car.EngineTorqueScale;
 	}
 
+	double PeakEngineTorqueNm(const FOsdsCarDefinition& Car)
+	{
+		double Peak = 0.0;
+		for (const FOsdsTorqueCurvePoint& Point : Car.EngineTorqueCurve)
+		{
+			Peak = FMath::Max(Peak, Point.EngineTorqueNm);
+		}
+		return FMath::Max(Peak * Car.EngineTorqueScale, 1.0);
+	}
+
 	void SplitDriveTorqueToWheels(
 		const FOsdsCarDefinition& Car,
 		double AxleTorqueNm,
