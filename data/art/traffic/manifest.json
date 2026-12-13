@@ -247,6 +247,22 @@
       "faces": 79746,
       "fetched": "2026-12-13",
       "branded": []
+    },
+    {
+      "id": "prototype-8f711f4d",
+      "uid": "8f711f4dc62648fb8b9d5b3c6c1ec931",
+      "kind": "prototype",
+      "length_m": 4.478,
+      "flip": false,
+      "scene": "data/art/traffic/prototype-8f711f4d/scene.gltf",
+      "title": "Le Mans Prototype",
+      "author": "mudkipz321",
+      "author_url": "https://sketchfab.com/mudkipz321",
+      "licence": "CC BY 4.0",
+      "source_url": "https://sketchfab.com/3d-models/le-mans-prototype-8f711f4dc62648fb8b9d5b3c6c1ec931",
+      "faces": 41880,
+      "fetched": "2026-12-13",
+      "branded": []
     }
   ]
 }

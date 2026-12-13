@@ -62,4 +62,11 @@ bool FOsdsCarFileOvalCarTest::RunTest(const FString& Parameters)
 	return RunCarFileTest(*this, TEXT("ovalcar"), 855.0, 3.048, 6, TEXT("rwd"));
 }
 
+// The Le Mans prototype: 930 kg plus an 80 kg driver, 3,005 mm wheelbase, six-speed (the published class figures).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsCarFilePrototypeTest, "OSDS.Vehicle.CarFile.prototype", CarFileFlags)
+bool FOsdsCarFilePrototypeTest::RunTest(const FString& Parameters)
+{
+	return RunCarFileTest(*this, TEXT("prototype"), 1010.0, 3.005, 6, TEXT("rwd"));
+}
+
 #endif

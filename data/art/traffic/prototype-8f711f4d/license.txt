@@ -1,0 +1,13 @@
+Model Information:
+* title:	Le Mans Prototype
+* source:	https://sketchfab.com/3d-models/le-mans-prototype-8f711f4dc62648fb8b9d5b3c6c1ec931
+* author:	mudkipz321 (https://sketchfab.com/mudkipz321)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+Changes made for OSDS (2026-12-13): scaled to real size, squeezed between the axles to a 3.005 m wheelbase, widened by 6 % to 1.90 m, all parts joined into one mesh, the colours written into the materials (the converted file had lost them; they are read from the material names), the flat number and name decals removed and the name, emblem and marks on the fin, nose and wing endplates painted in the colour of their panel.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Le Mans Prototype" (https://sketchfab.com/3d-models/le-mans-prototype-8f711f4dc62648fb8b9d5b3c6c1ec931) by mudkipz321 (https://sketchfab.com/mudkipz321) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

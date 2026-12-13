@@ -1379,6 +1379,53 @@
     "ow_Window": "glass_dark"
    },
    "badges": []
+  },
+  "prototype": {
+   "model": "data/art/traffic/prototype-8f711f4d/scene.gltf",
+   "credit": "\"Le Mans Prototype\" by mudkipz321 (https://sketchfab.com/mudkipz321), CC BY 4.0; changed: scaled, wheelbase and width fitted, colours restored, names and marks removed",
+   "fit_note": "Prepared in Blender (2026-12-13): one joined mesh, so the rig finds the wheels by geometry (tyre material lp_434343). Wheelbase squeezed to 3.005 m, width stretched 6 %. Race number 8 kept. Not yet looked at in the game: wheel cut, glass and lamps need a look.",
+   "steering_ratio": 11.0,
+   "steering_ratio_source": "(estimate) prototype race car steering rack; no published figure found.",
+   "engine_sound": {
+    "layout": "v8_crossplane",
+    "tone": {
+     "body_hz": 210,
+     "rasp_hz": 2400,
+     "rasp_gain": 1.0,
+     "exterior_filter": 0.7,
+     "cylinder_spread": 0.08,
+     "lope": 0.0
+    },
+    "bank_of_event": [
+     0,
+     1,
+     1,
+     0,
+     1,
+     0,
+     0,
+     1
+    ],
+    "near_gain": 1.0,
+    "far_gain": 0.85,
+    "source": "4.2 L V8 with no turbo to 9,000 rpm. The real class engine's crank type and firing order were not found; the cross-plane pattern and tone numbers are estimates."
+   },
+   "paint": {
+    "name": "White and red",
+    "base": "#f2f2f2",
+    "metallic": 0.0,
+    "base_roughness": 0.3,
+    "flake": 0.0,
+    "clear_coat_roughness": 0.06,
+    "orange_peel": 0.1,
+    "source": "The model's own white, red and grey scheme."
+   },
+   "roles": {
+    "lp_434343": "tyre",
+    "lp_255255255": "paint",
+    "lp_236241239": "lamp_front"
+   },
+   "badges": []
   }
  }
 }
