@@ -129,6 +129,13 @@ foreach ($Script in 'test_check_asset_licenses.py', 'check-asset-licenses.py') {
 & python (Join-Path $Root 'lab\surface-graph\check-transitions.py') | Out-Host
 if ($LASTEXITCODE -ne 0) { Write-Host 'TRANSITIONS CHECK FAILED'; Write-CheckTime 'transitions'; exit 1 }
 
+# The Hive vocabulary and channel map (data/knowledge/vocab.json, channels.json; docs/hive.md): one id per surface
+# across Material knowledge, the rule files and the C++ enums, and one writer per channel. No network.
+foreach ($Script in 'test_check_vocab.py', 'check-vocab.py') {
+    & python (Join-Path $Root "lab\surface-graph\$Script") | Out-Host
+    if ($LASTEXITCODE -ne 0) { Write-Host 'VOCABULARY CHECK FAILED'; Write-CheckTime 'vocabulary'; exit 1 }
+}
+
 # Every script under scripts\ must parse: a broken parameter list stops a review lane that runs it.
 $ParseErrors = 0
 foreach ($Script in Get-ChildItem (Join-Path $Root 'scripts') -Recurse -Filter *.ps1) {
