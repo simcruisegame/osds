@@ -422,6 +422,51 @@ bool FOsdsVehicleModelAltitudeTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsVehicleModelTurboUnderTractionCutTest, "OSDS.Vehicle.Model.TurboUnderTractionCut", VehicleTestFlags)
+bool FOsdsVehicleModelTurboUnderTractionCutTest::RunTest(const FString& Parameters)
+{
+	// Traction control cuts spark and fuel, not air: the plate stays open, so the turbo keeps its
+	// boost through the cut. Before this fix the boost followed the torque after the cut and
+	// collapsed at every launch, which made the turbo cars slow to 60 mph.
+	FOsdsCarDefinition Car;
+	if (!OsdsLoadBenchCar(*this, TEXT("nb2001"), Car))
+	{
+		return false;
+	}
+	Car.bTurbocharged = true;
+	Car.TurboBoostPsi = 16.0;
+	// Spooled at any engine speed, so the test reads the throttle's part only.
+	Car.TurboOnsetRpm = 0.0;
+	Car.TurboFullBoostRpm = 1.0;
+	Car.TurboLagS = 0.3;
+	Car.bTractionControlEnabled = true;
+	FOsdsVehicleSim Sim;
+	Sim.Initialize(Car);
+	Sim.SetManual(true, 0.0);
+	Sim.SelectRatio(1);
+	// The car in the air: the driven wheels spin free and traction control cuts hard.
+	FOsdsBodyState Body;
+	Body.PositionM = FVector3d(0.0, 0.0, 5.0);
+	Body.CenterOfMassM = Body.PositionM + Sim.GetCenterOfMassLocalM();
+	auto Air = [](const FVector3d&, const FVector3d&, FOsdsGroundHit&) { return false; };
+	FOsdsVehicleControls Controls;
+	Controls.bDirectRack = true;
+	Controls.Throttle = 1.0;
+	FOsdsBodyForces Forces;
+	double MaxCut = 0.0;
+	for (int32 Step = 0; Step < 720; ++Step)
+	{
+		Sim.Step(1.0 / 360.0, 1, Controls, Body, Air, Forces);
+		MaxCut = FMath::Max(MaxCut, Sim.State.TcCut);
+	}
+	AddInfo(FString::Printf(TEXT("TURBO under a traction cut: cut %.2f (max %.2f), boost %.1f of %.1f psi, gauge %.1f psi, engine %.0f rpm"),
+		Sim.State.TcCut, MaxCut, Sim.State.BoostPsi, Car.TurboBoostPsi, Sim.State.ManifoldGaugePsi, Sim.State.EngineRpm));
+	TestTrue(TEXT("traction control cuts"), MaxCut > 0.3);
+	TestTrue(TEXT("the boost holds through the cut"), Sim.State.BoostPsi > 0.9 * Car.TurboBoostPsi);
+	TestTrue(TEXT("the gauge shows boost, not vacuum"), Sim.State.ManifoldGaugePsi > 0.0);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsVehicleModelDrivetrainTest, "OSDS.Vehicle.Model.Drivetrain", VehicleTestFlags)
 bool FOsdsVehicleModelDrivetrainTest::RunTest(const FString& Parameters)
 {

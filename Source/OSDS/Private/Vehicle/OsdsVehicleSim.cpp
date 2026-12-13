@@ -1210,7 +1210,9 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			// Traction and stability control cut torque (spark and fuel), not air: their cut scales the
 			// load the plate gives, so a 30 % cut takes 30 % of the torque at any pedal.
 			const double Cut = PedalThrottle > 1.0e-6 ? FMath::Clamp(Throttle / PedalThrottle, 0.0, 1.0) : 1.0;
-			const double Load = OsdsDynamics::EngineLoad(Car, PedalThrottle, Rpm) * Cut;
+			// The air the plate passes; the cut does not shut the plate.
+			const double PlateLoad = OsdsDynamics::EngineLoad(Car, PedalThrottle, Rpm);
+			const double Load = PlateLoad * Cut;
 			// The cylinders burn the air they take in: a naturally aspirated engine's indicated torque
 			// (the published brake torque plus its friction) follows the air's density, against the
 			// 1.225 kg/m3 the cars are calibrated in. Denver's 1600 m takes about 15 % (the rule of
@@ -1223,7 +1225,9 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			if (Car.TurboBoostPsi > 0.0)
 			{
 				const double Spool = SmoothStep(Car.TurboOnsetRpm, Car.TurboFullBoostRpm, Rpm);
-				const double Open = FMath::Clamp((Load - 0.6) / 0.35, 0.0, 1.0);
+				// The boost follows the plate, not the torque: a traction control cut leaves the plate
+				// open and the turbo spooled, so the boost is there when the cut lets go.
+				const double Open = FMath::Clamp((PlateLoad - 0.6) / 0.35, 0.0, 1.0);
 				const double Target = Car.TurboBoostPsi * Spool * Open;
 				const double Tc = Target > State.BoostPsi ? Car.TurboLagS : 0.12;
 				State.BoostPsi += (Target - State.BoostPsi) * FMath::Min(Ds / Tc, 1.0);
@@ -1231,7 +1235,7 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 				const double Eta = (1.0 / FMath::Clamp(Car.TurboOffBoostFraction, 0.2, 1.0) - 1.0) * AtmPsi / Car.TurboBoostPsi;
 				BoostScale = (AtmPsi + Eta * State.BoostPsi) / (AtmPsi + Eta * Car.TurboBoostPsi);
 				// The gauge: boost, or the manifold's vacuum behind a part-closed plate (about -10 psi, 20 inHg, shut).
-				State.ManifoldGaugePsi = State.BoostPsi - 9.8 * (1.0 - Load);
+				State.ManifoldGaugePsi = State.BoostPsi - 9.8 * (1.0 - PlateLoad);
 			}
 			double Torque = Rpm < Car.FuelCutSpeedRpm ? (OsdsDynamics::SampleEngineTorqueNm(Car, Rpm) * BoostScale + Friction) * AirCharge * Load : 0.0;
 			double Drag = Friction * (Rpm > Car.IdleSpeedRpm ? 1.0 : 0.5);
