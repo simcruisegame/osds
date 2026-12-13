@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Environment/OsdsEnvironment.h"
+#include "Engine/Texture2D.h"
 
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -587,6 +588,32 @@ void AOsdsEnvironment::ApplyExposure()
 	S.AutoExposureLowPercent = bDriverView ? FMath::Lerp(ExposureLowPercent, DriverLowPercent, Day) : ExposureLowPercent;
 	S.bOverride_AutoExposureHighPercent = true;
 	S.AutoExposureHighPercent = 90.0f;
+	// Meter through the windscreen (3.2 item 1): from the seat or hood the car's dark dash and bonnet
+	// fill the lower third of the frame, and a meter that reads them opens up and washes out the road
+	// and the hills. A driver's eye adapts to what is out there, so the meter reads only the upper
+	// frame (white above 55 % of the height, fading to black by 68 %; estimate from the Miata seat and
+	// hood frames). Elsewhere the whole frame meters.
+	if (bDriverView && !WindscreenMeterMask)
+	{
+		const int32 N = 64;
+		WindscreenMeterMask = UTexture2D::CreateTransient(N, N, PF_B8G8R8A8);
+		if (WindscreenMeterMask)
+		{
+			WindscreenMeterMask->SRGB = false;
+			FTexture2DMipMap& Mip = WindscreenMeterMask->GetPlatformData()->Mips[0];
+			FColor* Px = static_cast<FColor*>(Mip.BulkData.Lock(LOCK_READ_WRITE));
+			for (int32 Y = 0; Y < N; ++Y)
+			{
+				const float V = (Y + 0.5f) / N;
+				const uint8 W = static_cast<uint8>(255.f * (1.f - FMath::SmoothStep(0.55f, 0.68f, V)));
+				for (int32 X = 0; X < N; ++X) Px[Y * N + X] = FColor(W, W, W, 255);
+			}
+			Mip.BulkData.Unlock();
+			WindscreenMeterMask->UpdateResource();
+		}
+	}
+	S.bOverride_AutoExposureMeterMask = bDriverView && WindscreenMeterMask;
+	S.AutoExposureMeterMask = bDriverView ? WindscreenMeterMask.Get() : nullptr;
 	S.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
 	S.AutoExposureApplyPhysicalCameraExposure = false;
 

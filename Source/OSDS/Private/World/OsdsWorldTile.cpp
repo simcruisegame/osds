@@ -495,6 +495,9 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 		RecipeTexture = InBuild->RecipeMips.Num() > 0
 			? UOsdsWorldResources::CreateTextureFromMips(this, NAME_None, MoveTemp(InBuild->RecipeMips), OsdsGroundRecipe::Size, OsdsGroundRecipe::Size, true, false)
 			: nullptr;
+		ScanMatTexture = InBuild->ScanMatMips.Num() > 0
+			? UOsdsWorldResources::CreateTextureFromMips(this, NAME_None, MoveTemp(InBuild->ScanMatMips), OsdsScan::Stored, OsdsScan::Stored, false, false)
+			: nullptr;
 		const FVector2d Anchor = OsdsTileBuilder::TextureAnchorM(TileId, InBuild->TileSizeM);
 		const FIntPoint AerialTile = OsdsGeo::AerialTileOf(TileId);
 		// With the tile's own zoom-16 photograph: the whole texture is this tile (Cell.z 2).
@@ -512,6 +515,8 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 			MID->SetTextureParameterValue(TEXT("Mask"), MaskTexture ? MaskTexture.Get() : Resources->BlankTexture.Get());
 			MID->SetTextureParameterValue(TEXT("Recipe"), RecipeTexture ? RecipeTexture.Get() : Resources->BlankTexture.Get());
 			MID->SetScalarParameterValue(TEXT("RecipeOn"), RecipeTexture ? 1.f : 0.f);
+			MID->SetTextureParameterValue(TEXT("ScanMat"), ScanMatTexture ? ScanMatTexture.Get() : Resources->BlankTexture.Get());
+			MID->SetScalarParameterValue(TEXT("ScanMatOn"), ScanMatTexture ? 1.f : 0.f);
 			MID->SetTextureParameterValue(TEXT("Aerial"), Aerial ? Aerial : Resources->BlankTexture.Get());
 			MID->SetTextureParameterValue(TEXT("Grass"), Resources->GrassTexture);
 			MID->SetTextureParameterValue(TEXT("Sand"), Resources->SandTexture);

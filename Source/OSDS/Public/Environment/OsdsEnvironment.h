@@ -294,6 +294,9 @@ private:
 	/** The camera-look pass (osds.Look.Cine): bloom, vignette, grain, depth of field, split tone, sun rays, far haze. */
 	void ApplyCameraLook(float Day);
 	bool bDriverView = false;
+	/** The meter's mask from the seat (3.2 item 1): the windscreen and side glass, not the dash. */
+	UPROPERTY(Transient)
+	TObjectPtr<class UTexture2D> WindscreenMeterMask;
 	FOsdsColourLook ColourLook;
 
 	UPROPERTY(Transient)

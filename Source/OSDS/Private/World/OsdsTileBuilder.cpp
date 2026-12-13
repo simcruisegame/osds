@@ -1976,6 +1976,42 @@ namespace OsdsTileBuilder
 		if (bScan)
 		{
 			B.Scan = OsdsScan::ForBuild(Data, B);
+			// The material map (the terrain texture engine's AI layer, -OsdsScanMaterials): each ~1 m scan
+			// cell's class, read from the aerial photograph by the scan and its eye, becomes the detail-kit
+			// slice the ground draws there (lab/detail-kit/make_kit.py), so the scanned material follows
+			// the photograph and not the 10-30 m land cover. R slice of class a, G of class b, B weight of
+			// a, A confidence; 255 = no slice (the ground keeps its own choice).
+			static const bool bScanMaterials = FParse::Param(FCommandLine::Get(), TEXT("OsdsScanMaterials"));
+			if (bScanMaterials && FApp::CanEverRender() && B.Scan.IsValid() && B.Scan->Clas.Num() == OsdsScan::Stored * OsdsScan::Stored)
+			{
+				using EC = OsdsScan::EClass;
+				auto Slice = [](uint8 C) -> uint8
+				{
+					switch (static_cast<EC>(C))
+					{
+					case EC::Asphalt: case EC::Concrete: case EC::Paving: case EC::Parking: case EC::Kerb: return 1;
+					case EC::BareSoil: return 4;
+					case EC::Sand: return 5;
+					case EC::ForestBroadleaf: case EC::ForestConifer: return 6;
+					case EC::GrassShort: return 8;
+					case EC::GrassTall: case EC::DryGrass: return 9;
+					case EC::Gravel: case EC::ShoulderGravel: case EC::DirtTrack: return 10;
+					case EC::Rock: case EC::Scree: return 11;
+					case EC::Crop: return 12;
+					case EC::Wetland: return 13;
+					case EC::Shrub: return 15;
+					default: return 255;
+					}
+				};
+				TArray<FColor> Map;
+				Map.SetNumUninitialized(B.Scan->Clas.Num());
+				for (int32 i = 0; i < Map.Num(); ++i)
+				{
+					const FColor C = B.Scan->Clas[i];
+					Map[i] = FColor(Slice(C.R), Slice(C.G), C.B, C.A);
+				}
+				B.ScanMatMips.Add(MoveTemp(Map));
+			}
 			FString ViewPath;
 			if (bScanView && OsdsScan::WriteClassView(*B.Scan, &ViewPath)) UE_LOG(LogTemp, Display, TEXT("Scan view %s"), *ViewPath);
 			// The water reason codes: why each water polygon is drawn or left as ground.

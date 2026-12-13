@@ -475,6 +475,16 @@ float clumpMul = 1.0; // the clump field (pass 2b), applied after the detail's d
 	if (sand > kw) { ksl = 5.0; kw = sand; }
 	if (forest > kw) { ksl = 6.0; kw = forest; }
 	kw = max(saturate(kw * 1.5), 0.8 * photoMag * (1.0 - veg) * (1.0 - water)); // the kit carries the near detail the photograph cannot
+	// The material map (-OsdsScanMaterials): where the scan read this ~1 m cell from the photograph
+	// with some confidence, its class's scan replaces the land cover's choice (point-read: the slices
+	// are indices). 512 cells and an 8-cell guard a side (OsdsScan::Cells, Guard).
+	float smSlice = 255.0;
+	if (ScanMatOn > 0.5)
+	{
+		float4 sm = ScanMat.Load(int3(int2(clamp(uv, 0.0, 0.9999) * 512.0) + 8, 0));
+		float s0 = round(sm.r * 255.0);
+		if (s0 < 15.5 && sm.a > 0.35) { smSlice = s0; ksl = s0; kw = max(kw, 0.85 * (1.0 - water)); }
+	}
 	float3 kr = dk.Sample(DetailAlb, DetailAlbSampler, DetailNrm, DetailNrmSampler, ksl, m, ksl == 1.0 ? 1.5 : 1.2, fpx, Depth, DetailLayer, dn);
 	detail *= lerp(float3(1.0, 1.0, 1.0), kr, kw);
 	VN = normalize(VN + float3(dn * kw, 0.0));
@@ -484,7 +494,7 @@ float clumpMul = 1.0; // the clump field (pass 2b), applied after the detail's d
 	if (gw > 0.01)
 	{
 		float2 gn;
-		float gsl = kslope > 0.4 ? 15.0 : (GrassDry > 0.5 ? 9.0 : 8.0);
+		float gsl = smSlice < 15.5 ? smSlice : (kslope > 0.4 ? 15.0 : (GrassDry > 0.5 ? 9.0 : 8.0));
 		float3 gr = dk.Sample(DetailAlb, DetailAlbSampler, DetailNrm, DetailNrmSampler, gsl, m + 0.37, 0.9, fpx, Depth, DetailLayer, gn);
 		detail *= lerp(float3(1.0, 1.0, 1.0), lerp(1.0, dot(gr, W), lerp(0.7, 1.0, photoMag)), gw);
 		VN = normalize(VN + float3(gn * gw, 0.0));
@@ -496,11 +506,14 @@ float clumpMul = 1.0; // the clump field (pass 2b), applied after the detail's d
 	// mottling at those sizes). Each fades in where the one below has room, so no size repeats on
 	// screen; luminance only, so the photograph keeps the colour. About 0.2 ms (estimate: 12 fetches).
 	{
-		float fsl = veg > max(max(bare, sand), paved) ? (kslope > 0.4 ? 15.0 : (GrassDry > 0.5 ? 9.0 : 8.0)) : ksl;
+		float fsl = smSlice < 15.5 ? smSlice : (veg > max(max(bare, sand), paved) ? (kslope > 0.4 ? 15.0 : (GrassDry > 0.5 ? 9.0 : 8.0)) : ksl);
 		float fw = (1.0 - water) * (1.0 - 0.7 * paved);
 		float2 n1, n2;
-		float3 f1 = dk.SampleD(DetailAlb, DetailAlbSampler, DetailNrm, DetailNrmSampler, fsl, m + 0.11, 6.4, fpx, Depth, DetailLayer, 1500.0, 30000.0, n1);
-		float3 f2 = dk.SampleD(DetailAlb, DetailAlbSampler, DetailNrm, DetailNrmSampler, fsl, m + 0.53, 37.0, fpx, Depth, DetailLayer, 5000.0, 300000.0, n2);
+		// The short axis gates them (3.2 item 3): fpx is the long axis of the pixel's footprint, which on
+		// ground seen from a seat is 5-20 times the short one, so its gate shut both octaves at about 20 m.
+		float fpxS = max(min(length(dmx), length(dmy)), 1e-4);
+		float3 f1 = dk.SampleD(DetailAlb, DetailAlbSampler, DetailNrm, DetailNrmSampler, fsl, m + 0.11, 6.4, fpxS, Depth, DetailLayer, 1500.0, 30000.0, n1);
+		float3 f2 = dk.SampleD(DetailAlb, DetailAlbSampler, DetailNrm, DetailNrmSampler, fsl, m + 0.53, 37.0, fpxS, Depth, DetailLayer, 5000.0, 300000.0, n2);
 		detail *= lerp(1.0, dot(f1, W), 0.8 * fw) * lerp(1.0, dot(f2, W), 0.6 * fw);
 		VN = normalize(VN + float3((n1 * 0.5 + n2 * 0.25) * fw, 0.0));
 		// Clumps at the scale the eye resolves (pass 2b). Past about 20 m a scan's own grain is finer than
@@ -664,7 +677,10 @@ baseColor *= lerp(1.0, dl, 0.55 * veg + 0.25 * sand + 0.4 * (bare + paved)) * hu
 	// The exact pull toward grey that leaves saturation sMax (c' = L + k (c - L)).
 	float den = (mx - mn) - sMax * (mx - Lb);
 	baseColor = Lb + (baseColor - Lb) * (sat > sMax && den > 1e-5 ? saturate(sMax * Lb / den) : 1.0);
-	baseColor *= min(1.0, lerp(0.8, 0.18, veg) / Lb);
+	// The cap is a green canopy's: cured and dry grass reflect more, about 0.25-0.35 in the visible
+	// (estimate, USGS Spectral Library dry grass), so a dry field may sit higher (3.2 item 2).
+	float vegCap = lerp(0.18, 0.30, saturate(max(GrassDry, cured / max(veg, 1e-3))));
+	baseColor *= min(1.0, lerp(0.8, vegCap, veg) / Lb);
 }
 // The clumps go on after the albedo cap: a pale dry hill sits at the cap, and a cap applied after them
 // flattened their lit half and with it the whole pattern (seen 2026-12-12, Laguna Seca bank).
@@ -1808,6 +1824,8 @@ return col;
 			AddInput(Custom, TEXT("Mask"), TextureParam(Material, TEXT("Mask"), DefaultTexture));
 			AddInput(Custom, TEXT("Recipe"), TextureParam(Material, TEXT("Recipe"), DefaultTexture));
 			AddInput(Custom, TEXT("RecipeOn"), ScalarParam(Material, TEXT("RecipeOn"), 0.f));
+			AddInput(Custom, TEXT("ScanMat"), TextureParam(Material, TEXT("ScanMat"), DefaultTexture));
+			AddInput(Custom, TEXT("ScanMatOn"), ScalarParam(Material, TEXT("ScanMatOn"), 0.f));
 			AddInput(Custom, TEXT("RecipeGain"), ScalarParam(Material, TEXT("RecipeGain"), 1.f));
 			AddInput(Custom, TEXT("Aerial"), TextureParam(Material, TEXT("Aerial"), DefaultTexture));
 			AddInput(Custom, TEXT("AerialPrev"), TextureParam(Material, TEXT("AerialPrev"), DefaultTexture));
