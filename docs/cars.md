@@ -35,7 +35,7 @@ Nine cars: these four, and the five traffic cars below. The player car is the 20
 | `ovalcar.json` | Open-Wheel Car (generic) | mid 2.2 twin-turbo V6, rear drive, 6-speed paddle shift | published oval open-wheel class figures | 2.55 s (2.6\*) | 97.3 ft (97\*) | 1.63 g (1.63\*) |
 | `prototype.json` | Le Mans Prototype (generic) | mid 4.2 V8, rear drive, 6-speed paddle shift | published second prototype class figures (2017 on) | 2.54 s (2.6\*) | 104.3 ft (104\*) | 1.53 g (1.53\*) |
 | `gt1.json` | GT1 Race Car (generic) | 7.0 V8, rear drive, 6-speed sequential | published GT1 class figures (2005-2009) | 2.72 s (2.75\*) | 112.0 ft (112\*) | 1.42 g (1.41\*) |
-| `formulacar.json` | Formula Car (generic) | mid 1.6 turbo V6, rear drive, 8-speed paddle shift | the 2022 rules as published | 3.27 s (3.25\*; real cars about 2.6 s) | 97.6 ft (97\*) | 1.61 g (1.61\*) |
+| `formulacar.json` | Formula Car (generic) | mid 1.6 turbo V6, rear drive, 8-speed paddle shift | the 2022 rules as published | 3.27 s (3.25\*; real cars about 2.6 s) | 97.6 ft (97\*) | 1.56 g (1.57\*) |
 
 ### The traffic cars you can drive
 

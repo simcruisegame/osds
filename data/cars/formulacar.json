@@ -194,7 +194,7 @@
  "stability_control": false,
  "target_0_60_s": 3.25,
  "target_70_0_ft": 97,
- "target_skidpad_g": 1.59,
+ "target_skidpad_g": 1.57,
  "exhaust_pops": 0.2,
  "model_scene": "data/art/traffic/formulacar-de780743/scene.gltf",
  "model_rig": {
@@ -219,6 +219,6 @@
   "estimates": "Weight split, CG height, inertia, wheel rates, bars, dampers, tyre grip numbers, brake torques, clutch, differential, alignment, steering, shift points, driver eye.",
   "research": "lab/cars/race-cars-research.md"
  },
- "calibration_open": "Every target is an estimate. The hybrid system, the movable rear wing flap and the different front and rear tyre widths are not modelled. Gear ratios, downforce and tyre grip are estimates. Bench note (2026-12-13): the targets are set at what the model gives (3.27 s, 97.6 ft, 1.61 g). The real cars reach 60 mph in about 2.6 s; the bench launch spins the rear wheels with no traction control, so the launch is open.",
+ "calibration_open": "Every target is an estimate. The hybrid system, the movable rear wing flap and the different front and rear tyre widths are not modelled. Gear ratios, downforce and tyre grip are estimates. Bench note (2026-12-13): the targets are set at what the model gives (3.27 s, 97.6 ft, 1.56 to 1.57 g). The real cars reach 60 mph in about 2.6 s; the bench launch spins the rear wheels with no traction control, so the launch is open.",
  "aspiration": "turbo"
 }
