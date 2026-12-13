@@ -6,8 +6,12 @@ photograph or the class colour in the shaders; the kit only modulates it. Each s
 made tileable (blended with its half-period shift through a smooth window), so the shader's
 hex tiling has no seams. Height (log luminance ratio) gives a normal map by Sobel.
 
+Slices 0-3 and 7 are the generated photographs in --raw; the ground slices 4-6 and 8-15 are CC0
+photo scans (Poly Haven, ambientCG; scripts/fetch-cc0.ps1 -Resolution 2k puts them in data/art/cc0),
+whose own normal maps are used where the scan has one.
+
 Output (data/art/detail-kit/):
-  detail-albedo.png  2048 x 1024, 4 x 2 slices of 512 px (480 px + a 16 px wrapped border),
+  detail-albedo.png  2048 x 2048, 4 x 4 slices of 512 px (480 px + a 16 px wrapped border),
                      RGB = ratio - 0.5 (ratio clamped to the slice's range, inside 0.5..1.5),
                      A = height 0..1; stored sRGB-encoded (the game creates every texture sRGB,
                      so the sampler returns the linear value).
@@ -24,16 +28,26 @@ from scipy import ndimage
 
 # name, index, ratio clamp (albedo ranges: a ratio can only move a material inside its real
 # range), chroma kept (0 = luminance only), normal strength
+# source: a name in --raw, or "provider/id" of a CC0 scan under --cc0.
 SLICES = [
-    ("asphalt", (0.60, 1.50), 0.3, 2.0),
-    ("concrete", (0.75, 1.30), 0.3, 1.2),
-    ("stucco", (0.85, 1.15), 0.2, 0.8),
-    ("brick", (0.60, 1.40), 0.6, 2.0),
-    ("soil", (0.60, 1.50), 0.5, 2.0),
-    ("sand", (0.75, 1.30), 0.3, 1.0),
-    ("litter", (0.50, 1.50), 0.6, 2.5),
-    ("bark", (0.50, 1.50), 0.4, 3.0),
+    ("asphalt", "asphalt", (0.60, 1.50), 0.3, 2.0),
+    ("concrete", "concrete", (0.75, 1.30), 0.3, 1.2),
+    ("stucco", "stucco", (0.85, 1.15), 0.2, 0.8),
+    ("brick", "brick", (0.60, 1.40), 0.6, 2.0),
+    ("soil", "polyhaven/dry_ground_rocks", (0.60, 1.50), 0.5, 2.0),
+    ("sand", "polyhaven/coast_sand_01", (0.75, 1.30), 0.3, 1.0),
+    ("litter", "polyhaven/forest_leaves_02", (0.50, 1.50), 0.6, 2.5),
+    ("bark", "bark", (0.50, 1.50), 0.4, 3.0),
+    ("grass", "ambientcg/Grass004", (0.55, 1.50), 0.5, 2.5),
+    ("meadow", "polyhaven/leafy_grass", (0.55, 1.50), 0.6, 2.5),
+    ("gravel", "polyhaven/gravel_ground_01", (0.60, 1.45), 0.4, 2.5),
+    ("scree", "polyhaven/rocks_ground_02", (0.55, 1.50), 0.4, 3.0),
+    ("crop", "polyhaven/farm_soil", (0.60, 1.45), 0.4, 2.0),
+    ("wetland", "ambientcg/Ground037", (0.55, 1.50), 0.6, 2.0),
+    ("cracked", "polyhaven/dry_ground_01", (0.65, 1.35), 0.3, 2.0),
+    ("stony_grass", "polyhaven/rocky_terrain_02", (0.55, 1.50), 0.6, 2.5),
 ]
+GRID = (4, 4)
 CELL, PAD = 512, 16
 INNER = CELL - 2 * PAD
 W_LUM = np.array([0.2126, 0.7152, 0.0722])
@@ -58,7 +72,15 @@ def tileable(img):
     return (img * w + shifted * ws) / np.maximum(w + ws, 1e-6)
 
 
-def slice_maps(path, clamp, chroma, strength):
+def scan_files(cc0, source):
+    """The colour and normal map of a CC0 scan (either site's naming); normal None when absent."""
+    d = os.path.join(cc0, *source.split("/"))
+    names = sorted(os.listdir(d))
+    pick = lambda keys: next((os.path.join(d, n) for n in names if any(k in n.lower() for k in keys)), None)
+    return pick(["_color", "_diff_", "_diffuse_", "_col_"]), pick(["normalgl", "_nor_gl_"])
+
+
+def slice_maps(path, clamp, chroma, strength, normal_path=None):
     rgb = np.asarray(Image.open(path).convert("RGB").resize((INNER, INNER), Image.LANCZOS), dtype=np.float64) / 255.0
     lin = srgb_to_linear(rgb)
     lin = tileable(lin)
@@ -85,6 +107,11 @@ def slice_maps(path, clamp, chroma, strength):
     gx = ndimage.sobel(height, 1, mode="wrap") / 8.0
     gy = ndimage.sobel(height, 0, mode="wrap") / 8.0
     n = np.stack([-gx * strength, -gy * strength, np.ones_like(gx)], -1)
+    if normal_path:
+        # The scan's own normal map (OpenGL, +Y up) is better than one guessed from colour.
+        t = np.asarray(Image.open(normal_path).convert("RGB").resize((INNER, INNER), Image.LANCZOS), dtype=np.float64) / 255.0
+        t = tileable(t * 2.0 - 1.0)
+        n = np.stack([t[..., 0] * strength / 2.0, -t[..., 1] * strength / 2.0, np.maximum(t[..., 2], 0.2)], -1)
     n /= np.linalg.norm(n, axis=-1, keepdims=True)
     h01 = (height - height.min()) / max(height.max() - height.min(), 1e-6)
     return ratio, n, h01
@@ -98,20 +125,25 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--raw", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--cc0", default=os.path.join(os.path.dirname(__file__), "..", "..", "data", "art", "cc0"))
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
-    alb = np.zeros((2 * CELL, 4 * CELL, 4))
-    nrm = np.zeros((2 * CELL, 4 * CELL, 4))
+    alb = np.zeros((GRID[1] * CELL, GRID[0] * CELL, 4))
+    nrm = np.zeros((GRID[1] * CELL, GRID[0] * CELL, 4))
     stats = []
-    for i, (name, clamp, chroma, strength) in enumerate(SLICES):
-        ratio, n, h = slice_maps(os.path.join(a.raw, f"{name}.png"), clamp, chroma, strength)
+    for i, (name, source, clamp, chroma, strength) in enumerate(SLICES):
+        if "/" in source:
+            colour, normal = scan_files(a.cc0, source)
+            ratio, n, h = slice_maps(colour, clamp, chroma, strength, normal)
+        else:
+            ratio, n, h = slice_maps(os.path.join(a.raw, f"{source}.png"), clamp, chroma, strength)
         y, x = (i // 4) * CELL, (i % 4) * CELL
         alb[y:y + CELL, x:x + CELL, :3] = pad_wrap(ratio - 0.5)
         alb[y:y + CELL, x:x + CELL, 3] = pad_wrap(h)
         nrm[y:y + CELL, x:x + CELL, :2] = pad_wrap(n[..., :2] * 0.5 + 0.5)
         nrm[y:y + CELL, x:x + CELL, 2:] = 1.0
         lum = ratio @ W_LUM
-        stats.append({"slice": i, "name": name, "ratio_mean": round(float(lum.mean()), 4),
+        stats.append({"slice": i, "name": name, "source": source if "/" in source else "generated (raw/" + source + ".png)", "ratio_mean": round(float(lum.mean()), 4),
                       "ratio_p5": round(float(np.percentile(lum, 5)), 3), "ratio_p95": round(float(np.percentile(lum, 95)), 3)})
     # sRGB-encode RGB and A alike: the game makes the texture sRGB and its sampler decodes RGB only,
     # so A is stored linear.
@@ -120,7 +152,7 @@ def main():
     Image.fromarray((a8 * 255 + 0.5).astype(np.uint8), "RGBA").save(os.path.join(a.out, "detail-albedo.png"), optimize=True)
     Image.fromarray((n8 * 255 + 0.5).astype(np.uint8), "RGBA").save(os.path.join(a.out, "detail-normal.png"), optimize=True)
     with open(os.path.join(a.out, "kit.json"), "w") as f:
-        json.dump({"cell": CELL, "pad": PAD, "grid": [4, 2], "slices": stats}, f, indent=2)
+        json.dump({"cell": CELL, "pad": PAD, "grid": list(GRID), "slices": stats}, f, indent=2)
     print(json.dumps(stats, indent=1))
 
 

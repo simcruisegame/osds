@@ -16,6 +16,13 @@ Checked 2026-12-01 against the "NVIDIA RTX SDKs LICENSE" (v. March 14, 2024) wit
 - Open source: the SDK must not become subject to an open source licence (4e). OSDS's own code is MIT
   and only calls the SDK through its API; the SDK is not part of the MIT-licensed repository.
 - NVIDIA GPUs only (supplement 1): DLSS is used on NVIDIA GPUs only; others get TSR.
+- RELEASE RULE (Owner decision, 2026-12-12): releases never bundle the DLSS SDK, its library
+  or nvngx_dlss.dll, and show no NVIDIA logo or mark. Every packaged (non-editor) build compiles with
+  OSDS_WITH_DLSS=0 (Source/OsdsUpscaler/OsdsUpscaler.Build.cs) and stage nothing from
+  ThirdParty/DLSS, so a release contains no NVIDIA code and the attribution terms below do not
+  arise. TSR is the default and the fallback. A player who wants DLSS runs
+  scripts/fetch-dlss.ps1 and builds the editor from source and runs it with -game;
+  NVIDIA's licence then binds that player's own copy, not the OSDS release.
 - Credit (supplement 7.1(b), 7.2(c), 7.3): an application that incorporates the DLSS or NGX SDK
   "must attribute the use of the applicable SDK and include the NVIDIA Marks on splash screens, in the
   about box of the application (if present), and in credits for game applications". The NVIDIA Marks

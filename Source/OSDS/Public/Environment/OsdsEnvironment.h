@@ -170,7 +170,7 @@ public:
 	 * and wheel came out light grey-tan; the eye keeps them black (lightness constancy).
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Exposure")
-	float DriverDaylightOpenStops = 1.5f;
+	float DriverDaylightOpenStops = 0.75f;
 
 	/** The player's camera is in the driver's seat (set by the driven car every frame). */
 	void SetDriverView(bool bInSeat) { if (bInSeat != bDriverView) { bDriverView = bInSeat; ApplyExposure(); } }
@@ -294,6 +294,9 @@ private:
 	/** The camera-look pass (osds.Look.Cine): bloom, vignette, grain, depth of field, split tone, sun rays, far haze. */
 	void ApplyCameraLook(float Day);
 	bool bDriverView = false;
+	/** The meter's mask from the seat (3.2 item 1): the windscreen and side glass, not the dash. */
+	UPROPERTY(Transient)
+	TObjectPtr<class UTexture2D> WindscreenMeterMask;
 	FOsdsColourLook ColourLook;
 
 	UPROPERTY(Transient)

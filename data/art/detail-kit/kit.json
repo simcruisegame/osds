@@ -3,12 +3,13 @@
   "pad": 16,
   "grid": [
     4,
-    2
+    4
   ],
   "slices": [
     {
       "slice": 0,
       "name": "asphalt",
+      "source": "generated (raw/asphalt.png)",
       "ratio_mean": 1.0,
       "ratio_p5": 0.754,
       "ratio_p95": 1.225
@@ -16,6 +17,7 @@
     {
       "slice": 1,
       "name": "concrete",
+      "source": "generated (raw/concrete.png)",
       "ratio_mean": 1.0,
       "ratio_p5": 0.896,
       "ratio_p95": 1.068
@@ -23,6 +25,7 @@
     {
       "slice": 2,
       "name": "stucco",
+      "source": "generated (raw/stucco.png)",
       "ratio_mean": 1.0,
       "ratio_p5": 0.949,
       "ratio_p95": 1.044
@@ -30,6 +33,7 @@
     {
       "slice": 3,
       "name": "brick",
+      "source": "generated (raw/brick.png)",
       "ratio_mean": 1.0,
       "ratio_p5": 0.775,
       "ratio_p95": 1.229
@@ -37,30 +41,98 @@
     {
       "slice": 4,
       "name": "soil",
+      "source": "polyhaven/dry_ground_rocks",
       "ratio_mean": 1.0,
-      "ratio_p5": 0.755,
-      "ratio_p95": 1.263
+      "ratio_p5": 0.764,
+      "ratio_p95": 1.246
     },
     {
       "slice": 5,
       "name": "sand",
+      "source": "polyhaven/coast_sand_01",
       "ratio_mean": 1.0,
-      "ratio_p5": 0.857,
-      "ratio_p95": 1.169
+      "ratio_p5": 0.856,
+      "ratio_p95": 1.146
     },
     {
       "slice": 6,
       "name": "litter",
+      "source": "polyhaven/forest_leaves_02",
       "ratio_mean": 1.0,
-      "ratio_p5": 0.726,
-      "ratio_p95": 1.323
+      "ratio_p5": 0.72,
+      "ratio_p95": 1.281
     },
     {
       "slice": 7,
       "name": "bark",
+      "source": "generated (raw/bark.png)",
       "ratio_mean": 1.0,
       "ratio_p5": 0.691,
       "ratio_p95": 1.278
+    },
+    {
+      "slice": 8,
+      "name": "grass",
+      "source": "ambientcg/Grass004",
+      "ratio_mean": 1.0,
+      "ratio_p5": 0.732,
+      "ratio_p95": 1.257
+    },
+    {
+      "slice": 9,
+      "name": "meadow",
+      "source": "polyhaven/leafy_grass",
+      "ratio_mean": 1.0,
+      "ratio_p5": 0.772,
+      "ratio_p95": 1.237
+    },
+    {
+      "slice": 10,
+      "name": "gravel",
+      "source": "polyhaven/gravel_ground_01",
+      "ratio_mean": 1.0,
+      "ratio_p5": 0.779,
+      "ratio_p95": 1.206
+    },
+    {
+      "slice": 11,
+      "name": "scree",
+      "source": "polyhaven/rocks_ground_02",
+      "ratio_mean": 1.0,
+      "ratio_p5": 0.747,
+      "ratio_p95": 1.296
+    },
+    {
+      "slice": 12,
+      "name": "crop",
+      "source": "polyhaven/farm_soil",
+      "ratio_mean": 1.0,
+      "ratio_p5": 0.787,
+      "ratio_p95": 1.219
+    },
+    {
+      "slice": 13,
+      "name": "wetland",
+      "source": "ambientcg/Ground037",
+      "ratio_mean": 1.0,
+      "ratio_p5": 0.767,
+      "ratio_p95": 1.232
+    },
+    {
+      "slice": 14,
+      "name": "cracked",
+      "source": "polyhaven/dry_ground_01",
+      "ratio_mean": 1.0,
+      "ratio_p5": 0.784,
+      "ratio_p95": 1.156
+    },
+    {
+      "slice": 15,
+      "name": "stony_grass",
+      "source": "polyhaven/rocky_terrain_02",
+      "ratio_mean": 1.0,
+      "ratio_p5": 0.813,
+      "ratio_p95": 1.221
     }
   ]
 }

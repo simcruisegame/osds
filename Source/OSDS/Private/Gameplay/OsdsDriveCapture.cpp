@@ -4,6 +4,7 @@
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
+#include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "Environment/OsdsEnvironment.h"
 #include "Environment/OsdsEnvironmentSubsystem.h"
@@ -534,7 +535,6 @@ void AOsdsDriveCapture::TickRealism(float DeltaSeconds, AOsdsPlayerController* P
 	{
 		return;
 	}
-
 	// Wait for the ground and tiles at the pose, compiled shaders, then 4 s and 120 frames for
 	// exposure, TSR, Lumen and virtual shadow pages; give up on a pose after 300 s.
 	const bool bReady = bGround && Stream->AreTilesReadyAround(Eye, 1) && !bShadersBusy;

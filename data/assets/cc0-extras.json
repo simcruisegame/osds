@@ -26,6 +26,10 @@
    "for": "leaf litter on mud"
   },
   {
+   "id": "coast_sand_01",
+   "for": "ground class: sand"
+  },
+  {
    "id": "concrete_moss",
    "for": "mossy concrete"
   },
@@ -42,12 +46,28 @@
    "for": "stained concrete"
   },
   {
+   "id": "dry_ground_01",
+   "for": "ground class: soil"
+  },
+  {
+   "id": "dry_ground_rocks",
+   "for": "ground class: shrub ground"
+  },
+  {
    "id": "farm_soil",
    "for": "soil"
   },
   {
+   "id": "forest_leaves_02",
+   "for": "ground class: forest floor"
+  },
+  {
    "id": "gravel_floor",
    "for": "gravel"
+  },
+  {
+   "id": "gravel_ground_01",
+   "for": "ground class: gravel"
   },
   {
    "id": "gravel_road",
@@ -76,6 +96,14 @@
   {
    "id": "road_damaged",
    "for": "damaged road"
+  },
+  {
+   "id": "rocks_ground_02",
+   "for": "ground class: scree"
+  },
+  {
+   "id": "rocky_terrain_02",
+   "for": "ground class: rock"
   },
   {
    "id": "rust_coarse_01",
@@ -176,6 +204,10 @@
    "for": "grass"
   },
   {
+   "id": "Grass004",
+   "for": "ground class: green grass (dense, blade level)"
+  },
+  {
    "id": "Grass007",
    "for": "grass"
   },
@@ -190,6 +222,10 @@
   {
    "id": "Gravel041",
    "for": "gravel"
+  },
+  {
+   "id": "Ground037",
+   "for": "ground class: wetland (damp earth, moss)"
   },
   {
    "id": "Ground054",

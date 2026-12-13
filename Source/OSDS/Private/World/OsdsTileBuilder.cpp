@@ -593,6 +593,41 @@ namespace OsdsTileBuilder
 		return Out;
 	}
 
+	/**
+	 * Concrete or asphalt, from the zoom-14 aerial photograph under the carriageway (generative-realism
+	 * loop 3): portland-cement concrete photographs light and grey from above (sRGB about 150-210),
+	 * asphalt dark (60-120) until it is very old; OpenFreeMap's tiles carry only paved or unpaved.
+	 * Samples the middle half of the carriageway at each station and takes the median, so paint,
+	 * cars and tree shadows move it little. Thresholds (estimate): linear luminance above 0.28 and
+	 * chroma below 0.25, on at least 8 samples. -OsdsNoConcreteRead turns it off.
+	 */
+	bool IsConcretePavement(const FOsdsRibbon& Ribbon, const FIntPoint& Id, double Side, const FOsdsAerialImage* Photo)
+	{
+		static const bool bOff = FParse::Param(FCommandLine::Get(), TEXT("OsdsNoConcreteRead"));
+		if (bOff || !Photo || Photo->Width <= 0 || Photo->Pixels.Num() != Photo->Width * Photo->Height) return false;
+		const FIntPoint Z14 = OsdsGeo::AerialTileOf(Id);
+		const FVector2d CellUnit(Id.X - Z14.X * 4, Id.Y - Z14.Y * 4);
+		TArray<float> Ls, Cs;
+		for (const FOsdsRibbonStation& St : Ribbon.St)
+		{
+			for (const double Across : { -0.5, 0.0, 0.5 })
+			{
+				const FVector2d P = St.C + St.R * (Across * St.HalfW);
+				if (P.X < 0.0 || P.Y < 0.0 || P.X > Side || P.Y > Side) continue;
+				const int32 X = FMath::FloorToInt((P.X / Side + CellUnit.X) / 4.0 * Photo->Width);
+				const int32 Y = FMath::FloorToInt((P.Y / Side + CellUnit.Y) / 4.0 * Photo->Height);
+				if (X < 0 || Y < 0 || X >= Photo->Width || Y >= Photo->Height) continue;
+				const FLinearColor C = FLinearColor::FromSRGBColor(Photo->Pixels[Y * Photo->Width + X]);
+				const float L = 0.2126f * C.R + 0.7152f * C.G + 0.0722f * C.B;
+				Ls.Add(L);
+				Cs.Add((FMath::Max3(C.R, C.G, C.B) - FMath::Min3(C.R, C.G, C.B)) / FMath::Max(L, 0.02f));
+			}
+		}
+		if (Ls.Num() < 8) return false;
+		Ls.Sort(); Cs.Sort();
+		return Ls[Ls.Num() / 2] > 0.28f && Cs[Cs.Num() / 2] < 0.25f;
+	}
+
 	TSharedRef<FOsdsTileBuild> Build(const FOsdsTileData& Data, double TileSizeM, const TArray<FOsdsSeamEnd>& NeighbourEnds, const FOsdsAerialImage* Aerial)
 	{
 		const double Started = FPlatformTime::Seconds();
@@ -1085,6 +1120,7 @@ namespace OsdsTileBuilder
 		// Side runs (curbs, town edges, shoulders) are gathered first and drawn after every ribbon,
 		// so the curbs that meet at a street corner can be pulled back and joined by a curb return.
 		bool bTrackSurfaceKnown = false, bTrackConcrete = false;
+		int32 ConcreteRibbons = 0;
 		struct FPendingRun { TArray<FSection> Run; EOsdsRoadEdge Edge; int32 SideIndex; double Sign; bool bCutStart; bool bCutEnd; };
 		TArray<FPendingRun> PendingRuns;
 		for (int32 r = 0; r < Roads.Ribbons.Num(); ++r)
@@ -1104,8 +1140,11 @@ namespace OsdsTileBuilder
 				for (const FVector& P : Rows[i]) B.CarriagewayPoints.Add(P);
 			}
 			// Vertex colour R: gravel (the asphalt shader's rural-shoulder gravel) on an unpaved road.
+			// G: a concrete pavement, read from the aerial photograph (generative-realism loop 3).
 			const int32 FirstVertex = Asphalt.Positions.Num();
-			EmitStrip(Asphalt, Rows, { FVector::UpVector }, FLinearColor(Ribbon.bUnpaved ? 1.f : 0.f, 0.f, 0.f, 1.f), true);
+			const bool bConcrete = !Ribbon.bUnpaved && !Ribbon.bTrack && IsConcretePavement(Ribbon, Data.Id, TileSizeM, Aerial);
+			if (bConcrete && ++ConcreteRibbons == 1) UE_LOG(LogTemp, Display, TEXT("Concrete pavement read from the aerial: tile %d_%d %s %s"), Data.Id.X, Data.Id.Y, *Ribbon.Class, *Ribbon.Name);
+			EmitStrip(Asphalt, Rows, { FVector::UpVector }, FLinearColor(Ribbon.bUnpaved ? 1.f : 0.f, 0.f, 0.f, bConcrete ? 0.85f : 1.f), true); // alpha 0.85: concrete (channels.json)
 			// Broken edges (#129): how far each carriageway vertex is inside its nearer edge, and what lies beyond.
 			for (int32 i = 0; i < NS; ++i)
 			{
@@ -1937,6 +1976,42 @@ namespace OsdsTileBuilder
 		if (bScan)
 		{
 			B.Scan = OsdsScan::ForBuild(Data, B);
+			// The material map (the terrain texture engine's AI layer, -OsdsScanMaterials): each ~1 m scan
+			// cell's class, read from the aerial photograph by the scan and its eye, becomes the detail-kit
+			// slice the ground draws there (lab/detail-kit/make_kit.py), so the scanned material follows
+			// the photograph and not the 10-30 m land cover. R slice of class a, G of class b, B weight of
+			// a, A confidence; 255 = no slice (the ground keeps its own choice).
+			static const bool bScanMaterials = FParse::Param(FCommandLine::Get(), TEXT("OsdsScanMaterials"));
+			if (bScanMaterials && FApp::CanEverRender() && B.Scan.IsValid() && B.Scan->Clas.Num() == OsdsScan::Stored * OsdsScan::Stored)
+			{
+				using EC = OsdsScan::EClass;
+				auto Slice = [](uint8 C) -> uint8
+				{
+					switch (static_cast<EC>(C))
+					{
+					case EC::Asphalt: case EC::Concrete: case EC::Paving: case EC::Parking: case EC::Kerb: return 1;
+					case EC::BareSoil: return 4;
+					case EC::Sand: return 5;
+					case EC::ForestBroadleaf: case EC::ForestConifer: return 6;
+					case EC::GrassShort: return 8;
+					case EC::GrassTall: case EC::DryGrass: return 9;
+					case EC::Gravel: case EC::ShoulderGravel: case EC::DirtTrack: return 10;
+					case EC::Rock: case EC::Scree: return 11;
+					case EC::Crop: return 12;
+					case EC::Wetland: return 13;
+					case EC::Shrub: return 15;
+					default: return 255;
+					}
+				};
+				TArray<FColor> Map;
+				Map.SetNumUninitialized(B.Scan->Clas.Num());
+				for (int32 i = 0; i < Map.Num(); ++i)
+				{
+					const FColor C = B.Scan->Clas[i];
+					Map[i] = FColor(Slice(C.R), Slice(C.G), C.B, C.A);
+				}
+				B.ScanMatMips.Add(MoveTemp(Map));
+			}
 			FString ViewPath;
 			if (bScanView && OsdsScan::WriteClassView(*B.Scan, &ViewPath)) UE_LOG(LogTemp, Display, TEXT("Scan view %s"), *ViewPath);
 			// The water reason codes: why each water polygon is drawn or left as ground.

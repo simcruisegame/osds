@@ -20,6 +20,10 @@ namespace
 		return Preset == EOsdsGraphicsPreset::Low ? Preset : static_cast<EOsdsGraphicsPreset>(static_cast<uint8>(Preset) - 1);
 	}
 
+	// -1: follow the saved preference "dlss" (off unless the player turned it on); 0 off; 1 on.
+	TAutoConsoleVariable<int32> CVarDlss(TEXT("osds.Graphics.Dlss"), -1,
+		TEXT("DLSS Super Resolution on presets that support it: -1 saved preference (default off), 0 TSR, 1 DLSS."));
+
 	TAutoConsoleVariable<float> CVarFoliageScale(TEXT("osds.World.FoliageScale"), 1.0f,
 		TEXT("Scale on CARLA roadside plant density (set by the graphics preset: Ultra 1.5)."), ECVF_Default);
 
@@ -200,7 +204,9 @@ void FOsdsGraphics::Apply(EOsdsGraphicsPreset Preset)
 	static const FDelegateHandle FailureHook = OsdsUpscaler::OnDlssFailed().AddLambda([]() { FOsdsGraphics::Apply(FOsdsGraphics::Current()); });
 	// DLSS where the preset asks for it and this PC can run it; TSR otherwise (the pixels it renders and how
 	// much it is sharpened below depend on which one it is).
-	const bool bDlss = S.DlssScreenPercentage > 0.0f && OsdsUpscaler::IsDlssAvailable();
+	// TSR is the default everywhere (Owner decision 2026-12-12); DLSS only when the player opts in
+	// (saved preference "dlss", osds.Graphics.Dlss 1, or -OsdsUpscaler=dlss) and this PC can run it.
+	const bool bDlss = S.DlssScreenPercentage > 0.0f && FOsdsGraphics::WantsDlss() && OsdsUpscaler::IsDlssAvailable();
 	const float Percentage = bDlss ? S.DlssScreenPercentage : S.ScreenPercentage;
 	Levels.ResolutionQuality = Percentage;
 	Scalability::SetQualityLevels(Levels, true);
@@ -325,4 +331,20 @@ void FOsdsGraphics::ChooseQuality(int32 Direction)
 		? EOsdsGraphicsChoice::Auto
 		: StepChoice(SavedChoice(), Direction);
 	SelectChoice(Choice);
+}
+
+bool FOsdsGraphics::WantsDlss()
+{
+	FString Forced;
+	if (FParse::Value(FCommandLine::Get(), TEXT("OsdsUpscaler="), Forced)) { return Forced.Equals(TEXT("dlss"), ESearchCase::IgnoreCase); }
+	const int32 Override = CVarDlss.GetValueOnGameThread();
+	if (Override >= 0) { return Override == 1; }
+	return OsdsPreferences::GetBool(TEXT("dlss"), false);
+}
+
+void FOsdsGraphics::SetWantsDlss(bool bWants)
+{
+	OsdsPreferences::SetBool(TEXT("dlss"), bWants);
+	CVarDlss->Set(-1, ECVF_SetByConsole);
+	Apply(Current());
 }

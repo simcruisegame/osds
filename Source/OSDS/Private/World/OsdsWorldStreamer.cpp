@@ -36,6 +36,12 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsWorld, Log, All);
 
+// The ground draws each tile's own zoom-16 photograph (1024 px, about 0.5 m a pixel, USGS public
+// domain, the helper's aerial16 command) instead of a quarter of the zoom-14 one (about 2 m a pixel).
+// 1024 px with mips is 5.6 MB of video memory a tile (estimate from the size). 0 off.
+static TAutoConsoleVariable<int32> CVarPhoto16(TEXT("osds.World.Photo16"), 1,
+	TEXT("1: the ground uses each tile's zoom-16 aerial photograph (about 0.5 m a pixel) where the helper has it. 0: the zoom-14 one."));
+
 static TAutoConsoleVariable<int32> CVarBuildingFacts(
 	TEXT("osds.World.BuildingFacts"), 1,
 	TEXT("1 (default): each tile's buildings take measured heights, use, storeys and mapped finishes from the helper (Overture, USACE NSI); 0: the tile's rows only."));
@@ -436,6 +442,28 @@ void AOsdsWorldStreamer::Launch(const FOsdsTileJobTicket& Ticket)
 			FOsdsNeuralDetail::Get().EnhanceAerial(Path, Result->AerialPixels, Result->AerialWidth, Result->AerialHeight);
 			UOsdsWorldResources::BuildMipChain(Result->AerialPixels, Result->AerialWidth, Result->AerialHeight, true, Result->AerialMips);
 		}
+		// The tile's own zoom-16 photograph, four times the detail of its quarter of the zoom-14 one.
+		if (!Data.AerialKey.IsEmpty() && Client.IsValid() && Client->GetConfig().IsConfigured() && CVarPhoto16.GetValueOnAnyThread() > 0 && !Box->bClosed)
+		{
+			const FString Key = FString::Printf(TEXT("a16-%d-%d.jpg"), Data.Id.X, Data.Id.Y);
+			const FString Cached = FPaths::Combine(Client->GetConfig().CacheDir, Key);
+			if (!IFileManager::Get().FileExists(*Cached))
+			{
+				FOsdsAtlasRequest Request;
+				Request.Command = TEXT("aerial16");
+				Request.Args = { FString::FromInt(Data.Id.X), FString::FromInt(Data.Id.Y) };
+				Request.TimeoutSeconds = 60.0;
+				FOsdsAtlasClient::RunBlocking(Client->GetConfig(), Request, &Box->bClosed);
+			}
+			TArray<FColor> Pixels;
+			int32 W = 0, H = 0;
+			if (IFileManager::Get().FileExists(*Cached) && UOsdsWorldResources::DecodeImageFile(Cached, Pixels, W, H) && W == H && W >= 256)
+			{
+				UOsdsWorldResources::BuildMipChain(Pixels, W, H, true, Result->Photo16Mips);
+				Result->Photo16Key = Key;
+				Result->Photo16Size = W;
+			}
+		}
 		// The scan engine's aerial eye reads this tile's part of the photograph on its own CPU thread.
 		if (!Data.AerialKey.IsEmpty() && FOsdsAerialEye::Get().IsReady())
 		{
@@ -509,6 +537,8 @@ void AOsdsWorldStreamer::RemoveTile(const FIntPoint& Tile)
 	TObjectPtr<AOsdsWorldTile> Actor;
 	if (Tiles.RemoveAndCopyValue(Tile, Actor) && Actor)
 	{
+		// The tile's own zoom-16 photograph has no other user.
+		if (Resources) Resources->ForgetAerial(FString::Printf(TEXT("a16-%d-%d.jpg"), Tile.X, Tile.Y));
 		Actor->Destroy();
 	}
 }
@@ -780,6 +810,14 @@ void AOsdsWorldStreamer::TickStreaming(float DeltaSeconds)
 			Deferred = Result;
 			break;
 		}
+		if (Result->Photo16Mips.Num() > 0 && !Resources->FindAerial(Result->Photo16Key))
+		{
+			// Its own upload frame too.
+			Resources->AddAerialMips(Result->Photo16Key, MoveTemp(Result->Photo16Mips), Result->Photo16Size, Result->Photo16Size);
+			Result->Photo16Mips.Empty();
+			Deferred = Result;
+			break;
+		}
 		const bool bOk = Result->Build.IsValid() && Result->Error.IsEmpty();
 		if (!Manager.Complete(Result->Ticket, bOk, Now))
 		{
@@ -801,11 +839,12 @@ void AOsdsWorldStreamer::TickStreaming(float DeltaSeconds)
 		Tile->SetActorLabel(FString::Printf(TEXT("Tile_%s"), *OsdsTileName(TileId)));
 #endif
 		UTexture2D* Aerial = Resources->FindAerial(Result->AerialKey);
+		UTexture2D* Photo16 = Result->Photo16Key.IsEmpty() ? nullptr : Resources->FindAerial(Result->Photo16Key);
 		const FOsdsTileBuild& B = *Result->Build;
 		UE_LOG(LogOsdsWorld, Display, TEXT("Tile %s: %d ribbons, %d stations, %d markings, %d stop signs, %d triangles, %d ground vertices conditioned, heights %.2f..%.2f m, built in %.0f ms%s"),
 			*OsdsTileName(TileId), B.Roads.Ribbons.Num(), B.Roads.NumStations(), B.MarkingQuads, B.StopSigns, B.NumTriangles(), B.ConditionedVertices,
-			B.MinHeightM, B.MaxHeightM, B.BuildMs, Aerial ? TEXT(", aerial") : TEXT(""));
-		Tile->Install(Result->Build.ToSharedRef(), Resources, Aerial, true);
+			B.MinHeightM, B.MaxHeightM, B.BuildMs, Photo16 ? TEXT(", aerial 0.5 m") : (Aerial ? TEXT(", aerial") : TEXT("")));
+		Tile->Install(Result->Build.ToSharedRef(), Resources, Aerial, true, Photo16);
 		if (!bStartPending) Tile->DropRoadTops();
 		Tiles.Add(TileId, Tile);
 		if (B.Buildings > 0)

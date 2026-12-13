@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Environment/OsdsEnvironment.h"
+#include "Engine/Texture2D.h"
 
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -565,10 +566,15 @@ void AOsdsEnvironment::ApplyExposure()
 	// Daylight may use its own limit (DaylightOpenStops, a look knob). 1.5 EV made the sunlit
 	// Miata dash black again under trees but dropped the Tail of the Dragon realism score 45.8 ->
 	// 37.3 (the reference photo is exposed for the forest), so both stay at 3 EV for now.
+	const float Day0 = FMath::SmoothStep(8.f, 11.f, static_cast<float>(ReferenceEV100));
 	const float DayOpen = FMath::Lerp(ExposureOpenStops, FMath::Min(ExposureOpenStops, bDriverView ? DriverDaylightOpenStops : DaylightOpenStops), FMath::SmoothStep(8.f, 11.f, static_cast<float>(ReferenceEV100)));
 	S.AutoExposureMinBrightness = Target - DayOpen;
 	S.bOverride_AutoExposureMaxBrightness = true;
-	S.AutoExposureMaxBrightness = Target + ExposureCloseStops;
+	// From the seat or hood in sunlight the dark car fills the lower frame and the meter opens up: the
+	// band's top was half a stop over the grey card (ExposureCloseStops), so a sunlit dry hill was
+	// always at least that bright (the Owner's Laguna Seca frames, 2026-12-12: "too bright"). There the
+	// band ends at the grey card itself.
+	S.AutoExposureMaxBrightness = Target + FMath::Lerp(ExposureCloseStops, FMath::Max(ExposureCloseStops, 0.0f), bDriverView ? Day0 : 0.0f);
 	S.bOverride_AutoExposureBias = true;
 	const float Day = FMath::SmoothStep(8.f, 11.f, static_cast<float>(ReferenceEV100));
 	S.AutoExposureBias = ExposureCompensation + DaylightCompensation * Day;
@@ -582,6 +588,32 @@ void AOsdsEnvironment::ApplyExposure()
 	S.AutoExposureLowPercent = bDriverView ? FMath::Lerp(ExposureLowPercent, DriverLowPercent, Day) : ExposureLowPercent;
 	S.bOverride_AutoExposureHighPercent = true;
 	S.AutoExposureHighPercent = 90.0f;
+	// Meter through the windscreen (3.2 item 1): from the seat or hood the car's dark dash and bonnet
+	// fill the lower third of the frame, and a meter that reads them opens up and washes out the road
+	// and the hills. A driver's eye adapts to what is out there, so the meter reads only the upper
+	// frame (white above 55 % of the height, fading to black by 68 %; estimate from the Miata seat and
+	// hood frames). Elsewhere the whole frame meters.
+	if (bDriverView && !WindscreenMeterMask)
+	{
+		const int32 N = 64;
+		WindscreenMeterMask = UTexture2D::CreateTransient(N, N, PF_B8G8R8A8);
+		if (WindscreenMeterMask)
+		{
+			WindscreenMeterMask->SRGB = false;
+			FTexture2DMipMap& Mip = WindscreenMeterMask->GetPlatformData()->Mips[0];
+			FColor* Px = static_cast<FColor*>(Mip.BulkData.Lock(LOCK_READ_WRITE));
+			for (int32 Y = 0; Y < N; ++Y)
+			{
+				const float V = (Y + 0.5f) / N;
+				const uint8 W = static_cast<uint8>(255.f * (1.f - FMath::SmoothStep(0.55f, 0.68f, V)));
+				for (int32 X = 0; X < N; ++X) Px[Y * N + X] = FColor(W, W, W, 255);
+			}
+			Mip.BulkData.Unlock();
+			WindscreenMeterMask->UpdateResource();
+		}
+	}
+	S.bOverride_AutoExposureMeterMask = bDriverView && WindscreenMeterMask;
+	S.AutoExposureMeterMask = bDriverView ? WindscreenMeterMask.Get() : nullptr;
 	S.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
 	S.AutoExposureApplyPhysicalCameraExposure = false;
 

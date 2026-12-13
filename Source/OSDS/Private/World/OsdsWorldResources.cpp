@@ -201,14 +201,21 @@ struct FDK
 	float3 Sample(Texture2D Alb, SamplerState AlbS, Texture2D Nor, SamplerState NorS, float slice, float2 p, float scale,
 		float fpx, float depthCm, float on, out float2 nOut)
 	{
+		return SampleD(Alb, AlbS, Nor, NorS, slice, p, scale, fpx, depthCm, on, 50.0, 4000.0, nOut);
+	}
+	// The same, fading in from nearCm (over nearCm) and out by farCm (over a quarter of it): the
+	// terrain's larger octaves of one slice (the terrain texture engine, OsdsWorldResources ground).
+	float3 SampleD(Texture2D Alb, SamplerState AlbS, Texture2D Nor, SamplerState NorS, float slice, float2 p, float scale,
+		float fpx, float depthCm, float on, float nearCm, float farCm, out float2 nOut)
+	{
 		scale = 1664.0 / (26.0 * max(round(1664.0 / (26.0 * scale)), 1.0));
-		float w = on * saturate((depthCm - 50.0) / 50.0) * saturate((4000.0 - depthCm) / 1000.0) * saturate(2.0 - fpx * 60.0 / scale);
+		float w = on * saturate((depthCm - nearCm) / nearCm) * saturate((farCm - depthCm) / (0.25 * farCm)) * saturate(2.0 - fpx * 60.0 / scale);
 		nOut = float2(0.0, 0.0);
 		float2 q = p / scale;
 		float2 gx = ddx(q), gy = ddy(q);
 		[branch] if (w <= 0.0) return float3(1.0, 1.0, 1.0);
 		float2 cell = float2(fmod(slice, 4.0), floor(slice / 4.0));
-		const float2 CS = float2(0.25, 0.5), INNER = float2(480.0 / 512.0, 480.0 / 512.0), TEX = float2(2048.0, 1024.0);
+		const float2 CS = float2(0.25, 0.25), INNER = float2(480.0 / 512.0, 480.0 / 512.0), TEX = float2(2048.0, 2048.0); // 4 x 4 slices
 		// clamp the footprint to mip 4 (16 atlas texels a pixel)
 		float lg = max(length(gx * CS * INNER * TEX), length(gy * CS * INNER * TEX));
 		float k = lg > 16.0 ? 16.0 / lg : 1.0;
@@ -262,10 +269,24 @@ float2 uv = LP.xy / TileSizeCm;
 float2 m = LP.xy * 0.01 + Anchor.xy;
 float4 mask = saturate(Texture2DSample(Mask, MaskSampler, uv));
 mask.rgb = pow(mask.rgb, 1.0 / 2.2); // stored as an sRGB texture; alpha is linear
-float3 photo = Texture2DSample(Aerial, AerialSampler, (Cell.xy + uv) * 0.25).rgb;
+// Cell.z 2: Aerial is the tile's own zoom-16 photograph (about 0.5 m a pixel), else a quarter of the
+// zoom-14 one (about 2 m a pixel) at Cell.xy.
+float aq = Cell.z > 1.5 ? 1.0 : 0.25;
+float3 photo = Texture2DSample(Aerial, AerialSampler, (Cell.xy + uv) * aq).rgb;
 // A sharper photograph from the AI detail engine fades in over the old one (AerialBlend 0 -> 1 over
 // 1.5 s), so the ground never changes in one frame; at 1 the old photograph is not sampled.
-if (AerialBlend < 0.999) photo = lerp(Texture2DSample(AerialPrev, AerialPrevSampler, (Cell.xy + uv) * 0.25).rgb, photo, saturate(AerialBlend));
+if (AerialBlend < 0.999) photo = lerp(Texture2DSample(AerialPrev, AerialPrevSampler, (Cell.xy + uv) * aq).rgb, photo, saturate(AerialBlend));
+// Near the car one photograph pixel (0.5-2 m) covers dozens of screen pixels: its 1-3 m blotches of
+// shadow and shrub then read as smears down a bank (Laguna Seca, the Owner's frames). There the
+// photograph only gives the colour of the ground about 8 m around (a coarser mip) and the scanned
+// ground kit below gives the detail. photoMag: 0 while a photograph pixel is under 4 screen pixels,
+// 1 from 12 (estimates, by eye on the Laguna Seca captures).
+float photoPx = TileSizeCm * 0.01 / (1024.0 * aq);
+// The narrow side of the pixel's footprint: at a grazing view a pixel is long down the road and
+// thin across it, and the smear shows across.
+float photoMag = saturate((photoPx / max(min(length(ddx(m)), length(ddy(m))), 1e-4) - 4.0) / 8.0);
+[branch] if (photoMag > 0.0)
+	photo = lerp(photo, Texture2DSampleLevel(Aerial, AerialSampler, (Cell.xy + uv) * aq, clamp(log2(8.0 / photoPx), 0.0, 8.0)).rgb, photoMag);
 float3 g1 = Texture2DSample(Grass, GrassSampler, m / sc.QP(2.3)).rgb / max(GrassMean.rgb, 0.001);
 float3 g2 = Texture2DSample(Grass, GrassSampler, m / sc.QP(9.7) + 0.31).rgb / max(GrassMean.rgb, 0.001);
 // Two scales at an irrational ratio and a rotation, so the 512 px photograph never reads as a grid.
@@ -326,6 +347,11 @@ float classL = max(dot(classColor, W), 0.0001);
 	// weights and the clamps are estimates, tuned on the Nebraska and Kansas views).
 	float3 led = classColor * lerp(1.0, clamp(sl / classL, 0.5, 1.8), 0.6) * lerp(float3(1.0, 1.0, 1.0), clamp((shot / sl) / (classColor / classL + 1e-4), 0.6, 1.6), 0.45);
 float lead = saturate(0.8 * veg + 0.7 * sand);
+// The class colour leads only while the photograph agrees with it: a cell the land cover calls sand or
+// lawn but the photograph shows as dark scrub (Laguna Seca's chaparral and oaks, about 0.1 against beach
+// sand's 0.45) keeps the photograph, or the whole hill turned white (the Owner's frame, 2026-12-12).
+// Two stops apart the class colour stops leading (estimate).
+lead *= saturate(1.0 - abs(log2(sl / classL)) * 0.5);
 float3 baseColor = Cell.z > 0.5 ? lerp(shot, led, lead) : classColor;
 // Wild cured grass keeps its own straw hue: from above, the photograph of a dry hillside is a pale
 // grey-beige (glare and 10 m blur), and letting it lead gave linear (0.25, 0.25, 0.19), white in sun.
@@ -376,7 +402,13 @@ if (GrassField > 0.5 && veg > 0.01)
 	float3 meso = gf.Meso(FieldNoise, FieldNoiseSampler, gm, dmx, dmy, GrassDry, 1.0, 1.0, clump, dryShare, 1664.0);
 	// Dry patches stand out as straw on green grass; on a dormant lawn, already straw, they barely do.
 	// (On straw the patches are only a little paler or yellower: 1.15, 1.12, 1.05, estimate.)
-	meso = lerp(meso, lerp(float3(2.6, 1.6, 2.4), float3(1.15, 1.12, 1.05), max(Dormant, cured / max(veg, 1e-3))), dryShare);
+	// Whether the ground is still green decides it, not the calendar alone: a Mediterranean summer
+	// (Laguna Seca in August) is dry without being "dormant", and the green-to-straw ratios on its
+	// already golden grass drew it grey-white (the Owner's frame, 2026-12-12). Cured wild grass
+	// (WildCuredShare) and dormancy still turn it straw.
+	float baseL = max(dot(baseColor, W), 1e-4);
+	float stillGreen = saturate((baseColor.g - max(baseColor.r, baseColor.b)) / baseL * 4.0);
+	meso = lerp(meso, lerp(float3(2.6, 1.6, 2.4), float3(1.15, 1.12, 1.05), max(max(Dormant, cured / max(veg, 1e-3)), 1.0 - stillGreen)), dryShare);
 	grass = micro * meso;
 	// nearW: parallax blade shells within 22 m
 	float nearW = saturate((2200.0 - Depth) / 400.0);
@@ -429,23 +461,131 @@ if (GrassField > 0.5 && veg > 0.01)
 // upscaler's negative mip bias), or it reads as fine black speckle over every field (#197).
 float grainW = saturate(2.0 - fpx / 0.02);
 float3 detail = (lerp(float3(1.0, 1.0, 1.0), p1, grainW) * lerp(1.0, p2, 0.4)) * (bare + paved) + grass * veg + s1 * lerp(1.0, s2, 0.6) * sand;
+float clumpMul = 1.0; // the clump field (pass 2b), applied after the detail's damping below
 // The AI detail kit (DetailKitCode): the dominant ground class picks its slice (bare soil,
 // pavement concrete, sand, leaf litter under a canopy); lawns keep the grass field. Its slope
 // tilts VN, which the normal output below takes.
 {
 	FDK dk; float2 dn;
-	float ksl = 4.0, kw = bare;
+	// Slices (lab/detail-kit/make_kit.py; 4 soil, 5 sand, 6 forest litter, 8 grass, 9 meadow, 10 gravel,
+	// 11 scree, 12 crop soil, 13 wetland, 14 cracked mud, 15 stony grass): CC0 photo scans.
+	float kslope = saturate((1.0 - VN.z) * 4.0);
+	float ksl = kslope > 0.6 ? 11.0 : (GrassDry > 0.7 ? 14.0 : (GrassDry < 0.3 ? 12.0 : 4.0)), kw = bare;
 	if (paved > kw) { ksl = 1.0; kw = paved; }
 	if (sand > kw) { ksl = 5.0; kw = sand; }
 	if (forest > kw) { ksl = 6.0; kw = forest; }
-	kw = saturate(kw * 1.5);
+	kw = max(saturate(kw * 1.5), 0.8 * photoMag * (1.0 - veg) * (1.0 - water)); // the kit carries the near detail the photograph cannot
+	// The material map (-OsdsScanMaterials): where the scan read this ~1 m cell from the photograph
+	// with some confidence, its class's scan replaces the land cover's choice (point-read: the slices
+	// are indices). 512 cells and an 8-cell guard a side (OsdsScan::Cells, Guard).
+	float smSlice = 255.0;
+	if (ScanMatOn > 0.5)
+	{
+		float4 sm = ScanMat.Load(int3(int2(clamp(uv, 0.0, 0.9999) * 512.0) + 8, 0));
+		float s0 = round(sm.r * 255.0);
+		if (s0 < 15.5 && sm.a > 0.35) { smSlice = s0; ksl = s0; kw = max(kw, 0.85 * (1.0 - water)); }
+	}
 	float3 kr = dk.Sample(DetailAlb, DetailAlbSampler, DetailNrm, DetailNrmSampler, ksl, m, ksl == 1.0 ? 1.5 : 1.2, fpx, Depth, DetailLayer, dn);
 	detail *= lerp(float3(1.0, 1.0, 1.0), kr, kw);
 	VN = normalize(VN + float3(dn * kw, 0.0));
+	// Grass gets a scanned relief too (its colour stays the grass field's): meadow where the season
+	// dries it, stones in it on slopes, wet ground in a humid climate's hollows.
+	float gw = saturate(veg * (1.0 - forest) * 1.5);
+	if (gw > 0.01)
+	{
+		float2 gn;
+		float gsl = smSlice < 15.5 ? smSlice : (kslope > 0.4 ? 15.0 : (GrassDry > 0.5 ? 9.0 : 8.0));
+		float3 gr = dk.Sample(DetailAlb, DetailAlbSampler, DetailNrm, DetailNrmSampler, gsl, m + 0.37, 0.9, fpx, Depth, DetailLayer, gn);
+		detail *= lerp(float3(1.0, 1.0, 1.0), lerp(1.0, dot(gr, W), lerp(0.7, 1.0, photoMag)), gw);
+		VN = normalize(VN + float3(gn * gw, 0.0));
+	}
+	// Terrain texture engine, the far octaves (the Owner: "terrain still has no texture"). The scans
+	// above stop at 40 m, where the ground is only the 0.5-2 m photograph and reads as smooth. Two
+	// larger octaves of the same class's scan carry its pattern out: one slice per 6.4 m from 15 m to
+	// 300 m, one per 37 m from 50 m to 3 km (clumps, stones, bare patches and tufts become the field's
+	// mottling at those sizes). Each fades in where the one below has room, so no size repeats on
+	// screen; luminance only, so the photograph keeps the colour. About 0.2 ms (estimate: 12 fetches).
+	{
+		float fsl = smSlice < 15.5 ? smSlice : (veg > max(max(bare, sand), paved) ? (kslope > 0.4 ? 15.0 : (GrassDry > 0.5 ? 9.0 : 8.0)) : ksl);
+		float fw = (1.0 - water) * (1.0 - 0.7 * paved);
+		float2 n1, n2;
+		// The short axis gates them (3.2 item 3): fpx is the long axis of the pixel's footprint, which on
+		// ground seen from a seat is 5-20 times the short one, so its gate shut both octaves at about 20 m.
+		float fpxS = max(min(length(dmx), length(dmy)), 1e-4);
+		float3 f1 = dk.SampleD(DetailAlb, DetailAlbSampler, DetailNrm, DetailNrmSampler, fsl, m + 0.11, 6.4, fpxS, Depth, DetailLayer, 1500.0, 30000.0, n1);
+		float3 f2 = dk.SampleD(DetailAlb, DetailAlbSampler, DetailNrm, DetailNrmSampler, fsl, m + 0.53, 37.0, fpxS, Depth, DetailLayer, 5000.0, 300000.0, n2);
+		detail *= lerp(1.0, dot(f1, W), 0.8 * fw) * lerp(1.0, dot(f2, W), 0.6 * fw);
+		VN = normalize(VN + float3((n1 * 0.5 + n2 * 0.25) * fw, 0.0));
+		// Clumps at the scale the eye resolves (pass 2b). Past about 20 m a scan's own grain is finer than
+		// a pixel and its mips average it to grey; a real dry hillside still reads as texture because its
+		// grass grows in tussocks and shrubs with shaded gaps between, about 0.3-4 m apart (estimate,
+		// California annual grassland and chaparral). So the clump field is picked per pixel at about six
+		// pixels a clump, between world-anchored octaves 0.25 m to 4 m apart (two fetches, crossfaded
+		// by distance, so it never swims), and given a hard edge: lit tops, shaded gaps.
+		// The footprint's geometric mean, and derivatives with the anisotropy clamped to 2:1, so a grazing
+		// bank is not blurred by the long axis of a trilinear (isotropic) fetch.
+		float la = length(dmx), lb = length(dmy);
+		float cpx = max(sqrt(la * lb), 1e-4);
+		float2 cdx = dmx * min(1.0, 2.0 * cpx / max(la, 1e-5)), cdy = dmy * min(1.0, 2.0 * cpx / max(lb, 1e-5));
+		float cL = clamp(log2(cpx * 6.0), -2.0, 2.0);
+		float cw = saturate((cpx - 0.012) / 0.02) * saturate((3.0 - log2(cpx * 6.0)) * 1.0) * (1.0 - water) * (1.0 - paved);
+		[branch] if (cw > 0.0)
+		{
+			FGF fc;
+			float o0 = floor(cL), ct = cL - o0;
+			float c0 = fc.T(FieldNoise, FieldNoiseSampler, m, cdx, cdy, exp2(-o0), 1664.0, float2(0.37, 0.19)).b;
+			float c1 = fc.T(FieldNoise, FieldNoiseSampler, m, cdx, cdy, exp2(-o0 - 1.0), 1664.0, float2(0.61, 0.47)).b;
+			float cn = smoothstep(0.32, 0.68, lerp(c0, c1, ct));
+			// Dry grass and scrub: strong (tussocks); green lawn weaker (estimate).
+			float cs = (0.55 * veg * lerp(0.6, 1.0, GrassDry) + 0.3 * bare + 0.2 * sand) * cw;
+			clumpMul = lerp(1.0, lerp(0.55, 1.3, cn), cs);
+		}
+	}
 }
 float dl = dot(detail, W);
 float3 hue = lerp(float3(1.0, 1.0, 1.0), detail / max(dl, 0.001), 0.3 * veg + 0.15 * sand);
 baseColor *= lerp(1.0, dl, 0.55 * veg + 0.25 * sand + 0.4 * (bare + paved)) * hue;
+)HLSL" /* MSVC caps one literal at 16 KB */ R"HLSL(// Weathering (generative-realism loop 4; the Owner: "organic imperfection, weathering, randomness"). Real
+// ground is never one cover: a lawn has worn and bare spots, a field edge has tufts, bare soil has damp
+// hollows, stones and a crust. Three world-anchored noises (2.7 m, 9 m, 31 m; periods that divide the
+// anchor, so both tiles of a seam agree) mix the tile's own classes by rules of aridity (GrassDry),
+// slope and cover. Shares and colours are (estimate), checked against photoreal edits and Street View
+// by eye (docs/research/graphics-plan.md, section 8). About 0.1 ms: two fetches and a stone hash.
+{
+	FGF wf;
+	float4 nA = wf.T(FieldNoise, FieldNoiseSampler, m, dmx, dmy, 1.0 / 2.7, 1664.0, float2(0.41, 0.17));
+	float4 nB = wf.T(FieldNoise, FieldNoiseSampler, m, dmx, dmy, 1.0 / 31.0, 1664.0, float2(0.77, 0.53));
+	float n1 = nA.r, n2 = nA.b * 0.6 + nB.g * 0.4, n3 = nB.a;
+	float slope = saturate((1.0 - VN.z) * 4.0); // 0 flat, 1 at about 40 degrees
+	float wet = 1.0 - GrassDry;
+	float3 soil = palette.Mix(0.0, 0.0, 0.0, 1.0, TintGrass.rgb, TintSoil.rgb, TintSand.rgb, TintPaved.rgb);
+	// 1. Worn and bare spots in grass: more where it is dry and on slopes, in clusters (n1 inside n3).
+	float bareShare = lerp(0.04, 0.22, GrassDry) + 0.12 * slope;
+	float worn = smoothstep(1.0 - bareShare, 1.0 - bareShare + 0.08, n1 * 0.6 + n3 * 0.4) * veg * (1.0 - forest);
+	baseColor = lerp(baseColor, soil * lerp(0.8, 1.15, n2), worn * (1.0 - water));
+	// 2. Tufts and weeds on bare soil and gravel where it ever rains (not on pavement or desert sand).
+	float tuft = smoothstep(0.62, 0.72, n1) * bare * saturate(wet * 1.5) * (1.0 - slope);
+	float3 weed = lerp(float3(0.05, 0.075, 0.03), float3(0.13, 0.11, 0.07), saturate(GrassDry + Dormant));
+	baseColor = lerp(baseColor, weed, tuft * 0.8 * (1.0 - water));
+	// 3. Moisture: hollows and shaded patches of soil are darker (wet soil reflects about 0.6x, Lobell and
+	// Asner 2002), more so in humid climates; dry crust is paler and greyer.
+	float damp = smoothstep(0.35, 0.15, n2) * wet * (bare + sand * 0.5 + veg * 0.3);
+	float crust = smoothstep(0.65, 0.85, n2) * GrassDry * (bare + sand);
+	baseColor *= lerp(1.0, 0.62, damp);
+	baseColor = lerp(baseColor, dot(baseColor, W) * float3(1.08, 1.05, 1.0) * 1.15, crust * 0.5);
+	// 4. Stones on bare ground, slopes and gravel, within 20 m: 6.4 cm cells, a few per square metre.
+	float nearS = saturate((2000.0 - Depth) / 500.0) * saturate(2.0 - fpx / 0.03);
+	if (nearS > 0.0)
+	{
+		float2 sc6 = m / 0.064; // 6.4 cm cells: 26000 of them per 1664 m anchor period
+		float2 si = floor(sc6), sf = frac(sc6) - 0.5;
+		float h = sc.Hash(si, 37.0, 26000.0);
+		float rad = 0.18 + 0.25 * frac(h * 7.13);
+		float stone = step(1.0 - (0.06 + 0.25 * slope) * (bare + 0.4 * sand + 0.2 * veg * GrassDry), h) * (1.0 - smoothstep(rad - 0.08, rad, length(sf)));
+		float3 rockc = float3(0.20, 0.19, 0.17) * lerp(0.7, 1.4, frac(h * 31.7));
+		baseColor = lerp(baseColor, rockc, stone * nearS * (1.0 - water));
+	}
+}
 // Steep ground (road cuts, banks, gullies): bare soil from 30 degrees, rock from 35 to 45,
 // rock with horizontal bedding bands. Within 60 m the grain is sampled triplanar so a cut face
 // is not stretched; farther away a pixel covers centimetres of face, the grain averages out
@@ -484,6 +624,28 @@ baseColor *= lerp(1.0, dl, 0.55 * veg + 0.25 * sand + 0.4 * (bare + paved)) * hu
 		baseColor = lerp(baseColor, face, steep * bareShare * (1.0 - water));
 	}
 }
+// Terrain texture engine, pass 2: relief you see at 40 m to 3 km. Colour detail blurs away there (a
+// pixel covers 0.2-1 m); what makes a real hillside read as textured is light on its shape: shrubs,
+// oak crowns and grass clumps stand up and throw shade. The aerial photograph tells where they are:
+// on vegetated and bare ground, darker is taller (crowns and shrubs over grass and soil), so the
+// photograph's log luminance is a height field, about 1 m of height per e-fold of brightness
+// (estimate), and its slope tilts the normal the sun lights. Sampled at the mip the pixel covers,
+// so it never aliases; off on water and pavement. Four fetches (about 0.1 ms, estimate).
+{
+	float tex = 1.0 / 1024.0;
+	float2 tuv = (Cell.xy + uv) * aq;
+	float plod = clamp(log2(max(min(length(ddx(m)), length(ddy(m))) / photoPx, 1.0)), 0.0, 6.0);
+	float ts = tex * exp2(plod); // one texel of that mip
+	float hx1 = log(max(dot(Texture2DSampleLevel(Aerial, AerialSampler, tuv + float2(ts, 0.0), plod).rgb, W), 1e-3));
+	float hx0 = log(max(dot(Texture2DSampleLevel(Aerial, AerialSampler, tuv - float2(ts, 0.0), plod).rgb, W), 1e-3));
+	float hy1 = log(max(dot(Texture2DSampleLevel(Aerial, AerialSampler, tuv + float2(0.0, ts), plod).rgb, W), 1e-3));
+	float hy0 = log(max(dot(Texture2DSampleLevel(Aerial, AerialSampler, tuv - float2(0.0, ts), plod).rgb, W), 1e-3));
+	float span = 2.0 * photoPx * exp2(plod); // metres between the two taps
+	float2 grad = -float2(hx1 - hx0, hy1 - hy0) / span * 1.0; // metres of height per metre (darker is taller)
+	grad = clamp(grad, -0.6, 0.6);
+	float rw = (1.0 - water) * (1.0 - paved) * (Cell.z > 0.5 ? 1.0 : 0.0) * saturate((300000.0 - Depth) / 100000.0);
+	VN = normalize(VN - float3(grad * rw, 0.0));
+}
 // Winter dormancy (Dormant, OsdsClimate::DormantShare): anything green, from the class colour or
 // from a summer photograph, turns straw: the same hue as DormantGrassTint (1.2, 0.98, 0.66) at
 // 1.6x the photograph's luminance, capped at 0.16 (green grass reflects about 0.07 of visible
@@ -515,8 +677,14 @@ baseColor *= lerp(1.0, dl, 0.55 * veg + 0.25 * sand + 0.4 * (bare + paved)) * hu
 	// The exact pull toward grey that leaves saturation sMax (c' = L + k (c - L)).
 	float den = (mx - mn) - sMax * (mx - Lb);
 	baseColor = Lb + (baseColor - Lb) * (sat > sMax && den > 1e-5 ? saturate(sMax * Lb / den) : 1.0);
-	baseColor *= min(1.0, lerp(0.8, 0.18, veg) / Lb);
+	// The cap is a green canopy's: cured and dry grass reflect more, about 0.25-0.35 in the visible
+	// (estimate, USGS Spectral Library dry grass), so a dry field may sit higher (3.2 item 2).
+	float vegCap = lerp(0.18, 0.30, saturate(max(GrassDry, cured / max(veg, 1e-3))));
+	baseColor *= min(1.0, lerp(0.8, vegCap, veg) / Lb);
 }
+// The clumps go on after the albedo cap: a pale dry hill sits at the cap, and a cap applied after them
+// flattened their lit half and with it the whole pattern (seen 2026-12-12, Laguna Seca bank).
+baseColor *= clumpMul;
 // The ground recipe (OsdsGroundRecipe, lab/look/tile-projector.md; RecipeOn 0 without one): one texel
 // per 0.54 m, built on the tile worker from what the tile placed. R wear (grass trodden thin beside paths
 // and in patches), G grime (wall bases, kerbs), B litter (the ring under a palm), A edge (near a cover
@@ -619,6 +787,36 @@ float fine = lerp(1.0, a, 0.45);
 float macro3 = dot(Texture2DSampleLevel(Asphalt, AsphaltSampler, m / sc.QP(1597.0) + 0.13, 6.0).rgb, W) / meanL;
 float paveAge = smoothstep(0.9, 1.06, macro3);
 float3 col = Tint.rgb * (lerp(0.055, 0.125, paveAge) / 0.085) * fine * v;
+)HLSL") TEXT(R"HLSL(
+// A concrete pavement (vertex alpha 0.85, read from the aerial photograph; generative-realism loop 3;
+// VC.g stays the graded gravel shoulder): aged
+// portland-cement concrete, albedo about 0.25-0.35 (Pomerantz et al., LBNL; estimate for the
+// mix), lighter and greyer than asphalt, with transverse contraction joints every 4.5 m (AASHTO
+// jointed plain concrete pavement spacing, 4-6 m), dark sealed lines a centimetre wide.
+{
+	float3 pcc = float3(0.30, 0.295, 0.275) * lerp(1.0, a, 0.22) * lerp(1.0, macro, 0.2) * lerp(1.0, macro2, 0.15);
+	float joint = 0.0;
+	const float pccRoad = (VA > 0.8 && VA < 0.9) ? 1.0 : 0.0;
+	if (pccRoad > 0.5)
+	{
+		// Joints across the road: the world grid's nearer axis to the road (the ribbon's own
+		// station is not in the material), drawn as a filtered line so it neither shimmers nor vanishes.
+		// The across-road direction is the gradient of UV0.x (metres to the edge) in world metres; the
+		// joints run along it. Its sign flips at the crown, which mirrors nothing: the joints sit at
+		// whole multiples of 4.5 m either way.
+		float2 jmx = ddx(m), jmy = ddy(m);
+		float2 jdd = float2(ddx(UV0.x), ddy(UV0.x));
+		float jdet = jmx.x * jmy.y - jmx.y * jmy.x;
+		float2 acrossDir = float2(jdd.x * jmy.y - jdd.y * jmx.y, jdd.y * jmx.x - jdd.x * jmx.x) * (abs(jdet) > 1e-12 ? 1.0 / jdet : 0.0);
+		acrossDir = length(acrossDir) > 1e-4 ? normalize(acrossDir) : float2(1.0, 0.0);
+		float along = dot(m, float2(-acrossDir.y, acrossDir.x));
+		float jw = max(fwidth(along), 1e-4);
+		float jd = abs(frac(along / 4.5 + 0.5) - 0.5) * 4.5;
+		joint = saturate(1.0 - jd / max(0.012, jw)) * (1.0 - smoothstep(0.05, 0.25, jw));
+	}
+	col = lerp(col, pcc * lerp(1.0, 0.55, joint), pccRoad);
+}
+)HLSL") TEXT(R"HLSL(
 float3 gravel = float3(0.26, 0.23, 0.19) * lerp(1.0, a, 1.0);
 // Broken edges (#129; UV0 = metres out from the ribbon's edge and the paved width beyond it, UV1 =
 // amplitude and gravel shoulder). The pavement ends on a ragged line about the true edge: slow wander
@@ -726,7 +924,7 @@ Roughness = lerp(Roughness, 0.66, VC.b * track);
 	#define SC_VN(q, o) (lerp(lerp(SC_TH(floor(q) + o), SC_TH(floor(q) + o + float2(1.0, 0.0)), smoothstep(0.0, 1.0, frac(q).x)), lerp(SC_TH(floor(q) + o + float2(0.0, 1.0)), SC_TH(floor(q) + o + float2(1.0, 1.0)), smoothstep(0.0, 1.0, frac(q).x)), smoothstep(0.0, 1.0, frac(q).y)))
 	float2 tq = m / 3.7;
 	float fld = 0.72 * SC_VN(tq, float2(0.0, 0.0)) + 0.28 * SC_VN(tq * 2.6 + float2(3.1, 7.7), float2(11.0, 5.0));
-	float age = saturate((macro2 - 0.97) * 5.0) * (1.0 - grav) * (VA < 0.75 ? 0.0 : 1.0);
+	float age = saturate((macro2 - 0.97) * 5.0) * (1.0 - grav) * (VA < 0.75 ? 0.0 : 1.0) * ((VA > 0.8 && VA < 0.9) ? 0.0 : 1.0);
 	// The footprint that matters is the one across the crack: a crack running down the road stays a few
 	// centimetres across a pixel long after the pixel is a metre long (it vanished at 12 m with the isotropic
 	// size). The field's gradient in metres comes from its screen gradient and the pixel's metres (mx, my, det).
@@ -831,7 +1029,7 @@ if (cover01 > 0.001)
 	// saturation (GroundCode). The bare class palette is a saturated green that, on dry or
 	// photo-led ground, read as a neon band along the road edge; follow the terrain's own steps.
 	{
-		float3 pic = Texture2DSampleGrad(Aerial, AerialSampler, (Cell.xy + vergeUv) * 0.25, vergeDx * 0.25, vergeDy * 0.25).rgb * AerialGain;
+		float3 pic = Texture2DSampleGrad(Aerial, AerialSampler, (Cell.xy + vergeUv) * (Cell.z > 1.5 ? 1.0 : 0.25), vergeDx * (Cell.z > 1.5 ? 1.0 : 0.25), vergeDy * (Cell.z > 1.5 ? 1.0 : 0.25)).rgb * AerialGain;
 		float pl = max(dot(pic, W), 0.0001);
 		float tgt = pl < 0.16 ? pl : 0.16 + (pl - 0.16) * 0.4;
 		pic *= tgt / pl;
@@ -1333,6 +1531,10 @@ if (layOn > 0.5)
 	r0 = lerp(r0, 1.0, mt1.a * ageL * 0.3);
 	float wetL = saturate(Wet);
 	r0 = lerp(r0, mt1.g, wetL);
+	// Unglazed mineral walls (concrete, render, brick, stone) are matte, roughness about 0.8-0.95
+	// (estimate); a low table value or scan ratio made concrete boxes shine (the Owner, 2026-12-12).
+	// Metals and glazes (F0 above a dielectric's 0.04; mt0.r is F0 x 10) keep theirs.
+	if (mt0.a < 0.5 && mt0.r <= 0.45) r0 = max(r0, 0.78);
 	rough = lerp(r0, rough, rPane); // the panes keep their glass roughness
 	col *= lerp(1.0, mt1.r * 2.5, wetL * (1.0 - rPane));
 	metal = mt0.a * (1.0 - rPane);
@@ -1622,6 +1824,8 @@ return col;
 			AddInput(Custom, TEXT("Mask"), TextureParam(Material, TEXT("Mask"), DefaultTexture));
 			AddInput(Custom, TEXT("Recipe"), TextureParam(Material, TEXT("Recipe"), DefaultTexture));
 			AddInput(Custom, TEXT("RecipeOn"), ScalarParam(Material, TEXT("RecipeOn"), 0.f));
+			AddInput(Custom, TEXT("ScanMat"), TextureParam(Material, TEXT("ScanMat"), DefaultTexture));
+			AddInput(Custom, TEXT("ScanMatOn"), ScalarParam(Material, TEXT("ScanMatOn"), 0.f));
 			AddInput(Custom, TEXT("RecipeGain"), ScalarParam(Material, TEXT("RecipeGain"), 1.f));
 			AddInput(Custom, TEXT("Aerial"), TextureParam(Material, TEXT("Aerial"), DefaultTexture));
 			AddInput(Custom, TEXT("AerialPrev"), TextureParam(Material, TEXT("AerialPrev"), DefaultTexture));
@@ -1938,7 +2142,11 @@ void UOsdsWorldResources::Initialise()
 		return CreateTexture(this, Name, Pixels, W, H, true, true);
 	};
 	AsphaltTexture = LoadDetail(TEXT("data/art/ground/asphalt.jpg"), TEXT("T_OsdsAsphalt"), AsphaltMean);
-	GrassTexture = LoadDetail(TEXT("data/art/ground/grass-detail.jpg"), TEXT("T_OsdsGrass"), GrassMean);
+	// The lawn's micro texture: ambientCG Grass004 (CC0, a 2K blade-level scan, scripts/fetch-cc0.ps1
+	// -Resolution 2k) when fetched, else the 640 px photograph kept in git.
+	GrassTexture = FPaths::FileExists(FPaths::Combine(OsdsTileData::RepositoryRoot(), TEXT("data/art/cc0/ambientcg/Grass004/Grass004_2K-JPG_Color.jpg")))
+		? LoadDetail(TEXT("data/art/cc0/ambientcg/Grass004/Grass004_2K-JPG_Color.jpg"), TEXT("T_OsdsGrass"), GrassMean)
+		: LoadDetail(TEXT("data/art/ground/grass-detail.jpg"), TEXT("T_OsdsGrass"), GrassMean);
 	SandTexture = LoadDetail(TEXT("data/art/ground/mineral-ground.png"), TEXT("T_OsdsSand"), SandMean);
 	// The AI detail kit (lab/detail-kit, docs/research/world-detail-methods.md): albedo ratios and
 	// normals, 4 x 2 slices; when missing, a flat stand-in (ratio 1, flat normal) keeps it inert.

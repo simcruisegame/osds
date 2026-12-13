@@ -85,6 +85,10 @@ struct OSDS_API FOsdsGraphics
 
 	/** The preset last applied (High before any Apply). */
 	static EOsdsGraphicsPreset Current();
+	/** Whether the player chose DLSS (default no: TSR is the default upscaler). */
+	static bool WantsDlss();
+	/** Saves the player's DLSS choice and applies the current preset again. */
+	static void SetWantsDlss(bool bWants);
 
 	/** The five choices shown on the Settings page and saved in preferences. */
 	static FString ChoiceName(EOsdsGraphicsChoice Choice);

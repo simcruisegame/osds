@@ -205,7 +205,7 @@ AOsdsWorldTile::AOsdsWorldTile()
 	RootComponent = Mesh;
 }
 
-void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWorldResources* Resources, UTexture2D* Aerial, bool bAsyncCollision)
+void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWorldResources* Resources, UTexture2D* Aerial, bool bAsyncCollision, UTexture2D* Photo16)
 {
 
 	Build = InBuild;
@@ -495,9 +495,15 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 		RecipeTexture = InBuild->RecipeMips.Num() > 0
 			? UOsdsWorldResources::CreateTextureFromMips(this, NAME_None, MoveTemp(InBuild->RecipeMips), OsdsGroundRecipe::Size, OsdsGroundRecipe::Size, true, false)
 			: nullptr;
+		ScanMatTexture = InBuild->ScanMatMips.Num() > 0
+			? UOsdsWorldResources::CreateTextureFromMips(this, NAME_None, MoveTemp(InBuild->ScanMatMips), OsdsScan::Stored, OsdsScan::Stored, false, false)
+			: nullptr;
 		const FVector2d Anchor = OsdsTileBuilder::TextureAnchorM(TileId, InBuild->TileSizeM);
 		const FIntPoint AerialTile = OsdsGeo::AerialTileOf(TileId);
-		const FLinearColor Cell(TileId.X - AerialTile.X * 4, TileId.Y - AerialTile.Y * 4, Aerial ? 1.f : 0.f, 0.f);
+		// With the tile's own zoom-16 photograph: the whole texture is this tile (Cell.z 2).
+		const FLinearColor Cell = (Aerial && Photo16) ? FLinearColor(0.f, 0.f, 2.f, 0.f)
+			: FLinearColor(TileId.X - AerialTile.X * 4, TileId.Y - AerialTile.Y * 4, Aerial ? 1.f : 0.f, 0.f);
+		if (Aerial && Photo16) Aerial = Photo16;
 		Materials.Reset();
 		for (int32 i = 0; i < static_cast<int32>(EOsdsTileLayer::Count); ++i)
 		{
@@ -509,6 +515,8 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 			MID->SetTextureParameterValue(TEXT("Mask"), MaskTexture ? MaskTexture.Get() : Resources->BlankTexture.Get());
 			MID->SetTextureParameterValue(TEXT("Recipe"), RecipeTexture ? RecipeTexture.Get() : Resources->BlankTexture.Get());
 			MID->SetScalarParameterValue(TEXT("RecipeOn"), RecipeTexture ? 1.f : 0.f);
+			MID->SetTextureParameterValue(TEXT("ScanMat"), ScanMatTexture ? ScanMatTexture.Get() : Resources->BlankTexture.Get());
+			MID->SetScalarParameterValue(TEXT("ScanMatOn"), ScanMatTexture ? 1.f : 0.f);
 			MID->SetTextureParameterValue(TEXT("Aerial"), Aerial ? Aerial : Resources->BlankTexture.Get());
 			MID->SetTextureParameterValue(TEXT("Grass"), Resources->GrassTexture);
 			MID->SetTextureParameterValue(TEXT("Sand"), Resources->SandTexture);

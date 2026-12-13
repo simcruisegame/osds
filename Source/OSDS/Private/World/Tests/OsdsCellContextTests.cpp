@@ -278,6 +278,13 @@ bool FOsdsClimateTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("a Mediterranean dry summer is not dormancy"), OsdsClimate::DormantShare(OsdsClimate::KoppenFromCode(TEXT("Csb")), NAME_None, 36.4, 7), 0.0f);
 	TestEqual(TEXT("nor is a desert"), OsdsClimate::DormantShare(OsdsClimate::KoppenFromCode(TEXT("BWh")), NAME_None, 33.4, 1), 0.0f);
 	TestTrue(TEXT("no dormancy leaves the class colour"), OsdsClimate::DormantGrassTint(0.0f).Equals(FLinearColor::White));
+	// Leaf-off broadleaves (generative-realism loop 2): bare in a continental February, in leaf in July,
+	// never in the tropics, and the Gulf coast keeps more leaves than Tennessee.
+	TestEqual(TEXT("a continental February is leaf-off"), OsdsClimate::LeafOffShare(Dfa, NAME_None, 41.0, 2), 1.0f);
+	TestEqual(TEXT("July is in leaf"), OsdsClimate::LeafOffShare(Dfa, NAME_None, 41.0, 7), 0.0f);
+	TestEqual(TEXT("the tropics never drop"), OsdsClimate::LeafOffShare(OsdsClimate::KoppenFromCode(TEXT("Af")), NAME_None, 19.7, 1), 0.0f);
+	TestTrue(TEXT("Florida keeps more leaves than Tennessee in January"),
+		OsdsClimate::LeafOffShare(OsdsClimate::KoppenFromCode(TEXT("Cfa")), NAME_None, 27.0, 1) < OsdsClimate::LeafOffShare(OsdsClimate::KoppenFromCode(TEXT("Cfa")), NAME_None, 35.5, 1));
 	const FLinearColor Green = OsdsScan::GroundClassColour(OsdsScan::EClass::GrassShort);
 	const FLinearColor Straw = OsdsClimate::DormantGrassTint(1.0f) * Green;
 	TestTrue(TEXT("straw is lighter than green grass and within the grass albedo limit"),

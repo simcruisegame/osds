@@ -20,7 +20,11 @@ public class OsdsUpscaler : ModuleRules
 		string Sdk = Path.Combine(Target.ProjectFile.Directory.FullName, "ThirdParty", "DLSS");
 		string Library = Path.Combine(Sdk, "lib", "nvsdk_ngx_d.lib");
 		string Dll = Path.Combine(Sdk, "bin", "nvngx_dlss.dll");
-		bool bHasSdk = Target.Platform == UnrealTargetPlatform.Win64 && File.Exists(Library) && File.Exists(Dll);
+		// Owner decision 2026-12-12: releases never carry any part of the DLSS SDK (no DLL, no
+		// linked library, no NVIDIA marks). Only the editor build of a player who ran scripts/fetch-dlss.ps1
+		// (OSDS.exe -game from the editor binaries) uses it; every packaged game target upscales with TSR.
+		bool bReleaseBuild = Target.Type != TargetType.Editor;
+		bool bHasSdk = !bReleaseBuild && Target.Platform == UnrealTargetPlatform.Win64 && File.Exists(Library) && File.Exists(Dll);
 		// Rebuild the rules when the SDK is fetched or removed.
 		ExternalDependencies.Add(Library);
 		PrivateDefinitions.Add("OSDS_WITH_DLSS=" + (bHasSdk ? "1" : "0"));
@@ -31,12 +35,6 @@ public class OsdsUpscaler : ModuleRules
 		PrivateIncludePaths.Add(Path.Combine(Sdk, "include"));
 		PublicAdditionalLibraries.Add(Library);
 
-		// A packaged game carries NVIDIA's DLL only when asked: distributing it brings the SDK
-		// licence's attribution terms (licenses/NVIDIA DLSS.txt), which the Owner decides.
-		if (Target.Type != TargetType.Editor && Environment.GetEnvironmentVariable("OSDS_SHIP_DLSS") == "1")
-		{
-			RuntimeDependencies.Add("$(TargetOutputDir)/nvngx_dlss.dll", Dll);
-			RuntimeDependencies.Add("$(TargetOutputDir)/nvngx_dlss.license.txt", Path.Combine(Sdk, "bin", "nvngx_dlss.license.txt"), StagedFileType.NonUFS);
-		}
+		// The DLL is not staged into any package (see licenses/NVIDIA DLSS.txt, "Release rule").
 	}
 }
