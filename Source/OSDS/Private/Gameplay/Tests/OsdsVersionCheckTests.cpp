@@ -47,4 +47,51 @@ bool FOsdsVersionParseLatestTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsVersionPageTest, "OSDS.UI.VersionCheck.OnlyTheProjectsPagesOpen", OsdsVersionCheckTest::Flags)
+bool FOsdsVersionPageTest::RunTest(const FString& Parameters)
+{
+	TestTrue(TEXT("a release page of the project"), FOsdsVersionCheck::IsReleasePage(TEXT("https://github.com/simcruisegame/osds/releases/tag/v3.2.0")));
+	TestTrue(TEXT("the fixed latest page"), FOsdsVersionCheck::IsReleasePage(FOsdsVersionCheck::LatestPage()));
+	TestFalse(TEXT("http is refused"), FOsdsVersionCheck::IsReleasePage(TEXT("http://github.com/simcruisegame/osds/releases/tag/v3.2.0")));
+	TestFalse(TEXT("another repository"), FOsdsVersionCheck::IsReleasePage(TEXT("https://github.com/someone/osds/releases/tag/v3.2.0")));
+	TestFalse(TEXT("a look-alike repository name"), FOsdsVersionCheck::IsReleasePage(TEXT("https://github.com/simcruisegame/osds-fake/releases")));
+	TestFalse(TEXT("a look-alike host"), FOsdsVersionCheck::IsReleasePage(TEXT("https://github.com.example.org/simcruisegame/osds/")));
+	TestFalse(TEXT("a user part before another host"), FOsdsVersionCheck::IsReleasePage(TEXT("https://github.com/simcruisegame/osds/@example.org/x")));
+	TestFalse(TEXT("a path that climbs out"), FOsdsVersionCheck::IsReleasePage(TEXT("https://github.com/simcruisegame/osds/../../someone/else")));
+	TestFalse(TEXT("a second command after a space"), FOsdsVersionCheck::IsReleasePage(TEXT("https://github.com/simcruisegame/osds/ calc.exe")));
+	TestFalse(TEXT("a quote"), FOsdsVersionCheck::IsReleasePage(TEXT("https://github.com/simcruisegame/osds/\" & calc")));
+	TestFalse(TEXT("a file"), FOsdsVersionCheck::IsReleasePage(TEXT("file:///C:/Windows/System32/calc.exe")));
+	TestFalse(TEXT("empty"), FOsdsVersionCheck::IsReleasePage(TEXT("")));
+	TestEqual(TEXT("the page of an answer"), FOsdsVersionCheck::ParseReleasePage(TEXT("{\"tag_name\":\"v3.2.0\",\"html_url\":\"https://github.com/simcruisegame/osds/releases/tag/v3.2.0\"}")),
+		FString(TEXT("https://github.com/simcruisegame/osds/releases/tag/v3.2.0")));
+	TestTrue(TEXT("a page elsewhere in an answer is dropped"), FOsdsVersionCheck::ParseReleasePage(TEXT("{\"tag_name\":\"v3.2.0\",\"html_url\":\"https://example.org/get\"}")).IsEmpty());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsVersionAnswerTest, "OSDS.UI.VersionCheck.NoAnswerShowsNothing", OsdsVersionCheckTest::Flags)
+bool FOsdsVersionAnswerTest::RunTest(const FString& Parameters)
+{
+	const FString Good = TEXT("{\"tag_name\":\"v3.2.0\",\"draft\":false,\"prerelease\":false,\"html_url\":\"https://github.com/simcruisegame/osds/releases/tag/v3.2.0\"}");
+	FString Line = TEXT("old"), Page = TEXT("old");
+	FOsdsVersionCheck::Answer(false, 0, FString(), TEXT("3.1.0"), Line, Page);
+	TestTrue(TEXT("offline: no line and no page"), Line.IsEmpty() && Page.IsEmpty());
+	FOsdsVersionCheck::Answer(true, 403, TEXT("{\"message\":\"API rate limit exceeded\"}"), TEXT("3.1.0"), Line, Page);
+	TestTrue(TEXT("rate limit: nothing"), Line.IsEmpty() && Page.IsEmpty());
+	FOsdsVersionCheck::Answer(true, 403, Good, TEXT("3.1.0"), Line, Page);
+	TestTrue(TEXT("an error code with a good body: nothing"), Line.IsEmpty() && Page.IsEmpty());
+	FOsdsVersionCheck::Answer(true, 200, TEXT("<html>busy</html>"), TEXT("3.1.0"), Line, Page);
+	TestTrue(TEXT("not JSON: nothing"), Line.IsEmpty() && Page.IsEmpty());
+	FOsdsVersionCheck::Answer(true, 200, TEXT("{\"tag_name\":\"v3.2.0-rc1\",\"prerelease\":true}"), TEXT("3.1.0"), Line, Page);
+	TestTrue(TEXT("a pre-release: nothing"), Line.IsEmpty() && Page.IsEmpty());
+	FOsdsVersionCheck::Answer(true, 200, Good, TEXT("3.2.0"), Line, Page);
+	TestTrue(TEXT("up to date: nothing"), Line.IsEmpty() && Page.IsEmpty());
+	FOsdsVersionCheck::Answer(true, 200, Good, TEXT("3.1.0"), Line, Page);
+	TestEqual(TEXT("a newer release: the line"), Line, FString(TEXT("Version 3.2.0 is available (you have 3.1.0)")));
+	TestEqual(TEXT("a newer release: its page"), Page, FString(TEXT("https://github.com/simcruisegame/osds/releases/tag/v3.2.0")));
+	FOsdsVersionCheck::Answer(true, 200, TEXT("{\"tag_name\":\"v3.2.0\",\"html_url\":\"https://example.org/get\"}"), TEXT("3.1.0"), Line, Page);
+	TestEqual(TEXT("a page elsewhere: the project's latest page in its place"), Page, FString(FOsdsVersionCheck::LatestPage()));
+	TestTrue(TEXT("the time limit is about 5 s"), UOsdsVersionSubsystem::TimeLimitS <= 5.f);
+	return true;
+}
+
 #endif

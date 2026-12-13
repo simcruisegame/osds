@@ -282,6 +282,7 @@ FOsdsMenuState AOsdsPlayerController::MenuState() const
 	Set(EOsdsMenuRow::Trigger, AfterDot(10));
 	FOsdsMenuValue* Graphics = Set(EOsdsMenuRow::Graphics, FOsdsGraphics::ChoiceDisplay());
 	Graphics->Chosen = static_cast<int32>(FOsdsGraphics::SavedChoice());
+	Set(EOsdsMenuRow::UpdateCheck, UOsdsVersionSubsystem::IsCheckEnabled() ? TEXT("On") : TEXT("Off"))->Chosen = UOsdsVersionSubsystem::IsCheckEnabled() ? 0 : 1;
 
 	if (const UOsdsRouteSubsystem* Gps = UOsdsRouteSubsystem::Get(GetWorld()); Gps && Gps->HasRoute())
 	{
@@ -351,6 +352,13 @@ void AOsdsPlayerController::MenuAction(EOsdsMenuRow Row, int32 Dir)
 		}
 		break;
 	case EOsdsMenuRow::Atlas: OpenRoadAtlas(); break;
+	case EOsdsMenuRow::GetUpdate:
+		if (const UGameInstance* Instance = GetGameInstance())
+		{
+			const UOsdsVersionSubsystem* Version = Instance->GetSubsystem<UOsdsVersionSubsystem>();
+			ShowMessage(Version && Version->OpenReleasePage() ? TEXT("The download page is open in your web browser") : TEXT("The download page did not open"), 3.f);
+		}
+		break;
 	case EOsdsMenuRow::Quit: OpenQuitConfirm(); break;
 	case EOsdsMenuRow::EndRoute:
 		if (Gps) Gps->ClearRoute();
@@ -440,6 +448,16 @@ void AOsdsPlayerController::MenuAction(EOsdsMenuRow Row, int32 Dir)
 	case EOsdsMenuRow::StickResponse: ChangeSetting(8); break;
 	case EOsdsMenuRow::Trigger: ChangeSetting(10); break;
 	case EOsdsMenuRow::Graphics: FOsdsGraphics::ChooseQuality(Dir); break;
+	case EOsdsMenuRow::UpdateCheck:
+	{
+		// Left picks On, right Off, A switches.
+		const bool bNow = UOsdsVersionSubsystem::IsCheckEnabled();
+		const bool bWant = Dir < 0 ? true : Dir > 0 ? false : !bNow;
+		if (bWant == bNow) break;
+		UOsdsVersionSubsystem::SetCheckEnabled(bWant);
+		ShowMessage(bWant ? TEXT("The game checks for updates at the next start") : TEXT("No update check from the next start"), 3.f);
+		break;
+	}
 	default: break;
 	}
 }
@@ -447,6 +465,11 @@ void AOsdsPlayerController::MenuAction(EOsdsMenuRow Row, int32 Dir)
 void AOsdsPlayerController::OpenPauseMenu(int32 Page, int32 Row)
 {
 	CloseOverlays();
+	{
+		const UGameInstance* Instance = GetGameInstance();
+		const UOsdsVersionSubsystem* Version = Instance ? Instance->GetSubsystem<UOsdsVersionSubsystem>() : nullptr;
+		SOsdsPauseMenu::SetUpdateOffered(Version && !Version->GetMenuLine().IsEmpty() && !Version->GetReleasePage().IsEmpty());
+	}
 	PausePanel = SNew(SOsdsPauseMenu)
 		.Page(Page)
 		.Row(Row)
