@@ -106,7 +106,10 @@ void FOsdsDriveHud::UpdateTrackLine(AOsdsHUD& Hud)
 		for (const FVector2d& LL : Track->CourseLonLat) Loop.Add(LapTimer.ToLocal(LL.X, LL.Y));
 		const double B = FMath::DegreesToRadians(Gate.BearingDeg);
 		const double Start = FPlatformTime::Seconds();
-		if (!TrackLine.Build(Loop, Track->WidthM, FVector2d::ZeroVector, FVector2d(FMath::Sin(B), FMath::Cos(B)), TrackLineCar))
+		// A banked oval's line is planned on its banking and slopes (the track data); a road course's on a flat road.
+		FOsdsLineSurface Road;
+		const bool bRoad = FOsdsLineSurface::ForTrack(*Track, Road);
+		if (!TrackLine.Build(Loop, Track->WidthM, FVector2d::ZeroVector, FVector2d(FMath::Sin(B), FMath::Cos(B)), TrackLineCar, bRoad ? &Road : nullptr))
 		{
 			UE_LOG(LogOsdsLine, Warning, TEXT("LINE %s: the course did not make a line"), *Gate.TrackId);
 			return;

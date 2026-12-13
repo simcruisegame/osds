@@ -251,10 +251,14 @@ bool UOsdsRaceSubsystem::StartRace(int32 InLevel, FString* OutWhyNot)
 	Line = FOsdsRacingLine();
 	Grades.Reset();
 	bLineReady = false;
-	LineJob = Async(EAsyncExecution::ThreadPool, [Loop = MoveTemp(Loop), Width = WidthM, Dir = FVector2d(FMath::Sin(B), FMath::Cos(B)), Car = LineCar]()
+	// A banked oval's road (its banking and slopes from the track data), made here on the game thread and
+	// only read by the worker.
+	FOsdsLineSurface Road;
+	const bool bRoad = FOsdsLineSurface::ForTrack(*Best, Road);
+	LineJob = Async(EAsyncExecution::ThreadPool, [Loop = MoveTemp(Loop), Width = WidthM, Dir = FVector2d(FMath::Sin(B), FMath::Cos(B)), Car = LineCar, Road, bRoad]()
 	{
 		TSharedPtr<FOsdsRacingLine> Built = MakeShared<FOsdsRacingLine>();
-		if (!Built->Build(Loop, Width, FVector2d::ZeroVector, Dir, Car)) Built.Reset();
+		if (!Built->Build(Loop, Width, FVector2d::ZeroVector, Dir, Car, bRoad ? &Road : nullptr)) Built.Reset();
 		return Built;
 	});
 
