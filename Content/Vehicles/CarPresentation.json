@@ -1302,7 +1302,7 @@
     "far_gain": 0.8,
     "source": "358 cu in pushrod V8 with a cross-plane crank, firing order 1-8-4-3-6-5-7-2 (small-block pattern), open side exhaust with no silencer. Tone numbers are estimates."
    },
-   "steering_wheel": {"node": "steering_wheel_hi", "source": "The model's own steering wheel node."},
+   "steering_wheel": {"node": "steering", "source": "The model's own steering wheel nodes (steering_wheel_hi and steering_2)."},
    "paint": {
     "name": "Blue",
     "base": "#183c8c",
