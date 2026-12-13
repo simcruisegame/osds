@@ -48,6 +48,22 @@ public:
 	/** The racing line of the track the car is at (invalid away from tracks or with the helpers off). */
 	const FOsdsRacingLine& GetTrackLine() const { return TrackLine; }
 
+	/** The tyre card's text sizes (px at 1080p): the temperature, and everything else on the card. */
+	static constexpr float TyreTempPx = 30.f;
+	static constexpr float TyreTextPx = 26.f;
+	/** A tyre's state as a word beside its temperature (the colour says the same): COLD, OK or HOT. */
+	static const TCHAR* TyreStateWord(double Grip, double TreadC, double BestC);
+	/** The racing line's band for the braking a point asks for, as a share of the car's brakes: 0 go, 1 ease off, 2 brake. */
+	static int32 TrackLineBand(double Need) { return Need >= 0.75 ? 2 : Need >= 0.35 ? 1 : 0; }
+	/**
+	 * Is the line's quad that starts at this line point drawn? The brake band is dashed (every other 4 m
+	 * step, fixed on the road) and the ease-off band has one gap in four, so the three bands differ by
+	 * shape and not only by red, amber and green.
+	 */
+	static bool TrackLineQuadDrawn(int32 Band, int32 LinePoint) { return Band == 2 ? (LinePoint & 1) == 0 : Band == 1 ? (LinePoint & 3) != 3 : true; }
+	/** The brake band's dashes are this much wider than the line, so they read as bars across the car's path. */
+	static constexpr double TrackLineBrakeWiden = 2.0;
+
 	void Draw(AOsdsHUD& Hud, float DeltaTimeS);
 
 	/** What the map's names cost (gather, layout and drawing), for the review frames and the log. */
@@ -120,6 +136,8 @@ private:
 	void UpdateStartBeam(AOsdsHUD& Hud, const FVector& CentreCm, bool bShow);
 	/** The start box's marker over the road (its name and the distance), and what a stop does while the car rolls in it. */
 	void DrawStartBox(AOsdsHUD& Hud);
+	/** The ring that fills while Recover (View, R) is held toward a restart (Fraction 0 to 1; nothing at 0). */
+	void DrawRestartHold(float Fraction);
 	/** On a race track now (on its surface, or a lap running): the track's telemetry shows. Within reach of a track on a public road is not that. */
 	bool IsOnTrackNow() const { return LapTimer.HasGate() && (bLapOnTrack || LapTimer.IsTiming()); }
 	/** A race: the place, the lap and the gaps under the lap card; returns its bottom (Top when no race). */
@@ -136,8 +154,6 @@ private:
 	/** The camera is in the driver's seat (the dash and its instruments are on screen). */
 	static bool IsCockpitView(const AOsdsHUD& Hud);
 	void GatherStations(AOsdsHUD& Hud, const FVector2D& CarM);
-	/** The ring that fills while Recover (View, R) is held toward a restart (Fraction 0 to 1; nothing at 0). */
-	void DrawRestartHold(float Fraction);
 	/** World height (cm) of the road surface at a point in world metres, from the nearest ribbon station. */
 	bool RoadHeightCm(const FVector2D& PointM, double& OutZCm) const;
 

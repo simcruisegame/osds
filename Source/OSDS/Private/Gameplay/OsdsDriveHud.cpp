@@ -1477,6 +1477,12 @@ float FOsdsDriveHud::DrawLapTimer(AOsdsHUD& Hud)
 	return Y + H;
 }
 
+const TCHAR* FOsdsDriveHud::TyreStateWord(double Grip, double TreadC, double BestC)
+{
+	// As the colour: within 2 % of full grip the tyre is in its window; outside it, colder or hotter than its best.
+	return Grip >= 0.98 ? TEXT("OK") : TreadC < BestC ? TEXT("COLD") : TEXT("HOT");
+}
+
 void FOsdsDriveHud::DrawTyres(AOsdsHUD& Hud, float Top)
 {
 	const int32 Mode = CVarHudTyres.GetValueOnGameThread();
@@ -1492,8 +1498,12 @@ void FOsdsDriveHud::DrawTyres(AOsdsHUD& Hud, float Top)
 	auto Temp = [bImperial](double C) { return FString::Printf(TEXT("%d\u00B0"), FMath::RoundToInt(bImperial ? C * 1.8 + 32.0 : C)); };
 	auto Pressure = [bImperial](double Psi) { return bImperial ? FString::Printf(TEXT("%.1f psi"), Psi) : FString::Printf(TEXT("%.2f bar"), Psi * 0.0689476); };
 
-	// A cell holds "26.1 psi  brake 124°" at its widest (three figures of brake heat).
-	const float CellW = P(176.f), CellH = P(74.f), Pad = P(16.f);
+	// A cell: the tread's temperature and its state word, the pressure, and the brake's temperature when
+	// it shows. Every figure is TyreTextPx (26 px at 1080p) or more: the 17 px row was not readable from
+	// a sofa (the 2026-12-12 review).
+	const bool bAnyBrake = IsOnTrackNow() || T.Wheels.ContainsByPredicate([FadeC](const FOsdsWheelTelemetry& Wh) { return Wh.BrakeC > FadeC - 100.0; });
+	const float RowH = P(TyreTextPx + 6.f);
+	const float CellW = P(236.f), CellH = P(TyreTempPx + 8.f) + RowH * (bAnyBrake ? 2.f : 1.f) + P(8.f), Pad = P(16.f);
 	const float W = 2.f * CellW + 2.f * Pad, H = P(34.f) + 2.f * CellH + Pad;
 	const float X = Canvas->ClipX - P(32.f) - W;
 	// From the driver's seat the rear-view mirror hangs just under the lap and race cards (the Miata's
@@ -1516,13 +1526,15 @@ void FOsdsDriveHud::DrawTyres(AOsdsHUD& Hud, float Top)
 		const double Grip = OsdsTyreHeat::GripScale(Movement->GetCarDefinition(), Heat);
 		const FLinearColor Color = Grip >= 0.98 ? White() : TreadC < BestC ? PadX() : Grip < 0.95 ? RedZone() : Amber();
 		const float CX = X + Pad + (i % 2) * CellW, CY = Y + P(34.f) + (i / 2) * CellH;
-		TextAt(Temp(TreadC), EWeight::Bold, 30.f, CX, CY, Color, 0, false, false);
-		FString Small = Pressure(Wh.PressurePsi);
+		const float TempW = TextAt(Temp(TreadC), EWeight::Bold, TyreTempPx, CX, CY, Color, 0, false, false);
+		// The state in a word too, so it does not rest on the colour alone.
+		TextAt(TyreStateWord(Grip, TreadC, BestC), EWeight::Bold, TyreTextPx, CX + TempW + P(10.f), CY + P(TyreTempPx - TyreTextPx), Color, 0, false, false);
+		TextAt(Pressure(Wh.PressurePsi), EWeight::SemiBold, TyreTextPx, CX, CY + P(TyreTempPx + 8.f), Mist(), 0, false, false);
 		// At a track the brake's temperature always shows; on the road only a hot brake.
 		if (Wh.BrakeC > FadeC - 100.0 || IsOnTrackNow())
 		{
-			Small += FString::Printf(TEXT("  brake %s"), *Temp(Wh.BrakeC));
+			TextAt(FString::Printf(TEXT("brake %s%s"), *Temp(Wh.BrakeC), Wh.BrakeC > FadeC ? TEXT(" HOT") : TEXT("")), EWeight::SemiBold, TyreTextPx, CX,
+				CY + P(TyreTempPx + 8.f) + RowH, Wh.BrakeC > FadeC ? RedZone() : Wh.BrakeC > FadeC - 100.0 ? Amber() : Mist(), 0, false, false);
 		}
-		TextAt(Small, EWeight::SemiBold, 17.f, CX, CY + P(38.f), Wh.BrakeC > FadeC ? RedZone() : Wh.BrakeC > FadeC - 100.0 ? Amber() : Mist(), 0, false, false);
 	}
 }
