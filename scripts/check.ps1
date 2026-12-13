@@ -24,7 +24,9 @@
 .PARAMETER Tier
   full (the default; run it before a merge) runs every test that matches -Filter, then the
   view check (a game, off screen). fast skips the slow tests, the ones tagged [Slow] in
-  Config\Tests\Tags.ini, and the view check: it starts no game and ends in about 1.5 min.
+  Config\Tests\Tags.ini, and the view check: it starts no game. On the project PC the fast
+  tests took 13-19 min in December 2026 until the bundled-tile world checks moved to the slow
+  tier (about 6-7 min after, estimated from the per-test times of the 2026-12-07 log).
   A test that is not in that list runs in both tiers. Run fast after each change, full once
   per batch of changes before a merge.
 
@@ -40,7 +42,9 @@
   The Unreal Engine 5.8 directory (default: $env:UE_ROOT, else C:\Program Files\Epic Games\UE_5.8).
 
 .PARAMETER TimeoutMinutes
-  Stop the test run (the editor and its children) after this many minutes and fail (default 20).
+  Stop the test run (the editor and its children) after this many minutes and fail. Default by
+  tier: fast 20, full 60 (the full tier runs the fast tier's tests and the slow ones; with one
+  20 min limit for both, every full run on the project PC timed out, for example 2026-12-06 7eb37158).
 
 .PARAMETER LockTimeoutMinutes
   How long to wait for a free headless test slot on this PC (default 60).
@@ -62,7 +66,7 @@ param(
     [switch]$ForceBuild,
     [switch]$NoBuild,
     [string]$EngineDir = $(if ($env:UE_ROOT) { $env:UE_ROOT } else { 'C:\Program Files\Epic Games\UE_5.8' }),
-    [int]$TimeoutMinutes = 20,
+    [int]$TimeoutMinutes = 0,
     [int]$LockTimeoutMinutes = 60,
     [switch]$NoViewCheck
 )
@@ -93,6 +97,7 @@ function Write-CheckTime([string]$Result) {
 }
 
 $Timing.Tier = $Tier
+if ($TimeoutMinutes -le 0) { $TimeoutMinutes = if ($Tier -eq 'full') { 60 } else { 20 } }
 
 # While a GPU test (a game someone watches) holds its lock, the build and the test editor start at BelowNormal
 # priority and Unreal Build Tool gets fewer parallel actions, so the watched game stays smooth (issue #69).
