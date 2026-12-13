@@ -40,6 +40,8 @@ struct FOsdsCarDefinition
 	bool bDrivable = false;
 	/** Position in the car picker, 1 first (data/cars `picker_order`); Drivable cars only. */
 	int32 PickerOrder = 0;
+	/** Loaded from the player cars folder (OsdsPlayerCars), not from data/cars. Set by the loader, not by the file. */
+	bool bPlayerCar = false;
 	bool bModelRigFit = false;
 	bool bModelRigFlip = false;
 	int32 SeatCount = 2;

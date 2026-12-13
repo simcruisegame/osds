@@ -200,6 +200,7 @@ void AOsdsEnvironment::SetPlace(double InLatitudeDeg, double InLongitudeDeg, dou
 	LatitudeDeg = FMath::Clamp(InLatitudeDeg, -90.0, 90.0);
 	LongitudeDeg = FMath::Wrap(InLongitudeDeg, -180.0, 180.0);
 	ElevationM = InElevationM;
+	ColourLook = OsdsColourLooks::At(LatitudeDeg, LongitudeDeg);
 	if (bDaylightStart)
 	{
 		UtcTime = MorningUtc(LongitudeDeg, FDateTime::UtcNow());
@@ -278,8 +279,10 @@ void AOsdsEnvironment::ApplyAtmosphere()
 	Atmosphere->SetMieScatteringScale(static_cast<float>(Aerosol * Albedo));
 	Atmosphere->SetMieAbsorptionScale(static_cast<float>(Aerosol * (1.0f - Albedo)));
 	Atmosphere->SetMieExponentialDistribution(FMath::Max(AerosolScaleHeightKm, 0.1f));
-	// Continental and marine aerosols scatter strongly forward (asymmetry g about 0.7-0.8).
-	Atmosphere->SetMieAnisotropy(0.76f);
+	// Continental and marine aerosols scatter strongly forward (asymmetry g about 0.7-0.8). The low
+	// end since 2026-12-06: at 0.76 a white glow filled a third of the sky round a low sun at Laguna
+	// Seca; at 0.6 it shrank to a halo (lab/look/loop1-light.md).
+	Atmosphere->SetMieAnisotropy(0.7f);
 
 	ApplyFog();
 }
@@ -346,7 +349,7 @@ void AOsdsEnvironment::ApplyClouds()
 void AOsdsEnvironment::SetLookParameter(FName Name, float Value)
 {
 	if (Name == TEXT("AerosolScaleHeightKm") || Name == TEXT("AerosolAlbedo") || Name == TEXT("Saturation") || Name == TEXT("ExposureCompensation")
-		|| Name == TEXT("OpenStops") || Name == TEXT("DaylightOpenStops") || Name == TEXT("LowPercent") || Name == TEXT("DriverDaylightOpenStops") || Name == TEXT("CloseStops") || Name == TEXT("MultiScattering") || Name == TEXT("MieAnisotropy") || Name == TEXT("WhiteBalanceK"))
+		|| Name == TEXT("OpenStops") || Name == TEXT("DaylightOpenStops") || Name == TEXT("LowPercent") || Name == TEXT("HighlightContrast") || Name == TEXT("DriverLowPercent") || Name == TEXT("DriverDaylightOpenStops") || Name == TEXT("CloseStops") || Name == TEXT("MultiScattering") || Name == TEXT("MieAnisotropy") || Name == TEXT("WhiteBalanceK"))
 	{
 		if (Name == TEXT("AerosolScaleHeightKm")) { AerosolScaleHeightKm = Value; }
 		if (Name == TEXT("AerosolAlbedo")) { AerosolSingleScatteringAlbedo = Value; }
@@ -357,6 +360,8 @@ void AOsdsEnvironment::SetLookParameter(FName Name, float Value)
 		if (Name == TEXT("DriverDaylightOpenStops")) { DriverDaylightOpenStops = Value; }
 		if (Name == TEXT("CloseStops")) { ExposureCloseStops = Value; }
 		if (Name == TEXT("WhiteBalanceK")) { WhiteBalanceK = Value; }
+		if (Name == TEXT("HighlightContrast")) { HighlightContrast = Value; }
+		if (Name == TEXT("DriverLowPercent")) { DriverLowPercent = Value; }
 		ApplyAtmosphere();
 		ApplyExposure();
 		if (Name == TEXT("MultiScattering") && Atmosphere) { Atmosphere->SetMultiScatteringFactor(Value); }
@@ -448,10 +453,99 @@ static TAutoConsoleVariable<float> CVarMotionBlurScale(
 	ECVF_Default);
 
 // Shadow detail (Owner, 2026-12-01: "darks are way too dark"); a cvar so one game can A/B it
-// (-OsdsDriveAB) and a later brightness setting (#68) has a hook.
+// (-OsdsDriveAB) and a later brightness setting (#68) has a hook. 0.7 since 2026-12-06 with
+// HighlightContrast 0.8: 0.55 lifted shade toward mid grey and read flat next to photographs
+// (realism sweeps in lab/look/README.md); shade stays readable because the meter is unchanged.
 static TAutoConsoleVariable<float> CVarShadowContrast(
-	TEXT("osds.Look.ShadowContrast"), 0.55f,
+	TEXT("osds.Look.ShadowContrast"), 0.7f,
 	TEXT("Local exposure shadow contrast in clear daylight, 0.2 to 1 (lower lifts shadows). Read at the next sky update."), ECVF_Default);
+
+// The place's colour look (data/look/looks.json): 1 = as fitted, 0 = off (neutral camera).
+static TAutoConsoleVariable<float> CVarLookGrade(
+	TEXT("osds.Look.Grade"), 1.0f,
+	TEXT("Strength of the place's colour look, 0 (neutral) to 1 (as fitted from photographs). Read at the next sky update."), ECVF_Default);
+
+// The camera-look pass (lab/look/illusion-pass.md): effects a real camera adds and the eye reads as
+// "photographed", each nearly free. osds.Look.Cine scales the whole pass, 0 = off (the look before
+// it). The parts below are the strengths at Cine 1, so one game can A/B each part (-OsdsDriveAB).
+static TAutoConsoleVariable<float> CVarCine(
+	TEXT("osds.Look.Cine"), 0.0f,
+	TEXT("Camera-look pass strength, 0 (off) to 1: grain, depth of field, warm highlights, sun rays, far haze, lens falloff. Read at the next sky update."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarCineGrain(
+	TEXT("osds.Look.Cine.Grain"), 0.2f, TEXT("Film grain intensity at Cine 1."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarCineDofFstop(
+	TEXT("osds.Look.Cine.DofFstop"), 2.8f, TEXT("Depth of field f-number at Cine 1 (chase views only); 0 = no depth of field."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarCineDofSensorMm(
+	TEXT("osds.Look.Cine.DofSensorMm"), 100.0f,
+	TEXT("Sensor width for the depth of field, mm. A 90 degree view on a 36 mm sensor is an 18 mm lens, which blurs almost nothing past 8 m; a wider sensor at the same view softens the far scene (an illusion, estimate)."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarCineFocusM(
+	TEXT("osds.Look.Cine.FocusM"), 7.0f, TEXT("Focus distance in metres for the chase views (about the camera to the car)."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarCineWarm(
+	TEXT("osds.Look.Cine.Warm"), 1.0f, TEXT("Warm highlights and cool shadows in daylight at Cine 1, 0 to 2 (a print film's split tone)."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarCineRays(
+	TEXT("osds.Look.Cine.Rays"), 1.0f, TEXT("Sun rays (light shaft bloom) at Cine 1, 0 to 2."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarCineHaze(
+	TEXT("osds.Look.Cine.Haze"), 1.6f, TEXT("Aerial perspective distance scale at Cine 1 (1 = physical): more haze over the far scene."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarCineBloom(
+	TEXT("osds.Look.Cine.Bloom"), 0.5f, TEXT("Bloom intensity at Cine 1 (the base look is 0.25)."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarCineVignette(
+	TEXT("osds.Look.Cine.Vignette"), 0.3f, TEXT("Vignette at Cine 1 (the base look is 0.15)."), ECVF_Default);
+
+void AOsdsEnvironment::ApplyCameraLook(float Day)
+{
+	FPostProcessSettings& S = Camera->Settings;
+	const float Cine = FMath::Clamp(CVarCine.GetValueOnGameThread(), 0.0f, 1.0f);
+
+	S.bOverride_BloomIntensity = true;
+	S.BloomIntensity = FMath::Lerp(0.25f, FMath::Max(CVarCineBloom.GetValueOnGameThread(), 0.0f), Cine);
+	S.bOverride_VignetteIntensity = true;
+	S.VignetteIntensity = FMath::Lerp(0.15f, FMath::Clamp(CVarCineVignette.GetValueOnGameThread(), 0.0f, 1.0f), Cine);
+
+	// Grain: the engine adds it in the tone-mapping pass it runs anyway.
+	S.bOverride_FilmGrainIntensity = true;
+	S.FilmGrainIntensity = Cine * FMath::Clamp(CVarCineGrain.GetValueOnGameThread(), 0.0f, 1.0f);
+
+	// Depth of field: chase views only (the driver's eye focuses where it looks).
+	const float Fstop = CVarCineDofFstop.GetValueOnGameThread();
+	const bool bDof = Cine > 0.0f && Fstop > 0.0f && !bDriverView;
+	S.bOverride_DepthOfFieldFstop = true;
+	S.bOverride_DepthOfFieldFocalDistance = true;
+	S.bOverride_DepthOfFieldSensorWidth = true;
+	S.bOverride_DepthOfFieldMinFstop = true;
+	// Focal distance 0 turns the engine's depth of field off.
+	S.DepthOfFieldFocalDistance = bDof ? FMath::Max(CVarCineFocusM.GetValueOnGameThread(), 0.5f) * 100.0f : 0.0f;
+	// A smaller aperture as the strength goes down: f/32 is near sharp.
+	S.DepthOfFieldFstop = bDof ? FMath::Lerp(32.0f, FMath::Max(Fstop, 0.7f), Cine) : 4.0f;
+	S.DepthOfFieldMinFstop = 0.7f;
+	S.DepthOfFieldSensorWidth = FMath::Clamp(CVarCineDofSensorMm.GetValueOnGameThread(), 10.0f, 300.0f);
+
+	// Split tone in daylight: warm highlights, slightly cool shadows, folded into the LUT the engine builds anyway.
+	const float Warm = Cine * Day * FMath::Clamp(CVarCineWarm.GetValueOnGameThread(), 0.0f, 2.0f);
+	S.bOverride_ColorGainHighlights = true;
+	S.ColorGainHighlights = FVector4(1.0 + 0.05 * Warm, 1.0 + 0.01 * Warm, 1.0 - 0.06 * Warm, 1.0);
+	S.bOverride_ColorGainShadows = true;
+	S.ColorGainShadows = FVector4(1.0 - 0.02 * Warm, 1.0, 1.0 + 0.03 * Warm, 1.0);
+
+	// Sun rays through palms and gaps: the light shaft bloom pass (one small screen-space pass).
+	if (Sun)
+	{
+		const float Rays = Cine * FMath::Clamp(CVarCineRays.GetValueOnGameThread(), 0.0f, 2.0f);
+		const bool bRays = Rays > 0.0f;
+		if (bRays != static_cast<bool>(Sun->bEnableLightShaftBloom) || !FMath::IsNearlyEqual(Sun->BloomScale, 0.12f * Rays))
+		{
+			Sun->bEnableLightShaftBloom = bRays;
+			Sun->BloomScale = 0.12f * Rays;
+			Sun->BloomThreshold = 4.0f;
+			Sun->BloomTint = FColor(255, 226, 180);
+			Sun->MarkRenderStateDirty();
+		}
+	}
+	// Far haze: the aerial perspective drawn over a longer distance, so far towers and palms fade.
+	if (Atmosphere)
+	{
+		Atmosphere->SetAerialPespectiveViewDistanceScale(FMath::Lerp(1.0f, FMath::Clamp(CVarCineHaze.GetValueOnGameThread(), 0.5f, 4.0f), Cine));
+	}
+}
 
 void AOsdsEnvironment::ApplyExposure()
 {
@@ -485,7 +579,7 @@ void AOsdsEnvironment::ApplyExposure()
 	S.bOverride_AutoExposureSpeedDown = true;
 	S.AutoExposureSpeedDown = bDriverView ? 0.5f : 1.0f;
 	S.bOverride_AutoExposureLowPercent = true;
-	S.AutoExposureLowPercent = ExposureLowPercent;
+	S.AutoExposureLowPercent = bDriverView ? FMath::Lerp(ExposureLowPercent, DriverLowPercent, Day) : ExposureLowPercent;
 	S.bOverride_AutoExposureHighPercent = true;
 	S.AutoExposureHighPercent = 90.0f;
 	S.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
@@ -511,15 +605,12 @@ void AOsdsEnvironment::ApplyExposure()
 	const float ClearShadows = FMath::Lerp(0.7f, FMath::Clamp(CVarShadowContrast.GetValueOnGameThread(), 0.2f, 1.0f), Day);
 	S.LocalExposureShadowContrastScale = FMath::Lerp(ClearShadows, 0.95f, Overcast);
 	S.bOverride_LocalExposureHighlightContrastScale = true;
-	S.LocalExposureHighlightContrastScale = FMath::Lerp(0.55f, 0.9f, Overcast);
+	S.LocalExposureHighlightContrastScale = FMath::Lerp(FMath::Clamp(HighlightContrast, 0.3f, 1.0f), 0.9f, Overcast);
 
 	// Lens: no game-style flares or heavy vignette; a modern camera corrects most falloff.
 	S.bOverride_LensFlareIntensity = true;
 	S.LensFlareIntensity = 0.0f;
-	S.bOverride_VignetteIntensity = true;
-	S.VignetteIntensity = 0.15f;
-	S.bOverride_BloomIntensity = true;
-	S.BloomIntensity = 0.25f;
+	// Vignette and bloom: ApplyCameraLook (0.15 and 0.25 with the camera-look pass off).
 	S.bOverride_SceneFringeIntensity = true;
 	S.SceneFringeIntensity = 0.0f;
 	// Motion blur as a camera at the real frame rate sees it (a 180 degree shutter), short and
@@ -538,8 +629,19 @@ void AOsdsEnvironment::ApplyExposure()
 	// about 3 cd/m2). Full colour down to reference EV 6 (deep civil twilight), a third of it
 	// by EV -2 (moonlight).
 	const float Night = FMath::SmoothStep(0.0f, 1.0f, FMath::Clamp((6.0f - ReferenceEV100) / 8.0f, 0.0f, 1.0f));
+	// The place's colour look (FOsdsColourLook), fitted from daylight photographs: full in daylight,
+	// gone by night (the eye's night vision is above). The engine folds saturation, contrast and gain
+	// into the tone-mapping LUT it builds every frame anyway, so the look costs no per-pixel work.
+	const FOsdsColourLook Look = ColourLook.Scaled(FMath::Clamp(CVarLookGrade.GetValueOnGameThread(), 0.0f, 1.0f) * Day);
 	S.bOverride_ColorSaturation = true;
-	S.ColorSaturation = FVector4(1.0, 1.0, 1.0, CameraSaturation * FMath::Lerp(1.0f, 0.35f, Night));
+	const float Saturation = CameraSaturation * FMath::Lerp(1.0f, 0.35f, Night) * Look.Saturation;
+	S.ColorSaturation = FVector4(1.0, 1.0, 1.0, Saturation);
+	S.bOverride_ColorContrast = true;
+	S.ColorContrast = FVector4(1.0, 1.0, 1.0, Look.Contrast);
+	S.bOverride_ColorGain = true;
+	S.ColorGain = FVector4(Look.Gain.R, Look.Gain.G, Look.Gain.B, 1.0);
+
+	ApplyCameraLook(Day);
 }
 
 void AOsdsEnvironment::TakeOverLevelLighting(const ULevel* OnlyLevel)
@@ -604,5 +706,6 @@ FString AOsdsEnvironment::Describe() const
 		SunPosition.AzimuthDeg, SunPosition.ApparentElevationDeg,
 		MoonPosition.AzimuthDeg, MoonPosition.ApparentElevationDeg, MoonPosition.IlluminatedFraction * 100.0,
 		ReferenceEV100, FOsdsDaylightModel::DisplayEV100(ReferenceEV100) - ExposureOpenStops, FOsdsDaylightModel::DisplayEV100(ReferenceEV100) + ExposureCloseStops,
-		Weather.CloudCover, Weather.VisibilityM / 1000.0f, Weather.bRaining ? 1 : 0, RoadWetness);
+		Weather.CloudCover, Weather.VisibilityM / 1000.0f, Weather.bRaining ? 1 : 0, RoadWetness)
+		+ (ColourLook.IsNeutral() ? FString() : FString::Printf(TEXT(" | look %s sat %.2f contrast %.2f"), *ColourLook.Name, ColourLook.Saturation, ColourLook.Contrast));
 }

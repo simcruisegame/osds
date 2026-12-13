@@ -463,6 +463,8 @@ void UOsdsRaceSubsystem::TryPlaceGrid()
 		R.S = R.LastS = Line.LengthM - 1.0;
 		UpdateRacerPlace(R);
 		R.LastS = R.S;
+		R.Trace.Reset(-Line.LengthM);
+		R.Trace.Note(R.Laps * Line.LengthM + R.S, 0.0);
 	}
 	BoundStreamer = Stream;
 	RebaseHandle = Stream->OnRebased.AddUObject(this, &UOsdsRaceSubsystem::HandleRebased);
@@ -570,7 +572,11 @@ void UOsdsRaceSubsystem::UpdateRacerPlace(FRacer& R)
 void UOsdsRaceSubsystem::TickRacing(float Dt)
 {
 	RaceClock += Dt;
-	for (FRacer& R : Racers) UpdateRacerPlace(R);
+	for (FRacer& R : Racers)
+	{
+		UpdateRacerPlace(R);
+		R.Trace.Note(R.Laps * Line.LengthM + R.S, RaceClock);
+	}
 	for (FRacer& R : Racers)
 	{
 		if (!R.bPlayer || IsDrivingPlayer()) DriveRacer(R, Dt);
@@ -776,12 +782,61 @@ void UOsdsRaceSubsystem::UpdateStandings()
 		S.Paint = R.Paint;
 		if (R.bPlayer) PlayerPosition = k + 1;
 	}
-	if (PlayerPosition > 0)
+	const FRacer* MeR = Racers.FindByPredicate([](const FRacer& R) { return R.bPlayer; });
+	if (PlayerPosition > 0 && MeR && MeR->FinishS == 0.0)
 	{
-		const FOsdsRaceStanding& Me = Standings[PlayerPosition - 1];
-		const FRacer* MeR = Racers.FindByPredicate([](const FRacer& R) { return R.bPlayer; });
-		const double V = FMath::Max(MeR ? MeR->SpeedMps : 0.0, 10.0);
-		if (PlayerPosition > 1 && Me.FinishS == 0.0 && Standings[PlayerPosition - 2].FinishS == 0.0) GapAheadS = (Standings[PlayerPosition - 2].ProgressM - Me.ProgressM) / V;
-		if (PlayerPosition < Standings.Num() && Me.FinishS == 0.0) GapBehindS = (Me.ProgressM - Standings[PlayerPosition].ProgressM) / V;
+		// A gap is time on the clock: since the car ahead was where the player is, and since the player
+		// was where the car behind is. Short of the leading car's grid slot (road it never drove) it is
+		// the time since that car pulled away, plus the run up to its slot at the chasing car's speed.
+		auto GridGap = [this](const FRacer& Lead, double ChaserM, double ChaserMps)
+		{
+			const double Left = Lead.Trace.LeftStartAt();
+			return (Left >= 0.0 ? FMath::Max(RaceClock - Left, 0.0) : 0.0) + FMath::Max(Lead.Trace.GetStartM() - ChaserM, 0.0) / FMath::Max(ChaserMps, 10.0);
+		};
+		const double MeM = Progress(*MeR);
+		if (PlayerPosition > 1)
+		{
+			const FRacer& Ahead = Racers[Order[PlayerPosition - 2]];
+			if (Ahead.FinishS == 0.0)
+			{
+				const double T = Ahead.Trace.TimeAt(MeM);
+				GapAheadS = T >= 0.0 ? FMath::Max(RaceClock - T, 0.0) : GridGap(Ahead, MeM, MeR->SpeedMps);
+			}
+		}
+		if (PlayerPosition < Order.Num())
+		{
+			const FRacer& Behind = Racers[Order[PlayerPosition]];
+			const double T = MeR->Trace.TimeAt(Progress(Behind));
+			GapBehindS = T >= 0.0 ? FMath::Max(RaceClock - T, 0.0) : GridGap(*MeR, Progress(Behind), Behind.SpeedMps);
+		}
 	}
+}
+
+void FOsdsRaceTrace::Note(double ProgressM, double ClockS)
+{
+	const int32 Step = FMath::Max(FMath::FloorToInt32((ProgressM - BaseM) / StepM), 0);
+	if (Times.Num() == 0)
+	{
+		// Where it starts: nothing before this was ever driven.
+		First = Step;
+		StartM = ProgressM;
+		Times.Init(-1.f, Step + 1);
+		Times[Step] = float(ClockS);
+		return;
+	}
+	const int32 Last = Times.Num() - 1;
+	if (Step <= Last) return;
+	if (Step - Last > 4000) return; // a jump of 100 km is a fault, not a drive
+	const float T0 = Times[Last];
+	Times.SetNumUninitialized(Step + 1);
+	for (int32 i = Last + 1; i <= Step; ++i) Times[i] = float(FMath::Lerp(double(T0), ClockS, double(i - Last) / double(Step - Last)));
+}
+
+double FOsdsRaceTrace::TimeAt(double ProgressM) const
+{
+	const double F = (ProgressM - BaseM) / StepM;
+	const int32 i = FMath::FloorToInt32(F);
+	if (First == INDEX_NONE || i < First || i >= Times.Num()) return -1.0;
+	if (i + 1 >= Times.Num()) return Times[i];
+	return FMath::Lerp(double(Times[i]), double(Times[i + 1]), F - i);
 }

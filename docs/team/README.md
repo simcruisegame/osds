@@ -11,10 +11,13 @@ this repository can call them. Each expert has two files:
 
 ## The team's goal
 
-The experts review and advise the sessions that do the work. The current
-cycle plan is the GitHub milestone named in `CLAUDE.md`, and the work flow
-is `docs/agents/workflow.md`. Bugs that an expert finds go to the issue
-tracker through the session that called the expert.
+The owner's goal changes by release phase. In the 4.0 cycle (set 2026-12-05) the goal is to build 4.0 in loops: research, team meeting, implement, test, play, think, repeat. Tracks come first (lap times, ghost, AI cars, turn helpers), then car state, world and graphics. The team feeds the next ranked items to the PC thread after each loop. The plan is in the 4.0 plan document (see project memory) and in `docs/team/cycles/`. Main changes only when the owner approves a hash.
+
+Reviews of the current game are input to the plan. Current driving bugs that the team finds go to the release thread through the coordinator.
+
+**Meeting rules (read first):** `docs/team/meeting-rules.md`. Every expert reads the code before it speaks and cites file and line. Licences must be free, open and commercial-use OK.
+
+The experts review and advise the sessions that do the work. The work flow is `docs/agents/workflow.md`. Bugs that an expert finds go to the issue tracker through the session that called the expert.
 
 ## Charter and ownership
 
@@ -46,6 +49,13 @@ The team charter and the map of teams, leads, owner threads and current work are
 | `terrain-landscape-artist` | Dirt, soil, grass, rock, sand, snow, hills and mountains by US region: geology, land cover, erosion, snow and tree lines, near-to-far landscape. |
 | `materials-scientist` | How light interacts with every surface (measured albedo, IOR, roughness, translucency) and how it changes wet, dusty and aged; owns the physics in Material knowledge. |
 | `ai-graphics-engineer` | AI for realism: runtime within budget (DLSS super resolution and ray reconstruction, neural textures) and offline (texture and patina kits, per-place look, aerial reading, realism scorer). |
+| `pro-gamer` | Common-sense issues players hate (menus, restart, camera, loading); easiest Xbox pad scheme for driving and shifting. |
+| `track-designer` | Track accuracy against the real circuit, track features, turn helpers (arrows, braking boards, racing line). |
+| `racing-ai-engineer` | AI opponents, racing line, difficulty levels, the ghost car. |
+| `race-engineer` | Tyre and brake temperature and pressure, wear, setup, telemetry, per-car mechanics. |
+| `licence-auditor` | Licence check for every asset, model, data set and tool; CREDITS.md. |
+| `sim-racer` | What league sim racers expect: force feedback, tyre model, telemetry, setups, wheel and pedal support, replays, leagues, fair AI, mods. |
+| `drift-tuner` | What car enthusiasts expect: customisation, tuning screens, dyno, drift scoring, sound, photo mode, real cars. |
 
 ## How to call the team
 
@@ -76,26 +86,24 @@ Each expert returns ranked findings in one format:
 
 ## Team review (all members)
 
-A full team review calls every expert in one message with the same
+A full team review calls every expert the question touches (up to all 29) in one message with the same
 question, then writes one joint ranked list. It is the most expensive call
-in this repository (22 sessions). Run it only when the Owner asks for it. The first review is in
+in this repository. Run it only when the Owner asks for it. The first review is in
 `docs/team/review-2026-11-12/` and the joint list is
 `docs/team/review-2026-11-12/joint-findings.md`.
 
-## Review per playtest wave
+## Meeting at the end of every loop
 
-Since 2026-11-13 (owner's choice) the team reviews once per playtest wave, from the pre-flight videos and contact sheets, not every hour. The old hourly steps below still describe a review:
+Since 2026-12-05 the team meets at the end of every build loop (not every hour, not every playtest wave):
 
-1. Read what changed on `origin/main` since the last meeting
-   (`git log <last>..origin/main`).
-2. Call the experts whose areas the new commits touch.
-3. Write short minutes to `docs/team/meetings/<YYYY-MM-DD-HH>.md`:
-   what changed, findings, decisions, owners.
-4. Update `docs/team/next-phase-plan.md` with what the meeting learned.
-5. Send new driving bugs to the release thread ("Ship the
-   driving-experience release") through the project coordinator.
+1. Read what changed since the last meeting (`git log <last>..origin/main` and the open PR heads).
+2. Call the experts whose areas the change touches. Each one follows `docs/team/meeting-rules.md`.
+3. Add one game-design research item per loop (driving and track-day games, progression, feel, onboarding) from `game-designer` and `pro-gamer`.
+4. Merge the findings into one ranked list with a done-when test for each item.
+5. Write short minutes to `docs/team/meetings/<YYYY-MM-DD>-<topic>.md`.
+6. Send the next 2-3 items to the PC thread through the project coordinator.
 
-If nothing changed on main, the minutes say so in one line.
+If nothing changed, the minutes say so in one line.
 
 ## How to keep the team trained
 

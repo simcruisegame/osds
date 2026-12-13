@@ -21,6 +21,12 @@
 // refuses models whose title or tags name a car maker unless --allow-brand is
 // given, and then reminds you to remove badges and lettering before committing.
 //
+// Game rips: a CC BY label on Sketchfab is the uploader's claim, and models taken
+// from other games carry it too (issue 211: the shipped Corvette "from Forza
+// Horizon 4", F-150 and Jeep "from Need For Speed").
+// `fetch` refuses any model whose title, description or tags name a game or say
+// the model was ripped or extracted; there is no override. `search` marks them.
+//
 // Models arrive in arbitrary scale and orientation. AmbientLife.gd normalises
 // them at load: longest horizontal axis along Z, scaled to --length metres,
 // wheels on the ground. --flip turns a model that drives backwards.
@@ -35,6 +41,7 @@ const OUT = join(ROOT, "data/art/traffic");
 const MANIFEST = join(OUT, "manifest.json");
 const ALLOWED = { cc0: "CC0 1.0", by: "CC BY 4.0" };
 const BRANDS = ["toyota","honda","ford","chevrolet","chevy","gmc","dodge","ram ","jeep","chrysler","cadillac","buick","lincoln","tesla","nissan","subaru","mazda","mitsubishi","hyundai","kia","volkswagen","vw ","audi","bmw","mercedes","porsche","ferrari","lamborghini","volvo","lexus","acura","infiniti","oldsmobile","pontiac","plymouth","jaguar","land rover","mini ","fiat","alfa","peugeot","renault","skoda","seat ","opel","lada","rivian","lucid"];
+const GAME_WORDS = /\b(forza|need for speed|nfs|gran turismo|project cars|assetto corsa|gta ?[iv\d]*|grand theft auto|the crew 2|the crew motorfest|test drive unlimited|tdu ?\d?|midnight club|burnout paradise|driveclub|real racing|asphalt ?[89]|iracing|rfactor|automobilista|beamng|dirt rally|wreckfest|cyberpunk|ripped|rip|extracted|game ?rip|game model|game asset|from the game|from game)\b/gi;
 const UA = { "User-Agent": "OSDS-authoring" };
 
 const args = process.argv.slice(2);
@@ -67,6 +74,12 @@ function taggedBrands(model) {
   return BRANDS.filter((b) => tags.includes(b));
 }
 
+// Words that say the model came from another game (title, description and tags).
+function gameSource(model) {
+  const text = [model.name, model.description, ...(model.tags || []).map((t) => t.name || t)].join(" \n ");
+  return [...new Set((text.match(GAME_WORDS) || []).map((w) => w.toLowerCase()))];
+}
+
 function readManifest() {
   return existsSync(MANIFEST) ? JSON.parse(readFileSync(MANIFEST, "utf8")) : { models: [] };
 }
@@ -82,8 +95,8 @@ async function search() {
     console.log(`\n${ALLOWED[license] || license} · "${q}"`);
     for (const m of j.results) {
       const glb = m.archives?.glb?.size ? `${(m.archives.glb.size / 1e6).toFixed(1)} MB glb` : "";
-      const brands = branded(m), tagged = taggedBrands(m);
-      const note = brands.length ? "  ✗ maker in title: " + brands.join(",") : tagged.length ? "  (tags cite: " + tagged.join(",").replace(/ /g, "") + ")" : "";
+      const brands = branded(m), tagged = taggedBrands(m), games = gameSource(m);
+      const note = games.length ? "  ✗ game source: " + games.join(",") : brands.length ? "  ✗ maker in title: " + brands.join(",") : tagged.length ? "  (tags cite: " + tagged.join(",").replace(/ /g, "") + ")" : "";
       console.log(`  ${m.uid}  ${m.name.slice(0, 44).padEnd(44)}  ${m.user.username.padEnd(18)}  ${String(m.faceCount).padStart(7)} faces  ${glb}${note}`);
     }
   }
@@ -100,6 +113,8 @@ async function fetchModel() {
   const slug = licenceSlug(model);
   const licence = ALLOWED[slug] || (slug.includes("cc0") ? ALLOWED.cc0 : slug === "cc attribution" ? ALLOWED.by : null);
   if (!licence) throw new Error(`refused: licence "${slug}" is not CC0 or CC BY`);
+  const games = gameSource(model);
+  if (games.length) throw new Error(`refused: the page says the model comes from a game (${games.join(", ")}); a game's models are not the uploader's to licence`);
   const brands = branded(model);
   if (brands.length && !flag("allow-brand", false)) throw new Error(`refused: names a car maker (${brands.join(", ")}); pick a generic model or pass --allow-brand and remove badges`);
   const dl = await json(`${API}/models/${uid}/download`, { Authorization: `Token ${token}` });

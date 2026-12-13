@@ -1,0 +1,228 @@
+{
+ "version": 1,
+ "note": "Composite rules: per surface kind and place tags, what an AI repaint may add, what it must keep, its mask, prompt and strength, and the check that scores it. Used for masked (regional) prompts when views are repainted offline for baking (lab/look/baked-ai-detail.md), and as the id channel of the real-time filter input (lab/look/neural_filter_cost.py). Keys are the game's own ids: tile layers (EOsdsTileLayer), surface kinds (OsdsSurfaceKind) and track parts; tags come from the place (Koppen class, track or street, region). Only open, commercial-use models repaint (SDXL family under its OpenRAIL++ licence, depth ControlNet); no Higgsfield output and no non-commercial weights. Every rule bakes albedo/detail, never light: shadows, highlights and sky reflections are the renderer's job, so the time of day still works. Strengths are starting values (estimate) to tune against the check.",
+ "never": [
+  "geometry, silhouettes and the horizon line",
+  "paint lines, kerb stripes, lane and edge lines, signs, numbers and text",
+  "baked shadows, sun glints or sky reflections (albedo only)",
+  "objects that are not in the scene (people, cars, tables, logos, brand badges)"
+ ],
+ "rules": [
+  {
+   "id": "track-asphalt-racing-line",
+   "applies": {
+    "layer": "Asphalt",
+    "tags": [
+     "track"
+    ]
+   },
+   "add": "dark rubber laid down along the racing line, lighter worn binder at the edges of the line, tyre marbles beyond the apex, faint skid streaks into braking zones",
+   "keep": [
+    "track edge lines",
+    "kerbs",
+    "surface joints from the data"
+   ],
+   "mask": "asphalt pixels within the track width; racing-line band from data/tracks racing line +-1.5 m",
+   "prompt": "smooth well-kept race track asphalt, fine dark aggregate, rubbered-in racing line, light tyre marks, photographed in daylight, no shadows, no text",
+   "strength": 0.3,
+   "check": "albedo L* of the line band 10-20 % darker than the off-line asphalt (estimate from track photos); no edge line moved more than 2 px in the id map",
+   "negative": "cracks, crack sealant, potholes, patches, puddles",
+   "note_bake": "Laguna bake test 2026-12-06: at 0.45 with 'aged' SD 1.5 drew alligator cracking over the whole track; a raced circuit is resurfaced and smooth."
+  },
+  {
+   "id": "kerb-red-white",
+   "applies": {
+    "layer": "Paint",
+    "tags": [
+     "track",
+     "kerb"
+    ]
+   },
+   "add": "worn paint on the kerb tops, black tyre marks across the stripes, grit in the joints",
+   "keep": [
+    "stripe positions and widths",
+    "stripe colours (hue within 5 degrees)"
+   ],
+   "mask": "kerb pixels from the track parts id",
+   "prompt": "red and white painted race track kerb, worn paint, tyre rubber marks, daylight, no shadows",
+   "strength": 0.3,
+   "check": "stripe boundaries stay within 2 px of the id map; mean hue of each stripe within 5 degrees of the source"
+  },
+  {
+   "id": "kerb-green-flat",
+   "applies": {
+    "layer": "Paint",
+    "tags": [
+     "track",
+     "kerb-flat"
+    ]
+   },
+   "add": "scuffed green paint, dust at the outer edge, tyre marks where cars run wide",
+   "keep": [
+    "outline of the painted area"
+   ],
+   "mask": "green run-off paint pixels",
+   "prompt": "green painted run-off area beside a race track, scuffed and dusty, daylight",
+   "strength": 0.3,
+   "check": "outline within 2 px; saturation not above the source"
+  },
+  {
+   "id": "runoff-gravel-dust",
+   "applies": {
+    "layer": "Terrain",
+    "tags": [
+     "track",
+     "runoff"
+    ]
+   },
+   "add": "gravel and dust thrown onto the edge of the run-off, ruts from cars that went off, dust fans at corner exits",
+   "keep": [
+    "the boundary between run-off and grass within 0.5 m"
+   ],
+   "mask": "terrain pixels within 15 m of the track edge that the data marks as run-off or bare",
+   "prompt": "dusty gravel run-off beside a race track, tyre ruts, dry California soil, daylight, no shadows",
+   "strength": 0.5,
+   "check": "albedo within the Material knowledge band for dry sandy loam (estimate); no new objects"
+  },
+  {
+   "id": "grass-coastal-california-dry",
+   "applies": {
+    "layer": "Terrain",
+    "tags": [
+     "koppen:Csb",
+     "grass"
+    ],
+    "months": [
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11
+    ]
+   },
+   "add": "dry golden grass with green patches where irrigated near the track and, after the first autumn rains (November), short green shoots in the hollows; seed heads, bare soil showing through",
+   "keep": [
+    "boundary with asphalt and run-off"
+   ],
+   "mask": "grass pixels",
+   "prompt": "dry golden grass on coastal California hills, patches of short green shoots, bare soil patches, daylight, no shadows",
+   "strength": 0.55,
+   "check": "grass mean hue and dryness inside the band of the place's aerial photo for that month"
+  },
+  {
+   "id": "grass-coastal-california-wet",
+   "applies": {
+    "layer": "Terrain",
+    "tags": [
+     "koppen:Csb",
+     "grass"
+    ],
+    "months": [
+     12,
+     1,
+     2,
+     3,
+     4
+    ]
+   },
+   "add": "short green winter grass, darker in hollows, patches of last year's straw",
+   "keep": [
+    "boundary with asphalt and run-off"
+   ],
+   "mask": "grass pixels",
+   "prompt": "short green winter grass on coastal California hills, some dry straw, daylight, no shadows",
+   "strength": 0.5,
+   "check": "grass mean hue inside the band of the place's aerial photo for that month"
+  },
+  {
+   "id": "barrier-wall-concrete",
+   "applies": {
+    "layer": "Concrete",
+    "tags": [
+     "track",
+     "wall"
+    ]
+   },
+   "add": "streaks of rubber and scrapes at car height, water stains from the top, faded sponsor-free paint",
+   "keep": [
+    "wall outline",
+    "any painted text or numbers"
+   ],
+   "mask": "concrete wall pixels",
+   "prompt": "weathered concrete race track barrier wall, tyre scrapes at the bottom, rain streaks, no logos, no text, daylight",
+   "strength": 0.4,
+   "check": "no letters or logos detected in the repaint (OCR finds nothing new)"
+  },
+  {
+   "id": "tyre-wall",
+   "applies": {
+    "layer": "Props",
+    "tags": [
+     "track",
+     "tyre-barrier"
+    ]
+   },
+   "add": "dusty black tyres with faded paint, belts and bolts",
+   "keep": [
+    "stack outline"
+   ],
+   "mask": "tyre barrier pixels",
+   "prompt": "stacked old tyre barrier at a race track, dusty, faded, no logos, daylight",
+   "strength": 0.35,
+   "check": "no brand names or logos (licence rule: no brand logos)"
+  },
+  {
+   "id": "trees-coast-live-oak",
+   "applies": {
+    "layer": "Foliage",
+    "tags": [
+     "koppen:Csb",
+     "tree"
+    ]
+   },
+   "add": "dense dark olive-green oak leaf clusters with grey-brown twisted branches showing",
+   "keep": [
+    "crown silhouette against the sky within 3 px"
+   ],
+   "mask": "tree pixels",
+   "prompt": "coast live oak crown, dark olive green leaves, twisted grey branches, daylight",
+   "strength": 0.35,
+   "check": "crown outline within 3 px; leaf albedo in the Material knowledge band for evergreen oak (estimate)"
+  },
+  {
+   "id": "far-hills-backdrop",
+   "applies": {
+    "layer": "Terrain",
+    "tags": [
+     "far",
+     "beyond-1km"
+    ]
+   },
+   "add": "golden grass hills with dark oak clumps in the gullies and scattered chaparral, as seen from the track",
+   "keep": [
+    "the ridge line from the elevation data",
+    "the horizon"
+   ],
+   "mask": "terrain farther than 1 km (depth), painted into the backdrop layer, not the near textures",
+   "prompt": "rolling golden hills of Monterey County with dark oak clumps in the valleys, hazy distance, daylight",
+   "strength": 0.6,
+   "check": "ridge line within 2 px of the depth map; distance haze left to the atmosphere (no painted haze)"
+  },
+  {
+   "id": "sky",
+   "applies": {
+    "layer": "Sky"
+   },
+   "add": "nothing",
+   "keep": [
+    "everything: the sky comes from the atmosphere and clouds at the real time and weather"
+   ],
+   "mask": "sky pixels",
+   "prompt": "",
+   "strength": 0.0,
+   "check": "sky pixels untouched"
+  }
+ ]
+}

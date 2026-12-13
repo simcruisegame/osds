@@ -54,6 +54,9 @@ private:
 		float PitchDeg = 0.f;
 		/** Added to the yaw after the road snap (looking across the street). */
 		double TurnDeg = 0.0;
+		/** Optional ninth field: eye height above the ground in metres (default 1.65). Above 10 m the
+		 * pitch may go down to -90 (a top-down view of a tile for the bake, lab/look/tile-projector.md). */
+		double EyeHeightM = 1.65;
 	};
 
 	AOsdsPlayerController* GetPlayer() const;
@@ -89,6 +92,9 @@ private:
 	TArray<FRealismPose> RealismPoses;
 	int32 RealismIndex = 0;
 	int32 RealismFrames = 0;
+	/** -OsdsRealismDump: after each pose's shot, the buffer dump, then the id view's dump (osds.Look.IdView). */
+	int32 DumpStage = 0;
+	int32 DumpWait = 0;
 
 	UPROPERTY(Transient)
 	TObjectPtr<ACameraActor> PoseCamera;

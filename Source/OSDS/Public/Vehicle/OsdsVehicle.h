@@ -183,6 +183,8 @@ private:
 	/** The engine's voice (the driven car only, while sound is on and an audio device exists). */
 	UPROPERTY(Transient)
 	TObjectPtr<UOsdsEngineSoundComponent> EngineSound;
+	/** The engine's distance from the driver's ear (the voice file or CarPresentation), metres. */
+	double EngineCabinDistanceM = 2.0;
 
 	/** Tyres, road and wind (the driven car only, while sound is on). */
 	UPROPERTY(Transient)

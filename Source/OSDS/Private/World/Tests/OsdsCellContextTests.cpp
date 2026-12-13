@@ -283,6 +283,15 @@ bool FOsdsClimateTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("straw is lighter than green grass and within the grass albedo limit"),
 		Straw.GetLuminance() > 1.8f * Green.GetLuminance() && Straw.GetLuminance() <= 0.18f);
 	TestTrue(TEXT("straw is warm, not green"), Straw.R > Straw.G && Straw.G > Straw.B);
+	// Wild grass: coastal California in November is still cured gold (the rains have not greened it),
+	// green by February; a built-up tile has no wild grass, a ranch or a race track does.
+	const uint8 Csb = OsdsClimate::KoppenFromCode(TEXT("Csb"));
+	TestTrue(TEXT("Csb wild grass cured in November"), OsdsClimate::WildCuredShare(Csb, NAME_None, 36.6, 11) >= 0.7f);
+	TestTrue(TEXT("Csb wild grass green in February"), OsdsClimate::WildCuredShare(Csb, NAME_None, 36.6, 2) <= 0.2f);
+	TestTrue(TEXT("Csb wild grass cures later than a lawn"), OsdsClimate::WildCuredShare(Csb, NAME_None, 36.6, 11) > OsdsClimate::GrassDry(Csb, NAME_None, 36.6, 11));
+	TestEqual(TEXT("other climates follow GrassDry"), OsdsClimate::WildCuredShare(Dfa, NAME_None, 41.0, 1), OsdsClimate::GrassDry(Dfa, NAME_None, 41.0, 1));
+	TestEqual(TEXT("a ranch tile keeps its wild grass"), OsdsClimate::WildGrassBuiltFactor(8, 500.0), 1.0f);
+	TestEqual(TEXT("a suburb has none"), OsdsClimate::WildGrassBuiltFactor(300, 500.0), 0.0f);
 
 	TestEqual(TEXT("season north"), OsdsClimate::Season(Cfa, NAME_None, 35.5, 1), FName(TEXT("season:winter")));
 	TestEqual(TEXT("season south"), OsdsClimate::Season(Cfa, NAME_None, -33.9, 1), FName(TEXT("season:summer")));

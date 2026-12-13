@@ -377,6 +377,27 @@ function Test-GpuTestLockHeld {
   (Normal priority, MaxParallelActions 0 = no argument, UBT picks its own number).
   $env:OSDS_THROTTLE_ACTIONS overrides the number of actions.
 #>
+# Why a headless test run's log cannot be trusted as a pass: the editor crashed, or tests it found never
+# finished. A crash stops the queue, so counting the finished tests alone reads a crashed run as a pass
+# (2026-12-06: "85 passed, CHECKS PASSED" for a run of 373 that asserted in its 86th test).
+function Get-TestRunBrokenReasons([string[]]$Lines) {
+    $Reasons = @()
+    $Crash = @($Lines | Where-Object { $_ -match '=== Critical error: ===|appError called:|Assertion failed:|Unhandled Exception:|LowLevelFatalError' } | Select-Object -First 1)
+    if ($Crash.Count -gt 0) { $Reasons += "the editor crashed: $($Crash[0].Trim())" }
+    $Found = 0
+    $Finished = 0
+    $Open = @{}
+    foreach ($Line in $Lines) {
+        if ($Line -match 'Found (\d+) automation tests') { $Found = [int]$Matches[1] }
+        elseif ($Line -match 'Test Started\. Name=\{[^}]*\} Path=\{([^}]*)\}') { $Open[$Matches[1]] = $true }
+        elseif ($Line -match 'Test Completed\. Result=\{\w+\} Name=\{[^}]*\} Path=\{([^}]*)\}') { $Finished++; $Open.Remove($Matches[1]) }
+        elseif ($Line -match 'Test Skipped\. Name=\{[^}]*\} Reason=\{.*\} Path=\{([^}]*)\}') { $Finished++; $Open.Remove($Matches[1]) }
+    }
+    foreach ($Path in $Open.Keys) { $Reasons += "$Path started and never finished" }
+    if ($Found -gt $Finished) { $Reasons += "$Finished of $Found tests finished" }
+    return ,$Reasons
+}
+
 function Get-LowImpactSettings {
     # Cores: the physical cores (8 on the Owner's PC; Environment.ProcessorCount counts hyper-threads too).
     param([bool]$GpuTestRunning, [int]$Cores = 0)

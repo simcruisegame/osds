@@ -10,7 +10,8 @@ void UOsdsGameInstance::Init()
 	Super::Init();
 	CarDefinitions.Reset();
 
-	const TArray<FString> CarIds = FOsdsCarDefinitionLoader::FindAvailableIds();
+	TArray<FString> CarIds = FOsdsCarDefinitionLoader::FindAvailableIds();
+	CarIds.Append(FOsdsCarDefinitionLoader::FindPlayerCarIds());           // player cars: checked by LoadById
 	for (const FString& CarId : CarIds)
 	{
 		FOsdsCarDefinition Car;
