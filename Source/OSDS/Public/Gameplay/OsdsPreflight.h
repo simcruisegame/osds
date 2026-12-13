@@ -417,6 +417,8 @@ private:
 
 	/** -OsdsPreflightStopAtJunction=N: stop at the first stop line ahead and hold N s, then go. */
 	float StopAtJunctionS = 0.f;
+	/** -OsdsPreflightStopAtM=N: the driver brakes to a stop N metres into the drive and stays there (the start box's test). */
+	double StopAtPathM = 0.0;
 	double JunctionHeldS = 0.0;
 	bool bJunctionDone = false;
 	FString JunctionCrossName;

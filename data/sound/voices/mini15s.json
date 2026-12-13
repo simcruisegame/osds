@@ -1,0 +1,39 @@
+{
+ "layout": "i4",
+ "source": "BMW B48 2.0 L turbo inline four, firing order 1-3-4-2, exhaust manifold in the head into a twin-scroll turbo (BMW); front engine, a long pipe to the rear muffler. Direct injection. Pipe lengths and levels are estimates.",
+ "turbo": {
+  "spool_rpm": 1300,
+  "lag_s": 0.5,
+  "whine_hz": 6000,
+  "whine_gain": 0.8,
+  "whoosh_gain": 0.9,
+  "blow_off": "recirc",
+  "count": 1
+ },
+ "pulse": {
+  "header_m": 0.3,
+  "header_spread": 0.04,
+  "pipe_m": 2.9,
+  "tail_m": 0.3,
+  "muffler_hz": 380,
+  "muffler_q": 0.7,
+  "straight": 0.3,
+  "chamber_m": 0.35,
+  "body_hz": 200,
+  "body_q": 1.5,
+  "body_gain": 0.7,
+  "rasp_hz": 2200,
+  "rasp_gain": 1.0,
+  "turbine": 0.9,
+  "plenum_hz": 170,
+  "runner_m": 0.3,
+  "intake_gain": 0.9,
+  "di_tick": 0.7,
+  "valvetrain": 0.5,
+  "block_hz": 2400,
+  "block_gain": 0.5,
+  "cov": 0.035,
+  "cylinder_spread": 0.12,
+  "gain": 2.1
+ }
+}

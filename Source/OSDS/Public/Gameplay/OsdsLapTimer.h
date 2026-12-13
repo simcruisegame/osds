@@ -118,6 +118,8 @@ public:
 	EOsdsLapEvent Update(const FOsdsLapSample& Sample);
 
 	bool IsTiming() const { return bTiming; }
+	/** The running lap ends with no time (the game put the car on a race's grid): the clock waits for the next crossing. */
+	void AbandonLap();
 	/** The running lap's time at the last sample. */
 	double CurrentLapS() const { return bTiming ? LastTimeS - LapStartS : 0.0; }
 	/** Why the running lap will not count (empty while it still can). */

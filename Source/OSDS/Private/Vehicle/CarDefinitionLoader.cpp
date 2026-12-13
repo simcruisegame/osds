@@ -8,6 +8,7 @@
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "Vehicle/OsdsPlayerCars.h"
 
 namespace OsdsCarData
 {
@@ -452,6 +453,21 @@ bool FOsdsCarDefinitionLoader::LoadById(const FString& CarId,
 		return OsdsCarData::Fail(OutError, TEXT("data/cars"), TEXT("car id"), TEXT("may contain only letters, digits, underscores, and hyphens"));
 	}
 	const FString CarPath = FPaths::Combine(FPaths::ProjectDir(), TEXT("data"), TEXT("cars"), CarId + TEXT(".json"));
+	if (!FPaths::FileExists(CarPath) && OsdsPlayerCars::Exists(CarId))
+	{
+		// A player car: it loads only after the safe-load check, and no calibration overlay applies to it.
+		const FOsdsPlayerCarCheck Check = OsdsPlayerCars::Check(CarId, false);
+		if (!Check.Passed())
+		{
+			return OsdsCarData::Fail(OutError, OsdsPlayerCars::CarFilePath(CarId), TEXT("player car"), FString::Join(Check.Problems, TEXT("; ")));
+		}
+		if (!LoadFromFile(OsdsPlayerCars::CarFilePath(CarId), OutCar, OutError))
+		{
+			return false;
+		}
+		OutCar.bPlayerCar = true;
+		return true;
+	}
 	if (!LoadFromFile(CarPath, OutCar, OutError))
 	{
 		return false;
@@ -821,4 +837,17 @@ TArray<FString> FOsdsCarDefinitionLoader::FindAvailableIds()
 	}
 	FileNames.Sort();
 	return FileNames;
+}
+
+TArray<FString> FOsdsCarDefinitionLoader::FindPlayerCarIds()
+{
+	TArray<FString> Ids;
+	for (const FString& Id : OsdsPlayerCars::FindIds())
+	{
+		if (OsdsPlayerCars::Exists(Id))
+		{
+			Ids.Add(Id);
+		}
+	}
+	return Ids;
 }

@@ -38,6 +38,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/App.h"
 #include "Misc/Paths.h"
+#include "Misc/ScopeExit.h"
 #include "Presentation/OsdsGltfModel.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsTileBuilder.h"
@@ -855,7 +856,6 @@ void AOsdsTrees::Refresh()
 		++BuildingConflicts;
 		return true;
 	};
-	for (UHierarchicalInstancedStaticMeshComponent* Ring : Rings) Ring->ClearInstances();
 	const FOsdsWorldFrame& Frame = Stream->GetFrame();
 	const double Side = Frame.TileSizeM;
 	TArray<TArray<FTransform>> Lists;
@@ -878,18 +878,43 @@ void AOsdsTrees::Refresh()
 			PalmRings.Add(Ring);
 		}
 	}
-	for (UHierarchicalInstancedStaticMeshComponent* Ring : PalmRings) Ring->ClearInstances();
 	TArray<TArray<FTransform>> PalmLists;
 	PalmLists.SetNum(PalmRings.Num());
-	Placed = 0;
-	Feet.Reset();
-	LastTrunkFocus = FVector(1e30);
+	const double PlanStart = FPlatformTime::Seconds();
+	int32 Planned = 0;
+	for (auto It = Plans.CreateIterator(); It; ++It) if (!Shown.Contains(It.Key())) It.RemoveCurrent();
 	for (const FIntPoint& Id : Shown)
 	{
 		const AOsdsWorldTile* Tile = Stream->GetTile(Id);
 		const TArray<FOsdsTreeRow>* Rows = Canopy.Find(Id);
-		if (!Tile || !Rows || !Tile->GetBuild()) continue;
+		if (!Tile || !Rows || !Tile->GetBuild())
+		{
+			Plans.Remove(Id);
+			continue;
+		}
 		const FVector Origin = Tile->GetActorLocation();
+		// A plan stands while what it was made from does: the tile's own build, its photograph, the
+		// palms, and the neighbours whose buildings can reach over the border (bits 0 to 8).
+		uint16 Around = 0;
+		for (int32 n = 0; n < 9; ++n)
+		{
+			const AOsdsWorldTile* Near = Stream->GetTile(Id + FIntPoint(n % 3 - 1, n / 3 - 1));
+			if (Near && Near->GetBuild() && Near->GetBuild()->HasBuildings()) Around |= uint16(1u << n);
+		}
+		if (bCrownLook && OsdsAerialCache::Find(Tile->GetBuild()->AerialKey).IsValid()) Around |= 1u << 9;
+		if (PalmRings.Num() > 0) Around |= 1u << 10;
+		FTilePlan& Plan = Plans.FindOrAdd(Id);
+		if (Plan.Build == Tile->GetBuild() && Plan.Around == Around) continue;
+		Plan = FTilePlan();
+		Plan.Build = Tile->GetBuild();
+		Plan.Around = Around;
+		++Planned;
+		const int32 ConflictsBefore = BuildingConflicts, TrimmedBefore = CrownsTrimmed;
+		ON_SCOPE_EXIT
+		{
+			Plan.Conflicts = BuildingConflicts - ConflictsBefore;
+			Plan.Trimmed = CrownsTrimmed - TrimmedBefore;
+		};
 		double Lon = 0.0, Lat = 0.0;
 		Frame.WorldCmToLonLat(Origin, Lon, Lat);
 		const double Conifers = ConiferShare(Lat, Lon, Tile->GetBuild()->MinHeightM);
@@ -1011,8 +1036,8 @@ void AOsdsTrees::Refresh()
 					const OsdsTileDetail::FPalmDimensions Space = OsdsTileDetail::PalmDimensions(V, Scale);
 					if (!Stream->IntersectsBuilding(At, Space.RadiusM, Space.HeightM))
 					{
-						PalmLists[V].Add(FTransform(FRotator(0.0, (H >> 10) % 360, 0.0), At, FVector(Scale)));
-						++Placed;
+						Plan.Palms.Add(FTransform(FRotator(0.0, (H >> 10) % 360, 0.0), At - Origin, FVector(Scale)));
+						Plan.PalmVariant.Add(V);
 						continue;
 					}
 					// A broadleaf can fit the measured spot when the palm's lean and span cannot.
@@ -1059,7 +1084,7 @@ void AOsdsTrees::Refresh()
 			}
 			// A round crown (within 15 %) keeps a random turn, so the meshes do not all face one way.
 			const double Yaw = Row.bShape && Fit.LongM > 1.15 * Fit.ShortM ? Fit.YawDeg : (H >> 10) % 360;
-			const FTransform Xf(FRotator(0.0, Yaw, 0.0), At, FVector(Long, Short, Row.HeightM));
+			const FTransform Xf(FRotator(0.0, Yaw, 0.0), At - Origin, FVector(Long, Short, Row.HeightM));
 			// The crown's colour: its own difference from the tile's crowns in the photograph (softened
 			// to 70 %, at most -30 %/+35 % a channel), the tile's hue, and a jitter of its own: hue
 			// +-8 % (red against blue) and brightness +-15 %.
@@ -1071,38 +1096,71 @@ void AOsdsTrees::Refresh()
 			}
 			const float HueJ = ((H >> 16) & 255) / 255.f * 2.f - 1.f, LumJ = ((H >> 24) & 255) / 255.f * 2.f - 1.f;
 			Own *= FLinearColor(1.f + 0.08f * HueJ, 1.f, 1.f - 0.08f * HueJ, 1.f) * (1.f + 0.15f * LumJ);
-			for (int32 Level = 0; Level < 3; ++Level)
-			{
-				Lists[(bPine ? 3 : 0) + Level].Add(Xf);
-				Colours[(bPine ? 3 : 0) + Level].Append({ Own.R, Own.G, Own.B });
-			}
-			// Trunk about a sixtieth of the height across (Grove.gd row[4]), 8 to 45 cm radius.
-			Feet.Add(FVector4(At.X, At.Y, At.Z, FMath::Clamp(Row.HeightM * 100.0 / 120.0, 8.0, 45.0)));
-			++Placed;
+			Plan.Trees.Add(Xf);
+			Plan.Colours.Add(Own);
+			Plan.Pine.Add(bPine);
 		}
 	}
-	// Rebuild each ring's cluster tree now, not on a worker: with the async build the cleared
-	// rings drew no trees until it finished, so every refresh (each canopy tile that arrives)
-	// showed one frame of bare hills and a sunlit cabin (Tail of the Dragon pre-flight, the
-	// Miata's "flash frames", 2026-11-13).
-	for (int32 i = 0; i < 6; ++i)
+	const double PlanMs = (FPlatformTime::Seconds() - PlanStart) * 1000.0;
+	// Nothing new to draw (a tile was installed but no plan changed, the same tiles, no rebase): the
+	// rings stand. The shrubs follow their own maps, below.
+	const bool bSameTrees = Planned == 0 && Frame.OriginTile == DrawnOrigin && Drawn.Num() == Shown.Num() && Drawn.Includes(Shown);
+	const bool bRebased = Frame.OriginTile != DrawnOrigin;
+	if (!bSameTrees)
 	{
-		Rings[i]->AddInstances(Lists[i], false, true, false);
-		if (Rings[i]->NumCustomDataFloats == 3 && Lists[i].Num() > 0)
+		Drawn = Shown;
+		DrawnOrigin = Frame.OriginTile;
+		for (UHierarchicalInstancedStaticMeshComponent* Ring : PalmRings) Ring->ClearInstances();
+		Placed = 0;
+		Feet.Reset();
+		LastTrunkFocus = FVector(1e30);
+		// Every shown tile's plan, at where its tile is now.
+		BuildingConflicts = CrownsTrimmed = 0;
+		for (const FIntPoint& Id : Shown)
 		{
-			// One instance at a time: the hierarchical component's own SetCustomData keeps its
-			// instance order (it hides the engine's range form).
-			for (int32 n = 0; n < Lists[i].Num(); ++n)
+			const AOsdsWorldTile* Tile = Stream->GetTile(Id);
+			const FTilePlan* Plan = Plans.Find(Id);
+			if (!Tile || !Plan) continue;
+			const FVector Origin = Tile->GetActorLocation();
+			BuildingConflicts += Plan->Conflicts;
+			CrownsTrimmed += Plan->Trimmed;
+			for (int32 n = 0; n < Plan->Trees.Num(); ++n)
 			{
-				Rings[i]->SetCustomData(n, TArrayView<const float>(Colours[i].GetData() + 3 * n, 3), false);
+				FTransform Xf = Plan->Trees[n];
+				Xf.AddToTranslation(Origin);
+				const FLinearColor& Own = Plan->Colours[n];
+				const int32 First = Plan->Pine[n] ? 3 : 0;
+				for (int32 Level = 0; Level < 3; ++Level)
+				{
+					Lists[First + Level].Add(Xf);
+					Colours[First + Level].Append({ Own.R, Own.G, Own.B });
+				}
+				// Trunk about a sixtieth of the height across (Grove.gd row[4]), 8 to 45 cm radius.
+				const FVector At = Xf.GetTranslation();
+				Feet.Add(FVector4(At.X, At.Y, At.Z, FMath::Clamp(Xf.GetScale3D().Z * 100.0 / 120.0, 8.0, 45.0)));
 			}
+			for (int32 n = 0; n < Plan->Palms.Num(); ++n)
+			{
+				if (!PalmLists.IsValidIndex(Plan->PalmVariant[n])) continue;
+				FTransform Xf = Plan->Palms[n];
+				Xf.AddToTranslation(Origin);
+				PalmLists[Plan->PalmVariant[n]].Add(Xf);
+			}
+			Placed += Plan->Trees.Num() + Plan->Palms.Num();
 		}
-		Rings[i]->BuildTreeIfOutdated(false, true);
-	}
-	for (int32 i = 0; i < PalmRings.Num(); ++i)
-	{
-		PalmRings[i]->AddInstances(PalmLists[i], false, true, false);
-		PalmRings[i]->BuildTreeIfOutdated(false, true);
+		PendingLists = MoveTemp(Lists);
+		PendingColours = MoveTemp(Colours);
+		PendingRing = 0;
+		if (bRebased)
+		{
+			for (int32 i = 0; i < 6; ++i) DrawRing(i);
+			PendingRing = INDEX_NONE;
+		}
+		for (int32 i = 0; i < PalmRings.Num(); ++i)
+		{
+			PalmRings[i]->AddInstances(PalmLists[i], false, true, false);
+			PalmRings[i]->BuildTreeIfOutdated(false, true);
+		}
 	}
 
 	// Shrubs: each 34 m cell of the zoom-12 shrub map holds its cover fraction of crowns of its
@@ -1158,13 +1216,42 @@ void AOsdsTrees::Refresh()
 		ShrubRing->BuildTreeIfOutdated(false, true);
 	}
 	Shrubs = ShrubList.Num();
-	UE_LOG(LogOsdsTrees, Display, TEXT("%d trees and %d shrubs on %d tiles (%d building overlaps removed, %d crowns trimmed)"),
-		Placed, Shrubs, Shown.Num(), BuildingConflicts, CrownsTrimmed);
+	UE_LOG(LogOsdsTrees, Display, TEXT("%d trees and %d shrubs on %d tiles (%d building overlaps removed, %d crowns trimmed; %d tiles planted in %.1f ms, %s, all %.1f ms)"),
+		Placed, Shrubs, Shown.Num(), BuildingConflicts, CrownsTrimmed, Planned, PlanMs,
+		bSameTrees ? TEXT("rings kept") : bRebased ? TEXT("rings drawn at once") : TEXT("rings drawn over six frames"), (FPlatformTime::Seconds() - PlanStart) * 1000.0);
+}
+
+void AOsdsTrees::DrawRing(int32 i)
+{
+	if (!Rings.IsValidIndex(i) || !PendingLists.IsValidIndex(i) || !PendingColours.IsValidIndex(i)) return;
+	// The ring's cluster tree is rebuilt now, not on a worker: with the async build the cleared
+	// ring drew no trees until it finished, so every refresh (each canopy tile that arrives)
+	// showed one frame of bare hills and a sunlit cabin (Tail of the Dragon pre-flight, the
+	// Miata's "flash frames", 2026-11-13).
+	Rings[i]->ClearInstances();
+	Rings[i]->AddInstances(PendingLists[i], false, true, false);
+	if (Rings[i]->NumCustomDataFloats == 3 && PendingLists[i].Num() > 0)
+	{
+		// One instance at a time: the hierarchical component's own SetCustomData keeps its
+		// instance order (it hides the engine's range form).
+		for (int32 n = 0; n < PendingLists[i].Num(); ++n)
+		{
+			Rings[i]->SetCustomData(n, TArrayView<const float>(PendingColours[i].GetData() + 3 * n, 3), false);
+		}
+	}
+	Rings[i]->BuildTreeIfOutdated(false, true);
+	PendingLists[i].Empty();
+	PendingColours[i].Empty();
 }
 
 void AOsdsTrees::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (PendingRing != INDEX_NONE)
+	{
+		DrawRing(PendingRing);
+		if (++PendingRing >= 6) PendingRing = INDEX_NONE;
+	}
 	AOsdsWorldStreamer* Stream = Streamer.Get();
 	if (!Stream || !Stream->GetFrame().IsValid()) return;
 	if (!bMeshesTried && !BuildMeshes())
@@ -1207,6 +1294,10 @@ void AOsdsTrees::Tick(float DeltaSeconds)
 		Fetches.Reset();
 		RetryAt.Reset();
 		Shown.Reset();
+		Plans.Reset();
+		Drawn.Reset();
+		DrawnOrigin = FIntPoint(MAX_int32, MAX_int32);
+		PendingRing = INDEX_NONE;
 		for (UHierarchicalInstancedStaticMeshComponent* Ring : Rings) Ring->ClearInstances();
 		Placed = 0;
 	}

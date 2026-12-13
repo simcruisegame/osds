@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Async/Future.h"
 #include "Gameplay/OsdsRaceDriver.h"
 #include "Gameplay/OsdsRacingLine.h"
 #include "Subsystems/WorldSubsystem.h"
@@ -48,6 +49,33 @@ struct OSDS_API FOsdsRaceStanding
  * The world loads only round the player (OsdsWorldStreamer): a race car beyond the loaded ground runs on
  * along its own speed plan, unseen, and comes back on the road, rolling, where the ground is ready.
  */
+/**
+ * When a car first reached each 25 m of its race (metres from the grid, laps included): what a timing
+ * gap is read from. The gap to the car ahead is the time since it passed where the player is now, as a
+ * pit board shows it, not the distance over the player's speed (which reads half a minute behind a car
+ * 300 m up the road while the player crawls).
+ */
+struct OSDS_API FOsdsRaceTrace
+{
+	static constexpr double StepM = 25.0;
+
+	void Reset(double InBaseM) { BaseM = InBaseM; StartM = 0.0; First = INDEX_NONE; Times.Reset(); }
+	/** The car is at ProgressM at ClockS: fills every step it has passed since the last call. */
+	void Note(double ProgressM, double ClockS);
+	/** The clock when the car first reached ProgressM (between two steps: in proportion), or -1 when it never has or started beyond it. */
+	double TimeAt(double ProgressM) const;
+
+	/** Where it started (m), or 0 before the first note. */
+	double GetStartM() const { return StartM; }
+	/** The clock when it left the 25 m it started in (about when it pulled away), or -1 while it has not. */
+	double LeftStartAt() const { return Times.IsValidIndex(First + 1) ? double(Times[First + 1]) : -1.0; }
+
+private:
+	double BaseM = 0.0, StartM = 0.0;
+	int32 First = INDEX_NONE;
+	TArray<float> Times;
+};
+
 UCLASS()
 class OSDS_API UOsdsRaceSubsystem : public UTickableWorldSubsystem
 {
@@ -82,7 +110,7 @@ public:
 	const TArray<FOsdsRaceStanding>& GetStandings() const { return Standings; }
 	/** The player's place (1 the leader), 0 off. */
 	int32 GetPlayerPosition() const { return PlayerPosition; }
-	/** Seconds to the car ahead and to the car behind (< 0 none), at the player's speed. */
+	/** Seconds to the car ahead and to the car behind (< 0 none): time on the clock (FOsdsRaceTrace). */
 	double GetGapAheadS() const { return GapAheadS; }
 	double GetGapBehindS() const { return GapBehindS; }
 	/** The bot drives the player's car (osds.Race.Bot, -OsdsRaceBot: test drives at race pace). */
@@ -93,6 +121,11 @@ public:
 	/** The level the menu offers (1..5, saved). */
 	static int32 GetChosenLevel();
 	static void SetChosenLevel(int32 InLevel);
+	/** The race cars against the player the menu offers (1..11, saved) and the laps (1..50, saved); -OsdsRaceCars wins for a run. */
+	static int32 GetChosenCars();
+	static void SetChosenCars(int32 InCars);
+	static int32 GetChosenLaps();
+	static void SetChosenLaps(int32 InLaps);
 
 private:
 	struct FRacer
@@ -114,6 +147,7 @@ private:
 		double StuckS = 0.0, OffS = 0.0;
 		double LaneM = 0.0;
 		double LapStartS = 0.0, BestLapS = 0.0, FinishS = 0.0;
+		FOsdsRaceTrace Trace;
 		/** Where an unseen car's body waits. */
 		FTransform ParkTransform;
 	};
@@ -148,6 +182,9 @@ private:
 	double OriginLon = 0.0, OriginLat = 0.0, Kx = 1.0, Ky = 1.0;
 	double WidthM = 12.0;
 	FOsdsRacingLine Line;
+	/** The line is built on a worker (about 150 ms for a 6 km track: one long frame when it was built in StartRace); the race waits for it. */
+	TFuture<TSharedPtr<FOsdsRacingLine>> LineJob;
+	bool bLineReady = false;
 	/** The slope along the line at each point (rad, + uphill), learnt as the cars drive it (NaN not yet). */
 	TArray<double> Grades;
 	FOsdsLineCar LineCar;
@@ -157,6 +194,9 @@ private:
 	double GapAheadS = -1.0, GapBehindS = -1.0;
 	double Clock = 0.0, WaitS = 0.0, CountdownS = 0.0, LightsOutAtS = 5.0, RaceClock = 0.0, PenaltyS = 0.0, FinishedAtS = 0.0;
 	FVector PlayerGridCm = FVector::ZeroVector;
+	/** The grid is made over several frames (one car a frame): how many slots are done, and the player's ground height there. */
+	int32 GridMade = -1;
+	double GridPlayerZ = 0.0;
 	FDelegateHandle RebaseHandle;
 	TWeakObjectPtr<AOsdsWorldStreamer> BoundStreamer;
 };

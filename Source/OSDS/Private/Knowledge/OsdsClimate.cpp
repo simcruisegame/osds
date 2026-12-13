@@ -249,6 +249,35 @@ namespace OsdsClimate
 		return C < FirstHumidTemperate || C > LastContinental ? 0.0f : DormantShareOfDry(GrassDry(C, Fallback, LatDeg, Month));
 	}
 
+	float WildGrassShare(uint8 C, FName Fallback)
+	{
+		if (C == 0) C = ClassOfFact(Fallback);
+		if (C == 0) return 0.5f;            // unknown place: half (estimate)
+		if (C == 4 || C == 5) return 0.15f; // BW deserts: bare soil between shrubs (estimate)
+		if (C == 6 || C == 7) return 0.7f;  // BS steppe (estimate)
+		if (C >= 29) return 0.5f;           // polar (estimate)
+		return 0.9f;                        // tropical, temperate, continental (estimate)
+	}
+
+	float WildGrassBuiltFactor(int32 Buildings, double TileSizeM)
+	{
+		const double Km2 = FMath::Max(TileSizeM * TileSizeM * 1e-6, 1e-3);
+		const double PerKm2 = Buildings / Km2;
+		return static_cast<float>(FMath::Clamp(1.0 - (PerKm2 - 50.0) / 250.0, 0.0, 1.0));
+	}
+
+	float WildCuredShare(uint8 C, FName Fallback, double LatDeg, int32 Month)
+	{
+		if (C == 0) C = ClassOfFact(Fallback);
+		if (C >= 8 && C <= 10)
+		{
+			// Mediterranean (Cs) wild annual grass, January to December (northern months; estimates).
+			static const float CsWild[12] = { 0.30f, 0.15f, 0.10f, 0.25f, 0.60f, 0.90f, 1.0f, 1.0f, 1.0f, 0.95f, 0.80f, 0.55f };
+			return CsWild[NorthMonth(LatDeg, Month) - 1];
+		}
+		return GrassDry(C, Fallback, LatDeg, Month);
+	}
+
 	float DormantShareOfDry(float GrassDry)
 	{
 		return FMath::Clamp((GrassDry - 0.25f) * 2.5f, 0.0f, 1.0f);

@@ -1162,7 +1162,19 @@
     "GlassClear": "glass",
     "winshield": "glass",
     "redLamp": "lamp_rear"
-   }
+   },
+   "badges": [
+    "honda",
+    {
+     "note": "CR-V and hybrid lettering, front and rear (every part with the license material: its texture is the lettering)",
+     "material": "license"
+    },
+    {"note": "CR-V letters on the tailgate, one side", "material": "chromeGrille", "box": [[-2.32, -0.68, 0.77], [-2.12, -0.40, 0.92]]},
+    {"note": "CR-V letters on the tailgate, other side", "material": "chromeGrille", "box": [[-2.32, 0.40, 0.77], [-2.12, 0.68, 0.92]]},
+    {"note": "small blue letters under the tailgate lettering", "material": "blue.001", "box": [[-2.32, -0.68, 0.77], [-2.12, 0.68, 0.92]]},
+    {"note": "front grille emblem, chrome part", "material": "chromeGrille", "box": [[2.20, -0.105, 0.675], [2.40, 0.105, 0.87]]},
+    {"note": "front grille emblem, black backing", "material": "blackBlinn", "box": [[2.20, -0.105, 0.675], [2.40, 0.105, 0.87]]}
+   ]
   },
   "mini15s": {
    "model": "data/art/traffic/minif56-carla/scene.gltf",
