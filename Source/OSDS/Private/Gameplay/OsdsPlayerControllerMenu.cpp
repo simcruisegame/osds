@@ -447,7 +447,6 @@ void AOsdsPlayerController::MenuAction(EOsdsMenuRow Row, int32 Dir)
 void AOsdsPlayerController::OpenPauseMenu(int32 Page, int32 Row)
 {
 	CloseOverlays();
-	MenuPage = Page;
 	PausePanel = SNew(SOsdsPauseMenu)
 		.Page(Page)
 		.Row(Row)
@@ -455,7 +454,6 @@ void AOsdsPlayerController::OpenPauseMenu(int32 Page, int32 Row)
 		.OnAction_Lambda([this](EOsdsMenuRow Row, int32 Dir) { MenuAction(Row, Dir); })
 		.OnPage_Lambda([this](int32 P)
 		{
-			MenuPage = P;
 			// Seat & view keeps the world running so the view can be judged.
 			if (PausePanel.IsValid()) SetPause(P != 2);
 		})

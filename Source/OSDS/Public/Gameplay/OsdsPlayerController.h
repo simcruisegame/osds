@@ -134,6 +134,8 @@ public:
 
 	/** The pause menu (Menu, Tab) and the GPS screens: OsdsPlayerControllerMenu.cpp. */
 	void OpenPauseMenu(int32 Page = 0, int32 Row = 0);
+	/** The page the Menu button opens the pause menu on, every time: Drive, on its first row. */
+	static constexpr int32 PauseMenuOpenPage = 0;
 	/** Leave a screen the pause menu opened: B goes back to the menu, on the row that opened it;
 	 *  Menu (Start), or a screen opened from the drive, goes back to the drive. */
 	void LeaveSubScreen();
@@ -214,7 +216,6 @@ protected:
 	TSharedPtr<SOsdsRoutePlanner> PlannerPanel;
 	/** Famous roads, and what to do with a found place. */
 	TSharedPtr<SWidget> ListPanel;
-	int32 MenuPage = 0;
 	FString PendingMessage;
 	float PendingMessageSeconds = 0.f;
 

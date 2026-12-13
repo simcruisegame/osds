@@ -544,7 +544,8 @@ void AOsdsPlayerController::OnToggleAtlas()
 		return;
 	}
 	ReturnPage = -1;
-	OpenPauseMenu(MenuPage);
+	// Always the Drive page, first row: Menu, Down, A is Restart every time (the page used last is not kept).
+	OpenPauseMenu(PauseMenuOpenPage);
 }
 
 void AOsdsPlayerController::OnTuning()
