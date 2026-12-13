@@ -69,4 +69,17 @@ bool FOsdsCarFilePrototypeTest::RunTest(const FString& Parameters)
 	return RunCarFileTest(*this, TEXT("prototype"), 1010.0, 3.005, 6, TEXT("rwd"));
 }
 
+// The GT1 car (1,150 kg plus an 80 kg driver, 2,685 mm wheelbase) and the formula car (798 kg with the driver by rule, eight gears).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsCarFileGt1Test, "OSDS.Vehicle.CarFile.gt1", CarFileFlags)
+bool FOsdsCarFileGt1Test::RunTest(const FString& Parameters)
+{
+	return RunCarFileTest(*this, TEXT("gt1"), 1230.0, 2.685, 6, TEXT("rwd"));
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsCarFileFormulaCarTest, "OSDS.Vehicle.CarFile.formulacar", CarFileFlags)
+bool FOsdsCarFileFormulaCarTest::RunTest(const FString& Parameters)
+{
+	return RunCarFileTest(*this, TEXT("formulacar"), 798.0, 3.522, 8, TEXT("rwd"));
+}
+
 #endif

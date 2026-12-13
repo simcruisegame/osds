@@ -1,0 +1,13 @@
+Model Information:
+* title:	Formula F222 Ultimate
+* source:	https://sketchfab.com/3d-models/formula-f222-ultimate-de780743451748d6b5567b1e190c7908
+* author:	CarlosCG31 (https://sketchfab.com/CarlosCG31)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+Changes made for OSDS (2026-12-13): turned to face forward, each tyre, rim, cover and nut joined into one wheel (wheel_fl..wheel_rr), parts that had no material given named materials and plain colours, materials renamed, set on the ground.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Formula F222 Ultimate" (https://sketchfab.com/3d-models/formula-f222-ultimate-de780743451748d6b5567b1e190c7908) by CarlosCG31 (https://sketchfab.com/CarlosCG31) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

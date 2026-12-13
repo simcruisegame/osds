@@ -263,6 +263,38 @@
       "faces": 41880,
       "fetched": "2026-12-13",
       "branded": []
+    },
+    {
+      "id": "gt1-9231bfaf",
+      "uid": "9231bfaf8f084c079873ffdd01307e88",
+      "kind": "gt1",
+      "length_m": 4.874,
+      "flip": false,
+      "scene": "data/art/traffic/gt1-9231bfaf/scene.gltf",
+      "title": "2000's GT1 Race Car",
+      "author": "Exotic (Exotic_Artist)",
+      "author_url": "https://sketchfab.com/Exotic_Artist",
+      "licence": "CC BY 4.0",
+      "source_url": "https://sketchfab.com/3d-models/2000s-gt1-race-car-9231bfaf8f084c079873ffdd01307e88",
+      "faces": 34886,
+      "fetched": "2026-12-13",
+      "branded": []
+    },
+    {
+      "id": "formulacar-de780743",
+      "uid": "de780743451748d6b5567b1e190c7908",
+      "kind": "formulacar",
+      "length_m": 5.618,
+      "flip": false,
+      "scene": "data/art/traffic/formulacar-de780743/scene.gltf",
+      "title": "Formula F222 Ultimate",
+      "author": "CarlosCG31",
+      "author_url": "https://sketchfab.com/CarlosCG31",
+      "licence": "CC BY 4.0",
+      "source_url": "https://sketchfab.com/3d-models/formula-f222-ultimate-de780743451748d6b5567b1e190c7908",
+      "faces": 59884,
+      "fetched": "2026-12-13",
+      "branded": []
     }
   ]
 }
