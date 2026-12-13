@@ -1231,19 +1231,24 @@ void FOsdsDriveHud::UpdateLapTimer(AOsdsHUD& Hud)
 		bLapWasOnTrack = bLapOnTrack;
 	}
 
-	FOsdsLapSample Sample;
-	Sample.TimeS = World->GetTimeSeconds();
-	Sample.Lon = Lon;
-	Sample.Lat = Lat;
-	Sample.ForwardSpeedMps = FVector::DotProduct(Car->GetVelocity(), Car->GetActorForwardVector()) / 100.0;
-	Sample.bOnTrack = bLapOnTrack;
-	// The game moved the car (back on the road, a new car): a jump no car makes in one frame.
-	const double Dt = Sample.TimeS - LapPrevTimeS;
-	Sample.bReset = LapPawn.Get() != Car
-		|| (Dt > 0.0 && FVector::Dist(CarCm, LapPrevCm) / 100.0 > 20.0 + 120.0 * Dt);
-	LapPawn = Car;
-	LapPrevCm = CarCm;
-	LapPrevTimeS = Sample.TimeS;
+	// The clock is the physics: one sample for each physics step since the last frame, timed by the count
+	// of steps (FOsdsLapClock). The game's time is not read, so a long frame or slow motion changes no lap time.
+	if (!LapMovement) return;
+	LapMovement->SetPoseTrace(true);
+	if (LapPawn.Get() != Car)
+	{
+		// Another car: its steps count from somewhere else, and the lap that ran cannot count (rule 5).
+		LapClock.Reset();
+		LapPawn = Car;
+		LapOriginTile = Frame.OriginTile;
+	}
+	if (Frame.OriginTile != LapOriginTile)
+	{
+		// The world moved (the floating origin): where the old origin is now is how far.
+		LapClock.NoteWorldShift(Frame.TileOriginCm(LapOriginTile) / 100.0);
+		LapOriginTile = Frame.OriginTile;
+	}
+	LapMovement->TakeStepPoses(LapPoses);
 
 	// On a race's grid the lap that was running is over: no "this lap will not count" through the countdown.
 	if (const UOsdsRaceSubsystem* GridRace = UOsdsRaceSubsystem::Get(World))
@@ -1251,6 +1256,9 @@ void FOsdsDriveHud::UpdateLapTimer(AOsdsHUD& Hud)
 		const EOsdsRacePhase GridPhase = GridRace->GetPhase();
 		if (LapTimer.IsTiming() && (GridPhase == EOsdsRacePhase::Waiting || GridPhase == EOsdsRacePhase::Countdown)) LapTimer.AbandonLap();
 	}
+	auto ToLonLat = [&Frame](const FVector3d& WorldM, double& OutLon, double& OutLat) { Frame.WorldCmToLonLat(FVector(WorldM * 100.0), OutLon, OutLat); };
+	LapClock.Feed(LapPoses, bLapOnTrack, ToLonLat, [&](const FOsdsLapSample& Sample)
+	{
 	const EOsdsLapEvent Event = LapTimer.Update(Sample);
 	if (Event == EOsdsLapEvent::Completed)
 	{
@@ -1298,6 +1306,7 @@ void FOsdsDriveHud::UpdateLapTimer(AOsdsHUD& Hud)
 		LapMessage = TEXT("Wrong way: lap cancelled");
 		LapMessageUntil = Clock + 4.0;
 	}
+	});
 	UpdateLapGhost(World, Frame, Car);
 }
 

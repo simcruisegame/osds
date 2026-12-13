@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Gameplay/OsdsLapClock.h"
 #include "Gameplay/OsdsLapTimer.h"
 #include "Gameplay/OsdsStartBox.h"
 #include "Gameplay/OsdsRacingLine.h"
@@ -222,8 +223,11 @@ private:
 	TWeakObjectPtr<const APawn> LapPawn;
 	/** The car the timer's reference and sector bests are for (the lap book's key with the track). */
 	FString LapCarId;
-	FVector LapPrevCm = FVector::ZeroVector;
-	double LapPrevTimeS = 0.0;
+	/** The lap's clock: physics steps, not game time (OsdsLapClock.h). */
+	FOsdsLapClock LapClock;
+	TArray<FOsdsStepPose> LapPoses;
+	/** The world's origin tile when the clock was last fed: a change is a move of the world the clock is told of. */
+	FIntPoint LapOriginTile = FIntPoint(MAX_int32, MAX_int32);
 	double LapMessageUntil = 0.0;
 	FString LapMessage;
 

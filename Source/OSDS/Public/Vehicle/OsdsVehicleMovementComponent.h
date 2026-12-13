@@ -8,6 +8,7 @@
 #include "Engine/EngineTypes.h"
 #include "Templates/Function.h"
 #include "Vehicle/CarDefinition.h"
+#include "Vehicle/OsdsStepPose.h"
 #include "Vehicle/OsdsVehicleSim.h"
 #include "Vehicle/OsdsVehicleTelemetry.h"
 #include "OsdsVehicleMovementComponent.generated.h"
@@ -127,6 +128,15 @@ public:
 	FOsdsVehicleTelemetry GetTelemetry() const;
 
 	void CopyTelemetry(FOsdsVehicleTelemetry& OutTelemetry) const;
+
+	/**
+	 * The lap clock's feed: with it on, the physics keeps the body's place on every step, and TakeStepPoses
+	 * hands over (and empties) what it kept since the last call, oldest first. It holds PoseTraceCapacity
+	 * steps (5.7 s at 360 a second); past that the oldest half is dropped.
+	 */
+	static constexpr int32 PoseTraceCapacity = 2048;
+	void SetPoseTrace(bool bOn) const;
+	void TakeStepPoses(TArray<FOsdsStepPose>& Out) const;
 
 	UFUNCTION(BlueprintPure, Category = "OSDS|Vehicle|Telemetry")
 	float GetForwardSpeedMps() const;

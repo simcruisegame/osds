@@ -57,6 +57,9 @@ struct FOsdsVehiclePhysicsState
 	double SimTimeS = 0.0;
 	int64 Steps = 0;
 	double StepSecondsTotal = 0.0;
+	/** The body on each step since the game last took them (the lap clock), when asked for. */
+	bool bTracePoses = false;
+	TArray<FOsdsStepPose> PoseTrace;
 	bool bActive = false;
 	/** The car's mass properties in Chaos units (kg, cm, kg cm^2), principal axes = body axes. */
 	double MassKg = 1.0;
@@ -408,6 +411,18 @@ static void StepVehicleOnPhysicsThread(FOsdsVehiclePhysicsState& S, double Delta
 
 	++S.Steps;
 	S.SimTimeS = SimTimeS + DeltaTimeS;
+	if (S.bTracePoses)
+	{
+		// Nobody took them for a long time (a stall of 5.7 s at 360 steps a second): the oldest half goes,
+		// and the lap clock sees the hole (the lap timer's rule 8).
+		if (S.PoseTrace.Num() >= UOsdsVehicleMovementComponent::PoseTraceCapacity) S.PoseTrace.RemoveAt(0, UOsdsVehicleMovementComponent::PoseTraceCapacity / 2, EAllowShrinking::No);
+		// Where the body was when this step began (what Body was read as), on this step's count.
+		FOsdsStepPose& Pose = S.PoseTrace.AddDefaulted_GetRef();
+		Pose.Step = S.Steps;
+		Pose.StepS = DeltaTimeS;
+		Pose.PositionM = Body.PositionM;
+		Pose.ForwardSpeedMps = S.Sim.State.ForwardSpeedMps;
+	}
 	S.StepSecondsTotal += FPlatformTime::Seconds() - StartSeconds;
 	FillTelemetry(S, Body, DeltaTimeS);
 }
@@ -747,6 +762,23 @@ void UOsdsVehicleMovementComponent::ResetVehicleRolling(const FTransform& BodyTr
 	PhysicsState->PendingResetTransform = BodyTransform;
 	PhysicsState->PendingResetSpeedMps = FMath::Max(ForwardSpeedMps, 0.0);
 	PhysicsState->bPendingReset = true;
+}
+
+void UOsdsVehicleMovementComponent::SetPoseTrace(bool bOn) const
+{
+	FScopeLock Lock(&PhysicsState->Mutex);
+	if (PhysicsState->bTracePoses == bOn) return;
+	PhysicsState->bTracePoses = bOn;
+	PhysicsState->PoseTrace.Reset();
+	if (bOn) PhysicsState->PoseTrace.Reserve(PoseTraceCapacity);
+}
+
+void UOsdsVehicleMovementComponent::TakeStepPoses(TArray<FOsdsStepPose>& Out) const
+{
+	Out.Reset();
+	FScopeLock Lock(&PhysicsState->Mutex);
+	Out.Append(PhysicsState->PoseTrace);
+	PhysicsState->PoseTrace.Reset();
 }
 
 FOsdsVehicleTelemetry UOsdsVehicleMovementComponent::GetTelemetry() const

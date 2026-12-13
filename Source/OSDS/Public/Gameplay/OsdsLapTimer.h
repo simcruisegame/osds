@@ -56,7 +56,7 @@ struct OSDS_API FOsdsLapReference
 /** One look at the car: where it is, how fast it goes forward, and what happened since the last look. */
 struct OSDS_API FOsdsLapSample
 {
-	/** Game time (s): stops while the game is paused. */
+	/** The lap clock's time (s): the count of physics steps times the fixed step (FOsdsLapClock), never the game's time. */
 	double TimeS = 0.0;
 	double Lon = 0.0, Lat = 0.0;
 	/** Speed along the car's nose (m/s), negative backing up. */
@@ -79,8 +79,8 @@ enum class EOsdsLapEvent : uint8
 };
 
 /**
- * Lap timing on a race track, pure C++ (no world): the caller feeds samples (each frame or each
- * physics step) and draws what it reads back. The crossing time is interpolated between two
+ * Lap timing on a race track, pure C++ (no world): the caller feeds samples (one for each physics
+ * step: FOsdsLapClock) and draws what it reads back. The crossing time is interpolated between two
  * samples along the line's normal, so it is good to well under a millisecond at a steady speed
  * whatever the sample rate.
  *
@@ -92,7 +92,9 @@ enum class EOsdsLapEvent : uint8
  *  5. the game did not move the car (reset, back on the road);
  *  6. the car spent at most MaxOffTrackS off the racing surface (track limits);
  *  7. it backed up for at most MaxReverseS;
- *  8. no gap between two samples was longer than MaxSampleGapS (a hitch or a lost stream).
+ *  8. no gap between two samples was longer than MaxSampleGapS. The samples are the physics steps, so a long
+ *     frame is no gap (the steps it held all arrive after it); a gap is steps that were lost: the game took none
+ *     for longer than the physics keeps (UOsdsVehicleMovementComponent::PoseTraceCapacity, 5.7 s).
  */
 class OSDS_API FOsdsLapTimer
 {
