@@ -7,7 +7,7 @@ Model License:
 * license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 * requirements:	Author must be credited. Commercial use is allowed.
 
-Changes made for OSDS (2026-12-13): turned to face forward, each tyre and rim joined into one wheel (wheel_fl..wheel_rr), materials renamed, set on the ground.
+Changes made for OSDS (2026-12-13): turned to face forward, each tyre and rim joined into one wheel (wheel_fl..wheel_rr), materials renamed, set on the ground; an original plain steering wheel added (the model has no cabin).
 
 If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
 This work is based on "2000's GT1 Race Car" (https://sketchfab.com/3d-models/2000s-gt1-race-car-9231bfaf8f084c079873ffdd01307e88) by Exotic (https://sketchfab.com/Exotic_Artist) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

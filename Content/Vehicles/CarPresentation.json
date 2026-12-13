@@ -1302,6 +1302,7 @@
     "far_gain": 0.8,
     "source": "358 cu in pushrod V8 with a cross-plane crank, firing order 1-8-4-3-6-5-7-2 (small-block pattern), open side exhaust with no silencer. Tone numbers are estimates."
    },
+   "steering_wheel": {"node": "steering_wheel_hi", "source": "The model's own steering wheel node."},
    "paint": {
     "name": "Blue",
     "base": "#183c8c",
@@ -1356,6 +1357,7 @@
     "far_gain": 0.9,
     "source": "2.2 L twin-turbo V6 to 12,000 rpm; the turbos soften the exhaust. Tone numbers are estimates."
    },
+   "steering_wheel": {"node": "steering wheel", "source": "An original plain wheel (rim, hub, three spokes) added for OSDS in Blender; the model had no round wheel of its own."},
    "paint": {
     "name": "White",
     "base": "#e8e8e8",
@@ -1367,6 +1369,7 @@
     "source": "The model's own white body with red wings; an original plain scheme."
    },
    "roles": {
+    "ow_steer": "rubber",
     "ow_Body": "paint",
     "ow_Tyre": "tyre",
     "ow_Rim": "wheel_alloy",
@@ -1383,7 +1386,7 @@
   "prototype": {
    "model": "data/art/traffic/prototype-8f711f4d/scene.gltf",
    "credit": "\"Le Mans Prototype\" by mudkipz321 (https://sketchfab.com/mudkipz321), CC BY 4.0; changed: scaled, wheelbase and width fitted, colours restored, names and marks removed",
-   "fit_note": "Prepared in Blender (2026-12-13): one joined mesh, so the rig finds the wheels by geometry (tyre material lp_434343). Wheelbase squeezed to 3.005 m, width stretched 6 %. Race number 8 kept. Not yet looked at in the game: wheel cut, glass and lamps need a look.",
+   "fit_note": "Prepared in Blender (2026-12-13): the body joined into one mesh and the four wheels split off as wheel_fl..wheel_rr. Wheelbase squeezed to 3.005 m, width stretched 6 %. Race number 8 kept. Not yet looked at in the game: wheel cut, glass and lamps need a look.",
    "steering_ratio": 11.0,
    "steering_ratio_source": "(estimate) prototype race car steering rack; no published figure found.",
    "engine_sound": {
@@ -1410,6 +1413,7 @@
     "far_gain": 0.85,
     "source": "4.2 L V8 with no turbo to 9,000 rpm. The real class engine's crank type and firing order were not found; the cross-plane pattern and tone numbers are estimates."
    },
+   "steering_wheel": {"node": "steering wheel", "source": "An original plain wheel (rim, hub, three spokes) added for OSDS in Blender; the model had no round wheel of its own."},
    "paint": {
     "name": "White and red",
     "base": "#f2f2f2",
@@ -1421,6 +1425,7 @@
     "source": "The model's own white, red and grey scheme."
    },
    "roles": {
+    "lp_steer": "rubber",
     "lp_434343": "tyre",
     "lp_255255255": "paint",
     "lp_236241239": "lamp_front"
@@ -1457,6 +1462,7 @@
     "far_gain": 0.8,
     "source": "7.0 L pushrod V8 with a cross-plane crank; the small-block bank pattern is used. Open race exhaust. Tone numbers are estimates."
    },
+   "steering_wheel": {"node": "steering wheel", "source": "An original plain wheel (rim, hub, three spokes) added for OSDS in Blender; the model had no round wheel of its own."},
    "paint": {
     "name": "Green",
     "base": "#2f9e1e",
@@ -1468,6 +1474,7 @@
     "source": "The model's own green over black."
    },
    "roles": {
+    "gt_steer": "rubber",
     "gt_Main_Paint": "paint",
     "gt_tires": "tyre",
     "gt_rims": "wheel_alloy",
@@ -1507,6 +1514,7 @@
     "far_gain": 0.9,
     "source": "1.6 L turbo V6 (the real engines are 90-degree V6s; the game's V6 voice is used). Tone numbers are estimates."
    },
+   "steering_wheel": {"node": "steering wheel", "source": "An original plain wheel (rim, hub, three spokes) added for OSDS in Blender; the model had no round wheel of its own."},
    "paint": {
     "name": "Orange",
     "base": "#e86a10",
@@ -1518,6 +1526,7 @@
     "source": "An original plain colour with black wings; no team's scheme."
    },
    "roles": {
+    "f2_steer": "rubber",
     "f2_Body": "paint",
     "f2_Tyre": "tyre",
     "f2_Rim": "wheel_alloy",

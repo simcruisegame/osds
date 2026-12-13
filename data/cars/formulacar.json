@@ -194,7 +194,7 @@
  "stability_control": false,
  "target_0_60_s": 3.25,
  "target_70_0_ft": 97,
- "target_skidpad_g": 1.61,
+ "target_skidpad_g": 1.59,
  "exhaust_pops": 0.2,
  "model_scene": "data/art/traffic/formulacar-de780743/scene.gltf",
  "model_rig": {
@@ -202,8 +202,8 @@
  },
  "driver_eye": [
   0.0,
-  0.72,
-  -0.23
+  0.76,
+  -0.25
  ],
  "card": {
   "steering_ratio": 9.0,
