@@ -295,10 +295,19 @@ struct OSDS_API FOsdsTileBuild
 
 	/** Street-light sources (tile cm, the lamp head's lens centre) for the night light pool. */
 	TArray<FVector> LampPointsCm;
+	/** The foot of every street light pole, tile cm. */
+	TArray<FVector> LampBasesCm;
 
 	int32 ConditionedVertices = 0;
 	int32 MarkingQuads = 0;
 	int32 StopSigns = 0;
+	/** Road signs by rule (OsdsRoadSigns) and the street-name blade pairs on stop sign posts. */
+	int32 SpeedLimitSigns = 0;
+	int32 WarningSigns = 0;
+	int32 ChevronSigns = 0;
+	int32 NameBlades = 0;
+	/** The foot of every sign post, tile cm (tests: none stands in a carriageway). */
+	TArray<FVector> SignPointsCm;
 	int32 Buildings = 0;
 	int32 Palms = 0;
 	int32 StreetLights = 0;

@@ -109,7 +109,41 @@ namespace OsdsTileDetail
 	/** One palm variant at the origin (cm), leaning toward +X: trunk (building material kinds) and fronds (foliage). */
 	OSDS_API void BuildPalmVariant(int32 Variant, FOsdsMeshData& Trunk, FOsdsMeshData& Fronds);
 
-	/** Street lights behind the curbs of public streets (Props), with their lamp points for the night light pool. */
+	/**
+	 * Where street lights stand along a street. The map decides where it can: mapped lamps
+	 * (OpenStreetMap highway=street_lamp) stand where they are mapped and a road that has them
+	 * gets no others; lit=no means none. Else by the road's class and whether the place is built
+	 * up, after US city lighting standards (numbers and their sources in StreetLightPlan).
+	 */
+	enum class EStreetLightPattern : uint8
+	{
+		None,
+		MappedOnly,   // the road's own mapped lamps and no others
+		Junctions,    // one at each intersection, and a mid-block row on one side
+		OneSide,      // a row on one side
+		Staggered,    // a row on each side, half a spacing apart
+	};
+	struct FStreetLightPlan
+	{
+		EStreetLightPattern Pattern = EStreetLightPattern::None;
+		double SpacingM = 0.0;   // between poles of one side
+		double PoleM = 0.0;
+		bool bPostTop = false;   // a lantern on the pole's top, not an arm over the road
+	};
+	struct FStreetLightInput
+	{
+		FString Class;
+		bool bBuiltUp = false;   // either edge is a town edge or a curb
+		bool bLitMapped = false; // the road has a lit=* tag
+		bool bLit = false;       // ... and it is not "no"
+		int32 MappedLamps = 0;   // street lamps mapped along this road in the tile
+		double LengthM = 0.0;    // the road's length in the tile
+		double WidthM = 0.0;     // paved width
+		bool bDeco = false;      // the Miami Beach Architectural District
+	};
+	OSDS_API FStreetLightPlan StreetLightPlan(const FStreetLightInput& In);
+
+	/** Street lights of the tile by StreetLightPlan (Props), with their lamp points for the night light pool. Never in a carriageway, a building or water. */
 	OSDS_API void BuildStreetLights(const FContext& Context);
 	/** Roadside grass and bushes from the CARLA catalogue: both sides of the public roads, on vegetated
 	 *  ground (never a carriageway, water or paving), thicker in wet climates, sparse in dry ones. */

@@ -14,6 +14,7 @@
 #include "StaticMeshResources.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsTileData.h"
+#include "World/OsdsRoadSigns.h"
 #include "World/OsdsStreetFurniture.h"
 #include "World/OsdsCellContext.h"
 #include "World/OsdsRoadCheck.h"
@@ -1526,6 +1527,7 @@ namespace OsdsTileBuilder
 			OsdsTileDetail::BuildCarlaVerges(Context);
 			OsdsTileDetail::BuildPromenades(Context);
 			OsdsStreetFurniture::Build(Context);
+			OsdsRoadSigns::Build(Context);
 			// A race track's lines, walls, fences and kerbs (only on tiles with raceway ribbons).
 			const OsdsTrackDetail::FCounts Track = OsdsTrackDetail::Build(Context);
 			if (Track.WallSegments || Track.KerbBlocks || Track.bStartLine)
@@ -1843,6 +1845,7 @@ namespace OsdsTileBuilder
 				// Where another public carriageway crosses this one's centre line.
 				TArray<uint8> Inside; Inside.Init(0, Ribbon.St.Num());
 				TArray<int32> CrossRank; CrossRank.Init(MIN_int32, Ribbon.St.Num());
+				TArray<int32> CrossRibbon; CrossRibbon.Init(INDEX_NONE, Ribbon.St.Num());
 				for (int32 i = 0; i < Ribbon.St.Num(); ++i)
 				{
 					TArray<TPair<int32, int32>> Segs;
@@ -1857,7 +1860,11 @@ namespace OsdsTileBuilder
 						if (FVector2d::Distance(Ribbon.St[i].C, FMath::Lerp(A, Bb, Tt)) > Other.St[Seg.Value].HalfW) continue;
 						// Not this street carrying on in line with it.
 						if (FMath::Abs(FVector2d::DotProduct(Other.St[Seg.Value].T, Ribbon.St[i].T)) > 0.94 && Other.Name == Ribbon.Name) continue;
+						// For the sign: nor a road that runs along this one under another name (the street renamed at a
+						// chain's end, a twin carriageway's overlap, a merging ramp): no one stops for those.
+						if (FMath::Abs(FVector2d::DotProduct(Other.St[Seg.Value].T, Ribbon.St[i].T)) > 0.94) continue;
 						Inside[i] = 1;
+						if (Other.Rank > CrossRank[i] || CrossRibbon[i] == INDEX_NONE) CrossRibbon[i] = Seg.Key;
 						CrossRank[i] = FMath::Max(CrossRank[i], Other.Rank);
 					}
 				}
@@ -1909,6 +1916,11 @@ namespace OsdsTileBuilder
 					Paint.Quad(I0, I1, I2, I3, FVector::UpVector);
 					++B.MarkingQuads;
 					// The sign on the driver's right, behind the curb.
+					// No stop sign where signals stand (OsdsSignals: two through roads of collector class and above),
+					// on a ramp, or where the road only runs into its own continuation.
+					auto SignalClass = [](const FString& C) { return C == TEXT("trunk") || C == TEXT("primary") || C == TEXT("secondary") || C == TEXT("tertiary"); };
+					const bool bSignals = Roads.Ribbons.IsValidIndex(CrossRibbon[Edge]) && SignalClass(Ribbon.Class) && SignalClass(Roads.Ribbons[CrossRibbon[Edge]].Class);
+					if (bSignals || Ribbon.Class.EndsWith(TEXT("_link")) || Ribbon.Class == TEXT("motorway")) continue;
 					const double Sgn = static_cast<double>(Approach); // the driver's right is +R travelling +S
 					const int32 SideIndex = Sgn > 0.0 ? 1 : 0;
 					const bool bKerb = Ribbon.Sides[SideIndex].Edge.IsValidIndex(k) && Ribbon.Sides[SideIndex].Edge[k] == EOsdsRoadEdge::Kerb;
@@ -1917,9 +1929,25 @@ namespace OsdsTileBuilder
 					const FVector2d Tn = FMath::Lerp(P0.T, P1.T, T).GetSafeNormal();
 					const double SignOut = HalfW + (bKerb ? OsdsRoadSection::GutterM + OsdsRoadSection::CurbBatterM + OsdsRoadSection::CurbTopM + 0.45 : OsdsRoadSection::TownEdgeM + 0.4);
 					const FVector2d Base2 = C + Rn * (Sgn * SignOut);
+					// Never in a carriageway (a slip lane, the crossing road's flare) or a building.
+					FOsdsRoadHit SignInRoad;
+					if (Roads.FindCarriageway(Base2, SignInRoad, INDEX_NONE, 0.3) || OsdsTileDetail::IsInsideBuilding(Data, Side, Base2)) continue;
 					const double Ground = FMath::Lerp(P0.Height(HalfW * Sgn), P1.Height(HalfW * Sgn), T) + (bKerb ? -OsdsRoadSection::GutterDropM + OsdsRoadSection::CurbFaceM : 0.0);
 					OsdsTileDetail::AddStopSign(Props, Base2, Ground, -Tn * Sgn);
 					++B.StopSigns;
+					B.SignPointsCm.Add(Cm(Base2, Ground));
+					// The street names on the post, at about every other approach (one pair at a T, two at a
+					// crossroads, as cities hang them; estimate): the +S approaches of named streets.
+					if (Approach > 0 && Roads.Ribbons.IsValidIndex(CrossRibbon[Edge]) && !Ribbon.Name.IsEmpty() && !Roads.Ribbons[CrossRibbon[Edge]].Name.IsEmpty()
+						&& Roads.Ribbons[CrossRibbon[Edge]].Name != Ribbon.Name)
+					{
+						const FOsdsRibbon& Cross = Roads.Ribbons[CrossRibbon[Edge]];
+						FOsdsRoadHit CrossHit;
+						const FVector2d CrossDir = Roads.FindNearest(Base2, 40.0, CrossHit, r) && CrossHit.Ribbon == CrossRibbon[Edge] && Cross.St.IsValidIndex(CrossHit.Station)
+							? Cross.St[CrossHit.Station].T : FVector2d(-Tn.Y, Tn.X);
+						OsdsRoadSigns::AddStreetBlades(Props, Base2, Ground + 2.13 + 0.762, Ribbon.Name, Tn, Cross.Name, CrossDir);
+						++B.NameBlades;
+					}
 				}
 			}
 		}
