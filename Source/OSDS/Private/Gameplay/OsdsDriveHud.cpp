@@ -45,6 +45,10 @@ using namespace OsdsTheme;
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsLap, Log, All);
 
+static TAutoConsoleVariable<int32> CVarHudFitCheck(
+	TEXT("osds.Hud.FitCheck"), 0,
+	TEXT("1: log (HUDFIT) each HUD text that goes out of its card or onto another text or shape. For the HUD shots."));
+
 static TAutoConsoleVariable<int32> CVarHudTyres(
 	TEXT("osds.Hud.Tyres"), 2,
 	TEXT("Tyre temperatures and pressures at the top right. 2: at a race track (with the lap timer), 1: always, 0: off."));
@@ -171,6 +175,7 @@ FDateTime FOsdsDriveHud::LocalTime(const UWorld* World, double Lon)
 
 void FOsdsDriveHud::Rect(float X, float Y, float W, float H, const FLinearColor& Color)
 {
+	NoteFit(FBox2D(FVector2D(X, Y), FVector2D(X + W, Y + H)), FString());
 	FCanvasTileItem Item(FVector2D(X, Y), FVector2D(W, H), Color);
 	Item.BlendMode = SE_BLEND_Translucent;
 	Canvas->DrawItem(Item);
@@ -178,6 +183,7 @@ void FOsdsDriveHud::Rect(float X, float Y, float W, float H, const FLinearColor&
 
 void FOsdsDriveHud::RoundRect(float X, float Y, float W, float H, float R, const FLinearColor& Color)
 {
+	NoteFit(FBox2D(FVector2D(X, Y), FVector2D(X + W, Y + H)), FString());
 	R = FMath::Min(R, FMath::Min(W, H) * 0.5f);
 	TArray<FCanvasUVTri> Tris;
 	auto Box = [&](float X0, float Y0, float X1, float Y1)
@@ -286,6 +292,20 @@ namespace
 	}
 }
 
+FString FOsdsDriveHud::FitText(const FString& Text, EWeight Weight, float Px, float MaxW) const
+{
+	if (MaxW <= 0.f) return FString();
+	if (Measure(Text, Weight, Px).X <= MaxW) return Text;
+	// The longest start of the text that fits with the ellipsis after it.
+	int32 Lo = 0, Hi = Text.Len();
+	while (Lo < Hi)
+	{
+		const int32 Mid = (Lo + Hi + 1) / 2;
+		if (Measure(Text.Left(Mid).TrimEnd() + TEXT("\u2026"), Weight, Px).X <= MaxW) Lo = Mid; else Hi = Mid - 1;
+	}
+	return Lo > 0 ? Text.Left(Lo).TrimEnd() + TEXT("\u2026") : FString();
+}
+
 FVector2D FOsdsDriveHud::Measure(const FString& Text, EWeight Weight, float Px) const
 {
 	if (Text.IsEmpty() || !Canvas || !FSlateApplication::IsInitialized()) return FVector2D::ZeroVector;
@@ -312,6 +332,7 @@ float FOsdsDriveHud::TextAt(const FString& Text, EWeight Weight, float Px, float
 		const float W = Measure(Text, Weight, Px).X;
 		const float Left = Align == 0 ? X : Align == 1 ? X - W * 0.5f : X - W;
 		Item(Text, Left);
+		NoteFit(FBox2D(FVector2D(Left, Y), FVector2D(Left + W, Y + Measure(Text, Weight, Px).Y)), Text);
 		return W;
 	}
 	// One width for every digit, so the speed does not jitter as it changes.
@@ -319,6 +340,7 @@ float FOsdsDriveHud::TextAt(const FString& Text, EWeight Weight, float Px, float
 	float W = 0.f;
 	for (const TCHAR Ch : Text) W += FChar::IsDigit(Ch) ? Digit : Measure(FString(1, &Ch), Weight, Px).X;
 	float At = Align == 0 ? X : Align == 1 ? X - W * 0.5f : X - W;
+	NoteFit(FBox2D(FVector2D(At, Y), FVector2D(At + W, Y + Measure(Text, Weight, Px).Y)), Text);
 	for (const TCHAR Ch : Text)
 	{
 		const FString One(1, &Ch);
@@ -330,12 +352,94 @@ float FOsdsDriveHud::TextAt(const FString& Text, EWeight Weight, float Px, float
 	return W;
 }
 
+// ------------------------------------------------------------------ the text fit check
+
+void FOsdsDriveHud::NoteFit(const FBox2D& Box, const FString& Text)
+{
+	if (bFitPaused || CVarHudFitCheck.GetValueOnGameThread() <= 0) return;
+	// Thin lines and small dots are not cards: they hold no text.
+	if (Text.IsEmpty() && (Box.GetSize().X < P(4.f) || Box.GetSize().Y < P(4.f))) return;
+	FitRects.Add({ Box, Text });
+}
+
+void FOsdsDriveHud::CheckFit()
+{
+	if (FitRects.IsEmpty() || !Canvas) { FitRects.Reset(); return; }
+	// The glyph box of a font has some air above and below the letters: 1 px and 12 % of the height are let through.
+	auto Ink = [&](const FBox2D& B)
+	{
+		const float Air = B.GetSize().Y * 0.12f;
+		return FBox2D(FVector2D(B.Min.X + 1.f, B.Min.Y + Air), FVector2D(B.Max.X - 1.f, B.Max.Y - Air));
+	};
+	auto Overlaps = [](const FBox2D& A, const FBox2D& B)
+	{
+		return A.Min.X < B.Max.X && B.Min.X < A.Max.X && A.Min.Y < B.Max.Y && B.Min.Y < A.Max.Y;
+	};
+	auto Inside = [](const FBox2D& Inner, const FBox2D& Outer)
+	{
+		return Inner.Min.X >= Outer.Min.X && Inner.Min.Y >= Outer.Min.Y && Inner.Max.X <= Outer.Max.X && Inner.Max.Y <= Outer.Max.Y;
+	};
+	auto Log = [&](const FString& Line)
+	{
+		if (FitLogged.Contains(Line) || FitLogged.Num() > 512) return;
+		FitLogged.Add(Line);
+		UE_LOG(LogTemp, Warning, TEXT("HUDFIT %dx%d %s"), FMath::RoundToInt32(Canvas->ClipX), FMath::RoundToInt32(Canvas->ClipY), *Line);
+	};
+	const FBox2D Screen(FVector2D::ZeroVector, FVector2D(Canvas->ClipX, Canvas->ClipY));
+	for (int32 i = 0; i < FitRects.Num(); ++i)
+	{
+		const FFitRect& T = FitRects[i];
+		if (T.Text.IsEmpty()) continue;
+		const FBox2D TI = Ink(T.Box);
+		// Numbers change every frame: the log names the text with its digits as #.
+		FString Name = T.Text;
+		for (TCHAR& Ch : Name) if (FChar::IsDigit(Ch)) Ch = TEXT('#');
+		if (!Inside(TI, Screen)) Log(FString::Printf(TEXT("off screen: \"%s\""), *Name));
+		// Its card: the smallest box that holds the middle of the text.
+		int32 Card = INDEX_NONE;
+		for (int32 j = 0; j < FitRects.Num(); ++j)
+		{
+			const FFitRect& B = FitRects[j];
+			if (!B.Text.IsEmpty() || !B.Box.IsInside(TI.GetCenter())) continue;
+			if (Card == INDEX_NONE || B.Box.GetArea() < FitRects[Card].Box.GetArea()) Card = j;
+		}
+		if (Card != INDEX_NONE && !Inside(TI, FitRects[Card].Box))
+		{
+			const FBox2D& C = FitRects[Card].Box;
+			Log(FString::Printf(TEXT("out of its card: \"%s\" text %.0f..%.0f x %.0f..%.0f, card %.0f..%.0f x %.0f..%.0f"), *Name,
+				TI.Min.X, TI.Max.X, TI.Min.Y, TI.Max.Y, C.Min.X, C.Max.X, C.Min.Y, C.Max.Y));
+		}
+		for (int32 j = 0; j < FitRects.Num(); ++j)
+		{
+			if (j == i || j == Card) continue;
+			const FFitRect& B = FitRects[j];
+			if (B.Text.IsEmpty())
+			{
+				// A shape on the text: a bar or a badge in the same card, not a card that holds both.
+				if (Overlaps(TI, B.Box) && !Inside(TI, B.Box) && (Card == INDEX_NONE || Inside(B.Box, FitRects[Card].Box)) && B.Box.GetArea() < TI.GetArea() * 40.f)
+				{
+					Log(FString::Printf(TEXT("on a shape: \"%s\" text %.0f..%.0f x %.0f..%.0f, shape %.0f..%.0f x %.0f..%.0f"), *Name,
+						TI.Min.X, TI.Max.X, TI.Min.Y, TI.Max.Y, B.Box.Min.X, B.Box.Max.X, B.Box.Min.Y, B.Box.Max.Y));
+				}
+			}
+			else if (j > i && B.Text != T.Text && Overlaps(TI, Ink(B.Box)))
+			{
+				FString Other = B.Text;
+				for (TCHAR& Ch : Other) if (FChar::IsDigit(Ch)) Ch = TEXT('#');
+				Log(FString::Printf(TEXT("on another text: \"%s\" and \"%s\""), *Name, *Other));
+			}
+		}
+	}
+	FitRects.Reset();
+}
+
 // ------------------------------------------------------------------ the frame
 
 void FOsdsDriveHud::Draw(AOsdsHUD& Hud, float DeltaTimeS)
 {
 	Canvas = Hud.Canvas;
 	if (!Canvas) return;
+	CheckFit();
 	Scale = Canvas->ClipY / 1080.f;
 	Clock += DeltaTimeS;
 	TopCornerReserveX = 0.f;
@@ -472,8 +576,16 @@ void FOsdsDriveHud::DrawSpeed(AOsdsHUD& Hud, float Alpha)
 		TextAt(TEXT("ESC"), EWeight::Black, 20.f, Left + P(8.f), CardY + P(38.f), A(GuideDeep(), Alpha), 0, false, false);
 	}
 
-	// The rev bar: 360 px, white fill, the red zone from the shift point to the redline.
-	const float BarX = X, BarY = CardY + P(160.f), BarW = P(360.f), BarH = P(12.f);
+	// The rev bar: up to 360 px, white fill, the red zone from the shift point to the redline. Its
+	// label (and the boost label) goes after it, inside the card: left of the g-g meter on the full
+	// card, 24 px in from the edge on the small one. The room is for the widest label, so the bar
+	// does not change length as the revs change.
+	const float CardRight = bFull ? X - P(24.f) + CardW - P(96.f) - P(72.f) - P(16.f) : X - P(24.f) + CardW - P(24.f);
+	const float LabelW = FMath::Max3(Measure(TEXT("8888 rpm"), EWeight::SemiBold, 20.f).X,
+		Hud.MaxBoostPsi > 0.0 ? Measure(TEXT("-88 inHg"), EWeight::SemiBold, 20.f).X : 0.f,
+		Hud.MaxBoostPsi > 0.0 ? Measure(TEXT("88 psi"), EWeight::SemiBold, 20.f).X : 0.f);
+	const float BarX = X, BarY = CardY + P(160.f), BarH = P(12.f);
+	const float BarW = FMath::Clamp(CardRight - LabelW - P(14.f) - BarX, P(160.f), P(360.f));
 	const double Redline = FMath::Max(Hud.RedlineRpm, 1000.0);
 	const float Fill = static_cast<float>(FMath::Clamp(Hud.Rpm / Redline, 0.0, 1.0));
 	const float Zone = static_cast<float>(FMath::Clamp((Hud.UpshiftRpm - 300.0) / Redline, 0.5, 0.97));
@@ -529,16 +641,26 @@ void FOsdsDriveHud::DrawTurnSign(const UOsdsRouteSubsystem& Gps)
 	const float Alpha = RouteAlpha;
 	FString Number, Unit;
 	OsdsRouteText::DistanceParts(Progress.ToNextStepM, Number, Unit);
-	const FString Instruction = OsdsRouteText::Instruction(Next->Turn, Next->Street);
+	FString Instruction = OsdsRouteText::Instruction(Next->Turn, Next->Street);
 	const FOsdsRouteStep* Then = Route.GetThenStep(500.0);
 
 	const float H = P(132.f);
 	const float ArrowW = H;
-	const float TextW = FMath::Max(Measure(Instruction, EWeight::Bold, 32.f).X, Measure(Number + TEXT(" ") + Unit, EWeight::ExtraBold, 56.f).X) + P(56.f);
-	const FString ThenStreet = Then ? (Then->Street.IsEmpty() ? OsdsRouteText::TurnVerb(Then->Turn) : Then->Street) : FString();
-	const float ThenW = Then ? P(64.f) + P(44.f) + Measure(ThenStreet, EWeight::Bold, 26.f).X + P(40.f) : 0.f;
 	// Centred, and clear of the map when it is in a top corner (the driver's seat).
-	const float W = FMath::Min(ArrowW + TextW + ThenW, Canvas->ClipX - FMath::Max(P(80.f), 2.f * TopCornerReserveX));
+	const float MaxW = Canvas->ClipX - FMath::Max(P(80.f), 2.f * TopCornerReserveX);
+	const float NumberW = Measure(Number + TEXT(" ") + Unit, EWeight::ExtraBold, 56.f).X;
+	float TextW = FMath::Max(Measure(Instruction, EWeight::Bold, 32.f).X, NumberW) + P(56.f);
+	const FString ThenStreet = Then ? (Then->Street.IsEmpty() ? OsdsRouteText::TurnVerb(Then->Turn) : Then->Street) : FString();
+	float ThenW = Then ? P(64.f) + P(44.f) + Measure(ThenStreet, EWeight::Bold, 26.f).X + P(40.f) : 0.f;
+	// Too wide for the room (a small window, a long street name): the "Then" panel goes first,
+	// then the instruction gets shorter, with an ellipsis. No text goes past the sign.
+	if (ArrowW + TextW + ThenW > MaxW) { Then = nullptr; ThenW = 0.f; }
+	if (ArrowW + TextW > MaxW)
+	{
+		Instruction = FitText(Instruction, EWeight::Bold, 32.f, MaxW - ArrowW - P(56.f));
+		TextW = FMath::Max(Measure(Instruction, EWeight::Bold, 32.f).X, NumberW) + P(56.f);
+	}
+	const float W = FMath::Min(ArrowW + TextW + ThenW, MaxW);
 	const float X = (Canvas->ClipX - W) * 0.5f, Y = P(28.f);
 
 	RoundRect(X, Y, W, H, P(14.f), A(Guide(), Alpha));
@@ -801,6 +923,9 @@ void FOsdsDriveHud::DrawRoundMap(AOsdsHUD& Hud, const UOsdsRouteSubsystem* Gps, 
 	const double Yaw = FMath::DegreesToRadians(Car->GetActorRotation().Yaw);
 	const FVector2D F(FMath::Cos(Yaw), FMath::Sin(Yaw));
 	const FVector2D Rt(-F.Y, F.X);
+	// World north is -y (y runs south): the N on the rim.
+	const FVector2D North = FVector2D(FVector2D::DotProduct(FVector2D(0.0, -1.0), Rt), -FVector2D::DotProduct(FVector2D(0.0, -1.0), F)).GetSafeNormal();
+	const FVector2D NAt = Centre + North * (R - P(18.f));
 	// The car sits a little below the centre, so more of the road ahead shows.
 	const FVector2D CarAt = Centre + FVector2D(0.0, R * 0.22);
 	auto ToScreen = [&](const FVector2D& WorldM)
@@ -857,7 +982,7 @@ void FOsdsDriveHud::DrawRoundMap(AOsdsHUD& Hud, const UOsdsRouteSubsystem* Gps, 
 				Disc(Pb, P(4.f), Color, 10);
 			}
 		}
-		// Stops: amber discs with their numbers.
+		// Stops: amber discs with their numbers. A stop held on the rim moves along it, clear of the N.
 		const TArray<FOsdsRouteStop>& Stops = Route.GetStops();
 		for (int32 i = Route.GetActiveLeg() + 1; i < Stops.Num() && Legs.IsValidIndex(i - 1); ++i)
 		{
@@ -865,6 +990,16 @@ void FOsdsDriveHud::DrawRoundMap(AOsdsHUD& Hud, const UOsdsRouteSubsystem* Gps, 
 			FVector2D At = ToScreen(Legs[i - 1].M.Last());
 			const FVector2D D = At - Centre;
 			if (D.Size() > Clip - P(12.f)) At = Centre + D.GetSafeNormal() * (Clip - P(12.f));
+			const FVector2D FromN = At - NAt;
+			if (FromN.Size() < P(34.f))
+			{
+				// Turn the disc about the centre, away from the N, until 34 px are between them.
+				const double Side = FVector2D::CrossProduct(North, (At - Centre).GetSafeNormal()) >= 0.0 ? 1.0 : -1.0;
+				const double Ring = FMath::Max((At - Centre).Size(), 1.0);
+				const double Need = 2.0 * FMath::Asin(FMath::Min(1.0, P(34.f) / (2.0 * Ring)));
+				const double Angle = FMath::Atan2(North.Y, North.X) + Side * Need;
+				At = Centre + FVector2D(FMath::Cos(Angle), FMath::Sin(Angle)) * Ring;
+			}
 			Disc(At, P(14.f), A(FLinearColor(0.06f, 0.07f, 0.08f, 0.9f), Alpha));
 			Disc(At, P(11.f), A(Amber(), Alpha));
 			TextAt(FString::FromInt(i), EWeight::Black, 16.f, At.X, At.Y - P(10.f), A(GuideDeep(), Alpha), 1, false, false);
@@ -895,10 +1030,7 @@ void FOsdsDriveHud::DrawRoundMap(AOsdsHUD& Hud, const UOsdsRouteSubsystem* Gps, 
 	FCanvasTriangleItem ArrowItem(Arrow, GWhiteTexture);
 	ArrowItem.BlendMode = SE_BLEND_Translucent;
 	Canvas->DrawItem(ArrowItem);
-	// North on the rim.
-	// World north is -y (y runs south).
-	const FVector2D North = FVector2D(FVector2D::DotProduct(FVector2D(0.0, -1.0), Rt), -FVector2D::DotProduct(FVector2D(0.0, -1.0), F)).GetSafeNormal();
-	const FVector2D NAt = Centre + North * (R - P(18.f));
+	// North on the rim (NAt is found before the stops, which keep clear of it).
 	TextAt(TEXT("N"), EWeight::Black, 20.f, NAt.X, NAt.Y - P(12.f), A(Mist(), Alpha), 1);
 
 	if (bRoute)
@@ -1017,6 +1149,8 @@ void FOsdsDriveHud::DrawRotatedLabel(const OsdsMapLabels::FPlaced& Label, float 
 	if (!Raw) return;
 	const FMatrix Place = FRotationMatrix(FRotator(0.f, Label.AngleDeg, 0.f)) * FTranslationMatrix(FVector(Label.Centre.X, Label.Centre.Y, 0.0));
 	Raw->PushRelativeTransform(Place);
+	// The map names have their own no-touch layout, in turned coordinates: the fit check leaves them.
+	TGuardValue<bool> NoFit(bFitPaused, true);
 	const float W = static_cast<float>(Label.Size.X), H = static_cast<float>(Label.Size.Y);
 	if (Label.Kind == EKind::Route)
 	{

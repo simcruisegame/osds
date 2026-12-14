@@ -3,7 +3,7 @@
 // -OsdsHudShots=<folder>: the HUD from the driver's seat, for the HUD review. It waits
 // for the drive (the car of -OsdsCar=), then from the driver's seat takes: the HUD with
 // the map on Always and no route, the HUD with a route, and the speed readout showing 0, 60
-// and 120 (osds.Hud.TestSpeed; the car stands still). It changes no saved setting and
+// and 120 (osds.Hud.TestSpeed; the car stands still), and the full card with a long message. It changes no saved setting and
 // quits when done, or after 300 s whatever happened.
 
 #include "Containers/Ticker.h"
@@ -11,6 +11,7 @@
 #include "Engine/World.h"
 #include "Gameplay/OsdsDriveHud.h"
 #include "Gameplay/OsdsGameMode.h"
+#include "Gameplay/OsdsHUD.h"
 #include "Gameplay/OsdsPlayerCameraManager.h"
 #include "Gameplay/OsdsPlayerController.h"
 #include "Gameplay/OsdsRouteSubsystem.h"
@@ -111,7 +112,17 @@ namespace
 			case 9: Shot(FString::Printf(TEXT("speed-%s-060.png"), *Car)); Next(1.0); break;
 			case 10: TestSpeed(120); Next(1.0); break;
 			case 11: Shot(FString::Printf(TEXT("speed-%s-120.png"), *Car)); Next(1.5); break;
-			case 12:
+			case 12: // the full card (the g-g meter beside the rev bar) and a long message; not saved
+				if (AOsdsHUD* Hud = Cast<AOsdsHUD>(PC->GetHUD()))
+				{
+					Hud->SetLevel(EOsdsHudLevel::Full);
+					Hud->ShowMessage(TEXT("HUD text check: a long message to see that it stays in its card"), 10.f);
+				}
+				Next(1.5);
+				break;
+			case 13: Shot(FString::Printf(TEXT("speed-%s-full.png"), *Car)); Next(1.5); break;
+			case 14:
+				if (AOsdsHUD* Hud = Cast<AOsdsHUD>(PC->GetHUD())) Hud->SetLevel(EOsdsHudLevel::Glance);
 				TestSpeed(-1);
 				UE_LOG(LogOsdsHudShots, Display, TEXT("HUDSHOTS DONE in %s"), *Dir);
 				FPlatformMisc::RequestExit(false);
