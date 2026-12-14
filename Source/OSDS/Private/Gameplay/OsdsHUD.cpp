@@ -11,6 +11,9 @@
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/PlatformTime.h"
+#include "InputCoreTypes.h"
 #include "Flight/OsdsSportJetPawn.h"
 #include "Gameplay/OsdsDriveHud.h"
 #include "Gameplay/OsdsJetHud.h"
@@ -582,16 +585,119 @@ void AOsdsHUD::DrawLoading(float Scale)
 	const AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr;
 	if (!Mode || !Mode->IsWorldDrive() || Mode->IsDriveReady())
 	{
+		// The game closes with the loading screen; the next load starts a new match.
+		bLoadingShown = false;
 		return;
+	}
+	if (!bLoadingShown)
+	{
+		bLoadingShown = true;
+		LoadingRally.Reset(static_cast<uint32>(FPlatformTime::Cycles()));
+		LoadingRallyLastS = -1.0;
 	}
 	FCanvasTileItem Shade(FVector2D(0.f, 0.f), FVector2D(Canvas->ClipX, Canvas->ClipY), FLinearColor(Ink.R, Ink.G, Ink.B, 0.92f));
 	Shade.BlendMode = SE_BLEND_Translucent;
 	Canvas->DrawItem(Shade);
 	const FString Title = FString::Printf(TEXT("Loading %s…"), *Mode->GetPlace().Title);
 	const FVector2D Size = MeasureText(Title, true, 30.f * Scale);
-	DrawTextAt(Title, true, 30.f * Scale, (Canvas->ClipX - Size.X) * 0.5f, Canvas->ClipY * 0.42f, Paper);
+	const float TitleY = Canvas->ClipY * 0.12f;
+	DrawTextAt(Title, true, 30.f * Scale, (Canvas->ClipX - Size.X) * 0.5f, TitleY, Paper);
 	const int32 Tiles = Mode->GetStreamer() ? FMath::Min(Mode->GetStreamer()->NumTiles(), 9) : 0;
 	const FString Sub = FString::Printf(TEXT("Building the real roads · %d of 9 tiles  ·  / or Tab to choose another place"), Tiles);
 	const FVector2D SubSize = MeasureText(Sub, false, 14.f * Scale);
-	DrawTextAt(Sub, false, 14.f * Scale, (Canvas->ClipX - SubSize.X) * 0.5f, Canvas->ClipY * 0.42f + 48.f * Scale, Dim);
+	DrawTextAt(Sub, false, 14.f * Scale, (Canvas->ClipX - SubSize.X) * 0.5f, TitleY + 48.f * Scale, Dim);
+	DrawLoadingRally(Scale, TitleY + 96.f * Scale, Canvas->ClipY * 0.92f);
+}
+
+void AOsdsHUD::DrawLoadingRally(float Scale, float Top, float Bottom)
+{
+	using R = FOsdsLoadingRally;
+	// The frame time in real seconds: the world may be paused or slowed while it loads.
+	const double NowS = FPlatformTime::Seconds();
+	const double FrameS = LoadingRallyLastS < 0.0 ? 0.0 : NowS - LoadingRallyLastS;
+	LoadingRallyLastS = NowS;
+	// Up is +Y in the model and up on the screen: the left stick, W and S, or the arrow keys.
+	double Axis = 0.0;
+	if (APlayerController* PC = PlayerOwner.Get())
+	{
+		Axis = PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftY);
+		if (PC->IsInputKeyDown(EKeys::W) || PC->IsInputKeyDown(EKeys::Up) || PC->IsInputKeyDown(EKeys::Gamepad_DPad_Up)) Axis = 1.0;
+		if (PC->IsInputKeyDown(EKeys::S) || PC->IsInputKeyDown(EKeys::Down) || PC->IsInputKeyDown(EKeys::Gamepad_DPad_Down)) Axis = -1.0;
+	}
+	LoadingRally.Advance(FrameS, Axis);
+
+	// The court: as wide as fits the space, 16 x 9 units.
+	const float Space = FMath::Max(Bottom - Top - 64.f * Scale, 60.f);
+	const float Unit = FMath::Min(Space / float(2.0 * R::HalfWidthM), Canvas->ClipX * 0.7f / float(2.0 * R::HalfLengthM));
+	const float W = Unit * float(2.0 * R::HalfLengthM), H = Unit * float(2.0 * R::HalfWidthM);
+	const float X0 = (Canvas->ClipX - W) * 0.5f, Y0 = Top + 58.f * Scale; // room for the score over the kerb
+	auto ToScreen = [&](double X, double Y) { return FVector2D(X0 + (X + R::HalfLengthM) * Unit, Y0 + (R::HalfWidthM - Y) * Unit); };
+	auto Rect = [&](const FVector2D& P, const FVector2D& S, const FLinearColor& C)
+	{
+		FCanvasTileItem Tile(P, S, C);
+		Tile.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Tile);
+	};
+
+	// Asphalt, red and white kerbs, the dashed centre line.
+	Rect(FVector2D(X0, Y0), FVector2D(W, H), FLinearColor(0.045f, 0.047f, 0.05f, 1.f));
+	const float KerbH = FMath::Max(Unit * 0.18f, 3.f);
+	const int32 Blocks = 16;
+	for (int32 k = 0; k < Blocks; ++k)
+	{
+		const FLinearColor C = k % 2 ? Paper : Signal;
+		Rect(FVector2D(X0 + W * k / Blocks, Y0 - KerbH), FVector2D(W / Blocks, KerbH), C);
+		Rect(FVector2D(X0 + W * k / Blocks, Y0 + H), FVector2D(W / Blocks, KerbH), C);
+	}
+	for (int32 k = 0; k < 9; ++k)
+	{
+		Rect(FVector2D(X0 + W * 0.5f - Unit * 0.04f, Y0 + H * (k + 0.25f) / 9.f), FVector2D(Unit * 0.08f, H * 0.5f / 9.f), FLinearColor(0.75f, 0.75f, 0.7f, 0.5f));
+	}
+
+	// The cars, seen from above, nose to the court's middle: body, glass, four tyres.
+	auto Car = [&](double CenterX, double CenterY, int32 Facing, const FLinearColor& Body)
+	{
+		const FVector2D TL = ToScreen(CenterX - R::BatHalfWidthM, CenterY + R::BatHalfLengthM);
+		const FVector2D Sz(float(2.0 * R::BatHalfWidthM) * Unit, float(2.0 * R::BatHalfLengthM) * Unit);
+		const FVector2D TyreSz(Sz.X * 0.22f, Sz.Y * 0.22f);
+		for (const float Fy : { 0.12f, 0.66f })
+		{
+			Rect(FVector2D(TL.X - TyreSz.X * 0.5f, TL.Y + Sz.Y * Fy), TyreSz, Ink);
+			Rect(FVector2D(TL.X + Sz.X - TyreSz.X * 0.5f, TL.Y + Sz.Y * Fy), TyreSz, Ink);
+		}
+		Rect(TL, Sz, Body);
+		// The windscreen on the side that faces the middle.
+		const float GlassX = Facing > 0 ? TL.X + Sz.X * 0.55f : TL.X + Sz.X * 0.15f;
+		Rect(FVector2D(GlassX, TL.Y + Sz.Y * 0.2f), FVector2D(Sz.X * 0.3f, Sz.Y * 0.6f), FLinearColor(0.08f, 0.12f, 0.16f, 1.f));
+	};
+	Car(-R::BatXM, LoadingRally.PlayerY(), 1, Lime);
+	Car(R::BatXM, LoadingRally.AiY(), -1, Amber);
+
+	// The tyre: a black ring round a grey hub.
+	if (LoadingRally.IsInPlay())
+	{
+		const FVector2D C = ToScreen(LoadingRally.Ball().X, LoadingRally.Ball().Y);
+		const float Rad = float(R::BallRadiusM) * Unit;
+		FCanvasNGonItem Tyre(C, FVector2D(Rad, Rad), 20, FLinearColor(0.01f, 0.01f, 0.01f, 1.f));
+		Canvas->DrawItem(Tyre);
+		FCanvasNGonItem Hub(C, FVector2D(Rad * 0.45f, Rad * 0.45f), 12, FLinearColor(0.55f, 0.56f, 0.57f, 1.f));
+		Canvas->DrawItem(Hub);
+	}
+
+	// The score over each car's half, the result between matches, the hint under the court.
+	const float ScorePt = 26.f * Scale;
+	const FString Left = FString::FromInt(LoadingRally.PlayerScore()), Right = FString::FromInt(LoadingRally.AiScore());
+	DrawTextAt(Left, true, ScorePt, X0 + W * 0.25f - MeasureText(Left, true, ScorePt).X * 0.5f, Top - 4.f * Scale, Lime);
+	DrawTextAt(Right, true, ScorePt, X0 + W * 0.75f - MeasureText(Right, true, ScorePt).X * 0.5f, Top - 4.f * Scale, Amber);
+	const FString Name = TEXT("TYRE RALLY");
+	DrawTextAt(Name, true, 12.f * Scale, X0 + (W - MeasureText(Name, true, 12.f * Scale).X) * 0.5f, Top + 6.f * Scale, Dim);
+	if (LoadingRally.IsBetweenMatches())
+	{
+		const FString Won = LoadingRally.LastMatchWinner() > 0 ? TEXT("You win") : TEXT("The other car wins");
+		const FVector2D WonSize = MeasureText(Won, true, 24.f * Scale);
+		DrawTextAt(Won, true, 24.f * Scale, X0 + (W - WonSize.X) * 0.5f, Y0 + (H - WonSize.Y) * 0.5f, Paper);
+	}
+	const FString Hint = LoadingRally.IsAttract() ? TEXT("Left stick, W and S or the arrows: play while the place loads") : TEXT("First to 5");
+	const FVector2D HintSize = MeasureText(Hint, false, 12.f * Scale);
+	DrawTextAt(Hint, false, 12.f * Scale, (Canvas->ClipX - HintSize.X) * 0.5f, Y0 + H + KerbH + 10.f * Scale, Dim);
 }

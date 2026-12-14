@@ -1560,12 +1560,16 @@ if (rPane > 0.0)
 	float3 T = normalize(cross(float3(0.0, 0.0, 1.0), N) + float3(1e-5, 1e-5, 0.0));
 	T *= dot(ddx(LP), T) * ddx(along) + dot(ddy(LP), T) * ddy(along) < 0.0 ? -1.0 : 1.0; // along runs +T
 	float3 rd = float3(dot(V, T), V.z, max(-dot(V, N), 0.03));
-	float ceilH = rShop ? 3.0 : 2.8;
+	// The ceiling is over the window's head: in a tall storey (a 4 m shop front, glass to 3.55 m) the
+	// pane above a 3 m ceiling traced backwards out of the room (t < 0) and the daylight term grew
+	// with exp(+depth): a white bar across the top of every shop window, blown out from far off,
+	// where the view is nearly level (Bronx playtest 2026-12-13).
+	float ceilH = max(rShop ? 3.0 : 2.8, rY1 + 0.12);
 	float deep = (rShop ? 7.0 : 4.0) + 2.0 * frac(rR * 7.7);
 	float tx = rd.x > 0.0 ? (rBay - rx) / rd.x : (rd.x < 0.0 ? -rx / rd.x : 1e4);
 	float ty = rd.y > 0.0 ? (ceilH - ry) / rd.y : (rd.y < 0.0 ? -ry / rd.y : 1e4);
 	float tz = deep / rd.z;
-	float t = min(min(tx, ty), tz);
+	float t = max(min(min(tx, ty), tz), 0.0);
 	float3 hit = float3(rx, ry, 0.0) + t * rd;
 	float r2 = frac(rR * 91.7), r3 = frac(rR * 53.3), r4 = frac(rR * 17.9);
 	float3 wallC = lerp(float3(0.62, 0.6, 0.55), float3(0.68, 0.6, 0.48), r2);

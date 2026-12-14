@@ -269,6 +269,19 @@ public:
 	bool FindCarriageway(const FVector2d& P, FOsdsRoadHit& OutHit, int32 ExcludeRibbon = INDEX_NONE, double Margin = 0.0, int32 MinRank = MIN_int32,
 		double NearZ = TNumericLimits<double>::Max(), double MaxDz = TNumericLimits<double>::Max(), double MaxDzToDeck = TNumericLimits<double>::Max()) const;
 
+	/**
+	 * Whether a pole, mast, post, trunk or wall may stand at P: not on any carriageway (ribbon or
+	 * junction pad, at any level) nor within MarginM of its edge. Its own road's half width is not
+	 * enough: the spot may lie in a junction mouth, a side street, the other half of a divided road or
+	 * a slip road (the "columns on roads" of the 2026-12-13 playtest). Every placer asks it.
+	 * With bOffTileEdge, also not outside the tile nor within 1.2 m of its edge: the tile's map
+	 * stops at the edge, so a road that runs along the seam in the next tile is not known here
+	 * (street lights 4 m beyond the edge stood in the neighbour's road in the Bronx and Miami Beach).
+	 * OSDS_NO_STAND_RULE=1 turns the rule off (always true), for before/after counts.
+	 */
+	bool CanStandAt(const FVector2d& P, double MarginM = 0.3, bool bOffTileEdge = true) const;
+	static bool StandRuleOn();
+
 	/** Nearest ribbon station segment to P within Reach (any lateral), for terrain conditioning and placement. */
 	bool FindNearest(const FVector2d& P, double Reach, FOsdsRoadHit& OutHit, int32 ExcludeRibbon = INDEX_NONE) const;
 

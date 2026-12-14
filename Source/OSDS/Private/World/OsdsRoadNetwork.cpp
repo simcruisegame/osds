@@ -2029,6 +2029,21 @@ FVector2d FOsdsRoadPad::OutlinePoint(int32 K) const
 	return Centre + FVector2d(FMath::Cos(A), FMath::Sin(A)) * Radii[K % Radii.Num()];
 }
 
+bool FOsdsRoadNetwork::StandRuleOn()
+{
+	static const bool bOn = FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_NO_STAND_RULE")) != TEXT("1");
+	return bOn;
+}
+
+bool FOsdsRoadNetwork::CanStandAt(const FVector2d& P, double MarginM, bool bOffTileEdge) const
+{
+	if (!StandRuleOn()) return true;
+	constexpr double EdgeM = 1.2;
+	if (bOffTileEdge && TileSizeM > 0.0 && (P.X < EdgeM || P.Y < EdgeM || P.X > TileSizeM - EdgeM || P.Y > TileSizeM - EdgeM)) return false;
+	FOsdsRoadHit Hit;
+	return !FindCarriageway(P, Hit, INDEX_NONE, MarginM);
+}
+
 bool FOsdsRoadNetwork::BridgeRuleOn()
 {
 	static const bool bOn = FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_NO_BRIDGE_RULE")) != TEXT("1");

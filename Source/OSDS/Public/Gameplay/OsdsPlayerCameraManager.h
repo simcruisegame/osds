@@ -98,4 +98,5 @@ private:
 	bool bHaveLastBody = false;
 	FOsdsHeadModel Head;
 	FOsdsChaseFrame Chase;
+	FOsdsDroneFrame Drone;
 };

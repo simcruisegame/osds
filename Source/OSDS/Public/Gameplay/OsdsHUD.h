@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
 #include "Gameplay/OsdsCameraModels.h"
+#include "Gameplay/OsdsLoadingRally.h"
 #include "Gameplay/OsdsSpeedUnits.h"
 #include "OsdsHUD.generated.h"
 
@@ -91,6 +92,8 @@ private:
 	void DrawMinimap(float Scale, float Alpha);
 	/** While the car waits for a new place to be built. */
 	void DrawLoading(float Scale);
+	/** "Tyre Rally" (FOsdsLoadingRally) in a court under the loading title; Top and Bottom are pixels. */
+	void DrawLoadingRally(float Scale, float Top, float Bottom);
 	void DrawGMeter(const FVector2D& Centre, float Radius, float Alpha);
 	void DrawRpmBar(float X, float Y, float W, float H, float Alpha);
 	/** Roboto from the engine content, Bold or Regular, at PointSize (already scaled). */
@@ -125,6 +128,10 @@ private:
 	float WakeTime = OsdsHudRules::WakeS;
 	int32 ShownMph = 0;
 	double LastDrawTime = -1.0;
+	/** The loading-screen game: a new match each time a place starts loading. */
+	FOsdsLoadingRally LoadingRally;
+	bool bLoadingShown = false;
+	double LoadingRallyLastS = -1.0;
 	TWeakObjectPtr<AActor> TestPad;
 	double NextTestPadSearch = 0.0;
 	bool bOnTestPad = false;
