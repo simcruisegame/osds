@@ -740,6 +740,10 @@ baseColor = lerp(baseColor, float3(0.80, 0.83, 0.86), SnowCover * (1.0 - water) 
 Roughness = lerp(lerp(lerp(0.9, 0.97, veg), 0.86, sand), 0.08, water);
 Roughness = lerp(Roughness, 0.95, spillCover * saturate(VC.r * 2.0));
 Roughness = lerp(Roughness, 0.92, saturate((0.866 - VN.z) / 0.047) * (1.0 - water));
+// Grazing sheen (AsphaltCode): grass 0.35 as before; bare soil 0.18 and paving 0.15 are porous (F90 0.72 and 0.6),
+// sand 0.3, water 0.25 (F0 0.02), settled snow 0.5 (estimates).
+Spec = lerp(lerp(lerp(lerp(0.18, 0.35, veg), 0.3, sand), 0.15, paved), 0.25, water);
+Spec = lerp(Spec, 0.5, SnowCover * (1.0 - water));
 Nrm = normalize(VN);
 // The id view's ground class (osds.Look.IdView): 1 grass, 2 cured grass, 3 bare soil, 4 sand, 5 paved, 6 water.
 IdClass = water > 0.5 ? 6.0 : (veg >= max(bare, max(sand, paved)) ? (cured > 0.5 * veg ? 2.0 : 1.0)
@@ -914,6 +918,21 @@ col = lerp(col, float3(0.29, 0.285, 0.265) * lerp(1.0, a, 0.25) * lerp(1.0, macr
 col *= lerp(1.0, lerp(0.62, 0.45, concreteTrack), VC.b * track);
 Roughness = lerp(Roughness, lerp(0.74, 0.8, concreteTrack), track);
 Roughness = lerp(Roughness, 0.66, VC.b * track);
+// Grazing sheen (the Owner 2026-12-14: "the roads seem to be reflecting light"). Asphalt is a porous mix: the
+// stone tops carry the light and the voids between them (macrotexture 0.5-1.5 mm deep) shadow and mask each other
+// at a low angle, so a real road keeps no strong specular peak toward the sun (Meister 2000, EGO goniometer).
+// One GGX lobe over a flat micro-normal cannot see the voids: at 75-85 deg from the normal its Fresnel climbs to
+// 0.3-0.6 and the road ahead turned whiter than the sky (Ankeny pre-flight, 2026-12-14: road 214/255, sky 185).
+// UE reads a Specular under 0.4 (F0 under 0.02) as occlusion: F90 = 50 * F0. So the dry road's Specular is the
+// share of the surface that can still reflect at a grazing angle: fresh binder 0.2 (F90 0.8), aged and open
+// 0.12 (F90 0.48), loose gravel 0.1, soil 0.15 (estimates). Water fills the voids, so the wet rule below takes it
+// back to 0.5 and standing water to 0.25. The same rule is in the concrete, paint and ground materials.
+float specDry = lerp(0.2, 0.12, paveAge);
+specDry = lerp(specDry, 0.18, (VA > 0.8 && VA < 0.9) ? 1.0 : 0.0);   // broom-finished concrete pavement
+specDry = lerp(specDry, lerp(0.16, 0.18, concreteTrack), track);    // dense racing asphalt, track concrete
+specDry = lerp(specDry, 0.3, VC.b * track);                          // the rubbered-in groove fills the voids
+specDry = lerp(specDry, 0.1, grav);
+specDry = lerp(specDry, 0.15, saturate(max(dust, soil)));
 )HLSL") TEXT(R"HLSL(
 // Sealed cracks ("tar snakes"): on the older stretches of a paved road, thin meandering lines of
 // black crack sealant, a few metres apart. Drawn as the 0.5 contour of a two-octave value noise,
@@ -936,6 +955,7 @@ Roughness = lerp(Roughness, 0.66, VC.b * track);
 	float tar = saturate(hwpx + 0.5 - dpx) * saturate(2.0 * hwpx) * (1.0 - smoothstep(0.06, 0.24, across)) * age;
 	col = lerp(col, Tint.rgb * 0.38, tar);
 	Roughness = lerp(Roughness, 0.55, tar);
+	specDry = lerp(specDry, 0.35, tar); // sealant is smooth bitumen, no voids (estimate)
 	#undef SC_VN
 	#undef SC_TH
 }
@@ -1009,8 +1029,9 @@ float puddle = saturate((Wet - 0.4) * 2.5) * smoothstep(0.93, 0.82, low);
 col *= lerp(1.0, 0.6, damp) * lerp(1.0, 0.85, puddle);
 Roughness = lerp(lerp(Roughness, 0.15, damp), 0.04, puddle); // a damp road's film: roughness about 0.15 (graphics review; estimate)
 Nrm = normalize(lerp(VN + g, VN, puddle));
-// Standing water reflects as water (F0 0.02, Specular 0.25), not as plastic (0.04, the default 0.5).
-Spec = lerp(0.5, 0.25, puddle);
+// A damp film fills the voids (Specular 0.5, F90 1); standing water reflects as water (F0 0.02, Specular 0.25),
+// not as plastic (0.04, the default 0.5).
+Spec = lerp(lerp(specDry, 0.5, damp), 0.25, puddle);
 // The graded gravel strip blends into the tile's land cover at its outer edge.
 // Existing world-space aggregate variation breaks up the blend between the two surfaces.
 float2 vergeUv = LP.xy / TileSizeCm;
@@ -1053,7 +1074,7 @@ if (cover01 > 0.001)
 	float blend = smoothstep(0.0, 1.0, edge) * (1.0 - cover.a);
 	col = lerp(col, ground, blend);
 	Roughness = lerp(Roughness, lerp(0.9, 0.97, veg), blend);
-	Spec = lerp(Spec, 0.35, blend);
+	Spec = lerp(Spec, lerp(lerp(0.18, 0.35, veg), 0.15, paved), blend); // as the ground (GroundCode)
 }
 return max(col, 0.0);
 )HLSL");
@@ -1099,6 +1120,8 @@ float3 g = float3(-(ax - a), -(ay - a), 0.0) * Bump * (1.0 - vertical);
 float damp = saturate(Wet * 2.0) * (1.0 - 0.7 * vertical);
 col *= lerp(1.0, 0.7, damp);
 Roughness = lerp(Roughness, 0.15, damp);
+// Grazing sheen (AsphaltCode): broom-finished concrete is porous too; dry 0.22 (F90 0.88; estimate), damp 0.5.
+Spec = lerp(0.22, 0.5, damp);
 Nrm = normalize(VN + g * (1.0 - 0.6 * damp));
 return max(col, 0.0);
 )HLSL");
@@ -1116,6 +1139,9 @@ Roughness = 0.6 + 0.2 * (1.0 - keep);
 // water film over it is glossy (estimates).
 float damp = saturate(Wet * 2.0);
 Roughness = lerp(Roughness, 0.15, damp);
+// Grazing sheen (AsphaltCode): paint takes the road's texture and its glass beads scatter; dry 0.25 (F90 1.0, a
+// little less at normal incidence than plain paint; estimate), damp 0.5.
+Spec = lerp(0.25, 0.5, damp);
 Nrm = normalize(VN);
 return VC.rgb * keep * lerp(1.0, 0.85, damp);
 )HLSL");
@@ -1804,14 +1830,13 @@ return col;
 		case EOsdsTileLayer::Terrain:
 		{
 			Custom->Code = FString(SeamCode) + EdgeNoiseCode + GrassFieldCode + DetailKitCode + GroundPaletteCode + GroundCode;
+			// The specular by ground class (GroundCode's grazing-sheen rule); wired after RebuildOutputs below.
+			Custom->AdditionalOutputs.Add({ FName(TEXT("Spec")), CMOT_Float1 });
 			Custom->AdditionalOutputs.Add({ FName(TEXT("IdClass")), CMOT_Float1 }); // the id view's ground class (IdViewCode)
 			AddInput(Custom, TEXT("UV0"), TexCoord(Material, 0));
 			AddInput(Custom, TEXT("UV1"), TexCoord(Material, 1));
 			AddInput(Custom, TEXT("UV2"), TexCoord(Material, 2));
 			AddInput(Custom, TEXT("TransitionBlend"), ScalarParam(Material, TEXT("TransitionBlend"), FParse::Param(FCommandLine::Get(), TEXT("OsdsNoTransitions")) ? 0.f : 1.f));
-			UMaterialExpressionConstant* GroundSpecular = AddExpression<UMaterialExpressionConstant>(Material);
-			GroundSpecular->R = 0.35f; // vegetation and soil reflect less than the 0.5 default
-			Material->GetEditorOnlyData()->Specular.Connect(0, GroundSpecular);
 		}
 			AddInput(Custom, TEXT("TileSizeCm"), ScalarParam(Material, TEXT("TileSizeCm"), 55000.f));
 			AddInput(Custom, TEXT("Cell"), VectorParam(Material, TEXT("Cell"), FLinearColor(0, 0, 0, 0)));
@@ -1901,6 +1926,7 @@ return col;
 			break;
 		case EOsdsTileLayer::Concrete:
 			Custom->Code = FString(SeamCode) + EdgeNoiseCode + ConcreteCode;
+			Custom->AdditionalOutputs.Add({ FName(TEXT("Spec")), CMOT_Float1 }); // the grazing-sheen rule (AsphaltCode)
 			AddInput(Custom, TEXT("UV0"), TexCoord(Material, 0));
 			AddInput(Custom, TEXT("UV1"), TexCoord(Material, 1));
 			AddInput(Custom, TEXT("EdgeBreak"), ScalarParam(Material, TEXT("EdgeBreak"), bEdgeBreak ? 1.f : 0.f));
@@ -1912,6 +1938,7 @@ return col;
 			break;
 		case EOsdsTileLayer::Paint:
 			Custom->Code = FString(SeamCode) + PaintCode;
+			Custom->AdditionalOutputs.Add({ FName(TEXT("Spec")), CMOT_Float1 }); // the grazing-sheen rule (AsphaltCode)
 			AddInput(Custom, TEXT("Grain"), TextureParam(Material, TEXT("Grain"), DefaultTexture));
 			AddInput(Custom, TEXT("GrainMean"), VectorParam(Material, TEXT("GrainMean"), FLinearColor(0.2f, 0.2f, 0.2f)));
 			AddInput(Custom, TEXT("Wet"), ScalarParam(Material, TEXT("Wet"), 0.f));
@@ -2050,6 +2077,14 @@ return float3(dir * bend, -0.25 * bend + flutter);
 			break;
 		}
 		Custom->RebuildOutputs();
+		// Ground, kerbs and paint give their own Specular (the grazing-sheen rule in AsphaltCode); the road and
+		// the building layers wire theirs above.
+		if (Layer == EOsdsTileLayer::Terrain || Layer == EOsdsTileLayer::Concrete || Layer == EOsdsTileLayer::Paint)
+		{
+			const int32 SpecOut = Custom->AdditionalOutputs.IndexOfByPredicate([](const FCustomOutput& O) { return O.OutputName == TEXT("Spec"); });
+			check(SpecOut != INDEX_NONE);
+			Material->GetEditorOnlyData()->Specular.Connect(SpecOut + 1, Custom);
+		}
 		// The palms are instanced static meshes drawn with the props (bark) and foliage materials.
 		if (Layer == EOsdsTileLayer::Props || Layer == EOsdsTileLayer::Foliage)
 		{
