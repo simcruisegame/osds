@@ -46,6 +46,7 @@ private:
 		TWeakObjectPtr<AOsdsWorldTile> Tile;
 		TArray<TObjectPtr<UInstancedStaticMeshComponent>> Parts;
 		int32 Tufts = 0;
+		double NextStatusS = 0.0;
 	double NextStatusS = 0.0;
 	};
 	/** Key: tile x, tile y, cell x, cell y. */
@@ -56,6 +57,7 @@ private:
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> Pool;
 	bool bMaterialsTried = false;
 	int32 Tufts = 0;
+	double NextStatusS = 0.0;
 	FLinearColor AppliedWind = FLinearColor(0, 0, 0, -1);
 
 	bool EnsureMaterials();
