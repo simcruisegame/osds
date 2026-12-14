@@ -134,6 +134,8 @@ void UOsdsRaceSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	// At a game setting's priority, under the command line's (a value set by code would refuse -OsdsRaceCars).
 	CVarRaceCars->Set(OsdsPreferences::GetInt(TEXT("race_cars"), 5, 1, 11), ECVF_SetByGameSetting);
 	CVarRaceLaps->Set(OsdsPreferences::GetInt(TEXT("race_laps"), 3, 1, 50), ECVF_SetByGameSetting);
+	int32 LapsAs = 0;
+	if (FParse::Value(FCommandLine::Get(), TEXT("OsdsRaceLaps="), LapsAs) && LapsAs > 0) CVarRaceLaps->Set(FMath::Clamp(LapsAs, 1, 50), ECVF_SetByCommandline);
 	CVarRaceStart->Set(OsdsPreferences::GetInt(TEXT("race_start"), 0, 0, 2), ECVF_SetByGameSetting);
 	float CautionAt = 0.f;
 	if (FParse::Value(FCommandLine::Get(), TEXT("OsdsRaceCautionAt="), CautionAt)) CVarRaceCautionAt->Set(CautionAt, ECVF_SetByCommandline);
