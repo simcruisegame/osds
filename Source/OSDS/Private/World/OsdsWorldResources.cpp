@@ -1140,6 +1140,13 @@ float meanL = max(dot(GrainMean.rgb, W), 0.001);
 float a = dot(Texture2DSample(Grain, GrainSampler, m / sc.QP(2.6)).rgb, W) / meanL;
 float worn = dot(Texture2DSample(Grain, GrainSampler, m / sc.QP(9.0) + 0.61).rgb, W) / meanL;
 float keep = saturate(0.55 + 0.45 * a) * saturate(0.8 + 0.2 * worn);
+// Paint ages by stretch (the Owner 2026-12-13: "too perfect"): lines are repainted every 1-4 years and fade
+// and lose beads in between, a worn line reflecting about half of a fresh one (FHWA retroreflectivity studies
+// for the life; estimate for the albedo). A field a few hundred metres across picks each stretch's age, and an
+// old line wears through to the asphalt in patches where tyres cross it.
+float paintAge = smoothstep(0.92, 1.08, dot(Texture2DSampleLevel(Grain, GrainSampler, m / sc.QP(1213.0) + 0.29, 6.0).rgb, W) / meanL);
+float through = smoothstep(0.62, 0.45, worn * lerp(1.15, 0.92, paintAge) * lerp(1.0, a, 0.5));
+keep *= lerp(1.0, 0.62, paintAge) * lerp(1.0, 0.25, through * paintAge);
 Roughness = 0.6 + 0.2 * (1.0 - keep);
 // Rain: road paint is less porous than the asphalt round it and darkens only a little (to about 0.85), but the
 // water film over it is glossy (estimates).
