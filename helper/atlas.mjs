@@ -78,22 +78,46 @@ async function photograph(mx,my){
   return {aerial:id,requests};
  }catch{fs.writeFileSync(miss,'');return {requests}}
 }
-// One zoom-16 tile at 1024 px (about 0.45-0.6 m a pixel) for the scan eye's photo-true ground
-// albedo: the same USGS public-domain imagery as the zoom-14 photograph, four times the detail.
-// Lower 48 only (the eye's area): regional sources (Hawaii, Alaska) answer nothing.
+// One zoom-16 tile at 1024 px (about 0.4-0.6 m a pixel) for the ground and the scan eye's photo-true
+// albedo. Order: (1) an installed photo pack (no network), (2) USDA NAIP from the USGS ImageServer,
+// (3) the USGS ImageryOnly basemap. NAIP and the basemap are public domain (USDA FSA, USGS).
+// The basemap is stored at 0.5 m but its true detail is about 2-4 m; NAIP is a true 0.6 m (3-17x
+// the fine-detail energy on 8 test tiles, docs/research/naip-ground.md). Lower 48 only: regional
+// sources (Hawaii, Alaska) answer nothing.
+// Packs: OSDS_PHOTO_PACKS (default <cache>/../photo-packs) holds one folder per pack (a state),
+// each <pack>/a16/<x>/<y>.jpg, the same 1024 px tiles this command fetches (lab/naip/make_pack.py).
+function packPhoto16(x,y){
+ const root=process.env.OSDS_PHOTO_PACKS||path.join(path.dirname(path.resolve(cache)),'photo-packs');
+ let packs=[];try{packs=fs.readdirSync(root)}catch{return null}
+ for(const pack of packs){const f=path.join(root,pack,'a16',String(x),y+'.jpg');if(fs.existsSync(f))return f}
+ return null;
+}
+const naipOff=process.env.OSDS_NAIP==='0';
 async function photograph16(x,y){
  const source=aerialSource(x>>2,y>>2);
  if(!source||source.regional)return {requests};
  const size=40075016.68557849/65536,west=x*size-20037508.342789244,north=20037508.342789244-y*size;
  const id='a16-'+x+'-'+y+'.jpg',bounds=[west,north-size,west+size,north].join(',');
- const url='https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/export?bbox='+bounds+'&bboxSR=3857&imageSR=3857&size=1024,1024&format=jpg&f=image';
+ const file=path.join(cache,id);
+ const packed=packPhoto16(x,y);
+ if(packed){try{fs.copyFileSync(packed,file);return {aerial16:id,pack:true,requests}}catch{}}
+ // A cached basemap tile from before NAIP (no .naip mark) is fetched again once from NAIP.
+ const mark=path.join(cache,id+'.naip');
+ if(!naipOff&&fs.existsSync(file)&&!fs.existsSync(mark)&&!fs.existsSync(file+'.basemap'))fs.rmSync(file,{force:true});
  const miss=path.join(cache,id+'.miss');
  if(Date.now()-(fs.statSync(miss,{throwIfNoEntry:false})?.mtimeMs??0)<3600000)return {requests};
- try{
-  const photo=await data(id,url);
-  if(photo[0]!==255||photo[1]!==216){fs.rmSync(path.join(cache,id),{force:true});throw Error('Invalid aerial image')}
-  return {aerial16:id,requests};
- }catch{fs.writeFileSync(miss,'');return {requests}}
+ const isJpeg=b=>b&&b.length>20000&&b[0]===255&&b[1]===216; // a blank (no-coverage) 1024 px jpg is a few kB
+ const urls=[
+  ...(naipOff?[]:['https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox='+bounds+'&bboxSR=3857&imageSR=3857&size=1024,1024&format=jpg&bandIds=0,1,2&interpolation=RSP_BilinearInterpolation&compressionQuality=90&f=image']),
+  'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/export?bbox='+bounds+'&bboxSR=3857&imageSR=3857&size=1024,1024&format=jpg&f=image'];
+ for(const url of urls){
+  try{
+   const photo=await readCached(id,url,30*day,null,30000); // the ImageServer renders on request: slower than a cached map tile
+   if(isJpeg(photo)){const naip=url.includes('NAIP');try{fs.writeFileSync(naip?mark:file+'.basemap','')}catch{}return {aerial16:id,naip,requests}}
+  }catch{}
+  fs.rmSync(file,{force:true});
+ }
+ fs.writeFileSync(miss,'');return {requests};
 }
 // Lane counts for the tile command: from the cache only, so the lane query is
 // never on the first drivable tile's critical path. 'pending' tells the game
