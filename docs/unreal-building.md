@@ -277,7 +277,7 @@ Options:
 | `-OsdsTrackMenuPick=race` or `hotlap` | Review and pre-flight drives: 3 s after the track menu first opens, the drive chooses that row itself |
 | `-OsdsNoUpdateCheck` | Do not ask for the latest release at launch (the game asks once, with one request to the project's public releases page and a 5 s time limit; the Settings row Check for updates, `OSDS_MAP_OFFLINE=1`, unattended runs and tests also skip it) |
 | `-OsdsLatestVersion=3.1.0` | Take this as the latest release without the network, to see the "Version ... is available" line and the Get the new version row on the menu |
-| `-OsdsView=2` | Start in another view: 0 driver, 1 hood, 2 near chase, 3 far chase, 4 scenic (for captures) |
+| `-OsdsView=2` | Start in another view: 0 driver, 1 hood, 2 near chase, 3 far chase, 4 scenic, 5 drone (for captures) |
 | `-OsdsRealTime` | Follow the computer's clock (the sun and moon where they are right now) |
 | `-OsdsGraphics=ultra` | Graphics preset (`low`, `medium`, `high`, `ultra`; default chosen from the GPU: High on the RTX 2070 Super Max-Q) |
 | `-OsdsStartRoad=<name>` | Start on another named road near the start |

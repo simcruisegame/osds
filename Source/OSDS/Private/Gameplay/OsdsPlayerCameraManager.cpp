@@ -24,6 +24,9 @@ static TAutoConsoleVariable<float> CVarViewDistanceCm(
 static TAutoConsoleVariable<float> CVarHeadMotion(
 	TEXT("osds.Camera.HeadMotion"), 1.f,
 	TEXT("Driver head motion 0..1 (0 welds the eye to the seat; the horizon hold stays)."));
+static TAutoConsoleVariable<float> CVarDroneMotion(
+	TEXT("osds.Camera.DroneMotion"), 1.f,
+	TEXT("Drone view motion 0..1: scales its sprung offset (0.6 m at most) and its bank (4 deg at most); 0 is a fixed, level camera."));
 
 void FOsdsSeat::Clamp()
 {
@@ -61,7 +64,7 @@ AOsdsPlayerCameraManager::AOsdsPlayerCameraManager()
 	DefaultFOV = 90.f;
 	ViewPitchMin = -89.f;
 	ViewPitchMax = 89.f;
-	// -OsdsView=<0-4> starts in that view (driver, hood, near chase, far chase, scenic), for captures.
+	// -OsdsView=<0-5> starts in that view (driver, hood, near chase, far chase, scenic, drone), for captures.
 	int32 StartView = 0;
 	if (!HasAnyFlags(RF_ClassDefaultObject) && FParse::Value(FCommandLine::Get(), TEXT("OsdsView="), StartView))
 	{
@@ -77,6 +80,7 @@ const TCHAR* AOsdsPlayerCameraManager::ViewName(EOsdsView InView)
 	case EOsdsView::Chase: return TEXT("Near chase view");
 	case EOsdsView::FarChase: return TEXT("Far chase view");
 	case EOsdsView::Scenic: return TEXT("Scenic view");
+	case EOsdsView::Drone: return TEXT("Drone view");
 	default: return TEXT("Driver view");
 	}
 }
@@ -200,7 +204,16 @@ void AOsdsPlayerCameraManager::UpdateViewTarget(FTViewTarget& OutVT, float Delta
 
 	FVector Goal;
 	FVector LookAt;
-	Chase.Update(Shown, Body, Telemetry.BodyVelocityMps, DeltaTime, bSnap, Goal, LookAt);
+	double BankDeg = 0.0;
+	if (Shown == EOsdsView::Drone)
+	{
+		Drone.Update(Body, WorldVelocityMps, DeltaTime, CVarDroneMotion.GetValueOnGameThread(), bSnap, Goal, LookAt, BankDeg);
+	}
+	else
+	{
+		Chase.Update(Shown, Body, Telemetry.BodyVelocityMps, DeltaTime, bSnap, Goal, LookAt);
+		Drone.Reset();
+	}
 	bSnap = false;
 
 	if (UWorld* World = GetWorld())
@@ -220,13 +233,13 @@ void AOsdsPlayerCameraManager::UpdateViewTarget(FTViewTarget& OutVT, float Delta
 		if (World->LineTraceSingleByChannel(Wall, Pivot, Goal, ECC_Camera, Params))
 		{
 			Goal = Wall.ImpactPoint + (Pivot - Goal).GetSafeNormal() * 22.0;
-			Chase.OverrideLocation(Goal);
+			if (Shown != EOsdsView::Drone) Chase.OverrideLocation(Goal);
 		}
 	}
 
 	OutVT.POV.Location = Goal;
 	OutVT.POV.Rotation = (LookAt - Goal).Rotation();
-	OutVT.POV.Rotation.Roll = 0.0;
+	OutVT.POV.Rotation.Roll = BankDeg;
 	OutVT.POV.FOV = static_cast<float>(OsdsLens::HorizontalFromVerticalDeg(SpeedWiden * OsdsLens::ChaseVerticalDeg, Aspect));
 }
 

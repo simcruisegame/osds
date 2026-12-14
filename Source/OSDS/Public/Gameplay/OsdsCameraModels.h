@@ -6,7 +6,7 @@
 #include "Math/RandomStream.h"
 #include "Gameplay/OsdsVehicleControl.h"
 
-/** Camera views in C / Y order: the seat, the hood, near and far chase, scenic. The game opens in the driver's seat. */
+/** Camera views in C / Y order: the seat, the hood, near and far chase, scenic, drone. The game opens in the driver's seat. */
 enum class EOsdsView : uint8
 {
 	Driver = 0,
@@ -14,8 +14,9 @@ enum class EOsdsView : uint8
 	Chase = 2,
 	FarChase = 3,
 	Scenic = 4,
+	Drone = 5,
 };
-constexpr uint8 OsdsViewCount = 5;
+constexpr uint8 OsdsViewCount = 6;
 
 /** The driver's lens (godot-final:game/ViewLens.gd): vertical field of view; the
  *  horizontal angle follows the window's aspect ratio. */
@@ -157,6 +158,56 @@ private:
 	FVector SmoothedOffset = FVector::ZeroVector;
 	FVector LastPivot = FVector::ZeroVector;
 	bool bHasLocation = false;
+};
+
+/**
+ * The drone view: a camera that flies behind and above the car (5 m behind at rest, 6 m at
+ * 30 m/s and over, 2.2 m up, looking 4 m ahead of the car at 0.8 m). Game design, not realism:
+ * the numbers are a choice (estimate), set to keep the car and the road ahead in the frame.
+ * - Yaw follows the car's heading through a critically damped spring (no overshoot), so a
+ *   turn swings the view smoothly and never past the car's own heading.
+ * - The position hangs on a spring: the car's acceleration in the yaw frame pushes the camera
+ *   the other way (braking moves it toward the car, a left turn moves it right), at most MaxSprungM.
+ * - The picture banks into a turn by the lateral g, at most MaxBankDeg.
+ * Motion (0 to 1, the setting osds.Camera.DroneMotion) scales the sprung offset and the bank;
+ * 0 gives a fixed, level camera that only follows the yaw.
+ */
+class OSDS_API FOsdsDroneFrame
+{
+public:
+	static constexpr double BackRestM = 5.0;
+	static constexpr double BackFastM = 6.0;
+	static constexpr double FastMps = 30.0;
+	static constexpr double UpM = 2.2;
+	static constexpr double LookAheadM = 4.0;
+	static constexpr double LookUpM = 0.8;
+	static constexpr double YawOmega = 4.0;          // rad/s, the yaw spring (critically damped)
+	static constexpr double SprungOmega = 5.0;       // rad/s, the position spring (critically damped)
+	static constexpr double SprungPerMps2 = 0.06;    // m of offset for 1 m/s^2
+	static constexpr double MaxSprungM = 0.6;
+	static constexpr double BankPerG = 8.0;          // deg of bank for 1 g lateral
+	static constexpr double MaxBankDeg = 4.0;
+	static constexpr double BankOmega = 4.0;
+	static constexpr double MaxStepS = 1.0 / 240.0;
+
+	void Reset() { bStarted = false; }
+	/**
+	 * Advance by DeltaTimeS and return the camera location and look target (cm) before collision,
+	 * and the bank (deg, positive = right side down). WorldVelocityMps is the car's world velocity.
+	 */
+	void Update(const FTransform& Body, const FVector& WorldVelocityMps, double DeltaTimeS, double Motion, bool bSnap,
+		FVector& OutLocation, FVector& OutLookAt, double& OutBankDeg);
+
+	double GetYawRad() const { return YawRad; }
+	FVector2D GetSprungM() const { return FVector2D(SprungX, SprungY); }
+	double GetBankDeg() const { return BankDeg; }
+
+private:
+	double YawRad = 0.0, YawRate = 0.0;
+	double SprungX = 0.0, SprungY = 0.0, SprungVX = 0.0, SprungVY = 0.0;
+	double BankDeg = 0.0, BankRate = 0.0;
+	FVector LastVelocity = FVector::ZeroVector;
+	bool bStarted = false;
 };
 
 /** First-order filtered g readout for the HUD's g-meter (body axes, g). */

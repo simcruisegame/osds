@@ -281,6 +281,78 @@ void FOsdsChaseFrame::Update(EOsdsView View, const FTransform& Body, const FVect
 	OutLocation = Pivot + SmoothedOffset;
 }
 
+namespace
+{
+	/** One step of a critically damped spring toward Target (semi-implicit Euler). */
+	void CriticalStep(double& X, double& V, double Target, double Omega, double Dt)
+	{
+		V += (Omega * Omega * (Target - X) - 2.0 * Omega * V) * Dt;
+		X += V * Dt;
+	}
+}
+
+void FOsdsDroneFrame::Update(const FTransform& Body, const FVector& WorldVelocityMps, double DeltaTimeS, double Motion, bool bSnap,
+	FVector& OutLocation, FVector& OutLookAt, double& OutBankDeg)
+{
+	const double Dt = FMath::Clamp(DeltaTimeS, 0.0, 0.1);
+	const double M = FMath::Clamp(Motion, 0.0, 1.0);
+	FVector Forward = Body.GetRotation().GetForwardVector();
+	Forward.Z = 0.0;
+	const double Heading = Forward.SizeSquared() > 1e-6 ? FMath::Atan2(Forward.Y, Forward.X) : YawRad;
+
+	if (bSnap || !bStarted)
+	{
+		YawRad = Heading;
+		YawRate = SprungX = SprungY = SprungVX = SprungVY = BankDeg = BankRate = 0.0;
+		LastVelocity = WorldVelocityMps;
+		bStarted = true;
+	}
+	else if (Dt > 0.0)
+	{
+		// The acceleration in the yaw frame (X forward, Y right in Unreal's left-handed frame).
+		const FVector Accel = (WorldVelocityMps - LastVelocity) / Dt;
+		LastVelocity = WorldVelocityMps;
+		const double C = FMath::Cos(YawRad), S = FMath::Sin(YawRad);
+		const double AFwd = Accel.X * C + Accel.Y * S;
+		const double ARight = -Accel.X * S + Accel.Y * C;
+		// The camera hangs back from the push: braking (AFwd < 0) moves it forward, toward the car.
+		FVector2D Target(-AFwd * SprungPerMps2, -ARight * SprungPerMps2);
+		Target *= M;
+		if (Target.Size() > MaxSprungM * M) Target = Target.GetSafeNormal() * MaxSprungM * M;
+		const double BankTarget = FMath::Clamp(ARight / 9.80665 * BankPerG, -MaxBankDeg, MaxBankDeg) * M;
+
+		const int32 Steps = FMath::Max(1, FMath::CeilToInt(Dt / MaxStepS));
+		const double H = Dt / Steps;
+		for (int32 k = 0; k < Steps; ++k)
+		{
+			// The yaw spring acts on the wrapped error, so it never takes the long way round.
+			const double Target2 = YawRad + FMath::FindDeltaAngleRadians(YawRad, Heading);
+			CriticalStep(YawRad, YawRate, Target2, YawOmega, H);
+			CriticalStep(SprungX, SprungVX, Target.X, SprungOmega, H);
+			CriticalStep(SprungY, SprungVY, Target.Y, SprungOmega, H);
+			CriticalStep(BankDeg, BankRate, BankTarget, BankOmega, H);
+		}
+		YawRad = FMath::UnwindRadians(YawRad);
+		// The springs are critically damped, but a step change of the target mid-flight can carry
+		// them a hair past it: hold the limits.
+		const FVector2D Sprung(SprungX, SprungY);
+		if (Sprung.Size() > MaxSprungM * M)
+		{
+			const FVector2D Held = M > 0.0 ? Sprung.GetSafeNormal() * MaxSprungM * M : FVector2D::ZeroVector;
+			SprungX = Held.X; SprungY = Held.Y;
+		}
+		BankDeg = FMath::Clamp(BankDeg, -MaxBankDeg * M, MaxBankDeg * M);
+	}
+
+	const double Speed = FVector2D(WorldVelocityMps.X, WorldVelocityMps.Y).Size();
+	const double Back = FMath::Lerp(BackRestM, BackFastM, FMath::Clamp(Speed / FastMps, 0.0, 1.0));
+	const FRotator Frame(0.0, FMath::RadiansToDegrees(YawRad), 0.0);
+	const FVector Pivot = Body.GetLocation();
+	OutLocation = Pivot + Frame.RotateVector(FVector((-Back + SprungX) * 100.0, SprungY * 100.0, UpM * 100.0));
+	OutLookAt = Pivot + Frame.RotateVector(FVector(LookAheadM * 100.0, 0.0, LookUpM * 100.0));
+	OutBankDeg = BankDeg;
+}
+
 FVector2D FOsdsGMeter::Update(const FTransform& Body, const FVector& WorldVelocityMps, double DeltaTimeS, double SimTimeS)
 {
 	if (DeltaTimeS <= 0.0)
