@@ -353,4 +353,111 @@ bool FOsdsBuildingFactsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+namespace OsdsBuildingTest
+{
+	/** A ring given in the frame (U, V), in tile metres. */
+	static TArray<FVector2d> RingInFrame(std::initializer_list<FVector2d> Pts, const FVector2d& U, const FVector2d& V)
+	{
+		TArray<FVector2d> Out;
+		for (const FVector2d& P : Pts) Out.Add(U * P.X + V * P.Y);
+		return Out;
+	}
+
+	/** Even-odd test in the frame's own coordinates. */
+	static bool InsideFrameRing(const TArray<FVector2d>& R, const FVector2d& P)
+	{
+		bool bIn = false;
+		for (int32 i = 0, j = R.Num() - 1; i < R.Num(); j = i++)
+		{
+			if ((R[i].Y > P.Y) != (R[j].Y > P.Y) && P.X < (R[j].X - R[i].X) * (P.Y - R[i].Y) / (R[j].Y - R[i].Y) + R[i].X) bIn = !bIn;
+		}
+		return bIn;
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRoofWingsRectangleTest, "OSDS.World.Buildings.RoofWings.Rectangle", OsdsBuildingTest::Flags)
+bool FOsdsRoofWingsRectangleTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsTileDetail;
+	const FVector2d U(1.0, 0.0), V(0.0, 1.0);
+	const TArray<FVector2d> Ring = { FVector2d(3, 4), FVector2d(13, 4), FVector2d(13, 11), FVector2d(3, 11) };
+	TArray<FRoofWing> Wings;
+	RoofWings(Ring, U, V, Wings);
+	if (!TestEqual(TEXT("a rectangle is one wing"), Wings.Num(), 1)) return false;
+	TestEqual(TEXT("U0"), Wings[0].U0, 3.0, 1e-6);
+	TestEqual(TEXT("U1"), Wings[0].U1, 13.0, 1e-6);
+	TestEqual(TEXT("V0"), Wings[0].V0, 4.0, 1e-6);
+	TestEqual(TEXT("V1"), Wings[0].V1, 11.0, 1e-6);
+	// Too narrow for a roof (2 m under the 3 m short side): no wing.
+	const TArray<FVector2d> Strip = { FVector2d(0, 0), FVector2d(20, 0), FVector2d(20, 2), FVector2d(0, 2) };
+	RoofWings(Strip, U, V, Wings);
+	TestEqual(TEXT("a 2 m strip has no wing"), Wings.Num(), 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRoofWingsLShapeTest, "OSDS.World.Buildings.RoofWings.LShape", OsdsBuildingTest::Flags)
+bool FOsdsRoofWingsLShapeTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsTileDetail;
+	// An L house turned 30 degrees: a 12 x 8 m main block and a 6 x 6 m wing on it (132 m2).
+	const double A = FMath::DegreesToRadians(30.0);
+	const FVector2d U(FMath::Cos(A), FMath::Sin(A)), V(-FMath::Sin(A), FMath::Cos(A));
+	const TArray<FVector2d> Frame = { FVector2d(0, 0), FVector2d(12, 0), FVector2d(12, 8), FVector2d(6, 8), FVector2d(6, 14), FVector2d(0, 14) };
+	const TArray<FVector2d> Ring = OsdsBuildingTest::RingInFrame({ Frame[0], Frame[1], Frame[2], Frame[3], Frame[4], Frame[5] }, U, V);
+	TArray<FRoofWing> Wings;
+	RoofWings(Ring, U, V, Wings);
+	if (!TestEqual(TEXT("an L is two wings"), Wings.Num(), 2)) return false;
+	TestEqual(TEXT("the main wing is the 12 x 8 block"), (Wings[0].U1 - Wings[0].U0) * (Wings[0].V1 - Wings[0].V0), 96.0, 0.5);
+	// Covered share of the outline and what lies outside it, on a 0.1 m sample grid.
+	int32 Inside = 0, Covered = 0;
+	for (double Su = 0.05; Su < 12.0; Su += 0.1)
+	for (double Sv = 0.05; Sv < 14.0; Sv += 0.1)
+	{
+		const FVector2d P(Su, Sv);
+		if (!OsdsBuildingTest::InsideFrameRing(Frame, P)) continue;
+		++Inside;
+		for (const FRoofWing& W : Wings)
+		{
+			if (Su >= W.U0 && Su <= W.U1 && Sv >= W.V0 && Sv <= W.V1) { ++Covered; break; }
+		}
+	}
+	TestTrue(FString::Printf(TEXT("the wings cover 90 %% of the outline (%d of %d samples)"), Covered, Inside), Inside > 0 && Covered >= 0.9 * Inside);
+	for (const FRoofWing& W : Wings)
+	{
+		const double Width = FMath::Min(W.U1 - W.U0, W.V1 - W.V0);
+		TestTrue(TEXT("a wing has a 3 m short side"), Width >= 3.0 - 1e-6);
+		// The wing's ground outside the outline: no point further out than half the wing's width.
+		double Worst = 0.0;
+		for (double Su = W.U0 + 0.05; Su < W.U1; Su += 0.1)
+		for (double Sv = W.V0 + 0.05; Sv < W.V1; Sv += 0.1)
+		{
+			const FVector2d P(Su, Sv);
+			if (OsdsBuildingTest::InsideFrameRing(Frame, P)) continue;
+			double D = 1e9;
+			for (int32 i = 0; i < Frame.Num(); ++i) D = FMath::Min(D, FVector2d::Distance(P, FMath::ClosestPointOnSegment2D(P, Frame[i], Frame[(i + 1) % Frame.Num()])));
+			Worst = FMath::Max(Worst, D);
+		}
+		TestTrue(FString::Printf(TEXT("a wing stays within half its width of the outline (%.2f m out)"), Worst), Worst <= 0.5 * Width);
+	}
+	// The wing runs on into the main block by half its width (3 m), for the valley.
+	TestEqual(TEXT("the wing's end inside the main block"), Wings[1].V0, 5.0, 0.3);
+	TestEqual(TEXT("the wing's far end"), Wings[1].V1, 14.0, 0.3);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRoofWingsNotchTest, "OSDS.World.Buildings.RoofWings.Notch", OsdsBuildingTest::Flags)
+bool FOsdsRoofWingsNotchTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsTileDetail;
+	// A 12 x 8 m house with a 1 x 1 m notch at a corner: the notch is no wing.
+	const FVector2d U(1.0, 0.0), V(0.0, 1.0);
+	const TArray<FVector2d> Ring = { FVector2d(0, 0), FVector2d(11, 0), FVector2d(11, 1), FVector2d(12, 1), FVector2d(12, 8), FVector2d(0, 8) };
+	TArray<FRoofWing> Wings;
+	RoofWings(Ring, U, V, Wings);
+	if (!TestEqual(TEXT("a notch adds no wing"), Wings.Num(), 1)) return false;
+	const double Share = (Wings[0].U1 - Wings[0].U0) * (Wings[0].V1 - Wings[0].V0) / 95.0;
+	TestTrue(FString::Printf(TEXT("the one wing is over 0.9 of the outline (%.3f): the box roof stays"), Share), Share > 0.9);
+	return true;
+}
+
 #endif

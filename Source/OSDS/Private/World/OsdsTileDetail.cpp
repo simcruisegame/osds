@@ -673,6 +673,115 @@ namespace OsdsTileDetail
 		return true;
 	}
 
+	void RoofWings(const TArray<FVector2d>& RingM, const FVector2d& U, const FVector2d& V, TArray<FRoofWing>& OutWings,
+		double CellM, double MinSideM, int32 MaxWings)
+	{
+		OutWings.Reset();
+		const int32 N = RingM.Num();
+		if (N < 3 || MaxWings <= 0) return;
+		// The outline in the frame (U, V), its box and its area.
+		TArray<FVector2d> P;
+		P.Reserve(N);
+		double OutlineArea = 0.0;
+		for (const FVector2d& Q : RingM) P.Add(FVector2d(FVector2d::DotProduct(Q, U), FVector2d::DotProduct(Q, V)));
+		const FBox2d Box(P);
+		for (int32 i = 0; i < N; ++i) OutlineArea += P[i].X * P[(i + 1) % N].Y - P[(i + 1) % N].X * P[i].Y;
+		OutlineArea = 0.5 * FMath::Abs(OutlineArea);
+		const FVector2d Ext = Box.GetSize();
+		if (OutlineArea <= 0.0 || Ext.X <= 0.0 || Ext.Y <= 0.0) return;
+		// At most 200 cells a side (estimate: about 40,000 cells, a fraction of a millisecond a footprint).
+		constexpr int32 MaxCells = 200;
+		const double Cell = FMath::Max3(CellM, Ext.X / MaxCells, Ext.Y / MaxCells);
+		const int32 NU = FMath::Max(1, FMath::RoundToInt(Ext.X / Cell + 0.4999));
+		const int32 NV = FMath::Max(1, FMath::RoundToInt(Ext.Y / Cell + 0.4999));
+		const int32 MinCells = FMath::Max(1, FMath::CeilToInt(MinSideM / Cell - 1e-6));
+		if (NU < MinCells || NV < MinCells) return;
+
+		// Cells whose centre is inside the outline, one scan line a row (even-odd crossings).
+		// 0 outside, 1 inside and free, 2 inside and under a wing already.
+		TArray<uint8> Cells;
+		Cells.SetNumZeroed(NU * NV);
+		TArray<double> Cross;
+		for (int32 j = 0; j < NV; ++j)
+		{
+			const double Vc = Box.Min.Y + (j + 0.5) * Cell;
+			Cross.Reset();
+			for (int32 i = 0; i < N; ++i)
+			{
+				const FVector2d& A = P[i];
+				const FVector2d& C = P[(i + 1) % N];
+				if ((A.Y <= Vc) != (C.Y <= Vc)) Cross.Add(A.X + (Vc - A.Y) / (C.Y - A.Y) * (C.X - A.X));
+			}
+			Cross.Sort();
+			for (int32 k = 0; k + 1 < Cross.Num(); k += 2)
+			{
+				const int32 I0 = FMath::Max(0, FMath::CeilToInt((Cross[k] - Box.Min.X) / Cell - 0.5));
+				const int32 I1 = FMath::Min(NU - 1, FMath::FloorToInt((Cross[k + 1] - Box.Min.X) / Cell - 0.5));
+				for (int32 i = I0; i <= I1; ++i) Cells[j * NU + i] = 1;
+			}
+		}
+		auto At = [&](int32 i, int32 j) -> uint8& { return Cells[j * NU + i]; };
+
+		const double MinArea = OutlineArea / 12.0;
+		TArray<int32> Height, Stack;
+		Height.SetNumZeroed(NU);
+		Stack.Reserve(NU + 1);
+		while (OutWings.Num() < MaxWings)
+		{
+			// The largest rectangle of free cells with both sides MinCells or more: every maximal
+			// rectangle is a bar of the histogram of free cells over some row at its widest span.
+			int64 BestArea = 0;
+			int32 B0 = 0, B1 = -1, BJ0 = 0, BJ1 = -1;
+			for (int32 i = 0; i < NU; ++i) Height[i] = 0;
+			for (int32 j = 0; j < NV; ++j)
+			{
+				for (int32 i = 0; i < NU; ++i) Height[i] = At(i, j) == 1 ? Height[i] + 1 : 0;
+				Stack.Reset();
+				for (int32 i = 0; i <= NU; ++i)
+				{
+					const int32 Hi = i < NU ? Height[i] : 0;
+					while (Stack.Num() > 0 && Height[Stack.Last()] >= Hi)
+					{
+						const int32 Top = Stack.Pop(EAllowShrinking::No);
+						const int32 Hb = Height[Top];
+						const int32 Left = Stack.Num() > 0 ? Stack.Last() + 1 : 0;
+						const int32 Width = i - Left;
+						if (Hb >= MinCells && Width >= MinCells && int64(Hb) * Width > BestArea)
+						{
+							BestArea = int64(Hb) * Width;
+							B0 = Left; B1 = i - 1; BJ0 = j - Hb + 1; BJ1 = j;
+						}
+					}
+					Stack.Add(i);
+				}
+			}
+			if (BestArea <= 0 || BestArea * Cell * Cell < MinArea) break;
+			for (int32 j = BJ0; j <= BJ1; ++j)
+			for (int32 i = B0; i <= B1; ++i) At(i, j) = 2;
+			// A later wing runs on into the roof already there, half its own width at most, so its
+			// gable meets the other roof's slope (same pitch) in a valley instead of standing beside it.
+			int32 E0 = B0, E1 = B1, EJ0 = BJ0, EJ1 = BJ1;
+			if (OutWings.Num() > 0)
+			{
+				const int32 Reach = FMath::FloorToInt(0.5 * FMath::Min(B1 - B0 + 1, BJ1 - BJ0 + 1));
+				auto Covered = [&](int32 i0, int32 i1, int32 j0, int32 j1)
+				{
+					if (i0 < 0 || j0 < 0 || i1 >= NU || j1 >= NV) return false;
+					for (int32 j = j0; j <= j1; ++j)
+					for (int32 i = i0; i <= i1; ++i) if (At(i, j) != 2) return false;
+					return true;
+				};
+				for (int32 s = 0; s < Reach && Covered(E0 - 1, E0 - 1, BJ0, BJ1); ++s) --E0;
+				for (int32 s = 0; s < Reach && Covered(E1 + 1, E1 + 1, BJ0, BJ1); ++s) ++E1;
+				for (int32 s = 0; s < Reach && Covered(B0, B1, EJ0 - 1, EJ0 - 1); ++s) --EJ0;
+				for (int32 s = 0; s < Reach && Covered(B0, B1, EJ1 + 1, EJ1 + 1); ++s) ++EJ1;
+			}
+			FRoofWing& Wg = OutWings.AddDefaulted_GetRef();
+			Wg.U0 = Box.Min.X + E0 * Cell; Wg.U1 = Box.Min.X + (E1 + 1) * Cell;
+			Wg.V0 = Box.Min.Y + EJ0 * Cell; Wg.V1 = Box.Min.Y + (EJ1 + 1) * Cell;
+		}
+	}
+
 	void BuildBuildings(const FContext& X)
 	{
 		FOsdsTileBuild& B = X.B;
@@ -1715,8 +1824,9 @@ namespace OsdsTileDetail
 				return OsdsWallMaterial::Pack(OsdsMaterialLayer::Code(0, RoofRowId), FMath::Frac(W.Seed));
 			};
 
-			// A house's pitched roof over the footprint's box (when the footprint nearly fills it):
-			// a hip or a gable along the long side, a 6:12 pitch, 0.35 m eaves.
+			// A house's pitched roof over the footprint's box (when the footprint nearly fills it), else one
+			// pitched roof over each wing of the outline: a hip or a gable along the long side, a 6:12 pitch,
+			// 0.35 m eaves.
 			bool bRoofDone = false;
 			if (bPitched)
 			{
@@ -1727,33 +1837,42 @@ namespace OsdsTileDetail
 					const double D = FVector2d::Distance(Ring[i], Ring[(i + 1) % N]);
 					if (D > LongLen) { LongLen = D; LongEdge = i; }
 				}
-				FVector2d U = EdgeDirOf(Ring, LongEdge);
-				FVector2d V(-U.Y, U.X);
-				double U0 = 1e9, U1 = -1e9, V0 = 1e9, V1 = -1e9;
+				FVector2d BoxU = EdgeDirOf(Ring, LongEdge);
+				FVector2d BoxV(-BoxU.Y, BoxU.X);
+				double BU0 = 1e9, BU1 = -1e9, BV0 = 1e9, BV1 = -1e9;
 				for (const FVector2d& P : Ring)
 				{
-					U0 = FMath::Min(U0, FVector2d::DotProduct(P, U)); U1 = FMath::Max(U1, FVector2d::DotProduct(P, U));
-					V0 = FMath::Min(V0, FVector2d::DotProduct(P, V)); V1 = FMath::Max(V1, FVector2d::DotProduct(P, V));
+					BU0 = FMath::Min(BU0, FVector2d::DotProduct(P, BoxU)); BU1 = FMath::Max(BU1, FVector2d::DotProduct(P, BoxU));
+					BV0 = FMath::Min(BV0, FVector2d::DotProduct(P, BoxV)); BV1 = FMath::Max(BV1, FVector2d::DotProduct(P, BoxV));
 				}
 				// The ridge runs along the box's long side. The longest single edge can be on the short
 				// side (a long wall mapped in two pieces), which turned a gable roof across the house.
-				if (U1 - U0 < V1 - V0)
+				if (BU1 - BU0 < BV1 - BV0)
 				{
-					U = V; V = FVector2d(-U.Y, U.X);
-					const double OU0 = U0, OU1 = U1;
-					U0 = V0; U1 = V1;
-					// V is now -OldU: its range is the old U range, negated.
-					V0 = -OU1; V1 = -OU0;
+					BoxU = BoxV; BoxV = FVector2d(-BoxU.Y, BoxU.X);
+					const double OBU0 = BU0, OBU1 = BU1;
+					BU0 = BV0; BU1 = BV1;
+					// BoxV is now -OldU: its range is the old BoxU range, negated.
+					BV0 = -OBU1; BV1 = -OBU0;
 				}
-				const double BoxArea = (U1 - U0) * (V1 - V0);
-				if (BoxArea > 1.0 && FMath::Abs(Area) / BoxArea > 0.78 && (V1 - V0) >= 3.0)
+				const double BoxArea = (BU1 - BU0) * (BV1 - BV0);
+				// The footprint fills at least 0.62 of its box (estimate): an L-shaped house or one with a garage
+				// wing keeps a pitched roof, whose eave then covers the notch like a porch roof. At 0.78 those
+				// houses stood under a flat cap. An outline with a real second wing now takes the wing roofs below.
+				// OSDS_ROOF_FILL_GATE overrides it (0.78 was the old gate), for before/after frames.
+				static const double FillGate = [] { const FString E = FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_ROOF_FILL_GATE")); return E.IsEmpty() ? 0.62 : FCString::Atod(*E); }();
+				// The wings of the outline (an L, a T, a garage wing): one pitched roof each, the same pitch,
+				// each ridge along its wing's long side. The box roof stays when the main wing alone is more
+				// than 0.9 of the outline (estimate: a small notch or bay does not need its own roof).
+				const double OutlineArea = FMath::Abs(Area);
+				TArray<FRoofWing> Wings;
+				RoofWings(Ring, BoxU, BoxV, Wings);
+				const double MainShare = Wings.Num() > 0 && OutlineArea > 0.0 ? (Wings[0].U1 - Wings[0].U0) * (Wings[0].V1 - Wings[0].V0) / OutlineArea : 0.0;
+				const bool bBoxRoof = BoxArea > 1.0 && OutlineArea / BoxArea > FillGate && (BV1 - BV0) >= 3.0
+					&& (Wings.Num() <= 1 || MainShare > 0.9);
+				const bool bWingRoofs = !bBoxRoof && Wings.Num() > 0;
+				if (bBoxRoof || bWingRoofs)
 				{
-					constexpr double Eave = 0.35;
-					U0 -= Eave; U1 += Eave; V0 -= Eave; V1 += Eave;
-					const double Half = 0.5 * (V1 - V0);
-					const double Rise = FMath::Min(0.5 * Half, 3.5);
-					const double Zr = Top + Rise;
-					auto At = [&](double Uu, double Vv, double Z) { const FVector2d P = U * Uu + V * Vv; return FVector3d(P.X, P.Y, Z); };
 					const bool bTile = Unit(Hash(H, 30)) < ChanceOf(TEXT("detail:tile_roof"), 0.1);
 					static const TCHAR* Shingles[] = { TEXT("5E5E5C"), TEXT("4A4642"), TEXT("6F6457"), TEXT("545A61"), TEXT("3F3D3B"), TEXT("7A746C") };
 					static const TCHAR* Tiles[] = { TEXT("B5603E"), TEXT("C2734D"), TEXT("A45237"), TEXT("C98A62") };
@@ -1761,8 +1880,27 @@ namespace OsdsTileDetail
 					// What the photograph shows of this roof, when it shows enough (the palette otherwise).
 					FLinearColor Seen;
 					if (RoofColourFromAerial(X, Ring, Seen)) RoofC = Seen;
-					const double Vm = 0.5 * (V0 + V1);
 					const float PitchedRoofSeed = RoofSeedFor(true, bTile);
+				// One pitched roof over the rectangle U0..U1 x V0..V1 (wall lines) of the frame (U, V). The main
+				// roof may be a hip and carries the chimney and the downspouts; a wing is a gable.
+				auto PitchedRoof = [&](FVector2d U, FVector2d V, double U0, double U1, double V0, double V1, bool bMain)
+				{
+					// The ridge runs along the rectangle's long side.
+					if (U1 - U0 < V1 - V0)
+					{
+						const FVector2d OldU = U;
+						U = V; V = -OldU;
+						const double OU0 = U0, OU1 = U1;
+						U0 = V0; U1 = V1;
+						V0 = -OU1; V1 = -OU0;
+					}
+					constexpr double Eave = 0.35;
+					U0 -= Eave; U1 += Eave; V0 -= Eave; V1 += Eave;
+					const double Half = 0.5 * (V1 - V0);
+					const double Rise = FMath::Min(0.5 * Half, 3.5);
+					const double Zr = Top + Rise;
+					auto At = [&](double Uu, double Vv, double Z) { const FVector2d P = U * Uu + V * Vv; return FVector3d(P.X, P.Y, Z); };
+					const double Vm = 0.5 * (V0 + V1);
 					auto Face = [&](std::initializer_list<FVector3d> Pts, const FLinearColor& C, float SurfaceKind, const FVector& Facing)
 					{
 						TArray<FVector3d> P(Pts);
@@ -1777,8 +1915,8 @@ namespace OsdsTileDetail
 					};
 					const FVector Up = FVector::UpVector;
 					const FVector Uo(U.X, U.Y, 0.0), Vo(V.X, V.Y, 0.0);
-					const bool bHip = RoofForm == EBuildingRoofForm::Hipped
-						|| (RoofForm == EBuildingRoofForm::Unspecified && Unit(Hash(H, 32)) < 0.55 && (U1 - U0) > (V1 - V0) * 1.05);
+					const bool bHip = bMain && (RoofForm == EBuildingRoofForm::Hipped
+						|| (RoofForm == EBuildingRoofForm::Unspecified && Unit(Hash(H, 32)) < 0.55 && (U1 - U0) > (V1 - V0) * 1.05));
 					const double RidgeHalf = bHip ? FMath::Min(Half, 0.5 * (U1 - U0)) : 0.0;
 					const double R0 = bHip ? U0 + RidgeHalf : U0, R1 = bHip ? U1 - RidgeHalf : U1;
 					// The two long slopes.
@@ -1827,7 +1965,7 @@ namespace OsdsTileDetail
 						}
 						const double Vs = Unit(Hash(H, 62)) < 0.5 ? V0 : V1, Sv = Vs == V0 ? -1.0 : 1.0;
 						const double Vw = Vs - Sv * Eave; // the wall line under that eave
-						for (const double Ud : { U0 + Eave + 0.06, U1 - Eave - 0.06 })
+						if (bMain) for (const double Ud : { U0 + Eave + 0.06, U1 - Eave - 0.06 })
 						{
 							const double Va = Vw + Sv * 0.01, Vb = Vw + Sv * 0.085, Ua = Ud - 0.05, Ub = Ud + 0.05;
 							const double Zb = Ground, Zt = Top - GBot - 0.25;
@@ -1841,7 +1979,7 @@ namespace OsdsTileDetail
 					// A chimney through the ridge near one end on some houses (fireplaces: more in the cold north,
 					// few in the hot south, estimates; the place graph's detail:chimney). Brick, 0.6 x 0.9 m, its top 0.9 m
 					// over the ridge (the IRC R1003.9 rule: 3 ft above where it leaves the roof).
-					if (Unit(Hash(H, 63)) < ChanceOf(TEXT("detail:chimney"), 0.3) && (R1 - R0) > 3.0)
+					if (bMain && Unit(Hash(H, 63)) < ChanceOf(TEXT("detail:chimney"), 0.3) && (R1 - R0) > 3.0)
 					{
 						static const TCHAR* BrickHex[] = { TEXT("8A4B3A"), TEXT("7A4436"), TEXT("9B5B45"), TEXT("6E5A4E") };
 						const FLinearColor BrickC = Srgb(BrickHex[Hash(H, 64) % 4]);
@@ -1858,7 +1996,18 @@ namespace OsdsTileDetail
 						Face({ At(Ca - Ov, Va - Ov, Zt + 0.06), At(Cb + Ov, Va - Ov, Zt + 0.06), At(Cb + Ov, Va - Ov, Zt), At(Ca - Ov, Va - Ov, Zt) }, Srgb(TEXT("8C8984")), Kind::Trim, -Vo);
 						Face({ At(Cb + Ov, Vb + Ov, Zt + 0.06), At(Ca - Ov, Vb + Ov, Zt + 0.06), At(Ca - Ov, Vb + Ov, Zt), At(Cb + Ov, Vb + Ov, Zt) }, Srgb(TEXT("8C8984")), Kind::Trim, Vo);
 					}
-					bRoofDone = true;
+				};
+					if (bBoxRoof)
+					{
+						PitchedRoof(BoxU, BoxV, BU0, BU1, BV0, BV1, true);
+						bRoofDone = true;
+					}
+					else
+					{
+						for (int32 w = 0; w < Wings.Num(); ++w) PitchedRoof(BoxU, BoxV, Wings[w].U0, Wings[w].U1, Wings[w].V0, Wings[w].V1, w == 0);
+						// The flat cap below stays under the wing roofs: it closes any part of the outline
+						// that no wing covers (it is hidden under the slopes everywhere else).
+					}
 				}
 			}
 
