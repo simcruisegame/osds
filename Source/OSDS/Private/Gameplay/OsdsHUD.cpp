@@ -627,10 +627,10 @@ void AOsdsHUD::DrawLoadingRally(float Scale, float Top, float Bottom)
 	LoadingRally.Advance(FrameS, Axis);
 
 	// The court: as wide as fits the space, 16 x 9 units.
-	const float Space = FMath::Max(Bottom - Top - 40.f * Scale, 60.f);
+	const float Space = FMath::Max(Bottom - Top - 64.f * Scale, 60.f);
 	const float Unit = FMath::Min(Space / float(2.0 * R::HalfWidthM), Canvas->ClipX * 0.7f / float(2.0 * R::HalfLengthM));
 	const float W = Unit * float(2.0 * R::HalfLengthM), H = Unit * float(2.0 * R::HalfWidthM);
-	const float X0 = (Canvas->ClipX - W) * 0.5f, Y0 = Top + 34.f * Scale;
+	const float X0 = (Canvas->ClipX - W) * 0.5f, Y0 = Top + 58.f * Scale; // room for the score over the kerb
 	auto ToScreen = [&](double X, double Y) { return FVector2D(X0 + (X + R::HalfLengthM) * Unit, Y0 + (R::HalfWidthM - Y) * Unit); };
 	auto Rect = [&](const FVector2D& P, const FVector2D& S, const FLinearColor& C)
 	{
