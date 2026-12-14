@@ -69,6 +69,13 @@ float FOsdsDriveHud::DrawRaceCard(AOsdsHUD& Hud, float Top)
 		{
 			Small = FString::Printf(TEXT("%d LAPS · %s"), Race->GetLaps(), FOsdsRaceSkill::Name(Race->GetLevel()));
 		}
+		else if (Phase == EOsdsRacePhase::Pacing)
+		{
+			// Behind the pace car: the pace to hold, then the green to wait for.
+			Small = Race->GetRollPhase() == EOsdsRollPhase::Pace
+				? FString::Printf(TEXT("PACE LAP · %.0f MPH · HOLD YOUR PLACE"), Race->GetStartPlan().PaceMps / OsdsRaceStart::MphToMps)
+				: FString(TEXT("PACE CAR IN · GREEN IN THE ZONE"));
+		}
 		else if (Phase == EOsdsRacePhase::Finished)
 		{
 			Small = TEXT("FINISHED");
@@ -127,7 +134,7 @@ void FOsdsDriveHud::DrawRaceCentre(AOsdsHUD& Hud)
 	const EOsdsRacePhase Phase = Race->GetPhase();
 
 	// The start: five red lights on a dark gantry, lit one a second, all out for the start; "GO" for a moment after.
-	const bool bGo = Phase == EOsdsRacePhase::Racing && Race->GetRaceTimeS() < 1.5;
+	const bool bGo = Phase == EOsdsRacePhase::Racing && Race->GetRaceTimeS() < 1.5 && Race->GetStartPlan().Type == EOsdsStartType::Standing;
 	if (Phase == EOsdsRacePhase::Countdown || bGo)
 	{
 		const int32 Lit = Race->GetLightsLit();

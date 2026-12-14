@@ -1232,7 +1232,7 @@ void FOsdsDriveHud::UpdateLapTimer(AOsdsHUD& Hud)
 	if (const UOsdsRaceSubsystem* GridRace = UOsdsRaceSubsystem::Get(World))
 	{
 		const EOsdsRacePhase GridPhase = GridRace->GetPhase();
-		if (LapTimer.IsTiming() && (GridPhase == EOsdsRacePhase::Waiting || GridPhase == EOsdsRacePhase::Countdown)) LapTimer.AbandonLap();
+		if (LapTimer.IsTiming() && (GridPhase == EOsdsRacePhase::Waiting || GridPhase == EOsdsRacePhase::Countdown || GridPhase == EOsdsRacePhase::Pacing)) LapTimer.AbandonLap();
 	}
 	auto ToLonLat = [&Frame](const FVector3d& WorldM, double& OutLon, double& OutLat) { Frame.WorldCmToLonLat(FVector(WorldM * 100.0), OutLon, OutLat); };
 	LapClock.Feed(LapPoses, bLapOnTrack, ToLonLat, [&](const FOsdsLapSample& Sample)

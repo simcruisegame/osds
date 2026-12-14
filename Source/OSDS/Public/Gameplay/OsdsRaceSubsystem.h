@@ -6,12 +6,14 @@
 #include "Async/Future.h"
 #include "Gameplay/OsdsRaceDriver.h"
 #include "Gameplay/OsdsRaceRules.h"
+#include "Gameplay/OsdsRaceStart.h"
 #include "Gameplay/OsdsRacingLine.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "OsdsRaceSubsystem.generated.h"
 
 class AOsdsVehicle;
 class AOsdsWorldStreamer;
+class UPointLightComponent;
 
 enum class EOsdsRacePhase : uint8
 {
@@ -20,6 +22,8 @@ enum class EOsdsRacePhase : uint8
 	Waiting,
 	/** On the grid: the five red lights come on one a second, then go out. */
 	Countdown,
+	/** A rolling start: the field goes round behind the pace car until the green. */
+	Pacing,
 	Racing,
 	/** The player has taken the flag (the others still finish their last lap). */
 	Finished,
@@ -105,6 +109,13 @@ public:
 	int32 GetLevel() const { return Level; }
 	int32 GetLaps() const { return RaceLaps; }
 	const FString& GetTrackName() const { return TrackName; }
+	/** The start of this race (standing or rolling, the pace speed, the restart zone). */
+	const FOsdsStartPlan& GetStartPlan() const { return StartPlan; }
+	/** A rolling start's phase (read while GetPhase() is Pacing). */
+	EOsdsRollPhase GetRollPhase() const { return Roll.GetPhase(); }
+	/** The start the menu offers (0 as the series does, 1 standing, 2 rolling; saved). -OsdsRaceStart wins for a run. */
+	static int32 GetChosenStart();
+	static void SetChosenStart(int32 InStart);
 	/** Red lights lit on the gantry (0..5) during the countdown. */
 	int32 GetLightsLit() const;
 	/** Seconds since the lights went out (0 before). */
@@ -153,6 +164,11 @@ private:
 		FString Name;
 		FLinearColor Paint = FLinearColor::White;
 		bool bPlayer = false;
+		/** The pace car: it leads a rolling start and is in no classification. */
+		bool bPace = false;
+		/** Its place in the start order (0 the pole) and where it rides in the formation: metres left of the track's centre. */
+		int32 StartIndex = 0;
+		double FormLateralM = 0.0;
 		int32 Hint = INDEX_NONE;
 		/** Where it is round the lap (m from the line), last frame's, and laps crossed (-1 on the grid behind the line). */
 		double S = 0.0, LastS = 0.0;
@@ -179,6 +195,14 @@ private:
 
 	void TryPlaceGrid();
 	void TickCountdown(float Dt);
+	void TickPacing(float Dt);
+	/** Makes one race car at a local point (rolling at SpeedMps), or null. */
+	AOsdsVehicle* MakeCar(const FVector2d& LocalM, const FVector2d& Dir, double NearZCm, double SpeedMps, double* OutZCm);
+	/** The rolling start is over: the green. */
+	void GoGreen();
+	void RemovePaceCar();
+	/** A player who gains a place before passing is allowed takes 5 s (once). */
+	void CheckStartPass();
 	void TickRacing(float Dt);
 	void DriveRacer(FRacer& R, float Dt);
 	void UpdateRacerPlace(FRacer& R);
@@ -217,6 +241,17 @@ private:
 	TArray<double> Grades;
 	FOsdsLineCar LineCar;
 	TArray<FRacer> Racers;
+	/** The start, the rolling start's rule, and the pace car (outside Racers: it is not in the race). */
+	FOsdsStartPlan StartPlan;
+	FOsdsRollingStart Roll;
+	FRacer Pace;
+	bool bPaceOut = false;
+	/** The front row starts this far before the line (m), where the leader goes in the zone (m to the line), and when the green fell (Clock). */
+	double RollFromM = 0.0, LeaderGoAtM = 0.0, GreenAtS = -1.0;
+	bool bPassPenalty = false;
+	EOsdsTrackKind TrackKind = EOsdsTrackKind::Road;
+	double TrackLengthMi = 0.0;
+	TWeakObjectPtr<UPointLightComponent> PaceLight;
 	TArray<FOsdsRaceStanding> Standings;
 	int32 PlayerPosition = 0;
 	double GapAheadS = -1.0, GapBehindS = -1.0;

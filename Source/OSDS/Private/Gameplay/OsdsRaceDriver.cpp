@@ -126,7 +126,7 @@ FOsdsRaceDriverControls FOsdsRaceDriver::Drive(const FOsdsRaceDriverView& View, 
 		if (View.LeaderGapM < Keep) Want = FMath::Min(Want, View.LeaderSpeedMps - 0.4 * (Keep - View.LeaderGapM));
 		else Want = FMath::Min(Want, FMath::Sqrt(FMath::Square(View.LeaderSpeedMps) + 2.0 * Brake * (View.LeaderGapM - Keep)));
 	}
-	Want = FMath::Max(Want, 0.0);
+	Want = FMath::Clamp(Want, 0.0, FMath::Max(SpeedCapMps, 0.0));
 	TargetMps = Want;
 
 	const double Err = Want - V;
