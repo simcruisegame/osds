@@ -1425,6 +1425,8 @@
     "source": "The model's own white, red and grey scheme."
    },
    "roles": {
+    "lp_canopy": "glass",
+    "lp_inner": "interior_plastic",
     "lp_steer": "rubber",
     "lp_434343": "tyre",
     "lp_255255255": "paint",
@@ -1474,11 +1476,12 @@
     "source": "The model's own green over black."
    },
    "roles": {
+    "gt_inner": "interior_plastic",
     "gt_steer": "rubber",
     "gt_Main_Paint": "paint",
     "gt_tires": "tyre",
     "gt_rims": "wheel_alloy",
-    "gt_window": "glass_dark",
+    "gt_window": "glass",
     "gt_car_front_lights": "lamp_front",
     "gt_rearlight": "lamp_rear",
     "gt_neons": "lamp_rear",
