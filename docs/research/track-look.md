@@ -26,6 +26,20 @@ A track surface that reads as the real one from the driver's seat: the right asp
 3. **Tyre marks belong to the same field.** Black streaks at the end of braking zones and at exits are drawn where the plan asks for more grip than a tyre has in reserve (the same field as 2, thresholded and streaked along the direction of travel).
 4. **The photo sets colour and patches at low frequency; a material adds the grain.** The photo (or intensity) gives the surface's tone to about 0.5 m; below that, the asphalt material's own detail takes over, so the 15 cm pixels never show as blur under the car. A generative model is used at most to sharpen within the photo's own shapes (low strength), never to invent.
 
+## Photo sets per track (first pass, 2026-12-14)
+
+Every track has NAIP (USDA, public domain, 60 cm in most states since 2018, 30 cm in some). Finer sets, by state, as far as checked:
+
+| State | Tracks | Finer set | Pixel | Licence | Status |
+|---|---|---|---|---|---|
+| IN | indianapolis, indianapolisrc | Indiana statewide orthophotos (gis.iu.edu/s/isdp) | 15 cm, 7.5 cm some counties | listed as public domain | confirm on the state's own page |
+| NC | charlotte, charlotteroval | NC Orthoimagery Program (NC OneMap), 4-year cycle | 15 cm | not stated in the service metadata | ask NC CGIA before use |
+| TX | texas, cota | Texas Imagery Service | 15 cm | restricted licence (Texas public bodies only) | not usable; a public statewide 15 cm set is being bought by TxGIO (TWDB board paper, June 2026) |
+| any | urban tracks | USGS High Resolution Orthoimagery (EarthExplorer) | 1 m or finer, 2000-2016 | public domain (USGS) | old; check per tile |
+| VA, FL, AL, TN, SC, AZ, NV, KS, MI, PA, DE, GA, IL, IA, NH, NY, CA, WI, CT, OH | the rest | not checked yet | | | next pass |
+
+Sources: usgs.gov EROS HRO page; it.nc.gov ortho program updates and services.nconemap.gov metadata; geographic.texas.gov Texas Imagery Service page and twdb.texas.gov board paper 2026-06. Each set still needs the licence auditor before any pixel goes into the game.
+
 ## Next
 
 - A table of the best open photo set for each of the 36 tracks (state, year, pixel size, licence, link), with the licence auditor's check.

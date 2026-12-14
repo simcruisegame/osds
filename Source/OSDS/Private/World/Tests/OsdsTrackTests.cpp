@@ -3,6 +3,7 @@
 #include "Atlas/OsdsAtlasClient.h"
 #include "Dom/JsonValue.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/Paths.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsRoadNetwork.h"
 #include "World/OsdsStartPick.h"
@@ -884,6 +885,33 @@ bool FOsdsTrackLapContinuousTest::RunTest(const FString& Parameters)
 		}
 	}
 	AddInfo(FString::Printf(TEXT("LAPCONT tile %d_%d: %d raceway ribbons around, %d inner ends, %d dead"), Home.X, Home.Y, Lines.Num(), Ends, Dead));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsMappedTrackDataTest, "OSDS.World.Tracks.MappedData", OsdsTrackTest::Flags)
+bool FOsdsMappedTrackDataTest::RunTest(const FString& Parameters)
+{
+	// Every race track the map has beyond the curated list: what a lap gate, a start box and the beacon need.
+	const TArray<FOsdsTrack>& Mapped = OsdsTracks::Mapped();
+	if (!FPaths::FileExists(OsdsTracks::MappedDataPath()))
+	{
+		AddWarning(TEXT("data/tracks/raceways.json is not there: no mapped race tracks"));
+		return true;
+	}
+	TestTrue(TEXT("the map has race tracks beyond the curated ones"), Mapped.Num() > 0);
+	TSet<FString> Ids;
+	int32 Bad = 0;
+	for (const FOsdsTrack& T : Mapped)
+	{
+		bool bTwice = false;
+		Ids.Add(T.Id, &bTwice);
+		const bool bOk = T.bMapped && !bTwice && T.IsRaceway() && T.bHasBearing && T.CourseLonLat.Num() >= 8 && T.WidthM >= 6.0
+			&& !T.bBanked && FMath::Abs(T.StartLat) <= 90.0 && T.MappedMi * 1609.344 >= 400.0
+			&& !OsdsTracks::All().ContainsByPredicate([&T](const FOsdsTrack& C) { return C.Id == T.Id; });
+		if (!bOk && ++Bad <= 5) AddError(FString::Printf(TEXT("mapped track %s (%s): incomplete"), *T.Id, *T.Name));
+	}
+	TestEqual(TEXT("every mapped track complete"), Bad, 0);
+	TestNotNull(TEXT("found by id"), Mapped.Num() > 0 ? OsdsTracks::Find(Mapped[0].Id) : OsdsTracks::Find(TEXT("daytona")));
 	return true;
 }
 
