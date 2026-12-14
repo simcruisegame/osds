@@ -1746,7 +1746,9 @@ namespace OsdsTileDetail
 				// The footprint fills at least 0.62 of its box (estimate): an L-shaped house or one with a garage
 				// wing keeps a pitched roof, whose eave then covers the notch like a porch roof. At 0.78 those
 				// houses stood under a flat cap. A stopgap until roofs follow the outline (a straight skeleton).
-				if (BoxArea > 1.0 && FMath::Abs(Area) / BoxArea > 0.62 && (V1 - V0) >= 3.0)
+				// OSDS_ROOF_FILL_GATE overrides it (0.78 was the old gate), for before/after frames.
+				static const double FillGate = [] { const FString E = FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_ROOF_FILL_GATE")); return E.IsEmpty() ? 0.62 : FCString::Atod(*E); }();
+				if (BoxArea > 1.0 && FMath::Abs(Area) / BoxArea > FillGate && (V1 - V0) >= 3.0)
 				{
 					constexpr double Eave = 0.35;
 					U0 -= Eave; U1 += Eave; V0 -= Eave; V1 += Eave;
