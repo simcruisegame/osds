@@ -117,7 +117,7 @@ void FOsdsDriveHud::UpdateStartBox(AOsdsHUD& Hud, float DeltaS)
 		// Laguna Seca's bends 12 m in 90 m), or along the line's bearing for a track with no course in its data.
 		const double B = FMath::DegreesToRadians(Gate.BearingDeg);
 		const FVector2d LineDir(FMath::Sin(B), FMath::Cos(B));
-		const FOsdsTrack* Track = OsdsTracks::All().FindByPredicate([&Gate](const FOsdsTrack& T) { return T.Id == Gate.TrackId; });
+		const FOsdsTrack* Track = OsdsTracks::Find(Gate.TrackId);
 		TArray<FVector2d> Course;
 		if (Track)
 		{

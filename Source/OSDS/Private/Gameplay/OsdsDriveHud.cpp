@@ -1129,20 +1129,21 @@ void FOsdsDriveHud::UpdateLapTimer(AOsdsHUD& Hud)
 		const FOsdsTrack* Best = nullptr;
 		double BestScore = TNumericLimits<double>::Max();
 		const FString& Chosen = OsdsTracks::Chosen();
-		for (const FOsdsTrack& T : OsdsTracks::All())
+		// Curated tracks and every race track the map has (each gets a lap gate, a start box and the beacon).
+		OsdsTracks::ForEachRaceTrack([&](const FOsdsTrack& T)
 		{
-			if (!T.IsRaceway() || !T.bHasBearing) continue;
+			if (!T.IsRaceway() || !T.bHasBearing) return;
 			const double CosLat = FMath::Cos(FMath::DegreesToRadians(T.StartLat));
 			const double M = FVector2d((Lon - T.StartLon) * 111320.0 * CosLat, (Lat - T.StartLat) * 110574.0).Size();
 			const bool bCurrent = LapTimer.HasGate() && LapTimer.GetGate().TrackId == T.Id;
-			if (M >= (bCurrent ? LapTrackLeaveM : LapTrackReachM)) continue;
+			if (M >= (bCurrent ? LapTrackLeaveM : LapTrackReachM)) return;
 			const double Score = M - (T.Id == Chosen ? 1.0e7 : 0.0) - (bCurrent ? 1.0e3 : 0.0);
 			if (Score < BestScore)
 			{
 				Best = &T;
 				BestScore = Score;
 			}
-		}
+		});
 		if (!Best)
 		{
 			if (LapTimer.HasGate()) LapTimer.Clear();

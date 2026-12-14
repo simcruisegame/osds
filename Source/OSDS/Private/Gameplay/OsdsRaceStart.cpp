@@ -43,6 +43,53 @@ void OsdsRaceStart::FormationSlot(int32 Index, int32 Abreast, double& OutBehindM
 	OutLane = I % Wide;
 }
 
+FOsdsStartPlan OsdsRaceStart::RestartPlan(const FOsdsStartPlan& Start, EOsdsRaceCarClass Class, double LapM)
+{
+	FOsdsStartPlan R = Start;
+	R.Type = EOsdsStartType::Rolling;
+	R.Abreast = Class == EOsdsRaceCarClass::OvalOpenWheel || Class == EOsdsRaceCarClass::Formula ? 1 : 2;
+	R.PaceDistanceM = LapM;
+	R.LightsOffM = FMath::Max(LapM, 0.0) + 1.0;
+	return R;
+}
+
+void FOsdsCaution::Reset(int32 InRaceLaps, bool bOval)
+{
+	Phase = EOsdsCautionPhase::Green;
+	RaceLaps = InRaceLaps;
+	CalledOnLap = 0;
+	Count = 0;
+	bAllowed = bOval && InRaceLaps >= MinRaceLaps;
+}
+
+bool FOsdsCaution::MayCall(int32 LeaderLaps) const
+{
+	return bAllowed && Phase == EOsdsCautionPhase::Green && LeaderLaps >= 0 && LeaderLaps < RaceLaps - 1;
+}
+
+void FOsdsCaution::Call(int32 LeaderLaps)
+{
+	if (!MayCall(LeaderLaps)) return;
+	Phase = EOsdsCautionPhase::Yellow;
+	CalledOnLap = LeaderLaps;
+	++Count;
+}
+
+bool FOsdsCaution::OnLeaderLap(int32 LeaderLaps)
+{
+	if (Phase == EOsdsCautionPhase::Yellow && LeaderLaps >= CalledOnLap + 1 + YellowLaps)
+	{
+		Phase = EOsdsCautionPhase::OneToGo;
+		return true;
+	}
+	return false;
+}
+
+void FOsdsCaution::End()
+{
+	Phase = EOsdsCautionPhase::Green;
+}
+
 void FOsdsRollingStart::Reset(const FOsdsStartPlan& InPlan)
 {
 	StartPlan = InPlan;

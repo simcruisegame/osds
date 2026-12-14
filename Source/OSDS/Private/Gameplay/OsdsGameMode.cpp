@@ -219,7 +219,7 @@ void AOsdsGameMode::BeginWorldDrive()
 	FString TrackId;
 	if (FParse::Value(Cmd, TEXT("OsdsTrack="), TrackId))
 	{
-		const FOsdsTrack* Track = OsdsTracks::All().FindByPredicate([&](const FOsdsTrack& T) { return T.Id.Equals(TrackId, ESearchCase::IgnoreCase); });
+		const FOsdsTrack* Track = OsdsTracks::Find(TrackId);
 		if (Track)
 		{
 			// -OsdsTrackAt=M starts M metres round the course from the line, facing along it (a corner

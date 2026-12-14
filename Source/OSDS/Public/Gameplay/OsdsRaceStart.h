@@ -85,6 +85,13 @@ namespace OsdsRaceStart
 	 * (0 the inside, Abreast - 1 the outside). The pole is on the inside of the front row (INDYCAR 7.6).
 	 */
 	OSDS_API void FormationSlot(int32 Index, int32 Abreast, double& OutBehindM, int32& OutLane);
+
+	/**
+	 * The plan of a restart after a caution: the start's pace and zone, the pace car's lights off as the
+	 * leader takes the one-to-go signal at the line (so for the whole last lap), and the field double file
+	 * for stock cars and road cars (NASCAR) or single file for oval open-wheel cars (INDYCAR 7.7.1.2).
+	 */
+	OSDS_API FOsdsStartPlan RestartPlan(const FOsdsStartPlan& Start, EOsdsRaceCarClass Class, double LapM);
 }
 
 enum class EOsdsRollPhase : uint8
@@ -112,6 +119,55 @@ enum class EOsdsRollFault : uint8
  * go off, the leader holds at least pace speed to the restart zone and accelerates inside it, which is the
  * green; with no move by the end of the zone the green is declared there.
  */
+enum class EOsdsCautionPhase : uint8
+{
+	Green,
+	/** A car is stopped: the pace car is out, the field closes up behind it in single file, no passing. */
+	Yellow,
+	/** The last lap of the caution: the pace car's lights are off, the field doubles up, the restart at the line. */
+	OneToGo,
+};
+
+/**
+ * When a caution comes out on an oval and how long it lasts, counted in the leader's crossings of the line.
+ * Laps under caution count towards the race (NASCAR and INDYCAR both), so a caution near the end can end
+ * the race under yellow (as INDYCAR does; NASCAR runs overtime, not done here).
+ */
+class OSDS_API FOsdsCaution
+{
+public:
+	/** Races shorter than this have no cautions: two laps behind the pace car would be most of the race (estimate). */
+	static constexpr int32 MinRaceLaps = 5;
+	/** Laps behind the pace car before the one-to-go lap (estimate: real cautions run three to six laps, mostly
+	 *  for the clean-up and the pit stops, neither of which OSDS has). */
+	static constexpr int32 YellowLaps = 1;
+	/** A car stopped this long on the track brings out the caution (s, estimate). */
+	static constexpr double StoppedS = 3.0;
+
+	/** A new race: cautions only on ovals and only in a race long enough. */
+	void Reset(int32 InRaceLaps, bool bOval);
+	/** A caution may come out now (the leader on LeaderLaps, 0 the first lap): green, not on the last lap
+	 *  (a car stopped there is left to the finish) and the race is on. */
+	bool MayCall(int32 LeaderLaps) const;
+	/** The caution comes out with the leader on LeaderLaps. */
+	void Call(int32 LeaderLaps);
+	/** The leader crossed the line and is now on LeaderLaps: the next phase when it is time. Returns true when the phase changed. */
+	bool OnLeaderLap(int32 LeaderLaps);
+	/** The green of the restart, or the end of the race under caution. */
+	void End();
+
+	EOsdsCautionPhase GetPhase() const { return Phase; }
+	bool IsOut() const { return Phase != EOsdsCautionPhase::Green; }
+	int32 GetCount() const { return Count; }
+
+private:
+	EOsdsCautionPhase Phase = EOsdsCautionPhase::Green;
+	int32 RaceLaps = 0;
+	int32 CalledOnLap = 0;
+	int32 Count = 0;
+	bool bAllowed = false;
+};
+
 class OSDS_API FOsdsRollingStart
 {
 public:

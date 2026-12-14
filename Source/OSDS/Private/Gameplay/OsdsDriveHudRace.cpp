@@ -20,7 +20,7 @@ namespace
 	}
 
 	/** The flag beside the lap: white on the last lap, chequered at the finish. */
-	enum class ERaceFlag : uint8 { None, White, Chequered };
+	enum class ERaceFlag : uint8 { None, White, Chequered, Yellow };
 
 	/** The fastest lap of the race (the purple of a best sector, lighter for text on glass). */
 	FLinearColor FastestLapText() { return FLinearColor(0.72f, 0.52f, 1.f, 1.f); }
@@ -31,6 +31,11 @@ void FOsdsDriveHud::DrawRaceFlag(int32 Kind, float X, float Y, float W, float H)
 	if (Kind == int32(ERaceFlag::White))
 	{
 		RoundRect(X, Y, W, H, P(2.f), White());
+		return;
+	}
+	if (Kind == int32(ERaceFlag::Yellow))
+	{
+		RoundRect(X, Y, W, H, P(2.f), FLinearColor(1.f, 0.82f, 0.f, 1.f));
 		return;
 	}
 	// Four by three squares, black and white.
@@ -90,7 +95,14 @@ float FOsdsDriveHud::DrawRaceCard(AOsdsHUD& Hud, float Top)
 		else
 		{
 			const int32 Lap = Pos > 0 ? FMath::Clamp(All[Pos - 1].LapsDone + 1, 1, Race->GetLaps()) : 1;
-			if (Race->IsPlayerOnLastLap())
+			if (Race->GetCautionPhase() != EOsdsCautionPhase::Green)
+			{
+				// A caution: the yellow flag, and what comes next.
+				Small = Race->GetCautionPhase() == EOsdsCautionPhase::OneToGo ? FString::Printf(TEXT("ONE TO GO · LAP %d/%d"), Lap, Race->GetLaps())
+					: FString::Printf(TEXT("CAUTION · LAP %d/%d"), Lap, Race->GetLaps());
+				Flag = ERaceFlag::Yellow;
+			}
+			else if (Race->IsPlayerOnLastLap())
 			{
 				Small = TEXT("LAST LAP");
 				Flag = Race->IsFlagOut() ? ERaceFlag::Chequered : ERaceFlag::White;

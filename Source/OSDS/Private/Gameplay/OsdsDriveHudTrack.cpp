@@ -92,7 +92,7 @@ void FOsdsDriveHud::UpdateTrackLine(AOsdsHUD& Hud)
 		TrackLineCm.Reset();
 		TrackLineHint = INDEX_NONE;
 		TrackLineTracedAt = -100.0;
-		const FOsdsTrack* Track = OsdsTracks::All().FindByPredicate([&Gate](const FOsdsTrack& T) { return T.Id == Gate.TrackId; });
+		const FOsdsTrack* Track = OsdsTracks::Find(Gate.TrackId);
 		const AOsdsVehicle* Vehicle = Cast<AOsdsVehicle>(Car);
 		const UOsdsVehicleMovementComponent* Movement = Vehicle ? Vehicle->GetVehicleMovement() : nullptr;
 		TrackLineCar = Movement ? FOsdsLineCar::FromCar(Movement->GetCarDefinition()) : FOsdsLineCar();

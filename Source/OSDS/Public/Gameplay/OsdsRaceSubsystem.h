@@ -113,6 +113,8 @@ public:
 	const FOsdsStartPlan& GetStartPlan() const { return StartPlan; }
 	/** A rolling start's phase (read while GetPhase() is Pacing). */
 	EOsdsRollPhase GetRollPhase() const { return Roll.GetPhase(); }
+	/** A caution on an oval: Green when there is none. */
+	EOsdsCautionPhase GetCautionPhase() const { return Caution.GetPhase(); }
 	/** The start the menu offers (0 as the series does, 1 standing, 2 rolling; saved). -OsdsRaceStart wins for a run. */
 	static int32 GetChosenStart();
 	static void SetChosenStart(int32 InStart);
@@ -203,6 +205,18 @@ private:
 	void RemovePaceCar();
 	/** A player who gains a place before passing is allowed takes 5 s (once). */
 	void CheckStartPass();
+	/** Makes the pace car at a local point, rolling, its amber light on. */
+	bool MakePaceCar(const FVector2d& LocalM, const FVector2d& Dir, double NearZCm, double SpeedMps);
+	/** Sets each car's speed cap and lane to hold its place in a formation behind the pace car: Order[0] leads,
+	 *  the rest ride FormationSlot's distance behind it. The leader keeps PaceAheadM behind the pace car while
+	 *  its lights are on, then holds LeaderCapMps. MaxShare: how much faster than pace a car may close up. */
+	void HoldFormation(const TArray<FRacer*>& Order, int32 Abreast, double MaxShare, double LeaderCapMps, bool bSetLanes);
+	/** The rolling start's rule for one step, with the leader's faults told to the player when the player leads. */
+	void ReadRoll(FRacer& Leader, double ToLineM, float Dt);
+	/** Cautions on an oval: a stopped car brings out the pace car, the field closes up, one to go, the restart. */
+	void TickCaution(float Dt);
+	/** The race's cars in order on the track from the leader (the most laps and metres) back. */
+	TArray<FRacer*> TrackOrder();
 	void TickRacing(float Dt);
 	void DriveRacer(FRacer& R, float Dt);
 	void UpdateRacerPlace(FRacer& R);
@@ -249,6 +263,15 @@ private:
 	/** The front row starts this far before the line (m), where the leader goes in the zone (m to the line), and when the green fell (Clock). */
 	double RollFromM = 0.0, LeaderGoAtM = 0.0, GreenAtS = -1.0;
 	bool bPassPenalty = false;
+	/** The caution rule, the restart's plan, the player's time stopped, the cars ahead of the player when the caution came out. */
+	FOsdsCaution Caution;
+	FOsdsStartPlan RestartPlan;
+	double PlayerStoppedS = 0.0;
+	TArray<FString> AheadAtCaution;
+	bool bCautionPassPenalty = false;
+	bool bRestartToldOne = false;
+	/** The pace car's lights went off for this start or restart (told once). */
+	bool bLightsOff = false;
 	EOsdsTrackKind TrackKind = EOsdsTrackKind::Road;
 	double TrackLengthMi = 0.0;
 	TWeakObjectPtr<UPointLightComponent> PaceLight;

@@ -159,4 +159,41 @@ bool FOsdsRaceStartRollTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRaceStartCautionTest, "OSDS.Gameplay.RaceStart.CautionLaps",
+	StartTestFlags)
+
+bool FOsdsRaceStartCautionTest::RunTest(const FString& Parameters)
+{
+	FOsdsCaution C;
+	C.Reset(3, true);
+	TestFalse(TEXT("a 3-lap race has no cautions"), C.MayCall(0));
+	C.Reset(10, false);
+	TestFalse(TEXT("no full-course caution on a road course"), C.MayCall(2));
+	C.Reset(10, true);
+	TestFalse(TEXT("none before the race is on"), C.MayCall(-1));
+	TestFalse(TEXT("none on the last lap"), C.MayCall(9));
+	TestTrue(TEXT("one on lap 3 of 10"), C.MayCall(2));
+	C.Call(2);
+	TestTrue(TEXT("out"), C.IsOut());
+	TestTrue(TEXT("yellow first"), C.GetPhase() == EOsdsCautionPhase::Yellow);
+	TestFalse(TEXT("no second caution while one is out"), C.MayCall(2));
+	TestFalse(TEXT("still yellow at the first crossing"), C.OnLeaderLap(3));
+	TestTrue(TEXT("one to go after the yellow laps"), C.OnLeaderLap(3 + FOsdsCaution::YellowLaps));
+	TestTrue(TEXT("one to go"), C.GetPhase() == EOsdsCautionPhase::OneToGo);
+	C.End();
+	TestFalse(TEXT("green again"), C.IsOut());
+	TestEqual(TEXT("one caution counted"), C.GetCount(), 1);
+
+	FOsdsStartPlan Start = OsdsRaceStart::Plan(EOsdsTrackKind::Oval, EOsdsRaceCarClass::Road, EOsdsStartChoice::Series, 850.0, 0.526, TEXT("martinsville"));
+	const FOsdsStartPlan Re = OsdsRaceStart::RestartPlan(Start, EOsdsRaceCarClass::StockCar, 850.0);
+	TestEqual(TEXT("stock cars restart double file"), Re.Abreast, 2);
+	TestEqual(TEXT("oval open-wheel cars restart single file"), OsdsRaceStart::RestartPlan(Start, EOsdsRaceCarClass::OvalOpenWheel, 850.0).Abreast, 1);
+	TestEqual(TEXT("same pace as the start"), Re.PaceMps, Start.PaceMps);
+	FOsdsRollingStart Roll;
+	Roll.Reset(Re);
+	Roll.Update(840.0, Re.PaceMps, 0.1);
+	TestFalse(TEXT("the pace car's lights go off at the one-to-go crossing"), Roll.ArePaceLightsOn());
+	return true;
+}
+
 #endif
