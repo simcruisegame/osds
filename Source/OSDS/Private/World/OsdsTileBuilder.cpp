@@ -1879,6 +1879,8 @@ namespace OsdsTileBuilder
 					const double SignOut = HalfW + (bKerb ? OsdsRoadSection::GutterM + OsdsRoadSection::CurbBatterM + OsdsRoadSection::CurbTopM + 0.45 : OsdsRoadSection::TownEdgeM + 0.4);
 					const FVector2d Base2 = C + Rn * (Sgn * SignOut);
 					const double Ground = FMath::Lerp(P0.Height(HalfW * Sgn), P1.Height(HalfW * Sgn), T) + (bKerb ? -OsdsRoadSection::GutterDropM + OsdsRoadSection::CurbFaceM : 0.0);
+					// Not in another road's carriageway (a slip road or the next street beside the corner): the line stays, the sign goes.
+					if (!B.Roads.CanStandAt(Base2)) continue;
 					OsdsTileDetail::AddStopSign(Props, Base2, Ground, -Tn * Sgn);
 					++B.StopSigns;
 				}

@@ -64,6 +64,13 @@ public:
 
 	const TArray<FOsdsSignalJunction>& GetJunctions() const { return Junctions; }
 
+	/** The signalised junctions of one built tile (centres in world cm from the tile's Origin, Z not set), added to InOut unless one is known within 25 m. */
+	static void AddJunctionsOf(const struct FOsdsTileBuild& Build, const FVector& Origin, TArray<FOsdsSignalJunction>& InOut);
+	/** Where the signal pole of one approach stands (world m): Axis 0 or 1, Way -1 or +1. */
+	static FVector2D PoleXYM(const FOsdsSignalJunction& J, int32 Axis, int32 Way);
+	/** The pole's spot off every carriageway (CanStand: world m), from PoleXYM outward; false: no spot, no mast. */
+	static bool PlacePole(const FOsdsSignalJunction& J, int32 Axis, int32 Way, TFunctionRef<bool(const FVector2D&)> CanStand, FVector2D& OutXYM);
+
 	/** Phase of a cycle: 0..1 green on axis 0, then yellow, all red, axis 1 ... (seconds). */
 	static EOsdsSignalAspect AspectAt(double CycleSeconds, int32 Axis);
 	static constexpr double GreenS = 26.0;

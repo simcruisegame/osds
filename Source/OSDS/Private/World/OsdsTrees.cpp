@@ -110,7 +110,15 @@ return c;
 	// The bark is darker at the ground: soil splash and damp, 35 % at the foot, gone 30 cm up.
 	const TCHAR* BarkCode = TEXT(R"HLSL(
 Mask = keep;
-float3 b = Texture2DSample(Bark, BarkSampler, UV * float2(2.0, 6.0)).rgb;
+// The wood models carry no texture coordinates (every vertex of wood-*-0.glb and crown-*-1.glb is at 0, 0), so
+// the whole trunk drew one texel of the bark: a smooth flat olive-grey tube that read as a metal column beside
+// the road (Tail of the Dragon playtest, 2026-12-13). The bark wraps the tree by the pixel's own place: once
+// round its axis and once every 2 m up (512 px over 2 m, so its moss and lichen patches still show at 15-30 m).
+// Explicit gradients: atan2 jumps at the back of the trunk and would draw a line of the smallest mip there.
+float2 buv = float2(atan2(Rel.y, Rel.x) / 6.2832, Rel.z / 200.0);
+float2 bdx = float2(length(ddx(Rel.xy)) / 100.0, ddx(Rel.z) / 200.0);
+float2 bdy = float2(length(ddy(Rel.xy)) / 100.0, ddy(Rel.z) / 200.0);
+float3 b = Texture2DSampleGrad(Bark, BarkSampler, buv, bdx, bdy).rgb;
 b *= lerp(1.0 - Foot, 1.0, saturate((Rel.z - 10.0) / 30.0));
 Roughness = 0.95;
 return b;
@@ -959,7 +967,8 @@ void AOsdsTrees::PlantTile(const FIntPoint& Id, FTileTrees& Out)
 				if (FVector2D::Distance(Local, FVector2D(P.X, P.Y)) < P.Z + Clear) { bOnRoad = true; break; }
 			}
 		}
-		if (bOnRoad) continue;
+		// The grid knows station centres only: junction pads and a ribbon's wide ends are asked of the network.
+		if (bOnRoad || !Tile->GetBuild()->Roads.CanStandAt(FVector2d(Local.X, Local.Y), 1.0, false)) continue;
 		FVector At = Origin + FVector(Local.X * 100.0, Local.Y * 100.0, 0.0);
 		double Z = 0.0;
 		if (!Stream->SurfaceHeightAt(At, Z)) continue;
