@@ -97,10 +97,10 @@ bool FOsdsStreetLightRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("a freeway is dark unless mapped lit"), Plan(TEXT("motorway"), true, -1).Pattern == EStreetLightPattern::None);
 	TestTrue(TEXT("a town collector: one side"), Plan(TEXT("tertiary"), true, -1).Pattern == EStreetLightPattern::OneSide);
 	TestTrue(TEXT("a wide town arterial: both sides, staggered"), Plan(TEXT("primary"), true, -1, 0, 18.0).Pattern == EStreetLightPattern::Staggered);
-	const FStreetLightPlan Local = Plan(TEXT("residential"), true, -1);
+	const FStreetLightPlan Local = Plan(TEXT("minor"), true, -1);
 	TestTrue(TEXT("a town local street: junctions and mid-block"), Local.Pattern == EStreetLightPattern::Junctions && Local.SpacingM >= 91.0 && Local.SpacingM <= 183.0);
-	TestTrue(TEXT("a road with its lamps mapped gets no others"), Plan(TEXT("residential"), true, -1, 6).Pattern == EStreetLightPattern::MappedOnly);
-	TestTrue(TEXT("one stray mapped lamp does not switch the rule off"), Plan(TEXT("residential"), true, -1, 1).Pattern == EStreetLightPattern::Junctions);
+	TestTrue(TEXT("a road with its lamps mapped gets no others"), Plan(TEXT("minor"), true, -1, 6).Pattern == EStreetLightPattern::MappedOnly);
+	TestTrue(TEXT("one stray mapped lamp does not switch the rule off"), Plan(TEXT("minor"), true, -1, 1).Pattern == EStreetLightPattern::Junctions);
 	return true;
 }
 
@@ -144,12 +144,17 @@ bool FOsdsTownSignsTest::RunTest(const FString& Parameters)
 	}
 	FOsdsTileData Data;
 	const FString Roads = TEXT("[\"secondary\",0,\"Main Street\",[[0.04,0.25],[0.96,0.25]],11],")
-		TEXT("[\"residential\",0,\"Elm Street\",[[0.04,0.5],[0.96,0.5]],8],")
-		TEXT("[\"residential\",0,\"Oak Avenue\",[[0.5,0.04],[0.5,0.96]],8]");
+		TEXT("[\"minor\",0,\"Elm Street\",[[0.04,0.5],[0.96,0.5]],8],")
+		TEXT("[\"minor\",0,\"Oak Avenue\",[[0.5,0.04],[0.5,0.96]],8]");
 	if (!OsdsRoadSignsTest::Tile(*this, Roads, Houses, Data)) return false;
 	const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, Side);
+	AddInfo(FString::Printf(TEXT("parsed roads %d, buildings %d"), Data.Roads.Num(), Data.Buildings.Num()));
 	double Length = 0.0;
-	for (const FOsdsRibbon& R : B->Roads.Ribbons) Length += R.Length();
+	for (const FOsdsRibbon& R : B->Roads.Ribbons)
+	{
+		Length += R.Length();
+		AddInfo(FString::Printf(TEXT("ribbon %s (%s): %d stations, %.0f m, service %d track %d"), *R.Name, *R.Class, R.St.Num(), R.Length(), R.bService ? 1 : 0, R.bTrack ? 1 : 0));
+	}
 	const int32 Before = FMath::RoundToInt(2.0 * Length / 33.0); // the rule this replaces: every 33 m on both sides
 	AddInfo(FString::Printf(TEXT("%.0f m of street: %d street lights (the old rule: about %d), %d stop signs, %d with street names, %d speed limits"),
 		Length, B->StreetLights, Before, B->StopSigns, B->NameBlades, B->SpeedLimitSigns));

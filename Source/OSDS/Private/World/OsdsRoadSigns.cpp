@@ -174,14 +174,14 @@ namespace
 	constexpr double FaceOutM = 0.03;   // the face stands this far in front of the post's centre
 	constexpr double LayerM = 0.002;    // legend over field
 
-	struct FFrame
+	struct FSignFrame
 	{
 		int32 K = 0;
 		double U = 0.0;
 		FVector2d C, T, R;
 		double HalfW = 0.0;
 	};
-	bool FrameAt(const FOsdsRibbon& Rb, double S, FFrame& Out)
+	bool FrameAt(const FOsdsRibbon& Rb, double S, FSignFrame& Out)
 	{
 		if (Rb.St.Num() < 2 || S < Rb.St[0].S - 1e-6 || S > Rb.St.Last().S + 1e-6) return false;
 		int32 K = 0;
@@ -253,7 +253,7 @@ namespace OsdsRoadSigns
 		FCurveDevices D;
 		// 2C.06: may be omitted at 20 mph or less, and on urban streets under 1,000 vehicles a day (the local streets).
 		if (LimitMphIn <= 20) return D;
-		const bool bLocal = Class == TEXT("residential") || Class == TEXT("living_street") || Class == TEXT("service");
+		const bool bLocal = Class == TEXT("minor") || Class == TEXT("residential") || Class == TEXT("living_street") || Class == TEXT("service"); // the tile data calls local streets "minor"
 		if (bBuiltUp && bLocal) return D;
 		const int32 Diff = LimitMphIn - AdvisoryMphIn;
 		if (Diff < 10) return D;       // at 5 mph the markings do (Table 2C-4 B)
@@ -485,7 +485,7 @@ namespace OsdsRoadSigns
 		auto Spot = [&](int32 r, double S, double Sgn, double Dir, FSpot& Out)
 		{
 			const FOsdsRibbon& Rb = Roads.Ribbons[r];
-			FFrame Fr;
+			FSignFrame Fr;
 			if (!FrameAt(Rb, S, Fr)) return false;
 			if (Rb.St[Fr.K].bBridge || Rb.St[Fr.K + 1].bBridge) return false;
 			const int32 SideIndex = Sgn > 0.0 ? 1 : 0;
@@ -515,7 +515,7 @@ namespace OsdsRoadSigns
 		};
 		auto BuiltUpAt = [&](const FOsdsRibbon& Rb, double S)
 		{
-			FFrame Fr;
+			FSignFrame Fr;
 			if (!FrameAt(Rb, S, Fr)) return false;
 			for (int32 Sd = 0; Sd < 2; ++Sd)
 			{
@@ -605,7 +605,7 @@ namespace OsdsRoadSigns
 			// (MUTCD 2B.21: at the points of change and beyond major intersections; the repeat every half mile
 			// in town and every mile in the country is (estimate)). Anchored to the world like the lane dashes.
 			if (Rb.Class.EndsWith(TEXT("_link"))) continue;
-			const bool bLocal = Rb.Class == TEXT("residential") || Rb.Class == TEXT("living_street") || Rb.Class == TEXT("unclassified");
+			const bool bLocal = Rb.Class == TEXT("minor") || Rb.Class == TEXT("residential") || Rb.Class == TEXT("living_street") || Rb.Class == TEXT("unclassified"); // the tile data calls local streets "minor"
 			const FVector2d T0 = Rb.St[0].T;
 			const double Canon = (T0.X > 1e-6 || (FMath::Abs(T0.X) <= 1e-6 && T0.Y > 0.0)) ? 1.0 : -1.0;
 			const FVector2d World0(static_cast<double>(X.Data.Id.X) * X.Side + Rb.St[0].C.X, static_cast<double>(X.Data.Id.Y) * X.Side + Rb.St[0].C.Y);

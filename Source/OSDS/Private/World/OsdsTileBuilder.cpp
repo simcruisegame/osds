@@ -1924,17 +1924,34 @@ namespace OsdsTileBuilder
 					const double Sgn = static_cast<double>(Approach); // the driver's right is +R travelling +S
 					const int32 SideIndex = Sgn > 0.0 ? 1 : 0;
 					const bool bKerb = Ribbon.Sides[SideIndex].Edge.IsValidIndex(k) && Ribbon.Sides[SideIndex].Edge[k] == EOsdsRoadEdge::Kerb;
-					const FVector2d C = FMath::Lerp(P0.C, P1.C, T);
-					const FVector2d Rn = FMath::Lerp(P0.R, P1.R, T).GetSafeNormal();
-					const FVector2d Tn = FMath::Lerp(P0.T, P1.T, T).GetSafeNormal();
+					// At the line the spot is often in the corner's curb return (the junction pad): the sign then goes
+					// back along the approach, 1 m at a time, up to 12 m (MUTCD 2B.10: as near the junction as practical,
+					// within 50 ft of the crossing road's edge). Never in a carriageway or a building: else no sign.
 					const double SignOut = HalfW + (bKerb ? OsdsRoadSection::GutterM + OsdsRoadSection::CurbBatterM + OsdsRoadSection::CurbTopM + 0.45 : OsdsRoadSection::TownEdgeM + 0.4);
-					const FVector2d Base2 = C + Rn * (Sgn * SignOut);
-					// Never in a carriageway (a slip lane, the crossing road's flare) or a building.
-					FOsdsRoadHit SignInRoad;
-					if (Roads.FindCarriageway(Base2, SignInRoad, INDEX_NONE, 0.3) || OsdsTileDetail::IsInsideBuilding(Data, Side, Base2)) continue;
-					const double Ground = FMath::Lerp(P0.Height(HalfW * Sgn), P1.Height(HalfW * Sgn), T) + (bKerb ? -OsdsRoadSection::GutterDropM + OsdsRoadSection::CurbFaceM : 0.0);
-					// Not in another road's carriageway (a slip road or the next street beside the corner): the line stays, the sign goes.
-					if (!B.Roads.CanStandAt(Base2)) continue;
+					FVector2d Base2 = FVector2d::ZeroVector, Tn = FVector2d::UnitX();
+					double Ground = 0.0;
+					bool bStand = false;
+					for (int32 Back = 0; Back <= 12 && !bStand; ++Back)
+					{
+						const double SS = SLine - Approach * static_cast<double>(Back);
+						if (SS < Ribbon.St[0].S + 0.5 || SS > Ribbon.St.Last().S - 0.5) break;
+						int32 q = 0;
+						while (q + 2 < Ribbon.St.Num() && Ribbon.St[q + 1].S < SS) ++q;
+						const FOsdsRibbonStation& Q0 = Ribbon.St[q];
+						const FOsdsRibbonStation& Q1 = Ribbon.St[q + 1];
+						const double Tq = FMath::Clamp((SS - Q0.S) / FMath::Max(Q1.S - Q0.S, 1e-6), 0.0, 1.0);
+						const double HalfWq = FMath::Lerp(Q0.HalfW, Q1.HalfW, Tq);
+						const double OutQ = SignOut - HalfW + HalfWq;
+						const FVector2d Cq = FMath::Lerp(Q0.C, Q1.C, Tq);
+						const FVector2d Rq = FMath::Lerp(Q0.R, Q1.R, Tq).GetSafeNormal();
+						const FVector2d Spot = Cq + Rq * (Sgn * OutQ);
+						if (!B.Roads.CanStandAt(Spot) || OsdsTileDetail::IsInsideBuilding(Data, Side, Spot)) continue;
+						Base2 = Spot;
+						Tn = FMath::Lerp(Q0.T, Q1.T, Tq).GetSafeNormal();
+						Ground = FMath::Lerp(Q0.Height(HalfWq * Sgn), Q1.Height(HalfWq * Sgn), Tq) + (bKerb ? -OsdsRoadSection::GutterDropM + OsdsRoadSection::CurbFaceM : 0.0);
+						bStand = true;
+					}
+					if (!bStand) continue;
 					OsdsTileDetail::AddStopSign(Props, Base2, Ground, -Tn * Sgn);
 					++B.StopSigns;
 					B.SignPointsCm.Add(Cm(Base2, Ground));
