@@ -71,7 +71,11 @@ namespace OsdsGrass
 		const int32 N = MapSize;
 		const int32 MS = OsdsGroundMask::Size;
 		B.GrassMap.Reset();
-		if (B.Mask.Num() != MS * MS || TileSizeM <= 1.0) return;
+		if (B.Mask.Num() != MS * MS || TileSizeM <= 1.0)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("GRASS no map for a tile: ground mask %d of %d cells, tile %.0f m"), B.Mask.Num(), MS * MS, TileSizeM);
+			return;
+		}
 		const double Cell = TileSizeM / N;
 		// Built-up: any footprint within about 25 m (a coarse grid of 32 cells a side, ~17 m, and its neighbours).
 		constexpr int32 G = 32;

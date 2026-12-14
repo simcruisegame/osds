@@ -404,6 +404,17 @@ void AOsdsGrassField::Tick(float DeltaSeconds)
 		}
 	}
 	Want.Sort([](const FWant& A, const FWant& B) { return A.D < B.D; });
+	// A status line every 5 s: which tiles have a grass map, how many cells and tufts stand (the 4.0 "no grass" check).
+	if (FPlatformTime::Seconds() > NextStatusS)
+	{
+		NextStatusS = FPlatformTime::Seconds() + 5.0;
+		int32 WithMap = 0, Near = 0;
+		for (int32 dy = -1; dy <= 1; ++dy) for (int32 dx = -1; dx <= 1; ++dx)
+		{
+			if (const AOsdsWorldTile* T = Stream->GetTile(CamTile + FIntPoint(dx, dy))) { ++Near; if (T->GetBuild() && !T->GetBuild()->GrassMap.IsEmpty()) ++WithMap; }
+		}
+		UE_LOG(LogOsdsGrass, Display, TEXT("GRASS tiles=%d with_map=%d cells=%d tufts=%d wanted=%d materials=%d"), Near, WithMap, Cells.Num(), Tufts, Want.Num(), Materials.Num());
+	}
 	const double Until = FPlatformTime::Seconds() + CVarGrassBudgetMs.GetValueOnGameThread() * 0.001;
 	for (const FWant& W : Want)
 	{

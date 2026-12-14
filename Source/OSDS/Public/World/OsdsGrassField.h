@@ -46,6 +46,7 @@ private:
 		TWeakObjectPtr<AOsdsWorldTile> Tile;
 		TArray<TObjectPtr<UInstancedStaticMeshComponent>> Parts;
 		int32 Tufts = 0;
+	double NextStatusS = 0.0;
 	};
 	/** Key: tile x, tile y, cell x, cell y. */
 	TMap<FIntVector4, FCell> Cells;
