@@ -13,6 +13,7 @@
 #include "World/OsdsRegionalTerrain.h"
 #include "World/OsdsSignals.h"
 #include "World/OsdsTrees.h"
+#include "World/OsdsGrassField.h"
 #include "World/OsdsWorldResources.h"
 #include "World/OsdsCarlaCatalog.h"
 #include "World/OsdsCookList.h"
@@ -157,6 +158,9 @@ int32 UOsdsBuildWorldMaterialsCommandlet::Main(const FString& Params)
 		FPackageName::ObjectPathToPackageName(AOsdsTrees::LeafMaterialPath()));
 	SaveCopy(AOsdsTrees::BuildBarkMaterial(GetTransientPackage(), TEXT("M_OsdsTreeBarkBuild"), RF_Transient),
 		FPackageName::ObjectPathToPackageName(AOsdsTrees::BarkMaterialPath()));
+	// Grass blades (World/OsdsGrassField).
+	SaveCopy(AOsdsGrassField::BuildMaterial(GetTransientPackage(), TEXT("M_OsdsGrassBladeBuild"), RF_Transient),
+		FPackageName::ObjectPathToPackageName(AOsdsGrassField::MaterialPath()));
 	// Guard rails (World/OsdsGuardRails).
 	SaveCopy(AOsdsGuardRails::BuildMaterial(GetTransientPackage(), TEXT("M_OsdsGuardRailBuild"), RF_Transient),
 		FPackageName::ObjectPathToPackageName(AOsdsGuardRails::MaterialPath()));

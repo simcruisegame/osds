@@ -1,0 +1,75 @@
+// Copyright OSDS contributors. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+
+struct FOsdsTileBuild;
+struct FOsdsTileData;
+class UStaticMesh;
+
+/**
+ * Grass you can see blades of (the Owner, 2026-12-13: "why is it flat and not more blades of grass or dirt ...
+ * grass like tall fescue, field grass, mountain ridges"). Every tile build bakes a grass map from what it already
+ * knows: the ground mask's vegetation, sand, paths and water (the aerial photograph and the land cover), the tile
+ * scan's classes where there is one (short grass, tall grass, dry grass, shrub, rock), the ground's slope, how
+ * built-up a spot is, and the place's climate and season (Koppen class, cured and dormant shares, OsdsClimate).
+ * AOsdsGrassField grows real blade tufts from the map round the camera (Ghost of Tsushima's method, GDC 2021:
+ * geometry blades near the player, thinner and wider with distance, nothing beyond the ring).
+ * Nothing is placed by hand: it works at any place in the US.
+ */
+namespace OsdsGrass
+{
+	enum class EKind : uint8
+	{
+		None = 0,
+		/** Mown lawn by houses and in towns: 5-10 cm, dense. */
+		Lawn = 1,
+		/** Pasture, hay and road verge: tall fescue and mixed field grass, 0.35-0.9 m. */
+		Field = 2,
+		/** The same grass cured in a dry season or a dry climate: straw coloured. */
+		Cured = 3,
+		/** Bunchgrass of arid land and steep ridges: sparse clumps with bare dirt between. */
+		Bunch = 4,
+		Count = 5
+	};
+
+	/** What one kind looks like and how much of it grows. Sources per value in OsdsGrass.cpp. */
+	struct FKindSpec
+	{
+		float HeightMinM = 0.f, HeightMaxM = 0.f;
+		/** Tufts a square metre where the cover is full, at the camera. */
+		float TuftsPerM2 = 0.f;
+		/** How far from the camera the kind is grown (metres). */
+		float RadiusM = 0.f;
+		/** Linear albedo, green and cured. */
+		FLinearColor Green, Cured;
+	};
+	OSDS_API const FKindSpec& Spec(EKind Kind);
+
+	/** One map cell's facts. */
+	struct FCellIn
+	{
+		float Veg = 0.f, Sand = 0.f, Paved = 0.f, Water = 0.f;
+		/** Rise over run of the ground. */
+		float Slope = 0.f;
+		/** OsdsScan::EClass of the cell, 0 when there is no scan. */
+		uint8 ScanClass = 0;
+		/** A building within about 25 m: a yard or a town lot, mown. */
+		bool bBuiltUp = false;
+		/** Koppen B (desert or steppe). */
+		bool bArid = false;
+		/** The place's cured share now (OsdsClimate::GrassDry). */
+		float GrassDry = 0.f;
+	};
+	/** The kind that grows there and its cover (0-1). */
+	OSDS_API EKind Classify(const FCellIn& In, float& OutCover);
+
+	/** The map: MapSize^2 cells over the tile, north-west origin, y south. R kind, G cover 0-255, B 255 near a carriageway. */
+	inline constexpr int32 MapSize = 512;
+	/** Bakes B.GrassMap (worker thread; after the mask is final). */
+	OSDS_API void BuildMap(const FOsdsTileData& Data, FOsdsTileBuild& B, double TileSizeM);
+
+	/** One tuft of blades (local cm, foot at the origin, 1 m tall, about 0.3 m across), built once. */
+	OSDS_API UStaticMesh* TuftMesh(EKind Kind);
+}

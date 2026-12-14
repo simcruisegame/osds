@@ -39,6 +39,7 @@
 #include "World/OsdsSignals.h"
 #include "World/OsdsStartPick.h"
 #include "World/OsdsTrees.h"
+#include "World/OsdsGrassField.h"
 #include "Presentation/OsdsCarAssets.h"
 #include "World/OsdsWorldStreamer.h"
 #include "World/OsdsWorldSubsystem.h"
@@ -314,6 +315,16 @@ void AOsdsGameMode::BeginWorldDrive()
 		if (AOsdsTrees* Trees = World->SpawnActor<AOsdsTrees>(AOsdsTrees::StaticClass(), FTransform::Identity, Params))
 		{
 			Trees->Streamer = Streamer;
+		}
+	}
+	// Grass blades round the camera, the kind each place grows (OsdsGrass; drawn runs only).
+	if (FApp::CanEverRender() && !FParse::Param(Cmd, TEXT("OsdsNoGrass")))
+	{
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		if (AOsdsGrassField* Grass = World->SpawnActor<AOsdsGrassField>(AOsdsGrassField::StaticClass(), FTransform::Identity, Params))
+		{
+			Grass->Streamer = Streamer;
 		}
 	}
 	// Guard rails where the ground falls away beside the road (AASHTO warrant).
