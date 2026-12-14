@@ -54,6 +54,24 @@ namespace OsdsTileDetail
 	enum class EBuildingRoofForm : uint8 { Unspecified, Flat, Gabled, Hipped };
 	OSDS_API EBuildingRoofForm BuildingRoofFormFromFact(FName RoofFact);
 
+	/** A roof rectangle in a footprint's own frame (m): U0..U1 along the frame's U axis, V0..V1 along V. */
+	struct FRoofWing
+	{
+		double U0 = 0.0, U1 = 0.0, V0 = 0.0, V1 = 0.0;
+	};
+
+	/**
+	 * The wings of a footprint that does not fill its box (an L, a T, a house with a garage wing):
+	 * the largest rectangle inside the outline first (the main roof), then the largest rectangles
+	 * of what is left, each with a short side of MinSideM or more and at least a twelfth of the
+	 * outline's area. Rectangles are axis-aligned in the frame (U, V), found on a grid of CellM.
+	 * A later wing is lengthened into the ground already covered by half its own width at most:
+	 * a gable of the same pitch meets the main roof's slope there, so the two roofs join in a valley.
+	 * Empty when no rectangle qualifies.
+	 */
+	OSDS_API void RoofWings(const TArray<FVector2d>& RingM, const FVector2d& U, const FVector2d& V, TArray<FRoofWing>& OutWings,
+		double CellM = 0.25, double MinSideM = 3.0, int32 MaxWings = 4);
+
 	/**
 	 * A roof's colour seen from above: the median of the photograph's pixels well inside the
 	 * footprint (half a pixel in from its outline, so walls and shadows at the edge stay out),
