@@ -31,6 +31,11 @@ Nine cars: these four, and the five traffic cars below. The player car is the 20
 | `meridian_z.json` | Corvette Stingray Z51 (C8), formerly Meridian Z | mid-engine V8, rear drive, 8-speed dual clutch | 2020 Chevrolet Corvette Z51 | 3.55 s (2.8†) | 152.0 ft (148) | 1.025 g (1.03) |
 | `mustang65.json` | 1965 Mustang 289 | front engine, rear drive, 289 V8 four-barrel, 4-speed manual | 1965 Ford Mustang 289/210 | 9.00 s (8.9) | 259.3 ft (264‡) | 0.699 g (0.70*) |
 | `porsche992.json` | 911 Carrera S (992.1) | rear engine flat six twin turbo, rear drive, 8-speed PDK | 2020 Porsche 911 Carrera S coupe, US | 3.13 s with rollout (3.0) | 134.1 ft (136) | 1.065 g (1.06) |
+| `stockcar.json` | Stock Car (generic, no series named) | front V8, rear drive, 4-speed manual, no ABS | Gen 4-era stock car figures (estimates where no source) | 3.33 s (3.4\*) | 144.5 ft (145\*) | 1.37 g (1.37\*) |
+| `ovalcar.json` | Open-Wheel Car (generic) | mid 2.2 twin-turbo V6, rear drive, 6-speed paddle shift | published oval open-wheel class figures | 2.55 s (2.6\*) | 97.3 ft (97\*) | 1.63 g (1.63\*) |
+| `prototype.json` | Le Mans Prototype (generic) | mid 4.2 V8, rear drive, 6-speed paddle shift | published second prototype class figures (2017 on) | 2.54 s (2.6\*) | 104.3 ft (104\*) | 1.53 g (1.53\*) |
+| `gt1.json` | GT1 Race Car (generic) | 7.0 V8, rear drive, 6-speed sequential | published GT1 class figures (2005-2009) | 2.72 s (2.75\*) | 112.0 ft (112\*) | 1.42 g (1.41\*) |
+| `formulacar.json` | Formula Car (generic) | mid 1.6 turbo V6, rear drive, 8-speed paddle shift | the 2022 rules as published | 3.27 s (3.25\*; real cars about 2.6 s) | 97.6 ft (97\*) | 1.56 g (1.57\*) |
 
 ### The traffic cars you can drive
 

@@ -1271,6 +1271,272 @@
    "badges": [
     "chevrolet"
    ]
+  },
+  "stockcar": {
+   "model": "data/art/traffic/stockcar-1154e18c/scene.gltf",
+   "credit": "\"Custom Gen 4 Stock Car\" by SpeedX06 (https://sketchfab.com/SpeedX06), CC BY 4.0; changed: scaled, wheelbase set to 110 in, tyre lettering removed, body coloured",
+   "fit_note": "Prepared in Blender (2026-12-13): scale 0.585 gives the 60.5 in tread and 27.5 in tyres; the body, cage and frame are stretched 0.278 m between the axles to the real 110 in wheelbase. Wheels are named wheel_fl..wheel_rr. The body colour and the lamp stickers are in the body map, so the paint role keeps the map. Not yet looked at in the game.",
+   "steering_ratio": 12.0,
+   "steering_ratio_source": "(estimate) quick-ratio steering box of a stock car; no published figure found.",
+   "engine_sound": {
+    "layout": "v8_crossplane",
+    "tone": {
+     "body_hz": 190,
+     "rasp_hz": 2100,
+     "rasp_gain": 0.9,
+     "exterior_filter": 0.7,
+     "cylinder_spread": 0.12,
+     "lope": 0.06
+    },
+    "bank_of_event": [
+     0,
+     1,
+     1,
+     0,
+     1,
+     0,
+     0,
+     1
+    ],
+    "near_gain": 1.0,
+    "far_gain": 0.8,
+    "source": "358 cu in pushrod V8 with a cross-plane crank, firing order 1-8-4-3-6-5-7-2 (small-block pattern), open side exhaust with no silencer. Tone numbers are estimates."
+   },
+   "steering_wheel": {"node": "steering", "source": "The model's own steering wheel nodes (steering_wheel_hi and steering_2)."},
+   "paint": {
+    "name": "Blue",
+    "base": "#183c8c",
+    "metallic": 0.0,
+    "base_roughness": 0.35,
+    "flake": 0.0,
+    "clear_coat_roughness": 0.08,
+    "orange_peel": 0.2,
+    "source": "An original plain colour; race cars of this kind carry a vinyl wrap, which is smoother than paint but less glossy (estimate)."
+   },
+   "roles": {
+    "sc_body": "paint",
+    "sc_glass": "glass",
+    "sc_tire_front": "tyre",
+    "sc_tire_rear": "tyre",
+    "sc_rim_front": "wheel_alloy",
+    "sc_rim_rear": "wheel_alloy",
+    "sc_metal1": "bare_metal",
+    "sc_metal2": "bare_metal",
+    "sc_metal3": "underbody",
+    "sc_leather": "leather",
+    "sc_leather_b": "leather",
+    "sc_extra": "cloth"
+   },
+   "badges": []
+  },
+  "ovalcar": {
+   "model": "data/art/traffic/ovalcar-d1584638/scene.gltf",
+   "credit": "\"Fictional American Formula Oval\" by CarlosCG31 (https://sketchfab.com/CarlosCG31), CC BY 4.0; changed: scaled, wheels joined, tyre lettering removed",
+   "fit_note": "Prepared in Blender (2026-12-13): scale 0.944 gives a 120 in wheelbase; tyre, rim and disc joined per corner as wheel_fl..wheel_rr. The driver sits on the centre line. Not yet looked at in the game.",
+   "steering_ratio": 9.0,
+   "steering_ratio_source": "(estimate) open-wheel race car steering rack; no published figure found.",
+   "engine_sound": {
+    "layout": "v6_60",
+    "bank_of_event": [
+     0,
+     1,
+     0,
+     1,
+     0,
+     1
+    ],
+    "tone": {
+     "body_hz": 240,
+     "rasp_hz": 2600,
+     "rasp_gain": 0.8,
+     "exterior_filter": 0.6,
+     "cylinder_spread": 0.1,
+     "lope": 0.0
+    },
+    "near_gain": 1.0,
+    "far_gain": 0.9,
+    "source": "2.2 L twin-turbo V6 to 12,000 rpm; the turbos soften the exhaust. Tone numbers are estimates."
+   },
+   "steering_wheel": {"node": "steering wheel", "source": "An original plain wheel (rim, hub, three spokes) added for OSDS in Blender; the model had no round wheel of its own."},
+   "paint": {
+    "name": "White",
+    "base": "#e8e8e8",
+    "metallic": 0.0,
+    "base_roughness": 0.3,
+    "flake": 0.0,
+    "clear_coat_roughness": 0.06,
+    "orange_peel": 0.1,
+    "source": "The model's own white body with red wings; an original plain scheme."
+   },
+   "roles": {
+    "ow_steer": "rubber",
+    "ow_Body": "paint",
+    "ow_Tyre": "tyre",
+    "ow_Rim": "wheel_alloy",
+    "ow_Disk": "brake_disc",
+    "ow_Disk_001": "brake_disc",
+    "ow_Disk_002": "brake_disc",
+    "ow_Disk_003": "brake_disc",
+    "ow_Light": "lamp_rear",
+    "ow_Mirrors": "mirror_glass",
+    "ow_Window": "glass_dark"
+   },
+   "badges": []
+  },
+  "prototype": {
+   "model": "data/art/traffic/prototype-8f711f4d/scene.gltf",
+   "credit": "\"Le Mans Prototype\" by mudkipz321 (https://sketchfab.com/mudkipz321), CC BY 4.0; changed: scaled, wheelbase and width fitted, colours restored, names and marks removed",
+   "fit_note": "Prepared in Blender (2026-12-13): the body joined into one mesh and the four wheels split off as wheel_fl..wheel_rr. Wheelbase squeezed to 3.005 m, width stretched 6 %. Race number 8 kept. Not yet looked at in the game: wheel cut, glass and lamps need a look.",
+   "steering_ratio": 11.0,
+   "steering_ratio_source": "(estimate) prototype race car steering rack; no published figure found.",
+   "engine_sound": {
+    "layout": "v8_crossplane",
+    "tone": {
+     "body_hz": 210,
+     "rasp_hz": 2400,
+     "rasp_gain": 1.0,
+     "exterior_filter": 0.7,
+     "cylinder_spread": 0.08,
+     "lope": 0.0
+    },
+    "bank_of_event": [
+     0,
+     1,
+     1,
+     0,
+     1,
+     0,
+     0,
+     1
+    ],
+    "near_gain": 1.0,
+    "far_gain": 0.85,
+    "source": "4.2 L V8 with no turbo to 9,000 rpm. The real class engine's crank type and firing order were not found; the cross-plane pattern and tone numbers are estimates."
+   },
+   "steering_wheel": {"node": "steering wheel", "source": "An original plain wheel (rim, hub, three spokes) added for OSDS in Blender; the model had no round wheel of its own."},
+   "paint": {
+    "name": "White and red",
+    "base": "#f2f2f2",
+    "metallic": 0.0,
+    "base_roughness": 0.3,
+    "flake": 0.0,
+    "clear_coat_roughness": 0.06,
+    "orange_peel": 0.1,
+    "source": "The model's own white, red and grey scheme."
+   },
+   "roles": {
+    "lp_canopy": "glass",
+    "lp_inner": "interior_plastic",
+    "lp_steer": "rubber",
+    "lp_434343": "tyre",
+    "lp_255255255": "paint",
+    "lp_236241239": "lamp_front"
+   },
+   "badges": []
+  },
+  "gt1": {
+   "model": "data/art/traffic/gt1-9231bfaf/scene.gltf",
+   "credit": "\"2000's GT1 Race Car\" by Exotic (https://sketchfab.com/Exotic_Artist), CC BY 4.0; changed: turned, wheels joined",
+   "fit_note": "Prepared in Blender (2026-12-13): real size as downloaded (4.87 x 2.02 x 1.04 m); tyre and rim joined per corner as wheel_fl..wheel_rr. Not yet looked at in the game.",
+   "steering_ratio": 12.0,
+   "steering_ratio_source": "(estimate) GT race car steering rack; no published figure found.",
+   "engine_sound": {
+    "layout": "v8_crossplane",
+    "tone": {
+     "body_hz": 150,
+     "rasp_hz": 1700,
+     "rasp_gain": 1.0,
+     "exterior_filter": 0.7,
+     "cylinder_spread": 0.12,
+     "lope": 0.04
+    },
+    "bank_of_event": [
+     0,
+     1,
+     1,
+     0,
+     1,
+     0,
+     0,
+     1
+    ],
+    "near_gain": 1.0,
+    "far_gain": 0.8,
+    "source": "7.0 L pushrod V8 with a cross-plane crank; the small-block bank pattern is used. Open race exhaust. Tone numbers are estimates."
+   },
+   "steering_wheel": {"node": "steering wheel", "source": "An original plain wheel (rim, hub, three spokes) added for OSDS in Blender; the model had no round wheel of its own."},
+   "paint": {
+    "name": "Green",
+    "base": "#2f9e1e",
+    "metallic": 0.0,
+    "base_roughness": 0.3,
+    "flake": 0.0,
+    "clear_coat_roughness": 0.05,
+    "orange_peel": 0.15,
+    "source": "The model's own green over black."
+   },
+   "roles": {
+    "gt_inner": "interior_plastic",
+    "gt_steer": "rubber",
+    "gt_Main_Paint": "paint",
+    "gt_tires": "tyre",
+    "gt_rims": "wheel_alloy",
+    "gt_window": "glass",
+    "gt_car_front_lights": "lamp_front",
+    "gt_rearlight": "lamp_rear",
+    "gt_neons": "lamp_rear",
+    "gt_Floor": "underbody"
+   },
+   "badges": []
+  },
+  "formulacar": {
+   "model": "data/art/traffic/formulacar-de780743/scene.gltf",
+   "credit": "\"Formula F222 Ultimate\" by CarlosCG31 (https://sketchfab.com/CarlosCG31), CC BY 4.0; changed: turned, wheels joined, plain colours",
+   "fit_note": "Prepared in Blender (2026-12-13): real size as downloaded (5.62 x 2.03 m, 3.522 m wheelbase); tyre, rim, cover and nut joined per corner as wheel_fl..wheel_rr; parts with no material given plain ones. The driver sits on the centre line. Not yet looked at in the game.",
+   "steering_ratio": 9.0,
+   "steering_ratio_source": "(estimate) formula car steering rack; no published figure found.",
+   "engine_sound": {
+    "layout": "v6_60",
+    "bank_of_event": [
+     0,
+     1,
+     0,
+     1,
+     0,
+     1
+    ],
+    "tone": {
+     "body_hz": 260,
+     "rasp_hz": 2800,
+     "rasp_gain": 0.7,
+     "exterior_filter": 0.55,
+     "cylinder_spread": 0.08,
+     "lope": 0.0
+    },
+    "near_gain": 1.0,
+    "far_gain": 0.9,
+    "source": "1.6 L turbo V6 (the real engines are 90-degree V6s; the game's V6 voice is used). Tone numbers are estimates."
+   },
+   "steering_wheel": {"node": "steering wheel", "source": "An original plain wheel (rim, hub, three spokes) added for OSDS in Blender; the model had no round wheel of its own."},
+   "paint": {
+    "name": "Orange",
+    "base": "#e86a10",
+    "metallic": 0.0,
+    "base_roughness": 0.3,
+    "flake": 0.0,
+    "clear_coat_roughness": 0.05,
+    "orange_peel": 0.1,
+    "source": "An original plain colour with black wings; no team's scheme."
+   },
+   "roles": {
+    "f2_steer": "rubber",
+    "f2_Body": "paint",
+    "f2_Tyre": "tyre",
+    "f2_Rim": "wheel_alloy",
+    "f2_REDLIGHT": "lamp_rear",
+    "f2_mirror": "mirror_glass"
+   },
+   "badges": []
   }
  }
 }

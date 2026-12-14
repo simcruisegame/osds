@@ -215,6 +215,86 @@
       "branded": [
         "porsche"
       ]
+    },
+    {
+      "id": "stockcar-1154e18c",
+      "uid": "1154e18cb5c8404faa0285b713d3a7a2",
+      "kind": "stockcar",
+      "length_m": 4.986,
+      "flip": false,
+      "scene": "data/art/traffic/stockcar-1154e18c/scene.gltf",
+      "title": "Custom Gen 4 Stock Car",
+      "author": "SpeedX06",
+      "author_url": "https://sketchfab.com/SpeedX06",
+      "licence": "CC BY 4.0",
+      "source_url": "https://sketchfab.com/3d-models/custom-gen-4-stock-car-1154e18cb5c8404faa0285b713d3a7a2",
+      "faces": 133919,
+      "fetched": "2026-12-13",
+      "branded": []
+    },
+    {
+      "id": "ovalcar-d1584638",
+      "uid": "d158463844f44f6595644b3ce3ea68f7",
+      "kind": "ovalcar",
+      "length_m": 4.883,
+      "flip": false,
+      "scene": "data/art/traffic/ovalcar-d1584638/scene.gltf",
+      "title": "Fictional American Formula Oval",
+      "author": "CarlosCG31",
+      "author_url": "https://sketchfab.com/CarlosCG31",
+      "licence": "CC BY 4.0",
+      "source_url": "https://sketchfab.com/3d-models/fictional-american-formula-oval-d158463844f44f6595644b3ce3ea68f7",
+      "faces": 79746,
+      "fetched": "2026-12-13",
+      "branded": []
+    },
+    {
+      "id": "prototype-8f711f4d",
+      "uid": "8f711f4dc62648fb8b9d5b3c6c1ec931",
+      "kind": "prototype",
+      "length_m": 4.478,
+      "flip": false,
+      "scene": "data/art/traffic/prototype-8f711f4d/scene.gltf",
+      "title": "Le Mans Prototype",
+      "author": "mudkipz321",
+      "author_url": "https://sketchfab.com/mudkipz321",
+      "licence": "CC BY 4.0",
+      "source_url": "https://sketchfab.com/3d-models/le-mans-prototype-8f711f4dc62648fb8b9d5b3c6c1ec931",
+      "faces": 41880,
+      "fetched": "2026-12-13",
+      "branded": []
+    },
+    {
+      "id": "gt1-9231bfaf",
+      "uid": "9231bfaf8f084c079873ffdd01307e88",
+      "kind": "gt1",
+      "length_m": 4.874,
+      "flip": false,
+      "scene": "data/art/traffic/gt1-9231bfaf/scene.gltf",
+      "title": "2000's GT1 Race Car",
+      "author": "Exotic (Exotic_Artist)",
+      "author_url": "https://sketchfab.com/Exotic_Artist",
+      "licence": "CC BY 4.0",
+      "source_url": "https://sketchfab.com/3d-models/2000s-gt1-race-car-9231bfaf8f084c079873ffdd01307e88",
+      "faces": 34886,
+      "fetched": "2026-12-13",
+      "branded": []
+    },
+    {
+      "id": "formulacar-de780743",
+      "uid": "de780743451748d6b5567b1e190c7908",
+      "kind": "formulacar",
+      "length_m": 5.618,
+      "flip": false,
+      "scene": "data/art/traffic/formulacar-de780743/scene.gltf",
+      "title": "Formula F222 Ultimate",
+      "author": "CarlosCG31",
+      "author_url": "https://sketchfab.com/CarlosCG31",
+      "licence": "CC BY 4.0",
+      "source_url": "https://sketchfab.com/3d-models/formula-f222-ultimate-de780743451748d6b5567b1e190c7908",
+      "faces": 59884,
+      "fetched": "2026-12-13",
+      "branded": []
     }
   ]
 }

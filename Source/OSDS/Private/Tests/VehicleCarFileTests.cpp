@@ -48,4 +48,38 @@ bool FOsdsCarFileAuditTTTest::RunTest(const FString& Parameters)
 	return RunCarFileTest(*this, TEXT("audittt"), 1476.0, 2.468, 6, TEXT("awd"));
 }
 
+// The stock car: 3,400 lb plus a 200 lb driver, 110 in wheelbase, four-speed (the published rules of the 2000s cars).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsCarFileStockCarTest, "OSDS.Vehicle.CarFile.stockcar", CarFileFlags)
+bool FOsdsCarFileStockCarTest::RunTest(const FString& Parameters)
+{
+	return RunCarFileTest(*this, TEXT("stockcar"), 1633.0, 2.794, 4, TEXT("rwd"));
+}
+
+// The open-wheel car: 1,700 lb plus a 185 lb driver, 120 in wheelbase, six-speed (the published class figures).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsCarFileOvalCarTest, "OSDS.Vehicle.CarFile.ovalcar", CarFileFlags)
+bool FOsdsCarFileOvalCarTest::RunTest(const FString& Parameters)
+{
+	return RunCarFileTest(*this, TEXT("ovalcar"), 855.0, 3.048, 6, TEXT("rwd"));
+}
+
+// The Le Mans prototype: 930 kg plus an 80 kg driver, 3,005 mm wheelbase, six-speed (the published class figures).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsCarFilePrototypeTest, "OSDS.Vehicle.CarFile.prototype", CarFileFlags)
+bool FOsdsCarFilePrototypeTest::RunTest(const FString& Parameters)
+{
+	return RunCarFileTest(*this, TEXT("prototype"), 1010.0, 3.005, 6, TEXT("rwd"));
+}
+
+// The GT1 car (1,150 kg plus an 80 kg driver, 2,685 mm wheelbase) and the formula car (798 kg with the driver by rule, eight gears).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsCarFileGt1Test, "OSDS.Vehicle.CarFile.gt1", CarFileFlags)
+bool FOsdsCarFileGt1Test::RunTest(const FString& Parameters)
+{
+	return RunCarFileTest(*this, TEXT("gt1"), 1230.0, 2.685, 6, TEXT("rwd"));
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsCarFileFormulaCarTest, "OSDS.Vehicle.CarFile.formulacar", CarFileFlags)
+bool FOsdsCarFileFormulaCarTest::RunTest(const FString& Parameters)
+{
+	return RunCarFileTest(*this, TEXT("formulacar"), 798.0, 3.522, 8, TEXT("rwd"));
+}
+
 #endif

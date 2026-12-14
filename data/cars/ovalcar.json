@@ -1,0 +1,222 @@
+{
+ "_comment": "Generic American open-wheel oval and road-course car in the shape of the 2012-on spec chassis class: carbon tub, mid-mounted 2.2 L twin-turbo V6, six-speed paddle-shift transaxle, wings and an underbody that make more downforce than the car weighs at speed. No series, maker or team is named in the game. Model: Sketchfab 'Fictional American Formula Oval' by CarlosCG31, CC BY 4.0.",
+ "id": "ovalcar",
+ "name": "Open-Wheel Car",
+ "make": "",
+ "body": "open-wheel",
+ "seats": 1,
+ "drivable": true,
+ "picker_order": 6,
+ "mass_kg": 855,
+ "front_weight": 0.43,
+ "cg_height_m": 0.28,
+ "wheelbase_m": 3.048,
+ "track_front_m": 1.684,
+ "track_rear_m": 1.578,
+ "inertia": [
+  1050,
+  1150,
+  260
+ ],
+ "collision_box": [
+  1.95,
+  0.35,
+  4.88
+ ],
+ "collision_box_y": 0.45,
+ "mount_height_m": 0.48,
+ "static_length_m": 0.12,
+ "unsprung_corner_kg": 22,
+ "wheel_rate_n_m": [
+  150000,
+  170000
+ ],
+ "reference_corner_load_n": 2097,
+ "max_contact_load_n": 16000,
+ "coil_lb_in": [
+  0.0,
+  0.0
+ ],
+ "lever_ratio": [
+  1.0,
+  1.0
+ ],
+ "bar_diameter_m": [
+  0.0,
+  0.0
+ ],
+ "bar_rate_n_m": [
+  40000.0,
+  20000.0
+ ],
+ "damper": [
+  "ratio",
+  "ratio"
+ ],
+ "damper_dyno": [
+  [],
+  []
+ ],
+ "damper_ratio_rebound": [
+  0.7,
+  0.7
+ ],
+ "damper_ratio_compression": [
+  0.5,
+  0.5
+ ],
+ "damper_knee_mps": [
+  0.12,
+  0.12
+ ],
+ "damper_knee_slope": [
+  0.45,
+  0.45
+ ],
+ "tire_width_m": 0.36,
+ "tire_aspect_ratio": 0.47,
+ "rim_in": 15,
+ "tyre_pressure_psi": [
+  26,
+  24
+ ],
+ "tyre_model": "tmeasy",
+ "static_mu": 1.6,
+ "mu_min": 0.8,
+ "mu_max": 1.9,
+ "lateral_grip_scale": 1.0,
+ "load_sensitivity": 0.1,
+ "slip_ratio_falloff": 0.1,
+ "tmeasy_peak_mu_x": 1.7,
+ "tmeasy_slide_mu_x": 1.35,
+ "tmeasy_peak_mu_y": 1.585,
+ "tmeasy_slide_mu_y": 1.25,
+ "tyre_best_temp_c": 100,
+ "drag_area_m2": 1.1,
+ "downforce_area_m2": [
+  1.85,
+  2.8
+ ],
+ "parking_rack_deg": 20,
+ "steering_turns_lock_to_lock": 1.2,
+ "brake_front_nm": 2600,
+ "brake_rear_nm": 1900,
+ "abs_enabled": false,
+ "parking_brake_nm": 600,
+ "engine": "combustion",
+ "torque_curve": [
+  [
+   2000,
+   180
+  ],
+  [
+   4000,
+   260
+  ],
+  [
+   6000,
+   350
+  ],
+  [
+   7500,
+   410
+  ],
+  [
+   9000,
+   440
+  ],
+  [
+   10000,
+   435
+  ],
+  [
+   11000,
+   420
+  ],
+  [
+   11500,
+   403
+  ],
+  [
+   12000,
+   380
+  ]
+ ],
+ "torque_past_curve_nm": 250,
+ "idle_rpm": 2500,
+ "idle_omega": 262,
+ "governor_rpm": 2525,
+ "fuel_cut_rpm": 12000,
+ "max_gear_rpm": 12100,
+ "max_omega": 1280,
+ "engine_inertia": 0.06,
+ "engine_friction_nm": 14,
+ "engine_friction_per_rpm": 0.004,
+ "engine_pumping_nm": 10,
+ "gears": [
+  2.9,
+  2.2,
+  1.75,
+  1.45,
+  1.24,
+  1.08
+ ],
+ "reverse_ratio": 3.0,
+ "final_drive": 3.3,
+ "driveline_efficiency": 0.9,
+ "shift_seconds": 0.05,
+ "upshift_rpm": 11700,
+ "downshift_rpm": 8000,
+ "upshift_min_omega": 1170,
+ "clutch_capacity_nm": 650,
+ "clutch_back_nm": 600,
+ "clutch_stiffness": 12.0,
+ "launch_rpm": 5000.0,
+ "launch_rpm_per_throttle": 3000.0,
+ "layout": "rwd",
+ "rear_diff_bias": 4.0,
+ "rear_diff_coast_bias": 3.0,
+ "transmission": "dct",
+ "static_camber_deg": [
+  -3.0,
+  -1.5
+ ],
+ "camber_per_m": [
+  20,
+  15
+ ],
+ "caster_deg": 6.0,
+ "toe_per_wheel_deg": 0.05,
+ "road_reference_deg": 18.0,
+ "traction_control": false,
+ "stability_control": false,
+ "target_0_60_s": 2.6,
+ "target_70_0_ft": 97,
+ "target_skidpad_g": 1.63,
+ "exhaust_pops": 0.2,
+ "model_scene": "data/art/traffic/ovalcar-d1584638/scene.gltf",
+ "model_rig": {
+  "fit": true
+ },
+ "driver_eye": [
+  0.0,
+  0.72,
+  -0.24
+ ],
+ "card": {
+  "steering_ratio": 9.0,
+  "handling": "Very light and very fast. Grip grows with speed because the wings and floor push the car down, so fast corners take far more speed than slow ones. No power steering, no ABS, no traction or stability control. (description, from the published specification)"
+ },
+ "sources": {
+  "chassis": "The 2012-on spec chassis as published (Wikipedia 'Dallara DW12'; secondary): wheelbase 117.5-121.5 in (120 in used), minimum weight about 1,650-1,700 lb without driver and fuel. Mass 855 kg is 1,700 lb plus a 185 lb driver. Track widths are the model's (1.684 / 1.578 m), inside the real car's 76.5-78.5 in overall width.",
+  "engine": "2.2 L twin-turbo V6, 12,000 rpm limit, 550-700 hp by boost level (Wikipedia 'Dallara DW12' and 'IndyCar Series' engine notes; secondary). 650 hp, the road-course boost level, is used: the curve gives 485 kW at 11,500 rpm. Curve shape, peak torque (440 N m), idle and friction are estimates.",
+  "gearing": "Six-speed paddle-shift sequential transaxle (published). All ratios and the final drive are estimates set for about 200 mph in sixth at the limit; teams changed them for each track. 'dct' stands for the paddle shift with no lift.",
+  "aero": "Estimates in road-course trim: downforce areas [1.85, 2.8] m2 give about 5,000 lb at 200 mph, the order of size the series has quoted for this car; CdA 1.1 m2 gives about 195 mph on 650 hp.",
+  "tyres": "Published sizes are about 10 in wide, 26 in tall fronts and 14.5 in wide, 27.5 in tall rears on 15 in wheels (secondary). The game has one tyre width per car, so 0.36 m is the rear-weighted mean.",
+  "calibration": "No instrumented magazine test was found. The three targets are estimates: 0-60 mph 3.0 s limited by grip, 70-0 mph 95 ft, 1.6 g on a low-speed skidpad (downforce adds much more at speed).",
+  "estimates": "Weight split, CG height, inertia, wheel rates, bars, dampers, tyre grip numbers, brake torques, clutch, differential, alignment, steering, shift points, driver eye.",
+  "research": "lab/cars/race-cars-research.md"
+ },
+ "calibration_open": "Every target is an estimate until a measured test is found. Gear ratios, downforce, drag and tyre grip are estimates. The real car has different front and rear tyre widths; the game uses one width. Speedway trim (less wing, less boost, about 235 mph) is not modelled. The 0-60 mph target of 2.6 s is an estimate inside the 2.5 to 3.0 s range quoted for these cars. Bench note (2026-12-13): the targets are estimates set at what the model gives from the sourced inputs (2.55 s, 97.3 ft, 1.63 g).",
+ "aspiration": "turbo"
+}

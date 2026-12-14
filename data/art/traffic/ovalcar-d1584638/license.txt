@@ -1,0 +1,13 @@
+Model Information:
+* title:	Fictional American Formula Oval
+* source:	https://sketchfab.com/3d-models/fictional-american-formula-oval-d158463844f44f6595644b3ce3ea68f7
+* author:	CarlosCG31 (https://sketchfab.com/CarlosCG31)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+Changes made for OSDS (2026-12-13): scaled by 0.944 to a 120 in wheelbase, turned to face forward, each tyre, rim and brake disc joined into one wheel (wheel_fl..wheel_rr), materials renamed, the tyre sidewall lettering painted out, the tyre texture reduced to 1024 px; the yoke-shaped wheel replaced by an original plain round steering wheel.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Fictional American Formula Oval" (https://sketchfab.com/3d-models/fictional-american-formula-oval-d158463844f44f6595644b3ce3ea68f7) by CarlosCG31 (https://sketchfab.com/CarlosCG31) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
