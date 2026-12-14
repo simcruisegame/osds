@@ -1533,7 +1533,10 @@ namespace OsdsTileDetail
 					{
 						const FVector2d P = A + T * Sx + N2 * Out;
 						FOsdsRoadHit Hit;
-						if (!bPorch && Roads.FindCarriageway(P, Hit, INDEX_NONE, 0.6)) continue;
+						// The umbrella is 2.6 m across with its rim at 2.15 m: no part of it over a road, on a porch or not.
+						if ((!bPorch && Roads.FindCarriageway(P, Hit, INDEX_NONE, 0.6)) || !Roads.CanStandAt(P, 1.5)) continue;
+						// The rim reaches 1.3 m: it also stays clear of the tile edge, where the next tile's road is not known.
+						if (!Roads.CanStandAt(P + T * 1.4, 0.0) || !Roads.CanStandAt(P - T * 1.4, 0.0) || !Roads.CanStandAt(P + N2 * 1.4, 0.0) || !Roads.CanStandAt(P - N2 * 1.4, 0.0)) continue;
 						// Pole and table.
 						Pw.Slab(P - T * 0.025, P + T * 0.025, N2, -0.025, 0.025, Floor, Floor + 2.35, Pole, Kind::Metal, 0.0, Ground, true, false);
 						Pw.Slab(P - T * 0.4, P + T * 0.4, N2, -0.4, 0.4, Floor + 0.72, Floor + 0.76, Table, Kind::Trim, 0.0, Ground, true, true);
@@ -2155,9 +2158,8 @@ namespace OsdsTileDetail
 		{
 			if (Base2.X < 0.0 || Base2.Y < 0.0 || Base2.X > X.Side || Base2.Y > X.Side) return false;
 			for (const FVector2d& Q : Stand) { if (FVector2d::DistSquared(Q, Base2) < MinApartM * MinApartM) return false; }
-			// Never in a carriageway (any road's, a junction pad's), a building or water.
-			FOsdsRoadHit InRoad;
-			if (Roads.FindCarriageway(Base2, InRoad, INDEX_NONE, 0.3) || IsInsideBuilding(X.Data, X.Side, Base2) || (X.IsWater && X.IsWater(Base2))) { ++Refused; return false; }
+			// Never in a carriageway (any road's, a junction pad's, the shared CanStandAt rule), a building or water.
+			if (!Roads.CanStandAt(Base2) || IsInsideBuilding(X.Data, X.Side, Base2) || (X.IsWater && X.IsWater(Base2))) { ++Refused; return false; }
 			const float Seed = static_cast<float>(Unit(Hash(GetTypeHash(Base2.X * 10.0), GetTypeHash(Base2.Y * 10.0))));
 			FWriter W{ Props, Seed };
 			// The pole's foot goes into the ground under it: the sidewalk top was its height, and where
@@ -2388,6 +2390,8 @@ namespace OsdsTileDetail
 						if (!IsSand(Mid + Out * (HalfW + 1.2)) || IsSand(Mid - Out * (HalfW + 1.2))) continue;
 						const double Z = B.TerrainHeightAt(Mid + Out * (HalfW + 0.25));
 						const FVector2d W0 = P0 + Out * HalfW, W1 = P1 + Out * HalfW;
+						// No wall across a road the path crosses.
+						if (!B.Roads.CanStandAt(W0) || !B.Roads.CanStandAt(W1) || !B.Roads.CanStandAt((W0 + W1) * 0.5 + Out * 0.5)) continue;
 						W.Slab(W0 - T * 0.03, W1 + T * 0.03, Out, 0.0, 0.5, Z - 0.4, Z + 0.62, Coral, Kind::Terrazzo, 0.0, Z, false, false);
 						W.Slab(W0 - T * 0.03, W1 + T * 0.03, Out, -0.02, 0.52, Z + 0.62, Z + 0.7, Cap, Kind::Trim, 0.0, Z, false, true);
 					}

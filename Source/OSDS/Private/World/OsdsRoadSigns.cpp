@@ -499,8 +499,8 @@ namespace OsdsRoadSigns
 			const double Out2 = Fr.HalfW + (Edge == EOsdsRoadEdge::Kerb ? GutterM + CurbBatterM + CurbTopM + 0.45 : Edge == EOsdsRoadEdge::Town ? TownEdgeM + 0.6 : RuralShoulderM + 0.6);
 			Out.P = Fr.C + Fr.R * (Sgn * Out2);
 			if (Out.P.X < 0.5 || Out.P.Y < 0.5 || Out.P.X > X.Side - 0.5 || Out.P.Y > X.Side - 0.5) return false;
-			FOsdsRoadHit Hit;
-			if (Roads.FindCarriageway(Out.P, Hit, INDEX_NONE, 0.5)) return false;
+			// The shared keep-off-road rule (any carriageway, junction pad or the next tile's seam).
+			if (!Roads.CanStandAt(Out.P, 0.5)) return false;
 			if (OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, Out.P) || (X.IsWater && X.IsWater(Out.P))) return false;
 			const double RoadZ = FMath::Lerp(Rb.St[Fr.K].Height(Fr.HalfW * Sgn), Rb.St[Fr.K + 1].Height(Fr.HalfW * Sgn), Fr.U);
 			Out.EdgeZ = RoadZ;

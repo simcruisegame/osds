@@ -155,7 +155,8 @@ namespace
 		const double Reach = bKerb ? (Side.SidewalkM.IsValidIndex(Hit.Station) ? Side.SidewalkM[Hit.Station] : 0.0) + 0.1 : 0.5;
 		Out.Z = (Lateral - Behind) <= Reach ? Walk : GroundAt(Out.P);
 		Out.bByRoad = true;
-		return !OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, Out.P);
+		// Behind this road's kerb can still be in another road (a corner, a slip road, a divided road's other half).
+		return Roads.CanStandAt(Out.P) && !OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, Out.P);
 	}
 
 	/**
@@ -422,7 +423,7 @@ namespace OsdsStreetFurniture
 					const FVector2d P = C + Rv * Sgn * (HalfW + GutterM + CurbBatterM + CurbTopM + 0.45);
 					bool bNear = false;
 					for (const FVector2d& Q : Hydrants) bNear |= FVector2d::DistSquared(P, Q) < 45.0 * 45.0;
-					if (bNear || IsInsideBuilding(X, P)) continue;
+					if (bNear || IsInsideBuilding(X, P) || !X.B.Roads.CanStandAt(P)) continue;
 					FSpot S;
 					S.P = P;
 					S.ToRoad = -Rv * Sgn;
@@ -495,6 +496,8 @@ namespace OsdsStreetFurniture
 			{
 				const FVector2d P = C + Along * DriveA + Out * L;
 				if (OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, P)) { bWall = true; break; }
+				// A drive never runs across a road or off the tile (its heights are not known there: a slab 1.4 m up in the next tile's road, Bronx).
+				if (!Roads.CanStandAt(P - Along * (0.5 * DriveW), 0.0) || !Roads.CanStandAt(P + Along * (0.5 * DriveW), 0.0)) break;
 				End = L;
 			}
 			if (!bWall || End - Start < 3.0) continue;
@@ -523,7 +526,7 @@ namespace OsdsStreetFurniture
 				S.Along = Along;
 				S.Z = bKerb ? RoadEdgeZ - GutterDropM + CurbFaceM : FMath::Max(RoadEdgeZ - TownEdgeDropM, X.Data.HeightAtUnit(S.P / X.Side));
 				S.bByRoad = true;
-				if (!IsInsideBuilding(X, S.P))
+				if (!IsInsideBuilding(X, S.P) && X.B.Roads.CanStandAt(S.P))
 				{
 					const FLinearColor BoxC = BoxColours[(H >> 4) % 5], PostC = PostColours[(H >> 12) % 3];
 					// The model's origin is the post's centre at road level (its floor 1.09 m above it).

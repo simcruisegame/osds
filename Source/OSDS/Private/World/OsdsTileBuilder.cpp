@@ -1933,6 +1933,8 @@ namespace OsdsTileBuilder
 					FOsdsRoadHit SignInRoad;
 					if (Roads.FindCarriageway(Base2, SignInRoad, INDEX_NONE, 0.3) || OsdsTileDetail::IsInsideBuilding(Data, Side, Base2)) continue;
 					const double Ground = FMath::Lerp(P0.Height(HalfW * Sgn), P1.Height(HalfW * Sgn), T) + (bKerb ? -OsdsRoadSection::GutterDropM + OsdsRoadSection::CurbFaceM : 0.0);
+					// Not in another road's carriageway (a slip road or the next street beside the corner): the line stays, the sign goes.
+					if (!B.Roads.CanStandAt(Base2)) continue;
 					OsdsTileDetail::AddStopSign(Props, Base2, Ground, -Tn * Sgn);
 					++B.StopSigns;
 					B.SignPointsCm.Add(Cm(Base2, Ground));

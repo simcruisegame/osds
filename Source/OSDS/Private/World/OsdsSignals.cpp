@@ -201,6 +201,75 @@ bool AOsdsSignals::HasCarlaParts()
 	return CarlaParts.Num() == UE_ARRAY_COUNT(CarlaSignalMeshes);
 }
 
+void AOsdsSignals::AddJunctionsOf(const FOsdsTileBuild& Build, const FVector& Origin, TArray<FOsdsSignalJunction>& InOut)
+{
+	const TArray<FOsdsRibbon>& Ribbons = Build.Roads.Ribbons;
+	for (int32 r = 0; r < Ribbons.Num(); ++r)
+	{
+		const FOsdsRibbon& R = Ribbons[r];
+		if (!IsSignalClass(R.Class) || R.bUnpaved) continue;
+		for (int32 k = 0; k < R.St.Num(); ++k)
+		{
+			const bool bCut = (R.Sides[0].Cut.IsValidIndex(k) && R.Sides[0].Cut[k]) || (R.Sides[1].Cut.IsValidIndex(k) && R.Sides[1].Cut[k]);
+			if (!bCut) continue;
+			int32 e = k;
+			while (e + 1 < R.St.Num() && ((R.Sides[0].Cut.IsValidIndex(e + 1) && R.Sides[0].Cut[e + 1]) || (R.Sides[1].Cut.IsValidIndex(e + 1) && R.Sides[1].Cut[e + 1]))) ++e;
+			const FOsdsRibbonStation& Mid = R.St[(k + e) / 2];
+			k = e;
+			// The road that cuts it here: another signal-class ribbon passing within 12 m.
+			int32 Other = INDEX_NONE;
+			FVector2d OtherT = FVector2d::ZeroVector;
+			double OtherHalfW = 4.0, BestD = 12.0;
+			for (int32 o = 0; o < Ribbons.Num(); ++o)
+			{
+				if (o == r || !IsSignalClass(Ribbons[o].Class) || Ribbons[o].bUnpaved) continue;
+				for (const FOsdsRibbonStation& St : Ribbons[o].St)
+				{
+					const double D = FVector2d::Distance(St.C, Mid.C);
+					if (D < BestD) { BestD = D; Other = o; OtherT = St.T; OtherHalfW = St.HalfW; }
+				}
+			}
+			// Only a real crossing (not two parts of one road meeting in line).
+			if (Other == INDEX_NONE || FMath::Abs(FVector2d::DotProduct(OtherT, Mid.T)) > 0.6) continue;
+			const FVector Centre = Origin + FVector(Mid.C.X * 100.0, Mid.C.Y * 100.0, 0.0);
+			bool bKnown = false;
+			for (const FOsdsSignalJunction& J : InOut) if (FVector::Dist2D(J.CentreCm, Centre) < 2500.0) { bKnown = true; break; }
+			if (bKnown) continue;
+			FOsdsSignalJunction J;
+			J.CentreCm = Centre;
+			J.Axis[0] = FVector2D(Mid.T.X, Mid.T.Y).GetSafeNormal();
+			J.Axis[1] = FVector2D(OtherT.X, OtherT.Y).GetSafeNormal();
+			J.HalfW[0] = Mid.HalfW;
+			J.HalfW[1] = OtherHalfW;
+			InOut.Add(J);
+		}
+	}
+}
+
+FVector2D AOsdsSignals::PoleXYM(const FOsdsSignalJunction& J, int32 Axis, int32 Way)
+{
+	const FVector2D H = J.Axis[Axis] * Way;          // the approach's direction of travel
+	const FVector2D Right(-H.Y, H.X);
+	const double Far = J.HalfW[1 - Axis] + 3.0, Side = J.HalfW[Axis] + 1.5;
+	return FVector2D(J.CentreCm.X, J.CentreCm.Y) / 100.0 + H * Far + Right * Side;
+}
+
+bool AOsdsSignals::PlacePole(const FOsdsSignalJunction& J, int32 Axis, int32 Way, TFunctionRef<bool(const FVector2D&)> CanStand, FVector2D& OutXYM)
+{
+	// The far right corner by the two roads' own half widths; where that is in a carriageway (the
+	// other half of a divided road, a slip road, a junction that is not square or not centred on
+	// the cut) the pole goes on outward along the corner's diagonal, half a metre at a time, to the
+	// first spot off every road. None within 8 m: no mast for this approach.
+	const FVector2D Corner = PoleXYM(J, Axis, Way);
+	const FVector2D Out = (Corner - FVector2D(J.CentreCm.X, J.CentreCm.Y) / 100.0).GetSafeNormal();
+	for (double D = 0.0; D <= 8.0; D += 0.5)
+	{
+		OutXYM = Corner + Out * D;
+		if (CanStand(OutXYM)) return true;
+	}
+	return false;
+}
+
 void AOsdsSignals::Rebuild()
 {
 	OSDS_HITCH_SCOPE("signals rebuild");
@@ -214,53 +283,30 @@ void AOsdsSignals::Rebuild()
 		const AOsdsWorldTile* Tile = Stream->GetTile(Id);
 		const FOsdsTileBuild* Build = Tile ? Tile->GetBuild() : nullptr;
 		if (!Build) continue;
-		const FVector Origin = Tile->GetActorLocation();
-		const TArray<FOsdsRibbon>& Ribbons = Build->Roads.Ribbons;
-		for (int32 r = 0; r < Ribbons.Num(); ++r)
+		const int32 First = Junctions.Num();
+		AddJunctionsOf(*Build, Tile->GetActorLocation(), Junctions);
+		for (int32 j = First; j < Junctions.Num(); ++j)
 		{
-			const FOsdsRibbon& R = Ribbons[r];
-			if (!IsSignalClass(R.Class) || R.bUnpaved) continue;
-			for (int32 k = 0; k < R.St.Num(); ++k)
-			{
-				const bool bCut = (R.Sides[0].Cut.IsValidIndex(k) && R.Sides[0].Cut[k]) || (R.Sides[1].Cut.IsValidIndex(k) && R.Sides[1].Cut[k]);
-				if (!bCut) continue;
-				int32 e = k;
-				while (e + 1 < R.St.Num() && ((R.Sides[0].Cut.IsValidIndex(e + 1) && R.Sides[0].Cut[e + 1]) || (R.Sides[1].Cut.IsValidIndex(e + 1) && R.Sides[1].Cut[e + 1]))) ++e;
-				const FOsdsRibbonStation& Mid = R.St[(k + e) / 2];
-				k = e;
-				// The road that cuts it here: another signal-class ribbon passing within 12 m.
-				int32 Other = INDEX_NONE;
-				FVector2d OtherT = FVector2d::ZeroVector;
-				double OtherHalfW = 4.0, BestD = 12.0;
-				for (int32 o = 0; o < Ribbons.Num(); ++o)
-				{
-					if (o == r || !IsSignalClass(Ribbons[o].Class) || Ribbons[o].bUnpaved) continue;
-					for (const FOsdsRibbonStation& St : Ribbons[o].St)
-					{
-						const double D = FVector2d::Distance(St.C, Mid.C);
-						if (D < BestD) { BestD = D; Other = o; OtherT = St.T; OtherHalfW = St.HalfW; }
-					}
-				}
-				// Only a real crossing (not two parts of one road meeting in line).
-				if (Other == INDEX_NONE || FMath::Abs(FVector2d::DotProduct(OtherT, Mid.T)) > 0.6) continue;
-				const FVector Centre = Origin + FVector(Mid.C.X * 100.0, Mid.C.Y * 100.0, 0.0);
-				bool bKnown = false;
-				for (const FOsdsSignalJunction& J : Junctions) if (FVector::Dist2D(J.CentreCm, Centre) < 2500.0) { bKnown = true; break; }
-				if (bKnown) continue;
-				FOsdsSignalJunction J;
-				J.CentreCm = Centre;
-				double Z = 0.0;
-				if (Stream->SurfaceHeightAt(Centre, Z)) J.CentreCm.Z = Z;
-				J.Axis[0] = FVector2D(Mid.T.X, Mid.T.Y).GetSafeNormal();
-				J.Axis[1] = FVector2D(OtherT.X, OtherT.Y).GetSafeNormal();
-				J.HalfW[0] = Mid.HalfW;
-				J.HalfW[1] = OtherHalfW;
-				Junctions.Add(J);
-			}
+			double Z = 0.0;
+			if (Stream->SurfaceHeightAt(Junctions[j].CentreCm, Z)) Junctions[j].CentreCm.Z = Z;
 		}
 	}
 
 	// Poles, mast arms and heads: one for each of the four approaches, on the far right corner.
+	auto CanStand = [this, Stream](const FVector2D& XYM)
+	{
+		for (const FIntPoint& Id : ShownTiles)
+		{
+			const AOsdsWorldTile* Tile = Stream->GetTile(Id);
+			const FOsdsTileBuild* Build = Tile ? Tile->GetBuild() : nullptr;
+			if (!Build) continue;
+			const FVector Origin = Tile->GetActorLocation();
+			const FVector2d Local(XYM.X - Origin.X / 100.0, XYM.Y - Origin.Y / 100.0);
+			if (Local.X < -2.0 || Local.Y < -2.0 || Local.X > Build->TileSizeM + 2.0 || Local.Y > Build->TileSizeM + 2.0) continue;
+			if (!Build->Roads.CanStandAt(Local, 0.5)) return false;
+		}
+		return true;
+	};
 	FBuffers Dark, Lamps[6];
 	const bool bCarla = HasCarlaParts();
 	for (UInstancedStaticMeshComponent* C : CarlaParts) if (C) C->ClearInstances();
@@ -271,15 +317,17 @@ void AOsdsSignals::Rebuild()
 		{
 			const FVector2D H = J.Axis[Axis] * Way;          // the approach's direction of travel
 			const FVector2D Right(-H.Y, H.X);
-			const double Far = J.HalfW[1 - Axis] + 3.0, Side = J.HalfW[Axis] + 1.5;
-			const FVector2D PoleXY = FVector2D(J.CentreCm.X, J.CentreCm.Y) / 100.0 + H * Far + Right * Side;
+			FVector2D PoleXY;
+			if (!PlacePole(J, Axis, Way, CanStand, PoleXY)) continue;
 			double Ground = J.CentreCm.Z;
 			if (Stream) { double Z = 0.0; if (Stream->SurfaceHeightAt(FVector(PoleXY * 100.0, 0.0), Z)) Ground = Z; }
 			const FVector Foot(PoleXY.X * 100.0, PoleXY.Y * 100.0, Ground);
 			const FVector Up(0, 0, 1);
 			const FVector Toward(-H.X, -H.Y, 0.0);            // the head faces the oncoming traffic
 			const FVector Over(-Right.X, -Right.Y, 0.0);      // the arm reaches over the lanes
-			double Reach = FMath::Clamp(J.HalfW[Axis] * 0.6 + 1.5, 2.5, 8.0) * 100.0;
+			// A pole moved outward keeps its head over the same lane.
+			const double Moved = FVector2D::DotProduct(PoleXY - PoleXYM(J, Axis, Way), Right);
+			double Reach = FMath::Clamp(J.HalfW[Axis] * 0.6 + 1.5 + FMath::Max(Moved, 0.0), 2.5, 10.0) * 100.0;
 			FVector ArmEnd = Foot + Up * 620.0 + Over * Reach;
 			if (bCarla)
 			{
