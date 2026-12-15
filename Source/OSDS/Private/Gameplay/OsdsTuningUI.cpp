@@ -2,6 +2,9 @@
 
 #include "Gameplay/OsdsTuningUI.h"
 
+#include "Rendering/SlateRenderer.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Fonts/FontMeasure.h"
 #include "Gameplay/OsdsAtlasUI.h"
 #include "Gameplay/OsdsUiTheme.h"
 #include "HAL/PlatformTime.h"
@@ -77,8 +80,12 @@ int32 SOsdsPowerCurve::OnPaint(const FPaintArgs& Args, const FGeometry& Allotted
 	for (int32 Rpm = RpmStep; Rpm <= int32(MaxRpm); Rpm += RpmStep)
 	{
 		const float X = Left + W * float(Rpm / MaxRpm);
-		FSlateDrawElement::MakeText(OutDrawElements, LayerId + 1, AllottedGeometry.ToPaintGeometry(FVector2f(60.f, 14.f), FSlateLayoutTransform(FVector2f(X - 14.f, Top + H + 3.f))),
-			FString::Printf(TEXT("%dk"), Rpm / 1000), Font, ESlateDrawEffect::None, Label);
+		// Centred on its grid point, but never past the right edge of the graph (the last one, "8k").
+		const FString Text = FString::Printf(TEXT("%dk"), Rpm / 1000);
+		const float TextW = FSlateApplication::IsInitialized() ? float(FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Text, Font).X) : 16.f;
+		const float TextX = FMath::Min(X - TextW * 0.5f, Size.X - 3.f - TextW);
+		FSlateDrawElement::MakeText(OutDrawElements, LayerId + 1, AllottedGeometry.ToPaintGeometry(FVector2f(TextW + 2.f, 14.f), FSlateLayoutTransform(FVector2f(TextX, Top + H + 3.f))),
+			Text, Font, ESlateDrawEffect::None, Label);
 	}
 	auto Draw = [&](const TArray<FVector2D>& Line, FLinearColor Color, float Thickness)
 	{

@@ -283,7 +283,16 @@ TSharedRef<SWidget> SOsdsPauseMenu::BuildPage(int32 P)
 {
 	const TArray<FRowInfo>& List = Rows(P);
 	const bool bDrive = P == 0;
-	const float RowWidth = bDrive ? 720.f : 1060.f;
+	// The rows stop 40 px short of the card at the right (760 px on Drive, 600 on the others, 96 px
+	// from the edge), with room for the focused row's 18 px nudge. On a narrow window (a small
+	// Remote Desktop window is 16:9.5) the rows get narrower; they do not go under the card.
+	const float MaxRowWidth = bDrive ? 720.f : 1060.f;
+	const float CardRoom = 70.f + 18.f + 40.f + (bDrive ? 760.f : 600.f) + 96.f;
+	const TAttribute<float> RowWidth = TAttribute<float>::CreateLambda([this, MaxRowWidth, CardRoom]()
+	{
+		const float Screen = GetCachedGeometry().GetLocalSize().X;
+		return Screen > 1.f ? FMath::Clamp(Screen - CardRoom, 560.f, MaxRowWidth) : MaxRowWidth;
+	});
 	TSharedRef<SVerticalBox> Column = SNew(SVerticalBox);
 	for (int32 i = 0; i < List.Num(); ++i)
 	{

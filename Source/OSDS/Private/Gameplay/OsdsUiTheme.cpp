@@ -649,7 +649,7 @@ void SOsdsGuideRow::Construct(const FArguments& InArgs)
 		]
 		+ SHorizontalBox::Slot().AutoWidth()
 		[
-			SNew(SBox).WidthOverride(InArgs._Width)
+			SNew(SBox).WidthOverride_Lambda([Width = InArgs._Width]() { return FOptionalSize(Width.Get()); })
 			[
 				SNew(SBorder)
 				.BorderImage_Lambda([F, Fill]() { return F.Get() ? RoundedBrush(Fill, 12.f, OsdsTheme::White(), 4.f) : RoundedBrush(Fill, 12.f, Fill * 0.8f, 1.f); })
@@ -696,7 +696,7 @@ void SOsdsSliderRow::Construct(const FArguments& InArgs)
 		]
 		+ SHorizontalBox::Slot().AutoWidth()
 		[
-			SNew(SBox).WidthOverride(InArgs._Width).HeightOverride(86.f)
+			SNew(SBox).WidthOverride_Lambda([Width = InArgs._Width]() { return FOptionalSize(Width.Get()); }).HeightOverride(86.f)
 			[
 				SNew(SBorder)
 				.BorderImage_Lambda([F]() { return F.Get() ? RoundedBrush(OsdsTheme::Guide(), 12.f, OsdsTheme::White(), 4.f) : RoundedBrush(OsdsTheme::Glass(), 12.f); })
@@ -800,7 +800,7 @@ void SOsdsSegmentedRow::Construct(const FArguments& InArgs)
 		]
 		+ SHorizontalBox::Slot().AutoWidth()
 		[
-			SNew(SBox).WidthOverride(InArgs._Width).HeightOverride(86.f)
+			SNew(SBox).WidthOverride_Lambda([Width = InArgs._Width]() { return FOptionalSize(Width.Get()); }).HeightOverride(86.f)
 			[
 				SNew(SBorder)
 				.BorderImage_Lambda([F]() { return F.Get() ? RoundedBrush(OsdsTheme::Guide(), 12.f, OsdsTheme::White(), 4.f) : RoundedBrush(OsdsTheme::Glass(), 12.f); })

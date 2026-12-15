@@ -180,7 +180,8 @@ public:
 		SLATE_ATTRIBUTE(FText, Note)
 		SLATE_ATTRIBUTE(FText, Value)
 		SLATE_ATTRIBUTE(bool, Focused)
-		SLATE_ARGUMENT(float, Width)
+		/** The row's width; an attribute, so a page can fit its rows to the window. */
+		SLATE_ATTRIBUTE(float, Width)
 		SLATE_ARGUMENT(FLinearColor, Fill)
 		/** Shown at the right: a pad glyph (the magenta Start row's Y). */
 		SLATE_ARGUMENT(FString, Glyph)
@@ -213,7 +214,8 @@ public:
 		SLATE_ATTRIBUTE(FText, Value)
 		SLATE_ATTRIBUTE(FText, Unit)
 		SLATE_ATTRIBUTE(bool, Focused)
-		SLATE_ARGUMENT(float, Width)
+		/** The row's width; an attribute, so a page can fit its rows to the window. */
+		SLATE_ATTRIBUTE(float, Width)
 		/** Where the stock value sits on the track (0..1), < 0 for none. */
 		SLATE_ATTRIBUTE(float, Stock)
 		SLATE_EVENT(FSimpleDelegate, OnHover)
@@ -242,7 +244,8 @@ public:
 		SLATE_ARGUMENT(TArray<FString>, Options)
 		SLATE_ATTRIBUTE(int32, Chosen)
 		SLATE_ATTRIBUTE(bool, Focused)
-		SLATE_ARGUMENT(float, Width)
+		/** The row's width; an attribute, so a page can fit its rows to the window. */
+		SLATE_ATTRIBUTE(float, Width)
 		SLATE_EVENT(FSimpleDelegate, OnHover)
 		SLATE_EVENT(FSimpleDelegate, OnClick)
 	SLATE_END_ARGS()
