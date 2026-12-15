@@ -472,6 +472,10 @@ static TAutoConsoleVariable<float> CVarShadowContrast(
 	TEXT("osds.Look.ShadowContrast"), 0.7f,
 	TEXT("Local exposure shadow contrast in clear daylight, 0.2 to 1 (lower lifts shadows). Read at the next sky update."), ECVF_Default);
 
+static TAutoConsoleVariable<float> CVarSkyLeak(
+	TEXT("osds.Look.SkyLeak"), 0.06f,
+	TEXT("Share of the sky's light that reaches closed shade (0 to 0.3). Read at the next sky update."), ECVF_Default);
+
 // The driver's seat in daylight, in stops over the outside views: the photoreal edits of five seat frames
 // (2026-12-15) sat about a stop brighter in the road, walls and sky.
 static TAutoConsoleVariable<float> CVarSeatStops(
@@ -650,6 +654,11 @@ void AOsdsEnvironment::ApplyExposure()
 	// screenshot, Miami Beach: flat, clay-like): ease both toward neutral as the cloud closes
 	// (lighting review 2026-11-17).
 	const float Overcast = FMath::SmoothStep(0.5f, 1.0f, Weather.CloudCover);
+	// Leaves pass 5 to 10 % of the daylight and scatter more between the crowns (visible leaf transmittance, USGS
+	// Spectral Library; the share here is an estimate). The crowns' cards block all of it, so a forest road's
+	// shade was black: let that much sky through.
+	S.bOverride_LumenSkylightLeaking = true;
+	S.LumenSkylightLeaking = FMath::Clamp(CVarSkyLeak.GetValueOnGameThread(), 0.0f, 0.3f);
 	S.bOverride_LocalExposureShadowContrastScale = true;
 	// The stronger lift is a daylight change: night keeps 0.7.
 	const float ClearShadows = FMath::Lerp(0.7f, FMath::Clamp(CVarShadowContrast.GetValueOnGameThread(), 0.2f, 1.0f), Day);

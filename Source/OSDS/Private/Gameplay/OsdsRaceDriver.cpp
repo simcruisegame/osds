@@ -5,6 +5,9 @@
 namespace
 {
 	constexpr double G = 9.80665;
+	// The most understeer a driver answers with more lock (about 1.4 degrees per g, estimate): past it the
+	// front tyres are sliding and more lock does not help.
+	constexpr double MaxUndersteer = 0.0025;
 }
 
 FOsdsRaceSkill FOsdsRaceSkill::ForLevel(int32 Level)
@@ -42,6 +45,8 @@ void FOsdsRaceDriver::Init(const FOsdsRacingLine* InLine, const FOsdsLineCar& In
 	WheelbaseM = FMath::Max(InWheelbaseM, 1.5);
 	MaxSteerRad = FMath::Max(InMaxSteerRad, 0.1);
 	Hint = INDEX_NONE;
+	LastDir = FVector2d::ZeroVector;
+	FeltCurve = HeldLock = Understeer = 0.0;
 	WanderPhase = (Seed % 1000) * 0.00628;
 	Plan.Reset();
 	if (!Line || !Line->IsValid()) return;
@@ -85,7 +90,23 @@ FOsdsRaceDriverControls FOsdsRaceDriver::Drive(const FOsdsRaceDriverView& View, 
 	const FVector2d ToTarget = Target - View.PosM;
 	const double Dist = FMath::Max(ToTarget.Size(), 1.0);
 	const double SinA = (Dir ^ ToTarget) / Dist;  // + target to the left
-	const double Delta = FMath::Atan(2.0 * WheelbaseM * SinA / Dist) + SlipRad;
+	// At speed a car turns in less than its wheels point (the tyres' slip angles: understeer, K m per (m/s)^2).
+	// The driver feels it, so learns it as it goes: the lock it holds against the curve the car really drives.
+	// Without it every car drifted 9 m wide into Daytona's wall at 60 m/s (2026-12-15).
+	if (bMoving && V > 15.0 && !LastDir.IsNearlyZero() && DeltaS > 1e-4)
+	{
+		const double Curve = FMath::Atan2(LastDir ^ View.VelocityDir, LastDir | View.VelocityDir) / (V * DeltaS);
+		const double Blend = 1.0 - FMath::Exp(-DeltaS / 0.2);
+		FeltCurve += Blend * (Curve - FeltCurve);
+		HeldLock += Blend * (-LastRackRad - SlipRad - HeldLock);
+		if (FMath::Abs(FeltCurve) > 0.0015 && FeltCurve * HeldLock > 0.0 && SlipDeg < 4.0)
+		{
+			const double Felt = (FMath::Tan(HeldLock) / FeltCurve - WheelbaseM) / (V * V);
+			Understeer += (1.0 - FMath::Exp(-DeltaS / 0.5)) * (FMath::Clamp(Felt, 0.0, MaxUndersteer) - Understeer);
+		}
+	}
+	LastDir = bMoving ? View.VelocityDir : FVector2d::ZeroVector;
+	const double Delta = FMath::Atan(2.0 * (WheelbaseM + Understeer * V * V) * SinA / Dist) + SlipRad;
 	const double WantRack = FMath::Clamp(-Delta, -MaxSteerRad, MaxSteerRad);
 	// The hands turn the wheel at a human rate: lock to lock in about 0.7 s.
 	const double MaxStep = DeltaS * MaxSteerRad / 0.35;

@@ -353,7 +353,7 @@ float classL = max(dot(classColor, W), 0.0001);
 	// class colour alone made every farm field one beige (#197). A pixel of the photograph is 10 m, so the
 	// 0.6 and 0.45 keep a lawn's turf colour and only pass on what a whole field shows (all four
 	// weights and the clamps are estimates, tuned on the Nebraska and Kansas views).
-	float3 led = classColor * lerp(1.0, clamp(sl / classL, 0.5, 1.8), 0.6) * lerp(float3(1.0, 1.0, 1.0), clamp((shot / sl) / (classColor / classL + 1e-4), 0.6, 1.6), lerp(0.45, 0.25, veg));
+	float3 led = classColor * lerp(1.0, clamp(sl / classL, 0.5, lerp(1.8, 1.25, growing * veg)), 0.6) * lerp(float3(1.0, 1.0, 1.0), clamp((shot / sl) / (classColor / classL + 1e-4), 0.6, 1.6), lerp(0.45, 0.25, veg));
 float lead = saturate(0.9 * veg + 0.7 * sand);
 // The class colour leads only while the photograph agrees with it: a cell the land cover calls sand or
 // lawn but the photograph shows as dark scrub (Laguna Seca's chaparral and oaks, about 0.1 against beach

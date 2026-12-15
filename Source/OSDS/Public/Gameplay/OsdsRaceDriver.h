@@ -103,6 +103,9 @@ private:
 	double WanderPhase = 0.0;
 	double Clock = 0.0;
 	double LastRackRad = 0.0;
+	// What the driver has felt of the car: its path's curve (1/m, + left), the lock held, and its understeer.
+	FVector2d LastDir = FVector2d::ZeroVector;
+	double FeltCurve = 0.0, HeldLock = 0.0, Understeer = 0.0;
 	double SlipRad = 0.0;
 	const TArray<double>* Grades = nullptr;
 };

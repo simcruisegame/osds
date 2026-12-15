@@ -227,6 +227,7 @@ Camber, rear toe and caster appear only where the real car has the adjustment (`
   - Throttle trigger: linear 1.0, gentle 1.4, progressive 1.8 (default) or very progressive 2.4.
 - **Night:** the picture adjusts to the road your low beams light. The beams reach 250 m.
 - **Time of day:** a drive starts at 10:00 local sun time at the place.
+- **Season** (Settings page): *Summer* (default), *Autumn*, *Winter*, *Spring* or *Today*. It sets the grass, the leaves and the height of the sun, from the next place you go to.
 
 ### New versions
 
