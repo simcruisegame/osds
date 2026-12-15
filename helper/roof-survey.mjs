@@ -18,13 +18,40 @@ export function matchProject(rows){
  }
  return found.sort((a,b)=>b.end.localeCompare(a.end))[0]??null;
 }
+// Which public 3DEP survey covers a tile: the EPT bucket's project boundaries, published with the
+// dataset (hobu/usgs-lidar, the documentation the AWS Open Data registry names; the data are US public
+// domain). The USGS index service this used before (3DEPElevationIndex MapServer layer 24) was retired
+// in 2026. A point inside several surveys takes the newest (the year in the project name).
+const boundariesUrl='https://raw.githubusercontent.com/hobu/usgs-lidar/master/boundaries/resources.geojson';
+let boundaries=null;
+function insideRings(lon,lat,rings){
+ let inside=false;
+ for(const ring of rings)for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+  const [x1,y1]=ring[j],[x2,y2]=ring[i];
+  if((y1>lat)!==(y2>lat)&&lon<(x2-x1)*(lat-y1)/(y2-y1)+x1)inside=!inside;
+ }
+ return inside;
+}
+export function projectsAt(lon,lat,features){
+ const found=[];
+ for(const f of features){
+  const name=f?.properties?.name,g=f?.geometry;
+  if(typeof name!=='string'||!/^[-A-Za-z0-9_]+$/.test(name)||!g)continue;
+  const polys=g.type==='MultiPolygon'?g.coordinates:g.type==='Polygon'?[g.coordinates]:[];
+  if(!polys.some(p=>insideRings(lon,lat,p)))continue;
+  const years=name.match(/(?:19|20)\d\d/g);
+  found.push({name,end:years?years[years.length-1]:null,start:null,quality:null});
+ }
+ return found.sort((a,b)=>(b.end??'').localeCompare(a.end??'')||a.name.localeCompare(b.name));
+}
 export async function projectFor(x,y,read){
  const v=(y+.5)/65536,lat=Math.atan(Math.sinh(Math.PI*(1-2*v)))*180/Math.PI,lon=(x+.5)/65536*360-180;
- const params=new URLSearchParams({geometry:lon.toFixed(6)+','+lat.toFixed(6),geometryType:'esriGeometryPoint',inSR:'4326',spatialRel:'esriSpatialRelIntersects',outFields:'workunit,collect_start,collect_end,ql',returnGeometry:'false',f:'json',resultRecordCount:'32'});
- const bytes=await read('roof-wesm-'+x+'-'+y,'https://index.nationalmap.gov/arcgis/rest/services/3DEPElevationIndex/MapServer/24/query?'+params,30*day,null,5800,38000);
- const catalog=JSON.parse(bytes);
- if(catalog.exceededTransferLimit||!Array.isArray(catalog.features))throw Error('Survey index unavailable');
- return matchProject(catalog.features);
+ if(!boundaries){
+  const doc=JSON.parse(await read('roof-wesm-boundaries-v1',boundariesUrl,30*day,null,60000,16000000));
+  if(doc?.type!=='FeatureCollection'||!Array.isArray(doc.features)||doc.features.length<100)throw Error('Survey index unavailable');
+  boundaries=doc.features;
+ }
+ return projectsAt(lon,lat,boundaries)[0]??null;
 }
 export async function decodePatch(bytes,worldX,worldY,cos,details){
  if(bytes.length<227||bytes.readUInt32LE(0)!==0x4653414c)throw Error('Invalid LAS signature');

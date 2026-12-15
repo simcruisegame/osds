@@ -16,13 +16,18 @@ RULES = [
     (r'^SM_SmallGrassv\d$', 'grass', ALL, 50, False, False, 0.8, 1.2),
     (r'^SM_Rushes$', 'grass', ['wet', 'south'], 60, False, False, 0.8, 1.1),
     (r'^SM_Bush0[1-6](_[A-Z])?$', 'bush', ['north', 'south', 'wet'], 150, True, False, 0.8, 1.2),
-    (r'^SM_Bush03_[LM]_[A-Z]$', 'bush', ['north', 'south', 'wet'], 150, True, False, 0.8, 1.2),
+    # SM_Bush03_L_* and SM_Bush03_M_* are left out: their leaf materials come from Pine_OLD, whose textures
+    # were made from Megascans scans (Fab licence, not CC BY; data/carla/skip.json).
     (r'^SM_BushOleander_\d+$', 'bush', ['south', 'tropic', 'dry'], 150, True, False, 0.8, 1.2),
     (r'^SM_Phormium_\d+$', 'bush', ['tropic', 'wet'], 120, True, False, 0.8, 1.2),
     (r'^SM_PineBush01$', 'bush', ['dry', 'north'], 150, True, False, 0.8, 1.2),
     (r'^SM_WillowBush01$', 'bush', ['wet', 'north'], 150, True, False, 0.8, 1.2),
     (r'^SM_CypressBush01$', 'bush', ['south'], 150, True, False, 0.8, 1.2),
+    # Pebbles and cobbles of the close-up ground scatter (OsdsTileDetail::BuildGroundScatter): CARLA's
+    # rocks brought to 0.15 m by size_m (estimate: cobbles are 64-256 mm, Wentworth grain-size scale).
+    (r'^SM_Rock0[124]_[A-H]$', 'pebble', ALL, 40, False, False, 0.4, 1.6),
 ]
+SIZE_M = {'pebble': 0.15}
 # Street furniture (OsdsStreetProps): placed on OsdsStreetFurniture's spots instead of its code-built
 # boxes, drawn with the game's prop material from the model's textures. The picks and why:
 # lab/street-props/README.md. yaw_deg turns the model's front to +X (toward the road); tint says how
@@ -43,7 +48,7 @@ complete = None
 if os.path.exists('Saved/CarlaAssets.txt'):
     complete = {l.split()[1] for l in open('Saved/CarlaAssets.txt', encoding='utf-8', errors='replace') if l.startswith('OK')}
 entries = []
-for dirpath, _, files in os.walk(os.path.join(static, 'Vegetation')):
+for dirpath, _, files in [w for top in ('Vegetation', 'Rock') for w in os.walk(os.path.join(static, top))]:
     for f in sorted(files):
         if not f.endswith('.uasset'):
             continue
@@ -57,6 +62,8 @@ for dirpath, _, files in os.walk(os.path.join(static, 'Vegetation')):
                     break
                 entries.append({'key': name, 'path': f'/Game/Carla/Static/{rel}.{name}', 'kind': kind, 'bands': bands,
                                 'cull_m': cull, 'shadow': shadow, 'collide': collide, 'min_scale': lo, 'max_scale': hi})
+                if kind in SIZE_M:
+                    entries[-1]['size_m'] = SIZE_M[kind]
                 break
 # Per-axis size factors that bring a model to the real object's size (each names its source).
 # SM_Bollard_Grey is 0.079 m across and 0.78 m tall; a US steel pipe bollard is a 6 in pipe

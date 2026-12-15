@@ -32,9 +32,10 @@ assert.deepEqual(await match([base()],same,{...attrs,height:5}),[]);
 const cache=fs.mkdtempSync(path.join(os.tmpdir(),'sd-ov-test-'));
 try{
  let fetches=0;const offline=()=>{fetches++;throw Error('offline')};
- const emptyBaseline={rows:[],stats:{requests:0,bytes:0}};
+ // A tile with no OpenStreetMap building still asks Overture for the outlines OSM lacks; offline it fails open.
+ let reads=0;const emptyBaseline={rows:[],stats:{requests:0,bytes:0},read:async()=>{reads++;throw Error('offline')}};
  const noBuildings=await buildingEnrichment(10,10,cache,offline,emptyBaseline);
- assert.equal(noBuildings.status,'empty');assert.equal(fetches,0);
+ assert.equal(noBuildings.status,'unavailable');assert.equal(reads,1);assert.deepEqual(noBuildings.additions,[]);
  const noBase=await buildingEnrichment(11,11,cache,offline);
  assert.equal(noBase.status,'unavailable');assert.equal(noBase.requests,0);assert.equal(fetches,0);
  console.log('Height matching, ambiguous footprints, tagged heights, source version, source conflicts, unsupported geometry, empty and fail-open cases passed.');

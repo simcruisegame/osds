@@ -15,6 +15,15 @@ const EARTH_METRES=40075016.68557849;
 const BIN=16;
 const PAVED=new Set(['motorway','trunk','primary','secondary','tertiary','minor','raceway']);
 const limit=(x,a,b)=>Math.max(a,Math.min(x,b));
+// A cut's top and a fill's toe are rounded (slope rounding, as road designers round the
+// top of a cut so it blends into the ground; AASHTO Roadside Design Guide): a hard clamp
+// left a kink that the 4.7 m grid turned into a saw-tooth along every bank (Laguna Seca's
+// start, a Bronx avenue). The rounding spans about two grid cells; it moves the crest at
+// most ROUND/4 (estimate, chosen to hide the grid, not measured).
+const ROUND=4;
+const smin=(a,b,k)=>{const h=Math.max(k-Math.abs(a-b),0)/k;return Math.min(a,b)-h*h*k/4};
+const smax=(a,b,k)=>-smin(-a,-b,k);
+const softLimit=(x,a,b,k)=>smax(a,smin(x,b,k),k);
 function fade(a,b,x){
  const t=limit((x-a)/(b-a),0,1);
  return t*t*(3-2*t);
@@ -494,63 +503,100 @@ export async function streamedTerrain(X,Y,tile,centerDEM,widths,readDEM,measured
   const k=(j>>1)*(GRID+1)+(i>>1);
   h[j*W+i]=i%2&&j%2?(coarse[k+1]+coarse[k+GRID+1])/2:i%2?(coarse[k]+coarse[k+1])/2:j%2?(coarse[k]+coarse[k+GRID+1])/2:coarse[k];
  }
+ // The bench is evaluated at 3 x 3 points over each vertex's cell and the vertex takes the
+ // mean change (a box filter): a cut top or a fill toe between two vertices otherwise came
+ // out as a saw-tooth along the bank, because the grid cannot hold an edge sharper than a
+ // cell (Laguna Seca start, 2026-12-12). The natural ground is not filtered, only the change.
+ const bare=h.slice();
+ const bareAt=(x,y)=>{const gx=limit((x-tx0)/cell,0,FINE),gy=limit((y-ty0)/cell,0,FINE),i=Math.min(Math.floor(gx),FINE-1),j=Math.min(Math.floor(gy),FINE-1),u=gx-i,v=gy-j,k=j*W+i;
+  return u+v<=1?bare[k]+(bare[k+1]-bare[k])*u+(bare[k+W]-bare[k])*v:bare[k+W+1]+(bare[k+1]-bare[k+W+1])*(1-v)+(bare[k+W]-bare[k+W+1])*(1-u)};
+  const benched=(x,y,base,nearby)=>{
+     // Nearest projection per chain, and structure protection.
+     const best=new Map();let protection=1;
+     for(const sgm of nearby){
+      const q=segmentDistance(sgm,x,y);
+      if(q.d>=sgm.reach)continue;
+      if(sgm.structure){protection=Math.min(protection,fade(sgm.half+10,sgm.reach,q.d));continue}
+      const prior=best.get(sgm.chain);
+      if(!prior||q.d<prior.q.d)best.set(sgm.chain,{sgm,q});
+     }
+     // A point that projects onto a road's interior within its bench is road,
+     // even beside or under a structure (an approach up to its abutment, a road
+     // passing under an overpass). Only ground past a road's end is protected.
+     let onBench=false;
+     for(const entry of best.values()){
+      const {sgm,q}=entry;
+      const station=sgm.sa+(sgm.sb-sgm.sa)*q.t;
+      const pastEnd=(q.raw<0&&Math.min(station,sgm.total-station)<.01&&q.t===0)||(q.raw>1&&Math.min(station,sgm.total-station)<.01&&q.t===1);
+      // The bench continues 5 m under a bridge's first metres, 5 cm below the
+      // deck, so the last ground triangles before the deck are not half valley.
+      entry.underDeck=pastEnd&&q.d<=5&&sgm.profile.fix.some(f=>Math.abs(f.end-station)<.01);
+      if((!pastEnd||entry.underDeck)&&q.d<=sgm.bench)onBench=true;
+     }
+     if(onBench)protection=1;
+     if(!best.size||protection<=0)return base;
+     let flatW=0,flatZ=0,lo=-Infinity,hi=Infinity,nearest=null,fadeOut=1;
+     for(const {sgm,q,underDeck} of best.values()){
+      const station=sgm.sa+(sgm.sb-sgm.sa)*q.t;
+      let [z,e,tx,ty]=smoothedAt(sgm.profile,station);
+      if(underDeck)z-=.05;
+      if(!Number.isFinite(z))continue;
+      // Lateral offset from the centreline, positive on the side the chain turns
+      // toward when e > 0; superelevation lowers the inside of the curve.
+      const lateral=(x-q.x)*-ty+(y-q.y)*tx;
+      if(q.d<=sgm.bench){
+       const w=Math.exp(-.5*(q.d/3)**2);
+       flatW+=w;flatZ+=w*(z-e*lateral);
+      }else{
+       const edge=z-e*sgm.bench*Math.sign(lateral);
+       const over=q.d-sgm.bench;
+       const l=edge-FILL*over,u=edge+CUT*over;
+       if(!nearest||q.d<nearest.d)nearest={d:q.d,l,u};
+       lo=Math.max(lo,l);hi=Math.min(hi,u);
+       fadeOut=Math.min(fadeOut,1-fade(sgm.bench+BATTER_REACH-7,sgm.bench+BATTER_REACH,q.d));
+      }
+     }
+     let target;
+     if(flatW>0)target=flatZ/flatW;
+     else if(nearest){
+      if(lo>hi){lo=nearest.l;hi=nearest.u}
+      target=base+(softLimit(base,lo,hi,ROUND)-base)*fadeOut;
+     }else return base;
+     return base+(target-base)*protection;
+  };
+ // A vertex on the tile's edge is filtered along that edge only (a corner not at all): the bare ground
+ // past the edge is the neighbour's, and a filter that reached over it gave the two tiles heights up to
+ // 0.56 m apart on the edge they share (lab/check-bench-seam.mjs).
+ const SUB=[-1/3,0,1/3],ON=[0];
+ // The segments that can matter at any of a vertex's nine points, found once: a chain's nearest segment
+ // at a point R from the vertex is within 2R of its nearest at the vertex. (Nine full searches took
+ // seven times as long as one; the result is the same.)
+ const R=cell*Math.SQRT2/3+1e-6;
+ const around=(x,y)=>{
+  const x0=Math.floor((x-cell/3)/BIN),x1=Math.floor((x+cell/3)/BIN),y0=Math.floor((y-cell/3)/BIN),y1=Math.floor((y+cell/3)/BIN);
+  let list=null;
+  for(let by=y0;by<=y1;by++)for(let bx=x0;bx<=x1;bx++){
+   const found=roads.get(bx+','+by);
+   if(found)list=list?[...new Set([...list,...found])]:found;
+  }
+  if(!list)return null;
+  const least=new Map(),d=list.map(sgm=>{
+   const q=segmentDistance(sgm,x,y).d;
+   if(!sgm.structure&&q<(least.get(sgm.chain)??Infinity))least.set(sgm.chain,q);
+   return q;
+  });
+  const kept=list.filter((sgm,k)=>d[k]<sgm.reach+R&&(sgm.structure||d[k]<=least.get(sgm.chain)+2*R));
+  return kept.length?kept:null;
+ };
  for(let j=0;j<W;j++){
   for(let i=0;i<W;i++){
    const x=tx0+i*cell,y=ty0+j*cell,base=h[j*W+i];
-   const nearby=roads.get(Math.floor(x/BIN)+','+Math.floor(y/BIN));
+   let change=0;
+   const nearby=around(x,y);
    if(!nearby)continue;
-   // Nearest projection per chain, and structure protection.
-   const best=new Map();let protection=1;
-   for(const sgm of nearby){
-    const q=segmentDistance(sgm,x,y);
-    if(q.d>=sgm.reach)continue;
-    if(sgm.structure){protection=Math.min(protection,fade(sgm.half+10,sgm.reach,q.d));continue}
-    const prior=best.get(sgm.chain);
-    if(!prior||q.d<prior.q.d)best.set(sgm.chain,{sgm,q});
-   }
-   // A point that projects onto a road's interior within its bench is road,
-   // even beside or under a structure (an approach up to its abutment, a road
-   // passing under an overpass). Only ground past a road's end is protected.
-   let onBench=false;
-   for(const entry of best.values()){
-    const {sgm,q}=entry;
-    const station=sgm.sa+(sgm.sb-sgm.sa)*q.t;
-    const pastEnd=(q.raw<0&&Math.min(station,sgm.total-station)<.01&&q.t===0)||(q.raw>1&&Math.min(station,sgm.total-station)<.01&&q.t===1);
-    // The bench continues 5 m under a bridge's first metres, 5 cm below the
-    // deck, so the last ground triangles before the deck are not half valley.
-    entry.underDeck=pastEnd&&q.d<=5&&sgm.profile.fix.some(f=>Math.abs(f.end-station)<.01);
-    if((!pastEnd||entry.underDeck)&&q.d<=sgm.bench)onBench=true;
-   }
-   if(onBench)protection=1;
-   if(!best.size||protection<=0)continue;
-   let flatW=0,flatZ=0,lo=-Infinity,hi=Infinity,nearest=null,fadeOut=1;
-   for(const {sgm,q,underDeck} of best.values()){
-    const station=sgm.sa+(sgm.sb-sgm.sa)*q.t;
-    let [z,e,tx,ty]=profileAt(sgm.profile,station);
-    if(underDeck)z-=.05;
-    if(!Number.isFinite(z))continue;
-    // Lateral offset from the centreline, positive on the side the chain turns
-    // toward when e > 0; superelevation lowers the inside of the curve.
-    const lateral=(x-q.x)*-ty+(y-q.y)*tx;
-    if(q.d<=sgm.bench){
-     const w=Math.exp(-.5*(q.d/3)**2);
-     flatW+=w;flatZ+=w*(z-e*lateral);
-    }else{
-     const edge=z-e*sgm.bench*Math.sign(lateral);
-     const over=q.d-sgm.bench;
-     const l=edge-FILL*over,u=edge+CUT*over;
-     if(!nearest||q.d<nearest.d)nearest={d:q.d,l,u};
-     lo=Math.max(lo,l);hi=Math.min(hi,u);
-     fadeOut=Math.min(fadeOut,1-fade(sgm.bench+BATTER_REACH-7,sgm.bench+BATTER_REACH,q.d));
-    }
-   }
-   let target;
-   if(flatW>0)target=flatZ/flatW;
-   else if(nearest){
-    if(lo>hi){lo=nearest.l;hi=nearest.u}
-    target=base+(limit(base,lo,hi)-base)*fadeOut;
-   }else continue;
-   const adjusted=base+(target-base)*protection;
+   const us=i===0||i===FINE?ON:SUB,vs=j===0||j===FINE?ON:SUB;
+   for(const dy of vs)for(const dx of us){const px=x+dx*cell,py=y+dy*cell,b=bareAt(px,py);change+=benched(px,py,b,nearby)-b}
+   const adjusted=base+change/(us.length*vs.length);
    if(Math.abs(adjusted-base)>.005){
     h[j*W+i]=Math.round(adjusted*100)/100;
     summary.bench.vertices++;
@@ -760,6 +806,24 @@ async function bridgeEndHeights(pieces,terminals,sample,inside,memo,worldKey,ext
  };
 }
 
+// The same, for the many ground points of a bench: the smoothed curves are evaluated once per half metre
+// of road and interpolated between (under 1 mm off, since they are Gaussian fits 16 m wide).
+const LATTICE=.5;
+function smoothedAt(profile,s){
+ const known=profile.lattice??=new Map(),u=s/LATTICE,k=Math.floor(u),t=u-k;
+ const at=n=>{
+  let row=known.get(n);
+  if(!row){
+   const v=n*LATTICE;
+   row=[gaussianLinear(profile.S,profile.Z,profile.W,v),gaussianLinear(profile.S,profile.E,profile.ONES,v),gaussianLinear(profile.S,profile.TX,profile.ONES,v),gaussianLinear(profile.S,profile.TY,profile.ONES,v)];
+   known.set(n,row);
+  }
+  return row;
+ };
+ const a=at(k),b=at(k+1),mix=i=>a[i]+(b[i]-a[i])*t;
+ const tx=mix(2),ty=mix(3),l=Math.hypot(tx,ty)||1;
+ return [mix(0)+fixAt(profile,s),mix(1),tx/l,ty/l];
+}
 function profileAtHeight(profile,s){return gaussianLinear(profile.S,profile.Z,profile.W,s)+fixAt(profile,s)}
 
 // Superelevation run-out where banked roads meet. Two banked chains whose

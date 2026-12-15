@@ -45,6 +45,12 @@ The Owner watched the race pre-flight (`scripts\preflight.ps1 -ShowWindow -Roads
 | T2 | Barber's course is 3.2 % shorter than the published 2.38 mi | course 2.304 mi (the test allows 3.5 % for Barber only) | tracks | open: compare the course with the OSM ways turn by turn |
 | T3 | The Charlotte Roval and the Indianapolis road course have no course line (no turn helpers): their outer boundary is the oval | `scripts/tracks/curate.py` skips them | tracks | open: route the infield through the raceway ways |
 
+## Found by the world look pass (2026-12-12)
+
+| # | Bug | Evidence | Area | State |
+|---|---|---|---|---|
+| W1 | Saw-tooth ridges on banks beside minor rural roads at bends and joins (up to about 1.4 m teeth along the road) | OSDS.World.Terrain.BankSmoothAlongRoad reports them on the Laguna Seca fixture (South Boundary Road); the track's run-off banks are fixed | world | open: the worst one (141.8, 258.9 m in the fixture) is a straight step of about 1 m between ground lowered under a mapped line that has no ribbon (the RowSegs carriageway cap) and the untouched ground beside it; filling the wedges outside bends and fading sections past road ends did not change it (tried 2026-12-12) |
+
 ## Found by the 4.0 loop 5 drives (2026-12-05)
 
 `scripts\preflight.ps1 -ShowWindow -Roads atlanta-suburb,track-sebring -Cars nb2001_lowered -Seconds 390` on `claude/project-thread-ph47pi`. Run in `Saved/Review/20261205-032020-5f8db2aad-preflight`.
