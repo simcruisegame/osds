@@ -222,6 +222,7 @@ struct OSDS_API FOsdsTileBuild
 	TArray<FColor> Mask;                   // OsdsGroundMask::Size^2, linear
 	TArray<TArray<FColor>> MaskMips;       // its mip chain, built on the worker (drawn runs)
 	TArray<TArray<FColor>> RecipeMips;     // the ground recipe (OsdsGroundRecipe) and its mips, built on the worker (drawn runs)
+	TArray<FColor> GrassMap;               // OsdsGrass::MapSize^2: the kind of grass, its cover, carriageway edges (drawn runs)
 	TArray<TArray<FColor>> ScanMatMips;    // the material map: the scan's classes as detail-kit slices (-OsdsScanMaterials), one level
 	FString AerialKey;
 	int32 BuildingCount = 0; // the tile's building footprints (OsdsClimate::WildGrassBuiltFactor)

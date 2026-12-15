@@ -1,0 +1,247 @@
+// Copyright OSDS contributors. All Rights Reserved.
+
+#include "World/OsdsGrass.h"
+#include "World/OsdsTileBuilder.h"
+#include "World/OsdsTileData.h"
+#include "World/OsdsScan.h"
+#include "World/OsdsCellContext.h"
+#include "World/OsdsRoadNetwork.h"
+#include "Knowledge/OsdsClimate.h"
+#include "Presentation/OsdsCarAssets.h"
+#include "Presentation/OsdsCarModelRig.h"
+#include "Engine/StaticMesh.h"
+#include "UObject/StrongObjectPtr.h"
+
+namespace OsdsGrass
+{
+	const FKindSpec& Spec(EKind Kind)
+	{
+		// Heights: mown lawn 5-10 cm (US lawn-care mowing heights, 2-4 in); tall fescue 0.6-1.2 m in flower (USDA NRCS
+		// plant guide, Schedonorus arundinaceus), less on grazed or mown verges, so 0.35-0.9 m for a field; bunchgrasses of
+		// western rangeland (bluebunch wheatgrass, blue grama) 0.15-0.6 m (USDA NRCS plant guides). Tufts a square
+		// metre, radii and colours are look-development estimates: a green canopy reflects 0.04-0.10 in the visible and
+		// cured grass 0.25-0.35 (USGS Spectral Library, estimate for the split per channel).
+		static const FKindSpec Specs[static_cast<int32>(EKind::Count)] = {
+			{},
+			{ 0.05f, 0.10f, 7.0f, 22.f, FLinearColor(0.050f, 0.095f, 0.028f), FLinearColor(0.20f, 0.17f, 0.10f) },
+			{ 0.35f, 0.90f, 2.6f, 60.f, FLinearColor(0.060f, 0.100f, 0.032f), FLinearColor(0.34f, 0.27f, 0.15f) },
+			{ 0.30f, 0.75f, 2.6f, 60.f, FLinearColor(0.20f, 0.17f, 0.09f), FLinearColor(0.36f, 0.29f, 0.16f) },
+			{ 0.15f, 0.50f, 0.7f, 60.f, FLinearColor(0.10f, 0.12f, 0.06f), FLinearColor(0.26f, 0.22f, 0.14f) },
+		};
+		const int32 I = FMath::Clamp(static_cast<int32>(Kind), 0, static_cast<int32>(EKind::Count) - 1);
+		return Specs[I];
+	}
+
+	EKind Classify(const FCellIn& In, float& OutCover)
+	{
+		using EC = OsdsScan::EClass;
+		float Cover = FMath::Clamp(In.Veg, 0.f, 1.f) * (1.f - FMath::Clamp(In.Water, 0.f, 1.f)) * (1.f - FMath::Clamp(In.Paved, 0.f, 1.f))
+			* (1.f - 0.8f * FMath::Clamp(In.Sand, 0.f, 1.f));
+		OutCover = 0.f;
+		// The scan, when it read this cell from the photograph, knows more than the land cover.
+		switch (static_cast<EC>(In.ScanClass))
+		{
+		case EC::Asphalt: case EC::Concrete: case EC::Paving: case EC::Parking: case EC::Kerb: case EC::Rail: case EC::RoadMarking:
+		case EC::Roof: case EC::Water: case EC::SnowIce: case EC::Rock: case EC::Sand: case EC::Gravel: case EC::ShoulderGravel:
+		case EC::Crop: case EC::ForestBroadleaf: case EC::ForestConifer:
+			return EKind::None;
+		case EC::Scree: case EC::BareSoil: case EC::DirtTrack:
+			Cover *= 0.25f; break; // a few clumps on bare ground
+		case EC::Shrub: Cover = FMath::Max(Cover, 0.5f); break;
+		case EC::GrassShort: case EC::GrassTall: case EC::DryGrass: case EC::Wetland: Cover = FMath::Max(Cover, 0.7f); break;
+		default: break;
+		}
+		if (Cover < 0.08f || In.Slope > 1.0f) return EKind::None; // past 45 degrees: rock and scree
+		EKind Kind = EKind::Field;
+		if (In.bBuiltUp) Kind = EKind::Lawn;                              // yards and town lots are mown (irrigated in the desert too)
+		else if (In.bArid || In.Slope > 0.6f || static_cast<EC>(In.ScanClass) == EC::Shrub
+			|| static_cast<EC>(In.ScanClass) == EC::Scree || static_cast<EC>(In.ScanClass) == EC::BareSoil)
+		{
+			Kind = EKind::Bunch;                                              // steppe, ridges and steep slopes: clumps and dirt
+			if (In.Slope > 0.6f) Cover *= 0.6f;
+		}
+		else if (static_cast<EC>(In.ScanClass) == EC::DryGrass || In.GrassDry > 0.55f) Kind = EKind::Cured;
+		if (Kind == EKind::Lawn && static_cast<EC>(In.ScanClass) == EC::GrassTall) Kind = EKind::Field; // an unmown lot
+		OutCover = FMath::Clamp(Cover, 0.f, 1.f);
+		return Kind;
+	}
+
+	void BuildMap(const FOsdsTileData& Data, FOsdsTileBuild& B, double TileSizeM)
+	{
+		const int32 N = MapSize;
+		const int32 MS = OsdsGroundMask::Size;
+		B.GrassMap.Reset();
+		if (B.Mask.Num() != MS * MS || TileSizeM <= 1.0)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("GRASS no map for a tile: ground mask %d of %d cells, tile %.0f m"), B.Mask.Num(), MS * MS, TileSizeM);
+			return;
+		}
+		const double Cell = TileSizeM / N;
+		// Built-up: any footprint within about 25 m (a coarse grid of 32 cells a side, ~17 m, and its neighbours).
+		constexpr int32 G = 32;
+		TArray<uint8> Built; Built.SetNumZeroed(G * G);
+		for (const FOsdsBuildingRow& Row : Data.Buildings)
+		{
+			if (Row.Ring.Num() < 3) continue;
+			FBox2d Box(ForceInit);
+			for (const FVector2d& V : Row.Ring) Box += V;
+			const int32 X0 = FMath::Clamp(FMath::FloorToInt(Box.Min.X * G) - 1, 0, G - 1), X1 = FMath::Clamp(FMath::FloorToInt(Box.Max.X * G) + 1, 0, G - 1);
+			const int32 Y0 = FMath::Clamp(FMath::FloorToInt(Box.Min.Y * G) - 1, 0, G - 1), Y1 = FMath::Clamp(FMath::FloorToInt(Box.Max.Y * G) + 1, 0, G - 1);
+			for (int32 y = Y0; y <= Y1; ++y) for (int32 x = X0; x <= X1; ++x) Built[y * G + x] = 1;
+		}
+		// The place's climate and season.
+		bool bArid = false;
+		float GrassDry = 0.f;
+		if (B.Context.IsValid())
+		{
+			GrassDry = FMath::Max(B.Context->GrassDry, B.Context->Dormant);
+			const TCHAR* Code = OsdsClimate::KoppenCode(B.Context->Koppen);
+			bArid = Code && Code[0] == TEXT('B');
+		}
+		const bool bScan = B.Scan.IsValid() && B.Scan->Clas.Num() == OsdsScan::Stored * OsdsScan::Stored;
+		B.GrassMap.SetNumZeroed(N * N);
+		const int32 Step = MS / N;
+		for (int32 y = 0; y < N; ++y)
+		{
+			for (int32 x = 0; x < N; ++x)
+			{
+				float R = 0, Gs = 0, Bp = 0, A = 0;
+				for (int32 dy = 0; dy < Step; ++dy) for (int32 dx = 0; dx < Step; ++dx)
+				{
+					const FColor& M = B.Mask[(y * Step + dy) * MS + x * Step + dx];
+					R += M.R; Gs += M.G; Bp += M.B; A += M.A;
+				}
+				const float K = 1.f / (255.f * Step * Step);
+				FCellIn In;
+				In.Veg = R * K; In.Sand = Gs * K; In.Paved = Bp * K; In.Water = A * K;
+				const FVector2d P((x + 0.5) * Cell, (y + 0.5) * Cell);
+				const double D = FMath::Max(Cell, 2.0);
+				const double Hx = B.TerrainHeightAt(P + FVector2d(D, 0)) - B.TerrainHeightAt(P - FVector2d(D, 0));
+				const double Hy = B.TerrainHeightAt(P + FVector2d(0, D)) - B.TerrainHeightAt(P - FVector2d(0, D));
+				In.Slope = static_cast<float>(FMath::Sqrt(Hx * Hx + Hy * Hy) / (2.0 * D));
+				if (bScan)
+				{
+					const int32 I = FMath::Clamp(x * OsdsScan::Cells / N, 0, OsdsScan::Cells - 1) + OsdsScan::Guard;
+					const int32 J = FMath::Clamp(y * OsdsScan::Cells / N, 0, OsdsScan::Cells - 1) + OsdsScan::Guard;
+					const FColor C = B.Scan->Clas[B.Scan->Index(I, J)];
+					if (C.A > 90) In.ScanClass = C.R; // a sure enough read
+				}
+				const int32 Gx = x * G / N, Gy = y * G / N;
+				for (int32 j = FMath::Max(Gy - 1, 0); j <= FMath::Min(Gy + 1, G - 1) && !In.bBuiltUp; ++j)
+					for (int32 i = FMath::Max(Gx - 1, 0); i <= FMath::Min(Gx + 1, G - 1); ++i) if (Built[j * G + i]) { In.bBuiltUp = true; break; }
+				In.bArid = bArid;
+				In.GrassDry = GrassDry;
+				float Cover = 0.f;
+				const EKind Kind = Classify(In, Cover);
+				B.GrassMap[y * N + x] = FColor(static_cast<uint8>(Kind), static_cast<uint8>(FMath::RoundToInt(Cover * 255.f)), 0, 255);
+			}
+		}
+		// Carriageways: no grass on them, and the cells along their edges are checked blade by blade (B 255).
+		for (const FOsdsRibbon& Rb : B.Roads.Ribbons)
+		{
+			for (int32 k = 0; k + 1 < Rb.St.Num(); ++k)
+			{
+				const FOsdsRibbonStation& S0 = Rb.St[k];
+				const FOsdsRibbonStation& S1 = Rb.St[k + 1];
+				const double Len = (S1.C - S0.C).Size();
+				const int32 Steps = FMath::Max(1, FMath::CeilToInt(Len / (Cell * 0.5)));
+				for (int32 s = 0; s <= Steps; ++s)
+				{
+					const double t = static_cast<double>(s) / Steps;
+					const FVector2d C = FMath::Lerp(S0.C, S1.C, t);
+					const FVector2d Rr = FMath::Lerp(S0.R, S1.R, t).GetSafeNormal();
+					const double Hw = FMath::Lerp(S0.HalfW, S1.HalfW, t);
+					for (double l = -Hw - Cell; l <= Hw + Cell; l += Cell * 0.5)
+					{
+						const FVector2d P = C + Rr * l;
+						const int32 x = FMath::FloorToInt(P.X / Cell), y = FMath::FloorToInt(P.Y / Cell);
+						if (x < 0 || y < 0 || x >= N || y >= N) continue;
+						FColor& M = B.GrassMap[y * N + x];
+						if (FMath::Abs(l) < Hw - Cell) M.G = 0; // well inside: nothing grows
+						M.B = 255;
+					}
+				}
+			}
+		}
+	}
+
+	namespace
+	{
+		struct FRand
+		{
+			uint32 S;
+			float Next() { S = S * 1664525u + 1013904223u; return static_cast<float>(S >> 8) / 16777216.f; }
+		};
+
+		// One tuft: Blades blades rooted in a disc of RootR (m), HeightM tall, each blade a tapered strip in four
+		// segments that leans and curves out (the lean grows with the square of the height, as a blade bends under its
+		// own weight). Widths: lawn grasses 2-4 mm, tall fescue 5-10 mm (USDA NRCS plant guide), drawn wider (x2-3) since a
+		// blade a few pixels away must still cover a pixel (Ghost of Tsushima widens far blades the same way).
+		void AddTuft(FOsdsRigSection& S, uint32 Seed, int32 Blades, float RootR, float HeightM, float WidthM, float Lean, float Spread)
+		{
+			FRand R{ Seed };
+			for (int32 b = 0; b < Blades; ++b)
+			{
+				const float A = R.Next() * 2.f * PI, Rad = RootR * FMath::Sqrt(R.Next());
+				const FVector3f Root(Rad * FMath::Cos(A), Rad * FMath::Sin(A), 0.f);
+				const float H = HeightM * FMath::Lerp(0.55f, 1.f, R.Next()) * 100.f;
+				const float Face = R.Next() * 2.f * PI;
+				const FVector3f Side(FMath::Cos(Face), FMath::Sin(Face), 0.f);
+				// Lean outward from the tuft's middle, with some randomness.
+				FVector3f Out = Root.GetSafeNormal2D();
+				if (Out.IsNearlyZero()) Out = FVector3f(FMath::Cos(Face + 1.f), FMath::Sin(Face + 1.f), 0.f);
+				const float La = Lean * FMath::Lerp(0.3f, 1.f, R.Next());
+				const FVector3f LeanDir = (Out * Spread + FVector3f(FMath::Cos(Face * 3.1f), FMath::Sin(Face * 3.1f), 0.f) * (1.f - Spread)).GetSafeNormal();
+				const float W = WidthM * 100.f * FMath::Lerp(0.7f, 1.2f, R.Next());
+				const uint32 Base = S.Positions.Num();
+				constexpr int32 Seg = 4;
+				for (int32 k = 0; k <= Seg; ++k)
+				{
+					const float t = static_cast<float>(k) / Seg;
+					const FVector3f C = Root + FVector3f(0, 0, H * t * (1.f - 0.25f * La * t)) + LeanDir * (H * La * t * t);
+					// Normal: the blade's face, bent toward the sky (soft, as a lawn is lit; a common foliage trick).
+					const FVector3f Tan = (FVector3f(0, 0, 1) + LeanDir * (2.f * La * t)).GetSafeNormal();
+					const FVector3f Nf = FVector3f::CrossProduct(Side, Tan).GetSafeNormal();
+					const FVector3f Nrm = (Nf * 0.45f + FVector3f(0, 0, 1) * 0.55f).GetSafeNormal();
+					if (k < Seg)
+					{
+						const float Hw = 0.5f * W * FMath::Pow(1.f - t, 0.6f);
+						S.Positions.Add(C - Side * Hw); S.Normals.Add(Nrm); S.UV0.Add(FVector2f(0.f, t));
+						S.Positions.Add(C + Side * Hw); S.Normals.Add(Nrm); S.UV0.Add(FVector2f(1.f, t));
+					}
+					else
+					{
+						S.Positions.Add(C); S.Normals.Add(Nrm); S.UV0.Add(FVector2f(0.5f, 1.f));
+					}
+				}
+				for (int32 k = 0; k < Seg - 1; ++k)
+				{
+					const uint32 a = Base + 2 * k, c = a + 2;
+					S.Indices.Append({ a, a + 1, c + 1, a, c + 1, c });
+				}
+				const uint32 L = Base + 2 * (Seg - 1);
+				S.Indices.Append({ L, L + 1, L + 2 });
+			}
+		}
+	}
+
+	UStaticMesh* TuftMesh(EKind Kind)
+	{
+		static TStrongObjectPtr<UStaticMesh> Meshes[static_cast<int32>(EKind::Count)];
+		const int32 I = static_cast<int32>(Kind);
+		if (I <= 0 || I >= static_cast<int32>(EKind::Count)) return nullptr;
+		if (Meshes[I].IsValid()) return Meshes[I].Get();
+		FOsdsRigSection S;
+		switch (Kind)
+		{
+		case EKind::Lawn:  AddTuft(S, 11u, 48, 0.16f, 0.08f, 0.006f, 0.25f, 0.3f); break;
+		case EKind::Field: AddTuft(S, 23u, 30, 0.16f, 0.70f, 0.012f, 0.35f, 0.6f); break;
+		case EKind::Cured: AddTuft(S, 37u, 30, 0.16f, 0.60f, 0.010f, 0.55f, 0.5f); break; // cured stems lodge more
+		case EKind::Bunch: AddTuft(S, 41u, 40, 0.09f, 0.35f, 0.008f, 0.6f, 0.95f); break; // a fountain-shaped clump
+		default: return nullptr;
+		}
+		UStaticMesh* Mesh = OsdsCarAssets::BuildStaticMesh(FString::Printf(TEXT("SM_OsdsGrassTuft%d"), I), { &S }, false);
+		if (Mesh) Meshes[I].Reset(Mesh);
+		return Mesh;
+	}
+}

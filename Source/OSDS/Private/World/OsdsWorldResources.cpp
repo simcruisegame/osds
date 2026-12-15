@@ -905,8 +905,10 @@ if (amp > 0.001 && UV0.x > -1.6)
 col = lerp(col, gravel, grav);
 col *= lerp(1.0, 0.7, ravel);
 col = lerp(col, float3(0.20, 0.16, 0.11) * lerp(1.0, a, 0.8), saturate(0.55 * dust + 0.8 * soil));
-// Dry asphalt about 0.7-0.78 (graphics review: 0.8-0.9 read as chalk at grazing angles; 0.66 read wet; estimate).
-Roughness = saturate(0.7 + 0.08 * (1.0 - a) + 0.1 * grav + 0.18 * max(dust, soil));
+// Dry asphalt about 0.78-0.86 (graphics review: 0.8-0.9 read as chalk at grazing angles; 0.66 read wet; the Owner
+// 2026-12-13 at 0.7: "the road shouldn't reflect at all"; measured asphalt BRDFs show no strong specular peak,
+// Meister 2000, EGO goniometer; the value is an estimate between the two).
+Roughness = saturate(0.78 + 0.08 * (1.0 - a) + 0.1 * grav + 0.18 * max(dust, soil));
 // A race track (OsdsTileBuilder: alpha 0.5 racing asphalt, 0.25 concrete, 1 a road; B the rubbered-in groove). Racing
 // asphalt is a dense, even mix of hard aggregate, resurfaced every few years: darker, coarser in the
 // close-up grain, without the patched cracks of a public road. Concrete tracks (Bristol, Dover) are
@@ -933,6 +935,33 @@ specDry = lerp(specDry, lerp(0.16, 0.18, concreteTrack), track);    // dense rac
 specDry = lerp(specDry, 0.3, VC.b * track);                          // the rubbered-in groove fills the voids
 specDry = lerp(specDry, 0.1, grav);
 specDry = lerp(specDry, 0.15, saturate(max(dust, soil)));
+// Lane wear (the Owner 2026-12-13: the roads are "too perfect"). Traffic wears every lane in two
+// wheel paths and drips oil down its middle; nothing is placed by hand. UV2 is the carriageway's
+// across coordinate (x 0..1 edge to edge, y the half width in metres, OsdsTileBuilder #159). Lanes are
+// 3.65 m (FHWA 12 ft standard) counted out from the centre line; wheel paths sit 0.85 m either side of
+// a lane's centre (a car's track about 1.55 m, Miata NB 1.41 to C8 1.69 m) and about 0.7 m wide with
+// the drivers' wander (estimate). On an aged, grey road the paths are darker (rubber and the oxidised
+// skin worn off) and smoother; on a fresh, black one the binder wears off the stone tops and they are
+// a little lighter (estimates from road photographs). Wider roads carry more traffic and wear more.
+{
+	float halfW = UV2.y;
+	if (halfW > 1.5 && track < 0.5)
+	{
+		float xr = abs(UV2.x - 0.5) * 2.0 * halfW;                 // metres from the centre line
+		float lanesPerSide = max(1.0, round(halfW / 3.65));
+		float laneW = halfW / lanesPerSide;
+		float xin = (frac(xr / laneW) - 0.5) * laneW;               // metres from this lane's centre
+		float wobble = clamp((macro2 - 1.0) / 0.1, -1.0, 1.0);               // the paths wander a little along the road
+		float wp = exp(-pow((abs(xin + 0.1 * wobble) - 0.85) / 0.36, 2.0));
+		float oil = exp(-pow((xin - 0.05 * wobble) / 0.32, 2.0)) * saturate(0.4 + 0.9 * (macro - 0.9));
+		float traffic = lerp(0.45, 1.0, saturate((halfW - 3.0) / 8.0));
+		float pcc = (VA > 0.8 && VA < 0.9) ? 1.0 : 0.0;
+		float wpTone = lerp(lerp(1.07, 0.84, paveAge), 0.86, pcc);  // fresh black: lighter; aged or concrete: darker
+		col *= lerp(1.0, wpTone, wp * traffic);
+		col *= lerp(1.0, lerp(0.86, 0.8, pcc), oil * traffic * (1.0 - grav));
+		Roughness = lerp(Roughness, Roughness - 0.07, wp * traffic);
+	}
+}
 )HLSL") TEXT(R"HLSL(
 // Sealed cracks ("tar snakes"): on the older stretches of a paved road, thin meandering lines of
 // black crack sealant, a few metres apart. Drawn as the 0.5 contour of a two-octave value noise,
@@ -1134,6 +1163,13 @@ float meanL = max(dot(GrainMean.rgb, W), 0.001);
 float a = dot(Texture2DSample(Grain, GrainSampler, m / sc.QP(2.6)).rgb, W) / meanL;
 float worn = dot(Texture2DSample(Grain, GrainSampler, m / sc.QP(9.0) + 0.61).rgb, W) / meanL;
 float keep = saturate(0.55 + 0.45 * a) * saturate(0.8 + 0.2 * worn);
+// Paint ages by stretch (the Owner 2026-12-13: "too perfect"): lines are repainted every 1-4 years and fade
+// and lose beads in between, a worn line reflecting about half of a fresh one (FHWA retroreflectivity studies
+// for the life; estimate for the albedo). A field a few hundred metres across picks each stretch's age, and an
+// old line wears through to the asphalt in patches where tyres cross it.
+float paintAge = smoothstep(0.92, 1.08, dot(Texture2DSampleLevel(Grain, GrainSampler, m / sc.QP(1213.0) + 0.29, 6.0).rgb, W) / meanL);
+float through = smoothstep(0.62, 0.45, worn * lerp(1.15, 0.92, paintAge) * lerp(1.0, a, 0.5));
+keep *= lerp(1.0, 0.62, paintAge) * lerp(1.0, 0.25, through * paintAge);
 Roughness = 0.6 + 0.2 * (1.0 - keep);
 // Rain: road paint is less porous than the asphalt round it and darkens only a little (to about 0.85), but the
 // water film over it is glossy (estimates).

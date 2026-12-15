@@ -19,6 +19,7 @@
 #include "World/OsdsCellContext.h"
 #include "World/OsdsRoadCheck.h"
 #include "World/OsdsScan.h"
+#include "World/OsdsGrass.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Knowledge/OsdsRoadsideData.h"
@@ -2082,6 +2083,14 @@ namespace OsdsTileBuilder
 		{
 			const TArray<FOsdsRoadStep> Steps = OsdsRoadCheck::FindSteps(B);
 			if (Steps.Num() > 0) UE_LOG(LogTemp, Display, TEXT("%s"), *OsdsRoadCheck::Describe(B, Steps, 4));
+		}
+		// The grass map (OsdsGrass): which grass grows where, for the blades round the camera. -OsdsNoGrass: none.
+		static const bool bNoGrass = FParse::Param(FCommandLine::Get(), TEXT("OsdsNoGrass"));
+		if (!bNoGrass && FApp::CanEverRender())
+		{
+			const double GrassT0 = FPlatformTime::Seconds();
+			OsdsGrass::BuildMap(Data, B, TileSizeM);
+			UE_LOG(LogTemp, Verbose, TEXT("Grass map %s: %.1f ms"), *OsdsTileName(Data.Id), (FPlatformTime::Seconds() - GrassT0) * 1000.0);
 		}
 		return Out;
 	}
