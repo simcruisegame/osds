@@ -935,6 +935,7 @@ specDry = lerp(specDry, lerp(0.16, 0.18, concreteTrack), track);    // dense rac
 specDry = lerp(specDry, 0.3, VC.b * track);                          // the rubbered-in groove fills the voids
 specDry = lerp(specDry, 0.1, grav);
 specDry = lerp(specDry, 0.15, saturate(max(dust, soil)));
+)HLSL") TEXT(R"HLSL(
 // Lane wear (the Owner 2026-12-13: the roads are "too perfect"). Traffic wears every lane in two
 // wheel paths and drips oil down its middle; nothing is placed by hand. UV2 is the carriageway's
 // across coordinate (x 0..1 edge to edge, y the half width in metres, OsdsTileBuilder #159). Lanes are
