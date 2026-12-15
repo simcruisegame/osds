@@ -60,6 +60,8 @@ struct FOsdsVehiclePhysicsState
 	/** The body on each step since the game last took them (the lap clock), when asked for. */
 	bool bTracePoses = false;
 	TArray<FOsdsStepPose> PoseTrace;
+	/** Driven since the game last took it (the logbook). */
+	FOsdsOdometer Driven;
 	bool bActive = false;
 	/** The car's mass properties in Chaos units (kg, cm, kg cm^2), principal axes = body axes. */
 	double MassKg = 1.0;
@@ -410,6 +412,11 @@ static void StepVehicleOnPhysicsThread(FOsdsVehiclePhysicsState& S, double Delta
 	Handle->AddTorque(OsdsUnits::ToUnrealTorque(Forces.TorqueNm));
 
 	++S.Steps;
+	{
+		int32 Down = 0;
+		for (int32 i = 0; i < 4; ++i) Down += S.Sim.State.Wheels[i].bContact ? 1 : 0;
+		S.Driven.Step(Down, FVector2d(Body.LinearVelocityMps.X, Body.LinearVelocityMps.Y).Size(), DeltaTimeS);
+	}
 	S.SimTimeS = SimTimeS + DeltaTimeS;
 	if (S.bTracePoses)
 	{
@@ -779,6 +786,14 @@ void UOsdsVehicleMovementComponent::TakeStepPoses(TArray<FOsdsStepPose>& Out) co
 	FScopeLock Lock(&PhysicsState->Mutex);
 	Out.Append(PhysicsState->PoseTrace);
 	PhysicsState->PoseTrace.Reset();
+}
+
+FOsdsOdometer UOsdsVehicleMovementComponent::TakeDriven() const
+{
+	FScopeLock Lock(&PhysicsState->Mutex);
+	const FOsdsOdometer Out = PhysicsState->Driven;
+	PhysicsState->Driven = FOsdsOdometer();
+	return Out;
 }
 
 FOsdsVehicleTelemetry UOsdsVehicleMovementComponent::GetTelemetry() const

@@ -6,6 +6,10 @@
 
 #include "Gameplay/OsdsPlayerController.h"
 #include "Gameplay/OsdsLapBook.h"
+#include "Gameplay/OsdsLogbook.h"
+#include "Gameplay/OsdsMedals.h"
+#include "OsdsGameInstance.h"
+#include "Vehicle/OsdsVehicleMovementComponent.h"
 
 #include "Engine/World.h"
 #include "Environment/OsdsGraphics.h"
@@ -325,6 +329,7 @@ void AOsdsPlayerController::MenuAction(EOsdsMenuRow Row, int32 Dir)
 	case EOsdsMenuRow::PlanRoute: OpenRoutePlanner(); break;
 	case EOsdsMenuRow::FamousRoads: OpenFamousRoads(); break;
 	case EOsdsMenuRow::RaceTracks: OpenRaceTracks(); break;
+	case EOsdsMenuRow::Logbook: OpenLogbook(); break;
 	case EOsdsMenuRow::Race:
 		if (UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld()))
 		{
@@ -585,7 +590,7 @@ void AOsdsPlayerController::OpenRaceTracks()
 		.Footer(OsdsTracks::Disclaimer)
 		.Items(Items)
 		.bPad(bUsingGamepad)
-		.OnChoose_Lambda([this](int32 Index) { if (Index == 2) OpenBestLaps(); else OpenTrackList(Index == 0); })
+		.OnChoose_Lambda([this](int32 Index) { if (Index == 2) { bBestLapsFromLogbook = false; OpenBestLaps(); } else OpenTrackList(Index == 0); })
 		.OnBack_Lambda([this]() { LeaveSubScreen(); });
 	ListPanel = List;
 	ShowOverlay(List, List);
@@ -604,6 +609,13 @@ void AOsdsPlayerController::OpenTrackList(bool bOvals)
 			? FString::Printf(TEXT("%s · banked %s° in the turns"), *T->Place, *FString::SanitizeFloat(T->BankTurnDeg, 0))
 			: T->Place;
 		Item.Value = OsdsRouteText::Distance(T->LengthMi * 1609.344);
+		// The best medal of any car here.
+		EOsdsMedal Best = EOsdsMedal::None;
+		for (const FOsdsLapRecord& R : FOsdsLapBook::Get().Records())
+		{
+			if (R.TrackId == T->Id) Best = FMath::Max(Best, OsdsMedals::Of(R.LapS, MedalLineS(R.TrackId, R.CarId)));
+		}
+		if (Best != EOsdsMedal::None) Item.Note += FString::Printf(TEXT(" · %s"), *OsdsMedals::Name(Best));
 		Items.Add(Item);
 	}
 	TSharedRef<SOsdsListMenu> List = SNew(SOsdsListMenu)
@@ -647,6 +659,8 @@ void AOsdsPlayerController::OpenBestLaps()
 		Item.Icon = OsdsTheme::EIcon::Flag;
 		Item.Title = Track ? Track->Name : R.TrackId;
 		FString Note = R.CarName.IsEmpty() ? R.CarId : R.CarName;
+		const FString Medal = OsdsMedals::Name(OsdsMedals::Of(R.LapS, MedalLineS(R.TrackId, R.CarId)));
+		if (!Medal.IsEmpty()) Note += FString::Printf(TEXT(" · %s"), *Medal);
 		if (R.SectorS[0] > 0.0 && R.SectorS[1] > 0.0 && R.SectorS[2] > 0.0)
 		{
 			Note += FString::Printf(TEXT(" · %s / %s / %s"), *FOsdsLapTimer::Format(R.SectorS[0]), *FOsdsLapTimer::Format(R.SectorS[1]),
@@ -671,7 +685,71 @@ void AOsdsPlayerController::OpenBestLaps()
 			ChoosePlace(OsdsTracks::ToPlace(*Track));
 			OsdsTracks::SetChosen(Track->Id);
 		})
-		.OnBack_Lambda([this]() { OpenRaceTracks(); });
+		.OnBack_Lambda([this]() { if (bBestLapsFromLogbook) OpenLogbook(); else OpenRaceTracks(); });
+	ListPanel = List;
+	ShowOverlay(List, List);
+}
+
+double AOsdsPlayerController::MedalLineS(const FString& TrackId, const FString& CarId) const
+{
+	const UOsdsGameInstance* Instance = Cast<UOsdsGameInstance>(GetGameInstance());
+	return OsdsMedals::LineTimeS(TrackId, Instance ? Instance->FindCarDefinition(CarId) : nullptr);
+}
+
+void AOsdsPlayerController::UpdateLogbook()
+{
+	const AOsdsVehicle* Car = Cast<AOsdsVehicle>(GetPawn());
+	const UOsdsVehicleMovementComponent* Movement = Car ? Car->GetVehicleMovement() : nullptr;
+	if (!Movement) return;
+	FOsdsLogbook& Book = FOsdsLogbook::Get();
+	const FOsdsOdometer Driven = Movement->TakeDriven();
+	if (Driven.DistanceM > 0.0)
+	{
+		Book.AddDriving(Car->GetRealCar().Id, Car->GetRealCar().Name, Driven.DistanceM, Driven.TimeS);
+		// A state counts when the car drives in it.
+		if (const UOsdsLiveWorldSubsystem* Live = UOsdsLiveWorldSubsystem::Get(GetWorld())) Book.AddState(Live->GetStateCode());
+	}
+	Book.Tick(FPlatformTime::Seconds());
+}
+
+void AOsdsPlayerController::OpenLogbook()
+{
+	CloseOverlays();
+	const FOsdsLogbook& Book = FOsdsLogbook::Get();
+	TArray<SOsdsListMenu::FItem> Items;
+	auto Add = [&Items](OsdsTheme::EIcon Icon, const FString& Title, const FString& Note, const FString& Value)
+	{
+		SOsdsListMenu::FItem Item;
+		Item.Icon = Icon;
+		Item.Title = Title;
+		Item.Note = Note;
+		Item.Value = Value;
+		Items.Add(Item);
+	};
+	Add(OsdsTheme::EIcon::Drive, TEXT("Distance"), TEXT("In every car"), OsdsRouteText::Distance(Book.TotalDistanceM()));
+	Add(OsdsTheme::EIcon::Drive, TEXT("Time driven"), TEXT("While the car moves"), FOsdsLogbook::TimeText(Book.TotalTimeS()));
+	TArray<FString> States = Book.States();
+	States.Sort();
+	Add(OsdsTheme::EIcon::Map, TEXT("States"), States.Num() ? FString::Join(States, TEXT(" ")) : FString(TEXT("Drive in a state to add it")), FString::FromInt(States.Num()));
+	int32 Medals[4] = {0, 0, 0, 0};
+	for (const FOsdsLapRecord& R : FOsdsLapBook::Get().Records()) ++Medals[static_cast<int32>(OsdsMedals::Of(R.LapS, MedalLineS(R.TrackId, R.CarId)))];
+	const int32 MedalRow = Items.Num();
+	Add(OsdsTheme::EIcon::Flag, TEXT("Medals"), FString::Printf(TEXT("Gold %d · Silver %d · Bronze %d. Choose to see your best laps."), Medals[3], Medals[2], Medals[1]),
+		FString::FromInt(Medals[1] + Medals[2] + Medals[3]));
+	// Each car, the one driven most first.
+	TArray<FOsdsLogbookCar> Cars = Book.Cars();
+	Cars.Sort([](const FOsdsLogbookCar& A, const FOsdsLogbookCar& B) { return A.DistanceM > B.DistanceM; });
+	for (const FOsdsLogbookCar& C : Cars)
+	{
+		Add(OsdsTheme::EIcon::Car, C.CarName.IsEmpty() ? C.CarId : C.CarName, FOsdsLogbook::TimeText(C.TimeS), OsdsRouteText::Distance(C.DistanceM));
+	}
+	TSharedRef<SOsdsListMenu> List = SNew(SOsdsListMenu)
+		.Title(TEXT("Logbook"))
+		.Help(TEXT("What you have driven so far. It is kept on this PC only."))
+		.Items(Items)
+		.bPad(bUsingGamepad)
+		.OnChoose_Lambda([this, MedalRow](int32 Index) { if (Index == MedalRow) { bBestLapsFromLogbook = true; OpenBestLaps(); } })
+		.OnBack_Lambda([this]() { LeaveSubScreen(); });
 	ListPanel = List;
 	ShowOverlay(List, List);
 }
@@ -693,7 +771,16 @@ void AOsdsPlayerController::OpenTrackStart(int32 Row)
 		Item.Value = Value;
 		Items.Add(Item);
 	};
-	Add(OsdsTheme::EIcon::Flag, TEXT("Hot lap"), TEXT("Alone on the track, against the ghost of this car's best lap here"));
+	FString HotLapNote = TEXT("Alone on the track, against the ghost of this car's best lap here");
+	if (const AOsdsVehicle* Mine = Cast<AOsdsVehicle>(GetPawn()))
+	{
+		const AOsdsHUD* Hud = Cast<AOsdsHUD>(GetHUD());
+		const TSharedPtr<FOsdsDriveHud> Drive = Hud ? Hud->GetDriveHud() : nullptr;
+		const FString Targets = Drive.IsValid() && Drive->GetLapTimer().HasGate()
+			? OsdsMedals::TargetsText(OsdsMedals::LineTimeS(Drive->GetLapTimer().GetGate().TrackId, &Mine->GetRealCar())) : FString();
+		if (!Targets.IsEmpty()) HotLapNote = Targets;
+	}
+	Add(OsdsTheme::EIcon::Flag, TEXT("Hot lap"), HotLapNote);
 	Add(OsdsTheme::EIcon::Flag, TEXT("Race"), FString::Printf(TEXT("%d %s like yours on the same physics, from the back of the grid"), Cars, Cars == 1 ? TEXT("car") : TEXT("cars")),
 		FString::Printf(TEXT("%d %s"), Laps, Laps == 1 ? TEXT("lap") : TEXT("laps")));
 	Add(OsdsTheme::EIcon::Star, TEXT("Cars"), TEXT("How many cars race against you (1 to 11). Choose it to change it."), FString::FromInt(Cars));

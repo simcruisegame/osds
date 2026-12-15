@@ -111,6 +111,7 @@ const TArray<FRowInfo>& SOsdsPauseMenu::Rows(int32 InPage)
 		Row(EOsdsMenuRow::SportJet, EKind::Action, EIcon::Flag, TEXT("Fly the sport jet"), TEXT("Salina Regional Airport, Kansas"), TEXT("Start on runway 17. Fly with keyboard or controller.")),
 		Row(EOsdsMenuRow::Traffic, EKind::Value, EIcon::Traffic, TEXT("Traffic"), TEXT("Other cars on the road"), TEXT("How many other cars drive near you.")),
 		Row(EOsdsMenuRow::Atlas, EKind::Action, EIcon::Map, TEXT("Road atlas"), TEXT("Jump to any place on the map"), TEXT("The full map. Pin a place and drive there now.")),
+		Row(EOsdsMenuRow::Logbook, EKind::Action, EIcon::Star, TEXT("Logbook"), TEXT("How far you have driven, and your medals"), TEXT("Your distance, time and cars, the states you have been to, and your medals at the race tracks.")),
 		Row(EOsdsMenuRow::Quit, EKind::Action, EIcon::Back, TEXT("Quit the game"), TEXT("Back to the desktop"), TEXT("You are asked first. Your settings are already saved.")),
 	};
 	// Traffic off for this release (OsdsFeatures): the same page without its row.

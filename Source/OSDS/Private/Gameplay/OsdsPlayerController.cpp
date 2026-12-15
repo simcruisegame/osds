@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Gameplay/OsdsPlayerController.h"
+#include "Gameplay/OsdsLogbook.h"
 #include "Gameplay/OsdsRaceSubsystem.h"
 #include "World/OsdsTracks.h"
 #include "Vehicle/OsdsSteeringGeometry.h"
@@ -101,6 +102,8 @@ void AOsdsPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	CloseOverlays();
 	StopMenuInput();
 	StopRumble();
+	UpdateLogbook();
+	FOsdsLogbook::Get().Flush();
 	if (InputTape)
 	{
 		InputTape->End();
@@ -323,6 +326,7 @@ void AOsdsPlayerController::PlayerTick(float DeltaTime)
 		return;
 	}
 	Vehicle->GetVehicleTelemetry(Telemetry);
+	UpdateLogbook();
 	// A setup saved on the move went on at the stop: take its steering ratio and limits.
 	if (bTuningWaits)
 	{

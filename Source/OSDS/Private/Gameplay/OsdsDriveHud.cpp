@@ -18,6 +18,7 @@
 #include "Gameplay/OsdsGameMode.h"
 #include "Gameplay/OsdsHUD.h"
 #include "Gameplay/OsdsLapBook.h"
+#include "Gameplay/OsdsMedals.h"
 #include "Gameplay/OsdsPlayerCameraManager.h"
 #include "Gameplay/OsdsPlayerController.h"
 #include "Gameplay/OsdsPreferences.h"
@@ -1312,6 +1313,8 @@ void FOsdsDriveHud::UpdateLapTimer(AOsdsHUD& Hud)
 		LapTimer.SetReference(Rec ? Rec->ToReference() : FOsdsLapReference());
 		const double NoSectors[3] = {0.0, 0.0, 0.0};
 		LapTimer.SetBestSectors(Rec ? Rec->BestSectorS : NoSectors);
+		// The medal times come from the stock car's line, so a tune does not move them.
+		LapMedalLineS = LapVehicle ? OsdsMedals::LineTimeS(LapTimer.GetGate().TrackId, &LapVehicle->GetRealCar()) : 0.0;
 		UE_LOG(LogOsdsLap, Display, TEXT("LAP BOOK %s|%s: best %s, %d path points, splits %s"), *LapTimer.GetGate().TrackId, *CarId,
 			Rec ? *FOsdsLapTimer::Format(Rec->LapS) : TEXT("none"), Rec ? Rec->Trace.Num() : 0, LapTimer.HasSplits() ? TEXT("yes") : TEXT("no"));
 	}
@@ -1407,6 +1410,11 @@ void FOsdsDriveHud::UpdateLapTimer(AOsdsHUD& Hud)
 		LapMessage = LapTimer.IsLastValid()
 			? (LapTimer.BestLapS() == LapTimer.LastLapS() ? FString::Printf(TEXT("Lap %s, best"), *Time) : FString::Printf(TEXT("Lap %s"), *Time))
 			: FString::Printf(TEXT("Lap %s not counted: %s"), *Time, *LapTimer.LastInvalidReason());
+		if (LapTimer.IsLastValid())
+		{
+			const FString Medal = OsdsMedals::Name(OsdsMedals::Of(LapTimer.LastLapS(), LapMedalLineS));
+			if (!Medal.IsEmpty()) LapMessage += FString::Printf(TEXT(" · %s"), *Medal);
+		}
 		LapMessageUntil = Clock + 6.0;
 	}
 	else if (Event == EOsdsLapEvent::Started)

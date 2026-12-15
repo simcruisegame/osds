@@ -55,6 +55,8 @@ public:
 	void Shot(const FString& Name, float FovDeg);
 
 	const FOsdsLiveWeather& GetWeather() const { return Weather; }
+	/** The US state the car is in ("FL"), empty until known or outside the US. */
+	const FString& GetStateCode() const { return StateCode; }
 	const FOsdsLiveAir& GetAir() const { return Air; }
 	const FOsdsLiveSea& GetSea() const { return Sea; }
 	bool IsEnabled() const { return bEnabled; }
