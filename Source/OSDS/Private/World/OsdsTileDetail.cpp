@@ -2252,98 +2252,232 @@ namespace OsdsTileDetail
 		UE_LOG(LogTemp, Verbose, TEXT("CARLA verges: %d clumps (%s band)"), X.B.PropInstances.Num(), *Band);
 	}
 
+	FStreetLightPlan StreetLightPlan(const FStreetLightInput& In)
+	{
+		FStreetLightPlan P;
+		const bool bLink = In.Class.EndsWith(TEXT("_link"));
+		const FString Base = bLink ? In.Class.LeftChop(5) : In.Class;
+		const bool bLitYes = In.bLitMapped && In.bLit;
+		// The map says it is dark, or maps the lamps themselves: the map decides.
+		if (In.bLitMapped && !In.bLit) return P;
+		if (In.MappedLamps >= 2 && In.MappedLamps * 120.0 >= In.LengthM) { P.Pattern = EStreetLightPattern::MappedOnly; return P; }
+		if (In.bDeco)
+		{
+			// Miami Beach's Art Deco district: post-top lanterns both sides (matched to the reference frame).
+			P.Pattern = EStreetLightPattern::Staggered; P.SpacingM = 33.0; P.PoleM = 5.2; P.bPostTop = true;
+			return P;
+		}
+		if (Base == TEXT("motorway") || Base == TEXT("trunk"))
+		{
+			// Freeways are lit at interchanges and in some cities only: where the map says so (estimate: none otherwise).
+			if (bLitYes) { P.Pattern = EStreetLightPattern::OneSide; P.SpacingM = 61.0; P.PoleM = 12.2; }
+			return P;
+		}
+		// Open country: no street lights (rural roads are lit at a few warranted junctions only).
+		if (!In.bBuiltUp && !bLitYes) return P;
+		if (Base == TEXT("primary") || Base == TEXT("secondary") || Base == TEXT("tertiary"))
+		{
+			// Arterials and collectors: 150-250 ft between lights (Phoenix, Corpus Christi and San Angelo standards);
+			// 30 ft poles; wide streets alternate sides (estimate: from 14 m of pavement).
+			P.PoleM = 9.1;
+			if (In.WidthM >= 14.0) { P.Pattern = EStreetLightPattern::Staggered; P.SpacingM = 61.0; }
+			else { P.Pattern = EStreetLightPattern::OneSide; P.SpacingM = 55.0; }
+			return P;
+		}
+		// Local streets: a light at each intersection and mid-block ones 300-600 ft apart on one side
+		// (Boise, Durham, Sacramento County, Moorhead and Chula Vista standards); 25 ft poles.
+		P.Pattern = EStreetLightPattern::Junctions; P.SpacingM = 110.0; P.PoleM = 7.6;
+		return P;
+	}
+
 	void BuildStreetLights(const FContext& X)
 	{
 		FOsdsTileBuild& B = X.B;
 		const FOsdsRoadNetwork& Roads = B.Roads;
 		FOsdsMeshData& Props = B.Layer(EOsdsTileLayer::Props);
 		const bool bDeco = StyleForPlace(X.LatDeg, X.LonDeg) == EBuildingStyle::MiamiBeachDeco;
-		// Poles every 33 m on curbed sides, staggered side to side, anchored to the world
-		// so the rhythm runs on across tile seams.
-		constexpr double SpacingM = 33.0;
 		// Miami Beach's poles are light grey (as in the reference frame), the lanterns small drums.
 		const FLinearColor PoleColour = bDeco ? FLinearColor::FromSRGBColor(FColor(176, 180, 180)) : FLinearColor::FromSRGBColor(FColor(150, 152, 150));
 		const FLinearColor LensColour(1.0f, 0.86f, 0.68f);
+		TArray<FVector2d> Stand; // every pole of the tile so far, tile m
+		int32 Mapped = 0, AtJunctions = 0, ByRule = 0, Refused = 0;
+
+		// One pole: Out points away from the road, RoadZ is the walk or road edge height beside it.
+		auto AddPole = [&](const FVector2d& Base2, const FVector2d& Out, double Kerb, double PoleH, bool bPostTop, double MinApartM)
+		{
+			if (Base2.X < 0.0 || Base2.Y < 0.0 || Base2.X > X.Side || Base2.Y > X.Side) return false;
+			for (const FVector2d& Q : Stand) { if (FVector2d::DistSquared(Q, Base2) < MinApartM * MinApartM) return false; }
+			// Never in a carriageway (any road's, a junction pad's, the shared CanStandAt rule), a building or water.
+			if (!Roads.CanStandAt(Base2) || IsInsideBuilding(X.Data, X.Side, Base2) || (X.IsWater && X.IsWater(Base2))) { ++Refused; return false; }
+			const float Seed = static_cast<float>(Unit(Hash(GetTypeHash(Base2.X * 10.0), GetTypeHash(Base2.Y * 10.0))));
+			FWriter W{ Props, Seed };
+			// The pole's foot goes into the ground under it: the sidewalk top was its height, and where
+			// the verge or the ground is lower the pole floated (Detroit review).
+			const double GroundZ = B.TerrainN > 0 ? B.TerrainHeightAt(Base2) : Kerb;
+			const double Foot = FMath::Min(Kerb, GroundZ) - 0.3;
+			// Pole: a slim hexagonal shaft.
+			constexpr int32 PSides = 6;
+			const double Rb = bPostTop ? 0.09 : 0.1, Rt = bPostTop ? 0.06 : 0.065;
+			for (int32 s = 0; s < PSides; ++s)
+			{
+				const double Aa = UE_DOUBLE_TWO_PI * s / PSides, Ab = UE_DOUBLE_TWO_PI * (s + 1) / PSides;
+				const FVector2d Da(FMath::Cos(Aa), FMath::Sin(Aa)), Db(FMath::Cos(Ab), FMath::Sin(Ab));
+				const FVector2d Nm = (Da + Db).GetSafeNormal();
+				const FVector3d P[4] = { FVector3d(Base2.X + Da.X * Rb, Base2.Y + Da.Y * Rb, Foot), FVector3d(Base2.X + Db.X * Rb, Base2.Y + Db.Y * Rb, Foot),
+					FVector3d(Base2.X + Db.X * Rt, Base2.Y + Db.Y * Rt, Kerb + PoleH), FVector3d(Base2.X + Da.X * Rt, Base2.Y + Da.Y * Rt, Kerb + PoleH) };
+				const FVector2D UV[4] = { FVector2D(0, 0), FVector2D(0.1, 0), FVector2D(0.1, PoleH), FVector2D(0, PoleH) };
+				W.Quad(P, FVector(Nm.X, Nm.Y, 0.0), PoleColour, UV, Kind::Metal);
+			}
+			FVector Lamp;
+			const FVector2d Tg(-Out.Y, Out.X);
+			if (bPostTop)
+			{
+				// A post-top lantern: a glass drum under a dark cap.
+				const FVector2d L0 = Base2 - Out * 0.13, L1 = Base2 + Out * 0.13;
+				W.Slab(L0 - Tg * 0.13, L1 - Tg * 0.13, Tg, 0.0, 0.26, Kerb + PoleH, Kerb + PoleH + 0.42, LensColour, Kind::LampGlass, 0.0, Kerb, true, true);
+				W.Slab(L0 - Tg * 0.17 - Out * 0.04, L1 - Tg * 0.17 + Out * 0.04, Tg, 0.0, 0.34, Kerb + PoleH + 0.42, Kerb + PoleH + 0.52, PoleColour, Kind::Metal, 0.0, Kerb, true, true);
+				Lamp = Cm3(Base2, Kerb + PoleH + 0.2);
+			}
+			else
+			{
+				// A davit arm reaching 1.8 m over the road and a flat LED head.
+				const FVector2d ArmEnd = Base2 - Out * 1.8;
+				W.Slab(Base2 - Tg * 0.04, Base2 + Tg * 0.04, -Out, 0.0, 1.8, Kerb + PoleH - 0.06, Kerb + PoleH + 0.04, PoleColour, Kind::Metal, 0.0, Kerb, true, true);
+				W.Slab(ArmEnd - Tg * 0.17, ArmEnd + Tg * 0.17, -Out, -0.1, 0.55, Kerb + PoleH - 0.12, Kerb + PoleH + 0.02, PoleColour, Kind::Metal, 0.0, Kerb, true, false);
+				const FVector2d Q[4] = { ArmEnd - Tg * 0.14, ArmEnd + Tg * 0.14, ArmEnd + Tg * 0.14 - Out * 0.5, ArmEnd - Tg * 0.14 - Out * 0.5 };
+				W.Flat(Q, Kerb + PoleH - 0.125, false, LensColour, Kind::LampGlass);
+				Lamp = Cm3(ArmEnd - Out * 0.25, Kerb + PoleH - 0.15);
+			}
+			B.LampPointsCm.Add(Lamp);
+			B.LampBasesCm.Add(Cm3(Base2, GroundZ));
+			++B.StreetLights;
+			Stand.Add(Base2);
+			return true;
+		};
+		// A pole beside ribbon r at (segment i, Tt) on side SideIndex, at least OffsetM beyond the paved edge.
+		auto PoleBeside = [&](int32 r, int32 i, double Tt, int32 SideIndex, double OffsetM, double PoleH, bool bPostTop, double MinApartM)
+		{
+			const FOsdsRibbon& Ribbon = Roads.Ribbons[r];
+			const FOsdsRibbonSide& Side = Ribbon.Sides[SideIndex];
+			const FOsdsRibbonStation& A = Ribbon.St[i];
+			const FOsdsRibbonStation& Bs = Ribbon.St[i + 1];
+			if (A.bBridge || Bs.bBridge) return false;
+			const double Sgn = SideIndex == 0 ? -1.0 : 1.0;
+			const EOsdsRoadEdge Edge = Side.Edge.IsValidIndex(i) ? Side.Edge[i] : EOsdsRoadEdge::Rural;
+			const bool bKerb = Edge == EOsdsRoadEdge::Kerb;
+			const FVector2d C = FMath::Lerp(A.C, Bs.C, Tt);
+			const FVector2d R = FMath::Lerp(A.R, Bs.R, Tt).GetSafeNormal();
+			const double HalfW = FMath::Lerp(A.HalfW, Bs.HalfW, Tt);
+			const double Behind = bKerb ? OsdsRoadSection::GutterM + OsdsRoadSection::CurbBatterM + OsdsRoadSection::CurbTopM + 0.55
+				: Edge == EOsdsRoadEdge::Town ? OsdsRoadSection::TownEdgeM + 0.3 : OsdsRoadSection::RuralShoulderM + 0.6;
+			const FVector2d Out = R * Sgn;
+			const FVector2d Base2 = C + Out * (HalfW + FMath::Max(Behind, OffsetM));
+			const double Kerb = FMath::Lerp(A.Height(HalfW * Sgn), Bs.Height(HalfW * Sgn), Tt) + (bKerb ? -OsdsRoadSection::GutterDropM + OsdsRoadSection::CurbFaceM : 0.0);
+			return AddPole(Base2, Out, Kerb, PoleH, bPostTop, MinApartM);
+		};
+
+		// 1. The lamps the map has (OpenStreetMap highway=street_lamp), where it has them.
+		TArray<int32> LampsOn; LampsOn.Init(0, Roads.Ribbons.Num());
+		if (X.Cells)
+		{
+			for (const FOsdsPlacedPoint& Pt : X.Cells->Points)
+			{
+				if (Pt.Kind != TEXT("street_lamp")) continue;
+				if (!Roads.Ribbons.IsValidIndex(Pt.Ribbon) || Pt.OffsetM > 12.0)
+				{
+					// Off the streets (a park, a car park, a path): a 14 ft post-top lantern where it is mapped.
+					if (AddPole(Pt.PositionM, FVector2d(1.0, 0.0), B.TerrainN > 0 ? B.TerrainHeightAt(Pt.PositionM) : X.Data.HeightAtUnit(Pt.PositionM / X.Side), 4.2, true, 3.0)) ++Mapped;
+					continue;
+				}
+				++LampsOn[Pt.Ribbon];
+				const FOsdsRibbon& Ribbon = Roads.Ribbons[Pt.Ribbon];
+				int32 i = 0;
+				while (i + 2 < Ribbon.St.Num() && Ribbon.St[i + 1].S < Pt.S) ++i;
+				if (i + 1 >= Ribbon.St.Num()) continue;
+				const double Tt = FMath::Clamp((Pt.S - Ribbon.St[i].S) / FMath::Max(Ribbon.St[i + 1].S - Ribbon.St[i].S, 1e-6), 0.0, 1.0);
+				const bool bMajorRoad = Ribbon.bMajor;
+				// A lamp mapped in the road or the gutter goes behind the edge (PoleBeside's least offset).
+				if (PoleBeside(Pt.Ribbon, i, Tt, Pt.Side, Pt.OffsetM, bDeco ? 5.2 : bMajorRoad ? 9.1 : 7.6, bDeco, 3.0)) ++Mapped;
+			}
+		}
+
+		// 2. Where the map has none, by rule (StreetLightPlan): the road's class, whether the place is
+		// built up, and the map's lit=* tag. Anchored to the world so the rhythm runs on across tile seams.
 		for (int32 r = 0; r < Roads.Ribbons.Num(); ++r)
 		{
 			const FOsdsRibbon& Ribbon = Roads.Ribbons[r];
-			if (Ribbon.bService || Ribbon.bTrack || Ribbon.St.Num() < 2) continue;
+			if (Ribbon.bService || Ribbon.bTrack || Ribbon.bPit || Ribbon.St.Num() < 2) continue;
 			const FVector2d T0 = Ribbon.St[0].T;
 			const double Canon = (T0.X > 1e-6 || (FMath::Abs(T0.X) <= 1e-6 && T0.Y > 0.0)) ? 1.0 : -1.0;
 			const FVector2d World0(static_cast<double>(X.Data.Id.X) * X.Side + Ribbon.St[0].C.X, static_cast<double>(X.Data.Id.Y) * X.Side + Ribbon.St[0].C.Y);
 			const double Anchor = FVector2d::DotProduct(World0, T0) * Canon;
+			// The canonical right side carries a one-sided row, so both tiles of a seam choose the same side.
+			const int32 RowSide = Canon > 0.0 ? 1 : 0;
+			auto PlanAt = [&](int32 i)
+			{
+				FStreetLightInput In;
+				In.Class = Ribbon.Class;
+				In.bDeco = bDeco;
+				In.MappedLamps = LampsOn[r];
+				In.LengthM = Ribbon.Length();
+				In.WidthM = 2.0 * Ribbon.St[i].HalfW;
+				for (int32 Sd = 0; Sd < 2; ++Sd) In.bBuiltUp |= Ribbon.Sides[Sd].Edge.IsValidIndex(i) && Ribbon.Sides[Sd].Edge[i] != EOsdsRoadEdge::Rural;
+				if (const FOsdsCellContext* Cell = X.Cells ? X.Cells->At(r, Ribbon.St[i].S) : nullptr)
+				{
+					In.bLitMapped = Cell->bLitMapped;
+					In.bLit = Cell->Lit != TEXT("no") && Cell->Lit != TEXT("disused");
+				}
+				return StreetLightPlan(In);
+			};
+			// 2a. A light at each intersection of a local street: where a public road starts to cross the row's side.
+			for (int32 i = 0; i + 1 < Ribbon.St.Num(); ++i)
+			{
+				const FOsdsRibbonSide& Side = Ribbon.Sides[RowSide];
+				if (!Side.Cut.IsValidIndex(i + 1) || Side.Cut[i] || !Side.Cut[i + 1]) continue;
+				const FStreetLightPlan Plan = PlanAt(i);
+				if (Plan.Pattern != EStreetLightPattern::Junctions) continue;
+				const FOsdsRibbonStation& Next = Ribbon.St[i + 1];
+				FOsdsRoadHit Crossing;
+				if (!Roads.FindCarriageway(Next.C + Next.R * ((RowSide == 0 ? -1.0 : 1.0) * (Next.HalfW + 1.0)), Crossing, r) || !Roads.Ribbons.IsValidIndex(Crossing.Ribbon)) continue;
+				const FOsdsRibbon& Other = Roads.Ribbons[Crossing.Ribbon];
+				if (Other.bService || Other.bTrack || Other.Class == TEXT("service")) continue;
+				// 3 m back from the corner, clear of the curb return.
+				int32 k = i;
+				while (k > 0 && Next.S - Ribbon.St[k].S < 3.0) --k;
+				if (Side.Cut.IsValidIndex(k) && Side.Cut[k]) continue;
+				if (PoleBeside(r, k, 0.0, RowSide, 0.0, Plan.PoleM, Plan.bPostTop, 30.0)) ++AtJunctions;
+			}
+			// 2b. The row along the street.
 			for (int32 SideIndex = 0; SideIndex < 2; ++SideIndex)
 			{
 				const FOsdsRibbonSide& Side = Ribbon.Sides[SideIndex];
-				const double Sgn = SideIndex == 0 ? -1.0 : 1.0;
-				const double Stagger = SideIndex == 0 ? 0.0 : 0.5 * SpacingM;
 				for (int32 i = 0; i + 1 < Ribbon.St.Num(); ++i)
 				{
-					if (!Side.Edge.IsValidIndex(i) || Side.Edge[i] == EOsdsRoadEdge::Rural) continue;
 					if (Side.Cut.IsValidIndex(i) && (Side.Cut[i] || (Side.Cut.IsValidIndex(i + 1) && Side.Cut[i + 1]))) continue;
+					const FStreetLightPlan Plan = PlanAt(i);
+					if (Plan.Pattern == EStreetLightPattern::None || Plan.Pattern == EStreetLightPattern::MappedOnly) continue;
+					const bool bBoth = Plan.Pattern == EStreetLightPattern::Staggered;
+					if (!bBoth && SideIndex != RowSide) continue;
+					// A curbed side too narrow for a pole has none.
+					const bool bKerb = Side.Edge.IsValidIndex(i) && Side.Edge[i] == EOsdsRoadEdge::Kerb;
+					if (bKerb && Side.SidewalkM.IsValidIndex(i) && Side.SidewalkM[i] < 1.2) continue;
 					const FOsdsRibbonStation& A = Ribbon.St[i];
 					const FOsdsRibbonStation& Bs = Ribbon.St[i + 1];
+					const double Stagger = bBoth && SideIndex != RowSide ? 0.5 * Plan.SpacingM : 0.0;
 					const double U0 = Anchor + Canon * (A.S - Ribbon.St[0].S) - Stagger, U1 = Anchor + Canon * (Bs.S - Ribbon.St[0].S) - Stagger;
 					const double Lo = FMath::Min(U0, U1), Hi = FMath::Max(U0, U1);
-					for (double Mark = FMath::CeilToDouble(Lo / SpacingM) * SpacingM; Mark < Hi; Mark += SpacingM)
+					if (Hi - Lo < 1e-6) continue;
+					for (double Mark = FMath::CeilToDouble(Lo / Plan.SpacingM) * Plan.SpacingM; Mark < Hi; Mark += Plan.SpacingM)
 					{
-						const double Tt = (Mark - U0) / (U1 - U0);
-						const FVector2d C = FMath::Lerp(A.C, Bs.C, Tt);
-						const FVector2d R = FMath::Lerp(A.R, Bs.R, Tt).GetSafeNormal();
-						const double HalfW = FMath::Lerp(A.HalfW, Bs.HalfW, Tt);
-						const bool bKerb = Side.Edge[i] == EOsdsRoadEdge::Kerb;
-						const double Walk = Side.SidewalkM.IsValidIndex(i) ? Side.SidewalkM[i] : 1.8;
-						if (bKerb && Walk < 1.2) continue;
-						const FVector2d Out = R * Sgn;
-						const FVector2d Base2 = C + Out * (HalfW + (bKerb ? OsdsRoadSection::GutterM + OsdsRoadSection::CurbBatterM + OsdsRoadSection::CurbTopM + 0.55 : OsdsRoadSection::TownEdgeM + 0.3));
-						if (IsInsideBuilding(X.Data, X.Side, Base2) || !Roads.CanStandAt(Base2)) continue;
-						const double Kerb = FMath::Lerp(A.Height(HalfW * Sgn), Bs.Height(HalfW * Sgn), Tt) + (bKerb ? -OsdsRoadSection::GutterDropM + OsdsRoadSection::CurbFaceM : 0.0);
-						const float Seed = static_cast<float>(Unit(Hash(GetTypeHash(Base2.X * 10.0), GetTypeHash(Base2.Y * 10.0))));
-						FWriter W{ Props, Seed };
-						const double PoleH = bDeco ? 5.2 : 8.5;
-						// The pole's foot goes into the ground under it: the sidewalk top was its height, and where
-						// the verge or the ground is lower the pole floated (Detroit review).
-						const double GroundZ = B.TerrainN > 0 ? B.TerrainHeightAt(Base2) : Kerb;
-						const double Foot = FMath::Min(Kerb, GroundZ) - 0.3;
-						// Pole: a slim hexagonal shaft.
-						constexpr int32 PSides = 6;
-						const double Rb = bDeco ? 0.09 : 0.1, Rt = bDeco ? 0.06 : 0.065;
-						for (int32 s = 0; s < PSides; ++s)
-						{
-							const double Aa = UE_DOUBLE_TWO_PI * s / PSides, Ab = UE_DOUBLE_TWO_PI * (s + 1) / PSides;
-							const FVector2d Da(FMath::Cos(Aa), FMath::Sin(Aa)), Db(FMath::Cos(Ab), FMath::Sin(Ab));
-							const FVector2d Nm = (Da + Db).GetSafeNormal();
-							const FVector3d P[4] = { FVector3d(Base2.X + Da.X * Rb, Base2.Y + Da.Y * Rb, Foot), FVector3d(Base2.X + Db.X * Rb, Base2.Y + Db.Y * Rb, Foot),
-								FVector3d(Base2.X + Db.X * Rt, Base2.Y + Db.Y * Rt, Kerb + PoleH), FVector3d(Base2.X + Da.X * Rt, Base2.Y + Da.Y * Rt, Kerb + PoleH) };
-							const FVector2D UV[4] = { FVector2D(0, 0), FVector2D(0.1, 0), FVector2D(0.1, PoleH), FVector2D(0, PoleH) };
-							W.Quad(P, FVector(Nm.X, Nm.Y, 0.0), PoleColour, UV, Kind::Metal);
-						}
-						FVector Lamp;
-						if (bDeco)
-						{
-							// A post-top lantern: a glass drum under a dark cap.
-							const FVector2d L0 = Base2 - Out * 0.13, L1 = Base2 + Out * 0.13;
-							const FVector2d Tg(-Out.Y, Out.X);
-							W.Slab(L0 - Tg * 0.13, L1 - Tg * 0.13, Tg, 0.0, 0.26, Kerb + PoleH, Kerb + PoleH + 0.42, LensColour, Kind::LampGlass, 0.0, Kerb, true, true);
-							W.Slab(L0 - Tg * 0.17 - Out * 0.04, L1 - Tg * 0.17 + Out * 0.04, Tg, 0.0, 0.34, Kerb + PoleH + 0.42, Kerb + PoleH + 0.52, PoleColour, Kind::Metal, 0.0, Kerb, true, true);
-							Lamp = Cm3(Base2, Kerb + PoleH + 0.2);
-						}
-						else
-						{
-							// A davit arm reaching 1.8 m over the road and a flat LED head.
-							const FVector2d ArmEnd = Base2 - Out * 1.8;
-							const FVector2d Tg(-Out.Y, Out.X);
-							W.Slab(Base2 - Tg * 0.04, Base2 + Tg * 0.04, -Out, 0.0, 1.8, Kerb + PoleH - 0.06, Kerb + PoleH + 0.04, PoleColour, Kind::Metal, 0.0, Kerb, true, true);
-							W.Slab(ArmEnd - Tg * 0.17, ArmEnd + Tg * 0.17, -Out, -0.1, 0.55, Kerb + PoleH - 0.12, Kerb + PoleH + 0.02, PoleColour, Kind::Metal, 0.0, Kerb, true, false);
-							const FVector2d Q[4] = { ArmEnd - Tg * 0.14, ArmEnd + Tg * 0.14, ArmEnd + Tg * 0.14 - Out * 0.5, ArmEnd - Tg * 0.14 - Out * 0.5 };
-							W.Flat(Q, Kerb + PoleH - 0.125, false, LensColour, Kind::LampGlass);
-							Lamp = Cm3(ArmEnd - Out * 0.25, Kerb + PoleH - 0.15);
-						}
-						B.LampPointsCm.Add(Lamp);
-						++B.StreetLights;
+						if (PoleBeside(r, i, (Mark - U0) / (U1 - U0), SideIndex, 0.0, Plan.PoleM, Plan.bPostTop, 0.45 * Plan.SpacingM)) ++ByRule;
 					}
 				}
 			}
+		}
+		if (B.StreetLights > 0 || Refused > 0)
+		{
+			UE_LOG(LogTemp, Display, TEXT("OSDS tile %s: street lights: %d mapped, %d at junctions, %d along streets (%d spots refused)"),
+				*OsdsTileName(X.Data.Id), Mapped, AtJunctions, ByRule, Refused);
 		}
 	}
 
@@ -2460,7 +2594,9 @@ namespace OsdsTileDetail
 	void AddStopSign(FOsdsMeshData& Props, const FVector2d& BaseM, double GroundZM, const FVector2d& FacingIn)
 	{
 		const FVector2d F = FacingIn.GetSafeNormal();      // out of the face, toward the drivers
-		const FVector2d Across(-F.Y, F.X);                  // the face's horizontal axis
+		// The reader's right (x east, y south: a driver heading -F has (F.y, -F.x) on the right). It was the
+		// reader's left, and STOP read mirrored.
+		const FVector2d Across(F.Y, -F.X);
 		FWriter W{ Props, 0.37f };
 		const FLinearColor Steel = FLinearColor::FromSRGBColor(FColor(150, 154, 156));
 		const FLinearColor Red = FLinearColor::FromSRGBColor(FColor(178, 24, 36));
@@ -2474,7 +2610,8 @@ namespace OsdsTileDetail
 		{
 			const FVector2d A = Corner[k], B = Corner[(k + 1) % 4];
 			const FVector2d N = ((A + B) * 0.5 - BaseM).GetSafeNormal();
-			W.Panel(A, B, GroundZM - 0.1, Top - 0.05, N, Steel, Kind::Metal, 0.0, GroundZM);
+			// The foot goes 1.5 m down: a verge lower than the road's edge left the post in the air.
+			W.Panel(A, B, GroundZM - 1.5, Top - 0.05, N, Steel, Kind::Metal, 0.0, GroundZM);
 		}
 		// The face stands just in front of the post; the octagon across flats SignAcross.
 		const FVector2d Face = BaseM + F * (PostHalf + 0.01);
