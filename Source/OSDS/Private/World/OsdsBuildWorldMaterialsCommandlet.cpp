@@ -20,6 +20,7 @@
 #include "World/OsdsStreetProps.h"
 #include "Engine/StaticMesh.h"
 #include "Environment/OsdsRain.h"
+#include "Gameplay/OsdsTyreMarks.h"
 #include "Presentation/OsdsCarClock.h"
 #include "Presentation/OsdsCarMaterialLibrary.h"
 #include "Presentation/OsdsCarMirror.h"
@@ -148,6 +149,7 @@ int32 UOsdsBuildWorldMaterialsCommandlet::Main(const FString& Params)
 	SaveCopy(OsdsCarMirror::Get(), TEXT("/Game/Vehicle/Materials/M_OsdsCarMirror"));
 	SaveCopy(OsdsLowBeamPattern::Get(), TEXT("/Game/Vehicle/Materials/LF_OsdsLowBeam"));
 	SaveCopy(OsdsRain::GetMaterial(), FPackageName::ObjectPathToPackageName(FString(OsdsRain::MaterialPath())));
+	SaveCopy(UOsdsTyreMarks::GetMaterial(), FPackageName::ObjectPathToPackageName(FString(UOsdsTyreMarks::MaterialPath())));
 	// The land to the horizon (World/OsdsRegionalTerrain).
 	SaveCopy(AOsdsRegionalTerrain::BuildMaterial(GetTransientPackage(), TEXT("M_OsdsLandscapeBuild"), RF_Transient),
 		FPackageName::ObjectPathToPackageName(AOsdsRegionalTerrain::MaterialPath()));
