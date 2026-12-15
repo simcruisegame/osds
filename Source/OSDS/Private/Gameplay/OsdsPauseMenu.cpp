@@ -151,6 +151,7 @@ const TArray<FRowInfo>& SOsdsPauseMenu::Rows(int32 InPage)
 		Row(EOsdsMenuRow::Graphics, EKind::Segmented, EIcon::Screen, TEXT("Graphics quality"), TEXT("Auto, Low, Medium, High or Ultra"), TEXT("Auto chooses a quality preset for this graphics card. Lower settings reduce the GPU load.")),
 		Row(EOsdsMenuRow::Upscaler, EKind::Segmented, EIcon::Screen, TEXT("Upscaler"), TEXT(""), TEXT("TSR is the default. DLSS works on NVIDIA RTX cards only after you fetch it yourself (scripts/fetch-dlss.ps1, editor build); otherwise TSR is used.")),
 		Row(EOsdsMenuRow::UpdateCheck, EKind::Segmented, EIcon::Star, TEXT("Check for updates"), TEXT(""), TEXT("On: at each start the game asks GitHub once for the newest version and tells you here when there is one. It sends nothing about you or your PC. Off: no request. The change counts from the next start.")),
+		Row(EOsdsMenuRow::StartScreen, EKind::Segmented, EIcon::Flag, TEXT("Start screen"), TEXT(""), TEXT("On: the game opens on the start screen. Off: the game puts you on a road at once, somewhere new each time.")),
 	};
 	switch (InPage)
 	{
@@ -318,7 +319,7 @@ TSharedRef<SWidget> SOsdsPauseMenu::BuildPage(int32 P)
 			TArray<FString> Options;
 			if (R == EOsdsMenuRow::SpeedUnits) Options = { TEXT("mph"), TEXT("km/h") };
 			else if (R == EOsdsMenuRow::Upscaler) Options = { TEXT("TSR"), TEXT("DLSS") };
-			else if (R == EOsdsMenuRow::UpdateCheck) Options = { TEXT("On"), TEXT("Off") };
+			else if (R == EOsdsMenuRow::UpdateCheck || R == EOsdsMenuRow::StartScreen) Options = { TEXT("On"), TEXT("Off") };
 			else if (R == EOsdsMenuRow::Graphics) Options = { TEXT("Auto"), TEXT("Low"), TEXT("Medium"), TEXT("High"), TEXT("Ultra") };
 			else Options = { TEXT("Natural"), TEXT("True FOV"), TEXT("Wide") };
 			Widget = SNew(SOsdsSegmentedRow).Width(RowWidth).Focused(Focused).OnHover(Hover).OnClick(Click)
@@ -703,7 +704,7 @@ void SOsdsListMenu::Construct(const FArguments& InArgs)
 	ChildSlot
 	[
 		SNew(SOverlay)
-		+ SOverlay::Slot()[OsdsMenuBackdrop(1.f, true)]
+		+ SOverlay::Slot()[OsdsMenuBackdrop(InArgs._Backdrop, InArgs._Backdrop >= 1.f)]
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(96.f, 56.f, 0.f, 0.f)
 		[
 			SNew(SVerticalBox)

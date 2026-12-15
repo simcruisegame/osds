@@ -8,6 +8,7 @@
 #include "Gameplay/OsdsLapBook.h"
 #include "Gameplay/OsdsLogbook.h"
 #include "Gameplay/OsdsMedals.h"
+#include "Gameplay/OsdsStartScreen.h"
 #include "OsdsGameInstance.h"
 #include "Vehicle/OsdsVehicleMovementComponent.h"
 
@@ -201,6 +202,11 @@ void AOsdsPlayerController::LeaveSubScreen()
 		OpenPauseMenu(Page, Row);
 		return;
 	}
+	if (bAtStart)
+	{
+		OpenStartScreen(StartRow);
+		return;
+	}
 	CloseOverlays();
 }
 
@@ -289,6 +295,8 @@ FOsdsMenuState AOsdsPlayerController::MenuState() const
 	Graphics->Chosen = static_cast<int32>(FOsdsGraphics::SavedChoice());
 	Set(EOsdsMenuRow::Upscaler, FOsdsGraphics::WantsDlss() ? TEXT("DLSS") : TEXT("TSR"))->Chosen = FOsdsGraphics::WantsDlss() ? 1 : 0;
 	Set(EOsdsMenuRow::UpdateCheck, UOsdsVersionSubsystem::IsCheckEnabled() ? TEXT("On") : TEXT("Off"))->Chosen = UOsdsVersionSubsystem::IsCheckEnabled() ? 0 : 1;
+
+	Set(EOsdsMenuRow::StartScreen, OsdsStartScreen::IsEnabled() ? TEXT("On") : TEXT("Off"))->Chosen = OsdsStartScreen::IsEnabled() ? 0 : 1;
 
 	if (const UOsdsRouteSubsystem* Gps = UOsdsRouteSubsystem::Get(GetWorld()); Gps && Gps->HasRoute())
 	{
@@ -470,8 +478,49 @@ void AOsdsPlayerController::MenuAction(EOsdsMenuRow Row, int32 Dir)
 		ShowMessage(bWant ? TEXT("The game checks for updates at the next start") : TEXT("No update check from the next start"), 3.f);
 		break;
 	}
+	case EOsdsMenuRow::StartScreen:
+		// Left picks On, right Off, A switches; it counts from the next launch.
+		OsdsStartScreen::SetEnabled(Dir < 0 ? true : Dir > 0 ? false : !OsdsStartScreen::IsEnabled());
+		break;
 	default: break;
 	}
+}
+
+void AOsdsPlayerController::OpenStartScreen()
+{
+	OpenStartScreen(EOsdsStartRow::Continue);
+}
+
+void AOsdsPlayerController::OpenStartScreen(EOsdsStartRow Row)
+{
+	CloseOverlays();
+	bAtStart = true;
+	ReturnPage = -1;
+	StartRow = Row;
+	const AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr;
+	const UOsdsGameInstance* Instance = Cast<UOsdsGameInstance>(GetGameInstance());
+	const FOsdsCarDefinition* Car = Instance && Mode ? Instance->FindCarDefinition(Mode->GetCarId()) : nullptr;
+	const TSharedRef<SOsdsListMenu> Screen = OsdsStartScreen::Build(
+		OsdsStartScreen::Rows(Mode && Mode->IsContinuing() ? Mode->GetPlace().Title : FString(), Car ? Car->Name : FString()), Row, bUsingGamepad,
+		[this](EOsdsStartRow Chosen)
+		{
+			StartRow = Chosen;
+			switch (Chosen)
+			{
+			case EOsdsStartRow::Continue: CloseOverlays(); break;  // the place is loading, or loaded, already
+			case EOsdsStartRow::FreeDrive: OpenPlaceSearch(bUsingGamepad); break;
+			case EOsdsStartRow::RaceTracks: OpenRaceTracks(); break;
+			case EOsdsStartRow::Logbook: OpenLogbook(); break;
+			case EOsdsStartRow::Settings: OpenPauseMenu(3); break;
+			case EOsdsStartRow::Quit: OpenQuitConfirm(); break;
+			default: break;
+			}
+		},
+		[this]() { StartRow = EOsdsStartRow::Quit; OpenQuitConfirm(); });
+	ListPanel = Screen;
+	StartPanel = Screen;
+	bStartContinuing = Mode && Mode->IsContinuing();
+	ShowOverlay(Screen, Screen);
 }
 
 void AOsdsPlayerController::OpenPauseMenu(int32 Page, int32 Row)
@@ -490,11 +539,16 @@ void AOsdsPlayerController::OpenPauseMenu(int32 Page, int32 Row)
 		.OnPage_Lambda([this](int32 P)
 		{
 			// Seat & view keeps the world running so the view can be judged.
-			if (PausePanel.IsValid()) SetPause(P != 2);
+			if (PausePanel.IsValid()) SetPause(P != 2 && !bAtStart);
 		})
-		.OnClose_Lambda([this]() { ReturnPage = -1; CloseOverlays(); });
+		.OnClose_Lambda([this]()
+		{
+			ReturnPage = -1;
+			if (bAtStart) OpenStartScreen(StartRow);
+			else CloseOverlays();
+		});
 	ShowOverlay(PausePanel.ToSharedRef(), PausePanel);
-	SetPause(Page != 2);
+	SetPause(Page != 2 && !bAtStart);
 }
 
 void AOsdsPlayerController::OpenRoutePlanner()
@@ -709,7 +763,25 @@ void AOsdsPlayerController::UpdateLogbook()
 		// A state counts when the car drives in it.
 		if (const UOsdsLiveWorldSubsystem* Live = UOsdsLiveWorldSubsystem::Get(GetWorld())) Book.AddState(Live->GetStateCode());
 	}
-	Book.Tick(FPlatformTime::Seconds());
+	const double Now = FPlatformTime::Seconds();
+	const AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr;
+	double Lon = 0.0, Lat = 0.0;
+	if (!bAtStart && Mode && Mode->IsDriveReady() && Now - LastPlaceNotedS >= 1.0 && Mode->WorldToLonLat(Car->GetActorLocation(), Lon, Lat))
+	{
+		// Where Continue starts the next time: here, or this race track's line.
+		LastPlaceNotedS = Now;
+		const FOsdsPlace& Place = Mode->GetPlace();
+		const double AwayM = FVector2d((Lon - Place.Lon) * 111320.0 * FMath::Cos(FMath::DegreesToRadians(Lat)), (Lat - Place.Lat) * 110574.0).Size();
+		FOsdsLastPlace Last;
+		const bool bNear = AwayM < 8000.0;
+		Last.Title = bNear ? Place.Title : FString(TEXT("Where you stopped"));
+		Last.TrackId = bNear ? OsdsTracks::Chosen() : FString();
+		Last.Lon = Lon;
+		Last.Lat = Lat;
+		Last.BearingDeg = OsdsPlaces::YawToBearingDeg(Car->GetActorRotation().Yaw);
+		Book.SetLastPlace(Last);
+	}
+	Book.Tick(Now);
 }
 
 void AOsdsPlayerController::OpenLogbook()
@@ -913,8 +985,8 @@ void AOsdsPlayerController::OpenQuitConfirm()
 	TArray<SOsdsListMenu::FItem> Items;
 	SOsdsListMenu::FItem Stay;
 	Stay.Icon = OsdsTheme::EIcon::Drive;
-	Stay.Title = TEXT("Keep driving");
-	Stay.Note = TEXT("Back to the menu");
+	Stay.Title = bAtStart ? TEXT("Stay") : TEXT("Keep driving");
+	Stay.Note = bAtStart ? TEXT("Back to the start screen") : TEXT("Back to the menu");
 	Items.Add(Stay);
 	SOsdsListMenu::FItem Quit;
 	Quit.Icon = OsdsTheme::EIcon::Back;

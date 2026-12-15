@@ -84,6 +84,18 @@ void FOsdsLogbook::AddTrip(const FOsdsLogbookTrip& Trip)
 	bChanged = true;
 }
 
+void FOsdsLogbook::SetLastPlace(const FOsdsLastPlace& Place)
+{
+	if (!FMath::IsFinite(Place.Lon) || !FMath::IsFinite(Place.Lat) || FMath::Abs(Place.Lat) > 82.0 || FMath::Abs(Place.Lon) > 180.0) return;
+	if (LastPlace.IsSet() && LastPlace->Title == Place.Title && LastPlace->TrackId == Place.TrackId)
+	{
+		const double M = FVector2d((Place.Lon - LastPlace->Lon) * 111320.0 * FMath::Cos(FMath::DegreesToRadians(Place.Lat)), (Place.Lat - LastPlace->Lat) * 110574.0).Size();
+		if (M < 20.0) return;
+	}
+	LastPlace = Place;
+	bChanged = true;
+}
+
 double FOsdsLogbook::TotalDistanceM() const
 {
 	double S = 0.0;
@@ -130,6 +142,16 @@ FString FOsdsLogbook::ToJson() const
 	Root->SetArrayField(TEXT("states"), States);
 	Root->SetNumberField(TEXT("trip_count"), NumTrips);
 	Root->SetArrayField(TEXT("trips"), Trips);
+	if (LastPlace.IsSet())
+	{
+		const TSharedRef<FJsonObject> O = MakeShared<FJsonObject>();
+		O->SetStringField(TEXT("title"), LastPlace->Title);
+		if (!LastPlace->TrackId.IsEmpty()) O->SetStringField(TEXT("track"), LastPlace->TrackId);
+		O->SetNumberField(TEXT("lon"), FMath::RoundToDouble(LastPlace->Lon * 1.0e7) / 1.0e7);
+		O->SetNumberField(TEXT("lat"), FMath::RoundToDouble(LastPlace->Lat * 1.0e7) / 1.0e7);
+		O->SetNumberField(TEXT("bearing_deg"), OneDecimal(LastPlace->BearingDeg));
+		Root->SetObjectField(TEXT("last_place"), O);
+	}
 	FString Text;
 	const TSharedRef<TJsonWriter<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>> Writer = TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Text);
 	FJsonSerializer::Serialize(Root, Writer);
@@ -142,6 +164,7 @@ bool FOsdsLogbook::FromJson(const FString& Json)
 	StateList.Reset();
 	TripList.Reset();
 	NumTrips = 0;
+	LastPlace.Reset();
 	bChanged = false;
 	TSharedPtr<FJsonObject> Root;
 	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Json);
@@ -178,6 +201,14 @@ bool FOsdsLogbook::FromJson(const FString& Json)
 			T.TimeS = Amount(**O, TEXT("time_s"));
 			AddTrip(T);
 		}
+	}
+	if (Root->TryGetObjectField(TEXT("last_place"), O))
+	{
+		FOsdsLastPlace P;
+		(*O)->TryGetStringField(TEXT("title"), P.Title);
+		(*O)->TryGetStringField(TEXT("track"), P.TrackId);
+		(*O)->TryGetNumberField(TEXT("bearing_deg"), P.BearingDeg);
+		if ((*O)->TryGetNumberField(TEXT("lon"), P.Lon) && (*O)->TryGetNumberField(TEXT("lat"), P.Lat)) SetLastPlace(P);
 	}
 	NumTrips = FMath::Max(NumTrips, static_cast<int32>(FMath::Min(Amount(*Root, TEXT("trip_count")), 1.0e9)));
 	bChanged = false;

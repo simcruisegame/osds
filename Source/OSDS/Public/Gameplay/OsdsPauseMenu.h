@@ -29,7 +29,7 @@ enum class EOsdsMenuRow : uint8
 	// Seat & view
 	Lens, HeadMotion, ScreenSize, EyeDistance, Seat,
 	// Settings
-	Sound, MasterVolume, EngineVolume, WorldVolume, HudLevel, HudMap, TrackHelpers, SpeedUnits, Rumble, StickSpeed, StickResponse, StickDeadZone, Trigger, Graphics, Upscaler, UpdateCheck,
+	Sound, MasterVolume, EngineVolume, WorldVolume, HudLevel, HudMap, TrackHelpers, SpeedUnits, Rumble, StickSpeed, StickResponse, StickDeadZone, Trigger, Graphics, Upscaler, UpdateCheck, StartScreen,
 	// Not a row: X on the Drive page while a route is on.
 	EndRoute,
 	Count,
@@ -177,7 +177,7 @@ public:
 	};
 	DECLARE_DELEGATE_OneParam(FOnChoose, int32);
 
-	SLATE_BEGIN_ARGS(SOsdsListMenu) : _Row(0), _bPad(true) {}
+	SLATE_BEGIN_ARGS(SOsdsListMenu) : _Row(0), _Backdrop(1.f), _bPad(true) {}
 		SLATE_ARGUMENT(FString, Title)
 		SLATE_ARGUMENT(FString, Help)
 		/** A small line above the pad hints (the race tracks' not-affiliated line). */
@@ -185,6 +185,8 @@ public:
 		SLATE_ARGUMENT(TArray<FItem>, Items)
 		/** The row chosen when the list opens (a list opened again after one of its rows changed a value). */
 		SLATE_ARGUMENT(int32, Row)
+		/** How much of the screen, from the left, the dark backdrop takes; less than 1 leaves the world clear beside it. */
+		SLATE_ARGUMENT(float, Backdrop)
 		SLATE_ARGUMENT(bool, bPad)
 		SLATE_EVENT(FOnChoose, OnChoose)
 		SLATE_EVENT(FSimpleDelegate, OnBack)

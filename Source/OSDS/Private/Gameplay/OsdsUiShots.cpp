@@ -104,7 +104,15 @@ namespace
 			case 9: Shot(TEXT("tune-car.png")); Next(1.0); break;
 			case 10: PC->OpenPauseMenu(2); Next(3.0); break;
 			case 11: Shot(TEXT("seat-and-view.png")); Next(2.0); break;
-			case 12:
+			case 12: PC->OpenStartScreen(); Next(2.5); break;
+			case 13: Shot(TEXT("start-screen.png")); Next(1.0); break;
+			case 14: PC->OpenLogbook(); Next(2.5); break;
+			case 15: Shot(TEXT("logbook.png")); Next(1.0); break;
+			case 16: PC->OpenBestLaps(); Next(2.5); break;
+			case 17: Shot(TEXT("best-laps.png")); Next(1.0); break;
+			case 18: PC->OpenPauseMenu(3); Next(2.5); break;
+			case 19: Shot(TEXT("settings.png")); Next(1.0); break;
+			case 20:
 				PC->CloseOverlays();
 				UE_LOG(LogOsdsUiShots, Display, TEXT("UISHOTS DONE in %s"), *Dir);
 				FPlatformMisc::RequestExit(false);

@@ -24,6 +24,17 @@ struct OSDS_API FOsdsLogbookTrip
 	FString Date;
 };
 
+/** Where the last drive was when it ended: the start screen's Continue. */
+struct OSDS_API FOsdsLastPlace
+{
+	FString Title;
+	/** The race track it was at (data/tracks), else empty. */
+	FString TrackId;
+	double Lon = 0.0;
+	double Lat = 0.0;
+	double BearingDeg = 0.0;
+};
+
 /**
  * The logbook: how far and how long, in which car, the US states visited and the road trips finished.
  * Saved/OSDS/logbook.json beside laps.json, written to a temporary file and moved into place, at most
@@ -47,6 +58,10 @@ public:
 	/** A two-letter state code; true when it is new. */
 	bool AddState(const FString& Code);
 	void AddTrip(const FOsdsLogbookTrip& Trip);
+
+	/** Noted for the next write when it is a new place (20 m or more from the last one). */
+	void SetLastPlace(const FOsdsLastPlace& Place);
+	const TOptional<FOsdsLastPlace>& GetLastPlace() const { return LastPlace; }
 
 	double TotalDistanceM() const;
 	double TotalTimeS() const;
@@ -78,6 +93,7 @@ private:
 	TArray<FOsdsLogbookCar> CarList;
 	TArray<FString> StateList;
 	TArray<FOsdsLogbookTrip> TripList;
+	TOptional<FOsdsLastPlace> LastPlace;
 	int32 NumTrips = 0;
 	bool bPersistent = false;
 	bool bChanged = false;
