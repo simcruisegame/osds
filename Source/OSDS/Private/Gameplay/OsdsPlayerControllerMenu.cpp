@@ -9,6 +9,7 @@
 #include "Gameplay/OsdsLogbook.h"
 #include "Gameplay/OsdsMedals.h"
 #include "Gameplay/OsdsStartScreen.h"
+#include "Gameplay/OsdsTripSubsystem.h"
 #include "OsdsGameInstance.h"
 #include "Vehicle/OsdsVehicleMovementComponent.h"
 
@@ -510,6 +511,7 @@ void AOsdsPlayerController::OpenStartScreen(EOsdsStartRow Row)
 			case EOsdsStartRow::Continue: CloseOverlays(); break;  // the place is loading, or loaded, already
 			case EOsdsStartRow::FreeDrive: OpenPlaceSearch(bUsingGamepad); break;
 			case EOsdsStartRow::RaceTracks: OpenRaceTracks(); break;
+			case EOsdsStartRow::RoadTrip: OpenRoadTrip(); break;
 			case EOsdsStartRow::Logbook: OpenLogbook(); break;
 			case EOsdsStartRow::Settings: OpenPauseMenu(3); break;
 			case EOsdsStartRow::Quit: OpenQuitConfirm(); break;
@@ -759,6 +761,7 @@ void AOsdsPlayerController::UpdateLogbook()
 	const FOsdsOdometer Driven = Movement->TakeDriven();
 	if (Driven.DistanceM > 0.0)
 	{
+		if (UOsdsTripSubsystem* Trip = UOsdsTripSubsystem::Get(GetWorld())) Trip->AddDriven(Driven.DistanceM);
 		Book.AddDriving(Car->GetRealCar().Id, Car->GetRealCar().Name, Driven.DistanceM, Driven.TimeS);
 		// A state counts when the car drives in it.
 		if (const UOsdsLiveWorldSubsystem* Live = UOsdsLiveWorldSubsystem::Get(GetWorld())) Book.AddState(Live->GetStateCode());
@@ -782,6 +785,139 @@ void AOsdsPlayerController::UpdateLogbook()
 		Book.SetLastPlace(Last);
 	}
 	Book.Tick(Now);
+}
+
+namespace
+{
+	SOsdsListMenu::FItem TripItem(OsdsTheme::EIcon Icon, const FString& Title, const FString& Note, const FString& Value = FString())
+	{
+		SOsdsListMenu::FItem Item;
+		Item.Icon = Icon;
+		Item.Title = Title;
+		Item.Note = Note;
+		Item.Value = Value;
+		return Item;
+	}
+}
+
+void AOsdsPlayerController::OpenRoadTrip(const FString& Problem)
+{
+	CloseOverlays();
+	const TSharedRef<SOsdsListMenu> List = SNew(SOsdsListMenu)
+		.Title(TEXT("Road trip"))
+		.Help(Problem.IsEmpty() ? FString(TEXT("Drive to another town. The signs show you the way.")) : Problem)
+		.Items({
+			TripItem(OsdsTheme::EIcon::Star, TEXT("Surprise me"), TEXT("A town 9 to 37 miles (15 to 60 km) away by road")),
+			TripItem(OsdsTheme::EIcon::Search, TEXT("Pick a place"), TEXT("Anywhere up to about 12 miles (20 km) away")) })
+		.bPad(bUsingGamepad)
+		.OnChoose_Lambda([this](int32 Index)
+		{
+			if (Index == 1) { OpenTripPlaceSearch(); return; }
+			if (UOsdsTripSubsystem* Trip = UOsdsTripSubsystem::Get(GetWorld())) { Trip->PlanSurprise(); OpenTripSearch(); }
+		})
+		.OnBack_Lambda([this]() { LeaveSubScreen(); });
+	ListPanel = List;
+	ShowOverlay(List, List);
+}
+
+void AOsdsPlayerController::OpenTripPlaceSearch()
+{
+	CloseOverlays();
+	SearchPanel = SNew(SOsdsPlaceSearch)
+		.OnChoose_Lambda([this](const FOsdsPlace& Place)
+		{
+			if (UOsdsTripSubsystem* Trip = UOsdsTripSubsystem::Get(GetWorld())) { Trip->PlanTo({ Place.Title, Place.Lon, Place.Lat }); OpenTripSearch(); }
+		})
+		.OnSurprise_Lambda([this]()
+		{
+			UOsdsTripSubsystem* Trip = UOsdsTripSubsystem::Get(GetWorld());
+			if (!Trip) return false;
+			Trip->PlanSurprise();
+			OpenTripSearch();
+			return true;
+		})
+		.OnClose_Lambda([this]() { OpenRoadTrip(); });
+	ShowOverlay(SearchPanel.ToSharedRef(), SearchPanel->FocusTarget(bUsingGamepad));
+}
+
+void AOsdsPlayerController::OpenTripSearch()
+{
+	CloseOverlays();
+	auto Stop = [this]()
+	{
+		bTripSearch = false;
+		if (UOsdsTripSubsystem* Trip = UOsdsTripSubsystem::Get(GetWorld())) Trip->Cancel();
+		OpenRoadTrip();
+	};
+	const TSharedRef<SOsdsListMenu> List = SNew(SOsdsListMenu)
+		.Title(TEXT("Road trip"))
+		.Help(TEXT("Looking for the way. This can take a minute."))
+		.Items({ TripItem(OsdsTheme::EIcon::Back, TEXT("Stop"), TEXT("Back to Road trip")) })
+		.bPad(bUsingGamepad)
+		.OnChoose_Lambda([Stop](int32) { Stop(); })
+		.OnBack_Lambda([Stop]() { Stop(); });
+	ListPanel = List;
+	bTripSearch = true;
+	// The road may still be loading, so the world is not paused.
+	ShowOverlay(List, List, false);
+}
+
+void AOsdsPlayerController::OpenTripCard()
+{
+	UOsdsTripSubsystem* Trips = UOsdsTripSubsystem::Get(GetWorld());
+	if (!Trips) return;
+	CloseOverlays();
+	const FOsdsTrip Trip = Trips->GetTrip();
+	const EOsdsSpeedUnits Units = OsdsSpeedUnits::Get();
+	const TSharedRef<SOsdsListMenu> List = SNew(SOsdsListMenu)
+		.Title(FString::Printf(TEXT("You made it to %s"), *Trip.GetTo().Title))
+		.Help(FString::Printf(TEXT("Time %s  ·  Distance %s  ·  Average speed %d %s"), *FOsdsLogbook::TimeText(Trip.GetTimeS()),
+			*OsdsRouteText::Distance(Trip.GetDistanceM()), OsdsSpeedUnits::Shown(Trip.GetAverageMps(), Units), OsdsSpeedUnits::Label(Units)))
+		.Items({
+			TripItem(OsdsTheme::EIcon::Drive, TEXT("Keep driving"), TEXT("Stay here")),
+			TripItem(OsdsTheme::EIcon::Flag, TEXT("Again"), TEXT("The same trip from its start")),
+			TripItem(OsdsTheme::EIcon::Map, TEXT("Another trip"), TEXT("A new trip from here")) })
+		.bPad(bUsingGamepad)
+		.OnChoose_Lambda([this, Trip](int32 Index)
+		{
+			if (Index == 0) { CloseOverlays(); return; }
+			if (Index == 2) { ReturnPage = -1; OpenRoadTrip(); return; }
+			const FOsdsRouteStop From = Trip.GetFrom(), To = Trip.GetTo();  // the list, and this with it, closes next
+			ChoosePlace(FOsdsPlace::Make(From.Lon, From.Lat, From.Title));
+			if (UOsdsTripSubsystem* Next = UOsdsTripSubsystem::Get(GetWorld())) { Next->PlanTo(To); OpenTripSearch(); }
+		})
+		.OnBack_Lambda([this]() { CloseOverlays(); });
+	ListPanel = List;
+	ShowOverlay(List, List);
+}
+
+void AOsdsPlayerController::UpdateTrip()
+{
+	UOsdsTripSubsystem* Trip = UOsdsTripSubsystem::Get(GetWorld());
+	if (!Trip) return;
+	using EStage = UOsdsTripSubsystem::EStage;
+	const EStage Stage = Trip->GetStage();
+	if (bTripSearch)
+	{
+		if (Stage == EStage::Planning) return;
+		bTripSearch = false;
+		if (Stage == EStage::Failed)
+		{
+			const FString Why = Trip->GetProblem();
+			Trip->Dismiss();
+			OpenRoadTrip(Why);
+			return;
+		}
+		CloseOverlays();
+		if (Stage != EStage::Driving) return;
+		bAtStart = false;  // here, so that the menu hint does not cover this message
+		ShowMessage(FString::Printf(TEXT("Road trip to %s. Follow the signs."), *Trip->GetTrip().GetTo().Title), 6.f);
+	}
+	else if (Stage == EStage::Finished && !IsOverlayOpen())
+	{
+		Trip->Dismiss();
+		OpenTripCard();
+	}
 }
 
 void AOsdsPlayerController::OpenLogbook()
@@ -808,6 +944,8 @@ void AOsdsPlayerController::OpenLogbook()
 	const int32 MedalRow = Items.Num();
 	Add(OsdsTheme::EIcon::Flag, TEXT("Medals"), FString::Printf(TEXT("Gold %d · Silver %d · Bronze %d. Choose to see your best laps."), Medals[3], Medals[2], Medals[1]),
 		FString::FromInt(Medals[1] + Medals[2] + Medals[3]));
+	const FString LastTrip = Book.Trips().Num() ? FString::Printf(TEXT("Last: %s"), *Book.Trips().Last().To) : FString(TEXT("Drive a road trip to the end to add it"));
+	Add(OsdsTheme::EIcon::Map, TEXT("Road trips"), LastTrip, FString::FromInt(Book.TripCount()));
 	// Each car, the one driven most first.
 	TArray<FOsdsLogbookCar> Cars = Book.Cars();
 	Cars.Sort([](const FOsdsLogbookCar& A, const FOsdsLogbookCar& B) { return A.DistanceM > B.DistanceM; });

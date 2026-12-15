@@ -82,6 +82,8 @@ public:
 	/** The place search (/ key; X in the atlas): the game pauses while it is open.
 	 *  From the atlas, B goes back to the atlas. */
 	void OpenPlaceSearch(bool bGamepad, bool bFromAtlas = false);
+	/** The same search, for the place a road trip goes to. */
+	void OpenTripPlaceSearch();
 	/** The road atlas (Tab, Menu). */
 	void OpenRoadAtlas();
 	/** Close the search or the atlas and give the drive back. */
@@ -168,6 +170,12 @@ public:
 	/** The start screen, over the start place while it loads; the car is held until a drive begins. */
 	void OpenStartScreen(EOsdsStartRow Row);
 	void OpenStartScreen();
+	/** A road trip: a surprise town or a place of your own. Problem: why the last try gave no trip. */
+	void OpenRoadTrip(const FString& Problem = FString());
+	/** While the town and the way to it are looked for. */
+	void OpenTripSearch();
+	/** The end of a road trip: time, distance, average speed, again. */
+	void OpenTripCard();
 	/** What has been driven: distance, time, states, medals, each car (FOsdsLogbook). */
 	void OpenLogbook();
 	/** The track menu of the start box: a hot lap against the ghost, or a race (cars, drivers, laps). Row: the row chosen when it opens. */
@@ -240,6 +248,10 @@ protected:
 	TWeakPtr<SWidget> StartPanel;
 	bool bStartContinuing = false;
 	double LastPlaceNotedS = 0.0;
+	/** Follow the road trip's planning and finish with its screens. */
+	void UpdateTrip();
+	/** The search screen of a road trip is up. */
+	bool bTripSearch = false;
 	/** Where B goes from Best laps. */
 	bool bBestLapsFromLogbook = false;
 	/** Famous roads, and what to do with a found place. */

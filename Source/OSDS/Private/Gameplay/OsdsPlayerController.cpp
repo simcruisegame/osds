@@ -255,8 +255,8 @@ FOsdsRawControls AOsdsPlayerController::ReadRawControls() const
 	Raw.bFullServiceBrake = Held(InputConfig->FullBrake);
 	Raw.bParkingBrake = Held(InputConfig->ParkingBrake);
 	// Parked with the seat menu open: held on the brakes (after the key read, which would undo it).
-	// The same under the start screen, where the world runs on while it loads.
-	if (SeatPanel.IsValid() || bAtStart)
+	// The same under the start screen and the road trip search, where the world runs on while it loads.
+	if (SeatPanel.IsValid() || bAtStart || bTripSearch)
 	{
 		Raw.bFullServiceBrake = true;
 		Raw.bParkingBrake = true;
@@ -331,6 +331,7 @@ void AOsdsPlayerController::PlayerTick(float DeltaTime)
 		const AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr;
 		if (Mode && !Mode->IsContinuing()) OpenStartScreen();
 	}
+	UpdateTrip();
 	if (!PendingMessage.IsEmpty())
 	{
 		if (AOsdsHUD* Hud = GetSimHUD())

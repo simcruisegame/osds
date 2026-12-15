@@ -67,6 +67,7 @@ namespace OsdsStartScreen
 		Add(EOsdsStartRow::Continue, OsdsTheme::EIcon::Drive, bLast ? TEXT("Continue") : TEXT("Drive"), (bLast ? LastPlace : FString(TEXT("Start on a road somewhere in the US"))) + In);
 		Add(EOsdsStartRow::FreeDrive, OsdsTheme::EIcon::Search, TEXT("Free drive"), TEXT("Pick any place and drive there"));
 		Add(EOsdsStartRow::RaceTracks, OsdsTheme::EIcon::Flag, TEXT("Race tracks"), TEXT("Ovals and road courses across the US"));
+		Add(EOsdsStartRow::RoadTrip, OsdsTheme::EIcon::Map, TEXT("Road trip"), TEXT("Drive to a place you pick, or to a surprise town"));
 		Add(EOsdsStartRow::Logbook, OsdsTheme::EIcon::Star, TEXT("Logbook"), TEXT("How far you have driven, and your medals"));
 		Add(EOsdsStartRow::Settings, OsdsTheme::EIcon::Wrench, TEXT("Settings"), TEXT("Sound, screen, controls and graphics"));
 		Add(EOsdsStartRow::Quit, OsdsTheme::EIcon::Back, TEXT("Quit"), TEXT("Back to the desktop"));
