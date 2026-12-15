@@ -27,11 +27,17 @@ STATES = ['AL', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'FL', 'GA', 'ID', 'IL', 'IN'
           'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ', 'NM', 'NY', 'NC', 'ND', 'OH', 'OK', 'OR', 'PA', 'RI', 'SC', 'SD', 'TN',
           'TX', 'UT', 'VT', 'VA', 'WA', 'WV', 'WI', 'WY', 'AK', 'HI', 'DC']
 MIN_LOOP_M = 400.0
+# States too big for one Overpass answer: their box (south, west, north, east), fetched in nine parts.
+BOXES = {'TX': (25.8, -106.7, 36.6, -93.5), 'CA': (32.5, -124.5, 42.1, -114.1)}
+# Longer than any race track of its kind: a proving ground's high-speed bowl (the longest US race oval, Talladega,
+# is 2.66 mi; the longest US road course in use, Road America, 4.05 mi; margins are estimates).
+MAX_OVAL_MI = 3.0
+MAX_ROAD_MI = 6.0
 FILL_OVAL = 0.9
 JOIN_M = 30.0
 # Near a curated track: the curated one is the track (its own infield courses and kart tracks are left to it).
 CURATED_KEEP_OUT_M = 3000.0
-NOT_CAR = re.compile(r'kart|bmx|motocross|\bmx\b|atv|bicycle|cycl|velodrome|horse|harness|drag|dragway|1/8|r/c|\brc\b|slot car|go-?cart|pedal|soap ?box', re.I)
+NOT_CAR = re.compile(r'test track|proving|testing|skid ?pad|kart|bmx|motocross|\bmx\b|atv|bicycle|cycl|velodrome|horse|harness|drag|dragway|1/8|r/c|\brc\b|slot car|go-?cart|pedal|soap ?box', re.I)
 
 
 def fetch_state(cache, state):
@@ -45,6 +51,28 @@ def fetch_state(cache, state):
         q = f'[out:json][timeout:170];area["ISO3166-2"="US-{state}"][admin_level=4]->.a;way(area.a)[highway=raceway];out tags geom;'
         subprocess.run(['curl', '-s', '-m', '180', '-o', path, '--data-urlencode', 'data=' + q, curate.OVERPASS])
         time.sleep(5)
+    # Too big for one answer (Texas timed out): the state's box in parts, each cached.
+    if state in BOXES:
+        out, s0, w0, n0, e0 = {}, *BOXES[state]
+        for i in range(3):
+            for j in range(3):
+                b = (s0 + (n0 - s0) * i / 3, w0 + (e0 - w0) * j / 3, s0 + (n0 - s0) * (i + 1) / 3, w0 + (e0 - w0) * (j + 1) / 3)
+                part = os.path.join(cache, f'raceways-{state}-{i}{j}.json')
+                for _ in range(4):
+                    try:
+                        if '"elements"' in open(part, encoding='utf-8').read():
+                            break
+                    except (OSError, ValueError):
+                        pass
+                    q = f'[out:json][timeout:170];way({b[0]:.3f},{b[1]:.3f},{b[2]:.3f},{b[3]:.3f})[highway=raceway];out tags geom;'
+                    subprocess.run(['curl', '-s', '-m', '180', '-o', part, '--data-urlencode', 'data=' + q, curate.OVERPASS])
+                    time.sleep(5)
+                try:
+                    for w in json.load(open(part, encoding='utf-8'))['elements']:
+                        out[w['id']] = w
+                except (OSError, ValueError, KeyError):
+                    print(f'{state} part {i}{j}: no answer')
+        return list(out.values())
     print(f'{state}: Overpass gave no answer; left out')
     return []
 
@@ -116,7 +144,7 @@ def main():
                 a = curate.analyse(car_ways, lat, lon, oval=False)
             except (ValueError, IndexError):
                 continue
-            if a['mapped_mi'] * 1609.344 < MIN_LOOP_M:
+            if a['mapped_mi'] * 1609.344 < MIN_LOOP_M or a['mapped_mi'] > (MAX_OVAL_MI if oval else MAX_ROAD_MI):
                 continue
             ids = sorted(w['id'] for w in car_ways)
             tid = f'osm{ids[0]}'

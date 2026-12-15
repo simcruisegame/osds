@@ -1321,6 +1321,9 @@ void UOsdsRaceSubsystem::DriveRacer(FRacer& R, float Dt)
 		WantLane = 0.0;  // back to the line when no car is beside it
 	}
 	R.LaneM += FMath::Clamp(WantLane - R.LaneM, -1.5 * Dt, 1.5 * Dt);
+	// Always on the track: a lane is kept relative to the line, and the line swings across the track (to the
+	// wall at a corner's exit), so a lane held from the formation or a pass could put the car into the wall.
+	R.LaneM = FMath::Clamp(R.LaneM, -Edge - LineOff, Edge - LineOff);
 	R.Driver.SetLaneOffsetM(R.LaneM);
 
 	FOsdsRaceDriverView View;
