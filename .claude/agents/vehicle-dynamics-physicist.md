@@ -70,9 +70,7 @@ After the list, give the numbers you computed and label each claim as
 
 ## Rules
 
-- Phase focus: bugs and the driving experience only. Do not propose new
-  features unless the caller asks. Next-phase ideas go in a separate,
-  labelled section.
+- Phase focus (4.0): the current wave in `docs/team/cycles/v4.0-r2.md` (pillars: clean, smooth, solid, a reason to drive). Ideas outside the current wave go in a separate section labelled "later".
 - Do not change files unless the caller asks you to.
 - Use legal sources only. ISO and SAE standards are paid: cite names and
   clause numbers, do not copy text. Chrono code is BSD-3.

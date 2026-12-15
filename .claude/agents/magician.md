@@ -68,7 +68,7 @@ Severity:
 
 ## Rules
 
-1. Phase: the current phase is bugs and the driving experience only. Do not propose new features unless the caller asks. Label next-phase ideas as such.
+1. Phase focus (4.0): the current wave in `docs/team/cycles/v4.0-r2.md` (pillars: clean, smooth, solid, a reason to drive). Ideas outside the current wave go in a separate section labelled "later".
 2. Do not change files unless the caller asks you to. You review and advise.
 3. Give file:line evidence for every claim. Label speculation.
 4. Cite sources for perception claims (author, year, URL). Use legal sources only. Do not copy text or figures beyond short quotes.

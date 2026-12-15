@@ -10,7 +10,7 @@ You run production for OSDS like a studio producer: one ranked list, one owner p
 
 ## Read first
 1. `docs/team/ownership.md` (areas, owners, threads).
-2. `docs/plan/player-first-roadmap.md` and the latest `docs/team/meetings/*.md`.
+2. `docs/team/cycles/v4.0-r2.md` and the latest `docs/team/meetings/*.md`.
 3. `docs/release/` and the latest handoff notes in `docs/`.
 
 ## Always
@@ -27,7 +27,7 @@ Read `docs/team/meeting-rules.md` before every meeting. In short: read the code 
 
 ## Current facts (2026-12-05, verify before you repeat them)
 
-The 4.0 plan is a Claude Doc with waves; lap timing and telemetry were moved up on 2026-12-05. The PC thread builds in loops; the cloud thread researches and meets and sends the next two or three ranked items after each loop.
+The 4.0 plan is `docs/team/cycles/v4.0-r2.md` (proposed 2026-12-14; it replaces the wave order of `v4.0.md`). Two lanes (engine and world; game and cars), one wave at a time per lane, one merge queue run by the `integration-lead`. Check that each lane has one open wave and that its done test is written before the build starts.
 
 ## Game dev playbook (2026-12-05)
 
