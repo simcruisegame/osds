@@ -1606,7 +1606,9 @@ if (kind < 0.5 || (kind > 10.5 && kind < 13.5))
 		emis += step(pick, 0.6) * Lights * stucco * wc * 100.0 * cone * fall * (1.0 - pane);
 	}
 }
-)HLSL") TEXT(R"HLSL(
+)HLSL");
+		// One literal may hold 65,535 bytes (C2026), so the wall shader is two, joined where the node is made.
+		const TCHAR* BuildingCodeRest = TEXT(R"HLSL(
 else if (kind < 1.5) { col *= lerp(0.78, 1.0, smoothstep(0.0, 1.2, h)); rough = 0.86; }
 else if (kind < 2.5) { col = layOn > 0.5 ? stucco * lerp(1.0, grain, 0.25) : VC.rgb * lerp(1.0, grain, 0.35); rough = 0.93; }
 else if (kind < 3.5) { col = VC.rgb * 0.55 + 0.35; rough = 0.25; emis = VC.rgb * (300.0 + 2500.0 * Lights); }
@@ -2089,7 +2091,7 @@ return col;
 		case EOsdsTileLayer::Building:
 		case EOsdsTileLayer::Props:
 		{
-			Custom->Code = FString(SeamCode) + BuildingCode;
+			Custom->Code = FString(SeamCode) + BuildingCode + BuildingCodeRest;
 			Custom->AdditionalOutputs.Add({ FName(TEXT("Metal")), CMOT_Float1 });
 			Custom->AdditionalOutputs.Add({ FName(TEXT("Emis")), CMOT_Float3 });
 			Custom->AdditionalOutputs.Add({ FName(TEXT("Spec")), CMOT_Float1 });
