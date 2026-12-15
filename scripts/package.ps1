@@ -38,6 +38,14 @@ param(
     [string]$EngineDir = $(if ($env:UE_ROOT) { $env:UE_ROOT } else { 'C:\Program Files\Epic Games\UE_5.8' })
 )
 $ErrorActionPreference = 'Stop'
+# The street props, wall photos and road wear are CARLA art that git does not hold. Without it the game starts and
+# quietly draws bare streets (2026-12-15: 78 of 79 props were missing from the 4.0 worktree), so a package stops here.
+$PackRoot = Split-Path -Parent $PSScriptRoot
+foreach ($Need in 'Static\FX\Decals\Road\Cracks', 'Static\FX\Decals\Road\TarSnakes', 'Static\FX\Decals\Road\RoadDirt', 'Static\GenericMaterials\Facade', 'Static\Pole') {
+    if (-not (Get-ChildItem (Join-Path $PackRoot "Content\Carla\$Need") -Recurse -Filter *.uasset -ErrorAction SilentlyContinue | Select-Object -First 1)) {
+        throw "Content\Carla\$Need is missing: run scripts\fetch-carla.ps1 before packaging"
+    }
+}
 $Root = Split-Path -Parent $PSScriptRoot
 $Project = Join-Path $Root 'OSDS.uproject'
 $Out = if ($OutputDirectory) { $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory) } else { Join-Path $Root 'Saved\Package' }
