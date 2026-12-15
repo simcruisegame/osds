@@ -23,8 +23,8 @@ The short version of each release, newest first. Every release has full notes in
 - Fewer stalls in forests: each map tile keeps its planted trees and draws them with its own instance batches, so a new tile plants and builds only its own (Tail of the Dragon: tree work per new tile 100+ ms -> 5-20 ms; frame check p99 72 -> 32 ms, stalls over 100 ms 14 -> 1). The tree log line gives planting and installing ms.
 - Houses where the map has none: on streets where OpenStreetMap has no buildings, the game now adds the buildings Microsoft traced from aerial photos (through Overture, ODbL), skipping any that touch a mapped building or a road. A Barnegat, NJ street that was empty lots now has 440 houses across 11 tiles. Their look is still the plain box style; regional house styles come next.
 - Rural banks beside roads and race tracks no longer show saw-tooth ridges, and buildings beside a cut or a run-off reach down to the ground instead of floating (Laguna Seca start box).
-- Streetlights stand where OpenStreetMap maps lamp posts, and none along roads it marks unlit; other roads keep the spacing rule.
-- Close-up ground scatter (grass tufts, dry grass, pebbles, low shrubs, rushes at the water's edge) within 40 m of the camera, read from the aerial photo; off by default (osds.World.GroundScatter 1) until it fits the frame budget.
+- Streetlights stand where OpenStreetMap maps lamp posts, and none along roads it marks unlit; other roads are lit by rule (road class and whether the place is built up).
+- Close-up ground scatter (grass tufts, dry grass, pebbles, low shrubs, rushes at the water's edge) within 40 m of the camera, read from the aerial photo; off by default (osds.World.GroundScatter 1) because the grass map covers the same need.
 
 ## 3.1.0 (2026-12-06)
 

@@ -510,9 +510,7 @@ export async function streamedTerrain(X,Y,tile,centerDEM,widths,readDEM,measured
  const bare=h.slice();
  const bareAt=(x,y)=>{const gx=limit((x-tx0)/cell,0,FINE),gy=limit((y-ty0)/cell,0,FINE),i=Math.min(Math.floor(gx),FINE-1),j=Math.min(Math.floor(gy),FINE-1),u=gx-i,v=gy-j,k=j*W+i;
   return u+v<=1?bare[k]+(bare[k+1]-bare[k])*u+(bare[k+W]-bare[k])*v:bare[k+W+1]+(bare[k+1]-bare[k+W+1])*(1-v)+(bare[k+W]-bare[k+W+1])*(1-u)};
-  const benched=(x,y,base)=>{
-     const nearby=roads.get(Math.floor(x/BIN)+','+Math.floor(y/BIN));
-     if(!nearby)return base;
+  const benched=(x,y,base,nearby)=>{
      // Nearest projection per chain, and structure protection.
      const best=new Map();let protection=1;
      for(const sgm of nearby){
@@ -540,7 +538,7 @@ export async function streamedTerrain(X,Y,tile,centerDEM,widths,readDEM,measured
      let flatW=0,flatZ=0,lo=-Infinity,hi=Infinity,nearest=null,fadeOut=1;
      for(const {sgm,q,underDeck} of best.values()){
       const station=sgm.sa+(sgm.sb-sgm.sa)*q.t;
-      let [z,e,tx,ty]=profileAt(sgm.profile,station);
+      let [z,e,tx,ty]=smoothedAt(sgm.profile,station);
       if(underDeck)z-=.05;
       if(!Number.isFinite(z))continue;
       // Lateral offset from the centreline, positive on the side the chain turns
@@ -566,13 +564,39 @@ export async function streamedTerrain(X,Y,tile,centerDEM,widths,readDEM,measured
      }else return base;
      return base+(target-base)*protection;
   };
- const SUB=[-1/3,0,1/3];
+ // A vertex on the tile's edge is filtered along that edge only (a corner not at all): the bare ground
+ // past the edge is the neighbour's, and a filter that reached over it gave the two tiles heights up to
+ // 0.56 m apart on the edge they share (lab/check-bench-seam.mjs).
+ const SUB=[-1/3,0,1/3],ON=[0];
+ // The segments that can matter at any of a vertex's nine points, found once: a chain's nearest segment
+ // at a point R from the vertex is within 2R of its nearest at the vertex. (Nine full searches took
+ // seven times as long as one; the result is the same.)
+ const R=cell*Math.SQRT2/3+1e-6;
+ const around=(x,y)=>{
+  const x0=Math.floor((x-cell/3)/BIN),x1=Math.floor((x+cell/3)/BIN),y0=Math.floor((y-cell/3)/BIN),y1=Math.floor((y+cell/3)/BIN);
+  let list=null;
+  for(let by=y0;by<=y1;by++)for(let bx=x0;bx<=x1;bx++){
+   const found=roads.get(bx+','+by);
+   if(found)list=list?[...new Set([...list,...found])]:found;
+  }
+  if(!list)return null;
+  const least=new Map(),d=list.map(sgm=>{
+   const q=segmentDistance(sgm,x,y).d;
+   if(!sgm.structure&&q<(least.get(sgm.chain)??Infinity))least.set(sgm.chain,q);
+   return q;
+  });
+  const kept=list.filter((sgm,k)=>d[k]<sgm.reach+R&&(sgm.structure||d[k]<=least.get(sgm.chain)+2*R));
+  return kept.length?kept:null;
+ };
  for(let j=0;j<W;j++){
   for(let i=0;i<W;i++){
    const x=tx0+i*cell,y=ty0+j*cell,base=h[j*W+i];
    let change=0;
-   for(const dy of SUB)for(const dx of SUB){const px=x+dx*cell,py=y+dy*cell,b=bareAt(px,py);change+=benched(px,py,b)-b}
-   const adjusted=base+change/9;
+   const nearby=around(x,y);
+   if(!nearby)continue;
+   const us=i===0||i===FINE?ON:SUB,vs=j===0||j===FINE?ON:SUB;
+   for(const dy of vs)for(const dx of us){const px=x+dx*cell,py=y+dy*cell,b=bareAt(px,py);change+=benched(px,py,b,nearby)-b}
+   const adjusted=base+change/(us.length*vs.length);
    if(Math.abs(adjusted-base)>.005){
     h[j*W+i]=Math.round(adjusted*100)/100;
     summary.bench.vertices++;
@@ -782,6 +806,24 @@ async function bridgeEndHeights(pieces,terminals,sample,inside,memo,worldKey,ext
  };
 }
 
+// The same, for the many ground points of a bench: the smoothed curves are evaluated once per half metre
+// of road and interpolated between (under 1 mm off, since they are Gaussian fits 16 m wide).
+const LATTICE=.5;
+function smoothedAt(profile,s){
+ const known=profile.lattice??=new Map(),u=s/LATTICE,k=Math.floor(u),t=u-k;
+ const at=n=>{
+  let row=known.get(n);
+  if(!row){
+   const v=n*LATTICE;
+   row=[gaussianLinear(profile.S,profile.Z,profile.W,v),gaussianLinear(profile.S,profile.E,profile.ONES,v),gaussianLinear(profile.S,profile.TX,profile.ONES,v),gaussianLinear(profile.S,profile.TY,profile.ONES,v)];
+   known.set(n,row);
+  }
+  return row;
+ };
+ const a=at(k),b=at(k+1),mix=i=>a[i]+(b[i]-a[i])*t;
+ const tx=mix(2),ty=mix(3),l=Math.hypot(tx,ty)||1;
+ return [mix(0)+fixAt(profile,s),mix(1),tx/l,ty/l];
+}
 function profileAtHeight(profile,s){return gaussianLinear(profile.S,profile.Z,profile.W,s)+fixAt(profile,s)}
 
 // Superelevation run-out where banked roads meet. Two banked chains whose
