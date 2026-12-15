@@ -1435,6 +1435,7 @@ if (kind < 0.5 || (kind > 10.5 && kind < 13.5))
 	float splash = (1.0 - smoothstep(0.0, splashHeight, h)) * lerp(0.10, 0.28, age);
 	float floorFade = 1.0 - smoothstep(0.15, 0.6, fwidth(h) / storey);
 	stucco *= (1.0 - splash) * lerp(0.96, lerp(0.92, 1.0, floorFinish), floorFade);
+)HLSL") TEXT(R"HLSL(
 	// What years do to a plain wall (4.0; the Owner: "plastiky, a bit fake, empty"). Delta UT's side walls varied
 	// by 1 % across the frame where its photoreal edit varied by 80 %. All amounts are estimates, scaled by age:
 	// sun fade and damp in clouds 2-7 m across, rain streaks 0.1-0.5 m wide down the face, and paint rolled over
@@ -1473,6 +1474,7 @@ if (kind < 0.5 || (kind > 10.5 && kind < 13.5))
 		#undef SC_WN
 	}
 	stucco *= min(1.0, 0.70 / max(max(stucco.r, max(stucco.g, stucco.b)), 1e-4));
+)HLSL") TEXT(R"HLSL(
 	float bayW = 2.5 + 0.8 * frac(seed * 7.13);
 	float x = frac(along / bayW + 0.5) * bayW;
 	float winW = bayW * (0.46 + 0.16 * frac(seed * 3.71));
@@ -1540,6 +1542,7 @@ if (kind < 0.5 || (kind > 10.5 && kind < 13.5))
 	float strength = lerp(0.12, 0.34, age) * lerp(0.2, 1.0, frac(r * 5.3));
 	float streak = across * under * strength * keepWin * (1.0 - inWin) * saturate(width / fx);
 	col *= 1.0 - streak;
+)HLSL") TEXT(R"HLSL(
 	// What hangs on a plain wall: a bay left without a window at street level may hold a steel service door, an
 	// electric meter with its conduit, or a louvred vent (the share and sizes are estimates; a door is 0.91 x
 	// 2.03 m, the usual US hollow-metal size). Flat paint with a drawn shadow line: free next to real parts.
