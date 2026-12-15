@@ -126,6 +126,21 @@ bool FOsdsRacingLineTracksTest::RunTest(const FString&)
 		AddInfo(FString::Printf(TEXT("%s: %.0f m, %d corners, lap %d:%04.1f, top %.0f mph.%s"), *T.Id, Line.LengthM, Line.Corners.Num(),
 			FMath::FloorToInt(Lap / 60.0), FMath::Fmod(Lap, 60.0), FMath::Max(Line.Speed) * 2.23694, *Turns));
 		TestTrue(FString::Printf(TEXT("%s: starts at its line"), *T.Id), Line.Centre[0].Size() < 30.0);
+		// The centre stays on the mapped course, where the road and its walls are drawn. A spline through
+		// Daytona's 976 m back straight swung 4.8 m out and put the outside grid row in the wall.
+		double Off = 0.0;
+		for (const FVector2d& C : Line.Centre)
+		{
+			double Near = TNumericLimits<double>::Max();
+			for (int32 i = 0; i < Loop.Num(); ++i)
+			{
+				const FVector2d A = Loop[i], AB = Loop[(i + 1) % Loop.Num()] - A;
+				const double U = FMath::Clamp(FVector2d::DotProduct(C - A, AB) / FMath::Max(AB.SizeSquared(), 1.0e-9), 0.0, 1.0);
+				Near = FMath::Min(Near, FVector2d::Distance(C, A + AB * U));
+			}
+			Off = FMath::Max(Off, Near);
+		}
+		TestTrue(FString::Printf(TEXT("%s: the centre is %.1f m off the mapped course at most"), *T.Id, Off), Off <= 1.05);
 		// A short oval's two ends both slow the car (Bristol, Martinsville, Richmond).
 		if (T.Kind == EOsdsTrackKind::Oval && T.LengthMi < 1.0) TestTrue(FString::Printf(TEXT("%s: both ends (%d corners)"), *T.Id, Line.Corners.Num()), Line.Corners.Num() >= 2);
 		if (T.Kind == EOsdsTrackKind::Road)

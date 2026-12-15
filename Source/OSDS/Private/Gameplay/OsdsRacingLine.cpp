@@ -28,8 +28,22 @@ namespace
 	 * line's vertices are often 50-90 m apart round an oval's turns, and the polygon's kinks read as tight
 	 * corners. Pieces of about a metre.
 	 */
-	TArray<FVector2d> Smooth(const TArray<FVector2d>& Loop)
+	TArray<FVector2d> Smooth(const TArray<FVector2d>& Mapped)
 	{
+		// The road and its walls are drawn on the mapped line, so the curve must stay on it. Through a long
+		// straight with a bend at each end the spline swings out (Daytona 4.8 m, Road Atlanta 14 m): a long
+		// piece gets a point near each end, and no piece leaves its chord by more than MaxOffM (estimates).
+		constexpr double LongM = 60.0, EndM = 20.0, MaxOffM = 1.0;
+		TArray<FVector2d> Loop;
+		for (int32 i = 0; i < Mapped.Num(); ++i)
+		{
+			const FVector2d A = Mapped[i], B = Mapped[(i + 1) % Mapped.Num()];
+			const double D = FVector2d::Distance(A, B);
+			Loop.Add(A);
+			if (D <= LongM) continue;
+			Loop.Add(FMath::Lerp(A, B, EndM / D));
+			Loop.Add(FMath::Lerp(A, B, 1.0 - EndM / D));
+		}
 		const int32 N = Loop.Num();
 		TArray<FVector2d> Out;
 		for (int32 i = 0; i < N; ++i)
@@ -38,6 +52,8 @@ namespace
 			auto Knot = [](const FVector2d& A, const FVector2d& B) { return FMath::Max(FMath::Sqrt(FVector2d::Distance(A, B)), 1e-3); };
 			const double T0 = 0.0, T1 = T0 + Knot(P0, P1), T2 = T1 + Knot(P1, P2), T3 = T2 + Knot(P2, P3);
 			const int32 Pieces = FMath::Clamp(FMath::CeilToInt(FVector2d::Distance(P1, P2)), 1, 200);
+			const int32 First = Out.Num();
+			double OffM = 0.0;
 			for (int32 k = 0; k < Pieces; ++k)
 			{
 				// Barry and Goldman's pyramid for the point at t in [T1, T2].
@@ -47,7 +63,15 @@ namespace
 				const FVector2d A3 = (T3 - T) / (T3 - T2) * P2 + (T - T2) / (T3 - T2) * P3;
 				const FVector2d B1 = (T2 - T) / (T2 - T0) * A1 + (T - T0) / (T2 - T0) * A2;
 				const FVector2d B2 = (T3 - T) / (T3 - T1) * A2 + (T - T1) / (T3 - T1) * A3;
-				Out.Add((T2 - T) / (T2 - T1) * B1 + (T - T1) / (T2 - T1) * B2);
+				const FVector2d P = (T2 - T) / (T2 - T1) * B1 + (T - T1) / (T2 - T1) * B2;
+				Out.Add(P);
+				OffM = FMath::Max(OffM, FVector2d::Distance(P, FMath::ClosestPointOnSegment2D(P, P1, P2)));
+			}
+			if (OffM <= MaxOffM) continue;
+			for (int32 k = First; k < Out.Num(); ++k)
+			{
+				const FVector2d On = FMath::ClosestPointOnSegment2D(Out[k], P1, P2);
+				Out[k] = On + (Out[k] - On) * (MaxOffM / OffM);
 			}
 		}
 		return Out;
