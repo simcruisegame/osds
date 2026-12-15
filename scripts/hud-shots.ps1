@@ -11,6 +11,10 @@
   changes no saved setting and quits itself. Then this script crops the speed readout of each
   speed shot and enlarges it 2x (nearest neighbour, so every pixel shows): speed-<car>-<n>-crop2x.png.
 
+  -Size takes the window size (WxH, default the screen's own size). Each run logs every HUD text
+  that goes out of its card or onto another text or shape (osds.Hud.FitCheck); the script writes
+  those lines to fit.txt and fails when there are any.
+
   Output: Saved\Review\<yyyyMMdd-HHmm>-<commit>\hudshots-<car>\ (the pictures, game.log,
   the command line). Look at the pictures before you call the HUD done.
 
@@ -23,6 +27,8 @@ param(
     [switch]$ShowWindow,
     [string[]]$Cars = @('nb1999', 'mustang65', 'meridian_z'),
     [string]$Graphics = 'ultra',
+    # The window size: 'native' (the screen) or WxH, for example 936x554 (a small Remote Desktop window).
+    [string]$Size = 'native',
     [string]$EngineDir = $(if ($env:UE_ROOT) { $env:UE_ROOT } else { 'C:\Program Files\Epic Games\UE_5.8' }),
     [int]$TimeoutMinutes = 8,
     [int]$LockTimeoutMinutes = 120,
@@ -65,14 +71,14 @@ function Save-SpeedCrop([string]$Png) {
 }
 
 foreach ($Car in $Cars) {
-    $RunDir = Join-Path $OutRoot "hudshots-$Car"
+    $RunDir = Join-Path $OutRoot $(if ($Size -eq 'native') { "hudshots-$Car" } else { "hudshots-$Car-$Size" })
     New-Item -ItemType Directory -Force $RunDir | Out-Null
     $Log = Join-Path $RunDir 'game.log'
     $GameArgs = @("`"$Project`"", '-game', '-OsdsWorld', '-OsdsBundledStart', '-OsdsNoLive', '-OsdsNoNeural', "-OsdsGraphics=$Graphics",
         '-OsdsUtc=2026-11-12T17:00:00Z', "-OsdsCar=$Car", "`"-OsdsHudShots=$RunDir`"",
         # Traffic off (2.0.3 has none): sc.Feature.Traffic where it exists, and no cars either way.
-        '-DPCVars=osds.Traffic.Cars=0,sc.Feature.Traffic=0,sc.Feature.Aircraft=0',
-        '-NoLiveCoding', '-nosplash', '-unattended', '-log', "`"-abslog=$Log`"") + @(Get-TestWindowArgs $ShowWindow) + @(Get-NativeResolution)
+        '-DPCVars=osds.Traffic.Cars=0,sc.Feature.Traffic=0,sc.Feature.Aircraft=0,osds.Hud.FitCheck=1',
+        '-NoLiveCoding', '-nosplash', '-unattended', '-log', "`"-abslog=$Log`"") + @(Get-TestWindowArgs $ShowWindow) + @(Get-TestResolution $Size)
     ("`"$Editor`" " + ($GameArgs -join ' ')) | Set-Content -Encoding utf8 (Join-Path $RunDir 'command-line.txt')
     if (-not (Enter-EditorLock -GpuTest -TimeoutMinutes $LockTimeoutMinutes -Why "HUD shots $Car on $Root")) { exit 1 }
     $TimedOut = $false
@@ -84,7 +90,10 @@ foreach ($Car in $Cars) {
     $Done = (Test-Path $Log) -and (Select-String -Path $Log -Pattern 'HUDSHOTS DONE' -Quiet)
     $Shots = @(Get-ChildItem $RunDir -Filter '*.png' -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike '*-crop2x.png' })
     foreach ($Shot in $Shots | Where-Object { $_.Name -like 'speed-*' }) { $null = Save-SpeedCrop $Shot.FullName }
-    $State = if ($TimedOut) { 'TIMED OUT' } elseif (-not $Done) { 'NOT DONE' } else { 'DONE' }
+    $Fit = @(if (Test-Path $Log) { Select-String -Path $Log -Pattern 'HUDFIT ' | ForEach-Object { $_.Line -replace '^.*HUDFIT ', '' } | Sort-Object -Unique })
+    $Fit | Set-Content -Encoding utf8 (Join-Path $RunDir 'fit.txt')
+    foreach ($Line in $Fit) { Write-Host "  HUDFIT $Line" }
+    $State = if ($TimedOut) { 'TIMED OUT' } elseif (-not $Done) { 'NOT DONE' } elseif ($Fit.Count) { "TEXT DOES NOT FIT ($($Fit.Count))" } else { 'DONE' }
     Write-Host "HUDSHOTS $State car=$Car shots=$($Shots.Count) dir=$RunDir"
     if ($State -ne 'DONE') { $Failed += $Car }
 }

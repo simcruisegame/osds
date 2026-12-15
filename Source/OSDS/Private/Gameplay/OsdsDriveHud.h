@@ -108,6 +108,19 @@ private:
 	};
 
 	void DrawSpeed(AOsdsHUD& Hud, float Alpha);
+
+	// The text fit check (osds.Hud.FitCheck 1): each frame it keeps the boxes and the text drawn,
+	// and the next frame logs once each text that goes out of its box or on another text or shape.
+	struct FFitRect
+	{
+		FBox2D Box;
+		FString Text;
+	};
+	void NoteFit(const FBox2D& Box, const FString& Text);
+	void CheckFit();
+	TArray<FFitRect> FitRects;
+	TSet<FString> FitLogged;
+	bool bFitPaused = false;
 	void DrawTurnSign(const UOsdsRouteSubsystem& Gps);
 	void DrawArrival(const FString& Text);
 	void DrawStatus(const FString& Text, float Y);
@@ -169,6 +182,8 @@ private:
 	void Strokes(const TArray<TArray<FVector2D>>& In, const FVector2D& Origin, float Size, const FLinearColor& Color, float Thickness);
 	void Quad(const FVector2D& A, const FVector2D& B, const FVector2D& C, const FVector2D& D, const FLinearColor& Color);
 	FVector2D Measure(const FString& Text, OsdsTheme::EWeight Weight, float Px) const;
+	/** The text, shortened with an ellipsis when it is wider than MaxW (pixels on the canvas). */
+	FString FitText(const FString& Text, OsdsTheme::EWeight Weight, float Px, float MaxW) const;
 	/**
 	 * Text at X, Y (top); Align 0 left, 1 centre, 2 right. Digits get one width when bTabular.
 	 * Drawn at its real point size (the canvas rasterises a runtime font at the font info's
