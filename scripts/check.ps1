@@ -214,7 +214,9 @@ try {
     $RunCmds = if ($Tier -eq 'fast') { "Automation SetTagFilter NOT Slow;RunTests $Filter;Quit" } else { "Automation RunTests $Filter;Quit" }
     # Without the MCP plugins the test editor never listens on port 8000 (the main checkout's
     # user settings auto-start the server), so it can run beside an MCP session.
-    $ArgLine = "`"$Project`" `"-ExecCmds=$RunCmds`" -unattended -nopause -nullrhi -nosplash -DisablePlugins=ModelContextProtocol `"-log=$LogName`" `"-testexit=Automation Test Queue Empty`""
+    # -nosound: a change of Windows' output device during a run logs an engine error
+    # (FAudioMixerWasapi::PostDeviceSwap), which failed whichever test was running.
+    $ArgLine = "`"$Project`" `"-ExecCmds=$RunCmds`" -unattended -nopause -nullrhi -nosound -nosplash -DisablePlugins=ModelContextProtocol `"-log=$LogName`" `"-testexit=Automation Test Queue Empty`""
     # Skip the editor's start-up call to Unreal Build Tool (-Mode=ValidatePlatforms): it queues on
     # UBT's PC-wide mutex, so a build in another checkout held a test start up to 84 s. Tests only
     # need Win64, so the platform SDK check has nothing to tell them.
