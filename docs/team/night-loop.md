@@ -24,15 +24,18 @@ The Owner asked for a loop: research, play, meet, innovate, code, repeat. It run
 | # | Ticket | Lane | State |
 |---|---|---|---|
 | N0 | Merge the finished lanes into one base, build, full tests | integration | in progress |
-| N1 | Remove the ripped car models (#211) from the branch | game and cars | next |
-| N2 | Bring in the world-audit branch (houses, banks, street lights) | engine and world | next |
+| N1 | Remove the ripped car models (#211) from the branch | game and cars | coded, waiting for tests |
+| N2 | Bring in the world-audit branch (houses, banks, street lights) | engine and world | merged on its branch, waiting for tests |
 | N3 | Start screen, pad only | game and cars | queued |
 | N4 | Medals and logbook | game and cars | queued |
 | N5 | Road trip, A to B | game and cars | queued |
 | N6 | No road steps at tile seams; ground never over the road | engine and world | queued |
-| N7 | Exposure: one source of truth, film curve, meter ignores the dash | engine and world | queued |
+| N7 | Exposure: judge on frames first. The windscreen meter mask and the lower band top are already in the base | engine and world | after the first drive |
 | N8 | Parked cars cheap (hitches) | engine and world | queued |
 | N9 | Paint and signs shine back at headlights | engine and world | queued |
 | N10 | Photo-driven road wear map | engine and world | queued |
 
 ## Log
+
+- **2026-12-15, cycle 1.** Merged seven lanes. The first build failed: the grass lane's last commit had emptied `OsdsGrassField.h`, and the merged road shader passed the compiler's string limit. Both fixed. Spec for N3 to N5 written: [specs/n3-reason-to-drive.md](specs/n3-reason-to-drive.md).
+- **Lesson.** A full build takes about 20 minutes and only one runs at a time. So reuse a ticket's built Worktree for the next ticket in the same lane.
