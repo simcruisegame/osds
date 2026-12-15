@@ -1817,6 +1817,18 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 					return false;
 				};
 				const bool bSharedStart = SharedSeam(true), bSharedEnd = SharedSeam(false);
+				// The nearest joined station before and after each station, per column. A road between two
+				// junctions eases from one's offset to the other's; taking the nearer one's alone flipped the
+				// offset halfway between them, in one station (N6: steps on the road's own mesh).
+				TArray<int32> Before[5], After[5];
+				for (int32 c = 0; c < 5 && !Ribbon.bTrack; ++c)
+				{
+					Before[c].Init(INDEX_NONE, N); After[c].Init(INDEX_NONE, N);
+					for (int32 i = 0; i < N; ++i) Before[c][i] = Snapped[c][i] ? i : i > 0 ? Before[c][i - 1] : INDEX_NONE;
+					for (int32 i = N - 1; i >= 0; --i) After[c][i] = Snapped[c][i] ? i : i + 1 < N ? After[c][i + 1] : INDEX_NONE;
+				}
+				TArray<double> Protects;
+				Protects.Init(1.0, N);
 				int32 Lo = 0;
 				for (int32 i = 0; i < N; ++i)
 				{
@@ -1827,7 +1839,19 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 					// every station in reach mixed two junctions' offsets and made more steps
 					// (OSDS.World.RoadSteps: 362 steps over 2 cm against 236).
 					double ColBest[5] = { 0, 0, 0, 0, 0 }, ColWeight[5] = { 0, 0, 0, 0, 0 };
-					for (int32 j = Lo; j < N && Ss[j] <= St.S + Fade; ++j)
+					for (int32 c = 0; c < 5 && !Ribbon.bTrack; ++c)
+					{
+						const int32 Ja = Before[c][i], Jb = After[c][i];
+						if (Ja == INDEX_NONE && Jb == INDEX_NONE) continue;
+						const double Da = Ja != INDEX_NONE ? St.S - Ss[Ja] : 0.0, Db = Jb != INDEX_NONE ? Ss[Jb] - St.S : 0.0;
+						const double ToB = Ja == INDEX_NONE ? 1.0 : Jb == INDEX_NONE ? 0.0 : Smooth01(Da / FMath::Max(Da + Db, 1e-6));
+						const double Wa = Ja != INDEX_NONE ? (1.0 - ToB) * Smooth01(1.0 - Da / Fade) : 0.0;
+						const double Wb = Jb != INDEX_NONE ? ToB * Smooth01(1.0 - Db / Fade) : 0.0;
+						ColWeight[c] = Wa + Wb;
+						if (ColWeight[c] <= 0.0) continue;
+						ColBest[c] = ((Wa > 0.0 ? Wa * (Snap[c][Ja] - Own[c][Ja]) : 0.0) + (Wb > 0.0 ? Wb * (Snap[c][Jb] - Own[c][Jb]) : 0.0)) / ColWeight[c];
+					}
+					for (int32 j = Lo; Ribbon.bTrack && j < N && Ss[j] <= St.S + Fade; ++j)
 					{
 						const double Wj = Smooth01(1.0 - FMath::Abs(St.S - Ss[j]) / Fade);
 						if (Wj <= 0.0) continue;
@@ -1852,10 +1876,13 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 					const double Shift = TotalWeight > 0.0 ? WeightedShift / TotalWeight * MaxWeight * Protect : 0.0;
 					for (int32 c = 0; c < 5; ++c)
 					{
-						St.Column(c) += ColWeight[c] > 0.0 ? ColBest[c] * ColWeight[c] * Protect : Shift;
+						if (Ribbon.bTrack) St.Column(c) += ColWeight[c] > 0.0 ? ColBest[c] * ColWeight[c] * Protect : Shift;
+						// A column's own offset takes over from the others' mean as its weight grows, with no switch.
+						else if (MaxWeight > 0.0) St.Column(c) += ColBest[c] * ColWeight[c] * Protect + Shift * (1.0 - ColWeight[c] / MaxWeight);
 					}
 					St.Z += St.HC - Own[2][i]; // Z is the centre column's height
-					if (Protect >= 0.999)
+					Protects[i] = Protect;
+					if (Ribbon.bTrack && Protect >= 0.999)
 					{
 						// Inside the other carriageway this one is that surface.
 						for (int32 c = 0; c < 5; ++c)
@@ -1872,6 +1899,43 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 						St.Z = St.HC;
 					}
 				}
+				// Inside the other carriageway this one is that surface. Just outside it, this one stays under its
+				// edge, and the drop that takes fades out along the road like a join: cut off at the last
+				// capped station, it was a step of its own. A joined or capped station holds its own drop
+				// exactly (a neighbour's larger one would sink it under the edge it meets).
+				for (int32 c = 0; c < 5 && !Ribbon.bTrack; ++c)
+				{
+					TArray<double> Drop;
+					Drop.Init(0.0, N);
+					auto Held = [&](int32 i) { return Snapped[c][i] || Capped[c][i]; };
+					for (int32 i = 0; i < N; ++i)
+					{
+						if (Capped[c][i] && !Snapped[c][i]) Drop[i] = FMath::Max(0.0, Ribbon.St[i].Column(c) - Cap[c][i]) * Protects[i];
+					}
+					for (int32 i = 0, Last = INDEX_NONE; i < N; ++i)
+					{
+						if (Held(i)) { Last = i; continue; }
+						int32 Next = i;
+						while (Next < N && !Held(Next)) ++Next;
+						for (int32 k = i; k < Next; ++k)
+						{
+							const double Da = Last != INDEX_NONE ? Ss[k] - Ss[Last] : 0.0, Db = Next < N ? Ss[Next] - Ss[k] : 0.0;
+							const double ToB = Last == INDEX_NONE ? 1.0 : Next >= N ? 0.0 : Smooth01(Da / FMath::Max(Da + Db, 1e-6));
+							Drop[k] = ((Last != INDEX_NONE ? Drop[Last] * (1.0 - ToB) * Smooth01(1.0 - Da / Fade) : 0.0)
+								+ (Next < N ? Drop[Next] * ToB * Smooth01(1.0 - Db / Fade) : 0.0)) * Protects[k];
+						}
+						i = Next - 1;
+					}
+					for (int32 i = 0; i < N; ++i)
+					{
+						FOsdsRibbonStation& St = Ribbon.St[i];
+						if (Snapped[c][i]) { if (Protects[i] >= 0.999) St.Column(c) = Snap[c][i]; }
+						// Keep the two adjacent columns anchored to the same parallel road.
+						else if (Capped[c][i] && Protects[i] >= 0.999 && (c == 0 || c == 4) && ParallelEdge[c / 4][i]) St.Column(c) = Cap[c][i];
+						else St.Column(c) -= Drop[i];
+					}
+				}
+				if (!Ribbon.bTrack) for (FOsdsRibbonStation& St : Ribbon.St) St.Z = St.HC;
 			}
 		}
 		AddToBins(r);
