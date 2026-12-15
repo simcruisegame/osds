@@ -29,7 +29,8 @@
 		},
 		{
 			"mesh":2,
-			"name":"steering wheel"
+			"name":"steering wheel",
+			"translation":[-0.12,0,0]
 		},
 		{
 			"mesh":3,
