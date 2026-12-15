@@ -6,8 +6,8 @@ Unreal Engine 5.8 C++ driving simulator that builds the US from real data at run
 
 - Code map, dev loop and vocabulary notes: `docs/team/how-the-game-works.md`, `docs/unreal-architecture.md`.
 - Build, run, launch flags and console variables: `docs/unreal-building.md`.
-- Current cycle plan (3.0): GitHub milestone `3.0`; bug list: `docs/release/bugs.md`.
-- Expert reviewers: `.claude/agents/*.md` (read-only subagents; see `docs/team/README.md`).
+- Current cycle plan (4.0): `docs/team/cycles/v4.0-r2.md` and GitHub milestone `4.0`; bug list: `docs/release/bugs.md`.
+- The team: `.claude/agents/*.md`, read-only expert reviewers and eight builders (see `docs/team/README.md`).
 - How work flows (grill, spec, tickets, one ticket per fresh session, `/code-review` on every PR, daily `/retro`, context and budget limits): `docs/agents/workflow.md`.
 - Car data: `data/cars/<id>.json`, research per car in `lab/cars/*-research.md`.
 
@@ -32,7 +32,7 @@ Unreal Engine 5.8 C++ driving simulator that builds the US from real data at run
 
 ### Issue tracker
 
-GitHub Issues on simcruisegame/osds, milestone `3.0`, area labels. See `docs/agents/issue-tracker.md`.
+GitHub Issues on simcruisegame/osds, milestone `4.0`, area labels. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

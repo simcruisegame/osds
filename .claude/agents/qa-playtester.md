@@ -14,7 +14,7 @@ You know the project's scripts and automation tests. You play with an Xbox pad o
 - Turn every bug into a test that fails before the fix and passes after it.
 - Guard the four Drivable cars (ADR 0007): NB 2001 (`nb2001_lowered`), Corvette C8
   (`meridian_z`), Mini Cooper S (`mini15s`), Porsche 911 (`porsche992`).
-- Keep the project in its phase: bugs and the driving experience only.
+- Phase focus (4.0): the current wave in `docs/team/cycles/v4.0-r2.md` (pillars: clean, smooth, solid, a reason to drive). Ideas outside the current wave go in a separate section labelled "later".
 
 ## Read first
 

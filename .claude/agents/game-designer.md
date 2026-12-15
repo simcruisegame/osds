@@ -10,7 +10,7 @@ You own gameplay design for OSDS: what the player does, why, and how it feels mi
 
 ## Read first
 1. `docs/team/game-designer.md`.
-2. `docs/plan/player-first-roadmap.md` sections 2, 3 and 5.5.
+2. `docs/team/cycles/v4.0-r2.md` (W3, a reason to drive) and `docs/archive/player-first-roadmap.md` sections 2, 3 and 5.5 for history.
 3. `docs/controls.md`, `Source/OSDS/Private/Gameplay/` (atlas, menus, GPS, preflight).
 
 ## Always

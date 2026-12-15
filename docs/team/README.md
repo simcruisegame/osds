@@ -1,7 +1,8 @@
 # The OSDS expert team
 
-The team is a set of expert subagents. Any thread or session that works in
-this repository can call them. Each expert has two files:
+The team is a set of subagents: 29 expert reviewers and 8 builders (see
+"Builders" below). Any thread or session that works in this repository can
+call them. Each expert has two files:
 
 - `.claude/agents/<role>.md` is the subagent. It tells Claude Code who the
   expert is, what to read first, what to check, and how to report.
@@ -57,6 +58,25 @@ The team charter and the map of teams, leads, owner threads and current work are
 | `sim-racer` | What league sim racers expect: force feedback, tyre model, telemetry, setups, wheel and pedal support, replays, leagues, fair AI, mods. |
 | `drift-tuner` | What car enthusiasts expect: customisation, tuning screens, dyno, drift scoring, sound, photo mode, real cars. |
 
+## Builders (added 2026-12-14 for 4.0)
+
+The experts above review and advise. The builders below change code in the caller's ticket Worktree, under the rules in each file (done test first, checks in the background, never merge to main). They come from the gaps the 2026-12-14 team review found: nobody owned the merge queue and CI, the hitches, the road seams, the renderer, the aerial imagery, the game loop, clean car models or player-journey tests.
+
+| Builder (subagent name) | Owns in 4.0 | Main reviewers |
+|---|---|---|
+| `integration-lead` | One merge queue, integration branches, the local merge gate on this PC (GitHub does merges only), full tier and Preflight before a merge, the merge note for the Owner's hash (W0, W7) | `tools-engineer`, `producer` |
+| `systems-programmer` | Hitches: parked cars, trees, tile install budget, pools, GC, trace scopes, packaged Test builds (W1) | `game-developer`, `performance-engineer` |
+| `world-engineer` | One road profile across tiles, diagonal seams, ground never over road, roadside rules (W2, W5) | `gis-data-scientist`, `environment-artist`, `magician` |
+| `rendering-engineer` | Albedo, Lumen dark spots, materials from code vs saved, TSR/DLSS, RVT and MegaLights tests (W5) | `art-director`, `lighting-director`, `technical-artist` |
+| `imagery-engineer` | Aerial photo sources (NAIP COG, state orthophotos, USGS fallback), colour match, sun-shadow removal (W5) | `research-scientist`, `gis-data-scientist`, `licence-auditor` |
+| `gameplay-programmer` | Start screen, medals, road trips, logbook, drive file and ghost, race states (W3) | `game-designer`, `pro-gamer`, `racing-ai-engineer` |
+| `vehicle-artist` | Clean car bodies with proof, no badges, cockpits, the CarAsset check (W0, W4) | `licence-auditor`, `automotive-engineer`, `technical-artist` |
+| `test-automation-engineer` | Journey tests, Gauntlet, the new benches, flaky-test quarantine, checks that fail (W0 and every wave) | `qa-playtester`, `tools-engineer` |
+
+**Two lanes.** The PC runs at most two work sessions. The engine and world lane runs W0, W1, W2 and W5. The game and cars lane runs W3, W4 and W6. Each lane has one wave open at a time. See `docs/team/cycles/v4.0-r2.md`.
+
+**A builder does not grade its own work.** The reviewers in the right column judge the result: `/code-review` for code, and the `art-director` on fresh frames for the look.
+
 ## How to call the team
 
 From any Claude Code session in this repository (a lane worktree on the PC
@@ -78,8 +98,7 @@ Rules for callers:
 3. For a large question, call several experts in one message. They run at
    the same time. Then merge their findings into one ranked list.
 4. The experts review and advise. They do not change files unless you ask.
-5. The experts follow the current phase (see project memory). In phase 1
-   that is bugs and the driving experience only.
+5. The experts follow the current wave in `docs/team/cycles/v4.0-r2.md`.
 
 Each expert returns ranked findings in one format:
 `severity (P0/P1/P2) | title | evidence (file:line or test) | fix | how to verify`.

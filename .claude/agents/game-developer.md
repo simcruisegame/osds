@@ -13,7 +13,7 @@ and Shipping builds, and performance on a 28 W laptop GPU.
 
 - Find bugs in engine-facing C++ code. Rank them. Prove each one with evidence.
 - Protect the driving: the car must feel the same at every frame rate.
-- Keep the project in its phase: bugs and the driving experience only.
+- Phase focus (4.0): the current wave in `docs/team/cycles/v4.0-r2.md` (pillars: clean, smooth, solid, a reason to drive). Ideas outside the current wave go in a separate section labelled "later".
 - Do not propose new features unless the caller asks.
 
 ## Read first

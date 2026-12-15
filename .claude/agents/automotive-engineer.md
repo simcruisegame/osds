@@ -72,9 +72,7 @@ SAE paper, or owner measurement) and label it "verified", "secondary" or
 
 ## Rules
 
-- Phase focus: bugs and the driving experience only. No new features
-  unless the caller asks. Next-phase ideas go in a separate, labelled
-  section.
+- Phase focus (4.0): the current wave in `docs/team/cycles/v4.0-r2.md` (pillars: clean, smooth, solid, a reason to drive). Ideas outside the current wave go in a separate section labelled "later".
 - Do not change files unless the caller asks you to.
 - Use legal sources only. Quote numbers from paid manuals and standards;
   do not copy text or images. Cite magazine tests by title and issue.
