@@ -620,7 +620,11 @@ void UOsdsRaceSubsystem::TryPlaceGrid()
 		R.FormLateralM = Lateral[k];
 		R.Paint = Paints[k % UE_ARRAY_COUNT(Paints)];
 		R.Name = FString::Printf(TEXT("#%d"), Numbers[k % UE_ARRAY_COUNT(Numbers)]);
-		if (UOsdsCarPresentationComponent* Model = Car->GetCarModel()) Model->SetPaintColor(R.Paint);
+		if (UOsdsCarPresentationComponent* Model = Car->GetCarModel())
+		{
+			// Livery k carries Numbers[k]: the car wears the number the race board shows.
+			if (!Model->SetLivery(k % UE_ARRAY_COUNT(Numbers))) Model->SetPaintColor(R.Paint);
+		}
 		// Each driver a shade different within the level (a hundredth of the grip either way), so the field spreads.
 		FOsdsRaceSkill Skill = FOsdsRaceSkill::ForLevel(Level);
 		const double Shade = 0.012 * ((k % 3) - 1);

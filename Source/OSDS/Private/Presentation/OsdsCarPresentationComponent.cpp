@@ -685,6 +685,26 @@ const FOsdsCarPresentationProfile* UOsdsCarPresentationComponent::GetProfile() c
 	return Built.IsValid() ? &Built->Profile : nullptr;
 }
 
+bool UOsdsCarPresentationComponent::SetLivery(int32 Index)
+{
+	if (!Built.IsValid() || bSharedMaterials) return false;
+	bool bAny = false;
+	for (const TPair<int32, TObjectPtr<UMaterialInstanceDynamic>>& Pair : Materials)
+	{
+		if (!Pair.Value || Built->RoleOf(Pair.Key) != EOsdsCarMaterialRole::Paint || !Built->Model.Materials.IsValidIndex(Pair.Key)) continue;
+		const int32 Image = Built->Model.Materials[Pair.Key].BaseColorImage;
+		if (!Built->Model.ImageFiles.IsValidIndex(Image)) continue;
+		const FString& File = Built->Model.ImageFiles[Image];
+		const FString Livery = FString::Printf(TEXT("%s-livery%d.%s"), *FPaths::Combine(FPaths::GetPath(File), FPaths::GetBaseFilename(File)), Index, *FPaths::GetExtension(File));
+		if (!FPaths::FileExists(Livery)) continue;
+		UTexture2D* Texture = OsdsCarMaterials::LoadTexture(Livery, true, false);
+		if (!Texture) continue;
+		Pair.Value->SetTextureParameterValue(TEXT("BaseTexture"), Texture);
+		bAny = true;
+	}
+	return bAny;
+}
+
 bool UOsdsCarPresentationComponent::SetPaintColor(const FLinearColor& Linear)
 {
 	if (!Built.IsValid())

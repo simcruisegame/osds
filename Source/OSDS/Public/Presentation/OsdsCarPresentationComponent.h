@@ -167,6 +167,8 @@ public:
 	 * atlas), linear colour; false when the car has no such surface.
 	 */
 	bool SetPaintColor(const FLinearColor& Linear);
+	/** Race livery N: the body map's "-livery<N>" file beside it, when the model has one (colours and number). */
+	bool SetLivery(int32 Index);
 
 	/**
 	 * For cars that never change after they are placed (parked cars). Call it before InitializeForCar.
