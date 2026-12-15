@@ -128,6 +128,9 @@ namespace OsdsTracks
 	/** The track whose centre is nearest (within TrackReachM), or null. */
 	OSDS_API const FOsdsTrack* Near(double LonDeg, double LatDeg);
 
+	/** The zoom-16 tiles the track's course crosses, and those within MarginM of it (run-off, wall). Empty without a course. */
+	OSDS_API TSet<FIntPoint> CourseTiles(const FOsdsTrack& Track, double MarginM = 40.0);
+
 	/** The place a track's menu row travels to: its start/finish line, facing the racing direction. */
 	OSDS_API FOsdsPlace ToPlace(const FOsdsTrack& Track);
 	/**

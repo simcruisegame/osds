@@ -74,6 +74,18 @@ public:
 	/** Start places by OsdsStartPick's rules on the built tiles, best first. */
 	TArray<FOsdsStartPose> FindStartCandidates(const FString& RoadName, const FVector& NearWorldCm, double SearchRadiusM, double PreferredYawDeg, FString* OutWhyNone = nullptr) const;
 
+	/**
+	 * Hold a race track's whole course for the stay (OsdsTracks::CourseTiles; empty or unknown id: nothing held).
+	 * A 2.5 mile oval is 12 tiles and the ring round the car is 9: at 280 km/h the cars ran off the end of the
+	 * built ground (Daytona, 2026-12-15). Cheap to call every frame.
+	 */
+	void HoldTrack(const FString& TrackId);
+	/** Every held tile stands with its collision (true when none is held). */
+	bool AreHeldTilesReady() const;
+	/** Held tiles not ready yet, and all of them. */
+	int32 NumHeldMissing() const;
+	int32 NumHeld() const { return Manager.GetHeld().Num(); }
+
 	/** Tiles of this drive (since StartAt) that failed to load or build: no network, no helper, a bad document. */
 	int32 NumTilesFailed() const { return TilesFailed; }
 
@@ -205,6 +217,7 @@ private:
 	FOsdsWorldFrame Frame;
 	FString Title;
 	FOsdsTileManager Manager;
+	FString HeldTrackId;
 	TSharedPtr<FOsdsAtlasClient, ESPMode::ThreadSafe> Atlas;
 	TSharedPtr<FInbox, ESPMode::ThreadSafe> Inbox;
 	/** A finished tile held back a frame while its aerial photograph was made. */

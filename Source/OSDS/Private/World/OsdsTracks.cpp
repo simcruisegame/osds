@@ -209,6 +209,27 @@ void OsdsTracks::SetChosen(const FString& TrackId)
 	ChosenTrackId() = TrackId;
 }
 
+TSet<FIntPoint> OsdsTracks::CourseTiles(const FOsdsTrack& Track, double MarginM)
+{
+	TSet<FIntPoint> Out;
+	const TArray<FVector2d>& C = Track.CourseLonLat;
+	if (C.Num() < 3) return Out;
+	const double Margin = MarginM / FMath::Max(OsdsGeo::TileSizeMetres(Track.StartLat), 1.0);
+	for (int32 i = 0; i < C.Num(); ++i)
+	{
+		const FVector2d A = OsdsGeo::LonLatToTile(C[i].X, C[i].Y);
+		const FVector2d B = OsdsGeo::LonLatToTile(C[(i + 1) % C.Num()].X, C[(i + 1) % C.Num()].Y);
+		const int32 Steps = FMath::Clamp(FMath::CeilToInt(FVector2d::Distance(A, B) / 0.04), 1, 1000);
+		for (int32 k = 0; k < Steps; ++k)
+		{
+			const FVector2d P = FMath::Lerp(A, B, static_cast<double>(k) / Steps);
+			for (const double X : { -Margin, Margin }) for (const double Y : { -Margin, Margin })
+				Out.Add(FIntPoint(FMath::FloorToInt(P.X + X), FMath::FloorToInt(P.Y + Y)));
+		}
+	}
+	return Out;
+}
+
 FOsdsPlace OsdsTracks::ToPlace(const FOsdsTrack& Track)
 {
 	const FString Title = FString::Printf(TEXT("%s · %s"), *Track.Name, *Track.Place);

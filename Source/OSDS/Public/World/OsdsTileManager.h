@@ -67,6 +67,15 @@ public:
 	uint32 Reset();
 	uint32 GetGeneration() const { return Generation; }
 
+	/**
+	 * Tiles held for the whole stay (a race track's course): wanted from the start, after the ring and the route,
+	 * and never retired, so a lap never outruns its ground. Let go once the car is HeldLeaveTiles from all of them.
+	 * Reset() forgets them.
+	 */
+	void SetHeld(const TSet<FIntPoint>& Tiles) { Held = Tiles; }
+	const TSet<FIntPoint>& GetHeld() const { return Held; }
+	int32 HeldLeaveTiles = 6;
+
 	/** The car's tile and where it is heading (tile coordinates, fractional). */
 	void SetFocus(const FVector2d& FocusTileCoord, const FVector2d& PredictedTileCoord);
 	FIntPoint GetFocusTile() const { return FocusTile; }
@@ -89,7 +98,7 @@ public:
 	int32 NumResident() const { return Resident.Num(); }
 	int32 NumInFlight() const { return InFlight.Num(); }
 	/** The ring plus its hysteresis, and a line of route tiles beyond it. */
-	int32 MaxResident() const { return FMath::Square(2 * (RingRadius + 1) + 1) + 4 * FMath::Max(MaxRouteReach - RingRadius, 0); }
+	int32 MaxResident() const { return FMath::Square(2 * (RingRadius + 1) + 1) + 4 * FMath::Max(MaxRouteReach - RingRadius, 0) + Held.Num(); }
 	/** Whether a tile is on the route now (the line from the car to where it will be). */
 	bool IsOnRoute(const FIntPoint& Tile) const { return Route.Contains(Tile); }
 
@@ -104,6 +113,7 @@ private:
 	FVector2d Focus = FVector2d::ZeroVector;
 	FVector2d Predicted = FVector2d::ZeroVector;
 	TSet<FIntPoint> Route;
+	TSet<FIntPoint> Held;
 	/** Within Margin (tiles) of the route line and of its reach: kept, so a far tile does not flicker as the heading wavers. */
 	bool IsNearRoute(const FIntPoint& Tile, double Margin) const;
 	TSet<FIntPoint> Resident;

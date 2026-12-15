@@ -9,6 +9,7 @@
 #include "World/OsdsStartPick.h"
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsTileData.h"
+#include "World/OsdsTileManager.h"
 #include "World/OsdsTracks.h"
 #include "World/OsdsWorldStreamer.h"
 
@@ -885,6 +886,82 @@ bool FOsdsTrackLapContinuousTest::RunTest(const FString& Parameters)
 		}
 	}
 	AddInfo(FString::Printf(TEXT("LAPCONT tile %d_%d: %d raceway ribbons around, %d inner ends, %d dead"), Home.X, Home.Y, Lines.Num(), Ends, Dead));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTrackHeldGroundTest, "OSDS.World.Tracks.HeldGround", OsdsTrackTest::Flags)
+bool FOsdsTrackHeldGroundTest::RunTest(const FString& Parameters)
+{
+	// Every track: once its start is ready, a car doing 320 km/h for two laps always has its tile and the one
+	// 100 m on under it, with two load slots and 8 s loads (the Owner ran off the ground at Daytona, 2026-12-15).
+	int32 Tested = 0, Most = 0;
+	FString MostId;
+	OsdsTracks::ForEachRaceTrack([&](const FOsdsTrack& T)
+	{
+		if (!T.IsRaceway() || T.CourseLonLat.Num() < 3) return;
+		const TSet<FIntPoint> Course = OsdsTracks::CourseTiles(T);
+		if (Course.Num() > Most) { Most = Course.Num(); MostId = T.Id; }
+		FOsdsTileManager M;
+		M.Reset();
+		M.SetHeld(Course);
+		const double TileM = OsdsGeo::TileSizeMetres(T.StartLat);
+		TArray<FVector2d> Line;
+		for (const FVector2d& C : T.CourseLonLat) Line.Add(OsdsGeo::LonLatToTile(C.X, C.Y) * TileM);
+		Line.Add(FVector2d(Line[0]));
+		double Lap = 0.0;
+		for (int32 i = 0; i + 1 < Line.Num(); ++i) Lap += FVector2d::Distance(Line[i], Line[i + 1]);
+		auto At = [&](double S)
+		{
+			S = FMath::Fmod(S, Lap);
+			for (int32 i = 0; i + 1 < Line.Num(); ++i)
+			{
+				const double L = FVector2d::Distance(Line[i], Line[i + 1]);
+				if (S <= L) return FMath::Lerp(Line[i], Line[i + 1], L > 0.0 ? S / L : 0.0);
+				S -= L;
+			}
+			return Line.Last();
+		};
+		TArray<TPair<double, FOsdsTileJobTicket>> Jobs;
+		double S = 0.0;
+		bool bGo = false;
+		int32 Holes = 0;
+		for (double Time = 0.0; Time < 900.0 && S < 2.0 * Lap; Time += 0.25)
+		{
+			const FVector2d P = At(S);
+			M.SetFocus(P / TileM, (bGo ? At(S + 88.9 * 0.5) * 2.0 - P : P) / TileM);
+			M.TakeEvictions();
+			for (const FOsdsTileJobTicket& Tk : M.TakeRequests(Time)) Jobs.Add(TPair<double, FOsdsTileJobTicket>(Time + 8.0, Tk));
+			for (int32 j = Jobs.Num() - 1; j >= 0; --j)
+			{
+				if (Jobs[j].Key > Time) continue;
+				M.Complete(Jobs[j].Value, true, Time);
+				Jobs.RemoveAt(j);
+			}
+			auto Stands = [&](const FVector2d& Q) { return M.IsResident(FIntPoint(FMath::FloorToInt(Q.X / TileM), FMath::FloorToInt(Q.Y / TileM))); };
+			if (!bGo)
+			{
+				bGo = true;
+				for (const FIntPoint& C : Course) bGo &= M.IsResident(C);
+				continue;
+			}
+			Holes += Stands(P) && Stands(At(S + 100.0)) ? 0 : 1;
+			S += 88.9 * 0.25;
+		}
+		if (!bGo || Holes > 0) AddError(FString::Printf(TEXT("%s: %s, %d moments with no ground"), *T.Id, bGo ? TEXT("started") : TEXT("never ready"), Holes));
+		++Tested;
+	});
+	AddInfo(FString::Printf(TEXT("%d tracks; the longest course holds %d tiles (%s)"), Tested, Most, *MostId));
+	TestTrue(TEXT("tracks tested"), Tested >= 30);
+	TestTrue(TEXT("no course holds more than 24 tiles"), Most <= 24);
+
+	// Leaving the track lets its tiles go.
+	FOsdsTileManager M;
+	M.Reset();
+	M.SetHeld({ FIntPoint(10, 10), FIntPoint(11, 10) });
+	M.SetFocus(FVector2d(10.5, 10.5), FVector2d(10.5, 10.5));
+	TestEqual(TEXT("held at the track"), M.GetHeld().Num(), 2);
+	M.SetFocus(FVector2d(30.5, 10.5), FVector2d(30.5, 10.5));
+	TestEqual(TEXT("let go far from it"), M.GetHeld().Num(), 0);
 	return true;
 }
 

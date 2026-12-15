@@ -631,8 +631,10 @@ void AOsdsGameMode::UpdateLoadingMessage()
 		if (AOsdsPlayerController* Player = Cast<AOsdsPlayerController>(Weak.Get()))
 		{
 			const int32 Tiles = Streamer.IsValid() ? Streamer->NumTiles() : 0;
-			Player->ShowMessage(FString::Printf(TEXT("Building %s · %d of 9 tiles"),
-				Streamer.IsValid() ? *Streamer->GetTitle() : TEXT("the place"), FMath::Min(Tiles, 9)), 2.5f);
+			const int32 Missing = Streamer.IsValid() ? Streamer->NumHeldMissing() : 0;
+			const int32 Total = FMath::Max(9, Tiles + Missing);
+			Player->ShowMessage(FString::Printf(TEXT("Building %s · %d of %d tiles"),
+				Streamer.IsValid() ? *Streamer->GetTitle() : TEXT("the place"), FMath::Min(Tiles, Total), Total), 2.5f);
 		}
 	}
 }
@@ -702,7 +704,9 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 			if (!CarId.IsEmpty()) OsdsCarAssets::Get(CarId, Error);
 			UE_LOG(LogOsdsDrive, Display, TEXT("The car's model (%s) built while %d start tiles load: %.1f s"), *CarId, Stream->NumTilesInFlight(), FPlatformTime::Seconds() - Before);
 		}
-		const bool bReady = Stream->AreTilesReadyAround(StartCm, 1) && bModelsReady;
+		// A race track: its whole course, so no lap runs off the end of the built ground.
+		Stream->HoldTrack(StartRoadName == OsdsTracks::RacewayStreet ? OsdsTracks::Chosen() : FString());
+		const bool bReady = Stream->AreTilesReadyAround(StartCm, 1) && Stream->AreHeldTilesReady() && bModelsReady;
 		const bool bTimedOut = Waited > StartTimeoutSeconds;
 		// Tiles that cannot load (offline, no helper, nothing there): the next place, else the
 		// bundled one (Drive.gd start_next). The bundled place itself loads from disk. A failed

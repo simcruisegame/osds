@@ -15,6 +15,7 @@
 #include "Live/OsdsAerialEye.h"
 #include "Live/OsdsNeuralDetail.h"
 #include "World/OsdsTraffic.h"
+#include "World/OsdsTracks.h"
 #include "World/OsdsStartPick.h"
 #include "Misc/App.h"
 
@@ -131,6 +132,7 @@ void AOsdsWorldStreamer::StartAt(double LonDeg, double LatDeg, const FString& In
 	// The helper runs as many tiles at once as the manager may start (the road ahead's extra slot too).
 	if (Atlas.IsValid()) Atlas->SetMaxConcurrent(Manager.MaxJobs());
 	Manager.Reset();
+	HeldTrackId.Reset();
 	TilesFailed = 0;
 	// Cars of the last place drive on its roads: they go with it.
 	if (Traffic) Traffic->ClearCars();
@@ -218,6 +220,32 @@ bool AOsdsWorldStreamer::AreTilesReadyAround(const FVector& WorldCm, int32 Radiu
 		if (!Tile || !Tile->IsCollisionReady()) return false;
 	}
 	return true;
+}
+
+void AOsdsWorldStreamer::HoldTrack(const FString& TrackId)
+{
+	if (TrackId == HeldTrackId || !bStarted) return;
+	HeldTrackId = TrackId;
+	const FOsdsTrack* Track = TrackId.IsEmpty() ? nullptr : OsdsTracks::Find(TrackId);
+	Manager.SetHeld(Track && Track->IsRaceway() ? OsdsTracks::CourseTiles(*Track) : TSet<FIntPoint>());
+	if (Manager.GetHeld().Num() > 0)
+		UE_LOG(LogOsdsWorld, Display, TEXT("Track %s: its whole course is held, %d tiles"), *TrackId, Manager.GetHeld().Num());
+}
+
+int32 AOsdsWorldStreamer::NumHeldMissing() const
+{
+	int32 Missing = 0;
+	for (const FIntPoint& T : Manager.GetHeld())
+	{
+		const AOsdsWorldTile* Tile = GetTile(T);
+		Missing += Tile && Tile->IsCollisionReady() ? 0 : 1;
+	}
+	return Missing;
+}
+
+bool AOsdsWorldStreamer::AreHeldTilesReady() const
+{
+	return NumHeldMissing() == 0;
 }
 
 bool AOsdsWorldStreamer::SurfaceHeightAt(const FVector& WorldCm, double& OutZCm) const

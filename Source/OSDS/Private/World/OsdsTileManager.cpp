@@ -21,6 +21,7 @@ uint32 FOsdsTileManager::Reset()
 	InFlight.Reset();
 	RetryAt.Reset();
 	Failures.Reset();
+	Held.Reset();
 	bHasFocus = false;
 	return Generation;
 }
@@ -31,6 +32,12 @@ void FOsdsTileManager::SetFocus(const FVector2d& FocusTileCoord, const FVector2d
 	Predicted = PredictedTileCoord;
 	FocusTile = FIntPoint(FMath::FloorToInt(Focus.X), FMath::FloorToInt(Focus.Y));
 	bHasFocus = true;
+	if (!Held.IsEmpty())
+	{
+		bool bNear = false;
+		for (const FIntPoint& T : Held) bNear |= FMath::Max(FMath::Abs(T.X - FocusTile.X), FMath::Abs(T.Y - FocusTile.Y)) <= HeldLeaveTiles;
+		if (!bNear) Held.Reset(); // the car has left the track
+	}
 	// The route: the tiles the line from the car to where it will be (the streamer's look-ahead,
 	// speed x (2 x load time + 4 s)) crosses, out to MaxRouteReach tiles from the car's tile. At
 	// highway speed the ring alone starts the tile after next only when the car enters a tile: too
@@ -67,6 +74,7 @@ bool FOsdsTileManager::IsNearRoute(const FIntPoint& Tile, double Margin) const
 bool FOsdsTileManager::IsWanted(const FIntPoint& Tile, int32 Slack) const
 {
 	if (!bHasFocus) return false;
+	if (Held.Contains(Tile)) return true;
 	const int32 Reach = RingRadius + Slack;
 	if (FMath::Abs(Tile.X - FocusTile.X) <= Reach && FMath::Abs(Tile.Y - FocusTile.Y) <= Reach) return true;
 	// A route tile, or one within half a tile of the route line (the heading wavers).
@@ -98,6 +106,13 @@ TArray<FOsdsTileJobTicket> FOsdsTileManager::TakeRequests(double NowSeconds)
 		if (Route.Contains(Tile) || !Usable(Tile)) continue;
 		// Drive.gd: 40 % the gap from the car, 60 % from where it will be.
 		Candidates.Add({ Tile, GapToTile(Focus, Tile) * 0.4 + GapToTile(Predicted, Tile) * 0.6, false });
+	}
+	for (const FIntPoint& Tile : Held)
+	{
+		const bool bInRing = FMath::Max(FMath::Abs(Tile.X - FocusTile.X), FMath::Abs(Tile.Y - FocusTile.Y)) <= RingRadius;
+		if (bInRing || Route.Contains(Tile) || !Usable(Tile)) continue;
+		// After everything round the car, nearest first.
+		Candidates.Add({ Tile, 1000.0 + GapToTile(Focus, Tile), false });
 	}
 	Candidates.Sort([](const FCandidate& A, const FCandidate& B) { return A.bRoute != B.bRoute ? A.bRoute : A.Score < B.Score; });
 	// While moving, tiles off the route may hold all but one load slot, and route tiles may take
