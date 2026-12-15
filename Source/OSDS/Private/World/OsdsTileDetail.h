@@ -100,6 +100,8 @@ namespace OsdsTileDetail
 		FName MaterialFact;       // the strongest material:* fact (OSM building:material, Wikidata P186), or none
 		FName Region, Climate;    // region:* and climate:* facts, or none
 		bool bBefore1945 = false, bAfter1975 = false;
+		/** USACE NSI construction class (wood, masonry, steel, manufactured, concrete; modeled per census block), or empty. */
+		FString Construction;
 		bool bHouse = false, bMainStreet = false, bDowntown = false, bCurtain = false, bDeco = false, bTower = false;
 		uint32 Hash = 0;
 	};
@@ -166,6 +168,13 @@ namespace OsdsTileDetail
 	/** Roadside grass and bushes from the CARLA catalogue: both sides of the public roads, on vegetated
 	 *  ground (never a carriageway, water or paving), thicker in wet climates, sparse in dry ones. */
 	OSDS_API void BuildCarlaVerges(const FContext& Context);
+	/**
+	 * The close-up ground scatter, drawn within 40 m of the camera: grass tufts (green where the
+	 * aerial photograph is green, short dry grass where it is brown or the band is dry), pebbles on
+	 * bare soil and sand, a few low shrubs, and rushes at the water's edge. Read from the ground mask
+	 * and the photograph, so it works at any place. Returns the instances added.
+	 */
+	OSDS_API int32 BuildGroundScatter(const FContext& Context);
 
 	/**
 	 * Promenades: a low stone seawall where a mapped footway runs along sand (the beach

@@ -404,11 +404,32 @@ namespace OsdsTileDetail
 			if (Band == Dry || Band == Tropic) Set({ 0.50f, 0.f, 0.f, 0.30f, 0.f, 0.f, 0.20f });
 			else Set({ 0.10f, 0.f, 0.50f, 0.20f, 0.f, 0.f, 0.20f });
 		}
+		else if (bHouse && !In.Construction.IsEmpty())
+		{
+			// The inventory's construction class (USACE NSI, modeled per census block): a wood frame takes
+			// siding, or stucco in the dry West and Florida, brick only as a veneer (more of it in the South);
+			// a masonry house is brick, or block and stucco in the dry West and Florida; a manufactured home
+			// vinyl siding. The shares are estimates.
+			const bool bHot = Band == Dry || Band == Tropic;
+			if (In.Construction == TEXT("manufactured")) Set({ 0.03f, 0.f, 0.95f, 0.f, 0.f, 0.f, 0.02f });
+			else if (In.Construction == TEXT("masonry") || In.Construction == TEXT("concrete"))
+			{
+				if (bHot) Set({ 0.60f, 0.10f, 0.f, 0.30f, 0.f, 0.f, 0.f });
+				else Set({ 0.07f, 0.78f, 0.f, 0.10f, 0.05f, 0.f, 0.f });
+			}
+			else if (In.Construction == TEXT("steel")) Set({ 0.10f, 0.10f, 0.30f, 0.f, 0.f, 0.f, 0.50f });
+			else if (bHot) Set({ 0.80f, 0.02f, 0.16f, 0.02f, 0.f, 0.f, 0.f });
+			else if (Band == South) Set({ 0.08f, 0.30f, 0.60f, 0.f, 0.02f, 0.f, 0.f });
+			else Set({ 0.05f, 0.05f, 0.88f, 0.f, 0.02f, 0.f, 0.f });
+		}
 		else if (bHouse)
 		{
 			switch (Band)
 			{
-			case North: Set({ 0.08f, 0.30f, 0.58f, 0.f, 0.04f, 0.f, 0.f }); break;
+			// The North's houses: vinyl and other siding most, brick about one in eight (US Census Survey of
+			// Construction, principal exterior wall material of new single-family homes, Northeast and
+			// Midwest; the 0.12 brick share is an estimate across the older stock).
+			case North: Set({ 0.08f, 0.12f, 0.76f, 0.f, 0.04f, 0.f, 0.f }); break;
 			case South: Set({ 0.10f, 0.50f, 0.38f, 0.f, 0.02f, 0.f, 0.f }); break;
 			case Dry: Set({ 0.80f, 0.06f, 0.12f, 0.02f, 0.f, 0.f, 0.f }); break;
 			case Tropic: Set({ 0.78f, 0.06f, 0.12f, 0.04f, 0.f, 0.f, 0.f }); break;
@@ -891,6 +912,20 @@ namespace OsdsTileDetail
 			const double Area = Areas[b];
 			double Ground = TNumericLimits<double>::Max();
 			for (const FVector2d& P : Footprint) Ground = FMath::Min(Ground, Data.HeightAtUnit(P / X.Side));
+			// The walls go down to the ground as built, not only the source ground: beside a road or a track the
+			// conditioned ground can be metres lower (a cut, a run-off), and a building there floated with its
+			// base in the air (the owner's Laguna Seca frame, 2026-12-12). Sampled along every wall every 2 m.
+			double Footing = Ground;
+			if (X.B.TerrainN > 0)
+			{
+				for (int32 e = 0; e < Footprint.Num(); ++e)
+				{
+					const FVector2d& A = Footprint[e];
+					const FVector2d& Bp = Footprint[(e + 1) % Footprint.Num()];
+					const int32 Steps = FMath::Clamp(FMath::CeilToInt(FVector2d::Distance(A, Bp) / 2.0), 1, 200);
+					for (int32 k = 0; k < Steps; ++k) Footing = FMath::Min(Footing, X.B.TerrainHeightAt(FMath::Lerp(A, Bp, static_cast<double>(k) / Steps)));
+				}
+			}
 			const double Sign = Area >= 0.0 ? 1.0 : -1.0;
 			const FOsdsBuildingPlan* PlanOf = bGraph ? Plan.Find(b) : nullptr;
 			// A house keeps to two storeys when its height was a guess.
@@ -898,7 +933,8 @@ namespace OsdsTileDetail
 			const double Height = FMath::Clamp(Guess, 2.8, 650.0);
 			const double Top = Ground + Height;
 			const bool bFloating = Row.MinHeightM > 0.5;
-			const double Bottom = bFloating ? Ground + Row.MinHeightM : Ground - 0.3;
+			const double Bottom = bFloating ? Ground + Row.MinHeightM : Footing - 0.3;
+			const double SourceBottom = bFloating ? Bottom : Ground - 0.3; // the road check keeps the source ground
 			if (Top <= Bottom + 0.5) continue;
 			// Nothing built in a public road's driving space: a footprint whose middle is on a carriageway
 			// whose surface lies inside the building's height, with less than 4.5 m to drive under. The
@@ -911,7 +947,7 @@ namespace OsdsTileDetail
 				Mid /= FMath::Max(Footprint.Num(), 1);
 				FOsdsRoadHit RoadHit;
 				if (Roads.FindCarriageway(Mid, RoadHit) && Roads.Ribbons.IsValidIndex(RoadHit.Ribbon) && !Roads.Ribbons[RoadHit.Ribbon].bService
-					&& RoadHit.Height > Bottom - 0.5 && RoadHit.Height < Top && Bottom < RoadHit.Height + 4.5)
+					&& RoadHit.Height > SourceBottom - 0.5 && RoadHit.Height < Top && SourceBottom < RoadHit.Height + 4.5)
 				{
 					continue;
 				}
@@ -956,7 +992,11 @@ namespace OsdsTileDetail
 				|| Row.Use == TEXT("semidetached_house") || Row.Use == TEXT("bungalow");
 			const bool bUseOther = Row.Use == TEXT("multi_family") || Row.Use == TEXT("nonresidential") || Row.Use == TEXT("apartments") || Row.Use == TEXT("commercial")
 				|| Row.Use == TEXT("retail") || Row.Use == TEXT("industrial") || Row.Use == TEXT("office");
-			const bool bHouse = bPlain && Height <= 14.0 && (bUseHome || (Recipe(TEXT("recipe:house")) && !bUseOther));
+			// An outline OSM lacks (Microsoft's, from aerial photos) with no use from any source: a small
+			// one is a home. About two thirds of US housing units are single-family homes (US Census ACS,
+			// table DP04); the 350 m^2 and 10 m limits are estimates. Larger ones stay plain boxes.
+			const bool bAddedHome = Row.bAddedOutline && Row.Use.IsEmpty() && FMath::Abs(Area) < 350.0 && Height <= 10.0;
+			const bool bHouse = bPlain && Height <= 14.0 && (bUseHome || bAddedHome || (Recipe(TEXT("recipe:house")) && !bUseOther));
 			if (bHouse && !bFloating && Area * Sign < 600.0) B.HomeBuildings.Add(b);
 			const bool bMainStreet = bPlain && !bHouse && Recipe(TEXT("recipe:main_street"));
 			const bool bDowntown = bPlain && !bHouse && !bMainStreet && Height >= 20.0 && (Recipe(TEXT("recipe:downtown")) || (!BP && Height > 45.0));
@@ -1013,11 +1053,20 @@ namespace OsdsTileDetail
 					In.bAfter1975 = BP->Facts.Has(TEXT("era:after_1975"));
 				}
 				if (In.MaterialFact.IsNone() && !Row.WallMaterial.IsEmpty()) In.MaterialFact = FName(*(TEXT("material:") + Row.WallMaterial));
+				In.Construction = Row.Construction;
+				// The census block's median year built where the place graph gives no era.
+				if (!In.bBefore1945 && !In.bAfter1975 && Row.YearBuilt > 0) { In.bBefore1945 = Row.YearBuilt < 1945; In.bAfter1975 = Row.YearBuilt > 1975; }
 				// A raceway building: cast concrete (grandstands, garages and suites), whatever the region.
 				if (bRaceway) In.MaterialFact = FName(TEXT("material:concrete"));
 				In.bHouse = bHouse; In.bMainStreet = bMainStreet; In.bDowntown = bDowntown; In.bCurtain = bCurtain; In.bDeco = bDeco; In.bTower = bTower || bFloating;
 				In.Hash = Hash(H, 41);
 				WallMat = WallMaterialFor(In);
+				// A brick palette the place graph guessed (not a colour measured or mapped) belongs on a brick wall
+				// only: on siding, render or block it painted every house brick red (Barnegat NJ review, where
+				// Street View shows grey and beige vinyl siding).
+				const bool bPaletteMismatch = BP && BP->bHasColour && !BP->bColourFromData && WallMat != OsdsWallMaterial::Brick
+					&& BP->Palette.ToString().Contains(TEXT("brick"));
+				if (bPaletteMismatch) Wall = Pick(MaterialWalls(WallMat), Hash(H, 42));
 				if (WallMat != OsdsWallMaterial::Render && !(BP && BP->bHasColour) && !bMappedColour) Wall = Pick(MaterialWalls(WallMat), Hash(H, 42));
 				// The Material layer (ADR 0008, #178): the knowledge entry this wall is, so the shader
 				// answers light with that material's roughness, specular and wet response; unpainted
@@ -1033,7 +1082,7 @@ namespace OsdsTileDetail
 					LayerRow = OsdsMaterialLayer::WallRow(Choice);
 					const bool bOwnColour = LayerRow == OsdsMaterialLayer::BrickCommon || LayerRow == OsdsMaterialLayer::StoneLimestone || LayerRow == OsdsMaterialLayer::ConcreteCast
 						|| LayerRow == OsdsMaterialLayer::SteelGalvanized || LayerRow == OsdsMaterialLayer::SteelRusted;
-					if (bOwnColour && !(BP && BP->bHasColour) && !bMappedColour)
+					if (bOwnColour && !(BP && BP->bHasColour && !bPaletteMismatch) && !bMappedColour)
 					{
 						// Each building's own lot of the material: a little lighter or darker, a little more or less saturated (estimate).
 						const FLinearColor Base = OsdsMaterialLayer::Table()[LayerRow].Albedo;
@@ -2288,6 +2337,161 @@ namespace OsdsTileDetail
 		// (Boise, Durham, Sacramento County, Moorhead and Chula Vista standards); 25 ft poles.
 		P.Pattern = EStreetLightPattern::Junctions; P.SpacingM = 110.0; P.PoleM = 7.6;
 		return P;
+	}
+
+	int32 BuildGroundScatter(const FContext& X)
+	{
+		static IConsoleVariable* Enabled = IConsoleManager::Get().RegisterConsoleVariable(TEXT("osds.World.GroundScatter"), 0,
+			TEXT("1: grass tufts, pebbles, low shrubs and rushes within 40 m of the camera; 0 (default): none. Off until it fits the 1 ms budget (Nebraska framecheck 2026-12-12: +2.6 ms p50 on, Big Sur +0.0)."), ECVF_Default);
+		static const bool bOffFlag = FParse::Param(FCommandLine::Get(), TEXT("OsdsNoGroundScatter")); // before/after frame checks
+		if (bOffFlag || !Enabled || Enabled->GetInt() == 0 || X.B.Mask.Num() != OsdsGroundMask::Size * OsdsGroundMask::Size) return 0;
+		const FString Band = OsdsCarlaCatalog::BandAt(X.LatDeg, X.LonDeg);
+		const TArray<FOsdsCarlaEntry>& Catalogue = OsdsCarlaCatalog::Entries();
+		// Every band's grass and pebbles (Find with a band leaves out the rushes and the dry grass elsewhere).
+		TArray<int32> Tufts, Dry, Rushes, Shrubs, Pebbles;
+		for (int32 i = 0; i < Catalogue.Num(); ++i)
+		{
+			const FString& Key = Catalogue[i].Key;
+			if (Catalogue[i].Kind == TEXT("pebble")) Pebbles.Add(i);
+			else if (Catalogue[i].Kind == TEXT("grass")) (Key.Contains(TEXT("Rushes")) ? Rushes : Key.Contains(TEXT("SmallGrass")) ? Dry : Tufts).Add(i);
+		}
+		Shrubs = OsdsCarlaCatalog::Find(TEXT("bush"), Band);
+		if (Dry.IsEmpty()) Dry = Tufts;
+		if (Tufts.IsEmpty() && Pebbles.IsEmpty()) return 0;
+
+		// Buildings binned once (a 16 x 16 grid of their boxes): the plain per-point test walks every building.
+		constexpr int32 Bins = 16;
+		TArray<TArray<int32>> BinRows; BinRows.SetNum(Bins * Bins);
+		for (int32 b = 0; b < X.Data.Buildings.Num(); ++b)
+		{
+			const FOsdsBuildingRow& Row = X.Data.Buildings[b];
+			if (Row.Ring.Num() < 3) continue;
+			FBox2d Box(Row.Ring);
+			const int32 X0 = FMath::Clamp(FMath::FloorToInt(Box.Min.X * Bins), 0, Bins - 1), X1 = FMath::Clamp(FMath::FloorToInt(Box.Max.X * Bins), 0, Bins - 1);
+			const int32 Y0 = FMath::Clamp(FMath::FloorToInt(Box.Min.Y * Bins), 0, Bins - 1), Y1 = FMath::Clamp(FMath::FloorToInt(Box.Max.Y * Bins), 0, Bins - 1);
+			for (int32 y = Y0; y <= Y1; ++y) for (int32 x = X0; x <= X1; ++x) BinRows[y * Bins + x].Add(b);
+		}
+		auto InBuilding = [&](const FVector2d& P)
+		{
+			const FVector2d U = P / X.Side;
+			const int32 Bx = FMath::Clamp(FMath::FloorToInt(U.X * Bins), 0, Bins - 1), By = FMath::Clamp(FMath::FloorToInt(U.Y * Bins), 0, Bins - 1);
+			for (const int32 b : BinRows[By * Bins + Bx]) if (PointInRing(X.Data.Buildings[b].Ring, U)) return true;
+			return false;
+		};
+		auto MaskAt = [&](const FVector2d& P)
+		{
+			const int32 S = OsdsGroundMask::Size;
+			const int32 Mx = FMath::Clamp(FMath::FloorToInt(P.X / X.Side * S), 0, S - 1), My = FMath::Clamp(FMath::FloorToInt(P.Y / X.Side * S), 0, S - 1);
+			return X.B.Mask[My * S + Mx];
+		};
+		// What the photograph shows at a point: green growth, brown or tan (dry grass, the golden
+		// hills of a California summer), or grey (bare rock, gravel, pavement the map does not have).
+		enum class EPhoto : uint8 { Unknown, Green, Brown, Grey };
+		const FOsdsAerialImage* A = X.Aerial && X.Aerial->Width > 0 ? X.Aerial : nullptr;
+		const FIntPoint Z14 = OsdsGeo::AerialTileOf(X.Data.Id);
+		const FVector2d CellUnit(X.Data.Id.X - Z14.X * 4, X.Data.Id.Y - Z14.Y * 4);
+		auto PhotoAt = [&](const FVector2d& P) -> EPhoto
+		{
+			if (!A) return EPhoto::Unknown;
+			const int32 Px = FMath::Clamp(FMath::FloorToInt((P.X / X.Side + CellUnit.X) / 4.0 * A->Width), 0, A->Width - 1);
+			const int32 Py = FMath::Clamp(FMath::FloorToInt((P.Y / X.Side + CellUnit.Y) / 4.0 * A->Height), 0, A->Height - 1);
+			const FColor C = A->Pixels[Py * A->Width + Px];
+			const double Sum = FMath::Max(1.0, static_cast<double>(C.R + C.G + C.B));
+			// Excess green (2G - R - B) over brightness above 0.05: a canopy or a watered lawn (estimate,
+			// from the aerials of the test places). Saturation under 0.12: grey.
+			if ((2.0 * C.G - C.R - C.B) / Sum > 0.05) return EPhoto::Green;
+			const double Mx = FMath::Max3(C.R, C.G, C.B), Mn = FMath::Min3(C.R, C.G, C.B);
+			if ((Mx - Mn) / FMath::Max(1.0, Mx) < 0.12) return EPhoto::Grey;
+			return C.R >= C.B ? EPhoto::Brown : EPhoto::Grey;
+		};
+
+		// A jittered 1.5 m grid: up to one piece in 2.25 m2. Density per ground (estimates, from the
+		// Street View look at verges, pasture and dirt lots): tufts on 30 % of the grass cells, pebbles
+		// on a quarter of the bare ones, a low shrub in one green cell in 80.
+		constexpr double Step = 1.5;
+		constexpr int32 MaxScatter = 70000; // above what a tile reaches, so a full tile is never cut off in its south rows
+		const FOsdsRoadNetwork& Roads = X.B.Roads;
+		const int32 N = FMath::FloorToInt(X.Side / Step);
+		// Only where a driver can see it: within 45 m of a road (a 4 m raster stamped from every ribbon
+		// station). Away from the roads the pieces were never within 40 m of the camera and in a field
+		// country tile (Nebraska) cost 1.9 ms for nothing.
+		constexpr double NearCellM = 4.0, NearM = 45.0;
+		const int32 NC = FMath::CeilToInt(X.Side / NearCellM);
+		TBitArray<> NearRoad(false, NC * NC);
+		const int32 R = FMath::CeilToInt(NearM / NearCellM);
+		for (const FOsdsRibbon& Rb : Roads.Ribbons)
+		{
+			for (int32 k = 0; k < Rb.St.Num(); ++k)
+			{
+				// Stations can be far apart on a straight: stamp every 8 m along the segment to the next.
+				const FVector2d A0 = Rb.St[k].C;
+				const FVector2d A1 = k + 1 < Rb.St.Num() ? Rb.St[k + 1].C : A0;
+				const int32 Steps = FMath::Max(1, FMath::CeilToInt(FVector2d::Distance(A0, A1) / 8.0));
+				for (int32 t = 0; t < Steps; ++t)
+				{
+					const FVector2d C = FMath::Lerp(A0, A1, static_cast<double>(t) / Steps);
+					const int32 Cx = FMath::FloorToInt(C.X / NearCellM), Cy = FMath::FloorToInt(C.Y / NearCellM);
+					for (int32 y = FMath::Max(0, Cy - R); y <= FMath::Min(NC - 1, Cy + R); ++y)
+					for (int32 x = FMath::Max(0, Cx - R); x <= FMath::Min(NC - 1, Cx + R); ++x)
+					{
+						if (FMath::Square(x - Cx) + FMath::Square(y - Cy) <= R * R) NearRoad[y * NC + x] = true;
+					}
+				}
+			}
+		}
+		int32 Added = 0;
+		int32 Skipped[4] = { 0, 0, 0, 0 };
+		for (int32 j = 0; j < N; ++j)
+		for (int32 i = 0; i < N && Added < MaxScatter; ++i)
+		{
+			const uint32 H = Hash(GetTypeHash(X.Data.Id) ^ 0x5CA77E12u, static_cast<uint32>(j * 4099 + i));
+			const FVector2d P((i + Unit(Hash(H, 1))) * Step, (j + Unit(Hash(H, 2))) * Step);
+			if (!NearRoad[FMath::Min(NC - 1, FMath::FloorToInt(P.Y / NearCellM)) * NC + FMath::Min(NC - 1, FMath::FloorToInt(P.X / NearCellM))]) continue;
+			const FColor M = MaskAt(P);
+			const bool bWater = M.A > 127;
+			if (bWater || M.B > 127) { ++Skipped[0]; continue; } // in water, on a paved path
+			const double Roll = Unit(Hash(H, 3));
+			const bool bSand = M.G > 127;
+			const EPhoto Photo = PhotoAt(P);
+			// Grassland the map leaves blank (most of the rural US): the photo is green or brown there.
+			const bool bGreenLand = M.R > 127 || (!bSand && (Photo == EPhoto::Green || Photo == EPhoto::Brown));
+			// Rushes: wet ground within 3 m of water.
+			bool bShore = false;
+			if (!Rushes.IsEmpty() && X.IsWater)
+			{
+				for (int32 k = 0; k < 4 && !bShore; ++k) bShore = X.IsWater(P + FVector2d(k == 0 ? 3.0 : k == 1 ? -3.0 : 0.0, k == 2 ? 3.0 : k == 3 ? -3.0 : 0.0));
+			}
+			const TArray<int32>* Pool = nullptr;
+			double Lo = 1.0, Hi = 1.0;
+			if (bShore && Roll < 0.6) { Pool = &Rushes; Lo = 0.7; Hi = 1.2; }
+			else if (bGreenLand && !bSand)
+			{
+				const bool bGreen = Band != TEXT("dry") && (Photo == EPhoto::Green || (Photo == EPhoto::Unknown && M.R > 127));
+				if (Roll < 0.0125 && !Shrubs.IsEmpty()) { Pool = &Shrubs; Lo = 0.35; Hi = 0.6; }
+				else if (Roll < 0.3) { Pool = bGreen ? &Tufts : &Dry; Lo = 0.8; Hi = 1.3; }
+				else if (Roll < 0.32 && !Pebbles.IsEmpty()) Pool = &Pebbles;
+			}
+			else if (Roll < (bSand ? 0.08 : Photo == EPhoto::Grey ? 0.3 : 0.15) && !Pebbles.IsEmpty()) Pool = &Pebbles;
+			if (!Pool || Pool->IsEmpty()) { ++Skipped[3]; continue; }
+			FOsdsRoadHit Hit;
+			if (Roads.FindCarriageway(P, Hit, INDEX_NONE, 0.6)) { ++Skipped[1]; continue; }
+			if (InBuilding(P) || (X.IsPavedPath && X.IsPavedPath(P))) { ++Skipped[2]; continue; }
+			const int32 Entry = (*Pool)[Hash(H, 4) % Pool->Num()];
+			const FOsdsCarlaEntry& E = Catalogue[Entry];
+			FOsdsPropInstance I;
+			I.Entry = Entry;
+			// Pebbles sit a third into the ground; plants 3 cm, as the verges.
+			const double Sink = E.Kind == TEXT("pebble") ? 0.05 : 0.03;
+			I.LocationCm = FVector(P.X * 100.0, P.Y * 100.0, (X.B.TerrainHeightAt(P) - Sink) * 100.0);
+			I.YawDeg = static_cast<float>(360.0 * Unit(Hash(H, 5)));
+			I.Scale = static_cast<float>(FMath::Lerp(E.MinScale, E.MaxScale, Unit(Hash(H, 6))) * FMath::Lerp(Lo, Hi, Unit(Hash(H, 7))));
+			I.CullM = 40.f;
+			X.B.PropInstances.Add(I);
+			++Added;
+		}
+		UE_LOG(LogTemp, Display, TEXT("Ground scatter %d,%d: %d pieces (%s band; %d grid points left out: water %d, road %d, building or path %d, none drawn %d)"),
+			X.Data.Id.X, X.Data.Id.Y, Added, *Band, Skipped[0] + Skipped[1] + Skipped[2] + Skipped[3], Skipped[0], Skipped[1], Skipped[2], Skipped[3]);
+		return Added;
 	}
 
 	void BuildStreetLights(const FContext& X)

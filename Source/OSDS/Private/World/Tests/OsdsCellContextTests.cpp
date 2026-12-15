@@ -1,6 +1,9 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "IImageWrapper.h"
+#include "Serialization/MemoryWriter.h"
+#include "Misc/FileHelper.h"
+#include "HAL/PlatformMisc.h"
 #include "IImageWrapperModule.h"
 #include "Knowledge/OsdsClimate.h"
 #include "Knowledge/OsdsRoadsideData.h"
@@ -10,6 +13,7 @@
 #include "World/OsdsGeo.h"
 #include "World/OsdsRoadNetwork.h"
 #include "World/OsdsTileBuilder.h"
+#include "World/OsdsTileDetail.h"
 #include "World/OsdsTileData.h"
 #include "World/OsdsWorldResources.h"
 #include "World/OsdsWorldSubsystem.h"
@@ -252,6 +256,27 @@ bool FOsdsRoadsideParseTest::RunTest(const FString& Parameters)
 			TestEqual(TEXT("lamp on the right"), Lamp->Side, 1);
 			TestTrue(TEXT("lamp 1.5 m beyond the edge"), FMath::Abs(Lamp->OffsetM - 1.5) < 0.3);
 		}
+		// The street lights follow the map: a pole at the mapped lamp, and none from the spacing rule on this
+		// way (it is mapped lit=no; its one mapped lamp wins over that).
+		{
+			FOsdsTileBuild& Lit = *Build; // the lights are added again to its props; only the lamp points are read
+			Lit.StreetLights = 0;
+			Lit.LampPointsCm.Reset();
+			const OsdsTileDetail::FContext DX{ Data, Lit, Side, 25.78, -80.13, nullptr, nullptr, nullptr, &C };
+			OsdsTileDetail::BuildStreetLights(DX);
+			const FOsdsRibbonStation& M = Ribbon.St[Mid];
+			const FVector2d Expected = M.C + M.R * (M.HalfW + 1.5);
+			int32 AtLamp = 0, AlongWay = 0;
+			for (const FVector& L : Lit.LampPointsCm)
+			{
+				const FVector2d P(L.X / 100.0, L.Y / 100.0);
+				AtLamp += FVector2d::Distance(P, Expected) < 3.5 ? 1 : 0;
+				const FOsdsRoadHit Hit = Lit.Roads.Project(Best, FMath::Clamp(Mid, 0, Ribbon.St.Num() - 2), P);
+				AlongWay += (FMath::Abs(Hit.Lateral) < Hit.HalfW + 4.0 && FMath::Abs(FVector2d::Distance(P, M.C)) < 15.0) ? 1 : 0;
+			}
+			TestEqual(TEXT("a pole at the mapped lamp"), AtLamp, 1);
+			TestEqual(TEXT("no rule poles beside it on the mapped way"), AlongWay, 1);
+		}
 	}
 	return true;
 }
@@ -378,6 +403,34 @@ bool FOsdsRoadStepsTest::RunTest(const FString& Parameters)
 #endif
 
 #if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTerrainProbe, "OSDS.Debug.TerrainProbe", OsdsCellContextTest::Flags)
+bool FOsdsTerrainProbe::RunTest(const FString& Parameters)
+{
+	// Debug only: builds the helper tile named by OSDS_PROBE_TILE (a saved "tile" answer) and writes its
+	// natural and conditioned ground grids to Saved/terrain-probe.bin (N, side, then 2 x (N+1)^2 floats).
+	const FString Path = FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_PROBE_TILE"));
+	if (Path.IsEmpty()) { AddInfo(TEXT("OSDS_PROBE_TILE not set: nothing to probe")); return true; }
+	FOsdsTileData Data;
+	FString Error;
+	if (!TestTrue(Error, OsdsTileData::LoadFile(Path, Data, Error))) return false;
+	double Lon, Lat;
+	OsdsGeo::TileToLonLat(FVector2d(Data.Id.X + 0.5, Data.Id.Y + 0.5), Lon, Lat);
+	const double Side = FOsdsWorldFrame::ForPlace(Lon, Lat).TileSizeM;
+	const TSharedRef<FOsdsTileBuild> Build = OsdsTileBuilder::Build(Data, Side);
+	TArray<uint8> Bytes;
+	FMemoryWriter W(Bytes);
+	int32 N = Build->TerrainN;
+	double S = Side;
+	W << N << S;
+	TArray<float> T = Build->TerrainHeights, Nat = Build->NaturalHeights;
+	for (float& V : T) W << V;
+	for (float& V : Nat) W << V;
+	const FString Out = FPaths::ProjectSavedDir() / TEXT("terrain-probe.bin");
+	FFileHelper::SaveArrayToFile(Bytes, *Out);
+	AddInfo(FString::Printf(TEXT("TERRAINPROBE tile %d,%d N %d side %.1f -> %s"), Data.Id.X, Data.Id.Y, N, Side, *Out));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRoadStepProbe, "OSDS.Debug.RoadStepProbe", OsdsCellContextTest::Flags)
 bool FOsdsRoadStepProbe::RunTest(const FString& Parameters)
 {
