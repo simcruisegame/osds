@@ -445,6 +445,8 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 			UStaticMesh* PropMesh = OsdsCarlaCatalog::Mesh(EntryIndex);
 			if (!PropMesh || !Catalogue.IsValidIndex(EntryIndex)) continue;
 			const FOsdsCarlaEntry& E = Catalogue[EntryIndex];
+			// Only the close-up scatter sets its own draw distance; everything else keeps its component as it was.
+			const bool bScatter = Pair.Key.Value > 0;
 			const double CullM = Pair.Key.Value > 0 ? static_cast<double>(Pair.Key.Value) : E.CullM;
 			// size_m: the model's largest extent brought to that size (pebbles from CARLA's rocks).
 			const double Extent = 2.0 * PropMesh->GetBounds().BoxExtent.GetMax();
@@ -458,12 +460,12 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 			}
 			// Street furniture: shadows only near the car (a second, shadow-only copy drawn to
 			// ShadowM; Nanite and the virtual shadow map cull it by distance from the camera).
-			const bool bNearShadow = E.bShadow && E.ShadowM > 0.0;
+			const bool bNearShadow = !bScatter && E.bShadow && E.ShadowM > 0.0;
 			auto Make = [&](bool bShadowOnly)
 			{
 				// Tens of thousands of close-up scatter pieces a tile: a hierarchical component culls them by
 				// cluster, so the ones past 40 m cost nothing (a plain one tests every instance every frame).
-				UInstancedStaticMeshComponent* C = Pair.Value.Num() > 2000
+				UInstancedStaticMeshComponent* C = bScatter && Pair.Value.Num() > 2000
 					? NewObject<UHierarchicalInstancedStaticMeshComponent>(this)
 					: NewObject<UInstancedStaticMeshComponent>(this);
 				C->SetMobility(EComponentMobility::Movable);
@@ -476,7 +478,7 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 				// Out of the ray-traced scene: thin plants cost the most to trace and change Lumen's light
 				// least, and CARLA's foliage master has no ray-tracing variant that compiles.
 				C->bVisibleInRayTracing = false;
-				if (CullM <= 40.0)
+				if (bScatter)
 				{
 					// The close-up scatter: no wind sway, no distance field and no Lumen card for each blade;
 					// it is too small for any of them to show, and each costs per instance.

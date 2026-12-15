@@ -356,14 +356,17 @@ namespace OsdsTileBuilder
 	/** Seam contracts of built edge neighbours, moved into the frame of Tile. */
 	OSDS_API TArray<FOsdsSeamEnd> NeighbourContracts(const FIntPoint& Tile, double TileSizeM, TFunctionRef<const FOsdsTileBuild*(const FIntPoint&)> Find);
 
+	/** A ground cell (heights at its corners 00, 10, 01, 11) is split along 00-11 when those ends differ least. */
+	OSDS_API bool SplitsOnMainDiagonal(double H00, double H10, double H01, double H11);
+	/**
+	 * Lowered ground's banks rise back at no more than 1:1 (interior vertices of an (N+1)^2 grid). Held vertices
+	 * (the ground that carries a road) are never lowered, and a lower road's bank stops at them. Returns vertices changed.
+	 */
+	OSDS_API int32 LimitBankSlopes(TArray<float>& Heights, const TArray<float>& Natural, int32 N, double Cell, const TBitArray<>* Held = nullptr);
 	/**
 	 * Collapse points of an offset line that would run backwards on the inside of a
 	 * bend tighter than the offset (the drawn edge never folds over itself).
 	 */
-	/** A ground cell (heights at its corners 00, 10, 01, 11) is split along 00-11 when those ends differ least. */
-	OSDS_API bool SplitsOnMainDiagonal(double H00, double H10, double H01, double H11);
-	/** Lowered ground's banks rise back at no more than 1:1 (interior vertices of an (N+1)^2 grid). Returns vertices changed. */
-	OSDS_API int32 LimitBankSlopes(TArray<float>& Heights, const TArray<float>& Natural, int32 N, double Cell);
 	OSDS_API void UnfoldLine(TArray<FVector2d>& Line, const TArray<FVector2d>& Tangents);
 
 	/** A static mesh's render data from mesh buffers (any thread; one section per part, 2 UV sets, colours). */

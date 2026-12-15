@@ -25,6 +25,10 @@ namespace
 {
 	namespace Kind = OsdsSurfaceKind;
 
+	// Registered at load: a tile is built on a worker thread, and a setting given at launch must find it.
+	TAutoConsoleVariable<int32> CVarGroundScatter(TEXT("osds.World.GroundScatter"), 0,
+		TEXT("1: grass tufts, pebbles, low shrubs and rushes within 40 m of the camera; 0 (default): none. Off: the grass map (AOsdsGrassField) covers the same need, and it cost +2.6 ms p50 in Nebraska (framecheck 2026-12-12; Big Sur +0.0)."), ECVF_Default);
+
 	TAutoConsoleVariable<int32> CVarPalms(TEXT("osds.World.Palms"), 1,
 		TEXT("1: plant palms where they grow (tiles built after the change). 0: none, for measuring their cost."));
 
@@ -2017,7 +2021,7 @@ namespace OsdsTileDetail
 						if (bMain) for (const double Ud : { U0 + Eave + 0.06, U1 - Eave - 0.06 })
 						{
 							const double Va = Vw + Sv * 0.01, Vb = Vw + Sv * 0.085, Ua = Ud - 0.05, Ub = Ud + 0.05;
-							const double Zb = Ground, Zt = Top - GBot - 0.25;
+							const double Zb = FMath::Min(Ground, Footing), Zt = Top - GBot - 0.25; // down to the ground as built, with the wall
 							// A leader from the gutter back to the wall, then the downspout down the wall.
 							Face({ At(Ua, Vs + Sv * 0.04, Top - GBot), At(Ub, Vs + Sv * 0.04, Top - GBot), At(Ub, Vb, Zt), At(Ua, Vb, Zt) }, GutterC, Kind::Trim, Up + (Sv < 0.0 ? -Vo : Vo));
 							Face({ At(Ua, Vb, Zt), At(Ub, Vb, Zt), At(Ub, Vb, Zb), At(Ua, Vb, Zb) }, GutterC, Kind::Trim, Sv < 0.0 ? -Vo : Vo);
@@ -2341,10 +2345,8 @@ namespace OsdsTileDetail
 
 	int32 BuildGroundScatter(const FContext& X)
 	{
-		static IConsoleVariable* Enabled = IConsoleManager::Get().RegisterConsoleVariable(TEXT("osds.World.GroundScatter"), 0,
-			TEXT("1: grass tufts, pebbles, low shrubs and rushes within 40 m of the camera; 0 (default): none. Off until it fits the 1 ms budget (Nebraska framecheck 2026-12-12: +2.6 ms p50 on, Big Sur +0.0)."), ECVF_Default);
 		static const bool bOffFlag = FParse::Param(FCommandLine::Get(), TEXT("OsdsNoGroundScatter")); // before/after frame checks
-		if (bOffFlag || !Enabled || Enabled->GetInt() == 0 || X.B.Mask.Num() != OsdsGroundMask::Size * OsdsGroundMask::Size) return 0;
+		if (bOffFlag || CVarGroundScatter.GetValueOnAnyThread() == 0 || X.B.Mask.Num() != OsdsGroundMask::Size * OsdsGroundMask::Size) return 0;
 		const FString Band = OsdsCarlaCatalog::BandAt(X.LatDeg, X.LonDeg);
 		const TArray<FOsdsCarlaEntry>& Catalogue = OsdsCarlaCatalog::Entries();
 		// Every band's grass and pebbles (Find with a band leaves out the rushes and the dry grass elsewhere).

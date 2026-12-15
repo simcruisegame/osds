@@ -339,6 +339,33 @@ bool FOsdsBankSlopeTest::RunTest(const FString& Parameters)
 	}
 	TestTrue(FString::Printf(TEXT("no bank steeper than 1:1 between grid neighbours (steepest %.2f)"), Steepest), Steepest <= 1.0 + 1e-3);
 
+	// A second road 9 to 15 m out, on the natural ground 8 m above the first: its ground stays under it.
+	{
+		TArray<float> Two = Natural;
+		TBitArray<> Held(false, Stride * Stride);
+		for (int32 j = 1; j < N; ++j)
+		for (int32 i = 1; i < N; ++i)
+		{
+			const int32 K = j * Stride + i;
+			const double L = Lateral(FVector2d(i * Cell, j * Cell));
+			if (FMath::Abs(L) <= 6.0) { Two[K] = 2.f; Held[K] = true; }
+			else if (L >= 9.0 && L <= 15.0) Held[K] = true;
+		}
+		const TArray<float> Before = Two;
+		TestTrue(TEXT("the free bank is still eased"), OsdsTileBuilder::LimitBankSlopes(Two, Natural, N, Cell, &Held) > 0);
+		int32 Moved = 0, Past = 0;
+		for (int32 j = 1; j < N; ++j)
+		for (int32 i = 1; i < N; ++i)
+		{
+			const int32 K = j * Stride + i;
+			Moved += Held[K] && Two[K] != Before[K] ? 1 : 0;
+			const double L = Lateral(FVector2d(i * Cell, j * Cell));
+			Past += L > 15.0 && Two[K] != Before[K] ? 1 : 0;
+		}
+		TestEqual(TEXT("no ground under a road moved"), Moved, 0);
+		TestEqual(TEXT("no bank behind the upper road"), Past, 0);
+	}
+
 	// The drawn ground along lines parallel to the road, 3 to 9 m past its edge: a saw-tooth shows as heights
 	// that rise and fall along the line.
 	FOsdsTileBuild Build;

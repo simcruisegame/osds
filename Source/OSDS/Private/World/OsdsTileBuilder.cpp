@@ -575,7 +575,7 @@ namespace OsdsTileBuilder
 		return FMath::Abs(H00 - H11) + 0.05 < FMath::Abs(H10 - H01);
 	}
 
-	int32 LimitBankSlopes(TArray<float>& Heights, const TArray<float>& Natural, int32 N, double Cell)
+	int32 LimitBankSlopes(TArray<float>& Heights, const TArray<float>& Natural, int32 N, double Cell, const TBitArray<>* Held)
 	{
 		// Where the ground was lowered (under a road, a cut, a water body), the natural ground beside it rises
 		// back at no more than 1:1 (45 degrees; a common earth cut slope is 1:1 to 1:2, so this is an estimate
@@ -585,7 +585,7 @@ namespace OsdsTileBuilder
 		constexpr double Slope = 1.0;
 		constexpr float Shaped = 0.05f;
 		const int32 Stride = N + 1;
-		if (N <= 0 || Heights.Num() != Stride * Stride || Natural.Num() != Stride * Stride) return 0;
+		if (N <= 0 || Heights.Num() != Stride * Stride || Natural.Num() != Stride * Stride || (Held && Held->Num() != Stride * Stride)) return 0;
 		TArray<float> Cap;
 		Cap.Init(TNumericLimits<float>::Max(), Stride * Stride);
 		bool bAny = false;
@@ -599,6 +599,9 @@ namespace OsdsTileBuilder
 		auto Relax = [&](int32 i, int32 j, int32 Sign)
 		{
 			const int32 K = j * Stride + i;
+			// A road above a deeper one (a service road beside a sunk freeway) stands on a wall, not a bank:
+			// its ground stays under it, and the lower road's bank does not run on beneath it.
+			if (Held && (*Held)[K]) return;
 			for (int32 n = 0; n < 4; ++n)
 			{
 				const int32 Ni = i + Sign * Di[n], Nj = j + Sign * Dj[n];
@@ -618,7 +621,7 @@ namespace OsdsTileBuilder
 		for (int32 i = 1; i < N; ++i)
 		{
 			const int32 K = j * Stride + i;
-			if (Heights[K] > Cap[K]) { Heights[K] = Cap[K]; ++Changed; }
+			if (Heights[K] > Cap[K] && !(Held && (*Held)[K])) { Heights[K] = Cap[K]; ++Changed; }
 		}
 		return Changed;
 	}
@@ -910,6 +913,7 @@ namespace OsdsTileBuilder
 		// Every road within this distance of a vertex is found (GatherSegments' bins); beyond it, only some.
 		constexpr double SearchM = 22.0;
 		TArray<TPair<int32, int32>> Segments;
+		TBitArray<> UnderRoad(false, Stride * Stride); // the ground that carries a road, its shoulder and the cell beside it
 		for (int32 j = 0; j <= N; ++j)
 		for (int32 i = 0; i <= N; ++i)
 		{
@@ -1058,6 +1062,7 @@ namespace OsdsTileBuilder
 				}
 			}
 
+			UnderRoad[K] = bInside || EdgeCap < TNumericLimits<double>::Max();
 			if (bInside) H = InsideTarget;
 			else if (SectionDist < TNumericLimits<double>::Max()) H = SectionTarget;
 			else if (BestWeight > 0.0) H = FMath::Lerp(H, BestTarget, BestWeight);
@@ -1087,7 +1092,7 @@ namespace OsdsTileBuilder
 			if (FMath::Abs(H - B.NaturalHeights[K]) > 0.001) ++B.ConditionedVertices;
 			B.TerrainHeights[K] = static_cast<float>(H);
 		}
-		B.ConditionedVertices += OsdsTileBuilder::LimitBankSlopes(B.TerrainHeights, B.NaturalHeights, N, Cell);
+		B.ConditionedVertices += OsdsTileBuilder::LimitBankSlopes(B.TerrainHeights, B.NaturalHeights, N, Cell, &UnderRoad);
 
 		// ---------------------------------------------------------------- terrain mesh
 		{
