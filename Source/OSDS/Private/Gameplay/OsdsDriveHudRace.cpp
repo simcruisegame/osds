@@ -20,7 +20,7 @@ namespace
 	}
 
 	/** The flag beside the lap: white on the last lap, chequered at the finish. */
-	enum class ERaceFlag : uint8 { None, White, Chequered };
+	enum class ERaceFlag : uint8 { None, White, Chequered, Yellow };
 
 	/** The fastest lap of the race (the purple of a best sector, lighter for text on glass). */
 	FLinearColor FastestLapText() { return FLinearColor(0.72f, 0.52f, 1.f, 1.f); }
@@ -31,6 +31,11 @@ void FOsdsDriveHud::DrawRaceFlag(int32 Kind, float X, float Y, float W, float H)
 	if (Kind == int32(ERaceFlag::White))
 	{
 		RoundRect(X, Y, W, H, P(2.f), White());
+		return;
+	}
+	if (Kind == int32(ERaceFlag::Yellow))
+	{
+		RoundRect(X, Y, W, H, P(2.f), FLinearColor(1.f, 0.82f, 0.f, 1.f));
 		return;
 	}
 	// Four by three squares, black and white.
@@ -69,6 +74,13 @@ float FOsdsDriveHud::DrawRaceCard(AOsdsHUD& Hud, float Top)
 		{
 			Small = FString::Printf(TEXT("%d LAPS · %s"), Race->GetLaps(), FOsdsRaceSkill::Name(Race->GetLevel()));
 		}
+		else if (Phase == EOsdsRacePhase::Pacing)
+		{
+			// Behind the pace car: the pace to hold, then the green to wait for.
+			Small = Race->GetRollPhase() == EOsdsRollPhase::Pace
+				? FString::Printf(TEXT("PACE LAP · %.0f MPH · HOLD YOUR PLACE"), Race->GetStartPlan().PaceMps / OsdsRaceStart::MphToMps)
+				: FString(TEXT("PACE CAR IN · GREEN IN THE ZONE"));
+		}
 		else if (Phase == EOsdsRacePhase::Finished)
 		{
 			Small = TEXT("FINISHED");
@@ -83,7 +95,14 @@ float FOsdsDriveHud::DrawRaceCard(AOsdsHUD& Hud, float Top)
 		else
 		{
 			const int32 Lap = Pos > 0 ? FMath::Clamp(All[Pos - 1].LapsDone + 1, 1, Race->GetLaps()) : 1;
-			if (Race->IsPlayerOnLastLap())
+			if (Race->GetCautionPhase() != EOsdsCautionPhase::Green)
+			{
+				// A caution: the yellow flag, and what comes next.
+				Small = Race->GetCautionPhase() == EOsdsCautionPhase::OneToGo ? FString::Printf(TEXT("ONE TO GO · LAP %d/%d"), Lap, Race->GetLaps())
+					: FString::Printf(TEXT("CAUTION · LAP %d/%d"), Lap, Race->GetLaps());
+				Flag = ERaceFlag::Yellow;
+			}
+			else if (Race->IsPlayerOnLastLap())
 			{
 				Small = TEXT("LAST LAP");
 				Flag = Race->IsFlagOut() ? ERaceFlag::Chequered : ERaceFlag::White;
@@ -127,7 +146,7 @@ void FOsdsDriveHud::DrawRaceCentre(AOsdsHUD& Hud)
 	const EOsdsRacePhase Phase = Race->GetPhase();
 
 	// The start: five red lights on a dark gantry, lit one a second, all out for the start; "GO" for a moment after.
-	const bool bGo = Phase == EOsdsRacePhase::Racing && Race->GetRaceTimeS() < 1.5;
+	const bool bGo = Phase == EOsdsRacePhase::Racing && Race->GetRaceTimeS() < 1.5 && Race->GetStartPlan().Type == EOsdsStartType::Standing;
 	if (Phase == EOsdsRacePhase::Countdown || bGo)
 	{
 		const int32 Lit = Race->GetLightsLit();

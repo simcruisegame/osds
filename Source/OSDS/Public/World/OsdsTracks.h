@@ -53,6 +53,8 @@ struct OSDS_API FOsdsTrack
 	/** Optional measured bank at equal fractions around the loop, starting at the grid. */
 	TArray<double> BankProfileDeg;
 	TArray<FString> Sources;
+	/** Found in the map (data/tracks/raceways.json), not curated: a lap gate, start box and beacon, not in the menu. */
+	bool bMapped = false;
 
 	bool IsRaceway() const { return Kind != EOsdsTrackKind::Street; }
 };
@@ -111,6 +113,17 @@ namespace OsdsTracks
 	OSDS_API TArray<FOsdsTrack> Parse(const FString& Json, FString* OutError = nullptr);
 	/** Every track, loaded once from DataPath(). */
 	OSDS_API const TArray<FOsdsTrack>& All();
+	/** The race tracks OpenStreetMap maps beyond the curated ones (scripts/tracks/raceways.py), loaded once. */
+	OSDS_API FString MappedDataPath();
+	OSDS_API const TArray<FOsdsTrack>& Mapped();
+	/** A curated or mapped track by its id (case ignored), or null. */
+	OSDS_API const FOsdsTrack* Find(const FString& Id);
+	/** Calls Fn on every curated track, then every mapped one. */
+	template <typename F> void ForEachRaceTrack(F&& Fn)
+	{
+		for (const FOsdsTrack& T : All()) Fn(T);
+		for (const FOsdsTrack& T : Mapped()) Fn(T);
+	}
 
 	/** The track whose centre is nearest (within TrackReachM), or null. */
 	OSDS_API const FOsdsTrack* Near(double LonDeg, double LatDeg);

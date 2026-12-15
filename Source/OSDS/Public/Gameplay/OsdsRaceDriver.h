@@ -77,6 +77,9 @@ public:
 	const FOsdsRaceSkill& GetSkill() const { return Skill; }
 	/** A sideways shift from the line (m, + left) the race asks for: a car alongside, the grid. */
 	void SetLaneOffsetM(double OffsetM) { LaneOffsetM = OffsetM; }
+	/** The fastest the driver may go now (m/s): the pace behind a pace car. Large: no cap. */
+	void SetSpeedCapMps(double CapMps) { SpeedCapMps = CapMps; }
+	double GetSpeedCapMps() const { return SpeedCapMps; }
 	/** The car was moved (put back on the track): look for it on the whole line next time. */
 	void ResetHint() { Hint = INDEX_NONE; }
 	/** The slope of the track along the line at each of its points (rad, + uphill in the racing direction;
@@ -96,6 +99,7 @@ private:
 	double S = 0.0;
 	double TargetMps = 0.0;
 	double LaneOffsetM = 0.0;
+	double SpeedCapMps = 1.0e9;
 	double WanderPhase = 0.0;
 	double Clock = 0.0;
 	double LastRackRad = 0.0;

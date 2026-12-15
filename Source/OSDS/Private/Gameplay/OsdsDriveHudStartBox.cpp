@@ -36,6 +36,10 @@ static TAutoConsoleVariable<float> CVarStartBoxAt(
 	TEXT("osds.Track.StartBoxAtM"), 0.f,
 	TEXT("Test drives (-OsdsStartBoxAt=N): not 0 puts the start box's centre this many metres past the line (negative: behind it) instead of 60 m behind it."));
 
+static TAutoConsoleVariable<int32> CVarBeaconOnLap(
+	TEXT("osds.Track.BeaconOnLap"), 0,
+	TEXT("0: the start beacon is off while a lap is being timed (the driver is on the track and knows where the line is). 1: it stays lit."));
+
 namespace
 {
 	/** The paint is laid when the car is within this of the box (m), and the label shows from this far (the beacon marks it from further). */
@@ -113,7 +117,7 @@ void FOsdsDriveHud::UpdateStartBox(AOsdsHUD& Hud, float DeltaS)
 		// Laguna Seca's bends 12 m in 90 m), or along the line's bearing for a track with no course in its data.
 		const double B = FMath::DegreesToRadians(Gate.BearingDeg);
 		const FVector2d LineDir(FMath::Sin(B), FMath::Cos(B));
-		const FOsdsTrack* Track = OsdsTracks::All().FindByPredicate([&Gate](const FOsdsTrack& T) { return T.Id == Gate.TrackId; });
+		const FOsdsTrack* Track = OsdsTracks::Find(Gate.TrackId);
 		TArray<FVector2d> Course;
 		if (Track)
 		{
@@ -165,7 +169,9 @@ void FOsdsDriveHud::UpdateStartBox(AOsdsHUD& Hud, float DeltaS)
 	// The rule: a stop in the box opens the track menu. Not on the test pad, with a menu open, or in a race.
 	AOsdsPlayerController* Driver = Cast<AOsdsPlayerController>(Hud.PlayerOwner);
 	const UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(World);
-	UpdateStartBeam(Hud, CentreCm, !(Race && Race->IsOn()) && StartBoxDistM > BeamUntilM && StartBoxDistM < BeamFromM);
+	// The beacon brings a driver to the track: off in a race and, unless asked for, while a lap is being timed.
+	const bool bOnLap = LapTimer.IsTiming() && CVarBeaconOnLap.GetValueOnGameThread() == 0;
+	UpdateStartBeam(Hud, CentreCm, !(Race && Race->IsOn()) && !bOnLap && StartBoxDistM > BeamUntilM && StartBoxDistM < BeamFromM);
 	const bool bBlocked = !Driver || Driver->IsOverlayOpen() || (Race && Race->IsOn());
 	const double Speed = Car->GetVelocity().Size() / 100.0;
 	if (StartBox.Update(Along, Across, Speed, DeltaS, bBlocked))

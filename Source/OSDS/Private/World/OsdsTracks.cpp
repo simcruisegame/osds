@@ -85,6 +85,7 @@ TArray<FOsdsTrack> OsdsTracks::Parse(const FString& Json, FString* OutError)
 		if (!ReadLatLon(O, TEXT("centre"), T.CentreLon, T.CentreLat)) { T.CentreLon = T.StartLon; T.CentreLat = T.StartLat; }
 		O->TryGetNumberField(TEXT("width_m"), T.WidthM);
 		T.bConcrete = O->GetStringField(TEXT("surface")) == TEXT("concrete");
+		O->TryGetBoolField(TEXT("auto"), T.bMapped);
 		T.WidthM = T.WidthM > 0.0 ? FMath::Clamp(T.WidthM, 6.0, 30.0) : 0.0;
 		// The driven course: a road course's own line, else an oval's loop (read raw here: the banked loop below
 		// needs banking figures, the course does not). A road course on an oval (the Roval) has the oval's loop
@@ -146,6 +147,33 @@ const TArray<FOsdsTrack>& OsdsTracks::All()
 		return Loaded;
 	}();
 	return Tracks;
+}
+
+FString OsdsTracks::MappedDataPath()
+{
+	return FPaths::Combine(OsdsTileData::RepositoryRoot(), TEXT("data"), TEXT("tracks"), TEXT("raceways.json"));
+}
+
+const TArray<FOsdsTrack>& OsdsTracks::Mapped()
+{
+	static const TArray<FOsdsTrack> Tracks = []()
+	{
+		FString Json, Error;
+		TArray<FOsdsTrack> Loaded;
+		if (FFileHelper::LoadFileToString(Json, *MappedDataPath())) Loaded = Parse(Json, &Error);
+		// Only what the file says is mapped, and never a curated id twice.
+		Loaded.RemoveAll([](const FOsdsTrack& T) { return !T.bMapped || All().ContainsByPredicate([&T](const FOsdsTrack& C) { return C.Id == T.Id; }); });
+		UE_LOG(LogTemp, Display, TEXT("OSDS mapped race tracks: %d from %s %s"), Loaded.Num(), *MappedDataPath(), *Error);
+		return Loaded;
+	}();
+	return Tracks;
+}
+
+const FOsdsTrack* OsdsTracks::Find(const FString& Id)
+{
+	auto Same = [&Id](const FOsdsTrack& T) { return T.Id.Equals(Id, ESearchCase::IgnoreCase); };
+	if (const FOsdsTrack* T = All().FindByPredicate(Same)) return T;
+	return Mapped().FindByPredicate(Same);
 }
 
 const FOsdsTrack* OsdsTracks::Near(double LonDeg, double LatDeg)
