@@ -97,6 +97,10 @@ public:
 	 *  a NewCarId drives that car instead. */
 	void RespawnCar(APlayerController* Player, const FString& NewCarId = FString());
 	const FString& GetCarId() const { return CarId; }
+	/** This launch opens on the start screen (OsdsStartScreen::WantsNow, decided once). */
+	bool HasStartScreen() const { return bStartScreen; }
+	/** The place loading or loaded is where the last drive ended (the start screen's Continue). */
+	bool IsContinuing() const { return bContinuing; }
 
 	UPROPERTY(config, EditAnywhere, Category = "OSDS")
 	FSoftClassPath VehiclePawnClass;
@@ -140,6 +144,8 @@ private:
 	bool GroundTraceOnRoad(const TArray<FVector>& PointsCm, double& OutCentreZ, FVector& OutNormal, FString& OutWhy) const;
 
 	bool bWorldDrive = false;
+	bool bStartScreen = false;
+	bool bContinuing = false;
 	bool bCarPlaced = false;
 	bool bSportJet = false;
 	bool bStartByNearestRoad = false;

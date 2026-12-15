@@ -240,6 +240,8 @@ private:
 	TWeakObjectPtr<const APawn> LapPawn;
 	/** The car the timer's reference and sector bests are for (the lap book's key with the track). */
 	FString LapCarId;
+	/** The planned lap the medals are measured against here (s), 0 for none (OsdsMedals). */
+	double LapMedalLineS = 0.0;
 	/** The lap's clock: physics steps, not game time (OsdsLapClock.h). */
 	FOsdsLapClock LapClock;
 	TArray<FOsdsStepPose> LapPoses;

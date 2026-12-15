@@ -17,6 +17,8 @@
 #include "Gameplay/OsdsPlayerCameraManager.h"
 #include "Gameplay/OsdsPlayerController.h"
 #include "Gameplay/OsdsPreferences.h"
+#include "Gameplay/OsdsLogbook.h"
+#include "Gameplay/OsdsStartScreen.h"
 #include "Gameplay/OsdsPreflight.h"
 #include "Gameplay/OsdsCockpitTest.h"
 #include "Gameplay/OsdsPadReview.h"
@@ -139,6 +141,7 @@ void AOsdsGameMode::InitGame(const FString& MapName, const FString& Options, FSt
 	// The lighting lab builds its own street, and -OsdsNoWorld drives the loaded map.
 	bWorldDrive = GetWorld() && GetWorld()->IsGameWorld()
 		&& !FParse::Param(Cmd, TEXT("OsdsNoWorld")) && !FParse::Param(Cmd, TEXT("OsdsLab"));
+	bStartScreen = bWorldDrive && GetWorld()->WorldType == EWorldType::Game && OsdsStartScreen::WantsNow();
 }
 
 void AOsdsGameMode::StartPlay()
@@ -213,6 +216,23 @@ void AOsdsGameMode::BeginWorldDrive()
 			StartChain.RemoveAt(0);
 			bStartLaunch = true;
 			Mode = TEXT("random");
+		}
+		// With the start screen: where the last drive ended loads behind it, so Continue waits no longer than a
+		// random start. The random roads stay behind it, in case it does not load.
+		const TOptional<FOsdsLastPlace>& Last = FOsdsLogbook::Get().GetLastPlace();
+		if (bStartScreen && Last.IsSet())
+		{
+			if (bStartLaunch) StartChain.Insert(First, 0);
+			const FOsdsTrack* LastTrack = Last->TrackId.IsEmpty() ? nullptr : OsdsTracks::Find(Last->TrackId);
+			if (LastTrack)
+			{
+				First = OsdsTracks::ToPlace(*LastTrack);
+				OsdsTracks::SetChosen(LastTrack->Id);
+			}
+			else First = FOsdsPlace::Make(Last->Lon, Last->Lat, Last->Title.IsEmpty() ? FString(TEXT("Where you stopped")) : Last->Title, FString(), FMath::Fmod(Last->BearingDeg + 360.0, 360.0));
+			bStartLaunch = true;
+			bContinuing = true;
+			Mode = TEXT("continue");
 		}
 	}
 	// A race track by its id in data/tracks/tracks.json (-OsdsTrack=daytona): its start/finish line,
@@ -422,6 +442,7 @@ void AOsdsGameMode::BeginTravel(const FOsdsPlace& Place, bool bRestartWorld)
 	StartRoadName = Place.Street;
 	bCarPlaced = false;
 	bHasDriveStart = false;
+	if (bRestartWorld) bContinuing = false;
 	if (bRestartWorld)
 	{
 		Stream->StartAt(Place.Lon, Place.Lat, Place.Title);

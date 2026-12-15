@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Gameplay/OsdsOdometer.h"
 #include "Components/ActorComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "Engine/EngineTypes.h"
@@ -137,6 +138,9 @@ public:
 	static constexpr int32 PoseTraceCapacity = 2048;
 	void SetPoseTrace(bool bOn) const;
 	void TakeStepPoses(TArray<FOsdsStepPose>& Out) const;
+
+	/** The logbook's feed: the distance and time driven since the last call, summed on the physics steps. One reader. */
+	FOsdsOdometer TakeDriven() const;
 
 	UFUNCTION(BlueprintPure, Category = "OSDS|Vehicle|Telemetry")
 	float GetForwardSpeedMps() const;

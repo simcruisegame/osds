@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Gameplay/OsdsPlayerController.h"
+#include "Gameplay/OsdsLogbook.h"
 #include "Gameplay/OsdsRaceSubsystem.h"
 #include "World/OsdsTracks.h"
 #include "Vehicle/OsdsSteeringGeometry.h"
@@ -101,6 +102,8 @@ void AOsdsPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	CloseOverlays();
 	StopMenuInput();
 	StopRumble();
+	UpdateLogbook();
+	FOsdsLogbook::Get().Flush();
 	if (InputTape)
 	{
 		InputTape->End();
@@ -169,11 +172,7 @@ void AOsdsPlayerController::OnPossess(APawn* InPawn)
 		}
 	}
 	// Where the car's own menus are, once a session (the 2.0.0 playtest could not find them).
-	if (!bMenuHintShown && Cast<AOsdsVehicle>(InPawn))
-	{
-		bMenuHintShown = true;
-		ShowMessage(TEXT("Menu: map and settings  ·  D-pad Right: tune the car  ·  Menu, then D-pad to Seat & view"), 9.f);
-	}
+	if (!bAtStart && Cast<AOsdsVehicle>(InPawn)) ShowMenuHint();
 	if (IOsdsVehicleControl* Vehicle = GetVehicle())
 	{
 		Setup = Vehicle->GetVehicleSetup();
@@ -187,6 +186,13 @@ void AOsdsPlayerController::OnPossess(APawn* InPawn)
 	{
 		Camera->SnapNextFrame();
 	}
+}
+
+void AOsdsPlayerController::ShowMenuHint()
+{
+	if (bMenuHintShown) return;
+	bMenuHintShown = true;
+	ShowMessage(TEXT("Menu: map and settings  ·  D-pad Right: tune the car  ·  Menu, then D-pad to Seat & view"), 9.f);
 }
 
 void AOsdsPlayerController::OnUnPossess()
@@ -249,7 +255,8 @@ FOsdsRawControls AOsdsPlayerController::ReadRawControls() const
 	Raw.bFullServiceBrake = Held(InputConfig->FullBrake);
 	Raw.bParkingBrake = Held(InputConfig->ParkingBrake);
 	// Parked with the seat menu open: held on the brakes (after the key read, which would undo it).
-	if (SeatPanel.IsValid())
+	// The same under the start screen, where the world runs on while it loads.
+	if (SeatPanel.IsValid() || bAtStart)
 	{
 		Raw.bFullServiceBrake = true;
 		Raw.bParkingBrake = true;
@@ -306,6 +313,24 @@ void AOsdsPlayerController::PlayerTick(float DeltaTime)
 			if (Distance > 0) if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Lens.ViewDistanceCm"))) Var->Set(static_cast<float>(Distance), ECVF_SetByCode);
 		}
 	}
+	if (!bStartScreenChecked)
+	{
+		bStartScreenChecked = true;
+		const AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr;
+		if (Mode && Mode->HasStartScreen()) OpenStartScreen();
+	}
+	else if (bAtStart && !IsOverlayOpen())
+	{
+		// The last of the start's screens closed: the drive begins.
+		bAtStart = false;
+		if (Cast<AOsdsVehicle>(GetPawn())) ShowMenuHint();
+	}
+	else if (bAtStart && bStartContinuing && StartPanel.IsValid() && StartPanel.Pin() == ListPanel)
+	{
+		// The last place did not load and another road is loading: the first row says so.
+		const AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr;
+		if (Mode && !Mode->IsContinuing()) OpenStartScreen();
+	}
 	if (!PendingMessage.IsEmpty())
 	{
 		if (AOsdsHUD* Hud = GetSimHUD())
@@ -323,6 +348,7 @@ void AOsdsPlayerController::PlayerTick(float DeltaTime)
 		return;
 	}
 	Vehicle->GetVehicleTelemetry(Telemetry);
+	UpdateLogbook();
 	// A setup saved on the move went on at the stop: take its steering ratio and limits.
 	if (bTuningWaits)
 	{
@@ -733,7 +759,8 @@ void AOsdsPlayerController::ShowOverlay(const TSharedRef<SWidget>& Widget, const
 	// The car waits while you choose (Drive.gd froze it with a menu open); pad and keys go to the screen.
 	// The seat menu keeps the world running (a paused frame smears in the temporal filters) and holds
 	// the parked car on its brakes instead.
-	SetPause(bPause);
+	// At the start screen nothing is driven yet and the place must go on loading: never paused.
+	SetPause(bPause && !bAtStart);
 	const TSharedPtr<SWidget> Target = Focus.IsValid() ? Focus : TSharedPtr<SWidget>(Widget);
 	OverlayFocus = Target;
 	FInputModeUIOnly Mode;

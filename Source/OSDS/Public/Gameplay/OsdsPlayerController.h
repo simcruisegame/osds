@@ -24,6 +24,7 @@ class SOsdsPauseMenu;
 class SOsdsRoutePlanner;
 struct FOsdsMenuState;
 enum class EOsdsMenuRow : uint8;
+enum class EOsdsStartRow : uint8;
 
 /**
  * The driver. Reads the Enhanced Input actions built in code, shapes them into
@@ -97,6 +98,11 @@ private:
 	FOsdsRawControls ReadRawControls() const;
 	void UpdateRumble(float DeltaTime);
 	void StopRumble();
+	void ShowMenuHint();
+	/** The distance driven since the last frame and the state the car is in, into the logbook. */
+	void UpdateLogbook();
+	/** The planned lap the medals use: the stock car at the track (0: none). */
+	double MedalLineS(const FString& TrackId, const FString& CarId) const;
 	void TickSelfTest(float DeltaTime);
 	void TickCapture(float DeltaTime);
 	AOsdsHUD* GetSimHUD() const;
@@ -159,6 +165,11 @@ public:
 	void OpenTrackList(bool bOvals);
 	/** Each car's best lap at each track (the lap book); choosing one starts at that track. */
 	void OpenBestLaps();
+	/** The start screen, over the start place while it loads; the car is held until a drive begins. */
+	void OpenStartScreen(EOsdsStartRow Row);
+	void OpenStartScreen();
+	/** What has been driven: distance, time, states, medals, each car (FOsdsLogbook). */
+	void OpenLogbook();
 	/** The track menu of the start box: a hot lap against the ghost, or a race (cars, drivers, laps). Row: the row chosen when it opens. */
 	void OpenTrackStart(int32 Row = 0);
 	void OpenWhereTo();
@@ -220,6 +231,17 @@ protected:
 	FString SeatCarId;
 	TSharedPtr<SOsdsPauseMenu> PausePanel;
 	TSharedPtr<SOsdsRoutePlanner> PlannerPanel;
+	/** The start screen, or a screen opened from it, is up: no drive has begun. The world keeps loading under it. */
+	bool bAtStart = false;
+	bool bStartScreenChecked = false;
+	/** The start screen's row to come back to. */
+	EOsdsStartRow StartRow{};
+	/** The start screen itself, and whether it was offering the last place. */
+	TWeakPtr<SWidget> StartPanel;
+	bool bStartContinuing = false;
+	double LastPlaceNotedS = 0.0;
+	/** Where B goes from Best laps. */
+	bool bBestLapsFromLogbook = false;
 	/** Famous roads, and what to do with a found place. */
 	TSharedPtr<SWidget> ListPanel;
 	FOsdsHoldRestart RestartHold;
