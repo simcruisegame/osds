@@ -323,7 +323,9 @@ bool FOsdsClimateTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Csb wild grass cures later than a lawn"), OsdsClimate::WildCuredShare(Csb, NAME_None, 36.6, 11) > OsdsClimate::GrassDry(Csb, NAME_None, 36.6, 11));
 	TestEqual(TEXT("other climates follow GrassDry"), OsdsClimate::WildCuredShare(Dfa, NAME_None, 41.0, 1), OsdsClimate::GrassDry(Dfa, NAME_None, 41.0, 1));
 	TestEqual(TEXT("a ranch tile keeps its wild grass"), OsdsClimate::WildGrassBuiltFactor(8, 500.0), 1.0f);
-	TestEqual(TEXT("a suburb has none"), OsdsClimate::WildGrassBuiltFactor(300, 500.0), 0.0f);
+	TestEqual(TEXT("a suburb keeps its yards and verges"), OsdsClimate::WildGrassBuiltFactor(300, 500.0), 0.6f);
+	TestTrue(TEXT("Florida turf stays green in December"), OsdsClimate::DormantShare(Cfa, NAME_None, 29.2, 12) < 0.05f);
+	TestTrue(TEXT("Tennessee turf is part straw in December"), OsdsClimate::DormantShare(Cfa, NAME_None, 35.5, 12) > 0.3f);
 
 	TestEqual(TEXT("season north"), OsdsClimate::Season(Cfa, NAME_None, 35.5, 1), FName(TEXT("season:winter")));
 	TestEqual(TEXT("season south"), OsdsClimate::Season(Cfa, NAME_None, -33.9, 1), FName(TEXT("season:summer")));

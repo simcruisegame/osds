@@ -27,6 +27,7 @@
 #include "Gameplay/OsdsHUD.h"
 #include "Gameplay/OsdsPauseMenu.h"
 #include "Gameplay/OsdsPlayerCameraManager.h"
+#include "World/OsdsCellContext.h"
 #include "Gameplay/OsdsPreferences.h"
 #include "Gameplay/OsdsRaceSubsystem.h"
 #include "Gameplay/OsdsRoutePlanner.h"
@@ -295,6 +296,7 @@ FOsdsMenuState AOsdsPlayerController::MenuState() const
 	FOsdsMenuValue* Graphics = Set(EOsdsMenuRow::Graphics, FOsdsGraphics::ChoiceDisplay());
 	Graphics->Chosen = static_cast<int32>(FOsdsGraphics::SavedChoice());
 	Set(EOsdsMenuRow::Upscaler, FOsdsGraphics::WantsDlss() ? TEXT("DLSS") : TEXT("TSR"))->Chosen = FOsdsGraphics::WantsDlss() ? 1 : 0;
+	Set(EOsdsMenuRow::Season, OsdsSeason::Name(OsdsSeason::Get()))->Chosen = OsdsSeason::Get();
 	Set(EOsdsMenuRow::UpdateCheck, UOsdsVersionSubsystem::IsCheckEnabled() ? TEXT("On") : TEXT("Off"))->Chosen = UOsdsVersionSubsystem::IsCheckEnabled() ? 0 : 1;
 
 	Set(EOsdsMenuRow::StartScreen, OsdsStartScreen::IsEnabled() ? TEXT("On") : TEXT("Off"))->Chosen = OsdsStartScreen::IsEnabled() ? 0 : 1;
@@ -468,6 +470,10 @@ void AOsdsPlayerController::MenuAction(EOsdsMenuRow Row, int32 Dir)
 		if ((Dir < 0) == !FOsdsGraphics::WantsDlss()) break;
 		FOsdsGraphics::SetWantsDlss(Dir > 0);
 		ShowMessage(FOsdsGraphics::WantsDlss() ? (OsdsUpscaler::IsDlssAvailable() ? TEXT("Upscaler: DLSS") : TEXT("DLSS is not installed on this PC: TSR upscales")) : TEXT("Upscaler: TSR"), 2.f);
+		break;
+	case EOsdsMenuRow::Season:
+		OsdsSeason::Set((OsdsSeason::Get() + (Dir < 0 ? OsdsSeason::Count - 1 : 1)) % OsdsSeason::Count);
+		ShowMessage(FString::Printf(TEXT("Season: %s, from the next place you go to"), OsdsSeason::Name(OsdsSeason::Get())), 3.f);
 		break;
 	case EOsdsMenuRow::UpdateCheck:
 	{

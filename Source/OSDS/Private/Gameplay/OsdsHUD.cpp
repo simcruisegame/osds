@@ -1,6 +1,11 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Gameplay/OsdsHUD.h"
+
+#include "Engine/Texture2D.h"
+#include "ImageCore.h"
+#include "ImageUtils.h"
+#include "Misc/Paths.h"
 #include "Gameplay/OsdsHudTextLog.h"
 
 #include "Knowledge/OsdsPlaceGraphSubsystem.h"
@@ -654,24 +659,41 @@ void AOsdsHUD::DrawLoadingRally(float Scale, float Top, float Bottom)
 		Rect(FVector2D(X0 + W * 0.5f - Unit * 0.04f, Y0 + H * (k + 0.25f) / 9.f), FVector2D(Unit * 0.08f, H * 0.5f / 9.f), FLinearColor(0.75f, 0.75f, 0.7f, 0.5f));
 	}
 
-	// The cars, seen from above, nose to the court's middle: body, glass, four tyres.
-	auto Car = [&](double CenterX, double CenterY, int32 Facing, const FLinearColor& Body)
+	// The cars, seen from above, nose up: drawn as SVG (data/art/ui/make_rally_car.py), shown from its PNG scaled
+	// once to this screen's size. The body fills 160 x 400 of the 200 x 440 picture.
+	auto Car = [&](int32 Index, double CenterX, double CenterY, const FLinearColor& Body)
 	{
-		const FVector2D TL = ToScreen(CenterX - R::BatHalfWidthM, CenterY + R::BatHalfLengthM);
-		const FVector2D Sz(float(2.0 * R::BatHalfWidthM) * Unit, float(2.0 * R::BatHalfLengthM) * Unit);
-		const FVector2D TyreSz(Sz.X * 0.22f, Sz.Y * 0.22f);
-		for (const float Fy : { 0.12f, 0.66f })
+		const FVector2D Bat(float(2.0 * R::BatHalfWidthM) * Unit, float(2.0 * R::BatHalfLengthM) * Unit);
+		const FVector2D Sz(Bat.X * 200.f / 160.f, Bat.Y * 440.f / 400.f);
+		const FVector2D C = ToScreen(CenterX, CenterY);
+		const FIntPoint Px(FMath::Max(FMath::RoundToInt32(Sz.X), 8), FMath::Max(FMath::RoundToInt32(Sz.Y), 8));
+		if (RallyCarPx != Px)
 		{
-			Rect(FVector2D(TL.X - TyreSz.X * 0.5f, TL.Y + Sz.Y * Fy), TyreSz, Ink);
-			Rect(FVector2D(TL.X + Sz.X - TyreSz.X * 0.5f, TL.Y + Sz.Y * Fy), TyreSz, Ink);
+			RallyCarPx = Px;
+			RallyCars.Reset();
+			for (const TCHAR* File : { TEXT("rally-car-lime.png"), TEXT("rally-car-amber.png") })
+			{
+				FImage Full, Fit;
+				UTexture2D* Texture = nullptr;
+				if (FImageUtils::LoadImage(*FPaths::Combine(FPaths::ProjectDir(), TEXT("data/art/ui"), File), Full))
+				{
+					FImageCore::ResizeImageAllocDest(Full, Fit, Px.X, Px.Y, ERawImageFormat::BGRA8, EGammaSpace::sRGB);
+					Texture = FImageUtils::CreateTexture2DFromImage(Fit);
+				}
+				RallyCars.Add(Texture);
+			}
 		}
-		Rect(TL, Sz, Body);
-		// The windscreen on the side that faces the middle.
-		const float GlassX = Facing > 0 ? TL.X + Sz.X * 0.55f : TL.X + Sz.X * 0.15f;
-		Rect(FVector2D(GlassX, TL.Y + Sz.Y * 0.2f), FVector2D(Sz.X * 0.3f, Sz.Y * 0.6f), FLinearColor(0.08f, 0.12f, 0.16f, 1.f));
+		if (UTexture2D* Texture = RallyCars.IsValidIndex(Index) ? RallyCars[Index].Get() : nullptr; Texture && Texture->GetResource())
+		{
+			FCanvasTileItem Tile(FVector2D(FMath::RoundToFloat(C.X - Px.X * 0.5f), FMath::RoundToFloat(C.Y - Px.Y * 0.5f)), Texture->GetResource(), FVector2D(Px.X, Px.Y), FLinearColor::White);
+			Tile.BlendMode = SE_BLEND_Translucent;
+			Canvas->DrawItem(Tile);
+			return;
+		}
+		Rect(C - Bat * 0.5f, Bat, Body); // no picture: a plain bat
 	};
-	Car(-R::BatXM, LoadingRally.PlayerY(), 1, Lime);
-	Car(R::BatXM, LoadingRally.AiY(), -1, Amber);
+	Car(0, -R::BatXM, LoadingRally.PlayerY(), Lime);
+	Car(1, R::BatXM, LoadingRally.AiY(), Amber);
 
 	// The tyre: a black ring round a grey hub.
 	if (LoadingRally.IsInPlay())

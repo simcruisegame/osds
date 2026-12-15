@@ -1,6 +1,17 @@
 # Playing OSDS
 
-You start in the 2001 Miata on Ocean Drive, Miami Beach, on a sunny morning. This start is built into the game, so it works without internet. The engine sound is on.
+The game opens on the start screen. Choose a row with the arrow keys or the D-pad, and press Enter or A:
+
+| Row | What it does |
+|---|---|
+| Drive, or Continue | Starts on a road somewhere, or where you left off |
+| Free drive | Pick any US place and drive there |
+| Race tracks | 22 ovals and 14 road courses |
+| Road trip | Drive to a town you pick, or a surprise town 15 to 60 km away by road. A card at the end shows the distance, time and average speed |
+| Logbook | How far you have driven, and your lap medals |
+| Settings | Sound, screen, controls and graphics |
+
+Your first car is the 2001 Miata. Without internet, you can drive Ocean Drive in Miami Beach.
 
 **On this page:** [Buttons and keys](#buttons-and-keys) · [Gearbox](#gearbox) · [Handbrake](#handbrake) · [Stability control](#stability-control-esc) · [Pause menu and GPS](#pause-menu-and-gps) · [Go somewhere else](#go-somewhere-else) · [Menus on a controller](#menus-on-a-controller) · [Tune your car](#tune-your-car) · [Seat and view](#seat-and-view) · [Settings](#settings) · [Advanced](#advanced)
 
@@ -58,15 +69,15 @@ Tips:
 
 - Hold H (B on the controller). It pulls in over about a tenth of a second, as a real lever does, and locks the rear wheels.
 - With the automatic clutch it presses the clutch for you, so the engine does not fight the locked wheels; stability control stands aside while you hold it. That is how a handbrake turn or the start of a drift works.
-- Cars with an electric parking brake (the Corvette and the Model 3) cannot do this: like the real cars, theirs brakes all four wheels gently instead.
+- Cars with an electric parking brake cannot do this: like the real cars, theirs brakes all four wheels gently instead.
 
 ## Stability control (ESC)
 
-- These cars have it, as they do in real life: Corvette, Model 3, Odyssey, CR-V and the Mini Cooper S.
+- These cars have it, as they do in real life: the Mini Cooper S and the Porsche 911.
 - It is on by default.
 - When the car starts to slide, it brakes one wheel and eases the engine. The **ESC light flashes** on the HUD while it works.
 - To turn it off: Pause menu > Your car > Stability control. Then you catch slides yourself. Your choice is saved.
-- The 2001 Miata, the 1965 Mustang and the 1987 Camaro IROC-Z never had it.
+- The 2001 Miata and the race cars do not have it.
 
 ## Pause menu and GPS
 
@@ -227,7 +238,7 @@ Camber, rear toe and caster appear only where the real car has the adjustment (`
 ## A USB steering wheel
 
 - Plug it in before you start the game. It needs a Windows GameInput driver (for example Logitech G920/G923, or Thrustmaster and Fanatec wheels with Xbox support). The HUD shows its name.
-- The wheel turns the car's front wheels at the car's real steering ratio (Miata 15:1, Mustang 21.7:1, Corvette 15.7:1).
+- The wheel turns the car's front wheels at the car's real steering ratio (Miata 15:1, and each other car has its own).
 - Pedals work directly. Paddles or a sequential shifter change gear. A handbrake lever holds the rear wheels.
 - Force feedback comes from the front tyres: heavy as they grip, light as they slide. A light centring spring and damping sit under it.
 - Not yet tested on a real wheel. Wheels with only a DirectInput driver (such as the PlayStation G29) do not work yet.

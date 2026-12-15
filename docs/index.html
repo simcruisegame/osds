@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OSDS: Open Source Driving Simulator for real US roads</title>
 <meta name="description" content="OSDS, the Open Source Driving Simulator (formerly SimCruise), is a free driving simulator for Windows. Type any US address and drive the real roads there, built live from OpenStreetMap, USGS elevation and aerial photos. Realistic car physics with stability control, a GPS, wheel and controller support. Made in Unreal Engine 5.">
-<meta name="keywords" content="OSDS, Open Source Driving Simulator, OSDS, driving simulator, free driving simulator, open source driving game, real roads driving game, drive real roads, Tail of the Dragon driving game, Unreal Engine 5 driving simulator, OpenStreetMap driving, car simulator, open world driving">
+<meta name="keywords" content="OSDS, Open Source Driving Simulator, driving simulator, free driving simulator, open source driving game, real roads driving game, drive real roads, Tail of the Dragon driving game, Unreal Engine 5 driving simulator, OpenStreetMap driving, car simulator, open world driving">
 <link rel="canonical" href="https://simcruisegame.github.io/osds/">
 <link rel="icon" href="brand/osds.ico" sizes="any">
 <link rel="icon" type="image/svg+xml" href="brand/svg/osds-icon.svg">
@@ -29,7 +29,7 @@
   "@context": "https://schema.org",
   "@type": "VideoGame",
   "name": "OSDS",
-  "alternateName": ["Open Source Driving Simulator", "OSDS"],
+  "alternateName": ["Open Source Driving Simulator", "SimCruise"],
   "url": "https://simcruisegame.github.io/osds/",
   "description": "A free, open-source driving simulator for Windows. Type any US address and drive the real roads there, or race at 36 real US race tracks. The world is built live from OpenStreetMap, USGS elevation and aerial photographs. Realistic car physics with stability control, a GPS, wheel and controller support. Made in Unreal Engine 5.",
   "image": "https://simcruisegame.github.io/osds/images/social-preview.png",
@@ -48,7 +48,7 @@
   "license": "https://github.com/simcruisegame/osds/blob/main/LICENSE",
   "codeRepository": "https://github.com/simcruisegame/osds",
   "downloadUrl": "https://github.com/simcruisegame/osds/releases/latest",
-  "softwareVersion": "3.1.0",
+  "softwareVersion": "4.0.0",
   "isAccessibleForFree": true,
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
   "author": { "@type": "Organization", "name": "OSDS contributors", "url": "https://github.com/simcruisegame" }
@@ -128,13 +128,13 @@ footer { padding: 40px 0 48px; color: var(--muted); font-size: 14px; }
   <div class="over">
     <div class="wrap">
       <div class="brand"><img src="brand/svg/osds-symbol-color.svg" alt="" width="44" height="44">OSDS</div>
-      <h1>A free, open-source driving simulator for real roads</h1>
-      <p class="lead">Type any US address and drive there. The roads, terrain, buildings and trees are built live from OpenStreetMap, USGS elevation data and aerial photographs. Realistic car physics, a GPS and 36 real race tracks. Keyboard, Xbox controller or USB wheel.</p>
+      <h1>Drive any real road in the US</h1>
+      <p class="lead">Type an address and OSDS builds the real place around you. Or race at 36 real tracks. Free, open source, for Windows.</p>
       <div class="buttons">
         <a class="btn primary" href="https://github.com/simcruisegame/osds/releases/latest">Download for Windows (free)</a>
         <a class="btn ghost" href="https://github.com/simcruisegame/osds">Source code on GitHub</a>
       </div>
-      <p class="small">Version 3.1.0 · Windows 10 and 11 (64-bit) · Made in Unreal Engine 5 · MIT License</p>
+      <p class="small">Version 4.0.0 · Windows 10 and 11 (64-bit) · Made in Unreal Engine 5 · MIT License</p>
     </div>
   </div>
 </header>
@@ -142,10 +142,13 @@ footer { padding: 40px 0 48px; color: var(--muted); font-size: 14px; }
 <main class="wrap">
 
 <section id="about">
-  <h2>What OSDS is</h2>
-  <p>OSDS, the Open Source Driving Simulator (named SimCruise until November 2026), puts you behind the wheel anywhere in the United States. Pick a famous road or type your own street, and the game builds it as you drive, from free public map, elevation and aerial data. Each car is physically modelled and calibrated against published road-test numbers: the 2001 Mazda MX-5 Miata, the MINI Cooper S and the Porsche 911 Carrera S. Version 3.0 adds 36 real US race tracks, from Daytona to Road America.</p>
-  <p>On the open road you drive at your own pace, with a GPS, the real sun and sky for the place and time, and the live weather. At a race track you can drive a hot lap against the ghost of your best lap, or start a race with up to 11 cars.</p>
-  <p>No account, no API keys, no subscription, no ads and no telemetry. The game and all of its source code are free under the MIT License.</p>
+  <h2>New in 4.0</h2>
+  <div class="cards">
+    <div class="card"><h3>A world with wear</h3><p>Streaked walls, tyre marks, power lines, rooftop gear, street art and grass you can see blades of.</p></div>
+    <div class="card"><h3>Five race cars</h3><p>Stock car, open-wheel car, Le Mans prototype, GT1 and formula car, in many colours and numbers.</p></div>
+    <div class="card"><h3>Real race rules</h3><p>Pace car, rolling start, cautions, flags, track limits and penalties, in front of full grandstands.</p></div>
+    <div class="card"><h3>Road trips</h3><p>Pick a town or take a surprise one. The GPS takes you there and times the drive.</p></div>
+  </div>
 </section>
 
 <section id="screenshots">
@@ -180,12 +183,12 @@ footer { padding: 40px 0 48px; color: var(--muted); font-size: 14px; }
 <section id="features">
   <h2>Features</h2>
   <div class="cards">
-    <div class="card"><h3>Real places from public data</h3><p>Roads, terrain, buildings, trees and water from OpenStreetMap, USGS and Overture, streamed in tiles around the car.</p></div>
-    <div class="card"><h3>Cars that drive like the real ones</h3><p>Physics at 360 Hz with tyres, suspension, engine, clutch, gearbox and differential from published specifications, checked against magazine 0–60 mph, braking and skidpad figures. The modern cars have stability control, as the real ones do, and pass the US legal ESC test.</p></div>
-    <div class="card"><h3>A GPS on the real roads</h3><p>The GPS routes you on the real roads, with a turn sign and a round map. Parked cars line the streets.</p></div>
-    <div class="card"><h3>The real sky and weather</h3><p>The sun and moon where they are at that place and time, with the live weather and tide from free public feeds.</p></div>
-    <div class="card"><h3>Wheel, controller or keyboard</h3><p>USB wheel, Xbox controller or keyboard, with rumble, a manual gearbox, a tuning menu, and seat, hood and chase cameras.</p></div>
-    <div class="card"><h3>Open data, open code</h3><p>Every data source is free and keyless. The full C++ source is on GitHub under the MIT License, for anyone to build and change.</p></div>
+    <div class="card"><h3>Real places</h3><p>Roads, hills, buildings, trees and water from public maps, elevation and aerial photos, built as you drive.</p></div>
+    <div class="card"><h3>Cars that feel right</h3><p>Tyres, suspension, engine and gearbox run 360 times a second. The road cars are tuned to match published road tests.</p></div>
+    <div class="card"><h3>GPS</h3><p>Turn signs and a round map on the real roads.</p></div>
+    <div class="card"><h3>Real sky and weather</h3><p>The sun and moon stand where they really are, with the live weather.</p></div>
+    <div class="card"><h3>Any controls</h3><p>Keyboard, Xbox controller or USB wheel, with rumble and a manual gearbox.</p></div>
+    <div class="card"><h3>Free and open</h3><p>No account, no keys, no ads, no tracking. The code is on GitHub under the MIT License.</p></div>
   </div>
 </section>
 

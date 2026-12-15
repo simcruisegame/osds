@@ -30,6 +30,7 @@ namespace OsdsIdView
 		case EOsdsTileLayer::Paint: return FLinearColor(1.0f, 0.0f, 0.0f);
 		case EOsdsTileLayer::Water: return FLinearColor(0.0f, 0.0f, 0.6f);
 		case EOsdsTileLayer::Building: return FLinearColor(0.6f, 0.0f, 0.6f);
+		case EOsdsTileLayer::Scenery:
 		case EOsdsTileLayer::Props: return FLinearColor(0.0f, 0.6f, 0.6f);
 		case EOsdsTileLayer::Foliage: return FLinearColor(0.0f, 0.3f, 0.0f);
 		case EOsdsTileLayer::Signs: return FLinearColor(1.0f, 1.0f, 1.0f);

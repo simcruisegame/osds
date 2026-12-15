@@ -6,10 +6,8 @@
 </p>
 
 <p align="center">
-  <b>Drive real roads in the US, and race at 36 real race tracks.</b><br>
-  A free, open-source driving simulator for Windows, made in Unreal Engine 5.<br>
-  Roads, terrain, buildings and trees are built live from OpenStreetMap, USGS elevation and aerial photos.<br>
-  Car physics are checked against published road tests. Keyboard, Xbox controller or USB wheel.
+  <b>Drive any real road in the US. Race at 36 real tracks.</b><br>
+  Free and open source, for Windows. Made in Unreal Engine 5.
 </p>
 
 <p align="center">
@@ -29,39 +27,55 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/release-3.0.0/01-porsche-ocean-drive-chase.jpg" alt="The Porsche 911 Carrera S on Ocean Drive, Miami Beach, past the Art Deco hotels, built from real map data" width="900">
+  <img src="docs/images/release-4.0.0/01-hero.jpg" alt="OSDS 4.0" width="900">
 </p>
 
-## Summary
+Type an address. OSDS builds the real place around you from public maps, elevation and aerial photos, and you drive it. No account, no keys, no ads, no tracking.
 
-- **Download** the setup from [Releases](https://github.com/simcruisegame/osds/releases/latest), install it and play. You need Windows 10 or 11, a DirectX 12 graphics card with 6 GB, 16 GB of memory and an internet connection ([details](docs/install.md)).
-- **Drive anywhere in the US:** press `/` and type a US place. Tab (Menu on the controller) opens the pause menu: GPS route, famous roads, race tracks, car, view and settings.
-- **36 real race tracks:** Daytona, Talladega, Watkins Glen, Road America, Laguna Seca and more, with the published banking ([the tracks](docs/tracks.md)). Drive a hot lap against the ghost of your best lap, or start a race with up to 11 cars.
-- **Cars:** the 2001 Miata (turbo build), MINI Cooper S, Porsche 911 Carrera S and more. Each car is checked against a published road test ([the cars](docs/cars.md)).
-- **No account, no keys, no telemetry.** The game uses only free public data and keeps it in a cache on your disk. It sends nothing about you or your PC.
-- **Status:** OSDS is in active development and has known faults. See [Known issues](#known-issues).
-
-## Famous roads
-
-Pause menu > **Famous roads**, and the GPS takes you along:
-
-| Road | Length |
+| | |
 |---|---|
-| Tail of the Dragon, US 129 (NC/TN): 318 curves | 10.8 mi |
-| Big Sur, CA 1: Bixby Creek Bridge to Big Sur | 13.2 mi |
-| Monument Valley, US 163 (UT) | 6.2 mi |
+| ![](docs/images/release-4.0.0/02.jpg) | ![](docs/images/release-4.0.0/03.jpg) |
+| ![](docs/images/release-4.0.0/04.jpg) | ![](docs/images/release-4.0.0/05.jpg) |
+
+## New in 4.0
+
+- **A world with wear.** Streaked walls, tyre marks, power lines, rooftop gear, street art, and full grandstands at the ovals.
+- **Five race cars.** Stock car, open-wheel car, Le Mans prototype, GT1 and formula car, each in many colours.
+- **Road trips.** Pick a town, or let the game surprise you. The GPS takes you there and times the drive.
+- **Real race rules.** Flags, track limits, penalties, and a proper finish.
+
+Everything else: [what's new](CHANGELOG.md).
+
+## Start in a minute
+
+1. [Download the setup](https://github.com/simcruisegame/osds/releases/latest) and install it.
+2. Pick a place: press `/` and type any US address.
+3. Drive. Press Tab (Menu on a controller) for roads, tracks, cars and settings.
+
+You need 64-bit Windows 10 or 11, a DirectX 12 graphics card with 6 GB, 16 GB of memory, and internet for the maps. [More on PC needs](docs/install.md).
+
+## Where to go
+
+| Famous road | Length |
+|---|---|
+| Tail of the Dragon, NC/TN: 318 curves | 10.8 mi |
+| Big Sur, CA: cliffs over the Pacific | 13.2 mi |
+| Monument Valley, UT | 6.2 mi |
 | Ocean Drive, Miami Beach (works offline) | 1.3 mi |
 
-## Race tracks
+**36 race tracks:** 22 ovals and 14 road courses, with their real shape and published banking. Daytona, Talladega, Bristol, Laguna Seca, Road America, Watkins Glen and more ([all tracks](docs/tracks.md)). Drive a hot lap against your own ghost, or race up to 11 cars.
 
-Pause menu > **Race tracks**: 22 ovals (every oval on the top US stock-car schedule, plus Chicagoland, Gateway and more) and 14 road courses (Watkins Glen, Road America, Laguna Seca, Sebring, Road Atlanta, VIR, COTA, Mid-Ohio, Barber, Lime Rock, Sonoma, the Charlotte Roval, the Indianapolis road course, the Long Beach streets). You start on the start/finish straight, facing the way the races run, on the track as OpenStreetMap maps it, banked as published (Daytona 31°, Talladega 33°, Bristol 26°), with walls and catch fences on the ovals and kerbs on the road courses.
+## What to drive
 
-Stop in the painted start box behind the start/finish line to open the track menu:
+| Road cars | Race cars |
+|---|---|
+| 2001 Mazda Miata | Stock Car |
+| MINI Cooper S | Open-Wheel Car |
+| Porsche 911 Carrera S | Le Mans Prototype |
+| | GT1 Race Car |
+| | Formula Car |
 
-- **Hot lap:** a lap timer with three sectors, the gap to your best lap, and a ghost car that drives your best lap. The game keeps the best lap for each car at each track.
-- **Race:** choose the number of cars (1 to 11), the driver level (Rookie to Ace) and the laps (1, 3, 5, 10 or 20). The other cars are the same model as yours, on the same physics.
-
-Tyres and brakes have a temperature. Cold tyres grip less, and hot tyres and brakes fade. The list of tracks, the figures and the sources are in [docs/tracks.md](docs/tracks.md). OSDS is not affiliated with or endorsed by any track or racing series.
+The road cars are tuned to match published road tests ([how](docs/cars.md)). The race cars are generic, and some of their numbers are estimates.
 
 ## Controls
 
@@ -69,50 +83,24 @@ Tyres and brakes have a temperature. Cold tyres grip less, and hot tyres and bra
 |---|---|---|
 | Throttle / brake | W / S | Right / left trigger |
 | Steer | A / D | Left stick |
-| Shift up / down (manual; automatic clutch by default) | E / Q | RB / LB |
+| Shift up / down | E / Q | RB / LB |
 | Automatic / manual | T | Right-stick click |
 | Camera | C | Y |
-| Back on the road | R | View |
+| Back on the road (hold to restart) | R | View |
 | Pause menu | Tab | Menu |
 
-All other controls, including stability control (ESC): [docs/controls.md](docs/controls.md).
-
-## Screenshots
-
-| | |
-|---|---|
-| ![From the 2001 Miata's seat on the front straight at Road America](docs/images/release-3.0.0/04-miata-road-america-cockpit.jpg) | ![The Mini Cooper S at a junction in a small Maine town](docs/images/release-3.0.0/05-mini-maine-traffic-chase.jpg) |
-| *Miata cockpit, Road America* | *Mini Cooper S, Maine* |
-| ![The Porsche 911 Carrera S on Ocean Drive, Miami Beach](docs/images/release-3.0.0/01-porsche-ocean-drive-chase.jpg) | |
-| *Porsche 911, Ocean Drive* | |
-
-More in [docs/images/](docs/images/).
-
-## What comes next
-
-Version 4.0 is the next large release. It has no date yet, and the plan can change. The full plan is in the [roadmap](docs/roadmap.md).
-
-**In work:**
-
-- **Carstellation, the car builder.** It makes a game car from photos and documents of the real car. An engineering check makes sure that the numbers agree with the real car.
-- **Real cockpits.** The inside of each car will look like the inside of the real car.
-
-**Planned:**
-
-- More cars.
-- A garage where you change the rims, the tyres and the colour.
-- Install updates from inside the game.
-- The map is saved while you play, so a place loads faster the next time.
+USB wheels work too. [All controls](docs/controls.md).
 
 ## Known issues
 
-- Some shade (the inside of tree crowns, a car's cabin in some light) is still too dark.
-- A race starts from the back of the grid. There is no practice or qualifying session yet.
-- About 14 of the 36 race tracks have no road into them. Start them from **Race tracks** in the pause menu.
-- Some tracks have a small bump where two map tiles meet (Phoenix, Dover, and 8 cm on the main straight at Road America).
-- Very long bridges (the 8 km Mackinac Bridge) can still throw the car at a map-tile border.
-- The Ultra preset needs a strong graphics card. On a laptop, use High or Medium.
-- The full list for each release is in [CHANGELOG.md](CHANGELOG.md).
+- Some shade, such as inside tree crowns, is still too dark.
+- Small bumps remain where map tiles meet, on some roads and tracks.
+- Very long bridges can throw the car at a tile border.
+- About 14 tracks have no road into them. Start them from **Race tracks** in the pause menu.
+- Races start from the back of the grid. There is no qualifying yet.
+- Ultra needs a strong graphics card. On a laptop, use High or Medium.
+
+[Full list for each release](CHANGELOG.md).
 
 ## Build from source
 
@@ -135,9 +123,9 @@ Tests: `powershell -ExecutionPolicy Bypass -File scripts\check.ps1` (add `-Filte
 
 ## Docs
 
-For players: [Installing and PC needs](docs/install.md) · [Controls and menus](docs/controls.md) · [The cars](docs/cars.md) · [The race tracks](docs/tracks.md) · [Roadmap](docs/roadmap.md)
+**Players:** [Install](docs/install.md) · [Controls](docs/controls.md) · [Cars](docs/cars.md) · [Tracks](docs/tracks.md) · [Roadmap](docs/roadmap.md)
 
-For developers: [How the game works](docs/technical-deep-dive.md) · [How the code is organised](docs/unreal-architecture.md) · [Building from source](docs/unreal-building.md) · [Where the data comes from](docs/data-sources.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
+**Developers:** [How it works](docs/technical-deep-dive.md) · [Code layout](docs/unreal-architecture.md) · [Building](docs/unreal-building.md) · [Data sources](docs/data-sources.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
 
 ## Contributing and contact
 

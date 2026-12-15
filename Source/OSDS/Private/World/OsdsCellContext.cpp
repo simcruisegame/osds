@@ -2,6 +2,10 @@
 
 #include "World/OsdsCellContext.h"
 
+#include <atomic>
+
+#include "Gameplay/OsdsPreferences.h"
+
 #include "HAL/PlatformTime.h"
 #include "Knowledge/OsdsClimate.h"
 #include "Knowledge/OsdsRoadsideData.h"
@@ -162,13 +166,51 @@ FString FOsdsTileContext::Describe(int32 MaxCells) const
 	return Text;
 }
 
+namespace OsdsSeason
+{
+	static const TCHAR* PreferenceKey = TEXT("season");
+	static std::atomic<int32> Chosen{ -1 };
+
+	int32 Get()
+	{
+		// Read once: tile builders ask from worker threads.
+		int32 S = Chosen.load();
+		if (S < 0)
+		{
+			S = GIsAutomationTesting ? Summer : OsdsPreferences::GetInt(PreferenceKey, Summer, Summer, Count - 1);
+			Chosen.store(S);
+		}
+		return S;
+	}
+
+	void Set(int32 Season)
+	{
+		const int32 S = FMath::Clamp(Season, 0, Count - 1);
+		Chosen.store(S);
+		OsdsPreferences::SetInt(PreferenceKey, S);
+	}
+
+	const TCHAR* Name(int32 Season)
+	{
+		static const TCHAR* Names[Count] = { TEXT("Summer"), TEXT("Autumn"), TEXT("Winter"), TEXT("Spring"), TEXT("Today") };
+		return Names[FMath::Clamp(Season, 0, Count - 1)];
+	}
+
+	int32 MonthOf(int32 Season)
+	{
+		static const int32 Months[Count] = { 6, 10, 1, 4, 0 };
+		return Months[FMath::Clamp(Season, 0, Count - 1)];
+	}
+}
+
 namespace OsdsCellContext
 {
 	int32 CurrentMonth()
 	{
 		int32 M = 0;
 		if (FParse::Value(FCommandLine::Get(), TEXT("OsdsMonth="), M) && M >= 1 && M <= 12) return M;
-		return FDateTime::Now().GetMonth();
+		M = OsdsSeason::MonthOf(OsdsSeason::Get());
+		return M > 0 ? M : FDateTime::Now().GetMonth();
 	}
 
 	uint32 StableSeed(int64 WayId, int32 WayStation, const FVector2d& GlobalM, FName RoadClass)

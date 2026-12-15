@@ -753,9 +753,20 @@ void UOsdsRaceSubsystem::RemovePaceCar()
 	PaceLight.Reset();
 }
 
+void UOsdsRaceSubsystem::WarmTyres()
+{
+	// The pace or formation laps have warmed every car's tyres, the player's too. On cold ones (about 15 % less grip,
+	// OsdsTyreHeat::GripScale) the field ran wide into the wall at Daytona's first turn (2026-12-15).
+	for (FRacer& R : Racers)
+	{
+		if (AOsdsVehicle* Car = R.Car.Get()) Car->GetVehicleMovement()->StartWarm();
+	}
+}
+
 void UOsdsRaceSubsystem::GoGreen()
 {
 	Phase = EOsdsRacePhase::Racing;
+	WarmTyres();
 	RaceClock = 0.0;
 	GreenAtS = Clock;
 	const double L = Line.LengthM;
@@ -1088,6 +1099,7 @@ void UOsdsRaceSubsystem::TickCountdown(float Dt)
 	if (CountdownS >= LightsOutAtS)
 	{
 		Phase = EOsdsRacePhase::Racing;
+		WarmTyres();
 		RaceClock = 0.0;
 		UE_LOG(LogOsdsRace, Display, TEXT("RACE lights out after %.2f s"), LightsOutAtS);
 	}
@@ -1317,12 +1329,39 @@ void UOsdsRaceSubsystem::DriveRacer(FRacer& R, float Dt)
 		for (const double Side : { First, -First })
 		{
 			const double Lane = LeaderLateral + Side * PassOffsetM;
-			if (FMath::Abs(LineOff + Lane) <= Edge) { WantLane = Lane; break; }
+			if (FMath::Abs(LineOff + Lane) > Edge) continue;
+			// Look before pulling out: the lane must be free beside this car and the one it passes. Without
+			// this, cars two abreast steered into each other at Daytona's first turn and spun (2026-12-15).
+			bool bFree = true;
+			for (const FRacer& O : Racers)
+			{
+				if (&O == &R) continue;
+				const double A = Line.Ahead(R.S, O.S);
+				const double Along = A > 0.5 * L ? A - L : A;
+				bFree &= !(Along > -CarLengthM - 6.0 && Along < GapM + 2.0 * CarLengthM && FMath::Abs(O.LateralM - Lane) < SideBySideM);
+			}
+			if (bFree) { WantLane = Lane; break; }
 		}
 	}
 	else if (!bCarNear)
 	{
 		WantLane = 0.0;  // back to the line when no car is beside it
+	}
+	// A car alongside closer than a car's width and a hand: give it room (2.7 m centre to centre, estimate).
+	if (!bFormation)
+	{
+		for (const FRacer& O : Racers)
+		{
+			if (&O == &R) continue;
+			const double A = Line.Ahead(R.S, O.S);
+			const double Along = A > 0.5 * L ? A - L : A;
+			const double Across = R.LateralM - O.LateralM;
+			if (FMath::Abs(Along) < CarLengthM + 1.0 && FMath::Abs(Across) < 2.7)
+			{
+				WantLane = R.LateralM + (Across >= 0.0 ? 1.0 : -1.0) * (2.7 - FMath::Abs(Across) + 0.5);
+				break;
+			}
+		}
 	}
 	R.LaneM += FMath::Clamp(WantLane - R.LaneM, -1.5 * Dt, 1.5 * Dt);
 	// Always on the track: a lane is kept relative to the line, and the line swings across the track (to the

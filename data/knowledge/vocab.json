@@ -58,7 +58,8 @@
     "Building",
     "Props",
     "Foliage",
-    "Signs"
+    "Signs",
+    "Scenery"
    ]
   },
   "building_kind": {
@@ -472,7 +473,8 @@
    "Rail": "needs ballast and steel materials"
   },
   "layer": {
-   "Signs": "facade lettering: emissive text, no material entry"
+   "Signs": "facade lettering: emissive text, no material entry",
+   "Scenery": "wires, stands and crowds: the building kinds, never touched"
   },
   "tyre": {
    "Unknown": "no surface by definition",

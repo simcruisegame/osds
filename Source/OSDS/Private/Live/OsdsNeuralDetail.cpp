@@ -102,7 +102,7 @@ bool FOsdsNeuralDetail::Initialize()
 	// them). Stop the worker first and give it a moment to finish the window it is on.
 	FCoreDelegates::OnPreExit.AddRaw(this, &FOsdsNeuralDetail::StopForExit);
 	const TCHAR* Cmd = FCommandLine::Get();
-	if (FParse::Param(Cmd, TEXT("OsdsNoNeural")))
+	if (FParse::Param(Cmd, TEXT("OsdsNoNeural")) && !FParse::Param(Cmd, TEXT("OsdsNeural"))) // -OsdsNeural turns it back on for a drive test
 	{
 		RuntimeName = TEXT("off (-OsdsNoNeural)");
 		return false;

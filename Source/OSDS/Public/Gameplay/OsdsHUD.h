@@ -132,6 +132,10 @@ private:
 	FOsdsLoadingRally LoadingRally;
 	bool bLoadingShown = false;
 	double LoadingRallyLastS = -1.0;
+	/** The loading game's two cars, scaled to RallyCarPx pixels. */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UTexture2D>> RallyCars;
+	FIntPoint RallyCarPx = FIntPoint::ZeroValue;
 	TWeakObjectPtr<AActor> TestPad;
 	double NextTestPadSearch = 0.0;
 	bool bOnTestPad = false;

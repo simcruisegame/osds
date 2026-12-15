@@ -235,7 +235,8 @@ namespace OsdsClimate
 		if (C == 4 || C == 5) return 0.85f;
 		if (C == 6 || C == 7) return M >= 5 && M <= 8 ? 0.75f : 0.55f;
 		if (C <= 10) return Cs[M];
-		if (C == 11 || C == 14) return Cfa[M];
+		// Peninsular Florida and the Gulf shore rarely freeze: turf there slows but stays green (estimate).
+		if (C == 11 || C == 14) return Cfa[M] * (FMath::Abs(LatDeg) < 30.5 ? 0.35f : 1.0f);
 		if (C <= 16) return Cfb[M];
 		if (C <= 28) return D[M];
 		return E[M];
@@ -287,7 +288,7 @@ namespace OsdsClimate
 	{
 		const double Km2 = FMath::Max(TileSizeM * TileSizeM * 1e-6, 1e-3);
 		const double PerKm2 = Buildings / Km2;
-		return static_cast<float>(FMath::Clamp(1.0 - (PerKm2 - 50.0) / 250.0, 0.0, 1.0));
+		return static_cast<float>(FMath::Clamp(1.0 - (PerKm2 - 50.0) / 250.0, 0.6, 1.0)); // yards, verges and lots: most open ground in a town is grass too (estimate)
 	}
 
 	float WildCuredShare(uint8 C, FName Fallback, double LatDeg, int32 Month)
@@ -304,7 +305,7 @@ namespace OsdsClimate
 
 	float DormantShareOfDry(float GrassDry)
 	{
-		return FMath::Clamp((GrassDry - 0.25f) * 2.5f, 0.0f, 1.0f);
+		return FMath::Clamp((GrassDry - 0.28f) * 1.6f, 0.0f, 1.0f); // fescue, rye and clover stay green: about half in midwinter (estimate)
 	}
 
 	FLinearColor DormantGrassTint(float Dormant)

@@ -22,6 +22,7 @@ enum class EOsdsTileLayer : uint8
 	Props,      // street furniture and palm trunks (opaque, the building material's kinds)
 	Foliage,    // palm fronds (masked, two-sided)
 	Signs,      // lettering on the facades: no mesh, the material of the tile's text components
+	Scenery,    // seen, never touched: wires, grandstands and crowds (the building material's kinds, no collision)
 	Count
 };
 

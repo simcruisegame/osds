@@ -3,20 +3,6 @@
  "made_by": "scripts/carla-catalog.py",
  "entries": [
   {
-   "key": "SM_WillowBush01",
-   "path": "/Game/Carla/Static/Vegetation/00_LegacyAssets/Bushes/SM_WillowBush01.SM_WillowBush01",
-   "kind": "bush",
-   "bands": [
-    "wet",
-    "north"
-   ],
-   "cull_m": 150,
-   "shadow": true,
-   "collide": false,
-   "min_scale": 0.8,
-   "max_scale": 1.2
-  },
-  {
    "key": "SM_Bush01",
    "path": "/Game/Carla/Static/Vegetation/Bushes/SM_Bush01.SM_Bush01",
    "kind": "bush",
@@ -1009,54 +995,6 @@
    "collide": false,
    "min_scale": 0.8,
    "max_scale": 1.2
-  },
-  {
-   "key": "SM_SmallGrassv2",
-   "path": "/Game/Carla/Static/Vegetation/Grass/SM_SmallGrassv2.SM_SmallGrassv2",
-   "kind": "grass",
-   "bands": [
-    "north",
-    "south",
-    "wet",
-    "dry",
-    "tropic"
-   ],
-   "cull_m": 50,
-   "shadow": false,
-   "collide": false,
-   "min_scale": 0.8,
-   "max_scale": 1.2
-  },
-  {
-   "key": "SM_SmallGrassv3",
-   "path": "/Game/Carla/Static/Vegetation/Grass/SM_SmallGrassv3.SM_SmallGrassv3",
-   "kind": "grass",
-   "bands": [
-    "north",
-    "south",
-    "wet",
-    "dry",
-    "tropic"
-   ],
-   "cull_m": 50,
-   "shadow": false,
-   "collide": false,
-   "min_scale": 0.8,
-   "max_scale": 1.2
-  },
-  {
-   "key": "SM_Rushes",
-   "path": "/Game/Carla/Static/Vegetation/PlantsAndFlowers/SM_Rushes.SM_Rushes",
-   "kind": "grass",
-   "bands": [
-    "wet",
-    "south"
-   ],
-   "cull_m": 60,
-   "shadow": false,
-   "collide": false,
-   "min_scale": 0.8,
-   "max_scale": 1.1
   },
   {
    "key": "SM_Phormium_01",

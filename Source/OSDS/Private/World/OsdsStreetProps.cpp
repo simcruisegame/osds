@@ -29,6 +29,7 @@
 #include "ImageCore.h"
 #include "ImageUtils.h"
 #include "Materials/MaterialExpressionCustom.h"
+#include "Materials/MaterialExpressionLocalPosition.h"
 #include "Materials/MaterialExpressionScalarParameter.h"
 #include "Materials/MaterialExpressionTextureBase.h"
 #include "Materials/MaterialExpressionTextureSampleParameter2D.h"
@@ -352,7 +353,32 @@ namespace OsdsStreetProps
 			"float3 painted = t * clamp(l / max(NativeLum, 1e-3), 0.0, 1.6);\n"
 			"float3 orm = Src < 0.5 ? float3(1.0, Rough, Metal) : (Src < 1.5 ? OrmC : (Src < 2.5 ? OrmM : OrmL));\n"
 			"AO = orm.r; Roughness = orm.g; Metallic = orm.b;\n"
-			"return min(lerp(d, painted, saturate(a * m)), 0.92);\n");
+			"float3 c = lerp(d, painted, saturate(a * m));\n"
+			// Age (4.0): every one has stood outside for its own number of years. Splash dirt at the foot, run
+			// marks, sun-faded paint and, on metal and painted parts, rust that blooms and weeps down. Plants
+			// (green, unpainted) are left alone. Amounts are estimates, by eye.
+			"struct FN { float H(float3 p) { p = frac(p * 0.1031); p += dot(p, p.zyx + 31.32); return frac((p.x + p.y) * p.z); }\n"
+			"float V(float3 p) { float3 i = floor(p), f = frac(p); f = f * f * (3.0 - 2.0 * f);\n"
+			"return lerp(lerp(lerp(H(i), H(i + float3(1,0,0)), f.x), lerp(H(i + float3(0,1,0)), H(i + float3(1,1,0)), f.x), f.y),\n"
+			"lerp(lerp(H(i + float3(0,0,1)), H(i + float3(1,0,1)), f.x), lerp(H(i + float3(0,1,1)), H(i + float3(1,1,1)), f.x), f.y), f.z); } };\n"
+			"FN n; float3 q = P + Rnd * 517.0;\n"
+			"float plant = Mode < 0.5 ? saturate((d.g - max(d.r, d.b)) * 40.0) : 0.0;\n"
+			"float age = (0.25 + 0.75 * Rnd) * (1.0 - plant);\n"
+			"float big = n.V(q / 23.0) * 0.6 + n.V(q / 6.0) * 0.4;\n"
+			"float run = n.V(float3(q.xy / 2.2, q.z / 38.0));\n"
+			"float foot = saturate((32.0 - P.z) / 32.0);\n"
+			"float dirt = saturate(foot * foot * 0.8 * (0.4 + big) + 0.28 * saturate(run * 2.2 - 0.9)) * age;\n"
+			"float lc = dot(c, float3(0.2126, 0.7152, 0.0722));\n"
+			"c = lerp(c, lc * float3(1.06, 1.02, 0.95) * 1.1 + 0.012, 0.28 * age * big);\n"
+			"c = lerp(c, float3(0.115, 0.098, 0.075), dirt * 0.6);\n"
+			"float iron = saturate(max(Metallic * 1.5, saturate(a * m) * 0.8));\n"
+			"float spot = saturate((n.V(q / 4.5) * 0.65 + n.V(q / 1.3) * 0.35 - 0.74 + 0.16 * age + 0.08 * foot) * 9.0);\n"
+			"float weep = saturate((n.V(float3(q.xy / 1.6, q.z / 30.0)) - 0.78 + 0.12 * age) * 5.0) * 0.5;\n"
+			"float rust = saturate(max(spot, weep)) * iron * age;\n"
+			"c = lerp(c, lerp(float3(0.10, 0.038, 0.016), float3(0.23, 0.10, 0.038), n.V(q / 0.8)), rust * 0.85);\n"
+			"Roughness = lerp(saturate(Roughness + 0.12 * age * big), 0.92, saturate(rust + dirt * 0.6));\n"
+			"Metallic *= 1.0 - rust;\n"
+			"return clamp(c, 0.0, 0.92);\n");
 		auto In = [Surface](const TCHAR* InName, UMaterialExpression* From, int32 OutputIndex = 0)
 		{
 			FCustomInput& Input = Surface->Inputs.AddDefaulted_GetRef();
@@ -380,6 +406,12 @@ namespace OsdsStreetProps
 		In(TEXT("A1"), CustomData(Material, false, 3, 1800));
 		In(TEXT("T2"), CustomData(Material, true, 4, 1900));
 		In(TEXT("A2"), CustomData(Material, false, 7, 2000));
+		In(TEXT("P"), AddExpr<UMaterialExpressionLocalPosition>(Material, -900, 2100)); // cm from the prop's own foot
+		UMaterialExpression* Random = NewObject<UMaterialExpression>(Material, FindObject<UClass>(nullptr, TEXT("/Script/Engine.MaterialExpressionPerInstanceRandom")));
+		Random->MaterialExpressionEditorX = -900;
+		Random->MaterialExpressionEditorY = 2200;
+		Material->GetExpressionCollection().AddExpression(Random);
+		In(TEXT("Rnd"), Random);
 		Out(TEXT("Roughness"));
 		Out(TEXT("Metallic"));
 		Out(TEXT("AO"));

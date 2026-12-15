@@ -117,6 +117,9 @@ FOsdsLineCar FOsdsLineCar::FromCar(const FOsdsCarDefinition& Car)
 	// The tyre data's peak friction against the 2001 Miata's (1.16), whose skidpad is 0.90 g (CarTrack bench).
 	Out.GripG = FMath::Clamp(0.90 * Car.MaximumFrictionCoefficient / 1.16, 0.6, 1.4);
 	Out.BrakeG = Out.GripG + 0.05;
+	// In a steep banking the tyres carry over twice the car's weight and hold less of it: half as much again
+	// as the tyre data's fraction, for the load that moves to the outside tyres (estimate).
+	Out.LoadSensitivity = FMath::Clamp(1.5 * Car.TireLoadSensitivityFraction, 0.0, 0.25);
 	// Top speed where the wheel power meets drag and rolling resistance.
 	double V = 30.0;
 	for (int32 i = 0; i < 40; ++i)
@@ -381,12 +384,27 @@ void FOsdsRacingLine::PlanSpeed(const FOsdsLineCar& Car, TArray<double>& Out) co
 	const double Mu = FMath::Max(Car.GripG, 0.1);
 	TArray<double> Limit;
 	Limit.SetNum(N);
+	// The grip under the load the banking presses on the tyres at speed V.
+	auto MuAt = [&](int32 i, double V) { return Mu * FMath::Max(1.0 - Car.LoadSensitivity * FMath::Clamp(NormalAccel(i, V) / G - 1.0, 0.0, 3.0), 0.4); };
 	for (int32 i = 0; i < N; ++i)
 	{
-		Limit[i] = FMath::Min(GripLimitSpeed(Mu, i), Car.TopSpeedMps);
-		Out[i] = Limit[i];
+		double V = FMath::Min(GripLimitSpeed(Mu, i), Car.TopSpeedMps);
+		if (Car.LoadSensitivity > 0.0) for (int32 Round = 0; Round < 6; ++Round) V = 0.5 * (V + FMath::Min(GripLimitSpeed(MuAt(i, V), i), Car.TopSpeedMps));
+		Limit[i] = V;
 	}
-	auto Used = [&](double V, int32 i) { return GripUse(Mu, i, V); };
+	// Where a steep banking runs out, the car is still leaning on it: no faster than the corner allows 30 m
+	// before and after (estimate; cars left Daytona's track at both turn exits, 2026-12-15).
+	const int32 Near = Car.LoadSensitivity > 0.0 && BankRad.Num() == N ? FMath::Min(FMath::CeilToInt(30.0 / StepM), N / 4) : 0;
+	for (int32 i = 0; i < N; ++i)
+	{
+		Out[i] = Limit[i];
+		if (Near == 0) continue;
+		double Most = 0.0, Least = Limit[i];
+		for (int32 k = -Near; k <= Near; ++k) { const int32 j = Wrap(i + k); Most = FMath::Max(Most, FMath::Abs(BankRad[j])); Least = FMath::Min(Least, Limit[j]); }
+		if (Most > 0.2) Out[i] = Least;
+	}
+	Limit = Out;
+	auto Used = [&](double V, int32 i) { return GripUse(MuAt(i, V), i, V); };
 	auto Drag = [&](double V) { return 0.5 * AirDensity * Car.DragAreaM2 * V * V / Car.MassKg; };
 	// Along the road, gravity: against the car uphill.
 	auto Slope = [&](int32 i) { return GradeRad.IsValidIndex(i) ? G * FMath::Sin(GradeRad[i]) : 0.0; };

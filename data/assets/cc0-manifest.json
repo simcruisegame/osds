@@ -924,33 +924,33 @@
                        "licence":  "CC0-1.0",
                        "page":  "https://ambientcg.com/a/Grass001",
                        "api":  "https://ambientcg.com/api/v2/full_json?id=Grass001\u0026include=downloadData",
-                       "resolution":  "1k",
+                       "resolution":  "2k",
                        "fetched":  "2026-12-01",
                        "files":  [
                                      {
-                                         "name":  "Grass001_1K-JPG_AmbientOcclusion.jpg",
-                                         "bytes":  902486,
-                                         "sha256":  "a5e6e6a1c4329562e99f009313f09e44dd179dedbfb5dd679feeaf17ca122ab9"
+                                         "name":  "Grass001_2K-JPG_AmbientOcclusion.jpg",
+                                         "bytes":  3644975,
+                                         "sha256":  "7aa2c5ac4db77005b92bed77399189c9219300ada2f3d86c3c0fea51bba5a3f1"
                                      },
                                      {
-                                         "name":  "Grass001_1K-JPG_Color.jpg",
-                                         "bytes":  1764300,
-                                         "sha256":  "b9b6d61bc3b6137b868a3447eef18737896acd26d58fe2f4b83ce8c0e9d3f8ad"
+                                         "name":  "Grass001_2K-JPG_Color.jpg",
+                                         "bytes":  6953345,
+                                         "sha256":  "8a8bfcffd087134caad2a7def216f3dd2d307fbe02340ca47e3c5c71f49d50b4"
                                      },
                                      {
-                                         "name":  "Grass001_1K-JPG_Displacement.jpg",
-                                         "bytes":  913308,
-                                         "sha256":  "1879e4fb292a6c091b73366b4b92b2cccff4dcf150b3f34c8943aea26d52ae53"
+                                         "name":  "Grass001_2K-JPG_Displacement.jpg",
+                                         "bytes":  3460522,
+                                         "sha256":  "1c6b8ad765f374958cc3fb35e4965830d3f967ec5764957d913c07494d8ea12d"
                                      },
                                      {
-                                         "name":  "Grass001_1K-JPG_NormalGL.jpg",
-                                         "bytes":  2338245,
-                                         "sha256":  "eef0b56db5f00a6fcb3d0e0f8463e4e141e88aa85b26527a04d617b75a4ab5d2"
+                                         "name":  "Grass001_2K-JPG_NormalGL.jpg",
+                                         "bytes":  9979388,
+                                         "sha256":  "7ccaf9e28ea7a533e590c2e07a39e141017a5a5db8b7241730a3c287c540e881"
                                      },
                                      {
-                                         "name":  "Grass001_1K-JPG_Roughness.jpg",
-                                         "bytes":  823623,
-                                         "sha256":  "8810effd44756341170d551501b7d0c645dc2395dbce46a8c7f1e61045258a06"
+                                         "name":  "Grass001_2K-JPG_Roughness.jpg",
+                                         "bytes":  3286058,
+                                         "sha256":  "2a2a3f9220a351f14858075d4c6ba1ff7fde8bedd7009c94cb432bc2b9a362e4"
                                      }
                                  ]
                    },
@@ -960,33 +960,33 @@
                        "licence":  "CC0-1.0",
                        "page":  "https://ambientcg.com/a/Grass003",
                        "api":  "https://ambientcg.com/api/v2/full_json?id=Grass003\u0026include=downloadData",
-                       "resolution":  "1k",
+                       "resolution":  "2k",
                        "fetched":  "2026-12-01",
                        "files":  [
                                      {
-                                         "name":  "Grass003_1K-JPG_AmbientOcclusion.jpg",
-                                         "bytes":  906349,
-                                         "sha256":  "db4c5b0759a4fd2533c46df751360b69a578a34d9fca68c03e21b0b239bca872"
+                                         "name":  "Grass003_2K-JPG_AmbientOcclusion.jpg",
+                                         "bytes":  3662698,
+                                         "sha256":  "f6b11b5ec2f975434d2f669f3a77699b0f13384ba013c633ed0c18d48c601434"
                                      },
                                      {
-                                         "name":  "Grass003_1K-JPG_Color.jpg",
-                                         "bytes":  1721740,
-                                         "sha256":  "6beecbfe11d1c7e75784e5357d2ddd300024988e4028eb8a21838824ca80da2b"
+                                         "name":  "Grass003_2K-JPG_Color.jpg",
+                                         "bytes":  6697470,
+                                         "sha256":  "8e0af561323475c31b645c57c8d15e97be7c3b1eaa56af1deeba95ca861767cf"
                                      },
                                      {
-                                         "name":  "Grass003_1K-JPG_Displacement.jpg",
-                                         "bytes":  924329,
-                                         "sha256":  "870e2ed619c0b6424b6380e946e16f05895d44442b6bd29b76a997425a1cc421"
+                                         "name":  "Grass003_2K-JPG_Displacement.jpg",
+                                         "bytes":  3513787,
+                                         "sha256":  "47a245f516efa05e174b7f09f90fd12d4d2990e9f9372124b3bf1acd1bcf3c27"
                                      },
                                      {
-                                         "name":  "Grass003_1K-JPG_NormalGL.jpg",
-                                         "bytes":  2345378,
-                                         "sha256":  "a191dbd7744c3bafbf6bf648f1a00d773cbc2249bfda61ba83666faefe59a354"
+                                         "name":  "Grass003_2K-JPG_NormalGL.jpg",
+                                         "bytes":  10031750,
+                                         "sha256":  "3702ee3ac420515fd42ae31d3c24e92172a6783cfa6e55d672a524cb8c39b3ad"
                                      },
                                      {
-                                         "name":  "Grass003_1K-JPG_Roughness.jpg",
-                                         "bytes":  856252,
-                                         "sha256":  "43ec4aeb883c3f105c32221f393471352dc55791d89b8c0e693c81334b93c9bb"
+                                         "name":  "Grass003_2K-JPG_Roughness.jpg",
+                                         "bytes":  3427172,
+                                         "sha256":  "27fb018a3940583284bb616d44e72126bf23d29baf07166a7f9087ce192b8e83"
                                      }
                                  ]
                    },
@@ -1068,33 +1068,33 @@
                        "licence":  "CC0-1.0",
                        "page":  "https://ambientcg.com/a/Grass007",
                        "api":  "https://ambientcg.com/api/v2/full_json?id=Grass007\u0026include=downloadData",
-                       "resolution":  "1k",
+                       "resolution":  "2k",
                        "fetched":  "2026-12-01",
                        "files":  [
                                      {
-                                         "name":  "Grass007_1K-JPG_AmbientOcclusion.jpg",
-                                         "bytes":  969266,
-                                         "sha256":  "da8a98578ecd627e405f36a9442b65974f6977d45ab3398084e665abd1731f62"
+                                         "name":  "Grass007_2K-JPG_AmbientOcclusion.jpg",
+                                         "bytes":  3912745,
+                                         "sha256":  "4fc268fb0c0f3055a44a2ae992fc32879829bec8c3e26a68d2ac4ac73a7bc4cd"
                                      },
                                      {
-                                         "name":  "Grass007_1K-JPG_Color.jpg",
-                                         "bytes":  1767495,
-                                         "sha256":  "6dd286ae898027012d9a773896607229e1802b4c13b0f4a4d47a05b01092a9c3"
+                                         "name":  "Grass007_2K-JPG_Color.jpg",
+                                         "bytes":  6821230,
+                                         "sha256":  "eaec45cd8b1295309fb90dfd714a2155620317ea158c02c5ac7a231a22f72f1c"
                                      },
                                      {
-                                         "name":  "Grass007_1K-JPG_Displacement.jpg",
-                                         "bytes":  791879,
-                                         "sha256":  "26c21bcad83f614b56839b4b6471dc380d83c93cfa64ce9be530d761ef8d013d"
+                                         "name":  "Grass007_2K-JPG_Displacement.jpg",
+                                         "bytes":  2919608,
+                                         "sha256":  "bec6e077aa71ef98049ad91da4b47f87715e841a2c76a12de694c3f376fecbdf"
                                      },
                                      {
-                                         "name":  "Grass007_1K-JPG_NormalGL.jpg",
-                                         "bytes":  2172754,
-                                         "sha256":  "f686c7254441a74850002c2652a1688e5dd01eb289c50957820d0b80a395b852"
+                                         "name":  "Grass007_2K-JPG_NormalGL.jpg",
+                                         "bytes":  9122180,
+                                         "sha256":  "dc1059bdbb4a284098dac886b2494b1eb4045284ff2ea75b84aafab45bafd132"
                                      },
                                      {
-                                         "name":  "Grass007_1K-JPG_Roughness.jpg",
-                                         "bytes":  676747,
-                                         "sha256":  "e27ef6c1a81d73fa56848f8c7ede670200ddbf02de4e8784bb42f1c4d6684366"
+                                         "name":  "Grass007_2K-JPG_Roughness.jpg",
+                                         "bytes":  2605280,
+                                         "sha256":  "a9e87f81bed6482c9543d68df34ae3fbd6a8480f34bcf2e6ffa9fdc9d9ace201"
                                      }
                                  ]
                    },
@@ -2490,6 +2490,47 @@
                    },
                    {
                        "provider":  "polyhaven",
+                       "id":  "aerial_grass_rock",
+                       "licence":  "CC0-1.0",
+                       "page":  "https://polyhaven.com/a/aerial_grass_rock",
+                       "api":  "https://api.polyhaven.com/files/aerial_grass_rock",
+                       "resolution":  "2k",
+                       "fetched":  "2026-12-15",
+                       "files":  [
+                                     {
+                                         "name":  "aerial_grass_rock_diff_2k.jpg",
+                                         "bytes":  2624635,
+                                         "sha256":  "1a2ddfa4652adbe00447b940c40019d46f4b88245bc1b341cdf622c2110b7bc5",
+                                         "md5":  "024018554c0002620127749d1f585f3d"
+                                     },
+                                     {
+                                         "name":  "aerial_grass_rock_nor_gl_2k.jpg",
+                                         "bytes":  3799025,
+                                         "sha256":  "c6aa14b042ce243f93a6ca807f46a085711c23ad316b104578e92df7770ee285",
+                                         "md5":  "0c5423ce365169df7c242933b5137696"
+                                     },
+                                     {
+                                         "name":  "aerial_grass_rock_rough_2k.jpg",
+                                         "bytes":  1495844,
+                                         "sha256":  "fc0fff40e3378f2f54d225db6e3e566a8563bb2c143eef0f09b543c9d4698776",
+                                         "md5":  "8d181000237d420a73f99dfc260dab17"
+                                     },
+                                     {
+                                         "name":  "aerial_grass_rock_ao_2k.jpg",
+                                         "bytes":  2162395,
+                                         "sha256":  "2eb11d2282c78126dff97697ae87a35ac5c1e2b7a3aa0b1c67473a0ae0621d03",
+                                         "md5":  "9af2f43497a01ddd406f7b36d718fca4"
+                                     },
+                                     {
+                                         "name":  "aerial_grass_rock_disp_2k.jpg",
+                                         "bytes":  530342,
+                                         "sha256":  "402db9334208ac6b505e4aa955ee9564d04073e5507b49adfc84282c26181dc8",
+                                         "md5":  "a02fe96ebd14dabd8fc7a829f4a77bac"
+                                     }
+                                 ]
+                   },
+                   {
+                       "provider":  "polyhaven",
                        "id":  "asphalt_01",
                        "licence":  "CC0-1.0",
                        "page":  "https://polyhaven.com/a/asphalt_01",
@@ -3679,6 +3720,170 @@
                    },
                    {
                        "provider":  "polyhaven",
+                       "id":  "forrest_ground_01",
+                       "licence":  "CC0-1.0",
+                       "page":  "https://polyhaven.com/a/forrest_ground_01",
+                       "api":  "https://api.polyhaven.com/files/forrest_ground_01",
+                       "resolution":  "2k",
+                       "fetched":  "2026-12-15",
+                       "files":  [
+                                     {
+                                         "name":  "forrest_ground_01_diff_2k.jpg",
+                                         "bytes":  3077552,
+                                         "sha256":  "e4d557ff61a0b42712a58e8a2e91c6010738977d4e172b7af47abd7d406ae735",
+                                         "md5":  "18fa30c294be21805159ca6e73a5e5fa"
+                                     },
+                                     {
+                                         "name":  "forrest_ground_01_nor_gl_2k.jpg",
+                                         "bytes":  5551101,
+                                         "sha256":  "aa23fa930c6303490f842f7c016c19d838263e8e4538d42508a9332e3fd76b69",
+                                         "md5":  "7bb5186bd63bef99f6d21316718896f2"
+                                     },
+                                     {
+                                         "name":  "forrest_ground_01_rough_2k.jpg",
+                                         "bytes":  920422,
+                                         "sha256":  "e09258c7f055156a7607f1b21dccf38c7efd847e7d030271d5ffcc4a722df37d",
+                                         "md5":  "a4c7ecc9cef47f5d097d4553e421ed6a"
+                                     },
+                                     {
+                                         "name":  "forrest_ground_01_ao_2k.jpg",
+                                         "bytes":  2493578,
+                                         "sha256":  "3da52f2f2182f2cf0a7b417e10764ee1ff446df0bc9fb12d49c4e3570ea3effe",
+                                         "md5":  "be730523a039ab1171da81d43f1681c3"
+                                     },
+                                     {
+                                         "name":  "forrest_ground_01_disp_2k.jpg",
+                                         "bytes":  1036491,
+                                         "sha256":  "1d5c63d39e67af44e96cc9d5752273982bc5c82c9855695dada4abc2fc20575d",
+                                         "md5":  "50750c4535f53817d141412e819f7aea"
+                                     }
+                                 ]
+                   },
+                   {
+                       "provider":  "polyhaven",
+                       "id":  "forrest_ground_03",
+                       "licence":  "CC0-1.0",
+                       "page":  "https://polyhaven.com/a/forrest_ground_03",
+                       "api":  "https://api.polyhaven.com/files/forrest_ground_03",
+                       "resolution":  "2k",
+                       "fetched":  "2026-12-15",
+                       "files":  [
+                                     {
+                                         "name":  "forrest_ground_03_diff_2k.jpg",
+                                         "bytes":  3522953,
+                                         "sha256":  "187a8e33773473939c0e85b5e10ae94eb9e8d91463ab8b74e122d833d2d84dc6",
+                                         "md5":  "605bfa541b0d406bcf88a16a8c82b821"
+                                     },
+                                     {
+                                         "name":  "forrest_ground_03_nor_gl_2k.jpg",
+                                         "bytes":  6812765,
+                                         "sha256":  "dcc26b4fd27a8e1f1f14558214fbaf1d68a61d9b569eee805793498e4b30098c",
+                                         "md5":  "104ecda19a7dce8f7b809b332cb41d37"
+                                     },
+                                     {
+                                         "name":  "forrest_ground_03_rough_2k.jpg",
+                                         "bytes":  1877319,
+                                         "sha256":  "b3b04dddd8ed6f441dc0271c3e6e4ac4d6ba882ab9c1028d13b08ddd39f091fa",
+                                         "md5":  "79937abe86f3ff582f48cd5388ad6aa2"
+                                     },
+                                     {
+                                         "name":  "forrest_ground_03_ao_2k.jpg",
+                                         "bytes":  2768278,
+                                         "sha256":  "6902aceca68f5e7207d55b1661c9f015473300f52563e1cd48a462c3cbd3ed9c",
+                                         "md5":  "83e7a30fa90483377ac50364990c2086"
+                                     },
+                                     {
+                                         "name":  "forrest_ground_03_disp_2k.jpg",
+                                         "bytes":  1220484,
+                                         "sha256":  "306710e18fb0bd35ef74ee5931d3781373ea5c870409b2084b5da0801cd23da5",
+                                         "md5":  "9f4313598fa4a11a988607cd7c2b34f5"
+                                     }
+                                 ]
+                   },
+                   {
+                       "provider":  "polyhaven",
+                       "id":  "ganges_river_pebbles",
+                       "licence":  "CC0-1.0",
+                       "page":  "https://polyhaven.com/a/ganges_river_pebbles",
+                       "api":  "https://api.polyhaven.com/files/ganges_river_pebbles",
+                       "resolution":  "2k",
+                       "fetched":  "2026-12-15",
+                       "files":  [
+                                     {
+                                         "name":  "ganges_river_pebbles_diff_2k.jpg",
+                                         "bytes":  3264787,
+                                         "sha256":  "4284c19b6a546c8536a2d5383e5dcdbbae83ab6c2c337c7a0fb25284b0bea419",
+                                         "md5":  "c7265256e7cb4ee18d189c48e5d66f06"
+                                     },
+                                     {
+                                         "name":  "ganges_river_pebbles_nor_gl_2k.jpg",
+                                         "bytes":  4615719,
+                                         "sha256":  "c73e2ea059f50f25d7f8dd719048d26bc0ca355d3009b0ef806898531231d03b",
+                                         "md5":  "652fc148857ee24cd1f0024796d5f58c"
+                                     },
+                                     {
+                                         "name":  "ganges_river_pebbles_rough_2k.jpg",
+                                         "bytes":  1857478,
+                                         "sha256":  "b8ba7e5c7ed6f9c52d537a945d044b0d9e547459087c62829cef56d7fac11fce",
+                                         "md5":  "2920b38c1584569b90b676e480e7f222"
+                                     },
+                                     {
+                                         "name":  "ganges_river_pebbles_ao_2k.jpg",
+                                         "bytes":  2705612,
+                                         "sha256":  "83d3385fb4aa00d85c9b3a91e45d9ce52cce659b2c2d3036c78e17b232a6913a",
+                                         "md5":  "f90c0f4088a59fec8e94ffda082c8eda"
+                                     },
+                                     {
+                                         "name":  "ganges_river_pebbles_disp_2k.jpg",
+                                         "bytes":  1180201,
+                                         "sha256":  "b94d0412ba92f1dba019a73f915b2aaffd2737111c605dd9a6ff166f3cb3b536",
+                                         "md5":  "83489c0b87318d42dab877e79327db86"
+                                     }
+                                 ]
+                   },
+                   {
+                       "provider":  "polyhaven",
+                       "id":  "grass_ground",
+                       "licence":  "CC0-1.0",
+                       "page":  "https://polyhaven.com/a/grass_ground",
+                       "api":  "https://api.polyhaven.com/files/grass_ground",
+                       "resolution":  "2k",
+                       "fetched":  "2026-12-15",
+                       "files":  [
+                                     {
+                                         "name":  "grass_ground_diff_2k.jpg",
+                                         "bytes":  3787330,
+                                         "sha256":  "4272bddc71a7fa659d1deeb13a9df8c42e68a5ac8cde7523187e4a081e028258",
+                                         "md5":  "fd97f2402677e6686b2d9159fc3a4256"
+                                     },
+                                     {
+                                         "name":  "grass_ground_nor_gl_2k.jpg",
+                                         "bytes":  5968024,
+                                         "sha256":  "effa95c06af273c974476d9a74a234668a1c9292f60fffb4fa40348d638ee7f3",
+                                         "md5":  "c8b2dd95f09868c4aacb91f62c673344"
+                                     },
+                                     {
+                                         "name":  "grass_ground_rough_2k.jpg",
+                                         "bytes":  1525000,
+                                         "sha256":  "afaed95537e894b8054db38c81712a6d9504b05b560274526621d91d5a95fbe7",
+                                         "md5":  "0685285b42a7110ce0876f676a2f79c2"
+                                     },
+                                     {
+                                         "name":  "grass_ground_ao_2k.jpg",
+                                         "bytes":  4064520,
+                                         "sha256":  "ae4739457175ab2add4421a8ae803c7ef5005c946f942828d2adf7abe9843850",
+                                         "md5":  "6dd5335d1e503eeda8945d3fb1e8c0b9"
+                                     },
+                                     {
+                                         "name":  "grass_ground_disp_2k.jpg",
+                                         "bytes":  2667246,
+                                         "sha256":  "7871dd774df740647f16341196f60b6680c69f8073046ae9129f4a319685f2db",
+                                         "md5":  "4e924088734d7e63ad0badeb821b184d"
+                                     }
+                                 ]
+                   },
+                   {
+                       "provider":  "polyhaven",
                        "id":  "gravel_floor",
                        "licence":  "CC0-1.0",
                        "page":  "https://polyhaven.com/a/gravel_floor",
@@ -3920,6 +4125,47 @@
                                          "bytes":  2545281,
                                          "sha256":  "de34be0f135a3c92fe6e55cca9501a4cc40e02e84de9cc4c7fefded1da5bd3f3",
                                          "md5":  "9c0a5f6c375be590bda0c28e2c1dfa2a"
+                                     }
+                                 ]
+                   },
+                   {
+                       "provider":  "polyhaven",
+                       "id":  "lichen_rock",
+                       "licence":  "CC0-1.0",
+                       "page":  "https://polyhaven.com/a/lichen_rock",
+                       "api":  "https://api.polyhaven.com/files/lichen_rock",
+                       "resolution":  "2k",
+                       "fetched":  "2026-12-15",
+                       "files":  [
+                                     {
+                                         "name":  "lichen_rock_diff_2k.jpg",
+                                         "bytes":  4010129,
+                                         "sha256":  "f2ec7a10c6cb929653278e00dcfb0e7e07aea178136a37eac7478d2b9cdd5e96",
+                                         "md5":  "5625c90a7b55058b7d89e180376a7cda"
+                                     },
+                                     {
+                                         "name":  "lichen_rock_nor_gl_2k.jpg",
+                                         "bytes":  4844348,
+                                         "sha256":  "89b28336282a07492080a20725d18c7649ae69b1d8e10187ffe143c804bd6d2c",
+                                         "md5":  "801690ee8bbc1d4aa2f16af2d49acc26"
+                                     },
+                                     {
+                                         "name":  "lichen_rock_rough_2k.jpg",
+                                         "bytes":  2108970,
+                                         "sha256":  "ad8a3ffad3cc15e8781958179db56dbcc9c82b50021076a0068c9e62d494a4c2",
+                                         "md5":  "0f6970ee1ff05b053b58cf9ad2451c15"
+                                     },
+                                     {
+                                         "name":  "lichen_rock_ao_2k.jpg",
+                                         "bytes":  2565114,
+                                         "sha256":  "51519468a465b7143ba21ab23c772c050b524c47ff07d05fb9318d61116904ed",
+                                         "md5":  "08c14462959e5e5e696464aa0efc4763"
+                                     },
+                                     {
+                                         "name":  "lichen_rock_disp_2k.jpg",
+                                         "bytes":  961417,
+                                         "sha256":  "f1e7b11ae7f95250b62fb39006b5ae7f5e46db800bfa4a6cccc3f9d320132443",
+                                         "md5":  "8feedb29e0fc7d10a29ed915bb571865"
                                      }
                                  ]
                    },
@@ -4171,6 +4417,47 @@
                    },
                    {
                        "provider":  "polyhaven",
+                       "id":  "red_laterite_soil_stones",
+                       "licence":  "CC0-1.0",
+                       "page":  "https://polyhaven.com/a/red_laterite_soil_stones",
+                       "api":  "https://api.polyhaven.com/files/red_laterite_soil_stones",
+                       "resolution":  "2k",
+                       "fetched":  "2026-12-15",
+                       "files":  [
+                                     {
+                                         "name":  "red_laterite_soil_stones_diff_2k.jpg",
+                                         "bytes":  3593564,
+                                         "sha256":  "db3568338ecdf4467ca74f88178a60ebdb5a98f9b644db73b411913e7044fef6",
+                                         "md5":  "4ad08edd225b77462fca6f4329e96cb1"
+                                     },
+                                     {
+                                         "name":  "red_laterite_soil_stones_nor_gl_2k.jpg",
+                                         "bytes":  5924499,
+                                         "sha256":  "1b2e238e375c31719169428b318916a8c9ba72b5202d2f36eac46b3d861319b6",
+                                         "md5":  "b034f4899e0d606e23f9cad992df00ea"
+                                     },
+                                     {
+                                         "name":  "red_laterite_soil_stones_rough_2k.jpg",
+                                         "bytes":  2819770,
+                                         "sha256":  "b273fa011a704f23e293658ab4e06d924253cb07b3b2eff24366d5d87b120c69",
+                                         "md5":  "6db06a3f782247c6f922077458f80459"
+                                     },
+                                     {
+                                         "name":  "red_laterite_soil_stones_ao_2k.jpg",
+                                         "bytes":  3914480,
+                                         "sha256":  "9e0e9132df1a8097ff0f953557151ffa98287b9c351919415708e475efa2c35f",
+                                         "md5":  "bf8b43c1d5aba445a323f67c7fae5e94"
+                                     },
+                                     {
+                                         "name":  "red_laterite_soil_stones_disp_2k.jpg",
+                                         "bytes":  2169376,
+                                         "sha256":  "b11389ea93d9bc56ce534ed7361eefb432e796eb4d5b1e9be9a9566ff3c7c83b",
+                                         "md5":  "2a574cb1d355f3b1ef9b210ba559809c"
+                                     }
+                                 ]
+                   },
+                   {
+                       "provider":  "polyhaven",
                        "id":  "road_damaged",
                        "licence":  "CC0-1.0",
                        "page":  "https://polyhaven.com/a/road_damaged",
@@ -4216,38 +4503,79 @@
                        "licence":  "CC0-1.0",
                        "page":  "https://polyhaven.com/a/rock_face",
                        "api":  "https://api.polyhaven.com/files/rock_face",
-                       "resolution":  "1k",
+                       "resolution":  "2k",
                        "fetched":  "2026-12-01",
                        "files":  [
                                      {
-                                         "name":  "rock_face_diff_1k.jpg",
-                                         "bytes":  732721,
-                                         "sha256":  "cce4b50517161264bdef196f5e247e328ca3739083cd6044ad3cc54d88cb82e2",
-                                         "md5":  "220c637db6056b45e7c0a17e6ed8514e"
+                                         "name":  "rock_face_diff_2k.jpg",
+                                         "bytes":  2971109,
+                                         "sha256":  "b989c832327538a9e546cca359417acb9a657d041f300407e8398daaf743f5bc",
+                                         "md5":  "e3964bcefad9a2a758263b077b47ed64"
                                      },
                                      {
-                                         "name":  "rock_face_nor_gl_1k.jpg",
-                                         "bytes":  1139857,
-                                         "sha256":  "e2682e1286c8b6aca7e01ba7b8fe1726cb6606042b9ee70d097aa67470d410ef",
-                                         "md5":  "0d244b69a346db78f06c7b76510bb640"
+                                         "name":  "rock_face_nor_gl_2k.jpg",
+                                         "bytes":  4158538,
+                                         "sha256":  "352b87db2502d54487b0ed8abdfb621fae2abf7d360a281b419f567346178cf0",
+                                         "md5":  "75d644e0c6a9d2534cafe783602d6c41"
                                      },
                                      {
-                                         "name":  "rock_face_rough_1k.jpg",
-                                         "bytes":  224371,
-                                         "sha256":  "70ddfc5d7f292909d18ad56dbb1ff7c3a65809dc031854356c7a6978cb446219",
-                                         "md5":  "9c0ebb95db6ce5ec16abca0899e506a2"
+                                         "name":  "rock_face_rough_2k.jpg",
+                                         "bytes":  980027,
+                                         "sha256":  "91517cdc191bf60fdb135929e12041e2ad50dd7343b33f25dae75d87ba61b226",
+                                         "md5":  "72bdf484361d84d661a99af4f0b93bea"
                                      },
                                      {
-                                         "name":  "rock_face_ao_1k.jpg",
-                                         "bytes":  501528,
-                                         "sha256":  "eea694f92d0cb0658a07915707d2f1d0d34231b534483901a107824824d54d03",
-                                         "md5":  "389c0100958b6155a83d9c8bb3f797d4"
+                                         "name":  "rock_face_ao_2k.jpg",
+                                         "bytes":  1621583,
+                                         "sha256":  "a1307b27bb712faa3569ec6bfbd74e867c30f66a815df3fc88f86b6158551d5d",
+                                         "md5":  "5835d472a594ffff7d0302a53dd6feaf"
                                      },
                                      {
-                                         "name":  "rock_face_disp_1k.jpg",
-                                         "bytes":  304037,
-                                         "sha256":  "83a23e8bcdaf6e3cc29c202d2d64eb82b687bc8ecd56f21b1bf4847647e61b35",
-                                         "md5":  "d62dbfc8ac05ec72c2b66f862028c03c"
+                                         "name":  "rock_face_disp_2k.jpg",
+                                         "bytes":  879369,
+                                         "sha256":  "2b057d933924f800f0aa008b9d5a0011dbf2a91d7819fc412db12e02c6553814",
+                                         "md5":  "f14c4adb840d4ff2c13ca5a5bd5f26bb"
+                                     }
+                                 ]
+                   },
+                   {
+                       "provider":  "polyhaven",
+                       "id":  "rock_face_03",
+                       "licence":  "CC0-1.0",
+                       "page":  "https://polyhaven.com/a/rock_face_03",
+                       "api":  "https://api.polyhaven.com/files/rock_face_03",
+                       "resolution":  "2k",
+                       "fetched":  "2026-12-15",
+                       "files":  [
+                                     {
+                                         "name":  "rock_face_03_diff_2k.jpg",
+                                         "bytes":  3814362,
+                                         "sha256":  "644ee79df7ffbf5f6afc330b64dd3f33794bab8820915fe61ffe0c88ecfd7ece",
+                                         "md5":  "657add9e8a8dffaeed19bdfc58078b59"
+                                     },
+                                     {
+                                         "name":  "rock_face_03_nor_gl_2k.jpg",
+                                         "bytes":  4473242,
+                                         "sha256":  "a498cef4ba6191f6959b6d03fb835263c77271948264a289af24497ab7111dec",
+                                         "md5":  "279b33e71ae6275cafa24e6597024c98"
+                                     },
+                                     {
+                                         "name":  "rock_face_03_rough_2k.jpg",
+                                         "bytes":  2601552,
+                                         "sha256":  "9ca3e9e196685f702328f24d66f039b72f5330fc35cf2a2c265cfa50a7916301",
+                                         "md5":  "8895a8b199487fd6cfeed2fed1fb39b4"
+                                     },
+                                     {
+                                         "name":  "rock_face_03_ao_2k.jpg",
+                                         "bytes":  2645424,
+                                         "sha256":  "c4fbf883896aed4c787cdca51ebcac40673b1b87d8b7aa35b7714075e0521a94",
+                                         "md5":  "810c436dedec3e19b9a30e5d1db721f7"
+                                     },
+                                     {
+                                         "name":  "rock_face_03_disp_2k.jpg",
+                                         "bytes":  798149,
+                                         "sha256":  "5d24ec5a7f4f7333bcf9c158f63d0059d9a3ba234eeff7570a5f6cf2f4522cd5",
+                                         "md5":  "e7629af66fe9420fe3e73b937f3eba40"
                                      }
                                  ]
                    },
@@ -4289,6 +4617,47 @@
                                          "bytes":  452171,
                                          "sha256":  "c0051e07e1a0684d9d0d88a02e8e42d77e1fb85e46e3b78636ee212a9a4d0759",
                                          "md5":  "4ffd1290ceb916df1d28ee0f07b5d114"
+                                     }
+                                 ]
+                   },
+                   {
+                       "provider":  "polyhaven",
+                       "id":  "rocks_ground_05",
+                       "licence":  "CC0-1.0",
+                       "page":  "https://polyhaven.com/a/rocks_ground_05",
+                       "api":  "https://api.polyhaven.com/files/rocks_ground_05",
+                       "resolution":  "2k",
+                       "fetched":  "2026-12-15",
+                       "files":  [
+                                     {
+                                         "name":  "rocks_ground_05_diff_2k.jpg",
+                                         "bytes":  2880723,
+                                         "sha256":  "7a719374e628507e05961f26215052d892ed5b23d69d0b5b635e09e5dbacbcfc",
+                                         "md5":  "ec040959e4fdf2d45865fed4bafb41d9"
+                                     },
+                                     {
+                                         "name":  "rocks_ground_05_nor_gl_2k.jpg",
+                                         "bytes":  5212576,
+                                         "sha256":  "7566bbd0a130171d307292b150501122cbdb02b2d1feff21f35aec61c4a7b843",
+                                         "md5":  "c5a2bfda69e384a2bfd4c1dd518a9e13"
+                                     },
+                                     {
+                                         "name":  "rocks_ground_05_rough_2k.jpg",
+                                         "bytes":  1828175,
+                                         "sha256":  "40b53dc37bb28f2d738e2533678e5e4fec92cc5bd1def3fdba39e836a34b034f",
+                                         "md5":  "790f22fee6ae11c26fef354b41fab4fd"
+                                     },
+                                     {
+                                         "name":  "rocks_ground_05_ao_2k.jpg",
+                                         "bytes":  1295507,
+                                         "sha256":  "0d3327d6ff1a62502291439967eb22e3dfc382dd9ea0a955b52a2f7b9a858296",
+                                         "md5":  "60bc7e49c759c5d0cd724cb4c1d385db"
+                                     },
+                                     {
+                                         "name":  "rocks_ground_05_disp_2k.jpg",
+                                         "bytes":  455106,
+                                         "sha256":  "7a849562eb093761fce9bd40ffde04fbf1d11265cb16e922a039e7efaa1bf928",
+                                         "md5":  "4fdca287c1d949d1d7edf052ca9c68ad"
                                      }
                                  ]
                    },
@@ -4458,42 +4827,83 @@
                    },
                    {
                        "provider":  "polyhaven",
+                       "id":  "sandstone_cracks",
+                       "licence":  "CC0-1.0",
+                       "page":  "https://polyhaven.com/a/sandstone_cracks",
+                       "api":  "https://api.polyhaven.com/files/sandstone_cracks",
+                       "resolution":  "2k",
+                       "fetched":  "2026-12-15",
+                       "files":  [
+                                     {
+                                         "name":  "sandstone_cracks_diff_2k.jpg",
+                                         "bytes":  2870078,
+                                         "sha256":  "6d3f99604c85a818277150db784ac66e67a4d91ddc255dabf61b3e956564090d",
+                                         "md5":  "bc08fe111536bf9b12fa89b43ae90561"
+                                     },
+                                     {
+                                         "name":  "sandstone_cracks_nor_gl_2k.jpg",
+                                         "bytes":  4545235,
+                                         "sha256":  "904e852268e1fb1bd5c0d035382f6a0e64c98dceea784fe957b1983d98b0231a",
+                                         "md5":  "f2139f27ed981b9b6788f5065ea97fee"
+                                     },
+                                     {
+                                         "name":  "sandstone_cracks_rough_2k.jpg",
+                                         "bytes":  1569280,
+                                         "sha256":  "45347870225f1f1b223968e8fc0ac2125374c0b1e0907cda7ad93b1c5dda39f4",
+                                         "md5":  "242c27221af41d559dfc0281345bba6f"
+                                     },
+                                     {
+                                         "name":  "sandstone_cracks_ao_2k.jpg",
+                                         "bytes":  2043727,
+                                         "sha256":  "a58ec86af4beb8c0e6ae1572a02fda97e3f23b768c8da47b0ae6a368de22ddd9",
+                                         "md5":  "6fb9aef11f30b84c3337286180c2ff70"
+                                     },
+                                     {
+                                         "name":  "sandstone_cracks_disp_2k.jpg",
+                                         "bytes":  658141,
+                                         "sha256":  "6cfefa6461a06c2c8ddc8a4fbb56df9a0aab34db4b5c5b3429d0dc039c058158",
+                                         "md5":  "d665100ea6ef94429741e5a304f3df66"
+                                     }
+                                 ]
+                   },
+                   {
+                       "provider":  "polyhaven",
                        "id":  "sandy_gravel_02",
                        "licence":  "CC0-1.0",
                        "page":  "https://polyhaven.com/a/sandy_gravel_02",
                        "api":  "https://api.polyhaven.com/files/sandy_gravel_02",
-                       "resolution":  "1k",
+                       "resolution":  "2k",
                        "fetched":  "2026-12-01",
                        "files":  [
                                      {
-                                         "name":  "sandy_gravel_02_diff_1k.jpg",
-                                         "bytes":  947222,
-                                         "sha256":  "c9d143db07db9a6be2eba285fae961d868520422ee5fa4d38d55da24f9968d51",
-                                         "md5":  "e8f0496f1e0e923514470171de033bf9"
+                                         "name":  "sandy_gravel_02_diff_2k.jpg",
+                                         "bytes":  4097984,
+                                         "sha256":  "db0d563089e4a4e2f6da0172297168718c9bd4413ff7912f0180bfda33b8c2b3",
+                                         "md5":  "0ae7373189752d85642f589c12093ec2"
                                      },
                                      {
-                                         "name":  "sandy_gravel_02_nor_gl_1k.jpg",
-                                         "bytes":  1185078,
-                                         "sha256":  "36db1d118fb74885991ada4a3028f4fe346c65a8e3c75edea123c08856068e41",
-                                         "md5":  "a0174cc069d02b825b546d8547b4a49a"
+                                         "name":  "sandy_gravel_02_nor_gl_2k.jpg",
+                                         "bytes":  5311499,
+                                         "sha256":  "ad1e336887cb37b7d3dd1ce4719ab393425fa715dffaffe01381d97d207d2248",
+                                         "md5":  "795860c61dd2ae8fb06c90f7cf2a7e39"
                                      },
                                      {
-                                         "name":  "sandy_gravel_02_rough_1k.jpg",
-                                         "bytes":  382424,
-                                         "sha256":  "a215a6cee823f170a5b2e51f8a30ff8ca49e00c72f73d9dbee1a9c0ec2d56ed1",
-                                         "md5":  "bbd5bd1358d0a3f7dbdee52707c126c1"
+                                         "name":  "sandy_gravel_02_rough_2k.jpg",
+                                         "bytes":  1732319,
+                                         "sha256":  "e34b6cf6f59bd17293eca5b629d2a8af8d544587c61d5ec5002e25d6c72de851",
+                                         "md5":  "753a7d079971702788c0b2501de65b1a"
                                      },
                                      {
-                                         "name":  "sandy_gravel_02_ao_1k.jpg",
-                                         "bytes":  880161,
-                                         "sha256":  "668c6e02f0f45dc9aebe4a4355d08a36c5e600a7c86d8eb23b0686bcd6163363",
-                                         "md5":  "8dfd1604f63e372a3edda487a4c1eae8"
+                                         "name":  "sandy_gravel_02_ao_2k.jpg",
+                                         "bytes":  3736230,
+                                         "sha256":  "284688f65c7b72a5bc169b352147cebff0ff335bba107375b79a27da16e5f64b",
+                                         "md5":  "6188df2a268304c03feb9f0224eb9700"
                                      },
                                      {
-                                         "name":  "sandy_gravel_02_disp_1k.jpg",
-                                         "bytes":  472813,
-                                         "sha256":  "f19c1b719734e5f2ddb4c4398d1c7986e53b4832d4c7174c65a57833c9456d1c",
-                                         "md5":  "fd62d54065e010038a9c47864c314cca"
+                                         "name":  "sandy_gravel_02_disp_2k.jpg",
+                                         "bytes":  1601158,
+                                         "sha256":  "598b0621817313e86c74acb4d118b883c1d5726bb5a0bc9b390e032e1bd7eeda",
+                                         "md5":  "80a407836815156ed536f1ece7f042a1"
                                      }
                                  ]
                    },

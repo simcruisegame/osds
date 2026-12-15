@@ -76,7 +76,7 @@ namespace OsdsGrass
 		if (Photo->B > FMath::Max(Photo->R, Photo->G)) return 0.f;
 		const float Sat = (Mx - Mn) / FMath::Max(Mx, 1e-4f);
 		const float SeenGreen = FMath::Clamp((Photo->G - FMath::Max(Photo->R, Photo->B)) * 40.f, 0.f, 1.f);
-		float Cover = Bare * FMath::Max(WildShare, SeenGreen) * FMath::Clamp((Sat - 0.10f) * 6.f, 0.f, 1.f);
+		float Cover = Bare * FMath::Max(WildShare, SeenGreen) * FMath::Clamp((Sat - 0.05f) * 8.f, 0.f, 1.f);
 		// Under a closed canopy the photograph is dark crowns and the floor is litter: a few blades only (estimate;
 		// the shader's forest rule uses the same 0.04-0.075 luminance).
 		const float L = 0.2126f * Photo->R + 0.7152f * Photo->G + 0.0722f * Photo->B;

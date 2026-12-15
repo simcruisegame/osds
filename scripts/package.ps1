@@ -92,7 +92,7 @@ Write-Host 'Copying the loose data the game reads from disk'
 # Only the car models a profile uses, and not data\observed (the Godot client's; unread here).
 $Profiles = Get-Content -Raw (Join-Path $Root 'Content\Vehicles\CarPresentation.json') | ConvertFrom-Json
 $Used = @($Profiles.cars.PSObject.Properties | ForEach-Object { ($_.Value.model -split '/')[3] } | Where-Object { $_ })
-$Skip = @(Join-Path $Root 'data\observed') + @(Get-ChildItem -Directory (Join-Path $Root 'data\art\traffic') |
+$Skip = @(Join-Path $Root 'data\observed') + @(Join-Path $Root 'data\art\cc0') + @(Get-ChildItem -Directory (Join-Path $Root 'data\art\traffic') |
     Where-Object { $Used -notcontains $_.Name } | ForEach-Object { $_.FullName })
 # AI models: only the ones cleared for shipping (scripts\ShippedModels.ps1, CREDITS.md). The
 # copy leaves every .onnx out, so a new model is not shipped by accident, then puts in exactly
@@ -115,6 +115,20 @@ foreach ($Dir in $Skip) {
     # robocopy /MIR leaves excluded folders in place; an earlier copy's go now.
     $Copied = Join-Path $Game ('data' + $Dir.Substring((Join-Path $Root 'data').Length))
     if (Test-Path $Copied) { Remove-Item -Recurse -Force $Copied }
+}
+# The CC0 photo scans (data\art\cc0, not in git: scripts\fetch-cc0.ps1): only the files the game opens,
+# the lawn's blades and the eight wall and roof sets (OsdsMaterialLayer.cpp, AtlasSets). The ground's own
+# scans are already baked into data\art\detail-kit. Before 4.0 they never reached a release.
+$Cc0 = @('ambientcg\Grass004\Grass004_2K-JPG_Color.jpg')
+foreach ($Set in 'grey_plaster', 'painted_concrete', 'concrete', 'weathered_plank_siding', 'box_profile_metal_sheet', 'corrugated_iron', 'rusty_metal', 'grey_roof_tiles') {
+    foreach ($Kind in 'diff', 'nor_gl', 'rough', 'ao', 'disp') { $Cc0 += "polyhaven\$Set\${Set}_${Kind}_1k.jpg" }
+}
+foreach ($File in $Cc0) {
+    $From = Join-Path $Root "data\art\cc0\$File"
+    if (-not (Test-Path $From)) { throw "A photo scan is missing: $File (run scripts\fetch-cc0.ps1)" }
+    $To = Join-Path $Game "data\art\cc0\$File"
+    New-Item -ItemType Directory -Force (Split-Path $To) | Out-Null
+    Copy-Item $From $To -Force
 }
 New-Item -ItemType Directory -Force (Join-Path $Game 'Content\Vehicles') | Out-Null
 Copy-Item (Join-Path $Root 'Content\Vehicles\CarPresentation.json') (Join-Path $Game 'Content\Vehicles') -Force

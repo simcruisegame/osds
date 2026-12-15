@@ -2,32 +2,23 @@
 
 The short version of each release, newest first. Every release has full notes in [docs/release/notes/](docs/release/notes/). OSDS was called SimCruise up to 2.0.3 and Sunday Driver up to 1.0.8 ([history](docs/history.md)).
 
-## Unreleased
+## 4.0.0 (2026-12-15)
 
-- Five race cars to drive: a stock car, an oval open-wheel car, a Le Mans prototype, a GT1 car and a formula car. They are generic cars with no series, team or sponsor names, on open-licence models (CC BY 4.0, credited in CREDITS.md). Mass, size, engine and top speed come from published class figures; grip, gearing and the three bench targets are estimates, and no measured road test exists for them (see `lab/cars/race-cars-research.md`).
-- Two parked-car models are gone: the Ford F-150 Raptor and the Jeep Grand Cherokee SRT8. Their Sketchfab pages said they came from other games (Need for Speed Heat and Need for Speed World), so their CC BY label could not be trusted. Their parking share goes to the Model 3, Odyssey and CR-V.
-- The Corvette C8 is out of the car list and the traffic for now: its body also came from another game (Forza Horizon 4). Its physics data, sources and tests stay, and it returns when a clean model exists. A saved choice of it starts in the Miata.
-- Maker emblems and names are painted out of the car textures (Mustang, Accord, CR-V, Odyssey, Mini, Camaro).
+**Real roads with wear, race cars with colour, and a reason to drive.**
 
-- Races end as real races do: once the winner takes the chequered flag, every car finishes the next time it crosses the line, so a lapped car no longer has to drive the lap it is down, and the result lists it as "+1 lap". The order is laps first, then time with penalties (FIA WEC: the distance each car covered up to the flag). A white flag shows on the race card on your last lap (a lapped car's too, once the leader has begun it), a chequered flag at the finish, and the fastest lap of the race is marked in purple in the result.
-- Track limits in a race: cut a corner with the whole car off the track and gain by it, and it counts as an offence. The first two are warnings, the third the black and white flag, and the fourth and every one after a 5 s penalty, as Formula One does it. Running wide gains nothing and never counts. The penalty shows on the race card and is added to your time.
-- Engine sound follows each car's own torque: a light pedal in the big-engine cars no longer sounds like full throttle.
-- The 1965 Mustang's steering wheel hub now turns with the rim and spokes.
-- Hold View (or R) for 0.4 s to restart the drive; a ring on the HUD fills while you hold. A tap still puts the car back on the nearest road.
-- The pause menu always opens on the Drive page, on its first row: Menu, Down, A restarts.
-- Lap times no longer change when the game stalls or runs in slow motion: the lap clock counts the 1/360 s physics steps. A stall no longer voids a lap with "timing gap".
-- Tyre card: larger text (26 px and more at 1080p) and a state word, COLD, OK or HOT. Racing line: the brake band is wide dashes and the ease-off band has gaps, so the bands differ by shape and not only by colour.
-- Banked ovals: the racing line's speed plan and the race drivers use the banking and the slopes (Daytona, default car: planned lap 68.5 s, 80.8 s on a flat road). Road courses are still planned flat.
-- "Version X.Y.Z is available" on the pause menu now has a row, Get the new version, that opens the release page in your web browser (only pages of the project on GitHub). Settings has Check for updates to turn the one request per start off. The request gives up after 5 s.
-- For developers: a frame longer than 50 ms logs one HITCH line that names what ran (tile install steps, tiles evicted, trees, signals, guard rails, parked cars, garbage collection). `scripts\framecheck.ps1 -Watchdog` fails on any such frame in two fixed drives. `scripts\latency-check.ps1` measures stick-to-picture delay at a 30 fps cap against a 100 ms budget.
-- Docs: trigger rumble is not sent on XInput (the controls page said it was).
-- Restart in the Drive menu: in a race, the same race again from the grid; at a race track, back to the start box, stopped, with the lap clock cleared; anywhere else, back to where the drive began.
-- The start box has a beacon: a chequered lantern on the box and a 600 m beam of light out of it, seen from about 2.5 km (where the track's lap clock turns on) and hidden within 30 m; the floating START BOX label now shows only within 150 m. No measurable frame cost (Laguna Seca pre-flight p95 30.9 ms before, 30.0 ms after).
-- Fewer stalls in forests: each map tile keeps its planted trees and draws them with its own instance batches, so a new tile plants and builds only its own (Tail of the Dragon: tree work per new tile 100+ ms -> 5-20 ms; frame check p99 72 -> 32 ms, stalls over 100 ms 14 -> 1). The tree log line gives planting and installing ms.
-- Houses where the map has none: on streets where OpenStreetMap has no buildings, the game now adds the buildings Microsoft traced from aerial photos (through Overture, ODbL), skipping any that touch a mapped building or a road. A Barnegat, NJ street that was empty lots now has 440 houses across 11 tiles. Their look is still the plain box style; regional house styles come next.
-- Rural banks beside roads and race tracks no longer show saw-tooth ridges, and buildings beside a cut or a run-off reach down to the ground instead of floating (Laguna Seca start box).
-- Streetlights stand where OpenStreetMap maps lamp posts, and none along roads it marks unlit; other roads are lit by rule (road class and whether the place is built up).
-- Close-up ground scatter (grass tufts, dry grass, pebbles, low shrubs, rushes at the water's edge) within 40 m of the camera, read from the aerial photo; off by default (osds.World.GroundScatter 1) because the grass map covers the same need.
+- A richer world: streaked walls, tyre marks, power lines, rooftop gear, street art, real grass blades, better roofs, signs and street lights.
+- Green grass, rock, gravel and desert from 15 new land scans, and sharper satellite photos near the car.
+- A Season setting. The world starts in summer.
+- Road dirt, chips and rust on cars and street props.
+- Race tracks come alive: grandstands with crowds, floodlight masts, rubber on the racing line, worn paint.
+- Five race cars in many colours and numbers: stock car, open-wheel car, Le Mans prototype, GT1 and formula car.
+- Real race rules: pace car and rolling start on ovals, cautions, flags, track limits and penalties.
+- Start screen, road trips, lap medals and a logbook.
+- Race tracks load fully before you start, and no grid slot sits in a wall.
+- Fewer stalls in forests. Hold R (or View) to restart.
+- Gone for now: the Corvette C8, Ford Raptor and Jeep Grand Cherokee. Their models came from other games.
+
+[Full notes](docs/release/notes/4.0.0.md)
 
 ## 3.1.0 (2026-12-06)
 

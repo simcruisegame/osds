@@ -67,6 +67,7 @@ namespace OsdsWorldMaterials
 		case EOsdsTileLayer::Props: return TEXT("Props");
 		case EOsdsTileLayer::Foliage: return TEXT("Foliage");
 		case EOsdsTileLayer::Signs: return TEXT("Signs");
+		case EOsdsTileLayer::Scenery: return TEXT("Scenery");
 		default: return TEXT("Unknown");
 		}
 	}
@@ -215,7 +216,7 @@ struct FDK
 		float2 gx = ddx(q), gy = ddy(q);
 		[branch] if (w <= 0.0) return float3(1.0, 1.0, 1.0);
 		float2 cell = float2(fmod(slice, 4.0), floor(slice / 4.0));
-		const float2 CS = float2(0.25, 0.25), INNER = float2(480.0 / 512.0, 480.0 / 512.0), TEX = float2(2048.0, 2048.0); // 4 x 4 slices
+		const float2 CS = float2(0.25, 0.125), INNER = float2(480.0 / 512.0, 480.0 / 512.0), TEX = float2(2048.0, 4096.0); // 4 x 8 slices
 		// clamp the footprint to mip 4 (16 atlas texels a pixel)
 		float lg = max(length(gx * CS * INNER * TEX), length(gy * CS * INNER * TEX));
 		float k = lg > 16.0 ? 16.0 / lg : 1.0;
@@ -281,7 +282,9 @@ if (AerialBlend < 0.999) photo = lerp(Texture2DSample(AerialPrev, AerialPrevSamp
 // photograph only gives the colour of the ground about 8 m around (a coarser mip) and the scanned
 // ground kit below gives the detail. photoMag: 0 while a photograph pixel is under 4 screen pixels,
 // 1 from 12 (estimates, by eye on the Laguna Seca captures).
-float photoPx = TileSizeCm * 0.01 / (1024.0 * aq);
+uint photoW, photoH;
+Aerial.GetDimensions(photoW, photoH); // 1024, or 2048 once the AI detail engine has sharpened it
+float photoPx = TileSizeCm * 0.01 / (max(float(photoW), 1.0) * aq);
 // The narrow side of the pixel's footprint: at a grazing view a pixel is long down the road and
 // thin across it, and the smear shows across.
 float photoMag = saturate((photoPx / max(min(length(ddx(m)), length(ddy(m))), 1e-4) - 4.0) / 8.0);
@@ -298,7 +301,9 @@ float3 p2 = Texture2DSample(Grain, GrainSampler, m / sc.QP(23.0) + 0.53).rgb / m
 // A mapped park or meadow is turf only where the photograph is green: a tribal park in the
 // desert, dry rangeland or a winter field keeps the colour the photograph shows.
 float green = saturate((photo.g - max(photo.r, photo.b)) * 25.0 + 0.6);
-float veg = mask.r * (Cell.z > 0.5 ? green : 1.0);
+// In a wet place's growing season a park is green whatever the photograph's month or haze (estimate).
+float growing = WildGrass * saturate(1.0 - 2.0 * WildCured);
+float veg = mask.r * (Cell.z > 0.5 ? max(green, growing) : 1.0);
 float sand = mask.g * (1.0 - veg);
 float water = mask.a;
 float paved = mask.b * (1.0 - water);
@@ -314,10 +319,10 @@ float psat = (pmx - pmn) / max(pmx, 1e-4);
 // A lot the photograph shows green is grass in a town too (WildGrass is 0 in a suburb). Keep this
 // equal to OsdsGrass::WildCover: the blades stand where this paints grass.
 float seenGreen = saturate((photo.g - max(photo.r, photo.b)) * 40.0);
-float herb = Cell.z > 0.5 ? bare * max(WildGrass, seenGreen) * saturate((psat - 0.10) * 6.0) * step(photo.b, max(photo.r, photo.g)) : 0.0;
+float herb = Cell.z > 0.5 ? bare * max(WildGrass, seenGreen) * saturate((psat - 0.05) * 8.0) * step(photo.b, max(photo.r, photo.g)) : 0.0;
 // The season leads (WildCured, OsdsClimate::WildCuredShare: the photograph may be from another
 // month); the photograph's own green keeps 35 % so green swales and patches still show (estimate).
-float cured = herb * lerp(1.0 - green, WildCured, 0.65);
+float cured = herb * lerp(1.0 - green, WildCured, 0.65 + 0.3 * growing);
 veg += herb;
 bare -= herb;
 // The place's own soil, grass, sand and paving hues (TINT: the photograph's colour match or an
@@ -348,15 +353,17 @@ float classL = max(dot(classColor, W), 0.0001);
 	// class colour alone made every farm field one beige (#197). A pixel of the photograph is 10 m, so the
 	// 0.6 and 0.45 keep a lawn's turf colour and only pass on what a whole field shows (all four
 	// weights and the clamps are estimates, tuned on the Nebraska and Kansas views).
-	float3 led = classColor * lerp(1.0, clamp(sl / classL, 0.5, 1.8), 0.6) * lerp(float3(1.0, 1.0, 1.0), clamp((shot / sl) / (classColor / classL + 1e-4), 0.6, 1.6), 0.45);
-float lead = saturate(0.8 * veg + 0.7 * sand);
+	float3 led = classColor * lerp(1.0, clamp(sl / classL, 0.5, 1.8), 0.6) * lerp(float3(1.0, 1.0, 1.0), clamp((shot / sl) / (classColor / classL + 1e-4), 0.6, 1.6), lerp(0.45, 0.25, veg));
+float lead = saturate(0.9 * veg + 0.7 * sand);
 // The class colour leads only while the photograph agrees with it: a cell the land cover calls sand or
 // lawn but the photograph shows as dark scrub (Laguna Seca's chaparral and oaks, about 0.1 against beach
 // sand's 0.45) keeps the photograph, or the whole hill turned white (the Owner's frame, 2026-12-12).
 // Two stops apart the class colour stops leading (estimate).
-lead *= saturate(1.0 - abs(log2(sl / classL)) * 0.5);
+// Grass is held to it less: a hazy or winter photograph is a stop or two paler than any lawn, and that
+// alone turned verges, infields and yards cream (the Owner: no green grass, 2026-12-15).
+lead *= saturate(1.0 - max(abs(log2(sl / classL)) - 0.5 * veg, 0.0) * lerp(0.5, 0.2, veg));
 float3 baseColor = Cell.z > 0.5 ? lerp(shot, led, lead) : classColor;
-// Wild cured grass keeps its own straw hue: from above, the photograph of a dry hillside is a pale
+)HLSL" /* MSVC caps one literal at 16 KB, the first (wide) one at 8 K characters */ R"HLSL(// Wild cured grass keeps its own straw hue: from above, the photograph of a dry hillside is a pale
 // grey-beige (glare and 10 m blur), and letting it lead gave linear (0.25, 0.25, 0.19), white in sun.
 // Summer-cured grass (not the greyer winter-dormant straw of DormantGrassTint) is about 0.09 blue,
 // 0.15 green, 0.21 red (USGS Spectral Library dry grass, band means; estimate). The photograph keeps
@@ -473,10 +480,24 @@ float clumpMul = 1.0; // the clump field (pass 2b), applied after the detail's d
 	// Slices (lab/detail-kit/make_kit.py; 4 soil, 5 sand, 6 forest litter, 8 grass, 9 meadow, 10 gravel,
 	// 11 scree, 12 crop soil, 13 wetland, 14 cracked mud, 15 stony grass): CC0 photo scans.
 	float kslope = saturate((1.0 - VN.z) * 4.0);
-	float ksl = kslope > 0.6 ? 11.0 : (GrassDry > 0.7 ? 14.0 : (GrassDry < 0.3 ? 12.0 : 4.0)), kw = bare;
+	// 16 on (4.0): 16 lawn, 17 rock wall, 18 streaked rock, 19 pine needles, 20 green forest floor,
+	// 21 desert gravel, 22 sandstone, 23 river stones, 24 thin grass, 25 weeds, 26 grass on rock,
+	// 27 verge, 28 stony desert, 29 red soil, 30 lichen rock. More than one scan per kind of ground:
+	// patches 10-40 m across pick among them, with a ragged edge, so no field is one pattern.
+	FGF kf;
+	float4 kA = kf.T(FieldNoise, FieldNoiseSampler, m, dmx, dmy, 1.0 / 27.0, 1664.0, float2(0.23, 0.67));
+	float4 kB = kf.T(FieldNoise, FieldNoiseSampler, m, dmx, dmy, 1.0 / 1.9, 1664.0, float2(0.59, 0.11));
+	float pick = kA.g + (kB.r - 0.5) * 0.18, pick2 = kA.a + (kB.b - 0.5) * 0.18;
+	float drySoil = pick > 0.56 ? 21.0 : (pick2 > 0.6 ? 28.0 : 14.0);
+	float wetSoil = pick > 0.56 ? 4.0 : 12.0;
+	float ksl = kslope > 0.6 ? (pick > 0.5 ? 11.0 : 28.0) : (GrassDry > 0.7 ? drySoil : (GrassDry < 0.3 ? wetSoil : (pick > 0.56 ? 21.0 : 4.0))), kw = bare;
+	// Grass: turf, verge and weeds where it grows; thin and leafy grass where it is dry; stones on slopes.
+	float gslPick = kslope > 0.4 ? (pick > 0.5 ? 26.0 : 15.0)
+		: (GrassDry > 0.5 ? (pick > 0.52 ? 24.0 : 9.0) : (pick > 0.6 ? 25.0 : (pick2 > 0.55 ? 27.0 : (pick2 < 0.4 ? 24.0 : 16.0))));
+	float fslPick = pick > 0.58 ? 20.0 : (pick2 > 0.55 ? 19.0 : 6.0);
 	if (paved > kw) { ksl = 1.0; kw = paved; }
 	if (sand > kw) { ksl = 5.0; kw = sand; }
-	if (forest > kw) { ksl = 6.0; kw = forest; }
+	if (forest > kw) { ksl = fslPick; kw = forest; }
 	kw = max(saturate(kw * 1.5), 0.8 * photoMag * (1.0 - veg) * (1.0 - water)); // the kit carries the near detail the photograph cannot
 	// The material map (-OsdsScanMaterials): where the scan read this ~1 m cell from the photograph
 	// with some confidence, its class's scan replaces the land cover's choice (point-read: the slices
@@ -491,15 +512,18 @@ float clumpMul = 1.0; // the clump field (pass 2b), applied after the detail's d
 	float3 kr = dk.Sample(DetailAlb, DetailAlbSampler, DetailNrm, DetailNrmSampler, ksl, m, ksl == 1.0 ? 1.5 : 1.2, fpx, Depth, DetailLayer, dn);
 	detail *= lerp(float3(1.0, 1.0, 1.0), kr, kw);
 	VN = normalize(VN + float3(dn * kw, 0.0));
-	// Grass gets a scanned relief too (its colour stays the grass field's): meadow where the season
+	)HLSL" /* MSVC caps one literal at 16 KB */ R"HLSL(// Grass gets a scanned relief too (its colour stays the grass field's): meadow where the season
 	// dries it, stones in it on slopes, wet ground in a humid climate's hollows.
 	float gw = saturate(veg * (1.0 - forest) * 1.5);
 	if (gw > 0.01)
 	{
 		float2 gn;
-		float gsl = smSlice < 15.5 ? smSlice : (kslope > 0.4 ? 15.0 : (GrassDry > 0.5 ? 9.0 : 8.0));
+		float gsl = smSlice < 15.5 ? smSlice : gslPick;
 		float3 gr = dk.Sample(DetailAlb, DetailAlbSampler, DetailNrm, DetailNrmSampler, gsl, m + 0.37, 0.9, fpx, Depth, DetailLayer, gn);
-		detail *= lerp(float3(1.0, 1.0, 1.0), lerp(1.0, dot(gr, W), lerp(0.7, 1.0, photoMag)), gw);
+		// The scan keeps most of its own colour (4.0): yellow, brown and blue-green blades and weeds side by
+		// side are what makes turf read as grass and not as green paint.
+		gr = lerp(dot(gr, W) * float3(1.0, 1.0, 1.0), gr, 0.7);
+		detail *= lerp(float3(1.0, 1.0, 1.0), lerp(float3(1.0, 1.0, 1.0), gr, lerp(0.8, 1.0, photoMag)), gw);
 		VN = normalize(VN + float3(gn * gw, 0.0));
 	}
 	// Terrain texture engine, the far octaves (the Owner: "terrain still has no texture"). The scans
@@ -509,7 +533,7 @@ float clumpMul = 1.0; // the clump field (pass 2b), applied after the detail's d
 	// mottling at those sizes). Each fades in where the one below has room, so no size repeats on
 	// screen; luminance only, so the photograph keeps the colour. About 0.2 ms (estimate: 12 fetches).
 	{
-		float fsl = smSlice < 15.5 ? smSlice : (veg > max(max(bare, sand), paved) ? (kslope > 0.4 ? 15.0 : (GrassDry > 0.5 ? 9.0 : 8.0)) : ksl);
+		float fsl = smSlice < 15.5 ? smSlice : (veg > max(max(bare, sand), paved) ? gslPick : ksl);
 		float fw = (1.0 - water) * (1.0 - 0.7 * paved);
 		float2 n1, n2;
 		// The short axis gates them (3.2 item 3): fpx is the long axis of the pixel's footprint, which on
@@ -546,9 +570,19 @@ float clumpMul = 1.0; // the clump field (pass 2b), applied after the detail's d
 	}
 }
 float dl = dot(detail, W);
-float3 hue = lerp(float3(1.0, 1.0, 1.0), detail / max(dl, 0.001), 0.3 * veg + 0.15 * sand);
+float3 hue = lerp(float3(1.0, 1.0, 1.0), clamp(detail / max(dl, 0.001), 0.5, 1.8), 0.6 * veg + 0.15 * sand + 0.35 * bare);
 baseColor *= lerp(1.0, dl, 0.55 * veg + 0.25 * sand + 0.4 * (bare + paved)) * hue;
-)HLSL" /* MSVC caps one literal at 16 KB */ R"HLSL(// Weathering (generative-realism loop 4; the Owner: "organic imperfection, weathering, randomness"). Real
+// Thin and worn grass shows the earth between the blades (the patchy scans), and no two patches of a
+// verge are the same green: 0.85-1.15 of the hue, yellower to bluer (estimate, by eye on real verges).
+if (veg > 0.01)
+{
+	FGF vf;
+	float4 vN = vf.T(FieldNoise, FieldNoiseSampler, m, dmx, dmy, 1.0 / 13.0, 1664.0, float2(0.91, 0.29));
+	baseColor *= lerp(float3(1.0, 1.0, 1.0), lerp(float3(1.16, 1.02, 0.82), float3(0.86, 0.99, 1.08), smoothstep(0.35, 0.65, vN.g)), veg * (1.0 - forest) * 0.8);
+}
+)HLSL");
+		// The rest of the ground (MSVC caps a joined literal at 64 KB).
+		const TCHAR* GroundCodeRest = TEXT(R"HLSL(// Weathering (generative-realism loop 4; the Owner: "organic imperfection, weathering, randomness"). Real
 // ground is never one cover: a lawn has worn and bare spots, a field edge has tufts, bare soil has damp
 // hollows, stones and a crust. Three world-anchored noises (2.7 m, 9 m, 31 m; periods that divide the
 // anchor, so both tiles of a seam agree) mix the tile's own classes by rules of aridity (GrassDry),
@@ -589,7 +623,7 @@ baseColor *= lerp(1.0, dl, 0.55 * veg + 0.25 * sand + 0.4 * (bare + paved)) * hu
 		baseColor = lerp(baseColor, rockc, stone * nearS * (1.0 - water));
 	}
 }
-// Steep ground (road cuts, banks, gullies): bare soil from 30 degrees, rock from 35 to 45,
+)HLSL" /* MSVC caps one literal at 16 KB */ R"HLSL(// Steep ground (road cuts, banks, gullies): bare soil from 30 degrees, rock from 35 to 45,
 // rock with horizontal bedding bands. Within 60 m the grain is sampled triplanar so a cut face
 // is not stretched; farther away a pixel covers centimetres of face, the grain averages out
 // and the face keeps only its mottling (two field-noise fetches). Colours from the rule palette
@@ -621,6 +655,15 @@ baseColor *= lerp(1.0, dl, 0.55 * veg + 0.25 * sand + 0.4 * (bare + paved)) * hu
 		float mot = fm.T(FieldNoise, FieldNoiseSampler, m, dmx, dmy, 1.0 / 6.5, 1664.0, float2(0.13, 0.71)).g * 0.65
 			+ fm.T(FieldNoise, FieldNoiseSampler, m, dmx, dmy, 1.0 / 1.6, 1664.0, float2(0.83, 0.29)).a * 0.35;
 		float3 face = lerp(soil, rock, rocky) * lerp(1.0, grain, 0.9) * lerp(0.72, 1.25, mot);
+		// A scanned rock wall (4.0): cracked and streaked faces where it rains, sandstone where it is dry,
+		// lichen on some, at 3.7 m a slice, laid up the face, so a cut reads as stone and not as smooth clay.
+		{
+			FDK rk; float2 rn;
+			float2 rp = abs(VN.x) > abs(VN.y) ? float2(m.y, z) : float2(m.x, z);
+			float rsl = GrassDry > 0.6 ? (mot > 0.5 ? 22.0 : 17.0) : (mot > 0.58 ? 30.0 : (mot > 0.48 ? 18.0 : 17.0));
+			float3 rr = rk.SampleD(DetailAlb, DetailAlbSampler, DetailNrm, DetailNrmSampler, rsl, rp, 3.7, fpx, Depth, DetailLayer, 50.0, 20000.0, rn);
+			face *= lerp(float3(1.0, 1.0, 1.0), rr, lerp(0.5, 1.0, rocky));
+		}
 		// A vegetated slope stays partly plants until it is steep enough to be rock: grass and
 		// weeds hold on in patches (the mottling), bare soil shows between them.
 		float bareShare = lerp(saturate(1.0 - 0.75 * veg + (mot - 0.5) * 1.2), 1.0, rocky);
@@ -1097,8 +1140,21 @@ if (cover01 > 0.001)
 	cover.rgb = pow(cover.rgb, 1.0 / 2.2);
 	float veg = cover.r, sand = cover.g * (1.0 - veg), paved = cover.b * (1.0 - cover.a);
 	float bare = saturate(1.0 - veg - sand - paved);
+	// Wild grass reaches the road's edge by the ground shader's own rule (GroundCode, herb): without it every
+	// verge on unmapped land was a pale strip of bare soil in front of the grass (2026-12-15).
+	float cured = 0.0;
+	if (Cell.z > 0.5)
+	{
+		float vq = Cell.z > 1.5 ? 1.0 : 0.25;
+		float3 vp = Texture2DSampleLevel(Aerial, AerialSampler, (Cell.xy + vergeUv) * vq, Cell.z > 1.5 ? 4.0 : 2.0).rgb;
+		float vmx = max(vp.r, max(vp.g, vp.b)), vmn = min(vp.r, min(vp.g, vp.b));
+		float herb = bare * max(WildGrass, saturate((vp.g - max(vp.r, vp.b)) * 40.0)) * saturate(((vmx - vmn) / max(vmx, 1e-4) - 0.05) * 8.0) * step(vp.b, max(vp.r, vp.g));
+		cured = herb * lerp(1.0 - saturate((vp.g - max(vp.r, vp.b)) * 25.0 + 0.6), WildCured, 0.65 + 0.3 * WildGrass * saturate(1.0 - 2.0 * WildCured));
+		veg += herb; bare -= herb;
+	}
 	FGroundPalette palette;
 	float3 ground = palette.Mix(veg, sand, paved, bare, TintGrass.rgb, TintSoil.rgb, TintSand.rgb, TintPaved.rgb);
+	ground += cured * (float3(0.19, 0.155, 0.105) - float3(0.052, 0.088, 0.026) * TintGrass.rgb);
 	// The verge must be the colour of the ground it meets (#197): the terrain leads with the aerial
 	// photograph, darkens it to street level, turns green to straw in winter and caps a lawn's
 	// saturation (GroundCode). The bare class palette is a saturated green that, on dry or
@@ -1109,9 +1165,11 @@ if (cover01 > 0.001)
 		float tgt = pl < 0.16 ? pl : 0.16 + (pl - 0.16) * 0.4;
 		pic *= tgt / pl;
 		float gl = max(dot(ground, W), 0.0001);
-		float3 led = ground * lerp(1.0, clamp(pl / gl, 0.5, 1.8), 0.6) * lerp(float3(1.0, 1.0, 1.0), clamp((pic / pl) / (ground / gl + 1e-4), 0.6, 1.6), 0.45);
-		float lead = saturate(0.8 * veg + 0.7 * sand);
+		float3 led = ground * lerp(1.0, clamp(pl / gl, 0.5, 1.8), 0.6) * lerp(float3(1.0, 1.0, 1.0), clamp((pic / pl) / (ground / gl + 1e-4), 0.6, 1.6), lerp(0.45, 0.25, veg));
+		float lead = saturate(0.9 * veg + 0.7 * sand);
+		lead *= saturate(1.0 - max(abs(log2(pl / gl)) - 0.5 * veg, 0.0) * lerp(0.5, 0.2, veg));
 		ground = Cell.z > 0.5 ? lerp(pic, led, lead) : ground;
+		ground = lerp(ground, float3(0.205, 0.152, 0.088) * clamp(pl / 0.16, 0.85, 1.15), saturate(cured * 1.1));
 		float Lg = max(dot(ground, W), 1e-4);
 		float greenness = saturate((ground.g - ground.r) / Lg * 4.0) * saturate((ground.g - ground.b) / Lg * 4.0);
 		ground = lerp(ground, float3(1.2, 0.98, 0.66) * min(Lg * 1.6, 0.16), greenness * Dormant);
@@ -1974,7 +2032,7 @@ return col;
 		{
 		case EOsdsTileLayer::Terrain:
 		{
-			Custom->Code = FString(SeamCode) + EdgeNoiseCode + GrassFieldCode + DetailKitCode + GroundPaletteCode + GroundCode;
+			Custom->Code = FString(SeamCode) + EdgeNoiseCode + GrassFieldCode + DetailKitCode + GroundPaletteCode + GroundCode + GroundCodeRest;
 			// The specular by ground class (GroundCode's grazing-sheen rule); wired after RebuildOutputs below.
 			Custom->AdditionalOutputs.Add({ FName(TEXT("Spec")), CMOT_Float1 });
 			Custom->AdditionalOutputs.Add({ FName(TEXT("IdClass")), CMOT_Float1 }); // the id view's ground class (IdViewCode)
@@ -2045,6 +2103,8 @@ return col;
 			AddInput(Custom, TEXT("Cell"), VectorParam(Material, TEXT("Cell"), FLinearColor(0, 0, 0, 0)));
 			AddInput(Custom, TEXT("AerialGain"), ScalarParam(Material, TEXT("AerialGain"), 1.f));
 			AddInput(Custom, TEXT("Dormant"), ScalarParam(Material, TEXT("Dormant"), 0.f));
+			AddInput(Custom, TEXT("WildGrass"), ScalarParam(Material, TEXT("WildGrass"), 0.f));
+			AddInput(Custom, TEXT("WildCured"), ScalarParam(Material, TEXT("WildCured"), 0.f));
 			for (const TCHAR* Name : { TEXT("TintGrass"), TEXT("TintSoil"), TEXT("TintSand"), TEXT("TintPaved") })
 			{
 				AddInput(Custom, Name, VectorParam(Material, Name, FLinearColor::White));
@@ -2090,6 +2150,7 @@ return col;
 			break;
 		case EOsdsTileLayer::Building:
 		case EOsdsTileLayer::Props:
+		case EOsdsTileLayer::Scenery:
 		{
 			Custom->Code = FString(SeamCode) + BuildingCode + BuildingCodeRest;
 			Custom->AdditionalOutputs.Add({ FName(TEXT("Metal")), CMOT_Float1 });

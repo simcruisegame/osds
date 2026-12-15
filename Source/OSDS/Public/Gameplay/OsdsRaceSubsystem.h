@@ -202,6 +202,7 @@ private:
 	AOsdsVehicle* MakeCar(const FVector2d& LocalM, const FVector2d& Dir, double NearZCm, double SpeedMps, double* OutZCm);
 	/** The rolling start is over: the green. */
 	void GoGreen();
+	void WarmTyres();
 	void RemovePaceCar();
 	/** A player who gains a place before passing is allowed takes 5 s (once). */
 	void CheckStartPass();

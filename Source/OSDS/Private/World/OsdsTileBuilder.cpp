@@ -1,6 +1,8 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "World/OsdsTileBuilder.h"
+
+#include "World/OsdsScenery.h"
 #include "World/OsdsGroundRecipe.h"
 #include "World/OsdsTransitions.h"
 #include "Algo/Reverse.h"
@@ -1620,6 +1622,13 @@ namespace OsdsTileBuilder
 			{
 				UE_LOG(LogTemp, Verbose, TEXT("Track detail tile %d,%d: %d line quads, %d wall segments, %d fence posts, %d kerb blocks%s"),
 					Data.Id.X, Data.Id.Y, Track.LineQuads, Track.WallSegments, Track.FencePosts, Track.KerbBlocks, Track.bStartLine ? TEXT(", the start/finish line") : TEXT(""));
+			}
+			// Poles and wires, grandstands and crowds: after the lamps and the track walls they stand clear of.
+			const OsdsScenery::FCounts Scene = OsdsScenery::Build(Context);
+			if (Scene.Poles || Scene.StandSegments || Scene.Masts)
+			{
+				UE_LOG(LogTemp, Display, TEXT("OSDS tile %s: scenery: %d poles, %d wire spans, %d stand segments, %d people, %d masts"),
+					*OsdsTileName(Data.Id), Scene.Poles, Scene.Spans, Scene.StandSegments, Scene.People, Scene.Masts);
 			}
 		}
 

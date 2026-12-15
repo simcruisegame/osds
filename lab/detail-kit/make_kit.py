@@ -6,7 +6,7 @@ photograph or the class colour in the shaders; the kit only modulates it. Each s
 made tileable (blended with its half-period shift through a smooth window), so the shader's
 hex tiling has no seams. Height (log luminance ratio) gives a normal map by Sobel.
 
-Slices 0-3 and 7 are the generated photographs in --raw; the ground slices 4-6 and 8-15 are CC0
+Slices 0-3 and 7 are the generated photographs in --raw; the ground slices 4-6 and 8-30 are CC0
 photo scans (Poly Haven, ambientCG; scripts/fetch-cc0.ps1 -Resolution 2k puts them in data/art/cc0),
 whose own normal maps are used where the scan has one.
 
@@ -46,8 +46,26 @@ SLICES = [
     ("wetland", "ambientcg/Ground037", (0.55, 1.50), 0.6, 2.0),
     ("cracked", "polyhaven/dry_ground_01", (0.65, 1.35), 0.3, 2.0),
     ("stony_grass", "polyhaven/rocky_terrain_02", (0.55, 1.50), 0.6, 2.5),
+    # 16 on (4.0): more than one scan per kind of ground, so a lawn, a wood or a cliff is not one pattern.
+    ("lawn", "ambientcg/Grass001", (0.55, 1.50), 0.8, 2.5),
+    ("rock_wall", "polyhaven/rock_face_03", (0.50, 1.50), 0.7, 3.0),
+    ("rock_streaked", "polyhaven/rock_face", (0.50, 1.50), 0.5, 3.0),
+    ("needles", "polyhaven/forrest_ground_03", (0.55, 1.50), 0.7, 2.5),
+    ("green_floor", "polyhaven/forrest_ground_01", (0.55, 1.50), 1.0, 2.5),
+    ("desert_gravel", "polyhaven/sandy_gravel_02", (0.60, 1.45), 0.6, 2.5),
+    ("sandstone", "polyhaven/sandstone_cracks", (0.60, 1.45), 0.6, 3.0),
+    ("river_stones", "polyhaven/ganges_river_pebbles", (0.50, 1.50), 0.7, 3.0),
+    ("thin_grass", "polyhaven/grass_ground", (0.55, 1.50), 1.0, 2.0),
+    ("weeds", "ambientcg/Grass007", (0.55, 1.50), 0.8, 2.5),
+    ("grass_on_rock", "polyhaven/aerial_grass_rock", (0.50, 1.50), 1.0, 2.5),
+    ("verge", "ambientcg/Grass003", (0.55, 1.50), 0.8, 2.5),
+    ("stony_desert", "polyhaven/rocks_ground_05", (0.55, 1.50), 0.5, 3.0),
+    ("red_soil", "polyhaven/red_laterite_soil_stones", (0.60, 1.50), 0.6, 2.0),
+    ("lichen_rock", "polyhaven/lichen_rock", (0.50, 1.50), 0.7, 3.0),
 ]
-GRID = (4, 4)
+# Scans whose patches (half a metre and up) are the point: a wider blur keeps them.
+PATCHY = {"thin_grass", "green_floor", "grass_on_rock", "rock_wall", "rock_streaked", "stony_desert"}
+GRID = (4, 8)
 CELL, PAD = 512, 16
 INNER = CELL - 2 * PAD
 W_LUM = np.array([0.2126, 0.7152, 0.0722])
@@ -80,12 +98,12 @@ def scan_files(cc0, source):
     return pick(["_color", "_diff_", "_diffuse_", "_col_"]), pick(["normalgl", "_nor_gl_"])
 
 
-def slice_maps(path, clamp, chroma, strength, normal_path=None):
+def slice_maps(path, clamp, chroma, strength, normal_path=None, blur_px=INNER / 10):
     rgb = np.asarray(Image.open(path).convert("RGB").resize((INNER, INNER), Image.LANCZOS), dtype=np.float64) / 255.0
     lin = srgb_to_linear(rgb)
     lin = tileable(lin)
     # low frequencies out: divide by a wide blur (wrap: the slice tiles)
-    blur = np.stack([ndimage.gaussian_filter(lin[..., c], INNER / 10, mode="wrap") for c in range(3)], -1)
+    blur = np.stack([ndimage.gaussian_filter(lin[..., c], blur_px, mode="wrap") for c in range(3)], -1)
     ratio = lin / np.maximum(blur, 1e-4)
     lum = ratio @ W_LUM
     tint = ratio / np.maximum(lum[..., None], 1e-4)
@@ -134,7 +152,7 @@ def main():
     for i, (name, source, clamp, chroma, strength) in enumerate(SLICES):
         if "/" in source:
             colour, normal = scan_files(a.cc0, source)
-            ratio, n, h = slice_maps(colour, clamp, chroma, strength, normal)
+            ratio, n, h = slice_maps(colour, clamp, chroma, strength, normal, INNER / (3 if name in PATCHY else 10))
         else:
             ratio, n, h = slice_maps(os.path.join(a.raw, f"{source}.png"), clamp, chroma, strength)
         y, x = (i // 4) * CELL, (i % 4) * CELL

@@ -104,6 +104,10 @@ float3 q = (LP - CrownCentre.xyz) / max(CrownRadii.xyz, 1.0);
 float shell = saturate(length(q));
 float3 c = t.rgb * Tint.rgb * Crown * lerp(1.0 - Inner, 1.0, shell * shell);
 Sss = c * float3(1.0, 1.1, 0.5); // a leaf passes about as much as it reflects, yellow-green (estimate)
+// Under its own crown a leaf still sees a good part of the sky through the gaps; the screen-space light pass
+// takes the crown for a solid and left it black (Tail of the Dragon, 2026-12-15). A share of the sky light
+// itself, so it is blue by day, warm at dusk and dark at night.
+SkyFill = c * MaterialExpressionSkyLightEnvMapSample(float3(0.0, 0.0, 1.0), 1.0) * SkyShare * lerp(0.55, 1.0, shell);
 Roughness = 0.8;
 return c;
 )HLSL");
@@ -421,6 +425,7 @@ UMaterial* AOsdsTrees::BuildLeafMaterial(UObject* Outer, FName Name, EObjectFlag
 	Custom->AdditionalOutputs.Add({ FName(TEXT("Sss")), CMOT_Float3 });
 	Custom->AdditionalOutputs.Add({ FName(TEXT("Roughness")), CMOT_Float1 });
 	Custom->AdditionalOutputs.Add({ FName(TEXT("RawMask")), CMOT_Float1 });
+	Custom->AdditionalOutputs.Add({ FName(TEXT("SkyFill")), CMOT_Float3 });
 	AddFadeInputs(Material, Custom);
 	AddInput(Custom, TEXT("UV"), AddExpression<UMaterialExpressionTextureCoordinate>(Material));
 	AddInput(Custom, TEXT("Foliage"), TextureParam(Material, TEXT("Foliage")));
@@ -439,11 +444,13 @@ UMaterial* AOsdsTrees::BuildLeafMaterial(UObject* Outer, FName Name, EObjectFlag
 	CrownRadii->DefaultValue = FLinearColor(1.0e6f, 1.0e6f, 1.0e6f, 0.f); // no box: no darkening
 	AddInput(Custom, TEXT("CrownRadii"), CrownRadii);
 	AddInput(Custom, TEXT("Inner"), ScalarParam(Material, TEXT("Inner"), 0.4f));
+	AddInput(Custom, TEXT("SkyShare"), ScalarParam(Material, TEXT("SkyShare"), 0.4f)); // how much of the sky a leaf in the shade sees (estimate)
 	Custom->RebuildOutputs();
 	Material->GetEditorOnlyData()->BaseColor.Connect(0, Custom);
 	Material->GetEditorOnlyData()->OpacityMask.Connect(0, FadeOrShadow(Material, Custom, 1, Custom, 4));
 	Material->GetEditorOnlyData()->SubsurfaceColor.Connect(2, Custom);
 	Material->GetEditorOnlyData()->Roughness.Connect(3, Custom);
+	Material->GetEditorOnlyData()->EmissiveColor.Connect(5, Custom);
 	AddWindOffset(Material);
 	Material->PreEditChange(nullptr);
 	OsdsShaderSafety::PatchForRayTracing(Material);

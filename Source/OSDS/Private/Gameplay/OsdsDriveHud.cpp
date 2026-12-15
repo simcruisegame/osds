@@ -498,6 +498,8 @@ void FOsdsDriveHud::Draw(AOsdsHUD& Hud, float DeltaTimeS)
 	}
 	if (!Hud.Message.IsEmpty())
 	{
+		// Clear of the race card and the lap timer at the top right: a long race call lay over "P9/9".
+		if (const UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(Hud.GetWorld()); Race && Race->IsOn()) TopY = FMath::Max(TopY, P(132.f));
 		DrawMessage(Hud.Message, TopY);
 	}
 }

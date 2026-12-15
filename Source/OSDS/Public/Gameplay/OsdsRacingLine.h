@@ -12,6 +12,8 @@ struct OSDS_API FOsdsLineCar
 {
 	/** Sustained cornering, in g (a street car on street tyres about 0.9; estimate from the car's skidpad). */
 	double GripG = 0.9;
+	/** Share of the grip lost for each extra car weight of load on the tyres (a steep banking); 0: none. */
+	double LoadSensitivity = 0.0;
 	/** Straight-line braking, in g. */
 	double BrakeG = 0.95;
 	double MassKg = 1100.0;

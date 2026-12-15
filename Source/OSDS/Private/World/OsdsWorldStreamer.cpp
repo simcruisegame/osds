@@ -44,6 +44,10 @@ DEFINE_LOG_CATEGORY_STATIC(LogOsdsWorld, Log, All);
 static TAutoConsoleVariable<int32> CVarPhoto16(TEXT("osds.World.Photo16"), 1,
 	TEXT("1: the ground uses each tile's zoom-16 aerial photograph (about 0.5 m a pixel) where the helper has it. 0: the zoom-14 one."));
 
+// 2048 px with mips is 22 MB of video memory a tile (estimate from the size) against 5.6 MB.
+static TAutoConsoleVariable<int32> CVarPhoto16Sharp(TEXT("osds.World.Photo16Sharp"), 1,
+	TEXT("1: the AI detail engine sharpens each tile's zoom-16 photograph to 2048 px, once per place, in the background. 0: as fetched."));
+
 static TAutoConsoleVariable<int32> CVarBuildingFacts(
 	TEXT("osds.World.BuildingFacts"), 1,
 	TEXT("1 (default): each tile's buildings take measured heights, use, storeys and mapped finishes from the helper (Overture, USACE NSI), and the tile gains the buildings OpenStreetMap lacks (Microsoft ML outlines via Overture); 0: the tile's rows only."));
@@ -488,6 +492,8 @@ void AOsdsWorldStreamer::Launch(const FOsdsTileJobTicket& Ticket)
 			int32 W = 0, H = 0;
 			if (IFileManager::Get().FileExists(*Cached) && UOsdsWorldResources::DecodeImageFile(Cached, Pixels, W, H) && W == H && W >= 256)
 			{
+				// The AI detail engine doubles this one too (0.25 m a pixel): cached, or queued and faded in later.
+				if (CVarPhoto16Sharp.GetValueOnAnyThread() > 0) FOsdsNeuralDetail::Get().EnhanceAerial(Cached, Pixels, W, H);
 				UOsdsWorldResources::BuildMipChain(Pixels, W, H, true, Result->Photo16Mips);
 				Result->Photo16Key = Key;
 				Result->Photo16Size = W;

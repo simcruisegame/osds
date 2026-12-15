@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Environment/OsdsEnvironment.h"
+#include "World/OsdsCellContext.h"
 #include "Engine/Texture2D.h"
 
 #include "Components/DirectionalLightComponent.h"
@@ -196,6 +197,16 @@ void AOsdsEnvironment::Tick(float DeltaSeconds)
 	}
 }
 
+namespace
+{
+	/** Today's time on a day in the middle of the world's month, so the sun stands as high as the season's. */
+	FDateTime SeasonDate(const FDateTime& NowUtc)
+	{
+		const int32 Month = OsdsCellContext::CurrentMonth();
+		return Month == NowUtc.GetMonth() ? NowUtc : FDateTime(NowUtc.GetYear(), Month, 15) + NowUtc.GetTimeOfDay();
+	}
+}
+
 void AOsdsEnvironment::SetPlace(double InLatitudeDeg, double InLongitudeDeg, double InElevationM)
 {
 	LatitudeDeg = FMath::Clamp(InLatitudeDeg, -90.0, 90.0);
@@ -204,7 +215,7 @@ void AOsdsEnvironment::SetPlace(double InLatitudeDeg, double InLongitudeDeg, dou
 	ColourLook = OsdsColourLooks::At(LatitudeDeg, LongitudeDeg);
 	if (bDaylightStart)
 	{
-		UtcTime = MorningUtc(LongitudeDeg, FDateTime::UtcNow());
+		UtcTime = MorningUtc(LongitudeDeg, SeasonDate(FDateTime::UtcNow()));
 		SimulatedSeconds = 0.0;
 	}
 	ApplyAtmosphere();
@@ -222,7 +233,7 @@ void AOsdsEnvironment::StartInDaylight()
 {
 	bFollowSystemClock = false;
 	bDaylightStart = true;
-	UtcTime = MorningUtc(LongitudeDeg, FDateTime::UtcNow());
+	UtcTime = MorningUtc(LongitudeDeg, SeasonDate(FDateTime::UtcNow()));
 	SimulatedSeconds = 0.0;
 	UpdateSky();
 }
@@ -464,7 +475,7 @@ static TAutoConsoleVariable<float> CVarShadowContrast(
 // The driver's seat in daylight, in stops over the outside views: the photoreal edits of five seat frames
 // (2026-12-15) sat about a stop brighter in the road, walls and sky.
 static TAutoConsoleVariable<float> CVarSeatStops(
-	TEXT("osds.Look.SeatStops"), 0.0f,
+	TEXT("osds.Look.SeatStops"), 0.2f,
 	TEXT("Exposure added in the driver's seat by day, in stops, -1 to 1.5. Read at the next sky update."), ECVF_Default);
 
 // The place's colour look (data/look/looks.json): 1 = as fitted, 0 = off (neutral camera).

@@ -251,6 +251,52 @@ else if (Kind > 16.5 && Kind < 17.5)
 	Top = Bot;
 	Rg = 0.88 + (Nz.V(P / 3.0) - 0.5) * 0.1;
 }
+)HLSL" /* MSVC caps one literal at 16 KB */ R"HLSL(// Use and age (4.0; the Owner: paint wear and patina on the 3D assets). A driven car is never showroom
+// clean: road film rises from the sills with run marks, dust lies on what faces up, stones chip the
+// lower paint, brake dust browns the wheels, hands polish the wheel rim. Part frame, so it stays put;
+// amounts are estimates, by eye. The body's P.z is height over the ground.
+if (Kind > 0.5 && Kind < 1.5)
+{
+	float Big = Nz.V(P / 34.0) * 0.6 + Nz.V(P / 9.0) * 0.4;
+	if (Surf.x > 0.84)
+	{
+		float Brake = 0.22 + 0.3 * Big;
+		BaseC = lerp(BaseC, float3(0.060, 0.050, 0.042), Brake);
+		Rg = lerp(Rg, 0.7, Brake * 0.7); Cc *= 1.0 - 0.5 * Brake; Ccr = lerp(Ccr, 0.3, Brake);
+	}
+	else
+	{
+		float Film = saturate((58.0 - P.z) / 48.0);
+		float Run = Nz.V(float3(P.x / 2.4, P.y / 2.4, P.z / 45.0));
+		Film = Film * Film * (0.35 + 0.8 * Big) * (0.75 + 0.5 * Run);
+		float Dust = saturate(NL.z) * saturate(Big * 1.6 - 0.55) * 0.16;
+		float Grime = saturate(Film * 0.7 + Dust);
+		BaseC = lerp(BaseC, float3(0.135, 0.115, 0.088), Grime * 0.62);
+		Rg = lerp(Rg, 0.8, Grime * 0.6);
+		Cc *= 1.0 - 0.6 * Grime;
+		Ccr = lerp(Ccr + 0.03 * Big, 0.4, Grime);
+		float Cf = SC_FADE(0.35);
+		float3 Ci = floor(P / 0.55);
+		float Chip = step(0.9955 - 0.006 * saturate((70.0 - P.z) / 50.0), Nz.H(Ci + 3.0)) * step(length(frac(P / 0.55) - 0.5), 0.42) * Cf * saturate((95.0 - P.z) / 30.0);
+		BaseC = lerp(BaseC, float3(0.17, 0.165, 0.16), Chip * 0.8); Cc *= 1.0 - Chip;
+	}
+}
+else if (Kind > 1.5 && Kind < 3.5)
+{
+	// Plastic trim and rubber chalk and grey in the sun.
+	float Chalk = saturate(Nz.V(P / 14.0) * 1.5 - 0.45) * (0.4 + 0.6 * saturate(NL.z));
+	BaseC = lerp(BaseC, float3(0.085, 0.083, 0.080), Chalk * 0.35); Rg = saturate(Rg + 0.1 * Chalk);
+}
+else if (Kind > 9.5 && Kind < 10.5)
+{
+	float Lie = saturate(NL.z) * (0.4 + 0.8 * Nz.V(P / 5.0));
+	BaseC = lerp(BaseC, float3(0.10, 0.095, 0.085), Lie * 0.10);
+}
+else if (Kind > 11.5 && Kind < 12.5)
+{
+	float Rub = saturate(Nz.V(P / 6.5) * 2.0 - 0.8);
+	Rg = lerp(Rg, 0.42, Rub * 0.6); BaseC *= 1.0 + 0.25 * Rub;
+}
 #undef SC_FADE
 Metallic = saturate(Mt);
 Roughness = clamp(Rg, 0.02, 1.0);

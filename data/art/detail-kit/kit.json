@@ -3,7 +3,7 @@
   "pad": 16,
   "grid": [
     4,
-    4
+    8
   ],
   "slices": [
     {
@@ -133,6 +133,126 @@
       "ratio_mean": 1.0,
       "ratio_p5": 0.813,
       "ratio_p95": 1.221
+    },
+    {
+      "slice": 16,
+      "name": "lawn",
+      "source": "ambientcg/Grass001",
+      "ratio_mean": 1.0,
+      "ratio_p5": 0.75,
+      "ratio_p95": 1.225
+    },
+    {
+      "slice": 17,
+      "name": "rock_wall",
+      "source": "polyhaven/rock_face_03",
+      "ratio_mean": 1.0,
+      "ratio_p5": 0.744,
+      "ratio_p95": 1.244
+    },
+    {
+      "slice": 18,
+      "name": "rock_streaked",
+      "source": "polyhaven/rock_face",
+      "ratio_mean": 1.0,
+      "ratio_p5": 0.772,
+      "ratio_p95": 1.206
+    },
+    {
+      "slice": 19,
+      "name": "needles",
+      "source": "polyhaven/forrest_ground_03",
+      "ratio_mean": 1.0,
+      "ratio_p5": 0.764,
+      "ratio_p95": 1.225
+    },
+    {
+      "slice": 20,
+      "name": "green_floor",
+      "source": "polyhaven/forrest_ground_01",
+      "ratio_mean": 1.0,
+      "ratio_p5": 0.782,
+      "ratio_p95": 1.228
+    },
+    {
+      "slice": 21,
+      "name": "desert_gravel",
+      "source": "polyhaven/sandy_gravel_02",
+      "ratio_mean": 1.0,
+      "ratio_p5": 0.847,
+      "ratio_p95": 1.174
+    },
+    {
+      "slice": 22,
+      "name": "sandstone",
+      "source": "polyhaven/sandstone_cracks",
+      "ratio_mean": 1.0,
+      "ratio_p5": 0.819,
+      "ratio_p95": 1.162
+    },
+    {
+      "slice": 23,
+      "name": "river_stones",
+      "source": "polyhaven/ganges_river_pebbles",
+      "ratio_mean": 1.0,
+      "ratio_p5": 0.713,
+      "ratio_p95": 1.288
+    },
+    {
+      "slice": 24,
+      "name": "thin_grass",
+      "source": "polyhaven/grass_ground",
+      "ratio_mean": 1.0,
+      "ratio_p5": 0.817,
+      "ratio_p95": 1.184
+    },
+    {
+      "slice": 25,
+      "name": "weeds",
+      "source": "ambientcg/Grass007",
+      "ratio_mean": 1.0,
+      "ratio_p5": 0.764,
+      "ratio_p95": 1.224
+    },
+    {
+      "slice": 26,
+      "name": "grass_on_rock",
+      "source": "polyhaven/aerial_grass_rock",
+      "ratio_mean": 1.0,
+      "ratio_p5": 0.783,
+      "ratio_p95": 1.222
+    },
+    {
+      "slice": 27,
+      "name": "verge",
+      "source": "ambientcg/Grass003",
+      "ratio_mean": 1.0,
+      "ratio_p5": 0.735,
+      "ratio_p95": 1.24
+    },
+    {
+      "slice": 28,
+      "name": "stony_desert",
+      "source": "polyhaven/rocks_ground_05",
+      "ratio_mean": 1.0,
+      "ratio_p5": 0.723,
+      "ratio_p95": 1.258
+    },
+    {
+      "slice": 29,
+      "name": "red_soil",
+      "source": "polyhaven/red_laterite_soil_stones",
+      "ratio_mean": 1.0,
+      "ratio_p5": 0.832,
+      "ratio_p95": 1.238
+    },
+    {
+      "slice": 30,
+      "name": "lichen_rock",
+      "source": "polyhaven/lichen_rock",
+      "ratio_mean": 1.0,
+      "ratio_p5": 0.747,
+      "ratio_p95": 1.338
     }
   ]
 }

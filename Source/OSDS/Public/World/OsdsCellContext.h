@@ -116,6 +116,21 @@ struct OSDS_API FOsdsTileContext
 	FString Describe(int32 MaxCells = 6) const;
 };
 
+/**
+ * The season the world shows (Settings, "Season"; preference season): the grass, the leaves and the height of
+ * the sun at the start of a drive. Summer is the default, so the land is green whatever the date on the PC;
+ * Today follows the calendar. It counts from the next place that loads.
+ */
+namespace OsdsSeason
+{
+	enum : int32 { Summer, Autumn, Winter, Spring, Today, Count };
+	OSDS_API int32 Get();
+	OSDS_API void Set(int32 Season);
+	OSDS_API const TCHAR* Name(int32 Season);
+	/** Northern month 1..12 (the middle of the season), or 0 for today's. */
+	OSDS_API int32 MonthOf(int32 Season);
+}
+
 namespace OsdsCellContext
 {
 	/** Bumped when the rules of the bake change (part of the cache key). */
@@ -159,6 +174,6 @@ namespace OsdsCellContext
 	/** Species weights for a climate class at a place (data/knowledge has no tree rules yet: estimates here). */
 	OSDS_API void SpeciesFor(uint8 Koppen, FName Climate, double LatDeg, double LonDeg, TArray<TPair<FName, float>>& Out);
 
-	/** The month for builds: -OsdsMonth=1..12, else today's (local time). */
+	/** The month for builds: -OsdsMonth=1..12, else the player's season (OsdsSeason), else today's (local time). */
 	OSDS_API int32 CurrentMonth();
 }

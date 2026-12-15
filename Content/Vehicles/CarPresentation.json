@@ -1173,7 +1173,7 @@
   },
   "stockcar": {
    "model": "data/art/traffic/stockcar-1154e18c/scene.gltf",
-   "credit": "\"Custom Gen 4 Stock Car\" by SpeedX06 (https://sketchfab.com/SpeedX06), CC BY 4.0; changed: scaled, wheelbase set to 110 in, tyre lettering removed, body coloured",
+   "credit": "\"Custom Gen 4 Stock Car\" by SpeedX06 (https://sketchfab.com/SpeedX06), CC BY 4.0; changed: scaled, wheelbase set to 110 in, tyre lettering removed, body coloured, steering wheel lowered",
    "fit_note": "Prepared in Blender (2026-12-13): scale 0.585 gives the 60.5 in tread and 27.5 in tyres; the body, cage and frame are stretched 0.278 m between the axles to the real 110 in wheelbase. Wheels are named wheel_fl..wheel_rr. The body colour and the lamp stickers are in the body map, so the paint role keeps the map. Not yet looked at in the game.",
    "steering_ratio": 12.0,
    "steering_ratio_source": "(estimate) quick-ratio steering box of a stock car; no published figure found.",
@@ -1230,7 +1230,7 @@
   },
   "ovalcar": {
    "model": "data/art/traffic/ovalcar-d1584638/scene.gltf",
-   "credit": "\"Fictional American Formula Oval\" by CarlosCG31 (https://sketchfab.com/CarlosCG31), CC BY 4.0; changed: scaled, wheels joined, tyre lettering removed",
+   "credit": "\"Fictional American Formula Oval\" by CarlosCG31 (https://sketchfab.com/CarlosCG31), CC BY 4.0; changed: scaled, wheels joined, tyre lettering removed, steering wheel lowered",
    "fit_note": "Prepared in Blender (2026-12-13): scale 0.944 gives a 120 in wheelbase; tyre, rim and disc joined per corner as wheel_fl..wheel_rr. The driver sits on the centre line. Not yet looked at in the game.",
    "steering_ratio": 9.0,
    "steering_ratio_source": "(estimate) open-wheel race car steering rack; no published figure found.",
@@ -1284,7 +1284,7 @@
   },
   "prototype": {
    "model": "data/art/traffic/prototype-8f711f4d/scene.gltf",
-   "credit": "\"Le Mans Prototype\" by mudkipz321 (https://sketchfab.com/mudkipz321), CC BY 4.0; changed: scaled, wheelbase and width fitted, colours restored, names and marks removed",
+   "credit": "\"Le Mans Prototype\" by mudkipz321 (https://sketchfab.com/mudkipz321), CC BY 4.0; changed: scaled, wheelbase and width fitted, colours restored, names and marks removed, steering wheel lowered",
    "fit_note": "Prepared in Blender (2026-12-13): the body joined into one mesh and the four wheels split off as wheel_fl..wheel_rr. Wheelbase squeezed to 3.005 m, width stretched 6 %. Race number 8 kept. Not yet looked at in the game: wheel cut, glass and lamps need a look.",
    "steering_ratio": 11.0,
    "steering_ratio_source": "(estimate) prototype race car steering rack; no published figure found.",
@@ -1335,7 +1335,7 @@
   },
   "gt1": {
    "model": "data/art/traffic/gt1-9231bfaf/scene.gltf",
-   "credit": "\"2000's GT1 Race Car\" by Exotic (https://sketchfab.com/Exotic_Artist), CC BY 4.0; changed: turned, wheels joined",
+   "credit": "\"2000's GT1 Race Car\" by Exotic (https://sketchfab.com/Exotic_Artist), CC BY 4.0; changed: turned, wheels joined, cabin lining moved inside the paint, steering wheel lowered",
    "fit_note": "Prepared in Blender (2026-12-13): real size as downloaded (4.87 x 2.02 x 1.04 m); tyre and rim joined per corner as wheel_fl..wheel_rr. Not yet looked at in the game.",
    "steering_ratio": 12.0,
    "steering_ratio_source": "(estimate) GT race car steering rack; no published figure found.",
@@ -1390,7 +1390,7 @@
   },
   "formulacar": {
    "model": "data/art/traffic/formulacar-de780743/scene.gltf",
-   "credit": "\"Formula F222 Ultimate\" by CarlosCG31 (https://sketchfab.com/CarlosCG31), CC BY 4.0; changed: turned, wheels joined, plain colours",
+   "credit": "\"Formula F222 Ultimate\" by CarlosCG31 (https://sketchfab.com/CarlosCG31), CC BY 4.0; changed: turned, wheels joined, plain colours, steering wheel lowered",
    "fit_note": "Prepared in Blender (2026-12-13): real size as downloaded (5.62 x 2.03 m, 3.522 m wheelbase); tyre, rim, cover and nut joined per corner as wheel_fl..wheel_rr; parts with no material given plain ones. The driver sits on the centre line. Not yet looked at in the game.",
    "steering_ratio": 9.0,
    "steering_ratio_source": "(estimate) formula car steering rack; no published figure found.",

@@ -2,6 +2,8 @@
 
 #include "World/OsdsTileDetail.h"
 
+#include "World/OsdsScenery.h"
+
 #include "Knowledge/OsdsPlaceGraph.h"
 #include "Knowledge/OsdsPlaceGraphSubsystem.h"
 
@@ -2087,6 +2089,8 @@ namespace OsdsTileDetail
 					const int32 Hub = Mesh.Add(Cm3(Centre, Top), FVector::UpVector, RoofColour, FVector2D(Centre.X, Centre.Y), FVector2D(Kind::Roof, FlatRoofSeed));
 					for (int32 i = 0; i < N; ++i) Mesh.Tri(Hub, Base + i, Base + (i + 1) % N, FVector::UpVector);
 				}
+				// Air handlers, vents and dishes on it, bins and condensers round the back (not on a house or a grandstand).
+				if (!bFloating && !bRaceway && !bPitched) OsdsScenery::BuildPlant(X, Ring, Street, Ground, Top, Hash(H, 61));
 				if (bFloating)
 				{
 					// The underside of a canopy or overhang.
