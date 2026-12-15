@@ -713,7 +713,10 @@ UMaterialInstanceDynamic* OsdsCarMaterials::MakeInstance(UObject* Outer, EOsdsCa
 	if (Master == EOsdsCarMaster::Glass)
 	{
 		// Transmittance at normal incidence; reflection is Fresnel (F0 0.04).
-		FLinearColor Transmit(0.82f, 0.88f, 0.85f);   // laminated, faint green
+		// A pane is two faces in most models, and the path through a raked windscreen is longer, so one face
+		// passes the root of the whole: about 0.8 in all from the seat (US law asks 0.70 of a windscreen, FMVSS
+		// 205; the split per face is an estimate). At 0.82/0.88/0.85 a face the road ahead was dark and teal.
+		FLinearColor Transmit(0.93f, 0.95f, 0.94f);   // laminated, faint green
 		FLinearColor Surface(0.02f, 0.f, 0.5f, 0.f);   // roughness, top coverage, specular, use texture
 		FLinearColor BaseColor(0.f, 0.f, 0.f, 1.f);
 		switch (Role)

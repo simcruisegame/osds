@@ -965,27 +965,48 @@ specDry = lerp(specDry, 0.15, saturate(max(dust, soil)));
 		col *= lerp(1.0, lerp(0.86, 0.8, pcc), oil * traffic * (1.0 - grav));
 		Roughness = lerp(Roughness, Roughness - 0.07, wp * traffic);
 	}
+	else if (halfW > 1.5)
+	{
+		// A race track's rubber (4.0; its photoreal edit against ours, Daytona and Martinsville, 2026-12-15): not one
+		// smooth dark band but hundreds of tyre lines laid over each other, wandering along the groove, heavy where cars
+		// brake and slide and thin elsewhere, with a pale dust of marbles off the line (all estimates). The lines follow
+		// the ribbon because they are drawn in its across coordinate; a slow world noise moves and breaks them.
+		#define SC_RN(q, o) (lerp(lerp(sc.Hash(floor(q), o, 0.0), sc.Hash(floor(q) + float2(1.0, 0.0), o, 0.0), smoothstep(0.0, 1.0, frac(q).x)), lerp(sc.Hash(floor(q) + float2(0.0, 1.0), o, 0.0), sc.Hash(floor(q) + float2(1.0, 1.0), o, 0.0), smoothstep(0.0, 1.0, frac(q).x)), smoothstep(0.0, 1.0, frac(q).y)))
+		float2 rm = m / 23.0;
+		float ac = (UV2.x - 0.5) * 2.0 * halfW + 1.6 * (SC_RN(rm, 21.0) - 0.5);
+		float acPx = max(fwidth(ac), 1e-4);
+		float heavy = smoothstep(0.35, 0.8, SC_RN(m / 37.0, 22.0));
+		float l1 = SC_RN(float2(ac / 0.24, 0.5), 23.0), l2 = SC_RN(float2((ac + 1.1 * SC_RN(m / 14.0, 24.0)) / 0.3, 0.5), 25.0);
+		float lines = lerp(0.35, saturate(smoothstep(0.5, 0.8, l1) * 0.6 + smoothstep(0.62, 0.85, l2) * 0.7 * heavy), saturate(1.5 - acPx / 0.2));
+		float onLine = saturate(0.25 + VC.b);
+		col *= 1.0 - lerp(0.22, 0.42, heavy) * lines * onLine;
+		col = lerp(col, float3(0.17, 0.16, 0.145), 0.22 * (1.0 - saturate(VC.b * 1.6)) * SC_RN(m / 5.0, 26.0));
+		Roughness = lerp(Roughness, 0.64, 0.5 * lines * onLine);
+		#undef SC_RN
+	}
 }
 )HLSL") TEXT(R"HLSL(
 // Sealed cracks ("tar snakes"): on the older stretches of a paved road, thin meandering lines of
 // black crack sealant, a few metres apart. Drawn as the 0.5 contour of a two-octave value noise,
-// 2.4 cm wide, filtered by the pixel's footprint (coverage, not aliasing) and faded out where a
+// 5 cm wide, filtered by the pixel's footprint (coverage, not aliasing) and faded out where a
 // pixel covers more than a few centimetres, so they shimmer neither near nor far. Arithmetic only.
 {
 	#define SC_TH(c) (float(((uint(int((c).x)) * 73856093u) ^ (uint(int((c).y)) * 19349663u)) * 1274126177u >> 8) / 16777216.0)
 	#define SC_VN(q, o) (lerp(lerp(SC_TH(floor(q) + o), SC_TH(floor(q) + o + float2(1.0, 0.0)), smoothstep(0.0, 1.0, frac(q).x)), lerp(SC_TH(floor(q) + o + float2(0.0, 1.0)), SC_TH(floor(q) + o + float2(1.0, 1.0)), smoothstep(0.0, 1.0, frac(q).x)), smoothstep(0.0, 1.0, frac(q).y)))
 	float2 tq = m / 3.7;
 	float fld = 0.72 * SC_VN(tq, float2(0.0, 0.0)) + 0.28 * SC_VN(tq * 2.6 + float2(3.1, 7.7), float2(11.0, 5.0));
-	float age = saturate((macro2 - 0.97) * 5.0) * (1.0 - grav) * (VA < 0.75 ? 0.0 : 1.0) * ((VA > 0.8 && VA < 0.9) ? 0.0 : 1.0);
+	// The stretch's own age (paveAge), broken into patches by macro2. Until 2026-12-15 macro2 alone decided, and it
+	// sits near 1, so an old road drew its sealed cracks at about 15 % (Delta UT against its photoreal edit).
+	float age = lerp(0.2, 1.0, paveAge) * saturate(0.55 + (macro2 - 0.97) * 5.0) * (1.0 - grav) * (VA < 0.75 ? 0.0 : 1.0) * ((VA > 0.8 && VA < 0.9) ? 0.0 : 1.0);
 	// The footprint that matters is the one across the crack: a crack running down the road stays a few
 	// centimetres across a pixel long after the pixel is a metre long (it vanished at 12 m with the isotropic
 	// size). The field's gradient in metres comes from its screen gradient and the pixel's metres (mx, my, det).
 	float2 fs = float2(ddx(fld), ddy(fld));
 	float2 gm = float2(fs.x * my.y - fs.y * mx.y, fs.y * mx.x - fs.x * my.x) * (abs(det) > 1e-12 ? 1.0 / det : 0.0);
 	float across = max(fwidth(fld) / max(length(gm), 1e-4), 1e-4); // metres per pixel across the crack
-	float hwpx = 0.012 / across;
+	float hwpx = 0.025 / across; // a sealant band about 5 cm wide (estimate)
 	float dpx = abs(fld - 0.5) / max(fwidth(fld), 1e-6);
-	float tar = saturate(hwpx + 0.5 - dpx) * saturate(2.0 * hwpx) * (1.0 - smoothstep(0.06, 0.24, across)) * age;
+	float tar = saturate(hwpx + 0.5 - dpx) * saturate(2.0 * hwpx) * (1.0 - smoothstep(0.12, 0.45, across)) * age;
 	col = lerp(col, Tint.rgb * 0.38, tar);
 	Roughness = lerp(Roughness, 0.55, tar);
 	specDry = lerp(specDry, 0.35, tar); // sealant is smooth bitumen, no voids (estimate)
@@ -1414,6 +1435,43 @@ if (kind < 0.5 || (kind > 10.5 && kind < 13.5))
 	float splash = (1.0 - smoothstep(0.0, splashHeight, h)) * lerp(0.10, 0.28, age);
 	float floorFade = 1.0 - smoothstep(0.15, 0.6, fwidth(h) / storey);
 	stucco *= (1.0 - splash) * lerp(0.96, lerp(0.92, 1.0, floorFinish), floorFade);
+	// What years do to a plain wall (4.0; the Owner: "plastiky, a bit fake, empty"). Delta UT's side walls varied
+	// by 1 % across the frame where its photoreal edit varied by 80 %. All amounts are estimates, scaled by age:
+	// sun fade and damp in clouds 2-7 m across, rain streaks 0.1-0.5 m wide down the face, and paint rolled over
+	// graffiti and repairs in blocks that never quite match. Each fades to its mean before it is under a pixel.
+	if (vertical > 0.5)
+	{
+		#define SC_WN(q, o) (lerp(lerp(sc.Hash(floor(q), o, 0.0), sc.Hash(floor(q) + float2(1.0, 0.0), o, 0.0), smoothstep(0.0, 1.0, frac(q).x)), lerp(sc.Hash(floor(q) + float2(0.0, 1.0), o, 0.0), sc.Hash(floor(q) + float2(1.0, 1.0), o, 0.0), smoothstep(0.0, 1.0, frac(q).x)), smoothstep(0.0, 1.0, frac(q).y)))
+		float2 wq = float2(along + seed * 911.0, h);
+		float fpw = max(fwidth(along), fwidth(h));
+		float worn = lerp(0.35, 1.0, age);
+		float cloud = 0.65 * SC_WN(wq / float2(6.7, 4.1), 3.0) + 0.35 * SC_WN(wq / float2(2.3, 1.7), 4.0);
+		stucco *= 1.0 + (cloud - 0.5) * 0.55 * worn;
+		// Faded paint also loses its colour.
+		stucco = lerp(stucco, dot(stucco, W).xxx * float3(1.03, 1.0, 0.95), saturate((cloud - 0.45) * 1.6) * 0.45 * worn);
+		// Rain streaks: each a column with its own start, strength and wander, strongest on the dirty stretches.
+		float wander = 0.12 * (SC_WN(float2(wq.x * 0.9, h * 0.7), 5.0) - 0.5);
+		float fine = SC_WN(float2((wq.x + wander) / 0.22, h / 5.0), 6.0);
+		float broad = SC_WN(float2((wq.x + wander) / 0.9, h / 7.0), 7.0);
+		float dirty = smoothstep(0.35, 0.8, SC_WN(float2(wq.x / 5.3, 0.5), 8.0));
+		float streakF = lerp(0.3, smoothstep(0.52, 0.85, fine), saturate(1.5 - fpw / 0.15)) * 0.6 + smoothstep(0.5, 0.9, broad) * 0.4;
+		stucco *= lerp(float3(1.0, 1.0, 1.0), float3(0.60, 0.57, 0.53), streakF * lerp(0.25, 1.0, dirty) * worn);
+		// Damp and soil climb the foot of the wall to an uneven line.
+		float climb = 0.25 + 0.9 * SC_WN(float2(wq.x / 1.1, 0.5), 9.0);
+		stucco *= lerp(float3(1.0, 1.0, 1.0), float3(0.62, 0.56, 0.48), (1.0 - smoothstep(0.1 * climb, climb, h)) * 0.65 * worn);
+		// Paint-overs, on render, block and concrete: one 7 m stretch in three has a rolled block.
+		if (wallMat < 0.5 || (wallMat > 2.5 && wallMat < 3.5) || (wallMat > 4.5 && wallMat < 5.5))
+		{
+			float pc = floor(wq.x / 7.0);
+			float4 pr = float4(sc.Hash(float2(pc, 1.0), 41.0, 0.0), sc.Hash(float2(pc, 2.0), 41.0, 0.0), sc.Hash(float2(pc, 3.0), 41.0, 0.0), sc.Hash(float2(pc, 4.0), 41.0, 0.0));
+			float2 ps = float2(0.6 + 1.6 * pr.y, 0.4 + 0.7 * pr.z);
+			float2 pp = abs(float2(wq.x - pc * 7.0 - lerp(2.3, 4.7, pr.w), h - 0.5 - ps.y - 0.5 * pr.w)) - ps;
+			float roll = 0.07 * (SC_WN(wq / 0.16, 10.0) - 0.5); // the roller's ragged edge
+			float paintOver = saturate(0.5 - (max(pp.x, pp.y) + roll) / max(fpw, 0.01)) * step(pr.x, 0.34 * worn + 0.08);
+			stucco = lerp(stucco, VC.rgb * (pr.y < 0.5 ? float3(0.80, 0.79, 0.78) : float3(1.10, 1.09, 1.05)), paintOver * 0.85);
+		}
+		#undef SC_WN
+	}
 	stucco *= min(1.0, 0.70 / max(max(stucco.r, max(stucco.g, stucco.b)), 1e-4));
 	float bayW = 2.5 + 0.8 * frac(seed * 7.13);
 	float x = frac(along / bayW + 0.5) * bayW;
@@ -1482,6 +1540,44 @@ if (kind < 0.5 || (kind > 10.5 && kind < 13.5))
 	float strength = lerp(0.12, 0.34, age) * lerp(0.2, 1.0, frac(r * 5.3));
 	float streak = across * under * strength * keepWin * (1.0 - inWin) * saturate(width / fx);
 	col *= 1.0 - streak;
+	// What hangs on a plain wall: a bay left without a window at street level may hold a steel service door, an
+	// electric meter with its conduit, or a louvred vent (the share and sizes are estimates; a door is 0.91 x
+	// 2.03 m, the usual US hollow-metal size). Flat paint with a drawn shadow line: free next to real parts.
+	if (roleF > 0.005 && !shop && level < 0.5 && keepWin < 0.5 && vertical > 0.5 && h > 0.0)
+	{
+		float wbay = floor(along / bayW + 0.5);
+		float pick = sc.Hash(float2(wbay, buildingKey), 57.0, 0.0), tone = sc.Hash(float2(wbay, buildingKey), 58.0, 0.0);
+		float cx = x - bayW * 0.5;
+		#define SC_BOX(px, py, hx, hy) (saturate(((hx) - abs(px)) / fx + 0.5) * saturate(((hy) - abs(py)) / fy + 0.5))
+		float part = 0.0, dark = 0.0;
+		float3 pcol = float3(0.30, 0.31, 0.31);
+		if (pick < 0.20)
+		{
+			part = SC_BOX(cx, h - 1.04, 0.51, 1.04);
+			pcol = tone < 0.4 ? VC.rgb * 0.55 : (tone < 0.7 ? float3(0.17, 0.12, 0.09) : float3(0.33, 0.34, 0.33));
+			dark = part - SC_BOX(cx, h - 1.015, 0.455, 1.015);                        // the frame's gap
+			dark = max(dark * 0.55, SC_BOX(cx - 0.37, h - 1.0, 0.05, 0.025));           // the lever
+			pcol *= lerp(0.6, 1.0, smoothstep(0.0, 0.5, h)) * lerp(0.9, 1.05, grain);   // kicked and scuffed at the foot
+		}
+		else if (pick < 0.42)
+		{
+			float box = SC_BOX(cx, h - 1.5, 0.15, 0.24), pipe = SC_BOX(cx, h - 2.4, 0.025, 0.9);
+			part = saturate(box + pipe);
+			float2 dial = float2(cx, h - 1.58);
+			dark = max(SC_BOX(cx - 0.02, h - 1.23, 0.15, 0.03) * (1.0 - box) * 0.6, saturate((0.085 - length(dial)) / fm + 0.5) * 0.45);
+			part = max(part, SC_BOX(cx - 0.02, h - 1.23, 0.15, 0.03) * 0.6);
+		}
+		else if (pick < 0.56)
+		{
+			part = SC_BOX(cx, h - 2.35, 0.36, 0.22);
+			dark = part * lerp(0.4, step(0.5, frac(h / 0.055)) * 0.8, saturate(1.5 - fy / 0.02));
+			// Rust and grime below it.
+			col *= 1.0 - 0.3 * SC_BOX(cx, h - 1.55, 0.3, 0.6) * smoothstep(0.95, 2.1, h) * lerp(0.5, 1.0, stain);
+		}
+		#undef SC_BOX
+		part *= 1.0 - inWin;
+		col = lerp(col, pcol * (1.0 - 0.85 * saturate(dark / max(part, 0.01))), part);
+	}
 	// Frames: pale on a pale wall, a dark bronze on a dark one (white frames on brick read as a
 	// glowing grid by day).
 	col = lerp(col, lerp(float3(0.26, 0.25, 0.23), float3(0.75, 0.75, 0.72), saturate(dot(VC.rgb, W) * 2.5)), frame);

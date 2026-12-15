@@ -461,6 +461,12 @@ static TAutoConsoleVariable<float> CVarShadowContrast(
 	TEXT("osds.Look.ShadowContrast"), 0.7f,
 	TEXT("Local exposure shadow contrast in clear daylight, 0.2 to 1 (lower lifts shadows). Read at the next sky update."), ECVF_Default);
 
+// The driver's seat in daylight, in stops over the outside views: the photoreal edits of five seat frames
+// (2026-12-15) sat about a stop brighter in the road, walls and sky.
+static TAutoConsoleVariable<float> CVarSeatStops(
+	TEXT("osds.Look.SeatStops"), 0.0f,
+	TEXT("Exposure added in the driver's seat by day, in stops, -1 to 1.5. Read at the next sky update."), ECVF_Default);
+
 // The place's colour look (data/look/looks.json): 1 = as fitted, 0 = off (neutral camera).
 static TAutoConsoleVariable<float> CVarLookGrade(
 	TEXT("osds.Look.Grade"), 1.0f,
@@ -578,6 +584,7 @@ void AOsdsEnvironment::ApplyExposure()
 	S.bOverride_AutoExposureBias = true;
 	const float Day = FMath::SmoothStep(8.f, 11.f, static_cast<float>(ReferenceEV100));
 	S.AutoExposureBias = ExposureCompensation + DaylightCompensation * Day;
+	if (bDriverView) S.AutoExposureBias += FMath::Clamp(CVarSeatStops.GetValueOnGameThread(), -1.0f, 1.5f) * Day;
 	S.bOverride_AutoExposureSpeedUp = true;
 	// From the seat the eye adapts over seconds; at 2 / 1 EV/s the cabin flipped grey to near
 	// black within half a second where a tree or building shadow crossed the road (blind review).
