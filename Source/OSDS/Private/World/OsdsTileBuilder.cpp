@@ -2089,7 +2089,7 @@ namespace OsdsTileBuilder
 		if (!bNoGrass && FApp::CanEverRender())
 		{
 			const double GrassT0 = FPlatformTime::Seconds();
-			OsdsGrass::BuildMap(Data, B, TileSizeM);
+			OsdsGrass::BuildMap(Data, B, TileSizeM, Aerial);
 			UE_LOG(LogTemp, Verbose, TEXT("Grass map %s: %.1f ms"), *OsdsTileName(Data.Id), (FPlatformTime::Seconds() - GrassT0) * 1000.0);
 		}
 		return Out;

@@ -6,6 +6,7 @@
 
 struct FOsdsTileBuild;
 struct FOsdsTileData;
+struct FOsdsAerialImage;
 class UStaticMesh;
 
 /**
@@ -67,8 +68,15 @@ namespace OsdsGrass
 
 	/** The map: MapSize^2 cells over the tile, north-west origin, y south. R kind, G cover 0-255, B 255 near a carriageway. */
 	inline constexpr int32 MapSize = 512;
-	/** Bakes B.GrassMap (worker thread; after the mask is final). */
-	OSDS_API void BuildMap(const FOsdsTileData& Data, FOsdsTileBuild& B, double TileSizeM);
+	/**
+	 * Wild grass on ground the map has no land cover for, 0-1: the ground shader's herb (OsdsWorldResources GroundCode),
+	 * so blades stand where the ground is painted as grass. Photo is the photograph's linear colour there, null without
+	 * one. WildShare is OsdsClimate::WildGrassShare x WildGrassBuiltFactor. Keep the two equal.
+	 */
+	OSDS_API float WildCover(const FLinearColor* Photo, float Bare, float WildShare);
+
+	/** Bakes B.GrassMap (worker thread; after the mask is final). Photo: the tile's zoom-14 photograph, may be null. */
+	OSDS_API void BuildMap(const FOsdsTileData& Data, FOsdsTileBuild& B, double TileSizeM, const FOsdsAerialImage* Photo = nullptr);
 
 	/** One tuft of blades (local cm, foot at the origin, 1 m tall, about 0.3 m across), built once. */
 	OSDS_API UStaticMesh* TuftMesh(EKind Kind);

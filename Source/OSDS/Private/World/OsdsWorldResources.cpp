@@ -311,7 +311,10 @@ float bare = saturate(1.0 - veg - sand - paved);
 // USGS Spectral Library).
 float pmx = max(photo.r, max(photo.g, photo.b)), pmn = min(photo.r, min(photo.g, photo.b));
 float psat = (pmx - pmn) / max(pmx, 1e-4);
-float herb = Cell.z > 0.5 ? bare * WildGrass * saturate((psat - 0.10) * 6.0) * step(photo.b, max(photo.r, photo.g)) : 0.0;
+// A lot the photograph shows green is grass in a town too (WildGrass is 0 in a suburb). Keep this
+// equal to OsdsGrass::WildCover: the blades stand where this paints grass.
+float seenGreen = saturate((photo.g - max(photo.r, photo.b)) * 40.0);
+float herb = Cell.z > 0.5 ? bare * max(WildGrass, seenGreen) * saturate((psat - 0.10) * 6.0) * step(photo.b, max(photo.r, photo.g)) : 0.0;
 // The season leads (WildCured, OsdsClimate::WildCuredShare: the photograph may be from another
 // month); the photograph's own green keeps 35 % so green swales and patches still show (estimate).
 float cured = herb * lerp(1.0 - green, WildCured, 0.65);

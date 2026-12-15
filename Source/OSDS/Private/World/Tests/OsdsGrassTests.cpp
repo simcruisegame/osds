@@ -46,6 +46,17 @@ bool FOsdsGrassClassifyTest::RunTest(const FString& Parameters)
 	FCellIn Tall = Yard; Tall.ScanClass = static_cast<uint8>(OsdsScan::EClass::GrassTall);
 	TestEqual(TEXT("an unmown lot the scan saw is field grass"), static_cast<int32>(Classify(Tall, Cover)), static_cast<int32>(EKind::Field));
 
+	// Ground with no mapped land cover: the photograph decides (the ground shader's herb rule).
+	const FLinearColor Green(0.06f, 0.10f, 0.04f), Straw(0.22f, 0.18f, 0.11f), Grey(0.20f, 0.20f, 0.20f), Blue(0.05f, 0.08f, 0.15f);
+	TestTrue(TEXT("unmapped green ground grows grass"), WildCover(&Green, 1.f, 0.9f) > 0.7f);
+	TestTrue(TEXT("... in a suburb too"), WildCover(&Green, 1.f, 0.f) > 0.7f);
+	TestTrue(TEXT("unmapped tan ground grows grass in the country"), WildCover(&Straw, 1.f, 0.9f) > 0.7f);
+	TestEqual(TEXT("... but a tan lot in a town is bare"), WildCover(&Straw, 1.f, 0.f), 0.f);
+	TestEqual(TEXT("grey ground grows none"), WildCover(&Grey, 1.f, 0.9f), 0.f);
+	TestEqual(TEXT("blue ground grows none"), WildCover(&Blue, 1.f, 0.9f), 0.f);
+	TestEqual(TEXT("mapped ground adds none"), WildCover(&Green, 0.f, 0.9f), 0.f);
+	TestTrue(TEXT("without a photograph the climate decides"), WildCover(nullptr, 1.f, 0.9f) > 0.4f);
+
 	TestTrue(TEXT("tall fescue is taller than lawn"), Spec(EKind::Field).HeightMaxM > 5.f * Spec(EKind::Lawn).HeightMaxM);
 	return true;
 }

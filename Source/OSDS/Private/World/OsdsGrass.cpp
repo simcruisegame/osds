@@ -6,6 +6,7 @@
 #include "World/OsdsScan.h"
 #include "World/OsdsCellContext.h"
 #include "World/OsdsRoadNetwork.h"
+#include "World/OsdsGeo.h"
 #include "Knowledge/OsdsClimate.h"
 #include "Presentation/OsdsCarAssets.h"
 #include "Presentation/OsdsCarModelRig.h"
@@ -66,7 +67,23 @@ namespace OsdsGrass
 		return Kind;
 	}
 
-	void BuildMap(const FOsdsTileData& Data, FOsdsTileBuild& B, double TileSizeM)
+	float WildCover(const FLinearColor* Photo, float Bare, float WildShare)
+	{
+		Bare = FMath::Clamp(Bare, 0.f, 1.f);
+		// No photograph yet (a first visit fetches it after the build): the climate's share, thinner (estimate).
+		if (!Photo) return Bare * WildShare * 0.6f;
+		const float Mx = FMath::Max3(Photo->R, Photo->G, Photo->B), Mn = FMath::Min3(Photo->R, Photo->G, Photo->B);
+		if (Photo->B > FMath::Max(Photo->R, Photo->G)) return 0.f;
+		const float Sat = (Mx - Mn) / FMath::Max(Mx, 1e-4f);
+		const float SeenGreen = FMath::Clamp((Photo->G - FMath::Max(Photo->R, Photo->B)) * 40.f, 0.f, 1.f);
+		float Cover = Bare * FMath::Max(WildShare, SeenGreen) * FMath::Clamp((Sat - 0.10f) * 6.f, 0.f, 1.f);
+		// Under a closed canopy the photograph is dark crowns and the floor is litter: a few blades only (estimate;
+		// the shader's forest rule uses the same 0.04-0.075 luminance).
+		const float L = 0.2126f * Photo->R + 0.7152f * Photo->G + 0.0722f * Photo->B;
+		return Cover * FMath::Lerp(0.3f, 1.f, FMath::Clamp((L - 0.02f) / 0.03f, 0.f, 1.f));
+	}
+
+	void BuildMap(const FOsdsTileData& Data, FOsdsTileBuild& B, double TileSizeM, const FOsdsAerialImage* Photo)
 	{
 		const int32 N = MapSize;
 		const int32 MS = OsdsGroundMask::Size;
@@ -91,9 +108,14 @@ namespace OsdsGrass
 		}
 		// The place's climate and season.
 		bool bArid = false;
-		float GrassDry = 0.f;
+		float GrassDry = 0.f, WildShare = 0.f, WildCured = 0.f;
+		if (Photo && (Photo->Width <= 0 || Photo->Height <= 0 || Photo->Pixels.Num() != Photo->Width * Photo->Height)) Photo = nullptr;
+		const FIntPoint Z14 = OsdsGeo::AerialTileOf(Data.Id);
+		const FVector2d CellUnit(Data.Id.X - Z14.X * 4, Data.Id.Y - Z14.Y * 4); // a zoom-14 photograph covers 4 x 4 tiles
 		if (B.Context.IsValid())
 		{
+			WildShare = OsdsClimate::WildGrassShare(B.Context->Koppen, B.Context->Climate) * OsdsClimate::WildGrassBuiltFactor(Data.Buildings.Num(), TileSizeM);
+			WildCured = OsdsClimate::WildCuredShare(B.Context->Koppen, B.Context->Climate, OsdsGeo::TileRowLatitudeDeg(Data.Id.Y), B.Context->Month);
 			GrassDry = FMath::Max(B.Context->GrassDry, B.Context->Dormant);
 			const TCHAR* Code = OsdsClimate::KoppenCode(B.Context->Koppen);
 			bArid = Code && Code[0] == TEXT('B');
@@ -115,6 +137,16 @@ namespace OsdsGrass
 				FCellIn In;
 				In.Veg = R * K; In.Sand = Gs * K; In.Paved = Bp * K; In.Water = A * K;
 				const FVector2d P((x + 0.5) * Cell, (y + 0.5) * Cell);
+				FLinearColor Seen;
+				if (Photo)
+				{
+					const int32 Px = FMath::Clamp(FMath::FloorToInt((P.X / TileSizeM + CellUnit.X) / 4.0 * Photo->Width), 0, Photo->Width - 1);
+					const int32 Py = FMath::Clamp(FMath::FloorToInt((P.Y / TileSizeM + CellUnit.Y) / 4.0 * Photo->Height), 0, Photo->Height - 1);
+					Seen = FLinearColor::FromSRGBColor(Photo->Pixels[Py * Photo->Width + Px]);
+				}
+				const float Wild = WildCover(Photo ? &Seen : nullptr, 1.f - In.Veg - In.Sand - In.Paved - In.Water, WildShare);
+				const bool bWild = Wild > In.Veg;
+				In.Veg += Wild;
 				const double D = FMath::Max(Cell, 2.0);
 				const double Hx = B.TerrainHeightAt(P + FVector2d(D, 0)) - B.TerrainHeightAt(P - FVector2d(D, 0));
 				const double Hy = B.TerrainHeightAt(P + FVector2d(0, D)) - B.TerrainHeightAt(P - FVector2d(0, D));
@@ -130,7 +162,7 @@ namespace OsdsGrass
 				for (int32 j = FMath::Max(Gy - 1, 0); j <= FMath::Min(Gy + 1, G - 1) && !In.bBuiltUp; ++j)
 					for (int32 i = FMath::Max(Gx - 1, 0); i <= FMath::Min(Gx + 1, G - 1); ++i) if (Built[j * G + i]) { In.bBuiltUp = true; break; }
 				In.bArid = bArid;
-				In.GrassDry = GrassDry;
+				In.GrassDry = bWild ? FMath::Max(GrassDry, WildCured) : GrassDry; // wild grass cures before a lawn
 				float Cover = 0.f;
 				const EKind Kind = Classify(In, Cover);
 				B.GrassMap[y * N + x] = FColor(static_cast<uint8>(Kind), static_cast<uint8>(FMath::RoundToInt(Cover * 255.f)), 0, 255);
