@@ -27,6 +27,7 @@ STATES = ['AL', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'FL', 'GA', 'ID', 'IL', 'IN'
           'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ', 'NM', 'NY', 'NC', 'ND', 'OH', 'OK', 'OR', 'PA', 'RI', 'SC', 'SD', 'TN',
           'TX', 'UT', 'VT', 'VA', 'WA', 'WV', 'WI', 'WY', 'AK', 'HI', 'DC']
 MIN_LOOP_M = 400.0
+MIN_COURSE_POINTS = 8  # the same limit as the test OSDS.World.Tracks.MappedData
 # States too big for one Overpass answer: their box (south, west, north, east), fetched in nine parts.
 BOXES = {'TX': (25.8, -106.7, 36.6, -93.5), 'CA': (32.5, -124.5, 42.1, -114.1)}
 # Longer than any race track of its kind: a proving ground's high-speed bowl (the longest US race oval, Talladega,
@@ -145,6 +146,9 @@ def main():
             except (ValueError, IndexError):
                 continue
             if a['mapped_mi'] * 1609.344 < MIN_LOOP_M or a['mapped_mi'] > (MAX_OVAL_MI if oval else MAX_ROAD_MI):
+                continue
+            # A closed outline of a strip (a drag strip or runway drawn as an area) has only its corners: not a lap.
+            if len(a['loop']) < MIN_COURSE_POINTS:
                 continue
             ids = sorted(w['id'] for w in car_ways)
             tid = f'osm{ids[0]}'
