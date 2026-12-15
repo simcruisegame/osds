@@ -1,6 +1,6 @@
 # OSDS 4.0 graphics plan (draft, 2026-12-14)
 
-**Sources.** Four research reports: render path and light, surfaces and materials, cars and camera, and how top games do it. The art-layer and tile-pipeline reports were stopped before they finished. Nothing in this plan was run in the game: every cost is an estimate, and no frames were viewed.
+**Sources.** Four research reports: render path and light, surfaces and materials, cars and camera, and how top games do it. Two more reports (the art layer and the tile pipeline) are added at the end. Nothing in this plan was run in the game: every cost is an estimate, and no frames were viewed.
 
 **Where the work runs.** Each item says which of these it is:
 
@@ -79,7 +79,31 @@ Ranked by realism gained per ms.
 - Ultra Epic GI: it costs 1.5 ms for no visible change.
 - The Cine pass in play, and HDR output for now.
 
-## Still to research
+## The photo as an art layer
 
-- **The art layer.** What 60 cm, 30 cm and 7.5 cm photos can read: poles, driveways, pools, roof colour, road cracks and wear. Which models have licences that allow commercial use.
-- **The tile pipeline.** The time budget per tile, and the cache format and its size.
+Today the photo is only a picture on the ground. Our plan is to read it, and let it decide where things go and how strong they are. The shader still draws the fine detail.
+
+| Photo | What it can decide (an object needs about 3 pixels) |
+|---|---|
+| 60 cm | Ground class, crop blocks, roof colour, tree crowns, pools, average road tone, car density |
+| 30 cm | Also driveways, sheds, hedges, crosswalks, large patches |
+| 7.6 cm (Connecticut) | Also lane paint, oil strips, wheel paths, patches |
+| None | Cracks, mailboxes and wall colours. Rules and the tile seed place these |
+
+- One art map per tile: 512 x 512, four channels (road wear, paint state, stain or patch, confidence), plus a list of object seeds. About 0.2 to 0.6 MB on disk (estimate).
+- Low confidence (shadow, wet road, tree cover) falls back to the rules.
+- Where there is no detail, the photo sets the amount and the tile seed sets the position, so places differ without random noise.
+- Licence: Planetary Computer's NAIP record says "proprietary", while USDA describes NAIP as public domain. Save USDA's own terms in `licenses/` before this ships.
+
+## The tile load: cache first, then paint
+
+Today `FOsdsWorldCache` (ADR 0005) is only a plan. Each visit rebuilds the mesh, mask, recipe and mips. Real-ESRGAN takes 27 to 31 s per photo on the CPU (old logs).
+
+At 35 m/s a tile has about 8.6 s of lead and the fetch and build use about 10 s of it in places like Detroit (median build 14.4 s). So dense cities already miss the budget. The order is:
+
+1. Measure each stage (fetch, build, bake, upload, video memory).
+2. Cache the mask and recipe on disk, one `.look` file per tile, with a version per layer.
+3. Compress the mask, recipe and photo (BC1, BC5, BC7). Target: 70 % less video memory.
+4. Only then add the art map. Fade it in over 1.5 s, beyond 150 m or off screen.
+
+Limit for the bake (estimate): 1 s of one low-priority CPU core per tile. Start on the CPU, because the GPU has no spare time at 28 W.
