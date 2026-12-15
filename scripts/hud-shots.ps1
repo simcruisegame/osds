@@ -20,12 +20,12 @@
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\hud-shots.ps1
-  powershell -ExecutionPolicy Bypass -File scripts\hud-shots.ps1 -Cars meridian_z
+  powershell -ExecutionPolicy Bypass -File scripts\hud-shots.ps1 -Cars porsche992
 #>
 param(
     # Show the game's window (default: off screen, -RenderOffScreen, nothing on the desktop).
     [switch]$ShowWindow,
-    [string[]]$Cars = @('nb1999', 'mustang65', 'meridian_z'),
+    [string[]]$Cars = @('nb1999', 'mustang65', 'porsche992'),
     [string]$Graphics = 'ultra',
     # The window size: 'native' (the screen) or WxH, for example 936x554 (a small Remote Desktop window).
     [string]$Size = 'native',

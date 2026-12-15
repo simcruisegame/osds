@@ -101,20 +101,20 @@ bool FOsdsPresentationComponentBuildTest::RunTest(const FString& Parameters)
 
 	AOsdsCarPresentationActor* Actor = World->SpawnActor<AOsdsCarPresentationActor>();
 	UOsdsCarPresentationComponent* Car = Actor ? Actor->Presentation.Get() : nullptr;
-	if (TestNotNull(TEXT("presentation actor"), Car) && TestTrue(TEXT("meridian_z builds: ") + (Car ? Car->GetLastError() : FString()), Car->InitializeForCar(TEXT("meridian_z"))))
+	if (TestNotNull(TEXT("presentation actor"), Car) && TestTrue(TEXT("porsche992 builds: ") + (Car ? Car->GetLastError() : FString()), Car->InitializeForCar(TEXT("porsche992"))))
 	{
 		TArray<UStaticMeshComponent*> Meshes;
 		Actor->GetComponents<UStaticMeshComponent>(Meshes);
 		// Body, body glass, 4 wheels, 4 calipers, steering wheel.
 		TestTrue(FString::Printf(TEXT("at least 11 mesh parts (%d)"), Meshes.Num()), Meshes.Num() >= 11);
 		TestTrue(TEXT("steering wheel present"), Car->HasSteeringWheel());
-		TestNearlyEqual(TEXT("steering ratio from the profile"), Car->GetSteeringRatio(), 15.7, 1e-9);
+		TestNearlyEqual(TEXT("steering ratio from the profile"), Car->GetSteeringRatio(), 15.0, 1e-9);
 		// Tune car's ratio turns the cockpit wheel; the real car's stays the stock one.
 		Car->SetTunedSteeringRatio(12.0);
 		TestNearlyEqual(TEXT("the cockpit wheel turns at the tuned ratio"), Car->GetWheelSteeringRatio(), 12.0, 1e-9);
-		TestNearlyEqual(TEXT("the stock ratio is kept"), Car->GetSteeringRatio(), 15.7, 1e-9);
+		TestNearlyEqual(TEXT("the stock ratio is kept"), Car->GetSteeringRatio(), 15.0, 1e-9);
 		Car->SetTunedSteeringRatio(0.0);
-		TestNearlyEqual(TEXT("untuned: the real ratio"), Car->GetWheelSteeringRatio(), 15.7, 1e-9);
+		TestNearlyEqual(TEXT("untuned: the real ratio"), Car->GetWheelSteeringRatio(), 15.0, 1e-9);
 
 		FOsdsCarVisualState State;
 		State.Wheels[0].SteerAngleRad = 0.1f;
@@ -123,10 +123,10 @@ bool FOsdsPresentationComponentBuildTest::RunTest(const FString& Parameters)
 		State.Wheels[3].SuspensionTravelCm = 3.0f;
 		State.bBrake = true;
 		Car->ApplyVisualState(State);
-		TestNearlyEqual(TEXT("steering wheel shows 0.1 rad x 15.7"), Car->GetSteeringWheelAngleRad(), 1.57, 1e-6);
+		TestNearlyEqual(TEXT("steering wheel shows 0.1 rad x 15.0"), Car->GetSteeringWheelAngleRad(), 1.5, 1e-6);
 
 		// The steering-wheel MESH really turns (#43): its orientation is the rest pose turned by
-		// road-wheel angle x 15.7 about the column axis (the part's local X), and the column
+		// road-wheel angle x 15.0 about the column axis (the part's local X), and the column
 		// itself does not move.
 		UStaticMeshComponent* WheelMesh = nullptr;
 		for (UStaticMeshComponent* Mesh : Meshes)
@@ -142,7 +142,7 @@ bool FOsdsPresentationComponentBuildTest::RunTest(const FString& Parameters)
 			FVector TurnAxis;
 			float TurnAngle = 0.f;
 			Delta.ToAxisAndAngle(TurnAxis, TurnAngle);
-			TestNearlyEqual(TEXT("the wheel mesh turns 1.57 rad (0.1 x 15.7)"), static_cast<double>(TurnAngle), 1.57, 1e-4);
+			TestNearlyEqual(TEXT("the wheel mesh turns 1.5 rad (0.1 x 15.0)"), static_cast<double>(TurnAngle), 1.5, 1e-4);
 			TestTrue(TEXT("the wheel mesh turns about the column axis"), FMath::Abs(FVector::DotProduct(TurnAxis, FVector::ForwardVector)) > 0.9999);
 			const FVector ColumnNow = WheelMesh->GetRelativeRotation().Quaternion().RotateVector(FVector::ForwardVector);
 			TestTrue(TEXT("the column axis stays put"), ColumnNow.Equals(Rest.GetRotation().RotateVector(FVector::ForwardVector), 1e-4));
@@ -163,7 +163,7 @@ bool FOsdsPresentationComponentBuildTest::RunTest(const FString& Parameters)
 		}
 		TestEqual(TEXT("rear-right wheel mesh found"), OnHubs, 1);
 		FString Error;
-		const TSharedPtr<FOsdsBuiltCar> Built = OsdsCarAssets::Get(TEXT("meridian_z"), Error);
+		const TSharedPtr<FOsdsBuiltCar> Built = OsdsCarAssets::Get(TEXT("porsche992"), Error);
 		TestTrue(TEXT("big parts use Nanite in editor builds"), Built.IsValid() && (!WITH_EDITOR || Built->Body.bNanite));
 	}
 	GEngine->DestroyWorldContext(World);
@@ -209,21 +209,21 @@ bool FOsdsPresentationSharedMaterialsTest::RunTest(const FString& Parameters)
 		}
 		return Set;
 	};
-	AOsdsCarPresentationActor* A = Park(TEXT("meridian_z"), &White);
-	AOsdsCarPresentationActor* B = Park(TEXT("meridian_z"), &White);
-	AOsdsCarPresentationActor* C = Park(TEXT("meridian_z"), &Red);
-	AOsdsCarPresentationActor* Own = Park(TEXT("meridian_z"), nullptr);
+	AOsdsCarPresentationActor* A = Park(TEXT("porsche992"), &White);
+	AOsdsCarPresentationActor* B = Park(TEXT("porsche992"), &White);
+	AOsdsCarPresentationActor* C = Park(TEXT("porsche992"), &Red);
+	AOsdsCarPresentationActor* Own = Park(TEXT("porsche992"), nullptr);
 	if (A && B && C && Own)
 	{
 		const TSet<UMaterialInterface*> SetA = MaterialsOf(A), SetB = MaterialsOf(B), SetC = MaterialsOf(C), SetOwn = MaterialsOf(Own);
-		AddInfo(FString::Printf(TEXT("meridian_z parked: %d materials a car; two white cars %d together, white and red %d, shared and own %d"),
+		AddInfo(FString::Printf(TEXT("porsche992 parked: %d materials a car; two white cars %d together, white and red %d, shared and own %d"),
 			SetA.Num(), SetA.Union(SetB).Num(), SetA.Union(SetC).Num(), SetA.Union(SetOwn).Num()));
 		TestTrue(TEXT("a car has materials"), SetA.Num() > 3);
 		// All but the surfaces a car draws on itself (its dial faces): at most a tenth of them.
 		const int32 OwnOfB = SetB.Difference(SetA).Num();
 		TestTrue(FString::Printf(TEXT("two cars of one model and paint draw with the same materials (%d of %d are the car's own)"), OwnOfB, SetB.Num()), OwnOfB * 10 <= SetB.Num());
 		// The red car against a second red car: what those two share and the white car does not have is the paint.
-		AOsdsCarPresentationActor* C2 = Park(TEXT("meridian_z"), &Red);
+		AOsdsCarPresentationActor* C2 = Park(TEXT("porsche992"), &Red);
 		const TSet<UMaterialInterface*> RedPaint = C2 ? SetC.Intersect(MaterialsOf(C2)).Difference(SetA) : TSet<UMaterialInterface*>();
 		const int32 OnlyRed = RedPaint.Num();
 		TestTrue(FString::Printf(TEXT("another paint has its own paint materials only (%d of %d differ)"), OnlyRed, SetC.Num()), OnlyRed >= 1 && OnlyRed * 4 < SetC.Num());

@@ -46,24 +46,27 @@ namespace
 	TAutoConsoleVariable<int32> CVarParkedCars(TEXT("osds.World.ParkedCars"), 1,
 		TEXT("1: parked cars in the parking lanes' stalls (drawn runs only); 0: empty stalls."));
 
+	/** Parks where a share's own car cannot (not fitted, or too heavy to build in the background): a light, common model. */
+	const TCHAR* const StandInCar = TEXT("model3");
+
 	/**
 	 * The cars that park: the bundled models with a fitted presentation. Mostly what a
 	 * Miami street holds (a crossover SUV, a minivan, an electric sedan), and the classics
-	 * and sports cars Ocean Drive is known for. (The pickup and the large SUV left in
+	 * Ocean Drive is known for. (The pickup, the large SUV and the Corvette left in
 	 * December 2026: their models came from other games, issue 211.)
 	 */
 	const TCHAR* ParkedCarFor(uint8 Pick)
 	{
 		struct FShare { int32 UpTo; const TCHAR* Id; };
 		static const FShare Shares[] = {
-			{ 25, TEXT("nb1999") }, { 50, TEXT("mustang65") }, { 75, TEXT("meridian_z") }, { 130, TEXT("model3") },
-			{ 185, TEXT("odyssey18") }, { 256, TEXT("crv25") },
+			{ 25, TEXT("nb1999") }, { 50, TEXT("mustang65") }, { 115, TEXT("model3") },
+			{ 180, TEXT("odyssey18") }, { 256, TEXT("crv25") },
 		};
 		for (const FShare& Share : Shares)
 		{
 			if (Pick < Share.UpTo) return Share.Id;
 		}
-		return TEXT("meridian_z");
+		return StandInCar;
 	}
 
 	/** Cars whose model could not be fitted: tried once per run, then a stand-in parks there. */
@@ -108,7 +111,7 @@ TArray<FString> OsdsParkedCars::AllCarIds()
 const TCHAR* OsdsParkedCars::CarFor(uint8 Pick)
 {
 	const TCHAR* Id = ParkedCarFor(Pick);
-	if (UnfitCars.Contains(Id)) return TEXT("meridian_z");
+	if (UnfitCars.Contains(Id)) return StandInCar;
 	// A background car never builds a heavy model on the game thread (the Miatas: 38 MB, a
 	// 30 s stall before the start or while driving, 2026-11-14); it takes the next light car of
 	// the shares instead, until the player's choice has built the heavy one.
@@ -119,7 +122,7 @@ const TCHAR* OsdsParkedCars::CarFor(uint8 Pick)
 			const TCHAR* Other = ParkedCarFor(static_cast<uint8>(Pick + Step));
 			if (!UnfitCars.Contains(Other) && (OsdsCarAssets::IsBuilt(Other) || OsdsCarAssets::ModelBytes(Other) <= OsdsCarAssets::BackgroundModelMaxBytes)) return Other;
 		}
-		return TEXT("meridian_z");
+		return StandInCar;
 	}
 	return Id;
 }
@@ -780,7 +783,7 @@ int32 AOsdsWorldTile::PlaceParkedCars(int32 Budget)
 		{
 			UE_LOG(LogTemp, Warning, TEXT("OSDS parked car %s: %s"), *CarId, *Error);
 			UnfitCars.Add(CarId);
-			CarId = TEXT("meridian_z");
+			CarId = StandInCar;
 			Built = OsdsCarAssets::Get(CarId, Error);
 		}
 		if (!Built.IsValid() || !Built->Body.Mesh.IsValid())

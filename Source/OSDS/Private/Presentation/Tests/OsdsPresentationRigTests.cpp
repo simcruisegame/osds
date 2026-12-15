@@ -255,7 +255,7 @@ using namespace OsdsPresentationTests;
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPresentationGltfLoadTest, "OSDS.Presentation.Gltf.LoadsTheThreeCars", Flags)
 bool FOsdsPresentationGltfLoadTest::RunTest(const FString& Parameters)
 {
-	for (const FString& CarId : {FString(TEXT("nb1999")), FString(TEXT("mustang65")), FString(TEXT("meridian_z"))})
+	for (const FString& CarId : {FString(TEXT("nb1999")), FString(TEXT("mustang65")), FString(TEXT("porsche992"))})
 	{
 		FOsdsCarPresentationProfile Profile;
 		FString Error;
@@ -409,42 +409,6 @@ bool FOsdsPresentationRigParkedTest::RunTest(const FString& Parameters)
 		{
 			TestTrue(FString::Printf(TEXT("%s rear lamps behind the axles (mean x %.2f m)"), Case.Id, RearSum / RearCount / 100.0), RearSum / RearCount < -100.0);
 		}
-	}
-	return true;
-}
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPresentationRigC8Test, "OSDS.Presentation.Rig.MeridianZ", Flags)
-bool FOsdsPresentationRigC8Test::RunTest(const FString& Parameters)
-{
-	FLoaded L;
-	if (LoadAndRig(*this, TEXT("meridian_z"), L))
-	{
-		CheckRig(*this, TEXT("meridian_z"), L);
-		TestTrue(TEXT("meridian_z wheels are found by name"), L.Rigged.bNamedWheels);
-		TestTrue(TEXT("meridian_z badges hidden"), L.Rigged.HiddenSurfaces >= 3);
-		int32 Calipers = 0;
-		for (int32 W = 0; W < 4; ++W) Calipers += L.Rigged.Uprights[W].NumTriangles() > 0 ? 1 : 0;
-		TestEqual(TEXT("meridian_z four calipers ride on the uprights"), Calipers, 4);
-			// Cockpit (#43): a steering wheel entry, turned at the sourced ratio; live cluster readouts; no maker marks.
-			TestEqual(TEXT("meridian_z steering ratio is the sourced 15.7"), L.Profile.SteeringRatio, 15.7, 1e-9);
-			TestFalse(TEXT("meridian_z names its steering wheel node"), L.Profile.SteeringWheelNode.IsEmpty());
-			TestTrue(TEXT("meridian_z rig has a steering wheel part"), L.Rigged.bHasSteeringWheel && L.Rigged.SteeringWheel.NumTriangles() > 100);
-			TestEqual(TEXT("meridian_z wheel angle = road-wheel angle x ratio"), UOsdsCarPresentationComponent::SteeringWheelAngleFor(0.1, 0.1, L.Profile.SteeringRatio), 1.57, 1e-9);
-			if (TestTrue(TEXT("meridian_z has a digital cluster screen"), L.Profile.Screen.IsSet()))
-			{
-				TestTrue(TEXT("meridian_z cluster has a speed box"), L.Profile.Screen->SpeedBox.Z > L.Profile.Screen->SpeedBox.X);
-			}
-			FOsdsCarVisualState State;
-			State.SpeedMps = 26.8224f;
-			State.EngineRpm = 4500.f;
-			TestEqual(TEXT("meridian_z speed readout, mph"), UOsdsCarPresentationComponent::DialTarget(TEXT("speed_mph"), State), 60.0, 0.01);
-			TestEqual(TEXT("meridian_z rpm readout"), UOsdsCarPresentationComponent::DialTarget(TEXT("rpm"), State), 4500.0, 0.01);
-			TestTrue(TEXT("meridian_z crossed-flags badge material is hidden"), L.Profile.RoleFor(TEXT("Interior_Badge"), TEXT("")) == EOsdsCarMaterialRole::Hidden);
-			for (const FOsdsRigSection& Section : L.Rigged.SteeringWheel.Sections)
-			{
-				const FString Name = L.Model.Materials.IsValidIndex(Section.MaterialIndex) ? L.Model.Materials[Section.MaterialIndex].Name : FString();
-				TestTrue(TEXT("no badge material on the wheel: ") + Name, !Name.Contains(TEXT("Badge")));
-			}
 	}
 	return true;
 }
@@ -634,16 +598,7 @@ bool FOsdsPresentationRigAllWheelsTest::RunTest(const FString& Parameters)
 		AddInfo(FString::Printf(TEXT("STEERINGWHEEL %-16s %-24s rim radius %.3f m, %d triangles turn, rim %d of 16 sectors, hub points %d, spoke points %d, reaches %.1f cm toward the dash, %d body triangles still inside the wheel"),
 			*CarId, How, L.Rigged.SteeringWheelRadiusM, W.Triangles, W.RimSectors, W.HubPoints, W.MidPoints, W.DeepestCm, W.StillInside));
 		TestTrue(FString::Printf(TEXT("%s: the turning part reaches the rim in at least 13 of 16 sectors (%d)"), *CarId, W.RimSectors), W.RimSectors >= 13);
-		// Open (not fixed here): the Grand Cherokee's low-polygon wheel is welded to its column; the rim and
-		// spokes turn, the hub does not (5 points). Listed until its wheel is declared in CarPresentation.json.
-		if (CarId == TEXT("grandcherokee13") && W.HubPoints < 12)
-		{
-			AddInfo(FString::Printf(TEXT("STEERINGWHEEL %-16s OPEN: the hub does not turn with the wheel (%d points near the column)"), *CarId, W.HubPoints));
-		}
-		else
-		{
-			TestTrue(FString::Printf(TEXT("%s: the hub turns with the wheel (%d points near the column)"), *CarId, W.HubPoints), W.HubPoints >= 12);
-		}
+		TestTrue(FString::Printf(TEXT("%s: the hub turns with the wheel (%d points near the column)"), *CarId, W.HubPoints), W.HubPoints >= 12);
 		TestTrue(FString::Printf(TEXT("%s: the spokes turn with the wheel (%d points between hub and rim)"), *CarId, W.MidPoints), W.MidPoints >= 12);
 	}
 	TestTrue(TEXT("cars with a model to check"), Checked >= 8);

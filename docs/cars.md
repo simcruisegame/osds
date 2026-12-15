@@ -3,8 +3,8 @@
 ## In short
 
 - This page is about the cars: which cars you can drive, where their numbers come from, and how they are checked. It is for curious players and for anyone adding or tuning a car.
-- **Four drivable cars** are in the car picker in 3.0: the 2001 Miata (the default), the Corvette C8, the 2015 Mini Cooper S and the 911 Carrera S (992). The other car files stay as traffic cars. 4.0 aims at ten Drivable cars under the rule in [ADR 0011](adr/0011-ten-drivable-cars-rule.md).
-- Removed in December 2026, because their models came from other games (issue 211): the Ford F-150 Raptor and the Jeep Grand Cherokee SRT8.
+- **Three drivable road cars** are in the car picker: the 2001 Miata (the default), the 2015 Mini Cooper S and the 911 Carrera S (992). Five race cars follow them. The Corvette C8 was in 3.0; it waits for a clean model (see Removed), and its car file, sources and benches stay. The other car files stay as traffic cars. 4.0 aims at ten Drivable cars under the rule in [ADR 0011](adr/0011-ten-drivable-cars-rule.md).
+- Removed in December 2026, because their models came from other games (issue 211): the Ford F-150 Raptor, the Jeep Grand Cherokee SRT8 and the body of the Corvette C8. `data/assets/licences.json` lists the three models (`refused_models`), and the licence check fails if one comes back.
 - Each car is one data file in [`data/cars/`](../data/cars/). Adding a car means writing data, not code.
 - Numbers come from published sources (maker specs, magazine road tests), and each one names its source. Guesses are labelled as estimates.
 - Every car is tested against a real road test: 0-60 mph, 70-0 mph braking and skidpad grip. It must land within 0.15 s, 5 ft and 0.02 g.
@@ -72,7 +72,7 @@ Every car follows the same steps, so a new car is measured, not guessed. `script
 
 Other results are from `checks/CarTrack.gd` (Godot, tag `godot-final`); published targets in brackets (mostly Car and Driver instrumented tests, cited in each file's `sources`). \* estimated target. ‡ derived from Car Life's measured 20 ft/s² from 80 mph (drum brakes). † open item, stated in the file: the magazine omits a 1 ft rollout worth about 0.3 s on a launch this hard while the bench times from rest, and from pedal-down at idle, where the car's launch control holds the engine at launch speed before the brake is released (not modelled). Before the slip-ratio tyre curve (main on 10 November 2026) the same bench read 7.95, 3.60 and 9.00 s; the roadster's 0.04 s comes from the driveline fix below, not from its tyres.
 
-The 1999 roadster is the original car of the game and keeps its own detailed model (`CarFinish.gd`); the Corvette and the Mustang wear real models downloaded from Sketchfab (see below). Four cars whose bodies were generated in Blender, the Kestrel S (2022 Civic Si), Tora RS (2022 WRX), Volta (Model 3 RWD) and Bison XL (F-150 2.7 EcoBoost), were removed in November 2026 because their generated models did not look like real cars; their calibrated car files remain in the git history for when real models are found. A saved choice of one of them, or `--car=` with an id that no longer exists, opens the 1999 roadster (`checks/CarRoster.gd` checks this).
+The 1999 roadster is the original car of the game and keeps its own detailed model (`CarFinish.gd`); the Mustang wears a real model downloaded from Sketchfab (see below). Four cars whose bodies were generated in Blender, the Kestrel S (2022 Civic Si), Tora RS (2022 WRX), Volta (Model 3 RWD) and Bison XL (F-150 2.7 EcoBoost), were removed in November 2026 because their generated models did not look like real cars; their calibrated car files remain in the git history for when real models are found. A saved choice of one of them, or `--car=` with an id that no longer exists, opens the 1999 roadster (`checks/CarRoster.gd` checks this).
 
 ## How a car is calibrated
 
@@ -116,7 +116,7 @@ What is published is used as published: mass, weight split where the maker gives
 
 ## Models
 
-Each car file names its model in `model_scene` and the driver's eye point in `driver_eye`; `godot-final:game/CarBody.gd` mounts the model, spins and steers the wheels, turns the steering wheel, lights the brake lamps and puts the camera in the driver's seat. The 1999 roadster keeps its detailed `CarFinish.gd` model and cockpit; the Corvette and the Mustang use downloaded models (below). Pick a car with **Car** in the road atlas (Tab); the drive reopens at the same place. `--car=<id>` selects one on the command line.
+Each car file names its model in `model_scene` and the driver's eye point in `driver_eye`; `godot-final:game/CarBody.gd` mounts the model, spins and steers the wheels, turns the steering wheel, lights the brake lamps and puts the camera in the driver's seat. The 1999 roadster keeps its detailed `CarFinish.gd` model and cockpit; the Mustang uses a downloaded model (below). Pick a car with **Car** in the road atlas (Tab); the drive reopens at the same place. `--car=<id>` selects one on the command line.
 
 ### The 1999 roadster against photographs
 
@@ -126,7 +126,7 @@ The Blender tooling that generated the retired cars' bodies (`authoring/cars/bui
 
 ## Real models from Sketchfab
 
-The 1965 Mustang and the Corvette Stingray (C8, the physics formerly shipped as Meridian Z) use downloaded models. The 911 Carrera S uses "Porsche 911 992 Carrera S" by Nieve5677 (CC BY 4.0); its four wheels are one node, so the rig cuts them by geometry, and the crest and lettering are removed. A car file with `"model_rig": {"fit": true}` is fitted by `godot-final:game/ModelRig.gd` when the car loads. It finds the four wheels, by name when the author separated them (the C8) or by cutting every triangle within a tyre radius of each ground-contact patch out of the body (the Mustang, whose wheels were merged into the body). It scales the model to the spec's wheelbase, turns it to face −Z, sets the hubs at static ride height, maps brake-lamp and glass materials, and hides badge surfaces. `checks/RigProbe.gd` prints what it found. Fitted sizes match the real cars: Mustang 4.62 m long (4.61 m real), C8 4.64 m (4.63 m).
+The 1965 Mustang uses a downloaded model. The Corvette Stingray (C8, the physics formerly shipped as Meridian Z) has no model now. The 911 Carrera S uses "Porsche 911 992 Carrera S" by Nieve5677 (CC BY 4.0); its four wheels are one node, so the rig cuts them by geometry, and the crest and lettering are removed. A car file with `"model_rig": {"fit": true}` is fitted by `godot-final:game/ModelRig.gd` when the car loads. It finds the four wheels, by name when the author separated them or by cutting every triangle within a tyre radius of each ground-contact patch out of the body (the Mustang, whose wheels were merged into the body). It scales the model to the spec's wheelbase, turns it to face −Z, sets the hubs at static ride height, maps brake-lamp and glass materials, and hides badge surfaces. `checks/RigProbe.gd` prints what it found. Fitted sizes match the real cars: Mustang 4.62 m long (4.61 m real).
 
 ## Your own model for a car (private)
 
@@ -140,7 +140,7 @@ At start the game reads it at run time (no import), and `ModelRig.gd` fits it li
 
 ## Traffic models from Sketchfab
 
-Moving and parked traffic use only real models listed in `data/art/traffic/manifest.json`: 1965 Ford Mustang, Corvette Stingray C8, 2018 Honda Accord, 2025 Honda CR-V, Chevrolet Tahoe, Honda Odyssey and Tesla Model 3 (all CC BY 4.0, credited in `licenses/Traffic models.txt`). The old low-poly sedan and pickup are no longer used for traffic, and the generated garage bodies have been removed from the game. Each merged model gets detail levels rebuilt at load, and `checks/TrafficLineup.gd` renders the fitted fleet in a row to check orientation (a model showing its tail from the front needs `"flip": true`). A model is accepted only if it looks at least as good as these; the Silverado (wheels missing) and Transit Connect (transparent materials) were rejected. `authoring/cars/sketchfab.mjs` fills that manifest:
+Moving and parked traffic use only real models listed in `data/art/traffic/manifest.json`: 1965 Ford Mustang, 2018 Honda Accord, 2025 Honda CR-V, Chevrolet Tahoe, Honda Odyssey and Tesla Model 3 (all CC BY 4.0, credited in `licenses/Traffic models.txt`). The old low-poly sedan and pickup are no longer used for traffic, and the generated garage bodies have been removed from the game. Each merged model gets detail levels rebuilt at load, and `checks/TrafficLineup.gd` renders the fitted fleet in a row to check orientation (a model showing its tail from the front needs `"flip": true`). A model is accepted only if it looks at least as good as these; the Silverado (wheels missing) and Transit Connect (transparent materials) were rejected. `authoring/cars/sketchfab.mjs` fills that manifest:
 
 ```
 bun authoring/cars/sketchfab.mjs search "generic sedan"

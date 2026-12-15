@@ -23,7 +23,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsCockpitRimOnRigTest, "OSDS.Gameplay.Cockpi
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 bool FOsdsCockpitRimOnRigTest::RunTest(const FString& Parameters)
 {
-	for (const FString& CarId : {FString(TEXT("nb1999")), FString(TEXT("mustang65")), FString(TEXT("meridian_z"))})
+	for (const FString& CarId : {FString(TEXT("nb1999")), FString(TEXT("mustang65")), FString(TEXT("porsche992"))})
 	{
 		FOsdsCarDefinition Car;
 		FOsdsCarPresentationProfile Profile;

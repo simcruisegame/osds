@@ -110,7 +110,7 @@ A timed lap alone on a Race track, against the ghost of the car's best valid lap
 ## Cars and driving
 
 **Drivable car**:
-A car the player can pick and drive. In 3.0 there are exactly four: Miata, Corvette, Mini, Porsche (ADR 0007; the Audi waits).
+A car the player can pick and drive. In 3.0 there are exactly four: Miata, Corvette, Mini, Porsche (ADR 0007; the Audi waits). The Corvette left the picker in December 2026 until it has a clean model (ADR 0011).
 _Avoid_: car (when it matters which kind)
 
 **Traffic car**:

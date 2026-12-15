@@ -10,7 +10,9 @@ Reads data/assets/licences.json (the register) and checks, against the repositor
   5. data/carla/props.json names no skipped CARLA asset;
   6. data/assets/cc0-manifest.json lists every Poly Haven and ambientCG id the texture manifest and
      cc0-extras.json want, each CC0-1.0 with a SHA-256 for every file;
-  7. a local data/art/cc0 folder holds nothing the manifest does not list.
+  7. a local data/art/cc0 folder holds nothing the manifest does not list;
+  8. no model of the register's refused_models (taken from other games, issue 211) is tracked, or named by id or
+     Sketchfab uid in the traffic manifest, a car file or CarPresentation.json.
 Run: python -I scripts/check-asset-licenses.py [--root DIR]
 """
 import argparse
@@ -81,6 +83,18 @@ def check(root, files=None):
             errors.append(f'{path}: no licence entry in data/assets/licences.json')
         elif source.get('tracked') is False or source.get('local_only') or any(path.startswith(f) for f in source.get('forbid_tracked', [])):
             errors.append(f'{path}: source {source["id"]} must not be tracked by git')
+
+    refused = register.get('refused_models', [])
+    for model in refused:
+        for path in files:
+            if f"/{model['id']}/" in path:
+                errors.append(f"{path}: refused model {model['id']} ({model['why']})")
+    data = [root / 'data' / 'art' / 'traffic' / 'manifest.json', root / 'Content' / 'Vehicles' / 'CarPresentation.json']
+    for file in data + sorted((root / 'data' / 'cars').glob('*.json')):
+        text = file.read_text(encoding='utf-8') if file.is_file() else ''
+        for model in refused:
+            if model['id'] in text or model['uid'] in text:
+                errors.append(f"{file.relative_to(root).as_posix()}: names refused model {model['id']} ({model['why']})")
 
     skip = load(root / 'data' / 'carla' / 'skip.json')['skip']
     for entry in skip:

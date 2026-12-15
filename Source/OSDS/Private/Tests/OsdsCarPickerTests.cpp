@@ -4,6 +4,8 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Misc/Paths.h"
+#include "Presentation/OsdsPresentationProfile.h"
 #include "Vehicle/CarDefinitionLoader.h"
 #include "Vehicle/OsdsCarPicker.h"
 
@@ -25,7 +27,7 @@ namespace
 
 	const TArray<FString>& Picker()
 	{
-		static const TArray<FString> List = { TEXT("nb2001_lowered"), TEXT("meridian_z"), TEXT("mini15s") };
+		static const TArray<FString> List = { TEXT("nb2001_lowered"), TEXT("porsche992"), TEXT("mini15s") };
 		return List;
 	}
 }
@@ -39,7 +41,7 @@ bool FOsdsCarPickerListTest::RunTest(const FString& Parameters)
 		MakeCar(TEXT("camaro87"), false, 0),
 		MakeCar(TEXT("mini15s"), true, 3),
 		MakeCar(TEXT("nb1999"), false, 0),
-		MakeCar(TEXT("meridian_z"), true, 2),
+		MakeCar(TEXT("porsche992"), true, 2),
 		MakeCar(TEXT("nb2001_lowered"), true, 1),
 	};
 	TArray<const FOsdsCarDefinition*> Pointers;
@@ -64,14 +66,23 @@ bool FOsdsCarPickerDataTest::RunTest(const FString& Parameters)
 	TArray<const FOsdsCarDefinition*> Pointers;
 	for (const FOsdsCarDefinition& Car : Cars) Pointers.Add(&Car);
 
-	// The Audi joins from its own fit ticket. The race cars follow the four road cars (the stock car is the first).
-	const TArray<FString> DataPicker = { TEXT("nb2001_lowered"), TEXT("meridian_z"), TEXT("mini15s"), TEXT("porsche992"), TEXT("stockcar"), TEXT("ovalcar"), TEXT("prototype"), TEXT("gt1"), TEXT("formulacar") };
-	TestEqual(TEXT("data/cars flags the Miata, Corvette, Mini, Porsche and the stock car"), OsdsCarPicker::DrivableIdsInPickerOrder(Pointers), DataPicker);
+	// The Audi joins from its own fit ticket. The Corvette (meridian_z) waits for a clean model
+	// (issue 211). The race cars follow the three road cars (the stock car is the first).
+	const TArray<FString> DataPicker = { TEXT("nb2001_lowered"), TEXT("mini15s"), TEXT("porsche992"), TEXT("stockcar"), TEXT("ovalcar"), TEXT("prototype"), TEXT("gt1"), TEXT("formulacar") };
+	TestEqual(TEXT("data/cars flags the Miata, Mini, Porsche and the race cars"), OsdsCarPicker::DrivableIdsInPickerOrder(Pointers), DataPicker);
 	for (const FOsdsCarDefinition& Car : Cars)
 	{
-		if (Car.Id == TEXT("nb1999") || Car.Id == TEXT("camaro87"))
+		if (Car.Id == TEXT("nb1999") || Car.Id == TEXT("camaro87") || Car.Id == TEXT("meridian_z"))
 		{
 			TestFalse(FString::Printf(TEXT("%s is not Drivable"), *Car.Id), Car.bDrivable);
+		}
+		if (Car.bDrivable)
+		{
+			FOsdsCarPresentationProfile Profile;
+			FString Error;
+			TestTrue(Car.Id + TEXT(": a Drivable car has a presentation ") + Error, OsdsPresentationProfiles::Load(Car.Id, Profile, Error));
+			TestTrue(Car.Id + TEXT(": a Drivable car has a model on disk"), FPaths::FileExists(OsdsPresentationProfiles::ModelFullPath(Profile.ModelPath)));
+			TestEqual(Car.Id + TEXT(": the car file names the same model"), Car.ModelScene, Profile.ModelPath);
 		}
 	}
 	return true;

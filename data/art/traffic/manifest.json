@@ -19,24 +19,6 @@
       ]
     },
     {
-      "id": "c8-790c40cc",
-      "uid": "790c40ccff6843eab0b7b4bd18421ff8",
-      "kind": "c8",
-      "length_m": 4.63,
-      "flip": false,
-      "scene": "data/art/traffic/c8-790c40cc/scene.gltf",
-      "title": "2019 Chevrolet Corvette C8 Stingray",
-      "author": "Hari Prasath R",
-      "author_url": "https://sketchfab.com/Haris3D",
-      "licence": "CC BY 4.0",
-      "source_url": "https://sketchfab.com/3d-models/2019-chevrolet-corvette-c8-stingray-790c40ccff6843eab0b7b4bd18421ff8",
-      "faces": 263691,
-      "fetched": "2026-11-10",
-      "branded": [
-        "chevrolet"
-      ]
-    },
-    {
       "id": "accord18-54c22744",
       "uid": "54c227442c4b42dfbaa25e474ad9d736",
       "kind": "accord18",

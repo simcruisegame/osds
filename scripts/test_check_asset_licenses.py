@@ -22,7 +22,8 @@ class CheckAssetLicenses(unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())
         root = self.dir
-        write(root, 'data/assets/licences.json', json.dumps({'asset_roots': ['data/art', 'Content'], 'sources': [
+        write(root, 'data/assets/licences.json', json.dumps({'asset_roots': ['data/art', 'Content'],
+            'refused_models': [{'id': 'rip-12345678', 'uid': '12345678abcd', 'why': 'taken from another game'}], 'sources': [
             {'id': 'carla', 'licence': 'CC-BY-4.0', 'paths': ['Content/Carla/'], 'tracked': False, 'credit_file': 'licenses/CARLA.txt', 'credit_mentions': ['CARLA']},
             {'id': 'ph', 'licence': 'CC0-1.0', 'paths': ['data/art/cc0/polyhaven/'], 'forbid_tracked': ['data/art/cc0/'], 'credit_file': 'licenses/CARLA.txt', 'credit_mentions': []},
             {'id': 'mega', 'licence': 'Fab', 'paths': ['Content/ThirdParty/Megascans/'], 'tracked': False, 'local_only': True, 'credit_file': 'licenses/CARLA.txt', 'credit_mentions': []},
@@ -83,6 +84,20 @@ class CheckAssetLicenses(unittest.TestCase):
 
     def test_tracked_cc0_file_fails(self):
         self.assertTrue(any('must not be tracked' in e for e in self.run_check(['data/art/cc0/polyhaven/a/x.jpg'])))
+
+    def test_refused_model_in_the_manifest_fails(self):
+        for model in ({'id': 'rip-12345678'}, {'id': 'renamed', 'uid': '12345678abcd'}):
+            write(self.dir, 'data/art/traffic/manifest.json', json.dumps({'models': [model]}))
+            self.assertTrue(any('names refused model' in e for e in self.run_check([])), model)
+
+    def test_refused_model_files_or_car_fail(self):
+        self.assertTrue(any('refused model' in e for e in self.run_check(['data/art/own/rip-12345678/scene.bin'])))
+        write(self.dir, 'data/cars/x.json', '{"model_scene": "data/art/traffic/rip-12345678/scene.gltf"}')
+        self.assertTrue(any('data/cars/x.json' in e for e in self.run_check([])))
+
+    def test_the_three_removed_models_stay_on_the_list(self):
+        register = json.loads((HERE.parent / 'data' / 'assets' / 'licences.json').read_text(encoding='utf-8'))
+        self.assertLessEqual({'c8-790c40cc', 'f150raptor18-096aa1ba', 'grandcherokee13-74686a75'}, {m['id'] for m in register['refused_models']})
 
     def test_non_cc0_set_fails(self):
         self.manifest['assets'][0]['licence'] = 'CC-BY-4.0'
