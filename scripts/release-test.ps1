@@ -14,7 +14,7 @@
       stuck traffic, white sky), -Seconds long, with frames every 5 s and at each event, close-ups
       of the wheel, cluster, mirrors and windscreen, the 10 fps video, the log, crash data, and the
       real graphics settings read back from the engine.
-  Places: the four hero roads, the 1999 Miata, the Mustang and the Corvette turning round them so
+  Places: the four hero roads, the 1999 Miata, the Mustang and the Porsche turning round them so
   each car drives each hero road once in three runs (the turn is set by -Seed), and -RandomCount
   ordinary US places from data\test-places.json (the same seeded draw as preflight.ps1 -Roads
   random), one car each. Then the controller menu test (scripts\pad-review.ps1) when it is there,
@@ -81,7 +81,7 @@ New-Item -ItemType Directory -Force (Join-Path $RunDir 'teams') | Out-Null
 $Started = Get-Date
 
 # The places: the hero roads with the cars turning round them, then the seeded ordinary places.
-$Cars = @('nb2001_lowered', 'mustang65', 'meridian_z')
+$Cars = @('nb2001_lowered', 'mustang65', 'porsche992')
 $Heroes = @('ocean-drive', 'dragon', 'nebraska', 'big-sur')
 $Plan = @()
 for ($I = 0; $I -lt $Heroes.Count; $I++) {

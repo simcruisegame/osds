@@ -62,7 +62,7 @@ Tips:
 
 ## Stability control (ESC)
 
-- These cars have it, as they do in real life: Corvette, Model 3, F-150 Raptor, Grand Cherokee, Odyssey, CR-V and the Mini Cooper S.
+- These cars have it, as they do in real life: Corvette, Model 3, Odyssey, CR-V and the Mini Cooper S.
 - It is on by default.
 - When the car starts to slide, it brakes one wheel and eases the engine. The **ESC light flashes** on the HUD while it works.
 - To turn it off: Pause menu > Your car > Stability control. Then you catch slides yourself. Your choice is saved.

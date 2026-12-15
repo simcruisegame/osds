@@ -423,11 +423,13 @@ bool UOsdsCarPresentationComponent::InitializeForCar(const FString& InCarId)
 		DialTargets.Add(Target);
 		DialShown.Add(0.0);
 		const bool bFace = !Built->Profile.Dials.IsValidIndex(SpecIndex) || Built->Profile.Dials[SpecIndex].bFace;
+		// The face's own material comes before its part: the part would take the shared one, and every parked car would show one dial.
+		UMaterialInstanceDynamic* Face = bFace ? MaterialFor(OsdsCarAssets::DialMaterialIndex(D), true) : nullptr;
 		if (bFace)
 		{
 			AddPart(this, Part, Part.PartToVehicle);
 		}
-		if (UMaterialInstanceDynamic* Face = bFace ? MaterialFor(OsdsCarAssets::DialMaterialIndex(D), true) : nullptr)
+		if (Face)
 		{
 			Face->SetTextureParameterValue(TEXT("BaseTexture"), Target);
 			Face->SetTextureParameterValue(TEXT("EmissiveTexture"), Target);

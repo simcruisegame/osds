@@ -37,7 +37,7 @@
 - **Download** the setup from [Releases](https://github.com/simcruisegame/osds/releases/latest), install it and play. You need Windows 10 or 11, a DirectX 12 graphics card with 6 GB, 16 GB of memory and an internet connection ([details](docs/install.md)).
 - **Drive anywhere in the US:** press `/` and type a US place. Tab (Menu on the controller) opens the pause menu: GPS route, famous roads, race tracks, car, view and settings.
 - **36 real race tracks:** Daytona, Talladega, Watkins Glen, Road America, Laguna Seca and more, with the published banking ([the tracks](docs/tracks.md)). Drive a hot lap against the ghost of your best lap, or start a race with up to 11 cars.
-- **Cars:** the 2001 Miata (turbo build), Corvette C8, MINI Cooper S, Porsche 911 Carrera S and more. Each car is checked against a published road test ([the cars](docs/cars.md)).
+- **Cars:** the 2001 Miata (turbo build), MINI Cooper S, Porsche 911 Carrera S and more. Each car is checked against a published road test ([the cars](docs/cars.md)).
 - **No account, no keys, no telemetry.** The game uses only free public data and keeps it in a cache on your disk. It sends nothing about you or your PC.
 - **Status:** OSDS is in active development and has known faults. See [Known issues](#known-issues).
 
@@ -81,12 +81,10 @@ All other controls, including stability control (ESC): [docs/controls.md](docs/c
 
 | | |
 |---|---|
-| ![The Corvette C8 on the banking at Daytona International Speedway, below the catch fence](docs/images/release-3.0.0/02-c8-daytona-chase.jpg) | ![From the Corvette C8's seat at Daytona](docs/images/release-3.0.0/03-c8-daytona-cockpit.jpg) |
-| *Corvette C8, Daytona* | *Corvette cockpit, Daytona* |
 | ![From the 2001 Miata's seat on the front straight at Road America](docs/images/release-3.0.0/04-miata-road-america-cockpit.jpg) | ![The Mini Cooper S at a junction in a small Maine town](docs/images/release-3.0.0/05-mini-maine-traffic-chase.jpg) |
 | *Miata cockpit, Road America* | *Mini Cooper S, Maine* |
-| ![The Corvette C8 on US 129, the Tail of the Dragon](docs/images/release-3.0.0/06-c8-tail-of-the-dragon-chase.jpg) | ![The Porsche 911 Carrera S on Ocean Drive, Miami Beach](docs/images/release-3.0.0/01-porsche-ocean-drive-chase.jpg) |
-| *Corvette C8, Tail of the Dragon* | *Porsche 911, Ocean Drive* |
+| ![The Porsche 911 Carrera S on Ocean Drive, Miami Beach](docs/images/release-3.0.0/01-porsche-ocean-drive-chase.jpg) | |
+| *Porsche 911, Ocean Drive* | |
 
 More in [docs/images/](docs/images/).
 
@@ -155,7 +153,7 @@ Code: [MIT](LICENSE). Data, imagery, models and fonts keep their own licences: [
 - Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL), via [OpenFreeMap](https://openfreemap.org/) / [OpenMapTiles](https://openmaptiles.org/); search by [Photon](https://photon.komoot.io/); buildings also from [Overture Maps](https://overturemaps.org/) and the USACE National Structure Inventory.
 - Elevation, aerial photos and land cover: USGS (3DEP), USDA (NAIP), LANDFIRE, MRLC (NLCD), Mapzen, NASA, Copernicus Sentinel-2. Tree heights: [CHMv2](https://registry.opendata.aws/dataforgood-fb-forestsv2/) by Meta and WRI, 2026, imagery © 2016 Vantor ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), changed. Climate: Köppen-Geiger 1991-2020, Beck et al. (2023), CC BY 4.0. Weather: [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0) and NOAA.
 - AI models: Stable Diffusion XL (textures), Real-ESRGAN, SatlasPretrain, Detectron2, run with ONNX Runtime ([details](CREDITS.md)).
-- Cars: Sketchfab models under CC BY 4.0, among them the Mazda MX-5 (NB) by [niev](https://sketchfab.com/niev), the 1965 Mustang by Kristian LaGrange, the Corvette C8 by Hari Prasath R, the Porsche 911 992 Carrera S by [Nieve5677](https://sketchfab.com/niev) and the 1985 Camaro IROC-Z by Tony; the Mini Cooper S is the [CARLA](https://carla.org/) Team's model. Signal poles, roadside plants and wall textures: CARLA simulator content (CC BY 4.0). Textures: Poly Haven, Innerscene, OpenGameArt (CC0). Font: Overpass (SIL OFL 1.1).
+- Cars: Sketchfab models under CC BY 4.0, among them the Mazda MX-5 (NB) by [niev](https://sketchfab.com/niev), the 1965 Mustang by Kristian LaGrange, the Porsche 911 992 Carrera S by [Nieve5677](https://sketchfab.com/niev) and the 1985 Camaro IROC-Z by Tony; the Mini Cooper S is the [CARLA](https://carla.org/) Team's model. Signal poles, roadside plants and wall textures: CARLA simulator content (CC BY 4.0). Textures: Poly Haven, Innerscene, OpenGameArt (CC0). Font: Overpass (SIL OFL 1.1).
 - Built with [Unreal Engine](https://www.unrealengine.com/) and [Bun](https://bun.com/).
 
 Car names are trademarks of their owners. OSDS uses them only to name the real cars that the models show.

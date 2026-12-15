@@ -10,8 +10,6 @@
     "model3": { "front_camber": false, "rear_camber": true, "rear_toe": true, "caster": false, "source": "Tesla alignment specification: front camber and caster not adjustable; rear camber and toe are" },
     "crv25": { "front_camber": false, "rear_camber": false, "rear_toe": true, "caster": false, "source": "estimate: rear toe eccentric only" },
     "odyssey18": { "front_camber": false, "rear_camber": false, "rear_toe": true, "caster": false, "source": "estimate: rear toe eccentric only" },
-    "grandcherokee13": { "front_camber": true, "rear_camber": true, "rear_toe": true, "caster": true, "source": "estimate: WK2 cam bolts front and rear" },
-    "f150raptor18": { "front_camber": true, "rear_camber": false, "rear_toe": false, "caster": true, "source": "estimate: front cam bolts; live rear axle" },
     "meridian_z": { "front_camber": true, "rear_camber": true, "rear_toe": true, "caster": true, "source": "OSDS's own sports car: a track car's full adjustment" }
   }
 }

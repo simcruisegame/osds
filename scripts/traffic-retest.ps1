@@ -51,7 +51,7 @@ $Cases = @(
     @{ Name = 'detroit-woodward-south'; Start = '42.3390,-83.0532'; Road = 'Woodward Avenue'; Car = 'nb2001_lowered'; Utc = '2026-11-12T17:32:14Z'; Seed = 29587; Stop = 0 },
     # (2) Turn-round and tile edges: Doraville, the motorway with tile borders where a red car cut in within
     # a car length at 37.0-37.2 s on c1a6b76 (same seed).
-    @{ Name = 'doraville-corvette'; Start = '33.8920,-84.2560'; Road = ''; Car = 'meridian_z'; Utc = '2026-11-12T17:37:01Z'; Seed = 10291; Stop = 0 },
+    @{ Name = 'doraville-porsche'; Start = '33.8920,-84.2560'; Road = ''; Car = 'porsche992'; Utc = '2026-11-12T17:37:01Z'; Seed = 10291; Stop = 0 },
     # (3) Gap acceptance: East Canfield Street (OSM class minor), Midtown Detroit, the 199 m block between
     # Woodward Avenue (primary; junction 42.35271,-83.06146) and John R Street (tertiary; junction about
     # 42.35360,-83.05935). Both cross roads rank above it, so the robot stops at either line. The start is
@@ -60,7 +60,7 @@ $Cases = @(
     # layer transportation_name), read 2026-11-14.
     @{ Name = 'detroit-canfield-junction'; Start = '42.35311,-83.06051'; Road = 'East Canfield Street'; Car = 'nb2001_lowered'; Utc = '2026-11-12T17:32:14Z'; Seed = 0; Stop = 10 }
 )
-if ($WithBixby) { $Cases += @{ Name = 'bixby-south'; Start = '36.3690,-121.9012'; Road = 'Cabrillo Highway'; Car = 'meridian_z'; Utc = '2026-11-12T20:08:00Z'; Seed = 15627; Stop = 0 } }
+if ($WithBixby) { $Cases += @{ Name = 'bixby-south'; Start = '36.3690,-121.9012'; Road = 'Cabrillo Highway'; Car = 'porsche992'; Utc = '2026-11-12T20:08:00Z'; Seed = 15627; Stop = 0 } }
 if ($OnlyCases) { $Only = $OnlyCases -split ','; $Cases = @($Cases | Where-Object { $Only -contains $_.Name }) }
 
 & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'gpu-wait.ps1') -TimeoutMinutes 60

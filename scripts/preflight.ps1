@@ -28,8 +28,8 @@
     and, on request only, ten places across the US for the world-detail checks: mojave,
     colorado-pass, kansas-plains, maine-forest, oregon-coast, atlanta-suburb, iowa-town,
     chicago, minnesota-north, south-texas (the car starts on the nearest road).
-  The default cars are the four 3.0 Drivable cars: nb2001_lowered (Miata), meridian_z (Corvette),
-  mini15s (Mini), and porsche992 (Porsche 911).
+  The default cars are the three Drivable road cars: nb2001_lowered (Miata), mini15s (Mini)
+  and porsche992 (Porsche 911).
   The roads other than Ocean Drive need the map helper (tools\atlas.exe) and the network.
 
 .EXAMPLE
@@ -40,7 +40,7 @@ param(
     # Show the game's window (default: off screen, -RenderOffScreen, nothing on the desktop).
     [switch]$ShowWindow,
     [string[]]$Roads = @('ocean-drive', 'dragon', 'nebraska', 'big-sur'),
-    [string[]]$Cars = @('nb2001_lowered', 'meridian_z', 'mini15s', 'porsche992'),
+    [string[]]$Cars = @('nb2001_lowered', 'mini15s', 'porsche992'),
     [int]$Seconds = 60,
     [string]$Utc = '2026-11-12T17:00:00Z',
     [string]$EngineDir = $(if ($env:UE_ROOT) { $env:UE_ROOT } else { 'C:\Program Files\Epic Games\UE_5.8' }),
@@ -195,7 +195,7 @@ foreach ($Road in $Roads) {
     } else { $Expanded += $Road }
 }
 $Roads = $Expanded
-$CarNames = @{ 'nb2001_lowered' = 'Miata'; 'mustang65' = 'Mustang'; 'meridian_z' = 'Corvette' }
+$CarNames = @{ 'nb2001_lowered' = 'Miata'; 'mustang65' = 'Mustang'; 'mini15s' = 'Mini'; 'porsche992' = 'Porsche 911' }
 
 # A game run needs no platform SDK check: skip the start-up call to Unreal Build Tool,
 # which waits while another checkout builds.

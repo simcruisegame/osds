@@ -93,13 +93,12 @@ An earlier scene model, DDRNet23-Slim trained on Cityscapes, was removed because
 
 ## Cars
 
-All car models are from [Sketchfab](https://sketchfab.com/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), except the Mini Cooper S, which is the [CARLA](https://carla.org/) Team's Mini (CC BY 4.0). The 1987 Camaro IROC-Z wears "1985 Chevrolet Camaro IROC-Z" by Tony. The game fits, rigs and re-materials them, and hides maker badges. Car names and brands are trademarks of their owners and are not licensed. Details: [`licenses/Traffic models.txt`](licenses/Traffic%20models.txt).
+All car models are from [Sketchfab](https://sketchfab.com/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), except the Mini Cooper S, which is the [CARLA](https://carla.org/) Team's Mini (CC BY 4.0). The 1987 Camaro IROC-Z wears "1985 Chevrolet Camaro IROC-Z" by Tony. The game fits, rigs and re-materials them, hides maker badges and paints maker marks out of the textures. Car names and brands are trademarks of their owners and are not licensed. Details: [`licenses/Traffic models.txt`](licenses/Traffic%20models.txt).
 
 | Car | Model and author |
 |---|---|
 | Mazda MX-5 Miata (NB), the player's car | ["Mazda MX-5 (NB) convertible HQ interior"](https://sketchfab.com/3d-models/mazda-mx-5-nb-convertible-hq-interior-5d103c567bee4c61ad66f04562049933) by [Nieve5677 (niev)](https://sketchfab.com/niev) |
 | 1965 Ford Mustang | ["1965 Ford Mustang Convertible"](https://sketchfab.com/3d-models/1965-ford-mustang-convertible-05f2a294087541ab82f681136d134344) by [Kristian LaGrange](https://sketchfab.com/kristian123) |
-| Corvette Stingray (C8) | ["2019 Chevrolet Corvette C8 Stingray"](https://sketchfab.com/3d-models/2019-chevrolet-corvette-c8-stingray-790c40ccff6843eab0b7b4bd18421ff8) by [Hari Prasath R](https://sketchfab.com/Haris3D) |
 | Porsche 911 Carrera S (992) | ["Porsche 911 992 Carrera S"](https://sketchfab.com/3d-models/porsche-911-992-carrera-s-318cfb7279a94e8f96095ec0236f02ad) by [Nieve5677 (niev)](https://sketchfab.com/niev) |
 | Stock Car (race car) | ["Custom Gen 4 Stock Car"](https://sketchfab.com/3d-models/custom-gen-4-stock-car-1154e18cb5c8404faa0285b713d3a7a2) by [SpeedX06](https://sketchfab.com/SpeedX06), who credits a friend, Tristan, for the head and tail lights; changed: scaled, wheelbase fitted, tyre lettering painted out, recoloured |
 | Open-Wheel Car (race car) | ["Fictional American Formula Oval"](https://sketchfab.com/3d-models/fictional-american-formula-oval-d158463844f44f6595644b3ce3ea68f7) by [CarlosCG31](https://sketchfab.com/CarlosCG31); changed: scaled, turned, tyre lettering painted out |
@@ -108,8 +107,6 @@ All car models are from [Sketchfab](https://sketchfab.com/) under [CC BY 4.0](ht
 | Formula Car (race car) | ["Formula F222 Ultimate"](https://sketchfab.com/3d-models/formula-f222-ultimate-de780743451748d6b5567b1e190c7908) by [CarlosCG31](https://sketchfab.com/CarlosCG31); changed: turned, wheels joined, plain colours |
 | Honda Accord | ["2018 Honda Accord"](https://sketchfab.com/3d-models/2018-honda-accord-54c227442c4b42dfbaa25e474ad9d736) by [roflowhale](https://sketchfab.com/roflowhale) |
 | Honda CR-V | ["2025 Honda CR-V 1.5 VTEC Turbo CVT"](https://sketchfab.com/3d-models/2025-honda-cr-v-15-vtec-turbo-cvt-91c6673859444597bf006a0ef8570005) by [Palma123 JAAT](https://sketchfab.com/palma123.jaat) |
-| Ford F-150 Raptor | ["2018 Ford F-150 Raptor"](https://sketchfab.com/3d-models/2018-ford-f-150-raptor-096aa1ba46984eeeb196b75f4d213a0a) by [Galaxy Car Showroom](https://sketchfab.com/adrianaflak09) |
-| Jeep Grand Cherokee SRT8 | ["2013 Jeep Grand Cherokee SRT8"](https://sketchfab.com/3d-models/2013-jeep-grand-cherokee-srt8-74686a75e26146a19337724a7e1d458a) by [Galaxy Car Showroom](https://sketchfab.com/adrianaflak09) |
 | Chevrolet Tahoe | ["Chevrolet Tahoe Suv"](https://sketchfab.com/3d-models/chevrolet-tahoe-suv-39b86984238941b0b6a46da6a8c31907) by [maznalamri80](https://sketchfab.com/maznalamri80) |
 | Honda Odyssey | ["Honda Odessey"](https://sketchfab.com/3d-models/honda-odessey-175ce6fbbb11469ab068965ce4854554) by [MattDoesBlender](https://sketchfab.com/MattDoesBlender) |
 | Tesla Model 3 | ["Tesla M3 model"](https://sketchfab.com/3d-models/tesla-m3-model-3a602469d7874d1397efa67182198705) by [wintrez](https://sketchfab.com/wintrez) |

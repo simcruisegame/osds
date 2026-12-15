@@ -9,7 +9,7 @@ models faster.
 |---|---|---|---|
 | 1 | The place starts: the start tile and its four corners fetch and build together (start boost: five at once; edge neighbours never at the same time) | helper processes, worker threads | 5-12 s each, in parallel |
 | 2 | Once three start tiles are under way (or after 4 s): the player's car model | game thread | light car 0.2-2.6 s; a Miata (38 MB) 11-13 s on a quiet PC, 30-37 s on a busy one |
-| 3 | Then the background car models, one a frame: every model a parked or traffic car can be (`OsdsParkedCars::AllCarIds`), light ones only: Corvette, Grand Cherokee, Model 3, F-150 Raptor, CR-V, Odyssey, '65 Mustang | game thread | about 5.5 s together |
+| 3 | Then the background car models, one a frame: every model a parked or traffic car can be (`OsdsParkedCars::AllCarIds`), light ones only: Corvette, Model 3, CR-V, Odyssey, '65 Mustang | game thread | about 5.5 s together |
 | 4 | Meanwhile the edge tiles fetch and build as the first five finish (installed between frames) | helper, workers; install on the game thread | 5-12 s each |
 | 5 | The car is placed once the 3 x 3 start tiles have collision and step 3 is done (180 s at most): the best start by the start rules, confirmed by a ground trace; then two tiles at a time again | game thread | under 1 s |
 | 6 | Traffic and parked cars appear with models already built | game thread | no build |

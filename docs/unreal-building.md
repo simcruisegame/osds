@@ -192,7 +192,7 @@ Tests: `OSDS.Vehicle.PlayerCars` (a good car loads; each way out of the folder i
 ## Car turntable captures
 
 ```powershell
-& 'C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe' 'D:\osds\OSDS.uproject' '/Engine/Maps/Entry?game=/Script/OSDS.OsdsTurntableGameMode' -game -windowed -ResX=1600 -ResY=900 -OsdsTurntable=nb1999,mustang65,meridian_z
+& 'C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe' 'D:\osds\OSDS.uproject' '/Engine/Maps/Entry?game=/Script/OSDS.OsdsTurntableGameMode' -game -windowed -ResX=1600 -ResY=900 -OsdsTurntable=nb1999,mustang65,porsche992
 ```
 
 `-OsdsTurntable=all` takes every car in `Content/Vehicles/CarPresentation.json`; `-OsdsTurntableOut=DIR` changes the output folder (default `Saved/Screenshots/Turntable`); `-OsdsTurntableStay` keeps the game open afterwards. The first run of a car builds its meshes (the NB's Nanite body takes about 30 s once, then comes from the DDC). Each car gives 13 PNGs and a section of `report.txt`. In a running game the console command `OSDS.Turntable [ids|all] [dir]` does the same. See [unreal-architecture.md](unreal-architecture.md) for how the cars are built.
@@ -266,7 +266,7 @@ Options:
 
 | Argument | Effect |
 |---|---|
-| `-OsdsCar=mustang65` | Another car from `data/cars/` (`nb2001`, the default; `nb1999`, `mustang65`, `meridian_z`) |
+| `-OsdsCar=mustang65` | Another car from `data/cars/` (`nb2001`, the default; `nb1999`, `mustang65`, `porsche992`) |
 | `-OsdsUtc=2026-11-11T16:00:00Z` | Fix the clock (11:00 in Miami Beach) instead of the morning start |
 | `-OsdsHelpers=2` | Turn helpers at a track for this run: 0 none, 1 the corner card, 2 the card and the racing line |
 | `-OsdsRace=3` | A race at the track (level 1 Rookie to 5 Ace) once the car stands on loaded ground for 3 s |
@@ -408,7 +408,7 @@ It exits 0 only when every item has a verdict and none is FAIL. `scripts\preflig
 `launch-review.ps1` first runs the cockpit steer test (`-OsdsCockpitTest`; `-NoCockpit` leaves it out). For one car or all of them on their own:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\cockpit-review.ps1 -Cars nb2001_lowered,mustang65,meridian_z
+powershell -ExecutionPolicy Bypass -File scripts\cockpit-review.ps1 -Cars nb2001_lowered,mustang65,porsche992
 ```
 
 (no `-Cars`: every car in `data\cars`). With the car at rest in the driver's seat (Ocean Drive, offline, Ultra, traffic off), the stick goes to the centre, half lock and full lock both ways, and each pose is held for 2 s. At each pose the game reads, in the car's own frame, the transforms of the steering wheel, the dial faces, the needles and the body. It also takes two frames: as the driver sees it, and with the steering wheel hidden. It FAILs when:
@@ -455,7 +455,7 @@ The view fails when: less than 70 % of the rays below the horizon hit the real w
 
 ### Pre-flight check
 
-The owner gets a play-test build only after it passes the pre-flight. `scripts\preflight.ps1` drives each hero road with each hero car (12 runs: Ocean Drive, US 129 Tail of the Dragon, Princeton Road gravel in Nebraska and CA-1 Big Sur, with the Miata `nb2001_lowered`, the Mustang `mustang65` and the Corvette `meridian_z`). It runs one game at a time under the editor lock, at Ultra, 1280x720, at a fixed midday time (`-Utc`), without live feeds. Every game quits itself. The roads other than Ocean Drive need the map helper and the network.
+The owner gets a play-test build only after it passes the pre-flight. `scripts\preflight.ps1` drives each hero road with each hero car (12 runs: Ocean Drive, US 129 Tail of the Dragon, Princeton Road gravel in Nebraska and CA-1 Big Sur, with the Miata `nb2001_lowered`, the Mini `mini15s` and the Porsche 911 `porsche992`). It runs one game at a time under the editor lock, at Ultra, 1280x720, at a fixed midday time (`-Utc`), without live feeds. Every game quits itself. The roads other than Ocean Drive need the map helper and the network.
 
 In each game, `-OsdsPreflight` (`AOsdsPreflight`) waits for the start's `VIEWCHECK` line, then drives the road for 60 s (`-OsdsPreflightSeconds=N`) through the real input stack. It keeps to the right lane of the road ribbon under the car, near the road's speed limit, and slows for curves (3 m/s² sideways) and for cars ahead. It records the view at 10 frames a second. It measures and judges:
 

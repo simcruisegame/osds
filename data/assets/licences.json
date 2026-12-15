@@ -1,6 +1,11 @@
 {
  "about": "The licence register: every shipped asset belongs to one source here, and scripts/check-asset-licenses.py (fast tier) fails on a tracked asset no source covers, on a source without a licence or a credit, and on anything local-only that git tracks. Add the source first, then the files. 'paths' are repo-relative prefixes (a trailing slash is a folder).",
  "asset_roots": ["Content", "data/art", "data/fonts", "data/brand", "data/climate", "data/sound"],
+ "refused_models": [
+  {"id": "c8-790c40cc", "uid": "790c40ccff6843eab0b7b4bd18421ff8", "why": "taken from another game (page credits Forza Horizon 4); removed December 2026, issue 211"},
+  {"id": "f150raptor18-096aa1ba", "uid": "096aa1ba46984eeeb196b75f4d213a0a", "why": "taken from another game (page says Need for Speed Heat); removed December 2026, issue 211"},
+  {"id": "grandcherokee13-74686a75", "uid": "74686a75e26146a19337724a7e1d458a", "why": "taken from another game (page says Need for Speed World); removed December 2026, issue 211"}
+ ],
  "sources": [
   {"id": "carla", "name": "CARLA simulator content (CARLA Team, CVC)", "licence": "CC-BY-4.0", "url": "https://bitbucket.org/carla-simulator/carla-content",
    "paths": ["Content/Carla/"], "tracked": false, "credit_file": "licenses/CARLA.txt", "credit_mentions": ["CARLA"],
