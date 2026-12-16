@@ -525,6 +525,11 @@ bool OsdsPresentationProfiles::Load(const FString& CarId, FOsdsCarPresentationPr
 			OutProfile.bHasSteeringWheelRim = true;
 			(*Steering)->TryGetNumberField(TEXT("radius"), OutProfile.SteeringWheelRadiusM);
 		}
+		const TArray<TSharedPtr<FJsonValue>>* Yoke = nullptr;
+		if ((*Steering)->TryGetArrayField(TEXT("yoke_m"), Yoke) && Yoke && Yoke->Num() == 3)
+		{
+			OutProfile.SteeringWheelYokeM = FVector((*Yoke)[0]->AsNumber(), (*Yoke)[1]->AsNumber(), (*Yoke)[2]->AsNumber());
+		}
 		const TArray<TSharedPtr<FJsonValue>>* Parts = nullptr;
 		if ((*Steering)->HasField(TEXT("parts")) && (!(*Steering)->TryGetArrayField(TEXT("parts"), Parts) || !Parts || Parts->Num() == 0))
 		{

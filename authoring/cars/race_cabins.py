@@ -115,7 +115,7 @@ def add_screen(bm, centre, width, height, tilt, slot):
         loop[uv].uv = at[loop.vert]
 
 
-def race_wheel(centre, tilt, display):
+def race_wheel(centre, tilt, display, fit_width=1.0):
     """A rectangular race wheel (about 30 x 18 cm, estimate) on its column; replaces the model's
     round one. The display, when asked for, sits in its middle, as on open-wheel and prototype cars."""
     for o in [o for o in bpy.data.objects if o.name.startswith('steering')]:
@@ -141,11 +141,16 @@ def race_wheel(centre, tilt, display):
             add_tube(bm, p(side * 0.102, z, 0.012), p(side * 0.102, z, 0.024), 0.009, slot, 10)
     add_tube(bm, p(-0.095, 0.092), p(0.095, 0.092), 0.012, 0)
     add_tube(bm, p(-0.09, -0.092), p(0.09, -0.092), 0.012, 0)
+    add_tube(bm, p(0, 0, -0.045), p(0, 0, -0.012), 0.03, 0)                          # hub boss on the column
     add_box(bm, p(0, -0.005), (0.026, 0.19, 0.12), 0, pitch=-tilt)  # top away from the driver, as the wheel
     for x in (-0.06, -0.02, 0.02, 0.06):
         add_tube(bm, p(x, -0.066, 0.012), p(x, -0.066, 0.026), 0.009, 4 if x < 0 else 3, 10)
     if display:
         add_screen(bm, p(0, 0.035, 0.016), 0.124, 0.062, tilt, 2)
+    # The game fits some models across to the car's track, wheel and all: undo that here, so the wheel
+    # keeps its true width on screen.
+    for v in bm.verts:
+        v.co.x /= fit_width  # Blender x is across the car
     mesh_object('steering wheel', bm, mats)
     # the column: it does not turn
     col = bmesh.new()
@@ -221,7 +226,7 @@ def formulacar():
 def prototype():
     # A black strut hung from the roof into the middle of the view.
     cut('body', lambda c, m: not (0.2 < c.x < 1.3 and abs(c.y) < 0.22 and c.z > 0.86))
-    race_wheel((0.77, 0.0, 0.595), 14.0, display=True)
+    race_wheel((0.77, 0.0, 0.595), 14.0, display=True, fit_width=1.073)
     # A flat matt dash shelf hides the nose's inside and the body's lettering seen from behind.
     panels('cab_dash', (0.012, 0.012, 0.013), 0.85,
            ((0.99, 0.0, 0.645), (0.22, 0.66, 0.02), 4.0),
