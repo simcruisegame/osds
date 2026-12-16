@@ -11,6 +11,7 @@
 #include "Rendering/OsdsShaderSafety.h"
 #include "Environment/OsdsEnvironment.h"
 #include "Environment/OsdsEnvironmentSubsystem.h"
+#include "Environment/OsdsGraphics.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/StaticMesh.h"
@@ -304,7 +305,9 @@ void AOsdsGrassField::GrowCell(const FIntVector4& Key, AOsdsWorldTile* Tile, con
 	// 10 m nearer than it is now, so a cell the camera drives towards does not grow again every few metres.
 	const float Share = CellShare(Dist, 10.0);
 	Cell.Share = Share;
-	const float Density = FMath::Clamp(CVarGrassDensity.GetValueOnGameThread(), 0.25f, 2.f);
+	// All of it cost 1.5 ms p95 in a town of lawns at High (4.0.0: half as many tufts); 0.6 saves most of that.
+	const float Preset = FOsdsGraphics::Current() == EOsdsGraphicsPreset::Ultra ? 1.f : 0.6f;
+	const float Density = FMath::Clamp(CVarGrassDensity.GetValueOnGameThread() * Preset, 0.25f, 2.f);
 	// Candidates for the densest kind here, at full density; each takes its own kind's share. A candidate's place
 	// depends on its number alone, so a cell grown again denser keeps every tuft it had; its number over the whole is
 	// its rank, which the material compares with the share it wants at its distance (1.15: the grow-in band).
