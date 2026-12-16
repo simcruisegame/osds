@@ -24,7 +24,6 @@ namespace
 	constexpr double FilletClearance = 1.15;  // a sharp bend gets a radius this many times the ribbon's outer half width
 	constexpr double PinSpanM = 30.0;         // boundary pin fade (and superelevation run-out)
 	constexpr double JoinFadeM = 15.0;        // RoadSurface.gd JOIN_FADE_M
-	constexpr double SeamKeepM = 15.0;        // the running join starts this far from a seam and is whole at twice it (estimate)
 	constexpr double TrackJoinFadeM = 45.0;   // the same on a race track (estimate)
 	constexpr double JoinProtectM = 10.0;     // joins fade out this close to a pinned boundary end
 	constexpr double JoinStepM = 0.5;         // station spacing where ribbons overlap
@@ -1818,147 +1817,59 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 					return false;
 				};
 				const bool bSharedStart = SharedSeam(true), bSharedEnd = SharedSeam(false);
-				// The join, the 4.0 way (bRunOn false: race tracks, and near a seam) or running on along the road.
-				const TArray<FOsdsRibbonStation> Unjoined = Ribbon.St;
-				auto Join = [&](bool bRunOn)
+				int32 Lo = 0;
+				for (int32 i = 0; i < N; ++i)
 				{
-					// The nearest joined station before and after each station, per column. A road between two
-					// junctions eases from one's offset to the other's; taking the nearer one's alone flipped the
-					// offset halfway between them, in one station (N6: steps on the road's own mesh).
-					TArray<int32> Before[5], After[5];
-					for (int32 c = 0; c < 5 && bRunOn; ++c)
+					FOsdsRibbonStation& St = Ribbon.St[i];
+					// The stations within the fade (stations run in S order).
+					while (Lo < N && Ss[Lo] < St.S - Fade) ++Lo;
+					// The nearest snapped stations (the strongest weight) give the offsets: means over
+					// every station in reach mixed two junctions' offsets and made more steps
+					// (OSDS.World.RoadSteps: 362 steps over 2 cm against 236).
+					double ColBest[5] = { 0, 0, 0, 0, 0 }, ColWeight[5] = { 0, 0, 0, 0, 0 };
+					for (int32 j = Lo; j < N && Ss[j] <= St.S + Fade; ++j)
 					{
-						Before[c].Init(INDEX_NONE, N); After[c].Init(INDEX_NONE, N);
-						for (int32 i = 0; i < N; ++i) Before[c][i] = Snapped[c][i] ? i : i > 0 ? Before[c][i - 1] : INDEX_NONE;
-						for (int32 i = N - 1; i >= 0; --i) After[c][i] = Snapped[c][i] ? i : i + 1 < N ? After[c][i + 1] : INDEX_NONE;
-					}
-					TArray<double> Protects;
-					Protects.Init(1.0, N);
-					int32 Lo = 0;
-					for (int32 i = 0; i < N; ++i)
-					{
-						FOsdsRibbonStation& St = Ribbon.St[i];
-						// The stations within the fade (stations run in S order).
-						while (Lo < N && Ss[Lo] < St.S - Fade) ++Lo;
-						// The nearest snapped stations (the strongest weight) give the offsets: means over
-						// every station in reach mixed two junctions' offsets and made more steps
-						// (OSDS.World.RoadSteps: 362 steps over 2 cm against 236).
-						double ColBest[5] = { 0, 0, 0, 0, 0 }, ColWeight[5] = { 0, 0, 0, 0, 0 };
-						for (int32 c = 0; c < 5 && bRunOn; ++c)
-						{
-							const int32 Ja = Before[c][i], Jb = After[c][i];
-							if (Ja == INDEX_NONE && Jb == INDEX_NONE) continue;
-							const double Da = Ja != INDEX_NONE ? St.S - Ss[Ja] : 0.0, Db = Jb != INDEX_NONE ? Ss[Jb] - St.S : 0.0;
-							const double ToB = Ja == INDEX_NONE ? 1.0 : Jb == INDEX_NONE ? 0.0 : Smooth01(Da / FMath::Max(Da + Db, 1e-6));
-							const double Wa = Ja != INDEX_NONE ? (1.0 - ToB) * Smooth01(1.0 - Da / Fade) : 0.0;
-							const double Wb = Jb != INDEX_NONE ? ToB * Smooth01(1.0 - Db / Fade) : 0.0;
-							ColWeight[c] = Wa + Wb;
-							if (ColWeight[c] <= 0.0) continue;
-							ColBest[c] = ((Wa > 0.0 ? Wa * (Snap[c][Ja] - Own[c][Ja]) : 0.0) + (Wb > 0.0 ? Wb * (Snap[c][Jb] - Own[c][Jb]) : 0.0)) / ColWeight[c];
-						}
-						for (int32 j = Lo; !bRunOn && j < N && Ss[j] <= St.S + Fade; ++j)
-						{
-							const double Wj = Smooth01(1.0 - FMath::Abs(St.S - Ss[j]) / Fade);
-							if (Wj <= 0.0) continue;
-							for (int32 c = 0; c < 5; ++c)
-							{
-								if (Snapped[c][j] && Wj > ColWeight[c]) { ColWeight[c] = Wj; ColBest[c] = Snap[c][j] - Own[c][j]; }
-							}
-						}
-						// Never move a pinned seam end: the neighbour tile cannot see this junction.
-						double Protect = 1.0;
-						if (Ribbon.bStartOnBoundary && !bSharedStart) Protect = FMath::Min(Protect, Smooth01((St.S - Ribbon.St[0].S) / JoinProtectM));
-						if (Ribbon.bEndOnBoundary && !bSharedEnd) Protect = FMath::Min(Protect, Smooth01((Ribbon.St.Last().S - St.S) / JoinProtectM));
-						// A column out of reach uses the other columns' tapered offsets. Using the
-						// nearest station's mean abruptly changed which columns contributed at Hazard.
-						double WeightedShift = 0.0, TotalWeight = 0.0, MaxWeight = 0.0;
+						const double Wj = Smooth01(1.0 - FMath::Abs(St.S - Ss[j]) / Fade);
+						if (Wj <= 0.0) continue;
 						for (int32 c = 0; c < 5; ++c)
 						{
-							WeightedShift += ColBest[c] * ColWeight[c];
-							TotalWeight += ColWeight[c];
-							MaxWeight = FMath::Max(MaxWeight, ColWeight[c]);
+							if (Snapped[c][j] && Wj > ColWeight[c]) { ColWeight[c] = Wj; ColBest[c] = Snap[c][j] - Own[c][j]; }
 						}
-						const double Shift = TotalWeight > 0.0 ? WeightedShift / TotalWeight * MaxWeight * Protect : 0.0;
+					}
+					// Never move a pinned seam end: the neighbour tile cannot see this junction.
+					double Protect = 1.0;
+					if (Ribbon.bStartOnBoundary && !bSharedStart) Protect = FMath::Min(Protect, Smooth01((St.S - Ribbon.St[0].S) / JoinProtectM));
+					if (Ribbon.bEndOnBoundary && !bSharedEnd) Protect = FMath::Min(Protect, Smooth01((Ribbon.St.Last().S - St.S) / JoinProtectM));
+					// A column out of reach uses the other columns' tapered offsets. Using the
+					// nearest station's mean abruptly changed which columns contributed at Hazard.
+					double WeightedShift = 0.0, TotalWeight = 0.0, MaxWeight = 0.0;
+					for (int32 c = 0; c < 5; ++c)
+					{
+						WeightedShift += ColBest[c] * ColWeight[c];
+						TotalWeight += ColWeight[c];
+						MaxWeight = FMath::Max(MaxWeight, ColWeight[c]);
+					}
+					const double Shift = TotalWeight > 0.0 ? WeightedShift / TotalWeight * MaxWeight * Protect : 0.0;
+					for (int32 c = 0; c < 5; ++c)
+					{
+						St.Column(c) += ColWeight[c] > 0.0 ? ColBest[c] * ColWeight[c] * Protect : Shift;
+					}
+					St.Z += St.HC - Own[2][i]; // Z is the centre column's height
+					if (Protect >= 0.999)
+					{
+						// Inside the other carriageway this one is that surface.
 						for (int32 c = 0; c < 5; ++c)
 						{
-							if (!bRunOn) St.Column(c) += ColWeight[c] > 0.0 ? ColBest[c] * ColWeight[c] * Protect : Shift;
-							// A column's own offset takes over from the others' mean as its weight grows, with no switch.
-							else if (MaxWeight > 0.0) St.Column(c) += ColBest[c] * ColWeight[c] * Protect + Shift * (1.0 - ColWeight[c] / MaxWeight);
-						}
-						St.Z += St.HC - Own[2][i]; // Z is the centre column's height
-						Protects[i] = Protect;
-						if (!bRunOn && Protect >= 0.999)
-						{
-							// Inside the other carriageway this one is that surface.
-							for (int32 c = 0; c < 5; ++c)
+							if (Snapped[c][i]) St.Column(c) = Snap[c][i];
+							else if (Capped[c][i])
 							{
-								if (Snapped[c][i]) St.Column(c) = Snap[c][i];
-								else if (Capped[c][i])
-								{
-									// Keep the two adjacent columns anchored to the same parallel road.
-									// The station fade can otherwise dip below the shared upper edge.
-									const bool bParallelEdge = (c == 0 || c == 4) && ParallelEdge[c / 4][i];
-									St.Column(c) = bParallelEdge ? Cap[c][i] : FMath::Min(St.Column(c), Cap[c][i]);
-								}
+								// Keep the two adjacent columns anchored to the same parallel road.
+								// The station fade can otherwise dip below the shared upper edge.
+								const bool bParallelEdge = (c == 0 || c == 4) && ParallelEdge[c / 4][i];
+								St.Column(c) = bParallelEdge ? Cap[c][i] : FMath::Min(St.Column(c), Cap[c][i]);
 							}
-							St.Z = St.HC;
 						}
-					}
-					// Inside the other carriageway this one is that surface. Just outside it, this one stays under its
-					// edge, and the drop that takes fades out along the road like a join: cut off at the last
-					// capped station, it was a step of its own. A joined or capped station holds its own drop
-					// exactly (a neighbour's larger one would sink it under the edge it meets).
-					for (int32 c = 0; c < 5 && bRunOn; ++c)
-					{
-						TArray<double> Drop;
-						Drop.Init(0.0, N);
-						auto Held = [&](int32 i) { return Snapped[c][i] || Capped[c][i]; };
-						for (int32 i = 0; i < N; ++i)
-						{
-							if (Capped[c][i] && !Snapped[c][i]) Drop[i] = FMath::Max(0.0, Ribbon.St[i].Column(c) - Cap[c][i]) * Protects[i];
-						}
-						for (int32 i = 0, Last = INDEX_NONE; i < N; ++i)
-						{
-							if (Held(i)) { Last = i; continue; }
-							int32 Next = i;
-							while (Next < N && !Held(Next)) ++Next;
-							for (int32 k = i; k < Next; ++k)
-							{
-								const double Da = Last != INDEX_NONE ? Ss[k] - Ss[Last] : 0.0, Db = Next < N ? Ss[Next] - Ss[k] : 0.0;
-								const double ToB = Last == INDEX_NONE ? 1.0 : Next >= N ? 0.0 : Smooth01(Da / FMath::Max(Da + Db, 1e-6));
-								Drop[k] = ((Last != INDEX_NONE ? Drop[Last] * (1.0 - ToB) * Smooth01(1.0 - Da / Fade) : 0.0)
-									+ (Next < N ? Drop[Next] * ToB * Smooth01(1.0 - Db / Fade) : 0.0)) * Protects[k];
-							}
-							i = Next - 1;
-						}
-						for (int32 i = 0; i < N; ++i)
-						{
-							FOsdsRibbonStation& St = Ribbon.St[i];
-							if (Snapped[c][i]) { if (Protects[i] >= 0.999) St.Column(c) = Snap[c][i]; }
-							// Keep the two adjacent columns anchored to the same parallel road.
-							else if (Capped[c][i] && Protects[i] >= 0.999 && (c == 0 || c == 4) && ParallelEdge[c / 4][i]) St.Column(c) = Cap[c][i];
-							else St.Column(c) -= Drop[i];
-						}
-					}
-					if (bRunOn) for (FOsdsRibbonStation& St : Ribbon.St) St.Z = St.HC;
-				};
-				Join(false);
-				if (!Ribbon.bTrack)
-				{
-					// Within SeamKeepM of a seam the road stays as the 4.0 join builds it: running on there left
-					// a few steps more across tile seams (99 against 95, OSDS.World.RoadSteps.AcrossSeams).
-					TArray<FOsdsRibbonStation> AtSeams = MoveTemp(Ribbon.St);
-					Ribbon.St = Unjoined;
-					Join(true);
-					const double S0 = Unjoined[0].S, S1 = Unjoined.Last().S;
-					for (int32 i = 0; i < N; ++i)
-					{
-						FOsdsRibbonStation& St = Ribbon.St[i];
-						const double D = FMath::Min(Ribbon.bStartOnBoundary ? St.S - S0 : TNumericLimits<double>::Max(),
-							Ribbon.bEndOnBoundary ? S1 - St.S : TNumericLimits<double>::Max());
-						const double W = D >= 2.0 * SeamKeepM ? 1.0 : Smooth01((D - SeamKeepM) / SeamKeepM);
-						for (int32 c = 0; c < 5; ++c) St.Column(c) = FMath::Lerp(AtSeams[i].Column(c), St.Column(c), W);
-						St.Z = FMath::Lerp(AtSeams[i].Z, St.Z, W);
+						St.Z = St.HC;
 					}
 				}
 			}

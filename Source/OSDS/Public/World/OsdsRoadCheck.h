@@ -45,42 +45,8 @@ struct OSDS_API FOsdsEdgeStep
 	bool bNearOtherRoad = false; // another carriageway within the sampled band
 };
 
-/** A step where a road crosses from one tile to the next (OsdsRoadCheck::FindSeamSteps). */
-struct OSDS_API FOsdsSeamStep
-{
-	int32 Ribbon = INDEX_NONE;   // in the first tile
-	double Lateral = 0.0;        // share of the half width
-	FVector2d PositionM = FVector2d::ZeroVector; // first tile's metres
-	double JumpCm = 0.0;         // 0 for a gap
-	bool bGap = false;           // road before and after, none here
-};
-
-/** Ground above a carriageway (OsdsRoadCheck::FindGroundOverRoad). */
-struct OSDS_API FOsdsGroundOver
-{
-	int32 Ribbon = INDEX_NONE;   // -2 - i: turnaround pad i
-	int32 Station = 0;
-	FVector2d PositionM = FVector2d::ZeroVector; // the road's tile metres
-	double OverCm = 0.0;
-	bool bNeighbourGround = false; // the other tile's ground, under this road's overhang
-	bool bSeamCell = false;        // a ground triangle with a vertex on the seam
-};
-
 namespace OsdsRoadCheck
 {
-	/** The wheel-line steps (and gaps) within 4 m of where A's ribbons cross onto B, the tile at A + Step, over both tiles' road faces. */
-	OSDS_API TArray<FOsdsSeamStep> FindSeamSteps(const FOsdsTileBuild& A, const FOsdsTileBuild& B, const FIntPoint& Step, double ThresholdCm, int32& OutCrossings);
-
-	/**
-	 * Where ground stands over a drawn carriageway face (exact: each road triangle clipped by each ground triangle), worst
-	 * first, one per 3 m. GroundStep is the tile of Ground relative to Road: (0, 0) for the tile's own. Ground
-	 * over a road that another carriageway covers within 1 m is not seen and not counted.
-	 */
-	OSDS_API TArray<FOsdsGroundOver> FindGroundOverRoad(const FOsdsTileBuild& Road, const FOsdsTileBuild& Ground, const FIntPoint& GroundStep, double ThresholdCm);
-
-	/** The ribbon whose carriageway face lies at height H at P; -1: no carriageway (a shoulder, a corner fill); -2 - i: pad i. */
-	OSDS_API void FaceOwners(const FOsdsTileBuild& Build, TArrayView<const FVector> PointsM, TArray<int32>& OutOwners);
-
 	inline constexpr double DefaultEdgeThresholdCm = 5.0;
 
 	/** Edge steps above ThresholdCm, largest first, one per 3 m. */
