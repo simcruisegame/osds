@@ -127,6 +127,7 @@ The car physics are calibrated against published road tests (Car and Driver, Mot
 | Street oak mesh | [Innerscene](https://www.innerscene.com/tools/library/3d-parts/oak-street-tree-detailed-leaves-a273fef9) | CC0 |
 | Building facades | ["Free Urban Textures"](https://opengameart.org/content/free-urban-textures-buildings-apartments-shop-fronts) by Scouser, OpenGameArt | CC0 |
 | Foliage | [paramecij's vegetation base texture pack](https://opengameart.org/content/paramecijs-vegetation-base-texture-pack), OpenGameArt | CC0 |
+| Tree crowns, leaf and needle sprays (`data/art/trees`: `crown-*.glb`, `cluster-*.png`, `spray-*.png`) | Ours, drawn and built by `lab/leaf_art.py`, `lab/trees/twigs.py` and `lab/tree_crowns.py` | MIT, like the repository |
 | Fine-detail kit | Made with Stable Diffusion XL (see [AI models](#ai-models)) | Ours, made under CreativeML Open RAIL++-M |
 
 ## CARLA art (street furniture, roadside plants, facade textures, the Mini)
