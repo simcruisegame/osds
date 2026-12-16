@@ -34,10 +34,10 @@
   "description": "A free, open-source driving simulator for Windows. Type any US address and drive the real roads there, or race at 36 real US race tracks. The world is built live from OpenStreetMap, USGS elevation and aerial photographs. Realistic car physics with stability control, a GPS, wheel and controller support. Made in Unreal Engine 5.",
   "image": "https://simcruisegame.github.io/osds/images/social-preview.png",
   "screenshot": [
-    "https://simcruisegame.github.io/osds/images/release-3.0.0/01-porsche-ocean-drive-chase.jpg",
-    "https://simcruisegame.github.io/osds/images/release-3.0.0/01-porsche-ocean-drive-chase.jpg",
-    "https://simcruisegame.github.io/osds/images/release-2.0.4/06-miata-big-sur-chase.jpg",
-    "https://simcruisegame.github.io/osds/images/release-2.0.2/01-gps-route-ocean-drive.jpg"
+    "https://simcruisegame.github.io/osds/images/release-4.0.0/01-hero.jpg",
+    "https://simcruisegame.github.io/osds/images/release-4.0.0/02.jpg",
+    "https://simcruisegame.github.io/osds/images/release-4.0.0/03.jpg",
+    "https://simcruisegame.github.io/osds/images/release-4.0.0/04.jpg"
   ],
   "genre": ["Driving simulator", "Open world"],
   "gamePlatform": "PC",
@@ -47,7 +47,7 @@
   "inLanguage": "en",
   "license": "https://github.com/simcruisegame/osds/blob/main/LICENSE",
   "codeRepository": "https://github.com/simcruisegame/osds",
-  "downloadUrl": "https://github.com/simcruisegame/osds/releases/latest",
+  "downloadUrl": "https://github.com/simcruisegame/osds/releases",
   "softwareVersion": "4.0.0",
   "isAccessibleForFree": true,
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
@@ -124,14 +124,14 @@ footer { padding: 40px 0 48px; color: var(--muted); font-size: 14px; }
 <body>
 
 <header class="hero">
-  <img class="bg" src="images/release-3.0.0/01-porsche-ocean-drive-chase.jpg" alt="OSDS driving simulator: the Porsche 911 Carrera S on Ocean Drive, Miami Beach, past the Art Deco hotels" width="1600" height="900">
+  <img class="bg" src="images/release-4.0.0/01-hero.jpg" alt="OSDS driving simulator: the 2001 Miata in the trees on US 129, Tail of the Dragon" width="1600" height="900">
   <div class="over">
     <div class="wrap">
       <div class="brand"><img src="brand/svg/osds-symbol-color.svg" alt="" width="44" height="44">OSDS</div>
       <h1>Drive any real road in the US</h1>
       <p class="lead">Type an address and OSDS builds the real place around you. Or race at 36 real tracks. Free, open source, for Windows.</p>
       <div class="buttons">
-        <a class="btn primary" href="https://github.com/simcruisegame/osds/releases/latest">Download for Windows (free)</a>
+        <a class="btn primary" href="https://github.com/simcruisegame/osds/releases">Download for Windows (free)</a>
         <a class="btn ghost" href="https://github.com/simcruisegame/osds">Source code on GitHub</a>
       </div>
       <p class="small">Version 4.0.0 · Windows 10 and 11 (64-bit) · Made in Unreal Engine 5 · MIT License</p>
@@ -144,6 +144,8 @@ footer { padding: 40px 0 48px; color: var(--muted); font-size: 14px; }
 <section id="about">
   <h2>New in 4.0</h2>
   <div class="cards">
+    <div class="card"><h3>Road Memory</h3><p>The game reads US government records for the road you are on and paints its age, cracks and traffic wear to match.</p></div>
+    <div class="card"><h3>Sharp real ground</h3><p>The land is drawn from aerial photos of the very place you drive, at about 0.25 m a pixel.</p></div>
     <div class="card"><h3>A world with wear</h3><p>Streaked walls, tyre marks, power lines, rooftop gear, street art and grass you can see blades of.</p></div>
     <div class="card"><h3>Five race cars</h3><p>Stock car, open-wheel car, Le Mans prototype, GT1 and formula car, in many colours and numbers.</p></div>
     <div class="card"><h3>Real race rules</h3><p>Pace car, rolling start, cautions, flags, track limits and penalties, in front of full grandstands.</p></div>
@@ -154,15 +156,17 @@ footer { padding: 40px 0 48px; color: var(--muted); font-size: 14px; }
 <section id="screenshots">
   <h2>Screenshots</h2>
   <div class="grid">
-    <figure><img src="images/release-2.0.4/06-miata-big-sur-chase.jpg" alt="The 2001 Miata on California 1 near Big Sur, with the hills and the Pacific" width="1920" height="1080" loading="lazy"><figcaption>2001 Miata on California 1, Big Sur</figcaption></figure>
-    <figure><img src="images/release-2.0.2/01-gps-route-ocean-drive.jpg" alt="Ocean Drive in Miami Beach with a GPS route: the turn sign, the speed and gear, and the round map" width="1920" height="1080" loading="lazy"><figcaption>The GPS on Ocean Drive, Miami Beach</figcaption></figure>
-    <figure><img src="images/release-3.0.0/01-porsche-ocean-drive-chase.jpg" alt="The Porsche 911 Carrera S on Ocean Drive, Miami Beach" width="1600" height="900" loading="lazy"><figcaption>Porsche 911, Ocean Drive</figcaption></figure>
-    <figure><img src="images/release-3.0.0/04-miata-road-america-cockpit.jpg" alt="From the 2001 Miata's seat on the front straight at Road America" width="1600" height="900" loading="lazy"><figcaption>Miata cockpit, Road America (new in 3.0)</figcaption></figure>
-    <figure><img src="images/release-3.0.0/05-mini-maine-traffic-chase.jpg" alt="The Mini Cooper S at a junction in a small Maine town" width="1600" height="900" loading="lazy"><figcaption>Mini Cooper S, Maine</figcaption></figure>
+    <figure><img src="images/release-4.0.0/02.jpg" alt="The Porsche 911 on Ocean Drive, Miami Beach, seen from behind" width="1600" height="900" loading="lazy"><figcaption>Porsche 911, Ocean Drive</figcaption></figure>
+    <figure><img src="images/release-4.0.0/03.jpg" alt="A field of stock cars in many colours on the pace lap at Daytona" width="1600" height="900" loading="lazy"><figcaption>Pace lap at Daytona</figcaption></figure>
+    <figure><img src="images/release-4.0.0/04.jpg" alt="From the Miata's seat on California 1 near Big Sur" width="1600" height="900" loading="lazy"><figcaption>Miata cockpit, Big Sur</figcaption></figure>
+    <figure><img src="images/release-4.0.0/05.jpg" alt="The Mini Cooper S beside the river on US 201 in Maine" width="1600" height="900" loading="lazy"><figcaption>Mini Cooper S, US 201, Maine</figcaption></figure>
+    <figure><img src="images/release-4.0.0/06.jpg" alt="The Porsche 911 on State Route 82 in the Colorado mountains" width="1600" height="900" loading="lazy"><figcaption>Porsche 911, Colorado 82</figcaption></figure>
+    <figure><img src="images/release-4.0.0/07.jpg" alt="The GT1 race car at Laguna Seca, seen from behind" width="1600" height="900" loading="lazy"><figcaption>GT1 car, Laguna Seca</figcaption></figure>
+    <figure><img src="images/release-4.0.0/08.jpg" alt="From the Mini's seat on Michigan Avenue, Chicago, at night" width="1600" height="900" loading="lazy"><figcaption>Chicago at night</figcaption></figure>
     <figure><img src="images/release-2.0.2/03-route-planner.jpg" alt="The route planner: a map of Miami Beach with two stops and the Start the route button" width="1920" height="1080" loading="lazy"><figcaption>Plan a route on the real map</figcaption></figure>
     <figure><img src="images/release-2.0.2/05-tune-car.jpg" alt="The Tune car menu: springs, damping, ride height, anti-roll bars, engine torque, final drive and steering ratio" width="1920" height="1080" loading="lazy"><figcaption>Tune the car</figcaption></figure>
   </div>
-  <p class="small">Screenshots from the 2.0.2, 2.0.4 and 3.0.0 builds, Ultra preset. Map data © OpenStreetMap contributors.</p>
+  <p class="small">Driving pictures from the 4.0.0 release, Ultra preset. Menu pictures from 2.0.2. Map data © OpenStreetMap contributors.</p>
 </section>
 
 <section id="famous-roads">
@@ -214,7 +218,7 @@ footer { padding: 40px 0 48px; color: var(--muted); font-size: 14px; }
 
 <footer>
   <div class="wrap">
-    <p><a href="https://github.com/simcruisegame/osds/releases/latest">Download</a> · <a href="https://github.com/simcruisegame/osds">GitHub</a> · <a href="https://github.com/simcruisegame/osds/blob/main/CHANGELOG.md">Changelog</a> · <a href="https://github.com/simcruisegame/osds/issues">Report a bug</a> · <a href="https://github.com/simcruisegame/osds/blob/main/CREDITS.md">Credits</a></p>
+    <p><a href="https://github.com/simcruisegame/osds/releases">Download</a> · <a href="https://github.com/simcruisegame/osds">GitHub</a> · <a href="https://github.com/simcruisegame/osds/blob/main/CHANGELOG.md">Changelog</a> · <a href="https://github.com/simcruisegame/osds/issues">Report a bug</a> · <a href="https://github.com/simcruisegame/osds/blob/main/CREDITS.md">Credits</a></p>
     <p>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL). Elevation and aerial photographs from USGS and USDA. Tree heights from WRI and Meta (CC BY 4.0). Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a> (CC BY 4.0). The full list of makers and licences is in <a href="https://github.com/simcruisegame/osds/blob/main/CREDITS.md">CREDITS.md</a>.</p>
     <p>Made with Unreal® Engine. Unreal® is a trademark or registered trademark of Epic Games, Inc. Car names are trademarks of their owners and are used only to name the real cars the models show.</p>
   </div>

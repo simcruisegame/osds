@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/simcruisegame/osds/releases/latest"><b>Download for Windows</b></a>
+  <a href="https://github.com/simcruisegame/osds/releases"><b>Download for Windows</b></a>
   · <a href="https://simcruisegame.github.io/osds/">Website</a>
   · <a href="docs/controls.md">Controls</a>
   · <a href="CHANGELOG.md">What's new</a>
@@ -20,22 +20,22 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/simcruisegame/osds/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/simcruisegame/osds?include_prereleases&sort=semver"></a>
+  <a href="https://github.com/simcruisegame/osds/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/simcruisegame/osds?include_prereleases&sort=semver"></a>
   <a href="https://github.com/simcruisegame/osds/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/simcruisegame/osds/total"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/code-MIT-blue"></a>
   <a href="https://www.unrealengine.com/"><img alt="Made with Unreal Engine 5.8" src="https://img.shields.io/badge/Unreal_Engine-5.8-0e1128?logo=unrealengine&logoColor=white"></a>
 </p>
 
 <p align="center">
-  <img src="docs/images/release-4.0.0/01-hero.jpg" alt="OSDS 4.0" width="900">
+  <img src="docs/images/release-4.0.0/01-hero.jpg" alt="OSDS 4.0: the 2001 Miata in the trees on US 129, Tail of the Dragon" width="900">
 </p>
 
 Type an address. OSDS builds the real place around you from public maps, elevation and aerial photos, and you drive it. No account, no keys, no ads, no tracking.
 
 | | |
 |---|---|
-| ![](docs/images/release-4.0.0/02.jpg) | ![](docs/images/release-4.0.0/03.jpg) |
-| ![](docs/images/release-4.0.0/04.jpg) | ![](docs/images/release-4.0.0/05.jpg) |
+| ![Porsche 911 on Ocean Drive, Miami Beach, chase view](docs/images/release-4.0.0/02.jpg) | ![A stock car field on the pace lap at Daytona](docs/images/release-4.0.0/03.jpg) |
+| ![From the Miata's seat on California 1 near Big Sur](docs/images/release-4.0.0/04.jpg) | ![Mini Cooper S by the river on US 201 in Maine](docs/images/release-4.0.0/05.jpg) |
 
 ## New in 4.0
 
@@ -50,7 +50,7 @@ Everything else: [what's new](CHANGELOG.md).
 
 ## Start in a minute
 
-1. [Download the setup](https://github.com/simcruisegame/osds/releases/latest) and install it.
+1. [Download the setup](https://github.com/simcruisegame/osds/releases) and install it.
 2. Pick a place: press `/` and type any US address.
 3. Drive. Press Tab (Menu on a controller) for roads, tracks, cars and settings.
 
@@ -96,6 +96,8 @@ USB wheels work too. [All controls](docs/controls.md).
 ## Known issues
 
 - Some shade, such as inside tree crowns, is still too dark.
+- The first drive after installing can stall for a moment a few times. It clears up by itself.
+- Sharp ground photos can take a minute or more to arrive on your first visit to a place.
 - Small bumps remain where map tiles meet, on some roads and tracks.
 - Very long bridges can throw the car at a tile border.
 - About 14 tracks have no road into them. Start them from **Race tracks** in the pause menu.

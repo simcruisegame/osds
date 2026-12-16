@@ -140,3 +140,14 @@ Pre-flight `Saved/Review/20261205-103351-2dd990bad-preflight` (`-Roads us-madiso
 | W1 | The car falls off the West Cheyenne Avenue overpass onto I-11 in Las Vegas | `-OsdsStart=36.2190,-115.2510` (nb2001, 30 s): road steps at 205-247 m (36.21813, -115.24863), max 19 cm, then 0.7 s with the wheels off the ground and the car lands on the freeway. The log says `Bridge span 11787_25685/r7` and `/r8` (the two parallel decks of the divided road) had faces removed over 11-12 m as "inside another carriageway at its level". It is not known if this is new: the road-edge grading of 93cba54 skips bridge stations, but the run did not compare with an older build | world | open |
 | W2 | `-OsdsScanView` crashed the game: the class-view PNG loaded the ImageWrapper module on a tile worker (assert NotLoadedByGameThread) | Madison run above, `OsdsScan::WriteClassView` | world | fixed: the module loads on the game thread at the streamer's BeginPlay; the PNG writers skip when it is not loaded |
 | W3 | The playa (us-primm-nv) fails the view check: no building in view | Primm run above: I-15 across Ivanpah Dry Lake has no building near it, as the real place | tools | open: the view check should accept an empty desert view |
+
+## 4.0.0 (2026-12-16)
+
+`scripts\drive-robot.ps1` on 5aa87658, and the same test in the packaged 3.1.0 and 4.0.0.
+
+| # | Bug | Repro | Owner | Status |
+|---|---|---|---|---|
+| F1 | The 1965 Mustang spins in junction turns at 70 % trigger | `junction20_trig70` and `junction30_trig70`: rear slip 55 and 58 deg; the packaged 3.1.0 does the same | cars | open; the car is not in the picker |
+| F2 | The 1965 Mustang's full-lock 70 % launch slides further than in 3.1.0 | `launch_turn_trig70`: largest rear tyre slip angle 44 deg, 15 deg in the packaged 3.1.0 | cars | open |
+| F3 | The lowered Miata's full-lock 70 % launch is at the limit | `launch_turn_trig70`: rear slip 15.6 deg (limit 15); the result varies between runs, and 3.1.0 slid more | cars | open |
+| F4 | Four stalls of 0.2 to 0.6 s on the first High drive from a new install folder | Iowa town, packaged game; none on two repeats. Likely shaders being built (not proven) | engine | open |
