@@ -969,6 +969,11 @@ static TAutoConsoleVariable<float> CVarCabinFillScale(
 	TEXT("Multiplier on the light that stands in for the sky bounce inside the cabin."),
 	ECVF_Default);
 
+static TAutoConsoleVariable<float> CVarCabinNightCandela(
+	TEXT("osds.Cabin.NightCandela"), 1.5f,
+	TEXT("The dash's own glow: the least light in the cabin, in candelas, so a driver makes out the controls at night."),
+	ECVF_Default);
+
 void UOsdsCarPresentationComponent::UpdateCabinFill(const AOsdsEnvironment& Environment)
 {
 	// Candelas of fill per lux of natural light on the ground: calibrated by eye against matched daylight
@@ -976,7 +981,11 @@ void UOsdsCarPresentationComponent::UpdateCabinFill(const AOsdsEnvironment& Envi
 	// natural light keeps the headlamps to the exposure only.
 	constexpr double CandelaPerNaturalLux = 0.02865;
 	const double Scale = FMath::Max(CVarCabinFillScale.GetValueOnGameThread(), 0.0f);
-	CabinFill->SetIntensity(static_cast<float>(Environment.GetNaturalGroundIlluminanceLux() * CandelaPerNaturalLux * Scale));
+	// At night the sky gives nothing and the cabin was black: a steady floor stands for the instrument
+	// and dash lights (estimate, by eye; a real cabin is lit by them, not by the road).
+	const double Daylight = Environment.GetNaturalGroundIlluminanceLux() * CandelaPerNaturalLux;
+	const double Night = FMath::Max(CVarCabinNightCandela.GetValueOnGameThread(), 0.0f);
+	CabinFill->SetIntensity(static_cast<float>(FMath::Max(Daylight, Night) * Scale));
 }
 
 void UOsdsCarPresentationComponent::SetCabinFillLive(bool bLive, USceneComponent* Parent, const FVector& RelativeEyeCm)

@@ -172,6 +172,25 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Exposure")
 	float DriverDaylightOpenStops = 0.75f;
 
+	/**
+	 * The night limit in the driver's seat. With 3 EV the meter swung 2.5 EV as each street lamp
+	 * crossed the windscreen, and the cabin and road pulsed with it (estimate, by eye in Chicago).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Exposure")
+	float DriverNightOpenStops = 1.5f;
+
+	/**
+	 * The outside daylight limit under a low sun (below 15 degrees, fading out by 40). Sunlit patches
+	 * then stand far above the shade the meter reads, and at 1.9 EV they went white (estimate, by eye
+	 * on the Tail of the Dragon at 19:00 local).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Exposure")
+	float LowSunOpenStops = 1.3f;
+
+	/** HighlightContrast under a low sun (the same fade): holds those patches' tone (estimate). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Exposure")
+	float LowSunHighlightContrast = 0.65f;
+
 	/** The player's camera is in the driver's seat (set by the driven car every frame). */
 	void SetDriverView(bool bInSeat) { if (bInSeat != bDriverView) { bDriverView = bInSeat; ApplyExposure(); } }
 

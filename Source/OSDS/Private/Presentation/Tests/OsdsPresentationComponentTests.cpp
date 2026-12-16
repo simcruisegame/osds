@@ -42,6 +42,7 @@ bool FOsdsCabinFillTest::RunTest(const FString&)
 		if (TestNotNull(TEXT("cabin fill works with mirrors off"), Fill))
 		{
 			const float Night = Fill->Intensity;
+			TestTrue(TEXT("the dash glows at night: the cabin is not black"), Night >= 0.5f);
 			Environment->SetUtcTime(FDateTime(2026, 11, 12, 17, 0));
 			Car->TickComponent(1.1f, LEVELTICK_All, &Car->PrimaryComponentTick);
 			TestTrue(TEXT("sky updates the fill on a car without a clock"), Fill->Intensity > Night + 100.f);
