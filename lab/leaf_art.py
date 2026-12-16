@@ -3,8 +3,8 @@
 Our own drawing from simple botany rules, no photographs: ovate leaves on alternate twigs, pine needles in
 bundles round a shoot. Until 2026-12-15 the clusters were smudged photo stamps whose light and dark (0.31x to
 1.9x) was baked in, so every card read as a painted shard. Here only the leaf's own colour varies (about +-15 %)
-and the light comes from the game. Leaf 9 cm and needle 8 cm long (estimate; common eastern US broadleaves are
-5-15 cm, USDA PLANTS), on a card about 1.7 m wide.
+and the light comes from the game. Leaf 11-16 cm (the top of the common eastern US broadleaves' 5-15 cm, USDA PLANTS,
+so a leaf still shows at 10 m) and needle 8 cm long (estimate), on a card about 1.7 m wide.
 
 Each sheet keeps its earlier layout (the meshes' texture coordinates: four clusters, 2 x 2) and its earlier mean
 colour (linear, alpha weighted), which the leaf tint in OsdsTrees.cpp is set for.
@@ -51,7 +51,7 @@ def green(rng, kind, depth):
             base = (138, 124, 58)
     else:
         base = [(70, 98, 58), (64, 92, 56), (78, 104, 60)][min(2, int(abs(rng.gauss(0, 1.0))))]
-    k = (0.80 + 0.20 * depth) * rng.uniform(0.90, 1.10)
+    k = (0.62 + 0.38 * depth) * rng.uniform(0.78, 1.22)  # each leaf its own tone, or a clump reads as one smear
     return tuple(v * k for v in base)
 
 
@@ -76,10 +76,10 @@ def cluster(kind, span, rng):
     im = Image.new("RGBA", (S, S))
     d = ImageDraw.Draw(im)
     cx = cy = S / 2
-    layers = 4
+    layers = 3
     for k in range(layers):
         depth = k / (layers - 1)
-        arms = rng.randint(9, 11) if kind == "leaf" else rng.randint(10, 12)
+        arms = rng.randint(6, 8) if kind == "leaf" else rng.randint(8, 10)
         for j in range(arms):
             a0 = math.tau * (j + rng.uniform(-0.35, 0.35)) / arms + k * 0.7
             reach = S * (rng.uniform(0.30, 0.475) if k < 3 else rng.uniform(0.14, 0.34))
@@ -89,7 +89,7 @@ def cluster(kind, span, rng):
                 a += rng.uniform(-0.22, 0.22)
                 pts.append((pts[-1][0] + math.cos(a) * reach / 7, pts[-1][1] + math.sin(a) * reach / 7))
             d.line(pts, fill=(84, 72, 50, 255), width=max(1, round(0.008 * px_m)))
-            for s in range(1, len(pts)):
+            for s in range(2, len(pts)):
                 px, py = pts[s]
                 h = math.atan2(py - pts[s - 1][1], px - pts[s - 1][0])
                 for side in (-1, 1):
@@ -98,8 +98,8 @@ def cluster(kind, span, rng):
                         tw = rng.uniform(0.05, 0.14) * px_m
                         qx, qy = px + math.cos(b) * tw, py + math.sin(b) * tw
                         d.line([(px, py), (qx, qy)], fill=(96, 92, 54, 255), width=max(1, round(0.004 * px_m)))
-                        for _ in range(3):
-                            l = rng.uniform(0.065, 0.11) * px_m
+                        for _ in range(2):
+                            l = rng.uniform(0.11, 0.16) * px_m
                             leaf(d, qx, qy, b + rng.uniform(-1.0, 1.0), l, l * rng.uniform(0.42, 0.60), green(rng, kind, depth), rng)
                     else:
                         b = h + side * rng.uniform(0.45, 0.85)

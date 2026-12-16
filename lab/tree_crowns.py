@@ -124,6 +124,8 @@ def cards(species, variant, per_clump, size, spread):
             a /= np.linalg.norm(a)
             b = np.cross(face, a)
             h = size * rng.uniform(0.75, 1.2) / 2
+            if np.dot(face, outward) < 0:
+                face = -face
             corners = [at + (a * sx + b * sy) * h * squash for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
             corners.append(at + face * h * 0.45 * squash)  # the fold: no card is seen as a straight edge
             u0, v0 = 0.5 * rng.integers(2), 0.5 * rng.integers(2)
@@ -133,7 +135,7 @@ def cards(species, variant, per_clump, size, spread):
                 pos.append(p)
                 # Lit as part of its clump and of the crown, not as a flat card.
                 n = (p - c) * (1.0, STRETCH, 1.0)
-                n = n / max(np.linalg.norm(n), 1e-6) * 0.65 + outward * 0.35 + np.array([0.0, 0.25, 0.0])
+                n = n / max(np.linalg.norm(n), 1e-6) * 0.45 + outward * 0.25 + face * 0.6 + np.array([0.0, 0.2, 0.0])
                 nrm.append(n / np.linalg.norm(n))
                 uv.append((u0 + 0.004 + u * 0.492, v0 + 0.004 + v * 0.492))
             tri += [(base + i, base + (i + 1) % 4, base + 4) for i in range(4)]
@@ -141,7 +143,7 @@ def cards(species, variant, per_clump, size, spread):
 
 
 # Cards a clump, card edge (mesh units) and how far they stand from the clump's middle, by level.
-LEVELS = [(12, 0.17, 1.0), (5, 0.23, 0.8), (2, 0.31, 0.5)]
+LEVELS = [(14, 0.17, 1.0), (6, 0.24, 0.8), (2, 0.34, 0.5)]
 
 
 def main():

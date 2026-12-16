@@ -88,7 +88,7 @@ float keep = ((1.0 - n) < fin ? 1.0 : 0.0) * (n < fout ? 1.0 : 0.0);
 	// raised most because the photographed cluster has almost none.
 	// data/knowledge/materials.json surface:leaf_broadleaf is (0.07, 0.12, 0.03), which this agrees with;
 	// #178 should read it from there.
-	const FLinearColor LeafTint(1.1f, 1.2f, 1.7f);
+	const FLinearColor LeafTint(1.1f, 1.2f, 1.3f); // blue 1.7 drew the sunlit crowns grey-green (4.1)
 	// Big sagebrush and rabbitbrush are grey-green and lighter (estimate: about 0.12).
 	const FLinearColor SageTint(1.5f, 1.5f, 3.4f);
 
@@ -99,11 +99,14 @@ float keep = ((1.0 - n) < fin ? 1.0 : 0.0) * (n < fout ? 1.0 : 0.0);
 	const TCHAR* LeafCode = TEXT(R"HLSL(
 float4 t = Texture2DSample(Foliage, FoliageSampler, UV);
 RawMask = t.a;
-Mask = t.a * keep;
+// A card seen nearly edge-on draws its leaves as long smooth strokes: it is faded out instead (its own face, not
+// the clump's normal, which the pixel's place gives).
+float3 face = normalize(cross(ddx(Parameters.WorldPosition_CamRelative), ddy(Parameters.WorldPosition_CamRelative)));
+Mask = t.a * keep * smoothstep(0.1, 0.45, abs(dot(face, Parameters.CameraVector)));
 float3 q = (LP - CrownCentre.xyz) / max(CrownRadii.xyz, 1.0);
 float shell = saturate(length(q));
 float3 c = t.rgb * Tint.rgb * Crown * lerp(1.0 - Inner, 1.0, shell * shell);
-Sss = c * float3(1.0, 1.1, 0.5); // a leaf passes about as much as it reflects, yellow-green (estimate)
+Sss = c * float3(0.6, 0.7, 0.25); // light through a leaf, yellow-green; a clump of leaves passes less than one (estimate)
 // Under its own crown a leaf still sees a good part of the sky through the gaps; the screen-space light pass
 // takes the crown for a solid and left it black (Tail of the Dragon, 2026-12-15). A share of the sky light
 // itself, so it is blue by day, warm at dusk and dark at night.
@@ -451,7 +454,7 @@ UMaterial* AOsdsTrees::BuildLeafMaterial(UObject* Outer, FName Name, EObjectFlag
 	CrownRadii->DefaultValue = FLinearColor(1.0e6f, 1.0e6f, 1.0e6f, 0.f); // no box: no darkening
 	AddInput(Custom, TEXT("CrownRadii"), CrownRadii);
 	AddInput(Custom, TEXT("Inner"), ScalarParam(Material, TEXT("Inner"), 0.4f));
-	AddInput(Custom, TEXT("SkyShare"), ScalarParam(Material, TEXT("SkyShare"), 0.4f)); // how much of the sky a leaf in the shade sees (estimate)
+	AddInput(Custom, TEXT("SkyShare"), ScalarParam(Material, TEXT("SkyShare"), 0.2f)); // how much of the sky a leaf in the shade sees (estimate)
 	Custom->RebuildOutputs();
 	Material->GetEditorOnlyData()->BaseColor.Connect(0, Custom);
 	Material->GetEditorOnlyData()->OpacityMask.Connect(0, FadeOrShadow(Material, Custom, 1, Custom, 4));
@@ -459,6 +462,11 @@ UMaterial* AOsdsTrees::BuildLeafMaterial(UObject* Outer, FName Name, EObjectFlag
 	Material->GetEditorOnlyData()->Roughness.Connect(3, Custom);
 	Material->GetEditorOnlyData()->EmissiveColor.Connect(5, Custom);
 	Material->GetEditorOnlyData()->Normal.Connect(6, Custom);
+	// A crown mirrors little of the sky: its leaves face every way and shade each other. At the default (0.5) the
+	// sunward clumps turned pale grey (Tail of the Dragon, 2026-12-16).
+	UMaterialExpressionConstant* Spec = AddExpression<UMaterialExpressionConstant>(Material);
+	Spec->R = 0.15f;
+	Material->GetEditorOnlyData()->Specular.Connect(0, Spec);
 	AddWindOffset(Material);
 	Material->PreEditChange(nullptr);
 	OsdsShaderSafety::PatchForRayTracing(Material);
