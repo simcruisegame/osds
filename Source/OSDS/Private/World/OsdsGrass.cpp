@@ -24,10 +24,10 @@ namespace OsdsGrass
 		// cured grass 0.25-0.35 (USGS Spectral Library, estimate for the split per channel).
 		static const FKindSpec Specs[static_cast<int32>(EKind::Count)] = {
 			{},
-			{ 0.05f, 0.11f, 26.0f, 22.f, FLinearColor(0.050f, 0.095f, 0.028f), FLinearColor(0.20f, 0.17f, 0.10f) },
-			{ 0.30f, 0.85f, 6.0f, 60.f, FLinearColor(0.060f, 0.100f, 0.032f), FLinearColor(0.34f, 0.27f, 0.15f) },
-			{ 0.25f, 0.70f, 6.0f, 60.f, FLinearColor(0.20f, 0.17f, 0.09f), FLinearColor(0.36f, 0.29f, 0.16f) },
-			{ 0.15f, 0.50f, 2.0f, 60.f, FLinearColor(0.10f, 0.12f, 0.06f), FLinearColor(0.26f, 0.22f, 0.14f) },
+			{ 0.05f, 0.11f, 14.0f, 22.f, FLinearColor(0.050f, 0.095f, 0.028f), FLinearColor(0.20f, 0.17f, 0.10f) },
+			{ 0.30f, 0.85f, 5.5f, 60.f, FLinearColor(0.060f, 0.100f, 0.032f), FLinearColor(0.34f, 0.27f, 0.15f) },
+			{ 0.25f, 0.70f, 5.5f, 60.f, FLinearColor(0.20f, 0.17f, 0.09f), FLinearColor(0.36f, 0.29f, 0.16f) },
+			{ 0.15f, 0.50f, 1.6f, 60.f, FLinearColor(0.10f, 0.12f, 0.06f), FLinearColor(0.26f, 0.22f, 0.14f) },
 		};
 		const int32 I = FMath::Clamp(static_cast<int32>(Kind), 0, static_cast<int32>(EKind::Count) - 1);
 		return Specs[I];
@@ -308,9 +308,9 @@ namespace OsdsGrass
 		FOsdsRigSection S;
 		switch (Kind)
 		{
-		case EKind::Lawn:  AddTuft(S, 11u, 44, 0.19f, 0.08f, 0.006f, 0.35f, 0.3f, 2); break;
-		case EKind::Field: AddTuft(S, 23u, 30, 0.16f, 0.70f, 0.012f, 0.35f, 0.6f, 3); break;
-		case EKind::Cured: AddTuft(S, 37u, 30, 0.16f, 0.60f, 0.010f, 0.55f, 0.5f, 3); break; // cured stems lodge more
+		case EKind::Lawn:  AddTuft(S, 11u, 48, 0.22f, 0.08f, 0.007f, 0.35f, 0.3f, 2); break;
+		case EKind::Field: AddTuft(S, 23u, 30, 0.24f, 0.70f, 0.013f, 0.45f, 0.5f, 3); break;
+		case EKind::Cured: AddTuft(S, 37u, 30, 0.24f, 0.60f, 0.011f, 0.65f, 0.45f, 3); break; // cured stems lodge more
 		case EKind::Bunch: AddTuft(S, 41u, 40, 0.09f, 0.35f, 0.008f, 0.6f, 0.95f, 3); break; // a fountain-shaped clump
 		default: return nullptr;
 		}

@@ -46,6 +46,8 @@ private:
 		TWeakObjectPtr<AOsdsWorldTile> Tile;
 		TArray<TObjectPtr<UInstancedStaticMeshComponent>> Parts;
 		int32 Tufts = 0;
+		/** The share of the full density grown (1 at the camera): a cell the camera comes near grows again, denser. */
+		float Share = 0.f;
 	};
 	/** Key: tile x, tile y, cell x, cell y. */
 	TMap<FIntVector4, FCell> Cells;
