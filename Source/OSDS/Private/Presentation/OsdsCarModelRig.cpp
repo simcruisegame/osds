@@ -2292,7 +2292,10 @@ bool OsdsCarModelRig::Build(const FOsdsGltfModel& Model, const FOsdsCarPresentat
 						if (bCut && DestIndex >= DestWheel0 && DestIndex < DestWheel0 + 4)
 						{
 							const int32 W = DestIndex - DestWheel0;
-							const FVector D = At - CutFrom[W];
+							FVector D = At - CutFrom[W];
+							// A corner of a cut triangle may stand outside the tyre: bring it onto the tyre's circle, so the wheel is round.
+							const double Out = FMath::Sqrt(D.Y * D.Y + D.Z * D.Z) / FMath::Max(CutRadius[W] * S, 1e-3);
+							if (Out > 1.0) { D.Y /= Out; D.Z /= Out; }
 							At = Hub[W] + FVector(D.X, D.Y * CutScale[W], D.Z * CutScale[W]);
 						}
 						const FVector U = GodotToUnrealCm(At);
