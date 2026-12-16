@@ -681,6 +681,63 @@ namespace OsdsRigPrivate
 		return false;
 	}
 
+	/**
+	 * A tyre's circle from the model's own outline: the lowest points along the car at one wheel, from the contact
+	 * outwards, lie on the tyre. Least squares (Kasa). False when they do not make a tyre near the guessed radius.
+	 */
+	bool FitTyre(const FContext& Context, bool bLongX, double GroundY, double Along0, double Across0, double HalfAcross, double GuessR,
+		double& OutAlong, double& OutRadius)
+	{
+		constexpr int32 Bins = 33;
+		const double Reach = GuessR * 1.2, BinSize = 2.0 * Reach / Bins;
+		FVector2D Low[Bins];
+		bool bHas[Bins] = {};
+		for (const FJob& Job : Context.Jobs)
+		{
+			for (const FVector& P : Job.Pos)
+			{
+				const double Along = (bLongX ? P.X : P.Z) - Along0, Across = (bLongX ? P.Z : P.X) - Across0;
+				if (FMath::Abs(Across) > HalfAcross || FMath::Abs(Along) >= Reach) continue;
+				const int32 B = FMath::Clamp(FMath::FloorToInt((Along + Reach) / BinSize), 0, Bins - 1);
+				if (!bHas[B] || P.Y - GroundY < Low[B].Y) { Low[B] = FVector2D(Along, P.Y - GroundY); bHas[B] = true; }
+			}
+		}
+		// Up both sides from the contact, while the outline rises and stays low on the tyre.
+		TArray<FVector2D> Arc;
+		for (const int32 Step : { 1, -1 })
+		{
+			double Last = 0.0;
+			for (int32 B = Bins / 2 + (Step > 0 ? 0 : -1); B >= 0 && B < Bins; B += Step)
+			{
+				if (!bHas[B]) continue;
+				if (Low[B].Y > GuessR * 0.5 || Low[B].Y < Last - GuessR * 0.04) break;
+				Last = FMath::Max(Last, Low[B].Y);
+				Arc.Add(Low[B]);
+			}
+		}
+		if (Arc.Num() < 5) return false;
+		double M[3][3] = {}, B[3] = {};
+		for (const FVector2D& P : Arc)
+		{
+			const double Row[3] = { P.X, P.Y, 1.0 }, Z = -(P.X * P.X + P.Y * P.Y);
+			for (int32 I = 0; I < 3; ++I)
+			{
+				for (int32 J = 0; J < 3; ++J) M[I][J] += Row[I] * Row[J];
+				B[I] += Row[I] * Z;
+			}
+		}
+		const FMatrix44d Mat(FVector(M[0][0], M[0][1], M[0][2]), FVector(M[1][0], M[1][1], M[1][2]), FVector(M[2][0], M[2][1], M[2][2]), FVector::ZeroVector);
+		if (FMath::Abs(Mat.Determinant()) < 1e-18) return false;
+		const FVector Sol = Mat.Inverse().TransformVector(FVector(B[0], B[1], B[2]));
+		const double Cu = -Sol.X * 0.5, Cv = -Sol.Y * 0.5, R2 = Cu * Cu + Cv * Cv - Sol.Z;
+		if (R2 <= 0.0) return false;
+		const double R = FMath::Sqrt(R2);
+		if (R < GuessR * 0.7 || R > GuessR * 1.45 || FMath::Abs(Cu) > GuessR * 0.4 || FMath::Abs(Cv - R) > GuessR * 0.15) return false;
+		OutAlong = Along0 + Cu;
+		OutRadius = R;
+		return true;
+	}
+
 	FString SurfaceLabel(const FOsdsGltfModel& Model, const FOsdsGltfPrimitive& Primitive)
 	{
 		FString Label = Primitive.OwnerLabel;
@@ -830,6 +887,11 @@ bool OsdsCarModelRig::Build(const FOsdsGltfModel& Model, const FOsdsCarPresentat
 		}
 	}
 	double TyreRadiusModel = 0.0;
+	// Welded wheels (Profile.bCutWheels): each tyre's own radius and half width, model units, and the pivot its
+	// triangles turn about before they are moved to the car's hub.
+	const bool bCut = Profile.bCutWheels && !bNamed;
+	double CutRadius[4] = {}, CutHalf[4] = {}, CutScale[4] = { 1.0, 1.0, 1.0, 1.0 };
+	FVector CutFrom[4] = {};
 	if (!bNamed)
 	{
 		// ModelRig.gd contact_wheels: the four lowest patches give the axles and track.
@@ -839,6 +901,7 @@ bool OsdsCarModelRig::Build(const FOsdsGltfModel& Model, const FOsdsCarPresentat
 		const FVector Mid = RootBox.GetCenter();
 		FVector Sum[4] = {FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector};
 		int32 Count[4] = {};
+		FBox Contact[4] = {FBox(ForceInit), FBox(ForceInit), FBox(ForceInit), FBox(ForceInit)};
 		for (const FJob& Job : Context.Jobs)
 		{
 			for (const FVector& W : Job.Pos)
@@ -848,6 +911,7 @@ bool OsdsCarModelRig::Build(const FOsdsGltfModel& Model, const FOsdsCarPresentat
 				const double Across = bLongX ? W.Z - Mid.Z : W.X - Mid.X;
 				const int32 G = (Along < 0 ? 0 : 2) + (Across < 0 ? 0 : 1); // n-, n+, p-, p+
 				Sum[G] += W;
+				Contact[G] += W;
 				++Count[G];
 			}
 		}
@@ -870,6 +934,38 @@ bool OsdsCarModelRig::Build(const FOsdsGltfModel& Model, const FOsdsCarPresentat
 		Centres[1] = Sum[3];
 		Centres[2] = Sum[0];
 		Centres[3] = Sum[1];
+
+		if (bCut)
+		{
+			int32 Fitted = 0;
+			const int32 ContactOf[4] = { 2, 3, 0, 1 };
+			for (int32 W = 0; W < 4; ++W)
+			{
+				const FVector E = Contact[ContactOf[W]].GetExtent(), C = Contact[ContactOf[W]].GetCenter();
+				// A patch longer than a tyre is a stand or a floor under the car, or a body that lies on the ground.
+				if ((bLongX ? E.X : E.Z) > TyreRadiusModel)
+				{
+					OutError = TEXT("could not find four wheels: something flat is under the car");
+					return false;
+				}
+				// The tread's middle and half width, kept to a tyre's range against its radius (estimate).
+				double& Across = bLongX ? Centres[W].Z : Centres[W].X;
+				Across = bLongX ? C.Z : C.X;
+				CutHalf[W] = FMath::Clamp(bLongX ? E.Z : E.X, TyreRadiusModel * 0.22, TyreRadiusModel * 0.55);
+				CutRadius[W] = TyreRadiusModel;
+				double& Along = bLongX ? Centres[W].X : Centres[W].Z;
+				double FitAlong = 0.0, FitR = 0.0;
+				if (FitTyre(Context, bLongX, Lo.Y, Along, Across, CutHalf[W], TyreRadiusModel, FitAlong, FitR))
+				{
+					Along = FitAlong;
+					CutRadius[W] = FitR;
+					++Fitted;
+				}
+				Centres[W].Y = Lo.Y + CutRadius[W];
+			}
+			Context.Note(FString::Printf(TEXT("welded wheels: %d of 4 tyres measured from the outline, radii %.4f %.4f %.4f %.4f units"),
+				Fitted, CutRadius[0], CutRadius[1], CutRadius[2], CutRadius[3]));
+		}
 
 		// Refinement (new): the tyre surfaces, when a material says tyre, give
 		// the true hub centre and radius instead of the spec's radius.
@@ -976,7 +1072,8 @@ bool OsdsCarModelRig::Build(const FOsdsGltfModel& Model, const FOsdsCarPresentat
 	}
 	const FVector Up(0, 1, 0);
 	const FVector Right = (Fwd ^ Up).GetSafeNormal(); // right-handed cross: vehicle +X
-	const double CentreY = (Centres[0].Y + Centres[1].Y + Centres[2].Y + Centres[3].Y) * 0.25;
+	// Welded wheels are brought to the car's own tyre radius, so the body stands on the car's tyres.
+	const double CentreY = bCut ? Lo.Y + Inputs.TireRadiusM / S : (Centres[0].Y + Centres[1].Y + Centres[2].Y + Centres[3].Y) * 0.25;
 	const FVector OriginModel(MidAxles.X, CentreY, MidAxles.Z);
 	const double HubY = Inputs.HubHeightM;
 	auto ToVehicle = [&](const FVector& V)
@@ -1013,16 +1110,24 @@ bool OsdsCarModelRig::Build(const FOsdsGltfModel& Model, const FOsdsCarPresentat
 	{
 		// Left/right and front/rear as the vehicle sees them.
 		FVector Relabelled[4];
+		double NewRadius[4] = {}, NewHalf[4] = {};
 		bool bSeen[4] = {};
 		for (int32 W = 0; W < 4; ++W)
 		{
 			const int32 Key = (Hub[W].Z < 0 ? 0 : 2) + (Hub[W].X < 0 ? 0 : 1);
 			Relabelled[Key] = Hub[W];
+			NewRadius[Key] = CutRadius[W];
+			NewHalf[Key] = CutHalf[W];
 			bSeen[Key] = true;
 		}
 		if (bSeen[0] && bSeen[1] && bSeen[2] && bSeen[3])
 		{
-			for (int32 W = 0; W < 4; ++W) Hub[W] = Relabelled[W];
+			for (int32 W = 0; W < 4; ++W)
+			{
+				Hub[W] = Relabelled[W];
+				CutRadius[W] = NewRadius[W];
+				CutHalf[W] = NewHalf[W];
+			}
 		}
 		if (bNamed)
 		{
@@ -1149,7 +1254,46 @@ bool OsdsCarModelRig::Build(const FOsdsGltfModel& Model, const FOsdsCarPresentat
 		}
 		if (bNear) GeometricJobs.Add(J);
 	}
-	if (!bNamed && GeometricJobs.Num() > 0)
+	if (bCut)
+	{
+		for (int32 W = 0; W < 4; ++W)
+		{
+			// The tyre's bulge and the rim's lip stand a little outside the tread (estimate).
+			const double R = CutRadius[W] * S * 1.03, Half = CutHalf[W] * S * OutCar.LateralScale * 1.15 + 0.01;
+			auto Inside = [&](const FVector& P)
+			{
+				const FVector D = P - Hub[W];
+				return FMath::Abs(D.X) <= Half && D.Y * D.Y + D.Z * D.Z <= R * R;
+			};
+			for (FJob& Job : Context.Jobs)
+			{
+				TArray<uint32>& From = Job.Dest[DestBody];
+				TArray<uint32>& To = Job.Dest[DestWheel0 + W];
+				int32 Kept = 0;
+				for (int32 K = 0; K + 2 < From.Num(); K += 3)
+				{
+					const uint32 T[3] = { From[K], From[K + 1], From[K + 2] };
+					const int32 Corners = (Inside(Job.Pos[T[0]]) ? 1 : 0) + (Inside(Job.Pos[T[1]]) ? 1 : 0) + (Inside(Job.Pos[T[2]]) ? 1 : 0);
+					if (Corners == 3 || (Corners == 2 && Inside((Job.Pos[T[0]] + Job.Pos[T[1]] + Job.Pos[T[2]]) / 3.0)))
+					{
+						To.Append(T, 3);
+						++MovedToWheels;
+					}
+					else
+					{
+						for (int32 I = 0; I < 3; ++I) From[Kept++] = T[I];
+					}
+				}
+				From.SetNum(Kept);
+			}
+			CutFrom[W] = Hub[W];
+			CutScale[W] = FMath::Clamp(Inputs.TireRadiusM / FMath::Max(CutRadius[W] * S, 1e-3), 0.6, 1.6);
+			Hub[W].Y = HubY;
+		}
+		Context.Note(FString::Printf(TEXT("welded wheels: %d triangles cut out, scaled %.3f %.3f %.3f %.3f to the car's tyre"),
+			MovedToWheels, CutScale[0], CutScale[1], CutScale[2], CutScale[3]));
+	}
+	else if (!bNamed && GeometricJobs.Num() > 0)
 	{
 		const TArray<FComponent> Parts = ConnectedParts(Context, GeometricJobs, DestBody, [&](const FVector& P) { return WheelOf(P) != INDEX_NONE; });
 		TArray<FTriRef> ToWheel[4], ToUpright[4], HubEmblems;
@@ -2144,7 +2288,14 @@ bool OsdsCarModelRig::Build(const FOsdsGltfModel& Model, const FOsdsCarPresentat
 					if (Remap[VI] == INDEX_NONE)
 					{
 						Remap[VI] = Section.Positions.Num();
-						const FVector U = GodotToUnrealCm(Job.Pos[VI]);
+						FVector At = Job.Pos[VI];
+						if (bCut && DestIndex >= DestWheel0 && DestIndex < DestWheel0 + 4)
+						{
+							const int32 W = DestIndex - DestWheel0;
+							const FVector D = At - CutFrom[W];
+							At = Hub[W] + FVector(D.X, D.Y * CutScale[W], D.Z * CutScale[W]);
+						}
+						const FVector U = GodotToUnrealCm(At);
 						VehicleBox += U;
 						Section.Positions.Add(FVector3f(Pivot.InverseTransformPositionNoScale(U)));
 						const FVector Nu = bHasNormals ? Pivot.InverseTransformVectorNoScale(GodotToUnrealDir(Job.Nrm[VI])) : FVector::UpVector;

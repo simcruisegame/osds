@@ -112,7 +112,11 @@ namespace
 			case 17: Shot(TEXT("best-laps.png")); Next(1.0); break;
 			case 18: PC->OpenPauseMenu(3); Next(2.5); break;
 			case 19: Shot(TEXT("settings.png")); Next(1.0); break;
-			case 20:
+			case 20: PC->OpenAddCar(); Next(2.5); break;
+			case 21: Shot(TEXT("add-your-car.png")); Next(1.0); break;
+			case 22: PC->OpenAddCarDrives(TEXT("C:/Meshy_AI_Red_Coupe_0512_texture.glb")); Next(2.5); break;
+			case 23: Shot(TEXT("add-your-car-drives.png")); Next(1.0); break;
+			case 24:
 				PC->CloseOverlays();
 				UE_LOG(LogOsdsUiShots, Display, TEXT("UISHOTS DONE in %s"), *Dir);
 				FPlatformMisc::RequestExit(false);

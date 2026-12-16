@@ -157,6 +157,11 @@ struct FOsdsCarPresentationProfile
 	/** Set when the model faces backwards relative to geometric wheel discovery. */
 	TOptional<bool> bFlip;
 	bool bRelabelWheels = false;
+	/**
+	 * The wheels are welded to the body in one mesh (a car made by an AI model maker): measure each tyre from the
+	 * model's own outline and cut it out triangle by triangle, where other models are cut by connected parts.
+	 */
+	bool bCutWheels = false;
 	/** Scale the model across the car so its track matches the car data (within 10 %). */
 	bool bFitTrack = true;
 	/** Find and remove maker emblems on the nose, tail and wheel centres by shape and place. */

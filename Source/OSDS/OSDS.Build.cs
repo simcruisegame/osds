@@ -59,6 +59,8 @@ public class OSDS : ModuleRules
 		{
 			PrivateDependencyModuleNames.AddRange(new string[] { "GameInputBase", "GameInputWindowsLibrary" });
 			PrivateDefinitions.Add("OSDS_WITH_GAMEINPUT=1");
+			// The "Add your car" screen's file window (Vehicle/OsdsCarImport).
+			PublicSystemLibraries.Add("comdlg32.lib");
 		}
 		else
 		{

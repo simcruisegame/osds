@@ -499,6 +499,14 @@ void OsdsCarAssets::ClearCache()
 	OsdsCarAssetsPrivate::Cache.Reset();
 }
 
+void OsdsCarAssets::Forget(const FString& CarId)
+{
+	using namespace OsdsCarAssetsPrivate;
+	if (const TFuture<TSharedPtr<FPrepared>>* Running = Pending.Find(CarId)) Running->Wait();
+	Pending.Remove(CarId);
+	Cache.Remove(CarId);
+}
+
 bool OsdsCarAssets::IsReadyToGet(const FString& CarId)
 {
 	using namespace OsdsCarAssetsPrivate;

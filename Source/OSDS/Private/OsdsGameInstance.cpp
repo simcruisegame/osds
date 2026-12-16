@@ -62,3 +62,9 @@ bool UOsdsGameInstance::ReloadCarDefinition(const FString& CarId, FString& OutEr
 	CarDefinitions.Add(Car.Id, MoveTemp(Car));
 	return true;
 }
+
+void UOsdsGameInstance::ForgetPlayerCar(const FString& CarId)
+{
+	const FOsdsCarDefinition* Car = CarDefinitions.Find(CarId);
+	if (Car && Car->bPlayerCar) CarDefinitions.Remove(CarId);
+}

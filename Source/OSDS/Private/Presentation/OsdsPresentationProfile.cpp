@@ -192,6 +192,7 @@ bool OsdsPresentationProfiles::Load(const FString& CarId, FOsdsCarPresentationPr
 		OutProfile.bFlip = bFlip;
 	}
 	Car->TryGetBoolField(TEXT("relabel_wheels"), OutProfile.bRelabelWheels);
+	Car->TryGetBoolField(TEXT("cut_wheels"), OutProfile.bCutWheels);
 	Car->TryGetBoolField(TEXT("fit_track"), OutProfile.bFitTrack);
 	Car->TryGetBoolField(TEXT("auto_badges"), OutProfile.bAutoBadges);
 	Car->TryGetNumberField(TEXT("steering_ratio"), OutProfile.SteeringRatio);

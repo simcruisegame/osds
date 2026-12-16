@@ -180,6 +180,13 @@ public:
 	void OpenLogbook();
 	/** The track menu of the start box: a hot lap against the ghost, or a race (cars, drivers, laps). Row: the row chosen when it opens. */
 	void OpenTrackStart(int32 Row = 0);
+	/** Add your car: the model files found, the cars already added. Problem: why the last try gave no car. */
+	void OpenAddCar(const FString& Problem = FString());
+	/** Which game car the new one drives like. */
+	void OpenAddCarDrives(const FString& File);
+	/** One added car: drive it, turn it round, remove it. */
+	void OpenAddedCar(const FString& CarId);
+	void OpenRemoveCar(const FString& CarId);
 	void OpenWhereTo();
 	/** Restart: the same race again from the grid; at a race track, the start box; anywhere else, where this drive began. */
 	void RestartDrive();
@@ -254,6 +261,11 @@ protected:
 	bool bTripSearch = false;
 	/** Where B goes from Best laps. */
 	bool bBestLapsFromLogbook = false;
+	/** Make the car away from the game thread, then drive it. */
+	void StartAddCar(const FString& File, const FString& BaseCarId);
+	void DriveAddedCar(const FString& CarId);
+	TSharedRef<SWidget> ShowCarBusy(const FString& Title, const FString& Help);
+	bool bAddingCar = false;
 	/** Famous roads, and what to do with a found place. */
 	TSharedPtr<SWidget> ListPanel;
 	FOsdsHoldRestart RestartHold;

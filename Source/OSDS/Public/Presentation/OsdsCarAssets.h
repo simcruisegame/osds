@@ -84,6 +84,8 @@ namespace OsdsCarAssets
 	OSDS_API TSharedPtr<FOsdsBuiltCar> Get(const FString& CarId, FString& OutError);
 
 	OSDS_API void ClearCache();
+	/** Drop one car, so the next Get reads its files again (a player car that changed). Game thread only. */
+	OSDS_API void Forget(const FString& CarId);
 
 	/**
 	 * Start a car's CPU work (its glTF, its rig: most of a heavy model's build) on a worker thread;

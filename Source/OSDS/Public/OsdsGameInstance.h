@@ -26,6 +26,8 @@ public:
 
 	/** Read data/cars/<id>.json and its calibration overlay again (hot reload). On an error the roster keeps the last good definition. */
 	bool ReloadCarDefinition(const FString& CarId, FString& OutError);
+	/** A car the player added was removed. */
+	void ForgetPlayerCar(const FString& CarId);
 
 private:
 	TMap<FString, FOsdsCarDefinition> CarDefinitions;
