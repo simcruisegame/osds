@@ -63,6 +63,11 @@ namespace
 	 */
 	constexpr float LodSwitchCm[2] = { 3300.f, 9200.f };
 	constexpr float LodBandCm[2] = { 200.f, 400.f };
+
+	TAutoConsoleVariable<float> CVarTreeDetail(TEXT("osds.Trees.Detail"), 1.f,
+		TEXT("Scales the distances (33 m, 92 m) at which tree crowns change to fewer leaf cards; below 1 draws fewer triangles. 0.3 to 1.5, read when the trees load."));
+
+	float LodSwitch(int32 i) { return LodSwitchCm[i] * FMath::Clamp(CVarTreeDetail.GetValueOnGameThread(), 0.3f, 1.5f); }
 }
 
 namespace
@@ -745,9 +750,9 @@ bool AOsdsTrees::BuildMeshes()
 				}
 				// This level's own instances of the materials: its cross-fade band (FadeCode).
 				{
-					static const float FadeIn[3] = { 0.f, LodSwitchCm[0], LodSwitchCm[1] };
+					const float FadeIn[3] = { 0.f, LodSwitch(0), LodSwitch(1) };
 					static const float BandIn[3] = { 0.f, LodBandCm[0], LodBandCm[1] };
-					static const float FadeOut[3] = { LodSwitchCm[0], LodSwitchCm[1], 1.0e9f };
+					const float FadeOut[3] = { LodSwitch(0), LodSwitch(1), 1.0e9f };
 					static const float BandOut[3] = { LodBandCm[0], LodBandCm[1], 1.f };
 					for (UMaterialInterface*& M : Slots)
 					{
@@ -849,8 +854,8 @@ bool AOsdsTrees::BuildMeshes()
 				// its fade in starts and ends where its fade out ends (one tree distance for both, see
 				// FadeCentre), so outside the bands one level draws; 50 cm spare for rounding.
 				constexpr float SpareCm = 50.f;
-				const int32 Near = Level == 0 ? 0 : FMath::RoundToInt(FMath::Max(0.f, LodSwitchCm[Level - 1] - LodBandCm[Level - 1] - SpareCm));
-				const int32 Far = Level == 2 ? 60000 : FMath::RoundToInt(LodSwitchCm[Level] + LodBandCm[Level] + SpareCm);
+				const int32 Near = Level == 0 ? 0 : FMath::RoundToInt(FMath::Max(0.f, LodSwitch(Level - 1) - LodBandCm[Level - 1] - SpareCm));
+				const int32 Far = Level == 2 ? 60000 : FMath::RoundToInt(LodSwitch(Level) + LodBandCm[Level] + SpareCm);
 				Ring->InstanceMinDrawDistance = Near;
 				Ring->SetCullDistances(Far, Far);
 				// The far ring (92 m to the horizon) casts shadows on Ultra: without them shadows switched
