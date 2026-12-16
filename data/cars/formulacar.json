@@ -98,7 +98,7 @@
   2.9
  ],
  "parking_rack_deg": 20,
- "steering_turns_lock_to_lock": 1.2,
+ "steering_turns_lock_to_lock": 1.0,
  "brake_front_nm": 3000,
  "brake_rear_nm": 2000,
  "abs_enabled": false,
