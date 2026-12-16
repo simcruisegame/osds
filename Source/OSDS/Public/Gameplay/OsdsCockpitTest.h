@@ -48,6 +48,13 @@ namespace OsdsCockpitRules
 	OSDS_API TArray<FVector> RimOuterEdge(const TArray<FVector>& Points);
 
 	/**
+	 * The same two measures for a yoke (a rectangle with cut corners; a circle through its few corner points is off by
+	 * a centimetre whichever way they fall). Centre: the middle of its extent across and up. Tilt: how far its left and
+	 * right grips, and its top and bottom bars, stand apart along the column. Half sizes out, cm. False when a side is empty.
+	 */
+	OSDS_API bool MeasureYoke(const TArray<FVector>& Points, double& OutTiltDeg, double& OutAxisOffsetCm, double& OutHalfWidthCm, double& OutHalfHeightCm);
+
+	/**
 	 * The rim's tilt on the column (deg) and its circle's centre off the axis (cm) from its outer
 	 * edge: a least-squares plane X = aY + bZ + c (the tilt) and a Kasa circle in Y-Z (the centre),
 	 * over every edge point, as the rig check measures them. False with fewer than 24 edge points.

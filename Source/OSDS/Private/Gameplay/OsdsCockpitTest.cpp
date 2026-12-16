@@ -20,6 +20,7 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Presentation/OsdsCarPresentationComponent.h"
+#include "Presentation/OsdsPresentationProfile.h"
 #include "Rendering/PositionVertexBuffer.h"
 #include "StaticMeshResources.h"
 #include "UnrealClient.h"
@@ -117,6 +118,32 @@ namespace OsdsCockpitRules
 		}
 		for (int32 K = 0; K < 64; ++K) if (EdgeR[K] > 0.0) Edge.Add(EdgeP[K]);
 		return Edge;
+	}
+
+	bool MeasureYoke(const TArray<FVector>& Points, double& OutTiltDeg, double& OutAxisOffsetCm, double& OutHalfWidthCm, double& OutHalfHeightCm)
+	{
+		const FBox Box(Points);
+		if (!Box.IsValid) return false;
+		const FVector C = Box.GetCenter(), H = Box.GetExtent();
+		OutAxisOffsetCm = FVector2D(C.Y, C.Z).Size();
+		OutHalfWidthCm = H.Y;
+		OutHalfHeightCm = H.Z;
+		// Each side's middle: the outer fifth of the half size.
+		FVector Sum[4] = {};
+		int32 Num[4] = {};
+		auto Add = [&Sum, &Num](int32 Side, const FVector& P) { Sum[Side] += P; ++Num[Side]; };
+		for (const FVector& P : Points)
+		{
+			const double Y = P.Y - C.Y, Z = P.Z - C.Z;
+			if (Y > 0.8 * H.Y) Add(0, P);
+			if (Y < -0.8 * H.Y) Add(1, P);
+			if (Z > 0.8 * H.Z) Add(2, P);
+			if (Z < -0.8 * H.Z) Add(3, P);
+		}
+		if (!Num[0] || !Num[1] || !Num[2] || !Num[3]) return false;
+		const FVector Across = Sum[0] / Num[0] - Sum[1] / Num[1], Up = Sum[2] / Num[2] - Sum[3] / Num[3];
+		OutTiltDeg = FMath::RadiansToDegrees(FMath::Atan(FVector2D(Across.X / Across.Y, Up.X / Up.Z).Size()));
+		return true;
 	}
 
 	bool MeasureRim(const TArray<FVector>& Points, double& OutTiltDeg, double& OutAxisOffsetCm, double& OutRadiusCm, int32& OutEdgePoints)
@@ -561,7 +588,12 @@ void AOsdsCockpitTest::Judge()
 				// the horn pad's rim on the Miata (12.9 deg where the frames show none).
 				double Radius = 0.0;
 				int32 EdgePoints = 0;
-				if (MeasureRim(All, RimTiltDeg, RimAxisOffsetCm, Radius, EdgePoints))
+				// A yoke (the race cars) is measured as one: its extent and its four sides.
+				FOsdsCarPresentationProfile Profile;
+				FString ProfileError;
+				double HalfHeight = 0.0;
+				const bool bYoke = OsdsPresentationProfiles::Load(CarId, Profile, ProfileError) && Profile.SteeringWheelYokeM.IsSet();
+				if (bYoke ? MeasureYoke(All, RimTiltDeg, RimAxisOffsetCm, Radius, HalfHeight) : MeasureRim(All, RimTiltDeg, RimAxisOffsetCm, Radius, EdgePoints))
 				{
 					RimRadiusCm = Radius;
 					if (RimTiltDeg > MaxRimTiltDeg) Reasons.Add(FString::Printf(TEXT("rim-tilted-%.1fdeg-on-the-column"), RimTiltDeg));

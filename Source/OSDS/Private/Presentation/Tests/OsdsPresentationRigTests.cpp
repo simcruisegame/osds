@@ -2,6 +2,7 @@
 
 #include "Misc/AutomationTest.h"
 #include "Misc/Paths.h"
+#include "Gameplay/OsdsCockpitTest.h"
 #include "Presentation/OsdsCarModelRig.h"
 #include "Presentation/OsdsCarPresentationComponent.h"
 #include "Presentation/OsdsGltfModel.h"
@@ -198,7 +199,7 @@ namespace OsdsPresentationTests
 				Test.AddInfo(FString::Printf(TEXT("WHEELSECTION %s %s: %d annulus points, sectors %04x, x %.1f..%.1f cm"), *CarId, *Name, Points, Mask, 0.0, 0.0));
 			}
 		}
-		const double OffAxisCm = FMath::Sqrt(CircleY * CircleY + CircleZ * CircleZ);
+		double OffAxisCm = FMath::Sqrt(CircleY * CircleY + CircleZ * CircleZ);
 		// Centred sums for the tilt.
 		const double My = SumY / Count, Mz = SumZ / Count, Mx = Sx / Count;
 		const double Cyy = Syy / Count - My * My, Czz = Szz / Count - Mz * Mz, Cyz = Syz / Count - My * Mz;
@@ -206,7 +207,15 @@ namespace OsdsPresentationTests
 		const double Det = Cyy * Czz - Cyz * Cyz;
 		const double A = Det > 1e-9 ? (Cxy * Czz - Cxz * Cyz) / Det : 0.0;
 		const double B = Det > 1e-9 ? (Cxz * Cyy - Cxy * Cyz) / Det : 0.0;
-		const double TiltDeg = FMath::RadiansToDegrees(FMath::Atan(FMath::Sqrt(A * A + B * B)));
+		double TiltDeg = FMath::RadiansToDegrees(FMath::Atan(FMath::Sqrt(A * A + B * B)));
+		if (bYoke)
+		{
+			// A yoke is measured by its sides, under the same limits (OSDS.Gameplay.Cockpit.YokeOnTheRiggedWheels proves the measure).
+			TArray<FVector> All;
+			for (const FOsdsRigSection& Section : R.SteeringWheel.Sections) for (const FVector3f& P : Section.Positions) All.Add(FVector(P));
+			double HalfW = 0.0, HalfH = 0.0;
+			Test.TestTrue(CarId + TEXT(": the yoke has four sides"), OsdsCockpitRules::MeasureYoke(All, TiltDeg, OffAxisCm, HalfW, HalfH));
+		}
 		Test.AddInfo(FString::Printf(TEXT("WHEELAXIS %s: rim centre %.2f cm off the axis, rim tilted %.2f deg on the column (%d points)"), *CarId, OffAxisCm, TiltDeg, int32(Count)));
 		Test.TestTrue(FString::Printf(TEXT("%s: the hub does not orbit (rim centre %.2f cm off the axis, at most 0.5)"), *CarId, OffAxisCm), OffAxisCm <= 0.5);
 		Test.TestTrue(FString::Printf(TEXT("%s: the rim is square to the column (%.2f deg, at most 2)"), *CarId, TiltDeg), TiltDeg <= 2.0);

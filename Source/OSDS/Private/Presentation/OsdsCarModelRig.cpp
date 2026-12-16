@@ -2063,7 +2063,31 @@ bool OsdsCarModelRig::Build(const FOsdsGltfModel& Model, const FOsdsCarPresentat
 				// its plane and 2 cm of its median radius), so a hood, a stalk or a spoke's root that
 				// reaches into the annulus does not pull the axis.
 				double RimMedian = -1.0;
-				for (int32 Pass = 0; Pass < 3; ++Pass)
+				// A yoke has no circle to fit: through its few corner points the fit turned the formula car's column by
+				// 4.2 deg. Its column is the declared one; its centre is the middle of its extent across and up.
+				const bool bYoke = Profile.SteeringWheelYokeM.IsSet();
+				if (bYoke)
+				{
+					const FVector YokeUp = (FVector(0, 1, 0) - N * (N | FVector(0, 1, 0))).GetSafeNormal();
+					const FVector YokeAcross = N ^ YokeUp;
+					FBox2D Extent(ForceInit);
+					for (const FJob& Job : Context.Jobs)
+					{
+						for (const uint32 VI : Job.Dest[DestSteering])
+						{
+							const FVector D = Job.Pos[VI] - Centre;
+							Extent += FVector2D(D | YokeAcross, D | YokeUp);
+						}
+					}
+					if (Extent.bIsValid)
+					{
+						const FVector2D Mid = Extent.GetCenter();
+						Centre += YokeAcross * Mid.X + YokeUp * Mid.Y;
+						Context.Note(FString::Printf(TEXT("steering wheel: a yoke, %.1f x %.1f cm; centre moved %.1f cm"),
+							Extent.GetSize().X * 100.0, Extent.GetSize().Y * 100.0, Mid.Size() * 100.0));
+					}
+				}
+				for (int32 Pass = 0; Pass < 3 && !bYoke; ++Pass)
 				{
 				// Every pass: the rim's outer edge, the farthest steering-wheel point from the column in
 				// each of 64 sectors near the rim's plane. The outer edge of a rim is a clean circle

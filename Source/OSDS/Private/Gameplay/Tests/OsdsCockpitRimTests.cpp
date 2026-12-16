@@ -62,4 +62,62 @@ bool FOsdsCockpitRimOnRigTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+/*
+ * The race cars' yokes, measured as the cockpit test measures them: on the column, square to it, the declared size.
+ * The same wheel moved 1 cm, or turned 5 deg off the column, must be caught.
+ */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsCockpitYokeOnRigTest, "OSDS.Gameplay.Cockpit.YokeOnTheRiggedWheels",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+bool FOsdsCockpitYokeOnRigTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsCockpitRules;
+	for (const FString& CarId : {FString(TEXT("gt1")), FString(TEXT("prototype")), FString(TEXT("ovalcar")), FString(TEXT("formulacar"))})
+	{
+		FOsdsCarDefinition Car;
+		FOsdsCarPresentationProfile Profile;
+		FOsdsGltfModel Model;
+		FOsdsRiggedCar Rigged;
+		FString Error;
+		if (!FOsdsCarDefinitionLoader::LoadById(CarId, Car, Error) || !OsdsPresentationProfiles::Load(CarId, Profile, Error) ||
+			!OsdsGltf::Load(FPaths::Combine(FPaths::ProjectDir(), Profile.ModelPath), Model, Error) ||
+			!OsdsCarModelRig::Build(Model, Profile, FOsdsRigInputs::FromCar(Car), Rigged, Error))
+		{
+			AddError(CarId + TEXT(": ") + Error);
+			continue;
+		}
+		if (!TestTrue(CarId + TEXT(": declares a yoke"), Profile.SteeringWheelYokeM.IsSet())) continue;
+		TArray<FVector> Points;
+		for (const FOsdsRigSection& Section : Rigged.SteeringWheel.Sections)
+		{
+			for (const FVector3f& P : Section.Positions) Points.Add(FVector(P));
+		}
+		auto Measure = [](const TArray<FVector>& At, double& Tilt, double& Off, double& W, double& H) { return MeasureYoke(At, Tilt, Off, W, H); };
+		double Tilt = 0.0, Off = 0.0, W = 0.0, H = 0.0;
+		if (!TestTrue(CarId + TEXT(": the yoke has four sides"), Measure(Points, Tilt, Off, W, H))) continue;
+		AddInfo(FString::Printf(TEXT("COCKPITYOKE %s: tilt %.2f deg, centre %.2f cm off the axis, half size %.1f x %.1f cm"), *CarId, Tilt, Off, W, H));
+		TestTrue(FString::Printf(TEXT("%s: square to the column (%.2f deg)"), *CarId, Tilt), Tilt <= MaxRimTiltDeg);
+		TestTrue(FString::Printf(TEXT("%s: centred on the column (%.2f cm)"), *CarId, Off), Off <= MaxRimAxisOffsetCm);
+		const FVector Yoke = 100.0 * Profile.SteeringWheelYokeM.GetValue();
+		TestTrue(FString::Printf(TEXT("%s: the declared size within 1.2 cm (%.1f x %.1f)"), *CarId, W, H), FMath::Abs(W - Yoke.X) <= 1.2 && FMath::Abs(H - Yoke.Y) <= 1.2);
+		double T2 = 0.0, O2 = 0.0, W2 = 0.0, H2 = 0.0;
+		for (const FVector& Move : {FVector(0, 1, 0), FVector(0, 0, 1)})
+		{
+			TArray<FVector> Moved = Points;
+			for (FVector& P : Moved) P += Move;
+			TestTrue(CarId + TEXT(": a wheel 1 cm off the column is caught"), Measure(Moved, T2, O2, W2, H2) && O2 > MaxRimAxisOffsetCm);
+		}
+		for (const FVector& About : {FVector::YAxisVector, FVector::ZAxisVector})
+		{
+			for (const double Deg : {-5.0, 5.0})
+			{
+				TArray<FVector> Turned = Points;
+				const FQuat Turn(About, FMath::DegreesToRadians(Deg));
+				for (FVector& P : Turned) P = Turn.RotateVector(P);
+				TestTrue(FString::Printf(TEXT("%s: a wheel %.0f deg off the column is caught (%.2f)"), *CarId, Deg, T2), Measure(Turned, T2, O2, W2, H2) && T2 > MaxRimTiltDeg);
+			}
+		}
+	}
+	return true;
+}
+
 #endif
