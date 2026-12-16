@@ -209,9 +209,7 @@
   "steering_ratio": 9.0,
   "handling": "The fastest car here around a road course: about 1,000 hp in under 800 kg, and a floor that pushes the car down harder the faster it goes. Slow corners need care with the throttle. No ABS, no traction or stability control. (description, from the published rules)"
  },
- "roll_centre_m": [0.02, 0.06],
  "sources": {
-   "roll_centre": "Roll centres 20 mm front and 60 mm rear: typical heights for this suspension (double wishbones), not a measurement of this car (estimate).",
   "driver_eye": "Eye 0.90 m up (4.1): the road is seen over the halo of this model, not through it (estimate).",
   "chassis": "The 2022 technical rules as widely published (Wikipedia '2022 Formula One World Championship', technical regulations; secondary): 798 kg minimum with the driver, 2,000 mm wide, wheelbase up to 3,600 mm, 18 in wheels. Wheelbase 3.522 m and the track widths are the model's.",
   "engine": "1.6 L turbo V6 with a 120 kW electric motor, about 1,000 hp in total, 15,000 rpm limit by rule with shifts near 12,000 (Wikipedia 'Formula One engines'; secondary). The game has no hybrid part, so one torque curve gives the total: 745 kW at 11,500 rpm. Curve shape, idle and friction are estimates.",

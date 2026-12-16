@@ -211,9 +211,7 @@
   "steering_ratio": 11.0,
   "handling": "A light, closed car with a lot of downforce and a strong V8: stable and very fast in quick corners, with traction control as the class allows. No ABS and no stability control. (description, from the published specification)"
  },
- "roll_centre_m": [0.025, 0.05],
  "sources": {
-   "roll_centre": "Roll centres 25 mm front and 50 mm rear: typical heights for this suspension (double wishbones, pushrod), not a measurement of this car (estimate).",
   "chassis": "The 2017-on second prototype class as published (Wikipedia 'Oreca 07'; secondary): 4,745 x 1,895 x 1,045 mm, 3,005 mm wheelbase, 1,570 / 1,550 mm track, 930 kg minimum. Mass 1,010 kg adds an 80 kg driver. The model is 4.48 m long after the wheelbase fit.",
   "engine": "The class engine as published (Wikipedia 'Gibson GK428'; secondary): 4.2 L V8, no turbo, 603 hp, 410 lb-ft (556 N m), 9,000 rpm. The curve gives 450 kW at 8,500 rpm and the 556 N m peak; its shape, idle and friction are estimates.",
   "gearing": "Six-speed paddle-shift sequential gearbox (published). Ratios and final drive are estimates set for about 210 mph in sixth; 'dct' stands for the paddle shift with no lift.",

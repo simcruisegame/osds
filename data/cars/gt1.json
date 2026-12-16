@@ -203,9 +203,7 @@
   "steering_ratio": 12.0,
   "handling": "A wide, low coupe with a big torquey V8, slick tyres and a flat floor: strong out of slow corners, stable under braking, less downforce than a prototype. Traction control as the class allowed; no ABS, no stability control. (description, from the published specification)"
  },
- "roll_centre_m": [0.035, 0.07],
  "sources": {
-   "roll_centre": "Roll centres 35 mm front and 70 mm rear: typical heights for this suspension (double wishbones), not a measurement of this car (estimate).",
   "driver_eye": "Eye 0.86 m up and 0.52 m ahead of mid-wheelbase: moved forward (4.1) so the windscreen of this model opens up (estimate).",
   "chassis": "The GT1 class of 2005-2009 as published for one of its front-running cars (Wikipedia 'Chevrolet Corvette C6.R'; secondary): 2,685 mm wheelbase, about 1,100-1,150 kg race weight. Mass 1,230 kg is 1,150 kg plus an 80 kg driver. Track widths are estimates inside the model's 2.02 m width. The model's own wheelbase is 2.60 m; the rig fits it to 2.685 m.",
   "engine": "7.0 L pushrod V8 with air restrictors: 590 hp at 5,400 rpm and 640 lb-ft (868 N m) at 4,400 rpm (same page; secondary). Curve shape, idle, friction and the 6,500 rpm limit are estimates.",

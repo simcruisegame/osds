@@ -217,9 +217,7 @@
   "steering_ratio": 12.0,
   "handling": "Heavy, powerful and on slick tyres with little downforce: it slides at speed, needs early braking, and spins its rear tyres in the low gears. No ABS, no traction control, no stability control. (description, from the published specification)"
  },
- "roll_centre_m": [0.04, 0.25],
  "sources": {
-   "roll_centre": "Roll centres 40 mm front and 250 mm rear: typical heights for this suspension (double wishbone front, solid rear axle), not a measurement of this car (estimate).",
   "chassis": "Generation 4 rules as widely published (Wikipedia 'Generation 4 (NASCAR)'; secondary): 110 in wheelbase, 3,400 lb without the driver, 358 cu in pushrod V8, four-speed manual. Mass 1,633 kg is 3,400 lb plus a 200 lb driver, the usual race minimum. Tread width 60.5 in and the 27.5 x 12.0-15 slick on a 9.5 in steel wheel are the period rule and tyre sizes (secondary; no primary rule book found).",
   "engine": "Road & Track, October 2019, 'NASCAR Versus the World' (reprint at gauntbrothersracing.com): 5.9 L V8, 850 hp, over 500 lb-ft, four-speed manual, locking differential. The curve is built to give 850 hp at 9,000 rpm and a 720 N m (531 lb-ft) peak at 7,500 rpm; its shape, idle, friction and the 9,500 rpm limit are estimates.",
   "gearing": "Fourth gear is direct, 1.00 (highpowermedia.com 'NASCAR transmissions'). The 3.89 rear gear is the one the series required at Pocono in 2005 (news report of the 2005 gear rule). First to third (2.20, 1.56, 1.22) and reverse are estimates: teams changed them for each track.",
