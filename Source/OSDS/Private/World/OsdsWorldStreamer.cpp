@@ -516,8 +516,10 @@ void AOsdsWorldStreamer::Launch(const FOsdsTileJobTicket& Ticket)
 				const TArray<FColor> Base = Skin.IsValid() ? Pixels : TArray<FColor>();
 				const int32 BaseSize = W;
 				const int32 Drawn = Skin.IsValid() ? OsdsGroundSkin::Finish(*Skin, 3.0, Pixels, W, H) : 0;
-				if (Skin.IsValid() && !OsdsGroundSkin::IsDone(*Skin)) OsdsGroundSkin::WhenHere(Skin, Key, Base, BaseSize, Drawn);
-				else if (Drawn == 0 && CVarPhoto16Sharp.GetValueOnAnyThread() > 0) FOsdsNeuralDetail::Get().EnhanceAerial(Cached, Pixels, W, H);
+				// Whatever is better than what was drawn, here by now or still to come.
+				if (Skin.IsValid() && Drawn < 2) OsdsGroundSkin::WhenHere(Skin, Key, Base, BaseSize, Drawn);
+				if (Drawn == 0 && (!Skin.IsValid() || (OsdsGroundSkin::IsDone(*Skin) && !OsdsGroundSkin::HasPicture(*Skin))) && CVarPhoto16Sharp.GetValueOnAnyThread() > 0)
+					FOsdsNeuralDetail::Get().EnhanceAerial(Cached, Pixels, W, H);
 				UOsdsWorldResources::BuildMipChain(Pixels, W, H, true, Result->Photo16Mips);
 				OsdsGroundSkin::Pack(Result->Photo16Mips, W, H);
 				Result->Photo16Key = Key;

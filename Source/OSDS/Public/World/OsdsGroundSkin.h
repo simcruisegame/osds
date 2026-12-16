@@ -28,8 +28,16 @@ namespace OsdsGroundSkin
 	OSDS_API void Want(const TArray<FIntPoint>& Tiles, const FString& CacheDir);
 	/** Waits Seconds at most for a picture: Pixels (the basemap photograph of the tile) becomes it. 0: none; 1: the small one; 2: the sharp one. */
 	OSDS_API int32 Finish(FJob& Job, double Seconds, TArray<FColor>& Pixels, int32& Width, int32& Height);
-	/** No sharper picture will come. */
+	/** No sharper picture will come (for now: one that gave up is tried again later). */
 	OSDS_API bool IsDone(const FJob& Job);
+	OSDS_API bool HasPicture(const FJob& Job);
+	/** Give(level) on a worker for each picture better than Drawn: at once if it is here already, else when it comes. */
+	OSDS_API void Await(const TSharedPtr<FJob, ESPMode::ThreadSafe>& Job, int32 Drawn, TFunction<void(int32)> Give);
+	/** A service's answer for the Level (1 or 2) picture. */
+	OSDS_API void Answered(const TSharedPtr<FJob, ESPMode::ThreadSafe>& Job, int32 Level, bool bOk);
+	/** For the tests: send nothing, and move the retry clock on. */
+	OSDS_API void HoldRequests(bool bHold);
+	OSDS_API void SkipSeconds(double Seconds);
 	/** After a Finish that gave less than 2: a better picture is handed over when it is here (Key: the texture's). */
 	OSDS_API void WhenHere(const TSharedPtr<FJob, ESPMode::ThreadSafe>& Job, const FString& Key, const TArray<FColor>& Base, int32 BaseSize, int32 Drawn);
 
