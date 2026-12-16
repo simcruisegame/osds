@@ -361,7 +361,8 @@ void AOsdsEnvironment::ApplyClouds()
 void AOsdsEnvironment::SetLookParameter(FName Name, float Value)
 {
 	if (Name == TEXT("AerosolScaleHeightKm") || Name == TEXT("AerosolAlbedo") || Name == TEXT("Saturation") || Name == TEXT("ExposureCompensation")
-		|| Name == TEXT("OpenStops") || Name == TEXT("DaylightOpenStops") || Name == TEXT("LowPercent") || Name == TEXT("HighlightContrast") || Name == TEXT("DriverLowPercent") || Name == TEXT("DriverDaylightOpenStops") || Name == TEXT("CloseStops") || Name == TEXT("MultiScattering") || Name == TEXT("MieAnisotropy") || Name == TEXT("WhiteBalanceK"))
+		|| Name == TEXT("OpenStops") || Name == TEXT("DaylightOpenStops") || Name == TEXT("LowPercent") || Name == TEXT("HighlightContrast") || Name == TEXT("DriverLowPercent") || Name == TEXT("DriverDaylightOpenStops") || Name == TEXT("CloseStops") || Name == TEXT("MultiScattering") || Name == TEXT("MieAnisotropy") || Name == TEXT("WhiteBalanceK")
+		|| Name == TEXT("DriverNightOpenStops") || Name == TEXT("LowSunOpenStops") || Name == TEXT("LowSunHighlightContrast"))
 	{
 		if (Name == TEXT("AerosolScaleHeightKm")) { AerosolScaleHeightKm = Value; }
 		if (Name == TEXT("AerosolAlbedo")) { AerosolSingleScatteringAlbedo = Value; }
@@ -374,6 +375,9 @@ void AOsdsEnvironment::SetLookParameter(FName Name, float Value)
 		if (Name == TEXT("WhiteBalanceK")) { WhiteBalanceK = Value; }
 		if (Name == TEXT("HighlightContrast")) { HighlightContrast = Value; }
 		if (Name == TEXT("DriverLowPercent")) { DriverLowPercent = Value; }
+		if (Name == TEXT("DriverNightOpenStops")) { DriverNightOpenStops = Value; }
+		if (Name == TEXT("LowSunOpenStops")) { LowSunOpenStops = Value; }
+		if (Name == TEXT("LowSunHighlightContrast")) { LowSunHighlightContrast = Value; }
 		ApplyAtmosphere();
 		ApplyExposure();
 		if (Name == TEXT("MultiScattering") && Atmosphere) { Atmosphere->SetMultiScatteringFactor(Value); }
@@ -607,7 +611,11 @@ void AOsdsEnvironment::ApplyExposure()
 	// 37.3 (the reference photo is exposed for the forest), so it was 3 EV.
 	// 1.9 EV since 4.0 (by eye, estimate): at 3 the sunlit patches of a shaded road went pure white.
 	const float Day0 = FMath::SmoothStep(8.f, 11.f, static_cast<float>(ReferenceEV100));
-	const float DayOpen = FMath::Lerp(ExposureOpenStops, FMath::Min(ExposureOpenStops, bDriverView ? DriverDaylightOpenStops : DaylightOpenStops), FMath::SmoothStep(8.f, 11.f, static_cast<float>(ReferenceEV100)));
+	// A low sun: the sunlit patches stand far over the shade the meter reads, so outside views open less.
+	const float LowSun = Day0 * (1.f - FMath::SmoothStep(15.f, 40.f, static_cast<float>(SunPosition.ApparentElevationDeg)));
+	const float OutsideDay = FMath::Lerp(DaylightOpenStops, FMath::Min(DaylightOpenStops, LowSunOpenStops), LowSun);
+	const float NightOpen = bDriverView ? FMath::Min(ExposureOpenStops, DriverNightOpenStops) : ExposureOpenStops;
+	const float DayOpen = FMath::Lerp(NightOpen, FMath::Min(ExposureOpenStops, bDriverView ? DriverDaylightOpenStops : OutsideDay), Day0);
 	S.AutoExposureMinBrightness = Target - DayOpen;
 	S.bOverride_AutoExposureMaxBrightness = true;
 	// From the seat or hood in sunlight the dark car fills the lower frame and the meter opens up: the
@@ -686,7 +694,8 @@ void AOsdsEnvironment::ApplyExposure()
 	const float ClearShadows = FMath::Lerp(0.7f, FMath::Clamp(CVarShadowContrast.GetValueOnGameThread(), 0.2f, 1.0f), Day);
 	S.LocalExposureShadowContrastScale = FMath::Lerp(ClearShadows, 0.95f, Overcast);
 	S.bOverride_LocalExposureHighlightContrastScale = true;
-	S.LocalExposureHighlightContrastScale = FMath::Lerp(FMath::Clamp(HighlightContrast, 0.3f, 1.0f), 0.9f, Overcast);
+	const float Highlights = FMath::Lerp(HighlightContrast, FMath::Min(HighlightContrast, LowSunHighlightContrast), LowSun);
+	S.LocalExposureHighlightContrastScale = FMath::Lerp(FMath::Clamp(Highlights, 0.3f, 1.0f), 0.9f, Overcast);
 
 	// Lens: no game-style flares or heavy vignette; a modern camera corrects most falloff.
 	S.bOverride_LensFlareIntensity = true;
