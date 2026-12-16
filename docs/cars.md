@@ -128,15 +128,21 @@ The Blender tooling that generated the retired cars' bodies (`authoring/cars/bui
 
 The 1965 Mustang uses a downloaded model. The Corvette Stingray (C8, the physics formerly shipped as Meridian Z) has no model now. The 911 Carrera S uses "Porsche 911 992 Carrera S" by Nieve5677 (CC BY 4.0); its four wheels are one node, so the rig cuts them by geometry, and the crest and lettering are removed. A car file with `"model_rig": {"fit": true}` is fitted by `godot-final:game/ModelRig.gd` when the car loads. It finds the four wheels, by name when the author separated them or by cutting every triangle within a tyre radius of each ground-contact patch out of the body (the Mustang, whose wheels were merged into the body). It scales the model to the spec's wheelbase, turns it to face −Z, sets the hubs at static ride height, maps brake-lamp and glass materials, and hides badge surfaces. `checks/RigProbe.gd` prints what it found. Fitted sizes match the real cars: Mustang 4.62 m long (4.61 m real).
 
-## Your own model for a car (private)
+## Add your own car
 
-This was a feature of the Godot 1.x client (git tag `godot-final`); the Unreal client does not read a private model yet. In the Godot client you could give any car an exterior you own, for example a model you bought, without it entering the repository. You put a binary glTF named after the car's id in the game's user folder:
+You can drive a 3D model you made, for example with [Meshy](https://www.meshy.ai). No files to edit.
 
-- Windows: `%APPDATA%\Godot\app_userdata\OSDS\cars\nb1999.glb`
-- macOS: `~/Library/Application Support/Godot/app_userdata/OSDS/cars/nb1999.glb`
-- Linux: `~/.local/share/godot/app_userdata/OSDS/cars/nb1999.glb`
+1. Make a car and download it as **GLB**. Ask for a whole car on four wheels, with no stand or floor under it.
+2. Stop the car in the game. Open the menu, **Your car**, **Add your car**.
+3. Pick your model. New files in Downloads are listed; **Choose a file** finds any other.
+4. Pick which car it should drive like.
 
-At start the game reads it at run time (no import), and `ModelRig.gd` fits it like a Sketchfab model: it turns the model upright if needed (the shortest axis is up, tyres below the body), finds the four wheels by name or geometry, scales it to the car's wheelbase and sets it at ride height. The physics stay those of the car file. `--stock-model` ignores the file for one run. Only use a model whose licence lets you use it; the project ships only CC0 and CC BY models (see below), and a file here is never committed or redistributed.
+The game finds the four wheels, cuts them out so they turn and steer, scales the car to the one you picked and puts you behind it. If it drives backwards, open **Add your car**, your car, **Turn it round**. **Remove it** deletes only the game's copy.
+
+- The model has no cabin, so the driver view shows the car from behind.
+- Up to 256 MB and 2,000,000 triangles. 100,000 triangles is plenty.
+- Your file stays on your PC. Only use a model you are allowed to use, and check the maker's licence before you share pictures or the model: some free plans ask for a credit.
+- Cars are kept in `Saved/PlayerCars/<id>` (`car.json`, `presentation.json`, `model.glb`), so you can still change the numbers by hand.
 
 ## Traffic models from Sketchfab
 
