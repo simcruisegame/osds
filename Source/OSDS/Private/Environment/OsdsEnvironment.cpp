@@ -604,7 +604,8 @@ void AOsdsEnvironment::ApplyExposure()
 	const float Target = static_cast<float>(FOsdsDaylightModel::DisplayEV100(ReferenceEV100));
 	// Daylight may use its own limit (DaylightOpenStops, a look knob). 1.5 EV made the sunlit
 	// Miata dash black again under trees but dropped the Tail of the Dragon realism score 45.8 ->
-	// 37.3 (the reference photo is exposed for the forest), so both stay at 3 EV for now.
+	// 37.3 (the reference photo is exposed for the forest), so it was 3 EV.
+	// 1.9 EV since 4.0 (by eye, estimate): at 3 the sunlit patches of a shaded road went pure white.
 	const float Day0 = FMath::SmoothStep(8.f, 11.f, static_cast<float>(ReferenceEV100));
 	const float DayOpen = FMath::Lerp(ExposureOpenStops, FMath::Min(ExposureOpenStops, bDriverView ? DriverDaylightOpenStops : DaylightOpenStops), FMath::SmoothStep(8.f, 11.f, static_cast<float>(ReferenceEV100)));
 	S.AutoExposureMinBrightness = Target - DayOpen;

@@ -162,7 +162,7 @@ public:
 
 	/** The same limit in daylight (reference EV100 above 11, fading in from 8). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Exposure")
-	float DaylightOpenStops = 3.0f;
+	float DaylightOpenStops = 1.9f;
 
 	/**
 	 * The daylight limit while the player sits in the driver's seat. Inside an open cabin under
