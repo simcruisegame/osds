@@ -289,6 +289,8 @@ struct FOsdsCarDefinition
 	double RearDifferentialActiveLockNm = 0.0;
 	double CenterDifferentialBiasRatio = 1.0;
 	bool bTractionControlEnabled = false;
+	/** Brakes a spinning driven wheel of an open differential (MINI's EDLC and its like). */
+	bool bBrakeDifferentialLock = false;
 	double TractionControlTargetSlipRatio = 0.0;
 	double TractionControlIntegralGainPerSecond = 3.0;
 	/** Electronic stability control (ESC: Bosch ESP, GM StabiliTrak, Ford AdvanceTrac, Honda VSA), as the
