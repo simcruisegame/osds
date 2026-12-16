@@ -13,6 +13,9 @@ namespace
 {
 	constexpr EAutomationTestFlags SteeringFeelTestFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext |
 		EAutomationTestFlags::EngineFilter;
+
+	// Both cars' on-centre ratio, as Content/Vehicles/CarPresentation.json has it (the bench loads no car model).
+	constexpr double BenchSteeringRatio = 15.0;
 }
 
 /**
@@ -52,10 +55,9 @@ bool FOsdsVehicleSteeringFeelTest::RunTest(const FString& Parameters)
 			Vehicle->SetSteer(Steer);
 			WaitSim(2.0);
 			const FOsdsVehicleTelemetry T = Movement->GetTelemetry();
-			const double Ratio = FMath::Max(Vehicle->GetVehicleSetup().SteeringRatio, 1.0);
-			const double RimNm = T.RackAligningTorqueNm / Ratio;
+			const double RimNm = T.RackAligningTorqueNm / BenchSteeringRatio;
 			AddInfo(FString::Printf(TEXT("STEERTORQUE %s steer %+.2f at %.1f m/s: rack %.0f N m, rim %.1f N m (ratio %.1f), %.1f x the 2.5 N m full scale"),
-				CarId, Steer, T.ForwardSpeedMps, T.RackAligningTorqueNm, RimNm, Ratio, FMath::Abs(RimNm) / 2.5));
+				CarId, Steer, T.ForwardSpeedMps, T.RackAligningTorqueNm, RimNm, BenchSteeringRatio, FMath::Abs(RimNm) / 2.5));
 			// Positive steer and positive torque are both to the right: the torque must oppose the steer.
 			TestTrue(FString::Printf(TEXT("%s steer %+.2f: the torque returns the rim toward centre"), CarId, Steer), RimNm * Steer < 0.0);
 			TestTrue(FString::Printf(TEXT("%s steer %+.2f: rim torque %.1f N m inside 2 to 40"), CarId, Steer, RimNm), FMath::Abs(RimNm) > 2.0 && FMath::Abs(RimNm) < 40.0);
