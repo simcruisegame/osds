@@ -151,3 +151,14 @@ Pre-flight `Saved/Review/20261205-103351-2dd990bad-preflight` (`-Roads us-madiso
 | F2 | The 1965 Mustang's full-lock 70 % launch slides further than in 3.1.0 | `launch_turn_trig70`: largest rear tyre slip angle 44 deg, 15 deg in the packaged 3.1.0 | cars | open |
 | F3 | The lowered Miata's full-lock 70 % launch is at the limit | `launch_turn_trig70`: rear slip 15.6 deg (limit 15); the result varies between runs, and 3.1.0 slid more | cars | open |
 | F4 | Four stalls of 0.2 to 0.6 s on the first High drive from a new install folder | Iowa town, packaged game; none on two repeats. Likely shaders being built (not proven) | engine | open |
+
+## 4.1.0 (2026-12-16)
+
+| # | Bug | Repro | Owner | Status |
+|---|---|---|---|---|
+| G1 | Force feedback clips: the steering force in a hard turn is above the full-scale torque | `OSDS.Vehicle` steering-force test: 2.3 times `osds.Wheel.MaxTorqueNm` (2.5 N m) on the Miata, 4.6 times on the Porsche | cars | open |
+| G2 | Smooth roads (PR 243) can stop the car dead | Las Vegas test road: 2 of 5 drives stopped at 248 m with the change, 0 of 5 on 4.0.0; not repeated in 8 logged drives, cause unknown | world | left out of 4.1.0 |
+| G3 | The car meets a steep face of the road tile's mesh | same road, about 383 m: 5 of 8 logged drives with the change of G2; not measured on 4.0.0 | world | open |
+| G4 | The Miata's cabin is pale at night | issue 226 | look | open |
+| G5 | Two grass tufts stand on the road near Doraville, GA | `OSDS.World` RoadClear, recorded place | world | open |
+| G6 | Near grass cost 1.5 ms p95 at High in a town of lawns | `iowa-town`: 20.2-20.8 ms without grass, 21.7-22.1 with; 4.0.0 20.2-20.3 | world | 60 % of the tufts below Ultra |
