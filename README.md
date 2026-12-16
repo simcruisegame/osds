@@ -27,15 +27,15 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/release-4.0.0/01-hero.jpg" alt="OSDS 4.0: the 2001 Miata in the trees on US 129, Tail of the Dragon" width="900">
+  <img src="docs/images/release-4.1.0/01-hero.jpg" alt="OSDS 4.1: the 2001 Miata in the trees on US 129, Tail of the Dragon" width="900">
 </p>
 
 Type an address. OSDS builds the real place around you from public maps, elevation and aerial photos, and you drive it. No account, no keys, no ads, no tracking.
 
 | | |
 |---|---|
-| ![Porsche 911 on Ocean Drive, Miami Beach, chase view](docs/images/release-4.0.0/02.jpg) | ![A stock car field on the pace lap at Daytona](docs/images/release-4.0.0/03.jpg) |
-| ![From the Miata's seat on California 1 near Big Sur](docs/images/release-4.0.0/04.jpg) | ![Mini Cooper S by the river on US 201 in Maine](docs/images/release-4.0.0/05.jpg) |
+| ![Porsche 911 on Ocean Drive, Miami Beach, chase view](docs/images/release-4.1.0/02.jpg) | ![A stock car field on the pace lap at Daytona](docs/images/release-4.0.0/03.jpg) |
+| ![Mini Cooper S on a wet street in an Iowa town](docs/images/release-4.1.0/04.jpg) | ![Mini Cooper S by the river on US 201 in Maine](docs/images/release-4.1.0/03.jpg) |
 
 ## New in 4.1
 
