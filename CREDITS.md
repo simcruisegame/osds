@@ -92,6 +92,12 @@ An earlier scene model, DDRNet23-Slim trained on Cityscapes, was removed because
 | Aircraft (off in 2.0.3; no data is fetched) | [adsb.lol](https://adsb.lol/) | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) | adsb.lol |
 | Traffic counts, lanes, road roughness | FHWA Highway Performance Monitoring System; US Census geocoder | US public domain | FHWA; US Census Bureau |
 
+## Recorded drive data (tests only)
+
+| Data | Maker | Licence | Where it is |
+|---|---|---|---|
+| Four 30 s excerpts of a 2018 Honda Odyssey drive (speed, steering wheel angle, side acceleration, road roll), from [commaSteeringControl](https://github.com/commaai/comma-steering-control) | comma.ai, Copyright (c) 2023 | [MIT](data/telemetry/comma-odyssey2018/README.md) | `data/telemetry/comma-odyssey2018/`, read by the vehicle tests |
+
 ## Cars
 
 All car models are from [Sketchfab](https://sketchfab.com/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), except the Mini Cooper S, which is the [CARLA](https://carla.org/) Team's Mini (CC BY 4.0). The 1987 Camaro IROC-Z wears "1985 Chevrolet Camaro IROC-Z" by Tony. The game fits, rigs and re-materials them, hides maker badges and paints maker marks out of the textures. Car names and brands are trademarks of their owners and are not licensed. Details: [`licenses/Traffic models.txt`](licenses/Traffic%20models.txt).
