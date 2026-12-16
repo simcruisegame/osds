@@ -3,6 +3,9 @@
 #include "Misc/AutomationTest.h"
 #include "World/OsdsMaterialLayer.h"
 #include "World/OsdsTileBuilder.h"
+#include "World/OsdsTileData.h"
+#include "World/OsdsWorldResources.h"
+#include "Misc/Paths.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -130,6 +133,35 @@ bool FOsdsMaterialLayerResolveTest::RunTest(const FString& Parameters)
 	R.bPitched = false; TestEqual(TEXT("a flat roof is membrane"), RoofRow(R), static_cast<int32>(RoofMembrane));
 	R.RoofMaterial = TEXT("roof_tiles"); TestEqual(TEXT("mapped tile"), RoofRow(R), static_cast<int32>(RoofTileClay));
 	R.RoofMaterial = TEXT("metal"); TestEqual(TEXT("mapped metal"), RoofRow(R), static_cast<int32>(MetalPainted));
+	return true;
+}
+
+// Not everything answers light the same (4.1): each ground scan carries its own shine map in the kit's blue channel.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsGroundShineTest, "OSDS.World.MaterialLayer.GroundShine", OsdsMaterialLayerTest::Flags)
+bool FOsdsGroundShineTest::RunTest(const FString& Parameters)
+{
+	TArray<FColor> Pixels;
+	int32 W = 0, H = 0;
+	const FString Path = FPaths::Combine(OsdsTileData::RepositoryRoot(), TEXT("data/art/detail-kit/detail-normal.png"));
+	if (!TestTrue(TEXT("the kit loads"), UOsdsWorldResources::DecodeImageFile(Path, Pixels, W, H)) || !TestEqual(TEXT("4 slices of 512 across"), W, 2048)) return false;
+	struct FShine { double Mean = 0.0, Spread = 0.0; };
+	auto Shine = [&](int32 Slice)
+	{
+		double Sum = 0.0, Sq = 0.0;
+		for (int32 Y = 0; Y < 512; ++Y) for (int32 X = 0; X < 512; ++X)
+		{
+			const double R = FLinearColor(Pixels[((Slice / 4) * 512 + Y) * W + (Slice % 4) * 512 + X]).B;
+			Sum += R; Sq += R * R;
+		}
+		const double N = 512.0 * 512.0, Mean = Sum / N;
+		return FShine{ Mean, FMath::Sqrt(FMath::Max(Sq / N - Mean * Mean, 0.0)) };
+	};
+	const FShine Soil = Shine(4), Lawn = Shine(16), Pebbles = Shine(23), RedSoil = Shine(29), Asphalt = Shine(0);
+	TestTrue(TEXT("dirt is dull"), Soil.Mean > 0.85 && RedSoil.Mean > 0.85);
+	TestTrue(TEXT("a lawn's waxy blades are smoother than dirt"), Lawn.Mean < Soil.Mean - 0.15);
+	TestTrue(TEXT("water-worn stones are smoother than dirt"), Pebbles.Mean < Soil.Mean - 0.2);
+	TestTrue(TEXT("one patch of stones holds smooth and dull spots"), Pebbles.Spread > 0.05);
+	TestTrue(TEXT("a slice without a scan says so"), Asphalt.Mean > 0.99);
 	return true;
 }
 

@@ -168,6 +168,9 @@ struct FGF
 		const TCHAR* DetailKitCode = TEXT(R"HLSL(
 struct FDK
 {
+	// The last lookup's shine (lab/detail-kit/scan_shine.py): its roughness, how high the spot stands (0 hollow,
+	// 1 top), and how much of the two to use (0 far away, or for a slice without a shine map).
+	float Rgh, Top, ShineW;
 	// The hex lattice uses the skew 15/13 (for 2/sqrt 3): with a rational skew a shift of 26 cells
 	// in x maps the lattice onto itself, so it can repeat exactly with the anchor period.
 	// A cell key (i, j) wraps by the lattice's period: (30 N, 15 N) and (0, 26 N), N = P / (26 scale).
@@ -216,6 +219,7 @@ struct FDK
 		scale = 1664.0 / (26.0 * max(round(1664.0 / (26.0 * scale)), 1.0));
 		float w = on * saturate((depthCm - nearCm) / nearCm) * saturate((farCm - depthCm) / (0.25 * farCm)) * saturate(2.0 - fpx * 60.0 / scale);
 		nOut = float2(0.0, 0.0);
+		Rgh = 0.9; Top = 0.5; ShineW = 0.0;
 		float2 q = p / scale;
 		float2 gx = ddx(q), gy = ddy(q);
 		[branch] if (w <= 0.0) return float3(1.0, 1.0, 1.0);
@@ -226,7 +230,7 @@ struct FDK
 		gy *= min(1.0, 16.0 / max(length(gy * CS * INNER * TEX), 1e-4));
 		float2 sk = float2(q.x * (15.0 / 13.0), q.y + (15.0 / 26.0) * q.x);
 		float2 hb = floor(sk), fr = frac(sk);
-		float3 acc = 0.0; float2 nacc = 0.0; float ws = 0.0, w2 = 0.0;
+		float3 acc = 0.0; float2 nacc = 0.0; float ws = 0.0, w2 = 0.0; float2 sacc = 0.0;
 		const float NP = round(1664.0 / (26.0 * scale)); // lattice periods per anchor period
 		[unroll] for (int i = 0; i < 3; ++i)
 		{
@@ -243,14 +247,19 @@ struct FDK
 			float2 r = mul(R, q - cq) + (slice == 3.0 ? float2(0.0, 0.0) : hr.yz);
 			float2 uv = (cell + (16.0 / 512.0) + frac(r) * INNER) * CS;
 			float2 dx = mul(R, gx) * INNER * CS, dy = mul(R, gy) * INNER * CS;
-			acc += wi * (Alb.SampleGrad(AlbS, uv, dx, dy).rgb + 0.5);
-			float2 nt = Nor.SampleGrad(NorS, uv, dx, dy).rg * 2.0 - 1.0;
+			float4 at = Alb.SampleGrad(AlbS, uv, dx, dy);
+			float3 nr = Nor.SampleGrad(NorS, uv, dx, dy).rgb;
+			acc += wi * (at.rgb + 0.5);
+			float2 nt = nr.rg * 2.0 - 1.0;
+			sacc += wi * float2(nr.b, at.a);
 			nacc += wi * mul(nt, R); // back from the rotated lookup to p's axes
 			ws += wi; w2 += wi * wi;
 		}
 		float3 ratio = acc / max(ws, 1e-4);
 		ratio = 1.0 + (ratio - 1.0) * ws / max(sqrt(w2), 1e-4); // keep the contrast blending would lose
 		nOut = nacc / max(ws, 1e-4) * w;
+		Rgh = sacc.x / max(ws, 1e-4); Top = sacc.y / max(ws, 1e-4);
+		ShineW = Rgh > 0.985 ? 0.0 : w;
 		return lerp(float3(1.0, 1.0, 1.0), clamp(ratio, 0.5, 1.5), w);
 	}
 };
@@ -488,6 +497,7 @@ if (GrassField > 0.5 && veg > 0.01)
 // upscaler's negative mip bias), or it reads as fine black speckle over every field (#197).
 float grainW = saturate(2.0 - fpx / 0.02);
 float3 detail = (lerp(float3(1.0, 1.0, 1.0), p1, grainW) * lerp(1.0, p2, 0.4)) * (bare + paved) + grass * veg + s1 * lerp(1.0, s2, 0.6) * sand;
+float shR = 0.9, shT = 0.5, shW = 0.0; // the scans' shine here: roughness, height, weight (FDK)
 float clumpMul = 1.0; // the clump field (pass 2b), applied after the detail's damping below
 // The AI detail kit (DetailKitCode): the dominant ground class picks its slice (bare soil,
 // pavement concrete, sand, leaf litter under a canopy); lawns keep the grass field. Its slope
@@ -529,6 +539,7 @@ float clumpMul = 1.0; // the clump field (pass 2b), applied after the detail's d
 	float3 kr = dk.Sample(DetailAlb, DetailAlbSampler, DetailNrm, DetailNrmSampler, ksl, m, ksl == 1.0 ? 1.5 : 1.2, fpx, Depth, DetailLayer, dn);
 	detail *= lerp(float3(1.0, 1.0, 1.0), kr, kw);
 	VN = normalize(VN + float3(dn * kw, 0.0));
+	shR = dk.Rgh; shT = dk.Top; shW = dk.ShineW * saturate(kw);
 	)HLSL" /* MSVC caps one literal at 16 KB */ R"HLSL(// Grass gets a scanned relief too (its colour stays the grass field's): meadow where the season
 	// dries it, stones in it on slopes, wet ground in a humid climate's hollows.
 	float gw = saturate(veg * (1.0 - forest) * 1.5);
@@ -543,6 +554,8 @@ float clumpMul = 1.0; // the clump field (pass 2b), applied after the detail's d
 		gr = pow(max(lerp(dot(gr, W) * float3(1.0, 1.0, 1.0), gr, 0.7), 0.05), 1.8);
 		detail *= lerp(float3(1.0, 1.0, 1.0), lerp(float3(1.0, 1.0, 1.0), gr, lerp(0.8, 1.0, photoMag)), gw);
 		VN = normalize(VN + float3(gn * gw, 0.0));
+		float gs = gw * dk.ShineW;
+		shR = lerp(shR, dk.Rgh, gs); shT = lerp(shT, dk.Top, gs); shW = max(shW, gs);
 	}
 	// Terrain texture engine, the far octaves (the Owner: "terrain still has no texture"). The scans
 	// above stop at 40 m, where the ground is only the 0.5-2 m photograph and reads as smooth. Two
@@ -682,6 +695,7 @@ if (veg > 0.01)
 			float rsl = GrassDry > 0.6 ? (mot > 0.5 ? 22.0 : 17.0) : (mot > 0.58 ? 30.0 : (mot > 0.48 ? 18.0 : 17.0));
 			float3 rr = rk.SampleD(DetailAlb, DetailAlbSampler, DetailNrm, DetailNrmSampler, rsl, rp, 3.7, fpx, Depth, DetailLayer, 50.0, 20000.0, rn);
 			face *= lerp(float3(1.0, 1.0, 1.0), rr, lerp(0.5, 1.0, rocky));
+			shR = lerp(shR, rk.Rgh, steep); shT = lerp(shT, rk.Top, steep); shW = lerp(shW, rk.ShineW, steep);
 		}
 		// A vegetated slope stays partly plants until it is steep enough to be rock: grass and
 		// weeds hold on in patches (the mottling), bare soil shows between them.
@@ -809,6 +823,37 @@ Roughness = lerp(Roughness, 0.92, saturate((0.866 - VN.z) / 0.047) * (1.0 - wate
 // Grazing sheen (AsphaltCode): grass 0.35 as before; bare soil 0.18 and paving 0.15 are porous (F90 0.72 and 0.6),
 // sand 0.3, water 0.25 (F0 0.02), settled snow 0.5 (estimates).
 Spec = lerp(lerp(lerp(lerp(0.18, 0.35, veg), 0.3, sand), 0.15, paved), 0.25, water);
+// Not everything answers light the same (4.1). Close up, each scan brings its own shine: a pebble's smooth
+// top, a waxy blade and the matte earth between them are different surfaces inside one patch of ground.
+// The hollows are filled with fines and shade each other, so they lose most of their glint.
+// ShineOn 0 (-OsdsNoSurfaceShine) is the one-roughness ground of 4.0, for before and after.
+{
+	float sw = shW * ShineOn * (1.0 - water) * (1.0 - saturate(SnowCover)) * (1.0 - spillCover) * (1.0 - saturate(paved * 2.0));
+	float dry = saturate(cured + GrassDry * veg);
+	// Dead straw has lost its wax and dusty ground its polish: duller than the green blade (estimate).
+	Roughness = lerp(Roughness, clamp(shR + 0.12 * dry, 0.45, 0.97), sw);
+	// Smooth spots glint, hollows and loose earth do not. Bare earth stays the dullest thing in the view.
+	float glint = lerp(0.3, 1.5, smoothstep(0.25, 0.75, shT)) * lerp(1.5, 0.6, saturate((Roughness - 0.6) / 0.35));
+	Spec = lerp(Spec, clamp(Spec * glint, 0.04, 0.5), sw);
+	// Rain reaches the ground beside the road too. Earth drinks it and turns dark and slick, grass only beads,
+	// sand stays dull (data/knowledge/materials.json: wet albedo 0.5 soil, 0.7 turf; wet roughness 0.35-0.4,
+	// all estimates); water stands in the hollows of bare earth once it is soaked.
+	float damp = saturate(Wet * 2.0) * ShineOn * (1.0 - water) * (1.0 - saturate(SnowCover));
+	if (damp > 0.0)
+	{
+		float soak = lerp(lerp(0.55, 0.75, veg), 0.6, paved);
+		baseColor *= lerp(1.0, soak, damp);
+		Roughness = lerp(Roughness, min(Roughness, lerp(lerp(0.42, 0.5, veg), 0.3, paved)), damp);
+		Spec = lerp(Spec, 0.4, damp);
+		FEB wb; float wpx = max(fpx, 1e-4);
+		float hollow = wb.N(m, 2.6, 71.0, wpx) + 0.5 * wb.N(m, 0.7, 72.0, wpx) + 0.3 * (0.5 - shT) * shW;
+		float pool = saturate((Wet - 0.5) * 2.0) * smoothstep(0.16, 0.26, hollow) * saturate(bare * 1.5) * saturate((VN.z - 0.97) / 0.02);
+		baseColor *= lerp(1.0, 0.7, pool);
+		Roughness = lerp(Roughness, 0.06, pool);
+		Spec = lerp(Spec, 0.25, pool);
+		VN = normalize(lerp(VN, float3(0.0, 0.0, 1.0), pool));
+	}
+}
 Spec = lerp(Spec, 0.5, SnowCover * (1.0 - water));
 Nrm = normalize(VN);
 // The id view's ground class (osds.Look.IdView): 1 grass, 2 cured grass, 3 bare soil, 4 sand, 5 paved, 6 water.
@@ -2108,6 +2153,8 @@ return col;
 			AddInput(Custom, TEXT("UV0"), TexCoord(Material, 0));
 			AddInput(Custom, TEXT("UV1"), TexCoord(Material, 1));
 			AddInput(Custom, TEXT("UV2"), TexCoord(Material, 2));
+			AddInput(Custom, TEXT("Wet"), ScalarParam(Material, TEXT("Wet"), 0.f));
+			AddInput(Custom, TEXT("ShineOn"), ScalarParam(Material, TEXT("ShineOn"), FParse::Param(FCommandLine::Get(), TEXT("OsdsNoSurfaceShine")) ? 0.f : 1.f));
 			AddInput(Custom, TEXT("TransitionBlend"), ScalarParam(Material, TEXT("TransitionBlend"), FParse::Param(FCommandLine::Get(), TEXT("OsdsNoTransitions")) ? 0.f : 1.f));
 		}
 			AddInput(Custom, TEXT("TileSizeCm"), ScalarParam(Material, TEXT("TileSizeCm"), 55000.f));

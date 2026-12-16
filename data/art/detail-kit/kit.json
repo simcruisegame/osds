@@ -44,7 +44,10 @@
       "source": "polyhaven/dry_ground_rocks",
       "ratio_mean": 1.0,
       "ratio_p5": 0.764,
-      "ratio_p95": 1.246
+      "ratio_p95": 1.246,
+      "rough_mean": 0.897,
+      "rough_p5": 0.748,
+      "rough_p95": 0.97
     },
     {
       "slice": 5,
@@ -52,7 +55,10 @@
       "source": "polyhaven/coast_sand_01",
       "ratio_mean": 1.0,
       "ratio_p5": 0.856,
-      "ratio_p95": 1.146
+      "ratio_p95": 1.146,
+      "rough_mean": 0.916,
+      "rough_p5": 0.844,
+      "rough_p95": 0.97
     },
     {
       "slice": 6,
@@ -60,7 +66,10 @@
       "source": "polyhaven/forest_leaves_02",
       "ratio_mean": 1.0,
       "ratio_p5": 0.72,
-      "ratio_p95": 1.281
+      "ratio_p95": 1.281,
+      "rough_mean": 0.8,
+      "rough_p5": 0.659,
+      "rough_p95": 0.916
     },
     {
       "slice": 7,
@@ -76,7 +85,10 @@
       "source": "ambientcg/Grass004",
       "ratio_mean": 1.0,
       "ratio_p5": 0.732,
-      "ratio_p95": 1.257
+      "ratio_p95": 1.257,
+      "rough_mean": 0.64,
+      "rough_p5": 0.478,
+      "rough_p95": 0.812
     },
     {
       "slice": 9,
@@ -84,7 +96,10 @@
       "source": "polyhaven/leafy_grass",
       "ratio_mean": 1.0,
       "ratio_p5": 0.772,
-      "ratio_p95": 1.237
+      "ratio_p95": 1.237,
+      "rough_mean": 0.72,
+      "rough_p5": 0.631,
+      "rough_p95": 0.807
     },
     {
       "slice": 10,
@@ -92,7 +107,10 @@
       "source": "polyhaven/gravel_ground_01",
       "ratio_mean": 1.0,
       "ratio_p5": 0.779,
-      "ratio_p95": 1.206
+      "ratio_p95": 1.206,
+      "rough_mean": 0.8,
+      "rough_p5": 0.687,
+      "rough_p95": 0.93
     },
     {
       "slice": 11,
@@ -100,7 +118,10 @@
       "source": "polyhaven/rocks_ground_02",
       "ratio_mean": 1.0,
       "ratio_p5": 0.747,
-      "ratio_p95": 1.296
+      "ratio_p95": 1.296,
+      "rough_mean": 0.763,
+      "rough_p5": 0.433,
+      "rough_p95": 0.97
     },
     {
       "slice": 12,
@@ -108,7 +129,10 @@
       "source": "polyhaven/farm_soil",
       "ratio_mean": 1.0,
       "ratio_p5": 0.787,
-      "ratio_p95": 1.219
+      "ratio_p95": 1.219,
+      "rough_mean": 0.933,
+      "rough_p5": 0.872,
+      "rough_p95": 0.97
     },
     {
       "slice": 13,
@@ -116,7 +140,10 @@
       "source": "ambientcg/Ground037",
       "ratio_mean": 1.0,
       "ratio_p5": 0.767,
-      "ratio_p95": 1.232
+      "ratio_p95": 1.232,
+      "rough_mean": 0.581,
+      "rough_p5": 0.443,
+      "rough_p95": 0.731
     },
     {
       "slice": 14,
@@ -124,7 +151,10 @@
       "source": "polyhaven/dry_ground_01",
       "ratio_mean": 1.0,
       "ratio_p5": 0.784,
-      "ratio_p95": 1.156
+      "ratio_p95": 1.156,
+      "rough_mean": 0.863,
+      "rough_p5": 0.762,
+      "rough_p95": 0.97
     },
     {
       "slice": 15,
@@ -132,7 +162,10 @@
       "source": "polyhaven/rocky_terrain_02",
       "ratio_mean": 1.0,
       "ratio_p5": 0.813,
-      "ratio_p95": 1.221
+      "ratio_p95": 1.221,
+      "rough_mean": 0.8,
+      "rough_p5": 0.681,
+      "rough_p95": 0.884
     },
     {
       "slice": 16,
@@ -140,7 +173,10 @@
       "source": "ambientcg/Grass001",
       "ratio_mean": 1.0,
       "ratio_p5": 0.75,
-      "ratio_p95": 1.225
+      "ratio_p95": 1.225,
+      "rough_mean": 0.64,
+      "rough_p5": 0.489,
+      "rough_p95": 0.792
     },
     {
       "slice": 17,
@@ -148,7 +184,10 @@
       "source": "polyhaven/rock_face_03",
       "ratio_mean": 1.0,
       "ratio_p5": 0.744,
-      "ratio_p95": 1.244
+      "ratio_p95": 1.244,
+      "rough_mean": 0.76,
+      "rough_p5": 0.605,
+      "rough_p95": 0.919
     },
     {
       "slice": 18,
@@ -156,7 +195,10 @@
       "source": "polyhaven/rock_face",
       "ratio_mean": 1.0,
       "ratio_p5": 0.772,
-      "ratio_p95": 1.206
+      "ratio_p95": 1.206,
+      "rough_mean": 0.76,
+      "rough_p5": 0.695,
+      "rough_p95": 0.841
     },
     {
       "slice": 19,
@@ -164,7 +206,10 @@
       "source": "polyhaven/forrest_ground_03",
       "ratio_mean": 1.0,
       "ratio_p5": 0.764,
-      "ratio_p95": 1.225
+      "ratio_p95": 1.225,
+      "rough_mean": 0.76,
+      "rough_p5": 0.658,
+      "rough_p95": 0.899
     },
     {
       "slice": 20,
@@ -172,7 +217,10 @@
       "source": "polyhaven/forrest_ground_01",
       "ratio_mean": 1.0,
       "ratio_p5": 0.782,
-      "ratio_p95": 1.228
+      "ratio_p95": 1.228,
+      "rough_mean": 0.76,
+      "rough_p5": 0.656,
+      "rough_p95": 0.904
     },
     {
       "slice": 21,
@@ -180,7 +228,10 @@
       "source": "polyhaven/sandy_gravel_02",
       "ratio_mean": 1.0,
       "ratio_p5": 0.847,
-      "ratio_p95": 1.174
+      "ratio_p95": 1.174,
+      "rough_mean": 0.84,
+      "rough_p5": 0.768,
+      "rough_p95": 0.916
     },
     {
       "slice": 22,
@@ -188,7 +239,10 @@
       "source": "polyhaven/sandstone_cracks",
       "ratio_mean": 1.0,
       "ratio_p5": 0.819,
-      "ratio_p95": 1.162
+      "ratio_p95": 1.162,
+      "rough_mean": 0.889,
+      "rough_p5": 0.803,
+      "rough_p95": 0.97
     },
     {
       "slice": 23,
@@ -196,7 +250,10 @@
       "source": "polyhaven/ganges_river_pebbles",
       "ratio_mean": 1.0,
       "ratio_p5": 0.713,
-      "ratio_p95": 1.288
+      "ratio_p95": 1.288,
+      "rough_mean": 0.601,
+      "rough_p5": 0.434,
+      "rough_p95": 0.745
     },
     {
       "slice": 24,
@@ -204,7 +261,10 @@
       "source": "polyhaven/grass_ground",
       "ratio_mean": 1.0,
       "ratio_p5": 0.817,
-      "ratio_p95": 1.184
+      "ratio_p95": 1.184,
+      "rough_mean": 0.78,
+      "rough_p5": 0.71,
+      "rough_p95": 0.858
     },
     {
       "slice": 25,
@@ -212,7 +272,10 @@
       "source": "ambientcg/Grass007",
       "ratio_mean": 1.0,
       "ratio_p5": 0.764,
-      "ratio_p95": 1.224
+      "ratio_p95": 1.224,
+      "rough_mean": 0.66,
+      "rough_p5": 0.558,
+      "rough_p95": 0.753
     },
     {
       "slice": 26,
@@ -220,7 +283,10 @@
       "source": "polyhaven/aerial_grass_rock",
       "ratio_mean": 1.0,
       "ratio_p5": 0.783,
-      "ratio_p95": 1.222
+      "ratio_p95": 1.222,
+      "rough_mean": 0.78,
+      "rough_p5": 0.63,
+      "rough_p95": 0.912
     },
     {
       "slice": 27,
@@ -228,7 +294,10 @@
       "source": "ambientcg/Grass003",
       "ratio_mean": 1.0,
       "ratio_p5": 0.735,
-      "ratio_p95": 1.24
+      "ratio_p95": 1.24,
+      "rough_mean": 0.68,
+      "rough_p5": 0.511,
+      "rough_p95": 0.86
     },
     {
       "slice": 28,
@@ -236,7 +305,10 @@
       "source": "polyhaven/rocks_ground_05",
       "ratio_mean": 1.0,
       "ratio_p5": 0.723,
-      "ratio_p95": 1.258
+      "ratio_p95": 1.258,
+      "rough_mean": 0.781,
+      "rough_p5": 0.527,
+      "rough_p95": 0.97
     },
     {
       "slice": 29,
@@ -244,7 +316,10 @@
       "source": "polyhaven/red_laterite_soil_stones",
       "ratio_mean": 1.0,
       "ratio_p5": 0.832,
-      "ratio_p95": 1.238
+      "ratio_p95": 1.238,
+      "rough_mean": 0.916,
+      "rough_p5": 0.837,
+      "rough_p95": 0.97
     },
     {
       "slice": 30,
@@ -252,7 +327,10 @@
       "source": "polyhaven/lichen_rock",
       "ratio_mean": 1.0,
       "ratio_p5": 0.747,
-      "ratio_p95": 1.338
+      "ratio_p95": 1.338,
+      "rough_mean": 0.88,
+      "rough_p5": 0.841,
+      "rough_p95": 0.918
     }
   ]
 }

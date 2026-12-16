@@ -15,7 +15,8 @@ Output (data/art/detail-kit/):
                      RGB = ratio - 0.5 (ratio clamped to the slice's range, inside 0.5..1.5),
                      A = height 0..1; stored sRGB-encoded (the game creates every texture sRGB,
                      so the sampler returns the linear value).
-  detail-normal.png  same layout; RG = tangent-space normal x, y (0.5 = flat), B = 1, A = 1.
+  detail-normal.png  same layout; RG = tangent-space normal x, y (0.5 = flat),
+                     B = the scan's roughness (scan_shine.py; 1 = none), A = 1.
 Usage: python make_kit.py --raw <dir with the generated pngs> --out ../../data/art/detail-kit
 """
 import argparse
@@ -172,6 +173,8 @@ def main():
     with open(os.path.join(a.out, "kit.json"), "w") as f:
         json.dump({"cell": CELL, "pad": PAD, "grid": list(GRID), "slices": stats}, f, indent=2)
     print(json.dumps(stats, indent=1))
+    from scan_shine import add_shine
+    add_shine(a.out, a.cc0)
 
 
 if __name__ == "__main__":

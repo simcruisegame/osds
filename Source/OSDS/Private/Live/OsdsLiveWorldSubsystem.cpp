@@ -548,6 +548,8 @@ void UOsdsLiveWorldSubsystem::ApplyRoadWater()
 	const UMaterialInterface* Asphalt = Streamer->Resources->GetLayerMaterial(EOsdsTileLayer::Asphalt);
 	// The buildings answer the same rain (the Material layer's wet response, from the knowledge table).
 	const UMaterialInterface* Buildings = Streamer->Resources->GetLayerMaterial(EOsdsTileLayer::Building);
+	// The earth and grass beside the road take the same rain.
+	const UMaterialInterface* Ground = Streamer->Resources->GetLayerMaterial(EOsdsTileLayer::Terrain);
 	const UMaterialInterface* SeaMaterial = Streamer->Resources->GetLayerMaterial(EOsdsTileLayer::Water);
 	// Kerbs, gutters, walks and the road paint get as wet as the asphalt they sit in.
 	const UMaterialInterface* Concrete = Streamer->Resources->GetLayerMaterial(EOsdsTileLayer::Concrete);
@@ -565,7 +567,7 @@ void UOsdsLiveWorldSubsystem::ApplyRoadWater()
 		{
 			continue;
 		}
-		if (It->Parent == Asphalt || It->Parent == Buildings || It->Parent == Concrete || It->Parent == Paint)
+		if (It->Parent == Asphalt || It->Parent == Buildings || It->Parent == Concrete || It->Parent == Paint || It->Parent == Ground)
 		{
 			It->SetScalarParameterValue(TEXT("Wet"), Water);
 		}
