@@ -10,7 +10,6 @@ The short version of each release, newest first. Every release has full notes in
 - Every surface takes light its own way: dull dirt, worn tyre tracks, wet ground in the rain.
 - Close grass is thicker, grows in patches, and matches the ground.
 - Better trees: full crowns, branches and trunks.
-- Smoother roads where they join.
 - Low sun bleaches the road less, and you can make out the cabin at night.
 - Barer, more real cockpits for the five race cars.
 - Body roll tuned on the Mini and Porsche, and the Mini brakes a spinning front wheel.

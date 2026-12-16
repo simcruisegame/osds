@@ -42,7 +42,6 @@ Type an address. OSDS builds the real place around you from public maps, elevati
 - **Add your own car.** Make one in an AI 3D tool, or use any GLB model. Pick it in the menu and drive it. No code. [How](docs/cars.md#add-your-own-car)
 - **Light that fits each surface.** Dull dirt, worn tyre tracks, wet ground in the rain.
 - **Better trees and grass.** Full crowns with real branches, and thicker grass that matches the ground.
-- **Smoother roads.** Roads join with far fewer bumps.
 - **Better cockpits.** Barer, more real race cabins, and a cabin you can see at night.
 
 From 4.0: **Road Memory** paints each road's real age, cracks and traffic wear from US government records. Aerial photos draw the ground at about 0.25 m a pixel.
