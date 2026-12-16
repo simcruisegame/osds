@@ -141,11 +141,11 @@ def race_wheel(centre, tilt, display):
             add_tube(bm, p(side * 0.102, z, 0.012), p(side * 0.102, z, 0.024), 0.009, slot, 10)
     add_tube(bm, p(-0.095, 0.092), p(0.095, 0.092), 0.012, 0)
     add_tube(bm, p(-0.09, -0.092), p(0.09, -0.092), 0.012, 0)
-    add_box(bm, p(0, -0.005), (0.026, 0.19, 0.12), 0, pitch=tilt)
+    add_box(bm, p(0, -0.005), (0.026, 0.19, 0.12), 0, pitch=-tilt)  # top away from the driver, as the wheel
     for x in (-0.06, -0.02, 0.02, 0.06):
         add_tube(bm, p(x, -0.066, 0.012), p(x, -0.066, 0.026), 0.009, 4 if x < 0 else 3, 10)
     if display:
-        add_screen(bm, p(0, 0.012, 0.016), 0.124, 0.062, tilt, 2)
+        add_screen(bm, p(0, 0.035, 0.016), 0.124, 0.062, tilt, 2)
     mesh_object('steering wheel', bm, mats)
     # the column: it does not turn
     col = bmesh.new()
@@ -214,7 +214,7 @@ def ovalcar():
 
 
 def formulacar():
-    race_wheel((0.70, 0.0, 0.575), 15.0, display=True)
+    race_wheel((0.70, 0.0, 0.65), 15.0, display=True)  # high enough to be in view
     belts(0.25, 0.0, 0.66)
 
 
@@ -235,15 +235,10 @@ def prototype():
 
 
 def gt1():
-    race_wheel((0.93, 0.0, 0.61), 14.0, display=False)
+    race_wheel((0.93, 0.0, 0.61), 14.0, display=True)
     panels('cab_dash', (0.012, 0.012, 0.013), 0.85,
            ((1.14, 0.0, 0.615), (0.22, 0.9, 0.025), 5.0),
            ((1.04, 0.0, 0.51), (0.02, 0.9, 0.19), 0.0))
-    # The data logger's display on the dash, above the wheel's lower half.
-    bm = bmesh.new()
-    add_box(bm, (1.03, 0.0, 0.66), (0.035, 0.19, 0.095), 0, pitch=12.0)
-    add_screen(bm, (1.008, 0.0, 0.662), 0.16, 0.08, 12.0, 1)
-    mesh_object('cab_logger', bm, [material('cab_wheel', (0.012, 0.012, 0.014), 0.2, 0.45), screen_material()])
     tubes('cab_cage', 0.022,
           [(1.12, -0.6, 0.55), (0.78, -0.47, 0.945), (0.1, -0.43, 0.97)],
           [(1.12, 0.6, 0.55), (0.78, 0.47, 0.945), (0.1, 0.43, 0.97)],
