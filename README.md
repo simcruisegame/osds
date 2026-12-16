@@ -37,14 +37,15 @@ Type an address. OSDS builds the real place around you from public maps, elevati
 | ![Porsche 911 on Ocean Drive, Miami Beach, chase view](docs/images/release-4.0.0/02.jpg) | ![A stock car field on the pace lap at Daytona](docs/images/release-4.0.0/03.jpg) |
 | ![From the Miata's seat on California 1 near Big Sur](docs/images/release-4.0.0/04.jpg) | ![Mini Cooper S by the river on US 201 in Maine](docs/images/release-4.0.0/05.jpg) |
 
-## New in 4.0
+## New in 4.1
 
-- **Road Memory.** The game reads US government records for the road you are on, its age, cracks and traffic, and paints it to match.
-- **Sharp real ground.** The land is drawn from 0.25 m aerial photos of the very place you drive.
-- **A world with wear.** Streaked walls, tyre marks, power lines, rooftop gear, street art, and full grandstands at the ovals.
-- **Five race cars.** Stock car, open-wheel car, Le Mans prototype, GT1 and formula car, each in many colours.
-- **Road trips.** Pick a town, or let the game surprise you. The GPS takes you there and times the drive.
-- **Real race rules.** Flags, track limits, penalties, and a proper finish.
+- **Add your own car.** Make one in an AI 3D tool, or use any GLB model. Pick it in the menu and drive it. No code. [How](docs/cars.md#add-your-own-car)
+- **Light that fits each surface.** Dull dirt, worn tyre tracks, wet ground in the rain.
+- **Better trees and grass.** Full crowns with real branches, and thicker grass that matches the ground.
+- **Smoother roads.** Roads join with far fewer bumps.
+- **Better cockpits.** Barer, more real race cabins, and a cabin you can see at night.
+
+From 4.0: **Road Memory** paints each road's real age, cracks and traffic wear from US government records. Aerial photos draw the ground at about 0.25 m a pixel.
 
 Everything else: [what's new](CHANGELOG.md).
 
@@ -78,6 +79,8 @@ You need 64-bit Windows 10 or 11, a DirectX 12 graphics card with 6 GB, 16 GB of
 | | Formula Car |
 
 The road cars are tuned to match published road tests ([how](docs/cars.md)). The race cars are generic, and some of their numbers are estimates.
+
+Want something else? [Add your own car](docs/cars.md#add-your-own-car) from the menu.
 
 ## Controls
 
