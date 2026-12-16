@@ -422,7 +422,7 @@ namespace OsdsCarData
 			TEXT("center_bias"), TEXT("tc_target_slip"), TEXT("tc_gain"), TEXT("wheel_rate_n_m"), TEXT("bar_rate_n_m"), TEXT("bump_gap_m"),
 			TEXT("bump_stiffness"), TEXT("static_camber_deg"), TEXT("camber_per_m"), TEXT("caster_deg"), TEXT("toe_per_wheel_deg"),
 			TEXT("unsprung_corner_kg"), TEXT("damper_ratio_rebound"), TEXT("damper_ratio_compression"), TEXT("damper_knee_mps"),
-			TEXT("damper_knee_slope"), TEXT("tmeasy_peak_mu_x"), TEXT("tmeasy_slide_mu_x"), TEXT("tmeasy_peak_mu_y"),
+			TEXT("damper_knee_slope"), TEXT("anti_dive"), TEXT("anti_squat"), TEXT("bump_steer_deg_per_m"), TEXT("tmeasy_peak_mu_x"), TEXT("tmeasy_slide_mu_x"), TEXT("tmeasy_peak_mu_y"),
 			TEXT("tmeasy_slide_mu_y"), TEXT("tmeasy_stiffness_x"), TEXT("tmeasy_stiffness_y") };
 		for (const TCHAR* Field : Fields)
 		{
@@ -761,6 +761,9 @@ bool FOsdsCarDefinitionLoader::ParseJson(const FString& JsonText, const FString&
 	OSDS_READ_ARRAY("static_camber_deg", StaticCamberDegByAxle);
 	OSDS_READ_ARRAY("camber_per_m", CamberGainDegPerMByAxle);
 	OSDS_READ_ARRAY("roll_centre_m", RollCentreHeightMByAxle);
+	OSDS_READ_ARRAY("anti_dive", AntiDiveFractionByAxle);
+	OSDS_READ_ARRAY("anti_squat", AntiSquatFractionByAxle);
+	OSDS_READ_ARRAY("bump_steer_deg_per_m", BumpSteerDegPerMByAxle);
 	OSDS_READ_NUMBER("caster_deg", CasterAngleDeg);
 	OSDS_READ_NUMBER("toe_per_wheel_deg", ToeAngleDegPerWheel);
 	OSDS_READ_NUMBER("unsprung_corner_kg", UnsprungMassKgPerCorner);

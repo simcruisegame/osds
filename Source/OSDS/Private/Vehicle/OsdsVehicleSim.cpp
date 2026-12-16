@@ -786,6 +786,8 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			}
 			// Tuning may set toe per axle (ToeAngleDegByAxle); else the car file's one toe for all four.
 			Angle -= Side * (Car.ToeAngleDegByAxle.Num() == 2 ? OsdsUnits::ToRadians(Car.ToeAngleDegByAxle[Axle]) : ToeRad);
+			// Bump steer: the toe changes with the travel from static.
+			Angle -= Side * OsdsUnits::ToRadians((Car.StaticSuspensionLengthM - Length) * AxleValue(Car.BumpSteerDegPerMByAxle, Axle));
 			const double CamberDeg = AxleValue(Car.StaticCamberDegByAxle, Axle) -
 				(Car.StaticSuspensionLengthM - Length) * AxleValue(Car.CamberGainDegPerMByAxle, Axle);
 			double Inclination = Side * OsdsUnits::ToRadians(CamberDeg);
@@ -854,6 +856,29 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			-Rows[Left].Load, Rows[Left + 1].Load);
 		Rows[Left].Load += Transfer;
 		Rows[Left + 1].Load -= Transfer;
+	}
+
+	// Anti-dive and anti-squat: the links carry part of the pitch moment of the tyres' drive and
+	// brake forces (F h_cg / wheelbase) straight between the axles, without pitching the body; the
+	// springs carry only the rest. From the last substep's forces (positive forward).
+	{
+		double ToRear = 0.0;
+		for (int32 WheelIndex = 0; WheelIndex < 4; ++WheelIndex)
+		{
+			const double Force = State.Wheels[WheelIndex].LongitudinalForceN;
+			const TArray<double>& Share = Force < 0.0 ? Car.AntiDiveFractionByAxle : Car.AntiSquatFractionByAxle;
+			ToRear += Force * FMath::Clamp(AxleValue(Share, WheelIndex < 2 ? 0 : 1), 0.0, 1.0);
+		}
+		ToRear *= Car.CenterOfGravityHeightM / FMath::Max(Car.WheelbaseM, 1.0);
+		if (ToRear != 0.0 && Rows[0].bValid && Rows[1].bValid && Rows[2].bValid && Rows[3].bValid)
+		{
+			const double PerSide = FMath::Clamp(0.5 * ToRear,
+				-FMath::Min(Rows[2].Load, Rows[3].Load), FMath::Min(Rows[0].Load, Rows[1].Load));
+			Rows[0].Load -= PerSide;
+			Rows[1].Load -= PerSide;
+			Rows[2].Load += PerSide;
+			Rows[3].Load += PerSide;
+		}
 	}
 
 	// Gear selection.

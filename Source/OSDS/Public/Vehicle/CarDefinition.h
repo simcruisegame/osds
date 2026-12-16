@@ -330,6 +330,15 @@ struct FOsdsCarDefinition
 	TArray<double> CamberGainDegPerMByAxle = {23.0, 25.0};
 	/** Roll-centre height above the ground per axle, m (0 = at the ground: all load transfer through the springs). */
 	TArray<double> RollCentreHeightMByAxle = {0.0, 0.0};
+	/**
+	 * The share of each axle's braking force whose pitch moment the links carry [front anti-dive,
+	 * rear anti-lift], 0 to 1 (0 = all through the springs).
+	 */
+	TArray<double> AntiDiveFractionByAxle = {0.0, 0.0};
+	/** The same under drive [front anti-lift, rear anti-squat], 0 to 1. */
+	TArray<double> AntiSquatFractionByAxle = {0.0, 0.0};
+	/** Toe change with suspension compression from static [front, rear], deg per m (+ toe-in in bump). */
+	TArray<double> BumpSteerDegPerMByAxle = {0.0, 0.0};
 	double CasterAngleDeg = 6.0;
 	double ToeAngleDegPerWheel = 0.15;
 	double UnsprungMassKgPerCorner = 23.0;
