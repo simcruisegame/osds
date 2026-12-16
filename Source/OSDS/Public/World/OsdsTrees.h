@@ -138,6 +138,10 @@ private:
 	FLinearColor LeafMean[2] = { FLinearColor(0.12f, 0.16f, 0.06f), FLinearColor(0.08f, 0.11f, 0.06f) };
 	int32 Placed = 0;
 
+	/** Crown shapes a species (lab/tree_crowns.py), and the rings: broadleaf and pine x shape x three detail levels. */
+	static constexpr int32 CrownShapes = 2;
+	static constexpr int32 RingCount = 2 * CrownShapes * 3;
+
 	/**
 	 * One tile's planted trees, kept so that a new tile does not plant all the others again
 	 * (planting every shown tile on each arrival stalled the game thread 100-150 ms, Tail of the
@@ -145,8 +149,8 @@ private:
 	 */
 	struct FTileTrees
 	{
-		TArray<FTransform> Lists[6];
-		TArray<float> Colours[6];
+		TArray<FTransform> Lists[RingCount];
+		TArray<float> Colours[RingCount];
 		TArray<TArray<FTransform>> Palms;
 		TArray<FVector4> Feet;
 		TArray<FTransform> Shrubs;
