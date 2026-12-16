@@ -280,14 +280,17 @@ void AOsdsGrassField::GrowCell(const FIntVector4& Key, AOsdsWorldTile* Tile, con
 		const FKindSpec& S = Spec(Kind);
 		if (Dist > S.RadiusM + InCellM) continue;
 		// The kind's share of the candidates: its tufts a square metre against the lawn's.
-		const float Keep = S.TuftsPerM2 / Spec(EKind::Lawn).TuftsPerM2 * (M.G / 255.f);
+		// Cover comes in patches, not as single tufts spread evenly (the Owner, 2026-12-16: "it just looks random").
+		const float Keep = S.TuftsPerM2 / Spec(EKind::Lawn).TuftsPerM2 * PatchShare(M.G / 255.f, FVector2d(Key.X * Side + P.X, Key.Y * Side + P.Y));
 		if (Unit(H ^ 0x2545F491u) >= Keep) continue;
+		float Fringe = 1.f;
 		if (M.B == 255)
 		{
+			Fringe = 1.4f; // the strip along the pavement the mower and the wheels miss (estimate)
 			FOsdsRoadHit Hit;
 			if (B->Roads.FindCarriageway(P, Hit, INDEX_NONE, 0.25)) continue;
 		}
-		const float HeightM = FMath::Lerp(S.HeightMinM, S.HeightMaxM, FMath::Pow(Unit(H ^ 0x68E31DA4u), 0.8f));
+		const float HeightM = FMath::Lerp(S.HeightMinM, S.HeightMaxM, FMath::Pow(Unit(H ^ 0x68E31DA4u), 0.8f)) * Fringe;
 		const float Z = HeightM / MeshHeightM[static_cast<int32>(Kind)];
 		const float XY = Spread * FMath::Lerp(0.8f, 1.25f, Unit(H ^ 0x1B56C4E9u)) * FMath::Lerp(0.7f, 1.f, FMath::Min(Z, 1.f));
 		const FVector Loc(P.X * 100.0, P.Y * 100.0, B->TerrainHeightAt(P) * 100.0 - 1.0);
@@ -297,6 +300,11 @@ void AOsdsGrassField::GrowCell(const FIntVector4& Key, AOsdsWorldTile* Tile, con
 		const float Cure = Kind == EKind::Cured ? FMath::Lerp(0.6f, 1.f, Unit(H ^ 0x3C6EF372u))
 			: FMath::Clamp(Dry + 0.25f * (Unit(H ^ 0x3C6EF372u) - 0.5f), 0.f, 1.f) * (Kind == EKind::Lawn ? 0.7f : 1.f);
 		FLinearColor Cc = FMath::Lerp(S.Green, S.Cured, Cure) * FMath::Lerp(0.88f, 1.12f, Unit(H ^ 0xA54FF53Au));
+		if (B->GrassTone.Num() == B->GrassMap.Num())
+		{
+			const FColor Tone = B->GrassTone[my * MapSize + mx];
+			if (Tone.A > 0) Cc = ToneToGround(Cc, FLinearColor::FromSRGBColor(Tone));
+		}
 		Cc.R *= FMath::Lerp(0.94f, 1.06f, Unit(H ^ 0x510E527Fu));
 		Col[static_cast<int32>(Kind)].Add(Cc);
 	}

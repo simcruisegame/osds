@@ -75,6 +75,18 @@ namespace OsdsGrass
 	 */
 	OSDS_API float WildCover(const FLinearColor* Photo, float Bare, float WildShare);
 
+	/**
+	 * Grass grows in patches, not as evenly scattered pins: the share of full growth (0-1) at a spot (metres on the
+	 * world grid) where the map says Cover. Thin cover is a few dense patches with ground between them; the mean over
+	 * a field stays close to Cover.
+	 */
+	OSDS_API float PatchShare(float Cover, const FVector2d& WorldM);
+	/**
+	 * A tuft's colour on the ground it stands on: the kind's own colour pulled toward the photograph's hue and
+	 * brightness there, so blades and ground are one lawn and not dark pins on pale paint.
+	 */
+	OSDS_API FLinearColor ToneToGround(const FLinearColor& Kind, const FLinearColor& Photo);
+
 	/** Bakes B.GrassMap (worker thread; after the mask is final). Photo: the tile's zoom-14 photograph, may be null. */
 	OSDS_API void BuildMap(const FOsdsTileData& Data, FOsdsTileBuild& B, double TileSizeM, const FOsdsAerialImage* Photo = nullptr);
 

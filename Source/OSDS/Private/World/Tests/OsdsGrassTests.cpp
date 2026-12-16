@@ -58,6 +58,27 @@ bool FOsdsGrassClassifyTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("without a photograph the climate decides"), WildCover(nullptr, 1.f, 0.9f) > 0.4f);
 
 	TestTrue(TEXT("tall fescue is taller than lawn"), Spec(EKind::Field).HeightMaxM > 5.f * Spec(EKind::Lawn).HeightMaxM);
+
+	// Patches: the mean keeps to the cover, and thin cover is dense spots with bare ground between, not an even sprinkle.
+	for (const float C : { 0.15f, 0.5f, 0.9f })
+	{
+		double Sum = 0.0; int32 Clear = 0, Total = 0;
+		for (int32 y = 0; y < 160; ++y) for (int32 x = 0; x < 160; ++x)
+		{
+			const float S = PatchShare(C, FVector2d(5.0e6 + x * 0.31, 9.0e6 + y * 0.31));
+			Sum += S; ++Total;
+			if (S < 0.1f || S > 0.9f) ++Clear;
+		}
+		TestTrue(*FString::Printf(TEXT("cover %.2f keeps its mean (%.2f)"), C, Sum / Total), FMath::Abs(Sum / Total - C) < 0.1);
+		TestTrue(*FString::Printf(TEXT("cover %.2f is patches (%d of %d clear)"), C, Clear, Total), Clear > Total * 3 / 4);
+	}
+	TestEqual(TEXT("no cover, no grass"), PatchShare(0.f, FVector2d(3.0, 4.0)), 0.f);
+	TestEqual(TEXT("full cover has no holes"), PatchShare(1.f, FVector2d(3.0, 4.0)), 1.f);
+
+	// Blades take the ground's tone: on pale tan ground a dark green tuft gets lighter and warmer.
+	const FLinearColor DarkGreen(0.050f, 0.095f, 0.028f), Toned = ToneToGround(DarkGreen, FLinearColor(0.22f, 0.18f, 0.11f));
+	TestTrue(TEXT("toned grass is lighter on pale ground"), Toned.GetLuminance() > 1.3f * DarkGreen.GetLuminance());
+	TestTrue(TEXT("... and warmer"), Toned.R / Toned.G > DarkGreen.R / DarkGreen.G);
 	return true;
 }
 
