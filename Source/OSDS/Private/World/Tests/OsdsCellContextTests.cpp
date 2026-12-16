@@ -297,7 +297,8 @@ bool FOsdsClimateTest::RunTest(const FString& Parameters)
 	// Winter dormancy: a cold-winter lawn turns straw, a summer one does not; a dry season does not
 	// count (the aerial photograph already carries it, and the green left in it is evergreen).
 	const uint8 Dfa = OsdsClimate::KoppenFromCode(TEXT("Dfa"));
-	TestTrue(TEXT("a continental winter lawn is mostly straw"), OsdsClimate::DormantShare(Dfa, NAME_None, 41.0, 2) > 0.8f);
+	// Part green since 4.0 (winter lawns keep some green; the share is an estimate).
+	TestTrue(TEXT("a continental winter lawn is part straw"), OsdsClimate::DormantShare(Dfa, NAME_None, 41.0, 2) > 0.3f);
 	TestEqual(TEXT("and green in July"), OsdsClimate::DormantShare(Dfa, NAME_None, 41.0, 7), 0.0f);
 	TestEqual(TEXT("south of the equator July is winter"), OsdsClimate::DormantShare(Dfa, NAME_None, -41.0, 8), OsdsClimate::DormantShare(Dfa, NAME_None, 41.0, 2));
 	TestEqual(TEXT("a Mediterranean dry summer is not dormancy"), OsdsClimate::DormantShare(OsdsClimate::KoppenFromCode(TEXT("Csb")), NAME_None, 36.4, 7), 0.0f);

@@ -560,6 +560,12 @@ namespace
 		auto Free = [&](const FVector2d& P)
 		{
 			FOsdsRoadHit Hit;
+			// Its edge too, not only its middle: a bale or a tyre stack is up to 1.5 m across, with a metre to spare.
+			for (int32 k = 0; k < 8; ++k)
+			{
+				const FVector2d Q = P + FVector2d(FMath::Cos(k * UE_DOUBLE_PI / 4.0), FMath::Sin(k * UE_DOUBLE_PI / 4.0)) * 1.8;
+				if (!Roads.CanStandAt(Q) || Roads.FindCarriageway(Q, Hit, INDEX_NONE)) return false;
+			}
 			return P.X > 1.0 && P.Y > 1.0 && P.X < X.Side - 1.0 && P.Y < X.Side - 1.0 && Roads.CanStandAt(P) && !Roads.FindCarriageway(P, Hit, INDEX_NONE)
 				&& !OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, P) && !(X.IsWater && X.IsWater(P)) && !(X.IsPavedPath && X.IsPavedPath(P));
 		};
