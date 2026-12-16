@@ -64,7 +64,7 @@ namespace
 	constexpr float LodSwitchCm[2] = { 3300.f, 9200.f };
 	constexpr float LodBandCm[2] = { 200.f, 400.f };
 
-	TAutoConsoleVariable<float> CVarTreeDetail(TEXT("osds.Trees.Detail"), 1.f,
+	TAutoConsoleVariable<float> CVarTreeDetail(TEXT("osds.Trees.Detail"), 0.5f, // 1 cost 2.4 ms p95 on the Dragon at High and looked the same
 		TEXT("Scales the distances (33 m, 92 m) at which tree crowns change to fewer leaf cards; below 1 draws fewer triangles. 0.3 to 1.5, read when the trees load."));
 
 	float LodSwitch(int32 i) { return LodSwitchCm[i] * FMath::Clamp(CVarTreeDetail.GetValueOnGameThread(), 0.3f, 1.5f); }
