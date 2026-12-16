@@ -136,6 +136,17 @@ def spray(kind, size, rng):
                         l = rng.uniform(0.06, 0.095) * px_m
                         leaf(d, x + (ex - x) * t, y + (ey - y) * t, b + s2 * rng.uniform(0.3, 0.95), l, l * rng.uniform(0.42, 0.58), green(rng, kind, rng.uniform(0.3, 1)), rng)
     d.line(stem, fill=(98, 82, 54, 255), width=max(1, round(0.007 * px_m)))
+    # Leaves (or needles) over the stem itself: without them every spray showed the same bare ladder down its middle.
+    for i in range(2, n + 1):
+        x, y = stem[i]
+        for _ in range(3):
+            b = -math.pi / 2 + rng.uniform(-1.2, 1.2)
+            if kind == "pine":
+                L = rng.uniform(0.07, 0.11) * px_m
+                needles(d, x, y, x + math.cos(b) * L, y + math.sin(b) * L, px_m, green(rng, kind, rng.uniform(0.5, 1)), rng)
+            else:
+                l = rng.uniform(0.06, 0.095) * px_m
+                leaf(d, x + rng.uniform(-0.05, 0.05) * S, y + rng.uniform(-0.03, 0.03) * S, b, l, l * rng.uniform(0.42, 0.58), green(rng, kind, rng.uniform(0.5, 1)), rng)
     return im.resize((size, size), Image.Resampling.BOX)
 
 
