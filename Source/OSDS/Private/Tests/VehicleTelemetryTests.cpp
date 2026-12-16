@@ -7,6 +7,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Tests/VehicleBenchWorld.h"
+#include "Tests/VehicleBenches.h"
 #include "Vehicle/OsdsVehicle.h"
 #include "Vehicle/OsdsVehicleMovementComponent.h"
 #include "Vehicle/OsdsVehicleSim.h"

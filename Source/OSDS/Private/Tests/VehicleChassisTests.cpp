@@ -5,6 +5,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Tests/VehicleBenchWorld.h"
+#include "Tests/VehicleBenches.h"
 #include "Vehicle/OsdsVehicle.h"
 #include "Vehicle/OsdsVehicleMovementComponent.h"
 
