@@ -201,7 +201,9 @@
   1.16,
   0.08
  ],
+ "roll_centre_m": [0.06, 0.12],
  "sources": {
+   "roll_centre": "Roll centres 60 mm front and 120 mm rear: typical heights for this suspension (MacPherson strut front, multi-link rear), not a measurement of this car (estimate).",
   "tyre_temperature": "Street summer tyre: tyre_best_temp_c 70 C (the 60-77 C, 140-170 F, street-tyre track range in Grassroots Motorsports and tyre-retailer guides; estimate for this tyre). The 1.09 peak grip stays: the skidpad's heat loss is the hot outer front, not the best temperature.",
   "mass": "2,785 lb, 2015 Cooper S manual (KBB). Split 62/38 and CG 0.53 m are estimates.",
   "engine": "MINI US: 189 hp at 4700-6000 rpm, 207 lb-ft at 1250-4750 rpm; overboost 221 lb-ft not modelled. Curve outside the plateau is an estimate.",

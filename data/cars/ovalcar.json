@@ -207,7 +207,9 @@
   "steering_ratio": 9.0,
   "handling": "Very light and very fast. Grip grows with speed because the wings and floor push the car down, so fast corners take far more speed than slow ones. No power steering, no ABS, no traction or stability control. (description, from the published specification)"
  },
+ "roll_centre_m": [0.025, 0.05],
  "sources": {
+   "roll_centre": "Roll centres 25 mm front and 50 mm rear: typical heights for this suspension (double wishbones, pushrod), not a measurement of this car (estimate).",
   "chassis": "The 2012-on spec chassis as published (Wikipedia 'Dallara DW12'; secondary): wheelbase 117.5-121.5 in (120 in used), minimum weight about 1,650-1,700 lb without driver and fuel. Mass 855 kg is 1,700 lb plus a 185 lb driver. Track widths are the model's (1.684 / 1.578 m), inside the real car's 76.5-78.5 in overall width.",
   "engine": "2.2 L twin-turbo V6, 12,000 rpm limit, 550-700 hp by boost level (Wikipedia 'Dallara DW12' and 'IndyCar Series' engine notes; secondary). 650 hp, the road-course boost level, is used: the curve gives 485 kW at 11,500 rpm. Curve shape, peak torque (440 N m), idle and friction are estimates.",
   "gearing": "Six-speed paddle-shift sequential transaxle (published). All ratios and the final drive are estimates set for about 200 mph in sixth at the limit; teams changed them for each track. 'dct' stands for the paddle shift with no lift.",
