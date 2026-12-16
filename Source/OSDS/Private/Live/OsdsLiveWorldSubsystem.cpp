@@ -159,14 +159,14 @@ void UOsdsLiveWorldSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 			AOsdsWorldStreamer* Streamer = WorldSubsystem ? WorldSubsystem->GetStreamer() : nullptr;
 			if (!Streamer || !Streamer->Resources)
 			{
-				return;
+				return false;
 			}
 			const double SwapStart = FPlatformTime::Seconds();
 			UTexture2D* New = nullptr;
 			UTexture2D* Old = Streamer->Resources->ReplaceAerialMips(Key, MoveTemp(Mips), Width, Height, New);
 			if (!Old || !New)
 			{
-				return;
+				return false;
 			}
 			int32 Swapped = 0;
 			TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> Fading;
@@ -202,6 +202,7 @@ void UOsdsLiveWorldSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 			}
 			UE_LOG(LogOsdsLive, Display, TEXT("AI detail: %s now drawn at %dx%d on %d ground materials (%.1f ms on the game thread)"), *Key, Width, Height, Swapped,
 				(FPlatformTime::Seconds() - SwapStart) * 1000.0);
+			return true;
 		};
 	}
 	const bool bForce = FParse::Param(Cmd, TEXT("OsdsLive"));

@@ -31,4 +31,25 @@ bool FOsdsSceneryPolesTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsSceneryOddTest, "OSDS.World.TileScenery.OddThings", SceneryTestFlags)
+bool FOsdsSceneryOddTest::RunTest(const FString&)
+{
+	using namespace OsdsScenery;
+	int32 Dry = 0, Farm = 0;
+	for (int32 i = 0; i < 1000; ++i)
+	{
+		const double Roll = i / 1000.0;
+		const EOddThing Town = PickOddThing({ false, false, false, true, false, false, Roll });
+		TestTrue(TEXT("a town street has cones and no farm things"), Town == EOddThing::None || Town == EOddThing::Cones);
+		const EOddThing Desert = PickOddThing({ false, false, false, false, true, false, Roll });
+		TestTrue(TEXT("no bales or logs in a desert"), Desert != EOddThing::Bales && Desert != EOddThing::Logs);
+		const EOddThing Track = PickOddThing({ true, false, true, false, false, false, Roll });
+		TestTrue(TEXT("only tyre stacks beside the racing surface"), Track == EOddThing::None || Track == EOddThing::TyreStack);
+		Dry += Desert != EOddThing::None;
+		Farm += PickOddThing({ false, false, false, false, false, false, Roll }) != EOddThing::None;
+	}
+	TestTrue(TEXT("most marks stay empty"), Dry < 500 && Farm < 500 && Dry > 0 && Farm > 0);
+	return true;
+}
+
 #endif

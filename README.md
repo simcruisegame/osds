@@ -39,6 +39,8 @@ Type an address. OSDS builds the real place around you from public maps, elevati
 
 ## New in 4.0
 
+- **Road Memory.** The game reads US government records for the road you are on, its age, cracks and traffic, and paints it to match.
+- **Sharp real ground.** The land is drawn from 0.25 m aerial photos of the very place you drive.
 - **A world with wear.** Streaked walls, tyre marks, power lines, rooftop gear, street art, and full grandstands at the ovals.
 - **Five race cars.** Stock car, open-wheel car, Le Mans prototype, GT1 and formula car, each in many colours.
 - **Road trips.** Pick a town, or let the game surprise you. The GPS takes you there and times the drive.

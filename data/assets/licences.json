@@ -21,7 +21,7 @@
    "paths": ["Content/ThirdParty/Megascans/"], "tracked": false, "local_only": true, "credit_file": "Credits.txt", "credit_mentions": [],
    "rules": "Never in the public repo or a public build: git-ignored, never cooked (scripts/Use-LocalMegascans.ps1)."},
   {"id": "street-tree-mesh", "name": "Innerscene street oak and adapted Poly Haven tree sprays", "licence": "CC0-1.0", "url": "https://www.innerscene.com/tools/library/3d-parts/oak-street-tree-detailed-leaves-a273fef9",
-   "paths": ["data/art/trees/"], "tracked": true, "credit_file": "licenses/Road Atlas.txt", "credit_mentions": ["Innerscene"], "rules": "Details in licenses/Road Atlas.txt."},
+   "paths": ["data/art/trees/"], "tracked": true, "credit_file": "licenses/Road Atlas.txt", "credit_mentions": ["Innerscene"], "rules": "Details in licenses/Road Atlas.txt. cluster-leaf, cluster-pine, spray-leaf and spray-pine.png are our own drawings since 4.0 (lab/leaf_art.py, MIT)."},
   {"id": "traffic-models", "name": "Sketchfab traffic and player cars", "licence": "CC-BY-4.0 (per model in manifest.json)", "url": "https://sketchfab.com",
    "paths": ["data/art/traffic/"], "tracked": true, "credit_file": "licenses/Traffic models.txt", "credit_mentions": [], "rules": "Per-model author and licence in data/art/traffic/manifest.json."},
   {"id": "osds-own", "name": "OSDS contributors", "licence": "MIT", "url": "https://github.com/simcruisegame/osds",

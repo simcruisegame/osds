@@ -1,6 +1,8 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Vehicle/OsdsVehicle.h"
+#include "Camera/PlayerCameraManager.h"
+#include "EngineUtils.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Vehicle/OsdsSurfaceKind.h"
@@ -543,6 +545,11 @@ void AOsdsVehicle::Tick(float DeltaSeconds)
 void AOsdsVehicle::UpdateEngineSound(const FOsdsVehicleTelemetry& Telemetry, bool bInSeat, float DeltaSeconds)
 {
 	const AOsdsPlayerController* Player = Cast<AOsdsPlayerController>(GetController());
+	if (!Player && GetWorld() && GetWorld()->IsGameWorld())
+	{
+		UpdateRivalSound(Telemetry, DeltaSeconds);
+		return;
+	}
 	const bool bElectric = VehicleMovement->GetCarDefinition().EngineKind == TEXT("electric");
 	// Headless runs have no audio device.
 	const bool bSound = Player && Player->IsSoundOn() && GetWorld() && GetWorld()->GetAudioDevice().IsValid();
@@ -610,6 +617,78 @@ void AOsdsVehicle::UpdateEngineSound(const FOsdsVehicleTelemetry& Telemetry, boo
 	{
 		EngineSound->Start();
 		UE_LOG(LogOsdsVehiclePawn, Display, TEXT("Engine sound playing (%s, %d Hz, %s pickup)"), EngineSound->GetVoice().Describe(), EngineSound->GetVoice().GetSampleRate(), bInSeat ? TEXT("cabin") : TEXT("exterior"));
+	}
+}
+
+void AOsdsVehicle::UpdateRivalSound(const FOsdsVehicleTelemetry& Telemetry, float DeltaSeconds)
+{
+	// Race engines carry: heard to about 250 m, full within 6 m; the nearest four cars sound, as each voice is a
+	// synthesis of its own (all estimates).
+	constexpr double RangeM = 250.0, NearM = 6.0;
+	constexpr int32 MaxVoices = 4;
+	const AOsdsPlayerController* Player = Cast<AOsdsPlayerController>(GetWorld()->GetFirstPlayerController());
+	bool bWant = Player && Player->PlayerCameraManager && Player->IsSoundOn() && GetWorld()->GetAudioDevice().IsValid() && CVarEngineSound.GetValueOnGameThread() != 0
+		&& VehicleMovement->GetCarDefinition().EngineKind != TEXT("electric");
+	if (bWant)
+	{
+		const FVector Ear = Player->PlayerCameraManager->GetCameraLocation();
+		const double D = FVector::Dist(Ear, GetActorLocation()) / 100.0;
+		const double Dt = FMath::Max(static_cast<double>(DeltaSeconds), 1.0 / 240.0);
+		// How fast the gap closes, smoothed; a camera cut or a car put back on track is not a speed.
+		const double Closing = RivalDistanceM >= 0.0 ? (RivalDistanceM - D) / Dt : 0.0;
+		if (FMath::Abs(Closing) < 150.0) RivalClosingMps += (Closing - RivalClosingMps) * (1.0 - FMath::Exp(-Dt / 0.06));
+		RivalDistanceM = D;
+		int32 Nearer = 0;
+		for (TActorIterator<AOsdsVehicle> It(GetWorld()); It; ++It)
+		{
+			if (*It != this && !Cast<AOsdsPlayerController>(It->GetController()) && FVector::Dist(Ear, It->GetActorLocation()) / 100.0 < D) ++Nearer;
+		}
+		// A sounding car keeps its voice a little longer, so two level cars do not trade it back and forth.
+		const bool bPlaying = EngineSound && EngineSound->IsPlaying();
+		bWant = D < RangeM && Nearer < MaxVoices + (bPlaying ? 1 : 0);
+	}
+	if (!bWant)
+	{
+		if (EngineSound && EngineSound->IsPlaying()) EngineSound->Stop();
+		return;
+	}
+	if (!EngineSound)
+	{
+		EngineSound = NewObject<UOsdsEngineSoundComponent>(this, TEXT("EngineSound"));
+		EngineSound->SetupAttachment(GetRootComponent());
+		EngineSound->bAllowSpatialization = true;
+		EngineSound->bOverrideAttenuation = true;
+		FSoundAttenuationSettings& A = EngineSound->AttenuationOverrides;
+		A.bAttenuate = true;
+		A.bSpatialize = true;
+		A.DistanceAlgorithm = EAttenuationDistanceModel::NaturalSound;
+		A.AttenuationShapeExtents = FVector(static_cast<float>(NearM * 100.0), 0.f, 0.f);
+		A.FalloffDistance = static_cast<float>((RangeM - NearM) * 100.0);
+		FOsdsEngineVoiceSpec Spec;
+		const FOsdsCarPresentationProfile* Profile = CarModel ? CarModel->GetProfile() : nullptr;
+		if (Profile && Profile->EngineSound.IsSet()) Spec = Profile->EngineSound->Voice;
+		OsdsEngineVoice::LoadCarVoice(CarId, Spec, EngineCabinDistanceM);
+		EngineSound->ConfigureVoice(Spec);
+		EngineSound->RegisterComponent();
+	}
+	// Doppler: the whole note rises as the car comes and drops as it goes. The voice is built from the engine's
+	// turning speed, so a shifted speed is a shifted note (343 m/s, air at 20 C).
+	const double Doppler = 343.0 / (343.0 - FMath::Clamp(RivalClosingMps, -120.0, 120.0));
+	EngineSound->SetVolumeMultiplier(0.35f * OsdsAudioMix::World() * EngineSound->GetVoice().LevelTrim());
+	FOsdsInlineFourSynth::FInputs In;
+	In.Rpm = Telemetry.EngineRpm * Doppler;
+	In.Combustion = Telemetry.SoundCombustion;
+	In.ShaftLoad = Telemetry.SoundShaftLoad;
+	In.Pedal = Telemetry.SoundThrottle;
+	In.bStalled = Telemetry.bStalled;
+	In.bCabin = false;
+	In.LimiterRpm = (VehicleMovement->GetCarDefinition().FuelCutSpeedRpm - 25.0) * Doppler;
+	In.PopAmount = VehicleMovement->GetCarDefinition().ExhaustPopAmount;
+	EngineSound->SetEngineState(In);
+	if (!EngineSound->IsPlaying())
+	{
+		EngineSound->Start();
+		UE_LOG(LogOsdsVehiclePawn, Display, TEXT("Rival engine heard at %.0f m (%s)"), RivalDistanceM, EngineSound->GetVoice().Describe());
 	}
 }
 

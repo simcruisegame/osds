@@ -472,8 +472,22 @@ static TAutoConsoleVariable<float> CVarShadowContrast(
 	TEXT("osds.Look.ShadowContrast"), 0.7f,
 	TEXT("Local exposure shadow contrast in clear daylight, 0.2 to 1 (lower lifts shadows). Read at the next sky update."), ECVF_Default);
 
+// The film curve (4.0). The engine's default curve crushes shade: three stops under a grey card it draws 19 of 255,
+// where the curve Polyphony Digital published for Gran Turismo 7 (SIGGRAPH 2025, "Driving Toward Reality"; SDR, 250 nit
+// paper white) draws 29, so woods and the shade under cars went black beside a pale road. These are the engine's own
+// curve parameters fitted to that published shape (least squares over 13 stops, 0.18 grey held; black clip 0), so it
+// costs nothing: the engine folds the curve into the table it builds every frame anyway.
+static TAutoConsoleVariable<float> CVarFilmCurve(
+	TEXT("osds.Look.FilmCurve"), 1.0f,
+	TEXT("1: the photographic tone curve with open shade. 0: the engine's default curve. Between: a mix."), ECVF_Default);
+
+// MegaLights (production ready in UE 5.8): every lamp at night casts shadows for one fixed cost. It needs ray tracing.
+static TAutoConsoleVariable<int32> CVarNightMega(
+	TEXT("osds.Look.MegaLights"), 1,
+	TEXT("1: at night street lamps and headlights are drawn together with MegaLights, all with shadows (ray tracing presets only). 0: off."), ECVF_Default);
+
 static TAutoConsoleVariable<float> CVarSkyLeak(
-	TEXT("osds.Look.SkyLeak"), 0.06f,
+	TEXT("osds.Look.SkyLeak"), 0.2f,
 	TEXT("Share of the sky's light that reaches closed shade (0 to 0.3). Read at the next sky update."), ECVF_Default);
 
 // The driver's seat in daylight, in stops over the outside views: the photoreal edits of five seat frames
@@ -546,7 +560,11 @@ void AOsdsEnvironment::ApplyCameraLook(float Day)
 	S.bOverride_ColorGainHighlights = true;
 	S.ColorGainHighlights = FVector4(1.0 + 0.05 * Warm, 1.0 + 0.01 * Warm, 1.0 - 0.06 * Warm, 1.0);
 	S.bOverride_ColorGainShadows = true;
-	S.ColorGainShadows = FVector4(1.0 - 0.02 * Warm, 1.0, 1.0 + 0.03 * Warm, 1.0);
+	// Shade is lit by the blue sky, and a camera set for the sun draws it bluer than the eye sees it: neutral gain and
+	// a fifth less colour there (estimate, by eye on the Tail of the Dragon).
+	S.ColorGainShadows = FVector4(1.0 + 0.02 * Warm, 1.0, 1.0 - 0.04 * Warm, 1.0);
+	S.bOverride_ColorSaturationShadows = true;
+	S.ColorSaturationShadows = FVector4(1.0, 1.0, 1.0, 1.0 - 0.2 * Day);
 
 	// Sun rays through palms and gaps: the light shaft bloom pass (one small screen-space pass).
 	if (Sun)
@@ -659,6 +677,9 @@ void AOsdsEnvironment::ApplyExposure()
 	// shade was black: let that much sky through.
 	S.bOverride_LumenSkylightLeaking = true;
 	S.LumenSkylightLeaking = FMath::Clamp(CVarSkyLeak.GetValueOnGameThread(), 0.0f, 0.3f);
+	// What leaves pass is green and yellow; they keep the blue (same source; the ratio is an estimate).
+	S.bOverride_LumenSkylightLeakingTint = true;
+	S.LumenSkylightLeakingTint = FLinearColor(1.15f, 1.1f, 0.5f);
 	S.bOverride_LocalExposureShadowContrastScale = true;
 	// The stronger lift is a daylight change: night keeps 0.7.
 	const float ClearShadows = FMath::Lerp(0.7f, FMath::Clamp(CVarShadowContrast.GetValueOnGameThread(), 0.2f, 1.0f), Day);
@@ -699,6 +720,18 @@ void AOsdsEnvironment::ApplyExposure()
 	S.ColorContrast = FVector4(1.0, 1.0, 1.0, Look.Contrast);
 	S.bOverride_ColorGain = true;
 	S.ColorGain = FVector4(Look.Gain.R, Look.Gain.G, Look.Gain.B, 1.0);
+
+	const float Film = FMath::Clamp(CVarFilmCurve.GetValueOnGameThread(), 0.0f, 1.0f);
+	S.bOverride_FilmSlope = S.bOverride_FilmToe = S.bOverride_FilmShoulder = S.bOverride_FilmBlackClip = S.bOverride_FilmWhiteClip = true;
+	S.FilmSlope = FMath::Lerp(0.88f, 1.24f, Film);
+	S.FilmToe = FMath::Lerp(0.55f, 0.20f, Film);
+	S.FilmShoulder = FMath::Lerp(0.26f, 0.46f, Film);
+	S.FilmBlackClip = 0.0f;
+	S.FilmWhiteClip = 0.04f;
+
+	static const IConsoleVariable* HardwareLumen = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Lumen.HardwareRayTracing"));
+	S.bOverride_bMegaLights = true;
+	S.bMegaLights = CVarNightMega.GetValueOnGameThread() != 0 && ReferenceEV100 < 6.0 && HardwareLumen && HardwareLumen->GetInt() != 0;
 
 	ApplyCameraLook(Day);
 }

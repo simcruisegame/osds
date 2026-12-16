@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "World/OsdsScenery.h"
+#include "World/OsdsCellContext.h"
 
 #include "HAL/IConsoleManager.h"
 #include "OsdsTileDetail.h"
@@ -461,7 +462,249 @@ namespace
 			}
 		}
 	}
+	// ---- Odd things: what people and the land leave beside a road (4.0). Every place draws from its own set.
+
+	/** A lump of rock: rings of flat faces round an uneven ball, sunk a little into the ground. */
+	void Rock(const FWriter& W, const FVector2d& P, double Foot, double Size, uint32 H, const FLinearColor& Colour)
+	{
+		constexpr int32 Rings = 5, Round = 9;
+		const double Flat = 0.55 + 0.35 * Unit(Mix(H, 1u)), Long = 1.0 + 0.6 * Unit(Mix(H, 2u)), Turn = UE_DOUBLE_TWO_PI * Unit(Mix(H, 3u));
+		FVector3d V[Rings + 1][Round + 1];
+		for (int32 i = 0; i <= Rings; ++i)
+		{
+			for (int32 k = 0; k <= Round; ++k)
+			{
+				const double Lat = UE_DOUBLE_PI * (0.5 - static_cast<double>(i) / Rings), Lon = UE_DOUBLE_TWO_PI * (k % Round) / Round;
+				const bool bPole = i == 0 || i == Rings;
+				const double Rough = bPole ? 0.9 : 0.74 + 0.5 * Unit(Mix(H, 40u + i * 16u + k % Round));
+				const FVector2d D(FMath::Cos(Lat) * FMath::Cos(Lon) * Long, FMath::Cos(Lat) * FMath::Sin(Lon));
+				const FVector2d Q(D.X * FMath::Cos(Turn) - D.Y * FMath::Sin(Turn), D.X * FMath::Sin(Turn) + D.Y * FMath::Cos(Turn));
+				V[i][k] = At(P + Q * (Size * Rough), Foot + Size * Flat * (0.55 + Rough * FMath::Sin(Lat)));
+			}
+		}
+		const FVector3d Mid = At(P, Foot + Size * Flat * 0.55);
+		for (int32 i = 0; i < Rings; ++i)
+		{
+			for (int32 k = 0; k < Round; ++k)
+			{
+				const FVector3d C = (V[i][k] + V[i + 1][k + 1]) * 0.5;
+				FVector3d N = FVector3d::CrossProduct(V[i + 1][k + 1] - V[i][k], V[i][k + 1] - V[i + 1][k]).GetSafeNormal();
+				if (N.IsNearlyZero()) N = (C - Mid).GetSafeNormal();
+				if (FVector3d::DotProduct(N, C - Mid) < 0.0) N = -N;
+				W.Quad(V[i + 1][k], V[i + 1][k + 1], V[i][k + 1], V[i][k], FVector(N), Colour * static_cast<float>(0.86 + 0.24 * Unit(Mix(H, 200u + i * 16u + k))), Kind::Trim);
+			}
+		}
+	}
+
+	/** A drum lying on its side (a round bale, a log) or standing (a tyre stack, a tank), with its ends closed. */
+	void Drum(const FWriter& W, const FVector3d& A, const FVector3d& B, double Radius, int32 Sides, const FLinearColor& Colour, const FLinearColor& End)
+	{
+		const FVector3d L = (B - A).GetSafeNormal() * 0.02;
+		W.Tube(A, B, Radius, Radius, Sides, Colour, Kind::Trim);
+		W.Tube(B, B + L, Radius, 0.01, Sides, End, Kind::Trim);
+		W.Tube(A, A - L, Radius, 0.01, Sides, End, Kind::Trim);
+	}
+
+	void Cone(const FWriter& W, const FVector2d& P, double Foot)
+	{
+		const FLinearColor Orange = Rgb(224, 84, 28), Band = Rgb(226, 226, 220);
+		W.Beam(At(P - FVector2d(0.19, 0.0), Foot), At(P + FVector2d(0.19, 0.0), Foot), 0.19, 0.03, Rgb(34, 34, 36), Kind::Trim);
+		W.Tube(At(P, Foot + 0.03), At(P, Foot + 0.38), 0.14, 0.085, 9, Orange, Kind::Trim);
+		W.Tube(At(P, Foot + 0.38), At(P, Foot + 0.54), 0.085, 0.055, 9, Band, Kind::Trim);
+		W.Tube(At(P, Foot + 0.54), At(P, Foot + 0.71), 0.055, 0.025, 9, Orange, Kind::Trim);
+	}
+
+	/** An old farm wind pump: four legs, rungs, a wheel of blades and a tail (the American multi-blade kind). */
+	void WindPump(const FWriter& Solid, const FWriter& Seen, const FVector2d& P, double Foot, uint32 H)
+	{
+		const double High = 8.0 + 3.0 * Unit(Mix(H, 1u)), Turn = UE_DOUBLE_TWO_PI * Unit(Mix(H, 2u));
+		const FLinearColor Steel = FMath::Lerp(Rgb(150, 152, 150), Rgb(128, 92, 66), static_cast<float>(0.7 * Unit(Mix(H, 3u))));
+		const FVector2d F(FMath::Cos(Turn), FMath::Sin(Turn)), R(-F.Y, F.X);
+		const FVector2d Feet[4] = { P + F + R, P + F - R, P - F - R, P - F + R };
+		for (int32 k = 0; k < 4; ++k)
+		{
+			Solid.Tube(At(Feet[k], Foot - 0.3), At(FMath::Lerp(Feet[k], P, 0.88), Foot + High), 0.05, 0.035, 4, Steel, Kind::Metal);
+			for (int32 j = 1; j < 5; ++j)
+			{
+				const double T = j / 5.0;
+				Seen.Tube(At(FMath::Lerp(Feet[k], P, 0.88 * T), Foot + High * T), At(FMath::Lerp(Feet[(k + 1) % 4], P, 0.88 * T), Foot + High * T), 0.022, 0.022, 3, Steel, Kind::Metal);
+			}
+		}
+		const FVector3d Hub = At(P + F * 0.45, Foot + High + 0.5), X3(R.X, R.Y, 0.0), Up(0, 0, 1);
+		for (int32 b = 0; b < 16; ++b)
+		{
+			const double A0 = UE_DOUBLE_TWO_PI * b / 16.0, A1 = A0 + 0.27;
+			const FVector3d D0 = X3 * FMath::Cos(A0) + Up * FMath::Sin(A0), D1 = X3 * FMath::Cos(A1) + Up * FMath::Sin(A1), Tip(F.X * 0.12, F.Y * 0.12, 0.0);
+			const FVector N(F.X, F.Y, 0.0);
+			Seen.Quad(Hub + D0 * 0.35, Hub + D1 * 0.35 + Tip, Hub + D1 * 1.35 + Tip, Hub + D0 * 1.35, N, Steel, Kind::Metal);
+			Seen.Quad(Hub + D1 * 0.35 + Tip, Hub + D0 * 0.35, Hub + D0 * 1.35, Hub + D1 * 1.35 + Tip, -N, Steel, Kind::Metal);
+		}
+		const FVector3d T0 = At(P - F * 0.5, Foot + High + 0.5), T1 = At(P - F * 2.1, Foot + High + 0.5);
+		Seen.Tube(Hub, T1, 0.03, 0.03, 4, Steel, Kind::Metal);
+		const FVector N(R.X, R.Y, 0.0);
+		const FVector3d M = FMath::Lerp(T0, T1, 0.45);
+		Seen.Quad(M - Up * 0.25, T1 - Up * 0.5, T1 + Up * 0.5, M + Up * 0.25, N, Steel, Kind::Metal);
+		Seen.Quad(T1 - Up * 0.5, M - Up * 0.25, M + Up * 0.25, T1 + Up * 0.5, -N, Steel, Kind::Metal);
+	}
+
+	void BuildOddThings(const OsdsTileDetail::FContext& X, OsdsScenery::FCounts& Out)
+	{
+		FOsdsTileBuild& B = X.B;
+		const FOsdsRoadNetwork& Roads = B.Roads;
+		const uint8 K = X.Cells ? X.Cells->Koppen : 0;
+		const bool bDry = K >= 4 && K <= 7; // Beck's classes 4-7: desert and steppe
+		const FOsdsTrack* Near = OsdsTracks::Near(X.LonDeg, X.LatDeg);
+		const bool bRaceway = Near && !Near->bMapped && Near->IsRaceway();
+		FWriter Solid{ B.Layer(EOsdsTileLayer::Props) };
+		FWriter Seen{ B.Layer(EOsdsTileLayer::Scenery) };
+		auto Free = [&](const FVector2d& P)
+		{
+			FOsdsRoadHit Hit;
+			return P.X > 1.0 && P.Y > 1.0 && P.X < X.Side - 1.0 && P.Y < X.Side - 1.0 && Roads.CanStandAt(P) && !Roads.FindCarriageway(P, Hit, INDEX_NONE)
+				&& !OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, P) && !(X.IsWater && X.IsWater(P)) && !(X.IsPavedPath && X.IsPavedPath(P));
+		};
+		for (const FOsdsRibbon& R : Roads.Ribbons)
+		{
+			if (R.St.Num() < 2 || R.bService) continue;
+			const double Step = R.bTrack ? 46.0 : 70.0;
+			for (int32 i = 0; i + 1 < R.St.Num(); ++i)
+			{
+				const FOsdsRibbonStation& A = R.St[i];
+				const FOsdsRibbonStation& C = R.St[i + 1];
+				if (A.bBridge || C.bBridge) continue;
+				for (double S = FMath::CeilToDouble(A.S / Step) * Step; S < C.S && Out.Odd < 60; S += Step)
+				{
+					const FVector2d Mid = FMath::Lerp(A.C, C.C, (S - A.S) / FMath::Max(C.S - A.S, 1e-6));
+					// Seeded from the place on the Earth, so a rebuilt tile gets the same things.
+					const uint32 H = Mix(static_cast<uint32>(FMath::RoundToInt64(X.Data.Id.X * X.Side + Mid.X)), static_cast<uint32>(FMath::RoundToInt64(X.Data.Id.Y * X.Side + Mid.Y)));
+					const int32 SideIndex = Unit(Mix(H, 1u)) < 0.5 ? 0 : 1;
+					const FVector2d Outw = A.R * (SideIndex == 0 ? -1.0 : 1.0);
+					const bool bTown = R.Sides[SideIndex].Edge.IsValidIndex(i) && R.Sides[SideIndex].Edge[i] != EOsdsRoadEdge::Rural;
+					const FVector2d Far = Mid + Outw * (A.HalfW + 14.0 + 22.0 * Unit(Mix(H, 2u)));
+					const bool bGreen = X.IsVegetation && X.IsVegetation(Far);
+					const OsdsScenery::EOddThing Thing = OsdsScenery::PickOddThing({ R.bTrack, R.bPit, bRaceway, bTown, bDry, bGreen, Unit(Mix(H, 3u)) });
+					if (Thing == OsdsScenery::EOddThing::None) continue;
+					Solid.Seed = Seen.Seed = static_cast<float>(Unit(Mix(H, 4u)));
+					const double Turn = UE_DOUBLE_TWO_PI * Unit(Mix(H, 5u));
+					const FVector2d Dir(FMath::Cos(Turn), FMath::Sin(Turn)), Cross(-Dir.Y, Dir.X);
+					bool bBuilt = false;
+					switch (Thing)
+					{
+					case OsdsScenery::EOddThing::Bales:
+					{
+						// Round bales, 1.5 m across and 1.2 m wide (the usual 5 x 4 ft), dropped in a rough row.
+						const FLinearColor Straw = FMath::Lerp(Rgb(176, 148, 92), Rgb(138, 122, 92), static_cast<float>(Unit(Mix(H, 6u))));
+						for (int32 b = 0; b < 2 + static_cast<int32>(Mix(H, 7u) % 5u); ++b)
+						{
+							const FVector2d P = Far + A.T * (b * 5.5 + 3.0 * Unit(Mix(H, 20u + b))) + Outw * (5.0 * Unit(Mix(H, 30u + b)));
+							if (!Free(P)) continue;
+							const double Th = Turn + 0.5 * Unit(Mix(H, 50u + b)), Z = GroundAt(X, P) + 0.70;
+							const FVector2d D(FMath::Cos(Th) * 0.61, FMath::Sin(Th) * 0.61);
+							Drum(Solid, At(P - D, Z), At(P + D, Z), 0.76, 14, Straw, Straw * 0.8f);
+							bBuilt = true;
+						}
+						break;
+					}
+					case OsdsScenery::EOddThing::Logs:
+					{
+						if (!Free(Far) || !Free(Far + Dir * 3.0) || !Free(Far - Dir * 3.0)) break;
+						const FLinearColor Bark = Rgb(92, 74, 58), Cut = Rgb(188, 152, 108);
+						const double Z = GroundAt(X, Far);
+						for (int32 Row = 0; Row < 3; ++Row)
+						{
+							for (int32 k = 0; k < 4 - Row; ++k)
+							{
+								const double Rad = 0.17 + 0.06 * Unit(Mix(H, 60u + Row * 8u + k));
+								const FVector2d P = Far + Cross * ((k - 0.5 * (3 - Row)) * 0.45) + Dir * (0.4 * (Unit(Mix(H, 90u + Row * 8u + k)) - 0.5));
+								Drum(Solid, At(P - Dir * 2.4, Z + 0.18 + Row * 0.37), At(P + Dir * 2.4, Z + 0.18 + Row * 0.37), Rad, 8, Bark * static_cast<float>(0.8 + 0.4 * Unit(Mix(H, 70u + Row * 8u + k))), Cut);
+							}
+						}
+						bBuilt = true;
+						break;
+					}
+					case OsdsScenery::EOddThing::Rocks:
+					{
+						const FLinearColor Stone = bDry ? FMath::Lerp(Rgb(150, 112, 84), Rgb(128, 118, 106), static_cast<float>(Unit(Mix(H, 6u)))) : Rgb(118, 116, 110);
+						for (int32 b = 0; b < 3 + static_cast<int32>(Mix(H, 7u) % 6u); ++b)
+						{
+							const double Away = 5.0 * Unit(Mix(H, 20u + b)), Th = UE_DOUBLE_TWO_PI * Unit(Mix(H, 30u + b));
+							const FVector2d P = Far + FVector2d(FMath::Cos(Th), FMath::Sin(Th)) * Away;
+							if (!Free(P)) continue;
+							const double Size = b == 0 ? 0.6 + 0.8 * Unit(Mix(H, 8u)) : 0.12 + 0.4 * Unit(Mix(H, 40u + b));
+							Rock(Size > 0.4 ? Solid : Seen, P, GroundAt(X, P) - 0.1 * Size, Size, Mix(H, 50u + b), Stone);
+							bBuilt = true;
+						}
+						break;
+					}
+					case OsdsScenery::EOddThing::WindPump:
+					{
+						const FVector2d P = Far + Outw * 14.0;
+						if (!Free(P) || !Free(P + Dir * 5.0)) break;
+						const double Z = GroundAt(X, P);
+						WindPump(Solid, Seen, P, Z, H);
+						const FVector2d Tank = P + Dir * 5.0;
+						Solid.Tube(At(Tank, GroundAt(X, Tank) - 0.1), At(Tank, GroundAt(X, Tank) + 0.65), 1.5, 1.5, 16, Rgb(140, 144, 142), Kind::Metal);
+						Seen.Tube(At(Tank, GroundAt(X, Tank) + 0.55), At(Tank, GroundAt(X, Tank) + 0.56), 1.48, 0.01, 16, Rgb(58, 72, 70), Kind::Trim);
+						bBuilt = true;
+						break;
+					}
+					case OsdsScenery::EOddThing::Cones:
+					{
+						// A small job at the roadside: cones in a line and a heap of gravel behind them.
+						for (int32 b = 0; b < 5; ++b)
+						{
+							const FVector2d P = Mid + A.T * ((b - 2) * 2.6) + Outw * (A.HalfW + (bTown ? 2.2 : 1.4) + 0.25 * Unit(Mix(H, 20u + b)));
+							if (!Free(P)) continue;
+							Cone(Seen, P, GroundAt(X, P));
+							bBuilt = true;
+						}
+						const FVector2d Heap = Mid + Outw * (A.HalfW + 4.6);
+						if (bBuilt && Free(Heap)) Rock(Seen, Heap, GroundAt(X, Heap) - 0.35, 0.95, Mix(H, 9u), Rgb(134, 128, 116));
+						break;
+					}
+					case OsdsScenery::EOddThing::TyreStack:
+					{
+						const FLinearColor Rubber = Rgb(32, 32, 34), Paint = Unit(Mix(H, 6u)) < 0.5 ? Rgb(206, 204, 198) : Rgb(178, 44, 38);
+						for (int32 b = 0; b < 4 + static_cast<int32>(Mix(H, 7u) % 4u); ++b)
+						{
+							const FVector2d P = Mid + A.T * (b * 0.68) + Outw * (A.HalfW + (R.bPit ? 4.0 : 9.0));
+							if (!Free(P)) continue;
+							const double Z = GroundAt(X, P);
+							for (int32 t = 0; t < 4; ++t) Drum(Solid, At(P, Z + t * 0.22), At(P, Z + t * 0.22 + 0.2), 0.32, 12, t == 3 && b % 2 == 0 ? Paint : Rubber, Rubber);
+							bBuilt = true;
+						}
+						break;
+					}
+					case OsdsScenery::EOddThing::Hauler:
+					{
+						// A team's trailer (plain colours, no names) beside the pit lane or the paddock road.
+						const FVector2d P = Mid + Outw * (A.HalfW + 12.0);
+						if (!Free(P) || !Free(P + A.T * 7.5) || !Free(P - A.T * 7.5) || !Free(P + Outw * 2.0)) break;
+						const FLinearColor Cols[6] = { Rgb(216, 216, 212), Rgb(38, 62, 116), Rgb(160, 36, 34), Rgb(36, 38, 42), Rgb(208, 150, 40), Rgb(40, 96, 72) };
+						const FLinearColor Side = Cols[Mix(H, 6u) % 6u], Stripe = Cols[Mix(H, 8u) % 6u];
+						const double Z = GroundAt(X, P);
+						Solid.Beam(At(P - A.T * 7.5, Z + 1.0), At(P + A.T * 7.5, Z + 1.0), 1.28, 2.95, Side, Kind::Trim);
+						Seen.Beam(At(P - A.T * 7.52, Z + 1.7), At(P + A.T * 7.52, Z + 1.7), 1.30, 0.55, Stripe, Kind::Trim);
+						for (const double Along : { -5.6, -4.4, 5.4 })
+						{
+							for (const double Lat : { -1.0, 1.0 })
+							{
+								const FVector2d W = P + A.T * Along + A.R * Lat;
+								Drum(Seen, At(W - A.R * 0.14, Z + 0.5), At(W + A.R * 0.14, Z + 0.5), 0.5, 12, Rgb(30, 30, 32), Rgb(120, 122, 124));
+							}
+						}
+						bBuilt = true;
+						break;
+					}
+					default: break;
+					}
+					Out.Odd += bBuilt;
+				}
+			}
+		}
+	}
 }
+
 
 void OsdsScenery::BuildPlant(const OsdsTileDetail::FContext& X, const TArray<FVector2d>& Ring, const TArray<bool>& Street, double GroundM, double RoofM, uint32 Hash)
 {
@@ -606,5 +849,19 @@ OsdsScenery::FCounts OsdsScenery::Build(const OsdsTileDetail::FContext& X)
 	if (CVarScenery.GetValueOnAnyThread() == 0) return Out;
 	BuildLines(X, Out);
 	BuildTrack(X, Out);
+	BuildOddThings(X, Out);
 	return Out;
+}
+
+OsdsScenery::EOddThing OsdsScenery::PickOddThing(const FOddInput& In)
+{
+	// Shares per mark along a road (estimates): most marks stay empty, so a thing is a find and not a pattern.
+	const double Roll = In.Roll;
+	if (In.bPit) return Roll < 0.4 ? EOddThing::Hauler : Roll < 0.65 ? EOddThing::TyreStack : Roll < 0.8 ? EOddThing::Cones : EOddThing::None;
+	if (In.bTrack) return Roll < 0.14 ? EOddThing::TyreStack : EOddThing::None;
+	if (In.bTown) return Roll < 0.05 ? EOddThing::Cones : EOddThing::None;
+	if (In.bRaceway) return Roll < 0.2 ? EOddThing::Hauler : Roll < 0.26 ? EOddThing::Cones : EOddThing::None;
+	if (In.bDry) return Roll < 0.34 ? EOddThing::Rocks : Roll < 0.37 ? EOddThing::WindPump : Roll < 0.39 ? EOddThing::Cones : EOddThing::None;
+	if (In.bGreen) return Roll < 0.09 ? EOddThing::Logs : Roll < 0.2 ? EOddThing::Rocks : EOddThing::None;
+	return Roll < 0.16 ? EOddThing::Bales : Roll < 0.175 ? EOddThing::WindPump : Roll < 0.21 ? EOddThing::Rocks : Roll < 0.23 ? EOddThing::Cones : EOddThing::None;
 }

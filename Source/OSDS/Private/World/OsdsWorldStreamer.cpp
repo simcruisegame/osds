@@ -32,6 +32,8 @@
 #include "Kismet/GameplayStatics.h"
 #include "Misc/Paths.h"
 #include "World/OsdsTileBuilder.h"
+#include "World/OsdsRoadMemory.h"
+#include "World/OsdsGroundSkin.h"
 #include "World/OsdsTileData.h"
 #include "World/OsdsWorldResources.h"
 #include "World/OsdsWorldTile.h"
@@ -51,6 +53,16 @@ static TAutoConsoleVariable<int32> CVarPhoto16Sharp(TEXT("osds.World.Photo16Shar
 static TAutoConsoleVariable<int32> CVarBuildingFacts(
 	TEXT("osds.World.BuildingFacts"), 1,
 	TEXT("1 (default): each tile's buildings take measured heights, use, storeys and mapped finishes from the helper (Overture, USACE NSI), and the tile gains the buildings OpenStreetMap lacks (Microsoft ML outlines via Overture); 0: the tile's rows only."));
+
+namespace OsdsNightLamps
+{
+	static bool WantShadows()
+	{
+		static const IConsoleVariable* Mega = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Look.MegaLights"));
+		static const IConsoleVariable* Rays = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Lumen.HardwareRayTracing"));
+		return Mega && Mega->GetInt() != 0 && Rays && Rays->GetInt() != 0;
+	}
+}
 
 AOsdsWorldStreamer::AOsdsWorldStreamer()
 {
@@ -384,7 +396,14 @@ void AOsdsWorldStreamer::Launch(const FOsdsTileJobTicket& Ticket)
 		return Tile ? Tile->GetBuild() : nullptr;
 	});
 
-	auto BuildFrom = [Box, Ticket, TileSizeM, KnownAerials, Client, Contracts](FOsdsTileData&& Data)
+	// The road's real history (OsdsRoadMemory) is asked for now and read when the tile is otherwise built.
+	const TSharedPtr<OsdsRoadMemory::FJob, ESPMode::ThreadSafe> Memory = Client.IsValid() && Client->GetConfig().IsConfigured()
+		? OsdsRoadMemory::Begin(Ticket.Tile, Client->GetConfig().CacheDir) : nullptr;
+	// So is the ground's 0.3-0.6 m source photograph (OsdsGroundSkin).
+	const TSharedPtr<OsdsGroundSkin::FJob, ESPMode::ThreadSafe> Skin = Client.IsValid() && Client->GetConfig().IsConfigured()
+		? OsdsGroundSkin::Begin(Ticket.Tile, Client->GetConfig().CacheDir) : nullptr;
+
+	auto BuildFrom = [Box, Ticket, TileSizeM, KnownAerials, Client, Contracts, Memory, Skin](FOsdsTileData&& Data)
 	{
 		TSharedPtr<FResult, ESPMode::ThreadSafe> Result = MakeShared<FResult, ESPMode::ThreadSafe>();
 		Result->Ticket = Ticket;
@@ -493,8 +512,12 @@ void AOsdsWorldStreamer::Launch(const FOsdsTileJobTicket& Ticket)
 			if (IFileManager::Get().FileExists(*Cached) && UOsdsWorldResources::DecodeImageFile(Cached, Pixels, W, H) && W == H && W >= 256)
 			{
 				// The AI detail engine doubles this one too (0.25 m a pixel): cached, or queued and faded in later.
-				if (CVarPhoto16Sharp.GetValueOnAnyThread() > 0) FOsdsNeuralDetail::Get().EnhanceAerial(Cached, Pixels, W, H);
+				// The source photograph where there is one; a late one fades in when it is here.
+				const bool bSkin = Skin.IsValid() && OsdsGroundSkin::Finish(*Skin, 3.0, Pixels, W, H);
+				if (!bSkin && Skin.IsValid() && !OsdsGroundSkin::IsDone(*Skin)) OsdsGroundSkin::WhenHere(Skin, Key, Pixels, W);
+				else if (!bSkin && CVarPhoto16Sharp.GetValueOnAnyThread() > 0) FOsdsNeuralDetail::Get().EnhanceAerial(Cached, Pixels, W, H);
 				UOsdsWorldResources::BuildMipChain(Pixels, W, H, true, Result->Photo16Mips);
+				OsdsGroundSkin::Pack(Result->Photo16Mips, W, H);
 				Result->Photo16Key = Key;
 				Result->Photo16Size = W;
 			}
@@ -507,6 +530,17 @@ void AOsdsWorldStreamer::Launch(const FOsdsTileJobTicket& Ticket)
 			// With the helper the eye also fetches each tile's zoom-16 photograph (clean photo albedo).
 			if (Client.IsValid() && Client->GetConfig().IsConfigured()) FOsdsAerialEye::SetAtlas(Client->GetConfig());
 			if (IFileManager::Get().FileExists(*EyePath)) FOsdsAerialEye::Get().Request(Data.Id, EyePath);
+		}
+		if (Memory.IsValid() && Result->Build.IsValid() && !Box->bClosed)
+		{
+			// The build took seconds, so the answer is nearly always here; a slow service holds a tile 3 s at most.
+			TArray<OsdsRoadMemory::FRecord> Records;
+			TArray<FColor> Map;
+			if (OsdsRoadMemory::Finish(*Memory, 3.0, Records) && OsdsRoadMemory::Draw(Records, TileSizeM, FDateTime::UtcNow().GetYear(), Map))
+			{
+				UE_LOG(LogOsdsWorld, Log, TEXT("Tile %s road memory: %d surveyed pieces"), *OsdsTileName(Ticket.Tile), Records.Num());
+				Result->Build->RoadMemoryMips.Add(MoveTemp(Map));
+			}
 		}
 		Result->FinishedAt = FPlatformTime::Seconds();
 		if (!Box->bClosed) Box->Queue.Enqueue(Result);
@@ -760,6 +794,9 @@ void AOsdsWorldStreamer::UpdateNightLighting(float DeltaSeconds)
 		if (!Light) continue;
 		const bool bUse = i < Near.Num();
 		Light->SetVisibility(bUse);
+		// Lamps cast shadows where MegaLights draws them all together (osds.Look.MegaLights); else they would cost too much.
+		const bool bShadows = OsdsNightLamps::WantShadows();
+		if (static_cast<bool>(Light->CastShadows) != bShadows) Light->SetCastShadows(bShadows);
 		if (bUse)
 		{
 			Light->SetWorldLocationAndRotation(Near[i].Value, FRotator(-90.0, 0.0, 0.0));
@@ -880,7 +917,7 @@ void AOsdsWorldStreamer::TickStreaming(float DeltaSeconds)
 		const FOsdsTileBuild& B = *Result->Build;
 		UE_LOG(LogOsdsWorld, Display, TEXT("Tile %s: %d ribbons, %d stations, %d markings, %d stop signs, %d triangles, %d ground vertices conditioned, heights %.2f..%.2f m, built in %.0f ms%s"),
 			*OsdsTileName(TileId), B.Roads.Ribbons.Num(), B.Roads.NumStations(), B.MarkingQuads, B.StopSigns, B.NumTriangles(), B.ConditionedVertices,
-			B.MinHeightM, B.MaxHeightM, B.BuildMs, Photo16 ? TEXT(", aerial 0.5 m") : (Aerial ? TEXT(", aerial") : TEXT("")));
+			B.MinHeightM, B.MaxHeightM, B.BuildMs, Photo16 ? (Photo16->GetSizeX() > 1024 ? TEXT(", ground skin") : TEXT(", aerial 0.5 m")) : (Aerial ? TEXT(", aerial") : TEXT("")));
 		Tile->Install(Result->Build.ToSharedRef(), Resources, Aerial, true, Photo16);
 		if (!bStartPending) Tile->DropRoadTops();
 		Tiles.Add(TileId, Tile);
@@ -903,7 +940,13 @@ void AOsdsWorldStreamer::TickStreaming(float DeltaSeconds)
 	if (Installed > 0)
 	{
 		TSet<FString> Keep;
-		for (const auto& Pair : Tiles) if (Pair.Value && Pair.Value->GetBuild()) Keep.Add(Pair.Value->GetBuild()->AerialKey);
+		for (const auto& Pair : Tiles)
+		{
+			if (!Pair.Value || !Pair.Value->GetBuild()) continue;
+			Keep.Add(Pair.Value->GetBuild()->AerialKey);
+			// The tile's own photograph too: let go here, a sharper one that came later found nothing to replace.
+			Keep.Add(FString::Printf(TEXT("a16-%d-%d.jpg"), Pair.Key.X, Pair.Key.Y));
+		}
 		Resources->TrimAerials(Keep);
 	}
 }

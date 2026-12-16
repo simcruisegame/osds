@@ -18,6 +18,7 @@
 #include "Materials/MaterialExpressionClearCoatNormalCustomOutput.h"
 #include "Materials/MaterialExpressionConstant.h"
 #include "Materials/MaterialExpressionCustom.h"
+#include "Materials/MaterialExpressionPixelDepth.h"
 #include "Materials/MaterialExpressionMultiply.h"
 #include "Materials/MaterialExpressionLocalPosition.h"
 #include "Materials/MaterialExpressionTextureBase.h"
@@ -323,7 +324,10 @@ return normalize(N - T) * Sgn;
 float3 Tex = lerp(float3(1, 1, 1), TBase.rgb, GS.w);
 Rough = clamp(GS.x, 0.0, 1.0);
 Coverage = saturate(GS.y);
-Spec = GS.z;
+// From the seat a side window is seen at a grazing angle, where glass mirrors most, and what it mirrors is the dark
+// cabin. Lumen's reflection for translucent panes knows only the street, and at night it drew a brown veil over the
+// view. A pane this near the eye is one seen from inside: it keeps a tenth of its mirror (estimate).
+Spec = GS.z * lerp(0.05, 1.0, smoothstep(130.0, 220.0, Depth));
 Emis = Em.rgb * Em.a * Tex;
 return Base.rgb * Tex;
 )HLSL");
@@ -480,7 +484,7 @@ return Base.rgb * Tex;
 
 		UMaterialExpressionCustom* EmissiveMix = Add<UMaterialExpressionCustom>(Material, 0, 750);
 		EmissiveMix->Description = TEXT("OSDS emissive");
-		EmissiveMix->Code = TEXT("return Em.rgb * Em.a * lerp(float3(1, 1, 1), TE.rgb, saturate(Flags.w * 0 + UseE));");
+		EmissiveMix->Code = TEXT("float3 e = Em.rgb * Em.a * lerp(float3(1, 1, 1), TE.rgb, saturate(Flags.w * 0 + UseE)); return UseE > 0.5 ? e * min(1.0, 0.45 / max(Em.a * ResolvedView.PreExposure, 1e-6)) : e;") /* a display dims itself in the dark: never over 0.45 of the picture's white */;
 		EmissiveMix->OutputType = CMOT_Float3;
 		EmissiveMix->Inputs.Reset();
 		AddInput(EmissiveMix, TEXT("Em"), Emissive, 5);
@@ -570,6 +574,7 @@ return Base.rgb * Tex;
 		AddInput(Glass, TEXT("GS"), GS, 5);
 		AddInput(Glass, TEXT("Em"), Em, 5);
 		AddInput(Glass, TEXT("TBase"), BaseTex, 5);
+		AddInput(Glass, TEXT("Depth"), Add<UMaterialExpressionPixelDepth>(Material, -900, 750));
 		AddOutput(Glass, TEXT("Rough"), CMOT_Float1);
 		AddOutput(Glass, TEXT("Coverage"), CMOT_Float1);
 		AddOutput(Glass, TEXT("Spec"), CMOT_Float1);
@@ -952,6 +957,15 @@ UMaterialInstanceDynamic* OsdsCarMaterials::MakeInstance(UObject* Outer, EOsdsCa
 			MID->SetTextureParameterValue(TEXT("MetallicRoughnessTexture"), Tex);
 			Flags.B = 1.f;
 			Flags.A = OcclusionFile == OrmFile ? 1.f : 0.f;
+		}
+	}
+	// A display lights its own picture, not a blank sheet of white.
+	if (Role == R::Gauge && !BaseFile.IsEmpty())
+	{
+		if (UTexture2D* Tex = LoadTexture(BaseFile, true, false))
+		{
+			MID->SetTextureParameterValue(TEXT("EmissiveTexture"), Tex);
+			Extra.B = 1.f;
 		}
 	}
 	if (!EmissiveFile.IsEmpty() && Author && Author->EmissiveFactor.GetMax() > 0.f)

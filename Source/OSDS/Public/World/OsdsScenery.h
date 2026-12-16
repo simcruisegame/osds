@@ -15,6 +15,8 @@ namespace OsdsTileDetail { struct FContext; }
  * - at a race track: grandstands with seats and a crowd along the start straight, and floodlight
  *   masts round an oval.
  *
+ * - odd things that fit the place: hay bales, logs, rocks, wind pumps, cones, tyre stacks, race trailers.
+ *
  * All from the road network, so it works at any place. No brands, no lettering.
  */
 namespace OsdsScenery
@@ -34,7 +36,18 @@ namespace OsdsScenery
 	/** Height of a wire below the straight line between its ends at share T of a span (m): a parabola. */
 	inline double SagM(double SpanM, double T) { return 4.0 * T * (1.0 - T) * 0.014 * SpanM; } // 1.4 % of the span (estimate)
 
-	struct FCounts { int32 Poles = 0, Spans = 0, StandSegments = 0, People = 0, Masts = 0; };
+	struct FCounts { int32 Poles = 0, Spans = 0, StandSegments = 0, People = 0, Masts = 0, Odd = 0; };
+
+	/** Things people and the land leave beside a road; each place draws from its own set. */
+	enum class EOddThing : uint8 { None, Bales, Logs, Rocks, WindPump, Cones, TyreStack, Hauler };
+	struct FOddInput
+	{
+		bool bTrack = false, bPit = false, bRaceway = false; // a race track's own surface, its pit lane, a road in its grounds
+		bool bTown = false, bDry = false, bGreen = false;    // a town edge; desert or steppe; woods or park beside the road
+		double Roll = 0.0;                                   // 0..1
+	};
+	OSDS_API EOddThing PickOddThing(const FOddInput& In);
+
 	/**
 	 * What stands on a flat roof (air handlers, ducts, vents, hatches, dishes) and against a building's
 	 * walls away from the street (condensers, bins, pallets). Ring: the footprint in tile metres;

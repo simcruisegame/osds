@@ -104,6 +104,8 @@ public:
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture2D> RecipeTexture; // the ground recipe (OsdsGroundRecipe), or null
 	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> RoadMemoryTexture; // the road's surveyed age, cracks and traffic (OsdsRoadMemory), or null
+	UPROPERTY(Transient)
 	TObjectPtr<UTexture2D> ScanMatTexture; // the material map (scan classes as kit slices), or null
 
 	UPROPERTY(Transient)

@@ -6,12 +6,17 @@ The short version of each release, newest first. Every release has full notes in
 
 **Real roads with wear, race cars with colour, and a reason to drive.**
 
+- Road Memory: real US government records paint each road's age, cracks and traffic wear.
+- Sharper ground: the government's source photos at about 0.25 m a pixel, with scanned grass, soil and gravel close up.
+- Skid marks, haulers, hay bales, boulders and other roadside things, each where it belongs.
+- A photographic film curve with open shade, and new leaves and needles on the trees.
 - A richer world: streaked walls, tyre marks, power lines, rooftop gear, street art, real grass blades, better roofs, signs and street lights.
-- Green grass, rock, gravel and desert from 15 new land scans, and sharper satellite photos near the car.
+- Green grass, rock, gravel and desert from 15 new land scans.
 - A Season setting. The world starts in summer.
 - Road dirt, chips and rust on cars and street props.
 - Race tracks come alive: grandstands with crowds, floodlight masts, rubber on the racing line, worn paint.
 - Five race cars in many colours and numbers: stock car, open-wheel car, Le Mans prototype, GT1 and formula car.
+- A real V8 sound for the stock car, new voices for every race car, and rivals you can hear.
 - Real race rules: pace car and rolling start on ovals, cautions, flags, track limits and penalties.
 - Start screen, road trips, lap medals and a logbook.
 - Race tracks load fully before you start, and no grid slot sits in a wall.

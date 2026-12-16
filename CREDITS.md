@@ -76,6 +76,7 @@ An earlier scene model, DDRNet23-Slim trained on Cityscapes, was removed because
 | Recent surface colour (optional) | Copernicus Sentinel-2 L2A, through Element 84 Earth Search | Copernicus Sentinel data terms (free, with credit) | Contains modified Copernicus Sentinel data |
 | Snow cover | NASA NSIDC DAAC, MODIS MOD10A1 v61, through NASA GIBS | Free, with credit | NASA NSIDC DAAC |
 | City street trees | City of Lincoln, Nebraska; City of Cambridge, Massachusetts | City open-data terms; PDDL 1.0 (Cambridge) | City of Lincoln; City of Cambridge |
+| Road age, cracks and traffic (Road Memory) | [FHWA Highway Performance Monitoring System](https://www.fhwa.dot.gov/policyinformation/hpms.cfm) 2024, reported by the states | US public domain | Federal Highway Administration |
 | Architecture facts | [Wikidata](https://www.wikidata.org/) | CC0 1.0 | Wikidata |
 | Place photographs and wall colours | [Wikimedia Commons](https://commons.wikimedia.org/) authors (only CC BY, CC BY-SA, CC0 and public-domain files) | Each file's own licence | Each author, as kept with the photo |
 | Street photographs | KartaView and Panoramax contributors | CC BY-SA 4.0 | Each author |
@@ -135,7 +136,7 @@ From the [CARLA simulator](https://carla.org/)'s content, by the CARLA Team (Com
 - **Traffic-signal poles, bases and mast arms:** placed by OSDS's own rules at the signalised junctions it finds on OpenStreetMap roads; our own signal heads and lamps hang from the CARLA arms.
 - **Roadside grass and bushes:** 83 models chosen per climate band (`data/carla/props.json`, made by `scripts/carla-catalog.py`) and placed along rural road edges.
 - **Brick and concrete-weathering textures:** used as a ratio over each wall's own colour in the building shader.
-- **The Mini Cooper model:** exported from Unreal to glTF with baked materials; badges and tyre lettering painted out or removed (`scripts/osds-cars/debadge_carla_mini.py`).
+- **The Mini Cooper model:** exported from Unreal to glTF with baked materials; badges and tyre lettering painted out or removed (`scripts/osds-cars/debadge_carla_mini.py`); the round screen and the driver's dials drawn new for 4.0 (`authoring/cars/mini_screens.py`).
 
 Only the models the game places are packaged. No brand names or logos are taken.
 

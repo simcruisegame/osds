@@ -1095,6 +1095,8 @@
     "MI_MiniCooper_Bodywork": "paint",
     "MI_MiniCooper_Details01": "authored",
     "MI_MiniCooper_Details02": "authored",
+    "MI_MiniCooper_CentreScreen": "gauge",
+    "MI_MiniCooper_DriverDial": "gauge",
     "MI_LicensePlate": "hidden",
     "MI_MiniCooper_Glass_Parked": "glass"
    },

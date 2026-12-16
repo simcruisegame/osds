@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "World/OsdsWorldResources.h"
+#include "World/OsdsGroundSkin.h"
 #include "World/OsdsTileBuilder.h"
 #include "Rendering/OsdsShaderSafety.h"
 #include "Environment/OsdsIdView.h"
@@ -202,7 +203,10 @@ struct FDK
 	float3 Sample(Texture2D Alb, SamplerState AlbS, Texture2D Nor, SamplerState NorS, float slice, float2 p, float scale,
 		float fpx, float depthCm, float on, out float2 nOut)
 	{
-		return SampleD(Alb, AlbS, Nor, NorS, slice, p, scale, fpx, depthCm, on, 50.0, 4000.0, nOut);
+		// The gate reads the pixel's narrow side (or a fifth of its long one): on ground seen from a seat or a
+		// chase camera the long side is 5-20 times the narrow, and gating on it shut the scans off 6 m ahead (4.0).
+		float la = length(ddx(p)), lb = length(ddy(p));
+		return SampleD(Alb, AlbS, Nor, NorS, slice, p, scale, min(fpx, max(min(la, lb), 0.2 * max(la, lb))), depthCm, on, 50.0, 4000.0, nOut);
 	}
 	// The same, fading in from nearCm (over nearCm) and out by farCm (over a quarter of it): the
 	// terrain's larger octaves of one slice (the terrain texture engine, OsdsWorldResources ground).
@@ -218,9 +222,8 @@ struct FDK
 		float2 cell = float2(fmod(slice, 4.0), floor(slice / 4.0));
 		const float2 CS = float2(0.25, 0.125), INNER = float2(480.0 / 512.0, 480.0 / 512.0), TEX = float2(2048.0, 4096.0); // 4 x 8 slices
 		// clamp the footprint to mip 4 (16 atlas texels a pixel)
-		float lg = max(length(gx * CS * INNER * TEX), length(gy * CS * INNER * TEX));
-		float k = lg > 16.0 ? 16.0 / lg : 1.0;
-		gx *= k; gy *= k;
+		gx *= min(1.0, 16.0 / max(length(gx * CS * INNER * TEX), 1e-4));
+		gy *= min(1.0, 16.0 / max(length(gy * CS * INNER * TEX), 1e-4));
 		float2 sk = float2(q.x * (15.0 / 13.0), q.y + (15.0 / 26.0) * q.x);
 		float2 hb = floor(sk), fr = frac(sk);
 		float3 acc = 0.0; float2 nacc = 0.0; float ws = 0.0, w2 = 0.0;
@@ -288,9 +291,23 @@ float photoPx = TileSizeCm * 0.01 / (max(float(photoW), 1.0) * aq);
 // The narrow side of the pixel's footprint: at a grazing view a pixel is long down the road and
 // thin across it, and the smear shows across.
 float photoMag = saturate((photoPx / max(min(length(ddx(m)), length(ddy(m))), 1e-4) - 4.0) / 8.0);
-[branch] if (photoMag > 0.0)
-	photo = lerp(photo, Texture2DSampleLevel(Aerial, AerialSampler, (Cell.xy + uv) * aq, clamp(log2(8.0 / photoPx), 0.0, 8.0)).rgb, photoMag);
-float3 g1 = Texture2DSample(Grass, GrassSampler, m / sc.QP(2.3)).rgb / max(GrassMean.rgb, 0.001);
+// The ground skin (OsdsGroundSkin, under 0.4 m a pixel) keeps most of its own detail there (estimate).
+float skin = photoPx < 0.4 ? 1.0 : 0.0;
+float3 wide = Texture2DSampleLevel(Aerial, AerialSampler, (Cell.xy + uv) * aq, clamp(log2(8.0 / photoPx), 0.0, 8.0)).rgb;
+// Up close its 0.25 m pixels would be soft blobs: a ragged offset (two sizes, 0.3 m at most) tears their edges the
+// way grass, gravel and dirt really meet. Its hue counts for less than its tone: parked cars, umbrellas and paint are in it.
+[branch] if (skin * photoMag > 0.0)
+{
+	FGF jf;
+	float2 jx = ddx(m), jy = ddy(m);
+	float2 j = (jf.T(FieldNoise, FieldNoiseSampler, m, jx, jy, 1.0 / 0.45, 1664.0, float2(0.07, 0.39)).rg - 0.5) * 0.8
+		+ (jf.T(FieldNoise, FieldNoiseSampler, m, jx, jy, 1.0 / 0.11, 1664.0, float2(0.61, 0.83)).ba - 0.5) * 0.35;
+	photo = Texture2DSampleGrad(Aerial, AerialSampler, (Cell.xy + uv + j * photoMag * 100.0 / TileSizeCm) * aq, ddx(uv) * aq, ddy(uv) * aq).rgb;
+}
+float3 fine = clamp(photo / max(wide, 0.004), 0.45, 1.9);
+fine = lerp(float3(1.0, 1.0, 1.0), lerp(dot(fine, float3(0.3333, 0.3333, 0.3333)), fine, 0.35), skin);
+photo = lerp(photo, wide, max(photoMag, skin));
+)HLSL" /* MSVC's caps again */ R"HLSL(float3 g1 = Texture2DSample(Grass, GrassSampler, m / sc.QP(2.3)).rgb / max(GrassMean.rgb, 0.001);
 float3 g2 = Texture2DSample(Grass, GrassSampler, m / sc.QP(9.7) + 0.31).rgb / max(GrassMean.rgb, 0.001);
 // Two scales at an irrational ratio and a rotation, so the 512 px photograph never reads as a grid.
 float3 s1 = Texture2DSample(Sand, SandSampler, m / sc.QP(2.9)).rgb / max(SandMean.rgb, 0.001);
@@ -362,7 +379,7 @@ float lead = saturate(0.9 * veg + 0.7 * sand);
 // Grass is held to it less: a hazy or winter photograph is a stop or two paler than any lawn, and that
 // alone turned verges, infields and yards cream (the Owner: no green grass, 2026-12-15).
 lead *= saturate(1.0 - max(abs(log2(sl / classL)) - 0.5 * veg, 0.0) * lerp(0.5, 0.2, veg));
-float3 baseColor = Cell.z > 0.5 ? lerp(shot, led, lead) : classColor;
+float3 baseColor = Cell.z > 0.5 ? lerp(shot, led, lead) * fine : classColor;
 )HLSL" /* MSVC caps one literal at 16 KB, the first (wide) one at 8 K characters */ R"HLSL(// Wild cured grass keeps its own straw hue: from above, the photograph of a dry hillside is a pale
 // grey-beige (glare and 10 m blur), and letting it lead gave linear (0.25, 0.25, 0.19), white in sun.
 // Summer-cured grass (not the greyer winter-dormant straw of DormantGrassTint) is about 0.09 blue,
@@ -522,7 +539,8 @@ float clumpMul = 1.0; // the clump field (pass 2b), applied after the detail's d
 		float3 gr = dk.Sample(DetailAlb, DetailAlbSampler, DetailNrm, DetailNrmSampler, gsl, m + 0.37, 0.9, fpx, Depth, DetailLayer, gn);
 		// The scan keeps most of its own colour (4.0): yellow, brown and blue-green blades and weeds side by
 		// side are what makes turf read as grass and not as green paint.
-		gr = lerp(dot(gr, W) * float3(1.0, 1.0, 1.0), gr, 0.7);
+		// Mown so fine the scans go flat a few metres out: their contrast is raised (estimate).
+		gr = pow(max(lerp(dot(gr, W) * float3(1.0, 1.0, 1.0), gr, 0.7), 0.05), 1.8);
 		detail *= lerp(float3(1.0, 1.0, 1.0), lerp(float3(1.0, 1.0, 1.0), gr, lerp(0.8, 1.0, photoMag)), gw);
 		VN = normalize(VN + float3(gn * gw, 0.0));
 	}
@@ -564,14 +582,15 @@ float clumpMul = 1.0; // the clump field (pass 2b), applied after the detail's d
 			float c1 = fc.T(FieldNoise, FieldNoiseSampler, m, cdx, cdy, exp2(-o0 - 1.0), 1664.0, float2(0.61, 0.47)).b;
 			float cn = smoothstep(0.32, 0.68, lerp(c0, c1, ct));
 			// Dry grass and scrub: strong (tussocks); green lawn weaker (estimate).
-			float cs = (0.55 * veg * lerp(0.6, 1.0, GrassDry) + 0.3 * bare + 0.2 * sand) * cw;
+			float cs = (0.7 * veg * lerp(0.8, 1.0, GrassDry) + 0.3 * bare + 0.2 * sand) * cw;
 			clumpMul = lerp(1.0, lerp(0.55, 1.3, cn), cs);
 		}
 	}
 }
 float dl = dot(detail, W);
 float3 hue = lerp(float3(1.0, 1.0, 1.0), clamp(detail / max(dl, 0.001), 0.5, 1.8), 0.6 * veg + 0.15 * sand + 0.35 * bare);
-baseColor *= lerp(1.0, dl, 0.55 * veg + 0.25 * sand + 0.4 * (bare + paved)) * hue;
+float pattern = lerp(1.0, dl, 0.85 * veg + 0.5 * sand + 0.7 * (bare + paved)); // the albedo cap below leaves it its range
+baseColor *= pattern * hue;
 // Thin and worn grass shows the earth between the blades (the patchy scans), and no two patches of a
 // verge are the same green: 0.85-1.15 of the hue, yellower to bluer (estimate, by eye on real verges).
 if (veg > 0.01)
@@ -678,9 +697,9 @@ if (veg > 0.01)
 // (estimate), and its slope tilts the normal the sun lights. Sampled at the mip the pixel covers,
 // so it never aliases; off on water and pavement. Four fetches (about 0.1 ms, estimate).
 {
-	float tex = 1.0 / 1024.0;
+	float tex = 1.0 / max(float(photoW), 1.0);
 	float2 tuv = (Cell.xy + uv) * aq;
-	float plod = clamp(log2(max(min(length(ddx(m)), length(ddy(m))) / photoPx, 1.0)), 0.0, 6.0);
+	float plod = clamp(log2(max(min(length(ddx(m)), length(ddy(m))) / photoPx, 1.0)), clamp(log2(0.5 / photoPx), 0.0, 2.0), 6.0); // crowns, not the skin's every mark
 	float ts = tex * exp2(plod); // one texel of that mip
 	float hx1 = log(max(dot(Texture2DSampleLevel(Aerial, AerialSampler, tuv + float2(ts, 0.0), plod).rgb, W), 1e-3));
 	float hx0 = log(max(dot(Texture2DSampleLevel(Aerial, AerialSampler, tuv - float2(ts, 0.0), plod).rgb, W), 1e-3));
@@ -726,7 +745,8 @@ if (veg > 0.01)
 	// The cap is a green canopy's: cured and dry grass reflect more, about 0.25-0.35 in the visible
 	// (estimate, USGS Spectral Library dry grass), so a dry field may sit higher (3.2 item 2).
 	float vegCap = lerp(0.18, 0.30, saturate(max(GrassDry, cured / max(veg, 1e-3))));
-	baseColor *= min(1.0, lerp(0.8, vegCap, veg) / Lb);
+	// The cap is for the ground's mean: taken after the pattern it cut every lit blade to one flat green (4.0).
+	baseColor *= min(1.0, lerp(0.8, vegCap, veg) * clamp(pattern, 0.4, 1.8) / Lb);
 }
 // The clumps go on after the albedo cap: a pale dry hill sits at the cap, and a cap applied after them
 // flattened their lit half and with it the whole pattern (seen 2026-12-12, Laguna Seca bank).
@@ -836,6 +856,12 @@ float fine = lerp(1.0, a, 0.45);
 // 2026-12-05 Big Sur A/B).
 float macro3 = dot(Texture2DSampleLevel(Asphalt, AsphaltSampler, m / sc.QP(1597.0) + 0.13, 6.0).rgb, W) / meanL;
 float paveAge = smoothstep(0.9, 1.06, macro3);
+// Road Memory (World/OsdsRoadMemory.h): where the US government has surveyed this road, its real age, cracks and
+// traffic replace the guess (R age, G cracks, B traffic, A surveyed); the field above still varies it a little.
+float4 mem = Texture2DSampleLevel(RoadMem, RoadMemSampler, LP.xy / TileSizeCm, 0.0);
+float known = saturate(mem.a * RoadMemOn);
+mem.rgb = pow(saturate(mem.rgb / max(mem.a, 0.01)), 1.0 / 2.2);
+paveAge = lerp(paveAge, saturate(mem.r + 0.25 * (paveAge - 0.5)), known);
 float3 col = Tint.rgb * (lerp(0.055, 0.125, paveAge) / 0.085) * fine * v;
 )HLSL") TEXT(R"HLSL(
 // A concrete pavement (vertex alpha 0.85, read from the aerial photograph; generative-realism loop 3;
@@ -1001,7 +1027,7 @@ specDry = lerp(specDry, 0.15, saturate(max(dust, soil)));
 		float wobble = clamp((macro2 - 1.0) / 0.1, -1.0, 1.0);               // the paths wander a little along the road
 		float wp = exp(-pow((abs(xin + 0.1 * wobble) - 0.85) / 0.36, 2.0));
 		float oil = exp(-pow((xin - 0.05 * wobble) / 0.32, 2.0)) * saturate(0.4 + 0.9 * (macro - 0.9));
-		float traffic = lerp(0.45, 1.0, saturate((halfW - 3.0) / 8.0));
+		float traffic = lerp(lerp(0.45, 1.0, saturate((halfW - 3.0) / 8.0)), lerp(0.12, 1.35, saturate(mem.b)), known);
 		float pcc = (VA > 0.8 && VA < 0.9) ? 1.0 : 0.0;
 		float wpTone = lerp(lerp(1.07, 0.84, paveAge), 0.86, pcc);  // fresh black: lighter; aged or concrete: darker
 		col *= lerp(1.0, wpTone, wp * traffic);
@@ -1029,6 +1055,43 @@ specDry = lerp(specDry, 0.15, saturate(max(dust, soil)));
 	}
 }
 )HLSL") TEXT(R"HLSL(
+// Skid marks (4.0): pairs of rubber lines that tell what happened here. Each 26 m cell of the world may carry one: a
+// straight brake streak, a car that ran wide, a spin, or a short black burnout. They lie along the road because they
+// are drawn in its own across direction (the gradient of UV2.x in metres). Many on a race track, few on a public road
+// and more where Road Memory knows the traffic is heavy (shares are estimates).
+{
+	float halfS = UV2.y;
+	float2 us = float2(ddx(UV2.x), ddy(UV2.x));
+	float2 ug = float2(us.x * my.y - us.y * mx.y, us.y * mx.x - us.x * my.x) * (abs(det) > 1e-12 ? 1.0 / det : 0.0);
+	float ul = length(ug);
+	if (halfS > 1.5 && ul > 1e-4 && grav < 0.5)
+	{
+		float2 acr = ug / ul, alo = float2(-acr.y, acr.x);
+		float2 sc0 = floor(m / 26.0);
+		uint sh = (uint(int(sc0.x)) * 73856093u) ^ (uint(int(sc0.y)) * 19349663u);
+		sh = (sh + 77u) * 1274126177u; sh ^= sh >> 13; sh *= 2654435761u; sh ^= sh >> 16;
+		float s0 = float(sh & 1023u) / 1023.0, s1 = float((sh >> 10) & 1023u) / 1023.0, s2 = float((sh >> 20) & 1023u) / 1023.0;
+		if (s0 < (track > 0.5 ? 0.62 : lerp(0.07, 0.03 + 0.14 * saturate(mem.b), known)))
+		{
+			float2 sd = m - (sc0 + 0.5 + (float2(s1, s2) - 0.5) * 0.12) * 26.0;
+			float sa = dot(sd, acr), sl = dot(sd, alo);
+			float sk = frac(s0 * 13.7 + s2 * 5.3);
+			float len = sk < 0.45 ? 7.0 + 3.5 * s1 : (sk < 0.85 ? 9.0 : 3.0);             // half the length, m
+			float bend = sk < 0.45 ? 0.004 * (s2 - 0.5) : (sk < 0.75 ? 0.035 * (s2 > 0.5 ? 1.0 : -1.0) : (sk < 0.85 ? 0.075 * (s2 > 0.5 ? 1.0 : -1.0) : 0.0));
+			float t = saturate((sl + len) / (2.0 * len));
+			float mid = bend * (sl + len) * (sl + len) * 0.5 + (s1 - 0.5) * 0.5;
+			float gap = lerp(0.78, sk > 0.75 && sk < 0.85 ? 0.35 : 0.72, t);                 // a spinning car's tracks close up
+			float wide = sk < 0.85 ? 0.10 : 0.14;
+			float sp = max(length(float2(dot(mx, acr), dot(my, acr))), 1e-4);               // metres a pixel across the mark
+			float off = abs(abs(sa - mid) - gap);
+			float mark = saturate((wide - off) / sp + 0.5) * saturate(2.0 * wide / sp);
+			mark *= smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(0.82, 1.0, t)) * step(abs(sl), len);
+			mark *= (sa > mid ? 1.0 : 0.6 + 0.4 * s1) * (0.55 + 0.45 * a) * lerp(0.45, 0.8, s2);
+			col *= 1.0 - 0.72 * mark;
+			Roughness = lerp(Roughness, 0.6, 0.6 * mark);
+		}
+	}
+}
 // Sealed cracks ("tar snakes"): on the older stretches of a paved road, thin meandering lines of
 // black crack sealant, a few metres apart. Drawn as the 0.5 contour of a two-octave value noise,
 // 5 cm wide, filtered by the pixel's footprint (coverage, not aliasing) and faded out where a
@@ -1040,7 +1103,7 @@ specDry = lerp(specDry, 0.15, saturate(max(dust, soil)));
 	float fld = 0.72 * SC_VN(tq, float2(0.0, 0.0)) + 0.28 * SC_VN(tq * 2.6 + float2(3.1, 7.7), float2(11.0, 5.0));
 	// The stretch's own age (paveAge), broken into patches by macro2. Until 2026-12-15 macro2 alone decided, and it
 	// sits near 1, so an old road drew its sealed cracks at about 15 % (Delta UT against its photoreal edit).
-	float age = lerp(0.2, 1.0, paveAge) * saturate(0.55 + (macro2 - 0.97) * 5.0) * (1.0 - grav) * (VA < 0.75 ? 0.0 : 1.0) * ((VA > 0.8 && VA < 0.9) ? 0.0 : 1.0);
+	float age = lerp(lerp(0.2, 1.0, paveAge) * saturate(0.55 + (macro2 - 0.97) * 5.0), saturate(1.8 * mem.g) * saturate(0.75 + (macro2 - 0.97) * 4.0), known) * (1.0 - grav) * (VA < 0.75 ? 0.0 : 1.0) * ((VA > 0.8 && VA < 0.9) ? 0.0 : 1.0);
 	// The footprint that matters is the one across the crack: a crack running down the road stays a few
 	// centimetres across a pixel long after the pixel is a metre long (it vanished at 12 m with the isotropic
 	// size). The field's gradient in metres comes from its screen gradient and the pixel's metres (mx, my, det).
@@ -1068,8 +1131,8 @@ if (RoadDecalsOn > 0.5)
 	uint hh = (uint(int(cell.x)) * 73856093u) ^ (uint(int(cell.y)) * 19349663u);
 	hh = hh * 1274126177u; hh ^= hh >> 13; hh *= 2654435761u;
 	float r0 = float(hh & 1023u) / 1023.0, r1 = float((hh >> 10) & 1023u) / 1023.0, r2 = float((hh >> 20) & 1023u) / 1023.0;
-	float older = saturate((macro2 - 0.9) * 4.0);
-	float chance = lerp(0.35, 0.75, older) * (1.0 - grav) * (VA < 0.75 ? 0.1 : 1.0);
+	float older = lerp(saturate((macro2 - 0.9) * 4.0), saturate(1.3 * mem.g), known);
+	float chance = lerp(lerp(0.35, 0.75, older), lerp(0.06, 0.95, older), known) * (1.0 - grav) * (VA < 0.75 ? 0.1 : 1.0);
 	if (r0 < chance)
 	{
 		float ang = r1 * 6.2831853;
@@ -1251,6 +1314,10 @@ float keep = saturate(0.55 + 0.45 * a) * saturate(0.8 + 0.2 * worn);
 // for the life; estimate for the albedo). A field a few hundred metres across picks each stretch's age, and an
 // old line wears through to the asphalt in patches where tyres cross it.
 float paintAge = smoothstep(0.92, 1.08, dot(Texture2DSampleLevel(Grain, GrainSampler, m / sc.QP(1213.0) + 0.29, 6.0).rgb, W) / meanL);
+// Where the road is surveyed (Road Memory) its real traffic wears the lines: busy ones go first (estimate).
+float4 mem = Texture2DSampleLevel(RoadMem, RoadMemSampler, LP.xy / TileSizeCm, 0.0);
+mem.rgb = pow(saturate(mem.rgb / max(mem.a, 0.01)), 1.0 / 2.2);
+paintAge = lerp(paintAge, saturate(0.45 * paintAge + 0.35 * mem.r + 0.35 * mem.b), saturate(mem.a * RoadMemOn));
 float through = smoothstep(0.62, 0.45, worn * lerp(1.15, 0.92, paintAge) * lerp(1.0, a, 0.5));
 keep *= lerp(1.0, 0.62, paintAge) * lerp(1.0, 0.25, through * paintAge);
 Roughness = 0.6 + 0.2 * (1.0 - keep);
@@ -1833,7 +1900,9 @@ if (rPane > 0.0)
 	float level = (rShop ? 700.0 : 130.0) * exp2(lerp(rShop ? -2.0 : -2.4, rShop ? 0.4 : 1.0, frac(rR * 41.3)));
 	float3 lampTint = lerp(float3(1.0, 0.72, 0.45), float3(1.0, 0.86, 0.7), frac(rR * 3.3));
 	if (!rShop && frac(rR * 23.9) < 0.125) { level = 6.0; lampTint = float3(0.55, 0.7, 1.0); }
-	float lamp = rShop ? level * lerp(1.0, rLit, Lights) : level * rLit * Lights;
+	// After dark the camera opens up for a street of 10-20 lux: at their full level shop windows were blank white sheets,
+	// where a photograph holds them some stops down and shows the shelves (a twentieth; estimate).
+	float lamp = rShop ? level * lerp(1.0, 0.05 * rLit, Lights) : level * rLit * Lights;
 	float3 toLamp = float3(0.5 * rBay, ceilH - 0.35, 0.5 * deep) - hit;
 	float near = rShop ? 1.0 : 2.25 / (dot(toLamp, toLamp) + 0.4); // a shop has rows of fixtures
 	// Daylight in the room at 0.4: through a pane, from the sunny street, a room reads dim; at full
@@ -2091,6 +2160,8 @@ return col;
 			// Across-road coordinate (#159): x 0..1 from the -R edge to the +R edge, y the half width in metres.
 			AddInput(Custom, TEXT("UV2"), TexCoord(Material, 2));
 			AddInput(Custom, TEXT("EdgeBreak"), ScalarParam(Material, TEXT("EdgeBreak"), bEdgeBreak ? 1.f : 0.f));
+			AddInput(Custom, TEXT("RoadMem"), TextureParam(Material, TEXT("RoadMem"), DefaultTexture));
+			AddInput(Custom, TEXT("RoadMemOn"), ScalarParam(Material, TEXT("RoadMemOn"), 0.f));
 			AddInput(Custom, TEXT("Asphalt"), TextureParam(Material, TEXT("Asphalt"), DefaultTexture));
 			AddInput(Custom, TEXT("AsphaltMean"), VectorParam(Material, TEXT("AsphaltMean"), FLinearColor(0.2f, 0.2f, 0.2f)));
 			AddInput(Custom, TEXT("Tint"), VectorParam(Material, TEXT("Tint"), FLinearColor(0.085f, 0.083f, 0.08f)));
@@ -2144,6 +2215,9 @@ return col;
 		case EOsdsTileLayer::Paint:
 			Custom->Code = FString(SeamCode) + PaintCode;
 			Custom->AdditionalOutputs.Add({ FName(TEXT("Spec")), CMOT_Float1 }); // the grazing-sheen rule (AsphaltCode)
+			AddInput(Custom, TEXT("RoadMem"), TextureParam(Material, TEXT("RoadMem"), DefaultTexture));
+			AddInput(Custom, TEXT("RoadMemOn"), ScalarParam(Material, TEXT("RoadMemOn"), 0.f));
+			AddInput(Custom, TEXT("TileSizeCm"), ScalarParam(Material, TEXT("TileSizeCm"), 55000.f));
 			AddInput(Custom, TEXT("Grain"), TextureParam(Material, TEXT("Grain"), DefaultTexture));
 			AddInput(Custom, TEXT("GrainMean"), VectorParam(Material, TEXT("GrainMean"), FLinearColor(0.2f, 0.2f, 0.2f)));
 			AddInput(Custom, TEXT("Wet"), ScalarParam(Material, TEXT("Wet"), 0.f));
@@ -2892,7 +2966,13 @@ void UOsdsWorldResources::BuildMipChain(const TArray<FColor>& Pixels, int32 Widt
 
 UTexture2D* UOsdsWorldResources::CreateTextureFromMips(UObject* Outer, FName Name, TArray<TArray<FColor>>&& Mips, int32 Width, int32 Height, bool bSRGB, bool bWrap)
 {
-	if (Width <= 0 || Height <= 0 || Mips.IsEmpty() || Mips[0].Num() != Width * Height)
+	if (Width <= 0 || Height <= 0 || Mips.IsEmpty())
+	{
+		return nullptr;
+	}
+	// A chain packed into BC1 blocks (OsdsGroundSkin::Pack) is known by its size.
+	const bool bPacked = Width >= 8 && Height >= 8 && Mips[0].Num() == OsdsGroundSkin::PackedColours(Width, Height);
+	if (!bPacked && Mips[0].Num() != Width * Height)
 	{
 		return nullptr;
 	}
@@ -2901,7 +2981,7 @@ UTexture2D* UOsdsWorldResources::CreateTextureFromMips(UObject* Outer, FName Nam
 	Data->SizeX = Width;
 	Data->SizeY = Height;
 	Data->SetNumSlices(1);
-	Data->PixelFormat = PF_B8G8R8A8;
+	Data->PixelFormat = bPacked ? PF_DXT1 : PF_B8G8R8A8;
 	Texture->SetPlatformData(Data);
 	Texture->bNotOfflineProcessed = true;
 	int32 W = Width, H = Height;
@@ -2910,8 +2990,8 @@ UTexture2D* UOsdsWorldResources::CreateTextureFromMips(UObject* Outer, FName Nam
 		FTexture2DMipMap* Mip = new FTexture2DMipMap(W, H, 1);
 		Data->Mips.Add(Mip);
 		Mip->BulkData.Lock(LOCK_READ_WRITE);
-		void* Dest = Mip->BulkData.Realloc(static_cast<int64>(W) * H * 4);
-		FMemory::Memcpy(Dest, Level.GetData(), static_cast<int64>(W) * H * 4);
+		void* Dest = Mip->BulkData.Realloc(static_cast<int64>(Level.Num()) * 4);
+		FMemory::Memcpy(Dest, Level.GetData(), static_cast<int64>(Level.Num()) * 4);
 		Mip->BulkData.Unlock();
 		W = FMath::Max(1, W / 2);
 		H = FMath::Max(1, H / 2);

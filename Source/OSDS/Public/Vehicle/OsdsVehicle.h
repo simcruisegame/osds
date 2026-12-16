@@ -212,6 +212,10 @@ private:
 	bool bMirrorsLive = false;
 	bool bCabinFillLive = false;
 	void UpdateEngineSound(const struct FOsdsVehicleTelemetry& Telemetry, bool bInSeat, float DeltaSeconds);
+	/** A race rival (no player in it): heard from where it is, the nearest few only. */
+	void UpdateRivalSound(const struct FOsdsVehicleTelemetry& Telemetry, float DeltaSeconds);
+	double RivalDistanceM = -1.0;
+	double RivalClosingMps = 0.0;
 	void UpdateRoadNoise(const struct FOsdsVehicleTelemetry& Telemetry, bool bInSeat, bool bWant, float DeltaSeconds);
 	/** Road roughness for the road noise (RoadNoise.gd update_roughness). */
 	double Travel[4] = {};
