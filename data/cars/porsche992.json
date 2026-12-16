@@ -154,7 +154,9 @@
  "target_0_60_rollout": true,
  "target_70_0_ft": 136.0,
  "target_skidpad_g": 1.06,
+ "roll_centre_m": [0.04, 0.08],
  "sources": {
+   "roll_centre": "Roll centres 40 mm front and 80 mm rear: typical heights for this suspension (MacPherson strut front, five-link rear), not a measurement of this car (estimate).",
   "tyre_temperature": "Max-performance summer tyres work hotter than street tyres: tyre_best_temp_c 80 C (estimate: track-day pyrometer readings of 80-90 C on such tyres in owners' forums; no maker figure published). Working window +/-15 C.",
   "mass": "3,382 lb PDK (Porsche 2020 US spec sheet); DIN 1515 kg (EU sheet). Split 38/62 and CG 0.46 m are estimates.",
   "engine": "Porsche: 443 hp at 6500 rpm, 390 lb-ft at 2300-5000 rpm, 7500 rpm maximum. Curve outside the plateau is an estimate. The 800 rad/s integration ceiling leaves headroom above the 7500 rpm fuel cut.",

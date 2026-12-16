@@ -17,6 +17,12 @@ namespace
 	constexpr double KeyReturnRateMinimumRadPerSecond = 24.0 * UE_DOUBLE_PI / 180.0;
 	constexpr double KeyReturnFactor = 1.6;
 	constexpr double SteerDeadBand = 0.01;
+	// Brake-based differential lock (estimates; no maker publishes its calibration). It works up to
+	// 80 km/h, past 1 m/s of wheel surface speed over the partner, up to half the wheel's brake.
+	constexpr double BrakeLockMaxSpeedMps = 22.2;
+	constexpr double BrakeLockDeadBandMps = 1.0;
+	constexpr double BrakeLockGainNmPerMps = 300.0;
+	constexpr double BrakeLockMaxShare = 0.5;
 	constexpr double ManualShiftClutchBufferS = 0.12;
 	// Automatic clutch timing: a quick road-car shift (the pedal down in about 55 ms at the press rate,
 	// a short hold, the clutch out over 0.2 s up and 0.25 s down), a blip of at most 0.15 s, and gear
@@ -786,6 +792,8 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			}
 			// Tuning may set toe per axle (ToeAngleDegByAxle); else the car file's one toe for all four.
 			Angle -= Side * (Car.ToeAngleDegByAxle.Num() == 2 ? OsdsUnits::ToRadians(Car.ToeAngleDegByAxle[Axle]) : ToeRad);
+			// Bump steer: the toe changes with the travel from static.
+			Angle -= Side * OsdsUnits::ToRadians((Car.StaticSuspensionLengthM - Length) * AxleValue(Car.BumpSteerDegPerMByAxle, Axle));
 			const double CamberDeg = AxleValue(Car.StaticCamberDegByAxle, Axle) -
 				(Car.StaticSuspensionLengthM - Length) * AxleValue(Car.CamberGainDegPerMByAxle, Axle);
 			double Inclination = Side * OsdsUnits::ToRadians(CamberDeg);
@@ -854,6 +862,29 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			-Rows[Left].Load, Rows[Left + 1].Load);
 		Rows[Left].Load += Transfer;
 		Rows[Left + 1].Load -= Transfer;
+	}
+
+	// Anti-dive and anti-squat: the links carry part of the pitch moment of the tyres' drive and
+	// brake forces (F h_cg / wheelbase) straight between the axles, without pitching the body; the
+	// springs carry only the rest. From the last substep's forces (positive forward).
+	{
+		double ToRear = 0.0;
+		for (int32 WheelIndex = 0; WheelIndex < 4; ++WheelIndex)
+		{
+			const double Force = State.Wheels[WheelIndex].LongitudinalForceN;
+			const TArray<double>& Share = Force < 0.0 ? Car.AntiDiveFractionByAxle : Car.AntiSquatFractionByAxle;
+			ToRear += Force * FMath::Clamp(AxleValue(Share, WheelIndex < 2 ? 0 : 1), 0.0, 1.0);
+		}
+		ToRear *= Car.CenterOfGravityHeightM / FMath::Max(Car.WheelbaseM, 1.0);
+		if (ToRear != 0.0 && Rows[0].bValid && Rows[1].bValid && Rows[2].bValid && Rows[3].bValid)
+		{
+			const double PerSide = FMath::Clamp(0.5 * ToRear,
+				-FMath::Min(Rows[2].Load, Rows[3].Load), FMath::Min(Rows[0].Load, Rows[1].Load));
+			Rows[0].Load -= PerSide;
+			Rows[1].Load -= PerSide;
+			Rows[2].Load += PerSide;
+			Rows[3].Load += PerSide;
+		}
 	}
 
 	// Gear selection.
@@ -1382,6 +1413,17 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			// Stability control's pump adds pressure at one wheel, up to that wheel's full brake; ABS
 			// below still keeps the wheel from locking.
 			BrakeNm = FMath::Min(BrakeNm + State.EscBrakeNm[WheelIndex], WheelIndex < 2 ? Car.FrontBrakeTorqueNm : Car.RearBrakeTorqueNm);
+			// Brake-based differential lock: a driven wheel outrunning its partner (beyond what the
+			// corner asks) is braked, so the open differential's other side keeps pulling.
+			if (Car.bBrakeDifferentialLock && BrakeAmount <= 0.0 && Throttle > 0.0 && FMath::Abs(Speed) < BrakeLockMaxSpeedMps &&
+				Car.IsDrivenWheel(WheelIndex))
+			{
+				const double Track = WheelIndex < 2 ? Car.FrontTrackM : Car.RearTrackM;
+				const double Excess = (FMath::Abs(Wheel.AngularSpeedRadPerSecond) -
+					FMath::Abs(State.Wheels[WheelIndex ^ 1].AngularSpeedRadPerSecond)) * R - FMath::Abs(State.EscYawRadPerS) * Track;
+				BrakeNm += FMath::Clamp((Excess - BrakeLockDeadBandMps) * BrakeLockGainNmPerMps, 0.0,
+					BrakeLockMaxShare * (WheelIndex < 2 ? Car.FrontBrakeTorqueNm : Car.RearBrakeTorqueNm));
+			}
 			const double RowSpeed = Row.bValid ? Row.ForwardSpeed : 0.0;
 			// ABS: a per-wheel pressure modulator cycling each tyre about its peak slip.
 			if (Car.bAbsEnabled && BrakeNm > 0.0 && FMath::Abs(RowSpeed) > 1.5)

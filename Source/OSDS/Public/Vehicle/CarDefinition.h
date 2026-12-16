@@ -289,6 +289,8 @@ struct FOsdsCarDefinition
 	double RearDifferentialActiveLockNm = 0.0;
 	double CenterDifferentialBiasRatio = 1.0;
 	bool bTractionControlEnabled = false;
+	/** Brakes a spinning driven wheel of an open differential (MINI's EDLC and its like). */
+	bool bBrakeDifferentialLock = false;
 	double TractionControlTargetSlipRatio = 0.0;
 	double TractionControlIntegralGainPerSecond = 3.0;
 	/** Electronic stability control (ESC: Bosch ESP, GM StabiliTrak, Ford AdvanceTrac, Honda VSA), as the
@@ -330,6 +332,15 @@ struct FOsdsCarDefinition
 	TArray<double> CamberGainDegPerMByAxle = {23.0, 25.0};
 	/** Roll-centre height above the ground per axle, m (0 = at the ground: all load transfer through the springs). */
 	TArray<double> RollCentreHeightMByAxle = {0.0, 0.0};
+	/**
+	 * The share of each axle's braking force whose pitch moment the links carry [front anti-dive,
+	 * rear anti-lift], 0 to 1 (0 = all through the springs).
+	 */
+	TArray<double> AntiDiveFractionByAxle = {0.0, 0.0};
+	/** The same under drive [front anti-lift, rear anti-squat], 0 to 1. */
+	TArray<double> AntiSquatFractionByAxle = {0.0, 0.0};
+	/** Toe change with suspension compression from static [front, rear], deg per m (+ toe-in in bump). */
+	TArray<double> BumpSteerDegPerMByAxle = {0.0, 0.0};
 	double CasterAngleDeg = 6.0;
 	double ToeAngleDegPerWheel = 0.15;
 	double UnsprungMassKgPerCorner = 23.0;
