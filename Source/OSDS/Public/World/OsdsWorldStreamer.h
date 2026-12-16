@@ -217,6 +217,8 @@ private:
 	FOsdsWorldFrame Frame;
 	FString Title;
 	FOsdsTileManager Manager;
+	/** The car's tile and the one ahead when the ground photographs were last asked for. */
+	TPair<FIntPoint, FIntPoint> PhotosAskedAt;
 	FString HeldTrackId;
 	TSharedPtr<FOsdsAtlasClient, ESPMode::ThreadSafe> Atlas;
 	TSharedPtr<FInbox, ESPMode::ThreadSafe> Inbox;

@@ -513,9 +513,11 @@ void AOsdsWorldStreamer::Launch(const FOsdsTileJobTicket& Ticket)
 			{
 				// The AI detail engine doubles this one too (0.25 m a pixel): cached, or queued and faded in later.
 				// The source photograph where there is one; a late one fades in when it is here.
-				const bool bSkin = Skin.IsValid() && OsdsGroundSkin::Finish(*Skin, 3.0, Pixels, W, H);
-				if (!bSkin && Skin.IsValid() && !OsdsGroundSkin::IsDone(*Skin)) OsdsGroundSkin::WhenHere(Skin, Key, Pixels, W);
-				else if (!bSkin && CVarPhoto16Sharp.GetValueOnAnyThread() > 0) FOsdsNeuralDetail::Get().EnhanceAerial(Cached, Pixels, W, H);
+				const TArray<FColor> Base = Skin.IsValid() ? Pixels : TArray<FColor>();
+				const int32 BaseSize = W;
+				const int32 Drawn = Skin.IsValid() ? OsdsGroundSkin::Finish(*Skin, 3.0, Pixels, W, H) : 0;
+				if (Skin.IsValid() && !OsdsGroundSkin::IsDone(*Skin)) OsdsGroundSkin::WhenHere(Skin, Key, Base, BaseSize, Drawn);
+				else if (Drawn == 0 && CVarPhoto16Sharp.GetValueOnAnyThread() > 0) FOsdsNeuralDetail::Get().EnhanceAerial(Cached, Pixels, W, H);
 				UOsdsWorldResources::BuildMipChain(Pixels, W, H, true, Result->Photo16Mips);
 				OsdsGroundSkin::Pack(Result->Photo16Mips, W, H);
 				Result->Photo16Key = Key;
@@ -829,6 +831,20 @@ void AOsdsWorldStreamer::TickStreaming(float DeltaSeconds)
 	const double AheadS = FMath::Max(5.0, 2.0 * LoadSecondsMean + LookAheadMarginSeconds);
 	const FVector2d Ahead = Frame.WorldCmToTileCoord(FVector2d(Focus.X + Velocity.X * AheadS, Focus.Y + Velocity.Y * AheadS));
 	Manager.SetFocus(FocusTile, Ahead);
+
+	// The ground photographs are asked for before the tiles are built, those ahead of the car first.
+	if (bUseHelper && Atlas.IsValid() && Atlas->GetConfig().IsConfigured())
+	{
+		const TPair<FIntPoint, FIntPoint> At(FIntPoint(FMath::FloorToInt(FocusTile.X), FMath::FloorToInt(FocusTile.Y)),
+			FIntPoint(FMath::FloorToInt(Ahead.X), FMath::FloorToInt(Ahead.Y)));
+		if (At != PhotosAskedAt)
+		{
+			PhotosAskedAt = At;
+			TArray<FIntPoint> Photos = OsdsGroundSkin::Around(FocusTile, Ahead);
+			for (const FIntPoint& Tile : Manager.GetHeld()) Photos.AddUnique(Tile);
+			OsdsGroundSkin::Want(Photos, Atlas->GetConfig().CacheDir);
+		}
+	}
 
 	for (const FIntPoint& Tile : Manager.TakeEvictions())
 	{

@@ -38,6 +38,14 @@ bool FOsdsGroundSkinTest::RunTest(const FString&)
 	TArray<TArray<FColor>> Mips = { Base, TArray<FColor>(Base.GetData(), 32 * 32) };
 	OsdsGroundSkin::Pack(Mips, B, B);
 	TestEqual(TEXT("packed to an eighth"), Mips[0].Num(), B * B / 8);
+
+	// Parked: the car's tile first, then its neighbours. Driving east: the road ahead is asked for too.
+	const TArray<FIntPoint> Parked = OsdsGroundSkin::Around(FVector2d(10.5, 20.5), FVector2d(10.5, 20.5));
+	TestEqual(TEXT("parked, the ring"), Parked.Num(), 9);
+	TestEqual(TEXT("the car's tile first"), Parked[0], FIntPoint(10, 20));
+	const TArray<FIntPoint> East = OsdsGroundSkin::Around(FVector2d(10.5, 20.5), FVector2d(12.5, 20.5));
+	TestTrue(TEXT("four tiles ahead are asked for"), East.Contains(FIntPoint(14, 20)));
+	TestTrue(TEXT("ahead before behind"), East.IndexOfByKey(FIntPoint(11, 20)) < East.IndexOfByKey(FIntPoint(9, 20)));
 	return true;
 }
 
