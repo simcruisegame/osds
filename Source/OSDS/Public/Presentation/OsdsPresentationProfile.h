@@ -219,6 +219,8 @@ struct FOsdsCarPresentationProfile
 	/** Column axis toward the driver. */
 	FVector SteeringWheelAxis = FVector(-1, 0, 0);
 	double SteeringWheelRadiusM = 0.19;
+	/** A yoke (flat top and bottom), not a round rim: half width, half height and corner cut of its outline, m. Unset for round wheels. */
+	TOptional<FVector> SteeringWheelYokeM;
 	/**
 	 * The wheel itself (rim, spokes, hub, horn pad). With this or SteeringWheelNode, exactly those
 	 * triangles turn; with neither, the rig guesses them from a disc around the rim.
