@@ -2,6 +2,9 @@
 
 #include "Misc/AutomationTest.h"
 #include "World/OsdsGroundSkin.h"
+#include "World/OsdsTileManager.h"
+#include "HAL/PlatformProcess.h"
+#include "Misc/Paths.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -46,6 +49,63 @@ bool FOsdsGroundSkinTest::RunTest(const FString&)
 	const TArray<FIntPoint> East = OsdsGroundSkin::Around(FVector2d(10.5, 20.5), FVector2d(12.5, 20.5));
 	TestTrue(TEXT("four tiles ahead are asked for"), East.Contains(FIntPoint(14, 20)));
 	TestTrue(TEXT("ahead before behind"), East.IndexOfByKey(FIntPoint(11, 20)) < East.IndexOfByKey(FIntPoint(9, 20)));
+
+	// The answers are faked: nothing is sent. The folder holds no pictures.
+	OsdsGroundSkin::HoldRequests(true);
+	const FString Dir = FPaths::Combine(FPaths::AutomationTransientDir(), TEXT("NoPhotos"));
+	TSharedRef<FThreadSafeCounter> Got = MakeShared<FThreadSafeCounter>();
+	auto Take = [Got](int32 Level) { Got->Set(Level); };
+	auto Wait = [&Got](int32 Level) { for (int32 i = 0; i < 200 && Got->GetValue() != Level; ++i) FPlatformProcess::Sleep(0.01f); return Got->GetValue() == Level; };
+
+	// The sharp picture lands after the build read the small one, before it asked to be told: it is still handed over.
+	const FIntPoint Town(15854, 24500), Sea(15855, 24500);
+	const auto Job = OsdsGroundSkin::Begin(Town, Dir);
+	if (!TestTrue(TEXT("a job"), Job.IsValid())) return false;
+	OsdsGroundSkin::Answered(Job, 1, true);
+	OsdsGroundSkin::Answered(Job, 2, true);
+	OsdsGroundSkin::Await(Job, 1, Take);
+	TestTrue(TEXT("the sharp picture reaches the drawn tile"), Wait(2));
+
+	// No photograph: three tries, then none until the wait is over, however often the tile is wanted.
+	Got->Set(0);
+	const auto Empty = OsdsGroundSkin::Begin(Sea, Dir);
+	OsdsGroundSkin::Await(Empty, 0, Take);
+	for (int32 i = 0; i < 3; ++i) OsdsGroundSkin::Answered(Empty, 1, false);
+	TestTrue(TEXT("given up"), OsdsGroundSkin::IsDone(*Empty));
+	OsdsGroundSkin::Want({ Town }, Dir);
+	OsdsGroundSkin::Want({ Sea }, Dir);
+	TestTrue(TEXT("the same job after leaving and coming back"), OsdsGroundSkin::Begin(Sea, Dir) == Empty);
+	TestTrue(TEXT("not asked for again yet"), OsdsGroundSkin::IsDone(*Empty));
+	OsdsGroundSkin::Await(Empty, 0, Take);
+	OsdsGroundSkin::SkipSeconds(121.0);
+	OsdsGroundSkin::Want({ Sea }, Dir);
+	TestFalse(TEXT("asked for again after the wait"), OsdsGroundSkin::IsDone(*Empty));
+	OsdsGroundSkin::Answered(Empty, 1, true);
+	TestTrue(TEXT("a later success reaches the screen"), Wait(1));
+	OsdsGroundSkin::Want({}, Dir);
+	OsdsGroundSkin::HoldRequests(false);
+
+	// A minute at 60 mph due east in Iowa (26.8 m/s over 459 m tiles), after the start's own tiles.
+	FOsdsTileManager Manager;
+	TSet<FIntPoint> Built, Asked;
+	int32 AtStartBuilt = 0, AtStartAsked = 0;
+	const double PerSecond = 26.8 / 459.0, AheadS = 8.0;
+	for (int32 Second = 0; Second <= 60; ++Second)
+	{
+		const FVector2d At(10.5 + Second * PerSecond, 20.5), To(At.X + PerSecond * AheadS, At.Y);
+		Manager.SetFocus(At, To);
+		Manager.TakeEvictions();
+		for (TArray<FOsdsTileJobTicket> Tickets = Manager.TakeRequests(Second); !Tickets.IsEmpty(); Tickets = Manager.TakeRequests(Second))
+		{
+			for (const FOsdsTileJobTicket& Ticket : Tickets) { Built.Add(Ticket.Tile); Manager.Complete(Ticket, true, Second); }
+		}
+		Asked.Append(OsdsGroundSkin::Around(At, To));
+		if (Second == 0) { AtStartBuilt = Built.Num(); AtStartAsked = Asked.Num(); }
+	}
+	const int32 Before = Built.Num() - AtStartBuilt, Now = 2 * (Asked.Num() - AtStartAsked);
+	AddInfo(FString::Printf(TEXT("60 mph minute: 4.0.0 %d requests (%d at the start), now %d (%d at the start)"), Before, AtStartBuilt, Now, 2 * AtStartAsked));
+	UE_LOG(LogTemp, Display, TEXT("PHOTOREQUESTS before=%d start=%d now=%d start=%d"), Before, AtStartBuilt, Now, 2 * AtStartAsked);
+	TestTrue(TEXT("no more than three times as many requests"), Now <= 3 * Before);
 	return true;
 }
 

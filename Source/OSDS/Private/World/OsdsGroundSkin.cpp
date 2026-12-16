@@ -36,7 +36,8 @@ namespace OsdsGroundSkin
 		FThreadSafeBool bGivenUp = false;
 		FThreadSafeCounter Applied; // the best one handed to a drawn tile
 		// Under QueueLock:
-		int32 Tries = 0, LastService = -1;
+		int32 Fails = 0, LastService = -1;
+		double RetryAt = 0.0;       // a given-up tile is not asked for again before this
 		bool bAsking = false;
 		int32 Drawn = 0;            // what the tile showed when it was built
 		TFunction<void(int32)> Late;
@@ -62,6 +63,11 @@ namespace OsdsGroundSkin
 	static TMap<FIntPoint, TSharedPtr<FJob, ESPMode::ThreadSafe>> Jobs;
 	static TArray<TSharedPtr<FJob, ESPMode::ThreadSafe>> Order; // the nearest tile first
 	static bool Busy[2] = { false, false };
+	// Sea tiles and a service that is down: three tries, then nothing for two minutes (estimate: polite enough).
+	constexpr double RetrySeconds = 120.0;
+	static bool bHeld = false;   // tests: nothing is sent
+	static double Skipped = 0.0; // tests: seconds added to the clock
+	static double Clock() { return FPlatformTime::Seconds() + Skipped; }
 	static void Ask(const TSharedPtr<FJob, ESPMode::ThreadSafe>& Job, int32 Service, int32 Level);
 
 	/** The next picture for a service (under QueueLock); Level says which. */
@@ -72,12 +78,12 @@ namespace OsdsGroundSkin
 		for (int32 i = 0; i < Order.Num(); ++i)
 		{
 			const TSharedPtr<FJob, ESPMode::ThreadSafe>& J = Order[i];
-			if (J->bAsking || J->IsOver() || (J->Tries > 0 && J->LastService == Service)) continue;
+			if (J->bAsking || J->IsOver() || (J->Fails > 0 && J->LastService == Service)) continue;
 			const int32 Want = J->Have.GetValue() + 1;
 			// A near tile's sharp picture comes before a far tile's first one. The slow service works from the far
 			// end, so the nearest tiles never wait on it; it takes first what the other one could not give.
 			int32 Key = i + (Want == 2 ? 4 : 0);
-			if (Service == 1) Key = J->Tries > 0 ? Key - 1000 : -Key;
+			if (Service == 1) Key = J->Fails > 0 ? Key - 1000 : -Key;
 			if (Key < BestKey) { BestKey = Key; Best = J; Level = Want; }
 		}
 		return Best;
@@ -91,6 +97,7 @@ namespace OsdsGroundSkin
 		{
 			FScopeLock Guard(&QueueLock);
 			if (Ended >= 0) Busy[Ended] = false;
+			if (bHeld) return;
 			for (int32 s = 0; s < 2; ++s)
 			{
 				if (Busy[s]) continue;
@@ -98,7 +105,6 @@ namespace OsdsGroundSkin
 				if (!Go[s].IsValid()) continue;
 				Go[s]->bAsking = true;
 				Go[s]->LastService = s;
-				++Go[s]->Tries;
 				Busy[s] = true;
 			}
 		}
@@ -106,18 +112,18 @@ namespace OsdsGroundSkin
 	}
 
 	/** A request has ended: the drawn tile gets the picture if it is a better one. */
-	static void Answered(const TSharedPtr<FJob, ESPMode::ThreadSafe>& Job, int32 Level, bool bOk)
+	void Answered(const TSharedPtr<FJob, ESPMode::ThreadSafe>& Job, int32 Level, bool bOk)
 	{
 		TFunction<void(int32)> Late;
 		int32 Have = 0;
 		{
 			FScopeLock Guard(&QueueLock);
 			Job->bAsking = false;
-			if (bOk) { Job->Have.Set(FMath::Max(Job->Have.GetValue(), Level)); Job->Tries = 0; }
-			else if (Job->Tries >= 3) Job->bGivenUp = true;
+			if (bOk) { Job->Have.Set(FMath::Max(Job->Have.GetValue(), Level)); Job->Fails = 0; Job->bGivenUp = false; }
+			else if (++Job->Fails >= 3) { Job->bGivenUp = true; Job->RetryAt = Clock() + RetrySeconds; }
 			Have = Job->Have.GetValue();
 			if (Job->Late && Have > Job->Drawn) { Job->Drawn = Have; Late = Job->Late; }
-			if (Job->IsOver()) Job->Late = nullptr;
+			if (Have >= 2) Job->Late = nullptr; // a given-up tile keeps it for the retry
 		}
 		if (Late) Async(EAsyncExecution::ThreadPool, [Late = MoveTemp(Late), Have]() { Late(Have); });
 	}
@@ -154,11 +160,15 @@ namespace OsdsGroundSkin
 		return Lat >= 24.0 && Lat <= 49.6 && Lon >= -125.0 && Lon <= -66.5; // the lower 48 states
 	}
 
-	/** The tile's job (under QueueLock), made when there is none or the last one gave up. */
+	/** The tile's job (under QueueLock). One that gave up is kept, and tried again after the wait. */
 	static TSharedPtr<FJob, ESPMode::ThreadSafe> Find(const FIntPoint& Tile, const FString& CacheDir)
 	{
 		TSharedPtr<FJob, ESPMode::ThreadSafe>& Job = Jobs.FindOrAdd(Tile);
-		if (Job.IsValid() && !Job->bGivenUp && Job->Dir == CacheDir) return Job;
+		if (Job.IsValid() && Job->Dir == CacheDir)
+		{
+			if (Job->bGivenUp && Clock() >= Job->RetryAt) { Job->bGivenUp = false; Job->Fails = 0; }
+			return Job;
+		}
 		Job = MakeShared<FJob, ESPMode::ThreadSafe>();
 		Job->Tile = Tile;
 		Job->Dir = CacheDir;
@@ -215,7 +225,13 @@ namespace OsdsGroundSkin
 				Order.Add(Job);
 			}
 			// A tile left behind is asked for no more.
-			for (const auto& Pair : Jobs) if (!Kept.Contains(Pair.Key)) Pair.Value->Late = nullptr;
+			for (const auto& Pair : Jobs)
+			{
+				if (Kept.Contains(Pair.Key)) continue;
+				Pair.Value->Late = nullptr;
+				// Its wait is remembered, so driving back and forth does not ask again.
+				if (Pair.Value->bGivenUp && Clock() < Pair.Value->RetryAt) Kept.Add(Pair.Key, Pair.Value);
+			}
 			Jobs = MoveTemp(Kept);
 		}
 		Next(-1);
@@ -306,6 +322,25 @@ namespace OsdsGroundSkin
 	}
 
 	bool IsDone(const FJob& Job) { return Job.IsOver(); }
+	bool HasPicture(const FJob& Job) { return Job.Have.GetValue() > 0; }
+
+	void Await(const TSharedPtr<FJob, ESPMode::ThreadSafe>& Job, int32 Drawn, TFunction<void(int32)> Give)
+	{
+		if (!Job.IsValid() || Drawn >= 2) return;
+		int32 Now = 0;
+		{
+			FScopeLock Guard(&QueueLock);
+			Job->Drawn = Drawn;
+			Job->Applied.Set(Drawn);
+			const int32 Have = Job->Have.GetValue();
+			if (Have > Drawn) { Job->Drawn = Have; Now = Have; }
+			Job->Late = Have >= 2 ? TFunction<void(int32)>() : Give;
+		}
+		if (Now > 0) Async(EAsyncExecution::ThreadPool, [Give = MoveTemp(Give), Now]() { Give(Now); });
+	}
+
+	void HoldRequests(bool bHold) { FScopeLock Guard(&QueueLock); bHeld = bHold; }
+	void SkipSeconds(double Seconds) { FScopeLock Guard(&QueueLock); Skipped += Seconds; }
 
 	void WhenHere(const TSharedPtr<FJob, ESPMode::ThreadSafe>& Job, const FString& Key, const TArray<FColor>& Base, int32 BaseSize, int32 Drawn)
 	{
@@ -336,16 +371,7 @@ namespace OsdsGroundSkin
 				}), 0.5f);
 			});
 		};
-		int32 Now = 0;
-		{
-			FScopeLock Guard(&QueueLock);
-			Job->Drawn = Drawn;
-			Job->Applied.Set(Drawn);
-			const int32 Have = Job->Have.GetValue();
-			if (Have > Drawn) { Job->Drawn = Have; Now = Have; }
-			Job->Late = Job->IsOver() ? TFunction<void(int32)>() : Work;
-		}
-		if (Now > 0) Async(EAsyncExecution::ThreadPool, [Work = MoveTemp(Work), Now]() { Work(Now); });
+		Await(Job, Drawn, MoveTemp(Work));
 	}
 
 	// ---- BC1
