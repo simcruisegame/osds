@@ -2286,11 +2286,14 @@ namespace OsdsTileDetail
 					if (Side.Cut.IsValidIndex(k) && Side.Cut[k]) continue;
 					const bool bBush = !Bushes.IsEmpty() && Unit(Hash(H, 2)) < (bTrackVerge ? 0.03 : 0.07);
 					const double Out = A.HalfW + (bTrackVerge ? (bBush ? 14.0 + 20.0 * Unit(Hash(H, 3)) : 6.0 + 22.0 * Unit(Hash(H, 3)))
-						: bBush ? 2.5 + 6.0 * Unit(Hash(H, 3)) : 0.7 + 4.5 * Unit(Hash(H, 3)));
+						: OsdsRoadSection::RuralShoulderM + (bBush ? 1.5 + 6.0 * Unit(Hash(H, 3)) : 0.65 + 4.5 * Unit(Hash(H, 3))));
 					const FVector2d P = A.C + A.T * Along + A.R * (SideSign * Out);
 					if (P.X < 0.5 || P.Y < 0.5 || P.X > X.Side - 0.5 || P.Y > X.Side - 0.5) continue;
 					FOsdsRoadHit Hit;
-					if (Roads.FindCarriageway(P, Hit, INDEX_NONE, 0.5)) continue;
+					// Check the actual bend as well as the source station. Allow for a model's
+					// spread beyond its root (estimated radii from the verge models).
+					const double Setback = OsdsRoadSection::RuralShoulderM + (bBush ? 1.5 : 0.65);
+					if (Roads.FindCarriageway(P, Hit, INDEX_NONE, Setback)) continue;
 					// Every verge but water, paths and buildings: rural roads cross fields with no mapped land cover.
 					if ((X.IsWater && X.IsWater(P)) || (X.IsPavedPath && X.IsPavedPath(P)) || IsInsideBuilding(X.Data, X.Side, P)) continue;
 					const TArray<int32>& Pool = bBush ? Bushes : Grass;

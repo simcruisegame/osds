@@ -495,17 +495,50 @@ bool FOsdsRoadStepProbe::RunTest(const FString& Parameters)
 #if WITH_DEV_AUTOMATION_TESTS
 #include "World/OsdsTileManager.h"
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTileBufferTest, "OSDS.World.TileManager.Buffer", OsdsCellContextTest::Flags)
+bool FOsdsTileBufferTest::RunTest(const FString& Parameters)
+{
+	// Settle near a corner. Even a stationary driver must have the full eighth-mile buffer.
+	constexpr double TileM = 432.0;
+	const FVector2d Focus(0.99, 0.01);
+	for (double Speed : { 0.0, 15.0, 70.0 })
+	{
+		FOsdsTileManager M;
+		M.Reset();
+		M.SetFocus(Focus, Focus + FVector2d(FOsdsTileManager::LookAheadM(Speed, 8.0, 4.0) / TileM, 0.0));
+		for (int32 Step = 0; Step < M.MaxResident(); ++Step)
+		{
+			const auto Jobs = M.TakeRequests(Step);
+			if (Jobs.IsEmpty()) break;
+			for (const auto& Job : Jobs) M.Complete(Job, true, Step);
+		}
+		for (int32 Degree = 0; Degree < 360; ++Degree)
+		{
+			const double Angle = FMath::DegreesToRadians(double(Degree));
+			const FVector2d Point = Focus + FVector2d(FMath::Cos(Angle), FMath::Sin(Angle)) * (201.168 / TileM);
+			TestTrue(TEXT("Eighth-mile ring resident"), M.IsResident(FIntPoint(FMath::FloorToInt(Point.X), FMath::FloorToInt(Point.Y))));
+		}
+		if (Speed > 0.0)
+		{
+			TestTrue(TEXT("Forward route resident"), M.IsResident(FIntPoint(3, 0)));
+			TestTrue(TEXT("Beside the forward route resident"), M.IsResident(FIntPoint(3, -1)));
+		}
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsHighwayLookAheadTest, "OSDS.World.TileManager.HighwayLookAhead", OsdsCellContextTest::Flags)
 bool FOsdsHighwayLookAheadTest::RunTest(const FString& Parameters)
 {
 	// 432 m tiles (45 N) on four headings with two load slots (and the route's extra one), tiles
 	// taking 4, 6 and 8 s to load, as AOsdsWorldStreamer sets the look-ahead (speed x (2 x load + 4 s)):
 	// at 130 km/h (reached at once) each tile must be resident at least 4 s before the car crosses
-	// into it; at 250 and 320 km/h, reached at 6 m/s^2 (estimate: a C8 takes about 11 s to 250 km/h),
+	// into it (at 50 km/h at least 201.168 m before); at 250 and 320 km/h, reached at 6 m/s^2 (estimate: a C8 takes about 11 s to 250 km/h),
 	// at least 2 s before.
+	constexpr double Dt = 0.1;
 	struct FCase { double Kmh; double Accel; double MinReadyS; };
-	const FCase Cases[] = { { 130.0, 1e9, 4.0 }, { 250.0, 6.0, 2.0 }, { 320.0, 6.0, 2.0 } };
-	const double TileM = 432.0, Dt = 0.1;
+	const FCase Cases[] = { { 50.0, 1e9, 201.168 / (50.0 / 3.6) + 2.0 * Dt }, { 130.0, 1e9, 4.0 }, { 250.0, 6.0, 2.0 }, { 320.0, 6.0, 2.0 } };
+	const double TileM = 432.0;
 	const FVector2d Headings[] = { FVector2d(1.0, 0.0), FVector2d(0.7071, 0.7071), FVector2d(0.9397, 0.342), FVector2d(0.5, -0.866) };
 	for (const FCase& Case : Cases)
 	for (const double LoadS : { 4.0, 6.0, 8.0 })
@@ -514,7 +547,6 @@ bool FOsdsHighwayLookAheadTest::RunTest(const FString& Parameters)
 		FOsdsTileManager M;
 		M.MaxInFlight = 2;
 		M.Reset();
-		const double AheadS = FMath::Max(5.0, 2.0 * LoadS + 4.0);
 		TMap<FIntPoint, double> ReadyAt;
 		TArray<TPair<double, FOsdsTileJobTicket>> Jobs;
 		FVector2d Pos(0.37 * TileM, 0.61 * TileM);
@@ -530,7 +562,7 @@ bool FOsdsHighwayLookAheadTest::RunTest(const FString& Parameters)
 				Pos += Heading * Speed * Dt;
 			}
 			const FVector2d Focus = Pos / TileM;
-			const FVector2d Ahead = (Pos + Heading * Speed * AheadS) / TileM;
+			const FVector2d Ahead = (Pos + Heading * FOsdsTileManager::LookAheadM(Speed, LoadS, 4.0)) / TileM;
 			M.SetFocus(Focus, Ahead);
 			M.TakeEvictions();
 			for (const FOsdsTileJobTicket& Tk : M.TakeRequests(T)) Jobs.Add(TPair<double, FOsdsTileJobTicket>(T + LoadS, Tk));

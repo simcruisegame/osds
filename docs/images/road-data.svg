@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="416" viewBox="0 0 840 416" role="img" aria-labelledby="title desc">
+<title id="title">How OSDS builds your drive</title>
+<desc id="desc">OpenStreetMap roads via OpenFreeMap, USGS 3DEP terrain and NAIP aerial imagery feed a local source cache with a target of 2 GiB. As the car moves, OSDS builds tiles ahead, shapes roads and places trees and grass. It reuses saved data on return visits.</desc>
+<defs>
+ <linearGradient id="bg" x2=".9" y2="1"><stop stop-color="#20262c"/><stop offset="1" stop-color="#11161b"/></linearGradient>
+ <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path fill="#f7bb4a" d="M0 0L8 4 0 8Z"/></marker>
+ <g id="tree"><path stroke="#95bfa8" stroke-width="2" d="M0 0v-11"/><path fill="#7aa88f" d="M0-32l-9 23h18Z"/><path fill="#507863" d="M0-32v23h9Z"/></g>
+ <style>
+ text{font-family:Arial,Helvetica,sans-serif;fill:#f6f7f7;font-size:16px}
+ .label{font-size:13px;font-weight:700;letter-spacing:2px;fill:#ffca62}
+ .title{font-size:26px;font-weight:700}
+ .bold{font-weight:700;font-size:18px}
+ .detail{fill:#ccd4db;font-size:15px}
+ .path{fill:none;stroke:#f7bb4a;stroke-width:2;marker-end:url(#arrow)}
+ </style>
+</defs>
+<rect width="840" height="416" rx="16" fill="url(#bg)"/>
+<text x="26" y="42" class="title">How OSDS builds your drive</text>
+<text x="814" y="39" text-anchor="end" class="label">WORLD STREAMING</text>
+<g fill="#252e36" stroke="#42505b">
+ <rect x="24" y="66" width="254" height="86" rx="10"/>
+ <rect x="293" y="66" width="254" height="86" rx="10"/>
+ <rect x="562" y="66" width="254" height="86" rx="10"/>
+</g>
+<g stroke="#ffca62" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round">
+ <path d="M44 124l6-30m19 30l-6-30m-6 29v-5m0-7v-5m0-7v-4"/>
+ <path d="M309 121l15-27 15 27Zm21-16 5-7 12 23h-8m-20-17 5 4 5-4"/>
+ <rect x="579" y="94" width="31" height="30" rx="3"/><circle cx="600" cy="103" r="3"/><path d="M580 118l9-10 9 10 5-5 6 6"/>
+</g>
+<text x="83" y="99" class="bold">OpenStreetMap</text><text x="83" y="124" class="detail">via OpenFreeMap</text>
+<text x="360" y="99" class="bold">USGS 3DEP</text><text x="360" y="124" class="detail">Terrain heights</text>
+<text x="625" y="99" class="bold">USDA NAIP</text><text x="625" y="124" class="detail">Aerial photos</text>
+<path class="path" d="M151 152v29"/><path class="path" d="M420 152v29"/><path class="path" d="M689 152v29"/>
+<rect x="24" y="185" width="792" height="76" rx="10" fill="#332d21" stroke="#a9823f"/>
+<g stroke="#ffca62" stroke-width="2" fill="none"><ellipse cx="63" cy="211" rx="16" ry="6"/><path d="M47 211v24a16 6 0 0 0 32 0v-24m-32 12a16 6 0 0 0 32 0"/></g>
+<text x="98" y="217" class="bold">Map cache on your PC</text>
+<text x="98" y="240" class="detail">Reuses saved data and keeps road shapes and heights ahead of older photos.</text>
+<text x="794" y="216" text-anchor="end" class="label">2 GiB TARGET</text>
+<path class="path" d="M420 261v26"/>
+<g transform="translate(36 297)">
+ <path d="M0 48L86 6l122 40-86 46Z" fill="#324d46" stroke="#6e9486"/>
+ <path d="M43 27l122 42m-104 1 86-44" stroke="#83ad98" stroke-dasharray="4 3"/>
+ <path d="M36 61C84 66 85 19 167 33" stroke="#9aa3a4" stroke-width="20" fill="none"/>
+ <path d="M36 61C84 66 85 19 167 33" stroke="#373d43" stroke-width="16" fill="none"/>
+ <path d="M36 61C84 66 85 19 167 33" stroke="#ffca62" stroke-width="2" stroke-dasharray="7 5" fill="none"/>
+ <use href="#tree" x="53" y="40"/><use href="#tree" x="76" y="30"/><use href="#tree" x="137" y="73"/><use href="#tree" x="158" y="65"/>
+</g>
+<text x="270" y="319" class="bold">The game builds tiles ahead of you</text>
+<text x="270" y="346" class="detail">OSDS fits the road to the terrain and prepares trees and grass</text>
+<text x="270" y="368" class="detail">while each tile loads. Nearby patches fill in as you approach.</text>
+</svg>

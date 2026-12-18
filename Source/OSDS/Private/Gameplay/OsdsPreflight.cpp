@@ -48,6 +48,8 @@
 #include "ShaderCompiler.h"
 #include "Slate/SlateViewportProvider.h"
 #include "UnrealClient.h"
+#include "Widgets/SWindow.h"
+#include <atomic>
 #include "World/OsdsBridges.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsRoadNetwork.h"
@@ -93,6 +95,11 @@ struct FOsdsPreflightReadback
 	TQueue<FResult, EQueueMode::Mpsc> Results;
 	TWeakPtr<SWindow> Window;
 
+	// Independent timeout diagnostics sampled by the game thread.
+	std::atomic<int32> MatchedPresents{0};
+	std::atomic<int32> SubmittedCopies{0};
+	std::atomic<int32> CompletedCopies{0};
+
 	// Game thread only.
 	FDelegateHandle Handle;
 	bool bSmoke = false;
@@ -112,6 +119,7 @@ struct FOsdsPreflightReadback
 	void OnBackBuffer_RenderThread(SWindow& SlateWindow, ISlateViewportProvider& Provider)
 	{
 		if (bStopped || Window.Pin().Get() != &SlateWindow) return;
+		MatchedPresents.fetch_add(1, std::memory_order_relaxed);
 		TRACE_CPUPROFILER_EVENT_SCOPE(OsdsReadback_OnBackBuffer);
 		while (!Active.IsEmpty())
 		{
@@ -122,6 +130,7 @@ struct FOsdsPreflightReadback
 			CopyPipe.Launch(TEXT("OsdsReadbackCopy"), [this, Done = MoveTemp(Slot)]() mutable
 			{
 				if (Done.Readback) CompleteSlot(Done);
+				if (Done.Readback && Done.Result.Error.IsEmpty()) CompletedCopies.fetch_add(1, std::memory_order_relaxed);
 				Done.Readback.Reset();
 				Results.Enqueue(MoveTemp(Done.Result));
 			});
@@ -159,6 +168,7 @@ struct FOsdsPreflightReadback
 			FRDGTextureRef Texture = RegisterExternalTexture(GraphBuilder, Source, TEXT("OsdsPreflightSlateBackBuffer"));
 			AddEnqueueCopyPass(GraphBuilder, Slot.Readback.Get(), Texture);
 			GraphBuilder.Execute();
+			SubmittedCopies.fetch_add(1, std::memory_order_relaxed);
 			break;
 		}
 	}
@@ -1905,6 +1915,15 @@ void AOsdsPreflight::StopReadback(const FString& Failure)
 	if (!AsyncCapture) return;
 	const bool bSmoke = AsyncCapture->bSmoke;
 	const int32 Dropped = AsyncCapture->Dropped;
+	if (Failure == TEXT("finalization-timeout"))
+	{
+		const TSharedPtr<SWindow> CaptureWindow = AsyncCapture->Window.Pin();
+		UE_LOG(LogOsdsPreflight, Warning, TEXT("OSDS READBACK TIMEOUT matched_presents=%d submitted=%d completed=%d outstanding=%d window=%s"),
+			AsyncCapture->MatchedPresents.load(std::memory_order_relaxed),
+			AsyncCapture->SubmittedCopies.load(std::memory_order_relaxed),
+			AsyncCapture->CompletedCopies.load(std::memory_order_relaxed), AsyncCapture->Outstanding,
+			!CaptureWindow ? TEXT("missing") : CaptureWindow->IsWindowMinimized() ? TEXT("minimized") : TEXT("not-minimized"));
+	}
 	if (FSlateApplication::IsInitialized())
 	{
 		if (FSlateRenderer* Renderer = FSlateApplication::Get().GetRenderer())

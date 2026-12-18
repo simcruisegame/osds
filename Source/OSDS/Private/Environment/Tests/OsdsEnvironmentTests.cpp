@@ -169,6 +169,36 @@ bool FOsdsMoonMeeusTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsExposureBandTest, "OSDS.Environment.Exposure.Band", Flags)
+bool FOsdsExposureBandTest::RunTest(const FString&)
+{
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("OsdsExposureBandTest"));
+	FWorldContext& Context = GEngine->CreateNewWorldContext(EWorldType::Game);
+	Context.SetCurrentWorld(World);
+	AOsdsEnvironment* Environment = World->SpawnActor<AOsdsEnvironment>();
+	if (TestNotNull(TEXT("environment"), Environment))
+	{
+		auto Range = [Environment]() { const FPostProcessSettings& S = Environment->Camera->Settings; return S.AutoExposureMaxBrightness - S.AutoExposureMinBrightness; };
+		Environment->SetPlace(35.48, -83.93);
+		// 17:00 UTC is midday on the Dragon, 23:00 the low evening sun, 05:00 night under lamps.
+		Environment->SetUtcTime(FDateTime(2026, 7, 12, 17, 0));
+		const float Noon = Range();
+		const float NoonHighlights = Environment->Camera->Settings.LocalExposureHighlightContrastScale;
+		Environment->SetUtcTime(FDateTime(2026, 7, 12, 23, 0));
+		TestTrue(TEXT("a low sun opens less outside"), Range() < Noon - 0.3f);
+		TestTrue(TEXT("a low sun holds highlights more"), Environment->Camera->Settings.LocalExposureHighlightContrastScale < NoonHighlights - 0.05f);
+		Environment->SetUtcTime(FDateTime(2026, 7, 13, 5, 0));
+		Environment->SetArtificialIlluminanceLux(80.0);
+		const float Outside = Range();
+		Environment->SetDriverView(true);
+		TestTrue(TEXT("the night driver's eye is steady: no more than about one stop of swing"), Range() <= 1.05f);
+		TestTrue(TEXT("outside views keep their night range"), Outside > 2.0f);
+	}
+	GEngine->DestroyWorldContext(World);
+	World->DestroyWorld(false);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsDaylightIlluminanceTest, "OSDS.Environment.Daylight.Illuminance", Flags)
 bool FOsdsDaylightIlluminanceTest::RunTest(const FString&)
 {

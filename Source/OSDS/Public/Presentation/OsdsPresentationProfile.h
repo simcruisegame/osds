@@ -157,6 +157,11 @@ struct FOsdsCarPresentationProfile
 	/** Set when the model faces backwards relative to geometric wheel discovery. */
 	TOptional<bool> bFlip;
 	bool bRelabelWheels = false;
+	/**
+	 * The wheels are welded to the body in one mesh (a car made by an AI model maker): measure each tyre from the
+	 * model's own outline and cut it out triangle by triangle, where other models are cut by connected parts.
+	 */
+	bool bCutWheels = false;
 	/** Scale the model across the car so its track matches the car data (within 10 %). */
 	bool bFitTrack = true;
 	/** Find and remove maker emblems on the nose, tail and wheel centres by shape and place. */
@@ -219,6 +224,8 @@ struct FOsdsCarPresentationProfile
 	/** Column axis toward the driver. */
 	FVector SteeringWheelAxis = FVector(-1, 0, 0);
 	double SteeringWheelRadiusM = 0.19;
+	/** A yoke (flat top and bottom), not a round rim: half width, half height and corner cut of its outline, m. Unset for round wheels. */
+	TOptional<FVector> SteeringWheelYokeM;
 	/**
 	 * The wheel itself (rim, spokes, hub, horn pad). With this or SteeringWheelNode, exactly those
 	 * triangles turn; with neither, the rig guesses them from a disc around the rim.

@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Where the weight goes · OSDS driving lab</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1060px;background:#10161b;color:#faf7ed;padding:24px;font:16px/1.5 system-ui}a{color:#9ee5ce}nav,header,label,.ends{display:flex;justify-content:space-between;align-items:center;gap:10px}nav,b,output{font:700 14px/1.5 monospace;letter-spacing:.04em}nav{border-bottom:1px solid #38424a;padding-bottom:18px}h1{font-size:clamp(32px,5vw,61px);letter-spacing:-.05em;line-height:1.1;margin:32px 0 10px}p{color:#c2cdd2;max-width:77ch}main{display:grid;grid-template-columns:1.25fr 1fr;gap:28px;align-items:center}svg{width:100%;display:block;background:radial-gradient(#26343a,#182025);border-radius:16px}section{padding:12px 0}button{font:600 15px system-ui;border:1px solid #53636a;background:transparent;color:inherit;border-radius:30px;padding:10px 16px;cursor:pointer;margin:4px 2px}button[aria-pressed=true]{background:#ffd268;border-color:#ffd268;color:#15191d}input{width:100%;accent-color:#ffd268;margin:14px 0 0;cursor:pointer}label{margin-top:25px;font-weight:650}.ends{font-size:13px;color:#b7c7cc}output,b{color:#ffd268}#tip{min-height:5em}details{border-top:1px solid #38424a;padding:18px 0;margin-top:16px}summary{cursor:pointer;font-weight:700}text{fill:#dae7eb;font:600 15px system-ui}.load{font:700 22px monospace;fill:white}rect.fill{transition:width .14s} @media(max-width:700px){body{padding:15px}main{grid-template-columns:1fr;gap:4px}#tip{min-height:auto}nav{font-size:12px}}
+</style>
+<nav><a href="index.html">← OSDS</a><span>DRIVING LAB / 01</span></nav>
+<h1>Where the weight goes</h1>
+<p>Brake into a right turn. The outside front tire takes the most load. Now unwind the steering and accelerate. Watch the load move back toward the driven wheels.</p>
+<button id="live" aria-pressed="true">Replay a test drive</button><button id="model" aria-pressed="false">Try your own inputs</button>
+<main><svg viewBox="0 0 510 472" role="img" aria-labelledby="carTitle"><title id="carTitle">2001 Miata viewed from above with the vertical load on each tire in kilonewtons</title>
+<defs>
+<linearGradient id="metal"><stop stop-color="#174c40"/><stop offset=".15" stop-color="#61c49c"/><stop offset=".38" stop-color="#288566"/><stop offset=".8" stop-color="#319576"/><stop offset="1" stop-color="#144534"/></linearGradient>
+<linearGradient id="glass" x2="1" y2="1"><stop stop-color="#8aa8b1"/><stop offset=".5" stop-color="#233744"/><stop offset="1" stop-color="#0d1b22"/></linearGradient>
+<g id="seat"><rect width="46" height="65" rx="14" fill="#354045" stroke="#556067"/><rect x="6" y="3" width="34" height="50" rx="10" fill="#182329"/><rect x="9" y="44" width="28" height="21" rx="7" fill="#485257"/></g>
+<g id="tire"><rect x="-11" y="-25" width="22" height="50" rx="5" fill="#090e11" stroke="#72808a"/><path d="M-4 -21v42M4 -21v42" stroke="#394046"/></g>
+</defs>
+<path d="M255 13V459M15 133H495M15 336H495" stroke="#60757e" stroke-dasharray="4 6" opacity=".6"/>
+<text x="255" y="30" text-anchor="middle">FRONT ↑</text>
+<g stroke="#101a20" stroke-width="2">
+<path fill="url(#metal)" d="M180 88Q186 47 255 46Q324 47 330 88L337 132L329 189L331 293Q346 332 332 394Q327 424 255 425Q183 424 178 394Q164 332 179 293L181 189L173 132Z"/>
+<path d="M203 94Q255 77 307 94L311 169L199 169Z" fill="#328a6c" stroke="#246851"/>
+<path d="M187 91Q193 64 219 68L212 86ZM323 91Q317 64 291 68L298 86Z" fill="#fffbdb"/>
+<path d="M185 182Q255 147 325 182L312 230H198Z" fill="url(#glass)"/>
+<path d="M188 224L322 224L320 319Q255 341 190 319Z" fill="#101a20"/>
+<use href="#seat" x="201" y="244"/><use href="#seat" x="263" y="244"/>
+<circle cx="223" cy="236" r="14" fill="none" stroke="#8b989c" stroke-width="4"/>
+<path d="M194 313H316" stroke="#9aabb0" stroke-width="6"/>
+<path d="M182 207Q156 204 158 221L182 218M328 207Q354 204 352 221L328 218" fill="url(#metal)"/>
+<path d="M185 385L222 390V404L185 398ZM325 385L288 390V404L325 398Z" fill="#ff625b"/>
+<rect x="167" y="369" width="176" height="11" rx="3" fill="#263336"/>
+</g><g id="wheels"></g><text x="255" y="454" text-anchor="middle">REAR DRIVE</text></svg>
+<section><b>2001 MIATA · TURBO</b><div id="replay">
+<h2>On the test pad</h2>
+<div id="cases"><button>Brake in a turn</button><button>Lane change</button><button>Tight launch</button></div>
+<p id="guide"></p>
+<label for="time">Drive time <output id="clock"></output></label>
+<input type="range" id="time" value="53" min="0" max="240">
+<header><button id="play">Play</button><output id="speed"></output></header>
+<p id="inputs"></p>
+<p>Recorded in the OSDS 4.1 simulation. Each bar shows how hard that tire presses on the road. Gold marks the highest load.</p></div>
+<div id="sandbox" hidden><h2 id="phase">Corner entry</h2>
+<div id="presets"><button>Coast</button><button>Brake</button><button>Turn in</button><button>Exit</button></div>
+<label for="x">Acceleration <output id="xo"></output></label><input id="x" type="range" min="-80" max="50" step="5" value="-40"><div class="ends"><span>Braking</span><span>Accelerating</span></div>
+<label for="y">Cornering <output id="yo"></output></label><input id="y" type="range" min="-80" max="80" step="5" value="55"><div class="ends"><span>Left</span><span>Right</span></div>
+<p id="tip" aria-live="polite"></p><b id="split"></b><p>Each bar shows the vertical force on one tire. A longer bar means more load. Braking and turning share the tire’s available grip.</p></div></section></main>
+<details><summary>How this relates to OSDS physics</summary>
+<p>This teaching model uses the <a href="https://github.com/simcruisegame/osds/blob/main/data/cars/nb2001_lowered.json">Miata configuration</a> of 1,123 kg, 51.5% front weight, 2.266 m wheelbase, 0.44 m center of gravity height and 1.414 / 1.440 m front and rear track widths.</p>
+<p>The sliders set acceleration in multiples of gravity, independent of pedal or steering position. The diagram estimates steady load transfer on level ground. Longitudinal transfer equals mass × acceleration × center of gravity height ÷ wheelbase. Lateral transfer uses track width and assumes a split proportional to static axle weight. The bars share a 0–6 kN scale. Some combinations can exceed available grip.</p>
+<p>The <a href="https://github.com/simcruisegame/osds/blob/main/Source/OSDS/Private/Vehicle/OsdsVehicleSim.cpp">game simulation</a> also accounts for individual wheel contacts, suspension motion, tire slip, load sensitivity, engine torque and the differential. These illustrative loads are calculated here, separate from in-game telemetry.</p></details>
+<script src="miata-data.js"></script><script>
+const el=id=>document.getElementById(id), names=['Front left','Front right','Rear left','Rear right'], presets=[[0,0],[-70,0],[-40,55],[30,30]];
+el('wheels').innerHTML=names.map((n,i)=>{
+ const right=i%2, y=i<2?133:336,x=right?369:19;
+ return '<g transform="translate('+(right?324:186)+' '+y+')"><use href="#tire"/></g><g transform="translate('+x+' '+(y-15)+')"><text>'+n+'</text><text class="load" y="39" id="n'+i+'"></text><rect y="52" width="122" height="8" rx="4" fill="#405259"/><rect class="fill" y="52" height="8" rx="4" id="b'+i+'"/></g>'
+}).join('');
+function loads(x,y){
+ const w=1123*9.81/1000,f=.515-x*.44/2.266;
+ return [.515,.485].flatMap((share,i)=>{
+  const side=y*.44*share/[1.414,1.44][i], base=(i?1-f:f)/2;
+  return [w*(base+side),w*(base-side)]
+ })
+}
+const buttons=[...document.querySelectorAll('#presets button')];
+function draw(){
+ const x=+el('x').value/100,y=+el('y').value/100,a=loads(x,y),peak=Math.max(...a);
+ el('xo').textContent=x.toFixed(2)+' g';el('yo').textContent=Math.abs(y).toFixed(2)+' g '+(y>0?'right':y<0?'left':'');
+ buttons.forEach((b,i)=>b.setAttribute('aria-pressed',presets[i][0]===+el('x').value&&presets[i][1]===+el('y').value));
+ paint(a);
+ const split=(a[0]+a[1])/(1123*9.81/1000)*100;
+ el("split").textContent="FRONT "+split.toFixed(1)+"% / REAR "+(100-split).toFixed(1)+"%";
+ explain(x,y,a,peak);
+}
+function paint(a){const peak=Math.max(...a);a.forEach((v,i)=>{el('n'+i).textContent=v.toFixed(2)+' kN';el('b'+i).setAttribute('width',Math.min(122,122*v/6));el('b'+i).setAttribute('fill',v===peak?'#ffd268':'#81e4be')});
+}
+function explain(x,y,a,peak){el('phase').textContent=y?(x<0?'Corner entry':x>0?'Corner exit':'Steady corner'):(x<0?'Straight-line braking':x>0?'Acceleration':'Coasting');
+ el('tip').textContent=(x<0?'Braking loads the front tires. ':x>0?'Acceleration loads the driven rear tires. ':'The front axle carries 51.5% of the weight. ')+(y?'Turning '+(y>0?'right':'left')+' adds load on the '+(y>0?'left':'right')+'. The '+names[a.indexOf(peak)].toLowerCase()+' tire carries the most.':'Both sides share the load equally.');
+}
+buttons.forEach((b,i)=>b.onclick=()=>{el('x').value=presets[i][0];el('y').value=presets[i][1];draw()});
+el('x').oninput=el('y').oninput=draw;draw();
+
+const cases=[...document.querySelectorAll('#cases button')],t=el('time');
+let run=0,frame=0;
+function halt(){cancelAnimationFrame(frame);frame=0;el('play').textContent='Play'}
+function render(){
+ const [ms,km,rpm,gas,brake,angle,...loads]=samples[run][+t.value];
+ paint(loads.map(v=>v/1000));
+ document.querySelectorAll('#wheels use').forEach((w,i)=>w.setAttribute('transform','rotate('+(i<2?angle:0)+')'));
+ el('clock').textContent=(ms/1000).toFixed(2)+' s';
+ el('speed').textContent=km+' km/h · '+rpm+' rpm';
+ el('inputs').textContent='Throttle '+gas+'% · Brake '+brake+'% · Steering rack '+angle.toFixed(1)+'°';
+}
+function choose(i){
+ halt();run=i;t.max=samples[i].length-1;t.value=[53,36,182][i];
+ cases.forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
+ el('guide').textContent=['Watch the front tires take the load when the brakes come on. Drag back to compare the car before braking.','Watch the outside tires load up, then swap sides as the driver steers back.','The driver holds full steering lock and 70% trigger input. The pedal response curve changes the throttle delivered to the engine.'][i];
+ render()
+}
+cases.forEach((b,i)=>b.onclick=()=>choose(i));t.oninput=()=>{halt();render()};
+el('play').onclick=()=>{
+ if(frame){halt();return}
+ if(t.value===t.max)t.value=0;
+ const start=performance.now()-samples[run][+t.value][0];
+ el('play').textContent='Pause';
+ function tick(now){
+  let i=+t.value;while(i<+t.max&&samples[run][i+1][0]<=now-start)i++;
+  t.value=i;render();if(i<+t.max)frame=requestAnimationFrame(tick);else halt()
+ }
+ frame=requestAnimationFrame(tick)
+};
+function mode(live){
+ halt();el('live').setAttribute('aria-pressed',live);el('model').setAttribute('aria-pressed',!live);
+ el('replay').hidden=!live;el('sandbox').hidden=live;
+ document.querySelectorAll('#wheels use').forEach(w=>w.removeAttribute('transform'));
+ if(live)render();else draw()
+}
+el('live').onclick=()=>mode(true);el('model').onclick=()=>mode(false);choose(0)
+</script></html>

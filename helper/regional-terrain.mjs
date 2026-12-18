@@ -122,15 +122,31 @@ function encodeMesh(surface,samples) {
  return {geometry,vertexCount,indexCount,tolerance};
 }
 
-async function photograph(read,name,bounds,size){
+// The service takes 1-4 s for the two first pictures and 5-10 s for the sharp ones (measured 2026-12-16): 3.6 s
+// was too short, so a slow answer left the mountains without a photograph.
+async function photograph(read,name,bounds,size,timeout=12000,limit=size===1536?1150000:650000){
   if(bounds.some(value=>Math.abs(value)>earth/2))return '';
   const params=new URLSearchParams({bbox:bounds.join(','),bboxSR:'3857',imageSR:'3857',size:size+','+size,format:'jpg',f:'image'});
   try{
-   const jpg=await read(name,'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/export?'+params,60*day,null,3600,size===1536?1150000:650000);
-   if(jpg.length<=(size===1536?1150000:650000) && jpg[0]===255 && jpg[1]===216)return name;
+   const jpg=await read(name,'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/export?'+params,60*day,null,timeout,limit);
+   if(jpg.length<=limit && jpg[0]===255 && jpg[1]===216)return name;
   }catch{}
   return '';
  }
+
+// The sharp pictures of the land round a region, fetched once its hills stand: 13 km at 4 m a pixel, 30 km at
+// 10 m and the whole 90 km at 44 m. Each is '' when the service does not give it; the game asks again later.
+export async function regionalPhotos(x,y,read) {
+ if (![x,y].every(v=>Number.isInteger(v)&&v>=0&&v<8192)) throw Error('Invalid terrain region');
+ const u0=(x+.5)/8192, v0=(y+.5)/8192, metresPerWorld=earth/Math.cosh(Math.PI*(1-2*v0));
+ const result={};
+ for(const [key,span,size] of [['middle',13000,3072],['ring',30000,3072],['aerial',90000,2048]]){
+  const half=span/metresPerWorld/2;
+  result[key]=await photograph(read,'relief-sharp-v1-'+key+'-'+x+'-'+y+'.jpg',
+   [earth*(u0-half-.5),earth*(.5-v0-half),earth*(u0+half-.5),earth*(.5-v0+half)],size,45000,9000000);
+ }
+ return {status:'available',region:[x,y],...result};
+}
 
 export async function regionalTerrain(x,y,cache,read) {
  if (![x,y].every(v=>Number.isInteger(v)&&v>=0&&v<8192)) throw Error('Invalid terrain region');
@@ -144,8 +160,8 @@ export async function regionalTerrain(x,y,cache,read) {
   const stat=fs.statSync(manifestFile);
   const prior=JSON.parse(fs.readFileSync(manifestFile,'utf8'));
   const files=[prior.grid,prior.aerial,prior.middle,prior.seaMask,...prior.photos.map(p=>p.name)].filter(Boolean);
-  const complete=prior.aerial && prior.middle && prior.photos.length>=prior.detail;
-  const ttl=complete?28*day:30*60000;
+  const complete=prior.aerial && prior.middle;
+  const ttl=complete?28*day:30000; // the game asks again a minute after a picture failed
   const meshBytes=8+12*prior.vertices+4*prior.indices;
   if(prior.region[0]===x&&prior.region[1]===y&&prior.grid===stem+'.bin'&&
      fs.statSync(path.join(cache,stem+'.bin'),{throwIfNoEntry:false})?.size===meshBytes&&
@@ -185,16 +201,7 @@ export async function regionalTerrain(x,y,cache,read) {
  const midBounds=[earth*(midWest-.5),earth*(.5-midNorth-middleSpan),earth*(midWest+middleSpan-.5),earth*(.5-midNorth)];
  const middleName='relief-middle-v1-'+x+'-'+y+'.jpg';
  const middle=await photograph(read,middleName,midBounds,1536);
- const photos=[];
- for(const key of detail){
-  if(Date.now()>deadline)break;
-  const [z,tx,ty]=key.split('/').map(Number);
-  const n=2**z,step=earth/n;
-  const west=tx*step-earth/2,north=earth/2-ty*step;
-  const name='relief-detail-v1-'+z+'-'+tx+'-'+ty+'.jpg';
-  const result=await photograph(read,name,[west,north-step,west+step,north],1024);
-  if(result)photos.push({name,uv:[(west-left)/(right-left),(top-north)/(top-bottom),step/(right-left),step/(top-bottom)]});
- }
+ const photos=[]; // four skyline pictures until 4.0: the Unreal game never drew them (regionalPhotos now)
  const filename=stem+'.bin';
  const target=path.join(cache,filename),temp=target+'.'+process.pid+'.tmp';
  try{fs.writeFileSync(temp,geometry);fs.renameSync(temp,target);}

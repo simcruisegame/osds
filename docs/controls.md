@@ -67,7 +67,8 @@ Tips:
 
 ## Handbrake
 
-- Hold H (B on the controller). It pulls in over about a tenth of a second, as a real lever does, and locks the rear wheels.
+- Hold H (B on the controller). The lever takes 0.15 seconds to pull and 0.10 seconds to release. The rear wheels can lock. Space applies the service brakes instead.
+- In automatic mode on cars with driven rear wheels and a mechanical handbrake, the gearbox holds its gear during a moving pull. After release it waits up to another quarter second for the driven wheels to catch up. Manual gear selection stays under your control.
 - With the automatic clutch it presses the clutch for you, so the engine does not fight the locked wheels; stability control stands aside while you hold it. That is how a handbrake turn or the start of a drift works.
 - Cars with an electric parking brake cannot do this: like the real cars, theirs brakes all four wheels gently instead.
 
@@ -271,7 +272,7 @@ Camber, rear toe and caster appear only where the real car has the adjustment (`
 | `osds.Vehicle.TyreHeat` | Tyre and brake heat on / off (off: grip as measured, for comparisons) |
 | `osds.Lens.ScreenInches`, `osds.Lens.ViewDistanceCm` | Screen size and eye distance for the true field of view |
 | `osds.Wheel.Force` | Wheel force strength, 0 to 1 (default 0.6) |
-| `osds.Wheel.MaxTorqueNm` | Your wheel's peak torque (default 2.5) |
+| `osds.Wheel.MaxTorqueNm` | Your wheel's peak torque in N m (default 2.5). Force is linear up to a quarter of this value, then increases more gently to preserve changes in grip. |
 | `osds.Wheel.ForceSign -1` | Flips a wheel that pushes the wrong way |
 | `osds.Rumble.Strength` | Rumble strength |
 | `osds.TriggerGamma` | Throttle trigger curve: 1 = linear, up to 3 (default 1.8) |

@@ -6,11 +6,12 @@
 
 /**
  * The ground skin (4.0): each map tile's ground is drawn with the USDA's own source photograph (NAIP, 0.3 to 0.6 m a
- * pixel, US public domain), 2048 px over a zoom-16 tile, where the basemap photograph the game drew before is the same
+ * pixel, US public domain), 1024 then 2048 px over a zoom-16 tile, where the basemap photograph the game drew before is the same
  * picture blurred to about 1.5 m. Parking lines, kerbs, wheel tracks and mowing stripes are in it.
  *
- * - Begin asks for a tile's photograph when its build starts; it is kept in the map cache for good.
- * - Finish waits a moment at the end of the build; a later answer fades in over the first photograph.
+ * - Want asks for the tiles round and ahead of the car before they are built, nearest first: the small picture,
+ *   then the sharp one. Begin hands a build its tile's job. The pictures are kept in the map cache for good.
+ * - Finish waits a moment at the end of the build; a later or sharper answer fades in over what was drawn.
  * - The photograph is pulled a third of the way to the colours of the basemap one it replaces, over 15 m cells,
  *   so two flights of different years meet more softly.
  * - Pack stores a picture in BC1 blocks (an eighth of the video memory).
@@ -21,12 +22,24 @@ namespace OsdsGroundSkin
 
 	/** Null when off (osds.World.GroundSkin 0) or outside the country the photographs cover. Any thread. */
 	OSDS_API TSharedPtr<FJob, ESPMode::ThreadSafe> Begin(const FIntPoint& Tile, const FString& CacheDir);
-	/** True when the photograph is here within Seconds: Pixels (the basemap photograph of the tile) becomes it. */
-	OSDS_API bool Finish(FJob& Job, double Seconds, TArray<FColor>& Pixels, int32& Width, int32& Height);
-	/** The service has answered, with a photograph or without. */
+	/** The tiles whose photographs are worth asking for now, best first (tile coordinates, fractional). Pure. */
+	OSDS_API TArray<FIntPoint> Around(const FVector2d& Focus, const FVector2d& Ahead);
+	/** Ask for these tiles in this order; the others are asked for no more. */
+	OSDS_API void Want(const TArray<FIntPoint>& Tiles, const FString& CacheDir);
+	/** Waits Seconds at most for a picture: Pixels (the basemap photograph of the tile) becomes it. 0: none; 1: the small one; 2: the sharp one. */
+	OSDS_API int32 Finish(FJob& Job, double Seconds, TArray<FColor>& Pixels, int32& Width, int32& Height);
+	/** No sharper picture will come (for now: one that gave up is tried again later). */
 	OSDS_API bool IsDone(const FJob& Job);
-	/** After a Finish that came too early: the photograph is handed over as soon as it is here (Key: the texture's). */
-	OSDS_API void WhenHere(const TSharedPtr<FJob, ESPMode::ThreadSafe>& Job, const FString& Key, const TArray<FColor>& Base, int32 BaseSize);
+	OSDS_API bool HasPicture(const FJob& Job);
+	/** Give(level) on a worker for each picture better than Drawn: at once if it is here already, else when it comes. */
+	OSDS_API void Await(const TSharedPtr<FJob, ESPMode::ThreadSafe>& Job, int32 Drawn, TFunction<void(int32)> Give);
+	/** A service's answer for the Level (1 or 2) picture. */
+	OSDS_API void Answered(const TSharedPtr<FJob, ESPMode::ThreadSafe>& Job, int32 Level, bool bOk);
+	/** For the tests: send nothing, and move the retry clock on. */
+	OSDS_API void HoldRequests(bool bHold);
+	OSDS_API void SkipSeconds(double Seconds);
+	/** After a Finish that gave less than 2: a better picture is handed over when it is here (Key: the texture's). */
+	OSDS_API void WhenHere(const TSharedPtr<FJob, ESPMode::ThreadSafe>& Job, const FString& Key, const TArray<FColor>& Base, int32 BaseSize, int32 Drawn);
 
 	/** Share (0 to 1) of the way to the colours of Base (its size) over cells of a 32nd of the picture, the detail of Skin. Pure. */
 	OSDS_API void MatchColours(TArray<FColor>& Skin, int32 Size, const TArray<FColor>& Base, int32 BaseSize, float Share = 1.0f);

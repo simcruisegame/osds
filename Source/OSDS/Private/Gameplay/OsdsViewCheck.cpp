@@ -309,7 +309,8 @@ void AOsdsViewCheck::Tick(float DeltaSeconds)
 				*FDateTime::Now().ToString(TEXT("%Y%m%d-%H%M%S"))));
 			// With the delegate bound, the engine hands over the pixels and saves nothing itself.
 			ShotHandle = UGameViewportClient::OnScreenshotCaptured().AddUObject(this, &AOsdsViewCheck::OnScreenshot);
-			FScreenshotRequest::RequestScreenshot(ShotFile, true, false);
+			// Read the viewport directly. A partially offscreen Slate window can give D3D12 a negative source rect.
+			FScreenshotRequest::RequestScreenshot(ShotFile, false, false);
 			Stage = EStage::WaitShot;
 			StageStarted = Now;
 		}

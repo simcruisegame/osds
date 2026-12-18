@@ -2,6 +2,23 @@
 
 The short version of each release, newest first. Every release has full notes in [docs/release/notes/](docs/release/notes/). OSDS was called SimCruise up to 2.0.3 and Sunday Driver up to 1.0.8 ([history](docs/history.md)).
 
+## 4.1.0 (2026-12-17)
+
+**Bring your own car, and a world that takes light like the real one.**
+
+- Add your own car: pick a 3D model in the menu and drive it. No code, no files to edit.
+- Every surface takes light its own way: dull dirt, worn tyre tracks, wet ground in the rain.
+- Grass, weeds and flowers from scans of real plants, growing in patches.
+- Sharper photos on distant terrain and a 2 GiB map cache that prioritizes roads and elevation.
+- Better trees: full crowns, branches and trunks.
+- Low sun bleaches the road less, and you can make out the cabin at night.
+- Revised cockpits for all five race cars and a fix for false downshifts in handbrake turns.
+- Body roll tuned on the Mini and Porsche, and the Mini brakes a spinning front wheel.
+
+**Known issue** — The turbo Miata exceeded the rear slip target in a full-lock launch on the test pad.
+
+[Full notes](docs/release/notes/4.1.0.md)
+
 ## 4.0.0 (2026-12-15)
 
 **Real roads with wear, race cars with colour, and a reason to drive.**

@@ -13,7 +13,7 @@ try {
  assert.equal(calls,1);
  limited=true;
  assert.equal((await get('v1',url,0)).toString(),'tile');assert.equal(calls,2);
- await assert.rejects(get('v2',url,0),/pause/);assert.equal(calls,2);
+ await assert.rejects(get('v2',url,0),/pause: example\.org .*HTTP 429.*retry in/);assert.equal(calls,2);
  assert.equal((await get('v1',url,0)).toString(),'tile');assert.equal(calls,2);
  let started=0,active=0,peak=0;
  const limitedGet=cacheReader(dir,()=>started++,async()=>{active++;peak=Math.max(peak,active);await new Promise(r=>setTimeout(r,35));active--;return new Response('tile')});

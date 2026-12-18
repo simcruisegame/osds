@@ -114,7 +114,7 @@ and their reasons are ported, not reinvented.
 - Coordinates in every row are tile units (0..1, north-west origin, y south).
   Road rows are `[class, oneway, name, points, width m, surface?, "bridge"?]`.
 - The helper owns the network, rate limits, retries, provenance and its
-  96 MB cache eviction. The Unreal client never opens a connection.
+  2 GiB source cache under %LOCALAPPDATA%/OSDS/map-cache. Older imagery goes before road vectors and terrain heights. Active downloads and recent handoffs can temporarily exceed the budget. The Unreal client also requests aerial imagery.
 - Offline start: `data/tiles/<x>_<y>.json` holds the 24 Miami Beach tiles and
   `data/tiles/aerial/a-*.jpg` their photographs; a bundled tile is always read before
   the helper is asked.

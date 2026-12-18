@@ -17,6 +17,12 @@ namespace
 	constexpr double KeyReturnRateMinimumRadPerSecond = 24.0 * UE_DOUBLE_PI / 180.0;
 	constexpr double KeyReturnFactor = 1.6;
 	constexpr double SteerDeadBand = 0.01;
+	// Brake-based differential lock (estimates; no maker publishes its calibration). It works up to
+	// 80 km/h, past 1 m/s of wheel surface speed over the partner, up to half the wheel's brake.
+	constexpr double BrakeLockMaxSpeedMps = 22.2;
+	constexpr double BrakeLockDeadBandMps = 1.0;
+	constexpr double BrakeLockGainNmPerMps = 300.0;
+	constexpr double BrakeLockMaxShare = 0.5;
 	constexpr double ManualShiftClutchBufferS = 0.12;
 	// Automatic clutch timing: a quick road-car shift (the pedal down in about 55 ms at the press rate,
 	// a short hold, the clutch out over 0.2 s up and 0.25 s down), a blip of at most 0.15 s, and gear
@@ -174,6 +180,7 @@ void FOsdsVehicleSim::ResetShiftQueue()
 	AutoPhase = 0;
 	AutoPhaseTimeS = 0.0;
 	SinceGearStepS = 10.0;
+	RearLockHoldS = 0.0;
 	bAutoBlip = false;
 	bAutoDownshift = false;
 }
@@ -786,6 +793,8 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			}
 			// Tuning may set toe per axle (ToeAngleDegByAxle); else the car file's one toe for all four.
 			Angle -= Side * (Car.ToeAngleDegByAxle.Num() == 2 ? OsdsUnits::ToRadians(Car.ToeAngleDegByAxle[Axle]) : ToeRad);
+			// Bump steer: the toe changes with the travel from static.
+			Angle -= Side * OsdsUnits::ToRadians((Car.StaticSuspensionLengthM - Length) * AxleValue(Car.BumpSteerDegPerMByAxle, Axle));
 			const double CamberDeg = AxleValue(Car.StaticCamberDegByAxle, Axle) -
 				(Car.StaticSuspensionLengthM - Length) * AxleValue(Car.CamberGainDegPerMByAxle, Axle);
 			double Inclination = Side * OsdsUnits::ToRadians(CamberDeg);
@@ -856,6 +865,29 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 		Rows[Left + 1].Load -= Transfer;
 	}
 
+	// Anti-dive and anti-squat: the links carry part of the pitch moment of the tyres' drive and
+	// brake forces (F h_cg / wheelbase) straight between the axles, without pitching the body; the
+	// springs carry only the rest. From the last substep's forces (positive forward).
+	{
+		double ToRear = 0.0;
+		for (int32 WheelIndex = 0; WheelIndex < 4; ++WheelIndex)
+		{
+			const double Force = State.Wheels[WheelIndex].LongitudinalForceN;
+			const TArray<double>& Share = Force < 0.0 ? Car.AntiDiveFractionByAxle : Car.AntiSquatFractionByAxle;
+			ToRear += Force * FMath::Clamp(AxleValue(Share, WheelIndex < 2 ? 0 : 1), 0.0, 1.0);
+		}
+		ToRear *= Car.CenterOfGravityHeightM / FMath::Max(Car.WheelbaseM, 1.0);
+		if (ToRear != 0.0 && Rows[0].bValid && Rows[1].bValid && Rows[2].bValid && Rows[3].bValid)
+		{
+			const double PerSide = FMath::Clamp(0.5 * ToRear,
+				-FMath::Min(Rows[2].Load, Rows[3].Load), FMath::Min(Rows[0].Load, Rows[1].Load));
+			Rows[0].Load -= PerSide;
+			Rows[1].Load -= PerSide;
+			Rows[2].Load += PerSide;
+			Rows[3].Load += PerSide;
+		}
+	}
+
 	// Gear selection.
 	SinceGearStepS += Dt;
 	if (State.bManual && PendingManualGearStep != 0)
@@ -915,16 +947,31 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 	const double SignDirection = State.bInReverse ? -1.0 : 1.0;
 	State.ShiftTimeS = FMath::Max(0.0, State.ShiftTimeS - Dt);
 	State.SinceShiftS += Dt;
-	if (!State.bManual && State.ShiftTimeS <= 0.0 && !State.bInReverse)
+	// A mechanical handbrake can stop a driven rear axle while the car is still moving.
+	// Ignore its shift signal through lever release and briefly while the tyres spin back up.
+	// End the hold as soon as the axle catches up, at walking pace or after 250 ms.
+	if (State.bManual || State.bInReverse || Velocity.SizeSquared2D() <= 4.0)
+	{
+		RearLockHoldS = 0.0;
+	}
+	else if ((Controls.bHandbrake || State.HandbrakeAmount > 0.0) &&
+		Car.ParkingBrakeType != TEXT("electric") && Car.IsDrivenWheel(2))
+	{
+		RearLockHoldS = 0.25;
+	}
+	else if (RearLockHoldS > 0.0)
+	{
+		RearLockHoldS = FMath::Abs(DrivenOmega()) * TireRadiusM >= 0.8 * FMath::Abs(Speed)
+			? 0.0 : FMath::Max(0.0, RearLockHoldS - Dt);
+	}
+	if (!State.bManual && State.ShiftTimeS <= 0.0 && !State.bInReverse && RearLockHoldS <= 0.0)
 	{
 		// The shift map follows the pedal (Throttle is the driver's pedal here,
 		// before traction control trims it). It reads the road speed, as a gearbox's
 		// controller reads its output shaft, not the engine's speed: through a shift and
 		// with the clutch slipping the engine runs apart from the road (it dropped to idle
 		// and called down shift after shift: 19 mph in first at 851 rpm on the Dragon).
-		// The output shaft: the driven wheels' speed through the gear (a few percent of tyre slip
-		// over the road at full load, as a real controller sees it). The upshift guard below still
-		// reads the car's own speed, so a spinning launch does not change up.
+		// Both inputs below use the output shaft once the rear axle is rolling again.
 		const double RoadRpm = FMath::Abs(DrivenOmega()) * ForwardRatio * 60.0 / Tau;
 		const int32 Next = OsdsDynamics::SelectAutomaticGear(Car, State.Gear, RoadRpm,
 			// Both the shift point and its guard read the output shaft (a gearbox changes up on its output
@@ -1382,6 +1429,17 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			// Stability control's pump adds pressure at one wheel, up to that wheel's full brake; ABS
 			// below still keeps the wheel from locking.
 			BrakeNm = FMath::Min(BrakeNm + State.EscBrakeNm[WheelIndex], WheelIndex < 2 ? Car.FrontBrakeTorqueNm : Car.RearBrakeTorqueNm);
+			// Brake-based differential lock: a driven wheel outrunning its partner (beyond what the
+			// corner asks) is braked, so the open differential's other side keeps pulling.
+			if (Car.bBrakeDifferentialLock && BrakeAmount <= 0.0 && Throttle > 0.0 && FMath::Abs(Speed) < BrakeLockMaxSpeedMps &&
+				Car.IsDrivenWheel(WheelIndex))
+			{
+				const double Track = WheelIndex < 2 ? Car.FrontTrackM : Car.RearTrackM;
+				const double Excess = (FMath::Abs(Wheel.AngularSpeedRadPerSecond) -
+					FMath::Abs(State.Wheels[WheelIndex ^ 1].AngularSpeedRadPerSecond)) * R - FMath::Abs(State.EscYawRadPerS) * Track;
+				BrakeNm += FMath::Clamp((Excess - BrakeLockDeadBandMps) * BrakeLockGainNmPerMps, 0.0,
+					BrakeLockMaxShare * (WheelIndex < 2 ? Car.FrontBrakeTorqueNm : Car.RearBrakeTorqueNm));
+			}
 			const double RowSpeed = Row.bValid ? Row.ForwardSpeed : 0.0;
 			// ABS: a per-wheel pressure modulator cycling each tyre about its peak slip.
 			if (Car.bAbsEnabled && BrakeNm > 0.0 && FMath::Abs(RowSpeed) > 1.5)

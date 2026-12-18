@@ -98,7 +98,7 @@
   2.9
  ],
  "parking_rack_deg": 20,
- "steering_turns_lock_to_lock": 1.2,
+ "steering_turns_lock_to_lock": 1.0,
  "brake_front_nm": 3000,
  "brake_rear_nm": 2000,
  "abs_enabled": false,
@@ -202,14 +202,15 @@
  },
  "driver_eye": [
   0.0,
-  0.82,
-  -0.25
+  0.9,
+  -0.22
  ],
  "card": {
   "steering_ratio": 9.0,
   "handling": "The fastest car here around a road course: about 1,000 hp in under 800 kg, and a floor that pushes the car down harder the faster it goes. Slow corners need care with the throttle. No ABS, no traction or stability control. (description, from the published rules)"
  },
  "sources": {
+  "driver_eye": "Eye 0.90 m up (4.1): the road is seen over the halo of this model, not through it (estimate).",
   "chassis": "The 2022 technical rules as widely published (Wikipedia '2022 Formula One World Championship', technical regulations; secondary): 798 kg minimum with the driver, 2,000 mm wide, wheelbase up to 3,600 mm, 18 in wheels. Wheelbase 3.522 m and the track widths are the model's.",
   "engine": "1.6 L turbo V6 with a 120 kW electric motor, about 1,000 hp in total, 15,000 rpm limit by rule with shifts near 12,000 (Wikipedia 'Formula One engines'; secondary). The game has no hybrid part, so one torque curve gives the total: 745 kW at 11,500 rpm. Curve shape, idle and friction are estimates.",
   "gearing": "Eight forward gears, paddle shift (rule). Ratios and final drive are estimates set for about 215 mph in eighth; 'dct' stands for the seamless shift.",

@@ -1,19 +1,38 @@
 # Contributing to OSDS
 
-Thanks for looking. Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+You can help without writing code. Pick one thing you noticed on a drive.
 
-## In short
+| I want to… | Start here |
+|---|---|
+| Report a driving problem | [File a bug](https://github.com/simcruisegame/osds/issues/new?template=bug_report.yml) with the car, road and steps to reproduce it. |
+| Suggest a feature | Check the [roadmap](docs/roadmap.md), then [share your idea](https://github.com/simcruisegame/osds/issues/new?template=feature_request.yml). |
+| Share a public data source | [Send the source URL and licence](https://github.com/simcruisegame/osds/issues/new?template=data_source.yml). |
+| Fix the docs | Edit the relevant page in [docs](docs/) and check its links. |
+| Change the game | Follow the [build guide](docs/unreal-building.md) and use the checks below. |
 
-- This page is for anyone who wants to change OSDS: code, car data, map data or docs.
-- OSDS is a small project with a large ambition. It stays honest by measuring.
-- No keys, accounts or paid services. Every data source must be free without sign-up.
-- Every change comes with a test and before/after numbers. Screenshots are welcome; numbers are required.
-- The cars must stay inside their real-world test results (0-60 mph, 70-0 mph, skidpad).
-- New assets must be CC0 or public domain, with the licence recorded in the same commit.
-- Run all tests with `powershell -ExecutionPolicy Bypass -File scripts\check.ps1` before a merge.
-- What the game is: [README](README.md). What is wanted next: [roadmap](docs/roadmap.md).
+[Back to the game](README.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Report a security issue privately](SECURITY.md)
 
-**On this page:** [Ground rules](#ground-rules) · [Code style](#code-style) · [Running the tests](#running-the-tests) · [Where things are](#where-things-are) · [Versions and releases](#versions-and-releases) · [Security](#security) · [Pull requests and issues](#pull-requests-and-issues)
+## Running the tests
+
+From PowerShell in the project folder, run a quick check while you work and the full suite before merging.
+
+```powershell
+# Quick check
+powershell -ExecutionPolicy Bypass -File scripts\check.ps1 -Tier fast
+
+# Full suite
+powershell -ExecutionPolicy Bypass -File scripts\check.ps1
+```
+
+Use `-Filter OSDS.Vehicle` to focus on car physics. Find results in `Saved/Logs`. For map helper changes, run `sh scripts/check-helper.sh`. [Test guide](docs/unreal-building.md#automation-tests) · [Code layout](docs/unreal-architecture.md)
+
+For visual changes, compare captures from the same place and time against licensed photographs and include the GPU and graphics preset.
+
+## Pull requests and issues
+
+Keep a pull request to one stream of work and say in its description what you changed, which check measures it, the numbers before and after, and what is still unverified. For data or asset changes, include the licence entry. For rendering changes, a pair of screenshots from the same place and time helps; say what you tested on (GPU and graphics preset).
+
+For a bug, include your OS, GPU and Unreal Engine version, the F3 readout, the place you were driving (search text or coordinates), whether Weather, Imagery or Street photos were on, and the tail of the newest log in `Saved/Logs`. Bumps, launches and rollovers are especially useful with a location, since the ground there can be reproduced.
 
 ## Ground rules
 
@@ -30,20 +49,6 @@ Thanks for looking. Everyone taking part follows the [Code of Conduct](CODE_OF_C
 - The helper is plain modern JavaScript (`.mjs`), one space of indentation, no build step beyond Bun's compiler. Dependencies are pinned in `bun.lock`; adding one needs its licence text in `licenses/`.
 - Python under `lab/` and `authoring/` is tooling, standard library first. The game must build and run without any of it; `scripts/check.ps1` needs Python 3 for its Material knowledge check.
 - Prefer measured values with their source over tuned constants. When a constant is an estimate, say so in a comment, as the car files' `sources` do.
-
-## Running the tests
-
-Build the editor target and run every OSDS test headless (about 8 minutes on the reference laptop). It can run while the editor is open: the test editor uses neither the GPU nor MCP port 8000.
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\check.ps1
-```
-
-While you work, `-Tier fast` skips the slow tests listed in `Config\Tests\Tags.ini` (under 2 minutes). Run the full tier before a merge.
-
-It fails (exit 1) on any failed test, on a filter no test matched, and on an error the game logged outside a test's expectations (an ensure, a fatal error, or an `Error` line from a `LogOSDS*` category), and prints `N passed, N failed, N logged errors`. `-Filter OSDS.Vehicle` (or any prefix) runs a part; `-NoBuild` skips the build; `-EngineDir` (or `UE_ROOT`) points at another engine install. The same run by hand is `UnrealEditor-Cmd.exe OSDS.uproject -ExecCmds="Automation RunTests OSDS;Quit" -unattended -nopause -nullrhi -nosplash -testexit="Automation Test Queue Empty"`. Results are in `Saved/Logs`; the benches log one `CARTRACK`, `LIFTOFF`, `STATICLOAD` or `CONVERGENCE` line per car. The map helper's tests run with `sh scripts/check-helper.sh`. What each test checks is listed in [docs/unreal-building.md](docs/unreal-building.md#automation-tests) and [docs/unreal-architecture.md](docs/unreal-architecture.md).
-
-Visual changes come with captures (`-OsdsDriveCapture`, docs/unreal-building.md) compared against licensed photographs of the place or car.
 
 ## Where things are
 
@@ -71,9 +76,3 @@ Every release must ship a complete package that people can play: the Windows ins
 ## Security
 
 Never commit keys, tokens, passwords, personal paths or personal information; the game needs none of them. GitHub secret scanning blocks known token formats on push. Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
-
-## Pull requests and issues
-
-Keep a pull request to one stream of work and say in its description what you changed, which check measures it, the numbers before and after, and what is still unverified. For data or asset changes, include the licence entry. For rendering changes, a pair of screenshots from the same place and time helps; say what you tested on (GPU and graphics preset).
-
-For a bug, include your OS, GPU and Unreal Engine version, the F3 readout, the place you were driving (search text or coordinates), whether Weather, Imagery or Street photos were on, and the tail of the newest log in `Saved/Logs`. Bumps, launches and rollovers are especially useful with a location, since the ground there can be reproduced.

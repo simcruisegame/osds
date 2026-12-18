@@ -77,7 +77,13 @@ export function cacheReader(directory, onRequest, fetcher=fetch) {
   const host=new URL(url).hostname;
   const cooldown=path.join(state,host+'.until'),failures=path.join(state,host+'.fails');
   // A failure of the host itself (not a missing tile or a range it lacks) counts toward its pause.
-  const hostFailed=(retryUntil=0)=>{
+  const reason=path.join(state,host+'.reason');
+  const checkPause=()=>{
+   const remaining=Number(read(cooldown)?.toString())-Date.now();
+   if(remaining>0)throw Error('Provider pause: '+host+' ('+(read(reason)?.toString()||'prior failure')+', retry in '+Math.ceil(remaining/1000)+'s)');
+  };
+  const hostFailed=(why,retryUntil=0)=>{
+   try{atomic(reason,why)}catch{}
    const n=(Number(read(failures)?.toString())||0)+1;
    try{atomic(failures,String(n))}catch{}
    const until=Math.max(Date.now()+backoffMs(n),retryUntil);
@@ -99,9 +105,9 @@ export function cacheReader(directory, onRequest, fetcher=fetch) {
   let releaseSlot=()=>{};
   try {
    bytes=fresh(); if(bytes) return bytes;
-   if(Number(read(cooldown)?.toString())>Date.now()) throw Error('Provider requested a pause');
+   checkPause();
    releaseSlot=await acquireNetworkSlot(state,host);
-   if(Number(read(cooldown)?.toString())>Date.now())throw Error('Provider requested a pause');
+   checkPause();
    onRequest();
    const headers={'User-Agent':userAgent};
    if(range)headers.Range='bytes='+range[0]+'-'+range[1];
@@ -110,15 +116,15 @@ export function cacheReader(directory, onRequest, fetcher=fetch) {
    try{response=await fetcher(url,{signal:AbortSignal.timeout(timeout),headers})}
    catch(error){
     // The network or the host (refused, reset, timed out), not a caller's own check on the reply.
-    if(error?.name==='TimeoutError'||error?.name==='AbortError'||error?.name==='TypeError'||typeof error?.code==='string')hostFailed();
+    if(error?.name==='TimeoutError'||error?.name==='AbortError'||error?.name==='TypeError'||typeof error?.code==='string')hostFailed(error.name==='TimeoutError'?'timeout':'network failure');
     throw error;
    }
    if(response.status===429||response.status===503) {
     const retry=response.headers.get('retry-after');
     const date=retry===null?NaN:(/^\d+$/.test(retry)?Date.now()+Number(retry)*1000:Date.parse(retry));
-    hostFailed(Number.isFinite(date)?Math.max(Date.now()+1000,date):Date.now()+minute);
+    hostFailed('HTTP '+response.status,Number.isFinite(date)?Math.max(Date.now()+1000,date):Date.now()+minute);
    }
-   else if(response.status===403||response.status>=500)hostFailed();
+   else if(response.status===403||response.status>=500)hostFailed('HTTP '+response.status);
    else if(response.ok&&read(failures))fs.rmSync(failures,{force:true});
    if(!response.ok) throw Error('Map service returned '+response.status);
    if(options.ifMatch && response.headers.get('etag')!==options.ifMatch){

@@ -2,6 +2,7 @@
 
 #include "Misc/AutomationTest.h"
 #include "Misc/Paths.h"
+#include "Gameplay/OsdsCockpitTest.h"
 #include "Presentation/OsdsCarModelRig.h"
 #include "Presentation/OsdsCarPresentationComponent.h"
 #include "Presentation/OsdsGltfModel.h"
@@ -61,6 +62,49 @@ namespace OsdsPresentationTests
 	 * and lie in a plane square to it (within 2 deg, so the rim does not wobble); and nothing of
 	 * the instruments (gauge role) or glass turns with it.
 	 */
+	// A yoke's rules. Its outline is a rectangle with cut corners, declared per car
+	// (CarPresentation.json steering_wheel.yoke_m: half width, half height, corner cut); a round wheel's
+	// sector rules cannot fit it (its flat bars are 10 cm from the column, the sides 16 cm).
+	constexpr double YokeToleranceCm = 1.2;
+
+	double YokeOutlineCm(const FVector& Yoke, double Angle)
+	{
+		const double C = FMath::Max(FMath::Abs(FMath::Cos(Angle)), 1.0e-9), S = FMath::Max(FMath::Abs(FMath::Sin(Angle)), 1.0e-9);
+		return 100.0 * FMath::Min3(Yoke.X / C, Yoke.Y / S, (Yoke.X + Yoke.Y - Yoke.Z) / (C + S));
+	}
+
+	// In each of 64 directions from the column, the farthest turning triangle edge lies on the outline.
+	void CheckYokeOutline(FAutomationTestBase& Test, const FString& CarId, const FOsdsRiggedCar& R, const FVector& Yoke)
+	{
+		double Low = 0.0, High = 0.0;
+		for (int32 D = 0; D < 64; ++D)
+		{
+			const double Angle = (D + 0.5) / 64.0 * UE_DOUBLE_TWO_PI - UE_DOUBLE_PI;
+			const FVector2D Along(FMath::Cos(Angle), FMath::Sin(Angle)), Across(-Along.Y, Along.X);
+			double Far = 0.0;
+			for (const FOsdsRigSection& Section : R.SteeringWheel.Sections)
+			{
+				for (int32 K = 0; K + 2 < Section.Indices.Num(); K += 3)
+				{
+					for (int32 E = 0; E < 3; ++E)
+					{
+						const FVector3f& A = Section.Positions[Section.Indices[K + E]];
+						const FVector3f& B = Section.Positions[Section.Indices[K + (E + 1) % 3]];
+						const FVector2D P(A.Y, A.Z), Q(B.Y, B.Z);
+						const double Sp = FVector2D::DotProduct(P, Across), Sq = FVector2D::DotProduct(Q, Across);
+						if ((Sp > 0.0) != (Sq > 0.0)) Far = FMath::Max(Far, FVector2D::DotProduct(P + (Q - P) * (Sp / (Sp - Sq)), Along));
+					}
+				}
+			}
+			const double Off = Far - YokeOutlineCm(Yoke, Angle);
+			Low = FMath::Min(Low, Off);
+			High = FMath::Max(High, Off);
+		}
+		Test.AddInfo(FString::Printf(TEXT("YOKE %s: the turning outline is %.2f to %+.2f cm off the declared one"), *CarId, Low, High));
+		Test.TestTrue(FString::Printf(TEXT("%s: the whole yoke turns and nothing past it (%.2f to %+.2f cm, at most %.1f)"), *CarId, Low, High, YokeToleranceCm),
+			Low >= -YokeToleranceCm && High <= YokeToleranceCm);
+	}
+
 	void CheckSteeringWheel(FAutomationTestBase& Test, const FString& CarId, const FLoaded& L)
 	{
 		const FOsdsRiggedCar& R = L.Rigged;
@@ -72,7 +116,8 @@ namespace OsdsPresentationTests
 		double SumY = 0, SumZ = 0, Count = 0;
 		// Plane fit X = a Y + b Z + c over the rim points.
 		double Syy = 0, Szz = 0, Syz = 0, Sxy = 0, Sxz = 0, Sx = 0;
-		int32 InstrumentTris = 0;
+		int32 InstrumentTris = 0, ScreenTris = 0;
+		const bool bYoke = L.Profile.SteeringWheelYokeM.IsSet();
 		TArray<FVector3f> Annulus;
 		// The rim's outer edge: the farthest point from the column in each of 64 sectors near the
 		// rim's plane, whatever its material (the rig fits the same edge; the release test's fit of
@@ -84,7 +129,10 @@ namespace OsdsPresentationTests
 		{
 			if (Section.Role == EOsdsCarMaterialRole::Gauge || Section.Role == EOsdsCarMaterialRole::Glass)
 			{
-				InstrumentTris += Section.NumTriangles();
+				// A yoke carries its own speed screen (the profile's screen material), and nothing else live.
+				const bool bOwnScreen = bYoke && L.Profile.Screen.IsSet() && L.Model.Materials.IsValidIndex(Section.MaterialIndex)
+					&& L.Model.Materials[Section.MaterialIndex].Name == L.Profile.Screen->Material;
+				(bOwnScreen ? ScreenTris : InstrumentTris) += Section.NumTriangles();
 			}
 			for (const FVector3f& P : Section.Positions)
 			{
@@ -107,6 +155,7 @@ namespace OsdsPresentationTests
 			Syy += double(P.Y) * P.Y; Szz += double(P.Z) * P.Z; Syz += double(P.Y) * P.Z; Sxy += double(P.X) * P.Y; Sxz += double(P.X) * P.Z; Sx += P.X;
 		}
 		Test.TestEqual(CarId + TEXT(": no instrument or glass triangles turn with the wheel"), InstrumentTris, 0);
+		if (bYoke) Test.TestEqual(CarId + TEXT(": the yoke's screen is one flat face (2 triangles)"), ScreenTris, 2);
 		if (Count < 24)
 		{
 			Test.AddError(CarId + TEXT(": too few rim points to check the wheel's axis"));
@@ -131,8 +180,9 @@ namespace OsdsPresentationTests
 		const double CircleZ = KasaDet > 1e-9 ? Mv + (Rb * Suu - Ra * Suv) / KasaDet : Mv;
 		Test.AddInfo(FString::Printf(TEXT("WHEELRIM %s: %d of 16 sectors hold rim points; the rim's circle is centred %.2f cm off the axis (point mean %.2f cm)"),
 			*CarId, FMath::CountBits(Sectors), FMath::Sqrt(CircleY * CircleY + CircleZ * CircleZ), FMath::Sqrt(Mu * Mu + Mv * Mv)));
-		Test.TestTrue(FString::Printf(TEXT("%s: the whole rim turns (%d of 16 sectors)"), *CarId, FMath::CountBits(Sectors)), FMath::CountBits(Sectors) >= 15);
-		if (FMath::CountBits(Sectors) < 15)
+		if (bYoke) CheckYokeOutline(Test, CarId, R, L.Profile.SteeringWheelYokeM.GetValue());
+		else Test.TestTrue(FString::Printf(TEXT("%s: the whole rim turns (%d of 16 sectors)"), *CarId, FMath::CountBits(Sectors)), FMath::CountBits(Sectors) >= 15);
+		if (!bYoke && FMath::CountBits(Sectors) < 15)
 		{
 			for (const FOsdsRigSection& Section : R.SteeringWheel.Sections)
 			{
@@ -149,7 +199,7 @@ namespace OsdsPresentationTests
 				Test.AddInfo(FString::Printf(TEXT("WHEELSECTION %s %s: %d annulus points, sectors %04x, x %.1f..%.1f cm"), *CarId, *Name, Points, Mask, 0.0, 0.0));
 			}
 		}
-		const double OffAxisCm = FMath::Sqrt(CircleY * CircleY + CircleZ * CircleZ);
+		double OffAxisCm = FMath::Sqrt(CircleY * CircleY + CircleZ * CircleZ);
 		// Centred sums for the tilt.
 		const double My = SumY / Count, Mz = SumZ / Count, Mx = Sx / Count;
 		const double Cyy = Syy / Count - My * My, Czz = Szz / Count - Mz * Mz, Cyz = Syz / Count - My * Mz;
@@ -157,7 +207,15 @@ namespace OsdsPresentationTests
 		const double Det = Cyy * Czz - Cyz * Cyz;
 		const double A = Det > 1e-9 ? (Cxy * Czz - Cxz * Cyz) / Det : 0.0;
 		const double B = Det > 1e-9 ? (Cxz * Cyy - Cxy * Cyz) / Det : 0.0;
-		const double TiltDeg = FMath::RadiansToDegrees(FMath::Atan(FMath::Sqrt(A * A + B * B)));
+		double TiltDeg = FMath::RadiansToDegrees(FMath::Atan(FMath::Sqrt(A * A + B * B)));
+		if (bYoke)
+		{
+			// A yoke is measured by its sides, under the same limits (OSDS.Gameplay.Cockpit.YokeOnTheRiggedWheels proves the measure).
+			TArray<FVector> All;
+			for (const FOsdsRigSection& Section : R.SteeringWheel.Sections) for (const FVector3f& P : Section.Positions) All.Add(FVector(P));
+			double HalfW = 0.0, HalfH = 0.0;
+			Test.TestTrue(CarId + TEXT(": the yoke has four sides"), OsdsCockpitRules::MeasureYoke(All, TiltDeg, OffAxisCm, HalfW, HalfH));
+		}
 		Test.AddInfo(FString::Printf(TEXT("WHEELAXIS %s: rim centre %.2f cm off the axis, rim tilted %.2f deg on the column (%d points)"), *CarId, OffAxisCm, TiltDeg, int32(Count)));
 		Test.TestTrue(FString::Printf(TEXT("%s: the hub does not orbit (rim centre %.2f cm off the axis, at most 0.5)"), *CarId, OffAxisCm), OffAxisCm <= 0.5);
 		Test.TestTrue(FString::Printf(TEXT("%s: the rim is square to the column (%.2f deg, at most 2)"), *CarId, TiltDeg), TiltDeg <= 2.0);
@@ -450,13 +508,16 @@ bool FOsdsPresentationRigWholeWheelTest::RunTest(const FString& Parameters)
 		}
 		TArray<double> Sorted(Outer, 64);
 		Sorted.Sort();
-		const double RimCm = Sorted[32];
+		// A yoke's size is its half width; its outline is checked above, so the round rim's two checks are not its.
+		const bool bYoke = L.Profile.SteeringWheelYokeM.IsSet();
+		const FVector Yoke = L.Profile.SteeringWheelYokeM.Get(FVector::ZeroVector);
+		const double RimCm = bYoke ? 100.0 * Yoke.X : Sorted[32];
 		// The turning part reaches the rim all the way round (16 sectors; 85 % allows a squircle's
 		// flats), so a rim left on the body cannot pass by making the measured wheel smaller.
 		const double NominalCm = L.Rigged.SteeringWheelRadiusM * 100.0;
 		int32 ShortSectors = 0;
-		for (int32 K = 0; K < 64; K += 4) ShortSectors += FMath::Max(FMath::Max(Outer[K], Outer[K + 1]), FMath::Max(Outer[K + 2], Outer[K + 3])) < 0.85 * RimCm ? 1 : 0;
-		if (!TestTrue(FString::Printf(TEXT("%s: the turning rim is full size (%.1f cm of %.1f)"), *CarId, RimCm, NominalCm), RimCm > 0.85 * NominalCm)) continue;
+		for (int32 K = 0; K < 64 && !bYoke; K += 4) ShortSectors += FMath::Max(FMath::Max(Outer[K], Outer[K + 1]), FMath::Max(Outer[K + 2], Outer[K + 3])) < 0.85 * RimCm ? 1 : 0;
+		if (!bYoke && !TestTrue(FString::Printf(TEXT("%s: the turning rim is full size (%.1f cm of %.1f)"), *CarId, RimCm, NominalCm), RimCm > 0.85 * NominalCm)) continue;
 		TestEqual(CarId + TEXT(": the rim turns all the way round (sectors short of it)"), ShortSectors, 0);
 
 		auto MaterialName = [&L](const FOsdsRigSection& Section)
@@ -479,8 +540,9 @@ bool FOsdsPresentationRigWholeWheelTest::RunTest(const FString& Parameters)
 					for (int32 M = 0; M < 3; ++M)
 					{
 						const FVector P = Wheel.InverseTransformPositionNoScale(Parts[PartIndex]->PartToVehicle.TransformPosition(FVector(Section.Positions[Section.Indices[K + M]])));
-						bInWheel &= RadiusOf(P) <= 1.03 * RimCm && P.X >= -8.0 && P.X <= 2.0;
-						bOutside &= RadiusOf(P) > 1.06 * RimCm;
+						const double Edge = bYoke ? YokeOutlineCm(Yoke, FMath::Atan2(P.Z, P.Y)) : RimCm;
+						bInWheel &= RadiusOf(P) <= 1.03 * Edge && P.X >= -8.0 && P.X <= 2.0;
+						bOutside &= RadiusOf(P) > (bYoke ? Edge + YokeToleranceCm : 1.06 * RimCm);
 						bOnHub &= RadiusOf(P) <= 0.3 * RimCm && FMath::Abs(P.X) <= 8.0;
 					}
 					if (!bTurns && bInWheel) { ++StillInWheel; ++StillBy.FindOrAdd(Name); }
@@ -597,7 +659,8 @@ bool FOsdsPresentationRigAllWheelsTest::RunTest(const FString& Parameters)
 			: L.Profile.bHasSteeringWheelRim ? TEXT("declared rim, disc search") : TEXT("found by the rig");
 		AddInfo(FString::Printf(TEXT("STEERINGWHEEL %-16s %-24s rim radius %.3f m, %d triangles turn, rim %d of 16 sectors, hub points %d, spoke points %d, reaches %.1f cm toward the dash, %d body triangles still inside the wheel"),
 			*CarId, How, L.Rigged.SteeringWheelRadiusM, W.Triangles, W.RimSectors, W.HubPoints, W.MidPoints, W.DeepestCm, W.StillInside));
-		TestTrue(FString::Printf(TEXT("%s: the turning part reaches the rim in at least 13 of 16 sectors (%d)"), *CarId, W.RimSectors), W.RimSectors >= 13);
+		if (L.Profile.SteeringWheelYokeM.IsSet()) OsdsPresentationTests::CheckYokeOutline(*this, CarId, L.Rigged, L.Profile.SteeringWheelYokeM.GetValue());
+		else TestTrue(FString::Printf(TEXT("%s: the turning part reaches the rim in at least 13 of 16 sectors (%d)"), *CarId, W.RimSectors), W.RimSectors >= 13);
 		TestTrue(FString::Printf(TEXT("%s: the hub turns with the wheel (%d points near the column)"), *CarId, W.HubPoints), W.HubPoints >= 12);
 		TestTrue(FString::Printf(TEXT("%s: the spokes turn with the wheel (%d points between hub and rim)"), *CarId, W.MidPoints), W.MidPoints >= 12);
 	}

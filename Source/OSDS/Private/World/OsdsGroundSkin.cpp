@@ -25,124 +25,216 @@ static TAutoConsoleVariable<int32> CVarGroundSkin(TEXT("osds.World.GroundSkin"),
 
 namespace OsdsGroundSkin
 {
+	// Two pictures of a tile: 1024 px (0.45 m a pixel, about 0.8 s), then 2048 px (about 2.5 s) over it.
+	constexpr int32 SizePx[2] = { 1024, 2048 };
+
 	struct FJob
 	{
 		FIntPoint Tile = FIntPoint::ZeroValue;
-		FString Path;
-		int32 Tries = 0, LastService = -1; // under QueueLock
-		FThreadSafeBool bDone = false;
-		FCriticalSection Lock;
-		TFunction<void()> Late;
+		FString Dir;
+		FThreadSafeCounter Have;    // 0 none, 1 the 1024 px picture, 2 the 2048 px one
+		FThreadSafeBool bGivenUp = false;
+		FThreadSafeCounter Applied; // the best one handed to a drawn tile
+		// Under QueueLock:
+		int32 Fails = 0, LastService = -1;
+		double RetryAt = 0.0;       // a given-up tile is not asked for again before this
+		bool bAsking = false;
+		int32 Drawn = 0;            // what the tile showed when it was built
+		TFunction<void(int32)> Late;
+
+		FString Path(int32 Level) const { return FPaths::Combine(Dir, FString::Printf(TEXT("%s-%d-%d.jpg"), Level == 2 ? TEXT("naip") : TEXT("naip1k"), Tile.X, Tile.Y)); }
+		bool IsOver() const { return bGivenUp || Have.GetValue() >= 2; }
 	};
 
-	constexpr int32 SizePx = 2048;
-
-	static FString Url(const FIntPoint& Tile, int32 Service)
+	static FString Url(const FIntPoint& Tile, int32 Service, int32 Size)
 	{
-		// Two public copies of the same photographs: the Geospatial Platform's answers in 2-3 s, the USGS one in 5-15 s.
+		// Two public copies of the same photographs: the Geospatial Platform's answers 1024 px in 0.8 s and 2048 px
+		// in 2.5 s, the USGS one in about 20 s at either size (one Iowa tile each, 2026-12-16).
 		static const TCHAR* Hosts[2] = { TEXT("https://imagery.geoplatform.gov/iipp/rest/services/NAIP/NAIP_plus/ImageServer/exportImage"),
 			TEXT("https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage") };
 		constexpr double Half = 20037508.342789244, TileM = 2.0 * Half / 65536.0;
 		const double West = -Half + Tile.X * TileM, North = Half - Tile.Y * TileM;
 		return FString::Printf(TEXT("%s?bbox=%.3f,%.3f,%.3f,%.3f&bboxSR=3857&imageSR=3857&size=%d,%d&format=jpg&compressionQuality=88&bandIds=0,1,2&interpolation=RSP_BilinearInterpolation&f=image"),
-			Hosts[Service], West, North - TileM, West + TileM, North, SizePx, SizePx);
+			Hosts[Service], West, North - TileM, West + TileM, North, Size, Size);
 	}
 
 	// One request at a time to each service: alone it is answered in 2-10 s, and nine together ran out of time (2026-12-15).
 	static FCriticalSection QueueLock;
-	static TArray<TSharedPtr<FJob, ESPMode::ThreadSafe>> Waiting; // in the streamer's order, the nearest tile first
+	static TMap<FIntPoint, TSharedPtr<FJob, ESPMode::ThreadSafe>> Jobs;
+	static TArray<TSharedPtr<FJob, ESPMode::ThreadSafe>> Order; // the nearest tile first
 	static bool Busy[2] = { false, false };
-	static void Ask(const TSharedPtr<FJob, ESPMode::ThreadSafe>& Job, int32 Service);
+	// Sea tiles and a service that is down: three tries, then nothing for two minutes (estimate: polite enough).
+	constexpr double RetrySeconds = 120.0;
+	static bool bHeld = false;   // tests: nothing is sent
+	static double Skipped = 0.0; // tests: seconds added to the clock
+	static double Clock() { return FPlatformTime::Seconds() + Skipped; }
+	static void Ask(const TSharedPtr<FJob, ESPMode::ThreadSafe>& Job, int32 Service, int32 Level);
+
+	/** The next picture for a service (under QueueLock); Level says which. */
+	static TSharedPtr<FJob, ESPMode::ThreadSafe> Pick(int32 Service, int32& Level)
+	{
+		TSharedPtr<FJob, ESPMode::ThreadSafe> Best;
+		int32 BestKey = MAX_int32;
+		for (int32 i = 0; i < Order.Num(); ++i)
+		{
+			const TSharedPtr<FJob, ESPMode::ThreadSafe>& J = Order[i];
+			if (J->bAsking || J->IsOver() || (J->Fails > 0 && J->LastService == Service)) continue;
+			const int32 Want = J->Have.GetValue() + 1;
+			// A near tile's sharp picture comes before a far tile's first one. The slow service works from the far
+			// end, so the nearest tiles never wait on it; it takes first what the other one could not give.
+			int32 Key = i + (Want == 2 ? 4 : 0);
+			if (Service == 1) Key = J->Fails > 0 ? Key - 1000 : -Key;
+			if (Key < BestKey) { BestKey = Key; Best = J; Level = Want; }
+		}
+		return Best;
+	}
 
 	/** Ended: the service that has just answered, -1 for none. */
 	static void Next(int32 Ended)
 	{
 		TSharedPtr<FJob, ESPMode::ThreadSafe> Go[2];
+		int32 Level[2] = { 1, 1 };
 		{
 			FScopeLock Guard(&QueueLock);
 			if (Ended >= 0) Busy[Ended] = false;
+			if (bHeld) return;
 			for (int32 s = 0; s < 2; ++s)
 			{
-				// A photograph one service could not give goes to the other.
-				const int32 Pick = Busy[s] ? INDEX_NONE : Waiting.IndexOfByPredicate([s](const TSharedPtr<FJob, ESPMode::ThreadSafe>& J) { return J->Tries == 0 || J->LastService != s; });
-				if (Pick == INDEX_NONE) continue;
-				Go[s] = Waiting[Pick];
-				Waiting.RemoveAt(Pick);
+				if (Busy[s]) continue;
+				Go[s] = Pick(s, Level[s]);
+				if (!Go[s].IsValid()) continue;
+				Go[s]->bAsking = true;
+				Go[s]->LastService = s;
 				Busy[s] = true;
 			}
 		}
-		for (int32 s = 0; s < 2; ++s) if (Go[s].IsValid()) Ask(Go[s], s);
+		for (int32 s = 0; s < 2; ++s) if (Go[s].IsValid()) Ask(Go[s], s, Level[s]);
 	}
 
-	static void Done(const TSharedPtr<FJob, ESPMode::ThreadSafe>& Job)
+	/** A request has ended: the drawn tile gets the picture if it is a better one. */
+	void Answered(const TSharedPtr<FJob, ESPMode::ThreadSafe>& Job, int32 Level, bool bOk)
 	{
-		TFunction<void()> Late;
+		TFunction<void(int32)> Late;
+		int32 Have = 0;
 		{
-			FScopeLock Guard(&Job->Lock);
-			Job->bDone = true;
-			Late = MoveTemp(Job->Late);
-			Job->Late = nullptr;
+			FScopeLock Guard(&QueueLock);
+			Job->bAsking = false;
+			if (bOk) { Job->Have.Set(FMath::Max(Job->Have.GetValue(), Level)); Job->Fails = 0; Job->bGivenUp = false; }
+			else if (++Job->Fails >= 3) { Job->bGivenUp = true; Job->RetryAt = Clock() + RetrySeconds; }
+			Have = Job->Have.GetValue();
+			if (Job->Late && Have > Job->Drawn) { Job->Drawn = Have; Late = Job->Late; }
+			if (Have >= 2) Job->Late = nullptr; // a given-up tile keeps it for the retry
 		}
-		if (Late) Async(EAsyncExecution::ThreadPool, MoveTemp(Late));
+		if (Late) Async(EAsyncExecution::ThreadPool, [Late = MoveTemp(Late), Have]() { Late(Have); });
 	}
 
-	static void Ask(const TSharedPtr<FJob, ESPMode::ThreadSafe>& Job, int32 Service)
+	static void Ask(const TSharedPtr<FJob, ESPMode::ThreadSafe>& Job, int32 Service, int32 Level)
 	{
-		Job->LastService = Service;
-		++Job->Tries;
 		const TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
-		Request->SetURL(Url(Job->Tile, Service));
+		Request->SetURL(Url(Job->Tile, Service, SizePx[Level - 1]));
 		Request->SetVerb(TEXT("GET"));
 		Request->SetHeader(TEXT("User-Agent"), OsdsUserAgent::Get());
-		Request->SetTimeout(20.0f);
+		Request->SetTimeout(Service == 0 ? 20.0f : 40.0f);
 		Request->SetDelegateThreadPolicy(EHttpRequestDelegateThreadPolicy::CompleteOnHttpThread);
-		Request->OnProcessRequestComplete().BindLambda([Job, Service](FHttpRequestPtr, FHttpResponsePtr Response, bool bConnected)
+		Request->OnProcessRequestComplete().BindLambda([Job, Service, Level](FHttpRequestPtr, FHttpResponsePtr Response, bool bConnected)
 		{
 			// The services report their errors as JSON with code 200: only a JPEG (FF D8) is kept. A frame with nothing
-			// in it compresses to under 60 KB at this size; a desert is 250 KB and more.
+			// in it compresses to under 60 KB at 2048 px (15 KB at 1024); a desert is 250 KB and more.
+			bool bOk = false;
 			if (bConnected && Response.IsValid() && Response->GetResponseCode() == 200)
 			{
 				const TArray<uint8>& Body = Response->GetContent();
-				if (Body.Num() > 60000 && Body[0] == 0xFF && Body[1] == 0xD8)
-				{
-					FFileHelper::SaveArrayToFile(Body, *Job->Path);
-					Done(Job);
-					Next(Service);
-					return;
-				}
+				bOk = Body.Num() > (Level == 2 ? 60000 : 15000) && Body[0] == 0xFF && Body[1] == 0xD8 && FFileHelper::SaveArrayToFile(Body, *Job->Path(Level));
 			}
-			if (Job->Tries < 3)
-			{
-				{
-					FScopeLock Guard(&QueueLock);
-					Waiting.Insert(Job, 0);
-				}
-				Next(Service);
-				return;
-			}
-			UE_LOG(LogOsdsGroundSkin, Log, TEXT("Tile %d/%d: no source photograph; the basemap one stays"), Job->Tile.X, Job->Tile.Y);
-			Done(Job);
+			Answered(Job, Level, bOk);
+			if (!bOk && Job->bGivenUp) UE_LOG(LogOsdsGroundSkin, Log, TEXT("Tile %d/%d: no source photograph at %d px"), Job->Tile.X, Job->Tile.Y, SizePx[Level - 1]);
 			Next(Service);
 		});
 		Request->ProcessRequest();
 	}
 
-	TSharedPtr<FJob, ESPMode::ThreadSafe> Begin(const FIntPoint& Tile, const FString& CacheDir)
+	static bool Covered(const FIntPoint& Tile)
 	{
-		if (CVarGroundSkin.GetValueOnAnyThread() == 0 || CacheDir.IsEmpty()) return nullptr;
 		double Lon, Lat;
 		OsdsGeo::TileToLonLat(FVector2d(Tile.X + 0.5, Tile.Y + 0.5), Lon, Lat);
-		if (Lat < 24.0 || Lat > 49.6 || Lon < -125.0 || Lon > -66.5) return nullptr; // the lower 48 states
-		TSharedPtr<FJob, ESPMode::ThreadSafe> Job = MakeShared<FJob, ESPMode::ThreadSafe>();
+		return Lat >= 24.0 && Lat <= 49.6 && Lon >= -125.0 && Lon <= -66.5; // the lower 48 states
+	}
+
+	/** The tile's job (under QueueLock). One that gave up is kept, and tried again after the wait. */
+	static TSharedPtr<FJob, ESPMode::ThreadSafe> Find(const FIntPoint& Tile, const FString& CacheDir)
+	{
+		TSharedPtr<FJob, ESPMode::ThreadSafe>& Job = Jobs.FindOrAdd(Tile);
+		if (Job.IsValid() && Job->Dir == CacheDir)
+		{
+			if (Job->bGivenUp && Clock() >= Job->RetryAt) { Job->bGivenUp = false; Job->Fails = 0; }
+			return Job;
+		}
+		Job = MakeShared<FJob, ESPMode::ThreadSafe>();
 		Job->Tile = Tile;
-		Job->Path = FPaths::Combine(CacheDir, FString::Printf(TEXT("naip-%d-%d.jpg"), Tile.X, Tile.Y));
-		if (IFileManager::Get().FileExists(*Job->Path)) { Job->bDone = true; return Job; }
+		Job->Dir = CacheDir;
+		if (IFileManager::Get().FileExists(*Job->Path(2))) Job->Have.Set(2);
+		else if (IFileManager::Get().FileExists(*Job->Path(1))) Job->Have.Set(1);
+		return Job;
+	}
+
+	TSharedPtr<FJob, ESPMode::ThreadSafe> Begin(const FIntPoint& Tile, const FString& CacheDir)
+	{
+		if (CVarGroundSkin.GetValueOnAnyThread() == 0 || CacheDir.IsEmpty() || !Covered(Tile)) return nullptr;
+		TSharedPtr<FJob, ESPMode::ThreadSafe> Job;
 		{
 			FScopeLock Guard(&QueueLock);
-			Waiting.Add(Job);
+			Job = Find(Tile, CacheDir);
+			Order.AddUnique(Job);
 		}
 		Next(-1);
 		return Job;
+	}
+
+	TArray<FIntPoint> Around(const FVector2d& Focus, const FVector2d& Ahead)
+	{
+		const FIntPoint Here(FMath::FloorToInt(Focus.X), FMath::FloorToInt(Focus.Y));
+		TArray<FIntPoint> Out;
+		auto Ring = [&Out](const FIntPoint& C) { for (int32 y = -1; y <= 1; ++y) for (int32 x = -1; x <= 1; ++x) Out.AddUnique(C + FIntPoint(x, y)); };
+		Ring(Here);
+		// Moving: on along the line to where the car will be, twice as far (5 tiles at most), with the tiles beside it.
+		const FVector2d Way = Ahead - Focus;
+		const double Length = FMath::Min(2.0 * Way.Size(), 5.0);
+		const FVector2d Unit = Way.GetSafeNormal();
+		for (double D = 0.5; D <= Length; D += 0.5) Ring(FIntPoint(FMath::FloorToInt(Focus.X + Unit.X * D), FMath::FloorToInt(Focus.Y + Unit.Y * D)));
+		auto Score = [&](const FIntPoint& T)
+		{
+			const FVector2d C(T.X + 0.5, T.Y + 0.5);
+			return T == Here ? -1.0 : FVector2d::Distance(C, Focus) * 0.4 + FVector2d::Distance(C, Ahead) * 0.6;
+		};
+		Out.StableSort([&](const FIntPoint& A, const FIntPoint& B) { return Score(A) < Score(B); });
+		return Out;
+	}
+
+	void Want(const TArray<FIntPoint>& Tiles, const FString& CacheDir)
+	{
+		if (CVarGroundSkin.GetValueOnAnyThread() == 0 || CacheDir.IsEmpty()) return;
+		{
+			FScopeLock Guard(&QueueLock);
+			TMap<FIntPoint, TSharedPtr<FJob, ESPMode::ThreadSafe>> Kept;
+			Order.Reset();
+			for (const FIntPoint& Tile : Tiles)
+			{
+				if (Kept.Contains(Tile) || !Covered(Tile)) continue;
+				const TSharedPtr<FJob, ESPMode::ThreadSafe> Job = Find(Tile, CacheDir);
+				Kept.Add(Tile, Job);
+				Order.Add(Job);
+			}
+			// A tile left behind is asked for no more.
+			for (const auto& Pair : Jobs)
+			{
+				if (Kept.Contains(Pair.Key)) continue;
+				Pair.Value->Late = nullptr;
+				// Its wait is remembered, so driving back and forth does not ask again.
+				if (Pair.Value->bGivenUp && Clock() < Pair.Value->RetryAt) Kept.Add(Pair.Key, Pair.Value);
+			}
+			Jobs = MoveTemp(Kept);
+		}
+		Next(-1);
 	}
 
 	bool IsPhotograph(const TArray<FColor>& Pixels)
@@ -215,53 +307,71 @@ namespace OsdsGroundSkin
 		return true;
 	}
 
-	bool Finish(FJob& Job, double Seconds, TArray<FColor>& Pixels, int32& Width, int32& Height)
+	int32 Finish(FJob& Job, double Seconds, TArray<FColor>& Pixels, int32& Width, int32& Height)
 	{
 		const double Until = FPlatformTime::Seconds() + Seconds;
-		while (!Job.bDone && FPlatformTime::Seconds() < Until) FPlatformProcess::Sleep(0.02f);
+		while (Job.Have.GetValue() == 0 && !Job.bGivenUp && FPlatformTime::Seconds() < Until) FPlatformProcess::Sleep(0.02f);
+		const int32 Level = Job.Have.GetValue();
 		TArray<FColor> Skin;
 		int32 Size = 0;
-		if (!Job.bDone || Width != Height || !Load(Job.Path, Pixels, Width, Skin, Size)) return false;
+		if (Level == 0 || Width != Height || !Load(Job.Path(Level), Pixels, Width, Skin, Size)) return 0;
 		Pixels = MoveTemp(Skin);
 		Width = Height = Size;
-		return true;
+		Job.Applied.Set(Level);
+		return Level;
 	}
 
-	bool IsDone(const FJob& Job) { return Job.bDone; }
+	bool IsDone(const FJob& Job) { return Job.IsOver(); }
+	bool HasPicture(const FJob& Job) { return Job.Have.GetValue() > 0; }
 
-	void WhenHere(const TSharedPtr<FJob, ESPMode::ThreadSafe>& Job, const FString& Key, const TArray<FColor>& Base, int32 BaseSize)
+	void Await(const TSharedPtr<FJob, ESPMode::ThreadSafe>& Job, int32 Drawn, TFunction<void(int32)> Give)
+	{
+		if (!Job.IsValid() || Drawn >= 2) return;
+		int32 Now = 0;
+		{
+			FScopeLock Guard(&QueueLock);
+			Job->Drawn = Drawn;
+			Job->Applied.Set(Drawn);
+			const int32 Have = Job->Have.GetValue();
+			if (Have > Drawn) { Job->Drawn = Have; Now = Have; }
+			Job->Late = Have >= 2 ? TFunction<void(int32)>() : Give;
+		}
+		if (Now > 0) Async(EAsyncExecution::ThreadPool, [Give = MoveTemp(Give), Now]() { Give(Now); });
+	}
+
+	void HoldRequests(bool bHold) { FScopeLock Guard(&QueueLock); bHeld = bHold; }
+	void SkipSeconds(double Seconds) { FScopeLock Guard(&QueueLock); Skipped += Seconds; }
+
+	void WhenHere(const TSharedPtr<FJob, ESPMode::ThreadSafe>& Job, const FString& Key, const TArray<FColor>& Base, int32 BaseSize, int32 Drawn)
 	{
 		if (!Job.IsValid() || Base.Num() != BaseSize * BaseSize) return;
-		TFunction<void()> Work = [Path = Job->Path, Key, Base, BaseSize]()
+		TFunction<void(int32)> Work = [Weak = TWeakPtr<FJob, ESPMode::ThreadSafe>(Job), Key, Base, BaseSize](int32 Level)
 		{
+			const TSharedPtr<FJob, ESPMode::ThreadSafe> Held = Weak.Pin();
+			if (!Held.IsValid() || IsEngineExitRequested()) return;
 			TArray<FColor> Skin;
 			int32 Size = 0;
-			const bool bRead = !IsEngineExitRequested() && Load(Path, Base, BaseSize, Skin, Size);
-			UE_LOG(LogOsdsGroundSkin, Log, TEXT("%s: late photograph %s"), *Key, bRead ? TEXT("read") : TEXT("not usable"));
+			const bool bRead = Load(Held->Path(Level), Base, BaseSize, Skin, Size);
+			UE_LOG(LogOsdsGroundSkin, Log, TEXT("%s: late photograph %d px %s"), *Key, SizePx[Level - 1], bRead ? TEXT("read") : TEXT("not usable"));
 			if (!bRead) return;
 			TSharedRef<TArray<TArray<FColor>>> Mips = MakeShared<TArray<TArray<FColor>>>();
 			UOsdsWorldResources::BuildMipChain(Skin, Size, Size, true, *Mips);
 			Pack(*Mips, Size, Size);
-			AsyncTask(ENamedThreads::GameThread, [Mips, Key, Size]()
+			AsyncTask(ENamedThreads::GameThread, [Held, Mips, Key, Size, Level]()
 			{
 				// The tile may still be on its way in: try until it is drawn, a minute at most.
-				FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Mips, Key, Size, Tries = 0](float) mutable
+				FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Held, Mips, Key, Size, Level, Tries = 0](float) mutable
 				{
+					if (Held->Applied.GetValue() >= Level) return false; // the sharper one got there first
 					const auto& Swap = FOsdsNeuralDetail::Get().OnEnhanced;
-					if (Swap && Swap(Key, *Mips, Size, Size)) return false;
+					if (Swap && Swap(Key, *Mips, Size, Size)) { Held->Applied.Set(Level); return false; }
 					if (++Tries < 120) return true;
 					UE_LOG(LogOsdsGroundSkin, Log, TEXT("%s: no tile drew it within a minute"), *Key);
 					return false;
 				}), 0.5f);
 			});
 		};
-		bool bNow = false;
-		{
-			FScopeLock Guard(&Job->Lock);
-			if (Job->bDone) bNow = true;
-			else Job->Late = MoveTemp(Work);
-		}
-		if (bNow) Async(EAsyncExecution::ThreadPool, MoveTemp(Work));
+		Await(Job, Drawn, MoveTemp(Work));
 	}
 
 	// ---- BC1

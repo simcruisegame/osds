@@ -57,7 +57,7 @@ static TAutoConsoleVariable<float> CVarRumbleStrength(
 
 static TAutoConsoleVariable<float> CVarWheelMaxTorque(
 	TEXT("osds.Wheel.MaxTorqueNm"), 2.5f,
-	TEXT("The steering wheel's peak force-feedback torque, N m (2.2-2.5 for Logitech G29/G923, 5-25 for direct-drive bases): the rim torque that maps to full force."));
+	TEXT("The steering wheel's peak force-feedback torque, N m (2.2-2.5 for Logitech G29/G923, 5-25 for direct-drive bases): scales the force curve before compression."));
 
 static TAutoConsoleVariable<int32> CVarWheelForceSign(
 	TEXT("osds.Wheel.ForceSign"), 1,
@@ -458,7 +458,7 @@ void AOsdsPlayerController::UpdateWheel(FOsdsRawControls& Raw, float DeltaTime)
 	const double RimTorqueNm = Telemetry.RackAligningTorqueNm / Ratio;
 	const double MaxTorqueNm = FMath::Max(static_cast<double>(CVarWheelMaxTorque.GetValueOnGameThread()), 0.1);
 	const double Sign = CVarWheelForceSign.GetValueOnGameThread() < 0 ? -1.0 : 1.0;
-	const double Constant = FMath::Clamp(Sign * RimTorqueNm / MaxTorqueNm, -1.0, 1.0) * Strength;
+	const double Constant = Sign * OsdsWheelForce(RimTorqueNm, MaxTorqueNm) * Strength;
 	const double Speed = FMath::Abs(Telemetry.BodyVelocityMps.X);
 	const double Spring = 0.06 * Strength;
 	const double Damper = (0.18 - 0.08 * FMath::Clamp(Speed / 25.0, 0.0, 1.0)) * Strength;

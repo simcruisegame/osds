@@ -211,6 +211,23 @@ bool FOsdsLandscapeStreamedFootprintTest::RunTest(const FString& Parameters)
 	CheckFootprint({{100, 100}, {102, 100}, {102, 101}}, 500.0);
 	// Build again from the regional input after the first tile is evicted.
 	CheckFootprint({{102, 100}, {102, 101}}, 600.0);
+
+	// The hole's whole rim hangs down: a wall of the rim's length times the depth, and none anywhere else.
+	for (const TArray<FIntPoint>& Tiles : { TArray<FIntPoint>{{101, 100}}, TArray<FIntPoint>{{101, 100}, {102, 100}} })
+	{
+		TArray<FVector> Positions = BasePositions, Normals;
+		Normals.Init(FVector::UpVector, Positions.Num());
+		TArray<int32> Indices = BaseIndices;
+		AOsdsRegionalTerrain::CutVisibleTileFootprints(Tiles, RegionCentre, 10.0, Positions, Normals, Indices);
+		const int32 Before = Indices.Num();
+		AOsdsRegionalTerrain::AddApertureSkirts(Tiles, RegionCentre, 10.0, 5.0, Positions, Normals, Indices);
+		double Wall = 0.0;
+		for (int32 I = Before; I < Indices.Num(); I += 3)
+			Wall += 0.5 * FVector::CrossProduct(Positions[Indices[I + 1]] - Positions[Indices[I]], Positions[Indices[I + 2]] - Positions[Indices[I]]).Size();
+		const double Rim = 10.0 * (Tiles.Num() + 2); // the side on the land's own edge has no triangle to hang from
+		TestTrue(FString::Printf(TEXT("%d cut tiles: %.1f of wall, rim %.0f x 5"), Tiles.Num(), Wall, Rim), FMath::IsNearlyEqual(Wall, 5.0 * Rim, 0.01));
+		TestEqual(TEXT("every wall corner has a normal"), Positions.Num(), Normals.Num());
+	}
 	return true;
 }
 

@@ -4,12 +4,15 @@
 // release notes. It waits for the Ocean Drive start, starts a route, and takes the
 // HUD with the route, the pause menu, the route planner with two stops, Tune car and
 // Seat & view, then quits. It always ends: after 300 s it quits whatever happened.
+// With -OsdsUiShotsCar=<file.glb> it tries Add your car instead, with the player's own keys.
 
 #include "Containers/Ticker.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "Framework/Application/SlateApplication.h"
 #include "Gameplay/OsdsGameMode.h"
 #include "Gameplay/OsdsPauseMenu.h"
+#include "Gameplay/OsdsPlayerCameraManager.h"
 #include "Gameplay/OsdsPlayerController.h"
 #include "Gameplay/OsdsRouteSubsystem.h"
 #include "HAL/PlatformMisc.h"
@@ -18,6 +21,7 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
+#include "Vehicle/OsdsCarImport.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsUiShots, Log, All);
 
@@ -60,6 +64,58 @@ namespace
 			UE_LOG(LogOsdsUiShots, Display, TEXT("UISHOT %s"), *Path);
 		}
 
+		/** A key as the player presses it: the menus get it through Slate, the car through the input stack. */
+		static void Key(const FKey& K, bool bDown = true, bool bUp = true)
+		{
+			const FKeyEvent Event(K, FModifierKeysState(), 0, false, 0, 0);
+			if (bDown) FSlateApplication::Get().ProcessKeyDownEvent(Event);
+			if (bUp) FSlateApplication::Get().ProcessKeyUpEvent(Event);
+		}
+
+		/** -OsdsUiShotsCar=<file.glb>: adds that car through the menus, drives it, turns it round and removes it. */
+		FString CarFile;
+		void CarStep(AOsdsPlayerController* PC, const AOsdsGameMode* Mode)
+		{
+			const TArray<FString> Mine = OsdsCarImport::ImportedIds();
+			const bool bInMine = Mine.Contains(Mode->GetCarId());
+			const int32 MineRow = 1 + OsdsCarImport::FindModels(5).Num(); // the list: Choose a file, the downloads, then the player's cars
+			switch (Step)
+			{
+			case 30:
+				if (!Mine.IsEmpty()) { UE_LOG(LogOsdsUiShots, Error, TEXT("ADDCAR FAIL: a car is there already")); Next(0.0); Step = 60; break; }
+				PC->OpenAddCarDrives(CarFile); Next(1.5); break;
+			case 31: Key(EKeys::Enter); Next(0.5); break;
+			case 32: Shot(TEXT("1-busy.png")); Next(1.0); break;
+			case 33: if (bInMine) { UE_LOG(LogOsdsUiShots, Display, TEXT("ADDCAR added and driven: %s"), *Mode->GetCarId()); Next(4.0); } break;
+			case 34: Shot(TEXT("2-added.png")); Next(1.0); break;
+			case 35: Key(EKeys::W, true, false); Next(5.0); break;
+			case 36: Shot(TEXT("3-driving.png")); Next(0.5); break;
+			case 37: Key(EKeys::D, true, false); Next(0.8); break;
+			case 38: Shot(TEXT("4-steering.png")); Next(0.3); break;
+			case 39: Key(EKeys::D, false, true); Key(EKeys::W, false, true); Key(EKeys::S, true, false); Next(4.0); break;
+			case 40: Key(EKeys::S, false, true); if (AOsdsPlayerCameraManager* Camera = Cast<AOsdsPlayerCameraManager>(PC->PlayerCameraManager)) Camera->SetView(EOsdsView::Driver); Next(1.5); break;
+			case 41: Shot(TEXT("5-driver-view.png")); Next(0.5); break;
+			case 42: PC->OpenAddCar(); Next(1.5); break;
+			case 43: for (int32 i = 0; i < MineRow; ++i) Key(EKeys::Down); Next(0.5); break;
+			case 44: Shot(TEXT("6-in-the-list.png")); Next(0.5); break;
+			case 45: Key(EKeys::Enter); Next(1.0); break;
+			case 46: Key(EKeys::Down); Shot(TEXT("7-its-menu.png")); Next(0.5); break;
+			case 47: Key(EKeys::Enter); Next(8.0); break;
+			case 48: Shot(TEXT("8-turned-round.png")); Next(0.5); break;
+			case 49: PC->OpenAddCar(); Next(1.5); break;
+			case 50: for (int32 i = 0; i < MineRow; ++i) Key(EKeys::Down); Key(EKeys::Enter); Next(1.0); break;
+			case 51: Key(EKeys::Down); Key(EKeys::Down); Key(EKeys::Enter); Next(1.0); break;
+			case 52: Key(EKeys::Down); Shot(TEXT("9-remove.png")); Next(0.5); break;
+			case 53: Key(EKeys::Enter); Next(5.0); break;
+			case 54:
+				Shot(TEXT("10-removed.png"));
+				UE_LOG(LogOsdsUiShots, Display, TEXT("ADDCAR %s: %d cars left, now in %s"), Mine.IsEmpty() && !bInMine ? TEXT("PASS") : TEXT("FAIL"), Mine.Num(), *Mode->GetCarId());
+				Next(1.0);
+				break;
+			default: Step = 24; break;
+			}
+		}
+
 		void Next(double Wait) { ++Step; StepAt = Clock + Wait; }
 
 		bool Tick(float DeltaTime)
@@ -77,10 +133,15 @@ namespace
 			const AOsdsGameMode* Mode = World ? World->GetAuthGameMode<AOsdsGameMode>() : nullptr;
 			UOsdsRouteSubsystem* Gps = UOsdsRouteSubsystem::Get(World);
 			if (!PC || !Mode || !Gps) return true;
+			if (Step >= 30) { CarStep(PC, Mode); return true; }
 			switch (Step)
 			{
 			case 0: // the road is built and the car is on it
-				if (Mode->IsDriveReady() && PC->HasVehicle()) Next(12.0);
+				if (Mode->IsDriveReady() && PC->HasVehicle())
+				{
+					Next(12.0);
+					if (FParse::Value(FCommandLine::Get(), TEXT("OsdsUiShotsCar="), CarFile)) Step = 30;
+				}
 				break;
 			case 1:
 				Gps->StartRoute({ Stop(TEXT("5th Street"), -80.1336, 25.7739), Stop(TEXT("Collins Park"), -80.1290, 25.7930) });
@@ -112,7 +173,11 @@ namespace
 			case 17: Shot(TEXT("best-laps.png")); Next(1.0); break;
 			case 18: PC->OpenPauseMenu(3); Next(2.5); break;
 			case 19: Shot(TEXT("settings.png")); Next(1.0); break;
-			case 20:
+			case 20: PC->OpenAddCar(); Next(2.5); break;
+			case 21: Shot(TEXT("add-your-car.png")); Next(1.0); break;
+			case 22: PC->OpenAddCarDrives(TEXT("C:/Meshy_AI_Red_Coupe_0512_texture.glb")); Next(2.5); break;
+			case 23: Shot(TEXT("add-your-car-drives.png")); Next(1.0); break;
+			case 24:
 				PC->CloseOverlays();
 				UE_LOG(LogOsdsUiShots, Display, TEXT("UISHOTS DONE in %s"), *Dir);
 				FPlatformMisc::RequestExit(false);
