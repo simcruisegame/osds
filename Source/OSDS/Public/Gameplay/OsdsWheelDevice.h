@@ -5,6 +5,18 @@
 #include "CoreMinimal.h"
 #include "Templates/UniquePtr.h"
 
+/** Linear near the centre. Above a quarter of rated torque (tuning estimate), compress
+ * smoothly towards full scale so changes in tyre load still reach a low-torque wheel. */
+inline double OsdsWheelForce(double RimNm, double RatedNm)
+{
+	if (!FMath::IsFinite(RimNm) || !FMath::IsFinite(RatedNm) || RatedNm <= 0.0) return 0.0;
+	const double Magnitude = FMath::Abs(RimNm) / RatedNm;
+	constexpr double Knee = 0.25;
+	if (Magnitude <= Knee) return RimNm / RatedNm;
+	const double Range = 1.0 - Knee;
+	return FMath::Sign(RimNm) * (1.0 - Range * Range / (Range + Magnitude - Knee));
+}
+
 /** One frame of a USB racing wheel (steering wheel, pedals, paddles), read through Windows GameInput. */
 struct FOsdsWheelReading
 {

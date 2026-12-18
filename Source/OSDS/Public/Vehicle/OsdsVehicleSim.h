@@ -311,6 +311,7 @@ private:
 	int32 AutoPhase = 0;
 	double AutoPhaseTimeS = 0.0;
 	double SinceGearStepS = 10.0;
+	double RearLockHoldS = 0.0;
 	bool bAutoBlip = false;
 	bool bAutoDownshift = false;
 	double AutoBlipTargetRpm = 0.0;

@@ -2,6 +2,8 @@
 import path from 'node:path';
 
 const managed = /^(?:manifest|[vh]-\d+-\d+|a-(?:hi-naip-|ak-usfs-)?\d+-\d+\.(?:jpg|png)(?:\.miss)?|a16-\d+-\d+\.jpg(?:\.miss)?|s-[0-9a-f]+|(?:usgs-dem|roof-wesm|roof-ept|roof-laz|roof-district-v[12]|road-crossfall-v1|lane-layout-v1|lane-widths-v1|lane-counts-v1|lane-roads|snow-terra|ridge-aerial|summit-snow|snow-stac|ridge-band|shrub|banks-v1|forest-v1|relief|naip-low|ov|nsi-uses|vmap|scene-list|street-osm|panoramax|inventory|crown-poly|civic-pits|civic-pavement|metar|kv\d+|[cs]\d+)-[A-Za-z0-9._-]+)$/;
+export const mapCacheBytes = 2 * 1024 ** 3;
+const drivingData = /^(?:manifest|[vh]-\d+-\d+)$/;
 const handoffMs = 60_000;
 // Per-tile retry records (usgs-ground.mjs elevationGate) only matter inside
 // their 20-minute retry window; older ones are removed whatever the budget.
@@ -29,7 +31,7 @@ function trimSourceState(absolute, time) {
 // Preserve access recency independently of the modification date used by HTTP TTLs.
 export function trimSourceCache(directory, budget, result, time = Date.now()) {
  const absolute = path.resolve(directory);
- trimSourceState(absolute, time);
+
  const protectedFiles = new Set();
  const files = [result?.aerial, result?.grid, result?.middle, result?.roadMask, result?.seaMask, result?.manifest, result?.png, result?.file, ...(Array.isArray(result?.images) ? result.images : []).map(image => image?.name), ...(Array.isArray(result?.photos) ? result.photos : []).map(p => p?.name), ...(result?.frames ?? []).map(f => f.imagePath)];
  for (const name of files) {
@@ -41,6 +43,16 @@ export function trimSourceCache(directory, budget, result, time = Date.now()) {
   if (!st?.isFile() || time-st.atimeMs < 5000) continue;
   try { fs.utimesSync(file,time/1000,st.mtimeMs/1000); } catch (err) { if (err.code !== 'ENOENT') throw err; }
  }
+ // Helpers run per tile. Touch handed-off files every time, but share a sweep
+ // interval across processes so revisiting a large cache stays cheap.
+ if (budget === mapCacheBytes) {
+  const stamp=path.join(absolute,'.source-state','last-sweep');
+  try {
+   if(time-(fs.statSync(stamp,{throwIfNoEntry:false})?.mtimeMs??0)<30_000)return;
+   fs.writeFileSync(stamp,'');
+  }catch{} // A missing state directory simply disables throttling.
+ }
+ trimSourceState(absolute,time);
  const rows=[];
  let size=0;
  for (const name of fs.readdirSync(absolute)) {
@@ -51,10 +63,10 @@ export function trimSourceCache(directory, budget, result, time = Date.now()) {
   size+=st.size;
   const lastUse=Math.max(st.atimeMs,st.mtimeMs);
   if (!protectedFiles.has(file) && time-lastUse>handoffMs)
-   rows.push({file,size:st.size,lastUse});
+   rows.push({file,size:st.size,lastUse,priority:Number(drivingData.test(name))});
  }
  if (size<=budget) return;
- rows.sort((a,b)=>a.lastUse-b.lastUse);
+ rows.sort((a,b)=>a.priority-b.priority || a.lastUse-b.lastUse);
  for (const row of rows) {
   if (size<=budget) break;
   // Concurrent helpers may have just refreshed or handed off an old entry.

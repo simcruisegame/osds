@@ -52,6 +52,17 @@ public:
 	 *  with 3 and one extra route slot every tile is ready 2 s before the car at 320 km/h with 8 s loads (that test's
 	 *  simulated figure; 8 s loads are an estimate). */
 	int32 MaxRouteReach = 3;
+	/** Minimum target distance at 6 m/s and above, subject to MaxRouteReach. A tile is about 430 m: at town speed
+	 *  the 2 x load + 4 s line stayed inside the next tile, so trees and houses appeared one tile ahead, in plain sight. */
+	static constexpr double BufferAheadM = 1000.0; // (estimate: trees draw to 600 m)
+	/** Metres of line ahead of a car at SpeedMps when a tile takes LoadS to load. */
+	static double LookAheadM(double SpeedMps, double LoadS, double MarginS)
+	{
+		const double Moving = FMath::Clamp((SpeedMps - 2.0) / 4.0, 0.0, 1.0); // none while it stands or creeps: no heading yet
+		return FMath::Max(SpeedMps * FMath::Max(5.0, 2.0 * LoadS + MarginS), Moving * BufferAheadM);
+	}
+	/** Tiles this near the line (tiles) are built too, after the line and the ring: what stands beside the road far ahead. */
+	static constexpr double RouteSide = 0.3;
 	/** Route tiles may hold this many jobs more than MaxInFlight while the car moves, the road ahead first
 	 *  (estimate: one more helper process). */
 	int32 RouteExtraSlots = 1;
@@ -98,7 +109,7 @@ public:
 	int32 NumResident() const { return Resident.Num(); }
 	int32 NumInFlight() const { return InFlight.Num(); }
 	/** The ring plus its hysteresis, and a line of route tiles beyond it. */
-	int32 MaxResident() const { return FMath::Square(2 * (RingRadius + 1) + 1) + 4 * FMath::Max(MaxRouteReach - RingRadius, 0) + Held.Num(); }
+	int32 MaxResident() const { return FMath::Square(2 * (RingRadius + 1) + 1) + 6 * FMath::Max(MaxRouteReach - RingRadius, 0) + Held.Num(); }
 	/** Whether a tile is on the route now (the line from the car to where it will be). */
 	bool IsOnRoute(const FIntPoint& Tile) const { return Route.Contains(Tile); }
 

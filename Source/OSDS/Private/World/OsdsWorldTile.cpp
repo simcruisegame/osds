@@ -13,6 +13,9 @@
 #include "World/OsdsScan.h"
 
 #include "Misc/Parse.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#endif
 
 #include "Misc/CommandLine.h"
 
@@ -61,7 +64,8 @@ namespace
 	{
 		struct FShare { int32 UpTo; const TCHAR* Id; };
 		static const FShare Shares[] = {
-			{ 25, TEXT("nb1999") }, { 50, TEXT("mustang65") }, { 115, TEXT("model3") },
+			// Keep the two roadsters occasional nationwide (estimated mix).
+			{ 9, TEXT("nb1999") }, { 16, TEXT("mustang65") }, { 99, TEXT("model3") },
 			{ 180, TEXT("odyssey18") }, { 256, TEXT("crv25") },
 		};
 		for (const FShare& Share : Shares)
@@ -99,6 +103,77 @@ namespace
 		return FLinearColor(Shades[0].Colour);
 	}
 }
+
+namespace
+{
+	// The builder emits both curbs interleaved. Compare the nearest earlier stall
+	// along this curb within two spaces, even when the intervening space is empty.
+	void VaryParkedRow(TArray<FOsdsParkedCar>& Stalls)
+	{
+		for (int32 I = 1; I < Stalls.Num(); ++I)
+		{
+			FOsdsParkedCar& Car = Stalls[I];
+			const FOsdsParkedCar* Neighbour = nullptr;
+			double BestSq = FMath::Square(1450.0); // cm, two 6.7 m stalls plus bend allowance (estimate)
+			const FVector Right = FRotator(0.0, Car.YawDeg + 90.0, 0.0).Vector();
+			for (int32 J = I - 1; J >= FMath::Max(0, I - 8); --J)
+			{
+				const FVector Delta = Stalls[J].LocationCm - Car.LocationCm;
+				if (Delta.SizeSquared() < BestSq && FMath::Abs(Delta.Dot(Right)) < 250.0)
+				{
+					BestSq = Delta.SizeSquared();
+					Neighbour = &Stalls[J];
+				}
+			}
+			if (!Neighbour) continue;
+			// Compare resolved models: an unloaded heavy model can become a different car.
+			const TCHAR* Previous = OsdsParkedCars::CarFor(Neighbour->Pick);
+			for (int32 Attempt = 0; Attempt < 3 && FCString::Strcmp(OsdsParkedCars::CarFor(Car.Pick), Previous) == 0; ++Attempt)
+			{
+				Car.Pick = static_cast<uint8>(Car.Pick + 85);
+			}
+			// A quarter turn clears even the widest shade band (white, 64 picks).
+			if (ParkedColourFor(Car.Colour) == ParkedColourFor(Neighbour->Colour))
+			{
+				Car.Colour = static_cast<uint8>(Car.Colour + 64);
+			}
+		}
+	}
+}
+
+#if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsParkedRowTest, "OSDS.World.ParkedRow",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FOsdsParkedRowTest::RunTest(const FString&)
+{
+	TArray<FOsdsParkedCar> Row;
+	for (double X : { 0.0, 670.0, 2010.0 })
+	{
+		for (double Y : { 0.0, 740.0 })
+		{
+			FOsdsParkedCar& Car = Row.AddDefaulted_GetRef();
+			Car.LocationCm = FVector(X, Y, 0.0);
+			Car.Pick = 12;
+			Car.Colour = 200;
+		}
+	}
+	TArray<FOsdsParkedCar> Repeat = Row;
+	VaryParkedRow(Row);
+	VaryParkedRow(Repeat);
+	for (int32 I = 0; I < Row.Num(); ++I)
+	{
+		TestTrue(TEXT("Repeatable picks"), Row[I].Pick == Repeat[I].Pick && Row[I].Colour == Repeat[I].Colour);
+		if (I < 2) TestTrue(TEXT("First on each curb unchanged"), Row[I].Pick == 12 && Row[I].Colour == 200);
+		else
+		{
+			TestTrue(TEXT("Different models"), FCString::Strcmp(OsdsParkedCars::CarFor(Row[I].Pick), OsdsParkedCars::CarFor(Row[I - 2].Pick)) != 0);
+			TestTrue(TEXT("Different paint"), ParkedColourFor(Row[I].Colour) != ParkedColourFor(Row[I - 2].Colour));
+		}
+	}
+	return true;
+}
+#endif
 
 TArray<FString> OsdsParkedCars::AllCarIds()
 {
@@ -385,6 +460,7 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 	if (Resources && CVarParkedCars.GetValueOnGameThread() != 0)
 	{
 		ParkedWaiting = MoveTemp(InBuild->ParkedCars);
+		VaryParkedRow(ParkedWaiting);
 	}
 	InBuild->ParkedCars.Empty();
 

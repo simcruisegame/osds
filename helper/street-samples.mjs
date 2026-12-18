@@ -135,7 +135,7 @@ export function selectSequence(rows,center,excluded=new Set()) {
 
 function trimSamples(cache,keep) {
  // Independent upper bounds prevent image sampling from consuming the entire
- // shared 96 MiB geographic cache or accumulating unlimited tiny miss files.
+ // shared 2 GiB geographic cache or accumulating unlimited tiny miss files.
  const items=[];
  for(const name of fs.readdirSync(cache)){
   if(!/^kv1-(?:near-\d+-\d+\.json|frame-\d+\.jpg|(?:area-\d+-\d+|frame-\d+)\.miss)$/.test(name))continue;

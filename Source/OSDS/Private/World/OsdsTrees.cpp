@@ -752,8 +752,8 @@ bool AOsdsTrees::BuildMeshes()
 				{
 					const float FadeIn[3] = { 0.f, LodSwitch(0), LodSwitch(1) };
 					static const float BandIn[3] = { 0.f, LodBandCm[0], LodBandCm[1] };
-					const float FadeOut[3] = { LodSwitch(0), LodSwitch(1), 1.0e9f };
-					static const float BandOut[3] = { LodBandCm[0], LodBandCm[1], 1.f };
+					const float FadeOut[3] = { LodSwitch(0), LodSwitch(1), 55000.f };
+					static const float BandOut[3] = { LodBandCm[0], LodBandCm[1], 5000.f };
 					for (UMaterialInterface*& M : Slots)
 					{
 						// From the base material with the slot's overrides copied (its leaf texture and
@@ -877,12 +877,21 @@ bool AOsdsTrees::BuildMeshes()
 		Sage->SetVectorParameterValue(TEXT("Tint"), SageTint);
 		ShrubRing = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
 		ShrubRing->SetStaticMesh(Meshes[2]);
-		ShrubRing->SetMaterial(0, Bark);
+		// Fade wood and leaves together over the last 100 m before the 450 m hard cull.
+		UMaterialInstanceDynamic* ShrubBark = UMaterialInstanceDynamic::Create(BarkBase, this);
+		ShrubBark->CopyParameterOverrides(Bark);
+		Materials.Add(ShrubBark);
+		for (UMaterialInstanceDynamic* Part : { ShrubBark, Sage })
+		{
+			Part->SetScalarParameterValue(TEXT("FadeOut"), 40000.f);
+			Part->SetScalarParameterValue(TEXT("BandOut"), 5000.f);
+		}
+		ShrubRing->SetMaterial(0, ShrubBark);
 		ShrubRing->SetMaterial(1, Sage);
 		ShrubRing->SetMobility(EComponentMobility::Movable);
 		ShrubRing->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		ShrubRing->SetupAttachment(RootComponent);
-		ShrubRing->SetCullDistances(0, 25000);
+		ShrubRing->SetCullDistances(0, 45000); // 450 m (estimate) to reduce pop-in on open land
 		ShrubRing->SetCastShadow(true);
 		ShrubRing->bAffectDistanceFieldLighting = false;
 		ShrubRing->RegisterComponent();
@@ -1355,7 +1364,7 @@ void AOsdsTrees::Tick(float DeltaSeconds)
 	{
 		SeenTitle = Stream->GetTitle();
 		Canopy.Reset();
-		Fetches.Reset();
+		// Keep outstanding jobs counted across jumps. Canopy data is keyed by global tile ID.
 		RetryAt.Reset();
 		Shown.Reset();
 		for (TPair<FIntPoint, FTileTrees>& Pair : TileTrees) DropTileComponents(Pair.Value);
@@ -1370,27 +1379,39 @@ void AOsdsTrees::Tick(float DeltaSeconds)
 	const double Now = FPlatformTime::Seconds();
 	const FOsdsAtlasConfig Config = FOsdsAtlasConfig::ResolveDefault();
 
-	// The tiles there are now; ask for the trees of each once (two at a time).
+	// Canopy requests only need a global tile ID. Overlap the inner ring with terrain
+	// builds, but never plant until the tile is installed. Re-rank each tick, no backlog.
 	TSet<FIntPoint> Present;
-	int32 Running = 0;
-	for (const TPair<FIntPoint, TSharedPtr<FFetch, ESPMode::ThreadSafe>>& Pair : Fetches) Running += Pair.Value->bDone ? 0 : 1;
-	for (int32 dx = -3; dx <= 3; ++dx)
-	for (int32 dy = -3; dy <= 3; ++dy)
+	struct FCanopyCandidate { FIntPoint Id; double Score; };
+	TArray<FCanopyCandidate, TInlineAllocator<49>> Candidates;
+	// Start workers while the drive is still loading. There may be no pawn yet.
+	FVector Velocity;
+	const FVector Here = Stream->CurrentFocus(Velocity);
+	const FIntPoint Center = Frame.TileAtWorldCm(Here);
 	{
-		const APlayerController* Player = GetWorld()->GetFirstPlayerController();
-		const APawn* Car = Player ? Player->GetPawn() : nullptr;
-		if (!Car) continue;
-		const FIntPoint Id = Frame.TileAtWorldCm(Car->GetActorLocation()) + FIntPoint(dx, dy);
-		const AOsdsWorldTile* Tile = Stream->GetTile(Id);
-		if (!Tile || !Tile->GetBuild()) continue;
-		Present.Add(Id);
-		if (Canopy.Contains(Id) || Fetches.Contains(Id) || Running >= 2 || !Config.IsConfigured()) continue;
-		if (const double* Retry = RetryAt.Find(Id); Retry && *Retry > Now) continue;
-		double Lon = 0.0, Lat = 0.0;
-		Frame.WorldCmToLonLat(Tile->GetActorLocation() + FVector(Frame.TileSizeCm() * 0.5, Frame.TileSizeCm() * 0.5, 0.0), Lon, Lat);
+		const FVector Ahead = Here + Velocity * 4.0;
+		const FVector2d Focus = Frame.WorldCmToTileCoord(FVector2d(Here.X, Here.Y));
+		const FVector2d Lead = (Frame.WorldCmToTileCoord(FVector2d(Ahead.X, Ahead.Y)) - Focus).GetClampedToMaxSize(0.75);
+		for (int32 dx = -3; dx <= 3; ++dx)
+		for (int32 dy = -3; dy <= 3; ++dy)
+		{
+			const FIntPoint Id = Center + FIntPoint(dx, dy);
+			const AOsdsWorldTile* Tile = Stream->GetTile(Id);
+			if (Tile && Tile->GetBuild()) Present.Add(Id);
+			else if (FMath::Max(FMath::Abs(dx), FMath::Abs(dy)) > FMath::Min(1, Stream->RingRadius)) continue;
+			if (Canopy.Contains(Id) || Fetches.Contains(Id) || !Config.IsConfigured()) continue;
+			if (const double* Retry = RetryAt.Find(Id); Retry && *Retry > Now) continue;
+			const FVector2d Offset = FVector2d(Id.X + 0.5, Id.Y + 0.5) - Focus;
+			Candidates.Add({ Id, Id == Center ? -1.0 : (Offset - Lead).SizeSquared() });
+		}
+	}
+	Candidates.Sort([](const FCanopyCandidate& A, const FCanopyCandidate& B) { return A.Score < B.Score; });
+	for (const FCanopyCandidate& Candidate : Candidates)
+	{
+		if (Fetches.Num() >= 2) break;
+		const FIntPoint Id = Candidate.Id;
 		TSharedPtr<FFetch, ESPMode::ThreadSafe> Job = MakeShared<FFetch, ESPMode::ThreadSafe>();
 		Fetches.Add(Id, Job);
-		++Running;
 		Async(EAsyncExecution::ThreadPool, [Job, Config, Id]()
 		{
 			FOsdsAtlasRequest Request;
@@ -1445,7 +1466,11 @@ void AOsdsTrees::Tick(float DeltaSeconds)
 	}
 	if (ShrubFetches.Num() == 0 && Config.IsConfigured())
 	{
-		for (const FIntPoint& Id : Present)
+		// The district under the car goes first, including while the tiles are being built.
+		TArray<FIntPoint, TInlineAllocator<32>> DistrictTiles;
+		DistrictTiles.Add(Center);
+		for (const FIntPoint& TileId : Present) if (TileId != Center) DistrictTiles.Add(TileId);
+		for (const FIntPoint& Id : DistrictTiles)
 		{
 			const FIntPoint District(Id.X >> 4, Id.Y >> 4);
 			if (ShrubMasks.Contains(District)) continue;

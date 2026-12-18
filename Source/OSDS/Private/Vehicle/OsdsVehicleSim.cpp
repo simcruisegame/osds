@@ -180,6 +180,7 @@ void FOsdsVehicleSim::ResetShiftQueue()
 	AutoPhase = 0;
 	AutoPhaseTimeS = 0.0;
 	SinceGearStepS = 10.0;
+	RearLockHoldS = 0.0;
 	bAutoBlip = false;
 	bAutoDownshift = false;
 }
@@ -946,16 +947,31 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 	const double SignDirection = State.bInReverse ? -1.0 : 1.0;
 	State.ShiftTimeS = FMath::Max(0.0, State.ShiftTimeS - Dt);
 	State.SinceShiftS += Dt;
-	if (!State.bManual && State.ShiftTimeS <= 0.0 && !State.bInReverse)
+	// A mechanical handbrake can stop a driven rear axle while the car is still moving.
+	// Ignore its shift signal through lever release and briefly while the tyres spin back up.
+	// End the hold as soon as the axle catches up, at walking pace or after 250 ms.
+	if (State.bManual || State.bInReverse || Velocity.SizeSquared2D() <= 4.0)
+	{
+		RearLockHoldS = 0.0;
+	}
+	else if ((Controls.bHandbrake || State.HandbrakeAmount > 0.0) &&
+		Car.ParkingBrakeType != TEXT("electric") && Car.IsDrivenWheel(2))
+	{
+		RearLockHoldS = 0.25;
+	}
+	else if (RearLockHoldS > 0.0)
+	{
+		RearLockHoldS = FMath::Abs(DrivenOmega()) * TireRadiusM >= 0.8 * FMath::Abs(Speed)
+			? 0.0 : FMath::Max(0.0, RearLockHoldS - Dt);
+	}
+	if (!State.bManual && State.ShiftTimeS <= 0.0 && !State.bInReverse && RearLockHoldS <= 0.0)
 	{
 		// The shift map follows the pedal (Throttle is the driver's pedal here,
 		// before traction control trims it). It reads the road speed, as a gearbox's
 		// controller reads its output shaft, not the engine's speed: through a shift and
 		// with the clutch slipping the engine runs apart from the road (it dropped to idle
 		// and called down shift after shift: 19 mph in first at 851 rpm on the Dragon).
-		// The output shaft: the driven wheels' speed through the gear (a few percent of tyre slip
-		// over the road at full load, as a real controller sees it). The upshift guard below still
-		// reads the car's own speed, so a spinning launch does not change up.
+		// Both inputs below use the output shaft once the rear axle is rolling again.
 		const double RoadRpm = FMath::Abs(DrivenOmega()) * ForwardRatio * 60.0 / Tau;
 		const int32 Next = OsdsDynamics::SelectAutomaticGear(Car, State.Gear, RoadRpm,
 			// Both the shift point and its guard read the output shaft (a gearbox changes up on its output

@@ -1046,6 +1046,7 @@ Roughness = lerp(Roughness, 0.66, VC.b * track);
 // share of the surface that can still reflect at a grazing angle: fresh binder 0.2 (F90 0.8), aged and open
 // 0.12 (F90 0.48), loose gravel 0.1, soil 0.15 (estimates). Water fills the voids, so the wet rule below takes it
 // back to 0.5 and standing water to 0.25. The same rule is in the concrete, paint and ground materials.
+float tyrePolish = 0.0;
 float specDry = lerp(0.2, 0.12, paveAge);
 specDry = lerp(specDry, 0.18, (VA > 0.8 && VA < 0.9) ? 1.0 : 0.0);   // broom-finished concrete pavement
 specDry = lerp(specDry, lerp(0.16, 0.18, concreteTrack), track);    // dense racing asphalt, track concrete
@@ -1075,9 +1076,16 @@ specDry = lerp(specDry, 0.15, saturate(max(dust, soil)));
 		float traffic = lerp(lerp(0.45, 1.0, saturate((halfW - 3.0) / 8.0)), lerp(0.12, 1.35, saturate(mem.b)), known);
 		float pcc = (VA > 0.8 && VA < 0.9) ? 1.0 : 0.0;
 		float wpTone = lerp(lerp(1.07, 0.84, paveAge), 0.86, pcc);  // fresh black: lighter; aged or concrete: darker
-		col *= lerp(1.0, wpTone, wp * traffic);
+		// Scuffed shoulders of the wheel paths. Reuse the aggregate and broad wear
+		// fields so the paired marks break up without another sample (art estimates).
+		float scuff = saturate(0.52 + 0.55 * (macro2 - 1.0) + 0.32 * (1.0 - a));
+		float wear = saturate(wp * traffic * (0.78 + 0.85 * scuff));
+		col *= lerp(1.0, wpTone - 0.05 * paveAge, wear);
 		col *= lerp(1.0, lerp(0.86, 0.8, pcc), oil * traffic * (1.0 - grav));
-		Roughness = lerp(Roughness, Roughness - 0.07, wp * traffic);
+		// Polished aggregate catches a low sun in patches. Loose material stays matte.
+		tyrePolish = wear * (1.0 - saturate(max(grav, max(dust, soil))));
+		Roughness = clamp(Roughness - 0.10 * tyrePolish + 0.035 * clamp(1.0 - macro, -1.0, 1.0), 0.60, 1.0);
+		specDry = lerp(specDry, 0.22, tyrePolish);
 	}
 	else if (halfW > 1.5)
 	{
@@ -1229,14 +1237,18 @@ Nrm = normalize(VN + g);
 // pores and darkens the stone (dark asphalt to about 0.6 of its dry albedo, Lekner and Dorf
 // 1988), the surface turns glossy, and on a soaked road water stands in the low spots.
 float damp = saturate(Wet * 2.0);
+// The old uniform 0.15 wet roughness made gravel as glossy as paint. Use the
+// road's actual slope, existing aggregate fields and tyre polish. Art estimates.
+float loose = saturate(max(grav, max(dust, soil)));
+float drainage = smoothstep(0.035, 0.12, length(VN.xy));
 float low = macro * lerp(1.0, macro2, 0.5);
-float puddle = saturate((Wet - 0.4) * 2.5) * smoothstep(0.93, 0.82, low);
-col *= lerp(1.0, 0.6, damp) * lerp(1.0, 0.85, puddle);
-Roughness = lerp(lerp(Roughness, 0.15, damp), 0.04, puddle); // a damp road's film: roughness about 0.15 (graphics review; estimate)
-Nrm = normalize(lerp(VN + g, VN, puddle));
-// A damp film fills the voids (Specular 0.5, F90 1); standing water reflects as water (F0 0.02, Specular 0.25),
-// not as plastic (0.04, the default 0.5).
-Spec = lerp(lerp(specDry, 0.5, damp), 0.25, puddle);
+float puddle = saturate((Wet - 0.4) * 2.5) * (1.0 - smoothstep(0.82, 0.93, low)) * (1.0 - drainage) * (1.0 - loose);
+float film = saturate(damp * (0.9 + 0.10 * tyrePolish + 0.25 * clamp(1.0 - low, -0.5, 0.5)));
+float filmRough = lerp(clamp(0.26 + 0.08 * (1.0 - a) - 0.10 * tyrePolish, 0.14, 0.37), 0.62, loose);
+col *= lerp(1.0, lerp(0.60, 0.74, loose), damp) * lerp(1.0, 0.85, puddle);
+Roughness = lerp(lerp(Roughness, filmRough, film), 0.055, puddle);
+Nrm = normalize(VN + g * (1.0 - puddle) * (1.0 - 0.30 * film * (1.0 - loose)));
+Spec = lerp(lerp(specDry, lerp(0.31, 0.18, loose), film), 0.25, puddle);
 // The graded gravel strip blends into the tile's land cover at its outer edge.
 // Existing world-space aggregate variation breaks up the blend between the two surfaces.
 float2 vergeUv = LP.xy / TileSizeCm;
@@ -1374,7 +1386,11 @@ Roughness = lerp(Roughness, 0.15, damp);
 // little less at normal incidence than plain paint; estimate), damp 0.5.
 Spec = lerp(0.25, 0.5, damp);
 Nrm = normalize(VN);
-return VC.rgb * keep * lerp(1.0, 0.85, damp);
+// Worn binder shows neutral road stone instead of turning yellow pigment black.
+float chalk = paintAge * saturate(0.18 + 0.65 * (1.0 - worn));
+float3 pigment = lerp(VC.rgb, dot(VC.rgb, W).xxx, chalk);
+float chips = paintAge * (1.0 - smoothstep(0.54, 0.96, a * worn));
+return lerp(pigment * keep, float3(0.19, 0.18, 0.17) * a, chips * 0.68) * lerp(1.0, 0.85, damp);
 )HLSL");
 
 		const TCHAR* WaterCode = TEXT(R"HLSL(
@@ -1755,6 +1771,13 @@ if (kind < 0.5 || (kind > 10.5 && kind < 13.5))
 	// glowing grid by day).
 	col = lerp(col, lerp(float3(0.26, 0.25, 0.23), float3(0.75, 0.75, 0.72), saturate(dot(VC.rgb, W) * 2.5)), frame);
 	col *= 1.0 - 0.45 * reveal * (1.0 - frame);
+	// A narrow sill and its contact shadow. Filter against the same pixel footprint
+	// as the pane and fade out before the trim becomes subpixel (art estimates).
+	float sillSpan = saturate((min(x - x0, x0 + winW - x) + 0.08) / fx + 0.5) * keepWin * thin;
+	float sillLip = saturate((0.032 - abs(below - 0.032)) / fy + 0.5);
+	float underSill = saturate((below - 0.064) / fy + 0.5) * saturate(1.0 - (below - 0.064) / 0.14);
+	col = lerp(col, 0.45 * stucco + float3(0.27, 0.255, 0.23), sillSpan * sillLip);
+	col *= 1.0 - 0.42 * sillSpan * underSill;
 	rough = lerp(0.9, 0.04, pane);
 	float lit = shop ? step(r, 0.72) : step(r, 0.36);
 	rough = lerp(rough, 0.95, pane * lit * Lights); // a lit room shows its light, not a noisy mirror

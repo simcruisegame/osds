@@ -830,7 +830,9 @@ void AOsdsWorldStreamer::TickStreaming(float DeltaSeconds)
 	// Where the car will be when a tile asked for now is ready with 4 s to spare, after waiting
 	// for one load slot (2 x load + 4 s; at least 5 s, as before). The tile manager follows the
 	// line out to MaxRouteReach tiles, so the faster the car, the farther ahead tiles start.
-	const double AheadS = FMath::Max(5.0, 2.0 * LoadSecondsMean + LookAheadMarginSeconds);
+	// Blend in the distance floor once velocity gives a stable heading.
+	const double SpeedCm = Velocity.Size2D();
+	const double AheadS = SpeedCm > 1.0 ? FOsdsTileManager::LookAheadM(SpeedCm * 0.01, LoadSecondsMean, LookAheadMarginSeconds) * 100.0 / SpeedCm : 0.0;
 	const FVector2d Ahead = Frame.WorldCmToTileCoord(FVector2d(Focus.X + Velocity.X * AheadS, Focus.Y + Velocity.Y * AheadS));
 	Manager.SetFocus(FocusTile, Ahead);
 

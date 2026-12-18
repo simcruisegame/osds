@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "World/OsdsGrass.h"
+#include "OsdsGrassSeeds.h"
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsTileData.h"
 #include "World/OsdsScan.h"
@@ -22,12 +23,13 @@ namespace OsdsGrass
 		// western rangeland (bluebunch wheatgrass, blue grama) 0.15-0.6 m (USDA NRCS plant guides). Tufts a square
 		// metre, radii and colours are look-development estimates: a green canopy reflects 0.04-0.10 in the visible and
 		// cured grass 0.25-0.35 (USGS Spectral Library, estimate for the split per channel).
+		// The final 10% fades out beyond one eighth of a mile (201.168 m).
 		static const FKindSpec Specs[static_cast<int32>(EKind::Count)] = {
 			{},
-			{ 0.05f, 0.11f, 14.0f, 22.f, FLinearColor(0.050f, 0.095f, 0.028f), FLinearColor(0.20f, 0.17f, 0.10f) },
-			{ 0.30f, 0.85f, 5.5f, 60.f, FLinearColor(0.060f, 0.100f, 0.032f), FLinearColor(0.34f, 0.27f, 0.15f) },
-			{ 0.25f, 0.70f, 5.5f, 60.f, FLinearColor(0.20f, 0.17f, 0.09f), FLinearColor(0.36f, 0.29f, 0.16f) },
-			{ 0.15f, 0.50f, 1.6f, 60.f, FLinearColor(0.10f, 0.12f, 0.06f), FLinearColor(0.26f, 0.22f, 0.14f) },
+			{ 0.05f, 0.11f, 14.0f, 228.f, FLinearColor(0.050f, 0.095f, 0.028f), FLinearColor(0.20f, 0.17f, 0.10f) },
+			{ 0.30f, 0.85f, 5.5f, 228.f, FLinearColor(0.060f, 0.100f, 0.032f), FLinearColor(0.34f, 0.27f, 0.15f) },
+			{ 0.25f, 0.70f, 5.5f, 228.f, FLinearColor(0.20f, 0.17f, 0.09f), FLinearColor(0.36f, 0.29f, 0.16f) },
+			{ 0.15f, 0.50f, 1.6f, 228.f, FLinearColor(0.10f, 0.12f, 0.06f), FLinearColor(0.26f, 0.22f, 0.14f) },
 		};
 		const int32 I = FMath::Clamp(static_cast<int32>(Kind), 0, static_cast<int32>(EKind::Count) - 1);
 		return Specs[I];
@@ -127,6 +129,7 @@ namespace OsdsGrass
 		const int32 N = MapSize;
 		const int32 MS = OsdsGroundMask::Size;
 		B.GrassMap.Reset();
+		B.GrassSeeds.Reset();
 		B.GrassTone.Reset();
 		if (B.Mask.Num() != MS * MS || TileSizeM <= 1.0)
 		{
@@ -226,17 +229,30 @@ namespace OsdsGrass
 					const FVector2d C = FMath::Lerp(S0.C, S1.C, t);
 					const FVector2d Rr = FMath::Lerp(S0.R, S1.R, t).GetSafeNormal();
 					const double Hw = FMath::Lerp(S0.HalfW, S1.HalfW, t);
-					for (double l = -Hw - Cell; l <= Hw + Cell; l += Cell * 0.5)
+					const double Margin = Cell + OsdsRoadSection::RuralShoulderM + CardClearanceM(1.25f, Spec(EKind::Field).HeightMaxM * 1.4f);
+					for (double l = -Hw - Margin; l <= Hw + Margin; l += Cell * 0.5)
 					{
 						const FVector2d P = C + Rr * l;
 						const int32 x = FMath::FloorToInt(P.X / Cell), y = FMath::FloorToInt(P.Y / Cell);
 						if (x < 0 || y < 0 || x >= N || y >= N) continue;
 						FColor& M = B.GrassMap[y * N + x];
 						if (FMath::Abs(l) < Hw - Cell) M.G = 0; // well inside: nothing grows
-						M.B = 255;
+						// Reserve the paved shoulder as well as the lane. At intersections
+						// a rural edge wins even if a second ribbon also touches this cell.
+						const auto& Edge = Rb.Sides[l > 0.0 ? 1 : 0].Edge;
+						const bool bRural = Edge.IsValidIndex(k) && Edge[k] == EOsdsRoadEdge::Rural;
+						if (bRural || M.B == 0) M.B = bRural ? 254 : 255;
 					}
 				}
 			}
+		}
+		// Bake the sparse first layer on the tile worker, before a camera can ask for it.
+		const int32 Across = FMath::CeilToInt(TileSizeM / OsdsGrassSeeds::CellM);
+		B.GrassSeeds.SetNumUninitialized(Across * Across);
+		for (int32 Y = 0; Y < Across; ++Y)
+		for (int32 X = 0; X < Across; ++X)
+		{
+			B.GrassSeeds[Y * Across + X] = OsdsGrassSeeds::Bake(FIntVector4(Data.Id.X, Data.Id.Y, X, Y), TileSizeM, B.GrassMap);
 		}
 	}
 
@@ -297,6 +313,52 @@ namespace OsdsGrass
 				S.Indices.Append({ L, L + 1, L + 2 });
 			}
 		}
+	}
+
+	int32 CardCell(EKind Kind, float Cure, float Roll, float Pick)
+	{
+		const int32 Version = FMath::Clamp(static_cast<int32>(Pick * 4.f), 0, 3);
+		int32 Row = 0;
+		if (Kind == EKind::Bunch) Row = Roll < 0.12f ? 1 : 2;                                // a taller dry clump here and there
+		else if (Roll < 0.16f * (1.f - Cure) && Kind == EKind::Field) Row = 3;               // weeds and flowers (estimate), green season only
+		else Row = Kind == EKind::Cured || Cure > 0.55f ? 1 : 0;
+		return Row * 4 + Version;
+	}
+
+	UStaticMesh* CardMesh(EKind Kind)
+	{
+		static TStrongObjectPtr<UStaticMesh> Meshes[static_cast<int32>(EKind::Count)];
+		const int32 I = static_cast<int32>(Kind);
+		if (Kind != EKind::Field && Kind != EKind::Cured && Kind != EKind::Bunch) return nullptr;
+		if (Meshes[I].IsValid()) return Meshes[I].Get();
+		const float H = Kind == EKind::Field ? 70.f : Kind == EKind::Cured ? 60.f : 35.f, HalfW = 40.f; // the cells' own sizes (render_cells.py)
+		FOsdsRigSection S;
+		for (int32 c = 0; c < 3; ++c)
+		{
+			const float A = PI * (c + 0.13f * c) / 3.f;
+			const FVector3f Side(FMath::Cos(A), FMath::Sin(A), 0.f), Face(-Side.Y, Side.X, 0.f);
+			const FVector3f Root = Face * (c - 1) * 5.f;
+			const FVector3f Nrm = (Face * 0.35f + FVector3f(0, 0, 1) * 0.65f).GetSafeNormal(); // lit as the ground under it, as the blades are
+			const uint32 Base = S.Positions.Num();
+			for (int32 k = 0; k <= 2; ++k)
+			{
+				const float t = 0.5f * k;
+				for (int32 s = 0; s < 2; ++s)
+				{
+					S.Positions.Add(Root + Side * (s ? HalfW : -HalfW) + FVector3f(0, 0, H * t));
+					S.Normals.Add(Nrm);
+					S.UV0.Add(FVector2f(c + (s ? 0.998f : 0.002f), t));
+				}
+			}
+			for (uint32 k = 0; k < 2; ++k)
+			{
+				const uint32 a = Base + 2 * k;
+				S.Indices.Append({ a, a + 1, a + 3, a, a + 3, a + 2 });
+			}
+		}
+		UStaticMesh* Mesh = OsdsCarAssets::BuildStaticMesh(FString::Printf(TEXT("SM_OsdsGrassCards%d"), I), { &S }, false);
+		if (Mesh) Meshes[I].Reset(Mesh);
+		return Mesh;
 	}
 
 	UStaticMesh* TuftMesh(EKind Kind)

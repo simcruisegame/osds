@@ -163,6 +163,8 @@ int32 UOsdsBuildWorldMaterialsCommandlet::Main(const FString& Params)
 	// Grass blades (World/OsdsGrassField).
 	SaveCopy(AOsdsGrassField::BuildMaterial(GetTransientPackage(), TEXT("M_OsdsGrassBladeBuild"), RF_Transient),
 		FPackageName::ObjectPathToPackageName(AOsdsGrassField::MaterialPath()));
+	SaveCopy(AOsdsGrassField::BuildMaterial(GetTransientPackage(), TEXT("M_OsdsGrassCardBuild"), RF_Transient, true),
+		FPackageName::ObjectPathToPackageName(AOsdsGrassField::MaterialPath(true)));
 	// Guard rails (World/OsdsGuardRails).
 	SaveCopy(AOsdsGuardRails::BuildMaterial(GetTransientPackage(), TEXT("M_OsdsGuardRailBuild"), RF_Transient),
 		FPackageName::ObjectPathToPackageName(AOsdsGuardRails::MaterialPath()));

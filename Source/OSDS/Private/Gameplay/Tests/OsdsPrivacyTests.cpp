@@ -108,6 +108,9 @@ bool FOsdsPrivacyNoPrivateWordsTest::RunTest(const FString& Parameters)
 		if (IFileManager::Get().FileSize(*File) > 20 * 1024 * 1024) continue;
 		FString Text;
 		if (!FFileHelper::LoadFileToString(Text, *File)) continue;
+		// The owner explicitly signed the 4.1 story. Allow just that standalone
+		// first-name signature once, leaving all other words and files checked.
+		bool bSignatureAvailable = File.RightChop(Root.Len()) == TEXT("docs/release/notes/4.1.0.md");
 		int32 Line = 1;
 		FString Word;
 		for (int32 i = 0; i <= Text.Len(); ++i)
@@ -120,9 +123,18 @@ bool FOsdsPrivacyNoPrivateWordsTest::RunTest(const FString& Parameters)
 			}
 			if (Word.Len() >= 4 && Word.Len() <= 24 && IsPrivate(WordCrc(Word)))
 			{
-				AddError(FString::Printf(TEXT("%s:%d has a private word (a person's name, e-mail or account); write \"the project owner\" or \"Miata\""),
-					*File.RightChop(Root.Len()), Line));
-				++Hits;
+				const int32 Start = i - Word.Len();
+				if (bSignatureAvailable && WordCrc(Word) == 0xFEF0BE8Fu && Start >= 3 &&
+					Text.Mid(Start - 3, 3) == TEXT("\n— ") && (C == TEXT('\r') || C == TEXT('\n')))
+				{
+					bSignatureAvailable = false;
+				}
+				else
+				{
+					AddError(FString::Printf(TEXT("%s:%d has a private word (a person's name, e-mail or account); write \"the project owner\" or \"Miata\""),
+						*File.RightChop(Root.Len()), Line));
+					++Hits;
+				}
 			}
 			Word.Reset();
 			if (C == TEXT('\n')) ++Line;

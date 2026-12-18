@@ -11,21 +11,21 @@ static = os.path.join(root, 'Static')
 ALL = ['north', 'south', 'wet', 'dry', 'tropic']
 RULES = [
     # (regex on the asset name, kind, bands, cull m, shadow, collide, min scale, max scale)
-    (r'^SM_GrassCluster\d+_[A-Z]$', 'grass', ['north', 'south', 'wet', 'tropic'], 60, False, False, 0.8, 1.2),
-    (r'^SM_Grass0[1-5]_[A-Z]$', 'grass', ['north', 'south', 'wet', 'tropic'], 60, False, False, 0.8, 1.2),
-    (r'^SM_SmallGrassv\d$', 'grass', ALL, 50, False, False, 0.8, 1.2),
-    (r'^SM_Rushes$', 'grass', ['wet', 'south'], 60, False, False, 0.8, 1.1),
-    (r'^SM_Bush0[1-6](_[A-Z])?$', 'bush', ['north', 'south', 'wet'], 150, True, False, 0.8, 1.2),
+    (r'^SM_GrassCluster\d+_[A-Z]$', 'grass', ['north', 'south', 'wet', 'tropic'], 210, False, False, 0.8, 1.2),
+    (r'^SM_Grass0[1-5]_[A-Z]$', 'grass', ['north', 'south', 'wet', 'tropic'], 210, False, False, 0.8, 1.2),
+    (r'^SM_SmallGrassv\d$', 'grass', ALL, 210, False, False, 0.8, 1.2),
+    (r'^SM_Rushes$', 'grass', ['wet', 'south'], 210, False, False, 0.8, 1.1),
+    (r'^SM_Bush0[1-6](_[A-Z])?$', 'bush', ['north', 'south', 'wet'], 300, True, False, 0.8, 1.2),
     # SM_Bush03_L_* and SM_Bush03_M_* are left out: their leaf materials come from Pine_OLD, whose textures
     # were made from Megascans scans (Fab licence, not CC BY; data/carla/skip.json).
-    (r'^SM_BushOleander_\d+$', 'bush', ['south', 'tropic', 'dry'], 150, True, False, 0.8, 1.2),
-    (r'^SM_Phormium_\d+$', 'bush', ['tropic', 'wet'], 120, True, False, 0.8, 1.2),
-    (r'^SM_PineBush01$', 'bush', ['dry', 'north'], 150, True, False, 0.8, 1.2),
-    (r'^SM_WillowBush01$', 'bush', ['wet', 'north'], 150, True, False, 0.8, 1.2),
-    (r'^SM_CypressBush01$', 'bush', ['south'], 150, True, False, 0.8, 1.2),
+    (r'^SM_BushOleander_\d+$', 'bush', ['south', 'tropic', 'dry'], 300, True, False, 0.8, 1.2),
+    (r'^SM_Phormium_\d+$', 'bush', ['tropic', 'wet'], 300, True, False, 0.8, 1.2),
+    (r'^SM_PineBush01$', 'bush', ['dry', 'north'], 300, True, False, 0.8, 1.2),
+    (r'^SM_WillowBush01$', 'bush', ['wet', 'north'], 300, True, False, 0.8, 1.2),
+    (r'^SM_CypressBush01$', 'bush', ['south'], 300, True, False, 0.8, 1.2),
     # Pebbles and cobbles of the close-up ground scatter (OsdsTileDetail::BuildGroundScatter): CARLA's
     # rocks brought to 0.15 m by size_m (estimate: cobbles are 64-256 mm, Wentworth grain-size scale).
-    (r'^SM_Rock0[124]_[A-H]$', 'pebble', ALL, 40, False, False, 0.4, 1.6),
+    (r'^SM_Rock0[124]_[A-H]$', 'pebble', ALL, 210, False, False, 0.4, 1.6),
 ]
 SIZE_M = {'pebble': 0.15}
 # Street furniture (OsdsStreetProps): placed on OsdsStreetFurniture's spots instead of its code-built
@@ -36,12 +36,12 @@ SIZE_M = {'pebble': 0.15}
 # SM_Parkingmeter is left out: its decals carry card-network logos and a parking brand.
 FURNITURE = [
     # (key, path, kind, cull m, collide, yaw deg, tint, native sRGB, rough, metal)
-    ('SM_FireHdrant', '/Game/Carla/Static/Static/00_LegacyAssets/SM_FireHdrant.SM_FireHdrant', 'hydrant', 120, True, 0, 'saturated', [150, 28, 26], 0.5, 0.0),
-    ('SM_Bench01', '/Game/Carla/Static/Static/SM_Bench01.SM_Bench01', 'bench', 120, True, -90, 'saturated', [92, 56, 36], 0.6, 0.0),
-    ('SM_TrashCan03', '/Game/Carla/Static/Static/SM_TrashCan03.SM_TrashCan03', 'bin', 120, True, 0, 'all', [46, 48, 50], 0.5, 0.6),
-    ('SM_Bollard_Grey', '/Game/Carla/Static/Static/SM_Bollard_Grey.SM_Bollard_Grey', 'bollard', 100, True, 0, 'all', [120, 122, 122], 0.5, 0.6),
-    ('SM_ElectricBox05', '/Game/Carla/Static/Static/Town_C/Props/SM_ElectricBox05.SM_ElectricBox05', 'utility_box', 150, True, -90, 'none', [40, 62, 52], 0.6, 0.0),
-    ('mailbox', 'data/art/props/mailbox.glb', 'mailbox', 100, True, 0, 'slots', [128, 128, 128], 0.5, 0.0),
+    ('SM_FireHdrant', '/Game/Carla/Static/Static/00_LegacyAssets/SM_FireHdrant.SM_FireHdrant', 'hydrant', 300, True, 0, 'saturated', [150, 28, 26], 0.5, 0.0),
+    ('SM_Bench01', '/Game/Carla/Static/Static/SM_Bench01.SM_Bench01', 'bench', 300, True, -90, 'saturated', [92, 56, 36], 0.6, 0.0),
+    ('SM_TrashCan03', '/Game/Carla/Static/Static/SM_TrashCan03.SM_TrashCan03', 'bin', 300, True, 0, 'all', [46, 48, 50], 0.5, 0.6),
+    ('SM_Bollard_Grey', '/Game/Carla/Static/Static/SM_Bollard_Grey.SM_Bollard_Grey', 'bollard', 250, True, 0, 'all', [120, 122, 122], 0.5, 0.6),
+    ('SM_ElectricBox05', '/Game/Carla/Static/Static/Town_C/Props/SM_ElectricBox05.SM_ElectricBox05', 'utility_box', 300, True, -90, 'none', [40, 62, 52], 0.6, 0.0),
+    ('mailbox', 'data/art/props/mailbox.glb', 'mailbox', 250, True, 0, 'slots', [128, 128, 128], 0.5, 0.0),
 ]
 # Only models that load with all their materials (OSDS.World.CarlaAssets writes Saved/CarlaAssets.txt).
 complete = None

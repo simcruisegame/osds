@@ -26,3 +26,16 @@ for(let k=0;k<W;k++){
 }
 assert.ok(worst<=0.011,`the shared edges agree (worst step ${worst.toFixed(2)} m)`);
 console.log(`check-bench-seam: ok (worst step ${worst.toFixed(3)} m)`);
+
+// An unavailable base provider must only block tiles that need it.
+const survey={source:'synthetic',versions:{},weight:()=>1,sample:()=>225};
+let calls=0;
+const paused=async()=>{calls++;throw Error('provider paused')};
+const surveyed=await streamedTerrain(X0,Y0,tile,null,widths,paused,survey);
+assert.deepEqual(surveyed,await streamedTerrain(X0,Y0,tile,dem,widths,paused,survey));
+assert.equal(calls,0);
+for(const partial of [{...survey,weight:()=>0.5},{...survey,sample:()=>null},null]){
+ await assert.rejects(streamedTerrain(X0,Y0,tile,null,widths,paused,partial),/provider paused/);
+}
+assert.equal(calls,3);
+console.log('PASS complete survey with no base requests, fallback on seams, holes and absent surveys');

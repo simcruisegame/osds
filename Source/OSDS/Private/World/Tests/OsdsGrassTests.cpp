@@ -5,7 +5,29 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "World/OsdsGrass.h"
+#include "World/OsdsGrassSeeds.h"
 #include "World/OsdsScan.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsGrassSeedTest, "OSDS.World.Grass.TileSeeds",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+bool FOsdsGrassSeedTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsGrassSeeds;
+	TArray<FColor> Map;
+	Map.Init(FColor(uint8(OsdsGrass::EKind::Lawn), 255, 0), OsdsGrass::MapSize * OsdsGrass::MapSize);
+	const FIntVector4 Key(18180, 27907, 1, 1);
+	TestEqual(TEXT("full lawn retains all ranks"), Bake(Key, 16.0, Map), ~0u);
+	const uint32 Partial = Bake(Key, 12.0, Map);
+	TestTrue(TEXT("outer cell trimmed at the tile edge"), Partial != 0u && Partial != ~0u);
+	for (uint32 I = 0; I < 32; ++I)
+	{
+		const FVector2d P = Position(FVector2d(8.0, 8.0), Seed(Key) + I * 0x9E3779B9u);
+		TestEqual(TEXT("tile and near positions agree"), !!(Partial & (1u << I)), P.X < 12.0 && P.Y < 12.0);
+	}
+	Map.Init(FColor::Black, Map.Num());
+	TestEqual(TEXT("no grass on bare ground"), Bake(Key, 16.0, Map), 0u);
+	return true;
+}
 
 // Which grass grows where (OsdsGrass::Classify): the rules the grass map is baked from.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsGrassClassifyTest, "OSDS.World.Grass.Classify",
@@ -58,6 +80,21 @@ bool FOsdsGrassClassifyTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("without a photograph the climate decides"), WildCover(nullptr, 1.f, 0.9f) > 0.4f);
 
 	TestTrue(TEXT("tall fescue is taller than lawn"), Spec(EKind::Field).HeightMaxM > 5.f * Spec(EKind::Lawn).HeightMaxM);
+
+	for (int32 K = 1; K < static_cast<int32>(EKind::Count); ++K)
+	{
+		TestTrue(TEXT("all grass kinds start fading beyond one eighth mile"), Spec(static_cast<EKind>(K)).RadiusM * 0.9f >= 201.168f);
+	}
+	const float VergeHeight = Spec(EKind::Field).HeightMaxM * 1.4f * 0.35f;
+	const float VergeRadius = CardClearanceM(1.25f * 0.6f, VergeHeight);
+	TestTrue(TEXT("a mown card clears the pavement even at full spread in wind"),
+		VergeRadius >= FVector2f(0.4f, 0.05f).Size() * 0.75f * 2.4f + 0.33f * VergeHeight);
+	TestTrue(TEXT("shorter clumps can grow nearer the pavement"), CardClearanceM(0.5f, 0.1f) < VergeRadius);
+	TestEqual(TEXT("green field grass"), CardCell(EKind::Field, 0.1f, 0.9f, 0.f), 0);
+	TestEqual(TEXT("a field gone dry draws dry plants"), CardCell(EKind::Field, 0.8f, 0.9f, 0.3f), 5);
+	TestEqual(TEXT("bunchgrass"), CardCell(EKind::Bunch, 0.5f, 0.9f, 0.99f), 11);
+	TestEqual(TEXT("weeds in a green field"), CardCell(EKind::Field, 0.f, 0.05f, 0.5f), 14);
+	TestTrue(TEXT("no weeds in cured grass"), CardCell(EKind::Cured, 0.9f, 0.f, 0.5f) < 12);
 
 	// Patches: the mean keeps to the cover, and thin cover is dense spots with bare ground between, not an even sprinkle.
 	for (const float C : { 0.15f, 0.5f, 0.9f })

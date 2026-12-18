@@ -78,7 +78,11 @@ bool FOsdsTileManager::IsWanted(const FIntPoint& Tile, int32 Slack) const
 	const int32 Reach = RingRadius + Slack;
 	if (FMath::Abs(Tile.X - FocusTile.X) <= Reach && FMath::Abs(Tile.Y - FocusTile.Y) <= Reach) return true;
 	// A route tile, or one within half a tile of the route line (the heading wavers).
-	return Slack > 0 ? IsNearRoute(Tile, 0.5) : Route.Contains(Tile);
+	if (Slack > 0) return IsNearRoute(Tile, 0.5);
+	if (Route.Contains(Tile)) return true;
+	const int32 Far = FMath::Max(MaxRouteReach, RingRadius + 1);
+	return FMath::Max(FMath::Abs(Tile.X - FocusTile.X), FMath::Abs(Tile.Y - FocusTile.Y)) <= Far
+		&& FVector2d::Distance(Focus, Predicted) > 0.05 && IsNearRoute(Tile, RouteSide);
 }
 
 TArray<FOsdsTileJobTicket> FOsdsTileManager::TakeRequests(double NowSeconds)
@@ -106,6 +110,14 @@ TArray<FOsdsTileJobTicket> FOsdsTileManager::TakeRequests(double NowSeconds)
 		if (Route.Contains(Tile) || !Usable(Tile)) continue;
 		// Drive.gd: 40 % the gap from the car, 60 % from where it will be.
 		Candidates.Add({ Tile, GapToTile(Focus, Tile) * 0.4 + GapToTile(Predicted, Tile) * 0.6, false });
+	}
+	const int32 Far = FMath::Max(MaxRouteReach, RingRadius + 1);
+	for (int32 dy = -Far; Len > 0.05 && dy <= Far; ++dy)
+	for (int32 dx = -Far; dx <= Far; ++dx)
+	{
+		const FIntPoint Tile = FocusTile + FIntPoint(dx, dy);
+		if (FMath::Max(FMath::Abs(dx), FMath::Abs(dy)) <= RingRadius || Route.Contains(Tile) || Held.Contains(Tile) || !Usable(Tile)) continue;
+		if (IsWanted(Tile, 0)) Candidates.Add({ Tile, 100.0 + GapToTile(Focus, Tile), false });
 	}
 	for (const FIntPoint& Tile : Held)
 	{

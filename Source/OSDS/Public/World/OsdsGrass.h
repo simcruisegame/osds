@@ -66,7 +66,7 @@ namespace OsdsGrass
 	/** The kind that grows there and its cover (0-1). */
 	OSDS_API EKind Classify(const FCellIn& In, float& OutCover);
 
-	/** The map: MapSize^2 cells over the tile, north-west origin, y south. R kind, G cover 0-255, B 255 near a carriageway. */
+	/** The map: MapSize^2 cells over the tile, north-west origin, y south. R kind, G cover 0-255, B 254 near a rural shoulder, 255 at other road edges. */
 	inline constexpr int32 MapSize = 512;
 	/**
 	 * Wild grass on ground the map has no land cover for, 0-1: the ground shader's herb (OsdsWorldResources GroundCode),
@@ -92,4 +92,20 @@ namespace OsdsGrass
 
 	/** One tuft of blades (local cm, foot at the origin, 1 m tall, about 0.3 m across), built once. */
 	OSDS_API UStaticMesh* TuftMesh(EKind Kind);
+
+	/**
+	 * Real plants (data/art/plants/grass-cards.png, from Poly Haven scans, CC0; lab/grass-cards): four versions each of
+	 * field grass, cured grass, bunchgrass and weeds with flowers, on three crossed cards. CardCell picks a clump's
+	 * cell (row x 4 + version) from what grows there; Cure is its dry share, Roll and Pick are random in 0-1.
+	 */
+	OSDS_API int32 CardCell(EKind Kind, float Cure, float Roll, float Pick);
+	/** Crossed cards as tall as the kind's tuft: UV x = card number + across, y = foot to tip. Null for lawn (blades). */
+	OSDS_API UStaticMesh* CardMesh(EKind Kind);
+
+	/** Furthest tip of a crossed card at full distance spread and wind bend, in metres. */
+	inline float CardClearanceM(float WidthScale, float HeightM)
+	{
+		// Half width and root offset in CardMesh, spread and bend caps in the grass vertex shader.
+		return FMath::Sqrt(0.40f * 0.40f + 0.05f * 0.05f) * WidthScale * 2.4f + 0.33f * HeightM;
+	}
 }

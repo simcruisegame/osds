@@ -13,6 +13,7 @@
 #include "World/OsdsTileData.h"
 #include "World/OsdsTileDetail.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/AutomationTest.h"
 
 namespace
 {
@@ -38,6 +39,30 @@ namespace
 			const int32 I2 = M.Add(FVector(C * 100.0), N, Col, FVector2D(1, 1), FVector2D(K, Seed));
 			const int32 I3 = M.Add(FVector(D * 100.0), N, Col, FVector2D(0, 1), FVector2D(K, Seed));
 			M.Quad(I0, I1, I2, I3, N);
+		}
+
+		// Follow the road-conditioned terrain, which can sit below the raw elevation near a street.
+		// Close only the exposed perimeter, burying it 15 cm (estimate) to cover changes between samples.
+		void DriveStrip(const FOsdsTileBuild& Tile, const FVector2d& A, const FVector2d& B, const FVector2d& C, const FVector2d& D,
+			bool bMouth, bool bEnd, double WalkZ, const FLinearColor& Col) const
+		{
+			const FVector2d Corners[] = { A, B, C, D };
+			FVector3d Top[4], Bottom[4];
+			for (int32 i = 0; i < 4; ++i)
+			{
+				const FVector2d& P = Corners[i];
+				const double Ground = Tile.TerrainHeightAt(P);
+				const double Z = bMouth && i < 2 ? FMath::Max(WalkZ, Ground) + 0.02 : Ground + 0.05;
+				Top[i] = FVector3d(P.X, P.Y, Z);
+				Bottom[i] = FVector3d(P.X, P.Y, Ground - 0.15);
+			}
+			Quad(Top[0], Top[1], Top[2], Top[3], Col, Kind::Terrazzo);
+			for (int32 i = 0; i < 4; ++i)
+			{
+				if ((i == 0 && !bMouth) || (i == 2 && !bEnd)) continue;
+				const int32 j = (i + 1) % 4;
+				Quad(Bottom[i], Bottom[j], Top[j], Top[i], Col, Kind::Terrazzo);
+			}
 		}
 
 		/** A box centred at C (x along F, y along S = F rotated left), from Z0 to Z1. */
@@ -505,13 +530,12 @@ namespace OsdsStreetFurniture
 			// level with the walk at the mouth.
 			FProps W{ Mesh, static_cast<float>(U1) };
 			const int32 Steps = FMath::Max(1, FMath::CeilToInt((End - Start) / 2.0));
-			auto Z = [&](const FVector2d& P, double L) { return L <= Start + 1e-3 ? FMath::Max(WalkZ, X.Data.HeightAtUnit(P / X.Side)) + 0.02 : X.Data.HeightAtUnit(P / X.Side) + 0.05; };
 			for (int32 k = 0; k < Steps; ++k)
 			{
 				const double La = Start + (End - Start) * k / Steps, Lb = Start + (End - Start) * (k + 1) / Steps;
 				const FVector2d Pa0 = C + Along * (DriveA - 0.5 * DriveW) + Out * La, Pa1 = C + Along * (DriveA + 0.5 * DriveW) + Out * La;
 				const FVector2d Pb0 = C + Along * (DriveA - 0.5 * DriveW) + Out * Lb, Pb1 = C + Along * (DriveA + 0.5 * DriveW) + Out * Lb;
-				W.Quad(FVector3d(Pa1.X, Pa1.Y, Z(Pa1, La)), FVector3d(Pa0.X, Pa0.Y, Z(Pa0, La)), FVector3d(Pb0.X, Pb0.Y, Z(Pb0, Lb)), FVector3d(Pb1.X, Pb1.Y, Z(Pb1, Lb)), DriveC, Kind::Terrazzo);
+				W.DriveStrip(B, Pa1, Pa0, Pb0, Pb1, k == 0, k == Steps - 1, WalkZ, DriveC);
 			}
 			++Drives;
 			// The mailbox at the curb beside the drive's mouth, on the side away from the house's middle
@@ -545,3 +569,24 @@ namespace OsdsStreetFurniture
 		return OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, P);
 	}
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsDrivewayEdgeTest, "OSDS.World.Driveway.GradedEdge",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+bool FOsdsDrivewayEdgeTest::RunTest(const FString& Parameters)
+{
+	FOsdsTileBuild Tile;
+	Tile.TileSizeM = 4.0;
+	Tile.TerrainN = 1;
+	Tile.TerrainHeights = { 2.f, 2.f, 3.f, 3.f };
+	FOsdsMeshData Mesh;
+	FProps Props{ Mesh };
+	Props.DriveStrip(Tile, { 0, 0 }, { 3, 0 }, { 3, 2 }, { 0, 2 }, true, false, 2.25, FLinearColor::White);
+	if (!TestEqual(TEXT("Top, mouth and two sides only"), Mesh.Positions.Num(), 16)) return false;
+	TestTrue(TEXT("Mouth meets raised walk"), FMath::IsNearlyEqual(Mesh.Positions[0].Z, 227.0, 0.001));
+	TestTrue(TEXT("Next row follows graded slope"), FMath::IsNearlyEqual(Mesh.Positions[2].Z, 255.0, 0.001));
+	TestTrue(TEXT("Mouth extends below ground"), Mesh.Positions[4].Z < 200.0 && Mesh.Positions[5].Z < 200.0);
+	TestTrue(TEXT("Mouth faces street"), Mesh.Normals[4].Y < -0.99);
+	return true;
+}
+#endif

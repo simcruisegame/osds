@@ -65,6 +65,9 @@ public:
 	static int32 RejectHeightOutliers(TArray<FVector>& PositionsCm);
 
 	/** Removes regional triangles inside the footprint of installed driving terrain. */
+	/** Hangs a wall DepthCm down from every edge the cut tiles left, so no sky shows between the far land and the near. Returns the walls added. */
+	static int32 AddApertureSkirts(TConstArrayView<FIntPoint> Tiles, const FIntPoint& RegionCentre, double TileSideCm, double DepthCm,
+		TArray<FVector>& Positions, TArray<FVector>& Normals, TArray<int32>& Indices);
 	static void CutTileFootprint(const FBox2d& Footprint, TArray<FVector>& Positions, TArray<FVector>& Normals, TArray<int32>& Indices);
 	static void CutVisibleTileFootprints(TConstArrayView<FIntPoint> SortedTiles, const FIntPoint& RegionCentre, double TileSideCm,
 		TArray<FVector>& Positions, TArray<FVector>& Normals, TArray<int32>& Indices);
@@ -73,6 +76,13 @@ private:
 	struct FJob;
 	void StartJob(const FIntPoint& Region);
 	void Install(FJob& Job);
+	/** The sharp photographs (the helper's landscape-photos), swapped in once the hills stand; missing ones are asked for again. */
+	struct FSharpJob;
+	void StartSharpPhotos();
+	void InstallSharpPhotos(FSharpJob& Done);
+	TSharedPtr<FSharpJob, ESPMode::ThreadSafe> SharpJob;
+	int32 SharpWanted = 0, SharpTries = 0;
+	double NextSharp = 0.0;
 	void UpdateAperture(const FOsdsWorldFrame& Frame, const FIntPoint& FocusTile);
 	void SetTerrainVisibility(bool bVisible);
 

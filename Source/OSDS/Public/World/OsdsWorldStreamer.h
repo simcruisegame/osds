@@ -41,6 +41,8 @@ public:
 	/** Where the car is (world cm) and how fast it moves (cm/s); without it the player camera is used. */
 	void SetFocus(const FVector& WorldCm, const FVector& VelocityCmPerSecond);
 
+	/** Streaming position even on the loading screen, before a pawn exists. */
+	FVector CurrentFocus(FVector& OutVelocity) const;
 	const FOsdsWorldFrame& GetFrame() const { return Frame; }
 	/** The world's shared materials and textures (null before BeginPlay). */
 	UOsdsWorldResources* GetResources() const { return Resources; }
@@ -210,7 +212,6 @@ private:
 	double HorizonGroundZ = 0.0;
 	void Rebase(const FIntPoint& NewOrigin);
 	void RemoveTile(const FIntPoint& Tile);
-	FVector CurrentFocus(FVector& OutVelocity) const;
 	/** Windows, lenses and the street-light pool follow the sun (photocells switch near sunset). */
 	void UpdateNightLighting(float DeltaSeconds);
 

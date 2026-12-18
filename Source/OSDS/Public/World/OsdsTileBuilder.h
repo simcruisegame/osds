@@ -227,6 +227,7 @@ struct OSDS_API FOsdsTileBuild
 	TArray<TArray<FColor>> RecipeMips;     // the ground recipe (OsdsGroundRecipe) and its mips, built on the worker (drawn runs)
 	TArray<TArray<FColor>> RoadMemoryMips; // the road's real age, cracks and traffic (OsdsRoadMemory), one level; empty without records
 	TArray<FColor> GrassTone;              // OsdsGrass::MapSize^2: the photograph's colour there (sRGB, A 255), empty without one
+	TArray<uint32> GrassSeeds;             // Sparse candidate masks for 8 m cells, in row order.
 	TArray<FColor> GrassMap;               // OsdsGrass::MapSize^2: the kind of grass, its cover, carriageway edges (drawn runs)
 	TArray<TArray<FColor>> ScanMatMips;    // the material map: the scan's classes as detail-kit slices (-OsdsScanMaterials), one level
 	FString AerialKey;

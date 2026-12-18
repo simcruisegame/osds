@@ -29,5 +29,8 @@ try{
  trimSourceCache(dir,0,{},time+90_000);
  for(const item of [aerial,photo,locked])assert.ok(!fs.existsSync(item));
  assert.ok(fs.existsSync(note));
+ const map=file('v-1-2'),height=file('h-2-3'),newer=file('a-9-9.jpg',past+300);
+ trimSourceCache(dir,20,{},time);
+ assert.ok(fs.existsSync(map)&&fs.existsSync(height)&&!fs.existsSync(newer));
  console.log('Cache eviction passed recent aerial/photo handoff, stale-first eviction, fetch timestamp, active writer and unrelated file checks.');
 }finally{fs.rmSync(dir,{recursive:true,force:true})}

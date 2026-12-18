@@ -345,19 +345,30 @@ function roadSurface(chains,{tx0,ty0,scale}){
 // (AASHTO Green Book: superelevation is optional on low-speed urban streets), so 0.
 function designSpeed(cls){return ['motorway','trunk'].includes(cls)?90:['primary','secondary'].includes(cls)?60:0}
 
+class NeedsTerrainBase extends Error {}
 export async function streamedTerrain(X,Y,tile,centerDEM,widths,readDEM,measured=null,readVector=null,memo=null){
- const legacy=await mosaic(X,Y,centerDEM,readDEM);
+ // On fully surveyed tiles no sample needs Terrarium. Defer that provider
+ // until a missing height or authored seam actually requires the blend.
+ if(!centerDEM && measured){
+  try{return await buildTerrain(X,Y,tile,()=>{throw new NeedsTerrainBase()},widths,measured,readVector,memo)}
+  catch(error){if(!(error instanceof NeedsTerrainBase))throw error}
+ }
+ const center=centerDEM??decode(await readDEM(Math.floor(X/8),Math.floor(Y/8)));
+ return buildTerrain(X,Y,tile,await mosaic(X,Y,center,readDEM),widths,measured,readVector,memo);
+}
+async function buildTerrain(X,Y,tile,legacy,widths,measured,readVector,memo){
  const mx=Math.floor(X/4),my=Math.floor(Y/4),parent=2**VECTOR_ZOOM;
  const lat=Math.atan(Math.sinh(Math.PI*(1-2*(my+.5)/parent)));
  const scale=EARTH_METRES/65536*Math.cos(lat);
  const summary={version:2,conditioned:0,structureProtected:0,bench:{roads:0,vertices:0,neighbours:0}};
  const raw=(wx,wy,countVertex=false)=>{
-  const base=legacy(wx,wy);
-  if(!measured)return base;
+  if(!measured)return legacy(wx,wy);
   const h=measured.sample(wx,wy);
-  if(h===null)return base;
+  if(!Number.isFinite(h))return legacy(wx,wy);
   const weight=measured.weight(wx,wy);
   if(countVertex&&weight>0)summary.measuredVertices++;
+  if(weight===1)return h;
+  const base=legacy(wx,wy);
   return base+(h-base)*weight;
  };
  if(measured){
@@ -749,7 +760,7 @@ async function bridgeEndHeights(pieces,terminals,sample,inside,memo,worldKey,ext
   }
   const known=memo?.get(key);
   if(Number.isFinite(known))return known;
-  try{const z=sample(p[0],p[1]);if(Number.isFinite(z))return Math.round(z*100)/100}catch{}
+  try{const z=sample(p[0],p[1]);if(Number.isFinite(z))return Math.round(z*100)/100}catch(error){if(error instanceof NeedsTerrainBase)throw error}
   return NaN;
  };
  const trueEnds=[],cuts=[];

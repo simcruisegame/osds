@@ -5,6 +5,7 @@
 #include "Knowledge/OsdsClimate.h"
 #include "World/OsdsCellContext.h"
 #include "World/OsdsGeo.h"
+#include "World/OsdsGroundSkin.h"
 
 #include "Async/Async.h"
 #include "Atlas/OsdsAtlasClient.h"
@@ -21,6 +22,7 @@
 #include "Materials/MaterialExpressionLocalPosition.h"
 #include "Materials/MaterialExpressionScalarParameter.h"
 #include "Materials/MaterialExpressionTextureObjectParameter.h"
+#include "Materials/MaterialExpressionVertexNormalWS.h"
 #include "Materials/MaterialExpressionWorldPosition.h"
 #include "Materials/MaterialExpressionCameraPositionWS.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -41,6 +43,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogOsdsLandscape, Log, All);
 
 namespace
 {
+	const TCHAR* const SharpKeys[3] = { TEXT("middle"), TEXT("ring"), TEXT("aerial") };
 	constexpr double LandscapeVisibilityRadiusCm = 1200000.0;
 	// The ready ring can extend two zoom-16 tile widths past the car (under 1.3 km).
 	constexpr double AperturePartitionCm = LandscapeVisibilityRadiusCm + 200000.0;
@@ -56,7 +59,16 @@ namespace
 
 	const TCHAR* LandscapeColour = TEXT(R"HLSL(
 float2 uv = LP.xy / (2.0 * RadiusCm) + 0.5;
-float3 c = HasPhoto > 0.5 ? Texture2DSample(Photo, PhotoSampler, uv).rgb : float3(0.17, 0.16, 0.14);
+// Without a photograph: grass and soil tones of the season (green canopy 0.04-0.10, cured grass 0.25-0.35, USGS
+// Spectral Library, darkened for shade; estimate), never plain grey.
+float3 c = HasPhoto > 0.5 ? Texture2DSample(Photo, PhotoSampler, uv).rgb : lerp(float3(0.085, 0.105, 0.050), float3(0.200, 0.165, 0.105), saturate(max(GrassDry, Dormant)));
+// The 30 km round the region at 10 m a pixel.
+float2 rt = (uv - 0.5) * (2.0 * RadiusCm / 3000000.0) + 0.5;
+float redge = min(min(rt.x, 1.0 - rt.x), min(rt.y, 1.0 - rt.y));
+if (HasRing > 0.5 && redge > 0.0)
+{
+	c = lerp(c, Texture2DSample(Ring, RingSampler, rt).rgb, smoothstep(0.0, 0.065, redge));
+}
 // The middle 13 km have a sharper photograph (RegionalTerrain.gdshader).
 float2 st = (uv - 0.5) * (2.0 * RadiusCm / 1300000.0) + 0.5;
 float edge = min(min(st.x, 1.0 - st.x), min(st.y, 1.0 - st.y));
@@ -110,6 +122,13 @@ if (HasSnow > 0.5)
 	float den = (mx - mn) - sMax * (mx - L2);
 	c = L2 + (c - L2) * (s2 > sMax && den > 1e-5 ? saturate(sMax * L2 / den) : 1.0);
 	c *= min(1.0, lerp(1.0, 0.2, green) / L2);
+}
+// Slopes in shade when the photograph was taken came out near black and blue. They are conifers or rock, not darker
+// than about 0.035 (closed conifer canopy 0.03-0.05 visible; estimate). Level dark ground is left alone: lakes.
+{
+	float L3 = dot(c, float3(0.2126, 0.7152, 0.0722));
+	float shade = saturate((0.050 - L3) / 0.035) * saturate((0.995 - Nrm.z) * 60.0);
+	c = lerp(c, float3(0.030, 0.038, 0.022) * (0.75 + 12.0 * L3), shade * 0.75);
 }
 // An orthophoto is taken from above with some shading in it; seen from the ground across many
 // kilometres its tones read a little lighter and flatter.
@@ -196,6 +215,15 @@ return length(WP.xy - Cam.xy) > 55000.0 ? 1.0 : 0.0;
 		return true;
 	}
 }
+
+struct AOsdsRegionalTerrain::FSharpJob
+{
+	FIntPoint Region = FIntPoint(-1, -1);
+	std::atomic<bool> bDone{ false };
+	/** Middle (13 km), ring (30 km), all (90 km): packed mip chains, empty where the service gave none. */
+	TArray<TArray<FColor>> Mips[3];
+	int32 W[3] = {}, H[3] = {};
+};
 
 struct AOsdsRegionalTerrain::FJob
 {
@@ -318,9 +346,12 @@ UMaterial* AOsdsRegionalTerrain::BuildMaterial(UObject* Outer, FName Name, EObje
 
 	UMaterialExpressionCustom* Colour = Custom(Material, *(FString(UOsdsWorldResources::GrassFieldHlsl()) + LandscapeColour), CMOT_Float3);
 	AddInput(Colour, TEXT("LP"), LP);
+	AddInput(Colour, TEXT("Nrm"), AddExpression<UMaterialExpressionVertexNormalWS>(Material));
 	AddInput(Colour, TEXT("RadiusCm"), ScalarParam(TEXT("RadiusCm"), static_cast<float>(RadiusM * 100.0)));
 	AddInput(Colour, TEXT("HasPhoto"), ScalarParam(TEXT("HasPhoto"), 0.f));
 	AddInput(Colour, TEXT("HasMiddle"), ScalarParam(TEXT("HasMiddle"), 0.f));
+	AddInput(Colour, TEXT("HasRing"), ScalarParam(TEXT("HasRing"), 0.f));
+	AddInput(Colour, TEXT("Ring"), TextureParam(TEXT("Ring")));
 	AddInput(Colour, TEXT("HasSnow"), ScalarParam(TEXT("HasSnow"), 0.f));
 	AddInput(Colour, TEXT("Snow"), TextureParam(TEXT("Snow")));
 	AddInput(Colour, TEXT("Photo"), TextureParam(TEXT("Photo")));
@@ -333,7 +364,9 @@ UMaterial* AOsdsRegionalTerrain::BuildMaterial(UObject* Outer, FName Name, EObje
 	UMaterialExpressionConstant* Rough = AddExpression<UMaterialExpressionConstant>(Material);
 	Rough->R = 0.95f;
 	UMaterialExpressionConstant* Spec = AddExpression<UMaterialExpressionConstant>(Material);
-	Spec->R = 0.3f;
+	// None: the photograph already holds all the light the land sends back, and trees and scree shade their own glints.
+	// At 0.3 the sky's reflection (4 % and more at a low angle) outshone dark forest (2-4 %) and turned shaded hills grey.
+	Spec->R = 0.f;
 
 	Material->GetEditorOnlyData()->BaseColor.Connect(0, Colour);
 	Material->GetEditorOnlyData()->Roughness.Connect(0, Rough);
@@ -431,6 +464,55 @@ void AOsdsRegionalTerrain::CutTileFootprint(const FBox2d& Footprint, TArray<FVec
 		}
 	}
 	Indices = MoveTemp(CutIndices);
+}
+
+int32 AOsdsRegionalTerrain::AddApertureSkirts(TConstArrayView<FIntPoint> Tiles, const FIntPoint& RegionCentre, double TileSideCm, double DepthCm,
+	TArray<FVector>& Positions, TArray<FVector>& Normals, TArray<int32>& Indices)
+{
+	TSet<FIntPoint> Cut(Tiles);
+	const double Eps = 1e-6 * TileSideCm;
+	// The tile line an edge lies on along an axis, if it does.
+	auto OnLine = [&](double A, double B, int32& Line)
+	{
+		Line = FMath::RoundToInt32(A / TileSideCm);
+		return FMath::Abs(A - Line * TileSideCm) <= Eps && FMath::Abs(B - Line * TileSideCm) <= Eps;
+	};
+	const int32 Count = Indices.Num();
+	int32 Added = 0;
+	for (int32 I = 0; I < Count; I += 3)
+	{
+		for (int32 E = 0; E < 3; ++E)
+		{
+			const int32 IA = Indices[I + E], IB = Indices[I + (E + 1) % 3];
+			const FVector A = Positions[IA], B = Positions[IB], C = Positions[Indices[I + (E + 2) % 3]];
+			for (int32 Axis = 0; Axis < 2; ++Axis)
+			{
+				int32 Line = 0;
+				if (!OnLine(A[Axis], B[Axis], Line)) continue;
+				// Across the edge from this triangle: an edge may run past several tiles, some cut out and some not.
+				const int32 Along = 1 - Axis;
+				const double From = A[Along] / TileSideCm, To = B[Along] / TileSideCm;
+				if (FMath::Abs(To - From) <= 1e-6) continue;
+				FIntPoint Id;
+				Id[Axis] = C[Axis] < Line * TileSideCm ? Line : Line - 1;
+				const int32 First = FMath::FloorToInt32(FMath::Min(From, To) + 1e-6), Last = FMath::CeilToInt32(FMath::Max(From, To) - 1e-6) - 1;
+				for (Id[Along] = First; Id[Along] <= Last; ++Id[Along])
+				{
+					if (!Cut.Contains(Id + RegionCentre)) continue;
+					const double T0 = FMath::Clamp(((From < To ? Id[Along] : Id[Along] + 1) - From) / (To - From), 0.0, 1.0);
+					const double T1 = FMath::Clamp(((From < To ? Id[Along] + 1 : Id[Along]) - From) / (To - From), 0.0, 1.0);
+					const FVector P = FMath::Lerp(A, B, T0), Q = FMath::Lerp(A, B, T1), Down(0, 0, DepthCm);
+					const FVector NP = FMath::Lerp(Normals[IA], Normals[IB], T0), NQ = FMath::Lerp(Normals[IA], Normals[IB], T1);
+					const int32 Base = Positions.Num();
+					Positions.Append({ P, Q, Q - Down, P - Down });
+					Normals.Append({ NP, NQ, NQ, NP });
+					Indices.Append({ Base, Base + 2, Base + 1, Base, Base + 3, Base + 2 });
+					++Added;
+				}
+			}
+		}
+	}
+	return Added;
 }
 
 AOsdsRegionalTerrain::AOsdsRegionalTerrain()
@@ -613,6 +695,55 @@ void AOsdsRegionalTerrain::StartJob(const FIntPoint& Region)
 	});
 }
 
+void AOsdsRegionalTerrain::StartSharpPhotos()
+{
+	const FOsdsAtlasConfig Config = FOsdsAtlasConfig::ResolveDefault();
+	if (!Config.IsConfigured() || SharpWanted == 0) return;
+	TSharedPtr<FSharpJob, ESPMode::ThreadSafe> New = MakeShared<FSharpJob, ESPMode::ThreadSafe>();
+	New->Region = Shown;
+	SharpJob = New;
+	--SharpTries;
+	Async(EAsyncExecution::ThreadPool, [New, Config, Wanted = SharpWanted]()
+	{
+		FOsdsAtlasRequest Request;
+		Request.Command = TEXT("landscape-photos");
+		Request.Args = { FString::FromInt(New->Region.X), FString::FromInt(New->Region.Y) };
+		Request.TimeoutSeconds = 170.0;
+		const FOsdsAtlasResult Result = FOsdsAtlasClient::RunBlocking(Config, Request, nullptr);
+		const TSharedPtr<FJsonObject> Doc = Result.IsOk() && Result.Json->Type == EJson::Object ? Result.Json->AsObject() : nullptr;
+		for (int32 i = 0; Doc.IsValid() && i < 3 && !IsEngineExitRequested(); ++i)
+		{
+			FString Name;
+			if (!(Wanted & (1 << i)) || !Doc->TryGetStringField(SharpKeys[i], Name)
+				|| Name != FString::Printf(TEXT("relief-sharp-v1-%s-%d-%d.jpg"), SharpKeys[i], New->Region.X, New->Region.Y)) continue;
+			TArray<FColor> Pixels;
+			if (!UOsdsWorldResources::DecodeImageFile(FPaths::Combine(Config.CacheDir, Name), Pixels, New->W[i], New->H[i])) continue;
+			UOsdsWorldResources::BuildMipChain(Pixels, New->W[i], New->H[i], true, New->Mips[i]);
+			OsdsGroundSkin::Pack(New->Mips[i], New->W[i], New->H[i]);
+		}
+		New->bDone = true;
+	});
+}
+
+void AOsdsRegionalTerrain::InstallSharpPhotos(FSharpJob& Done)
+{
+	if (Done.Region != Shown || !Material) return;
+	static const TCHAR* Names[3] = { TEXT("Middle"), TEXT("Ring"), TEXT("Photo") };
+	for (int32 i = 0; i < 3; ++i)
+	{
+		if (Done.Mips[i].IsEmpty()) continue;
+		UTexture2D* Texture = UOsdsWorldResources::CreateTextureFromMips(this, MakeUniqueObjectName(this, UTexture2D::StaticClass(), TEXT("T_OsdsLandscapeSharp")),
+			MoveTemp(Done.Mips[i]), Done.W[i], Done.H[i], true, false);
+		if (!Texture) continue;
+		Textures.Add(Texture);
+		Material->SetTextureParameterValue(Names[i], Texture);
+		Material->SetScalarParameterValue(*(FString(TEXT("Has")) + Names[i]), 1.f);
+		SharpWanted &= ~(1 << i);
+	}
+	UE_LOG(LogOsdsLandscape, Display, TEXT("Landscape %d_%d sharp photographs: middle %s, ring %s, all %s"), Shown.X, Shown.Y,
+		SharpWanted & 1 ? TEXT("no") : TEXT("yes"), SharpWanted & 2 ? TEXT("no") : TEXT("yes"), SharpWanted & 4 ? TEXT("no") : TEXT("yes"));
+}
+
 void AOsdsRegionalTerrain::Install(FJob& Done)
 {
 #if WITH_EDITOR
@@ -711,6 +842,10 @@ void AOsdsRegionalTerrain::Install(FJob& Done)
 	}
 	Triangles = Done.InputTriangles;
 	Shown = Done.Region;
+	SharpJob.Reset();
+	SharpWanted = 7;
+	SharpTries = 5;
+	NextSharp = 0.0;
 	Failed = FIntPoint(-1, -1);
 	UE_LOG(LogOsdsLandscape, Display, TEXT("Landscape %d_%d: %d triangles to %.0f km, %.0f m tolerance, photo %s, middle %s, snow of %s %s, %d requests, install %.1f ms on the game thread (mesh %.1f ms, photo %dx%d, middle %dx%d)"),
 		Shown.X, Shown.Y, Triangles, RadiusM / 1000.0, Done.MaxErrorM, Done.Photo.Num() ? TEXT("yes") : TEXT("no"), Done.Middle.Num() ? TEXT("yes") : TEXT("no"),
@@ -770,6 +905,9 @@ void AOsdsRegionalTerrain::UpdateAperture(const FOsdsWorldFrame& Frame, const FI
 	TArray<FVector> Normals = ApertureNormals;
 	TArray<int32> Indices = ApertureIndices;
 	CutVisibleTileFootprints(Ready, RegionCentre, Side, Positions, Normals, Indices);
+	// The far land is coarse (up to 46 m off in the Rockies): where it stands above the driving tiles' edge, the sky
+	// showed in between. It hangs down to close that (150 m: three times the worst error).
+	AddApertureSkirts(Ready, RegionCentre, Side, 15000.0, Positions, Normals, Indices);
 	const double ClipMs = (FPlatformTime::Seconds() - Begin) * 1000.0;
 	if (Indices.IsEmpty()) ApertureMesh->ClearMeshSection(0);
 	else ApertureMesh->CreateMeshSection(0, Positions, Indices, Normals, TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), false);
@@ -840,6 +978,17 @@ void AOsdsRegionalTerrain::Tick(float DeltaSeconds)
 		const bool bNear = FVector::Dist2D(Centre, Car->GetActorLocation()) < LandscapeVisibilityRadiusCm;
 		if (bNear && ApertureMesh) UpdateAperture(Frame, Tile);
 		SetTerrainVisibility(bNear);
+	}
+	if (SharpJob.IsValid() && SharpJob->bDone)
+	{
+		const TSharedPtr<FSharpJob, ESPMode::ThreadSafe> Done = SharpJob;
+		SharpJob.Reset();
+		InstallSharpPhotos(*Done);
+		NextSharp = Now + 60.0; // what the service did not give, again in a minute
+	}
+	else if (!SharpJob.IsValid() && !Job.IsValid() && Shown == Here && SharpWanted != 0 && SharpTries > 0 && Now >= NextSharp)
+	{
+		StartSharpPhotos();
 	}
 	if (Now >= NextSnowGround)
 	{
