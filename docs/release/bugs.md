@@ -156,9 +156,19 @@ Pre-flight `Saved/Review/20261205-103351-2dd990bad-preflight` (`-Roads us-madiso
 
 | # | Bug | Repro | Owner | Status |
 |---|---|---|---|---|
-| G1 | Force feedback clips: the steering force in a hard turn is above the full-scale torque | `OSDS.Vehicle` steering-force test: 2.3 times `osds.Wheel.MaxTorqueNm` (2.5 N m) on the Miata, 4.6 times on the Porsche | cars | open |
+| G1 | Force feedback clips: the steering force in a hard turn is above the full-scale torque | `OSDS.Vehicle` steering-force test: 2.3 times `osds.Wheel.MaxTorqueNm` (2.5 N m) on the Miata, 4.6 times on the Porsche | cars | curve verified in SteeringTorque and WheelCurve, hardware check pending |
 | G2 | Smooth roads (PR 243) can stop the car dead | Las Vegas test road: 2 of 5 drives stopped at 248 m with the change, 0 of 5 on 4.0.0; not repeated in 8 logged drives, cause unknown | world | left out of 4.1.0 |
 | G3 | The car meets a steep face of the road tile's mesh | same road, about 383 m: 5 of 8 logged drives with the change of G2; not measured on 4.0.0 | world | open |
 | G4 | The Miata's cabin is pale at night | issue 226 | look | open |
 | G5 | Two grass tufts stand on the road near Doraville, GA | `OSDS.World` RoadClear, recorded place | world | open |
 | G6 | Near grass cost 1.5 ms p95 at High in a town of lawns | `iowa-town`: 20.2-20.8 ms without grass, 21.7-22.1 with; 4.0.0 20.2-20.3 | world | 60 % of the tufts below Ultra |
+| G7 | Dark gaps in the ground beside the road in Chicago | about 41.909, -87.618 going south; the same in 4.0.0 | world | open |
+| G8 | Far mountains plain grey on a first visit | the photo service took 2.5-4.3 s, the limit was 3.6 s; also in 4.0.0 | world | fixed in 4.1.0: 12 s, asked again, sharp photos after |
+| G9 | Sky or dark shows between the near land and the far hills | Colorado, SR 82; the far land is up to 46 m off; also in 4.0.0 | world | fixed in 4.1.0: the far land hangs down 150 m at the edge |
+| G10 | Race car steering wheels sat tilted on their column | 1.5-4.2 degrees on the four rectangular wheels | cars | fixed in 4.1.0 |
+
+## 4.1 prerelease checks, December 17
+
+- **Physics, open.** On the dry test pad the lowered Miata reached 15.6° peak rear slip in launch_turn_trig70 against the 15° target. The non-selectable 1965 Mustang exceeded the same target at junction20_trig70 and junction30_trig70. Keep the original video and telemetry tests.
+- **World, fixed for complete surveys.** A provider cooldown previously blocked tiles even when USGS covered all required heights. Verified with five cached tiles in offline mode. Partial coverage can still require a second provider.
+- **Graphics, open.** Slow forest frames under laptop power constraints. Final US 129 High run passed at 1080p. Wet asphalt can look too similar to dry in daylight.

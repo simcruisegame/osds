@@ -36,7 +36,7 @@
   "screenshot": [
     "https://simcruisegame.github.io/osds/images/release-4.1.0/01-hero.jpg",
     "https://simcruisegame.github.io/osds/images/release-4.1.0/02.jpg",
-    "https://simcruisegame.github.io/osds/images/release-4.0.0/03.jpg",
+    "https://simcruisegame.github.io/osds/images/release-4.1.0/miami-chase.jpg",
     "https://simcruisegame.github.io/osds/images/release-4.1.0/04.jpg"
   ],
   "genre": ["Driving simulator", "Open world"],
@@ -60,7 +60,7 @@
   "@type": "FAQPage",
   "mainEntity": [
     { "@type": "Question", "name": "Is OSDS free?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. OSDS is free and open source; the code is under the MIT License. There is no account, no API key, no subscription, no ads and no telemetry." } },
-    { "@type": "Question", "name": "What do I need to play OSDS?", "acceptedAnswer": { "@type": "Answer", "text": "64-bit Windows 10 or 11, a DirectX 12 graphics card with 6 GB of video memory (for example an NVIDIA GTX 1660 or AMD RX 5600), 16 GB of memory, 3 GB of disk and an internet connection for the map data." } },
+    { "@type": "Question", "name": "What do I need to play OSDS?", "acceptedAnswer": { "@type": "Answer", "text": "64-bit Windows 10 or 11, a DirectX 12 graphics card with 6 GB of video memory (for example an NVIDIA GTX 1660 or AMD RX 5600), 16 GB of memory, 3 GB of disk plus space for the map cache and an internet connection for the map data." } },
     { "@type": "Question", "name": "Can I drive my own street in OSDS?", "acceptedAnswer": { "@type": "Answer", "text": "Yes, if it is in the United States. Press / and type the address or the place name. The game builds the roads, terrain, buildings and trees there from public data." } },
     { "@type": "Question", "name": "Can I race in OSDS?", "acceptedAnswer": { "@type": "Answer", "text": "Yes, at the 36 race tracks. Stop in the start box behind the start/finish line and choose a hot lap or a race. In a race you choose the number of cars (1 to 11), the driver level and the laps." } },
     { "@type": "Question", "name": "Can I use a steering wheel with OSDS?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. A USB wheel with a Windows GameInput driver, an Xbox controller and the keyboard all work." } }
@@ -119,6 +119,10 @@ dl { margin: 0; }
 dt { font-weight: 700; margin-top: 16px; }
 dd { margin: 4px 0 0; color: var(--muted); }
 footer { padding: 40px 0 48px; color: var(--muted); font-size: 14px; }
+.feature{display:grid;grid-template-columns:1.6fr 1fr;gap:28px;align-items:center}
+.feature video,.feature img,.map-art{width:100%;height:auto;display:block;border-radius:14px}
+.feature h3{margin:0}kbd{font:600 14px monospace;padding:2px 5px;border:1px solid var(--line);border-radius:4px;background:var(--surface)}
+@media(max-width:740px){.feature{grid-template-columns:1fr;gap:14px}.grid,.cards{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -128,21 +132,35 @@ footer { padding: 40px 0 48px; color: var(--muted); font-size: 14px; }
   <div class="over">
     <div class="wrap">
       <div class="brand"><img src="brand/svg/osds-symbol-color.svg" alt="" width="44" height="44">OSDS</div>
-      <h1>Drive any real road in the US</h1>
-      <p class="lead">Type an address and OSDS builds the real place around you. Or race at 36 real tracks. Free, open source, for Windows.</p>
+      <h1>Drive your favorite US roads</h1>
+      <p class="lead">Start on Ocean Drive, find a road near home, or race at 36 tracks. Free and open source for Windows.</p>
       <div class="buttons">
-        <a class="btn primary" href="https://github.com/simcruisegame/osds/releases">Download for Windows (free)</a>
-        <a class="btn ghost" href="https://github.com/simcruisegame/osds">Source code on GitHub</a>
+        <a class="btn primary" href="https://github.com/simcruisegame/osds/releases/tag/v4.1.0">Try 4.1 for Windows · Prerelease</a>
+        <a class="btn ghost" href="https://github.com/simcruisegame/osds/releases/latest">Stable download</a>
+        <a class="btn ghost" href="#film">Watch the 15-second intro</a>
       </div>
-      <p class="small">Version 4.1.0 · Windows 10 and 11 (64-bit) · Made in Unreal Engine 5 · MIT License</p>
+      <p class="small">Free · Windows 10 and 11 (64-bit) · Made in Unreal Engine 5 · MIT License</p>
     </div>
   </div>
 </header>
 
 <main class="wrap">
 
+<section id="film">
+  <h2>From Iowa to the Tail of the Dragon</h2>
+  <div class="feature">
+    <video controls muted playsinline preload="none" poster="images/release-4.1.0/04.jpg" width="1280" height="720" aria-label="OSDS gameplay on Washington Street in Iowa and US 129 in Tennessee">
+      <source src="images/release-4.1.0/intro.mp4" type="video/mp4">
+      <a href="images/release-4.1.0/intro.mp4">Download the intro</a>
+    </video>
+    <div><h3>Your first drive</h3><p>Choose the Miata and start in Miami Beach. Press <kbd>W</kbd> to accelerate, <kbd>A</kbd> or <kbd>D</kbd> to steer and <kbd>S</kbd> to brake. Press <kbd>C</kbd> to switch views.</p><a href="https://github.com/simcruisegame/osds/blob/main/docs/controls.md">Controller and wheel setup →</a></div>
+  </div>
+  <p class="small">Silent gameplay from the 4.1 development build. The MINI passes parked cars in Iowa and follows a wooded bend in Tennessee. Recorded at about 10 frames per second.</p>
+</section>
+
 <section id="about">
   <h2>New in 4.1</h2>
+  <p>The turbo Miata can slide during a tight launch. <a href="https://github.com/simcruisegame/osds/releases/tag/v4.1.0">Read the test results and known issues</a>.</p>
   <div class="cards">
     <div class="card"><h3>Add your own car</h3><p>Make one in an AI 3D tool, or use any GLB model. Pick it in the menu and drive it. No code.</p></div>
     <div class="card"><h3>Light that fits each surface</h3><p>Dirt is dull, worn tyre tracks have a slight sheen, and the ground gets wet when it rains.</p></div>
@@ -153,21 +171,26 @@ footer { padding: 40px 0 48px; color: var(--muted); font-size: 14px; }
 </section>
 
 <section id="screenshots">
-  <h2>Screenshots</h2>
+  <h2>In the driver’s seat</h2>
   <div class="grid">
-    <figure><img src="images/release-4.1.0/02.jpg" alt="The Porsche 911 on Ocean Drive, Miami Beach, seen from behind" width="1600" height="900" loading="lazy"><figcaption>Porsche 911, Ocean Drive</figcaption></figure>
-    <figure><img src="images/release-4.0.0/03.jpg" alt="A field of stock cars in many colours on the pace lap at Daytona" width="1600" height="900" loading="lazy"><figcaption>Pace lap at Daytona</figcaption></figure>
-    <figure><img src="images/release-4.1.0/04.jpg" alt="The Mini Cooper S on a wet street in an Iowa town" width="1600" height="900" loading="lazy"><figcaption>Rain in an Iowa town</figcaption></figure>
-    <figure><img src="images/release-4.1.0/03.jpg" alt="The Mini Cooper S beside the river on US 201 in Maine" width="1600" height="900" loading="lazy"><figcaption>Mini Cooper S, US 201, Maine</figcaption></figure>
-    <figure><img src="images/release-4.1.0/06.jpg" alt="The Porsche 911 on California 1 near Big Sur" width="1600" height="900" loading="lazy"><figcaption>Porsche 911, Big Sur</figcaption></figure>
-    <figure><img src="images/release-4.0.0/07.jpg" alt="The GT1 race car at Laguna Seca, seen from behind" width="1600" height="900" loading="lazy"><figcaption>GT1 car, Laguna Seca</figcaption></figure>
-    <figure><img src="images/release-4.0.0/08.jpg" alt="From the Mini's seat on Michigan Avenue, Chicago, at night" width="1600" height="900" loading="lazy"><figcaption>Chicago at night</figcaption></figure>
-    <figure><img src="images/release-2.0.2/03-route-planner.jpg" alt="The route planner: a map of Miami Beach with two stops and the Start the route button" width="1920" height="1080" loading="lazy"><figcaption>Plan a route on the real map</figcaption></figure>
-    <figure><img src="images/release-2.0.2/05-tune-car.jpg" alt="The Tune car menu: springs, damping, ride height, anti-roll bars, engine torque, final drive and steering ratio" width="1920" height="1080" loading="lazy"><figcaption>Tune the car</figcaption></figure>
+<figure><a href="images/release-4.1.0/miami-chase.jpg"><img src="images/release-4.1.0/miami-chase.jpg" alt="Miata on Ocean Drive, Miami Beach" width="1280" height="720" loading="lazy"></a><figcaption>Miata on Ocean Drive, Miami Beach</figcaption></figure>
+<figure><a href="images/release-4.1.0/dragon-chase.jpg"><img src="images/release-4.1.0/dragon-chase.jpg" alt="Porsche 911 on US 129, Tennessee" width="1280" height="720" loading="lazy"></a><figcaption>Porsche 911 on US 129, Tennessee</figcaption></figure>
+<figure><a href="images/release-4.1.0/miami-cockpit.jpg"><img src="images/release-4.1.0/miami-cockpit.jpg" alt="Miami Beach from the Miata cockpit" width="1280" height="720" loading="lazy"></a><figcaption>Miami Beach from the Miata cockpit</figcaption></figure>
+<figure><a href="images/release-4.1.0/dragon-cockpit.jpg"><img src="images/release-4.1.0/dragon-cockpit.jpg" alt="At the wheel of the 911 on Calderwood Highway" width="1280" height="720" loading="lazy"></a><figcaption>At the wheel of the 911 on Calderwood Highway</figcaption></figure>
+<figure><a href="images/release-4.1.0/miami-top.jpg"><img src="images/release-4.1.0/miami-top.jpg" alt="Ocean Drive from above" width="1280" height="720" loading="lazy"></a><figcaption>Ocean Drive from above</figcaption></figure>
+<figure><a href="images/release-4.1.0/dragon-top.jpg"><img src="images/release-4.1.0/dragon-top.jpg" alt="The forest edge along US 129" width="1280" height="720" loading="lazy"></a><figcaption>The forest edge along US 129</figcaption></figure>
   </div>
-  <p class="small">Driving pictures from the 4.0.0 release, Ultra preset. Menu pictures from 2.0.2. Map data © OpenStreetMap contributors.</p>
+  <p class="small">OSDS 4.1 Windows build · Miami Beach on Medium · US 129 on High · Map data © OpenStreetMap contributors</p>
 </section>
-
+<section id="lab">
+  <h2>What happens when you brake in a turn?</h2>
+  <div class="feature"><a href="physics.html"><img src="images/release-4.1.0/miami-top.jpg" alt="Explore tire loads on the turbo Miata" loading="lazy"></a>
+  <div><h3>Miata driving lab</h3><p>Replay a turn, a lane change or a tight launch from the test pad. Drag through four seconds of driving to see the load on each tire.</p><a class="btn primary" href="physics.html">Try the physics demo →</a></div></div>
+</section>
+<section id="world"><h2>How a road takes shape</h2>
+  <p>OSDS saves map data on your PC as you drive. A 2 GiB shared cache gives road shapes and heights priority over older photos. New areas need an internet connection. Miami Beach comes with the game.</p>
+  <a href="images/road-data.svg"><img class="map-art" loading="lazy" src="images/road-data.svg" alt="Public maps, elevation and photos feed a local cache. OSDS builds terrain, roads and vegetation in tiles ahead of the car."></a>
+</section>
 <section id="famous-roads">
   <h2>Famous roads to drive</h2>
   <p>Open the pause menu and choose <b>Famous roads</b>. The GPS takes you from the start to the end of the road.</p>
@@ -195,13 +218,17 @@ footer { padding: 40px 0 48px; color: var(--muted); font-size: 14px; }
   </div>
 </section>
 
+<section id="support"><h2>Help build OSDS</h2>
+<p>It started with two people who wanted to drive their favorite roads in a game. <a href="https://github.com/simcruisegame/osds/blob/main/docs/release/notes/4.1.0.md#how-osds-started">Read the story</a>.</p>
+<p><a href="https://github.com/simcruisegame/osds/issues/new/choose">Report a rough spot</a> with the car, location and a screenshot, or <a href="https://github.com/simcruisegame/osds/blob/main/CONTRIBUTING.md">contribute a fix</a>.</p>
+<p>Donations are optional. <a href="mailto:hello@maeaisolutions.com?subject=OSDS%20donation">Email hello@maeaisolutions.com for donation details</a>. Please keep payment information out of email.</p></section>
 <section id="questions">
   <h2>Questions</h2>
   <dl>
     <dt>Is OSDS free?</dt>
     <dd>Yes. The game is free and open source (the code is under the MIT License). There is no account, no API key, no subscription, no ads and no telemetry.</dd>
     <dt>What do I need to play?</dt>
-    <dd>64-bit Windows 10 or 11, a DirectX 12 graphics card with 6 GB of video memory (for example an NVIDIA GTX 1660 or AMD RX 5600), 16 GB of memory, 3 GB of disk and an internet connection for the map data. See the <a href="https://github.com/simcruisegame/osds/blob/main/docs/install.md">install guide</a>. There is no macOS or Linux build yet.</dd>
+    <dd>64-bit Windows 10 or 11, a DirectX 12 graphics card with 6 GB of video memory (for example an NVIDIA GTX 1660 or AMD RX 5600), 16 GB of memory, 3 GB of disk plus space for the map cache and an internet connection for the map data. See the <a href="https://github.com/simcruisegame/osds/blob/main/docs/install.md">install guide</a>. There is no macOS or Linux build yet.</dd>
     <dt>Can I drive my own street?</dt>
     <dd>Yes, if it is in the United States. Press / and type the address or the place name. The detail depends on how well OpenStreetMap maps that place.</dd>
     <dt>Can I race?</dt>

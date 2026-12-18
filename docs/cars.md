@@ -3,7 +3,7 @@
 ## In short
 
 - This page is about the cars: which cars you can drive, where their numbers come from, and how they are checked. It is for curious players and for anyone adding or tuning a car.
-- **Three drivable road cars** are in the car picker: the 2001 Miata (the default), the 2015 Mini Cooper S and the 911 Carrera S (992). Five race cars follow them. The Corvette C8 was in 3.0; it waits for a clean model (see Removed), and its car file, sources and benches stay. The other car files stay as traffic cars. 4.0 aims at ten Drivable cars under the rule in [ADR 0011](adr/0011-ten-drivable-cars-rule.md).
+- **Three drivable road cars** are in the car picker: the turbocharged 2001 Miata (the default), the 2015 Mini Cooper S and the 911 Carrera S (992). Five race cars follow them. The Corvette C8 was in 3.0; it waits for a clean model (see Removed), and its car file, sources and benches stay. The other car files stay as traffic cars.
 - Removed in December 2026, because their models came from other games (issue 211): the Ford F-150 Raptor, the Jeep Grand Cherokee SRT8 and the body of the Corvette C8. `data/assets/licences.json` lists the three models (`refused_models`), and the licence check fails if one comes back.
 - Each car is one data file in [`data/cars/`](../data/cars/). Adding a car means writing data, not code.
 - Numbers come from published sources (maker specs, magazine road tests), and each one names its source. Guesses are labelled as estimates.
@@ -23,11 +23,13 @@
 
 ## The garage
 
-Nine cars: these four, and the five traffic cars below. The player car is the 2001 roadster:
+The eight selectable cars include the three road cars above and five racing classes — Stock Car, Open-Wheel Car, Le Mans Prototype, GT1 and Formula Car. The default uses `nb2001_lowered.json`. The tables also include vehicles used for calibration and traffic.
+
+`OSDS.Vehicle.DrivableBrakeInTurn` runs each selectable car in a steady 0.5 g corner and applies 30% and 60% brake in separate runs. It records deceleration, peak sideslip and spins. These measurements describe the simulation. Real-world calibration requires independent measurements.
 
 | File | Name | Layout | Reference car | 0–60 mph | 70–0 mph | Skidpad |
 |---|---|---|---|---|---|---|
-| `nb2001.json` | 2001 Roadster (the default) | front engine, rear drive, 5-speed manual | 2001-05 Mazda MX-5 Miata (NB2), US LS | 7.75 s (7.8) | 172.9 ft (173§) | 0.875 g (0.89§) |
+| `nb2001.json` | 2001 Roadster (stock reference) | front engine, rear drive, 5-speed manual | 2001-05 Mazda MX-5 Miata (NB2), US LS | 7.75 s (7.8) | 172.9 ft (173§) | 0.875 g (0.89§) |
 | `nb1999.json` | 1999 Roadster Sport (calibration reference) | front engine, rear drive, 5-speed manual | 1999 Mazda MX-5 Miata Sport | 7.99 s (7.97) | 172.9 ft (173) | 0.884 g (0.89) |
 | `meridian_z.json` | Corvette Stingray Z51 (C8), formerly Meridian Z | mid-engine V8, rear drive, 8-speed dual clutch | 2020 Chevrolet Corvette Z51 | 3.55 s (2.8†) | 152.0 ft (148) | 1.025 g (1.03) |
 | `mustang65.json` | 1965 Mustang 289 | front engine, rear drive, 289 V8 four-barrel, 4-speed manual | 1965 Ford Mustang 289/210 | 9.00 s (8.9) | 259.3 ft (264‡) | 0.699 g (0.70*) |

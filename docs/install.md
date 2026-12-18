@@ -24,7 +24,7 @@ We tested on **one PC only**: Windows 11, NVIDIA RTX 2070 Super with Max-Q Desig
 | Processor | 4 cores, 2017 or newer | 8 cores, Intel Core i9-10885H |
 | Memory | 16 GB (8 GB can be slow or stop) | 32 GB |
 | Graphics | DirectX 12, Shader Model 6, 6 GB video memory (for example NVIDIA GTX 1660 or AMD RX 5600), Low or Medium preset | NVIDIA RTX 2070 Super with Max-Q Design, 8 GB, High preset |
-| Disk | 3 GB for the game, plus up to 2 GB for map data and photos | SSD |
+| Disk | 3 GB for the game, plus about 2 GiB for the shared map cache and extra space for photos and temporary files | SSD |
 | Internet | Not needed for Ocean Drive, Miami Beach | Broadband for every other place |
 | Microsoft parts | Visual C++ 2015-2022 runtime (x64) and GameInput. The installer adds them. | |
 | Controls | Keyboard | Xbox controller, or a USB wheel with a Windows GameInput driver |
