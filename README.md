@@ -33,7 +33,7 @@
 
 OSDS started with a conversation about driving our favorite roads in a game. [Read the story](docs/release/notes/4.1.0.md#how-osds-started) or try a road you know.
 
-**[Try the 4.1 Windows prerelease](https://github.com/simcruisegame/osds/releases/tag/v4.1.0)** · [Latest stable build](https://github.com/simcruisegame/osds/releases/latest)
+**[Download 4.1 for Windows](https://github.com/simcruisegame/osds/releases/tag/v4.1.0)** · [Previous version](https://github.com/simcruisegame/osds/releases/tag/v4.0.0)
 
 The turbo Miata can slide on a tight launch. See the [test results](docs/release/v4.1.0-report.md) before choosing a build.
 

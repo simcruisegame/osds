@@ -167,7 +167,7 @@ Pre-flight `Saved/Review/20261205-103351-2dd990bad-preflight` (`-Roads us-madiso
 | G9 | Sky or dark shows between the near land and the far hills | Colorado, SR 82; the far land is up to 46 m off; also in 4.0.0 | world | fixed in 4.1.0: the far land hangs down 150 m at the edge |
 | G10 | Race car steering wheels sat tilted on their column | 1.5-4.2 degrees on the four rectangular wheels | cars | fixed in 4.1.0 |
 
-## 4.1 prerelease checks, December 17
+## 4.1 checks, December 17
 
 - **Physics, open.** On the dry test pad the lowered Miata reached 15.6° peak rear slip in launch_turn_trig70 against the 15° target. The non-selectable 1965 Mustang exceeded the same target at junction20_trig70 and junction30_trig70. Keep the original video and telemetry tests.
 - **World, fixed for complete surveys.** A provider cooldown previously blocked tiles even when USGS covered all required heights. Verified with five cached tiles in offline mode. Partial coverage can still require a second provider.

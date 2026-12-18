@@ -2,7 +2,7 @@
 
 The short version of each release, newest first. Every release has full notes in [docs/release/notes/](docs/release/notes/). OSDS was called SimCruise up to 2.0.3 and Sunday Driver up to 1.0.8 ([history](docs/history.md)).
 
-## 4.1.0 prerelease (2026-12-17)
+## 4.1.0 (2026-12-17)
 
 **Bring your own car, and a world that takes light like the real one.**
 
