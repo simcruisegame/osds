@@ -115,7 +115,8 @@ FOsdsPresetSpec FOsdsGraphics::Spec(EOsdsGraphicsPreset Preset)
 		Out.bHardwareLumen = true;
 		Out.bEpicGI = true;
 		Out.FoliageScale = 1.5f;
-		Out.MirrorInterval = 1;
+		// Every second frame, as High: every frame cost 7.5 ms at 1080p on the 2070 Max-Q (4.2 speed pass).
+		Out.MirrorInterval = 2;
 		break;
 	}
 	return Out;
@@ -237,6 +238,12 @@ void FOsdsGraphics::Apply(EOsdsGraphicsPreset Preset)
 	// without it keeps software Lumen).
 	SetCVar(TEXT("r.Lumen.HardwareRayTracing"), (S.bHardwareLumen && IsRayTracingEnabled()) ? TEXT("1") : TEXT("0"));
 	SetCVar(TEXT("osds.Mirrors.Interval"), FString::FromInt(S.MirrorInterval));
+	// 4.2 speed pass (Saved/Perf42, Ocean Drive seat, 1080p Ultra, RTX 2070 Super Max-Q held at 30 W, A/B in one
+	// game): the clouds' sky occlusion cost 5.5 ms of an 84 ms GPU frame and contrast-adaptive variable rate
+	// shading saved 2.7 ms; the parked A/B pictures showed no visible difference for either (estimate by eye).
+	SetCVar(TEXT("r.VolumetricCloud.SkyAO"), TEXT("0"));
+	SetCVar(TEXT("r.VRS.Enable"), TEXT("1"));
+	SetCVar(TEXT("r.VRS.ContrastAdaptiveShading"), TEXT("1"));
 	SetCVar(TEXT("osds.World.FoliageScale"), FString::SanitizeFloat(S.FoliageScale));
 
 	GCurrentPreset = Preset;
