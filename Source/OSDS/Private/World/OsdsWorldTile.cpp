@@ -50,6 +50,8 @@ namespace
 		TEXT("1: the named places' lettering on their buildings (tiles installed after the change); 0: none, for measuring their cost."));
 	TAutoConsoleVariable<int32> CVarPaintedRooms(TEXT("osds.World.PaintedRooms"), 1,
 		TEXT("The AI-painted rooms behind shop, lobby, home and office windows (data/art/rooms). 0: the drawn rooms. Read when a tile is built."));
+	TAutoConsoleVariable<float> CVarPaintedWear(TEXT("osds.World.PaintedWear"), 1.0f,
+		TEXT("How strong the AI-painted wear on walls, roads and ground is (data/art/surfaces), 0 to 1. 0: off. Read when a tile is built. -OsdsNoPaintedWear turns it off from the start."));
 	TAutoConsoleVariable<int32> CVarParkedCars(TEXT("osds.World.ParkedCars"), 1,
 		TEXT("1: parked cars in the parking lanes' stalls (drawn runs only); 0: empty stalls."));
 
@@ -685,6 +687,14 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 			{
 				MID->SetTextureParameterValue(TEXT("Rooms"), Resources->RoomsTexture);
 				MID->SetScalarParameterValue(TEXT("RoomsOn"), 1.f);
+			}
+			// The AI-painted wear (lab/surfaces) on walls, roads and ground; the props share the wall shader and stay as they are.
+			static const bool bPaintedWear = !FParse::Param(FCommandLine::Get(), TEXT("OsdsNoPaintedWear"));
+			if (bPaintedWear && Resources->WearTexture && (i == static_cast<int32>(EOsdsTileLayer::Building)
+				|| i == static_cast<int32>(EOsdsTileLayer::Asphalt) || i == static_cast<int32>(EOsdsTileLayer::Terrain)))
+			{
+				MID->SetTextureParameterValue(TEXT("Wear"), Resources->WearTexture);
+				MID->SetScalarParameterValue(TEXT("WearOn"), FMath::Clamp(CVarPaintedWear.GetValueOnGameThread(), 0.0f, 1.0f));
 			}
 			// The Material layer (World/OsdsMaterialLayer.h): the buildings only; the props share the shader and keep their look.
 			if (i == static_cast<int32>(EOsdsTileLayer::Building) && Resources->MaterialTableTexture)

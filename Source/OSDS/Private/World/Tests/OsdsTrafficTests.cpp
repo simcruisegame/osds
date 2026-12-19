@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Misc/AutomationTest.h"
+#include "World/OsdsTileManager.h"
 #include "World/OsdsRoadNetwork.h"
 #include "World/OsdsTraffic.h"
 #include "World/OsdsGeo.h"
@@ -261,4 +262,46 @@ bool FOsdsTrafficPatienceTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("only motorways are judged"), OsdsTrafficModel::CrossesAtGrade(Ribbons, 3));
 	return true;
 }
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTrafficSwayTest, "OSDS.World.TrafficSway", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FOsdsTrafficSwayTest::RunTest(const FString&)
+{
+	// Held at 2 degrees, the body overshoots a little, settles there, and a slow frame gives nearly the same answer as fast ones.
+	double A = 0.0, R = 0.0, Peak = 0.0;
+	for (int32 I = 0; I < 300; ++I) { OsdsTrafficModel::SwayStep(A, R, 2.0, 1.0 / 60.0); Peak = FMath::Max(Peak, A); }
+	TestTrue(TEXT("overshoots a little"), Peak > 2.1 && Peak < 3.0);
+	TestTrue(TEXT("settles"), FMath::Abs(A - 2.0) < 0.02);
+	double Slow = 0.0, SlowR = 0.0;
+	for (int32 I = 0; I < 50; ++I) OsdsTrafficModel::SwayStep(Slow, SlowR, 2.0, 0.1);
+	TestTrue(TEXT("the same at 10 frames a second"), FMath::Abs(Slow - 2.0) < 0.02);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsKeepTilesTest, "OSDS.World.TileManager.KeepTiles", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FOsdsKeepTilesTest::RunTest(const FString&)
+{
+	// Out six tiles and back: with tiles kept nothing is built twice; without, the way back is built again.
+	auto Builds = [this](int32 Keep)
+	{
+		FOsdsTileManager M;
+		M.KeepTiles = Keep;
+		int32 Count = 0;
+		for (int32 I = 0; I <= 240; ++I)
+		{
+			const double X = 10.5 + (I <= 120 ? I : 240 - I) * 0.05, Dir = I <= 120 ? 1.0 : -1.0;
+			M.SetFocus(FVector2d(X, 10.5), FVector2d(X + Dir, 10.5));
+			M.TakeEvictions();
+			for (TArray<FOsdsTileJobTicket> Jobs = M.TakeRequests(I); !Jobs.IsEmpty(); Jobs = M.TakeRequests(I))
+			{
+				for (const FOsdsTileJobTicket& Job : Jobs) { ++Count; M.Complete(Job, true, I); }
+			}
+			TestTrue(TEXT("bounded"), M.NumResident() <= M.MaxResident() + Keep);
+		}
+		return Count;
+	};
+	const int32 Without = Builds(0), With = Builds(24);
+	AddInfo(FString::Printf(TEXT("tiles built, out and back: %d without keeping, %d with 24 kept"), Without, With));
+	TestTrue(TEXT("fewer builds"), With < Without);
+	return true;
+}
+
 #endif

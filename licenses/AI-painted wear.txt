@@ -1,0 +1,9 @@
+The stains, cracks and worn patches on walls, roads and open ground (data/art/surfaces/wear.png) come from CC0 photo scans by Poly Haven. Some tiles are the scan itself; others were repainted from it, offline, by an image model. No model is shipped and none runs while driving.
+
+Scans: Poly Haven (https://polyhaven.com), CC0 1.0. Each tile's scan is named in data/art/surfaces/wear.json.
+Model: Stable Diffusion XL base 1.0 (stabilityai/stable-diffusion-xl-base-1.0), Stability AI, CreativeML Open RAIL++-M License dated July 26, 2023.
+  https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/blob/main/LICENSE.md
+  Section III, "The Output You Generate": the licensor claims no rights in the output; no use of the output may contravene the licence's use restrictions (its Attachment A).
+Decoder: sdxl-vae-fp16-fix (madebyollin/sdxl-vae-fp16-fix), MIT.
+
+Prompts, seeds and settings: data/art/surfaces/wear.json. Each picture was looked at before it was used: no lettering, logos or people.

@@ -2177,12 +2177,19 @@ namespace OsdsTileDetail
 				const bool bWingRoofs = !bBoxRoof && Wings.Num() > 0;
 				if (bBoxRoof || bWingRoofs)
 				{
-					const bool bTile = Unit(Hash(H, 30)) < ChanceOf(TEXT("detail:tile_roof"), 0.1);
+					// The photograph says clay tile or not where the roof can be read: a light, strongly red roof is tile,
+					// a grey one never is (estimate: the photo's saturation is capped at 0.45; brown shingles stay darker).
+					FLinearColor SeenRoof(ForceInit);
+					const bool bSeenRoof = RoofColourFromAerial(X, Ring, SeenRoof);
+					const float SeenMin = FMath::Min3(SeenRoof.R, SeenRoof.G, SeenRoof.B);
+					const bool bTile = bSeenRoof
+						? SeenRoof.R > SeenRoof.G && SeenRoof.G >= SeenRoof.B && SeenRoof.R - SeenMin > 0.42f * SeenRoof.R && SeenRoof.GetLuminance() > 0.12f
+						: Unit(Hash(H, 30)) < ChanceOf(TEXT("detail:tile_roof"), 0.1);
 					static const TCHAR* Shingles[] = { TEXT("5E5E5C"), TEXT("4A4642"), TEXT("6F6457"), TEXT("545A61"), TEXT("3F3D3B"), TEXT("7A746C") };
 					static const TCHAR* Tiles[] = { TEXT("B5603E"), TEXT("C2734D"), TEXT("A45237"), TEXT("C98A62") };
 					FLinearColor RoofC = bTile ? Srgb(Tiles[Hash(H, 31) % 4]) : Srgb(Shingles[Hash(H, 31) % 6]);
 					// Aerial when readable, otherwise mapped colour, then the palette.
-					RoofC = ResolveRoofColour(X, Ring, Row.RoofColour, true, RoofC);
+					RoofC = bSeenRoof ? SeenRoof : ResolveRoofColour(X, Ring, Row.RoofColour, false, RoofC);
 					const float PitchedRoofSeed = RoofSeedFor(true, bTile);
 				// One pitched roof over the rectangle U0..U1 x V0..V1 (wall lines) of the frame (U, V). The main
 				// roof may be a hip and carries the chimney and the downspouts; a wing is a gable.

@@ -45,6 +45,8 @@ public:
 
 	FIntPoint GetTileId() const { return TileId; }
 	const FOsdsTileBuild* GetBuild() const { return Build.Get(); }
+	/** The build to hold on a worker thread: its roads, ground heights and grass map do not change once installed. */
+	TSharedPtr<FOsdsTileBuild> ShareBuild() const { return Build; }
 	/** A newly streamed neighbour can bring walls that extend into this tile. */
 	void CullPalmsAgainst(const FOsdsTileBuild& Neighbour);
 	/** Frees the road faces kept for the start pick (FOsdsTileBuild::RoadTops) once the car is placed. */

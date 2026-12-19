@@ -169,11 +169,13 @@ void FOsdsDriveHud::DrawRaceCentre(AOsdsHUD& Hud)
 	const TArray<FOsdsRaceStanding>& All = Race->GetStandings();
 	const double Winner = All[0].FinishS;
 	const float RowH = P(40.f), Px = 26.f;
-	const float W = P(520.f);
+	// Wide enough for the track's whole name beside the flag, and for the fastest lap beside the winner's time.
+	const FString ResultTitle = FString::Printf(TEXT("Result: %s"), *Race->GetTrackName());
+	const float W = FMath::Max(P(640.f), Measure(ResultTitle, EWeight::Black, 30.f).X + P(110.f));
 	const float H = P(70.f) + All.Num() * RowH + P(16.f);
 	const float X = (Canvas->ClipX - W) * 0.5f, Y = P(150.f);
 	RoundRect(X, Y, W, H, P(16.f), Glass(0.92f));
-	TextAt(FString::Printf(TEXT("RESULT · %s"), *Race->GetTrackName()), EWeight::Black, 30.f, X + P(22.f), Y + P(18.f), White());
+	TextAt(ResultTitle, EWeight::Black, 30.f, X + P(22.f), Y + P(18.f), White());
 	DrawRaceFlag(int32(ERaceFlag::Chequered), X + W - P(22.f) - P(44.f), Y + P(20.f), P(44.f), P(30.f));
 	for (int32 i = 0; i < All.Num(); ++i)
 	{

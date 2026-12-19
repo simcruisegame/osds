@@ -298,6 +298,19 @@ double OsdsTrafficModel::TurnConflictM(const FTurnPath& Turn, double FromM, doub
 	return -1.0;
 }
 
+void OsdsTrafficModel::SwayStep(double& AngleDeg, double& RateDegS, double TargetDeg, double Dt)
+{
+	constexpr double Omega = UE_DOUBLE_TWO_PI * 1.5, Zeta = 0.35;
+	// Short steps: a slow frame must not throw the body about.
+	const int32 Steps = FMath::Clamp(FMath::CeilToInt(Dt / 0.01), 1, 20);
+	const double H = FMath::Min(Dt, 0.2) / Steps;
+	for (int32 I = 0; I < Steps; ++I)
+	{
+		RateDegS += (Omega * Omega * (TargetDeg - AngleDeg) - 2.0 * Zeta * Omega * RateDegS) * H;
+		AngleDeg += RateDegS * H;
+	}
+}
+
 double OsdsTrafficModel::TurnRadiusM(double TurnDeg)
 {
 	// A street corner: about 7 m to the right, 11 m to the left across the junction; a bend up to
@@ -389,6 +402,7 @@ bool AOsdsTrafficCar::GetCarVisualState(FOsdsCarVisualState& OutState) const
 		FOsdsWheelVisualState& Wheel = OutState.Wheels[W];
 		Wheel.SpinAngleRad = static_cast<float>(Spin);
 		Wheel.SteerAngleRad = W < 2 ? static_cast<float>(SteerRad) : 0.f;
+		Wheel.SuspensionTravelCm = static_cast<float>(WheelTravelCm[W]);
 	}
 	OutState.bBrake = bBraking;
 	OutState.bLamps = bLamps;
@@ -1051,13 +1065,37 @@ void AOsdsTraffic::Advance(AOsdsTrafficCar& Car, double Dt, const FVector& Playe
 	// The car's origin is between the axles at the body's height: the tyres touch the road
 	// a tyre radius under the hubs.
 	const double GroundInFrameCm = Car.Presentation->GetStaticHubLocation(0).Z - Car.TyreRadiusCm;
-	Car.SetActorLocationAndRotation(Now.LocationCm + Car.BlendCm + LaneOffsetNow(Car) - FVector(0.0, 0.0, GroundInFrameCm), FRotator(0.0, Yaw, 0.0));
 	// Wheels: rolling with the distance, steered by the yaw rate (bicycle model).
 	Car.Spin = FMath::Fmod(Car.Spin + Car.Speed * Dt / FMath::Max(Car.TyreRadiusCm / 100.0, 0.1), UE_DOUBLE_TWO_PI);
 	const double YawRate = FMath::DegreesToRadians(FRotator::NormalizeAxis(Yaw - PrevYaw)) / FMath::Max(Dt, 1e-3);
 	const double WheelbaseM = FMath::Max((Car.Presentation->GetStaticHubLocation(0).X - Car.Presentation->GetStaticHubLocation(2).X) / 100.0, 1.5);
 	const double Steer = Car.Speed > 0.5 ? FMath::Atan(WheelbaseM * YawRate / Car.Speed) : Car.SteerRad;
 	Car.SteerRad += (FMath::Clamp(Steer, -0.6, 0.6) - Car.SteerRad) * (1.0 - FMath::Exp(-Dt / 0.15));
+
+	// The road's slope, read a wheelbase apart along the lane and eased over 2 m of road, so a joint between two roads is no kink.
+	const FPose Fore = PoseAt(Car.Tile, Car.Ribbon, Car.Dir, Car.S + Car.Dir * 0.5 * WheelbaseM, Car.Lane);
+	const FPose Aft = PoseAt(Car.Tile, Car.Ribbon, Car.Dir, Car.S - Car.Dir * 0.5 * WheelbaseM, Car.Lane);
+	const double RunCm = FVector::Dist2D(Fore.LocationCm, Aft.LocationCm);
+	const double SlopeDeg = !Car.bTurning && Fore.bValid && Aft.bValid && RunCm > 50.0
+		? FMath::RadiansToDegrees(FMath::Atan2(Fore.LocationCm.Z - Aft.LocationCm.Z, RunCm)) : Car.bTurning ? 0.0 : Car.RoadPitchDeg;
+	Car.RoadPitchDeg += (FMath::Clamp(SlopeDeg, -15.0, 15.0) - Car.RoadPitchDeg) * (Car.bPlaced ? 1.0 - FMath::Exp(-Car.Speed * Dt / 2.0) : 1.0);
+	Car.bPlaced = true;
+
+	// The body leans about 4 degrees a g out of a bend and dips about 2.5 a g under the brakes (road cars; estimates), plus the
+	// small restlessness of any road, more with speed.
+	const double AlongG = Car.Speed > 0.2 ? FMath::Clamp(Car.Accel / 9.81, -0.9, 0.5) : 0.0, AcrossG = FMath::Clamp(Car.Speed * YawRate / 9.81, -0.8, 0.8);
+	const double Rough = FMath::Clamp(Car.Speed / 25.0, 0.0, 1.0), Along = Car.S + (Car.Seed % 97);
+	OsdsTrafficModel::SwayStep(Car.DipDeg, Car.DipRate, 2.5 * AlongG + 0.12 * Rough * FMath::Sin(Along * 0.41), Dt);
+	OsdsTrafficModel::SwayStep(Car.LeanDeg, Car.LeanRate, -4.0 * AcrossG + 0.15 * Rough * FMath::Sin(Along * 0.29 + 1.7), Dt);
+	// The body turns about the point on the road under its middle; the wheels take up the difference.
+	const FQuat Sway(FRotator(Car.DipDeg, 0.0, Car.LeanDeg)), Turned = FQuat(FRotator(Car.RoadPitchDeg, Yaw, 0.0)) * Sway;
+	const FVector RoadInFrame(0.0, 0.0, GroundInFrameCm);
+	Car.SetActorLocationAndRotation(Now.LocationCm + Car.BlendCm + LaneOffsetNow(Car) - Turned.RotateVector(RoadInFrame), Turned);
+	for (int32 W = 0; W < 4; ++W)
+	{
+		const FVector Hub = Car.Presentation->GetStaticHubLocation(W) - RoadInFrame;
+		Car.WheelTravelCm[W] = FMath::Clamp(Hub.Z - Sway.RotateVector(Hub).Z, -9.0, 9.0);
+	}
 }
 
 void AOsdsTraffic::UpdateVoice(AOsdsTrafficCar& Car, double DistanceM, bool bSound)

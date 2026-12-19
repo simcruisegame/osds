@@ -249,6 +249,9 @@ protected:
 	/** The start screen, or a screen opened from it, is up: no drive has begun. The world keeps loading under it. */
 	bool bAtStart = false;
 	bool bStartScreenChecked = false;
+	/** The drawn drive behind the start screen (OsdsMenuScene.h). While it is up the world is neither drawn nor heard. */
+	TSharedPtr<SWidget> StartScene;
+	void ShowStartScene(bool bShow);
 	/** The start screen's row to come back to. */
 	EOsdsStartRow StartRow{};
 	/** The start screen itself, and whether it was offering the last place. */

@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "World/OsdsWorldStreamer.h"
+#include "HAL/PlatformMemory.h"
 #include "World/OsdsHitch.h"
 #include "World/OsdsStreetProps.h"
 #include "Components/BoxComponent.h"
@@ -43,6 +44,8 @@ DEFINE_LOG_CATEGORY_STATIC(LogOsdsWorld, Log, All);
 // The ground draws each tile's own zoom-16 photograph (1024 px, about 0.5 m a pixel, USGS public
 // domain, the helper's aerial16 command) instead of a quarter of the zoom-14 one (about 2 m a pixel).
 // 1024 px with mips is 5.6 MB of video memory a tile (estimate from the size). 0 off.
+static TAutoConsoleVariable<int32> CVarKeepTiles(TEXT("osds.World.KeepTiles"), -1,
+	TEXT("Finished map tiles kept after the car leaves them: -1 (default) by the PC's memory (4, 12 or 24), 0 none. Read at the start of a place."));
 static TAutoConsoleVariable<int32> CVarPhoto16(TEXT("osds.World.Photo16"), 1,
 	TEXT("1: the ground uses each tile's zoom-16 aerial photograph (about 0.5 m a pixel) where the helper has it. 0: the zoom-14 one."));
 
@@ -145,6 +148,10 @@ void AOsdsWorldStreamer::StartAt(double LonDeg, double LatDeg, const FString& In
 	Title = InTitle;
 	Manager.RingRadius = RingRadius;
 	Manager.MaxInFlight = FMath::Max(1, MaxConcurrentBuilds);
+	// More memory, more road remembered (estimates; osds.World.KeepTiles sets it by hand).
+	const int32 AskedKeep = CVarKeepTiles.GetValueOnGameThread();
+	const uint32 RamGB = FPlatformMemory::GetConstants().TotalPhysicalGB;
+	Manager.KeepTiles = AskedKeep >= 0 ? AskedKeep : RamGB >= 30 ? 24 : RamGB >= 15 ? 12 : 4;
 	// The helper runs as many tiles at once as the manager may start (the road ahead's extra slot too).
 	if (Atlas.IsValid()) Atlas->SetMaxConcurrent(Manager.MaxJobs());
 	Manager.Reset();

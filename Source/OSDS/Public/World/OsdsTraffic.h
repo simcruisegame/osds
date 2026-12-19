@@ -84,6 +84,12 @@ namespace OsdsTrafficModel
 	/** The radius (m, at the car's middle) a driver takes a turn of this angle at. */
 	OSDS_API double TurnRadiusM(double TurnDeg);
 
+	/**
+	 * One step of a body angle on its springs toward the angle the acceleration holds it at: it overshoots a little and
+	 * settles, as a car does when it stops. 1.5 Hz and 0.35 of critical damping (estimates for a road car).
+	 */
+	OSDS_API void SwayStep(double& AngleDeg, double& RateDegS, double TargetDeg, double Dt);
+
 	/** How many travel lanes a car driving the ribbon in Dir has at station I (at least 1). */
 	OSDS_API int32 LaneCount(const FOsdsRibbon& Ribbon, int32 I, int32 Dir);
 
@@ -136,6 +142,13 @@ public:
 	double BlendYawDeg = 0.0;
 	double SteerRad = 0.0;
 	double Spin = 0.0;
+	/** The body on its springs against the road (degrees; lean + right side down, dip + nose up), with the rates. */
+	double LeanDeg = 0.0, LeanRate = 0.0, DipDeg = 0.0, DipRate = 0.0;
+	/** The road's slope under the car (degrees, + uphill), and whether it has been read once. */
+	double RoadPitchDeg = 0.0;
+	bool bPlaced = false;
+	/** The wheels' travel that keeps the tyres on the road while the body leans (cm, as FOsdsWheelVisualState). */
+	double WheelTravelCm[4] = {};
 	/** The front-left wheel's drawn roll at the last traffic report (checks that the wheels visibly roll). */
 	double ReportedSpinRad = 0.0;
 	bool bBraking = false;

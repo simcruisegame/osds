@@ -988,6 +988,18 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 		{
 			NextGear = State.Gear + 1;
 		}
+		// A gear lever is moved by a driver, who does not change up because the tyres spin: not until the car
+		// itself does 0.6 of the speed its driven wheels show (estimate). The turbo Miata went to 2nd at 12 mph
+		// and 3rd at 18 mph on a full-throttle launch, then back down to 2nd. Nor does he sit on the fuel cut: after
+		// 0.25 s of it he changes up anyway (estimate).
+		// The time on the cut runs from its first touch, also before the shift point is reached; the engine bounces on it.
+		State.SpinHoldS = State.EngineRpm < Car.FuelCutSpeedRpm * 0.9 ? 0.0
+			: State.SpinHoldS + (State.SpinHoldS > 0.0 || State.EngineRpm >= Car.FuelCutSpeedRpm * 0.98 ? Dt : 0.0);
+		if (NextGear > State.Gear && Car.TransmissionKind == TEXT("manual") && State.SpinHoldS < 0.25 &&
+			FMath::Abs(Speed) < 0.6 * FMath::Abs(DrivenOmega()) * TireRadiusM)
+		{
+			NextGear = State.Gear;
+		}
 		// Up one gear at a time (a kickdown may still drop two).
 		NextGear = FMath::Min(NextGear, State.Gear + 1);
 		const int32 Direction = NextGear > State.Gear ? 1 : NextGear < State.Gear ? -1 : 0;
@@ -1005,6 +1017,7 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			State.ShiftTimeS = Car.GearShiftDurationS;
 			State.LastShiftDirection = Direction;
 			State.SinceShiftS = 0.0;
+			State.SpinHoldS = 0.0;
 			ForwardRatio = Car.ForwardGearRatios[State.Gear] * Car.FinalDriveRatio;
 		}
 	}

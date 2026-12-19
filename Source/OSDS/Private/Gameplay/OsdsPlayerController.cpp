@@ -1,6 +1,9 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Gameplay/OsdsPlayerController.h"
+
+#include "AudioDevice.h"
+#include "Gameplay/OsdsMenuScene.h"
 #include "Gameplay/OsdsLogbook.h"
 #include "Gameplay/OsdsRaceSubsystem.h"
 #include "World/OsdsTracks.h"
@@ -100,6 +103,7 @@ void AOsdsPlayerController::BeginPlay()
 void AOsdsPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	CloseOverlays();
+	ShowStartScene(false);
 	StopMenuInput();
 	StopRumble();
 	UpdateLogbook();
@@ -314,6 +318,7 @@ void AOsdsPlayerController::PlayerTick(float DeltaTime)
 			if (Distance > 0) if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Lens.ViewDistanceCm"))) Var->Set(static_cast<float>(Distance), ECVF_SetByCode);
 		}
 	}
+	if (bAtStart != StartScene.IsValid()) ShowStartScene(bAtStart);
 	if (!bStartScreenChecked)
 	{
 		bStartScreenChecked = true;
@@ -872,6 +877,28 @@ void AOsdsPlayerController::ChangeSetting(int32 Index)
 		break;
 	}
 	default: break;
+	}
+}
+
+void AOsdsPlayerController::ShowStartScene(bool bShow)
+{
+	UGameViewportClient* Viewport = GEngine ? GEngine->GameViewport.Get() : nullptr;
+	if (!Viewport || bShow == StartScene.IsValid()) return;
+	if (bShow)
+	{
+		StartScene = OsdsMenuScene::Make();
+		Viewport->AddViewportWidgetContent(StartScene.ToSharedRef(), 40);  // under the menus (50)
+	}
+	else
+	{
+		Viewport->RemoveViewportWidgetContent(StartScene.ToSharedRef());
+		StartScene.Reset();
+	}
+	// The place goes on loading, but the graphics card draws only the menu and the parked car is silent.
+	Viewport->bDisableWorldRendering = bShow;
+	if (UWorld* World = GetWorld())
+	{
+		if (FAudioDeviceHandle Audio = World->GetAudioDevice()) Audio->SetTransientPrimaryVolume(bShow ? 0.f : 1.f);
 	}
 }
 

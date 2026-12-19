@@ -745,10 +745,12 @@ namespace OsdsTileBuilder
 	 * loop 3): portland-cement concrete photographs light and grey from above (sRGB about 150-210),
 	 * asphalt dark (60-120) until it is very old; OpenFreeMap's tiles carry only paved or unpaved.
 	 * Samples the middle half of the carriageway at each station and takes the median, so paint,
-	 * cars and tree shadows move it little. Thresholds (estimate): linear luminance above 0.28 and
-	 * chroma below 0.25, on at least 8 samples. -OsdsNoConcreteRead turns it off.
+	 * cars and tree shadows move it little. A bright photograph lifts every road at once (it made asphalt
+	 * streets of Miami Beach and Marietta concrete, 4.2), so a concrete road must also stand out from the
+	 * tile's ordinary road. Thresholds (estimate): linear luminance above 0.28 and 1.4 times the middle
+	 * road's, chroma below 0.25, on at least 8 samples. -OsdsNoConcreteRead turns it off.
 	 */
-	bool IsConcretePavement(const FOsdsRibbon& Ribbon, const FIntPoint& Id, double Side, const FOsdsAerialImage* Photo)
+	bool PavementSeen(const FOsdsRibbon& Ribbon, const FIntPoint& Id, double Side, const FOsdsAerialImage* Photo, float& OutL, float& OutChroma)
 	{
 		static const bool bOff = FParse::Param(FCommandLine::Get(), TEXT("OsdsNoConcreteRead"));
 		if (bOff || !Photo || Photo->Width <= 0 || Photo->Pixels.Num() != Photo->Width * Photo->Height) return false;
@@ -772,7 +774,28 @@ namespace OsdsTileBuilder
 		}
 		if (Ls.Num() < 8) return false;
 		Ls.Sort(); Cs.Sort();
-		return Ls[Ls.Num() / 2] > 0.28f && Cs[Cs.Num() / 2] < 0.25f;
+		OutL = Ls[Ls.Num() / 2];
+		OutChroma = Cs[Cs.Num() / 2];
+		return true;
+	}
+
+	/** Which ribbons are concrete, by index. */
+	TArray<bool> ConcretePavements(const TArray<FOsdsRibbon>& Ribbons, const FIntPoint& Id, double Side, const FOsdsAerialImage* Photo)
+	{
+		TArray<bool> Out;
+		Out.Init(false, Ribbons.Num());
+		TArray<float> L, C, Sorted;
+		L.Init(-1.f, Ribbons.Num()); C.Init(1.f, Ribbons.Num());
+		for (int32 r = 0; r < Ribbons.Num(); ++r)
+		{
+			if (Ribbons[r].bUnpaved || Ribbons[r].bTrack || !PavementSeen(Ribbons[r], Id, Side, Photo, L[r], C[r])) continue;
+			Sorted.Add(L[r]);
+		}
+		if (Sorted.Num() < 3) return Out; // nothing to compare with
+		Sorted.Sort();
+		const float Ordinary = Sorted[Sorted.Num() / 2];
+		for (int32 r = 0; r < Ribbons.Num(); ++r) Out[r] = L[r] > 0.28f && L[r] > 1.4f * Ordinary && C[r] < 0.25f;
+		return Out;
 	}
 
 	TSharedRef<FOsdsTileBuild> Build(const FOsdsTileData& Data, double TileSizeM, const TArray<FOsdsSeamEnd>& NeighbourEnds, const FOsdsAerialImage* Aerial)
@@ -1290,6 +1313,7 @@ namespace OsdsTileBuilder
 		// so the curbs that meet at a street corner can be pulled back and joined by a curb return.
 		bool bTrackSurfaceKnown = false, bTrackConcrete = false;
 		int32 ConcreteRibbons = 0;
+		const TArray<bool> ConcreteSeen = ConcretePavements(Roads.Ribbons, FIntPoint(Data.Id.X, Data.Id.Y), TileSizeM, Aerial);
 		struct FPendingRun { TArray<FSection> Run; EOsdsRoadEdge Edge; int32 SideIndex; double Sign; bool bCutStart; bool bCutEnd; bool bConcrete = false; };
 		TArray<FPendingRun> PendingRuns;
 		for (int32 r = 0; r < Roads.Ribbons.Num(); ++r)
@@ -1311,7 +1335,7 @@ namespace OsdsTileBuilder
 			// Vertex colour R: gravel (the asphalt shader's rural-shoulder gravel) on an unpaved road.
 			// G: a concrete pavement, read from the aerial photograph (generative-realism loop 3).
 			const int32 FirstVertex = Asphalt.Positions.Num();
-			const bool bConcrete = !Ribbon.bUnpaved && !Ribbon.bTrack && IsConcretePavement(Ribbon, Data.Id, TileSizeM, Aerial);
+			const bool bConcrete = ConcreteSeen[r];
 			if (bConcrete && ++ConcreteRibbons == 1) UE_LOG(LogTemp, Display, TEXT("Concrete pavement read from the aerial: tile %d_%d %s %s"), Data.Id.X, Data.Id.Y, *Ribbon.Class, *Ribbon.Name);
 			EmitStrip(Asphalt, Rows, { FVector::UpVector }, FLinearColor(Ribbon.bUnpaved ? 1.f : 0.f, 0.f, 0.f, bConcrete ? 0.85f : 1.f), true); // alpha 0.85: concrete (channels.json)
 			// Broken edges (#129): how far each carriageway vertex is inside its nearer edge, and what lies beyond.
@@ -1698,6 +1722,7 @@ namespace OsdsTileBuilder
 				[&](const FVector2d& P) { return Sample(Water, P); },
 				[&](const FVector2d& P) { return Sample(Sand, P); } };
 			B.Context = OsdsCellContext::ForBuild(ContextIn);
+			OsdsGrass::TurfTrackGrounds(B, TileSizeM);
 			OsdsTileDetail::FContext Context{ Data, B, Side, Lat, Lon,
 				[&](const FVector2d& P) { return Sample(Veg, P); },
 				[&](const FVector2d& P) { return Sample(Paved, P); },

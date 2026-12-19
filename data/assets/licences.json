@@ -32,6 +32,8 @@
   {"id": "koppen", "name": "Koppen-Geiger climate classes", "licence": "CC-BY-4.0", "url": "https://doi.org/10.6084/m9.figshare.21789074",
    "paths": ["data/climate/"], "tracked": true, "credit_file": "licenses/Koppen-Geiger (CC BY 4.0).txt", "credit_mentions": ["Geiger"], "rules": ""},
   {"id": "painted-rooms", "name": "Rooms painted with Stable Diffusion XL base 1.0 (Stability AI)", "licence": "CreativeML Open RAIL++-M (model; no rights claimed in its output)", "url": "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0",
-   "paths": ["data/art/rooms/"], "tracked": true, "credit_file": "licenses/AI-painted rooms.txt", "credit_mentions": ["Stable Diffusion XL"], "rules": "Painted offline by lab/rooms/generate.py; the model is not shipped. Each picture is looked at first: no people, lettering or logos."}
+   "paths": ["data/art/rooms/"], "tracked": true, "credit_file": "licenses/AI-painted rooms.txt", "credit_mentions": ["Stable Diffusion XL"], "rules": "Painted offline by lab/rooms/generate.py; the model is not shipped. Each picture is looked at first: no people, lettering or logos."},
+  {"id": "painted-wear", "name": "Surface wear: Poly Haven scans (CC0), some repainted with Stable Diffusion XL base 1.0 (Stability AI)", "licence": "CC0-1.0 (scans); CreativeML Open RAIL++-M (model; no rights claimed in its output)", "url": "https://polyhaven.com/license",
+   "paths": ["data/art/surfaces/"], "tracked": true, "credit_file": "licenses/AI-painted wear.txt", "credit_mentions": ["Stable Diffusion XL", "Poly Haven"], "rules": "Made offline by lab/surfaces (paint.py, pack.py); the model is not shipped. Each picture is looked at first."}
  ]
 }

@@ -94,6 +94,9 @@ namespace OsdsGrass
 	 */
 	OSDS_API void MarkRoadPads(TArray<FColor>& Map, double CellM, double MarginM, const TArray<FOsdsRoadPad>& Pads);
 
+	/** Turns bare or sandy land cover round a race track into turf in B.Mask, where summers are green (worker thread; before the mask's mips). */
+	OSDS_API void TurfTrackGrounds(FOsdsTileBuild& B, double TileSizeM);
+
 	/** Bakes B.GrassMap (worker thread; after the mask is final). Photo: the tile's zoom-14 photograph, may be null. */
 	OSDS_API void BuildMap(const FOsdsTileData& Data, FOsdsTileBuild& B, double TileSizeM, const FOsdsAerialImage* Photo = nullptr);
 

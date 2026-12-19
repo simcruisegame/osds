@@ -117,10 +117,10 @@ foreach ($Dir in $Skip) {
     if (Test-Path $Copied) { Remove-Item -Recurse -Force $Copied }
 }
 # The CC0 photo scans (data\art\cc0, not in git: scripts\fetch-cc0.ps1): only the files the game opens,
-# the lawn's blades and the eight wall and roof sets (OsdsMaterialLayer.cpp, AtlasSets). The ground's own
+# the lawn's blades and the twelve wall and roof sets (OsdsMaterialLayer.cpp, AtlasSets). The ground's own
 # scans are already baked into data\art\detail-kit. Before 4.0 they never reached a release.
 $Cc0 = @('ambientcg\Grass004\Grass004_2K-JPG_Color.jpg')
-foreach ($Set in 'grey_plaster', 'painted_concrete', 'concrete', 'weathered_plank_siding', 'box_profile_metal_sheet', 'corrugated_iron', 'rusty_metal', 'grey_roof_tiles') {
+foreach ($Set in 'grey_plaster', 'painted_concrete', 'concrete', 'weathered_plank_siding', 'box_profile_metal_sheet', 'corrugated_iron', 'rusty_metal', 'grey_roof_tiles', 'clay_roof_tiles_02', 'exterior_wall_cladding_02', 'sandstone_blocks_05', 'white_stucco_02') {
     foreach ($Kind in 'diff', 'nor_gl', 'rough', 'ao', 'disp') { $Cc0 += "polyhaven\$Set\${Set}_${Kind}_1k.jpg" }
 }
 foreach ($File in $Cc0) {
@@ -158,8 +158,8 @@ if (Test-Path $Atlas) {
 # What travels with the game: its licence, the data sources and every model's credit.
 $Windows = Join-Path $Out 'Windows'
 Copy-Item (Join-Path $Root 'LICENSE') (Join-Path $Windows 'LICENSE.txt') -Force
-Copy-Item (Join-Path $Root 'docs\data-sources.md') (Join-Path $Windows 'DATA-SOURCES.md') -Force
-Copy-Item (Join-Path $Root 'docs\controls.md') (Join-Path $Windows 'CONTROLS.md') -Force
+Copy-Item (Join-Path $Root 'docs\reference\data-sources.md') (Join-Path $Windows 'DATA-SOURCES.md') -Force
+Copy-Item (Join-Path $Root 'docs\reference\controls.md') (Join-Path $Windows 'CONTROLS.md') -Force
 robocopy (Join-Path $Root 'licenses') (Join-Path $Windows 'licenses') /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "Copying licenses failed ($LASTEXITCODE)" }
 Copy-Item (Join-Path $Root 'Credits.txt') (Join-Path $Windows 'licenses\Credits.txt') -Force

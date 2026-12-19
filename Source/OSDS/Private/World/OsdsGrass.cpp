@@ -148,6 +148,62 @@ namespace OsdsGrass
 		}
 	}
 
+	namespace
+	{
+		constexpr int32 MownG = 64;
+
+		/** Grass grows there without watering, summers too (not the B climates, nor the dry-summer Cs of California). */
+		bool GreenSummers(const FOsdsTileBuild& B)
+		{
+			const TCHAR* Code = B.Context.IsValid() ? OsdsClimate::KoppenCode(B.Context->Koppen) : nullptr;
+			return Code && Code[0] != TEXT('B') && !(Code[0] == TEXT('C') && Code[1] == TEXT('s'));
+		}
+
+		/**
+		 * A race track's grounds are mown: its verges everywhere, its infield too where summers are green (90 m and 15 m
+		 * from the track's middle, estimates from Daytona's and Laguna Seca's aerials). MownG^2 cells, or empty off a track.
+		 */
+		TArray<uint8> TrackGrounds(const FOsdsTileBuild& B, double TileSizeM)
+		{
+			TArray<uint8> Mown;
+			const double MownCell = TileSizeM / MownG, Reach = GreenSummers(B) ? 90.0 : 15.0;
+			const int32 Rc = FMath::CeilToInt(Reach / MownCell);
+			for (const FOsdsRibbon& Rb : B.Roads.Ribbons)
+			{
+				if (!Rb.bTrack) continue;
+				if (Mown.Num() == 0) Mown.SetNumZeroed(MownG * MownG);
+				FVector2d Last(1e9, 1e9);
+				for (const FOsdsRibbonStation& St : Rb.St)
+				{
+					if ((St.C - Last).SizeSquared() < MownCell * MownCell) continue;
+					Last = St.C;
+					const int32 Cx = FMath::FloorToInt(St.C.X / MownCell), Cy = FMath::FloorToInt(St.C.Y / MownCell);
+					for (int32 y = FMath::Max(Cy - Rc, 0); y <= FMath::Min(Cy + Rc, MownG - 1); ++y)
+						for (int32 x = FMath::Max(Cx - Rc, 0); x <= FMath::Min(Cx + Rc, MownG - 1); ++x)
+							if ((FVector2d((x + 0.5) * MownCell, (y + 0.5) * MownCell) - St.C).SizeSquared() < Reach * Reach) Mown[y * MownG + x] = 1;
+				}
+			}
+			return Mown;
+		}
+	}
+
+	void TurfTrackGrounds(FOsdsTileBuild& B, double TileSizeM)
+	{
+		const int32 MS = OsdsGroundMask::Size;
+		if (B.Mask.Num() != MS * MS || TileSizeM <= 1.0 || !GreenSummers(B)) return;
+		const TArray<uint8> Mown = TrackGrounds(B, TileSizeM);
+		if (Mown.Num() == 0) return;
+		for (int32 y = 0; y < MS; ++y) for (int32 x = 0; x < MS; ++x)
+		{
+			if (!Mown[(y * MownG / MS) * MownG + x * MownG / MS]) continue;
+			FColor& M = B.Mask[y * MS + x];
+			const int32 Bare = 255 - M.R - M.B - M.A; // what is neither green, paved nor wet
+			if (Bare <= 0) continue;
+			M.R = static_cast<uint8>(FMath::Min(255, M.R + Bare * 9 / 10));
+			M.G = static_cast<uint8>(M.G / 10);
+		}
+	}
+
 	void BuildMap(const FOsdsTileData& Data, FOsdsTileBuild& B, double TileSizeM, const FOsdsAerialImage* Photo)
 	{
 		const int32 N = MapSize;
@@ -188,6 +244,7 @@ namespace OsdsGrass
 			bArid = Code && Code[0] == TEXT('B');
 		}
 		const bool bScan = B.Scan.IsValid() && B.Scan->Clas.Num() == OsdsScan::Stored * OsdsScan::Stored;
+		const TArray<uint8> Mown = TrackGrounds(B, TileSizeM);
 		B.GrassMap.SetNumZeroed(N * N);
 		if (Photo) B.GrassTone.SetNumZeroed(N * N);
 		const int32 Step = MS / N;
@@ -196,6 +253,7 @@ namespace OsdsGrass
 			for (int32 x = 0; x < N; ++x)
 			{
 				float R = 0, Gs = 0, Bp = 0, A = 0;
+				const bool bMown = Mown.Num() > 0 && Mown[(y * MownG / N) * MownG + x * MownG / N] != 0;
 				for (int32 dy = 0; dy < Step; ++dy) for (int32 dx = 0; dx < Step; ++dx)
 				{
 					const FColor& M = B.Mask[(y * Step + dy) * MS + x * Step + dx];
@@ -231,6 +289,13 @@ namespace OsdsGrass
 				const int32 Gx = x * G / N, Gy = y * G / N;
 				for (int32 j = FMath::Max(Gy - 1, 0); j <= FMath::Min(Gy + 1, G - 1) && !In.bBuiltUp; ++j)
 					for (int32 i = FMath::Max(Gx - 1, 0); i <= FMath::Min(Gx + 1, G - 1); ++i) if (Built[j * G + i]) { In.bBuiltUp = true; break; }
+				if (bMown)
+				{
+					In.bBuiltUp = true;
+					using EC = OsdsScan::EClass;
+					const EC Read = static_cast<EC>(In.ScanClass);
+					if (!bArid && (Read == EC::GrassTall || Read == EC::DryGrass || Read == EC::Shrub || Read == EC::BareSoil)) In.ScanClass = static_cast<uint8>(EC::GrassShort);
+				}
 				In.bArid = bArid;
 				In.GrassDry = bWild ? FMath::Max(GrassDry, WildCured) : GrassDry; // wild grass cures before a lawn
 				float Cover = 0.f;

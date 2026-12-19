@@ -4,10 +4,12 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "World/OsdsCellContext.h"
 #include "World/OsdsGrass.h"
 #include "World/OsdsGrassSeeds.h"
 #include "World/OsdsRoadNetwork.h"
 #include "World/OsdsScan.h"
+#include "World/OsdsTileBuilder.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsGrassSeedTest, "OSDS.World.Grass.TileSeeds",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
@@ -145,6 +147,33 @@ bool FOsdsGrassClassifyTest::RunTest(const FString& Parameters)
 	const FLinearColor DarkGreen(0.050f, 0.095f, 0.028f), Toned = ToneToGround(DarkGreen, FLinearColor(0.22f, 0.18f, 0.11f));
 	TestTrue(TEXT("toned grass is lighter on pale ground"), Toned.GetLuminance() > 1.3f * DarkGreen.GetLuminance());
 	TestTrue(TEXT("... and warmer"), Toned.R / Toned.G > DarkGreen.R / DarkGreen.G);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsGrassTrackTest, "OSDS.World.Grass.TrackGroundsAreTurf",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+bool FOsdsGrassTrackTest::RunTest(const FString& Parameters)
+{
+	// A straight down the middle of a 640 m tile of sand: Florida (Beck 14, Cfa) and California (9, Csb).
+	const int32 S = OsdsGroundMask::Size;
+	const double Side = 640.0;
+	auto Grounds = [&](uint8 Koppen, bool bTrack, double OutM)
+	{
+		FOsdsTileBuild B;
+		TSharedRef<FOsdsTileContext, ESPMode::ThreadSafe> Context = MakeShared<FOsdsTileContext, ESPMode::ThreadSafe>();
+		Context->Koppen = Koppen;
+		B.Context = Context;
+		FOsdsRibbon& R = B.Roads.Ribbons.AddDefaulted_GetRef();
+		R.bTrack = bTrack;
+		for (int32 i = 0; i <= 64; ++i) R.St.AddDefaulted_GetRef().C = FVector2d(i * 10.0, Side / 2.0);
+		B.Mask.Init(FColor(0, 200, 0, 0), S * S);
+		OsdsGrass::TurfTrackGrounds(B, Side);
+		return B.Mask[FMath::FloorToInt((0.5 + OutM / Side) * S) * S + S / 2];
+	};
+	TestTrue(TEXT("Florida's verge is turf"), Grounds(14, true, 40.0).R > 200 && Grounds(14, true, 40.0).G < 40);
+	TestEqual(TEXT("far from the track nothing changes"), Grounds(14, true, 200.0), FColor(0, 200, 0, 0));
+	TestEqual(TEXT("an ordinary road changes nothing"), Grounds(14, false, 40.0), FColor(0, 200, 0, 0));
+	TestEqual(TEXT("California's dry hills stay dry"), Grounds(9, true, 40.0), FColor(0, 200, 0, 0));
 	return true;
 }
 

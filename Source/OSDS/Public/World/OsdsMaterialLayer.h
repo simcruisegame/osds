@@ -82,10 +82,10 @@ namespace OsdsMaterialLayer
 	inline constexpr int32 TableRows = 32;
 	OSDS_API void BuildTexels(TArray<FColor>& OutPixels);
 
-	/** The atlas: 4 x 2 cells of 1024 px, each a CC0 scan (Poly Haven, data/art/cc0, fetched by scripts/fetch-cc0.ps1). */
+	/** The atlas: 4 x 3 cells of 1024 px, each a CC0 scan (Poly Haven, data/art/cc0, fetched by scripts/fetch-cc0.ps1). */
 	inline constexpr int32 AtlasCellPx = 1024;
 	inline constexpr int32 AtlasColumns = 4;
-	inline constexpr int32 AtlasRows = 2;
+	inline constexpr int32 AtlasRows = 3;
 	/** The Poly Haven set of each atlas cell (index = Row::Cell), or an empty name. */
 	OSDS_API FString AtlasSetOfCell(int32 Cell);
 	inline constexpr int32 AtlasCells = AtlasColumns * AtlasRows;
