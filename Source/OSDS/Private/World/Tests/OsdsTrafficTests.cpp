@@ -54,6 +54,74 @@ namespace OsdsTrafficTests
 
 using namespace OsdsTrafficTests;
 
+// How many cars drive round the player: the setting (Off, Reduced, Full) times the road's measured traffic.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTrafficShareTest, "OSDS.World.Traffic.ShareAndCounts", OsdsTrafficTests::Flags)
+bool FOsdsTrafficShareTest::RunTest(const FString& Parameters)
+{
+	using OsdsTrafficModel::WantedCars;
+	TestEqual(TEXT("Off: none"), WantedCars(20, 20.0, 0.0), 0);
+	TestEqual(TEXT("no cars wanted: none, whatever the count"), WantedCars(0, 20.0, 1.0), 0);
+	TestEqual(TEXT("uncounted road, Full: the usual number"), WantedCars(20, -1.0, 1.0), 20);
+	TestEqual(TEXT("uncounted road, Reduced: half"), WantedCars(20, -1.0, 0.5), 10);
+	const int32 Full = WantedCars(20, 20.0, 1.0);
+	TestTrue(FString::Printf(TEXT("a counted street at 20 cars a km (%d)"), Full), Full >= 12 && Full <= 22);
+	TestTrue(TEXT("... Reduced is half of it"), FMath::Abs(2 * WantedCars(20, 20.0, 0.5) - Full) <= 1);
+	TestTrue(TEXT("the small hours are quieter"), WantedCars(20, 2.0, 1.0) < 4);
+	TestEqual(TEXT("a jammed motorway stops at twice the usual number"), WantedCars(20, 500.0, 1.0), 40);
+	return true;
+}
+
+// A turn is a curve a car can drive (the Owner, 2026-12-19: "cars dont just rotate like that").
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTrafficTurnTest, "OSDS.World.Traffic.TurnIsDriven", OsdsTrafficTests::Flags)
+bool FOsdsTrafficTurnTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsTrafficModel;
+	for (const double Deg : { 45.0, 90.0, -90.0, 135.0 })
+	{
+		const double Th = FMath::DegreesToRadians(Deg), R = TurnRadiusM(Deg), Leg = R * FMath::Tan(0.5 * FMath::Abs(Th));
+		const FVector2d Ha(1.0, 0.0), Hb(FMath::Cos(Th), FMath::Sin(Th));
+		FTurnPath Path;
+		if (!TestTrue(TEXT("a turn"), MakeTurn(Ha * -Leg, Ha, Hb * Leg, Hb, Path))) return false;
+		TestTrue(FString::Printf(TEXT("%.0f deg: its tightest radius is the driver's (%.1f of %.1f m)"), Deg, Path.MinRadiusM, R), Path.MinRadiusM > 0.9 * R && Path.MinRadiusM < 1.05 * R);
+		FVector2d P, H, Last;
+		Path.At(0.0, P, Last);
+		TestTrue(TEXT("it starts along the old lane"), FVector2d::DotProduct(Last, Ha) > 0.998);
+		double Sharpest = 0.0;
+		for (double D = 0.1; D < Path.LengthM; D += 0.1)
+		{
+			Path.At(D, P, H);
+			Sharpest = FMath::Max(Sharpest, FMath::Abs(FMath::RadiansToDegrees(FMath::Acos(FMath::Min(1.0, FVector2d::DotProduct(Last, H))))));
+			Last = H;
+		}
+		TestTrue(FString::Printf(TEXT("%.0f deg: the body never turns faster than its wheels can take it (%.2f deg in 0.1 m)"), Deg, Sharpest), Sharpest < 1.3 * FMath::RadiansToDegrees(0.1 / R));
+		Path.At(Path.LengthM, P, H);
+		TestTrue(TEXT("it ends along the new lane"), FVector2d::DotProduct(H, Hb) > 0.998 && FVector2d::Distance(P, Hb * Leg) < 0.01);
+		// A driver who waited at the corner itself: no arc fits, the car is steered round at its lock and comes back to the lane.
+		if (!TestTrue(FString::Printf(TEXT("%.0f deg: a late start gets there"), Deg), SteerTurn(FVector2d::ZeroVector, Ha, FVector2d::ZeroVector, Hb, 5.5, Path))) return false;
+		TestTrue(TEXT("... no tighter than its lock, within 45 m"), Path.MinRadiusM >= 5.49 && Path.LengthM < 45.0);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTrafficTurnLooksTest, "OSDS.World.Traffic.TurnLooks", OsdsTrafficTests::Flags)
+bool FOsdsTrafficTurnLooksTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsTrafficModel;
+	// Out of a side street (north) to the left, into a road (west) on which a car comes from the east.
+	FTurnPath Path;
+	if (!TestTrue(TEXT("a turn"), MakeTurn(FVector2d(0.0, -11.0), FVector2d(0.0, 1.0), FVector2d(-11.0, 0.0), FVector2d(-1.0, 0.0), Path))) return false;
+	const FVector2d West(-13.0, 0.0);
+	const double Reach = 4.5;
+	const double Meet = TurnConflictM(Path, 0.0, 3.7, Reach, FVector2d(25.0, 0.0), West);
+	TestTrue(FString::Printf(TEXT("25 m away at 13 m/s: waits short of its lane (%.1f m)"), Meet), Meet > 3.0 && Meet < Path.LengthM);
+	TestTrue(TEXT("150 m away: goes"), TurnConflictM(Path, 0.0, 3.7, Reach, FVector2d(150.0, 0.0), West) < 0.0);
+	TestTrue(TEXT("it has passed: goes"), TurnConflictM(Path, 0.0, 3.7, Reach, FVector2d(-25.0, 0.0), West) < 0.0);
+	TestTrue(TEXT("it stands and waits: goes"), TurnConflictM(Path, 0.0, 0.0, Reach, FVector2d(15.0, 0.0), FVector2d::ZeroVector) < 0.0);
+	TestTrue(TEXT("in the far lane: goes"), TurnConflictM(Path, 0.0, 3.7, Reach, FVector2d(-25.0, 4.0), FVector2d(13.0, 0.0)) < 0.0);
+	TestTrue(TEXT("nearly round, with it behind: does not stop in front of it"), TurnConflictM(Path, Path.LengthM - 1.0, 3.7, Reach, FVector2d(15.0, 0.0), West) < 0.0);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTrafficModelTest, "OSDS.World.Traffic", OsdsTrafficTests::Flags)
 bool FOsdsTrafficModelTest::RunTest(const FString& Parameters)
 {

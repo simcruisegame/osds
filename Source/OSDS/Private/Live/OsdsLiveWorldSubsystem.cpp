@@ -969,7 +969,7 @@ FDateTime UOsdsLiveWorldSubsystem::LocalNow() const
 	return Utc + FTimespan::FromSeconds(Offset);
 }
 
-bool UOsdsLiveWorldSubsystem::TrafficAt(const FVector& WorldCm, float& OutPerKmLane, float& OutPerHour, FString* OutRoad) const
+bool UOsdsLiveWorldSubsystem::TrafficAt(const FVector& WorldCm, float& OutPerKmLane, float& OutPerHour, FString* OutRoad, int32* OutLanes) const
 {
 	const UWorld* World = GetWorld();
 	const UOsdsWorldSubsystem* WorldSubsystem = World ? World->GetSubsystem<UOsdsWorldSubsystem>() : nullptr;
@@ -991,6 +991,7 @@ bool UOsdsLiveWorldSubsystem::TrafficAt(const FVector& WorldCm, float& OutPerKmL
 	const bool bSnow = Env && Env->GetWeather().bSnowing;
 	OutPerHour = FOsdsLiveData::FlowPerHour(*Road, LocalNow(), bRain, bSnow);
 	OutPerKmLane = FOsdsLiveData::DensityPerKmLane(*Road, OutPerHour);
+	if (OutLanes) *OutLanes = Road->Lanes;
 	if (OutRoad)
 	{
 		*OutRoad = FString::Printf(TEXT("%s (%d a day, %d lanes)"), Road->Name.IsEmpty() ? *Road->RouteId : *Road->Name, Road->Aadt, Road->Lanes);

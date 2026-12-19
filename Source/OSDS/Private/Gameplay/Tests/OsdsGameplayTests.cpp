@@ -633,6 +633,22 @@ bool FOsdsHeadModelTest::RunTest(const FString& Parameters)
 		TestNearlyEqual(TEXT("2 cm per g longitudinal"), Head.GetHeadOffsetM().X, 0.016, 0.0005);
 		TestNearlyEqual(TEXT("brake dip"), Head.GetBrakePitchDeg(), 1.2, 0.02);
 	}
+	// A steady cruise: the driver still breathes and sways, a little, smoothly, and never as a quick shake.
+	{
+		FOsdsHeadModel Head;
+		double MostM = 0.0, MostDeg = 0.0, Quickest = 0.0;
+		FVector Last = FVector::ZeroVector;
+		for (int32 I = 0; I < 3600; ++I)
+		{
+			Head.Update(FTransform::Identity, FVector(20.0, 0.0, 0.0), Setup, Moving(20.0), Dt);
+			MostM = FMath::Max(MostM, Head.GetIdleM().Size());
+			MostDeg = FMath::Max(MostDeg, Head.GetIdleDeg().GetAbsMax());
+			if (I > 0) Quickest = FMath::Max(Quickest, (Head.GetIdleDeg() - Last).GetAbsMax() / Dt);
+			Last = Head.GetIdleDeg();
+		}
+		TestTrue(FString::Printf(TEXT("the head is alive on a straight (%.1f mm, %.2f deg)"), MostM * 1000.0, MostDeg), MostM > 0.002 && MostM < 0.008 && MostDeg > 0.2 && MostDeg < 0.6);
+		TestTrue(FString::Printf(TEXT("and never jerks (%.2f deg/s)"), Quickest), Quickest < 0.6);
+	}
 	// Horizon: a 10 deg body roll shows as 7 deg.
 	{
 		FOsdsHeadModel Head;

@@ -288,7 +288,7 @@ More launch options: [unreal-building.md](unreal-building.md#drive-it).
 
 ### Traffic
 
-Since 2.0.3 there are no other moving cars and no aircraft, so the menus have no Traffic setting. The code is still in the game. With `sc.Feature.Traffic 1`, the Drive page and the road atlas get the Traffic setting back: Normal (about 20 cars), Light (8) or Off. It is saved.
+Since 2.0.3 there are no other moving cars and no aircraft, so the menus have no Traffic setting. The code is still in the game. With `sc.Feature.Traffic 1`, the Drive page and the road atlas get the Traffic setting back: Off, Reduced (half, the default) or Full. It is saved. On US roads with a federal traffic count, the number of cars follows that road's measured traffic for the hour and weekday; elsewhere Full is about 20 cars.
 
 ### The true field of view formula
 

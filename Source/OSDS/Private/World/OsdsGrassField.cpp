@@ -389,6 +389,20 @@ void AOsdsGrassField::GrowCell(const FIntVector4& Key, AOsdsWorldTile* Tile, con
 	const bool bBaked = B->GrassSeeds.IsValidIndex(CellIndex);
 	const uint32 Bits = bBaked ? B->GrassSeeds[CellIndex] : ~0u;
 	if (Bits == 0 && Candidates <= 32) return;
+	// A road along the tile's edge belongs to the neighbour's network, but its pavement reaches over the line.
+	constexpr double EdgeM = 20.0; // half of the widest road (40 m)
+	struct FNeighbour { const FOsdsRoadNetwork* Roads; FVector2d Offset; };
+	TArray<FNeighbour, TInlineAllocator<3>> Neighbours;
+	for (int32 dy = -1; dy <= 1; ++dy)
+	{
+		for (int32 dx = -1; dx <= 1; ++dx)
+		{
+			if (dx == 0 && dy == 0) continue;
+			if ((dx < 0 && C0.X > EdgeM) || (dx > 0 && C0.X + InCellM < Side - EdgeM) || (dy < 0 && C0.Y > EdgeM) || (dy > 0 && C0.Y + InCellM < Side - EdgeM)) continue;
+			const AOsdsWorldTile* T = Stream->GetTile(FIntPoint(Key.X + dx, Key.Y + dy));
+			if (T && T->GetBuild()) Neighbours.Add({ &T->GetBuild()->Roads, FVector2d(dx * Side, dy * Side) });
+		}
+	}
 	for (int32 n = 0; n < Candidates; ++n)
 	{
 		if (n < 32 && !(Bits & (1u << n))) continue;
@@ -422,6 +436,17 @@ void AOsdsGrassField::GrowCell(const FIntVector4& Key, AOsdsWorldTile* Tile, con
 			const double Clearance = Shoulder + (bCard ? CardClearanceM(XY, HeightM) : 0.25);
 			FOsdsRoadHit Hit;
 			if (B->Roads.FindCarriageway(P, Hit, INDEX_NONE, Clearance)) continue;
+		}
+		if (!Neighbours.IsEmpty())
+		{
+			const double Clearance = bCards && Kind != EKind::Lawn ? CardClearanceM(XY, HeightM) : 0.25;
+			bool bOnRoad = false;
+			for (const FNeighbour& Nb : Neighbours)
+			{
+				FOsdsRoadHit Hit;
+				if (Nb.Roads->FindCarriageway(P - Nb.Offset, Hit, INDEX_NONE, Clearance)) { bOnRoad = true; break; }
+			}
+			if (bOnRoad) continue;
 		}
 		const FVector Loc(P.X * 100.0, P.Y * 100.0, B->TerrainHeightAt(P) * 100.0 - 1.0);
 		Xf[static_cast<int32>(Kind)].Add(FTransform(FRotator(0.0, 360.0 * Unit(H ^ 0x7F4A7C15u), 0.0), Loc, FVector(XY, XY, Z)));

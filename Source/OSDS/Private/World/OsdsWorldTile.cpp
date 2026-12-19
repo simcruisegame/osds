@@ -48,6 +48,8 @@ namespace
 {
 	TAutoConsoleVariable<int32> CVarSigns(TEXT("osds.World.Signs"), 1,
 		TEXT("1: the named places' lettering on their buildings (tiles installed after the change); 0: none, for measuring their cost."));
+	TAutoConsoleVariable<int32> CVarPaintedRooms(TEXT("osds.World.PaintedRooms"), 1,
+		TEXT("The AI-painted rooms behind shop, lobby, home and office windows (data/art/rooms). 0: the drawn rooms. Read when a tile is built."));
 	TAutoConsoleVariable<int32> CVarParkedCars(TEXT("osds.World.ParkedCars"), 1,
 		TEXT("1: parked cars in the parking lanes' stalls (drawn runs only); 0: empty stalls."));
 
@@ -678,6 +680,12 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 			if (Resources->FieldNoiseTexture) MID->SetTextureParameterValue(TEXT("FieldNoise"), Resources->FieldNoiseTexture);
 			MID->SetTextureParameterValue(TEXT("DetailNrm"), Resources->DetailNrmTexture);
 			MID->SetScalarParameterValue(TEXT("DetailLayer"), bDetailLayer ? 1.f : 0.f);
+			// The AI-painted rooms behind the windows (lab/rooms).
+			if (Resources->RoomsTexture && CVarPaintedRooms.GetValueOnGameThread() != 0)
+			{
+				MID->SetTextureParameterValue(TEXT("Rooms"), Resources->RoomsTexture);
+				MID->SetScalarParameterValue(TEXT("RoomsOn"), 1.f);
+			}
 			// The Material layer (World/OsdsMaterialLayer.h): the buildings only; the props share the shader and keep their look.
 			if (i == static_cast<int32>(EOsdsTileLayer::Building) && Resources->MaterialTableTexture)
 			{

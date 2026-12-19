@@ -4,6 +4,7 @@
 
 #include "World/OsdsGeo.h"
 #include "World/OsdsTileBuilder.h"
+#include "OsdsStreetFronts.h"
 #include "World/OsdsTileData.h"
 #include "World/OsdsTracks.h"
 
@@ -48,6 +49,33 @@ namespace
 	constexpr int32 KerbMinStations = 5;
 	constexpr double TownCellM = 50.0;
 	constexpr int32 TownBuildings = 15;
+	constexpr double KerbCornerM = 40.0; // estimate
+
+	/** A sidewalk that stops a few metres short of the corner runs on to it (4.2): a flush town edge of up to KerbCornerM
+	 *  between a kerb and a junction's cut becomes kerb. True when anything changed. */
+	bool KerbToCorners(const TArray<FOsdsRibbonStation>& St, FOsdsRibbonSide& RS, bool bNever)
+	{
+		if (bNever) return false;
+		const int32 N = St.Num();
+		bool bChanged = false;
+		for (int32 i = 0; i < N;)
+		{
+			if (RS.Cut[i] || RS.Edge[i] != EOsdsRoadEdge::Town || St[i].bBridge) { ++i; continue; }
+			int32 j = i;
+			while (j + 1 < N && !RS.Cut[j + 1] && RS.Edge[j + 1] == EOsdsRoadEdge::Town && !St[j + 1].bBridge) ++j;
+			const bool bKerbBefore = i > 0 && !RS.Cut[i - 1] && RS.Edge[i - 1] == EOsdsRoadEdge::Kerb;
+			const bool bKerbAfter = j + 1 < N && !RS.Cut[j + 1] && RS.Edge[j + 1] == EOsdsRoadEdge::Kerb;
+			const bool bCutBefore = i > 0 && RS.Cut[i - 1], bCutAfter = j + 1 < N && RS.Cut[j + 1];
+			if (((bKerbBefore && bCutAfter) || (bCutBefore && bKerbAfter)) && St[j].S - St[i].S <= KerbCornerM)
+			{
+				const float Walk = RS.SidewalkM[bKerbBefore ? i - 1 : j + 1];
+				for (int32 k = i; k <= j; ++k) { RS.Edge[k] = EOsdsRoadEdge::Kerb; RS.SidewalkM[k] = Walk; }
+				bChanged = true;
+			}
+			i = j + 1;
+		}
+		return bChanged;
+	}
 
 	double Smooth01(double T)
 	{
@@ -729,6 +757,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 		Homes.FindOrAdd(FIntPoint(FMath::FloorToInt(P.X / TownCellM), FMath::FloorToInt(P.Y / TownCellM)))++;
 	}
 	TMap<FIntPoint, bool> TownCache;
+	const FOsdsStreetFronts Fronts(Tile, Side);
 	auto IsTown = [&](const FVector2d& P)
 	{
 		const FIntPoint Cell(FMath::FloorToInt(P.X / TownCellM), FMath::FloorToInt(P.Y / TownCellM));
@@ -1004,6 +1033,38 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 					}
 				}
 				k = e;
+			}
+
+			// A deck well over (or under) the ground at its abutment: the approach climbs to it on an embankment
+			// before the profile is fitted, adding 5 % of grade at most (estimate; a smoothstep's steepest slope is
+			// 1.5 x rise / span), but no further than the road runs before its end or the next deck. Left to the
+			// 20 m fade below, a 6 m step made a 34 % ramp. Steps up to 0.5 m are that fade's.
+			{
+				constexpr double ApproachGrade = 0.05, SmallStepM = 0.5;
+				TArray<double> Climb, ClimbW;
+				Climb.SetNumZeroed(Count + 1); ClimbW.SetNumZeroed(Count + 1);
+				for (int32 k = 0; k <= Count; ++k)
+				{
+					if (!bHasBridgeDeckProfile[k]) continue;
+					for (const int32 Dir : { -1, 1 })
+					{
+						const int32 Near = k + Dir;
+						if (Near < 0 || Near > Count || bHasBridgeDeckProfile[Near]) continue;
+						const double Step = BridgeDeckZ[k] - Zs[Near];
+						if (FMath::Abs(Step) <= SmallStepM) continue;
+						int32 Far = Near;
+						while (Far + Dir >= 0 && Far + Dir <= Count && !bHasBridgeDeckProfile[Far + Dir]) Far += Dir;
+						const double SpanM = FMath::Max(20.0, FMath::Min(1.5 * FMath::Abs(Step) / ApproachGrade, FMath::Abs(S[Far] - S[k])));
+						for (int32 j = Near; Dir < 0 ? j >= Far : j <= Far; j += Dir)
+						{
+							const double D = FMath::Abs(S[j] - S[k]);
+							if (D >= SpanM) break;
+							const double Wt = 1.0 - FMath::SmoothStep(0.0, SpanM, D);
+							if (Wt > ClimbW[j]) { ClimbW[j] = Wt; Climb[j] = Step * Wt; }
+						}
+					}
+				}
+				for (int32 k = 0; k <= Count; ++k) Zs[k] += Climb[k];
 			}
 
 			// 3. Profile: robust local-linear fit of the ground under the centreline.
@@ -1384,6 +1445,9 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 			{
 				if (Contract[End] || !(End == 0 ? Ribbon.bStartOnBoundary : Ribbon.bEndOnBoundary)) continue;
 				const FOsdsRibbonStation& EndSt = End == 0 ? Ribbon.St[0] : Ribbon.St[Count];
+				// A deck keeps its own height, as in EndLift: a slope beside it is not under it (Glenwood
+				// Canyon: the canyon wall 8 m off I-70 lifted the deck 7 m at the seam).
+				if (EndSt.bBridge) continue;
 				double Short = 0.0;
 				const double Clear = OsdsRoadSection::RuralShoulderDropM + SeamClearM;
 				for (double L = -EndSt.HalfW; L <= EndSt.HalfW + 1e-6; L += 0.5)
@@ -1465,6 +1529,34 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 							Beyond[SideIndex][k] = static_cast<float>(Width);
 						}
 						Kerb[SideIndex][k] = 1;
+					}
+				}
+			}
+			// A shop street has a kerb and a sidewalk whether or not the map draws one (4.2; Ocean Drive's west side was
+			// a flush edge and a lawn): where most of a side has real buildings standing close to it.
+			if (!Ribbon.bService && !Ribbon.bTrack && !Ribbon.bUnpaved && Ribbon.Class != TEXT("motorway") && Ribbon.Class != TEXT("trunk"))
+			{
+				for (int32 s = 0; s < 2; ++s)
+				{
+					TArray<double> Wall;
+					for (int32 k = 0; k <= Count; ++k)
+					{
+						const FOsdsRibbonStation& St = Ribbon.St[k];
+						Wall.Add(IsTown(St.C) && !St.bBridge ? Fronts.WallM(St.C + St.R * (s == 0 ? -St.HalfW : St.HalfW), St.R * (s == 0 ? -1.0 : 1.0)) : -1.0);
+					}
+					TArray<uint8> Front;
+					TArray<double> At;
+					for (int32 k = 0; k <= Count; ++k)
+					{
+						Front.Add(!Kerb[s][k] && FOsdsStreetFronts::IsFront(Ribbon.St, Wall, k) ? 1 : 0);
+						At.Add(Ribbon.St[k].S);
+					}
+					FOsdsStreetFronts::CloseGaps(Front, Kerb[s], At);
+					for (int32 k = 0; k <= Count; ++k)
+					{
+						if (!Front[k] || Ribbon.St[k].bBridge) continue;
+						Kerb[s][k] = 1;
+						if (Wall[k] > 0.0) Beyond[s][k] = static_cast<float>(FMath::Max(1.2, Wall[k] - OsdsRoadSection::GutterM - OsdsRoadSection::CurbTopM - 0.3));
 					}
 				}
 			}
@@ -1883,8 +1975,11 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 	for (int32 r = 0; r < Ribbons.Num(); ++r)
 	{
 		FOsdsRibbon& Ribbon = Ribbons[r];
-		for (int32 s = 0; s < 2; ++s)
+		// Twice for a side whose kerb was run on to its corner below: a kerb's cut is wider than a flush edge's.
+		for (int32 Pass = 0; Pass < 4; ++Pass)
 		{
+			const int32 s = Pass / 2;
+			if (Pass % 2 == 1 && !KerbToCorners(Ribbon.St, Ribbon.Sides[s], Ribbon.bService || Ribbon.bTrack || Ribbon.bUnpaved)) continue;
 			const double Sign = s == 0 ? -1.0 : 1.0;
 			for (int32 i = 0; i < Ribbon.St.Num(); ++i)
 			{

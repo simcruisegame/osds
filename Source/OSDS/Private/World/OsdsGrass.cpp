@@ -124,6 +124,30 @@ namespace OsdsGrass
 		return Out;
 	}
 
+	void MarkRoadPads(TArray<FColor>& Map, double CellM, double MarginM, const TArray<FOsdsRoadPad>& Pads)
+	{
+		if (Map.Num() != MapSize * MapSize || CellM <= 0.0) return;
+		for (const FOsdsRoadPad& Pad : Pads)
+		{
+			double Reach = 0.0;
+			for (const double R : Pad.Radii) Reach = FMath::Max(Reach, R);
+			Reach += MarginM + CellM;
+			const int32 X0 = FMath::Max(0, FMath::FloorToInt((Pad.Centre.X - Reach) / CellM)), X1 = FMath::Min(MapSize - 1, FMath::FloorToInt((Pad.Centre.X + Reach) / CellM));
+			const int32 Y0 = FMath::Max(0, FMath::FloorToInt((Pad.Centre.Y - Reach) / CellM)), Y1 = FMath::Min(MapSize - 1, FMath::FloorToInt((Pad.Centre.Y + Reach) / CellM));
+			for (int32 y = Y0; y <= Y1; ++y)
+			{
+				for (int32 x = X0; x <= X1; ++x)
+				{
+					const FVector2d P((x + 0.5) * CellM, (y + 0.5) * CellM);
+					if (!Pad.Contains(P, MarginM + CellM)) continue;
+					FColor& M = Map[y * MapSize + x];
+					if (Pad.Contains(P, -CellM)) M.G = 0; // well inside: nothing grows
+					if (M.B == 0) M.B = 255;
+				}
+			}
+		}
+	}
+
 	void BuildMap(const FOsdsTileData& Data, FOsdsTileBuild& B, double TileSizeM, const FOsdsAerialImage* Photo)
 	{
 		const int32 N = MapSize;
@@ -246,6 +270,7 @@ namespace OsdsGrass
 				}
 			}
 		}
+		MarkRoadPads(B.GrassMap, Cell, OsdsRoadSection::RuralShoulderM + CardClearanceM(1.25f, Spec(EKind::Field).HeightMaxM * 1.4f), B.Roads.Pads);
 		// Bake the sparse first layer on the tile worker, before a camera can ask for it.
 		const int32 Across = FMath::CeilToInt(TileSizeM / OsdsGrassSeeds::CellM);
 		B.GrassSeeds.SetNumUninitialized(Across * Across);

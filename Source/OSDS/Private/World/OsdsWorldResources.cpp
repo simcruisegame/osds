@@ -389,6 +389,9 @@ float lead = saturate(0.9 * veg + 0.7 * sand);
 // alone turned verges, infields and yards cream (the Owner: no green grass, 2026-12-15).
 lead *= saturate(1.0 - max(abs(log2(sl / classL)) - 0.5 * veg, 0.0) * lerp(0.5, 0.2, veg));
 float3 baseColor = Cell.z > 0.5 ? lerp(shot, led, lead) * fine : classColor;
+// A sidewalk is narrower than the photograph's pixel, which shows the trees, cars and roofs around it: it keeps
+// the photograph's tone and none of its hue (4.2; Ocean Drive's pavement was green and orange).
+baseColor = lerp(baseColor, float3(0.27, 0.26, 0.24) * clamp(dot(TintPaved.rgb, W), 0.7, 1.3) * clamp(sl / 0.22, 0.85, 1.15), 0.9 * paved);
 )HLSL" /* MSVC caps one literal at 16 KB, the first (wide) one at 8 K characters */ R"HLSL(// Wild cured grass keeps its own straw hue: from above, the photograph of a dry hillside is a pale
 // grey-beige (glare and 10 m blur), and letting it lead gave linear (0.25, 0.25, 0.19), white in sun.
 // Summer-cured grass (not the greyer winter-dormant straw of DormantGrassTint) is about 0.09 blue,
@@ -1925,7 +1928,19 @@ if (rPane > 0.0)
 	// with exp(+depth): a white bar across the top of every shop window, blown out from far off,
 	// where the view is nearly level (Bronx playtest 2026-12-13).
 	float ceilH = max(rShop ? 3.0 : 2.8, rY1 + 0.12);
-	float deep = (rShop ? 7.0 : 4.0) + 2.0 * frac(rR * 7.7);
+	if (RoomsOn > 0.5 && rShop)
+	{
+		// A shop runs behind several panes: 6.5 m wide (estimate), not a closet behind each pane.
+		float unit = floor(along / 6.5);
+		rBay = 6.5;
+		rx = along - unit * rBay;
+		rR = frac(sin(dot(float2(unit, seed * 17.0), float2(12.9898, 78.233))) * 43758.5453);
+		// The whole shop is lit or closed, not pane by pane, and its glass goes with it.
+		rLit = step(rR, 0.8);
+		rough = lerp(rough, lerp(0.04, 0.95, rLit * Lights), rPane);
+	}
+	// A painted shop is 4-5 m deep (estimate): a driver sees it at a slant, where deeper side walls only stretch.
+	float deep = (rShop ? (RoomsOn > 0.5 ? 4.0 : 7.0) : 4.0) + (rShop && RoomsOn > 0.5 ? 1.0 : 2.0) * frac(rR * 7.7);
 	float tx = rd.x > 0.0 ? (rBay - rx) / rd.x : (rd.x < 0.0 ? -rx / rd.x : 1e4);
 	float ty = rd.y > 0.0 ? (ceilH - ry) / rd.y : (rd.y < 0.0 ? -ry / rd.y : 1e4);
 	float tz = deep / rd.z;
@@ -1976,6 +1991,37 @@ if (rPane > 0.0)
 	// Daylight in the room at 0.4: through a pane, from the sunny street, a room reads dim; at full
 	// strength the panes glowed white by day (Detroit review).
 	float3 room = surf * shade * ((1.0 - Lights) * dayLux * 0.4 * float3(0.95, 1.0, 1.05) + lamp * near * lampTint) / 3.14159;
+)HLSL") TEXT(R"HLSL(
+	if (RoomsOn > 0.5)
+	{
+		// AI-painted rooms (4.2; lab/rooms, data/art/rooms: 4 x 4 pictures, twelve shops and lobbies, then four homes
+		// and offices). Each is a one-point view into a room from its open front. Folded over the traced room - every
+		// point on its walls, floor and ceiling takes the pixel that sees it from the picture's own viewpoint - it
+		// keeps true parallax. The viewpoint stands 0.82 of the room's depth in front, which gives the back wall 45 %
+		// of the picture's width, as the model paints it (estimate).
+		float pick = rShop ? floor(frac(rR * 29.3) * 11.999) : 12.0 + floor(frac(rR * 29.3) * 3.999);
+		float fold = 0.82 / (0.82 + hit.z / deep);
+		float2 pu = float2(0.5 + (hit.x / rBay - 0.5) * fold, 0.5 - (hit.y / ceilH - 0.5) * fold);
+		if (frac(rR * 61.7) < 0.5) pu.x = 1.0 - pu.x;
+		// The pixel's footprint on the wall, floor or ceiling it sees, from its footprint on the glass: the picture's own
+		// derivatives jump between rooms and walls, and one mip for a slanted view smeared every shop sideways.
+		float4 g = float4(ddx(along), ddx(h), ddy(along), ddy(h)) * 1.3; // the room lies further than its glass (estimate)
+		float3 ga, gb;
+		if (t == tx) { float k = 1.0 / (abs(rd.x) < 1e-4 ? 1e-4 : rd.x); ga = float3(0.0, g.y - rd.y * k * g.x, -rd.z * k * g.x); gb = float3(0.0, g.w - rd.y * k * g.z, -rd.z * k * g.z); }
+		else if (t == ty) { float k = 1.0 / (abs(rd.y) < 1e-4 ? 1e-4 : rd.y); ga = float3(g.x - rd.x * k * g.y, 0.0, -rd.z * k * g.y); gb = float3(g.z - rd.x * k * g.w, 0.0, -rd.z * k * g.w); }
+		else { ga = float3(g.xy, 0.0); gb = float3(g.zw, 0.0); }
+		float2 size = float2(rBay, ceilH), off = float2(hit.x / rBay - 0.5, hit.y / ceilH - 0.5) * fold * fold / (0.82 * deep);
+		ga.xy = clamp(ga.xy / size * fold - off * ga.z, -0.12, 0.12);
+		gb.xy = clamp(gb.xy / size * fold - off * gb.z, -0.12, 0.12);
+		float inset = 0.004 + 0.5 * max(max(abs(ga.x), abs(ga.y)), max(abs(gb.x), abs(gb.y)));
+		pu = (clamp(pu, inset, 1.0 - inset) + float2(fmod(pick, 4.0), floor(pick / 4.0))) * 0.25;
+		float3 ph = Texture2DSampleGrad(Rooms, RoomsSampler, pu, ga.xy * 0.25, gb.xy * 0.25).rgb;
+		// The picture holds its own lamps and shadows, so it is shown as light. By day a shop's lamps and the daylight
+		// near the glass read through the pane to a driver whose eye adapts to it, which one exposure for the whole
+		// frame does not do: 2400 cd/m2 for white by day in a shop, 1100 in a home (estimates, above the physical few hundred).
+		float dayL = (rShop ? 2400.0 : 1100.0) * lerp(0.7, 1.25, r2) * lerp(1.0, 0.7, hit.z / deep);
+		room = ph * ((1.0 - Lights) * dayL + lamp * lampTint * 0.45);
+	}
 	// Blinds or curtains just inside the glass (homes and offices, not shops).
 	float u = (rx - rX0) / rW, v = (ry - rY0) / (rY1 - rY0);
 	float cover = 0.0;
@@ -2309,6 +2355,9 @@ return col;
 			AddInput(Custom, TEXT("MatOn"), ScalarParam(Material, TEXT("MatOn"), 0.f));
 			AddInput(Custom, TEXT("AtlasOn"), ScalarParam(Material, TEXT("AtlasOn"), 0.f));
 			AddInput(Custom, TEXT("Wet"), ScalarParam(Material, TEXT("Wet"), 0.f));
+			// The AI-painted rooms behind the windows (data/art/rooms).
+			AddInput(Custom, TEXT("Rooms"), TextureParam(Material, TEXT("Rooms"), DefaultTexture));
+			AddInput(Custom, TEXT("RoomsOn"), ScalarParam(Material, TEXT("RoomsOn"), 0.f));
 			AddInput(Custom, TEXT("UV0"), TexCoord(Material, 0));
 			AddInput(Custom, TEXT("UV1"), TexCoord(Material, 1));
 			// A wall's corners (OsdsWallCorner): half the facade's span and its corner flags.
@@ -2549,6 +2598,7 @@ void UOsdsWorldResources::Initialise()
 	};
 	DetailAlbTexture = LoadKit(TEXT("data/art/detail-kit/detail-albedo.png"), TEXT("T_OsdsDetailAlb"));
 	DetailNrmTexture = LoadKit(TEXT("data/art/detail-kit/detail-normal.png"), TEXT("T_OsdsDetailNrm"));
+	RoomsTexture = LoadKit(TEXT("data/art/rooms/rooms.png"), TEXT("T_OsdsRooms")); // missing: the drawn rooms stay
 	if (!DetailAlbTexture || !DetailNrmTexture)
 	{
 		TArray<FColor> Flat;

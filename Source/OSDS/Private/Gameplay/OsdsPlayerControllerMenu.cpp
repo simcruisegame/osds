@@ -245,9 +245,9 @@ FOsdsMenuState AOsdsPlayerController::MenuState() const
 	// The atlas's settings text is "Name · Value".
 	auto AfterDot = [&View](int32 Index) { FString L, R; return View.Settings.IsValidIndex(Index) && View.Settings[Index].Split(TEXT(" · "), &L, &R) ? R : FString(); };
 
-	const float Cars = MenuVar(TEXT("osds.Traffic.Cars"), 20.f);
+	const float TrafficShare = MenuVar(TEXT("osds.Traffic.Share"), 1.f);
 	// The driving update brings the traffic switch (ChangeSetting 13); until then the row says so.
-	Set(EOsdsMenuRow::Traffic, Cars < 0.5f ? TEXT("Off") : Cars < 12.f ? TEXT("Light") : TEXT("Normal"))->bUnavailable = !bTrafficSettingReady();
+	Set(EOsdsMenuRow::Traffic, TrafficShare < 0.01f ? TEXT("Off") : TrafficShare < 0.75f ? TEXT("Reduced") : TEXT("Full"))->bUnavailable = !bTrafficSettingReady();
 	{
 		const UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld());
 		// What Restart does here (RestartDrive): the race, the start box, or the drive's start.

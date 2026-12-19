@@ -47,6 +47,43 @@ namespace OsdsTrafficModel
 	 */
 	OSDS_API double LaneOffsetM(const FOsdsRibbon& Ribbon, int32 I, int32 Dir, int32 Lane = 0);
 
+	/**
+	 * How many cars to keep round the player. Cars: the usual number (osds.Traffic.Cars; 0 is none). PerKm: the
+	 * measured vehicles per km of road now, all lanes, or negative where the road is not counted (then Cars is used).
+	 * Share: the player's setting (0 off, 0.5 Reduced, 1 Full). A counted road never asks for more than twice Cars.
+	 */
+	OSDS_API int32 WantedCars(int32 Cars, double PerKm, double Share);
+
+	/** The curve a car drives through a turn: an arc between two lanes, by distance along it (m). */
+	struct OSDS_API FTurnPath
+	{
+		TArray<FVector2d> P;
+		/** The heading at each point. */
+		TArray<FVector2d> H;
+		TArray<double> D;
+		double LengthM = 0.0;
+		/** The tightest radius along it. */
+		double MinRadiusM = 1e6;
+		void At(double DistM, FVector2d& OutP, FVector2d& OutHeading) const;
+	};
+
+	/** The turn from A (heading Ha) to B (heading Hb): tangent to both, a circle's arc where both legs are equal. False where A and B coincide. */
+	OSDS_API bool MakeTurn(const FVector2d& A, const FVector2d& Ha, const FVector2d& B, const FVector2d& Hb, FTurnPath& Out);
+
+	/**
+	 * The turn from A (heading Ha) onto the lane through N along Hb, for a car that started it late: steered toward
+	 * the lane no tighter than RadiusM, running wide and coming back where there is no room. False if it does not get there.
+	 */
+	OSDS_API bool SteerTurn(const FVector2d& A, const FVector2d& Ha, const FVector2d& N, const FVector2d& Hb, double RadiusM, FTurnPath& Out);
+	/**
+	 * Metres from FromM along a turn to the first place where a car moving at OtherV (m/s) would still be, or
+	 * arrive, before this one has cleared it; -1 when it meets nobody. Reach is half of both lengths.
+	 */
+	OSDS_API double TurnConflictM(const FTurnPath& Turn, double FromM, double SpeedMps, double Reach, const FVector2d& Other, const FVector2d& OtherV);
+
+	/** The radius (m, at the car's middle) a driver takes a turn of this angle at. */
+	OSDS_API double TurnRadiusM(double TurnDeg);
+
 	/** How many travel lanes a car driving the ribbon in Dir has at station I (at least 1). */
 	OSDS_API int32 LaneCount(const FOsdsRibbon& Ribbon, int32 I, int32 Dir);
 
@@ -94,7 +131,7 @@ public:
 	double DesiredSpeed = 10.0;
 	double LengthM = 4.5;
 	double TyreRadiusCm = 30.0;
-	/** World offset and heading error left by a change of ribbon, eased out over about 2 s. */
+	/** World offset and heading error left by a change of ribbon, eased out with the distance driven (a standing car never moves or turns). */
 	FVector BlendCm = FVector::ZeroVector;
 	double BlendYawDeg = 0.0;
 	double SteerRad = 0.0;
@@ -120,9 +157,17 @@ public:
 	FVector JunctionCm = FVector::ZeroVector;
 	double StopBackM = 6.0;
 	double WaitS = 0.0;
-	/** Travel lane, counted from the right (0); a change eases sideways over about 3 s. */
+	/** Travel lane, counted from the right (0); a change steers across over LaneLengthM of road. */
 	int32 Lane = 0;
-	FVector LaneShiftCm = FVector::ZeroVector;
+	FVector LaneFromCm = FVector::ZeroVector;
+	double LaneTravelM = 0.0;
+	double LaneLengthM = 0.0;
+	/** The turn being driven (in metres from the new road's tile), TurnM along it, joining the new ribbon at TurnExitS. */
+	bool bTurning = false;
+	OsdsTrafficModel::FTurnPath Turn;
+	double TurnM = 0.0;
+	double TurnExitS = 0.0;
+	double TurnFromZCm = 0.0;
 	double LaneChangeCooldownS = 0.0;
 	/** What set the gap last frame: 0 nothing, 1 a car in the lane, 2 the player, 3 a crossing car, 4 a stop line, 5 giving way on a left turn. */
 	int32 Why = 0;
@@ -197,6 +242,13 @@ private:
 	/** OsdsTrafficModel::CrossesAtGrade, once per tile and ribbon. */
 	bool CrossesAtGradeCached(const FIntPoint& Tile, const TArray<FOsdsRibbon>& Ribbons, int32 Index) const;
 	mutable TMap<TPair<FIntPoint, int32>, bool> GradeCrossings;
+	/**
+	 * Takes the chosen turn: once the car is as near the corner as the turn's radius needs (bNow: at once), it
+	 * moves to the new ribbon and drives an arc onto it. False: not yet.
+	 */
+	bool BeginTurn(AOsdsTrafficCar& Car, bool bNow);
+	/** Where the car is: on its turn, or in its lane. */
+	FPose PathPose(const AOsdsTrafficCar& Car) const;
 	void Advance(AOsdsTrafficCar& Car, double Dt, const FVector& PlayerCm, const FVector& PlayerVelCm);
 	/** Starts, feeds or stops a car's engine voice by its distance from the listener. */
 	void UpdateVoice(AOsdsTrafficCar& Car, double DistanceM, bool bSound);
@@ -206,6 +258,12 @@ private:
 	uint32 Random = 0x5eed1234;
 	double SinceStart = 0.0;
 	double ReportClock = 5.0;
+	/** The measured vehicles per km here, all lanes (negative: not counted), read every 2 s. */
+	double MeasuredPerKm = -1.0;
+	double NextMeasureAt = 0.0;
+	/** The settings the count was last cut to: a changed setting removes cars at once, a quieter road lets them drive off. */
+	int32 LastCars = -1;
+	float LastShare = -1.f;
 	int32 RibbonChanges = 0, Spawned = 0, StopsPassed = 0, LaneChanges = 0, LeftTurnYields = 0, QueueGiveUps = 0, PlacementClears = 0;
 	FVector LastFocusCm = FVector::ZeroVector;
 	bool bHaveLastFocus = false;

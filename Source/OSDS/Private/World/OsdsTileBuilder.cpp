@@ -18,6 +18,7 @@
 #include "World/OsdsTileData.h"
 #include "World/OsdsRoadSigns.h"
 #include "World/OsdsStreetFurniture.h"
+#include "OsdsStreetFronts.h"
 #include "World/OsdsCellContext.h"
 #include "World/OsdsRoadCheck.h"
 #include "World/OsdsScan.h"
@@ -326,6 +327,85 @@ namespace
 			return static_cast<uint8>(Sum * 255 / 4);
 		}
 	};
+
+	/**
+	 * Pavement along a street wall (4.2). Many US maps draw no sidewalk, and the strip between a town street and the
+	 * shops and hotels on it was then painted as a lawn (Ocean Drive). Where most of a street's side has real buildings
+	 * standing close to it, the strip is pavement from the road's built edge to the walls. Houses behind front yards
+	 * do not count. Returns the metres of street side paved. Every distance and share here is an estimate.
+	 */
+	double PaveStreetFronts(const FOsdsTileData& Data, const FOsdsRoadNetwork& Roads, double Side, TArray<FColor>& Mask)
+	{
+		constexpr double StepM = 1.0, WindowM = FOsdsStreetFronts::WindowM, Share = FOsdsStreetFronts::Share;
+		constexpr int32 Size = OsdsGroundMask::Size;
+		const FOsdsStreetFronts Built(Data, Side);
+		double PavedM = 0.0;
+		for (int32 r = 0; r < Roads.Ribbons.Num(); ++r)
+		{
+			const FOsdsRibbon& R = Roads.Ribbons[r];
+			if (R.bService || R.bTrack || R.Class == TEXT("motorway") || R.Class == TEXT("trunk") || R.St.Num() < 2) continue;
+			for (int32 s = 0; s < 2; ++s)
+			{
+				struct FFront { FVector2d Edge, Out; double Wall; };
+				TArray<FFront> Fronts;
+				for (int32 i = 0; i + 1 < R.St.Num(); ++i)
+				{
+					const FOsdsRibbonStation& A = R.St[i];
+					const FOsdsRibbonStation& B = R.St[i + 1];
+					const bool bOpen = R.Sides[s].Edge[i] == EOsdsRoadEdge::Rural || A.bBridge || B.bBridge;
+					double LA, HA, LB, HB;
+					Roads.OuterEdge(r, i, s, LA, HA);
+					Roads.OuterEdge(r, i + 1, s, LB, HB);
+					const double Len = B.S - A.S;
+					for (double D = FMath::CeilToDouble(A.S / StepM) * StepM; D < B.S; D += StepM)
+					{
+						const double T = (D - A.S) / FMath::Max(Len, 1e-6);
+						const FVector2d Out = FMath::Lerp(A.R, B.R, T).GetSafeNormal() * (s == 0 ? -1.0 : 1.0);
+						FFront F{ FMath::Lerp(A.C, B.C, T) + Out * FMath::Lerp(LA, LB, T), Out, -1.0 };
+						// The reach counts from the paved edge, as the kerb's own test does (OsdsRoadNetwork).
+						const double Built0 = FMath::Lerp(LA - A.HalfW, LB - B.HalfW, T);
+						if (!bOpen) F.Wall = Built.WallM(F.Edge, Out, FOsdsStreetFronts::ReachM - Built0);
+						Fronts.Add(F);
+					}
+				}
+				const int32 Half = FMath::RoundToInt(WindowM / StepM);
+				TArray<double> Walls, Usual, At;
+				TArray<uint8> Front;
+				for (int32 k = 0; k < Fronts.Num(); ++k)
+				{
+					Walls.Reset();
+					int32 Count = 0;
+					for (int32 m = FMath::Max(0, k - Half); m <= FMath::Min(Fronts.Num() - 1, k + Half); ++m)
+					{
+						++Count;
+						if (Fronts[m].Wall >= 0.0) Walls.Add(Fronts[m].Wall);
+					}
+					Walls.Sort();
+					Usual.Add(Walls.Num() ? Walls[Walls.Num() / 2] : 0.0);
+					Front.Add(Walls.Num() && Walls.Num() >= Share * Count ? 1 : 0);
+					At.Add(k * StepM);
+				}
+				FOsdsStreetFronts::CloseGaps(Front, TArray<uint8>(Front), At);
+				for (int32 k = 0; k < Fronts.Num(); ++k)
+				{
+					if (!Front[k]) continue;
+					// To the wall; past a side passage or a small yard, as far as the street's usual wall line.
+					const double Depth = Fronts[k].Wall >= 0.0 ? Fronts[k].Wall + 0.6 : Usual[k];
+					PavedM += StepM;
+					for (double W = -0.6; W <= Depth; W += 0.25)
+					for (double Along = -0.5; Along <= 0.5; Along += 0.25)
+					{
+						const FVector2d P = (Fronts[k].Edge + Fronts[k].Out * W + FVector2d(-Fronts[k].Out.Y, Fronts[k].Out.X) * Along) / Side * Size;
+						const int32 X = FMath::FloorToInt(P.X), Y = FMath::FloorToInt(P.Y);
+						if (X < 0 || Y < 0 || X >= Size || Y >= Size) continue;
+						FColor& C = Mask[Y * Size + X];
+						if (C.A < 128) C = FColor(0, 0, 255, C.A);
+					}
+				}
+			}
+		}
+		return PavedM;
+	}
 
 	double Cross2(const FVector2d& A, const FVector2d& B) { return A.X * B.Y - A.Y * B.X; }
 
@@ -801,6 +881,7 @@ namespace OsdsTileBuilder
 		}
 		B.Roads.CollectSeamEnds(B.SeamEnds);
 		const FOsdsRoadNetwork& Roads = B.Roads;
+		B.StreetFrontM = PaveStreetFronts(Data, Roads, Side, B.Mask);
 
 		// ---------------------------------------------------------------- terrain grid
 		const int32 Upsample = FMath::Max(1, FMath::RoundToInt(Side / Data.Grid / FineCellTargetM));
@@ -1209,7 +1290,7 @@ namespace OsdsTileBuilder
 		// so the curbs that meet at a street corner can be pulled back and joined by a curb return.
 		bool bTrackSurfaceKnown = false, bTrackConcrete = false;
 		int32 ConcreteRibbons = 0;
-		struct FPendingRun { TArray<FSection> Run; EOsdsRoadEdge Edge; int32 SideIndex; double Sign; bool bCutStart; bool bCutEnd; };
+		struct FPendingRun { TArray<FSection> Run; EOsdsRoadEdge Edge; int32 SideIndex; double Sign; bool bCutStart; bool bCutEnd; bool bConcrete = false; };
 		TArray<FPendingRun> PendingRuns;
 		for (int32 r = 0; r < Roads.Ribbons.Num(); ++r)
 		{
@@ -1345,7 +1426,7 @@ namespace OsdsTileBuilder
 					if (Run.Num() < 2) continue;
 					for (FSection& S : Run) if (Edge == EOsdsRoadEdge::Kerb) S.Sidewalk = RS.SidewalkM[FMath::Min(j, NS - 1)];
 
-						PendingRuns.Add({ MoveTemp(Run), Edge, SideIndex, Sign, bCutStart, bCutEnd });
+						PendingRuns.Add({ MoveTemp(Run), Edge, SideIndex, Sign, bCutStart, bCutEnd, bConcrete });
 				}
 			}
 		}
@@ -1569,11 +1650,25 @@ namespace OsdsTileBuilder
 				}
 				EmitRun(Arc, EOsdsRoadEdge::Kerb, 1, 1.0);
 				// Pave the corner between the old square corner and the arc.
-				const FLinearColor CornerPaved(0.f, 0.f, 0.f, 1.f);
+				// In concrete when both streets are (alpha 0.85, as the carriageway).
+				const FLinearColor CornerPaved(0.f, 0.f, 0.f, PendingRuns[A.Run].bConcrete && PendingRuns[Bn.Run].bConcrete ? 0.85f : 1.f);
 				const int32 Hub = Asphalt.Add(Cm(K, 0.5 * (A.H + Bn.H) + 0.004), FVector::UpVector, CornerPaved);
 				TArray<int32> Rim;
 				for (const FVector& P : Fill) Rim.Add(Asphalt.Add(P, FVector::UpVector, CornerPaved));
 				for (int32 q = 0; q + 1 < Rim.Num(); ++q) Asphalt.Tri(Hub, Rim[q], Rim[q + 1], FVector::UpVector);
+				// The slab inside the bend: where the sidewalk is narrower than the arc's radius, a slice round the
+				// centre lay open between the two streets' sidewalks (a dark hole at every wide corner).
+				TArray<FVector2d> Profile; TArray<uint8> Bands;
+				SideProfile(EOsdsRoadEdge::Kerb, Walk, Profile, Bands);
+				const FVector2d Outer = Profile[Profile.Num() - 2];
+				if (Outer.X < Radius - 0.05)
+				{
+					const FLinearColor Slab(0.f, 0.f, 0.f, 1.f);
+					const int32 Mid = Concrete.Add(Cm(Centre, 0.5 * (A.H + Bn.H) + Outer.Y), FVector::UpVector, Slab);
+					TArray<int32> In;
+					for (const FSection& S : Arc) In.Add(Concrete.Add(Cm(S.C + S.R * Outer.X, S.HR + Outer.Y), FVector::UpVector, Slab));
+					for (int32 q = 0; q + 1 < In.Num(); ++q) Concrete.Tri(Mid, In[q], In[q + 1], FVector::UpVector);
+				}
 			}
 			UE_LOG(LogTemp, Verbose, TEXT("CURBRETURNS tile %d_%d: %d curb ends, %d returns, %d without a partner, %d angle, %d too short"),
 				Data.Id.X, Data.Id.Y, Ends.Num(), Returns, NoPartner, BadAngle, TooShort);

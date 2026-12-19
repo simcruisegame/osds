@@ -6,6 +6,7 @@
 #include "Containers/Queue.h"
 #include "DynamicRHI.h"
 #include "Engine/GameViewportClient.h"
+#include "Engine/OverlapResult.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Environment/OsdsEnvironment.h"
@@ -1582,6 +1583,35 @@ void AOsdsPreflight::MeasureTick(AOsdsPlayerController* Player, float DeltaSecon
 				}
 			}
 		}
+	}
+
+	// Blows: the car's speed along the ground changes by more than 2 m/s in a frame beyond what 2 g gives
+	// (the tyres give about 1 g), so something solid touched it. What lies against the car is named.
+	{
+		const FVector3d V = Player->GetTelemetry().BodyVelocityMps;
+		const FVector2d Level(V.X, V.Y);
+		if (bHasLastVz && (Level - LastLevelMps).Size() > 2.0 + 2.0 * 9.80665 * DeltaSeconds)
+		{
+			FString Touching;
+			TArray<FOverlapResult> Overlaps;
+			FCollisionQueryParams Query(SCENE_QUERY_STAT(OsdsBlow), false, Player->GetPawn());
+			const FQuat Turn = FRotator(0.0, FMath::RadiansToDegrees(FMath::Atan2(Forward.Y, Forward.X)), 0.0).Quaternion();
+			GetWorld()->OverlapMultiByObjectType(Overlaps, CarCm + FVector(0.0, 0.0, 70.0), Turn, FCollisionObjectQueryParams::AllObjects,
+				FCollisionShape::MakeBox(FVector(260.0, 135.0, 50.0)), Query);
+			for (const FOverlapResult& O : Overlaps)
+			{
+				const UPrimitiveComponent* C = O.GetComponent();
+				if (!C || C->GetCollisionEnabled() == ECollisionEnabled::QueryOnly || C->GetCollisionEnabled() == ECollisionEnabled::NoCollision) continue;
+				const FVector D = C->Bounds.Origin - CarCm;
+				const AOsdsTrafficCar* Other = Cast<AOsdsTrafficCar>(C->GetOwner());
+				Touching += FString::Printf(TEXT(" [%s.%s %.1f m ahead, %.1f m right, half size %.1f x %.1f x %.1f m%s]"), *GetNameSafe(C->GetOwner()), *C->GetName(),
+					(D.X * Forward.X + D.Y * Forward.Y) / 100.0, (D.Y * Forward.X - D.X * Forward.Y) / 100.0, C->Bounds.BoxExtent.X / 100.0, C->Bounds.BoxExtent.Y / 100.0, C->Bounds.BoxExtent.Z / 100.0,
+					Other ? *FString::Printf(TEXT(", traffic %s at %.1f m/s%s"), *Other->CarId, Other->Speed, Other->bTurning ? TEXT(", turning") : TEXT("")) : TEXT(""));
+			}
+			UE_LOG(LogOsdsPreflight, Display, TEXT("Pre-flight blow: speed %.1f to %.1f m/s in %.0f ms at %.0f m (frame %d); against the car:%s"),
+				LastLevelMps.Size(), Level.Size(), DeltaSeconds * 1000.0, PathM, FrameIndex, Touching.IsEmpty() ? TEXT(" nothing") : *Touching);
+		}
+		LastLevelMps = Level;
 	}
 
 	// Jolts: vertical acceleration of the body, from its velocity.

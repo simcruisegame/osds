@@ -60,6 +60,12 @@ bool FOsdsTrafficSoakTest::RunTest(const FString& Parameters)
 	Traffic->bTestFocus = true;
 	Traffic->TestFocusCm = Start;
 
+	// A car's body turns only as fast as its wheels take it round: no tighter than 4 m radius (a car's
+	// smallest is about 5.5 m, estimate), and never while it stands.
+	struct FSeen { FVector At; double Yaw; };
+	TMap<TWeakObjectPtr<AOsdsTrafficCar>, FSeen> Seen;
+	int64 Moves = 0, Spins = 0;
+	double WorstDeg = 0.0, WorstDistM = 0.0;
 	int32 WorstStuck = 0;
 	int32 MaxCars = 0;
 	double Clock = 0.0;
@@ -69,6 +75,28 @@ bool FOsdsTrafficSoakTest::RunTest(const FString& Parameters)
 	{
 		Clock += 1.0 / 60.0;
 		MaxCars = FMath::Max(MaxCars, Traffic->NumCars());
+		for (TActorIterator<AOsdsTrafficCar> It(Bench.GetWorld()); It; ++It)
+		{
+			const FVector At = It->GetActorLocation();
+			const double Yaw = It->GetActorRotation().Yaw;
+			if (const FSeen* Was = Seen.Find(*It))
+			{
+				const double DistM = FVector::Dist2D(At, Was->At) / 100.0, Deg = FMath::Abs(FRotator::NormalizeAxis(Yaw - Was->Yaw));
+				++Moves;
+				if (Deg > FMath::RadiansToDegrees(DistM / 4.0) + 0.3)
+				{
+					++Spins;
+					if (Deg > 3.0 || Spins % 40 == 1)
+					{
+						UE_LOG(LogTemp, Display, TEXT("SPIN t %.2f %s %.1f deg in %.2f m, v %.1f, turning %d (%.1f of %.1f m, min radius %.1f), lane change %.1f of %.1f m, blend %.1f deg, ribbon %d of %d_%d S %.1f dir %d lane %d"),
+							Clock, *It->GetName(), Deg, DistM, It->Speed, It->bTurning ? 1 : 0, It->TurnM, It->Turn.LengthM, It->Turn.MinRadiusM, It->LaneTravelM, It->LaneLengthM, It->BlendYawDeg,
+							It->Ribbon, It->Tile.X, It->Tile.Y, It->S, It->Dir, It->Lane);
+					}
+					if (Deg > WorstDeg) { WorstDeg = Deg; WorstDistM = DistM; }
+				}
+			}
+			Seen.Add(*It, { At, Yaw });
+		}
 		// At 120 s the "player" is placed right where a traffic car stands (a new start or
 		// Drive here): a frame later no car may stand within 15 m of it.
 		if (!bPlaced && Clock > 120.0)
@@ -99,6 +127,8 @@ bool FOsdsTrafficSoakTest::RunTest(const FString& Parameters)
 	if (SoundVar) SoundVar->Set(OldSound, ECVF_SetByCode);
 	AddInfo(FString::Printf(TEXT("TRAFFIC soak: up to %d cars over 240 s; most standing over 40 s at once: %d; %d left a standing queue"),
 		MaxCars, WorstStuck, Traffic->GetQueueGiveUps()));
+	AddInfo(FString::Printf(TEXT("TRAFFIC turning: %lld of %lld car-frames turned tighter than a car can; worst %.1f deg in %.2f m"), Spins, Moves, WorstDeg, WorstDistM));
+	TestTrue(TEXT("cars are driven round, not spun (under 1 car-frame in 10,000)"), Moves > 0 && Spins * 10000 < Moves);
 	TestTrue(TEXT("traffic runs (at least 20 cars)"), MaxCars >= 20);
 	AddInfo(FString::Printf(TEXT("TRAFFIC placement: %d cars cleared, %d within 15 m a frame later"), Traffic->GetPlacementClears(), NearAfterPlace));
 	TestTrue(TEXT("placing the player on a traffic car clears it"), bPlaced && Traffic->GetPlacementClears() >= 1);

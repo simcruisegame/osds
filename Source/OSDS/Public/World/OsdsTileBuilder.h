@@ -223,6 +223,8 @@ struct OSDS_API FOsdsTileBuild
 	double TileSizeM = 0.0;
 	FOsdsMeshData Layers[static_cast<int32>(EOsdsTileLayer::Count)];
 	TArray<FColor> Mask;                   // OsdsGroundMask::Size^2, linear
+	/** Metres of street side paved to the buildings on it (no mapped sidewalk needed). */
+	double StreetFrontM = 0.0;
 	TArray<TArray<FColor>> MaskMips;       // its mip chain, built on the worker (drawn runs)
 	TArray<TArray<FColor>> RecipeMips;     // the ground recipe (OsdsGroundRecipe) and its mips, built on the worker (drawn runs)
 	TArray<TArray<FColor>> RoadMemoryMips; // the road's real age, cracks and traffic (OsdsRoadMemory), one level; empty without records

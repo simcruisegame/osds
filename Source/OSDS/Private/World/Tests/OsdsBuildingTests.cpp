@@ -519,4 +519,47 @@ bool FOsdsBuildingAdditionsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsStreetFrontTest, "OSDS.World.Buildings.StreetFrontsArePaved", OsdsBuildingTest::Flags)
+bool FOsdsStreetFrontTest::RunTest(const FString& Parameters)
+{
+	// One straight street, no mapped sidewalk. Shops 8 m from its centre line on the north side, and on the south side
+	// either nothing or houses behind 9 m front yards.
+	const double Side = 500.0;
+	auto Town = [&](double SizeM, double GapM, double HeightM, double SetbackM)
+	{
+		FOsdsTileData Data;
+		Data.Id = FIntPoint(18231, 25591);
+		Data.Grid = 4;
+		Data.Heights.Init(20.0f, 25);
+		FOsdsRoadRow& Road = Data.Roads.AddDefaulted_GetRef();
+		Road.Class = TEXT("secondary");
+		Road.WidthM = 10.0;
+		Road.Points = { { 0.1, 0.5 }, { 0.9, 0.5 } };
+		for (double X = 60.0; X + SizeM < 440.0; X += SizeM + GapM)
+		{
+			FOsdsBuildingRow& Row = Data.Buildings.AddDefaulted_GetRef();
+			const double Y1 = 250.0 - SetbackM, Y0 = Y1 - SizeM;
+			Row.Ring = { FVector2d(X, Y0) / Side, FVector2d(X + SizeM, Y0) / Side, FVector2d(X + SizeM, Y1) / Side, FVector2d(X, Y1) / Side };
+			Row.Centre = FVector2d(X + 0.5 * SizeM, 0.5 * (Y0 + Y1)) / Side;
+			Row.HeightM = HeightM;
+			// The back lots' buildings too: a town by the road network's count of centres.
+			for (int32 Lot = 0; Lot < 4; ++Lot) Data.BuildingCentres.Add(Row.Centre - FVector2d(0.0, 30.0 * Lot / Side));
+		}
+		return OsdsTileBuilder::Build(Data, Side);
+	};
+	auto PavedAt = [&](const FOsdsTileBuild& B, double X, double Y)
+	{
+		const int32 N = OsdsGroundMask::Size;
+		return B.Mask[FMath::FloorToInt(Y / Side * N) * N + FMath::FloorToInt(X / Side * N)].B > 200;
+	};
+	const TSharedRef<FOsdsTileBuild> Shops = Town(20.0, 4.0, 9.0, 13.0);
+	TestTrue(FString::Printf(TEXT("a shop street's side is paved (%.0f m)"), Shops->StreetFrontM), Shops->StreetFrontM > 300.0);
+	TestTrue(TEXT("pavement in front of a shop"), PavedAt(*Shops, 250.0, 239.0));
+	TestFalse(TEXT("the empty side stays as it was"), PavedAt(*Shops, 250.0, 261.0));
+	const TSharedRef<FOsdsTileBuild> Houses = Town(12.0, 8.0, 6.0, 14.0);
+	TestEqual(TEXT("front lawns stay lawns"), Houses->StreetFrontM, 0.0);
+	TestFalse(TEXT("a lawn in front of a house"), PavedAt(*Houses, 250.0, 239.0));
+	return true;
+}
+
 #endif

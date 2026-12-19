@@ -6,6 +6,7 @@
 
 #include "World/OsdsGrass.h"
 #include "World/OsdsGrassSeeds.h"
+#include "World/OsdsRoadNetwork.h"
 #include "World/OsdsScan.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsGrassSeedTest, "OSDS.World.Grass.TileSeeds",
@@ -26,6 +27,34 @@ bool FOsdsGrassSeedTest::RunTest(const FString& Parameters)
 	}
 	Map.Init(FColor::Black, Map.Num());
 	TestEqual(TEXT("no grass on bare ground"), Bake(Key, 16.0, Map), 0u);
+	return true;
+}
+
+// No grass on a paved turnaround: a cul-de-sac is a pad, not a ribbon (the Owner, 2026-12-19: grass on the roads).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsGrassPadTest, "OSDS.World.Grass.TurnaroundsStayClear",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+bool FOsdsGrassPadTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsGrass;
+	TArray<FColor> Map;
+	Map.Init(FColor(uint8(EKind::Lawn), 255, 0), MapSize * MapSize);
+	constexpr double CellM = 1.0, MarginM = 3.0;
+	FOsdsRoadPad Pad;
+	Pad.Centre = FVector2d(100.0, 120.0);
+	Pad.Radii.Init(12.0, 24);
+	MarkRoadPads(Map, CellM, MarginM, { Pad });
+	int32 Unguarded = 0, Grown = 0;
+	for (int32 y = 0; y < MapSize; ++y) for (int32 x = 0; x < MapSize; ++x)
+	{
+		const FColor& M = Map[y * MapSize + x];
+		const double D = FVector2d::Distance(FVector2d(x + 0.5, y + 0.5), Pad.Centre);
+		if (D < 12.0 + MarginM - 0.5 && M.B == 0) ++Unguarded;
+		if (D < 10.0 && M.G != 0) ++Grown;
+	}
+	TestEqual(TEXT("every cell on or beside the turnaround is checked blade by blade"), Unguarded, 0);
+	TestEqual(TEXT("nothing grows well inside it"), Grown, 0);
+	TestEqual(TEXT("the lawn further off keeps its cover"), static_cast<int32>(Map[120 * MapSize + 130].G), 255);
+	TestEqual(TEXT("... and is not slowed by road checks"), static_cast<int32>(Map[120 * MapSize + 130].B), 0);
 	return true;
 }
 

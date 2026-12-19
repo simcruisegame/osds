@@ -91,6 +91,9 @@ public:
 	/** The AI detail kit's two atlases (albedo ratio, normal), data/art/detail-kit. */
 	UPROPERTY()
 	TObjectPtr<UTexture2D> DetailAlbTexture;
+	/** AI-painted rooms behind the windows (lab/rooms); null when the art is missing. */
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> RoomsTexture;
 	UPROPERTY()
 	TObjectPtr<UTexture2D> DetailNrmTexture;
 

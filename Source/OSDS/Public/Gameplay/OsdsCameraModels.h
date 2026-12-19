@@ -69,7 +69,8 @@ struct FOsdsEyePose
  * into the corner from 14 m/s, road roughness adds millimetre vibration, and
  * the view keeps 70 % of the body roll (the horizon is partly held, as a
  * person's vestibular reflex does). HeadMotion 0..1 scales every term except
- * the horizon. Gaze lead is normalised by the car's own available rack rather
+ * the horizon. A person is never still either: the chest breathes, the neck balances the head and the
+ * eyes wander a little over the road (4.2; all estimates), so a steady cruise does not look welded. Gaze lead is normalised by the car's own available rack rather
  * than the NB's 0.10 rad (plan-2026-11-10/15 correction).
  */
 class OSDS_API FOsdsHeadModel
@@ -81,7 +82,18 @@ public:
 	static constexpr double LateralMaxM = 0.030;
 	static constexpr double LongitudinalMaxM = 0.020;
 	static constexpr double BrakePitchDeg = 1.5;
-	static constexpr double GazeLeadDeg = 4.0;
+	static constexpr double GazeLeadDeg = 6.0;
+	/** Up and down over crests and dips: 1.5 cm per g, at most 2 cm (estimates). */
+	static constexpr double VerticalMPerG = 0.015;
+	static constexpr double VerticalMaxM = 0.020;
+	/** The head tips with the lean, 2.5 degrees per g, at most 2 (estimates). */
+	static constexpr double TiltDegPerG = 2.5;
+	static constexpr double TiltMaxDeg = 2.0;
+	/** At rest: breathing 15 times a minute (a resting adult 12-20), postural sway under 0.5 Hz (estimates). */
+	static constexpr double BreathHz = 0.25;
+	static constexpr double BreathM = 0.0022;
+	static constexpr double SwayM = 0.0045;
+	static constexpr double WanderDeg = 0.45;
 	static constexpr double HorizonFollow = 0.70;
 	static constexpr double VibrationM = 0.0022;
 	static constexpr double AccelFilterS = 0.06;
@@ -101,6 +113,9 @@ public:
 	const FVector& GetFeltSpecificForce() const { return Felt; }
 	double GetBrakePitchDeg() const { return BrakePitch; }
 	double GetGazeDeg() const { return Gaze; }
+	/** The still driver's own movement: metres, and degrees (pitch, yaw, roll). */
+	const FVector& GetIdleM() const { return IdleM; }
+	const FVector& GetIdleDeg() const { return IdleDeg; }
 
 private:
 	FVector HeadOffset = FVector::ZeroVector;
@@ -115,6 +130,10 @@ private:
 	double Roughness = 0.0;
 	double Gaze = 0.0;
 	double BrakePitch = 0.0;
+	double Tilt = 0.0;
+	double IdleS = 0.0;
+	FVector IdleM = FVector::ZeroVector;
+	FVector IdleDeg = FVector::ZeroVector;
 	bool bStarted = false;
 	FRandomStream Rng;
 };

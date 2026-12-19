@@ -394,6 +394,7 @@ private:
 	int32 EdgeSkipNoRoad = 0, EdgeSkipBesideRoad = 0, EdgeSkipNoGround = 0, EdgeSkipNoCursor = 0;
 	float OffRoadNow = 0.f;
 	double LastVz = 0.0;
+	FVector2d LastLevelMps = FVector2d::ZeroVector;
 	bool bHasLastVz = false;
 	float PopClock = 0.f;
 	TSet<FIntPoint> KnownTiles;

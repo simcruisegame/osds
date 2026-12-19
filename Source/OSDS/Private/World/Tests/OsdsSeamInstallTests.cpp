@@ -397,6 +397,64 @@ bool FOsdsBridgeFlagSeamTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// A deck that ends on the tile edge beside a steep slope keeps its height there (Glenwood Canyon, 2026-12-19: I-70's deck
+// was lifted 7 m at the seam to clear the canyon wall next to it, and the car took off).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsBridgeSeamSlopeTest, "OSDS.World.BridgeSeamBesideSlope", OsdsSeamInstallTest::Flags)
+bool FOsdsBridgeSeamSlopeTest::RunTest(const FString& Parameters)
+{
+	// The ground climbs 1 in 1 across the road (100 m at its centre line, 104 m at its edge); the deck is at 102 m.
+	const FString Json = TEXT("{\"id\":[100,100],\"grid\":1,\"h\":[0,0,200,200],")
+		TEXT("\"roads\":[[\"motorway\",0,\"canyon deck\",[[0,0.5],[1,0.5]],8,\"paved\",\"bridge\"]],")
+		TEXT("\"bridges\":[[\"motorway\",\"canyon deck\",[[0,0.5],[1,0.5]],8,[102,102],0,0]]}");
+	FOsdsTileData Data;
+	FString Error;
+	if (!TestTrue(TEXT("tile parses"), OsdsTileData::Parse(Json, Data, Error)))
+	{
+		AddError(Error);
+		return false;
+	}
+	FOsdsRoadNetwork Roads;
+	Roads.Build(Data, 200.0);
+	if (!TestEqual(TEXT("one ribbon"), Roads.Ribbons.Num(), 1)) return false;
+	const TArray<FOsdsRibbonStation>& St = Roads.Ribbons[0].St;
+	TestTrue(FString::Printf(TEXT("the deck keeps its height at the first seam (%.2f m)"), St[0].HC), FMath::Abs(St[0].HC - 102.0) < 0.05);
+	TestTrue(FString::Printf(TEXT("... and at the last (%.2f m)"), St.Last().HC), FMath::Abs(St.Last().HC - 102.0) < 0.05);
+	return true;
+}
+
+// A deck well over its approach (Glenwood Canyon, 2026-12-19: I-70 rose like a ramp and the car took off): the approach
+// climbs to it at a road's grade, not in a fixed 20 m.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsBridgeApproachTest, "OSDS.World.BridgeApproachGrade", OsdsSeamInstallTest::Flags)
+bool FOsdsBridgeApproachTest::RunTest(const FString& Parameters)
+{
+	// Flat ground at 0 m; a deck at 6 m over the middle of a 2 km road (both approaches have 800 m).
+	const FString Json = TEXT("{\"id\":[100,100],\"grid\":1,\"h\":[0,0,0,0],")
+		TEXT("\"roads\":[[\"motorway\",0,\"approach\",[[0.02,0.5],[0.4,0.5]],8,\"paved\"],[\"motorway\",0,\"approach\",[[0.4,0.5],[0.6,0.5]],8,\"paved\",\"bridge\"],[\"motorway\",0,\"approach\",[[0.6,0.5],[0.98,0.5]],8,\"paved\"]],")
+		TEXT("\"bridges\":[[\"motorway\",\"approach\",[[0.4,0.5],[0.5,0.5],[0.6,0.5]],8,[6,6,6],0,0]]}");
+	FOsdsTileData Data;
+	FString Error;
+	if (!TestTrue(TEXT("tile parses"), OsdsTileData::Parse(Json, Data, Error)))
+	{
+		AddError(Error);
+		return false;
+	}
+	FOsdsRoadNetwork Roads;
+	Roads.Build(Data, 2000.0);
+	double Steepest = 0.0, Top = 0.0;
+	for (const FOsdsRibbon& Ribbon : Roads.Ribbons)
+	{
+		for (int32 i = 0; i + 1 < Ribbon.St.Num(); ++i)
+		{
+			const double Run = Ribbon.St[i + 1].S - Ribbon.St[i].S;
+			Top = FMath::Max(Top, Ribbon.St[i].HC);
+			if (Run > 0.5) Steepest = FMath::Max(Steepest, FMath::Abs(Ribbon.St[i + 1].HC - Ribbon.St[i].HC) / Run);
+		}
+	}
+	TestTrue(FString::Printf(TEXT("the deck keeps its height (%.2f m)"), Top), FMath::Abs(Top - 6.0) < 0.1);
+	TestTrue(FString::Printf(TEXT("the approach is no steeper than 7 %% (%.1f %%)"), 100.0 * Steepest), Steepest < 0.07);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsBridgeDeckSmoothTest, "OSDS.World.BridgeDeckSmooth", OsdsSeamInstallTest::Flags)
 bool FOsdsBridgeDeckSmoothTest::RunTest(const FString& Parameters)
 {
