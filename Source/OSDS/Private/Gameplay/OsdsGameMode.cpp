@@ -3,6 +3,7 @@
 #include "Gameplay/OsdsGameMode.h"
 
 #include "World/OsdsTracks.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "Environment/OsdsEnvironment.h"
 #include "Environment/OsdsEnvironmentSubsystem.h"
@@ -24,6 +25,7 @@
 #include "Gameplay/OsdsPadReview.h"
 #include "Gameplay/OsdsVehicleControl.h"
 #include "Gameplay/OsdsViewCheck.h"
+#include "Live/OsdsNeuralDetail.h"
 #include "Misc/CommandLine.h"
 #include "Vehicle/OsdsCarPicker.h"
 #include "Misc/Parse.h"
@@ -1009,6 +1011,8 @@ void AOsdsGameMode::Tick(float DeltaSeconds)
 	{
 		return;
 	}
+	const UGameViewportClient* Viewport = GetWorld()->GetGameViewport();
+	FOsdsNeuralDetail::Get().bFrameIsFree = !bCarPlaced || (Viewport && Viewport->bDisableWorldRendering);
 	if (!PendingPlayers.IsEmpty())
 	{
 		TryPlacePendingPlayers();

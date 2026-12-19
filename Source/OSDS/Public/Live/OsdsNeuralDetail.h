@@ -55,6 +55,12 @@ public:
 	 */
 	float Duty = 0.35f;
 
+	/**
+	 * The game sets it while nobody drives (the main menu, a place still loading): the worker then uses the
+	 * whole GPU, about 0.9 s a photograph on an RTX 2070 against 26 s on the CPU. While driving it stays on the CPU.
+	 */
+	std::atomic<bool> bFrameIsFree{false};
+
 	/** Runs the network over an image without the cache. Seconds of inference in OutSeconds. */
 	bool Upscale(const TArray<FColor>& In, int32 Width, int32 Height, TArray<FColor>& Out, int32& OutWidth, int32& OutHeight, double& OutSeconds);
 

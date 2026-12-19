@@ -45,8 +45,8 @@
 <text x="28" y="285" font-size="16" fill="#F4EFE4">Stock Car 2026</text>
 <rect x="216" y="271" width="66" height="18" rx="4" fill="url(#est)" stroke="#F5B53F" stroke-width="1"/>
 <text x="290" y="286" font-size="15.5" fill="#F4EFE4">3.3</text>
-<rect x="420" y="271" width="111.222" height="18" rx="4" fill="url(#est)" stroke="#F5B53F" stroke-width="1"/>
-<text x="539.222" y="286" font-size="15.5" fill="#F4EFE4">143</text>
+<rect x="420" y="271" width="101.889" height="18" rx="4" fill="url(#est)" stroke="#F5B53F" stroke-width="1"/>
+<text x="529.889" y="286" font-size="15.5" fill="#F4EFE4">131</text>
 <rect x="624" y="271" width="110.4" height="18" rx="4" fill="url(#est)" stroke="#F5B53F" stroke-width="1"/>
 <text x="742.4" y="286" font-size="15.5" fill="#F4EFE4">1.38</text>
 <text x="28" y="319" font-size="16" fill="#F4EFE4">Open-Wheel Car</text>
