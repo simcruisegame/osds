@@ -2002,7 +2002,8 @@ if (EdgeWear > 0.5 && cFlags > 0.5 && vertical > 0.5 && (kind < 1.5 || (kind > 1
 	float cBand = (1.0 - smoothstep(0.2, 0.26, cdV)) * 0.22;
 	col *= (1.0 - cGrime * (1.0 - rPane)) * (1.0 - cBand * (1.0 - rPane));
 }
-float spec = 0.5;
+// Grazing sheen (the rule in AsphaltCode): a rough, porous face shadows its own low-angle highlight.
+float spec = lerp(0.5, 0.2, smoothstep(0.6, 0.85, rough) * (1.0 - rPane));
 if (layOn > 0.5)
 {
 	// The knowledge's roughness, moved by the scan's own variation and by age (dust roughens), and the wet
@@ -2014,11 +2015,16 @@ if (layOn > 0.5)
 	// Unglazed mineral walls (concrete, render, brick, stone) are matte, roughness about 0.8-0.95
 	// (estimate); a low table value or scan ratio made concrete boxes shine (the Owner, 2026-12-12).
 	// Metals and glazes (F0 above a dielectric's 0.04; mt0.r is F0 x 10) keep theirs.
-	if (mt0.a < 0.5 && mt0.r <= 0.45) r0 = max(r0, 0.78);
+	// The floor is the table's (OsdsMaterialLayer::MatteFloor). Water runs off a wall; a roof stays wetter. Bare
+	// metal dulls with age (estimates).
+	float rMin = mt0.a / 0.4;
+	if (mt0.a < 0.5) r0 = max(r0, lerp(rMin, 0.5, wetL * (1.0 - vertical)));
+	else r0 = max(r0, lerp(0.45, 0.65, ageL));
 	rough = lerp(r0, rough, rPane); // the panes keep their glass roughness
 	col *= lerp(1.0, mt1.r * 2.5, wetL * (1.0 - rPane));
-	metal = mt0.a * (1.0 - rPane);
-	spec = mt0.a > 0.5 ? 0.5 : saturate(mt0.r * 0.1 / 0.08);
+	metal = step(0.5, mt0.a) * (1.0 - rPane);
+	float porous = smoothstep(0.5, 0.8, r0) * (1.0 - 0.5 * wetL);
+	spec = mt0.a > 0.5 ? 0.5 : saturate(mt0.r * 0.1 / 0.08) * lerp(1.0, 0.4, porous) * (1.0 - 0.5 * lCav);
 }
 if (MatOn > 0.5 && rPane > 0.0)
 {
@@ -2091,7 +2097,7 @@ if (rPane > 0.0)
 	// from a daylight factor of 10-20 % at the glass (about 5000 lux under a clear sky) to 1-2 %
 	// at the back (about 1000 at 5 m); the room's lamps, on in shops all day (a few closed at
 	// night) and in one home in three at night.
-	float dayLux = (5000.0 * exp(-hit.z / 3.0) + 400.0) * (t == ty && rd.y > 0.0 ? 0.55 : 1.0);
+	float dayLux = (5000.0 * exp(-hit.z / 3.0) + 400.0) * (t == ty && rd.y > 0.0 ? 0.55 : 1.0) * Day;
 	// Lamps differ room to room (a lit home 25-260 lux, log-uniform; one in eight only the cool
 	// flicker-free glow of a television, 6 lux), and one lamp under the ceiling in the middle of
 	// the room lights it unevenly (inverse square, normalised to its level 1.5 m away), so a
@@ -2136,7 +2142,7 @@ if (rPane > 0.0)
 		// The picture holds its own lamps and shadows, so it is shown as light. By day a shop's lamps and the daylight
 		// near the glass read through the pane to a driver whose eye adapts to it, which one exposure for the whole
 		// frame does not do: 2400 cd/m2 for white by day in a shop, 1100 in a home (estimates, above the physical few hundred).
-		float dayL = (rShop ? 2400.0 : 1100.0) * lerp(0.7, 1.25, r2) * lerp(1.0, 0.7, hit.z / deep);
+		float dayL = (rShop ? 2400.0 : 1100.0) * lerp(0.7, 1.25, r2) * lerp(1.0, 0.7, hit.z / deep) * Day;
 		room = ph * ((1.0 - Lights) * dayL + lamp * lampTint * 0.45);
 	}
 	// Blinds or curtains just inside the glass (homes and offices, not shops).
@@ -2159,7 +2165,7 @@ if (rPane > 0.0)
 			coverC *= 0.85 + 0.15 * sin(u * 70.0);
 		}
 	}
-	float3 coverLum = coverC * ((1.0 - Lights) * 6000.0 + lamp * 0.6 * lampTint) / 3.14159;
+	float3 coverLum = coverC * ((1.0 - Lights) * 6000.0 * Day + lamp * 0.6 * lampTint) / 3.14159;
 	room = lerp(room, coverLum, cover);
 	// Clear glass passes about 85 %, the tinted panes a quarter.
 	emis += rPane * room * lerp(0.85, 0.25, rTint);
@@ -2199,6 +2205,10 @@ Emis = emis;
 		nrm = normalize(nrm + Tc * cTilt);
 	}
 	Nrm = nrm;
+	// Relief under a pixel becomes roughness (Tokuyoshi and Kaplanyan 2021, JCGT 10(2): sigma^2 1/(2 pi), kappa 0.18).
+	float3 nx = ddx(nrm), ny = ddy(nrm);
+	float nv = min(0.3183 * max(dot(nx, nx), dot(ny, ny)), 0.18) * (1.0 - rPane);
+	Roughness = sqrt(sqrt(saturate(Roughness * Roughness * Roughness * Roughness + nv)));
 }
 return max(col, 0.0);
 )HLSL");
@@ -2481,6 +2491,7 @@ return col;
 			AddInput(Custom, TEXT("WearOn"), ScalarParam(Material, TEXT("WearOn"), 0.f));
 			AddInput(Custom, TEXT("UV0"), TexCoord(Material, 0));
 			AddInput(Custom, TEXT("UV1"), TexCoord(Material, 1));
+			AddInput(Custom, TEXT("Day"), ScalarParam(Material, TEXT("Day"), 1.f));
 			// A wall's corners (OsdsWallCorner): half the facade's span and its corner flags.
 			AddInput(Custom, TEXT("UV2"), TexCoord(Material, 2));
 			AddInput(Custom, TEXT("EdgeWear"), ScalarParam(Material, TEXT("EdgeWear"), OsdsWallCorner::IsOn() ? 1.f : 0.f));

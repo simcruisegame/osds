@@ -2,6 +2,23 @@
 
 The short version of each release, newest first. Every release has full notes in [docs/release/notes/](docs/release/notes/). OSDS was called SimCruise up to 2.0.3 and Sunday Driver up to 1.0.8 ([history](docs/history.md)).
 
+## 4.2.0 (2026-12-19)
+
+**Places you can recognize, and racing worth a second lap.**
+
+- A newer stock car with five gears, and drafting behind other cars.
+- The game remembers the ground around you, so grass no longer pops up on lap 2.
+- Gas stations with canopies and names, and rooms behind windows.
+- Real wear on walls, roads and open ground, and roofs that match the aerial photo.
+- Traffic with an Off, Reduced or Full setting, and cars that lean, dip and follow the road.
+- A natural head movement in the driver's seat, and better gear changes when the tires spin.
+- No more houses that stand in the lane, and no freeze at the first skid or at the finish line.
+- A new animated main menu, and simpler guides with more pictures.
+
+**Known issue** — A short freeze can happen the first time you enter a new area.
+
+[Full notes](docs/release/notes/4.2.0.md)
+
 ## 4.1.0 (2026-12-17)
 
 **Bring your own car, and a world that takes light like the real one.**

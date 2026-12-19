@@ -612,4 +612,49 @@ bool FOsdsFuelStationTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsBuildingOffRoadTest, "OSDS.World.Buildings.NoneInTheLane", OsdsBuildingTest::Flags)
+bool FOsdsBuildingOffRoadTest::RunTest(const FString& Parameters)
+{
+	// A street along y = 250 and one 14 x 12 m house whose near wall (or corner) stands InM inside the carriageway
+	// as the game builds it; a negative InM is clear of it.
+	const double Side = 500.0;
+	double HalfW = 0.0;
+	auto House = [&](double InM, double TurnDeg)
+	{
+		const double NearY = 250.0 + HalfW - InM;
+		FOsdsTileData Data;
+		Data.Id = FIntPoint(18231, 25591);
+		Data.Grid = 4;
+		Data.Heights.Init(20.0f, 25);
+		FOsdsRoadRow& Road = Data.Roads.AddDefaulted_GetRef();
+		Road.Class = TEXT("secondary");
+		Road.WidthM = 10.0;
+		Road.Points = { { 0.1, 0.5 }, { 0.9, 0.5 } };
+		FOsdsBuildingRow& Row = Data.Buildings.AddDefaulted_GetRef();
+		const FVector2d Near(250.0, NearY);
+		const double C = FMath::Cos(FMath::DegreesToRadians(TurnDeg)), S = FMath::Sin(FMath::DegreesToRadians(TurnDeg));
+		for (const FVector2d& P : { FVector2d(0, 0), FVector2d(14, 0), FVector2d(14, 12), FVector2d(0, 12) })
+			Row.Ring.Add((Near + FVector2d(P.X * C - P.Y * S, P.X * S + P.Y * C)) / Side);
+		Row.HeightM = 6.0;
+		return OsdsTileBuilder::Build(Data, Side);
+	};
+	auto InLane = [&](const FOsdsTileBuild& B)
+	{
+		FOsdsRoadHit Hit;
+		for (double X = 235.0; X < 275.0; X += 0.5) for (double Y = 240.0; Y < 260.0; Y += 0.25)
+			if (B.Roads.FindCarriageway(FVector2d(X, Y), Hit, INDEX_NONE, -0.1) && B.IntersectsBuilding(FVector2d(X, Y), 0.1, 20.5, 22.0)) return true;
+		return false;
+	};
+	const TSharedRef<FOsdsTileBuild> Empty = House(-40.0, 0.0);
+	FOsdsRoadHit Middle;
+	if (!TestTrue(*FString::Printf(TEXT("the street is there (%d ribbons)"), Empty->Roads.Ribbons.Num()), Empty->Roads.FindCarriageway(FVector2d(252.0, 250.1), Middle))) return false;
+	HalfW = Middle.HalfW;
+	AddInfo(FString::Printf(TEXT("carriageway half width %.2f m"), HalfW));
+	TestFalse(TEXT("a wall 1.5 m in the lane is pulled to the kerb"), InLane(*House(1.5, 0.0)));
+	TestFalse(TEXT("a corner 2 m in the lane is pulled to the kerb"), InLane(*House(2.0, 30.0)));
+	TestTrue(TEXT("a house clear of the road stands where it is mapped"), House(-6.0, 0.0)->IntersectsBuilding(FVector2d(257.0, 250.0 + HalfW + 6.3), 0.4, 20.5, 22.0));
+	TestTrue(TEXT("a pulled house still stands"), House(1.5, 0.0)->IntersectsBuilding(FVector2d(257.0, 250.0 + HalfW + 1.0), 0.8, 20.5, 22.0));
+	return true;
+}
+
 #endif

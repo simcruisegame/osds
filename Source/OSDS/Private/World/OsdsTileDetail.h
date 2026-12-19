@@ -235,6 +235,14 @@ namespace OsdsTileDetail
 	inline constexpr double RacewayGroundsM = 120.0; // estimate: grandstands and garages within 120 m of the surface
 	OSDS_API double TrackEdgeDistance(const FOsdsRoadNetwork& Roads, const TArray<FVector2d>& FootprintM);
 
+	/**
+	 * Pulls a footprint's corners and walls off public roads. Map outlines and road widths are each a metre or
+	 * three out, so a house drawn at the kerb can stand in the lane (Hobart Street, Welch WV: the test car drove
+	 * into its corner). Only small overlaps move, up to RoadPullMaxM; returns the furthest move in metres.
+	 */
+	inline constexpr double RoadPullMaxM = 4.0; // estimate
+	OSDS_API double PullFootprintOffRoads(const FOsdsRoadNetwork& Roads, TArray<FVector2d>& FootprintM);
+
 	/** True when a point (tile metres) lies inside any building footprint of the tile. */
 	OSDS_API bool IsInsideBuilding(const FOsdsTileData& Data, double Side, const FVector2d& P);
 }

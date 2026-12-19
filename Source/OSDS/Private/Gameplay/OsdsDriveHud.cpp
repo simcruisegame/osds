@@ -1439,7 +1439,8 @@ void FOsdsDriveHud::UpdateLapGhost(UWorld* World, const FOsdsWorldFrame& Frame, 
 	FVector2d M, Dir;
 	const bool bWant = CVarLapGhost.GetValueOnGameThread() != 0 && World && Car && !LapCarId.IsEmpty() && LapTimer.IsTiming()
 		&& LapTimer.ReferenceAt(LapTimer.CurrentLapS(), M, Dir);
-	if (!bWant)
+	// The car itself is built as soon as the track is known, out of sight: built at the line, it froze the race for half a second.
+	if (!bWant && (CVarLapGhost.GetValueOnGameThread() == 0 || !World || !Car || LapCarId.IsEmpty() || !LapTimer.HasGate()))
 	{
 		if (Ghost) Ghost->SetActorHiddenInGame(true);
 		return;
@@ -1484,7 +1485,12 @@ void FOsdsDriveHud::UpdateLapGhost(UWorld* World, const FOsdsWorldFrame& Frame, 
 		LapGhost = Ghost;
 		LapGhostCarId = LapCarId;
 		LapGhostZ = Car->GetActorLocation().Z;
-		UE_LOG(LogOsdsLap, Display, TEXT("LAP GHOST %s at %s: %s"), *LapCarId, *LapTimer.GetGate().TrackId, *FOsdsLapTimer::Format(LapTimer.GetReference().LapS));
+		UE_LOG(LogOsdsLap, Display, TEXT("LAP GHOST %s ready at %s"), *LapCarId, *LapTimer.GetGate().TrackId);
+	}
+	if (!bWant)
+	{
+		Ghost->SetActorHiddenInGame(true);
+		return;
 	}
 	const FVector2d LL = LapTimer.ToLonLat(M);
 	const FVector2d LA = LapTimer.ToLonLat(M + Dir * 5.0);

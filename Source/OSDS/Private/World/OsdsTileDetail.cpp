@@ -335,6 +335,58 @@ namespace OsdsTileDetail
 		return Best;
 	}
 
+	double PullFootprintOffRoads(const FOsdsRoadNetwork& Roads, TArray<FVector2d>& FootprintM)
+	{
+		const int32 N = FootprintM.Num();
+		if (N < 3) return 0.0;
+		constexpr double ClearM = 0.4;
+		auto AreaOf = [](const TArray<FVector2d>& R)
+		{
+			double A = 0.0;
+			for (int32 i = 0, j = R.Num() - 1; i < R.Num(); j = i++) A += 0.5 * (R[j].X * R[i].Y - R[j].Y * R[i].X);
+			return A;
+		};
+		FVector2d Mid = FVector2d::ZeroVector;
+		for (const FVector2d& P : FootprintM) Mid += P / N;
+		const double Area0 = AreaOf(FootprintM);
+		// How a point leaves the road it stands in, to the side the building's middle is on; zero when it may stay.
+		auto WayOut = [&](const FVector2d& P)
+		{
+			FOsdsRoadHit Hit;
+			if (!Roads.FindCarriageway(P, Hit, INDEX_NONE, 0.1) || !Roads.Ribbons.IsValidIndex(Hit.Ribbon)) return FVector2d::ZeroVector;
+			const FOsdsRibbon& Ribbon = Roads.Ribbons[Hit.Ribbon];
+			if (Ribbon.bService || Ribbon.bTrack || !Ribbon.St.IsValidIndex(Hit.Station) || Ribbon.St[Hit.Station].bBridge) return FVector2d::ZeroVector;
+			const FOsdsRibbonStation& S = Ribbon.St[Hit.Station];
+			const double Side = FVector2d::DotProduct(Mid - P, S.R) + Hit.Lateral >= 0.0 ? 1.0 : -1.0;
+			const double Depth = Hit.HalfW + ClearM - Side * Hit.Lateral;
+			return Depth > 0.0 && Depth <= RoadPullMaxM ? S.R * (Side * Depth) : FVector2d::ZeroVector;
+		};
+		TArray<FVector2d> R = FootprintM;
+		for (FVector2d& P : R) P += WayOut(P);
+		// Then walls that still cross a road between their corners (a bend, or a long wall).
+		for (int32 i = 0; i < N; ++i)
+		{
+			FVector2d& A = R[i];
+			FVector2d& B = R[(i + 1) % N];
+			const int32 Steps = FMath::Clamp(FMath::CeilToInt(FVector2d::Distance(A, B)), 1, 200);
+			FVector2d Most = FVector2d::ZeroVector;
+			for (int32 k = 1; k < Steps; ++k)
+			{
+				const FVector2d Out = WayOut(FMath::Lerp(A, B, static_cast<double>(k) / Steps));
+				if (Out.SizeSquared() > Most.SizeSquared()) Most = Out;
+			}
+			A += Most;
+			B += Most;
+		}
+		double Moved = 0.0;
+		for (int32 i = 0; i < N; ++i) Moved = FMath::Max(Moved, FVector2d::Distance(R[i], FootprintM[i]));
+		// A shape that folds up or loses half its floor stays as it was mapped.
+		const double Area1 = AreaOf(R);
+		if (Moved <= 0.0 || Moved > 2.0 * RoadPullMaxM || Area1 * Area0 <= 0.0 || FMath::Abs(Area1) < 0.5 * FMath::Abs(Area0)) return 0.0;
+		FootprintM = MoveTemp(R);
+		return Moved;
+	}
+
 	EBuildingRoofForm BuildingRoofFormFromFact(FName RoofFact)
 	{
 		if (RoofFact == FName(TEXT("roof:flat"))) return EBuildingRoofForm::Flat;
@@ -1062,10 +1114,20 @@ namespace OsdsTileDetail
 		TArray<double> Areas;
 		Rings.SetNum(Data.Buildings.Num());
 		Areas.Init(0.0, Data.Buildings.Num());
+		int32 Pulled = 0;
+		double PulledMost = 0.0;
 		for (int32 b = 0; b < Data.Buildings.Num(); ++b)
 		{
-			if (!FootprintMetres(Data.Buildings[b], X.Side, Rings[b], Areas[b])) Rings[b].Reset();
+			if (!FootprintMetres(Data.Buildings[b], X.Side, Rings[b], Areas[b])) { Rings[b].Reset(); continue; }
+			if (Data.Buildings[b].MinHeightM > 0.5) continue;
+			const double Moved = PullFootprintOffRoads(Roads, Rings[b]);
+			if (Moved <= 0.0) continue;
+			++Pulled;
+			PulledMost = FMath::Max(PulledMost, Moved);
+			Areas[b] = 0.0;
+			for (int32 i = 0, j = Rings[b].Num() - 1; i < Rings[b].Num(); j = i++) Areas[b] += 0.5 * (Rings[b][j].X * Rings[b][i].Y - Rings[b][j].Y * Rings[b][i].X);
 		}
+		if (Pulled > 0) UE_LOG(LogTemp, Display, TEXT("OSDS tile %d_%d: %d buildings pulled off the road, at most %.1f m"), Data.Id.X, Data.Id.Y, Pulled, PulledMost);
 		const TBitArray<> Canopy = FuelCanopies(Data, X.Side, Rings, Areas);
 		TMultiMap<int32, int32> PlacesOf;
 		for (int32 p = 0; p < Data.Pois.Num(); ++p)
@@ -1780,7 +1842,7 @@ namespace OsdsTileDetail
 					const bool bShopKind = WKind == Kind::WallFront || WKind == Kind::DecoFront;
 					const double Split = bGrid ? FMath::Clamp(FacadeGridTop(Ground, Zt, FloorH, bShopKind), Z0, Zt) : Zt;
 					if (Split > Z0 + 0.01) W.Panel(P0, P1, Z0, Split, N2, Colour, bGrid ? WKind + Role : WKind, Along, Ground);
-					if (Zt > FMath::Max(Split, Z0) + 0.01) W.Panel(P0, P1, FMath::Max(Split, Z0), Zt, N2, Colour, Kind::Trim, Along, Ground);
+					if (Zt > FMath::Max(Split, Z0) + 0.01) W.Panel(P0, P1, FMath::Max(Split, Z0), Zt, N2, Colour, bGrid ? Kind::Wall + OsdsWindowRole::Encode(0.0, false) : WKind, Along, Ground);
 				};
 				if (bCurtain)
 				{

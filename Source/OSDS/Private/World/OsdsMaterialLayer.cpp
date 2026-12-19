@@ -195,6 +195,13 @@ namespace OsdsMaterialLayer
 
 	FString AtlasSetOfCell(int32 Cell) { return Cell >= 0 && Cell < AtlasCells ? FString(AtlasSets[Cell]) : FString(); }
 
+	float MatteFloor(int32 Row)
+	{
+		if (Row <= None || Row >= Count || Row == GlassCurtain || Row == SteelGalvanized) return 0.f;
+		if (Row <= StoneLimestone) return 0.85f; // brick, render, concrete, stone
+		return Row == VinylSiding ? 0.65f : 0.78f; // vinyl has a low sheen; paint, shingle, clay and membrane less
+	}
+
 	void BuildTexels(TArray<FColor>& OutPixels)
 	{
 		EnsureLoaded();
@@ -204,7 +211,7 @@ namespace OsdsMaterialLayer
 		{
 			const FRow& Row = GTable[R];
 			if (Row.Id.IsNone()) continue;
-			OutPixels[R * 3 + 0] = FColor(Byte(Row.F0 * 10.f), Byte(Row.Roughness), Byte(Row.RoughnessVariation * 0.5f), Row.bMetal ? 255 : 0);
+			OutPixels[R * 3 + 0] = FColor(Byte(Row.F0 * 10.f), Byte(Row.Roughness), Byte(Row.RoughnessVariation * 0.5f), Row.bMetal ? 255 : Byte(MatteFloor(R) * 0.4f));
 			OutPixels[R * 3 + 1] = FColor(Byte(Row.WetAlbedoScale / 2.5f), Byte(Row.WetRoughness), Byte(Row.AgedAlbedoScale / 2.5f), Byte(Row.Dust));
 			OutPixels[R * 3 + 2] = FColor(Row.Cell >= 0 ? Byte((Row.Cell + 1) / 16.f) : 0, Byte(Row.TileM / 4.f), Byte(Row.NormalStrength), Byte(Row.HeightDepth));
 		}

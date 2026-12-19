@@ -95,7 +95,7 @@ public:
 	EOsdsTileLayer LayerAtFace(int32 FaceIndex) const;
 
 	/** Night lighting of the tile's materials, 0..1: lit windows and street-light lenses (neon brightens). */
-	void SetLightsOn(float Amount);
+	void SetLightsOn(float Amount, float Day = 1.f); // Day: outdoor light, 1 in full sun
 	float GetLightsOn() const { return LightsOn; }
 
 	UPROPERTY(VisibleAnywhere, Category = "OSDS|World")
@@ -136,6 +136,7 @@ private:
 	TSharedPtr<FOsdsTileBuild> Build;
 	mutable bool bCollisionReady = false;
 	float LightsOn = 0.f;
+	float DayLevel = 1.f;
 	TArray<FOsdsParkedCar> ParkedWaiting;
 	/** Static mesh slot -> tile layer. */
 	TArray<int32> RenderSlots;

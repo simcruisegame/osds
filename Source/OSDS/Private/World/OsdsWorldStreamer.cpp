@@ -713,11 +713,14 @@ void AOsdsWorldStreamer::UpdateNightLighting(float DeltaSeconds)
 	NightLightingClock = 0.25f;
 
 	float SunElevationDeg = 45.f;
+	float Day = 1.f;
 	if (UOsdsEnvironmentSubsystem* Subsystem = UOsdsEnvironmentSubsystem::Get(GetWorld()))
 	{
 		if (AOsdsEnvironment* Environment = Subsystem->GetEnvironment())
 		{
 			SunElevationDeg = static_cast<float>(Environment->GetSunPosition().ApparentElevationDeg);
+			// Rooms behind glass follow the daylight; 90 klx is full sun, 0.2 the shop's own lamps (estimates).
+			Day = FMath::Clamp(static_cast<float>(Environment->GetNaturalGroundIlluminanceLux() / 90000.0), 0.2f, 1.f);
 			// Sky glow from the lit streets around: a built-up ring of tiles (Miami Beach has about
 			// 300 street lights in its nine) glows about 0.06 cd/m2 at the horizon, the bright end
 			// of measured big-city horizons; open country, none.
@@ -739,7 +742,7 @@ void AOsdsWorldStreamer::UpdateNightLighting(float DeltaSeconds)
 	{
 		if (Pair.Value)
 		{
-			Pair.Value->SetLightsOn(LightsOn);
+			Pair.Value->SetLightsOn(LightsOn, Day);
 		}
 	}
 

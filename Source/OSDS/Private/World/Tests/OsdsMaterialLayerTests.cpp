@@ -46,6 +46,15 @@ bool FOsdsMaterialLayerTableTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("steel is metal in alpha"), static_cast<int32>(Texels[SteelGalvanized * 3 + 0].A), 255);
 	TestEqual(TEXT("brick has no cell"), static_cast<int32>(Texels[BrickCommon * 3 + 2].R), 0);
 	TestTrue(TEXT("stucco has the plaster cell"), Texels[StuccoSmooth * 3 + 2].R > 0);
+	// Nothing but metal and glass may shine: the shader never takes a dry wall or roof below the floor the table carries.
+	for (int32 R = 1; R < Count; ++R)
+	{
+		const bool bMayShine = T[R].bMetal || R == GlassCurtain;
+		const float Floor = Texels[R * 3 + 0].A / 255.f / 0.4f;
+		if (T[R].bMetal) continue;
+		TestTrue(*FString::Printf(TEXT("%s is matte (floor %.2f)"), *T[R].Id.ToString(), Floor), bMayShine ? Floor < 0.01f : Floor >= (R == VinylSiding ? 0.64f : R <= StoneLimestone ? 0.84f : 0.77f));
+		TestTrue(TEXT("a floor never reads as metal"), Texels[R * 3 + 0].A < 120);
+	}
 	// Every cell a row names is a set the atlas builds.
 	for (int32 R = 1; R < Count; ++R)
 	{

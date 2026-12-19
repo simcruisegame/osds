@@ -521,6 +521,7 @@ return Base.rgb * Tex;
 		Material->BlendMode = BLEND_Masked;
 		Material->OpacityMaskClipValue = 0.5f;
 		Material->TwoSided = false;
+		Material->SetUsageByFlag(MATUSAGE_Nanite, true); // the detailed cars are Nanite meshes: without it they drew the default material
 		Material->SetUsageByFlag(MATUSAGE_StaticLighting, false);
 		UMaterialEditorOnlyData* Data = Material->GetEditorOnlyData();
 		UMaterialExpressionVectorParameter* Colour = Vector(Material, TEXT("GhostColor"), FLinearColor(0.55f, 0.72f, 0.95f, 0.35f), 0);

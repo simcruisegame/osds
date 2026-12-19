@@ -649,6 +649,7 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 			MID->SetVectorParameterValue(TEXT("GrainMean"), Resources->AsphaltMean);
 			MID->SetVectorParameterValue(TEXT("AsphaltMean"), Resources->AsphaltMean);
 			MID->SetScalarParameterValue(TEXT("Lights"), LightsOn);
+			MID->SetScalarParameterValue(TEXT("Day"), DayLevel);
 			// The grass field (world-detail-methods.md): on unless -OsdsNoGrassField; the dry
 			// share comes from the tile's context record (Köppen class and month), and
 			// -OsdsGrassDry=0..1 overrides it.
@@ -796,18 +797,20 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 	}
 }
 
-void AOsdsWorldTile::SetLightsOn(float Amount)
+void AOsdsWorldTile::SetLightsOn(float Amount, float Day)
 {
-	if (FMath::Abs(Amount - LightsOn) < 0.01f)
+	if (FMath::Abs(Amount - LightsOn) < 0.01f && FMath::Abs(Day - DayLevel) < 0.01f)
 	{
 		return;
 	}
 	LightsOn = Amount;
+	DayLevel = Day;
 	for (UMaterialInstanceDynamic* MID : Materials)
 	{
 		if (MID)
 		{
 			MID->SetScalarParameterValue(TEXT("Lights"), Amount);
+			MID->SetScalarParameterValue(TEXT("Day"), Day);
 		}
 	}
 }
