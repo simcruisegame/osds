@@ -718,7 +718,7 @@ void SOsdsListMenu::Construct(const FArguments& InArgs)
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Fill).Padding(70.f, 190.f, 0.f, 150.f)
 		[
 			SAssignNew(Scroll, SScrollBox).ScrollBarVisibility(EVisibility::Collapsed)
-			+ SScrollBox::Slot()[Column]
+			+ SScrollBox::Slot().Padding(0.f, 0.f, 22.f, 0.f)[Column] // room for the focused row's rightward nudge
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(96.f, 0.f, 0.f, 104.f)
 		[

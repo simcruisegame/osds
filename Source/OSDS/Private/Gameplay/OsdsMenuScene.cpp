@@ -76,6 +76,20 @@ namespace
 			}
 		}
 
+		/** A piece of road, far edge left and right, then near edge right and left: soft at its sides only, so the next piece's edge leaves no seam across it. */
+		void RoadPiece(const FVector2f& FarL, const FVector2f& FarR, const FVector2f& NearR, const FVector2f& NearL, const FRgb& C)
+		{
+			const FVector2f Px(1.f / FMath::Max(G.Scale, 0.1f), 0.f);
+			const int32 First = Verts.Num();
+			Vertex(FarL - Px, C, 0.f); Vertex(FarL, C, 1.f); Vertex(FarR, C, 1.f); Vertex(FarR + Px, C, 0.f);
+			Vertex(NearL - Px, C, 0.f); Vertex(NearL, C, 1.f); Vertex(NearR, C, 1.f); Vertex(NearR + Px, C, 0.f);
+			for (int32 i = 0; i < 3; ++i)
+			{
+				Index.Append({ static_cast<SlateIndex>(First + i), static_cast<SlateIndex>(First + i + 1), static_cast<SlateIndex>(First + i + 5),
+					static_cast<SlateIndex>(First + i), static_cast<SlateIndex>(First + i + 5), static_cast<SlateIndex>(First + i + 4) });
+			}
+		}
+
 		void Flush()
 		{
 			if (Index.Num() > 0)
@@ -333,20 +347,20 @@ namespace
 			if (YB > YA - 1.f)
 			{
 				auto Lit = [&](const FRgb& Tone) { return Mix(Far(Tone, A.Z), Headlight, 0.16 * Beam(A.Z)); };
-				auto Strip = [&](double L, double R, const FRgb& Tone, bool bSoft) { Ink.Poly({ Put(A, L, 0.0), Put(A, R, 0.0), Put(B, R, 0.0) + FVector2f(0.f, 0.6f), Put(B, L, 0.0) + FVector2f(0.f, 0.6f) }, Tone, 1.f, bSoft); };
+				auto Strip = [&](double L, double R, const FRgb& Tone) { Ink.RoadPiece(Put(A, L, 0.0), Put(A, R, 0.0), Put(B, R, 0.0) + FVector2f(0.f, 0.6f), Put(B, L, 0.0) + FVector2f(0.f, 0.6f), Tone); };
 				Ink.Poly({ FVector2f(0.f, YA), FVector2f(W, YA), FVector2f(W, YB + 1.f), FVector2f(0.f, YB + 1.f) }, Lit(C[Ground]), 1.f, false);
-				Strip(RoadCentreM - 4.6, RoadCentreM + 4.6, Lit(Mix(C[Asphalt], C[Ground], 0.45)), true);
-				Strip(RoadCentreM - 3.9, RoadCentreM + 3.9, Lit(C[Asphalt]), true);
-				Strip(RoadCentreM - 3.65, RoadCentreM - 3.5, Lit(C[Line]), true);
-				Strip(RoadCentreM + 3.5, RoadCentreM + 3.65, Lit(C[Line]), true);
-				Strip(RoadCentreM - 0.2, RoadCentreM - 0.08, Lit(Amber), true);
+				Strip(RoadCentreM - 4.6, RoadCentreM + 4.6, Lit(Mix(C[Asphalt], C[Ground], 0.45)));
+				Strip(RoadCentreM - 3.9, RoadCentreM + 3.9, Lit(C[Asphalt]));
+				Strip(RoadCentreM - 3.65, RoadCentreM - 3.5, Lit(C[Line]));
+				Strip(RoadCentreM + 3.5, RoadCentreM + 3.65, Lit(C[Line]));
+				Strip(RoadCentreM - 0.2, RoadCentreM - 0.08, Lit(Amber));
 				// The dashes on our side, 10 ft long every 40 ft (MUTCD 3A.04), clipped to this slice.
 				for (double Dash = FMath::FloorToDouble((S + B.Z) / 12.192) * 12.192; Dash < S + A.Z; Dash += 12.192)
 				{
 					const double Z0 = FMath::Max(Dash - S, B.Z), Z1 = FMath::Min(Dash + 3.048 - S, A.Z);
 					if (Z1 <= Z0) continue;
 					const FSlice N = At(Z0), F = At(Z1);
-					Ink.Poly({ Put(F, RoadCentreM + 0.08, 0.0), Put(F, RoadCentreM + 0.2, 0.0), Put(N, RoadCentreM + 0.2, 0.0), Put(N, RoadCentreM + 0.08, 0.0) }, Lit(Amber));
+					Ink.RoadPiece(Put(F, RoadCentreM + 0.08, 0.0), Put(F, RoadCentreM + 0.2, 0.0), Put(N, RoadCentreM + 0.2, 0.0), Put(N, RoadCentreM + 0.08, 0.0), Lit(Amber));
 				}
 			}
 			while (NextThing < Things.Num() && Things[NextThing].Z >= B.Z) Draw(Things[NextThing++]);
