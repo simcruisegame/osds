@@ -1749,7 +1749,7 @@ namespace OsdsTileBuilder
 					LinesAt(i + 1, LB);
 					if (LA.Num() != LB.Num()) continue;
 
-					// Parked cars: one stall between each pair of ticks, a little over half of
+					// Parked cars: one stall between each pair of ticks, roughly a third of
 					// them taken (a stable hash of the stall's world position), a car 25 cm off
 					// the curb facing the traffic on its side.
 					if (!NearCut[i] && !NearCut[i + 1])
@@ -1774,7 +1774,7 @@ namespace OsdsTileBuilder
 								uint32 Hash = HashCombine(GetTypeHash(FMath::RoundToInt64(WorldM.X * 2.0)), GetTypeHash(FMath::RoundToInt64(WorldM.Y * 2.0)));
 								Hash = HashCombine(Hash, GetTypeHash(static_cast<int32>(Sgn)));
 								Hash = Hash * 2654435761u ^ (Hash >> 15);
-								if ((Hash % 100u) >= 58u) continue;
+								if ((Hash % 100u) >= 30u) continue;
 								const double OffCurb = 0.25 + 0.15 * static_cast<double>((Hash >> 8) & 0xFF) / 255.0;
 								const double L = Sgn * (HalfW - OffCurb - 0.9);
 								// Not across the mouth of a side street or on a junction: a road that ends at

@@ -79,6 +79,8 @@ namespace OsdsTileDetail
 	 * False when there is no photograph or under 6 pixels fall inside.
 	 */
 	OSDS_API bool RoofColourFromAerial(const FContext& Context, const TArray<FVector2d>& RingM, FLinearColor& OutColour);
+// Measured aerial first, then a mapped hex or recognized name (named colours are approximations), then the supplied palette.
+	OSDS_API FLinearColor ResolveRoofColour(const FContext& Context, const TArray<FVector2d>& RingM, const FString& Mapped, bool bAllowAerial, const FLinearColor& Fallback);
 
 	/**
 	 * Where a wall's window grid stops (m, absolute height): at the top of the last storey whose

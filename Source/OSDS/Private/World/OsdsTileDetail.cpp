@@ -700,6 +700,14 @@ namespace OsdsTileDetail
 		return true;
 	}
 
+	FLinearColor ResolveRoofColour(const FContext& Context, const TArray<FVector2d>& RingM, const FString& Mapped, bool bAllowAerial, const FLinearColor& Fallback)
+	{
+		FLinearColor Seen;
+		if (bAllowAerial && RoofColourFromAerial(Context, RingM, Seen)) return Seen;
+		FLinearColor Tagged;
+		return OsdsPlaceGraph::ParseColour(Mapped, Tagged) ? Tagged : Fallback;
+	}
+
 	void RoofWings(const TArray<FVector2d>& RingM, const FVector2d& U, const FVector2d& V, TArray<FRoofWing>& OutWings,
 		double CellM, double MinSideM, int32 MaxWings)
 	{
@@ -1932,9 +1940,8 @@ namespace OsdsTileDetail
 					static const TCHAR* Shingles[] = { TEXT("5E5E5C"), TEXT("4A4642"), TEXT("6F6457"), TEXT("545A61"), TEXT("3F3D3B"), TEXT("7A746C") };
 					static const TCHAR* Tiles[] = { TEXT("B5603E"), TEXT("C2734D"), TEXT("A45237"), TEXT("C98A62") };
 					FLinearColor RoofC = bTile ? Srgb(Tiles[Hash(H, 31) % 4]) : Srgb(Shingles[Hash(H, 31) % 6]);
-					// What the photograph shows of this roof, when it shows enough (the palette otherwise).
-					FLinearColor Seen;
-					if (RoofColourFromAerial(X, Ring, Seen)) RoofC = Seen;
+					// Aerial when readable, otherwise mapped colour, then the palette.
+					RoofC = ResolveRoofColour(X, Ring, Row.RoofColour, true, RoofC);
 					const float PitchedRoofSeed = RoofSeedFor(true, bTile);
 				// One pitched roof over the rectangle U0..U1 x V0..V1 (wall lines) of the frame (U, V). The main
 				// roof may be a hip and carries the chimney and the downspouts; a wing is a gable.
@@ -2071,9 +2078,8 @@ namespace OsdsTileDetail
 			{
 				TArray<int32> Tris;
 				FLinearColor RoofColour = bRegionDeco ? Srgb(TEXT("C9C6BF")) : FLinearColor(0.42f, 0.41f, 0.39f);
-				// The roof as the photograph shows it (membrane, gravel, tar, rooftop gardens).
-				FLinearColor SeenRoof;
-				if (!bFloating && RoofColourFromAerial(X, Ring, SeenRoof)) RoofColour = SeenRoof;
+				// Aerial when readable, otherwise mapped colour, then the palette.
+				RoofColour = ResolveRoofColour(X, Ring, Row.RoofColour, !bFloating, RoofColour);
 				const int32 Base = Mesh.Positions.Num();
 				const float FlatRoofSeed = RoofSeedFor(false, false);
 				for (const FVector2d& P : Ring) Mesh.Add(Cm3(P, Top), FVector::UpVector, RoofColour, FVector2D(P.X, P.Y), FVector2D(Kind::Roof, FlatRoofSeed));

@@ -769,6 +769,18 @@ bool FOsdsRoofColourTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("a 3 m shed is too small to read"), OsdsTileDetail::RoofColourFromAerial(X, Shed, C));
 	const OsdsTileDetail::FContext NoPhoto{ Data, Build, Side, 25.0, -80.0, {}, {}, {}, nullptr, nullptr };
 	TestFalse(TEXT("no photograph: the rules"), OsdsTileDetail::RoofColourFromAerial(NoPhoto, Roof, C));
+	const FLinearColor Fallback(0.1f, 0.2f, 0.3f);
+	const FLinearColor Mapped(FColor::FromHex(TEXT("AABBCC")));
+	TestTrue(TEXT("short mapped hex"), OsdsTileDetail::ResolveRoofColour(NoPhoto, Roof, TEXT("#abc"), true, Fallback).Equals(Mapped));
+	TestTrue(TEXT("long mapped hex"), OsdsTileDetail::ResolveRoofColour(NoPhoto, Roof, TEXT("#AaBbCc"), true, Fallback).Equals(Mapped));
+	TestTrue(TEXT("photo beats mapped"), OsdsTileDetail::ResolveRoofColour(X, Roof, TEXT("#00ff00"), true, Fallback).Equals(C));
+	TestTrue(TEXT("no aerial for floating"), OsdsTileDetail::ResolveRoofColour(X, Roof, TEXT("#abc"), false, Fallback).Equals(Mapped));
+	TestTrue(TEXT("small roof uses mapped"), OsdsTileDetail::ResolveRoofColour(X, Shed, TEXT("#abc"), true, Fallback).Equals(Mapped));
+	TestTrue(TEXT("invalid hex uses palette"), OsdsTileDetail::ResolveRoofColour(NoPhoto, Roof, TEXT("#12g"), true, Fallback).Equals(Fallback));
+	TestTrue(TEXT("missing uses palette"), OsdsTileDetail::ResolveRoofColour(NoPhoto, Roof, TEXT(""), true, Fallback).Equals(Fallback));
+	TestTrue(TEXT("bad length uses palette"), OsdsTileDetail::ResolveRoofColour(NoPhoto, Roof, TEXT("#12345"), true, Fallback).Equals(Fallback));
+	TestTrue(TEXT("named tag uses the building colour palette"), OsdsTileDetail::ResolveRoofColour(NoPhoto, Roof, TEXT("red"), true, Fallback).Equals(FLinearColor(FColor::FromHex(TEXT("9F4A3A")))));
+	TestTrue(TEXT("unknown name uses fallback"), OsdsTileDetail::ResolveRoofColour(NoPhoto, Roof, TEXT("not-a-colour"), true, Fallback).Equals(Fallback));
 	return true;
 }
 #endif

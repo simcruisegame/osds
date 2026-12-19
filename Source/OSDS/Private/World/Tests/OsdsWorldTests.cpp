@@ -697,7 +697,48 @@ bool FOsdsPalmsClearBuildingsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("palms with clear space remain"), Build.PalmInstances.Num() > 0 && Build.PalmInstances.Num() < LawnPalms);
 	return true;
 }
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsMappedRoofMeshTest, "OSDS.World.Buildings.MappedRoofMesh", OsdsWorldTest::Flags)
+bool FOsdsMappedRoofMeshTest::RunTest(const FString& Parameters)
+{
+	constexpr double SideM = 100.0;
+	const FLinearColor Mapped(FColor::FromHex(TEXT("40a0e0")));
+	for (const TCHAR* Shape : { TEXT("gabled"), TEXT("flat") })
+	{
+		FOsdsTileData Data;
+		Data.Id = FIntPoint(18100, 27907);
+		FOsdsBuildingRow& Row = Data.Buildings.AddDefaulted_GetRef();
+		Row.Ring = { FVector2d(0.2, 0.2), FVector2d(0.4, 0.2), FVector2d(0.4, 0.3), FVector2d(0.2, 0.3) };
+		Row.Centre = FVector2d(0.3, 0.25);
+		Row.HeightM = 6.0;
+		Row.Use = TEXT("single_family");
+		Row.RoofShape = Shape;
+		Row.RoofColour = TEXT("#40a0e0");
+		FOsdsTileBuild Build;
+		Build.TileSizeM = SideM;
+		const OsdsTileDetail::FContext Context = { Data, Build, SideM, 40.0, -90.0,
+		[](const FVector2d&) { return true; }, [](const FVector2d&) { return false; }, [](const FVector2d&) { return false; } };
+		OsdsTileDetail::BuildBuildings(Context);
+		const FOsdsMeshData& Mesh = Build.Layer(EOsdsTileLayer::Building);
+		if (!TestTrue(TEXT("building buffers align"), Mesh.UV1.Num() == Mesh.Positions.Num() && Mesh.Colors.Num() == Mesh.Positions.Num() && Mesh.Normals.Num() == Mesh.Positions.Num())) continue;
+		int32 RoofVertices = 0;
+		bool bMapped = true;
+		bool bSloped = false;
+		for (int32 I = 0; I < Mesh.Positions.Num(); ++I)
+		{
+			if (Mesh.UV1[I].X != OsdsSurfaceKind::Roof) continue;
+			++RoofVertices;
+			bMapped &= Mesh.Colors[I].Equals(Mapped, 1.e-4f);
+			bSloped |= FMath::Abs(Mesh.Normals[I].Z) < 0.99;
 
+		}
+		TestTrue(FString::Printf(TEXT("%s roof has vertices"), Shape), RoofVertices > 0);
+		TestTrue(FString::Printf(TEXT("%s roof uses mapped colour"), Shape), bMapped);
+		TestEqual(FString::Printf(TEXT("%s roof shape"), Shape), bSloped, FCString::Strcmp(Shape, TEXT("gabled")) == 0);
+
+	}
+	return true;
+
+}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTreeBuildingFootprintTest, "OSDS.World.Trees.BuildingFootprint", OsdsWorldTest::Flags)
 bool FOsdsTreeBuildingFootprintTest::RunTest(const FString& Parameters)
 {
@@ -894,6 +935,40 @@ bool FOsdsSeamContinuityTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsCollisionTriangleDiagnostics, "OSDS.World.CollisionTriangleDiagnostics", OsdsWorldTest::Flags)
+bool FOsdsCollisionTriangleDiagnostics::RunTest(const FString& Parameters)
+{
+	// Diagnostic only: match Chaos's pre-clean float-position equality check per collision layer.
+	const FIntPoint Tiles[] = { FIntPoint(18180, 27907), FIntPoint(18180, 27908) };
+	for (const FIntPoint TileId : Tiles)
+	{
+		FOsdsTileData Data;
+		FString Error;
+		if (!TestTrue(TEXT("tile loads"), OsdsTileData::LoadFile(OsdsTileData::BundledTilePath(TileId), Data, Error))) return false;
+		TSharedRef<FOsdsTileBuild> Build = OsdsTileBuilder::Build(Data, MiamiTileSizeM());
+		for (int32 LayerIndex = 0; LayerIndex < static_cast<int32>(EOsdsTileLayer::Count); ++LayerIndex)
+		{
+			const EOsdsTileLayer Kind = static_cast<EOsdsTileLayer>(LayerIndex);
+			if (Kind != EOsdsTileLayer::Terrain && Kind != EOsdsTileLayer::Asphalt && Kind != EOsdsTileLayer::Concrete && Kind != EOsdsTileLayer::Building && Kind != EOsdsTileLayer::Props) continue;
+			const FOsdsMeshData& Layer = Build->Layers[LayerIndex];
+			if (!TestTrue(TEXT("triangle index count"), Layer.Indices.Num() % 3 == 0)) return false;
+			int32 DuplicatePositionTris = 0;
+			for (int32 I = 0; I < Layer.Indices.Num(); I += 3)
+			{
+				const int32 A = Layer.Indices[I], B = Layer.Indices[I + 1], C = Layer.Indices[I + 2];
+				if (!Layer.Positions.IsValidIndex(A) || !Layer.Positions.IsValidIndex(B) || !Layer.Positions.IsValidIndex(C)) { AddError(TEXT("invalid triangle index")); return false; }
+				const FVector3f P0(Layer.Positions[A]), P1(Layer.Positions[B]), P2(Layer.Positions[C]);
+				if (P0 == P1 || P0 == P2 || P1 == P2)
+				{
+					++DuplicatePositionTris;
+					if (DuplicatePositionTris <= 12) AddInfo(FString::Printf(TEXT("tile %d,%d layer %d tri %d: %s | %s | %s"), TileId.X, TileId.Y, LayerIndex, I / 3, *Layer.Positions[A].ToString(), *Layer.Positions[B].ToString(), *Layer.Positions[C].ToString()));
+				}
+			}
+			AddInfo(FString::Printf(TEXT("tile %d,%d collision layer %d: %d duplicate-position triangles"), TileId.X, TileId.Y, LayerIndex, DuplicatePositionTris));
+		}
+	}
+	return true;
+}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRoadCollisionTest, "OSDS.World.RoadCollision", OsdsWorldTest::Flags)
 bool FOsdsRoadCollisionTest::RunTest(const FString& Parameters)
 {
