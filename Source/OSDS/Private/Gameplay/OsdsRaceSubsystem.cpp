@@ -1271,7 +1271,7 @@ void UOsdsRaceSubsystem::TickRacing(float Dt)
 		FinishedAtS = Clock;
 		if (AOsdsPlayerController* PC = Cast<AOsdsPlayerController>(Me->Car->GetController()))
 		{
-			PC->ShowMessage(FString::Printf(TEXT("Finished P%d of %d"), PlayerPosition, Racers.Num()), 5.f);
+			PC->ShowMessage(FString(), 0.f); // the results box says it; the note lay over its title
 		}
 	}
 }
