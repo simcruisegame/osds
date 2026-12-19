@@ -1534,7 +1534,7 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 	const double AirSpeed = AirVelocity.Size();
 	if (AirSpeed > 0.02)
 	{
-		OutForces.ForceN += -AirVelocity / AirSpeed * 0.5 * AirDensityKgPerM3 * Car.DragAreaM2 * AirSpeed * AirSpeed;
+		OutForces.ForceN += -AirVelocity / AirSpeed * 0.5 * AirDensityKgPerM3 * Car.DragAreaM2 * DragShare * AirSpeed * AirSpeed;
 		// Downforce at each axle (a wing over the rear axle, a splitter at the front), on the speed along the car.
 		if (Car.DownforceAreaM2ByAxle.Num() == 2 && (Car.DownforceAreaM2ByAxle[0] != 0.0 || Car.DownforceAreaM2ByAxle[1] != 0.0))
 		{
@@ -1544,7 +1544,7 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			const double ToRear = -Car.WheelbaseM * Car.FrontWeightFraction;
 			for (int32 Axle = 0; Axle < 2; ++Axle)
 			{
-				const FVector3d Down = -Up * (Q * Car.DownforceAreaM2ByAxle[Axle]);
+				const FVector3d Down = -Up * (Q * Car.DownforceAreaM2ByAxle[Axle] * DownforceShare[Axle]);
 				const FVector3d Arm = Forward * (Axle == 0 ? ToFront : ToRear);
 				OutForces.ForceN += Down;
 				OutForces.TorqueNm += Arm.Cross(Down);

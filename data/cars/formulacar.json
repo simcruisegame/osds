@@ -6,7 +6,7 @@
  "body": "open-wheel",
  "seats": 1,
  "drivable": true,
- "picker_order": 9,
+ "picker_order": 10,
  "mass_kg": 798,
  "front_weight": 0.455,
  "cg_height_m": 0.25,

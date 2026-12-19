@@ -20,5 +20,7 @@
 {"key": "us-tucson-az", "lat": 32.2839, "lon": -110.9438, "kind": "desert-wash", "note": "Tucson, Arizona: Campbell Avenue over the Rillito, a sandy river bed dry most of the year (water test: ground, not water)"},
 {"key": "us-primm-nv", "lat": 35.6037, "lon": -115.3870, "kind": "playa", "note": "Ivanpah Dry Lake by I-15 at Primm, Nevada/California: a dry lake bed, a playa (water test: ground, not water)"},
 {"key": "us-lasvegas-nv", "lat": 36.2257, "lon": -115.2515, "kind": "detention-basin", "note": "Las Vegas, Nevada: the Gowan North flood detention basin at Tenaya Way and Gowan Road, a park in a dry basin (water test: ground, not water; point on the mapped road beside the basin)"},
-{"key": "us-madison-wi", "lat": 43.0660, "lon": -89.3862, "kind": "lake-shore", "note": "Madison, Wisconsin: John Nolen Drive across Lake Monona, water all year (water test: drawn as water; point on the mapped road)"}
+{"key": "us-madison-wi", "lat": 43.0660, "lon": -89.3862, "kind": "lake-shore", "note": "Madison, Wisconsin: John Nolen Drive across Lake Monona, water all year (water test: drawn as water; point on the mapped road)"},
+{"key": "us-fuel-richmond-va", "lat": 37.5350, "lon": -77.5619, "kind": "fuel", "note": "Near Richmond, Virginia: a fuel station with its canopy and shop mapped (gas station test: the canopy stands on columns)"},
+{"key": "us-fuel-marietta-ga", "lat": 33.9534, "lon": -84.5345, "kind": "fuel", "note": "Marietta, Georgia: a small fuel station with its canopy and shops mapped (gas station test)"}
 ]

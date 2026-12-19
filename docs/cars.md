@@ -23,7 +23,7 @@
 
 ## The garage
 
-The eight selectable cars include the three road cars above and five racing classes — Stock Car, Open-Wheel Car, Le Mans Prototype, GT1 and Formula Car. The default uses `nb2001_lowered.json`. The tables also include vehicles used for calibration and traffic.
+The nine selectable cars include the three road cars above and six race cars — Stock Car, Stock Car 2026 (the current US rules), Open-Wheel Car, Le Mans Prototype, GT1 and Formula Car. The default uses `nb2001_lowered.json`. The tables also include vehicles used for calibration and traffic.
 
 `OSDS.Vehicle.DrivableBrakeInTurn` runs each selectable car in a steady 0.5 g corner and applies 30% and 60% brake in separate runs. It records deceleration, peak sideslip and spins. These measurements describe the simulation. Real-world calibration requires independent measurements.
 

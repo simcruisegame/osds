@@ -114,6 +114,7 @@ float FOsdsDriveHud::DrawRaceCard(AOsdsHUD& Hud, float Top)
 			TArray<FString> Gaps;
 			if (Race->GetGapAheadS() >= 0.0 && Pos > 1) Gaps.Add(FString::Printf(TEXT("%s ahead %s"), *All[Pos - 2].Name, *GapText(Race->GetGapAheadS())));
 			if (Race->GetGapBehindS() >= 0.0 && Pos < Count) Gaps.Add(FString::Printf(TEXT("%s behind %s"), *All[Pos].Name, *GapText(Race->GetGapBehindS())));
+			if (Race->GetPlayerTow() > 0.25) Gaps.Add(TEXT("DRAFT"));
 			if (Race->GetPenaltyS() > 0.0) Gaps.Add(FString::Printf(TEXT("+%.0f s pen."), Race->GetPenaltyS()));
 			Note = FString::Join(Gaps, TEXT("   "));
 		}

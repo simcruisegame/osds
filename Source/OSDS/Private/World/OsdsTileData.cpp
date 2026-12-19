@@ -411,6 +411,7 @@ namespace OsdsTileData
 				if (!ReadPoint((*Row)[0], Poi.Unit)) continue;
 				Poi.Name = StringAt(*Row, 1).TrimStartAndEnd();
 				Poi.Kind = StringAt(*Row, 2);
+				if (Poi.Kind == TEXT("fuel")) Out.FuelStations.Add(Poi.Unit);
 				if (!Poi.Name.IsEmpty()) Out.Pois.Add(MoveTemp(Poi));
 			}
 		}

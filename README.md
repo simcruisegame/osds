@@ -68,7 +68,7 @@ You'll need 64-bit Windows 10 or 11, 16 GB of RAM and a DirectX 12 graphics card
 
 - **Cruise.** Try the 318 curves of the Tail of the Dragon or follow the Pacific coast at Big Sur. Find both under **Famous roads**.
 - **Race.** Choose from [22 ovals and 14 road courses](docs/tracks.md). Chase your best-lap ghost or line up against up to 11 opponents. Use **Race tracks** to reach circuits disconnected from public roads.
-- **Choose from eight cars.** Drive the turbo 2001 Miata, 2015 MINI Cooper S or Porsche 911 Carrera S. Racing options include Stock Car, Open-Wheel Car, Le Mans Prototype, GT1 and Formula Car. The race cars use estimated specifications. [See the car data](docs/cars.md)
+- **Choose from nine cars.** Drive the turbo 2001 Miata, 2015 MINI Cooper S or Porsche 911 Carrera S. Racing options include two generations of Stock Car, Open-Wheel Car, Le Mans Prototype, GT1 and Formula Car. The race cars use estimated specifications. [See the car data](docs/cars.md)
 - **Bring your own car.** In 4.1 you can [import a GLB model](docs/cars.md#add-your-own-car) and choose an existing car for its handling.
 
 ## Under the hood

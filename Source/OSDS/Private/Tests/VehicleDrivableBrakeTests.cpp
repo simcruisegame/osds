@@ -13,7 +13,7 @@ IMPLEMENT_COMPLEX_AUTOMATION_TEST(FOsdsDrivableBrakeTest, "OSDS.Vehicle.Drivable
 
 void FOsdsDrivableBrakeTest::GetTests(TArray<FString>& OutBeautifiedNames, TArray<FString>& OutTestCommands) const
 {
-	for (const TCHAR* Id : { TEXT("nb2001_lowered"), TEXT("mini15s"), TEXT("porsche992"), TEXT("stockcar"),
+	for (const TCHAR* Id : { TEXT("nb2001_lowered"), TEXT("mini15s"), TEXT("porsche992"), TEXT("stockcar"), TEXT("nextgenstock"),
 		TEXT("ovalcar"), TEXT("prototype"), TEXT("gt1"), TEXT("formulacar") })
 	{
 		OutBeautifiedNames.Add(Id);

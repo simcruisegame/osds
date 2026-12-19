@@ -41,6 +41,10 @@ struct OSDS_API FOsdsRaceDriverView
 	/** The car nearest ahead on the line: gap (m, nose to tail, < 0 none) and its speed. */
 	double LeaderGapM = -1.0;
 	double LeaderSpeedMps = 0.0;
+	/** Share of the car's drag left in another car's wake (1 clean air): a straight then goes faster than the plan. */
+	double DragShare = 1.0;
+	/** Racing (not behind the pace car): the driver closes right up where nothing ahead needs the brakes. */
+	bool bMayDraft = false;
 };
 
 /** The pedals and the wheel, as a driver sets them: the front wheels' angle (rad, + right; Steer is the

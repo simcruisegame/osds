@@ -278,6 +278,9 @@ public:
 	/** The air the car drives through: density (kg/m3; ISA sea level by default) and the wind
 	 *  at the car's height (m/s, world axes). Drag acts on the car's speed through the air. */
 	double AirDensityKgPerM3 = 1.225;
+	/** Another car's wake (OsdsSlipstream.h): shares of the drag and of each axle's downforce, 1 in clean air. */
+	double DragShare = 1.0;
+	double DownforceShare[2] = { 1.0, 1.0 };
 	FVector3d WindMps = FVector3d::ZeroVector;
 	/** The air's temperature (C): the tyres and brakes cool toward it. */
 	double AirTemperatureC = 20.0;

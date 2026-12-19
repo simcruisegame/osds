@@ -817,6 +817,232 @@ namespace OsdsTileDetail
 		}
 	}
 
+	/**
+	 * Which footprints are a fuel station's canopy. OpenStreetMap draws the canopy as a building on the ground, and the tiles
+	 * give it no height, so it was built as a solid block. Measured over 264 cached map tiles (510 stations, 2026-12-19): the
+	 * station's point stands on one footprint of 130-560 m2, and the shop, when mapped, is a second one 20-40 m away.
+	 * A lone footprint counts only when it is as long and narrow as a canopy (1.7 to 1, at most 16 m deep: estimates); else it
+	 * may be the shop itself. A building with a surveyed height over 8 m, or one mapped as something else, is left alone.
+	 */
+	TBitArray<> FuelCanopies(const FOsdsTileData& Data, double Side, const TArray<TArray<FVector2d>>& Rings, const TArray<double>& Areas)
+	{
+		TBitArray<> Out(false, Rings.Num());
+		auto CentreOf = [&Rings](int32 b)
+		{
+			FVector2d C = FVector2d::ZeroVector;
+			for (const FVector2d& P : Rings[b]) C += P;
+			return C / Rings[b].Num();
+		};
+		for (const FVector2d& UnitPoint : Data.FuelStations)
+		{
+			const FVector2d P = UnitPoint * Side;
+			int32 Best = INDEX_NONE;
+			double BestD = 12.0;
+			bool bShop = false;
+			for (int32 b = 0; b < Rings.Num(); ++b)
+			{
+				if (Rings[b].Num() < 3 || Data.Buildings[b].MinHeightM > 0.5) continue;
+				const double D = FVector2d::Distance(CentreOf(b), P);
+				if (D < BestD) { BestD = D; Best = b; }
+				bShop |= D >= 15.0 && D < 50.0 && FMath::Abs(Areas[b]) >= 50.0;
+			}
+			if (Best == INDEX_NONE) continue;
+			const FOsdsBuildingRow& Row = Data.Buildings[Best];
+			const double Area = FMath::Abs(Areas[Best]);
+			if (Rings[Best].Num() < 4 || Rings[Best].Num() > 8 || Area < 45.0 || Area > 900.0 || Row.Stories > 1 || (Row.bHeightMeasured && Row.HeightM > 8.0)) continue;
+			if (Row.Use == TEXT("single_family") || Row.Use == TEXT("duplex") || Row.Use == TEXT("multi_family") || Row.Use == TEXT("house")
+				|| Row.Use == TEXT("apartments") || Row.Use == TEXT("retail")) continue;
+			double Long = 0.0;
+			const TArray<FVector2d>& R = Rings[Best];
+			for (int32 i = 0; i < R.Num(); ++i) Long = FMath::Max(Long, FVector2d::Distance(R[i], R[(i + 1) % R.Num()]));
+			const double Deep = Area / FMath::Max(Long, 1.0);
+			if (!bShop && (Long < 1.7 * Deep || Deep > 16.0)) continue;
+			Out[Best] = true;
+		}
+		return Out;
+	}
+
+	/**
+	 * A fuel station's forecourt: the canopy on its columns, its lights, the pump islands under it, and a price sign by the
+	 * road. Sizes are estimates from ordinary US stations: 4.6 m clear under the canopy, a 0.95 m fascia, an island every
+	 * 8.5 m. The name is the map's, in plain letters; the stripe's colour comes from the name, never a brand's livery or mark.
+	 */
+	void BuildFuelStation(const FContext& X, const TArray<TArray<FVector2d>>& Rings, int32 Index, const FString& Name, uint32 H)
+	{
+		FOsdsTileBuild& B = X.B;
+		const FOsdsRoadNetwork& Roads = B.Roads;
+		FOsdsMeshData& Mesh = B.Layer(EOsdsTileLayer::Building);
+		const TArray<FVector2d>& Ring = Rings[Index];
+		const int32 N = Ring.Num();
+		auto GroundAt = [&](const FVector2d& P) { return B.TerrainN > 0 ? B.TerrainHeightAt(P) : X.Data.HeightAtUnit(P / X.Side); };
+		const FWriter W{ Mesh, static_cast<float>(Unit(Hash(H, 7))) };
+		int32 LongEdge = 0;
+		double Long = 0.0, High = -TNumericLimits<double>::Max();
+		FVector2d Centre = FVector2d::ZeroVector;
+		for (int32 i = 0; i < N; ++i)
+		{
+			const double L = FVector2d::Distance(Ring[i], Ring[(i + 1) % N]);
+			if (L > Long) { Long = L; LongEdge = i; }
+			Centre += Ring[i] / N;
+			High = FMath::Max(High, GroundAt(Ring[i]));
+		}
+		const FVector2d T = (Ring[(LongEdge + 1) % N] - Ring[LongEdge]).GetSafeNormal(), V(-T.Y, T.X);
+		double U0 = 0.0, U1 = 0.0, V0 = 0.0, V1 = 0.0;
+		for (const FVector2d& P : Ring)
+		{
+			const double U = (P - Centre) | T, Q = (P - Centre) | V;
+			U0 = FMath::Min(U0, U); U1 = FMath::Max(U1, U); V0 = FMath::Min(V0, Q); V1 = FMath::Max(V1, Q);
+		}
+		Centre += T * (0.5 * (U0 + U1)) + V * (0.5 * (V0 + V1));
+		const double HalfL = 0.5 * (U1 - U0), HalfW = 0.5 * (V1 - V0);
+		const double Clear = High + 4.6, Top = Clear + 0.95;
+
+		const FLinearColor White = Srgb(TEXT("DDDCD6")), Steel = Srgb(TEXT("B9BBBA")), Dark = Srgb(TEXT("26282A")), Kerb = Srgb(TEXT("A9A69E")), Guard = Srgb(TEXT("C9A227"));
+		const FLinearColor Stripes[] = { Srgb(TEXT("9A2F2B")), Srgb(TEXT("2B4F7D")), Srgb(TEXT("2F6B47")), Srgb(TEXT("B5702A")), Srgb(TEXT("4A4F55")) };
+		const FLinearColor Stripe = Stripes[(Name.IsEmpty() ? H : GetTypeHash(Name)) % UE_ARRAY_COUNT(Stripes)];
+		auto Block = [&](const FVector2d& C, double AlongM, double AcrossM, double Z0, double Z1, const FLinearColor& Colour, float SurfaceKind)
+		{
+			W.Slab(C - T * AlongM, C + T * AlongM, V, -AcrossM, AcrossM, Z0, Z1, Colour, SurfaceKind, 0.0, Z0, true, true);
+		};
+
+		// The fascia round the mapped outline, with its stripe, the roof and the soffit.
+		for (int32 i = 0; i < N; ++i)
+		{
+			const FVector2d A = Ring[i], C = Ring[(i + 1) % N], E = (C - A).GetSafeNormal();
+			FVector2d Out(E.Y, -E.X);
+			if ((((A + C) * 0.5 - Centre) | Out) < 0.0) Out = -Out;
+			W.Panel(A, C, Clear, Top, Out, White, Kind::Trim, 0.0, Clear - 2.0);
+			W.Panel(A + Out * 0.03, C + Out * 0.03, Clear + 0.05, Clear + 0.3, Out, Stripe, Kind::Trim, 0.0, Clear - 2.0);
+		}
+		for (const bool bUp : { true, false })
+		{
+			const FVector Nrm = bUp ? FVector::UpVector : -FVector::UpVector;
+			const double Z = bUp ? Top : Clear;
+			const float Surface = bUp ? Kind::Roof : Kind::Trim;
+			const int32 Hub = Mesh.Add(Cm3(Centre, Z), Nrm, White, FVector2D(Centre.X, Centre.Y), FVector2D(Surface, W.Seed));
+			for (const FVector2d& P : Ring) Mesh.Add(Cm3(P, Z), Nrm, White, FVector2D(P.X, P.Y), FVector2D(Surface, W.Seed));
+			for (int32 i = 0; i < N; ++i) Mesh.Tri(Hub, Hub + 1 + i, Hub + 1 + (i + 1) % N, Nrm);
+		}
+
+		// Islands across the canopy, cars on both sides; none on a mapped driveway.
+		const int32 NU = FMath::Clamp(FMath::RoundToInt(2.0 * HalfL / 8.5), 1, 8), NV = HalfW > 7.5 ? 2 : 1;
+		const double Reach = FMath::Min(0.62 * HalfW / NV, 2.6);
+		int32 Columns = 0;
+		for (int32 iu = 0; iu < NU; ++iu)
+		for (int32 iv = 0; iv < NV; ++iv)
+		{
+			const double U = HalfL * ((2.0 * iu + 1.0) / NU - 1.0), Q = HalfW * ((2.0 * iv + 1.0) / NV - 1.0);
+			for (const double Su : { -2.1, 2.1 })
+			{
+				const FVector2d L = Centre + T * (U + Su) + V * Q;
+				const FVector2d Lens[4] = { L - T * 0.3 - V * 0.3, L + T * 0.3 - V * 0.3, L + T * 0.3 + V * 0.3, L - T * 0.3 + V * 0.3 };
+				W.Flat(Lens, Clear - 0.02, false, White, Kind::LampGlass);
+			}
+			FVector2d C = Centre + T * U + V * Q;
+			auto Blocked = [&](const FVector2d& At)
+			{
+				FOsdsRoadHit Hit;
+				return Roads.FindCarriageway(At, Hit, INDEX_NONE, 0.8) || Roads.FindCarriageway(At + V * Reach, Hit, INDEX_NONE, 0.8) || Roads.FindCarriageway(At - V * Reach, Hit, INDEX_NONE, 0.8);
+			};
+			bool bFits = false;
+			for (const double Shift : { 0.0, 2.0, -2.0 })
+			{
+				if (!Blocked(C + T * Shift)) { C += T * Shift; bFits = true; break; }
+			}
+			if (!bFits) continue;
+			const double G = GroundAt(C);
+			++Columns;
+			Block(C, 0.6, Reach, G - 0.3, G + 0.15, Kerb, Kind::Trim);
+			Block(C, 0.17, 0.17, G, Clear, White, Kind::Metal);
+			for (const double S : { -1.0, 1.0 })
+			{
+				const FVector2d Pump = C + V * (S * 0.55 * Reach);
+				Block(Pump, 0.28, 0.42, G + 0.15, G + 1.2, White, Kind::Metal);
+				Block(Pump, 0.26, 0.40, G + 1.2, G + 1.62, Dark, Kind::Metal);
+				Block(Pump, 0.30, 0.44, G + 1.62, G + 1.95, Stripe, Kind::Metal);
+				Block(C + V * (S * (Reach + 0.35)), 0.07, 0.07, G - 0.2, G + 1.0, Guard, Kind::Metal);
+			}
+		}
+		if (Columns == 0)
+		{
+			// Driveways run through every island's place: the canopy stands on columns near its corners.
+			for (const double Su : { -0.85, 0.85 })
+			for (const double Sv : { -0.75, 0.75 })
+			{
+				const FVector2d C = Centre + T * (HalfL * Su) + V * (HalfW * Sv);
+				FOsdsRoadHit Hit;
+				if (!Roads.FindCarriageway(C, Hit, INDEX_NONE, 0.4)) Block(C, 0.17, 0.17, GroundAt(C) - 0.3, Clear, White, Kind::Metal);
+			}
+		}
+
+		auto Letter = [&](const FString& Text, const FVector2d& At, const FVector2d& Face, double Z, double LetterM, double SpanM, bool bLit, const FLinearColor& Colour)
+		{
+			FOsdsSign S;
+			S.Text = Text;
+			S.LocationCm = Cm3(At, Z);
+			S.YawDeg = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Face.Y, Face.X)));
+			S.LetterCm = static_cast<float>(LetterM * 100.0);
+			S.MaxSpanCm = static_cast<float>(SpanM * 100.0);
+			S.bStacked = false;
+			S.bNeon = bLit;
+			S.Colour = Colour;
+			B.Signs.Add(MoveTemp(S));
+		};
+		const FString Text = SignText(Name, false);
+		if (!Text.IsEmpty())
+		{
+			for (const double S : { -1.0, 1.0 }) Letter(Text, Centre + V * (S * (HalfW + 0.06)), V * S, Clear + 0.62, 0.42, 1.2 * HalfL, false, Dark);
+		}
+
+		// The price sign: on the verge of the nearest public road within 45 m, its faces to the traffic.
+		double BestD = 45.0;
+		FVector2d Post = FVector2d::ZeroVector, Along = T;
+		for (int32 k = 0; k < 24; ++k)
+		{
+			const double Angle = UE_DOUBLE_TWO_PI * k / 24.0;
+			const FVector2d Dir(FMath::Cos(Angle), FMath::Sin(Angle));
+			for (double D = HalfW + 3.0; D < BestD; D += 1.0)
+			{
+				FOsdsRoadHit Hit;
+				if (!Roads.FindCarriageway(Centre + Dir * D, Hit) || !Roads.Ribbons.IsValidIndex(Hit.Ribbon) || Roads.Ribbons[Hit.Ribbon].bService) continue;
+				for (double Back = 1.5; Back < 8.0; Back += 0.5)
+				{
+					const FVector2d P = Centre + Dir * (D - Back);
+					if (!Roads.CanStandAt(P, 1.6)) continue;
+					bool bInside = false;
+					for (const TArray<FVector2d>& R : Rings) bInside |= R.Num() >= 3 && FBox2d(R).ExpandBy(1.8).IsInside(P);
+					if (!bInside) { BestD = D; Post = P; Along = FVector2d(-Dir.Y, Dir.X); }
+					break;
+				}
+				break;
+			}
+		}
+		if (BestD < 45.0)
+		{
+			const double G = GroundAt(Post);
+			const FVector2d Wide(-Along.Y, Along.X);
+			auto Board = [&](double HalfAcross, double HalfThick, double Off, double Z0, double Z1, const FLinearColor& Colour, float SurfaceKind)
+			{
+				const FVector2d C = Post + Wide * Off;
+				W.Slab(C - Wide * HalfAcross, C + Wide * HalfAcross, Along, -HalfThick, HalfThick, Z0, Z1, Colour, SurfaceKind, 0.0, Z0, true, true);
+			};
+			for (const double S : { -0.9, 0.9 }) Board(0.09, 0.09, S, G - 0.3, G + 3.0, Steel, Kind::Metal);
+			Board(1.25, 0.16, 0.0, G + 4.4, G + 5.5, Stripe, Kind::Trim);
+			Board(1.25, 0.16, 0.0, G + 2.6, G + 4.4, Dark, Kind::Trim);
+			for (const double S : { -1.0, 1.0 })
+			{
+				const FVector2d Face = Along * S, At = Post + Face * 0.2;
+				Letter(Text.IsEmpty() ? FString(TEXT("GAS")) : Text, At, Face, G + 4.95, 0.5, 2.2, true, FLinearColor(0.9f, 0.9f, 0.86f));
+				// A price for the look of it (estimate, not live data).
+				Letter(TEXT("3.19"), At, Face, G + 3.5, 0.85, 2.1, true, FLinearColor(0.9f, 0.12f, 0.06f));
+			}
+		}
+		TArray<FVector2d> Footprint = Ring;
+		B.AddBuildingFootprint(MoveTemp(Footprint), Clear, Top);
+		++B.Buildings;
+		++B.FuelCanopies;
+	}
+
 	void BuildBuildings(const FContext& X)
 	{
 		FOsdsTileBuild& B = X.B;
@@ -840,6 +1066,7 @@ namespace OsdsTileDetail
 		{
 			if (!FootprintMetres(Data.Buildings[b], X.Side, Rings[b], Areas[b])) Rings[b].Reset();
 		}
+		const TBitArray<> Canopy = FuelCanopies(Data, X.Side, Rings, Areas);
 		TMultiMap<int32, int32> PlacesOf;
 		for (int32 p = 0; p < Data.Pois.Num(); ++p)
 		{
@@ -850,7 +1077,7 @@ namespace OsdsTileDetail
 			for (int32 b = 0; b < Rings.Num(); ++b)
 			{
 				const TArray<FVector2d>& R = Rings[b];
-				if (R.Num() < 3 || Data.Buildings[b].MinHeightM > 0.5) continue;
+				if (R.Num() < 3 || Data.Buildings[b].MinHeightM > 0.5 || Canopy[b]) continue;
 				FBox2d Box(R);
 				if (!Box.ExpandBy(BestD).IsInside(P)) continue;
 				if (PointInRing(R, P)) { Best = b; break; }
@@ -976,6 +1203,20 @@ namespace OsdsTileDetail
 			// plain: cast concrete, no office windows (bRaceway below).
 			const double TrackEdgeM = bFloating ? TNumericLimits<double>::Max() : TrackEdgeDistance(Roads, Footprint);
 			if (TrackEdgeM < TrackClearM) continue;
+			if (Canopy[b])
+			{
+				FString Station;
+				double NameD = 15.0;
+				FVector2d Mid = FVector2d::ZeroVector;
+				for (const FVector2d& P : Footprint) Mid += P / Footprint.Num();
+				for (const FOsdsPoi& Poi : Data.Pois)
+				{
+					const double D = FVector2d::Distance(Poi.Unit * X.Side, Mid);
+					if (Poi.Kind == TEXT("fuel") && D < NameD) { NameD = D; Station = Poi.Name; }
+				}
+				BuildFuelStation(X, Rings, b, Station, Hash(GetTypeHash(Data.Id), static_cast<uint32>(b)));
+				continue;
+			}
 			const bool bRaceway = TrackEdgeM < RacewayGroundsM;
 
 			const uint32 H = Hash(GetTypeHash(Data.Id), static_cast<uint32>(b));

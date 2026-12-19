@@ -562,4 +562,54 @@ bool FOsdsStreetFrontTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsFuelStationTest, "OSDS.World.Buildings.FuelStationHasACanopy", OsdsBuildingTest::Flags)
+bool FOsdsFuelStationTest::RunTest(const FString& Parameters)
+{
+	// A street, a 30 x 10 m canopy 25 m south of it with the station's point on it, and a shop behind.
+	const double Side = 500.0;
+	auto Station = [&](double LongM, double DeepM, bool bPoint, bool bShop)
+	{
+		FOsdsTileData Data;
+		Data.Id = FIntPoint(18231, 25591);
+		Data.Grid = 4;
+		Data.Heights.Init(20.0f, 25);
+		FOsdsRoadRow& Road = Data.Roads.AddDefaulted_GetRef();
+		Road.Class = TEXT("secondary");
+		Road.WidthM = 10.0;
+		Road.Points = { { 0.1, 0.5 }, { 0.9, 0.5 } };
+		auto Add = [&](double Cx, double Cy, double Wx, double Wy)
+		{
+			FOsdsBuildingRow& Row = Data.Buildings.AddDefaulted_GetRef();
+			Row.Ring = { FVector2d(Cx - 0.5 * Wx, Cy - 0.5 * Wy) / Side, FVector2d(Cx + 0.5 * Wx, Cy - 0.5 * Wy) / Side,
+				FVector2d(Cx + 0.5 * Wx, Cy + 0.5 * Wy) / Side, FVector2d(Cx - 0.5 * Wx, Cy + 0.5 * Wy) / Side };
+			Row.Centre = FVector2d(Cx, Cy) / Side;
+			Row.HeightM = 5.0;
+			Data.BuildingCentres.Add(Row.Centre);
+		};
+		Add(250.0, 275.0, LongM, DeepM);
+		if (bShop) Add(250.0, 305.0, 22.0, 14.0);
+		if (bPoint)
+		{
+			Data.FuelStations.Add(FVector2d(250.0, 275.0) / Side);
+			FOsdsPoi& Poi = Data.Pois.AddDefaulted_GetRef();
+			Poi.Unit = Data.FuelStations[0];
+			Poi.Name = TEXT("Corner Fuel");
+			Poi.Kind = TEXT("fuel");
+		}
+		return OsdsTileBuilder::Build(Data, Side);
+	};
+	const TSharedRef<FOsdsTileBuild> Real = Station(30.0, 10.0, true, true);
+	TestEqual(TEXT("one canopy"), Real->FuelCanopies, 1);
+	TestFalse(TEXT("a car fits under it"), Real->IntersectsBuilding(FVector2d(250.0, 275.0), 1.0, 20.2, 22.0));
+	TestTrue(TEXT("the roof is there"), Real->IntersectsBuilding(FVector2d(250.0, 275.0), 1.0, 24.0, 26.0));
+	int32 Named = 0, Priced = 0;
+	for (const FOsdsSign& S : Real->Signs) { Named += S.Text.Contains(TEXT("Corner Fuel"), ESearchCase::IgnoreCase); Priced += S.Text == TEXT("3.19"); }
+	TestTrue(TEXT("its name is on the canopy and the road sign"), Named >= 4);
+	TestEqual(TEXT("a price on both faces"), Priced, 2);
+	TestEqual(TEXT("a long narrow roof alone is a canopy"), Station(30.0, 10.0, true, false)->FuelCanopies, 1);
+	TestEqual(TEXT("a square building alone is the shop"), Station(18.0, 16.0, true, false)->FuelCanopies, 0);
+	TestEqual(TEXT("no station, no canopy"), Station(30.0, 10.0, false, true)->FuelCanopies, 0);
+	return true;
+}
+
 #endif

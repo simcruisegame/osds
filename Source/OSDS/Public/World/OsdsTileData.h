@@ -145,6 +145,8 @@ struct FOsdsTileData
 	TArray<TArray<FVector2d>> BuildingFootprints;
 	TArray<FOsdsBuildingRow> Buildings;
 	TArray<FOsdsPoi> Pois;
+	/** Every mapped fuel station in tile units, named or not (a place without a name is not in Pois). */
+	TArray<FVector2d> FuelStations;
 	TArray<FOsdsMapPlace> Places;
 	FString AerialKey;                 // a-<x>-<y>.jpg of the zoom-14 photograph, may be empty
 	int32 Requests = 0;
