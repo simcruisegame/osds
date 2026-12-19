@@ -7,6 +7,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "World/OsdsCarlaCatalog.h"
+#include "World/OsdsGeo.h"
 #include "World/OsdsRoadCheck.h"
 
 namespace

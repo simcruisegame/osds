@@ -1535,7 +1535,7 @@ namespace OsdsTileDetail
 						const FVector2d P = A + T * Sx + N2 * Out;
 						FOsdsRoadHit Hit;
 						if (!bPorch && Roads.FindCarriageway(P, Hit, INDEX_NONE, 0.6)) continue;
-						const FOsdsTileBuild::FObjectMark Mark = B.MarkObject(EOsdsTileLayer::Props);
+						const FOsdsTileBuild::FObjectMark ObjectMark = B.MarkObject(EOsdsTileLayer::Props);
 						// Pole and table.
 						Pw.Slab(P - T * 0.025, P + T * 0.025, N2, -0.025, 0.025, Floor, Floor + 2.35, Pole, Kind::Metal, 0.0, Ground, true, false);
 						Pw.Slab(P - T * 0.4, P + T * 0.4, N2, -0.4, 0.4, Floor + 0.72, Floor + 0.76, Table, Kind::Trim, 0.0, Ground, true, true);
@@ -1565,7 +1565,7 @@ namespace OsdsTileDetail
 							PropsMesh.Tri(Top0, Top0 + 1 + k, Top0 + 1 + (k + 1) % 8, FVector::UpVector);
 							PropsMesh.Tri(Under0, Under0 + 1 + k, Under0 + 1 + (k + 1) % 8, -FVector::UpVector);
 						}
-						B.AddPlacedObject(Mark, EOsdsObjectKind::CafeTable, P, Floor);
+						B.AddPlacedObject(ObjectMark, EOsdsObjectKind::CafeTable, P, Floor);
 					}
 				}
 
@@ -2160,7 +2160,7 @@ namespace OsdsTileDetail
 						if (IsInsideBuilding(X.Data, X.Side, Base2)) continue;
 						const double Kerb = FMath::Lerp(A.Height(HalfW * Sgn), Bs.Height(HalfW * Sgn), Tt) + (bKerb ? -OsdsRoadSection::GutterDropM + OsdsRoadSection::CurbFaceM : 0.0);
 						const float Seed = static_cast<float>(Unit(Hash(GetTypeHash(Base2.X * 10.0), GetTypeHash(Base2.Y * 10.0))));
-						const FOsdsTileBuild::FObjectMark Mark = B.MarkObject(EOsdsTileLayer::Props);
+						const FOsdsTileBuild::FObjectMark ObjectMark = B.MarkObject(EOsdsTileLayer::Props);
 						FWriter W{ Props, Seed };
 						const double PoleH = bDeco ? 5.2 : 8.5;
 						// The pole's foot goes into the ground under it: the sidewalk top was its height, and where
@@ -2203,7 +2203,7 @@ namespace OsdsTileDetail
 						}
 						B.LampPointsCm.Add(Lamp);
 						++B.StreetLights;
-						B.AddPlacedObject(Mark, EOsdsObjectKind::StreetLight, Base2, Kerb);
+						B.AddPlacedObject(ObjectMark, EOsdsObjectKind::StreetLight, Base2, Kerb);
 					}
 				}
 			}
@@ -2286,7 +2286,7 @@ namespace OsdsTileDetail
 					FOsdsRoadHit Hit;
 					if (B.Roads.FindCarriageway(P, Hit, INDEX_NONE, 1.0)) continue;
 					const double Z = B.TerrainHeightAt(P);
-					const FOsdsTileBuild::FObjectMark Mark = B.MarkObject(EOsdsTileLayer::Props);
+					const FOsdsTileBuild::FObjectMark ObjectMark = B.MarkObject(EOsdsTileLayer::Props);
 					const FVector2d Face = -Land; // the bench looks over the path
 					const FVector2d S0 = P - T * 0.9, S1 = P + T * 0.9;
 					W.Slab(S0, S1, Face, -0.22, 0.22, Z + 0.42, Z + 0.47, BenchC, Kind::Metal, 0.0, Z, false, true);
@@ -2296,7 +2296,7 @@ namespace OsdsTileDetail
 						const FVector2d L = P + T * Lx;
 						W.Slab(L - T * 0.03, L + T * 0.03, Face, -0.2, 0.2, Z - 0.05, Z + 0.42, BenchC * 0.7f, Kind::Metal, 0.0, Z, true, false);
 					}
-					B.AddPlacedObject(Mark, EOsdsObjectKind::Bench, P, Z);
+					B.AddPlacedObject(ObjectMark, EOsdsObjectKind::Bench, P, Z);
 				}
 				for (double Mark = FMath::CeilToDouble(Along / 30.0) * 30.0 + 15.0; Mark < Along + Len; Mark += 30.0)
 				{
@@ -2307,7 +2307,7 @@ namespace OsdsTileDetail
 					FOsdsRoadHit Hit;
 					if (B.Roads.FindCarriageway(P, Hit, INDEX_NONE, 1.0)) continue;
 					const double Z = B.TerrainHeightAt(P);
-					const FOsdsTileBuild::FObjectMark Mark = B.MarkObject(EOsdsTileLayer::Props);
+					const FOsdsTileBuild::FObjectMark ObjectMark = B.MarkObject(EOsdsTileLayer::Props);
 					constexpr double PoleH = 4.2;
 					W.Slab(P - T * 0.06, P + T * 0.06, Rt, -0.06, 0.06, Z - 0.05, Z + PoleH, PoleC, Kind::Metal, 0.0, Z, true, false);
 					// A white drum lantern with a disc cap (the beach walk's lamps).
@@ -2315,7 +2315,7 @@ namespace OsdsTileDetail
 					W.Slab(P - T * 0.3, P + T * 0.3, Rt, -0.3, 0.3, Z + PoleH + 0.45, Z + PoleH + 0.52, PoleC, Kind::Metal, 0.0, Z, true, true);
 					B.LampPointsCm.Add(Cm3(P, Z + PoleH + 0.2));
 					++B.StreetLights;
-					B.AddPlacedObject(Mark, EOsdsObjectKind::PathLamp, P, Z);
+					B.AddPlacedObject(ObjectMark, EOsdsObjectKind::PathLamp, P, Z);
 				}
 				Along += Len;
 			}

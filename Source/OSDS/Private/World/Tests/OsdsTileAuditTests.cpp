@@ -8,6 +8,7 @@
 #include "HAL/PlatformMisc.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/Paths.h"
+#include "World/OsdsGeo.h"
 #include "World/OsdsRoadNetwork.h"
 #include "World/OsdsTileAudit.h"
 #include "World/OsdsTileBuilder.h"

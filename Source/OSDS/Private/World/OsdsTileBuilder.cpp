@@ -1919,9 +1919,9 @@ namespace OsdsTileBuilder
 					const double SignOut = HalfW + (bKerb ? OsdsRoadSection::GutterM + OsdsRoadSection::CurbBatterM + OsdsRoadSection::CurbTopM + 0.45 : OsdsRoadSection::TownEdgeM + 0.4);
 					const FVector2d Base2 = C + Rn * (Sgn * SignOut);
 					const double Ground = FMath::Lerp(P0.Height(HalfW * Sgn), P1.Height(HalfW * Sgn), T) + (bKerb ? -OsdsRoadSection::GutterDropM + OsdsRoadSection::CurbFaceM : 0.0);
-					const FOsdsTileBuild::FObjectMark Mark = B.MarkObject(EOsdsTileLayer::Props);
+					const FOsdsTileBuild::FObjectMark ObjectMark = B.MarkObject(EOsdsTileLayer::Props);
 					OsdsTileDetail::AddStopSign(Props, Base2, Ground, -Tn * Sgn);
-					B.AddPlacedObject(Mark, EOsdsObjectKind::StopSign, Base2, Ground);
+					B.AddPlacedObject(ObjectMark, EOsdsObjectKind::StopSign, Base2, Ground);
 					++B.StopSigns;
 				}
 			}
