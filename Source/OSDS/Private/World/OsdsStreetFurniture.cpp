@@ -348,6 +348,7 @@ namespace OsdsStreetFurniture
 			FSpot S;
 			if (!Place(X, U * X.Side, Setback, S)) continue;
 			const uint32 H = HashCombine(GetTypeHash(F.Lat), GetTypeHash(F.Lon));
+			const FOsdsTileBuild::FObjectMark Mark = B.MarkObject(EOsdsTileLayer::Props);
 			FProps W{ Mesh, static_cast<float>((H >> 8) & 0xFFFF) / 65535.f };
 			if (K == TEXT("fire_hydrant"))
 			{
@@ -377,6 +378,7 @@ namespace OsdsStreetFurniture
 			else if (K == TEXT("bus_stop")) BusStop(W, S, F.bShelter, F.bBench, Frame);
 			else if (K == TEXT("picnic_table")) PicnicTable(W, S);
 			else continue;
+			B.AddPlacedObject(Mark, EOsdsObjectKind::Furniture, S.P, S.Z);
 			++Stats.Mapped;
 		}
 
@@ -429,9 +431,11 @@ namespace OsdsStreetFurniture
 					S.Along = FVector2d(-S.ToRoad.Y, S.ToRoad.X);
 					const double Edge = FMath::Lerp(A.Height(HalfW * Sgn), Bs.Height(HalfW * Sgn), Tt);
 					S.Z = Edge - GutterDropM + CurbFaceM;
+					const FOsdsTileBuild::FObjectMark Mark = B.MarkObject(EOsdsTileLayer::Props);
 					FProps W{ Mesh, Cell ? static_cast<float>((Cell->Seed >> 8) & 0xFFFF) / 65535.f : 0.3f };
 					if (!Model(X, TEXT("hydrant"), S.P, S.ToRoad, S.Z, HashCombine(GetTypeHash(r), GetTypeHash(i)), HydrantBody, bHydrantFact ? 1.f : 0.f)) Hydrant(W, S, HydrantBody, HydrantCap);
 					Hydrants.Add(P);
+					B.AddPlacedObject(Mark, EOsdsObjectKind::Furniture, S.P, S.Z);
 					++Stats.Inferred;
 				}
 			}
@@ -526,8 +530,10 @@ namespace OsdsStreetFurniture
 				if (!IsInsideBuilding(X, S.P))
 				{
 					const FLinearColor BoxC = BoxColours[(H >> 4) % 5], PostC = PostColours[(H >> 12) % 3];
+					const FOsdsTileBuild::FObjectMark Mark = B.MarkObject(EOsdsTileLayer::Props);
 					// The model's origin is the post's centre at road level (its floor 1.09 m above it).
 					if (!Model(X, TEXT("mailbox"), S.P - S.ToRoad * 0.12, S.ToRoad, RoadEdgeZ, H, BoxC, 1.f, PostC, 1.f)) Mailbox(W, S, RoadEdgeZ, BoxC, PostC);
+					B.AddPlacedObject(Mark, EOsdsObjectKind::Furniture, S.P, S.Z);
 					++Boxes;
 				}
 			}

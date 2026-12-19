@@ -214,6 +214,71 @@ namespace OsdsAerialCache
 
 namespace OsdsRoadCheck { struct FTopSurface; }
 
+/** What a placed object in a mesh layer is (OsdsTileAudit reports by it). */
+enum class EOsdsObjectKind : uint8
+{
+	StreetLight,
+	PathLamp,
+	Bench,
+	StopSign,
+	Furniture,
+	CafeTable,
+	Count
+};
+
+/**
+ * One object a placer wrote into a mesh layer (a pole, a post, a bench): its vertex and index
+ * spans in that layer, and its foot. The tile audit (OsdsTileAudit) checks and moves it as one.
+ */
+struct FOsdsPlacedObject
+{
+	EOsdsTileLayer Layer = EOsdsTileLayer::Props;
+	EOsdsObjectKind Kind = EOsdsObjectKind::Furniture;
+	int32 V0 = 0, V1 = 0;   // vertices [V0, V1)
+	int32 I0 = 0, I1 = 0;   // indices [I0, I1)
+	FVector2d FootM = FVector2d::ZeroVector; // tile metres
+	double FootZM = 0.0;                     // the ground it stands on, m
+	int32 Lamp = INDEX_NONE;                 // its LampPointsCm entry, or none
+};
+
+/** One building in the Building layer: its vertex span, ground (m) and footprint index. */
+struct FOsdsBuildingSpan
+{
+	int32 V0 = 0, V1 = 0;
+	int32 I0 = 0, I1 = 0;
+	int32 Footprint = INDEX_NONE;
+	double GroundM = 0.0;   // the floor's level: the lowest ground at its corners
+	double TopM = 0.0;      // the wall top (eave)
+};
+
+/** The tile audit's rules (OsdsTileAudit). */
+enum class EOsdsAuditRule : uint8
+{
+	FloatingBuilding,   // a wall's foot more than 5 cm over the ground
+	BuriedBuilding,     // the ground covers more than one storey of a wall
+	RoofGap,            // the roof's lowest edge more than 5 cm over the wall top
+	ObjectInRoad,       // a pole, post, bench, palm or model with its foot inside a carriageway
+	BuildingOnRoad,     // part of a footprint inside a carriageway at its level (check only)
+	RoadStep,           // a step in the asphalt over 2 cm (check only: the road blend work owns the fix)
+	EdgeStep,           // a step at a road's built edge over 5 cm (check only)
+	Count
+};
+
+/** What the tile audit found, fixed and left on one tile (kept with the build). */
+struct FOsdsTileAuditResult
+{
+	bool bRan = false;
+	int32 Passes = 0;
+	int32 Found[static_cast<int32>(EOsdsAuditRule::Count)] = {};
+	int32 Fixed[static_cast<int32>(EOsdsAuditRule::Count)] = {};
+	int32 Removed[static_cast<int32>(EOsdsAuditRule::Count)] = {};
+	int32 Left[static_cast<int32>(EOsdsAuditRule::Count)] = {};
+	int32 Checked[static_cast<int32>(EOsdsAuditRule::Count)] = {};
+	double Ms = 0.0;
+	double CheckMs = 0.0;
+	bool bOverBudget = false;
+};
+
 struct OSDS_API FOsdsTileBuild
 {
 	FIntPoint Tile = FIntPoint::ZeroValue;
@@ -295,6 +360,37 @@ struct OSDS_API FOsdsTileBuild
 
 	/** Street-light sources (tile cm, the lamp head's lens centre) for the night light pool. */
 	TArray<FVector> LampPointsCm;
+
+	/** Objects the placers wrote into the mesh layers, and the buildings' spans (OsdsTileAudit). */
+	TArray<FOsdsPlacedObject> PlacedObjects;
+	TArray<FOsdsBuildingSpan> BuildingSpans;
+	/** The tile audit's counts for this tile (OsdsTileAudit::Run). */
+	FOsdsTileAuditResult Audit;
+
+	/** Where the next object starts in a layer: pass it to AddPlacedObject when the object is written. */
+	struct FObjectMark { EOsdsTileLayer Layer; int32 V0; int32 I0; int32 Lamps; };
+	FObjectMark MarkObject(EOsdsTileLayer L) const
+	{
+		const FOsdsMeshData& M = Layer(L);
+		return { L, M.Positions.Num(), M.Indices.Num(), LampPointsCm.Num() };
+	}
+	/** Record what was written since Mark as one object standing at FootM on FootZM (nothing written: nothing kept). */
+	void AddPlacedObject(const FObjectMark& Mark, EOsdsObjectKind Kind, const FVector2d& FootM, double FootZM)
+	{
+		const FOsdsMeshData& M = Layer(Mark.Layer);
+		if (M.Indices.Num() <= Mark.I0) return;
+		FOsdsPlacedObject O;
+		O.Layer = Mark.Layer; O.Kind = Kind;
+		O.V0 = Mark.V0; O.V1 = M.Positions.Num(); O.I0 = Mark.I0; O.I1 = M.Indices.Num();
+		O.FootM = FootM; O.FootZM = FootZM;
+		O.Lamp = LampPointsCm.Num() > Mark.Lamps ? Mark.Lamps : INDEX_NONE;
+		PlacedObjects.Add(O);
+	}
+
+	/** A retained building outline (tile metres) by index, and its vertical extent. */
+	int32 NumBuildingFootprints() const { return BuildingFootprints.Num(); }
+	const TArray<FVector2d>& BuildingRing(int32 Index) const { return BuildingFootprints[Index].RingM; }
+	void SetBuildingExtent(int32 Index, double BottomM, double TopM) { BuildingFootprints[Index].BottomM = BottomM; BuildingFootprints[Index].TopM = TopM; }
 
 	int32 ConditionedVertices = 0;
 	int32 MarkingQuads = 0;

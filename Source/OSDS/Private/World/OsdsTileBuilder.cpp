@@ -17,6 +17,7 @@
 #include "World/OsdsStreetFurniture.h"
 #include "World/OsdsCellContext.h"
 #include "World/OsdsRoadCheck.h"
+#include "World/OsdsTileAudit.h"
 #include "World/OsdsScan.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -1918,11 +1919,17 @@ namespace OsdsTileBuilder
 					const double SignOut = HalfW + (bKerb ? OsdsRoadSection::GutterM + OsdsRoadSection::CurbBatterM + OsdsRoadSection::CurbTopM + 0.45 : OsdsRoadSection::TownEdgeM + 0.4);
 					const FVector2d Base2 = C + Rn * (Sgn * SignOut);
 					const double Ground = FMath::Lerp(P0.Height(HalfW * Sgn), P1.Height(HalfW * Sgn), T) + (bKerb ? -OsdsRoadSection::GutterDropM + OsdsRoadSection::CurbFaceM : 0.0);
+					const FOsdsTileBuild::FObjectMark Mark = B.MarkObject(EOsdsTileLayer::Props);
 					OsdsTileDetail::AddStopSign(Props, Base2, Ground, -Tn * Sgn);
+					B.AddPlacedObject(Mark, EOsdsObjectKind::StopSign, Base2, Ground);
 					++B.StopSigns;
 				}
 			}
 		}
+
+		// The tile audit: check what was built against the ground and the roads, fix, check again
+		// (OsdsTileAudit), before the drawn buffers and the collision are made from the layers.
+		OsdsTileAudit::Run(B);
 
 		// Every road-mesh vertex needs edge data (#129) or the section keeps no UVs at all.
 		for (const EOsdsTileLayer Layer : { EOsdsTileLayer::Asphalt, EOsdsTileLayer::Concrete })
