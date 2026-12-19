@@ -200,7 +200,7 @@ class OSDS_API AOsdsTraffic : public AActor
 public:
 	AOsdsTraffic();
 	/** Traffic is out of the game for now (2026-11-14: the details and the driving first). The one
-	 * switch: sc.Feature.Traffic (default 0; -OsdsTraffic on the command line sets it) brings it back.
+	 * switch: sc.Feature.Traffic (default 1 since 4.2; 0 takes it out of the game).
 	 * Read when the world starts: the streamer spawns the traffic actor only with it. */
 	static bool IsEnabled();
 	virtual void Tick(float DeltaSeconds) override;

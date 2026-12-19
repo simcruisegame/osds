@@ -34,8 +34,8 @@ namespace
 		TEXT("1: traffic cars within 40 m are heard (their engines, in place); 0: silent traffic."));
 	TAutoConsoleVariable<int32> CVarTrafficGridlockRules(TEXT("osds.Traffic.GridlockRules"), 1,
 		TEXT("1: crossing cars give way to the right and break a gridlock after 6 s; 0: the old rule (every car waits for any car across its path), for comparison."));
-	TAutoConsoleVariable<int32> CVarFeatureTraffic(TEXT("sc.Feature.Traffic"), 0,
-		TEXT("1: moving traffic in the world (read when the world starts). 0 (default): traffic is out of the game for now."));
+	TAutoConsoleVariable<int32> CVarFeatureTraffic(TEXT("sc.Feature.Traffic"), 1,
+		TEXT("1 (default since 4.2): moving traffic in the world (read when the world starts). 0: no traffic and no Traffic setting."));
 	constexpr double VoiceRangeM = 40.0;
 
 	/** What is left of a lane change's sideways offset (cm), and the angle the car holds to its lane for it. */

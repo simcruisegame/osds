@@ -280,7 +280,7 @@ Camber, rear toe and caster appear only where the real car has the adjustment (`
 | `osds.Pad.SteerSpeed` | Stick steering speed |
 | `osds.Pad.SteerLinearity` | Stick response |
 | `osds.Pad.SteerDeadZone` | Extra stick dead zone on top of the fixed 12 % |
-| `sc.Feature.Traffic`, `sc.Feature.Aircraft` | Moving traffic and aircraft (0 = off, the default) |
+| `sc.Feature.Traffic`, `sc.Feature.Aircraft` | Moving traffic (1 = on, the default) and aircraft (0 = off, the default) |
 | `-OsdsRealTime` | Launch option: follow your computer's clock |
 | `-OsdsUtc=2026-11-12T01:30:00Z` | Launch option: fix a moment in time |
 
@@ -288,7 +288,7 @@ More launch options: [unreal-building.md](unreal-building.md#drive-it).
 
 ### Traffic
 
-Since 2.0.3 there are no other moving cars and no aircraft, so the menus have no Traffic setting. The code is still in the game. With `sc.Feature.Traffic 1`, the Drive page and the road atlas get the Traffic setting back: Off, Reduced (half, the default) or Full. It is saved. On US roads with a federal traffic count, the number of cars follows that road's measured traffic for the hour and weekday; elsewhere Full is about 20 cars.
+Other cars are back since 4.2. The Drive page and the road atlas have a Traffic setting: Off, Reduced (half, the default) or Full. It is saved. On US roads with a federal traffic count, the number of cars follows that road's measured traffic for the hour and weekday; elsewhere Full is about 20 cars.
 
 ### The true field of view formula
 

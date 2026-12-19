@@ -523,7 +523,6 @@ The hero roads are the regression tests: Ocean Drive (Miami Beach), Tail of the 
 
 | Part | Switch | Why |
 |---|---|---|
-| Moving traffic | `sc.Feature.Traffic 1` or `-OsdsTraffic` | Removed for now, so the work goes into the world and the driving. Parked cars stay. The code and its tests stay in the repository |
 | Live aircraft | `sc.Feature.Planes 1` (fetch and draw); the menus read `sc.Feature.Aircraft` | Removed for now; it also protects the adsb.lol volunteer servers |
 | Place facts from Overpass, Wikidata, Wikipedia, and the local language model | `-OsdsLive` | Protects volunteer servers |
 | Tile scan (AI eye classes in the picture) | `-OsdsScan` | Development; the renderer path is still being tested |

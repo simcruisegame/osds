@@ -30,6 +30,8 @@
   {"id": "overpass", "name": "Overpass font", "licence": "OFL-1.1", "url": "https://github.com/RedHatOfficial/Overpass",
    "paths": ["data/fonts/overpass/"], "tracked": true, "credit_file": "licenses/Overpass font (OFL-1.1).txt", "credit_mentions": [], "rules": ""},
   {"id": "koppen", "name": "Koppen-Geiger climate classes", "licence": "CC-BY-4.0", "url": "https://doi.org/10.6084/m9.figshare.21789074",
-   "paths": ["data/climate/"], "tracked": true, "credit_file": "licenses/Koppen-Geiger (CC BY 4.0).txt", "credit_mentions": ["Geiger"], "rules": ""}
+   "paths": ["data/climate/"], "tracked": true, "credit_file": "licenses/Koppen-Geiger (CC BY 4.0).txt", "credit_mentions": ["Geiger"], "rules": ""},
+  {"id": "painted-rooms", "name": "Rooms painted with Stable Diffusion XL base 1.0 (Stability AI)", "licence": "CreativeML Open RAIL++-M (model; no rights claimed in its output)", "url": "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0",
+   "paths": ["data/art/rooms/"], "tracked": true, "credit_file": "licenses/AI-painted rooms.txt", "credit_mentions": ["Stable Diffusion XL"], "rules": "Painted offline by lab/rooms/generate.py; the model is not shipped. Each picture is looked at first: no people, lettering or logos."}
  ]
 }

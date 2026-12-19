@@ -22,7 +22,7 @@ data/tiles: the bundled offline start            %LOCALAPPDATA%/OSDS/map-cache
 
 **Light.** The sun and moon are computed for the place and time; illuminance is in real units (a clear Miami noon is about EV 15.6) and the camera exposes like a photographer's within a band around a grey-card reading. Night has street lights (a pool of real lights near the car), lit windows, neon and low beams with a photometric cut-off.
 
-**Traffic and aircraft.** Both are off in 2.0.3 (`sc.Feature.Traffic`, `sc.Feature.Planes`, 0 by default). Parked cars stay.
+**Traffic and aircraft.** Traffic is on since 4.2 (`sc.Feature.Traffic`, 1 by default; Off, Reduced or Full in the menu). Aircraft are off (`sc.Feature.Aircraft`, 0 by default).
 
 **Privacy.** No telemetry, analytics, accounts, keys or crash reporting. The only network traffic is the requests to the public data services listed in [data-sources.md](data-sources.md), with one generic User-Agent (the game's name, version and public page). The data services see the area that a request asks for, as any map does; nothing else about you is sent.
 
