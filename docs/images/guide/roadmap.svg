@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="336" viewBox="0 0 840 336" role="img" aria-labelledby="t" font-family="Overpass, 'Segoe UI', Arial, Helvetica, sans-serif">
+<title id="t">Where OSDS is going</title>
+<rect x="0" y="0" width="840" height="336" rx="16" fill="#1B2128"/>
+<text x="28" y="46" font-size="26" fill="#F4EFE4" font-weight="700">Where OSDS is going</text>
+<path d="M28 214H812" fill="none" stroke="#3A434C" stroke-width="48" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M36 214H812" fill="none" stroke="#F5B53F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="22 16"/>
+<path d="M115 136V190" fill="none" stroke="#C6CDD3" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="28" y="72" width="175" height="72" rx="8" fill="#5B6672" stroke="#F4EFE4" stroke-width="2.5"/>
+<text x="115" y="106" font-size="25" fill="#FFFFFF" text-anchor="middle" font-weight="700">4.1</text>
+<text x="115" y="130" font-size="15" fill="#FFFFFF" text-anchor="middle">Out</text>
+<text x="115" y="266" font-size="15.5" fill="#C6CDD3" text-anchor="middle">Bring your own car</text>
+<text x="115" y="288.475" font-size="15.5" fill="#C6CDD3" text-anchor="middle">Better light and trees</text>
+<path d="M318 136V190" fill="none" stroke="#C6CDD3" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="231" y="72" width="175" height="72" rx="8" fill="#1F7A57" stroke="#F4EFE4" stroke-width="2.5"/>
+<text x="318" y="106" font-size="25" fill="#FFFFFF" text-anchor="middle" font-weight="700">4.2</text>
+<text x="318" y="130" font-size="15" fill="#FFFFFF" text-anchor="middle">This release</text>
+<text x="318" y="266" font-size="15.5" fill="#C6CDD3" text-anchor="middle">Traffic, drafting</text>
+<text x="318" y="288.475" font-size="15.5" fill="#C6CDD3" text-anchor="middle">Stock Car 2026</text>
+<text x="318" y="310.95" font-size="15.5" fill="#C6CDD3" text-anchor="middle">Gas stations, lit rooms</text>
+<path d="M521 136V190" fill="none" stroke="#C6CDD3" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="434" y="72" width="175" height="72" rx="8" fill="#5B6672" stroke="#F4EFE4" stroke-width="2.5"/>
+<text x="521" y="106" font-size="25" fill="#FFFFFF" text-anchor="middle" font-weight="700">Next</text>
+<text x="521" y="130" font-size="15" fill="#FFFFFF" text-anchor="middle">Working on it</text>
+<text x="521" y="266" font-size="15.5" fill="#C6CDD3" text-anchor="middle">Cars that react to hits</text>
+<text x="521" y="288.475" font-size="15.5" fill="#C6CDD3" text-anchor="middle">Smoother road joins</text>
+<text x="521" y="310.95" font-size="15.5" fill="#C6CDD3" text-anchor="middle">More cars</text>
+<path d="M724 136V190" fill="none" stroke="#C6CDD3" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="637" y="72" width="175" height="72" rx="8" fill="#5B6672" stroke="#F4EFE4" stroke-width="2.5"/>
+<text x="724" y="106" font-size="25" fill="#FFFFFF" text-anchor="middle" font-weight="700">Later</text>
+<text x="724" y="130" font-size="15" fill="#FFFFFF" text-anchor="middle">Ideas</text>
+<text x="724" y="266" font-size="15.5" fill="#C6CDD3" text-anchor="middle">A garage</text>
+<text x="724" y="288.475" font-size="15.5" fill="#C6CDD3" text-anchor="middle">Qualifying</text>
+<text x="724" y="310.95" font-size="15.5" fill="#C6CDD3" text-anchor="middle">Faster return visits</text>
+<g transform="translate(318 227) scale(0.75)">
+<rect x="-32" y="-14" width="64" height="28" rx="9" fill="#F5B53F"/>
+<path d="M12-10Q18 0 12 10L4 8V-8Z" fill="#1B2128" stroke="#1B2128" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-22-9L-16-7V7L-22 9Z" fill="#1B2128" stroke="#1B2128" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</svg>

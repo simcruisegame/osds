@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="292" viewBox="0 0 840 292" role="img" aria-labelledby="t" font-family="Overpass, 'Segoe UI', Arial, Helvetica, sans-serif">
+<title id="t">Drafting: close behind another car</title>
+<rect x="0" y="0" width="840" height="292" rx="16" fill="#1B2128"/>
+<text x="28" y="46" font-size="26" fill="#F4EFE4" font-weight="700">Drafting: close behind another car</text>
+<rect x="28" y="72" width="382" height="196" rx="10" fill="#28313A"/>
+<rect x="430" y="72" width="382" height="196" rx="10" fill="#28313A"/>
+<text x="48" y="102" font-size="18" fill="#F5B53F" font-weight="700">On the straight: the tow</text>
+<text x="450" y="102" font-size="18" fill="#F5B53F" font-weight="700">In a fast corner: less front grip</text>
+<path d="M44 190H394" fill="none" stroke="#5B6672" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M392 130C350 126 330 122 300 126S220 134 180 130S110 126 50 136" fill="none" stroke="#8CC1F2" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="translate(312 188)">
+<path d="M-58-12Q-60-26-46-29L-28-31Q-14-48 4-48Q22-48 34-31L50-27Q60-24 59-12Z" fill="#E98B7D" stroke="#E98B7D" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-20-31Q-9-42 2-42V-31ZM7-42Q18-42 26-31H7Z" fill="#1B2128" stroke="#1B2128" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="-35" cy="-11" r="11" fill="#0E1216" stroke="#C6CDD3" stroke-width="3"/>
+<circle cx="36" cy="-11" r="11" fill="#0E1216" stroke="#C6CDD3" stroke-width="3"/>
+</g>
+<g transform="translate(140 188)">
+<path d="M-58-12Q-60-26-46-29L-28-31Q-14-48 4-48Q22-48 34-31L50-27Q60-24 59-12Z" fill="#F5B53F" stroke="#F5B53F" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-20-31Q-9-42 2-42V-31ZM7-42Q18-42 26-31H7Z" fill="#1B2128" stroke="#1B2128" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="-35" cy="-11" r="11" fill="#0E1216" stroke="#C6CDD3" stroke-width="3"/>
+<circle cx="36" cy="-11" r="11" fill="#0E1216" stroke="#C6CDD3" stroke-width="3"/>
+</g>
+<text x="48" y="222" font-size="15.5" fill="#C6CDD3">The car ahead cuts the air.</text>
+<text x="48" y="242.925" font-size="15.5" fill="#C6CDD3">You have less drag, so you catch up.</text>
+<path d="M474 202Q590 198 640 140" fill="none" stroke="#3A434C" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M474 202Q590 198 640 140" fill="none" stroke="#C6CDD3" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 8"/>
+<g transform="translate(632 150) rotate(-52) scale(0.55)">
+<rect x="-32" y="-14" width="64" height="28" rx="9" fill="#E98B7D"/>
+<path d="M12-10Q18 0 12 10L4 8V-8Z" fill="#1B2128" stroke="#1B2128" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-22-9L-16-7V7L-22 9Z" fill="#1B2128" stroke="#1B2128" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(572 190) rotate(-18) scale(0.55)">
+<rect x="-32" y="-14" width="64" height="28" rx="9" fill="#F5B53F"/>
+<path d="M12-10Q18 0 12 10L4 8V-8Z" fill="#1B2128" stroke="#1B2128" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-22-9L-16-7V7L-22 9Z" fill="#1B2128" stroke="#1B2128" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<path d="M596 192L656 196M656 196L646.7 190.1M656 196L646.0 200.6" fill="none" stroke="#F5B53F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="666" y="201" font-size="15.5" fill="#F4EFE4">You run wide</text>
+<text x="450" y="250" font-size="15.5" fill="#C6CDD3">Back off a little, then use the next straight.</text>
+</svg>

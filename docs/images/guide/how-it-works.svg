@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="398" viewBox="0 0 840 398" role="img" aria-labelledby="t" font-family="Overpass, 'Segoe UI', Arial, Helvetica, sans-serif">
+<title id="t">How OSDS works</title>
+<rect x="0" y="0" width="840" height="398" rx="16" fill="#1B2128"/>
+<text x="28" y="46" font-size="26" fill="#F4EFE4" font-weight="700">How OSDS works</text>
+<rect x="28" y="72" width="175" height="136" rx="10" fill="#28313A"/>
+<g transform="translate(115 112)">
+<path d="M-26 18V-14L-9-20L9-14L26-20V12L9 18L-9 12ZM-9-20V12M9-14V18" fill="none" stroke="#F5B53F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="115" y="168" font-size="17" fill="#F4EFE4" text-anchor="middle" font-weight="700">Public maps</text>
+<text x="115" y="190" font-size="15" fill="#C6CDD3" text-anchor="middle">roads, hills, photos</text>
+<path d="M208 140L225 140M225 140L215.3 134.7M225 140L215.3 145.3" fill="none" stroke="#F5B53F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="231" y="72" width="175" height="136" rx="10" fill="#28313A"/>
+<g transform="translate(318 112)">
+<path d="M0-22V4M-10-6L0 5L10-6M-22 4V20H22V4" fill="none" stroke="#F5B53F" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="318" y="168" font-size="17" fill="#F4EFE4" text-anchor="middle" font-weight="700">Map helper</text>
+<text x="318" y="190" font-size="15" fill="#C6CDD3" text-anchor="middle">fetches and cleans</text>
+<path d="M411 140L428 140M428 140L418.3 134.7M428 140L418.3 145.3" fill="none" stroke="#F5B53F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="434" y="72" width="175" height="136" rx="10" fill="#28313A"/>
+<g transform="translate(521 112)">
+<rect x="-22" y="-20" width="44" height="11" rx="3" fill="#F5B53F"/>
+<rect x="-22" y="-4" width="44" height="11" rx="3" fill="#F5B53F"/>
+<rect x="-22" y="12" width="44" height="11" rx="3" fill="#F5B53F"/>
+</g>
+<text x="521" y="168" font-size="17" fill="#F4EFE4" text-anchor="middle" font-weight="700">Saved on your PC</text>
+<text x="521" y="190" font-size="15" fill="#C6CDD3" text-anchor="middle">used again next time</text>
+<path d="M614 140L631 140M631 140L621.3 134.7M631 140L621.3 145.3" fill="none" stroke="#F5B53F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="637" y="72" width="175" height="136" rx="10" fill="#28313A"/>
+<g transform="translate(724 112)">
+<path d="M-20 20L-6-18H6L20 20Z" fill="none" stroke="#F4EFE4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0-12V16" fill="none" stroke="#F5B53F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 6"/>
+<g transform="translate(-30 14) scale(0.6)">
+<path d="M0 0V-14" fill="none" stroke="#95BFA8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0-42L-13-10H13Z" fill="#5FC79B" stroke="#5FC79B" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(30 14) scale(0.6)">
+<path d="M0 0V-14" fill="none" stroke="#95BFA8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0-42L-13-10H13Z" fill="#5FC79B" stroke="#5FC79B" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g>
+<text x="724" y="168" font-size="17" fill="#F4EFE4" text-anchor="middle" font-weight="700">World builder</text>
+<text x="724" y="190" font-size="15" fill="#C6CDD3" text-anchor="middle">builds ahead of you</text>
+<rect x="28" y="236" width="175" height="136" rx="10" fill="#28313A"/>
+<g transform="translate(115 276)">
+<g transform="translate(0 0) scale(0.65)">
+<circle cx="0" cy="0" r="32" fill="none" stroke="#F5B53F" stroke-width="7"/>
+<circle cx="0" cy="0" r="8" fill="#F5B53F"/>
+<path d="M-29 0H29M0 5V29" fill="none" stroke="#F5B53F" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g>
+<text x="115" y="332" font-size="17" fill="#F4EFE4" text-anchor="middle" font-weight="700">You</text>
+<text x="115" y="354" font-size="15" fill="#C6CDD3" text-anchor="middle">wheel, pad or keys</text>
+<path d="M208 304L225 304M225 304L215.3 298.7M225 304L215.3 309.3" fill="none" stroke="#F5B53F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="231" y="236" width="175" height="136" rx="10" fill="#28313A"/>
+<g transform="translate(318 276)">
+<g transform="translate(0 18) scale(0.72)">
+<path d="M-58-12Q-60-26-46-29L-28-31Q-14-48 4-48Q22-48 34-31L50-27Q60-24 59-12Z" fill="#F5B53F" stroke="#F5B53F" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-20-31Q-9-42 2-42V-31ZM7-42Q18-42 26-31H7Z" fill="#1B2128" stroke="#1B2128" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="-35" cy="-11" r="11" fill="#0E1216" stroke="#C6CDD3" stroke-width="3"/>
+<circle cx="36" cy="-11" r="11" fill="#0E1216" stroke="#C6CDD3" stroke-width="3"/>
+</g>
+</g>
+<text x="318" y="332" font-size="17" fill="#F4EFE4" text-anchor="middle" font-weight="700">Car physics</text>
+<text x="318" y="354" font-size="15" fill="#C6CDD3" text-anchor="middle">360 steps a second</text>
+<path d="M411 304L428 304M428 304L418.3 298.7M428 304L418.3 309.3" fill="none" stroke="#F5B53F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="434" y="236" width="175" height="136" rx="10" fill="#28313A"/>
+<g transform="translate(521 276)">
+<rect x="-30" y="-20" width="60" height="38" rx="4" fill="#1B2128" stroke="#F5B53F" stroke-width="3"/>
+<path d="M-12 26H12" fill="none" stroke="#F5B53F" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-12 14L-3-10H3L12 14" fill="none" stroke="#F4EFE4" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="521" y="332" font-size="17" fill="#F4EFE4" text-anchor="middle" font-weight="700">Picture and sound</text>
+<text x="521" y="354" font-size="15" fill="#C6CDD3" text-anchor="middle">Unreal Engine 5.8</text>
+<path d="M724 208V304" fill="none" stroke="#F5B53F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M724 304L616 304M616 304L625.7 309.3M616 304L625.7 298.7" fill="none" stroke="#F5B53F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

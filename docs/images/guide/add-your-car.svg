@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="290" viewBox="0 0 840 290" role="img" aria-labelledby="t" font-family="Overpass, 'Segoe UI', Arial, Helvetica, sans-serif">
+<title id="t">Add your own car</title>
+<rect x="0" y="0" width="840" height="290" rx="16" fill="#1B2128"/>
+<text x="28" y="46" font-size="26" fill="#F4EFE4" font-weight="700">Add your own car</text>
+<rect x="28" y="72" width="176.5" height="192" rx="10" fill="#28313A"/>
+<g transform="translate(116.25 134)">
+<g transform="translate(0 22) scale(0.85)">
+<path d="M-58-12Q-60-26-46-29L-28-31Q-14-48 4-48Q22-48 34-31L50-27Q60-24 59-12Z" fill="#F5B53F" stroke="#F5B53F" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-20-31Q-9-42 2-42V-31ZM7-42Q18-42 26-31H7Z" fill="#1B2128" stroke="#1B2128" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="-35" cy="-11" r="11" fill="#0E1216" stroke="#C6CDD3" stroke-width="3"/>
+<circle cx="36" cy="-11" r="11" fill="#0E1216" stroke="#C6CDD3" stroke-width="3"/>
+</g>
+</g>
+<circle cx="52" cy="96" r="17" fill="#F5B53F"/>
+<text x="52" y="102.5" font-size="18" fill="#1B2128" text-anchor="middle" font-weight="700">1</text>
+<text x="116.25" y="204" font-size="19" fill="#F4EFE4" text-anchor="middle" font-weight="700">Get a 3D car</text>
+<text x="116.25" y="230" font-size="15" fill="#C6CDD3" text-anchor="middle">A GLB file: a whole</text>
+<text x="116.25" y="250.25" font-size="15" fill="#C6CDD3" text-anchor="middle">car on four wheels</text>
+<path d="M209.5 140L225.5 140M225.5 140L215.8 134.7M225.5 140L215.8 145.3" fill="none" stroke="#F5B53F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="230.5" y="72" width="176.5" height="192" rx="10" fill="#28313A"/>
+<g transform="translate(318.75 134)">
+<rect x="-44" y="-30" width="88" height="60" rx="6" fill="#1B2128" stroke="#F5B53F" stroke-width="3"/>
+<path d="M-44-15H44" fill="none" stroke="#F5B53F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-28 0H28M-28 14H14" fill="none" stroke="#F4EFE4" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<circle cx="254.5" cy="96" r="17" fill="#F5B53F"/>
+<text x="254.5" y="102.5" font-size="18" fill="#1B2128" text-anchor="middle" font-weight="700">2</text>
+<text x="318.75" y="204" font-size="19" fill="#F4EFE4" text-anchor="middle" font-weight="700">Open the menu</text>
+<text x="318.75" y="230" font-size="15" fill="#C6CDD3" text-anchor="middle">Your car, then</text>
+<text x="318.75" y="250.25" font-size="15" fill="#C6CDD3" text-anchor="middle">Add your car</text>
+<path d="M412 140L428 140M428 140L418.3 134.7M428 140L418.3 145.3" fill="none" stroke="#F5B53F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="433" y="72" width="176.5" height="192" rx="10" fill="#28313A"/>
+<g transform="translate(521.25 134)">
+<path d="M-38 28V-26H-12L-3-16H38V28Z" fill="none" stroke="#F5B53F" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-12 8L-2 17L16-3" fill="none" stroke="#5FC79B" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<circle cx="457" cy="96" r="17" fill="#F5B53F"/>
+<text x="457" y="102.5" font-size="18" fill="#1B2128" text-anchor="middle" font-weight="700">3</text>
+<text x="521.25" y="204" font-size="19" fill="#F4EFE4" text-anchor="middle" font-weight="700">Pick the file</text>
+<text x="521.25" y="230" font-size="15" fill="#C6CDD3" text-anchor="middle">New files in</text>
+<text x="521.25" y="250.25" font-size="15" fill="#C6CDD3" text-anchor="middle">Downloads are listed</text>
+<path d="M614.5 140L630.5 140M630.5 140L620.8 134.7M630.5 140L620.8 145.3" fill="none" stroke="#F5B53F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="635.5" y="72" width="176.5" height="192" rx="10" fill="#28313A"/>
+<g transform="translate(723.75 134)">
+<g transform="translate(0 0)">
+<circle cx="0" cy="0" r="32" fill="none" stroke="#F5B53F" stroke-width="7"/>
+<circle cx="0" cy="0" r="8" fill="#F5B53F"/>
+<path d="M-29 0H29M0 5V29" fill="none" stroke="#F5B53F" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g>
+<circle cx="659.5" cy="96" r="17" fill="#F5B53F"/>
+<text x="659.5" y="102.5" font-size="18" fill="#1B2128" text-anchor="middle" font-weight="700">4</text>
+<text x="723.75" y="204" font-size="19" fill="#F4EFE4" text-anchor="middle" font-weight="700">Pick a feel</text>
+<text x="723.75" y="230" font-size="15" fill="#C6CDD3" text-anchor="middle">Choose which car</text>
+<text x="723.75" y="250.25" font-size="15" fill="#C6CDD3" text-anchor="middle">it drives like</text>
+</svg>

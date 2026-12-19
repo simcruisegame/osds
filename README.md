@@ -28,72 +28,72 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/release-4.1.0/01-hero.jpg" alt="OSDS 4.1: the 2001 Miata in the trees on US 129, Tail of the Dragon" width="900">
+  <img src="docs/images/release-4.1.0/01-hero.jpg" alt="The 2001 Miata on US 129, Tail of the Dragon" width="900">
 </p>
 
-OSDS started with a conversation about driving our favorite roads in a game. [Read the story](docs/release/notes/4.1.0.md#how-osds-started) or try a road you know.
+## Start driving
 
-**[Download 4.1 for Windows](https://github.com/simcruisegame/osds/releases/tag/v4.1.0)** · [Previous version](https://github.com/simcruisegame/osds/releases/tag/v4.0.0)
+![Three steps: download the file that ends in -setup.exe, run it, then drive. Ocean Drive works offline, other places need internet.](docs/images/guide/install-steps.svg)
 
-The turbo Miata can slide on a tight launch. See the [test results](docs/release/v4.1.0-report.md) before choosing a build.
+**[Download for Windows](https://github.com/simcruisegame/osds/releases/latest)** · [Help with installing, and what your PC needs](docs/install.md)
 
-## Your first drive
+![Xbox controller: right trigger go, left trigger brake, left stick steer, B handbrake, Y camera, Menu opens the menu.](docs/images/guide/controller.svg)
 
-1. [Download the Windows installer](https://github.com/simcruisegame/osds/releases) ending in **-setup.exe**. For a portable copy, extract the Windows ZIP and run **OSDS.exe**.
-2. Start on **Ocean Drive** in Miami Beach, which works offline. Or press **/** and enter a US address.
-3. Use **W** to accelerate, **A** and **D** to steer, and **S** to brake. Press **C** to change the view.
+On a keyboard: **W** go, **S** brake, **A** and **D** steer, **C** camera, **/** find a place. [All controls](docs/controls.md)
 
-You'll need 64-bit Windows 10 or 11, 16 GB of RAM and a DirectX 12 graphics card with 6 GB of video memory. New places need internet access. [Installation help](docs/install.md)
-
-| Action | Keyboard | Xbox controller |
-|---|---|---|
-| Accelerate / brake | W / S | RT / LT |
-| Steer | A / D | Left stick |
-| Handbrake | Hold H | Hold B |
-| Automatic / manual | T | Right-stick click |
-| Shift up / down in manual | E / Q | RB / LB |
-| Change camera | C | Y |
-| Return to road / restart | Tap / hold R | Tap / hold View |
-| Pick a car, road or race | Tab | Menu |
-
-[All controls and wheel setup](docs/controls.md) · [What's new in 4.1](docs/release/notes/4.1.0.md) · [Roadmap](docs/roadmap.md)
-
-[Watch the 15-second gameplay intro](https://simcruisegame.github.io/osds/#film)
-
-## Pick a drive
+## Go anywhere in the US
 
 | Ocean Drive, Florida | US 201, Maine |
 |---|---|
 | ![Miata in Miami Beach](docs/images/release-4.1.0/miami-chase.jpg) | ![MINI Cooper S beside the river in Maine](docs/images/release-4.1.0/03.jpg) |
+| **Tail of the Dragon, Tennessee** | **Big Sur, California** |
+| ![Porsche 911 on a forest road](docs/images/release-4.1.0/05.jpg) | ![Porsche 911 above the Pacific](docs/images/release-4.1.0/06.jpg) |
 
-- **Cruise.** Try the 318 curves of the Tail of the Dragon or follow the Pacific coast at Big Sur. Find both under **Famous roads**.
-- **Race.** Choose from [22 ovals and 14 road courses](docs/tracks.md). Chase your best-lap ghost or line up against up to 11 opponents. Use **Race tracks** to reach circuits disconnected from public roads.
-- **Choose from nine cars.** Drive the turbo 2001 Miata, 2015 MINI Cooper S or Porsche 911 Carrera S. Racing options include two generations of Stock Car, Open-Wheel Car, Le Mans Prototype, GT1 and Formula Car. The race cars use estimated specifications. [See the car data](docs/cars.md)
-- **Bring your own car.** In 4.1 you can [import a GLB model](docs/cars.md#add-your-own-car) and choose an existing car for its handling.
+## Race at 36 real tracks
 
-## Under the hood
+![Outlines of the 22 ovals at the same scale, with length and banking.](docs/images/guide/track-ovals.svg)
 
-[Explore the interactive car physics demo](https://simcruisegame.github.io/osds/physics.html) or [read how the simulator works](docs/technical-deep-dive.md).
+Plus [14 road courses](docs/tracks.md). Race up to 11 other cars, or chase your best lap.
 
-![OSDS combines public map data, elevation and aerial photos to build roads and saves reusable data on your PC.](docs/images/road-data.svg)
+## Pick from nine cars
 
-OSDS keeps up to about 2 GiB of shared map data on your PC. Road shapes and elevation take priority over older imagery. A new place can take a minute to sharpen, and missing data can prevent a road from loading. Try Miami Beach when a map service is down.
+![Bar chart of 0-60 mph, stopping from 70 mph and cornering grip for all nine cars. The MINI and the Porsche use real road tests; all other numbers are estimates.](docs/images/guide/cars-compare.svg)
 
-**Known issues.** The first drive can stutter. Try Medium on a laptop. Watch for bumps at tile boundaries, especially on long bridges, and occasional gaps beside roads in Chicago. [Full release history](CHANGELOG.md)
+[More about the cars](docs/cars.md) · [Add your own car](docs/cars.md#add-your-own-car)
 
-## Support OSDS
+## New in 4.2
 
-- [Report a bug](https://github.com/simcruisegame/osds/issues/new?template=bug_report.yml). Include the car, location and what happened just before the problem.
-- [Contribute](CONTRIBUTING.md) a fix, a better explanation or a public data source.
-- **Want to donate?** Email [hello@maeaisolutions.com](mailto:hello@maeaisolutions.com?subject=OSDS%20donation) for donation details. Questions and ideas are welcome too.
+- **Traffic** is on: Off, Reduced or Full.
+- **Drafting:** get a tow behind another car.
+- **Stock Car 2026**, a ninth car.
+- **Gas stations** with canopies and name signs.
+- **Lit rooms** behind windows.
+- **Your head moves** a little in the driver's seat.
 
-## Build from source
+![Drafting: on a straight you catch the car ahead. Close behind in a fast corner you have less front grip.](docs/images/guide/race-draft.svg)
 
-Start with the [Unreal Engine 5.8 build guide](docs/unreal-building.md). It covers Visual Studio, [Bun](https://bun.com/) and the map helper.
+## How it works
 
-[Code layout](docs/unreal-architecture.md) · [Security](SECURITY.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
+![Four steps: the line on the map, the shape of the ground, the width and lanes, then the finished road.](docs/images/guide/road-build.svg)
 
-## License and credits
+[How OSDS works](docs/technical-overview.md) · [Where the world comes from](docs/data-sources.md) · [Play with the car physics](https://simcruisegame.github.io/osds/physics.html)
+
+**Known problems:** the first drive can stutter, a new place can take a minute to get sharp, you may feel bumps on long bridges, and some roads in Chicago have gaps beside them. If a map service is down, a road may not load: try Miami Beach. The turbo Miata can slide on a tight launch.
+
+## Help out
+
+[Report a bug](https://github.com/simcruisegame/osds/issues/new?template=bug_report.yml) · [Contribute](CONTRIBUTING.md) · [Build it yourself](docs/building.md) · [Roadmap](docs/roadmap.md) · [Security](SECURITY.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
+
+### Support OSDS
+
+Want to donate? Email [hello@maeaisolutions.com](mailto:hello@maeaisolutions.com?subject=OSDS%20donation).
+
+## Licence and credits
+
+The code is free to use ([MIT](LICENSE)). Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Everyone we thank: [CREDITS.md](CREDITS.md).
+
+<details>
+<summary>Full credits</summary>
 
 Code: [MIT](LICENSE). Data, imagery, models and fonts keep their own licences: [CREDITS.md](CREDITS.md), [docs/data-sources.md](docs/data-sources.md), [`licenses/`](licenses/), [Credits.txt](Credits.txt).
 
@@ -106,3 +106,5 @@ Code: [MIT](LICENSE). Data, imagery, models and fonts keep their own licences: [
 Car names are trademarks of their owners. OSDS uses them only to name the real cars that the models show.
 
 OSDS was called SimCruise until 2.0.3, and the code kept that name inside until 2.1.1; from 2.1.2 everything is OSDS, and the game moves old settings and the map cache from `%LOCALAPPDATA%\SimCruise` to `%LOCALAPPDATA%\OSDS` on its first start.
+
+</details>

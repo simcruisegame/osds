@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="296" viewBox="0 0 840 296" role="img" aria-labelledby="t" font-family="Overpass, 'Segoe UI', Arial, Helvetica, sans-serif">
+<title id="t">How an engine sound is made</title>
+<rect x="0" y="0" width="840" height="296" rx="16" fill="#1B2128"/>
+<text x="28" y="46" font-size="26" fill="#F4EFE4" font-weight="700">How an engine sound is made</text>
+<rect x="28" y="72" width="175" height="140" rx="10" fill="#28313A"/>
+<g transform="translate(115 118)">
+<path d="M-60 22h8l4-44q6 38 16 44h8l4-38q6 32 16 38h8l4-46q6 40 16 46h8l4-40q6 34 16 40h8" fill="none" stroke="#F5B53F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="115" y="176" font-size="18" fill="#F4EFE4" text-anchor="middle" font-weight="700">Pulses</text>
+<text x="115" y="198" font-size="15" fill="#C6CDD3" text-anchor="middle">each cylinder fires</text>
+<path d="M208 142L225 142M225 142L215.3 136.7M225 142L215.3 147.3" fill="none" stroke="#F5B53F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="231" y="72" width="175" height="140" rx="10" fill="#28313A"/>
+<g transform="translate(318 118)">
+<path d="M-58-14H-20Q0-14 0 0T20 14H58" fill="none" stroke="#F4EFE4" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-58-14H-20Q0-14 0 0T20 14H58" fill="none" stroke="#28313A" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="318" y="176" font-size="18" fill="#F4EFE4" text-anchor="middle" font-weight="700">Pipes</text>
+<text x="318" y="198" font-size="15" fill="#C6CDD3" text-anchor="middle">long or short</text>
+<path d="M411 142L428 142M428 142L418.3 136.7M428 142L418.3 147.3" fill="none" stroke="#F5B53F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="434" y="72" width="175" height="140" rx="10" fill="#28313A"/>
+<g transform="translate(521 118)">
+<path d="M-60 0H60" fill="none" stroke="#F4EFE4" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="-34" y="-16" width="68" height="32" rx="14" fill="#5B6672" stroke="#F4EFE4" stroke-width="3"/>
+</g>
+<text x="521" y="176" font-size="18" fill="#F4EFE4" text-anchor="middle" font-weight="700">Muffler</text>
+<text x="521" y="198" font-size="15" fill="#C6CDD3" text-anchor="middle">takes off the edge</text>
+<path d="M614 142L631 142M631 142L621.3 136.7M631 142L621.3 147.3" fill="none" stroke="#F5B53F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="637" y="72" width="175" height="140" rx="10" fill="#28313A"/>
+<g transform="translate(724 118)">
+<path d="M-60 4q7.5-22 15 0t15 0q7.5-22 15 0t15 0q7.5-22 15 0t15 0q7.5-22 15 0t15 0" fill="none" stroke="#5FC79B" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="724" y="176" font-size="18" fill="#F4EFE4" text-anchor="middle" font-weight="700">Your ears</text>
+<text x="724" y="198" font-size="15" fill="#C6CDD3" text-anchor="middle">inside or outside</text>
+<rect x="231" y="232" width="185" height="38" rx="19" fill="#1F7A57"/>
+<text x="323" y="257" font-size="16" fill="#FFFFFF" text-anchor="middle" font-weight="700">+ air intake</text>
+<rect x="429" y="232" width="185" height="38" rx="19" fill="#1F7A57"/>
+<text x="521" y="257" font-size="16" fill="#FFFFFF" text-anchor="middle" font-weight="700">+ engine block</text>
+<rect x="627" y="232" width="185" height="38" rx="19" fill="#1F7A57"/>
+<text x="719" y="257" font-size="16" fill="#FFFFFF" text-anchor="middle" font-weight="700">+ turbo, if it has one</text>
+<text x="28" y="257" font-size="16.5" fill="#C6CDD3">Also mixed in:</text>
+</svg>
