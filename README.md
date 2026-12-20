@@ -17,6 +17,7 @@
 
 <p align="center">
   <a href="https://simcruisegame.github.io/osds/">Watch the film</a>
+  · <a href="https://youtu.be/p3gRowU2j-Y">How it works, in a minute</a>
   · <a href="https://www.youtube.com/@OSDS-Game">YouTube</a>
   · <a href="docs/controls.md">Controls</a>
   · <a href="CHANGELOG.md">What's new</a>
