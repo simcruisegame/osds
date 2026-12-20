@@ -64,9 +64,11 @@ if (Test-Path -LiteralPath $Stale) {
     if ($Existing.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Refusing to replace the linked package at $Stale" }
     Remove-Item -LiteralPath $Existing.FullName -Recurse -Force
 }
+# OSDS_MAX_JOBS=3 compiles three files at once, for a PC that is short of memory.
+$Jobs = @(if ($env:OSDS_MAX_JOBS) { "-ubtargs=-MaxParallelActions=$([int]$env:OSDS_MAX_JOBS)" })
 Write-Host "BuildCookRun Win64 $Configuration"
 & (Join-Path $EngineDir 'Engine\Build\BatchFiles\RunUAT.bat') BuildCookRun "-project=$Project" -noP4 -platform=Win64 `
-    "-clientconfig=$Configuration" -build -cook -map=/Engine/Maps/Entry -stage -pak -prereqs -archive "-archivedirectory=$Out" -unattended -utf8output
+    "-clientconfig=$Configuration" -build -cook -map=/Engine/Maps/Entry -stage -pak -prereqs -archive "-archivedirectory=$Out" -unattended -utf8output @Jobs
 if ($LASTEXITCODE -ne 0) { throw "BuildCookRun failed ($LASTEXITCODE)" }
 }
 

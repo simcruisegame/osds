@@ -11,8 +11,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/simcruisegame/osds/releases/latest"><b>Download</b></a>
-  · <a href="https://simcruisegame.github.io/osds/">Watch the film</a>
+  <a href="https://github.com/simcruisegame/osds/releases/latest"><img src="docs/images/guide/download-button.svg" alt="Download free for Windows" width="300"></a><br>
+  <sub>Get the file that ends in <b>-setup.exe</b>. Windows may warn you, because the game is not code-signed: click <b>More info</b>, then <b>Run anyway</b>.</sub>
+</p>
+
+<p align="center">
+  <a href="https://simcruisegame.github.io/osds/">Watch the film</a>
+  · <a href="https://www.youtube.com/@OSDS-Game">YouTube</a>
   · <a href="docs/controls.md">Controls</a>
   · <a href="CHANGELOG.md">What's new</a>
 </p>
