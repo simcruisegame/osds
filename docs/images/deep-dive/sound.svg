@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="1010" viewBox="0 0 840 1010" role="img" aria-labelledby="t d" font-family="Overpass, 'Segoe UI', Arial, Helvetica, sans-serif">
+<title id="t">Sound made by math: the engine synth, road and tyre noise, the cabin filter and cars passing by</title><desc id="d">These sounds are computed, not played back: 22,050 or 44,100 values a second. Top: the engine path. Each cylinder fires a pressure pulse at its own crank angle (exhaust valve opens 130 degrees after firing), the pulse runs through the header (smoothed above 4 kHz), the pipe (2.2 kHz) and the tailpipe (1.6 kHz), then the muffler, then either the air outside or the cabin. Middle: where each sound sits in pitch, worked from the code's formulas for a four-cylinder engine at 3000 rpm and a 911 Carrera S tyre at 56 mph (25 m/s): road roar through the body around 85 Hz, engine firing 100 Hz, muffler body 180 Hz, tyre cavity hum about 190 Hz, tread hiss around 525 Hz, wind below about 500 Hz, engine harmonics up to 1600 Hz, rasp 1900 Hz. Inside the cabin a 2400 Hz low-pass filter softens everything above. Bottom: a car passing at 30 m/s (67 mph), 5 m away: its pitch rises 1.6 semitones as it comes, then falls 1.4 semitones as it goes (Doppler, speed of sound 343 m/s). It is heard from 90 m and full volume within 3 m; at most 4 passing cars are voiced at once.</desc>
+<style>@media (prefers-reduced-motion: no-preference){.pulse{animation:pp 1s linear infinite}@keyframes pp{from{transform:translateX(0);opacity:.35}to{transform:translateX(560px);opacity:.35}}}</style>
+<rect width="840" height="1010" rx="16" fill="#1B2128"/>
+<text x="28" y="46" font-size="26" fill="#F4EFE4" font-weight="700" text-anchor="start">Sound made by math</text>
+<text x="28" y="72" font-size="15" fill="#C6CDD3" font-weight="400" text-anchor="start">Each sound is worked out from the physics, many thousand times a second.</text>
+<rect x="720" y="22" width="92" height="34" rx="6" fill="#1F7A57" stroke="#F4EFE4" stroke-width="2"/>
+<text x="766" y="45" font-size="15" fill="#F4EFE4" font-weight="700" text-anchor="middle">Layer 8</text>
+<rect x="28" y="96" width="784" height="210" rx="12" fill="#28313A"/>
+<text x="48" y="126" font-size="17" fill="#F4EFE4" font-weight="700" text-anchor="start">The engine: pulses through pipes</text>
+<rect x="48" y="152" width="128" height="64" rx="10" fill="#F5B53F"/>
+<text x="112.0" y="180" font-size="15.5" fill="#1B2128" font-weight="700" text-anchor="middle">pulses</text>
+<text x="112.0" y="200" font-size="13" fill="#1B2128" font-weight="700" text-anchor="middle">one per cylinder</text>
+<rect x="198" y="152" width="128" height="64" rx="10" fill="#3A444E"/>
+<text x="262.0" y="180" font-size="15.5" fill="#F4EFE4" font-weight="700" text-anchor="middle">header</text>
+<text x="262.0" y="200" font-size="13" fill="#C6CDD3" font-weight="400" text-anchor="middle">softens &gt; 4 kHz</text>
+<path d="M179 184 L194 184" stroke="#F5B53F" stroke-width="3" fill="none"/>
+<rect x="348" y="152" width="128" height="64" rx="10" fill="#3A444E"/>
+<text x="412.0" y="180" font-size="15.5" fill="#F4EFE4" font-weight="700" text-anchor="middle">pipe</text>
+<text x="412.0" y="200" font-size="13" fill="#C6CDD3" font-weight="400" text-anchor="middle">&gt; 2.2 kHz</text>
+<path d="M329 184 L344 184" stroke="#F5B53F" stroke-width="3" fill="none"/>
+<rect x="498" y="152" width="128" height="64" rx="10" fill="#3A444E"/>
+<text x="562.0" y="180" font-size="15.5" fill="#F4EFE4" font-weight="700" text-anchor="middle">tailpipe</text>
+<text x="562.0" y="200" font-size="13" fill="#C6CDD3" font-weight="400" text-anchor="middle">&gt; 1.6 kHz</text>
+<path d="M479 184 L494 184" stroke="#F5B53F" stroke-width="3" fill="none"/>
+<rect x="648" y="152" width="128" height="64" rx="10" fill="#3A444E"/>
+<text x="712.0" y="180" font-size="15.5" fill="#F4EFE4" font-weight="700" text-anchor="middle">muffler</text>
+<text x="712.0" y="200" font-size="13" fill="#C6CDD3" font-weight="400" text-anchor="middle">body, rasp</text>
+<path d="M629 184 L644 184" stroke="#F5B53F" stroke-width="3" fill="none"/>
+<path d="M48 256 L792 256" stroke="#3A444E" stroke-width="1.5" fill="none"/>
+<path d="M60 256 L66 230 L74 262 L82 256" stroke="#8CC0F2" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+<path d="M130 256 L136 230 L144 262 L152 256" stroke="#8CC0F2" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+<path d="M200 256 L206 230 L214 262 L222 256" stroke="#8CC0F2" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+<path d="M270 256 L276 230 L284 262 L292 256" stroke="#8CC0F2" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+<path d="M340 256 L346 230 L354 262 L362 256" stroke="#8CC0F2" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+<path d="M410 256 L416 230 L424 262 L432 256" stroke="#8CC0F2" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+<path d="M480 256 L486 230 L494 262 L502 256" stroke="#8CC0F2" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+<path d="M550 256 L556 230 L564 262 L572 256" stroke="#8CC0F2" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+<rect class="pulse" x="48" y="222" width="14" height="44" rx="4" fill="#F5B53F" opacity="0"/>
+<text x="632" y="260" font-size="13" fill="#C6CDD3" font-weight="400" text-anchor="start">4 cylinders at 3000 rpm:</text>
+<text x="632" y="278" font-size="13" fill="#F4EFE4" font-weight="700" text-anchor="start">100 pulses a second</text>
+<text x="48" y="292" font-size="13.5" fill="#C6CDD3" font-weight="400" text-anchor="start">Louder with throttle; each cylinder a little different, so the idle lopes.</text>
+<rect x="28" y="324" width="784" height="360" rx="12" fill="#28313A"/>
+<text x="48" y="354" font-size="17" fill="#F4EFE4" font-weight="700" text-anchor="start">Where each sound sits</text>
+<text x="48" y="374" font-size="13.5" fill="#C6CDD3" font-weight="400" text-anchor="start">worked from the code at 3000 rpm and 56 mph</text>
+<rect x="626.3894876158671" y="388" width="163.6105123841329" height="258" rx="0" fill="#1F2730"/>
+<path d="M626.3894876158671 388 L626.3894876158671 646" stroke="#8CC0F2" stroke-width="2" fill="none" stroke-dasharray="5 4"/>
+<text x="634.3894876158671" y="406" font-size="13" fill="#8CC0F2" font-weight="700" text-anchor="start">in the cabin:</text>
+<text x="634.3894876158671" y="424" font-size="13" fill="#8CC0F2" font-weight="400" text-anchor="start">softened above 2400 Hz</text>
+<rect x="100.32346796751185" y="398" width="139.91724713414504" height="12" rx="6" fill="#4E9BE6"/>
+<text x="250.2407151016569" y="409" font-size="13.5" fill="#F4EFE4" font-weight="700" text-anchor="start">road roar</text>
+<circle cx="194.5" cy="432" r="7" fill="#C98A1B"/>
+<text x="206.51676283393707" y="437" font-size="13.5" fill="#F4EFE4" font-weight="700" text-anchor="start">engine firing</text>
+<rect x="249.61630815016642" y="454" width="48.92156331350313" height="12" rx="6" fill="#C98A1B"/>
+<text x="308.53787146366955" y="465" font-size="13.5" fill="#F4EFE4" font-weight="700" text-anchor="start">muffler body</text>
+<circle cx="282.5" cy="488" r="7" fill="#4E9BE6"/>
+<text x="294.4530456288842" y="493" font-size="13.5" fill="#F4EFE4" font-weight="700" text-anchor="start">tyre cavity hum</text>
+<rect x="70.0" y="510" width="343.22682053429924" height="12" rx="6" fill="#4E9BE6"/>
+<text x="423.22682053429924" y="521" font-size="13.5" fill="#F4EFE4" font-weight="700" text-anchor="start">wind</text>
+<rect x="356.7615129743417" y="538" width="125.33786623475629" height="12" rx="6" fill="#4E9BE6"/>
+<text x="492.099379209098" y="549" font-size="13.5" fill="#F4EFE4" font-weight="700" text-anchor="start">tread hiss</text>
+<rect x="194.51676283393707" y="566" width="376.77317946570065" height="12" rx="6" fill="#C98A1B"/>
+<text x="581.2899422996377" y="577" font-size="13.5" fill="#F4EFE4" font-weight="700" text-anchor="start">engine harmonics</text>
+<rect x="562.5196607169539" y="594" width="63.869826898913175" height="12" rx="6" fill="#C98A1B"/>
+<text x="636.3894876158671" y="605" font-size="13.5" fill="#F4EFE4" font-weight="700" text-anchor="start">rasp</text>
+<path d="M100.32346796751185 646 L100.32346796751185 651" stroke="#C6CDD3" stroke-width="1.5" fill="none"/>
+<text x="100.32346796751185" y="666" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">50</text>
+<path d="M194.51676283393707 646 L194.51676283393707 651" stroke="#C6CDD3" stroke-width="1.5" fill="none"/>
+<text x="194.51676283393707" y="666" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">100</text>
+<path d="M288.71005770036226 646 L288.71005770036226 651" stroke="#C6CDD3" stroke-width="1.5" fill="none"/>
+<text x="288.71005770036226" y="666" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">200</text>
+<path d="M413.22682053429924 646 L413.22682053429924 651" stroke="#C6CDD3" stroke-width="1.5" fill="none"/>
+<text x="413.22682053429924" y="666" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">500</text>
+<path d="M507.4201154007244 646 L507.4201154007244 651" stroke="#C6CDD3" stroke-width="1.5" fill="none"/>
+<text x="507.4201154007244" y="666" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">1k</text>
+<path d="M601.6134102671497 646 L601.6134102671497 651" stroke="#C6CDD3" stroke-width="1.5" fill="none"/>
+<text x="601.6134102671497" y="666" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">2k</text>
+<path d="M726.1301731010866 646 L726.1301731010866 651" stroke="#C6CDD3" stroke-width="1.5" fill="none"/>
+<text x="726.1301731010866" y="666" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">5k Hz</text>
+<path d="M70 646 L790 646" stroke="#C6CDD3" stroke-width="1.5" fill="none"/>
+<rect x="560" y="342" width="14" height="14" rx="3" fill="#C98A1B"/>
+<text x="580" y="354" font-size="13.5" fill="#C6CDD3" font-weight="400" text-anchor="start">engine</text>
+<rect x="650" y="342" width="14" height="14" rx="3" fill="#4E9BE6"/>
+<text x="670" y="354" font-size="13.5" fill="#C6CDD3" font-weight="400" text-anchor="start">road, tyre, air</text>
+<rect x="28" y="704" width="784" height="262" rx="12" fill="#28313A"/>
+<text x="48" y="734" font-size="17" fill="#F4EFE4" font-weight="700" text-anchor="start">A car passes at 67 mph, 5 m away</text>
+<text x="48" y="754" font-size="13.5" fill="#C6CDD3" font-weight="400" text-anchor="start">its pitch, in semitones, as it comes and goes</text>
+<path d="M110 888 L520 888" stroke="#3A444E" stroke-width="1" fill="none"/>
+<text x="102" y="892" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="end">-1</text>
+<path d="M110 854 L520 854" stroke="#3A444E" stroke-width="1" fill="none"/>
+<text x="102" y="858" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="end">0</text>
+<path d="M110 820 L520 820" stroke="#3A444E" stroke-width="1" fill="none"/>
+<text x="102" y="824" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="end">+1</text>
+<path d="M110.0 800.2 L111.7 800.2 L113.4 800.2 L115.1 800.2 L116.8 800.2 L118.5 800.2 L120.2 800.2 L122.0 800.2 L123.7 800.2 L125.4 800.2 L127.1 800.2 L128.8 800.2 L130.5 800.2 L132.2 800.2 L133.9 800.2 L135.6 800.2 L137.3 800.2 L139.0 800.2 L140.8 800.2 L142.5 800.2 L144.2 800.3 L145.9 800.3 L147.6 800.3 L149.3 800.3 L151.0 800.3 L152.7 800.3 L154.4 800.3 L156.1 800.3 L157.8 800.3 L159.5 800.3 L161.2 800.3 L163.0 800.3 L164.7 800.3 L166.4 800.3 L168.1 800.3 L169.8 800.3 L171.5 800.3 L173.2 800.3 L174.9 800.3 L176.6 800.3 L178.3 800.3 L180.0 800.3 L181.8 800.3 L183.5 800.3 L185.2 800.3 L186.9 800.3 L188.6 800.4 L190.3 800.4 L192.0 800.4 L193.7 800.4 L195.4 800.4 L197.1 800.4 L198.8 800.4 L200.5 800.4 L202.2 800.4 L204.0 800.4 L205.7 800.4 L207.4 800.4 L209.1 800.4 L210.8 800.5 L212.5 800.5 L214.2 800.5 L215.9 800.5 L217.6 800.5 L219.3 800.5 L221.0 800.5 L222.8 800.6 L224.5 800.6 L226.2 800.6 L227.9 800.6 L229.6 800.6 L231.3 800.6 L233.0 800.7 L234.7 800.7 L236.4 800.7 L238.1 800.7 L239.8 800.8 L241.5 800.8 L243.2 800.8 L245.0 800.9 L246.7 800.9 L248.4 800.9 L250.1 801.0 L251.8 801.0 L253.5 801.1 L255.2 801.1 L256.9 801.2 L258.6 801.2 L260.3 801.3 L262.0 801.4 L263.8 801.5 L265.5 801.6 L267.2 801.7 L268.9 801.8 L270.6 801.9 L272.3 802.0 L274.0 802.2 L275.7 802.4 L277.4 802.5 L279.1 802.8 L280.8 803.0 L282.5 803.3 L284.2 803.6 L286.0 804.0 L287.7 804.4 L289.4 805.0 L291.1 805.6 L292.8 806.3 L294.5 807.2 L296.2 808.2 L297.9 809.5 L299.6 811.1 L301.3 813.1 L303.0 815.5 L304.8 818.5 L306.5 822.3 L308.2 826.9 L309.9 832.5 L311.6 839.0 L313.3 846.3 L315.0 854.0 L316.7 861.6 L318.4 868.6 L320.1 874.8 L321.8 879.9 L323.5 884.1 L325.2 887.5 L327.0 890.1 L328.7 892.3 L330.4 894.0 L332.1 895.3 L333.8 896.5 L335.5 897.4 L337.2 898.1 L338.9 898.7 L340.6 899.3 L342.3 899.7 L344.0 900.1 L345.8 900.4 L347.5 900.7 L349.2 900.9 L350.9 901.1 L352.6 901.3 L354.3 901.5 L356.0 901.6 L357.7 901.8 L359.4 901.9 L361.1 902.0 L362.8 902.1 L364.5 902.1 L366.2 902.2 L368.0 902.3 L369.7 902.4 L371.4 902.4 L373.1 902.5 L374.8 902.5 L376.5 902.6 L378.2 902.6 L379.9 902.6 L381.6 902.7 L383.3 902.7 L385.0 902.7 L386.8 902.8 L388.5 902.8 L390.2 902.8 L391.9 902.8 L393.6 902.9 L395.3 902.9 L397.0 902.9 L398.7 902.9 L400.4 902.9 L402.1 903.0 L403.8 903.0 L405.5 903.0 L407.3 903.0 L409.0 903.0 L410.7 903.0 L412.4 903.0 L414.1 903.0 L415.8 903.1 L417.5 903.1 L419.2 903.1 L420.9 903.1 L422.6 903.1 L424.3 903.1 L426.0 903.1 L427.8 903.1 L429.5 903.1 L431.2 903.1 L432.9 903.1 L434.6 903.1 L436.3 903.1 L438.0 903.2 L439.7 903.2 L441.4 903.2 L443.1 903.2 L444.8 903.2 L446.5 903.2 L448.2 903.2 L450.0 903.2 L451.7 903.2 L453.4 903.2 L455.1 903.2 L456.8 903.2 L458.5 903.2 L460.2 903.2 L461.9 903.2 L463.6 903.2 L465.3 903.2 L467.0 903.2 L468.8 903.2 L470.5 903.2 L472.2 903.2 L473.9 903.2 L475.6 903.2 L477.3 903.2 L479.0 903.2 L480.7 903.2 L482.4 903.2 L484.1 903.2 L485.8 903.2 L487.5 903.3 L489.3 903.3 L491.0 903.3 L492.7 903.3 L494.4 903.3 L496.1 903.3 L497.8 903.3 L499.5 903.3 L501.2 903.3 L502.9 903.3 L504.6 903.3 L506.3 903.3 L508.0 903.3 L509.8 903.3 L511.5 903.3 L513.2 903.3 L514.9 903.3 L516.6 903.3 L518.3 903.3 L520.0 903.3" stroke="#C98A1B" stroke-width="3" fill="none"/>
+<text x="110" y="928.8" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="start">3 s before</text>
+<text x="520" y="928.8" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="end">3 s after</text>
+<text x="315.0" y="928.8" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">passing</text>
+<text x="116" y="791.6" font-size="13" fill="#F4EFE4" font-weight="700" text-anchor="start">+1.6 coming</text>
+<text x="520" y="893.3" font-size="13" fill="#F4EFE4" font-weight="700" text-anchor="end">-1.4 going</text>
+<text x="560" y="796" font-size="14.5" fill="#F4EFE4" font-weight="700" text-anchor="start">Heard from 90 m</text>
+<text x="560" y="815" font-size="13" fill="#C6CDD3" font-weight="400" text-anchor="start">full volume within 3 m</text>
+<text x="560" y="842" font-size="14.5" fill="#F4EFE4" font-weight="700" text-anchor="start">4 cars at most</text>
+<text x="560" y="861" font-size="13" fill="#C6CDD3" font-weight="400" text-anchor="start">voiced at the same time</text>
+<text x="560" y="888" font-size="14.5" fill="#F4EFE4" font-weight="700" text-anchor="start">Inside your car</text>
+<text x="560" y="907" font-size="13" fill="#C6CDD3" font-weight="400" text-anchor="start">half as loud, through the 2400 Hz filter</text>
+<text x="28" y="992" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="start">Formulas from the OSDS audio code (engine synths, road noise, car acoustics, pass-by). Pitches are worked examples, not recordings.</text>
+</svg>
