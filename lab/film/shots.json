@@ -22,7 +22,6 @@
   {"shot": "pack", "in": 460, "from": 36, "to": 39, "speed": 1.4, "punch": true},
   {"shot": "pack", "in": 345, "from": 39, "to": 41.5, "speed": 1.4},
   {"shot": "pack", "in": 910, "from": 41.5, "to": 44, "speed": 1.4, "punch": true},
-  {"shot": "lake", "in": 119, "from": 44, "to": 48, "text": [{"say": "Silly, cars don't swim", "size": 96, "at": 0.75, "y": "h*0.24"}]},
-  {"shot": "monument", "in": 152, "from": 48, "to": 56, "speed": 0.7, "flash": true, "fade_out": 0.6, "text": [{"say": "OSDS", "size": 300, "y": "h*0.07"}, {"say": "Drive anywhere in the US", "size": 84, "y": "h*0.305", "at": 0.45}]}
+  {"shot": "monument", "in": 152, "from": 44, "to": 52, "speed": 0.7, "flash": true, "fade_out": 0.6, "text": [{"say": "OSDS", "size": 300, "y": "h*0.07"}, {"say": "Drive anywhere in the US", "size": 84, "y": "h*0.305", "at": 0.45}]}
  ]
 }
