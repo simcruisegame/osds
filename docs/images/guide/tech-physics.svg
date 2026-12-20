@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="840" height="1060" viewBox="0 0 840 1060" role="img" aria-labelledby="t" font-family="Overpass, 'Segoe UI', Arial, Helvetica, sans-serif">
-<title id="t">Everything that moves the car: nine parts inside it and nine forces from outside</title>
+<title id="t">What the car physics works out: nine parts inside it and nine forces from outside</title>
 <style>@media (prefers-reduced-motion: no-preference){@keyframes r{to{transform:rotate(360deg)}}.w{animation:r 1.6s linear infinite}@keyframes l{to{stroke-dashoffset:-46}}.lane{animation:l .6s linear infinite}@keyframes f{0%,100%{opacity:1}50%{opacity:.45}}.f{animation:f 2.4s ease-in-out infinite}}</style>
 <rect width="840" height="1060" rx="16" fill="#1B2128"/>
-<text x="28" y="46" font-size="26" fill="#F4EFE4" font-weight="700" text-anchor="start">Everything that moves the car</text>
+<text x="28" y="46" font-size="26" fill="#F4EFE4" font-weight="700" text-anchor="start">What the physics works out</text>
 <circle cx="566" cy="38" r="14" fill="#F5B53F" stroke="#1B2128" stroke-width="3"/>
 <text x="566" y="43.5" font-size="16" fill="#1B2128" font-weight="700" text-anchor="middle">1</text>
 <text x="586" y="44" font-size="15" fill="#C6CDD3" font-weight="400" text-anchor="start">inside the car</text>
@@ -109,77 +109,77 @@
 <circle cx="42" cy="560" r="14" fill="#F5B53F" stroke="#1B2128" stroke-width="3"/>
 <text x="42" y="565.5" font-size="16" fill="#1B2128" font-weight="700" text-anchor="middle">1</text>
 <text x="68" y="558" font-size="16.5" fill="#F4EFE4" font-weight="700" text-anchor="start">Engine</text>
-<text x="68" y="577" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">pulls harder at some speeds than others</text>
+<text x="68" y="577" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">its own torque curve, engine braking, rev limit</text>
 <circle cx="42" cy="605" r="14" fill="#F5B53F" stroke="#1B2128" stroke-width="3"/>
 <text x="42" y="610.5" font-size="16" fill="#1B2128" font-weight="700" text-anchor="middle">2</text>
 <text x="68" y="603" font-size="16.5" fill="#F4EFE4" font-weight="700" text-anchor="start">Turbo</text>
-<text x="68" y="622" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">takes a moment to build its push</text>
+<text x="68" y="622" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">spool, lag, boost and blow-off</text>
 <circle cx="42" cy="650" r="14" fill="#F5B53F" stroke="#1B2128" stroke-width="3"/>
 <text x="42" y="655.5" font-size="16" fill="#1B2128" font-weight="700" text-anchor="middle">3</text>
 <text x="68" y="648" font-size="16.5" fill="#F4EFE4" font-weight="700" text-anchor="start">Clutch and gears</text>
-<text x="68" y="667" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">trade speed for pull</text>
+<text x="68" y="667" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">real ratios; blips the gas on a downshift</text>
 <circle cx="42" cy="695" r="14" fill="#F5B53F" stroke="#1B2128" stroke-width="3"/>
 <text x="42" y="700.5" font-size="16" fill="#1B2128" font-weight="700" text-anchor="middle">4</text>
 <text x="68" y="693" font-size="16.5" fill="#F4EFE4" font-weight="700" text-anchor="start">Differential</text>
-<text x="68" y="712" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">lets the driven wheels turn apart</text>
+<text x="68" y="712" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">open, limited slip or all-wheel drive</text>
 <circle cx="42" cy="740" r="14" fill="#F5B53F" stroke="#1B2128" stroke-width="3"/>
 <text x="42" y="745.5" font-size="16" fill="#1B2128" font-weight="700" text-anchor="middle">5</text>
-<text x="68" y="738" font-size="16.5" fill="#F4EFE4" font-weight="700" text-anchor="start">Steering</text>
-<text x="68" y="757" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">turns the wheels, with a real car's ratio</text>
+<text x="68" y="738" font-size="16.5" fill="#F4EFE4" font-weight="700" text-anchor="start">Steering and alignment</text>
+<text x="68" y="757" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">real ratio, camber, caster and toe</text>
 <circle cx="42" cy="785" r="14" fill="#F5B53F" stroke="#1B2128" stroke-width="3"/>
 <text x="42" y="790.5" font-size="16" fill="#1B2128" font-weight="700" text-anchor="middle">6</text>
 <text x="68" y="783" font-size="16.5" fill="#F4EFE4" font-weight="700" text-anchor="start">Springs, dampers, roll bars</text>
-<text x="68" y="802" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">let the body lean, dip and settle</text>
+<text x="68" y="802" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">damper dyno curves, bump stops, anti-dive</text>
 <circle cx="42" cy="830" r="14" fill="#F5B53F" stroke="#1B2128" stroke-width="3"/>
 <text x="42" y="835.5" font-size="16" fill="#1B2128" font-weight="700" text-anchor="middle">7</text>
 <text x="68" y="828" font-size="16.5" fill="#F4EFE4" font-weight="700" text-anchor="start">Brakes</text>
-<text x="68" y="847" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">get hot, then bite less</text>
+<text x="68" y="847" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">front to rear bias, disc heat and fade</text>
 <circle cx="42" cy="875" r="14" fill="#F5B53F" stroke="#1B2128" stroke-width="3"/>
 <text x="42" y="880.5" font-size="16" fill="#1B2128" font-weight="700" text-anchor="middle">8</text>
 <text x="68" y="873" font-size="16.5" fill="#F4EFE4" font-weight="700" text-anchor="start">Tires</text>
-<text x="68" y="892" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">grip, slip, warm up; pressure counts</text>
+<text x="68" y="892" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">slip angle, load, pressure, 3 temperatures</text>
 <circle cx="42" cy="920" r="14" fill="#F5B53F" stroke="#1B2128" stroke-width="3"/>
 <text x="42" y="925.5" font-size="16" fill="#1B2128" font-weight="700" text-anchor="middle">9</text>
 <text x="68" y="918" font-size="16.5" fill="#F4EFE4" font-weight="700" text-anchor="start">Driver aids</text>
-<text x="68" y="937" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">stop wheels locking or spinning</text>
+<text x="68" y="937" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">ABS, traction and stability, if the car has them</text>
 <text x="430" y="528" font-size="20" fill="#8CC0F2" font-weight="700" text-anchor="start">From outside</text>
 <circle cx="444" cy="560" r="14" fill="#8CC0F2" stroke="#1B2128" stroke-width="3"/>
 <text x="444" y="565.5" font-size="16" fill="#1B2128" font-weight="700" text-anchor="middle">A</text>
-<text x="470" y="558" font-size="16.5" fill="#F4EFE4" font-weight="700" text-anchor="start">Air</text>
-<text x="470" y="577" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">holds you back, more with speed</text>
+<text x="470" y="558" font-size="16.5" fill="#F4EFE4" font-weight="700" text-anchor="start">Drag</text>
+<text x="470" y="577" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">4 times the drag at twice the speed</text>
 <circle cx="444" cy="605" r="14" fill="#8CC0F2" stroke="#1B2128" stroke-width="3"/>
 <text x="444" y="610.5" font-size="16" fill="#1B2128" font-weight="700" text-anchor="middle">B</text>
 <text x="470" y="603" font-size="16.5" fill="#F4EFE4" font-weight="700" text-anchor="start">Wind</text>
-<text x="470" y="622" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">helps or slows you</text>
+<text x="470" y="622" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">live wind: a headwind costs top speed</text>
 <circle cx="444" cy="650" r="14" fill="#8CC0F2" stroke="#1B2128" stroke-width="3"/>
 <text x="444" y="655.5" font-size="16" fill="#1B2128" font-weight="700" text-anchor="middle">C</text>
-<text x="470" y="648" font-size="16.5" fill="#F4EFE4" font-weight="700" text-anchor="start">The car ahead</text>
-<text x="470" y="667" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">cuts the air, so you catch up</text>
+<text x="470" y="648" font-size="16.5" fill="#F4EFE4" font-weight="700" text-anchor="start">Slipstream</text>
+<text x="470" y="667" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">less drag, but your front end goes light</text>
 <circle cx="444" cy="695" r="14" fill="#8CC0F2" stroke="#1B2128" stroke-width="3"/>
 <text x="444" y="700.5" font-size="16" fill="#1B2128" font-weight="700" text-anchor="middle">D</text>
 <text x="470" y="693" font-size="16.5" fill="#F4EFE4" font-weight="700" text-anchor="start">Downforce</text>
-<text x="470" y="712" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">air presses a race car down</text>
+<text x="470" y="712" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">set for each axle, so balance shifts</text>
 <circle cx="444" cy="740" r="14" fill="#8CC0F2" stroke="#1B2128" stroke-width="3"/>
 <text x="444" y="745.5" font-size="16" fill="#1B2128" font-weight="700" text-anchor="middle">E</text>
-<text x="470" y="738" font-size="16.5" fill="#F4EFE4" font-weight="700" text-anchor="start">Weight and hills</text>
-<text x="470" y="757" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">load moves as you turn and brake</text>
+<text x="470" y="738" font-size="16.5" fill="#F4EFE4" font-weight="700" text-anchor="start">Weight transfer</text>
+<text x="470" y="757" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">in corners, over hills, on banking</text>
 <circle cx="444" cy="785" r="14" fill="#8CC0F2" stroke="#1B2128" stroke-width="3"/>
 <text x="444" y="790.5" font-size="16" fill="#1B2128" font-weight="700" text-anchor="middle">F</text>
-<text x="470" y="783" font-size="16.5" fill="#F4EFE4" font-weight="700" text-anchor="start">The road</text>
-<text x="470" y="802" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">bumps, gravel, grass and wet tar</text>
+<text x="470" y="783" font-size="16.5" fill="#F4EFE4" font-weight="700" text-anchor="start">Surface</text>
+<text x="470" y="802" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">asphalt, concrete, gravel, grass, kerbs</text>
 <circle cx="444" cy="830" r="14" fill="#8CC0F2" stroke="#1B2128" stroke-width="3"/>
 <text x="444" y="835.5" font-size="16" fill="#1B2128" font-weight="700" text-anchor="middle">G</text>
-<text x="470" y="828" font-size="16.5" fill="#F4EFE4" font-weight="700" text-anchor="start">Rain and lakes</text>
-<text x="470" y="847" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">tires float up; deep water stops you</text>
+<text x="470" y="828" font-size="16.5" fill="#F4EFE4" font-weight="700" text-anchor="start">Water</text>
+<text x="470" y="847" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">32 psi tires can float from about 58 mph</text>
 <circle cx="444" cy="875" r="14" fill="#8CC0F2" stroke="#1B2128" stroke-width="3"/>
 <text x="444" y="880.5" font-size="16" fill="#1B2128" font-weight="700" text-anchor="middle">H</text>
-<text x="470" y="873" font-size="16.5" fill="#F4EFE4" font-weight="700" text-anchor="start">Heat and height</text>
-<text x="470" y="892" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">thin, hot air makes less power</text>
+<text x="470" y="873" font-size="16.5" fill="#F4EFE4" font-weight="700" text-anchor="start">Air density</text>
+<text x="470" y="892" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">at 5,250 ft, no turbo: about 15% less power</text>
 <circle cx="444" cy="920" r="14" fill="#8CC0F2" stroke="#1B2128" stroke-width="3"/>
 <text x="444" y="925.5" font-size="16" fill="#1B2128" font-weight="700" text-anchor="middle">I</text>
-<text x="470" y="918" font-size="16.5" fill="#F4EFE4" font-weight="700" text-anchor="start">Hits</text>
-<text x="470" y="937" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">other cars, walls and poles</text>
+<text x="470" y="918" font-size="16.5" fill="#F4EFE4" font-weight="700" text-anchor="start">Contact</text>
+<text x="470" y="937" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">cars, walls, poles and trees</text>
 <rect x="28" y="968" width="784" height="64" rx="10" fill="#F5B53F"/>
-<text x="420" y="995" font-size="19" fill="#1B2128" font-weight="700" text-anchor="middle">Add it all up: one push and one twist on the car</text>
-<text x="420" y="1018" font-size="16" fill="#1B2128" font-weight="400" text-anchor="middle">360 times every second</text>
+<text x="420" y="995" font-size="19" fill="#1B2128" font-weight="700" text-anchor="middle">One net force and one torque on the body</text>
+<text x="420" y="1018" font-size="16" fill="#1B2128" font-weight="400" text-anchor="middle">solved 360 times a second, at any frame rate</text>
 </svg>

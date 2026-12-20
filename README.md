@@ -7,7 +7,7 @@
 
 <p align="center">
   <b>Drive any road in the US. Race at 36 real tracks.</b><br>
-  Free and open source, for Windows.
+  Free and open source, for Windows. <a href="mailto:hello@maeaisolutions.com?subject=OSDS%20donation">Donations welcome</a>.
 </p>
 
 <p align="center">
@@ -55,9 +55,15 @@ Nobody built this America by hand. Your PC builds it from public maps while you 
 
 ![A car drives over squares of map. The squares ahead are being built, the ones around the car are ready, the ones behind are saved.](docs/images/guide/tech-ahead.svg)
 
-**The car is real math.**
+**The car is real physics.**
 
-![One car, cut open. Inside: engine, turbo, clutch and gears, differential, steering, springs, brakes, tires and driver aids. From outside: air, wind, the car ahead, downforce, weight and hills, the road, rain and lakes, heat and height, and hits. All of it is added up 360 times a second.](docs/images/guide/tech-physics.svg)
+![One car, cut open. Inside: engine, turbo, clutch and gears, differential, steering and alignment, springs and dampers, brakes, tires and driver aids. From outside: drag, wind, slipstream, downforce, weight transfer, surface, water, air density and contact. They add up to one force and one torque on the body, 360 times a second.](docs/images/guide/tech-physics.svg)
+
+**And we check it against real road tests.**
+
+![Game against real road tests. 911 Carrera S: 0 to 60 in 3.1 seconds, real 3.0; 70 to 0 in 134 feet, real 136. MINI Cooper S: 6.7 seconds, real 6.6; 177 feet, real 172. 1999 Miata: 8.0 seconds, real 8.0; 173 feet, real 173. Cornering grip is within 0.01 g for all three.](docs/images/guide/car-test-sheet.svg)
+
+![Horsepower curves: stock car 670 hp at 8,500 rpm, 911 Carrera S 444 hp at 6,500, turbo Miata 299 hp at 6,500.](docs/images/guide/car-dyno.svg)
 
 ## Start driving
 

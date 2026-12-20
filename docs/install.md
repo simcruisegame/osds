@@ -1,6 +1,6 @@
 # Install OSDS
 
-OSDS is a free game for Windows PCs.
+OSDS is a free game for Windows PCs. [Donations are welcome](mailto:hello@maeaisolutions.com?subject=OSDS%20donation).
 
 ![Three steps: download the file that ends in -setup.exe, run it and click More info then Run anyway if Windows warns you, then drive. Ocean Drive works offline, other places need internet.](images/guide/install-steps.svg)
 
