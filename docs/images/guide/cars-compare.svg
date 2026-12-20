@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="488" viewBox="0 0 840 488" role="img" aria-labelledby="t" font-family="Overpass, 'Segoe UI', Arial, Helvetica, sans-serif">
+<title id="t">The numbers each car aims for</title>
+<rect x="0" y="0" width="840" height="488" rx="16" fill="#1B2128"/>
+<text x="28" y="46" font-size="26" fill="#F4EFE4" font-weight="700">The numbers each car aims for</text>
+<defs>
+<pattern id="est" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+<rect width="7" height="7" fill="#4A4232"/>
+<rect width="2.5" height="7" fill="#F5B53F"/>
+</pattern>
+</defs>
+<text x="216" y="82" font-size="17" fill="#F4EFE4" font-weight="700">0-60 mph</text>
+<text x="216" y="102" font-size="14.5" fill="#C6CDD3">seconds, shorter is quicker</text>
+<text x="420" y="82" font-size="17" fill="#F4EFE4" font-weight="700">Stopping from 70 mph</text>
+<text x="420" y="102" font-size="14.5" fill="#C6CDD3">feet, shorter is better</text>
+<text x="624" y="82" font-size="17" fill="#F4EFE4" font-weight="700">Grip in a corner</text>
+<text x="624" y="102" font-size="14.5" fill="#C6CDD3">g, longer is better</text>
+<text x="28" y="135" font-size="16" fill="#F4EFE4">2001 Miata (turbo)</text>
+<rect x="216" y="121" width="100" height="18" rx="4" fill="url(#est)" stroke="#F5B53F" stroke-width="1"/>
+<text x="324" y="136" font-size="15.5" fill="#F4EFE4">5</text>
+<rect x="420" y="121" width="124.444" height="18" rx="4" fill="url(#est)" stroke="#F5B53F" stroke-width="1"/>
+<text x="552.444" y="136" font-size="15.5" fill="#F4EFE4">160</text>
+<rect x="624" y="121" width="80" height="18" rx="4" fill="url(#est)" stroke="#F5B53F" stroke-width="1"/>
+<text x="712" y="136" font-size="15.5" fill="#F4EFE4">1.00</text>
+<text x="28" y="169" font-size="16" fill="#F4EFE4">2015 MINI Cooper S</text>
+<rect x="216" y="155" width="132" height="18" rx="4" fill="#F5B53F" stroke="#F5B53F" stroke-width="1"/>
+<text x="356" y="170" font-size="15.5" fill="#F4EFE4">6.6</text>
+<rect x="420" y="155" width="133.778" height="18" rx="4" fill="#F5B53F" stroke="#F5B53F" stroke-width="1"/>
+<text x="561.778" y="170" font-size="15.5" fill="#F4EFE4">172</text>
+<rect x="624" y="155" width="72.8" height="18" rx="4" fill="#F5B53F" stroke="#F5B53F" stroke-width="1"/>
+<text x="704.8" y="170" font-size="15.5" fill="#F4EFE4">0.91</text>
+<text x="28" y="203" font-size="16" fill="#F4EFE4">Porsche 911 Carrera S</text>
+<rect x="216" y="189" width="60" height="18" rx="4" fill="#F5B53F" stroke="#F5B53F" stroke-width="1"/>
+<text x="284" y="204" font-size="15.5" fill="#F4EFE4">3</text>
+<rect x="420" y="189" width="105.778" height="18" rx="4" fill="#F5B53F" stroke="#F5B53F" stroke-width="1"/>
+<text x="533.778" y="204" font-size="15.5" fill="#F4EFE4">136</text>
+<rect x="624" y="189" width="84.8" height="18" rx="4" fill="#F5B53F" stroke="#F5B53F" stroke-width="1"/>
+<text x="716.8" y="204" font-size="15.5" fill="#F4EFE4">1.06</text>
+<text x="28" y="251" font-size="16" fill="#F4EFE4">Stock Car</text>
+<rect x="216" y="237" width="68" height="18" rx="4" fill="url(#est)" stroke="#F5B53F" stroke-width="1"/>
+<text x="292" y="252" font-size="15.5" fill="#F4EFE4">3.4</text>
+<rect x="420" y="237" width="112.778" height="18" rx="4" fill="url(#est)" stroke="#F5B53F" stroke-width="1"/>
+<text x="540.778" y="252" font-size="15.5" fill="#F4EFE4">145</text>
+<rect x="624" y="237" width="109.6" height="18" rx="4" fill="url(#est)" stroke="#F5B53F" stroke-width="1"/>
+<text x="741.6" y="252" font-size="15.5" fill="#F4EFE4">1.37</text>
+<text x="28" y="285" font-size="16" fill="#F4EFE4">Stock Car 2026</text>
+<rect x="216" y="271" width="66" height="18" rx="4" fill="url(#est)" stroke="#F5B53F" stroke-width="1"/>
+<text x="290" y="286" font-size="15.5" fill="#F4EFE4">3.3</text>
+<rect x="420" y="271" width="101.889" height="18" rx="4" fill="url(#est)" stroke="#F5B53F" stroke-width="1"/>
+<text x="529.889" y="286" font-size="15.5" fill="#F4EFE4">131</text>
+<rect x="624" y="271" width="110.4" height="18" rx="4" fill="url(#est)" stroke="#F5B53F" stroke-width="1"/>
+<text x="742.4" y="286" font-size="15.5" fill="#F4EFE4">1.38</text>
+<text x="28" y="319" font-size="16" fill="#F4EFE4">Open-Wheel Car</text>
+<rect x="216" y="305" width="52" height="18" rx="4" fill="url(#est)" stroke="#F5B53F" stroke-width="1"/>
+<text x="276" y="320" font-size="15.5" fill="#F4EFE4">2.6</text>
+<rect x="420" y="305" width="75.4444" height="18" rx="4" fill="url(#est)" stroke="#F5B53F" stroke-width="1"/>
+<text x="503.444" y="320" font-size="15.5" fill="#F4EFE4">97</text>
+<rect x="624" y="305" width="130.4" height="18" rx="4" fill="url(#est)" stroke="#F5B53F" stroke-width="1"/>
+<text x="762.4" y="320" font-size="15.5" fill="#F4EFE4">1.63</text>
+<text x="28" y="353" font-size="16" fill="#F4EFE4">Le Mans Prototype</text>
+<rect x="216" y="339" width="52" height="18" rx="4" fill="url(#est)" stroke="#F5B53F" stroke-width="1"/>
+<text x="276" y="354" font-size="15.5" fill="#F4EFE4">2.6</text>
+<rect x="420" y="339" width="80.8889" height="18" rx="4" fill="url(#est)" stroke="#F5B53F" stroke-width="1"/>
+<text x="508.889" y="354" font-size="15.5" fill="#F4EFE4">104</text>
+<rect x="624" y="339" width="122.4" height="18" rx="4" fill="url(#est)" stroke="#F5B53F" stroke-width="1"/>
+<text x="754.4" y="354" font-size="15.5" fill="#F4EFE4">1.53</text>
+<text x="28" y="387" font-size="16" fill="#F4EFE4">GT1 Race Car</text>
+<rect x="216" y="373" width="55" height="18" rx="4" fill="url(#est)" stroke="#F5B53F" stroke-width="1"/>
+<text x="279" y="388" font-size="15.5" fill="#F4EFE4">2.75</text>
+<rect x="420" y="373" width="87.1111" height="18" rx="4" fill="url(#est)" stroke="#F5B53F" stroke-width="1"/>
+<text x="515.111" y="388" font-size="15.5" fill="#F4EFE4">112</text>
+<rect x="624" y="373" width="112.8" height="18" rx="4" fill="url(#est)" stroke="#F5B53F" stroke-width="1"/>
+<text x="744.8" y="388" font-size="15.5" fill="#F4EFE4">1.41</text>
+<text x="28" y="421" font-size="16" fill="#F4EFE4">Formula Car</text>
+<rect x="216" y="407" width="65" height="18" rx="4" fill="url(#est)" stroke="#F5B53F" stroke-width="1"/>
+<text x="289" y="422" font-size="15.5" fill="#F4EFE4">3.25</text>
+<rect x="420" y="407" width="75.4444" height="18" rx="4" fill="url(#est)" stroke="#F5B53F" stroke-width="1"/>
+<text x="503.444" y="422" font-size="15.5" fill="#F4EFE4">97</text>
+<rect x="624" y="407" width="125.6" height="18" rx="4" fill="url(#est)" stroke="#F5B53F" stroke-width="1"/>
+<text x="757.6" y="422" font-size="15.5" fill="#F4EFE4">1.57</text>
+<rect x="28" y="449" width="26" height="16" rx="4" fill="#F5B53F"/>
+<text x="62" y="462" font-size="15.5" fill="#F4EFE4">From a real road test</text>
+<rect x="250" y="449" width="26" height="16" rx="4" fill="url(#est)" stroke="#F5B53F" stroke-width="1"/>
+<text x="284" y="462" font-size="15.5" fill="#F4EFE4">Estimate: no road test found for this car</text>
+</svg>

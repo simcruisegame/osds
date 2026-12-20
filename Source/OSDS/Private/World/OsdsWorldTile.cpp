@@ -48,6 +48,10 @@ namespace
 {
 	TAutoConsoleVariable<int32> CVarSigns(TEXT("osds.World.Signs"), 1,
 		TEXT("1: the named places' lettering on their buildings (tiles installed after the change); 0: none, for measuring their cost."));
+	TAutoConsoleVariable<int32> CVarPaintedRooms(TEXT("osds.World.PaintedRooms"), 1,
+		TEXT("The AI-painted rooms behind shop, lobby, home and office windows (data/art/rooms). 0: the drawn rooms. Read when a tile is built."));
+	TAutoConsoleVariable<float> CVarPaintedWear(TEXT("osds.World.PaintedWear"), 1.0f,
+		TEXT("How strong the AI-painted wear on walls, roads and ground is (data/art/surfaces), 0 to 1. 0: off. Read when a tile is built. -OsdsNoPaintedWear turns it off from the start."));
 	TAutoConsoleVariable<int32> CVarParkedCars(TEXT("osds.World.ParkedCars"), 1,
 		TEXT("1: parked cars in the parking lanes' stalls (drawn runs only); 0: empty stalls."));
 
@@ -445,6 +449,9 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 		Mesh->ClearCollisionConvexMeshes(); // public; it rebuilds the collision once
 	});
 
+	Surfaces->WaterLevels = InBuild->WaterLevels;
+	Surfaces->WaterCells = InBuild->WaterCells;
+	Surfaces->TileSizeM = InBuild->TileSizeM;
 	{
 		FScopeLock Lock(&SurfaceLock);
 		SurfaceMap = Surfaces;
@@ -645,6 +652,7 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 			MID->SetVectorParameterValue(TEXT("GrainMean"), Resources->AsphaltMean);
 			MID->SetVectorParameterValue(TEXT("AsphaltMean"), Resources->AsphaltMean);
 			MID->SetScalarParameterValue(TEXT("Lights"), LightsOn);
+			MID->SetScalarParameterValue(TEXT("Day"), DayLevel);
 			// The grass field (world-detail-methods.md): on unless -OsdsNoGrassField; the dry
 			// share comes from the tile's context record (Köppen class and month), and
 			// -OsdsGrassDry=0..1 overrides it.
@@ -678,6 +686,20 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 			if (Resources->FieldNoiseTexture) MID->SetTextureParameterValue(TEXT("FieldNoise"), Resources->FieldNoiseTexture);
 			MID->SetTextureParameterValue(TEXT("DetailNrm"), Resources->DetailNrmTexture);
 			MID->SetScalarParameterValue(TEXT("DetailLayer"), bDetailLayer ? 1.f : 0.f);
+			// The AI-painted rooms behind the windows (lab/rooms).
+			if (Resources->RoomsTexture && CVarPaintedRooms.GetValueOnGameThread() != 0)
+			{
+				MID->SetTextureParameterValue(TEXT("Rooms"), Resources->RoomsTexture);
+				MID->SetScalarParameterValue(TEXT("RoomsOn"), 1.f);
+			}
+			// The AI-painted wear (lab/surfaces) on walls, roads and ground; the props share the wall shader and stay as they are.
+			static const bool bPaintedWear = !FParse::Param(FCommandLine::Get(), TEXT("OsdsNoPaintedWear"));
+			if (bPaintedWear && Resources->WearTexture && (i == static_cast<int32>(EOsdsTileLayer::Building)
+				|| i == static_cast<int32>(EOsdsTileLayer::Asphalt) || i == static_cast<int32>(EOsdsTileLayer::Terrain)))
+			{
+				MID->SetTextureParameterValue(TEXT("Wear"), Resources->WearTexture);
+				MID->SetScalarParameterValue(TEXT("WearOn"), FMath::Clamp(CVarPaintedWear.GetValueOnGameThread(), 0.0f, 1.0f));
+			}
 			// The Material layer (World/OsdsMaterialLayer.h): the buildings only; the props share the shader and keep their look.
 			if (i == static_cast<int32>(EOsdsTileLayer::Building) && Resources->MaterialTableTexture)
 			{
@@ -778,18 +800,20 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 	}
 }
 
-void AOsdsWorldTile::SetLightsOn(float Amount)
+void AOsdsWorldTile::SetLightsOn(float Amount, float Day)
 {
-	if (FMath::Abs(Amount - LightsOn) < 0.01f)
+	if (FMath::Abs(Amount - LightsOn) < 0.01f && FMath::Abs(Day - DayLevel) < 0.01f)
 	{
 		return;
 	}
 	LightsOn = Amount;
+	DayLevel = Day;
 	for (UMaterialInstanceDynamic* MID : Materials)
 	{
 		if (MID)
 		{
 			MID->SetScalarParameterValue(TEXT("Lights"), Amount);
+			MID->SetScalarParameterValue(TEXT("Day"), Day);
 		}
 	}
 }
@@ -948,6 +972,20 @@ void AOsdsWorldTile::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	ParkedCars.Reset();
 	ParkedWaiting.Reset();
 	Super::EndPlay(EndPlayReason);
+}
+
+double AOsdsWorldTile::WaterDepthM(const FVector& GroundCm) const
+{
+	TSharedPtr<const FSurfaceMap, ESPMode::ThreadSafe> Map;
+	{
+		FScopeLock Lock(&SurfaceLock);
+		Map = SurfaceMap;
+	}
+	if (!Map.IsValid() || Map->WaterLevels.IsEmpty() || Map->TileSizeM <= 0.0) return 0.0;
+	const FVector Local = (GroundCm - GetActorLocation()) / 100.0;
+	const int32 I = FMath::FloorToInt32(Local.X / Map->TileSizeM * Map->WaterCells), J = FMath::FloorToInt32(Local.Y / Map->TileSizeM * Map->WaterCells);
+	if (I < 0 || J < 0 || I >= Map->WaterCells || J >= Map->WaterCells) return 0.0;
+	return FMath::Max(0.0, static_cast<double>(Map->WaterLevels[J * Map->WaterCells + I]) - Local.Z);
 }
 
 EOsdsTileLayer AOsdsWorldTile::LayerAtFace(int32 FaceIndex) const

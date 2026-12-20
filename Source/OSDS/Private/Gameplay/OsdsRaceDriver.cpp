@@ -124,8 +124,16 @@ FOsdsRaceDriverControls FOsdsRaceDriver::Drive(const FOsdsRaceDriverView& View, 
 		return (Gr == TNumericLimits<double>::Max() || FMath::IsNaN(Gr)) ? View.GradeRad : Gr;
 	};
 	const double LatG = FMath::Max(Car.GripG * Skill.GripShare, 0.3) * G;
-	double Want = Plan[At];
+	// In a tow the same power holds a higher speed (drag power goes with its cube): where the plan is set by the
+	// engine and not by a corner, the driver keeps the throttle down past it. No tow helps in a corner.
+	const double TowGain = FMath::Pow(FMath::Clamp(View.DragShare, 0.5, 1.0), -1.0 / 3.0);
+	auto Towed = [&](int32 i, double PlanMps)
+	{
+		return PlanMps * FMath::Lerp(TowGain, 1.0, FMath::Clamp((L.GripUse(LatG / G, i, PlanMps * TowGain) - 0.5) / 0.35, 0.0, 1.0));
+	};
+	double Want = Towed(At, Plan[At]);
 	const double PlanHere = Want;
+	double Slowest = Want;
 	const double Horizon = V * V / (2.0 * FMath::Max(Brake - G * 0.2, 0.3 * G)) + 40.0;
 	double Energy = 0.0, LastD = 0.0;
 	for (int32 k = 1; k * FOsdsRacingLine::StepM <= Horizon && k < N; ++k)
@@ -138,12 +146,18 @@ FOsdsRaceDriverControls FOsdsRaceDriver::Drive(const FOsdsRaceDriverView& View, 
 		const double Decel = FMath::Max(Brake * L.NormalAccel(j, Plan[j]) / G * FMath::Sqrt(1.0 - Used * Used) + G * FMath::Sin(GradeAt(j)), 0.05 * G);
 		Energy += 2.0 * Decel * FMath::Max(D - LastD, 0.0);
 		LastD = D;
-		Want = FMath::Min(Want, FMath::Sqrt(Plan[j] * Plan[j] + Energy));
+		const double There = Towed(j, Plan[j]);
+		Slowest = FMath::Min(Slowest, There);
+		Want = FMath::Min(Want, FMath::Sqrt(There * There + Energy));
 	}
-	// A slower car ahead: hold a gap of 6 m and 0.6 s, closing on it no faster than the gap allows.
+	// A slower car ahead: hold a gap of 6 m and 0.6 s, closing on it no faster than the gap allows. Racing flat out with no
+	// braking in sight a driver sits in the tow instead: 3 m and 0.08 s (about a car length and a half at 60 m/s; estimate),
+	// the gentler drivers further back.
 	if (View.LeaderGapM >= 0.0)
 	{
-		const double Keep = 6.0 + 0.6 * V;
+		const bool bTuck = View.bMayDraft && V > 35.0 && Slowest > 0.95 * V;
+		const double Nerve = FMath::Clamp((Skill.Level - 1) / 4.0, 0.0, 1.0);
+		const double Keep = bTuck ? FMath::Lerp(6.0 + 0.25 * V, 3.0 + 0.08 * V, Nerve) : 6.0 + 0.6 * V;
 		if (View.LeaderGapM < Keep) Want = FMath::Min(Want, View.LeaderSpeedMps - 0.4 * (Keep - View.LeaderGapM));
 		else Want = FMath::Min(Want, FMath::Sqrt(FMath::Square(View.LeaderSpeedMps) + 2.0 * Brake * (View.LeaderGapM - Keep)));
 	}

@@ -3105,6 +3105,47 @@
                    },
                    {
                        "provider":  "polyhaven",
+                       "id":  "clay_roof_tiles_02",
+                       "licence":  "CC0-1.0",
+                       "page":  "https://polyhaven.com/a/clay_roof_tiles_02",
+                       "api":  "https://api.polyhaven.com/files/clay_roof_tiles_02",
+                       "resolution":  "1k",
+                       "fetched":  "2026-12-19",
+                       "files":  [
+                                     {
+                                         "name":  "clay_roof_tiles_02_diff_1k.jpg",
+                                         "bytes":  903929,
+                                         "sha256":  "227a062b38b170e02c27eaa513dae45dc8bc893a62cbd8d0c08e2c32b381fc25",
+                                         "md5":  "43c45fa3ac4c68ffb28aa813cec32608"
+                                     },
+                                     {
+                                         "name":  "clay_roof_tiles_02_nor_gl_1k.jpg",
+                                         "bytes":  990101,
+                                         "sha256":  "1548d3ebce335a4590d9e421556c4189a7b63852c793a568c71b9e533f8b62d5",
+                                         "md5":  "9e24ddc6fbf048291f8e24bfb1f16e6d"
+                                     },
+                                     {
+                                         "name":  "clay_roof_tiles_02_rough_1k.jpg",
+                                         "bytes":  341520,
+                                         "sha256":  "6d7596c4f3644ac50237381aeadf58f9b68a6dddeb66b6eef4f64462dcbbf82f",
+                                         "md5":  "f26a67aa20fbdcb7b70b85ccf4153245"
+                                     },
+                                     {
+                                         "name":  "clay_roof_tiles_02_ao_1k.jpg",
+                                         "bytes":  577838,
+                                         "sha256":  "c4e1bf5a1b51bb49ec08a3afa68941a4d74c4792d38d85576f81ada86d5d8214",
+                                         "md5":  "d3a385916cd071a2449445c8448f7184"
+                                     },
+                                     {
+                                         "name":  "clay_roof_tiles_02_disp_1k.jpg",
+                                         "bytes":  343139,
+                                         "sha256":  "9db154c7a9876a8572c19be25834632549928daff01c84e017302c9d656614b6",
+                                         "md5":  "bbec827c788a4652f11e8f59122dd567"
+                                     }
+                                 ]
+                   },
+                   {
+                       "provider":  "polyhaven",
                        "id":  "coast_sand_01",
                        "licence":  "CC0-1.0",
                        "page":  "https://polyhaven.com/a/coast_sand_01",
@@ -3592,6 +3633,47 @@
                                          "bytes":  868001,
                                          "sha256":  "a0fea34701a09a6d073768ac35d3b979e7ec7befb1fdc83976cd15f8eaeca63e",
                                          "md5":  "a9c72cb0108f1ac54b611798cddc1422"
+                                     }
+                                 ]
+                   },
+                   {
+                       "provider":  "polyhaven",
+                       "id":  "exterior_wall_cladding_02",
+                       "licence":  "CC0-1.0",
+                       "page":  "https://polyhaven.com/a/exterior_wall_cladding_02",
+                       "api":  "https://api.polyhaven.com/files/exterior_wall_cladding_02",
+                       "resolution":  "1k",
+                       "fetched":  "2026-12-19",
+                       "files":  [
+                                     {
+                                         "name":  "exterior_wall_cladding_02_diff_1k.jpg",
+                                         "bytes":  464743,
+                                         "sha256":  "e4b46807b260e5d8b653c942364f1a101ee924b2bfc93a3f9a8fe3f68387d166",
+                                         "md5":  "5849c4b2bac9146a751130e11343c0e2"
+                                     },
+                                     {
+                                         "name":  "exterior_wall_cladding_02_nor_gl_1k.jpg",
+                                         "bytes":  589082,
+                                         "sha256":  "634e3a4b06769819f8e0dfaac870c441a1aed5c8ff58c1ef96d7ecac95413056",
+                                         "md5":  "192931864fc46cb84e7020c53b2e9ac3"
+                                     },
+                                     {
+                                         "name":  "exterior_wall_cladding_02_rough_1k.jpg",
+                                         "bytes":  222982,
+                                         "sha256":  "68526fd457dc7b3e1e266edc83a064a2659ce655e2925bfa8d2ee732a871ca81",
+                                         "md5":  "d286e44852546327883490b919d8c454"
+                                     },
+                                     {
+                                         "name":  "exterior_wall_cladding_02_ao_1k.jpg",
+                                         "bytes":  465450,
+                                         "sha256":  "b40c254f92ae8e4def2846227bb815e4167eb4835aac47000bd4ca7d13e2960b",
+                                         "md5":  "86c60f8f7b9f40f79ba809c69dc77dc2"
+                                     },
+                                     {
+                                         "name":  "exterior_wall_cladding_02_disp_1k.jpg",
+                                         "bytes":  374018,
+                                         "sha256":  "5c61000f70f90b32c451d84501529dacbdb2a4ed7ddaebe64739d17adcc72193",
+                                         "md5":  "1311fae29a84c9ca8769fc4f9f372f9d"
                                      }
                                  ]
                    },
@@ -4827,6 +4909,47 @@
                    },
                    {
                        "provider":  "polyhaven",
+                       "id":  "sandstone_blocks_05",
+                       "licence":  "CC0-1.0",
+                       "page":  "https://polyhaven.com/a/sandstone_blocks_05",
+                       "api":  "https://api.polyhaven.com/files/sandstone_blocks_05",
+                       "resolution":  "1k",
+                       "fetched":  "2026-12-19",
+                       "files":  [
+                                     {
+                                         "name":  "sandstone_blocks_05_diff_1k.jpg",
+                                         "bytes":  635678,
+                                         "sha256":  "d17c322d9e793ab9fc198948a34f2632595560471ff8714f2b0e052bc75c9ee3",
+                                         "md5":  "2c3651fdf1071d7b60d82f0e86953968"
+                                     },
+                                     {
+                                         "name":  "sandstone_blocks_05_nor_gl_1k.jpg",
+                                         "bytes":  1224895,
+                                         "sha256":  "ab42361855310d8de9b11470c6b21e512c9926decd5548dc9e9d72bd6cc06f3e",
+                                         "md5":  "cb9d5f4e66155a34236d6e2420ce276b"
+                                     },
+                                     {
+                                         "name":  "sandstone_blocks_05_rough_1k.jpg",
+                                         "bytes":  210439,
+                                         "sha256":  "4f4d27fc3186e18db5423ddbd41902cd5c5bd5642d4cdea89610c1b5d1f9821d",
+                                         "md5":  "a03b0c00935fb50ebe141a4356abc03b"
+                                     },
+                                     {
+                                         "name":  "sandstone_blocks_05_ao_1k.jpg",
+                                         "bytes":  456460,
+                                         "sha256":  "4a0371a437fdf2937fb8298c1db69f1011228f79cc87cad22f807849666b6acc",
+                                         "md5":  "5a88b99a092b81c716c9bf2da575de7c"
+                                     },
+                                     {
+                                         "name":  "sandstone_blocks_05_disp_1k.jpg",
+                                         "bytes":  169490,
+                                         "sha256":  "6bfbbc7163bbf3914c9572ac529ab9ebbb5f18c1aa87243da70ecc3355040aa4",
+                                         "md5":  "4fa7887b22e39ef0b9851b9425264675"
+                                     }
+                                 ]
+                   },
+                   {
+                       "provider":  "polyhaven",
                        "id":  "sandstone_cracks",
                        "licence":  "CC0-1.0",
                        "page":  "https://polyhaven.com/a/sandstone_cracks",
@@ -5109,6 +5232,47 @@
                                          "bytes":  282756,
                                          "sha256":  "72c6b1f2015cc35c0323c514be5b36a6460917336783aa7fe1200845f38ce56b",
                                          "md5":  "73f9cf2ee82e1a85c86ef9e607f50407"
+                                     }
+                                 ]
+                   },
+                   {
+                       "provider":  "polyhaven",
+                       "id":  "white_stucco_02",
+                       "licence":  "CC0-1.0",
+                       "page":  "https://polyhaven.com/a/white_stucco_02",
+                       "api":  "https://api.polyhaven.com/files/white_stucco_02",
+                       "resolution":  "1k",
+                       "fetched":  "2026-12-19",
+                       "files":  [
+                                     {
+                                         "name":  "white_stucco_02_diff_1k.jpg",
+                                         "bytes":  704132,
+                                         "sha256":  "1bd4c13b65d5a56615ef14d077f39b8907a71ea7cea6c2414cf55f900d03adbc",
+                                         "md5":  "388388828a5999a17da48921494a4039"
+                                     },
+                                     {
+                                         "name":  "white_stucco_02_nor_gl_1k.jpg",
+                                         "bytes":  1223733,
+                                         "sha256":  "539f968b2e74f111e5c4624151c1313725f9e2234b87462f8c0793513bdee669",
+                                         "md5":  "07670dfc9f6198642f621ad1aa5e3e08"
+                                     },
+                                     {
+                                         "name":  "white_stucco_02_rough_1k.jpg",
+                                         "bytes":  453400,
+                                         "sha256":  "2c147915ad5afaa1f43109c05a3a2bb1dfb685813829662706578d33f3b17a43",
+                                         "md5":  "e1959e8627e36625a61e4c618e36c1e5"
+                                     },
+                                     {
+                                         "name":  "white_stucco_02_ao_1k.jpg",
+                                         "bytes":  956768,
+                                         "sha256":  "d62f66544379e3099781e6ec63be7e64f9064512501fd450ceb0bc837aa93277",
+                                         "md5":  "62496131ecfcbb49bdd13674ece5f551"
+                                     },
+                                     {
+                                         "name":  "white_stucco_02_disp_1k.jpg",
+                                         "bytes":  474786,
+                                         "sha256":  "d4cd39b3cf14e5f9905acfb0feaa43a5e7618f5139257b6b232dab906399a97a",
+                                         "md5":  "f917d0c87a6d536b38303035509b085c"
                                      }
                                  ]
                    },

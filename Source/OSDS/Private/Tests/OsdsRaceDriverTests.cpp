@@ -200,4 +200,52 @@ bool FOsdsRaceGapTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsSlipstreamTest, "OSDS.Gameplay.Race.Slipstream", DriverTestFlags)
+bool FOsdsSlipstreamTest::RunTest(const FString& Parameters)
+{
+	const double Len = 4.9;
+	const double Close = OsdsSlipstream::Wake(0.5 * Len, 0.0, Len), Four = OsdsSlipstream::Wake(4.0 * Len, 0.0, Len);
+	TestTrue(TEXT("the tow is full within a car length"), Close > 0.99);
+	TestTrue(TEXT("some is left at four lengths, less than half"), Four > 0.1 && Four < 0.5);
+	TestEqual(TEXT("none far back"), OsdsSlipstream::Wake(15.0 * Len, 0.0, Len), 0.0);
+	TestEqual(TEXT("none out of line"), OsdsSlipstream::Wake(0.5 * Len, 2.6, Len), 0.0);
+	TestEqual(TEXT("the car ahead gains nothing from a car two lengths back"), OsdsSlipstream::Push(2.0 * Len, 0.0, Len), 0.0);
+	const FOsdsAeroShare Clean = OsdsSlipstream::Share(0.0, 0.0), Tow = OsdsSlipstream::Share(1.0, 0.0), Pushed = OsdsSlipstream::Share(0.0, 1.0);
+	TestTrue(TEXT("clean air changes nothing"), Clean.Drag == 1.0 && Clean.Front == 1.0 && Clean.Rear == 1.0);
+	TestTrue(TEXT("in the tow: less drag, and the front loses more downforce than the rear"), Tow.Drag < 0.8 && Tow.Front < Tow.Rear);
+	TestTrue(TEXT("followed: a little less drag, and only the rear loses downforce"), Pushed.Drag < 1.0 && Pushed.Drag > Tow.Drag && Pushed.Front == 1.0 && Pushed.Rear < 1.0);
+
+	// The driver uses it: on a long straight at the plan's speed, a tow keeps the throttle down, and it sits close.
+	TArray<FVector2d> Loop;
+	for (int32 k = 0; k <= 150; ++k) Loop.Add(FVector2d(20.0 * k, 0.0));
+	for (int32 k = 1; k < 60; ++k) { const double A = -UE_DOUBLE_HALF_PI + UE_DOUBLE_PI * k / 60.0; Loop.Add(FVector2d(3000.0 + 300.0 * FMath::Cos(A), 300.0 + 300.0 * FMath::Sin(A))); }
+	for (int32 k = 150; k >= 0; --k) Loop.Add(FVector2d(20.0 * k, 600.0));
+	for (int32 k = 1; k < 60; ++k) { const double A = UE_DOUBLE_HALF_PI + UE_DOUBLE_PI * k / 60.0; Loop.Add(FVector2d(300.0 * FMath::Cos(A), 300.0 + 300.0 * FMath::Sin(A))); }
+	FOsdsLineCar Car;
+	Car.GripG = 1.3; Car.BrakeG = 1.3; Car.MassKg = 1600.0; Car.WheelPowerW = 450000.0; Car.DragAreaM2 = 0.8; Car.TopSpeedMps = 90.0;
+	FOsdsRacingLine Line;
+	if (!TestTrue(TEXT("the line builds"), Line.Build(Loop, 15.0, FVector2d::ZeroVector, FVector2d(1.0, 0.0), Car))) return false;
+	auto Drive = [&](double DragShare, double Gap, bool bDraft, double Extra)
+	{
+		FOsdsRaceDriver Driver;
+		Driver.Init(&Line, Car, FOsdsRaceSkill::ForLevel(5), 2.8, 0.5, 7);
+		FOsdsRaceDriverView View;
+		const int32 At = Line.Nearest(FVector2d(1500.0, 0.0), INDEX_NONE);
+		View.PosM = Line.Line[At];
+		View.Forward = View.VelocityDir = (Line.Line[Line.Wrap(At + 1)] - Line.Line[At]).GetSafeNormal();
+		View.SpeedMps = Driver.GetPlan()[At] + Extra;
+		View.DragShare = DragShare;
+		View.LeaderGapM = Gap;
+		View.LeaderSpeedMps = View.SpeedMps;
+		View.bMayDraft = bDraft;
+		return Driver.Drive(View, 1.0 / 60.0);
+	};
+	TestTrue(TEXT("over the plan in clean air the driver lifts"), Drive(1.0, -1.0, true, 2.0).Throttle == 0.f);
+	TestTrue(TEXT("in a tow it keeps its foot in"), Drive(0.75, -1.0, true, 2.0).Throttle > 0.5f);
+	TestTrue(TEXT("it sits 12 m behind another car flat out"), Drive(0.75, 12.0, true, 0.0).Throttle > 0.2f);
+	TestTrue(TEXT("but not behind the pace car"), Drive(0.75, 12.0, false, 0.0).Throttle == 0.f);
+	TestTrue(TEXT("the stock car rolls at a road course"), OsdsRaceStart::SeriesStart(EOsdsTrackKind::Road, OsdsRaceStart::ClassOf(TEXT("stockcar"))) == EOsdsStartType::Rolling);
+	return true;
+}
+
 #endif

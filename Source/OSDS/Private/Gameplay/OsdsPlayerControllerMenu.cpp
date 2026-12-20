@@ -5,6 +5,8 @@
 // preference keys as the road atlas's settings.
 
 #include "Gameplay/OsdsPlayerController.h"
+
+#include "Live/OsdsSavedPlaces.h"
 #include "Gameplay/OsdsLapBook.h"
 #include "Gameplay/OsdsLogbook.h"
 #include "Gameplay/OsdsMedals.h"
@@ -245,9 +247,9 @@ FOsdsMenuState AOsdsPlayerController::MenuState() const
 	// The atlas's settings text is "Name · Value".
 	auto AfterDot = [&View](int32 Index) { FString L, R; return View.Settings.IsValidIndex(Index) && View.Settings[Index].Split(TEXT(" · "), &L, &R) ? R : FString(); };
 
-	const float Cars = MenuVar(TEXT("osds.Traffic.Cars"), 20.f);
+	const float TrafficShare = MenuVar(TEXT("osds.Traffic.Share"), 1.f);
 	// The driving update brings the traffic switch (ChangeSetting 13); until then the row says so.
-	Set(EOsdsMenuRow::Traffic, Cars < 0.5f ? TEXT("Off") : Cars < 12.f ? TEXT("Light") : TEXT("Normal"))->bUnavailable = !bTrafficSettingReady();
+	Set(EOsdsMenuRow::Traffic, TrafficShare < 0.01f ? TEXT("Off") : TrafficShare < 0.75f ? TEXT("Reduced") : TEXT("Full"))->bUnavailable = !bTrafficSettingReady();
 	{
 		const UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld());
 		// What Restart does here (RestartDrive): the race, the start box, or the drive's start.
@@ -297,6 +299,10 @@ FOsdsMenuState AOsdsPlayerController::MenuState() const
 	Graphics->Chosen = static_cast<int32>(FOsdsGraphics::SavedChoice());
 	Set(EOsdsMenuRow::Upscaler, FOsdsGraphics::WantsDlss() ? TEXT("DLSS") : TEXT("TSR"))->Chosen = FOsdsGraphics::WantsDlss() ? 1 : 0;
 	Set(EOsdsMenuRow::Season, OsdsSeason::Name(OsdsSeason::Get()))->Chosen = OsdsSeason::Get();
+	Set(EOsdsMenuRow::KeepPlaces, OsdsSavedPlaces::KeepName(OsdsSavedPlaces::GetKeepChoice()))->Chosen = OsdsSavedPlaces::GetKeepChoice();
+	Set(EOsdsMenuRow::PlacesSpace, FString::Printf(TEXT("%d GB"), OsdsSavedPlaces::SpaceGB(OsdsSavedPlaces::GetSpaceChoice())))->Chosen = OsdsSavedPlaces::GetSpaceChoice();
+	if (OsdsSavedPlaces::SizeText().IsEmpty()) { static bool bAsked = false; if (!bAsked) { bAsked = true; OsdsSavedPlaces::RefreshSize(); } }
+	Set(EOsdsMenuRow::ClearPlaces, FPlatformTime::Seconds() < ClearPlacesUntil ? FString(TEXT("Press again")) : OsdsSavedPlaces::SizeText());
 	Set(EOsdsMenuRow::UpdateCheck, UOsdsVersionSubsystem::IsCheckEnabled() ? TEXT("On") : TEXT("Off"))->Chosen = UOsdsVersionSubsystem::IsCheckEnabled() ? 0 : 1;
 
 	Set(EOsdsMenuRow::StartScreen, OsdsStartScreen::IsEnabled() ? TEXT("On") : TEXT("Off"))->Chosen = OsdsStartScreen::IsEnabled() ? 0 : 1;
@@ -478,6 +484,28 @@ void AOsdsPlayerController::MenuAction(EOsdsMenuRow Row, int32 Dir)
 	case EOsdsMenuRow::Season:
 		OsdsSeason::Set((OsdsSeason::Get() + (Dir < 0 ? OsdsSeason::Count - 1 : 1)) % OsdsSeason::Count);
 		ShowMessage(FString::Printf(TEXT("Season: %s, from the next place you go to"), OsdsSeason::Name(OsdsSeason::Get())), 3.f);
+		break;
+	case EOsdsMenuRow::KeepPlaces:
+		OsdsSavedPlaces::SetKeepChoice((OsdsSavedPlaces::GetKeepChoice() + (Dir < 0 ? OsdsSavedPlaces::NumKeepChoices - 1 : 1)) % OsdsSavedPlaces::NumKeepChoices);
+		ShowMessage(FString::Printf(TEXT("Places are kept: %s"), OsdsSavedPlaces::KeepName(OsdsSavedPlaces::GetKeepChoice())), 3.f);
+		break;
+	case EOsdsMenuRow::PlacesSpace:
+		OsdsSavedPlaces::SetSpaceChoice((OsdsSavedPlaces::GetSpaceChoice() + (Dir < 0 ? OsdsSavedPlaces::NumSpaceChoices - 1 : 1)) % OsdsSavedPlaces::NumSpaceChoices);
+		ShowMessage(FString::Printf(TEXT("Saved maps may use %d GB"), OsdsSavedPlaces::SpaceGB(OsdsSavedPlaces::GetSpaceChoice())), 3.f);
+		break;
+	case EOsdsMenuRow::ClearPlaces:
+		// Only A (not left or right), and twice within four seconds.
+		if (Dir != 0) break;
+		if (FPlatformTime::Seconds() < ClearPlacesUntil)
+		{
+			ClearPlacesUntil = 0.0;
+			OsdsSavedPlaces::ClearAll();
+			ShowMessage(TEXT("Saved places cleared. Your lap times and settings are still here."), 4.f);
+		}
+		else
+		{
+			ClearPlacesUntil = FPlatformTime::Seconds() + 4.0;
+		}
 		break;
 	case EOsdsMenuRow::UpdateCheck:
 	{

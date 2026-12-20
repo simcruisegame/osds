@@ -11,5 +11,5 @@
  */
 namespace OsdsUserAgent
 {
-	inline const TCHAR* Get() { return TEXT("OSDS/2.0.3 (open-source driving simulator; +https://github.com/simcruisegame/osds)"); }
+	inline const TCHAR* Get() { return TEXT("OSDS/4.2.0 (open-source driving simulator; +https://github.com/simcruisegame/osds)"); }
 }

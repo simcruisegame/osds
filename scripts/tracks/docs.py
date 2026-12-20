@@ -25,7 +25,7 @@ def main():
     roads = [t for t in tracks if t['kind'] != 'oval']
     tables = (f"{MARK}\n\n## Oval tracks ({len(ovals)})\n\n{head}\n" + '\n'.join(map(row, ovals)) +
               f"\n\n## Road courses ({len(roads)})\n\nA road course on an oval (the Roval, Indianapolis's) starts on the oval's frontstretch and is banked where it runs on the oval; its loop length is the oval's.\n\n{head}\n" + '\n'.join(map(row, roads)) + '\n')
-    path = os.path.join(ROOT, 'docs', 'tracks.md')
+    path = os.path.join(ROOT, 'docs', 'reference', 'tracks.md')
     text = open(path, encoding='utf-8').read()
     cut = text.find(MARK)
     if cut < 0:

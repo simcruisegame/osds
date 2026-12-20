@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Vehicle/OsdsSlipstream.h"
 #include "Gameplay/OsdsOdometer.h"
 #include "Components/ActorComponent.h"
 #include "Components/PrimitiveComponent.h"
@@ -112,6 +113,8 @@ public:
 	void StartWarm();
 
 	void SetAir(double DensityKgPerM3, const FVector& WindMps, double TemperatureC = -1000.0);
+	/** The car is in (or ahead of) another car's wake: OsdsSlipstream::Share. Kept until set again; the default is clean air. */
+	void SetAeroShare(const FOsdsAeroShare& Share);
 
 	/** Assisted steering for keys and sticks; off for a steering wheel or a bench servo. */
 	UFUNCTION(BlueprintCallable, Category = "OSDS|Vehicle|Controls")

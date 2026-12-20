@@ -79,6 +79,8 @@ namespace OsdsTileDetail
 	 * False when there is no photograph or under 6 pixels fall inside.
 	 */
 	OSDS_API bool RoofColourFromAerial(const FContext& Context, const TArray<FVector2d>& RingM, FLinearColor& OutColour);
+// Measured aerial first, then a mapped hex or recognized name (named colours are approximations), then the supplied palette.
+	OSDS_API FLinearColor ResolveRoofColour(const FContext& Context, const TArray<FVector2d>& RingM, const FString& Mapped, bool bAllowAerial, const FLinearColor& Fallback);
 
 	/**
 	 * Where a wall's window grid stops (m, absolute height): at the top of the last storey whose
@@ -232,6 +234,14 @@ namespace OsdsTileDetail
 	inline constexpr double TrackClearM = 6.0;      // estimate: apron and pit-wall clearance on US ovals
 	inline constexpr double RacewayGroundsM = 120.0; // estimate: grandstands and garages within 120 m of the surface
 	OSDS_API double TrackEdgeDistance(const FOsdsRoadNetwork& Roads, const TArray<FVector2d>& FootprintM);
+
+	/**
+	 * Pulls a footprint's corners and walls off public roads. Map outlines and road widths are each a metre or
+	 * three out, so a house drawn at the kerb can stand in the lane (Hobart Street, Welch WV: the test car drove
+	 * into its corner). Only small overlaps move, up to RoadPullMaxM; returns the furthest move in metres.
+	 */
+	inline constexpr double RoadPullMaxM = 4.0; // estimate
+	OSDS_API double PullFootprintOffRoads(const FOsdsRoadNetwork& Roads, TArray<FVector2d>& FootprintM);
 
 	/** True when a point (tile metres) lies inside any building footprint of the tile. */
 	OSDS_API bool IsInsideBuilding(const FOsdsTileData& Data, double Side, const FVector2d& P);

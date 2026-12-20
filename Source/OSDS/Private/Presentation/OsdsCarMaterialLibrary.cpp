@@ -1,6 +1,8 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Presentation/OsdsCarMaterialLibrary.h"
+
+#include "World/OsdsWorldResources.h"
 #include "Rendering/OsdsShaderSafety.h"
 
 #include "Engine/Texture2D.h"
@@ -521,6 +523,7 @@ return Base.rgb * Tex;
 		Material->BlendMode = BLEND_Masked;
 		Material->OpacityMaskClipValue = 0.5f;
 		Material->TwoSided = false;
+		Material->SetUsageByFlag(MATUSAGE_Nanite, true); // the detailed cars are Nanite meshes: without it they drew the default material
 		Material->SetUsageByFlag(MATUSAGE_StaticLighting, false);
 		UMaterialEditorOnlyData* Data = Material->GetEditorOnlyData();
 		UMaterialExpressionVectorParameter* Colour = Vector(Material, TEXT("GhostColor"), FLinearColor(0.55f, 0.72f, 0.95f, 0.35f), 0);
@@ -720,7 +723,15 @@ UTexture2D* OsdsCarMaterials::LoadTexture(const FString& File, bool bSRGB, bool 
 				Texel.G = 255 - Texel.G;
 			}
 		}
-		Texture = FImageUtils::CreateTexture2DFromImage(Image);
+		// With a mip chain where the size allows it: without one, small things far away shimmer.
+		if (FMath::IsPowerOfTwo(Image.SizeX) && FMath::IsPowerOfTwo(Image.SizeY) && FMath::Max(Image.SizeX, Image.SizeY) <= 2048)
+		{
+			const TArray<FColor> Pixels(Image.AsBGRA8().GetData(), static_cast<int32>(Image.AsBGRA8().Num()));
+			TArray<TArray<FColor>> Mips;
+			UOsdsWorldResources::BuildMipChain(Pixels, Image.SizeX, Image.SizeY, bSRGB, Mips);
+			Texture = UOsdsWorldResources::CreateTextureFromMips(GetTransientPackage(), NAME_None, MoveTemp(Mips), Image.SizeX, Image.SizeY, bSRGB, true);
+		}
+		else Texture = FImageUtils::CreateTexture2DFromImage(Image);
 		if (Texture)
 		{
 			Texture->SRGB = bSRGB;

@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Gameplay/OsdsDunk.h"
 #include "GameFramework/PlayerController.h"
 #include "Gameplay/OsdsDriverShaping.h"
 #include "Gameplay/OsdsHaptics.h"
@@ -197,6 +198,8 @@ public:
 	/** What a pause menu row does (Dir 0 choose, -1 / +1 change, 2 back to stock). */
 	void MenuAction(EOsdsMenuRow Row, int32 Dir);
 	FOsdsMenuState MenuState() const;
+	/** "Clear saved places" was pressed once: until then a second press clears (s). */
+	double ClearPlacesUntil = 0.0;
 
 	/** Engine sound on (M toggles it). */
 	bool IsSoundOn() const { return bSoundOn; }
@@ -249,6 +252,9 @@ protected:
 	/** The start screen, or a screen opened from it, is up: no drive has begun. The world keeps loading under it. */
 	bool bAtStart = false;
 	bool bStartScreenChecked = false;
+	/** The drawn drive behind the start screen (OsdsMenuScene.h). While it is up the world is neither drawn nor heard. */
+	TSharedPtr<SWidget> StartScene;
+	void ShowStartScene(bool bShow);
 	/** The start screen's row to come back to. */
 	EOsdsStartRow StartRow{};
 	/** The start screen itself, and whether it was offering the last place. */
@@ -269,6 +275,9 @@ protected:
 	/** Famous roads, and what to do with a found place. */
 	TSharedPtr<SWidget> ListPanel;
 	FOsdsHoldRestart RestartHold;
+	/** The car in a lake: cars don't swim. */
+	FOsdsDunk Dunk;
+	float DunkAtS = -1.f; // -OsdsDunkAt=: captures only
 	FString PendingMessage;
 	float PendingMessageSeconds = 0.f;
 

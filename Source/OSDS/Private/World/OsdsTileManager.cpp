@@ -18,6 +18,7 @@ uint32 FOsdsTileManager::Reset()
 {
 	++Generation;
 	Resident.Reset();
+	Kept.Reset();
 	InFlight.Reset();
 	RetryAt.Reset();
 	Failures.Reset();
@@ -162,21 +163,26 @@ TArray<FOsdsTileJobTicket> FOsdsTileManager::TakeRequests(double NowSeconds)
 TArray<FIntPoint> FOsdsTileManager::TakeEvictions()
 {
 	TArray<FIntPoint> Out;
+	Kept.RemoveAll([this](const FIntPoint& Tile) { return !Resident.Contains(Tile) || IsWanted(Tile, 1); });
 	for (const FIntPoint& Tile : Resident)
 	{
-		if (!IsWanted(Tile, 1)) Out.Add(Tile);
+		if (!IsWanted(Tile, 1)) Kept.AddUnique(Tile);
 	}
+	const int32 Drop = FMath::Max(0, Kept.Num() - FMath::Max(KeepTiles, 0));
+	Out.Append(Kept.GetData(), Drop);
+	Kept.RemoveAt(0, Drop);
 	// Hard bound: past MaxResident, the farthest off the route go first.
-	if (Resident.Num() - Out.Num() > MaxResident())
+	if (Resident.Num() - Out.Num() - Kept.Num() > MaxResident())
 	{
-		TArray<FIntPoint> Kept;
-		for (const FIntPoint& Tile : Resident) if (!Out.Contains(Tile)) Kept.Add(Tile);
-		Kept.Sort([this](const FIntPoint& A, const FIntPoint& B)
+		TArray<FIntPoint> InRange;
+		for (const FIntPoint& Tile : Resident) if (!Out.Contains(Tile) && !Kept.Contains(Tile)) InRange.Add(Tile);
+		InRange.Sort([this](const FIntPoint& A, const FIntPoint& B)
 		{
 			const bool bA = Route.Contains(A), bB = Route.Contains(B);
 			return bA != bB ? bB : (A - FocusTile).SizeSquared() > (B - FocusTile).SizeSquared();
 		});
-		for (int32 i = 0; i < Kept.Num() - MaxResident(); ++i) Out.Add(Kept[i]);
+		const int32 Over = InRange.Num() - MaxResident();
+		for (int32 i = 0; i < Over; ++i) Out.Add(InRange[i]);
 	}
 	for (const FIntPoint& Tile : Out) Resident.Remove(Tile);
 	return Out;

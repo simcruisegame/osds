@@ -3,6 +3,7 @@
 #include "Gameplay/OsdsGameMode.h"
 
 #include "World/OsdsTracks.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "Environment/OsdsEnvironment.h"
 #include "Environment/OsdsEnvironmentSubsystem.h"
@@ -24,6 +25,8 @@
 #include "Gameplay/OsdsPadReview.h"
 #include "Gameplay/OsdsVehicleControl.h"
 #include "Gameplay/OsdsViewCheck.h"
+#include "Live/OsdsNeuralDetail.h"
+#include "Live/OsdsSavedPlaces.h"
 #include "Misc/CommandLine.h"
 #include "Vehicle/OsdsCarPicker.h"
 #include "Misc/Parse.h"
@@ -127,6 +130,7 @@ AOsdsWorldStreamer* AOsdsGameMode::GetStreamer() const
 void AOsdsGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
 {
 	Super::InitGame(MapName, Options, ErrorMessage);
+	OsdsSavedPlaces::Start();
 	// Decided here, not in StartPlay: the local player logs in (PostLogin ->
 	// RestartPlayer) while the map loads, before StartPlay, and a world drive
 	// must hold that player until the road under the car exists.
@@ -639,6 +643,31 @@ void AOsdsGameMode::RestartPlayer(AController* NewPlayer)
 	}
 }
 
+AOsdsGameMode::FLoading AOsdsGameMode::GetLoading() const
+{
+	FLoading L;
+	FOsdsNeuralDetail& Neural = FOsdsNeuralDetail::Get();
+	const int32 Tiles = Streamer.IsValid() ? Streamer->NumTiles() : 0, Missing = Streamer.IsValid() ? Streamer->NumHeldMissing() : 0;
+	const float Roads = FMath::Clamp(static_cast<float>(Tiles) / FMath::Max(9, Tiles + Missing), 0.f, 1.f);
+	if (!Neural.HasGpu())
+	{
+		L.Fraction = Roads;
+		return L;
+	}
+	const int32 Waiting = Neural.NumWaiting();
+	L.Photos = PhotosBefore == INDEX_NONE ? 0 : FMath::Max(0, Neural.NumDone() - PhotosBefore);
+	L.PhotosTotal = L.Photos + Waiting;
+	L.bCanDrive = SharpenSinceSeconds > 0.0;
+	const float Sharp = L.PhotosTotal > 0 ? static_cast<float>(L.Photos) / L.PhotosTotal : 0.f;
+	L.Fraction = L.bCanDrive ? 0.5f + 0.5f * Sharp : 0.5f * Roads;
+	if (L.bCanDrive)
+	{
+		const double Cap = MaxSharpenSeconds - (FPlatformTime::Seconds() - SharpenSinceSeconds);
+		L.SecondsLeft = FMath::Max(0.0, FMath::Min(Cap, Waiting * Neural.SecondsEach()));
+	}
+	return L;
+}
+
 void AOsdsGameMode::UpdateLoadingMessage()
 {
 	const double Now = FPlatformTime::Seconds();
@@ -677,6 +706,7 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 		return TryPlaceSportJet(*Stream);
 	}
 	const bool bFirstPlacement = !bCarPlaced;
+	if (bFirstPlacement && PhotosBefore == INDEX_NONE) PhotosBefore = FOsdsNeuralDetail::Get().NumDone();
 	Stream->HoldRoadTops();
 	if (bFirstPlacement)
 	{
@@ -743,6 +773,26 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 		{
 			UpdateLoadingMessage();
 			return false;
+		}
+		// The roads are there. The AI sharpening of the ground photographs finishes first while it has the
+		// whole graphics card (about a second each; saved, so only a place's first visit waits): driving and
+		// the AI would share the card. Enter or A drives at once.
+		if (bReady && FOsdsNeuralDetail::Get().HasGpu() && FOsdsNeuralDetail::Get().NumWaiting() > 0)
+		{
+			const double Now = FPlatformTime::Seconds();
+			if (SharpenSinceSeconds <= 0.0) SharpenSinceSeconds = Now;
+			bool bDriveNow = false;
+			for (const TWeakObjectPtr<AController>& Weak : PendingPlayers)
+			{
+				const APlayerController* Player = Cast<APlayerController>(Weak.Get());
+				bDriveNow |= Player && (Player->WasInputKeyJustPressed(EKeys::Enter) || Player->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Bottom));
+			}
+			if (!bDriveNow && Now - SharpenSinceSeconds < MaxSharpenSeconds) return false;
+			UE_LOG(LogOsdsDrive, Display, TEXT("Driving with %d photographs still to sharpen (%s)"), FOsdsNeuralDetail::Get().NumWaiting(), bDriveNow ? TEXT("the player chose to") : TEXT("time is up"));
+		}
+		if (SharpenSinceSeconds > 0.0)
+		{
+			UE_LOG(LogOsdsDrive, Display, TEXT("The ground photographs were sharpened before the drive in %.1f s (%d done)"), FPlatformTime::Seconds() - SharpenSinceSeconds, FOsdsNeuralDetail::Get().NumDone() - PhotosBefore);
 		}
 		if (!bReady)
 		{
@@ -1009,6 +1059,8 @@ void AOsdsGameMode::Tick(float DeltaSeconds)
 	{
 		return;
 	}
+	const UGameViewportClient* Viewport = GetWorld()->GetGameViewport();
+	FOsdsNeuralDetail::Get().bFrameIsFree = !bCarPlaced || (Viewport && Viewport->bDisableWorldRendering);
 	if (!PendingPlayers.IsEmpty())
 	{
 		TryPlacePendingPlayers();
@@ -1078,7 +1130,45 @@ bool AOsdsGameMode::ReturnToDriveStart(APlayerController* Player)
 	return bHasDriveStart && PlaceCarAt(Player, DriveStartCm, DriveStartHeading);
 }
 
-void AOsdsGameMode::RecoverVehicle(APlayerController* Player)
+double AOsdsGameMode::WaterDepthAt(const APawn& Pawn) const
+{
+	const AOsdsWorldStreamer* Stream = Streamer.Get();
+	if (!Stream) return 0.0;
+	const FVector Location = Pawn.GetActorLocation();
+	const AOsdsWorldTile* Tile = Stream->GetTile(Stream->GetFrame().TileAtWorldCm(Location));
+	// Cheap first: no water anywhere near this height, no probe.
+	if (!Tile || Tile->WaterDepthM(Location - FVector(0.0, 0.0, 200.0)) <= 0.0) return 0.0;
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(OsdsWaterDepth), true, &Pawn);
+	Params.bReturnFaceIndex = true; // the face tells the bed from a bridge
+	if (!GetWorld()->LineTraceSingleByChannel(Hit, Location + FVector(0.0, 0.0, 50.0), Location - FVector(0.0, 0.0, 500.0), ECC_Visibility, Params)) return 0.0;
+	const AOsdsWorldTile* Under = Cast<AOsdsWorldTile>(Hit.GetActor());
+	return Under && Under->LayerAtFace(Hit.FaceIndex) == EOsdsTileLayer::Terrain ? Under->WaterDepthM(Hit.ImpactPoint) : 0.0;
+}
+
+bool AOsdsGameMode::PlaceInWater(APlayerController* Player)
+{
+	APawn* Pawn = Player ? Player->GetPawn() : nullptr;
+	if (!Pawn) return false;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(OsdsWaterFind), true, Pawn);
+	Params.bReturnFaceIndex = true;
+	for (double RadiusM = 20.0; RadiusM <= 1000.0; RadiusM += 10.0)
+	for (int32 k = 0; k < 24; ++k)
+	{
+		const double Angle = k * UE_DOUBLE_PI / 12.0;
+		const FVector At = Pawn->GetActorLocation() + FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.0) * RadiusM * 100.0;
+		FHitResult Hit;
+		if (!GetWorld()->LineTraceSingleByChannel(Hit, At + FVector(0.0, 0.0, 10000.0), At - FVector(0.0, 0.0, 20000.0), ECC_Visibility, Params)) continue;
+		const AOsdsWorldTile* Tile = Cast<AOsdsWorldTile>(Hit.GetActor());
+		if (!Tile || Tile->LayerAtFace(Hit.FaceIndex) != EOsdsTileLayer::Terrain || Tile->WaterDepthM(Hit.ImpactPoint) < 0.55) continue;
+		UE_LOG(LogTemp, Display, TEXT("Dunk test: water %.2f m deep, %.0f m away"), Tile->WaterDepthM(Hit.ImpactPoint), RadiusM);
+		return PlaceCarAt(Player, Hit.ImpactPoint, Pawn->GetActorRotation());
+	}
+	UE_LOG(LogTemp, Display, TEXT("Dunk test: no deep water within 1 km"));
+	return false;
+}
+
+void AOsdsGameMode::RecoverVehicle(APlayerController* Player, bool bFar)
 {
 	APawn* Pawn = Player ? Player->GetPawn() : nullptr;
 	IOsdsVehicleControl* Vehicle = Cast<IOsdsVehicleControl>(Pawn);
@@ -1094,7 +1184,12 @@ void AOsdsGameMode::RecoverVehicle(APlayerController* Player)
 	{
 		FVector RoadGround;
 		FRotator RoadHeading;
-		if (Stream->FindRoadPose(FString(), Location, RecoverSearchRadiusM, RoadGround, RoadHeading))
+		bool bFound = false;
+		for (double RadiusM = RecoverSearchRadiusM; !bFound && RadiusM <= (bFar ? 4.0 : 1.0) * RecoverSearchRadiusM; RadiusM *= 2.0)
+		{
+			bFound = Stream->FindRoadPose(FString(), Location, RadiusM, RoadGround, RoadHeading);
+		}
+		if (bFound)
 		{
 			Ground = RoadGround;
 			Heading = RoadHeading;
@@ -1114,8 +1209,10 @@ void AOsdsGameMode::RecoverVehicle(APlayerController* Player)
 			Ground = Hit.ImpactPoint;
 		}
 	}
+	// Out on the sea or a great lake with no road near: where this drive began.
+	if (bFar && !bOnRoad && ReturnToDriveStart(Player)) return;
 	Vehicle->ResetVehicle(FTransform(Heading, Ground + FVector(0.0, 0.0, SpawnLiftCm)));
-	if (AOsdsPlayerController* Controller = Cast<AOsdsPlayerController>(Player))
+	if (AOsdsPlayerController* Controller = bFar ? nullptr : Cast<AOsdsPlayerController>(Player))
 	{
 		Controller->ShowMessage(bOnRoad ? TEXT("Back on the road") : TEXT("Recovered upright"), 3.f);
 	}

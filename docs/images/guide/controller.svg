@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="452" viewBox="0 0 840 452" role="img" aria-labelledby="t" font-family="Overpass, 'Segoe UI', Arial, Helvetica, sans-serif">
+<title id="t">Xbox controller</title>
+<rect x="0" y="0" width="840" height="452" rx="16" fill="#1B2128"/>
+<text x="28" y="46" font-size="26" fill="#F4EFE4" font-weight="700">Xbox controller</text>
+<path d="M318 178Q350 160 372 172H468Q490 160 522 178Q560 208 578 300Q590 372 556 384Q532 390 500 346Q488 330 468 330H372Q352 330 340 346Q308 390 284 384Q250 372 262 300Q280 208 318 178Z" fill="#28313A" stroke="#46535F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="translate(336 112)">
+<rect x="-24" y="-15" width="48" height="30" rx="8" fill="#F4EFE4"/>
+<text x="0" y="6" font-size="17" fill="#1B2128" text-anchor="middle" font-weight="700">LT</text>
+</g>
+<g transform="translate(504 112)">
+<rect x="-24" y="-15" width="48" height="30" rx="8" fill="#F4EFE4"/>
+<text x="0" y="6" font-size="17" fill="#1B2128" text-anchor="middle" font-weight="700">RT</text>
+</g>
+<g transform="translate(336 150)">
+<rect x="-24" y="-15" width="48" height="30" rx="8" fill="#F4EFE4"/>
+<text x="0" y="6" font-size="17" fill="#1B2128" text-anchor="middle" font-weight="700">LB</text>
+</g>
+<g transform="translate(504 150)">
+<rect x="-24" y="-15" width="48" height="30" rx="8" fill="#F4EFE4"/>
+<text x="0" y="6" font-size="17" fill="#1B2128" text-anchor="middle" font-weight="700">RB</text>
+</g>
+<g transform="translate(330 224) scale(1.2)">
+<circle cx="0" cy="0" r="19" fill="#5B6672" stroke="#F4EFE4" stroke-width="3"/>
+<text x="0" y="6" font-size="17" fill="#F4EFE4" text-anchor="middle" font-weight="700">L</text>
+</g>
+<g transform="translate(376 284) scale(1.15)">
+<path d="M-6-18H6V-6H18V6H6V18H-6V6H-18V-6H-6Z" fill="#F4EFE4" stroke="#F4EFE4" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M9-4L14 0L9 4Z" fill="#1B2128" stroke="#1B2128" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(464 284) scale(1.2)">
+<circle cx="0" cy="0" r="19" fill="#5B6672" stroke="#F4EFE4" stroke-width="3"/>
+<text x="0" y="6" font-size="17" fill="#F4EFE4" text-anchor="middle" font-weight="700">R</text>
+</g>
+<g transform="translate(394 222)">
+<circle cx="0" cy="0" r="14" fill="#5B6672" stroke="#F4EFE4" stroke-width="2"/>
+<rect x="-7" y="-6" width="9" height="8" rx="1" fill="none" stroke="#F4EFE4" stroke-width="1.6"/>
+<rect x="-2" y="-2" width="9" height="8" rx="1" fill="#5B6672" stroke="#F4EFE4" stroke-width="1.6"/>
+</g>
+<g transform="translate(446 222)">
+<circle cx="0" cy="0" r="14" fill="#5B6672" stroke="#F4EFE4" stroke-width="2"/>
+<path d="M-6-4H6M-6 0H6M-6 4H6" fill="none" stroke="#F4EFE4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(512 194) scale(0.95)">
+<circle cx="0" cy="0" r="17" fill="#F5B53F"/>
+<text x="0" y="6.5" font-size="18" fill="#1B2128" text-anchor="middle" font-weight="700">Y</text>
+</g>
+<g transform="translate(482 224) scale(0.95)">
+<circle cx="0" cy="0" r="17" fill="#8CC1F2"/>
+<text x="0" y="6.5" font-size="18" fill="#1B2128" text-anchor="middle" font-weight="700">X</text>
+</g>
+<g transform="translate(542 224) scale(0.95)">
+<circle cx="0" cy="0" r="17" fill="#F08A7A"/>
+<text x="0" y="6.5" font-size="18" fill="#1B2128" text-anchor="middle" font-weight="700">B</text>
+</g>
+<g transform="translate(512 254) scale(0.95)">
+<circle cx="0" cy="0" r="17" fill="#5FC79B"/>
+<text x="0" y="6.5" font-size="18" fill="#1B2128" text-anchor="middle" font-weight="700">A</text>
+</g>
+<g transform="translate(52 106)">
+<rect x="-24" y="-15" width="48" height="30" rx="8" fill="#F4EFE4"/>
+<text x="0" y="6" font-size="17" fill="#1B2128" text-anchor="middle" font-weight="700">LT</text>
+</g>
+<text x="86" y="105" font-size="17" fill="#F4EFE4" font-weight="700">Brake</text>
+<text x="86" y="123" font-size="14.5" fill="#C6CDD3">Stopped: reverse</text>
+<g transform="translate(52 172)">
+<rect x="-24" y="-15" width="48" height="30" rx="8" fill="#F4EFE4"/>
+<text x="0" y="6" font-size="17" fill="#1B2128" text-anchor="middle" font-weight="700">LB</text>
+</g>
+<text x="86" y="171" font-size="17" fill="#F4EFE4" font-weight="700">Shift down</text>
+<text x="86" y="189" font-size="14.5" fill="#C6CDD3">Manual only</text>
+<g transform="translate(52 238)">
+<circle cx="0" cy="0" r="19" fill="#5B6672" stroke="#F4EFE4" stroke-width="3"/>
+<text x="0" y="6" font-size="17" fill="#F4EFE4" text-anchor="middle" font-weight="700">L</text>
+</g>
+<text x="86" y="244" font-size="17" fill="#F4EFE4" font-weight="700">Steer</text>
+<g transform="translate(52 304)">
+<circle cx="0" cy="0" r="14" fill="#5B6672" stroke="#F4EFE4" stroke-width="2"/>
+<rect x="-7" y="-6" width="9" height="8" rx="1" fill="none" stroke="#F4EFE4" stroke-width="1.6"/>
+<rect x="-2" y="-2" width="9" height="8" rx="1" fill="#5B6672" stroke="#F4EFE4" stroke-width="1.6"/>
+</g>
+<text x="86" y="303" font-size="17" fill="#F4EFE4" font-weight="700">Back on the road</text>
+<text x="86" y="321" font-size="14.5" fill="#C6CDD3">Hold: restart</text>
+<g transform="translate(52 370)">
+<path d="M-6-18H6V-6H18V6H6V18H-6V6H-18V-6H-6Z" fill="#F4EFE4" stroke="#F4EFE4" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M9-4L14 0L9 4Z" fill="#1B2128" stroke="#1B2128" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="86" y="369" font-size="17" fill="#F4EFE4" font-weight="700">Tune the car</text>
+<text x="86" y="387" font-size="14.5" fill="#C6CDD3">Right, when parked</text>
+<g transform="translate(788 106)">
+<rect x="-24" y="-15" width="48" height="30" rx="8" fill="#F4EFE4"/>
+<text x="0" y="6" font-size="17" fill="#1B2128" text-anchor="middle" font-weight="700">RT</text>
+</g>
+<text x="754" y="112" font-size="17" fill="#F4EFE4" text-anchor="end" font-weight="700">Go</text>
+<g transform="translate(788 154)">
+<rect x="-24" y="-15" width="48" height="30" rx="8" fill="#F4EFE4"/>
+<text x="0" y="6" font-size="17" fill="#1B2128" text-anchor="middle" font-weight="700">RB</text>
+</g>
+<text x="754" y="153" font-size="17" fill="#F4EFE4" text-anchor="end" font-weight="700">Shift up</text>
+<text x="754" y="171" font-size="14.5" fill="#C6CDD3" text-anchor="end">Manual only</text>
+<g transform="translate(788 202)">
+<circle cx="0" cy="0" r="17" fill="#F5B53F"/>
+<text x="0" y="6.5" font-size="18" fill="#1B2128" text-anchor="middle" font-weight="700">Y</text>
+</g>
+<text x="754" y="208" font-size="17" fill="#F4EFE4" text-anchor="end" font-weight="700">Change camera</text>
+<g transform="translate(788 250)">
+<circle cx="0" cy="0" r="17" fill="#F08A7A"/>
+<text x="0" y="6.5" font-size="18" fill="#1B2128" text-anchor="middle" font-weight="700">B</text>
+</g>
+<text x="754" y="249" font-size="17" fill="#F4EFE4" text-anchor="end" font-weight="700">Handbrake</text>
+<text x="754" y="267" font-size="14.5" fill="#C6CDD3" text-anchor="end">Hold</text>
+<g transform="translate(788 298)">
+<circle cx="0" cy="0" r="17" fill="#8CC1F2"/>
+<text x="0" y="6.5" font-size="18" fill="#1B2128" text-anchor="middle" font-weight="700">X</text>
+</g>
+<text x="754" y="304" font-size="17" fill="#F4EFE4" text-anchor="end" font-weight="700">Hide the display</text>
+<g transform="translate(788 346)">
+<circle cx="0" cy="0" r="14" fill="#5B6672" stroke="#F4EFE4" stroke-width="2"/>
+<path d="M-6-4H6M-6 0H6M-6 4H6" fill="none" stroke="#F4EFE4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="754" y="352" font-size="17" fill="#F4EFE4" text-anchor="end" font-weight="700">Menu</text>
+<g transform="translate(788 394)">
+<circle cx="0" cy="0" r="19" fill="#5B6672" stroke="#F4EFE4" stroke-width="3"/>
+<text x="0" y="6" font-size="17" fill="#F4EFE4" text-anchor="middle" font-weight="700">R</text>
+</g>
+<text x="754" y="393" font-size="17" fill="#F4EFE4" text-anchor="end" font-weight="700">Look around</text>
+<text x="754" y="411" font-size="14.5" fill="#C6CDD3" text-anchor="end">Click: auto/manual</text>
+<text x="420" y="430" font-size="15.5" fill="#C6CDD3" text-anchor="middle">A is the clutch, only if you choose &quot;your clutch&quot;.</text>
+</svg>

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 120" role="img" aria-label="Download free for Windows">
+<rect x="3" y="3" width="594" height="114" rx="20" fill="#1f7a55"/>
+<rect x="11" y="11" width="578" height="98" rx="14" fill="none" stroke="#fff" stroke-width="5"/>
+<path d="M66 32v34M48 54l18 19 18-19M44 88h44" fill="none" stroke="#f6b53f" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="112" y="74" font-family="Overpass, 'Segoe UI', Arial, sans-serif" font-weight="700" font-size="39" fill="#fff" textLength="452" lengthAdjust="spacingAndGlyphs">Download free for Windows</text>
+</svg>

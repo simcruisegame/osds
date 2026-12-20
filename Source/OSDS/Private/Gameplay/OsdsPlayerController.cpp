@@ -1,6 +1,9 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Gameplay/OsdsPlayerController.h"
+
+#include "AudioDevice.h"
+#include "Gameplay/OsdsMenuScene.h"
 #include "Gameplay/OsdsLogbook.h"
 #include "Gameplay/OsdsRaceSubsystem.h"
 #include "World/OsdsTracks.h"
@@ -100,6 +103,7 @@ void AOsdsPlayerController::BeginPlay()
 void AOsdsPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	CloseOverlays();
+	ShowStartScene(false);
 	StopMenuInput();
 	StopRumble();
 	UpdateLogbook();
@@ -274,6 +278,22 @@ void AOsdsPlayerController::PlayerTick(float DeltaTime)
 		if (IsOverlayOpen()) RestartHold.Cancel();
 		else if (RestartHold.Tick(FPlatformTime::Seconds()) == FOsdsHoldRestart::EResult::Restart) RestartDrive();
 	}
+	if (AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr)
+	{
+		const AOsdsVehicle* Car = Cast<AOsdsVehicle>(GetPawn());
+		if (static bool bRead = false; !bRead) { bRead = true; FParse::Value(FCommandLine::Get(), TEXT("OsdsDunkAt="), DunkAtS); }
+		if (DunkAtS >= 0.f && Car && Car->GetVelocity().Size() > 300.0 && (DunkAtS -= DeltaTime) < 0.f && !Mode->PlaceInWater(this)) Dunk.Sink();
+		const FOsdsDunk::EEvent Event = Dunk.Step(Car && !IsOverlayOpen() ? Mode->WaterDepthAt(*Car) : 0.0, DeltaTime);
+		if (Event == FOsdsDunk::EEvent::Sank) ShowMessage(TEXT("Silly, cars don't swim"), 6.f);
+		else if (Event == FOsdsDunk::EEvent::PutBack)
+		{
+			Mode->RecoverVehicle(this, true);
+			Shaper.Reset();
+			Haptics.Quiet();
+			if (AOsdsPlayerCameraManager* Camera = GetSimCamera()) Camera->SnapNextFrame();
+		}
+		Dunk.Show(*this);
+	}
 	if (!bPreferencesApplied)
 	{
 		AOsdsHUD* Hud = GetSimHUD();
@@ -300,8 +320,9 @@ void AOsdsPlayerController::PlayerTick(float DeltaTime)
 				if (Percent >= 0 && Var) Var->Set(Percent / 100.f, ECVF_SetByCode);
 			}
 			for (int32 i = 0; i < 3 && static_cast<int32>(Camera->GetLens()) != Lens; ++i) Camera->CycleLens();
-			const int32 TrafficCars = OsdsPreferences::GetInt(TEXT("traffic_cars"), -1, -1, 60);
-			if (TrafficCars >= 0) if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Traffic.Cars"))) Var->Set(TrafficCars, ECVF_SetByCode);
+			// Other cars: Reduced (half) until the player picks another (the Owner, 2026-12-19: "so its not hard to drive").
+			const int32 TrafficPercent = OsdsPreferences::GetInt(TEXT("traffic_percent"), 50, 0, 100);
+			if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Traffic.Share"))) Var->Set(TrafficPercent / 100.f, ECVF_SetByCode);
 			// The round map: with a route only (the default) or always.
 			FOsdsDriveHud::SetMapAlways(OsdsPreferences::GetBool(TEXT("hud_map_always"), false), false);
 			// The turn helpers at a track: none (the default), the corner card, or the card and the line.
@@ -313,6 +334,7 @@ void AOsdsPlayerController::PlayerTick(float DeltaTime)
 			if (Distance > 0) if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Lens.ViewDistanceCm"))) Var->Set(static_cast<float>(Distance), ECVF_SetByCode);
 		}
 	}
+	if (bAtStart != StartScene.IsValid()) ShowStartScene(bAtStart);
 	if (!bStartScreenChecked)
 	{
 		bStartScreenChecked = true;
@@ -736,8 +758,8 @@ FOsdsAtlasView AOsdsPlayerController::AtlasView() const
 			: TEXT("Very progressive")),
 		TEXT("Tune car..."),
 		TEXT("Seat & view..."),
-		FString::Printf(TEXT("Traffic · %s"), OsdsSettingValue(TEXT("osds.Traffic.Cars")) < 0.5f ? TEXT("Off")
-			: OsdsSettingValue(TEXT("osds.Traffic.Cars")) < 12.f ? TEXT("Light") : TEXT("Normal")),
+		FString::Printf(TEXT("Traffic · %s"), OsdsSettingValue(TEXT("osds.Traffic.Share")) < 0.01f ? TEXT("Off")
+			: OsdsSettingValue(TEXT("osds.Traffic.Share")) < 0.75f ? TEXT("Reduced") : TEXT("Full")),
 		FString::Printf(TEXT("Clutch · %s"), OsdsSettingValue(TEXT("osds.Gearbox.AutoClutch")) > 0.5f ? TEXT("Automatic") : TEXT("Yours (hold A)")),
 		FString::Printf(TEXT("Stability control · %s"), CarDef && !CarDef->bStabilityControlEnabled ? TEXT("Not on this car")
 			: OsdsSettingValue(TEXT("osds.Assists.StabilityControl")) > 0.5f ? TEXT("On") : TEXT("Off")),
@@ -863,14 +885,36 @@ void AOsdsPlayerController::ChangeSetting(int32 Index)
 	{
 		// Traffic off for the release (OsdsFeatures): the atlas hides the button; nothing changes.
 		if (!OsdsFeatures::IsTrafficEnabled()) break;
-		// Normal (20 cars about you), light (8) or none; remembered as the car count.
-		const float Now = OsdsSettingValue(TEXT("osds.Traffic.Cars"));
-		const int32 Next = Now > 12.f ? 8 : Now > 0.5f ? 0 : 20;
-		if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Traffic.Cars"))) Var->Set(Next, ECVF_SetByCode);
-		OsdsPreferences::SetInt(TEXT("traffic_cars"), Next);
+		// Off, Reduced (half) or Full, in that order; remembered as a percentage.
+		const float Now = OsdsSettingValue(TEXT("osds.Traffic.Share"));
+		const int32 Next = Now < 0.01f ? 50 : Now < 0.75f ? 100 : 0;
+		if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Traffic.Share"))) Var->Set(Next / 100.f, ECVF_SetByCode);
+		OsdsPreferences::SetInt(TEXT("traffic_percent"), Next);
 		break;
 	}
 	default: break;
+	}
+}
+
+void AOsdsPlayerController::ShowStartScene(bool bShow)
+{
+	UGameViewportClient* Viewport = GEngine ? GEngine->GameViewport.Get() : nullptr;
+	if (!Viewport || bShow == StartScene.IsValid()) return;
+	if (bShow)
+	{
+		StartScene = OsdsMenuScene::Make();
+		Viewport->AddViewportWidgetContent(StartScene.ToSharedRef(), 40);  // under the menus (50)
+	}
+	else
+	{
+		Viewport->RemoveViewportWidgetContent(StartScene.ToSharedRef());
+		StartScene.Reset();
+	}
+	// The place goes on loading, but the graphics card draws only the menu and the parked car is silent.
+	Viewport->bDisableWorldRendering = bShow;
+	if (UWorld* World = GetWorld())
+	{
+		if (FAudioDeviceHandle Audio = World->GetAudioDevice()) Audio->SetTransientPrimaryVolume(bShow ? 0.f : 1.f);
 	}
 }
 

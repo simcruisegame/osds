@@ -335,6 +335,58 @@ namespace OsdsTileDetail
 		return Best;
 	}
 
+	double PullFootprintOffRoads(const FOsdsRoadNetwork& Roads, TArray<FVector2d>& FootprintM)
+	{
+		const int32 N = FootprintM.Num();
+		if (N < 3) return 0.0;
+		constexpr double ClearM = 0.4;
+		auto AreaOf = [](const TArray<FVector2d>& R)
+		{
+			double A = 0.0;
+			for (int32 i = 0, j = R.Num() - 1; i < R.Num(); j = i++) A += 0.5 * (R[j].X * R[i].Y - R[j].Y * R[i].X);
+			return A;
+		};
+		FVector2d Mid = FVector2d::ZeroVector;
+		for (const FVector2d& P : FootprintM) Mid += P / N;
+		const double Area0 = AreaOf(FootprintM);
+		// How a point leaves the road it stands in, to the side the building's middle is on; zero when it may stay.
+		auto WayOut = [&](const FVector2d& P)
+		{
+			FOsdsRoadHit Hit;
+			if (!Roads.FindCarriageway(P, Hit, INDEX_NONE, 0.1) || !Roads.Ribbons.IsValidIndex(Hit.Ribbon)) return FVector2d::ZeroVector;
+			const FOsdsRibbon& Ribbon = Roads.Ribbons[Hit.Ribbon];
+			if (Ribbon.bService || Ribbon.bTrack || !Ribbon.St.IsValidIndex(Hit.Station) || Ribbon.St[Hit.Station].bBridge) return FVector2d::ZeroVector;
+			const FOsdsRibbonStation& S = Ribbon.St[Hit.Station];
+			const double Side = FVector2d::DotProduct(Mid - P, S.R) + Hit.Lateral >= 0.0 ? 1.0 : -1.0;
+			const double Depth = Hit.HalfW + ClearM - Side * Hit.Lateral;
+			return Depth > 0.0 && Depth <= RoadPullMaxM ? S.R * (Side * Depth) : FVector2d::ZeroVector;
+		};
+		TArray<FVector2d> R = FootprintM;
+		for (FVector2d& P : R) P += WayOut(P);
+		// Then walls that still cross a road between their corners (a bend, or a long wall).
+		for (int32 i = 0; i < N; ++i)
+		{
+			FVector2d& A = R[i];
+			FVector2d& B = R[(i + 1) % N];
+			const int32 Steps = FMath::Clamp(FMath::CeilToInt(FVector2d::Distance(A, B)), 1, 200);
+			FVector2d Most = FVector2d::ZeroVector;
+			for (int32 k = 1; k < Steps; ++k)
+			{
+				const FVector2d Out = WayOut(FMath::Lerp(A, B, static_cast<double>(k) / Steps));
+				if (Out.SizeSquared() > Most.SizeSquared()) Most = Out;
+			}
+			A += Most;
+			B += Most;
+		}
+		double Moved = 0.0;
+		for (int32 i = 0; i < N; ++i) Moved = FMath::Max(Moved, FVector2d::Distance(R[i], FootprintM[i]));
+		// A shape that folds up or loses half its floor stays as it was mapped.
+		const double Area1 = AreaOf(R);
+		if (Moved <= 0.0 || Moved > 2.0 * RoadPullMaxM || Area1 * Area0 <= 0.0 || FMath::Abs(Area1) < 0.5 * FMath::Abs(Area0)) return 0.0;
+		FootprintM = MoveTemp(R);
+		return Moved;
+	}
+
 	EBuildingRoofForm BuildingRoofFormFromFact(FName RoofFact)
 	{
 		if (RoofFact == FName(TEXT("roof:flat"))) return EBuildingRoofForm::Flat;
@@ -700,6 +752,14 @@ namespace OsdsTileDetail
 		return true;
 	}
 
+	FLinearColor ResolveRoofColour(const FContext& Context, const TArray<FVector2d>& RingM, const FString& Mapped, bool bAllowAerial, const FLinearColor& Fallback)
+	{
+		FLinearColor Seen;
+		if (bAllowAerial && RoofColourFromAerial(Context, RingM, Seen)) return Seen;
+		FLinearColor Tagged;
+		return OsdsPlaceGraph::ParseColour(Mapped, Tagged) ? Tagged : Fallback;
+	}
+
 	void RoofWings(const TArray<FVector2d>& RingM, const FVector2d& U, const FVector2d& V, TArray<FRoofWing>& OutWings,
 		double CellM, double MinSideM, int32 MaxWings)
 	{
@@ -809,6 +869,232 @@ namespace OsdsTileDetail
 		}
 	}
 
+	/**
+	 * Which footprints are a fuel station's canopy. OpenStreetMap draws the canopy as a building on the ground, and the tiles
+	 * give it no height, so it was built as a solid block. Measured over 264 cached map tiles (510 stations, 2026-12-19): the
+	 * station's point stands on one footprint of 130-560 m2, and the shop, when mapped, is a second one 20-40 m away.
+	 * A lone footprint counts only when it is as long and narrow as a canopy (1.7 to 1, at most 16 m deep: estimates); else it
+	 * may be the shop itself. A building with a surveyed height over 8 m, or one mapped as something else, is left alone.
+	 */
+	TBitArray<> FuelCanopies(const FOsdsTileData& Data, double Side, const TArray<TArray<FVector2d>>& Rings, const TArray<double>& Areas)
+	{
+		TBitArray<> Out(false, Rings.Num());
+		auto CentreOf = [&Rings](int32 b)
+		{
+			FVector2d C = FVector2d::ZeroVector;
+			for (const FVector2d& P : Rings[b]) C += P;
+			return C / Rings[b].Num();
+		};
+		for (const FVector2d& UnitPoint : Data.FuelStations)
+		{
+			const FVector2d P = UnitPoint * Side;
+			int32 Best = INDEX_NONE;
+			double BestD = 12.0;
+			bool bShop = false;
+			for (int32 b = 0; b < Rings.Num(); ++b)
+			{
+				if (Rings[b].Num() < 3 || Data.Buildings[b].MinHeightM > 0.5) continue;
+				const double D = FVector2d::Distance(CentreOf(b), P);
+				if (D < BestD) { BestD = D; Best = b; }
+				bShop |= D >= 15.0 && D < 50.0 && FMath::Abs(Areas[b]) >= 50.0;
+			}
+			if (Best == INDEX_NONE) continue;
+			const FOsdsBuildingRow& Row = Data.Buildings[Best];
+			const double Area = FMath::Abs(Areas[Best]);
+			if (Rings[Best].Num() < 4 || Rings[Best].Num() > 8 || Area < 45.0 || Area > 900.0 || Row.Stories > 1 || (Row.bHeightMeasured && Row.HeightM > 8.0)) continue;
+			if (Row.Use == TEXT("single_family") || Row.Use == TEXT("duplex") || Row.Use == TEXT("multi_family") || Row.Use == TEXT("house")
+				|| Row.Use == TEXT("apartments") || Row.Use == TEXT("retail")) continue;
+			double Long = 0.0;
+			const TArray<FVector2d>& R = Rings[Best];
+			for (int32 i = 0; i < R.Num(); ++i) Long = FMath::Max(Long, FVector2d::Distance(R[i], R[(i + 1) % R.Num()]));
+			const double Deep = Area / FMath::Max(Long, 1.0);
+			if (!bShop && (Long < 1.7 * Deep || Deep > 16.0)) continue;
+			Out[Best] = true;
+		}
+		return Out;
+	}
+
+	/**
+	 * A fuel station's forecourt: the canopy on its columns, its lights, the pump islands under it, and a price sign by the
+	 * road. Sizes are estimates from ordinary US stations: 4.6 m clear under the canopy, a 0.95 m fascia, an island every
+	 * 8.5 m. The name is the map's, in plain letters; the stripe's colour comes from the name, never a brand's livery or mark.
+	 */
+	void BuildFuelStation(const FContext& X, const TArray<TArray<FVector2d>>& Rings, int32 Index, const FString& Name, uint32 H)
+	{
+		FOsdsTileBuild& B = X.B;
+		const FOsdsRoadNetwork& Roads = B.Roads;
+		FOsdsMeshData& Mesh = B.Layer(EOsdsTileLayer::Building);
+		const TArray<FVector2d>& Ring = Rings[Index];
+		const int32 N = Ring.Num();
+		auto GroundAt = [&](const FVector2d& P) { return B.TerrainN > 0 ? B.TerrainHeightAt(P) : X.Data.HeightAtUnit(P / X.Side); };
+		const FWriter W{ Mesh, static_cast<float>(Unit(Hash(H, 7))) };
+		int32 LongEdge = 0;
+		double Long = 0.0, High = -TNumericLimits<double>::Max();
+		FVector2d Centre = FVector2d::ZeroVector;
+		for (int32 i = 0; i < N; ++i)
+		{
+			const double L = FVector2d::Distance(Ring[i], Ring[(i + 1) % N]);
+			if (L > Long) { Long = L; LongEdge = i; }
+			Centre += Ring[i] / N;
+			High = FMath::Max(High, GroundAt(Ring[i]));
+		}
+		const FVector2d T = (Ring[(LongEdge + 1) % N] - Ring[LongEdge]).GetSafeNormal(), V(-T.Y, T.X);
+		double U0 = 0.0, U1 = 0.0, V0 = 0.0, V1 = 0.0;
+		for (const FVector2d& P : Ring)
+		{
+			const double U = (P - Centre) | T, Q = (P - Centre) | V;
+			U0 = FMath::Min(U0, U); U1 = FMath::Max(U1, U); V0 = FMath::Min(V0, Q); V1 = FMath::Max(V1, Q);
+		}
+		Centre += T * (0.5 * (U0 + U1)) + V * (0.5 * (V0 + V1));
+		const double HalfL = 0.5 * (U1 - U0), HalfW = 0.5 * (V1 - V0);
+		const double Clear = High + 4.6, Top = Clear + 0.95;
+
+		const FLinearColor White = Srgb(TEXT("DDDCD6")), Steel = Srgb(TEXT("B9BBBA")), Dark = Srgb(TEXT("26282A")), Kerb = Srgb(TEXT("A9A69E")), Guard = Srgb(TEXT("C9A227"));
+		const FLinearColor Stripes[] = { Srgb(TEXT("9A2F2B")), Srgb(TEXT("2B4F7D")), Srgb(TEXT("2F6B47")), Srgb(TEXT("B5702A")), Srgb(TEXT("4A4F55")) };
+		const FLinearColor Stripe = Stripes[(Name.IsEmpty() ? H : GetTypeHash(Name)) % UE_ARRAY_COUNT(Stripes)];
+		auto Block = [&](const FVector2d& C, double AlongM, double AcrossM, double Z0, double Z1, const FLinearColor& Colour, float SurfaceKind)
+		{
+			W.Slab(C - T * AlongM, C + T * AlongM, V, -AcrossM, AcrossM, Z0, Z1, Colour, SurfaceKind, 0.0, Z0, true, true);
+		};
+
+		// The fascia round the mapped outline, with its stripe, the roof and the soffit.
+		for (int32 i = 0; i < N; ++i)
+		{
+			const FVector2d A = Ring[i], C = Ring[(i + 1) % N], E = (C - A).GetSafeNormal();
+			FVector2d Out(E.Y, -E.X);
+			if ((((A + C) * 0.5 - Centre) | Out) < 0.0) Out = -Out;
+			W.Panel(A, C, Clear, Top, Out, White, Kind::Trim, 0.0, Clear - 2.0);
+			W.Panel(A + Out * 0.03, C + Out * 0.03, Clear + 0.05, Clear + 0.3, Out, Stripe, Kind::Trim, 0.0, Clear - 2.0);
+		}
+		for (const bool bUp : { true, false })
+		{
+			const FVector Nrm = bUp ? FVector::UpVector : -FVector::UpVector;
+			const double Z = bUp ? Top : Clear;
+			const float Surface = bUp ? Kind::Roof : Kind::Trim;
+			const int32 Hub = Mesh.Add(Cm3(Centre, Z), Nrm, White, FVector2D(Centre.X, Centre.Y), FVector2D(Surface, W.Seed));
+			for (const FVector2d& P : Ring) Mesh.Add(Cm3(P, Z), Nrm, White, FVector2D(P.X, P.Y), FVector2D(Surface, W.Seed));
+			for (int32 i = 0; i < N; ++i) Mesh.Tri(Hub, Hub + 1 + i, Hub + 1 + (i + 1) % N, Nrm);
+		}
+
+		// Islands across the canopy, cars on both sides; none on a mapped driveway.
+		const int32 NU = FMath::Clamp(FMath::RoundToInt(2.0 * HalfL / 8.5), 1, 8), NV = HalfW > 7.5 ? 2 : 1;
+		const double Reach = FMath::Min(0.62 * HalfW / NV, 2.6);
+		int32 Columns = 0;
+		for (int32 iu = 0; iu < NU; ++iu)
+		for (int32 iv = 0; iv < NV; ++iv)
+		{
+			const double U = HalfL * ((2.0 * iu + 1.0) / NU - 1.0), Q = HalfW * ((2.0 * iv + 1.0) / NV - 1.0);
+			for (const double Su : { -2.1, 2.1 })
+			{
+				const FVector2d L = Centre + T * (U + Su) + V * Q;
+				const FVector2d Lens[4] = { L - T * 0.3 - V * 0.3, L + T * 0.3 - V * 0.3, L + T * 0.3 + V * 0.3, L - T * 0.3 + V * 0.3 };
+				W.Flat(Lens, Clear - 0.02, false, White, Kind::LampGlass);
+			}
+			FVector2d C = Centre + T * U + V * Q;
+			auto Blocked = [&](const FVector2d& At)
+			{
+				FOsdsRoadHit Hit;
+				return Roads.FindCarriageway(At, Hit, INDEX_NONE, 0.8) || Roads.FindCarriageway(At + V * Reach, Hit, INDEX_NONE, 0.8) || Roads.FindCarriageway(At - V * Reach, Hit, INDEX_NONE, 0.8);
+			};
+			bool bFits = false;
+			for (const double Shift : { 0.0, 2.0, -2.0 })
+			{
+				if (!Blocked(C + T * Shift)) { C += T * Shift; bFits = true; break; }
+			}
+			if (!bFits) continue;
+			const double G = GroundAt(C);
+			++Columns;
+			Block(C, 0.6, Reach, G - 0.3, G + 0.15, Kerb, Kind::Trim);
+			Block(C, 0.17, 0.17, G, Clear, White, Kind::Metal);
+			for (const double S : { -1.0, 1.0 })
+			{
+				const FVector2d Pump = C + V * (S * 0.55 * Reach);
+				Block(Pump, 0.28, 0.42, G + 0.15, G + 1.2, White, Kind::Metal);
+				Block(Pump, 0.26, 0.40, G + 1.2, G + 1.62, Dark, Kind::Metal);
+				Block(Pump, 0.30, 0.44, G + 1.62, G + 1.95, Stripe, Kind::Metal);
+				Block(C + V * (S * (Reach + 0.35)), 0.07, 0.07, G - 0.2, G + 1.0, Guard, Kind::Metal);
+			}
+		}
+		if (Columns == 0)
+		{
+			// Driveways run through every island's place: the canopy stands on columns near its corners.
+			for (const double Su : { -0.85, 0.85 })
+			for (const double Sv : { -0.75, 0.75 })
+			{
+				const FVector2d C = Centre + T * (HalfL * Su) + V * (HalfW * Sv);
+				FOsdsRoadHit Hit;
+				if (!Roads.FindCarriageway(C, Hit, INDEX_NONE, 0.4)) Block(C, 0.17, 0.17, GroundAt(C) - 0.3, Clear, White, Kind::Metal);
+			}
+		}
+
+		auto Letter = [&](const FString& Text, const FVector2d& At, const FVector2d& Face, double Z, double LetterM, double SpanM, bool bLit, const FLinearColor& Colour)
+		{
+			FOsdsSign S;
+			S.Text = Text;
+			S.LocationCm = Cm3(At, Z);
+			S.YawDeg = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Face.Y, Face.X)));
+			S.LetterCm = static_cast<float>(LetterM * 100.0);
+			S.MaxSpanCm = static_cast<float>(SpanM * 100.0);
+			S.bStacked = false;
+			S.bNeon = bLit;
+			S.Colour = Colour;
+			B.Signs.Add(MoveTemp(S));
+		};
+		const FString Text = SignText(Name, false);
+		if (!Text.IsEmpty())
+		{
+			for (const double S : { -1.0, 1.0 }) Letter(Text, Centre + V * (S * (HalfW + 0.06)), V * S, Clear + 0.62, 0.42, 1.2 * HalfL, false, Dark);
+		}
+
+		// The price sign: on the verge of the nearest public road within 45 m, its faces to the traffic.
+		double BestD = 45.0;
+		FVector2d Post = FVector2d::ZeroVector, Along = T;
+		for (int32 k = 0; k < 24; ++k)
+		{
+			const double Angle = UE_DOUBLE_TWO_PI * k / 24.0;
+			const FVector2d Dir(FMath::Cos(Angle), FMath::Sin(Angle));
+			for (double D = HalfW + 3.0; D < BestD; D += 1.0)
+			{
+				FOsdsRoadHit Hit;
+				if (!Roads.FindCarriageway(Centre + Dir * D, Hit) || !Roads.Ribbons.IsValidIndex(Hit.Ribbon) || Roads.Ribbons[Hit.Ribbon].bService) continue;
+				for (double Back = 1.5; Back < 8.0; Back += 0.5)
+				{
+					const FVector2d P = Centre + Dir * (D - Back);
+					if (!Roads.CanStandAt(P, 1.6)) continue;
+					bool bInside = false;
+					for (const TArray<FVector2d>& R : Rings) bInside |= R.Num() >= 3 && FBox2d(R).ExpandBy(1.8).IsInside(P);
+					if (!bInside) { BestD = D; Post = P; Along = FVector2d(-Dir.Y, Dir.X); }
+					break;
+				}
+				break;
+			}
+		}
+		if (BestD < 45.0)
+		{
+			const double G = GroundAt(Post);
+			const FVector2d Wide(-Along.Y, Along.X);
+			auto Board = [&](double HalfAcross, double HalfThick, double Off, double Z0, double Z1, const FLinearColor& Colour, float SurfaceKind)
+			{
+				const FVector2d C = Post + Wide * Off;
+				W.Slab(C - Wide * HalfAcross, C + Wide * HalfAcross, Along, -HalfThick, HalfThick, Z0, Z1, Colour, SurfaceKind, 0.0, Z0, true, true);
+			};
+			for (const double S : { -0.9, 0.9 }) Board(0.09, 0.09, S, G - 0.3, G + 3.0, Steel, Kind::Metal);
+			Board(1.25, 0.16, 0.0, G + 4.4, G + 5.5, Stripe, Kind::Trim);
+			Board(1.25, 0.16, 0.0, G + 2.6, G + 4.4, Dark, Kind::Trim);
+			for (const double S : { -1.0, 1.0 })
+			{
+				const FVector2d Face = Along * S, At = Post + Face * 0.2;
+				Letter(Text.IsEmpty() ? FString(TEXT("GAS")) : Text, At, Face, G + 4.95, 0.5, 2.2, true, FLinearColor(0.9f, 0.9f, 0.86f));
+				// A price for the look of it (estimate, not live data).
+				Letter(TEXT("3.19"), At, Face, G + 3.5, 0.85, 2.1, true, FLinearColor(0.9f, 0.12f, 0.06f));
+			}
+		}
+		TArray<FVector2d> Footprint = Ring;
+		B.AddBuildingFootprint(MoveTemp(Footprint), Clear, Top);
+		++B.Buildings;
+		++B.FuelCanopies;
+	}
+
 	void BuildBuildings(const FContext& X)
 	{
 		FOsdsTileBuild& B = X.B;
@@ -828,10 +1114,21 @@ namespace OsdsTileDetail
 		TArray<double> Areas;
 		Rings.SetNum(Data.Buildings.Num());
 		Areas.Init(0.0, Data.Buildings.Num());
+		int32 Pulled = 0;
+		double PulledMost = 0.0;
 		for (int32 b = 0; b < Data.Buildings.Num(); ++b)
 		{
-			if (!FootprintMetres(Data.Buildings[b], X.Side, Rings[b], Areas[b])) Rings[b].Reset();
+			if (!FootprintMetres(Data.Buildings[b], X.Side, Rings[b], Areas[b])) { Rings[b].Reset(); continue; }
+			if (Data.Buildings[b].MinHeightM > 0.5) continue;
+			const double Moved = PullFootprintOffRoads(Roads, Rings[b]);
+			if (Moved <= 0.0) continue;
+			++Pulled;
+			PulledMost = FMath::Max(PulledMost, Moved);
+			Areas[b] = 0.0;
+			for (int32 i = 0, j = Rings[b].Num() - 1; i < Rings[b].Num(); j = i++) Areas[b] += 0.5 * (Rings[b][j].X * Rings[b][i].Y - Rings[b][j].Y * Rings[b][i].X);
 		}
+		if (Pulled > 0) UE_LOG(LogTemp, Display, TEXT("OSDS tile %d_%d: %d buildings pulled off the road, at most %.1f m"), Data.Id.X, Data.Id.Y, Pulled, PulledMost);
+		const TBitArray<> Canopy = FuelCanopies(Data, X.Side, Rings, Areas);
 		TMultiMap<int32, int32> PlacesOf;
 		for (int32 p = 0; p < Data.Pois.Num(); ++p)
 		{
@@ -842,7 +1139,7 @@ namespace OsdsTileDetail
 			for (int32 b = 0; b < Rings.Num(); ++b)
 			{
 				const TArray<FVector2d>& R = Rings[b];
-				if (R.Num() < 3 || Data.Buildings[b].MinHeightM > 0.5) continue;
+				if (R.Num() < 3 || Data.Buildings[b].MinHeightM > 0.5 || Canopy[b]) continue;
 				FBox2d Box(R);
 				if (!Box.ExpandBy(BestD).IsInside(P)) continue;
 				if (PointInRing(R, P)) { Best = b; break; }
@@ -968,6 +1265,20 @@ namespace OsdsTileDetail
 			// plain: cast concrete, no office windows (bRaceway below).
 			const double TrackEdgeM = bFloating ? TNumericLimits<double>::Max() : TrackEdgeDistance(Roads, Footprint);
 			if (TrackEdgeM < TrackClearM) continue;
+			if (Canopy[b])
+			{
+				FString Station;
+				double NameD = 15.0;
+				FVector2d Mid = FVector2d::ZeroVector;
+				for (const FVector2d& P : Footprint) Mid += P / Footprint.Num();
+				for (const FOsdsPoi& Poi : Data.Pois)
+				{
+					const double D = FVector2d::Distance(Poi.Unit * X.Side, Mid);
+					if (Poi.Kind == TEXT("fuel") && D < NameD) { NameD = D; Station = Poi.Name; }
+				}
+				BuildFuelStation(X, Rings, b, Station, Hash(GetTypeHash(Data.Id), static_cast<uint32>(b)));
+				continue;
+			}
 			const bool bRaceway = TrackEdgeM < RacewayGroundsM;
 
 			const uint32 H = Hash(GetTypeHash(Data.Id), static_cast<uint32>(b));
@@ -1472,6 +1783,29 @@ namespace OsdsTileDetail
 						W.Slab(S0, S1, N2, Out0, Out1, Grade - 0.25, Grade + j * Rise / Steps, Concrete, Kind::Terrazzo, 0.0, Ground, false, false);
 					}
 				}
+
+				// A small porch roof on two posts over most house doors (share, pitch and sizes are estimates), where the
+				// wall leaves room under the eaves.
+				const double HoodZ = Zf + 2.36;
+				if (bHome && !bOutbuilding && Unit(Hash(H, 74)) < 0.65 && HoodZ + 0.75 < Top - 0.2)
+				{
+					const FVector2d H0 = D0 - T * 0.55, H1 = D1 + T * 0.55, O = N2 * 1.15;
+					const FLinearColor Roofing = Srgb(TEXT("4A4642"));
+					W.Panel(H0 + O, H1 + O, HoodZ, HoodZ + 0.17, N2, Casing, Kind::Trim, 0.0, Ground);
+					const FVector2d Q[4] = { H0, H1, H1 + O, H0 + O };
+					W.Flat(Q, HoodZ, false, Casing, Kind::Trim);
+					const FVector2D NoUv[4] = { FVector2D(0, 2), FVector2D(1, 2), FVector2D(1, 3), FVector2D(0, 3) };
+					auto Pt = [](const FVector2d& P, double Z) { return FVector3d(P.X, P.Y, Z); };
+					const FVector3d SideA[4] = { Pt(H0, HoodZ), Pt(H0 + O, HoodZ), Pt(H0 + O, HoodZ + 0.17), Pt(H0, HoodZ + 0.67) };
+					const FVector3d SideB[4] = { Pt(H1, HoodZ), Pt(H1 + O, HoodZ), Pt(H1 + O, HoodZ + 0.17), Pt(H1, HoodZ + 0.67) };
+					W.Quad(SideA, FVector(-T.X, -T.Y, 0.0), Casing, NoUv, Kind::Trim);
+					W.Quad(SideB, FVector(T.X, T.Y, 0.0), Casing, NoUv, Kind::Trim);
+					const FVector2d Over = N2 * 1.23; // the shingles run 8 cm past the fascia
+					const FVector3d Slope[4] = { Pt(H0 - T * 0.06, HoodZ + 0.69), Pt(H1 + T * 0.06, HoodZ + 0.69), Pt(H1 + T * 0.06 + Over, HoodZ + 0.17), Pt(H0 - T * 0.06 + Over, HoodZ + 0.17) };
+					W.Quad(Slope, FVector(N2.X * 0.52, N2.Y * 0.52, 1.23).GetSafeNormal(), Roofing, NoUv, Kind::Trim);
+					const double PostFoot = Rise > 0.05 ? Zf : Grade - 0.2;
+					for (const FVector2d& P : { D0 - T * 0.43, D1 + T * 0.31 }) W.Slab(P, P + T * 0.12, N2, 0.84, 0.96, PostFoot, HoodZ, Casing, Kind::Trim, 0.0, Ground, true, false);
+				}
 				return Zf + DoorH;
 			};
 
@@ -1485,6 +1819,104 @@ namespace OsdsTileDetail
 			PlinthColour.A = Wall.A;
 			const float PlinthSeed = bPaintedPlinth ? W.Seed
 				: OsdsWallMaterial::Pack(OsdsMaterialLayer::Code(OsdsWallMaterial::Concrete, OsdsMaterialLayer::IsOn() ? OsdsMaterialLayer::ConcreteCast : 0), FMath::Frac(W.Seed));
+
+			const double PlinthTopM = bPlinth ? PlinthH : 0.15;
+			// Real frames, sills, shutters, corner boards and a frieze on houses; sills, lintels and pilasters on plain
+			// street walls (4.2; the Owner: buildings "a bit thin and lack of detail, especially houses"). The panes and
+			// rooms stay drawn in the shader; these stand round them, so a wall has depth, edges and shadows. Sizes:
+			// 1x4 casing (89 mm), 2 in sill nose, 1x4 corner boards (US house trim stock); depths are estimates.
+			const int32 WinSeedBin = FMath::Clamp(FMath::FloorToInt(FMath::Frac(W.Seed) * 4096.f), 0, 4095);
+			const double WinSeed = WinSeedBin / 4096.0;
+			const double WinBayW = 2.5 + 0.8 * FMath::Frac(WinSeed * 7.13);
+			const double WinW = WinBayW * (0.46 + 0.16 * FMath::Frac(WinSeed * 3.71));
+			auto WallParts = [&](int32 i, const FVector2d& A, const FVector2d& T, const FVector2d& N2, double Len, float Role, int32 Corners)
+			{
+				if (!bDetailed || bCurtain || bMainStreet || bOutbuilding || Arc[i] || PorchEdge[i] || Front[i] || Len < 1.2) return;
+				const bool bBack = !Street[i] && !FrontDir.IsZero() && FVector2d::DotProduct(N2, FrontDir) < -0.7;
+				const bool bPlainWall = !bHome;
+				if (bPlainWall && (!Street[i] || bWorks)) return;
+				const double WallTop = Top + Parapet;
+				static const TCHAR* TrimHex[] = { TEXT("f4f2ec"), TEXT("f4f2ec"), TEXT("f4f2ec"), TEXT("d8cfbd"), TEXT("4a443d") };
+				const FLinearColor Paint = bPlainWall ? (WallMat == OsdsWallMaterial::Brick ? Srgb(TEXT("b8b0a2")) : FLinearColor(Wall.R * 0.82f, Wall.G * 0.82f, Wall.B * 0.82f, 1.f))
+					: WeatheredPaint(Srgb(TrimHex[Hash(H, 71) % 5]), MaxTrimAlbedo);
+				// A strip on the wall from S0 to S1 (metres from A), Z0 to Z1, Out proud: its face and the edges asked for.
+				auto Strip = [&](double S0, double S1, double Z0, double Z1, double Out, const FLinearColor& C, bool bSides, bool bTop, bool bUnder)
+				{
+					const FVector2d P0 = A + T * S0, P1 = A + T * S1, O = N2 * Out;
+					W.Panel(P0 + O, P1 + O, Z0, Z1, N2, C, Kind::Trim, S0, Ground);
+					if (bSides)
+					{
+						W.Panel(P0, P0 + O, Z0, Z1, -T, C, Kind::Trim, 0.0, Ground);
+						W.Panel(P1 + O, P1, Z0, Z1, T, C, Kind::Trim, 0.0, Ground);
+					}
+					const FVector2d Q[4] = { P0, P1, P1 + O, P0 + O };
+					if (bTop) W.Flat(Q, Z1, true, C, Kind::Trim);
+					if (bUnder) W.Flat(Q, Z0, false, C, Kind::Trim);
+				};
+				const bool bDoorHere = i == DoorEdge;
+				auto HitsDoor = [&](double S0, double S1) { return bDoorHere && S1 > DoorS - 0.12 && S0 < DoorS + DoorW + 0.12; };
+
+				if (!bBack)
+				{
+					const int32 Code = Role > 0.005f ? FMath::FloorToInt(Role * 48.f) : 9;
+					const int32 Share = Code % 10;
+					const bool bPairs = Code >= 10;
+					// The storey the shader reads: the wall colour's alpha in 8 bits.
+					const double Storey = Wall.A > 0.995f ? 3.1 : 2.4 + 4.0 * FMath::RoundToDouble(Wall.A * 255.0) / 255.0;
+					const int32 Rows = FMath::Min(bPlainWall ? 3 : 4, FMath::FloorToInt((OsdsTileDetail::FacadeGridTop(Ground, WallTop, FloorH, false) - Ground) / FloorH + 0.01));
+					const bool bShutters = bHome && Street[i] && bPairs && Unit(Hash(H, 72)) < 0.4; // share an estimate
+					static const TCHAR* ShutterHex[] = { TEXT("1f2326"), TEXT("2c3e57"), TEXT("2f4f3a"), TEXT("6b2b25"), TEXT("3b3631"), TEXT("5a5f63") };
+					const FLinearColor ShutterC = Srgb(ShutterHex[Hash(H, 73) % 6]);
+					const int32 Bays = FMath::Min(40, FMath::CeilToInt(0.5 * Len / WinBayW) + 1);
+					for (int32 Bay = -Bays; Bay <= Bays; ++Bay)
+					{
+						if (!OsdsWindowRole::HasWindow(Bay, WinSeedBin, Share, bPairs)) continue;
+						const bool bEven = (FMath::Abs(Bay) % 2) == 0;
+						const double X0 = bPairs ? (bEven ? WinBayW - WinW - 0.15 : 0.15) : 0.5 * (WinBayW - WinW);
+						const double S0 = (Bay - 0.5) * WinBayW + X0 + 0.5 * Len, S1 = S0 + WinW;
+						if (S0 < 0.12 || S1 > Len - 0.12) continue;
+						for (int32 Row = 0; Row < Rows; ++Row)
+						{
+							if (Row == 0 && HitsDoor(S0, S1)) continue;
+							const double Z0 = Ground + Row * Storey + 0.95, Z1 = Ground + (Row + 1) * Storey - 0.68;
+							constexpr double Case = 0.089;
+							Strip(S0 - Case - 0.02, S1 + Case + 0.02, Z1, Z1 + (bPlainWall ? 0.16 : 0.11), 0.055, Paint, true, true, true); // head
+							Strip(S0 - Case - 0.03, S1 + Case + 0.03, Z0 - 0.06, Z0, 0.085, Paint, true, true, true);                   // sill
+							if (bPlainWall || !Street[i]) continue;
+							Strip(S0 - Case, S0, Z0, Z1, 0.04, Paint, true, false, false);
+							Strip(S1, S1 + Case, Z0, Z1, 0.04, Paint, true, false, false);
+							if (!bShutters) continue;
+							// A shutter on the pair's outer side, where the wall has room for it.
+							const double H0 = bEven ? S0 - Case - 0.40 : S1 + Case + 0.02, H1 = H0 + 0.38;
+							if (H0 > 0.15 && H1 < Len - 0.15 && !(Row == 0 && HitsDoor(H0, H1))) Strip(H0, H1, Z0 - 0.02, Z1 + 0.02, 0.032, ShutterC, true, true, false);
+						}
+					}
+				}
+				if (bHome)
+				{
+					// Corner boards on lap siding, and a frieze under the eaves.
+					if (WallMat == OsdsWallMaterial::Siding)
+					{
+						if (Corners & OsdsWallCorner::StartConvex) Strip(-0.024, 0.089, Ground + PlinthTopM, Top, 0.024, Paint, true, false, true);
+						if (Corners & OsdsWallCorner::EndConvex) Strip(Len - 0.089, Len + 0.024, Ground + PlinthTopM, Top, 0.024, Paint, true, false, true);
+					}
+					if (bPitched) Strip(0.0, Len, Top - 0.30, Top - 0.08, 0.022, Paint, false, false, true);
+					return;
+				}
+				// A long plain wall: shallow pilasters between every second pair of bays and a band under the coping.
+				if (Len >= 12.0 && WallTop - Ground > 2.8)
+				{
+					const FLinearColor Pier(Wall.R * 0.9f, Wall.G * 0.9f, Wall.B * 0.9f, 1.f);
+					const int32 Lines = FMath::Min(30, FMath::CeilToInt(0.5 * Len / WinBayW));
+					for (int32 k = -Lines; k <= Lines; k += 2)
+					{
+						const double S = (k - 0.5) * WinBayW + 0.5 * Len;
+						if (S < 0.4 || S > Len - 0.4 || HitsDoor(S - 0.18, S + 0.18)) continue;
+						Strip(S - 0.18, S + 0.18, Ground - 0.3, WallTop - 0.28, 0.07, Pier, true, false, false);
+					}
+					Strip(0.0, Len, WallTop - 0.28, WallTop, 0.09, Pier, true, false, true);
+				}
+			};
 
 			for (int32 i = 0; i < N; ++i)
 			{
@@ -1531,7 +1963,7 @@ namespace OsdsTileDetail
 					const bool bShopKind = WKind == Kind::WallFront || WKind == Kind::DecoFront;
 					const double Split = bGrid ? FMath::Clamp(FacadeGridTop(Ground, Zt, FloorH, bShopKind), Z0, Zt) : Zt;
 					if (Split > Z0 + 0.01) W.Panel(P0, P1, Z0, Split, N2, Colour, bGrid ? WKind + Role : WKind, Along, Ground);
-					if (Zt > FMath::Max(Split, Z0) + 0.01) W.Panel(P0, P1, FMath::Max(Split, Z0), Zt, N2, Colour, Kind::Trim, Along, Ground);
+					if (Zt > FMath::Max(Split, Z0) + 0.01) W.Panel(P0, P1, FMath::Max(Split, Z0), Zt, N2, Colour, bGrid ? Kind::Wall + OsdsWindowRole::Encode(0.0, false) : WKind, Along, Ground);
 				};
 				if (bCurtain)
 				{
@@ -1603,6 +2035,7 @@ namespace OsdsTileDetail
 					}
 				}
 				W.Corner = NoCorner;
+				WallParts(i, A, T, N2, Len, Role, Corners);
 				// A plinth at the wall's foot (4.0; the Owner: buildings' edges "too hard and perfect"): the
 				// foundation or base course standing out of the ground, so the wall does not meet the ground in
 				// one ruled line. A house's foundation shows at least 6 in (0.15 m) above grade (IRC R404.1.6);
@@ -1928,13 +2361,19 @@ namespace OsdsTileDetail
 				const bool bWingRoofs = !bBoxRoof && Wings.Num() > 0;
 				if (bBoxRoof || bWingRoofs)
 				{
-					const bool bTile = Unit(Hash(H, 30)) < ChanceOf(TEXT("detail:tile_roof"), 0.1);
+					// The photograph says clay tile or not where the roof can be read: a light, strongly red roof is tile,
+					// a grey one never is (estimate: the photo's saturation is capped at 0.45; brown shingles stay darker).
+					FLinearColor SeenRoof(ForceInit);
+					const bool bSeenRoof = RoofColourFromAerial(X, Ring, SeenRoof);
+					const float SeenMin = FMath::Min3(SeenRoof.R, SeenRoof.G, SeenRoof.B);
+					const bool bTile = bSeenRoof
+						? SeenRoof.R > SeenRoof.G && SeenRoof.G >= SeenRoof.B && SeenRoof.R - SeenMin > 0.42f * SeenRoof.R && SeenRoof.GetLuminance() > 0.12f
+						: Unit(Hash(H, 30)) < ChanceOf(TEXT("detail:tile_roof"), 0.1);
 					static const TCHAR* Shingles[] = { TEXT("5E5E5C"), TEXT("4A4642"), TEXT("6F6457"), TEXT("545A61"), TEXT("3F3D3B"), TEXT("7A746C") };
 					static const TCHAR* Tiles[] = { TEXT("B5603E"), TEXT("C2734D"), TEXT("A45237"), TEXT("C98A62") };
 					FLinearColor RoofC = bTile ? Srgb(Tiles[Hash(H, 31) % 4]) : Srgb(Shingles[Hash(H, 31) % 6]);
-					// What the photograph shows of this roof, when it shows enough (the palette otherwise).
-					FLinearColor Seen;
-					if (RoofColourFromAerial(X, Ring, Seen)) RoofC = Seen;
+					// Aerial when readable, otherwise mapped colour, then the palette.
+					RoofC = bSeenRoof ? SeenRoof : ResolveRoofColour(X, Ring, Row.RoofColour, false, RoofC);
 					const float PitchedRoofSeed = RoofSeedFor(true, bTile);
 				// One pitched roof over the rectangle U0..U1 x V0..V1 (wall lines) of the frame (U, V). The main
 				// roof may be a hip and carries the chimney and the downspouts; a wing is a gable.
@@ -2071,9 +2510,8 @@ namespace OsdsTileDetail
 			{
 				TArray<int32> Tris;
 				FLinearColor RoofColour = bRegionDeco ? Srgb(TEXT("C9C6BF")) : FLinearColor(0.42f, 0.41f, 0.39f);
-				// The roof as the photograph shows it (membrane, gravel, tar, rooftop gardens).
-				FLinearColor SeenRoof;
-				if (!bFloating && RoofColourFromAerial(X, Ring, SeenRoof)) RoofColour = SeenRoof;
+				// Aerial when readable, otherwise mapped colour, then the palette.
+				RoofColour = ResolveRoofColour(X, Ring, Row.RoofColour, !bFloating, RoofColour);
 				const int32 Base = Mesh.Positions.Num();
 				const float FlatRoofSeed = RoofSeedFor(false, false);
 				for (const FVector2d& P : Ring) Mesh.Add(Cm3(P, Top), FVector::UpVector, RoofColour, FVector2D(P.X, P.Y), FVector2D(Kind::Roof, FlatRoofSeed));
@@ -2524,6 +2962,7 @@ namespace OsdsTileDetail
 			if (!Roads.CanStandAt(Base2) || IsInsideBuilding(X.Data, X.Side, Base2) || (X.IsWater && X.IsWater(Base2))) { ++Refused; return false; }
 			const float Seed = static_cast<float>(Unit(Hash(GetTypeHash(Base2.X * 10.0), GetTypeHash(Base2.Y * 10.0))));
 			FWriter W{ Props, Seed };
+			Kerb = B.StandingHeightAt(Base2, Kerb); // the lamp's height counts from the ground it stands on
 			// The pole's foot goes into the ground under it: the sidewalk top was its height, and where
 			// the verge or the ground is lower the pole floated (Detroit review).
 			const double GroundZ = B.TerrainN > 0 ? B.TerrainHeightAt(Base2) : Kerb;
@@ -2817,7 +3256,8 @@ namespace OsdsTileDetail
 		const FLinearColor Back = FLinearColor::FromSRGBColor(FColor(160, 162, 160));
 		// Post: 2 in square galvanised tube, to just under the sign's top.
 		constexpr double PostHalf = 0.026, SignAcross = 0.762, Bottom = 2.13;
-		const double Top = Bottom + SignAcross;
+		// Heights count from the sign's own ground. They did not until 4.2: every stop sign hung 2.13 m above sea level.
+		const double Top = GroundZM + Bottom + SignAcross;
 		const FVector2d Corner[4] = { BaseM + (F + Across) * PostHalf, BaseM + (Across - F) * PostHalf, BaseM + (-F - Across) * PostHalf, BaseM + (F - Across) * PostHalf };
 		for (int32 k = 0; k < 4; ++k)
 		{
@@ -2828,7 +3268,7 @@ namespace OsdsTileDetail
 		}
 		// The face stands just in front of the post; the octagon across flats SignAcross.
 		const FVector2d Face = BaseM + F * (PostHalf + 0.01);
-		const double Mid = Bottom + 0.5 * SignAcross;
+		const double Mid = GroundZM + Bottom + 0.5 * SignAcross;
 		auto At = [&](double X, double Y, double Out) { return FVector3d(Face.X + Across.X * X + F.X * Out, Face.Y + Across.Y * X + F.Y * Out, Mid + Y); };
 		const FVector Normal(F.X, F.Y, 0.0);
 		auto Octagon = [&](double Radius, double Out, const FLinearColor& C, const FVector& N)

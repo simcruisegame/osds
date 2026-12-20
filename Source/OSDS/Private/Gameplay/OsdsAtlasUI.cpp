@@ -1,6 +1,8 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Gameplay/OsdsAtlasUI.h"
+
+#include "Gameplay/OsdsUiPanel.h"
 #include "Gameplay/OsdsUiTheme.h"
 #include "Gameplay/OsdsFeatures.h"
 #include "Gameplay/OsdsSpeedUnits.h"
@@ -50,11 +52,11 @@ namespace
 
 namespace OsdsUiStyle
 {
-	FLinearColor Ink() { return FLinearColor(FColor(0x15, 0x22, 0x1f)); }
-	FLinearColor Glass() { return FLinearColor(FColor(0x15, 0x22, 0x1f, 0xe6)); }
-	FLinearColor Paper() { return FLinearColor(FColor(0xf4, 0xef, 0xdb)); }
-	FLinearColor Lime() { return FLinearColor(FColor(0xc6, 0xef, 0x96)); }
-	FLinearColor Dim() { return FLinearColor(FColor(0xb2, 0xc3, 0xb9)); }
+	FLinearColor Ink() { return FLinearColor(FColor(0x14, 0x16, 0x19)); }
+	FLinearColor Glass() { return FLinearColor(FColor(0x14, 0x16, 0x19, 0xe6)); }
+	FLinearColor Paper() { return FLinearColor(FColor(0xf0, 0xf3, 0xf5)); }
+	FLinearColor Lime() { return FLinearColor(FColor(0xf4, 0xb2, 0x30)); }
+	FLinearColor Dim() { return FLinearColor(FColor(0xa8, 0xb0, 0xb6)); }
 }
 
 namespace
@@ -70,13 +72,13 @@ namespace
 	}
 
 	/** A button the pad can see it is on: amber with a 3 px white ring while it has the focus. */
-	TSharedRef<SWidget> Ring(const TSharedRef<SButton>& B, FLinearColor Rest = FLinearColor(FColor(0x2a, 0x3d, 0x37)))
+	TSharedRef<SWidget> Ring(const TSharedRef<SButton>& B, FLinearColor Rest = FLinearColor(FColor(0x2e, 0x33, 0x38)))
 	{
 		const TWeakPtr<SButton> Weak = B;
 		auto HasFocus = [Weak]() { const TSharedPtr<SButton> Pinned = Weak.Pin(); return Pinned.IsValid() && Pinned->HasAnyUserFocus().IsSet(); };
 		B->SetBorderBackgroundColor(TAttribute<FSlateColor>::CreateLambda([HasFocus, Rest]() { return FSlateColor(HasFocus() ? FLinearColor(FColor(0xd9, 0x8c, 0x2b)) : Rest); }));
 		return SNew(SBorder)
-			.BorderImage_Lambda([HasFocus]() { return HasFocus() ? OsdsTheme::RoundedBrush(FLinearColor::Transparent, 7.f, OsdsTheme::White(), 3.f) : OsdsTheme::RoundedBrush(FLinearColor::Transparent, 7.f); })
+			.BorderImage_Lambda([HasFocus]() { return HasFocus() ? OsdsTheme::RoundedBrush(FLinearColor::Transparent, 7.f, FLinearColor(FColor(0xf0, 0xf3, 0xf5)), 3.f) : OsdsTheme::RoundedBrush(FLinearColor::Transparent, 7.f); })
 			.Padding(3.f)
 			[
 				B
@@ -360,7 +362,7 @@ void SOsdsPlaceSearch::Construct(const FArguments& InArgs)
 			SNew(SBox).WidthOverride(620.f)
 			[
 				SNew(SBorder)
-				.BorderImage(new FSlateRoundedBoxBrush(OsdsUiStyle::Glass(), 14.f))
+				.BorderImage(OsdsUiPanel::Attr(OsdsUiPanel::EStyle::Carbon, 14.f))
 				.Padding(FMargin(22.f, 18.f))
 				[
 					SNew(SVerticalBox)
@@ -843,8 +845,7 @@ void SOsdsRoadAtlas::Construct(const FArguments& InArgs)
 		+ SVerticalBox::Slot().AutoHeight()
 		[
 			SNew(SBorder)
-			.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-			.BorderBackgroundColor(FLinearColor(FColor(0x17, 0x25, 0x22, 0xf2)))
+			.BorderImage(OsdsUiPanel::Attr(OsdsUiPanel::EStyle::Carbon, 0.f))
 			.Padding(FMargin(16.f, 10.f))
 			[
 				SNew(SVerticalBox)
@@ -1212,7 +1213,7 @@ int32 SOsdsRoadAtlas::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedG
 		const double Yaw = FMath::DegreesToRadians(View.CarYawDeg);
 		const FVector2D Dir(FMath::Cos(Yaw), FMath::Sin(Yaw));
 		const FVector2D Right(-Dir.Y, Dir.X);
-		const FSlateRoundedBoxBrush Disc(FLinearColor(FColor(0x17, 0x38, 0x24)), 14.f);
+		const FSlateRoundedBoxBrush Disc(FLinearColor(FColor(0x14, 0x16, 0x19)), 14.f);
 		FSlateDrawElement::MakeBox(OutDrawElements, MarkLayer, AllottedGeometry.ToPaintGeometry(FVector2f(28.f, 28.f), FSlateLayoutTransform(FVector2f(Car - FVector2D(14, 14)))), &Disc);
 		TArray<FVector2f> Arrow = { FVector2f(Car + Dir * 11), FVector2f(Car - Dir * 7 + Right * 6), FVector2f(Car - Dir * 4), FVector2f(Car - Dir * 7 - Right * 6), FVector2f(Car + Dir * 11) };
 		FSlateDrawElement::MakeLines(OutDrawElements, MarkLayer + 1, AllottedGeometry.ToPaintGeometry(), MoveTemp(Arrow), ESlateDrawEffect::None, OsdsUiStyle::Lime(), true, 3.f);

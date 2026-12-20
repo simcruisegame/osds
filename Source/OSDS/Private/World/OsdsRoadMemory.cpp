@@ -9,6 +9,7 @@
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformProcess.h"
 #include "HttpModule.h"
+#include "Live/OsdsSavedPlaces.h"
 #include "Interfaces/IHttpRequest.h"
 #include "Interfaces/IHttpResponse.h"
 #include "Misc/DateTime.h"
@@ -179,7 +180,7 @@ namespace OsdsRoadMemory
 		TSharedPtr<FJob, ESPMode::ThreadSafe> Job = MakeShared<FJob, ESPMode::ThreadSafe>();
 		Job->Tile = Tile;
 		Job->Path = FPaths::Combine(CacheDir, FString::Printf(TEXT("hpms2024-%d-%d.json"), Tile.X, Tile.Y));
-		if (IFileManager::Get().FileExists(*Job->Path)) { Job->bDone = true; return Job; }
+		if (IFileManager::Get().FileExists(*Job->Path)) { OsdsSavedPlaces::Touch(Job->Path); Job->bDone = true; return Job; }
 		const TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
 		Request->SetURL(Url(Tile));
 		Request->SetVerb(TEXT("GET"));

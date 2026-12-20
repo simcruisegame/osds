@@ -16,7 +16,7 @@
  */
 namespace OsdsFeatures
 {
-	/** Other cars on the road (sc.Feature.Traffic, default 0). */
+	/** Other cars on the road (sc.Feature.Traffic, default 1 since 4.2). */
 	OSDS_API bool IsTrafficEnabled();
 	/** Live aircraft in the sky and their data credit (sc.Feature.Aircraft, default 0). */
 	OSDS_API bool IsAircraftEnabled();

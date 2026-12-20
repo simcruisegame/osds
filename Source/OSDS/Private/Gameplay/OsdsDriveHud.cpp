@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Gameplay/OsdsDriveHud.h"
+#include "Gameplay/OsdsUiPanel.h"
 #include "Gameplay/OsdsHudTextLog.h"
 
 #include "CanvasItem.h"
@@ -180,6 +181,17 @@ void FOsdsDriveHud::Rect(float X, float Y, float W, float H, const FLinearColor&
 	FCanvasTileItem Item(FVector2D(X, Y), FVector2D(W, H), Color);
 	Item.BlendMode = SE_BLEND_Translucent;
 	Canvas->DrawItem(Item);
+}
+
+void FOsdsDriveHud::Panel(float X, float Y, float W, float H, float R, float Alpha, bool bMetal)
+{
+	const OsdsUiPanel::EStyle Style = bMetal ? OsdsUiPanel::EStyle::Aluminium : OsdsUiPanel::EStyle::Smoked;
+	if (!OsdsUiPanel::Draw(Canvas, Style, X, Y, W, H, R, Alpha, Scale))
+	{
+		RoundRect(X, Y, W, H, R, bMetal ? A(White(), Alpha) : Glass(0.78f * Alpha));
+		return;
+	}
+	NoteFit(FBox2D(FVector2D(X, Y), FVector2D(X + W, Y + H)), FString());
 }
 
 void FOsdsDriveHud::RoundRect(float X, float Y, float W, float H, float R, const FLinearColor& Color)
@@ -543,7 +555,7 @@ void FOsdsDriveHud::DrawSpeed(AOsdsHUD& Hud, float Alpha)
 	const float Bottom = Canvas->ClipY - P(48.f);
 	const float CardW = P(bFull ? 720.f : 470.f), CardH = P(bFull ? 236.f : 200.f);
 	const float CardY = Bottom - CardH;
-	RoundRect(X - P(24.f), CardY, CardW, CardH, P(16.f), A(Glass(0.55f), Alpha));
+	Panel(X - P(24.f), CardY, CardW, CardH, P(16.f), Alpha);
 
 	// The number: 132 px Overpass Black (900), three tabular digit cells, right-aligned. The
 	// speed and the gear never fade: in Glance only the card and the small print do.
@@ -568,7 +580,7 @@ void FOsdsDriveHud::DrawSpeed(AOsdsHUD& Hud, float Alpha)
 	{
 		const float W = Measure(TEXT("ABS"), EWeight::Black, 20.f).X + P(16.f);
 		RoundRect(SideX + P(80.f), CardY + P(38.f), W, P(30.f), P(6.f), A(Amber(), Alpha));
-		TextAt(TEXT("ABS"), EWeight::Black, 20.f, SideX + P(88.f), CardY + P(38.f), A(GuideDeep(), Alpha), 0, false, false);
+		TextAt(TEXT("ABS"), EWeight::Black, 20.f, SideX + P(88.f), CardY + P(38.f), A(Engraved(), Alpha), 0, false, false);
 	}
 	// Stability control acting: its light flashes at 2 Hz, as the dash lamp does.
 	if (Hud.bEsc && FMath::Frac(NowS * 4.0) < 0.5)
@@ -576,7 +588,7 @@ void FOsdsDriveHud::DrawSpeed(AOsdsHUD& Hud, float Alpha)
 		const float Left = SideX + P(80.f) + (Hud.bAbs ? Measure(TEXT("ABS"), EWeight::Black, 20.f).X + P(26.f) : 0.f);
 		const float W = Measure(TEXT("ESC"), EWeight::Black, 20.f).X + P(16.f);
 		RoundRect(Left, CardY + P(38.f), W, P(30.f), P(6.f), A(Amber(), Alpha));
-		TextAt(TEXT("ESC"), EWeight::Black, 20.f, Left + P(8.f), CardY + P(38.f), A(GuideDeep(), Alpha), 0, false, false);
+		TextAt(TEXT("ESC"), EWeight::Black, 20.f, Left + P(8.f), CardY + P(38.f), A(Engraved(), Alpha), 0, false, false);
 	}
 
 	// The rev bar: up to 360 px, white fill, the red zone from the shift point to the redline. Its
@@ -666,15 +678,10 @@ void FOsdsDriveHud::DrawTurnSign(const UOsdsRouteSubsystem& Gps)
 	const float W = FMath::Min(ArrowW + TextW + ThenW, MaxW);
 	const float X = (Canvas->ClipX - W) * 0.5f, Y = P(28.f);
 
-	RoundRect(X, Y, W, H, P(14.f), A(Guide(), Alpha));
-	if (Then) RoundRect(X + W - ThenW, Y, ThenW, H, P(14.f), A(GuideDeep(), Alpha));
-	// The white border inside the edge of a guide sign.
-	const float In = P(7.f), T = P(3.f);
+	Panel(X, Y, W, H, P(14.f), Alpha);
 	const FLinearColor Border = A(White(), Alpha);
-	Line(FVector2D(X + In, Y + In), FVector2D(X + W - In, Y + In), Border, T);
-	Line(FVector2D(X + In, Y + H - In), FVector2D(X + W - In, Y + H - In), Border, T);
-	Line(FVector2D(X + In, Y + In - T * 0.5f), FVector2D(X + In, Y + H - In + T * 0.5f), Border, T);
-	Line(FVector2D(X + W - In, Y + In - T * 0.5f), FVector2D(X + W - In, Y + H - In + T * 0.5f), Border, T);
+	// The turn after this one, past a milled line.
+	if (Then) Line(FVector2D(X + W - ThenW, Y + P(20.f)), FVector2D(X + W - ThenW, Y + H - P(20.f)), A(Mist(), 0.6f * Alpha), P(2.f));
 
 	TArray<TArray<FVector2D>> Arrow;
 	TurnStrokes(Next->Turn, Arrow);
@@ -701,12 +708,7 @@ void FOsdsDriveHud::DrawArrival(const FString& Text)
 	const float H = P(110.f);
 	const float W = Measure(Text, EWeight::ExtraBold, 40.f).X + P(150.f);
 	const float X = (Canvas->ClipX - W) * 0.5f, Y = P(28.f);
-	RoundRect(X, Y, W, H, P(14.f), Guide());
-	const float In = P(7.f), T = P(3.f);
-	Line(FVector2D(X + In, Y + In), FVector2D(X + W - In, Y + In), White(), T);
-	Line(FVector2D(X + In, Y + H - In), FVector2D(X + W - In, Y + H - In), White(), T);
-	Line(FVector2D(X + In, Y + In), FVector2D(X + In, Y + H - In), White(), T);
-	Line(FVector2D(X + W - In, Y + In), FVector2D(X + W - In, Y + H - In), White(), T);
+	Panel(X, Y, W, H, P(14.f));
 	TArray<TArray<FVector2D>> Flag;
 	IconStrokes(EIcon::Flag, Flag);
 	Strokes(Flag, FVector2D(X + P(30.f), Y + P(25.f)), P(60.f), Amber(), P(6.f));
@@ -718,7 +720,7 @@ void FOsdsDriveHud::DrawStatus(const FString& Text, float Y)
 	const FVector2D Size = Measure(Text, EWeight::SemiBold, 24.f);
 	const float W = Size.X + P(48.f), H = P(46.f);
 	const float X = (Canvas->ClipX - W) * 0.5f;
-	RoundRect(X, Y, W, H, H * 0.5f, Glass());
+	Panel(X, Y, W, H, H * 0.5f);
 	Disc(FVector2D(X + P(20.f), Y + H * 0.5f), P(6.f), A(Course(), 0.6f + 0.4f * FMath::Abs(FMath::Sin(static_cast<float>(Clock) * 3.f))));
 	TextAt(Text, EWeight::SemiBold, 24.f, X + P(34.f), Y + P(8.f), White());
 }
@@ -728,7 +730,7 @@ void FOsdsDriveHud::DrawMessage(const FString& Text, float Y)
 	const FVector2D Size = Measure(Text, EWeight::SemiBold, 26.f);
 	const float W = Size.X + P(48.f), H = P(50.f);
 	const float X = (Canvas->ClipX - W) * 0.5f;
-	RoundRect(X, Y, W, H, P(12.f), Glass());
+	Panel(X, Y, W, H, P(12.f));
 	TextAt(Text, EWeight::SemiBold, 26.f, X + P(24.f), Y + P(9.f), White());
 }
 
@@ -915,7 +917,8 @@ void FOsdsDriveHud::DrawRoundMap(AOsdsHUD& Hud, const UOsdsRouteSubsystem* Gps, 
 		}
 		return;
 	}
-	Disc(Centre, R + P(4.f), A(FLinearColor(1.f, 1.f, 1.f, 0.55f), Alpha), 64);
+	// A turned aluminium bezel, as on a gauge.
+	Panel(Centre.X - R - P(8.f), Centre.Y - R - P(8.f), 2.f * R + P(16.f), 2.f * R + P(16.f), R + P(8.f), Alpha, true);
 	// An opaque backing: nothing behind the map (a screen, a sign) shows through its roads.
 	Disc(Centre, R, A(Glass(1.f), Alpha), 64);
 
@@ -1005,7 +1008,7 @@ void FOsdsDriveHud::DrawRoundMap(AOsdsHUD& Hud, const UOsdsRouteSubsystem* Gps, 
 			}
 			Disc(At, P(14.f), A(FLinearColor(0.06f, 0.07f, 0.08f, 0.9f), Alpha));
 			Disc(At, P(11.f), A(Amber(), Alpha));
-			TextAt(FString::FromInt(i), EWeight::Black, 16.f, At.X, At.Y - P(10.f), A(GuideDeep(), Alpha), 1, false, false);
+			TextAt(FString::FromInt(i), EWeight::Black, 16.f, At.X, At.Y - P(10.f), A(Engraved(), Alpha), 1, false, false);
 		}
 	}
 
@@ -1043,12 +1046,15 @@ void FOsdsDriveHud::DrawRoundMap(AOsdsHUD& Hud, const UOsdsRouteSubsystem* Gps, 
 		const FOsdsRouteProgress& Progress = Route.GetProgress();
 		// Under the map: right-aligned to it at the bottom right, left-aligned in the driver's seat.
 		const int32 Align = bCockpit ? 0 : 2;
-		const float TX = bCockpit ? Centre.X - R : Centre.X + R, TY = Centre.Y + R + P(12.f);
-		TextAt(OsdsRouteText::Distance(Progress.LegRemainingM), EWeight::ExtraBold, bCockpit ? 34.f : 40.f, TX, TY, White(), Align, true);
+		const float TX = bCockpit ? Centre.X - R : Centre.X + R, TY = Centre.Y + R + P(26.f);
 		double Lon = 0.0, Lat = 0.0;
 		Gps->GetFrame().WorldCmToLonLat(CarCm, Lon, Lat);
 		const FDateTime Arrive = LocalTime(Hud.GetWorld(), Lon) + FTimespan::FromSeconds(Progress.LegRemainingS);
-		TextAt(FString::Printf(TEXT("to %s, %s"), Stop ? *Stop->Title : TEXT("the stop"), *OsdsRouteText::Clock(Arrive)), EWeight::SemiBold, 22.f, TX, TY + P(bCockpit ? 44.f : 52.f), Mist(), Align);
+		const FString ToStop = FString::Printf(TEXT("to %s, %s"), Stop ? *Stop->Title : TEXT("the stop"), *OsdsRouteText::Clock(Arrive));
+		const float TripW = FMath::Max(Measure(ToStop, EWeight::SemiBold, 22.f).X, Measure(OsdsRouteText::Distance(Progress.LegRemainingM), EWeight::ExtraBold, 40.f).X) + P(32.f);
+		Panel(bCockpit ? TX - P(16.f) : TX + P(16.f) - TripW, TY - P(8.f), TripW, P(bCockpit ? 88.f : 96.f), P(14.f), Alpha);
+		TextAt(OsdsRouteText::Distance(Progress.LegRemainingM), EWeight::ExtraBold, bCockpit ? 34.f : 40.f, TX, TY, White(), Align, true);
+		TextAt(ToStop, EWeight::SemiBold, 22.f, TX, TY + P(bCockpit ? 44.f : 52.f), Mist(), Align);
 	}
 	if (Hud.bOnTestPad) return;
 	// In the driver's seat the card is right of the map, below the turn sign; elsewhere it stands on top of the map.
@@ -1069,7 +1075,7 @@ void FOsdsDriveHud::DrawPlaceCard(AOsdsHUD& Hud, float X, float Edge, bool bFrom
 	const float Left = bLeft ? X : X - W;
 	const float TextX = bLeft ? Left + P(20.f) : Left + W - P(20.f);
 	const int32 Align = bLeft ? 0 : 2;
-	RoundRect(Left, Bottom - H, W, H, P(12.f), A(Glass(), Card.Alpha));
+	Panel(Left, Bottom - H, W, H, P(12.f), Card.Alpha);
 	float Y = Bottom - H + P(12.f);
 	TextAt(Card.Title, EWeight::ExtraBold, 26.f, TextX, Y, A(White(), Card.Alpha), Align);
 	Y += T.Y + P(2.f);
@@ -1158,9 +1164,9 @@ void FOsdsDriveHud::DrawRotatedLabel(const OsdsMapLabels::FPlaced& Label, float 
 	if (Label.Kind == EKind::Route)
 	{
 		// A plain rounded plate with the number: white, dark text (no shield artwork).
-		RoundRect(-W * 0.5f - P(2.f), -H * 0.5f - P(2.f), W + P(4.f), H + P(4.f), P(9.f), A(GuideDeep(), Alpha));
+		RoundRect(-W * 0.5f - P(2.f), -H * 0.5f - P(2.f), W + P(4.f), H + P(4.f), P(9.f), A(Engraved(), Alpha));
 		RoundRect(-W * 0.5f, -H * 0.5f, W, H, P(7.f), A(White(), Alpha));
-		TextAt(Label.Text, EWeight::Black, 22.f, 0.f, -Measure(Label.Text, EWeight::Black, 22.f).Y * 0.5f, A(GuideDeep(), Alpha), 1, false, false);
+		TextAt(Label.Text, EWeight::Black, 22.f, 0.f, -Measure(Label.Text, EWeight::Black, 22.f).Y * 0.5f, A(Engraved(), Alpha), 1, false, false);
 	}
 	else if (Label.Kind == EKind::Place)
 	{
@@ -1221,12 +1227,12 @@ void FOsdsDriveHud::DrawRoadName(AOsdsHUD& Hud)
 	const float H = P(56.f);
 	const float W = FMath::Min(P(16.f) + RefW + Gap + NameSize.X + P(18.f), Canvas->ClipX * 0.5f);
 	const float X = P(32.f), Y = CardTop - P(12.f) - H;
-	RoundRect(X, Y, W, H, P(14.f), Glass(0.9f));
+	Panel(X, Y, W, H, P(14.f));
 	float At = X + P(10.f);
 	if (RefW > 0.f)
 	{
-		RoundRect(At, Y + P(7.f), RefW, H - P(14.f), P(9.f), White());
-		TextAt(RoadNow.Ref, EWeight::Black, RefPx, At + RefW * 0.5f, Y + (H - RefSize.Y) * 0.5f, GuideDeep(), 1, false, false);
+		Panel(At, Y + P(7.f), RefW, H - P(14.f), P(9.f), 1.f, true);
+		TextAt(RoadNow.Ref, EWeight::Black, RefPx, At + RefW * 0.5f, Y + (H - RefSize.Y) * 0.5f, Engraved(), 1, false, false);
 		At += RefW + Gap;
 	}
 	else
@@ -1439,7 +1445,8 @@ void FOsdsDriveHud::UpdateLapGhost(UWorld* World, const FOsdsWorldFrame& Frame, 
 	FVector2d M, Dir;
 	const bool bWant = CVarLapGhost.GetValueOnGameThread() != 0 && World && Car && !LapCarId.IsEmpty() && LapTimer.IsTiming()
 		&& LapTimer.ReferenceAt(LapTimer.CurrentLapS(), M, Dir);
-	if (!bWant)
+	// The car itself is built as soon as the track is known, out of sight: built at the line, it froze the race for half a second.
+	if (!bWant && (CVarLapGhost.GetValueOnGameThread() == 0 || !World || !Car || LapCarId.IsEmpty() || !LapTimer.HasGate()))
 	{
 		if (Ghost) Ghost->SetActorHiddenInGame(true);
 		return;
@@ -1484,7 +1491,12 @@ void FOsdsDriveHud::UpdateLapGhost(UWorld* World, const FOsdsWorldFrame& Frame, 
 		LapGhost = Ghost;
 		LapGhostCarId = LapCarId;
 		LapGhostZ = Car->GetActorLocation().Z;
-		UE_LOG(LogOsdsLap, Display, TEXT("LAP GHOST %s at %s: %s"), *LapCarId, *LapTimer.GetGate().TrackId, *FOsdsLapTimer::Format(LapTimer.GetReference().LapS));
+		UE_LOG(LogOsdsLap, Display, TEXT("LAP GHOST %s ready at %s"), *LapCarId, *LapTimer.GetGate().TrackId);
+	}
+	if (!bWant)
+	{
+		Ghost->SetActorHiddenInGame(true);
+		return;
 	}
 	const FVector2d LL = LapTimer.ToLonLat(M);
 	const FVector2d LA = LapTimer.ToLonLat(M + Dir * 5.0);
@@ -1591,7 +1603,7 @@ float FOsdsDriveHud::DrawLapTimer(AOsdsHUD& Hud)
 	const float H = LineH + ChipsRowH + (Note.IsEmpty() ? 0.f : NoteSize.Y + P(10.f));
 	const float X = Canvas->ClipX - P(32.f) - W, Y = P(28.f);
 	LapCardLeftX = X;
-	RoundRect(X, Y, W, H, P(14.f), Glass(0.9f));
+	Panel(X, Y, W, H, P(14.f));
 	TextAt(Text, EWeight::Bold, Px, X + P(18.f), Y + (LineH - Size.Y) * 0.5f, bInvalid ? Amber() : White(), 0, true, false);
 	float CX = X + P(18.f);
 	for (int32 i = 0; i < Chips.Num(); ++i)
@@ -1643,7 +1655,7 @@ void FOsdsDriveHud::DrawTyres(AOsdsHUD& Hud, float Top)
 	// The tyres go to the bottom right instead, over the passenger side of the dash, level with the
 	// speed card. The other views have the map there and keep the tyres under the race card.
 	const float Y = IsCockpitView(Hud) ? Canvas->ClipY - P(48.f) - H : (Top > 0.f ? Top : P(28.f)) + P(12.f);
-	RoundRect(X, Y, W, H, P(14.f), Glass(0.9f));
+	Panel(X, Y, W, H, P(14.f));
 	TextAt(TEXT("TYRES"), EWeight::Bold, 18.f, X + Pad, Y + P(8.f), Mist(), 0, false, false);
 	for (int32 i = 0; i < 4; ++i)
 	{

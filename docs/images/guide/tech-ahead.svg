@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="442" viewBox="0 0 840 442" role="img" aria-labelledby="t" font-family="Overpass, 'Segoe UI', Arial, Helvetica, sans-serif">
+<title id="t">The road is ready before you get there</title>
+<style>@media (prefers-reduced-motion: no-preference) {@keyframes c0{0.0%{fill:#2F5F49}0.0%{fill:#2F5F49}1.5%{fill:#2F5F49}0.0%{fill:#2F5F49}1.5%{fill:#2F5F49}22.2%{fill:#2F5F49}24.2%{fill:#2B4157}100.0%{fill:#2B4157}}.c0{animation:c0 16s linear infinite}@keyframes c1{0.0%{fill:#2F5F49}0.0%{fill:#2F5F49}1.5%{fill:#2F5F49}0.0%{fill:#2F5F49}1.5%{fill:#2F5F49}33.3%{fill:#2F5F49}35.3%{fill:#2B4157}100.0%{fill:#2B4157}}.c1{animation:c1 16s linear infinite}@keyframes c2{0.0%{fill:#8A6A22}0.0%{fill:#8A6A22}1.5%{fill:#8A6A22}7.2%{fill:#8A6A22}8.7%{fill:#2F5F49}44.4%{fill:#2F5F49}46.4%{fill:#2B4157}100.0%{fill:#2B4157}}.c2{animation:c2 16s linear infinite}@keyframes c3{0.0%{fill:#222A32}4.4%{fill:#222A32}5.9%{fill:#8A6A22}18.3%{fill:#8A6A22}19.8%{fill:#2F5F49}55.6%{fill:#2F5F49}57.6%{fill:#2B4157}100.0%{fill:#2B4157}}.c3{animation:c3 16s linear infinite}@keyframes c4{0.0%{fill:#222A32}15.6%{fill:#222A32}17.1%{fill:#8A6A22}29.4%{fill:#8A6A22}30.9%{fill:#2F5F49}66.7%{fill:#2F5F49}68.7%{fill:#2B4157}100.0%{fill:#2B4157}}.c4{animation:c4 16s linear infinite}@keyframes c5{0.0%{fill:#222A32}26.7%{fill:#222A32}28.2%{fill:#8A6A22}40.6%{fill:#8A6A22}42.1%{fill:#2F5F49}77.8%{fill:#2F5F49}79.8%{fill:#2B4157}100.0%{fill:#2B4157}}.c5{animation:c5 16s linear infinite}@keyframes c6{0.0%{fill:#222A32}37.8%{fill:#222A32}39.3%{fill:#8A6A22}51.7%{fill:#8A6A22}53.2%{fill:#2F5F49}88.9%{fill:#2F5F49}90.9%{fill:#2B4157}100.0%{fill:#2B4157}}.c6{animation:c6 16s linear infinite}@keyframes c7{0.0%{fill:#222A32}48.9%{fill:#222A32}50.4%{fill:#8A6A22}62.8%{fill:#8A6A22}64.3%{fill:#2F5F49}100.0%{fill:#2F5F49}100.0%{fill:#2F5F49}100.0%{fill:#2F5F49}}.c7{animation:c7 16s linear infinite}@keyframes c8{0.0%{fill:#222A32}60.0%{fill:#222A32}61.5%{fill:#8A6A22}73.9%{fill:#8A6A22}75.4%{fill:#2F5F49}100.0%{fill:#2F5F49}100.0%{fill:#2F5F49}100.0%{fill:#2F5F49}}.c8{animation:c8 16s linear infinite}@keyframes go{from{transform:translateX(0)}to{transform:translateX(792px)}}.car{animation:go 16s linear infinite}}</style>
+<rect width="840" height="442" rx="16" fill="#1B2128"/>
+<text x="28.0" y="46.0" font-size="26" fill="#F4EFE4" font-weight="700" text-anchor="start">The road is ready before you get there</text>
+<rect class="c0" x="26" y="94" width="84" height="84" rx="7" fill="#2B4157"/>
+<rect class="c0" x="26" y="182" width="84" height="84" rx="7" fill="#2B4157"/>
+<rect class="c0" x="26" y="270" width="84" height="84" rx="7" fill="#2B4157"/>
+<rect class="c1" x="114" y="94" width="84" height="84" rx="7" fill="#2B4157"/>
+<rect class="c1" x="114" y="182" width="84" height="84" rx="7" fill="#2B4157"/>
+<rect class="c1" x="114" y="270" width="84" height="84" rx="7" fill="#2B4157"/>
+<rect class="c2" x="202" y="94" width="84" height="84" rx="7" fill="#2B4157"/>
+<rect class="c2" x="202" y="182" width="84" height="84" rx="7" fill="#2B4157"/>
+<rect class="c2" x="202" y="270" width="84" height="84" rx="7" fill="#2B4157"/>
+<rect class="c3" x="290" y="94" width="84" height="84" rx="7" fill="#2F5F49"/>
+<rect class="c3" x="290" y="182" width="84" height="84" rx="7" fill="#2F5F49"/>
+<rect class="c3" x="290" y="270" width="84" height="84" rx="7" fill="#2F5F49"/>
+<rect class="c4" x="378" y="94" width="84" height="84" rx="7" fill="#2F5F49"/>
+<rect class="c4" x="378" y="182" width="84" height="84" rx="7" fill="#2F5F49"/>
+<rect class="c4" x="378" y="270" width="84" height="84" rx="7" fill="#2F5F49"/>
+<rect class="c5" x="466" y="94" width="84" height="84" rx="7" fill="#2F5F49"/>
+<rect class="c5" x="466" y="182" width="84" height="84" rx="7" fill="#2F5F49"/>
+<rect class="c5" x="466" y="270" width="84" height="84" rx="7" fill="#2F5F49"/>
+<rect class="c6" x="554" y="94" width="84" height="84" rx="7" fill="#8A6A22"/>
+<rect class="c6" x="554" y="182" width="84" height="84" rx="7" fill="#8A6A22"/>
+<rect class="c6" x="554" y="270" width="84" height="84" rx="7" fill="#8A6A22"/>
+<rect class="c7" x="642" y="94" width="84" height="84" rx="7" fill="#8A6A22"/>
+<rect class="c7" x="642" y="182" width="84" height="84" rx="7" fill="#8A6A22"/>
+<rect class="c7" x="642" y="270" width="84" height="84" rx="7" fill="#8A6A22"/>
+<rect class="c8" x="730" y="94" width="84" height="84" rx="7" fill="#222A32"/>
+<rect class="c8" x="730" y="182" width="84" height="84" rx="7" fill="#222A32"/>
+<rect class="c8" x="730" y="270" width="84" height="84" rx="7" fill="#222A32"/>
+<rect x="24" y="211.0" width="792" height="26" fill="#4A525B"/><path d="M24 224.0H816" stroke="#F5B53F" stroke-width="2.5" stroke-dasharray="14 10"/>
+<g class="car" transform="translate(396 0)"><g transform="translate(24.0 230.0) scale(0.95)"><rect x="-17" y="-8" width="34" height="16" rx="6" fill="#F4EFE4"/><rect x="-7" y="-6" width="15" height="12" rx="3" fill="#1B2128"/></g>
+</g>
+<rect x="28" y="378" width="26" height="26" rx="6" fill="#8A6A22" stroke="#5A6570"/><text x="66.0" y="394.0" font-size="18" fill="#F4EFE4" font-weight="700" text-anchor="start">Being built</text>
+<text x="66.0" y="416.0" font-size="15" fill="#C6CDD3" font-weight="400" text-anchor="start">in good time</text>
+<rect x="230" y="378" width="26" height="26" rx="6" fill="#2F5F49" stroke="#5A6570"/><text x="268.0" y="394.0" font-size="18" fill="#F4EFE4" font-weight="700" text-anchor="start">Ready</text>
+<text x="268.0" y="416.0" font-size="15" fill="#C6CDD3" font-weight="400" text-anchor="start">all around you</text>
+<rect x="432" y="378" width="26" height="26" rx="6" fill="#2B4157" stroke="#5A6570"/><text x="470.0" y="394.0" font-size="18" fill="#F4EFE4" font-weight="700" text-anchor="start">Saved</text>
+<text x="470.0" y="416.0" font-size="15" fill="#C6CDD3" font-weight="400" text-anchor="start">quick next time</text>
+<rect x="634" y="378" width="26" height="26" rx="6" fill="#222A32" stroke="#5A6570"/><text x="672.0" y="394.0" font-size="18" fill="#F4EFE4" font-weight="700" text-anchor="start">Not needed yet</text>
+<text x="672.0" y="416.0" font-size="15" fill="#C6CDD3" font-weight="400" text-anchor="start">nothing to download</text>
+</svg>

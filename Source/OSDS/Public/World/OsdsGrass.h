@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 
+struct FOsdsRoadPad;
 struct FOsdsTileBuild;
 struct FOsdsTileData;
 struct FOsdsAerialImage;
@@ -86,6 +87,15 @@ namespace OsdsGrass
 	 * brightness there, so blades and ground are one lawn and not dark pins on pale paint.
 	 */
 	OSDS_API FLinearColor ToneToGround(const FLinearColor& Kind, const FLinearColor& Photo);
+
+	/**
+	 * Keeps grass off paved turnarounds (FOsdsRoadPad: cul-de-sacs and small loops), which are not ribbons: cells well
+	 * inside lose their cover, cells round the edge are checked blade by blade (B 255). MarginM: how far a tuft can reach.
+	 */
+	OSDS_API void MarkRoadPads(TArray<FColor>& Map, double CellM, double MarginM, const TArray<FOsdsRoadPad>& Pads);
+
+	/** Turns bare or sandy land cover round a race track into turf in B.Mask, where summers are green (worker thread; before the mask's mips). */
+	OSDS_API void TurfTrackGrounds(FOsdsTileBuild& B, double TileSizeM);
 
 	/** Bakes B.GrassMap (worker thread; after the mask is final). Photo: the tile's zoom-14 photograph, may be null. */
 	OSDS_API void BuildMap(const FOsdsTileData& Data, FOsdsTileBuild& B, double TileSizeM, const FOsdsAerialImage* Photo = nullptr);

@@ -2,6 +2,8 @@
 
 #include "Gameplay/OsdsUiTheme.h"
 
+#include "Gameplay/OsdsUiPanel.h"
+
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Fonts/CompositeFont.h"
 #include "Fonts/FontMeasure.h"
@@ -21,13 +23,13 @@
 
 namespace OsdsTheme
 {
-	FLinearColor Guide() { return FLinearColor(FColor(0x0A, 0x5C, 0x3A)); }
-	FLinearColor GuideDeep() { return FLinearColor(FColor(0x06, 0x40, 0x2A)); }
-	FLinearColor White() { return FLinearColor(FColor(0xF3, 0xF6, 0xF0)); }
-	FLinearColor Glass(float Alpha) { FLinearColor C(FColor(0x16, 0x1B, 0x1D)); C.A = Alpha; return C; }
+	FLinearColor Engraved() { return FLinearColor(FColor(0x12, 0x14, 0x17)); }
+	FLinearColor EngravedSoft() { return FLinearColor(FColor(0x2D, 0x30, 0x35)); }
+	FLinearColor White() { return FLinearColor(FColor(0xF0, 0xF3, 0xF5)); }
+	FLinearColor Glass(float Alpha) { FLinearColor C(FColor(0x14, 0x16, 0x19)); C.A = Alpha; return C; }
 	FLinearColor Course() { return FLinearColor(FColor(0xE2, 0x3A, 0x9C)); }
 	FLinearColor Amber() { return FLinearColor(FColor(0xF4, 0xB2, 0x30)); }
-	FLinearColor Mist() { return FLinearColor(FColor(0xA9, 0xB6, 0xAF)); }
+	FLinearColor Mist() { return FLinearColor(FColor(0xA8, 0xB0, 0xB6)); }
 	FLinearColor RedZone() { return FLinearColor(FColor(0xE0, 0x3C, 0x31)); }
 	FLinearColor PadA() { return FLinearColor(FColor(0x5D, 0xB4, 0x47)); }
 	FLinearColor PadB() { return FLinearColor(FColor(0xD8, 0x42, 0x3A)); }
@@ -462,14 +464,14 @@ namespace OsdsTheme
 		return SNew(SBox).WidthOverride(W).HeightOverride(H).VAlign(VAlign_Center).HAlign(HAlign_Center)
 			[
 				SNew(SBorder)
-				.BorderImage(RoundedBrush(Fill, bFace ? H * 0.5f : 6.f))
+				.BorderImage(bFace ? TAttribute<const FSlateBrush*>(RoundedBrush(Fill, H * 0.5f)) : OsdsUiPanel::Attr(OsdsUiPanel::EStyle::Aluminium, 6.f))
 				.Padding(0.f)
 				.HAlign(HAlign_Center).VAlign(VAlign_Center)
 				[
 					SNew(SBox).WidthOverride(W).HeightOverride(H).HAlign(HAlign_Center).VAlign(VAlign_Center)
 					[
 						SNew(STextBlock).Text(FText::FromString(Name)).Font(Font(EWeight::Black, Px * (bFace ? 0.62f : 0.48f)))
-						.ColorAndOpacity(bFace ? FLinearColor(FColor(0x10, 0x14, 0x16)) : GuideDeep())
+						.ColorAndOpacity(bFace ? FLinearColor(FColor(0x10, 0x14, 0x16)) : Engraved())
 					]
 				]
 			];
@@ -570,34 +572,39 @@ namespace
 {
 	using namespace OsdsTheme;
 
-	TSharedRef<SWidget> IconWidget(EIcon Icon, float Size, FLinearColor Color = OsdsTheme::White())
+	TSharedRef<SWidget> IconWidget(EIcon Icon, float Size, TAttribute<FLinearColor> Color)
 	{
 		return SNew(SOsdsPainted).Size(FVector2D(Size, Size))
 			.OnPaintFn_Lambda([Icon, Size, Color](const FGeometry& G, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool)
 			{
 				TArray<TArray<FVector2D>> Strokes;
 				IconStrokes(Icon, Strokes);
-				PaintStrokes(Strokes, Out, Layer, G, FVector2D::ZeroVector, Size, Color, FMath::Max(2.f, Size / 14.f));
+				PaintStrokes(Strokes, Out, Layer, G, FVector2D::ZeroVector, Size, Color.Get(), FMath::Max(2.f, Size / 14.f));
 			});
 	}
 
-	/** The white pointer left of a focused row. */
-	TSharedRef<SWidget> Pointer(TAttribute<bool> Focused, float Height)
+	/** The room left of a row (the plate itself shows where the player is). */
+	TSharedRef<SWidget> Pointer(TAttribute<bool>, float Height)
 	{
-		return SNew(SOsdsPainted).Size(FVector2D(22.0, Height))
-			.Visibility_Lambda([Focused]() { return Focused.Get() ? EVisibility::HitTestInvisible : EVisibility::Hidden; })
-			.OnPaintFn_Lambda([Height](const FGeometry& G, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool)
-			{
-				const float M = Height * 0.5f;
-				TArray<FVector2f> Tri = { FVector2f(2.f, M - 13.f), FVector2f(18.f, M), FVector2f(2.f, M + 13.f), FVector2f(2.f, M - 13.f) };
-				for (int32 i = 0; i < 6; ++i)
-				{
-					// A filled triangle out of short strokes (Slate has no polygon fill without a brush).
-					TArray<FVector2f> Line = { FVector2f(2.f + i * 2.4f, M - 13.f + i * 2.1f), FVector2f(2.f + i * 2.4f, M + 13.f - i * 2.1f) };
-					FSlateDrawElement::MakeLines(Out, Layer, G.ToPaintGeometry(), MoveTemp(Line), ESlateDrawEffect::None, OsdsTheme::White(), true, 3.f);
-				}
-				FSlateDrawElement::MakeLines(Out, Layer, G.ToPaintGeometry(), MoveTemp(Tri), ESlateDrawEffect::None, OsdsTheme::White(), true, 2.f);
-			});
+		return SNew(SBox).WidthOverride(22.f).HeightOverride(Height);
+	}
+
+	using OsdsUiPanel::EStyle;
+
+	/** A row: carbon, or the aluminium plate while the player is on it. */
+	TAttribute<const FSlateBrush*> RowBrush(TAttribute<bool> Focused, EStyle Rest, FLinearColor Tint = FLinearColor::White)
+	{
+		return TAttribute<const FSlateBrush*>::CreateLambda([Focused, Rest, Tint]()
+		{
+			if (Focused.Get()) return OsdsUiPanel::Brush(EStyle::Aluminium, 10.f);
+			return Tint == FLinearColor::White ? OsdsUiPanel::Brush(Rest, 10.f) : OsdsUiPanel::Brush(EStyle::Aluminium, 10.f, Tint);
+		});
+	}
+
+	/** Light text on carbon, dark on the plate. */
+	TAttribute<FSlateColor> RowInk(TAttribute<bool> Focused, FLinearColor Rest = OsdsTheme::White(), bool bSoft = false)
+	{
+		return TAttribute<FSlateColor>::CreateLambda([Focused, Rest, bSoft]() { return FSlateColor(Focused.Get() ? (bSoft ? EngravedSoft() : Engraved()) : Rest); });
 	}
 
 	FSlateRenderTransform Nudge(const TAttribute<bool>& Focused)
@@ -616,24 +623,24 @@ void SOsdsGuideRow::Construct(const FArguments& InArgs)
 	TSharedRef<SHorizontalBox> Inner = SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 24, 0)
 		[
-			IconWidget(InArgs._Icon, 46.f)
+			IconWidget(InArgs._Icon, 46.f, TAttribute<FLinearColor>::CreateLambda([F]() { return F.Get() ? Engraved() : OsdsTheme::White(); }))
 		]
 		+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
 		[
 			SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight()
 			[
-				SNew(STextBlock).Text(InArgs._Title).Font(Font(EWeight::ExtraBold, 34.f)).ColorAndOpacity(OsdsTheme::White())
+				SNew(STextBlock).Text(InArgs._Title).Font(Font(EWeight::ExtraBold, 34.f)).ColorAndOpacity(RowInk(F))
 			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 0)
 			[
-				SNew(STextBlock).Text(InArgs._Note).Font(Font(EWeight::Regular, 21.f)).ColorAndOpacity(FLinearColor(1.f, 1.f, 1.f, 0.86f))
+				SNew(STextBlock).Text(InArgs._Note).Font(Font(EWeight::Regular, 21.f)).ColorAndOpacity(RowInk(F, Fill == FLinearColor::White ? FLinearColor(FColor(0xC4, 0xCB, 0xD0)) : OsdsTheme::White(), true))
 				.Visibility_Lambda([Note = InArgs._Note]() { return Note.Get().IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible; })
 			]
 		]
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(20, 0, 0, 0)
 		[
-			SNew(STextBlock).Text(InArgs._Value).Font(Font(EWeight::Bold, 26.f)).ColorAndOpacity(OsdsTheme::White())
+			SNew(STextBlock).Text(InArgs._Value).Font(Font(EWeight::Bold, 26.f)).ColorAndOpacity(RowInk(F))
 		];
 	if (!InArgs._Glyph.IsEmpty())
 	{
@@ -652,7 +659,7 @@ void SOsdsGuideRow::Construct(const FArguments& InArgs)
 			SNew(SBox).WidthOverride_Lambda([Width = InArgs._Width]() { return FOptionalSize(Width.Get()); })
 			[
 				SNew(SBorder)
-				.BorderImage_Lambda([F, Fill]() { return F.Get() ? RoundedBrush(Fill, 12.f, OsdsTheme::White(), 4.f) : RoundedBrush(Fill, 12.f, Fill * 0.8f, 1.f); })
+				.BorderImage(RowBrush(F, EStyle::Carbon, Fill))
 				.Padding(FMargin(28.f, 20.f))
 				[
 					Inner
@@ -699,7 +706,7 @@ void SOsdsSliderRow::Construct(const FArguments& InArgs)
 			SNew(SBox).WidthOverride_Lambda([Width = InArgs._Width]() { return FOptionalSize(Width.Get()); }).HeightOverride(86.f)
 			[
 				SNew(SBorder)
-				.BorderImage_Lambda([F]() { return F.Get() ? RoundedBrush(OsdsTheme::Guide(), 12.f, OsdsTheme::White(), 4.f) : RoundedBrush(OsdsTheme::Glass(), 12.f); })
+				.BorderImage(RowBrush(F, EStyle::Smoked))
 				.Padding(FMargin(28.f, 0.f))
 				.VAlign(VAlign_Center)
 				[
@@ -708,7 +715,7 @@ void SOsdsSliderRow::Construct(const FArguments& InArgs)
 					[
 						SNew(SBox).WidthOverride(330.f)
 						[
-							SNew(STextBlock).Text(InArgs._Name).Font(Font(EWeight::Bold, 28.f)).ColorAndOpacity(OsdsTheme::White())
+							SNew(STextBlock).Text(InArgs._Name).Font(Font(EWeight::Bold, 28.f)).ColorAndOpacity(RowInk(F))
 						]
 					]
 					+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
@@ -718,20 +725,24 @@ void SOsdsSliderRow::Construct(const FArguments& InArgs)
 						{
 							const FVector2f Size = FVector2f(G.GetLocalSize());
 							const float Y = Size.Y * 0.40f, X0 = 12.f, X1 = Size.X - 12.f;
+							const bool bOn = F.Get();
+							const FLinearColor Ink = bOn ? Engraved() : OsdsTheme::White();
+							// Amber, deeper on the bright metal.
+							const FLinearColor Mark = bOn ? FLinearColor(FColor(0x7A, 0x3C, 0x00)) : OsdsTheme::Amber();
 							const float T = FMath::Clamp(Frac.Get(), 0.f, 1.f);
 							const float X = FMath::Lerp(X0, X1, T);
-							FSlateDrawElement::MakeLines(Out, Layer, G.ToPaintGeometry(), { FVector2f(X0, Y), FVector2f(X1, Y) }, ESlateDrawEffect::None, FLinearColor(1.f, 1.f, 1.f, 0.25f), true, 6.f);
-							FSlateDrawElement::MakeLines(Out, Layer + 1, G.ToPaintGeometry(), { FVector2f(X0, Y), FVector2f(X, Y) }, ESlateDrawEffect::None, OsdsTheme::White(), true, 6.f);
+							FSlateDrawElement::MakeLines(Out, Layer, G.ToPaintGeometry(), { FVector2f(X0, Y), FVector2f(X1, Y) }, ESlateDrawEffect::None, Ink.CopyWithNewOpacity(0.28f), true, 6.f);
+							FSlateDrawElement::MakeLines(Out, Layer + 1, G.ToPaintGeometry(), { FVector2f(X0, Y), FVector2f(X, Y) }, ESlateDrawEffect::None, Ink, true, 6.f);
 							const float S = StockAt.Get();
 							if (S >= 0.f)
 							{
 								const float SX = FMath::Lerp(X0, X1, FMath::Clamp(S, 0.f, 1.f));
-								FSlateDrawElement::MakeLines(Out, Layer + 2, G.ToPaintGeometry(), { FVector2f(SX, Y - 13.f), FVector2f(SX, Y + 13.f) }, ESlateDrawEffect::None, OsdsTheme::Amber(), true, 4.f);
+								FSlateDrawElement::MakeLines(Out, Layer + 2, G.ToPaintGeometry(), { FVector2f(SX, Y - 13.f), FVector2f(SX, Y + 13.f) }, ESlateDrawEffect::None, Mark, true, 4.f);
 								const FSlateFontInfo Small = Font(EWeight::Bold, 15.f);
-								FSlateDrawElement::MakeText(Out, Layer + 2, G.ToPaintGeometry(FVector2f(60.f, 20.f), FSlateLayoutTransform(FVector2f(SX - 19.f, Y + 14.f))), FString(TEXT("Stock")), Small, ESlateDrawEffect::None, OsdsTheme::Amber());
+								FSlateDrawElement::MakeText(Out, Layer + 2, G.ToPaintGeometry(FVector2f(60.f, 20.f), FSlateLayoutTransform(FVector2f(SX - 19.f, Y + 14.f))), FString(TEXT("Stock")), Small, ESlateDrawEffect::None, Mark);
 							}
 							const float R = F.Get() ? 13.f : 10.f;
-							FSlateDrawElement::MakeBox(Out, Layer + 3, G.ToPaintGeometry(FVector2f(2 * R, 2 * R), FSlateLayoutTransform(FVector2f(X - R, Y - R))), RoundedBrush(OsdsTheme::White(), R));
+							FSlateDrawElement::MakeBox(Out, Layer + 3, G.ToPaintGeometry(FVector2f(2 * R, 2 * R), FSlateLayoutTransform(FVector2f(X - R, Y - R))), RoundedBrush(Ink, R));
 						})
 					]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
@@ -741,11 +752,11 @@ void SOsdsSliderRow::Construct(const FArguments& InArgs)
 							SNew(SHorizontalBox)
 							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom)
 							[
-								SNew(STextBlock).Text(InArgs._Value).Font(Font(EWeight::ExtraBold, 32.f)).ColorAndOpacity(OsdsTheme::White())
+								SNew(STextBlock).Text(InArgs._Value).Font(Font(EWeight::ExtraBold, 32.f)).ColorAndOpacity(RowInk(F))
 							]
 							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom).Padding(6, 0, 0, 4)
 							[
-								SNew(STextBlock).Text(InArgs._Unit).Font(Font(EWeight::SemiBold, 20.f)).ColorAndOpacity(OsdsTheme::Mist())
+								SNew(STextBlock).Text(InArgs._Unit).Font(Font(EWeight::SemiBold, 20.f)).ColorAndOpacity(RowInk(F, OsdsTheme::Mist(), true))
 							]
 						]
 					]
@@ -782,11 +793,16 @@ void SOsdsSegmentedRow::Construct(const FArguments& InArgs)
 		Options->AddSlot().AutoWidth().Padding(0, 0, 8, 0)
 		[
 			SNew(SBorder)
-			.BorderImage_Lambda([Chosen, i]() { return Chosen.Get() == i ? RoundedBrush(OsdsTheme::White(), 22.f) : RoundedBrush(FLinearColor(1.f, 1.f, 1.f, 0.10f), 22.f); })
+			// The chosen one is the other material: metal on a dark row, carbon on the aluminium plate.
+			.BorderImage_Lambda([Chosen, F, i]()
+			{
+				if (Chosen.Get() == i) return OsdsUiPanel::Brush(F.Get() ? EStyle::Carbon : EStyle::Aluminium, 8.f);
+				return RoundedBrush(F.Get() ? FLinearColor(0.f, 0.f, 0.f, 0.10f) : FLinearColor(1.f, 1.f, 1.f, 0.08f), 8.f);
+			})
 			.Padding(FMargin(24.f, 8.f))
 			[
 				SNew(STextBlock).Text(FText::FromString(InArgs._Options[i])).Font(Font(EWeight::Bold, 25.f))
-				.ColorAndOpacity_Lambda([Chosen, i]() { return FSlateColor(Chosen.Get() == i ? OsdsTheme::GuideDeep() : OsdsTheme::White()); })
+				.ColorAndOpacity_Lambda([Chosen, F, i]() { return FSlateColor((Chosen.Get() == i) != F.Get() ? Engraved() : OsdsTheme::White()); })
 			]
 		];
 	}
@@ -803,7 +819,7 @@ void SOsdsSegmentedRow::Construct(const FArguments& InArgs)
 			SNew(SBox).WidthOverride_Lambda([Width = InArgs._Width]() { return FOptionalSize(Width.Get()); }).HeightOverride(86.f)
 			[
 				SNew(SBorder)
-				.BorderImage_Lambda([F]() { return F.Get() ? RoundedBrush(OsdsTheme::Guide(), 12.f, OsdsTheme::White(), 4.f) : RoundedBrush(OsdsTheme::Glass(), 12.f); })
+				.BorderImage(RowBrush(F, EStyle::Smoked))
 				.Padding(FMargin(28.f, 0.f))
 				.VAlign(VAlign_Center)
 				[
@@ -812,7 +828,7 @@ void SOsdsSegmentedRow::Construct(const FArguments& InArgs)
 					[
 						SNew(SBox).WidthOverride(330.f)
 						[
-							SNew(STextBlock).Text(InArgs._Name).Font(Font(EWeight::Bold, 28.f)).ColorAndOpacity(OsdsTheme::White())
+							SNew(STextBlock).Text(InArgs._Name).Font(Font(EWeight::Bold, 28.f)).ColorAndOpacity(RowInk(F))
 						]
 					]
 					+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
@@ -848,21 +864,21 @@ void SOsdsTab::Construct(const FArguments& InArgs)
 	const TAttribute<bool> F = Focused;
 	ChildSlot
 	[
-		// The ring sits 5 px outside the pill, so it shows round the white open tab too.
+		// The ring sits 5 px outside the pill, so it shows round the open tab too.
 		SNew(SBorder)
-		.BorderImage_Lambda([F]() { return F.Get() ? RoundedBrush(FLinearColor::Transparent, 29.f, OsdsTheme::White(), 4.f) : RoundedBrush(FLinearColor::Transparent, 29.f); })
+		.BorderImage_Lambda([F]() { return F.Get() ? RoundedBrush(FLinearColor::Transparent, 15.f, OsdsTheme::Amber(), 4.f) : RoundedBrush(FLinearColor::Transparent, 15.f); })
 		.Padding(5.f)
 		[
 			SNew(SBorder)
 			.BorderImage_Lambda([Current, F]()
 			{
-				if (Current.Get()) return RoundedBrush(OsdsTheme::White(), 24.f);
-				return F.Get() ? RoundedBrush(OsdsTheme::Guide(), 24.f) : RoundedBrush(FLinearColor::Transparent, 24.f);
+				if (Current.Get()) return OsdsUiPanel::Brush(EStyle::Aluminium, 10.f);
+				return F.Get() ? OsdsUiPanel::Brush(EStyle::Carbon, 10.f) : RoundedBrush(FLinearColor::Transparent, 10.f);
 			})
 			.Padding(FMargin(26.f, 9.f))
 			[
 				SNew(STextBlock).Text(InArgs._Label).Font(Font(EWeight::Bold, 26.f))
-				.ColorAndOpacity_Lambda([Current]() { return FSlateColor(Current.Get() ? OsdsTheme::GuideDeep() : OsdsTheme::White()); })
+				.ColorAndOpacity_Lambda([Current]() { return FSlateColor(Current.Get() ? OsdsTheme::Engraved() : OsdsTheme::White()); })
 			]
 		]
 	];

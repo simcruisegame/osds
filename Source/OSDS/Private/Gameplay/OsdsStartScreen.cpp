@@ -36,6 +36,8 @@ namespace OsdsStartScreen
 
 	bool WantsNow()
 	{
+		// -OsdsStartScreen: show it whatever else is on the command line (captures of the menu).
+		if (!GIsAutomationTesting && !GIsEditor && FApp::CanEverRender() && FParse::Param(FCommandLine::Get(), TEXT("OsdsStartScreen"))) return true;
 		return !GIsAutomationTesting && !GIsEditor && !IsRunningCommandlet() && !FApp::IsUnattended() && FApp::CanEverRender()
 			&& WantsFor(FCommandLine::Get()) && IsEnabled();
 	}

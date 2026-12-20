@@ -10,6 +10,8 @@
 #include "Misc/Guid.h"
 #include "Misc/Paths.h"
 #include "Presentation/OsdsCarAssets.h"
+#include "World/OsdsTraffic.h"
+#include "World/OsdsWorldTile.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsRegionalTerrain.h"
 #include "World/OsdsRoadCheck.h"
@@ -568,6 +570,82 @@ bool FOsdsBackgroundCarTest::RunTest(const FString& Parameters)
 			const FString Id = OsdsParkedCars::CarFor(static_cast<uint8>(Pick));
 			TestNotEqual(TEXT("the Miata's share parks a lighter car"), Id, FString(TEXT("nb1999")));
 			TestTrue(TEXT("a light stand-in"), OsdsCarAssets::IsBuilt(Id) || OsdsCarAssets::ModelBytes(Id) <= OsdsCarAssets::BackgroundModelMaxBytes);
+		}
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRoadProfileProbe, "OSDS.Debug.RoadProfileProbe", OsdsStartTest::Flags)
+bool FOsdsRoadProfileProbe::RunTest(const FString& Parameters)
+{
+	// A probe on recorded places (not a check): for each "point lat lon label" in a place.txt under OSDS_PROBE_DIR,
+	// the built heights of every public road within 45 m of it, station by station. Without the variable it does nothing.
+	const FString Root = FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_PROBE_DIR"));
+	if (Root.IsEmpty()) return true;
+	TArray<FString> Places;
+	IFileManager::Get().FindFiles(Places, *FPaths::Combine(Root, TEXT("*")), false, true);
+	for (const FString& Place : Places)
+	{
+		FOsdsWorldFrame Frame;
+		TMap<FIntPoint, TSharedRef<FOsdsTileBuild>> Built;
+		FVector StartCm;
+		TArray<FString> Lines;
+		if (!OsdsStartTest::BuildPlace(FPaths::Combine(Root, Place), Frame, Built, StartCm) || !FFileHelper::LoadFileToStringArray(Lines, *FPaths::Combine(Root, Place, TEXT("place.txt")))) continue;
+		for (const TPair<FIntPoint, TSharedRef<FOsdsTileBuild>>& Pair : Built)
+		{
+			UE_LOG(LogTemp, Display, TEXT("FRONTS %s tile %d_%d: %.0f m of street side paved to its buildings (%d buildings)"), *Place, Pair.Key.X, Pair.Key.Y, Pair.Value->StreetFrontM, Pair.Value->BuildingCount);
+			for (const FOsdsRibbon& R : Pair.Value->Roads.Ribbons)
+			{
+				if (R.bService) continue;
+				for (int32 Sd = 0; Sd < 2; ++Sd)
+				{
+					FString E;
+					for (int32 k = 0; k < R.St.Num(); ++k) E += R.Sides[Sd].Cut[k] ? TEXT("x") : R.Sides[Sd].Edge[k] == EOsdsRoadEdge::Kerb ? TEXT("K") : R.Sides[Sd].Edge[k] == EOsdsRoadEdge::Town ? TEXT("t") : TEXT("r");
+					UE_LOG(LogTemp, Display, TEXT("EDGES %s %d_%d '%s' %s side %d (%.0f,%.0f)-(%.0f,%.0f) %.0f m walk %.1f: %s"), *Place, Pair.Key.X, Pair.Key.Y, *R.Name, *R.Class, Sd,
+						R.St[0].C.X, R.St[0].C.Y, R.St.Last().C.X, R.St.Last().C.Y, R.St.Last().S - R.St[0].S, R.Sides[Sd].SidewalkM[0], *E);
+				}
+			}
+		}
+		for (const FString& L : Lines)
+		{
+			TArray<FString> W;
+			L.ParseIntoArrayWS(W);
+			if (W.Num() < 4 || W[0] != TEXT("point")) continue;
+			const FVector At = Frame.LonLatToWorldCm(FCString::Atod(*W[2]), FCString::Atod(*W[1]));
+			for (const TPair<FIntPoint, TSharedRef<FOsdsTileBuild>>& Pair : Built)
+			{
+				const FVector Origin = Frame.TileOriginCm(Pair.Key);
+				const FVector2d Local((At.X - Origin.X) / 100.0, (At.Y - Origin.Y) / 100.0);
+				const FOsdsRoadNetwork& Roads = Pair.Value->Roads;
+				for (int32 r = 0; r < Roads.Ribbons.Num(); ++r)
+				{
+					const FOsdsRibbon& R = Roads.Ribbons[r];
+					if (R.bService) continue;
+					int32 Near = INDEX_NONE;
+					for (int32 k = 0; k < R.St.Num(); ++k) if (Near == INDEX_NONE || FVector2d::DistSquared(R.St[k].C, Local) < FVector2d::DistSquared(R.St[Near].C, Local)) Near = k;
+					if (Near == INDEX_NONE || FVector2d::Distance(R.St[Near].C, Local) > 45.0) continue;
+					{
+						const FOsdsRibbonStation& N = R.St[Near];
+						UE_LOG(LogTemp, Display, TEXT("ACROSS %s tile %d_%d r%d %s: half width %.2f, travel %d, point %.2f m right of centre, lane offset %.2f"),
+							*W[3], Pair.Key.X, Pair.Key.Y, r, *R.Class, N.HalfW, N.Travel, FVector2d::DotProduct(Local - N.C, N.R), OsdsTrafficModel::LaneOffsetM(R, Near, N.Travel != 0 ? N.Travel : 1));
+						for (const FOsdsParkedCar& Car : Pair.Value->ParkedCars)
+						{
+							const FVector2d Pc(Car.LocationCm.X / 100.0, Car.LocationCm.Y / 100.0);
+							if (FVector2d::Distance(Pc, Local) > 14.0) continue;
+							UE_LOG(LogTemp, Display, TEXT("ACROSS %s r%d parked %s: %.2f m along, %.2f m right of centre, yaw %.2f"), *W[3], r, OsdsParkedCars::CarFor(Car.Pick),
+								FVector2d::DotProduct(Pc - Local, N.T), FVector2d::DotProduct(Pc - N.C, N.R), Car.YawDeg);
+						}
+					}
+					for (const FOsdsRibbonStation& St : R.St)
+					{
+						const double D = FVector2d::Distance(St.C, Local);
+						if (D > 45.0) continue;
+						UE_LOG(LogTemp, Display, TEXT("PROFILE %s tile %d_%d r%d %s start-on-edge %d end-on-edge %d S %.1f at %.1f,%.1f (%.0f m off): %.2f %.2f %.2f m, ground %.2f, deck %d"),
+							*W[3], Pair.Key.X, Pair.Key.Y, r, *R.Class, R.bStartOnBoundary, R.bEndOnBoundary, St.S, St.C.X, St.C.Y, D, St.HL, St.HC, St.HR,
+							Pair.Value->TerrainN > 0 ? Pair.Value->TerrainHeightAt(St.C) : 0.0, St.bBridge);
+					}
+				}
+			}
 		}
 	}
 	return true;
@@ -1301,6 +1379,8 @@ namespace OsdsStartTest
 			const float K = FMath::RoundToFloat(M.UV1[I0].X);
 			const bool bGrid = K == Kind::Wall || K == Kind::WallFront || K == Kind::DecoFront || K == Kind::DecoUpper;
 			if (!bGrid) continue;
+			// A wall whose role says no windows (OsdsWindowRole, a share of 0: the plain band over the top row) cuts none.
+			if (K == Kind::Wall && FMath::IsNearlyEqual(M.UV1[I0].X - K, OsdsWindowRole::Encode(0.0, false), 1e-3f)) continue;
 			// A vertical face only (the grid runs up walls).
 			const FVector3d P0(M.Positions[I0]), P1(M.Positions[M.Indices[t + 1]]), P2(M.Positions[M.Indices[t + 2]]);
 			if (FMath::Abs(FVector3d::CrossProduct(P1 - P0, P2 - P0).GetSafeNormal().Z) > 0.2) continue;

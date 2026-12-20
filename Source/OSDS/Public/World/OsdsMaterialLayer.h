@@ -74,18 +74,24 @@ namespace OsdsMaterialLayer
 
 	/**
 	 * The table as the shader reads it: 3 texels (RGBA8, linear) per row, one row per table row.
-	 *   texel 0: F0 x 10, roughness, roughness variation / 2, metal
+	 *   texel 0: F0 x 10, roughness, roughness variation / 2, 1 for a metal, else the matte floor x 0.4
 	 *   texel 1: wet albedo scale / 2.5, wet roughness, aged albedo scale / 2.5, dust
 	 *   texel 2: atlas cell + 1 over 16 (0 none), tile size over 4 m, normal strength, height depth
 	 */
 	inline constexpr int32 TableTexelsPerRow = 3;
 	inline constexpr int32 TableRows = 32;
+	/**
+	 * How smooth a dry, non-metal surface may ever get, whatever the scan or the weathering says (0 for metals and
+	 * glass): the one rule that keeps walls from shining like plastic. Flat wall paint reflects at most 5 gloss
+	 * units at 60 degrees (Rodda's gloss table); the floors sit on the matte side of that (estimates).
+	 */
+	OSDS_API float MatteFloor(int32 Row);
 	OSDS_API void BuildTexels(TArray<FColor>& OutPixels);
 
-	/** The atlas: 4 x 2 cells of 1024 px, each a CC0 scan (Poly Haven, data/art/cc0, fetched by scripts/fetch-cc0.ps1). */
+	/** The atlas: 4 x 3 cells of 1024 px, each a CC0 scan (Poly Haven, data/art/cc0, fetched by scripts/fetch-cc0.ps1). */
 	inline constexpr int32 AtlasCellPx = 1024;
 	inline constexpr int32 AtlasColumns = 4;
-	inline constexpr int32 AtlasRows = 2;
+	inline constexpr int32 AtlasRows = 3;
 	/** The Poly Haven set of each atlas cell (index = Row::Cell), or an empty name. */
 	OSDS_API FString AtlasSetOfCell(int32 Cell);
 	inline constexpr int32 AtlasCells = AtlasColumns * AtlasRows;

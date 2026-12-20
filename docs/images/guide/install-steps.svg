@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="290" viewBox="0 0 840 290" role="img" aria-labelledby="t" font-family="Overpass, 'Segoe UI', Arial, Helvetica, sans-serif">
+<title id="t">Three steps to your first drive</title>
+<rect x="0" y="0" width="840" height="290" rx="16" fill="#1B2128"/>
+<text x="28" y="46" font-size="26" fill="#F4EFE4" font-weight="700">Three steps to your first drive</text>
+<rect x="28" y="72" width="244" height="192" rx="10" fill="#28313A"/>
+<g transform="translate(150 134)">
+<path d="M0-32V14M-17-3L0 15L17-3M-36 14V32H36V14" fill="none" stroke="#F5B53F" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<circle cx="52" cy="96" r="17" fill="#F5B53F"/>
+<text x="52" y="102.5" font-size="18" fill="#1B2128" text-anchor="middle" font-weight="700">1</text>
+<text x="150" y="204" font-size="19" fill="#F4EFE4" text-anchor="middle" font-weight="700">Download</text>
+<text x="150" y="230" font-size="15" fill="#C6CDD3" text-anchor="middle">The file that ends in</text>
+<text x="150" y="250.25" font-size="15" fill="#C6CDD3" text-anchor="middle">-setup.exe</text>
+<path d="M277 140L293 140M293 140L283.3 134.7M293 140L283.3 145.3" fill="none" stroke="#F5B53F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="298" y="72" width="244" height="192" rx="10" fill="#28313A"/>
+<g transform="translate(420 134)">
+<rect x="-44" y="-30" width="88" height="60" rx="6" fill="#1B2128" stroke="#F5B53F" stroke-width="3"/>
+<path d="M-44-15H44" fill="none" stroke="#F5B53F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-14 8L-3 18L16-4" fill="none" stroke="#5FC79B" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<circle cx="322" cy="96" r="17" fill="#F5B53F"/>
+<text x="322" y="102.5" font-size="18" fill="#1B2128" text-anchor="middle" font-weight="700">2</text>
+<text x="420" y="204" font-size="19" fill="#F4EFE4" text-anchor="middle" font-weight="700">Run it</text>
+<text x="420" y="230" font-size="15" fill="#C6CDD3" text-anchor="middle">Windows may warn you: click</text>
+<text x="420" y="250.25" font-size="15" fill="#C6CDD3" text-anchor="middle">More info, then Run anyway</text>
+<path d="M547 140L563 140M563 140L553.3 134.7M563 140L553.3 145.3" fill="none" stroke="#F5B53F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="568" y="72" width="244" height="192" rx="10" fill="#28313A"/>
+<g transform="translate(690 134)">
+<g transform="translate(0 0)">
+<circle cx="0" cy="0" r="32" fill="none" stroke="#F5B53F" stroke-width="7"/>
+<circle cx="0" cy="0" r="8" fill="#F5B53F"/>
+<path d="M-29 0H29M0 5V29" fill="none" stroke="#F5B53F" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g>
+<circle cx="592" cy="96" r="17" fill="#F5B53F"/>
+<text x="592" y="102.5" font-size="18" fill="#1B2128" text-anchor="middle" font-weight="700">3</text>
+<text x="690" y="204" font-size="19" fill="#F4EFE4" text-anchor="middle" font-weight="700">Drive</text>
+<text x="690" y="230" font-size="15" fill="#C6CDD3" text-anchor="middle">Ocean Drive works offline.</text>
+<text x="690" y="250.25" font-size="15" fill="#C6CDD3" text-anchor="middle">Other places need internet</text>
+</svg>

@@ -73,7 +73,7 @@ public:
 	 * clock's local hour and weekday, and the live rain. False when no counted road is within
 	 * 40 m (local streets are not counted; outside the US there is no inventory).
 	 */
-	bool TrafficAt(const FVector& WorldCm, float& OutPerKmLane, float& OutPerHour, FString* OutRoad = nullptr) const;
+	bool TrafficAt(const FVector& WorldCm, float& OutPerKmLane, float& OutPerHour, FString* OutRoad = nullptr, int32* OutLanes = nullptr) const;
 
 	/** Local time at the place on the sky clock (UTC plus the place's offset). */
 	FDateTime LocalNow() const;

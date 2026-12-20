@@ -4,7 +4,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 
 const minute = 60000;
 // One User-Agent for the helper and the game (generic: the project and its public page, no person).
-export const userAgent='OSDS/2.0.3 (open-source driving simulator; +https://github.com/simcruisegame/osds)';
+export const userAgent='OSDS/4.2.0 (open-source driving simulator; +https://github.com/simcruisegame/osds)';
 // A host that fails (a network error, a timeout, 429, 403 or a 5xx) is left alone for a while that
 // grows with each failure in a row: 15 s, 30 s, 1 min ... up to 6 h, with a fifth of jitter so the
 // players' helpers do not come back at once; one success resets it. Shared by every helper process
@@ -15,6 +15,14 @@ export function backoffMs(failures,random=Math.random){
 }
 // Every host gets at most two requests at a time from this computer (OpenFreeMap four).
 export function hostCap(host){return host==='tiles.openfreemap.org'?4:2}
+// Players who start on the same day must not all come back on the same day: data kept for a day or more is kept
+// up to a quarter longer, by this computer's own random number and the entry's name.
+export function spreadTtl(ttl,id,seed){
+ if(!(ttl>=86400000))return ttl;
+ let h=2166136261;
+ for(const c of seed+'|'+id)h=Math.imul(h^c.charCodeAt(0),16777619);
+ return Math.round(ttl*(1+0.25*((h>>>0)/4294967296)));
+}
 function read(file) {
  try { return fs.readFileSync(file); }
  catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -71,6 +79,9 @@ export function cacheReader(directory, onRequest, fetcher=fetch) {
   if(!bytes)throw new OfflineCacheMiss(id);
   return bytes;
  };
+ const seedFile=path.join(state,'spread');
+ let seed=read(seedFile)?.toString();
+ if(!seed){seed=crypto.randomUUID();try{atomic(seedFile,seed)}catch{}}
  return async function data(id,url,ttl,range=null,timeout=9000,byteLimit=null,options={}) {
   const file=path.join(directory,id);
   const lock=path.join(state,id+'.lock');
@@ -89,7 +100,10 @@ export function cacheReader(directory, onRequest, fetcher=fetch) {
    const until=Math.max(Date.now()+backoffMs(n),retryUntil);
    try{atomic(cooldown,String(Math.max(until,Number(read(cooldown)?.toString())||0)))}catch{}
   };
-  const fresh=()=>age(file)<ttl ? read(file) : undefined;
+  const keep=spreadTtl(ttl,id,seed);
+  const fresh=()=>age(file)<keep ? read(file) : undefined;
+  // The last visit, for the game's keep time (at most one note an hour); the download date stays.
+  try{const st=fs.statSync(file,{throwIfNoEntry:false});if(st&&Date.now()-st.atimeMs>3600000)fs.utimesSync(file,new Date(),st.mtime)}catch{}
   let bytes=fresh();
   if(bytes) return bytes;
   for(let waits=0;;waits++) {
@@ -112,6 +126,19 @@ export function cacheReader(directory, onRequest, fetcher=fetch) {
    const headers={'User-Agent':userAgent};
    if(range)headers.Range='bytes='+range[0]+'-'+range[1];
    if(options.ifMatch)headers['If-Match']=options.ifMatch;
+   // An old copy is here: ask for the file only if it changed (the same address, and the bytes we wrote).
+   const plain=!range&&!options.ifMatch&&!options.includeETag;
+   const tagFile=path.join(state,id+'.tag');
+   const old=plain?read(file):undefined;
+   if(old){
+    try{
+     const tag=JSON.parse(read(tagFile)?.toString()??'null');
+     if(tag&&tag.url===url&&tag.size===old.length){
+      if(tag.etag)headers['If-None-Match']=tag.etag;
+      if(tag.modified)headers['If-Modified-Since']=tag.modified;
+     }
+    }catch{}
+   }
    let response;
    try{response=await fetcher(url,{signal:AbortSignal.timeout(timeout),headers})}
    catch(error){
@@ -126,6 +153,13 @@ export function cacheReader(directory, onRequest, fetcher=fetch) {
    }
    else if(response.status===403||response.status>=500)hostFailed('HTTP '+response.status);
    else if(response.ok&&read(failures))fs.rmSync(failures,{force:true});
+   if(response.status===304&&old&&(headers['If-None-Match']||headers['If-Modified-Since'])){
+    // Nothing new: the old copy is good for another full term.
+    const now=new Date();
+    try{fs.utimesSync(file,now,now)}catch{atomic(file,old)}
+    if(read(failures))fs.rmSync(failures,{force:true});
+    return old;
+   }
    if(!response.ok) throw Error('Map service returned '+response.status);
    if(options.ifMatch && response.headers.get('etag')!==options.ifMatch){
     await response.body?.cancel();throw Error('Geographic product changed');
@@ -154,7 +188,14 @@ export function cacheReader(directory, onRequest, fetcher=fetch) {
     if(!tag||tag.length>128||/[\r\n]/.test(tag))throw Error('Missing geographic product identity');
     bytes=Buffer.concat([Buffer.from(tag+'\n'),bytes]);
    }
-   atomic(file,bytes);return bytes;
+   atomic(file,bytes);
+   if(plain)try{
+    const clean=v=>v&&v.length<=200&&!/[\r\n]/.test(v)?v:undefined;
+    const etag=clean(response.headers.get('etag')),modified=clean(response.headers.get('last-modified'));
+    if(etag||modified)atomic(tagFile,JSON.stringify({url,size:bytes.length,etag,modified}));
+    else fs.rmSync(tagFile,{force:true});
+   }catch{}
+   return bytes;
   } catch(error) {
    bytes=read(file);if(bytes) return bytes;
    throw error;

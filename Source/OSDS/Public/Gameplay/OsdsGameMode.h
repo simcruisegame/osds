@@ -53,7 +53,12 @@ public:
 
 	/** Put the player's car back upright at rest: on the nearest road when the
 	 *  real place is streamed, otherwise on the ground below it. */
-	void RecoverVehicle(APlayerController* Player);
+	/** Puts the car on the nearest road. bFar: however far that is (out of a lake), and nothing is said. */
+	void RecoverVehicle(APlayerController* Player, bool bFar = false);
+	/** How deep (m) the car stands in a lake or a river; 0 on land, on a road and on a bridge. */
+	double WaterDepthAt(const APawn& Pawn) const;
+	/** Tests only (-OsdsDunkAt=): puts the car in the nearest water deep enough to drown in, within 1 km. */
+	bool PlaceInWater(APlayerController* Player);
 
 	/**
 	 * Put the player's car at rest at this pose (ground point and heading), as a restart does. False, with
@@ -69,6 +74,21 @@ public:
 	AOsdsWorldStreamer* GetStreamer() const;
 	/** The car is on the road and the player drives it. */
 	bool IsDriveReady() const { return bCarPlaced; }
+
+	/** What the loading screen shows: the roads first, then the AI sharpening of the ground photographs. */
+	struct FLoading
+	{
+		/** 0 to 1 over both. */
+		float Fraction = 0.f;
+		int32 Photos = 0, PhotosTotal = 0;
+		/** Seconds to go, below 0 while not known. */
+		double SecondsLeft = -1.0;
+		/** The roads are there: the player may drive now and let the rest come in later. */
+		bool bCanDrive = false;
+	};
+	FLoading GetLoading() const;
+	/** The longest wait for the sharpening once the roads are there (s); what is left then comes in while driving. */
+	static constexpr double MaxSharpenSeconds = 60.0;
 
 	/**
 	 * Go to a place (place search, presets, Surprise me, the road atlas): the
@@ -169,6 +189,9 @@ private:
 	FString StartRoadName;
 	FString CarId;
 	double WaitStartedSeconds = 0.0;
+	/** When the roads were ready and only the sharpening was left (0: not yet), and the photographs done when this wait began (-1: not begun). */
+	double SharpenSinceSeconds = 0.0;
+	int32 PhotosBefore = INDEX_NONE;
 	double LastMessageSeconds = -100.0;
 	TArray<TWeakObjectPtr<AController>> PendingPlayers;
 	TWeakObjectPtr<AOsdsWorldStreamer> Streamer;

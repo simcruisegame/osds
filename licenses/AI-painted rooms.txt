@@ -1,0 +1,9 @@
+The rooms seen behind shop, lobby, home and office windows (data/art/rooms/rooms.png) are pictures painted offline for OSDS by an image model. No model is shipped and none runs while driving.
+
+Model: Stable Diffusion XL base 1.0 (stabilityai/stable-diffusion-xl-base-1.0), Stability AI, CreativeML Open RAIL++-M License dated July 26, 2023.
+  https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/blob/main/LICENSE.md
+  Section III, "The Output You Generate": the licensor claims no rights in the output; no use of the output may contravene the licence's use restrictions (its Attachment A).
+Decoder: sdxl-vae-fp16-fix (madebyollin/sdxl-vae-fp16-fix), MIT.
+  https://huggingface.co/madebyollin/sdxl-vae-fp16-fix
+
+Prompts, seeds and settings: data/art/rooms/rooms.json. Each picture was looked at before it was used: no lettering, logos or people.

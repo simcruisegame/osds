@@ -55,6 +55,19 @@ public:
 	 */
 	float Duty = 0.35f;
 
+	/**
+	 * The game sets it while nobody drives (the main menu, a place still loading): the worker then uses the
+	 * whole GPU, about 0.9 s a photograph on an RTX 2070 against 26 s on the CPU. While driving it stays on the CPU.
+	 */
+	std::atomic<bool> bFrameIsFree{false};
+
+	/** Photographs waiting or in work, photographs done since the start, and the seconds the last one took. Any thread. */
+	int32 NumWaiting();
+	int32 NumDone() const { return Done; }
+	double SecondsEach() const { return LastSeconds; }
+	/** It has the GPU to run on while nobody drives (the CPU alone takes too long to wait for). */
+	bool HasGpu() const;
+
 	/** Runs the network over an image without the cache. Seconds of inference in OutSeconds. */
 	bool Upscale(const TArray<FColor>& In, int32 Width, int32 Height, TArray<FColor>& Out, int32& OutWidth, int32& OutHeight, double& OutSeconds);
 
@@ -101,6 +114,8 @@ private:
 	TSharedPtr<class FOsdsNeuralModel> Model;
 	/** Loaded on the game thread in Initialize; the worker only uses it. */
 	class IImageWrapperModule* ImageWrappers = nullptr;
+	std::atomic<int32> Done{0};
+	std::atomic<double> LastSeconds{1.0};
 	double TotalSeconds = 0.0;
 	int32 Images = 0;
 };

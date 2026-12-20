@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Vehicle/OsdsVehicleSim.h"
+#include "Vehicle/OsdsWaterForces.h"
 #include "Vehicle/OsdsSurfaceKind.h"
 
 #include "Vehicle/OsdsVehicleDynamics.h"
@@ -685,6 +686,7 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 		double MeanLateral = 0.0;
 		double MeanLongitudinal = 0.0;
 	};
+	double WaterDepthM = 0.0; // the mean over the four wheels
 	FContactRow Rows[4];
 	double Lengths[4] = { RestLengthM, RestLengthM, RestLengthM, RestLengthM };
 	State.WheelContactCount = 0;
@@ -822,6 +824,12 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			Wheel.ContactNormal = Hit.NormalM;
 			Wheel.SurfaceGrip = Hit.SurfaceGrip;
 			Wheel.SurfaceKind = Hit.SurfaceKind;
+			WaterDepthM += 0.25 * Hit.WaterDepthM;
+			// A soaked paved road at speed: the tyre rides up on the water.
+			if (RoadWetness > 0.5 && (Hit.SurfaceKind == static_cast<uint8>(EOsdsSurfaceKind::Asphalt) || Hit.SurfaceKind == static_cast<uint8>(EOsdsSurfaceKind::Concrete)))
+			{
+				Wheel.SurfaceGrip *= OsdsWaterForces::AquaplaneGrip(Row.ForwardSpeed, AxleValue(Car.TyrePressurePsiByAxle, WheelIndex < 2 ? 0 : 1, 32.0), RoadWetness, WheelIndex > 1);
+			}
 			// The kerb's own slope (gutter edge, face, batter) also counts, past about 18 deg.
 			Wheel.bKerb = Hit.bKerb || (Hit.SurfaceKind == static_cast<uint8>(EOsdsSurfaceKind::Concrete) && Hit.NormalM.Dot(Up) < 0.95);
 			Wheel.ForwardSpeedMps = Row.ForwardSpeed;
@@ -988,6 +996,18 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 		{
 			NextGear = State.Gear + 1;
 		}
+		// A gear lever is moved by a driver, who does not change up because the tyres spin: not until the car
+		// itself does 0.6 of the speed its driven wheels show (estimate). The turbo Miata went to 2nd at 12 mph
+		// and 3rd at 18 mph on a full-throttle launch, then back down to 2nd. Nor does he sit on the fuel cut: after
+		// 0.25 s of it he changes up anyway (estimate).
+		// The time on the cut runs from its first touch, also before the shift point is reached; the engine bounces on it.
+		State.SpinHoldS = State.EngineRpm < Car.FuelCutSpeedRpm * 0.9 ? 0.0
+			: State.SpinHoldS + (State.SpinHoldS > 0.0 || State.EngineRpm >= Car.FuelCutSpeedRpm * 0.98 ? Dt : 0.0);
+		if (NextGear > State.Gear && Car.TransmissionKind == TEXT("manual") && State.SpinHoldS < 0.25 &&
+			FMath::Abs(Speed) < 0.6 * FMath::Abs(DrivenOmega()) * TireRadiusM)
+		{
+			NextGear = State.Gear;
+		}
 		// Up one gear at a time (a kickdown may still drop two).
 		NextGear = FMath::Min(NextGear, State.Gear + 1);
 		const int32 Direction = NextGear > State.Gear ? 1 : NextGear < State.Gear ? -1 : 0;
@@ -1005,6 +1025,7 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			State.ShiftTimeS = Car.GearShiftDurationS;
 			State.LastShiftDirection = Direction;
 			State.SinceShiftS = 0.0;
+			State.SpinHoldS = 0.0;
 			ForwardRatio = Car.ForwardGearRatios[State.Gear] * Car.FinalDriveRatio;
 		}
 	}
@@ -1528,13 +1549,18 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 		OutForces.ForceN += Force;
 		OutForces.TorqueNm += (Row.Point - Body.CenterOfMassM).Cross(Force);
 	}
+	// In a lake or a river: the water holds the car back and takes some of its weight.
+	if (WaterDepthM > 0.0)
+	{
+		OutForces.ForceN += OsdsWaterForces::DragN(Velocity, WaterDepthM, MassKg, Dt) + FVector3d::UnitZ() * OsdsWaterForces::LiftN(WaterDepthM, MassKg);
+	}
 	// Drag on the speed through the air: a headwind adds to it, a tailwind takes from it, a
 	// crosswind pushes the car sideways (at the centre of mass; no yaw moment from it yet).
 	const FVector3d AirVelocity = Velocity - WindMps;
 	const double AirSpeed = AirVelocity.Size();
 	if (AirSpeed > 0.02)
 	{
-		OutForces.ForceN += -AirVelocity / AirSpeed * 0.5 * AirDensityKgPerM3 * Car.DragAreaM2 * AirSpeed * AirSpeed;
+		OutForces.ForceN += -AirVelocity / AirSpeed * 0.5 * AirDensityKgPerM3 * Car.DragAreaM2 * DragShare * AirSpeed * AirSpeed;
 		// Downforce at each axle (a wing over the rear axle, a splitter at the front), on the speed along the car.
 		if (Car.DownforceAreaM2ByAxle.Num() == 2 && (Car.DownforceAreaM2ByAxle[0] != 0.0 || Car.DownforceAreaM2ByAxle[1] != 0.0))
 		{
@@ -1544,7 +1570,7 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			const double ToRear = -Car.WheelbaseM * Car.FrontWeightFraction;
 			for (int32 Axle = 0; Axle < 2; ++Axle)
 			{
-				const FVector3d Down = -Up * (Q * Car.DownforceAreaM2ByAxle[Axle]);
+				const FVector3d Down = -Up * (Q * Car.DownforceAreaM2ByAxle[Axle] * DownforceShare[Axle]);
 				const FVector3d Arm = Forward * (Axle == 0 ? ToFront : ToRear);
 				OutForces.ForceN += Down;
 				OutForces.TorqueNm += Arm.Cross(Down);

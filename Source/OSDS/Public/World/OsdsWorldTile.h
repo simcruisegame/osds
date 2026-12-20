@@ -45,6 +45,8 @@ public:
 
 	FIntPoint GetTileId() const { return TileId; }
 	const FOsdsTileBuild* GetBuild() const { return Build.Get(); }
+	/** The build to hold on a worker thread: its roads, ground heights and grass map do not change once installed. */
+	TSharedPtr<FOsdsTileBuild> ShareBuild() const { return Build; }
 	/** A newly streamed neighbour can bring walls that extend into this tile. */
 	void CullPalmsAgainst(const FOsdsTileBuild& Neighbour);
 	/** Frees the road faces kept for the start pick (FOsdsTileBuild::RoadTops) once the car is placed. */
@@ -88,12 +90,14 @@ public:
 	void SurfaceGripAtFace(int32 FaceIndex, float& OutDryGrip, float& OutWetLoss) const;
 	/** The same, with what the face is (EOsdsSurfaceKind). */
 	void SurfaceAtFace(int32 FaceIndex, float& OutDryGrip, float& OutWetLoss, uint8& OutKind) const;
+	/** How deep (m) drawn water stands over a point of the ground (world cm), 0 on land. Any thread. */
+	double WaterDepthM(const FVector& GroundCm) const;
 
 	/** The layer of a collision face (FHitResult::FaceIndex of a complex trace on Mesh); Count when it is not known. */
 	EOsdsTileLayer LayerAtFace(int32 FaceIndex) const;
 
 	/** Night lighting of the tile's materials, 0..1: lit windows and street-light lenses (neon brightens). */
-	void SetLightsOn(float Amount);
+	void SetLightsOn(float Amount, float Day = 1.f); // Day: outdoor light, 1 in full sun
 	float GetLightsOn() const { return LightsOn; }
 
 	UPROPERTY(VisibleAnywhere, Category = "OSDS|World")
@@ -134,6 +138,7 @@ private:
 	TSharedPtr<FOsdsTileBuild> Build;
 	mutable bool bCollisionReady = false;
 	float LightsOn = 0.f;
+	float DayLevel = 1.f;
 	TArray<FOsdsParkedCar> ParkedWaiting;
 	/** Static mesh slot -> tile layer. */
 	TArray<int32> RenderSlots;
@@ -149,6 +154,10 @@ private:
 		TArray<uint8> Layer;
 		int32 AsphaltFirstFace = -1;
 		TBitArray<> GravelAsphalt;
+		/** FOsdsTileBuild::WaterLevels. */
+		TArray<float> WaterLevels;
+		int32 WaterCells = 0;
+		double TileSizeM = 0.0;
 	};
 	TSharedPtr<const FSurfaceMap, ESPMode::ThreadSafe> SurfaceMap;
 	mutable FCriticalSection SurfaceLock;

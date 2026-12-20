@@ -179,6 +179,22 @@
       "branded": []
     },
     {
+      "id": "nextgenstock-1154e18c",
+      "uid": "1154e18cb5c8404faa0285b713d3a7a2",
+      "kind": "nextgenstock",
+      "length_m": 4.96,
+      "flip": false,
+      "scene": "data/art/traffic/nextgenstock-1154e18c/scene.gltf",
+      "title": "Custom Gen 4 Stock Car",
+      "author": "SpeedX06",
+      "author_url": "https://sketchfab.com/SpeedX06",
+      "licence": "CC BY 4.0",
+      "source_url": "https://sketchfab.com/3d-models/custom-gen-4-stock-car-1154e18cb5c8404faa0285b713d3a7a2",
+      "faces": 133919,
+      "fetched": "2026-12-13",
+      "branded": []
+    },
+    {
       "id": "ovalcar-d1584638",
       "uid": "d158463844f44f6595644b3ce3ea68f7",
       "kind": "ovalcar",

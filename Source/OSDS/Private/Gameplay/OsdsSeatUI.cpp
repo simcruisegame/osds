@@ -2,6 +2,8 @@
 
 #include "Gameplay/OsdsSeatUI.h"
 
+#include "Gameplay/OsdsUiPanel.h"
+
 #include "Gameplay/OsdsAtlasUI.h"
 #include "Gameplay/OsdsUiTheme.h"
 #include "HAL/PlatformTime.h"
@@ -46,8 +48,7 @@ void SOsdsSeatMenu::Construct(const FArguments& InArgs)
 	.Padding(24.f)
 	[
 		SNew(SBorder)
-		.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-		.BorderBackgroundColor(Panel)
+		.BorderImage(OsdsUiPanel::Attr(OsdsUiPanel::EStyle::Carbon, 14.f))
 		.Padding(24.f)
 		[
 			SNew(SBox)

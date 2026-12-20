@@ -6,7 +6,7 @@
  "body": "coupe",
  "seats": 1,
  "drivable": true,
- "picker_order": 7,
+ "picker_order": 8,
  "mass_kg": 1010,
  "front_weight": 0.45,
  "cg_height_m": 0.3,

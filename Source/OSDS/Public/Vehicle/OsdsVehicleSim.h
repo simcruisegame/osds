@@ -71,6 +71,8 @@ struct FOsdsGroundHit
 	FVector3d NormalM = FVector3d::UnitZ();
 	/** Grip of this surface relative to dry asphalt. */
 	double SurfaceGrip = 1.0;
+	/** The lake or river over this ground (m deep), 0 on land. */
+	double WaterDepthM = 0.0;
 	/** EOsdsSurfaceKind of the face hit, and whether the tyre stands on a kerb (a step carried
 	 *  it, or the steep part of a kerb's concrete). */
 	uint8 SurfaceKind = 0;
@@ -176,6 +178,8 @@ struct FOsdsVehicleSimState
 	 *  other way within 2 s (no hunting). */
 	int32 LastShiftDirection = 0;
 	double SinceShiftS = 100.0;
+	/** How long a hand-shifted car has sat on its fuel cut with its tyres spinning, waiting to change up. */
+	double SpinHoldS = 0.0;
 	/** Steering input fraction (-1..1, + right) and the rack angle it gives. */
 	double SteeringInput = 0.0;
 	double SteeringRad = 0.0;
@@ -278,6 +282,9 @@ public:
 	/** The air the car drives through: density (kg/m3; ISA sea level by default) and the wind
 	 *  at the car's height (m/s, world axes). Drag acts on the car's speed through the air. */
 	double AirDensityKgPerM3 = 1.225;
+	/** Another car's wake (OsdsSlipstream.h): shares of the drag and of each axle's downforce, 1 in clean air. */
+	double DragShare = 1.0;
+	double DownforceShare[2] = { 1.0, 1.0 };
 	FVector3d WindMps = FVector3d::ZeroVector;
 	/** The air's temperature (C): the tyres and brakes cool toward it. */
 	double AirTemperatureC = 20.0;

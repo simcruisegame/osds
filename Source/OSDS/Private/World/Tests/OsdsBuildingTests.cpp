@@ -519,4 +519,142 @@ bool FOsdsBuildingAdditionsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsStreetFrontTest, "OSDS.World.Buildings.StreetFrontsArePaved", OsdsBuildingTest::Flags)
+bool FOsdsStreetFrontTest::RunTest(const FString& Parameters)
+{
+	// One straight street, no mapped sidewalk. Shops 8 m from its centre line on the north side, and on the south side
+	// either nothing or houses behind 9 m front yards.
+	const double Side = 500.0;
+	auto Town = [&](double SizeM, double GapM, double HeightM, double SetbackM)
+	{
+		FOsdsTileData Data;
+		Data.Id = FIntPoint(18231, 25591);
+		Data.Grid = 4;
+		Data.Heights.Init(20.0f, 25);
+		FOsdsRoadRow& Road = Data.Roads.AddDefaulted_GetRef();
+		Road.Class = TEXT("secondary");
+		Road.WidthM = 10.0;
+		Road.Points = { { 0.1, 0.5 }, { 0.9, 0.5 } };
+		for (double X = 60.0; X + SizeM < 440.0; X += SizeM + GapM)
+		{
+			FOsdsBuildingRow& Row = Data.Buildings.AddDefaulted_GetRef();
+			const double Y1 = 250.0 - SetbackM, Y0 = Y1 - SizeM;
+			Row.Ring = { FVector2d(X, Y0) / Side, FVector2d(X + SizeM, Y0) / Side, FVector2d(X + SizeM, Y1) / Side, FVector2d(X, Y1) / Side };
+			Row.Centre = FVector2d(X + 0.5 * SizeM, 0.5 * (Y0 + Y1)) / Side;
+			Row.HeightM = HeightM;
+			// The back lots' buildings too: a town by the road network's count of centres.
+			for (int32 Lot = 0; Lot < 4; ++Lot) Data.BuildingCentres.Add(Row.Centre - FVector2d(0.0, 30.0 * Lot / Side));
+		}
+		return OsdsTileBuilder::Build(Data, Side);
+	};
+	auto PavedAt = [&](const FOsdsTileBuild& B, double X, double Y)
+	{
+		const int32 N = OsdsGroundMask::Size;
+		return B.Mask[FMath::FloorToInt(Y / Side * N) * N + FMath::FloorToInt(X / Side * N)].B > 200;
+	};
+	const TSharedRef<FOsdsTileBuild> Shops = Town(20.0, 4.0, 9.0, 13.0);
+	TestTrue(FString::Printf(TEXT("a shop street's side is paved (%.0f m)"), Shops->StreetFrontM), Shops->StreetFrontM > 300.0);
+	TestTrue(TEXT("pavement in front of a shop"), PavedAt(*Shops, 250.0, 239.0));
+	TestFalse(TEXT("the empty side stays as it was"), PavedAt(*Shops, 250.0, 261.0));
+	const TSharedRef<FOsdsTileBuild> Houses = Town(12.0, 8.0, 6.0, 14.0);
+	TestEqual(TEXT("front lawns stay lawns"), Houses->StreetFrontM, 0.0);
+	TestFalse(TEXT("a lawn in front of a house"), PavedAt(*Houses, 250.0, 239.0));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsFuelStationTest, "OSDS.World.Buildings.FuelStationHasACanopy", OsdsBuildingTest::Flags)
+bool FOsdsFuelStationTest::RunTest(const FString& Parameters)
+{
+	// A street, a 30 x 10 m canopy 25 m south of it with the station's point on it, and a shop behind.
+	const double Side = 500.0;
+	auto Station = [&](double LongM, double DeepM, bool bPoint, bool bShop)
+	{
+		FOsdsTileData Data;
+		Data.Id = FIntPoint(18231, 25591);
+		Data.Grid = 4;
+		Data.Heights.Init(20.0f, 25);
+		FOsdsRoadRow& Road = Data.Roads.AddDefaulted_GetRef();
+		Road.Class = TEXT("secondary");
+		Road.WidthM = 10.0;
+		Road.Points = { { 0.1, 0.5 }, { 0.9, 0.5 } };
+		auto Add = [&](double Cx, double Cy, double Wx, double Wy)
+		{
+			FOsdsBuildingRow& Row = Data.Buildings.AddDefaulted_GetRef();
+			Row.Ring = { FVector2d(Cx - 0.5 * Wx, Cy - 0.5 * Wy) / Side, FVector2d(Cx + 0.5 * Wx, Cy - 0.5 * Wy) / Side,
+				FVector2d(Cx + 0.5 * Wx, Cy + 0.5 * Wy) / Side, FVector2d(Cx - 0.5 * Wx, Cy + 0.5 * Wy) / Side };
+			Row.Centre = FVector2d(Cx, Cy) / Side;
+			Row.HeightM = 5.0;
+			Data.BuildingCentres.Add(Row.Centre);
+		};
+		Add(250.0, 275.0, LongM, DeepM);
+		if (bShop) Add(250.0, 305.0, 22.0, 14.0);
+		if (bPoint)
+		{
+			Data.FuelStations.Add(FVector2d(250.0, 275.0) / Side);
+			FOsdsPoi& Poi = Data.Pois.AddDefaulted_GetRef();
+			Poi.Unit = Data.FuelStations[0];
+			Poi.Name = TEXT("Corner Fuel");
+			Poi.Kind = TEXT("fuel");
+		}
+		return OsdsTileBuilder::Build(Data, Side);
+	};
+	const TSharedRef<FOsdsTileBuild> Real = Station(30.0, 10.0, true, true);
+	TestEqual(TEXT("one canopy"), Real->FuelCanopies, 1);
+	TestFalse(TEXT("a car fits under it"), Real->IntersectsBuilding(FVector2d(250.0, 275.0), 1.0, 20.2, 22.0));
+	TestTrue(TEXT("the roof is there"), Real->IntersectsBuilding(FVector2d(250.0, 275.0), 1.0, 24.0, 26.0));
+	int32 Named = 0, Priced = 0;
+	for (const FOsdsSign& S : Real->Signs) { Named += S.Text.Contains(TEXT("Corner Fuel"), ESearchCase::IgnoreCase); Priced += S.Text == TEXT("3.19"); }
+	TestTrue(TEXT("its name is on the canopy and the road sign"), Named >= 4);
+	TestEqual(TEXT("a price on both faces"), Priced, 2);
+	TestEqual(TEXT("a long narrow roof alone is a canopy"), Station(30.0, 10.0, true, false)->FuelCanopies, 1);
+	TestEqual(TEXT("a square building alone is the shop"), Station(18.0, 16.0, true, false)->FuelCanopies, 0);
+	TestEqual(TEXT("no station, no canopy"), Station(30.0, 10.0, false, true)->FuelCanopies, 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsBuildingOffRoadTest, "OSDS.World.Buildings.NoneInTheLane", OsdsBuildingTest::Flags)
+bool FOsdsBuildingOffRoadTest::RunTest(const FString& Parameters)
+{
+	// A street along y = 250 and one 14 x 12 m house whose near wall (or corner) stands InM inside the carriageway
+	// as the game builds it; a negative InM is clear of it.
+	const double Side = 500.0;
+	double HalfW = 0.0;
+	auto House = [&](double InM, double TurnDeg)
+	{
+		const double NearY = 250.0 + HalfW - InM;
+		FOsdsTileData Data;
+		Data.Id = FIntPoint(18231, 25591);
+		Data.Grid = 4;
+		Data.Heights.Init(20.0f, 25);
+		FOsdsRoadRow& Road = Data.Roads.AddDefaulted_GetRef();
+		Road.Class = TEXT("secondary");
+		Road.WidthM = 10.0;
+		Road.Points = { { 0.1, 0.5 }, { 0.9, 0.5 } };
+		FOsdsBuildingRow& Row = Data.Buildings.AddDefaulted_GetRef();
+		const FVector2d Near(250.0, NearY);
+		const double C = FMath::Cos(FMath::DegreesToRadians(TurnDeg)), S = FMath::Sin(FMath::DegreesToRadians(TurnDeg));
+		for (const FVector2d& P : { FVector2d(0, 0), FVector2d(14, 0), FVector2d(14, 12), FVector2d(0, 12) })
+			Row.Ring.Add((Near + FVector2d(P.X * C - P.Y * S, P.X * S + P.Y * C)) / Side);
+		Row.HeightM = 6.0;
+		return OsdsTileBuilder::Build(Data, Side);
+	};
+	auto InLane = [&](const FOsdsTileBuild& B)
+	{
+		FOsdsRoadHit Hit;
+		for (double X = 235.0; X < 275.0; X += 0.5) for (double Y = 240.0; Y < 260.0; Y += 0.25)
+			if (B.Roads.FindCarriageway(FVector2d(X, Y), Hit, INDEX_NONE, -0.1) && B.IntersectsBuilding(FVector2d(X, Y), 0.1, 20.5, 22.0)) return true;
+		return false;
+	};
+	const TSharedRef<FOsdsTileBuild> Empty = House(-40.0, 0.0);
+	FOsdsRoadHit Middle;
+	if (!TestTrue(*FString::Printf(TEXT("the street is there (%d ribbons)"), Empty->Roads.Ribbons.Num()), Empty->Roads.FindCarriageway(FVector2d(252.0, 250.1), Middle))) return false;
+	HalfW = Middle.HalfW;
+	AddInfo(FString::Printf(TEXT("carriageway half width %.2f m"), HalfW));
+	TestFalse(TEXT("a wall 1.5 m in the lane is pulled to the kerb"), InLane(*House(1.5, 0.0)));
+	TestFalse(TEXT("a corner 2 m in the lane is pulled to the kerb"), InLane(*House(2.0, 30.0)));
+	TestTrue(TEXT("a house clear of the road stands where it is mapped"), House(-6.0, 0.0)->IntersectsBuilding(FVector2d(257.0, 250.0 + HalfW + 6.3), 0.4, 20.5, 22.0));
+	TestTrue(TEXT("a pulled house still stands"), House(1.5, 0.0)->IntersectsBuilding(FVector2d(257.0, 250.0 + HalfW + 1.0), 0.8, 20.5, 22.0));
+	return true;
+}
+
 #endif

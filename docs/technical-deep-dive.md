@@ -364,7 +364,7 @@ All models run on the player's own PC through Unreal's Neural Network Engine (ON
 
 | Model | What it does | Where it runs | 2.0.3 status |
 |---|---|---|---|
-| Real-ESRGAN General x4v3 (`data/ai/real-esrgan-general-x4v3.onnx`, BSD 3-Clause) | Adds detail to each zoom-14 aerial photograph (1024 px to 2048 px), once for each place; the result is cached in `Saved\NeuralDetail` | CPU by default (`-OsdsNeuralDevice=gpu` for DirectML) | On. `-OsdsNoNeural` turns it off |
+| Real-ESRGAN General x4v3 (`data/ai/real-esrgan-general-x4v3.onnx`, BSD 3-Clause) | Adds detail to each zoom-14 aerial photograph (1024 px to 2048 px), once for each place; the result is cached in `Saved\NeuralDetail` | GPU (DirectML) in the menu and while a place loads, CPU while driving (`-OsdsNeuralDevice=cpu` or `gpu` holds it to one) | On. `-OsdsNoNeural` turns it off |
 | Aerial eye `aerial_student` (`data/ai/scan-eye-student.onnx`, our layers MIT + the first two Satlas stages, ODC-BY) | Reads the aerial photo of each tile into 12 surface classes (road, roof, water, tree, grass, crop, bare ground and more) and class tints; about 0.5 s a tile on 2 threads; lower 48 states only | CPU | On: it runs and caches its answer. The picture uses it only through the tile scan, which is on only with `-OsdsScan` (development). `-OsdsScanEye=none` turns the eye off |
 | Photo-true ground (PHTX) | A clean albedo from the place's own zoom-16 aerial photo (shadows removed) for natural ground | CPU | In the code, off (`osds.Eye.Photo16 0`) until the renderer reads it |
 | Detectron2 scene parser | Labels street photographs, so the wall colour comes from building pixels only | CPU | Development tool; not shipped |
@@ -523,7 +523,6 @@ The hero roads are the regression tests: Ocean Drive (Miami Beach), Tail of the 
 
 | Part | Switch | Why |
 |---|---|---|
-| Moving traffic | `sc.Feature.Traffic 1` or `-OsdsTraffic` | Removed for now, so the work goes into the world and the driving. Parked cars stay. The code and its tests stay in the repository |
 | Live aircraft | `sc.Feature.Planes 1` (fetch and draw); the menus read `sc.Feature.Aircraft` | Removed for now; it also protects the adsb.lol volunteer servers |
 | Place facts from Overpass, Wikidata, Wikipedia, and the local language model | `-OsdsLive` | Protects volunteer servers |
 | Tile scan (AI eye classes in the picture) | `-OsdsScan` | Development; the renderer path is still being tested |

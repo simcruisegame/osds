@@ -131,6 +131,7 @@ private:
 	/** The loading-screen game: a new match each time a place starts loading. */
 	FOsdsLoadingRally LoadingRally;
 	bool bLoadingShown = false;
+	float LoadingFraction = 0.f;
 	double LoadingRallyLastS = -1.0;
 	/** The loading game's two cars, scaled to RallyCarPx pixels. */
 	UPROPERTY(Transient)

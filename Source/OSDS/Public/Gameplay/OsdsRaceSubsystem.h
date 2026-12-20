@@ -8,6 +8,7 @@
 #include "Gameplay/OsdsRaceRules.h"
 #include "Gameplay/OsdsRaceStart.h"
 #include "Gameplay/OsdsRacingLine.h"
+#include "Vehicle/OsdsSlipstream.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "OsdsRaceSubsystem.generated.h"
 
@@ -128,6 +129,8 @@ public:
 	const TArray<FOsdsRaceStanding>& GetStandings() const { return Standings; }
 	/** The player's place (1 the leader), 0 off. */
 	int32 GetPlayerPosition() const { return PlayerPosition; }
+	/** How much of another car's tow the player has (0..1). */
+	double GetPlayerTow() const { return PlayerTow; }
 	/** Seconds to the car ahead and to the car behind (< 0 none): time on the clock (FOsdsRaceTrace). */
 	double GetGapAheadS() const { return GapAheadS; }
 	double GetGapBehindS() const { return GapBehindS; }
@@ -182,6 +185,9 @@ private:
 		double LastZCm = 0.0;
 		double StuckS = 0.0, OffS = 0.0;
 		double LaneM = 0.0;
+		/** The wake it drives in and the push from the car behind (0..1), and its air from them (OsdsSlipstream.h). */
+		double WakeNow = 0.0, PushNow = 0.0;
+		FOsdsAeroShare Air;
 		double LapStartS = 0.0, BestLapS = 0.0, FinishS = 0.0;
 		/** Track limits (the player's only: the race cars drive the line). */
 		FOsdsTrackLimits Limits;
@@ -225,6 +231,10 @@ private:
 	void UpdateTrackLimits(FRacer& R, float Dt);
 	void Tell(const FRacer& R, const FString& Text, float Seconds) const;
 	void UpdateStandings();
+	/** Each car's air: the tow behind another car, and the push of one behind. */
+	void UpdateAir(float Dt);
+	/** The player's car's class: which series' start and restart rules the race follows. */
+	EOsdsRaceCarClass CarClass() const;
 	void ClearCars();
 	void HandleRebased(const FVector& OffsetCm);
 
@@ -278,6 +288,7 @@ private:
 	TWeakObjectPtr<UPointLightComponent> PaceLight;
 	TArray<FOsdsRaceStanding> Standings;
 	int32 PlayerPosition = 0;
+	double PlayerTow = 0.0;
 	double GapAheadS = -1.0, GapBehindS = -1.0;
 	double Clock = 0.0, WaitS = 0.0, CountdownS = 0.0, LightsOutAtS = 5.0, RaceClock = 0.0, PenaltyS = 0.0, FinishedAtS = 0.0;
 	/** Race time the leader began the last lap (the white flag), < 0 not yet; the chequered flag is out. */

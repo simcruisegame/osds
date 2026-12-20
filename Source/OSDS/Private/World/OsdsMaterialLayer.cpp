@@ -29,7 +29,9 @@ namespace OsdsMaterialLayer
 			float TileM, NormalStrength, RoughnessVariation, HeightDepth;
 		};
 		// Index = row. Cells: 0 grey_plaster, 1 painted_concrete, 2 concrete, 3 weathered_plank_siding,
-		// 4 box_profile_metal_sheet, 5 corrugated_iron, 6 rusty_metal, 7 grey_roof_tiles (Poly Haven, CC0).
+		// 4 box_profile_metal_sheet, 5 corrugated_iron, 6 rusty_metal, 7 grey_roof_tiles, 8 clay_roof_tiles_02,
+		// 9 exterior_wall_cladding_02 (laid like US three-tab shingles), 10 sandstone_blocks_05, 11 white_stucco_02 (Poly Haven, CC0).
+		// The wall shader lays the patterned ones (3-5, 7-10) straight, never turned (BuildingCode, "laid").
 		// Tile sizes: a tile is the span of real wall the scan covers (estimate: 1-2 m for a 1 K scan, the
 		// fine plasters finer). Brick has no cell: its coursing, joints and relief are drawn from the real brick
 		// module in the shader (US modular brick, OsdsWallMaterial).
@@ -37,24 +39,25 @@ namespace OsdsMaterialLayer
 			{ TEXT(""),                              -1, 1.0f, 0.f,  0.f,  0.f },
 			{ TEXT("surface:brick_common"),          -1, 1.0f, 0.f,  0.6f, 0.9f },
 			{ TEXT("surface:stucco_smooth"),          0, 1.2f, 0.35f, 0.3f, 0.5f },
-			{ TEXT("surface:stucco_textured"),        0, 1.2f, 0.9f,  0.5f, 0.7f },
+			{ TEXT("surface:stucco_textured"),       11, 1.8f, 0.9f,  0.5f, 0.7f },
 			{ TEXT("surface:stucco_sand_finish"),     0, 0.8f, 0.7f,  0.5f, 0.6f },
 			{ TEXT("surface:concrete_painted"),       1, 1.5f, 0.5f,  0.4f, 0.5f },
 			{ TEXT("surface:concrete_slabs"),         2, 2.0f, 0.7f,  0.6f, 0.8f },
-			{ TEXT("surface:stone_limestone"),        2, 1.0f, 0.9f,  0.6f, 0.8f },
+			{ TEXT("surface:stone_limestone"),       10, 2.5f, 0.9f,  0.6f, 0.8f },
 			{ TEXT("surface:vinyl_siding"),           3, 1.2f, 0.2f,  0.15f, 0.3f },
 			{ TEXT("surface:wood_siding_painted"),    3, 1.2f, 0.8f,  0.4f, 0.6f },
 			{ TEXT("surface:roof_metal_painted"),     4, 1.0f, 0.3f,  0.3f, 0.3f },
 			{ TEXT("surface:steel_galvanized"),       5, 1.2f, 0.5f,  0.6f, 0.4f },
 			{ TEXT("surface:steel_rusted"),           6, 1.2f, 0.8f,  0.8f, 0.7f },
-			{ TEXT("surface:roof_asphalt_shingle"),   7, 1.5f, 0.8f,  0.5f, 0.8f },
-			{ TEXT("surface:roof_tile_clay"),         7, 1.5f, 1.0f,  0.5f, 0.8f },
+			{ TEXT("surface:roof_asphalt_shingle"),   9, 2.0f, 0.8f,  0.5f, 0.8f },
+			{ TEXT("surface:roof_tile_clay"),         8, 4.0f, 1.0f,  0.5f, 0.8f },
 			{ TEXT("surface:roof_membrane"),         -1, 1.0f, 0.f,  0.2f, 0.3f },
 			{ TEXT("surface:glass_curtain"),         -1, 1.0f, 0.f,  0.f,  0.f },
 		};
 		const TCHAR* AtlasSets[AtlasCells] = {
 			TEXT("grey_plaster"), TEXT("painted_concrete"), TEXT("concrete"), TEXT("weathered_plank_siding"),
 			TEXT("box_profile_metal_sheet"), TEXT("corrugated_iron"), TEXT("rusty_metal"), TEXT("grey_roof_tiles"),
+			TEXT("clay_roof_tiles_02"), TEXT("exterior_wall_cladding_02"), TEXT("sandstone_blocks_05"), TEXT("white_stucco_02"),
 		};
 
 		// Tile builds call this from worker threads: the first caller loads the table under the lock, and the
@@ -192,6 +195,13 @@ namespace OsdsMaterialLayer
 
 	FString AtlasSetOfCell(int32 Cell) { return Cell >= 0 && Cell < AtlasCells ? FString(AtlasSets[Cell]) : FString(); }
 
+	float MatteFloor(int32 Row)
+	{
+		if (Row <= None || Row >= Count || Row == GlassCurtain || Row == SteelGalvanized) return 0.f;
+		if (Row <= StoneLimestone) return 0.85f; // brick, render, concrete, stone
+		return Row == VinylSiding ? 0.65f : 0.78f; // vinyl has a low sheen; paint, shingle, clay and membrane less
+	}
+
 	void BuildTexels(TArray<FColor>& OutPixels)
 	{
 		EnsureLoaded();
@@ -201,7 +211,7 @@ namespace OsdsMaterialLayer
 		{
 			const FRow& Row = GTable[R];
 			if (Row.Id.IsNone()) continue;
-			OutPixels[R * 3 + 0] = FColor(Byte(Row.F0 * 10.f), Byte(Row.Roughness), Byte(Row.RoughnessVariation * 0.5f), Row.bMetal ? 255 : 0);
+			OutPixels[R * 3 + 0] = FColor(Byte(Row.F0 * 10.f), Byte(Row.Roughness), Byte(Row.RoughnessVariation * 0.5f), Row.bMetal ? 255 : Byte(MatteFloor(R) * 0.4f));
 			OutPixels[R * 3 + 1] = FColor(Byte(Row.WetAlbedoScale / 2.5f), Byte(Row.WetRoughness), Byte(Row.AgedAlbedoScale / 2.5f), Byte(Row.Dust));
 			OutPixels[R * 3 + 2] = FColor(Row.Cell >= 0 ? Byte((Row.Cell + 1) / 16.f) : 0, Byte(Row.TileM / 4.f), Byte(Row.NormalStrength), Byte(Row.HeightDepth));
 		}

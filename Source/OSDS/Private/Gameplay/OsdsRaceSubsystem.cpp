@@ -322,15 +322,51 @@ void UOsdsRaceSubsystem::EndRace()
 	PlayerPosition = 0;
 }
 
+EOsdsRaceCarClass UOsdsRaceSubsystem::CarClass() const
+{
+	const AOsdsVehicle* Player = PlayerCar();
+	return Player ? OsdsRaceStart::ClassOf(Player->GetVehicleMovement()->GetCarDefinition().Id) : EOsdsRaceCarClass::Road;
+}
+
+void UOsdsRaceSubsystem::UpdateAir(float Dt)
+{
+	const double L = Line.LengthM;
+	for (FRacer& R : Racers)
+	{
+		AOsdsVehicle* Car = R.Car.Get();
+		if (!Car || R.bVirtual) continue;
+		double Wake = 0.0, Push = 0.0;
+		for (const FRacer& O : Racers)
+		{
+			if (&O == &R || O.bVirtual || !O.Car.IsValid() || O.SpeedMps < 15.0) continue;
+			const double A = Line.Ahead(R.S, O.S);
+			const double Along = A > 0.5 * L ? A - L : A;
+			if (FMath::Abs(Along) > 70.0) continue;
+			const double Gap = FMath::Max(FMath::Abs(Along) - CarLengthM, 0.0), Across = O.LateralM - R.LateralM;
+			// Cars side by side are in neither's wake.
+			if (Along > 0.5 * CarLengthM) Wake = FMath::Max(Wake, OsdsSlipstream::Wake(Gap, Across, CarLengthM));
+			else if (Along < -0.5 * CarLengthM) Push = FMath::Max(Push, OsdsSlipstream::Push(Gap, Across, CarLengthM));
+		}
+		// The air takes a moment to change as a car pulls out or tucks in (0.25 s, estimate).
+		const double Blend = 1.0 - FMath::Exp(-Dt / 0.25);
+		R.WakeNow += Blend * (Wake - R.WakeNow);
+		R.PushNow += Blend * (Push - R.PushNow);
+		R.Air = OsdsSlipstream::Share(R.WakeNow, R.PushNow);
+		Car->GetVehicleMovement()->SetAeroShare(R.Air);
+		if (R.bPlayer) PlayerTow = R.WakeNow;
+	}
+}
+
 void UOsdsRaceSubsystem::ClearCars()
 {
 	for (FRacer& R : Racers)
 	{
-		if (!R.bPlayer)
-		{
-			if (AOsdsVehicle* Car = R.Car.Get()) Car->Destroy();
-		}
+		AOsdsVehicle* Car = R.Car.Get();
+		if (!Car) continue;
+		if (R.bPlayer) Car->GetVehicleMovement()->SetAeroShare(FOsdsAeroShare());
+		else Car->Destroy();
 	}
+	PlayerTow = 0.0;
 	Racers.Reset();
 	RemovePaceCar();
 	if (AOsdsWorldStreamer* Stream = BoundStreamer.Get()) Stream->OnRebased.Remove(RebaseHandle);
@@ -500,7 +536,7 @@ void UOsdsRaceSubsystem::Tick(float DeltaTime)
 			Grades.Init(std::numeric_limits<double>::quiet_NaN(), Line.Line.Num());
 			bLineReady = true;
 			// The start, as the series does it at this kind of track. To do: the car's class from its data, when the race cars are in.
-			StartPlan = OsdsRaceStart::Plan(TrackKind, EOsdsRaceCarClass::Road, EOsdsStartChoice(GetChosenStart()), Line.LengthM, TrackLengthMi, TrackId);
+			StartPlan = OsdsRaceStart::Plan(TrackKind, CarClass(), EOsdsStartChoice(GetChosenStart()), Line.LengthM, TrackLengthMi, TrackId);
 			UE_LOG(LogOsdsRace, Display, TEXT("RACE %s: line %.0f m, planned lap %.1f s, ready after %.2f s"), *TrackId, Line.LengthM, Line.LapTimeS(), WaitS);
 		}
 		TryPlaceGrid();
@@ -690,7 +726,7 @@ void UOsdsRaceSubsystem::TryPlaceGrid()
 	AOsdsPlayerController* PC = Cast<AOsdsPlayerController>(Player->GetController());
 	// Cautions on an oval, as the series run them; the restart like the start, double or single file by class.
 	Caution.Reset(RaceLaps, TrackKind == EOsdsTrackKind::Oval);
-	RestartPlan = OsdsRaceStart::RestartPlan(StartPlan, EOsdsRaceCarClass::Road, Line.LengthM);
+	RestartPlan = OsdsRaceStart::RestartPlan(StartPlan, CarClass(), Line.LengthM);
 	PlayerStoppedS = 0.0;
 	AheadAtCaution.Reset();
 	bCautionPassPenalty = false;
@@ -811,6 +847,7 @@ void UOsdsRaceSubsystem::TickPacing(float Dt)
 	const double L = Line.LengthM;
 	for (FRacer& R : Racers) UpdateRacerPlace(R);
 	if (Pace.Car.IsValid()) UpdateRacerPlace(Pace);
+	UpdateAir(Dt);
 	FRacer* Leader = Racers.FindByPredicate([](const FRacer& R) { return R.StartIndex == 0; });
 	if (!Leader)
 	{
@@ -969,7 +1006,7 @@ void UOsdsRaceSubsystem::TickCaution(float Dt)
 		if (!Stopped && TestAt > 0.f && Caution.GetCount() == 0 && RaceClock >= TestAt && RaceClock - Dt < TestAt) Stopped = Order.Last();
 		if (!Stopped || !Caution.MayCall(Leader.Laps)) return;
 		Caution.Call(Leader.Laps);
-		RestartPlan = OsdsRaceStart::RestartPlan(StartPlan, EOsdsRaceCarClass::Road, L);
+		RestartPlan = OsdsRaceStart::RestartPlan(StartPlan, CarClass(), L);
 		bCautionPassPenalty = false;
 		bRestartToldOne = false;
 		AheadAtCaution.Reset();
@@ -1205,6 +1242,7 @@ void UOsdsRaceSubsystem::TickRacing(float Dt)
 	}
 	if (Pace.Car.IsValid()) UpdateRacerPlace(Pace);
 	TickCaution(Dt);
+	UpdateAir(Dt);
 	for (FRacer& R : Racers)
 	{
 		if (!R.bPlayer || IsDrivingPlayer()) DriveRacer(R, Dt);
@@ -1233,7 +1271,7 @@ void UOsdsRaceSubsystem::TickRacing(float Dt)
 		FinishedAtS = Clock;
 		if (AOsdsPlayerController* PC = Cast<AOsdsPlayerController>(Me->Car->GetController()))
 		{
-			PC->ShowMessage(FString::Printf(TEXT("Finished P%d of %d"), PlayerPosition, Racers.Num()), 5.f);
+			PC->ShowMessage(FString(), 0.f); // the results box says it; the note lay over its title
 		}
 	}
 }
@@ -1381,6 +1419,8 @@ void UOsdsRaceSubsystem::DriveRacer(FRacer& R, float Dt)
 	// In the formation the rows ride 8 m apart (closer than the driver's racing gap): only a car about to be hit counts.
 	View.LeaderGapM = bFormation && GapM >= 3.0 ? -1.0 : GapM;
 	View.LeaderSpeedMps = LeaderMps;
+	View.DragShare = R.Air.Drag;
+	View.bMayDraft = bMayPass && !R.bPace;
 	const FOsdsRaceDriverControls Out = R.Driver.Drive(View, Dt);
 	FOsdsVehicleControls C;
 	C.bDirectRack = true;

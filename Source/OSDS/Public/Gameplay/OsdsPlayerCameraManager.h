@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Gameplay/OsdsFilmCamera.h"
 #include "Gameplay/OsdsCameraModels.h"
 #include "OsdsPlayerCameraManager.generated.h"
 
@@ -99,4 +100,6 @@ private:
 	FOsdsHeadModel Head;
 	FOsdsChaseFrame Chase;
 	FOsdsDroneFrame Drone;
+	/** The intro film only. */
+	FOsdsFilmCamera Film;
 };

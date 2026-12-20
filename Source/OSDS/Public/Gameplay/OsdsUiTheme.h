@@ -15,16 +15,19 @@
 class FSlateWindowElementList;
 
 /**
- * The 2.0.2 look (docs/ui/ui-spec.md): every menu row is a US green guide
- * sign, easy to read from a sofa; the GPS course is magenta. Tokens, the
+ * The 4.2 look: parts of a sports car's cockpit. A row at rest is clear-coated
+ * carbon, the row the player is on is a plate of brushed aluminium with dark
+ * engraved text, panels over the road are smoked aluminium (OsdsUiPanel); amber
+ * is the one accent and the GPS course is magenta. Tokens, the
  * Overpass font (data/fonts/overpass, SIL OFL 1.1, read from disk so it
  * works in a packaged build), stroke icons shared by Slate and the Canvas HUD,
  * and the widgets the menus are built from. Sizes are pixels at 1080p.
  */
 namespace OsdsTheme
 {
-	OSDS_API FLinearColor Guide();
-	OSDS_API FLinearColor GuideDeep();
+	/** Dark text and icons on aluminium, and the softer one for small print. */
+	OSDS_API FLinearColor Engraved();
+	OSDS_API FLinearColor EngravedSoft();
 	OSDS_API FLinearColor White();
 	OSDS_API FLinearColor Glass(float Alpha = 0.82f);
 	OSDS_API FLinearColor Course();
@@ -167,14 +170,14 @@ private:
 	{ if (OsdsTheme::IsRealMouseMove(MouseEvent) && !Focused.Get()) OnHover.ExecuteIfBound(); return FReply::Unhandled(); }
 
 /**
- * A guide-sign row: a white line icon, a title, a note under it and a value
- * on the right. The focused row has a 4 px white inner border, moves 18 px
- * right and gets a white pointer. Clicking it chooses it.
+ * A menu row: a line icon, a title, a note under it and a value on the right.
+ * Carbon at rest; the focused row is an aluminium plate with dark text and moves
+ * 18 px right. Clicking it chooses it.
  */
 class OSDS_API SOsdsGuideRow : public SCompoundWidget
 {
 public:
-	SLATE_BEGIN_ARGS(SOsdsGuideRow) : _Icon(OsdsTheme::EIcon::Drive), _Width(720.f), _Fill(OsdsTheme::Guide()) {}
+	SLATE_BEGIN_ARGS(SOsdsGuideRow) : _Icon(OsdsTheme::EIcon::Drive), _Width(720.f), _Fill(FLinearColor::White) {}
 		SLATE_ARGUMENT(OsdsTheme::EIcon, Icon)
 		SLATE_ATTRIBUTE(FText, Title)
 		SLATE_ATTRIBUTE(FText, Note)
@@ -182,6 +185,7 @@ public:
 		SLATE_ATTRIBUTE(bool, Focused)
 		/** The row's width; an attribute, so a page can fit its rows to the window. */
 		SLATE_ATTRIBUTE(float, Width)
+		/** Not white: the row is aluminium anodised in this colour (the magenta course). */
 		SLATE_ARGUMENT(FLinearColor, Fill)
 		/** Shown at the right: a pad glyph (the magenta Start row's Y). */
 		SLATE_ARGUMENT(FString, Glyph)
@@ -262,10 +266,9 @@ private:
 };
 
 /**
- * A page tab on the pause menu's top row. The open page is a white pill with
- * guide-deep text; the tab the pad is on gets a 4 px white ring around it (the
- * same white border as a focused row), so the pad's place on the row is plain
- * even on the open page.
+ * A page tab on the pause menu's top row. The open page is an aluminium pill with
+ * dark text; the tab the pad is on gets a 4 px amber ring around it, so the pad's
+ * place on the row is plain even on the open page.
  */
 class OSDS_API SOsdsTab : public SCompoundWidget
 {

@@ -48,6 +48,9 @@ class OSDS_API FOsdsTileManager
 public:
 	int32 RingRadius = 1;          // 3 x 3 tiles (Drive.gd)
 	int32 MaxInFlight = 2;
+	/** Finished tiles kept after the car leaves them, so a road driven again (a lap, a U-turn, round the block) is there at
+	 *  once and is not built a second time: those out of range longest go first. 0 drops them once out of range. */
+	int32 KeepTiles = 0;
 	/** How far the route reaches from the car's tile (tiles, either axis). OSDS.World.TileManager.HighwayLookAhead:
 	 *  with 3 and one extra route slot every tile is ready 2 s before the car at 320 km/h with 8 s loads (that test's
 	 *  simulated figure; 8 s loads are an estimate). */
@@ -128,6 +131,8 @@ private:
 	/** Within Margin (tiles) of the route line and of its reach: kept, so a far tile does not flicker as the heading wavers. */
 	bool IsNearRoute(const FIntPoint& Tile, double Margin) const;
 	TSet<FIntPoint> Resident;
+	/** Resident tiles out of range now, the one that left first at the front. */
+	TArray<FIntPoint> Kept;
 	TMap<FIntPoint, uint64> InFlight;   // tile -> serial
 	TMap<FIntPoint, double> RetryAt;
 	TMap<FIntPoint, int32> Failures;   // tile -> failures in a row

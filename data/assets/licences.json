@@ -11,7 +11,7 @@
    "paths": ["Content/Carla/"], "tracked": false, "credit_file": "licenses/CARLA.txt", "credit_mentions": ["CARLA"],
    "rules": "Fetched at build by scripts/fetch-carla.ps1, never committed. No logos or adverts, nothing made from another maker's textures: data/carla/skip.json."},
   {"id": "polyhaven", "name": "Poly Haven", "licence": "CC0-1.0", "url": "https://polyhaven.com/license",
-   "paths": ["data/art/cc0/polyhaven/", "data/art/ground/grass-detail.jpg", "data/art/ground/asphalt.jpg", "data/art/ground/mineral-ground.png", "data/art/trees/tree-bark.jpg"],
+   "paths": ["data/art/cc0/polyhaven/", "data/art/plants/grass-cards.png", "data/art/ground/grass-detail.jpg", "data/art/ground/asphalt.jpg", "data/art/ground/mineral-ground.png", "data/art/trees/tree-bark.jpg", "data/art/props/compost_bag_02.glb", "data/art/props/concrete_cat_statue.glb", "data/art/props/covered_car.glb", "data/art/props/garden_gnome.glb", "data/art/props/metal_trash_can.glb", "data/art/props/old_tyre.glb", "data/art/props/outdoor_table_chair_set_01.glb", "data/art/props/painted_wooden_bench.glb", "data/art/props/planter_box_01.glb", "data/art/props/planter_box_02.glb", "data/art/props/planter_box_03.glb", "data/art/props/plastic_monobloc_chair_01.glb", "data/art/props/propane_tank.glb", "data/art/props/rockingchair_01.glb", "data/art/props/wine_barrel_01.glb", "data/art/props/wooden_picnic_table.glb"],
    "forbid_tracked": ["data/art/cc0/"], "credit_file": "Credits.txt", "credit_mentions": ["Poly Haven"], "manifest": "data/assets/cc0-manifest.json",
    "rules": "data/art/cc0/ is fetched by scripts/fetch-cc0.ps1 and git-ignored; the older committed ground and bark images are resized adaptations."},
   {"id": "ambientcg", "name": "ambientCG", "licence": "CC0-1.0", "url": "https://docs.ambientcg.com/license/",
@@ -25,11 +25,17 @@
   {"id": "traffic-models", "name": "Sketchfab traffic and player cars", "licence": "CC-BY-4.0 (per model in manifest.json)", "url": "https://sketchfab.com",
    "paths": ["data/art/traffic/"], "tracked": true, "credit_file": "licenses/Traffic models.txt", "credit_mentions": [], "rules": "Per-model author and licence in data/art/traffic/manifest.json."},
   {"id": "osds-own", "name": "OSDS contributors", "licence": "MIT", "url": "https://github.com/simcruisegame/osds",
-   "paths": ["Content/.gitkeep", "Content/Vehicle/", "Content/Vehicles/", "Content/World/", "Content/Collections/", "data/art/detail-kit/", "data/art/props/", "data/art/ui/", "data/brand/", "data/sound/reference/", "data/sound/voices/"], "tracked": true,
+   "paths": ["Content/.gitkeep", "Content/Vehicle/", "Content/Vehicles/", "Content/World/", "Content/Collections/", "data/art/detail-kit/", "data/art/props/mailbox.glb", "data/art/ui/", "data/brand/", "data/sound/reference/", "data/sound/voices/"], "tracked": true,
    "credit_file": "licenses/OSDS code.txt", "credit_mentions": [], "rules": "Authored in this project; the engine-order data under data/sound/reference is measured from the recordings in licenses/Engine sound recordings.txt; the voices under data/sound/voices are engine and exhaust values (data and estimates, no audio). data/art/props/mailbox.glb is built from numbers by scripts/props/mailbox.py (Blender); the loading-game cars in data/art/ui are drawn by data/art/ui/make_rally_car.py."},
   {"id": "overpass", "name": "Overpass font", "licence": "OFL-1.1", "url": "https://github.com/RedHatOfficial/Overpass",
    "paths": ["data/fonts/overpass/"], "tracked": true, "credit_file": "licenses/Overpass font (OFL-1.1).txt", "credit_mentions": [], "rules": ""},
   {"id": "koppen", "name": "Koppen-Geiger climate classes", "licence": "CC-BY-4.0", "url": "https://doi.org/10.6084/m9.figshare.21789074",
-   "paths": ["data/climate/"], "tracked": true, "credit_file": "licenses/Koppen-Geiger (CC BY 4.0).txt", "credit_mentions": ["Geiger"], "rules": ""}
+   "paths": ["data/climate/"], "tracked": true, "credit_file": "licenses/Koppen-Geiger (CC BY 4.0).txt", "credit_mentions": ["Geiger"], "rules": ""},
+  {"id": "painted-rooms", "name": "Rooms painted with Stable Diffusion XL base 1.0 (Stability AI)", "licence": "CreativeML Open RAIL++-M (model; no rights claimed in its output)", "url": "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0",
+   "paths": ["data/art/rooms/"], "tracked": true, "credit_file": "licenses/AI-painted rooms.txt", "credit_mentions": ["Stable Diffusion XL"], "rules": "Painted offline by lab/rooms/generate.py; the model is not shipped. Each picture is looked at first: no people, lettering or logos."},
+  {"id": "painted-wear", "name": "Surface wear: Poly Haven scans (CC0), some repainted with Stable Diffusion XL base 1.0 (Stability AI)", "licence": "CC0-1.0 (scans); CreativeML Open RAIL++-M (model; no rights claimed in its output)", "url": "https://polyhaven.com/license",
+   "paths": ["data/art/surfaces/"], "tracked": true, "credit_file": "licenses/AI-painted wear.txt", "credit_mentions": ["Stable Diffusion XL", "Poly Haven"], "rules": "Made offline by lab/surfaces (paint.py, pack.py); the model is not shipped. Each picture is looked at first."},
+  {"id": "intro-film", "name": "The OSDS intro film: frames recorded in the game, music and sounds made by lab/film/make_sound.py", "licence": "MIT", "url": "https://github.com/simcruisegame/osds/tree/main/lab/film",
+   "paths": ["Content/Movies/"], "tracked": true, "credit_file": "CREDITS.md", "credit_mentions": ["intro film"], "rules": "Own work: no outside footage, samples or music."}
  ]
 }

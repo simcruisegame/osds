@@ -264,6 +264,74 @@ struct FDK
 	}
 };
 )HLSL");
+		// AI-painted wear (lab/surfaces; ADR 0009): stains, streaks, patches and worn spots 0.1 to 5 m across, painted once,
+		// offline, by an open image model and stored as ratios over a surface's own colour (data/art/surfaces). 4 x 4 tiles:
+		// walls 0 stucco, 1 concrete, 2 peeling paint, 3 soot; roads 4 old, 5 fair, 6 cracked, 7 concrete; ground 8 lawn,
+		// 9 field, 10 dry grass, 11 desert, 12 dirt, 13 forest floor.
+		const TCHAR* WearCode = TEXT(R"HLSL(
+struct FWR
+{
+	float Light; // the last lookup: 0 stained or damp, 0.5 plain, 1 worn and dry
+	float4 Tap(Texture2D T, SamplerState S, float tile, float2 q, float2 gx, float2 gy)
+	{
+		const float CS = 0.25, INNER = 480.0 / 512.0;
+		// Never past mip 4: a tile's 16 px border is one texel there.
+		gx *= CS * INNER; gy *= CS * INNER;
+		gx *= min(1.0, 16.0 / max(length(gx) * 2048.0, 1e-4));
+		gy *= min(1.0, 16.0 / max(length(gy) * 2048.0, 1e-4));
+		float2 uv = (float2(fmod(tile, 4.0), floor(tile / 4.0)) + 16.0 / 512.0 + frac(q) * INNER) * CS;
+		float4 t = T.SampleGrad(S, uv, gx, gy);
+		return float4(t.rgb * 2.0, t.a);
+	}
+	// Gone before a tile is under about 40 pixels.
+	float Fade(float2 gx, float2 gy) { return saturate(2.0 - 40.0 * min(length(gx), length(gy))); }
+	float3 Out(float4 t, float w) { Light = lerp(0.5, t.a, w); return lerp(float3(1.0, 1.0, 1.0), t.rgb, w); }
+	// A wall: p is metres along it and down it, so streaks run down. Two upright lookups, the second mirrored, taken in
+	// patches with a ragged edge; key: the building's own random number, so no two walls show the same stains.
+	float3 Wall(Texture2D T, SamplerState S, float tile, float2 p, float metres, float key, float patches, float w)
+	{
+		float2 q = p / metres, gx = ddx(q), gy = ddy(q);
+		w *= Fade(gx, gy);
+		Light = 0.5;
+		[branch] if (w <= 0.0) return float3(1.0, 1.0, 1.0);
+		float4 a = Tap(T, S, tile, q + frac(key * float2(17.13, 5.71)), gx, gy);
+		float4 b = Tap(T, S, tile, float2(-q.x, q.y) * 0.83 + frac(key * float2(7.37, 11.9)), float2(-gx.x, gx.y) * 0.83, float2(-gy.x, gy.y) * 0.83);
+		return Out(lerp(a, b, smoothstep(0.4, 0.6, patches + 0.3 * (a.a - b.a))), w);
+	}
+	// Open ground or a road, seen from above: three turned lookups on a hex lattice that divides the world anchor, so it
+	// meets itself at a tile border and never shows a repeat.
+	float3 Flat(Texture2D T, SamplerState S, float tile, float2 p, float metres, float2 gx, float2 gy, float w)
+	{
+		const float N = max(round(1664.0 / (26.0 * metres)), 1.0), scale = 1664.0 / (26.0 * N);
+		float2 q = p / scale; gx /= scale; gy /= scale;
+		w *= Fade(gx, gy);
+		Light = 0.5;
+		[branch] if (w <= 0.0) return float3(1.0, 1.0, 1.0);
+		FSC sc;
+		float2 sk = float2(q.x * (15.0 / 13.0), q.y + (15.0 / 26.0) * q.x), hb = floor(sk), fr = frac(sk);
+		float4 acc = 0.0; float ws = 0.0, w2 = 0.0;
+		[unroll] for (int i = 0; i < 3; ++i)
+		{
+			float2 cc = hb + (i == 0 ? (fr.x + fr.y > 1.0 ? float2(1, 1) : float2(0, 0)) : (i == 1 ? float2(1, 0) : float2(0, 1)));
+			float2 cq = float2(cc.x * (13.0 / 15.0), cc.y - 0.5 * cc.x);
+			float wi = pow(saturate(1.0 - 0.95 * length(q - cq)), 4.0);
+			float2 c = cc; float k = floor(c.x / (30.0 * N));
+			c -= k * float2(30.0 * N, 15.0 * N);
+			c.y -= floor(c.y / (26.0 * N)) * 26.0 * N;
+			float an = sc.Hash(c, 61.0, 0.0) * 6.2832, ca = cos(an), sa = sin(an);
+			float2x2 R = float2x2(ca, -sa, sa, ca);
+			float2 r = mul(R, q - cq) + float2(sc.Hash(c, 62.0, 0.0), sc.Hash(c, 63.0, 0.0));
+			acc += wi * Tap(T, S, tile, r, mul(R, gx), mul(R, gy));
+			ws += wi; w2 += wi * wi;
+		}
+		acc /= max(ws, 1e-4);
+		// Keep the contrast that blending would lose.
+		float keep = ws / max(sqrt(w2), 1e-4);
+		acc.rgb = clamp(1.0 + (acc.rgb - 1.0) * keep, 0.35, 1.8);
+		return Out(acc, w);
+	}
+};
+)HLSL");
 		// Keep the palette shared between the terrain and the gravel fading into it.
 		const TCHAR* GroundPaletteCode = TEXT(R"HLSL(
 struct FGroundPalette
@@ -389,6 +457,9 @@ float lead = saturate(0.9 * veg + 0.7 * sand);
 // alone turned verges, infields and yards cream (the Owner: no green grass, 2026-12-15).
 lead *= saturate(1.0 - max(abs(log2(sl / classL)) - 0.5 * veg, 0.0) * lerp(0.5, 0.2, veg));
 float3 baseColor = Cell.z > 0.5 ? lerp(shot, led, lead) * fine : classColor;
+// A sidewalk is narrower than the photograph's pixel, which shows the trees, cars and roofs around it: it keeps
+// the photograph's tone and none of its hue (4.2; Ocean Drive's pavement was green and orange).
+baseColor = lerp(baseColor, float3(0.27, 0.26, 0.24) * clamp(dot(TintPaved.rgb, W), 0.7, 1.3) * clamp(sl / 0.22, 0.85, 1.15), 0.9 * paved);
 )HLSL" /* MSVC caps one literal at 16 KB, the first (wide) one at 8 K characters */ R"HLSL(// Wild cured grass keeps its own straw hue: from above, the photograph of a dry hillside is a pale
 // grey-beige (glare and 10 m blur), and letting it lead gave linear (0.25, 0.25, 0.19), white in sun.
 // Summer-cured grass (not the greyer winter-dormant straw of DormantGrassTint) is about 0.09 blue,
@@ -574,6 +645,16 @@ float clumpMul = 1.0; // the clump field (pass 2b), applied after the detail's d
 		float3 f2 = dk.SampleD(DetailAlb, DetailAlbSampler, DetailNrm, DetailNrmSampler, fsl, m + 0.53, 37.0, fpxS, Depth, DetailLayer, 5000.0, 300000.0, n2);
 		detail *= lerp(1.0, dot(f1, W), 0.8 * fw) * lerp(1.0, dot(f2, W), 0.6 * fw);
 		VN = normalize(VN + float3((n1 * 0.5 + n2 * 0.25) * fw, 0.0));
+		// AI-painted wear (WearCode): bare spots, clumps, ruts and dry patches some metres across, the size between the
+		// scans above and the photograph's pixels.
+		[branch] if (WearOn > 0.0 && water < 0.95)
+		{
+			FWR wr;
+			float most = max(max(veg, bare), max(sand, paved));
+			float wt = forest > 0.5 ? 13.0 : (paved >= most ? 7.0 : (veg >= most ? (GrassDry > 0.55 ? 10.0 : (pick > 0.54 ? 9.0 : 8.0)) : (GrassDry > 0.55 || sand >= most ? 11.0 : 12.0)));
+			detail *= wr.Flat(Wear, WearSampler, wt, m, 12.8, dmx, dmy, 0.8 * WearOn * (1.0 - water));
+			shR = saturate(shR + (wr.Light - 0.5) * 0.1);
+		}
 		// Clumps at the scale the eye resolves (pass 2b). Past about 20 m a scan's own grain is finer than
 		// a pixel and its mips average it to grey; a real dry hillside still reads as texture because its
 		// grass grows in tussocks and shrubs with shaded gaps between, about 0.3-4 m apart (estimate,
@@ -1108,6 +1189,17 @@ specDry = lerp(specDry, 0.15, saturate(max(dust, soil)));
 	}
 }
 )HLSL") TEXT(R"HLSL(
+// AI-painted wear (WearCode): patches, sealed cracks, drips and worn spots, more on older roads. Which picture a stretch
+// shows follows its age, broken up over some 60 m, so one road passes through several (shares are estimates).
+[branch] if (WearOn > 0.0 && grav < 0.95)
+{
+	FWR wr;
+	float wAge = saturate(lerp(paveAge, saturate(1.3 * mem.g), known) + (macro2 - 1.0) * 1.5);
+	float wt = (VA > 0.8 && VA < 0.9) || concreteTrack > 0.5 ? 7.0 : (track > 0.5 || wAge < 0.45 ? 5.0 : (wAge < 0.8 ? 4.0 : 6.0));
+	float3 wc = wr.Flat(Wear, WearSampler, wt, m, 8.0, mx, my, WearOn * (1.0 - grav) * lerp(lerp(0.4, 0.9, wAge), 0.4, track));
+	col *= wc;
+	Roughness = clamp(Roughness + (wr.Light - 0.5) * 0.12, 0.55, 1.0);
+}
 // Skid marks (4.0): pairs of rubber lines that tell what happened here. Each 26 m cell of the world may carry one: a
 // straight brake streak, a car that ran wide, a spin, or a short black burnout. They lie along the road because they
 // are drawn in its own across direction (the gradient of UV2.x in metres). Many on a race track, few on a public road
@@ -1456,6 +1548,12 @@ float2 bump = float2(0.0, 0.0); // the drawn relief (joints, laps, ribs): slope 
 float lRatR = 1.0, lCav = 0.0;
 float ageL = frac(seed * 5.1 + 0.37);
 float2 wuv = lerp(m, float2(along + seed * 37.0, -h), vertical);
+// A pitched roof's rows run along its eave and its courses up the slope: the way down is the normal's.
+if (kind > 1.5 && kind < 2.5 && VN.z > 0.25 && VN.z < 0.985)
+{
+	float2 down = normalize(VN.xy);
+	wuv = float2(dot(LP.xy, float2(-down.y, down.x)), dot(LP.xy, down) / VN.z) * 0.01;
+}
 float2 wgx = ddx(wuv), wgy = ddy(wuv);
 if (MatOn > 0.5 && mrow > 0.5 && (kind < 2.5 || (kind > 10.5 && kind < 13.5)))
 {
@@ -1474,13 +1572,16 @@ if (MatOn > 0.5 && mrow > 0.5 && (kind < 2.5 || (kind > 10.5 && kind < 13.5)))
 		{
 			float2 auv = wuv / tileM;
 			float lod = clamp(lodRaw, 0.0, 5.0);
-			float2 org = float2(fmod(cellIdx, 4.0) * 0.25, floor(cellIdx / 4.0) * 0.5);
+			const float2 ONE = float2(0.25, 1.0 / 3.0);
+			float2 org = float2(fmod(cellIdx, 4.0), floor(cellIdx / 4.0)) * ONE;
+			// Boards, sheets, tiles, shingles and blocks are laid in rows: never turned.
+			float laid = cellIdx > 2.5 && cellIdx < 10.5 && abs(cellIdx - 6.0) > 0.5 ? 1.0 : 0.0;
 			// Two samples, the second turned 37 degrees and rescaled and offset by the building, blended by a
 			// slow noise: the scan's tile never shows as a grid across a long wall.
 			float2 uvB = float2(auv.x * 0.8 - auv.y * 0.6, auv.x * 0.6 + auv.y * 0.8) * 0.71 + float2(0.37, 0.61) + seed * 3.0;
-			float2 cA = org + (frac(auv) * 0.998 + 0.001) * float2(0.25, 0.5);
-			float2 cB = org + (frac(uvB) * 0.998 + 0.001) * float2(0.25, 0.5);
-			float wmix = saturate((stain - 0.8) * 2.5);
+			float2 cA = org + (frac(auv) * 0.998 + 0.001) * ONE;
+			float2 cB = org + (frac(uvB) * 0.998 + 0.001) * ONE;
+			float wmix = saturate((stain - 0.8) * 2.5) * (1.0 - laid);
 			float4 aA = Texture2DSampleLevel(AtlasAlb, AtlasAlbSampler, cA, lod);
 			float4 aB = Texture2DSampleLevel(AtlasAlb, AtlasAlbSampler, cB, lod);
 			float4 dA = Texture2DSampleLevel(AtlasDat, AtlasDatSampler, cA, lod);
@@ -1542,14 +1643,17 @@ if (wallMat > 0.5 && (kind < 0.5 || (kind > 10.5 && kind < 13.5)))
 		float3 unit = stucco * (1.0 + spread * (rb * 2.0 - 1.0) * varies) * 1.04;
 		float jy = SC_JOINT(h, ch, jw, fpy);
 		float jx = SC_JOINT(u * cl, cl, jw, fpx);
-		built = lerp(unit, mortar, saturate(jx + jy - jx * jy));
+		// Stone has its own blocks and joints in the scan.
+		float drawn = wallMat > 3.5 && layOn > 0.5 && AtlasOn > 0.5 ? 0.0 : 1.0;
+		jx *= drawn; jy *= drawn;
+		built = lerp(lerp(stucco, unit, drawn), mortar, saturate(jx + jy - jx * jy));
 		// Brick and block joints are recessed 8 mm with a 4 mm eased edge; ashlar's 10 mm (estimates).
 		float rdep = wallMat < 3.5 ? 0.008 : 0.01;
-		bump = float2(SC_SLOPE(u * cl, cl, jw, 0.004, rdep, fpx) * (1.0 - jy), SC_SLOPE(h, ch, jw, 0.004, rdep, fpy) * (1.0 - jx)) * layOn;
+		bump = float2(SC_SLOPE(u * cl, cl, jw, 0.004, rdep, fpx) * (1.0 - jy), SC_SLOPE(h, ch, jw, 0.004, rdep, fpy) * (1.0 - jx)) * layOn * drawn;
 		// Each unit is a little pillow: its faces domed (about 14 degrees at the edge) and tilted a little by lot, so every brick
 		// catches a raking sun on one side and shades on the other (estimate).
 		float fu = frac(u) - 0.5, fv = frac(h / ch) - 0.5;
-		float inUnit = (1.0 - saturate(jx + jy - jx * jy)) * varies * layOn;
+		float inUnit = (1.0 - saturate(jx + jy - jx * jy)) * varies * layOn * drawn;
 		bump += float2(-fu * 0.5 + (rb - 0.5) * 0.2, -fv * 0.5 + (frac(rb * 7.1) - 0.5) * 0.2) * inUnit;
 		if (wallMat < 1.5 && BrickOn > 0.5)
 		{
@@ -1598,6 +1702,7 @@ if (wallMat > 0.5 && (kind < 0.5 || (kind > 10.5 && kind < 13.5)))
 )HLSL") TEXT(R"HLSL(
 float3 col = stucco;
 float rough = 0.88;
+float wearRough = 0.0; // what the AI-painted wear does to the shine
 float metal = 0.0;
 float3 emis = float3(0.0, 0.0, 0.0);
 // The window a room is drawn behind, set by the facade branches (rPane 0: none).
@@ -1633,7 +1738,21 @@ if (kind < 0.5 || (kind > 10.5 && kind < 13.5))
 		float fpw = max(fwidth(along), fwidth(h));
 		float worn = lerp(0.35, 1.0, age);
 		float cloud = 0.65 * SC_WN(wq / float2(6.7, 4.1), 3.0) + 0.35 * SC_WN(wq / float2(2.3, 1.7), 4.0);
-		stucco *= 1.0 + (cloud - 0.5) * 0.55 * worn;
+		// The painted wear carries the stains; the drawn clouds and streaks below then only vary it from stretch to stretch.
+		const float drawn = lerp(1.0, 0.45, saturate(WearOn));
+		stucco *= 1.0 + (cloud - 0.5) * 0.55 * worn * drawn;
+		[branch] if (WearOn > 0.0)
+		{
+			FWR wr;
+			// Render and block: streaked stucco, or old peeling paint on one building in three; cast concrete its own;
+			// brick and stone soot; siding and metal only a little of it (shares are estimates).
+			float wk = sc.Hash(float2(buildingKey, 5.0), 71.0, 0.0);
+			float wt = wallMat > 4.5 && wallMat < 5.5 ? 1.0 : ((wallMat < 0.5 || (wallMat > 2.5 && wallMat < 3.5)) ? (wk < 0.33 ? 2.0 : 0.0) : 3.0);
+			float ws = ((wallMat > 1.5 && wallMat < 2.5) || wallMat > 5.5) ? 0.4 : 0.9;
+			float3 wc = wr.Wall(Wear, WearSampler, wt, float2(along, -h), lerp(5.0, 7.5, frac(wk * 7.7)), wk, cloud, WearOn * ws * lerp(0.45, 1.0, age));
+			stucco *= wc;
+			wearRough = (wr.Light - 0.5) * 0.16; // damp and grime lie smoother than dry chalky paint (estimate)
+		}
 		// Faded paint also loses its colour.
 		stucco = lerp(stucco, dot(stucco, W).xxx * float3(1.03, 1.0, 0.95), saturate((cloud - 0.45) * 1.6) * 0.45 * worn);
 		// Rain streaks: each a column with its own start, strength and wander, strongest on the dirty stretches.
@@ -1642,7 +1761,7 @@ if (kind < 0.5 || (kind > 10.5 && kind < 13.5))
 		float broad = SC_WN(float2((wq.x + wander) / 0.9, h / 7.0), 7.0);
 		float dirty = smoothstep(0.35, 0.8, SC_WN(float2(wq.x / 5.3, 0.5), 8.0));
 		float streakF = lerp(0.3, smoothstep(0.52, 0.85, fine), saturate(1.5 - fpw / 0.15)) * 0.6 + smoothstep(0.5, 0.9, broad) * 0.4;
-		stucco *= lerp(float3(1.0, 1.0, 1.0), float3(0.60, 0.57, 0.53), streakF * lerp(0.25, 1.0, dirty) * worn);
+		stucco *= lerp(float3(1.0, 1.0, 1.0), float3(0.60, 0.57, 0.53), streakF * lerp(0.25, 1.0, dirty) * worn * drawn);
 		// Damp and soil climb the foot of the wall to an uneven line.
 		float climb = 0.25 + 0.9 * SC_WN(float2(wq.x / 1.1, 0.5), 9.0);
 		stucco *= lerp(float3(1.0, 1.0, 1.0), float3(0.62, 0.56, 0.48), (1.0 - smoothstep(0.1 * climb, climb, h)) * 0.65 * worn);
@@ -1683,9 +1802,18 @@ if (kind < 0.5 || (kind > 10.5 && kind < 13.5))
 		float bay = floor(along / bayW + 0.5);
 		bool pairs = code > 9.5;
 		float key = pairs ? floor(bay * 0.5) : bay;
-		float rk = frac(sin((key + seed * 53.0) * 12.9898) * 43758.5453);
+		// In whole numbers, as the tile builder works it out (OsdsWindowRole::HasWindow): the real frames stand round these panes.
+		uint ka = uint(int(key) + 28900) % 289u;
+		uint kc = (ka * ka * 34u + ka + uint(seed * 4096.0 + 0.5)) % 289u;
+		float rk = (float((kc * kc * 34u + kc) % 289u) + 0.5) / 289.0;
 		keepWin = share > 0.995 ? 1.0 : step(rk, share);
 		if (pairs) x0 = fmod(abs(bay), 2.0) < 0.5 ? bayW - winW - 0.15 : 0.15;
+	}
+	// No window is cut by the wall's end (UV2.x: half the facade's span; 0.5 where none is given).
+	if (!shop && UV2.x > 0.6)
+	{
+		float w0 = (floor(along / bayW + 0.5) - 0.5) * bayW + x0;
+		keepWin *= step(-UV2.x + 0.12, w0) * step(w0 + winW, UV2.x - 0.12);
 	}
 	// Edges filtered over the pixel's footprint: a window a few pixels across (down the
 	// street) must not alias into a speckle under the temporal jitter.
@@ -1829,6 +1957,7 @@ else if (kind < 8.5) { col = float3(0.8, 0.78, 0.72); rough = 0.2; emis = Lights
 else if (kind < 9.5) { col = float3(0.03, 0.045, 0.05); rough = 0.05; }
 // Painted metal panels are smoother than render, block and concrete rougher (not the glass).
 rough = lerp(rough, lerp(0.95, 0.5, rib.y), saturate(rib.x + rib.y) * (1.0 - rPane));
+rough = saturate(rough + wearRough * (1.0 - rPane));
 // ---- Corners (4.0; the Owner: buildings' edges were "too hard and perfect"). UV2 (OsdsWallCorner): x half the
 // facade's span (along runs -x..x), y its two ends' flags (1 start outside, 2 start inside, 4 and 8 the end; 16:
 // along runs against up x normal).
@@ -1882,7 +2011,8 @@ if (EdgeWear > 0.5 && cFlags > 0.5 && vertical > 0.5 && (kind < 1.5 || (kind > 1
 	float cBand = (1.0 - smoothstep(0.2, 0.26, cdV)) * 0.22;
 	col *= (1.0 - cGrime * (1.0 - rPane)) * (1.0 - cBand * (1.0 - rPane));
 }
-float spec = 0.5;
+// Grazing sheen (the rule in AsphaltCode): a rough, porous face shadows its own low-angle highlight.
+float spec = lerp(0.5, 0.2, smoothstep(0.6, 0.85, rough) * (1.0 - rPane));
 if (layOn > 0.5)
 {
 	// The knowledge's roughness, moved by the scan's own variation and by age (dust roughens), and the wet
@@ -1894,11 +2024,16 @@ if (layOn > 0.5)
 	// Unglazed mineral walls (concrete, render, brick, stone) are matte, roughness about 0.8-0.95
 	// (estimate); a low table value or scan ratio made concrete boxes shine (the Owner, 2026-12-12).
 	// Metals and glazes (F0 above a dielectric's 0.04; mt0.r is F0 x 10) keep theirs.
-	if (mt0.a < 0.5 && mt0.r <= 0.45) r0 = max(r0, 0.78);
+	// The floor is the table's (OsdsMaterialLayer::MatteFloor). Water runs off a wall; a roof stays wetter. Bare
+	// metal dulls with age (estimates).
+	float rMin = mt0.a / 0.4;
+	if (mt0.a < 0.5) r0 = max(r0, lerp(rMin, 0.5, wetL * (1.0 - vertical)));
+	else r0 = max(r0, lerp(0.45, 0.65, ageL));
 	rough = lerp(r0, rough, rPane); // the panes keep their glass roughness
 	col *= lerp(1.0, mt1.r * 2.5, wetL * (1.0 - rPane));
-	metal = mt0.a * (1.0 - rPane);
-	spec = mt0.a > 0.5 ? 0.5 : saturate(mt0.r * 0.1 / 0.08);
+	metal = step(0.5, mt0.a) * (1.0 - rPane);
+	float porous = smoothstep(0.5, 0.8, r0) * (1.0 - 0.5 * wetL);
+	spec = mt0.a > 0.5 ? 0.5 : saturate(mt0.r * 0.1 / 0.08) * lerp(1.0, 0.4, porous) * (1.0 - 0.5 * lCav);
 }
 if (MatOn > 0.5 && rPane > 0.0)
 {
@@ -1925,7 +2060,19 @@ if (rPane > 0.0)
 	// with exp(+depth): a white bar across the top of every shop window, blown out from far off,
 	// where the view is nearly level (Bronx playtest 2026-12-13).
 	float ceilH = max(rShop ? 3.0 : 2.8, rY1 + 0.12);
-	float deep = (rShop ? 7.0 : 4.0) + 2.0 * frac(rR * 7.7);
+	if (RoomsOn > 0.5 && rShop)
+	{
+		// A shop runs behind several panes: 6.5 m wide (estimate), not a closet behind each pane.
+		float unit = floor(along / 6.5);
+		rBay = 6.5;
+		rx = along - unit * rBay;
+		rR = frac(sin(dot(float2(unit, seed * 17.0), float2(12.9898, 78.233))) * 43758.5453);
+		// The whole shop is lit or closed, not pane by pane, and its glass goes with it.
+		rLit = step(rR, 0.8);
+		rough = lerp(rough, lerp(0.04, 0.95, rLit * Lights), rPane);
+	}
+	// A painted shop is 4-5 m deep (estimate): a driver sees it at a slant, where deeper side walls only stretch.
+	float deep = (rShop ? (RoomsOn > 0.5 ? 4.0 : 7.0) : 4.0) + (rShop && RoomsOn > 0.5 ? 1.0 : 2.0) * frac(rR * 7.7);
 	float tx = rd.x > 0.0 ? (rBay - rx) / rd.x : (rd.x < 0.0 ? -rx / rd.x : 1e4);
 	float ty = rd.y > 0.0 ? (ceilH - ry) / rd.y : (rd.y < 0.0 ? -ry / rd.y : 1e4);
 	float tz = deep / rd.z;
@@ -1959,7 +2106,7 @@ if (rPane > 0.0)
 	// from a daylight factor of 10-20 % at the glass (about 5000 lux under a clear sky) to 1-2 %
 	// at the back (about 1000 at 5 m); the room's lamps, on in shops all day (a few closed at
 	// night) and in one home in three at night.
-	float dayLux = (5000.0 * exp(-hit.z / 3.0) + 400.0) * (t == ty && rd.y > 0.0 ? 0.55 : 1.0);
+	float dayLux = (5000.0 * exp(-hit.z / 3.0) + 400.0) * (t == ty && rd.y > 0.0 ? 0.55 : 1.0) * Day;
 	// Lamps differ room to room (a lit home 25-260 lux, log-uniform; one in eight only the cool
 	// flicker-free glow of a television, 6 lux), and one lamp under the ceiling in the middle of
 	// the room lights it unevenly (inverse square, normalised to its level 1.5 m away), so a
@@ -1976,6 +2123,37 @@ if (rPane > 0.0)
 	// Daylight in the room at 0.4: through a pane, from the sunny street, a room reads dim; at full
 	// strength the panes glowed white by day (Detroit review).
 	float3 room = surf * shade * ((1.0 - Lights) * dayLux * 0.4 * float3(0.95, 1.0, 1.05) + lamp * near * lampTint) / 3.14159;
+)HLSL") TEXT(R"HLSL(
+	if (RoomsOn > 0.5)
+	{
+		// AI-painted rooms (4.2; lab/rooms, data/art/rooms: 4 x 4 pictures, twelve shops and lobbies, then four homes
+		// and offices). Each is a one-point view into a room from its open front. Folded over the traced room - every
+		// point on its walls, floor and ceiling takes the pixel that sees it from the picture's own viewpoint - it
+		// keeps true parallax. The viewpoint stands 0.82 of the room's depth in front, which gives the back wall 45 %
+		// of the picture's width, as the model paints it (estimate).
+		float pick = rShop ? floor(frac(rR * 29.3) * 11.999) : 12.0 + floor(frac(rR * 29.3) * 3.999);
+		float fold = 0.82 / (0.82 + hit.z / deep);
+		float2 pu = float2(0.5 + (hit.x / rBay - 0.5) * fold, 0.5 - (hit.y / ceilH - 0.5) * fold);
+		if (frac(rR * 61.7) < 0.5) pu.x = 1.0 - pu.x;
+		// The pixel's footprint on the wall, floor or ceiling it sees, from its footprint on the glass: the picture's own
+		// derivatives jump between rooms and walls, and one mip for a slanted view smeared every shop sideways.
+		float4 g = float4(ddx(along), ddx(h), ddy(along), ddy(h)) * 1.3; // the room lies further than its glass (estimate)
+		float3 ga, gb;
+		if (t == tx) { float k = 1.0 / (abs(rd.x) < 1e-4 ? 1e-4 : rd.x); ga = float3(0.0, g.y - rd.y * k * g.x, -rd.z * k * g.x); gb = float3(0.0, g.w - rd.y * k * g.z, -rd.z * k * g.z); }
+		else if (t == ty) { float k = 1.0 / (abs(rd.y) < 1e-4 ? 1e-4 : rd.y); ga = float3(g.x - rd.x * k * g.y, 0.0, -rd.z * k * g.y); gb = float3(g.z - rd.x * k * g.w, 0.0, -rd.z * k * g.w); }
+		else { ga = float3(g.xy, 0.0); gb = float3(g.zw, 0.0); }
+		float2 size = float2(rBay, ceilH), off = float2(hit.x / rBay - 0.5, hit.y / ceilH - 0.5) * fold * fold / (0.82 * deep);
+		ga.xy = clamp(ga.xy / size * fold - off * ga.z, -0.12, 0.12);
+		gb.xy = clamp(gb.xy / size * fold - off * gb.z, -0.12, 0.12);
+		float inset = 0.004 + 0.5 * max(max(abs(ga.x), abs(ga.y)), max(abs(gb.x), abs(gb.y)));
+		pu = (clamp(pu, inset, 1.0 - inset) + float2(fmod(pick, 4.0), floor(pick / 4.0))) * 0.25;
+		float3 ph = Texture2DSampleGrad(Rooms, RoomsSampler, pu, ga.xy * 0.25, gb.xy * 0.25).rgb;
+		// The picture holds its own lamps and shadows, so it is shown as light. By day a shop's lamps and the daylight
+		// near the glass read through the pane to a driver whose eye adapts to it, which one exposure for the whole
+		// frame does not do: 2400 cd/m2 for white by day in a shop, 1100 in a home (estimates, above the physical few hundred).
+		float dayL = (rShop ? 2400.0 : 1100.0) * lerp(0.7, 1.25, r2) * lerp(1.0, 0.7, hit.z / deep) * Day;
+		room = ph * ((1.0 - Lights) * dayL + lamp * lampTint * 0.45);
+	}
 	// Blinds or curtains just inside the glass (homes and offices, not shops).
 	float u = (rx - rX0) / rW, v = (ry - rY0) / (rY1 - rY0);
 	float cover = 0.0;
@@ -1996,7 +2174,7 @@ if (rPane > 0.0)
 			coverC *= 0.85 + 0.15 * sin(u * 70.0);
 		}
 	}
-	float3 coverLum = coverC * ((1.0 - Lights) * 6000.0 + lamp * 0.6 * lampTint) / 3.14159;
+	float3 coverLum = coverC * ((1.0 - Lights) * 6000.0 * Day + lamp * 0.6 * lampTint) / 3.14159;
 	room = lerp(room, coverLum, cover);
 	// Clear glass passes about 85 %, the tinted panes a quarter.
 	emis += rPane * room * lerp(0.85, 0.25, rTint);
@@ -2036,6 +2214,10 @@ Emis = emis;
 		nrm = normalize(nrm + Tc * cTilt);
 	}
 	Nrm = nrm;
+	// Relief under a pixel becomes roughness (Tokuyoshi and Kaplanyan 2021, JCGT 10(2): sigma^2 1/(2 pi), kappa 0.18).
+	float3 nx = ddx(nrm), ny = ddy(nrm);
+	float nv = min(0.3183 * max(dot(nx, nx), dot(ny, ny)), 0.18) * (1.0 - rPane);
+	Roughness = sqrt(sqrt(saturate(Roughness * Roughness * Roughness * Roughness + nv)));
 }
 return max(col, 0.0);
 )HLSL");
@@ -2158,6 +2340,8 @@ return col;
 			AddInput(Custom, TEXT("DetailAlb"), TextureParam(Material, TEXT("DetailAlb"), DefaultTexture));
 			AddInput(Custom, TEXT("DetailNrm"), TextureParam(Material, TEXT("DetailNrm"), DefaultTexture));
 			AddInput(Custom, TEXT("DetailLayer"), ScalarParam(Material, TEXT("DetailLayer"), 0.f));
+			AddInput(Custom, TEXT("Wear"), TextureParam(Material, TEXT("Wear"), DefaultTexture));
+			AddInput(Custom, TEXT("WearOn"), ScalarParam(Material, TEXT("WearOn"), 0.f));
 			if (Layer != EOsdsTileLayer::Terrain)
 			{
 				AddInput(Custom, TEXT("Depth"), AddExpression<UMaterialExpressionPixelDepth>(Material));
@@ -2169,7 +2353,7 @@ return col;
 		{
 		case EOsdsTileLayer::Terrain:
 		{
-			Custom->Code = FString(SeamCode) + EdgeNoiseCode + GrassFieldCode + DetailKitCode + GroundPaletteCode + GroundCode + GroundCodeRest;
+			Custom->Code = FString(SeamCode) + EdgeNoiseCode + GrassFieldCode + DetailKitCode + WearCode + GroundPaletteCode + GroundCode + GroundCodeRest;
 			// The specular by ground class (GroundCode's grazing-sheen rule); wired after RebuildOutputs below.
 			Custom->AdditionalOutputs.Add({ FName(TEXT("Spec")), CMOT_Float1 });
 			Custom->AdditionalOutputs.Add({ FName(TEXT("IdClass")), CMOT_Float1 }); // the id view's ground class (IdViewCode)
@@ -2213,7 +2397,7 @@ return col;
 			AddInput(Custom, TEXT("Depth"), AddExpression<UMaterialExpressionPixelDepth>(Material));
 			break;
 		case EOsdsTileLayer::Asphalt:
-			Custom->Code = FString(SeamCode) + EdgeNoiseCode + DetailKitCode + GroundPaletteCode + AsphaltCode;
+			Custom->Code = FString(SeamCode) + EdgeNoiseCode + DetailKitCode + WearCode + GroundPaletteCode + AsphaltCode;
 			Custom->AdditionalOutputs.Add({ FName(TEXT("Spec")), CMOT_Float1 });
 			Custom->RebuildOutputs();
 			Material->GetEditorOnlyData()->Specular.Connect(3, Custom);
@@ -2296,7 +2480,7 @@ return col;
 		case EOsdsTileLayer::Props:
 		case EOsdsTileLayer::Scenery:
 		{
-			Custom->Code = FString(SeamCode) + BuildingCode + BuildingCodeRest;
+			Custom->Code = FString(SeamCode) + WearCode + BuildingCode + BuildingCodeRest;
 			Custom->AdditionalOutputs.Add({ FName(TEXT("Metal")), CMOT_Float1 });
 			Custom->AdditionalOutputs.Add({ FName(TEXT("Emis")), CMOT_Float3 });
 			Custom->AdditionalOutputs.Add({ FName(TEXT("Spec")), CMOT_Float1 });
@@ -2309,8 +2493,14 @@ return col;
 			AddInput(Custom, TEXT("MatOn"), ScalarParam(Material, TEXT("MatOn"), 0.f));
 			AddInput(Custom, TEXT("AtlasOn"), ScalarParam(Material, TEXT("AtlasOn"), 0.f));
 			AddInput(Custom, TEXT("Wet"), ScalarParam(Material, TEXT("Wet"), 0.f));
+			// The AI-painted rooms behind the windows (data/art/rooms).
+			AddInput(Custom, TEXT("Rooms"), TextureParam(Material, TEXT("Rooms"), DefaultTexture));
+			AddInput(Custom, TEXT("RoomsOn"), ScalarParam(Material, TEXT("RoomsOn"), 0.f));
+			AddInput(Custom, TEXT("Wear"), TextureParam(Material, TEXT("Wear"), DefaultTexture));
+			AddInput(Custom, TEXT("WearOn"), ScalarParam(Material, TEXT("WearOn"), 0.f));
 			AddInput(Custom, TEXT("UV0"), TexCoord(Material, 0));
 			AddInput(Custom, TEXT("UV1"), TexCoord(Material, 1));
+			AddInput(Custom, TEXT("Day"), ScalarParam(Material, TEXT("Day"), 1.f));
 			// A wall's corners (OsdsWallCorner): half the facade's span and its corner flags.
 			AddInput(Custom, TEXT("UV2"), TexCoord(Material, 2));
 			AddInput(Custom, TEXT("EdgeWear"), ScalarParam(Material, TEXT("EdgeWear"), OsdsWallCorner::IsOn() ? 1.f : 0.f));
@@ -2549,6 +2739,8 @@ void UOsdsWorldResources::Initialise()
 	};
 	DetailAlbTexture = LoadKit(TEXT("data/art/detail-kit/detail-albedo.png"), TEXT("T_OsdsDetailAlb"));
 	DetailNrmTexture = LoadKit(TEXT("data/art/detail-kit/detail-normal.png"), TEXT("T_OsdsDetailNrm"));
+	RoomsTexture = LoadKit(TEXT("data/art/rooms/rooms.png"), TEXT("T_OsdsRooms")); // missing: the drawn rooms stay
+	WearTexture = LoadKit(TEXT("data/art/surfaces/wear.png"), TEXT("T_OsdsWear")); // missing: the drawn wear stays
 	if (!DetailAlbTexture || !DetailNrmTexture)
 	{
 		TArray<FColor> Flat;
@@ -2858,7 +3050,7 @@ void UOsdsWorldResources::BuildMaterialLayerTextures()
 			MaterialTableTexture->UpdateResource();
 		}
 	}
-	// The atlases: 4 x 2 cells of 1024 px, one scan each (Poly Haven, CC0, fetched into data/art/cc0).
+	// The atlases: 4 x 3 cells of 1024 px, one scan each (Poly Haven, CC0, fetched into data/art/cc0).
 	using namespace OsdsMaterialLayer;
 	const int32 Cell = AtlasCellPx, W = AtlasColumns * Cell, H = AtlasRows * Cell;
 	TArray<FColor> Alb, Dat;

@@ -397,6 +397,64 @@ bool FOsdsBridgeFlagSeamTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// A deck that ends on the tile edge beside a steep slope keeps its height there (Glenwood Canyon, 2026-12-19: I-70's deck
+// was lifted 7 m at the seam to clear the canyon wall next to it, and the car took off).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsBridgeSeamSlopeTest, "OSDS.World.BridgeSeamBesideSlope", OsdsSeamInstallTest::Flags)
+bool FOsdsBridgeSeamSlopeTest::RunTest(const FString& Parameters)
+{
+	// The ground climbs 1 in 1 across the road (100 m at its centre line, 104 m at its edge); the deck is at 102 m.
+	const FString Json = TEXT("{\"id\":[100,100],\"grid\":1,\"h\":[0,0,200,200],")
+		TEXT("\"roads\":[[\"motorway\",0,\"canyon deck\",[[0,0.5],[1,0.5]],8,\"paved\",\"bridge\"]],")
+		TEXT("\"bridges\":[[\"motorway\",\"canyon deck\",[[0,0.5],[1,0.5]],8,[102,102],0,0]]}");
+	FOsdsTileData Data;
+	FString Error;
+	if (!TestTrue(TEXT("tile parses"), OsdsTileData::Parse(Json, Data, Error)))
+	{
+		AddError(Error);
+		return false;
+	}
+	FOsdsRoadNetwork Roads;
+	Roads.Build(Data, 200.0);
+	if (!TestEqual(TEXT("one ribbon"), Roads.Ribbons.Num(), 1)) return false;
+	const TArray<FOsdsRibbonStation>& St = Roads.Ribbons[0].St;
+	TestTrue(FString::Printf(TEXT("the deck keeps its height at the first seam (%.2f m)"), St[0].HC), FMath::Abs(St[0].HC - 102.0) < 0.05);
+	TestTrue(FString::Printf(TEXT("... and at the last (%.2f m)"), St.Last().HC), FMath::Abs(St.Last().HC - 102.0) < 0.05);
+	return true;
+}
+
+// A deck well over its approach (Glenwood Canyon, 2026-12-19: I-70 rose like a ramp and the car took off): the approach
+// climbs to it at a road's grade, not in a fixed 20 m.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsBridgeApproachTest, "OSDS.World.BridgeApproachGrade", OsdsSeamInstallTest::Flags)
+bool FOsdsBridgeApproachTest::RunTest(const FString& Parameters)
+{
+	// Flat ground at 0 m; a deck at 6 m over the middle of a 2 km road (both approaches have 800 m).
+	const FString Json = TEXT("{\"id\":[100,100],\"grid\":1,\"h\":[0,0,0,0],")
+		TEXT("\"roads\":[[\"motorway\",0,\"approach\",[[0.02,0.5],[0.4,0.5]],8,\"paved\"],[\"motorway\",0,\"approach\",[[0.4,0.5],[0.6,0.5]],8,\"paved\",\"bridge\"],[\"motorway\",0,\"approach\",[[0.6,0.5],[0.98,0.5]],8,\"paved\"]],")
+		TEXT("\"bridges\":[[\"motorway\",\"approach\",[[0.4,0.5],[0.5,0.5],[0.6,0.5]],8,[6,6,6],0,0]]}");
+	FOsdsTileData Data;
+	FString Error;
+	if (!TestTrue(TEXT("tile parses"), OsdsTileData::Parse(Json, Data, Error)))
+	{
+		AddError(Error);
+		return false;
+	}
+	FOsdsRoadNetwork Roads;
+	Roads.Build(Data, 2000.0);
+	double Steepest = 0.0, Top = 0.0;
+	for (const FOsdsRibbon& Ribbon : Roads.Ribbons)
+	{
+		for (int32 i = 0; i + 1 < Ribbon.St.Num(); ++i)
+		{
+			const double Run = Ribbon.St[i + 1].S - Ribbon.St[i].S;
+			Top = FMath::Max(Top, Ribbon.St[i].HC);
+			if (Run > 0.5) Steepest = FMath::Max(Steepest, FMath::Abs(Ribbon.St[i + 1].HC - Ribbon.St[i].HC) / Run);
+		}
+	}
+	TestTrue(FString::Printf(TEXT("the deck keeps its height (%.2f m)"), Top), FMath::Abs(Top - 6.0) < 0.1);
+	TestTrue(FString::Printf(TEXT("the approach is no steeper than 7 %% (%.1f %%)"), 100.0 * Steepest), Steepest < 0.07);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsBridgeDeckSmoothTest, "OSDS.World.BridgeDeckSmooth", OsdsSeamInstallTest::Flags)
 bool FOsdsBridgeDeckSmoothTest::RunTest(const FString& Parameters)
 {
@@ -467,6 +525,59 @@ bool FOsdsBridgeOverRoadTest::RunTest(const FString& Parameters)
 	}
 	TestTrue(FString::Printf(TEXT("the deck keeps its height over the road (worst %.2f m off)"), DeckWorst), DeckWorst < 0.25);
 	TestTrue(FString::Printf(TEXT("the road under keeps its own level (worst %.2f m off)"), UnderWorst), UnderWorst < 0.25);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsCornerStubTest, "OSDS.World.CornerStubGrade", OsdsSeamInstallTest::Flags)
+bool FOsdsCornerStubTest::RunTest(const FString& Parameters)
+{
+	// A 12 % hill; the road cuts 5.5 m across the tile's north-east corner, built before its neighbours.
+	constexpr double Side = 500.0;
+	FOsdsTileData T;
+	FString Error;
+	if (!TestTrue(TEXT("parses"), OsdsTileData::Parse(TEXT("{\"id\":[100,500],\"grid\":1,\"h\":[200,152,164,116],\"roads\":[[\"minor\",0,\"Corner Road\",[[1,0.0066],[0.9912,0]],8]]}"), T, Error))) return false;
+	const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(T, Side);
+	if (!TestEqual(TEXT("one ribbon"), B->Roads.Ribbons.Num(), 1)) return false;
+	const FOsdsRibbon& R = B->Roads.Ribbons[0];
+	TestTrue(TEXT("both ends on the tile edge"), R.bStartOnBoundary && R.bEndOnBoundary);
+	const double Way = R.St.Last().Z >= R.St[0].Z ? 1.0 : -1.0;
+	double Worst = 0.0;
+	for (int32 k = 1; k < R.St.Num(); ++k)
+	{
+		Worst = FMath::Max(Worst, FMath::Abs(Way * (R.St[k].Z - R.St[k - 1].Z) / (R.St[k].S - R.St[k - 1].S) - 0.12));
+	}
+	TestTrue(FString::Printf(TEXT("the stub keeps the hill's grade (%.3f off)"), Worst), Worst < 0.03);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsJunctionReleaseTest, "OSDS.World.JunctionReleaseGrade", OsdsSeamInstallTest::Flags)
+bool FOsdsJunctionReleaseTest::RunTest(const FString& Parameters)
+{
+	// A road climbs a 12 % hill and crosses a longer, level road, which is built first and keeps its shape.
+	constexpr double Side = 500.0;
+	FOsdsTileData T;
+	FString Error;
+	if (!TestTrue(TEXT("parses"), OsdsTileData::Parse(TEXT("{\"id\":[100,500],\"grid\":1,\"h\":[100,160,100,160],\"roads\":[[\"minor\",0,\"Level Road\",[[0.5006,0.05],[0.5006,0.95]],8],[\"minor\",0,\"Hill Road\",[[0.2,0.5],[0.8,0.5]],8]]}"), T, Error))) return false;
+	const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(T, Side);
+	const FOsdsRibbon* Hill = B->Roads.Ribbons.FindByPredicate([](const FOsdsRibbon& R) { return R.Name == TEXT("Hill Road"); });
+	if (!TestNotNull(TEXT("the hill road"), Hill)) return false;
+	TestTrue(TEXT("the level road is built first"), B->Roads.Ribbons[0].Name == TEXT("Level Road"));
+	double Worst = 0.0;
+	int32 Near = 0;
+	for (int32 k = 1; k < Hill->St.Num(); ++k)
+	{
+		const FOsdsRibbonStation& P = Hill->St[k - 1];
+		const FOsdsRibbonStation& Q = Hill->St[k];
+		if (FMath::Abs(Q.C.X - 250.3) > 12.0 || Q.S - P.S < 0.05) continue;
+		++Near;
+		for (int32 c : { 0, 2, 4 })
+		{
+			const double A = c == 0 ? P.HL : c == 2 ? P.HC : P.HR, Z = c == 0 ? Q.HL : c == 2 ? Q.HC : Q.HR;
+			Worst = FMath::Max(Worst, FMath::Abs(Z - A) / (Q.S - P.S));
+		}
+	}
+	TestTrue(TEXT("stations at the junction"), Near > 10);
+	TestTrue(FString::Printf(TEXT("the road leaves the junction without a step (steepest %.2f)"), Worst), Worst < 0.25);
 	return true;
 }
 

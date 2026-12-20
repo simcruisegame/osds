@@ -116,6 +116,7 @@ namespace
 			}
 		}
 
+		int32 LoadingShots = 0;
 		void Next(double Wait) { ++Step; StepAt = Clock + Wait; }
 
 		bool Tick(float DeltaTime)
@@ -141,6 +142,12 @@ namespace
 				{
 					Next(12.0);
 					if (FParse::Value(FCommandLine::Get(), TEXT("OsdsUiShotsCar="), CarFile)) Step = 30;
+				}
+				else if (Mode->IsWorldDrive() && !Mode->IsDriveReady() && LoadingShots < 12)
+				{
+					// The loading screen, every other second while it lasts.
+					Shot(*FString::Printf(TEXT("loading-%02d.png"), ++LoadingShots));
+					StepAt = Clock + 2.0;
 				}
 				break;
 			case 1:

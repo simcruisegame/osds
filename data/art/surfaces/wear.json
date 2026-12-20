@@ -1,0 +1,152 @@
+{
+ "model": "stabilityai/stable-diffusion-xl-base-1.0",
+ "licence": "CreativeML Open RAIL++-M",
+ "decoder": "madebyollin/sdxl-vae-fp16-fix",
+ "steps": 26,
+ "guidance": 5.5,
+ "negative": "window, door, text, letters, graffiti, sign, logo, watermark, person, car, sky, horizon, perspective, frame, border, lane markings, painted lines, shadow, object, blurry, painting, illustration, 3d render, cartoon, regular pattern, oversaturated",
+ "tiles": [
+  {
+   "tile": 0,
+   "name": "stucco",
+   "scan": "polyhaven/plastered_wall_03",
+   "metres": 6,
+   "prompt": "old pale painted stucco, rain streaks running down, faint water stains, patched repairs, hairline cracks, photograph of an exterior wall seen straight on, flat even overcast light, real photograph, sharp, highly detailed, natural muted colours",
+   "seed": 20261401,
+   "strength": 0.6,
+   "p5": 0.859,
+   "p95": 1.085
+  },
+  {
+   "tile": 1,
+   "name": "concrete",
+   "scan": "polyhaven/dirty_concrete",
+   "metres": 6,
+   "prompt": "bare weathered concrete, dark water streaks running down, pale mineral stains, small spalled spots, photograph of an exterior wall seen straight on, flat even overcast light, real photograph, sharp, highly detailed, natural muted colours",
+   "seed": 20261302,
+   "strength": 0.4,
+   "p5": 0.724,
+   "p95": 1.154
+  },
+  {
+   "tile": 2,
+   "name": "peeling",
+   "scan": "polyhaven/concrete_wall_003",
+   "metres": 6,
+   "prompt": "old paint peeling off masonry in patches, chalky and stained, hairline cracks, photograph of an exterior wall seen straight on, flat even overcast light, real photograph, sharp, highly detailed, natural muted colours",
+   "seed": 20261303,
+   "strength": 0.4,
+   "p5": 0.693,
+   "p95": 1.168
+  },
+  {
+   "tile": 3,
+   "name": "soot",
+   "scan": "polyhaven/concrete_floor_damaged_01",
+   "metres": 6,
+   "prompt": "city wall grimy with soot and dust, darker blotches and drips, cleaner washed areas, photograph of an exterior wall seen straight on, flat even overcast light, real photograph, sharp, highly detailed, natural muted colours",
+   "seed": 20261304,
+   "strength": 0.4,
+   "p5": 0.775,
+   "p95": 1.166
+  },
+  {
+   "tile": 4,
+   "name": "asphalt_old",
+   "scan": "polyhaven/aerial_asphalt_01",
+   "metres": 8,
+   "as_scanned": true,
+   "p5": 0.767,
+   "p95": 1.2
+  },
+  {
+   "tile": 5,
+   "name": "asphalt_fair",
+   "scan": "polyhaven/asphalt_04",
+   "metres": 8,
+   "as_scanned": true,
+   "p5": 0.813,
+   "p95": 1.179
+  },
+  {
+   "tile": 6,
+   "name": "asphalt_cracked",
+   "scan": "polyhaven/asphalt_02",
+   "metres": 8,
+   "prompt": "weathered asphalt with ragged cracks, crumbling spots, photograph looking straight down at a road surface, only pavement, flat even overcast light, real photograph, sharp, highly detailed, natural muted colours",
+   "seed": 20261407,
+   "strength": 0.6,
+   "p5": 0.707,
+   "p95": 1.234
+  },
+  {
+   "tile": 7,
+   "name": "concrete_road",
+   "scan": "polyhaven/concrete_floor_damaged_01",
+   "metres": 8,
+   "as_scanned": true,
+   "p5": 0.761,
+   "p95": 1.205
+  },
+  {
+   "tile": 8,
+   "name": "lawn",
+   "scan": "polyhaven/grass_ground",
+   "metres": 12,
+   "prompt": "patchy lawn in summer, uneven green, small bare and yellowed spots, aerial photograph looking straight down at the ground, flat even overcast light, real photograph, sharp, highly detailed, natural muted colours",
+   "seed": 20261309,
+   "strength": 0.4,
+   "p5": 0.815,
+   "p95": 1.195
+  },
+  {
+   "tile": 9,
+   "name": "field",
+   "scan": "polyhaven/aerial_grass_rock",
+   "metres": 12,
+   "prompt": "wild meadow, mixed grasses and weeds in uneven clumps, bare earth gaps, aerial photograph looking straight down at the ground, flat even overcast light, real photograph, sharp, highly detailed, natural muted colours",
+   "seed": 20261310,
+   "strength": 0.4,
+   "p5": 0.751,
+   "p95": 1.265
+  },
+  {
+   "tile": 10,
+   "name": "dry_grass",
+   "scan": "polyhaven/park_dirt",
+   "metres": 12,
+   "as_scanned": true,
+   "p5": 0.712,
+   "p95": 1.263
+  },
+  {
+   "tile": 11,
+   "name": "desert",
+   "scan": "polyhaven/aerial_ground_rock",
+   "metres": 12,
+   "prompt": "arid desert ground, fine gravel and sand, small stones, pale and dark patches, aerial photograph looking straight down at the ground, flat even overcast light, real photograph, sharp, highly detailed, natural muted colours",
+   "seed": 20261312,
+   "strength": 0.4,
+   "p5": 0.774,
+   "p95": 1.283
+  },
+  {
+   "tile": 12,
+   "name": "dirt",
+   "scan": "polyhaven/dirt_aerial_03",
+   "metres": 12,
+   "as_scanned": true,
+   "p5": 0.808,
+   "p95": 1.249
+  },
+  {
+   "tile": 13,
+   "name": "forest",
+   "scan": "polyhaven/aerial_wood_snips",
+   "metres": 12,
+   "as_scanned": true,
+   "p5": 0.731,
+   "p95": 1.305
+  }
+ ]
+}

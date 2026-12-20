@@ -4,9 +4,12 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "World/OsdsCellContext.h"
 #include "World/OsdsGrass.h"
 #include "World/OsdsGrassSeeds.h"
+#include "World/OsdsRoadNetwork.h"
 #include "World/OsdsScan.h"
+#include "World/OsdsTileBuilder.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsGrassSeedTest, "OSDS.World.Grass.TileSeeds",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
@@ -26,6 +29,34 @@ bool FOsdsGrassSeedTest::RunTest(const FString& Parameters)
 	}
 	Map.Init(FColor::Black, Map.Num());
 	TestEqual(TEXT("no grass on bare ground"), Bake(Key, 16.0, Map), 0u);
+	return true;
+}
+
+// No grass on a paved turnaround: a cul-de-sac is a pad, not a ribbon (the Owner, 2026-12-19: grass on the roads).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsGrassPadTest, "OSDS.World.Grass.TurnaroundsStayClear",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+bool FOsdsGrassPadTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsGrass;
+	TArray<FColor> Map;
+	Map.Init(FColor(uint8(EKind::Lawn), 255, 0), MapSize * MapSize);
+	constexpr double CellM = 1.0, MarginM = 3.0;
+	FOsdsRoadPad Pad;
+	Pad.Centre = FVector2d(100.0, 120.0);
+	Pad.Radii.Init(12.0, 24);
+	MarkRoadPads(Map, CellM, MarginM, { Pad });
+	int32 Unguarded = 0, Grown = 0;
+	for (int32 y = 0; y < MapSize; ++y) for (int32 x = 0; x < MapSize; ++x)
+	{
+		const FColor& M = Map[y * MapSize + x];
+		const double D = FVector2d::Distance(FVector2d(x + 0.5, y + 0.5), Pad.Centre);
+		if (D < 12.0 + MarginM - 0.5 && M.B == 0) ++Unguarded;
+		if (D < 10.0 && M.G != 0) ++Grown;
+	}
+	TestEqual(TEXT("every cell on or beside the turnaround is checked blade by blade"), Unguarded, 0);
+	TestEqual(TEXT("nothing grows well inside it"), Grown, 0);
+	TestEqual(TEXT("the lawn further off keeps its cover"), static_cast<int32>(Map[120 * MapSize + 130].G), 255);
+	TestEqual(TEXT("... and is not slowed by road checks"), static_cast<int32>(Map[120 * MapSize + 130].B), 0);
 	return true;
 }
 
@@ -116,6 +147,33 @@ bool FOsdsGrassClassifyTest::RunTest(const FString& Parameters)
 	const FLinearColor DarkGreen(0.050f, 0.095f, 0.028f), Toned = ToneToGround(DarkGreen, FLinearColor(0.22f, 0.18f, 0.11f));
 	TestTrue(TEXT("toned grass is lighter on pale ground"), Toned.GetLuminance() > 1.3f * DarkGreen.GetLuminance());
 	TestTrue(TEXT("... and warmer"), Toned.R / Toned.G > DarkGreen.R / DarkGreen.G);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsGrassTrackTest, "OSDS.World.Grass.TrackGroundsAreTurf",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+bool FOsdsGrassTrackTest::RunTest(const FString& Parameters)
+{
+	// A straight down the middle of a 640 m tile of sand: Florida (Beck 14, Cfa) and California (9, Csb).
+	const int32 S = OsdsGroundMask::Size;
+	const double Side = 640.0;
+	auto Grounds = [&](uint8 Koppen, bool bTrack, double OutM)
+	{
+		FOsdsTileBuild B;
+		TSharedRef<FOsdsTileContext, ESPMode::ThreadSafe> Context = MakeShared<FOsdsTileContext, ESPMode::ThreadSafe>();
+		Context->Koppen = Koppen;
+		B.Context = Context;
+		FOsdsRibbon& R = B.Roads.Ribbons.AddDefaulted_GetRef();
+		R.bTrack = bTrack;
+		for (int32 i = 0; i <= 64; ++i) R.St.AddDefaulted_GetRef().C = FVector2d(i * 10.0, Side / 2.0);
+		B.Mask.Init(FColor(0, 200, 0, 0), S * S);
+		OsdsGrass::TurfTrackGrounds(B, Side);
+		return B.Mask[FMath::FloorToInt((0.5 + OutM / Side) * S) * S + S / 2];
+	};
+	TestTrue(TEXT("Florida's verge is turf"), Grounds(14, true, 40.0).R > 200 && Grounds(14, true, 40.0).G < 40);
+	TestEqual(TEXT("far from the track nothing changes"), Grounds(14, true, 200.0), FColor(0, 200, 0, 0));
+	TestEqual(TEXT("an ordinary road changes nothing"), Grounds(14, false, 40.0), FColor(0, 200, 0, 0));
+	TestEqual(TEXT("California's dry hills stay dry"), Grounds(9, true, 40.0), FColor(0, 200, 0, 0));
 	return true;
 }
 

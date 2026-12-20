@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="258" viewBox="0 0 840 258" role="img" aria-labelledby="t" font-family="Overpass, 'Segoe UI', Arial, Helvetica, sans-serif">
+<title id="t">What your PC needs</title>
+<rect x="0" y="0" width="840" height="258" rx="16" fill="#1B2128"/>
+<text x="28" y="46" font-size="26" fill="#F4EFE4" font-weight="700">What your PC needs</text>
+<rect x="28" y="72" width="184" height="128" rx="10" fill="#28313A"/>
+<text x="120" y="116" font-size="31" fill="#F5B53F" text-anchor="middle" font-weight="700">10 or 11</text>
+<text x="120" y="146" font-size="18" fill="#F4EFE4" text-anchor="middle" font-weight="700">Windows</text>
+<text x="120" y="174" font-size="15" fill="#C6CDD3" text-anchor="middle">64-bit</text>
+<rect x="228" y="72" width="184" height="128" rx="10" fill="#28313A"/>
+<text x="320" y="116" font-size="31" fill="#F5B53F" text-anchor="middle" font-weight="700">16 GB</text>
+<text x="320" y="146" font-size="18" fill="#F4EFE4" text-anchor="middle" font-weight="700">memory</text>
+<text x="320" y="174" font-size="15" fill="#C6CDD3" text-anchor="middle">8 GB can be slow</text>
+<rect x="428" y="72" width="184" height="128" rx="10" fill="#28313A"/>
+<text x="520" y="116" font-size="31" fill="#F5B53F" text-anchor="middle" font-weight="700">6 GB</text>
+<text x="520" y="146" font-size="18" fill="#F4EFE4" text-anchor="middle" font-weight="700">video memory</text>
+<text x="520" y="174" font-size="15" fill="#C6CDD3" text-anchor="middle">a DirectX 12 card</text>
+<rect x="628" y="72" width="184" height="128" rx="10" fill="#28313A"/>
+<text x="720" y="116" font-size="31" fill="#F5B53F" text-anchor="middle" font-weight="700">5 GB+</text>
+<text x="720" y="146" font-size="18" fill="#F4EFE4" text-anchor="middle" font-weight="700">free disk</text>
+<text x="720" y="174" font-size="15" fill="#C6CDD3" text-anchor="middle">3 GB game, 2 GB maps</text>
+<text x="28" y="234" font-size="15.5" fill="#C6CDD3">These minimums are a guess. We tested one PC: an RTX 2070 Super laptop with 32 GB memory.</text>
+</svg>

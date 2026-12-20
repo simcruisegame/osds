@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="448" viewBox="0 0 840 448" role="img" aria-labelledby="t" font-family="Overpass, 'Segoe UI', Arial, Helvetica, sans-serif">
+<title id="t">One surface, four looks</title>
+<rect x="0" y="0" width="840" height="448" rx="16" fill="#1B2128"/>
+<text x="28" y="46" font-size="26" fill="#F4EFE4" font-weight="700">One surface, four looks</text>
+<text x="300" y="84" font-size="18" fill="#F4EFE4" text-anchor="middle" font-weight="700">Dry</text>
+<text x="440" y="84" font-size="18" fill="#F4EFE4" text-anchor="middle" font-weight="700">Wet</text>
+<text x="580" y="84" font-size="18" fill="#F4EFE4" text-anchor="middle" font-weight="700">Aged</text>
+<text x="720" y="84" font-size="18" fill="#F4EFE4" text-anchor="middle" font-weight="700">Dusty</text>
+<text x="28" y="126" font-size="17" fill="#F4EFE4">New asphalt</text>
+<rect x="236" y="98" width="128" height="42" rx="6" fill="#3A3938" stroke="#46535F" stroke-width="1"/>
+<rect x="376" y="98" width="128" height="42" rx="6" fill="#2A2929" stroke="#46535F" stroke-width="1"/>
+<path d="M390 110h44M402 118h22" fill="none" stroke="#AEB6BC" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="516" y="98" width="128" height="42" rx="6" fill="#61605D" stroke="#46535F" stroke-width="1"/>
+<rect x="656" y="98" width="128" height="42" rx="6" fill="#6B6357" stroke="#46535F" stroke-width="1"/>
+<text x="28" y="176" font-size="17" fill="#F4EFE4">Concrete road</text>
+<rect x="236" y="148" width="128" height="42" rx="6" fill="#8E8B86" stroke="#46535F" stroke-width="1"/>
+<rect x="376" y="148" width="128" height="42" rx="6" fill="#706E6A" stroke="#46535F" stroke-width="1"/>
+<path d="M390 160h44M402 168h22" fill="none" stroke="#AEB6BC" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="516" y="148" width="128" height="42" rx="6" fill="#7C7975" stroke="#46535F" stroke-width="1"/>
+<rect x="656" y="148" width="128" height="42" rx="6" fill="#918A80" stroke="#46535F" stroke-width="1"/>
+<text x="28" y="226" font-size="17" fill="#F4EFE4">Brick</text>
+<rect x="236" y="198" width="128" height="42" rx="6" fill="#8C5746" stroke="#46535F" stroke-width="1"/>
+<rect x="376" y="198" width="128" height="42" rx="6" fill="#6E4436" stroke="#46535F" stroke-width="1"/>
+<path d="M390 210h44M402 218h22" fill="none" stroke="#AEB6BC" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="516" y="198" width="128" height="42" rx="6" fill="#825040" stroke="#46535F" stroke-width="1"/>
+<rect x="656" y="198" width="128" height="42" rx="6" fill="#8F6958" stroke="#46535F" stroke-width="1"/>
+<text x="28" y="276" font-size="17" fill="#F4EFE4">Gravel</text>
+<rect x="236" y="248" width="128" height="42" rx="6" fill="#817C73" stroke="#46535F" stroke-width="1"/>
+<rect x="376" y="248" width="128" height="42" rx="6" fill="#5D5952" stroke="#46535F" stroke-width="1"/>
+<path d="M390 260h44M402 268h22" fill="none" stroke="#AEB6BC" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="516" y="248" width="128" height="42" rx="6" fill="#7B766D" stroke="#46535F" stroke-width="1"/>
+<rect x="656" y="248" width="128" height="42" rx="6" fill="#8F8575" stroke="#46535F" stroke-width="1"/>
+<text x="28" y="326" font-size="17" fill="#F4EFE4">Bare soil</text>
+<rect x="236" y="298" width="128" height="42" rx="6" fill="#7E6F5D" stroke="#46535F" stroke-width="1"/>
+<rect x="376" y="298" width="128" height="42" rx="6" fill="#5B5042" stroke="#46535F" stroke-width="1"/>
+<path d="M390 310h44M402 318h22" fill="none" stroke="#AEB6BC" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="516" y="298" width="128" height="42" rx="6" fill="#847462" stroke="#46535F" stroke-width="1"/>
+<rect x="656" y="298" width="128" height="42" rx="6" fill="#8C7F6D" stroke="#46535F" stroke-width="1"/>
+<text x="28" y="376" font-size="17" fill="#F4EFE4">Sand</text>
+<rect x="236" y="348" width="128" height="42" rx="6" fill="#B1A784" stroke="#46535F" stroke-width="1"/>
+<rect x="376" y="348" width="128" height="42" rx="6" fill="#817A5F" stroke="#46535F" stroke-width="1"/>
+<path d="M390 360h44M402 368h22" fill="none" stroke="#AEB6BC" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="516" y="348" width="128" height="42" rx="6" fill="#A99F7E" stroke="#46535F" stroke-width="1"/>
+<rect x="656" y="348" width="128" height="42" rx="6" fill="#ACA181" stroke="#46535F" stroke-width="1"/>
+<text x="28" y="426" font-size="15" fill="#C6CDD3">From data/knowledge/materials.json. Most wet, aged and dusty values are estimates.</text>
+</svg>

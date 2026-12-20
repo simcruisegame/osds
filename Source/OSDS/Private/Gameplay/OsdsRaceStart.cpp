@@ -2,6 +2,15 @@
 
 #include "Gameplay/OsdsRaceStart.h"
 
+EOsdsRaceCarClass OsdsRaceStart::ClassOf(const FString& CarId)
+{
+	if (CarId == TEXT("stockcar") || CarId == TEXT("nextgenstock")) return EOsdsRaceCarClass::StockCar;
+	if (CarId == TEXT("ovalcar")) return EOsdsRaceCarClass::OvalOpenWheel;
+	if (CarId == TEXT("formulacar")) return EOsdsRaceCarClass::Formula;
+	if (CarId == TEXT("prototype") || CarId == TEXT("gt1")) return EOsdsRaceCarClass::SportsCar;
+	return EOsdsRaceCarClass::Road;
+}
+
 EOsdsStartType OsdsRaceStart::SeriesStart(EOsdsTrackKind Kind, EOsdsRaceCarClass Class)
 {
 	if (Kind == EOsdsTrackKind::Oval) return EOsdsStartType::Rolling;

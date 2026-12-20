@@ -55,6 +55,10 @@
   Skip the view check (viewcheck.ps1 in this folder: the game at fixed places, the screenshots
   judged by AOsdsViewCheck). It runs after the automation tests pass and needs a GPU.
 
+.PARAMETER LogName
+  The test log's file name under Saved\Logs (default OsdsChecks.log). Two runs at once in one checkout
+  (a build first, then -NoBuild with different -Filter values) each need their own.
+
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\check.ps1
   powershell -ExecutionPolicy Bypass -File scripts\check.ps1 -Filter OSDS.Audio -NoBuild
@@ -68,7 +72,8 @@ param(
     [string]$EngineDir = $(if ($env:UE_ROOT) { $env:UE_ROOT } else { 'C:\Program Files\Epic Games\UE_5.8' }),
     [int]$TimeoutMinutes = 0,
     [int]$LockTimeoutMinutes = 60,
-    [switch]$NoViewCheck
+    [switch]$NoViewCheck,
+    [ValidatePattern('^[\w-]+\.log$')][string]$LogName = 'OsdsChecks.log'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -200,7 +205,6 @@ if (-not $NoBuild) {
     }
 }
 
-$LogName = 'OsdsChecks.log'
 $Log = Join-Path $Root "Saved\Logs\$LogName"
 if (Test-Path $Log) { Remove-Item $Log -Force }
 $LockStart = Get-Date

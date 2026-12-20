@@ -112,6 +112,10 @@ void FOsdsHeadModel::Reset()
 	Roughness = 0.0;
 	Gaze = 0.0;
 	BrakePitch = 0.0;
+	Tilt = 0.0;
+	IdleS = 0.0;
+	IdleM = FVector::ZeroVector;
+	IdleDeg = FVector::ZeroVector;
 	bStarted = false;
 }
 
@@ -147,12 +151,23 @@ FOsdsEyePose FOsdsHeadModel::Update(const FTransform& Body, const FVector& World
 	const FVector Target(
 		FMath::Clamp(-Felt.X / G * LongitudinalMPerG, -LongitudinalMaxM, LongitudinalMaxM),
 		FMath::Clamp(-Felt.Y / G * LateralMPerG, -LateralMaxM, LateralMaxM),
-		0.0);
+		FMath::Clamp(-(Felt.Z / G - 1.0) * VerticalMPerG, -VerticalMaxM, VerticalMaxM));
 	const FVector Spring = HeadOmega * HeadOmega * (Target - HeadOffset) - 2.0 * HeadOmega * HeadVelocity;
 	HeadVelocity += Spring * Dt;
 	HeadOffset += HeadVelocity * Dt;
 	HeadOffset.X = FMath::Clamp(HeadOffset.X, -LongitudinalMaxM, LongitudinalMaxM);
 	HeadOffset.Y = FMath::Clamp(HeadOffset.Y, -LateralMaxM, LateralMaxM);
+	HeadOffset.Z = FMath::Clamp(HeadOffset.Z, -VerticalMaxM, VerticalMaxM);
+	Tilt += (FMath::Clamp(-Felt.Y / G * TiltDegPerG, -TiltMaxDeg, TiltMaxDeg) - Tilt) * Approach(Dt, 0.25);
+
+	// The driver's own life. Each axis is three slow waves whose periods share no common multiple, so it never
+	// visibly repeats; the clock is the frame's real time, so it is the same at any frame rate.
+	IdleS += FMath::Min(FrameS, 0.1);
+	auto Wave = [this](double Hz, double Phase) { return FMath::Sin(UE_DOUBLE_TWO_PI * (Hz * IdleS + Phase)); };
+	auto Slow = [&Wave](double Hz, double Phase) { return 0.5 * Wave(Hz, Phase) + 0.3 * Wave(Hz * 1.618, Phase * 2.3 + 0.21) + 0.2 * Wave(Hz * 2.732, Phase * 3.7 + 0.47); };
+	const double Breath = Wave(BreathHz, 0.0);
+	IdleM = FVector(0.5 * SwayM * Slow(0.11, 0.37), SwayM * Slow(0.13, 0.11), BreathM * Breath + 0.3 * SwayM * Slow(0.17, 0.63));
+	IdleDeg = FVector(0.5 * WanderDeg * Slow(0.09, 0.83) + 0.10 * Breath, WanderDeg * Slow(0.07, 0.29), 0.6 * WanderDeg * Slow(0.12, 0.53));
 
 	// Braking (the seat belt pulling back, felt X negative) dips the gaze.
 	BrakePitch += (FMath::Clamp(-Felt.X / G, 0.0, 1.0) * BrakePitchDeg - BrakePitch) * Approach(Dt, 0.12);
@@ -183,8 +198,8 @@ FOsdsEyePose FOsdsHeadModel::Update(const FTransform& Body, const FVector& World
 	Vibration += (Shake - Vibration) * (1.0 - FMath::Exp(-Dt * 30.0));
 
 	const double Scale = FMath::Clamp(HeadMotion, 0.0, 1.0);
-	const FVector EyeLocal = Setup.DriverEyeLocalCm + (HeadOffset + Vibration) * Scale * 100.0;
-	const FVector LookLocal = FRotator(-BrakePitch * Scale, Gaze * Scale, 0.0).RotateVector(Setup.DriverSightLocalDirection.GetSafeNormal());
+	const FVector EyeLocal = Setup.DriverEyeLocalCm + (HeadOffset + Vibration + IdleM) * Scale * 100.0;
+	const FVector LookLocal = FRotator((IdleDeg.X - BrakePitch) * Scale, (Gaze + IdleDeg.Y) * Scale, 0.0).RotateVector(Setup.DriverSightLocalDirection.GetSafeNormal());
 
 	const FVector BodyUp = Body.GetRotation().GetUpVector();
 	const FQuat Level = FQuat::FindBetweenNormals(BodyUp, FVector::UpVector);
@@ -197,6 +212,7 @@ FOsdsEyePose FOsdsHeadModel::Update(const FTransform& Body, const FVector& World
 	FOsdsEyePose Pose;
 	Pose.Location = Body.TransformPosition(EyeLocal);
 	Pose.Forward = Body.TransformVectorNoScale(LookLocal).GetSafeNormal();
+	Up = Up.RotateAngleAxis((Tilt + IdleDeg.Z) * Scale, Pose.Forward);
 	Pose.Up = Up.GetSafeNormal();
 	return Pose;
 }

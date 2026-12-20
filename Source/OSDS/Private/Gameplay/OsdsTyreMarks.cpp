@@ -223,6 +223,7 @@ void UOsdsTyreMarks::Tick(float DeltaTime)
 		}
 	}
 	if (!Streamer.IsValid()) return;
+	EnsureMesh(); // before the first mark: making the material in the middle of a drive froze it for a third of a second
 	for (FCar& Car : Cars)
 	{
 		const AOsdsVehicle* Vehicle = Car.Vehicle.Get();

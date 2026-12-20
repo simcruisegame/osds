@@ -14,6 +14,7 @@
 #include "PhysicsEngine/BodyInstance.h"
 #include "PhysicsProxy/SingleParticlePhysicsProxy.h"
 #include "Vehicle/CarDefinitionLoader.h"
+#include "Vehicle/OsdsSurfaceKind.h"
 #include "Vehicle/OsdsUnits.h"
 #include "World/OsdsWorldTile.h"
 #include "HAL/IConsoleManager.h"
@@ -80,6 +81,7 @@ struct FOsdsVehiclePhysicsState
 	float RoadWetness = 0.f;
 	/** The air: density (kg/m3) and wind at the car's height (m/s, world axes). */
 	double AirDensity = 1.225;
+	FOsdsAeroShare AeroShare;
 	FVector3d WindMps = FVector3d::ZeroVector;
 	/** The air's temperature (C), once the weather has told it, and a new car still to park at it. */
 	double AirTemperatureC = 20.0;
@@ -360,6 +362,9 @@ static void StepVehicleOnPhysicsThread(FOsdsVehiclePhysicsState& S, double Delta
 	const FCollisionQueryParams& QueryParams = S.QueryParams;
 	const float Wetness = FMath::Clamp(S.RoadWetness, 0.f, 1.f);
 	S.Sim.AirDensityKgPerM3 = S.AirDensity;
+	S.Sim.DragShare = S.AeroShare.Drag;
+	S.Sim.DownforceShare[0] = S.AeroShare.Front;
+	S.Sim.DownforceShare[1] = S.AeroShare.Rear;
 	S.Sim.WindMps = S.WindMps;
 	S.Sim.AirTemperatureC = S.AirTemperatureC;
 	S.Sim.RoadWetness = Wetness;
@@ -396,7 +401,12 @@ static void StepVehicleOnPhysicsThread(FOsdsVehiclePhysicsState& S, double Delta
 			Tile->SurfaceAtFace(Hit.FaceIndex, DryGrip, WetLoss, Kind);
 		}
 		OutHit.SurfaceKind = Kind;
-		OutHit.SurfaceGrip = DryGrip * (1.f - WetLoss * Wetness);
+		// The bed of a lake or a river: wet ground under water (never a road or a bridge beside it).
+		if (Kind == static_cast<uint8>(EOsdsSurfaceKind::Grass))
+		{
+			OutHit.WaterDepthM = CastChecked<AOsdsWorldTile>(Hit.GetActor())->WaterDepthM(Hit.ImpactPoint);
+		}
+		OutHit.SurfaceGrip = DryGrip * (1.f - WetLoss * (OutHit.WaterDepthM > 0.0 ? 1.f : Wetness));
 		return true;
 	};
 
@@ -731,6 +741,14 @@ void UOsdsVehicleMovementComponent::StartWarm()
 	FScopeLock Lock(&PhysicsState->Mutex);
 	PhysicsState->Sim.SetWheelHeat(OsdsTyreHeat::Warm(PhysicsState->Sim.GetCar()));
 	PhysicsState->bParkHeatPending = false;
+}
+
+void UOsdsVehicleMovementComponent::SetAeroShare(const FOsdsAeroShare& Share)
+{
+	FScopeLock Lock(&PhysicsState->Mutex);
+	PhysicsState->AeroShare.Drag = FMath::Clamp(Share.Drag, 0.5, 1.2);
+	PhysicsState->AeroShare.Front = FMath::Clamp(Share.Front, 0.4, 1.2);
+	PhysicsState->AeroShare.Rear = FMath::Clamp(Share.Rear, 0.4, 1.2);
 }
 
 void UOsdsVehicleMovementComponent::SetAir(double DensityKgPerM3, const FVector& WindMps, double TemperatureC)

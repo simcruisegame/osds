@@ -1,0 +1,219 @@
+{
+ "model": "stabilityai/stable-diffusion-xl-base-1.0",
+ "licence": "CreativeML Open RAIL++-M",
+ "decoder": "madebyollin/sdxl-vae-fp16-fix",
+ "steps": 26,
+ "guidance": 6.0,
+ "negative": "people, person, face, mannequin face, text, letters, lettering, words, logo, brand, sign, watermark, window frame, glass door, exterior, street, fisheye, tilted, close-up, blurry, painting, illustration, 3d render, cartoon",
+ "negative_from_take_1": ", drawing, line art, black and white, sepia, monochrome, vintage photograph",
+ "rooms": [
+  {
+   "slice": 0,
+   "name": "cafe",
+   "prompt": "cosy cafe interior with wooden tables and chairs, a counter with an espresso machine at the back, pendant lamps, symmetrical one-point perspective photograph looking straight into the room from its open front, back wall, side walls, floor and ceiling all visible, eye level, natural colours, even warm ceiling lights, real photograph, sharp focus, detailed, empty of people",
+   "seed": 20261219,
+   "take": 0,
+   "back_wall": [
+    0.35,
+    0.33,
+    0.7,
+    0.6
+   ]
+  },
+  {
+   "slice": 1,
+   "name": "boutique",
+   "prompt": "small clothes boutique interior with racks of clothes along both side walls and a display table in the middle, symmetrical one-point perspective photograph looking straight into the room from its open front, back wall, side walls, floor and ceiling all visible, eye level, natural colours, even warm ceiling lights, real photograph, sharp focus, detailed, empty of people",
+   "seed": 20261220,
+   "take": 0,
+   "back_wall": [
+    0.15,
+    0.34,
+    0.87,
+    0.7
+   ]
+  },
+  {
+   "slice": 2,
+   "name": "deco_lobby",
+   "prompt": "art deco style hotel lobby today, modern colour photograph, pastel pink and turquoise walls, terrazzo floor, reception desk at the back, velvet armchairs and potted palms, symmetrical one-point perspective photograph looking straight into the room from its open front, back wall, side walls, floor and ceiling all visible, eye level, natural colours, even warm ceiling lights, real photograph, sharp focus, detailed, empty of people",
+   "seed": 20261421,
+   "take": 2,
+   "back_wall": [
+    0.266,
+    0.24,
+    0.755,
+    0.63
+   ]
+  },
+  {
+   "slice": 3,
+   "name": "restaurant",
+   "prompt": "restaurant dining room with set tables, white tablecloths, banquettes along the walls, dim pendant lights, symmetrical one-point perspective photograph looking straight into the room from its open front, back wall, side walls, floor and ceiling all visible, eye level, natural colours, even warm ceiling lights, real photograph, sharp focus, detailed, empty of people",
+   "seed": 20261222,
+   "take": 0,
+   "back_wall": [
+    0.39,
+    0.38,
+    0.6,
+    0.56
+   ]
+  },
+  {
+   "slice": 4,
+   "name": "bakery",
+   "prompt": "bakery shop interior with glass counter full of bread and pastries, shelves of loaves on the back wall, symmetrical one-point perspective photograph looking straight into the room from its open front, back wall, side walls, floor and ceiling all visible, eye level, natural colours, even warm ceiling lights, real photograph, sharp focus, detailed, empty of people",
+   "seed": 20261223,
+   "take": 0,
+   "back_wall": [
+    0.35,
+    0.32,
+    0.76,
+    0.655
+   ]
+  },
+  {
+   "slice": 5,
+   "name": "grocery",
+   "prompt": "small corner grocery store interior with full shelves along both walls and a drinks fridge at the back, symmetrical one-point perspective photograph looking straight into the room from its open front, back wall, side walls, floor and ceiling all visible, eye level, natural colours, even warm ceiling lights, real photograph, sharp focus, detailed, empty of people",
+   "seed": 20261224,
+   "take": 0,
+   "back_wall": [
+    0.31,
+    0.41,
+    0.68,
+    0.67
+   ]
+  },
+  {
+   "slice": 6,
+   "name": "salon",
+   "prompt": "hair salon interior with styling chairs along the side walls, round mirrors, checkered floor, symmetrical one-point perspective photograph looking straight into the room from its open front, back wall, side walls, floor and ceiling all visible, eye level, natural colours, even warm ceiling lights, real photograph, sharp focus, detailed, empty of people",
+   "seed": 20261225,
+   "take": 0,
+   "back_wall": [
+    0.4,
+    0.39,
+    0.67,
+    0.635
+   ]
+  },
+  {
+   "slice": 7,
+   "name": "surf_shop",
+   "prompt": "beach shop interior with colourful swimwear on racks, stacked towels and surfboards on the back wall, symmetrical one-point perspective photograph looking straight into the room from its open front, back wall, side walls, floor and ceiling all visible, eye level, natural colours, even warm ceiling lights, real photograph, sharp focus, detailed, empty of people",
+   "seed": 20261226,
+   "take": 0,
+   "back_wall": [
+    0.28,
+    0.35,
+    0.63,
+    0.55
+   ]
+  },
+  {
+   "slice": 8,
+   "name": "gallery",
+   "prompt": "small art gallery interior with abstract paintings on white walls, polished concrete floor, track lights, symmetrical one-point perspective photograph looking straight into the room from its open front, back wall, side walls, floor and ceiling all visible, eye level, natural colours, even warm ceiling lights, real photograph, sharp focus, detailed, empty of people",
+   "seed": 20261227,
+   "take": 0,
+   "back_wall": [
+    0.37,
+    0.38,
+    0.654,
+    0.597
+   ]
+  },
+  {
+   "slice": 9,
+   "name": "bookshop",
+   "prompt": "bookshop interior with tall wooden bookshelves on all walls and a table of books, symmetrical one-point perspective photograph looking straight into the room from its open front, back wall, side walls, floor and ceiling all visible, eye level, natural colours, even warm ceiling lights, real photograph, sharp focus, detailed, empty of people",
+   "seed": 20261228,
+   "take": 0,
+   "back_wall": [
+    0.38,
+    0.36,
+    0.64,
+    0.69
+   ]
+  },
+  {
+   "slice": 10,
+   "name": "bar",
+   "prompt": "cocktail bar interior with a long bar counter, bottles on lit shelves at the back, bar stools, coloured light, symmetrical one-point perspective photograph looking straight into the room from its open front, back wall, side walls, floor and ceiling all visible, eye level, natural colours, even warm ceiling lights, real photograph, sharp focus, detailed, empty of people",
+   "seed": 20261229,
+   "take": 0,
+   "back_wall": [
+    0.17,
+    0.35,
+    0.82,
+    0.71
+   ]
+  },
+  {
+   "slice": 11,
+   "name": "hardware",
+   "prompt": "old hardware store interior with tool walls, wooden drawers, crowded shelves, worn wooden floor, symmetrical one-point perspective photograph looking straight into the room from its open front, back wall, side walls, floor and ceiling all visible, eye level, natural colours, even warm ceiling lights, real photograph, sharp focus, detailed, empty of people",
+   "seed": 20261230,
+   "take": 0,
+   "back_wall": [
+    0.285,
+    0.32,
+    0.645,
+    0.67
+   ]
+  },
+  {
+   "slice": 12,
+   "name": "living_room",
+   "prompt": "ordinary home living room with a sofa, a floor lamp, a bookshelf and framed pictures, symmetrical one-point perspective photograph looking straight into the room from its open front, back wall, side walls, floor and ceiling all visible, eye level, natural colours, even warm ceiling lights, real photograph, sharp focus, detailed, empty of people",
+   "seed": 20261231,
+   "take": 0,
+   "back_wall": [
+    0.196,
+    0.24,
+    0.845,
+    0.69
+   ]
+  },
+  {
+   "slice": 13,
+   "name": "bedroom",
+   "prompt": "simple hotel room with a bed against the back wall, bedside lamps, curtains at the sides, symmetrical one-point perspective photograph looking straight into the room from its open front, back wall, side walls, floor and ceiling all visible, eye level, natural colours, even warm ceiling lights, real photograph, sharp focus, detailed, empty of people",
+   "seed": 20261232,
+   "take": 0,
+   "back_wall": [
+    0.276,
+    0.275,
+    0.676,
+    0.64
+   ]
+  },
+  {
+   "slice": 14,
+   "name": "office",
+   "prompt": "modern small office interior, wooden desks with computer monitors along both walls, black office chairs, grey carpet, bookshelf at the back, ceiling light panels, DSLR photo, symmetrical one-point perspective photograph looking straight into the room from its open front, back wall, side walls, floor and ceiling all visible, eye level, natural colours, even warm ceiling lights, real photograph, sharp focus, detailed, empty of people",
+   "seed": 20261433,
+   "take": 2,
+   "back_wall": [
+    0.32,
+    0.33,
+    0.7,
+    0.66
+   ]
+  },
+  {
+   "slice": 15,
+   "name": "kitchen",
+   "prompt": "home kitchen with cabinets on the back wall, a small dining table and a pendant lamp, symmetrical one-point perspective photograph looking straight into the room from its open front, back wall, side walls, floor and ceiling all visible, eye level, natural colours, even warm ceiling lights, real photograph, sharp focus, detailed, empty of people",
+   "seed": 20261234,
+   "take": 0,
+   "back_wall": [
+    0.243,
+    0.183,
+    0.78,
+    0.75
+   ]
+  }
+ ]
+}

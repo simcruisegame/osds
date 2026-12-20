@@ -1,0 +1,28 @@
+{
+ "font": "data/fonts/overpass/Overpass-Black.ttf",
+ "crf": 24,
+ "shots": [
+  {"shot": "night", "in": 0, "from": 0, "to": 4, "fade_in": 0.8, "look": "eq=gamma=1.35:contrast=1.05"},
+  {"shot": "night", "in": 185, "from": 4, "to": 7.86, "fade_out": 0.06, "look": "eq=gamma=1.15"},
+  {"shot": "pack", "in": 5, "from": 7.86, "to": 10, "flash": true, "punch": true},
+  {"shot": "miami", "in": 150, "from": 10, "to": 12, "speed": 1.6, "punch": true},
+  {"shot": "bigsur", "in": 0, "from": 12, "to": 14, "speed": 1.8, "punch": true},
+  {"shot": "nyc", "in": 10, "from": 14, "to": 16, "speed": 1.8, "punch": true},
+  {"shot": "monument", "in": 0, "from": 16, "to": 18, "speed": 1.8, "flash": true},
+  {"shot": "dragon", "in": 0, "from": 18, "to": 19, "speed": 1.6, "punch": true},
+  {"shot": "miami", "in": 300, "from": 19, "to": 20, "speed": 1.8, "punch": true},
+  {"shot": "bigsur", "in": 155, "from": 20, "to": 21, "speed": 1.6, "punch": true},
+  {"shot": "monument", "in": 330, "from": 21, "to": 22, "speed": 1.8, "punch": true},
+  {"shot": "nyc", "in": 310, "from": 22, "to": 23, "speed": 1.8, "punch": true},
+  {"shot": "bigsur", "in": 350, "from": 23, "to": 24, "speed": 2.0, "punch": true},
+  {"shot": "pack", "in": 170, "from": 24, "to": 27, "speed": 1.3, "flash": true},
+  {"shot": "pack", "in": 325, "from": 27, "to": 30, "speed": 1.2},
+  {"shot": "pack", "in": 610, "from": 30, "to": 33, "speed": 1.4, "punch": true},
+  {"shot": "pack", "in": 770, "from": 33, "to": 36, "speed": 1.2},
+  {"shot": "pack", "in": 460, "from": 36, "to": 39, "speed": 1.4, "punch": true},
+  {"shot": "pack", "in": 345, "from": 39, "to": 41.5, "speed": 1.4},
+  {"shot": "pack", "in": 910, "from": 41.5, "to": 44, "speed": 1.4, "punch": true},
+  {"shot": "lake", "in": 119, "from": 44, "to": 48, "text": [{"say": "Silly, cars don't swim", "size": 96, "at": 0.75, "y": "h*0.24"}]},
+  {"shot": "monument", "in": 152, "from": 48, "to": 56, "speed": 0.7, "flash": true, "fade_out": 0.6, "text": [{"say": "OSDS", "size": 300, "y": "h*0.07"}, {"say": "Drive anywhere in the US", "size": 84, "y": "h*0.305", "at": 0.45}]}
+ ]
+}

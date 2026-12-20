@@ -5,6 +5,7 @@
 
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
+#include "Misc/ConfigCacheIni.h"
 #include "Misc/CoreDelegates.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
@@ -75,6 +76,17 @@ class FOsdsUpscalerModule final : public IModuleInterface
 public:
 	virtual void StartupModule() override
 	{
+		// The intro film (Content/Movies, DefaultGame.ini) is for a person who starts the game: scripts and test runs
+		// go straight in. Decided here because this module loads before the engine reads the film's name.
+		{
+			const FString Line = FString(TEXT(" ")) + FString(FCommandLine::Get()).ToLower();
+			for (const TCHAR* Flag : { TEXT(" -osds"), TEXT(" \"-osds"), TEXT(" -unattended"), TEXT(" -renderoffscreen"), TEXT(" -nullrhi"), TEXT(" -benchmark"), TEXT(" -execcmds") })
+			{
+				if (!Line.Contains(Flag)) continue;
+				if (GConfig) GConfig->RemoveKey(TEXT("/Script/MoviePlayer.MoviePlayerSettings"), TEXT("StartupMovies"), GGameIni);
+				break;
+			}
+		}
 		// Global shaders: the directory has to be mapped before the engine compiles them.
 		AddShaderSourceDirectoryMapping(TEXT("/OsdsShaders"), FPaths::Combine(FPaths::ProjectDir(), TEXT("Shaders")));
 		PostEngineInit = FCoreDelegates::GetOnPostEngineInit().AddLambda([]()

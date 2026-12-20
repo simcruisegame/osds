@@ -2,11 +2,14 @@
 
 #include "Live/OsdsNeuralDetail.h"
 
+#include "Live/OsdsSavedPlaces.h"
+
 #include "Async/Async.h"
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
 #include "IImageWrapper.h"
 #include "IImageWrapperModule.h"
+#include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/CoreDelegates.h"
 #include "Misc/FileHelper.h"
@@ -31,9 +34,9 @@ public:
 	TSharedPtr<UE::NNE::IModelCPU> CpuModel;
 	TSharedPtr<UE::NNE::IModelInstanceCPU> Cpu;
 
-	UE::NNE::IModelInstanceRunSync* Instance() const
+	UE::NNE::IModelInstanceRunSync* Instance(bool bGpuFree) const
 	{
-		return Gpu.IsValid() ? static_cast<UE::NNE::IModelInstanceRunSync*>(Gpu.Get()) : static_cast<UE::NNE::IModelInstanceRunSync*>(Cpu.Get());
+		return Gpu.IsValid() && (bGpuFree || !Cpu.IsValid()) ? static_cast<UE::NNE::IModelInstanceRunSync*>(Gpu.Get()) : static_cast<UE::NNE::IModelInstanceRunSync*>(Cpu.Get());
 	}
 };
 
@@ -127,10 +130,9 @@ bool FOsdsNeuralDetail::Initialize()
 	Model->Data.Reset(NewObject<UNNEModelData>(GetTransientPackage(), NAME_None, RF_Transient));
 	Model->Data->Init(TEXT("onnx"), Bytes);
 
-	// Where it runs: the CPU and system RAM by default, so the power-capped GPU keeps every
-	// watt for the frame (the work is in the background either way); -OsdsNeuralDevice=gpu
-	// uses DirectML instead. Either falls back to the other.
-	FString Device = TEXT("cpu");
+	// Where it runs: the GPU while nobody drives (bFrameIsFree), else the CPU and system RAM, so the
+	// frame keeps the whole GPU. -OsdsNeuralDevice=cpu or gpu holds it to one. Either falls back to the other.
+	FString Device = TEXT("auto");
 	FParse::Value(Cmd, TEXT("OsdsNeuralDevice="), Device);
 	auto TryGpu = [this]()
 	{
@@ -161,9 +163,13 @@ bool FOsdsNeuralDetail::Initialize()
 	{
 		TryCpu();
 		if (!Model->Cpu.IsValid()) { TryGpu(); }
+		else if (Device.Equals(TEXT("auto"), ESearchCase::IgnoreCase) && FApp::CanEverRender())
+		{
+			TryGpu();
+			if (Model->Gpu.IsValid()) RuntimeName = TEXT("the GPU while loading, the CPU while driving");
+		}
 	}
-	UE::NNE::IModelInstanceRunSync* Instance = Model->Instance();
-	if (!Instance)
+	if (!Model->Instance(false))
 	{
 		UE_LOG(LogOsdsNeural, Display, TEXT("AI detail engine off: no NNE GPU runtime (runtimes: %s)"),
 			*FString::Join(UE::NNE::GetAllRuntimeNames(), TEXT(", ")));
@@ -173,7 +179,8 @@ bool FOsdsNeuralDetail::Initialize()
 		return false;
 	}
 	const uint32 Shape[] = {1, 3, static_cast<uint32>(Window), static_cast<uint32>(Window)};
-	if (Instance->SetInputTensorShapes({UE::NNE::FTensorShape::Make(Shape)}) != UE::NNE::EResultStatus::Ok)
+	auto Accepts = [&Shape](UE::NNE::IModelInstanceRunSync* I) { return I->SetInputTensorShapes({UE::NNE::FTensorShape::Make(Shape)}) == UE::NNE::EResultStatus::Ok; };
+	if (!Accepts(Model->Instance(false)) || !Accepts(Model->Instance(true)))
 	{
 		UE_LOG(LogOsdsNeural, Warning, TEXT("AI detail engine: the model refused a 1x3x%dx%d input"), Window, Window);
 		Model.Reset();
@@ -193,7 +200,6 @@ bool FOsdsNeuralDetail::Upscale(const TArray<FColor>& In, int32 Width, int32 Hei
 		return false;
 	}
 	FScopeLock Guard(&RunLock);
-	UE::NNE::IModelInstanceRunSync* Instance = Model->Instance();
 	const int32 Core = Window - 2 * Overlap;
 	const int32 OW = Width * ModelScale, OH = Height * ModelScale, OutWindow = Window * ModelScale;
 	TArray<FColor> Full;
@@ -225,12 +231,16 @@ bool FOsdsNeuralDetail::Upscale(const TArray<FColor>& In, int32 Width, int32 Hei
 			const UE::NNE::FTensorBindingCPU InBinding{Input.GetData(), static_cast<uint64>(Input.Num() * sizeof(float))};
 			const UE::NNE::FTensorBindingCPU OutBinding{Output.GetData(), static_cast<uint64>(Output.Num() * sizeof(float))};
 			const double RunStart = FPlatformTime::Seconds();
-			if (Instance->RunSync({InBinding}, {OutBinding}) != UE::NNE::EResultStatus::Ok)
+			const bool bFree = bFrameIsFree; // looked at for every window: a drive can start in the middle of a photograph
+			UE::NNE::IModelInstanceRunSync* Instance = Model->Instance(bFree);
+			bool bRan = Instance->RunSync({InBinding}, {OutBinding}) == UE::NNE::EResultStatus::Ok;
+			if (!bRan && Model->Cpu.IsValid() && Instance != Model->Cpu.Get()) bRan = Model->Cpu->RunSync({InBinding}, {OutBinding}) == UE::NNE::EResultStatus::Ok;
+			if (!bRan)
 			{
 				UE_LOG(LogOsdsNeural, Warning, TEXT("AI detail engine: inference failed"));
 				return false;
 			}
-			if (Duty < 0.999f && !IsInGameThread() && Model->Gpu.IsValid())
+			if (Duty < 0.999f && !bFree && !IsInGameThread() && Instance == Model->Gpu.Get())
 			{
 				// Leave the GPU to the frame between windows.
 				FPlatformProcess::Sleep(static_cast<float>((FPlatformTime::Seconds() - RunStart) * (1.0 / FMath::Max(Duty, 0.05f) - 1.0)));
@@ -326,6 +336,7 @@ bool FOsdsNeuralDetail::EnhanceAerial(const FString& SourcePath, TArray<FColor>&
 		Pixels = MoveTemp(Enhanced);
 		Width = W;
 		Height = H;
+		OsdsSavedPlaces::Touch(Cached); // visited: its keep time starts again
 		return true;
 	}
 	FScopeLock Guard(&QueueLock);
@@ -340,6 +351,17 @@ bool FOsdsNeuralDetail::EnhanceAerial(const FString& SourcePath, TArray<FColor>&
 		}
 	}
 	return false;
+}
+
+int32 FOsdsNeuralDetail::NumWaiting()
+{
+	FScopeLock Guard(&QueueLock);
+	return Queued.Num();
+}
+
+bool FOsdsNeuralDetail::HasGpu() const
+{
+	return bReady && Model.IsValid() && Model->Gpu.IsValid();
 }
 
 void FOsdsNeuralDetail::StopForExit()
@@ -376,7 +398,10 @@ void FOsdsNeuralDetail::RunWorker()
 			// Newest first: the photograph the car has just reached matters most.
 			Path = Queue.Pop();
 		}
+		const double Start = FPlatformTime::Seconds();
 		Process(Path);
+		LastSeconds = FPlatformTime::Seconds() - Start;
+		++Done;
 		FScopeLock Guard(&QueueLock);
 		Queued.Remove(Path);
 	}

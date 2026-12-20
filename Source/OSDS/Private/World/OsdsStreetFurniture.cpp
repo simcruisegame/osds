@@ -12,6 +12,7 @@
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsTileData.h"
 #include "World/OsdsTileDetail.h"
+#include "World/OsdsYardObjects.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/AutomationTest.h"
 
@@ -178,7 +179,7 @@ namespace
 		// ground: a lawn behind a narrow walk can lie half a metre lower, and a cabinet mapped there
 		// stood in the air on the walk's height.
 		const double Reach = bKerb ? (Side.SidewalkM.IsValidIndex(Hit.Station) ? Side.SidewalkM[Hit.Station] : 0.0) + 0.1 : 0.5;
-		Out.Z = (Lateral - Behind) <= Reach ? Walk : GroundAt(Out.P);
+		Out.Z = X.B.StandingHeightAt(Out.P, (Lateral - Behind) <= Reach ? Walk : GroundAt(Out.P));
 		Out.bByRoad = true;
 		// Behind this road's kerb can still be in another road (a corner, a slip road, a divided road's other half).
 		return Roads.CanStandAt(Out.P) && !OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, Out.P);
@@ -328,6 +329,85 @@ namespace
 	}
 }
 
+namespace
+{
+	/** One home seen from its street: C on the road's centre line, Out away from it, Along beside it (m). */
+	struct FHome
+	{
+		FVector2d C, Out, Along;
+		double A0 = 0.0, A1 = 0.0;          // the house's ends along the street
+		double Walk = 0.0;                  // where the front yard starts, out from the centre line
+		double DriveA = 0.0, DriveW = 0.0;  // the driveway
+		uint32 Seed = 0;
+	};
+
+	/** Stands a home's own things (OsdsYardObjects) round its front: never in a wall, a road, water or on the drive (a covered car: on it). */
+	int32 YardObjects(const OsdsTileDetail::FContext& X, const FHome& H, const FOsdsFactSet& Facts)
+	{
+		using namespace OsdsYardObjects;
+		TArray<FPick> Picks;
+		Choose(Table(), Facts, H.Seed, Picks);
+		auto At = [&H](double A, double L) { return H.C + H.Along * A + H.Out * L; };
+		auto Inside = [&X](const FVector2d& P) { return OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, P); };
+		// The front wall at A: the first point inside a building, going out from the walk; negative: none within 40 m.
+		auto WallAt = [&](double A)
+		{
+			for (double L = H.Walk; L < H.Walk + 40.0; L += 0.25) if (Inside(At(A, L))) return L;
+			return -1.0;
+		};
+		auto Clear = [&](const FVector2d& P, double R)
+		{
+			if (P.X < R || P.Y < R || P.X > X.Side - R || P.Y > X.Side - R) return false;
+			if (!X.B.Roads.CanStandAt(P) || (X.IsWater && X.IsWater(P))) return false;
+			for (int32 k = 0; k < 8; ++k)
+			{
+				const double T = UE_DOUBLE_TWO_PI * k / 8.0;
+				if (Inside(P + FVector2d(FMath::Cos(T), FMath::Sin(T)) * R)) return false;
+			}
+			return !Inside(P);
+		};
+		TArray<TPair<FVector2d, double>> Taken;
+		int32 Stood = 0;
+		for (const FPick& Pick : Picks)
+		{
+			const EWhere Where = Pick.Object->Where;
+			const uint32 Bits = MurmurFinalize32(Pick.Hash + 7u);
+			const double U = (Bits & 0xFFFF) / 65535.0, V = (Bits >> 16) / 65535.0;
+			const bool bDrive = Where == EWhere::Drive;
+			const double R = bDrive ? 0.9 : Where == EWhere::Yard ? 1.6 : Pick.Object->Kind == TEXT("yard_table_set") ? 1.0 : 0.5; // half its size and a hand's width (m)
+			const double Away = H.DriveA < 0.5 * (H.A0 + H.A1) ? 1.0 : -1.0; // the end of the house without the drive
+			for (int32 k = 0; k < Pick.Count; ++k)
+			{
+				double A = FMath::Lerp(H.A0 + 0.8, H.A1 - 0.8, U) + 1.0 * k, L = 0.0;
+				if (bDrive) A = H.DriveA;
+				else if (Where == EWhere::Side) A = (Away > 0.0 ? H.A1 : H.A0) + Away * (R + 0.15);
+				const double Wall = Where == EWhere::Side ? WallAt((Away > 0.0 ? H.A1 : H.A0) - Away * 0.4) : WallAt(A);
+				if (Wall < 0.0) break;
+				if (bDrive) L = Wall - 3.0;
+				else if (Where == EWhere::Side) L = Wall + 0.8 + 1.5 * V;
+				else if (Where == EWhere::Yard) L = FMath::Lerp(H.Walk, Wall, 0.45 + 0.2 * V);
+				else L = Wall - R - 0.1;
+				if (L < H.Walk + R) break;
+				if (!bDrive && FMath::Abs(A - H.DriveA) < 0.5 * H.DriveW + R) break;
+				const FVector2d P = At(A, L);
+				if (!Clear(P, R)) break;
+				bool bFree = true;
+				for (const TPair<FVector2d, double>& T : Taken) bFree &= FVector2d::Distance(T.Key, P) >= T.Value + R - 0.05;
+				if (!bFree) break;
+				// Seats and benches face the street, a little turned as people leave them; a car stands along its drive.
+				const double Turn = FMath::DegreesToRadians(bDrive ? 2.0 * (V - 0.5) : Where == EWhere::Wall ? 8.0 * (V - 0.5) : 36.0 * (V - 0.5));
+				const FVector2d F = -H.Out;
+				const FVector2d Front(F.X * FMath::Cos(Turn) - F.Y * FMath::Sin(Turn), F.X * FMath::Sin(Turn) + F.Y * FMath::Cos(Turn));
+				const double Z = X.B.TerrainN > 0 ? X.B.TerrainHeightAt(P) : X.Data.HeightAtUnit(P / X.Side);
+				if (!Model(X, *Pick.Object->Kind, P, Front, Z + (bDrive ? 0.05 : 0.0), Pick.Hash + k, FLinearColor::Black, 0.f)) break;
+				Taken.Emplace(P, R);
+				++Stood;
+			}
+		}
+		return Stood;
+	}
+}
+
 namespace OsdsStreetFurniture
 {
 	void Build(const OsdsTileDetail::FContext& X, FStats* OutStats)
@@ -401,7 +481,7 @@ namespace OsdsStreetFurniture
 			else if (K == TEXT("post_box")) PostBox(W, S);
 			else if (K == TEXT("bicycle_parking")) BikeRack(W, S, Frame);
 			else if (K == TEXT("bus_stop")) BusStop(W, S, F.bShelter, F.bBench, Frame);
-			else if (K == TEXT("picnic_table")) PicnicTable(W, S);
+			else if (K == TEXT("picnic_table")) { if (!Model(X, TEXT("yard_picnic_table"), S.P, S.ToRoad, S.Z, H, FLinearColor::Black, 0.f)) PicnicTable(W, S); }
 			else continue;
 			++Stats.Mapped;
 		}
@@ -454,7 +534,7 @@ namespace OsdsStreetFurniture
 					S.ToRoad = -Rv * Sgn;
 					S.Along = FVector2d(-S.ToRoad.Y, S.ToRoad.X);
 					const double Edge = FMath::Lerp(A.Height(HalfW * Sgn), Bs.Height(HalfW * Sgn), Tt);
-					S.Z = Edge - GutterDropM + CurbFaceM;
+					S.Z = X.B.StandingHeightAt(S.P, Edge - GutterDropM + CurbFaceM);
 					FProps W{ Mesh, Cell ? static_cast<float>((Cell->Seed >> 8) & 0xFFFF) / 65535.f : 0.3f };
 					if (!Model(X, TEXT("hydrant"), S.P, S.ToRoad, S.Z, HashCombine(GetTypeHash(r), GetTypeHash(i)), HydrantBody, bHydrantFact ? 1.f : 0.f)) Hydrant(W, S, HydrantBody, HydrantCap);
 					Hydrants.Add(P);
@@ -467,7 +547,7 @@ namespace OsdsStreetFurniture
 		// estimate), from behind the sidewalk to its front wall near one end of the house, and (outside dense
 		// blocks) a curbside mailbox beside the drive's mouth. Neither where the drive would cross another
 		// building or reach no wall within 40 m.
-		int32 Drives = 0, Boxes = 0;
+		int32 Drives = 0, Boxes = 0, Yard = 0;
 		const FLinearColor DriveC = Srgb(150, 146, 138);
 		static const FLinearColor BoxColours[] = { Srgb(28, 28, 30), Srgb(28, 28, 30), Srgb(200, 200, 196), Srgb(90, 92, 94), Srgb(40, 60, 46) };
 		static const FLinearColor PostColours[] = { Srgb(226, 224, 218), Srgb(96, 72, 52), Srgb(40, 40, 42) };
@@ -538,6 +618,13 @@ namespace OsdsStreetFurniture
 				W.DriveStrip(B, Pa1, Pa0, Pb0, Pb1, k == 0, k == Steps - 1, WalkZ, DriveC);
 			}
 			++Drives;
+			{
+				FHome Home;
+				Home.C = C; Home.Out = Out; Home.Along = Along;
+				Home.A0 = A0; Home.A1 = A1; Home.Walk = Start;
+				Home.DriveA = DriveA; Home.DriveW = DriveW; Home.Seed = H;
+				Yard += YardObjects(X, Home, Facts);
+			}
 			// The mailbox at the curb beside the drive's mouth, on the side away from the house's middle
 			// (none on blocks with alleys and slot boxes is beyond the map; most US homes off arterials have one;
 			// 70 %, estimate).
@@ -548,19 +635,20 @@ namespace OsdsStreetFurniture
 				S.P = C + Along * (DriveA + Side2 * (0.5 * DriveW + 0.6)) + Out * (Behind + 0.18);
 				S.ToRoad = -Out;
 				S.Along = Along;
-				S.Z = bKerb ? RoadEdgeZ - GutterDropM + CurbFaceM : FMath::Max(RoadEdgeZ - TownEdgeDropM, X.Data.HeightAtUnit(S.P / X.Side));
+				S.Z = X.B.StandingHeightAt(S.P, bKerb ? RoadEdgeZ - GutterDropM + CurbFaceM : RoadEdgeZ - TownEdgeDropM);
+				const double BoxRoadZ = OsdsStanding::MailboxRoadM(S.Z, RoadEdgeZ);
 				S.bByRoad = true;
-				if (!IsInsideBuilding(X, S.P) && X.B.Roads.CanStandAt(S.P))
+				if (FMath::Abs(S.Z - RoadEdgeZ) < 0.6 && !IsInsideBuilding(X, S.P) && X.B.Roads.CanStandAt(S.P))
 				{
 					const FLinearColor BoxC = BoxColours[(H >> 4) % 5], PostC = PostColours[(H >> 12) % 3];
 					// The model's origin is the post's centre at road level (its floor 1.09 m above it).
-					if (!Model(X, TEXT("mailbox"), S.P - S.ToRoad * 0.12, S.ToRoad, RoadEdgeZ, H, BoxC, 1.f, PostC, 1.f)) Mailbox(W, S, RoadEdgeZ, BoxC, PostC);
+					if (!Model(X, TEXT("mailbox"), S.P - S.ToRoad * 0.12, S.ToRoad, BoxRoadZ, H, BoxC, 1.f, PostC, 1.f)) Mailbox(W, S, BoxRoadZ, BoxC, PostC);
 					++Boxes;
 				}
 			}
 		}
-		UE_LOG(LogTemp, Display, TEXT("OSDS tile %s: %d street furniture (%d mapped of %d, %d hydrants by rule, %d driveways, %d mailboxes)"), *OsdsTileName(X.Data.Id),
-			Stats.Mapped + Stats.Inferred + Drives + Boxes, Stats.Mapped, Items.Num(), Stats.Inferred, Drives, Boxes);
+		UE_LOG(LogTemp, Display, TEXT("OSDS tile %s: %d street furniture (%d mapped of %d, %d hydrants by rule, %d driveways, %d mailboxes, %d yard objects)"), *OsdsTileName(X.Data.Id),
+			Stats.Mapped + Stats.Inferred + Drives + Boxes + Yard, Stats.Mapped, Items.Num(), Stats.Inferred, Drives, Boxes, Yard);
 		if (OutStats) *OutStats = Stats;
 	}
 

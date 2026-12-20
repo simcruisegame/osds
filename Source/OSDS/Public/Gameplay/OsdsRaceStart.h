@@ -71,6 +71,9 @@ namespace OsdsRaceStart
 	/** Rows of the formation are this far apart (m): the grid's, FIA B5.1.3 (16 m a row of two staggered cars, 8 m a car). */
 	constexpr double RowGapM = 8.0;
 
+	/** The class a car races in, by its data file's id (data/cars). */
+	OSDS_API EOsdsRaceCarClass ClassOf(const FString& CarId);
+
 	/** The start the series uses: ovals roll; on a road or street course formula and road cars stand, stock cars and sports cars roll. */
 	OSDS_API EOsdsStartType SeriesStart(EOsdsTrackKind Kind, EOsdsRaceCarClass Class);
 
