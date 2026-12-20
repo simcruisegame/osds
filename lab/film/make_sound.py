@@ -715,6 +715,9 @@ def main():
     if len(sys.argv) != 2:
         sys.exit("usage: python make_sound.py out.wav")
     y, fade = master(build())
+    # The lake (beats 44 to 48) is no longer in the film: the riser now lands on the title.
+    keep = np.r_[0:at(44), at(48):N]
+    y, fade = y[:, keep], fade[keep]
     dither = (RNG.random(y.shape) - RNG.random(y.shape)) * fade
     pcm = np.clip(np.round(y * 32767 + dither), -32767, 32767).astype("<i2")
     with wave.open(sys.argv[1], "wb") as f:
@@ -722,7 +725,7 @@ def main():
         f.setsampwidth(2)
         f.setframerate(SR)
         f.writeframes(pcm.T.tobytes())
-    print(f"{sys.argv[1]}: {N / SR:.3f} s, {loudness(y):.1f} LUFS, peak {20 * np.log10(true_peak(y).max()):.2f} dBTP")
+    print(f"{sys.argv[1]}: {y.shape[1] / SR:.3f} s, {loudness(y):.1f} LUFS, peak {20 * np.log10(true_peak(y).max()):.2f} dBTP")
 
 
 if __name__ == "__main__":
