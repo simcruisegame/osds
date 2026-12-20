@@ -1,6 +1,6 @@
 # Install OSDS
 
-OSDS is a free game for Windows PCs. If you enjoy it, you can [support it on Patreon](https://www.patreon.com/c/OSDS_THE_GAME).
+OSDS is a free game for Windows PCs. If you enjoy it, you can [support it on Ko-fi](https://ko-fi.com/osdsthegame).
 
 ![Three steps: download the file that ends in -setup.exe, run it and click More info then Run anyway if Windows warns you, then drive. Ocean Drive works offline, other places need internet.](images/guide/install-steps.svg)
 

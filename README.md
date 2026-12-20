@@ -7,7 +7,7 @@
 
 <p align="center">
   <b>Drive any road in the US. Race at 36 real tracks.</b><br>
-  Free and open source, for Windows. <a href="https://www.patreon.com/c/OSDS_THE_GAME">Support us on Patreon</a> if you enjoy it.
+  Free and open source, for Windows. <a href="https://ko-fi.com/osdsthegame">Support us on Ko-fi</a> if you enjoy it.
 </p>
 
 <p align="center">
@@ -75,7 +75,7 @@ Nobody built this America by hand. Your PC builds it from public maps while you 
 
 [The cars](docs/cars.md) · [The tracks](docs/tracks.md) · [Where the maps come from](docs/data-sources.md) · [The tech in depth](docs/technical-deep-dive.md) · [Roadmap](docs/roadmap.md) · [How OSDS started](docs/release/notes/4.1.0.md#how-osds-started)
 
-**Help out:** [Report a bug](https://github.com/simcruisegame/osds/issues/new?template=bug_report.yml) · [Contribute](CONTRIBUTING.md) · [Build it yourself](docs/building.md) · [Security](SECURITY.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Support OSDS on Patreon](https://www.patreon.com/c/OSDS_THE_GAME)
+**Help out:** [Report a bug](https://github.com/simcruisegame/osds/issues/new?template=bug_report.yml) · [Contribute](CONTRIBUTING.md) · [Build it yourself](docs/building.md) · [Security](SECURITY.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Support OSDS on Ko-fi](https://ko-fi.com/osdsthegame)
 
 <p align="center">
   <a href="https://github.com/simcruisegame/osds/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/simcruisegame/osds?include_prereleases&sort=semver"></a>
