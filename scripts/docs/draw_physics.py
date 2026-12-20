@@ -16,10 +16,10 @@ def coil(x0,y0,x1,y1,n=5,r=10):
     for i in range(n*2): k=(i+.5)/(n*2); s=r if i%2 else -r; pts.append((x0+dx*k-uy*s,y0+dy*k+ux*s))
     pts.append((x1,y1)); a('<path d="M'+'L'.join(f'{p[0]:.1f} {p[1]:.1f}' for p in pts)+f'" fill="none" stroke="{AMB}" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"/>')
 a(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-labelledby="t" font-family="Overpass, \'Segoe UI\', Arial, Helvetica, sans-serif">')
-a('<title id="t">Everything that moves the car: nine parts inside it and nine forces from outside</title>')
+a('<title id="t">What the car physics works out: nine parts inside it and nine forces from outside</title>')
 a('<style>@media (prefers-reduced-motion: no-preference){@keyframes r{to{transform:rotate(360deg)}}.w{animation:r 1.6s linear infinite}@keyframes l{to{stroke-dashoffset:-46}}.lane{animation:l .6s linear infinite}@keyframes f{0%,100%{opacity:1}50%{opacity:.45}}.f{animation:f 2.4s ease-in-out infinite}}</style>')
 a(f'<rect width="{W}" height="{H}" rx="16" fill="{INK}"/>')
-txt(28,46,'Everything that moves the car',26,w=700)
+txt(28,46,'What the physics works out',26,w=700)
 badge(566,38,'1',AMB); txt(586,44,'inside the car',15,GREY); badge(706,38,'A',BLU); txt(726,44,'from outside',15,GREY)
 a(f'<clipPath id="c"><rect x="28" y="66" width="784" height="424" rx="12"/></clipPath><g clip-path="url(#c)"><rect x="28" y="66" width="784" height="424" fill="{PAN}"/>')
 # road with a bump ahead of the front wheel
@@ -70,12 +70,12 @@ a(f'<path d="M128 296l-7 12-15-5 5 15-13 8 14 7-4 15 15-6 8 13 5-15" fill="none"
 for x,y,s in((489,274,'1'),(566,262,'2'),(421,358,'3'),(248,352,'4'),(416,242,'5'),(296,262,'6'),(566,322,'7'),(592,408,'8'),(341,295,'9')): badge(x,y,s,AMB)
 for x,y,s in((760,252,'A'),(342,92,'B'),(790,292,'C'),(200,180,'D'),(612,184,'D'),(446,432,'E'),(708,440,'F'),(160,160,'G'),(694,92,'H'),(50,326,'I')): badge(x,y,s,BLU)
 a('</g>')
-IN=[('Engine','pulls harder at some speeds than others'),('Turbo','takes a moment to build its push'),('Clutch and gears','trade speed for pull'),('Differential','lets the driven wheels turn apart'),('Steering','turns the wheels, with a real car\'s ratio'),('Springs, dampers, roll bars','let the body lean, dip and settle'),('Brakes','get hot, then bite less'),('Tires','grip, slip, warm up; pressure counts'),('Driver aids','stop wheels locking or spinning')]
-OUT=[('Air','holds you back, more with speed'),('Wind','helps or slows you'),('The car ahead','cuts the air, so you catch up'),('Downforce','air presses a race car down'),('Weight and hills','load moves as you turn and brake'),('The road','bumps, gravel, grass and wet tar'),('Rain and lakes','tires float up; deep water stops you'),('Heat and height','thin, hot air makes less power'),('Hits','other cars, walls and poles')]
+IN=[('Engine','its own torque curve, engine braking, rev limit'),('Turbo','spool, lag, boost and blow-off'),('Clutch and gears','real ratios; blips the gas on a downshift'),('Differential','open, limited slip or all-wheel drive'),('Steering and alignment','real ratio, camber, caster and toe'),('Springs, dampers, roll bars','damper dyno curves, bump stops, anti-dive'),('Brakes','front to rear bias, disc heat and fade'),('Tires','slip angle, load, pressure, 3 temperatures'),('Driver aids','ABS, traction and stability, if the car has them')]
+OUT=[('Drag','4 times the drag at twice the speed'),('Wind','live wind: a headwind costs top speed'),('Slipstream','less drag, but your front end goes light'),('Downforce','set for each axle, so balance shifts'),('Weight transfer','in corners, over hills, on banking'),('Surface','asphalt, concrete, gravel, grass, kerbs'),('Water','32 psi tires can float from about 58 mph'),('Air density','at 5,250 ft, no turbo: about 15% less power'),('Contact','cars, walls, poles and trees')]
 for x,t,L,c in((28,'Inside the car',IN,AMB),(430,'From outside',OUT,BLU)):
     txt(x,528,t,20,c,700)
     for i,(n,d) in enumerate(L):
         y=560+i*45; badge(x+14,y,str(i+1) if c==AMB else 'ABCDEFGHI'[i],c); txt(x+40,y-2,n,16.5,w=700); txt(x+40,y+17,d,14.5,GREY)
 a(f'<rect x="28" y="968" width="784" height="64" rx="10" fill="{AMB}"/>')
-txt(420,995,'Add it all up: one push and one twist on the car',19,INK,700,'middle'); txt(420,1018,'360 times every second',16,INK,400,'middle')
+txt(420,995,'One net force and one torque on the body',19,INK,700,'middle'); txt(420,1018,'solved 360 times a second, at any frame rate',16,INK,400,'middle')
 a('</svg>'); open(SVG,'w',encoding='utf8',newline='\n').write('\n'.join(o)+'\n')

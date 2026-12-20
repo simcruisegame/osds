@@ -26,9 +26,15 @@ This happens once for each place, while the loading bar runs. After that it is s
 
 ![A car drives over squares of map. The squares ahead are being built, the ones around the car are ready, the ones behind are saved.](images/guide/tech-ahead.svg)
 
-## 6. The car is real math
+## 6. The car is real physics
 
-![One car, cut open. Inside: engine, turbo, clutch and gears, differential, steering, springs, brakes, tires and driver aids. From outside: air, wind, the car ahead, downforce, weight and hills, the road, rain and lakes, heat and height, and hits. All of it is added up 360 times a second.](images/guide/tech-physics.svg)
+![One car, cut open. Inside: engine, turbo, clutch and gears, differential, steering and alignment, springs and dampers, brakes, tires and driver aids. From outside: drag, wind, slipstream, downforce, weight transfer, surface, water, air density and contact. They add up to one force and one torque on the body, 360 times a second.](images/guide/tech-physics.svg)
+
+![Game against real road tests. 911 Carrera S: 0 to 60 in 3.1 seconds, real 3.0; 70 to 0 in 134 feet, real 136. MINI Cooper S: 6.7 seconds, real 6.6; 177 feet, real 172. 1999 Miata: 8.0 seconds, real 8.0; 173 feet, real 173. Cornering grip is within 0.01 g for all three.](images/guide/car-test-sheet.svg)
+
+![Horsepower curves: stock car 670 hp at 8,500 rpm, 911 Carrera S 444 hp at 6,500, turbo Miata 299 hp at 6,500.](images/guide/car-dyno.svg)
+
+All the numbers: [car reference](reference/cars.md).
 
 [Play with the car physics](https://simcruisegame.github.io/osds/physics.html)
 
