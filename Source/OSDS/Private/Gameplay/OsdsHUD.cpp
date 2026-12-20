@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Gameplay/OsdsHUD.h"
+#include "Gameplay/OsdsUiPanel.h"
 
 #include "Engine/Texture2D.h"
 #include "ImageCore.h"
@@ -23,6 +24,7 @@
 #include "Gameplay/OsdsDriveHud.h"
 #include "Gameplay/OsdsJetHud.h"
 #include "Gameplay/OsdsDriveTest.h"
+#include "Gameplay/OsdsFilmCamera.h"
 #include "Gameplay/OsdsPlayerCameraManager.h"
 #include "Gameplay/OsdsGameMode.h"
 #include "Gameplay/OsdsPlayerController.h"
@@ -78,7 +80,10 @@ namespace
 {
 	const FLinearColor Ink(0.012f, 0.016f, 0.02f, 1.f);
 	const FLinearColor Paper(0.93f, 0.95f, 0.94f, 1.f);
-	const FLinearColor Lime(0.72f, 0.92f, 0.35f, 1.f);
+	/** The accent: amber, as a tachometer's needle. */
+	const FLinearColor Lime(0.905f, 0.445f, 0.03f, 1.f);
+	/** The green car of the loading game. */
+	const FLinearColor RallyGreen(0.45f, 0.85f, 0.03f, 1.f);
 	const FLinearColor Amber(1.f, 0.66f, 0.15f, 1.f);
 	const FLinearColor Signal(1.f, 0.24f, 0.18f, 1.f);
 	const FLinearColor Dim(0.62f, 0.66f, 0.66f, 1.f);
@@ -168,7 +173,8 @@ void AOsdsHUD::SampleVehicle(float DeltaTimeS)
 void AOsdsHUD::DrawHUD()
 {
 	Super::DrawHUD();
-	if (!Canvas)
+	// A film shot has no panels in it.
+	if (!Canvas || FOsdsFilmCamera::IsOn())
 	{
 		return;
 	}
@@ -597,21 +603,42 @@ void AOsdsHUD::DrawLoading(float Scale)
 	if (!bLoadingShown)
 	{
 		bLoadingShown = true;
+		LoadingFraction = 0.f;
 		LoadingRally.Reset(static_cast<uint32>(FPlatformTime::Cycles()));
 		LoadingRallyLastS = -1.0;
 	}
 	FCanvasTileItem Shade(FVector2D(0.f, 0.f), FVector2D(Canvas->ClipX, Canvas->ClipY), FLinearColor(Ink.R, Ink.G, Ink.B, 0.92f));
 	Shade.BlendMode = SE_BLEND_Translucent;
 	Canvas->DrawItem(Shade);
+	// A sheet of carbon over the whole screen, and a plate of smoked metal for the words and the bar.
+	OsdsUiPanel::Draw(Canvas, OsdsUiPanel::EStyle::Carbon, -8.f * Scale, -8.f * Scale, Canvas->ClipX + 16.f * Scale, Canvas->ClipY + 16.f * Scale, 0.f, 0.8f, Scale);
 	const FString Title = FString::Printf(TEXT("Loading %s…"), *Mode->GetPlace().Title);
 	const FVector2D Size = MeasureText(Title, true, 30.f * Scale);
 	const float TitleY = Canvas->ClipY * 0.12f;
+	const float PlateW = FMath::Min(FMath::Max(Size.X + 96.f * Scale, 900.f * Scale), Canvas->ClipX * 0.94f);
+	OsdsUiPanel::Draw(Canvas, OsdsUiPanel::EStyle::Smoked, (Canvas->ClipX - PlateW) * 0.5f, TitleY - 26.f * Scale, PlateW, 132.f * Scale, 14.f * Scale, 1.f, Scale);
 	DrawTextAt(Title, true, 30.f * Scale, (Canvas->ClipX - Size.X) * 0.5f, TitleY, Paper);
 	const int32 Tiles = Mode->GetStreamer() ? FMath::Min(Mode->GetStreamer()->NumTiles(), 9) : 0;
-	const FString Sub = FString::Printf(TEXT("Building the real roads · %d of 9 tiles  ·  / or Tab to choose another place"), Tiles);
+	const AOsdsGameMode::FLoading Loading = Mode->GetLoading();
+	const FString Sub = Loading.bCanDrive
+		? FString::Printf(TEXT("Sharpening the ground · %d of %d%s  ·  %s: drive now"), Loading.Photos, Loading.PhotosTotal,
+			Loading.SecondsLeft >= 1.0 ? *FString::Printf(TEXT(" · about %d s left"), FMath::CeilToInt(Loading.SecondsLeft)) : TEXT(""), TEXT("Enter or A"))
+		: FString::Printf(TEXT("Building the real roads · %d of 9 tiles  ·  / or Tab to choose another place"), Tiles);
 	const FVector2D SubSize = MeasureText(Sub, false, 14.f * Scale);
 	DrawTextAt(Sub, false, 14.f * Scale, (Canvas->ClipX - SubSize.X) * 0.5f, TitleY + 48.f * Scale, Dim);
-	DrawLoadingRally(Scale, TitleY + 96.f * Scale, Canvas->ClipY * 0.92f);
+	// The bar never runs backwards: more photographs can join while it counts.
+	LoadingFraction = FMath::Max(LoadingFraction, Loading.Fraction);
+	const float BarW = PlateW - 96.f * Scale, BarH = 8.f * Scale, BarX = (Canvas->ClipX - BarW) * 0.5f, BarY = TitleY + 78.f * Scale;
+	auto Bar = [this, BarX, BarY, BarH](float Width, const FLinearColor& Colour)
+	{
+		if (Width < 1.f) return;
+		FCanvasTileItem Tile(FVector2D(BarX, BarY), FVector2D(Width, BarH), Colour);
+		Tile.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Tile);
+	};
+	Bar(BarW, FLinearColor(Paper.R, Paper.G, Paper.B, 0.18f));
+	Bar(BarW * LoadingFraction, Lime);
+	DrawLoadingRally(Scale, TitleY + 122.f * Scale, Canvas->ClipY * 0.92f);
 }
 
 void AOsdsHUD::DrawLoadingRally(float Scale, float Top, float Bottom)
@@ -692,7 +719,7 @@ void AOsdsHUD::DrawLoadingRally(float Scale, float Top, float Bottom)
 		}
 		Rect(C - Bat * 0.5f, Bat, Body); // no picture: a plain bat
 	};
-	Car(0, -R::BatXM, LoadingRally.PlayerY(), Lime);
+	Car(0, -R::BatXM, LoadingRally.PlayerY(), RallyGreen);
 	Car(1, R::BatXM, LoadingRally.AiY(), Amber);
 
 	// The tyre: a black ring round a grey hub.
@@ -709,7 +736,7 @@ void AOsdsHUD::DrawLoadingRally(float Scale, float Top, float Bottom)
 	// The score over each car's half, the result between matches, the hint under the court.
 	const float ScorePt = 26.f * Scale;
 	const FString Left = FString::FromInt(LoadingRally.PlayerScore()), Right = FString::FromInt(LoadingRally.AiScore());
-	DrawTextAt(Left, true, ScorePt, X0 + W * 0.25f - MeasureText(Left, true, ScorePt).X * 0.5f, Top - 4.f * Scale, Lime);
+	DrawTextAt(Left, true, ScorePt, X0 + W * 0.25f - MeasureText(Left, true, ScorePt).X * 0.5f, Top - 4.f * Scale, RallyGreen);
 	DrawTextAt(Right, true, ScorePt, X0 + W * 0.75f - MeasureText(Right, true, ScorePt).X * 0.5f, Top - 4.f * Scale, Amber);
 	const FString Name = TEXT("TYRE RALLY");
 	DrawTextAt(Name, true, 12.f * Scale, X0 + (W - MeasureText(Name, true, 12.f * Scale).X) * 0.5f, Top + 6.f * Scale, Dim);

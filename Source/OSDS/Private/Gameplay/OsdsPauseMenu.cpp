@@ -1,6 +1,9 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Gameplay/OsdsPauseMenu.h"
+
+#include "Gameplay/OsdsUiPanel.h"
+#include "Live/OsdsSavedPlaces.h"
 #include "World/OsdsCellContext.h"
 
 #include "Framework/Application/SlateApplication.h"
@@ -38,7 +41,7 @@ namespace
 	{
 		return SNew(SBox).WidthOverride(Width)
 			[
-				SNew(SBorder).BorderImage(RoundedBrush(Glass(), 16.f)).Padding(FMargin(36.f, 30.f))
+				SNew(SBorder).BorderImage(OsdsUiPanel::Attr(OsdsUiPanel::EStyle::Carbon, 14.f)).Padding(FMargin(36.f, 30.f))
 				[
 					Content
 				]
@@ -153,6 +156,9 @@ const TArray<FRowInfo>& SOsdsPauseMenu::Rows(int32 InPage)
 		Row(EOsdsMenuRow::Graphics, EKind::Segmented, EIcon::Screen, TEXT("Graphics quality"), TEXT("Auto, Low, Medium, High or Ultra"), TEXT("Auto chooses a quality preset for this graphics card. Lower settings reduce the GPU load.")),
 		Row(EOsdsMenuRow::Upscaler, EKind::Segmented, EIcon::Screen, TEXT("Upscaler"), TEXT(""), TEXT("TSR is the default. DLSS works on NVIDIA RTX cards only after you fetch it yourself (scripts/fetch-dlss.ps1, editor build); otherwise TSR is used.")),
 		Row(EOsdsMenuRow::Season, EKind::Segmented, EIcon::Star, TEXT("Season"), TEXT(""), TEXT("The season of the grass, the trees and the sun. Today follows the real date. It counts from the next place you go to.")),
+		Row(EOsdsMenuRow::KeepPlaces, EKind::Segmented, EIcon::Map, TEXT("Keep places for"), TEXT(""), TEXT("How long a place stays on this PC after your last visit, so it loads fast next time. After that the game downloads and builds it again when you go back. Your lap times and settings always stay.")),
+		Row(EOsdsMenuRow::PlacesSpace, EKind::Segmented, EIcon::Map, TEXT("Space for places"), TEXT(""), TEXT("How much space the saved maps may use. When it is full, the places you have not visited for the longest time go first.")),
+		Row(EOsdsMenuRow::ClearPlaces, EKind::Value, EIcon::Map, TEXT("Clear saved places"), TEXT("Press twice to clear"), TEXT("Removes the saved maps and ground pictures of every place you have not driven since you started the game. Lap times, ghosts and settings stay. Places you go back to are downloaded again.")),
 		Row(EOsdsMenuRow::UpdateCheck, EKind::Segmented, EIcon::Star, TEXT("Check for updates"), TEXT(""), TEXT("On: at each start the game asks GitHub once for the newest version and tells you here when there is one. It sends nothing about you or your PC. Off: no request. The change counts from the next start.")),
 		Row(EOsdsMenuRow::StartScreen, EKind::Segmented, EIcon::Flag, TEXT("Start screen"), TEXT(""), TEXT("On: the game opens on the start screen. Off: the game puts you on a road at once, somewhere new each time.")),
 	};
@@ -324,6 +330,8 @@ TSharedRef<SWidget> SOsdsPauseMenu::BuildPage(int32 P)
 			else if (R == EOsdsMenuRow::Upscaler) Options = { TEXT("TSR"), TEXT("DLSS") };
 			else if (R == EOsdsMenuRow::UpdateCheck || R == EOsdsMenuRow::StartScreen) Options = { TEXT("On"), TEXT("Off") };
 			else if (R == EOsdsMenuRow::Season) { for (int32 k = 0; k < OsdsSeason::Count; ++k) Options.Add(OsdsSeason::Name(k)); }
+			else if (R == EOsdsMenuRow::KeepPlaces) { for (int32 k = 0; k < OsdsSavedPlaces::NumKeepChoices; ++k) Options.Add(OsdsSavedPlaces::KeepName(k)); }
+			else if (R == EOsdsMenuRow::PlacesSpace) { for (int32 k = 0; k < OsdsSavedPlaces::NumSpaceChoices; ++k) Options.Add(FString::Printf(TEXT("%d GB"), OsdsSavedPlaces::SpaceGB(k))); }
 			else if (R == EOsdsMenuRow::Graphics) Options = { TEXT("Auto"), TEXT("Low"), TEXT("Medium"), TEXT("High"), TEXT("Ultra") };
 			else Options = { TEXT("Natural"), TEXT("True FOV"), TEXT("Wide") };
 			Widget = SNew(SOsdsSegmentedRow).Width(RowWidth).Focused(Focused).OnHover(Hover).OnClick(Click)
@@ -402,7 +410,7 @@ TSharedRef<SWidget> SOsdsPauseMenu::BuildRouteCard()
 				SNew(SBorder).BorderImage(RoundedBrush(Amber(), 14.f)).Padding(FMargin(12.f, 2.f))
 				.Visibility_Lambda([this]() { return State.bRoute ? EVisibility::Visible : EVisibility::Collapsed; })
 				[
-					SNew(STextBlock).Font(Font(EWeight::Black, 19.f)).ColorAndOpacity(GuideDeep())
+					SNew(STextBlock).Font(Font(EWeight::Black, 19.f)).ColorAndOpacity(Engraved())
 					.Text_Lambda([this]() { const int32 N = State.RouteStops.Num(); return FText::FromString(FString::Printf(TEXT("%d %s"), N, N == 1 ? TEXT("stop") : TEXT("stops"))); })
 				]
 			]
@@ -421,7 +429,7 @@ TSharedRef<SWidget> SOsdsPauseMenu::BuildRouteCard()
 		[
 			SNew(SBox).HeightOverride(330.f).Visibility_Lambda([this]() { return State.bRoute ? EVisibility::Visible : EVisibility::Collapsed; })
 			[
-				SNew(SBorder).BorderImage(RoundedBrush(FLinearColor(FColor(0x1B, 0x24, 0x22)), 12.f)).Padding(0.f)
+				SNew(SBorder).BorderImage(RoundedBrush(FLinearColor(FColor(0x1A, 0x1C, 0x1F)), 12.f)).Padding(0.f)
 				[
 					SNew(SOsdsPainted).Size(FVector2D(688.0, 330.0))
 					.OnPaintFn_Lambda([this](const FGeometry& G, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool)
@@ -444,7 +452,7 @@ TSharedRef<SWidget> SOsdsPauseMenu::BuildRouteCard()
 							FSlateDrawElement::MakeBox(Out, Layer + 1, G.ToPaintGeometry(FVector2f(28.f, 28.f), FSlateLayoutTransform(FVector2f(At - FVector2D(14.0, 14.0)))), RoundedBrush(OsdsTheme::White(), 14.f), ESlateDrawEffect::None, Amber());
 							const FSlateFontInfo Number = Font(EWeight::Black, 17.f);
 							FSlateDrawElement::MakeText(Out, Layer + 2, G.ToPaintGeometry(FVector2f(20.f, 22.f), FSlateLayoutTransform(FVector2f(At - FVector2D(i >= 9 ? 9.0 : 5.0, 11.0)))),
-								FString::FromInt(i + 1), Number, ESlateDrawEffect::None, GuideDeep());
+								FString::FromInt(i + 1), Number, ESlateDrawEffect::None, Engraved());
 						}
 					})
 				]
@@ -696,7 +704,7 @@ void SOsdsListMenu::Construct(const FArguments& InArgs)
 		const FItem& Item = Items[i];
 		TSharedRef<SOsdsGuideRow> Row = SNew(SOsdsGuideRow).Width(980.f).Icon(Item.Icon)
 			.Tag(FName(*FString::Printf(TEXT("Item.%s"), *Item.Title)))
-			.Fill(Item.bCourse ? Course() : Guide())
+			.Fill(Item.bCourse ? Course() : FLinearColor::White)
 			.Title(FText::FromString(Item.Title)).Note(FText::FromString(Item.Note)).Value(FText::FromString(Item.Value))
 			.Focused_Lambda([this, i]() { return Selected == i; })
 			.OnHover_Lambda([this, i]() { if (bSyncing) return; Selected = i; SyncFocus(); })

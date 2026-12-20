@@ -1,4 +1,4 @@
-import {cacheReader,backoffMs,hostCap,userAgent} from '../helper/atlas-cache.mjs';
+import {cacheReader,backoffMs,hostCap,userAgent,spreadTtl} from '../helper/atlas-cache.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -45,7 +45,32 @@ try {
  const missing=cacheReader(dir,()=>{},async()=>new Response('',{status:404}));
  await assert.rejects(missing('m1','https://tiles.example.org/x',0),/404/);
  assert.ok(!fs.existsSync(path.join(dir,'.source-state','tiles.example.org.until')));
+ // An old copy is refreshed by asking whether it changed: "no" (304) costs no download and keeps it for another term.
+ let full=0,asked=[],body='v1';
+ const polite=cacheReader(dir,()=>{},async(u,o)=>{
+  asked.push(o.headers['If-None-Match']);
+  if(o.headers['If-None-Match']==='"'+body+'"')return new Response(null,{status:304});
+  full++;return new Response(body,{headers:{ETag:'"'+body+'"'}});
+ });
+ const place='https://same.example.org/tile',day=86400000,kept=path.join(dir,'t1');
+ const makeOld=()=>fs.utimesSync(kept,new Date(Date.now()-99*day),new Date(Date.now()-99*day));
+ assert.equal((await polite('t1',place,7*day)).toString(),'v1');assert.equal(full,1);assert.equal(asked[0],undefined);
+ await polite('t1',place,7*day);assert.equal(asked.length,1,'a fresh copy asks nothing');
+ makeOld();
+ assert.equal((await polite('t1',place,7*day)).toString(),'v1');assert.equal(full,1,'unchanged: nothing downloaded');assert.equal(asked.length,2);
+ await polite('t1',place,7*day);assert.equal(asked.length,2,'and it counts as fresh again');
+ makeOld();body='v2';
+ assert.equal((await polite('t1',place,7*day)).toString(),'v2');assert.equal(full,2,'changed: downloaded once');
+ makeOld();await polite('t1',place+'?new',7*day);
+ assert.equal(asked.at(-1),undefined,'another address never uses the old note');
+ makeOld();fs.writeFileSync(kept,'damaged');makeOld();await polite('t1',place+'?new',7*day);
+ assert.equal(asked.at(-1),undefined,'a copy of another size is fetched whole');
+ // Long-lived data comes back on different days on different computers, never early; live data keeps its time.
+ const spread=Array.from({length:400},(_,i)=>spreadTtl(28*day,'v-1-2','pc'+i));
+ assert.ok(Math.min(...spread)>=28*day&&Math.max(...spread)<=35*day);
+ assert.ok(new Set(spread.map(v=>Math.floor(v/day))).size>=7,'spread over a week');
+ assert.equal(spreadTtl(600000,'wx','pc'),600000);
  // One generic User-Agent naming the game, no person.
- assert.equal(agent,userAgent);assert.match(userAgent,/^OSDS\/2\.0\.3 \(open-source driving simulator; \+https:\/\/github\.com\/simcruisegame\/osds\)$/);
- console.log('PASS concurrent miss, warm read, stale fallback, provider-wide Retry-After, per-host cap, growing backoff and User-Agent');
+ assert.equal(agent,userAgent);assert.match(userAgent,/^OSDS\/4\.2\.0 \(open-source driving simulator; \+https:\/\/github\.com\/simcruisegame\/osds\)$/);
+ console.log('PASS concurrent miss, warm read, stale fallback, provider-wide Retry-After, per-host cap, growing backoff, only-if-changed, spread refresh days and User-Agent');
 } finally {fs.rmSync(dir,{recursive:true,force:true})}

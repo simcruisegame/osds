@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Vehicle/OsdsVehicleSim.h"
+#include "Vehicle/OsdsWaterForces.h"
 #include "Vehicle/OsdsSurfaceKind.h"
 
 #include "Vehicle/OsdsVehicleDynamics.h"
@@ -685,6 +686,7 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 		double MeanLateral = 0.0;
 		double MeanLongitudinal = 0.0;
 	};
+	double WaterDepthM = 0.0; // the mean over the four wheels
 	FContactRow Rows[4];
 	double Lengths[4] = { RestLengthM, RestLengthM, RestLengthM, RestLengthM };
 	State.WheelContactCount = 0;
@@ -822,6 +824,12 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			Wheel.ContactNormal = Hit.NormalM;
 			Wheel.SurfaceGrip = Hit.SurfaceGrip;
 			Wheel.SurfaceKind = Hit.SurfaceKind;
+			WaterDepthM += 0.25 * Hit.WaterDepthM;
+			// A soaked paved road at speed: the tyre rides up on the water.
+			if (RoadWetness > 0.5 && (Hit.SurfaceKind == static_cast<uint8>(EOsdsSurfaceKind::Asphalt) || Hit.SurfaceKind == static_cast<uint8>(EOsdsSurfaceKind::Concrete)))
+			{
+				Wheel.SurfaceGrip *= OsdsWaterForces::AquaplaneGrip(Row.ForwardSpeed, AxleValue(Car.TyrePressurePsiByAxle, WheelIndex < 2 ? 0 : 1, 32.0), RoadWetness, WheelIndex > 1);
+			}
 			// The kerb's own slope (gutter edge, face, batter) also counts, past about 18 deg.
 			Wheel.bKerb = Hit.bKerb || (Hit.SurfaceKind == static_cast<uint8>(EOsdsSurfaceKind::Concrete) && Hit.NormalM.Dot(Up) < 0.95);
 			Wheel.ForwardSpeedMps = Row.ForwardSpeed;
@@ -1540,6 +1548,11 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 		OutForces.WheelForceN[WheelIndex] = Force;
 		OutForces.ForceN += Force;
 		OutForces.TorqueNm += (Row.Point - Body.CenterOfMassM).Cross(Force);
+	}
+	// In a lake or a river: the water holds the car back and takes some of its weight.
+	if (WaterDepthM > 0.0)
+	{
+		OutForces.ForceN += OsdsWaterForces::DragN(Velocity, WaterDepthM, MassKg, Dt) + FVector3d::UnitZ() * OsdsWaterForces::LiftN(WaterDepthM, MassKg);
 	}
 	// Drag on the speed through the air: a headwind adds to it, a tailwind takes from it, a
 	// crosswind pushes the car sideways (at the centre of mass; no yaw moment from it yet).

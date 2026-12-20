@@ -172,3 +172,17 @@ Pre-flight `Saved/Review/20261205-103351-2dd990bad-preflight` (`-Roads us-madiso
 - **Physics, open.** On the dry test pad the lowered Miata reached 15.6° peak rear slip in launch_turn_trig70 against the 15° target. The non-selectable 1965 Mustang exceeded the same target at junction20_trig70 and junction30_trig70. Keep the original video and telemetry tests.
 - **World, fixed for complete surveys.** A provider cooldown previously blocked tiles even when USGS covered all required heights. Verified with five cached tiles in offline mode. Partial coverage can still require a second provider.
 - **Graphics, open.** Slow forest frames under laptop power constraints. Final US 129 High run passed at 1080p. Wet asphalt can look too similar to dry in daylight.
+
+## 4.2 checks, December 19
+
+- **Physics, open, as in 4.1.** Drive robot: the lowered Miata reached 15.7 deg of rear slip in launch_turn_trig70 (target 15); the non-selectable 1965 Mustang spun in junction20_trig70 and junction30_trig70.
+- **Traffic, open.** Near Welch, WV one traffic car stood still on the road for the whole drive.
+- **Racing, fixed.** The ghost car was drawn wrong and froze the race at the finish line; the first skid froze the game.
+- **World, fixed.** Houses mapped a little too far out stood in the lane. Walls shone like wet paint.
+- **Sound, fixed.** The stock car at 4500 rpm was a little louder than the limit (peak 0.66 against 0.65).
+- **Test, fixed.** `OSDS.World.BuildingTops` counted the plain band under a flat roof as a row of cut windows.
+- **World, fixed.** Every stop sign stood at a height counted from sea level, so inland ones sank into the ground. Signs, lamps and mailboxes now share one rule for the ground they stand on (`OSDS.World.StandingGround`).
+- **Traffic, fixed.** Cars could enter a one-way part of a road against its direction, and only turning cars looked ahead for others. The soak test now counts cars going the wrong way (0).
+- **Traffic, fixed.** A car could vanish in a junction where its street becomes one-way against it, wait almost for ever to turn onto a busy road, or stop broadside in the road it was crossing.
+- **Roads, fixed.** A road that cuts a map tile's corner dipped in the middle: a 29 % ramp on a 12 % hill in rural Maine (44.179, -70.303) (`OSDS.World.CornerStubGrade`).
+- **Saved places, fixed.** The large ground photographs and the sharpened pictures did not count toward the space limit. Both do now.

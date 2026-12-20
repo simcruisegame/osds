@@ -1802,9 +1802,18 @@ if (kind < 0.5 || (kind > 10.5 && kind < 13.5))
 		float bay = floor(along / bayW + 0.5);
 		bool pairs = code > 9.5;
 		float key = pairs ? floor(bay * 0.5) : bay;
-		float rk = frac(sin((key + seed * 53.0) * 12.9898) * 43758.5453);
+		// In whole numbers, as the tile builder works it out (OsdsWindowRole::HasWindow): the real frames stand round these panes.
+		uint ka = uint(int(key) + 28900) % 289u;
+		uint kc = (ka * ka * 34u + ka + uint(seed * 4096.0 + 0.5)) % 289u;
+		float rk = (float((kc * kc * 34u + kc) % 289u) + 0.5) / 289.0;
 		keepWin = share > 0.995 ? 1.0 : step(rk, share);
 		if (pairs) x0 = fmod(abs(bay), 2.0) < 0.5 ? bayW - winW - 0.15 : 0.15;
+	}
+	// No window is cut by the wall's end (UV2.x: half the facade's span; 0.5 where none is given).
+	if (!shop && UV2.x > 0.6)
+	{
+		float w0 = (floor(along / bayW + 0.5) - 0.5) * bayW + x0;
+		keepWin *= step(-UV2.x + 0.12, w0) * step(w0 + winW, UV2.x - 0.12);
 	}
 	// Edges filtered over the pixel's footprint: a window a few pixels across (down the
 	// street) must not alias into a speckle under the temporal jitter.

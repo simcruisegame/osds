@@ -52,6 +52,9 @@ namespace
 	TAutoConsoleVariable<float> CVarGrassDensity(TEXT("osds.World.GrassDensity"), 1.0f, TEXT("Scales the grass tufts a square metre (0.25-2)."));
 	TAutoConsoleVariable<float> CVarGrassBudgetMs(TEXT("osds.World.GrassBudgetMs"), 1.5f, TEXT("Game-thread milliseconds a frame for growing grass cells."));
 
+	TAutoConsoleVariable<float> CVarGrassGrow(TEXT("osds.World.GrassGrowRange"), 2.0f,
+		TEXT("How far ahead tufts start to grow, as a share of their full density (1.1-2): more is smoother at speed and draws more tufts."));
+
 	TAutoConsoleVariable<int32> CVarGrassKeep(TEXT("osds.World.GrassKeepCells"), 12000,
 		TEXT("Grass cells (8 m squares) left standing once the car has passed, so the next lap finds them planted. 0: taken up as before."));
 
@@ -74,7 +77,15 @@ namespace
 	}
 
 	/** The share of the full density a cell needs: that of its near edge (half a cell's diagonal nearer than its middle). */
-	float CellShare(double CentreDistM, double NearerM, double NearM) { return Thin(FMath::Max(0.0, CentreDistM - 0.71 * CellM - NearerM), NearM); }
+	/**
+	 * A tuft starts to grow when the share reaches 1/GrowRange of its rank and stands full at its rank: over about half its
+	 * distance to the car, so it thickens far ahead (4.2; the Owner: plants "sprouting up as you drive"). It was 1.22: 3-4 m,
+	 * a fifth of a second at 25 m/s. The blade material is given the same number.
+	 */
+	double GrowRange() { return FMath::Clamp(static_cast<double>(CVarGrassGrow.GetValueOnGameThread()), 1.1, 2.0); }
+	/** At speed the whole curve moves ahead: 0.4 s of driving, up to 10 m (estimates). */
+	constexpr double GrowLeadS = 0.4, GrowLeadMaxM = 10.0;
+	float CellShare(double CentreDistM, double NearerM, double NearM) { return static_cast<float>(FMath::Min(1.0, GrowRange() * Thin(FMath::Max(0.0, CentreDistM - 0.71 * CellM - NearerM), NearM))); }
 
 	/** A smooth value in 0..1 that varies over PeriodM metres of ground: patches. */
 	float Patch(const FVector2d& WorldM, double PeriodM, uint32 Salt)
@@ -252,9 +263,9 @@ float d = length(OriginWS.xy - Cam.xy) * 0.01;
 // The share of the full density seen at this distance (Thin() in OsdsGrassField.cpp). Each tuft has its own rank
 // 0-1: it grows out of the ground as the share passes its rank, so the grass thickens ahead with nothing popping in,
 // and the tufts that stand far off are drawn wider to keep the same cover.
-float rangeD = max(0.0, d / NearM - 0.15);
+float rangeD = max(0.0, max(0.0, d - LeadM) / NearM - 0.15);
 float share = max(0.012, 1.0 / (1.0 + rangeD * rangeD));
-float grow = 1.0 - smoothstep(share, 1.22 * share, Rank);
+float grow = 1.0 - smoothstep(share, GrowRange * share, Rank);
 float keep = grow * (1.0 - smoothstep(0.9 * RadiusM, RadiusM, d));
 float spread = min(2.4, rsqrt(share));
 return (off + float3(Rel.xy * (spread - 1.0), 0.0)) * keep - Rel * (1.0 - keep);
@@ -266,6 +277,8 @@ return (off + float3(Rel.xy * (spread - 1.0), 0.0)) * keep - Rel * (1.0 - keep);
 	AddInput(Offset, TEXT("Wind"), Wind);
 	AddInput(Offset, TEXT("NearM"), ScalarParam(Material, TEXT("NearM"), static_cast<float>(bCards ? NearCardsM : NearBladesM)));
 	AddInput(Offset, TEXT("RadiusM"), ScalarParam(Material, TEXT("RadiusM"), 60.f));
+	AddInput(Offset, TEXT("LeadM"), ScalarParam(Material, TEXT("LeadM"), 0.f));
+	AddInput(Offset, TEXT("GrowRange"), ScalarParam(Material, TEXT("GrowRange"), 2.f));
 	AddInput(Offset, TEXT("Rank"), InstanceNumber(Material, 3u));
 	Offset->RebuildOutputs();
 	Material->MaxWorldPositionOffsetDisplacement = 90.0f;
@@ -648,6 +661,17 @@ void AOsdsGrassField::Tick(float DeltaSeconds)
 		}
 	}
 
+	// Faster: the grass is full further ahead. Eased, so braking does not thin it in front of the car.
+	{
+		const double SpeedMs = PC->GetPawn() ? PC->GetPawn()->GetVelocity().Size2D() * 0.01 : 0.0;
+		GrowLeadM = FMath::FInterpConstantTo(GrowLeadM, static_cast<float>(FMath::Min(SpeedMs * GrowLeadS, GrowLeadMaxM)), GetWorld()->GetDeltaSeconds(), 1.5f);
+		if (FMath::Abs(GrowLeadM - AppliedLeadM) > 0.02f)
+		{
+			AppliedLeadM = GrowLeadM;
+			for (UMaterialInstanceDynamic* M : Materials) if (M) { M->SetScalarParameterValue(TEXT("LeadM"), GrowLeadM); M->SetScalarParameterValue(TEXT("GrowRange"), static_cast<float>(GrowRange())); }
+		}
+	}
+
 	const FOsdsWorldFrame& Grid = Stream->GetFrame();
 	const FIntPoint CamTile = Grid.TileAtWorldCm(Cam);
 	double MaxR = 0.0;
@@ -733,7 +757,7 @@ void AOsdsGrassField::Tick(float DeltaSeconds)
 					if (D > Keep) continue;
 					// Grown already, and still dense enough for how near it is now.
 					const FCell* Old = Cells.Find(Key);
-					if (Old && Old->From.IsValid() && CellShare(D, 2.0, bCards ? NearCardsM : NearBladesM) <= Old->Share
+					if (Old && Old->From.IsValid() && CellShare(D, 2.0 + GrowLeadM, bCards ? NearCardsM : NearBladesM) <= Old->Share
 						&& Old->From->Density == Density && (NeighboursKnown(Key) & ~Old->From->Neighbours) == 0) continue;
 					Want.Add({ Key, Tile, D });
 				}
@@ -753,7 +777,7 @@ void AOsdsGrassField::Tick(float DeltaSeconds)
 		if (Jobs.Num() >= MaxJobs && !Baked.Contains(W.Key)) continue;
 		// 10 m nearer than it is now, so a cell the camera drives towards does not grow again every few metres.
 		// Grow a longer lead at distance so far cells do not rebuild every ten metres.
-		const double Lead = FMath::Clamp(W.D * 0.2, 10.0, 32.0) + SpeedLeadM;
+		const double Lead = FMath::Clamp(W.D * 0.2, 10.0, 32.0) + SpeedLeadM + GrowLeadM;
 		const float Share = CellShare(W.D, Lead, bCards ? NearCardsM : NearBladesM);
 		const TSharedPtr<FBaked, ESPMode::ThreadSafe> From = FindBaked(W.Key, W.Tile, Share, Density, Jobs);
 		if (From.IsValid())

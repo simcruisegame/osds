@@ -86,6 +86,8 @@ private:
 	int32 Tufts = 0;
 	double NextStatusS = 0.0;
 	FLinearColor AppliedWind = FLinearColor(0, 0, 0, -1);
+	/** How far ahead the grass is full because of the speed (m), and the value the materials have. */
+	float GrowLeadM = 0.f, AppliedLeadM = -1.f;
 
 	bool EnsureMaterials();
 	/** A cell's tufts as remembered, or null while a worker places them (a job is added to Jobs when none does). */

@@ -2,6 +2,8 @@
 
 #include "Live/OsdsNeuralDetail.h"
 
+#include "Live/OsdsSavedPlaces.h"
+
 #include "Async/Async.h"
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
@@ -334,6 +336,7 @@ bool FOsdsNeuralDetail::EnhanceAerial(const FString& SourcePath, TArray<FColor>&
 		Pixels = MoveTemp(Enhanced);
 		Width = W;
 		Height = H;
+		OsdsSavedPlaces::Touch(Cached); // visited: its keep time starts again
 		return true;
 	}
 	FScopeLock Guard(&QueueLock);
@@ -348,6 +351,17 @@ bool FOsdsNeuralDetail::EnhanceAerial(const FString& SourcePath, TArray<FColor>&
 		}
 	}
 	return false;
+}
+
+int32 FOsdsNeuralDetail::NumWaiting()
+{
+	FScopeLock Guard(&QueueLock);
+	return Queued.Num();
+}
+
+bool FOsdsNeuralDetail::HasGpu() const
+{
+	return bReady && Model.IsValid() && Model->Gpu.IsValid();
 }
 
 void FOsdsNeuralDetail::StopForExit()
@@ -384,7 +398,10 @@ void FOsdsNeuralDetail::RunWorker()
 			// Newest first: the photograph the car has just reached matters most.
 			Path = Queue.Pop();
 		}
+		const double Start = FPlatformTime::Seconds();
 		Process(Path);
+		LastSeconds = FPlatformTime::Seconds() - Start;
+		++Done;
 		FScopeLock Guard(&QueueLock);
 		Queued.Remove(Path);
 	}

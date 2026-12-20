@@ -339,9 +339,24 @@ int32 OsdsTrafficModel::LaneCount(const FOsdsRibbon& Ribbon, int32 I, int32 Dir)
 	return FMath::Max(Count, 1);
 }
 
+double OsdsTrafficModel::TravelEndS(const FOsdsRibbon& R, int32 Dir, double S)
+{
+	const int32 N = R.St.Num();
+	double Last = S;
+	for (int32 K = 0; K < N; ++K)
+	{
+		const int32 I = Dir > 0 ? K : N - 1 - K;
+		if (Dir * (R.St[I].S - S) < 0.0) continue;
+		if (R.St[I].Travel == -Dir) return Last;
+		Last = R.St[I].S;
+	}
+	return Dir > 0 ? R.St.Last().S : R.St[0].S;
+}
+
 double OsdsTrafficModel::NextDecisionS(const FOsdsRibbon& R, int32 Dir, double S, double SkipNearS, bool& bEnd)
 {
 	const int32 N = R.St.Num();
+	const double WayEndS = TravelEndS(R, Dir, S);
 	auto IsCut = [&](int32 I)
 	{
 		return (R.Sides[0].Cut.IsValidIndex(I) && R.Sides[0].Cut[I]) || (R.Sides[1].Cut.IsValidIndex(I) && R.Sides[1].Cut[I]);
@@ -349,14 +364,20 @@ double OsdsTrafficModel::NextDecisionS(const FOsdsRibbon& R, int32 Dir, double S
 	for (int32 K = 0; K < N; ++K)
 	{
 		const int32 I = Dir > 0 ? K : N - 1 - K;
+		if (Dir * (R.St[I].S - WayEndS) > 0.0) break;
 		if (Dir * (R.St[I].S - S) <= 2.0 || !IsCut(I) || FMath::Abs(R.St[I].S - SkipNearS) < 15.0) continue;
 		int32 J = I;
-		while (J + Dir >= 0 && J + Dir < N && IsCut(J + Dir)) J += Dir;
+		while (J + Dir >= 0 && J + Dir < N && IsCut(J + Dir))
+		{
+			J += Dir;
+			// The road turns one-way against this car inside the junction: it leaves here, never straight on.
+			if (Dir * (R.St[J].S - WayEndS) > 0.0) { bEnd = true; return WayEndS; }
+		}
 		bEnd = false;
 		return 0.5 * (R.St[I].S + R.St[J].S);
 	}
 	bEnd = true;
-	return Dir > 0 ? R.St.Last().S : R.St[0].S;
+	return WayEndS;
 }
 
 // ---------------------------------------------------------------------------- car
@@ -491,7 +512,10 @@ bool AOsdsTraffic::ChooseAt(AOsdsTrafficCar& Car, double DecisionS, bool bAtEnd)
 	TArray<FOption> Options;
 	TArray<FOption> UTurns;
 	// At a junction along the ribbon, straight on is the likeliest way.
-	if (!bAtEnd) Options.Add({ Car.Tile, Car.Ribbon, Car.Dir, DecisionS, 0.0, 3.0 });
+	// Not where the road turns one-way against this car just past it.
+	const double WayEndS = OsdsTrafficModel::TravelEndS(*R, Car.Dir, DecisionS);
+	const bool bClosedAhead = FMath::Abs(WayEndS - (Car.Dir > 0 ? R->St.Last().S : R->St[0].S)) > 0.01 && FMath::Abs(WayEndS - DecisionS) < 15.0;
+	if (!bAtEnd && !bClosedAhead) Options.Add({ Car.Tile, Car.Ribbon, Car.Dir, DecisionS, 0.0, 3.0 });
 	// What meets this end: the same street carrying on (a tile seam) or a crossing road.
 	int32 CrossRank = MIN_int32;
 	double CrossHalfW = 0.0;
@@ -548,7 +572,7 @@ bool AOsdsTraffic::ChooseAt(AOsdsTrafficCar& Car, double DecisionS, bool bAtEnd)
 				for (const int32 Dir : { 1, -1 })
 				{
 					if (Other.St[I].Travel != 0 && Other.St[I].Travel != Dir) continue;
-					const double Left = Dir > 0 ? Other.St.Last().S - EntryS : EntryS - Other.St[0].S;
+					const double Left = FMath::Abs(OsdsTrafficModel::TravelEndS(Other, Dir, EntryS) - EntryS);
 					if (Left < 15.0) continue;
 					const FVector2d Heading = Tn * static_cast<double>(Dir);
 					const double Turn = SignedAngleDeg(End.Heading, Heading);
@@ -744,8 +768,10 @@ void AOsdsTraffic::Advance(AOsdsTrafficCar& Car, double Dt, const FVector& Playe
 		}
 		if (OtherProbe > 0.0 && InPath(OtherM, OtherHeading, OtherProbe, HereM) >= 0.0)
 		{
+			// One that pulled away from a stop sign waits for the one that had none; else the one on the right goes.
+			const bool bMeLate = Car.StopState == 3, bOtherLate = OtherCar && OtherCar->StopState == 3;
 			const FVector2d Right(-Fwd.Y, Fwd.X);
-			if (FVector2d::DotProduct(OtherM - HereM, Right) < 0.0) return;
+			if (bMeLate != bOtherLate ? bOtherLate : FVector2d::DotProduct(OtherM - HereM, Right) < 0.0) return;
 		}
 		// Three or four cars round a junction can each wait for the next: after 6 s the one that
 		// has stood longest (ties by identity) creeps through, and the others wait for it.
@@ -765,9 +791,49 @@ void AOsdsTraffic::Advance(AOsdsTrafficCar& Car, double Dt, const FVector& Playe
 	// The player never gives way to traffic by rule here: traffic always waits for the player.
 	if (!PlayerHeading.IsNearlyZero()) Crossing(PlayerCm, PlayerHeading, PlayerVelCm.Size2D() / 100.0, -1.0, nullptr);
 
+	// A player braking for a red light will stop at it: nobody waits for them.
+	bool bPlayerStops = false;
+	const double PlayerMps = PlayerVelCm.Size2D() / 100.0;
+	if (const AOsdsSignals* Signals = CachedSignals.Get(); Signals && PlayerMps > 1.0)
+	{
+		FVector Line;
+		bPlayerStops = Signals->IsStopFor(PlayerCm, FVector2D(PlayerHeading), 60.0, Line) && FVector::Dist2D(Line, PlayerCm) / 100.0 > PlayerMps * PlayerMps / 8.0;
+	}
+	// Going straight on, a driver looks ahead too: someone crossing who will be in the way when this car gets there
+	// (4.2; the Owner: traffic "not yielding": only turning cars looked, the rest saw a car once it stood in the path).
+	if (!Car.bTurning && Car.StopState != 1 && Car.StopState != 2 && Car.Speed > 0.5)
+	{
+		OsdsTrafficModel::FTurnPath Ahead;
+		const double Look = FMath::Clamp(Car.Speed * 3.0, 10.0, 40.0);
+		Ahead.P = { HereM, HereM + Fwd * Look };
+		Ahead.H = { Fwd, Fwd };
+		Ahead.D = { 0.0, Look };
+		Ahead.LengthM = Look;
+		auto Will = [&](const FVector& OtherCm, const FVector2d& OtherV, double OtherLength, int32 Reason)
+		{
+			const double V = OtherV.Size();
+			if (V < 1.0 || FMath::Abs(OtherCm.Z - Here.LocationCm.Z) > 300.0 || FMath::Abs(FVector2d::DotProduct(OtherV / V, Fwd)) > 0.85) return;
+			const double D = OsdsTrafficModel::TurnConflictM(Ahead, 0.0, Car.Speed, 0.5 * (Car.LengthM + OtherLength), FVector2d(OtherCm.X, OtherCm.Y) / 100.0, OtherV);
+			// Across its path already: it clears the road rather than stop broadside in it.
+			if (D < 0.5 * Car.LengthM) return;
+			const double G = FMath::Max(D - 0.5 * Car.LengthM - 1.0, 0.05);
+			if (Gap < 0.0 || G < Gap) { Gap = G; Closing = Car.Speed; Why = Reason; BlockerCm = OtherCm; }
+		};
+		for (const AOsdsTrafficCar* Other : Cars)
+		{
+			if (!Other || Other == &Car || Other->Ribbon == INDEX_NONE || Other->bTurning || Other->bYielding || Other->bAtSignal || Other->StopState == 1 || Other->StopState == 2) continue;
+			const bool bMeLate = Car.StopState == 3, bOtherLate = Other->StopState == 3;
+			const FVector2d To((Other->GetActorLocation().X - Here.LocationCm.X) / 100.0, (Other->GetActorLocation().Y - Here.LocationCm.Y) / 100.0);
+			if (bMeLate != bOtherLate ? bOtherLate : FVector2d::DotProduct(To, FVector2d(-Fwd.Y, Fwd.X)) < 0.0) continue;
+			const double Yaw = FMath::DegreesToRadians(Other->GetActorRotation().Yaw);
+			Will(Other->GetActorLocation(), FVector2d(FMath::Cos(Yaw), FMath::Sin(Yaw)) * Other->Speed, Other->LengthM, 3);
+		}
+		if (!bPlayerStops) Will(PlayerCm, FVector2d(PlayerVelCm.X, PlayerVelCm.Y) / 100.0, 4.2, 2);
+	}
+
 	// Speed: the class's limit, and slower into a turn (about 0.25 g round a corner).
 	double V0 = Car.DesiredSpeed;
-	const double EndS = Car.Dir > 0 ? R->St.Last().S : R->St[0].S;
+	const double EndS = OsdsTrafficModel::TravelEndS(*R, Car.Dir, Car.S);
 	if (Car.bTurning)
 	{
 		V0 = FMath::Min(V0, FMath::Sqrt(2.5 * Car.Turn.MinRadiusM));
@@ -868,12 +934,13 @@ void AOsdsTraffic::Advance(AOsdsTrafficCar& Car, double Dt, const FVector& Playe
 				if (Blocks(Other->GetActorLocation(), FVector2d(FMath::Cos(Yaw), FMath::Sin(Yaw)), Other->Speed, Other)) bClear = false;
 			}
 			if (bClear && Blocks(PlayerCm, PlayerHeading, PlayerVelCm.Size2D() / 100.0, nullptr)) bClear = false;
-			if (bClear) { Car.StopState = 3; ++StopsPassed; }
+			if (bClear) { Car.StopState = 3; Car.YieldS = Car.WaitS; ++StopsPassed; }
 		}
 	}
 	// A traffic signal ahead showing red (or yellow too late to stop for): its stop line is a
 	// stopped car to the IDM, as a stop sign's is; the front bumper stops at the line.
 	bool bAtSignal = false;
+	Car.bAtSignal = false;
 	if (const AOsdsSignals* Signals = Car.bTurning ? nullptr : CachedSignals.Get())
 	{
 		FVector Line;
@@ -885,6 +952,7 @@ void AOsdsTraffic::Advance(AOsdsTrafficCar& Car, double Dt, const FVector& Playe
 				const double G = FMath::Max(ToLine - 0.5 * Car.LengthM + 2.0, 0.05);
 				if (Gap < 0.0 || G < Gap) { Gap = G; Closing = Car.Speed; Why = 4; BlockerCm = FVector::ZeroVector; }
 				bAtSignal = true;
+				Car.bAtSignal = true;
 				++SignalHolds;
 			}
 		}
@@ -892,8 +960,11 @@ void AOsdsTraffic::Advance(AOsdsTrafficCar& Car, double Dt, const FVector& Playe
 	// A left turn gives way to oncoming traffic (traffic going straight or turning right has
 	// the right of way): hold just short of the junction's centre while anything coming the
 	// other way will reach it within 4.5 s.
-	const bool bLeftTurn =Car.bNextChosen && Car.NextTurnDeg < -30.0 && Car.StopState != 1 && Car.StopState != 2;
-	if (bLeftTurn && Remaining < 25.0)
+	// Any turn also gives way to what crosses (4.2): a right turn to what comes from the left, a left turn to both
+	// sides. Cars that stop or are held by a light do not count.
+	const bool bTurnAhead = !Car.bTurning && Car.bNextChosen && FMath::Abs(Car.NextTurnDeg) > 30.0 && Car.StopState != 1 && Car.StopState != 2;
+	const bool bLeftTurn = bTurnAhead && Car.NextTurnDeg < 0.0;
+	if (bTurnAhead && Remaining < 25.0)
 	{
 		const FPose Centre = PoseAt(Car.Tile, Car.Ribbon, Car.Dir, Car.DecisionS, Car.Lane);
 		auto Oncoming = [&](const FVector& OtherCm, const FVector2d& OtherHeading, double OtherSpeed, bool bPlayer = false)
@@ -904,31 +975,55 @@ void AOsdsTraffic::Advance(AOsdsTrafficCar& Car, double Dt, const FVector& Playe
 			// The gap a left-turner waits for shrinks as it waits in the junction (4.5 s, after 8 s 2.5 s,
 			// after 15 s 1.5 s): it never stands across the junction for good while oncoming cars stream
 			// past (Stonington, Maine: a Corvette held the robot for a minute).
-			const double Window = OsdsTrafficModel::GapWindowS(true, Car.StandS, bPlayer);
+			const double Window = OsdsTrafficModel::GapWindowS(true, Car.YieldS, bPlayer);
 			return Ahead > -2.0 && Ahead < 60.0 && Ahead / OtherSpeed < Window;
+		};
+		bool bCross = false;
+		auto Crosses = [&](const FVector& OtherCm, const FVector2d& OtherHeading, double OtherSpeed, bool bPlayer)
+		{
+			if (OtherSpeed < 1.0 || FMath::Abs(FVector2d::DotProduct(OtherHeading, Fwd)) > 0.7 || FMath::Abs(OtherCm.Z - Here.LocationCm.Z) > 300.0) return false;
+			// Coming from the left it moves to this driver's right.
+			if (!bLeftTurn && FVector2d::DotProduct(OtherHeading, FVector2d(-Fwd.Y, Fwd.X)) < 0.0) return false;
+			const FVector2d ToJ((Centre.LocationCm.X - OtherCm.X) / 100.0, (Centre.LocationCm.Y - OtherCm.Y) / 100.0);
+			const double Ahead = FVector2d::DotProduct(ToJ, OtherHeading);
+			// On another road than the one crossed here: no concern.
+			if (FMath::Abs(FVector2d::CrossProduct(OtherHeading, ToJ)) > 10.0) return false;
+			return Ahead > -2.0 && Ahead < 70.0 && Ahead / OtherSpeed < OsdsTrafficModel::GapWindowS(true, Car.YieldS, bPlayer);
 		};
 		bool bYield = false;
 		for (const AOsdsTrafficCar* Other : Cars)
 		{
 			if (bYield) break;
 			if (!Other || Other == &Car || Other->Ribbon == INDEX_NONE) continue;
+			if (!Other->bTurning && !Other->bYielding && !Other->bAtSignal && Other->StopState != 1 && Other->StopState != 2 && !(Other->StopState == 3 && Car.StopState == 0))
+			{
+				const double A = FMath::DegreesToRadians(Other->GetActorRotation().Yaw);
+				// Past the line already it clears the junction rather than stop in it.
+				if (Remaining > Car.StopBackM && Crosses(Other->GetActorLocation(), FVector2d(FMath::Cos(A), FMath::Sin(A)), Other->Speed, false)) { bYield = bCross = true; break; }
+			}
+			if (!bLeftTurn) continue;
 			const double Yaw = FMath::DegreesToRadians(Other->GetActorRotation().Yaw);
 			bYield = Oncoming(Other->GetActorLocation(), FVector2d(FMath::Cos(Yaw), FMath::Sin(Yaw)), Other->Speed);
 		}
-		if (!bYield) bYield = Oncoming(PlayerCm, PlayerHeading, PlayerVelCm.Size2D() / 100.0, true);
+		if (!bYield && bLeftTurn) bYield = Oncoming(PlayerCm, PlayerHeading, PlayerMps, true);
+		if (!bYield && !bPlayerStops && Crosses(PlayerCm, PlayerHeading, PlayerMps, true)) bYield = bCross = true;
 		if (bYield)
 		{
 			// The stopped car the IDM keeps 2 m behind stands at the junction's centre: the
 			// front bumper waits 2 m short of it.
-			const double G = FMath::Max(Remaining - 0.5 * Car.LengthM, 0.05);
+			// For crossing traffic it waits short of the road it would enter.
+			const double G = FMath::Max(Remaining - 0.5 * Car.LengthM - (bCross ? FMath::Max(Car.StopBackM - 2.0, 0.0) : 0.0), 0.05);
 			if (Gap < 0.0 || G < Gap) { Gap = G; Closing = Car.Speed; Why = 5; }
 			if (!Car.bYielding) ++LeftTurnYields;
 		}
 		Car.bYielding = bYield;
+		// Kept while it creeps off, or the gap it just took would count as too short again.
+		if (bYield && Car.Speed < 1.0) Car.YieldS += Dt;
 	}
 	else
 	{
 		Car.bYielding = false;
+		Car.YieldS = 0.0;
 	}
 	Car.Why = Why; Car.BlockerCm = BlockerCm;
 	const double Accel = OsdsTrafficModel::IdmAcceleration(Car.Speed, V0, Gap, Closing);
@@ -972,7 +1067,7 @@ void AOsdsTraffic::Advance(AOsdsTrafficCar& Car, double Dt, const FVector& Playe
 		Car.LastDecisionS = Car.DecisionS;
 	}
 	// Past a turn or the end: onto the chosen successor, the jump eased out.
-	const double Over = Car.bTurning ? -1.0 : Car.bNextChosen && !Car.bNextStraight ? Car.Dir * (Car.S - Car.DecisionS) : (Car.Dir > 0 ? Car.S - R->St.Last().S : R->St[0].S - Car.S);
+	const double Over = Car.bTurning ? -1.0 : Car.bNextChosen && !Car.bNextStraight ? Car.Dir * (Car.S - Car.DecisionS) : Car.Dir * (Car.S - EndS);
 	if (Over > 0.0)
 	{
 		if (!Car.bNextChosen && !ChooseAt(Car, EndS, true))
@@ -1191,9 +1286,11 @@ bool AOsdsTraffic::Spawn(const FVector& FocusCm, const FVector& PlayerFwd, const
 		const FOsdsRibbon& R = Build->Roads.Ribbons[RibbonIndex];
 		if (R.bService || R.bTrack || R.Class == TEXT("service") || R.St.Num() < 2 || R.Length() < 40.0 || CrossesAtGradeCached(TileId, Build->Roads.Ribbons, RibbonIndex)) continue;
 		const double S = R.St[0].S + 10.0 + Unit(Random) * (R.Length() - 20.0);
-		const int32 Travel = R.St[R.St.Num() / 2].Travel;
-		const int32 Dir = Travel != 0 ? Travel : (Unit(Random) < 0.5 ? 1 : -1);
 		const int32 SpawnStation = FMath::Clamp(Algo::LowerBound(R.St, S, [](const FOsdsRibbonStation& St, double V) { return St.S < V; }), 0, R.St.Num() - 1);
+		// The way of the road where the car appears, not of its middle station.
+		const int32 Travel = R.St[SpawnStation].Travel;
+		const int32 Dir = Travel != 0 ? Travel : (Unit(Random) < 0.5 ? 1 : -1);
+		if (FMath::Abs(OsdsTrafficModel::TravelEndS(R, Dir, S) - S) < 10.0) continue;
 		const int32 SpawnLane = static_cast<int32>(NextRandom(Random) % static_cast<uint32>(OsdsTrafficModel::LaneCount(R, SpawnStation, Dir)));
 		const FPose Pose = PoseAt(TileId, RibbonIndex, Dir, S, SpawnLane);
 		if (!Pose.bValid) continue;
@@ -1240,6 +1337,20 @@ bool AOsdsTraffic::Spawn(const FVector& FocusCm, const FVector& PlayerFwd, const
 		return true;
 	}
 	return false;
+}
+
+int32 AOsdsTraffic::CountWrongWay() const
+{
+	int32 Count = 0;
+	for (const AOsdsTrafficCar* Car : Cars)
+	{
+		const FOsdsRibbon* R = Car && Car->Ribbon != INDEX_NONE && !Car->bTurning ? GetRibbon(Car->Tile, Car->Ribbon) : nullptr;
+		if (!R) continue;
+		const int32 Station = FMath::Clamp(Algo::LowerBound(R->St, Car->S, [](const FOsdsRibbonStation& St, double V) { return St.S < V; }), 0, R->St.Num() - 1);
+		const int32 Behind = FMath::Clamp(Station - (Car->Dir > 0 ? 1 : 0), 0, R->St.Num() - 1);
+		Count += R->St[Behind].Travel == -Car->Dir ? 1 : 0;
+	}
+	return Count;
 }
 
 int32 AOsdsTraffic::CountStuckCars(double Seconds) const
@@ -1359,8 +1470,8 @@ void AOsdsTraffic::Tick(float DeltaSeconds)
 			}
 		}
 		UE_LOG(LogTemp, Display, TEXT("OSDS traffic wheels: %d of %d moving cars drawn rolling; largest drawn steer %.1f deg"), Rolling, Moving, MaxSteerDeg);
-		UE_LOG(LogTemp, Display, TEXT("OSDS traffic: %d cars (%d heard), %d moving, %d waiting at stops, %d standing elsewhere (lane %d, player %d, crossing %d, stop line %d, giving way %d, none %d), mean %.1f m/s, %d ribbon changes, %d lane changes, %d left-turn yields, %d spawned, %d stops passed; %d stuck over 20 s (lane %d, player %d, crossing %d, stop line %d, giving way %d, none %d)"),
-			Cars.Num(), Heard, Moving, AtStops, Standing, WhyCount[1], WhyCount[2], WhyCount[3], WhyCount[4], WhyCount[5], WhyCount[0], Cars.Num() ? Sum / Cars.Num() : 0.0, RibbonChanges, LaneChanges, LeftTurnYields, Spawned, StopsPassed, Stuck, StuckWhy[1], StuckWhy[2], StuckWhy[3], StuckWhy[4], StuckWhy[5], StuckWhy[0]);
+		UE_LOG(LogTemp, Display, TEXT("OSDS traffic: %d cars (%d heard), %d moving, %d waiting at stops, %d standing elsewhere (lane %d, player %d, crossing %d, stop line %d, giving way %d, none %d), mean %.1f m/s, %d ribbon changes, %d lane changes, %d yields at turns, %d going the wrong way, %d spawned, %d stops passed; %d stuck over 20 s (lane %d, player %d, crossing %d, stop line %d, giving way %d, none %d)"),
+			Cars.Num(), Heard, Moving, AtStops, Standing, WhyCount[1], WhyCount[2], WhyCount[3], WhyCount[4], WhyCount[5], WhyCount[0], Cars.Num() ? Sum / Cars.Num() : 0.0, RibbonChanges, LaneChanges, LeftTurnYields, CountWrongWay(), Spawned, StopsPassed, Stuck, StuckWhy[1], StuckWhy[2], StuckWhy[3], StuckWhy[4], StuckWhy[5], StuckWhy[0]);
 	}
 	const int32 CarsSetting = FMath::Max(0, CVarTrafficCars.GetValueOnGameThread());
 	const float Share = CVarTrafficShare.GetValueOnGameThread();

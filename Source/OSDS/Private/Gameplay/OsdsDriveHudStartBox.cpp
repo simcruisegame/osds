@@ -467,7 +467,7 @@ void FOsdsDriveHud::DrawStartBox(AOsdsHUD& Hud)
 		const FVector2D Size = Measure(Text, EWeight::Bold, 28.f);
 		const float W = Size.X + P(44.f), H = P(56.f);
 		const float X = (Canvas->ClipX - W) * 0.5f, Y = Canvas->ClipY * 0.62f;
-		RoundRect(X, Y, W, H, P(14.f), Glass(0.9f));
+		Panel(X, Y, W, H, P(14.f));
 		TextAt(Text, EWeight::Bold, 28.f, X + P(22.f), Y + (H - Size.Y) * 0.5f, White(), 0, false, false);
 		return;
 	}
@@ -490,7 +490,7 @@ void FOsdsDriveHud::DrawStartBox(AOsdsHUD& Hud)
 	const FVector2D S1 = Measure(Title, EWeight::Black, 22.f), S2 = Measure(Dist, EWeight::Bold, 22.f);
 	const float W = S1.X + P(12.f) + S2.X + P(32.f), H = P(42.f);
 	const float X = Screen.X - W * 0.5f, Y = Screen.Y - H - P(14.f);
-	RoundRect(X, Y, W, H, P(10.f), Glass(0.9f));
+	Panel(X, Y, W, H, P(10.f));
 	TextAt(Title, EWeight::Black, 22.f, X + P(16.f), Y + (H - S1.Y) * 0.5f, White(), 0, false, false);
 	TextAt(Dist, EWeight::Bold, 22.f, X + P(16.f) + S1.X + P(12.f), Y + (H - S2.Y) * 0.5f, Amber(), 0, true, false);
 	// The pointer down to the box.

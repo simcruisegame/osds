@@ -142,6 +142,25 @@ bool FOsdsTrafficModelTest::RunTest(const FString& Parameters)
 	const double Stop = Follow(0.0, 40.0, V);
 	TestTrue(FString::Printf(TEXT("stops behind a stopped car (%.2f m/s, gap %.2f m)"), V, Stop), V < 0.05 && Stop > 1.5);
 
+	// A two-way street that becomes one-way: the way with it goes on to the end, the way against it leaves before it.
+	{
+		FOsdsRibbon Mixed = Straight(TEXT("residential"), 6.0, 0);
+		const FOsdsRibbonStation First = Mixed.St[0];
+		Mixed.St.Reset();
+		for (int32 I = 0; I <= 10; ++I) { FOsdsRibbonStation St = First; St.S = 10.0 * I; St.Travel = I >= 6 ? 1 : 0; Mixed.St.Add(St); }
+		TestNearlyEqual(TEXT("with the one-way part: to the end"), OsdsTrafficModel::TravelEndS(Mixed, 1, 5.0), 100.0, 1e-6);
+		TestNearlyEqual(TEXT("away from it: to the start"), OsdsTrafficModel::TravelEndS(Mixed, -1, 45.0), 0.0, 1e-6);
+		for (FOsdsRibbonStation& St : Mixed.St) St.Travel = static_cast<int8>(-St.Travel);
+		TestNearlyEqual(TEXT("against it: leaves before it"), OsdsTrafficModel::TravelEndS(Mixed, 1, 5.0), 50.0, 1e-6);
+		// The change lies inside a junction (40-70 m): its middle is past the last legal station.
+		for (FOsdsRibbonSide& Side : Mixed.Sides) { Side.Cut.Init(0, 11); for (int32 I = 4; I <= 7; ++I) Side.Cut[I] = 1; }
+		bool bEnd = false;
+		TestNearlyEqual(TEXT("a junction where it turns one-way: the way ends there"), OsdsTrafficModel::NextDecisionS(Mixed, 1, 5.0, -1e9, bEnd), 50.0, 1e-6);
+		TestTrue(TEXT("so straight on is no choice"), bEnd);
+		OsdsTrafficModel::NextDecisionS(Mixed, -1, 95.0, -1e9, bEnd);
+		TestFalse(TEXT("the other way drives through"), bEnd);
+	}
+
 	// Lanes: a two-way residential street keeps traffic on the right, each way.
 	const FOsdsRibbon Two = Straight(TEXT("residential"), 6.0, 0);
 	const double Along = OsdsTrafficModel::LaneOffsetM(Two, 1, 1), Against = OsdsTrafficModel::LaneOffsetM(Two, 1, -1);

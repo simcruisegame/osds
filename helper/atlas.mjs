@@ -112,7 +112,7 @@ async function photograph16(x,y){
   'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/export?bbox='+bounds+'&bboxSR=3857&imageSR=3857&size=1024,1024&format=jpg&f=image'];
  for(const url of urls){
   try{
-   const photo=await readCached(id,url,30*day,null,30000); // the ImageServer renders on request: slower than a cached map tile
+   const photo=await readCached(id,url,180*day,null,30000); // the ImageServer renders on request: slower than a cached map tile
    if(isJpeg(photo)){const naip=url.includes('NAIP');try{fs.writeFileSync(naip?mark:file+'.basemap','')}catch{}return {aerial16:id,naip,requests}}
   }catch{}
   fs.rmSync(file,{force:true});
@@ -148,7 +148,7 @@ async function chunk(X,Y){
  // Bridge end heights shared between the tiles a deck crosses (tiny local files).
  const memo={get:key=>{try{return JSON.parse(fs.readFileSync(path.join(cache,'bridge-end-v1-'+key+'.json'),'utf8')).z}catch{return undefined}},
   set:(key,z)=>{try{fs.writeFileSync(path.join(cache,'bridge-end-v1-'+key+'.json'),JSON.stringify({z:Math.round(z*100)/100}))}catch{}}};
- const terrain=await streamedTerrain(X,Y,tile,null,widths,(x,y)=>data('h-'+x+'-'+y,'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/13/'+x+'/'+y+'.png'),ground,readVector,memo);
+ const terrain=await streamedTerrain(X,Y,tile,null,widths,(x,y)=>data('h-'+x+'-'+y,'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/13/'+x+'/'+y+'.png',180*day),ground,readVector,memo);
  if(measured?.unavailable)terrain.road_grade.elevation_fallback=measured.reason;
  if(!args.includes('--without-road-banks'))applyRoadBanks(X,Y,tile,widths,terrain,cachedBankSurface(X,Y,cache));
  const roads=[],buildings=buildingRows(tile.layers.building,X,Y),land=[],pois=[];

@@ -60,6 +60,19 @@ namespace OsdsWindowRole
 		const int32 Q = FMath::Clamp(FMath::RoundToInt(Share * 9.0), 0, 9);
 		return (static_cast<float>((bPairs ? 10 : 0) + Q) + 0.5f) / 48.f;
 	}
+	/**
+	 * Has this bay a window? The building shader works out the same thing in whole numbers (OsdsWorldResources),
+	 * so the real frames stand round the drawn panes. Q: the share in ninths.
+	 */
+	inline bool HasWindow(int32 Bay, int32 SeedBin, int32 Q, bool bPairs)
+	{
+		if (Q >= 9) return true;
+		const int32 Key = bPairs ? FMath::FloorToInt(Bay * 0.5) : Bay;
+		const uint32 A = static_cast<uint32>(Key + 28900) % 289u;
+		const uint32 C = (A * A * 34u + A + static_cast<uint32>(SeedBin)) % 289u;
+		const uint32 D = (C * C * 34u + C) % 289u;
+		return (D + 0.5) / 289.0 <= Q / 9.0;
+	}
 }
 
 /**
@@ -244,6 +257,9 @@ struct OSDS_API FOsdsTileBuild
 	int32 TerrainN = 0;
 	TArray<float> TerrainHeights;
 	TArray<float> NaturalHeights;
+	/** The level (m) of the drawn water in each of WaterCells x WaterCells squares, far below ground where there is none; empty without water. */
+	TArray<float> WaterLevels;
+	int32 WaterCells = 0;
 
 	// Transitions (ADR 0008): bit i = EOsdsTransition i has a ground vertex in this tile; ground vertices a road's
 	// blend reaches; of those, vertices whose row has a zero width (the realism lint: must be 0).
@@ -332,6 +348,14 @@ struct OSDS_API FOsdsTileBuild
 
 	/** Terrain height (m) of the fine grid at tile metres (matches the mesh). */
 	double TerrainHeightAt(const FVector2d& P) const;
+	/**
+	 * The one height a thing may stand on (signs, mailboxes, lamps, hydrants): the top of the ground as drawn at P,
+	 * terrain, walk or road, looked for near NearM (so a bridge overhead or a road below is not taken for the ground).
+	 * Valid once the terrain, road and walk meshes are built. NearM is what the caller expects from the road's profile.
+	 */
+	double StandingHeightAt(const FVector2d& P, double NearM) const;
+	/** Frees its lookup once everything stands (about 2 MB a tile, estimate). */
+	void DropStandingIndex() { StandTriangles.Empty(); StandCells.Empty(); bStandReady = false; }
 
 	/** Retain the rendered building outline after the mesh has been installed. */
 	void AddBuildingFootprint(TArray<FVector2d>&& RingM, double BottomM, double TopM);
@@ -352,7 +376,23 @@ private:
 	};
 	TArray<FBuildingFootprint> BuildingFootprints;
 	TMultiMap<FIntPoint, int32> BuildingCells;
+	/** Up-facing road and walk triangles by 4 m cell, filled on the first StandingHeightAt (the build's own thread). */
+	struct FStandTriangle { FVector3f A, B, C; };
+	mutable TArray<FStandTriangle> StandTriangles;
+	mutable TMultiMap<FIntPoint, int32> StandCells;
+	mutable bool bStandReady = false;
 };
+
+/** Rules for what stands beside a road (MUTCD 2A.14 heights are measured from the edge of the travelled way). */
+namespace OsdsStanding
+{
+	/** Ground this far under or over the road's edge is a ditch or a bank: nothing is planted there (estimates). */
+	inline bool CanPlant(double GroundM, double EdgeM) { return GroundM >= EdgeM - 1.0 && GroundM <= EdgeM + 0.8; }
+	/** What a sign's mounting height counts from: the road's edge, but never under the ground, nor more than 0.5 m over it (estimate). */
+	inline double SignBaseM(double GroundM, double EdgeM) { return FMath::Max(GroundM, FMath::Min(EdgeM, GroundM + 0.5)); }
+	/** The road height a mailbox is set to: never over its own ground, nor more than 0.25 m under it (estimate). */
+	inline double MailboxRoadM(double GroundM, double EdgeM) { return FMath::Clamp(EdgeM, GroundM - 0.25, GroundM); }
+}
 
 namespace OsdsTileBuilder
 {

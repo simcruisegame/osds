@@ -4,6 +4,7 @@
 
 #include "World/OsdsCarlaCatalog.h"
 #include "Presentation/OsdsCarAssets.h"
+#include "Presentation/OsdsCarMaterialLibrary.h"
 #include "Presentation/OsdsCarModelRig.h"
 #include "Presentation/OsdsGltfModel.h"
 #include "Rendering/OsdsShaderSafety.h"
@@ -59,6 +60,8 @@ namespace
 		ETint Tint = ETint::None;
 		float Rough = 0.6f;
 		float Metal = 0.f;
+		/** The model's own maps (files), empty: none. */
+		FString BaseFile, NormalFile, OrmFile;
 	};
 
 	struct FGlbModel
@@ -229,7 +232,11 @@ namespace
 		if (!Parent) return nullptr;
 		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Parent, GetTransientPackage());
 		M->SetVectorParameterValue(TEXT("Factor"), S.Colour);
-		M->SetScalarParameterValue(TEXT("OrmSource"), 0.f);
+		if (UTexture2D* Base = S.BaseFile.IsEmpty() ? nullptr : OsdsCarMaterials::LoadTexture(S.BaseFile, true, false)) M->SetTextureParameterValue(TEXT("BaseTex"), Base);
+		if (UTexture2D* Normal = S.NormalFile.IsEmpty() ? nullptr : OsdsCarMaterials::LoadTexture(S.NormalFile, false, true)) M->SetTextureParameterValue(TEXT("NormalTex"), Normal);
+		UTexture2D* Orm = S.OrmFile.IsEmpty() ? nullptr : OsdsCarMaterials::LoadTexture(S.OrmFile, false, false);
+		if (Orm) M->SetTextureParameterValue(TEXT("OrmMasks"), Orm);
+		M->SetScalarParameterValue(TEXT("OrmSource"), Orm ? 2.f : 0.f);
 		M->SetScalarParameterValue(TEXT("Mode"), static_cast<float>(S.Tint));
 		M->SetScalarParameterValue(TEXT("NativeLum"), FMath::Max(Luminance(S.Colour), 1e-3f));
 		M->SetScalarParameterValue(TEXT("Rough"), S.Rough);
@@ -495,6 +502,10 @@ namespace OsdsStreetProps
 				Slot.Colour = M.BaseColorFactor;
 				Slot.Rough = M.RoughnessFactor;
 				Slot.Metal = M.MetallicFactor;
+				auto File = [&Gltf](int32 Image) { return Gltf.ImageFiles.IsValidIndex(Image) ? Gltf.ImageFiles[Image] : FString(); };
+				Slot.BaseFile = File(M.BaseColorImage);
+				Slot.NormalFile = File(M.NormalImage);
+				Slot.OrmFile = File(M.MetallicRoughnessImage);
 				// The material's name says which per-place colour paints it: tint1_* (a mailbox's box
 				// and door), tint2_* (its post), anything else keeps its own colour (the red flag).
 				const FString N = M.Name.ToLower();

@@ -80,6 +80,7 @@
 html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 400 18px/1.5 Overpass, "Segoe UI", system-ui, sans-serif; }
 img, video, svg { display: block; max-width: 100%; height: auto; }
+[hidden] { display: none !important; }
 a { color: var(--guide-deep); text-underline-offset: 3px; }
 :focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 h1, h2, h3, p { margin: 0; }
@@ -104,6 +105,12 @@ h2 + p { margin-top: 12px; max-width: 46ch; font-size: clamp(18px, 1.7vw, 22px);
 .start a:not(.go) { color: #fff; }
 .go { display: inline-block; padding: 17px 26px 13px; background: var(--amber); color: var(--asphalt); border-radius: 8px; font-weight: 800; font-size: 21px; line-height: 1.1; text-decoration: none; }
 .go:hover { background: #ffc65c; }
+.watch { padding: 15px 22px 11px; background: rgba(27,33,40,.55); color: #fff; border: 2px solid #fff; border-radius: 8px; font: 700 19px/1.1 Overpass, sans-serif; cursor: pointer; }
+.watch:hover { background: rgba(27,33,40,.85); }
+/* With sound, the film has the screen to itself. */
+.gantry.film .beam, .gantry.film .name, .gantry.film #then, .gantry.film::after { visibility: hidden; }
+.gantry.film > .view { object-fit: contain; object-position: 50% 50%; }
+.gantry.film > img.view { visibility: hidden; }
 .name { position: absolute; z-index: 3; left: var(--gut); top: 18px; }
 .name img { height: 34px; }
 
@@ -161,6 +168,7 @@ footer p { max-width: 90ch; margin-top: 10px; }
 
 <header class="gantry">
   <img class="view" src="images/release-4.2.0/01-hero.jpg" alt="Driving a real US street in OSDS" width="1920" height="1080" fetchpriority="high">
+  <video class="view" id="film" src="media/osds-intro.mp4" width="1920" height="1080" preload="none" muted loop playsinline hidden aria-label="The OSDS film: driving across the US, a stock car race at Daytona and a car in a lake"></video>
   <a class="name" href="https://github.com/simcruisegame/osds"><img src="brand/svg/osds-lockup-horizontal-white.svg" alt="OSDS, the Open Source Driving Simulator"></a>
   <div class="beam">
     <div class="exit">Version 4.2</div>
@@ -173,6 +181,7 @@ footer p { max-width: 90ch; margin-top: 10px; }
   </div>
   <div class="start">
     <a class="go" href="https://github.com/simcruisegame/osds/releases/tag/v4.2.0">Download for Windows</a>
+    <button class="watch" id="watch" type="button">Watch the film with sound</button>
     <span id="then">In the game, press <b>/</b> and type the same street.</span>
   </div>
 </header>
@@ -299,6 +308,31 @@ street.addEventListener('input', () => {
   b.textContent = name; key.textContent = '/';
   then.replaceChildren('In the game, press ', key, ' and type ', b, ' with your town.');
 });
+</script>
+<script>
+// The film runs silently behind the sign, unless the visitor asked for less motion or less data. The button plays it from the start with sound.
+(() => {
+  const film = document.getElementById('film'), watch = document.getElementById('watch'), top = film.closest('.gantry');
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches || (navigator.connection && navigator.connection.saveData);
+  const quiet = () => {
+    top.classList.remove('film');
+    film.muted = film.loop = true;
+    watch.textContent = 'Watch the film with sound';
+    if (still) { film.pause(); film.hidden = true; } else film.play().catch(() => { film.hidden = true; });
+  };
+  film.addEventListener('playing', () => { film.hidden = false; });
+  film.addEventListener('ended', quiet);
+  film.addEventListener('error', () => { film.hidden = true; watch.hidden = true; });
+  watch.addEventListener('click', () => {
+    if (top.classList.contains('film')) return quiet();
+    top.classList.add('film');
+    film.hidden = film.muted = film.loop = false;
+    film.currentTime = 0;
+    watch.textContent = 'Close the film';
+    film.play().catch(quiet);
+  });
+  if (!still) film.play().catch(() => {});
+})();
 </script>
 </body>
 </html>

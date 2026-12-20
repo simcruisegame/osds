@@ -449,6 +449,9 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 		Mesh->ClearCollisionConvexMeshes(); // public; it rebuilds the collision once
 	});
 
+	Surfaces->WaterLevels = InBuild->WaterLevels;
+	Surfaces->WaterCells = InBuild->WaterCells;
+	Surfaces->TileSizeM = InBuild->TileSizeM;
 	{
 		FScopeLock Lock(&SurfaceLock);
 		SurfaceMap = Surfaces;
@@ -969,6 +972,20 @@ void AOsdsWorldTile::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	ParkedCars.Reset();
 	ParkedWaiting.Reset();
 	Super::EndPlay(EndPlayReason);
+}
+
+double AOsdsWorldTile::WaterDepthM(const FVector& GroundCm) const
+{
+	TSharedPtr<const FSurfaceMap, ESPMode::ThreadSafe> Map;
+	{
+		FScopeLock Lock(&SurfaceLock);
+		Map = SurfaceMap;
+	}
+	if (!Map.IsValid() || Map->WaterLevels.IsEmpty() || Map->TileSizeM <= 0.0) return 0.0;
+	const FVector Local = (GroundCm - GetActorLocation()) / 100.0;
+	const int32 I = FMath::FloorToInt32(Local.X / Map->TileSizeM * Map->WaterCells), J = FMath::FloorToInt32(Local.Y / Map->TileSizeM * Map->WaterCells);
+	if (I < 0 || J < 0 || I >= Map->WaterCells || J >= Map->WaterCells) return 0.0;
+	return FMath::Max(0.0, static_cast<double>(Map->WaterLevels[J * Map->WaterCells + I]) - Local.Z);
 }
 
 EOsdsTileLayer AOsdsWorldTile::LayerAtFace(int32 FaceIndex) const

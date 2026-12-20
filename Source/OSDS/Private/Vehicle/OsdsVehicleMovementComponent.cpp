@@ -14,6 +14,7 @@
 #include "PhysicsEngine/BodyInstance.h"
 #include "PhysicsProxy/SingleParticlePhysicsProxy.h"
 #include "Vehicle/CarDefinitionLoader.h"
+#include "Vehicle/OsdsSurfaceKind.h"
 #include "Vehicle/OsdsUnits.h"
 #include "World/OsdsWorldTile.h"
 #include "HAL/IConsoleManager.h"
@@ -400,7 +401,12 @@ static void StepVehicleOnPhysicsThread(FOsdsVehiclePhysicsState& S, double Delta
 			Tile->SurfaceAtFace(Hit.FaceIndex, DryGrip, WetLoss, Kind);
 		}
 		OutHit.SurfaceKind = Kind;
-		OutHit.SurfaceGrip = DryGrip * (1.f - WetLoss * Wetness);
+		// The bed of a lake or a river: wet ground under water (never a road or a bridge beside it).
+		if (Kind == static_cast<uint8>(EOsdsSurfaceKind::Grass))
+		{
+			OutHit.WaterDepthM = CastChecked<AOsdsWorldTile>(Hit.GetActor())->WaterDepthM(Hit.ImpactPoint);
+		}
+		OutHit.SurfaceGrip = DryGrip * (1.f - WetLoss * (OutHit.WaterDepthM > 0.0 ? 1.f : Wetness));
 		return true;
 	};
 

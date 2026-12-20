@@ -382,7 +382,8 @@ void FOsdsDriveHud::DrawCornerCard(AOsdsHUD& Hud)
 	const float W = P(20.f) + ArrowBox + P(14.f) + FMath::Max(float(S1.X) + P(18.f) + float(S3.X), float(S2.X)) + P(24.f);
 	const float X = (Canvas->ClipX - W) * 0.5f, Y = P(28.f);
 	const FLinearColor Fill = bBrakeNow ? FLinearColor(0.75f, 0.08f, 0.06f, 0.92f) : bSoon ? FLinearColor(0.85f, 0.55f, 0.05f, 0.92f) : Glass(0.9f);
-	RoundRect(X, Y, W, H, P(14.f), Fill);
+	if (bBrakeNow || bSoon) RoundRect(X, Y, W, H, P(14.f), Fill);
+	else Panel(X, Y, W, H, P(14.f));
 	// The arrow: how far the corner turns, as a guide sign's arrow.
 	const bool bLeft = C->Direction > 0;
 	const EOsdsTurn Turn = C->AngleDeg < 45.0 ? (bLeft ? EOsdsTurn::SlightLeft : EOsdsTurn::SlightRight)

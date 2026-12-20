@@ -21,6 +21,8 @@
 #include "Engine/StaticMesh.h"
 #include "Environment/OsdsRain.h"
 #include "Gameplay/OsdsTyreMarks.h"
+#include "Gameplay/OsdsUiPanel.h"
+#include "Gameplay/OsdsDunk.h"
 #include "Presentation/OsdsCarClock.h"
 #include "Presentation/OsdsCarMaterialLibrary.h"
 #include "Presentation/OsdsCarMirror.h"
@@ -146,6 +148,8 @@ int32 UOsdsBuildWorldMaterialsCommandlet::Main(const FString& Params)
 	};
 	SaveCopy(OsdsCarClock::Get(), TEXT("/Game/Vehicle/Materials/M_OsdsCarClock"));
 	SaveCopy(OsdsCarScreen::Get(), TEXT("/Game/Vehicle/Materials/M_OsdsCarScreen"));
+	SaveCopy(OsdsUiPanel::GetMaterial(), TEXT("/Game/World/Materials/M_OsdsUiPanel"));
+	SaveCopy(FOsdsDunk::GetMaterial(), TEXT("/Game/World/Materials/M_OsdsDunk"));
 	SaveCopy(OsdsCarMirror::Get(), TEXT("/Game/Vehicle/Materials/M_OsdsCarMirror"));
 	SaveCopy(OsdsLowBeamPattern::Get(), TEXT("/Game/Vehicle/Materials/LF_OsdsLowBeam"));
 	SaveCopy(OsdsRain::GetMaterial(), FPackageName::ObjectPathToPackageName(FString(OsdsRain::MaterialPath())));

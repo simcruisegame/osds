@@ -256,7 +256,14 @@ bool FOsdsThemeTest::RunTest(const FString& Parameters)
 {
 	using namespace OsdsTheme;
 	TestTrue(TEXT("the Overpass files are in data/fonts/overpass"), HasOverpass());
-	TestEqual(TEXT("guide green"), Guide().ToFColor(true), FColor(0x0A, 0x5C, 0x3A));
+	// Text on the row the player is on and on a row at rest: WCAG AA (4.5) on the darkest and the brightest metal.
+	auto Contrast = [](const FLinearColor& A, const FLinearColor& B)
+	{
+		const float La = A.GetLuminance() + 0.05f, Lb = B.GetLuminance() + 0.05f;
+		return FMath::Max(La, Lb) / FMath::Min(La, Lb);
+	};
+	TestTrue(TEXT("dark text reads on aluminium"), Contrast(EngravedSoft(), FLinearColor(0.40f, 0.40f, 0.40f)) > 4.5f && Contrast(Engraved(), FLinearColor(0.40f, 0.40f, 0.40f)) > 4.5f);
+	TestTrue(TEXT("light text reads on carbon"), Contrast(White(), FLinearColor(0.11f, 0.11f, 0.11f)) > 4.5f);
 	TestEqual(TEXT("course magenta"), Course().ToFColor(true), FColor(0xE2, 0x3A, 0x9C));
 	TestEqual(TEXT("a font for 34 px is 25.5 pt"), Font(EWeight::ExtraBold, 34.f).Size, 25.5f);
 	TestEqual(TEXT("LB is the previous page"), NavOf(EKeys::Gamepad_LeftShoulder), ENav::PrevPage);

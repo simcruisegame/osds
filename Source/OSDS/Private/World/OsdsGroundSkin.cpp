@@ -13,6 +13,7 @@
 #include "Interfaces/IHttpRequest.h"
 #include "Interfaces/IHttpResponse.h"
 #include "Live/OsdsNeuralDetail.h"
+#include "Live/OsdsSavedPlaces.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "World/OsdsGeo.h"
@@ -299,6 +300,7 @@ namespace OsdsGroundSkin
 	{
 		int32 W = 0, H = 0;
 		if (!IFileManager::Get().FileExists(*Path) || !UOsdsWorldResources::DecodeImageFile(Path, Out, W, H) || W != H || W < 512 || !IsPhotograph(Out)) return false;
+		OsdsSavedPlaces::Touch(Path);
 		// A third of the way (estimate): the source photograph's colours are the better ones (Daytona's striped green
 		// tri-oval is brown in the basemap), and the pull softens a change of flight between two tiles.
 		MatchColours(Out, W, Base, BaseSize, 0.33f);

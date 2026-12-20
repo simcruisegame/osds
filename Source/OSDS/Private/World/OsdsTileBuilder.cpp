@@ -627,6 +627,50 @@ int32 FOsdsTileBuild::NumTriangles() const
 	return N;
 }
 
+double FOsdsTileBuild::StandingHeightAt(const FVector2d& PointM, double NearM) const
+{
+	const FVector2d P(FMath::Clamp(PointM.X, 0.0, TileSizeM), FMath::Clamp(PointM.Y, 0.0, TileSizeM));
+	constexpr double CellM = 4.0, WindowM = 1.5; // the window: more than any walk or bank, less than a bridge's headroom
+	if (!bStandReady)
+	{
+		bStandReady = true;
+		for (const EOsdsTileLayer Layer : { EOsdsTileLayer::Asphalt, EOsdsTileLayer::Concrete })
+		{
+			const FOsdsMeshData& M = Layers[static_cast<int32>(Layer)];
+			for (int32 t = 0; t + 2 < M.Indices.Num(); t += 3)
+			{
+				const int32 I0 = M.Indices[t];
+				if (M.Normals[I0].Z < 0.5) continue; // a face or an underside, not a top
+				const FVector3f A = FVector3f(FVector(M.Positions[I0]) * 0.01), B = FVector3f(FVector(M.Positions[M.Indices[t + 1]]) * 0.01), C = FVector3f(FVector(M.Positions[M.Indices[t + 2]]) * 0.01);
+				const int32 Index = StandTriangles.Add({ A, B, C });
+				const int32 X0 = FMath::FloorToInt(FMath::Min3(A.X, B.X, C.X) / CellM), X1 = FMath::FloorToInt(FMath::Max3(A.X, B.X, C.X) / CellM);
+				const int32 Y0 = FMath::FloorToInt(FMath::Min3(A.Y, B.Y, C.Y) / CellM), Y1 = FMath::FloorToInt(FMath::Max3(A.Y, B.Y, C.Y) / CellM);
+				for (int32 Y = Y0; Y <= Y1; ++Y) for (int32 X = X0; X <= X1; ++X) StandCells.Add(FIntPoint(X, Y), Index);
+			}
+		}
+	}
+	double Top = -1e9, Closest = NearM, Gap = 1e9;
+	auto Try = [&](double Z)
+	{
+		const double D = FMath::Abs(Z - NearM);
+		if (D <= WindowM) Top = FMath::Max(Top, Z);
+		if (D < Gap) { Gap = D; Closest = Z; }
+	};
+	if (TerrainN > 0) Try(TerrainHeightAt(P));
+	for (auto It = StandCells.CreateConstKeyIterator(FIntPoint(FMath::FloorToInt(P.X / CellM), FMath::FloorToInt(P.Y / CellM))); It; ++It)
+	{
+		const FStandTriangle& T = StandTriangles[It.Value()];
+		const double Abx = T.B.X - T.A.X, Aby = T.B.Y - T.A.Y, Acx = T.C.X - T.A.X, Acy = T.C.Y - T.A.Y;
+		const double Det = Abx * Acy - Aby * Acx;
+		if (FMath::Abs(Det) < 1e-9) continue;
+		const double Px = P.X - T.A.X, Py = P.Y - T.A.Y;
+		const double U = (Px * Acy - Py * Acx) / Det, V = (Abx * Py - Aby * Px) / Det;
+		if (U < -1e-4 || V < -1e-4 || U + V > 1.0001) continue;
+		Try(T.A.Z + U * (T.B.Z - T.A.Z) + V * (T.C.Z - T.A.Z));
+	}
+	return Top > -1e8 ? Top : Closest;
+}
+
 double FOsdsTileBuild::TerrainHeightAt(const FVector2d& P) const
 {
 	if (TerrainN <= 0) return 0.0;
@@ -1252,6 +1296,8 @@ namespace OsdsTileBuilder
 		{
 			FOsdsMeshData& Mesh = B.Layer(EOsdsTileLayer::Water);
 			const int32 WaterStep = Upsample; // coarse cells
+			B.WaterCells = Bodies.Num() > 0 ? FMath::DivideAndRoundUp(N, WaterStep) : 0;
+			B.WaterLevels.Init(-1.0e6f, B.WaterCells * B.WaterCells);
 			for (int32 j = 0; j < N; j += WaterStep)
 			for (int32 i = 0; i < N; i += WaterStep)
 			{
@@ -1263,6 +1309,7 @@ namespace OsdsTileBuilder
 				}
 				if (Body == INDEX_NONE) continue;
 				const double Z = Bodies[Body].Level;
+				B.WaterLevels[j / WaterStep * B.WaterCells + i / WaterStep] = static_cast<float>(Z);
 				const int32 I1 = FMath::Min(i + WaterStep, N), J1 = FMath::Min(j + WaterStep, N);
 				const FLinearColor Tag(Bodies[Body].bSea ? 1.f : 0.f, 0.f, 0.f, 1.f);
 				const int32 A = Mesh.Add(Cm(FVector2d(i * Cell, j * Cell), Z), FVector::UpVector, Tag);
@@ -2161,9 +2208,12 @@ namespace OsdsTileBuilder
 						const FVector2d Rq = FMath::Lerp(Q0.R, Q1.R, Tq).GetSafeNormal();
 						const FVector2d Spot = Cq + Rq * (Sgn * OutQ);
 						if (!B.Roads.CanStandAt(Spot) || OsdsTileDetail::IsInsideBuilding(Data, Side, Spot)) continue;
+						const double EdgeZ = FMath::Lerp(Q0.Height(HalfWq * Sgn), Q1.Height(HalfWq * Sgn), Tq) + (bKerb ? -OsdsRoadSection::GutterDropM + OsdsRoadSection::CurbFaceM : 0.0);
+						const double StandZ = B.StandingHeightAt(Spot, EdgeZ);
+						if (!OsdsStanding::CanPlant(StandZ, EdgeZ)) continue;
 						Base2 = Spot;
 						Tn = FMath::Lerp(Q0.T, Q1.T, Tq).GetSafeNormal();
-						Ground = FMath::Lerp(Q0.Height(HalfWq * Sgn), Q1.Height(HalfWq * Sgn), Tq) + (bKerb ? -OsdsRoadSection::GutterDropM + OsdsRoadSection::CurbFaceM : 0.0);
+						Ground = OsdsStanding::SignBaseM(StandZ, EdgeZ);
 						bStand = true;
 					}
 					if (!bStand) continue;
@@ -2185,6 +2235,8 @@ namespace OsdsTileBuilder
 				}
 			}
 		}
+
+		B.DropStandingIndex();
 
 		// Every road-mesh vertex needs edge data (#129) or the section keeps no UVs at all.
 		for (const EOsdsTileLayer Layer : { EOsdsTileLayer::Asphalt, EOsdsTileLayer::Concrete })

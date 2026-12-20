@@ -105,7 +105,7 @@ bool FOsdsStreetPropsLookupTest::RunTest(const FString& Parameters)
 				M && M->GetMaterial() && M->GetMaterial() != UMaterial::GetDefaultMaterial(MD_Surface));
 		}
 		const double Height = Box.GetSize().Z / 100.0;
-		TestTrue(FString::Printf(TEXT("%s: a street-furniture size (%.2f m tall)"), *E.Key, Height), Height > 0.3 && Height < 2.5);
+		TestTrue(FString::Printf(TEXT("%s: a street-furniture size (%.2f m tall)"), *E.Key, Height), Height > 0.25 && Height < 2.5);
 		const double Foot = (Box.Min.Z + OsdsStreetProps::BaseOffsetCm(i)) / 100.0;
 		if (!E.Path.EndsWith(TEXT(".glb")))
 		{

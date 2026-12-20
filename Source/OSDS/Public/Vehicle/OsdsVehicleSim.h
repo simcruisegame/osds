@@ -71,6 +71,8 @@ struct FOsdsGroundHit
 	FVector3d NormalM = FVector3d::UnitZ();
 	/** Grip of this surface relative to dry asphalt. */
 	double SurfaceGrip = 1.0;
+	/** The lake or river over this ground (m deep), 0 on land. */
+	double WaterDepthM = 0.0;
 	/** EOsdsSurfaceKind of the face hit, and whether the tyre stands on a kerb (a step carried
 	 *  it, or the steep part of a kerb's concrete). */
 	uint8 SurfaceKind = 0;

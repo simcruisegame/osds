@@ -1783,6 +1783,29 @@ namespace OsdsTileDetail
 						W.Slab(S0, S1, N2, Out0, Out1, Grade - 0.25, Grade + j * Rise / Steps, Concrete, Kind::Terrazzo, 0.0, Ground, false, false);
 					}
 				}
+
+				// A small porch roof on two posts over most house doors (share, pitch and sizes are estimates), where the
+				// wall leaves room under the eaves.
+				const double HoodZ = Zf + 2.36;
+				if (bHome && !bOutbuilding && Unit(Hash(H, 74)) < 0.65 && HoodZ + 0.75 < Top - 0.2)
+				{
+					const FVector2d H0 = D0 - T * 0.55, H1 = D1 + T * 0.55, O = N2 * 1.15;
+					const FLinearColor Roofing = Srgb(TEXT("4A4642"));
+					W.Panel(H0 + O, H1 + O, HoodZ, HoodZ + 0.17, N2, Casing, Kind::Trim, 0.0, Ground);
+					const FVector2d Q[4] = { H0, H1, H1 + O, H0 + O };
+					W.Flat(Q, HoodZ, false, Casing, Kind::Trim);
+					const FVector2D NoUv[4] = { FVector2D(0, 2), FVector2D(1, 2), FVector2D(1, 3), FVector2D(0, 3) };
+					auto Pt = [](const FVector2d& P, double Z) { return FVector3d(P.X, P.Y, Z); };
+					const FVector3d SideA[4] = { Pt(H0, HoodZ), Pt(H0 + O, HoodZ), Pt(H0 + O, HoodZ + 0.17), Pt(H0, HoodZ + 0.67) };
+					const FVector3d SideB[4] = { Pt(H1, HoodZ), Pt(H1 + O, HoodZ), Pt(H1 + O, HoodZ + 0.17), Pt(H1, HoodZ + 0.67) };
+					W.Quad(SideA, FVector(-T.X, -T.Y, 0.0), Casing, NoUv, Kind::Trim);
+					W.Quad(SideB, FVector(T.X, T.Y, 0.0), Casing, NoUv, Kind::Trim);
+					const FVector2d Over = N2 * 1.23; // the shingles run 8 cm past the fascia
+					const FVector3d Slope[4] = { Pt(H0 - T * 0.06, HoodZ + 0.69), Pt(H1 + T * 0.06, HoodZ + 0.69), Pt(H1 + T * 0.06 + Over, HoodZ + 0.17), Pt(H0 - T * 0.06 + Over, HoodZ + 0.17) };
+					W.Quad(Slope, FVector(N2.X * 0.52, N2.Y * 0.52, 1.23).GetSafeNormal(), Roofing, NoUv, Kind::Trim);
+					const double PostFoot = Rise > 0.05 ? Zf : Grade - 0.2;
+					for (const FVector2d& P : { D0 - T * 0.43, D1 + T * 0.31 }) W.Slab(P, P + T * 0.12, N2, 0.84, 0.96, PostFoot, HoodZ, Casing, Kind::Trim, 0.0, Ground, true, false);
+				}
 				return Zf + DoorH;
 			};
 
@@ -1796,6 +1819,104 @@ namespace OsdsTileDetail
 			PlinthColour.A = Wall.A;
 			const float PlinthSeed = bPaintedPlinth ? W.Seed
 				: OsdsWallMaterial::Pack(OsdsMaterialLayer::Code(OsdsWallMaterial::Concrete, OsdsMaterialLayer::IsOn() ? OsdsMaterialLayer::ConcreteCast : 0), FMath::Frac(W.Seed));
+
+			const double PlinthTopM = bPlinth ? PlinthH : 0.15;
+			// Real frames, sills, shutters, corner boards and a frieze on houses; sills, lintels and pilasters on plain
+			// street walls (4.2; the Owner: buildings "a bit thin and lack of detail, especially houses"). The panes and
+			// rooms stay drawn in the shader; these stand round them, so a wall has depth, edges and shadows. Sizes:
+			// 1x4 casing (89 mm), 2 in sill nose, 1x4 corner boards (US house trim stock); depths are estimates.
+			const int32 WinSeedBin = FMath::Clamp(FMath::FloorToInt(FMath::Frac(W.Seed) * 4096.f), 0, 4095);
+			const double WinSeed = WinSeedBin / 4096.0;
+			const double WinBayW = 2.5 + 0.8 * FMath::Frac(WinSeed * 7.13);
+			const double WinW = WinBayW * (0.46 + 0.16 * FMath::Frac(WinSeed * 3.71));
+			auto WallParts = [&](int32 i, const FVector2d& A, const FVector2d& T, const FVector2d& N2, double Len, float Role, int32 Corners)
+			{
+				if (!bDetailed || bCurtain || bMainStreet || bOutbuilding || Arc[i] || PorchEdge[i] || Front[i] || Len < 1.2) return;
+				const bool bBack = !Street[i] && !FrontDir.IsZero() && FVector2d::DotProduct(N2, FrontDir) < -0.7;
+				const bool bPlainWall = !bHome;
+				if (bPlainWall && (!Street[i] || bWorks)) return;
+				const double WallTop = Top + Parapet;
+				static const TCHAR* TrimHex[] = { TEXT("f4f2ec"), TEXT("f4f2ec"), TEXT("f4f2ec"), TEXT("d8cfbd"), TEXT("4a443d") };
+				const FLinearColor Paint = bPlainWall ? (WallMat == OsdsWallMaterial::Brick ? Srgb(TEXT("b8b0a2")) : FLinearColor(Wall.R * 0.82f, Wall.G * 0.82f, Wall.B * 0.82f, 1.f))
+					: WeatheredPaint(Srgb(TrimHex[Hash(H, 71) % 5]), MaxTrimAlbedo);
+				// A strip on the wall from S0 to S1 (metres from A), Z0 to Z1, Out proud: its face and the edges asked for.
+				auto Strip = [&](double S0, double S1, double Z0, double Z1, double Out, const FLinearColor& C, bool bSides, bool bTop, bool bUnder)
+				{
+					const FVector2d P0 = A + T * S0, P1 = A + T * S1, O = N2 * Out;
+					W.Panel(P0 + O, P1 + O, Z0, Z1, N2, C, Kind::Trim, S0, Ground);
+					if (bSides)
+					{
+						W.Panel(P0, P0 + O, Z0, Z1, -T, C, Kind::Trim, 0.0, Ground);
+						W.Panel(P1 + O, P1, Z0, Z1, T, C, Kind::Trim, 0.0, Ground);
+					}
+					const FVector2d Q[4] = { P0, P1, P1 + O, P0 + O };
+					if (bTop) W.Flat(Q, Z1, true, C, Kind::Trim);
+					if (bUnder) W.Flat(Q, Z0, false, C, Kind::Trim);
+				};
+				const bool bDoorHere = i == DoorEdge;
+				auto HitsDoor = [&](double S0, double S1) { return bDoorHere && S1 > DoorS - 0.12 && S0 < DoorS + DoorW + 0.12; };
+
+				if (!bBack)
+				{
+					const int32 Code = Role > 0.005f ? FMath::FloorToInt(Role * 48.f) : 9;
+					const int32 Share = Code % 10;
+					const bool bPairs = Code >= 10;
+					// The storey the shader reads: the wall colour's alpha in 8 bits.
+					const double Storey = Wall.A > 0.995f ? 3.1 : 2.4 + 4.0 * FMath::RoundToDouble(Wall.A * 255.0) / 255.0;
+					const int32 Rows = FMath::Min(bPlainWall ? 3 : 4, FMath::FloorToInt((OsdsTileDetail::FacadeGridTop(Ground, WallTop, FloorH, false) - Ground) / FloorH + 0.01));
+					const bool bShutters = bHome && Street[i] && bPairs && Unit(Hash(H, 72)) < 0.4; // share an estimate
+					static const TCHAR* ShutterHex[] = { TEXT("1f2326"), TEXT("2c3e57"), TEXT("2f4f3a"), TEXT("6b2b25"), TEXT("3b3631"), TEXT("5a5f63") };
+					const FLinearColor ShutterC = Srgb(ShutterHex[Hash(H, 73) % 6]);
+					const int32 Bays = FMath::Min(40, FMath::CeilToInt(0.5 * Len / WinBayW) + 1);
+					for (int32 Bay = -Bays; Bay <= Bays; ++Bay)
+					{
+						if (!OsdsWindowRole::HasWindow(Bay, WinSeedBin, Share, bPairs)) continue;
+						const bool bEven = (FMath::Abs(Bay) % 2) == 0;
+						const double X0 = bPairs ? (bEven ? WinBayW - WinW - 0.15 : 0.15) : 0.5 * (WinBayW - WinW);
+						const double S0 = (Bay - 0.5) * WinBayW + X0 + 0.5 * Len, S1 = S0 + WinW;
+						if (S0 < 0.12 || S1 > Len - 0.12) continue;
+						for (int32 Row = 0; Row < Rows; ++Row)
+						{
+							if (Row == 0 && HitsDoor(S0, S1)) continue;
+							const double Z0 = Ground + Row * Storey + 0.95, Z1 = Ground + (Row + 1) * Storey - 0.68;
+							constexpr double Case = 0.089;
+							Strip(S0 - Case - 0.02, S1 + Case + 0.02, Z1, Z1 + (bPlainWall ? 0.16 : 0.11), 0.055, Paint, true, true, true); // head
+							Strip(S0 - Case - 0.03, S1 + Case + 0.03, Z0 - 0.06, Z0, 0.085, Paint, true, true, true);                   // sill
+							if (bPlainWall || !Street[i]) continue;
+							Strip(S0 - Case, S0, Z0, Z1, 0.04, Paint, true, false, false);
+							Strip(S1, S1 + Case, Z0, Z1, 0.04, Paint, true, false, false);
+							if (!bShutters) continue;
+							// A shutter on the pair's outer side, where the wall has room for it.
+							const double H0 = bEven ? S0 - Case - 0.40 : S1 + Case + 0.02, H1 = H0 + 0.38;
+							if (H0 > 0.15 && H1 < Len - 0.15 && !(Row == 0 && HitsDoor(H0, H1))) Strip(H0, H1, Z0 - 0.02, Z1 + 0.02, 0.032, ShutterC, true, true, false);
+						}
+					}
+				}
+				if (bHome)
+				{
+					// Corner boards on lap siding, and a frieze under the eaves.
+					if (WallMat == OsdsWallMaterial::Siding)
+					{
+						if (Corners & OsdsWallCorner::StartConvex) Strip(-0.024, 0.089, Ground + PlinthTopM, Top, 0.024, Paint, true, false, true);
+						if (Corners & OsdsWallCorner::EndConvex) Strip(Len - 0.089, Len + 0.024, Ground + PlinthTopM, Top, 0.024, Paint, true, false, true);
+					}
+					if (bPitched) Strip(0.0, Len, Top - 0.30, Top - 0.08, 0.022, Paint, false, false, true);
+					return;
+				}
+				// A long plain wall: shallow pilasters between every second pair of bays and a band under the coping.
+				if (Len >= 12.0 && WallTop - Ground > 2.8)
+				{
+					const FLinearColor Pier(Wall.R * 0.9f, Wall.G * 0.9f, Wall.B * 0.9f, 1.f);
+					const int32 Lines = FMath::Min(30, FMath::CeilToInt(0.5 * Len / WinBayW));
+					for (int32 k = -Lines; k <= Lines; k += 2)
+					{
+						const double S = (k - 0.5) * WinBayW + 0.5 * Len;
+						if (S < 0.4 || S > Len - 0.4 || HitsDoor(S - 0.18, S + 0.18)) continue;
+						Strip(S - 0.18, S + 0.18, Ground - 0.3, WallTop - 0.28, 0.07, Pier, true, false, false);
+					}
+					Strip(0.0, Len, WallTop - 0.28, WallTop, 0.09, Pier, true, false, true);
+				}
+			};
 
 			for (int32 i = 0; i < N; ++i)
 			{
@@ -1914,6 +2035,7 @@ namespace OsdsTileDetail
 					}
 				}
 				W.Corner = NoCorner;
+				WallParts(i, A, T, N2, Len, Role, Corners);
 				// A plinth at the wall's foot (4.0; the Owner: buildings' edges "too hard and perfect"): the
 				// foundation or base course standing out of the ground, so the wall does not meet the ground in
 				// one ruled line. A house's foundation shows at least 6 in (0.15 m) above grade (IRC R404.1.6);
@@ -2840,6 +2962,7 @@ namespace OsdsTileDetail
 			if (!Roads.CanStandAt(Base2) || IsInsideBuilding(X.Data, X.Side, Base2) || (X.IsWater && X.IsWater(Base2))) { ++Refused; return false; }
 			const float Seed = static_cast<float>(Unit(Hash(GetTypeHash(Base2.X * 10.0), GetTypeHash(Base2.Y * 10.0))));
 			FWriter W{ Props, Seed };
+			Kerb = B.StandingHeightAt(Base2, Kerb); // the lamp's height counts from the ground it stands on
 			// The pole's foot goes into the ground under it: the sidewalk top was its height, and where
 			// the verge or the ground is lower the pole floated (Detroit review).
 			const double GroundZ = B.TerrainN > 0 ? B.TerrainHeightAt(Base2) : Kerb;
@@ -3133,7 +3256,8 @@ namespace OsdsTileDetail
 		const FLinearColor Back = FLinearColor::FromSRGBColor(FColor(160, 162, 160));
 		// Post: 2 in square galvanised tube, to just under the sign's top.
 		constexpr double PostHalf = 0.026, SignAcross = 0.762, Bottom = 2.13;
-		const double Top = Bottom + SignAcross;
+		// Heights count from the sign's own ground. They did not until 4.2: every stop sign hung 2.13 m above sea level.
+		const double Top = GroundZM + Bottom + SignAcross;
 		const FVector2d Corner[4] = { BaseM + (F + Across) * PostHalf, BaseM + (Across - F) * PostHalf, BaseM + (-F - Across) * PostHalf, BaseM + (F - Across) * PostHalf };
 		for (int32 k = 0; k < 4; ++k)
 		{
@@ -3144,7 +3268,7 @@ namespace OsdsTileDetail
 		}
 		// The face stands just in front of the post; the octagon across flats SignAcross.
 		const FVector2d Face = BaseM + F * (PostHalf + 0.01);
-		const double Mid = Bottom + 0.5 * SignAcross;
+		const double Mid = GroundZM + Bottom + 0.5 * SignAcross;
 		auto At = [&](double X, double Y, double Out) { return FVector3d(Face.X + Across.X * X + F.X * Out, Face.Y + Across.Y * X + F.Y * Out, Mid + Y); };
 		const FVector Normal(F.X, F.Y, 0.0);
 		auto Octagon = [&](double Radius, double Out, const FLinearColor& C, const FVector& N)

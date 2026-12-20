@@ -278,6 +278,22 @@ void AOsdsPlayerController::PlayerTick(float DeltaTime)
 		if (IsOverlayOpen()) RestartHold.Cancel();
 		else if (RestartHold.Tick(FPlatformTime::Seconds()) == FOsdsHoldRestart::EResult::Restart) RestartDrive();
 	}
+	if (AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr)
+	{
+		const AOsdsVehicle* Car = Cast<AOsdsVehicle>(GetPawn());
+		if (static bool bRead = false; !bRead) { bRead = true; FParse::Value(FCommandLine::Get(), TEXT("OsdsDunkAt="), DunkAtS); }
+		if (DunkAtS >= 0.f && Car && Car->GetVelocity().Size() > 300.0 && (DunkAtS -= DeltaTime) < 0.f && !Mode->PlaceInWater(this)) Dunk.Sink();
+		const FOsdsDunk::EEvent Event = Dunk.Step(Car && !IsOverlayOpen() ? Mode->WaterDepthAt(*Car) : 0.0, DeltaTime);
+		if (Event == FOsdsDunk::EEvent::Sank) ShowMessage(TEXT("Silly, cars don't swim"), 6.f);
+		else if (Event == FOsdsDunk::EEvent::PutBack)
+		{
+			Mode->RecoverVehicle(this, true);
+			Shaper.Reset();
+			Haptics.Quiet();
+			if (AOsdsPlayerCameraManager* Camera = GetSimCamera()) Camera->SnapNextFrame();
+		}
+		Dunk.Show(*this);
+	}
 	if (!bPreferencesApplied)
 	{
 		AOsdsHUD* Hud = GetSimHUD();

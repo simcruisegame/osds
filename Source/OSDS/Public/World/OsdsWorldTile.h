@@ -90,6 +90,8 @@ public:
 	void SurfaceGripAtFace(int32 FaceIndex, float& OutDryGrip, float& OutWetLoss) const;
 	/** The same, with what the face is (EOsdsSurfaceKind). */
 	void SurfaceAtFace(int32 FaceIndex, float& OutDryGrip, float& OutWetLoss, uint8& OutKind) const;
+	/** How deep (m) drawn water stands over a point of the ground (world cm), 0 on land. Any thread. */
+	double WaterDepthM(const FVector& GroundCm) const;
 
 	/** The layer of a collision face (FHitResult::FaceIndex of a complex trace on Mesh); Count when it is not known. */
 	EOsdsTileLayer LayerAtFace(int32 FaceIndex) const;
@@ -152,6 +154,10 @@ private:
 		TArray<uint8> Layer;
 		int32 AsphaltFirstFace = -1;
 		TBitArray<> GravelAsphalt;
+		/** FOsdsTileBuild::WaterLevels. */
+		TArray<float> WaterLevels;
+		int32 WaterCells = 0;
+		double TileSizeM = 0.0;
 	};
 	TSharedPtr<const FSurfaceMap, ESPMode::ThreadSafe> SurfaceMap;
 	mutable FCriticalSection SurfaceLock;

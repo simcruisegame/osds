@@ -42,6 +42,23 @@ FURNITURE = [
     ('SM_Bollard_Grey', '/Game/Carla/Static/Static/SM_Bollard_Grey.SM_Bollard_Grey', 'bollard', 250, True, 0, 'all', [120, 122, 122], 0.5, 0.6),
     ('SM_ElectricBox05', '/Game/Carla/Static/Static/Town_C/Props/SM_ElectricBox05.SM_ElectricBox05', 'utility_box', 300, True, -90, 'none', [40, 62, 52], 0.6, 0.0),
     ('mailbox', 'data/art/props/mailbox.glb', 'mailbox', 250, True, 0, 'slots', [128, 128, 128], 0.5, 0.0),
+    # Things round a home (data/knowledge/yard-objects.json says where): Poly Haven scans, CC0, packed by scripts/props/pack_props.py.
+    ('rockingchair_01', 'data/art/props/rockingchair_01.glb', 'yard_rocking_chair', 90, False, 0, 'none', [128, 128, 128], 0.6, 0.0),
+    ('plastic_monobloc_chair_01', 'data/art/props/plastic_monobloc_chair_01.glb', 'yard_plastic_chair', 90, False, 0, 'none', [128, 128, 128], 0.6, 0.0),
+    ('painted_wooden_bench', 'data/art/props/painted_wooden_bench.glb', 'yard_bench', 90, False, 0, 'none', [128, 128, 128], 0.6, 0.0),
+    ('outdoor_table_chair_set_01', 'data/art/props/outdoor_table_chair_set_01.glb', 'yard_table_set', 90, False, 0, 'none', [128, 128, 128], 0.6, 0.0),
+    ('planter_box_01', 'data/art/props/planter_box_01.glb', 'yard_planter', 90, False, 0, 'none', [128, 128, 128], 0.6, 0.0),
+    ('planter_box_02', 'data/art/props/planter_box_02.glb', 'yard_planter', 90, False, 0, 'none', [128, 128, 128], 0.6, 0.0),
+    ('planter_box_03', 'data/art/props/planter_box_03.glb', 'yard_planter', 90, False, 0, 'none', [128, 128, 128], 0.6, 0.0),
+    ('concrete_cat_statue', 'data/art/props/concrete_cat_statue.glb', 'yard_statue', 70, False, 0, 'none', [128, 128, 128], 0.6, 0.0),
+    ('garden_gnome', 'data/art/props/garden_gnome.glb', 'yard_statue', 70, False, 0, 'none', [128, 128, 128], 0.6, 0.0),
+    ('compost_bag_02', 'data/art/props/compost_bag_02.glb', 'yard_compost', 70, False, 0, 'none', [128, 128, 128], 0.6, 0.0),
+    ('wine_barrel_01', 'data/art/props/wine_barrel_01.glb', 'yard_barrel', 90, True, 0, 'none', [128, 128, 128], 0.6, 0.0),
+    ('metal_trash_can', 'data/art/props/metal_trash_can.glb', 'yard_trash_can', 100, True, 0, 'none', [128, 128, 128], 0.6, 0.0),
+    ('propane_tank', 'data/art/props/propane_tank.glb', 'yard_propane', 70, False, 0, 'none', [128, 128, 128], 0.6, 0.0),
+    ('old_tyre', 'data/art/props/old_tyre.glb', 'yard_tire', 70, False, 0, 'none', [128, 128, 128], 0.6, 0.0),
+    ('wooden_picnic_table', 'data/art/props/wooden_picnic_table.glb', 'yard_picnic_table', 150, True, 0, 'none', [128, 128, 128], 0.6, 0.0),
+    ('covered_car', 'data/art/props/covered_car.glb', 'yard_covered_car', 200, True, 0, 'none', [128, 128, 128], 0.6, 0.0),
 ]
 # Only models that load with all their materials (OSDS.World.CarlaAssets writes Saved/CarlaAssets.txt).
 complete = None

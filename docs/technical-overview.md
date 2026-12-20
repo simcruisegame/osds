@@ -1,16 +1,36 @@
 # How OSDS works
 
-OSDS is one game, one small map helper and a folder of saved maps.
+Nobody built this America by hand. Your PC builds it from public maps while you drive.
 
 ![Public maps go to the map helper, which saves them on your PC. The world builder uses them to build the world ahead of you. Your input goes to the car physics, 360 steps a second. Both make the picture and sound in Unreal Engine 5.8.](images/guide/how-it-works.svg)
 
-- **No level is made by hand.** The game builds squares of the world ahead of you as you drive.
-- **The car is worked out 360 times a second:** tyres, springs, engine, gears and brakes.
-- **Sun and moon** stand where they really are for the place and time.
+## 1. A place is made of layers
 
-## From map to road
+![Six layers of the same square, from the bottom: the shape of the ground, the ground photo, roads, buildings, trees and small things, and life: traffic, signals, sun and weather.](images/guide/tech-layers.svg)
+
+## 2. A map line becomes a road
 
 ![Four steps: the map line, the ground, the width and lanes, then the finished road.](images/guide/road-build.svg)
+
+## 3. AI sharpens the ground
+
+![A block of Miami Beach from the air, before and after the AI. The second photo is clearly sharper.](images/guide/tech-ai-photo.jpg)
+
+This happens once for each place, while the loading bar runs. After that it is saved.
+
+## 4. Clues fill in the rest
+
+![Clues such as Florida, hot and wet, small house give palms, white trim and porch chairs. Clues such as fuel station, its name and a long canopy give a gas station with pumps and the name over them. What is on the map always wins.](images/guide/tech-knows.svg)
+
+## 5. The road is ready before you are
+
+![A car drives over squares of map. The squares ahead are being built, the ones around the car are ready, the ones behind are saved.](images/guide/tech-ahead.svg)
+
+## 6. The car is real math
+
+![The air, the springs and the tires act on the car. At 60 pictures a second, the car is worked out six times for each picture: 360 times a second.](images/guide/tech-physics.svg)
+
+[Play with the car physics](https://simcruisegame.github.io/osds/physics.html)
 
 ## Your privacy
 

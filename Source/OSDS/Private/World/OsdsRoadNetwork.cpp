@@ -27,6 +27,7 @@ namespace
 	constexpr double JoinFadeM = 15.0;        // RoadSurface.gd JOIN_FADE_M
 	constexpr double TrackJoinFadeM = 45.0;   // the same on a race track (estimate)
 	constexpr double JoinProtectM = 10.0;     // joins fade out this close to a pinned boundary end
+	constexpr double JoinReleaseM = 4.0;      // a road held down to a crossing road's edge comes back to its own height over this (estimate)
 	constexpr double JoinStepM = 0.5;         // station spacing where ribbons overlap
 	constexpr double SeamClearM = 0.02;       // a seam section's lowest edge over the shared ground
 	constexpr double LapBlendM = 40.0;        // a lap's end eases to its start's height over this (estimate)
@@ -1353,7 +1354,11 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 			double Delta0, Tilt0, Span0, Delta1, Tilt1, Span1;
 			EndLift(0, E, Delta0, Tilt0, Span0);
 			EndLift(1, E, Delta1, Tilt1, Span1);
-			const bool bBlendEnds = Ribbon.bStartOnBoundary && Ribbon.bEndOnBoundary && (S1 - S0) < Span0 + Span1;
+			// Two uncontracted ends have their spans capped at half the ribbon each, so their sum is never more than its
+			// length: a road cutting a tile's corner (5.5 m in rural Maine) got two 2.7 m ramps, -4 % then 29 % on a
+			// 12 % hill. A stub no longer than two pin spans always blends.
+			const bool bFreeStub = !Contract[0] && !Contract[1] && (S1 - S0) <= 2.0 * PinSpanM;
+			const bool bBlendEnds = Ribbon.bStartOnBoundary && Ribbon.bEndOnBoundary && (bFreeStub || (S1 - S0) < Span0 + Span1);
 			// The grade a contracted end must bend by: the neighbour's grade toward the seam, turned to this
 			// side (rising toward the seam there is falling away from it here), against this profile's own.
 			double GradeFix[2] = { 0.0, 0.0 };
@@ -1909,6 +1914,10 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 					return false;
 				};
 				const bool bSharedStart = SharedSeam(true), bSharedEnd = SharedSeam(false);
+				// How far each column was held down to the other road's edge (Cap), for the release below.
+				TArray<double> Drop[5], Free;
+				for (int32 c = 0; c < 5; ++c) Drop[c].Init(0.0, N);
+				Free.Init(1.0, N);
 				int32 Lo = 0;
 				for (int32 i = 0; i < N; ++i)
 				{
@@ -1932,6 +1941,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 					double Protect = 1.0;
 					if (Ribbon.bStartOnBoundary && !bSharedStart) Protect = FMath::Min(Protect, Smooth01((St.S - Ribbon.St[0].S) / JoinProtectM));
 					if (Ribbon.bEndOnBoundary && !bSharedEnd) Protect = FMath::Min(Protect, Smooth01((Ribbon.St.Last().S - St.S) / JoinProtectM));
+					Free[i] = Protect;
 					// A column out of reach uses the other columns' tapered offsets. Using the
 					// nearest station's mean abruptly changed which columns contributed at Hazard.
 					double WeightedShift = 0.0, TotalWeight = 0.0, MaxWeight = 0.0;
@@ -1958,10 +1968,27 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 								// Keep the two adjacent columns anchored to the same parallel road.
 								// The station fade can otherwise dip below the shared upper edge.
 								const bool bParallelEdge = (c == 0 || c == 4) && ParallelEdge[c / 4][i];
+								if (!bParallelEdge) Drop[c][i] = FMath::Max(St.Column(c) - Cap[c][i], 0.0);
 								St.Column(c) = bParallelEdge ? Cap[c][i] : FMath::Min(St.Column(c), Cap[c][i]);
 							}
 						}
 						St.Z = St.HC;
+					}
+				}
+				// The hold ends JoinEdgeMarginM past the other road's edge. Let go at once, a road leaving a
+				// junction uphill rose its 1 m of grade in one 0.5 m station (11 cm, 33 % on a 10 % hill in
+				// rural Maine): what was held down is given back over JoinReleaseM instead.
+				for (int32 i = 0; i < N && !Ribbon.bTrack; ++i)
+				{
+					FOsdsRibbonStation& St = Ribbon.St[i];
+					for (int32 c = 0; c < 5; ++c)
+					{
+						if (Snapped[c][i] || Capped[c][i]) continue;
+						double Held = 0.0;
+						for (int32 j = i - 1; j >= 0 && Ss[i] - Ss[j] < JoinReleaseM; --j) Held = FMath::Max(Held, Drop[c][j] * Smooth01(1.0 - (Ss[i] - Ss[j]) / JoinReleaseM));
+						for (int32 j = i + 1; j < N && Ss[j] - Ss[i] < JoinReleaseM; ++j) Held = FMath::Max(Held, Drop[c][j] * Smooth01(1.0 - (Ss[j] - Ss[i]) / JoinReleaseM));
+						St.Column(c) -= Held * Free[i];
+						if (c == 2) St.Z -= Held * Free[i];
 					}
 				}
 			}

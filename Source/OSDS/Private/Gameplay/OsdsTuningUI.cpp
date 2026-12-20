@@ -2,6 +2,8 @@
 
 #include "Gameplay/OsdsTuningUI.h"
 
+#include "Gameplay/OsdsUiPanel.h"
+
 #include "Rendering/SlateRenderer.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Fonts/FontMeasure.h"
@@ -98,9 +100,9 @@ int32 SOsdsPowerCurve::OnPaint(const FPaintArgs& Args, const FGeometry& Allotted
 	Dim.A = 0.35f;
 	Draw(StockTorque, Dim, 1.5f);
 	Draw(StockPower, Dim, 1.5f);
-	// Torque amber, power lime: the two lines a dyno sheet shows.
+	// Torque amber, power light blue: the two lines a dyno sheet shows.
 	Draw(Torque, FLinearColor(1.f, 0.72f, 0.2f), 2.5f);
-	Draw(Power, Lime(), 2.5f);
+	Draw(Power, FLinearColor(FColor(0x6F, 0xC3, 0xF2)), 2.5f);
 	return LayerId + 3;
 }
 
@@ -152,8 +154,7 @@ void SOsdsTuningMenu::Construct(const FArguments& InArgs)
 	.VAlign(VAlign_Center)
 	[
 		SNew(SBorder)
-		.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-		.BorderBackgroundColor(Panel)
+		.BorderImage(OsdsUiPanel::Attr(OsdsUiPanel::EStyle::Carbon, 14.f))
 		.Padding(28.f)
 		[
 			SNew(SBox)
@@ -189,7 +190,7 @@ void SOsdsTuningMenu::Construct(const FArguments& InArgs)
 								SNew(STextBlock)
 								.Font(FCoreStyle::GetDefaultFontStyle("Regular", 16))
 								.ColorAndOpacity(Paper())
-								.Text(LOCTEXT("CurveKey", "Torque (lb-ft, amber) and power (hp, lime) over rpm; grey: the real car"))
+								.Text(LOCTEXT("CurveKey", "Torque (lb-ft, amber) and power (hp, blue) over rpm; grey: the real car"))
 								.AutoWrapText(true)
 							]
 							+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f)

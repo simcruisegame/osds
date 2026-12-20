@@ -504,9 +504,10 @@ namespace OsdsRoadSigns
 			if (OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, Out.P) || (X.IsWater && X.IsWater(Out.P))) return false;
 			const double RoadZ = FMath::Lerp(Rb.St[Fr.K].Height(Fr.HalfW * Sgn), Rb.St[Fr.K + 1].Height(Fr.HalfW * Sgn), Fr.U);
 			Out.EdgeZ = RoadZ;
-			Out.GroundZ = B.TerrainN > 0 ? B.TerrainHeightAt(Out.P) : RoadZ;
-			// Not on a slope that falls away or a bank that would bury the sign.
-			if (Out.GroundZ < RoadZ - 2.0 || Out.GroundZ > RoadZ + 1.0) return false;
+			Out.GroundZ = B.StandingHeightAt(Out.P, RoadZ);
+			// Not on a slope that falls away or a bank that would bury the sign; the mounting height counts from the higher of road and ground.
+			if (!OsdsStanding::CanPlant(Out.GroundZ, RoadZ)) return false;
+			Out.EdgeZ = OsdsStanding::SignBaseM(Out.GroundZ, RoadZ);
 			Out.bBuiltUp = Edge != EOsdsRoadEdge::Rural;
 			// Mounting height (MUTCD 2A.14): 5 ft above the edge of the travelled way in the country, 7 ft where people walk or park.
 			Out.MountM = (Out.bBuiltUp ? 7.0 : 5.0) * FtToM;

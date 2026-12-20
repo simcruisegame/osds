@@ -17,6 +17,7 @@ Licences were checked at each maker's own page on 14 November 2026.
 - [Fonts](#fonts)
 - [Engine, libraries and tools](#engine-libraries-and-tools)
 - [Engine sound recordings](#engine-sound-recordings)
+- [The intro film](#the-intro-film)
 - [Logo and brand](#logo-and-brand)
 - [Named in our research, not used now](#named-in-our-research-not-used-now)
 
@@ -126,6 +127,7 @@ The car physics are calibrated against published road tests (Car and Driver, Mot
 | Asset | Maker | Licence |
 |---|---|---|
 | Asphalt Floor, Grass Ground, Sandy Gravel 02 (Dario Barresi), Jølcham Oak Bark 01, Pine Tree 01 | [Poly Haven](https://polyhaven.com/) | [CC0](https://polyhaven.com/license) |
+| Porch, yard and driveway objects (`data/art/props`): chairs, benches, planters, trash can, barrel, propane tank, picnic table, covered car and more | [Poly Haven](https://polyhaven.com/models) | CC0 |
 | Sky: Kloofendal 48d Partly Cloudy, Kloofendal 43d Clear (Greg Zaal) | [Poly Haven](https://polyhaven.com/) | CC0 |
 | Building material scans (the Material layer atlas): Grey Plaster, Painted Concrete, Concrete, Weathered Plank Siding, Box Profile Metal Sheet, Corrugated Iron, Rusty Metal, Grey Roof Tiles | [Poly Haven](https://polyhaven.com/), fetched by `scripts/fetch-cc0.ps1` | [CC0](https://polyhaven.com/license) |
 | Ground scans baked into the detail kit (`data/art/detail-kit`): Dry Ground Rocks, Coast Sand 01, Forest Leaves 02, Leafy Grass, Gravel Ground 01, Rocks Ground 02, Farm Soil, Dry Ground 01, Rocky Terrain 02, Rock Face, Rock Face 03, Forrest Ground 01 and 03, Sandy Gravel 02, Sandstone Cracks, Ganges River Pebbles, Grass Ground, Aerial Grass Rock, Rocks Ground 05, Red Laterite Soil Stones, Lichen Rock | [Poly Haven](https://polyhaven.com/) | CC0 |
@@ -188,6 +190,10 @@ The game plays no third-party audio. It ships order levels measured from these r
 | [Turbo Spooling and Blow Off (Freesound 659544)](https://freesound.org/people/EwanPenman11/sounds/659544/) | EwanPenman11 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | Listening reference for the blow-off |
 
 Recorded loop banks (`data/sound/engines/`) carry their own credit and licence in their `bank.json`; a bank recorded by the project owner is CC BY 4.0 under the project.
+
+## The intro film
+
+The intro film (`Content/Movies/OsdsIntro.mp4`) is our own: every picture was recorded in the game, and the music and sounds were made from nothing by `lab/film/make_sound.py`. MIT, like the code.
 
 ## Logo and brand
 

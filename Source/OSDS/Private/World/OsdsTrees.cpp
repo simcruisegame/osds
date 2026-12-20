@@ -111,7 +111,10 @@ Mask = t.a * keep * smoothstep(0.1, 0.45, abs(dot(face, Parameters.CameraVector)
 float3 q = (LP - CrownCentre.xyz) / max(CrownRadii.xyz, 1.0);
 float shell = saturate(length(q));
 float3 c = t.rgb * Tint.rgb * Crown * lerp(1.0 - Inner, 1.0, shell * shell);
-Sss = c * float3(0.6, 0.7, 0.25); // light through a leaf, yellow-green; a clump of leaves passes less than one (estimate)
+// A whole crown is greyer than the one leaf its colour was measured on: the cuticles mirror the pale sky, and twigs,
+// dust and old leaves mix in. A sixth less colour (estimate, by eye; a crown measured 0.65 saturated on the screen).
+c = lerp(dot(c, float3(0.2126, 0.7152, 0.0722)).xxx, c, 0.83);
+Sss = c * float3(0.56, 0.62, 0.32); // light through a leaf, yellow-green; a clump of leaves passes less than one (estimate)
 // Under its own crown a leaf still sees a good part of the sky through the gaps; the screen-space light pass
 // takes the crown for a solid and left it black (Tail of the Dragon, 2026-12-15). A share of the sky light
 // itself, so it is blue by day, warm at dusk and dark at night.

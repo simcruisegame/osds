@@ -15,6 +15,7 @@
 
 #include "Live/OsdsAerialEye.h"
 #include "Live/OsdsNeuralDetail.h"
+#include "Live/OsdsSavedPlaces.h"
 #include "World/OsdsTraffic.h"
 #include "World/OsdsTracks.h"
 #include "World/OsdsStartPick.h"
@@ -518,6 +519,7 @@ void AOsdsWorldStreamer::Launch(const FOsdsTileJobTicket& Ticket)
 			int32 W = 0, H = 0;
 			if (IFileManager::Get().FileExists(*Cached) && UOsdsWorldResources::DecodeImageFile(Cached, Pixels, W, H) && W == H && W >= 256)
 			{
+				OsdsSavedPlaces::Touch(Cached);
 				// The AI detail engine doubles this one too (0.25 m a pixel): cached, or queued and faded in later.
 				// The source photograph where there is one; a late one fades in when it is here.
 				const TArray<FColor> Base = Skin.IsValid() ? Pixels : TArray<FColor>();

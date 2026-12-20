@@ -132,7 +132,7 @@ float FOsdsDriveHud::DrawRaceCard(AOsdsHUD& Hud, float Top)
 	const bool bBeside = IsCockpitView(Hud) && Top > 0.f && LapCardLeftX > 0.f;
 	const float X = bBeside ? LapCardLeftX - P(12.f) - W : Canvas->ClipX - P(32.f) - W;
 	const float Y = bBeside || Top <= 0.f ? P(28.f) : Top + P(12.f);
-	RoundRect(X, Y, W, H, P(14.f), Glass(0.9f));
+	Panel(X, Y, W, H, P(14.f));
 	TextAt(Big, EWeight::Black, 40.f, X + P(18.f), Y + (RowH - BigSize.Y) * 0.5f, White(), 0, true);
 	TextAt(Small, EWeight::Bold, 26.f, X + P(18.f) + BigSize.X + P(18.f), Y + (RowH - SmallSize.Y) * 0.5f, White(), 0, true);
 	if (Flag != ERaceFlag::None) DrawRaceFlag(int32(Flag), X + P(18.f) + BigSize.X + P(18.f) + SmallSize.X + P(14.f), Y + (RowH - FlagH) * 0.5f, FlagW, FlagH);
@@ -174,7 +174,7 @@ void FOsdsDriveHud::DrawRaceCentre(AOsdsHUD& Hud)
 	const float W = FMath::Max(P(640.f), Measure(ResultTitle, EWeight::Black, 30.f).X + P(110.f));
 	const float H = P(70.f) + All.Num() * RowH + P(16.f);
 	const float X = (Canvas->ClipX - W) * 0.5f, Y = P(150.f);
-	RoundRect(X, Y, W, H, P(16.f), Glass(0.92f));
+	Panel(X, Y, W, H, P(16.f));
 	TextAt(ResultTitle, EWeight::Black, 30.f, X + P(22.f), Y + P(18.f), White());
 	DrawRaceFlag(int32(ERaceFlag::Chequered), X + W - P(22.f) - P(44.f), Y + P(20.f), P(44.f), P(30.f));
 	for (int32 i = 0; i < All.Num(); ++i)

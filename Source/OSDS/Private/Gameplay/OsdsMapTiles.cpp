@@ -23,7 +23,7 @@ namespace
 	constexpr double MapUnits = 4096.0;
 
 	// The guide-sign palette: dark land so the magenta course and amber stops stand out.
-	const FColor Land(0x1B, 0x24, 0x22);
+	const FColor Land(0x1C, 0x1F, 0x22);
 	const FColor Water(0x1D, 0x3A, 0x48);
 	const FColor Green(0x21, 0x33, 0x2A);
 

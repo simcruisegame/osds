@@ -66,7 +66,7 @@ bool FOsdsTrafficSoakTest::RunTest(const FString& Parameters)
 	TMap<TWeakObjectPtr<AOsdsTrafficCar>, FSeen> Seen;
 	int64 Moves = 0, Spins = 0;
 	double WorstDeg = 0.0, WorstDistM = 0.0;
-	int32 WorstStuck = 0;
+	int32 WorstStuck = 0, WrongWay = 0;
 	int32 MaxCars = 0;
 	double Clock = 0.0;
 	bool bPlaced = false;
@@ -75,6 +75,7 @@ bool FOsdsTrafficSoakTest::RunTest(const FString& Parameters)
 	{
 		Clock += 1.0 / 60.0;
 		MaxCars = FMath::Max(MaxCars, Traffic->NumCars());
+		WrongWay = FMath::Max(WrongWay, Traffic->CountWrongWay());
 		for (TActorIterator<AOsdsTrafficCar> It(Bench.GetWorld()); It; ++It)
 		{
 			const FVector At = It->GetActorLocation();
@@ -129,6 +130,7 @@ bool FOsdsTrafficSoakTest::RunTest(const FString& Parameters)
 		MaxCars, WorstStuck, Traffic->GetQueueGiveUps()));
 	AddInfo(FString::Printf(TEXT("TRAFFIC turning: %lld of %lld car-frames turned tighter than a car can; worst %.1f deg in %.2f m"), Spins, Moves, WorstDeg, WorstDistM));
 	TestTrue(TEXT("cars are driven round, not spun (under 1 car-frame in 10,000)"), Moves > 0 && Spins * 10000 < Moves);
+	TestEqual(TEXT("no car drives a one-way road the wrong way"), WrongWay, 0);
 	TestTrue(TEXT("traffic runs (at least 20 cars)"), MaxCars >= 20);
 	AddInfo(FString::Printf(TEXT("TRAFFIC placement: %d cars cleared, %d within 15 m a frame later"), Traffic->GetPlacementClears(), NearAfterPlace));
 	TestTrue(TEXT("placing the player on a traffic car clears it"), bPlaced && Traffic->GetPlacementClears() >= 1);

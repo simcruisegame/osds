@@ -1379,6 +1379,8 @@ namespace OsdsStartTest
 			const float K = FMath::RoundToFloat(M.UV1[I0].X);
 			const bool bGrid = K == Kind::Wall || K == Kind::WallFront || K == Kind::DecoFront || K == Kind::DecoUpper;
 			if (!bGrid) continue;
+			// A wall whose role says no windows (OsdsWindowRole, a share of 0: the plain band over the top row) cuts none.
+			if (K == Kind::Wall && FMath::IsNearlyEqual(M.UV1[I0].X - K, OsdsWindowRole::Encode(0.0, false), 1e-3f)) continue;
 			// A vertical face only (the grid runs up walls).
 			const FVector3d P0(M.Positions[I0]), P1(M.Positions[M.Indices[t + 1]]), P2(M.Positions[M.Indices[t + 2]]);
 			if (FMath::Abs(FVector3d::CrossProduct(P1 - P0, P2 - P0).GetSafeNormal().Z) > 0.2) continue;

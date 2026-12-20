@@ -149,6 +149,13 @@ void AOsdsPlayerCameraManager::UpdateViewTarget(FTViewTarget& OutVT, float Delta
 		}
 	}
 
+	if (FOsdsFilmCamera::IsOn())
+	{
+		if (GetWorld()) Film.Update(*GetWorld(), *Pawn, Body, WorldVelocityMps, DeltaTime, Aspect, OutVT.POV);
+		ShownView = EOsdsView::Chase; // the whole car is drawn
+		return;
+	}
+
 	// A model without a cabin (no steering wheel found: an empty shell, as the
 	// downloaded CR-V and Odyssey are) is watched from the chase view instead.
 	const UOsdsCarPresentationComponent* Car = Pawn->FindComponentByClass<UOsdsCarPresentationComponent>();

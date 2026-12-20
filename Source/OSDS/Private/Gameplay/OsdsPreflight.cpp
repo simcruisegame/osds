@@ -14,6 +14,7 @@
 #include "GameFramework/Pawn.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Gameplay/OsdsRobotThrottle.h"
+#include "Gameplay/OsdsFilmCamera.h"
 #include "Gameplay/OsdsGameMode.h"
 #include "Gameplay/OsdsPlayerController.h"
 #include "Gameplay/OsdsReview.h"
@@ -954,7 +955,8 @@ void AOsdsPreflight::Tick(float DeltaSeconds)
 			RebaseStream = Stream;
 			RebaseHandle = Stream->OnRebased.AddUObject(this, &AOsdsPreflight::OnRebased);
 			StartReadback();
-			if (!AsyncCapture || AsyncCapture->bSmoke)
+			// The film recorder saves its own frames: a listener here would take them (FOsdsFilmCamera).
+			if ((!AsyncCapture || AsyncCapture->bSmoke) && !FOsdsFilmCamera::IsOn())
 			{
 				FrameHandle = UGameViewportClient::OnScreenshotCaptured().AddUObject(this, &AOsdsPreflight::OnFrame);
 			}

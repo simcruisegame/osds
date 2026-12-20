@@ -41,6 +41,11 @@ namespace OsdsTrafficModel
 	OSDS_API bool IsTrueDeadEnd(const FOsdsWorldFrame& Frame, const FVector& EndCm, const FVector2d& Heading);
 
 	/**
+	 * Where a car going Dir from S must leave this ribbon: its end, or the last station before a part that is one-way
+	 * against it (a street that becomes one carriageway of a divided road is drawn as one ribbon).
+	 */
+	OSDS_API double TravelEndS(const FOsdsRibbon& Ribbon, int32 Dir, double S);
+	/**
 	 * Lateral offset (m, + toward the station's R) of the rightmost travel lane for a car
 	 * driving the ribbon in direction Dir (+1 along S, -1 against), at station I: the
 	 * lane the markings draw, inside any parking lane on the driver's right.
@@ -185,8 +190,12 @@ public:
 	/** What set the gap last frame: 0 nothing, 1 a car in the lane, 2 the player, 3 a crossing car, 4 a stop line, 5 giving way on a left turn. */
 	int32 Why = 0;
 	bool bYielding = false;
+	/** Held by a red (or late yellow) light ahead: it will stop, so nobody waits for it. */
+	bool bAtSignal = false;
 	/** Seconds at a standstill (below 0.3 m/s), for the deadlock report and the gridlock breaker. */
 	double StandS = 0.0;
+	/** How long it has waited to turn (s): the gap it takes shrinks with it. */
+	double YieldS = 0.0;
 	/** Where the thing this car waited for last frame stood (the car or player ahead or across; zero for a stop line or a yield). */
 	FVector BlockerCm = FVector::ZeroVector;
 	/** Where the chosen way on starts (m along the ribbon), whether that is the ribbon's end, and whether it is straight on. */
@@ -226,6 +235,7 @@ public:
 	bool bTestFocus = false;
 	FVector TestFocusCm = FVector::ZeroVector;
 
+	int32 CountWrongWay() const; // cars on a one-way part against its direction
 	/** Cars that have stood still longer than Seconds (the deadlock soak test reads it). */
 	int32 CountStuckCars(double Seconds = 20.0) const;
 	/** Cars that left a queue behind a car standing for good (you parked in the lane). */

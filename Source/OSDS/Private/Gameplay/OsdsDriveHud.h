@@ -176,6 +176,8 @@ private:
 	// Canvas helpers in pixels at 1080p (scaled to the canvas).
 	float P(float Px) const { return Px * Scale; }
 	void Rect(float X, float Y, float W, float H, const FLinearColor& Color);
+	/** A widget's panel: smoked aluminium with a milled edge (bMetal: solid aluminium, for a plate with dark text). */
+	void Panel(float X, float Y, float W, float H, float R, float Alpha = 1.f, bool bMetal = false);
 	void RoundRect(float X, float Y, float W, float H, float R, const FLinearColor& Color);
 	void Disc(const FVector2D& C, float R, const FLinearColor& Color, int32 Segments = 40);
 	void Line(const FVector2D& A, const FVector2D& B, const FLinearColor& Color, float Thickness);

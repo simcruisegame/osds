@@ -6,19 +6,64 @@
 </p>
 
 <p align="center">
-  <b>Drive your favorite US roads. Race at 36 tracks.</b><br>
-  Free and open source, for Windows. Made in Unreal Engine 5.
+  <b>Drive any road in the US. Race at 36 real tracks.</b><br>
+  Free and open source, for Windows.
 </p>
 
 <p align="center">
-  <a href="https://github.com/simcruisegame/osds/releases"><b>Download for Windows</b></a>
-  · <a href="https://simcruisegame.github.io/osds/">Website</a>
+  <a href="https://github.com/simcruisegame/osds/releases/latest"><b>Download</b></a>
+  · <a href="https://simcruisegame.github.io/osds/">Watch the film</a>
   · <a href="docs/controls.md">Controls</a>
   · <a href="CHANGELOG.md">What's new</a>
-  · <a href="docs/release/notes/4.1.0.md#how-osds-started">How OSDS started</a>
-  · <a href="#support-osds">Support OSDS</a>
-  · <a href="https://simcruisegame.github.io/osds/physics.html">Explore car physics</a>
 </p>
+
+<p align="center">
+  <img src="docs/images/release-4.2.0/01-hero.jpg" alt="Driving a real US road in OSDS" width="900">
+</p>
+
+## What it is
+
+OSDS is a driving simulator. Type your street and drive it: your roads, your hills, the buildings where they really stand. Or line up at Daytona with 11 other cars.
+
+| Your street | The track |
+|---|---|
+| ![A US street in OSDS](docs/images/release-4.2.0/ocean-drive.jpg) | ![Stock cars racing at Daytona in OSDS](docs/images/release-4.2.0/daytona.jpg) |
+
+## How it works
+
+Nobody built this America by hand. Your PC builds it from public maps while you drive.
+
+**A place is made of layers.**
+
+![Six layers of the same square, from the bottom: the shape of the ground, the ground photo, roads, buildings, trees and small things, and life: traffic, signals, sun and weather.](docs/images/guide/tech-layers.svg)
+
+**AI sharpens the ground.**
+
+![A block of Miami Beach from the air, before and after the AI.](docs/images/guide/tech-ai-photo.jpg)
+
+**Clues fill in the rest.**
+
+![Florida, hot and wet, small house: that gives palms, white trim and porch chairs. A fuel station with a name and a long canopy gives pumps and the name over them. What is on the map always wins.](docs/images/guide/tech-knows.svg)
+
+**The road is ready before you are.**
+
+![A car drives over squares of map. The squares ahead are being built, the ones around the car are ready, the ones behind are saved.](docs/images/guide/tech-ahead.svg)
+
+**The car is real math.**
+
+![The air, the springs and the tires act on the car, which is worked out 360 times a second.](docs/images/guide/tech-physics.svg)
+
+## Start driving
+
+![Three steps: download the file that ends in -setup.exe, run it, then drive. Ocean Drive works offline, other places need internet.](docs/images/guide/install-steps.svg)
+
+**[Download for Windows](https://github.com/simcruisegame/osds/releases/latest)** · [What your PC needs](docs/install.md) · [Known problems](docs/release/notes/4.2.0.md#known-faults)
+
+## More
+
+[The cars](docs/cars.md) · [The tracks](docs/tracks.md) · [Where the maps come from](docs/data-sources.md) · [The tech in depth](docs/technical-deep-dive.md) · [Roadmap](docs/roadmap.md) · [How OSDS started](docs/release/notes/4.1.0.md#how-osds-started)
+
+**Help out:** [Report a bug](https://github.com/simcruisegame/osds/issues/new?template=bug_report.yml) · [Contribute](CONTRIBUTING.md) · [Build it yourself](docs/building.md) · [Security](SECURITY.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Donate](mailto:hello@maeaisolutions.com?subject=OSDS%20donation)
 
 <p align="center">
   <a href="https://github.com/simcruisegame/osds/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/simcruisegame/osds?include_prereleases&sort=semver"></a>
@@ -26,67 +71,6 @@
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/code-MIT-blue"></a>
   <a href="https://www.unrealengine.com/"><img alt="Made with Unreal Engine 5.8" src="https://img.shields.io/badge/Unreal_Engine-5.8-0e1128?logo=unrealengine&logoColor=white"></a>
 </p>
-
-<p align="center">
-  <img src="docs/images/release-4.1.0/01-hero.jpg" alt="The 2001 Miata on US 129, Tail of the Dragon" width="900">
-</p>
-
-## Start driving
-
-![Three steps: download the file that ends in -setup.exe, run it, then drive. Ocean Drive works offline, other places need internet.](docs/images/guide/install-steps.svg)
-
-**[Download for Windows](https://github.com/simcruisegame/osds/releases/latest)** · [Help with installing, and what your PC needs](docs/install.md)
-
-![Xbox controller: right trigger go, left trigger brake, left stick steer, B handbrake, Y camera, Menu opens the menu.](docs/images/guide/controller.svg)
-
-On a keyboard: **W** go, **S** brake, **A** and **D** steer, **C** camera, **/** find a place. [All controls](docs/controls.md)
-
-## Go anywhere in the US
-
-| Ocean Drive, Florida | US 201, Maine |
-|---|---|
-| ![Miata in Miami Beach](docs/images/release-4.1.0/miami-chase.jpg) | ![MINI Cooper S beside the river in Maine](docs/images/release-4.1.0/03.jpg) |
-| **Tail of the Dragon, Tennessee** | **Big Sur, California** |
-| ![Porsche 911 on a forest road](docs/images/release-4.1.0/05.jpg) | ![Porsche 911 above the Pacific](docs/images/release-4.1.0/06.jpg) |
-
-## Race at 36 real tracks
-
-![Outlines of the 22 ovals at the same scale, with length and banking.](docs/images/guide/track-ovals.svg)
-
-Plus [14 road courses](docs/tracks.md). Race up to 11 other cars, or chase your best lap.
-
-## Pick from nine cars
-
-![Bar chart of 0-60 mph, stopping from 70 mph and cornering grip for all nine cars. The MINI and the Porsche use real road tests; all other numbers are estimates.](docs/images/guide/cars-compare.svg)
-
-[More about the cars](docs/cars.md) · [Add your own car](docs/cars.md#add-your-own-car)
-
-## New in 4.2
-
-- **Traffic** is on: Off, Reduced or Full.
-- **Drafting:** get a tow behind another car.
-- **Stock Car 2026**, a ninth car.
-- **Gas stations** with canopies and name signs.
-- **Lit rooms** behind windows.
-- **Your head moves** a little in the driver's seat.
-
-![Drafting: on a straight you catch the car ahead. Close behind in a fast corner you have less front grip.](docs/images/guide/race-draft.svg)
-
-## How it works
-
-![Four steps: the line on the map, the shape of the ground, the width and lanes, then the finished road.](docs/images/guide/road-build.svg)
-
-[How OSDS works](docs/technical-overview.md) · [Where the world comes from](docs/data-sources.md) · [Play with the car physics](https://simcruisegame.github.io/osds/physics.html)
-
-**Known problems:** the first drive can stutter, a new place can take a minute to get sharp, you may feel bumps on long bridges, and some roads in Chicago have gaps beside them. If a map service is down, a road may not load: try Miami Beach. The turbo Miata can slide on a tight launch.
-
-## Help out
-
-[Report a bug](https://github.com/simcruisegame/osds/issues/new?template=bug_report.yml) · [Contribute](CONTRIBUTING.md) · [Build it yourself](docs/building.md) · [Roadmap](docs/roadmap.md) · [Security](SECURITY.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
-
-### Support OSDS
-
-Want to donate? Email [hello@maeaisolutions.com](mailto:hello@maeaisolutions.com?subject=OSDS%20donation).
 
 ## Licence and credits
 

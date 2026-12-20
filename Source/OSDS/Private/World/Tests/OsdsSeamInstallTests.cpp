@@ -528,4 +528,57 @@ bool FOsdsBridgeOverRoadTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsCornerStubTest, "OSDS.World.CornerStubGrade", OsdsSeamInstallTest::Flags)
+bool FOsdsCornerStubTest::RunTest(const FString& Parameters)
+{
+	// A 12 % hill; the road cuts 5.5 m across the tile's north-east corner, built before its neighbours.
+	constexpr double Side = 500.0;
+	FOsdsTileData T;
+	FString Error;
+	if (!TestTrue(TEXT("parses"), OsdsTileData::Parse(TEXT("{\"id\":[100,500],\"grid\":1,\"h\":[200,152,164,116],\"roads\":[[\"minor\",0,\"Corner Road\",[[1,0.0066],[0.9912,0]],8]]}"), T, Error))) return false;
+	const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(T, Side);
+	if (!TestEqual(TEXT("one ribbon"), B->Roads.Ribbons.Num(), 1)) return false;
+	const FOsdsRibbon& R = B->Roads.Ribbons[0];
+	TestTrue(TEXT("both ends on the tile edge"), R.bStartOnBoundary && R.bEndOnBoundary);
+	const double Way = R.St.Last().Z >= R.St[0].Z ? 1.0 : -1.0;
+	double Worst = 0.0;
+	for (int32 k = 1; k < R.St.Num(); ++k)
+	{
+		Worst = FMath::Max(Worst, FMath::Abs(Way * (R.St[k].Z - R.St[k - 1].Z) / (R.St[k].S - R.St[k - 1].S) - 0.12));
+	}
+	TestTrue(FString::Printf(TEXT("the stub keeps the hill's grade (%.3f off)"), Worst), Worst < 0.03);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsJunctionReleaseTest, "OSDS.World.JunctionReleaseGrade", OsdsSeamInstallTest::Flags)
+bool FOsdsJunctionReleaseTest::RunTest(const FString& Parameters)
+{
+	// A road climbs a 12 % hill and crosses a longer, level road, which is built first and keeps its shape.
+	constexpr double Side = 500.0;
+	FOsdsTileData T;
+	FString Error;
+	if (!TestTrue(TEXT("parses"), OsdsTileData::Parse(TEXT("{\"id\":[100,500],\"grid\":1,\"h\":[100,160,100,160],\"roads\":[[\"minor\",0,\"Level Road\",[[0.5006,0.05],[0.5006,0.95]],8],[\"minor\",0,\"Hill Road\",[[0.2,0.5],[0.8,0.5]],8]]}"), T, Error))) return false;
+	const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(T, Side);
+	const FOsdsRibbon* Hill = B->Roads.Ribbons.FindByPredicate([](const FOsdsRibbon& R) { return R.Name == TEXT("Hill Road"); });
+	if (!TestNotNull(TEXT("the hill road"), Hill)) return false;
+	TestTrue(TEXT("the level road is built first"), B->Roads.Ribbons[0].Name == TEXT("Level Road"));
+	double Worst = 0.0;
+	int32 Near = 0;
+	for (int32 k = 1; k < Hill->St.Num(); ++k)
+	{
+		const FOsdsRibbonStation& P = Hill->St[k - 1];
+		const FOsdsRibbonStation& Q = Hill->St[k];
+		if (FMath::Abs(Q.C.X - 250.3) > 12.0 || Q.S - P.S < 0.05) continue;
+		++Near;
+		for (int32 c : { 0, 2, 4 })
+		{
+			const double A = c == 0 ? P.HL : c == 2 ? P.HC : P.HR, Z = c == 0 ? Q.HL : c == 2 ? Q.HC : Q.HR;
+			Worst = FMath::Max(Worst, FMath::Abs(Z - A) / (Q.S - P.S));
+		}
+	}
+	TestTrue(TEXT("stations at the junction"), Near > 10);
+	TestTrue(FString::Printf(TEXT("the road leaves the junction without a step (steepest %.2f)"), Worst), Worst < 0.25);
+	return true;
+}
+
 #endif

@@ -4,16 +4,17 @@ The short version of each release, newest first. Every release has full notes in
 
 ## 4.2.0 (2026-12-19)
 
-**Places you can recognize, and racing worth a second lap.**
+**Places you can recognize, racing worth a second lap, and a cockpit for a menu.**
 
 - A newer stock car with five gears, and drafting behind other cars.
 - The game remembers the ground around you, so grass no longer pops up on lap 2.
-- Gas stations with canopies and names, and rooms behind windows.
-- Real wear on walls, roads and open ground, and roofs that match the aerial photo.
-- Traffic with an Off, Reduced or Full setting, and cars that lean, dip and follow the road.
-- A natural head movement in the driver's seat, and better gear changes when the tires spin.
-- No more houses that stand in the lane, and no freeze at the first skid or at the finish line.
-- A new animated main menu, and simpler guides with more pictures.
+- Gas stations with names, rooms behind windows, and things on porches and in yards that fit the place.
+- Real wear on walls, roads and open ground, and walls that shine as the real ones do.
+- Traffic that gives way, with an Off, Reduced or Full setting, and a natural head movement in the driver's seat.
+- Houses with real window frames and porches, out of the lane, and signs that stand on the ground.
+- Water with weight: soaked roads take more grip at speed, and lakes stop the car. Cars don't swim.
+- An intro film made in the game, a new animated main menu, and carbon and brushed aluminum on every gauge.
+- A loading bar, a choice of how long places stay on your PC, and far fewer downloads.
 
 **Known issue** — A short freeze can happen the first time you enter a new area.
 

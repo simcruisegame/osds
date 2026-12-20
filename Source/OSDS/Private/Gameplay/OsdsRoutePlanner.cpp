@@ -2,6 +2,8 @@
 
 #include "Gameplay/OsdsRoutePlanner.h"
 
+#include "Gameplay/OsdsUiPanel.h"
+
 #include "Gameplay/OsdsPauseMenu.h"
 #include "Gameplay/OsdsRouteSubsystem.h"
 #include "Gameplay/OsdsUiTheme.h"
@@ -38,7 +40,7 @@ void SOsdsRoutePlanner::Construct(const FArguments& InArgs)
 		[
 			SNew(SBox).WidthOverride(640.f)
 			[
-				SNew(SBorder).BorderImage(RoundedBrush(Glass(), 16.f)).Padding(FMargin(32.f, 28.f))
+				SNew(SBorder).BorderImage(OsdsUiPanel::Attr(OsdsUiPanel::EStyle::Carbon, 16.f)).Padding(FMargin(32.f, 28.f))
 				[
 					SNew(SVerticalBox)
 					+ SVerticalBox::Slot().AutoHeight()[Text(TEXT("Plan a route"), EWeight::ExtraBold, 44.f, White())]
@@ -68,7 +70,7 @@ void SOsdsRoutePlanner::Construct(const FArguments& InArgs)
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(96.f, 0.f, 0.f, 52.f)
 		[
-			SNew(SBorder).BorderImage(RoundedBrush(Glass(), 14.f)).Padding(FMargin(24.f, 12.f))
+			SNew(SBorder).BorderImage(OsdsUiPanel::Attr(OsdsUiPanel::EStyle::Carbon, 14.f)).Padding(FMargin(24.f, 12.f))
 			[
 				Hints(GetPadHints(), Pad)
 			]
@@ -147,7 +149,7 @@ void SOsdsRoutePlanner::RebuildList()
 				[
 					SNew(SBorder).BorderImage(RoundedBrush(bCar ? White() : Amber(), 20.f)).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(0.f)
 					[
-						SNew(STextBlock).Text(FText::FromString(Number)).Font(Font(EWeight::Black, 21.f)).ColorAndOpacity(GuideDeep())
+						SNew(STextBlock).Text(FText::FromString(Number)).Font(Font(EWeight::Black, 21.f)).ColorAndOpacity(Engraved())
 					]
 				]
 			]
@@ -254,13 +256,13 @@ int32 SOsdsRoutePlanner::OnPaint(const FPaintArgs& Args, const FGeometry& Allott
 		FSlateDrawElement::MakeBox(OutDrawElements, Top + 1, AllottedGeometry.ToPaintGeometry(FVector2f(40.f, 40.f), FSlateLayoutTransform(FVector2f(At - FVector2D(20.0, 20.0)))), RoundedBrush(OsdsTheme::White(), 20.f), ESlateDrawEffect::None, FLinearColor(0.05f, 0.06f, 0.07f, 0.9f));
 		FSlateDrawElement::MakeBox(OutDrawElements, Top + 2, AllottedGeometry.ToPaintGeometry(FVector2f(34.f, 34.f), FSlateLayoutTransform(FVector2f(At - FVector2D(17.0, 17.0)))), RoundedBrush(OsdsTheme::White(), 17.f), ESlateDrawEffect::None, Amber());
 		FSlateDrawElement::MakeText(OutDrawElements, Top + 3, AllottedGeometry.ToPaintGeometry(FVector2f(30.f, 30.f), FSlateLayoutTransform(FVector2f(At - FVector2D(i >= 9 ? 12.0 : 6.0, 14.0)))),
-			FString::FromInt(i + 1), Font(EWeight::Black, 21.f), ESlateDrawEffect::None, GuideDeep());
+			FString::FromInt(i + 1), Font(EWeight::Black, 21.f), ESlateDrawEffect::None, Engraved());
 	}
 	if (View.bHasCar)
 	{
 		const double Yaw = FMath::DegreesToRadians(View.CarYawDeg);
 		const FVector2D Dir(FMath::Cos(Yaw), FMath::Sin(Yaw)), Right(-Dir.Y, Dir.X);
-		FSlateDrawElement::MakeBox(OutDrawElements, Top + 1, AllottedGeometry.ToPaintGeometry(FVector2f(34.f, 34.f), FSlateLayoutTransform(FVector2f(Car - FVector2D(17.0, 17.0)))), RoundedBrush(GuideDeep(), 17.f, White(), 2.f));
+		FSlateDrawElement::MakeBox(OutDrawElements, Top + 1, AllottedGeometry.ToPaintGeometry(FVector2f(34.f, 34.f), FSlateLayoutTransform(FVector2f(Car - FVector2D(17.0, 17.0)))), RoundedBrush(Engraved(), 17.f, White(), 2.f));
 		TArray<FVector2f> Arrow = { FVector2f(Car + Dir * 12), FVector2f(Car - Dir * 8 + Right * 7), FVector2f(Car - Dir * 4), FVector2f(Car - Dir * 8 - Right * 7), FVector2f(Car + Dir * 12) };
 		FSlateDrawElement::MakeLines(OutDrawElements, Top + 2, AllottedGeometry.ToPaintGeometry(), MoveTemp(Arrow), ESlateDrawEffect::None, White(), true, 3.f);
 	}
