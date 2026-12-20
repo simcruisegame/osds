@@ -6,7 +6,7 @@ the game loads or is paused. Owner: AI thread. Branch `ai/cpu-models`.
 
 ## 1. The budget on the reference PC
 
-Measured on BarlowFamilyPC (laptop): Intel Core i9-10885H, 8 cores / 16 threads, 2.4 GHz base,
+Measured on the project laptop: Intel Core i9-10885H, 8 cores / 16 threads, 2.4 GHz base,
 16 MB L3; 31.7 GB RAM; RTX 2070 Super Max-Q.
 
 | What | Value | How |
