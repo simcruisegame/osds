@@ -171,29 +171,5 @@ def knows():
     svg("tech-knows", 840, 644, "How the game knows what belongs there", body, "@keyframes d{to{stroke-dashoffset:-26}}.flow{animation:d 1.6s linear infinite}")
 
 
-def physics():
-    """Forces on the car, and how often they are worked out."""
-    b = '<rect x="28" y="72" width="784" height="262" rx="12" fill="%s"/><path d="M28 290H812V322Q812 334 800 334H40Q28 334 28 322Z" fill="%s"/><path d="M40 312H800" stroke="%s" stroke-width="3" stroke-dasharray="26 20" class="lane"/>\n' % (CARD, ROAD, AMBER)
-    b += '<g transform="translate(420 288)"><path d="M-168-26Q-172-62-132-70L-86-76Q-50-118 4-118Q60-118 98-76L146-66Q172-60 170-26Z" fill="%s"/><path d="M-70-78Q-42-106-4-106V-78ZM8-106Q52-106 80-78H8Z" fill="%s"/>' % (RED, BG)
-    for x in (-104, 104):
-        b += '<g transform="translate(%d -24)"><circle r="26" fill="#10151A"/><g class="w"><circle r="14" fill="%s"/><path d="M-14 0H14M0-14V14" stroke="#10151A" stroke-width="3"/></g></g>' % (x, SOFT)
-    b += "</g>\n"
-    def tag(x, y, s, n, anchor="middle"):
-        return text(x, y, s, 17, INK, 700, anchor) + text(x, y + 19, n, 14, SOFT, 400, anchor)
-    b += arrow(676, 192, 606, 192, BLUE, 5, 14) + arrow(676, 214, 612, 214, BLUE, 5, 14) + tag(742, 196, "Air", "holds you back")
-    b += arrow(420, 126, 420, 164, BLUE, 5, 14) + tag(420, 96, "Air, weight and load", "press the tires down")
-    b += arrow(292, 282, 226, 282, GREEN, 5, 14, 'transform="rotate(180 259 282)"') + tag(120, 252, "Tires", "grip, slip and warm up")
-    b += '<path d="M316 236l-8-6 16-8-16-8 16-8-8-6" fill="none" stroke="%s" stroke-width="4" stroke-linejoin="round"/><path d="M524 236l-8-6 16-8-16-8 16-8-8-6" fill="none" stroke="%s" stroke-width="4" stroke-linejoin="round"/>' % (AMBER, AMBER) + tag(120, 160, "Springs", "let the body lean")
-    b += '<path d="M176 168L302 212" stroke="%s" stroke-width="1.5"/>\n' % AMBER
-    b += text(28, 376, "One sixtieth of a second", 20, INK, 700) + text(812, 376, "360 times a second", 20, AMBER, 700, "end")
-    b += '<rect x="28" y="392" width="784" height="46" rx="8" fill="%s"/>' % BLUE + text(420, 421, "1 picture on your screen", 18, BG, 700, "middle")
-    for i in range(6):
-        x = 28 + i * 131.6
-        b += '<rect class="s s%d" x="%.1f" y="448" width="126" height="46" rx="8" fill="%s"/>' % (i, x, AMBER) + text(x + 63, 477, "car, step %d" % (i + 1), 16, BG, 700, "middle")
-    css = "@keyframes p{0%,100%{opacity:.35}12%{opacity:1}30%{opacity:.35}}.s{animation:p 3s infinite}" + "".join(".s%d{animation-delay:%.2fs}" % (i, i * 0.5) for i in range(6))
-    css += "@keyframes r{to{transform:rotate(360deg)}}.w{animation:r 1.2s linear infinite}@keyframes l{to{stroke-dashoffset:46}}.lane{animation:l .5s linear infinite}"
-    svg("tech-physics", 840, 520, "The car is worked out six times for every picture", b, css)
-
-
-layers(); ahead(); knows(); physics()
+layers(); ahead(); knows()
 print("drawn")

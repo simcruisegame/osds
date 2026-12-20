@@ -28,7 +28,7 @@ This happens once for each place, while the loading bar runs. After that it is s
 
 ## 6. The car is real math
 
-![The air, the springs and the tires act on the car. At 60 pictures a second, the car is worked out six times for each picture: 360 times a second.](images/guide/tech-physics.svg)
+![One car, cut open. Inside: engine, turbo, clutch and gears, differential, steering, springs, brakes, tires and driver aids. From outside: air, wind, the car ahead, downforce, weight and hills, the road, rain and lakes, heat and height, and hits. All of it is added up 360 times a second.](images/guide/tech-physics.svg)
 
 [Play with the car physics](https://simcruisegame.github.io/osds/physics.html)
 

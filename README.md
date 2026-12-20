@@ -57,7 +57,7 @@ Nobody built this America by hand. Your PC builds it from public maps while you 
 
 **The car is real math.**
 
-![The air, the springs and the tires act on the car, which is worked out 360 times a second.](docs/images/guide/tech-physics.svg)
+![One car, cut open. Inside: engine, turbo, clutch and gears, differential, steering, springs, brakes, tires and driver aids. From outside: air, wind, the car ahead, downforce, weight and hills, the road, rain and lakes, heat and height, and hits. All of it is added up 360 times a second.](docs/images/guide/tech-physics.svg)
 
 ## Start driving
 
