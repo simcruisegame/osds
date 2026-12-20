@@ -31,17 +31,15 @@
 
 OSDS is a driving simulator. Type your street and drive it: your roads, your hills, the buildings where they really stand. Or line up at Daytona with 11 other cars.
 
-| Your street | The track |
-|---|---|
-| ![A red Camaro on Ocean Drive in OSDS](docs/images/release-4.2.0/ocean-drive.jpg) | ![Stock cars racing at Daytona in OSDS](docs/images/release-4.2.0/daytona.jpg) |
+![What you can do: drive any US street, race 11 rivals, take the wheel, go out at night, see the country, find the twisties.](docs/images/guide/what-you-can-do.jpg)
 
 ## How it works
 
 Nobody built this America by hand. Your PC builds it from public maps while you drive.
 
-**A place is made of layers.**
+**Everything in this shot has a source.**
 
-![Six layers of the same square, from the bottom: the shape of the ground, the ground photo, roads, buildings, trees and small things, and life: traffic, signals, sun and weather.](docs/images/guide/tech-layers.svg)
+![A game shot of Ocean Drive with labels. Building outlines: OpenStreetMap and Overture. Signals: Overture. Tree heights: WRI and Meta; palms come from the climate. Street and lanes: OpenStreetMap. Ground height: USGS. Sun and sky: the place, the hour and live weather. The car: physics, 360 times a second.](docs/images/guide/where-it-comes-from.jpg)
 
 **AI sharpens the ground.**
 
