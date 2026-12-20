@@ -4,9 +4,9 @@ Nine cars to drive: three road cars and six race cars.
 
 | 2001 Miata, with a turbo | 2015 MINI Cooper S | Porsche 911 Carrera S |
 |---|---|---|
-| ![Green Miata on a forest road](images/release-4.1.0/01-hero.jpg) | ![Red MINI Cooper S beside a river](images/release-4.1.0/03.jpg) | ![Red 911 on Ocean Drive](images/release-4.1.0/02.jpg) |
+| ![Green Miata on the Tail of the Dragon](images/release-4.2.0/dragon.jpg) | ![Red MINI Cooper S beside a river](images/release-4.1.0/03.jpg) | ![Red 911 in Manhattan](images/release-4.2.0/manhattan.jpg) |
 
-![Race cars on a banked oval](images/release-4.0.0/03.jpg)
+![Race cars on a banked oval](images/release-4.2.0/daytona-stands.jpg)
 
 **Race cars:** Stock Car, **Stock Car 2026 (new in 4.2)**, Open-Wheel Car, Le Mans Prototype, GT1 and Formula Car. They are generic: no real maker, team or series. Stock Car 2026 follows the current US stock car rules.
 

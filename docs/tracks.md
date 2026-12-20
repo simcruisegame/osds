@@ -13,7 +13,7 @@ Menu > **Race tracks** > pick one. Then:
 - **Hot lap:** chase the ghost of your best lap.
 - **Race:** up to 11 other cars, from Rookie to Ace.
 
-![Race cars on a banked oval](images/release-4.0.0/03.jpg)
+![Race cars on a banked oval](images/release-4.2.0/daytona.jpg)
 
 ## The start
 

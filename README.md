@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/release-4.2.0/01-hero.jpg" alt="Driving a real US road in OSDS" width="900">
+  <img src="docs/images/release-4.2.0/01-hero.jpg" alt="A green Miata on a bridge along the Big Sur coast in OSDS" width="900">
 </p>
 
 ## What it is
@@ -27,7 +27,7 @@ OSDS is a driving simulator. Type your street and drive it: your roads, your hil
 
 | Your street | The track |
 |---|---|
-| ![A US street in OSDS](docs/images/release-4.2.0/ocean-drive.jpg) | ![Stock cars racing at Daytona in OSDS](docs/images/release-4.2.0/daytona.jpg) |
+| ![A red Camaro on Ocean Drive in OSDS](docs/images/release-4.2.0/ocean-drive.jpg) | ![Stock cars racing at Daytona in OSDS](docs/images/release-4.2.0/daytona.jpg) |
 
 ## How it works
 
