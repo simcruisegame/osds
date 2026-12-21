@@ -443,5 +443,7 @@ struct FOsdsCarDefinition
 	FString OriginalJson;
 
 	double TireFreeRadiusM() const;
+	/** The mass on the wheels at the start (kg): MassKg with the start fuel in place of the fuel it counts. */
+	double StartMassKg() const;
 	bool IsDrivenWheel(int32 WheelIndex) const;
 };

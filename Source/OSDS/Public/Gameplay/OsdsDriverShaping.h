@@ -18,7 +18,7 @@
  *    that moves with speed, so a closing cap never makes the rack jump;
  *  - countersteer allowance keyed on the front axle's velocity angle beta_f
  *    alone (no yaw-rate state machine): toward sign(beta_f) the range opens to
- *    |beta_f| + the limit slip surplus, never past the rack lock, and a hand
+ *    |beta_f| + the limit slip surplus at that speed, never past the rack lock, and a hand
  *    may move the rack that way at up to 40 deg/s;
  *  - releasing the stick still returns to exactly zero (no self-centring aid);
  *  - key pedals ramp (a foot is not a switch);
@@ -70,12 +70,16 @@ namespace OsdsShaping
 	 *  limit, blended into the parking lock. */
 	OSDS_API double AvailableSteeringRad(const FOsdsVehicleSetup& Setup, double ForwardSpeedMps);
 
+	/** The slip surplus at this speed: all of it up to SurplusFullSpeedMps, then shrinking as 1/speed. */
+	OSDS_API double SlipSurplusRad(const FOsdsVehicleSetup& Setup, double ForwardSpeedMps);
+
 	/** Front-axle velocity angle relative to the body (rad, positive = the front
 	 *  axle moving to the right). Zero below 5 m/s forward and in reverse,
 	 *  where the angle is noise or flips sign. */
 	OSDS_API double FrontAxleSlipAngleRad(const FOsdsVehicleSetup& Setup, double ForwardSpeedMps, double LateralSpeedMps, double YawRateRadPerS);
 
-	/** Range toward one side: Direction +1 right, -1 left. */
+	/** Range toward one side: Direction +1 right, -1 left. Toward a slide it is |beta_f| plus the slip
+	 *  surplus at this speed (osds.Steer.CatchTaper 1, the default; 0: the whole surplus at any speed). */
 	OSDS_API double RangeTowardRad(const FOsdsVehicleSetup& Setup, double ForwardSpeedMps, double BetaFrontRad, double Direction);
 
 	/** Stick-to-command: the centre of the stick's travel goes to ordinary

@@ -104,6 +104,12 @@ The Miata's road spins in the November 2026 field test were not its chassis: the
 
 The NB's suspension travel is consistent with what owners measure: the car sits about 2 in (51 mm) above its bump stops (14 in to 12 in fender height, [Classic Motorsports forum](https://classicmotorsports.com/forum/grm/miata-bump-stop-question/172527/page1)); the file has 54 mm to the bump rubber and the hard stop 143 mm above ride height. The bump-stop ticks the field test counted on smooth roads came from `RoadDrive.gd` dropping the car from 0.35 m at the start and from the reverse-gear wheel hop; the drive now sets the car down at its ride height and prints where any bump stop is reached.
 
+### Full inputs at speed
+
+`OSDS.Vehicle.InputSweep.<car>` gives every car the largest input a key, a stick and a wheel can make at 60, 100 and 150 mph (the formula car also at 190): held, then with a lift, a full brake, full power, or a flick the other way. It runs on cold and warm tyres and, for cars with ride-height aero, with the aero balance fixed. It prints body slip, yaw rate, tread temperature, grip used and the first axle to lock. It reports and does not fail a car; the mark it counts against is body slip under 10 degrees and back in line within 2 s (both estimates).
+
+A calculation with the same equations in a Python script (not a game run) found, in 4.3: opposite lock on keys and stick kept its whole 5 degrees past the slide at any speed, and threw cars the other way at 100 mph and over (fixed: it now shrinks with speed, `osds.Steer.CatchTaper`). Still open until the game run: full brake without ABS, full power without traction control in the race cars, and the formula car spinning when a wheel is turned a quarter turn at 150 mph or more, which stops when its aero balance is fixed. Cold tyres explained few of the slides.
+
 ### The Unreal client's benches
 
 The Unreal client (see [unreal-architecture.md](../unreal-architecture.md#vehicle-physics-core)) runs the same procedures as automation tests on a runtime-spawned flat pad, with the physics on Chaos at a fixed 360 Hz (`OSDS.Vehicle.CarTrack.<car>`, `LiftOff.<car>`, `StaticLoad.<car>`, `Convergence.<car>`; [unreal-building.md](../unreal-building.md#automation-tests)). Results on 11 November 2026, against Godot 4.7.2 running `checks/CarTrack.gd` and `checks/LiftOff.gd` on the same day:
