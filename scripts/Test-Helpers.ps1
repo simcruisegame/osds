@@ -310,6 +310,10 @@ $Read = Read-TestResults $ManyErrors
 Assert-That ($Read.Results.Count -eq 3 -and $Read.Failures.Count -eq 1 -and $Read.Failures[0].Errors.Count -eq 7 -and $Read.Failures[0].Errors[6] -eq 'track 7') 'all seven errors of a failed test are kept'
 Assert-That ((Get-Content (Join-Path $PSScriptRoot 'check.ps1') -Raw) -match 'foreach \(\$E in \$F\.Errors\)') 'check.ps1 prints them all'
 
+# A bench can run with a switch at another value (check.ps1 -CVars).
+Assert-That ((Get-TestExecCmds 'OSDS.A') -eq 'Automation RunTests OSDS.A;Quit') 'without -CVars the tests run as before'
+Assert-That ((Get-TestExecCmds 'OSDS.A' 'fast' 'osds.X=0,osds.Y.Z=-1.5') -eq 'osds.X 0, osds.Y.Z -1.5, Automation SetTagFilter NOT Slow;RunTests OSDS.A;Quit') '-CVars are set before the tests start'
+
 # Each dial is judged over its own samples (issue #275): few steady-rpm samples must not hide a dead tachometer.
 . (Join-Path $PSScriptRoot 'ReleaseReport.ps1')
 $Dial = @{ speed_unit = 'mph'; samples = 262; speed_samples = 262; speed_wrong_samples = 0; rpm_samples = 200; rpm_wrong_samples = 4; wheelspin_samples = 60 }

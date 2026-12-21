@@ -430,6 +430,15 @@ function Get-TestRunBrokenReasons([string[]]$Lines) {
     return ,$Reasons
 }
 
+function Get-TestExecCmds([string]$Filter, [string]$Tier = 'full', [string]$CVars = '') {
+    # What -ExecCmds runs in the test editor: the console variables ("a.b=0,c.d=1"), then the tests. The engine
+    # splits its commands at commas, and the automation controller splits its own at semicolons.
+    $Set = @($CVars -split ',' | Where-Object { $_ } | ForEach-Object { ($_ -replace '=', ' ') + ', ' }) -join ''
+    # The fast tier filters on the [Slow] tags in Config\Tests\Tags.ini (Unreal's own tag filter).
+    $Run = if ($Tier -eq 'fast') { "Automation SetTagFilter NOT Slow;RunTests $Filter;Quit" } else { "Automation RunTests $Filter;Quit" }
+    return $Set + $Run
+}
+
 function Read-TestResults([string[]]$Lines) {
     # The finished tests of an automation log, and each failed one with every error it reported.
     $Results = New-Object System.Collections.Generic.List[object]

@@ -20,6 +20,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Gameplay/OsdsDriverShaping.h"
+#include "HAL/IConsoleManager.h"
 #include "Presentation/OsdsPresentationProfile.h"
 #include "Tests/VehicleBenchWorld.h"
 #include "Tests/VehicleBenches.h"
@@ -390,8 +391,10 @@ namespace OsdsInputSweep
 				}
 			}
 		}
-		const FString Total = FString::Printf(TEXT("INPUTSWEEP %s total: %d of %d runs in the mark (body slip under %.0f deg, back in line within %.0f s; both estimates); %d runs could not hold the speed and are left out"),
-			CarId, Count.Good, Count.Runs, PassBetaDeg, PassBackS, Count.TooSlow);
+		// scripts\check.ps1 -CVars osds.Steer.CatchTaper=0 runs the sweep with the old opposite lock.
+		const IConsoleVariable* Taper = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Steer.CatchTaper"));
+		const FString Total = FString::Printf(TEXT("INPUTSWEEP %s total (CatchTaper %d): %d of %d runs in the mark (body slip under %.0f deg, back in line within %.0f s; both estimates); %d runs could not hold the speed and are left out"),
+			CarId, Taper ? Taper->GetInt() : -1, Count.Good, Count.Runs, PassBetaDeg, PassBackS, Count.TooSlow);
 		Test.AddInfo(Total);
 		UE_LOG(LogTemp, Display, TEXT("%s"), *Total);
 		return true;

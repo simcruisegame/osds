@@ -108,6 +108,8 @@ The exit code is 0 when every test passed; results are in `Saved/Logs/OSDS.log` 
 
 The whole `OSDS.Vehicle` suite takes about 2.5 minutes on the i9-10885H. Set `OSDS_BENCH_TRACE=1` to log the launch (`LAUNCHTRACE`), the stop (`BRAKETRACE`) and the skidpad (`SKIDTRACE`) every quarter or half second, and `OSDS_CALIBRATION_DIR=<folder>` to load experimental calibration overlays from another folder instead of `Content/Vehicle/Calibration` (development builds only).
 
+`scripts\check.ps1 -CVars osds.Steer.CatchTaper=0` runs the tests with a console variable at another value than it ships with (several: separated by commas). `OSDS.Vehicle.InputSweep.<car>` names the CatchTaper value in its `INPUTSWEEP <car> total` line. `OSDS.Vehicle.LiftOff.<car>` steers the rack itself, not through the player's shaper, so CatchTaper cannot change it; the sweep's `lift` runs do go through the shaper.
+
 ### World and atlas tests
 
 `OSDS.Atlas.*` and `OSDS.World.*` (table in `docs/unreal-architecture.md`, real-world streaming). `OSDS.World.*` builds all 24 bundled tiles and takes about two minutes.
