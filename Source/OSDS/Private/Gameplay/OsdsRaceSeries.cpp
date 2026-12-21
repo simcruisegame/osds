@@ -79,6 +79,7 @@ namespace
 		O->TryGetBoolField(TEXT("vsc"), R.bVsc);
 		O->TryGetNumberField(TEXT("vsc_after_s"), R.VscAfterS);
 		O->TryGetNumberField(TEXT("vsc_speed_share"), R.VscSpeedShare);
+		O->TryGetNumberField(TEXT("vsc_max_s"), R.VscMaxS);
 		O->TryGetBoolField(TEXT("unlap_under_caution"), R.bUnlapUnderCaution);
 		const FString Blue = O->GetStringField(TEXT("blue_flag"));
 		R.Blue = Blue == TEXT("mandatory") ? EOsdsBlueFlag::Mandatory : Blue == TEXT("command_road") ? EOsdsBlueFlag::CommandRoad
@@ -293,6 +294,12 @@ int32 OsdsRaceSeries::ScaledMergeLaps(int32 MergeLaps, double Share)
 {
 	if (MergeLaps <= 0) return 0;
 	return FMath::Max(FMath::RoundToInt32(MergeLaps * (Share > 0.0 ? Share : 1.0)), 1);
+}
+
+double OsdsRaceSeries::EffectiveShare(const FOsdsRaceLength& Length)
+{
+	if (Length.Share > 0.0) return FMath::Min(Length.Share, 1.0);
+	return Length.FullLaps > 0 ? FMath::Clamp(double(Length.Laps) / Length.FullLaps, 0.0, 1.0) : 1.0;
 }
 
 FOsdsRaceLength OsdsRaceSeries::Length(const FOsdsSeriesRules& Rules, const TArray<FOsdsRaceEvent>& Events, const TArray<FString>& RefOrder, bool bOval,

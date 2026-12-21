@@ -415,6 +415,57 @@ bool FOsdsRaceControlVscTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRaceControlVscLimitTest, "OSDS.Gameplay.RaceRules.VirtualSafetyCarHasATimeLimit", ControlTestFlags)
+bool FOsdsRaceControlVscLimitTest::RunTest(const FString& Parameters)
+{
+	OsdsRaceSeries::EnsureLoaded();
+	const FOsdsSeriesRules& Rules = OsdsRaceSeries::RulesFor(EOsdsRaceCarClass::Formula);
+	TestTrue(TEXT("the limit is in the data, marked as an estimate"), Rules.VscMaxS > FOsdsRaceControl::VscMinS && Rules.Cite.FindRef(TEXT("vsc_max_s")).Contains(TEXT("(estimate)")));
+	FRcField F;
+	F.Make({ { 3, 500.0 }, { 3, 400.0 }, { 3, 100.0 }, { 3, 50.0 } });
+	F.Start(Rules, Laps(40), false);
+	// A car parked off the track that never moves (a player who left the pad).
+	F.Cars[2].bOff = F.Cars[2].bStopped = true;
+	F.Cars[2].SpeedMps = 0.0;
+	double VscS = 0.0;
+	for (int32 i = 0; i < 6000; ++i)
+	{
+		F.Step(0.1);
+		if (F.Rc.GetNeutral() == EOsdsNeutral::Vsc) VscS += 0.1;
+	}
+	TestTrue(FString::Printf(TEXT("ten minutes on, the VSC ran once and to its limit (%.0f s)"), VscS), VscS > 0.0 && VscS <= Rules.VscMaxS + FOsdsRaceControl::VscEndingS + 1.0);
+	TestEqual(TEXT("called once"), F.Rc.GetCautions(), 1);
+	TestFalse(TEXT("racing again"), F.Rc.IsNeutral());
+	TestTrue(TEXT("the parked car keeps its local yellow"), F.Rc.FlagFor(2) == EOsdsFlag::DoubleYellow || F.Rc.FlagFor(2) == EOsdsFlag::LocalYellow);
+	// Another car stopping on the track is still seen.
+	F.Cars[3].bStopped = true;
+	F.Cars[3].SpeedMps = 0.0;
+	for (int32 i = 0; i < 100; ++i) F.Step(0.1);
+	TestTrue(TEXT("a new stopped car brings the safety car"), F.Rc.GetNeutral() == EOsdsNeutral::Caution);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRaceControlOwnLapsMergeTest, "OSDS.Gameplay.RaceRules.OwnLapsScaleTheStageRule", ControlTestFlags)
+bool FOsdsRaceControlOwnLapsMergeTest::RunTest(const FString& Parameters)
+{
+	OsdsRaceSeries::EnsureLoaded();
+	const FOsdsSeriesRules& Rules = OsdsRaceSeries::RulesFor(EOsdsRaceCarClass::StockCar);
+	const FOsdsRaceLength Own = OsdsRaceSeries::Length(Rules, OsdsRaceSeries::EventsAt(TEXT("bristol")), OsdsRaceSeries::ReferenceOrder(), true, 0.533 * 1.609344, 0, 20);
+	TestEqual(TEXT("20 of 500 laps"), OsdsRaceSeries::EffectiveShare(Own), 0.04);
+	TestEqual(TEXT("the stage merges with a caution in its last lap only"), OsdsRaceSeries::ScaledMergeLaps(Rules.StageBreakMergeLaps, OsdsRaceSeries::EffectiveShare(Own)), 1);
+	TestTrue(TEXT("stages end on 5 and 10"), Own.StageEnds == TArray<int32>({ 5, 10 }));
+	// The rule in the race: three laps from the stage's end a caution leaves it running; one lap from it, it ends there.
+	for (const TPair<int32, int32>& Case : { TPair<int32, int32>(2, 0), TPair<int32, int32>(4, 1) })
+	{
+		FRcField F;
+		F.Make({ { Case.Key, 500.0 }, { Case.Key, 450.0 }, { Case.Key, 300.0 } });
+		F.Start(Rules, Own, true);
+		F.Rc.ForceNeutral(EOsdsNeutral::Caution, false, F.Cars, 2);
+		TestEqual(FString::Printf(TEXT("a caution on lap %d"), Case.Key), F.Rc.GetStage(), Case.Value);
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRaceControlLocalYellowTest, "OSDS.Gameplay.RaceRules.LocalYellowThenFullCourse", ControlTestFlags)
 bool FOsdsRaceControlLocalYellowTest::RunTest(const FString& Parameters)
 {

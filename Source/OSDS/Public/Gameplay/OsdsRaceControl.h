@@ -315,6 +315,8 @@ private:
 	int32 CalledAtLaps = 0;
 	double CalledAtS = 0.0, StepAtS = 0.0, HeldAtS = 0.0;
 	int32 CauseCar = INDEX_NONE;
+	/** Cars still parked when their VSC reached its time limit: only a local yellow for them until they move on. */
+	TSet<int32> VscSpent;
 	int32 Cautions = 0;
 	bool bEndsUnderCaution = false;
 	/** The red flag resumes into a caution's line up. */

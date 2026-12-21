@@ -74,6 +74,8 @@ struct OSDS_API FOsdsSeriesRules
 	bool bSafetyCar = false;
 	bool bLocalYellow = false, bVsc = false;
 	double VscAfterS = 10.0, VscSpeedShare = 0.65;
+	/** The longest a VSC runs before "VSC ENDING" (s, estimate: FIA B5.12 sets no limit). */
+	double VscMaxS = 90.0;
 	/** Lapped cars overtake the field and the safety car to take their lap back (FIA B5.13.4 c). */
 	bool bUnlapUnderCaution = false;
 	EOsdsBlueFlag Blue = EOsdsBlueFlag::Courtesy;
@@ -158,4 +160,7 @@ namespace OsdsRaceSeries
 	OSDS_API TArray<int32> ScaleStages(const TArray<int32>& FullEnds, int32 FullLaps, int32 Laps);
 	/** NASCAR's "10 laps or fewer left in the stage" for a race of this share (at least 1). */
 	OSDS_API int32 ScaledMergeLaps(int32 MergeLaps, double Share);
+	/** The share of the full race a length comes to: its preset's, or for laps of one's own Laps / FullLaps (at most 1; 1 when
+	 *  the full race has no lap count). */
+	OSDS_API double EffectiveShare(const FOsdsRaceLength& Length);
 }

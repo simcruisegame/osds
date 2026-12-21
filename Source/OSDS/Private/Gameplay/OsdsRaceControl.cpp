@@ -23,7 +23,7 @@ void FOsdsRaceControl::Reset(const FOsdsSeriesRules& InRules, const FOsdsRaceLen
 	// A timed race runs until the time is up; its laps are set then.
 	RaceLaps = Length.IsTimed() ? 100000 : FMath::Max(Length.Laps, 1);
 	bCautionsAllowed = Length.IsTimed() || RaceLaps >= MinCautionLaps;
-	MergeLaps = Rules.bStages ? OsdsRaceSeries::ScaledMergeLaps(Rules.StageBreakMergeLaps, Length.Share) : 0;
+	MergeLaps = Rules.bStages ? OsdsRaceSeries::ScaledMergeLaps(Rules.StageBreakMergeLaps, OsdsRaceSeries::EffectiveShare(Length)) : 0;
 	RestartOrder = StartOrder;
 	BuildLineup(StartOrder, 1, false);
 }
@@ -707,7 +707,9 @@ void FOsdsRaceControl::Update(double Clock, double Dt, const TArray<FOsdsRcCar>&
 		{
 			if (Cars[i].IsInactive()) continue;
 			if (Cars[i].bStopped) ++Stopped;
-			if ((Cars[i].bStopped || Cars[i].bOff) && Cause == INDEX_NONE) Cause = i;
+			if (!Cars[i].bStopped && !Cars[i].bOff) VscSpent.Remove(i);
+			// A car whose VSC ran out while it stood off the track calls nothing more there; back on the track and stopped, it does.
+			else if (Cause == INDEX_NONE && !(VscSpent.Contains(i) && Cars[i].bOff)) Cause = i;
 		}
 		if (Stopped >= RedStoppedCars && Neutral != EOsdsNeutral::Red && bCautionsAllowed)
 		{
@@ -730,8 +732,9 @@ void FOsdsRaceControl::Update(double Clock, double Dt, const TArray<FOsdsRcCar>&
 				{
 					CallVsc(Cars, Cause);  // FIA B5.12.1: double yellows needed, the safety car not (estimate: a car stopped off the track)
 				}
-				else if (bCautionsAllowed && For >= LocalToFullS && (Cars[Cause].bStopped || !Rules.bVsc))
+				else if (bCautionsAllowed && For >= LocalToFullS && (!Cars[Cause].bOff || !Rules.bVsc))
 				{
+					// (A car stopped off the track is the VSC's, above: it was taken here first, at 8 s, before the VSC's 10.)
 					CallCaution(Cars, Leader, Cause, Why, false);  // a car stopped on the track: the safety car (FIA B5.13.1) or a full course yellow
 				}
 			}
@@ -740,12 +743,14 @@ void FOsdsRaceControl::Update(double Clock, double Dt, const TArray<FOsdsRcCar>&
 	if (!bOval && Rules.bLocalYellow && !IsNeutral()) UpdateZones(Clock, Cars);
 	else if (IsNeutral()) Zones.Reset();
 
-	// The VSC's end: once the car is clear and it has run its time.
+	// The VSC's end: once the car is clear and it has run its time, or at its limit with the car still there.
 	if (Neutral == EOsdsNeutral::Vsc)
 	{
 		const bool bClear = !Cars.IsValidIndex(CauseCar) || !(Cars[CauseCar].bStopped || Cars[CauseCar].bOff);
-		if (Step == EOsdsNeutralStep::Gather && bClear && Clock - CalledAtS >= VscMinS)
+		const bool bLimit = Clock - CalledAtS >= FMath::Max(Rules.VscMaxS, VscMinS);
+		if (Step == EOsdsNeutralStep::Gather && ((bClear && Clock - CalledAtS >= VscMinS) || bLimit))
 		{
+			if (!bClear) VscSpent.Add(CauseCar);
 			Step = EOsdsNeutralStep::Ending;
 			StepAtS = Clock;
 			Tell(TEXT("VSC ENDING: green in 10 to 15 s"), EOsdsFlag::Vsc, -1, 5.f);
