@@ -188,6 +188,20 @@ namespace
 		return Near(A, B) || Near(B, A);
 	}
 
+	/** The share (0..1) of a circle of RadiusM about At that lies on the tile (0 to Side both ways), in 32 strips. */
+	double CircleShareOnTile(const FVector2d& At, double RadiusM, double Side)
+	{
+		constexpr int32 Strips = 32;
+		double In = 0.0, All = 0.0;
+		for (int32 k = 0; k < Strips; ++k)
+		{
+			const double Dx = RadiusM * ((k + 0.5) / Strips * 2.0 - 1.0), Half = FMath::Sqrt(RadiusM * RadiusM - Dx * Dx);
+			All += 2.0 * Half;
+			if (At.X + Dx >= 0.0 && At.X + Dx <= Side) In += FMath::Max(0.0, FMath::Min(At.Y + Half, Side) - FMath::Max(At.Y - Half, 0.0));
+		}
+		return In / All;
+	}
+
 	/** A place people shop, eat, drink or stay at: what makes a street a shopping street. */
 	bool IsTradeKind(const FString& K)
 	{
@@ -1352,6 +1366,9 @@ namespace OsdsTileDetail
 		// within 150 m, where four shops, restaurants or hotels lie within 50 m, or against a shop (the numbers are
 		// estimates, set on real tiles: none changed in the Ankeny and Gilbert suburbs, all did in downtown Seattle
 		// and San Francisco). More mapped homes than that nearby leave it a house. A use on the map always wins.
+		// A tile knows only its own buildings, so by its edge the counts shrink with the share of the circle that lies on
+		// the tile, never under two. (A shop it touches across the edge is still not seen: that needs the neighbour's rows,
+		// and asking for them only where they are loaded would change a building with the order the tiles come in.)
 		constexpr double AnnexM2 = 60.0, AnnexHeightM = 3.2; // a kiosk, a stair head, a lobby: one storey (estimates)
 		const bool bTownRules = CVarTownBuildings.GetValueOnAnyThread() != 0;
 		TBitArray<> InTown(false, Data.Buildings.Num()), Annex(false, Data.Buildings.Num());
@@ -1396,7 +1413,10 @@ namespace OsdsTileDetail
 						bTown |= Shop[o] && RingsTouch(Rings[b], Rings[o], 1.5);
 					}
 					for (const FVector2d& P : Trade) Shops += FVector2d::DistSquared(P, Centres[b]) < 50.0 * 50.0;
-					bTown |= (Tall >= 3 && Tall > Homes) || (Shops >= 4 && Shops > NearHomes);
+					// Less a hair: the share of a whole circle can come out a rounding error over one.
+					const double TallNeeded = FMath::Max(2.0, 3.0 * CircleShareOnTile(Centres[b], 150.0, X.Side)) - 1e-6;
+					const double ShopsNeeded = FMath::Max(2.0, 4.0 * CircleShareOnTile(Centres[b], 50.0, X.Side)) - 1e-6;
+					bTown |= (Tall >= TallNeeded && Tall > Homes) || (Shops >= ShopsNeeded && Shops > NearHomes);
 				}
 				InTown[b] = bTown;
 				Annex[b] = bTown && FMath::Abs(Areas[b]) < AnnexM2;

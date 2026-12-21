@@ -391,6 +391,35 @@ bool FOsdsTownBuildingsTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("the cafe is no house"), Street.Homes.Contains(5));
 	}
 
+	// By a tile's edge half the neighbourhood is on the next tile: two towers on this side count for the three it takes
+	// in the middle. The same three buildings stand 10 m from the east edge, then 210 m further in.
+	{
+		auto TwoTowers = [&Look](double ShiftM)
+		{
+			FOsdsTileData Data;
+			Data.Id = FIntPoint(15727, 24400); // central Iowa
+			const double Side = OsdsGeo::TileSizeMetres(OsdsGeo::TileRowLatitudeDeg(Data.Id.Y));
+			auto Add = [&Data, Side](double X, double Y, double Width, double Depth, double HeightM)
+			{
+				FOsdsBuildingRow& Row = Data.Buildings.AddDefaulted_GetRef();
+				const double Hx = 0.5 * Width, Hy = 0.5 * Depth;
+				Row.Ring = { FVector2d(X - Hx, Y - Hy) / Side, FVector2d(X + Hx, Y - Hy) / Side, FVector2d(X + Hx, Y + Hy) / Side, FVector2d(X - Hx, Y + Hy) / Side };
+				Row.Centre = FVector2d(X, Y) / Side;
+				Row.HeightM = HeightM;
+			};
+			const double X0 = Side - 10.0 - ShiftM, Y0 = 0.5 * Side;
+			Add(X0, Y0, 12.0, 10.0, 5.0);
+			Add(X0 - 60.0, Y0 - 60.0, 30.0, 30.0, 32.0);
+			Add(X0 - 60.0, Y0 + 60.0, 30.0, 30.0, 32.0);
+			return Look(Data);
+		};
+		Switch->Set(0, ECVF_SetByCode);
+		TestTrue(TEXT("the edge: a house by the old rule"), TwoTowers(0.0).Homes.Contains(0));
+		Switch->Set(1, ECVF_SetByCode);
+		TestFalse(TEXT("the edge: two towers on this side make it town"), TwoTowers(0.0).Homes.Contains(0));
+		TestTrue(TEXT("the middle: two towers do not"), TwoTowers(210.0).Homes.Contains(0));
+	}
+
 	// Brick's colours: every brick palette passes, the glass palette's blues and common paints do not.
 	auto Hex = [](const TCHAR* H) { return FLinearColor::FromSRGBColor(FColor::FromHex(H)); };
 	for (const TCHAR* H : { TEXT("8B4838"), TEXT("76503F"), TEXT("9F5A42"), TEXT("7E3F31"), TEXT("A0634B"), TEXT("6C3C2E"), TEXT("A2634A"), TEXT("B57A5C"), TEXT("C4A27F"), TEXT("8F553F"),
