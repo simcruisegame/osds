@@ -50,7 +50,10 @@ public class OSDS : ModuleRules
 			"HTTP",
 			"NNE",
 			// DLSS or TSR (Source/OsdsUpscaler); the graphics preset asks for one.
-			"OsdsUpscaler"
+			"OsdsUpscaler",
+			// The seam web cuts and joins paved outlines (World/OsdsSeamWeb).
+			"GeometryCore",
+			"GeometryAlgorithms"
 		});
 
 		// USB racing wheels (Gameplay/OsdsWheelDevice): Windows GameInput, read directly

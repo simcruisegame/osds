@@ -37,8 +37,8 @@ Your first car is the 2001 Miata. Without internet, you can drive Ocean Drive in
 | Physics view: the forces on your car | P | Settings page: Physics view |
 | Driver lens: natural, true field of view, wide | F6 | Seat & view page: Lens (or View in the road atlas) |
 | Headlights on / off | L | — |
-| Back on the nearest road; in a race, on the racing line facing the race's way (a hint shows after about 4 s stuck, or 2 s on its side) | R (tap) | View (tap) |
-| Restart the drive (a ring on the HUD fills) | R, held for 0.4 s | View, held for 0.4 s |
+| Back on the nearest road; in a race, at the track's inside edge facing the race's way once there is a gap (up to 8 s) (a hint shows after about 4 s stuck, or 2 s on its side) | R (tap) | View (tap) |
+| Restart the drive (a ring on the HUD fills) | R, held for 0.4 s; in a race, held for 1 s, then a question | View, held for 0.4 s; in a race, held for 1 s, then a question |
 | Sound on / off | M | — |
 | Pause menu | Tab | Menu |
 | Next / previous menu page | E / Q | RB / LB |

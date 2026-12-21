@@ -505,7 +505,9 @@ FString FOsdsReviewRecorder::SettingsJson(bool bLog, bool bGameplay)
 	for (const TCHAR* G : Groups)
 	{
 		const int32 Level = FMath::RoundToInt(Float(*FString::Printf(TEXT("sg.%sQuality"), G)));
-		bGroupsTop &= bGameplay ? Level == Top.ScalabilityLevel : Level >= Top.ScalabilityLevel;
+		// Ultra lights the world at High's level (GiLevel), so that group is checked against it.
+		const int32 Want = FCString::Strcmp(G, TEXT("GlobalIllumination")) == 0 ? Top.GiLevel() : Top.ScalabilityLevel;
+		bGroupsTop &= bGameplay ? Level == Want : Level >= Want;
 		SgJson += FString::Printf(TEXT("%s\"%s\": %d"), SgJson.IsEmpty() ? TEXT("") : TEXT(", "), G, Level);
 		SgLog += FString::Printf(TEXT("%s%s:%d"), SgLog.IsEmpty() ? TEXT("") : TEXT(","), G, Level);
 	}

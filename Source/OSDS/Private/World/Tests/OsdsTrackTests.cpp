@@ -409,7 +409,7 @@ bool FOsdsTrackStartTest::RunTest(const FString& Parameters)
 			FString Error;
 			if (!Result.IsOk() || Result.Json->Type != EJson::Object || !OsdsTileData::ParseObject(Result.Json->AsObject(), Data, Error))
 			{
-				AddWarning(FString::Printf(TEXT("%s: tile %d_%d not fetched (%s%s)"), *T.Id, Id.X, Id.Y, *Result.Describe(), *Error));
+				AddError(FString::Printf(TEXT("%s: tile %d_%d not fetched (%s%s)"), *T.Id, Id.X, Id.Y, *Result.Describe(), *Error));
 				bFetched = false;
 				break;
 			}
@@ -481,7 +481,7 @@ bool FOsdsTrackSmoothTest::RunTest(const FString&)
 			FString Error;
 			if (!Result.IsOk() || Result.Json->Type != EJson::Object || !OsdsTileData::ParseObject(Result.Json->AsObject(), Data, Error))
 			{
-				AddWarning(FString::Printf(TEXT("%s: tile %d_%d not fetched"), *T.Id, Id.X, Id.Y));
+				AddError(FString::Printf(TEXT("%s: tile %d_%d not fetched"), *T.Id, Id.X, Id.Y));
 				continue;
 			}
 			// OSDS_NO_CONTRACTS=1 builds every tile without its neighbours' seam contracts, as tiles the
@@ -985,7 +985,7 @@ bool FOsdsTrackLapContinuousTest::RunTest(const FString& Parameters)
 		FString Error;
 		if (!Result.IsOk() || Result.Json->Type != EJson::Object || !OsdsTileData::ParseObject(Result.Json->AsObject(), Data, Error))
 		{
-			AddWarning(FString::Printf(TEXT("tile %d_%d not fetched (%s%s)"), Id.X, Id.Y, *Result.Describe(), *Error));
+			AddError(FString::Printf(TEXT("tile %d_%d not fetched (%s%s)"), Id.X, Id.Y, *Result.Describe(), *Error));
 			return true;
 		}
 		const TArray<FOsdsSeamEnd> Contracts = OsdsTileBuilder::NeighbourContracts(Id, Frame.TileSizeM, [&Built](const FIntPoint& P) -> const FOsdsTileBuild* { const TSharedRef<FOsdsTileBuild>* F = Built.Find(P); return F ? &F->Get() : nullptr; });
@@ -1164,7 +1164,7 @@ bool FOsdsTrackAcrossStepsTest::RunTest(const FString&)
 			FString Error;
 			if (!Result.IsOk() || Result.Json->Type != EJson::Object || !OsdsTileData::ParseObject(Result.Json->AsObject(), Data, Error))
 			{
-				AddWarning(FString::Printf(TEXT("%s: tile %d_%d not fetched"), *T.Id, Id.X, Id.Y));
+				AddError(FString::Printf(TEXT("%s: tile %d_%d not fetched"), *T.Id, Id.X, Id.Y));
 				continue;
 			}
 			const TArray<FOsdsSeamEnd> Contracts = OsdsTileBuilder::NeighbourContracts(Id, Frame.TileSizeM, [&Built](const FIntPoint& P) -> const FOsdsTileBuild*
