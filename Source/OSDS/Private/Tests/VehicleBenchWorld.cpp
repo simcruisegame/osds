@@ -10,6 +10,7 @@
 #include "GameFramework/Actor.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/WorldSettings.h"
+#include "HAL/IConsoleManager.h"
 #include "PBDRigidsSolver.h"
 #include "Physics/Experimental/PhysScene_Chaos.h"
 #include "Vehicle/CarDefinitionLoader.h"
@@ -19,6 +20,11 @@
 FOsdsVehicleBenchWorld::FOsdsVehicleBenchWorld(double InFixedStepS, double GroundHalfSizeM, bool bSingleThreaded)
 	: FixedStepS(InFixedStepS)
 {
+	if (IConsoleVariable* Sun = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Surface.SunOnRoad")))
+	{
+		SunOnRoadBefore = Sun->GetInt();
+		Sun->Set(0, ECVF_SetByCode);
+	}
 	if (!Wrapper.CreateTestWorld(EWorldType::Game))
 	{
 		return;
@@ -78,6 +84,10 @@ FOsdsVehicleBenchWorld::FOsdsVehicleBenchWorld(double InFixedStepS, double Groun
 
 FOsdsVehicleBenchWorld::~FOsdsVehicleBenchWorld()
 {
+	if (IConsoleVariable* Sun = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Surface.SunOnRoad")); Sun && SunOnRoadBefore >= 0)
+	{
+		Sun->Set(SunOnRoadBefore, ECVF_SetByCode);
+	}
 	if (Wrapper.GetTestWorld() != nullptr)
 	{
 		Wrapper.DestroyTestWorld(true);

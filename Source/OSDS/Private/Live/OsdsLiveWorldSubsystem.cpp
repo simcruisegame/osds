@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Live/OsdsLiveWorldSubsystem.h"
+#include "World/OsdsBrush.h"
 
 #include "Engine/World.h"
 #include "Components/PostProcessComponent.h"
@@ -35,6 +36,10 @@
 #include "World/OsdsWorldSubsystem.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsLive, Log, All);
+
+static TAutoConsoleVariable<int32> CVarWetAlways(
+	TEXT("osds.Weather.WetWithoutLive"), 1,
+	TEXT("1: rain wets the road, the ground and the walls also when live data is off. 0: only with live data (the look then disagrees with the grip)."));
 
 namespace OsdsLiveWorldPrivate
 {
@@ -208,6 +213,9 @@ void UOsdsLiveWorldSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	const bool bForce = FParse::Param(Cmd, TEXT("OsdsLive"));
 	bEnabled = InWorld.IsGameWorld() && !FParse::Param(Cmd, TEXT("OsdsNoLive")) && !FParse::Param(Cmd, TEXT("OsdsNoEnvironment"))
 		&& (bForce || (!FApp::IsUnattended() && !GIsAutomationTesting));
+	bWetWithoutLive = !bEnabled && InWorld.IsGameWorld() && !GIsAutomationTesting && !FParse::Param(Cmd, TEXT("OsdsNoEnvironment"));
+	// -OsdsLiveWet=<0..1>: road water for look tests.
+	FParse::Value(Cmd, TEXT("OsdsLiveWet="), WetOverride);
 	if (!bEnabled)
 	{
 		return;
@@ -216,8 +224,6 @@ void UOsdsLiveWorldSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	float IgnoredFloat = 0.0f;
 	bWeatherFromCommandLine = FParse::Value(Cmd, TEXT("OsdsConditions="), Ignored) || FParse::Value(Cmd, TEXT("OsdsCloud="), IgnoredFloat)
 		|| FParse::Value(Cmd, TEXT("OsdsVisibilityKm="), IgnoredFloat) || FParse::Param(Cmd, TEXT("OsdsRain"));
-	// -OsdsLiveWet=<0..1>: road water for look tests.
-	FParse::Value(Cmd, TEXT("OsdsLiveWet="), WetOverride);
 	// -OsdsLiveWind=<m/s>: wind in the palms for look tests.
 	FParse::Value(Cmd, TEXT("OsdsLiveWind="), WindOverride);
 	// -OsdsLiveShots=<s>: a telephoto shot toward the nearest aircraft every s seconds (play tests).
@@ -278,6 +284,11 @@ void UOsdsLiveWorldSubsystem::Tick(float DeltaTime)
 	Super::Tick(DeltaTime);
 	if (!bEnabled)
 	{
+		if (bWetWithoutLive && CVarWetAlways.GetValueOnGameThread() != 0)
+		{
+			Clock += DeltaTime;
+			ApplyRoadWater();
+		}
 		return;
 	}
 	Clock += DeltaTime;
@@ -537,14 +548,21 @@ void UOsdsLiveWorldSubsystem::ApplyRoadWater()
 	}
 	NextRoadWaterAt = Clock + 3.0;
 	const UOsdsEnvironmentSubsystem* EnvSubsystem = UOsdsEnvironmentSubsystem::Get(GetWorld());
-	const AOsdsEnvironment* Env = EnvSubsystem ? EnvSubsystem->GetEnvironment() : nullptr;
+	AOsdsEnvironment* Env = EnvSubsystem ? EnvSubsystem->GetEnvironment() : nullptr;
 	UOsdsWorldSubsystem* WorldSubsystem = GetWorld()->GetSubsystem<UOsdsWorldSubsystem>();
 	AOsdsWorldStreamer* Streamer = WorldSubsystem ? WorldSubsystem->GetStreamer() : nullptr;
 	if (!Env || !Streamer || !Streamer->Resources)
 	{
 		return;
 	}
-	const float Water = WetOverride >= 0.0f ? WetOverride : Env->GetRoadWetness();
+	// A forced wetness is for the tyres too, so the grip and the look agree.
+	Env->SetRoadWetnessOverride(WetOverride);
+	const float Water = Env->GetRoadWetness();
+	// Without live data a dry road keeps its materials untouched: nothing to do until it rains.
+	if (!bEnabled && Water <= 0.0f && AppliedRoadWater <= 0.0f)
+	{
+		return;
+	}
 	const UMaterialInterface* Asphalt = Streamer->Resources->GetLayerMaterial(EOsdsTileLayer::Asphalt);
 	// The buildings answer the same rain (the Material layer's wet response, from the knowledge table).
 	const UMaterialInterface* Buildings = Streamer->Resources->GetLayerMaterial(EOsdsTileLayer::Building);
@@ -561,6 +579,8 @@ void UOsdsLiveWorldSubsystem::ApplyRoadWater()
 	const float WaveScale = Sea.bValid ? FMath::Clamp(Sea.WaveHeightM / 0.3f, 0.3f, 5.0f) : 1.0f;
 	const float Toward = FMath::DegreesToRadians(Sea.WaveFromDeg + 180.0f);
 	const FLinearColor WaveDir(FMath::Sin(Toward), -FMath::Cos(Toward), 0.0f, 0.0f);
+	// The Brush's marks: holes and cracks fill, dust and leaves wash off (OsdsBrush).
+	OsdsBrush::SetWet(Water);
 	for (TObjectIterator<UMaterialInstanceDynamic> It; It; ++It)
 	{
 		if (It->GetWorld() != GetWorld())
@@ -579,6 +599,10 @@ void UOsdsLiveWorldSubsystem::ApplyRoadWater()
 		}
 	}
 	AppliedRoadWater = Water;
+	if (!bEnabled)
+	{
+		return;
+	}
 
 	// The wind in the palms: the fronds of every palm (any mesh drawing the foliage layer
 	// material) get one instance that carries the live wind, the way it blows (from + 180).
@@ -887,8 +911,12 @@ void UOsdsLiveWorldSubsystem::ApplyWeather()
 	{
 		return;
 	}
-	const FOsdsWeatherConditions Fused = FOsdsLiveData::Fuse(Weather.bValid ? &Weather : nullptr, NearMetar.GetPtrOrNull(),
+	FOsdsWeatherConditions Fused = FOsdsLiveData::Fuse(Weather.bValid ? &Weather : nullptr, NearMetar.GetPtrOrNull(),
 		Air.bValid ? &Air : nullptr, Env->GetWeather());
+	if (AOsdsEnvironment::RainBringsClouds())
+	{
+		Fused = FOsdsWeather::WithRainSky(Fused);
+	}
 	Env->SetWeather(Fused);
 }
 

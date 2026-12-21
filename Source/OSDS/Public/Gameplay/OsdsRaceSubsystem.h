@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Async/Future.h"
+#include "Gameplay/OsdsRaceControl.h"
 #include "Gameplay/OsdsRaceDriver.h"
 #include "Gameplay/OsdsRaceRules.h"
 #include "Gameplay/OsdsRaceStart.h"
@@ -114,8 +115,12 @@ public:
 	const FOsdsStartPlan& GetStartPlan() const { return StartPlan; }
 	/** A rolling start's phase (read while GetPhase() is Pacing). */
 	EOsdsRollPhase GetRollPhase() const { return Roll.GetPhase(); }
-	/** A caution on an oval: Green when there is none. */
-	EOsdsCautionPhase GetCautionPhase() const { return Caution.GetPhase(); }
+	/** Race control: the series' rules, the flags, stages, overtime, the cautions and the penalties. */
+	const FOsdsRaceControl& GetControl() const { return Control; }
+	/** The flag the player sees now (race control's; the white and checkered flags are the HUD's own). */
+	EOsdsFlag GetPlayerFlag() const;
+	/** Race control's messages, the newest last, with the race time each came (the board on the HUD). */
+	const TArray<TPair<double, FString>>& GetBoard() const { return Board; }
 	/** The start the menu offers (0 as the series does, 1 standing, 2 rolling; saved). -OsdsRaceStart wins for a run. */
 	static int32 GetChosenStart();
 	static void SetChosenStart(int32 InStart);
@@ -136,10 +141,13 @@ public:
 	double GetGapBehindS() const { return GapBehindS; }
 	/** The bot drives the player's car (osds.Race.Bot, -OsdsRaceBot: test drives at race pace). */
 	bool IsDrivingPlayer() const;
-	/** The player's time penalties (s): a jump start (5 s) and track limits (5 s from the fourth offence). */
+	/** The player's time penalties (s): race control's (a jump start, passing under yellow, a black flag served as time) and track limits. */
 	double GetPenaltyS() const;
 	/** The player's track limits offences so far (the third is the black and white flag). */
 	int32 GetTrackLimitStrikes() const;
+	/** Put the player's car back on the racing line where it is along the track, facing the race's way and
+	 *  stopped (the Recover button in a race). False when there is no race or the ground there is not loaded. */
+	bool PutPlayerBackOnTrack();
 	/** The chequered flag is out: the first car has finished, and every car finishes at its next crossing. */
 	bool IsFlagOut() const { return bFlagOut; }
 	/** The player is on the last lap (the white flag): the flag falls for them at their next crossing. */
@@ -155,11 +163,17 @@ public:
 	/** The level the menu offers (1..5, saved). */
 	static int32 GetChosenLevel();
 	static void SetChosenLevel(int32 InLevel);
-	/** The race cars against the player the menu offers (1..11, saved) and the laps (1..50, saved); -OsdsRaceCars wins for a run. */
+	/** The race cars against the player the menu offers (1..11, saved); -OsdsRaceCars wins for a run. */
 	static int32 GetChosenCars();
 	static void SetChosenCars(int32 InCars);
+	/** The race's length: a share of the real race at the track (5, 10, 25, 50, 100 %; saved) or 0 for the laps set below. */
+	static int32 GetChosenLength();
+	static void SetChosenLength(int32 InPercent);
+	/** The laps of a race of one's own length (1..1000, saved). */
 	static int32 GetChosenLaps();
 	static void SetChosenLaps(int32 InLaps);
+	/** What the chosen length comes to at a track for a car (laps or time, and the real race it is a share of). */
+	static FOsdsRaceLength LengthAt(const FOsdsTrack& Track, const FString& CarId);
 
 private:
 	struct FRacer
@@ -169,6 +183,10 @@ private:
 		FString Name;
 		FLinearColor Paint = FLinearColor::White;
 		bool bPlayer = false;
+		/** Time added by race control's penalties (s). */
+		double PenaltyS = 0.0;
+		/** Laps it had at the last green: a restart on a road course lets it pass once it is past the line. */
+		int32 GreenLaps = -1;
 		/** The pace car: it leads a rolling start and is in no classification. */
 		bool bPace = false;
 		/** Its place in the start order (0 the pole) and where it rides in the formation: metres left of the track's centre. */
@@ -210,18 +228,28 @@ private:
 	void GoGreen();
 	void WarmTyres();
 	void RemovePaceCar();
-	/** A player who gains a place before passing is allowed takes 5 s (once). */
-	void CheckStartPass();
 	/** Makes the pace car at a local point, rolling, its amber light on. */
 	bool MakePaceCar(const FVector2d& LocalM, const FVector2d& Dir, double NearZCm, double SpeedMps);
 	/** Sets each car's speed cap and lane to hold its place in a formation behind the pace car: Order[0] leads,
 	 *  the rest ride FormationSlot's distance behind it. The leader keeps PaceAheadM behind the pace car while
 	 *  its lights are on, then holds LeaderCapMps. MaxShare: how much faster than pace a car may close up. */
 	void HoldFormation(const TArray<FRacer*>& Order, int32 Abreast, double MaxShare, double LeaderCapMps, bool bSetLanes);
+	/** As HoldFormation, from explicit slots: Order[k] rides BehindM[k] behind Order[0], in lane Lane[k] of Abreast. */
+	void HoldSlots(const TArray<FRacer*>& Order, const TArray<double>& BehindM, const TArray<int32>& Lane, int32 Abreast, double MaxShare, double LeaderCapMps, bool bSetLanes);
 	/** The rolling start's rule for one step, with the leader's faults told to the player when the player leads. */
 	void ReadRoll(FRacer& Leader, double ToLineM, float Dt);
-	/** Cautions on an oval: a stopped car brings out the pace car, the field closes up, one to go, the restart. */
-	void TickCaution(float Dt);
+	/** Race control each frame: the cars' state in, its calls out (the pace car, the line up, the restart, penalties, messages). */
+	void TickControl(float Dt);
+	/** The cars as race control sees them, indexed by StartIndex. */
+	TArray<FOsdsRcCar> ControlCars() const;
+	/** The racer with this StartIndex, or null. */
+	FRacer* RacerById(int32 Id);
+	/** Brings the pace car out just ahead of the leader where there is room. */
+	void BringOutPaceCar(const FRacer& Leader);
+	/** Sets each car's cap and lane for race control's line (the slots behind the first car). */
+	void HoldLineup(double MaxShare, double LeaderCapMps, bool bSetLanes);
+	/** What a drive-through costs at this track with no pit lane (s, estimate). */
+	double PitLossS() const;
 	/** The race's cars in order on the track from the leader (the most laps and metres) back. */
 	TArray<FRacer*> TrackOrder();
 	void TickRacing(float Dt);
@@ -273,14 +301,19 @@ private:
 	bool bPaceOut = false;
 	/** The front row starts this far before the line (m), where the leader goes in the zone (m to the line), and when the green fell (Clock). */
 	double RollFromM = 0.0, LeaderGoAtM = 0.0, GreenAtS = -1.0;
-	bool bPassPenalty = false;
-	/** The caution rule, the restart's plan, the player's time stopped, the cars ahead of the player when the caution came out. */
-	FOsdsCaution Caution;
+	/** Race control, the restart's plan, the player's time stopped. */
+	FOsdsRaceControl Control;
+	FOsdsRaceLength Length;
 	FOsdsStartPlan RestartPlan;
 	double PlayerStoppedS = 0.0;
-	TArray<FString> AheadAtCaution;
-	bool bCautionPassPenalty = false;
-	bool bRestartToldOne = false;
+	/** The restart under way (the one-to-go lap's roll has been set up). */
+	bool bRestartSet = false;
+	/** The red flag's line has stopped at the line. */
+	bool bRedStopped = false;
+	/** The rolling start's rule has been used (a rolling start or a restart): its passing rule applies. */
+	bool bRollUsed = false;
+	bool bJumpStart = false;
+	TArray<TPair<double, FString>> Board;
 	/** The pace car's lights went off for this start or restart (told once). */
 	bool bLightsOff = false;
 	EOsdsTrackKind TrackKind = EOsdsTrackKind::Road;
@@ -290,7 +323,7 @@ private:
 	int32 PlayerPosition = 0;
 	double PlayerTow = 0.0;
 	double GapAheadS = -1.0, GapBehindS = -1.0;
-	double Clock = 0.0, WaitS = 0.0, CountdownS = 0.0, LightsOutAtS = 5.0, RaceClock = 0.0, PenaltyS = 0.0, FinishedAtS = 0.0;
+	double Clock = 0.0, WaitS = 0.0, CountdownS = 0.0, LightsOutAtS = 5.0, RaceClock = 0.0, FinishedAtS = 0.0;
 	/** Race time the leader began the last lap (the white flag), < 0 not yet; the chequered flag is out. */
 	double WhiteFlagAtS = -1.0;
 	bool bFlagOut = false;

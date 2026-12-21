@@ -47,6 +47,8 @@ private:
 	FTestWorldWrapper Wrapper;
 	UWorld* World = nullptr;
 	double FixedStepS = 1.0 / 360.0;
+	/** osds.Surface.SunOnRoad before the bench: the bench road stays at the air's temperature, as the car targets were tuned. */
+	int32 SunOnRoadBefore = -1;
 };
 
 /** Load a canonical car or fail the test. */

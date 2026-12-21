@@ -51,6 +51,24 @@ bool OsdsTracks::IsPitName(const FString& Name)
 		|| Name.Contains(TEXT("pitlane"), ESearchCase::IgnoreCase) || Name.Contains(TEXT("pit-"), ESearchCase::IgnoreCase);
 }
 
+bool FOsdsTrack::IsConcreteAt(double Lon, double Lat, double CurvaturePerM) const
+{
+	if (bConcrete) return true;
+	if (bConcreteTurns && FMath::Abs(CurvaturePerM) > 1.0 / ConcreteTurnRadiusM) return true;
+	const double Kx = 111320.0 * FMath::Cos(FMath::DegreesToRadians(Lat)), Ky = 110540.0;
+	for (const TArray<FVector2d>& Line : ConcreteSectionsLonLat)
+	{
+		for (int32 i = 0; i + 1 < Line.Num(); ++i)
+		{
+			const FVector2d A((Line[i].X - Lon) * Kx, (Line[i].Y - Lat) * Ky), B((Line[i + 1].X - Lon) * Kx, (Line[i + 1].Y - Lat) * Ky);
+			const FVector2d AB = B - A;
+			const double T = FMath::Clamp(-FVector2d::DotProduct(A, AB) / FMath::Max(AB.SizeSquared(), 1.0e-6), 0.0, 1.0);
+			if ((A + AB * T).Size() <= ConcreteReachM) return true;
+		}
+	}
+	return false;
+}
+
 FString OsdsTracks::DataPath()
 {
 	return FPaths::Combine(OsdsTileData::RepositoryRoot(), TEXT("data"), TEXT("tracks"), TEXT("tracks.json"));
@@ -84,12 +102,34 @@ TArray<FOsdsTrack> OsdsTracks::Parse(const FString& Json, FString* OutError)
 		T.bHasBearing = O->TryGetNumberField(TEXT("bearing"), T.BearingDeg) && FMath::IsFinite(T.BearingDeg);
 		if (!ReadLatLon(O, TEXT("centre"), T.CentreLon, T.CentreLat)) { T.CentreLon = T.StartLon; T.CentreLat = T.StartLat; }
 		O->TryGetNumberField(TEXT("width_m"), T.WidthM);
-		T.bConcrete = O->GetStringField(TEXT("surface")) == TEXT("concrete");
+		O->TryGetStringField(TEXT("surface"), T.Surface);
+		T.bConcrete = T.Surface == TEXT("concrete");
+		double Repave = 0.0;
+		if (O->TryGetNumberField(TEXT("repave_year"), Repave) && Repave > 1900.0) T.RepaveYear = static_cast<int32>(Repave);
+		const TSharedPtr<FJsonObject>* Concrete = nullptr;
+		if (T.Surface == TEXT("mixed") && O->TryGetObjectField(TEXT("concrete"), Concrete))
+		{
+			(*Concrete)->TryGetBoolField(TEXT("turns"), T.bConcreteTurns);
+			const TArray<TSharedPtr<FJsonValue>>* Sections = nullptr;
+			if ((*Concrete)->TryGetArrayField(TEXT("sections"), Sections))
+			{
+				for (const TSharedPtr<FJsonValue>& Section : *Sections)
+				{
+					TArray<FVector2d>& Line = T.ConcreteSectionsLonLat.AddDefaulted_GetRef();
+					for (const TSharedPtr<FJsonValue>& P : Section->AsArray())
+					{
+						const TArray<TSharedPtr<FJsonValue>>& LL = P->AsArray();
+						if (LL.Num() == 2) Line.Add(FVector2d(LL[1]->AsNumber(), LL[0]->AsNumber()));
+					}
+					if (Line.Num() < 2) T.ConcreteSectionsLonLat.Pop();
+				}
+			}
+		}
 		O->TryGetBoolField(TEXT("auto"), T.bMapped);
 		T.WidthM = T.WidthM > 0.0 ? FMath::Clamp(T.WidthM, 6.0, 30.0) : 0.0;
 		// The driven course: a road course's own line, else an oval's loop (read raw here: the banked loop below
 		// needs banking figures, the course does not). A road course on an oval (the Roval) has the oval's loop
-		// for its banking only: not its course.
+		// for its banking only: its course is routed (scripts/tracks/curate.py).
 		for (const TCHAR* Field : { TEXT("course"), TEXT("loop") })
 		{
 			const TArray<TSharedPtr<FJsonValue>>* Course = nullptr;
@@ -106,6 +146,19 @@ TArray<FOsdsTrack> OsdsTracks::Parse(const FString& Json, FString* OutError)
 		{
 			O->TryGetNumberField(TEXT("bank_front_deg"), T.BankFrontDeg);
 			O->TryGetNumberField(TEXT("bank_back_deg"), T.BankBackDeg);
+			// Progressive banking, [bottom, top] in degrees: the spread across the surface.
+			auto ReadSpread = [&O](const TCHAR* Field, double& OutSpread)
+			{
+				const TArray<TSharedPtr<FJsonValue>>* Range = nullptr;
+				double Low = 0.0, High = 0.0;
+				if (O->TryGetArrayField(Field, Range) && Range->Num() == 2 && (*Range)[0]->TryGetNumber(Low) && (*Range)[1]->TryGetNumber(High)
+					&& Low >= 0.0 && High >= Low && High <= 35.0)
+				{
+					OutSpread = High - Low;
+				}
+			};
+			ReadSpread(TEXT("bank_turn_range_deg"), T.BankTurnSpreadDeg);
+			ReadSpread(TEXT("bank_straight_range_deg"), T.BankStraightSpreadDeg);
 			for (const TSharedPtr<FJsonValue>& P : *Loop)
 			{
 				const TArray<TSharedPtr<FJsonValue>>& LL = P->AsArray();
@@ -128,6 +181,21 @@ TArray<FOsdsTrack> OsdsTracks::Parse(const FString& Json, FString* OutError)
 					T.BankProfileDeg.Add(Angle);
 				}
 			}
+		}
+		// A road course's measured cross-slope along its course.
+		const TSharedPtr<FJsonObject>* Cross = nullptr;
+		const TArray<TSharedPtr<FJsonValue>>* Rise = nullptr;
+		if (!T.CourseLonLat.IsEmpty() && O->TryGetObjectField(TEXT("cross_profile"), Cross) && (*Cross)->TryGetArrayField(TEXT("rise_right_deg"), Rise))
+		{
+			(*Cross)->TryGetNumberField(TEXT("spacing_m"), T.CourseProfileStepM);
+			(*Cross)->TryGetNumberField(TEXT("length_m"), T.CourseProfileLengthM);
+			for (const TSharedPtr<FJsonValue>& RiseV : *Rise)
+			{
+				double Deg = 0.0;
+				if (!RiseV->TryGetNumber(Deg) || !FMath::IsFinite(Deg) || FMath::Abs(Deg) > 20.0) { T.CourseRiseRightDeg.Reset(); break; } // past any road course's camber (estimate)
+				T.CourseRiseRightDeg.Add(Deg);
+			}
+			if (T.CourseProfileStepM < 1.0) T.CourseRiseRightDeg.Reset();
 		}
 		const TArray<TSharedPtr<FJsonValue>>* Sources = nullptr;
 		if (O->TryGetArrayField(TEXT("sources"), Sources)) for (const TSharedPtr<FJsonValue>& S : *Sources) T.Sources.Add(S->AsString());
@@ -296,6 +364,43 @@ bool OsdsTracks::MakeFrame(const FOsdsTrack& Track, const FIntPoint& TileId, dou
 		// For a positive (shoelace) loop the outward normal is (D.Y, -D.X).
 		Out.Out[k] = FVector2d(D.Y, -D.X) * Orient;
 	}
+	// The smoothing cuts each turn's inside, by about sigma^2 / 2R (3.2 m in Bristol's 75 m turns): the
+	// mapped line, where the racing surface's ribbons are, lies that far out. Measured to the curated
+	// polyline itself, signed along the outward normal.
+	Out.MappedOut.SetNum(N);
+	for (int32 k = 0; k < N; ++k)
+	{
+		double Best = TNumericLimits<double>::Max();
+		FVector2d Near = Out.Loop[k];
+		for (int32 i = 0; i + 1 < Raw.Num(); ++i)
+		{
+			const FVector2d Q = FMath::ClosestPointOnSegment2D(Out.Loop[k], Raw[i], Raw[i + 1]);
+			const double D2 = FVector2d::DistSquared(Q, Out.Loop[k]);
+			if (D2 < Best) { Best = D2; Near = Q; }
+		}
+		Out.MappedOut[k] = FVector2d::DotProduct(Near - Out.Loop[k], Out.Out[k]);
+	}
+	// Smoothed round the lap as the loop is: the curated polyline's corners made it jump by tenths of a
+	// metre, and the surface's height at the mapped line with it (a 0.0103 1/m kink at Bristol, over the
+	// 0.01 that OSDS.Network.Tracks.SmoothFromStart allows).
+	{
+		const double Step = Length / N;
+		const int32 Reach = FMath::Clamp(FMath::CeilToInt(3.0 * LoopSmoothM / Step), 1, N / 2);
+		TArray<double> Smoothed;
+		Smoothed.SetNum(N);
+		for (int32 k = 0; k < N; ++k)
+		{
+			double Sum = 0.0, Total = 0.0;
+			for (int32 o = -Reach; o <= Reach; ++o)
+			{
+				const double G = FMath::Exp(-0.5 * FMath::Square(o * Step / LoopSmoothM));
+				Sum += Out.MappedOut[((k + o) % N + N) % N] * G;
+				Total += G;
+			}
+			Smoothed[k] = Sum / Total;
+		}
+		Out.MappedOut = MoveTemp(Smoothed);
+	}
 	Out.StartM = Local(Track.StartLon, Track.StartLat);
 	Out.CentreM = Local(Track.CentreLon, Track.CentreLat);
 	int32 StartK = 0;
@@ -315,6 +420,8 @@ bool OsdsTracks::MakeFrame(const FOsdsTrack& Track, const FIntPoint& TileId, dou
 			Out.BankDegrees.Add(FMath::Lerp(Track.BankProfileDeg[Sample],
 				Track.BankProfileDeg[(Sample + 1) % Count], Station - Sample));
 		}
+		// A measured profile is the crossfall at one line; no progressive figure goes with it.
+		Out.BankSpreadDeg.Init(0.0, N);
 		return true;
 	}
 
@@ -371,6 +478,7 @@ bool OsdsTracks::MakeFrame(const FOsdsTrack& Track, const FIntPoint& TileId, dou
 		const double TurnWeight = PeakTurn > 1e-6 ? Weight.X / PeakTurn : 0.0;
 		const double Straight = FMath::Lerp(Track.BankBackDeg, Track.BankFrontDeg, Weight.Y);
 		Out.BankDegrees.Add(FMath::Lerp(Straight, Track.BankTurnDeg, TurnWeight));
+		Out.BankSpreadDeg.Add(FMath::Lerp(Track.BankStraightSpreadDeg, Track.BankTurnSpreadDeg, TurnWeight));
 	}
 	return true;
 }
@@ -427,6 +535,10 @@ namespace
 	constexpr double SurfaceMarginM = 0.07;      // the low edge over the ground: shoulder drop and seam clearance (OsdsRoadNetwork; estimate)
 	constexpr double SurfaceTukeyM = 3.5;         // a ground sample this far off the fit has no weight: a bridge or tunnel (estimate)
 	constexpr double SurfaceFadeM = 45.0;        // a ribbon leaving the oval eases off its surface over this (TrackJoinFadeM; estimate)
+	constexpr double SurfaceHoldM = 15.0;        // the apron and pit lane beside the oval hold it fully (estimate)
+	constexpr double ApronGroundM = 8.0;         // the ground inside the bottom edge takes it fully this far (Bristol's pit lane: 6 m; estimate)
+	constexpr double SurfaceEdgeSlackM = 1.0;
+	constexpr double ApronRoundM = 4.0;          // below the bottom edge the bank rounds off to level over this (estimate; see SurfaceAt)
 
 	/** Local-linear Gaussian fit round a closed loop of evenly spaced values. */
 	TArray<double> FitClosed(const TArray<double>& Z, const TArray<double>& W, double StepM, double SigmaM)
@@ -594,20 +706,83 @@ bool OsdsTracks::SurfaceAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface
 	OutZ = 0.0; OutWeight = 0.0;
 	if (!Frame.Track || !Surface.IsValid() || Frame.Loop.Num() != Surface.CentreZ.Num() + 1) return false;
 	const double Half = 0.5 * FMath::Max(Frame.Track->WidthM, 1.0);
-	if (!Frame.Bounds.ExpandBy(Half + SurfaceFadeM + 5.0).IsInside(P)) return false;
+	if (!Frame.Bounds.ExpandBy(Half + SurfaceHoldM + SurfaceFadeM + 5.0).IsInside(P)) return false;
 	double Dist = 0.0, Deg = 0.0, T = 0.0;
 	int32 K = 0;
 	FVector2d OutN;
 	if (!Frame.Nearest(P, Dist, OutN, &Deg, &K, &T)) return false;
 	// A road course leaving the oval eases off its surface over SurfaceFadeM: over BankFadeM (25 m) its edge
 	// fell a metre in a few car lengths as it left the banking (waves of 0.7-1.2 m at Kansas and Michigan).
-	OutWeight = 1.0 - Smooth01((Dist - Half) / SurfaceFadeM);
+	// The band beside it (apron, pit lane) holds it fully: eased from the edge, Bristol's pit lane stood
+	// 0.4 m under the bottom edge with a strip of ground between.
+	OutWeight = 1.0 - Smooth01((Dist - Half - SurfaceHoldM) / SurfaceFadeM);
 	if (OutWeight <= 0.0) { OutWeight = 0.0; return false; }
 	const int32 N = Surface.CentreZ.Num();
 	const FVector2d On = FMath::Lerp(Frame.Loop[K], Frame.Loop[K + 1], T);
-	// Past the oval's edge the bank does not go on: the surface there is the edge's height.
-	const double Out = FMath::Clamp(FVector2d::DotProduct(P - On, OutN), -Half, Half);
-	const double Slope = FMath::Min(FMath::Tan(FMath::DegreesToRadians(FMath::Max(Deg, 0.0))), MaxBankSlope);
-	OutZ = FMath::Lerp(Surface.CentreZ[K], Surface.CentreZ[(K + 1) % N], T) + Slope * Out;
+	// The racing surface spans the mapped line's half width either side (the smoothed loop cuts a turn's
+	// inside: clamped to the loop's own half width, Bristol's top 2.7 m was flat). Past its edges the bank
+	// does not go on: the surface there is the edge's height, so an apron or a pit lane inside meets the
+	// bottom edge level (run on down, Bristol's pit lane stood 1 m under it). The top runs EdgeSlackM
+	// further for the map tile's line, which differs from the curated one by about that.
+	const double Mapped = Frame.MappedOut.Num() == N ? FMath::Lerp(Frame.MappedOut[K], Frame.MappedOut[(K + 1) % N], T) : 0.0;
+	const double Spread = Frame.BankSpreadDeg.Num() == N ? FMath::Lerp(Frame.BankSpreadDeg[K], Frame.BankSpreadDeg[(K + 1) % N], T) : 0.0;
+	// The map tile's line differs from the curated one by about a metre (estimate): the top runs
+	// SurfaceEdgeSlackM further. Below the bottom edge the bank rounds off to level over ApronRoundM, its
+	// slope easing to nothing, so a racing ribbon whose edge lies a metre either side of the mapped one, and
+	// the apron and pit lane below it, meet with no step and no crease (a hard level at the edge, or 1.5 m up
+	// the bank, left 0.24 m steps at Bristol, or folded a crossing road course's chords 0.2 m off the surface).
+	const double Across = FVector2d::DotProduct(P - On, OutN);
+	const double Out = FMath::Clamp(Across, Mapped - Half, Mapped + Half + SurfaceEdgeSlackM);
+	// The cross-section is centred on the mapped line, its height at the loop the fitted centre height.
+	OutZ = FMath::Lerp(Surface.CentreZ[K], Surface.CentreZ[(K + 1) % N], T)
+		+ CrossRise(Deg, Spread, Half, Out - Mapped) - CrossRise(Deg, Spread, Half, -Mapped);
+	const double Below = FMath::Min(Mapped - Half - Across, ApronRoundM);
+	if (Below > 0.0)
+	{
+		const double MaxDeg = FMath::RadiansToDegrees(FMath::Atan(MaxBankSlope));
+		const double EdgeSlope = FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(Deg - 0.5 * Spread, 0.0, MaxDeg)));
+		OutZ -= EdgeSlope * (Below - 0.5 * Below * Below / ApronRoundM);
+	}
 	return true;
+}
+
+bool OsdsTracks::ApronAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& Surface, const FVector2d& P, double& OutZ, double& OutWeight)
+{
+	OutWeight = 0.0;
+	double W = 0.0;
+	if (!SurfaceAt(Frame, Surface, P, OutZ, W) || W < 0.999) return false;
+	const double Half = 0.5 * FMath::Max(Frame.Track->WidthM, 1.0);
+	double Dist = 0.0, Deg = 0.0, T = 0.0;
+	int32 K = 0;
+	FVector2d OutN;
+	if (!Frame.Nearest(P, Dist, OutN, &Deg, &K, &T)) return false;
+	const int32 N = Frame.Loop.Num() - 1;
+	const FVector2d On = FMath::Lerp(Frame.Loop[K], Frame.Loop[K + 1], T);
+	const double Mapped = Frame.MappedOut.Num() == N ? FMath::Lerp(Frame.MappedOut[K], Frame.MappedOut[(K + 1) % N], T) : 0.0;
+	// Metres in from the bottom edge (negative: up the bank, as far as the top edge). Under a ribbon the
+	// ground stays under it (the tile builder's road cap); where none covers the surface (a ribbon's edge
+	// a metre off the curated line, a gap at a tile seam: Daytona, 0.8 m of hole down to the ground) the
+	// ground is the surface.
+	const double In = (Mapped - Half) - FVector2d::DotProduct(P - On, OutN);
+	if (In < -2.0 * Half || In > SurfaceHoldM) return false;
+	OutWeight = 1.0 - Smooth01((In - ApronGroundM) / (SurfaceHoldM - ApronGroundM));
+	return OutWeight > 0.0;
+}
+
+double OsdsTracks::CrossRise(double MeanDeg, double SpreadDeg, double Half, double X)
+{
+	// The integral of tan(angle) from the middle out to X, the angle linear across the surface and held
+	// at its edge value past either edge (Simpson's rule; the integrand is smooth well below 35 deg).
+	const double MaxDeg = FMath::RadiansToDegrees(FMath::Atan(MaxBankSlope));
+	auto SlopeAt = [&](double S)
+	{
+		const double U = FMath::Clamp(S / FMath::Max(2.0 * Half, 1e-3), -0.5, 0.5);
+		return FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(MeanDeg + SpreadDeg * U, 0.0, MaxDeg)));
+	};
+	if (FMath::IsNearlyZero(SpreadDeg)) return SlopeAt(0.0) * X;
+	constexpr int32 Steps = 16;
+	const double H = X / Steps;
+	double Sum = SlopeAt(0.0) + SlopeAt(X);
+	for (int32 i = 1; i < Steps; ++i) Sum += (i % 2 ? 4.0 : 2.0) * SlopeAt(i * H);
+	return Sum * H / 3.0;
 }

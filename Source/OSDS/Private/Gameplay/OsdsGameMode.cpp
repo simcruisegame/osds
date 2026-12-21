@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Gameplay/OsdsGameMode.h"
+#include "Gameplay/OsdsRaceSubsystem.h"
 
 #include "World/OsdsTracks.h"
 #include "Engine/GameViewportClient.h"
@@ -26,6 +27,7 @@
 #include "Gameplay/OsdsVehicleControl.h"
 #include "Gameplay/OsdsViewCheck.h"
 #include "Live/OsdsNeuralDetail.h"
+#include "World/OsdsGroundUpscale.h"
 #include "Live/OsdsSavedPlaces.h"
 #include "Misc/CommandLine.h"
 #include "Vehicle/OsdsCarPicker.h"
@@ -654,16 +656,16 @@ AOsdsGameMode::FLoading AOsdsGameMode::GetLoading() const
 		L.Fraction = Roads;
 		return L;
 	}
-	const int32 Waiting = Neural.NumWaiting();
-	L.Photos = PhotosBefore == INDEX_NONE ? 0 : FMath::Max(0, Neural.NumDone() - PhotosBefore);
+	const int32 Waiting = Neural.NumWaiting() + OsdsGroundUpscale::NumWaiting();
+	L.Photos = PhotosBefore == INDEX_NONE ? 0 : FMath::Max(0, Neural.NumDone() + OsdsGroundUpscale::NumDone() - PhotosBefore);
 	L.PhotosTotal = L.Photos + Waiting;
 	L.bCanDrive = SharpenSinceSeconds > 0.0;
 	const float Sharp = L.PhotosTotal > 0 ? static_cast<float>(L.Photos) / L.PhotosTotal : 0.f;
 	L.Fraction = L.bCanDrive ? 0.5f + 0.5f * Sharp : 0.5f * Roads;
 	if (L.bCanDrive)
 	{
-		const double Cap = MaxSharpenSeconds - (FPlatformTime::Seconds() - SharpenSinceSeconds);
-		L.SecondsLeft = FMath::Max(0.0, FMath::Min(Cap, Waiting * Neural.SecondsEach()));
+		const double Cap = SharpenCapSeconds() - (FPlatformTime::Seconds() - SharpenSinceSeconds);
+		L.SecondsLeft = FMath::Max(0.0, FMath::Min(Cap, Neural.NumWaiting() * Neural.SecondsEach() + OsdsGroundUpscale::NumWaiting() * OsdsGroundUpscale::SecondsEach()));
 	}
 	return L;
 }
@@ -706,11 +708,12 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 		return TryPlaceSportJet(*Stream);
 	}
 	const bool bFirstPlacement = !bCarPlaced;
-	if (bFirstPlacement && PhotosBefore == INDEX_NONE) PhotosBefore = FOsdsNeuralDetail::Get().NumDone();
+	if (bFirstPlacement && PhotosBefore == INDEX_NONE) PhotosBefore = FOsdsNeuralDetail::Get().NumDone() + OsdsGroundUpscale::NumDone();
 	Stream->HoldRoadTops();
 	if (bFirstPlacement)
 	{
 		Stream->SetFocus(StartCm, FVector::ZeroVector);
+		if (CurrentPlace.bHasBearing) Stream->StartHeading = FVector2d(FMath::Sin(FMath::DegreesToRadians(CurrentPlace.BearingDeg)), -FMath::Cos(FMath::DegreesToRadians(CurrentPlace.BearingDeg)));
 		// The start tiles first and together (the start tile and its corners at once); while they
 		// are fetched and built, the player's car model, then the traffic and parked-car models
 		// (one a frame): building a model holds the game thread (30 s for the Miatas' 38 MB on a
@@ -777,7 +780,9 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 		// The roads are there. The AI sharpening of the ground photographs finishes first while it has the
 		// whole graphics card (about a second each; saved, so only a place's first visit waits): driving and
 		// the AI would share the card. Enter or A drives at once.
-		if (bReady && FOsdsNeuralDetail::Get().HasGpu() && FOsdsNeuralDetail::Get().NumWaiting() > 0)
+		// The ground pictures at four times the size (OsdsGroundUpscale) have their own clock, osds.Ground.UpscaleSeconds, from here.
+		if (bReady && SharpenSinceSeconds <= 0.0 && FOsdsNeuralDetail::Get().HasGpu()) OsdsGroundUpscale::StartClock();
+		if (bReady && FOsdsNeuralDetail::Get().HasGpu() && FOsdsNeuralDetail::Get().NumWaiting() + OsdsGroundUpscale::NumWaiting() > 0)
 		{
 			const double Now = FPlatformTime::Seconds();
 			if (SharpenSinceSeconds <= 0.0) SharpenSinceSeconds = Now;
@@ -787,12 +792,12 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 				const APlayerController* Player = Cast<APlayerController>(Weak.Get());
 				bDriveNow |= Player && (Player->WasInputKeyJustPressed(EKeys::Enter) || Player->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Bottom));
 			}
-			if (!bDriveNow && Now - SharpenSinceSeconds < MaxSharpenSeconds) return false;
-			UE_LOG(LogOsdsDrive, Display, TEXT("Driving with %d photographs still to sharpen (%s)"), FOsdsNeuralDetail::Get().NumWaiting(), bDriveNow ? TEXT("the player chose to") : TEXT("time is up"));
+			if (!bDriveNow && Now - SharpenSinceSeconds < SharpenCapSeconds()) return false;
+			UE_LOG(LogOsdsDrive, Display, TEXT("Driving with %d photographs still to sharpen (%s)"), FOsdsNeuralDetail::Get().NumWaiting() + OsdsGroundUpscale::NumWaiting(), bDriveNow ? TEXT("the player chose to") : TEXT("time is up"));
 		}
 		if (SharpenSinceSeconds > 0.0)
 		{
-			UE_LOG(LogOsdsDrive, Display, TEXT("The ground photographs were sharpened before the drive in %.1f s (%d done)"), FPlatformTime::Seconds() - SharpenSinceSeconds, FOsdsNeuralDetail::Get().NumDone() - PhotosBefore);
+			UE_LOG(LogOsdsDrive, Display, TEXT("The ground photographs were sharpened before the drive in %.1f s (%d done)"), FPlatformTime::Seconds() - SharpenSinceSeconds, FOsdsNeuralDetail::Get().NumDone() + OsdsGroundUpscale::NumDone() - PhotosBefore);
 		}
 		if (!bReady)
 		{
@@ -1176,6 +1181,15 @@ void AOsdsGameMode::RecoverVehicle(APlayerController* Player, bool bFar)
 	{
 		return;
 	}
+	// In a race: back on the racing line where the car is along the track, facing the race's way.
+	if (UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld()); Race && Race->IsOn() && Race->PutPlayerBackOnTrack())
+	{
+		if (AOsdsPlayerController* Controller = Cast<AOsdsPlayerController>(Player))
+		{
+			Controller->ShowMessage(TEXT("Back on the track"), 3.f);
+		}
+		return;
+	}
 	const FVector Location = Pawn->GetActorLocation();
 	FVector Ground = Location;
 	FRotator Heading(0.0, Pawn->GetActorRotation().Yaw, 0.0);
@@ -1216,4 +1230,9 @@ void AOsdsGameMode::RecoverVehicle(APlayerController* Player, bool bFar)
 	{
 		Controller->ShowMessage(bOnRoad ? TEXT("Back on the road") : TEXT("Recovered upright"), 3.f);
 	}
+}
+
+double AOsdsGameMode::SharpenCapSeconds()
+{
+	return OsdsGroundUpscale::IsOn() ? OsdsGroundUpscale::LimitSeconds() + 2.0 : MaxSharpenSeconds;
 }

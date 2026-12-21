@@ -59,7 +59,8 @@
     "Props",
     "Foliage",
     "Signs",
-    "Scenery"
+    "Scenery",
+    "Crowd"
    ]
   },
   "building_kind": {
@@ -474,7 +475,8 @@
   },
   "layer": {
    "Signs": "facade lettering: emissive text, no material entry",
-   "Scenery": "wires, stands and crowds: the building kinds, never touched"
+   "Scenery": "wires, stands and crowds: the building kinds, never touched",
+   "Crowd": "a grandstand's rake with its people painted on: its own material, never touched"
   },
   "tyre": {
    "Unknown": "no surface by definition",

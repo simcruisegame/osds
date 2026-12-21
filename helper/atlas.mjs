@@ -37,6 +37,7 @@ import {anchorCrowns,cityInventory} from './civic-trees.mjs';
 import {cacheReader} from './atlas-cache.mjs';
 import {buildingUses,additionUses} from './nsi-buildings.mjs';
 import {buildingRows,buildingEnrichment,localBuildingTile,buildingFingerprint} from './overture-buildings.mjs';
+import {mappedParking} from './parking.mjs';
 import {vectorTile} from './vector-tile.mjs';
 import {hasFootprintSurvey} from './verified-footprints.mjs';
 import {roadWidths as widths} from './road-widths.mjs';
@@ -244,9 +245,10 @@ try{
   let baseline;
   try{baseline=localBuildingTile(x,y,cache)}catch{}
   if(baseline){
-   const [heights,occupancy]=await Promise.allSettled([buildingEnrichment(x,y,cache,fetch,baseline),buildingUses(x,y,cache,fetch,baseline)]);
+   const [heights,occupancy,lots]=await Promise.allSettled([buildingEnrichment(x,y,cache,fetch,baseline),buildingUses(x,y,cache,fetch,baseline),mappedParking(x,y,cache,readCached)]);
    if(heights.status==='fulfilled')Object.assign(result,heights.value);
    result.requests=baseline.stats.requests;result.bytes=baseline.stats.bytes;
+   result.parking=lots.value?.rows??[];result.parkingStatus=lots.value?.status??'unavailable';
    if(occupancy.status==='fulfilled'){
     result.uses=occupancy.value.uses;result.usesStatus=occupancy.value.status;
     result.requests+=occupancy.value.requests;result.bytes+=occupancy.value.bytes;

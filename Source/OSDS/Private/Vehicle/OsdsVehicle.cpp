@@ -6,15 +6,20 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Vehicle/OsdsSurfaceKind.h"
+#include "Vehicle/OsdsSurfaces.h"
 #include "Vehicle/OsdsSteeringGeometry.h"
 
 #include "Components/BoxComponent.h"
+#include "Vehicle/OsdsCarBodyComponent.h"
+#include "PhysicalMaterials/PhysicalMaterial.h"
+#include "UObject/Package.h"
 #include "Components/SpotLightComponent.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/World.h"
 #include "Environment/OsdsEnvironment.h"
 #include "Environment/OsdsEnvironmentSubsystem.h"
 #include "Gameplay/OsdsHaptics.h"
+#include "Gameplay/OsdsTyreEffects.h"
 #include "Audio/OsdsEngineSoundComponent.h"
 #include "Audio/OsdsAudioMix.h"
 #include "Presentation/OsdsPresentationProfile.h"
@@ -30,8 +35,16 @@ namespace
 {
 	TAutoConsoleVariable<float> CVarBeamScale(TEXT("osds.Lamps.BeamScale"), 1.f,
 		TEXT("Look development: multiplies the low beams' intensity (1 = the real 15 000 cd)."));
+	TAutoConsoleVariable<int32> CVarSunOnRoad(TEXT("osds.Surface.SunOnRoad"), 1,
+		TEXT("1: the sun warms the road over the air (tyre heat, hot binder grip); 0: the road at the air's temperature (vehicle benches)."));
+	TAutoConsoleVariable<float> CVarSurfaceLog(TEXT("osds.Surface.Log"), 0.f,
+		TEXT("Seconds between log lines of the surface under the player's tyres (SURFACE ...); 0 off."));
 	TAutoConsoleVariable<int32> CVarMirrors(TEXT("osds.Mirrors"), 1,
 		TEXT("1: the player's car mirrors show the road behind (from the driver's seat: a 768x320 capture every third frame); 0: plain glass."));
+	TAutoConsoleVariable<int32> CVarWetRoadSound(TEXT("osds.Audio.WetRoad"), 1,
+		TEXT("1: a wet road hisses under the tyres, and they squeal less on it."));
+	TAutoConsoleVariable<int32> CVarBurnoutSqueal(TEXT("osds.Audio.BurnoutSqueal"), 1,
+		TEXT("1: a wheel that spins while the car stands squeals."));
 	TAutoConsoleVariable<int32> CVarEngineSound(TEXT("osds.Audio.Engine"), 1,
 		TEXT("1: the driven car's engine voice plays (M toggles sound); 0: silent."));
 	TAutoConsoleVariable<int32> CVarEngineSpace(TEXT("osds.Audio.EngineSpace"), 1,
@@ -55,7 +68,8 @@ AOsdsVehicle::AOsdsVehicle()
 	PrimaryActorTick.TickGroup = TG_PostPhysics;
 	AutoPossessPlayer = EAutoReceiveInput::Disabled;
 
-	Body = CreateDefaultSubobject<UBoxComponent>(TEXT("Body"));
+	// The box with rounded lower edges and corners (UOsdsCarBodyComponent), so it does not catch walls.
+	Body = CreateDefaultSubobject<UOsdsCarBodyComponent>(TEXT("Body"));
 	Body->SetCollisionProfileName(UCollisionProfile::Vehicle_ProfileName);
 	Body->SetSimulatePhysics(true);
 	Body->SetEnableGravity(true);
@@ -155,8 +169,53 @@ void AOsdsVehicle::OnConstruction(const FTransform& Transform)
 	ApplyBodyShape();
 }
 
+namespace
+{
+	/**
+	 * The body box's surface. Painted panels and plastic bumpers glance off each other and off
+	 * walls: friction 0.3 against anything (the lower of the two), restitution 0.25 (both
+	 * estimates). The engine's default (0.7) let two cars pressed side by side drag each other.
+	 * The tyres do not use it: they find the road by their own rays.
+	 */
+	TAutoConsoleVariable<int32> CVarSaferPanels(TEXT("osds.Vehicle.SaferPanels"), 0,
+		TEXT("1: low-bounce panels (friction 0.25, restitution 0.1, both Min) after the Codex review. Off: it let small cars pass through each other in a square hit (OSDS.Vehicle.CarContact.CrashAB)."));
+
+	UPhysicalMaterial* CarBodyMaterial()
+	{
+		static UPhysicalMaterial* Shipped = nullptr;
+		static UPhysicalMaterial* Safer = nullptr;
+		const bool bSafer = CVarSaferPanels.GetValueOnGameThread() != 0;
+		UPhysicalMaterial*& Material = bSafer ? Safer : Shipped;
+		if (!Material)
+		{
+			UPhysicalMaterial* Made = NewObject<UPhysicalMaterial>(GetTransientPackage(), bSafer ? TEXT("OsdsCarBodySafer") : TEXT("OsdsCarBody"));
+			Made->bOverrideFrictionCombineMode = true;
+			Made->FrictionCombineMode = EFrictionCombineMode::Min;
+			if (bSafer)
+			{
+				// Panels slide on each other and on a wall (0.15-0.30 panels, 0.15-0.25 wall; estimate, Codex
+				// review 2026-12-21); little bounce, as a SAFER barrier and crumpling panels soak up a hard hit
+				// (0.05-0.15, estimate). Min, so the default wall material cannot raise either.
+				Made->Friction = 0.25f;
+				Made->Restitution = 0.1f;
+				Made->bOverrideRestitutionCombineMode = true;
+				Made->RestitutionCombineMode = EFrictionCombineMode::Min;
+			}
+			else
+			{
+				Made->Friction = 0.3f;
+				Made->Restitution = 0.25f;
+			}
+			Made->AddToRoot();
+			Material = Made;
+		}
+		return Material;
+	}
+}
+
 void AOsdsVehicle::BeginPlay()
 {
+	Body->SetPhysMaterialOverride(CarBodyMaterial());
 	if (!bHasDefinition && !CarId.IsEmpty())
 	{
 		// Before Super::BeginPlay, so the component configures the body after the shape is set.
@@ -338,6 +397,8 @@ FOsdsVehicleSetup AOsdsVehicle::GetVehicleSetup() const
 	Setup.ParkingRackAngleRad = FMath::DegreesToRadians(Car.ParkingRackAngleDeg);
 	Setup.SteeringAssistLateralG = Car.SteeringAssistLateralG;
 	Setup.SteeringSlipLimitSurplusRad = FMath::DegreesToRadians(Car.SteeringSlipLimitSurplusDeg);
+	Setup.MassKg = Car.MassKg;
+	for (const double Area : Car.DownforceAreaM2ByAxle) Setup.DownforceAreaM2 += FMath::Max(Area, 0.0);
 	Setup.SteeringRatio = CarModel ? CarModel->GetSteeringRatio() : 0.0;
 	// A tuned steering ratio: the wheel and the on-screen wheel use it, and a stick moves the
 	// rack quicker or slower by the same factor.
@@ -401,6 +462,7 @@ void AOsdsVehicle::ToDriveTelemetry(const FOsdsCarDefinition& Car, const FOsdsVe
 		W.SuspensionTravelM = FMath::Max(0.0, Car.MaximumSuspensionTravelM - V.SuspensionLengthCm / 100.0);
 		W.SurfaceGrip = V.SurfaceGrip;
 		W.SurfaceKind = V.SurfaceKind;
+		W.SurfaceType = V.SurfaceType;
 		W.bKerb = V.bKerb;
 	}
 }
@@ -491,6 +553,27 @@ void AOsdsVehicle::Tick(float DeltaSeconds)
 			const FVector Wind(FMath::Sin(Toward), -FMath::Cos(Toward), 0.0);
 			AirWindMps = Wind * (0.7 * Weather.WindSpeedMs);
 			VehicleMovement->SetAir(Density, AirWindMps, Weather.TemperatureC);
+			// The sun on the road warms it over the air (OsdsSurfaces::SunShare: its height and the cloud).
+			const double Sun = CVarSunOnRoad.GetValueOnGameThread() != 0
+				? OsdsSurfaces::SunShare(Environment->GetSunPosition().ApparentElevationDeg, Weather.CloudCover) : 0.0;
+			VehicleMovement->SetSunOnRoad(Sun);
+			// A log of what the player's tyres stand on (osds.Surface.Log seconds apart): checks and pre-flight drives.
+			const float LogEvery = CVarSurfaceLog.GetValueOnGameThread();
+			SurfaceLogS += DeltaSeconds;
+			if (LogEvery > 0.f && SurfaceLogS >= LogEvery && IsPlayerControlled())
+			{
+				SurfaceLogS = 0.0;
+				const FOsdsVehicleTelemetry& T = VehicleMovement->GetTelemetry();
+				FString Wheels;
+				for (const FOsdsWheelTelemetry& W : T.Wheels)
+				{
+					const EOsdsSurfaceType Type = static_cast<EOsdsSurfaceType>(W.SurfaceType);
+					Wheels += FString::Printf(TEXT(" %s:%.2f"), W.SurfaceType ? OsdsSurfaces::Name(Type) : TEXT("air"), W.SurfaceGrip);
+				}
+				UE_LOG(LogTemp, Display, TEXT("SURFACE speed=%.1f wet=%.2f air=%.1fC road=%.1fC sun=%.2f tyres:%s"), T.SpeedMps, Environment->GetRoadWetness(),
+					Weather.TemperatureC, OsdsSurfaces::RoadTemperatureFromSun(Weather.TemperatureC, Sun, OsdsSurfaces::Row(EOsdsSurfaceType::DenseAsphalt).Albedo,
+						Environment->GetRoadWetness()), Sun, *Wheels);
+			}
 		}
 	}
 	// Live mirrors for the car being driven, from the driver's seat (from outside they are
@@ -728,6 +811,7 @@ void AOsdsVehicle::UpdateRoadNoise(const FOsdsVehicleTelemetry& Telemetry, bool 
 	In.Bump = Roughness;
 	In.bCabin = bInSeat;
 	In.bTyres = true;
+	In.Model = OsdsAudioMix::TyreSoundModel();
 	double Grip = 0.0;
 	int32 Contacts = 0;
 	// Slip angle counts as the car rolls (OsdsHaptics: none at a standstill).
@@ -742,23 +826,38 @@ void AOsdsVehicle::UpdateRoadNoise(const FOsdsVehicleTelemetry& Telemetry, bool 
 		T.Load = W.NormalLoadN / FMath::Max(Car.ReferenceCornerLoadN, 1.0);
 		// The contact patch slides at the ground speed times the combined slip.
 		T.Slide = Speed * FMath::Sqrt(FMath::Square(W.SlipRatio) + FMath::Square(FMath::Tan(FMath::Clamp(W.SlipAngleRad, -1.4, 1.4))));
+		// Standing still that is zero, however fast the wheel spins: then the rubber's own speed counts.
+		if (Speed < 3.0 && CVarBurnoutSqueal.GetValueOnGameThread() != 0 && Telemetry.Wheels.IsValidIndex(I))
+		{
+			T.Slide = FMath::Max(T.Slide, OsdsTyreFx::SlideMps(Telemetry.Wheels[I], Telemetry.ForwardSpeedMps, Car.TireFreeRadiusM()));
+		}
 	}
 	In.Contact = Contacts / 4.0;
 	In.Grip = Contacts > 0 ? Grip / Contacts : 1.0;
 	// What the tyres roll on: the share on concrete (a kerb, a concrete road) and any kerb.
 	int32 OnConcrete = 0;
 	bool bAnyKerb = false;
+	double Rumble = 0.0;
 	for (int32 I = 0; I < 4; ++I)
 	{
 		OnConcrete += Drive.Wheels[I].SurfaceKind == static_cast<uint8>(EOsdsSurfaceKind::Concrete) ? 1 : 0;
 		bAnyKerb |= Drive.Wheels[I].bKerb;
+		// The surface's own texture (OsdsSurfaces rumble: setts, chip seal, a kerb's ridges), loudest of the four.
+		Rumble = FMath::Max(Rumble, OsdsSurfaces::Row(static_cast<EOsdsSurfaceType>(Drive.Wheels[I].SurfaceType)).Rumble);
 	}
 	In.ConcreteShare = Contacts > 0 ? OnConcrete / static_cast<double>(Contacts) : 0.0;
 	if (bAnyKerb) In.Bump = FMath::Max(In.Bump, 0.6);
+	In.Bump = FMath::Max(In.Bump, 0.6 * Rumble * FMath::SmoothStep(2.0, 15.0, FMath::Abs(Telemetry.ForwardSpeedMps)));
 	// The wind noise follows the air past the car, not the road: a head wind is louder.
 	In.AirSpeedMps = (FVector(GetVelocity()) / 100.0 - AirWindMps).Size();
 	In.TyreRadiusM = Car.TireFreeRadiusM();
 	In.WheelbaseM = Car.WheelbaseM;
+	if (CVarWetRoadSound.GetValueOnGameThread() != 0)
+	{
+		const UOsdsEnvironmentSubsystem* Environments = UOsdsEnvironmentSubsystem::Get(GetWorld());
+		const AOsdsEnvironment* Environment = Environments ? Environments->GetEnvironment() : nullptr;
+		In.Wet = Environment ? Environment->GetRoadWetness() : 0.0;
+	}
 	RoadNoise->SetVolumeMultiplier(OsdsAudioMix::World());
 	RoadNoise->SetRoadState(In);
 	if (!RoadNoise->IsPlaying())

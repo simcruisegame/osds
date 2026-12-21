@@ -17,7 +17,9 @@
   Do not resave the materials (Content\*\Materials must be current).
 
 .PARAMETER Zip
-  Also write Saved\Package\OSDS-<ProjectVersion>-windows-x64.zip (no debug symbols).
+  Also write Saved\Package\OSDS-<ProjectVersion>-windows-x64.zip (the Full install, no debug symbols) and
+  OSDS-<ProjectVersion>-windows-x64-light.zip (the Light install: chunk 1, the asset map's Full tier, left
+  out; docs/asset-map.md).
 
 .PARAMETER NoBuild
   Skip the materials and BuildCookRun; only refresh the loose files, credits and zip.
@@ -41,7 +43,7 @@ $ErrorActionPreference = 'Stop'
 # The street props, wall photos and road wear are CARLA art that git does not hold. Without it the game starts and
 # quietly draws bare streets (2026-12-15: 78 of 79 props were missing from the 4.0 worktree), so a package stops here.
 $PackRoot = Split-Path -Parent $PSScriptRoot
-foreach ($Need in 'Static\FX\Decals\Road\Cracks', 'Static\FX\Decals\Road\TarSnakes', 'Static\FX\Decals\Road\RoadDirt', 'Static\GenericMaterials\Facade', 'Static\Pole') {
+foreach ($Need in 'Static\FX\Decals\Road\Cracks', 'Static\FX\Decals\Road\TarSnakes', 'Static\FX\Decals\Road\RoadDirt', 'Static\GenericMaterials\Facade', 'Static\Pole', 'Static\Vegetation\00_LegacyAssets\Trees', 'Static\GuardRail') {
     if (-not (Get-ChildItem (Join-Path $PackRoot "Content\Carla\$Need") -Recurse -Filter *.uasset -ErrorAction SilentlyContinue | Select-Object -First 1)) {
         throw "Content\Carla\$Need is missing: run scripts\fetch-carla.ps1 before packaging"
     }
@@ -171,7 +173,7 @@ foreach ($Car in $Profiles.cars.PSObject.Properties) {
     $Credit = $Car.Value.credit
     if ($Credit -and -not $Seen.ContainsKey($Credit)) { $Seen[$Credit] = $true; $Credits += "- $Credit" }
 }
-$Credits += '', 'Traffic-signal poles and arms, roadside grass and bushes, road wear masks, facade weathering and brick textures, and the Mini: CARLA simulator content by the CARLA Team (https://carla.org), CC BY 4.0, from bitbucket.org/carla-simulator/carla-content (licenses\CARLA.txt).'
+$Credits += '', 'Traffic-signal poles and arms, near trees, guard rails, roadside grass and bushes, road wear masks, facade weathering and brick textures, road-work cones, drums and signs, dumpsters, fences, barriers, billboards, hay bales, boulders, storm drains, yard and paddock props (data\knowledge\assets\carla.json lists each), and the Mini: CARLA simulator content by the CARLA Team (https://carla.org), CC BY 4.0, from bitbucket.org/carla-simulator/carla-content (licenses\CARLA.txt). Some models are scaled or retinted to US sizes and colours.'
 $Credits += 'Map data (c) OpenStreetMap contributors (ODbL); imagery, textures and the rest: see DATA-SOURCES.md.'
 $Credits += 'Made with Unreal(R) Engine. Unreal(R) is a trademark or registered trademark of Epic Games, Inc.'
 Set-Content -Path (Join-Path $Windows 'CREDITS.txt') -Value $Credits -Encoding utf8
@@ -189,6 +191,16 @@ if ($Zip) {
     & $Tar -a -c -f $Archive -C $Windows --exclude '*.pdb' --exclude 'OSDS/Saved' @Top
     if ($LASTEXITCODE -ne 0) { throw "Zipping failed ($LASTEXITCODE)" }
     Write-Host "ZIPPED: $Archive ($([Math]::Round((Get-Item $Archive).Length / 1MB)) MB)"
+    # The Light install: the same build without chunk 1 (pakchunk1-*: the asset map's Full-tier models). The game
+    # starts either way; the catalogue keeps only the models whose packages are there.
+    $Light = Join-Path $Out "OSDS-$Version-windows-x64-light.zip"
+    if (Test-Path $Light) { Remove-Item $Light -Force }
+    $Chunk1 = @(Get-ChildItem $Windows -Recurse -File -Filter 'pakchunk1-*')
+    if ($Chunk1.Count -gt 0) {
+        & $Tar -a -c -f $Light -C $Windows --exclude '*.pdb' --exclude 'OSDS/Saved' --exclude 'pakchunk1-*' @Top
+        if ($LASTEXITCODE -ne 0) { throw "Zipping the Light install failed ($LASTEXITCODE)" }
+        Write-Host "ZIPPED: $Light ($([Math]::Round((Get-Item $Light).Length / 1MB)) MB, chunk 1 $([Math]::Round(($Chunk1 | Measure-Object Length -Sum).Sum / 1MB)) MB left out)"
+    }
 }
 $global:LASTEXITCODE = 0
 Write-Host "PACKAGED: $(Join-Path $Out 'Windows\OSDS.exe')"

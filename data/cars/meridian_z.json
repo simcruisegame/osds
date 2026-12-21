@@ -176,7 +176,9 @@
  "target_0_60_s": 2.8,
  "target_70_0_ft": 132.0,
  "target_skidpad_g": 1.03,
+ "axle_slip_stiffness": [0.92, 1.08],
  "sources": {
+  "tyre_stagger": "axle_slip_stiffness [0.92, 1.08]: Z51 tyres 245/35ZR19 front and 305/30ZR20 rear (Goodyear fitment); stiffness as width^0.73 (estimate, as the 911): front over rear 0.85.",
    "tyre_temperature": "Max-performance summer tyres work hotter than street tyres: tyre_best_temp_c 80 C (estimate: track-day pyrometer readings of 80-90 C on such tyres in owners' forums; no maker figure published). Working window +/-15 C.",
    "differential": "Chevrolet's 2020 Corvette owner's manual, Driving and Operating, lists the Z51 electronic rear clutch at 0 to 2250 Nm breakaway torque. The simulated pressure curve and timing are estimates. https://www.chevrolet.com/ownercenter/content/dam/gmownercenter/gmna/dynamic/manuals/2020/chevrolet/corvette/2020-chevrolet-corvette-owners-manual.pdf",
    "parking_brake": "The C8 has an electric parking brake (a switch): at speed it brakes through the ABS/ESC unit, so it cannot do a handbrake turn.",

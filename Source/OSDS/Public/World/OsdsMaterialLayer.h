@@ -104,6 +104,7 @@ namespace OsdsMaterialLayer
 		int32 Band = 0;             // EBuildingBand of the place (0 North, 1 South, 2 Dry, 3 Tropic, 4 Wet)
 		bool bHouse = false;
 		bool bCurtain = false;
+		float WoodShare = -1.f;     // of the siding, how much is painted wood (OsdsWallMix); under 0: the rule below
 		uint32 Hash = 0;            // the building's stable hash
 	};
 	/** The row a wall resolves to: the mapped material first (wood or vinyl, plaster or concrete, copper or steel), else the coarse kind with this place's finish. */

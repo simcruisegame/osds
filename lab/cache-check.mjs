@@ -1,4 +1,4 @@
-import {cacheReader,backoffMs,hostCap,userAgent,spreadTtl} from '../helper/atlas-cache.mjs';
+import {atomic,cacheReader,backoffMs,hostCap,userAgent,spreadTtl} from '../helper/atlas-cache.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -41,6 +41,16 @@ try {
  fs.rmSync(path.join(dir,'.source-state','flaky.example.net.until'));down=false;
  assert.equal((await flaky('f4','https://flaky.example.net/d',0)).toString(),'ok');
  assert.ok(!fs.existsSync(path.join(dir,'.source-state','flaky.example.net.fails')),'a success resets the count');
+ // Windows can refuse to replace a file that another program has open for a moment: try again, but not for ever.
+ const rename=fs.renameSync,target=path.join(dir,'held');let refusals=3;
+ try{
+  fs.renameSync=(...a)=>{if(refusals-->0)throw Object.assign(Error('held'),{code:'EPERM'});return rename(...a)};
+  atomic(target,'saved');assert.equal(fs.readFileSync(target,'utf8'),'saved');
+  refusals=Infinity;assert.throws(()=>atomic(target,'no'),{code:'EPERM'});assert.equal(fs.readFileSync(target,'utf8'),'saved');
+  let tries=0;fs.renameSync=()=>{tries++;throw Object.assign(Error('gone'),{code:'ENOENT'})};
+  assert.throws(()=>atomic(target,'no'),{code:'ENOENT'});assert.equal(tries,1,'another fault is not tried again');
+ }finally{fs.renameSync=rename}
+ assert.ok(!fs.readdirSync(dir).some(f=>f.endsWith('.tmp')),'no temporary file stays');
  // A missing tile (404) is not the host's fault: no pause.
  const missing=cacheReader(dir,()=>{},async()=>new Response('',{status:404}));
  await assert.rejects(missing('m1','https://tiles.example.org/x',0),/404/);

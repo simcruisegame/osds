@@ -17,6 +17,8 @@
   Only these kinds (default: every kind, unsorted included).
 .PARAMETER Limit
   At most this many meshes per kind (a trial run).
+.PARAMETER KindsFile
+  Another list of kinds and meshes than data\carla\prop-kinds.json (the same shape), for example trees.
 .PARAMETER NoCompose
   Render only.
 .EXAMPLE
@@ -28,6 +30,7 @@ param(
     [string]$Out = 'C:\aiwork\world-props\sheets',
     [string]$ProjectDir = 'C:\aiwork\world-props\render-proj',
     [string]$CarlaContent = 'D:\sc\carla-content',
+    [string]$KindsFile = '',
     [string]$EngineDir = $(if ($env:UE_ROOT) { $env:UE_ROOT } else { 'C:\Program Files\Epic Games\UE_5.8' }),
     [int]$Px = 1024,
     [int]$WarmFrames = 45,
@@ -106,6 +109,8 @@ $Link = Join-Path $ProjectDir 'Content\Carla'
 if (Test-Path -LiteralPath $Link) { Remove-Link $Link }
 New-Mirror $CarlaContent $Link @()
 foreach ($F in $Overlay) {
+    # The game's own Content\Carla has them already.
+    if (Test-Path -LiteralPath (Join-Path $CarlaContent $F)) { continue }
     $Dst = Join-Path $Link ($F.Replace('/', [IO.Path]::DirectorySeparatorChar))
     $Parts = $F.Split('/')
     $Cur = $Link; $SrcCur = $CarlaContent
@@ -126,7 +131,7 @@ foreach ($F in $Overlay) {
 
 # The job. (-File passes "a,b" as one string.)
 $Kinds = @($Kinds | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
-$KindsJson = Get-Content -Raw (Join-Path $Root 'data\carla\prop-kinds.json') | ConvertFrom-Json
+$KindsJson = Get-Content -Raw $(if ($KindsFile) { $KindsFile } else { Join-Path $Root 'data\carla\prop-kinds.json' }) | ConvertFrom-Json
 $Job = [ordered]@{ out = (Join-Path $Out 'raw'); kinds = [ordered]@{}; warm_frames = $WarmFrames; sun_lux = $SunLux; sky_intensity = $SkyIntensity; exposure_bias = $ExposureBias; boxes = @('hydrant', 'bench', 'mailbox', 'post_box', 'bin', 'bollard', 'bus_stop') }
 foreach ($P in $KindsJson.kinds.PSObject.Properties) {
     if ($Kinds.Count -and -not ($Kinds -contains $P.Name)) { continue }

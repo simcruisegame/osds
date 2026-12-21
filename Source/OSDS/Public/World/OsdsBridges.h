@@ -25,6 +25,9 @@ class OSDS_API AOsdsBridges : public AActor
 
 public:
 	AOsdsBridges();
+
+	/** The parapet's height over the deck (m): a 32 in F-shape barrier. */
+	static constexpr double ParapetM = 0.85;
 	virtual void Tick(float DeltaSeconds) override;
 
 	TWeakObjectPtr<AOsdsWorldStreamer> Streamer;

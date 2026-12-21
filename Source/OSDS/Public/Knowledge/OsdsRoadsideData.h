@@ -12,8 +12,8 @@
  *
  *   roads     the tile's highway ways with their geometry (clipped to the tile) and
  *             surface, smoothness, shoulder, sidewalk, kerb, lit, maxspeed, name
- *   barriers  barrier=guard_rail / wall / retaining_wall in the tile (the bake keeps those
- *             within 12 m of a road edge; garden fences are left out of the query)
+ *   barriers  mapped guard rails, walls, retaining walls and fences with an explicit
+ *             supported fence_type, clipped to the Tile
  *   lines     power=line / minor_line
  *   points    highway=street_lamp / traffic_signals / stop / give_way, power=pole /
  *             tower, man_made=utility_pole, and named shop / amenity / office with

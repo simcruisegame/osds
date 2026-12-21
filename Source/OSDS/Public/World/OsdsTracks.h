@@ -44,12 +44,42 @@ struct OSDS_API FOsdsTrack
 	double WidthM = 14.0;
 	/** A concrete racing surface (Bristol, Dover) instead of asphalt. */
 	bool bConcrete = false;
+	/** "asphalt", "concrete" or "mixed" (tracks.json surface); a mixed track's concrete: its turns (Martinsville) and
+	 *  the lines (lon, lat) of its concrete sections (Sebring's runway slabs), within ConcreteReachM of them. */
+	FString Surface;
+	bool bConcreteTurns = false;
+	TArray<TArray<FVector2d>> ConcreteSectionsLonLat;
+	static constexpr double ConcreteReachM = 12.0;
+	/** A turn tighter than this radius is a turn (m; Martinsville's are about 180 ft, its straights 800 ft: estimate). */
+	static constexpr double ConcreteTurnRadiusM = 150.0;
+	/** The year the racing surface was last laid (tracks.json repave_year; 0 when not known). */
+	int32 RepaveYear = 0;
+	bool HasConcreteParts() const { return bConcreteTurns || ConcreteSectionsLonLat.Num() > 0; }
+	/** Whether the racing surface at (lon, lat) is concrete, with the line's curvature there (1/m). */
+	bool IsConcreteAt(double Lon, double Lat, double CurvaturePerM) const;
+	/** Years since the surface was laid, at Year (negative when not known). */
+	double SurfaceAgeYears(int32 Year) const { return RepaveYear > 0 ? FMath::Max(Year - RepaveYear, 0) + 0.5 : -1.0; }
 	/** Banked: the oval's loop (lon, lat; counter-clockwise on the map) and its published banking. */
 	bool bBanked = false;
 	double BankTurnDeg = 0.0, BankFrontDeg = 0.0, BankBackDeg = 0.0;
+	/**
+	 * Progressive banking: how much steeper the top of the racing surface is than its bottom (deg), in the
+	 * turns and on the straights ("bank_turn_range_deg" / "bank_straight_range_deg": [bottom, top]). The
+	 * figures above stay the mean (the middle of the surface); 0 is one angle across.
+	 */
+	double BankTurnSpreadDeg = 0.0, BankStraightSpreadDeg = 0.0;
 	TArray<FVector2d> LoopLonLat;
 	/** The line a driver follows round the track (lon, lat), closed: a road course's "course", an oval's loop. */
 	TArray<FVector2d> CourseLonLat;
+	/**
+	 * A road course's measured cross-slope ("cross_profile", scripts/tracks/bank_profile.py from USGS 3DEP
+	 * lidar): the rise of the right side, facing along the course, in degrees (+ right higher), every
+	 * CourseProfileStepM along CourseLonLat from its first point. Empty: a plain crown.
+	 */
+	TArray<double> CourseRiseRightDeg;
+	double CourseProfileStepM = 10.0;
+	/** The course's length the profile was sampled over (closed lap, m): the built course is scaled to it. */
+	double CourseProfileLengthM = 0.0;
 	/** Optional measured bank at equal fractions around the loop, starting at the grid. */
 	TArray<double> BankProfileDeg;
 	TArray<FString> Sources;
@@ -68,7 +98,13 @@ struct OSDS_API FOsdsTrackFrame
 	const FOsdsTrack* Track = nullptr;
 	TArray<FVector2d> Loop;          // closed: Loop.Last() == Loop[0]
 	TArray<FVector2d> Out;           // unit outward normal per vertex
-	TArray<double> BankDegrees;      // continuous bank profile, one value per vertex
+	TArray<double> BankDegrees;      // continuous bank profile, one value per vertex (the middle of the surface)
+	TArray<double> BankSpreadDeg;    // top of the surface less its bottom, per vertex (progressive banking)
+	/**
+	 * How far the mapped line lies out from Loop, per vertex (m, + outward). Loop is smoothed round the
+	 * lap and so cuts each turn's inside (3.2 m in Bristol's turns); the racing surface is on the mapped line.
+	 */
+	TArray<double> MappedOut;
 	FVector2d StartM = FVector2d::ZeroVector;
 	FVector2d CentreM = FVector2d::ZeroVector;
 	/** Whether a tile-metre point lies within Reach of the loop's bounding box. */
@@ -167,9 +203,24 @@ namespace OsdsTracks
 	OSDS_API FString SurfaceDataPath();
 	OSDS_API FString SurfaceKey(const FOsdsTrack& Track);
 
+	/**
+	 * Height of a banked cross-section at X metres out from its middle (+ outward, toward the top),
+	 * relative to the middle: the bank angle runs from MeanDeg - SpreadDeg/2 at the bottom edge (-Half)
+	 * to MeanDeg + SpreadDeg/2 at the top (+Half), and keeps its edge value past either edge.
+	 */
+	OSDS_API double CrossRise(double MeanDeg, double SpreadDeg, double Half, double X);
+
 	/** The one surface's height at a tile-metre point, and how much it holds there (1 on the oval's
-	 *  carriageway, easing to 0 over 45 m past its edge). False off the oval. */
+	 *  carriageway and 15 m beyond it, easing to 0 over 45 m more). False off the oval. */
 	OSDS_API bool SurfaceAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& Surface, const FVector2d& P, double& OutZ, double& OutWeight);
+
+	/**
+	 * On the oval's racing surface and inside its bottom edge (the apron and the pit lane beside it): the
+	 * surface's height there and how much the ground takes it (1 up to ApronGroundM inside the edge, easing
+	 * to 0 at SurfaceHoldM). The ground between an apron or pit ribbon and the racing ribbon, or in a gap
+	 * between ribbons, meets them with no dip or step.
+	 */
+	OSDS_API bool ApronAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& Surface, const FVector2d& P, double& OutZ, double& OutWeight);
 
 	/** The not-affiliated line of the menu and docs/tracks.md. */
 	inline const TCHAR* Disclaimer = TEXT("OSDS is not affiliated with or endorsed by any track or racing series.");

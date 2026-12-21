@@ -8,6 +8,7 @@
 #include "World/OsdsCellContext.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsRoadNetwork.h"
+#include "World/OsdsSeamWeb.h"
 #include "World/OsdsStreetProps.h"
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsTileData.h"
@@ -609,6 +610,7 @@ namespace OsdsStreetFurniture
 			// Strips of 2 m following the ground 5 cm proud (the ground mesh's own triangles lie within a few cm),
 			// level with the walk at the mouth.
 			FProps W{ Mesh, static_cast<float>(U1) };
+			const int32 DriveStart = Mesh.Indices.Num();
 			const int32 Steps = FMath::Max(1, FMath::CeilToInt((End - Start) / 2.0));
 			for (int32 k = 0; k < Steps; ++k)
 			{
@@ -617,6 +619,7 @@ namespace OsdsStreetFurniture
 				const FVector2d Pb0 = C + Along * (DriveA - 0.5 * DriveW) + Out * Lb, Pb1 = C + Along * (DriveA + 0.5 * DriveW) + Out * Lb;
 				W.DriveStrip(B, Pa1, Pa0, Pb0, Pb1, k == 0, k == Steps - 1, WalkZ, DriveC);
 			}
+			if (X.Web) X.Web->Add({ EOsdsTileLayer::Props, DriveStart, Mesh.Indices.Num(), OsdsSeamWeb::EKind::Driveway });
 			++Drives;
 			{
 				FHome Home;

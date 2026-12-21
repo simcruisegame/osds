@@ -38,6 +38,16 @@ namespace OsdsShaping
 	constexpr double KeyReturnRateMinRadPerS = 24.0 * UE_DOUBLE_PI / 180.0;
 	constexpr double KeyReturnFactor = 1.6;
 	constexpr double PadCentreCorneringG = 0.89;
+	// Up to this speed a key or stick may use the car's whole slip surplus; above it the surplus
+	// shrinks as 1/speed (20 m/s keeps the researched 8.0 deg range of the NB at 20 m/s; the taper
+	// fits the grip-limit rack the high-speed benches measure, 1.3-2.3 deg past Ackermann at
+	// 100-200 mph; estimate).
+	constexpr double SurplusFullSpeedMps = 20.0;
+	// The share of the air's load that becomes grip for the keys' range (load sensitivity; estimate).
+	constexpr double DownforceGripShare = 0.75;
+	constexpr double AirDensityKgPerM3 = 1.225; // ISA sea level
+	// A held key reaches the range in no less than this (estimate).
+	constexpr double KeyMinSecondsToRange = 0.5;
 	constexpr double CountersteerRateRadPerS = 40.0 * UE_DOUBLE_PI / 180.0;
 	constexpr double CountersteerMinBetaRad = 2.0 * UE_DOUBLE_PI / 180.0;
 	constexpr double BetaMinForwardSpeedMps = 5.0;

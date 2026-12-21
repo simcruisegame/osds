@@ -777,6 +777,7 @@ bool FOsdsPadWalkAllTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("pad: Where to? is on the Drive page"), PadKeyOf(TEXT("FindPlace")).Num() > 0 || HasRow(0, EOsdsMenuRow::WhereTo));
 		TestTrue(TEXT("pad: the lens is in Seat & view"), PadKeyOf(TEXT("CycleLens")).Num() > 0 || HasRow(2, EOsdsMenuRow::Lens));
 		TestTrue(TEXT("pad: the HUD level and the map are in Settings"), HasRow(3, EOsdsMenuRow::HudLevel) && HasRow(3, EOsdsMenuRow::HudMap));
+		TestTrue(TEXT("pad: the physics view is in Settings"), HasRow(3, EOsdsMenuRow::PhysicsView));
 		TestTrue(TEXT("pad: quitting is on the Drive page"), HasRow(0, EOsdsMenuRow::Quit));
 	}
 

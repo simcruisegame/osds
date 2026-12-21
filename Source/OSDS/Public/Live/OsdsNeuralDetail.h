@@ -69,7 +69,21 @@ public:
 	bool HasGpu() const;
 
 	/** Runs the network over an image without the cache. Seconds of inference in OutSeconds. */
-	bool Upscale(const TArray<FColor>& In, int32 Width, int32 Height, TArray<FColor>& Out, int32& OutWidth, int32& OutHeight, double& OutSeconds);
+	bool Upscale(const TArray<FColor>& In, int32 Width, int32 Height, TArray<FColor>& Out, int32& OutWidth, int32& OutHeight, double& OutSeconds, int32 KeepScale = 0);
+
+	/**
+	 * The same network over a bigger window, for the ground pictures (World/OsdsGroundUpscale) while nobody drives:
+	 * fewer, larger runs keep the card busy. Worker thread. OpenBig is false without a card or with too little free
+	 * video memory; CloseBig gives the memory back for the drive.
+	 */
+	static constexpr int32 BigWindow = 288;
+	static constexpr int32 BigPad = 16;
+	bool OpenBig();
+	bool RunBig(const TArray<float>& In, TArray<float>& Out);
+	void CloseBig();
+	bool IsStopping() const { return bStopping; }
+	/** What Windows lets this game still take on the card, bytes; a large number when it cannot be asked. Any thread. */
+	static int64 FreeVideoMemory(int64* OutUsed = nullptr);
 
 	/** Window and overlap of the tiled inference, input pixels. */
 	static constexpr int32 Window = 128;

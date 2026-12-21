@@ -96,6 +96,9 @@ foreach ($Case in $Cases) {
     }
     Write-ReviewSheet -RunDir $ReviewDir -Kind 'viewcheck' -Title "view check $Case (must $($Def.Expect))" -Result $(if ($Line) { $Line.Matches[0].Groups[1].Value } else { '' }) -Reasons '' -Evidence $Evidence
     if (-not $Line) { Write-Host "  no VIEWCHECK line in $Log"; $Failed += "$Case (no VIEWCHECK line)"; continue }
+    if (Select-String -LiteralPath $Log -Pattern 'Failed to compile Material .*M_OSDS.*Default Material will be used' -Quiet) {
+        $Failed += "$Case (OSDS material fallback, see game.log)"
+    }
     $Text = $Line.Matches[0].Value
     $Result = $Line.Matches[0].Groups[1].Value
     Write-Host "  $Text"

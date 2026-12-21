@@ -105,6 +105,33 @@ function Wait-ZenSettled {
     if ($Waited -gt 0) { Write-Host "Waited $Waited s for the last editor's Zen server to close." }
 }
 
+# Is this the command line of a game run from the editor program that draws on the GPU?
+function Test-GameCommandLine([string]$CommandLine) {
+    return ($CommandLine -match '(?i)(^|\s)"?-game"?(\s|$)') -and ($CommandLine -notmatch '(?i)(^|\s)"?-nullrhi"?(\s|$)')
+}
+
+function Get-RunningTestGames {
+    # -ErrorAction Stop: a failed query must not look like "no game runs".
+    @(Get-CimInstance Win32_Process -Filter "Name LIKE 'UnrealEditor%'" -ErrorAction Stop | Where-Object { Test-GameCommandLine $_.CommandLine })
+}
+
+# Windows frees the lock when the script that holds it is killed, but the game that script started can live
+# on (2026-12-20: a speed run and a race shared the GPU for two minutes, and both measured nonsense). So the
+# new holder also waits for any game still running. It never ends one: it may be somebody's.
+function Wait-NoTestGame {
+    param([double]$TimeoutMinutes = 60, [double]$PollSeconds = 5, [scriptblock]$Find = { Get-RunningTestGames })
+    $Start = Get-Date
+    $Said = $false
+    while ($true) {
+        try { $Games = @(& $Find) }
+        catch { Write-Host "Could not list the running games ($($_.Exception.Message)); carrying on."; return $true }
+        if ($Games.Count -eq 0) { return $true }
+        if (-not $Said) { Write-Host "A game outlived its script (pid $(($Games | ForEach-Object { $_.ProcessId }) -join ', ')); waiting for it to end."; $Said = $true }
+        if (((Get-Date) - $Start).TotalMinutes -ge $TimeoutMinutes) { return $false }
+        Start-Sleep -Seconds $PollSeconds
+    }
+}
+
 function Enter-EditorLock {
     param([int]$TimeoutMinutes = 60, [string]$Why = 'editor run', [switch]$GpuTest)
     if ($GpuTest) {
@@ -133,6 +160,11 @@ function Enter-EditorLock {
         # The last holder ended without releasing it; the lock is now ours.
     }
     Write-Host 'Editor lock taken.'
+    if ($GpuTest -and -not (Wait-NoTestGame -TimeoutMinutes $TimeoutMinutes)) {
+        Write-Host "Another game ran on for $TimeoutMinutes min. Gave up."
+        Exit-EditorLock
+        return $false
+    }
     Wait-ZenSettled
     return $true
 }

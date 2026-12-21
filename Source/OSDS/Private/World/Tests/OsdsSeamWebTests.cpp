@@ -1,0 +1,359 @@
+// Copyright OSDS contributors. All Rights Reserved.
+
+#include "World/OsdsSeamWeb.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/AutomationTest.h"
+#include "StaticMeshResources.h"
+#include "World/OsdsRoadCheck.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+namespace OsdsWebTest
+{
+	using namespace OsdsSeamWeb;
+	using ELayer = EOsdsTileLayer;
+	constexpr EAutomationTestFlags Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter;
+
+	// Every part of the pass on for the test, whatever the defaults; restored after.
+	struct FAllParts
+	{
+		TArray<TPair<IConsoleVariable*, int32>> Saved;
+		FAllParts()
+		{
+			for (const TCHAR* Name : { TEXT("osds.World.SeamWeb"), TEXT("osds.World.SeamWeb.Pave"), TEXT("osds.World.SeamWeb.Ground"),
+				TEXT("osds.World.SeamWeb.Paint"), TEXT("osds.World.SeamWeb.Fair"), TEXT("osds.World.SeamWeb.Mask") })
+			{
+				if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(Name))
+				{
+					Saved.Emplace(V, V->GetInt());
+					V->Set(1, ECVF_SetByCode);
+				}
+			}
+		}
+		~FAllParts() { for (const auto& P : Saved) P.Key->Set(P.Value, ECVF_SetByCode); }
+	};
+
+	// Synthetic dimensions in cm. A channel identifies the original surface, including at cuts.
+	struct FWebFixture
+	{
+		FAllParts Parts;
+		FOsdsTileBuild B;
+		FInputs Web;
+
+		FWebFixture()
+		{
+			B.Tile = FIntPoint(100, 100);
+			B.TileSizeM = 100.0;
+		}
+
+		int32 Road(int32 Rank, bool bTrack = false, bool bPit = false)
+		{
+			const int32 Id = B.Roads.Ribbons.AddDefaulted();
+			FOsdsRibbon& R = B.Roads.Ribbons[Id];
+			R.Rank = Rank;
+			R.bTrack = bTrack;
+			R.bPit = bPit;
+			return Id;
+		}
+
+		void Rect(int32 Id, double X0, double Y0, double X1, double Y1, double Z, float Tag,
+			ELayer Layer = ELayer::Asphalt, double Bank = 0.0, double Grade = 0.0)
+		{
+			FOsdsMeshData& M = B.Layer(Layer);
+			const int32 First = M.Indices.Num();
+			const int32 V = M.Positions.Num();
+			for (double X : { X0, X1 })
+			for (double Y : { Y0, Y1 })
+			{
+				M.Add(FVector(X, Y, Z + Bank * (X - X0) + Grade * (Y - Y0)), FVector::UpVector,
+					FLinearColor(Tag, 0.f, 0.f), FVector2D(X, -Y), FVector2D::ZeroVector);
+				M.UV2.Add(FVector2D(X / 10000.0, 1.0));
+			}
+			M.Quad(V, V+1, V+3, V+2, FVector::UpVector);
+			Web.Add({ Layer, First, M.Indices.Num(), Layer == ELayer::Paint ? EKind::Paint : EKind::Ribbon, Id });
+		}
+
+		void Run() { Apply(B, Web); }
+		const FOsdsMeshData& RoadMesh() const { return B.Layer(ELayer::Asphalt); }
+	};
+
+	double Cross(FVector2d A, FVector2d B) { return A.X * B.Y - A.Y * B.X; }
+
+	// Sum, not union, so a hidden slab fails even if a ray would always hit the owner first.
+	double Area(const FOsdsMeshData& M, float Tag)
+	{
+		double Total = 0.0;
+		for (int32 I = 0; I < M.Indices.Num(); I += 3)
+		{
+			if (!FMath::IsNearlyEqual(M.Colors[M.Indices[I]].R, Tag, 1.e-5f)) continue;
+			const FVector A = M.Positions[M.Indices[I]];
+			Total += 0.5 * FMath::Abs(Cross(FVector2d(M.Positions[M.Indices[I+1]] - A), FVector2d(M.Positions[M.Indices[I+2]] - A)));
+		}
+		return Total;
+	}
+
+	// Read every incident collision face, including both sides of a shared edge.
+	bool Sample(const FOsdsMeshData& M, double X, double Y, double& Low, double& High, float Tag = -1.f)
+	{
+		Low = 1.e20;
+		High = -1.e20;
+		for (int32 I = 0; I < M.Indices.Num(); I += 3)
+		{
+			if (Tag >= 0.f && !FMath::IsNearlyEqual(M.Colors[M.Indices[I]].R, Tag, 1.e-5f)) continue;
+			const FVector A = M.Positions[M.Indices[I]], AB = M.Positions[M.Indices[I+1]] - A, AC = M.Positions[M.Indices[I+2]] - A;
+			const FVector2d AP(X - A.X, Y - A.Y);
+			const double Det = Cross(FVector2d(AB), FVector2d(AC));
+			if (FMath::Abs(Det) < 1.e-8) continue;
+			const double U = Cross(AP, FVector2d(AC)) / Det, V = Cross(FVector2d(AB), AP) / Det;
+			if (U < -1.e-7 || V < -1.e-7 || U+V > 1.0 + 1.e-7) continue;
+			const double Z = A.Z + U * AB.Z + V * AC.Z;
+			Low = FMath::Min(Low, Z);
+			High = FMath::Max(High, Z);
+		}
+		return Low <= High;
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWebTrack, "OSDS.World.SeamWeb.TrackStreet", OsdsWebTest::Flags)
+bool FOsdsWebTrack::RunTest(const FString& Parameters)
+{
+	using namespace OsdsWebTest;
+	FWebFixture T;
+	const int32 Street = T.Road(7), Track = T.Road(1, true);
+	for (double Y : { 10.0, 85.0 })
+	{
+		FOsdsRibbonStation& St = T.B.Roads.Ribbons[Track].St.AddDefaulted_GetRef();
+		St.C = FVector2d(40.0, Y);
+		St.HalfW = 10.0;
+	}
+	T.Rect(Street, 1000, 3000, 7000, 4000, 150, 1);
+	T.Rect(Track, 3000, 1000, 5000, 8500, 100, 0);
+	T.Rect(Street, 1200, 3490, 6900, 3510, 151, 1, ELayer::Paint);
+	T.Rect(Track, 3100, 1200, 3110, 8000, 101, 0, ELayer::Paint);
+	T.Run();
+	const FOsdsMeshData& M = T.RoadMesh();
+	TestEqual(TEXT("only the two outside approaches survive"), Area(M, 1), 4000000.0, 0.01);
+	TestEqual(TEXT("the track keeps its full footprint"), Area(M, 0), 15000000.0, 0.01);
+	const FOsdsMeshData& Paint = T.B.Layer(ELayer::Paint);
+	TestEqual(TEXT("no street stripe anywhere in the venue"), Area(Paint, 1), 0.0, 0.01);
+	TestEqual(TEXT("track paint survives"), Area(Paint, 0), 68000.0, 0.01);
+	bool bChannels = M.UV2.Num() == M.Positions.Num() && M.UV0.Num() == M.Positions.Num() && M.UV1.Num() == M.Positions.Num();
+	for (int32 I = 0; bChannels && I < M.Positions.Num(); ++I) bChannels &= M.UV0[I].Equals(FVector2d(M.Positions[I].X, -M.Positions[I].Y), 0.001);
+	TestTrue(TEXT("cuts interpolate all mesh channels"), bChannels);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWebPit, "OSDS.World.SeamWeb.BankedPit", OsdsWebTest::Flags)
+bool FOsdsWebPit::RunTest(const FString& Parameters)
+{
+	using namespace OsdsWebTest;
+	FWebFixture T;
+	const int32 Pit = T.Road(1, true, true), Track = T.Road(1, true);
+	T.Rect(Pit, 1000, 2200, 4800, 4100, 107.5, 1);
+	// Two banked sections with a grade break in the middle of the pit's long edge.
+	T.Rect(Track, 4000, 1500, 6400, 3000, 100, 0, ELayer::Asphalt, 0.35, 0.01);
+	T.Rect(Track, 4000, 3000, 6400, 5500, 115, 0, ELayer::Asphalt, 0.35, -0.01);
+	T.Run();
+	const FOsdsMeshData& M = T.RoadMesh();
+	TestEqual(TEXT("no pit slab under or above the banking"), Area(M, 1), 5700000.0, 0.01);
+	double Worst = 0.0;
+	for (int32 Y = 2200; Y <= 4100; Y += 10)
+	{
+		double A, C, D, E;
+		if (!Sample(M, 4000, Y, A, C, 0) || !Sample(M, 4000, Y, D, E, 1)) { AddError(TEXT("missing half of pit join")); return false; }
+		Worst = FMath::Max(Worst, FMath::Max(C, E) - FMath::Min(A, D));
+	}
+	TestTrue(TEXT("every pit join sample within 2 cm"), Worst <= 2.0);
+	double Low, High;
+	TestTrue(TEXT("bank itself unchanged"), Sample(M, 4500, 3000, Low, High) && FMath::IsNearlyEqual(High, 290.0, 0.01));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWebJunction, "OSDS.World.SeamWeb.StreetJunction", OsdsWebTest::Flags)
+bool FOsdsWebJunction::RunTest(const FString& Parameters)
+{
+	using namespace OsdsWebTest;
+	FWebFixture T;
+	const int32 Minor = T.Road(2), Primary = T.Road(5);
+	T.Rect(Minor, 1000, 3300, 7500, 3900, 92.5, 1);
+	T.Rect(Primary, 3100, 1500, 4200, 6000, 100, 0);
+	T.Rect(Minor, 1100, 3590, 7400, 3610, 93.1, 1, ELayer::Paint);
+	T.Run();
+	const FOsdsMeshData& M = T.RoadMesh();
+	TestEqual(TEXT("higher class owns the crossing"), Area(M, 1), 3240000.0, 0.01);
+	TestEqual(TEXT("stripe clipped at both edges"), Area(T.B.Layer(ELayer::Paint), 1), 104000.0, 0.01);
+	for (int32 X : { 3100, 4200 })
+	for (int32 Y = 3300; Y <= 3900; Y += 10)
+	{
+		double Low, High;
+		if (!Sample(M, X, Y, Low, High, 1) || FMath::Abs(Low - 100.0) > 2.0 || FMath::Abs(High - 100.0) > 2.0)
+		{
+			AddError(TEXT("the 7.5 cm step was not stitched across the junction"));
+			return false;
+		}
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWebGround, "OSDS.World.SeamWeb.TrackTerrain", OsdsWebTest::Flags)
+bool FOsdsWebGround::RunTest(const FString& Parameters)
+{
+	using namespace OsdsWebTest;
+	FWebFixture T;
+	T.Rect(T.Road(1, true), 4050, 1200, 6000, 8100, 30, 0);
+	FOsdsMeshData& Ground = T.B.Layer(ELayer::Terrain);
+	T.B.TerrainN = 50;
+	T.B.TerrainHeights.Init(0.f, 51 * 51);
+	for (int32 Y = 0; Y <= 50; ++Y)
+	for (int32 X = 0; X <= 50; ++X)
+	{
+		const int32 V = Ground.Add(FVector(X * 200, Y * 200, 0), FVector::UpVector);
+		if (X && Y) Ground.Quad(V-52, V-51, V, V-1, FVector::UpVector);
+	}
+	T.Run();
+	double MaxGap = 0.0, MaxSlope = 0.0;
+	for (int32 Y = 2250; Y < 7000; Y += 83)
+	{
+		double Prev = 30.0;
+		for (int32 X = 4050; X >= 3450; X -= 10)
+		{
+			double Low, High;
+			if (!Sample(Ground, X, Y, Low, High)) { AddError(TEXT("open ground along the run-off")); return false; }
+			MaxGap = FMath::Max(MaxGap, High - Low);
+			if (X == 4050) MaxGap = FMath::Max(MaxGap, FMath::Abs(Low - 30.0));
+			else MaxSlope = FMath::Max(MaxSlope, FMath::Abs(High - Prev) / 10.0);
+			Prev = High;
+		}
+	}
+	TestTrue(TEXT("no gap over 5 cm"), MaxGap <= 5.0);
+	TestTrue(TEXT("no cliff in the shoulder (1:3 limit, estimate)"), MaxSlope <= 1.0 / 3.0);
+	double Low, High;
+	TestFalse(TEXT("no terrain face left inside the bank"), Sample(Ground, 4200, 4000, Low, High));
+	TestTrue(TEXT("installed height lookup retains the graded triangle"), Sample(Ground, 4030, 3320, Low, High)
+		&& FMath::IsNearlyEqual(T.B.TerrainHeightAt(FVector2d(40.3, 33.2)) * 100.0, High, 0.01));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWebBoundary, "OSDS.World.SeamWeb.MaterialBoundary", OsdsWebTest::Flags)
+bool FOsdsWebBoundary::RunTest(const FString& Parameters)
+{
+	using namespace OsdsWebTest;
+	FWebFixture T;
+	const int32 Road = T.Road(3);
+	// Two copies of one noisy asphalt / concrete boundary, with independent vertex buffers.
+	for (ELayer Layer : { ELayer::Asphalt, ELayer::Concrete })
+	{
+		FOsdsMeshData& M = T.B.Layer(Layer);
+		const bool bRoad = Layer == ELayer::Asphalt;
+		for (int32 I = 0; I <= 12; ++I)
+		{
+			const double Y = 2500 + (I % 2 ? 12 : -12);
+			const int32 V = M.Add(FVector(1200 + I * 200, bRoad ? 2000 : Y, 100), FVector::UpVector);
+			M.Add(FVector(1200 + I * 200, bRoad ? Y : 2700, 100), FVector::UpVector);
+			if (I) M.Quad(V-2, V, V+1, V-1, FVector::UpVector);
+		}
+		T.Web.Add({ Layer, 0, M.Indices.Num(), bRoad ? EKind::Ribbon : EKind::Side, Road, 0, 0, 2, 13 });
+	}
+	auto Roughness = [](const FOsdsMeshData& M)
+	{
+		double Sum = 0.0;
+		for (int32 I = 3; I < 25; I += 2)
+			Sum += FMath::Abs(M.Positions[I-2].Y - 2.0 * M.Positions[I].Y + M.Positions[I+2].Y);
+		return Sum / 11.0;
+	};
+	const double Before = Roughness(T.RoadMesh());
+	T.Run();
+	const FOsdsMeshData& A = T.RoadMesh();
+	const FOsdsMeshData& C = T.B.Layer(ELayer::Concrete);
+	if (!TestTrue(TEXT("both sides retained"), A.Positions.Num() >= 26 && C.Positions.Num() >= 26)) return false;
+	TestTrue(TEXT("mean absolute second difference falls by at least 75%"), Roughness(A) < 0.25 * Before);
+	for (int32 I = 0; I < 26; I += 2)
+		TestTrue(TEXT("shared boundary stays closed"), A.Positions[I+1].Equals(C.Positions[I], 0.001));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWebDeck, "OSDS.World.SeamWeb.GradeSeparation", OsdsWebTest::Flags)
+bool FOsdsWebDeck::RunTest(const FString& Parameters)
+{
+	using namespace OsdsWebTest;
+	FWebFixture T;
+	T.Rect(T.Road(7), 3000, 1000, 4000, 7000, 650, 1);
+	FSpan& Deck = T.Web.Spans.Last();
+	Deck.FirstVertex = 0;
+	Deck.Columns = Deck.Rows = 2;
+	Deck.DeckRows.Init(true, 2);
+	T.Rect(T.Road(2), 2000, 3000, 6500, 4000, 100, 0);
+	T.Run();
+	double Low, High;
+	TestTrue(TEXT("bridge and road below remain separate"),
+		Sample(T.RoadMesh(), 3500, 3500, Low, High) && FMath::IsNearlyEqual(Low, 100.0) && FMath::IsNearlyEqual(High, 650.0));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWebLayers, "OSDS.World.SeamWeb.DrivewayParkingPath", OsdsWebTest::Flags)
+bool FOsdsWebLayers::RunTest(const FString& Parameters)
+{
+	using namespace OsdsWebTest;
+	FWebFixture T;
+	T.Rect(INDEX_NONE, 1000, 3000, 8000, 3500, 0, 1, ELayer::Concrete);
+	T.Web.Spans.Last().Kind = EKind::Path;
+	T.Rect(INDEX_NONE, 3000, 2500, 5500, 5500, 10, 0, ELayer::Concrete);
+	T.Web.Spans.Last().Kind = EKind::Parking;
+	T.Rect(INDEX_NONE, 5000, 2500, 5800, 4500, 15, 1, ELayer::Props);
+	T.Web.Spans.Last().Kind = EKind::Driveway;
+	T.Rect(T.Road(1), 5400, 1500, 6400, 6000, 20, 0);
+	T.Run();
+	TestEqual(TEXT("service street trims driveway"), Area(T.B.Layer(ELayer::Props), 1), 800000.0, 0.01);
+	TestEqual(TEXT("parking loses both overlaps once"), Area(T.B.Layer(ELayer::Concrete), 0), 6400000.0, 0.01);
+	TestEqual(TEXT("path keeps only its two tails"), Area(T.B.Layer(ELayer::Concrete), 1), 1800000.0, 0.01);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWebAssembly, "OSDS.World.SeamWeb.TileSwitch", OsdsWebTest::Flags)
+bool FOsdsWebAssembly::RunTest(const FString& Parameters)
+{
+	using namespace OsdsWebTest;
+	FAllParts Parts;
+	IConsoleVariable* Switch = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.SeamWeb"));
+	if (!TestNotNull(TEXT("Seam Web console switch"), Switch)) return false;
+	FOsdsTileData Data;
+	Data.Id = FIntPoint(100, 100);
+	Data.Grid = 4;
+	Data.Heights.Init(10.f, 25);
+	FOsdsRoadRow& R = Data.Roads.AddDefaulted_GetRef();
+	R.Class = TEXT("secondary");
+	R.Points = { FVector2d(0.1, 0.5), FVector2d(0.9, 0.5) };
+	FOsdsLandPolygon& Lot = Data.Land.AddDefaulted_GetRef();
+	Lot.Class = TEXT("parking");
+	Lot.Rings = { { FVector2d(0.2, 0.2), FVector2d(0.4, 0.2), FVector2d(0.4, 0.6), FVector2d(0.2, 0.6) } };
+	const int32 Old = Switch->GetInt();
+	Switch->Set(0, ECVF_SetByCode);
+	const auto Off = OsdsTileBuilder::Build(Data, 100.0);
+	const auto Again = OsdsTileBuilder::Build(Data, 100.0);
+	Switch->Set(1, ECVF_SetByCode);
+	const auto On = OsdsTileBuilder::Build(Data, 100.0);
+	Switch->Set(Old, ECVF_SetByCode);
+	// Off is the old build: the same every time, every layer untouched by the pass (the terrain is
+	// the whole regular grid, two triangles a cell), and it differs from On.
+	bool bSame = true, bDiffers = false;
+	for (int32 L = 0; L < static_cast<int32>(ELayer::Count); ++L)
+	{
+		const FOsdsMeshData& A = Off->Layers[L];
+		const FOsdsMeshData& C = Again->Layers[L];
+		bSame &= A.Indices == C.Indices && A.Positions == C.Positions && A.Colors == C.Colors && A.UV0 == C.UV0;
+		bDiffers |= A.Indices != On->Layers[L].Indices || A.Positions != On->Layers[L].Positions;
+	}
+	TestTrue(TEXT("off builds the same tile every time"), bSame);
+	TestTrue(TEXT("on changes the tile"), bDiffers);
+	TestEqual(TEXT("off keeps the regular terrain grid"), Off->Layer(ELayer::Terrain).Indices.Num(), 6 * Off->TerrainN * Off->TerrainN);
+	double Low, High;
+	TestTrue(TEXT("off keeps the original continuous grid"), Sample(Off->Layer(ELayer::Terrain), 3000, 5000, Low, High)
+		&& !Off->WebGround && Off->SeamWebMs == 0.0);
+	TestFalse(TEXT("on cuts ground before install"), Sample(On->Layer(ELayer::Terrain), 3000, 5000, Low, High));
+	TestTrue(TEXT("the start picker sees the surviving road"), On->RoadTops && On->RoadTops->Top(FVector2d(30, 50), High));
+	constexpr int32 N = OsdsGroundMask::Size;
+	TestTrue(TEXT("lot coverage uses the ground skin only when enabled"), Off->Mask[(N/4)*N+N/4].B == 0 && On->Mask[(N/4)*N+N/4].B == 255);
+	AddInfo(FString::Printf(TEXT("Seam Web took %.2f ms"), On->SeamWebMs));
+	return true;
+}
+#endif

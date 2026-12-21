@@ -604,6 +604,8 @@ double FOsdsRibbon::CarriagewayHeight(int32 I, double L) const
 void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, const TArray<FOsdsSeamEnd>& NeighbourEnds)
 {
 	Ribbons.Reset();
+	OvalFrame.Reset();
+	OvalSurface.Reset();
 	Pads.Reset();
 	BridgeChanges.Reset();
 	Bins.Reset();
@@ -625,6 +627,77 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 		bTrackFrame = Track && OsdsTracks::MakeFrame(*Track, Tile.Id, Side, TrackFrame);
 		break;
 	}
+	// A tile with none of the oval's lines can still hold its apron or infield edge: the ground there takes
+	// the surface too (OvalApronAt; Richmond: a tile's infield ground 2.6 m under the bottom edge beside it).
+	if (!Track)
+	{
+		double TileLon = 0.0, TileLat = 0.0;
+		OsdsGeo::TileToLonLat(FVector2d(Tile.Id.X + 0.5, Tile.Id.Y + 0.5), TileLon, TileLat);
+		if (const FOsdsTrack* Near = OsdsTracks::Near(TileLon, TileLat); Near && Near->bBanked)
+		{
+			FOsdsTrackFrame GroundFrame;
+			if (OsdsTracks::MakeFrame(*Near, Tile.Id, Side, GroundFrame))
+			{
+				if (const TSharedPtr<const FOsdsTrackSurface> Surface = OsdsTracks::SurfaceFor(GroundFrame))
+				{
+					OvalFrame = MakeShared<FOsdsTrackFrame>(GroundFrame);
+					OvalSurface = Surface;
+				}
+			}
+		}
+	}
+	// A road course's measured cross-slope (OsdsTracks: CourseRiseRightDeg): its course in tile metres,
+	// with the distance along it, for the racing ribbons that lie on it.
+	TArray<FVector2d> CourseM;
+	TArray<double> CourseS;
+	if (Track && !Track->CourseRiseRightDeg.IsEmpty() && Track->CourseLonLat.Num() >= 2)
+	{
+		for (const FVector2d& LL : Track->CourseLonLat)
+		{
+			CourseM.Add((OsdsGeo::LonLatToTile(LL.X, LL.Y) - FVector2d(Tile.Id.X, Tile.Id.Y)) * Side);
+			CourseS.Add(CourseS.IsEmpty() ? 0.0 : CourseS.Last() + FVector2d::Distance(CourseM.Last(1), CourseM.Last()));
+		}
+		// A lap: the closing leg back to the first point, as the survey closed it.
+		if (FVector2d::Distance(CourseM[0], CourseM.Last()) > 1.0)
+		{
+			const FVector2d First = CourseM[0];
+			CourseM.Add(First);
+			CourseS.Add(CourseS.Last() + FVector2d::Distance(CourseM.Last(1), First));
+		}
+		// Tile metres and the survey's local metres differ by the map scale: S runs over the surveyed length.
+		const double Scale = Track->CourseProfileLengthM > 1.0 && CourseS.Last() > 1.0 ? Track->CourseProfileLengthM / CourseS.Last() : 1.0;
+		for (double& CourseAt : CourseS) CourseAt *= Scale;
+	}
+	// The course's rise of the right side at P (slope) and its direction; false off the course.
+	auto CourseRise = [&](const FVector2d& P, double& OutSlope, FVector2d& OutDir, double& OutWeight)
+	{
+		double Best = TNumericLimits<double>::Max();
+		int32 Seg = INDEX_NONE;
+		double SegT = 0.0;
+		for (int32 i = 0; i + 1 < CourseM.Num(); ++i)
+		{
+			const FVector2d Q = FMath::ClosestPointOnSegment2D(P, CourseM[i], CourseM[i + 1]);
+			const double D = FVector2d::DistSquared(Q, P);
+			if (D < Best)
+			{
+				Best = D; Seg = i;
+				const double L = FVector2d::Distance(CourseM[i], CourseM[i + 1]);
+				SegT = L > 1e-6 ? FVector2d::Distance(CourseM[i], Q) / L : 0.0;
+			}
+		}
+		// The curated course is coarse (a vertex every 40-80 m): its chords lie up to several metres off the
+		// mapped line in a bend; full within 8 m, none past 20 m (estimates).
+		const double CourseDist = FMath::Sqrt(Best);
+		OutWeight = 1.0 - Smooth01((CourseDist - 8.0) / 12.0);
+		if (Seg == INDEX_NONE || OutWeight <= 0.0) return false;
+		const double At = FMath::Lerp(CourseS[Seg], CourseS[Seg + 1], SegT) / Track->CourseProfileStepM;
+		const TArray<double>& Rise = Track->CourseRiseRightDeg;
+		const int32 J = FMath::Clamp(FMath::FloorToInt(At), 0, Rise.Num() - 1);
+		const double Deg = FMath::Lerp(Rise[J], Rise[(J + 1) % Rise.Num()], FMath::Clamp(At - J, 0.0, 1.0));
+		OutSlope = FMath::Tan(FMath::DegreesToRadians(Deg));
+		OutDir = (CourseM[Seg + 1] - CourseM[Seg]).GetSafeNormal();
+		return true;
+	};
 
 	// 1. Pieces in tile metres. Ends on the tile edge are snapped exactly onto it, then
 	// onto the matching road end of an already built neighbour (seam contract): the
@@ -1249,6 +1322,21 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 					TrackBank[k] = 1;
 				}
 			}
+			else if (Ribbon.bTrack && !Ribbon.bPit && !CourseM.IsEmpty())
+			{
+				// A road course: its measured camber where the station lies on the course (E is + with the
+				// left, -R, side higher; the course's right is the station's right when they run the same way).
+				// By position only, as an oval's banking, so both tiles of a seam agree.
+				for (int32 k = 0; k <= Count; ++k)
+				{
+					double CourseSlope = 0.0, CourseWeight = 0.0;
+					FVector2d CourseDir;
+					if (!CourseRise(Ribbon.St[k].C, CourseSlope, CourseDir, CourseWeight)) continue;
+					const double Same = FVector2d::DotProduct(Ribbon.St[k].T, CourseDir) >= 0.0 ? 1.0 : -1.0;
+					E[k] = -Same * CourseSlope * CourseWeight;
+					TrackBank[k] = 1;
+				}
+			}
 			else if (Design > 0.0)
 			{
 				TArray<double> H; H.SetNum(Count + 1);
@@ -1660,9 +1748,14 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 	{
 		if (const TSharedPtr<const FOsdsTrackSurface> Surface = OsdsTracks::SurfaceFor(TrackFrame))
 		{
+			OvalFrame = MakeShared<FOsdsTrackFrame>(TrackFrame);
+			OvalSurface = Surface;
+			// The pit road too where it lies on the oval: Bristol maps its pit road as a loop right round the inside,
+			// and a flat pit ribbon over the banking's foot showed in the turns as a grey band with dark pit boxes
+			// hanging over the track (the Owner's "floating grey shape"; Daytona's too). Off the oval W is 0: unchanged.
 			for (FOsdsRibbon& Ribbon : Ribbons)
 			{
-				if (!Ribbon.bTrack || Ribbon.bPit) continue;
+				if (!Ribbon.bTrack) continue;
 				for (FOsdsRibbonStation& St : Ribbon.St)
 				{
 					if (St.bBridge) continue;
@@ -1673,6 +1766,9 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 						const FVector2d P = St.C + St.R * (FOsdsRibbonStation::ColumnOffset(c) * St.HalfW);
 						if (!OsdsTracks::SurfaceAt(TrackFrame, *Surface, P, Z, W)) continue;
 						St.Column(c) = FMath::Lerp(St.Column(c), Z, FMath::Min(W, 1.0));
+						// Where it lies on the racing carriageway itself, a pit ribbon stays just under it: the two
+						// surfaces in one plane fought for the pixels in ragged dark blocks.
+						if (Ribbon.bPit && W >= 0.999) St.Column(c) -= 0.08;
 						bChanged = true;
 					}
 					if (!bChanged) continue;
@@ -2122,6 +2218,7 @@ FOsdsRoadHit FOsdsRoadNetwork::Project(int32 RibbonIndex, int32 I, const FVector
 void FOsdsRoadNetwork::GatherSegments(const FVector2d& P, double Reach, TArray<TPair<int32, int32>>& Out) const
 {
 	Out.Reset();
+	TSet<TPair<int32, int32>, DefaultKeyFuncs<TPair<int32, int32>>, TInlineSetAllocator<256>> Seen;
 	const int32 X0 = FMath::FloorToInt((P.X - Reach) / BinM), X1 = FMath::FloorToInt((P.X + Reach) / BinM);
 	const int32 Y0 = FMath::FloorToInt((P.Y - Reach) / BinM), Y1 = FMath::FloorToInt((P.Y + Reach) / BinM);
 	for (int32 x = X0; x <= X1; ++x)
@@ -2129,7 +2226,7 @@ void FOsdsRoadNetwork::GatherSegments(const FVector2d& P, double Reach, TArray<T
 	{
 		if (const TArray<TPair<int32, int32>>* Cell = Bins.Find(FIntPoint(x, y)))
 		{
-			for (const TPair<int32, int32>& Seg : *Cell) Out.AddUnique(Seg);
+			for (const TPair<int32, int32>& Seg : *Cell) { bool bSeen = false; Seen.Add(Seg, &bSeen); if (!bSeen) Out.Add(Seg); } // the order AddUnique gave, without its n squared
 		}
 	}
 }
@@ -2305,6 +2402,12 @@ void FOsdsRoadNetwork::OuterEdge(int32 RibbonIndex, int32 I, int32 Side, double&
 		OutHeight = EdgeH - TownEdgeDropM;
 		break;
 	}
+}
+
+bool FOsdsRoadNetwork::OvalApronAt(const FVector2d& P, double& OutZ, double& OutWeight) const
+{
+	OutZ = 0.0; OutWeight = 0.0;
+	return OvalFrame && OvalSurface && OsdsTracks::ApronAt(*OvalFrame, *OvalSurface, P, OutZ, OutWeight);
 }
 
 double FOsdsRoadNetwork::LowestSurface(int32 RibbonIndex, int32 I) const

@@ -5,6 +5,8 @@
 #include "Chaos/SimCallbackObject.h"
 #include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"
+#include "Environment/OsdsWeather.h"
+#include "Gameplay/OsdsTrackGrip.h"
 #include "GameFramework/Actor.h"
 #include "HAL/CriticalSection.h"
 #include "HAL/PlatformTime.h"
@@ -15,13 +17,35 @@
 #include "PhysicsProxy/SingleParticlePhysicsProxy.h"
 #include "Vehicle/CarDefinitionLoader.h"
 #include "Vehicle/OsdsSurfaceKind.h"
+#include "Vehicle/OsdsSurfaces.h"
 #include "Vehicle/OsdsUnits.h"
+#include "Vehicle/OsdsVehicleDynamics.h"
+#include "World/OsdsTracks.h"
 #include "World/OsdsWorldTile.h"
 #include "HAL/IConsoleManager.h"
 
 static TAutoConsoleVariable<int32> CVarGearboxAutoClutch(
 	TEXT("osds.Gearbox.AutoClutch"), 1,
 	TEXT("Manual gearbox: 1 (default) the game works the clutch for you (shift with RB/LB or E/Q, a throttle blip on downshifts, no stall at a stop); 0 you hold the clutch (A or Shift) to shift."));
+
+// The knock budget's size and refill. Shipped: 4 m/s and 1.5 rad/s, refilled at 1 m/s and 0.5 rad/s a second.
+// The Codex review (2026-12-21) asked for an emergency cap only; 8 m/s and 3 rad/s refilled within a second
+// passed the momentum tests (OSDS.Vehicle.CarContact.Momentum) but is not yet tried in a race: off for 4.3.
+static TAutoConsoleVariable<float> CVarKnockMps(
+	TEXT("osds.Vehicle.KnockMps"), 4.f, TEXT("The contact guard's knock budget: speed a hit may add at once (m/s)."));
+static TAutoConsoleVariable<float> CVarKnockRadPerS(
+	TEXT("osds.Vehicle.KnockRadPerS"), 1.5f, TEXT("The contact guard's knock budget: spin a hit may add at once (rad/s)."));
+static TAutoConsoleVariable<float> CVarKnockRefillMps(
+	TEXT("osds.Vehicle.KnockRefillMps"), 1.f, TEXT("The knock budget's speed refill (m/s each second)."));
+static TAutoConsoleVariable<float> CVarKnockRefillRadPerS(
+	TEXT("osds.Vehicle.KnockRefillRadPerS"), 0.5f, TEXT("The knock budget's spin refill (rad/s each second)."));
+static TAutoConsoleVariable<int32> CVarKnockBudget(
+	TEXT("osds.Vehicle.KnockBudget"), 1,
+	TEXT("Contact guard: 1 (default) a hit may add up to 4 m/s and 1.5 rad/s at once (a car tapped from behind pulls away); 0 the old 3 g cap only (for A/B)."));
+
+static TAutoConsoleVariable<int32> CVarTyreSkipsWalls(
+	TEXT("osds.Vehicle.TyreSkipsWalls"), 1,
+	TEXT("Suspension rays: 1 (default) a face steeper than about 78 degrees (a wall) or another car is not ground; 0 any face is (for A/B)."));
 
 static TAutoConsoleVariable<int32> CVarTyreHeat(
 	TEXT("osds.Vehicle.TyreHeat"), 1,
@@ -77,6 +101,9 @@ struct FOsdsVehiclePhysicsState
 	int32 VelocityClamps = 0;
 	int32 ClampRunSteps = 0;
 	double ClampHeldMps = 0.0;
+	/** What a real knock may add at once (m/s, rad/s): spent by a hit, refilled slowly. */
+	double KnockBudgetMps = 0.0;
+	double KnockBudgetRadPerSecond = 0.0;
 	/** Water on the road, 0 dry .. 1 soaked (the environment's live rain), set from the game thread. */
 	float RoadWetness = 0.f;
 	/** The air: density (kg/m3) and wind at the car's height (m/s, world axes). */
@@ -86,6 +113,8 @@ struct FOsdsVehiclePhysicsState
 	/** The air's temperature (C), once the weather has told it, and a new car still to park at it. */
 	double AirTemperatureC = 20.0;
 	bool bAirTemperatureKnown = false;
+	/** The sun on the road (OsdsSurfaces::SunShare): set from the sky by the car. */
+	double SunShare = 0.0;
 	bool bParkHeatPending = true;
 	double ParkHeatWaitS = 0.0;
 
@@ -118,7 +147,7 @@ namespace
 		Handle.SetW(Body.AngularVelocityRadPerSecond);
 	}
 
-	void FillTelemetry(FOsdsVehiclePhysicsState& S, const FOsdsBodyState& Body, double DeltaTimeS)
+	void FillTelemetry(FOsdsVehiclePhysicsState& S, const FOsdsBodyState& Body, const FOsdsBodyForces& Forces, double DeltaTimeS)
 	{
 		const FOsdsVehicleSimState& St = S.Sim.State;
 		FOsdsVehicleTelemetry& T = S.Telemetry;
@@ -158,6 +187,11 @@ namespace
 		T.SoundShaftLoad = St.SoundShaftLoad;
 		T.ClutchTorqueNm = St.ClutchTorqueNm;
 		T.RackAligningTorqueNm = St.RackAligningTorqueNm;
+		T.TotalForceN = Forces.ForceN - FVector3d::UnitZ() * (S.MassKg * OsdsDynamics::GravityMps2);
+		T.DragForceN = Forces.DragN;
+		T.DownforceFrontN = Forces.DownforceN[0];
+		T.DownforceRearN = Forces.DownforceN[1];
+		T.DragShare = S.Sim.DragShare;
 		T.SimTimeS = S.SimTimeS;
 		T.PhysicsSteps = S.Steps;
 		T.FixedStepSeconds = DeltaTimeS;
@@ -189,8 +223,12 @@ namespace
 			Out.LongitudinalForceN = W.LongitudinalForceN;
 			Out.LateralForceN = W.LateralForceN;
 			Out.AligningTorqueNm = W.AligningTorqueNm;
+			Out.LimitForwardN = W.LimitForwardN;
+			Out.LimitSideN = W.LimitSideN;
+			Out.PeakSlipAngleDeg = OsdsUnits::ToDegrees(W.PeakSlipAngleRad);
 			Out.SurfaceGrip = W.SurfaceGrip;
 			Out.SurfaceKind = W.bContact ? W.SurfaceKind : 0;
+			Out.SurfaceType = W.bContact ? W.SurfaceType : 0;
 			Out.bKerb = W.bContact && W.bKerb;
 			Out.AbsRelease = W.AbsRelease;
 			Out.TreadC = W.Heat.SurfaceC;
@@ -234,6 +272,18 @@ static void StepVehicleOnPhysicsThread(FOsdsVehiclePhysicsState& S, double Delta
 	// game thread recompute them (welding an attached collider, rescaling the
 	// body, a mass override or physical material change) would otherwise
 	// silently swap in a uniform box's mass, centre and inertia.
+	// Fuel burned: the sim's mass, centre and inertia move; the body follows (not a restore).
+	bool bFuelMassUpdate = false;
+	{
+		const double SimMassKg = S.Sim.GetMassKg();
+		if (FMath::Abs(SimMassKg - S.MassKg) > 0.05)
+		{
+			S.MassKg = SimMassKg;
+			S.CenterOfMassCm = OsdsUnits::ToUnrealLength(S.Sim.GetCenterOfMassLocalM());
+			S.InertiaKgCm2 = S.Sim.GetPrincipalInertiaKgM2() * (OsdsUnits::CentimetresPerMetre * OsdsUnits::CentimetresPerMetre);
+			bFuelMassUpdate = true;
+		}
+	}
 	{
 		const Chaos::TVec3<Chaos::FRealSingle> CurrentI = Handle->I();
 		const FVector3d Inertia(CurrentI.X, CurrentI.Y, CurrentI.Z);
@@ -242,7 +292,7 @@ static void StepVehicleOnPhysicsThread(FOsdsVehiclePhysicsState& S, double Delta
 			!Inertia.Equals(S.InertiaKgCm2, S.InertiaKgCm2.GetMax() * 1.0e-5) ||
 			!FQuat4d(Handle->RotationOfMass()).Equals(FQuat4d::Identity, 1.0e-6))
 		{
-			if (S.MassPropertyRestores++ == 0)
+			if (!bFuelMassUpdate && S.MassPropertyRestores++ == 0)
 			{
 				UE_LOG(LogOsdsVehicle, Warning,
 					TEXT("%s: the vehicle body's mass properties were changed outside the vehicle (mass %.1f kg, expected %.1f); restoring the car's."),
@@ -277,13 +327,40 @@ static void StepVehicleOnPhysicsThread(FOsdsVehiclePhysicsState& S, double Delta
 	// it: 3 g in all (the tyres' grip, a steep slope, a margin), with no free allowance per step
 	// (a fixed 0.5 m/s a step let a sustained push add 180 m/s^2). Spin may rise at 40 rad/s^2, to
 	// at most 12 rad/s. Each clamped run of steps is logged with what it held back.
+	// A real knock does add speed at once: a car tapped from behind takes about half the closing
+	// speed. So a hit may spend a budget (osds.Vehicle.Knock*: 4 m/s and 1.5 rad/s shipped, refilled at 1 m/s
+	// and 0.5 rad/s a second; 8 m/s and 3 rad/s refilled within a second under test):
+	// without it the tapped car could not pull away and the two stayed pressed together (the
+	// Owner's "cars stuck to each other", 2026-12-20). The guard is an emergency cap against the
+	// solver's blow-ups (tens of m/s in a step), not a damper: the Codex review (2026-12-21) found
+	// the old 4 m/s budget, refilled at 1 m/s a second, ate the momentum of a second tap close
+	// behind the first. A runaway contact still gains at most the budget and then 0.1 g more than
+	// the cap.
 	if (S.bHaveLastVelocity)
 	{
 		const double Dt = FMath::Max(DeltaTimeS, 1e-4);
-		const double MaxSpeed = S.LastVelocityMps.Size() + 3.0 * 9.80665 * Dt;
+		const bool bKnocks = CVarKnockBudget.GetValueOnAnyThread() != 0;
+		const double KnockMps = FMath::Max(0.0, static_cast<double>(CVarKnockMps.GetValueOnAnyThread()));
+		const double KnockRad = FMath::Max(0.0, static_cast<double>(CVarKnockRadPerS.GetValueOnAnyThread()));
+		S.KnockBudgetMps = bKnocks ? FMath::Min(S.KnockBudgetMps + CVarKnockRefillMps.GetValueOnAnyThread() * Dt, KnockMps) : 0.0;
+		S.KnockBudgetRadPerSecond = bKnocks ? FMath::Min(S.KnockBudgetRadPerSecond + CVarKnockRefillRadPerS.GetValueOnAnyThread() * Dt, KnockRad) : 0.0;
 		const double Speed = Body.LinearVelocityMps.Size();
-		const double MaxSpin = FMath::Min(S.LastAngularRadPerSecond.Size() + 40.0 * Dt, 12.0);
 		const double Spin = Body.AngularVelocityRadPerSecond.Size();
+		double MaxSpeed = S.LastVelocityMps.Size() + 3.0 * 9.80665 * Dt;
+		if (Speed > MaxSpeed)
+		{
+			const double Knock = FMath::Min(Speed - MaxSpeed, S.KnockBudgetMps);
+			S.KnockBudgetMps -= Knock;
+			MaxSpeed += Knock;
+		}
+		double MaxSpin = S.LastAngularRadPerSecond.Size() + 40.0 * Dt;
+		if (Spin > MaxSpin)
+		{
+			const double Knock = FMath::Min(Spin - MaxSpin, S.KnockBudgetRadPerSecond);
+			S.KnockBudgetRadPerSecond -= Knock;
+			MaxSpin += Knock;
+		}
+		MaxSpin = FMath::Min(MaxSpin, 12.0);
 		bool bClamped = false;
 		if (Speed > MaxSpeed)
 		{
@@ -295,6 +372,21 @@ static void StepVehicleOnPhysicsThread(FOsdsVehiclePhysicsState& S, double Delta
 		{
 			Body.AngularVelocityRadPerSecond *= MaxSpin / Spin;
 			bClamped = true;
+		}
+		// Roll and pitch take no knock: a hit may turn a car about its vertical axis at once, but
+		// tipping it stays at 40 rad/s^2 (a real side hit rolls a car slowly, on its springs; a
+		// wall caught by a box edge gave up to 10 rad/s in one step, 2026-12-20).
+		{
+			const FVector3d Local = Body.Rotation.UnrotateVector(Body.AngularVelocityRadPerSecond);
+			const FVector3d LastLocal = Body.Rotation.UnrotateVector(S.LastAngularRadPerSecond);
+			const double Tilt = FVector2d(Local.X, Local.Y).Size();
+			const double MaxTilt = FMath::Min(FVector2d(LastLocal.X, LastLocal.Y).Size() + 40.0 * Dt, 12.0);
+			if (Tilt > MaxTilt)
+			{
+				const double Keep = MaxTilt / Tilt;
+				Body.AngularVelocityRadPerSecond = Body.Rotation.RotateVector(FVector3d(Local.X * Keep, Local.Y * Keep, Local.Z));
+				bClamped = true;
+			}
 		}
 		if (bClamped)
 		{
@@ -368,6 +460,10 @@ static void StepVehicleOnPhysicsThread(FOsdsVehiclePhysicsState& S, double Delta
 	S.Sim.WindMps = S.WindMps;
 	S.Sim.AirTemperatureC = S.AirTemperatureC;
 	S.Sim.RoadWetness = Wetness;
+	S.Sim.SunShare = S.SunShare;
+	// A race track's session: its rubber and marbles under each tyre, and how old its surface is.
+	const TSharedPtr<const FOsdsTrackSession, ESPMode::ThreadSafe> Track = OsdsTrackGrip::Current();
+	S.Sim.TrackAgeYears = Track.IsValid() ? Track->AgeYears : -1.0;
 	// A new car stands at the air's temperature, tyres and brakes cold. Wait a moment for the
 	// weather's temperature; without weather (a bench world), 20 C.
 	if (S.bParkHeatPending)
@@ -375,11 +471,12 @@ static void StepVehicleOnPhysicsThread(FOsdsVehiclePhysicsState& S, double Delta
 		S.ParkHeatWaitS += DeltaTimeS;
 		if (S.bAirTemperatureKnown || S.ParkHeatWaitS > 2.0)
 		{
-			S.Sim.SetWheelHeat(OsdsTyreHeat::AtAir(S.AirTemperatureC));
+			S.Sim.SetWheelHeat(OsdsTyreHeat::Parked(S.Sim.GetCar(), S.AirTemperatureC));
 			S.bParkHeatPending = false;
 		}
 	}
-	auto Ground = [World, Channel, &QueryParams, Wetness](const FVector3d& StartM, const FVector3d& EndM, FOsdsGroundHit& OutHit)
+	const float WetShare = FOsdsWeather::WetGripShare(Wetness);
+	auto Ground = [World, Channel, &QueryParams, WetShare, &Track](const FVector3d& StartM, const FVector3d& EndM, FOsdsGroundHit& OutHit)
 	{
 		if (World == nullptr)
 		{
@@ -391,22 +488,71 @@ static void StepVehicleOnPhysicsThread(FOsdsVehiclePhysicsState& S, double Delta
 		{
 			return false;
 		}
+		// A tyre stands on the road, never on another car: a wheel over a car it touches would hold
+		// the two together with the tyre's grip. Look past cars (two at most, a pile-up).
+		for (int32 Past = 0; Past < 2 && CVarTyreSkipsWalls.GetValueOnAnyThread() != 0; ++Past)
+		{
+			const UPrimitiveComponent* Other = Hit.GetComponent();
+			if (!Other || Other->GetCollisionObjectType() != ECC_Vehicle)
+			{
+				break;
+			}
+			FCollisionQueryParams PastCars = QueryParams;
+			PastCars.AddIgnoredComponent(Other);
+			if (!World->LineTraceSingleByChannel(Hit, OsdsUnits::ToUnrealLength(StartM), OsdsUnits::ToUnrealLength(EndM),
+				Channel, PastCars) || Hit.bStartPenetrating)
+			{
+				return false;
+			}
+		}
+		if (const UPrimitiveComponent* Other = Hit.GetComponent(); Other && Other->GetCollisionObjectType() == ECC_Vehicle && CVarTyreSkipsWalls.GetValueOnAnyThread() != 0)
+		{
+			return false;
+		}
+		// Nor on a wall: on a banking the wheel's ray leans out toward the outside wall (26 degrees at
+		// Bristol), and a car scraping the wall found the barrier's face with its outer tyres, stood
+		// on it and rolled over (the Owner, 2026-12-20). A face steeper than about 78 degrees is not
+		// ground; the tyre has none under it there.
+		if (Hit.ImpactNormal.Z < 0.2 && CVarTyreSkipsWalls.GetValueOnAnyThread() != 0)
+		{
+			return false;
+		}
 		OutHit.PointM = OsdsUnits::ToSILength(FVector3d(Hit.ImpactPoint));
 		OutHit.NormalM = FVector3d(Hit.ImpactNormal).GetSafeNormal();
-		// The surface under the tyre: asphalt, gravel or the ground beside the road, and the rain on it.
-		float DryGrip = 1.f, WetLoss = 0.3f;
-		uint8 Kind = 0;
-		if (const AOsdsWorldTile* Tile = Cast<AOsdsWorldTile>(Hit.GetActor()))
+		// The surface under the tyre (OsdsSurfaces: the kind of asphalt, concrete or ground, and a paint line or a
+		// sealed crack under this part of the tread), and the rain on it. The sim works out the grip from the type.
+		const AOsdsWorldTile* Tile = Cast<AOsdsWorldTile>(Hit.GetActor());
+		uint8 Type = 0, Strip = 0;
+		float StripShare = 0.f;
+		if (Tile)
 		{
-			Tile->SurfaceAtFace(Hit.FaceIndex, DryGrip, WetLoss, Kind);
+			Tile->SurfaceTypeAt(Hit.FaceIndex, Hit.ImpactPoint, OutHit.FootprintM, Type, Strip, StripShare);
+			// A pothole the Brush painted (osds.Brush.Bumps): a smooth bowl no deeper than the tyre can sink, at most 38 mm.
+			if (OsdsSurfaces::FamilyOf(static_cast<EOsdsSurfaceType>(Type)) == EOsdsSurfaceKind::Asphalt && OsdsBrush::BumpsOn())
+			{
+				OutHit.PointM.Z -= Tile->BrushDipM(Hit.ImpactPoint);
+			}
 		}
-		OutHit.SurfaceKind = Kind;
+		else
+		{
+			Type = static_cast<uint8>(EOsdsSurfaceType::DenseAsphalt); // a bench floor or a placed mesh: plain road
+		}
+		OutHit.SurfaceType = Type;
+		OutHit.StripType = Strip;
+		OutHit.StripShare = StripShare;
+		OutHit.SurfaceKind = static_cast<uint8>(OsdsSurfaces::FamilyOf(static_cast<EOsdsSurfaceType>(Type)));
 		// The bed of a lake or a river: wet ground under water (never a road or a bridge beside it).
-		if (Kind == static_cast<uint8>(EOsdsSurfaceKind::Grass))
+		if (Tile && OutHit.SurfaceKind == static_cast<uint8>(EOsdsSurfaceKind::Grass))
 		{
-			OutHit.WaterDepthM = CastChecked<AOsdsWorldTile>(Hit.GetActor())->WaterDepthM(Hit.ImpactPoint);
+			OutHit.WaterDepthM = Tile->WaterDepthM(Hit.ImpactPoint);
 		}
-		OutHit.SurfaceGrip = DryGrip * (1.f - WetLoss * (OutHit.WaterDepthM > 0.0 ? 1.f : Wetness));
+		OutHit.WetShare = OutHit.WaterDepthM > 0.0 ? 1.0 : WetShare;
+		OutHit.SurfaceGrip = 1.0;
+		// A race track: the rubbered line, the marbles beside it.
+		if (Track.IsValid() && (Type == static_cast<uint8>(EOsdsSurfaceType::TrackAsphalt) || Type == static_cast<uint8>(EOsdsSurfaceType::TrackConcrete)))
+		{
+			OsdsTrackGrip::At(*Track, Hit.ImpactPoint, OutHit.Rubber, OutHit.Marbles);
+		}
 		return true;
 	};
 
@@ -441,7 +587,7 @@ static void StepVehicleOnPhysicsThread(FOsdsVehiclePhysicsState& S, double Delta
 		Pose.ForwardSpeedMps = S.Sim.State.ForwardSpeedMps;
 	}
 	S.StepSecondsTotal += FPlatformTime::Seconds() - StartSeconds;
-	FillTelemetry(S, Body, DeltaTimeS);
+	FillTelemetry(S, Body, Forces, DeltaTimeS);
 }
 
 /** Registered with the world's Chaos solver; runs before every fixed physics step. */
@@ -477,8 +623,16 @@ UOsdsVehicleMovementComponent::UOsdsVehicleMovementComponent()
 	PhysicsState = MakeShared<FOsdsVehiclePhysicsState, ESPMode::ThreadSafe>();
 }
 
-void UOsdsVehicleMovementComponent::SetCarDefinition(const FOsdsCarDefinition& Car)
+void UOsdsVehicleMovementComponent::SetCarDefinition(const FOsdsCarDefinition& InCar)
 {
+	// At an oval the car runs its oval setup (left-turn camber, cross-weight, stagger) if its file has one.
+	const FOsdsTrack* Chosen = OsdsTracks::Chosen().IsEmpty() ? nullptr : OsdsTracks::Find(OsdsTracks::Chosen());
+	const bool bOval = Chosen && Chosen->Kind == EOsdsTrackKind::Oval && InCar.HasOvalSetup();
+	const FOsdsCarDefinition Car = bOval ? InCar.WithOvalSetup() : InCar;
+	if (bOval)
+	{
+		UE_LOG(LogOsdsVehicle, Display, TEXT("%s: oval setup on for %s"), *Car.Id, *Chosen->Id);
+	}
 	{
 		FScopeLock Lock(&PhysicsState->Mutex);
 		// The same car with a new setup keeps its tyres' and brakes' heat; a new car starts parked
@@ -558,7 +712,7 @@ void UOsdsVehicleMovementComponent::ConfigureBody()
 	Body->SetLinearDamping(0.0f);
 	Body->SetAngularDamping(static_cast<float>(Car.AngularDampingPerSecond));
 	Body->SetEnableGravity(true);
-	BodyInstance->SetMassOverride(static_cast<float>(Car.MassKg), true);
+	BodyInstance->SetMassOverride(static_cast<float>(S.Sim.GetMassKg()), true);
 
 	Chaos::FSingleParticlePhysicsProxy* Proxy = BodyInstance->GetPhysicsActorHandle();
 	if (Proxy == nullptr)
@@ -568,11 +722,11 @@ void UOsdsVehicleMovementComponent::ConfigureBody()
 	}
 	Chaos::FRigidBodyHandle_External& External = Proxy->GetGameThreadAPI();
 	const FVector3d InertiaKgCm2 = S.Sim.GetPrincipalInertiaKgM2() * (OsdsUnits::CentimetresPerMetre * OsdsUnits::CentimetresPerMetre);
-	S.MassKg = Car.MassKg;
+	S.MassKg = S.Sim.GetMassKg();
 	S.CenterOfMassCm = OsdsUnits::ToUnrealLength(S.Sim.GetCenterOfMassLocalM());
 	S.InertiaKgCm2 = InertiaKgCm2;
-	External.SetM(Car.MassKg);
-	External.SetInvM(1.0 / Car.MassKg);
+	External.SetM(S.MassKg);
+	External.SetInvM(1.0 / S.MassKg);
 	External.SetI(Chaos::TVec3<Chaos::FRealSingle>(InertiaKgCm2.X, InertiaKgCm2.Y, InertiaKgCm2.Z));
 	External.SetInvI(Chaos::TVec3<Chaos::FRealSingle>(1.0 / InertiaKgCm2.X, 1.0 / InertiaKgCm2.Y, 1.0 / InertiaKgCm2.Z));
 	External.SetCenterOfMass(S.CenterOfMassCm);
@@ -767,6 +921,12 @@ void UOsdsVehicleMovementComponent::SetRoadWetness(float Wetness)
 {
 	FScopeLock Lock(&PhysicsState->Mutex);
 	PhysicsState->RoadWetness = FMath::Clamp(Wetness, 0.f, 1.f);
+}
+
+void UOsdsVehicleMovementComponent::SetSunOnRoad(double SunShare)
+{
+	FScopeLock Lock(&PhysicsState->Mutex);
+	PhysicsState->SunShare = FMath::Clamp(SunShare, 0.0, 1.0);
 }
 
 void UOsdsVehicleMovementComponent::SetSteeringAssist(bool bAssist)

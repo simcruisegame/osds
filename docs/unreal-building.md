@@ -135,6 +135,34 @@ $env:OSDS_BAKE_SURFACES = '1'; powershell -ExecutionPolicy Bypass -File scripts\
 
 More launch flags for development: `-OsdsAerialGround` puts grass where the aerial photograph shows it; `-OsdsEdgeProfiles` makes the pre-flight log the cross-section at the largest road-edge lip; `-OsdsLandscapeMaskedFallback` cuts the regional terrain round the streamed tiles with a mask instead of in its geometry; `-OsdsLandscapeNoRayTracing` hides the regional terrain from ray tracing.
 
+### Rain, tire effects and the sounds round them (4.3)
+
+Each is on at 1 and off at 0, unless the table says otherwise.
+
+| Console variable | What it does |
+| --- | --- |
+| `osds.Weather.RainSky` | Rain brings an overcast, dimmer sky. `-OsdsCloud` and `-OsdsVisibilityKm` still win over it; `OSDS.Env.Weather` sets exactly what you type. |
+| `osds.Weather.RainSoaked` | Where it already rains when you arrive, the road starts soaked. |
+| `osds.Weather.WetWithoutLive` | Rain wets the road, ground and walls also with `-OsdsNoLive` and in unattended drives. |
+| `osds.Physics.WetLikeSeen` | Tire grip falls as fast as the road visibly darkens. |
+| `osds.Race.WetDrivers` | Race drivers plan for the rain that is on the road at the start. |
+| `osds.Fx.TyreSpray`, `osds.Fx.TyreSmoke`, `osds.Fx.Dust` | Spray, smoke and dust behind the tires of every near car. |
+| `osds.Fx.TyreRange` (120 m), `osds.Fx.TyreCars` (8), `osds.Fx.TyrePuffs` (480), `osds.Fx.TyreCoverage` (1.25 screens) | Their budget: how far, how many cars, how many puffs, how much of the screen. |
+| `osds.Audio.PassBy` | Other cars are heard on their tires and in the air. |
+| `osds.Audio.WetRoad` | A wet road hisses, and tires squeal less on it. |
+| `osds.Audio.BurnoutSqueal` | A wheel that spins while the car stands squeals. |
+| `osds.Track.Card` | Race tracks read their Track card. Off: the rules only. This and the rows below take effect in tiles built afterwards. |
+| `osds.Track.Stands` (1; 2: the old blocks), `osds.Track.Crowd` (0.75) | Mapped grandstands, each run of one swept as one mesh (tiers, dark concourses, white fascia, suite glass, press level) with the crowd painted seat by seat on its rake in its own material; how full they are (0: empty stands). |
+| `osds.Track.Mapped` (1; 0: also by rule) | A venue only from what is mapped: no sheds taken for garages, no rails, run-off beds or pit-lane trucks by rule, no stand by the start where none is mapped, no roadside odds and ends. |
+| `osds.Track.Garages`, `osds.Track.Paddock` | Garages with doors; team trucks behind them or beside the pit lane. |
+| `osds.Track.RubberLook`, `osds.Track.Paint` | Draw rubber from the racing line's grip map (off by default). Track paint adds chequers, grid and pit boxes. |
+| `osds.Track.Dress` | Place portable toilets behind mapped stands and small props within mapped camping areas. |
+| `osds.Track.Walls` (2: mapped only), `osds.Track.Fences`, `osds.Track.FenceMesh` | Walls and rails along the mapped lines, rails by rule elsewhere; mapped fences; wire in the ovals' catch fence. |
+| `osds.Track.Ground`, `osds.Track.Parking`, `osds.Track.Camping` | Mown infield and lawns; rows of parked cars; motorhomes and trailers. |
+| `osds.Track.RunOff` (2: mapped only), `osds.Track.ExitKerbs`, `osds.Track.Clear` | Gravel and paved run-off; curbs outside corner exits; nothing but barriers within 18 m of the racing surface. |
+
+`OSDS.Live.Wet <0..1>` and `-OsdsLiveWet=` force the road water for the look, the grip and the spray together.
+
 ## Drive the real place
 
 A plain `-game` launch drives the streamed world (see "Drive it" below). The world stream's own preview captures start from the command line (`docs/unreal-architecture.md`, real-world streaming):
@@ -228,6 +256,7 @@ Frame timing per preset at 1080p (use `-fullscreen -ResX=1920 -ResY=1080`, vsync
 - **Fetch the SDK** (not in git; read `licenses/NVIDIA DLSS.txt` first): `powershell -ExecutionPolicy Bypass -File scripts\fetch-dlss.ps1`. It copies the headers, `nvsdk_ngx_d.lib` and the signed `nvngx_dlss.dll` (310.9.16, from the Streamline v2.14.16 release, SHA-256 checked) into `ThirdParty\DLSS`. Then rebuild (`scripts\check.ps1 -Tier fast -ForceBuild`). Without it the module builds empty.
 - **Presets:** `FOsdsGraphics::Spec(...).DlssScreenPercentage` (High: 58 %, DLSS's Balanced mode; the frame guard may take it down to 50 %, Performance) and `DlssPreset` (K, a transformer model). Other presets keep TSR. `Apply` sets `osds.Upscaler` (`dlss` or `tsr`), `osds.DLSS.Preset`, the screen percentage, and no sharpening for DLSS.
 - **Console and launch:** `osds.Upscaler dlss|tsr`, `osds.DLSS.Preset E|F|J|K|L|M` (E, F: convolutional; J, K, L, M: transformer), `-OsdsUpscaler=tsr` (DLSS is not started and presets keep their TSR resolutions: the "before" of an A/B). The perf line shows `upscaler="DLSS preset K"` or `"TSR (why)"`. NGX writes its log to `Saved\NGX`.
+- **Frame generation (AMD FSR, `Plugins/FSR`, MIT):** `osds.Graphics.FrameGen 0|1` (off by default; also Settings > Frame generation, saved as `frame_gen`), `-OsdsFrameGen=0|1` at the start. It runs after TSR or DLSS (FSR's own upscaler stays off, `r.FidelityFX.FSR.Enabled=0`). On at the start, it also picks FSR's paced swap chain (`r.FidelityFX.FI.OverrideSwapChainDX12`, read-only, so a mid-run switch-on is unpaced until a restart). While it is on, the `osds.FrameCap` cap halves in real frames. Reflex (`osds.Reflex`) stays its own switch and works with it. `-OsdsPresentStats` logs `PRESENT STATS shown=.. real=..` every 5 s (DXGI frame statistics; made-up frames count).
 - **Inputs:** HDR scene colour before tonemap and UI, reversed-Z depth, motion vectors at render size built by `Shaders/OsdsDlssMotionVectors.usf` (the engine's velocity where something moved, else the camera's reprojection from depth), the engine's jitter and pre-exposure, auto exposure. Only the player's view uses it (the mirror captures keep their own anti-aliasing). Frame generation is not used (RTX 20).
 - **A/B of the upscaler:** `-OsdsDriveAB=FILE -OsdsDriveABPreset=high` runs the variants on that preset (for example `dlssK50=r.ScreenPercentage 50;osds.Upscaler dlss;osds.DLSS.Preset K;r.Tonemapper.Sharpen 0`), with `-OsdsPerfCmds="r.DynamicRes.OperationMode 0"` for a fixed resolution (the frame guard otherwise sits at its floor at 28 W).
 - **Packages never carry DLSS** (Owner decision 2026-12-12): every non-editor target builds with `OSDS_WITH_DLSS=0` and stages nothing from `ThirdParty\DLSS`, so a release has no NVIDIA code, DLL or marks and upscales with TSR. A player who wants DLSS fetches the SDK and runs the editor build with `-game`. See `licenses/NVIDIA DLSS.txt`, "Release rule".
@@ -268,6 +297,9 @@ Options:
 |---|---|
 | `-OsdsCar=mustang65` | Another car from `data/cars/` (`nb2001`, the default; `nb1999`, `mustang65`, `porsche992`) |
 | `-OsdsUtc=2026-11-11T16:00:00Z` | Fix the clock (11:00 in Miami Beach) instead of the morning start |
+| `-OsdsPhysicsView` | The physics view for this run (key P; `osds.Hud.Physics`): the load, grip, limit and slip of each tyre, the air forces and the total force, drawn over the car. `=2` keeps the legend |
+| `-OsdsWorldBuild=S` | Films, editor binaries: the place appears layer by layer, one every S seconds of the film (`osds.World.BuildLayers`) |
+| `-OsdsFilmRealTime` | Films: the clock of the wall, not the fixed 60 fps step the film camera sets once the car moves |
 | `-OsdsHelpers=2` | Turn helpers at a track for this run: 0 none, 1 the corner card, 2 the card and the racing line |
 | `-OsdsRace=3` | A race at the track (level 1 Rookie to 5 Ace) once the car stands on loaded ground for 3 s |
 | `-OsdsRaceBot` | With `-OsdsRace`: an Ace driver drives the player's car on the racing line, at race pace (track test drives) |
@@ -330,6 +362,8 @@ It prints the REPLAY measures of both runs side by side with B - A, the largest 
 The drive robot runs the pad manoeuvres as a regression check: `powershell -ExecutionPolicy Bypass -File scripts\drive-robot.ps1` (`-Cars nb2001,nb2001_lowered` by default, `-LowFps` adds a 15 fps run) takes the editor lock, drives each car, prints each manoeuvre's peak rear-axle slip and yaw rate, appends them with the commit to `Saved/DriveTest/history.csv`, and fails if a manoeuvre a real car drives through in control (part-trigger junction turns and launch, the 50 km/h circle and turn-in, the 80 km/h lane change) slips the rear past 15 degrees. It needs the editor binaries built. To run it every night, register a Windows task once (for example `schtasks /Create /TN "OSDS drive robot" /SC DAILY /ST 04:00 /TR "powershell -NoProfile -ExecutionPolicy Bypass -File D:\osds\scripts\drive-robot.ps1 -LowFps"`).
 
 On the pad, the HUD shows an orange banner "DRIVE ROBOT · TEST PAD 60 m ABOVE <place> · NOT THE REAL ROAD" and does not show the place cards or the place name: the pad is not the real road. The tiles of the real place are 60 m below it.
+
+The Brush (ADR 0012, `data/knowledge/brush.json`): `osds.Brush 0` paints no marks (and brings back the old road stamps and sill streaks; a tile built at 0 stays bare until it is built again), `osds.Brush.Density` (default 1, the sparse level; read when a tile is built), one switch per family, live: `osds.Brush.Road`, `.Walls`, `.Roofs`, `.Cliffs`, `.Ground`, `.Debris`, and `osds.Brush.Bumps 0` takes the potholes out of the tyres' ground. `osds.Brush.Debug 1` draws every mark solid in a colour of its rule. Each tile logs its marks, things, kilobytes and milliseconds (`LogOsdsBrush`). Its two materials are saved by `OsdsBuildWorldMaterials` like the others.
 
 ### Hot reload
 
@@ -483,6 +517,8 @@ For a development A/B drive, pass the full quoted value after the preset, for ex
 Lumen surface cache (#164): runtime-built meshes get Lumen mesh cards from their bounds (`OsdsTileBuilder::AddLumenCards`); without them hardware Lumen (High, Ultra) shades ray hits black. `-dpcvars=osds.Lumen.TileCardSlabs=0` starts a game without the tile cards, for a before/after. `r.Lumen.Visualize 5` shows coverage (pink missing, yellow culled). `ProceduralMeshComponent` meshes (bridge decks, guard rails, regional terrain, signals) cannot carry cards.
 
 Signs cost (2026-11-12, this laptop, Ultra 1920x1080, Ocean Drive start, 159 signs on the 9 tiles): with signs 36.2-37.7 fps in the driver's seat and 45.2-48.0 in the chase view over four runs; with `-DPCVars=osds.World.Signs=0` 37.6-37.9 and 43.0-48.1 over two. GPU time is the same (24.8-25.7 ms); the difference is under 1 fps, inside the run-to-run spread. Set cvars that tiles read at install with `-DPCVars=`, not `-ExecCmds` (which runs after the first tiles are in).
+
+Near trees and guard rails from the CARLA art: `osds.Trees.Models` 0 none, 1 in place of the nearest level (about 16 m), 2 (default) of the two nearest (about 46 m); `osds.World.RailModels` 0 draws the plain beam. Both are read at load, so set them with `-DPCVars=`. Without `Content/Carla` our own trees and beam are drawn.
 
 Look A/B (#184): `-OsdsDriveAB` lines such as `sc07=osds.Look.ShadowContrast 0.7` compare shadow detail in one parked game; `OSDS.Env.Look WhiteBalanceK 6500` turns the camera's auto white balance off, and `-OsdsGrassDry=0` the dormant season.
 

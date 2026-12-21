@@ -142,10 +142,21 @@ bool FOsdsLineSurface::ForTrack(const FOsdsTrack& Track, FOsdsLineSurface& Out)
 	const TSharedRef<FOsdsTrackFrame> Frame = MakeShared<FOsdsTrackFrame>();
 	if (!OsdsTracks::MakeFrame(Track, TileId, OsdsGeo::TileSizeMetres(Track.StartLat), *Frame) || Frame->Loop.Num() < 4) return false;
 	const TSharedPtr<const FOsdsTrackSurface> Heights = OsdsTracks::SurfaceFor(*Frame);
-	Out.At = [Frame, Heights](const FVector2d& PointM, const FVector2d& LeftDir, double& OutBankRad, double& OutHeightM)
+	// A road course on an oval (the Roval, Indianapolis's) is banked where it runs on the oval and flat in the
+	// infield, as its ribbons are (OsdsTracks::BankAt); its heights off the oval are not in the track data.
+	const bool bLeavesOval = Track.Kind != EOsdsTrackKind::Oval;
+	const double HalfWidthM = 0.5 * Track.WidthM;
+	Out.At = [Frame, Heights, bLeavesOval, HalfWidthM](const FVector2d& PointM, const FVector2d& LeftDir, double& OutBankRad, double& OutHeightM)
 	{
 		const FVector2d Q(Frame->StartM.X + PointM.X, Frame->StartM.Y - PointM.Y);
 		const FVector2d Left(LeftDir.X, -LeftDir.Y);
+		if (bLeavesOval)
+		{
+			double BankSlope = 0.0, Weight = 0.0, OutsideSign = 0.0;
+			OutHeightM = std::numeric_limits<double>::quiet_NaN();
+			OutBankRad = OsdsTracks::BankAt(*Frame, Q, -Left, HalfWidthM, BankSlope, Weight, OutsideSign) ? OutsideSign * FMath::Atan(BankSlope * Weight) : 0.0;
+			return true;
+		}
 		double Dist = 0.0, Deg = 0.0, T = 0.0;
 		FVector2d Outward;
 		int32 K = 0;

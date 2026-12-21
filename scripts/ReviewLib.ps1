@@ -173,8 +173,9 @@ function Get-PairedPreflightReasons {
     if (!$TimingSettings -or $TimingSettings.preset -ne 'ultra' -or $TimingSettings.mode -ne 'gameplay' -or $TimingSettings.valid_for_sign_off -ne $true) { 'invalid-gameplay-settings' }
     if ($VisualSettings -and $TimingSettings -and
         ($TimingSettings.resolution -ne $VisualSettings.resolution -or $TimingSettings.native -ne $VisualSettings.native)) { 'timing-display-mismatch' }
-    if ($TimingSettings -and (!$TimingSettings.live_mirrors -or $TimingSettings.mirror_interval -ne 1)) { 'timing-mirror-settings' }
-    if ($VisualSettings -and (!$VisualSettings.live_mirrors -or $VisualSettings.mirror_interval -ne 1)) { 'visual-mirror-settings' }
+    # The Ultra preset in OsdsGraphics.cpp updates live mirrors every second frame.
+    if ($TimingSettings -and (!$TimingSettings.live_mirrors -or $TimingSettings.mirror_interval -ne 2)) { 'timing-mirror-settings' }
+    if ($VisualSettings -and (!$VisualSettings.live_mirrors -or $VisualSettings.mirror_interval -ne 2)) { 'visual-mirror-settings' }
 
     if ($Visual -and $Timing) {
         $A = $Visual.drive_start

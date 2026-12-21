@@ -1,0 +1,3307 @@
+{
+ "about": "Packages in Content/Carla whose bytes name a marker of third-party terms (scripts/carla-licence-scan.py). A hit is a lead, not a verdict: data/carla/licence-review.json records the reviewed outcome.",
+ "scanned": 4404,
+ "by_marker": {
+  "brand": 562,
+  "font": 13,
+  "speedtree": 17,
+  "megascans": 9
+ },
+ "hits": {
+  "Static/Building/Props/00_GenericComponents/Skysc20_Props/T_Skysc20_Props_d": {
+   "brand": [
+    "AD_",
+    "ad_"
+   ]
+  },
+  "Static/Building/Props/00_GenericComponents/Skysc20_Props/T_Skysc20_Props_n": {
+   "brand": [
+    "LOgO"
+   ]
+  },
+  "Static/Building/Props/00_GenericComponents/Skysc20_Props/T_Skysc20_Props_orm": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Building/Props/00_LegacyAssets/00_IndividualComponents/AirConditioner02/T_AirConditioner02_d": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Building/Props/00_LegacyAssets/00_IndividualComponents/ConcreteEntrance/T_ConcreteEntrance_LOD_d": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Building/Props/00_LegacyAssets/00_IndividualComponents/Stairs01/T_Stairs01_orm": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Building/Props/00_LegacyAssets/00_IndividualComponents/TunnelLight/T_TunnelLight_d": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Building/Props/00_LegacyAssets/00_IndividualComponents/Wall01/T_Wall01_n": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Dynamic/00_LegacyAssets/Construction/Materials/RoadBlock_BusParade/T_BlockersAndBus_orm": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Dynamic/00_LegacyAssets/Construction/Materials/TrafficCone_1/T_Barrel_ORM": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Dynamic/00_LegacyAssets/Construction/Materials/TrafficCone_3/T_TrafficCones_03_n": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Dynamic/00_LegacyAssets/Garden/Materials/Barbecue/T_Barbecue_orm": {
+   "brand": [
+    "AD_",
+    "aD_"
+   ]
+  },
+  "Static/Dynamic/00_LegacyAssets/Garden/Materials/SwingCouch/T_SwingCouch_d": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Dynamic/00_LegacyAssets/Garden/Materials/Trampoline/T_Trampoline_d": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Dynamic/00_LegacyAssets/Trash/Materials/Dumpster_Intern/T_Dumpster_N": {
+   "brand": [
+    "AD_",
+    "aD_"
+   ]
+  },
+  "Static/Dynamic/00_LegacyAssets/Trash/Materials/GarbageAtlas/T_GarbageAtlas_d": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Dynamic/00_LegacyAssets/Trash/Materials/GarbageAtlas/T_GarbageAtlas_rm-mask": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Dynamic/00_LegacyAssets/Trash/Materials/GarbageAtlas/T_GarbageAtlas_rm-mask_Opt": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Dynamic/00_LegacyAssets/Trash/Materials/RecicleBins/T_RecicleBins_d": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Dynamic/00_LegacyAssets/Trash/Materials/SM_Cigar_Butts/SM_Cigar_Butts_01_d": {
+   "brand": [
+    "Ad_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Dynamic/00_LegacyAssets/Trash/Materials/SM_Cigar_Butts/SM_Cigar_Butts_03_d": {
+   "brand": [
+    "AD_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Dynamic/00_LegacyAssets/Trash/Materials/SM_Cigar_Butts/T_Cigar_Butts_01_n": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/Dynamic/00_LegacyAssets/Trash/Materials/SM_Cigar_Butts/T_Cigar_Butts_02_n": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/Dynamic/00_LegacyAssets/Trash/Materials/SM_Cigar_Butts/T_Cigar_Butts_02_ort": {
+   "font": [
+    ".tTF"
+   ],
+   "brand": [
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Dynamic/00_LegacyAssets/Trash/Materials/SM_Cigar_Butts/T_Cigar_Butts_03_n": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Dynamic/00_LegacyAssets/Trash/Materials/TrashBag/Prop_Trashbag_d": {
+   "speedtree": [
+    ".SpT"
+   ]
+  },
+  "Static/Dynamic/00_LegacyAssets/Trash/Materials/TrashBag/Prop_Trashbag_n": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Dynamic/00_LegacyAssets/Trash/Wastes/SMF_Garbage07": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Dynamic/Construction/Materials/ConstructionFences/T_ConstructionFence02_n": {
+   "brand": [
+    "AD_",
+    "aD_",
+    "loGO"
+   ]
+  },
+  "Static/Dynamic/Construction/Materials/ConstructionFences/T_ConstructionFence02_orm": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Dynamic/Construction/Materials/ConstructionFences/T_ConstructionFence03_d": {
+   "brand": [
+    "AD_",
+    "Ad_"
+   ]
+  },
+  "Static/Dynamic/Construction/Materials/ConstructionFences/T_ConstructionFence04_d": {
+   "brand": [
+    "ad_",
+    "lOGO"
+   ]
+  },
+  "Static/Dynamic/Construction/Materials/ConstructionFences/T_ConstructionFence04_n": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Dynamic/Construction/Materials/ConstructionFences/T_ConstructionFence05_orm": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Dynamic/Construction/Materials/ConstructionLight/T_ConstructionLight_orm": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Dynamic/Construction/Materials/DebrisContainer/T_ConstructionDebris_d": {
+   "brand": [
+    "AD_",
+    "aD_"
+   ]
+  },
+  "Static/Dynamic/Construction/Materials/DebrisContainer/T_ConstructionDebris_orm": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Dynamic/Construction/Materials/Pallet/T_Pallet_ORM": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Dynamic/Construction/Materials/Pallet/T_Pallet_d": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Dynamic/Construction/Materials/PortableRestroom/T_PortableRestroom_orm": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Dynamic/Construction/Materials/Scafolding/T_Scaffolding_d": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Dynamic/Construction/Materials/Scafolding/T_Scaffolding_n": {
+   "brand": [
+    "Ad_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Dynamic/Construction/Materials/Scafolding/T_Scaffolding_orm": {
+   "brand": [
+    "AD_",
+    "aD_"
+   ]
+  },
+  "Static/Dynamic/Farm/Materials/T_HayBale_d": {
+   "brand": [
+    "Ad_",
+    "ad_"
+   ]
+  },
+  "Static/Dynamic/Farm/Materials/T_HayBale_n": {
+   "brand": [
+    "AD_",
+    "aD_"
+   ]
+  },
+  "Static/FX/Decals/GroundDeformation/ConcreteDecal2/T_GroundConcreteDecal_basecolor": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/GroundDeformation/ConcreteDecal2/T_GroundConcreteDecal_normal": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/GroundDeformation/ConcreteDecal2/T_GroundConcreteDecal_orm": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/FX/Decals/Pavement/Textures/T_Tiles01_d": {
+   "brand": [
+    "AD_",
+    "aD_"
+   ]
+  },
+  "Static/FX/Decals/Pavement/Textures/T_Tiles01_n": {
+   "brand": [
+    "AD_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Pavement/Textures/T_Tiles02_d": {
+   "brand": [
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Pavement/Textures/T_Tiles02_n": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/FX/Decals/Pavement/Textures/T_Tiles02_orm": {
+   "brand": [
+    "AD_",
+    "LOGo",
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Pavement/Textures/T_Tiles03_n": {
+   "brand": [
+    "Ad_",
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Pavement/Textures/T_Tiles03_orm": {
+   "brand": [
+    "AD_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Pavement/Textures/T_Tiles04_n": {
+   "brand": [
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Pavement/Textures/T_Tiles05_orm": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/AccessRoad/Textures/T_accessRoad_d": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/FX/Decals/Road/AccessRoad/Textures/T_accessRoad_orm": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/FX/Decals/Road/Cracks/Textures/T_DecRodCrack08_n": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/FX/Decals/Road/Cracks/Textures/T_cracks01_n": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/FX/Decals/Road/Cracks/Textures/T_cracks03_n": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/FX/Decals/Road/Cracks/Textures/T_cracks04_n": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/Damage/AsphaltDamage/AsphaltDamageSet001_4K_NormalDX": {
+   "brand": [
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/FX/Decals/Road/Damage/AsphaltDamage/AsphaltDamageSet001_4K_NormalGL": {
+   "brand": [
+    "AD_",
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/Damage/AsphaltDust_01/Decal_05_glossiness-4K": {
+   "brand": [
+    "Ad_",
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/Damage/AsphaltDust_01/Decal_05_normal-4K": {
+   "brand": [
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/Damage/AsphaltDust_01/Decal_05_opacity-4K": {
+   "font": [
+    ".TTF"
+   ],
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/Damage/AsphaltDust_02/Decal_06_glossiness-4K": {
+   "brand": [
+    "Ad_",
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/Damage/AsphaltDust_02/Decal_06_normal-4K": {
+   "speedtree": [
+    ".spt"
+   ],
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/FX/Decals/Road/Damage/AsphaltDust_03/Decal_14_glossiness-4K": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/Damage/AsphaltDust_03/Decal_14_opacity-4K": {
+   "brand": [
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/FX/Decals/Road/Damage/AsphaltDust_04/Decal_18_glossiness-4K": {
+   "brand": [
+    "AD_",
+    "Ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/Damage/AsphaltDust_04/Decal_18_normal-4K": {
+   "brand": [
+    "AD_",
+    "LOgO",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/Damage/AsphaltDust_04/Decal_18_opacity-4K": {
+   "brand": [
+    "AD_",
+    "Ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/Manhole/Textures/Grate/T_Grate01_d": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/Manhole/Textures/Grate/T_Grate01_n": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/FX/Decals/Road/Manhole/Textures/Grate/T_Grate01_orm": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/Manhole/Textures/Manhole01/T_Manhole03_d": {
+   "brand": [
+    "AD_",
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/Manhole/Textures/Manhole01/T_Manhole03_n": {
+   "brand": [
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/Manhole/Textures/Manhole02/T_Manhole06_n": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/FX/Decals/Road/Manhole/Textures/Manhole02/T_Manhole06_orm": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/Manhole/Textures/Manhole03/T_Manhole05_d": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/Manhole/Textures/Manhole03/T_Manhole05_n": {
+   "brand": [
+    "AD_",
+    "ADs_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/Manhole/Textures/Manhole03/T_Manhole05_orm": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/Manhole/Textures/Manholev1/T_Manhole01_d": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/Manhole/Textures/Manholev1/T_Manhole01_n": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/FX/Decals/Road/Manhole/Textures/Manholev1/T_Manhole01_ormh": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/Manhole/Textures/Manholev2/T_manhole02_d": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/Manhole/Textures/Manholev3/T_manhole04_d": {
+   "brand": [
+    "AD_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/Manhole/Textures/Manholev3/T_manhole04_n": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/Manhole/Textures/Manholev3/T_manhole04_orm": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/MudDecal/Textures/T_DecMud01_d": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/FX/Decals/Road/MudDecal/Textures/T_DecMud01_n": {
+   "brand": [
+    "Ad_",
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/MudDecal/Textures/T_DecMud05_d": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/MudDecal/Textures/T_DecMudbase02_n": {
+   "brand": [
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/OilSplats/Textures/T_GroundSplatter_n": {
+   "font": [
+    ".OTf"
+   ]
+  },
+  "Static/FX/Decals/Road/OilSplats/Textures/T_GroundSplatter_orm": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/FX/Decals/Road/OilSplats/Textures/T_roadDirt02_msk": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/OilSplats/Textures/T_roadDirt04_msk": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/FX/Decals/Road/Potholes/Textures/T_pothole01_d": {
+   "megascans": [
+    "MEGASCANS"
+   ]
+  },
+  "Static/FX/Decals/Road/Potholes/Textures/T_pothole01_orm": {
+   "megascans": [
+    "MEGASCANS"
+   ],
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/Potholes/Textures/T_pothole02_d": {
+   "megascans": [
+    "MEGASCANS"
+   ]
+  },
+  "Static/FX/Decals/Road/Potholes/Textures/T_pothole02_n": {
+   "megascans": [
+    "MEGASCANS"
+   ]
+  },
+  "Static/FX/Decals/Road/Potholes/Textures/T_pothole02_orm": {
+   "megascans": [
+    "MEGASCANS"
+   ],
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/Potholes/Textures/T_pothole03_d": {
+   "megascans": [
+    "MEGASCANS"
+   ]
+  },
+  "Static/FX/Decals/Road/Potholes/Textures/T_pothole03_n": {
+   "megascans": [
+    "MEGASCANS"
+   ],
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/Potholes/Textures/T_pothole03_orm": {
+   "megascans": [
+    "MEGASCANS"
+   ],
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/RoadBlend/Textures/T_RoadBlendingDecal_d": {
+   "brand": [
+    "Ad_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/RoadBlend/Textures/T_RoadBlendingDecal_n": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/RoadBlend/Textures/T_blendingDecalCurve_d": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/FX/Decals/Road/RoadBlend/Textures/T_blendingDecalCurve_n": {
+   "brand": [
+    "AD_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/RoadBlend/Textures/T_blendingDecalCurve_ormh": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/RoadPatch/Textures/D_Patch_10/T_DecRod06_d": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/FX/Decals/Road/RoadPatch/Textures/D_Patch_10/T_DecRod06_n": {
+   "brand": [
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/FX/Decals/Road/RoadPatch/Textures/D_Patch_10/T_DecRod06_orm": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/RoadPatch/Textures/Patch_01/T_Decpatch01_n": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/RoadPatch/Textures/Patch_02/T_DecRod02_n": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/RoadPatch/Textures/Patch_02/T_DecRod02_orm": {
+   "brand": [
+    "Ad_",
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/RoadPatch/Textures/Patch_04/T_Decpatch02_n": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/FX/Decals/Road/RoadPatch/Textures/Patch_07/T_Decpatch04_n": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/RoadPatch/Textures/Patch_08/T_DecRod03_d": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/RoadPatch/Textures/Patch_09/T_DecRod05_d": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/FX/Decals/Road/RoadPatch/Textures/Patch_09/T_DecRod05_n": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/FX/Decals/Road/RoadPatch/Textures/RoadScratches_02/T_RoadScratches02_orm": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/FX/Particles/Rain/T_Rain_Ripples_n": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/BasketCourt/M_basketBroken_n": {
+   "brand": [
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/BasketCourt/T_BasketCourt_d": {
+   "brand": [
+    "AD_",
+    "ad_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/FenceWood/T_FenceWood_d": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_02_Leaderboard/T_Fence_02_d": {
+   "brand": [
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_07/T_fence_07_v1_c1": {
+   "brand": [
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_07/T_fence_07_v1_c3": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_07/T_fence_07_v1_c4": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_07/T_fence_07_v1_c5": {
+   "brand": [
+    "AD_",
+    "ad_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_07/T_fence_07_v1_c6": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_07/T_fence_07_v1_n": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_07/T_fence_07_v1_n3": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_07/T_fence_07_v1_n4": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_07/T_fence_07_v1_n5": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_07/T_fence_07_v1_n6": {
+   "brand": [
+    "AD_",
+    "ad_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_07/T_fence_07_v1_orm3": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_08/T_fence_08_v1_c": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_08/T_fence_08_v1_c1": {
+   "brand": [
+    "AD_",
+    "aD_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_08/T_fence_08_v1_c5": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_08/T_fence_08_v1_c6": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_08/T_fence_08_v1_n": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_08/T_fence_08_v1_n1": {
+   "brand": [
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_08/T_fence_08_v1_n2": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_08/T_fence_08_v1_n3_chipped": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_08/T_fence_08_v1_n5": {
+   "brand": [
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_08/T_fence_08_v1_n6": {
+   "brand": [
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_08/T_fence_08_v1_orm1": {
+   "brand": [
+    "AD_",
+    "aD_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_08/T_fence_08_v1_orm2": {
+   "brand": [
+    "AD_",
+    "ad_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_08/T_fence_08_v1_orm3_chipped": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_08/T_fence_08_v1_orm6": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_08/T_fence_08_v2_n": {
+   "brand": [
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_08/T_fence_08_v2_orm": {
+   "brand": [
+    "AD_",
+    "ad_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_08/T_fence_08_v4_4_n": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_08/T_fence_08_v4_4_orm": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_08/T_fence_08_v4_c": {
+   "brand": [
+    "Ad_",
+    "ad_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_08/T_fence_08_v4_n2": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_08/T_fence_08_v4_orm2": {
+   "font": [
+    ".ttf"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_08/T_fence_10_v1_c3_cam": {
+   "brand": [
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_08/T_fence_10_v1_c3_chipped": {
+   "brand": [
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_08/T_fence_10_v1_c4_chipped": {
+   "brand": [
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_08/T_fence_10_v1_c5": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_08/T_fence_10_v1_c7": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_08/T_fence_10_v1_n5": {
+   "brand": [
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_08/T_fence_10_v1_n7": {
+   "brand": [
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_08/T_fence_10_v1_orm5": {
+   "brand": [
+    "aD_",
+    "ad_",
+    "loGo"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_08/T_fence_10_v1_orm7": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_09/T_fence_09_v1_c": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_09/T_fence_09_v1_c2": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_09/T_fence_09_v1_n": {
+   "brand": [
+    "AD_",
+    "Ad_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_09/T_fence_09_v1_n2": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_09/T_fence_09_v1_orm": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/Fence_09/T_fence_09_v1_orm2": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/TarpFences/T_TarpFence_v1_n": {
+   "brand": [
+    "AD_",
+    "ad_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/TarpFences/T_TarpFence_v1_orm": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/TarpFences/T_TarpFence_v2_n": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/TarpFences/T_TarpFence_v2_orm": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/TarpFences/T_WireFence_N": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Fence/00_LegacyAssets/Materials/TarpFences/T_WireFence_ORM": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Fence/GreenFence/SM_Green_Fence": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Fence/Materials/GreenFence/T_GreenFence_Pillar_01_d": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Fence/Materials/GreenFence/T_GreenFence_Pillar_01_n": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Fence/Materials/GreenFence/T_GreenFence_Pillar_02_d": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Fence/Materials/GreenFence/T_GreenFence_Wire_n": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Fence/Materials/GreenFence/T_GreenFence_d": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Fence/Materials/MetalFence/T_MetalFence_Small_orm": {
+   "brand": [
+    "Ad_",
+    "ad_"
+   ]
+  },
+  "Static/Fence/Materials/NestedFence/SM_NestedFence_n": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Fence/Materials/RuralFence/T_TreeBark_d": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Fence/Materials/RuralFence/T_TreeBark_n": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Fence/Materials/WiredFence/T_WiredFence_d": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Fence/Materials/WiredFence/T_WiredFence_n": {
+   "brand": [
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/Fence/Materials/WiredFence/T_WiredFence_orm": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Fence/TarpFences/SM_Tarp_1": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Fence/Unique/SM_CityWall": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/GenericMaterials/000_Masters/Textures/Glass/T_RibbedNormal2_n": {
+   "brand": [
+    "AD_",
+    "aD_"
+   ]
+  },
+  "Static/GenericMaterials/000_Masters/Textures/Noises/T_Flakes04_msk": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/GenericMaterials/000_Masters/Textures/Noises/T_MacroVariation01": {
+   "font": [
+    ".TTF"
+   ],
+   "brand": [
+    "AD_",
+    "aD_",
+    "loGo"
+   ]
+  },
+  "Static/GenericMaterials/000_Masters/Textures/Noises/T_OrangePeel_n": {
+   "brand": [
+    "AD_",
+    "Ad_"
+   ]
+  },
+  "Static/GenericMaterials/000_Masters/Textures/Noises/T_Perlin01": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/GenericMaterials/000_Masters/Textures/Noises/T_Perlin02": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/GenericMaterials/000_Masters/Textures/Other/T_WindShield02_msk": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/GenericMaterials/000_Masters/Textures/Roads/SurfaceFeature/T_AsphaltNoise_packedA": {
+   "brand": [
+    "AD_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/GenericMaterials/000_Masters/Textures/Roads/SurfaceFeature/T_CrackTileLarge_C": {
+   "brand": [
+    "AD_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/GenericMaterials/000_Masters/Textures/Roads/SurfaceFeature/T_Puddles_msk": {
+   "brand": [
+    "Ad_",
+    "aDS_"
+   ]
+  },
+  "Static/GenericMaterials/000_Masters/Textures/Roads/T_Asphalt01_AO": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "LOGO",
+    "aD_"
+   ]
+  },
+  "Static/GenericMaterials/000_Masters/Textures/Roads/T_Asphalt01_n": {
+   "brand": [
+    "AD_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/GenericMaterials/000_Masters/Textures/Roads/T_Asphalt01_r": {
+   "brand": [
+    "Ad_",
+    "aD_",
+    "logO"
+   ]
+  },
+  "Static/GenericMaterials/000_Masters/Textures/Roads/T_Patch02_msk": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/GenericMaterials/000_Masters/Textures/Roads/T_Puddles_4k": {
+   "brand": [
+    "Ad_",
+    "aDS_"
+   ]
+  },
+  "Static/GenericMaterials/000_Masters/Textures/Roads/T_RoadRoughness03": {
+   "brand": [
+    "ADs_",
+    "Ad_",
+    "ad_"
+   ]
+  },
+  "Static/GenericMaterials/000_Masters/Textures/Roads/T_ruble_d": {
+   "brand": [
+    "AD_",
+    "aD_"
+   ]
+  },
+  "Static/GenericMaterials/000_Masters/Textures/Roads/T_ruble_dt": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/GenericMaterials/000_Masters/Textures/Roads/T_ruble_n": {
+   "brand": [
+    "Ad_",
+    "ad_"
+   ]
+  },
+  "Static/GenericMaterials/000_Masters/Textures/T_UVCheck_VT": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/GenericMaterials/000_Masters/Vegetation/Impostor/MaterialFunctions/FrameBlendWeights": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/GenericMaterials/000_Masters/Vegetation/Impostor/MaterialFunctions/HemiOctahedronToUnitVector": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/GenericMaterials/000_Masters/Vegetation/Impostor/MaterialFunctions/ImposterFrameTransform": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/GenericMaterials/000_Masters/Vegetation/Impostor/MaterialFunctions/TriangulatedWireframe": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/GenericMaterials/00_Functions/MF_TreeColorVariation": {
+   "speedtree": [
+    "SpeedTree"
+   ]
+  },
+  "Static/GenericMaterials/00_Functions/VegetationFunctions/MF_Foliage_Set": {
+   "megascans": [
+    "MegaScans",
+    "megascans"
+   ],
+   "speedtree": [
+    "SpeedTree"
+   ]
+  },
+  "Static/GenericMaterials/Facade/Textures/T_Brick_01_d": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/GenericMaterials/Facade/Textures/T_Brick_01_n": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/GenericMaterials/Facade/Textures/T_Brick_01_orm": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/GenericMaterials/Facade/Textures/T_Brick_02_d": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/GenericMaterials/Facade/Textures/T_Brick_02_n": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/GenericMaterials/Facade/Textures/T_Brick_03_n": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/GenericMaterials/Facade/Textures/T_Brick_03_orm": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/GenericMaterials/Facade/Textures/T_Facade01_orm": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "LOGO",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/GenericMaterials/Facade/Textures/T_Facade02_orm": {
+   "brand": [
+    "AD_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/GenericMaterials/Facade/Textures/T_Facade03_orm": {
+   "speedtree": [
+    ".St9"
+   ],
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/GenericMaterials/Facade/Textures/T_Facade04_orm": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/GenericMaterials/Facade/Textures/T_Facade05_d": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/GenericMaterials/Facade/Textures/T_Facade05_n": {
+   "font": [
+    ".tTF"
+   ],
+   "brand": [
+    "AD_",
+    "ad_"
+   ]
+  },
+  "Static/GenericMaterials/Facade/Textures/T_Facade05_orm": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/GenericMaterials/Facade/Textures/T_Facade06_d": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/GenericMaterials/Facade/Textures/T_Facade06_n": {
+   "brand": [
+    "AD_",
+    "aDS_",
+    "ad_"
+   ]
+  },
+  "Static/GenericMaterials/Facade/Textures/T_Facade06_orm": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/GenericMaterials/Facade/Textures/T_Facade07_orm": {
+   "brand": [
+    "AD_",
+    "AdS_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/GenericMaterials/Facade/Textures/T_Facade08_n": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/GenericMaterials/Facade/Textures/T_Facade08_orm": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "LOGO",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/GenericMaterials/Gutters_Curbs/Curb/T_CurbDirty01_n": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/GenericMaterials/Gutters_Curbs/Gutter/T_GutterDirty_d": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/GenericMaterials/Gutters_Curbs/largeM_curb/T_largeM_Curb_n": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/GenericMaterials/Gutters_Curbs/largeM_curb/T_largeM_Curb_orm": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/GenericMaterials/Gutters_Curbs/largeM_gutter/T_largeM_Gutter_n": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/GenericMaterials/Roads/Path/Textures/T_Dirt_AORH": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/GenericMaterials/Roads/Path/Textures/T_Mud_BC": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/GenericMaterials/Roads/Path/Textures/T_Mud_N": {
+   "brand": [
+    "AD_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/GenericMaterials/Roads/Path/Textures/T_Path_06_AORH": {
+   "brand": [
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/GenericMaterials/Roads/Path/Textures/T_Path_06_BC": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/GenericMaterials/Roads/Path/Textures/T_Path_06_N": {
+   "brand": [
+    "AD_",
+    "ad_"
+   ]
+  },
+  "Static/GenericMaterials/Roads/Path/Textures/T_Wetness_01_R": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/GuardRail/Materials/Guardrail/T_CampusGuardrail_d": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/GuardRail/Materials/Guardrail/T_GalvanizedIron_d": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/GuardRail/Materials/Guardrail/T_GalvanizedIron_n": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/GuardRail/Materials/Guardrail/T_GalvanizedIron_orm": {
+   "brand": [
+    "aD_",
+    "logo"
+   ]
+  },
+  "Static/GuardRail/Materials/SecFence01/T_SecFence01_d": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/GuardRail/Materials/SecFence02/M_SecFence02": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/GuardRail/Materials/SecFence03/M_SecFence03": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/GuardRail/Materials/SecFence06/T_SecFence06_n": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/GuardRail/Materials/SecWaterDrum03/T_SecWaterDrums03_n": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/GuardRail/Unique/Town12/SM_Town12_Tile_1_0_LaneMarking01": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/GuardRail/Unique/Town12/SM_Town12_Tile_1_0_LaneMarking05": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/GuardRail/Unique/Town12/Town12_Tile_1_0_Prop_Marking_5Node": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/GuardRail/Unique/Town12/Town12_Tile_1_1_Prop_Marking_55Node": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/GuardRail/Unique/Town12/Town12_Tile_3_2_Prop_Marking_141Node": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/GuardRail/Unique/Town12/Town12_Tile_4_2_Prop_Marking_157Node": {
+   "brand": [
+    "LoGO"
+   ]
+  },
+  "Static/GuardRail/Unique/Town12/Town12_Tile_4_2_Prop_Marking_191Node": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/GuardRail/Unique/Town12/Town12_Tile_5_2_Prop_Marking_196Node": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Pole/00_IndividualComponents/AddPole/T_AddPole01_A_n": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Pole/00_IndividualComponents/AddPole/T_AddPole01_A_orm": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Pole/00_IndividualComponents/ElectricPole01/SM_ElectricPole01_D": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Pole/00_IndividualComponents/ElectricPole01/T_ElectricPole01_A_B_d": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Pole/00_IndividualComponents/ElectricPole01/T_ElectricPole01_A_B_n": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Pole/00_IndividualComponents/ElectricPole01/T_ElectricPole01_A_B_orm": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Pole/00_IndividualComponents/ElectricPole01/T_ElectricPole01_C_D_E_d": {
+   "brand": [
+    "Ad_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Pole/00_IndividualComponents/ElectricPole01/T_ElectricPole01_C_D_E_n": {
+   "brand": [
+    "AD_",
+    "aD_"
+   ]
+  },
+  "Static/Pole/00_IndividualComponents/ElectricPole01/T_ElectricPole01_C_D_E_orm": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Pole/00_IndividualComponents/ReflectiveBollard/T_ReflectiveBollard01_ORM": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Pole/00_IndividualComponents/SolarPole/T_SolarPole_d": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Pole/00_LegacyAssets/00_IndividualComponents/BaseRailTrain/T_BaseRailTrain01_n": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Pole/00_LegacyAssets/00_IndividualComponents/BaseRailTrain/T_BaseRailTrain01_orm": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Pole/00_LegacyAssets/00_IndividualComponents/BaseRailTrain/T_BaseRailTrain02_d": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Pole/00_LegacyAssets/00_IndividualComponents/BaseRailTrain/T_BaseRailTrain02_n": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Pole/00_LegacyAssets/00_IndividualComponents/FlagTall/T_Flag_N": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Pole/00_LegacyAssets/00_IndividualComponents/Pole04/M_Pole04_n": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Pole/00_LegacyAssets/00_MapsSpecificAssets/Town12_GuardRailPole/Town12_Tile_1_0_Prop_Prop_9Node": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Pole/00_LegacyAssets/00_MapsSpecificAssets/Town12_GuardRailPole/Town12_Tile_4_2_Prop_Prop_172Node": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Pole/SM_PoleWithGroundDamage_01": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Pole/SM_SolarPole": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Rock/00_GenericComponents/Rock_01_02/T_Rock_d": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Rock/00_GenericComponents/Rock_01_02/T_Rock_msk": {
+   "brand": [
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Rock/00_GenericComponents/Rock_01_02/T_Rock_n": {
+   "brand": [
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/Rock/00_LegacyAssets/00_IndividualComponents/Rock03/T_Rock03_d": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Rock/00_LegacyAssets/00_IndividualComponents/Rock03/T_Rock03_n": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Rock/SM_Rock01_A": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Rock/SM_Rock01_B": {
+   "brand": [
+    "AD_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Rock/SM_Rock01_C": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Rock/SM_Rock01_D": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Rock/SM_Rock01_E": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "ad_"
+   ]
+  },
+  "Static/Rock/SM_Rock01_F": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Rock/SM_Rock01_G": {
+   "brand": [
+    "AD_",
+    "ad_"
+   ]
+  },
+  "Static/Rock/SM_Rock01_H": {
+   "brand": [
+    "AD_",
+    "LoGo",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Rock/SM_Rock04_A": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Rock/SM_Rock04_B": {
+   "brand": [
+    "AD_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Rock/SM_Rock04_C": {
+   "font": [
+    ".tTf"
+   ],
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Rock/SM_Rock04_D": {
+   "brand": [
+    "AD_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Rock/SM_Rock04_E": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/Rock/SM_Rock04_F": {
+   "brand": [
+    "Ad_",
+    "ad_"
+   ]
+  },
+  "Static/Rock/SM_Rock04_G": {
+   "speedtree": [
+    ".sT9"
+   ],
+   "brand": [
+    "AD_",
+    "Ads_",
+    "aD_"
+   ]
+  },
+  "Static/Rock/SM_Rock04_H": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "ad_"
+   ]
+  },
+  "Static/SideWalk/Curbs/SM_CurbWidth_04": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/SideWalk/Curbs/SM_Curb_02": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/SideWalk/Curbs/textures/T_Curb_01_d": {
+   "brand": [
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/SideWalk/Curbs/textures/T_Curb_01_n": {
+   "speedtree": [
+    ".spT"
+   ],
+   "brand": [
+    "Ad_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/SideWalk/Curbs/textures/T_Curb_01_orm": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/SideWalk/Curbs/textures/T_Curb_02_d": {
+   "brand": [
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/SideWalk/Curbs/textures/T_Curb_02_n": {
+   "speedtree": [
+    ".SPt"
+   ],
+   "brand": [
+    "AD_",
+    "Ad_",
+    "ad_"
+   ]
+  },
+  "Static/SideWalk/Curbs/textures/T_Curb_02_orm": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/SideWalk/Curbs/textures/T_Curb_Manhole_d": {
+   "brand": [
+    "AD_",
+    "aD_"
+   ]
+  },
+  "Static/SideWalk/Curbs/textures/T_Curb_Manhole_n": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "ad_"
+   ]
+  },
+  "Static/SideWalk/Curbs/textures/T_Curb_Manhole_orm": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/SideWalk/Curbs/textures/T_DrainCurb_n": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/SideWalk/Gutters/Textures/T_GutterDrain_s_d": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/SideWalk/Gutters/Textures/T_GutterDrain_s_n": {
+   "brand": [
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/SideWalk/Gutters/Textures/T_GutterDrain_s_orm": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/SideWalk/Gutters/Textures/T_Gutter_01_d": {
+   "brand": [
+    "AD_",
+    "aD_"
+   ]
+  },
+  "Static/SideWalk/Gutters/Textures/T_Gutter_01_n": {
+   "speedtree": [
+    ".ST9"
+   ],
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/SideWalk/Gutters/Textures/T_Gutter_01_orm": {
+   "brand": [
+    "Ad_",
+    "ad_"
+   ]
+  },
+  "Static/SideWalk/Gutters/Textures/T_Gutter_Manhole_d": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/SideWalk/Gutters/Textures/T_Gutter_Manhole_n": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/SideWalk/Gutters/Textures/T_Gutter_Manhole_orm": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/SideWalk/Gutters/Textures/T_Gutter_s_n": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Signs/DataAssetsTextures/SignsAtlases/GB/T_GB_MandatorySignAtlas_01": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Signs/DataAssetsTextures/SignsAtlases/VC/T_VC_ProhibitorySignAtlas_02": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Signs/DataAssetsTextures/SignsAtlases/VC/T_VC_WarningSignAtlas_02": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Signs/DataAssetsTextures/Textures/T_signs_orm": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Signs/Materials/BackPart/SM_AllSigns_BackSide_BaseColor": {
+   "brand": [
+    "AD_",
+    "aD_"
+   ]
+  },
+  "Static/Signs/Materials/BackPart/SM_AllSigns_BackSide_Normal": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_",
+    "aDs_",
+    "ad_"
+   ]
+  },
+  "Static/Signs/Materials/BackPart/SM_AllSigns_BackSide_OcclusionRoughnessMetallic": {
+   "brand": [
+    "AD_",
+    "ad_"
+   ]
+  },
+  "Static/Static/00_LegacyAssets/Materials/Trashcans/T_TrashCan3_n": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Static/00_LegacyAssets/Materials/Trashcans/T_TrashCan3_orm": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Static/Materials/Bench/Bench/T_AtmBench_d": {
+   "brand": [
+    "Ad_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Static/Materials/Bench/Bench/T_AtmBench_n": {
+   "brand": [
+    "AD_",
+    "aD_"
+   ]
+  },
+  "Static/Static/Materials/Bench/Bench/T_AtmBench_orm": {
+   "brand": [
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/Static/Materials/Bollard/T_Bollard_Grey_d": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/StreetLight/00_IndividualComponents/StreetLight01/T_StreetLight01_d": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/StreetLight/00_IndividualComponents/StreetLight01/T_StreetLight01_n": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/StreetLight/00_IndividualComponents/StreetLight01/T_StreetLights01_orm": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/StreetLight/00_IndividualComponents/StreetLight03/T_StreetLight_s_n": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/StreetLight/00_IndividualComponents/StreetLight03/T_StreetLight_s_orm": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/StreetLight/00_IndividualComponents/StreetLight04/T_StreetLight_Focus04_n": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/StreetLight/00_IndividualComponents/StreetLight04/T_StreetLight_Focus04_orm": {
+   "font": [
+    ".OtF"
+   ]
+  },
+  "Static/StreetLight/00_IndividualComponents/StreetLight06/T_StreetLight06_d": {
+   "brand": [
+    "Ad_",
+    "ad_",
+    "lOgo"
+   ]
+  },
+  "Static/StreetLight/00_IndividualComponents/StreetLight06/T_StreetLight06_n": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/StreetLight/00_IndividualComponents/StreetLight06/T_StreetLight06_orm": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/StreetLight/00_LegacyAssets/00_IndividualComponents/FrewwayLights_1/T_FreewayLights01_n": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/StreetLight/00_LegacyAssets/00_IndividualComponents/HighwayLight_01_02/T_HighwayLight_d": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/StreetLight/00_LegacyAssets/00_IndividualComponents/HighwayLight_01_02/T_HighwayLight_n": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/StreetLight/00_LegacyAssets/00_IndividualComponents/HighwayLight_01_02/T_HighwayLight_orm": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/StreetLight/00_LegacyAssets/00_IndividualComponents/StreetLight_01_02/T_StreetLight_01_02_d": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/StreetLight/00_LegacyAssets/00_IndividualComponents/StreetLight_01_02/T_StreetLight_01_02_orm": {
+   "brand": [
+    "AD_",
+    "ad_"
+   ]
+  },
+  "Static/TrafficLight/00_GenericComponents/T_TrafficLight_orm": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/TrafficLight/TrafficLights2025/BackPlates/T_TrafficLight_Plate_02_d": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/TrafficLight/TrafficLights2025/BackPlates/T_TrafficLight_Plate_02_orm": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/TrafficLight/TrafficLights2025/Connectors/SM_TrafficLight_Black_ConnectorDouble04": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/TrafficLight/TrafficLights2025/Connectors/SM_TrafficLight_ConnectorDouble02": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/TrafficLight/TrafficLights2025/Connectors/T_Connectors_orm": {
+   "brand": [
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/TrafficLight/TrafficLights2025/Plates_TrafficLights/T_TrafficLight_Plate_02_d": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/TrafficLight/TrafficLights2025/Plates_TrafficLights/T_TrafficLight_Plate_02_orm": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/TrafficLight/TrafficLights2025/Poles/T_MetalBlack_n": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/TrafficLight/TrafficLights2025/Poles/T_MetalBlack_orm": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/TrafficLight/TrafficLights2025/Poles/T_Metal_d": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/TrafficLight/TrafficLights2025/Poles/T_Pole_Black_02_n": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/TrafficLight/TrafficLights2025/Poles/T_Pole_Black_02_orm": {
+   "brand": [
+    "AD_",
+    "aD_"
+   ]
+  },
+  "Static/TrafficLight/TrafficLights2025/Poles/T_Poles1_Black_n": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/TrafficLight/TrafficLights2025/Poles/T_Poles1_Black_orm": {
+   "brand": [
+    "logO"
+   ]
+  },
+  "Static/TrafficLight/TrafficLights2025/Poles/T_Poles_01_n": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/TrafficLight/TrafficLights2025/Poles/T_Poles_03_d": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/TrafficLight/TrafficLights2025/Poles/T_Poles_03_n": {
+   "brand": [
+    "AD_",
+    "ad_"
+   ]
+  },
+  "Static/TrafficLight/TrafficLights2025/Poles/T_Poles_03_orm": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/TrafficLight/TrafficLights2025/Poles/T_Poles_Black_03_n": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/TrafficLight/TrafficLights2025/Poles/T_Poles_Black_03_orm": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/TrafficLight/TrafficLights2025/TrafficLights/T_Crosswalk_TrafficLight_Module_02_n": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/TrafficLight/TrafficLights2025/TrafficLights/T_Crosswalk_TrafficLight_Module_02_orm": {
+   "brand": [
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/TrafficLight/TrafficLights2025/TrafficLights/T_TrafficLight_ModuleBlack_01_n": {
+   "brand": [
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/TrafficLight/TrafficLights2025/TrafficLights/T_TrafficLight_ModuleBlack_01_orm": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/TrafficLight/TrafficLights2025/TrafficLights/T_TrafficLight_ModuleBlack_02_orm": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/TrafficLight/TrafficLights2025/TrafficLights/T_TrafficLight_Module_01_Height": {
+   "brand": [
+    "Ad_",
+    "ad_"
+   ]
+  },
+  "Static/TrafficLight/TrafficLights2025/TrafficLights/T_TrafficLight_Module_01_n": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/TrafficLight/TrafficLights2025/TrafficLights/T_TrafficLight_Module_01_orm": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/TrafficLight/TrafficLights2025/TrafficLights/T_TrafficLight_Module_02_n": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/TrafficSign/00_GenericComponents/HighwaySign/T_HighwaySign_orm": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/TrafficSign/00_IndividualComponents/LaneEnd/MI_LaneEnd01": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/TrafficSign/00_IndividualComponents/SpeedLimit/T_speedLimit60_d": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/TrafficSign/00_IndividualComponents/SpeedLimit/T_speedLimit70_d": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/TrafficSign/00_IndividualComponents/SpeedLimitAtlas/T_SpeedLimitAtlas_n": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/TrafficSign/00_IndividualComponents/Stop02/T_Stop01_n": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/TrafficSign/00_IndividualComponents/WarningAccident01/T_WarningAccident01_orm": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/TrafficSign/00_IndividualComponents/WarningConstruction01/T_WarningConstruction01_d": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/TrafficSign/00_LegacyAssets/00_IndividualComponents/Highway02/T_Highway02_d": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/TrafficSign/00_LegacyAssets/00_IndividualComponents/Highway02/T_Highway02_n": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/TrafficSign/TrafficSignPanel/00_GenericComponents/T_PoleConnectors_d": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/TrafficSign/TrafficSignPanel/00_GenericComponents/T_PoleConnectors_orm": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/TrafficSign/TrafficSignPanel/00_GenericComponents/T_TrafficSignAtlas01_d": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/TrafficSign/TrafficSignPanel/00_GenericComponents/T_TrafficSignAtlas01_orm": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/TrafficSign/TrafficSignPanel/00_GenericComponents/T_TrafficSignAtlas02_orm": {
+   "brand": [
+    "AD_",
+    "Logo",
+    "aD_"
+   ]
+  },
+  "Static/TrafficSign/TrafficSignPanel/00_GenericComponents/T_TrafficSignAtlas03_d": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/TrafficSign/TrafficSignPanel/00_GenericComponents/T_TrafficSignAtlas03_n": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/TrafficSign/TrafficSignPanel/Panel_NoConnectors/SM_WarningSmall01": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/00_IndividualComponents/Acer02/T_Acer02_LeafTwoSided_n": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/00_IndividualComponents/Aporosa01/T_Aporosa01_Leaves_d": {
+   "font": [
+    ".otf"
+   ],
+   "brand": [
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/00_IndividualComponents/Aporosa01/T_Aporosa01_Leaves_n": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/00_IndividualComponents/Beech01/T_Beech01_Trunk_d": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/00_IndividualComponents/Cypress01/T_Cypress01_Bark_n": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/00_IndividualComponents/Cypress01/T_Cypress01_Leaves_d": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/00_IndividualComponents/PalmTree02/M_PalmTree02_Trunk02": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/00_IndividualComponents/PalmTree02/T_PalmTree02_Leaf_d": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/00_IndividualComponents/Pine/T_Pine_Bark_d": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/00_IndividualComponents/Platanus/T_Platanus_d": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/00_IndividualComponents/QuercusRubra/T_Quercus_Leaf_d": {
+   "brand": [
+    "Ad_",
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/00_IndividualComponents/QuercusRubra/T_Quercus_Leaf_n": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/00_IndividualComponents/QuercusRubra/T_Quercus_Rubra_RDO": {
+   "brand": [
+    "aD_",
+    "lOGO"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/00_IndividualComponents/T_Aporosa_IM_D": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_",
+    "logO"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/00_IndividualComponents/T_Aporosa_IM_N": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/00_IndividualComponents/TreePine/T_BranchPine_n": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/00_IndividualComponents/Wallnut/T_Wallnut_Bark_d": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/00_IndividualComponents/WhiteAsh/T_WhiteAsh01_A_Imp_n": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/00_IndividualComponents/WhiteAsh/T_WhiteAsh02_A_Imp_d": {
+   "font": [
+    ".Ttf"
+   ],
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/00_IndividualComponents/WhiteAsh/T_WhiteAsh02_A_TreePot_Imp_d": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/00_IndividualComponents/WhiteAsh/T_WhiteAsh02_A_TreePot_Imp_n": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/00_IndividualComponents/WhiteAsh/T_WhiteAsh02_B_Imp_n": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/00_IndividualComponents/WhiteAsh/T_WhiteAsh02_B_TreePot_Imp_d": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/00_IndividualComponents/WhiteAsh/T_WhiteAsh_Trunk_d": {
+   "brand": [
+    "AD_",
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/00_IndividualComponents/WhiteAsh/T_WhiteAsh_d": {
+   "brand": [
+    "AD_",
+    "aD_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/00_IndividualComponents/WhiteAsh/T_WhiteAsh_n": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_Aporosa01_A": {
+   "speedtree": [
+    ".spt"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_Beech01_A": {
+   "brand": [
+    "AdS_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_Maple01_M_A": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_Maple01_M_B": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_Maple01_M_C": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_Maple01_S_A": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_Maple01_S_B": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_Maple01_S_C": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_MapleBase01_L_A": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_MapleBase01_L_B": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_MapleBase01_L_C": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_MapleBase01_L_H": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_MapleBase01_M_F": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_MapleBase01_S_A": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_MapleBase01_S_D": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_Pine01_A": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_Pine01_C": {
+   "brand": [
+    "AD_",
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_Pine01_M_A": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_Pine01_M_B": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_Pine01_M_C": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_Pine01_M_D": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_Pine01_M_G": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_PineBase01_A": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_PineBase01_B": {
+   "brand": [
+    "AD_",
+    "aD_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_PineBase01_C": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "LOgo",
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_QuercusRubra01_A": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_",
+    "ad_",
+    "loGO"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_QuercusRubra01_C": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_QuercusRubra01_D": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_",
+    "ad_",
+    "loGo"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_QuercusRubraBase01_A": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_QuercusRubraBase01_B": {
+   "speedtree": [
+    ".SPt"
+   ],
+   "brand": [
+    "AD_",
+    "Ad_",
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_QuercusRubraBase01_C": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_WhiteAsh01_A": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_WhiteAshBase02_A": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/00_LegacyAssets/Trees/SM_WhiteAshBase02_B": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Vegetation/Bushes/GenericComponents/Materials/PineBush/T_PineBush_Trunk_d": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Vegetation/Bushes/GenericComponents/Materials/WillowBush/M_WillowBush_Trunk": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/Bushes/GenericComponents/Materials/WillowBush/T_WillowBush_Trunk_n": {
+   "brand": [
+    "AdS_"
+   ]
+  },
+  "Static/Vegetation/Bushes/IndividualComponents/Materials/Bush03/T_Bush03_d": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/Bushes/IndividualComponents/Materials/Bush03/T_Bush03_n": {
+   "brand": [
+    "Ad_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/Bushes/IndividualComponents/Materials/Bush03/T_Bush03_rdo": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Vegetation/Bushes/Oleander/SM_BushOleander_01": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/Bushes/Oleander/SM_BushOleander_02": {
+   "brand": [
+    "AD_",
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/Bushes/Oleander/SM_BushOleander_03": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/Bushes/Oleander/SM_BushOleander_04": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "LOgO",
+    "aD_",
+    "ad_",
+    "loGo"
+   ]
+  },
+  "Static/Vegetation/Bushes/Oleander/SM_BushOleander_05": {
+   "brand": [
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/Vegetation/Bushes/Oleander/SM_BushOleander_06": {
+   "brand": [
+    "Ad_",
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/Bushes/Oleander/T_LeafesOleander_d": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Vegetation/Bushes/Oleander/T_TrunkOleander_RDO": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/Vegetation/Bushes/Oleander/T_TrunkOleander_d": {
+   "font": [
+    ".oTf"
+   ],
+   "brand": [
+    "AD_",
+    "Ad_",
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/Bushes/Oleander/T_TrunkOleander_n": {
+   "speedtree": [
+    ".SPt"
+   ],
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/Bushes/SM_Boxwood01": {
+   "brand": [
+    "AD_",
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/Bushes/SM_Bush03_A": {
+   "brand": [
+    "AD_",
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/Bushes/SM_Bush03_C": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Vegetation/Bushes/SM_Bush03_D": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Vegetation/Bushes/SM_Bush03_E": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Vegetation/Bushes/SM_Bush04_A": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Vegetation/Bushes/SM_Bush04_B": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Vegetation/Bushes/SM_Bush04_C": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/Bushes/SM_Bush05_B": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Vegetation/Grass/GenericComponents/Grass/M_FoliageMaster": {
+   "speedtree": [
+    "SpeedTree"
+   ]
+  },
+  "Static/Vegetation/Grass/IndividualComponents/Grass_01-05/T_grass_n": {
+   "brand": [
+    "AD_",
+    "aD_"
+   ]
+  },
+  "Static/Vegetation/Grass/Materials/M_FoliageMaster": {
+   "speedtree": [
+    "SpeedTree"
+   ]
+  },
+  "Static/Vegetation/Grass/SM_GrassCluster01_C": {
+   "speedtree": [
+    ".spT"
+   ],
+   "brand": [
+    "AD_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/Grass/SM_GrassCluster01_D": {
+   "brand": [
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/Vegetation/Grass/SM_GrassCluster01_E": {
+   "brand": [
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/Vegetation/Grass/SM_GrassCluster03_A": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Vegetation/Leaves/GenericComponents/MappleTree_FallenLeaves/T_MapleTree_FallenLeaves_d": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/Vegetation/Leaves/IndividualComponents/Mapple_FallenLeaves/T_Maple_FallenLeaves_d": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/Vegetation/Leaves/IndividualComponents/PalmLeaf01/T_PalmLeaf01_d": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/PlantsAndFlowers/Materials/Celanide/T_celandine_d": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/PlantsAndFlowers/Materials/Celanide/T_celandine_n": {
+   "speedtree": [
+    ".sPt"
+   ],
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Vegetation/PlantsAndFlowers/Materials/Corn/T_Corn01_d": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/PlantsAndFlowers/Materials/Corn/T_Corn01_n": {
+   "brand": [
+    "ADS_",
+    "AD_"
+   ]
+  },
+  "Static/Vegetation/PlantsAndFlowers/Materials/Corn/T_Corn01_orm": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Vegetation/PlantsAndFlowers/Materials/Empodium/T_Empodium_n": {
+   "brand": [
+    "AD_",
+    "aD_"
+   ]
+  },
+  "Static/Vegetation/PlantsAndFlowers/Materials/Empodium/T_Empodium_rdo": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Vegetation/PlantsAndFlowers/Materials/FlowerPlant/T_FlowerPlant_Leaves_d": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Vegetation/PlantsAndFlowers/Materials/Perwinkle/T_periwinkle_n": {
+   "brand": [
+    "AD_",
+    "Ad_"
+   ]
+  },
+  "Static/Vegetation/PlantsAndFlowers/Materials/Shrub01/T_shrub01_d": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Vegetation/PlantsAndFlowers/Materials/Shrub01/T_shrub01_n": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/Vegetation/PlantsAndFlowers/Materials/Shrub01/T_shrub01_rdo": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Vegetation/PlantsAndFlowers/Phormium/T_Phormium_Normal": {
+   "brand": [
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/Vegetation/PlantsAndFlowers/Phormium/T_Phormium_RDO": {
+   "font": [
+    ".otF"
+   ],
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Vegetation/PlantsAndFlowers/Phormium/T_Phormium_d": {
+   "brand": [
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/Vegetation/PlantsAndFlowers/Phormium/T_Phormium_sss": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/PlantsAndFlowers/SM_Fence_Corn": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Vegetation/PlantsAndFlowers/SM_shrub01_I": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Vegetation/Trees/00_IndividualComponents/Cypress02/T_Cypress02_Leaf_B_n": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Vegetation/Trees/00_IndividualComponents/Palm/T_Palm_Trunk_n": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Vegetation/Trees/00_IndividualComponents/Pine02_03/T_Pine02_Trunk_n": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/Trees/00_IndividualComponents/SmallTree/T_smallTree01_branch_d": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/Trees/00_IndividualComponents/SmallTree/T_smallTree01_branch_n": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/Trees/00_IndividualComponents/SmallTree/T_smallTree01_d": {
+   "brand": [
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/Vegetation/Trees/00_IndividualComponents/SmallTree/T_smallTree01_leaves_n": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/Trees/00_IndividualComponents/SmallTree/T_smallTree01_n": {
+   "brand": [
+    "ad_",
+    "lOGO"
+   ]
+  },
+  "Static/Vegetation/Trees/SM_AcerSaccharum01_A": {
+   "brand": [
+    "Ad_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/Trees/SM_AcerSaccharum01_B": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_"
+   ]
+  },
+  "Static/Vegetation/Trees/SM_AcerSaccharum01_S_D": {
+   "font": [
+    ".OTF"
+   ],
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/Trees/SM_AcerSaccharum01_S_E": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/Trees/SM_AcerSaccharum01_S_F": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/Trees/SM_Cypress02_A": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "LOgo",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/Trees/SM_PalmTree03_A": {
+   "brand": [
+    "Ad_",
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/Trees/SM_PalmTree03_B": {
+   "brand": [
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/Trees/SM_PalmTree03_C": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Vegetation/Trees/SM_PalmTree03_D": {
+   "brand": [
+    "AD_",
+    "Ad_"
+   ]
+  },
+  "Static/Vegetation/Trees/SM_PalmTreeBase03_A": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Vegetation/Trees/SM_PalmTreeBase03_B": {
+   "brand": [
+    "AD_",
+    "Ad_"
+   ]
+  },
+  "Static/Vegetation/Trees/SM_PalmTreeBase03_C": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Vegetation/Trees/SM_PalmTreeBase03_D": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Wall/00_LegacyAssets/Materials/ParkWall/T_ParkWallCorner_d": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Wall/00_LegacyAssets/Materials/ParkWall/T_ParkWallCorner_r": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Wall/00_LegacyAssets/Materials/ParkWall_01/T_ParkWall_01_v1_c1": {
+   "speedtree": [
+    ".Spt"
+   ],
+   "brand": [
+    "Ad_",
+    "ad_"
+   ]
+  },
+  "Static/Wall/00_LegacyAssets/Materials/ParkWall_01/T_ParkWall_01_v1_c2": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Wall/00_LegacyAssets/Materials/ParkWall_01/T_ParkWall_01_v1_c3": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Wall/00_LegacyAssets/Materials/ParkWall_01/T_ParkWall_01_v1_c4": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Wall/00_LegacyAssets/Materials/ParkWall_01/T_ParkWall_01_v1_orm1": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Wall/00_LegacyAssets/Materials/ParkWall_01/T_ParkWall_01_v1_orm2": {
+   "brand": [
+    "AD_",
+    "aD_",
+    "loGo"
+   ]
+  },
+  "Static/Wall/00_LegacyAssets/Materials/ParkWall_01/T_ParkWall_01_v1_orm3": {
+   "brand": [
+    "Ad_",
+    "ad_"
+   ]
+  },
+  "Static/Wall/00_LegacyAssets/Materials/ParkWall_01/T_ParkWall_01_v1_orm4": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Wall/00_LegacyAssets/Materials/Wall02/T_Wall02_orm": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Wall/00_LegacyAssets/Materials/Wall05/T_Wall05_orm": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Wall/00_LegacyAssets/Materials/Wall06/T_Wall06_orm": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Wall/00_LegacyAssets/Materials/Wall12/MI_Wall12": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Wall/00_LegacyAssets/Materials/Wall13/T_Wall13_d": {
+   "brand": [
+    "AD_",
+    "ad_"
+   ]
+  },
+  "Static/Wall/00_LegacyAssets/Materials/Wall13/T_Wall13_n": {
+   "brand": [
+    "aD_"
+   ]
+  },
+  "Static/Wall/00_LegacyAssets/Materials/Wall13/T_Wall13_orm": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Wall/BarrierCurb/T_BarrierCurb_ORM": {
+   "brand": [
+    "Ad_",
+    "ad_"
+   ]
+  },
+  "Static/Wall/BarrierCurb/T_BarrierCurb_n": {
+   "brand": [
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Wall/City_Wall/T_City_Wall_01_v1_ORM": {
+   "brand": [
+    "AD_"
+   ]
+  },
+  "Static/Wall/City_Wall/T_City_Wall_01_v1_d": {
+   "brand": [
+    "Ad_"
+   ]
+  },
+  "Static/Wall/City_Wall/T_City_Wall_01_v1_n": {
+   "brand": [
+    "AD_",
+    "Ad_",
+    "ad_"
+   ]
+  },
+  "Static/Wall/City_Wall/T_City_Wall_01_v2_d": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Wall/City_Wall/T_City_Wall_01_v2_n": {
+   "brand": [
+    "ad_"
+   ]
+  },
+  "Static/Wall/DecalBarrierCurb/T_CurbDecal_n": {
+   "brand": [
+    "aD_",
+    "ad_"
+   ]
+  },
+  "Static/Wall/DecalBarrierCurb/T_CurbDecal_orm": {
+   "brand": [
+    "ad_"
+   ]
+  }
+ }
+}

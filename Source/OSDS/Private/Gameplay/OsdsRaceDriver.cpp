@@ -57,6 +57,19 @@ void FOsdsRaceDriver::Init(const FOsdsRacingLine* InLine, const FOsdsLineCar& In
 	Line->PlanSpeed(Mine, Plan);
 }
 
+double FOsdsRaceDriver::TractionThrottle(const FOsdsLineCar& Car, double GripShare, double SpeedMps, double Lateral)
+{
+	// About 0.6 of the weight is on the driven rear tyres on the power, and the first gears' push is about the wheel
+	// power at 35 m/s (the Formula car: 18 kN; estimates). Never under 0.15: that much only holds the speed.
+	const double HoldN = 0.6 * Car.GripG * GripShare * Car.MassKg * G * FMath::Sqrt(FMath::Max(1.0 - Lateral * Lateral, 0.0));
+	return FMath::Clamp(HoldN * FMath::Max(SpeedMps, 35.0) / FMath::Max(Car.WheelPowerW, 1.0), 0.15, 1.0);
+}
+
+bool FOsdsRaceDriver::KeepsOut(double AheadM, double MyMps, double TheirMps)
+{
+	return FMath::Abs(AheadM) < 10.0 || (AheadM > 0.0 && AheadM < 10.0 + 2.0 * FMath::Max(MyMps - TheirMps, 0.0));
+}
+
 FOsdsRaceDriverControls FOsdsRaceDriver::Drive(const FOsdsRaceDriverView& View, double DeltaS)
 {
 	FOsdsRaceDriverControls Out;
@@ -174,7 +187,9 @@ FOsdsRaceDriverControls FOsdsRaceDriver::Drive(const FOsdsRaceDriverView& View, 
 	if (Err > 0.0)
 	{
 		// On the power: firmly when well under, gently near the target; held back while still turning hard.
-		const double Cap = FMath::Lerp(1.0, Skill.ExitThrottle, Lateral) * FMath::Lerp(0.15, 1.0, Calm);
+		// While turning, no more than the driven tyres still hold: the Formula car's first gear gives about three times
+		// that, and its drivers spun in COTA's first hairpin and blocked it (2026-12-20). In a full slide, none at all.
+		const double Cap = FMath::Min(FMath::Lerp(1.0, Skill.ExitThrottle, Lateral), FMath::Lerp(1.0, TractionThrottle(Car, Skill.GripShare, V, Lateral), FMath::SmoothStep(0.1, 0.3, Lateral))) * Calm;
 		Out.Throttle = static_cast<float>(FMath::Clamp(0.25 + 0.35 * Err, 0.0, Cap));
 	}
 	else

@@ -184,6 +184,8 @@ private:
 	void Strokes(const TArray<TArray<FVector2D>>& In, const FVector2D& Origin, float Size, const FLinearColor& Color, float Thickness);
 	void Quad(const FVector2D& A, const FVector2D& B, const FVector2D& C, const FVector2D& D, const FLinearColor& Color);
 	FVector2D Measure(const FString& Text, OsdsTheme::EWeight Weight, float Px) const;
+	/** The size TextAt draws with bTabular: every digit as wide as a 0 (a 1 alone is much narrower). */
+	FVector2D MeasureTabular(const FString& Text, OsdsTheme::EWeight Weight, float Px) const;
 	/** The text, shortened with an ellipsis when it is wider than MaxW (pixels on the canvas). */
 	FString FitText(const FString& Text, OsdsTheme::EWeight Weight, float Px, float MaxW) const;
 	/**

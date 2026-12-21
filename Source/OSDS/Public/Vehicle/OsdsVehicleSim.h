@@ -77,6 +77,20 @@ struct FOsdsGroundHit
 	 *  it, or the steep part of a kerb's concrete). */
 	uint8 SurfaceKind = 0;
 	bool bKerb = false;
+	/**
+	 * The surface in detail (EOsdsSurfaceType, OsdsSurfaces): with it the sim works out the grip (SurfaceGrip is then
+	 * only a further multiplier, 1 on a world tile), the sliding friction, the rolling resistance and the wet loss at
+	 * the tyre's speed. A thin strip (paint, crack seal) under StripShare of the footprint, the share of the wet-road
+	 * loss (0 dry), and a race track's rubber and marbles under the tyre (0-1).
+	 */
+	uint8 SurfaceType = 0;
+	uint8 StripType = 0;
+	double StripShare = 0.0;
+	double WetShare = 0.0;
+	double Rubber = 0.0;
+	double Marbles = 0.0;
+	/** Set by the sim before the query: the radius (m) of the tread footprint one ray stands for. */
+	double FootprintM = 0.0;
 	/** Road roughness under the tyre (m, + raises the road) and its rate (m/s). */
 	double RoadProfileM = 0.0;
 	double RoadProfileRateMps = 0.0;
@@ -106,9 +120,23 @@ struct FOsdsWheelState
 	/** Wheel lean, positive with its top to the car's right (camber and caster). */
 	double InclinationRad = 0.0;
 	double FrictionCoefficient = 0.0;
+	/** The tyre model's peak force along and across the wheel at this load (N), and the slip angle of the side peak; for telemetry. */
+	double LimitForwardN = 0.0;
+	double LimitSideN = 0.0;
+	double PeakSlipAngleRad = 0.14;
 	double SurfaceGrip = 1.0;
 	uint8 SurfaceKind = 0;
 	bool bKerb = false;
+	/** The surface in detail (EOsdsSurfaceType), the strip under the tread and its share, the surface's sliding
+	 *  friction against the tyre data's, its rolling resistance scale and soft-bed drag (g), rubber and marbles. */
+	uint8 SurfaceType = 0;
+	uint8 StripType = 0;
+	double StripShare = 0.0;
+	double SurfaceSlide = 1.0;
+	double SurfaceCrr = 1.0;
+	double SurfaceDragG = 0.0;
+	double Rubber = 0.0;
+	double Marbles = 0.0;
 	double ForwardSpeedMps = 0.0;
 	double LateralSpeedMps = 0.0;
 	/** Interval-mean tyre forces in the wheel's ground frame. */
@@ -135,6 +163,10 @@ struct FOsdsVehicleSimState
 	FOsdsWheelState Wheels[4];
 	double EngineRpm = 850.0;
 	double EngineOmegaRadPerSecond = 89.0;
+	/** Fuel aboard (kg); the car's mass follows it (FOsdsVehicleSim::GetMassKg). */
+	double FuelKg = 0.0;
+	/** Each axle's downforce against its static-height value (ride-height aero; 1 when off). */
+	double AeroHeightGain[2] = { 1.0, 1.0 };
 	/** The turbo's boost now (psi over the air outside, 0..the car's TurboBoostPsi), and the manifold
 	 *  pressure a boost gauge reads (psi, below 0 is vacuum: about -10 psi at a closed throttle). */
 	double BoostPsi = 0.0;
@@ -208,6 +240,11 @@ struct FOsdsBodyForces
 	FVector3d WheelPointM[4] = { FVector3d::ZeroVector, FVector3d::ZeroVector, FVector3d::ZeroVector, FVector3d::ZeroVector };
 	FVector3d WheelForceN[4] = { FVector3d::ZeroVector, FVector3d::ZeroVector, FVector3d::ZeroVector, FVector3d::ZeroVector };
 	bool bWheelActive[4] = { false, false, false, false };
+	/** Parts of ForceN, for telemetry: the air's drag, and the downforce at the front and rear axle (+ down). */
+	FVector3d DragN = FVector3d::ZeroVector;
+	double DownforceN[2] = { 0.0, 0.0 };
+	/** Each axle's downforce against its static-height value (ride-height aero; 1 when off). */
+	double AeroHeightGain[2] = { 1.0, 1.0 };
 };
 
 class OSDS_API FOsdsVehicleSim
@@ -236,6 +273,8 @@ public:
 	void QueueManualGearChange(int32 GearStep);
 	/** Return and clear the result of the most recently processed queued shift. */
 	FString ConsumeGearChangeMessage();
+	/** Restart a stalled engine: in neutral, with the clutch down, or in gear with the automatic clutch
+	 *  (it presses the clutch). With the driver's own clutch up in gear it refuses and says why. */
 	void StartEngine();
 	void SelectRatio(int32 Ratio);
 	FString GetGearText() const;
@@ -243,7 +282,10 @@ public:
 
 	// Geometry in the body (root component) frame, Unreal axes, metres.
 	FVector3d GetMountLocalM(int32 WheelIndex) const { return MountsLocalM[WheelIndex]; }
-	FVector3d GetCenterOfMassLocalM() const { return CenterOfMassLocalM; }
+	/** The centre of mass now: the full car's, moved as the tank empties. */
+	FVector3d GetCenterOfMassLocalM() const;
+	/** The car's mass now: the file's, with the fuel burned (or added) since the start. */
+	double GetMassKg() const;
 	/** Godot's car origin: the ground plane at static ride height. */
 	FVector3d GetReferenceOriginLocalM() const { return ReferenceOriginLocalM; }
 	/** Principal moments about the centre of mass, Unreal axes (roll, pitch, yaw). */
@@ -285,11 +327,20 @@ public:
 	/** Another car's wake (OsdsSlipstream.h): shares of the drag and of each axle's downforce, 1 in clean air. */
 	double DragShare = 1.0;
 	double DownforceShare[2] = { 1.0, 1.0 };
+	/** Slip angle of the side force's peak for a car on the older tyre law (found once per car). */
+	double OlderTyrePeakSlipAngleRad = 0.14;
 	FVector3d WindMps = FVector3d::ZeroVector;
 	/** The air's temperature (C): the tyres and brakes cool toward it. */
 	double AirTemperatureC = 20.0;
 	/** Water on the road (0 dry to 1 soaked): cools the tyres. */
 	double RoadWetness = 0.0;
+	/** The sun on the road (OsdsSurfaces::SunShare, 0 at night): each surface warms over the air by what its albedo
+	 *  takes in (OsdsSurfaces::RoadTemperatureFromSun); the tyres trade heat with it and hot asphalt binder grips less. */
+	double SunShare = 0.0;
+	/** A fixed road temperature (C) for benches, over the sun's; below -500: none. */
+	double RoadTemperatureC = -1000.0;
+	/** Years since the race track under the car was laid (negative: none or not known). */
+	double TrackAgeYears = -1.0;
 	/** Tyre and brake heat on (the default). Initialize starts every wheel warm, as the measured car
 	 *  was; the game parks a new car at the air's temperature (SetWheelHeat). */
 	bool bTyreHeat = true;

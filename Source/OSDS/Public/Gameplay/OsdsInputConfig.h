@@ -70,6 +70,7 @@ public:
 	UPROPERTY() TObjectPtr<UInputAction> ToggleLights;
 	UPROPERTY() TObjectPtr<UInputAction> CycleLens;
 	UPROPERTY() TObjectPtr<UInputAction> ToggleStats;
+	UPROPERTY() TObjectPtr<UInputAction> TogglePhysics;
 	UPROPERTY() TObjectPtr<UInputAction> MinimapIn;
 	UPROPERTY() TObjectPtr<UInputAction> MinimapOut;
 	UPROPERTY() TObjectPtr<UInputAction> Tuning;

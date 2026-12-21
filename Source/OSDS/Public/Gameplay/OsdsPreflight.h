@@ -289,6 +289,8 @@ private:
 
 	void DriveTick(AOsdsPlayerController* Player, float DeltaSeconds);
 	void MeasureTick(AOsdsPlayerController* Player, float DeltaSeconds);
+	/** -OsdsPreflightSmokeShow: overrides the robot's pedals in turn, so the tyres smoke as they would for a driver. */
+	void SmokeShowTick(AOsdsPlayerController* Player, APawn* Pawn, float DeltaSeconds);
 	void RequestFrame(APlayerController* Player);
 	void OnFrame(int32 Width, int32 Height, const TArray<FColor>& Pixels);
 	void StoreFrame(int32 Width, int32 Height, const TArray<FColor>& Pixels,
@@ -346,6 +348,13 @@ private:
 	bool bForceSpin = false;
 	float ForceSpinClock = 0.f;
 	bool bForceSpinBrake = false;
+	/** -OsdsPreflightSmokeShow: the robot stops, does a burnout and a launch, locks the brakes from speed, then spins. */
+	bool bSmokeShow = false;
+	int32 SmokePhase = 0;
+	float SmokeClock = 0.f;
+	bool bSmokeHandbrake = false;
+	/** The smoke show's review frames already taken, one bit each. */
+	uint8 SmokeShots = 0;
 	float ReverseNow = 0.f;
 	float AirborneNow = 0.f;
 	float FlippedNow = 0.f;

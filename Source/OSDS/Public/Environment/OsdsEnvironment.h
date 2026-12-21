@@ -75,7 +75,13 @@ public:
 
 	/** Road surface water 0 (dry) to 1 (soaked), for road materials and tyre grip. */
 	UFUNCTION(BlueprintPure, Category = "OSDS|Environment")
-	float GetRoadWetness() const { return RoadWetness; }
+	float GetRoadWetness() const { return RoadWetnessOverride >= 0.0f ? FMath::Min(RoadWetnessOverride, 1.0f) : RoadWetness; }
+
+	/** osds.Weather.RainSky: rain comes with its overcast sky (FOsdsWeather::WithRainSky). */
+	static bool RainBringsClouds();
+
+	/** A test's road water 0..1 for everything that asks: the materials, the grip, the spray. Negative follows the weather. */
+	void SetRoadWetnessOverride(float Water) { RoadWetnessOverride = Water; }
 
 	/** Unit vector toward the sun in the world frame. */
 	UFUNCTION(BlueprintPure, Category = "OSDS|Environment")
@@ -337,7 +343,11 @@ private:
 	float ReferenceEV100 = 15.0f;
 	double ArtificialLux = 0.0;
 	double NaturalGroundLuxFromMoon = 0.0;
+	/** Rain that was falling when the player came has soaked the road already (osds.Weather.RainSoaked). */
+	void SoakIfArriving();
 	float RoadWetness = 0.0f;
+	float RoadWetnessOverride = -1.0f;
+	double SecondsAtPlace = 0.0;
 	float SecondsSinceSkyUpdate = 0.0f;
 	double SimulatedSeconds = 0.0;
 };

@@ -31,6 +31,7 @@ RULE_FILES = [
     "data/knowledge/transitions.json",
     "lab/surface-graph/surface-rules.json",
     "data/look/composite-rules.json",
+    "data/knowledge/brush.json",
 ]
 SURFACE_ID = re.compile(r"surface:[a-z0-9_]+")
 CHANNEL_FIELDS = ["carrier", "meaning", "writer", "readers", "owner", "status"]

@@ -1,16 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {fromArrayBuffer} from 'geotiff';
-import {cacheReader} from './atlas-cache.mjs';
+import {atomic as save,cacheReader} from './atlas-cache.mjs';
 
 const server='https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer';
 const day=86400000, span=40075016.68557849/65536, half=20037508.342789244;
 const tag=(x,y)=>'banks-v1-'+x+'-'+y;
 const read=file=>{try{return JSON.parse(fs.readFileSync(file,'utf8'))}catch{return null}};
-function save(file,bytes){
- const tmp=file+'.'+process.pid+'.'+crypto.randomUUID()+'.tmp';
- try{fs.writeFileSync(tmp,bytes);fs.renameSync(tmp,file)}finally{fs.rmSync(tmp,{force:true})}
-}
 export function selectBareEarth(features){
  if(!Array.isArray(features))return;
  const valid=features.map(f=>f.attributes??{}).filter(a=>a.Source==='USGS'&&a.ProductName==='USGS_3DEP'&&a.DEM_Type===1&&a.LowPS>0&&a.LowPS<=1.01&&Number.isSafeInteger(a.OBJECTID)&&/^North American Vertical Datum of 1988 \(NAVD 88\)$/i.test(a.VerticalDatum)&&typeof a.Name==='string'&&a.Name.length<=128);

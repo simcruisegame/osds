@@ -91,6 +91,8 @@ $GameFiles = @(
     'Static/Static/Town_C/Props/Material/ElectricBox/T_ElectricBox05_N',
     'Static/Static/Town_C/Props/Material/ElectricBox/T_ElectricBox05_ORM',
     'Static/Static/Town_C/Props/SM_ElectricBox05',
+    # The guard rail's own material (SM_Guardrail02; OSDS draws the rail in its own steel).
+    'Static/GenericMaterials/00_LegacyMaterials/M_BasicMaterial',
     'Blueprints/Weather/Materials/WeatherMaterialParameters',
     'Static/FX/Particles/Rain/T_Rain_Ripples_n'
 )

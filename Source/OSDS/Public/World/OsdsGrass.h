@@ -98,7 +98,8 @@ namespace OsdsGrass
 	OSDS_API void TurfTrackGrounds(FOsdsTileBuild& B, double TileSizeM);
 
 	/** Bakes B.GrassMap (worker thread; after the mask is final). Photo: the tile's zoom-14 photograph, may be null. */
-	OSDS_API void BuildMap(const FOsdsTileData& Data, FOsdsTileBuild& B, double TileSizeM, const FOsdsAerialImage* Photo = nullptr);
+	/** Sharp: the tile's own ground photograph (OsdsGroundSkin, 0.3-0.6 m a pixel) when there is one: the blades take their tone from it. */
+	OSDS_API void BuildMap(const FOsdsTileData& Data, FOsdsTileBuild& B, double TileSizeM, const FOsdsAerialImage* Photo = nullptr, const FOsdsAerialImage* Sharp = nullptr);
 
 	/** One tuft of blades (local cm, foot at the origin, 1 m tall, about 0.3 m across), built once. */
 	OSDS_API UStaticMesh* TuftMesh(EKind Kind);

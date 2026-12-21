@@ -58,6 +58,8 @@ const TArray<FOsdsBindingSpec>& UOsdsInputConfig::Bindings()
 		// Not on L3: steering hard presses the stick by accident.
 		{TEXT("CycleHud"), EKeys::Gamepad_FaceButton_Left},
 		{TEXT("ToggleStats"), EKeys::F3},
+		// The physics view; on a pad it is in the pause menu's Settings.
+		{TEXT("TogglePhysics"), EKeys::P},
 		// The lens is F6 and the road atlas's View setting only: the left-stick click is pressed by
 		// accident in hard steering, and a lens change mid-corner is not harmless (the 2.0.0 playtest).
 		{TEXT("CycleLens"), EKeys::F6},
@@ -106,6 +108,7 @@ UOsdsInputConfig* UOsdsInputConfig::Create(UObject* Outer)
 		{TEXT("ToggleLights"), EInputActionValueType::Boolean, &UOsdsInputConfig::ToggleLights},
 		{TEXT("CycleLens"), EInputActionValueType::Boolean, &UOsdsInputConfig::CycleLens},
 		{TEXT("ToggleStats"), EInputActionValueType::Boolean, &UOsdsInputConfig::ToggleStats},
+		{TEXT("TogglePhysics"), EInputActionValueType::Boolean, &UOsdsInputConfig::TogglePhysics},
 		{TEXT("MinimapIn"), EInputActionValueType::Boolean, &UOsdsInputConfig::MinimapIn},
 		{TEXT("MinimapOut"), EInputActionValueType::Boolean, &UOsdsInputConfig::MinimapOut},
 		{TEXT("Tuning"), EInputActionValueType::Boolean, &UOsdsInputConfig::Tuning},

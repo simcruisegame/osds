@@ -17,4 +17,6 @@ namespace OsdsAudioMix
 	OSDS_API float Engine();
 	/** Master x world: road noise and traffic. */
 	OSDS_API float World();
+	/** osds.Audio.TyreSound: 1 the 4.3 tyre and road sound (fitted to measured spectra), 0 the 4.2 sound. */
+	OSDS_API int32 TyreSoundModel();
 }

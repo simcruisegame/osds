@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "about": "4.3 ground ownership. Higher wins. Road and junction add FOsdsRoadNetwork class rank (1 to 7). Equal scores keep builder order, including oval loop preference.",
+  "priority": {
+    "track": 60,
+    "pit_apron": 50,
+    "road": 30,
+    "junction": 30,
+    "walk_shoulder": 24,
+    "driveway": 22,
+    "parking_plaza": 20,
+    "path": 10
+  }
+}

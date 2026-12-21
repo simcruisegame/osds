@@ -2,10 +2,14 @@
 
 #include "Gameplay/OsdsFilmCamera.h"
 
+#include "Environment/OsdsPerfSampler.h"
 #include "Camera/CameraTypes.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
-#include "GameFramework/Actor.h"
+#include "GameFramework/Pawn.h"
+#include "Gameplay/OsdsDriveTest.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -14,10 +18,45 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsFilm, Log, All);
 
+static double GFilmClockS = -1.0e6;
+// Frames still to grab while the dump is held (the window minimized or smaller than at the start).
+static int32 GFilmHeldFrames = 0;
+static FIntPoint GFilmSize = FIntPoint::ZeroValue;
+
+bool FOsdsFilmCamera::CanGrab(const FIntPoint& Wanted, const FIntPoint& Now)
+{
+	// The movie dump copies a fixed region of the back buffer each frame; when the window is minimized the back
+	// buffer shrinks to 8 x 8 and the copy runs past it (D3D12 assert, RHIThread crash, 2026-12-21). Hold the
+	// grab until the window is back at the size the shot began with.
+	return Now.X >= Wanted.X && Now.Y >= Wanted.Y && Now.X > 8 && Now.Y > 8;
+}
+
+static FIntPoint FilmViewportSize()
+{
+	return GEngine && GEngine->GameViewport && GEngine->GameViewport->Viewport ? GEngine->GameViewport->Viewport->GetSizeXY() : FIntPoint::ZeroValue;
+}
+
+double FOsdsFilmCamera::ClockS() { return GFilmClockS; }
+
 bool FOsdsFilmCamera::IsOn()
 {
 	static const bool bOn = [] { FString S; return FParse::Value(FCommandLine::Get(), TEXT("OsdsFilm="), S, false); }();
 	return bOn;
+}
+
+bool FOsdsFilmCamera::IsPlayerView()
+{
+	static const bool bOn = IsOn() && FParse::Param(FCommandLine::Get(), TEXT("OsdsFilmPlayer"));
+	return bOn;
+}
+
+int32 FOsdsFilmCamera::UpdatePlayerView(double SpeedMps, double Dt)
+{
+	if (!bRead) Read();
+	Record(SpeedMps, Dt);
+	ShotS += Dt;
+	if (ShotS >= CutS) { ShotS = 0.0; ++Shot; }
+	return Views[Shot % Views.Num()];
 }
 
 double FOsdsFilmCamera::FovFor(double DistanceM, double Share)
@@ -32,17 +71,30 @@ void FOsdsFilmCamera::Read()
 	FParse::Value(FCommandLine::Get(), TEXT("OsdsFilm="), List, false);
 	TArray<FString> Parts;
 	List.ParseIntoArray(Parts, TEXT(","));
-	for (const FString& P : Parts) Angles.Add(static_cast<EAngle>(FMath::Clamp(FCString::Atoi(*P), 0, static_cast<int32>(EAngle::Count) - 1)));
-	if (Angles.IsEmpty()) Angles.Add(EAngle::Trackside);
+	for (const FString& P : Parts)
+	{
+		Views.Add(FCString::Atoi(*P));
+		Angles.Add(static_cast<EAngle>(FMath::Clamp(Views.Last(), 0, static_cast<int32>(EAngle::Count) - 1)));
+	}
+	if (Angles.IsEmpty()) { Angles.Add(EAngle::Trackside); Views.Add(0); }
 	FParse::Value(FCommandLine::Get(), TEXT("OsdsFilmCut="), CutS);
+	bStill = FParse::Param(FCommandLine::Get(), TEXT("OsdsFilmStill"));
 	bPack = FParse::Param(FCommandLine::Get(), TEXT("OsdsFilmPack"));
 	FParse::Value(FCommandLine::Get(), TEXT("OsdsFilmFrom="), FromS);
 	FParse::Value(FCommandLine::Get(), TEXT("OsdsFilmFor="), ForS);
 }
 
-void FOsdsFilmCamera::Record(double SpeedMps, double Dt)
+void FOsdsFilmCamera::Record(double SpeedMps, double Dt, bool bReady)
 {
-	if (MovedS > 0.0 || SpeedMps > 2.0) MovedS += Dt;
+	if (MovedS > 0.0 || (bStill ? bReady : SpeedMps > 2.0)) MovedS += Dt;
+	// The even step from the first move on, not only while recording: on a slow machine the robot drivers would
+	// otherwise steer at a dozen frames a second up to the shot (-OsdsFilmRealTime keeps the real clock).
+	if (MovedS > 0.0 && ForS > 0.0 && !bRecording && !FApp::UseFixedTimeStep() && !FParse::Param(FCommandLine::Get(), TEXT("OsdsFilmRealTime")))
+	{
+		FApp::SetUseFixedTimeStep(true);
+		FApp::SetFixedDeltaTime(1.0 / 60.0);
+	}
+	if (FromS >= 0.0 && MovedS > 0.0) GFilmClockS = MovedS - FromS;
 	if (FromS < 0.0 || ForS <= 0.0) return;
 	if (!bRecording && MovedS >= FMath::Max(FromS, 0.01))
 	{
@@ -53,7 +105,28 @@ void FOsdsFilmCamera::Record(double SpeedMps, double Dt)
 		FApp::SetUseFixedTimeStep(true);
 		FApp::SetFixedDeltaTime(1.0 / 60.0);
 		GIsDumpingMovie = FMath::RoundToInt32(ForS * 60.0);
+		GFilmHeldFrames = 0;
+		GFilmSize = FilmViewportSize();
 		UE_LOG(LogOsdsFilm, Display, TEXT("FILM START %d frames"), GIsDumpingMovie);
+		// -OsdsFilmPerf: the GPU's time over the shot itself (an OsdsPerf line), for an A/B of what is in view.
+		if (FParse::Param(FCommandLine::Get(), TEXT("OsdsFilmPerf"))) FOsdsPerfSampler::Start(TEXT("film"), static_cast<float>(FMath::Max(ForS - 0.2, 0.5)));
+	}
+	else if (bRecording && (GIsDumpingMovie > 0 || GFilmHeldFrames > 0))
+	{
+		const FIntPoint Now = FilmViewportSize();
+		const bool bCan = CanGrab(GFilmSize, Now);
+		if (!bCan && GIsDumpingMovie > 0)
+		{
+			GFilmHeldFrames = GIsDumpingMovie;
+			GIsDumpingMovie = 0;
+			UE_LOG(LogOsdsFilm, Warning, TEXT("FILM HELD: the window is %dx%d, the shot began at %dx%d (minimized?); %d frames wait"), Now.X, Now.Y, GFilmSize.X, GFilmSize.Y, GFilmHeldFrames);
+		}
+		else if (bCan && GFilmHeldFrames > 0)
+		{
+			GIsDumpingMovie = GFilmHeldFrames;
+			GFilmHeldFrames = 0;
+			UE_LOG(LogOsdsFilm, Display, TEXT("FILM RESUMED: %d frames"), GIsDumpingMovie);
+		}
 	}
 	else if (bRecording && GIsDumpingMovie == 0)
 	{
@@ -66,7 +139,7 @@ void FOsdsFilmCamera::Record(double SpeedMps, double Dt)
 void FOsdsFilmCamera::Update(const UWorld& World, const AActor& PlayerCar, const FTransform& PlayerBody, const FVector& PlayerVelocityMps, double Dt, double Aspect, FMinimalViewInfo& View)
 {
 	if (!bRead) Read();
-	Record(PlayerVelocityMps.Size(), Dt);
+	Record(PlayerVelocityMps.Size(), Dt, bStill && OsdsDriveRobot::IsReadyToDrive(&World, Cast<APawn>(&PlayerCar)));
 	ShotS += Dt;
 	if (ShotS >= CutS) { ShotS = 0.0; ++Shot; bNewShot = true; }
 	const EAngle Angle = Angles[Shot % Angles.Num()];
@@ -137,6 +210,26 @@ void FOsdsFilmCamera::Update(const UWorld& World, const AActor& PlayerCar, const
 		Roll = FMath::Lerp(-7.0, 7.0, U);
 		break;
 	}
+	case EAngle::Stands:
+	{
+		// From the inside of the turn, chest high, across the car to the stands outside it (a race runs anticlockwise:
+		// the outside is on the right).
+		Eye = At - Right * 1800.0 - Ahead * 600.0 + FVector(0.0, 0.0, 160.0);
+		Look = At + Right * 5000.0 + Ahead * 2500.0 + FVector(0.0, 0.0, 1400.0);
+		Fov = 70.0;
+		break;
+	}
+	case EAngle::BuildFlight:
+	{
+		// High over the street behind the car, slowly down and along it; the car itself stands still.
+		if (!bRecording || PlaceAt.IsZero()) { PlaceAt = At; PlaceAhead = Ahead; }
+		const double U = bRecording ? FMath::Clamp(ShotS / FMath::Max(CutS, 0.1), 0.0, 1.0) : 0.0, E = U * U * (3.0 - 2.0 * U) * 0.5 + U * 0.5;
+		const FVector Across(-PlaceAhead.Y, PlaceAhead.X, 0.0);
+		Eye = PlaceAt - PlaceAhead * FMath::Lerp(9500.0, 5200.0, E) + Across * FMath::Lerp(2800.0, 0.0, E) + FVector(0.0, 0.0, FMath::Lerp(6500.0, 3000.0, E));
+		Look = PlaceAt + PlaceAhead * FMath::Lerp(5000.0, 4500.0, E);
+		Fov = 62.0;
+		break;
+	}
 	default:
 	{
 		// Beside the road where the car will be a second from now; a new stand once it is well past.
@@ -166,6 +259,7 @@ void FOsdsFilmCamera::Update(const UWorld& World, const AActor& PlayerCar, const
 		FCollisionQueryParams Params(SCENE_QUERY_STAT(OsdsFilmGround), false, &Car);
 		if (World.LineTraceSingleByChannel(Hit, Eye + FVector(0.0, 0.0, 200.0), Eye - FVector(0.0, 0.0, 300.0), ECC_Visibility, Params)) Eye.Z = FMath::Max(Eye.Z, Hit.ImpactPoint.Z + 25.0);
 	}
+	bCut = bNewShot;
 	bNewShot = false;
 	View.Location = Eye;
 	View.Rotation = (Look - Eye).Rotation();

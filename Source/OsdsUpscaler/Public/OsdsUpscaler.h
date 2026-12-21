@@ -27,4 +27,22 @@ namespace OsdsUpscaler
 
 	/** NVSDK_NGX_DLSS_Hint_Render_Preset for "E".."M" (any case); 0 (the SDK default) otherwise. */
 	OSDSUPSCALER_API int32 ParseDlssPreset(const FString& Letter);
+
+	/**
+	 * Frame generation: AMD FSR (Plugins/FSR, MIT) shows one made-up frame between each two real ones.
+	 * It sits after whichever upscaler draws (TSR or DLSS) and does not change it. Off by default; the
+	 * switch is osds.Graphics.FrameGen (0/1), set at the start from -OsdsFrameGen=0|1 or the saved
+	 * preference "frame_gen" (test runs with -unattended ignore the preference).
+	 */
+	/** The FSR plugin is loaded and the renderer is D3D12. */
+	OSDSUPSCALER_API bool IsFrameGenAvailable();
+	/** The switch is on (whether or not this PC can run it). */
+	OSDSUPSCALER_API bool WantsFrameGen();
+	/** Frame generation draws now: the switch is on and the plugin can run. */
+	OSDSUPSCALER_API bool IsFrameGenOn();
+	/** Turns the switch on or off now. FSR's own paced swap chain is chosen at the start only, so a
+	 *  switch turned on mid-run presents through Unreal's swap chain until the next start. */
+	OSDSUPSCALER_API void SetFrameGen(bool bOn);
+	/** FSR's paced swap chain was turned on at the start. */
+	OSDSUPSCALER_API bool IsFrameGenPaced();
 }

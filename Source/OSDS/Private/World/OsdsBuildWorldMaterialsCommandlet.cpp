@@ -1,9 +1,11 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "World/OsdsBuildWorldMaterialsCommandlet.h"
+#include "World/OsdsBrush.h"
 
 #include "Materials/Material.h"
 #include "HAL/FileManager.h"
+#include "Misc/ConfigCacheIni.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "UObject/Package.h"
@@ -17,9 +19,11 @@
 #include "World/OsdsWorldResources.h"
 #include "World/OsdsCarlaCatalog.h"
 #include "World/OsdsCookList.h"
+#include "Engine/PrimaryAssetLabel.h"
 #include "World/OsdsStreetProps.h"
 #include "Engine/StaticMesh.h"
 #include "Environment/OsdsRain.h"
+#include "Gameplay/OsdsTyreEffects.h"
 #include "Gameplay/OsdsTyreMarks.h"
 #include "Gameplay/OsdsUiPanel.h"
 #include "Gameplay/OsdsDunk.h"
@@ -79,7 +83,46 @@ int32 UOsdsBuildWorldMaterialsCommandlet::Main(const FString& Params)
 		UPackage* Package = CreatePackage(*PackagePath);
 		UOsdsCookList* List = NewObject<UOsdsCookList>(Package, TEXT("DA_OsdsCarlaCookList"), RF_Public | RF_Standalone);
 		TArray<FString> Paths;
-		for (const FOsdsCarlaEntry& E : OsdsCarlaCatalog::Entries()) Paths.Add(E.Path);
+		// The Light install: every model but the asset map's Full tier (docs/asset-map.md, "Tiers and chunks").
+		TArray<FString> FullPaths;
+		for (const FOsdsCarlaEntry& E : OsdsCarlaCatalog::Entries())
+		{
+			if (E.Path.EndsWith(TEXT(".glb"))) continue;
+			(E.Tier == TEXT("full") ? FullPaths : Paths).AddUnique(E.Path);
+		}
+		for (const FString& Light : Paths) FullPaths.Remove(Light);
+		bool bGenerateChunks = false;
+		GConfig->GetBool(TEXT("/Script/UnrealEd.ProjectPackagingSettings"), TEXT("bGenerateChunks"), bGenerateChunks, GGameIni);
+		// The single installer cooks both tiers through hard references. With chunks, the label puts Full in chunk 1.
+		if (!bGenerateChunks)
+		{
+			Paths.Append(FullPaths);
+		}
+		else if (!FullPaths.IsEmpty())
+		{
+			const FString LabelPath = TEXT("/Game/World/Materials/PAL_OsdsCarlaFull");
+			UPackage* LabelPackage = CreatePackage(*LabelPath);
+			UPrimaryAssetLabel* Label = NewObject<UPrimaryAssetLabel>(LabelPackage, TEXT("PAL_OsdsCarlaFull"), RF_Public | RF_Standalone);
+			Label->bLabelAssetsInMyDirectory = false;
+			Label->Rules.ChunkId = 1;
+			Label->Rules.Priority = 1;
+			Label->Rules.CookRule = EPrimaryAssetCookRule::AlwaysCook;
+			for (const FString& Path : FullPaths) Label->ExplicitAssets.Add(TSoftObjectPtr<UObject>(FSoftObjectPath(Path)));
+			LabelPackage->MarkPackageDirty();
+			const FString LabelFile = FPackageName::LongPackageNameToFilename(LabelPath, FPackageName::GetAssetPackageExtension());
+			FSavePackageArgs LabelArgs;
+			LabelArgs.TopLevelFlags = RF_Public | RF_Standalone;
+			LabelArgs.SaveFlags = SAVE_NoError;
+			if (UPackage::SavePackage(LabelPackage, Label, *LabelFile, LabelArgs))
+			{
+				UE_LOG(LogOsdsMaterials, Display, TEXT("Saved %s (%d Full-tier CARLA models, chunk 1)"), *LabelFile, FullPaths.Num());
+			}
+			else
+			{
+				UE_LOG(LogOsdsMaterials, Error, TEXT("Could not save %s"), *LabelFile);
+				++Failures;
+			}
+		}
 		Paths.Append(AOsdsSignals::CarlaMeshPaths());
 		Paths.Add(TEXT("/Game/Carla/Static/GenericMaterials/Facade/Textures/T_Brick_02_d.T_Brick_02_d"));
 		Paths.Add(TEXT("/Game/Carla/Static/GenericMaterials/Facade/Textures/T_Facade05_d.T_Facade05_d"));
@@ -153,7 +196,10 @@ int32 UOsdsBuildWorldMaterialsCommandlet::Main(const FString& Params)
 	SaveCopy(OsdsCarMirror::Get(), TEXT("/Game/Vehicle/Materials/M_OsdsCarMirror"));
 	SaveCopy(OsdsLowBeamPattern::Get(), TEXT("/Game/Vehicle/Materials/LF_OsdsLowBeam"));
 	SaveCopy(OsdsRain::GetMaterial(), FPackageName::ObjectPathToPackageName(FString(OsdsRain::MaterialPath())));
+	SaveCopy(UOsdsTyreEffects::GetMaterial(), FPackageName::ObjectPathToPackageName(FString(UOsdsTyreEffects::MaterialPath())));
 	SaveCopy(UOsdsTyreMarks::GetMaterial(), FPackageName::ObjectPathToPackageName(FString(UOsdsTyreMarks::MaterialPath())));
+	SaveCopy(OsdsBrush::MarkMaster(), FPackageName::ObjectPathToPackageName(OsdsBrush::MarkMaterialPath()));
+	SaveCopy(OsdsBrush::ThingMaster(), FPackageName::ObjectPathToPackageName(OsdsBrush::ThingMaterialPath()));
 	// The land to the horizon (World/OsdsRegionalTerrain).
 	SaveCopy(AOsdsRegionalTerrain::BuildMaterial(GetTransientPackage(), TEXT("M_OsdsLandscapeBuild"), RF_Transient),
 		FPackageName::ObjectPathToPackageName(AOsdsRegionalTerrain::MaterialPath()));
@@ -164,6 +210,10 @@ int32 UOsdsBuildWorldMaterialsCommandlet::Main(const FString& Params)
 		FPackageName::ObjectPathToPackageName(AOsdsTrees::LeafMaterialPath()));
 	SaveCopy(AOsdsTrees::BuildBarkMaterial(GetTransientPackage(), TEXT("M_OsdsTreeBarkBuild"), RF_Transient),
 		FPackageName::ObjectPathToPackageName(AOsdsTrees::BarkMaterialPath()));
+	SaveCopy(AOsdsTrees::BuildLeafMaterial(GetTransientPackage(), TEXT("M_OsdsTreeModelLeafBuild"), RF_Transient, true),
+		FPackageName::ObjectPathToPackageName(AOsdsTrees::LeafMaterialPath(true)));
+	SaveCopy(AOsdsTrees::BuildBarkMaterial(GetTransientPackage(), TEXT("M_OsdsTreeModelBarkBuild"), RF_Transient, true),
+		FPackageName::ObjectPathToPackageName(AOsdsTrees::BarkMaterialPath(true)));
 	// Grass blades (World/OsdsGrassField).
 	SaveCopy(AOsdsGrassField::BuildMaterial(GetTransientPackage(), TEXT("M_OsdsGrassBladeBuild"), RF_Transient),
 		FPackageName::ObjectPathToPackageName(AOsdsGrassField::MaterialPath()));

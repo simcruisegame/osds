@@ -29,7 +29,7 @@ enum class EOsdsMenuRow : uint8
 	// Seat & view
 	Lens, HeadMotion, ScreenSize, EyeDistance, Seat,
 	// Settings
-	Sound, MasterVolume, EngineVolume, WorldVolume, HudLevel, HudMap, TrackHelpers, SpeedUnits, Rumble, StickSpeed, StickResponse, StickDeadZone, Trigger, Graphics, Upscaler, Season, UpdateCheck, StartScreen,
+	Sound, MasterVolume, EngineVolume, WorldVolume, HudLevel, HudMap, TrackHelpers, PhysicsView, SpeedUnits, Rumble, StickSpeed, StickResponse, StickDeadZone, Trigger, Graphics, Upscaler, FrameGen, Season, UpdateCheck, StartScreen,
 	KeepPlaces, PlacesSpace, ClearPlaces,
 	// Not a row: X on the Drive page while a route is on.
 	EndRoute,

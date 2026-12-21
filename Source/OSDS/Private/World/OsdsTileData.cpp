@@ -483,6 +483,34 @@ FOsdsBuildingFactsCount ApplyBuildingFacts(FOsdsTileData& Data, const TSharedPtr
 		}
 		return Out;
 	};
+	// Mapped parking lots: ground, drawn as pavement (OsdsGroundLots).
+	const TArray<TSharedPtr<FJsonValue>>* Lots = nullptr;
+	if (Reply->TryGetArrayField(TEXT("parking"), Lots))
+	{
+		for (const TSharedPtr<FJsonValue>& Lot : *Lots)
+		{
+			const TArray<TSharedPtr<FJsonValue>>* Rings = nullptr;
+			if (!Lot.IsValid() || !Lot->TryGetArray(Rings)) continue;
+			FOsdsLandPolygon Land;
+			Land.Layer = Land.Class = TEXT("parking");
+			for (const TSharedPtr<FJsonValue>& RingValue : *Rings)
+			{
+				const TArray<TSharedPtr<FJsonValue>>* Points = nullptr;
+				TArray<FVector2d> Ring;
+				if (RingValue.IsValid() && RingValue->TryGetArray(Points))
+				{
+					for (const TSharedPtr<FJsonValue>& Point : *Points)
+					{
+						const TArray<TSharedPtr<FJsonValue>>* Xy = nullptr;
+						if (Point.IsValid() && Point->TryGetArray(Xy) && Xy->Num() == 2) Ring.Add(FVector2d((*Xy)[0]->AsNumber(), (*Xy)[1]->AsNumber()));
+					}
+				}
+				if (Ring.Num() >= 3) Land.Rings.Add(MoveTemp(Ring));
+				else if (Land.Rings.IsEmpty()) break; // no outline: its holes say nothing
+			}
+			if (Land.Rings.Num() > 0) { Data.Land.Add(MoveTemp(Land)); ++Count.Parking; }
+		}
+	}
 	TSet<int32> Seen;
 	for (const TSharedPtr<FJsonObject>& Change : Records(TEXT("updates")))
 	{

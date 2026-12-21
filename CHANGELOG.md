@@ -2,6 +2,20 @@
 
 The short version of each release, newest first. Every release has full notes in [docs/release/notes/](docs/release/notes/). OSDS was called SimCruise up to 2.0.3 and Sunday Driver up to 1.0.8 ([history](docs/history.md)).
 
+## 4.3.0 (2026-12-21, prerelease)
+
+**New race rules, more detailed tracks, and tyres that feel the road.**
+
+- Race lengths, stages, overtime, cautions and safety cars.
+- Updated Bristol banking, mapped grandstands and more detailed track grounds.
+- Race car fuel use, brake heat, ride-height effects and oval setups.
+- More surface types, wet grip, track rubber and new tyre sounds.
+- Close ground detail and wear from the Brush of God.
+- CARLA street furniture and fences placed using map data.
+- Optional AMD FSR frame generation.
+
+[Full notes](docs/release/notes/4.3.0.md)
+
 ## 4.2.0 (2026-12-19)
 
 **Places you can recognize, racing worth a second lap, and a cockpit for a menu.**

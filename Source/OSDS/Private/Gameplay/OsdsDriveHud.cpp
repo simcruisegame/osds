@@ -326,6 +326,15 @@ FVector2D FOsdsDriveHud::Measure(const FString& Text, EWeight Weight, float Px) 
 	return FontMeasure->Measure(Text, HudFontInfo(Weight, P(Px)), 1.f);
 }
 
+FVector2D FOsdsDriveHud::MeasureTabular(const FString& Text, EWeight Weight, float Px) const
+{
+	if (Text.IsEmpty()) return FVector2D::ZeroVector;
+	const double Digit = Measure(TEXT("0"), Weight, Px).X;
+	double W = 0.0;
+	for (const TCHAR Ch : Text) W += FChar::IsDigit(Ch) ? Digit : Measure(FString(1, &Ch), Weight, Px).X;
+	return FVector2D(W, Measure(Text, Weight, Px).Y);
+}
+
 float FOsdsDriveHud::TextAt(const FString& Text, EWeight Weight, float Px, float X, float Y, const FLinearColor& Color, int32 Align, bool bTabular, bool bShadow)
 {
 	if (Text.IsEmpty() || !Canvas) return 0.f;
@@ -350,10 +359,10 @@ float FOsdsDriveHud::TextAt(const FString& Text, EWeight Weight, float Px, float
 	}
 	// One width for every digit, so the speed does not jitter as it changes.
 	const float Digit = Measure(TEXT("0"), Weight, Px).X;
-	float W = 0.f;
-	for (const TCHAR Ch : Text) W += FChar::IsDigit(Ch) ? Digit : Measure(FString(1, &Ch), Weight, Px).X;
+	const FVector2D Size = MeasureTabular(Text, Weight, Px);
+	const float W = Size.X;
 	float At = Align == 0 ? X : Align == 1 ? X - W * 0.5f : X - W;
-	NoteFit(FBox2D(FVector2D(At, Y), FVector2D(At + W, Y + Measure(Text, Weight, Px).Y)), Text);
+	NoteFit(FBox2D(FVector2D(At, Y), FVector2D(At + W, Y + Size.Y)), Text);
 	for (const TCHAR Ch : Text)
 	{
 		const FString One(1, &Ch);

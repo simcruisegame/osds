@@ -62,15 +62,20 @@
  ],
  "carla": [
   "Static/GenericMaterials/Facade/MI_Brick01",
+  "Static/GenericMaterials/Facade/MI_Brick02",
+  "Static/GenericMaterials/Facade/MI_Brick03",
   "Static/GenericMaterials/Ground/MI_Dirt",
   "Static/GenericMaterials/Ground/MI_Grass_Park",
   "Static/GenericMaterials/Ground/MI_LargeLandscape_Rural",
   "Static/GenericMaterials/Ground/Textures/BeachSand/T_SandBeach_D",
+  "Static/GenericMaterials/Gutters_Curbs/Curb/MI_CurbDirty01",
   "Static/GenericMaterials/Roads/MI_Road_Asphalt_A",
   "Static/GenericMaterials/Roads/MI_Road_Asphalt_B",
   "Static/GenericMaterials/Roads/MI_Road_Asphalt_B_LaneMarkingWhite",
   "Static/GenericMaterials/Roads/MI_Road_Asphalt_B_LaneMarkingYellow",
   "Static/GenericMaterials/Roads/MI_Road_Rural_A",
+  "Static/GenericMaterials/Roads/MI_Road_Rural_A_LaneMarkingWhite",
+  "Static/GenericMaterials/Roads/MI_Road_Rural_A_LaneMarkingYellow",
   "Static/GenericMaterials/Sidewalk/MI_Sidewalk_11"
  ]
 }

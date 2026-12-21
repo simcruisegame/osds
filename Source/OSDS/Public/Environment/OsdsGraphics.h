@@ -89,6 +89,9 @@ struct OSDS_API FOsdsGraphics
 	static bool WantsDlss();
 	/** Saves the player's DLSS choice and applies the current preset again. */
 	static void SetWantsDlss(bool bWants);
+	/** Saves the frame generation choice (osds.Graphics.FrameGen, AMD FSR) and turns it on or off now;
+	 *  the frame cap follows (half the cap in real frames, so the screen still gets the cap). */
+	static void SetWantsFrameGen(bool bWants);
 
 	/** The five choices shown on the Settings page and saved in preferences. */
 	static FString ChoiceName(EOsdsGraphicsChoice Choice);

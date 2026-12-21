@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Gameplay/OsdsDunk.h"
+#include "Gameplay/OsdsDriveHints.h"
 #include "GameFramework/PlayerController.h"
 #include "Gameplay/OsdsDriverShaping.h"
 #include "Gameplay/OsdsHaptics.h"
@@ -208,6 +209,7 @@ protected:
 	void OnToggleLights();
 	void OnCycleLens();
 	void OnToggleStats();
+	void OnTogglePhysics();
 
 	UPROPERTY(Transient)
 	TObjectPtr<UOsdsInputConfig> InputConfig;
@@ -277,6 +279,9 @@ protected:
 	FOsdsHoldRestart RestartHold;
 	/** The car in a lake: cars don't swim. */
 	FOsdsDunk Dunk;
+	/** "Engine stalled: press I" and "Stuck? Press R" when the car will not go. */
+	FOsdsDriveHints DriveHints;
+	void UpdateDriveHints(const FOsdsRawControls& Raw, float DeltaTime);
 	float DunkAtS = -1.f; // -OsdsDunkAt=: captures only
 	FString PendingMessage;
 	float PendingMessageSeconds = 0.f;

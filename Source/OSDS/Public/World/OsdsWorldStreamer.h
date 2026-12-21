@@ -102,6 +102,8 @@ public:
 	 */
 	/** On while a start waits for its tiles. Off: the start pick is done, and the tiles free the road faces it read. */
 	void SetStartBoost(bool bOn);
+	/** The way the car will drive off (tile units, x east, y south): the ground pictures ahead are made first. */
+	FVector2d StartHeading = FVector2d::ZeroVector;
 	/** A start waits (any placement, not only the first): tiles installed from now keep the road faces for the pick. */
 	void HoldRoadTops() { bStartPending = true; }
 	static constexpr int32 StartConcurrentBuilds = 5;

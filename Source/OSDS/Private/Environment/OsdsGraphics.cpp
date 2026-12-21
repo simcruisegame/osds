@@ -4,6 +4,7 @@
 #include "OsdsUpscaler.h"
 #include "RenderUtils.h"
 
+#include "Gameplay/OsdsLatencyProbe.h"
 #include "Gameplay/OsdsPreferences.h"
 #include "HAL/IConsoleManager.h"
 #include "RHIGlobals.h"
@@ -354,4 +355,11 @@ void FOsdsGraphics::SetWantsDlss(bool bWants)
 	OsdsPreferences::SetBool(TEXT("dlss"), bWants);
 	CVarDlss->Set(-1, ECVF_SetByConsole);
 	Apply(Current());
+}
+
+void FOsdsGraphics::SetWantsFrameGen(bool bWants)
+{
+	OsdsPreferences::SetBool(TEXT("frame_gen"), bWants);
+	OsdsUpscaler::SetFrameGen(bWants);
+	OsdsFramePacing::Apply();
 }

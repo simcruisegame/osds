@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "World/OsdsWorldTile.h"
+#include "World/OsdsWorldBuildView.h"
 #include "World/OsdsHitch.h"
 #include "World/OsdsGroundRecipe.h"
 #include "World/OsdsRoadMemory.h"
@@ -8,6 +9,8 @@
 #include "World/OsdsWorldStreamer.h"
 #include "Knowledge/OsdsClimate.h"
 #include "Vehicle/OsdsSurfaceKind.h"
+#include "Vehicle/OsdsSurfaces.h"
+#include "World/OsdsSurfaceStrips.h"
 
 #include "World/OsdsCellContext.h"
 #include "World/OsdsScan.h"
@@ -39,8 +42,10 @@
 #include "HAL/IConsoleManager.h"
 #include "Presentation/OsdsCarAssets.h"
 #include "Presentation/OsdsCarPresentationComponent.h"
+#include "UObject/UObjectIterator.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsWorldResources.h"
+#include "OsdsVenueMeshes.h"
 #include "World/OsdsCarlaCatalog.h"
 #include "World/OsdsStreetProps.h"
 
@@ -52,6 +57,45 @@ namespace
 		TEXT("The AI-painted rooms behind shop, lobby, home and office windows (data/art/rooms). 0: the drawn rooms. Read when a tile is built."));
 	TAutoConsoleVariable<float> CVarPaintedWear(TEXT("osds.World.PaintedWear"), 1.0f,
 		TEXT("How strong the AI-painted wear on walls, roads and ground is (data/art/surfaces), 0 to 1. 0: off. Read when a tile is built. -OsdsNoPaintedWear turns it off from the start."));
+	// The 4.3 look switches: each also changes the tiles already standing (ApplyLookSwitches), for a quick A/B.
+	void ApplyLookSwitches(IConsoleVariable*);
+	TAutoConsoleVariable<float> CVarRoadTone(TEXT("osds.World.RoadTone"), 1.0f,
+		TEXT("1: roads, pavements and bare ground vary in soft fields; 0: the 4.2 look, whose blown-up stone photograph drew white blotches. Live."),
+		FConsoleVariableDelegate::CreateStatic(&ApplyLookSwitches));
+	TAutoConsoleVariable<int32> CVarWallStain(TEXT("osds.World.WallStain"), 1,
+		TEXT("1: wall stains at true scale, by material; 0: the 4.2 stains; 2: none. Live."),
+		FConsoleVariableDelegate::CreateStatic(&ApplyLookSwitches));
+	TAutoConsoleVariable<int32> CVarSteepGround(TEXT("osds.World.SteepGround"), 1,
+		TEXT("1: slopes over about 25 degrees take rock, soil and plants laid on from the side, in the photograph's colour; 0: the 4.2 faces. Live."),
+		FConsoleVariableDelegate::CreateStatic(&ApplyLookSwitches));
+	TAutoConsoleVariable<int32> CVarTurf(TEXT("osds.World.Turf"), 1,
+		TEXT("1: where the sharp ground photograph shows plainly green grass (a mown infield, a sports field, a lawn) it leads, stripes and all, and no season turns it straw; 0: the class colour and the season lead there. Live."),
+		FConsoleVariableDelegate::CreateStatic(&ApplyLookSwitches));
+	TAutoConsoleVariable<float> CVarGroundBump(TEXT("osds.Ground.Bump"), 1.0f,
+		TEXT("1: within 25 m the sharp ground picture's cracks, tufts and stones become a little relief, by the ground's class; 0: flat as before. Live."),
+		FConsoleVariableDelegate::CreateStatic(&ApplyLookSwitches));
+	void SetLookSwitches(UMaterialInstanceDynamic* MID, bool bBrushPainted)
+	{
+		// The Brush (OsdsBrush) on a tile it painted: the old road stamps, seals and skid cells and the sill streaks step aside.
+		MID->SetScalarParameterValue(TEXT("BrushOn"), bBrushPainted && OsdsBrush::ReplacesRoadLayer() ? 1.0f : 0.0f);
+		MID->SetScalarParameterValue(TEXT("BrushWallsOn"), bBrushPainted && OsdsBrush::ReplacesWallLayer() ? 1.0f : 0.0f);
+		MID->SetScalarParameterValue(TEXT("TurfOn"), CVarTurf.GetValueOnGameThread() != 0 ? 1.0f : 0.0f);
+		MID->SetScalarParameterValue(TEXT("RoadTone"), FMath::Clamp(CVarRoadTone.GetValueOnGameThread(), 0.0f, 1.0f));
+		MID->SetScalarParameterValue(TEXT("StainMode"), static_cast<float>(FMath::Clamp(CVarWallStain.GetValueOnGameThread(), 0, 2)));
+		MID->SetScalarParameterValue(TEXT("SteepOn"), CVarSteepGround.GetValueOnGameThread() != 0 ? 1.0f : 0.0f);
+		MID->SetScalarParameterValue(TEXT("BumpOn"), FMath::Clamp(CVarGroundBump.GetValueOnGameThread(), 0.0f, 2.0f));
+	}
+	void ApplyLookSwitches(IConsoleVariable*)
+	{
+		for (TObjectIterator<AOsdsWorldTile> It; It; ++It)
+		{
+			if (It->IsTemplate()) continue;
+			for (UMaterialInstanceDynamic* MID : It->Materials)
+			{
+				if (MID) SetLookSwitches(MID, It->HasBrushPaint());
+			}
+		}
+	}
 	TAutoConsoleVariable<int32> CVarParkedCars(TEXT("osds.World.ParkedCars"), 1,
 		TEXT("1: parked cars in the parking lanes' stalls (drawn runs only); 0: empty stalls."));
 
@@ -219,64 +263,108 @@ void AOsdsWorldTile::SurfaceGripAtFace(int32 FaceIndex, float& OutDryGrip, float
 	SurfaceAtFace(FaceIndex, OutDryGrip, OutWetLoss, Kind);
 }
 
+namespace
+{
+	/** EOsdsSurfaceType of a collision face: the builder's per-face type where it made one, else the layer and vertex colour. */
+	EOsdsSurfaceType TypeAtFace(const TArray<int32>& FirstFace, const TArray<uint8>& Layer, int32 AsphaltFirstFace, const TBitArray<>& GravelAsphalt,
+		const TArray<uint8>& AsphaltType, int32 ConcreteFirstFace, const TArray<uint8>& ConcreteType, int32 FaceIndex)
+	{
+		int32 Section = INDEX_NONE;
+		for (int32 S = FirstFace.Num() - 1; S >= 0; --S)
+		{
+			if (FaceIndex >= FirstFace[S]) { Section = S; break; }
+		}
+		if (Section == INDEX_NONE) return EOsdsSurfaceType::Unknown;
+		switch (static_cast<EOsdsTileLayer>(Layer[Section]))
+		{
+		case EOsdsTileLayer::Asphalt:
+		{
+			const int32 Local = FaceIndex - AsphaltFirstFace;
+			if (AsphaltType.IsValidIndex(Local) && AsphaltType[Local] != 0) return static_cast<EOsdsSurfaceType>(AsphaltType[Local]);
+			return GravelAsphalt.IsValidIndex(Local) && GravelAsphalt[Local] ? EOsdsSurfaceType::Gravel : EOsdsSurfaceType::DenseAsphalt;
+		}
+		case EOsdsTileLayer::Concrete:
+		{
+			// Kerb, gutter and sidewalk: concrete grips as asphalt does (Wong, table 1.3); a race track's kerbs are their own.
+			const int32 Local = FaceIndex - ConcreteFirstFace;
+			if (ConcreteType.IsValidIndex(Local) && ConcreteType[Local] != 0) return static_cast<EOsdsSurfaceType>(ConcreteType[Local]);
+			return EOsdsSurfaceType::ConcreteGround;
+		}
+		case EOsdsTileLayer::Terrain:
+			// Grass and soil off the road (run-off, verges, lawns): data/physics/surfaces.json "Grass" (Wong t1.3, Cenek et al.).
+			return EOsdsSurfaceType::Grass;
+		default:
+			return EOsdsSurfaceType::Unknown;
+		}
+	}
+
+	/** How many of the shader's sealed cracks a road of this type shows (the shader's own age is in textures; estimates). */
+	double CrackAge(EOsdsSurfaceType Type)
+	{
+		switch (Type)
+		{
+		case EOsdsSurfaceType::AgedAsphalt: return 0.8;
+		case EOsdsSurfaceType::DenseAsphalt: return 0.35;
+		case EOsdsSurfaceType::ChipSeal: return 0.3;
+		case EOsdsSurfaceType::StoneMastic: return 0.25;
+		default: return 0.0; // concrete, race tracks (the shader draws none there), loose ground
+		}
+	}
+}
+
 void AOsdsWorldTile::SurfaceAtFace(int32 FaceIndex, float& OutDryGrip, float& OutWetLoss, uint8& OutKind) const
 {
-	OutKind = static_cast<uint8>(EOsdsSurfaceKind::Unknown);
-	// Peak friction relative to dry asphalt (0.8-0.9), from Wong, Theory of Ground Vehicles,
-	// table 1.3: wet asphalt or concrete 0.5-0.7 (about 0.7 of dry), gravel 0.6 (0.7 of dry,
-	// little changed when wet), earth road 0.68 dry and 0.55 wet (0.8 and 0.65 of dry asphalt;
-	// the tile's ground: verges, lawns, soil).
-	OutDryGrip = 1.f;
-	OutWetLoss = 0.3f;
+	uint8 Type = 0, Strip = 0;
+	float Share = 0.f;
+	SurfaceTypeAt(FaceIndex, FVector::ZeroVector, -1.0, Type, Strip, Share);
+	const EOsdsSurfaceType T = static_cast<EOsdsSurfaceType>(Type);
+	const FOsdsSurfaceRow& Row = OsdsSurfaces::Row(T);
+	OutKind = static_cast<uint8>(OsdsSurfaces::FamilyOf(T));
+	OutDryGrip = T == EOsdsSurfaceType::Unknown ? 1.f : static_cast<float>(Row.Dry);
+	OutWetLoss = T == EOsdsSurfaceType::Unknown ? 0.3f : static_cast<float>(1.0 - Row.Wet60);
+}
+
+void AOsdsWorldTile::SurfaceTypeAt(int32 FaceIndex, const FVector& GroundCm, double RadiusM, uint8& OutType, uint8& OutStrip, float& OutStripShare) const
+{
+	OutType = 0;
+	OutStrip = 0;
+	OutStripShare = 0.f;
 	TSharedPtr<const FSurfaceMap, ESPMode::ThreadSafe> Map;
 	{
 		FScopeLock Lock(&SurfaceLock);
 		Map = SurfaceMap;
 	}
-	if (!Map.IsValid() || FaceIndex < 0)
+	if (!Map.IsValid() || FaceIndex < 0) return;
+	const EOsdsSurfaceType Type = TypeAtFace(Map->FirstFace, Map->Layer, Map->AsphaltFirstFace, Map->GravelAsphalt, Map->AsphaltType,
+		Map->ConcreteFirstFace, Map->ConcreteType, FaceIndex);
+	OutType = static_cast<uint8>(Type);
+	if (RadiusM < 0.0 || OsdsSurfaces::FamilyOf(Type) == EOsdsSurfaceKind::Gravel || OsdsSurfaces::FamilyOf(Type) == EOsdsSurfaceKind::Grass
+		|| OsdsSurfaces::FamilyOf(Type) == EOsdsSurfaceKind::Dirt || Type == EOsdsSurfaceType::Kerb || Type == EOsdsSurfaceType::Unknown)
 	{
 		return;
 	}
-	int32 Section = INDEX_NONE;
-	for (int32 S = Map->FirstFace.Num() - 1; S >= 0; --S)
+	const FVector Local = (GroundCm - GetActorLocation()) / 100.0;
+	const FVector2d P(Local.X, Local.Y);
+	// Painted lines first (they lie over everything), then the sealed cracks of an old road.
+	if (Map->Paint.IsValid())
 	{
-		if (FaceIndex >= Map->FirstFace[S]) { Section = S; break; }
-	}
-	if (Section == INDEX_NONE)
-	{
-		return;
-	}
-	switch (static_cast<EOsdsTileLayer>(Map->Layer[Section]))
-	{
-	case EOsdsTileLayer::Asphalt:
-	{
-		OutKind = static_cast<uint8>(EOsdsSurfaceKind::Asphalt);
-		const int32 Local = FaceIndex - Map->AsphaltFirstFace;
-		if (Map->GravelAsphalt.IsValidIndex(Local) && Map->GravelAsphalt[Local])
+		const double OnPaint = Map->Paint->Coverage(P, RadiusM);
+		if (OnPaint > 0.0)
 		{
-			OutDryGrip = 0.7f;
-			OutWetLoss = 0.1f;
-			OutKind = static_cast<uint8>(EOsdsSurfaceKind::Gravel);
+			OutStrip = static_cast<uint8>(EOsdsSurfaceType::Paint);
+			OutStripShare = static_cast<float>(OnPaint);
+			return;
 		}
-		break;
 	}
-	case EOsdsTileLayer::Concrete:
-		// Kerb, gutter and sidewalk: concrete grips as asphalt does (Wong, table 1.3).
-		OutKind = static_cast<uint8>(EOsdsSurfaceKind::Concrete);
-		break;
-	case EOsdsTileLayer::Terrain:
-		// Grass and soil off the road (run-off, verges, lawns): between dry grass (about 0.5, skid tests
-		// quoted by reconstruction practice; a drag sled reads higher) and an earth road (0.68, Wong) a car
-		// finds about 0.55, 0.65 of dry asphalt (estimate). Wet, a grassy field falls to about 0.20 (Cenek
-		// et al., Frictional characteristics of roadside grass types) and earth to 0.55: about 0.35, a
-		// third less (estimate). It was 0.8 of asphalt: track run-off barely slowed a car (team
-		// review, 2026-12-05).
-		OutDryGrip = 0.65f;
-		OutWetLoss = 0.36f;
-		OutKind = static_cast<uint8>(EOsdsSurfaceKind::Grass);
-		break;
-	default:
-		break;
+	const double Age = CrackAge(Type);
+	if (Age > 0.0)
+	{
+		const double Share = OsdsSurfaceStrips::CrackShare(P + Map->AnchorM, RadiusM, Age);
+		if (Share > 0.0)
+		{
+			OutStrip = static_cast<uint8>(EOsdsSurfaceType::CrackSeal);
+			OutStripShare = static_cast<float>(Share);
+		}
 	}
 }
 
@@ -371,8 +459,14 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 				Surfaces->FirstFace.Add(FaceCount);
 				Surfaces->Layer.Add(static_cast<uint8>(i));
 				const int32 Faces = Layer.Indices.Num() / 3;
+				if (SurfaceKind == EOsdsTileLayer::Concrete)
+				{
+					Surfaces->ConcreteFirstFace = FaceCount;
+					if (InBuild->ConcreteSurface.Num() == Faces) Surfaces->ConcreteType = InBuild->ConcreteSurface;
+				}
 				if (SurfaceKind == EOsdsTileLayer::Asphalt)
 				{
+					if (InBuild->AsphaltSurface.Num() == Faces) Surfaces->AsphaltType = InBuild->AsphaltSurface;
 					// Vertex colour R marks gravel (an unpaved road, a rural shoulder).
 					Surfaces->AsphaltFirstFace = FaceCount;
 					Surfaces->GravelAsphalt.Init(false, Faces);
@@ -391,6 +485,17 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 		if (Layer.IsEmpty())
 		{
 			continue;
+		}
+		if (static_cast<EOsdsTileLayer>(i) == EOsdsTileLayer::Paint)
+		{
+			// The painted lines a tread can feel (the layer itself has no collision).
+			TSharedPtr<FOsdsPaintGrid, ESPMode::ThreadSafe> Paint = MakeShared<FOsdsPaintGrid, ESPMode::ThreadSafe>();
+			for (int32 T = 0; T + 2 < Layer.Indices.Num(); T += 3)
+			{
+				auto P = [&Layer](int32 V) { const FVector& Q = Layer.Positions[V]; return FVector2f(Q.X / 100.0, Q.Y / 100.0); };
+				Paint->Add(P(Layer.Indices[T]), P(Layer.Indices[T + 1]), P(Layer.Indices[T + 2]));
+			}
+			Surfaces->Paint = Paint;
 		}
 		const EOsdsTileLayer Kind = static_cast<EOsdsTileLayer>(i);
 		const bool bCollision = Kind == EOsdsTileLayer::Terrain || Kind == EOsdsTileLayer::Asphalt || Kind == EOsdsTileLayer::Concrete
@@ -449,9 +554,12 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 		Mesh->ClearCollisionConvexMeshes(); // public; it rebuilds the collision once
 	});
 
+	Surfaces->AnchorM = OsdsTileBuilder::TextureAnchorM(InBuild->Tile, InBuild->TileSizeM);
 	Surfaces->WaterLevels = InBuild->WaterLevels;
 	Surfaces->WaterCells = InBuild->WaterCells;
 	Surfaces->TileSizeM = InBuild->TileSizeM;
+	bBrushPainted = InBuild->Brush.IsValid();
+	if (bBrushPainted) Surfaces->Bumps = InBuild->Brush->Bumps;
 	{
 		FScopeLock Lock(&SurfaceLock);
 		SurfaceMap = Surfaces;
@@ -544,7 +652,17 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 			for (const int32 i : Pair.Value)
 			{
 				const FOsdsPropInstance& P = InBuild->PropInstances[i];
-				Transforms.Add(FTransform(FRotator(0.0, P.YawDeg, 0.0), P.LocationCm, FVector(P.Scale * Fit) * E.ScaleXYZ));
+				// An asset-map model stands on its bounding box's bottom centre (CARLA pivots sit anywhere: a fence
+				// panel's at one end, a sign's at its face), so a builder only needs the spot on the ground.
+				const FVector Size = FVector(P.Scale * Fit) * E.ScaleXYZ;
+				const FRotator Turn(0.0, P.YawDeg, 0.0);
+				FVector At = P.LocationCm;
+				if (!E.Where.IsEmpty() && !E.bFurniture)
+				{
+					const FBox Box = PropMesh->GetBoundingBox();
+					At -= Turn.RotateVector(FVector(Box.GetCenter().X, Box.GetCenter().Y, Box.Min.Z) * Size);
+				}
+				Transforms.Add(FTransform(Turn, At, Size));
 			}
 			// Street furniture: shadows only near the car (a second, shadow-only copy drawn to
 			// ShadowM; Nanite and the virtual shadow map cull it by distance from the camera).
@@ -604,6 +722,140 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 		}
 		InBuild->PropInstances.Empty();
 	});
+
+	// The Brush's marks and things (OsdsBrush): built on the worker; here the pieces only become meshes, a step each kind.
+	for (UPrimitiveComponent* Old : BrushComponents) if (Old) Old->DestroyComponent();
+	BrushComponents.Reset();
+	BrushFamilies.Reset();
+	if (Resources && InBuild->Brush.IsValid() && (!InBuild->Brush->Pieces.IsEmpty() || !InBuild->Brush->Things.IsEmpty()))
+	{
+		TSharedPtr<FOsdsBrushPaint, ESPMode::ThreadSafe> Paint = InBuild->Brush;
+		PendingSteps.Add([this, Paint]()
+		{
+			OSDS_HITCH_SCOPE("tile install: brush marks");
+			UMaterialInterface* Marks = OsdsBrush::MarkMaterial();
+			if (!Marks) return;
+			for (FOsdsBrushPaint::FPiece& Piece : Paint->Pieces)
+			{
+				if (!Piece.Data) continue;
+				UStaticMesh* Static = NewObject<UStaticMesh>(this, NAME_None, RF_Transient);
+				Static->GetStaticMaterials().Add_GetRef(FStaticMaterial(Marks, TEXT("Marks"))).UVChannelData = FMeshUVChannelInfo(1.f);
+				Static->bSupportRayTracing = false;
+				Static->SetRenderData(MoveTemp(Piece.Data));
+				Static->InitResources();
+				Static->CalculateExtendedBounds();
+				UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+				C->SetMobility(EComponentMobility::Movable);
+				C->SetupAttachment(Mesh);
+				C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				// Paint on the surface: no shadow, no ray tracing, no distance field; gone past its distance (the shader fades it first).
+				C->SetCastShadow(false);
+				C->bVisibleInRayTracing = false;
+				C->bAffectDistanceFieldLighting = false;
+				C->bAffectDynamicIndirectLighting = false;
+				C->SetCullDistance(Piece.CullM * 100.f);
+				C->SetStaticMesh(Static);
+				C->SetMaterial(0, Marks);
+				C->RegisterComponent();
+				AddInstanceComponent(C);
+				BrushComponents.Add(C);
+				BrushFamilies.Add(0xFF);
+			}
+			ApplyBrushSwitches();
+		});
+		// Things of one mesh, family and distance draw as one instanced component.
+		TMap<uint32, TArray<int32>> Groups;
+		for (int32 i = 0; i < Paint->Things.Num(); ++i)
+		{
+			const FOsdsBrushThing& T = Paint->Things[i];
+			Groups.FindOrAdd(static_cast<uint32>(T.Kind) | (static_cast<uint32>(T.Family) << 8) | (static_cast<uint32>(FMath::RoundToInt32(T.DrawM)) << 16)).Add(i);
+		}
+		for (TPair<uint32, TArray<int32>>& Group : Groups)
+		{
+			const uint32 Key = Group.Key;
+			TArray<int32> Members = MoveTemp(Group.Value);
+			PendingSteps.Add([this, Paint, Key, Members]()
+			{
+				OSDS_HITCH_SCOPE("tile install: brush things");
+				const OsdsBrush::EThing Kind = static_cast<OsdsBrush::EThing>(Key & 0xFFu);
+				UStaticMesh* Thing = OsdsBrush::ThingMesh(Kind);
+				if (!Thing) return;
+				TArray<FTransform> Transforms;
+				Transforms.Reserve(Members.Num());
+				for (const int32 i : Members)
+				{
+					const FOsdsBrushThing& T = Paint->Things[i];
+					Transforms.Add(FTransform(FRotator(T.Turn), FVector(T.At) * 100.0, FVector(T.Scale)));
+				}
+				UHierarchicalInstancedStaticMeshComponent* C = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
+				C->SetMobility(EComponentMobility::Movable);
+				C->SetupAttachment(Mesh);
+				C->SetStaticMesh(Thing);
+				C->SetCollisionEnabled(ECollisionEnabled::NoCollision); // never an obstacle: none lie in a lane, and the stones are small
+				// Outcrops and boulders throw a shadow; small stones and scraps would cost more than they show.
+				C->SetCastShadow(Kind == OsdsBrush::EThing::OutcropA || Kind == OsdsBrush::EThing::OutcropB);
+				C->bVisibleInRayTracing = false;
+				C->bAffectDistanceFieldLighting = false;
+				C->bAffectDynamicIndirectLighting = false;
+				C->SetCullDistances(0, FMath::RoundToInt32((Key >> 16) * 100.0));
+				C->NumCustomDataFloats = 3;
+				C->RegisterComponent();
+				C->AddInstances(Transforms, false, false);
+				for (int32 k = 0; k < Members.Num(); ++k)
+				{
+					const FVector3f& Colour = Paint->Things[Members[k]].Colour;
+					const float Data[3] = { Colour.X, Colour.Y, Colour.Z };
+					C->SetCustomData(k, MakeArrayView(Data, 3), k + 1 == Members.Num());
+				}
+				AddInstanceComponent(C);
+				BrushComponents.Add(C);
+				BrushFamilies.Add(static_cast<uint8>((Key >> 8) & 0xFFu));
+				ApplyBrushSwitches();
+			});
+		}
+	}
+
+	// A race venue's repeated things (OsdsTrackVenue): one instanced component and one install step per kind.
+	if (Resources && !InBuild->VenueInstances.IsEmpty())
+	{
+		TArray<int32> Kinds;
+		for (const FOsdsVenueInstance& I : InBuild->VenueInstances) Kinds.AddUnique(static_cast<int32>(I.Kind));
+		for (int32 k = 0; k < Kinds.Num(); ++k)
+		{
+			const EOsdsVenueMesh Kind = static_cast<EOsdsVenueMesh>(Kinds[k]);
+			const bool bLast = k + 1 == Kinds.Num();
+			// The mesh in a step of its own: the first tile at a track makes it.
+			PendingSteps.Add([Resources, Kind]() { OSDS_HITCH_SCOPE("tile install: venue mesh"); Resources->VenueMesh(Kind); });
+			PendingSteps.Add([this, InBuild, Resources, Kind, bLast]()
+			{
+				OSDS_HITCH_SCOPE("tile install: venue");
+				const OsdsVenueMeshes::FInfo Info = OsdsVenueMeshes::Info(Kind);
+				if (UStaticMesh* VenueMesh = Resources->VenueMesh(Kind))
+				{
+					TArray<FTransform> Transforms;
+					for (const FOsdsVenueInstance& I : InBuild->VenueInstances)
+					{
+						if (I.Kind == Kind) Transforms.Add(FTransform(FRotator(I.PitchDeg, I.YawDeg, 0.0), I.LocationCm, FVector(I.Scale)));
+					}
+					UHierarchicalInstancedStaticMeshComponent* C = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
+					C->SetMobility(EComponentMobility::Movable);
+					C->SetupAttachment(Mesh);
+					C->SetStaticMesh(VenueMesh);
+					C->SetCollisionProfileName(Info.bCollide ? UCollisionProfile::BlockAll_ProfileName : UCollisionProfile::NoCollision_ProfileName);
+					C->SetCastShadow(Info.bShadow);
+					C->bVisibleInRayTracing = false;
+					C->bAffectDistanceFieldLighting = false;
+					C->bAffectDynamicIndirectLighting = false;
+					C->SetCullDistances(0, FMath::RoundToInt(Info.CullM * 100.0));
+					C->RegisterComponent();
+					C->AddInstances(Transforms, false, false);
+					AddInstanceComponent(C);
+					PropComponents.Add(C);
+				}
+				if (bLast) InBuild->VenueInstances.Empty();
+			});
+		}
+	}
 
 	if (Resources)
 	{
@@ -712,6 +964,7 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 					MID->SetScalarParameterValue(TEXT("AtlasOn"), 1.f);
 				}
 			}
+			SetLookSwitches(MID, InBuild->Brush.IsValid());
 			Materials.Add(MID);
 			const int32 Slot = RenderSlots.IndexOfByKey(i);
 			if (RenderMesh && Slot != INDEX_NONE)
@@ -798,6 +1051,36 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 	{
 		while (PendingSteps.Num() > 0) ContinueInstall(1e9);
 	}
+}
+
+void AOsdsWorldTile::ShowBuildLayers(int32 Shown, UMaterialInterface* Hidden, UMaterialInterface* Bare)
+{
+	auto Has = [Shown](EOsdsBuildLayer L) { return Shown > static_cast<int32>(L); };
+	auto LayerOf = [](EOsdsTileLayer L)
+	{
+		switch (L)
+		{
+		case EOsdsTileLayer::Terrain: return EOsdsBuildLayer::Ground;
+		case EOsdsTileLayer::Water: return EOsdsBuildLayer::Photo;
+		case EOsdsTileLayer::Asphalt: case EOsdsTileLayer::Concrete: case EOsdsTileLayer::Paint: return EOsdsBuildLayer::Roads;
+		case EOsdsTileLayer::Building: return EOsdsBuildLayer::Buildings;
+		case EOsdsTileLayer::Foliage: return EOsdsBuildLayer::Trees;
+		default: return EOsdsBuildLayer::SmallThings;
+		}
+	};
+	for (int32 Slot = 0; RenderMesh && Slot < RenderSlots.Num(); ++Slot)
+	{
+		const EOsdsTileLayer Layer = static_cast<EOsdsTileLayer>(RenderSlots[Slot]);
+		UMaterialInterface* Own = Materials.IsValidIndex(RenderSlots[Slot]) ? Materials[RenderSlots[Slot]].Get() : nullptr;
+		UMaterialInterface* Want = !Has(LayerOf(Layer)) ? Hidden : Layer == EOsdsTileLayer::Terrain && !Has(EOsdsBuildLayer::Photo) ? Bare : Own;
+		if (Want && RenderMesh->GetMaterial(Slot) != Want) RenderMesh->SetMaterial(Slot, Want);
+	}
+	for (UInstancedStaticMeshComponent* Palm : PalmComponents) if (Palm) Palm->SetVisibility(Has(EOsdsBuildLayer::Trees));
+	for (UInstancedStaticMeshComponent* Prop : PropComponents) if (Prop) Prop->SetVisibility(Has(EOsdsBuildLayer::SmallThings));
+	bBrushShown = Has(EOsdsBuildLayer::SmallThings);
+	ApplyBrushSwitches();
+	for (UTextRenderComponent* Sign : SignComponents) if (Sign) Sign->SetVisibility(Has(EOsdsBuildLayer::Buildings));
+	for (AActor* Car : ParkedCars) if (Car) Car->SetActorHiddenInGame(!Has(EOsdsBuildLayer::Life));
 }
 
 void AOsdsWorldTile::SetLightsOn(float Amount, float Day)
@@ -986,6 +1269,35 @@ double AOsdsWorldTile::WaterDepthM(const FVector& GroundCm) const
 	const int32 I = FMath::FloorToInt32(Local.X / Map->TileSizeM * Map->WaterCells), J = FMath::FloorToInt32(Local.Y / Map->TileSizeM * Map->WaterCells);
 	if (I < 0 || J < 0 || I >= Map->WaterCells || J >= Map->WaterCells) return 0.0;
 	return FMath::Max(0.0, static_cast<double>(Map->WaterLevels[J * Map->WaterCells + I]) - Local.Z);
+}
+
+double AOsdsWorldTile::BrushDipM(const FVector& GroundCm) const
+{
+	TSharedPtr<const FSurfaceMap, ESPMode::ThreadSafe> Map;
+	{
+		FScopeLock Lock(&SurfaceLock);
+		Map = SurfaceMap;
+	}
+	if (!Map.IsValid() || Map->Bumps.IsEmpty()) return 0.0;
+	const FVector Local = (GroundCm - GetActorLocation()) / 100.0;
+	return OsdsBrush::DipM(Map->Bumps, FVector2d(Local.X, Local.Y));
+}
+
+void AOsdsWorldTile::ApplyBrushSwitches()
+{
+	const uint32 On = OsdsBrush::Families();
+	for (int32 i = 0; i < BrushComponents.Num(); ++i)
+	{
+		UPrimitiveComponent* C = BrushComponents[i];
+		if (!C) continue;
+		// A piece holds marks of every family: the material's FamilyMask hides those switched off.
+		const bool bOn = BrushFamilies.IsValidIndex(i) && BrushFamilies[i] != 0xFF ? ((On >> BrushFamilies[i]) & 1u) != 0 : On != 0;
+		C->SetVisibility(bOn && bBrushShown);
+	}
+	for (UMaterialInstanceDynamic* MID : Materials)
+	{
+		if (MID) SetLookSwitches(MID, bBrushPainted);
+	}
 }
 
 EOsdsTileLayer AOsdsWorldTile::LayerAtFace(int32 FaceIndex) const

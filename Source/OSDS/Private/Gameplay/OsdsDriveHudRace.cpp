@@ -21,6 +21,32 @@ namespace
 
 	/** The flag beside the lap: white on the last lap, chequered at the finish. */
 	enum class ERaceFlag : uint8 { None, White, Chequered, Yellow };
+	/** Race control's flags are drawn as Kind = ControlFlagBase + EOsdsFlag. */
+	constexpr int32 ControlFlagBase = 100;
+
+	/** The words for race control's flag on the race card. */
+	const TCHAR* ControlFlagText(EOsdsFlag F, bool bSafetyCar)
+	{
+		switch (F)
+		{
+		case EOsdsFlag::Yellow: return bSafetyCar ? TEXT("SAFETY CAR") : TEXT("CAUTION");
+		case EOsdsFlag::SafetyCar: return TEXT("SAFETY CAR");
+		case EOsdsFlag::Vsc: return TEXT("VSC");
+		case EOsdsFlag::LocalYellow: return TEXT("YELLOW · NO PASSING");
+		case EOsdsFlag::DoubleYellow: return TEXT("DOUBLE YELLOW · SLOW");
+		case EOsdsFlag::Red: return TEXT("RED FLAG");
+		case EOsdsFlag::Blue: return TEXT("BLUE · LET IT BY");
+		case EOsdsFlag::BlueCourtesy: return TEXT("FASTER CAR BEHIND");
+		case EOsdsFlag::Black: return TEXT("BLACK FLAG · PENALTY");
+		case EOsdsFlag::BlackOrange: return TEXT("MECHANICAL · SLOW");
+		case EOsdsFlag::BlackWhite: return TEXT("WARNING");
+		case EOsdsFlag::Surface: return TEXT("SLIPPERY");
+		case EOsdsFlag::WhiteSlow: return TEXT("SLOW CAR AHEAD");
+		case EOsdsFlag::StageEnd: return TEXT("STAGE END");
+		case EOsdsFlag::Green: return TEXT("GREEN");
+		default: return TEXT("");
+		}
+	}
 
 	/** The fastest lap of the race (the purple of a best sector, lighter for text on glass). */
 	FLinearColor FastestLapText() { return FLinearColor(0.72f, 0.52f, 1.f, 1.f); }
@@ -28,6 +54,43 @@ namespace
 
 void FOsdsDriveHud::DrawRaceFlag(int32 Kind, float X, float Y, float W, float H)
 {
+	if (Kind >= ControlFlagBase)
+	{
+		const FLinearColor Yellow(1.f, 0.82f, 0.f, 1.f), Red(0.85f, 0.05f, 0.03f, 1.f), Blue(0.05f, 0.3f, 0.9f, 1.f), Black(0.02f, 0.02f, 0.02f, 1.f),
+			Green(0.05f, 0.65f, 0.15f, 1.f), Orange(1.f, 0.45f, 0.f, 1.f);
+		switch (EOsdsFlag(Kind - ControlFlagBase))
+		{
+		case EOsdsFlag::Red: RoundRect(X, Y, W, H, P(2.f), Red); return;
+		case EOsdsFlag::Green: RoundRect(X, Y, W, H, P(2.f), Green); return;
+		case EOsdsFlag::Blue: RoundRect(X, Y, W, H, P(2.f), Blue); return;
+		case EOsdsFlag::BlueCourtesy:
+			// Blue with a yellow stripe (GCR 6.1.1 C).
+			RoundRect(X, Y, W, H, P(2.f), Blue);
+			RoundRect(X, Y + 0.4f * H, W, 0.2f * H, 0.f, Yellow);
+			return;
+		case EOsdsFlag::Black: RoundRect(X, Y, W, H, P(2.f), Black); return;
+		case EOsdsFlag::BlackOrange:
+			RoundRect(X, Y, W, H, P(2.f), Black);
+			RoundRect(X + 0.3f * W, Y + 0.2f * H, 0.4f * W, 0.6f * H, P(4.f), Orange);
+			return;
+		case EOsdsFlag::BlackWhite:
+			RoundRect(X, Y, W, H, P(2.f), White());
+			RoundRect(X, Y, 0.5f * W, H, 0.f, Black);
+			return;
+		case EOsdsFlag::WhiteSlow: RoundRect(X, Y, W, H, P(2.f), White()); return;
+		case EOsdsFlag::Surface:
+			// Yellow with red stripes (Appendix H 2.5.5 d).
+			RoundRect(X, Y, W, H, P(2.f), Yellow);
+			for (int32 i = 0; i < 3; ++i) RoundRect(X + (0.1f + 0.3f * i) * W, Y, 0.12f * W, H, 0.f, Red);
+			return;
+		case EOsdsFlag::StageEnd:
+			// Green and white checkered (NASCAR's stage end).
+			RoundRect(X, Y, W, H, P(2.f), White());
+			for (int32 r = 0; r < 3; ++r) for (int32 c = 0; c < 4; ++c) if ((r + c) % 2 == 1) RoundRect(X + c * W / 4, Y + r * H / 3, W / 4, H / 3, 0.f, Green);
+			return;
+		default: RoundRect(X, Y, W, H, P(2.f), Yellow); return;
+		}
+	}
 	if (Kind == int32(ERaceFlag::White))
 	{
 		RoundRect(X, Y, W, H, P(2.f), White());
@@ -61,6 +124,7 @@ float FOsdsDriveHud::DrawRaceCard(AOsdsHUD& Hud, float Top)
 	const int32 Count = All.Num();
 
 	FString Big, Small, Note;
+	int32 FlagKind = 0;
 	ERaceFlag Flag = ERaceFlag::None;
 	if (Phase == EOsdsRacePhase::Waiting)
 	{
@@ -72,7 +136,8 @@ float FOsdsDriveHud::DrawRaceCard(AOsdsHUD& Hud, float Top)
 		Big = FString::Printf(TEXT("P%d/%d"), FMath::Max(Pos, 1), Count);
 		if (Phase == EOsdsRacePhase::Countdown)
 		{
-			Small = FString::Printf(TEXT("%d LAPS · %s"), Race->GetLaps(), FOsdsRaceSkill::Name(Race->GetLevel()));
+			Small = Race->GetControl().IsTimed() ? FString::Printf(TEXT("%s · %s"), *FOsdsLapTimer::Format(Race->GetControl().GetLength().TimeLimitS), FOsdsRaceSkill::Name(Race->GetLevel()))
+				: FString::Printf(TEXT("%d LAPS · %s"), Race->GetLaps(), FOsdsRaceSkill::Name(Race->GetLevel()));
 		}
 		else if (Phase == EOsdsRacePhase::Pacing)
 		{
@@ -94,22 +159,37 @@ float FOsdsDriveHud::DrawRaceCard(AOsdsHUD& Hud, float Top)
 		}
 		else
 		{
+			const FOsdsRaceControl& Rc = Race->GetControl();
 			const int32 Lap = Pos > 0 ? FMath::Clamp(All[Pos - 1].LapsDone + 1, 1, Race->GetLaps()) : 1;
-			if (Race->GetCautionPhase() != EOsdsCautionPhase::Green)
+			// The lap, or the time left in a race to a time; overtime and the stage when they apply.
+			FString LapText = Rc.IsTimed() && !Rc.IsTimeUp()
+				? FString::Printf(TEXT("LAP %d · %s LEFT"), Lap, *FOsdsLapTimer::Format(Rc.GetTimeLeftS(Race->GetRaceTimeS())))
+				: FString::Printf(TEXT("LAP %d/%d"), Lap, Race->GetLaps());
+			if (Rc.IsOvertime()) LapText += TEXT(" · OVERTIME");
+			else if (Rc.GetStages() > 0) LapText += FString::Printf(TEXT(" · STAGE %d"), FMath::Min(Rc.GetStage() + 1, Rc.GetStages()));
+			const EOsdsFlag Seen = Race->GetPlayerFlag();
+			if (Rc.IsNeutral())
 			{
-				// A caution: the yellow flag, and what comes next.
-				Small = Race->GetCautionPhase() == EOsdsCautionPhase::OneToGo ? FString::Printf(TEXT("ONE TO GO · LAP %d/%d"), Lap, Race->GetLaps())
-					: FString::Printf(TEXT("CAUTION · LAP %d/%d"), Lap, Race->GetLaps());
-				Flag = ERaceFlag::Yellow;
+				// A caution, safety car, VSC or red flag: the flag, and what comes next.
+				const TCHAR* What = Rc.GetNeutral() == EOsdsNeutral::Red ? TEXT("RED FLAG") : Rc.GetNeutral() == EOsdsNeutral::Vsc ? TEXT("VSC")
+					: Rc.IsLastLap() ? (Rc.IsSafetyCar() ? TEXT("SC IN THIS LAP") : TEXT("ONE TO GO")) : Rc.IsSafetyCar() ? TEXT("SAFETY CAR") : TEXT("CAUTION");
+				Small = FString::Printf(TEXT("%s · %s"), What, *LapText);
+				FlagKind = ControlFlagBase + int32(Seen == EOsdsFlag::None ? EOsdsFlag::Yellow : Seen);
+			}
+			else if (Seen != EOsdsFlag::None && Seen != EOsdsFlag::Green && !Race->IsPlayerOnLastLap())
+			{
+				Small = FString::Printf(TEXT("%s · %s"), ControlFlagText(Seen, false), *LapText);
+				FlagKind = ControlFlagBase + int32(Seen);
 			}
 			else if (Race->IsPlayerOnLastLap())
 			{
 				Small = TEXT("LAST LAP");
-				Flag = Race->IsFlagOut() ? ERaceFlag::Chequered : ERaceFlag::White;
+				// FIA races show no white flag for the last lap (Appendix H 2.5.5 f: white means a slow car).
+				Flag = Race->IsFlagOut() ? ERaceFlag::Chequered : Race->GetControl().GetRules().bWhiteFlagLastLap ? ERaceFlag::White : ERaceFlag::None;
 			}
 			else
 			{
-				Small = FString::Printf(TEXT("LAP %d/%d"), Lap, Race->GetLaps());
+				Small = LapText;
 			}
 			TArray<FString> Gaps;
 			if (Race->GetGapAheadS() >= 0.0 && Pos > 1) Gaps.Add(FString::Printf(TEXT("%s ahead %s"), *All[Pos - 2].Name, *GapText(Race->GetGapAheadS())));
@@ -119,12 +199,14 @@ float FOsdsDriveHud::DrawRaceCard(AOsdsHUD& Hud, float Top)
 			Note = FString::Join(Gaps, TEXT("   "));
 		}
 	}
-	const FVector2D BigSize = Measure(Big, EWeight::Black, 40.f);
-	const FVector2D SmallSize = Measure(Small, EWeight::Bold, 26.f);
-	const FVector2D NoteSize = Note.IsEmpty() ? FVector2D::ZeroVector : Measure(Note, EWeight::SemiBold, 22.f);
+	// Measured as it is drawn (digits of one width): "P12/12" is drawn wider than its plain text and ran into the next.
+	const FVector2D BigSize = MeasureTabular(Big, EWeight::Black, 40.f);
+	const FVector2D SmallSize = MeasureTabular(Small, EWeight::Bold, 26.f);
+	const FVector2D NoteSize = Note.IsEmpty() ? FVector2D::ZeroVector : MeasureTabular(Note, EWeight::SemiBold, 22.f);
 	const float RowH = P(58.f);
 	const float FlagW = P(33.f), FlagH = P(24.f);
-	const float FlagRoom = Flag == ERaceFlag::None ? 0.f : FlagW + P(14.f);
+	if (FlagKind == 0 && Flag != ERaceFlag::None) FlagKind = int32(Flag);
+	const float FlagRoom = FlagKind == 0 ? 0.f : FlagW + P(14.f);
 	const float W = FMath::Max(float(BigSize.X) + P(18.f) + float(SmallSize.X) + FlagRoom, float(NoteSize.X)) + P(36.f);
 	const float H = RowH + (Note.IsEmpty() ? 0.f : NoteSize.Y + P(12.f));
 	// From the driver's seat the rear-view mirror hangs under the lap card: the race card goes beside
@@ -135,7 +217,7 @@ float FOsdsDriveHud::DrawRaceCard(AOsdsHUD& Hud, float Top)
 	Panel(X, Y, W, H, P(14.f));
 	TextAt(Big, EWeight::Black, 40.f, X + P(18.f), Y + (RowH - BigSize.Y) * 0.5f, White(), 0, true);
 	TextAt(Small, EWeight::Bold, 26.f, X + P(18.f) + BigSize.X + P(18.f), Y + (RowH - SmallSize.Y) * 0.5f, White(), 0, true);
-	if (Flag != ERaceFlag::None) DrawRaceFlag(int32(Flag), X + P(18.f) + BigSize.X + P(18.f) + SmallSize.X + P(14.f), Y + (RowH - FlagH) * 0.5f, FlagW, FlagH);
+	if (FlagKind != 0) DrawRaceFlag(FlagKind, X + P(18.f) + BigSize.X + P(18.f) + SmallSize.X + P(14.f), Y + (RowH - FlagH) * 0.5f, FlagW, FlagH);
 	if (!Note.IsEmpty()) TextAt(Note, EWeight::SemiBold, 22.f, X + P(18.f), Y + RowH - P(4.f), White(), 0, true, false);
 	return FMath::Max(Top, Y + H);
 }

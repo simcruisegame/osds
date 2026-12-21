@@ -89,6 +89,25 @@ struct OSDS_API FOsdsWeather
 	 */
 	static float StepRoadWetness(float Wetness, bool bRaining, float DeltaSeconds);
 
+	/**
+	 * The sky that belongs to rain (osds.Weather.RainSky): the cloud the drops fall from stands overhead, so a rainy
+	 * place is overcast (estimate; a shower under a hole in the cloud is not drawn) and not "clear". Weather nobody
+	 * measured also loses its 40 km view: at most 10 km (estimate; a METAR's own visibility stays). Dry weather is
+	 * returned as it came.
+	 */
+	static FOsdsWeatherConditions WithRainSky(const FOsdsWeatherConditions& Conditions);
+
+	/** Surface water where it was already raining when the player came, osds.Weather.RainSoaked (estimate: about 6 minutes of rain). */
+	static constexpr float SoakedStart = 0.85f;
+
+	/**
+	 * The share of the wet-road grip loss at surface water w. The road materials are fully dark and damp from w 0.5
+	 * (OsdsWorldResources, damp = Wet * 2) and only gather puddles above it, so the grip falls with the same curve:
+	 * what looks wet is wet (osds.Physics.WetLikeSeen; estimate, the loss itself stays the surface's own). Off: linear.
+	 */
+	static float WetGripShare(float Wetness);
+	static float WetGripShare(float Wetness, bool bLikeSeen);
+
 	/** Volumetric-cloud coverage for Epic's simple cloud material from a sky cover fraction. */
 	static float CloudMaterialCoverage(float CloudCover);
 };

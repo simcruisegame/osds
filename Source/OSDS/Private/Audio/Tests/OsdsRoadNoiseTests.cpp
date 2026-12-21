@@ -89,18 +89,28 @@ bool FOsdsRoadNoiseTest::RunTest(const FString& Parameters)
 	// The road on asphalt rises with speed; in the cabin at 30 m/s it sits near -26 dBFS before its bus
 	// (the 2.x level was -16: a 1-2 kHz tyre hiss at full level inside; now the hiss is 9 dB down and
 	// the low roar leads, as in a real cabin).
+	// The 4.3 sound (osds.Audio.TyreSound 1) carries the floor's roar below 100 Hz, as a real cabin: about
+	// -19 dBFS unweighted at 30 m/s, while in dB(A) it sits 3-4 dB under the 4.2 level (OSDS.Audio.TyreSpectrum checks its shape).
+	for (const int32 Model : { 0, 1 })
 	{
 		FRoad Noise;
 		double Last = -1.0;
 		for (const double Speed : { 0.0, 10.0, 20.0, 30.0, 45.0 })
 		{
-			const FStats S = Measure([&](float* B, int32 N) { Noise.RenderRoad(B, N, Road(Speed, 1.0, 0.0)); });
-			Report(FString::Printf(TEXT("road asphalt %2.0f m/s"), Speed), S);
+			FRoad::FInputs In = Road(Speed, 1.0, 0.0);
+			In.Model = Model;
+			const FStats S = Measure([&](float* B, int32 N) { Noise.RenderRoad(B, N, In); });
+			Report(FString::Printf(TEXT("road asphalt %2.0f m/s, model %d"), Speed, Model), S);
 			TestTrue(FString::Printf(TEXT("asphalt louder at %.0f m/s"), Speed), S.Rms > Last);
 			Last = S.Rms;
 			if (Speed == 30.0)
 			{
-				TestTrue(FString::Printf(TEXT("asphalt at 30 m/s in the cabin near -26 dBFS (%.1f)"), Db(S.Rms)), Db(S.Rms) > -29.0 && Db(S.Rms) < -23.0);
+				const double Want = Model == 0 ? -26.0 : -19.0;
+				TestTrue(FString::Printf(TEXT("asphalt at 30 m/s in the cabin near %.0f dBFS (%.1f)"), Want, Db(S.Rms)), FMath::Abs(Db(S.Rms) - Want) < 3.0);
+			}
+			if (Speed == 45.0)
+			{
+				TestTrue(FString::Printf(TEXT("asphalt at 45 m/s clear of the limiter (peak %.3f under .6)"), S.Peak), S.Peak < .6);
 			}
 		}
 		Report(TEXT("road gravel 20 m/s"), Measure([&](float* B, int32 N) { Noise.RenderRoad(B, N, Road(20.0, .76, .2)); }));

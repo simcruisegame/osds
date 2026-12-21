@@ -2,10 +2,27 @@
 
 #include "World/OsdsTrackDetail.h"
 
+#include "HAL/IConsoleManager.h"
+#include "OsdsTrackVenue.h"
+#include "OsdsVenueMeshes.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsRoadNetwork.h"
+#include "World/OsdsSeamWeb.h"
 #include "World/OsdsTileData.h"
 #include "World/OsdsTracks.h"
+
+static TAutoConsoleVariable<int32> CVarFenceMesh(
+	TEXT("osds.Track.FenceMesh"), 1,
+	TEXT("Wire mesh in an oval's catch fence, between its posts and cables, in new tiles: 0 off, 1 on."), ECVF_Default);
+static TAutoConsoleVariable<int32> CVarSeamCarry(
+	TEXT("osds.Track.WallSeamCarry"), 0,
+	TEXT("An oval's outside wall and catch fence carried past a seam by the slant of the crossing, so they reach it in a turn, in new tiles: 0 off (a fixed carry; up to 27 m gaps next to seams), 1 on (untested in game yet)."), ECVF_Default);
+static TAutoConsoleVariable<int32> CVarExitKerbs(
+	TEXT("osds.Track.ExitKerbs"), 1,
+	TEXT("Kerbs outside a road course's corner exits too, in new tiles: 0 inside only, 1 on."), ECVF_Default);
+static TAutoConsoleVariable<int32> CVarTrackPaint(
+	TEXT("osds.Track.Paint"), 1,
+	TEXT("A chequered start line, grid boxes on road courses and pit boxes, in new tiles: 0 a plain white line, 1 on."), ECVF_Default);
 
 namespace
 {
@@ -67,6 +84,17 @@ namespace
 		const int32 I0 = Paint.Add(Q[0], N, Color), I1 = Paint.Add(Q[1], N, Color);
 		const int32 I2 = Paint.Add(Q[3], N, Color), I3 = Paint.Add(Q[2], N, Color);
 		Paint.Quad(I0, I1, I2, I3, N);
+	}
+
+	/** PaintQuad over a stretch of the ribbon, from S0 to S1 metres along it. */
+	void PaintAlong(FOsdsMeshData& Paint, const FOsdsRibbon& R, double S0, double S1, double L0, double L1, double Lift, const FLinearColor& Color)
+	{
+		for (int32 i = 0; i + 1 < R.St.Num(); ++i)
+		{
+			const double A = R.St[i].S, Len = R.St[i + 1].S - A;
+			if (Len < 1e-6 || A >= S1 || A + Len <= S0) continue;
+			PaintQuad(Paint, R, i, FMath::Max(0.0, (S0 - A) / Len), FMath::Min(1.0, (S1 - A) / Len), L0, L1, Lift, Color);
+		}
 	}
 
 	/** A vertical face between two bottom points and two top points, facing Facing. */
@@ -184,6 +212,7 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 		const FOsdsRibbon& R = Roads.Ribbons[r];
 		const int32 NS = R.St.Num();
 		if (!R.bTrack || NS < 2) continue;
+		const int32 FirstLine = Paint.Indices.Num();
 
 		// Per station: on the oval's loop (weight), which side is the outside (+1: the +R side).
 		TArray<double> OnLoop, Outside;
@@ -225,6 +254,8 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 			}
 		}
 
+		if (X.Web) X.Web->Add({ EOsdsTileLayer::Paint, FirstLine, Paint.Indices.Num(), OsdsSeamWeb::EKind::Paint, r });
+
 		// The start/finish line: the racing-surface station nearest the curated start point.
 		if (bStartHere && !R.bPit)
 		{
@@ -242,17 +273,29 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 		// road shares the oval and parts from it, the outermost surface keeps the wall (Kansas: the road
 		// course leaves the front stretch 3 m inside the oval's edge, and its wall stood on the oval). The
 		// other carriageways are carried on straight from their ends on a Seam too.
-		auto OnOther = [&](const FVector2d& P, double Z)
+		// For the outside wall, another piece of the oval's own loop (the loop cut at a seam or a split) never takes it away: the
+		// wall stands on the loop's outside edge, where the pieces only touch. Their edges differ by centimetres, and
+		// a piece's end carried straight on from a Seam leans out on a bend, so the check put up to 27 m gaps in the
+		// catch fence next to seams (OSDS.World.Tracks.OvalCatchFence; owner bug 2026-12-21).
+		auto LoopPiece = [&](int32 o, int32 k)
+		{
+			const FOsdsRibbon& O = Roads.Ribbons[o];
+			if (!bOval || !O.bTrack || O.bPit || !O.St.IsValidIndex(k)) return false;
+			double Slope = 0.0, W = 0.0, Sign = 0.0;
+			return OsdsTracks::BankAt(Frame, O.St[k].C, O.St[k].R, O.St[k].HalfW, Slope, W, Sign) && W >= OnLoopWeight;
+		};
+		auto OnOther = [&](const FVector2d& P, double Z, bool bOutsideWall = false)
 		{
 			FOsdsRoadHit Hit;
-			if (Roads.FindCarriageway(P, Hit, r, 0.0, MIN_int32, Z, OtherLevelM, OtherLevelM)) return true;
+			if (Roads.FindCarriageway(P, Hit, r, 0.0, MIN_int32, Z, OtherLevelM, OtherLevelM)
+				&& !(bOutsideWall && LoopPiece(Hit.Ribbon, Hit.Station) && FMath::Abs(Hit.Lateral) > Hit.HalfW - 0.5)) return true;
 			for (int32 o = 0; o < Roads.Ribbons.Num(); ++o)
 			{
 				const FOsdsRibbon& O = Roads.Ribbons[o];
 				if (o == r || O.St.Num() < 2) continue;
 				for (int32 End = 0; End < 2; ++End)
 				{
-					if (!(End == 0 ? O.bStartOnBoundary : O.bEndOnBoundary)) continue;
+					if (!(End == 0 ? O.bStartOnBoundary : O.bEndOnBoundary) || (bOutsideWall && LoopPiece(o, End == 0 ? 0 : O.St.Num() - 1))) continue;
 					const FOsdsRibbonStation& S = End == 0 ? O.St[0] : O.St.Last();
 					const FVector2d Onward = End == 0 ? -S.T : S.T;
 					const FVector2d D = P - S.C;
@@ -291,6 +334,7 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 			};
 			// The segments: the ribbon's own, and one carried on past each end that lies on a Seam.
 			struct FWallSeg { FWallEnd A, B; double Sign = 0.0; };
+			const double SideM0 = X.Side;
 			TArray<FWallSeg> Segs;
 			for (int32 i = 0; i + 1 < NS; ++i)
 			{
@@ -308,8 +352,19 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 				if (R.Sides[Side].Cut.IsValidIndex(k) && R.Sides[Side].Cut[k]) continue;
 				const FWallEnd At = EndAt(k, Outside[k]);
 				FWallEnd Past = At;
-				const double Ext = At.HalfW + SaferDepthM + WallDepthM + 2.0; // 2 m to spare (estimate)
 				const FVector2d Onward = End == 0 ? -R.St[k].T : R.St[k].T;
+				// Far enough on for the wall line to reach the seam: where the loop crosses the seam at a slant (in a
+				// turn), the wall, HalfW + 2 m out to the side, meets the seam further on by that offset times the
+				// slant's tangent. A fixed length left 3-27 m of wall and catch fence out just past the seam at nine
+				// ovals (OSDS.World.Tracks.OvalCatchFence; owner bug 2026-12-21). The line is clipped to the square.
+				const FVector2d C0 = R.St[k].C;
+				const double ToEdge[4] = { C0.X, C0.Y, SideM0 - C0.X, SideM0 - C0.Y };
+				int32 Edge = 0;
+				for (int32 e = 1; e < 4; ++e) if (ToEdge[e] < ToEdge[Edge]) Edge = e;
+				const FVector2d SeamOut = Edge == 0 ? FVector2d(-1, 0) : Edge == 1 ? FVector2d(0, -1) : Edge == 2 ? FVector2d(1, 0) : FVector2d(0, 1);
+				const double Cos = FMath::Clamp(FMath::Abs(FVector2d::DotProduct(Onward, SeamOut)), 0.25, 1.0);
+				const double Offset = At.HalfW + SaferDepthM + WallDepthM;
+				const double Ext = Offset + 2.0 + (CVarSeamCarry.GetValueOnAnyThread() != 0 ? Offset * FMath::Sqrt(1.0 - Cos * Cos) / Cos : 0.0); // 2 m to spare (estimate)
 				Past.C = At.C + Onward * Ext;
 				Past.S = At.S + (End == 0 ? -Ext : Ext);
 				Segs.Add(End == 0 ? FWallSeg{ Past, At, Outside[k] } : FWallSeg{ At, Past, Outside[k] });
@@ -331,7 +386,7 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 					const FWallEnd At = Lerp(Seg.A, Seg.B, T);
 					for (const double Off : { 0.05, SaferDepthM + WallDepthM })
 					{
-						if (OnOther(At.C + At.R * (Sign * (At.HalfW + Off)), At.Edge)) return true;
+						if (OnOther(At.C + At.R * (Sign * (At.HalfW + Off)), At.Edge, true)) return true;
 					}
 					return false;
 				};
@@ -372,6 +427,28 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 						const FWallEnd At = Lerp(Ends[0], Ends[1], T);
 						Post(Props, Cm(At.C + At.R * (Sign * (At.HalfW + WallMid)), At.Edge + WallTopM), PostHalfM, FenceTopM - WallTopM);
 						++Out.FencePosts;
+					}
+					if (CVarFenceMesh.GetValueOnAnyThread() != 0)
+					{
+						auto On = [&](double T)
+						{
+							const FWallEnd At = Lerp(Ends[0], Ends[1], T);
+							const FVector2d P = At.C + At.R * (Sign * (At.HalfW + WallMid));
+							return FVector3d(P.X, P.Y, At.Edge + WallTopM);
+						};
+						const double Long = FVector3d::Dist(On(0.0), On(1.0));
+						const int32 Panels = FMath::Max(1, FMath::RoundToInt(Long / OsdsVenueMeshes::FencePanelM));
+						for (int32 p = 0; p < Panels && Long > 0.3; ++p)
+						{
+							const FVector3d A = On(static_cast<double>(p) / Panels), C = On((p + 1.0) / Panels), D = C - A;
+							FOsdsVenueInstance I;
+							I.Kind = EOsdsVenueMesh::CatchFence;
+							I.LocationCm = FVector(0.5 * (A + C) * 100.0);
+							I.YawDeg = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X)));
+							I.PitchDeg = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(D.Z, D.Size2D())));
+							I.Scale = FVector3f(static_cast<float>(D.Size() / OsdsVenueMeshes::FencePanelM), 1.f, 1.f);
+							X.B.VenueInstances.Add(I);
+						}
 					}
 					for (const double H : { 0.6, 1.9, 3.2, 4.5, FenceTopM - WallTopM - 0.05 })
 					{
@@ -448,11 +525,29 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 			for (int32 i = 0; i + 1 < NS; ++i)
 			{
 				if (bOval && OnLoop[i] > 0.05) continue;
-				if (FMath::Abs(CurvatureAt(R, i, 10.0)) < 1.0 / KerbRadiusM) continue;
-				// The inside is the side the road turns toward (read from the tangent 5 stations on).
-				const FVector2d Ahead = R.St[FMath::Min(i + 5, NS - 1)].T;
-				const double Toward = FVector2d::DotProduct(Ahead - R.St[i].T, R.St[i].R);
-				const double InsideSign = Toward >= 0.0 ? 1.0 : -1.0;
+				double InsideSign = 0.0;
+				if (FMath::Abs(CurvatureAt(R, i, 10.0)) < 1.0 / KerbRadiusM)
+				{
+					// Past the corner's end: the outside of its exit, where the line runs out to the edge (28 m, estimate).
+					if (CVarExitKerbs.GetValueOnAnyThread() == 0) continue;
+					const int32 Back = R.St[i].Travel < 0 ? 1 : -1;
+					for (int32 k = i + Back; k >= 0 && k < NS && FMath::Abs(R.St[k].S - R.St[i].S) < 28.0; k += Back)
+					{
+						const double K = CurvatureAt(R, k, 10.0);
+						if (FMath::Abs(K) < 1.0 / KerbRadiusM) continue;
+						InsideSign = K > 0.0 ? -1.0 : 1.0; // + curvature turns toward +R: its outside is -R
+						break;
+					}
+					const int32 Side = InsideSign > 0.0 ? 1 : 0;
+					if (InsideSign == 0.0 || (R.Sides[Side].Cut.IsValidIndex(i) && (R.Sides[Side].Cut[i] || R.Sides[Side].Cut[i + 1]))) continue;
+				}
+				else
+				{
+					// The inside is the side the road turns toward (read from the tangent 5 stations on).
+					const FVector2d Ahead = R.St[FMath::Min(i + 5, NS - 1)].T;
+					const double Toward = FVector2d::DotProduct(Ahead - R.St[i].T, R.St[i].R);
+					InsideSign = Toward >= 0.0 ? 1.0 : -1.0;
+				}
 				const double HalfW = R.St[i].HalfW;
 				const double Seg = FMath::Max(R.St[i + 1].S - R.St[i].S, 1e-6);
 				for (double S = FMath::CeilToDouble(R.St[i].S / KerbBlockM) * KerbBlockM; S < R.St[i + 1].S; S += KerbBlockM)
@@ -470,6 +565,32 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 		}
 	}
 
+	// Pit boxes along the pit lane's side away from the track, by the start: 8.5 x 4.5 m each (28 by 15 ft; estimate).
+	if (CVarTrackPaint.GetValueOnAnyThread() != 0 && Track && Track->IsRaceway())
+	{
+		for (const FOsdsRibbon& R : Roads.Ribbons)
+		{
+			if (!R.bPit || R.St.Num() < 3) continue;
+			constexpr double BoxM = 8.5, DeepM = 4.5, Line = 0.1;
+			for (int32 i = 1; i + 1 < R.St.Num(); ++i)
+			{
+				const FOsdsRibbonStation& A = R.St[i];
+				if (FVector2d::Distance(A.C, StartM) > 190.0 || A.HalfW < 4.0 || FMath::Abs(CurvatureAt(R, i, 15.0)) > 1.0 / 400.0) continue;
+				const double Da = OsdsTrackVenue::RacingEdgeM(Roads, A.C + A.R * (A.HalfW + 2.0), 120.0), Db = OsdsTrackVenue::RacingEdgeM(Roads, A.C - A.R * (A.HalfW + 2.0), 120.0);
+				if (FMath::Min(Da, Db) >= 110.0 || FMath::Abs(Da - Db) < 2.0) continue;
+				const int32 Side = Da > Db ? 1 : 0;
+				if (R.Sides[Side].Cut.IsValidIndex(i) && (R.Sides[Side].Cut[i] || R.Sides[Side].Cut[i + 1])) continue;
+				const double Sign = Side == 1 ? 1.0 : -1.0, In = Sign * (A.HalfW - DeepM), Out2 = Sign * (A.HalfW - EdgeInsetM), S1 = R.St[i + 1].S;
+				PaintAlong(Paint, R, A.S, S1, In - 0.5 * Line, In + 0.5 * Line, LiftM + 0.002, White);
+				for (double S = FMath::CeilToDouble(A.S / BoxM) * BoxM; S < S1; S += BoxM)
+				{
+					PaintAlong(Paint, R, S, S + Line, FMath::Min(In, Out2), FMath::Max(In, Out2), LiftM + 0.002, White);
+					++Out.LineQuads;
+				}
+			}
+		}
+	}
+
 	if (StartRibbon != INDEX_NONE)
 	{
 		const FOsdsRibbon& R = Roads.Ribbons[StartRibbon];
@@ -477,6 +598,40 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 		const double Half = 0.5 * StartLineM / Seg;
 		const double HalfW = R.St[StartStation].HalfW;
 		PaintQuad(Paint, R, StartStation, FMath::Max(StartT - Half, 0.0), FMath::Min(StartT + Half, 1.0), -HalfW, HalfW, LiftM + 0.002, White);
+		if (X.Web)
+		{
+			OsdsSeamWeb::FSpan Line{ EOsdsTileLayer::Paint, Paint.Indices.Num() - 6, Paint.Indices.Num(), OsdsSeamWeb::EKind::Paint, StartRibbon };
+			Line.LiftCm = (LiftM + 0.002) * 100.0;
+			X.Web->Add(MoveTemp(Line));
+		}
+		if (CVarTrackPaint.GetValueOnAnyThread() != 0)
+		{
+			// Chequers on the stripe: two rows of 0.45 m squares (estimate).
+			const FLinearColor Black(0.02f, 0.02f, 0.02f, 1.f);
+			const double S0 = FMath::Lerp(R.St[StartStation].S, R.St[StartStation + 1].S, StartT), Square = 0.5 * StartLineM;
+			const int32 N = FMath::FloorToInt(2.0 * HalfW / Square);
+			for (int32 k = 0; k < N; ++k)
+			{
+				const double L = -0.5 * N * Square + k * Square, A = (k & 1) ? S0 - Square : S0;
+				PaintAlong(Paint, R, A, A + Square, L, L + Square, LiftM + 0.004, Black);
+			}
+			// A road course's grid: boxes in two staggered columns, 8 m from one place to the next (estimate).
+			if (Track && Track->Kind == EOsdsTrackKind::Road && Track->bHasBearing)
+			{
+				const double B = FMath::DegreesToRadians(Track->BearingDeg);
+				const double Ahead = FVector2d::DotProduct(R.St[StartStation].T, FVector2d(FMath::Sin(B), -FMath::Cos(B))) >= 0.0 ? 1.0 : -1.0;
+				for (int32 k = 0; k < 24; ++k)
+				{
+					const double Nose = S0 - Ahead * (6.0 + 8.0 * k), Lat = (k & 1 ? 0.45 : -0.45) * HalfW, Line = 0.12;
+					if (Nose < R.St[0].S + 2.0 || Nose > R.St.Last().S - 2.0) break;
+					PaintAlong(Paint, R, Nose - 0.5 * Line, Nose + 0.5 * Line, Lat - 1.25, Lat + 1.25, LiftM + 0.002, White);
+					for (const double Edge : { Lat - 1.25, Lat + 1.25 - Line })
+					{
+						PaintAlong(Paint, R, FMath::Min(Nose, Nose - Ahead * 1.0), FMath::Max(Nose, Nose - Ahead * 1.0), Edge, Edge + Line, LiftM + 0.002, White);
+					}
+				}
+			}
+		}
 		Out.bStartLine = true;
 	}
 	return Out;

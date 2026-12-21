@@ -748,6 +748,45 @@ bool FOsdsVehicleModelAutoClutchNoStallTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsVehicleModelStartAfterStallTest, "OSDS.Vehicle.Model.StartAfterStall", VehicleTestFlags)
+bool FOsdsVehicleModelStartAfterStallTest::RunTest(const FString& Parameters)
+{
+	// Stalled in 1st at a standstill (after a spin, say): the start button brings the engine back
+	// with the game's clutch, and it idles without stalling again.
+	FOsdsVehicleSim Sim;
+	if (!OsdsAutoClutchCar(*this, Sim, 1, 0.0, 0.0))
+	{
+		return false;
+	}
+	Sim.State.bStalled = true;
+	Sim.State.EngineOmegaRadPerSecond = 0.0;
+	Sim.State.EngineRpm = 0.0;
+	Sim.State.ClutchPedal = 0.0;
+	Sim.StartEngine();
+	TestFalse(TEXT("the start button restarts the engine in gear"), Sim.State.bStalled);
+	OsdsRollFor(Sim, 2.0, 0.0, 0.0, [](double) {});
+	TestFalse(TEXT("it idles in gear without stalling again"), Sim.State.bStalled);
+	TestTrue(FString::Printf(TEXT("the engine idles (%.0f rpm)"), Sim.State.EngineRpm), Sim.State.EngineRpm > 500.0);
+
+	// The driver's own clutch, up, in gear: refused, and told why; with the clutch down it starts.
+	FOsdsVehicleSim Own;
+	if (!OsdsAutoClutchCar(*this, Own, 1, 0.0, 0.0))
+	{
+		return false;
+	}
+	Own.bAutoClutch = false;
+	Own.State.bStalled = true;
+	Own.State.EngineOmegaRadPerSecond = 0.0;
+	Own.State.ClutchPedal = 0.0;
+	Own.StartEngine();
+	TestTrue(TEXT("own clutch up in gear: no start"), Own.State.bStalled);
+	TestEqual(TEXT("own clutch up in gear: says why"), Own.ConsumeGearChangeMessage(), FString(TEXT("Hold the clutch to start the engine")));
+	Own.State.ClutchPedal = 1.0;
+	Own.StartEngine();
+	TestFalse(TEXT("own clutch down: starts"), Own.State.bStalled);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsVehicleModelAutoClutchRefusalTest, "OSDS.Vehicle.Model.AutoClutchRefusal", VehicleTestFlags)
 bool FOsdsVehicleModelAutoClutchRefusalTest::RunTest(const FString& Parameters)
 {

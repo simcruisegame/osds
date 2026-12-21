@@ -102,6 +102,14 @@ namespace
 		{
 			Weather.bRaining = true;
 			bWeather = true;
+			// Rain brings its clouds (it fell from a blue sky), unless the sky was chosen as well.
+			const float ChosenCloud = Weather.CloudCover, ChosenVisibilityM = Weather.VisibilityM;
+			if (AOsdsEnvironment::RainBringsClouds())
+			{
+				Weather = FOsdsWeather::WithRainSky(Weather);
+				if (FParse::Value(Cmd, TEXT("OsdsCloud="), Cloud)) Weather.CloudCover = ChosenCloud;
+				if (FParse::Value(Cmd, TEXT("OsdsVisibilityKm="), VisibilityKm)) Weather.VisibilityM = ChosenVisibilityM;
+			}
 		}
 		if (bWeather)
 		{

@@ -74,7 +74,7 @@ namespace OsdsRaceStart
 	/** The class a car races in, by its data file's id (data/cars). */
 	OSDS_API EOsdsRaceCarClass ClassOf(const FString& CarId);
 
-	/** The start the series uses: ovals roll; on a road or street course formula and road cars stand, stock cars and sports cars roll. */
+	/** The start the series uses: ovals roll; on a road or street course formula cars stand (FIA), every other class rolls (NASCAR, INDYCAR 7.6, IMSA, SCCA GCR 6.5.3 A). */
 	OSDS_API EOsdsStartType SeriesStart(EOsdsTrackKind Kind, EOsdsRaceCarClass Class);
 
 	/**

@@ -114,26 +114,48 @@ namespace OsdsDynamics
 	}
 
 	void GetTmeasyCurves(const FOsdsCarDefinition& Car, double NormalLoadN, double GripScale,
-		FTmeasyCurve& OutX, FTmeasyCurve& OutY)
+		FTmeasyCurve& OutX, FTmeasyCurve& OutY, double SlideScale)
 	{
 		const double Pn = FMath::Max(Car.ReferenceCornerLoadN, 1.0);
-		// Chrono clamps the load it interpolates with; past about 2.5 pn the quadratic turns over.
-		const double Q = FMath::Clamp(NormalLoadN / Pn, 0.0, 2.5);
+		const double QLoad = FMath::Max(NormalLoadN / Pn, 0.0);
+		// The slip stiffness and the slip positions keep Chrono's clamp at 2.5 pn: the stiffness
+		// quadratic turns over near 3 pn, and a real tyre's cornering stiffness levels off with
+		// load (the Magic Formula's Kya = p_Ky1 Fz0 sin(2 atan(Fz / (p_Ky2 Fz0))), Pacejka, Tire and Vehicle Dynamics, ch. 4).
+		const double Q = FMath::Min(QLoad, 2.5);
 		// InterpQ: through 0 at no load, w1 at pn and w2 at 2 pn (absolute forces).
-		auto InterpQ = [Q](double W1, double W2) { return Q * (2.0 * W1 - 0.5 * W2 - (W1 - 0.5 * W2) * Q); };
+		auto InterpQAt = [](double At, double W1, double W2) { return At * (2.0 * W1 - 0.5 * W2 - (W1 - 0.5 * W2) * At); };
 		auto InterpL = [Q](double W1, double W2) { return W1 + (W2 - W1) * (Q - 1.0); };
-		auto Force = [&](double PerLoad, double Ratio2) { return InterpQ(PerLoad * Pn, PerLoad * Ratio2 * 2.0 * Pn); };
+		auto Force = [&](double PerLoad, double Ratio2) { return InterpQAt(Q, PerLoad * Pn, PerLoad * Ratio2 * 2.0 * Pn); };
+		// The grip (peak and sliding force) keeps rising with load past 2.5 pn, less than in proportion,
+		// as the Magic Formula's peak (mu = p_Dy1 + p_Dy2 dfz, Fy,peak = mu Fz; same book) does: the same quadratic,
+		// up to its own top. A downforce car's tyres carry 3-5 pn at speed (the formula car's rear about
+		// 4.7 pn at 200 mph); clamped at 2.5 pn the rear, the more loaded axle, lost a third of its grip
+		// and the car spun at the limit.
+		auto Grip = [&](double PerLoad, double Ratio2)
+		{
+			const double W1 = PerLoad * Pn, W2 = PerLoad * Ratio2 * 2.0 * Pn;
+			const double Curve = W1 - 0.5 * W2;
+			const double Top = Curve > 1.0e-9 ? (2.0 * W1 - 0.5 * W2) / (2.0 * Curve) : 6.0;
+			return InterpQAt(FMath::Min(QLoad, FMath::Clamp(Top, 2.5, 6.0)), W1, W2);
+		};
 		const double G = FMath::Max(GripScale, 0.0);
 		OutX.Stiffness = Force(Car.TmeasyStiffnessX, Car.TmeasyStiffnessX2Ratio);
-		OutX.PeakForce = Force(Car.TmeasyPeakMuX, Car.TmeasyPeakMuX2Ratio) * G;
+		OutX.PeakForce = Grip(Car.TmeasyPeakMuX, Car.TmeasyPeakMuX2Ratio) * G;
 		OutX.PeakSlip = Car.TmeasyPeakSlipX * G;
-		OutX.SlideForce = Force(Car.TmeasySlideMuX, Car.TmeasySlideMuX2Ratio) * G;
+		OutX.SlideForce = Grip(Car.TmeasySlideMuX, Car.TmeasySlideMuX2Ratio) * G;
 		OutX.SlideSlip = Car.TmeasySlideSlipX * G;
 		OutY.Stiffness = Force(Car.TmeasyStiffnessY, Car.TmeasyStiffnessY2Ratio);
-		OutY.PeakForce = Force(Car.TmeasyPeakMuY, Car.TmeasyPeakMuY2Ratio) * G;
+		OutY.PeakForce = Grip(Car.TmeasyPeakMuY, Car.TmeasyPeakMuY2Ratio) * G;
 		OutY.PeakSlip = FMath::Max(InterpL(Car.TmeasyPeakSlipY, Car.TmeasyPeakSlipY * Car.TmeasyPeakSlipY2Ratio), 0.02) * G;
-		OutY.SlideForce = Force(Car.TmeasySlideMuY, Car.TmeasySlideMuY2Ratio) * G;
+		OutY.SlideForce = Grip(Car.TmeasySlideMuY, Car.TmeasySlideMuY2Ratio) * G;
 		OutY.SlideSlip = FMath::Max(InterpL(Car.TmeasySlideSlipY, Car.TmeasySlideSlipY * Car.TmeasySlideSlipY2Ratio), 0.1) * G;
+
+		// The road's own sliding friction (OsdsSurfaces: paint and steel let go more, loose gravel ploughs), never above the peak.
+		if (SlideScale != 1.0)
+		{
+			OutX.SlideForce = FMath::Min(OutX.SlideForce * SlideScale, OutX.PeakForce);
+			OutY.SlideForce = FMath::Min(OutY.SlideForce * SlideScale, OutY.PeakForce);
+		}
 	}
 
 	double TmeasyForce(double S, const FTmeasyCurve& C)
@@ -209,10 +231,10 @@ namespace OsdsDynamics
 	}
 
 	double TmeasyCombined(const FOsdsCarDefinition& Car, double NormalLoadN, double GripScale,
-		double SlipX, double SlipY, double& OutSecantPerSlip, double& OutPeakSlipX)
+		double SlipX, double SlipY, double& OutSecantPerSlip, double& OutPeakSlipX, double SlideScale)
 	{
 		FTmeasyCurve X, Y;
-		GetTmeasyCurves(Car, NormalLoadN, GripScale, X, Y);
+		GetTmeasyCurves(Car, NormalLoadN, GripScale, X, Y, SlideScale);
 		OutPeakSlipX = X.PeakSlip;
 		const double Sc = FMath::Sqrt(SlipX * SlipX + SlipY * SlipY);
 		if (Sc < 1.0e-6)
@@ -252,7 +274,7 @@ namespace OsdsDynamics
 		const double SlipX = (Input.StartAngularSpeedRadPerSecond * R - V) / Transport;
 		const double SlipY = Input.LateralSlip;
 		double Secant = 0.0, PeakSlipX = 0.1;
-		TmeasyCombined(Car, Fz, Input.GripScale, SlipX, SlipY, Secant, PeakSlipX);
+		TmeasyCombined(Car, Fz, Input.GripScale, SlipX, SlipY, Secant, PeakSlipX, Input.SlideScale);
 		Out.PeakSlipRatio = PeakSlipX;
 		// The wheel and the contact solved together on the secant stiffness (never negative),
 		// so a spinning or locking wheel stays stable past the peak.
@@ -267,7 +289,7 @@ namespace OsdsDynamics
 			const double EndSpinGuess = Spin - Fx * R * Ds / I;
 			const double MeanSlipX = (0.5 * (Input.StartAngularSpeedRadPerSecond + EndSpinGuess) * R - V) / Transport;
 			double MeanSecant = Secant;
-			TmeasyCombined(Car, Fz, Input.GripScale, MeanSlipX, SlipY, MeanSecant, PeakSlipX);
+			TmeasyCombined(Car, Fz, Input.GripScale, MeanSlipX, SlipY, MeanSecant, PeakSlipX, Input.SlideScale);
 			Secant = MeanSecant;
 			Ke = FMath::Max(Secant, 0.0) / Transport;
 			Fx = Ke * (Spin * R - V) / (1.0 + Ke * R * R * Ds / I);
@@ -279,7 +301,18 @@ namespace OsdsDynamics
 		{
 			Fx = LockedFx;
 		}
-		const double Fy = -Secant * SlipY + Input.LateralForceN;
+		// Combined slip never adds side force: at a given slip angle the side force with drive or brake
+		// slip is at most the pure-slip one (Rill, Road Vehicle Dynamics, 2011, ch. 3: the combined force
+		// lies inside the pure-slip curves). The direction blend broke that when the stiffness along the
+		// wheel is much above the stiffness across it, as at high load (1.8 times at 2.5 pn): a drive slip
+		// of 4 % then raised the side force by about 40 %, and lifting off took that grip away (the
+		// formula car's lift-off spins at speed; Codex review 2026-12-20).
+		double PureSecantY = Secant, PurePeakX = PeakSlipX;
+		if (FMath::Abs(SlipY) > 1.0e-6)
+		{
+			TmeasyCombined(Car, Fz, Input.GripScale, 0.0, SlipY, PureSecantY, PurePeakX);
+		}
+		const double Fy = -FMath::Min(Secant, PureSecantY) * SlipY + Input.LateralForceN;
 		Out.GripUseFraction = Fx / FMath::Max(Fz * Car.TmeasyPeakMuX * Input.GripScale, 1.0);
 		double EndSpin = Spin - Fx * R * Ds / I;
 		if (Input.BrakeTorqueNm > 0.0 && FMath::Abs(Spin) < 1.0e-5 && FMath::Abs(Fx * R) <= Input.BrakeTorqueNm)
@@ -322,7 +355,9 @@ namespace OsdsDynamics
 		// linear stiffness reaches its full grip at mu/stiffness.
 		const double LongitudinalStiffness = FMath::Max(Car.LongitudinalSlipStiffness, UE_DOUBLE_SMALL_NUMBER);
 		Out.PeakSlipRatio = FMath::Max(Car.PeakSlipRatio, Mu / LongitudinalStiffness);
-		const double MaxForceN = Fz * Mu * (1.0 - Car.SlipRatioFalloffFraction *
+		// The road's sliding friction against the tyre data's (Input.SlideScale, OsdsSurfaces) moves the full-slide end.
+		const double SlideEnd = FMath::Min((1.0 - Car.SlipRatioFalloffFraction) * Input.SlideScale, 1.0);
+		const double MaxForceN = Fz * Mu * (1.0 - (1.0 - SlideEnd) *
 			SmoothStep(Out.PeakSlipRatio, Out.PeakSlipRatio * 3.5, FMath::Abs(Kappa)));
 
 		// Wheel inertia and contact force solved together for stable rolling.

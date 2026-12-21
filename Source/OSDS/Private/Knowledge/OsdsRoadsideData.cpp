@@ -153,8 +153,9 @@ namespace OsdsRoadsideData
 		// Geometry clipped to the tile (out geom(box)): a long road returns only its piece here.
 		// Barriers by the tile's box (an around-filter would walk every road's whole length).
 		return FString::Printf(TEXT("way[\"highway\"~\"%s\"]%s;out tags geom%s;")
-			TEXT("(way[\"barrier\"~\"^(guard_rail|wall|retaining_wall)$\"]%s;way[\"power\"~\"^(line|minor_line)$\"]%s;);out tags geom%s;"),
-			DrivableRegex, *B, *B, *B, *B, *B);
+			TEXT("(way[\"barrier\"~\"^(guard_rail|wall|retaining_wall)$\"]%s;way[\"power\"~\"^(line|minor_line)$\"]%s;);out tags geom%s;")
+			TEXT("way[\"barrier\"=\"fence\"][\"fence_type\"~\"^(chain_link|wire|split_rail|wood)$\"]%s;out tags geom%s 500;"),
+			DrivableRegex, *B, *B, *B, *B, *B, *B, *B);
 	}
 
 	int32 ParseMaxSpeedKph(const FString& Text)

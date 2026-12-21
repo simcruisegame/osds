@@ -12,6 +12,7 @@
 class UFont;
 class FOsdsDriveHud;
 class FOsdsJetHud;
+class FOsdsPhysicsView;
 struct FOsdsDriveTelemetry;
 
 /** HUD levels, cycled with F2 or the left-stick click (godot-final:game/Hud.gd).
@@ -65,6 +66,7 @@ public:
 	AOsdsHUD();
 	/** The 2.0.2 HUD (OsdsDriveHud.cpp) reads the frame's snapshot and draws the g-g meter. */
 	friend class FOsdsDriveHud;
+	friend class FOsdsPhysicsView;
 	friend class FOsdsJetHud;
 
 	virtual void DrawHUD() override;
@@ -90,6 +92,8 @@ private:
 	void DrawPlaceCard(float Scale);
 	/** The roads round the car, heading up (MapHUD.gd). */
 	void DrawMinimap(float Scale, float Alpha);
+	/** The world build view: the layer that has just appeared and the source of its data. */
+	void DrawBuildCaption();
 	/** While the car waits for a new place to be built. */
 	void DrawLoading(float Scale);
 	/** "Tyre Rally" (FOsdsLoadingRally) in a court under the loading title; Top and Bottom are pixels. */
@@ -118,6 +122,8 @@ private:
 	TSharedPtr<FOsdsDriveHud> DriveHud;
 	/** The sport jet's instruments (OsdsJetHud.cpp). */
 	TSharedPtr<FOsdsJetHud> JetHud;
+	/** The forces drawn over the car (osds.Hud.Physics); null while it is off. */
+	TSharedPtr<FOsdsPhysicsView> PhysicsView;
 
 	EOsdsHudLevel Level = EOsdsHudLevel::Glance;
 	FString Message;

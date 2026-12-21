@@ -27,9 +27,19 @@ function read(file) {
  try { return fs.readFileSync(file); }
  catch (error) { if (error.code !== 'ENOENT') throw error; }
 }
-function atomic(file, bytes) {
+// Windows refuses to replace a file while another helper or a virus scanner has it open, for a
+// few milliseconds: try again for up to about a quarter second before this fails a whole tile.
+const busy = new Set(['EPERM','EACCES','EBUSY']);
+function replace(temp, file) {
+ for (let wait=4;;wait*=2) {
+  try { return fs.renameSync(temp, file); }
+  catch (error) { if (!busy.has(error.code) || wait>128) throw error; }
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,wait);
+ }
+}
+export function atomic(file, bytes) {
  const temp = file + '.' + process.pid + '.' + crypto.randomUUID() + '.tmp';
- try { fs.writeFileSync(temp, bytes); fs.renameSync(temp, file); }
+ try { fs.writeFileSync(temp, bytes); replace(temp, file); }
  finally { fs.rmSync(temp, {force: true}); }
 }
 function age(file) {

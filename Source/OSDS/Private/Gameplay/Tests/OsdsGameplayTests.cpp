@@ -106,7 +106,7 @@ bool FOsdsInputBindingsTest::RunTest(const FString& Parameters)
 		{TEXT("ToggleAtlas"), EKeys::Tab}, {TEXT("ToggleAtlas"), EKeys::Gamepad_Special_Right},
 		{TEXT("FindPlace"), EKeys::Slash},
 		{TEXT("Recover"), EKeys::R}, {TEXT("Recover"), EKeys::Gamepad_Special_Left},
-		{TEXT("ToggleSound"), EKeys::M}, {TEXT("ToggleLights"), EKeys::L}, {TEXT("CycleLens"), EKeys::F6},{TEXT("ToggleStats"), EKeys::F3},
+		{TEXT("ToggleSound"), EKeys::M}, {TEXT("ToggleLights"), EKeys::L}, {TEXT("CycleLens"), EKeys::F6},{TEXT("ToggleStats"), EKeys::F3}, {TEXT("TogglePhysics"), EKeys::P},
 	};
 	for (const FExpect& E : Expected)
 	{
@@ -217,12 +217,19 @@ bool FOsdsSteeringCentreTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsSteeringKeyRateTest, "OSDS.Gameplay.Steering.KeyTapAtHighwaySpeed", Flags)
 bool FOsdsSteeringKeyRateTest::RunTest(const FString& Parameters)
 {
-	// Powertrain.gd: a half-second tap at 60 mph reaches about 6 deg, not the lock.
+	// Powertrain.gd: a half-second tap at 60 mph reaches about 6 deg, not the lock. Since 4.3 the slip
+	// surplus tapers above 20 m/s, so the range at 60 mph is 5.4 deg and the tap just reaches it.
 	FOsdsDriverShaper Shaper;
 	FOsdsRawControls Raw;
 	Raw.KeySteer = 1.0;
 	const double Rack = FMath::RadiansToDegrees(Hold(Shaper, Moving(26.8), Raw, 0.5));
-	TestNearlyEqual(TEXT("0.5 s tap at 60 mph"), Rack, 6.0, 0.1);
+	const double Range = FMath::RadiansToDegrees(OsdsShaping::AvailableSteeringRad(FOsdsVehicleSetup(), 26.8));
+	TestNearlyEqual(TEXT("60 mph key range"), Range, 5.41, 0.05);
+	TestNearlyEqual(TEXT("0.5 s tap at 60 mph"), Rack, Range, 0.1);
+	// A quarter-second tap stays well short of it: the key eases in over half a second at speed.
+	FOsdsDriverShaper Short;
+	const double Quarter = FMath::RadiansToDegrees(Hold(Short, Moving(26.8), Raw, 0.25));
+	TestTrue(TEXT("0.25 s tap is about half the range"), Quarter > 0.4 * Range && Quarter < 0.6 * Range);
 	return true;
 }
 

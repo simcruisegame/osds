@@ -17,10 +17,13 @@ scripts/check-asset-licenses.py fails when one is missing):
 - Static/Vegetation/Grass, Static/Vegetation/Bushes, Static/Vegetation/PlantsAndFlowers,
   Static/Vegetation/00_LegacyAssets/Bushes, Static/Vegetation/Leaves, Static/Vegetation/Trees,
   Static/Vegetation/00_LegacyAssets/Trees: roadside grass, bushes and trees, chosen per climate
-  band and placed by OSDS's rules (data/carla/props.json).
+  band and placed by OSDS's rules (data/carla/props.json). The near trees (red oak, white ash, pine)
+  are scaled to each tree's measured size and drawn with OSDS's own leaf and bark material, tinted.
 - Static/GuardRail, Static/Rock, Static/Fence, Static/Wall, Static/SideWalk/Curbs,
   Static/SideWalk/Gutters, Static/Road/ManholeCover: roadside furniture and stone placed by rule
-  or kept for evaluation.
+  or kept for evaluation. The W-beam guard rail SM_Guardrail02 (with the single package
+  Static/GenericMaterials/00_LegacyMaterials/M_BasicMaterial) is set to US height and post spacing
+  and drawn in OSDS's own steel material.
 - Static/Dynamic/Construction, Static/Dynamic/Farm, Static/Dynamic/00_LegacyAssets/Trash,
   Static/Dynamic/00_LegacyAssets/Construction, Static/Dynamic/00_LegacyAssets/Garden:
   roadside and yard clutter (cones, barriers, bins, hay bales, garden items).

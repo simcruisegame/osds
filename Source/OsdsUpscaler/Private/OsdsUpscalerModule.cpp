@@ -4,13 +4,30 @@
 #include "OsdsDlss.h"
 
 #include "HAL/IConsoleManager.h"
+#include "Dom/JsonObject.h"
+#include "DynamicRHI.h"
+#include "HAL/PlatformMisc.h"
 #include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/CoreDelegates.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 #include "ShaderCore.h"
+#include "Containers/Ticker.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Rendering/SlateRenderer.h"
+#include "RHIResources.h"
+#if PLATFORM_WINDOWS
+#include "Windows/AllowWindowsPlatformTypes.h"
+#include <dxgi.h>
+#include "Windows/HideWindowsPlatformTypes.h"
+#endif
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsUpscaler, Log, All);
 
@@ -19,10 +36,106 @@ TAutoConsoleVariable<FString> CVarOsdsUpscaler(TEXT("osds.Upscaler"), TEXT("tsr"
 TAutoConsoleVariable<FString> CVarOsdsDlssPreset(TEXT("osds.DLSS.Preset"), TEXT("K"),
 	TEXT("DLSS model: E or F (convolutional), J, K, L or M (transformer). Anything else: the SDK's default."));
 
+TAutoConsoleVariable<int32> CVarOsdsFrameGen(TEXT("osds.Graphics.FrameGen"), 0,
+	TEXT("AMD FSR frame generation (Plugins/FSR): 0 off (default), 1 on, one made-up frame between each two real ones. ")
+	TEXT("Works after TSR or DLSS. Set at the start by -OsdsFrameGen=0|1 or the saved preference; on at the start also turns on FSR's paced swap chain."));
+
 namespace
 {
 	bool bDlssAvailable = false;
 	FString WhyNot = TEXT("not started yet");
+	bool bFrameGenPaced = false;
+
+	IConsoleVariable* FindVar(const TCHAR* Name) { return IConsoleManager::Get().FindConsoleVariable(Name); }
+
+	// The player's saved choice, read straight from the preference file of the OSDS module
+	// (Saved/OSDS/preferences.json, or OSDS_QA_PREFS_DIR): this module starts before that one
+	// and before the swap chain exists, which is when the choice has to be known.
+	bool SavedFrameGen()
+	{
+		if (FParse::Param(FCommandLine::Get(), TEXT("unattended"))) return false;
+		const FString Dir = FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_QA_PREFS_DIR"));
+		const FString File = FPaths::Combine(Dir.IsEmpty() ? FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("OSDS")) : Dir, TEXT("preferences.json"));
+		FString Text;
+		if (!FFileHelper::LoadFileToString(Text, *File)) return false;
+		TSharedPtr<FJsonObject> Doc;
+		const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Text);
+		bool bOn = false;
+		return FJsonSerializer::Deserialize(Reader, Doc) && Doc.IsValid() && Doc->TryGetBoolField(TEXT("frame_gen"), bOn) && bOn;
+	}
+
+	// r.FidelityFX.FI.Enabled follows the switch; the FSR upscaler itself stays off (TSR or DLSS upscale).
+	void ApplyFrameGen()
+	{
+		if (IConsoleVariable* Fi = FindVar(TEXT("r.FidelityFX.FI.Enabled")))
+		{
+			Fi->Set(OsdsUpscaler::IsFrameGenOn() ? 1 : 0, ECVF_SetByCode);
+		}
+	}
+}
+
+namespace
+{
+	// -OsdsPresentStats: every 5 s, the frames the swap chain showed (frame generation's made-up frames
+	// count; DXGI frame statistics of the real swap chain, which FSR's paced one forwards) against the
+	// real frames the engine drew. For measuring frame generation; off otherwise.
+	void StartPresentStats()
+	{
+		if (!FParse::Param(FCommandLine::Get(), TEXT("OsdsPresentStats"))) return;
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([](float) -> bool
+		{
+#if PLATFORM_WINDOWS
+			static double LastTime = 0.0;
+			static uint64 LastFrames = 0;
+			static UINT LastCalls = 0, LastShown = 0, LastRefresh = 0;
+			if (!GEngine || !GEngine->GameViewport || !FSlateApplication::IsInitialized() || !FSlateApplication::Get().GetRenderer()) return true;
+			const TSharedPtr<SWindow> Window = GEngine->GameViewport->GetWindow();
+			if (!Window.IsValid()) return true;
+			// Unreal 5.8: the Slate renderer's viewport resource is the window's FRHIViewport.
+			FRHIViewport* Rhi = static_cast<FRHIViewport*>(FSlateApplication::Get().GetRenderer()->GetViewportResource(*Window));
+			IDXGISwapChain* Chain = Rhi ? static_cast<IDXGISwapChain*>(Rhi->GetNativeSwapChain()) : nullptr;
+			DXGI_FRAME_STATISTICS Stats = {};
+			UINT Calls = 0;
+			if (!Chain || FAILED(Chain->GetFrameStatistics(&Stats)) || FAILED(Chain->GetLastPresentCount(&Calls))) return true;
+			const double Now = FPlatformTime::Seconds();
+			if (LastTime > 0.0)
+			{
+				const double Dt = Now - LastTime;
+				UE_LOG(LogOsdsUpscaler, Display, TEXT("PRESENT STATS shown=%.1f/s presents=%.1f/s real=%.1f/s refreshes=%.1f/s frame_gen=%d"),
+					(Stats.PresentCount - LastShown) / Dt, (Calls - LastCalls) / Dt, (GFrameCounter - LastFrames) / Dt,
+					(Stats.SyncRefreshCount - LastRefresh) / Dt, OsdsUpscaler::IsFrameGenOn() ? 1 : 0);
+			}
+			LastTime = Now; LastFrames = GFrameCounter; LastCalls = Calls; LastShown = Stats.PresentCount; LastRefresh = Stats.SyncRefreshCount;
+#endif
+			return true;
+		}), 5.0f);
+	}
+}
+
+bool OsdsUpscaler::IsFrameGenAvailable()
+{
+	return FindVar(TEXT("r.FidelityFX.FI.Enabled")) != nullptr && GDynamicRHI && FString(GDynamicRHI->GetName()) == TEXT("D3D12");
+}
+
+bool OsdsUpscaler::WantsFrameGen()
+{
+	return CVarOsdsFrameGen.GetValueOnGameThread() != 0;
+}
+
+bool OsdsUpscaler::IsFrameGenOn()
+{
+	return WantsFrameGen() && IsFrameGenAvailable();
+}
+
+void OsdsUpscaler::SetFrameGen(bool bOn)
+{
+	CVarOsdsFrameGen->Set(bOn ? 1 : 0, ECVF_SetByConsole);
+	ApplyFrameGen();
+}
+
+bool OsdsUpscaler::IsFrameGenPaced()
+{
+	return bFrameGenPaced;
 }
 
 bool OsdsUpscaler::IsDlssAvailable()
@@ -87,6 +200,23 @@ public:
 				break;
 			}
 		}
+		// Frame generation: decided now, before the game window's swap chain is made, because FSR's paced
+		// swap chain (r.FidelityFX.FI.OverrideSwapChainDX12, read-only, off in DefaultEngine.ini) can only be
+		// chosen then. Off, the FSR plugin leaves Unreal's own swap chain alone.
+		{
+			int32 FrameGen = SavedFrameGen() ? 1 : 0;
+			FParse::Value(FCommandLine::Get(), TEXT("OsdsFrameGen="), FrameGen);
+			CVarOsdsFrameGen->Set(FrameGen != 0 ? 1 : 0, ECVF_SetByConsole);
+			if (FrameGen != 0)
+			{
+				if (IConsoleVariable* Paced = FindVar(TEXT("r.FidelityFX.FI.OverrideSwapChainDX12")))
+				{
+					Paced->Set(1, ECVF_SetByCode);
+					bFrameGenPaced = true;
+				}
+			}
+			CVarOsdsFrameGen.AsVariable()->OnChangedDelegate().AddLambda([](IConsoleVariable*) { ApplyFrameGen(); });
+		}
 		// Global shaders: the directory has to be mapped before the engine compiles them.
 		AddShaderSourceDirectoryMapping(TEXT("/OsdsShaders"), FPaths::Combine(FPaths::ProjectDir(), TEXT("Shaders")));
 		PostEngineInit = FCoreDelegates::GetOnPostEngineInit().AddLambda([]()
@@ -102,6 +232,11 @@ public:
 			else { bDlssAvailable = OsdsDlss::Initialize(WhyNot); }
 			UE_LOG(LogOsdsUpscaler, Display, TEXT("DLSS %s%s%s"), bDlssAvailable ? TEXT("available") : TEXT("unavailable: "),
 				bDlssAvailable ? TEXT("") : *WhyNot, bDlssAvailable ? TEXT("") : TEXT("; TSR upscales"));
+			ApplyFrameGen();
+			StartPresentStats();
+			UE_LOG(LogOsdsUpscaler, Display, TEXT("Frame generation %s (switch %d, FSR plugin %s, paced swap chain %d)"),
+				OsdsUpscaler::IsFrameGenOn() ? TEXT("on") : TEXT("off"), CVarOsdsFrameGen.GetValueOnGameThread(),
+				OsdsUpscaler::IsFrameGenAvailable() ? TEXT("ready") : TEXT("not available"), bFrameGenPaced ? 1 : 0);
 		});
 		PreExit = FCoreDelegates::OnEnginePreExit.AddLambda([]()
 		{

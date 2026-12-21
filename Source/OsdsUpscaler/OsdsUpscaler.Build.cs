@@ -15,7 +15,7 @@ public class OsdsUpscaler : ModuleRules
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
 		PublicDependencyModuleNames.AddRange(new string[] { "Core" });
-		PrivateDependencyModuleNames.AddRange(new string[] { "CoreUObject", "Engine", "Projects", "RenderCore", "Renderer", "RHI" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "CoreUObject", "Engine", "Json", "Projects", "RenderCore", "Renderer", "RHI", "Slate", "SlateCore" });
 
 		string Sdk = Path.Combine(Target.ProjectFile.Directory.FullName, "ThirdParty", "DLSS");
 		string Library = Path.Combine(Sdk, "lib", "nvsdk_ngx_d.lib");

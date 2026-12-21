@@ -1,8 +1,10 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Vehicle/OsdsVehicleSim.h"
+#include "Gameplay/OsdsHaptics.h"
 #include "Vehicle/OsdsWaterForces.h"
 #include "Vehicle/OsdsSurfaceKind.h"
+#include "Vehicle/OsdsSurfaces.h"
 
 #include "Vehicle/OsdsVehicleDynamics.h"
 #include "Vehicle/OsdsUnits.h"
@@ -106,6 +108,12 @@ namespace
 		return FMath::Lerp(B, A, H) - K * H * (1.0 - H);
 	}
 
+	/** A per-wheel value [FL, FR, RL, RR]; 0 when the list is not four long. */
+	double WheelValue(const TArray<double>& Values, int32 WheelIndex)
+	{
+		return Values.Num() == 4 && Values.IsValidIndex(WheelIndex) ? Values[WheelIndex] : 0.0;
+	}
+
 	double AxleValue(const TArray<double>& Values, int32 Axle, double Fallback = 0.0)
 	{
 		return Values.IsValidIndex(Axle) ? Values[Axle] : Fallback;
@@ -128,6 +136,7 @@ void FOsdsVehicleSim::SetWheelHeat(const FOsdsWheelHeat& Heat)
 void FOsdsVehicleSim::Initialize(const FOsdsCarDefinition& InCar)
 {
 	Car = InCar;
+	OlderTyrePeakSlipAngleRad = OsdsHaptics::PlateauSlipAngleRad(Car);
 	Differential.Configure(Car);
 	TireRadiusM = Car.TireFreeRadiusM();
 	WheelInertiaKgM2 = FMath::Max(Car.WheelRotationalInertiaKgM2, UE_DOUBLE_SMALL_NUMBER);
@@ -158,6 +167,7 @@ void FOsdsVehicleSim::Initialize(const FOsdsCarDefinition& InCar)
 		Car.CenterOfGravityHeightM - Car.CollisionShapeCenterYM);
 
 	State = FOsdsVehicleSimState();
+	State.FuelKg = Car.FuelStartKg;
 	SetWheelHeat(OsdsTyreHeat::Warm(Car));
 	ResetShiftQueue();
 	State.EngineRpm = Car.IdleSpeedRpm;
@@ -170,7 +180,35 @@ void FOsdsVehicleSim::Initialize(const FOsdsCarDefinition& InCar)
 
 FVector3d FOsdsVehicleSim::GetPrincipalInertiaKgM2() const
 {
-	return OsdsUnits::GodotInertiaToUnrealAxes(Car.InertiaKgM2);
+	FVector3d I = OsdsUnits::GodotInertiaToUnrealAxes(Car.InertiaKgM2);
+	// Fuel taken out (or put in) as a point mass at the tank: the parallel-axis terms about the
+	// full car's centre and the move of the centre itself (pitch and yaw only; the tank sits on the
+	// centreline).
+	const double Burned = Car.FuelStartKg > 0.0 ? Car.FuelStartKg - State.FuelKg : 0.0;
+	if (Burned != 0.0)
+	{
+		const double Rest = FMath::Max(Car.MassKg - Car.FuelInMassKg + Car.FuelStartKg - Burned, 1.0);
+		const double Shift = -Burned * Car.FuelTankXM / Rest;
+		const double Change = -Burned * Car.FuelTankXM * Car.FuelTankXM - Rest * Shift * Shift;
+		I.Y = FMath::Max(I.Y + Change, 0.5 * I.Y);
+		I.Z = FMath::Max(I.Z + Change, 0.5 * I.Z);
+	}
+	return I;
+}
+
+double FOsdsVehicleSim::GetMassKg() const
+{
+	// The file's mass holds FuelInMassKg of fuel; the car carries FuelKg now.
+	return Car.FuelStartKg > 0.0 ? FMath::Max(Car.MassKg - Car.FuelInMassKg + State.FuelKg, 1.0) : Car.MassKg;
+}
+
+FVector3d FOsdsVehicleSim::GetCenterOfMassLocalM() const
+{
+	if (!(Car.FuelStartKg > 0.0)) return CenterOfMassLocalM;
+	// CenterOfMassLocalM is the car with its start fuel; fuel burned moves the centre away from the tank.
+	const double Full = FMath::Max(Car.MassKg - Car.FuelInMassKg + Car.FuelStartKg, 1.0);
+	const double Burned = Car.FuelStartKg - State.FuelKg;
+	return CenterOfMassLocalM - FVector3d(Burned * Car.FuelTankXM / FMath::Max(Full - Burned, 1.0), 0.0, 0.0);
 }
 
 void FOsdsVehicleSim::ResetShiftQueue()
@@ -333,12 +371,26 @@ FString FOsdsVehicleSim::ConsumeGearChangeMessage()
 
 void FOsdsVehicleSim::StartEngine()
 {
-	if (State.bManual && State.bStalled && (State.SelectedGear == 0 || State.ClutchPedal > 0.75))
+	if (!State.bManual || !State.bStalled)
 	{
-		State.EngineOmegaRadPerSecond = Car.RestartEngineSpeedRadPerSecond;
-		State.EngineRpm = Car.IdleSpeedRpm;
-		State.bStalled = false;
+		return;
 	}
+	// In gear with the game working the clutch, the game presses it for the start too (it then
+	// holds it in at a crawl, so the engine does not stall again). With the driver's own clutch
+	// the start needs neutral or the pedal down, as in the car.
+	const bool bInGear = State.SelectedGear != 0;
+	if (bInGear && State.ClutchPedal <= 0.75 && !bAutoClutch)
+	{
+		GearChangeMessage = TEXT("Hold the clutch to start the engine");
+		return;
+	}
+	if (bInGear && bAutoClutch)
+	{
+		State.ClutchPedal = 1.0;
+	}
+	State.EngineOmegaRadPerSecond = Car.RestartEngineSpeedRadPerSecond;
+	State.EngineRpm = Car.IdleSpeedRpm;
+	State.bStalled = false;
 }
 
 FString FOsdsVehicleSim::GetGearText() const
@@ -367,16 +419,25 @@ double FOsdsVehicleSim::AvailableSteeringRad(double SpeedMps, bool bAssisted) co
 		return FMath::Lerp(ParkingRackRad, RoadAngle, SmoothStep(2.0, 6.0, Speed));
 	}
 	// The Ackermann angle for the assist's lateral acceleration plus the slip
-	// surplus this tyre model carries at the limit, never more than the lock.
-	const double LimitAngle = FMath::Atan(Car.WheelbaseM * Car.SteeringAssistLateralG * OsdsDynamics::GravityMps2 /
-		FMath::Max(Speed * Speed, 0.01)) + LimitSlipSurplusRad;
+	// surplus this tyre model carries at the limit, never more than the lock. As the player's
+	// shaper (OsdsShaping::AvailableSteeringRad): the surplus tapers as 1/speed above 20 m/s and a
+	// downforce car's g grows with 0.75 of the air's load (both estimates, fitted on the
+	// OSDS.Vehicle.HighSpeed benches).
+	const double Weight = Car.MassKg * OsdsDynamics::GravityMps2;
+	double DownforceArea = 0.0;
+	for (const double Area : Car.DownforceAreaM2ByAxle) DownforceArea += FMath::Max(Area, 0.0);
+	const double AeroLoad = 0.5 * AirDensityKgPerM3 * Speed * Speed * DownforceArea;
+	const double LimitG = Car.SteeringAssistLateralG * (Weight > 1.0 ? 1.0 + 0.75 * AeroLoad / Weight : 1.0);
+	const double LimitAngle = FMath::Atan(Car.WheelbaseM * LimitG * OsdsDynamics::GravityMps2 /
+		FMath::Max(Speed * Speed, 0.01)) + LimitSlipSurplusRad * FMath::Min(1.0, 20.0 / FMath::Max(Speed, 0.01));
 	return SmoothMin(ParkingRackRad, LimitAngle, LockBlendRad);
 }
 
 double FOsdsVehicleSim::KeyRackRateRadPerSecond(double SpeedMps) const
 {
-	return FMath::Lerp(KeyRackRateParkingRadPerSecond, KeyRackRateHighwayRadPerSecond,
-		SmoothStep(5.0, 25.0, FMath::Abs(SpeedMps)));
+	// A key reaches the assisted range in no less than 0.5 s at speed (as the player's shaper).
+	return FMath::Min(FMath::Lerp(KeyRackRateParkingRadPerSecond, KeyRackRateHighwayRadPerSecond,
+		SmoothStep(5.0, 25.0, FMath::Abs(SpeedMps))), AvailableSteeringRad(SpeedMps, true) / 0.5);
 }
 
 double FOsdsVehicleSim::ThumbstickCommand(double Stick, double SpeedMps) const
@@ -446,8 +507,10 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 	Substeps = FMath::Max(Substeps, 1);
 	const double Dt = DeltaTimeS;
 	const double R = TireRadiusM;
+	// Stagger: each tyre's radius with its offset (an oval car's bigger right-side tyres).
+	auto WheelR = [this, R](int32 WheelIndex) { return R + WheelValue(Car.TyreRadiusOffsetMPerWheel, WheelIndex); };
 	const double I = WheelInertiaKgM2;
-	const double MassKg = Car.MassKg;
+	const double MassKg = GetMassKg();
 
 	const FVector3d Forward = Body.Rotation.RotateVector(FVector3d::UnitX());
 	const FVector3d Right = Body.Rotation.RotateVector(FVector3d::UnitY());
@@ -688,6 +751,29 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 	};
 	double WaterDepthM = 0.0; // the mean over the four wheels
 	FContactRow Rows[4];
+	// What each tyre's tread stands on (OsdsSurfaces): the mean over its rays of the sliding ratio, rolling resistance
+	// scale and soft-bed drag. The wet loss is taken at the tyre's speed of the last step.
+	auto RoadCOf = [this](uint8 Type)
+	{
+		return RoadTemperatureC > -500.0 ? RoadTemperatureC
+			: OsdsSurfaces::RoadTemperatureFromSun(AirTemperatureC, SunShare, OsdsSurfaces::Row(static_cast<EOsdsSurfaceType>(Type)).Albedo, RoadWetness);
+	};
+	auto SurfaceOf = [this, &RoadCOf](const FOsdsGroundHit& Probe, double SpeedMps)
+	{
+		const double RoadC = RoadCOf(Probe.SurfaceType);
+		FOsdsSurfaceInput In;
+		In.Type = static_cast<EOsdsSurfaceType>(Probe.SurfaceType);
+		In.Strip = static_cast<EOsdsSurfaceType>(Probe.StripType);
+		In.StripShare = Probe.StripShare;
+		In.WetShare = Probe.WetShare;
+		In.SpeedMps = SpeedMps;
+		In.RoadC = RoadC;
+		In.TrackAgeYears = TrackAgeYears;
+		In.Rubber = Probe.Rubber;
+		In.Marbles = Probe.Marbles;
+		return OsdsSurfaces::Evaluate(In);
+	};
+	double SurfaceSlide[4] = { 1.0, 1.0, 1.0, 1.0 }, SurfaceCrr[4] = { 1.0, 1.0, 1.0, 1.0 }, SurfaceDrag[4] = { 0.0, 0.0, 0.0, 0.0 };
 	double Lengths[4] = { RestLengthM, RestLengthM, RestLengthM, RestLengthM };
 	State.WheelContactCount = 0;
 
@@ -704,17 +790,24 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 		{
 			const double Shoulder = 0.4 * Car.TireSectionWidthM;
 			const FVector3d Offsets[3] = { FVector3d::ZeroVector, Right * Shoulder, Right * -Shoulder };
-			double GripSum = 0.0;
+			double GripSum = 0.0, SlideSum = 0.0, CrrSum = 0.0, DragSum = 0.0;
 			int32 GripCount = 0;
+			const double TyreSpeed = FMath::Abs(Wheel.ForwardSpeedMps);
 			double Best = -1.0e9;
 			double CentreHeight = -1.0e9;
 			for (int32 Ray = 0; Ray < (Car.ContactRays >= 3 ? 3 : 1); ++Ray)
 			{
 				FOsdsGroundHit Probe;
+				// Three rays across the tread: each stands for a third of its width.
+				Probe.FootprintM = Car.TireSectionWidthM / (Car.ContactRays >= 3 ? 6.0 : 2.0);
 				const FVector3d From = Source + Offsets[Ray];
-				if (Ground(From, From - Up * (RestLengthM + R), Probe) && Probe.NormalM.Dot(Up) > 0.33)
+				if (Ground(From, From - Up * (RestLengthM + WheelR(WheelIndex)), Probe) && Probe.NormalM.Dot(Up) > 0.33)
 				{
-					GripSum += Probe.SurfaceGrip;
+					const FOsdsSurfaceGrip Surface = SurfaceOf(Probe, TyreSpeed);
+					GripSum += Probe.SurfaceGrip * Surface.Peak;
+					SlideSum += Surface.SlideRatio;
+					CrrSum += Surface.Crr;
+					DragSum += Surface.DragG;
 					++GripCount;
 					const double Height = (Probe.PointM - Source).Dot(Up) + Probe.RoadProfileM;
 					if (Ray == 0)
@@ -760,6 +853,9 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			if (bHit)
 			{
 				Hit.SurfaceGrip = GripSum / GripCount;
+				SurfaceSlide[WheelIndex] = SlideSum / GripCount;
+				SurfaceCrr[WheelIndex] = CrrSum / GripCount;
+				SurfaceDrag[WheelIndex] = DragSum / GripCount;
 			}
 		}
 		// A tyre does not stand on a wall: a surface more than 75 deg from level (a bank the car slid
@@ -774,14 +870,15 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 		{
 			FContactRow& Row = Rows[WheelIndex];
 			const int32 Axle = WheelIndex < 2 ? 0 : 1;
-			const double Length = FMath::Clamp((Source - Hit.PointM).Dot(Up) - R - Hit.RoadProfileM,
+			const double Length = FMath::Clamp((Source - Hit.PointM).Dot(Up) - WheelR(WheelIndex) - Hit.RoadProfileM,
 				Car.MinimumSuspensionTravelM, RestLengthM);
 			Lengths[WheelIndex] = Length;
 			const FVector3d Arm = Hit.PointM - Body.CenterOfMassM;
 			const FVector3d PointVelocity = Velocity + Omega.Cross(Arm);
 			// At most ten times the corner's static share: a hard bump-stop hit is three to five, and
 			// a step past ten is a landing the integration cannot carry in one substep.
-			const double Load = FMath::Min(OsdsDynamics::ComputeSuspensionLoadN(Car, Axle, Length,
+			// A raised spring perch preloads its corner as if the spring were that much shorter (wedge).
+			const double Load = FMath::Min(OsdsDynamics::ComputeSuspensionLoadN(Car, Axle, Length - WheelValue(Car.SpringPerchOffsetMPerWheel, WheelIndex),
 				PointVelocity.Dot(Hit.NormalM) - Hit.RoadProfileRateMps), 10.0 * 0.25 * Car.MassKg * OsdsDynamics::GravityMps2);
 
 			// Road-wheel angle, positive right; the inner wheel is the right one
@@ -797,7 +894,7 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			Angle -= Side * (Car.ToeAngleDegByAxle.Num() == 2 ? OsdsUnits::ToRadians(Car.ToeAngleDegByAxle[Axle]) : ToeRad);
 			// Bump steer: the toe changes with the travel from static.
 			Angle -= Side * OsdsUnits::ToRadians((Car.StaticSuspensionLengthM - Length) * AxleValue(Car.BumpSteerDegPerMByAxle, Axle));
-			const double CamberDeg = AxleValue(Car.StaticCamberDegByAxle, Axle) -
+			const double CamberDeg = AxleValue(Car.StaticCamberDegByAxle, Axle) + WheelValue(Car.CamberOffsetDegPerWheel, WheelIndex) -
 				(Car.StaticSuspensionLengthM - Length) * AxleValue(Car.CamberGainDegPerMByAxle, Axle);
 			double Inclination = Side * OsdsUnits::ToRadians(CamberDeg);
 			if (WheelIndex < 2)
@@ -824,11 +921,25 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			Wheel.ContactNormal = Hit.NormalM;
 			Wheel.SurfaceGrip = Hit.SurfaceGrip;
 			Wheel.SurfaceKind = Hit.SurfaceKind;
+			Wheel.SurfaceType = Hit.SurfaceType;
+			Wheel.StripType = Hit.StripType;
+			Wheel.StripShare = Hit.StripShare;
+			Wheel.SurfaceSlide = SurfaceSlide[WheelIndex];
+			Wheel.SurfaceCrr = SurfaceCrr[WheelIndex];
+			Wheel.SurfaceDragG = SurfaceDrag[WheelIndex];
+			Wheel.Rubber = Hit.Rubber;
+			Wheel.Marbles = Hit.Marbles;
 			WaterDepthM += 0.25 * Hit.WaterDepthM;
-			// A soaked paved road at speed: the tyre rides up on the water.
+			// A soaked paved road at speed: the tyre rides up on the water. How deep the film stands depends on the
+			// surface's texture and the road's cross slope (Gallaway 1979, OsdsSurfaces::AquaplaneWetness).
 			if (RoadWetness > 0.5 && (Hit.SurfaceKind == static_cast<uint8>(EOsdsSurfaceKind::Asphalt) || Hit.SurfaceKind == static_cast<uint8>(EOsdsSurfaceKind::Concrete)))
 			{
-				Wheel.SurfaceGrip *= OsdsWaterForces::AquaplaneGrip(Row.ForwardSpeed, AxleValue(Car.TyrePressurePsiByAxle, WheelIndex < 2 ? 0 : 1, 32.0), RoadWetness, WheelIndex > 1);
+				const double Nz = FMath::Clamp(Hit.NormalM.Dot(Up), 0.2, 1.0);
+				const double CrossSlope = FMath::Sqrt(FMath::Max(1.0 - Nz * Nz, 0.0)) / Nz;
+				const double Soaked = Hit.SurfaceType != 0
+					? OsdsSurfaces::AquaplaneWetness(static_cast<EOsdsSurfaceType>(Hit.SurfaceType), RoadWetness, FMath::Max(CrossSlope, OsdsSurfaces::Model().FilmCrossSlope * 0.5))
+					: RoadWetness;
+				Wheel.SurfaceGrip *= OsdsWaterForces::AquaplaneGrip(Row.ForwardSpeed, AxleValue(Car.TyrePressurePsiByAxle, WheelIndex < 2 ? 0 : 1, 32.0), Soaked, WheelIndex > 1);
 			}
 			// The kerb's own slope (gutter edge, face, batter) also counts, past about 18 deg.
 			Wheel.bKerb = Hit.bKerb || (Hit.SurfaceKind == static_cast<uint8>(EOsdsSurfaceKind::Concrete) && Hit.NormalM.Dot(Up) < 0.95);
@@ -1042,6 +1153,8 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			Wheel.SlipAngleRad = 0.0;
 			Wheel.LongitudinalForceN = 0.0;
 			Wheel.LateralForceN = 0.0;
+			Wheel.LimitForwardN = 0.0;
+			Wheel.LimitSideN = 0.0;
 			continue;
 		}
 		const double Fz = Row.Load;
@@ -1074,17 +1187,25 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 		{
 			// The slip force comes from the combined TMeasy curve in each substep; here only
 			// the camber thrust (the same term the legacy law adds).
-			Row.SlipY = FMath::Tan(FMath::Clamp(SlipAngle, -1.4, 1.4));
+			// A stiffer (wider) axle's tyres reach the same force at a smaller slip angle.
+			const double SlipScale = FMath::Max(AxleValue(Car.AxleSlipStiffness, Axle, 1.0), 0.1);
+			Row.SlipY = FMath::Tan(FMath::Clamp(SlipAngle, -1.4, 1.4)) * SlipScale;
 			Row.GripScale = FMath::Max(Wheel.SurfaceGrip, 0.0) * AxleValue(Car.AxleGripMultiplier, Axle, 1.0) * PressureGrip;
 			OsdsDynamics::FTmeasyCurve CurveX, CurveY;
-			OsdsDynamics::GetTmeasyCurves(Car, Fz, Row.GripScale, CurveX, CurveY);
+			OsdsDynamics::GetTmeasyCurves(Car, Fz, Row.GripScale, CurveX, CurveY, Wheel.SurfaceSlide);
 			Row.Mu = Fz > 1.0 ? CurveY.PeakForce / Fz : 0.0;
 			Wheel.FrictionCoefficient = Row.Mu;
+			Wheel.LimitForwardN = CurveX.PeakForce;
+			Wheel.LimitSideN = CurveY.PeakForce;
+			Wheel.PeakSlipAngleRad = FMath::Atan(CurveY.PeakSlip / SlipScale);
 			Row.SideForce = OsdsDynamics::ComputeLateralForceN(Car, Fz, Row.Mu, 0.0,
 				Wheel.InclinationRad - RoadLean, Row.ForwardSpeed);
 		}
 		else
 		{
+			Wheel.LimitForwardN = Fz * Row.Mu;
+			Wheel.LimitSideN = Fz * Row.Mu * Car.LateralGripScale;
+			Wheel.PeakSlipAngleRad = OlderTyrePeakSlipAngleRad;
 			Row.SideForce = OsdsDynamics::ComputeLateralForceN(Car, Fz, Row.Mu, SlipAngle,
 				Wheel.InclinationRad - RoadLean, Row.ForwardSpeed);
 		}
@@ -1404,6 +1525,22 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			// Miata's), so the 637 N m Corvette reached full sound load at 28 % of its torque.
 			State.SoundCombustion += (Torque + Governor) / (Substeps * SoundPeakTorqueNm);
 			State.SoundShaftLoad += ClutchLoad / (Substeps * SoundPeakTorqueNm);
+			// Fuel: the cylinders' work burns IsfcGPerKWh, never faster than a fuel-flow rule allows;
+			// an empty tank makes no torque.
+			if (Car.FuelStartKg > 0.0)
+			{
+				if (State.FuelKg <= 0.0)
+				{
+					Torque = 0.0;
+					Governor = 0.0;
+				}
+				double FlowKgPerS = FMath::Max(Torque + Governor, 0.0) * State.EngineOmegaRadPerSecond * Car.IsfcGPerKWh / 3.6e9;
+				if (Car.FuelFlowLimitKgPerH > 0.0)
+				{
+					FlowKgPerS = FMath::Min(FlowKgPerS, Car.FuelFlowLimitKgPerH / 3600.0);
+				}
+				State.FuelKg = FMath::Max(State.FuelKg - FlowKgPerS * Ds, 0.0);
+			}
 			State.EngineOmegaRadPerSecond = FMath::Clamp(
 				State.EngineOmegaRadPerSecond + (Torque + Governor - Drag - ClutchLoad) * Ds / Car.EngineRotationalInertiaKgM2,
 				State.bManual ? 0.0 : Car.MinimumAutomaticEngineSpeedRadPerSecond,
@@ -1498,11 +1635,12 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			Sub.StartAngularSpeedRadPerSecond = Wheel.AngularSpeedRadPerSecond;
 			Sub.SpinAfterTorqueRadPerSecond = Spin;
 			Sub.BrakeTorqueNm = BrakeNm;
-			Sub.TireRadiusM = R;
+			Sub.TireRadiusM = WheelR(WheelIndex);
 			Sub.WheelInertiaKgM2 = I;
 			Sub.SubstepS = Ds;
 			Sub.LateralSlip = Row.SlipY;
 			Sub.GripScale = Row.GripScale;
+			Sub.SlideScale = Wheel.SurfaceSlide;
 			const FOsdsLongitudinalSubstepOutput Out = OsdsDynamics::SolveLongitudinalSubstep(Car, Sub);
 			Wheel.SlipRatio = Out.SlipRatio;
 			Wheel.TractionControlSlip = Out.TractionControlSlip;
@@ -1560,7 +1698,8 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 	const double AirSpeed = AirVelocity.Size();
 	if (AirSpeed > 0.02)
 	{
-		OutForces.ForceN += -AirVelocity / AirSpeed * 0.5 * AirDensityKgPerM3 * Car.DragAreaM2 * DragShare * AirSpeed * AirSpeed;
+		OutForces.DragN = -AirVelocity / AirSpeed * 0.5 * AirDensityKgPerM3 * Car.DragAreaM2 * DragShare * AirSpeed * AirSpeed;
+		OutForces.ForceN += OutForces.DragN;
 		// Downforce at each axle (a wing over the rear axle, a splitter at the front), on the speed along the car.
 		if (Car.DownforceAreaM2ByAxle.Num() == 2 && (Car.DownforceAreaM2ByAxle[0] != 0.0 || Car.DownforceAreaM2ByAxle[1] != 0.0))
 		{
@@ -1570,7 +1709,24 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			const double ToRear = -Car.WheelbaseM * Car.FrontWeightFraction;
 			for (int32 Axle = 0; Axle < 2; ++Axle)
 			{
-				const FVector3d Down = -Up * (Q * Car.DownforceAreaM2ByAxle[Axle] * DownforceShare[Axle]);
+				// Ground effect: the axle's downforce against its ride height now (pitch moves the two apart).
+				double HeightGain = 1.0;
+				const double H0 = AxleValue(Car.AeroRideHeightM, Axle, 0.0);
+				const double N = AxleValue(Car.AeroRideHeightExponent, Axle, 0.0);
+				if (H0 > 0.0 && N != 0.0)
+				{
+					const double Travel = 0.5 * (Lengths[2 * Axle] + Lengths[2 * Axle + 1]) - Car.StaticSuspensionLengthM;
+					const double Height = FMath::Max(H0 + Travel, 0.0);
+					HeightGain = FMath::Clamp(FMath::Pow(H0 / FMath::Max(Height, 0.25 * H0), N), 0.5, 1.6);
+					if (Car.AeroStallHeightM > 0.0 && Height < Car.AeroStallHeightM)
+					{
+						HeightGain *= 1.0 - FMath::Clamp(Car.AeroStallLoss, 0.0, 1.0) * FMath::Clamp((Car.AeroStallHeightM - Height) / Car.AeroStallHeightM, 0.0, 1.0);
+					}
+				}
+				OutForces.AeroHeightGain[Axle] = HeightGain;
+				State.AeroHeightGain[Axle] = HeightGain;
+				OutForces.DownforceN[Axle] = Q * Car.DownforceAreaM2ByAxle[Axle] * DownforceShare[Axle] * HeightGain;
+				const FVector3d Down = -Up * OutForces.DownforceN[Axle];
 				const FVector3d Arm = Forward * (Axle == 0 ? ToFront : ToRear);
 				OutForces.ForceN += Down;
 				OutForces.TorqueNm += Arm.Cross(Down);
@@ -1584,8 +1740,20 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 		const double RollingSpeed = Rolling.Size();
 		if (RollingSpeed > 0.01 && State.WheelContactCount > 0)
 		{
+			// The surface sets it (OsdsSurfaces: coarse texture rolls harder, soil about 5 times, Wong t1.2), and a
+			// gravel bed ploughs each wheel in it (about 0.3 g for the whole car, Ambroz et al. 2020).
+			double CrrScale = 0.0, PloughG = 0.0;
+			int32 Touching = 0;
+			for (int32 WheelIndex = 0; WheelIndex < 4; ++WheelIndex)
+			{
+				if (!Rows[WheelIndex].bValid) continue;
+				CrrScale += State.Wheels[WheelIndex].SurfaceCrr;
+				PloughG += 0.25 * State.Wheels[WheelIndex].SurfaceDragG;
+				++Touching;
+			}
+			CrrScale = Touching > 0 ? CrrScale / Touching : 1.0;
 			OutForces.ForceN += -Rolling / RollingSpeed *
-				FMath::Min(RollingSpeed * MassKg / Dt, MassKg * OsdsDynamics::GravityMps2 * Car.RollingResistanceCoefficient);
+				FMath::Min(RollingSpeed * MassKg / Dt, MassKg * OsdsDynamics::GravityMps2 * (Car.RollingResistanceCoefficient * CrrScale + PloughG));
 		}
 	}
 	State.EngineRpm = State.EngineOmegaRadPerSecond * 60.0 / Tau;
@@ -1599,13 +1767,14 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			const FContactRow& Row = Rows[WheelIndex];
 			OsdsTyreHeat::FInput In;
 			In.AirC = AirTemperatureC;
+			In.RoadC = RoadCOf(Wheel.SurfaceType);
 			In.bFront = WheelIndex < 2;
 			In.bContact = Row.bValid && Row.Load > 0.0;
-			In.SpeedMps = Row.bValid ? FVector2d(Row.ForwardSpeed, Row.LateralSpeed).Size() : FMath::Abs(Wheel.AngularSpeedRadPerSecond) * R;
+			In.SpeedMps = Row.bValid ? FVector2d(Row.ForwardSpeed, Row.LateralSpeed).Size() : FMath::Abs(Wheel.AngularSpeedRadPerSecond) * WheelR(WheelIndex);
 			In.LoadN = Row.bValid ? Row.Load : 0.0;
 			if (In.bContact)
 			{
-				const double SlideX = Wheel.AngularSpeedRadPerSecond * R - Row.ForwardSpeed;
+				const double SlideX = Wheel.AngularSpeedRadPerSecond * WheelR(WheelIndex) - Row.ForwardSpeed;
 				In.SlidePowerW = FMath::Abs(Row.MeanLongitudinal * SlideX) + FMath::Abs(Row.MeanLateral * Row.LateralSpeed);
 			}
 			In.BrakePowerW = BrakePowerW[WheelIndex];

@@ -2,7 +2,7 @@
 
 All the details. The short page with pictures: [tracks.md](../tracks.md).
 
-The pause menu's **Race tracks** row lists 22 oval tracks and 14 road courses (among them the Charlotte Roval, the Indianapolis road course and the Long Beach street circuit) across the US. Choose one and the car starts on its start/finish straight, facing the way the races run. There is no traffic and there are no parked cars. Since 3.0 you can race up to 11 AI cars, set a lap time with sectors and chase your best-lap ghost.
+The pause menu's **Race tracks** row lists 22 oval tracks and 14 road courses (among them the Charlotte Roval, the Indianapolis road course and the Long Beach street circuit) across the US. Choose one and the car starts on its start/finish straight, facing the way the races run. Mapped parking areas can have parked cars. The track is free of public traffic. You can race up to 11 AI cars, set a lap time with sectors and chase your best-lap ghost.
 
 OSDS is not affiliated with or endorsed by any track or racing series. Track names identify the places; there are no track or series logos, no sponsor names and no lettering in the world.
 
@@ -12,11 +12,13 @@ Everything that says where a track is comes from OpenStreetMap, live, like every
 
 - **The racing surface** is the map's `highway=raceway` ways (the vector tiles' class `raceway`), drawn as road ribbons on the elevation like any road (`helper/road-widths.mjs`, `helper/road-grade.mjs`, `FOsdsRoadNetwork`). One-way ways give the racing direction.
 - **Width.** OpenStreetMap rarely maps a raceway's width and the vector tiles drop it, so each track has a typical width by kind (Daytona 12.19 m and Talladega 14.63 m are their published racing widths): other superspeedways 18 m, intermediate ovals 16 m, short ovals 15 m, road courses 13 m; pit lanes are at most 12 m. These are estimates, not measurements.
-- **Banking.** An oval's published banking (turns, frontstretch, backstretch; the track's Wikipedia infobox, checked November 2026) is applied by where each point of the track lies on the oval's loop: the turn figure where the loop curves most, the straight figures on the straights, eased between by the loop's curvature, and raised on the outside of the oval. Daytona instead uses a banking profile measured round the lap from USGS 3DEP (`scripts/tracks/daytona-survey.mjs`). Because it depends only on position, the two tiles on each side of a Seam bank the same. Road courses that leave the oval (Daytona's, Charlotte's Roval, Indianapolis's) ease off the oval's surface over 45 m; the pit lane stays flat. Where a track's turns differ (Darlington 25/23°, Texas 20/24°, Pocono 14/8/6°) one figure is used for all of them; the table says which.
-- **The loop and the start** are made once by `scripts/tracks/curate.py` from the OpenStreetMap ways: the loop is the outer boundary of the oval's raceway lines (its infield road course, pit lane, kart and dirt tracks left out by name); the start is the point of the loop nearest the middle of the pit lane, which is the start/finish straight at nearly every US circuit. Ovals run counter-clockwise; road courses run the way their mapped one-way ways run (Laguna Seca and COTA counter-clockwise, the others clockwise). The mapped loop length is checked against the published length (`OSDS.World.Tracks.Data`).
-- **One racing surface per banked oval.** The oval's ribbons, and a road course where it runs on the oval, take one surface, the same in every tile (`OsdsTracks::SurfaceAt`): a centre height round the lap plus the banking times the distance out from the loop line, easing off over 45 m past the oval's edge (estimate). The centre heights are fitted from the ground (USGS 3DEP where the map helper has it) and bundled in `data/tracks/surfaces.json`; the pit lane, flat ovals' pit lanes and road courses without an oval are not part of it.
+- **Banking.** An oval's figures for its turns, frontstretch and backstretch follow the loop and ease between them as the track curves. Tracks with published progressive banking, including Bristol, can rise more steeply in the upper lanes. The sources and measured profiles are in `data/tracks/tracks.json`. Because the height depends on position, both Tiles at a Seam use the same banking. Road courses that leave the oval ease off its surface over 45 m (estimate).
+- **The loop and the start** are made once by `scripts/tracks/curate.py` from the OpenStreetMap ways: the loop is the outer boundary of the oval's raceway lines (its infield road course, pit lane, kart and dirt tracks left out by name); the start is the point of the loop nearest the middle of the pit lane, which is the start/finish straight at nearly every US circuit. Ovals run counter-clockwise; road courses run the way their mapped one-way ways run (Laguna Seca, COTA and the Charlotte Roval counter-clockwise, the others clockwise). The mapped loop length is checked against the published length (`OSDS.World.Tracks.Data`).
+- **One racing surface per banked oval.** The oval's ribbons and shared road-course ribbons use the same height model in every Tile (`OsdsTracks::SurfaceAt`). It uses the centre height round the lap and the banking out from the loop line. The centre heights are fitted from the ground (USGS 3DEP where the map helper has it) and bundled in `data/tracks/surfaces.json`.
+- **The apron and the pit lane beside a banked oval** take the surface too: past the bottom edge it holds level (the edge's height) for 15 m, and the ground there (`OsdsTracks::ApronAt`) sits 1 cm under it, so a pit or apron ribbon and the racing ribbon meet with no dip or step between them. `OSDS.Network.Tracks.AcrossSteps` samples across the track from the infield to the wall and fails on a step over 2 cm on the racing surface (10 cm on the apron).
+- **Road-course camber from lidar.** A road course's `cross_profile` (the right side's rise in degrees every 10 m round the lap) is measured from USGS 3DEP lidar: `scripts/tracks/bank_survey.py [ids]` samples the ground across the line into `Saved/BankSurvey/<id>.csv`, `scripts/tracks/bank_profile.py` writes the profiles into `tracks.json` (curation keeps them while a course does not move), and `bank_compare.py <logs>` tabulates lidar, published and built banking (`OSDS.Network.Tracks.BuiltBank` prints the built figures). The Roval and the Indianapolis road course take the oval's figures where they run on it.
 - **Lines, walls and fences** (`OsdsTrackDetail`): white edge lines; on an oval the double yellow line at the bottom of the banking; a white start/finish line at the start point; on every oval stretch, the outside wall with a SAFER barrier face, concrete behind it and a 6.7 m catch fence of posts and cables on top; a pit wall between the pit road and the frontstretch. Road courses get red and white kerbs on the inside of every corner tighter than 140 m radius. Walls and fence posts collide.
-- **Not modelled yet:** per-turn banking where it differs, variable banking across the width (Bristol's progressive banking, Homestead's), the apron as a separate surface, the track surface's own texture (it is the road asphalt), the rubbered-in racing line, grandstands beyond the buildings OpenStreetMap maps, run-off gravel and tyre walls on road courses.
+- **Track materials.** The racing surface can be asphalt, concrete or a mix. Turn on `osds.Track.RubberLook` to see the rubber laid down along the racing line.
 
 ## Using it
 
@@ -24,9 +26,62 @@ Everything that says where a track is comes from OpenStreetMap, live, like every
 - Command line: `-OsdsTrack=<id>` starts at a track (`-OsdsTrack=daytona`); the ids are in `data/tracks/tracks.json`.
 - Tests: `OSDS.World.Tracks.Data`, `OSDS.World.Tracks.Banking` (offline) and `OSDS.Network.Tracks.StartResolves` (needs the map helper and the network: every track's start resolves to its racing surface, within 60 m of the line, facing the racing direction).
 
+## Track cards
+
+`data/tracks/cards/<id>.json` is the Track card of each track: what open data knows about it, for the builders to read. The game builds from its mapped outlines and lines (`Source/OSDS/Private/World/OsdsTrackVenue.cpp`): grandstands, garages, walls, fences, gravel, lawns, parking and camping. Where a card maps nothing, a rule stands in; the rules and every size they use are estimates and say so in the code. The switches are in [unreal-building.md](../unreal-building.md) (`osds.Track.*`). Each fact has a source and says how it is known:
+
+Street furniture placement skips racing and pit ribbons. Mapped stands can have portable toilets on the spectator side, and mapped camping areas can have tables, chairs and toilets. Each prop needs clear ground away from the racing surface. A pit ribbon ending on a Tile is insufficient evidence for a crash cushion. Crowd barriers need a mapped queue or gate before they can be placed.
+
+| `know` | Meaning |
+|---|---|
+| `measured` | read from a survey (USGS 3DEP ground) |
+| `published` | a figure in print |
+| `mapped` | a tag in OpenStreetMap says so |
+| `inferred` | a rule in `card.py` says so, from mapped things (estimate) |
+| `missing` | open data has nothing. The real track may still have it |
+
+`uv run --no-project --with shapely python scripts/tracks/card.py <cache dir> [id ...]` makes them (one request per track, cached), and `--at lat,lon --out card.json` makes one for any raceway. `scripts/tracks/draw.py` draws a card from above. `scripts/tracks/test_tracks.py` checks the data offline.
+
+How many of the 36 tracks have each fact:
+
+| Fact | Any source | Measured | Mapped | Published | Inferred | Missing |
+|---|---|---|---|---|---|---|
+| course | 35 | 0 | 35 | 0 | 0 | 1 |
+| direction | 35 | 0 | 35 | 0 | 0 | 1 |
+| layouts | 30 | 0 | 30 | 0 | 0 | 6 |
+| pit lane | 34 | 0 | 34 | 0 | 0 | 2 |
+| surface | 25 | 0 | 24 | 1 | 0 | 11 |
+| surface change | 0 | 0 | 0 | 0 | 0 | 36 |
+| width | 35 | 0 | 4 | 2 | 29 | 1 |
+| track area | 3 | 0 | 3 | 0 | 0 | 33 |
+| kerbs | 9 | 0 | 9 | 0 | 0 | 27 |
+| banking | 24 | 1 | 0 | 23 | 0 | 12 |
+| pit stalls | 3 | 0 | 3 | 0 | 0 | 33 |
+| grandstands | 31 | 0 | 31 | 0 | 0 | 5 |
+| buildings | 36 | 0 | 36 | 0 | 0 | 0 |
+| building use | 34 | 0 | 34 | 0 | 0 | 2 |
+| gravel | 9 | 0 | 0 | 0 | 9 | 27 |
+| paved runoff | 2 | 0 | 0 | 0 | 2 | 34 |
+| grass | 26 | 0 | 26 | 0 | 0 | 10 |
+| woods | 25 | 0 | 25 | 0 | 0 | 11 |
+| barriers | 26 | 0 | 26 | 0 | 0 | 10 |
+| fences | 28 | 0 | 28 | 0 | 0 | 8 |
+| parking | 35 | 0 | 35 | 0 | 0 | 1 |
+| camping | 19 | 0 | 19 | 0 | 0 | 17 |
+| light towers | 1 | 0 | 1 | 0 | 0 | 35 |
+| street lamps | 7 | 0 | 7 | 0 | 0 | 29 |
+| tunnels | 30 | 0 | 30 | 0 | 0 | 6 |
+| bridges | 19 | 0 | 19 | 0 | 0 | 17 |
+| water | 33 | 0 | 33 | 0 | 0 | 3 |
+| paddock roads | 34 | 0 | 34 | 0 | 0 | 2 |
+
+A mapped wall or fence runs beside at least 80 % of the course at 17 of 36. Light towers, surface changes and run-off are almost never mapped: builders need a rule for them. Raceway outlines (`track area`) and width tags give a true width at a few tracks only.
+
 ## Updating the list
 
 `uv run --no-project --with shapely python scripts/tracks/curate.py <cache dir>` fetches each track's raceway ways from Overpass (once, cached) and writes `data/tracks/tracks.json`. Names, lengths and banking are the curated part at the top of the script; change them there, with the source.
+
+Three road courses are not the outer boundary of their raceway lines, so `ROUTES` in that script names the points the lap passes and routes it along the mapped ways, never against a one-way and never across a gap: the Charlotte Roval, the Indianapolis road course and Sonoma's full course. `--courses` writes only these into the file there is. An oval's start/finish line is beside the middle of its mapped pit lane unless `OVAL_STARTS` names the point (Chicagoland). Phoenix's grid is still the pre-2018 line, so its straights' figures are given by the grid (3° by it, 9° on the dogleg straight). After a banked track's start moves, `scripts/tracks/surface_key.py --rekey <id>` renews its key in `surfaces.json` (only where the front and back straights have the same banking; otherwise bake again).
 
 ## Licences
 
@@ -40,46 +95,46 @@ Everything that says where a track is comes from OpenStreetMap, live, like every
 
 | Track | Id | Place | Start (lat, lon) | Facing | Length mi (published) | Loop mi (map) | Width m | Banking used | Notes | Sources |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Daytona International Speedway | `daytona` | Daytona Beach, Florida | 29.18787, -81.07263 | 218° | 2.5 | 2.489 | 18 | 31° turns, 18° front, 3° back | Turns 31°, tri-oval 18°, back straightaway 3° | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Daytona_International_Speedway) |
-| Talladega Superspeedway | `talladega` | Lincoln, Alabama | 33.56607, -86.07111 | 164° | 2.66 | 2.667 | 18 | 33° turns, 16.5° front, 2° back | Turns 33°, tri-oval 16.5°, straights 2° | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Talladega_Superspeedway) |
+| Daytona International Speedway | `daytona` | Daytona Beach, Florida | 29.18787, -81.07263 | 218° | 2.5 | 2.489 | 12.19 | 31° turns, 18° front, 3° back | Turns 31°, tri-oval 18°, back straightaway 3° | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [link](https://www.daytonainternationalspeedway.com/wp-content/uploads/sites/1003/2021/03/05/2020_DIS_Media_Guide.pdf) · [Wikipedia](https://en.wikipedia.org/wiki/Daytona_International_Speedway) |
+| Talladega Superspeedway | `talladega` | Lincoln, Alabama | 33.56607, -86.07111 | 164° | 2.66 | 2.667 | 14.63 | 33° turns, 16.5° front, 2° back | Turns 33°, tri-oval 16.5°, straights 2° | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [link](https://www.talladegasuperspeedway.com/track-facts/) · [link](https://www.arcaracing.com/2022/04/19/talladega-superspeedway-track-profile/) · [Wikipedia](https://en.wikipedia.org/wiki/Talladega_Superspeedway) |
 | Richmond Raceway | `richmond` | Richmond, Virginia | 37.59113, -77.41928 | 79° | 0.75 | 0.731 | 15 | 14° turns, 8° front, 2° back | Turns 14°, frontstretch 8°, backstretch 2° | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Richmond_Raceway) |
-| Bristol Motor Speedway | `bristol` | Bristol, Tennessee | 36.51426, -82.25673 | 101° | 0.533 | 0.523 | 15 | 26° turns, 6° front, 6° back | Turns 24-28° (26° used), straights 4-8° (6° used) | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Bristol_Motor_Speedway) |
+| Bristol Motor Speedway | `bristol` | Bristol, Tennessee | 36.51426, -82.25673 | 101° | 0.533 | 0.523 | 15 | 26° turns, 6° front, 6° back | Turns 24° at the bottom to 28° at the top, straights 4° to 8° (progressive) | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Bristol_Motor_Speedway) |
 | Martinsville Speedway | `martinsville` | Ridgeway, Virginia | 36.63438, -79.85217 | 201° | 0.526 | 0.511 | 15 | 12° turns, 0° front, 0° back | Turns 12°, straights 0° | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Martinsville_Speedway) |
 | Charlotte Motor Speedway | `charlotte` | Concord, North Carolina | 35.35414, -80.68461 | 214° | 1.5 | 1.463 | 16 | 24° turns, 5° front, 5° back | Turns 24°, straights 5° | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Charlotte_Motor_Speedway) |
 | Darlington Raceway | `darlington` | Darlington, South Carolina | 34.29324, -79.90403 | 104° | 1.366 | 1.304 | 16 | 24° turns, 6° front, 6° back | Turns 1-2 25°, turns 3-4 23° (24° used), straights 6° | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Darlington_Raceway) |
 | Indianapolis Motor Speedway | `indianapolis` | Speedway, Indiana | 39.79515, -86.23889 | 179° | 2.5 | 2.519 | 16 | 9.2° turns, 0° front, 0° back | Turns 9.2°, straights 0° | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Indianapolis_Motor_Speedway) |
-| Phoenix Raceway | `phoenix` | Avondale, Arizona | 33.37543, -112.31326 | 249° | 1.022 | 1.034 | 16 | 10° turns, 9° front, 3° back | Turns 1-2 9°, turns 3-4 11° (10° used), frontstretch 9°, backstretch 3° | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Phoenix_Raceway) |
+| Phoenix Raceway | `phoenix` | Avondale, Arizona | 33.37543, -112.31326 | 249° | 1.022 | 1.034 | 16 | 10° turns, 3° front, 9° back | Turns 1-2 9°, turns 3-4 11° (10° used), frontstretch (the dogleg) 9°, backstretch 3°; the grid is at the old start/finish line, on today's 3° backstretch | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Phoenix_Raceway) |
 | Las Vegas Motor Speedway | `lasvegas` | Las Vegas, Nevada | 36.27226, -115.01442 | 202° | 1.5 | 1.535 | 16 | 20° turns, 9° front, 9° back | Turns 20°, straights 9° | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Las_Vegas_Motor_Speedway) |
 | Texas Motor Speedway | `texas` | Fort Worth, Texas | 33.03851, -97.28378 | 211° | 1.5 | 1.474 | 16 | 22° turns, 5° front, 5° back | Turns 1-2 20°, turns 3-4 24° (22° used), straights 5° | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Texas_Motor_Speedway) |
-| Kansas Speedway | `kansas` | Kansas City, Kansas | 39.11637, -94.83390 | 194° | 1.5 | 1.534 | 16 | 18.5° turns, 10° front, 5° back | Turns 17-20° (18.5° used), frontstretch 10°, backstretch 5° | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Kansas_Speedway) |
+| Kansas Speedway | `kansas` | Kansas City, Kansas | 39.11637, -94.83390 | 194° | 1.5 | 1.534 | 16 | 18.5° turns, 10° front, 5° back | Turns 17° at the bottom to 20° at the top (progressive), frontstretch 10°, backstretch 5° | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Kansas_Speedway) |
 | Michigan International Speedway | `michigan` | Brooklyn, Michigan | 42.06772, -84.24473 | 195° | 2 | 2.002 | 16 | 18° turns, 12° front, 5° back | Turns 18°, frontstretch 12°, backstretch 5° | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Michigan_International_Speedway) |
 | Pocono Raceway | `pocono` | Long Pond, Pennsylvania | 41.05239, -75.51093 | 112° | 2.5 | 2.517 | 16 | 9° turns, 0° front, 0° back | Turn 1 14°, turn 2 8°, turn 3 6° (9° used for all three) | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Pocono_Raceway) |
 | Dover Motor Speedway | `dover` | Dover, Delaware | 39.18927, -75.52842 | 350° | 1 | 1.028 | 16 | 24° turns, 9° front, 9° back | Turns 24°, straights 9° | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Dover_Motor_Speedway) |
 | Nashville Superspeedway | `nashville` | Lebanon, Tennessee | 36.04627, -86.40964 | 189° | 1.33 | 1.309 | 16 | 14° turns, 9° front, 6° back | Turns 14°, frontstretch 9°, backstretch 6° | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Nashville_Superspeedway) |
 | Atlanta Motor Speedway | `atlanta` | Hampton, Georgia | 33.38576, -84.31685 | 289° | 1.54 | 1.496 | 16 | 28° turns, 5° front, 5° back | Turns 28°, straights 5° (since the 2022 rebuild) | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Atlanta_Motor_Speedway) |
-| Homestead-Miami Speedway | `homestead` | Homestead, Florida | 25.45369, -80.40973 | 244° | 1.5 | 1.500 | 16 | 19° turns, 4° front, 4° back | Turns 18-20° (19° used), straights 4° | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Homestead%E2%80%93Miami_Speedway) |
-| Chicagoland Speedway | `chicagoland` | Joliet, Illinois | 41.47624, -88.05425 | 325° | 1.52 | 1.529 | 16 | 18° turns, 11° front, 5° back | Turns 18°, frontstretch 11°, backstretch 5° | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Chicagoland_Speedway) |
-| Iowa Speedway | `iowa` | Newton, Iowa | 41.67271, -93.01318 | 122° | 0.875 | 0.886 | 15 | 13° turns, 10° front, 4° back | Turns 12-14° (13° used), frontstretch 10°, backstretch 4° | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Iowa_Speedway) |
+| Homestead-Miami Speedway | `homestead` | Homestead, Florida | 25.45369, -80.40973 | 244° | 1.5 | 1.500 | 16 | 19° turns, 4° front, 4° back | Turns 18° at the bottom to 20° at the top (progressive), straights 4° | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Homestead%E2%80%93Miami_Speedway) |
+| Chicagoland Speedway | `chicagoland` | Joliet, Illinois | 41.47300, -88.05979 | 145° | 1.52 | 1.529 | 16 | 18° turns, 11° front, 5° back | Turns 18°, frontstretch 11°, backstretch 5° | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Chicagoland_Speedway) |
+| Iowa Speedway | `iowa` | Newton, Iowa | 41.67271, -93.01318 | 122° | 0.875 | 0.886 | 15 | 13° turns, 10° front, 4° back | Turns 12° at the bottom to 14° at the top (progressive), frontstretch 10°, backstretch 4° | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Iowa_Speedway) |
 | Gateway Motorsports Park | `gateway` | Madison, Illinois | 38.65048, -90.13695 | 164° | 1.25 | 1.264 | 16 | 10° turns, 3° front, 3° back | Turns 1-2 11°, turns 3-4 9° (10° used); straights not published (3° assumed) | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Gateway_Motorsports_Park) |
-| New Hampshire Motor Speedway | `newhampshire` | Loudon, New Hampshire | 43.36306, -71.46204 | 199° | 1.058 | 1.031 | 16 | 4.5° turns, 1° front, 1° back | Turns 2-7° progressive (4.5° used), straights 1° | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/New_Hampshire_Motor_Speedway) |
+| New Hampshire Motor Speedway | `newhampshire` | Loudon, New Hampshire | 43.36306, -71.46204 | 199° | 1.058 | 1.031 | 16 | 4.5° turns, 1° front, 1° back | Turns 2° at the bottom to 7° at the top (progressive), straights 1° | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/New_Hampshire_Motor_Speedway) |
 
 ## Road courses (14)
 
-A road course on an oval (the Roval, Indianapolis's) starts on the oval's frontstretch and is banked where it runs on the oval; its loop length is the oval's.
+A road course on an oval (the Roval, Indianapolis's) starts on the oval's frontstretch and is banked where it runs on the oval; its length on the map is the routed course's.
 
 | Track | Id | Place | Start (lat, lon) | Facing | Length mi (published) | Loop mi (map) | Width m | Banking used | Notes | Sources |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Watkins Glen International | `watkinsglen` | Watkins Glen, New York | 42.34249, -76.92870 | 4° | 3.45 | 3.373 | 13 | flat (as mapped) | Full course with the Boot | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Watkins_Glen_International) |
-| Sonoma Raceway | `sonoma` | Sonoma, California | 38.16025, -122.45311 | 342° | 2.52 | 2.002 | 13 | flat (as mapped) | The road course as mapped | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Sonoma_Raceway) |
-| Circuit of the Americas | `cota` | Austin, Texas | 30.13267, -97.64098 | 128° | 3.426 | 3.409 | 13 | flat (as mapped) | Grand Prix circuit, counter-clockwise | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Circuit_of_the_Americas) |
-| Road America | `roadamerica` | Elkhart Lake, Wisconsin | 43.79809, -87.98963 | 179° | 4.048 | 4.018 | 13 | flat (as mapped) |  | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Road_America) |
-| Charlotte Motor Speedway Roval | `charlotteroval` | Concord, North Carolina | 35.35414, -80.68461 | 214° | 2.32 | 1.463 | 13 | 24° turns, 5° front, 5° back | Oval turns 24°, oval straights 5°, infield flat; starts on the oval frontstretch | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Charlotte_Motor_Speedway) |
-| Indianapolis Motor Speedway road course | `indianapolisrc` | Speedway, Indiana | 39.79515, -86.23889 | 179° | 2.439 | 2.519 | 13 | 9.2° turns, 0° front, 0° back | The main straight and turn 1 of the oval, then the infield; oval turns 9.2°, infield flat | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Indianapolis_Motor_Speedway) |
-| Laguna Seca Raceway | `lagunaseca` | Monterey, California | 36.58630, -121.75676 | 216° | 2.238 | 2.227 | 13 | flat (as mapped) | Counter-clockwise, the Corkscrew | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Laguna_Seca) |
-| Road Atlanta | `roadatlanta` | Braselton, Georgia | 34.14974, -83.81301 | 122° | 2.54 | 2.566 | 13 | flat (as mapped) |  | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Road_Atlanta) |
-| Sebring International Raceway | `sebring` | Sebring, Florida | 27.45023, -81.35268 | 90° | 3.741 | 3.637 | 13 | flat (as mapped) | Old airfield concrete in places | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Sebring_International_Raceway) |
-| Lime Rock Park | `limerock` | Lakeville, Connecticut | 41.92883, -73.38170 | 114° | 1.53 | 1.495 | 13 | flat (as mapped) |  | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Lime_Rock_Park) |
-| Virginia International Raceway | `vir` | Alton, Virginia | 36.56824, -79.20889 | 63° | 3.27 | 3.272 | 13 | flat (as mapped) | Full course | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Virginia_International_Raceway) |
-| Mid-Ohio Sports Car Course | `midohio` | Lexington, Ohio | 40.68952, -82.63616 | 273° | 2.258 | 2.237 | 13 | flat (as mapped) |  | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Mid-Ohio_Sports_Car_Course) |
-| Barber Motorsports Park | `barber` | Birmingham, Alabama | 33.53222, -86.62014 | 46° | 2.38 | 2.303 | 13 | flat (as mapped) |  | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · [Wikipedia](https://en.wikipedia.org/wiki/Barber_Motorsports_Park) |
+| Watkins Glen International | `watkinsglen` | Watkins Glen, New York | 42.34249, -76.92870 | 4° | 3.45 | 3.373 | 13 | flat (as mapped) | Full course with the Boot | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-12-05 · [Wikipedia](https://en.wikipedia.org/wiki/Watkins_Glen_International) |
+| Sonoma Raceway | `sonoma` | Sonoma, California | 38.16025, -122.45311 | 342° | 2.52 | 2.556 | 13 | flat (as mapped) | Full course with the Carousel (the 1.99 mi short course leaves it out) | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-12-05 · OpenStreetMap course route (ODbL), fetched 2026-12-20 · [Wikipedia](https://en.wikipedia.org/wiki/Sonoma_Raceway) |
+| Circuit of the Americas | `cota` | Austin, Texas | 30.13267, -97.64098 | 128° | 3.426 | 3.409 | 13 | flat (as mapped) | Grand Prix circuit, counter-clockwise | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-12-05 · [Wikipedia](https://en.wikipedia.org/wiki/Circuit_of_the_Americas) |
+| Road America | `roadamerica` | Elkhart Lake, Wisconsin | 43.79809, -87.98963 | 179° | 4.048 | 4.018 | 13 | flat (as mapped) |  | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-12-05 · [Wikipedia](https://en.wikipedia.org/wiki/Road_America) |
+| Charlotte Motor Speedway Roval | `charlotteroval` | Concord, North Carolina | 35.35247, -80.68552 | 195° | 2.32 | 2.288 | 13 | 24° turns, 5° front, 5° back | The 2024 layout. Oval turns 24°, oval straights 5°, infield flat; starts on the oval frontstretch | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · OpenStreetMap course route (ODbL), fetched 2026-12-20 · [Wikipedia](https://en.wikipedia.org/wiki/Charlotte_Motor_Speedway) |
+| Indianapolis Motor Speedway road course | `indianapolisrc` | Speedway, Indiana | 39.79316, -86.23885 | 359° | 2.439 | 2.418 | 13 | 9.2° turns, 0° front, 0° back | The main straight and turn 1 of the oval, then the infield; oval turns 9.2°, infield flat | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18 · OpenStreetMap course route (ODbL), fetched 2026-12-20 · [Wikipedia](https://en.wikipedia.org/wiki/Indianapolis_Motor_Speedway) |
+| Laguna Seca Raceway | `lagunaseca` | Monterey, California | 36.58630, -121.75676 | 216° | 2.238 | 2.227 | 13 | flat (as mapped) | Counter-clockwise, the Corkscrew | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-12-05 · [Wikipedia](https://en.wikipedia.org/wiki/Laguna_Seca) |
+| Road Atlanta | `roadatlanta` | Braselton, Georgia | 34.14974, -83.81301 | 122° | 2.54 | 2.566 | 13 | flat (as mapped) |  | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-12-05 · [Wikipedia](https://en.wikipedia.org/wiki/Road_Atlanta) |
+| Sebring International Raceway | `sebring` | Sebring, Florida | 27.45023, -81.35268 | 90° | 3.741 | 3.637 | 13 | flat (as mapped) | Old airfield concrete in places | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-12-05 · [Wikipedia](https://en.wikipedia.org/wiki/Sebring_International_Raceway) |
+| Lime Rock Park | `limerock` | Lakeville, Connecticut | 41.92883, -73.38170 | 114° | 1.53 | 1.495 | 13 | flat (as mapped) |  | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-12-05 · [Wikipedia](https://en.wikipedia.org/wiki/Lime_Rock_Park) |
+| Virginia International Raceway | `vir` | Alton, Virginia | 36.56824, -79.20889 | 63° | 3.27 | 3.272 | 13 | flat (as mapped) | Full course | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-12-05 · [Wikipedia](https://en.wikipedia.org/wiki/Virginia_International_Raceway) |
+| Mid-Ohio Sports Car Course | `midohio` | Lexington, Ohio | 40.68952, -82.63616 | 273° | 2.258 | 2.237 | 13 | flat (as mapped) |  | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-12-05 · [Wikipedia](https://en.wikipedia.org/wiki/Mid-Ohio_Sports_Car_Course) |
+| Barber Motorsports Park | `barber` | Birmingham, Alabama | 33.53222, -86.62014 | 46° | 2.38 | 2.303 | 13 | flat (as mapped) |  | OpenStreetMap highway=raceway ways (ODbL), fetched 2026-12-05 · [Wikipedia](https://en.wikipedia.org/wiki/Barber_Motorsports_Park) |
 | Long Beach street circuit | `longbeach` | Long Beach, California | 33.76255, -118.19305 | - | 1.968 | - | street | flat (as mapped) | Public streets as they are on a normal day: no barriers | OpenStreetMap streets (ODbL) · [Wikipedia](https://en.wikipedia.org/wiki/Grand_Prix_of_Long_Beach) |

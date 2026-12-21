@@ -211,7 +211,7 @@ namespace OsdsScan
 					const uint32 H = Mix(Mix(static_cast<uint32>(Data.Id.X * 2 * Cells + i - 2 * Guard), static_cast<uint32>(Data.Id.Y * 2 * Cells + j - 2 * Guard)), 77u);
 					Set(k, (H & 0xFFFF) / 65535.0f < Dry ? EClass::DryGrass : EClass::GrassShort, 2);
 				}
-				if (M.B > 128) Set(k, EClass::Paving, 3);
+				if (M.B > 128) Set(k, M.G > 200 ? EClass::Parking : EClass::Paving, 3);
 			}
 			// Bare ground in town is a lot or a yard: parking where buildings stand close.
 			if (Prio[k] == 0)
@@ -437,6 +437,7 @@ namespace OsdsScan
 		{
 			const FColor M = Mask[y * MaskSize + x];
 			const float Veg = M.R / 255.f, Sand = M.G / 255.f, Paved = M.B / 255.f, Water = M.A / 255.f;
+			if (M.G > 200 && M.B > 200) continue; // a lot (OsdsGroundLots): oil and cars, not the sidewalks' hue
 			int32 C = -1;
 			if (Water > 0.15f) continue;
 			if (Veg >= 0.85f) C = 0;
