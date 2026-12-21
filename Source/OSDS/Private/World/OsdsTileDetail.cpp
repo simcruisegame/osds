@@ -8,7 +8,10 @@
 #include "Knowledge/OsdsPlaceGraphSubsystem.h"
 
 #include "World/OsdsCellContext.h"
+#include "World/OsdsFacade.h"
+#include "OsdsTrackVenue.h"
 #include "World/OsdsMaterialLayer.h"
+#include "World/OsdsWallMix.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsRoadNetwork.h"
 #include "World/OsdsTileData.h"
@@ -410,6 +413,36 @@ namespace OsdsTileDetail
 		return North;
 	}
 
+	/** The surveys' view of a building (OsdsWallMix). */
+	static OsdsWallMix::FBuilding MixBuilding(const FWallMaterialInput& In)
+	{
+		using OsdsWallMix::EUse;
+		OsdsWallMix::FBuilding B;
+		const FString Use = In.Use.ToLower();
+		auto Is = [&Use](std::initializer_list<const TCHAR*> Words) { for (const TCHAR* W : Words) if (Use.Contains(W)) return true; return false; };
+		const bool bHouse = In.bHouse || Is({ TEXT("house"), TEXT("detached"), TEXT("bungalow"), TEXT("cabin"), TEXT("terrace"), TEXT("single_family"), TEXT("duplex") });
+		if (In.Construction == TEXT("manufactured")) B.Use = EUse::Mobile;
+		else if (Is({ TEXT("industrial"), TEXT("warehouse"), TEXT("manufactur"), TEXT("storage"), TEXT("agricultur"), TEXT("barn"), TEXT("farm_aux"), TEXT("hangar") })) B.Use = EUse::Warehouse;
+		else if (bHouse && !In.bMainStreet && !In.bDowntown) B.Use = EUse::House;
+		else if (Is({ TEXT("apartment"), TEXT("residential"), TEXT("dormitory"), TEXT("multi_family") })) B.Use = EUse::Flats;
+		else if (Is({ TEXT("hotel"), TEXT("motel"), TEXT("lodging") })) B.Use = EUse::Lodging;
+		else if (Is({ TEXT("office") }) || In.bDowntown) B.Use = EUse::Office;
+		else if (In.bMainStreet || Is({ TEXT("retail"), TEXT("shop"), TEXT("supermarket"), TEXT("commercial"), TEXT("restaurant") })) B.Use = EUse::Shop;
+		B.YearBuilt = In.YearBuilt;
+		B.bBefore1945 = In.bBefore1945; B.bAfter1975 = In.bAfter1975;
+		// A Main Street recipe is a block of 1880-1930 unless something dates it.
+		if (In.bMainStreet && !In.bAfter1975 && In.YearBuilt <= 0) B.bBefore1945 = true;
+		B.HeightM = In.HeightM;
+		B.Construction = In.Construction;
+		B.bTileRoofSeen = In.bTileRoofSeen;
+		return B;
+	}
+
+	static OsdsWallMix::FPlace MixPlace(const FWallMaterialInput& In)
+	{
+		return { In.LatDeg, In.LonDeg, In.Climate == FName(TEXT("climate:arid")) };
+	}
+
 	int32 WallMaterialFor(const FWallMaterialInput& In, bool* bOutFromData)
 	{
 		using namespace OsdsWallMaterial;
@@ -451,6 +484,18 @@ namespace OsdsTileDetail
 		//                       Render Brick Siding Block Stone Concrete Metal
 		using FRow = TArray<float, TFixedAllocator<7>>;
 		FRow P;
+		if (OsdsWallMix::IsOn() && !bShed)
+		{
+			// The surveys' shares by state, age and use (osds.World.WallMix); sheds keep the rules below.
+			const OsdsWallMix::FShares Shares = OsdsWallMix::SharesFor(MixPlace(In), MixBuilding(In));
+			float Draw = static_cast<float>(Unit(In.Hash));
+			for (int32 m = 0; m < 7; ++m)
+			{
+				if (Draw < Shares.P[m]) return m;
+				Draw -= Shares.P[m];
+			}
+			return Render;
+		}
 		auto Set = [&P](std::initializer_list<float> V) { P.Reset(); for (float F : V) P.Add(F); };
 		if (bIndustrial)
 		{
@@ -709,8 +754,81 @@ namespace OsdsTileDetail
 		}
 	}
 
+	/** A colour off a photograph, held to what roofs are: saturation 0.45 and albedo 0.04 to 0.60 at most. */
+	static FLinearColor RoofAlbedo(FLinearColor Col)
+	{
+		const float L = FMath::Max(0.2126f * Col.R + 0.7152f * Col.G + 0.0722f * Col.B, 1e-4f);
+		const float Mx = FMath::Max3(Col.R, Col.G, Col.B), Mn = FMath::Min3(Col.R, Col.G, Col.B);
+		const float Sat = (Mx - Mn) / FMath::Max(Mx, 1e-4f);
+		if (Sat > 0.45f)
+		{
+			// Toward grey at the same luminance by the exact factor that leaves saturation 0.45:
+			// with c' = L + k (c - L), (max' - min') / max' = s gives k = s L / ((max - min) - s (max - L)).
+			const float Den = (Mx - Mn) - 0.45f * (Mx - L);
+			const float K = Den > 1e-6f ? FMath::Clamp(0.45f * L / Den, 0.0f, 1.0f) : 0.0f;
+			Col = FLinearColor(L, L, L) + (Col - FLinearColor(L, L, L)) * K;
+		}
+		Col *= FMath::Clamp(L, 0.04f, 0.60f) / L;
+		Col.A = 1.0f;
+		return Col;
+	}
+
+	enum class ERoofRead : uint8 { TooSmall, Hidden, Seen };
+
+	/**
+	 * A roof in the tile's own photograph: well inside its outline (the picture leans and the outline is off by a
+	 * little), no leaves, and neither the dark part (shade) nor the glare. The limits are (estimate).
+	 */
+	static ERoofRead RoofColourSharp(const FOsdsAerialImage& A, double Side, const TArray<FVector2d>& Ring, FLinearColor& Out)
+	{
+		if (A.Width < 512 || A.Height != A.Width || A.Pixels.Num() != A.Width * A.Height || Ring.Num() < 3) return ERoofRead::TooSmall;
+		constexpr double EdgeM = 1.2;
+		const double PxM = Side / A.Width;
+		const FBox2d Box(Ring);
+		const int32 X0 = FMath::Max(0, FMath::FloorToInt(Box.Min.X / PxM)), X1 = FMath::Min(A.Width - 1, FMath::CeilToInt(Box.Max.X / PxM));
+		const int32 Y0 = FMath::Max(0, FMath::FloorToInt(Box.Min.Y / PxM)), Y1 = FMath::Min(A.Height - 1, FMath::CeilToInt(Box.Max.Y / PxM));
+		if (X1 <= X0 || Y1 <= Y0) return ERoofRead::TooSmall;
+		// About 900 looks a roof, however big: a tile has a thousand roofs.
+		const int32 Step = FMath::Max(1, FMath::FloorToInt(FMath::Sqrt((X1 - X0 + 1.0) * (Y1 - Y0 + 1.0) / 900.0)));
+		TArray<TPair<float, FLinearColor>> In;
+		int32 All = 0;
+		for (int32 py = Y0; py <= Y1; py += Step)
+		for (int32 px = X0; px <= X1; px += Step)
+		{
+			const FVector2d P((px + 0.5) * PxM, (py + 0.5) * PxM);
+			if (!PointInRing(Ring, P)) continue;
+			bool bEdge = false;
+			for (int32 i = 0; i < Ring.Num() && !bEdge; ++i) bEdge = FVector2d::DistSquared(P, FMath::ClosestPointOnSegment2D(P, Ring[i], Ring[(i + 1) % Ring.Num()])) < EdgeM * EdgeM;
+			if (bEdge) continue;
+			++All;
+			const FColor& C = A.Pixels[py * A.Width + px];
+			if (2 * C.G - C.R - C.B > 18) continue; // leaves and grass: greener than any common roofing
+			const FLinearColor L = FLinearColor::FromSRGBColor(C);
+			In.Add({ L.GetLuminance(), L });
+		}
+		if (All < 24) return ERoofRead::TooSmall;
+		if (In.Num() < 12 || In.Num() * 5 < All * 2) return ERoofRead::Hidden;
+		In.Sort([](const TPair<float, FLinearColor>& L, const TPair<float, FLinearColor>& R) { return L.Key < R.Key; });
+		// The darkest third is where shade is, the top tenth where skylights and glare are.
+		const int32 From = In.Num() / 3, To = FMath::Max(From + 1, In.Num() * 9 / 10);
+		TArray<float> V[3];
+		for (int32 i = From; i < To; ++i) { V[0].Add(In[i].Value.R); V[1].Add(In[i].Value.G); V[2].Add(In[i].Value.B); }
+		for (TArray<float>& C : V) C.Sort();
+		const int32 Mid = V[0].Num() / 2;
+		Out = FLinearColor(V[0][Mid], V[1][Mid], V[2][Mid], 1.f);
+		return ERoofRead::Seen;
+	}
+
 	bool RoofColourFromAerial(const FContext& X, const TArray<FVector2d>& Ring, FLinearColor& OutColour)
 	{
+		// The tile's own source photograph where it is here (0.3-0.6 m a pixel); the blurred one else.
+		if (X.RoofPhoto)
+		{
+			FLinearColor Sharp;
+			const ERoofRead Read = RoofColourSharp(*X.RoofPhoto, X.Side, Ring, Sharp);
+			if (Read == ERoofRead::Seen) { OutColour = RoofAlbedo(Sharp); return true; }
+			if (Read == ERoofRead::Hidden) return false; // trees over it: the blurred picture shows the same leaves
+		}
 		const FOsdsAerialImage* A = X.Aerial;
 		if (!A || A->Width <= 0 || Ring.Num() < 3) return false;
 		const FIntPoint Z14 = OsdsGeo::AerialTileOf(X.Data.Id);
@@ -734,21 +852,7 @@ namespace OsdsTileDetail
 		}
 		if (In.Num() < 6) return false;
 		auto Median = [&In](int32 C) { TArray<float> V; for (const FLinearColor& L : In) V.Add(C == 0 ? L.R : C == 1 ? L.G : L.B); V.Sort(); return V[V.Num() / 2]; };
-		FLinearColor Col(Median(0), Median(1), Median(2), 1.0f);
-		const float L = FMath::Max(0.2126f * Col.R + 0.7152f * Col.G + 0.0722f * Col.B, 1e-4f);
-		const float Mx = FMath::Max3(Col.R, Col.G, Col.B), Mn = FMath::Min3(Col.R, Col.G, Col.B);
-		const float Sat = (Mx - Mn) / FMath::Max(Mx, 1e-4f);
-		if (Sat > 0.45f)
-		{
-			// Toward grey at the same luminance by the exact factor that leaves saturation 0.45:
-			// with c' = L + k (c - L), (max' - min') / max' = s gives k = s L / ((max - min) - s (max - L)).
-			const float Den = (Mx - Mn) - 0.45f * (Mx - L);
-			const float K = Den > 1e-6f ? FMath::Clamp(0.45f * L / Den, 0.0f, 1.0f) : 0.0f;
-			Col = FLinearColor(L, L, L) + (Col - FLinearColor(L, L, L)) * K;
-		}
-		Col *= FMath::Clamp(L, 0.04f, 0.60f) / L;
-		Col.A = 1.0f;
-		OutColour = Col;
+		OutColour = RoofAlbedo(FLinearColor(Median(0), Median(1), Median(2), 1.0f));
 		return true;
 	}
 
@@ -1206,10 +1310,33 @@ namespace OsdsTileDetail
 			}
 		}
 
+		// Where each wall's paint went, so the next one can differ from it (OsdsWallMix).
+		TMultiMap<FIntPoint, TPair<FVector2d, FLinearColor>> PaintedNear;
+		// Every footprint by cell: a wall with a neighbour against it is a party wall (OsdsFacade).
+		const bool bGrammar = OsdsFacade::IsOn();
+		TMultiMap<FIntPoint, int32> RingCells;
+		for (int32 b = 0; bGrammar && b < Rings.Num(); ++b)
+		{
+			if (Rings[b].Num() < 3 || Data.Buildings[b].MinHeightM > 0.5) continue;
+			const FBox2d Box(Rings[b]);
+			const FIntPoint First = BuildingCell(Box.Min), Last = BuildingCell(Box.Max);
+			for (int32 Y = First.Y; Y <= Last.Y; ++Y)
+			for (int32 X0 = First.X; X0 <= Last.X; ++X0) RingCells.Add(FIntPoint(X0, Y), b);
+		}
+		auto StandsIn = [&](const FVector2d& P, int32 Not, double AtLeastM)
+		{
+			for (auto It = RingCells.CreateConstKeyIterator(BuildingCell(P)); It; ++It)
+			{
+				if (It.Value() != Not && HeightOf[It.Value()] >= AtLeastM && PointInRing(Rings[It.Value()], P)) return true;
+			}
+			return false;
+		};
+
 		for (int32 b = 0; b < Data.Buildings.Num(); ++b)
 		{
 			const FOsdsBuildingRow& Row = Data.Buildings[b];
 			if (Rings[b].Num() < 3) continue;
+			if (OsdsTrackVenue::Takes(X.B, b)) continue; // a race track's grandstand or garage: built with the venue
 			const int32 FirstVertex = Mesh.Positions.Num();
 			const TArray<FVector2d>& Footprint = Rings[b];
 			const double Area = Areas[b];
@@ -1280,6 +1407,8 @@ namespace OsdsTileDetail
 				continue;
 			}
 			const bool bRaceway = TrackEdgeM < RacewayGroundsM;
+			FVector2d Middle = FVector2d::ZeroVector;
+			for (const FVector2d& P : Footprint) Middle += P / Footprint.Num();
 
 			const uint32 H = Hash(GetTypeHash(Data.Id), static_cast<uint32>(b));
 			FWriter W{ Mesh, static_cast<float>(Unit(Hash(H, 7))) };
@@ -1341,18 +1470,14 @@ namespace OsdsTileDetail
 			// albedo: a white wall the camera puts at 0.85-0.9 linear is paint of about 0.65-0.7.
 			// Scale it as the Lummus Park comparison did (photo 191 vs game 210 at 0.88), so a
 			// measured white sits under the cap with room for wear, not on it.
-			// A colour mapped on the building's own OSM record ("#rrggbb", through Overture), after a photo's.
+			// What is known of this building comes before what is guessed for its region: the colour of a photograph or
+			// of its place record, then the one mapped on it in OSM (through Overture), then the palette. That holds for
+			// the deco hotels and the towers too: their palettes fit the street, not the one building.
 			bool bMappedColour = false;
+			FLinearColor Mapped;
 			if (BP && BP->bColourFromData) Wall = BP->Wall * 0.78f;
+			else if (OsdsPlaceGraph::ParseColour(Row.WallColour, Mapped)) { Wall = Mapped; bMappedColour = true; }
 			else if (BP && BP->bHasColour && !bDeco && !bTower) Wall = BP->Wall;
-			else if (Row.WallColour.StartsWith(TEXT("#")) && !bDeco && !bTower)
-			{
-				const FString Hex = Row.WallColour.Len() == 4
-					? FString::Printf(TEXT("%c%c%c%c%c%c"), Row.WallColour[1], Row.WallColour[1], Row.WallColour[2], Row.WallColour[2], Row.WallColour[3], Row.WallColour[3])
-					: Row.WallColour.Mid(1);
-				Wall = FLinearColor(FColor::FromHex(Hex));
-				bMappedColour = true;
-			}
 			// What the walls are built of: the mapped material, else the region's and the building
 			// type's rules. A building whose colour no data gives takes its material's colours.
 			int32 WallMat = OsdsWallMaterial::Render;
@@ -1361,29 +1486,46 @@ namespace OsdsTileDetail
 			{
 				FWallMaterialInput In;
 				In.LatDeg = X.LatDeg; In.LonDeg = X.LonDeg; In.HeightM = Height; In.AreaM2 = FMath::Abs(Area); In.Use = Row.Use;
+				float MaterialSure = 0.f;
 				if (BP)
 				{
-					In.MaterialFact = BP->Facts.Strongest(TEXT("material"));
+					In.MaterialFact = BP->Facts.Strongest(TEXT("material"), &MaterialSure);
 					In.Region = BP->Facts.Strongest(TEXT("region"));
 					In.Climate = BP->Facts.Strongest(TEXT("climate"));
 					In.bBefore1945 = BP->Facts.Has(TEXT("era:before_1945"));
 					In.bAfter1975 = BP->Facts.Has(TEXT("era:after_1975"));
 				}
-				if (In.MaterialFact.IsNone() && !Row.WallMaterial.IsEmpty()) In.MaterialFact = FName(*(TEXT("material:") + Row.WallMaterial));
+				// A place record is sure (1.0). Anything less is a reading of the area, and the building's own mapped material beats it.
+				bool bMappedMaterial = !In.MaterialFact.IsNone() && MaterialSure >= 0.99f;
+				if (!bMappedMaterial && !Row.WallMaterial.IsEmpty()) { In.MaterialFact = FName(*(TEXT("material:") + Row.WallMaterial)); bMappedMaterial = true; }
 				In.Construction = Row.Construction;
 				// The census block's median year built where the place graph gives no era.
 				if (!In.bBefore1945 && !In.bAfter1975 && Row.YearBuilt > 0) { In.bBefore1945 = Row.YearBuilt < 1945; In.bAfter1975 = Row.YearBuilt > 1975; }
 				// A raceway building: cast concrete (grandstands, garages and suites), whatever the region.
-				if (bRaceway) In.MaterialFact = FName(TEXT("material:concrete"));
+				if (bRaceway && !bMappedMaterial) In.MaterialFact = FName(TEXT("material:concrete"));
 				In.bHouse = bHouse; In.bMainStreet = bMainStreet; In.bDowntown = bDowntown; In.bCurtain = bCurtain; In.bDeco = bDeco; In.bTower = bTower || bFloating;
 				In.Hash = Hash(H, 41);
+				// The place's own mix (osds.World.WallMix): a climate rule's palette gives way to it; a colour or a style the data names stays.
+				const bool bMix = OsdsWallMix::IsOn() && !bDeco && !bTower && !bFloating && !bCurtain;
+				const bool bGraphColour = BP && BP->bHasColour && !(bMix && !BP->bColourFromData && OsdsWallMix::IsClimateGuess(BP->Palette));
+				FLinearColor SeenRoof(ForceInit);
+				bool bSeenRoof = false;
+				if (bMix)
+				{
+					In.YearBuilt = Row.YearBuilt;
+					bSeenRoof = RoofColourFromAerial(X, Footprint, SeenRoof);
+					In.bTileRoofSeen = bSeenRoof && SeenRoof.R > SeenRoof.G && SeenRoof.G >= SeenRoof.B && SeenRoof.R - SeenRoof.B > 0.42f * SeenRoof.R && SeenRoof.GetLuminance() > 0.12f;
+				}
 				WallMat = WallMaterialFor(In);
+				const OsdsWallMix::FBuilding MixB = MixBuilding(In);
+				const bool bWood = bMix && Unit(Hash(H, 301)) < OsdsWallMix::SharesFor(MixPlace(In), MixB).WoodOfSiding;
 				// A brick palette the place graph guessed (not a colour measured or mapped) belongs on a brick wall
 				// only: on siding, render or block it painted every house brick red (Barnegat NJ review, where
 				// Street View shows grey and beige vinyl siding).
 				const bool bPaletteMismatch = BP && BP->bHasColour && !BP->bColourFromData && WallMat != OsdsWallMaterial::Brick
 					&& BP->Palette.ToString().Contains(TEXT("brick"));
-				if (bPaletteMismatch) Wall = Pick(MaterialWalls(WallMat), Hash(H, 42));
+				const bool bMixColour = bMix && !bMappedColour && (!bGraphColour || bPaletteMismatch);
+				if (bPaletteMismatch && !bMappedColour) Wall = Pick(MaterialWalls(WallMat), Hash(H, 42));
 				if (WallMat != OsdsWallMaterial::Render && !(BP && BP->bHasColour) && !bMappedColour) Wall = Pick(MaterialWalls(WallMat), Hash(H, 42));
 				// The Material layer (ADR 0008, #178): the knowledge entry this wall is, so the shader
 				// answers light with that material's roughness, specular and wet response; unpainted
@@ -1396,10 +1538,11 @@ namespace OsdsTileDetail
 					Choice.Band = BuildingBand(In);
 					Choice.bHouse = bHouse; Choice.bCurtain = bCurtain;
 					Choice.Hash = Hash(H, 43);
+					if (bMix) Choice.WoodShare = bWood ? 1.f : 0.f;
 					LayerRow = OsdsMaterialLayer::WallRow(Choice);
 					const bool bOwnColour = LayerRow == OsdsMaterialLayer::BrickCommon || LayerRow == OsdsMaterialLayer::StoneLimestone || LayerRow == OsdsMaterialLayer::ConcreteCast
 						|| LayerRow == OsdsMaterialLayer::SteelGalvanized || LayerRow == OsdsMaterialLayer::SteelRusted;
-					if (bOwnColour && !(BP && BP->bHasColour && !bPaletteMismatch) && !bMappedColour)
+					if (bOwnColour && !bMixColour && !(BP && BP->bHasColour && !bPaletteMismatch) && !bMappedColour)
 					{
 						// Each building's own lot of the material: a little lighter or darker, a little more or less saturated (estimate).
 						const FLinearColor Base = OsdsMaterialLayer::Table()[LayerRow].Albedo;
@@ -1409,9 +1552,24 @@ namespace OsdsTileDetail
 						Wall = FLinearColor(FMath::Lerp(L, Base.R, Chroma) * Tone, FMath::Lerp(L, Base.G, Chroma) * Tone, FMath::Lerp(L, Base.B, Chroma) * Tone, 1.f);
 					}
 				}
+				if (bMixColour)
+				{
+					TArray<FLinearColor, TInlineAllocator<16>> Near;
+					const FIntPoint Cell = BuildingCell(Middle);
+					for (int32 dy = -1; dy <= 1; ++dy)
+					for (int32 dx = -1; dx <= 1; ++dx)
+					{
+						for (auto It = PaintedNear.CreateConstKeyIterator(Cell + FIntPoint(dx, dy)); It; ++It)
+						{
+							if (FVector2d::Distance(It.Value().Key, Middle) < 28.0) Near.Add(It.Value().Value);
+						}
+					}
+					Wall = OsdsWallMix::ColourFor(MixPlace(In), MixB, WallMat, bWood, Hash(H, 302), bSeenRoof ? &SeenRoof : nullptr, Near);
+				}
+				if (bMix) PaintedNear.Add(BuildingCell(Middle), { Middle, Wall });
 			}
 			// Main Street's two- and three-storey blocks are mostly brick (the generic palette's last four).
-			else if (bMainStreet && !(BP && BP->bHasColour) && Unit(Hash(H, 24)) < 0.6) Wall = GenericWalls()[12 + Hash(H, 28) % 4];
+			else if (bMainStreet && !bMappedColour && !(BP && BP->bHasColour) && Unit(Hash(H, 24)) < 0.6) Wall = GenericWalls()[12 + Hash(H, 28) % 4];
 			W.Seed = OsdsWallMaterial::Pack(OsdsMaterialLayer::Code(WallMat, LayerRow), W.Seed);
 			if (BP) Wall = BP->Weathered(Wall);
 			Wall = WeatheredPaint(Wall, bTower || bDowntown ? MaxTowerAlbedo : MaxWallAlbedo);
@@ -1683,8 +1841,26 @@ namespace OsdsTileDetail
 			const bool bWorks = WallMat == OsdsWallMaterial::Metal || UseLower.Contains(TEXT("industrial")) || UseLower.Contains(TEXT("warehouse")) || UseLower.Contains(TEXT("storage"));
 			const bool bHome = bHouse || UseLower == TEXT("house") || UseLower == TEXT("detached") || UseLower == TEXT("residential") || UseLower == TEXT("semidetached_house")
 				|| UseLower == TEXT("bungalow") || UseLower == TEXT("cabin") || UseLower == TEXT("terrace") || UseLower == TEXT("farmhouse");
+			// A big building's walls by the facade grammar (osds.World.FacadeGrammar); homes keep their own trim.
+			const bool bBigWalls = bGrammar && bDetailed && !bCurtain && !bHome && !bOutbuilding && !bRaceway;
+			TArray<bool> Party;
+			Party.Init(false, N);
+			for (int32 i = 0; bBigWalls && i < N; ++i)
+			{
+				// A neighbour within 1.2 m of most of it, at least two thirds as tall.
+				if (Arc[i] || Street[i]) continue;
+				const FVector2d Ai = Ring[i], Ci = Ring[(i + 1) % N], O = EdgeNormal(i) * 1.2;
+				int32 Hits = 0;
+				for (const double F : { 0.2, 0.5, 0.8 }) Hits += StandsIn(FMath::Lerp(Ai, Ci, F) + O, b, 0.66 * Height) ? 1 : 0;
+				Party[i] = Hits >= 2;
+			}
 			auto RoleOf = [&](int32 i) -> float
 			{
+				if (bBigWalls && !bWorks && !Front[i])
+				{
+					const bool bRear = !FrontDir.IsZero() && FVector2d::DotProduct(EdgeNormal(i), FrontDir) < -0.7;
+					return OsdsWindowRole::Encode(OsdsFacade::WindowShare(Street[i], bRear, Party[i], Height) / 9.0, false);
+				}
 				if (!bDetailed || bCurtain) return 0.f;
 				if (bRaceway) return OsdsWindowRole::Encode(0.0, false); // grandstand and garage walls: no office windows
 				if (bOutbuilding) return OsdsWindowRole::Encode(Street[i] ? 0.2 : 0.0, false);
@@ -1829,8 +2005,56 @@ namespace OsdsTileDetail
 			const double WinSeed = WinSeedBin / 4096.0;
 			const double WinBayW = 2.5 + 0.8 * FMath::Frac(WinSeed * 7.13);
 			const double WinW = WinBayW * (0.46 + 0.16 * FMath::Frac(WinSeed * 3.71));
+			auto GrammarParts = [&](int32 i, const FVector2d& A, const FVector2d& T, const FVector2d& N2, double Len, float Role)
+			{
+				// Main Street's fronts have their own cornice and lots (below).
+				if (Arc[i] || PorchEdge[i] || (bMainStreet && Front[i])) return;
+				OsdsFacade::FWall Wl;
+				Wl.LenM = Len;
+				Wl.RiseM = Top + Parapet - Ground;
+				Wl.StoreyM = Wall.A > 0.995f ? 3.1 : 2.4 + 4.0 * FMath::RoundToDouble(Wall.A * 255.0) / 255.0; // as the shader reads it
+				Wl.Rows = FMath::FloorToInt((FacadeGridTop(Ground, Top + Parapet, FloorH, Front[i]) - Ground) / FloorH + 0.01);
+				Wl.BayM = WinBayW; Wl.WindowM = WinW; Wl.SeedBin = WinSeedBin;
+				Wl.Share = Role > 0.005f ? FMath::FloorToInt(Role * 48.f) % 10 : 9;
+				Wl.bStreet = Street[i]; Wl.bShopFront = Front[i]; Wl.bParty = Party[i]; Wl.bWorks = bWorks;
+				Wl.bSignAtTop = Front[i] && (Height < FloorH + 1.2 || Taken[i].ContainsByPredicate([](const FVector3d& Span) { return Span.Z == 1.0; }));
+				Wl.bBack = !Street[i] && !FrontDir.IsZero() && FVector2d::DotProduct(N2, FrontDir) < -0.7;
+				Wl.bMasonry = WallMat == OsdsWallMaterial::Brick || WallMat == OsdsWallMaterial::Stone;
+				const bool bBefore = Row.YearBuilt > 0 ? Row.YearBuilt < 1945 : (bMainStreet || (BP && BP->Facts.Has(TEXT("era:before_1945"))));
+				const bool bAfter = Row.YearBuilt > 0 ? Row.YearBuilt > 1975 : (BP && BP->Facts.Has(TEXT("era:after_1975")));
+				Wl.Era = bBefore ? 0 : (bAfter ? 2 : 1);
+				if (i == DoorEdge) { Wl.Door0 = DoorS; Wl.Door1 = DoorS + DoorW; }
+				Wl.Hash = H;
+				TArray<OsdsFacade::FPart> Parts;
+				OsdsFacade::Plan(Wl, Parts);
+				const FLinearColor Trim = WallMat == OsdsWallMaterial::Brick ? Srgb(Hash(H, 403) % 3 == 0 ? TEXT("8f8577") : TEXT("b8b0a2"))
+					: (Hash(H, 403) % 3 == 0 ? WeatheredPaint(Wall * 1.2f) : FLinearColor(Wall.R * 0.82f, Wall.G * 0.82f, Wall.B * 0.82f, 1.f));
+				const FLinearColor Pier(Wall.R * 0.92f, Wall.G * 0.92f, Wall.B * 0.92f, 1.f);
+				for (const OsdsFacade::FPart& P : Parts)
+				{
+					FLinearColor C = Trim;
+					if (P.Part == OsdsFacade::EPart::Pier) C = Pier;
+					else if (P.Part == OsdsFacade::EPart::DockDoor) C = Srgb(TEXT("c9cac6"));
+					else if (P.Part == OsdsFacade::EPart::DockFrame) C = Srgb(TEXT("3a3f44"));
+					else if (P.Part == OsdsFacade::EPart::Downspout) C = Srgb(TEXT("8a8c8a"));
+					C.A = 1.f;
+					const float PartKind = P.Part == OsdsFacade::EPart::Downspout || P.Part == OsdsFacade::EPart::DockDoor ? Kind::Metal : Kind::Trim;
+					const FVector2d P0 = A + T * P.S0, P1 = A + T * P.S1, O = N2 * P.OutM;
+					const double Z0 = Ground + P.Z0 - (P.Z0 <= 0.0 ? 0.3 : 0.0), Z1 = Ground + P.Z1;
+					W.Panel(P0 + O, P1 + O, Z0, Z1, N2, C, PartKind, P.S0, Ground);
+					if (P.bSides)
+					{
+						W.Panel(P0, P0 + O, Z0, Z1, -T, C, PartKind, 0.0, Ground);
+						W.Panel(P1 + O, P1, Z0, Z1, T, C, PartKind, 0.0, Ground);
+					}
+					const FVector2d Q[4] = { P0, P1, P1 + O, P0 + O };
+					if (P.bTop) W.Flat(Q, Z1, true, C, PartKind);
+					if (P.bUnder) W.Flat(Q, Z0, false, C, PartKind);
+				}
+			};
 			auto WallParts = [&](int32 i, const FVector2d& A, const FVector2d& T, const FVector2d& N2, double Len, float Role, int32 Corners)
 			{
+				if (bBigWalls) { GrammarParts(i, A, T, N2, Len, Role); return; }
 				if (!bDetailed || bCurtain || bMainStreet || bOutbuilding || Arc[i] || PorchEdge[i] || Front[i] || Len < 1.2) return;
 				const bool bBack = !Street[i] && !FrontDir.IsZero() && FVector2d::DotProduct(N2, FrontDir) < -0.7;
 				const bool bPlainWall = !bHome;
@@ -1991,7 +2215,7 @@ namespace OsdsTileDetail
 				}
 				else
 				{
-					if (bMainStreet && Front[i] && Len >= 12.0 && !(BP && BP->bColourFromData))
+					if (bMainStreet && Front[i] && Len >= 12.0 && !bMappedColour && !(BP && BP->bColourFromData))
 					{
 						// A long Main Street front is a row of narrow lots (6-9 m, as the town was
 						// platted): each its own paint or brick, its parapet a little higher or lower,
@@ -2036,6 +2260,24 @@ namespace OsdsTileDetail
 				}
 				W.Corner = NoCorner;
 				WallParts(i, A, T, N2, Len, Role, Corners);
+				// What the brush needs to know of this wall (OsdsBrush): a plain standing wall, not a porch, a curve or a glass tower.
+				if (!bFloating && !bPorch && !Arc[i] && !bCurtain && !bOutbuilding && !Party[i] && Len >= 1.5)
+				{
+					FOsdsBrushWall& K = B.BrushWalls.AddDefaulted_GetRef();
+					K.A = A; K.C = C; K.N = N2;
+					K.GroundM = Ground; K.TopM = Top + Parapet;
+					K.StoreyM = Wall.A > 0.995f ? 3.1 : 2.4 + 4.0 * FMath::RoundToDouble(Wall.A * 255.0) / 255.0;
+					K.BayM = WinBayW; K.WindowM = WinW; K.SeedBin = WinSeedBin;
+					K.PlinthM = bPlinth ? PlinthH : 0.0;
+					if (i == DoorEdge) { K.Door0 = DoorS; K.Door1 = DoorS + DoorW; }
+					K.Colour = Wall;
+					K.Age = Row.YearBuilt > 1700 ? FMath::Clamp((2026 - Row.YearBuilt) / 100.f, 0.f, 1.f) : static_cast<float>(0.25 + 0.5 * Unit(Hash(H, 911)));
+					K.Rows = FMath::FloorToInt((FacadeGridTop(Ground, Top + Parapet, FloorH, Front[i]) - Ground) / FloorH + 0.01);
+					K.Material = static_cast<uint8>(FMath::Clamp(WallMat, 0, 6));
+					const int32 RoleCode = Role > 0.005f ? FMath::FloorToInt(Role * 48.f) : 9;
+					K.Share = static_cast<uint8>(RoleCode % 10); K.bPairs = RoleCode >= 10;
+					K.bShop = Front[i]; K.bPitched = bPitched;
+				}
 				// A plinth at the wall's foot (4.0; the Owner: buildings' edges "too hard and perfect"): the
 				// foundation or base course standing out of the ground, so the wall does not meet the ground in
 				// one ruled line. A house's foundation shows at least 6 in (0.15 m) above grade (IRC R404.1.6);
@@ -2707,6 +2949,7 @@ namespace OsdsTileDetail
 			// meets the run-off first). Real circuits leave 3 to 15 m of mown or gravel run-off (estimate,
 			// Laguna Seca and Lime Rock aerials); the grass grows from there out.
 			const bool bTrackVerge = R.bTrack;
+			if (bTrackVerge && OsdsTrackVenue::GroundOn()) continue; // its grounds are mown: no weeds and no bushes
 			for (int32 k = 0; k + 1 < R.St.Num(); ++k)
 			{
 				const FOsdsRibbonStation& A = R.St[k];

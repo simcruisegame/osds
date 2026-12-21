@@ -61,6 +61,8 @@ public class OSDS : ModuleRules
 			PrivateDefinitions.Add("OSDS_WITH_GAMEINPUT=1");
 			// The "Add your car" screen's file window (Vehicle/OsdsCarImport).
 			PublicSystemLibraries.Add("comdlg32.lib");
+			// Free video memory (Live/OsdsNeuralDetail).
+			PublicSystemLibraries.Add("dxgi.lib");
 		}
 		else
 		{

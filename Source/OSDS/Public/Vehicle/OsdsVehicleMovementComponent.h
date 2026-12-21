@@ -107,6 +107,10 @@ public:
 	/** Water on the road (0 dry .. 1 soaked): the tyres' grip falls with it, by surface. */
 	void SetRoadWetness(float Wetness);
 
+	/** The sun on the road (0 night to 1 overhead in a clear sky, OsdsSurfaces::SunShare): it warms each surface over
+	 *  the air by its albedo, and the tyres trade heat with it. */
+	void SetSunOnRoad(double SunShare);
+
 	/** The air the car drives through: density (kg/m3), wind at its height (m/s, world axes) and its
 	 *  temperature (C; below -100 keeps the last), which the tyres and brakes cool toward. */
 	/** Tyres at their best temperature and discs working warm, now, instead of parked at the air's (benches). */

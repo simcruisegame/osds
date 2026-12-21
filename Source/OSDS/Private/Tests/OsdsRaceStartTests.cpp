@@ -44,12 +44,13 @@ bool FOsdsRaceStartSeriesTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("an oval rolls whatever is chosen"), Plan(EOsdsTrackKind::Oval, C, EOsdsStartChoice::Standing, 1600.0, 1.0, TEXT("dover")).Type == EOsdsStartType::Rolling);
 	}
 	TestTrue(TEXT("a formula car stands on a road course"), SeriesStart(EOsdsTrackKind::Road, EOsdsRaceCarClass::Formula) == EOsdsStartType::Standing);
-	TestTrue(TEXT("a road car stands on a road course"), SeriesStart(EOsdsTrackKind::Road, EOsdsRaceCarClass::Road) == EOsdsStartType::Standing);
+	TestTrue(TEXT("a road car rolls on a road course (SCCA GCR 6.5.3 A)"), SeriesStart(EOsdsTrackKind::Road, EOsdsRaceCarClass::Road) == EOsdsStartType::Rolling);
+	TestTrue(TEXT("an INDYCAR rolls on a road course (INDYCAR 7.6)"), SeriesStart(EOsdsTrackKind::Road, EOsdsRaceCarClass::OvalOpenWheel) == EOsdsStartType::Rolling);
 	TestTrue(TEXT("a stock car rolls on a road course"), SeriesStart(EOsdsTrackKind::Road, EOsdsRaceCarClass::StockCar) == EOsdsStartType::Rolling);
 	TestTrue(TEXT("a sports car rolls on a road course"), SeriesStart(EOsdsTrackKind::Road, EOsdsRaceCarClass::SportsCar) == EOsdsStartType::Rolling);
 	TestTrue(TEXT("a formula car stands on a street course"), SeriesStart(EOsdsTrackKind::Street, EOsdsRaceCarClass::Formula) == EOsdsStartType::Standing);
 	TestTrue(TEXT("the driver may ask for a rolling start on a road course"),
-		Plan(EOsdsTrackKind::Road, EOsdsRaceCarClass::Road, EOsdsStartChoice::Rolling, 3600.0, 2.238, TEXT("lagunaseca")).Type == EOsdsStartType::Rolling);
+		Plan(EOsdsTrackKind::Road, EOsdsRaceCarClass::Formula, EOsdsStartChoice::Rolling, 3600.0, 2.238, TEXT("lagunaseca")).Type == EOsdsStartType::Rolling);
 	TestTrue(TEXT("and for a standing one in a sports car"),
 		Plan(EOsdsTrackKind::Road, EOsdsRaceCarClass::SportsCar, EOsdsStartChoice::Standing, 3600.0, 2.238, TEXT("lagunaseca")).Type == EOsdsStartType::Standing);
 	return true;

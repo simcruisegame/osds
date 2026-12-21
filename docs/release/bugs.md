@@ -4,6 +4,16 @@ Bugs found by the release gate (`docs/release/driving-checklist.md`). Each bug h
 
 Owners: **release** (this gate; fixed on `release/v2.0.0`), **physics** (lane1), **cars** (lane2), **buildings** and **world** (lane3), **live** (lane-live), **place** (lane-place).
 
+## Found during the 4.3 preflight
+
+| Bug | Evidence | Area | Status |
+|---|---|---|---|
+| Roads could draw the Unreal fallback material | Bristol and Chicago preflight logs from candidate `3cab8839`. The asphalt shader called a hash macro before it was defined. | world | Fixed in `d80a25a8`. Both routes passed the 1920×1080 rerun, and the checks now flag OSDS material fallback. |
+| Dark patches cross Bristol's banking | Candidate `d80a25a8`, Bristol review frames 014 and 015 at 30.2 and 34.1 s. The car stayed on the road, with no recorded step or gap. | tracks | Open |
+| Bristol briefly shows Pit Road as the place name while the car is on the bank | Bristol review frames 003, 004 and 016. | tracks | Open |
+| The newer stock car's tachometer can differ from the engine reading | Bristol review recorded 23 readings outside tolerance and a 249 rpm error at the 95th percentile. | car presentation | Open |
+| Chicago missed its native Ultra frame-time target | The initial 3440×1440 preflight on `3cab8839` measured 50.7 ms at the 95th percentile without recording and flagged one stuck traffic car. It also had an asphalt shader error. The 1920×1080 rerun on `d80a25a8` measured 37.8 ms while recording, with no stuck traffic. | performance / traffic | Native sign-off pending |
+
 ## Found by the gate
 
 | # | Bug | Repro | Owner | Status |
@@ -41,9 +51,9 @@ The Owner watched the race pre-flight (`scripts\preflight.ps1 -ShowWindow -Roads
 
 | # | Bug | Run and evidence | Owner | Status |
 |---|---|---|---|---|
-| T1 | Sonoma's mapped course is the 1.99 mi Cup layout, not the 2.52 mi full course its card names | course 2.002 mi; the full course's extra loop is not in the outer boundary curate.py takes | tracks | open: name the layout, or route the full course |
-| T2 | Barber's course is 3.2 % shorter than the published 2.38 mi | course 2.304 mi (the test allows 3.5 % for Barber only) | tracks | open: compare the course with the OSM ways turn by turn |
-| T3 | The Charlotte Roval and the Indianapolis road course have no course line (no turn helpers): their outer boundary is the oval | `scripts/tracks/curate.py` skips them | tracks | open: route the infield through the raceway ways |
+| T1 | Sonoma's mapped course is the 1.99 mi Cup layout, not the 2.52 mi full course its card names | course 2.002 mi; the full course's extra loop is not in the outer boundary curate.py takes | tracks | data fixed for 4.3, not yet driven: the full course is routed (the same ways as OpenStreetMap's circuit relation 20390457), 2.556 mi against 2.52 published |
+| T2 | Barber's course is 3.2 % shorter than the published 2.38 mi | course 2.304 mi (the test allows 3.5 % for Barber only) | tracks | looked at for 4.3, nothing to route: the map holds one closed course (way 237456804) and no other layout. 2.38 mi (Wikipedia, the track) and 2.3 mi (indycar.com) are both published; the map agrees with 2.3 |
+| T3 | The Charlotte Roval and the Indianapolis road course have no course line (no turn helpers): their outer boundary is the oval | `scripts/tracks/curate.py` skips them | tracks | data fixed for 4.3, not yet driven: Roval 2.288 mi (2.32 published; 2.28 in other reports), Indianapolis road course 2.418 mi (2.439 published). Its start now faces north, the way that course runs; it faced south. Both start lines moved onto their own course |
 
 ## Found by the world look pass (2026-12-12)
 

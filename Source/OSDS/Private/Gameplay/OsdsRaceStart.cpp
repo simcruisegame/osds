@@ -14,9 +14,10 @@ EOsdsRaceCarClass OsdsRaceStart::ClassOf(const FString& CarId)
 EOsdsStartType OsdsRaceStart::SeriesStart(EOsdsTrackKind Kind, EOsdsRaceCarClass Class)
 {
 	if (Kind == EOsdsTrackKind::Oval) return EOsdsStartType::Rolling;
-	// A road or street course: NASCAR and IMSA roll; formula cars stand (FIA B5.7.1); a road car's club race
-	// stands here too (the game's grid and five lights, as before).
-	return Class == EOsdsRaceCarClass::StockCar || Class == EOsdsRaceCarClass::SportsCar ? EOsdsStartType::Rolling : EOsdsStartType::Standing;
+	// A road or street course: only formula cars stand (FIA B5.7.1). NASCAR and IMSA roll; INDYCAR rolls (Rulebook 2026, 7.6:
+	// the pace car's lights go off, the start at the line); a road car's club race rolls (SCCA GCR 2026 6.5.3 A: the SCCA
+	// standard rolling start at all SCCA races).
+	return Class == EOsdsRaceCarClass::Formula ? EOsdsStartType::Standing : EOsdsStartType::Rolling;
 }
 
 FOsdsStartPlan OsdsRaceStart::Plan(EOsdsTrackKind Kind, EOsdsRaceCarClass Class, EOsdsStartChoice Choice, double LapM, double LengthMi, const FString& TrackId)

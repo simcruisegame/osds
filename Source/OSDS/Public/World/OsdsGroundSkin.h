@@ -28,6 +28,12 @@ namespace OsdsGroundSkin
 	OSDS_API void Want(const TArray<FIntPoint>& Tiles, const FString& CacheDir);
 	/** Waits Seconds at most for a picture: Pixels (the basemap photograph of the tile) becomes it. 0: none; 1: the small one; 2: the sharp one. */
 	OSDS_API int32 Finish(FJob& Job, double Seconds, TArray<FColor>& Pixels, int32& Width, int32& Height);
+	/** The file of the Level (1 or 2) picture, here or not. */
+	OSDS_API FString FileOf(const FJob& Job, int32 Level);
+	/** The tile draws the picture made sharper from these (OsdsGroundUpscale): a late one must not replace it. */
+	OSDS_API void Upscaled(FJob& Job);
+	/** The photograph as it was taken, if it is on disk now; never waits. The small one first: 0.45 m is enough for a roof. Any thread. */
+	OSDS_API bool ReadNow(const FJob& Job, TArray<FColor>& Pixels, int32& Size);
 	/** No sharper picture will come (for now: one that gave up is tried again later). */
 	OSDS_API bool IsDone(const FJob& Job);
 	OSDS_API bool HasPicture(const FJob& Job);
@@ -38,8 +44,9 @@ namespace OsdsGroundSkin
 	/** For the tests: send nothing, and move the retry clock on. */
 	OSDS_API void HoldRequests(bool bHold);
 	OSDS_API void SkipSeconds(double Seconds);
-	/** After a Finish that gave less than 2: a better picture is handed over when it is here (Key: the texture's). */
-	OSDS_API void WhenHere(const TSharedPtr<FJob, ESPMode::ThreadSafe>& Job, const FString& Key, const TArray<FColor>& Base, int32 BaseSize, int32 Drawn);
+	/** After a Finish that gave less than 2: a better picture is handed over when it is here (Key: the texture's). Touch may change its pixels first (on a worker). */
+	OSDS_API void WhenHere(const TSharedPtr<FJob, ESPMode::ThreadSafe>& Job, const FString& Key, const TArray<FColor>& Base, int32 BaseSize, int32 Drawn,
+		TFunction<void(TArray<FColor>& Pixels, int32 Size)> Touch = nullptr);
 
 	/** Share (0 to 1) of the way to the colours of Base (its size) over cells of a 32nd of the picture, the detail of Skin. Pure. */
 	OSDS_API void MatchColours(TArray<FColor>& Skin, int32 Size, const TArray<FColor>& Base, int32 BaseSize, float Share = 1.0f);

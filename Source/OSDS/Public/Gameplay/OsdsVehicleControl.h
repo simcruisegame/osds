@@ -71,6 +71,8 @@ struct FOsdsDriveWheelTelemetry
 	double SurfaceGrip = 1.0;
 	/** What the tyre stands on (EOsdsSurfaceKind, Vehicle/OsdsSurfaceKind.h), Unknown in the air. */
 	uint8 SurfaceKind = 0;
+	/** The surface in detail (EOsdsSurfaceType, Vehicle/OsdsSurfaces.h), 0 in the air. */
+	uint8 SurfaceType = 0;
 	/** The tyre is on a kerb: carried by a step of more than 3 cm, or on a kerb's slope. */
 	bool bKerb = false;
 };
@@ -121,6 +123,10 @@ struct FOsdsVehicleSetup
 	double ParkingRackAngleRad = FMath::DegreesToRadians(36.6);
 	double SteeringAssistLateralG = 0.95;
 	double SteeringSlipLimitSurplusRad = FMath::DegreesToRadians(5.0);
+	/** Mass (kg) and the downforce's lift coefficient times area over both axles (m2): a downforce
+	 *  car's keys and stick may ask for more lateral g as the air presses it down (0: none). */
+	double MassKg = 0.0;
+	double DownforceAreaM2 = 0.0;
 	/** Steering-wheel turns per road-wheel turn; 0 when unsourced. */
 	double SteeringRatio = 0.0;
 	/** Real ratio over the tuned one: above 1 a quicker rack (a stick moves the wheels further and faster). */

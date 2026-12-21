@@ -89,6 +89,8 @@ public:
 	FLoading GetLoading() const;
 	/** The longest wait for the sharpening once the roads are there (s); what is left then comes in while driving. */
 	static constexpr double MaxSharpenSeconds = 60.0;
+	/** The ground pictures at four times the size have their own limit (osds.Ground.UpscaleSeconds, a little more for the last one's packing). */
+	static double SharpenCapSeconds();
 
 	/**
 	 * Go to a place (place search, presets, Surprise me, the road atlas): the

@@ -32,6 +32,13 @@
 			]
 		},
 		{
+			"Name": "FSR",
+			"Enabled": true,
+			"PlatformAllowList": [
+				"Win64"
+			]
+		},
+		{
 			"Name": "Reflex",
 			"Enabled": true,
 			"PlatformAllowList": [

@@ -10,10 +10,15 @@
   Saved\Package\OSDS-<ProjectVersion>-windows-x64-setup.exe, and writes
   Saved\Package\OSDS-<ProjectVersion>-SHA256SUMS.txt for the installer and the zip.
 
+.PARAMETER Light
+  Also build the Light installer (OSDS-<ProjectVersion>-windows-x64-light-setup.exe): the same package
+  without chunk 1 (pakchunk1-*, the asset map's Full-tier models; docs/asset-map.md).
+
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File scripts\installer.ps1
+  powershell -ExecutionPolicy Bypass -File scripts\installer.ps1 -Light
 #>
 param(
+    [switch]$Light,
     [string]$Iscc = '',
     [string]$OutputDirectory
 )
@@ -53,9 +58,19 @@ Write-Host "Inno Setup: OSDS $Version from $Source (Visual C++ runtime $($Vc.Fil
 if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
 $Setup = Join-Path $Out "OSDS-$Version-windows-x64-setup.exe"
 if (-not (Test-Path $Setup)) { throw "No installer at $Setup" }
+$Setups = @($Setup)
+if ($Light) {
+    & $Iscc "/DAppVersion=$Version" "/DNumericVersion=$Numeric" "/DSourceDir=$Source" "/DOutputDir=$Out" `
+        "/DVcMajor=$($Vc.FileMajorPart)" "/DVcMinor=$($Vc.FileMinorPart)" "/DVcBuild=$($Vc.FileBuildPart)" `
+        "/DEdition=-light" "/DExtraExcludes=,pakchunk1-*" /Qp $Script
+    if ($LASTEXITCODE -ne 0) { throw "ISCC failed for the Light installer ($LASTEXITCODE)" }
+    $LightSetup = Join-Path $Out "OSDS-$Version-windows-x64-light-setup.exe"
+    if (-not (Test-Path $LightSetup)) { throw "No installer at $LightSetup" }
+    $Setups += $LightSetup
+}
 
 $Sums = Join-Path $Out "OSDS-$Version-SHA256SUMS.txt"
-$Files = @($Setup, (Join-Path $Out "OSDS-$Version-windows-x64.zip")) | Where-Object { Test-Path $_ }
+$Files = @($Setups + @((Join-Path $Out "OSDS-$Version-windows-x64.zip"), (Join-Path $Out "OSDS-$Version-windows-x64-light.zip"))) | Where-Object { Test-Path $_ }
 $Lines = foreach ($F in $Files) { '{0}  {1}' -f (Get-FileHash -Algorithm SHA256 $F).Hash.ToLower(), (Split-Path -Leaf $F) }
 Set-Content -Path $Sums -Value $Lines -Encoding ascii
 foreach ($F in $Files) { Write-Host ('{0}  {1:N0} MB' -f (Split-Path -Leaf $F), ((Get-Item $F).Length / 1MB)) }

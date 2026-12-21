@@ -1986,6 +1986,380 @@
    ],
    "rough": 0.6,
    "metal": 0.0
+  },
+  {
+   "key": "SM_QuercusRubra01_A",
+   "path": "/Game/Carla/Static/Vegetation/00_LegacyAssets/Trees/SM_QuercusRubra01_A.SM_QuercusRubra01_A",
+   "kind": "tree_leaf",
+   "bands": [
+    "north",
+    "south",
+    "wet"
+   ],
+   "shadow": true,
+   "lod": 0,
+   "leaf_maps": {
+    "T_Quercus_Leaf_d": [
+     0.0936,
+     0.2088,
+     0.0011
+    ]
+   },
+   "bark_maps": {
+    "T_Quercus_Rubra_Bark_d": [
+     0.2466,
+     0.2283,
+     0.2103
+    ],
+    "T_Quercus_Rubra_Twigs_d": [
+     0.2251,
+     0.2567,
+     0.0472
+    ]
+   }
+  },
+  {
+   "key": "SM_QuercusRubra01_B",
+   "path": "/Game/Carla/Static/Vegetation/00_LegacyAssets/Trees/SM_QuercusRubra01_B.SM_QuercusRubra01_B",
+   "kind": "tree_leaf",
+   "bands": [
+    "north",
+    "south",
+    "wet"
+   ],
+   "shadow": true,
+   "lod": 0,
+   "leaf_maps": {
+    "T_Quercus_Leaf_d": [
+     0.0936,
+     0.2088,
+     0.0011
+    ]
+   },
+   "bark_maps": {
+    "T_Quercus_Rubra_Bark_d": [
+     0.2466,
+     0.2283,
+     0.2103
+    ],
+    "T_Quercus_Rubra_Twigs_d": [
+     0.2251,
+     0.2567,
+     0.0472
+    ]
+   }
+  },
+  {
+   "key": "SM_WhiteAsh01_A",
+   "path": "/Game/Carla/Static/Vegetation/00_LegacyAssets/Trees/SM_WhiteAsh01_A.SM_WhiteAsh01_A",
+   "kind": "tree_leaf",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry"
+   ],
+   "shadow": true,
+   "lod": 2,
+   "leaf_maps": {
+    "T_WhiteAsh_Leaves_d": [
+     0.0573,
+     0.1198,
+     0.0379
+    ]
+   },
+   "bark_maps": {
+    "T_WhiteAsh_Trunk_d": [
+     0.38,
+     0.3655,
+     0.2582
+    ]
+   }
+  },
+  {
+   "key": "SM_WhiteAsh02_A",
+   "path": "/Game/Carla/Static/Vegetation/00_LegacyAssets/Trees/SM_WhiteAsh02_A.SM_WhiteAsh02_A",
+   "kind": "tree_leaf",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry"
+   ],
+   "shadow": true,
+   "lod": 2,
+   "leaf_maps": {
+    "T_WhiteAsh_Leaves_d": [
+     0.0573,
+     0.1198,
+     0.0379
+    ]
+   },
+   "bark_maps": {
+    "T_WhiteAsh_Trunk_d": [
+     0.38,
+     0.3655,
+     0.2582
+    ]
+   }
+  },
+  {
+   "key": "SM_WhiteAsh01_B",
+   "path": "/Game/Carla/Static/Vegetation/00_LegacyAssets/Trees/SM_WhiteAsh01_B.SM_WhiteAsh01_B",
+   "kind": "tree_bare",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry"
+   ],
+   "shadow": true,
+   "lod": 2,
+   "leaf_maps": {},
+   "bark_maps": {
+    "T_WhiteAsh_Trunk_d": [
+     0.38,
+     0.3655,
+     0.2582
+    ]
+   }
+  },
+  {
+   "key": "SM_WhiteAsh02_B",
+   "path": "/Game/Carla/Static/Vegetation/00_LegacyAssets/Trees/SM_WhiteAsh02_B.SM_WhiteAsh02_B",
+   "kind": "tree_bare",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry"
+   ],
+   "shadow": true,
+   "lod": 2,
+   "leaf_maps": {},
+   "bark_maps": {
+    "T_WhiteAsh_Trunk_d": [
+     0.38,
+     0.3655,
+     0.2582
+    ]
+   }
+  },
+  {
+   "key": "SM_Pine01_A",
+   "path": "/Game/Carla/Static/Vegetation/00_LegacyAssets/Trees/SM_Pine01_A.SM_Pine01_A",
+   "kind": "tree_pine",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry"
+   ],
+   "shadow": true,
+   "lod": 0,
+   "leaf_maps": {
+    "T_Pine_Needles_1_d": [
+     0.1429,
+     0.1676,
+     0.0938
+    ],
+    "T_Pine_Needles_2_d": [
+     0.1419,
+     0.1029,
+     0.0426
+    ],
+    "T_Pine_Needles_Branch_d": [
+     0.2048,
+     0.2245,
+     0.0945
+    ],
+    "T_Pine_Needles_Dry_d": [
+     0.1087,
+     0.0881,
+     0.0669
+    ],
+    "T_Pine_Cone_d": [
+     0.1425,
+     0.0719,
+     0.0353
+    ]
+   },
+   "bark_maps": {
+    "T_Pine_Bark_d": [
+     0.0987,
+     0.096,
+     0.0956
+    ]
+   }
+  },
+  {
+   "key": "SM_Pine01_B",
+   "path": "/Game/Carla/Static/Vegetation/00_LegacyAssets/Trees/SM_Pine01_B.SM_Pine01_B",
+   "kind": "tree_pine",
+   "bands": [
+    "north",
+    "south",
+    "wet",
+    "dry"
+   ],
+   "shadow": true,
+   "lod": 0,
+   "leaf_maps": {
+    "T_Pine_Needles_1_d": [
+     0.1429,
+     0.1676,
+     0.0938
+    ],
+    "T_Pine_Needles_2_d": [
+     0.1419,
+     0.1029,
+     0.0426
+    ],
+    "T_Pine_Needles_Branch_d": [
+     0.2048,
+     0.2245,
+     0.0945
+    ],
+    "T_Pine_Needles_Dry_d": [
+     0.1087,
+     0.0881,
+     0.0669
+    ],
+    "T_Pine_Cone_d": [
+     0.1425,
+     0.0719,
+     0.0353
+    ]
+   },
+   "bark_maps": {
+    "T_Pine_Bark_d": [
+     0.0987,
+     0.096,
+     0.0956
+    ]
+   }
+  },
+  {
+   "key": "SM_Guardrail02",
+   "path": "/Game/Carla/Static/GuardRail/SM_Guardrail02.SM_Guardrail02",
+   "kind": "guard_rail",
+   "bands": [],
+   "shadow": true
+  },
+  {
+   "key": "SM_PortableRestroom",
+   "path": "/Game/Carla/Static/Dynamic/Construction/SM_PortableRestroom.SM_PortableRestroom",
+   "kind": "venue_toilet",
+   "bands": [],
+   "cull_m": 300,
+   "shadow": true,
+   "shadow_m": 30,
+   "collide": false,
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "furniture": true,
+   "yaw_deg": 0,
+   "tint": "none",
+   "native": [
+    60,
+    90,
+    130
+   ],
+   "rough": 0.6,
+   "metal": 0.0,
+   "scale_xyz": [
+    0.8,
+    0.65,
+    0.7
+   ]
+  },
+  {
+   "key": "SM_RoadBlocker_03",
+   "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Construction/SM_RoadBlocker_03.SM_RoadBlocker_03",
+   "kind": "venue_crowd_barrier",
+   "bands": [],
+   "cull_m": 250,
+   "shadow": true,
+   "shadow_m": 30,
+   "collide": false,
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "furniture": true,
+   "yaw_deg": 0,
+   "tint": "none",
+   "native": [
+    150,
+    152,
+    150
+   ],
+   "rough": 0.5,
+   "metal": 0.6
+  },
+  {
+   "key": "SM_SecWaterDrums01",
+   "path": "/Game/Carla/Static/GuardRail/SM_SecWaterDrums01.SM_SecWaterDrums01",
+   "kind": "venue_crash_cushion",
+   "bands": [],
+   "cull_m": 300,
+   "shadow": true,
+   "shadow_m": 30,
+   "collide": false,
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "furniture": true,
+   "yaw_deg": 0,
+   "tint": "none",
+   "native": [
+    200,
+    170,
+    40
+   ],
+   "rough": 0.6,
+   "metal": 0.0
+  },
+  {
+   "key": "SM_SecWaterDrums02",
+   "path": "/Game/Carla/Static/GuardRail/SM_SecWaterDrums02.SM_SecWaterDrums02",
+   "kind": "venue_crash_cushion",
+   "bands": [],
+   "cull_m": 300,
+   "shadow": true,
+   "shadow_m": 30,
+   "collide": false,
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "furniture": true,
+   "yaw_deg": 0,
+   "tint": "none",
+   "native": [
+    200,
+    170,
+    40
+   ],
+   "rough": 0.6,
+   "metal": 0.0
+  },
+  {
+   "key": "SM_SecWaterDrums03",
+   "path": "/Game/Carla/Static/GuardRail/SM_SecWaterDrums03.SM_SecWaterDrums03",
+   "kind": "venue_crash_cushion",
+   "bands": [],
+   "cull_m": 300,
+   "shadow": true,
+   "shadow_m": 30,
+   "collide": false,
+   "min_scale": 1.0,
+   "max_scale": 1.0,
+   "furniture": true,
+   "yaw_deg": 0,
+   "tint": "none",
+   "native": [
+    200,
+    170,
+    40
+   ],
+   "rough": 0.6,
+   "metal": 0.0
   }
  ]
 }

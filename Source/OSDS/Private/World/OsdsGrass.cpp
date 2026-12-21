@@ -8,6 +8,7 @@
 #include "World/OsdsCellContext.h"
 #include "World/OsdsRoadNetwork.h"
 #include "World/OsdsGeo.h"
+#include "OsdsTrackVenue.h"
 #include "Knowledge/OsdsClimate.h"
 #include "Presentation/OsdsCarAssets.h"
 #include "Presentation/OsdsCarModelRig.h"
@@ -183,6 +184,17 @@ namespace OsdsGrass
 							if ((FVector2d((x + 0.5) * MownCell, (y + 0.5) * MownCell) - St.C).SizeSquared() < Reach * Reach) Mown[y * MownG + x] = 1;
 				}
 			}
+			// The whole infield of an oval and the mapped lawns, however far from the track (osds.Track.Ground).
+			if (B.Venue.IsValid() && OsdsTrackVenue::GroundOn() && (B.Venue->bOval || B.Venue->Grass.Num() > 0))
+			{
+				if (Mown.Num() == 0) Mown.SetNumZeroed(MownG * MownG);
+				for (int32 y = 0; y < MownG; ++y) for (int32 x = 0; x < MownG; ++x)
+				{
+					uint8& M = Mown[y * MownG + x];
+					const FVector2d P((x + 0.5) * MownCell, (y + 0.5) * MownCell);
+					if (!M && (B.Venue->InInfield(P) || B.Venue->OnLawn(P))) M = 1;
+				}
+			}
 			return Mown;
 		}
 	}
@@ -204,8 +216,9 @@ namespace OsdsGrass
 		}
 	}
 
-	void BuildMap(const FOsdsTileData& Data, FOsdsTileBuild& B, double TileSizeM, const FOsdsAerialImage* Photo)
+	void BuildMap(const FOsdsTileData& Data, FOsdsTileBuild& B, double TileSizeM, const FOsdsAerialImage* Photo, const FOsdsAerialImage* Sharp)
 	{
+		if (Sharp && (Sharp->Width <= 0 || Sharp->Pixels.Num() != Sharp->Width * Sharp->Height)) Sharp = nullptr;
 		const int32 N = MapSize;
 		const int32 MS = OsdsGroundMask::Size;
 		B.GrassMap.Reset();
@@ -257,7 +270,7 @@ namespace OsdsGrass
 				for (int32 dy = 0; dy < Step; ++dy) for (int32 dx = 0; dx < Step; ++dx)
 				{
 					const FColor& M = B.Mask[(y * Step + dy) * MS + x * Step + dx];
-					R += M.R; Gs += M.G; Bp += M.B; A += M.A;
+					R += M.R; Gs += M.G > 200 && M.B > 200 ? 0 : M.G; Bp += M.B; A += M.A; // G with B: a paved lot, no sand
 				}
 				const float K = 1.f / (255.f * Step * Step);
 				FCellIn In;
@@ -268,8 +281,20 @@ namespace OsdsGrass
 				{
 					const int32 Px = FMath::Clamp(FMath::FloorToInt((P.X / TileSizeM + CellUnit.X) / 4.0 * Photo->Width), 0, Photo->Width - 1);
 					const int32 Py = FMath::Clamp(FMath::FloorToInt((P.Y / TileSizeM + CellUnit.Y) / 4.0 * Photo->Height), 0, Photo->Height - 1);
-					Seen = FLinearColor::FromSRGBColor(Photo->Pixels[Py * Photo->Width + Px]);
-					FColor Tone = Photo->Pixels[Py * Photo->Width + Px]; Tone.A = 255;
+					FColor Tone = Photo->Pixels[Py * Photo->Width + Px];
+					if (Sharp)
+					{
+						// The sharp photograph's mean over the cell: a mown infield's green, not the 10 m pixel's.
+						const int32 Sx0 = FMath::Clamp(FMath::FloorToInt(x * Sharp->Width / static_cast<double>(N)), 0, Sharp->Width - 1);
+						const int32 Sy0 = FMath::Clamp(FMath::FloorToInt(y * Sharp->Height / static_cast<double>(N)), 0, Sharp->Height - 1);
+						const int32 Sx1 = FMath::Clamp(FMath::CeilToInt((x + 1) * Sharp->Width / static_cast<double>(N)), Sx0 + 1, Sharp->Width);
+						const int32 Sy1 = FMath::Clamp(FMath::CeilToInt((y + 1) * Sharp->Height / static_cast<double>(N)), Sy0 + 1, Sharp->Height);
+						int32 Sr = 0, Sg = 0, Sb = 0, Sn = 0;
+						for (int32 sy = Sy0; sy < Sy1; sy += 2) for (int32 sx = Sx0; sx < Sx1; sx += 2) { const FColor& C = Sharp->Pixels[sy * Sharp->Width + sx]; Sr += C.R; Sg += C.G; Sb += C.B; ++Sn; }
+						if (Sn > 0) Tone = FColor(static_cast<uint8>(Sr / Sn), static_cast<uint8>(Sg / Sn), static_cast<uint8>(Sb / Sn));
+					}
+					Seen = FLinearColor::FromSRGBColor(Tone);
+					Tone.A = 255;
 					B.GrassTone[y * N + x] = Tone;
 				}
 				const float Wild = WildCover(Photo ? &Seen : nullptr, 1.f - In.Veg - In.Sand - In.Paved - In.Water, WildShare);
@@ -363,7 +388,7 @@ namespace OsdsGrass
 			FRand R{ Seed };
 			for (int32 b = 0; b < Blades; ++b)
 			{
-				const float A = R.Next() * 2.f * PI, Rad = RootR * FMath::Sqrt(R.Next());
+				const float A = R.Next() * 2.f * PI, Rad = RootR * 100.f * FMath::Sqrt(R.Next()); // cm, as the heights and widths below
 				const FVector3f Root(Rad * FMath::Cos(A), Rad * FMath::Sin(A), 0.f);
 				const float H = HeightM * FMath::Lerp(0.55f, 1.f, R.Next()) * 100.f;
 				const float Face = R.Next() * 2.f * PI;

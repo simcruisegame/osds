@@ -74,6 +74,9 @@ struct FOsdsCarDefinition
 	double TireLoadSensitivityFraction = 0.095;
 	double ReferenceCornerLoadN = 2557.0;
 	TArray<double> AxleGripMultiplier = {1.0, 1.0};
+	/** TMeasy: each axle's slip angles scaled by this before the force curve (front, rear): above 1 a
+	 *  stiffer tyre that reaches its peak sooner. Staggered tyres (a wide rear) set the narrow axle below 1. */
+	TArray<double> AxleSlipStiffness = {1.0, 1.0};
 	/** Cold tyre pressure (psi) per axle [front, rear] and the pressure the grip was measured at (the door
 	 *  placard, from the car file's tyre_pressure_psi). Tuning moves the first; the grip follows
 	 *  OsdsDynamics::TyrePressureGripScale. */
@@ -88,6 +91,65 @@ struct FOsdsCarDefinition
 	double TyreWindowHalfC = 15.0;
 	double TyreColdWindowC = 50.0;
 	double TyreHotWindowC = 50.0;
+	/** Tyre blankets: a parked race car's tyres start at this tread and carcass temperature (C) when it is
+	 *  above the air's (car file tyre_blanket_c; 0: no blankets). */
+	double TyreBlanketC = 0.0;
+	/** Friction energy (MJ) one tyre spends sliding before its usable tread is gone. Tread volume
+	 *  worn grows with the friction energy (Schallamach and Turner; Grosch's "abradability"), so a
+	 *  tyre's life is an energy budget. 300 MJ is a road tyre (estimate: a 60,000 km life at a mean
+	 *  sliding power of about 100 W at 60 km/h). */
+	double TyreTreadEnergyMJ = 300.0;
+	/** Grip lost when the tread is used up (fraction); past that the tyre is on its cords and loses
+	 *  grip fast. 0.05 (estimate: a slick's few-percent drop over a stint, read from lap-time loss). */
+	double TyreWornGripLoss = 0.05;
+	/** Fuel (4.3). Fuel aboard at the start (kg; 0: no fuel model), the part of MassKg that is fuel
+	 *  already (a published weight "with fuel"), the tank's centre ahead (+) of the car's centre of
+	 *  mass (m), the fuel the cylinders' work burns (g/kWh) and a rule's fuel-flow limit (kg/h, 0: none). */
+	double FuelStartKg = 0.0;
+	double FuelInMassKg = 0.0;
+	double FuelTankXM = 0.0;
+	/** 220 g/kWh of indicated work (estimate: Heywood, Internal Combustion Engine Fundamentals, gives
+	 *  about 250 g/kWh best brake-specific consumption for a spark-ignition engine; indicated work is
+	 *  about 10-15 % more than brake work). */
+	double IsfcGPerKWh = 220.0;
+	double FuelFlowLimitKgPerH = 0.0;
+	/** Cold carbon brakes: below BrakeColdFullC (C) the pad and disc grip less, down to BrakeColdScale
+	 *  of full torque at 20 C (off when BrakeColdFullC is 20 or less). */
+	double BrakeColdFullC = 0.0;
+	double BrakeColdScale = 1.0;
+	/** Aero that changes with ride height [front, rear]: static ride height at each axle's aero
+	 *  device (m; 0: off) and the exponent n of downforce ~ (h0 / h)^n; under AeroStallHeightM the
+	 *  floor's flow separates and AeroStallLoss of the axle's downforce is lost at zero height
+	 *  (Zhang, Toet and Zerihan, "Ground effect aerodynamics of race cars", Applied Mechanics Reviews
+	 *  59 (2006): downforce grows as the gap closes, then falls past a critical height). */
+	TArray<double> AeroRideHeightM = {0.0, 0.0};
+	TArray<double> AeroRideHeightExponent = {0.0, 0.0};
+	double AeroStallHeightM = 0.0;
+	double AeroStallLoss = 0.0;
+	/** Oval setup per wheel [FL, FR, RL, RR] (empty: none): camber added to the axle's static camber
+	 *  (deg, negative tops the wheel in), spring perch offsets (m, + preloads that corner: wedge or
+	 *  cross-weight), and tyre radius offsets (m, + a bigger tyre: stagger). */
+	TArray<double> CamberOffsetDegPerWheel;
+	TArray<double> SpringPerchOffsetMPerWheel;
+	TArray<double> TyreRadiusOffsetMPerWheel;
+	/** The car file's "oval_setup" (the same three lists), put on when the chosen track is an oval:
+	 *  left-turn camber, cross-weight and stagger. */
+	TArray<double> OvalCamberOffsetDegPerWheel;
+	TArray<double> OvalSpringPerchOffsetMPerWheel;
+	TArray<double> OvalTyreRadiusOffsetMPerWheel;
+	bool HasOvalSetup() const
+	{
+		return OvalCamberOffsetDegPerWheel.Num() == 4 || OvalSpringPerchOffsetMPerWheel.Num() == 4 || OvalTyreRadiusOffsetMPerWheel.Num() == 4;
+	}
+	/** This car with its oval setup on (unchanged when it has none). */
+	FOsdsCarDefinition WithOvalSetup() const
+	{
+		FOsdsCarDefinition Out = *this;
+		if (OvalCamberOffsetDegPerWheel.Num() == 4) Out.CamberOffsetDegPerWheel = OvalCamberOffsetDegPerWheel;
+		if (OvalSpringPerchOffsetMPerWheel.Num() == 4) Out.SpringPerchOffsetMPerWheel = OvalSpringPerchOffsetMPerWheel;
+		if (OvalTyreRadiusOffsetMPerWheel.Num() == 4) Out.TyreRadiusOffsetMPerWheel = OvalTyreRadiusOffsetMPerWheel;
+		return Out;
+	}
 	/** Brake discs per wheel (kg of cast iron; estimate: a 300 mm vented disc is 8-9 kg) and the pad's
 	 *  fade: full torque to BrakeFadeStartC, BrakeFadeFloor of it from BrakeFadeEndC (C; estimate for
 	 *  road pads, which start to fade near 400-500 C). */

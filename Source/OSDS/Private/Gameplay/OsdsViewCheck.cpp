@@ -26,6 +26,7 @@
 #include "World/OsdsRegionalTerrain.h"
 #include "World/OsdsSignals.h"
 #include "World/OsdsTileBuilder.h"
+#include "World/OsdsTracks.h"
 #include "World/OsdsTraffic.h"
 #include "World/OsdsTrees.h"
 #include "World/OsdsWorldStreamer.h"
@@ -414,7 +415,11 @@ void AOsdsViewCheck::TraceView(APlayerController* Player)
 				Stats.PlaceBuildings += Build->Buildings;
 			}
 		}
-		Stats.bPlaceHasBuildings = Stats.PlaceBuildings >= OsdsViewCheckRules::MinPlaceBuildings;
+		FString TrackId;
+		const FOsdsTrack* Track = FParse::Value(FCommandLine::Get(), TEXT("OsdsTrack="), TrackId) ? OsdsTracks::Find(TrackId) : nullptr;
+		// The bank and catch fence can fill an oval driver's view even when the surrounding Tiles have buildings.
+		const bool bOvalView = Track && Track->Kind == EOsdsTrackKind::Oval;
+		Stats.bPlaceHasBuildings = !bOvalView && Stats.PlaceBuildings >= OsdsViewCheckRules::MinPlaceBuildings;
 	}
 }
 

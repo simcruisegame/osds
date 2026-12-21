@@ -66,10 +66,26 @@ public:
 	int32 NumTrees() const { return Placed; }
 
 	/** The leaf and bark materials (built from code in editor builds; saved by the commandlet for packaged ones). */
-	static UMaterial* BuildLeafMaterial(UObject* Outer, FName Name, EObjectFlags Flags);
-	static UMaterial* BuildBarkMaterial(UObject* Outer, FName Name, EObjectFlags Flags);
-	static FString LeafMaterialPath();
-	static FString BarkMaterialPath();
+	static UMaterial* BuildLeafMaterial(UObject* Outer, FName Name, EObjectFlags Flags, bool bModel = false);
+	static UMaterial* BuildBarkMaterial(UObject* Outer, FName Name, EObjectFlags Flags, bool bModel = false);
+	/** bModel: the versions for the CARLA tree models (their own texture coordinates and normal maps; Nanite). */
+	static FString LeafMaterialPath(bool bModel = false);
+	static FString BarkMaterialPath(bool bModel = false);
+
+	/** A CARLA tree model as a near tree: its size (m). */
+	struct FTreeModel
+	{
+		FVector SizeM = FVector::OneVector;
+	};
+	/** The most a model's crown is drawn wider or narrower than its height's scale: past it, leaves and trunk look pulled (estimate, by eye). */
+	static constexpr double ModelStretchMax = 1.6;
+	/** The most a near model may be wider than the measured crown (estimate): a little fuller beside the far tree does not show in the cross-fade. */
+	static constexpr double ModelWidenMax = 1.3;
+	/**
+	 * The model for a tree of this height and crown (metres), and its instance scale: one of those that fit without
+	 * pulling them out of shape, by the tree's hash. INDEX_NONE when none does (the tree keeps our own mesh).
+	 */
+	static int32 PickModel(const TArray<FTreeModel>& From, double LongM, double ShortM, double HeightM, uint32 Hash, FVector& OutScale);
 
 	/** The helper's canopy document: trees [[u, v, height m, crown m], ...]. */
 	static TArray<FOsdsTreeRow> ParseCanopy(const TSharedPtr<class FJsonValue>& Json);
@@ -152,12 +168,16 @@ private:
 		TArray<FTransform> Lists[RingCount];
 		TArray<float> Colours[RingCount];
 		TArray<TArray<FTransform>> Palms;
+		/** The near trees drawn as CARLA models (one list a model ring) and their crown colours. */
+		TArray<TArray<FTransform>> Models;
+		TArray<TArray<float>> ModelColours;
 		TArray<FVector4> Feet;
 		TArray<FTransform> Shrubs;
 		bool bShrubs = false;
 		/** Planted with the aerial photograph (crown colours); planted before it arrived, the tile plants again once it has. */
 		bool bPhoto = false;
 		int32 Placed = 0;
+		int32 Modelled = 0;
 		int32 Conflicts = 0;
 		int32 Trimmed = 0;
 		/** The components that draw this tile's trees (copies of the rings), where they stand, and the shrubs they hold. */
@@ -173,6 +193,13 @@ private:
 	TSet<FIntPoint> StaleTiles;
 	bool bStaleTrees = false;
 	double ReplantAt = 0.0;
+	/** The CARLA trees of this place (broadleaf, leafy or bare by season; conifer) as near trees: one ring each, after Rings' species order. */
+	void BuildModels(UMaterialInterface* LeafBase, UMaterialInterface* BarkBase, const FLinearColor& BarkMean, const FVector& FadeCentre);
+	TArray<FTreeModel> Models[2];
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>> ModelRings;
+	/** How many of our own three levels the models stand in for (osds.Trees.Models; 0: none). */
+	int32 ModelLevels = 0;
 	void PlantTile(const FIntPoint& Id, FTileTrees& Out);
 	void PlantShrubs(const FIntPoint& Id, FTileTrees& Out);
 	void InstallTile(FTileTrees& Trees, const FVector& Origin);

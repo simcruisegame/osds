@@ -3,9 +3,14 @@
 #include "Environment/OsdsWeather.h"
 
 #include "Dom/JsonObject.h"
+#include "HAL/IConsoleManager.h"
 #include "Internationalization/Regex.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+
+static TAutoConsoleVariable<int32> CVarWetLikeSeen(
+	TEXT("osds.Physics.WetLikeSeen"), 1,
+	TEXT("1: tyre grip falls as fast as the road visibly darkens in rain. 0: grip falls in a straight line with the road water."));
 
 namespace
 {
@@ -94,6 +99,26 @@ float FOsdsWeather::StepRoadWetness(float Wetness, bool bRaining, float DeltaSec
 	const float TimeConstant = bRaining ? 180.0f : 900.0f;
 	const float Alpha = 1.0f - FMath::Exp(-FMath::Max(DeltaSeconds, 0.0f) / TimeConstant);
 	return FMath::Clamp(FMath::Lerp(Wetness, Target, Alpha), 0.0f, 1.0f);
+}
+
+FOsdsWeatherConditions FOsdsWeather::WithRainSky(const FOsdsWeatherConditions& Conditions)
+{
+	FOsdsWeatherConditions Out = Conditions;
+	if (!Out.bRaining) return Out;
+	Out.CloudCover = 1.0f;
+	Out.bClearSky = false;
+	if (!Out.bObserved) Out.VisibilityM = FMath::Min(Out.VisibilityM, 10000.0f);
+	return Out;
+}
+
+float FOsdsWeather::WetGripShare(float Wetness, bool bLikeSeen)
+{
+	return FMath::Clamp(bLikeSeen ? Wetness * 2.0f : Wetness, 0.0f, 1.0f);
+}
+
+float FOsdsWeather::WetGripShare(float Wetness)
+{
+	return WetGripShare(Wetness, CVarWetLikeSeen.GetValueOnAnyThread() != 0);
 }
 
 float FOsdsWeather::CloudMaterialCoverage(float CloudCover)

@@ -12,13 +12,18 @@ Plug in a controller or use the keyboard. Both work at any time.
 | Steer | A / D | Left stick |
 | Handbrake | H | B |
 | Camera | C | Y |
-| Back on the road (hold: restart) | R | View |
+| Back on the road or track (hold: restart) | R | View |
+| Start a stalled engine | I | D-pad left |
 | Menu | Tab | Menu |
 | Find a place | / | In the menu |
 
 ## Gearbox
 
 It shifts for you. For manual, press **T** or click the right stick, then shift with **E / Q** or **RB / LB**. The game works the clutch.
+
+If the engine stalls, the screen says so: press **I** or **D-pad left** to start it.
+
+Stuck or spun? The screen tells you after a few seconds: press **R** or **View**. In a race you go back on the racing line, facing the right way.
 
 ## Traffic
 

@@ -28,6 +28,12 @@ $env:OSDS_THROTTLE_ACTIONS = '3'
 Assert-That ((Get-LowImpactSettings -GpuTestRunning $true -Cores 8).MaxParallelActions -eq 3) 'OSDS_THROTTLE_ACTIONS overrides the count'
 $env:OSDS_THROTTLE_ACTIONS = ''
 
+# Waits until the job says that it holds its lock: on a busy PC a job alone takes more than 2 s to start.
+function Wait-JobHolds($Job) {
+    $Until = (Get-Date).AddSeconds(60)
+    while ((Receive-Job $Job -Keep) -notcontains 'held' -and (Get-Date) -lt $Until) { Start-Sleep -Milliseconds 100 }
+}
+
 # The lock probe sees a held lock and lets go of a free one.
 $Name = $script:GpuTestLockName
 $script:GpuTestLockName = "Global\OsdsGpuTestSelfTest$PID"
@@ -36,13 +42,25 @@ $Job = Start-Job -ArgumentList $script:GpuTestLockName -ScriptBlock {
     param($N)
     $M = New-Object System.Threading.Mutex($false, $N)
     [void]$M.WaitOne()
+    'held'
     Start-Sleep -Seconds 8
 }
-Start-Sleep -Seconds 2
+Wait-JobHolds $Job
 Assert-That (Test-GpuTestLockHeld) 'a lock another process holds is held'
 Stop-Job $Job; Remove-Job $Job -Force
 Start-Sleep -Milliseconds 500
 Assert-That (-not (Test-GpuTestLockHeld)) 'a lock whose holder ended is free'
+
+# A game that outlived the script that held the lock still uses the GPU.
+Assert-That (Test-GameCommandLine '"C:\UE\UnrealEditor.exe" "D:\x\OSDS.uproject" -game -OsdsWorld') 'a game run is a game'
+Assert-That (Test-GameCommandLine 'UnrealEditor.exe OSDS.uproject -Windowed -game') 'a game run with -game last is a game'
+Assert-That (-not (Test-GameCommandLine 'UnrealEditor.exe D:\my-game\OSDS.uproject -game-x')) 'a folder or switch with "-game" in its name is not a game'
+Assert-That (-not (Test-GameCommandLine 'UnrealEditor-Cmd.exe OSDS.uproject -game -nullrhi')) 'a game without graphics is left out'
+$script:Looks = 0
+Assert-That (Wait-NoTestGame -TimeoutMinutes 1 -PollSeconds 0.05 -Find { $script:Looks++; if ($script:Looks -lt 3) { [pscustomobject]@{ ProcessId = 7 } } }) 'a leftover game that ends lets the next test go on'
+Assert-That ($script:Looks -eq 3) 'the next test waits until the leftover game has ended'
+Assert-That (-not (Wait-NoTestGame -TimeoutMinutes 0.002 -PollSeconds 0.05 -Find { [pscustomobject]@{ ProcessId = 7 } })) 'a leftover game that stays makes the next test give up'
+Assert-That ((Get-Content (Join-Path $PSScriptRoot 'EditorLock.ps1') -Raw) -match '\$GpuTest -and -not \(Wait-NoTestGame') 'every GPU test waits for leftover games'
 $script:GpuTestLockName = $Name
 
 # The build lock: held -> waits and names the holder at once; holder ended -> proceeds (issue #142).
@@ -57,9 +75,10 @@ $Holder = Start-Job -ArgumentList $BName, $BHolder -ScriptBlock {
     $M = New-Object System.Threading.Mutex($false, $N)
     [void]$M.WaitOne()
     "pid $PID, other session, since now" | Set-Content $H
+    'held'
     Start-Sleep -Seconds 7
 }
-Start-Sleep -Seconds 2
+Wait-JobHolds $Holder
 # 0.01 min = 0.6 s: a fractional timeout must not round down to "wait forever" or to zero tries.
 $Out = Enter-BuildLock -Name $BName -HolderFile $BHolder -PollSeconds 0.3 -TimeoutMinutes 0.01 -Why 'self-test' 6>&1 | Out-String
 Assert-That ($Out -match 'Waiting for build lock held by pid \d+, other session') 'a held build lock: says so at once and names the holder'
@@ -206,7 +225,7 @@ $Visual = [pscustomobject]@{ result = 'FAIL'; reasons = 'slow-frames-p95-100ms,h
 $Gameplay = [pscustomobject]@{ result = 'FAIL'; reasons = 'few-frames-0'; frames = 0
     viewcheck_ran = $false
     timed_frames = 1238; frame_p95_ms = 47.6; hitches_over_100ms = 0; road = $Visual.road; car = $Visual.car; drive_start = $Start; drive_seconds = 60 }
-$SettingValues = @{ resolution = '3440x1440'; native = '3440x1440'; preset = 'ultra'; valid_for_sign_off = $true; live_mirrors = $true; mirror_interval = 1 }
+$SettingValues = @{ resolution = '3440x1440'; native = '3440x1440'; preset = 'ultra'; valid_for_sign_off = $true; live_mirrors = $true; mirror_interval = 2 }
 $VisualSettings = [pscustomobject]($SettingValues + @{ mode = 'visual' })
 $GameplaySettings = [pscustomobject]($SettingValues + @{ mode = 'gameplay' })
 $Pair = @{ Visual = $Visual; Timing = $Gameplay; VisualSettings = $VisualSettings; TimingSettings = $GameplaySettings; Road = $Visual.road; Car = $Visual.car }
@@ -219,7 +238,7 @@ Assert-That ('road-gaps-1' -in (Get-PairedPreflightReasons @Pair)) 'recording ca
 $Visual.reasons = 'slow-frames-p95-100ms'
 $Gameplay.hitches_over_100ms = 6
 Assert-That ('gameplay-hitches-over-limit' -in (Get-PairedPreflightReasons @Pair)) 'the gameplay hitch limit still applies'
-$GameplaySettings.mirror_interval = 2
+$GameplaySettings.mirror_interval = 3
 Assert-That ('timing-mirror-settings' -in (Get-PairedPreflightReasons @Pair)) 'gameplay evidence keeps the shipped mirror refresh rate'
 $GameplaySettings.resolution = '1920x1080'
 Assert-That ('timing-display-mismatch' -in (Get-PairedPreflightReasons @Pair)) 'a smaller timing viewport cannot sign off a native visual run'

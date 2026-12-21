@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "World/OsdsWorldStreamer.h"
+#include "World/OsdsBrush.h"
 #include "HAL/PlatformMemory.h"
 #include "World/OsdsHitch.h"
 #include "World/OsdsStreetProps.h"
@@ -39,6 +40,8 @@
 #include "World/OsdsTileData.h"
 #include "World/OsdsWorldResources.h"
 #include "World/OsdsWorldTile.h"
+#include "World/OsdsGroundLots.h"
+#include "World/OsdsGroundUpscale.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsWorld, Log, All);
 
@@ -51,6 +54,8 @@ static TAutoConsoleVariable<int32> CVarPhoto16(TEXT("osds.World.Photo16"), 1,
 	TEXT("1: the ground uses each tile's zoom-16 aerial photograph (about 0.5 m a pixel) where the helper has it. 0: the zoom-14 one."));
 
 // 2048 px with mips is 22 MB of video memory a tile (estimate from the size) against 5.6 MB.
+static TAutoConsoleVariable<int32> CVarRoofPhoto(TEXT("osds.World.RoofPhoto"), 1,
+	TEXT("1: roof colours are read from the sharp source photograph when it is here as a tile is built; 0: from the blurred one, as in 4.2. Tiles built after the change."));
 static TAutoConsoleVariable<int32> CVarPhoto16Sharp(TEXT("osds.World.Photo16Sharp"), 1,
 	TEXT("1: the AI detail engine sharpens each tile's zoom-16 photograph to 2048 px, once per place, in the background. 0: as fetched."));
 
@@ -446,7 +451,26 @@ void AOsdsWorldStreamer::Launch(const FOsdsTileJobTicket& Ticket)
 					*OsdsTileName(Data.Id), Count.Heights, Count.Uses, Count.Finishes, Count.Additions, Data.Buildings.Num());
 			}
 		}
-		Result->Build = OsdsTileBuilder::Build(Data, TileSizeM, Contracts, Photo.Get());
+		// The roofs' colours from the sharp photograph where it has come by now (it was asked for before the helper's
+		// answers above, and round the car before that). One that comes later sharpens the
+		// ground only, and the roofs keep what they were built with until the tile is built again.
+		TOptional<FOsdsAerialImage> RoofPhoto;
+		// The paved lots are read from it too (OsdsGroundLots), and without it a store stands in grass: a first visit waits a
+		// moment for it here (the 3 s it used to wait at the end of the build).
+		const bool bLots = OsdsGroundLots::IsOn();
+		if (Skin.IsValid() && bLots)
+		{
+			const double Until = FPlatformTime::Seconds() + 3.0;
+			while (!OsdsGroundSkin::HasPicture(*Skin) && !OsdsGroundSkin::IsDone(*Skin) && !Box->bClosed && FPlatformTime::Seconds() < Until) FPlatformProcess::Sleep(0.02f);
+		}
+		if (Skin.IsValid() && (bLots || CVarRoofPhoto.GetValueOnAnyThread() != 0))
+		{
+			FOsdsAerialImage Sharp;
+			int32 Size = 0;
+			if (OsdsGroundSkin::ReadNow(*Skin, Sharp.Pixels, Size)) { Sharp.Width = Sharp.Height = Size; RoofPhoto = MoveTemp(Sharp); }
+			UE_LOG(LogOsdsWorld, Log, TEXT("Tile %s roofs: %s"), *OsdsTileName(Data.Id), RoofPhoto.IsSet() ? *FString::Printf(TEXT("sharp photograph, %d px"), Size) : TEXT("basemap photograph"));
+		}
+		Result->Build = OsdsTileBuilder::Build(Data, TileSizeM, Contracts, Photo.Get(), RoofPhoto.GetPtrOrNull());
 		Result->AerialKey = Data.AerialKey;
 		if (!Data.AerialKey.IsEmpty() && !KnownAerials.Contains(Data.AerialKey))
 		{
@@ -525,14 +549,57 @@ void AOsdsWorldStreamer::Launch(const FOsdsTileJobTicket& Ticket)
 				const TArray<FColor> Base = Skin.IsValid() ? Pixels : TArray<FColor>();
 				const int32 BaseSize = W;
 				const int32 Drawn = Skin.IsValid() ? OsdsGroundSkin::Finish(*Skin, 3.0, Pixels, W, H) : 0;
+				// The lots lose the photographed cars, in whichever picture is drawn.
+				TArray<uint8> Lot;
+				if (bLots && Result->Build.IsValid()) OsdsGroundLots::FromMask(Result->Build->Mask, Lot);
+				if (!Lot.Contains(1)) Lot.Empty();
+				const double LotPxM = TileSizeM / OsdsGroundLots::Size;
+				// Four times as sharp (OsdsGroundUpscale): kept from the last visit, or made when its turn comes.
+				TFunction<void()> Offer;
+				if (Skin.IsValid() && OsdsGroundUpscale::IsOn())
+				{
+					OsdsGroundUpscale::FSource Job;
+					Job.Tile = Data.Id;
+					Job.Key = Key;
+					Job.Small = OsdsGroundSkin::FileOf(*Skin, 1);
+					Job.Sharp = OsdsGroundSkin::FileOf(*Skin, 2);
+					Job.SideM = TileSizeM;
+					if (OsdsGroundUpscale::LoadSaved(Job, Result->Photo16Mips, Result->Photo16Size))
+					{
+						OsdsGroundSkin::Upscaled(*Skin);
+						Result->Photo16Key = Key;
+					}
+					else
+					{
+						Job.Base = Base;
+						Job.BaseSize = BaseSize;
+						Job.Lot = Lot;
+						if (Result->Build.IsValid()) Job.Bays = Result->Build->ParkingRings;
+						Job.OnDrawn = [Weak = TWeakPtr<OsdsGroundSkin::FJob, ESPMode::ThreadSafe>(Skin)]() { if (const auto Held = Weak.Pin()) OsdsGroundSkin::Upscaled(*Held); };
+						Offer = [Job]() { OsdsGroundUpscale::FSource Copy = Job; OsdsGroundUpscale::Offer(MoveTemp(Copy)); };
+					}
+				}
+				const bool bKept = Result->Photo16Mips.Num() > 0;
+				if (!bKept && Drawn > 0 && Lot.Num() > 0) OsdsGroundLots::FadeCars(Pixels, W, Lot, LotPxM);
 				// Whatever is better than what was drawn, here by now or still to come.
-				if (Skin.IsValid() && Drawn < 2) OsdsGroundSkin::WhenHere(Skin, Key, Base, BaseSize, Drawn);
-				if (Drawn == 0 && (!Skin.IsValid() || (OsdsGroundSkin::IsDone(*Skin) && !OsdsGroundSkin::HasPicture(*Skin))) && CVarPhoto16Sharp.GetValueOnAnyThread() > 0)
+				if (!bKept && Skin.IsValid() && Drawn < 2)
+				{
+					OsdsGroundSkin::WhenHere(Skin, Key, Base, BaseSize, Drawn, [Lot, LotPxM, Offer, Drawn](TArray<FColor>& Late, int32 LateSize)
+					{
+						if (Lot.Num() > 0) OsdsGroundLots::FadeCars(Late, LateSize, Lot, LotPxM);
+						if (Drawn == 0 && Offer) Offer(); // this tile's first picture: only now is there something to sharpen
+					});
+				}
+				if (!bKept && Drawn > 0 && Offer) Offer();
+				if (!bKept && Drawn == 0 && (!Skin.IsValid() || (OsdsGroundSkin::IsDone(*Skin) && !OsdsGroundSkin::HasPicture(*Skin))) && CVarPhoto16Sharp.GetValueOnAnyThread() > 0)
 					FOsdsNeuralDetail::Get().EnhanceAerial(Cached, Pixels, W, H);
-				UOsdsWorldResources::BuildMipChain(Pixels, W, H, true, Result->Photo16Mips);
-				OsdsGroundSkin::Pack(Result->Photo16Mips, W, H);
-				Result->Photo16Key = Key;
-				Result->Photo16Size = W;
+				if (!bKept)
+				{
+					UOsdsWorldResources::BuildMipChain(Pixels, W, H, true, Result->Photo16Mips);
+					OsdsGroundSkin::Pack(Result->Photo16Mips, W, H);
+					Result->Photo16Key = Key;
+					Result->Photo16Size = W;
+				}
 			}
 		}
 		// The scan engine's aerial eye reads this tile's part of the photograph on its own CPU thread.
@@ -554,6 +621,16 @@ void AOsdsWorldStreamer::Launch(const FOsdsTileJobTicket& Ticket)
 				UE_LOG(LogOsdsWorld, Log, TEXT("Tile %s road memory: %d surveyed pieces"), *OsdsTileName(Ticket.Tile), Records.Num());
 				Result->Build->RoadMemoryMips.Add(MoveTemp(Map));
 			}
+		}
+		// The Brush (OsdsBrush): a few marks where they belong, picked once here on the worker, after the road memory it reads.
+		if (Result->Build.IsValid() && !Box->bClosed)
+		{
+			OsdsBrush::FPaintOptions Brush;
+			Brush.Families = OsdsBrush::Families();
+			Brush.Density = OsdsBrush::Density();
+			Brush.Photo = Photo.Get();
+			Brush.bRenderData = FApp::CanEverRender();
+			OsdsBrush::Paint(*Result->Build, Brush);
 		}
 		Result->FinishedAt = FPlatformTime::Seconds();
 		if (!Box->bClosed) Box->Queue.Enqueue(Result);
@@ -847,6 +924,8 @@ void AOsdsWorldStreamer::TickStreaming(float DeltaSeconds)
 	const double AheadS = SpeedCm > 1.0 ? FOsdsTileManager::LookAheadM(SpeedCm * 0.01, LoadSecondsMean, LookAheadMarginSeconds) * 100.0 / SpeedCm : 0.0;
 	const FVector2d Ahead = Frame.WorldCmToTileCoord(FVector2d(Focus.X + Velocity.X * AheadS, Focus.Y + Velocity.Y * AheadS));
 	Manager.SetFocus(FocusTile, Ahead);
+	// A standing car is about to drive the way it faces.
+	OsdsGroundUpscale::SetFocus(FocusTile, SpeedCm > 1.0 ? Ahead : FocusTile + 2.0 * StartHeading);
 
 	// The ground photographs are asked for before the tiles are built, those ahead of the car first.
 	if (bUseHelper && Atlas.IsValid() && Atlas->GetConfig().IsConfigured())

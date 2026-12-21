@@ -23,6 +23,7 @@ enum class EOsdsTileLayer : uint8
 	Foliage,    // palm fronds (masked, two-sided)
 	Signs,      // lettering on the facades: no mesh, the material of the tile's text components
 	Scenery,    // seen, never touched: wires, grandstands and crowds (the building material's kinds, no collision)
+	Crowd,      // a grandstand's raked seating with its people painted on (its own material, no collision, no shadow, out of ray tracing)
 	Count
 };
 
@@ -148,7 +149,7 @@ struct OSDS_API FOsdsMeshData
 namespace OsdsGroundMask
 {
 	inline constexpr int32 Size = 1024;   // ~0.54 m per texel on a 550 m tile
-	// R vegetation, G sand, B paved paths, A water.
+	// R vegetation, G sand, B paved paths, A water. G and B both full: a paved lot (OsdsGroundLots), not sand.
 }
 
 /** One placed palm: a shared mesh variant, tile-local position (cm), yaw and scale. */
@@ -172,6 +173,52 @@ struct FOsdsPropInstance
 	/** Street furniture: the place's colours (OsdsStreetProps::PackTint: tint 1 + amount, tint 2 + amount). */
 	FVector4f Tint1 = FVector4f(0.f, 0.f, 0.f, 0.f);
 	FVector4f Tint2 = FVector4f(0.f, 0.f, 0.f, 0.f);
+};
+
+/** What a race venue has by the hundred (OsdsVenueMeshes): seats with people, fence panels, parked cars, campers, team trucks. */
+enum class EOsdsVenueMesh : uint8
+{
+	SeatsEmpty, SeatsHalf, SeatsFullA, SeatsFullB, SeatsFullC,
+	CatchFence, LowFence, TyreWall,
+	CarWhite, CarBlack, CarGrey, CarRed, CarBlue, PickupWhite, PickupDark,
+	MotorhomeWhite, MotorhomeTan, TravelTrailer, Canopy,
+	HaulerWhite, HaulerBlue, HaulerRed, HaulerDark,
+	Count
+};
+
+/** One of them, placed: tile cm. */
+struct FOsdsVenueInstance
+{
+	EOsdsVenueMesh Kind = EOsdsVenueMesh::SeatsEmpty;
+	FVector LocationCm = FVector::ZeroVector;
+	float YawDeg = 0.f;
+	float PitchDeg = 0.f;
+	FVector3f Scale = FVector3f(1.f);
+};
+
+/** One piece of outside wall, kept for the brush (OsdsBrush) until it has painted: tile metres, the window grid as the shader draws it. */
+struct FOsdsBrushWall
+{
+	FVector2d A = FVector2d::ZeroVector;
+	FVector2d C = FVector2d::ZeroVector;
+	FVector2d N = FVector2d(1.0, 0.0);      // outward
+	double GroundM = 0.0;
+	double TopM = 0.0;
+	double StoreyM = 3.1;
+	double BayM = 2.8;
+	double WindowM = 1.4;
+	double PlinthM = 0.0;
+	/** The door's span along the wall; none when they are equal. */
+	double Door0 = 0.0, Door1 = 0.0;
+	FLinearColor Colour = FLinearColor::Gray;
+	float Age = 0.5f;                       // 0 new .. 1 a century old
+	int32 SeedBin = 0;
+	int32 Rows = 0;
+	uint8 Material = 0;                     // OsdsWallMaterial
+	uint8 Share = 9;                        // windows, in ninths (OsdsWindowRole)
+	bool bPairs = false;
+	bool bShop = false;                     // the ground storey is glass
+	bool bPitched = false;                  // a frieze and gutter under the eaves
 };
 
 /** A parked car: on the ground at a stall's centre (tile cm), facing the traffic beside it. */
@@ -229,6 +276,7 @@ namespace OsdsAerialCache
 }
 
 namespace OsdsRoadCheck { struct FTopSurface; }
+namespace OsdsSeamWeb { struct FGround; }
 
 struct OSDS_API FOsdsTileBuild
 {
@@ -236,6 +284,7 @@ struct OSDS_API FOsdsTileBuild
 	double TileSizeM = 0.0;
 	FOsdsMeshData Layers[static_cast<int32>(EOsdsTileLayer::Count)];
 	TArray<FColor> Mask;                   // OsdsGroundMask::Size^2, linear
+	TArray<TArray<FVector2d>> ParkingRings; // the mapped lots' outlines, tile units (OsdsGroundLots::DrawBays)
 	/** Metres of street side paved to the buildings on it (no mapped sidewalk needed). */
 	double StreetFrontM = 0.0;
 	/** Fuel station canopies built on columns over their pumps (4.2). */
@@ -256,6 +305,8 @@ struct OSDS_API FOsdsTileBuild
 	// Fine terrain grid (metres), (TerrainN+1)^2, after road conditioning.
 	int32 TerrainN = 0;
 	TArray<float> TerrainHeights;
+	/** Only the cut and regraded terrain triangles, retained after installation for TerrainHeightAt. */
+	TSharedPtr<const OsdsSeamWeb::FGround, ESPMode::ThreadSafe> WebGround;
 	TArray<float> NaturalHeights;
 	/** The level (m) of the drawn water in each of WaterCells x WaterCells squares, far below ground where there is none; empty without water. */
 	TArray<float> WaterLevels;
@@ -268,6 +319,7 @@ struct OSDS_API FOsdsTileBuild
 	int32 BlendZeroWidth = 0;
 	double TransitionMs = 0.0; // the per-vertex Transition pass, for the frame-time report
 	double RecipeMs = 0.0;     // the ground recipe (OsdsGroundRecipe), on the worker
+	double SeamWebMs = 0.0;    // final pavement and ground reconciliation, on the worker
 
 	// Road ends on this tile's edges (seam contracts for neighbours built later).
 	TArray<FOsdsSeamEnd> SeamEnds;
@@ -282,6 +334,14 @@ struct OSDS_API FOsdsTileBuild
 	 */
 	TUniquePtr<FStaticMeshRenderData> RenderData;
 	TArray<int32> RenderSlots;
+
+	/**
+	 * What a tyre stands on (EOsdsSurfaceType) per face of the asphalt and the concrete layer, in the layers' face
+	 * order: the map's surface=* and smoothness=* per 32 m of road, a race track's asphalt or concrete, its kerbs.
+	 * Empty: AOsdsWorldTile reads the vertex colours as before.
+	 */
+	TArray<uint8> AsphaltSurface;
+	TArray<uint8> ConcreteSurface;
 
 	/** The context record of every ~32 m of road (OsdsCellContext), baked before the detail. */
 	TSharedPtr<const struct FOsdsTileContext, ESPMode::ThreadSafe> Context;
@@ -310,6 +370,14 @@ struct OSDS_API FOsdsTileBuild
 
 	/** CARLA models placed by rule: roadside grass and bushes, props (OsdsCarlaCatalog). */
 	TArray<FOsdsPropInstance> PropInstances;
+
+	/** What is known of the race track this tile belongs to (OsdsTrackVenue), null elsewhere; and its repeated things. */
+	TSharedPtr<const struct FOsdsVenueTile, ESPMode::ThreadSafe> Venue;
+	TArray<FOsdsVenueInstance> VenueInstances;
+	/** The outside walls, for the brush; emptied when it has painted. */
+	TArray<FOsdsBrushWall> BrushWalls;
+	/** What the brush painted (OsdsBrush), null when it is off. */
+	TSharedPtr<struct FOsdsBrushPaint, ESPMode::ThreadSafe> Brush;
 	/** The footprints built as houses (FOsdsTileData::Buildings rows): the street furniture gives each
 	 *  its mailbox and driveway. */
 	TArray<int32> HomeBuildings;
@@ -397,9 +465,9 @@ namespace OsdsStanding
 namespace OsdsTileBuilder
 {
 	/** Build terrain, road ribbons, curbs, markings, water and the ground mask. Thread-safe, pure. */
-	/** Aerial: the tile's photograph when it is on disk already (roof colours); null builds by the rules. */
+	/** Aerial: the tile's photograph when it is on disk already (roof colours); null builds by the rules. RoofPhoto: the sharp one of this tile alone, if here. */
 	OSDS_API TSharedRef<FOsdsTileBuild> Build(const FOsdsTileData& Data, double TileSizeM, const TArray<FOsdsSeamEnd>& NeighbourEnds = TArray<FOsdsSeamEnd>(),
-		const FOsdsAerialImage* Aerial = nullptr);
+		const FOsdsAerialImage* Aerial = nullptr, const FOsdsAerialImage* RoofPhoto = nullptr);
 
 	/** Seam contracts of built edge neighbours, moved into the frame of Tile. */
 	OSDS_API TArray<FOsdsSeamEnd> NeighbourContracts(const FIntPoint& Tile, double TileSizeM, TFunctionRef<const FOsdsTileBuild*(const FIntPoint&)> Find);
@@ -418,7 +486,7 @@ namespace OsdsTileBuilder
 	OSDS_API void UnfoldLine(TArray<FVector2d>& Line, const TArray<FVector2d>& Tangents);
 
 	/** A static mesh's render data from mesh buffers (any thread; one section per part, 2 UV sets, colours). */
-	OSDS_API TUniquePtr<FStaticMeshRenderData> MakeRenderData(const TArray<const FOsdsMeshData*>& Parts);
+	OSDS_API TUniquePtr<FStaticMeshRenderData> MakeRenderData(const TArray<const FOsdsMeshData*>& Parts, bool bLumenCards = true);
 
 	/**
 	 * Lumen mesh cards for a mesh built at runtime (any thread, before it is drawn): the editor's

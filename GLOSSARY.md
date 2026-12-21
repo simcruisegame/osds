@@ -15,6 +15,10 @@ The set of Tiles kept built around the car.
 The line where two Tiles meet; roads, ground and banking must match across it.
 _Avoid_: tile border, tile edge
 
+**Brush**:
+The engine (osds.Brush, World/OsdsBrush) that paints a few marks of wear and weather on a built Tile, each where its cause is: cracks and potholes in a wheel path, leaves at a kerb, streaks under a sill, scree at a cliff's foot. What each surface gets comes from one table, `data/knowledge/brush.json`; the same place gets the same marks at every visit (ADR 0012).
+_Avoid_: B.O.G., decals (a mark is one Brush mark; a decal is the engine's thing)
+
 **Ribbon**:
 The built surface of one road: carriageway, markings, kerbs, gutters and sidewalks.
 
@@ -93,6 +97,10 @@ A real oval or road course the player can pick, built from map data and publishe
 **Start box**:
 The painted bay on a Race track's start straight, 60 m behind the start/finish line. A driver who stops in it gets the Track menu.
 _Avoid_: start marker, pit marker
+
+**Track card**:
+What open data knows about one Race track (`data/tracks/cards/<id>.json`): its course, buildings, stands, barriers, grounds and more, each fact with its source and how sure it is (measured, published, mapped, inferred, or missing).
+_Avoid_: track profile, track info
 
 **Track menu**:
 The menu the Start box opens: a Hot lap, or a race with the number of cars, the drivers' level and the laps.

@@ -34,6 +34,7 @@ namespace OsdsIdView
 		case EOsdsTileLayer::Props: return FLinearColor(0.0f, 0.6f, 0.6f);
 		case EOsdsTileLayer::Foliage: return FLinearColor(0.0f, 0.3f, 0.0f);
 		case EOsdsTileLayer::Signs: return FLinearColor(1.0f, 1.0f, 1.0f);
+		case EOsdsTileLayer::Crowd: return FLinearColor(1.0f, 0.5f, 0.0f);
 		default: return FLinearColor(0.0f, 0.6f, 0.0f);
 		}
 	}

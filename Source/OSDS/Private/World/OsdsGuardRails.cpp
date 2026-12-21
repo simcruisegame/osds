@@ -3,8 +3,11 @@
 #include "World/OsdsGuardRails.h"
 #include "World/OsdsHitch.h"
 #include "Rendering/OsdsShaderSafety.h"
+#include "World/OsdsCarlaCatalog.h"
 #include "World/OsdsCellContext.h"
 
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
@@ -30,6 +33,10 @@ namespace
 	constexpr double PostSpacingM = 1.905;  // 6 ft 3 in
 	constexpr double RailTopM = 0.79;
 	constexpr double RailDepthM = 0.31;
+
+	TAutoConsoleVariable<int32> CVarRailModels(TEXT("osds.World.RailModels"), 1,
+		TEXT("1 (default): guard rails drawn with the CARLA W-beam model where it is there; 0: the plain code-built beam (read when the rails' first tile is built)."));
+	constexpr double ModelCullM = 400.0; // a rail is under two pixels tall there at 1080p
 
 	struct FBuffers
 	{
@@ -98,6 +105,7 @@ UMaterial* AOsdsGuardRails::BuildMaterial(UObject* Outer, FName Name, EObjectFla
 #if WITH_EDITOR
 	UMaterial* Material = NewObject<UMaterial>(Outer, Name, Flags);
 	Material->TwoSided = true;
+	Material->SetUsageByFlag(MATUSAGE_InstancedStaticMeshes, true);
 	auto Add = [Material](auto* Expression) { Material->GetExpressionCollection().AddExpression(Expression); return Expression; };
 	// Weathered hot-dip galvanised steel: light grey, mostly metal, satin.
 	UMaterialExpressionConstant3Vector* Base = Add(NewObject<UMaterialExpressionConstant3Vector>(Material));
@@ -116,6 +124,45 @@ UMaterial* AOsdsGuardRails::BuildMaterial(UObject* Outer, FName Name, EObjectFla
 #else
 	return nullptr;
 #endif
+}
+
+TArray<FTransform> AOsdsGuardRails::ModelPieces(const TArray<FVector>& LineCm, int32 Side, const FBox& Model)
+{
+	TArray<FTransform> Out;
+	const FVector Size = Model.GetSize();
+	if (LineCm.Num() < 2 || !Model.IsValid || Size.X < 1.0 || Size.Z < 1.0) return Out;
+	TArray<double> At = { 0.0 };
+	for (int32 k = 1; k < LineCm.Num(); ++k) At.Add(At.Last() + FVector::Dist(LineCm[k - 1], LineCm[k]));
+	const double Total = At.Last();
+	if (Total < 1.0) return Out;
+	auto Point = [&](double S)
+	{
+		int32 k = 1;
+		while (k < At.Num() - 1 && At[k] < S) ++k;
+		return FMath::Lerp(LineCm[k - 1], LineCm[k], FMath::Clamp((S - At[k - 1]) / FMath::Max(At[k] - At[k - 1], 1e-3), 0.0, 1.0));
+	};
+	const int32 Pieces = FMath::Max(1, FMath::RoundToInt(Total / (2.0 * PostSpacingM * 100.0)));
+	// The beam's top at the US height and its posts' feet 6 cm in the ground.
+	constexpr double SunkCm = 6.0;
+	const double Up = (RailTopM * 100.0 + SunkCm) / Size.Z;
+	FVector A = LineCm[0];
+	for (int32 i = 0; i < Pieces; ++i)
+	{
+		const FVector C = Point(Total * (i + 1) / Pieces);
+		// +X along the rail, turned so that +Y is the road.
+		const FVector Along = (Side > 0 ? A - C : C - A);
+		const double Length = Along.Size();
+		if (Length > 1.0)
+		{
+			const FQuat Turn = FRotationMatrix::MakeFromXZ(Along, FVector::ZAxisVector).ToQuat();
+			const FVector Scale(Length / Size.X, 1.0, Up);
+			// The middle of the box's road face, at its foot, stands on the line.
+			const FVector Own(Model.GetCenter().X * Scale.X, Model.Max.Y, Model.Min.Z * Up);
+			Out.Add(FTransform(Turn, (A + C) * 0.5 - FVector(0, 0, SunkCm) - Turn.RotateVector(Own), Scale));
+		}
+		A = C;
+	}
+	return Out;
 }
 
 AOsdsGuardRails::AOsdsGuardRails()
@@ -145,6 +192,7 @@ void AOsdsGuardRails::BuildTile(const FIntPoint& Id)
 	};
 	FBuffers B;
 	double Metres = 0.0;
+	TArray<FTransform> Pieces;
 	FString FirstRail;
 	const FOsdsTileContext* Ctx = Build->Context.Get();
 	for (const FOsdsRibbon& Ribbon : Build->Roads.Ribbons)
@@ -192,6 +240,7 @@ void AOsdsGuardRails::BuildTile(const FIntPoint& Id)
 					const double Z = St.Height(Side * St.HalfW);
 					Line.Add(FVector(At.X * 100.0, At.Y * 100.0, Z * 100.0));
 				}
+				if (Model) Pieces.Append(ModelPieces(Line, Side, Model->GetBoundingBox()));
 				double Since = PostSpacingM;
 				for (int32 k = 0; k + 1 < Line.Num(); ++k)
 				{
@@ -232,6 +281,23 @@ void AOsdsGuardRails::BuildTile(const FIntPoint& Id)
 		Mesh->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 		Mesh->SetCollisionProfileName(TEXT("BlockAll"));
 		if (Material) Mesh->SetMaterial(0, Material);
+		// Behind the model the plain beam is what a car hits.
+		if (Pieces.Num() > 0) Mesh->SetVisibility(false);
+	}
+	if (Pieces.Num() > 0)
+	{
+		UHierarchicalInstancedStaticMeshComponent* Rail = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
+		Rail->SetStaticMesh(Model);
+		Rail->SetMobility(EComponentMobility::Movable);
+		Rail->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Rail->SetupAttachment(Mesh); // moves with it
+		Rail->SetCullDistances(0, static_cast<int32>(ModelCullM * 100.0));
+		Rail->bAffectDistanceFieldLighting = false;
+		if (Material) for (int32 i = 0; i < Model->GetStaticMaterials().Num(); ++i) Rail->SetMaterial(i, Material);
+		Rail->RegisterComponent();
+		Rail->AddInstances(Pieces, false, false, false);
+		Rail->BuildTreeIfOutdated(false, true);
+		BuiltModels.Add(Id, Rail);
 	}
 	Built.Add(Id, Mesh);
 	RailM += Metres;
@@ -253,12 +319,23 @@ void AOsdsGuardRails::Tick(float DeltaSeconds)
 #else
 		Material = LoadObject<UMaterialInterface>(nullptr, *MaterialPath(), nullptr, LOAD_NoWarn | LOAD_Quiet);
 #endif
+		if (FApp::CanEverRender() && CVarRailModels.GetValueOnGameThread() != 0)
+		{
+			const TArray<int32> Found = OsdsCarlaCatalog::Find(TEXT("guard_rail"), FString());
+			if (Found.Num() > 0) Model = OsdsCarlaCatalog::Mesh(Found[0]);
+		}
 	}
+	auto DropModel = [this](const FIntPoint& Id)
+	{
+		TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Rail;
+		if (BuiltModels.RemoveAndCopyValue(Id, Rail) && Rail) Rail->DestroyComponent();
+	};
 	if (Stream->GetTitle() != SeenTitle)
 	{
 		SeenTitle = Stream->GetTitle();
 		for (const TPair<FIntPoint, TObjectPtr<UProceduralMeshComponent>>& Pair : Built)
 		{
+			DropModel(Pair.Key);
 			if (Pair.Value) Pair.Value->DestroyComponent();
 		}
 		Built.Reset();
@@ -270,6 +347,7 @@ void AOsdsGuardRails::Tick(float DeltaSeconds)
 		const AOsdsWorldTile* Tile = Stream->GetTile(It.Key());
 		if (!Tile || !Tile->GetBuild())
 		{
+			DropModel(It.Key());
 			if (It.Value()) It.Value()->DestroyComponent();
 			It.RemoveCurrent();
 			continue;

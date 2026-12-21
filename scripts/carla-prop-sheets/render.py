@@ -195,6 +195,22 @@ def material_textures(mi):
     return out
 
 
+def collision_meta(sm):
+    """Simple shapes and the complexity flag (for the asset map's collide rule)."""
+    out = {}
+    for lib in (getattr(unreal, "EditorStaticMeshLibrary", None),
+                unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem) if hasattr(unreal, "StaticMeshEditorSubsystem") else None):
+        if lib is None:
+            continue
+        try:
+            out["simple"] = int(lib.get_simple_collision_count(sm))
+            out["complexity"] = str(lib.get_collision_complexity(sm)).split(".")[-1]
+            break
+        except Exception:
+            pass
+    return out
+
+
 def mesh_meta(sm):
     meta = {}
     try:
@@ -203,6 +219,7 @@ def mesh_meta(sm):
         meta["tris"] = None
     try:
         meta["lods"] = int(sm.get_num_lods())
+        meta["lod_tris"] = [int(sm.get_num_triangles(i)) for i in range(meta["lods"])]
     except Exception:
         pass
     try:
@@ -227,6 +244,7 @@ def mesh_meta(sm):
                 texs[t.get_path_name()] = [int(t.blueprint_get_size_x()), int(t.blueprint_get_size_y())]
             except Exception:
                 texs[t.get_path_name()] = None
+    meta["collision"] = collision_meta(sm)
     meta["materials"] = mats
     meta["textures"] = texs
     meta["missing_materials"] = missing
@@ -327,6 +345,8 @@ class Runner:
             return
         if self.wait > 0:
             self.wait -= 1
+            # An idle editor world does not tick its captures: take the picture by hand.
+            self.stage.cam.capture_component2d.capture_scene()
             return
         if self.cur is not None:
             kind, path, actor = self.cur

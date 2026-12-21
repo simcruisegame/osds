@@ -84,3 +84,23 @@ Faults seen in the data: Long Beach has no course and no width, so its box falls
 4. Cautions and restarts on ovals.
 5. Beacons for map-only raceways.
 6. Race laps on the physics clock.
+
+## 4.3: rules by series (read 2026-12-21)
+
+The game's race control (`FOsdsRaceControl`, `data/racing/series.json`) follows these official texts; each rule in
+series.json names its section. Copies were kept outside the repository (D:\osds-race-docs).
+
+- FIA 2026 Formula 1 Sporting Regulations, Issue 09 (1 Oct 2026): B2.5.2 distance (whole laps past 305 km, Monaco 260),
+  B5.11 false start, B5.12 VSC, B5.13 safety car (B5.13.4 c lapped cars, B5.13.6 "in this lap"), B5.14-15 red flag and
+  resumption, B1.9.6-7 penalties (drive-through 20 s, stop-go 30 s when not served). FIA Appendix H 2026, 2.5.5 flags.
+- INDYCAR Rulebook 9.10.2026: 7.1.3 yellow (local 7.1.3.2, full course 7.1.3.3), 7.1.4 red, 7.2 flags (7.2.5.1 command
+  blue on road courses, 7.2.6 white's two meanings), 7.6 start, 7.7 restarts (7.7.1.1 wave-by, 7.7.1.2 lapped cars to the
+  rear late, 7.7.2.1 order after a red), 9.2.2 penalties.
+- SCCA General Competition Rules 2026 (December): 6.1.1 flags, 6.5.3 A rolling start, 6.6.2 full course yellow, 6.8 restart.
+- IMSA WeatherTech driver briefing, Sebring 2026 (full course yellow, local yellows, "stop plus" penalties). The IMSA
+  Sporting Regulations themselves could not be fetched (imsa.com refuses scripts).
+- NASCAR: the Cup rule book is not public. Official extracts used: 2025 Cup stage lengths sheet; 2025 pit road penalty card
+  (rule 8.5.3.3.2 order frozen at the caution, yellow-flag offences to the tail); nascar.com on the August 2026 stage-break
+  rule, the 2026 Talladega stages and overtime (unlimited attempts, the start/finish line as the overtime line). The free
+  pass, choose rule and double-file order are from Wikipedia's rules pages (secondary).
+- Race lengths: `data/racing/events.json` (mostly the 2026 race pages on Wikipedia, NASCAR's own sheet for stages).

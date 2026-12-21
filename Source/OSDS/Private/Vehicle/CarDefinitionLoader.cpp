@@ -339,7 +339,7 @@ namespace OsdsCarData
 		}
 
 		const TArray<double>* AxlePairs[] = {
-			&Car.AxleGripMultiplier, &Car.CoilSpringRateLbfPerInByAxle, &Car.SpringLeverRatioByAxle,
+			&Car.AxleGripMultiplier, &Car.AxleSlipStiffness, &Car.CoilSpringRateLbfPerInByAxle, &Car.SpringLeverRatioByAxle,
 			&Car.WheelSpringRateNPerMByAxle, &Car.AntiRollBarDiameterMByAxle,
 			&Car.AntiRollBarTorsionLengthMByAxle, &Car.AntiRollBarArmLengthMByAxle,
 			&Car.AntiRollBarLeverRatioByAxle, &Car.AntiRollBarRateNmPerMByAxle,
@@ -348,7 +348,7 @@ namespace OsdsCarData
 			&Car.DamperKneeSpeedMPerSecondByAxle, &Car.DamperKneeSlopeByAxle
 		};
 		const TCHAR* AxleFieldNames[] = {
-			TEXT("axle_grip"), TEXT("coil_lb_in"), TEXT("lever_ratio"), TEXT("wheel_rate_n_m"),
+			TEXT("axle_grip"), TEXT("axle_slip_stiffness"), TEXT("coil_lb_in"), TEXT("lever_ratio"), TEXT("wheel_rate_n_m"),
 			TEXT("bar_diameter_m"), TEXT("bar_torsion_length_m"), TEXT("bar_arm_m"), TEXT("bar_lever_ratio"),
 			TEXT("bar_rate_n_m"), TEXT("static_camber_deg"), TEXT("camber_per_m"),
 			TEXT("damper_ratio_rebound"), TEXT("damper_ratio_compression"),
@@ -412,7 +412,7 @@ namespace OsdsCarData
 	{
 		static const TCHAR* const Fields[] = {
 			TEXT("mass_kg"), TEXT("front_weight"), TEXT("cg_height_m"), TEXT("inertia"), TEXT("angular_damp"),
-			TEXT("static_mu"), TEXT("lateral_grip_scale"), TEXT("load_sensitivity"), TEXT("reference_corner_load_n"), TEXT("axle_grip"),
+			TEXT("static_mu"), TEXT("lateral_grip_scale"), TEXT("load_sensitivity"), TEXT("reference_corner_load_n"), TEXT("axle_grip"), TEXT("axle_slip_stiffness"),
 			TEXT("mu_min"), TEXT("mu_max"), TEXT("slip_stiffness"), TEXT("slip_falloff"), TEXT("slip_falloff_from"), TEXT("slip_falloff_to"),
 			TEXT("camber_thrust"), TEXT("longitudinal_stiffness"), TEXT("relaxation_m"), TEXT("slip_ratio_peak"), TEXT("slip_ratio_falloff"),
 			TEXT("relaxation_load_exponent"), TEXT("wheel_inertia"), TEXT("rolling_resistance"), TEXT("brake_front_nm"), TEXT("brake_rear_nm"),
@@ -423,7 +423,8 @@ namespace OsdsCarData
 			TEXT("bump_stiffness"), TEXT("static_camber_deg"), TEXT("camber_per_m"), TEXT("caster_deg"), TEXT("toe_per_wheel_deg"),
 			TEXT("unsprung_corner_kg"), TEXT("damper_ratio_rebound"), TEXT("damper_ratio_compression"), TEXT("damper_knee_mps"),
 			TEXT("damper_knee_slope"), TEXT("anti_dive"), TEXT("anti_squat"), TEXT("bump_steer_deg_per_m"), TEXT("tmeasy_peak_mu_x"), TEXT("tmeasy_slide_mu_x"), TEXT("tmeasy_peak_mu_y"),
-			TEXT("tmeasy_slide_mu_y"), TEXT("tmeasy_stiffness_x"), TEXT("tmeasy_stiffness_y") };
+			TEXT("tmeasy_slide_mu_y"), TEXT("tmeasy_stiffness_x"), TEXT("tmeasy_stiffness_y"),
+			TEXT("tmeasy_peak_slip_y"), TEXT("tmeasy_peak_slip_y2_ratio") };
 		for (const TCHAR* Field : Fields)
 		{
 			if (Key == Field)
@@ -611,6 +612,7 @@ bool FOsdsCarDefinitionLoader::ParseJson(const FString& JsonText, const FString&
 	OSDS_READ_NUMBER("load_sensitivity", TireLoadSensitivityFraction);
 	OSDS_READ_NUMBER("reference_corner_load_n", ReferenceCornerLoadN);
 	OSDS_READ_ARRAY("axle_grip", AxleGripMultiplier);
+	OSDS_READ_ARRAY("axle_slip_stiffness", AxleSlipStiffness);
 	OSDS_READ_NUMBER("mu_min", MinimumFrictionCoefficient);
 	OSDS_READ_NUMBER("mu_max", MaximumFrictionCoefficient);
 	OSDS_READ_NUMBER("slip_stiffness", SlipAngleStiffnessPerRad);
@@ -632,6 +634,7 @@ bool FOsdsCarDefinitionLoader::ParseJson(const FString& JsonText, const FString&
 	OSDS_READ_NUMBER("tmeasy_stiffness_y", TmeasyStiffnessY);
 	OSDS_READ_NUMBER("tmeasy_peak_slip_x", TmeasyPeakSlipX);
 	OSDS_READ_NUMBER("tmeasy_peak_slip_y", TmeasyPeakSlipY);
+	OSDS_READ_NUMBER("tmeasy_peak_slip_y2_ratio", TmeasyPeakSlipY2Ratio);
 	OSDS_READ_NUMBER("tmeasy_slide_slip_x", TmeasySlideSlipX);
 	OSDS_READ_NUMBER("steering_stiffness_nm_per_deg", SteeringStiffnessNmPerDeg);
 	OSDS_READ_NUMBER("tmeasy_slide_slip_y", TmeasySlideSlipY);
@@ -657,6 +660,33 @@ bool FOsdsCarDefinitionLoader::ParseJson(const FString& JsonText, const FString&
 	OSDS_READ_NUMBER("tyre_window_half_c", TyreWindowHalfC);
 	OSDS_READ_NUMBER("tyre_cold_window_c", TyreColdWindowC);
 	OSDS_READ_NUMBER("tyre_hot_window_c", TyreHotWindowC);
+	OSDS_READ_NUMBER("tyre_blanket_c", TyreBlanketC);
+	OSDS_READ_NUMBER("tyre_tread_energy_mj", TyreTreadEnergyMJ);
+	OSDS_READ_NUMBER("tyre_worn_grip_loss", TyreWornGripLoss);
+	OSDS_READ_NUMBER("fuel_start_kg", FuelStartKg);
+	OSDS_READ_NUMBER("fuel_in_mass_kg", FuelInMassKg);
+	OSDS_READ_NUMBER("fuel_tank_x_m", FuelTankXM);
+	OSDS_READ_NUMBER("isfc_g_kwh", IsfcGPerKWh);
+	OSDS_READ_NUMBER("fuel_flow_limit_kg_h", FuelFlowLimitKgPerH);
+	OSDS_READ_NUMBER("brake_cold_full_c", BrakeColdFullC);
+	OSDS_READ_NUMBER("brake_cold_scale", BrakeColdScale);
+	OSDS_READ_ARRAY("aero_ride_height_m", AeroRideHeightM);
+	OSDS_READ_ARRAY("aero_ride_height_exponent", AeroRideHeightExponent);
+	OSDS_READ_NUMBER("aero_stall_height_m", AeroStallHeightM);
+	OSDS_READ_NUMBER("aero_stall_loss", AeroStallLoss);
+	OSDS_READ_ARRAY("camber_offset_deg_per_wheel", CamberOffsetDegPerWheel);
+	OSDS_READ_ARRAY("spring_perch_offset_m_per_wheel", SpringPerchOffsetMPerWheel);
+	OSDS_READ_ARRAY("tyre_radius_offset_m_per_wheel", TyreRadiusOffsetMPerWheel);
+	{
+		const TSharedPtr<FJsonObject>* Oval = nullptr;
+		if (Root->TryGetObjectField(TEXT("oval_setup"), Oval) && Oval && Oval->IsValid())
+		{
+			if (!OsdsCarData::ReadNumberArrayIfPresent(**Oval, TEXT("camber_offset_deg_per_wheel"), Candidate.OvalCamberOffsetDegPerWheel, Path, OutError)) return false;
+			if (!OsdsCarData::ReadNumberArrayIfPresent(**Oval, TEXT("spring_perch_offset_m_per_wheel"), Candidate.OvalSpringPerchOffsetMPerWheel, Path, OutError)) return false;
+			if (!OsdsCarData::ReadNumberArrayIfPresent(**Oval, TEXT("tyre_radius_offset_m_per_wheel"), Candidate.OvalTyreRadiusOffsetMPerWheel, Path, OutError)) return false;
+		}
+	}
+	OSDS_READ_NUMBER("tyre_vertical_stiffness_n_m", TireVerticalStiffnessNPerM);
 	OSDS_READ_NUMBER("front_brake_disc_kg", FrontBrakeDiscKg);
 	OSDS_READ_NUMBER("rear_brake_disc_kg", RearBrakeDiscKg);
 	OSDS_READ_NUMBER("brake_fade_start_c", BrakeFadeStartC);

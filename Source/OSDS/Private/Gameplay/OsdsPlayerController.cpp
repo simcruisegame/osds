@@ -20,6 +20,7 @@
 #include "Framework/Application/SlateApplication.h"
 #include "Gameplay/OsdsAtlasUI.h"
 #include "Gameplay/OsdsDriveHud.h"
+#include "Gameplay/OsdsPhysicsView.h"
 #include "Gameplay/OsdsFeatures.h"
 #include "Gameplay/OsdsSeatUI.h"
 #include "Gameplay/OsdsTuningUI.h"
@@ -154,6 +155,7 @@ void AOsdsPlayerController::SetupInputComponent()
 	Input->BindAction(InputConfig->ToggleLights, ETriggerEvent::Started, this, &AOsdsPlayerController::OnToggleLights);
 	Input->BindAction(InputConfig->CycleLens, ETriggerEvent::Started, this, &AOsdsPlayerController::OnCycleLens);
 	Input->BindAction(InputConfig->ToggleStats, ETriggerEvent::Started, this, &AOsdsPlayerController::OnToggleStats);
+	Input->BindAction(InputConfig->TogglePhysics, ETriggerEvent::Started, this, &AOsdsPlayerController::OnTogglePhysics);
 }
 
 void AOsdsPlayerController::OnPossess(APawn* InPawn)
@@ -327,6 +329,8 @@ void AOsdsPlayerController::PlayerTick(float DeltaTime)
 			FOsdsDriveHud::SetMapAlways(OsdsPreferences::GetBool(TEXT("hud_map_always"), false), false);
 			// The turn helpers at a track: none (the default), the corner card, or the card and the line.
 			FOsdsDriveHud::SetTrackHelpers(OsdsPreferences::GetInt(TEXT("track_helpers"), 0, 0, 2), false);
+			// The forces drawn over the car (off by default).
+			FOsdsPhysicsView::SetOn(OsdsPreferences::GetInt(TEXT("physics_view"), 0, 0, 1) != 0, false);
 			// The screen the true-FOV lens is computed for: diagonal in tenths of an inch, eye distance in cm.
 			const int32 Tenths = OsdsPreferences::GetInt(TEXT("screen_tenths_inch"), -1, -1, 1000);
 			const int32 Distance = OsdsPreferences::GetInt(TEXT("view_distance_cm"), -1, -1, 400);
@@ -421,6 +425,7 @@ void AOsdsPlayerController::PlayerTick(float DeltaTime)
 	{
 		bUsingGamepad = false;
 	}
+	UpdateDriveHints(Raw, DeltaTime);
 	LastCommand = Shaper.Update(Setup, Telemetry, Raw, DeltaTime);
 	// In a race with the bot at the wheel (osds.Race.Bot, test drives), the race drives this car.
 	const UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld());
@@ -565,6 +570,32 @@ void AOsdsPlayerController::OnShiftDown()
 		if (InputTape) { InputTape->NoteShift(-1); }
 		const FString Reply = Vehicle->RequestGearChange(-1);
 		if (!Reply.IsEmpty()) { ShowMessage(Reply, 2.f); }
+	}
+}
+
+void AOsdsPlayerController::UpdateDriveHints(const FOsdsRawControls& Raw, float DeltaTime)
+{
+	const APawn* Car = GetPawn();
+	const UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld());
+	// Nothing counts under a menu, on the grid before the lights go out, or while a recording drives.
+	const bool bQuiet = !Car || IsOverlayOpen() || bAtStart || (InputTape && InputTape->IsReplaying())
+		|| (Race && (Race->GetPhase() == EOsdsRacePhase::Waiting || Race->GetPhase() == EOsdsRacePhase::Countdown || Race->IsDrivingPlayer()));
+	const double Throttle = FMath::Max(Raw.PadThrottle, Raw.bKeyThrottle ? 1.0 : 0.0);
+	const FOsdsDriveHints::EHint Hint = DriveHints.Step(DeltaTime, bQuiet, Telemetry.bEngineStalled,
+		Car ? Car->GetVelocity().Size() / 100.0 : 0.0, Throttle, Car ? Car->GetActorUpVector().Z : 1.0);
+	if (Hint == FOsdsDriveHints::EHint::Stalled)
+	{
+		// With the driver's own clutch in gear the start needs the clutch down too.
+		const IConsoleVariable* AutoClutch = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Gearbox.AutoClutch"));
+		const bool bHoldClutch = Telemetry.Gear != 0 && AutoClutch && AutoClutch->GetInt() == 0;
+		ShowMessage(bUsingGamepad
+			? (bHoldClutch ? TEXT("Engine stalled: hold A and press D-pad left to start") : TEXT("Engine stalled: press D-pad left to start"))
+			: (bHoldClutch ? TEXT("Engine stalled: hold Shift and press I to start") : TEXT("Engine stalled: press I to start")), 3.5f);
+	}
+	else if (Hint == FOsdsDriveHints::EHint::Stuck)
+	{
+		const bool bRace = Race && Race->IsOn();
+		ShowMessage(FString::Printf(TEXT("Stuck? Press %s to get back on the %s"), bUsingGamepad ? TEXT("View") : TEXT("R"), bRace ? TEXT("track") : TEXT("road")), 3.5f);
 	}
 }
 
@@ -1023,6 +1054,12 @@ void AOsdsPlayerController::OnCycleLens()
 		OsdsPreferences::SetInt(TEXT("lens_v3"), static_cast<int32>(Camera->GetLens()));
 		ShowMessage(FString::Printf(TEXT("Lens · %s"), OsdsLens::Label(Camera->GetLens())), 2.f);
 	}
+}
+
+void AOsdsPlayerController::OnTogglePhysics()
+{
+	FOsdsPhysicsView::SetOn(!FOsdsPhysicsView::IsOn());
+	ShowMessage(FOsdsPhysicsView::IsOn() ? TEXT("Physics view: on") : TEXT("Physics view: off"), 2.f);
 }
 
 void AOsdsPlayerController::OnToggleStats()

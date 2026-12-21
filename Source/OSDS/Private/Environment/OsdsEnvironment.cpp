@@ -21,6 +21,14 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsEnvironment, Log, All);
 
+static TAutoConsoleVariable<int32> CVarRainSky(
+	TEXT("osds.Weather.RainSky"), 1,
+	TEXT("1: rain brings an overcast, dimmer sky. 0: rain falls from whatever sky the weather names."));
+
+static TAutoConsoleVariable<int32> CVarRainSoaked(
+	TEXT("osds.Weather.RainSoaked"), 1,
+	TEXT("1: where it already rains when the player arrives, the road starts soaked. 0: every road starts dry and takes minutes to get wet."));
+
 namespace
 {
 	/** Visibility below which the remaining extinction is drawn as a ground fog layer rather than haze. */
@@ -185,6 +193,7 @@ void AOsdsEnvironment::Tick(float DeltaSeconds)
 		}
 	}
 
+	SecondsAtPlace += DeltaSeconds;
 	RoadWetness = FOsdsWeather::StepRoadWetness(RoadWetness, Weather.bRaining, DeltaSeconds * FMath::Max(FMath::Abs(TimeScale), 1.0f));
 	UpdateRain(DeltaSeconds);
 
@@ -207,8 +216,29 @@ namespace
 	}
 }
 
+bool AOsdsEnvironment::RainBringsClouds()
+{
+	return CVarRainSky.GetValueOnAnyThread() != 0;
+}
+
+void AOsdsEnvironment::SoakIfArriving()
+{
+	// The live weather answers some seconds after the start, so the first minute still counts as arriving (estimate).
+	if (Weather.bRaining && SecondsAtPlace < 60.0 && CVarRainSoaked.GetValueOnGameThread() != 0)
+	{
+		RoadWetness = FMath::Max(RoadWetness, FOsdsWeather::SoakedStart);
+	}
+}
+
 void AOsdsEnvironment::SetPlace(double InLatitudeDeg, double InLongitudeDeg, double InElevationM)
 {
+	// Another place (over about 50 km away), another road: its water is not the last place's.
+	if (FMath::Abs(InLatitudeDeg - LatitudeDeg) > 0.5 || FMath::Abs(InLongitudeDeg - LongitudeDeg) > 0.5)
+	{
+		RoadWetness = 0.0f;
+		SecondsAtPlace = 0.0;
+		SoakIfArriving();
+	}
 	LatitudeDeg = FMath::Clamp(InLatitudeDeg, -90.0, 90.0);
 	LongitudeDeg = FMath::Wrap(InLongitudeDeg, -180.0, 180.0);
 	ElevationM = InElevationM;
@@ -260,6 +290,7 @@ void AOsdsEnvironment::SetWeather(const FOsdsWeatherConditions& Conditions)
 	Weather = Conditions;
 	Weather.CloudCover = FMath::Clamp(Weather.CloudCover, 0.0f, 1.0f);
 	Weather.VisibilityM = FMath::Max(Weather.VisibilityM, 50.0f);
+	SoakIfArriving();
 	ApplyAtmosphere();
 	ApplyClouds();
 	UpdateSky();

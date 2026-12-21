@@ -149,9 +149,15 @@ void AOsdsPlayerCameraManager::UpdateViewTarget(FTViewTarget& OutVT, float Delta
 		}
 	}
 
-	if (FOsdsFilmCamera::IsOn())
+	if (FOsdsFilmCamera::IsPlayerView())
+	{
+		const EOsdsView Wanted = static_cast<EOsdsView>(FMath::Clamp(Film.UpdatePlayerView(WorldVelocityMps.Size(), DeltaTime), 0, OsdsViewCount - 1));
+		if (Wanted != View) SetView(Wanted);
+	}
+	else if (FOsdsFilmCamera::IsOn())
 	{
 		if (GetWorld()) Film.Update(*GetWorld(), *Pawn, Body, WorldVelocityMps, DeltaTime, Aspect, OutVT.POV);
+		if (Film.IsCut()) SetGameCameraCutThisFrame();
 		ShownView = EOsdsView::Chase; // the whole car is drawn
 		return;
 	}

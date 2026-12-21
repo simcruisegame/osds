@@ -29,14 +29,15 @@ Your first car is the 2001 Miata. Without internet, you can drive Ocean Drive in
 | Switch automatic / manual gearbox | T | Right-stick click |
 | Shift up / down (manual) | E / Q | RB / LB |
 | Clutch (only with "your clutch") | Shift (hold) | A (hold) |
-| Restart a stalled engine | I, with the clutch held | D-pad left, with the clutch held |
+| Restart a stalled engine (the screen says so when it stalls) | I (with your own clutch: hold Shift too, in gear) | D-pad left (with your own clutch: hold A too, in gear) |
 | Change camera: seat, hood, near chase, far chase, scenic | C | Y |
 | Look around (seat and hood views) | — | Right stick |
 | Hide or show the HUD | F2 | X |
 | Frame time and stats | F3 | — |
+| Physics view: the forces on your car | P | Settings page: Physics view |
 | Driver lens: natural, true field of view, wide | F6 | Seat & view page: Lens (or View in the road atlas) |
 | Headlights on / off | L | — |
-| Back on the nearest road | R (tap) | View (tap) |
+| Back on the nearest road; in a race, on the racing line facing the race's way (a hint shows after about 4 s stuck, or 2 s on its side) | R (tap) | View (tap) |
 | Restart the drive (a ring on the HUD fills) | R, held for 0.4 s | View, held for 0.4 s |
 | Sound on / off | M | — |
 | Pause menu | Tab | Menu |
@@ -62,7 +63,7 @@ Tips:
 | Mode | How it works |
 |---|---|
 | Manual, automatic clutch (the default manual) | Tap E / RB to shift up, Q / LB to shift down. The game works the clutch and throttle for you and blips the throttle on a downshift (about 0.3 s). Tap twice to drop two gears. At a crawl it holds the clutch in, so the engine never stalls. |
-| Manual, your clutch | Hold Shift (A) while you shift. If the engine stalls, hold the clutch and press I (D-pad left). |
+| Manual, your clutch | Hold Shift (A) while you shift. If the engine stalls in gear, hold the clutch and press I (D-pad left). With the automatic clutch, just press I (D-pad left): the game presses the clutch for the start. |
 
 - A shift that would over-rev the engine is refused.
 - Your choice is saved.

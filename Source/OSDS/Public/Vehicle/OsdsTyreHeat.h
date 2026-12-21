@@ -26,6 +26,8 @@ struct OSDS_API FOsdsWheelHeat
 	double CoreC = 20.0;
 	double GasC = 20.0;
 	double BrakeC = 20.0;
+	/** Tread used, 0 new to 1 worn to the cords (and on past 1 into the carcass). */
+	double TreadWear = 0.0;
 };
 
 namespace OsdsTyreHeat
@@ -34,6 +36,8 @@ namespace OsdsTyreHeat
 	struct FInput
 	{
 		double AirC = 20.0;
+		/** The road's surface temperature (C); below -500: the air's. */
+		double RoadC = -1000.0;
 		/** Speed of the wheel centre over the road (m/s). */
 		double SpeedMps = 0.0;
 		/** Tyre force times the contact patch's sliding speed, both directions (W). */
@@ -65,6 +69,8 @@ namespace OsdsTyreHeat
 	/** The tread's grip at its temperature, 1 at the car's best tyre temperature. */
 	OSDS_API double GripScale(const FOsdsCarDefinition& Car, const FOsdsWheelHeat& Heat);
 
+	/** The grip left at this much wear: 1 new, 1 - TyreWornGripLoss worn out, then falling fast on the cords. */
+	OSDS_API double WearGripScale(const FOsdsCarDefinition& Car, double TreadWear);
 	/** Gauge pressure (psi) of a tyre filled to ColdPsi at FillC, with its air at GasC. */
 	OSDS_API double HotPressurePsi(double ColdPsi, double GasC);
 
@@ -75,4 +81,6 @@ namespace OsdsTyreHeat
 	OSDS_API FOsdsWheelHeat Warm(const FOsdsCarDefinition& Car);
 	/** Parked: everything at the air temperature. */
 	OSDS_API FOsdsWheelHeat AtAir(double AirC);
+	/** A parked car: everything at the air's temperature, the tyres at their blankets' if the car has them. */
+	OSDS_API FOsdsWheelHeat Parked(const FOsdsCarDefinition& Car, double AirC);
 }

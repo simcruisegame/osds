@@ -21,7 +21,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogOsdsBridges, Log, All);
 namespace
 {
 	constexpr double DeckDepthM = 1.2;
-	constexpr double ParapetM = 0.85;       // 32 in F-shape barrier
+	constexpr double ParapetM = AOsdsBridges::ParapetM;
 	constexpr double ParapetWidthM = 0.4;
 	constexpr double PierSpacingM = 35.0;
 	constexpr double PierMinHeightM = 4.0;

@@ -23,6 +23,13 @@
 #include "UObject/StrongObjectPtr.h"
 #include "World/OsdsWorldResources.h"
 
+#if PLATFORM_WINDOWS
+#include "RHI.h"
+#include "Windows/AllowWindowsPlatformTypes.h"
+#include <dxgi1_4.h>
+#include "Windows/HideWindowsPlatformTypes.h"
+#endif
+
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsNeural, Log, All);
 
 class FOsdsNeuralModel
@@ -33,6 +40,9 @@ public:
 	TSharedPtr<UE::NNE::IModelInstanceGPU> Gpu;
 	TSharedPtr<UE::NNE::IModelCPU> CpuModel;
 	TSharedPtr<UE::NNE::IModelInstanceCPU> Cpu;
+	TStrongObjectPtr<UNNEModelData> BigData;
+	TSharedPtr<UE::NNE::IModelGPU> BigModel;
+	TSharedPtr<UE::NNE::IModelInstanceGPU> Big;
 
 	UE::NNE::IModelInstanceRunSync* Instance(bool bGpuFree) const
 	{
@@ -186,6 +196,37 @@ bool FOsdsNeuralDetail::Initialize()
 		Model.Reset();
 		return false;
 	}
+	// The big window: the file fixes the window's size in its shapes, so the same network is loaded a second time with those
+	// numbers changed (128 and 512 become BigWindow and four times that, each two bytes long as before). The card's part
+	// of it is made in OpenBig.
+	if (Model->Gpu.IsValid())
+	{
+		auto Dims = [](int32 Side)
+		{
+			const uint8 Lo = static_cast<uint8>((Side & 127) | 128), Hi = static_cast<uint8>(Side >> 7);
+			return TArray<uint8>{ 0x0A, 0x03, 0x08, Lo, Hi, 0x0A, 0x03, 0x08, Lo, Hi }; // height and width of a tensor's shape
+		};
+		const TPair<TArray<uint8>, TArray<uint8>> Change[2] = { { Dims(Window), Dims(BigWindow) }, { Dims(Window * ModelScale), Dims(BigWindow * ModelScale) } };
+		int32 Found = 0;
+		for (int64 i = 0; i + 10 <= Bytes.Num(); ++i)
+		{
+			if (Bytes[i] != 0x0A || Bytes[i + 1] != 0x03) continue;
+			for (const auto& Ch : Change)
+			{
+				if (FMemory::Memcmp(&Bytes[i], Ch.Key.GetData(), 10) != 0) continue;
+				FMemory::Memcpy(&Bytes[i], Ch.Value.GetData(), 10);
+				++Found;
+				i += 9;
+				break;
+			}
+		}
+		if (Found >= 2)
+		{
+			Model->BigData.Reset(NewObject<UNNEModelData>(GetTransientPackage(), NAME_None, RF_Transient));
+			Model->BigData->Init(TEXT("onnx"), Bytes);
+			if (TWeakInterfacePtr<INNERuntimeGPU> Gpu = UE::NNE::GetRuntime<INNERuntimeGPU>(TEXT("NNERuntimeORTDml")); Gpu.IsValid()) Model->BigModel = Gpu->CreateModelGPU(Model->BigData.Get());
+		}
+	}
 	// The worker encodes JPEGs with ImageWrapper; a module may only be loaded on the game thread.
 	ImageWrappers = &FModuleManager::LoadModuleChecked<IImageWrapperModule>(TEXT("ImageWrapper"));
 	bReady = true;
@@ -193,7 +234,7 @@ bool FOsdsNeuralDetail::Initialize()
 	return true;
 }
 
-bool FOsdsNeuralDetail::Upscale(const TArray<FColor>& In, int32 Width, int32 Height, TArray<FColor>& Out, int32& OutWidth, int32& OutHeight, double& OutSeconds)
+bool FOsdsNeuralDetail::Upscale(const TArray<FColor>& In, int32 Width, int32 Height, TArray<FColor>& Out, int32& OutWidth, int32& OutHeight, double& OutSeconds, int32 KeepScale)
 {
 	if (!bReady || !Model.IsValid() || Width <= 0 || Height <= 0 || In.Num() != Width * Height)
 	{
@@ -240,7 +281,8 @@ bool FOsdsNeuralDetail::Upscale(const TArray<FColor>& In, int32 Width, int32 Hei
 				UE_LOG(LogOsdsNeural, Warning, TEXT("AI detail engine: inference failed"));
 				return false;
 			}
-			if (Duty < 0.999f && !bFree && !IsInGameThread() && Instance == Model->Gpu.Get())
+			// (The ground pictures are many: KeepScale. They leave most of the CPU to the drive too.)
+			if (Duty < 0.999f && !bFree && !IsInGameThread() && (KeepScale > 0 || Instance == Model->Gpu.Get()))
 			{
 				// Leave the GPU to the frame between windows.
 				FPlatformProcess::Sleep(static_cast<float>((FPlatformTime::Seconds() - RunStart) * (1.0 / FMath::Max(Duty, 0.05f) - 1.0)));
@@ -266,7 +308,7 @@ bool FOsdsNeuralDetail::Upscale(const TArray<FColor>& In, int32 Width, int32 Hei
 	TotalSeconds += OutSeconds;
 	Images++;
 
-	const int32 Factor = ModelScale / FMath::Clamp(OutputScale, 1, ModelScale);
+	const int32 Factor = ModelScale / FMath::Clamp(KeepScale > 0 ? KeepScale : OutputScale, 1, ModelScale);
 	if (Factor > 1)
 	{
 		Downsample(Full, OW, OH, Factor, Out);
@@ -280,6 +322,69 @@ bool FOsdsNeuralDetail::Upscale(const TArray<FColor>& In, int32 Width, int32 Hei
 		OutHeight = OH;
 	}
 	return true;
+}
+
+bool FOsdsNeuralDetail::OpenBig()
+{
+	if (!bReady || !Model.IsValid() || !Model->BigModel.IsValid()) return false;
+	if (Model->Big.IsValid()) return true;
+	// The network's own buffers and the place's textures still to come have to fit: never into swapping (estimate).
+	if (FreeVideoMemory() < (1200ll << 20))
+	{
+		UE_LOG(LogOsdsNeural, Display, TEXT("AI detail engine: too little free video memory for the ground pictures"));
+		return false;
+	}
+	const double Start = FPlatformTime::Seconds();
+	TSharedPtr<UE::NNE::IModelInstanceGPU> Big = Model->BigModel->CreateModelInstanceGPU();
+	const uint32 Shape[] = { 1, 3, static_cast<uint32>(BigWindow), static_cast<uint32>(BigWindow) };
+	if (!Big.IsValid() || Big->SetInputTensorShapes({ UE::NNE::FTensorShape::Make(Shape) }) != UE::NNE::EResultStatus::Ok) return false;
+	Model->Big = Big;
+	UE_LOG(LogOsdsNeural, Display, TEXT("AI detail engine: %d px windows ready in %.2f s"), BigWindow, FPlatformTime::Seconds() - Start);
+	return true;
+}
+
+bool FOsdsNeuralDetail::RunBig(const TArray<float>& In, TArray<float>& Out)
+{
+	if (bStopping || !Model.IsValid() || !Model->Big.IsValid() || In.Num() != 3 * BigWindow * BigWindow || Out.Num() != In.Num() * ModelScale * ModelScale) return false;
+	const UE::NNE::FTensorBindingCPU From{ const_cast<float*>(In.GetData()), static_cast<uint64>(In.Num() * sizeof(float)) };
+	const UE::NNE::FTensorBindingCPU To{ Out.GetData(), static_cast<uint64>(Out.Num() * sizeof(float)) };
+	return Model->Big->RunSync({ From }, { To }) == UE::NNE::EResultStatus::Ok;
+}
+
+void FOsdsNeuralDetail::CloseBig()
+{
+	if (Model.IsValid()) Model->Big.Reset();
+}
+
+int64 FOsdsNeuralDetail::FreeVideoMemory(int64* OutUsed)
+{
+	if (OutUsed) *OutUsed = 0;
+	int64 Free = MAX_int64;
+#if PLATFORM_WINDOWS
+	IDXGIFactory1* Factory = nullptr;
+	if (FAILED(::CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&Factory)))) return Free;
+	IDXGIAdapter1* Adapter = nullptr;
+	for (uint32 i = 0; Factory->EnumAdapters1(i, &Adapter) == S_OK; ++i)
+	{
+		DXGI_ADAPTER_DESC1 Desc;
+		IDXGIAdapter3* Three = nullptr;
+		DXGI_QUERY_VIDEO_MEMORY_INFO Info;
+		const bool bOurs = SUCCEEDED(Adapter->GetDesc1(&Desc)) && Desc.VendorId == GRHIVendorId && Desc.DeviceId == GRHIDeviceId;
+		if (bOurs && SUCCEEDED(Adapter->QueryInterface(__uuidof(IDXGIAdapter3), reinterpret_cast<void**>(&Three))))
+		{
+			if (SUCCEEDED(Three->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &Info)))
+			{
+				Free = static_cast<int64>(Info.Budget) - static_cast<int64>(Info.CurrentUsage);
+				if (OutUsed) *OutUsed = static_cast<int64>(Info.CurrentUsage);
+			}
+			Three->Release();
+		}
+		Adapter->Release();
+		if (bOurs) break;
+	}
+	Factory->Release();
+#endif
+	return Free;
 }
 
 void FOsdsNeuralDetail::Downsample(const TArray<FColor>& In, int32 Width, int32 Height, int32 Factor, TArray<FColor>& Out)

@@ -22,6 +22,7 @@
 #include "Framework/Application/SlateApplication.h"
 #include "Gameplay/OsdsAtlasUI.h"
 #include "Gameplay/OsdsDriveHud.h"
+#include "Gameplay/OsdsPhysicsView.h"
 #include "Gameplay/OsdsFamousRoads.h"
 #include "World/OsdsTracks.h"
 #include "Gameplay/OsdsFeatures.h"
@@ -32,6 +33,7 @@
 #include "World/OsdsCellContext.h"
 #include "Gameplay/OsdsPreferences.h"
 #include "Gameplay/OsdsRaceSubsystem.h"
+#include "Gameplay/OsdsRaceSeries.h"
 #include "Gameplay/OsdsRoutePlanner.h"
 #include "Gameplay/OsdsRouteSubsystem.h"
 #include "Gameplay/OsdsVersionCheck.h"
@@ -286,6 +288,7 @@ FOsdsMenuState AOsdsPlayerController::MenuState() const
 		const int32 Helpers = FOsdsDriveHud::GetTrackHelpers();
 		Set(EOsdsMenuRow::TrackHelpers, Helpers == 0 ? TEXT("Off") : Helpers == 1 ? TEXT("Corners") : TEXT("Corners and line"));
 	}
+	Set(EOsdsMenuRow::PhysicsView, FOsdsPhysicsView::IsOn() ? TEXT("On") : TEXT("Off"));
 	Set(EOsdsMenuRow::SpeedUnits, OsdsSpeedUnits::Label(OsdsSpeedUnits::Get()))->Chosen = OsdsSpeedUnits::Get() == EOsdsSpeedUnits::Kmh ? 1 : 0;
 	const float Rumble = MenuVar(TEXT("osds.Rumble.Strength"));
 	Set(EOsdsMenuRow::Rumble, FString::FromInt(FMath::RoundToInt(Rumble * 100.f)), TEXT("%"), Along(RumbleLadder(), Rumble), 1.f);
@@ -298,6 +301,7 @@ FOsdsMenuState AOsdsPlayerController::MenuState() const
 	FOsdsMenuValue* Graphics = Set(EOsdsMenuRow::Graphics, FOsdsGraphics::ChoiceDisplay());
 	Graphics->Chosen = static_cast<int32>(FOsdsGraphics::SavedChoice());
 	Set(EOsdsMenuRow::Upscaler, FOsdsGraphics::WantsDlss() ? TEXT("DLSS") : TEXT("TSR"))->Chosen = FOsdsGraphics::WantsDlss() ? 1 : 0;
+	Set(EOsdsMenuRow::FrameGen, OsdsUpscaler::WantsFrameGen() ? TEXT("On") : TEXT("Off"))->Chosen = OsdsUpscaler::WantsFrameGen() ? 1 : 0;
 	Set(EOsdsMenuRow::Season, OsdsSeason::Name(OsdsSeason::Get()))->Chosen = OsdsSeason::Get();
 	Set(EOsdsMenuRow::KeepPlaces, OsdsSavedPlaces::KeepName(OsdsSavedPlaces::GetKeepChoice()))->Chosen = OsdsSavedPlaces::GetKeepChoice();
 	Set(EOsdsMenuRow::PlacesSpace, FString::Printf(TEXT("%d GB"), OsdsSavedPlaces::SpaceGB(OsdsSavedPlaces::GetSpaceChoice())))->Chosen = OsdsSavedPlaces::GetSpaceChoice();
@@ -464,6 +468,11 @@ void AOsdsPlayerController::MenuAction(EOsdsMenuRow Row, int32 Dir)
 		if (Want != Now) FOsdsDriveHud::SetTrackHelpers(Want);
 		break;
 	}
+	case EOsdsMenuRow::PhysicsView:
+		// Two values: left is Off, right is On, A switches.
+		if ((Dir < 0 && !FOsdsPhysicsView::IsOn()) || (Dir > 0 && FOsdsPhysicsView::IsOn())) break;
+		FOsdsPhysicsView::SetOn(!FOsdsPhysicsView::IsOn());
+		break;
 	case EOsdsMenuRow::SpeedUnits:
 		// Left picks mph, right km/h, A switches.
 		if ((Dir < 0 && OsdsSpeedUnits::Get() == EOsdsSpeedUnits::Mph) || (Dir > 0 && OsdsSpeedUnits::Get() == EOsdsSpeedUnits::Kmh)) break;
@@ -480,6 +489,13 @@ void AOsdsPlayerController::MenuAction(EOsdsMenuRow Row, int32 Dir)
 		if ((Dir < 0) == !FOsdsGraphics::WantsDlss()) break;
 		FOsdsGraphics::SetWantsDlss(Dir > 0);
 		ShowMessage(FOsdsGraphics::WantsDlss() ? (OsdsUpscaler::IsDlssAvailable() ? TEXT("Upscaler: DLSS") : TEXT("DLSS is not installed on this PC: TSR upscales")) : TEXT("Upscaler: TSR"), 2.f);
+		break;
+	case EOsdsMenuRow::FrameGen:
+		if ((Dir < 0) == !OsdsUpscaler::WantsFrameGen()) break;
+		FOsdsGraphics::SetWantsFrameGen(Dir > 0);
+		ShowMessage(!OsdsUpscaler::WantsFrameGen() ? TEXT("Frame generation: off")
+			: !OsdsUpscaler::IsFrameGenAvailable() ? TEXT("Frame generation needs the FSR plugin and DirectX 12: off")
+			: OsdsUpscaler::IsFrameGenPaced() ? TEXT("Frame generation: on") : TEXT("Frame generation: on (smoother after a restart)"), 3.f);
 		break;
 	case EOsdsMenuRow::Season:
 		OsdsSeason::Set((OsdsSeason::Get() + (Dir < 0 ? OsdsSeason::Count - 1 : 1)) % OsdsSeason::Count);
@@ -1008,7 +1024,27 @@ void AOsdsPlayerController::OpenTrackStart(int32 Row)
 	UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld());
 	if (!Race) return;
 	const int32 Cars = FMath::Max(UOsdsRaceSubsystem::GetChosenCars(), 1), Laps = UOsdsRaceSubsystem::GetChosenLaps(), Level = UOsdsRaceSubsystem::GetChosenLevel();
-	enum { RowHotLap, RowRace, RowCars, RowDrivers, RowLaps, RowDrive };
+	enum { RowHotLap, RowRace, RowCars, RowDrivers, RowLength, RowLaps, RowDrive };
+	// The race's length here: a share of the real race of the car's series at this track (data/racing), or laps of one's own.
+	const int32 Percent = UOsdsRaceSubsystem::GetChosenLength();
+	FString LengthValue = Percent > 0 ? FString::Printf(TEXT("%d %%"), Percent) : FString(TEXT("Own laps")), LengthNote = TEXT("A share of the real race here. Choose it to change it."), RaceValue;
+	{
+		const AOsdsVehicle* Mine = Cast<AOsdsVehicle>(GetPawn());
+		const AOsdsHUD* LenHud = Cast<AOsdsHUD>(GetHUD());
+		const TSharedPtr<FOsdsDriveHud> LenDrive = LenHud ? LenHud->GetDriveHud() : nullptr;
+		const FString TrackHere = LenDrive.IsValid() && LenDrive->GetLapTimer().HasGate() ? LenDrive->GetLapTimer().GetGate().TrackId : OsdsTracks::Chosen();
+		const FOsdsTrack* Track = OsdsTracks::Find(TrackHere);
+		if (Mine && Track)
+		{
+			const FString CarId = Mine->GetVehicleMovement()->GetCarDefinition().Id;
+			const FOsdsRaceLength Len = UOsdsRaceSubsystem::LengthAt(*Track, CarId);
+			RaceValue = Len.IsTimed() ? FString::Printf(TEXT("%.0f min"), Len.TimeLimitS / 60.0) : FString::Printf(TEXT("%d %s"), Len.Laps, Len.Laps == 1 ? TEXT("lap") : TEXT("laps"));
+			LengthNote = FString::Printf(TEXT("%s rules. %s of %s%s. Choose it to change it."), *OsdsRaceSeries::RulesFor(OsdsRaceStart::ClassOf(CarId)).Short,
+				Percent > 0 ? *FString::Printf(TEXT("%d %%"), Percent) : TEXT("Your own laps instead"), *Len.EventName,
+				Len.StageEnds.Num() > 0 ? *FString::Printf(TEXT(", stages end on laps %s"), *FString::JoinBy(Len.StageEnds, TEXT(" and "), [](int32 S) { return FString::FromInt(S); })) : TEXT(""));
+		}
+	}
+	if (RaceValue.IsEmpty()) RaceValue = FString::Printf(TEXT("%d %s"), Laps, Laps == 1 ? TEXT("lap") : TEXT("laps"));
 	TArray<SOsdsListMenu::FItem> Items;
 	auto Add = [&Items](OsdsTheme::EIcon Icon, const FString& Title, const FString& Note, const FString& Value = FString())
 	{
@@ -1030,10 +1066,11 @@ void AOsdsPlayerController::OpenTrackStart(int32 Row)
 	}
 	Add(OsdsTheme::EIcon::Flag, TEXT("Hot lap"), HotLapNote);
 	Add(OsdsTheme::EIcon::Flag, TEXT("Race"), FString::Printf(TEXT("%d %s like yours on the same physics, from the back of the grid"), Cars, Cars == 1 ? TEXT("car") : TEXT("cars")),
-		FString::Printf(TEXT("%d %s"), Laps, Laps == 1 ? TEXT("lap") : TEXT("laps")));
+		RaceValue);
 	Add(OsdsTheme::EIcon::Star, TEXT("Cars"), TEXT("How many cars race against you (1 to 11). Choose it to change it."), FString::FromInt(Cars));
 	Add(OsdsTheme::EIcon::Star, TEXT("Drivers"), TEXT("How good the other drivers are, Rookie to Ace. Choose it to change it."), FOsdsRaceSkill::Name(Level));
-	Add(OsdsTheme::EIcon::Star, TEXT("Laps"), TEXT("The length of the race. Choose it to change it."), FString::FromInt(Laps));
+	Add(OsdsTheme::EIcon::Star, TEXT("Length"), LengthNote, LengthValue);
+	Add(OsdsTheme::EIcon::Star, TEXT("Own laps"), TEXT("Laps of a race of your own length (the Length row on Own laps). Choose it to change it."), FString::FromInt(Laps));
 	Add(OsdsTheme::EIcon::Drive, TEXT("Keep driving"), TEXT("Close this menu. Leave the box and stop in it again to open it."));
 	auto Choose = [this](int32 Index)
 		{
@@ -1071,10 +1108,23 @@ void AOsdsPlayerController::OpenTrackStart(int32 Row)
 				OpenTrackStart(RowDrivers);
 				break;
 			}
+			case RowLength:
+			{
+				// 5, 10, 25, 50, 100 % of the real race, then laps of one's own.
+				const int32 Now = UOsdsRaceSubsystem::GetChosenLength();
+				const TArray<int32> Presets = OsdsRaceSeries::Presets();
+				int32 Next = 0;
+				for (const int32 P : Presets) if (P > Now) { Next = P; break; }
+				if (Now == 0) Next = Presets.Num() ? Presets[0] : 10;
+				UOsdsRaceSubsystem::SetChosenLength(Next);
+				OpenTrackStart(RowLength);
+				break;
+			}
 			case RowLaps:
 			{
 				const int32 Now = UOsdsRaceSubsystem::GetChosenLaps();
-				UOsdsRaceSubsystem::SetChosenLaps(Now < 1 ? 1 : Now < 3 ? 3 : Now < 5 ? 5 : Now < 10 ? 10 : Now < 20 ? 20 : 1);
+				UOsdsRaceSubsystem::SetChosenLaps(Now < 5 ? 5 : Now < 10 ? 10 : Now < 20 ? 20 : Now < 50 ? 50 : Now < 100 ? 100 : Now < 200 ? 200 : Now < 500 ? 500 : 1);
+				UOsdsRaceSubsystem::SetChosenLength(0);
 				OpenTrackStart(RowLaps);
 				break;
 			}

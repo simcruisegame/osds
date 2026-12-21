@@ -1,0 +1,3626 @@
+{
+ "version": 1,
+ "about": "The Brush of God (osds.Brush, World/OsdsBrush): what each kind of surface gets, how often and where. One row is one mark. A tile throws one die per 4 m cell and nearly every cell stays clean; a mark is placed by its cause (a sill, a kerb, a cliff's foot), the same at every visit. A mark is detail, never a claim: no words, no signs, no logos. Densities, sizes and depths carry a source tag or (estimate); odds, strengths and colours (linear RGB) are (estimate) unless their why names a source.",
+ "how_to_read": {
+  "density": "marks per 1000 m2, per 100 m of the line it follows, or per end, where every odds factor is 1",
+  "odds": "each factor runs straight from [input, times] to [input, times] and is held beyond both ends; the product is at most 4",
+  "never": "places where the mark is refused, not moved",
+  "clusters": "a slow field over the map times every density, from 0 to 3, so marks gather and long stretches stay clean",
+  "strength": "how much of the surface's own colour the mark covers at its darkest"
+ },
+ "sources": {
+  "fhwa-dim": {
+   "title": "FHWA-HRT-13-092, Distress Identification Manual for the Long-Term Pavement Performance Program (5th revised edition, 2014)",
+   "url": "https://www.fhwa.dot.gov/publications/research/infrastructure/pavements/ltpp/13092/"
+  },
+  "astm-d6433": {
+   "title": "ASTM D6433, Roads and Parking Lots Pavement Condition Index Surveys",
+   "url": "https://www.astm.org/d6433-20.html"
+  },
+  "hpms": {
+   "title": "FHWA Highway Performance Monitoring System (World/OsdsRoadMemory)",
+   "url": "https://www.fhwa.dot.gov/policyinformation/hpms.cfm"
+  },
+  "ada": {
+   "title": "2010 ADA Standards for Accessible Design, 303.2 Vertical changes in level",
+   "url": "https://www.ada.gov/law-and-regs/design-standards/2010-stds/"
+  },
+  "bia-23": {
+   "title": "Brick Industry Association, Technical Note 23, Efflorescence",
+   "url": "https://www.gobrick.com/resources/technical-notes"
+  },
+  "arma": {
+   "title": "Asphalt Roofing Manufacturers Association, homeowner and technical bulletins",
+   "url": "https://www.asphaltroofing.org/"
+  }
+ },
+ "cluster_m": {
+  "wide": {
+   "value": 90,
+   "source": "(estimate)"
+  },
+  "fine": {
+   "value": 28,
+   "source": "(estimate)"
+  }
+ },
+ "caps_per_tile": {
+  "road": {
+   "value": 220,
+   "source": "(estimate)"
+  },
+  "walls": {
+   "value": 200,
+   "source": "(estimate)"
+  },
+  "roofs": {
+   "value": 50,
+   "source": "(estimate)"
+  },
+  "cliffs": {
+   "value": 220,
+   "source": "(estimate)"
+  },
+  "ground": {
+   "value": 110,
+   "source": "(estimate)"
+  },
+  "debris": {
+   "value": 60,
+   "source": "(estimate)"
+  },
+  "stones": {
+   "value": 700,
+   "source": "(estimate)"
+  }
+ },
+ "surfaces": {
+  "asphalt": [
+   "surface:asphalt_aged",
+   "surface:asphalt_patched"
+  ],
+  "concrete_road": [
+   "surface:concrete_slabs"
+  ],
+  "gravel_road": [
+   "surface:gravel"
+  ],
+  "sidewalk": [
+   "surface:concrete_sidewalk"
+  ],
+  "shoulder": [
+   "surface:gravel",
+   "surface:asphalt_aged"
+  ],
+  "bridge_end": [
+   "surface:concrete_slabs"
+  ],
+  "barrier": [
+   "surface:concrete_painted"
+  ],
+  "wall": [
+   "surface:brick_common",
+   "surface:stone_limestone",
+   "surface:concrete_painted",
+   "surface:vinyl_siding",
+   "surface:wood_siding_painted"
+  ],
+  "roof_pitched": [
+   "surface:roof_asphalt_shingle"
+  ],
+  "roof_flat": [
+   "surface:roof_membrane"
+  ],
+  "cliff": [
+   "surface:rock_cut_shale",
+   "surface:soil_bare"
+  ],
+  "cliff_foot": [
+   "surface:soil_bare",
+   "surface:rock_cut_shale"
+  ],
+  "grass": [
+   "surface:grass_prairie"
+  ],
+  "soil": [
+   "surface:soil_bare"
+  ],
+  "sand": [
+   "surface:sand_quartz_shell"
+  ]
+ },
+ "drawn_elsewhere": {
+  "vents, meter boxes and service doors": "the building shader draws them in bays without a window (OsdsWorldResources, BuildingCode)",
+  "soft age, worn wheel paths and worn paint": "the road and paint shaders, from Road Memory",
+  "race tracks": "their own shader and venue engine; the brush never touches a track"
+ },
+ "marks": {
+  "pothole": {
+   "family": "road",
+   "on": "asphalt",
+   "about": "A bowl broken out of the mat in a wheel path. It holds water in rain.",
+   "shape": "pothole",
+   "density": {
+    "value": 0.35,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     0.18,
+     0.55
+    ],
+    "across": [
+     0.16,
+     0.42
+    ],
+    "source": "[fhwa-dim] at least 0.15 m across; [astm-d6433] usually under 0.75 m"
+   },
+   "strength": [
+    0.75,
+    0.95
+   ],
+   "colour": [
+    0.05,
+    0.047,
+    0.043
+   ],
+   "odds": [
+    {
+     "if": "cracks",
+     "from": [
+      0.06,
+      0
+     ],
+     "to": [
+      0.6,
+      3
+     ],
+     "why": "surveyed cracking (Road Memory), else guessed from age; a surveyed good road has none [hpms]"
+    },
+    {
+     "if": "freeze",
+     "from": [
+      0,
+      0.15
+     ],
+     "to": [
+      1,
+      2
+     ],
+     "why": "potholes follow freeze-thaw winters [fhwa-dim]"
+    },
+    {
+     "if": "age",
+     "from": [
+      0.35,
+      0
+     ],
+     "to": [
+      0.8,
+      1.5
+     ],
+     "why": "a new mat has none"
+    }
+   ],
+   "never": [
+    "junction",
+    "bridge"
+   ],
+   "at": "wheel_path",
+   "lie": "along",
+   "distress": true,
+   "depth_mm": {
+    "value": [
+     12,
+     38
+    ],
+    "source": "[fhwa-dim] low under 25 mm, moderate 25-50 mm; held at 38 mm so a car is never thrown (estimate)"
+   }
+  },
+  "alligator": {
+   "family": "road",
+   "on": "asphalt",
+   "about": "Fatigue cracking, only where wheels run.",
+   "shape": "alligator",
+   "density": {
+    "value": 0.4,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     0.9,
+     2.6
+    ],
+    "across": [
+     0.4,
+     0.8
+    ],
+    "source": "[fhwa-dim] pieces under 0.3 m across"
+   },
+   "strength": [
+    0.3,
+    0.5
+   ],
+   "colour": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "odds": [
+    {
+     "if": "cracks",
+     "from": [
+      0.06,
+      0
+     ],
+     "to": [
+      0.6,
+      3
+     ],
+     "why": "surveyed cracking (Road Memory), else guessed from age; a surveyed good road has none [hpms]"
+    },
+    {
+     "if": "traffic",
+     "from": [
+      0.1,
+      0.4
+     ],
+     "to": [
+      0.8,
+      1.5
+     ],
+     "why": "fatigue under repeated loads [fhwa-dim]"
+    }
+   ],
+   "never": [
+    "junction",
+    "bridge"
+   ],
+   "at": "wheel_path",
+   "lie": "along",
+   "distress": true
+  },
+  "crack_long": {
+   "family": "road",
+   "on": "asphalt",
+   "about": "A crack along the road, at a lane joint or wheel path: a little darker than the mat, not black.",
+   "shape": "crack",
+   "density": {
+    "value": 0.7,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     2.5,
+     7
+    ],
+    "across": [
+     0.25,
+     0.5
+    ],
+    "source": "[fhwa-dim] low severity cracks are up to 6 mm wide, moderate ones 6-19 mm: drawn 3-19 mm"
+   },
+   "strength": [
+    0.35,
+    0.6
+   ],
+   "colour": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "odds": [
+    {
+     "if": "cracks",
+     "from": [
+      0.06,
+      0
+     ],
+     "to": [
+      0.6,
+      3
+     ],
+     "why": "surveyed cracking (Road Memory), else guessed from age; a surveyed good road has none [hpms]"
+    },
+    {
+     "if": "freeze",
+     "from": [
+      0,
+      0.35
+     ],
+     "to": [
+      1,
+      1.6
+     ],
+     "why": "water freezing in the cracks opens them [fhwa-dim]"
+    }
+   ],
+   "never": [
+    "junction",
+    "bridge"
+   ],
+   "at": "lane_edge",
+   "lie": "along",
+   "distress": true
+  },
+  "crack_cross": {
+   "family": "road",
+   "on": "asphalt",
+   "about": "A thermal crack across the lane.",
+   "shape": "crack",
+   "density": {
+    "value": 0.7,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     2.2,
+     5
+    ],
+    "across": [
+     0.25,
+     0.45
+    ],
+    "source": "[fhwa-dim] low severity cracks are up to 6 mm wide, moderate ones 6-19 mm: drawn 3-19 mm"
+   },
+   "strength": [
+    0.35,
+    0.6
+   ],
+   "colour": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "odds": [
+    {
+     "if": "cracks",
+     "from": [
+      0.06,
+      0
+     ],
+     "to": [
+      0.6,
+      3
+     ],
+     "why": "surveyed cracking (Road Memory), else guessed from age; a surveyed good road has none [hpms]"
+    },
+    {
+     "if": "freeze",
+     "from": [
+      0,
+      0.35
+     ],
+     "to": [
+      1,
+      1.6
+     ],
+     "why": "water freezing in the cracks opens them [fhwa-dim]"
+    }
+   ],
+   "never": [
+    "junction",
+    "bridge"
+   ],
+   "at": "lane_centre",
+   "lie": "across",
+   "distress": true
+  },
+  "tar_snake": {
+   "family": "road",
+   "on": "asphalt",
+   "about": "A crack filled with bitumen, a dull dark band. Replaces the shader's own sealed cracks and the old stamps.",
+   "shape": "seal",
+   "density": {
+    "value": 0.6,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     2.5,
+     7
+    ],
+    "across": [
+     0.3,
+     0.6
+    ],
+    "source": "(estimate) a sealant band 50-100 mm wide"
+   },
+   "strength": [
+    0.45,
+    0.7
+   ],
+   "colour": [
+    0.018,
+    0.018,
+    0.018
+   ],
+   "odds": [
+    {
+     "if": "cracks",
+     "from": [
+      0.06,
+      0
+     ],
+     "to": [
+      0.6,
+      3
+     ],
+     "why": "surveyed cracking (Road Memory), else guessed from age; a surveyed good road has none [hpms]"
+    },
+    {
+     "if": "age",
+     "from": [
+      0.25,
+      0.1
+     ],
+     "to": [
+      0.8,
+      1.6
+     ],
+     "why": "older pavement"
+    }
+   ],
+   "never": [
+    "junction",
+    "bridge"
+   ],
+   "at": "lane_edge",
+   "lie": "any",
+   "distress": true
+  },
+  "patch": {
+   "family": "road",
+   "on": "asphalt",
+   "about": "A cut and filled rectangle, darker than the old mat.",
+   "shape": "patch",
+   "density": {
+    "value": 0.28,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     1.2,
+     3.8
+    ],
+    "across": [
+     0.8,
+     1.7
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.35,
+    0.6
+   ],
+   "colour": [
+    0.045,
+    0.044,
+    0.043
+   ],
+   "odds": [
+    {
+     "if": "age",
+     "from": [
+      0.25,
+      0.1
+     ],
+     "to": [
+      0.8,
+      1.6
+     ],
+     "why": "older pavement"
+    },
+    {
+     "if": "cracks",
+     "from": [
+      0.05,
+      0
+     ],
+     "to": [
+      0.5,
+      2
+     ],
+     "why": "a road that cracked was patched"
+    }
+   ],
+   "never": [
+    "junction",
+    "bridge"
+   ],
+   "at": "lane_centre",
+   "lie": "along",
+   "distress": true
+  },
+  "edge_break": {
+   "family": "road",
+   "on": "asphalt",
+   "about": "The mat's edge broken off where nothing holds it.",
+   "shape": "edge_break",
+   "density": {
+    "value": 1.4,
+    "source": "(estimate)",
+    "per": "100 m"
+   },
+   "size_m": {
+    "along": [
+     0.6,
+     2.2
+    ],
+    "across": [
+     0.12,
+     0.3
+    ],
+    "source": "[fhwa-dim] edge cracking lies within 0.6 m of the edge"
+   },
+   "strength": [
+    0.8,
+    1
+   ],
+   "colour": [
+    0.16,
+    0.13,
+    0.095
+   ],
+   "odds": [
+    {
+     "if": "age",
+     "from": [
+      0.25,
+      0.1
+     ],
+     "to": [
+      0.8,
+      1.6
+     ],
+     "why": "older pavement"
+    },
+    {
+     "if": "freeze",
+     "from": [
+      0,
+      0.35
+     ],
+     "to": [
+      1,
+      1.6
+     ],
+     "why": "water freezing in the cracks opens them [fhwa-dim]"
+    },
+    {
+     "if": "traffic",
+     "from": [
+      0.1,
+      1.4
+     ],
+     "to": [
+      0.7,
+      0.4
+     ],
+     "why": "busy roads have built shoulders"
+    }
+   ],
+   "never": [
+    "junction",
+    "bridge",
+    "kerb"
+   ],
+   "at": "edge",
+   "lie": "along",
+   "reach_m": 0.8,
+   "distress": true
+  },
+  "oil_drip": {
+   "family": "road",
+   "on": "asphalt",
+   "about": "Drips in the middle of the lane where cars stand.",
+   "shape": "stain",
+   "density": {
+    "value": 2.2,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     0.5,
+     1.4
+    ],
+    "across": [
+     0.3,
+     0.6
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.2,
+    0.45
+   ],
+   "colour": [
+    0.018,
+    0.018,
+    0.019
+   ],
+   "odds": [
+    {
+     "if": "stop",
+     "from": [
+      0,
+      0.06
+     ],
+     "to": [
+      1,
+      4
+     ],
+     "why": "cars wait there and drip"
+    },
+    {
+     "if": "traffic",
+     "from": [
+      0.1,
+      0.5
+     ],
+     "to": [
+      0.8,
+      1.5
+     ],
+     "why": "more cars"
+    }
+   ],
+   "never": [
+    "junction"
+   ],
+   "at": "lane_centre",
+   "lie": "along"
+  },
+  "skid": {
+   "family": "road",
+   "on": "asphalt",
+   "about": "Two rubber lines before a junction. Replaces the shader's random ones on public roads.",
+   "shape": "skid",
+   "density": {
+    "value": 0.35,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     4,
+     11
+    ],
+    "across": [
+     0.85,
+     0.95
+    ],
+    "source": "(estimate) a car's track, about 1.5 m"
+   },
+   "strength": [
+    0.2,
+    0.5
+   ],
+   "colour": [
+    0.014,
+    0.014,
+    0.015
+   ],
+   "odds": [
+    {
+     "if": "stop",
+     "from": [
+      0,
+      0.05
+     ],
+     "to": [
+      1,
+      4
+     ],
+     "why": "drivers brake late before a junction"
+    },
+    {
+     "if": "traffic",
+     "from": [
+      0.1,
+      0.3
+     ],
+     "to": [
+      0.8,
+      1.6
+     ],
+     "why": "more cars"
+    }
+   ],
+   "never": [
+    "junction",
+    "bridge"
+   ],
+   "at": "lane_centre",
+   "lie": "along"
+  },
+  "driveway_fan": {
+   "family": "road",
+   "on": "asphalt",
+   "about": "A fan of dirt at the mouth of an unpaved side road or drive.",
+   "shape": "dust",
+   "density": {
+    "value": 6,
+    "source": "(estimate)",
+    "per": "100 m"
+   },
+   "size_m": {
+    "along": [
+     1.5,
+     4
+    ],
+    "across": [
+     0.4,
+     0.8
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.3,
+    0.65
+   ],
+   "colour": [
+    0.24,
+    0.195,
+    0.14
+   ],
+   "odds": [
+    {
+     "if": "driveway",
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      1,
+      3
+     ],
+     "why": "wheels carry dirt and gravel out of an unpaved road"
+    },
+    {
+     "if": "rain",
+     "from": [
+      0,
+      1.2
+     ],
+     "to": [
+      1,
+      0.8
+     ],
+     "why": "rain washes it off"
+    }
+   ],
+   "never": [
+    "junction"
+   ],
+   "at": "edge",
+   "lie": "along",
+   "reach_m": 1.0
+  },
+  "kerb_dust": {
+   "family": "road",
+   "on": "asphalt",
+   "about": "Dust and grit along the kerb, where the sweeper leaves it.",
+   "shape": "dust",
+   "density": {
+    "value": 1.1,
+    "source": "(estimate)",
+    "per": "100 m"
+   },
+   "size_m": {
+    "along": [
+     1.5,
+     5
+    ],
+    "across": [
+     0.12,
+     0.3
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.25,
+    0.5
+   ],
+   "colour": [
+    0.2,
+    0.17,
+    0.13
+   ],
+   "odds": [
+    {
+     "if": "rain",
+     "from": [
+      0,
+      1.6
+     ],
+     "to": [
+      1,
+      0.6
+     ],
+     "why": "dry streets hold dust"
+    },
+    {
+     "if": "traffic",
+     "from": [
+      0.1,
+      0.7
+     ],
+     "to": [
+      0.8,
+      1.3
+     ],
+     "why": "traffic throws it to the side"
+    }
+   ],
+   "never": [
+    "junction"
+   ],
+   "at": "kerb",
+   "lie": "along",
+   "reach_m": 0.7
+  },
+  "kerb_leaves": {
+   "family": "road",
+   "on": "asphalt",
+   "about": "Leaves gathered at the kerb under trees.",
+   "shape": "leaves",
+   "density": {
+    "value": 0.9,
+    "source": "(estimate)",
+    "per": "100 m"
+   },
+   "size_m": {
+    "along": [
+     0.8,
+     2.8
+    ],
+    "across": [
+     0.12,
+     0.3
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.5,
+    0.95
+   ],
+   "colour": [
+    0.17,
+    0.1,
+    0.04
+   ],
+   "odds": [
+    {
+     "if": "tree",
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      1,
+      2.5
+     ],
+     "why": "leaves fall under trees"
+    },
+    {
+     "if": "autumn",
+     "from": [
+      0,
+      0.35
+     ],
+     "to": [
+      1,
+      3
+     ],
+     "why": "most fall in autumn"
+    }
+   ],
+   "never": [
+    "junction"
+   ],
+   "at": "kerb",
+   "lie": "along",
+   "reach_m": 0.7
+  },
+  "slab_crack": {
+   "family": "road",
+   "on": "concrete_road",
+   "about": "A crack across a slab.",
+   "shape": "crack",
+   "density": {
+    "value": 0.9,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     2.4,
+     4.2
+    ],
+    "across": [
+     0.2,
+     0.4
+    ],
+    "source": "[fhwa-dim] transverse cracking of jointed concrete"
+   },
+   "strength": [
+    0.35,
+    0.55
+   ],
+   "colour": [
+    0.03,
+    0.03,
+    0.029
+   ],
+   "odds": [
+    {
+     "if": "cracks",
+     "from": [
+      0.06,
+      0
+     ],
+     "to": [
+      0.6,
+      3
+     ],
+     "why": "surveyed cracking (Road Memory), else guessed from age; a surveyed good road has none [hpms]"
+    },
+    {
+     "if": "freeze",
+     "from": [
+      0,
+      0.35
+     ],
+     "to": [
+      1,
+      1.6
+     ],
+     "why": "water freezing in the cracks opens them [fhwa-dim]"
+    }
+   ],
+   "never": [
+    "junction",
+    "bridge"
+   ],
+   "at": "lane_centre",
+   "lie": "across",
+   "distress": true
+  },
+  "slab_spall": {
+   "family": "road",
+   "on": "concrete_road",
+   "about": "A broken slab edge.",
+   "shape": "spall",
+   "density": {
+    "value": 0.45,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     0.15,
+     0.5
+    ],
+    "across": [
+     0.1,
+     0.28
+    ],
+    "source": "[fhwa-dim] spalling within 0.3 m of a joint"
+   },
+   "strength": [
+    0.5,
+    0.85
+   ],
+   "colour": [
+    0.17,
+    0.16,
+    0.145
+   ],
+   "odds": [
+    {
+     "if": "cracks",
+     "from": [
+      0.06,
+      0
+     ],
+     "to": [
+      0.6,
+      3
+     ],
+     "why": "surveyed cracking (Road Memory), else guessed from age; a surveyed good road has none [hpms]"
+    },
+    {
+     "if": "freeze",
+     "from": [
+      0,
+      0.35
+     ],
+     "to": [
+      1,
+      1.6
+     ],
+     "why": "water freezing in the cracks opens them [fhwa-dim]"
+    }
+   ],
+   "never": [
+    "junction",
+    "bridge"
+   ],
+   "at": "lane_centre",
+   "lie": "any",
+   "distress": true
+  },
+  "slab_oil": {
+   "family": "road",
+   "on": "concrete_road",
+   "about": "Drips where cars stand.",
+   "shape": "stain",
+   "density": {
+    "value": 2,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     0.5,
+     1.4
+    ],
+    "across": [
+     0.3,
+     0.6
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.2,
+    0.4
+   ],
+   "colour": [
+    0.04,
+    0.039,
+    0.038
+   ],
+   "odds": [
+    {
+     "if": "stop",
+     "from": [
+      0,
+      0.1
+     ],
+     "to": [
+      1,
+      4
+     ],
+     "why": "cars wait there and drip"
+    }
+   ],
+   "never": [
+    "junction"
+   ],
+   "at": "lane_centre",
+   "lie": "along"
+  },
+  "gravel_wash": {
+   "family": "ground",
+   "on": "gravel_road",
+   "about": "Fines washed into a wheel rut.",
+   "shape": "dust",
+   "density": {
+    "value": 2,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     1.2,
+     3.5
+    ],
+    "across": [
+     0.3,
+     0.55
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.3,
+    0.55
+   ],
+   "colour": [
+    0.2,
+    0.165,
+    0.12
+   ],
+   "odds": [
+    {
+     "if": "rain",
+     "from": [
+      0,
+      0.6
+     ],
+     "to": [
+      1,
+      1.4
+     ],
+     "why": "water lays fines in the ruts"
+    }
+   ],
+   "never": [
+    "junction"
+   ],
+   "at": "wheel_path",
+   "lie": "along"
+  },
+  "walk_crack": {
+   "family": "road",
+   "on": "sidewalk",
+   "about": "A crack from joint to joint.",
+   "shape": "crack",
+   "density": {
+    "value": 3.5,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     0.9,
+     1.8
+    ],
+    "across": [
+     0.15,
+     0.35
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.35,
+    0.6
+   ],
+   "colour": [
+    0.035,
+    0.033,
+    0.03
+   ],
+   "odds": [
+    {
+     "if": "age",
+     "from": [
+      0.2,
+      0.3
+     ],
+     "to": [
+      0.8,
+      1.6
+     ],
+     "why": "older slabs"
+    },
+    {
+     "if": "freeze",
+     "from": [
+      0,
+      0.35
+     ],
+     "to": [
+      1,
+      1.6
+     ],
+     "why": "water freezing in the cracks opens them [fhwa-dim]"
+    },
+    {
+     "if": "tree",
+     "from": [
+      0,
+      0.8
+     ],
+     "to": [
+      1,
+      1.6
+     ],
+     "why": "roots"
+    }
+   ],
+   "never": [
+    "junction"
+   ],
+   "at": "middle",
+   "lie": "any"
+  },
+  "walk_heave": {
+   "family": "road",
+   "on": "sidewalk",
+   "about": "A lifted joint's shadow line: shading only, no step to trip a wheel.",
+   "shape": "joint_lip",
+   "density": {
+    "value": 0.8,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     1.2,
+     1.8
+    ],
+    "across": [
+     0.05,
+     0.08
+    ],
+    "source": "[ada] 6.4 mm is the most allowed without a ramp"
+   },
+   "strength": [
+    0.4,
+    0.7
+   ],
+   "colour": [
+    0.06,
+    0.058,
+    0.054
+   ],
+   "odds": [
+    {
+     "if": "tree",
+     "from": [
+      0,
+      0.1
+     ],
+     "to": [
+      1,
+      3
+     ],
+     "why": "roots lift slabs"
+    }
+   ],
+   "never": [
+    "junction"
+   ],
+   "at": "middle",
+   "lie": "across"
+  },
+  "walk_spall": {
+   "family": "road",
+   "on": "sidewalk",
+   "about": "A chipped corner or edge.",
+   "shape": "spall",
+   "density": {
+    "value": 1.4,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     0.1,
+     0.35
+    ],
+    "across": [
+     0.08,
+     0.2
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.45,
+    0.8
+   ],
+   "colour": [
+    0.2,
+    0.19,
+    0.17
+   ],
+   "odds": [
+    {
+     "if": "freeze",
+     "from": [
+      0,
+      0.35
+     ],
+     "to": [
+      1,
+      1.6
+     ],
+     "why": "water freezing in the cracks opens them [fhwa-dim]"
+    }
+   ],
+   "never": [
+    "junction"
+   ],
+   "at": "outer_edge",
+   "lie": "any"
+  },
+  "walk_gum": {
+   "family": "road",
+   "on": "sidewalk",
+   "about": "Old gum, dark flat spots.",
+   "shape": "spots",
+   "density": {
+    "value": 5,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     0.4,
+     1.1
+    ],
+    "across": [
+     0.3,
+     0.8
+    ],
+    "source": "(estimate) spots of 20-40 mm"
+   },
+   "strength": [
+    0.25,
+    0.5
+   ],
+   "colour": [
+    0.06,
+    0.058,
+    0.055
+   ],
+   "odds": [
+    {
+     "if": "commercial",
+     "from": [
+      0,
+      0.05
+     ],
+     "to": [
+      1,
+      2.5
+     ],
+     "why": "gum lies where people stand"
+    },
+    {
+     "if": "stop",
+     "from": [
+      0,
+      0.8
+     ],
+     "to": [
+      1,
+      1.5
+     ],
+     "why": "waiting to cross"
+    }
+   ],
+   "never": [
+    "junction"
+   ],
+   "at": "middle",
+   "lie": "any"
+  },
+  "walk_rust": {
+   "family": "road",
+   "on": "sidewalk",
+   "about": "Rust below a post or a grate.",
+   "shape": "stain",
+   "density": {
+    "value": 0.5,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     0.2,
+     0.5
+    ],
+    "across": [
+     0.12,
+     0.3
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.25,
+    0.5
+   ],
+   "colour": [
+    0.2,
+    0.09,
+    0.035
+   ],
+   "odds": [
+    {
+     "if": "rain",
+     "from": [
+      0,
+      0.4
+     ],
+     "to": [
+      1,
+      1.4
+     ],
+     "why": "wet metal rusts"
+    }
+   ],
+   "never": [
+    "junction"
+   ],
+   "at": "outer_edge",
+   "lie": "any"
+  },
+  "walk_weeds": {
+   "family": "ground",
+   "on": "sidewalk",
+   "about": "Weeds in the joint at the walk's outer edge, never in the lane.",
+   "shape": "weeds",
+   "density": {
+    "value": 0.8,
+    "source": "(estimate)",
+    "per": "100 m"
+   },
+   "size_m": {
+    "along": [
+     0.3,
+     1.1
+    ],
+    "across": [
+     0.04,
+     0.09
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.6,
+    0.95
+   ],
+   "colour": [
+    0.07,
+    0.1,
+    0.03
+   ],
+   "odds": [
+    {
+     "if": "rain",
+     "from": [
+      0,
+      0.4
+     ],
+     "to": [
+      1,
+      1.4
+     ],
+     "why": "rain"
+    },
+    {
+     "if": "commercial",
+     "from": [
+      0,
+      1.3
+     ],
+     "to": [
+      1,
+      0.2
+     ],
+     "why": "shops keep theirs clean"
+    },
+    {
+     "if": "age",
+     "from": [
+      0.2,
+      0.4
+     ],
+     "to": [
+      0.8,
+      1.6
+     ],
+     "why": "open joints"
+    }
+   ],
+   "never": [
+    "junction",
+    "lane"
+   ],
+   "at": "outer_edge",
+   "lie": "along",
+   "reach_m": 1.8
+  },
+  "shoulder_stones": {
+   "family": "debris",
+   "on": "shoulder",
+   "about": "A few loose stones on the shoulder.",
+   "mesh": "stone",
+   "density": {
+    "value": 0.5,
+    "source": "(estimate)",
+    "per": "100 m"
+   },
+   "size_m": {
+    "along": [
+     0.03,
+     0.09
+    ],
+    "across": [
+     0.03,
+     0.09
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    1,
+    1
+   ],
+   "colour": [
+    0.22,
+    0.2,
+    0.175
+   ],
+   "odds": [
+    {
+     "if": "slope_above",
+     "from": [
+      0,
+      0.5
+     ],
+     "to": [
+      1,
+      5
+     ],
+     "why": "stones roll down a cut"
+    }
+   ],
+   "never": [
+    "junction",
+    "lane",
+    "bridge"
+   ],
+   "at": "free",
+   "lie": "any",
+   "reach_m": 1.2,
+   "count": [
+    1,
+    4
+   ],
+   "spread_m": 1.2,
+   "draw_m": 70
+  },
+  "tyre_scrap": {
+   "family": "debris",
+   "on": "shoulder",
+   "about": "A piece of truck tread on the shoulder, flat and lying still.",
+   "mesh": "tyre_scrap",
+   "density": {
+    "value": 0.35,
+    "source": "(estimate)",
+    "per": "100 m"
+   },
+   "size_m": {
+    "along": [
+     0.8,
+     1.5
+    ],
+    "across": [
+     0.8,
+     1.2
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    1,
+    1
+   ],
+   "colour": [
+    0.018,
+    0.018,
+    0.019
+   ],
+   "odds": [
+    {
+     "if": "speed_kph",
+     "from": [
+      70,
+      0
+     ],
+     "to": [
+      100,
+      2
+     ],
+     "why": "truck retreads come off at highway speed"
+    },
+    {
+     "if": "traffic",
+     "from": [
+      0.3,
+      0
+     ],
+     "to": [
+      0.8,
+      2
+     ],
+     "why": "many trucks"
+    }
+   ],
+   "never": [
+    "junction",
+    "lane",
+    "bridge"
+   ],
+   "at": "free",
+   "lie": "any",
+   "reach_m": 1.2,
+   "count": [
+    1,
+    2
+   ],
+   "spread_m": 2.5,
+   "draw_m": 110
+  },
+  "twigs": {
+   "family": "debris",
+   "on": "shoulder",
+   "about": "Twigs under roadside trees.",
+   "mesh": "twig",
+   "density": {
+    "value": 0.5,
+    "source": "(estimate)",
+    "per": "100 m"
+   },
+   "size_m": {
+    "along": [
+     0.6,
+     1.4
+    ],
+    "across": [
+     0.6,
+     1.2
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    1,
+    1
+   ],
+   "colour": [
+    0.11,
+    0.08,
+    0.055
+   ],
+   "odds": [
+    {
+     "if": "tree",
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      1,
+      3
+     ],
+     "why": "under trees"
+    }
+   ],
+   "never": [
+    "junction",
+    "lane",
+    "bridge"
+   ],
+   "at": "free",
+   "lie": "any",
+   "reach_m": 1.2,
+   "count": [
+    1,
+    3
+   ],
+   "spread_m": 1.5,
+   "draw_m": 50
+  },
+  "deck_joint": {
+   "family": "road",
+   "on": "bridge_end",
+   "about": "The expansion joint where a deck meets the road.",
+   "shape": "deck_joint",
+   "density": {
+    "value": 0.9,
+    "source": "(estimate)",
+    "per": "end"
+   },
+   "size_m": {
+    "along": [
+     0,
+     0
+    ],
+    "across": [
+     0.06,
+     0.1
+    ],
+    "source": "(estimate) a strip or sliding-plate joint is 25-100 mm wide"
+   },
+   "strength": [
+    0.6,
+    0.85
+   ],
+   "colour": [
+    0.03,
+    0.03,
+    0.031
+   ],
+   "odds": [],
+   "never": [
+    "junction"
+   ],
+   "at": "span",
+   "lie": "across"
+  },
+  "parapet_streak": {
+   "family": "walls",
+   "on": "barrier",
+   "about": "A dark run down a barrier from its top.",
+   "shape": "streak",
+   "density": {
+    "value": 2.2,
+    "source": "(estimate)",
+    "per": "100 m"
+   },
+   "size_m": {
+    "along": [
+     0.4,
+     0.75
+    ],
+    "across": [
+     0.12,
+     0.4
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.3,
+    0.6
+   ],
+   "colour": [
+    0.07,
+    0.066,
+    0.06
+   ],
+   "odds": [
+    {
+     "if": "rain",
+     "from": [
+      0,
+      0.4
+     ],
+     "to": [
+      1,
+      1.5
+     ],
+     "why": "rain"
+    }
+   ],
+   "never": [],
+   "at": "top",
+   "lie": "down"
+  },
+  "parapet_scrape": {
+   "family": "walls",
+   "on": "barrier",
+   "about": "Where a car rubbed along a barrier, at body height.",
+   "shape": "scrape",
+   "density": {
+    "value": 1.0,
+    "source": "(estimate)",
+    "per": "100 m"
+   },
+   "size_m": {
+    "along": [
+     0.6,
+     1.5
+    ],
+    "across": [
+     0.06,
+     0.16
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.4,
+    0.75
+   ],
+   "colour": [
+    0.09,
+    0.088,
+    0.085
+   ],
+   "odds": [
+    {
+     "if": "traffic",
+     "from": [
+      0.1,
+      0.3
+     ],
+     "to": [
+      0.8,
+      1.8
+     ],
+     "why": "more cars"
+    }
+   ],
+   "never": [],
+   "at": "body_height",
+   "lie": "along"
+  },
+  "sill_streak": {
+   "family": "walls",
+   "on": "wall",
+   "about": "Dirt washed off the end of a sill. Replaces the shader's streak under every window.",
+   "shape": "streak",
+   "density": {
+    "value": 2.6,
+    "source": "(estimate)",
+    "per": "100 m"
+   },
+   "size_m": {
+    "along": [
+     0.35,
+     1.0
+    ],
+    "across": [
+     0.08,
+     0.22
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.22,
+    0.5
+   ],
+   "colour": [
+    0.06,
+    0.055,
+    0.048
+   ],
+   "odds": [
+    {
+     "if": "building_age",
+     "from": [
+      0.1,
+      0.15
+     ],
+     "to": [
+      0.9,
+      1.7
+     ],
+     "why": "older buildings"
+    },
+    {
+     "if": "rain",
+     "from": [
+      0,
+      0.5
+     ],
+     "to": [
+      1,
+      1.4
+     ],
+     "why": "rain"
+    }
+   ],
+   "never": [
+    "window",
+    "door"
+   ],
+   "at": "sill_end",
+   "lie": "down",
+   "walls": [
+    "render",
+    "brick",
+    "block",
+    "stone",
+    "concrete"
+   ]
+  },
+  "eave_streak": {
+   "family": "walls",
+   "on": "wall",
+   "about": "A run down from the roof edge.",
+   "shape": "streak",
+   "density": {
+    "value": 1.6,
+    "source": "(estimate)",
+    "per": "100 m"
+   },
+   "size_m": {
+    "along": [
+     0.7,
+     2.2
+    ],
+    "across": [
+     0.15,
+     0.6
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.2,
+    0.45
+   ],
+   "colour": [
+    0.05,
+    0.047,
+    0.04
+   ],
+   "odds": [
+    {
+     "if": "building_age",
+     "from": [
+      0.1,
+      0.15
+     ],
+     "to": [
+      0.9,
+      1.7
+     ],
+     "why": "older buildings"
+    },
+    {
+     "if": "rain",
+     "from": [
+      0,
+      0.5
+     ],
+     "to": [
+      1,
+      1.4
+     ],
+     "why": "rain"
+    }
+   ],
+   "never": [
+    "window",
+    "door"
+   ],
+   "at": "top",
+   "lie": "down",
+   "walls": [
+    "render",
+    "brick",
+    "block",
+    "stone",
+    "concrete"
+   ]
+  },
+  "rust_run": {
+   "family": "walls",
+   "on": "wall",
+   "about": "Rust below a metal flashing or bracket at the top.",
+   "shape": "streak",
+   "density": {
+    "value": 0.5,
+    "source": "(estimate)",
+    "per": "100 m"
+   },
+   "size_m": {
+    "along": [
+     0.4,
+     1.2
+    ],
+    "across": [
+     0.05,
+     0.14
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.3,
+    0.6
+   ],
+   "colour": [
+    0.22,
+    0.085,
+    0.028
+   ],
+   "odds": [
+    {
+     "if": "building_age",
+     "from": [
+      0.1,
+      0.15
+     ],
+     "to": [
+      0.9,
+      1.7
+     ],
+     "why": "older buildings"
+    },
+    {
+     "if": "rain",
+     "from": [
+      0,
+      0.5
+     ],
+     "to": [
+      1,
+      1.4
+     ],
+     "why": "rain"
+    }
+   ],
+   "never": [
+    "window",
+    "door"
+   ],
+   "at": "top",
+   "lie": "down",
+   "walls": [
+    "render",
+    "block",
+    "concrete",
+    "metal"
+   ]
+  },
+  "plaster_loss": {
+   "family": "walls",
+   "on": "wall",
+   "about": "Render fallen off, the coat under it showing.",
+   "shape": "spall",
+   "density": {
+    "value": 0.35,
+    "source": "(estimate)",
+    "per": "100 m"
+   },
+   "size_m": {
+    "along": [
+     0.25,
+     0.9
+    ],
+    "across": [
+     0.2,
+     0.7
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.6,
+    0.9
+   ],
+   "colour": [
+    0.27,
+    0.23,
+    0.19
+   ],
+   "odds": [
+    {
+     "if": "building_age",
+     "from": [
+      0.4,
+      0
+     ],
+     "to": [
+      0.95,
+      2.2
+     ],
+     "why": "only old render lets go"
+    }
+   ],
+   "never": [
+    "window",
+    "door"
+   ],
+   "at": "clear",
+   "lie": "any",
+   "walls": [
+    "render"
+   ]
+  },
+  "brick_chip": {
+   "family": "walls",
+   "on": "wall",
+   "about": "A brick's face broken off by frost.",
+   "shape": "spall",
+   "density": {
+    "value": 0.6,
+    "source": "(estimate)",
+    "per": "100 m"
+   },
+   "size_m": {
+    "along": [
+     0.12,
+     0.3
+    ],
+    "across": [
+     0.06,
+     0.14
+    ],
+    "source": "(estimate) one or two bricks, 194 x 57 mm each"
+   },
+   "strength": [
+    0.5,
+    0.85
+   ],
+   "colour": [
+    0.3,
+    0.16,
+    0.11
+   ],
+   "odds": [
+    {
+     "if": "building_age",
+     "from": [
+      0.1,
+      0.15
+     ],
+     "to": [
+      0.9,
+      1.7
+     ],
+     "why": "older buildings"
+    },
+    {
+     "if": "freeze",
+     "from": [
+      0,
+      0.35
+     ],
+     "to": [
+      1,
+      1.6
+     ],
+     "why": "water freezing in the cracks opens them [fhwa-dim]"
+    }
+   ],
+   "never": [
+    "window",
+    "door"
+   ],
+   "at": "low",
+   "lie": "level",
+   "walls": [
+    "brick"
+   ]
+  },
+  "efflorescence": {
+   "family": "walls",
+   "on": "wall",
+   "about": "White salts the damp brings out of masonry.",
+   "shape": "dust",
+   "density": {
+    "value": 0.5,
+    "source": "(estimate) cause: [bia-23]",
+    "per": "100 m"
+   },
+   "size_m": {
+    "along": [
+     0.5,
+     1.6
+    ],
+    "across": [
+     0.3,
+     0.8
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.2,
+    0.45
+   ],
+   "colour": [
+    0.62,
+    0.6,
+    0.57
+   ],
+   "odds": [
+    {
+     "if": "rain",
+     "from": [
+      0,
+      0.5
+     ],
+     "to": [
+      1,
+      1.4
+     ],
+     "why": "rain"
+    }
+   ],
+   "never": [
+    "window",
+    "door"
+   ],
+   "at": "low",
+   "lie": "level",
+   "walls": [
+    "brick",
+    "block"
+   ]
+  },
+  "peeling": {
+   "family": "walls",
+   "on": "wall",
+   "about": "Paint gone from the boards, the wood grey below.",
+   "shape": "peel",
+   "density": {
+    "value": 0.45,
+    "source": "(estimate)",
+    "per": "100 m"
+   },
+   "size_m": {
+    "along": [
+     0.4,
+     1.3
+    ],
+    "across": [
+     0.2,
+     0.5
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.5,
+    0.85
+   ],
+   "colour": [
+    0.33,
+    0.28,
+    0.22
+   ],
+   "odds": [
+    {
+     "if": "building_age",
+     "from": [
+      0.3,
+      0
+     ],
+     "to": [
+      0.95,
+      2
+     ],
+     "why": "old paint"
+    },
+    {
+     "if": "sun",
+     "from": [
+      0,
+      0.8
+     ],
+     "to": [
+      1,
+      1.4
+     ],
+     "why": "sun"
+    }
+   ],
+   "never": [
+    "window",
+    "door"
+   ],
+   "at": "low",
+   "lie": "level",
+   "walls": [
+    "siding"
+   ]
+  },
+  "splash": {
+   "family": "walls",
+   "on": "wall",
+   "about": "Soil splashed up by rain at the foot.",
+   "shape": "splash",
+   "density": {
+    "value": 2.4,
+    "source": "(estimate)",
+    "per": "100 m"
+   },
+   "size_m": {
+    "along": [
+     0.8,
+     3
+    ],
+    "across": [
+     0.15,
+     0.35
+    ],
+    "source": "(estimate) splash reaches 0.2-0.5 m"
+   },
+   "strength": [
+    0.25,
+    0.5
+   ],
+   "colour": [
+    0.13,
+    0.105,
+    0.075
+   ],
+   "odds": [
+    {
+     "if": "rain",
+     "from": [
+      0,
+      0.5
+     ],
+     "to": [
+      1,
+      1.4
+     ],
+     "why": "rain"
+    }
+   ],
+   "never": [
+    "door"
+   ],
+   "at": "foot",
+   "lie": "level",
+   "walls": [
+    "render",
+    "brick",
+    "siding",
+    "block",
+    "stone",
+    "concrete",
+    "metal"
+   ]
+  },
+  "paint_patch": {
+   "family": "walls",
+   "on": "wall",
+   "about": "A repainted area, a shade off the wall's own colour. No words, ever.",
+   "shape": "patch_paint",
+   "density": {
+    "value": 0.35,
+    "source": "(estimate)",
+    "per": "100 m"
+   },
+   "size_m": {
+    "along": [
+     0.8,
+     2.2
+    ],
+    "across": [
+     0.5,
+     1.3
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.25,
+    0.5
+   ],
+   "colour": [
+    0,
+    0,
+    0
+   ],
+   "odds": [
+    {
+     "if": "building_age",
+     "from": [
+      0.1,
+      0.15
+     ],
+     "to": [
+      0.9,
+      1.7
+     ],
+     "why": "older buildings"
+    }
+   ],
+   "never": [
+    "window",
+    "door"
+   ],
+   "at": "low",
+   "lie": "level",
+   "walls": [
+    "render",
+    "block",
+    "concrete"
+   ],
+   "tone": "host"
+  },
+  "window_crack": {
+   "family": "walls",
+   "on": "wall",
+   "about": "A crack running out from a window's corner.",
+   "shape": "crack",
+   "density": {
+    "value": 0.7,
+    "source": "(estimate)",
+    "per": "100 m"
+   },
+   "size_m": {
+    "along": [
+     0.5,
+     1.3
+    ],
+    "across": [
+     0.1,
+     0.2
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.3,
+    0.55
+   ],
+   "colour": [
+    0.04,
+    0.037,
+    0.034
+   ],
+   "odds": [
+    {
+     "if": "building_age",
+     "from": [
+      0.2,
+      0.1
+     ],
+     "to": [
+      0.9,
+      1.8
+     ],
+     "why": "settling takes years"
+    }
+   ],
+   "never": [
+    "window",
+    "door"
+   ],
+   "at": "window_corner",
+   "lie": "diagonal",
+   "walls": [
+    "render",
+    "block",
+    "concrete",
+    "brick"
+   ]
+  },
+  "shingle_gone": {
+   "family": "roofs",
+   "on": "roof_pitched",
+   "about": "A tab or two blown off.",
+   "shape": "shingles",
+   "density": {
+    "value": 1.2,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     0.15,
+     0.3
+    ],
+    "across": [
+     0.3,
+     0.95
+    ],
+    "source": "[arma] a strip shingle is about 0.91 x 0.30 m"
+   },
+   "strength": [
+    0.6,
+    0.9
+   ],
+   "colour": [
+    0.05,
+    0.047,
+    0.044
+   ],
+   "odds": [
+    {
+     "if": "building_age",
+     "from": [
+      0.1,
+      0.15
+     ],
+     "to": [
+      0.9,
+      1.7
+     ],
+     "why": "older buildings"
+    }
+   ],
+   "never": [],
+   "at": "free",
+   "lie": "down"
+  },
+  "roof_streak": {
+   "family": "roofs",
+   "on": "roof_pitched",
+   "about": "Dark algae down the slope.",
+   "shape": "streak",
+   "density": {
+    "value": 1.6,
+    "source": "(estimate) cause: [arma]",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     1.2,
+     3
+    ],
+    "across": [
+     0.4,
+     1.2
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.2,
+    0.4
+   ],
+   "colour": [
+    0.03,
+    0.032,
+    0.027
+   ],
+   "odds": [
+    {
+     "if": "rain",
+     "from": [
+      0,
+      0.1
+     ],
+     "to": [
+      1,
+      1.8
+     ],
+     "why": "algae needs damp air"
+    }
+   ],
+   "never": [],
+   "at": "free",
+   "lie": "down"
+  },
+  "roof_patch": {
+   "family": "roofs",
+   "on": "roof_flat",
+   "about": "A patch on a flat roof.",
+   "shape": "patch_paint",
+   "density": {
+    "value": 1.0,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     0.8,
+     2.6
+    ],
+    "across": [
+     0.7,
+     1.6
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.3,
+    0.6
+   ],
+   "colour": [
+    0.06,
+    0.06,
+    0.062
+   ],
+   "odds": [
+    {
+     "if": "building_age",
+     "from": [
+      0.1,
+      0.15
+     ],
+     "to": [
+      0.9,
+      1.7
+     ],
+     "why": "older buildings"
+    }
+   ],
+   "never": [],
+   "at": "free",
+   "lie": "any"
+  },
+  "outcrop": {
+   "family": "cliffs",
+   "on": "cliff",
+   "about": "Rock standing out of a steep face, half buried: it breaks the smooth line.",
+   "mesh": "outcrop",
+   "density": {
+    "value": 7,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     0.9,
+     3.4
+    ],
+    "across": [
+     0.7,
+     2.4
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    1,
+    1
+   ],
+   "colour": [
+    0.2,
+    0.185,
+    0.16
+   ],
+   "odds": [
+    {
+     "if": "relief_m",
+     "from": [
+      4.5,
+      0.4
+     ],
+     "to": [
+      14,
+      1.6
+     ],
+     "why": "taller faces"
+    },
+    {
+     "if": "slope_deg",
+     "from": [
+      38,
+      0.5
+     ],
+     "to": [
+      55,
+      1.6
+     ],
+     "why": "bare rock shows where it is steepest"
+    }
+   ],
+   "never": [
+    "lane",
+    "walk"
+   ],
+   "at": "free",
+   "lie": "level",
+   "draw_m": 900,
+   "count": [
+    1,
+    3
+   ],
+   "spread_m": 4
+  },
+  "rock_crack": {
+   "family": "cliffs",
+   "on": "cliff",
+   "about": "A joint in the rock, down the face.",
+   "shape": "gully",
+   "density": {
+    "value": 2.2,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     3,
+     9
+    ],
+    "across": [
+     0.5,
+     1.3
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.45,
+    0.8
+   ],
+   "colour": [
+    0.045,
+    0.042,
+    0.037
+   ],
+   "odds": [
+    {
+     "if": "relief_m",
+     "from": [
+      4.5,
+      0.4
+     ],
+     "to": [
+      14,
+      1.6
+     ],
+     "why": "taller faces"
+    }
+   ],
+   "never": [
+    "lane"
+   ],
+   "at": "free",
+   "lie": "down"
+  },
+  "gully": {
+   "family": "cliffs",
+   "on": "cliff",
+   "about": "A channel cut by running water.",
+   "shape": "gully",
+   "density": {
+    "value": 1.3,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     8,
+     20
+    ],
+    "across": [
+     1.2,
+     2.8
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.4,
+    0.7
+   ],
+   "colour": [
+    0.07,
+    0.06,
+    0.047
+   ],
+   "odds": [
+    {
+     "if": "relief_m",
+     "from": [
+      4.5,
+      0.4
+     ],
+     "to": [
+      14,
+      1.6
+     ],
+     "why": "taller faces"
+    },
+    {
+     "if": "rain",
+     "from": [
+      0,
+      0.5
+     ],
+     "to": [
+      1,
+      1.4
+     ],
+     "why": "rain"
+    }
+   ],
+   "never": [
+    "lane"
+   ],
+   "at": "free",
+   "lie": "down"
+  },
+  "ledges": {
+   "family": "cliffs",
+   "on": "cliff",
+   "about": "Beds of rock as uneven steps across the face.",
+   "shape": "strata",
+   "density": {
+    "value": 2.6,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     2.5,
+     6
+    ],
+    "across": [
+     4,
+     11
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.35,
+    0.65
+   ],
+   "colour": [
+    0.17,
+    0.155,
+    0.13
+   ],
+   "odds": [
+    {
+     "if": "relief_m",
+     "from": [
+      4.5,
+      0.4
+     ],
+     "to": [
+      14,
+      1.6
+     ],
+     "why": "taller faces"
+    }
+   ],
+   "never": [
+    "lane"
+   ],
+   "at": "free",
+   "lie": "down"
+  },
+  "water_streak": {
+   "family": "cliffs",
+   "on": "cliff",
+   "about": "Dark seep lines down the face.",
+   "shape": "streak",
+   "density": {
+    "value": 1.5,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     4,
+     10
+    ],
+    "across": [
+     0.7,
+     2.2
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.35,
+    0.65
+   ],
+   "colour": [
+    0.03,
+    0.029,
+    0.026
+   ],
+   "odds": [
+    {
+     "if": "rain",
+     "from": [
+      0,
+      0.5
+     ],
+     "to": [
+      1,
+      1.4
+     ],
+     "why": "rain"
+    },
+    {
+     "if": "relief_m",
+     "from": [
+      4.5,
+      0.4
+     ],
+     "to": [
+      14,
+      1.6
+     ],
+     "why": "taller faces"
+    }
+   ],
+   "never": [
+    "lane"
+   ],
+   "at": "free",
+   "lie": "down"
+  },
+  "lichen": {
+   "family": "cliffs",
+   "on": "cliff",
+   "about": "Pale lichen spots.",
+   "shape": "lichen",
+   "density": {
+    "value": 1.3,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     0.8,
+     2.4
+    ],
+    "across": [
+     0.8,
+     2
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.4,
+    0.75
+   ],
+   "colour": [
+    0.36,
+    0.35,
+    0.22
+   ],
+   "odds": [
+    {
+     "if": "rain",
+     "from": [
+      0,
+      0.5
+     ],
+     "to": [
+      1,
+      1.4
+     ],
+     "why": "rain"
+    }
+   ],
+   "never": [
+    "lane"
+   ],
+   "at": "free",
+   "lie": "any"
+  },
+  "soil_slip": {
+   "family": "cliffs",
+   "on": "cliff",
+   "about": "Bare soil where the cover slid off.",
+   "shape": "dust",
+   "density": {
+    "value": 1.0,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     5,
+     14
+    ],
+    "across": [
+     2,
+     5
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.35,
+    0.6
+   ],
+   "colour": [
+    0.24,
+    0.185,
+    0.125
+   ],
+   "odds": [
+    {
+     "if": "rain",
+     "from": [
+      0,
+      0.5
+     ],
+     "to": [
+      1,
+      1.4
+     ],
+     "why": "rain"
+    },
+    {
+     "if": "relief_m",
+     "from": [
+      4.5,
+      0.4
+     ],
+     "to": [
+      14,
+      1.6
+     ],
+     "why": "taller faces"
+    }
+   ],
+   "never": [
+    "lane"
+   ],
+   "at": "free",
+   "lie": "down"
+  },
+  "ledge_shrub": {
+   "family": "cliffs",
+   "on": "cliff",
+   "about": "A shrub with a hold on a ledge (CARLA plant, only where that art is installed).",
+   "mesh": "shrub",
+   "density": {
+    "value": 2.2,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     0.6,
+     1.1
+    ],
+    "across": [
+     0.6,
+     1.1
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    1,
+    1
+   ],
+   "colour": [
+    1,
+    1,
+    1
+   ],
+   "odds": [
+    {
+     "if": "rain",
+     "from": [
+      0,
+      0.4
+     ],
+     "to": [
+      1,
+      1.5
+     ],
+     "why": "rain"
+    },
+    {
+     "if": "slope_deg",
+     "from": [
+      40,
+      1.4
+     ],
+     "to": [
+      60,
+      0.4
+     ],
+     "why": "less soil on steeper ground"
+    }
+   ],
+   "never": [
+    "lane",
+    "walk"
+   ],
+   "at": "free",
+   "lie": "any",
+   "draw_m": 350
+  },
+  "scree": {
+   "family": "cliffs",
+   "on": "cliff_foot",
+   "about": "Broken rock lying at the foot it fell from, most of it small.",
+   "mesh": "stone",
+   "density": {
+    "value": 14,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     0.12,
+     0.55
+    ],
+    "across": [
+     0.12,
+     0.5
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    1,
+    1
+   ],
+   "colour": [
+    0.22,
+    0.2,
+    0.175
+   ],
+   "odds": [
+    {
+     "if": "relief_m",
+     "from": [
+      4.5,
+      0.4
+     ],
+     "to": [
+      14,
+      1.6
+     ],
+     "why": "taller faces"
+    }
+   ],
+   "never": [
+    "lane",
+    "walk"
+   ],
+   "at": "free",
+   "lie": "any",
+   "count": [
+    4,
+    11
+   ],
+   "spread_m": 3.2,
+   "draw_m": 220
+  },
+  "boulder": {
+   "family": "cliffs",
+   "on": "cliff_foot",
+   "about": "One big stone among them, well off the road.",
+   "mesh": "outcrop",
+   "density": {
+    "value": 2.2,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     0.6,
+     1.5
+    ],
+    "across": [
+     0.5,
+     1.3
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    1,
+    1
+   ],
+   "colour": [
+    0.21,
+    0.19,
+    0.165
+   ],
+   "odds": [
+    {
+     "if": "relief_m",
+     "from": [
+      4.5,
+      0.4
+     ],
+     "to": [
+      14,
+      1.6
+     ],
+     "why": "taller faces"
+    }
+   ],
+   "never": [
+    "lane",
+    "walk",
+    "verge"
+   ],
+   "at": "free",
+   "lie": "any",
+   "count": [
+    1,
+    1
+   ],
+   "spread_m": 0,
+   "draw_m": 900
+  },
+  "bare_patch": {
+   "family": "ground",
+   "on": "grass",
+   "about": "Worn soil in grass.",
+   "shape": "dust",
+   "density": {
+    "value": 1.6,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     0.7,
+     2.2
+    ],
+    "across": [
+     0.5,
+     1.4
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.3,
+    0.6
+   ],
+   "colour": [
+    0.19,
+    0.145,
+    0.095
+   ],
+   "odds": [
+    {
+     "if": "road_m",
+     "from": [
+      25,
+      1
+     ],
+     "to": [
+      60,
+      0.1
+     ],
+     "why": "spend it where the driver sees it"
+    },
+    {
+     "if": "rain",
+     "from": [
+      0,
+      1.6
+     ],
+     "to": [
+      1,
+      0.7
+     ],
+     "why": "dry ground opens first"
+    }
+   ],
+   "never": [
+    "lane",
+    "walk"
+   ],
+   "at": "free",
+   "lie": "any"
+  },
+  "dead_grass": {
+   "family": "ground",
+   "on": "grass",
+   "about": "A straw-coloured patch.",
+   "shape": "dust",
+   "density": {
+    "value": 1.3,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     0.8,
+     2.6
+    ],
+    "across": [
+     0.6,
+     1.6
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.25,
+    0.5
+   ],
+   "colour": [
+    0.33,
+    0.27,
+    0.14
+   ],
+   "odds": [
+    {
+     "if": "road_m",
+     "from": [
+      25,
+      1
+     ],
+     "to": [
+      60,
+      0.1
+     ],
+     "why": "spend it where the driver sees it"
+    },
+    {
+     "if": "rain",
+     "from": [
+      0,
+      1.6
+     ],
+     "to": [
+      1,
+      0.6
+     ],
+     "why": "drought"
+    }
+   ],
+   "never": [
+    "lane",
+    "walk"
+   ],
+   "at": "free",
+   "lie": "any"
+  },
+  "verge_track": {
+   "family": "ground",
+   "on": "grass",
+   "about": "Two wheel tracks beside the road.",
+   "shape": "tracks",
+   "density": {
+    "value": 0.5,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     4,
+     9
+    ],
+    "across": [
+     0.9,
+     1.0
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.35,
+    0.65
+   ],
+   "colour": [
+    0.15,
+    0.115,
+    0.078
+   ],
+   "odds": [
+    {
+     "if": "road_m",
+     "from": [
+      2,
+      2
+     ],
+     "to": [
+      9,
+      0
+     ],
+     "why": "drivers pull off onto the verge"
+    },
+    {
+     "if": "rain",
+     "from": [
+      0,
+      0.5
+     ],
+     "to": [
+      1,
+      1.4
+     ],
+     "why": "rain"
+    }
+   ],
+   "never": [
+    "lane",
+    "walk"
+   ],
+   "at": "free",
+   "lie": "along"
+  },
+  "field_stones": {
+   "family": "ground",
+   "on": "grass",
+   "about": "Stones in the grass.",
+   "mesh": "stone",
+   "density": {
+    "value": 1.6,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     0.08,
+     0.35
+    ],
+    "across": [
+     0.08,
+     0.3
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    1,
+    1
+   ],
+   "colour": [
+    0.22,
+    0.2,
+    0.175
+   ],
+   "odds": [
+    {
+     "if": "road_m",
+     "from": [
+      25,
+      1
+     ],
+     "to": [
+      60,
+      0.1
+     ],
+     "why": "spend it where the driver sees it"
+    },
+    {
+     "if": "rain",
+     "from": [
+      0,
+      1.8
+     ],
+     "to": [
+      1,
+      0.6
+     ],
+     "why": "thin dry soil shows its stones"
+    }
+   ],
+   "never": [
+    "lane",
+    "walk"
+   ],
+   "at": "free",
+   "lie": "any",
+   "count": [
+    1,
+    4
+   ],
+   "spread_m": 1.8,
+   "draw_m": 220
+  },
+  "soil_stones": {
+   "family": "ground",
+   "on": "soil",
+   "about": "Stones on bare soil.",
+   "mesh": "stone",
+   "density": {
+    "value": 2.6,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     0.06,
+     0.4
+    ],
+    "across": [
+     0.06,
+     0.32
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    1,
+    1
+   ],
+   "colour": [
+    0.22,
+    0.2,
+    0.175
+   ],
+   "odds": [
+    {
+     "if": "road_m",
+     "from": [
+      25,
+      1
+     ],
+     "to": [
+      60,
+      0.1
+     ],
+     "why": "spend it where the driver sees it"
+    }
+   ],
+   "never": [
+    "lane",
+    "walk"
+   ],
+   "at": "free",
+   "lie": "any",
+   "count": [
+    2,
+    6
+   ],
+   "spread_m": 2.2,
+   "draw_m": 220
+  },
+  "soil_rill": {
+   "family": "ground",
+   "on": "soil",
+   "about": "A small rill washed into bare soil.",
+   "shape": "gully",
+   "density": {
+    "value": 0.9,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     2.5,
+     7
+    ],
+    "across": [
+     0.3,
+     0.8
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.3,
+    0.55
+   ],
+   "colour": [
+    0.12,
+    0.095,
+    0.066
+   ],
+   "odds": [
+    {
+     "if": "road_m",
+     "from": [
+      25,
+      1
+     ],
+     "to": [
+      60,
+      0.1
+     ],
+     "why": "spend it where the driver sees it"
+    },
+    {
+     "if": "slope_deg",
+     "from": [
+      3,
+      0
+     ],
+     "to": [
+      15,
+      2
+     ],
+     "why": "water needs a slope"
+    }
+   ],
+   "never": [
+    "lane",
+    "walk"
+   ],
+   "at": "free",
+   "lie": "down"
+  },
+  "sand_drift": {
+   "family": "ground",
+   "on": "sand",
+   "about": "Paler dry sand.",
+   "shape": "dust",
+   "density": {
+    "value": 1.2,
+    "source": "(estimate)",
+    "per": "1000 m2"
+   },
+   "size_m": {
+    "along": [
+     1.2,
+     3.5
+    ],
+    "across": [
+     0.6,
+     1.6
+    ],
+    "source": "(estimate)"
+   },
+   "strength": [
+    0.2,
+    0.4
+   ],
+   "colour": [
+    0.52,
+    0.45,
+    0.33
+   ],
+   "odds": [
+    {
+     "if": "road_m",
+     "from": [
+      25,
+      1
+     ],
+     "to": [
+      60,
+      0.1
+     ],
+     "why": "spend it where the driver sees it"
+    }
+   ],
+   "never": [
+    "lane",
+    "walk"
+   ],
+   "at": "free",
+   "lie": "any"
+  }
+ }
+}

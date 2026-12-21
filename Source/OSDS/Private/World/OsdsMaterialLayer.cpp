@@ -249,6 +249,7 @@ namespace OsdsMaterialLayer
 		{
 		case 1: return BrickCommon;
 		case 2: // lap siding: vinyl in most of the North and Northwest (US Census Survey of Construction), painted wood the rest
+			if (In.WoodShare >= 0.f) return Pick3(1.f - In.WoodShare, 0.f) == 0 ? VinylSiding : WoodSidingPainted;
 			return Pick3(In.Band == 0 || In.Band == 4 ? 0.65f : 0.5f, 0.f) == 0 ? VinylSiding : WoodSidingPainted;
 		case 3: return ConcretePainted;
 		case 4: return StoneLimestone;

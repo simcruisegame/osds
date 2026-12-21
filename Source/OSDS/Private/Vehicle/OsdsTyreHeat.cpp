@@ -43,6 +43,10 @@ namespace
 	constexpr double DiscM2PerKg = 0.04;
 	/** Oxidised cast iron emissivity (estimate, 0.5-0.6 in handbooks); Stefan-Boltzmann constant. */
 	constexpr double DiscEmissivity = 0.55;
+	// Disc to wheel rim to the tyre's air: the hub, the bell and the rim conduct and radiate the
+	// brake's heat into the wheel (race teams use the brake ducts to steer it into the tyres).
+	// 3 W/K (estimate: a few kW from a 1000 C carbon disc, a few hundred W from a 300 C road disc).
+	constexpr double DiscToRimWPerK = 3.0;
 	constexpr double Sigma = 5.670374e-8;
 	constexpr double ZeroC = 273.15;
 	constexpr double AtmospherePsi = 14.696;
@@ -59,6 +63,9 @@ namespace OsdsTyreHeat
 	void Step(FOsdsWheelHeat& Heat, const FOsdsCarDefinition& Car, const FInput& In, double DtS)
 	{
 		if (!(DtS > 0.0)) return;
+		// Wear: the tread's volume loss in proportion to the friction energy (Schallamach and Turner,
+		// "The wear of slipping wheels", Wear 3 (1960); Grosch's abradability), all of the slide power.
+		Heat.TreadWear += FMath::Max(In.SlidePowerW, 0.0) * DtS / (FMath::Max(Car.TyreTreadEnergyMJ, 0.1) * 1.0e6);
 		const double R = FMath::Max(Car.TireFreeRadiusM(), 0.2);
 		const double W = FMath::Max(Car.TireSectionWidthM, 0.12);
 		const double Band = UE_DOUBLE_TWO_PI * R * W;
@@ -77,7 +84,8 @@ namespace OsdsTyreHeat
 		const double Slide = FMath::Max(In.SlidePowerW, 0.0) * SlideIntoTyre;
 		const double SoftRoll = FMath::Pow(FMath::Clamp(In.PressureRatio, 0.3, 3.0), PressureRollExponent);
 		const double Roll = In.bContact ? Car.RollingResistanceCoefficient * FMath::Max(In.LoadN, 0.0) * FMath::Abs(In.SpeedMps) * SoftRoll : 0.0;
-		const double RoadC = In.AirC;  // no sun on the road yet (estimate)
+		// The road in the sun is warmer than the air (OsdsSurfaces::RoadTemperatureC), at night about the same.
+		const double RoadC = In.RoadC > -500.0 ? In.RoadC : In.AirC;
 
 		// The disc: brake power in; convection (a vented disc at speed, estimate) and radiation out.
 		const double DiscKg = FMath::Max(In.bFront ? Car.FrontBrakeDiscKg : Car.RearBrakeDiscKg, 1.0);
@@ -97,10 +105,12 @@ namespace OsdsTyreHeat
 				- SkinToAir * (Heat.SurfaceC - In.AirC) - SkinToRoad * (Heat.SurfaceC - RoadC);
 			const double QCore = Slide * (1.0 - SlideIntoSkin) + Roll + SkinToCore * (Heat.SurfaceC - Heat.CoreC)
 				- CoreToAir * (Heat.CoreC - In.AirC) - CoreToGas * (Heat.CoreC - Heat.GasC);
-			const double QGas = CoreToGas * (Heat.CoreC - Heat.GasC);
+			// One way: a cool rim's loss to the air is already in the sidewall's convection (estimate).
+			const double QRim = DiscToRimWPerK * FMath::Max(Heat.BrakeC - Heat.GasC, 0.0);
+			const double QGas = CoreToGas * (Heat.CoreC - Heat.GasC) + QRim;
 			const double Tk = Heat.BrakeC + ZeroC;
 			const double QDisc = FMath::Max(In.BrakePowerW, 0.0) - DiscToAir * (Heat.BrakeC - In.AirC)
-				- DiscEmissivity * Sigma * DiscArea * (Tk * Tk * Tk * Tk - Ta * Ta * Ta * Ta);
+				- DiscEmissivity * Sigma * DiscArea * (Tk * Tk * Tk * Tk - Ta * Ta * Ta * Ta) - QRim;
 			Heat.SurfaceC += QSkin * H / SkinHeat;
 			Heat.CoreC += QCore * H / CoreHeat;
 			Heat.GasC += QGas * H / GasHeat;
@@ -118,7 +128,15 @@ namespace OsdsTyreHeat
 		const double D = FMath::Sign(T - Car.TyreBestTempC) * FMath::Max(FMath::Abs(T - Car.TyreBestTempC) - Half, 0.0);
 		const double Window = D < 0.0 ? Car.TyreColdWindowC : Car.TyreHotWindowC;
 		const double X = D / FMath::Max(Window, 1.0);
-		return FMath::Clamp(1.0 - 0.1 * X * X, 0.7, 1.0);
+		return FMath::Clamp(1.0 - 0.1 * X * X, 0.7, 1.0) * WearGripScale(Car, Heat.TreadWear);
+	}
+
+	double WearGripScale(const FOsdsCarDefinition& Car, double TreadWear)
+	{
+		// Linear over the tread (estimate), then on the cords half the grip per tread's worth more, to a 0.5 floor (estimate).
+		const double Loss = FMath::Clamp(Car.TyreWornGripLoss, 0.0, 0.5);
+		const double W = FMath::Max(TreadWear, 0.0);
+		return FMath::Max(1.0 - Loss * FMath::Min(W, 1.0) - 0.5 * FMath::Max(W - 1.0, 0.0), 0.5);
 	}
 
 	double HotPressurePsi(double ColdPsi, double GasC)
@@ -131,7 +149,14 @@ namespace OsdsTyreHeat
 	{
 		const double Span = FMath::Max(Car.BrakeFadeEndC - Car.BrakeFadeStartC, 1.0);
 		const double F = FMath::Clamp((DiscC - Car.BrakeFadeStartC) / Span, 0.0, 1.0);
-		return 1.0 - (1.0 - Car.BrakeFadeFloor) * F;
+		const double Hot = 1.0 - (1.0 - Car.BrakeFadeFloor) * F;
+		// A cold carbon disc and pad: friction rises with temperature into the working range.
+		if (Car.BrakeColdFullC > 20.0)
+		{
+			const double Warmth = FMath::Clamp((DiscC - 20.0) / (Car.BrakeColdFullC - 20.0), 0.0, 1.0);
+			return Hot * FMath::Lerp(FMath::Clamp(Car.BrakeColdScale, 0.1, 1.0), 1.0, Warmth);
+		}
+		return Hot;
 	}
 
 	FOsdsWheelHeat Warm(const FOsdsCarDefinition& Car)
@@ -139,7 +164,8 @@ namespace OsdsTyreHeat
 		FOsdsWheelHeat H;
 		H.SurfaceC = H.CoreC = Car.TyreBestTempC;
 		H.GasC = Car.TyreBestTempC;
-		H.BrakeC = 150.0;
+		// Carbon works hot: a measured car's discs were in their working range.
+		H.BrakeC = FMath::Max(150.0, Car.BrakeColdFullC);
 		return H;
 	}
 
@@ -147,6 +173,16 @@ namespace OsdsTyreHeat
 	{
 		FOsdsWheelHeat H;
 		H.SurfaceC = H.CoreC = H.GasC = H.BrakeC = AirC;
+		return H;
+	}
+
+	FOsdsWheelHeat Parked(const FOsdsCarDefinition& Car, double AirC)
+	{
+		FOsdsWheelHeat H = AtAir(AirC);
+		if (Car.TyreBlanketC > AirC)
+		{
+			H.SurfaceC = H.CoreC = H.GasC = Car.TyreBlanketC;
+		}
 		return H;
 	}
 }

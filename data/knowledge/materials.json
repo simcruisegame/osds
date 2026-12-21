@@ -477,7 +477,7 @@
    "ior": {"value": 1.5, "source": "physicallybased"},
    "f0": {"value": 0.04, "source": "(derived) ((n-1)/(n+1))^2 of ior"},
    "roughness": {"value": 0.7, "source": "(estimate)"},
-   "library": ["ambientcg:Concrete002", "polyhaven:concrete_pavement", "carla:Static/GenericMaterials/Sidewalk/MI_Sidewalk_11"],
+   "library": ["ambientcg:Concrete002", "polyhaven:concrete_pavement", "carla:Static/GenericMaterials/Sidewalk/MI_Sidewalk_11", "carla:Static/GenericMaterials/Gutters_Curbs/Curb/MI_CurbDirty01"],
    "wet": {
     "albedo_scale": {"value": 0.6, "source": "(estimate); lbnl-concrete"},
     "roughness": {"value": 0.2, "source": "(estimate)"}
@@ -548,7 +548,7 @@
    "retroreflection_wet_scale": {"value": 0.2, "source": "(estimate)"},
    "bead_ior": {"value": 1.5, "source": "txdot-beads"},
    "thickness_m": {"value": 0.002, "source": "(estimate)"},
-   "library": ["carla:Static/GenericMaterials/Roads/MI_Road_Asphalt_B_LaneMarkingWhite"],
+   "library": ["carla:Static/GenericMaterials/Roads/MI_Road_Asphalt_B_LaneMarkingWhite", "carla:Static/GenericMaterials/Roads/MI_Road_Rural_A_LaneMarkingWhite"],
    "wet": {
     "albedo_scale": {"value": 0.85, "source": "(estimate)"},
     "roughness": {"value": 0.1, "source": "(estimate)"}
@@ -586,7 +586,7 @@
    "retroreflection_wet_scale": {"value": 0.2, "source": "(estimate)"},
    "bead_ior": {"value": 1.5, "source": "txdot-beads"},
    "thickness_m": {"value": 0.002, "source": "(estimate)"},
-   "library": ["carla:Static/GenericMaterials/Roads/MI_Road_Asphalt_B_LaneMarkingYellow"],
+   "library": ["carla:Static/GenericMaterials/Roads/MI_Road_Asphalt_B_LaneMarkingYellow", "carla:Static/GenericMaterials/Roads/MI_Road_Rural_A_LaneMarkingYellow"],
    "wet": {
     "albedo_scale": {"value": 0.85, "source": "(estimate)"},
     "roughness": {"value": 0.1, "source": "(estimate)"}
@@ -1031,7 +1031,7 @@
     "albedo_linear": {"value": [0.3, 0.28, 0.25], "source": "(estimate)"},
     "joint_width_m": {"value": 0.01, "source": "(estimate)"}
    },
-   "library": ["ambientcg:Bricks077", "polyhaven:painted_worn_brick", "carla:Static/GenericMaterials/Facade/MI_Brick01"],
+   "library": ["ambientcg:Bricks077", "polyhaven:painted_worn_brick", "carla:Static/GenericMaterials/Facade/MI_Brick01", "carla:Static/GenericMaterials/Facade/MI_Brick02", "carla:Static/GenericMaterials/Facade/MI_Brick03"],
    "wet": {
     "albedo_scale": {"value": 0.6, "source": "(estimate)"},
     "roughness": {"value": 0.35, "source": "(estimate)"}

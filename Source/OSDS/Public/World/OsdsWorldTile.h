@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "World/OsdsTileBuilder.h"
+#include "World/OsdsBrush.h"
 #include "OsdsWorldTile.generated.h"
 
 class UProceduralMeshComponent;
@@ -13,6 +14,7 @@ class UTextRenderComponent;
 class UStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UTexture2D;
+class UPrimitiveComponent;
 class UOsdsWorldResources;
 
 /**
@@ -90,11 +92,29 @@ public:
 	void SurfaceGripAtFace(int32 FaceIndex, float& OutDryGrip, float& OutWetLoss) const;
 	/** The same, with what the face is (EOsdsSurfaceKind). */
 	void SurfaceAtFace(int32 FaceIndex, float& OutDryGrip, float& OutWetLoss, uint8& OutKind) const;
+	/**
+	 * What a tyre stands on in detail (EOsdsSurfaceType) under a collision face, and the thin strip under a tread
+	 * footprint RadiusM about a ground point (world cm): painted lines and sealed cracks, with the share of the
+	 * footprint on it (OsdsSurfaceStrips). Safe to call from the physics thread.
+	 */
+	void SurfaceTypeAt(int32 FaceIndex, const FVector& GroundCm, double RadiusM, uint8& OutType, uint8& OutStrip, float& OutStripShare) const;
 	/** How deep (m) drawn water stands over a point of the ground (world cm), 0 on land. Any thread. */
 	double WaterDepthM(const FVector& GroundCm) const;
+	/** How far down (m) the road is at a point (world cm) in a pothole the Brush painted (OsdsBrush::DipM), 0 elsewhere. Any thread. */
+	double BrushDipM(const FVector& GroundCm) const;
+	/** Whether the Brush painted this tile when it was built. */
+	bool HasBrushPaint() const { return bBrushPainted; }
+	/** osds.Brush and its families again: the marks, the things and the old shader layers they replace. */
+	void ApplyBrushSwitches();
 
 	/** The layer of a collision face (FHitResult::FaceIndex of a complex trace on Mesh); Count when it is not known. */
 	EOsdsTileLayer LayerAtFace(int32 FaceIndex) const;
+
+	/**
+	 * The world build view (UOsdsWorldBuildView): draws only the first Shown of EOsdsBuildLayer, the rest in
+	 * Hidden and the ground in Bare while it has no photograph yet. All layers: the tile's own materials again.
+	 */
+	void ShowBuildLayers(int32 Shown, UMaterialInterface* Hidden, UMaterialInterface* Bare);
 
 	/** Night lighting of the tile's materials, 0..1: lit windows and street-light lenses (neon brightens). */
 	void SetLightsOn(float Amount, float Day = 1.f); // Day: outdoor light, 1 in full sun
@@ -133,11 +153,20 @@ public:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<AActor>> ParkedCars;
 
+	/** The Brush's marks (cut-out pieces) and things (one instanced component per mesh, distance and family). */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UPrimitiveComponent>> BrushComponents;
+
 private:
 	FIntPoint TileId = FIntPoint::ZeroValue;
 	TSharedPtr<FOsdsTileBuild> Build;
 	mutable bool bCollisionReady = false;
 	float LightsOn = 0.f;
+	bool bBrushPainted = false;
+	/** Per BrushComponents entry: its family (OsdsBrush::EFamily), or 0xFF for a piece of marks. */
+	TArray<uint8> BrushFamilies;
+	/** Whether the build view shows the small things (ShowBuildLayers). */
+	bool bBrushShown = true;
 	float DayLevel = 1.f;
 	TArray<FOsdsParkedCar> ParkedWaiting;
 	/** Static mesh slot -> tile layer. */
@@ -154,10 +183,20 @@ private:
 		TArray<uint8> Layer;
 		int32 AsphaltFirstFace = -1;
 		TBitArray<> GravelAsphalt;
+		/** EOsdsSurfaceType per face of the asphalt and concrete layers (FOsdsTileBuild::AsphaltSurface, ConcreteSurface). */
+		TArray<uint8> AsphaltType;
+		int32 ConcreteFirstFace = -1;
+		TArray<uint8> ConcreteType;
+		/** The painted lines (the Paint layer's triangles, tile metres) for the tread, and the texture anchor (m) the
+		 *  asphalt shader draws its sealed cracks about. */
+		TSharedPtr<const struct FOsdsPaintGrid, ESPMode::ThreadSafe> Paint;
+		FVector2d AnchorM = FVector2d::ZeroVector;
 		/** FOsdsTileBuild::WaterLevels. */
 		TArray<float> WaterLevels;
 		int32 WaterCells = 0;
 		double TileSizeM = 0.0;
+		/** FOsdsBrushPaint::Bumps. */
+		TArray<FOsdsBrushBump> Bumps;
 	};
 	TSharedPtr<const FSurfaceMap, ESPMode::ThreadSafe> SurfaceMap;
 	mutable FCriticalSection SurfaceLock;

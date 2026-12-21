@@ -769,6 +769,25 @@ bool FOsdsRoofColourTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("a 3 m shed is too small to read"), OsdsTileDetail::RoofColourFromAerial(X, Shed, C));
 	const OsdsTileDetail::FContext NoPhoto{ Data, Build, Side, 25.0, -80.0, {}, {}, {}, nullptr, nullptr };
 	TestFalse(TEXT("no photograph: the rules"), OsdsTileDetail::RoofColourFromAerial(NoPhoto, Roof, C));
+	// The sharp photograph of the tile alone wins over the blurred one: a grey roof, its south half under a tree, a
+	// shaded strip, a red gutter round the edge. None of those colour it; a roof all under leaves is left to the rules.
+	FOsdsAerialImage Own;
+	Own.Width = Own.Height = 1024;
+	Own.Pixels.Init(FColor(70, 110, 45), 1024 * 1024);
+	for (int32 y = 0; y < 1024; ++y)
+	for (int32 x = 0; x < 1024; ++x)
+	{
+		const double Mx = (x + 0.5) * Side / 1024.0, My = (y + 0.5) * Side / 1024.0;
+		if (Mx < 255.0 || Mx > 295.0 || My < 255.0 || My > 295.0) continue;
+		const double Edge = FMath::Min(FMath::Min(Mx - 255.0, 295.0 - Mx), FMath::Min(My - 255.0, 295.0 - My));
+		Own.Pixels[y * 1024 + x] = Edge < 1.0 ? FColor(200, 40, 40) : My > 277.0 ? FColor(60, 95, 40) : Mx < 263.0 ? FColor(30, 30, 34) : FColor(150, 150, 150);
+	}
+	const OsdsTileDetail::FContext Both{ Data, Build, Side, 25.0, -80.0, {}, {}, {}, nullptr, &Img, &Own };
+	FLinearColor Sharp;
+	TestTrue(TEXT("the sharp photograph is read"), OsdsTileDetail::RoofColourFromAerial(Both, Roof, Sharp));
+	TestTrue(*FString::Printf(TEXT("the open grey roof, not its edge, tree or shade (%.3f %.3f %.3f)"), Sharp.R, Sharp.G, Sharp.B), Sharp.Equals(FLinearColor::FromSRGBColor(FColor(150, 150, 150)), 0.01f));
+	const TArray<FVector2d> Grove = { FVector2d(400, 400), FVector2d(420, 400), FVector2d(420, 420), FVector2d(400, 420) };
+	TestFalse(TEXT("a roof under leaves gives no colour"), OsdsTileDetail::RoofColourFromAerial(Both, Grove, Sharp));
 	const FLinearColor Fallback(0.1f, 0.2f, 0.3f);
 	const FLinearColor Mapped(FColor::FromHex(TEXT("AABBCC")));
 	TestTrue(TEXT("short mapped hex"), OsdsTileDetail::ResolveRoofColour(NoPhoto, Roof, TEXT("#abc"), true, Fallback).Equals(Mapped));

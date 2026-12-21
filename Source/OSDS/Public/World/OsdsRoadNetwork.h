@@ -4,6 +4,9 @@
 
 #include "CoreMinimal.h"
 
+struct FOsdsTrackFrame;
+struct FOsdsTrackSurface;
+
 struct FOsdsTileData;
 
 /**
@@ -313,6 +316,9 @@ public:
 	/** Lowest surface height of a station's full cross-section. */
 	double LowestSurface(int32 RibbonIndex, int32 I) const;
 
+	/** Inside a banked oval's bottom edge (OsdsTracks::ApronAt): the height the ground takes there and how much. */
+	bool OvalApronAt(const FVector2d& P, double& OutZ, double& OutWeight) const;
+
 	/** Stats for logs and tests. */
 	int32 NumStations() const;
 
@@ -327,6 +333,9 @@ private:
 	/** The join pass only: a race track's end on a Seam reaches on this far for FindCarriagewayAtHeight
 	 *  (the track goes on in the next tile; a road course's end section leans across the seam over it). */
 	double OpenEndReachM = 0.0;
+	/** A banked oval in this tile: its frame and its one surface (OsdsTracks::SurfaceFor), for the ground. */
+	TSharedPtr<const FOsdsTrackFrame> OvalFrame;
+	TSharedPtr<const FOsdsTrackSurface> OvalSurface;
 	TMap<FIntPoint, TArray<TPair<int32, int32>>> Bins; // (ribbon, segment start)
 	void AddToBins(int32 RibbonIndex);
 };

@@ -1,11 +1,16 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
+#include "HAL/IConsoleManager.h"
+#include "Misc/ScopeExit.h"
 #include "Misc/AutomationTest.h"
 #include "MeshCardBuild.h"
 #include "StaticMeshResources.h"
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "HAL/IConsoleManager.h"
+#include "World/OsdsFacade.h"
+#include "World/OsdsWallMix.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsTileData.h"
@@ -106,6 +111,8 @@ bool FOsdsWallMaterialTest::RunTest(const FString& Parameters)
 {
 	using namespace OsdsTileDetail;
 	namespace M = OsdsWallMaterial;
+	// The 4.2 regional rules, what osds.World.WallMix 0 gives; the surveys' mix has its own test below.
+	TGuardValue<bool> OldRules(OsdsWallMix::bEnabled, false);
 	// Data wins: a mapped material is drawn as it is, whatever the region says.
 	{
 		FWallMaterialInput In;
@@ -190,6 +197,215 @@ bool FOsdsWallMaterialTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWallMixTest, "OSDS.World.Buildings.WallMix", OsdsBuildingTest::Flags)
+bool FOsdsWallMixTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsWallMix;
+	namespace M = OsdsWallMaterial;
+	// The state under a place, and the two halves of California.
+	const struct { const TCHAR* Area; double Lat, Lon; } Places[] = {
+		{ TEXT("C1"), 37.802, -122.419 }, { TEXT("C1"), 36.27, -121.81 }, { TEXT("C2"), 38.58, -121.49 }, { TEXT("C2"), 34.05, -118.24 }, { TEXT("C2"), 32.72, -117.16 },
+		{ TEXT("NY"), 40.73, -73.99 }, { TEXT("DC"), 38.9, -77.03 }, { TEXT("GA"), 33.75, -84.39 }, { TEXT("AZ"), 33.45, -112.07 }, { TEXT("AZ"), 36.98, -110.1 }, { TEXT("UT"), 40.76, -111.89 }, { TEXT("OH"), 39.96, -83.0 },
+		{ TEXT("NE"), 40.81, -96.68 }, { TEXT("ME"), 45.25, -69.2 }, { TEXT("FL"), 25.78, -80.13 }, { TEXT("WA"), 47.61, -122.33 }, { TEXT("HI"), 21.31, -157.86 }, { TEXT("AK"), 61.2, -149.9 } };
+	for (const auto& P : Places) TestEqual(*FString::Printf(TEXT("the state at %.2f, %.2f"), P.Lat, P.Lon), AreaAt(P.Lat, P.Lon), FString(P.Area));
+	auto House = [](int32 Year, double HeightM = 7.0) { FBuilding B; B.Use = EUse::House; B.YearBuilt = Year; B.HeightM = HeightM; return B; };
+	const FPlace Sf{ 37.802, -122.419 }, Sacramento{ 38.58, -121.49 }, Columbus{ 39.96, -83.0 }, Phoenix{ 33.45, -112.07 }, Atlanta{ 33.75, -84.39 }, Portland{ 45.52, -122.68 };
+	// Every place, use and age gives whole, finite shares.
+	for (const auto& P : Places)
+	for (int32 U = 0; U <= static_cast<int32>(EUse::Other); ++U)
+	for (const int32 Year : { 0, 1905, 1965, 2005 })
+	for (const double HeightM : { 4.0, 12.0, 60.0 })
+	for (const TCHAR* Construction : { TEXT(""), TEXT("wood"), TEXT("masonry"), TEXT("steel"), TEXT("concrete") })
+	{
+		FBuilding B; B.Use = static_cast<EUse>(U); B.YearBuilt = Year; B.HeightM = HeightM; B.Construction = Construction;
+		const FShares S = SharesFor({ P.Lat, P.Lon }, B);
+		float Sum = 0.f; bool bOk = true;
+		for (const float V : S.P) { Sum += V; bOk &= V >= 0.f && FMath::IsFinite(V); }
+		if (!bOk || !FMath::IsNearlyEqual(Sum, 1.f, 1e-3f) || S.WoodOfSiding < 0.f || S.WoodOfSiding > 1.f) AddError(FString::Printf(TEXT("bad shares at %s, use %d, %d, %.0f m, %s"), P.Area, U, Year, HeightM, Construction));
+	}
+	// What the survey counted: wood leads in San Francisco's old houses, stucco in the Sunset's and the valley's.
+	const FShares SfOld = SharesFor(Sf, House(1905)), SfMid = SharesFor(Sf, House(1955)), Valley = SharesFor(Sacramento, House(2005));
+	TestTrue(TEXT("old San Francisco mostly wood"), SfOld.P[M::Siding] > 0.45f && SfOld.WoodOfSiding > 0.8f);
+	TestTrue(TEXT("... with stucco second"), SfOld.P[M::Render] > 0.25f);
+	TestTrue(TEXT("mid-century San Francisco mostly stucco"), SfMid.P[M::Render] > SfMid.P[M::Siding]);
+	TestTrue(TEXT("the new valley stucco"), Valley.P[M::Render] > 0.7f);
+	TestTrue(TEXT("Columbus siding, mostly not wood"), SharesFor(Columbus, House(2000)).P[M::Siding] > 0.6f && SharesFor(Columbus, House(2000)).WoodOfSiding < 0.3f);
+	TestTrue(TEXT("Columbus mid-century has brick"), SharesFor(Columbus, House(1960)).P[M::Brick] > 0.28f);
+	TestTrue(TEXT("Atlanta mid-century brick"), SharesFor(Atlanta, House(1965)).P[M::Brick] > 0.45f);
+	TestTrue(TEXT("Phoenix stucco"), SharesFor(Phoenix, House(2000)).P[M::Render] > 0.7f);
+	TestTrue(TEXT("Portland siding"), SharesFor(Portland, House(0)).P[M::Siding] > 0.8f);
+	FBuilding Shed; Shed.Use = EUse::Warehouse; Shed.YearBuilt = 2000; Shed.HeightM = 9.0;
+	TestTrue(TEXT("new warehouses mostly metal"), SharesFor(Columbus, Shed).P[M::Metal] > 0.45f);
+	FBuilding Tower; Tower.Use = EUse::Office; Tower.YearBuilt = 1930; Tower.HeightM = 60.0;
+	TestTrue(TEXT("old towers in masonry, no siding"), SharesFor({ 40.75, -73.99 }, Tower).P[M::Brick] > 0.4f && SharesFor({ 40.75, -73.99 }, Tower).P[M::Siding] < 0.01f);
+	FBuilding Tiled = House(1930); Tiled.bTileRoofSeen = true;
+	TestTrue(TEXT("a tile roof makes stucco likelier"), SharesFor(Sf, Tiled).P[M::Render] > SharesFor(Sf, House(1930)).P[M::Render] + 0.15f);
+
+	// Neighbours differ: a row of forty old houses, each told the two before it; and the paints are many.
+	for (const FPlace& P : { Sf, Sacramento, Columbus, Phoenix })
+	{
+		TArray<FLinearColor> Row;
+		int32 Alike = 0;
+		TSet<int32> Tones;
+		for (int32 k = 0; k < 40; ++k)
+		{
+			const int32 Near = FMath::Min(k, 2);
+			const FLinearColor C = ColourFor(P, House(1925), M::Render, false, HashCombine(k * 7919u, 5u), nullptr, TConstArrayView<FLinearColor>(Row.GetData() + k - Near, Near));
+			if (k > 0 && PaintDistance(C, Row.Last()) < 0.08f) ++Alike;
+			const FColor S = C.ToFColorSRGB();
+			Tones.Add((S.R / 24) * 256 + (S.G / 24) * 16 + S.B / 24);
+			TestTrue(TEXT("a paint's albedo"), C.GetLuminance() > 0.02f && C.GetLuminance() < 1.0f);
+			Row.Add(C);
+		}
+		TestTrue(*FString::Printf(TEXT("few neighbours alike (%d of 39)"), Alike), Alike <= 4);
+		TestTrue(*FString::Printf(TEXT("many tones (%d)"), Tones.Num()), Tones.Num() >= 8);
+	}
+	TestTrue(TEXT("the climate's sand palette gives way"), IsClimateGuess(TEXT("palette:california_stucco")));
+	TestFalse(TEXT("a style's palette stays"), IsClimateGuess(TEXT("palette:adobe_earth")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsMappedWallTest, "OSDS.World.Buildings.MappedWallWins", OsdsBuildingTest::Flags)
+bool FOsdsMappedWallTest::RunTest(const FString& Parameters)
+{
+	// A fact beats a guess: a building with a blue mapped wall keeps it where the region has a palette of its own
+	// (San Francisco, Phoenix), on Ocean Drive among the deco hotels, and as a tower; with the wall mix on and off.
+	const struct { const TCHAR* What; double Lat, Lon, HeightM; const TCHAR* Use; } Cases[] = {
+		{ TEXT("San Francisco house"), 37.76, -122.49, 7.0, TEXT("house") }, { TEXT("Phoenix house"), 33.45, -112.07, 5.5, TEXT("house") },
+		{ TEXT("Ocean Drive hotel"), 25.78, -80.131, 12.0, TEXT("hotel") }, { TEXT("Miami Beach tower"), 25.80, -80.126, 70.0, TEXT("apartments") } };
+	for (const bool bMix : { true, false })
+	for (const auto& Case : Cases)
+	{
+		TGuardValue<bool> Mix(OsdsWallMix::bEnabled, bMix);
+		auto BlueWalls = [&Case](const TCHAR* Mapped)
+		{
+			constexpr double SideM = 500.0;
+			FOsdsTileData Data;
+			// The tile itself lies in the open Atlantic, so no shipped place record (a photograph's colour wins, rightly) stands on it.
+			const FVector2d T = OsdsGeo::LonLatToTile(-70.0, 30.0);
+			Data.Id = FIntPoint(FMath::FloorToInt(T.X), FMath::FloorToInt(T.Y));
+			FOsdsBuildingRow& Row = Data.Buildings.AddDefaulted_GetRef();
+			Row.Ring = { FVector2d(0.5, 0.5), FVector2d(0.53, 0.5), FVector2d(0.53, 0.525), FVector2d(0.5, 0.525) };
+			Row.Centre = FVector2d(0.515, 0.5125);
+			Row.HeightM = Case.HeightM; Row.Use = Case.Use; Row.WallColour = Mapped;
+			FOsdsTileBuild Build;
+			Build.TileSizeM = SideM;
+			const OsdsTileDetail::FContext Context = { Data, Build, SideM, Case.Lat, Case.Lon,
+				[](const FVector2d&) { return true; }, [](const FVector2d&) { return false; }, [](const FVector2d&) { return false; } };
+			OsdsTileDetail::BuildBuildings(Context);
+			const FOsdsMeshData& Mesh = Build.Layer(EOsdsTileLayer::Building);
+			int32 Walls = 0, Blue = 0;
+			for (int32 i = 0; i < Mesh.Positions.Num(); ++i)
+			{
+				const float Kind = FMath::RoundToFloat(Mesh.UV1[i].X);
+				if (Kind != OsdsSurfaceKind::Wall && Kind != OsdsSurfaceKind::WallFront) continue;
+				++Walls;
+				Blue += Mesh.Colors[i].B > 1.8f * Mesh.Colors[i].R && Mesh.Colors[i].B > 1.2f * Mesh.Colors[i].G;
+			}
+			return Walls > 0 ? static_cast<double>(Blue) / Walls : -1.0;
+		};
+		const double Share = BlueWalls(TEXT("#3060c0")), Without = BlueWalls(TEXT(""));
+		TestTrue(*FString::Printf(TEXT("%s, mix %d: the mapped blue stays (%.2f of the walls)"), Case.What, bMix ? 1 : 0, Share), Share > 0.9);
+		TestTrue(*FString::Printf(TEXT("%s, mix %d: not blue by itself (%.2f)"), Case.What, bMix ? 1 : 0, Without), Without >= 0.0 && Without < 0.1);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsFacadeTest, "OSDS.World.Buildings.FacadeGrammar", OsdsBuildingTest::Flags)
+bool FOsdsFacadeTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsFacade;
+	FRandomStream R(43);
+	int32 Walls = 0, Quads = 0, Most = 0, Bare = 0, Overlaps = 0;
+	TSet<int32> Looks;
+	for (int32 k = 0; k < 4000; ++k)
+	{
+		FWall W;
+		W.LenM = R.FRandRange(1.0f, 90.0f);
+		W.StoreyM = R.FRandRange(2.8f, 4.6f);
+		const int32 Floors = R.RandRange(1, 20);
+		W.SeedBin = R.RandRange(0, 4095);
+		const double Seed = W.SeedBin / 4096.0;
+		W.BayM = 2.5 + 0.8 * FMath::Frac(Seed * 7.13);
+		W.WindowM = W.BayM * (0.46 + 0.16 * FMath::Frac(Seed * 3.71));
+		W.bStreet = R.FRand() < 0.4f; W.bBack = !W.bStreet && R.FRand() < 0.4f; W.bParty = !W.bStreet && R.FRand() < 0.2f;
+		W.bShopFront = W.bStreet && R.FRand() < 0.4f; W.bWorks = R.FRand() < 0.2f; W.bMasonry = R.FRand() < 0.4f; W.bSignAtTop = W.bShopFront && R.FRand() < 0.3f;
+		W.Era = R.RandRange(0, 2); W.Hash = R.GetUnsignedInt();
+		W.RiseM = Floors * W.StoreyM + R.FRandRange(0.0f, 1.2f);
+		W.Rows = FMath::FloorToInt(OsdsTileDetail::FacadeGridTop(0.0, W.RiseM, W.StoreyM, W.bShopFront) / W.StoreyM + 0.01);
+		W.Share = WindowShare(W.bStreet, W.bBack, W.bParty, W.RiseM);
+		if (W.bStreet && !W.bShopFront && W.LenM > 6.0) { W.Door0 = 0.5 * W.LenM; W.Door1 = W.Door0 + 0.91; }
+		TArray<FPart> Parts, Again;
+		Plan(W, Parts);
+		Plan(W, Again);
+		TestEqual(TEXT("the same wall twice"), Parts.Num(), Again.Num());
+		int32 Q = 0, Look = 0;
+		for (const FPart& P : Parts)
+		{
+			Q += P.Quads();
+			Look |= 1 << static_cast<int32>(P.Part);
+			if (P.S0 < -1e-6 || P.S1 > W.LenM + 1e-6 || P.Z1 > W.RiseM + 1e-6 || P.S1 <= P.S0 || P.Z1 <= P.Z0 || P.OutM <= 0.0 || P.OutM > 0.4) AddError(TEXT("a part leaves its wall"));
+			if (P.Part == EPart::DockDoor || P.Part == EPart::DockFrame || P.Part == EPart::Downspout || W.bWorks) continue;
+			for (int32 Row = W.bShopFront ? 1 : 0; Row < W.Rows; ++Row)
+			for (int32 Bay = -20; Bay <= 20; ++Bay)
+			{
+				if (!OsdsWindowRole::HasWindow(Bay, W.SeedBin, W.Share, false)) continue;
+				const double S0 = Bay * W.BayM - 0.5 * W.WindowM + 0.5 * W.LenM, S1 = S0 + W.WindowM;
+				if (S0 < 0.12 || S1 > W.LenM - 0.12) continue;
+				const double Z0 = Row * W.StoreyM + 0.95, Z1 = (Row + 1) * W.StoreyM - 0.68;
+				if (P.S0 < S1 - 0.01 && P.S1 > S0 + 0.01 && P.Z0 < Z1 - 0.01 && P.Z1 > Z0 + 0.01) ++Overlaps;
+			}
+			if (P.Part == EPart::Pier && W.Door1 > 0.0 && P.S0 < W.Door1 && P.S1 > W.Door0) AddError(TEXT("a pier across the door"));
+		}
+		TestTrue(TEXT("inside its budget"), Q <= W.MaxQuads);
+		if (W.LenM >= 1.2 && W.RiseM >= 2.6 && Parts.Num() == 0) ++Bare;
+		Looks.Add(Look);
+		++Walls; Quads += Q; Most = FMath::Max(Most, Q);
+	}
+	TestEqual(TEXT("no big wall left bare"), Bare, 0);
+	TestEqual(TEXT("no trim over a pane"), Overlaps, 0);
+	TestTrue(TEXT("walls differ"), Looks.Num() >= 8);
+	TestEqual(TEXT("a party wall has no windows"), WindowShare(false, false, true, 12.0), 0);
+	AddInfo(FString::Printf(TEXT("facade grammar: %d walls, %.1f quads each on average, %d at most, %d looks"), Walls, static_cast<double>(Quads) / Walls, Most, Looks.Num()));
+
+	// In a tile: a block of mid-rise buildings gains detail on the sides no street faces, within reason.
+	FOsdsTileData Data;
+	Data.Id = FIntPoint(10480, 25330);
+	Data.Grid = 4;
+	Data.Heights.Init(20.0f, 25);
+	FOsdsRoadRow& Road = Data.Roads.AddDefaulted_GetRef();
+	Road.Class = TEXT("secondary"); Road.WidthM = 10.0; Road.Points = { { 0.1, 0.5 }, { 0.9, 0.5 } };
+	for (int32 k = 0; k < 12; ++k)
+	{
+		FOsdsBuildingRow& Row = Data.Buildings.AddDefaulted_GetRef();
+		const double X0 = 60.0 + 30.0 * k;
+		Row.Ring = { FVector2d(X0, 210.0) / 500.0, FVector2d(X0 + 22.0, 210.0) / 500.0, FVector2d(X0 + 22.0, 236.0) / 500.0, FVector2d(X0, 236.0) / 500.0 };
+		Row.Centre = FVector2d(X0 + 11.0, 223.0) / 500.0;
+		Row.HeightM = 13.0; Row.Use = TEXT("apartments"); Row.YearBuilt = 1925 + 8 * k;
+	}
+	IConsoleVariable* Switch = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.FacadeGrammar"));
+	if (!TestNotNull(TEXT("the switch"), Switch)) return false;
+	auto Triangles = [&Data](bool& bFinite)
+	{
+		const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, 500.0);
+		const FOsdsMeshData& Mesh = B->Layer(EOsdsTileLayer::Building);
+		for (const auto& P : Mesh.Positions) bFinite &= !P.ContainsNaN();
+		return Mesh.Indices.Num() / 3;
+	};
+	bool bFinite = true;
+	const int32 Was = Switch->GetInt();
+	Switch->Set(0, ECVF_SetByCode);
+	const int32 Off = Triangles(bFinite);
+	Switch->Set(1, ECVF_SetByCode);
+	const int32 On = Triangles(bFinite);
+	Switch->Set(Was, ECVF_SetByCode);
+	AddInfo(FString::Printf(TEXT("twelve apartment blocks: %d triangles without the grammar, %d with it"), Off, On));
+	TestTrue(TEXT("sound vertices"), bFinite);
+	TestTrue(TEXT("the grammar adds to the walls"), On > Off);
+	TestTrue(TEXT("by no more than 900 triangles a building"), On - Off < 12 * 900);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWallAlbedoTest, "OSDS.World.Buildings.WallAlbedo", OsdsBuildingTest::Flags)
 bool FOsdsWallAlbedoTest::RunTest(const FString& Parameters)
 {
@@ -263,6 +479,11 @@ bool FOsdsBuildingAcrossTileEdgeTest::RunTest(const FString& Parameters)
 	const double Side = OsdsGeo::TileSizeMetres(36.634382);
 	const double EdgeCm = Side * 100.0;
 	const double ContactX = 23865.3;
+	// It is a mapped grandstand, which the race venue draws itself now (osds.Track.Stands): off here, so it is built as any building.
+	IConsoleVariable* Stands = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Track.Stands"));
+	const int32 StandsWere = Stands ? Stands->GetInt() : 0;
+	if (Stands) Stands->Set(0, ECVF_SetByConsole);
+	ON_SCOPE_EXIT { if (Stands) Stands->Set(StandsWere, ECVF_SetByConsole); };
 	const TSharedRef<FOsdsTileBuild> Build = OsdsTileBuilder::Build(Data, Side);
 	TestEqual(TEXT("the building still exists"), Build->Buildings, 1);
 	const FOsdsMeshData& Mesh = Build->Layer(EOsdsTileLayer::Building);
@@ -600,8 +821,15 @@ bool FOsdsFuelStationTest::RunTest(const FString& Parameters)
 	};
 	const TSharedRef<FOsdsTileBuild> Real = Station(30.0, 10.0, true, true);
 	TestEqual(TEXT("one canopy"), Real->FuelCanopies, 1);
-	TestFalse(TEXT("a car fits under it"), Real->IntersectsBuilding(FVector2d(250.0, 275.0), 1.0, 20.2, 22.0));
-	TestTrue(TEXT("the roof is there"), Real->IntersectsBuilding(FVector2d(250.0, 275.0), 1.0, 24.0, 26.0));
+	const FVector2d Forecourt(250.0, 275.0);
+	double RoofGround = Real->TerrainHeightAt(Forecourt);
+	for (const double X : { 235.0, 265.0 })
+	{
+		for (const double Y : { 270.0, 280.0 }) RoofGround = FMath::Max(RoofGround, Real->TerrainHeightAt({ X, Y }));
+	}
+	const double Pavement = Real->TerrainHeightAt(Forecourt);
+	TestFalse(TEXT("a car fits under it"), Real->IntersectsBuilding(Forecourt, 1.0, Pavement + 0.2, Pavement + 2.0));
+	TestTrue(TEXT("the roof is there"), Real->IntersectsBuilding(Forecourt, 1.0, RoofGround + 4.6, RoofGround + 5.55));
 	int32 Named = 0, Priced = 0;
 	for (const FOsdsSign& S : Real->Signs) { Named += S.Text.Contains(TEXT("Corner Fuel"), ESearchCase::IgnoreCase); Priced += S.Text == TEXT("3.19"); }
 	TestTrue(TEXT("its name is on the canopy and the road sign"), Named >= 4);

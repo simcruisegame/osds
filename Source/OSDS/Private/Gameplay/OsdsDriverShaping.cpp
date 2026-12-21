@@ -59,8 +59,18 @@ namespace OsdsShaping
 	double AvailableSteeringRad(const FOsdsVehicleSetup& Setup, double ForwardSpeedMps)
 	{
 		const double Speed = FMath::Abs(ForwardSpeedMps);
-		const double LimitAngle = FMath::Atan(Setup.WheelbaseM * Setup.SteeringAssistLateralG * StandardGravity / FMath::Max(Speed * Speed, 0.01))
-			+ Setup.SteeringSlipLimitSurplusRad;
+		// A downforce car may ask for more g as the air presses it down: the weight's share of the
+		// assist g, and DownforceGripShare of it for the load the air adds (a tyre's grip grows less
+		// than its load).
+		const double Weight = Setup.MassKg * StandardGravity;
+		const double AeroLoad = 0.5 * AirDensityKgPerM3 * Speed * Speed * Setup.DownforceAreaM2;
+		const double LimitG = Setup.SteeringAssistLateralG * (Weight > 1.0 ? 1.0 + DownforceGripShare * AeroLoad / Weight : 1.0);
+		// The slip surplus is the front tyres' slip past the Ackermann angle at the limit, with the rear
+		// tyres taken as rolling straight. At speed the rear slips nearly as much as the front, so the
+		// surplus left is a degree or two (the benches' grip-limit rack at 100-200 mph), and a full key
+		// with the whole surplus stepped the front past what the rear could hold: the car spun.
+		const double Surplus = Setup.SteeringSlipLimitSurplusRad * FMath::Min(1.0, SurplusFullSpeedMps / FMath::Max(Speed, 0.01));
+		const double LimitAngle = FMath::Atan(Setup.WheelbaseM * LimitG * StandardGravity / FMath::Max(Speed * Speed, 0.01)) + Surplus;
 		return SmoothMin(Setup.ParkingRackAngleRad, LimitAngle, LockBlendRad);
 	}
 
@@ -119,7 +129,10 @@ namespace OsdsShaping
 	double KeyRackRateRadPerS(const FOsdsVehicleSetup& Setup, double ForwardSpeedMps)
 	{
 		const double Parking = 2.75 * Setup.ParkingRackAngleRad;
-		return FMath::Lerp(Parking, KeyRackRateHighwayRadPerS, FMath::SmoothStep(5.0, 25.0, FMath::Abs(ForwardSpeedMps)));
+		const double Rate = FMath::Lerp(Parking, KeyRackRateHighwayRadPerS, FMath::SmoothStep(5.0, 25.0, FMath::Abs(ForwardSpeedMps)));
+		// A key is all or nothing: at speed it takes at least KeyMinSecondsToRange to reach the range,
+		// as a driver's hands ease a fast car into a bend instead of snapping the wheel.
+		return FMath::Min(Rate, AvailableSteeringRad(Setup, ForwardSpeedMps) / KeyMinSecondsToRange);
 	}
 
 	double AdvanceSteering(double Current, double Target, double DeltaTimeS, double ApplyRate, double ReturnRate)

@@ -5,7 +5,9 @@
 .DESCRIPTION
   One shot is one game run (editor binaries, the GPU test lock). The robot drives, or the race bot with -Race.
   The game counts from the moment the car first moves, records -For seconds from -From, and closes itself.
-  Angles: 0 trackside, 1 wheel, 2 nose, 3 helicopter, 4 low chase, 5 fly-over; a list cuts between them every -Cut seconds.
+  -WorldBuild S: the place appears layer by layer, one
+  every S seconds (angle 6). -PhysicsView: the forces on the car are drawn over it (osds.Hud.Physics).
+  Angles: 0 trackside, 1 wheel, 2 nose, 3 helicopter, 4 low chase, 5 fly-over, 6 slow flight down the street, 7 across the track to the stands; a list cuts between them every -Cut seconds.
   Output: <OutRoot>\<Name>\00001.png ... and game.log. The cut and the titles: lab\film\make_film.py.
 
 .EXAMPLE
@@ -20,6 +22,8 @@ param(
     [double]$For = 6,
     [double]$Cut = 2,
     [switch]$Race,
+    [double]$WorldBuild = 0,
+    [switch]$PhysicsView,
     [string]$Utc = '2026-11-12T17:00:00Z',
     [string]$Graphics = 'ultra',
     [switch]$ShowWindow,
@@ -46,7 +50,9 @@ $GameArgs = @("`"$Project`"", '-game', '-OsdsWorld', $Start, '-OsdsNoLive', "-Os
     "-OsdsFilm=$Angles", "-OsdsFilmCut=$($Cut.ToString($Inv))", "-OsdsFilmFrom=$($From.ToString($Inv))", "-OsdsFilmFor=$($For.ToString($Inv))",
     '-NoLiveCoding', '-nosplash', '-unattended', '-log', "`"-abslog=$Log`"", '-ResX=1920', '-ResY=1080', '-ForceRes', '-OsdsWindowRes=1920x1080', '-OsdsNativeRes=1920x1080')
 if ($Race) { $GameArgs += @('-OsdsRace=5', '-OsdsRaceBot', '-OsdsRaceCars=11', '-OsdsRaceLaps=5') }
+elseif ($WorldBuild -gt 0) { $GameArgs += @('-OsdsFilmStill', '-OsdsBuildCaption', "-OsdsWorldBuild=$($WorldBuild.ToString($Inv))") }
 else { $GameArgs += @('-OsdsPreflight', '-OsdsPreflightNoFrames', "-OsdsPreflightRoad=$Name", '-OsdsPreflightSeconds=240', "`"-OsdsPreflightOut=$RunDir\robot`"") }
+if ($PhysicsView) { $GameArgs += '-OsdsPhysicsView' }
 $GameArgs += if ($ShowWindow) { '-Windowed' } else { '-RenderOffScreen' }
 $GameArgs += $ExtraArgs
 ("`"$Editor`" " + ($GameArgs -join ' ')) | Set-Content -Encoding utf8 (Join-Path $RunDir 'command-line.txt')

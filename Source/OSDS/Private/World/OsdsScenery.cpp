@@ -1,10 +1,12 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "World/OsdsScenery.h"
+#include "World/OsdsAssetDressing.h"
 #include "World/OsdsCellContext.h"
 
 #include "HAL/IConsoleManager.h"
 #include "OsdsTileDetail.h"
+#include "OsdsTrackVenue.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsTracks.h"
@@ -300,6 +302,7 @@ namespace
 		FWriter Seen{ X.B.Layer(EOsdsTileLayer::Scenery) };
 		const FLinearColor Grey = Rgb(142, 141, 137), Dark = Rgb(86, 88, 90), White = Rgb(206, 206, 202);
 		const FLinearColor Seats[4] = { Rgb(52, 78, 128), Rgb(150, 48, 42), Rgb(176, 150, 66), Rgb(108, 116, 122) };
+		const bool bMappedStands = OsdsTrackVenue::HasMappedStands(X.B); // those are built where they are (OsdsTrackVenue)
 		const int32 Rows = bOval ? 30 : 14;
 		const double Front = bOval ? 8.0 : 11.0, FrontUp = bOval ? 2.6 : 1.4;
 		const double Deep = Rows * RowDeepM;
@@ -322,7 +325,7 @@ namespace
 			for (int32 i = 0; i + 1 < NS; ++i)
 			{
 				const FOsdsRibbonStation& A = R.St[i];
-				if (FVector2d::Distance(A.C, StartM) > StandHalfM || !OnLoop(i) || !OnLoop(i + 1) || Outward(i) != Outward(i + 1)) continue;
+				if (bMappedStands || FVector2d::Distance(A.C, StartM) > StandHalfM || !OnLoop(i) || !OnLoop(i + 1) || Outward(i) != Outward(i + 1)) continue;
 				const double Sign = Outward(i);
 				bool bClear = true;
 				for (const double Off : { Front, Front + 0.33 * Deep, Front + 0.66 * Deep, Front + Deep + 1.0 })
@@ -569,6 +572,9 @@ namespace
 			return P.X > 1.0 && P.Y > 1.0 && P.X < X.Side - 1.0 && P.Y < X.Side - 1.0 && Roads.CanStandAt(P) && !Roads.FindCarriageway(P, Hit, INDEX_NONE)
 				&& !OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, P) && !(X.IsWater && X.IsWater(P)) && !(X.IsPavedPath && X.IsPavedPath(P));
 		};
+		// Nothing solid beside the racing surface (osds.Track.Clear): trailers stood 12 m from its edge at COTA.
+		const bool bClear = OsdsTrackVenue::ClearOn();
+		auto NearRacing = [&](const FVector2d& P) { return bClear && OsdsTrackVenue::RacingEdgeM(Roads, P, OsdsTrackVenue::SolidClearM + 2.0) < OsdsTrackVenue::SolidClearM; };
 		for (const FOsdsRibbon& R : Roads.Ribbons)
 		{
 			if (R.St.Num() < 2 || R.bService) continue;
@@ -674,7 +680,7 @@ namespace
 						for (int32 b = 0; b < 4 + static_cast<int32>(Mix(H, 7u) % 4u); ++b)
 						{
 							const FVector2d P = Mid + A.T * (b * 0.68) + Outw * (A.HalfW + (R.bPit ? 4.0 : 9.0));
-							if (!Free(P)) continue;
+							if (!Free(P) || NearRacing(P)) continue;
 							const double Z = GroundAt(X, P);
 							for (int32 t = 0; t < 4; ++t) Drum(Solid, At(P, Z + t * 0.22), At(P, Z + t * 0.22 + 0.2), 0.32, 12, t == 3 && b % 2 == 0 ? Paint : Rubber, Rubber);
 							bBuilt = true;
@@ -686,6 +692,7 @@ namespace
 						// A team's trailer (plain colours, no names) beside the pit lane or the paddock road.
 						const FVector2d P = Mid + Outw * (A.HalfW + 12.0);
 						if (!Free(P) || !Free(P + A.T * 7.5) || !Free(P - A.T * 7.5) || !Free(P + Outw * 2.0)) break;
+						if (NearRacing(P) || NearRacing(P + A.T * 7.5) || NearRacing(P - A.T * 7.5)) break;
 						const FLinearColor Cols[6] = { Rgb(216, 216, 212), Rgb(38, 62, 116), Rgb(160, 36, 34), Rgb(36, 38, 42), Rgb(208, 150, 40), Rgb(40, 96, 72) };
 						const FLinearColor Side = Cols[Mix(H, 6u) % 6u], Stripe = Cols[Mix(H, 8u) % 6u];
 						const double Z = GroundAt(X, P);
@@ -824,12 +831,22 @@ void OsdsScenery::BuildPlant(const OsdsTileDetail::FContext& X, const TArray<FVe
 			}
 			else if (Pick < 0.6 && Area > 250.0)
 			{
+				// A front-load dumpster from the asset map (data/knowledge/assets/carla.json) where this build has one, its
+				// lid side out; bags beside it now and then. Otherwise the code-built skip.
+				if (OsdsAssetDressing::PlaceKind(X, TEXT("dumpster"), P + Outw * 0.35, Outw, Z + 0.05, H))
+				{
+					if (Unit(Mix(H, 40u)) < 0.4) OsdsAssetDressing::PlaceKind(X, TEXT("trash_bag"), P + T * 1.6 + Outw * 0.2, Outw, Z + 0.05, Mix(H, 41u));
+					continue;
+				}
 				const FLinearColor B = Unit(Mix(H, 5u)) < 0.5 ? Rgb(46, 74, 58) : Rgb(54, 72, 98);
 				Block(P + Outw * 0.35, T, 1.85, 1.35, Z + 0.12, 1.2, B);
 				Block(P + Outw * 0.35, T, 1.9, 1.4, Z + 1.32, 0.06, Rgb(34, 34, 36));
 			}
 			else if (Area > 150.0)
 			{
+				// Stacked pallets, a drum or flattened boxes from the asset map where present.
+				const double Which = Unit(Mix(H, 42u));
+				if (OsdsAssetDressing::PlaceKind(X, Which < 0.6 ? TEXT("pallet") : Which < 0.8 ? TEXT("barrel") : TEXT("cardboard"), P, Outw, Z + 0.05, H)) continue;
 				for (int32 b = 0; b < 2 + static_cast<int32>(Mix(H, 6u) % 5u); ++b) Block(P + T * (Unit(Mix(H, 20u + b)) - 0.5) * 0.12, T, 1.2, 1.0, Z + b * 0.15, 0.12, Rgb(150, 124, 90));
 			}
 		}
@@ -854,8 +871,13 @@ OsdsScenery::FCounts OsdsScenery::Build(const OsdsTileDetail::FContext& X)
 	FCounts Out;
 	if (CVarScenery.GetValueOnAnyThread() == 0) return Out;
 	BuildLines(X, Out);
-	BuildTrack(X, Out);
-	BuildOddThings(X, Out);
+	// A venue drawn only from its map (osds.Track.Mapped) has no stand by rule and no roadside odds and ends.
+	const bool bMappedVenue = OsdsTrackVenue::MappedOnly() && (X.B.Venue.IsValid() || OsdsTracks::Near(X.LonDeg, X.LatDeg));
+	if (!bMappedVenue)
+	{
+		BuildTrack(X, Out);
+		BuildOddThings(X, Out);
+	}
 	return Out;
 }
 

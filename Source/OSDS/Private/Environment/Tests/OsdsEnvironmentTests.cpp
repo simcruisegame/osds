@@ -305,6 +305,56 @@ bool FOsdsWeatherWetnessTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWeatherRainSkyTest, "OSDS.Environment.Weather.RainSky", Flags)
+bool FOsdsWeatherRainSkyTest::RunTest(const FString&)
+{
+	FOsdsWeatherConditions Fair;
+	TestEqual(TEXT("dry weather keeps its sky"), FOsdsWeather::WithRainSky(Fair).CloudCover, Fair.CloudCover);
+	TestEqual(TEXT("dry weather keeps its view"), FOsdsWeather::WithRainSky(Fair).VisibilityM, Fair.VisibilityM);
+	FOsdsWeatherConditions Rain = Fair;
+	Rain.bRaining = true;
+	Rain.bClearSky = true;
+	const FOsdsWeatherConditions Wet = FOsdsWeather::WithRainSky(Rain);
+	TestEqual(TEXT("rain is overcast"), Wet.CloudCover, 1.0f);
+	TestFalse(TEXT("rain is no clear sky"), Wet.bClearSky);
+	// Above the 8 km where the ground fog (and its GPU cost) starts.
+	TestTrue(TEXT("rain shortens an unmeasured view"), Wet.VisibilityM <= 10000.0f && Wet.VisibilityM > 8000.0f);
+	Rain.bObserved = true;
+	Rain.VisibilityM = 16093.0f;
+	TestEqual(TEXT("a measured view stays"), FOsdsWeather::WithRainSky(Rain).VisibilityM, 16093.0f);
+
+	// Grip follows the look: dry 0, fully lost where the asphalt is fully dark.
+	TestEqual(TEXT("dry road keeps its grip"), FOsdsWeather::WetGripShare(0.0f, true), 0.0f);
+	TestEqual(TEXT("a dark road has lost it"), FOsdsWeather::WetGripShare(0.5f, true), 1.0f);
+	TestEqual(TEXT("never more than the surface's loss"), FOsdsWeather::WetGripShare(1.0f, true), 1.0f);
+	TestEqual(TEXT("switched off it is linear"), FOsdsWeather::WetGripShare(0.5f, false), 0.5f);
+
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("OsdsRainSkyTest"));
+	if (!TestNotNull(TEXT("world"), World)) return false;
+	FWorldContext& Context = GEngine->CreateNewWorldContext(EWorldType::Game);
+	Context.SetCurrentWorld(World);
+	if (AOsdsEnvironment* Env = World->SpawnActor<AOsdsEnvironment>())
+	{
+		Env->SetPlace(41.88, -87.63);
+		TestEqual(TEXT("a fair place is dry"), Env->GetRoadWetness(), 0.0f);
+		Env->SetWeather(Wet);
+		TestEqual(TEXT("rain already falling: a soaked road"), Env->GetRoadWetness(), FOsdsWeather::SoakedStart);
+		Env->SetWeather(Fair);
+		Env->SetPlace(33.45, -112.07);
+		TestEqual(TEXT("the next dry place is dry"), Env->GetRoadWetness(), 0.0f);
+		Env->Tick(61.0f);
+		Env->SetWeather(Wet);
+		TestEqual(TEXT("a shower during the drive wets it slowly"), Env->GetRoadWetness(), 0.0f);
+		Env->SetRoadWetnessOverride(0.3f);
+		TestEqual(TEXT("a forced wetness reaches everyone"), Env->GetRoadWetness(), 0.3f);
+		Env->SetRoadWetnessOverride(-1.0f);
+		TestEqual(TEXT("and lets go"), Env->GetRoadWetness(), 0.0f);
+	}
+	GEngine->DestroyWorldContext(World);
+	World->DestroyWorld(false);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsGraphicsAutoPickTest, "OSDS.Environment.Graphics.AutoPick", Flags)
 bool FOsdsGraphicsAutoPickTest::RunTest(const FString&)
 {

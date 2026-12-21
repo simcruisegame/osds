@@ -239,12 +239,14 @@ function Invoke-PreflightDrive {
     $Line = if (Test-Path $Log) { Select-String -LiteralPath $Log -Pattern 'PREFLIGHT (PASS|FAIL) .*' | Select-Object -Last 1 }
     $ViewLine = if (Test-Path $Log) { Select-String -LiteralPath $Log -Pattern 'VIEWCHECK (PASS|FAIL)' | Select-Object -Last 1 }
     $Engine = @(if (Test-Path $Log) { Select-String -LiteralPath $Log -Pattern 'Ensure condition failed|Fatal error|LogOSDS\w*: Error:' })
+    $MaterialFallback = @(if (Test-Path $Log) { Select-String -LiteralPath $Log -Pattern 'Failed to compile Material .*M_OSDS.*Default Material will be used' })
     $Stats = Get-ReviewPreflightReceipt (Join-Path $Out 'preflight.json') $Road $Started -AllowEmptyTiming:$ForceSpin
     $Failures = @(
         if ($TimedOut) { "timed out after $TimeoutMinutes min" }
         elseif ($ExitCode -ne 0) { "exit-$ExitCode" }
         if ($Evidence.Crashed) { 'crash (see crash folder)' }
         if ($Engine.Count) { "$($Engine.Count) engine errors" }
+        if ($MaterialFallback.Count) { "$($MaterialFallback.Count) OSDS materials fell back (see game.log)" }
         if (!$Line) { 'no PREFLIGHT line' }
         if (!$Stats) { 'no fresh pre-flight receipt' }
     )

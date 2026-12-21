@@ -73,6 +73,12 @@ public:
 
 	FOsdsRaceDriverControls Drive(const FOsdsRaceDriverView& View, double DeltaS);
 
+	/** The throttle (0..1) the driven tyres hold in a corner that takes this share of the grip. */
+	static double TractionThrottle(const FOsdsLineCar& Car, double GripShare, double SpeedMps, double Lateral);
+	/** A car this far ahead (m, < 0 behind): does the driver keep its own lane for it, not go back to the line? Beside
+	 *  it yes, and while it still runs up to it within about 2 s: a car back on the line early ran into the one it passed. */
+	static bool KeepsOut(double AheadM, double MyMps, double TheirMps);
+
 	/** Distance along the line (m) where the driver last found its car. */
 	double GetS() const { return S; }
 	/** The speed the driver wants now (m/s): its plan here and the braking for what comes. */

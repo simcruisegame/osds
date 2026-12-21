@@ -7,6 +7,7 @@
 
 struct FOsdsTileData;
 struct FOsdsTileContext;
+namespace OsdsSeamWeb { struct FInputs; }
 
 /**
  * Detail built on top of a tile's terrain and roads: building recipes, palms
@@ -48,6 +49,9 @@ namespace OsdsTileDetail
 		const FOsdsTileContext* Cells = nullptr;
 		/** The tile's aerial photograph (zoom 14, this tile one of its 4 x 4 cells); null: none. */
 		const FOsdsAerialImage* Aerial = nullptr;
+		/** This tile alone in its sharp source photograph (OsdsGroundSkin), for the roofs; null: none here yet. */
+		const FOsdsAerialImage* RoofPhoto = nullptr;
+		OsdsSeamWeb::FInputs* Web = nullptr;
 	};
 
 	/** Roof shapes with reliable mapped support in the procedural building mesh. */
@@ -104,6 +108,8 @@ namespace OsdsTileDetail
 		bool bBefore1945 = false, bAfter1975 = false;
 		/** USACE NSI construction class (wood, masonry, steel, manufactured, concrete; modeled per census block), or empty. */
 		FString Construction;
+		int32 YearBuilt = 0;       // 0: not known
+		bool bTileRoofSeen = false; // the aerial photograph shows a clay-red roof
 		bool bHouse = false, bMainStreet = false, bDowntown = false, bCurtain = false, bDeco = false, bTower = false;
 		uint32 Hash = 0;
 	};

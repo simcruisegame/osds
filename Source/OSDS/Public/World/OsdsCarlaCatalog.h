@@ -45,6 +45,46 @@ struct OSDS_API FOsdsCarlaEntry
 	FVector ScaleXYZ = FVector::OneVector;
 	/** Over 0: the model is scaled so its largest extent is this many metres (times the instance's scale); props.json "size_m". */
 	double SizeM = 0.0;
+	/** A tree (kinds tree_leaf, tree_bare, tree_pine; AOsdsTrees): its leaf and bark colour maps by name, each with its mean colour (linear; a leaf map's over its leaves), and the level of detail to draw (0 for a Nanite mesh). */
+	TMap<FString, FLinearColor> LeafMaps;
+	TMap<FString, FLinearColor> BarkMaps;
+	int32 Lod = 0;
+
+	// ---- From the asset knowledge map (data/knowledge/assets/carla.json, docs/asset-map.md); empty for props.json rows.
+	/** Where a builder stands it: sidewalk, verge, roadside, lot, roof, work_zone, fence_line, yard, park, pit_lane, paddock, spectator. */
+	FString Where;
+	/** Place types it belongs in (downtown, main_street, suburb, rural, highway, industrial, park, race_venue); empty: any. */
+	TArray<FString> Places;
+	/** OpenStreetMap tags it stands for ("amenity=bench"), for builders that place mapped things. */
+	TArray<FString> Osm;
+	/** Install tier: light (in every installer) or full (the Full installer's extra chunk). */
+	FString Tier;
+	/** Groups per 100 m of road side (or per building for lot and roof), before the place's facts. */
+	double Per100m = 0.0;
+	/** Least distance between two groups of this kind, m. */
+	double SpacingM = 0.0;
+	/** From the kerb face (sidewalk), the paved edge (verge, roadside) or the wall (lot), m. */
+	double SetbackM = 0.0;
+	/** Extra setback drawn per group: SetbackM + [0, SetbackSpanM]. */
+	double SetbackSpanM = 0.0;
+	/** Pieces per group, and how far they spread, m. */
+	int32 ClusterMin = 1;
+	int32 ClusterMax = 1;
+	double ClusterRM = 0.0;
+	/** road (front toward the road), along (parallel to it), away, random. */
+	FString Facing;
+	/** Random turn added to the facing, degrees either way. */
+	double YawJitterDeg = 0.0;
+	/** Place facts that multiply its density (region:south 1.6, season:winter 0.3 ...), like yard-objects.json. */
+	TMap<FName, double> Facts;
+	/** Seasons it shows in (summer, autumn, winter, spring); empty: all. */
+	TArray<FString> Seasons;
+	/** Half its footprint, m: what must be clear of roads, buildings and other pieces. */
+	double RadiusM = 0.5;
+	/** For linear kinds (fence_line, work_zone barriers): the model's length along X, m. */
+	double LengthM = 0.0;
+	/** Raise (+) or sink (-) the model from the ground it stands on, m (a gutter grate sits flush). */
+	double ZOffsetM = 0.0;
 };
 
 namespace OsdsCarlaCatalog
@@ -59,4 +99,8 @@ namespace OsdsCarlaCatalog
 	OSDS_API UStaticMesh* Mesh(int32 Index);
 	/** The climate band at a place (the same rough bands the building materials use). */
 	OSDS_API FString BandAt(double LatDeg, double LonDeg);
+	/** The entries a builder may place for a "where", at a place type and climate band (Light-only installs drop the Full rows: they are not in the build). */
+	OSDS_API TArray<int32> FindWhere(const FString& Where, const FString& Place, const FString& Band);
+	/** How many entries came from the asset knowledge map (data/knowledge/assets/carla.json). */
+	OSDS_API int32 MapEntries();
 }

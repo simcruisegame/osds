@@ -54,6 +54,14 @@
 #ifndef VcBuild
   #define VcBuild "35719"
 #endif
+; The Light install (scripts\installer.ps1 -Light): the same build without chunk 1, the asset map's Full-tier
+; models (docs/asset-map.md). Edition goes into the file name.
+#ifndef Edition
+  #define Edition ""
+#endif
+#ifndef ExtraExcludes
+  #define ExtraExcludes ""
+#endif
 
 [Setup]
 AppId={{{#AppIdGuid}}
@@ -73,7 +81,7 @@ LicenseFile={#SourceDir}\LICENSE.txt
 ; What the player must know first: internet, the Microsoft runtimes, the PC it needs.
 InfoBeforeFile=before-you-install.txt
 OutputDir={#OutputDir}
-OutputBaseFilename=OSDS-{#AppVersion}-windows-x64-setup
+OutputBaseFilename=OSDS-{#AppVersion}-windows-x64{#Edition}-setup
 SetupIconFile=osds.ico
 UninstallDisplayIcon={app}\OSDS.exe
 UninstallDisplayName=OSDS {#AppVersion}
@@ -112,7 +120,7 @@ Type: files; Name: "{autodesktop}\OSDS.lnk"
 [Files]
 ; The whole Shipping package except debug symbols, the build manifests and any local test run's Saved folder.
 ; It includes Engine\Extras\Redist\en-us (the Microsoft runtime installers), which the launcher uses too.
-Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "*.pdb,Manifest_*.txt,\OSDS\Saved\*"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "*.pdb,Manifest_*.txt,\OSDS\Saved\*{#ExtraExcludes}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\OSDS"; Filename: "{app}\OSDS.exe"; WorkingDir: "{app}"

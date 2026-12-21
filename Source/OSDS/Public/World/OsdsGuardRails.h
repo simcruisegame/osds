@@ -42,6 +42,13 @@ public:
 	/** One side of one ribbon: which stations need a rail, given the drop at each (m). Returns [first, last] station pairs. */
 	static TArray<FIntPoint> HazardRuns(const TArray<double>& StationS, const TArray<double>& DropM);
 
+	/**
+	 * A rail drawn as pieces of a model (CARLA's W-beam: two posts and blocks a piece, its beam along +X, the road on
+	 * its +Y side): one instance a piece along the line (cm), end to end, each about two US post spacings long.
+	 * Side: +1 when the road is on the line's left (the rail stands on its right), -1 the other way.
+	 */
+	static TArray<FTransform> ModelPieces(const TArray<FVector>& LineCm, int32 Side, const FBox& Model);
+
 private:
 	void BuildTile(const FIntPoint& Id);
 
@@ -49,7 +56,14 @@ private:
 	TMap<FIntPoint, TObjectPtr<UProceduralMeshComponent>> Built;
 
 	UPROPERTY(Transient)
+	TMap<FIntPoint, TObjectPtr<class UHierarchicalInstancedStaticMeshComponent>> BuiltModels;
+
+	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInterface> Material;
+
+	/** The rail model (null without the CARLA art, or with osds.World.RailModels 0: the plain beam is drawn). */
+	UPROPERTY(Transient)
+	TObjectPtr<class UStaticMesh> Model;
 
 	FString SeenTitle;
 	double RailM = 0.0;

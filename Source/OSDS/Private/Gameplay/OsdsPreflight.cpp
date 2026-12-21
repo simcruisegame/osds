@@ -2,6 +2,8 @@
 
 #include "Gameplay/OsdsPreflight.h"
 
+#include "Gameplay/OsdsPlayerCameraManager.h"
+
 #include "CollisionQueryParams.h"
 #include "Containers/Queue.h"
 #include "DynamicRHI.h"
@@ -496,6 +498,7 @@ void AOsdsPreflight::BeginPlay()
 	bNoFrames = FParse::Param(Cmd, TEXT("OsdsPreflightNoFrames"));
 	bEdgeProfiles = FParse::Param(Cmd, TEXT("OsdsEdgeProfiles"));
 	bForceSpin = FParse::Param(Cmd, TEXT("OsdsPreflightForceSpin"));
+	bSmokeShow = FParse::Param(Cmd, TEXT("OsdsPreflightSmokeShow"));
 	double Kmh = 0.0;
 	if (FParse::Value(Cmd, TEXT("OsdsPreflightKmh="), Kmh) && Kmh > 0.0)
 	{
@@ -1044,6 +1047,10 @@ void AOsdsPreflight::Tick(float DeltaSeconds)
 				UE_LOG(LogOsdsPreflight, Display, TEXT("Pre-flight: forced spin %s at %.0f m"), bYank ? TEXT("starts") : TEXT("ends"), PathM);
 			}
 		}
+		if (bSmokeShow)
+		{
+			SmokeShowTick(Player, Pawn, DeltaSeconds);
+		}
 		MeasureTick(Player, DeltaSeconds);
 		{
 			// The real frame time (DeltaSeconds can be clamped); a long one is a stall the player sees.
@@ -1089,6 +1096,102 @@ void AOsdsPreflight::Tick(float DeltaSeconds)
 		break;
 	default:
 		break;
+	}
+}
+
+void AOsdsPreflight::SmokeShowTick(AOsdsPlayerController* Player, APawn* Pawn, float DeltaSeconds)
+{
+	// The phases: 0 stop; 1 a burnout on a dragged brake (3 s); 2 a full-throttle launch (2 s); 3 the robot drives up
+	// to 30 m/s; 4 the brakes locked (2.5 s); 5 the robot drives up to 25 m/s; 6 a handbrake spin (2.5 s, as
+	// -OsdsPreflightForceSpin); 7 the robot drives on.
+	const double Speed = Player->GetTelemetry().BodyVelocityMps.X;
+	const int32 Was = SmokePhase;
+	SmokeClock += DeltaSeconds;
+	// One review frame each, a set time into its phase.
+	auto Shot = [this](int32 Bit, const TCHAR* Name, float AfterS)
+	{
+		if (SmokeClock > AfterS && !(SmokeShots & (1 << Bit)))
+		{
+			SmokeShots |= 1 << Bit;
+			Review.Event(Name, Stats.DriveSeconds);
+		}
+	};
+	auto Pedals = [Player](float Throttle, float Brake)
+	{
+		Player->InjectAxis(EKeys::Gamepad_RightTriggerAxis, Throttle);
+		Player->InjectAxis(EKeys::Gamepad_LeftTriggerAxis, Brake);
+	};
+	switch (SmokePhase)
+	{
+	case 0:
+		Pedals(0.f, 1.f);
+		if (FMath::Abs(Speed) < 0.5 || SmokeClock > 15.f) ++SmokePhase;
+		break;
+	case 1:
+		Pedals(1.f, 0.35f);
+		Player->InjectAxis(EKeys::Gamepad_LeftX, 0.f);
+		Shot(0, TEXT("smoke-burnout"), 2.f);
+		if (SmokeClock > 3.f) ++SmokePhase;
+		break;
+	case 2:
+		Pedals(1.f, 0.f);
+		Player->InjectAxis(EKeys::Gamepad_LeftX, 0.f);
+		Shot(1, TEXT("smoke-launch"), 1.f);
+		if (SmokeClock > 2.f) ++SmokePhase;
+		break;
+	case 3:
+		// The robot drives (run with -Keen: flat out it spun the car off the line).
+		if (Speed > 30.0 || SmokeClock > 30.f) ++SmokePhase;
+		break;
+	case 4:
+		Pedals(0.f, 1.f);
+		Shot(2, TEXT("smoke-lockup"), 1.f);
+		// Off the brake at a standstill: held on, the automatic box backed the car up.
+		if (SmokeClock > 3.f || (SmokeClock > 0.5f && Speed < 1.5)) ++SmokePhase;
+		break;
+	case 5:
+		Shot(3, TEXT("smoke-after-lockup"), 1.f);
+		if (Speed > 25.0 || SmokeClock > 30.f) ++SmokePhase;
+		break;
+	case 6:
+		if (SmokeClock == DeltaSeconds)
+		{
+			if (UPrimitiveComponent* Body = Pawn ? Cast<UPrimitiveComponent>(Pawn->GetRootComponent()) : nullptr)
+			{
+				Body->SetPhysicsAngularVelocityInDegrees(FVector(0.0, 0.0, 240.0), true);
+			}
+		}
+		Pedals(0.f, 0.f);
+		Player->InjectAxis(EKeys::Gamepad_LeftX, 1.f);
+		Shot(4, TEXT("smoke-spin"), 1.f);
+		if (SmokeClock > 2.5f) ++SmokePhase;
+		break;
+	case 7:
+		Shot(5, TEXT("smoke-after-spin"), 1.5f);
+		break;
+	default:
+		break;
+	}
+	const bool bHandbrake = SmokePhase == 6;
+	if (bHandbrake != bSmokeHandbrake)
+	{
+		Player->InjectKey(EKeys::Gamepad_FaceButton_Right, bHandbrake);
+		bSmokeHandbrake = bHandbrake;
+	}
+	if (SmokePhase != Was)
+	{
+		static const TCHAR* Names[] = { TEXT("stop"), TEXT("burnout"), TEXT("launch"), TEXT("drive to 30 m/s"), TEXT("brakes locked"), TEXT("drive to 25 m/s"), TEXT("spin"), TEXT("drive on") };
+		UE_LOG(LogOsdsPreflight, Display, TEXT("Pre-flight: smoke show %s at %.1f s, %.1f m/s"), Names[FMath::Min(SmokePhase, 7)], Stats.DriveSeconds, Speed);
+		SmokeClock = 0.f;
+		if (SmokePhase == 6) Stats.bForcedSpin = true;
+		// Views that show the tyres: near chase for the burnout and launch, scenic (beside the road) for the lock-up,
+		// far chase for the spin.
+		if (AOsdsPlayerCameraManager* Camera = Cast<AOsdsPlayerCameraManager>(Player->PlayerCameraManager))
+		{
+			if (SmokePhase == 1) Camera->SetView(EOsdsView::Chase);
+			if (SmokePhase == 4) Camera->SetView(EOsdsView::Scenic);
+			if (SmokePhase == 6) Camera->SetView(EOsdsView::FarChase);
+		}
 	}
 }
 

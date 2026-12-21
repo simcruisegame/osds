@@ -107,6 +107,8 @@ private:
 	 */
 	void ApplyRoadWater();
 	double NextRoadWaterAt = 0.0;
+	/** The road water on the materials of a game without live data (films, pre-flights): no feeds, the rain still shows. */
+	bool bWetWithoutLive = false;
 	float AppliedRoadWater = -1.0f;
 
 public:

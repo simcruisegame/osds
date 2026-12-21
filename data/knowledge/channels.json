@@ -161,7 +161,7 @@
   },
   {
    "carrier": "Asphalt:VC.r",
-   "meaning": "gravel share (gravel road or shoulder)",
+   "meaning": "gravel share (gravel road or shoulder); on a race track (VC.a under 0.75) the marbles, at most 0.45",
    "writer": "Source/OSDS/Private/World/OsdsTileBuilder.cpp",
    "readers": [
     "asphalt shader"
@@ -171,7 +171,7 @@
   },
   {
    "carrier": "Asphalt:VC.g",
-   "meaning": "graded gravel strip cover at the verge",
+   "meaning": "graded gravel strip cover at the verge; on a race track (VC.a under 0.75) the offset from the racing line, +-32 m over 0-1 (0: none)",
    "writer": "Source/OSDS/Private/World/OsdsTileBuilder.cpp",
    "readers": [
     "asphalt shader"
@@ -181,10 +181,11 @@
   },
   {
    "carrier": "Asphalt:VC.b",
-   "meaning": "tyre rubber: the rubbered-in groove on a race track",
+   "meaning": "tyre rubber: the rubbered-in groove on a race track (the racing line's rubber along the lap, OsdsTrackGrip; the same the tyres feel)",
    "writer": "Source/OSDS/Private/World/OsdsTileBuilder.cpp",
    "readers": [
-    "asphalt shader"
+    "asphalt shader",
+    "AOsdsWorldTile / UOsdsVehicleMovementComponent read the same rubber from OsdsTrackGrip"
    ],
    "owner": "world",
    "status": "main",
@@ -192,7 +193,7 @@
   },
   {
    "carrier": "Asphalt:VC.a",
-   "meaning": "track type: 1 road, 0.5 racing asphalt, 0.25 concrete track",
+   "meaning": "track type: 1 road, 0.85 concrete road (PCC), 0.5 racing asphalt, 0.25 concrete track",
    "writer": "Source/OSDS/Private/World/OsdsTileBuilder.cpp",
    "readers": [
     "asphalt shader"
@@ -212,10 +213,20 @@
   },
   {
    "carrier": "Asphalt:UV1",
-   "meaning": "broken edge: amplitude, gravel shoulder",
+   "meaning": "broken edge: amplitude, gravel shoulder; on a race track's racing surface: -(1 + braking 0..1), metres along the ribbon",
    "writer": "Source/OSDS/Private/World/OsdsTileBuilder.cpp",
    "readers": [
     "asphalt shader"
+   ],
+   "owner": "world",
+   "status": "main"
+  },
+  {
+   "carrier": "Asphalt:faces.AsphaltType",
+   "meaning": "the surface type of each face (EOsdsSurfaceType, data/physics/surfaces.json): asphalt kinds from OSM surface=*/smoothness=*, track asphalt or concrete, gravel",
+   "writer": "Source/OSDS/Private/World/OsdsTileBuilder.cpp (ClassifySurfaces, FSurfaceMap)",
+   "readers": [
+    "AOsdsWorldTile::SurfaceTypeAt (tyre grip, sliding friction, rolling resistance, road noise rumble)"
    ],
    "owner": "world",
    "status": "main"

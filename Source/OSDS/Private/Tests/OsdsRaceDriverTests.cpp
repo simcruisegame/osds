@@ -6,6 +6,7 @@
 
 #include "Gameplay/OsdsRaceDriver.h"
 #include "Gameplay/OsdsRaceSubsystem.h"
+#include "Tests/VehicleBenchWorld.h"
 #include "Vehicle/CarDefinition.h"
 #include "World/OsdsTracks.h"
 
@@ -166,8 +167,27 @@ bool FOsdsRaceDriverSlideTest::RunTest(const FString&)
 	const FOsdsRaceDriverControls Clean = Run(0.0), Slide = Run(12.0);
 	AddInfo(FString::Printf(TEXT("clean: rack %.3f rad, throttle %.2f; sliding 12 deg: rack %.3f rad, throttle %.2f, brake %.2f"), Clean.RackRad, Clean.Throttle, Slide.RackRad, Slide.Throttle, Slide.Brake));
 	TestTrue(TEXT("steers into the slide (left, rack < 0)"), Slide.RackRad < Clean.RackRad - FMath::DegreesToRadians(6.0));
-	TestTrue(TEXT("eases the throttle"), Slide.Throttle <= 0.2f);
+	TestTrue(TEXT("no throttle in a full slide"), Slide.Throttle == 0.f);
 	TestTrue(TEXT("no brakes in the slide"), Slide.Brake == 0.f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRaceHairpinTest, "OSDS.Gameplay.RaceDriver.Hairpin", DriverTestFlags)
+bool FOsdsRaceHairpinTest::RunTest(const FString&)
+{
+	// COTA's first corner (2026-12-20): Formula cars spun on the power and blocked it, and a car came back to the
+	// line into the one it was passing. A strong car gets little throttle in a corner, a light one keeps its own.
+	FOsdsCarDefinition Formula, Miata;
+	if (!OsdsLoadBenchCar(*this, TEXT("formulacar"), Formula) || !OsdsLoadBenchCar(*this, TEXT("nb2001"), Miata)) return false;
+	const double Strong = FOsdsRaceDriver::TractionThrottle(FOsdsLineCar::FromCar(Formula), 0.94, 13.0, 0.24);
+	const double Light = FOsdsRaceDriver::TractionThrottle(FOsdsLineCar::FromCar(Miata), 0.94, 13.0, 0.24);
+	AddInfo(FString::Printf(TEXT("throttle at 13 m/s in a bend: formula car %.2f, nb2001 %.2f"), Strong, Light));
+	TestTrue(TEXT("the Formula car under half throttle"), Strong < 0.5 && Strong >= 0.15);
+	TestTrue(TEXT("the small car all of it"), Light == 1.0);
+	TestTrue(TEXT("beside a car the driver keeps its lane"), FOsdsRaceDriver::KeepsOut(-6.0, 20.0, 20.0));
+	TestTrue(TEXT("15 m behind a car 11 m/s slower it keeps its lane"), FOsdsRaceDriver::KeepsOut(15.0, 23.0, 12.0));
+	TestTrue(TEXT("15 m behind a car as fast it may go back to the line"), !FOsdsRaceDriver::KeepsOut(15.0, 23.0, 23.0));
+	TestTrue(TEXT("well past a car it may go back to the line"), !FOsdsRaceDriver::KeepsOut(-15.0, 23.0, 12.0));
 	return true;
 }
 

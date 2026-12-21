@@ -67,6 +67,8 @@ For a bug, include your OS, GPU and Unreal Engine version, the F3 readout, the p
 
 ## Versions and releases
 
+**From 4.3 on, OSDS releases once a quarter.** Pull requests do not wait for a release: we review every one, and we merge each one that makes the game better for everyone, as long as it passes the checks above and its data and art have open licences. Merged work goes out in the next quarterly release.
+
 OSDS uses [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`. A patch release fixes bugs; a minor release adds features, cars, places or data layers; a major release breaks saved preferences, the cache format or the helper's command line. The version lives in one place, `ProjectVersion` in `Config/DefaultGame.ini`, and the package, zip and installer names read it from there.
 
 `CHANGELOG.md` follows [Keep a Changelog](https://keepachangelog.com/): every change a player would notice gets a line in the top, unreleased section in the same pull request.

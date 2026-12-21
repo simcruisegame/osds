@@ -207,6 +207,8 @@ private:
 	FOsdsTuning Tuning;
 	bool bTuned = false;
 	bool bTuningPending = false;
+	/** Seconds since the last SURFACE log line (osds.Surface.Log). */
+	double SurfaceLogS = 0.0;
 	bool bManualRequested = false;
 	FString LastShownGearMessage;
 	bool bMirrorsLive = false;

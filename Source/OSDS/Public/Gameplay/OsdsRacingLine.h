@@ -25,6 +25,16 @@ struct OSDS_API FOsdsLineCar
 
 	/** From a car's data: mass, drag, peak engine power less driveline loss, and its tyres' friction. */
 	static FOsdsLineCar FromCar(const FOsdsCarDefinition& Car);
+
+	/** The same car on a wet track: grip and brakes less the asphalt's wet loss (0.3, as AOsdsWorldTile gives the tyres) times WetShare 0..1. */
+	FOsdsLineCar InRain(double WetShare) const
+	{
+		FOsdsLineCar Wet = *this;
+		const double Left = 1.0 - 0.3 * FMath::Clamp(WetShare, 0.0, 1.0);
+		Wet.GripG *= Left;
+		Wet.BrakeG *= Left;
+		return Wet;
+	}
 };
 
 /**

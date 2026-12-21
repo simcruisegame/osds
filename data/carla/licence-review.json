@@ -1,0 +1,63 @@
+{
+ "about": "Reviewed hits of scripts/carla-licence-scan.py (data/carla/licence-scan.json). 575 packages had a marker; 564 were 3-4 byte matches inside compressed texture or mesh data (for example \"ad_\", \".spt\", \".ttf\" in binary): no readable name, path or text in the package header. The 11 with readable text are listed. Verdict exclude makes an asset unusable in the asset map.",
+ "reviewed_on": "2026-12-21",
+ "method": "readable-text recheck of each hit package header (first 3 MB of the .uasset): names, import paths and source-file paths",
+ "excluded": 0,
+ "reviewed": [
+  {
+   "path": "Static/FX/Decals/Road/Potholes/Textures/T_pothole01_d",
+   "verdict": "clear",
+   "why": "source path names a folder \"NO_MEGASCANS\": made by the CARLA Team without Megascans"
+  },
+  {
+   "path": "Static/FX/Decals/Road/Potholes/Textures/T_pothole01_orm",
+   "verdict": "clear",
+   "why": "source path names a folder \"NO_MEGASCANS\": made by the CARLA Team without Megascans"
+  },
+  {
+   "path": "Static/FX/Decals/Road/Potholes/Textures/T_pothole02_d",
+   "verdict": "clear",
+   "why": "source path names a folder \"NO_MEGASCANS\": made by the CARLA Team without Megascans"
+  },
+  {
+   "path": "Static/FX/Decals/Road/Potholes/Textures/T_pothole02_n",
+   "verdict": "clear",
+   "why": "source path names a folder \"NO_MEGASCANS\": made by the CARLA Team without Megascans"
+  },
+  {
+   "path": "Static/FX/Decals/Road/Potholes/Textures/T_pothole02_orm",
+   "verdict": "clear",
+   "why": "source path names a folder \"NO_MEGASCANS\": made by the CARLA Team without Megascans"
+  },
+  {
+   "path": "Static/FX/Decals/Road/Potholes/Textures/T_pothole03_d",
+   "verdict": "clear",
+   "why": "source path names a folder \"NO_MEGASCANS\": made by the CARLA Team without Megascans"
+  },
+  {
+   "path": "Static/FX/Decals/Road/Potholes/Textures/T_pothole03_n",
+   "verdict": "clear",
+   "why": "source path names a folder \"NO_MEGASCANS\": made by the CARLA Team without Megascans"
+  },
+  {
+   "path": "Static/FX/Decals/Road/Potholes/Textures/T_pothole03_orm",
+   "verdict": "clear",
+   "why": "source path names a folder \"NO_MEGASCANS\": made by the CARLA Team without Megascans"
+  },
+  {
+   "path": "Static/GenericMaterials/00_Functions/VegetationFunctions/MF_Foliage_Set",
+   "verdict": "clear",
+   "why": "a node comment (\"... will be considered a megascans one\"): a switch in CARLA's function, no Megascans content"
+  },
+  {
+   "path": "Static/Vegetation/Grass/GenericComponents/Grass/M_FoliageMaster",
+   "verdict": "clear",
+   "why": "calls the engine's SpeedTreeColorVariation material function (part of Unreal Engine), no SpeedTree content"
+  },
+  {
+   "path": "Static/Vegetation/Grass/Materials/M_FoliageMaster",
+   "verdict": "clear",
+   "why": "calls the engine's SpeedTreeColorVariation material function (part of Unreal Engine), no SpeedTree content"
+  }
+ ]
+}

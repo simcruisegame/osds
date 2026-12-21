@@ -2,6 +2,7 @@
 
 #include "Gameplay/OsdsLatencyProbe.h"
 
+#include "OsdsUpscaler.h"
 #include "Engine/World.h"
 #include "Features/IModularFeatures.h"
 #include "GameFramework/Pawn.h"
@@ -94,9 +95,13 @@ void OsdsFramePacing::Apply()
 	const bool bMeasuring = FParse::Value(FCommandLine::Get(), TEXT("OsdsDrivePerf="), Ignored);
 	if (IConsoleVariable* MaxFps = IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS")))
 	{
-		const int32 Cap = bMeasuring ? 0 : FMath::Max(0, CVarFrameCap.GetValueOnGameThread());
-		// A cap the player set with t.MaxFPS on the command line or console wins.
-		if (MaxFps->GetFloat() <= 0.f || bMeasuring)
+		int32 Cap = bMeasuring ? 0 : FMath::Max(0, CVarFrameCap.GetValueOnGameThread());
+		// Frame generation (osds.Graphics.FrameGen) shows two frames for each real one: the cap is on real
+		// frames, so it halves and the screen still gets the cap (60 Hz: 30 real + 30 made up).
+		if (OsdsUpscaler::IsFrameGenOn()) Cap /= 2;
+		// A cap the player set with t.MaxFPS on the command line or console wins (the game's own, set
+		// by game setting, follows the frame generation switch).
+		if (MaxFps->GetFloat() <= 0.f || bMeasuring || (MaxFps->GetFlags() & ECVF_SetByMask) == ECVF_SetByGameSetting)
 		{
 			MaxFps->Set(static_cast<float>(Cap), ECVF_SetByGameSetting);
 		}

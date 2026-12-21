@@ -147,6 +147,7 @@ const TArray<FRowInfo>& SOsdsPauseMenu::Rows(int32 InPage)
 		Row(EOsdsMenuRow::HudLevel, EKind::Value, EIcon::Hud, TEXT("HUD"), TEXT("Off, Glance or Full"), TEXT("Glance shows the speed and fades while you cruise. Full shows all the readouts.")),
 		Row(EOsdsMenuRow::HudMap, EKind::Value, EIcon::Map, TEXT("Map"), TEXT("With route or always"), TEXT("The round map in the corner. With route shows it only while the GPS has a route.")),
 		Row(EOsdsMenuRow::TrackHelpers, EKind::Value, EIcon::Flag, TEXT("Track helpers"), TEXT("Off, Corners or Corners and line"), TEXT("At a race track: Corners shows the next corner, where to brake and the speed to carry. The line draws the fast way round on the road, green to go, amber to ease off, red to brake.")),
+		Row(EOsdsMenuRow::PhysicsView, EKind::Value, EIcon::Car, TEXT("Physics view"), TEXT("The forces on your car"), TEXT("Draws the real forces of the simulation over your car: the load and grip of each tyre, its limit, the air and the slipstream. Red means a tyre slides. Key P.")),
 		Row(EOsdsMenuRow::SpeedUnits, EKind::Segmented, EIcon::Hud, TEXT("Speed units"), TEXT(""), TEXT("The units of the speed on the HUD and of the GPS distances: mph and miles, or km/h and kilometres.")),
 		Row(EOsdsMenuRow::Rumble, EKind::Slider, EIcon::Rumble, TEXT("Rumble"), TEXT(""), TEXT("How strong the pad shakes for the tyres and the road.")),
 		Row(EOsdsMenuRow::StickSpeed, EKind::Slider, EIcon::Stick, TEXT("Stick steering speed"), TEXT(""), TEXT("How fast the wheels turn when you move the stick.")),
@@ -155,6 +156,7 @@ const TArray<FRowInfo>& SOsdsPauseMenu::Rows(int32 InPage)
 		Row(EOsdsMenuRow::Trigger, EKind::Value, EIcon::Trigger, TEXT("Throttle trigger"), TEXT("Linear to very progressive"), TEXT("Progressive gives fine throttle at the start of the trigger.")),
 		Row(EOsdsMenuRow::Graphics, EKind::Segmented, EIcon::Screen, TEXT("Graphics quality"), TEXT("Auto, Low, Medium, High or Ultra"), TEXT("Auto chooses a quality preset for this graphics card. Lower settings reduce the GPU load.")),
 		Row(EOsdsMenuRow::Upscaler, EKind::Segmented, EIcon::Screen, TEXT("Upscaler"), TEXT(""), TEXT("TSR is the default. DLSS works on NVIDIA RTX cards only after you fetch it yourself (scripts/fetch-dlss.ps1, editor build); otherwise TSR is used.")),
+		Row(EOsdsMenuRow::FrameGen, EKind::Segmented, EIcon::Screen, TEXT("Frame generation"), TEXT(""), TEXT("On: a made-up frame between each two real ones, for a smoother picture when the graphics card is slow. It adds a little delay to the steering and can smear fast edges. Best from a restart (the paced mode starts with the game).")),
 		Row(EOsdsMenuRow::Season, EKind::Segmented, EIcon::Star, TEXT("Season"), TEXT(""), TEXT("The season of the grass, the trees and the sun. Today follows the real date. It counts from the next place you go to.")),
 		Row(EOsdsMenuRow::KeepPlaces, EKind::Segmented, EIcon::Map, TEXT("Keep places for"), TEXT(""), TEXT("How long a place stays on this PC after your last visit, so it loads fast next time. After that the game downloads and builds it again when you go back. Your lap times and settings always stay.")),
 		Row(EOsdsMenuRow::PlacesSpace, EKind::Segmented, EIcon::Map, TEXT("Space for places"), TEXT(""), TEXT("How much space the saved maps may use. When it is full, the places you have not visited for the longest time go first.")),
@@ -329,6 +331,7 @@ TSharedRef<SWidget> SOsdsPauseMenu::BuildPage(int32 P)
 			if (R == EOsdsMenuRow::SpeedUnits) Options = { TEXT("mph"), TEXT("km/h") };
 			else if (R == EOsdsMenuRow::Upscaler) Options = { TEXT("TSR"), TEXT("DLSS") };
 			else if (R == EOsdsMenuRow::UpdateCheck || R == EOsdsMenuRow::StartScreen) Options = { TEXT("On"), TEXT("Off") };
+			else if (R == EOsdsMenuRow::FrameGen) Options = { TEXT("Off"), TEXT("On") };
 			else if (R == EOsdsMenuRow::Season) { for (int32 k = 0; k < OsdsSeason::Count; ++k) Options.Add(OsdsSeason::Name(k)); }
 			else if (R == EOsdsMenuRow::KeepPlaces) { for (int32 k = 0; k < OsdsSavedPlaces::NumKeepChoices; ++k) Options.Add(OsdsSavedPlaces::KeepName(k)); }
 			else if (R == EOsdsMenuRow::PlacesSpace) { for (int32 k = 0; k < OsdsSavedPlaces::NumSpaceChoices; ++k) Options.Add(FString::Printf(TEXT("%d GB"), OsdsSavedPlaces::SpaceGB(k))); }

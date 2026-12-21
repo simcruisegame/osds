@@ -138,6 +138,11 @@ public:
 	/** A texture with a full box-filtered mip chain (game thread). */
 	static UTexture2D* CreateTexture(UObject* Outer, FName Name, const TArray<FColor>& Pixels, int32 Width, int32 Height, bool bSRGB, bool bWrap);
 
+	/** A race venue's mesh with its levels of detail (OsdsVenueMeshes), built when a tile first needs it (game thread). */
+	UStaticMesh* VenueMesh(EOsdsVenueMesh Kind);
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMesh>> VenueMeshes;
+
 	/** Builds PalmMeshes (game thread, after the materials and textures). */
 	void BuildPalmMeshes();
 
@@ -161,6 +166,8 @@ namespace OsdsWorldMaterials
 	 * a mesh distance field for Lumen), asynchronously unless bWaitForCompile; other builds
 	 * the fast build. Null if the build fails.
 	 */
+	/** A one-material mesh with a level of detail per entry, for instancing (game thread; no ray tracing, no distance field). */
+	OSDS_API UStaticMesh* BuildRuntimeLods(const FName Name, const TArray<FOsdsMeshData>& Lods);
 	OSDS_API UStaticMesh* BuildRuntimeMesh(const FName Name, const TArray<const FOsdsMeshData*>& Parts, bool bWaitForCompile, bool bFullBuild = true);
 
 	/** Asset path of a layer's material (/Game/World/Materials/M_OSDS<Layer>). */

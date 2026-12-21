@@ -109,6 +109,7 @@ struct FOsdsBuildingFactsCount
 	int32 Uses = 0;
 	int32 Finishes = 0;
 	int32 Additions = 0;
+	int32 Parking = 0; // mapped parking lots, added to Land (layer "parking")
 };
 
 /** helper `pois` row: [[x, y], name, kind] — a named place (OpenStreetMap / Overture), e.g. "lodging", "restaurant". */

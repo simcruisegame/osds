@@ -323,6 +323,23 @@ namespace OsdsGroundSkin
 		return Level;
 	}
 
+	FString FileOf(const FJob& Job, int32 Level) { return Job.Path(Level); }
+	void Upscaled(FJob& Job) { Job.Applied.Set(3); }
+
+	bool ReadNow(const FJob& Job, TArray<FColor>& Pixels, int32& Size)
+	{
+		if (Job.Have.GetValue() == 0) return false;
+		for (const int32 Level : { 1, 2 })
+		{
+			int32 W = 0, H = 0;
+			const FString Path = Job.Path(Level);
+			if (!IFileManager::Get().FileExists(*Path) || !UOsdsWorldResources::DecodeImageFile(Path, Pixels, W, H) || W != H || W < 512 || !IsPhotograph(Pixels)) continue;
+			Size = W;
+			return true;
+		}
+		return false;
+	}
+
 	bool IsDone(const FJob& Job) { return Job.IsOver(); }
 	bool HasPicture(const FJob& Job) { return Job.Have.GetValue() > 0; }
 
@@ -344,10 +361,11 @@ namespace OsdsGroundSkin
 	void HoldRequests(bool bHold) { FScopeLock Guard(&QueueLock); bHeld = bHold; }
 	void SkipSeconds(double Seconds) { FScopeLock Guard(&QueueLock); Skipped += Seconds; }
 
-	void WhenHere(const TSharedPtr<FJob, ESPMode::ThreadSafe>& Job, const FString& Key, const TArray<FColor>& Base, int32 BaseSize, int32 Drawn)
+	void WhenHere(const TSharedPtr<FJob, ESPMode::ThreadSafe>& Job, const FString& Key, const TArray<FColor>& Base, int32 BaseSize, int32 Drawn,
+		TFunction<void(TArray<FColor>&, int32)> Touch)
 	{
 		if (!Job.IsValid() || Base.Num() != BaseSize * BaseSize) return;
-		TFunction<void(int32)> Work = [Weak = TWeakPtr<FJob, ESPMode::ThreadSafe>(Job), Key, Base, BaseSize](int32 Level)
+		TFunction<void(int32)> Work = [Weak = TWeakPtr<FJob, ESPMode::ThreadSafe>(Job), Key, Base, BaseSize, Touch = MoveTemp(Touch)](int32 Level)
 		{
 			const TSharedPtr<FJob, ESPMode::ThreadSafe> Held = Weak.Pin();
 			if (!Held.IsValid() || IsEngineExitRequested()) return;
@@ -356,6 +374,7 @@ namespace OsdsGroundSkin
 			const bool bRead = Load(Held->Path(Level), Base, BaseSize, Skin, Size);
 			UE_LOG(LogOsdsGroundSkin, Log, TEXT("%s: late photograph %d px %s"), *Key, SizePx[Level - 1], bRead ? TEXT("read") : TEXT("not usable"));
 			if (!bRead) return;
+			if (Touch) Touch(Skin, Size);
 			TSharedRef<TArray<TArray<FColor>>> Mips = MakeShared<TArray<TArray<FColor>>>();
 			UOsdsWorldResources::BuildMipChain(Skin, Size, Size, true, *Mips);
 			Pack(*Mips, Size, Size);

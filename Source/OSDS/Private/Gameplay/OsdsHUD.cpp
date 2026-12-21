@@ -25,6 +25,9 @@
 #include "Gameplay/OsdsJetHud.h"
 #include "Gameplay/OsdsDriveTest.h"
 #include "Gameplay/OsdsFilmCamera.h"
+#include "Gameplay/OsdsPhysicsView.h"
+#include "Gameplay/OsdsPhysicsViewRules.h"
+#include "World/OsdsWorldBuildView.h"
 #include "Gameplay/OsdsPlayerCameraManager.h"
 #include "Gameplay/OsdsGameMode.h"
 #include "Gameplay/OsdsPlayerController.h"
@@ -173,8 +176,16 @@ void AOsdsHUD::SampleVehicle(float DeltaTimeS)
 void AOsdsHUD::DrawHUD()
 {
 	Super::DrawHUD();
+	// The physics view lies over the car and under every card; a film shot can show it too.
+	if (Canvas && FOsdsPhysicsView::IsOn())
+	{
+		if (!PhysicsView.IsValid()) PhysicsView = MakeShared<FOsdsPhysicsView>();
+		PhysicsView->Draw(*this);
+	}
+	else PhysicsView.Reset();
+	if (Canvas && (UOsdsWorldBuildView::Shown() < OsdsWorldBuild::LayerCount || FParse::Param(FCommandLine::Get(), TEXT("OsdsBuildCaption")))) DrawBuildCaption();
 	// A film shot has no panels in it.
-	if (!Canvas || FOsdsFilmCamera::IsOn())
+	if (!Canvas || (FOsdsFilmCamera::IsOn() && !FOsdsFilmCamera::IsPlayerView()))
 	{
 		return;
 	}
@@ -233,6 +244,29 @@ void AOsdsHUD::DrawHUD()
 	}
 	DrawLoading(Scale);
 	DrawMessage(Scale);
+}
+
+void AOsdsHUD::DrawBuildCaption()
+{
+	// Which layer of the real place has just come, and whose data it is.
+	const int32 Layer = UOsdsWorldBuildView::Shown() - 1;
+	const float S = Canvas->ClipY / 1080.f;
+	const FString Title = FString::Printf(TEXT("%d  %s"), Layer + 1, OsdsWorldBuild::Title(static_cast<EOsdsBuildLayer>(Layer)));
+	auto Put = [this, S](const FString& Text, OsdsTheme::EWeight Weight, float Px, float Y, const FLinearColor& Color)
+	{
+		FCanvasTextItem Item(FVector2D(FMath::RoundToFloat(84.f * S), FMath::RoundToFloat(Y)), FText::FromString(Text), FSlateFontInfo(OsdsHudFonts::Get(Weight), FMath::RoundToFloat(Px * S * 0.75f)), Color);
+		Item.EnableShadow(FLinearColor(0.f, 0.f, 0.f, 0.85f), FVector2D(0.f, FMath::Max(2.f, 3.f * S)));
+		Canvas->DrawItem(Item);
+	};
+	const float Y = Canvas->ClipY - 190.f * S;
+	// A shade behind the words: the ground's light stone and the roofs are as bright as they are.
+	FCanvasTileItem Shade(FVector2D(52.f * S, Y - 12.f * S), FVector2D(900.f * S, 146.f * S), FLinearColor(0.004f, 0.005f, 0.007f, 0.6f));
+	Shade.BlendMode = SE_BLEND_Translucent;
+	Canvas->DrawItem(Shade);
+	FCanvasTileItem Bar(FVector2D(52.f * S, Y), FVector2D(10.f * S, 122.f * S), OsdsPhysicsViewRules::LaneAmber());
+	Canvas->DrawItem(Bar);
+	Put(Title, OsdsTheme::EWeight::Black, 68.f, Y - 4.f * S, OsdsPhysicsViewRules::EdgeLine());
+	Put(OsdsWorldBuild::Source(static_cast<EOsdsBuildLayer>(Layer)), OsdsTheme::EWeight::SemiBold, 36.f, Y + 78.f * S, OsdsPhysicsViewRules::EdgeLine());
 }
 
 bool AOsdsHUD::UpdateTestPad(double Now)

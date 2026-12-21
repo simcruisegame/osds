@@ -61,6 +61,7 @@ An earlier scene model, DDRNet23-Slim trained on Cityscapes, was removed because
 | Data | Maker | Licence | Credit line |
 |---|---|---|---|
 | Roads, buildings, land use, water, place names, GPS routes, street furniture, guard rails, building facts | [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) | © OpenStreetMap contributors |
+| Race track courses and track cards (`data/tracks/`) | [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) | © OpenStreetMap contributors |
 | Vector tiles of the OpenStreetMap data | [OpenFreeMap](https://openfreemap.org/) with the [OpenMapTiles](https://openmaptiles.org/) schema (MapTiler and contributors) | Data ODbL 1.0; OpenMapTiles code BSD 3-Clause | OpenFreeMap © OpenMapTiles Data from OpenStreetMap |
 | Lane counts and speed limits | OpenStreetMap contributors, through Esri's OSM North America replica | ODbL 1.0 | © OpenStreetMap contributors |
 | Place search | [Photon](https://photon.komoot.io/) by komoot | Software Apache 2.0; results are OpenStreetMap data, ODbL 1.0 | © OpenStreetMap contributors |
@@ -139,13 +140,16 @@ The car physics are calibrated against published road tests (Car and Driver, Mot
 | Tree crowns, leaf and needle sprays (`data/art/trees`: `crown-*.glb`, `cluster-*.png`, `spray-*.png`) | Ours, drawn and built by `lab/leaf_art.py`, `lab/trees/twigs.py` and `lab/tree_crowns.py` | MIT, like the repository |
 | Fine-detail kit | Made with Stable Diffusion XL (see [AI models](#ai-models)) | Ours, made under CreativeML Open RAIL++-M |
 
-## CARLA art (street furniture, roadside plants, facade textures, the Mini)
+## CARLA art (street furniture, road-work and yard props, fences, near trees, guard rails, roadside plants, facade textures, the Mini)
 
 From the [CARLA simulator](https://carla.org/)'s content, by the CARLA Team (Computer Vision Center, Barcelona, and contributors), under the [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/) licence. Source: `bitbucket.org/carla-simulator/carla-content`, branch `ue5-dev`; fetched into `Content/Carla/` by `scripts/fetch-carla.ps1` (not kept in this repository); the licence text is copied to `Content/Carla/LICENSE.txt`, and the packaged game carries `licenses/CARLA.txt` and a line in its `CREDITS.txt`. What is used and how it is changed:
 
 - **Traffic-signal poles, bases and mast arms:** placed by OSDS's own rules at the signalised junctions it finds on OpenStreetMap roads; our own signal heads and lamps hang from the CARLA arms.
 - **Roadside grass and bushes:** 83 models chosen per climate band (`data/carla/props.json`, made by `scripts/carla-catalog.py`) and placed along rural road edges.
+- **Near trees:** the red oak, white ash (in leaf, and bare for winter) and spruce-like pine models (`data/carla/props.json`, kinds `tree_leaf`, `tree_bare`, `tree_pine`), scaled to each tree's measured height and crown and drawn with our own material, tinted to match our far trees.
+- **Guard rails:** one W-beam model, set to US height and post spacing and drawn in our own steel material, where our rules or OpenStreetMap put a rail.
 - **Brick and concrete-weathering textures:** used as a ratio over each wall's own colour in the building shader.
+- **Street, road-work, yard and paddock props (4.3):** cones, drums, ROAD WORK stands, arrow boards, portable toilets, roll-off and front-load dumpsters, trash bags, pallets, barrels, boxes, litter, planters, storm-drain grates, hay bales, boulders, blank billboard frames, rail, wire, board, picket and chain-link fences, jersey, crowd and water barriers, crash-cushion barrels, a flagpole, and yard grills, dog houses, swings, chairs, tables and a gnome. Placed by the asset knowledge map (`data/knowledge/assets/carla.json`, made by `scripts/carla-asset-map.py`; rules in `docs/asset-map.md`), which lists every CARLA asset with what OSDS does with it. Some are scaled to US sizes (fences in height only); billboard faces are left blank. The Light install carries part of them, the Full install all of them.
 - **The Mini Cooper model:** exported from Unreal to glTF with baked materials; badges and tyre lettering painted out or removed (`scripts/osds-cars/debadge_carla_mini.py`); the round screen and the driver's dials drawn new for 4.0 (`authoring/cars/mini_screens.py`).
 
 Only the models the game places are packaged. No brand names or logos are taken.
@@ -163,6 +167,7 @@ Only the models the game places are packaged. No brand names or logos are taken.
 |---|---|---|---|
 | [Unreal Engine 5.8](https://www.unrealengine.com/) | Epic Games | [Unreal Engine EULA](https://www.unrealengine.com/eula) | Renderer, Chaos physics, audio, input. Made with Unreal® Engine; Unreal® is a trademark or registered trademark of Epic Games, Inc. |
 | Unreal plugins: Enhanced Input, GameInput, NVIDIA Reflex, NNERuntimeORT | Epic Games, Microsoft, NVIDIA | Shipped with Unreal Engine, under its EULA and the notices in the engine | Controls, wheel and pad input, low input delay, AI models |
+| [AMD FSR Upscaling Unreal Engine plugin 4.1.2](https://gpuopen.com/learn/ue-fsr/) (FSR SDK 2.4.0) | Advanced Micro Devices, Inc. | MIT ([`licenses/AMD FSR.txt`](licenses/AMD%20FSR.txt), also `Plugins/FSR/LICENSE.txt`) | Frame generation, off by default (`osds.Graphics.FrameGen`); its upscaler stays off (TSR or DLSS upscale). In `Plugins/FSR`: the plugin's source, shaders and AMD's signed D3D12 DLLs; documentation, Vulkan and unused DLLs left out |
 | [Bun](https://bun.com/) | Oven | MIT ([`licenses/bun.txt`](licenses/bun.txt)) | Runs the map helper |
 | [@mapbox/martini](https://github.com/mapbox/martini) | Mapbox | ISC | Terrain meshes |
 | [@mapbox/vector-tile](https://github.com/mapbox/vector-tile-js), [pbf](https://github.com/mapbox/pbf), point-geometry | Mapbox | BSD 3-Clause; ISC (point-geometry) | Reads the map tiles |

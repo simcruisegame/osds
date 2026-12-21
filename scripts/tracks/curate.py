@@ -12,11 +12,18 @@
 #     straight of almost every US circuit); an oval with no pit lane mapped starts mid-way
 #     along the straight that bows most (a D-oval's frontstretch);
 #   - the bearing: ovals run counter-clockwise; road courses the way their mapped oneway runs;
-#   - a road course's course: the same outer boundary (pit lanes left out), for the turn helpers and race cars.
+#   - a road course's course: the same outer boundary (pit lanes left out), for the turn helpers and race cars;
+#     where that is not the course (it leaves an oval, or a longer layout runs inside), ROUTES names the points
+#     it passes and the line is routed through the raceway ways between them, the way they run.
+# --courses writes only the ROUTES courses into the tracks.json there is (the loops stay; a moved start needs
+# scripts/tracks/surface_key.py --rekey, or a new bake of data/tracks/surfaces.json).
 # The mapped loop length is written beside the published one so a stale map shows.
-import json, math, os, re, subprocess, sys, time
-from shapely.geometry import LineString, Polygon
+import heapq, json, math, os, re, sys, time
+from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import polygonize, unary_union
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import overpass  # noqa: E402
 
 WIKI = 'https://en.wikipedia.org/wiki/'
 PRIMARY_SOURCES = {
@@ -30,30 +37,34 @@ TRACKS = [
     ('daytona', 'Daytona International Speedway', 'Daytona Beach, Florida', 'oval', 2.5, (31, 18, 3), 'Daytona_International_Speedway', 'Turns 31°, tri-oval 18°, back straightaway 3°', (29.1852, -81.0705)),
     ('talladega', 'Talladega Superspeedway', 'Lincoln, Alabama', 'oval', 2.66, (33, 16.5, 2), 'Talladega_Superspeedway', 'Turns 33°, tri-oval 16.5°, straights 2°', (33.5670, -86.0650)),
     ('richmond', 'Richmond Raceway', 'Richmond, Virginia', 'oval', 0.75, (14, 8, 2), 'Richmond_Raceway', 'Turns 14°, frontstretch 8°, backstretch 2°', (37.5920, -77.4196)),
-    ('bristol', 'Bristol Motor Speedway', 'Bristol, Tennessee', 'oval', 0.533, (26, 6, 6), 'Bristol_Motor_Speedway', 'Turns 24-28° (26° used), straights 4-8° (6° used)', (36.5157, -82.2570)),
+    ('bristol', 'Bristol Motor Speedway', 'Bristol, Tennessee', 'oval', 0.533, (26, 6, 6), 'Bristol_Motor_Speedway', 'Turns 24° at the bottom to 28° at the top, straights 4° to 8° (progressive)', (36.5157, -82.2570)),
     ('martinsville', 'Martinsville Speedway', 'Ridgeway, Virginia', 'oval', 0.526, (12, 0, 0), 'Martinsville_Speedway', 'Turns 12°, straights 0°', (36.6340, -79.8510)),
     ('charlotte', 'Charlotte Motor Speedway', 'Concord, North Carolina', 'oval', 1.5, (24, 5, 5), 'Charlotte_Motor_Speedway', 'Turns 24°, straights 5°', (35.3520, -80.6830)),
     ('darlington', 'Darlington Raceway', 'Darlington, South Carolina', 'oval', 1.366, (24, 6, 6), 'Darlington_Raceway', 'Turns 1-2 25°, turns 3-4 23° (24° used), straights 6°', (34.2955, -79.9055)),
     ('indianapolis', 'Indianapolis Motor Speedway', 'Speedway, Indiana', 'oval', 2.5, (9.2, 0, 0), 'Indianapolis_Motor_Speedway', 'Turns 9.2°, straights 0°', (39.7950, -86.2348)),
-    ('phoenix', 'Phoenix Raceway', 'Avondale, Arizona', 'oval', 1.022, (10, 9, 3), 'Phoenix_Raceway', 'Turns 1-2 9°, turns 3-4 11° (10° used), frontstretch 9°, backstretch 3°', (33.3747, -112.3115)),
+    # Front and back are by the grid here (OsdsTracks reads them a quarter lap either side of it): the grid is
+    # the pre-2018 line beside the pit lane's middle, on today's 3 deg backstretch; the 9 deg frontstretch with
+    # the dogleg is the far straight (Jayski 2023 via Wikipedia; USGS 3DEP lidar AZ_MaricopaPinal_2020: 2.8 deg
+    # by the grid, 10-11 deg on the dogleg straight). The line has been at the old turn 2 exit since 2018 (NASCAR).
+    ('phoenix', 'Phoenix Raceway', 'Avondale, Arizona', 'oval', 1.022, (10, 3, 9), 'Phoenix_Raceway', 'Turns 1-2 9°, turns 3-4 11° (10° used), frontstretch (the dogleg) 9°, backstretch 3°; the grid is at the old start/finish line, on today's 3° backstretch', (33.3747, -112.3115)),
     ('lasvegas', 'Las Vegas Motor Speedway', 'Las Vegas, Nevada', 'oval', 1.5, (20, 9, 9), 'Las_Vegas_Motor_Speedway', 'Turns 20°, straights 9°', (36.2720, -115.0110)),
     ('texas', 'Texas Motor Speedway', 'Fort Worth, Texas', 'oval', 1.5, (22, 5, 5), 'Texas_Motor_Speedway', 'Turns 1-2 20°, turns 3-4 24° (22° used), straights 5°', (33.0372, -97.2810)),
-    ('kansas', 'Kansas Speedway', 'Kansas City, Kansas', 'oval', 1.5, (18.5, 10, 5), 'Kansas_Speedway', 'Turns 17-20° (18.5° used), frontstretch 10°, backstretch 5°', (39.1157, -94.8310)),
+    ('kansas', 'Kansas Speedway', 'Kansas City, Kansas', 'oval', 1.5, (18.5, 10, 5), 'Kansas_Speedway', 'Turns 17° at the bottom to 20° at the top (progressive), frontstretch 10°, backstretch 5°', (39.1157, -94.8310)),
     ('michigan', 'Michigan International Speedway', 'Brooklyn, Michigan', 'oval', 2.0, (18, 12, 5), 'Michigan_International_Speedway', 'Turns 18°, frontstretch 12°, backstretch 5°', (42.0660, -84.2410)),
     ('pocono', 'Pocono Raceway', 'Long Pond, Pennsylvania', 'oval', 2.5, (9, 0, 0), 'Pocono_Raceway', 'Turn 1 14°, turn 2 8°, turn 3 6° (9° used for all three)', (41.0550, -75.5110)),
     ('dover', 'Dover Motor Speedway', 'Dover, Delaware', 'oval', 1.0, (24, 9, 9), 'Dover_Motor_Speedway', 'Turns 24°, straights 9°', (39.1900, -75.5300)),
     ('nashville', 'Nashville Superspeedway', 'Lebanon, Tennessee', 'oval', 1.33, (14, 9, 6), 'Nashville_Superspeedway', 'Turns 14°, frontstretch 9°, backstretch 6°', (36.0450, -86.4120)),
     ('atlanta', 'Atlanta Motor Speedway', 'Hampton, Georgia', 'oval', 1.54, (28, 5, 5), 'Atlanta_Motor_Speedway', 'Turns 28°, straights 5° (since the 2022 rebuild)', (33.3840, -84.3170)),
-    ('homestead', 'Homestead-Miami Speedway', 'Homestead, Florida', 'oval', 1.5, (19, 4, 4), 'Homestead%E2%80%93Miami_Speedway', 'Turns 18-20° (19° used), straights 4°', (25.4520, -80.4090)),
+    ('homestead', 'Homestead-Miami Speedway', 'Homestead, Florida', 'oval', 1.5, (19, 4, 4), 'Homestead%E2%80%93Miami_Speedway', 'Turns 18° at the bottom to 20° at the top (progressive), straights 4°', (25.4520, -80.4090)),
     ('chicagoland', 'Chicagoland Speedway', 'Joliet, Illinois', 'oval', 1.52, (18, 11, 5), 'Chicagoland_Speedway', 'Turns 18°, frontstretch 11°, backstretch 5°', (41.4750, -88.0570)),
-    ('iowa', 'Iowa Speedway', 'Newton, Iowa', 'oval', 0.875, (13, 10, 4), 'Iowa_Speedway', 'Turns 12-14° (13° used), frontstretch 10°, backstretch 4°', (41.6780, -93.0140)),
+    ('iowa', 'Iowa Speedway', 'Newton, Iowa', 'oval', 0.875, (13, 10, 4), 'Iowa_Speedway', 'Turns 12° at the bottom to 14° at the top (progressive), frontstretch 10°, backstretch 4°', (41.6780, -93.0140)),
     ('gateway', 'Gateway Motorsports Park', 'Madison, Illinois', 'oval', 1.25, (10, 3, 3), 'Gateway_Motorsports_Park', 'Turns 1-2 11°, turns 3-4 9° (10° used); straights not published (3° assumed)', (38.6505, -90.1360)),
-    ('newhampshire', 'New Hampshire Motor Speedway', 'Loudon, New Hampshire', 'oval', 1.058, (4.5, 1, 1), 'New_Hampshire_Motor_Speedway', 'Turns 2-7° progressive (4.5° used), straights 1°', (43.3625, -71.4605)),
+    ('newhampshire', 'New Hampshire Motor Speedway', 'Loudon, New Hampshire', 'oval', 1.058, (4.5, 1, 1), 'New_Hampshire_Motor_Speedway', 'Turns 2° at the bottom to 7° at the top (progressive), straights 1°', (43.3625, -71.4605)),
     ('watkinsglen', 'Watkins Glen International', 'Watkins Glen, New York', 'road', 3.45, None, 'Watkins_Glen_International', 'Full course with the Boot', (42.3369, -76.9272)),
-    ('sonoma', 'Sonoma Raceway', 'Sonoma, California', 'road', 2.52, None, 'Sonoma_Raceway', 'The road course as mapped', (38.1610, -122.4550)),
+    ('sonoma', 'Sonoma Raceway', 'Sonoma, California', 'road', 2.52, None, 'Sonoma_Raceway', 'Full course with the Carousel (the 1.99 mi short course leaves it out)', (38.1610, -122.4550)),
     ('cota', 'Circuit of the Americas', 'Austin, Texas', 'road', 3.426, None, 'Circuit_of_the_Americas', 'Grand Prix circuit, counter-clockwise', (30.1340, -97.6360)),
     ('roadamerica', 'Road America', 'Elkhart Lake, Wisconsin', 'road', 4.048, None, 'Road_America', '', (43.7980, -87.9960)),
-    ('charlotteroval', 'Charlotte Motor Speedway Roval', 'Concord, North Carolina', 'road', 2.32, (24, 5, 5), 'Charlotte_Motor_Speedway', 'Oval turns 24°, oval straights 5°, infield flat; starts on the oval frontstretch', (35.3520, -80.6830)),
+    ('charlotteroval', 'Charlotte Motor Speedway Roval', 'Concord, North Carolina', 'road', 2.32, (24, 5, 5), 'Charlotte_Motor_Speedway', 'The 2024 layout. Oval turns 24°, oval straights 5°, infield flat; starts on the oval frontstretch', (35.3520, -80.6830)),
     ('indianapolisrc', 'Indianapolis Motor Speedway road course', 'Speedway, Indiana', 'road', 2.439, (9.2, 0, 0), 'Indianapolis_Motor_Speedway', 'The main straight and turn 1 of the oval, then the infield; oval turns 9.2°, infield flat', (39.7950, -86.2348)),
     ('lagunaseca', 'Laguna Seca Raceway', 'Monterey, California', 'road', 2.238, None, 'Laguna_Seca', 'Counter-clockwise, the Corkscrew', (36.5840, -121.7530)),
     ('roadatlanta', 'Road Atlanta', 'Braselton, Georgia', 'road', 2.54, None, 'Road_Atlanta', '', (34.1470, -83.8150)),
@@ -71,23 +82,198 @@ STREETS = [
 ]
 # Raceway lines that are not an oval's own racing surface (matched per ';'-separated name part).
 NOT_OVAL = re.compile(r"road course|roval|chicane|pit|flat track|dirt|kart|small oval|1/4|1/3|1/5|half mile|bullring|legends|lil'|drag|horseshoe|le mans|route 66|thunder valley|grand prix|warmup|escape|corner|allison|exotics|the strip|access|ten tenths", re.I)
-# Concrete racing surfaces (each track's Wikipedia infobox): Bristol since 1992, Dover since 1995.
-CONCRETE = {'bristol', 'dover'}
-OVERPASS = 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
+# Concrete racing surfaces (each track's Wikipedia infobox): Bristol since 1992, Dover since 1995, Nashville
+# Superspeedway (its ways in OpenStreetMap say surface=concrete too).
+CONCRETE = {'bristol', 'dover', 'nashville'}
+# Racing surface and last repave year of each track (OsdsSurfaces: track age, concrete grip). Repave years: Daily
+# Downforce, "Every NASCAR race track's last repave" (https://dailydownforce.com/?p=16255) unless the note says
+# otherwise; concrete: NBC Sports 2022, "The concrete facts about Nashville Superspeedway". None: not known.
+DD = 'Daily Downforce, every NASCAR track\'s last repave (https://dailydownforce.com/?p=16255)'
+NBC = 'NBC Sports 2022, the concrete facts about Nashville Superspeedway'
+SURFACES = {
+    'daytona': ('asphalt', 2011, [DD], '2011 full, 2012 partial'),
+    'talladega': ('asphalt', 2006, [DD], None),
+    'richmond': ('asphalt', 2004, [DD], None),
+    'bristol': ('concrete', 2007, [NBC, DD], 'concrete since 1992; 2007 full, 2012 partial'),
+    'martinsville': ('mixed', 2004, [NBC, DD], 'concrete turns since 1976, asphalt straights'),
+    'charlotte': ('asphalt', 2006, [DD], None),
+    'darlington': ('asphalt', 2008, [DD], '2008 full, 2021 partial'),
+    'indianapolis': ('asphalt', 2004, [DD], None),
+    'phoenix': ('asphalt', 2011, [DD], None),
+    'lasvegas': ('asphalt', 2007, [DD], None),
+    'texas': ('asphalt', 2017, [DD], None),
+    'kansas': ('asphalt', 2012, [DD], None),
+    'michigan': ('asphalt', 2012, [DD], None),
+    'pocono': ('asphalt', 2012, [DD], None),
+    'dover': ('concrete', 1995, [NBC, DD], 'concrete since 1995'),
+    'nashville': ('concrete', 2001, [NBC], 'concrete from new, 2001; never repaved'),
+    'atlanta': ('asphalt', 2022, [DD], 'repaved and reprofiled'),
+    'homestead': ('asphalt', 2003, [DD], None),
+    'chicagoland': ('asphalt', None, [DD], 'repave year not in the source'),
+    'iowa': ('asphalt', 2006, [DD], 'never repaved: the original 2006 surface'),
+    'gateway': ('asphalt', 2017, [DD], None),
+    'newhampshire': ('asphalt', 2005, [DD], None),
+    'watkinsglen': ('asphalt', 2016, [DD], None),
+    'sonoma': ('asphalt', 2024, [DD], None),
+    'cota': ('asphalt', 2022, [DD], '2022, partial 2024'),
+    'roadamerica': ('asphalt', 2022, ['IMSA 2022-11-17, paving the future (https://www.imsa.com/news/2022/11/17/paving-the-future-with-an-eye-on-the-past/)'], 'first since 1995'),
+    'charlotteroval': ('asphalt', 2006, [DD], 'the oval\'s 2006 repave; the infield (estimate)'),
+    'indianapolisrc': ('asphalt', 2004, [DD], 'the oval\'s 2004 repave; the infield not known'),
+    'lagunaseca': ('asphalt', 2023, ['Racer 2023-06-14, Laguna Seca completes repaving project'], 'first full since 2006'),
+    'roadatlanta': ('asphalt', None, ['IMSA 2024-05-06, when old becomes new'], 'within the last decade; year not known'),
+    'sebring': ('mixed', None, ['Wikiwand, Sebring International Raceway', 'OpenStreetMap highway=raceway surface=concrete (ODbL)'],
+                'asphalt and 1940s concrete runway slabs; the concrete where OpenStreetMap tags it'),
+    'limerock': ('asphalt', None, [], 'repave year not known'),
+    'vir': ('asphalt', 2014, ['Racer 2014-08-15, VIR repaving'], 'first since 1999'),
+    'midohio': ('asphalt', None, [], 'repave year not known'),
+    'barber': ('asphalt', None, [], 'repave year not known'),
+    'longbeach': ('asphalt', None, [], 'public streets: city pavement (OpenStreetMap surface=* where tagged)'),
+}
+
+
+def concrete_sections(ways):
+    """The raceway ways OpenStreetMap tags surface=concrete, as [[lat, lon], ...] lines (pit lanes left out)."""
+    out = []
+    for w in ways:
+        t = w.get('tags', {})
+        if t.get('surface') == 'concrete' and not re.search('pit', t.get('name', ''), re.I):
+            out.append([[round(p['lat'], 6), round(p['lon'], 6)] for p in w.get('geometry', ())])
+    return [line for line in out if len(line) >= 2]
+
+
+def put_surface(e, ways=None):
+    """A track's surface, last repave year and their sources (SURFACES), and a mixed track's concrete parts."""
+    surface, year, sources, note = SURFACES[e['id']]
+    e['surface'] = surface
+    e['repave_year'] = year
+    e['surface_sources'] = sources
+    if note:
+        e['surface_note'] = note
+    e.pop('concrete', None)
+    if surface == 'mixed':
+        e['concrete'] = {'turns': e['id'] == 'martinsville'}
+        if ways is not None:
+            sections = concrete_sections(ways)
+            if sections:
+                e['concrete']['sections'] = sections
+
+# Progressive banking, [bottom, top] in degrees (the mean stays the TRACKS figure): (turns, straights or None).
+# "Progressive" banking rises from the bottom lane to the top lane.
+PROGRESSIVE = {
+    # Wikipedia, Bristol Motor Speedway, citing Jayski "Statistical Advance: Analyzing the Food City 500" (2024-03-13):
+    # turns 24 to 28 deg, straights 4 deg at the bottom to 8 deg at the top.
+    'bristol': ([24, 28], [4, 8]),
+    # Wikipedia, Kansas Speedway, citing ESPN/Jayski "Kansas Speedway" (2018-10-21): 17 deg bottom lane, 20 deg top lane.
+    'kansas': ([17, 20], None),
+    # Wikipedia, Homestead-Miami Speedway, citing ESPN/Jayski (2018-11-19): progressive 18-20 deg.
+    'homestead': ([18, 20], None),
+    # Wikipedia, Iowa Speedway, citing IndyCar "The Setup: Iowa" (2023-07-18): progressive 12 to 14 deg.
+    'iowa': ([12, 14], None),
+    # Wikipedia, New Hampshire Motor Speedway, citing Jayski (2024-06-18): progressive 2-7 deg.
+    'newhampshire': ([2, 7], None),
+}
+
+OVERPASS = overpass.ENDPOINT
+# Courses the outer boundary cannot give: the OpenStreetMap nodes the lap passes, in driving order, from just
+# before the start line. Between two nodes the shortest way round is taken, so each place with a choice needs a
+# node on the right branch. Checked against what the maps call the layout and against the published length.
+ROUTES = {
+    # The 2024 layout: the infield's long straight to the hairpin that climbs onto the oval ("Roval 2024" in
+    # OpenStreetMap), then both chicanes (a node in the middle of each, or the route stays on the oval).
+    'charlotteroval': [4040734683, 9668619993, 1310156421, 1310156332, 5598633093, 4066108101, 8526490848, 8526490853, 8526490857,
+                       6331852926, 6331852931, 6331852936],
+    # The same ways as OpenStreetMap's circuit relation 20573734: the square corner after the long infield
+    # straight (5622912432), not the older curve, and no motorcycle corners.
+    'indianapolisrc': [9166624174, 1369753350, 1369736688, 3009478477, 3009478476, 1369736707, 5622912432, 1653878785],
+    # The same ways as OpenStreetMap's circuit relation 20390457: the Carousel (316916560) and the
+    # corner after it (316916619, not the short cuts by the drag strip), the outside line of
+    # turn 7 (316916635), the turn 9 chicane (4954001534) and the far hairpin (316916923).
+    'sonoma': [316916929, 316916528, 316916560, 316916619, 316916632, 316916635, 1309519366, 4954001534, 316917004, 316916917, 316916923],
+}
+# Where a routed lap starts when the middle of the pit lane is not on its line: a node, and metres on from it.
+ROUTE_STARTS = {
+    'indianapolisrc': (9166624174, 0.0),   # OpenStreetMap's mapped start/finish line (way 1213055867)
+    'charlotteroval': (6331852936, 80.0),  # on the frontstretch after the chicane, which lies beside the pit lane's middle (80 m: estimate)
+}
+
+
+# An oval's start/finish line where the middle of its mapped pit lane is not beside it: (lat, lon) on the line,
+# found from the USGS 3DEP lidar survey (scripts/tracks/bank_survey.py) by which straight has the published
+# frontstretch banking. A grid on the wrong straight also gives the two straights each other's banking.
+OVAL_STARTS = {
+    # The middle of the curved 11 deg frontstretch (lidar IL_19County_2024: 10.4-11.0 deg); the mapped pit
+    # lane's middle projected onto the 5 deg backstretch (lidar 4.7-5.1 deg).
+    'chicagoland': (41.473004, -88.059789),
+}
 
 
 def fetch(cache, key, lat, lon):
-    path = os.path.join(cache, key + '.json')
-    for _ in range(6):
-        try:
-            if '"elements"' in open(path, encoding='utf-8').read():
-                return json.load(open(path, encoding='utf-8'))['elements']
-        except OSError:
-            pass
-        q = f'[out:json][timeout:100];way(around:2500,{lat},{lon})[highway=raceway];out tags geom;'
-        subprocess.run(['curl', '-s', '-m', '110', '-o', path, '--data-urlencode', 'data=' + q, OVERPASS])
-        time.sleep(3)
-    raise SystemExit(f'{key}: Overpass gave no answer')
+    """The raceway ways within 2.5 km, with their nodes."""
+    place_kx, dy = 111320 * math.cos(math.radians(lat)), 2500 / 110540
+    dx = 2500 / place_kx
+    q = f'[out:json][timeout:100][bbox:{lat - dy:.5f},{lon - dx:.5f},{lat + dy:.5f},{lon + dx:.5f}];way[highway=raceway];out geom;'
+    found = overpass.ask(q, os.path.join(cache, key + '-ways.json'))['elements']
+    return [w for w in found if any(math.hypot((p['lon'] - lon) * place_kx, (p['lat'] - lat) * 110540) <= 2500 for p in w.get('geometry', ()))]
+
+
+def route(elements, via):
+    """The closed lap through the via nodes along the raceway ways, never against a one-way: [(lat, lon)], the
+    first point not repeated. Raises ValueError when the map does not hold the route (never bridge a gap)."""
+    edges, at = {}, {}
+    for w in elements:
+        t, nodes, pts = w.get('tags', {}), w.get('nodes', ()), w.get('geometry', ())
+        for n, p in zip(nodes, pts):
+            at[n] = (p['lat'], p['lon'])
+        for a, b in zip(nodes, nodes[1:]):
+            d = math.hypot((at[a][1] - at[b][1]) * 111320 * math.cos(math.radians(at[a][0])), (at[a][0] - at[b][0]) * 110540)
+            if t.get('oneway') != '-1':
+                edges.setdefault(a, []).append((b, d))
+            if t.get('oneway') not in ('yes', '1'):
+                edges.setdefault(b, []).append((a, d))
+    lap = []
+    for a, b in zip(via, via[1:] + via[:1]):
+        best, back, queue = {a: 0.0}, {}, [(0.0, a)]
+        while queue:
+            d, n = heapq.heappop(queue)
+            if n == b:
+                break
+            if d > best[n]:
+                continue
+            for m, step in edges.get(n, ()):
+                if d + step < best.get(m, math.inf):
+                    best[m], back[m] = d + step, n
+                    heapq.heappush(queue, (d + step, m))
+        if b not in back:
+            raise ValueError(f'no raceway from node {a} to node {b}')
+        leg, n = [], b
+        while n != a:
+            leg.append(n)
+            n = back[n]
+        lap += leg[::-1]
+    if len(set(lap)) != len(lap):
+        raise ValueError('the route passes a point twice: a via node is on the wrong branch')
+    return [at[n] for n in lap]
+
+
+def routed(elements, via, start, start_at=None):
+    """A routed course as tracks.json holds it: the line from the start, its length, the bearing there. The start is the
+    point of the line nearest the given one, or start_at: (node, metres on from it)."""
+    lap = route(elements, via)
+    if start_at:
+        node = next(p for w in elements for n, p in zip(w['nodes'], w['geometry']) if n == start_at[0])
+        start = (node['lat'], node['lon'])
+    kx, ky = 111320 * math.cos(math.radians(start[0])), 110540
+    pts = [((lon - start[1]) * kx, (lat - start[0]) * ky) for lat, lon in lap]
+    ring = LineString(pts + pts[:1])
+    # Simplify from the start point, so that the line begins and ends there.
+    s = (ring.project(Point(0, 0)) + (start_at[1] if start_at else 0.0)) % ring.length
+    ahead = [(ring.project(Point(p)), p) for p in pts]
+    first = ring.interpolate(s)
+    line = LineString([first] + [p for d, p in ahead if d > s + 0.5] + [p for d, p in ahead if d < s - 0.5] + [first]).simplify(1.5)
+    a, b = ring.interpolate((s - 15) % ring.length), ring.interpolate((s + 15) % ring.length)
+    ll = [[round(start[0] + y / ky, 6), round(start[1] + x / kx, 6)] for x, y in line.coords]
+    return dict(course=ll, mapped_mi=round(line.length / 1609.344, 3), bearing=round(math.degrees(math.atan2(b.x - a.x, b.y - a.y)) % 360, 1),
+                start=ll[0])
 
 
 def width_m(kind, miles, tid):
@@ -100,7 +286,7 @@ def width_m(kind, miles, tid):
     return 13.0
 
 
-def analyse(elements, lat0, lon0, oval):
+def analyse(elements, lat0, lon0, oval, start_at=None):
     kx, ky = 111320 * math.cos(math.radians(lat0)), 110540
     ll = lambda x, y: [round(lat0 + y / ky, 6), round(lon0 + x / kx, 6)]
     ways = []
@@ -122,7 +308,9 @@ def analyse(elements, lat0, lon0, oval):
     ext = ring.exterior
     pits = [w for w in ways if re.search(r'pit (lane|road)', w['name'], re.I) and not re.search(r'exit|entry|warmup|road course|roval|formula|1/4', w['name'], re.I)]
     pits = pits or [w for w in ways if 'pit' in w['name'].lower()]
-    if pits:
+    if start_at:
+        s = ext.project(Point((start_at[1] - lon0) * kx, (start_at[0] - lat0) * ky))
+    elif pits:
         s = ext.project(max(pits, key=lambda w: w['g'].length)['g'].interpolate(0.5, normalized=True))
     else:
         n, L = 400, ext.length
@@ -158,36 +346,96 @@ def analyse(elements, lat0, lon0, oval):
                 mapped_mi=round(ext.length / 1609.344, 3), loop=[ll(x, y) for x, y in ext.coords])
 
 
+def put_route(e, elements):
+    """Gives a track its routed course; its length on the map is then the course's, not the oval's."""
+    r = routed(elements, ROUTES[e['id']], e['start'], ROUTE_STARTS.get(e['id']))
+    if e['id'] in ROUTE_STARTS:
+        e['start'] = r['start']
+    e.update(mapped_mi=r['mapped_mi'], bearing=r['bearing'], course=r['course'])
+    print(f"{e['id']:15} routed {r['mapped_mi']:.3f} mi / {e['length_mi']} published ({(r['mapped_mi'] / e['length_mi'] - 1) * 100:+.1f} %), "
+          f"start {e['start']}, bearing {r['bearing']}")
+
+
+def write(path, doc):
+    with open(path, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(doc, f, indent=1, ensure_ascii=False)
+        f.write('\n')
+
+
+def courses(path, cache):
+    """--courses: the ROUTES courses into the tracks.json there is, and nothing else."""
+    with open(path, encoding='utf-8') as f:
+        doc = json.load(f)
+    for tid, name, place, kind, miles, bank, wiki, note, (lat, lon) in TRACKS:
+        if tid not in ROUTES:
+            continue
+        e = next(t for t in doc['tracks'] if t['id'] == tid)
+        put_route(e, fetch(cache, {'charlotteroval': 'charlotte', 'indianapolisrc': 'indianapolis'}.get(tid, tid), lat, lon))
+        e['note'] = note
+        dated = 'OpenStreetMap course route (ODbL), fetched '
+        e['sources'] = [s for s in e['sources'] if not s.startswith(dated)] + [dated + time.strftime('%Y-%m-%d')]
+        e['sources'].insert(1, e['sources'].pop())
+    write(path, doc)
+
+
+def surfaces(path, cache):
+    """--surfaces: the SURFACES table into the tracks.json there is, and nothing else (a mixed track's ways from the cache)."""
+    with open(path, encoding='utf-8') as f:
+        doc = json.load(f)
+    for e in doc['tracks']:
+        if e['id'] not in SURFACES:
+            continue
+        ways = None
+        if SURFACES[e['id']][0] == 'mixed':
+            lat, lon = e['centre']
+            ways = fetch(cache, {'charlotteroval': 'charlotte', 'indianapolisrc': 'indianapolis'}.get(e['id'], e['id']), lat, lon)
+        put_surface(e, ways)
+    write(path, doc)
+    print(path, 'surfaces of', len(doc['tracks']), 'tracks')
+
+
 def main():
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     path = os.path.join(root, 'data', 'tracks', 'tracks.json')
     try:
         with open(path, encoding='utf-8') as existing:
-            previous = {t['id']: t for t in json.load(existing)['tracks'] if 'bank_profile' in t}
+            kept = json.load(existing)['tracks']
+        previous = {t['id']: t for t in kept if 'bank_profile' in t}
+        # A road course's measured cross-slope (scripts/tracks/bank_profile.py) stays while its course does.
+        crossed = {t['id']: t for t in kept if 'cross_profile' in t}
     except FileNotFoundError:
-        previous = {}
-    cache = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.environ.get('TEMP', '/tmp'), 'osds-tracks')
+        previous, crossed = {}, {}
+    args = [a for a in sys.argv[1:] if a not in ('--courses', '--surfaces')]
+    cache = args[0] if args else os.path.join(os.environ.get('TEMP', '/tmp'), 'osds-tracks')
     os.makedirs(cache, exist_ok=True)
+    if '--courses' in sys.argv:
+        return courses(path, cache)
+    if '--surfaces' in sys.argv:
+        return surfaces(path, cache)
     out = []
     for tid, name, place, kind, miles, bank, wiki, note, (lat, lon) in TRACKS:
         key = {'charlotteroval': 'charlotte', 'indianapolisrc': 'indianapolis'}.get(tid, tid)
         # A road course on an oval (the Roval, Indianapolis's) starts on the oval's frontstretch and
         # keeps the oval's banked loop where it runs on it.
-        a = analyse(fetch(cache, key, lat, lon), lat, lon, oval=kind == 'oval' or key != tid)
+        a = analyse(fetch(cache, key, lat, lon), lat, lon, oval=kind == 'oval' or key != tid, start_at=OVAL_STARTS.get(tid))
         e = dict(id=tid, name=name, place=place, kind=kind, length_mi=miles, mapped_mi=a['mapped_mi'], start=a['start'], bearing=a['bearing'],
                  centre=a['centre'], width_m=width_m(kind, miles, tid),
                  sources=['OpenStreetMap highway=raceway ways (ODbL), fetched ' + time.strftime('%Y-%m-%d'), WIKI + wiki], note=note)
         e['sources'][1:1] = PRIMARY_SOURCES.get(tid, [])
-        if tid in CONCRETE:
-            e['surface'] = 'concrete'
+        put_surface(e, fetch(cache, key, lat, lon) if SURFACES[tid][0] == 'mixed' else None)
         if bank:
             e.update(bank_turn_deg=bank[0], bank_front_deg=bank[1], bank_back_deg=bank[2], loop=a['loop'])
+            turns, straights = PROGRESSIVE.get(tid, (None, None))
+            if turns:
+                e['bank_turn_range_deg'] = turns
+            if straights:
+                e['bank_straight_range_deg'] = straights
         if kind == 'road' and key == tid:
             # The course a road circuit's driver follows (the turn helpers' and the race cars' line): the
-            # outer boundary of its raceway lines, pit lanes left out, as the oval's loop. A road course on
-            # an oval (Roval, Indianapolis) gets none: its outer boundary is the oval, and the infield
-            # route through the oval's own lines needs a path search (open item).
+            # outer boundary of its raceway lines, pit lanes left out, as the oval's loop.
             e['course'] = a['loop']
+        if tid in ROUTES:
+            put_route(e, fetch(cache, key, lat, lon))
         if tid in previous:
             old = previous[tid]
             if old['loop'] == a['loop'] and old['start'] == a['start']:
@@ -196,12 +444,18 @@ def main():
                 print(f"{tid}: mapped loop or grid moved; resample the elevation profile for the new geometry")
         out.append(e)
         print(f"{tid:15} {a['mapped_mi']:6.3f} mi mapped / {miles} published, start {a['start']} bearing {a['bearing']}")
+    for street in STREETS:
+        put_surface(street)
     out += STREETS
     doc = dict(version=1, note='Race tracks of the pause menu (OsdsTracks), made by scripts/tracks/curate.py. Start points, bearings, centres and oval loops come from OpenStreetMap highway=raceway ways (ODbL). Published dimensions use the sources listed for each track. OSDS is not affiliated with or endorsed by any track or racing series.', tracks=out)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, 'w', encoding='utf-8', newline='\n') as f:
-        json.dump(doc, f, indent=1, ensure_ascii=False)
-        f.write('\n')
+    for e in doc['tracks']:
+        old = crossed.get(e['id'])
+        if old and old.get('course') == e.get('course'):
+            e['cross_profile'] = old['cross_profile']
+        elif old:
+            print(f"{e['id']}: course moved; rerun scripts/tracks/bank_survey.py and bank_profile.py for it")
+    write(path, doc)
     print(path, len(out), 'tracks')
 
 

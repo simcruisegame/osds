@@ -83,6 +83,17 @@ struct OSDS_API FOsdsWheelTelemetry
 	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
 	double LateralForceN = 0.0;
 
+	/** The most force this tyre can give right now, straight along the wheel and straight across it (N): the
+	 *  tyre model's own peaks at this load, surface, heat and pressure. 0 off the ground. Observation only. */
+	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
+	double LimitForwardN = 0.0;
+	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
+	double LimitSideN = 0.0;
+
+	/** Slip angle where this tyre's side force peaks (deg). */
+	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
+	double PeakSlipAngleDeg = 8.0;
+
 	/** Torque the tyre puts about the steering axis (N m, + steering the wheel to the right). */
 	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
 	double AligningTorqueNm = 0.0;
@@ -93,6 +104,9 @@ struct OSDS_API FOsdsWheelTelemetry
 	/** EOsdsSurfaceKind under the tyre (Unknown 0, Asphalt, Concrete, Gravel, Grass, Dirt). */
 	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
 	uint8 SurfaceKind = 0;
+	/** The surface in detail (EOsdsSurfaceType, Vehicle/OsdsSurfaces.h), 0 in the air. */
+	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
+	uint8 SurfaceType = 0;
 
 	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
 	bool bKerb = false;
@@ -230,6 +244,23 @@ struct OSDS_API FOsdsVehicleTelemetry
 	 *  steering wheel feels through the rack, for self-centring and force feedback. */
 	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
 	double RackAligningTorqueNm = 0.0;
+
+	/** Everything the physics pushed the car with this step, its weight included (world axes, N): mass times the
+	 *  acceleration of the centre of mass, without any hit against a wall or a car. Observation only. */
+	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
+	FVector TotalForceN = FVector::ZeroVector;
+
+	/** Air drag on the car (world axes, N), and the downforce at the front and rear axle (N, + down). */
+	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
+	FVector DragForceN = FVector::ZeroVector;
+	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
+	double DownforceFrontN = 0.0;
+	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
+	double DownforceRearN = 0.0;
+
+	/** Drag here as a share of clean air's (1: no wake; less in a car's slipstream). */
+	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
+	double DragShare = 1.0;
 
 	/** Physics time of the step that wrote this telemetry. */
 	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")

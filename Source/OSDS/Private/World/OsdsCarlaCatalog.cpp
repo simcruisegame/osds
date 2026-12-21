@@ -7,6 +7,7 @@
 #include "Engine/StaticMesh.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "Misc/ScopeLock.h"
@@ -15,12 +16,34 @@
 
 namespace
 {
+	int32 FromMap = 0;
+
+	// The asset knowledge map's rows in the catalogue (docs/asset-map.md).
+	// Read once, when the catalogue first loads (set it in DefaultEngine.ini [SystemSettings] or -DPCVars).
+	TAutoConsoleVariable<int32> CVarAssetMap(TEXT("osds.World.AssetMap"), 1,
+		TEXT("1: the catalogue also takes the placeable rows of data/knowledge/assets/carla.json (more CARLA models; ")
+		TEXT("osds.World.AssetDressing places most of them). 0: props.json only, as in 4.2."));
+
 	TArray<FOsdsCarlaEntry> LoadCatalogue()
 	{
 		FString Text;
 		const FString Root = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());
-		if (!FFileHelper::LoadFileToString(Text, *FPaths::Combine(Root, TEXT("data"), TEXT("carla"), TEXT("props.json")))) return {};
-		return OsdsCarlaCatalog::Parse(Text);
+		TArray<FOsdsCarlaEntry> Out;
+		if (FFileHelper::LoadFileToString(Text, *FPaths::Combine(Root, TEXT("data"), TEXT("carla"), TEXT("props.json")))) Out = OsdsCarlaCatalog::Parse(Text);
+		// The asset knowledge map's placeable rows (scripts/carla-asset-map.py): the models props.json does not name yet.
+		if (CVarAssetMap.GetValueOnAnyThread() != 0
+			&& FFileHelper::LoadFileToString(Text, *FPaths::Combine(Root, TEXT("data"), TEXT("knowledge"), TEXT("assets"), TEXT("carla.json"))))
+		{
+			TSet<FString> Have;
+			for (const FOsdsCarlaEntry& E : Out) Have.Add(E.Path);
+			for (FOsdsCarlaEntry& E : OsdsCarlaCatalog::Parse(Text))
+			{
+				if (Have.Contains(E.Path) && E.Where.IsEmpty()) continue;
+				Out.Add(MoveTemp(E));
+				++FromMap;
+			}
+		}
+		return Out;
 	}
 
 	FCriticalSection MeshLock;
@@ -57,6 +80,22 @@ TArray<FOsdsCarlaEntry> OsdsCarlaCatalog::Parse(const FString& Text)
 		(*O)->TryGetNumberField(TEXT("metal"), E.Metal);
 		(*O)->TryGetNumberField(TEXT("shadow_m"), E.ShadowM);
 		(*O)->TryGetNumberField(TEXT("size_m"), E.SizeM);
+		(*O)->TryGetNumberField(TEXT("lod"), E.Lod);
+		auto Maps = [&O](const TCHAR* Field, TMap<FString, FLinearColor>& Into)
+		{
+			const TSharedPtr<FJsonObject>* Named = nullptr;
+			if (!(*O)->TryGetObjectField(Field, Named)) return;
+			for (const auto& Pair : (*Named)->Values)
+			{
+				const TArray<TSharedPtr<FJsonValue>>* C = nullptr;
+				if (Pair.Value.IsValid() && Pair.Value->TryGetArray(C) && C->Num() == 3)
+				{
+					Into.Add(FString(Pair.Key), FLinearColor((*C)[0]->AsNumber(), (*C)[1]->AsNumber(), (*C)[2]->AsNumber()));
+				}
+			}
+		};
+		Maps(TEXT("leaf_maps"), E.LeafMaps);
+		Maps(TEXT("bark_maps"), E.BarkMaps);
 		const TArray<TSharedPtr<FJsonValue>>* Xyz = nullptr;
 		if ((*O)->TryGetArrayField(TEXT("scale_xyz"), Xyz) && Xyz->Num() == 3)
 		{
@@ -67,6 +106,34 @@ TArray<FOsdsCarlaEntry> OsdsCarlaCatalog::Parse(const FString& Text)
 		{
 			E.Native = FLinearColor::FromSRGBColor(FColor(static_cast<uint8>((*Native)[0]->AsNumber()), static_cast<uint8>((*Native)[1]->AsNumber()), static_cast<uint8>((*Native)[2]->AsNumber())));
 		}
+		const TSharedPtr<FJsonObject>* Place = nullptr;
+		if ((*O)->TryGetObjectField(TEXT("place"), Place))
+		{
+			const FJsonObject& P = **Place;
+			P.TryGetStringField(TEXT("where"), E.Where);
+			P.TryGetStringArrayField(TEXT("places"), E.Places);
+			P.TryGetStringArrayField(TEXT("osm"), E.Osm);
+			P.TryGetNumberField(TEXT("per_100m"), E.Per100m);
+			P.TryGetNumberField(TEXT("spacing_m"), E.SpacingM);
+			P.TryGetNumberField(TEXT("setback_m"), E.SetbackM);
+			P.TryGetNumberField(TEXT("setback_span_m"), E.SetbackSpanM);
+			P.TryGetNumberField(TEXT("cluster_min"), E.ClusterMin);
+			P.TryGetNumberField(TEXT("cluster_max"), E.ClusterMax);
+			P.TryGetNumberField(TEXT("cluster_r_m"), E.ClusterRM);
+			P.TryGetStringField(TEXT("facing"), E.Facing);
+			P.TryGetNumberField(TEXT("yaw_jitter_deg"), E.YawJitterDeg);
+			P.TryGetStringArrayField(TEXT("seasons"), E.Seasons);
+			P.TryGetNumberField(TEXT("radius_m"), E.RadiusM);
+			P.TryGetNumberField(TEXT("length_m"), E.LengthM);
+			P.TryGetNumberField(TEXT("z_offset_m"), E.ZOffsetM);
+			const TSharedPtr<FJsonObject>* Facts = nullptr;
+			if (P.TryGetObjectField(TEXT("facts"), Facts))
+			{
+				for (const auto& F : (*Facts)->Values) E.Facts.Add(FName(*FString(F.Key)), F.Value->AsNumber());
+			}
+			E.ClusterMax = FMath::Max(E.ClusterMax, E.ClusterMin);
+		}
+		(*O)->TryGetStringField(TEXT("tier"), E.Tier);
 		if (E.Path.IsEmpty() || E.Kind.IsEmpty()) continue;
 		// Each model must really be there (a package cooked without it, a checkout that never
 		// fetched the art, a missing model file): otherwise the tiles would place instances of
@@ -125,4 +192,25 @@ FString OsdsCarlaCatalog::BandAt(double LatDeg, double LonDeg)
 	if (LatDeg < 36.5 && LonDeg > -100.0) return TEXT("south");
 	if (LonDeg < -103.0) return TEXT("dry");
 	return TEXT("north");
+}
+
+TArray<int32> OsdsCarlaCatalog::FindWhere(const FString& Where, const FString& Place, const FString& Band)
+{
+	TArray<int32> Out;
+	const TArray<FOsdsCarlaEntry>& All = Entries();
+	for (int32 i = 0; i < All.Num(); ++i)
+	{
+		const FOsdsCarlaEntry& E = All[i];
+		if (E.Where != Where) continue;
+		if (!E.Bands.IsEmpty() && !Band.IsEmpty() && !E.Bands.Contains(Band)) continue;
+		if (!E.Places.IsEmpty() && !Place.IsEmpty() && !E.Places.Contains(Place)) continue;
+		Out.Add(i);
+	}
+	return Out;
+}
+
+int32 OsdsCarlaCatalog::MapEntries()
+{
+	Entries();
+	return FromMap;
 }
