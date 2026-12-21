@@ -5,7 +5,7 @@
 void FOsdsRaceMessages::Add(EOsdsRaceMessage Kind, const FString& Text, double Seconds, double ExpireS)
 {
 	if (Text.IsEmpty()) return;
-	for (auto It = LastAt.CreateIterator(); It; ++It) if (ClockS - It.Value() >= RepeatS) It.RemoveCurrent();
+	for (auto It = LastAt.CreateIterator(); It; ++It) if (RunS - It.Value() >= RepeatS) It.RemoveCurrent();
 	if (LastAt.Contains(Text) || Waiting.ContainsByPredicate([&Text](const FItem& W) { return W.Text == Text; })) return;
 	if (Kind == EOsdsRaceMessage::Flag)
 	{
@@ -24,7 +24,7 @@ void FOsdsRaceMessages::Add(EOsdsRaceMessage Kind, const FString& Text, double S
 	Item.AddedS = ClockS;
 	Item.AddedRunS = RunS;
 	Item.ExpireS = ExpireS > 0.0 ? ExpireS : Kind == EOsdsRaceMessage::Danger ? DangerS : 0.0;
-	LastAt.Add(Text, ClockS);
+	LastAt.Add(Text, RunS);
 }
 
 void FOsdsRaceMessages::Step(double Dt, bool bHold, bool bPaused)
@@ -53,7 +53,7 @@ void FOsdsRaceMessages::Step(double Dt, bool bHold, bool bPaused)
 	Now = Waiting[Next];
 	Waiting.RemoveAt(Next);
 	ShownS = 0.0;
-	LastAt.Add(Now.Text, ClockS);
+	LastAt.Add(Now.Text, RunS);
 }
 
 void FOsdsRaceMessages::Clear()

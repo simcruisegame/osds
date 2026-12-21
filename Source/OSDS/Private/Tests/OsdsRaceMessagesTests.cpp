@@ -142,6 +142,33 @@ bool FOsdsRaceMessagesExpiryTest::RunTest(const FString& Parameters)
 		const TArray<TPair<FString, double>> Seen = RunQueue(Queue, 6.0);
 		TestTrue(TEXT("only the green"), Seen.Num() == 1 && Seen[0].Key == TEXT("green"));
 	}
+	{
+		// Texts shown just before a minute behind a screen that lets the race run on: they are new again after it.
+		FOsdsRaceMessages Queue;
+		Queue.Add(EOsdsRaceMessage::Order, TEXT("blue"), 3.0, FOsdsRaceMessages::MomentS);
+		TestTrue(TEXT("blue shown"), Has(RunQueue(Queue, 3.1), TEXT("blue")));
+		Queue.Add(EOsdsRaceMessage::Flag, TEXT("green"), 2.5);
+		TestTrue(TEXT("green shown"), Has(RunQueue(Queue, 3.0), TEXT("green")));
+		RunQueue(Queue, 5.0, true);
+		Queue.Add(EOsdsRaceMessage::Flag, TEXT("yellow"), 5.0);
+		RunQueue(Queue, 55.0, true);
+		Queue.Add(EOsdsRaceMessage::Flag, TEXT("green"), 3.0);
+		const TArray<TPair<FString, double>> After = RunQueue(Queue, 1.0);
+		TestTrue(TEXT("only the new green"), After.Num() == 1 && After[0].Key == TEXT("green"));
+		Queue.Add(EOsdsRaceMessage::Order, TEXT("blue"), 3.0, FOsdsRaceMessages::MomentS);
+		const TArray<TPair<FString, double>> Later = RunQueue(Queue, 6.0);
+		TestTrue(TEXT("the next blue flag is shown"), Has(Later, TEXT("blue")));
+		TestFalse(TEXT("the old yellow never is"), Has(Later, TEXT("yellow")));
+	}
+	{
+		// A pause is no time of the race: the same text right after it is still a repeat.
+		FOsdsRaceMessages Queue;
+		Queue.Add(EOsdsRaceMessage::News, TEXT("news"), 2.5);
+		RunQueue(Queue, 3.0);
+		RunQueue(Queue, 60.0, true, true);
+		Queue.Add(EOsdsRaceMessage::News, TEXT("news"), 2.5);
+		TestFalse(TEXT("not twice round a pause"), Queue.HasAny());
+	}
 	return true;
 }
 

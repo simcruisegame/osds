@@ -40,7 +40,7 @@ public:
 	 *  of the race later (0: a hazard after DangerS, anything else never). */
 	void Add(EOsdsRaceMessage Kind, const FString& Text, double Seconds, double ExpireS = 0.0);
 	/** One frame. bHold: another card or a menu is over the messages: none passes unseen and news does not go stale.
-	 *  bPaused: the race stands still too; without it the expiry runs on behind the menu. */
+	 *  bPaused: the race stands still too; without it the expiry and RepeatS run on behind the menu. */
 	void Step(double Dt, bool bHold = false, bool bPaused = false);
 	void Clear();
 	const FString& GetShown() const { return Now.Text; }
@@ -57,8 +57,8 @@ private:
 	};
 	FItem Now;
 	TArray<FItem> Waiting;
-	/** When each text was last asked for or shown. */
+	/** When each text was last asked for or shown (RunS). */
 	TMap<FString, double> LastAt;
-	/** ClockS: the time the messages were not held. RunS: the race's time, which runs on behind a menu that does not pause. */
+	/** ClockS: the time the messages were not held (for StaleS only). RunS: the race's time, which runs on behind a menu that does not pause. */
 	double ClockS = 0.0, RunS = 0.0, ShownS = 0.0;
 };
