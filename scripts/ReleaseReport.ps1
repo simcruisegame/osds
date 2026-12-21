@@ -12,6 +12,7 @@
 
 . (Join-Path $PSScriptRoot 'ViewerWatch.ps1')
 . (Join-Path $PSScriptRoot 'ReviewLib.ps1')
+. (Join-Path $PSScriptRoot 'GpuPower.ps1')
 
 # The world lane's start-pick fallback warning (the start fell back to an old pose): a FAIL for the place.
 $script:StartFallbackPattern = 'OSDS START FALLBACK: start pick found no candidate|start-by-nearest-road-rule'
@@ -158,6 +159,8 @@ function Write-ReleaseReports {
     $Ran = @{}; foreach ($T in $script:Teams.Keys) { $Ran[$T] = $false }
     $Table = @()
     $Invalid = @()
+    # Runs whose GPU was not shown to be at full power: name -> the power line. Their frame times compare with nothing.
+    $NotFull = [ordered]@{}
     function Add-Finding($Team, $Sev, $Row, $Time, $Evidence, $What) {
         $Findings[$Team] += [pscustomobject]@{ Sev = $Sev; Place = $Row.Plan.Name; Car = $Row.Plan.Car; Time = $Time; Evidence = $Evidence; What = $What }
     }
@@ -170,6 +173,9 @@ function Write-ReleaseReports {
         $Rev = Read-Json (Join-Path $D 'review.json')
         $Ck = Read-Json (Join-Path $D 'cockpit\cockpit.json')
         $Set = Read-RunSettings $Log
+        $Power = Read-Json (Join-Path $D 'gpu-power.json')
+        if (-not $Power -or $Power.verdict -ne 'full') { $NotFull[$Rel] = Get-GpuPowerText $Power }
+        $Numbers['picture'] += "| $Rel | GPU power | $(Get-GpuPowerText $Power) | full power | $(if ($NotFull.Contains($Rel)) { 'NOT COMPARABLE' } else { 'full' }) |"
         $Disturb = if (Test-Path $Log) { @(Select-String -Path $Log -Pattern 'REVIEW (FOCUS|USERINPUT) t=([\d.]+) (\S+)') } else { @() }
         $GameDisturbCount = $Disturb.Count
         # Seen from outside the game (viewer.csv), for builds that do not log it themselves.
@@ -284,10 +290,14 @@ function Write-ReleaseReports {
         # The summary's verdict comes from the findings: a FAIL that no rule above names (a new reason) still needs one.
         $FoundAfter = ($Findings.Values | ForEach-Object { $_.Count } | Measure-Object -Sum).Sum
         if ($Verdict -eq 'FAIL' -and $FoundAfter -eq $FoundBefore) { Add-Finding 'release' 'P1' $R '-' "$Rel\game.log" "the drive judge says $($Pre.result): $($Pre.reasons)" }
-        $Table += "| $($R.Plan.Name) | $($R.Plan.Car) | $Verdict$(if (-not $Valid) { ' (NOT VALID FOR SIGN-OFF)' }) | $(if ($Pre) { $Pre.reasons } else { 'no result' }) | $(if ($Ck) { $Ck.result } else { '-' }) | $(if ($View) { $View.Matches[0].Groups[1].Value } else { '-' }) | $(if ($Pre) { $Pre.frame_p95_ms } else { '-' }) | $($R.Minutes) | $(if ($Visible) { 'windowed (visible)' } else { 'off screen' })$(if ($Disturb.Count) { ', DISTURBED' }) | [review]($Rel/review.md) |"
+        $Table += "| $($R.Plan.Name) | $($R.Plan.Car) | $Verdict$(if (-not $Valid) { ' (NOT VALID FOR SIGN-OFF)' }) | $(if ($Pre) { $Pre.reasons } else { 'no result' }) | $(if ($Ck) { $Ck.result } else { '-' }) | $(if ($View) { $View.Matches[0].Groups[1].Value } else { '-' }) | $(if ($Pre) { $Pre.frame_p95_ms } else { '-' })$(if ($NotFull.Contains($Rel)) { ' (NOT COMPARABLE)' }) | $($R.Minutes) | $(if ($Visible) { 'windowed (visible)' } else { 'off screen' })$(if ($Disturb.Count) { ', DISTURBED' }) | [review]($Rel/review.md) |"
     }
     # Findings a step of the run made itself (the package text check): {Team; Sev; Place; Car; Time; Evidence; What}.
     foreach ($X in $ExtraFindings) { $Findings[$X.Team] += [pscustomobject]@{ Sev = $X.Sev; Place = $X.Place; Car = $X.Car; Time = $X.Time; Evidence = $X.Evidence; What = $X.What }; $Ran[$X.Team] = $true }
+    foreach ($C in ($Cases | Where-Object { $_.Ran })) {
+        $Power = Read-Json (Join-Path $C.Dir 'gpu-power.json')
+        if (-not $Power -or $Power.verdict -ne 'full') { $NotFull[$C.Def.Name] = Get-GpuPowerText $Power }
+    }
     Add-CaseResults -Cases $Cases -Findings $Findings -Numbers $Numbers -Frames $Frames -Ran $Ran
     # UI: the controller menu test.
     if ($PadResult -ne 'NOT RUN') {
@@ -297,7 +307,12 @@ function Write-ReleaseReports {
     }
 
     $NotQuiet = $Load -and -not $Load.Quiet
-    if ($NotQuiet) { foreach ($T in 'picture', 'ai') { $Numbers[$T] = @($Numbers[$T] | ForEach-Object { if ($_ -match 'frame|p95') { $_ -replace '\| (ok|FAIL|info) \|$', '| $1, NOT QUIET |' } else { $_ } }) } }
+    if ($NotQuiet) { foreach ($T in 'picture', 'ai') { $Numbers[$T] = @($Numbers[$T] | ForEach-Object { if ($_ -match 'frame|p95') { $_ -replace '\| ((?:ok|FAIL|info)[^|]*) \|$', '| $1, NOT QUIET |' } else { $_ } }) } }
+    # Every frame-time row of a run without full GPU power, in every team's numbers.
+    foreach ($T in @($script:Teams.Keys)) {
+        $Numbers[$T] = @($Numbers[$T] | ForEach-Object {
+            if ($_ -match 'frame|p95' -and $_ -match '^\| (.+?)(?: \([^)|]*\))? \|' -and $NotFull.Contains($Matches[1])) { $_ -replace '\| ((?:ok|FAIL|info)[^|]*) \|$', '| $1, NOT COMPARABLE |' } else { $_ } })
+    }
     $Overall = 'PASS'
     foreach ($T in $script:Teams.Keys) {
         $F = @($Findings[$T] | Sort-Object Sev)
@@ -319,6 +334,9 @@ function Write-ReleaseReports {
     $Sum = @("# Release test $(Split-Path -Leaf $RunDir)", '', "Commit $Commit, seed $Seed, $($Rows.Count) places, $Minutes min. Verdict: **$Overall**$(if ($Invalid.Count) { " (NOT VALID FOR SIGN-OFF: $($Invalid -join ', '))" }).", '',
         '| Place | Car | Verdict | Drive judge | Cockpit | View | Frame p95 (ms) | Minutes | Display | Review |', '|---|---|---|---|---|---|---|---|---|---|') + $Table
     $Sum += @('', "Load on the PC (load.csv): $(if (-not $Load) { 'not recorded' } elseif ($Load.Quiet) { "quiet ($($Load.Samples) samples, other GPU mean $($Load.MeanOtherGpu) %)" } else { "**NOT QUIET**: other lanes $(if ($Load.Lanes) { $Load.Lanes } else { '-' }); processes $($Load.OtherProcesses), other GPU mean $($Load.MeanOtherGpu) % (max $($Load.MaxOtherGpu) %). The frame times are not valid for sign-off." })")
+    $Launches = $Rows.Count + @($Cases | Where-Object { $_.Ran }).Count
+    $Sum += @('', "GPU power (gpu-power.json): $(if ($NotFull.Count) { "**NOT COMPARABLE** in $($NotFull.Count) of $Launches launches; their frame times say nothing about the game's speed at full power:" } else { "full in all $Launches launches" })")
+    foreach ($K in $NotFull.Keys) { $Sum += "- ${K}: $($NotFull[$K])" }
     $Sum += @('', '## Teams', '')
     foreach ($T in $script:Teams.Keys) {
         $C = @($Findings[$T]).Count

@@ -334,11 +334,12 @@ try {
 
 # The release test's verdict follows each place's own FAIL (issue #264).
 $ReleaseDir = Join-Path ([IO.Path]::GetTempPath()) "osds-release-$PID-abc1234"
-function New-ReleasePlace([string]$Folder, [string]$Result, [string]$Reasons, [double]$P95 = 25) {
+function New-ReleasePlace([string]$Folder, [string]$Result, [string]$Reasons, [double]$P95 = 25, $Power = (Get-GpuPowerSummary $Idle $Idle @($Full, $Full, $Full))) {
     $Dir = Join-Path $ReleaseDir $Folder
     New-Item -ItemType Directory -Force $Dir, (Join-Path $ReleaseDir 'teams') | Out-Null
     '[2026.12.21-10.00.00:000][  0]LogOSDS: Display: REVIEW SETTINGS preset=ultra resolution=1920x1080 screen_pct=75 valid=yes' | Set-Content -Encoding utf8 (Join-Path $Dir 'game.log')
     @{ result = $Result; reasons = $Reasons; car = 'nb1999'; frame_p95_ms = $P95; hitches_over_100ms = 0; frames_over_50ms = 0 } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $Dir 'preflight.json')
+    if ($Power) { $Power | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 (Join-Path $Dir 'gpu-power.json') }
     return [pscustomobject]@{ Plan = [pscustomobject]@{ Name = $Folder; Car = 'nb1999' }; Dir = $Dir; Minutes = 1; FromUtc = $null; ToUtc = $null }
 }
 function Get-ReleaseSummary($Row) {
@@ -357,6 +358,14 @@ try {
     Assert-That ((Get-Content (Join-Path $ReleaseDir 'summary.md') -Raw) -match 'Verdict: \*\*FAIL\*\*') 'a cooked package without its photo scans fails the release test'
     [void](Get-ReleaseSummary (New-ReleasePlace 'slow' 'FAIL' 'slow-frames-p95-41.0ms' 41))
     Assert-That ((Get-Content (Join-Path $ReleaseDir 'teams\release.md') -Raw) -notmatch 'drive judge says') 'a reason that a team owns is not reported twice'
+    # A power-capped GPU is named beside the frame times, and changes no verdict (issues #141 and #264).
+    Assert-That ((Get-Content (Join-Path $ReleaseDir 'summary.md') -Raw) -match 'GPU power \(gpu-power\.json\): full in all 1 launches' -and (Get-Content (Join-Path $ReleaseDir 'teams\picture.md') -Raw) -notmatch 'NOT COMPARABLE') 'a run at full power is comparable'
+    $Sum = Get-ReleaseSummary (New-ReleasePlace 'capped' 'FAIL' 'slow-frames-p95-60.0ms' 60 (Get-GpuPowerSummary $Capped $Capped @($Capped, $Capped, $Capped)))
+    $Picture = Get-Content (Join-Path $ReleaseDir 'teams\picture.md') -Raw
+    Assert-That ($Sum -match '- capped: GPU limit 30 W.*POWER-CAPPED' -and $Sum -match '\| 60 \(NOT COMPARABLE\) \|' -and $Sum -match 'Verdict: \*\*FAIL\*\*') 'the summary names a power-capped place and keeps its FAIL'
+    Assert-That ($Picture -match '\| capped \| frame p95[^\r\n]*\| FAIL, NOT COMPARABLE \|' -and $Picture -match '\| capped \| GPU power \|[^\r\n]*30 W') 'the picture report marks its frame row'
+    $Sum = Get-ReleaseSummary (New-ReleasePlace 'norecord' 'PASS' 'ok' 25 $null)
+    Assert-That ($Sum -match '- norecord: GPU power limit not recorded' -and $Sum -match 'Verdict: \*\*PASS\*\*') 'a place without a power record is not comparable'
     # The rebuilt report states the gate's own limits, and judges each rerun by them.
     Get-ChildItem $ReleaseDir -Directory | Where-Object { $_.Name -ne 'teams' } | Remove-Item -Recurse -Force
     [void](New-ReleasePlace 'busy' 'PASS' 'ok' 48); [void](New-ReleasePlace 'busy-rerun' 'FAIL' 'slow-frames-p95-42.0ms' 42)

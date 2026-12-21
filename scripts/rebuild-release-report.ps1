@@ -54,6 +54,8 @@ if ($Reruns.Count) {
         $O = if (Test-Path (Join-Path $RunDir "$Place\preflight.json")) { Get-Content (Join-Path $RunDir "$Place\preflight.json") -Raw | ConvertFrom-Json } else { $null }
         $N = if (Test-Path (Join-Path $Rr.FullName 'preflight.json')) { Get-Content (Join-Path $Rr.FullName 'preflight.json') -Raw | ConvertFrom-Json } else { $null }
         $Times = if ($N -and [double]$N.frame_p95_ms -le $script:MaxFrameP95Ms -and [int]$N.hitches_over_100ms -le $script:MaxHitches) { 'ok' } else { 'FAIL' }
+        $Power = Read-Json (Join-Path $Rr.FullName 'gpu-power.json')
+        if (-not $Power -or $Power.verdict -ne 'full') { $Times += ', NOT COMPARABLE (GPU not shown at full power)' }
         $Sec += "| $Place | $(if ($N) { $N.car } else { '-' }) | $(if ($O) { $O.frame_p95_ms } else { '-' }) (DISTURBED) | $(if ($N) { $N.frame_p95_ms } else { 'no result' }) | $(if ($N) { "$($N.frames_over_50ms) / $($N.hitches_over_100ms)" } else { '-' }) | $Times | $(if ($N) { "$($N.result) $($N.reasons)" } else { '-' }) |"
     }
     Add-Content -Encoding utf8 (Join-Path $RunDir 'summary.md') ($Sec -join "`r`n")
