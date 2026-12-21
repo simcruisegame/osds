@@ -296,7 +296,10 @@ void AOsdsPlayerController::PlayerTick(float DeltaTime)
 		const AOsdsVehicle* Car = Cast<AOsdsVehicle>(GetPawn());
 		if (static bool bRead = false; !bRead) { bRead = true; FParse::Value(FCommandLine::Get(), TEXT("OsdsDunkAt="), DunkAtS); }
 		if (DunkAtS >= 0.f && Car && Car->GetVelocity().Size() > 300.0 && (DunkAtS -= DeltaTime) < 0.f && !Mode->PlaceInWater(this)) Dunk.Sink();
-		const FOsdsDunk::EEvent Event = Dunk.Step(Car && !IsOverlayOpen() ? Mode->WaterDepthAt(*Car) : 0.0, DeltaTime);
+		// A race's reset may leave the car in the water while it waits for a gap: it does not sink again meanwhile.
+		const UOsdsRaceSubsystem* RaceNow = UOsdsRaceSubsystem::Get(GetWorld());
+		const bool bResetWaits = RaceNow && RaceNow->IsResetWaiting();
+		const FOsdsDunk::EEvent Event = Dunk.Step(Car && !IsOverlayOpen() && !bResetWaits ? Mode->WaterDepthAt(*Car) : 0.0, DeltaTime);
 		if (Event == FOsdsDunk::EEvent::Sank) ShowMessage(TEXT("Silly, cars don't swim"), 6.f);
 		else if (Event == FOsdsDunk::EEvent::PutBack)
 		{
@@ -1032,6 +1035,7 @@ void AOsdsPlayerController::OnCarPlaced()
 {
 	Shaper.Reset();
 	Haptics.Quiet();
+	Dunk.CarPlaced();
 	if (AOsdsPlayerCameraManager* Camera = GetSimCamera()) Camera->SnapNextFrame();
 }
 

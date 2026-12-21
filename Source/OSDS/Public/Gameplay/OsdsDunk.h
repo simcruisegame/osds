@@ -27,6 +27,8 @@ public:
 	enum class EEvent : uint8 { None, Sank, PutBack };
 	/** One frame. Sank: say it; PutBack: put the car on the road. */
 	EEvent Step(double DepthM, double Dt);
+	/** The car was put down somewhere else: under water no more. A screen already drying goes on drying. */
+	void CarPlaced();
 	void Sink() { if (Phase == 0) WetS = CountsAfterS; }
 	/** 0 to 1: how far under, and how wet the screen is. */
 	float Under() const;
