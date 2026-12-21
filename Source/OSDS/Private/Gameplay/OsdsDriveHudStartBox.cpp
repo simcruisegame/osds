@@ -432,7 +432,7 @@ void FOsdsDriveHud::LayStartBox(AOsdsHUD& Hud, const FVector2d& CentreM, const F
 		Mesh->SetCastShadow(false);
 		Holder->SetRootComponent(Mesh);
 		Mesh->RegisterComponent();
-		if (UMaterialInterface* Base = LinePaintBase(Mesh, Resources))
+		if (UMaterialInterface* Base = LinePaintBase(Resources))
 		{
 			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, Mesh);
 			M->SetVectorParameterValue(TEXT("Colour"), BoxPaint());

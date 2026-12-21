@@ -65,6 +65,10 @@ public:
 	/** The brake band's dashes are this much wider than the line, so they read as bars across the car's path. */
 	static constexpr double TrackLineBrakeWiden = 2.0;
 
+	/** The paint material of the racing line and the start box: lit, its colour the "Colour" parameter. One shared copy, made or
+	 *  loaded on the first call (UOsdsWorldResources::Initialise, before the drive starts); null if the packaged copy is missing. */
+	static class UMaterialInterface* LinePaintMaterial();
+
 	void Draw(AOsdsHUD& Hud, float DeltaTimeS);
 
 	/** What the map's names cost (gather, layout and drawing), for the review frames and the log. */
@@ -141,8 +145,8 @@ private:
 	void DrawTrackLine(AOsdsHUD& Hud, bool bVisible);
 	/** The next corner at the top centre: its number and direction, where to brake and the speed to carry. */
 	void DrawCornerCard(AOsdsHUD& Hud);
-	/** The paint material of the racing line and the start box: lit, its colour the "Colour" parameter. */
-	static class UMaterialInterface* LinePaintBase(UObject* Outer, class UOsdsWorldResources* Resources);
+	/** LinePaintMaterial, or the tiles' road paint without it. */
+	static class UMaterialInterface* LinePaintBase(class UOsdsWorldResources* Resources);
 	/** The start box of the track the car is at: lays its paint when the car is near, and opens the track menu when the car stops in it. */
 	void UpdateStartBox(AOsdsHUD& Hud, float DeltaS);
 	void LayStartBox(AOsdsHUD& Hud, const FVector2d& CentreM, const FVector2d& Dir, const FVector2d& Right);

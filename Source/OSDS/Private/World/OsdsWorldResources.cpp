@@ -2,6 +2,7 @@
 
 #include "World/OsdsWorldResources.h"
 #include "Environment/OsdsRain.h"
+#include "Gameplay/OsdsDriveHud.h"
 #include "Gameplay/OsdsDunk.h"
 #include "Gameplay/OsdsTyreEffects.h"
 #include "Gameplay/OsdsTyreMarks.h"
@@ -3086,7 +3087,7 @@ void UOsdsWorldResources::Initialise()
 	if (FApp::CanEverRender())
 	{
 		BuildPalmMeshes();
-		// The materials a drive meets later (potholes, tyre marks and smoke, rain, water on the lens): made or loaded
+		// The materials a drive meets later (potholes, tyre marks and smoke, rain, water on the lens, the racing line): made or loaded
 		// here, before the start. Made on first use, each stopped the drive; the Brush's took 637 ms (#278).
 		const double WarmStart = FPlatformTime::Seconds();
 		OsdsBrush::Warm();
@@ -3094,6 +3095,7 @@ void UOsdsWorldResources::Initialise()
 		UOsdsTyreEffects::GetMaterial();
 		OsdsRain::GetMaterial();
 		FOsdsDunk::GetMaterial();
+		FOsdsDriveHud::LinePaintMaterial();
 		UE_LOG(LogOsdsWorldResources, Display, TEXT("Drive materials ready in %.0f ms"), (FPlatformTime::Seconds() - WarmStart) * 1000.0);
 	}
 }
