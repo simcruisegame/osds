@@ -789,9 +789,9 @@ bool OsdsTracks::OvalShelfOn()
 	return CVarOvalShelf.GetValueOnAnyThread() != 0;
 }
 
-bool OsdsTracks::ShelfAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& Surface, const FVector2d& P, double& OutZ, double& OutWeight)
+bool OsdsTracks::TopEdgeAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& Surface, const FVector2d& P, double& OutZ, double& OutPastM)
 {
-	OutZ = 0.0; OutWeight = 0.0;
+	OutZ = 0.0; OutPastM = 0.0;
 	if (!Frame.Track || !Surface.IsValid() || Frame.Loop.Num() != Surface.CentreZ.Num() + 1) return false;
 	const double Half = 0.5 * FMath::Max(Frame.Track->WidthM, 1.0);
 	if (!Frame.Bounds.ExpandBy(Half + ShelfHoldM + ShelfEaseM + 10.0).IsInside(P)) return false;
@@ -803,11 +803,19 @@ bool OsdsTracks::ShelfAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& 
 	const FVector2d On = FMath::Lerp(Frame.Loop[K], Frame.Loop[K + 1], T);
 	const double Mapped = Frame.MappedOut.Num() == N ? FMath::Lerp(Frame.MappedOut[K], Frame.MappedOut[(K + 1) % N], T) : 0.0;
 	const double Spread = Frame.BankSpreadDeg.Num() == N ? FMath::Lerp(Frame.BankSpreadDeg[K], Frame.BankSpreadDeg[(K + 1) % N], T) : 0.0;
-	const double Past = FVector2d::DotProduct(P - On, OutN) - Mapped - Half;
-	if (Past < 0.0) return false;
-	OutWeight = 1.0 - Smooth01((Past - ShelfHoldM) / ShelfEaseM);
+	OutPastM = FVector2d::DotProduct(P - On, OutN) - Mapped - Half;
+	if (OutPastM < 0.0) return false;
 	// The top edge's own height (SurfaceAt runs the bank a metre further, for a ribbon off its line).
 	OutZ = FMath::Lerp(Surface.CentreZ[K], Surface.CentreZ[(K + 1) % N], T) + CrossRise(Deg, Spread, Half, Half) - CrossRise(Deg, Spread, Half, -Mapped);
+	return true;
+}
+
+bool OsdsTracks::ShelfAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& Surface, const FVector2d& P, double& OutZ, double& OutWeight)
+{
+	OutWeight = 0.0;
+	double Past = 0.0;
+	if (!TopEdgeAt(Frame, Surface, P, OutZ, Past)) return false;
+	OutWeight = 1.0 - Smooth01((Past - ShelfHoldM) / ShelfEaseM);
 	return OutWeight > 0.0;
 }
 
