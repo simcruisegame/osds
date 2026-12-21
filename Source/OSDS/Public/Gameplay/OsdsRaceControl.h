@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Gameplay/OsdsRaceMessages.h"
 #include "Gameplay/OsdsRaceSeries.h"
 
 /**
@@ -101,6 +102,8 @@ struct OSDS_API FOsdsRcCar
 	bool bStopped = false;
 	/** Off the racing surface for a while. */
 	bool bOff = false;
+	/** Just put back on the track and still slow: a local yellow where the series has them (never a full caution by itself). */
+	bool bRejoining = false;
 	/** Its rolling start or restart is not yet green for it (a road course: not yet past the line). */
 	bool bPassLocked = false;
 	FString Name;
@@ -120,7 +123,9 @@ struct OSDS_API FOsdsRcEvent
 	};
 	EKind Kind = EKind::Message;
 	int32 Car = -1;
+	/** At most FOsdsRaceMessages::MaxLetters; "{car}" stands for the car to follow (the subsystem knows its colour). */
 	FString Text;
+	EOsdsRaceMessage Say = EOsdsRaceMessage::News;
 	EOsdsFlag Flag = EOsdsFlag::None;
 	EOsdsPenalty Penalty = EOsdsPenalty::None;
 	double AddS = 0.0;
@@ -234,6 +239,9 @@ public:
 
 	/** The line behind the pace or safety car (or the order the red flag stops them in), the first car first. */
 	const TArray<FOsdsRcSlot>& GetLineup() const { return Lineup; }
+	int32 GetLineAbreast() const { return LineAbreast; }
+	/** The car this one follows in the line: the next one ahead in its lane that is running; none: the pace or safety car. */
+	int32 CarToFollow(int32 Car) const;
 	/** The order the cars are scored in while the order is frozen (a caution, a red; and a race ended under one), or empty. */
 	const TArray<int32>& GetFrozenOrder() const { return FrozenOrder; }
 	/** A car in the line that must drop back to its slot (it is ahead of a car that should be ahead of it). */
@@ -270,7 +278,9 @@ private:
 	TArray<int32> ScoreOrder(const TArray<FOsdsRcCar>& Cars) const;
 	bool IsLapped(const TArray<FOsdsRcCar>& Cars, int32 Car, int32 Leader) const;
 
-	void Tell(const FString& Text, EOsdsFlag Flag, int32 Car = -1, float Seconds = 4.f);
+	void Tell(const FString& Text, EOsdsFlag Flag, EOsdsRaceMessage Say, int32 Car = -1, float Seconds = 4.f);
+	/** Two abreast: the player's lane at the restart. */
+	void TellLane(const TArray<FOsdsRcCar>& Cars);
 	/** A penalty for Car; Victim: the car it passed (a place given back). */
 	void Penalise(int32 Car, EOsdsPenalty P, const FString& Why, const TArray<FOsdsRcCar>& Cars, int32 Victim = INDEX_NONE);
 	/** At a caution's call or a red flag's resumption: does the race end under it, or go to overtime? */
@@ -305,7 +315,6 @@ private:
 
 	int32 LastLeaderLaps = -2;
 	bool bTimeUp = false;
-	bool bWhiteShown = false;
 
 	EOsdsNeutral Neutral = EOsdsNeutral::None;
 	EOsdsNeutralStep Step = EOsdsNeutralStep::Gather;
@@ -313,6 +322,8 @@ private:
 	int32 CalledAtLaps = 0;
 	double CalledAtS = 0.0, StepAtS = 0.0, HeldAtS = 0.0;
 	int32 CauseCar = INDEX_NONE;
+	/** Cars still parked when their VSC reached its time limit: only a local yellow for them until they move on. */
+	TSet<int32> VscSpent;
 	int32 Cautions = 0;
 	bool bEndsUnderCaution = false;
 	/** The red flag resumes into a caution's line up. */

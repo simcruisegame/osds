@@ -242,6 +242,17 @@ void AOsdsPlayerController::ShowMessage(const FString& Text, float Seconds)
 	}
 }
 
+void AOsdsPlayerController::ShowRaceMessage(EOsdsRaceMessage Kind, const FString& Text, float Seconds)
+{
+	UE_LOG(LogOsdsShell, Display, TEXT("%s"), *Text);
+	if (AOsdsHUD* Hud = GetSimHUD()) Hud->ShowRaceMessage(Kind, Text, Seconds);
+}
+
+void AOsdsPlayerController::ClearRaceMessages()
+{
+	if (AOsdsHUD* Hud = GetSimHUD()) Hud->ClearRaceMessages();
+}
+
 FOsdsRawControls AOsdsPlayerController::ReadRawControls() const
 {
 	FOsdsRawControls Raw;
@@ -278,7 +289,7 @@ void AOsdsPlayerController::PlayerTick(float DeltaTime)
 	{
 		// A menu over the drive takes the button: the hold is dropped.
 		if (IsOverlayOpen()) RestartHold.Cancel();
-		else if (RestartHold.Tick(FPlatformTime::Seconds()) == FOsdsHoldRestart::EResult::Restart) RestartDrive();
+		else if (RestartHold.Tick(FPlatformTime::Seconds()) == FOsdsHoldRestart::EResult::Restart) AskRestart(false);
 	}
 	if (AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr)
 	{
@@ -289,10 +300,12 @@ void AOsdsPlayerController::PlayerTick(float DeltaTime)
 		if (Event == FOsdsDunk::EEvent::Sank) ShowMessage(TEXT("Silly, cars don't swim"), 6.f);
 		else if (Event == FOsdsDunk::EEvent::PutBack)
 		{
-			Mode->RecoverVehicle(this, true);
-			Shaper.Reset();
-			Haptics.Quiet();
-			if (AOsdsPlayerCameraManager* Camera = GetSimCamera()) Camera->SnapNextFrame();
+			UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld());
+			if (!Race || !Race->AskPlayerReset())
+			{
+				Mode->RecoverVehicle(this, true);
+				OnCarPlaced();
+			}
 		}
 		Dunk.Show(*this);
 	}
@@ -996,7 +1009,7 @@ bool AOsdsPlayerController::SurpriseMe()
 
 void AOsdsPlayerController::OnRecoverPressed()
 {
-	if (!IsOverlayOpen()) RestartHold.Press(FPlatformTime::Seconds());
+	if (!IsOverlayOpen()) RestartHold.Press(FPlatformTime::Seconds(), IsInRace() ? FOsdsHoldRestart::RaceHoldSeconds : FOsdsHoldRestart::HoldSeconds);
 }
 
 void AOsdsPlayerController::OnRecoverReleased()
@@ -1004,7 +1017,7 @@ void AOsdsPlayerController::OnRecoverReleased()
 	switch (RestartHold.Release(FPlatformTime::Seconds()))
 	{
 	case FOsdsHoldRestart::EResult::Recover: OnRecover(); break;
-	case FOsdsHoldRestart::EResult::Restart: RestartDrive(); break;
+	case FOsdsHoldRestart::EResult::Restart: AskRestart(false); break;
 	default: break;
 	}
 }
@@ -1014,17 +1027,27 @@ float AOsdsPlayerController::GetRestartHoldFraction() const
 	return RestartHold.Fraction(FPlatformTime::Seconds());
 }
 
+void AOsdsPlayerController::OnCarPlaced()
+{
+	Shaper.Reset();
+	Haptics.Quiet();
+	if (AOsdsPlayerCameraManager* Camera = GetSimCamera()) Camera->SnapNextFrame();
+}
+
+bool AOsdsPlayerController::IsInRace() const
+{
+	const UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld());
+	return Race && Race->IsOn() && Race->GetPhase() != EOsdsRacePhase::Finished;
+}
+
 void AOsdsPlayerController::OnRecover()
 {
+	// In a race: back at the track's inside edge once there is a gap (the race puts the car there and calls OnCarPlaced).
+	if (UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld()); Race && Race->AskPlayerReset()) return;
 	if (AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr)
 	{
 		Mode->RecoverVehicle(this);
-		Shaper.Reset();
-		Haptics.Quiet();
-		if (AOsdsPlayerCameraManager* Camera = GetSimCamera())
-		{
-			Camera->SnapNextFrame();
-		}
+		OnCarPlaced();
 	}
 }
 

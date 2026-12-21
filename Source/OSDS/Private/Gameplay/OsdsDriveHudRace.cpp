@@ -145,6 +145,7 @@ float FOsdsDriveHud::DrawRaceCard(AOsdsHUD& Hud, float Top)
 			Small = Race->GetRollPhase() == EOsdsRollPhase::Pace
 				? FString::Printf(TEXT("PACE LAP · %.0f MPH · HOLD YOUR PLACE"), Race->GetStartPlan().PaceMps / OsdsRaceStart::MphToMps)
 				: FString(TEXT("PACE CAR IN · GREEN IN THE ZONE"));
+			Note = Race->GetSteadyLine();
 		}
 		else if (Phase == EOsdsRacePhase::Finished)
 		{
@@ -197,6 +198,12 @@ float FOsdsDriveHud::DrawRaceCard(AOsdsHUD& Hud, float Top)
 			if (Race->GetPlayerTow() > 0.25) Gaps.Add(TEXT("DRAFT"));
 			if (Race->GetPenaltyS() > 0.0) Gaps.Add(FString::Printf(TEXT("+%.0f s pen."), Race->GetPenaltyS()));
 			Note = FString::Join(Gaps, TEXT("   "));
+			// No passing: the car to follow, steady, instead of gaps no one may close.
+			if (const FString Steady = Race->GetSteadyLine(); !Steady.IsEmpty())
+			{
+				Note = Steady;
+				if (Race->GetPenaltyS() > 0.0) Note += FString::Printf(TEXT("   +%.0f s pen."), Race->GetPenaltyS());
+			}
 		}
 	}
 	// Measured as it is drawn (digits of one width): "P12/12" is drawn wider than its plain text and ran into the next.

@@ -1,6 +1,6 @@
 {
  "version": 1,
- "note": "The real races at each OSDS track, by series: scheduled laps and distance (or hours for IMSA) and, for NASCAR Cup, where stages 1 and 2 end. The 2026 season unless last_held (the last time that series raced there). Read 2026-12-21; each entry names its source. OSDS is not affiliated with or endorsed by any series or track.",
+ "note": "The real races at each OSDS track, by series: scheduled laps and distance (or hours for IMSA) and, for NASCAR Cup, where stages 1 and 2 end. The 2026 season unless last_held (the last time that series raced there). Read 2026-12-21; each entry names its source. OSDS is not affiliated with or endorsed by any series or track. The event names are kept as sources only: the game never shows them.",
  "tracks": {
   "daytona": [
    {

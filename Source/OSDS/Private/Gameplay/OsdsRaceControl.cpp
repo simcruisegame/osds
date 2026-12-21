@@ -10,6 +10,14 @@ namespace
 	{
 		return Cars.IsValidIndex(i) ? (Cars[i].bPlayer ? FString(TEXT("You")) : Cars[i].Name) : FString(TEXT("A car"));
 	}
+
+	/** What a car standing where it should not is doing, as a sentence. */
+	FString HazardText(const TArray<FOsdsRcCar>& Cars, int32 i)
+	{
+		const bool bOff = Cars.IsValidIndex(i) && Cars[i].bOff;
+		if (Cars.IsValidIndex(i) && Cars[i].bPlayer) return bOff ? TEXT("You are off the track") : TEXT("You have stopped");
+		return CarName(Cars, i) + (bOff ? TEXT(" is off the track") : TEXT(" has stopped"));
+	}
 }
 
 void FOsdsRaceControl::Reset(const FOsdsSeriesRules& InRules, const FOsdsRaceLength& InLength, bool bInOval, double InLapM, const TArray<int32>& StartOrder, double InPitLossS)
@@ -23,7 +31,7 @@ void FOsdsRaceControl::Reset(const FOsdsSeriesRules& InRules, const FOsdsRaceLen
 	// A timed race runs until the time is up; its laps are set then.
 	RaceLaps = Length.IsTimed() ? 100000 : FMath::Max(Length.Laps, 1);
 	bCautionsAllowed = Length.IsTimed() || RaceLaps >= MinCautionLaps;
-	MergeLaps = Rules.bStages ? OsdsRaceSeries::ScaledMergeLaps(Rules.StageBreakMergeLaps, Length.Share) : 0;
+	MergeLaps = Rules.bStages ? OsdsRaceSeries::ScaledMergeLaps(Rules.StageBreakMergeLaps, OsdsRaceSeries::EffectiveShare(Length)) : 0;
 	RestartOrder = StartOrder;
 	BuildLineup(StartOrder, 1, false);
 }
@@ -88,15 +96,45 @@ bool FOsdsRaceControl::InZone(const FOsdsRcCar& C, const FOsdsRcZone& Z) const
 	return D <= Span;
 }
 
-void FOsdsRaceControl::Tell(const FString& Text, EOsdsFlag Flag, int32 Car, float Seconds)
+void FOsdsRaceControl::Tell(const FString& Text, EOsdsFlag Flag, EOsdsRaceMessage Say, int32 Car, float Seconds)
 {
 	FOsdsRcEvent E;
 	E.Kind = FOsdsRcEvent::EKind::Message;
 	E.Car = Car;
 	E.Text = Text;
+	E.Say = Say;
 	E.Flag = Flag;
 	E.Seconds = Seconds;
 	Events.Add(MoveTemp(E));
+}
+
+void FOsdsRaceControl::TellLane(const TArray<FOsdsRcCar>& Cars)
+{
+	if (LineAbreast < 2) return;
+	for (const FOsdsRcSlot& S : Lineup)
+	{
+		if (!Cars.IsValidIndex(S.Car) || !Cars[S.Car].bPlayer) continue;
+		Tell(S.Lane == 0 ? TEXT("You restart in the inside lane") : TEXT("You restart in the outside lane"), EOsdsFlag::Yellow, EOsdsRaceMessage::Order, S.Car, 5.f);
+		return;
+	}
+}
+
+int32 FOsdsRaceControl::CarToFollow(int32 Car) const
+{
+	const int32 Mine = SlotOf(Car);
+	if (Mine == INDEX_NONE) return INDEX_NONE;
+	int32 Best = INDEX_NONE;
+	double BestM = -1.0;
+	for (const FOsdsRcSlot& S : Lineup)
+	{
+		if (S.Car == Car || S.Lane != Lineup[Mine].Lane || S.BehindM >= Lineup[Mine].BehindM || S.BehindM <= BestM || !LastCars.IsValidIndex(S.Car)) continue;
+		const FOsdsRcCar& C = LastCars[S.Car];
+		// Under a red flag every car stops; under a caution a stopped one is what the line drives round.
+		if (C.IsInactive() || (Neutral != EOsdsNeutral::Red && (C.bStopped || C.bOff))) continue;
+		Best = S.Car;
+		BestM = S.BehindM;
+	}
+	return Best;
 }
 
 double FOsdsRaceControl::PenaltyTimeS(EOsdsPenalty P) const
@@ -116,10 +154,11 @@ FString FOsdsRaceControl::PenaltyText(EOsdsPenalty P, double AddS)
 {
 	switch (P)
 	{
-	case EOsdsPenalty::Time5: return TEXT("5 s time penalty");
-	case EOsdsPenalty::DriveThrough: return FString::Printf(TEXT("black flag, drive-through: %.0f s added (no pit lane)"), AddS);
-	case EOsdsPenalty::StopGo: return FString::Printf(TEXT("black flag, stop and go: %.0f s added (no pit lane)"), AddS);
-	case EOsdsPenalty::Tail: return TEXT("restart at the tail of the field");
+	case EOsdsPenalty::Time5: return TEXT("5 s added");
+	// A drive-through or a stop and go, served as time (no pit lane).
+	case EOsdsPenalty::DriveThrough:
+	case EOsdsPenalty::StopGo: return FString::Printf(TEXT("black flag, %.0f s added"), AddS);
+	case EOsdsPenalty::Tail: return TEXT("restart at the back");
 	case EOsdsPenalty::GiveBack: return TEXT("give the place back");
 	default: return TEXT("warning");
 	}
@@ -141,6 +180,7 @@ void FOsdsRaceControl::Penalise(int32 Car, EOsdsPenalty P, const FString& Why, c
 			for (const FOsdsRcSlot& S : Lineup) if (S.Car != Car) Order.Add(S.Car);
 			Order.Add(Car);
 			BuildLineup(Order, LineAbreast, bLineChoose);
+			TellLane(Cars);
 		}
 	}
 	else if (P == EOsdsPenalty::GiveBack)
@@ -167,7 +207,9 @@ void FOsdsRaceControl::Penalise(int32 Car, EOsdsPenalty P, const FString& Why, c
 	E.Penalty = P;
 	E.AddS = AddS;
 	E.Flag = (P == EOsdsPenalty::DriveThrough || P == EOsdsPenalty::StopGo) ? EOsdsFlag::Black : EOsdsFlag::None;
-	E.Text = FString::Printf(TEXT("%s: %s, %s"), *CarName(Cars, Car), *Why, *PenaltyText(P, AddS));
+	E.Say = EOsdsRaceMessage::Order;
+	E.Text = FString::Printf(TEXT("%s %s: %s"), *CarName(Cars, Car), *Why, *PenaltyText(P, AddS));
+	if (P == EOsdsPenalty::GiveBack && Cars.IsValidIndex(Victim)) E.Text += TEXT(" to ") + Cars[Victim].Name;
 	E.Seconds = 5.f;
 	Events.Add(MoveTemp(E));
 }
@@ -176,7 +218,7 @@ void FOsdsRaceControl::SetMechanical(int32 Car, bool bOn)
 {
 	if (bOn)
 	{
-		if (!Mechanical.Contains(Car)) Tell(TEXT("Black flag with orange disc: a mechanical problem, slow down"), EOsdsFlag::BlackOrange, Car, 5.f);
+		if (!Mechanical.Contains(Car)) Tell(TEXT("Black flag, orange disc: a fault on your car. Slow down."), EOsdsFlag::BlackOrange, EOsdsRaceMessage::Order, Car, 5.f);
 		Mechanical.Add(Car);
 	}
 	else Mechanical.Remove(Car);
@@ -267,7 +309,7 @@ void FOsdsRaceControl::ProjectEnd(const TArray<FOsdsRcCar>& Cars, int32 LeaderLa
 		// The leader has the white flag (or, in overtime, has passed the overtime line): the caution ends the race, the
 		// order as it was at the caution (NASCAR: Wikipedia "Green-white-checker finish"; INDYCAR 7.1.3.3).
 		bEndsUnderCaution = true;
-		Tell(TEXT("The race will end under the caution: the order is the one at the caution"), EOsdsFlag::Yellow);
+		Tell(TEXT("The race ends under this caution. The order stays."), EOsdsFlag::Yellow, EOsdsRaceMessage::News);
 	}
 	else if (Rules.bOvertime && RaceLaps - GreenAt < Rules.OvertimeLaps)
 	{
@@ -275,13 +317,13 @@ void FOsdsRaceControl::ProjectEnd(const TArray<FOsdsRcCar>& Cars, int32 LeaderLa
 		// a single lap left is extended too (estimate).
 		RaceLaps = GreenAt + Rules.OvertimeLaps;
 		++OvertimeAttempts;
-		bWhiteShown = false;
-		Tell(FString::Printf(TEXT("NASCAR Overtime (attempt %d): green, white, checkered. The race is now %d laps"), OvertimeAttempts, RaceLaps), EOsdsFlag::Yellow, -1, 6.f);
+		Tell(Rules.OvertimeLaps == 2 ? FString(TEXT("Overtime: two laps to go after the green")) : FString::Printf(TEXT("Overtime: %d laps to go after the green"), Rules.OvertimeLaps),
+			EOsdsFlag::Yellow, EOsdsRaceMessage::News, -1, 6.f);
 	}
 	else if (!Rules.bOvertime && RaceLaps <= GreenAt)
 	{
 		bEndsUnderCaution = true;
-		Tell(TEXT("Not enough laps left for a restart: the race will finish under the caution (yellow laps count)"), EOsdsFlag::Yellow);
+		Tell(TEXT("Too few laps for a restart: the race ends under caution"), EOsdsFlag::Yellow, EOsdsRaceMessage::News);
 	}
 }
 
@@ -293,8 +335,9 @@ void FOsdsRaceControl::EndStage(const TArray<FOsdsRcCar>& Cars, bool bUnderCauti
 	for (int32 k = 0; k < Order.Num() && k < 10; ++k) StageTop.Add(Order[k]);
 	++StageIndex;
 	StageFlagUntil = ClockNow + 6.0;
-	Tell(FString::Printf(TEXT("End of stage %d%s: %s wins it (stage points to the top ten)"), Done, bUnderCaution ? TEXT(", under caution") : TEXT(""),
-		*CarName(Cars, StageTop.Num() ? StageTop[0] : INDEX_NONE)), EOsdsFlag::StageEnd, -1, 6.f);
+	const int32 Winner = StageTop.Num() ? StageTop[0] : INDEX_NONE;
+	Tell(FString::Printf(TEXT("End of stage %d%s. %s it."), Done, bUnderCaution ? TEXT(", under caution") : TEXT(""),
+		Cars.IsValidIndex(Winner) && Cars[Winner].bPlayer ? TEXT("You win") : *(CarName(Cars, Winner) + TEXT(" wins"))), EOsdsFlag::StageEnd, EOsdsRaceMessage::News, -1, 6.f);
 }
 
 void FOsdsRaceControl::CallCaution(const TArray<FOsdsRcCar>& Cars, int32 Leader, int32 Cause, const FString& Why, bool bStageEnd)
@@ -327,13 +370,13 @@ void FOsdsRaceControl::CallCaution(const TArray<FOsdsRcCar>& Cars, int32 Leader,
 	FreezeOrder(Cars, Leader);
 	if (bSafetyCarPeriod)
 	{
-		Tell(FString::Printf(TEXT("SAFETY CAR DEPLOYED: %s. No overtaking, queue behind the safety car within ten car lengths"), *Why), EOsdsFlag::SafetyCar, -1, 6.f);
+		Tell(TEXT("Safety car deployed. Slow down. Follow {car}."), EOsdsFlag::SafetyCar, EOsdsRaceMessage::Flag, -1, 5.f);
 	}
 	else
 	{
-		Tell(FString::Printf(TEXT("Caution: %s. %s out: slow down, no passing, single file"), *Why, Rules.SafetyCarName == TEXT("safety car") ? TEXT("Safety car") : TEXT("Pace car")),
-			EOsdsFlag::Yellow, -1, 6.f);
+		Tell(TEXT("Yellow flag. Slow down. Follow {car}."), EOsdsFlag::Yellow, EOsdsRaceMessage::Flag, -1, 5.f);
 	}
+	if (!Why.IsEmpty()) Tell(Why, EOsdsFlag::Yellow, EOsdsRaceMessage::News);
 	// Called now, the leader completes the lap, YellowLaps behind the car, the one-to-go lap, then the green at the line.
 	ProjectEnd(Cars, LeaderLaps, 2 + YellowLaps);
 	// The free pass: the first car not on the lead lap, unless it caused the caution (Wikipedia "Free pass (NASCAR)").
@@ -345,7 +388,7 @@ void FOsdsRaceControl::CallCaution(const TArray<FOsdsRcCar>& Cars, int32 Leader,
 			if (i != Cause && !Cars[i].IsInactive() && IsLapped(Cars, i, Leader))
 			{
 				FreePass = i;
-				Tell(FString::Printf(TEXT("Free pass: %s gets its lap back and restarts at the tail"), *CarName(Cars, i)), EOsdsFlag::Yellow, -1, 5.f);
+				Tell(Cars[i].bPlayer ? FString(TEXT("Free pass: you get one lap back")) : FString::Printf(TEXT("Free pass: %s gets one lap back"), *Cars[i].Name), EOsdsFlag::Yellow, EOsdsRaceMessage::News, -1, 5.f);
 				break;
 			}
 		}
@@ -363,7 +406,7 @@ void FOsdsRaceControl::CallVsc(const TArray<FOsdsRcCar>& Cars, int32 Cause)
 	FrozenOrder = ScoreOrder(Cars);
 	Passed.Reset();
 	Blue.Reset();
-	Tell(TEXT("VIRTUAL SAFETY CAR DEPLOYED: keep above the minimum time, no overtaking"), EOsdsFlag::Vsc, -1, 6.f);
+	Tell(TEXT("Virtual safety car. Hold the slow pace. Do not pass."), EOsdsFlag::Vsc, EOsdsRaceMessage::Flag, -1, 5.f);
 }
 
 void FOsdsRaceControl::CallRed(const TArray<FOsdsRcCar>& Cars, int32 Leader)
@@ -379,7 +422,7 @@ void FOsdsRaceControl::CallRed(const TArray<FOsdsRcCar>& Cars, int32 Leader)
 	Blue.Reset();
 	// The order is the physical one at the red (INDYCAR 7.7.2.1; FIA B5.15.1 b; GCR 6.8): the line forms in it.
 	FreezeOrder(Cars, Leader);
-	Tell(TEXT("RED FLAG - RACE SUSPENDED: slow down, no overtaking, line up behind the leader and stop at the line"), EOsdsFlag::Red, -1, 7.f);
+	Tell(TEXT("Red flag. Slow down. Do not pass. Stop at the line."), EOsdsFlag::Red, EOsdsRaceMessage::Flag, -1, 7.f);
 }
 
 void FOsdsRaceControl::ForceNeutral(EOsdsNeutral Kind, bool bSafetyCar, const TArray<FOsdsRcCar>& Cars, int32 Cause)
@@ -392,7 +435,7 @@ void FOsdsRaceControl::ForceNeutral(EOsdsNeutral Kind, bool bSafetyCar, const TA
 	{
 		const bool bWas = Rules.bSafetyCar;
 		if (bSafetyCar) Rules.bSafetyCar = true;
-		CallCaution(Cars, Leader, Cause, Cause != INDEX_NONE ? FString::Printf(TEXT("%s stopped"), *CarName(Cars, Cause)) : FString(TEXT("debris")), false);
+		CallCaution(Cars, Leader, Cause, Cause != INDEX_NONE ? HazardText(Cars, Cause) : FString(TEXT("Debris on the track")), false);
 		Rules.bSafetyCar = bWas;
 	}
 	LastCars = Cars;
@@ -423,11 +466,12 @@ void FOsdsRaceControl::FinalLineup(const TArray<FOsdsRcCar>& Cars, int32 Leader)
 		E.Car = FreePass;
 		Events.Add(E);
 		ToRear({ FreePass });
-		Tell(FString::Printf(TEXT("Free pass: %s is back on the lead lap, at the tail of the field"), *CarName(Cars, FreePass)), EOsdsFlag::Yellow, -1, 5.f);
+		if (Cars[FreePass].bPlayer) Tell(TEXT("You got one lap back. You restart at the back."), EOsdsFlag::Yellow, EOsdsRaceMessage::Order, FreePass, 5.f);
 	}
 	ToRear(TailCars);
 	BuildLineup(Order, FMath::Max(Rules.RestartAbreast, 1), Rules.bChooseRule);
 	RestartOrder = Order;
+	TellLane(Cars);
 }
 
 void FOsdsRaceControl::OnLeaderCrossed(const TArray<FOsdsRcCar>& Cars, int32 Leader)
@@ -439,25 +483,20 @@ void FOsdsRaceControl::OnLeaderCrossed(const TArray<FOsdsRcCar>& Cars, int32 Lea
 	{
 		bAwaitOvertimeLine = false;
 		bOvertimeLineCrossed = true;
-		Tell(TEXT("Overtime: the leader is past the overtime line. The next caution or the checkered flag ends the race"), EOsdsFlag::Green, -1, 5.f);
+		Tell(TEXT("Overtime: the next yellow or the finish ends the race"), EOsdsFlag::Green, EOsdsRaceMessage::News, -1, 5.f);
 	}
 	// A stage's end: the green and white checkered flag, then (by series) a caution.
 	if (Rules.bStages && Length.StageEnds.IsValidIndex(StageIndex) && L >= Length.StageEnds[StageIndex] && L < RaceLaps)
 	{
 		const bool bUnder = IsNeutral();
 		EndStage(Cars, bUnder);
-		if (!bUnder && Rules.bStageCaution) CallCaution(Cars, Leader, INDEX_NONE, FString::Printf(TEXT("end of stage %d"), StageIndex), true);
+		if (!bUnder && Rules.bStageCaution) CallCaution(Cars, Leader, INDEX_NONE, FString(), true);
 	}
 	else if (Rules.bStages && Length.StageEnds.IsValidIndex(StageIndex) && L == Length.StageEnds[StageIndex] - 1 && !IsNeutral())
 	{
-		Tell(FString::Printf(TEXT("Stage %d: final lap"), StageIndex + 1), EOsdsFlag::None, -1, 3.f);
+		Tell(FString::Printf(TEXT("Stage %d: last lap"), StageIndex + 1), EOsdsFlag::None, EOsdsRaceMessage::News, -1, 3.f);
 	}
-	if (!bWhiteShown && L == RaceLaps - 1 && !bTimeUp)
-	{
-		bWhiteShown = true;
-		// North America: the starter's white flag is the last lap (INDYCAR 7.2.6.3, GCR 6.1.1 E); FIA races show none.
-		Tell(Rules.bWhiteFlagLastLap ? TEXT("White flag: last lap") : TEXT("Last lap"), Rules.bWhiteFlagLastLap ? EOsdsFlag::White : EOsdsFlag::None, -1, 3.f);
-	}
+	// (The last lap is told by the subsystem, once, as the player begins it.)
 	if (Neutral != EOsdsNeutral::Caution || bEndsUnderCaution) return;
 	if (Step == EOsdsNeutralStep::Gather && L >= CalledAtLaps + 1 + (bResumeFromRed ? 0 : YellowLaps))
 	{
@@ -480,23 +519,23 @@ void FOsdsRaceControl::OnLeaderCrossed(const TArray<FOsdsRcCar>& Cars, int32 Lea
 					E.Car = i;
 					Events.Add(E);
 				}
-				Tell(TEXT("LAPPED CARS MAY NOW OVERTAKE"), EOsdsFlag::SafetyCar, -1, 6.f);
+				Tell(TEXT("Lapped cars may now overtake"), EOsdsFlag::SafetyCar, EOsdsRaceMessage::News, -1, 5.f);
+				for (const int32 i : Unlapping) if (Cars[i].bPlayer) Tell(TEXT("You got one lap back. You restart at the back."), EOsdsFlag::SafetyCar, EOsdsRaceMessage::Order, i, 5.f);
 				return;
 			}
 		}
 		Step = EOsdsNeutralStep::LastLap;
 		StepAtS = ClockNow;
 		FinalLineup(Cars, Leader);
-		if (bSafetyCarPeriod) Tell(TEXT("SAFETY CAR IN THIS LAP: the leader sets the pace, no overtaking until the line"), EOsdsFlag::SafetyCar, -1, 6.f);
-		else Tell(Rules.RestartAbreast > 1 ? (Rules.bChooseRule ? TEXT("One to go: double file, choose your lane at the cone") : TEXT("One to go: double file"))
-			: TEXT("One to go: single file, the green in the restart zone"), EOsdsFlag::Yellow, -1, 5.f);
+		if (bSafetyCarPeriod) Tell(TEXT("Safety car in this lap. No passing until the line."), EOsdsFlag::SafetyCar, EOsdsRaceMessage::Flag, -1, 5.f);
+		else Tell(Rules.RestartAbreast > 1 ? TEXT("One lap to the restart. Two by two.") : TEXT("One lap to the restart. Single file."), EOsdsFlag::Yellow, EOsdsRaceMessage::Flag, -1, 5.f);
 	}
 	else if (Step == EOsdsNeutralStep::Unlap)
 	{
 		Step = EOsdsNeutralStep::LastLap;
 		StepAtS = ClockNow;
 		FinalLineup(Cars, Leader);
-		Tell(TEXT("SAFETY CAR IN THIS LAP: the leader sets the pace, no overtaking until the line"), EOsdsFlag::SafetyCar, -1, 6.f);
+		Tell(TEXT("Safety car in this lap. No passing until the line."), EOsdsFlag::SafetyCar, EOsdsRaceMessage::Flag, -1, 5.f);
 	}
 }
 
@@ -517,7 +556,7 @@ void FOsdsRaceControl::Green(double Clock)
 	CauseCar = INDEX_NONE;
 	GreenUntil = Clock + 4.0;
 	if (OvertimeAttempts > 0 && !bOvertimeLineCrossed) bAwaitOvertimeLine = true;
-	Tell(bWasSc ? TEXT("Green flag: racing resumes at the line") : TEXT("Green flag"), EOsdsFlag::Green, -1, 3.f);
+	Tell(bWasSc ? TEXT("Green flag. No passing before the line.") : TEXT("Green flag"), EOsdsFlag::Green, EOsdsRaceMessage::Flag, -1, 3.f);
 }
 
 void FOsdsRaceControl::UpdateZones(double Clock, const TArray<FOsdsRcCar>& Cars)
@@ -525,7 +564,7 @@ void FOsdsRaceControl::UpdateZones(double Clock, const TArray<FOsdsRcCar>& Cars)
 	for (int32 i = 0; i < Cars.Num(); ++i)
 	{
 		const FOsdsRcCar& C = Cars[i];
-		const bool bHazard = !C.IsInactive() && (C.bStopped || C.bOff);
+		const bool bHazard = !C.IsInactive() && (C.bStopped || C.bOff || C.bRejoining);
 		FOsdsRcZone* Z = Zones.FindByPredicate([i](const FOsdsRcZone& Q) { return Q.Car == i; });
 		if (bHazard)
 		{
@@ -534,8 +573,8 @@ void FOsdsRaceControl::UpdateZones(double Clock, const TArray<FOsdsRcCar>& Cars)
 				Z = &Zones.AddDefaulted_GetRef();
 				Z->Car = i;
 				Z->OpenedS = Clock;
-				Tell(FString::Printf(TEXT("Local yellow: %s %s. Slow down, no overtaking"), *CarName(Cars, i), C.bOff ? TEXT("off the track") : TEXT("stopped")),
-					EOsdsFlag::LocalYellow, -1, 4.f);
+				// A player knows its own trouble, and a car getting going again is only the flag at the posts before it.
+				if (!C.bPlayer && (C.bStopped || C.bOff)) Tell(HazardText(Cars, i) + TEXT(". Slow down there."), EOsdsFlag::LocalYellow, EOsdsRaceMessage::Danger);
 			}
 			Z->FromS = FMath::Fmod(C.S - ZoneBeforeM + 2.0 * LapM, LapM);
 			Z->ToS = FMath::Fmod(C.S + ZoneAfterM, LapM);
@@ -583,12 +622,12 @@ void FOsdsRaceControl::UpdateBlue(double Dt, const TArray<FOsdsRcCar>& Cars)
 		if (Held > BlueIgnoreS && IsBlueOrder(P.Key) && Rules.BlueIgnore != EOsdsPenalty::None && !Passed.Contains(PairKey(P.Value, P.Key) ^ 0x8000000000000000ull))
 		{
 			Passed.Add(PairKey(P.Value, P.Key) ^ 0x8000000000000000ull);
-			Penalise(P.Key, Rules.BlueIgnore, FString::Printf(TEXT("ignored blue flags for %s"), *CarName(Cars, P.Value)), Cars);
+			Penalise(P.Key, Rules.BlueIgnore, TEXT("ignored the blue flags"), Cars);
 		}
 		if (!Was && Cars[P.Key].bPlayer)
 		{
-			Tell(IsBlueOrder(P.Key) ? TEXT("Blue flag: a faster car is lapping you, let it by") : TEXT("Blue flag with yellow stripe: faster car behind, hold your line"),
-				IsBlueOrder(P.Key) ? EOsdsFlag::Blue : EOsdsFlag::BlueCourtesy, P.Key, 3.f);
+			Tell(IsBlueOrder(P.Key) ? TEXT("Blue flag. Let the faster car by.") : TEXT("Faster car behind. Hold your line."),
+				IsBlueOrder(P.Key) ? EOsdsFlag::Blue : EOsdsFlag::BlueCourtesy, EOsdsRaceMessage::Order, P.Key, 3.f);
 		}
 	}
 	for (auto It = BlueHeldS.CreateIterator(); It; ++It) if (!Now.Contains(It.Key())) It.RemoveCurrent();
@@ -671,7 +710,7 @@ void FOsdsRaceControl::CheckPasses(const TArray<FOsdsRcCar>& Cars)
 			}
 			if (P == EOsdsPenalty::None || Passed.Contains(PairKey(a, b))) continue;
 			Passed.Add(PairKey(a, b));
-			Penalise(a, P, FString::Printf(TEXT("%s (%s)"), *Why, *CarName(Cars, b)), Cars, b);
+			Penalise(a, P, Why, Cars, b);
 		}
 	}
 }
@@ -689,8 +728,8 @@ void FOsdsRaceControl::Update(double Clock, double Dt, const TArray<FOsdsRcCar>&
 	{
 		bTimeUp = true;
 		RaceLaps = FMath::Max(Cars[Leader].Laps + 1, 1);
-		Tell(Rules.bWhiteFlagLastLap ? TEXT("Time is up. White flag: the leader's next crossing is the checkered flag") : TEXT("Time is up: the leader's next crossing is the checkered flag"),
-			Rules.bWhiteFlagLastLap ? EOsdsFlag::White : EOsdsFlag::None, -1, 5.f);
+		Tell(Rules.bWhiteFlagLastLap ? TEXT("Time is up. White flag: the leader is on the last lap.") : TEXT("Time is up. The leader is on the last lap."),
+			Rules.bWhiteFlagLastLap ? EOsdsFlag::White : EOsdsFlag::None, EOsdsRaceMessage::Flag, -1, 5.f);
 	}
 	if (Cars[Leader].Laps > LastLeaderLaps)
 	{
@@ -707,7 +746,9 @@ void FOsdsRaceControl::Update(double Clock, double Dt, const TArray<FOsdsRcCar>&
 		{
 			if (Cars[i].IsInactive()) continue;
 			if (Cars[i].bStopped) ++Stopped;
-			if ((Cars[i].bStopped || Cars[i].bOff) && Cause == INDEX_NONE) Cause = i;
+			if (!Cars[i].bStopped && !Cars[i].bOff) VscSpent.Remove(i);
+			// A car whose VSC ran out while it stood off the track calls nothing more there; back on the track and stopped, it does.
+			else if (Cause == INDEX_NONE && !(VscSpent.Contains(i) && Cars[i].bOff)) Cause = i;
 		}
 		if (Stopped >= RedStoppedCars && Neutral != EOsdsNeutral::Red && bCautionsAllowed)
 		{
@@ -715,7 +756,7 @@ void FOsdsRaceControl::Update(double Clock, double Dt, const TArray<FOsdsRcCar>&
 		}
 		else if (Neutral == EOsdsNeutral::None && Cause != INDEX_NONE)
 		{
-			const FString Why = FString::Printf(TEXT("%s %s"), *CarName(Cars, Cause), Cars[Cause].bOff ? TEXT("off the track") : TEXT("stopped"));
+			const FString Why = HazardText(Cars, Cause);
 			if (bOval || !Rules.bLocalYellow)
 			{
 				// Ovals, and NASCAR everywhere: a full course caution (NASCAR uses no local yellows: NBC Sports, 22 Feb 2021).
@@ -730,8 +771,9 @@ void FOsdsRaceControl::Update(double Clock, double Dt, const TArray<FOsdsRcCar>&
 				{
 					CallVsc(Cars, Cause);  // FIA B5.12.1: double yellows needed, the safety car not (estimate: a car stopped off the track)
 				}
-				else if (bCautionsAllowed && For >= LocalToFullS && (Cars[Cause].bStopped || !Rules.bVsc))
+				else if (bCautionsAllowed && For >= LocalToFullS && (!Cars[Cause].bOff || !Rules.bVsc))
 				{
+					// (A car stopped off the track is the VSC's, above: it was taken here first, at 8 s, before the VSC's 10.)
 					CallCaution(Cars, Leader, Cause, Why, false);  // a car stopped on the track: the safety car (FIA B5.13.1) or a full course yellow
 				}
 			}
@@ -740,15 +782,17 @@ void FOsdsRaceControl::Update(double Clock, double Dt, const TArray<FOsdsRcCar>&
 	if (!bOval && Rules.bLocalYellow && !IsNeutral()) UpdateZones(Clock, Cars);
 	else if (IsNeutral()) Zones.Reset();
 
-	// The VSC's end: once the car is clear and it has run its time.
+	// The VSC's end: once the car is clear and it has run its time, or at its limit with the car still there.
 	if (Neutral == EOsdsNeutral::Vsc)
 	{
 		const bool bClear = !Cars.IsValidIndex(CauseCar) || !(Cars[CauseCar].bStopped || Cars[CauseCar].bOff);
-		if (Step == EOsdsNeutralStep::Gather && bClear && Clock - CalledAtS >= VscMinS)
+		const bool bLimit = Clock - CalledAtS >= FMath::Max(Rules.VscMaxS, VscMinS);
+		if (Step == EOsdsNeutralStep::Gather && ((bClear && Clock - CalledAtS >= VscMinS) || bLimit))
 		{
+			if (!bClear) VscSpent.Add(CauseCar);
 			Step = EOsdsNeutralStep::Ending;
 			StepAtS = Clock;
-			Tell(TEXT("VSC ENDING: green in 10 to 15 s"), EOsdsFlag::Vsc, -1, 5.f);
+			Tell(TEXT("VSC ending: green in 10 to 15 s"), EOsdsFlag::Vsc, EOsdsRaceMessage::Flag, -1, 5.f);
 		}
 		else if (Step == EOsdsNeutralStep::Ending && Clock - StepAtS >= VscEndingS)
 		{
@@ -766,7 +810,7 @@ void FOsdsRaceControl::Update(double Clock, double Dt, const TArray<FOsdsRcCar>&
 			{
 				Step = EOsdsNeutralStep::Held;
 				HeldAtS = StepAtS = Clock;
-				Tell(TEXT("Red flag: the field is stopped in order"), EOsdsFlag::Red, -1, 4.f);
+				Tell(TEXT("Red flag. The field is stopped in order."), EOsdsFlag::Red, EOsdsRaceMessage::News, -1, 4.f);
 			}
 		}
 		else if (Step == EOsdsNeutralStep::Held && Clock - HeldAtS >= RedHoldS)
@@ -775,7 +819,7 @@ void FOsdsRaceControl::Update(double Clock, double Dt, const TArray<FOsdsRcCar>&
 			Step = EOsdsNeutralStep::Gather;
 			bResumeFromRed = true;
 			CalledAtLaps = Cars[Leader].Laps;
-			Tell(FString::Printf(TEXT("The race resumes behind the %s: one lap, then the restart"), bSafetyCarPeriod ? TEXT("safety car") : *Rules.SafetyCarName), EOsdsFlag::Yellow, -1, 5.f);
+			Tell(TEXT("The restart is in one lap. Follow {car}."), EOsdsFlag::Yellow, EOsdsRaceMessage::Flag, -1, 5.f);
 			// Its line crossing comes at once (stopped just before the line), then one lap: the green two crossings on.
 			ProjectEnd(Cars, Cars[Leader].Laps, 2);
 		}

@@ -6,6 +6,7 @@
 #include "Async/Future.h"
 #include "Gameplay/OsdsRaceControl.h"
 #include "Gameplay/OsdsRaceDriver.h"
+#include "Gameplay/OsdsRaceReset.h"
 #include "Gameplay/OsdsRaceRules.h"
 #include "Gameplay/OsdsRaceStart.h"
 #include "Gameplay/OsdsRacingLine.h"
@@ -119,6 +120,8 @@ public:
 	const FOsdsRaceControl& GetControl() const { return Control; }
 	/** The flag the player sees now (race control's; the white and checkered flags are the HUD's own). */
 	EOsdsFlag GetPlayerFlag() const;
+	/** One steady line for the race card while the player may not pass: which car to follow, or what a reset waits for. Else empty. */
+	FString GetSteadyLine() const;
 	/** Race control's messages, the newest last, with the race time each came (the board on the HUD). */
 	const TArray<TPair<double, FString>>& GetBoard() const { return Board; }
 	/** The start the menu offers (0 as the series does, 1 standing, 2 rolling; saved). -OsdsRaceStart wins for a run. */
@@ -145,9 +148,14 @@ public:
 	double GetPenaltyS() const;
 	/** The player's track limits offences so far (the third is the black and white flag). */
 	int32 GetTrackLimitStrikes() const;
-	/** Put the player's car back on the racing line where it is along the track, facing the race's way and
-	 *  stopped (the Recover button in a race). False when there is no race or the ground there is not loaded. */
+	/** The Recover button in a race: the player's car goes back where it is along the track, at the inside edge, stopped and
+	 *  facing the race's way, once there is a gap (FOsdsSafeReset: at most 8 s; the player is told). It tells the player's
+	 *  controller when the car is down (OnCarPlaced). False when there is no race or the ground there is not loaded. */
+	bool AskPlayerReset();
+	/** As AskPlayerReset; with osds.Race.SafeReset 0, at once and on the racing line, as before 4.3. */
 	bool PutPlayerBackOnTrack();
+	/** The player's reset waits for a gap. */
+	bool IsResetWaiting() const { return PlayerReset.IsWaiting(); }
 	/** The chequered flag is out: the first car has finished, and every car finishes at its next crossing. */
 	bool IsFlagOut() const { return bFlagOut; }
 	/** The player is on the last lap (the white flag): the flag falls for them at their next crossing. */
@@ -182,6 +190,8 @@ private:
 		FOsdsRaceDriver Driver;
 		FString Name;
 		FLinearColor Paint = FLinearColor::White;
+		/** What the player calls the colour it wears ("blue"). */
+		FString Colour;
 		bool bPlayer = false;
 		/** Time added by race control's penalties (s). */
 		double PenaltyS = 0.0;
@@ -202,6 +212,8 @@ private:
 		bool bVirtual = false;
 		double LastZCm = 0.0;
 		double StuckS = 0.0, OffS = 0.0;
+		/** How long it has waited for a gap to be put back in (s), and the time since it was (s), < 0 once it is up to speed. */
+		double ResetWaitS = 0.0, RejoinS = -1.0;
 		double LaneM = 0.0;
 		/** The wake it drives in and the push from the car behind (0..1), and its air from them (OsdsSlipstream.h). */
 		double WakeNow = 0.0, PushNow = 0.0;
@@ -257,7 +269,21 @@ private:
 	void UpdateRacerPlace(FRacer& R);
 	/** The player's track limits this frame (after UpdateRacerPlace). */
 	void UpdateTrackLimits(FRacer& R, float Dt);
+	/** Shown at once: the answer to the driver's own button. */
 	void Tell(const FRacer& R, const FString& Text, float Seconds) const;
+	/** A race message: it waits its turn. */
+	void Tell(const FRacer& R, EOsdsRaceMessage Kind, const FString& Text, float Seconds) const;
+	void ClearMessages() const;
+	/** "the blue 12", or "the pace car": what the player follows in the line. */
+	FString FollowName() const;
+	/** The other cars and the pace car, for a reset of R's car. */
+	TArray<FOsdsResetCar> ResetCars(const FRacer& R) const;
+	/** The track's inside edge, a car's half width in: metres left of its centre (the infield's side: left on a lap run anticlockwise). */
+	double InsideEdgeM() const;
+	/** Puts the player's car down at S, stopped, and tells its controller. */
+	bool PlacePlayer(FRacer& Me, double S, double LateralM, bool bFromLine);
+	/** The player's reset waiting for its gap. */
+	void TickPlayerReset(float Dt);
 	void UpdateStandings();
 	/** Each car's air: the tow behind another car, and the push of one behind. */
 	void UpdateAir(float Dt);
@@ -306,6 +332,7 @@ private:
 	FOsdsRaceLength Length;
 	FOsdsStartPlan RestartPlan;
 	double PlayerStoppedS = 0.0;
+	FOsdsSafeReset PlayerReset;
 	/** The restart under way (the one-to-go lap's roll has been set up). */
 	bool bRestartSet = false;
 	/** The red flag's line has stopped at the line. */

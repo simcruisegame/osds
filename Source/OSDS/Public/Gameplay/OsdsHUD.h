@@ -6,6 +6,7 @@
 #include "GameFramework/HUD.h"
 #include "Gameplay/OsdsCameraModels.h"
 #include "Gameplay/OsdsLoadingRally.h"
+#include "Gameplay/OsdsRaceMessages.h"
 #include "Gameplay/OsdsSpeedUnits.h"
 #include "OsdsHUD.generated.h"
 
@@ -76,7 +77,12 @@ public:
 	EOsdsHudLevel GetLevel() const { return Level; }
 	/** Closer (-1) or wider (+1) minimap, five steps (MapHUD.gd). */
 	void ZoomMinimap(int32 Step) { MinimapZoom = FMath::Clamp(MinimapZoom + Step, 0, 4); }
+	/** Shown at once, over any other message (the answer to a button). An empty text clears the race's messages too. */
 	void ShowMessage(const FString& Text, float Seconds = 3.f);
+	/** One of the race's messages: it waits its turn (FOsdsRaceMessages; osds.Hud.MessageQueue 0: at once). */
+	void ShowRaceMessage(EOsdsRaceMessage Kind, const FString& Text, float Seconds);
+	/** The race is over or new: none of its messages is left. */
+	void ClearRaceMessages();
 	/** The guide-sign HUD (null until its first frame); the capture modes read its map-name statistics. */
 	TSharedPtr<FOsdsDriveHud> GetDriveHud() const { return DriveHud; }
 	int32 GetMinimapZoom() const { return MinimapZoom; }
@@ -128,6 +134,12 @@ private:
 	EOsdsHudLevel Level = EOsdsHudLevel::Glance;
 	FString Message;
 	float MessageTime = 0.f;
+	/** How long the message now shown by ShowMessage has been up (s). */
+	float MessageShownS = 0.f;
+	/** Message is the race queue's. */
+	bool bRaceMessage = false;
+	FOsdsRaceMessages RaceMessages;
+	void StepMessages(float DeltaTimeS);
 	/** Index into the minimap scales (MapHUD.gd starts at 1). */
 	int32 MinimapZoom = 1;
 	float GlanceAlphaValue = 1.f;
