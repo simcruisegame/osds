@@ -489,10 +489,10 @@ void UOsdsRaceSubsystem::Tell(const FRacer& R, const FString& Text, float Second
 	if (AOsdsPlayerController* PC = Car ? Cast<AOsdsPlayerController>(Car->GetController()) : nullptr) PC->ShowMessage(Text, Seconds);
 }
 
-void UOsdsRaceSubsystem::Tell(const FRacer& R, EOsdsRaceMessage Kind, const FString& Text, float Seconds) const
+void UOsdsRaceSubsystem::Tell(const FRacer& R, EOsdsRaceMessage Kind, const FString& Text, float Seconds, float ExpireS) const
 {
 	const AOsdsVehicle* Car = R.Car.Get();
-	if (AOsdsPlayerController* PC = Car ? Cast<AOsdsPlayerController>(Car->GetController()) : nullptr) PC->ShowRaceMessage(Kind, Text, Seconds);
+	if (AOsdsPlayerController* PC = Car ? Cast<AOsdsPlayerController>(Car->GetController()) : nullptr) PC->ShowRaceMessage(Kind, Text, Seconds, ExpireS);
 }
 
 void UOsdsRaceSubsystem::ClearMessages() const
@@ -1018,7 +1018,7 @@ void UOsdsRaceSubsystem::ReadRoll(FRacer& Leader, double ToLineM, float Dt)
 		if (UPointLightComponent* Light = PaceLight.Get()) Light->SetVisibility(false);
 		for (const FRacer& R : Racers)
 		{
-			if (R.bPlayer) Tell(R, EOsdsRaceMessage::Order, TEXT("Pace car lights off. Get ready for the green."), 4.f);
+			if (R.bPlayer) Tell(R, EOsdsRaceMessage::Order, TEXT("Pace car lights off. Get ready for the green."), 4.f, float(FOsdsRaceMessages::MomentS));
 		}
 		UE_LOG(LogOsdsRace, Display, TEXT("RACE pace car lights off, %.0f m before the line"), ToLineM);
 	}
@@ -1239,7 +1239,7 @@ void UOsdsRaceSubsystem::TickControl(float Dt)
 		case FOsdsRcEvent::EKind::Message:
 			Board.Add(TPair<double, FString>(RaceClock, E.Text));
 			UE_LOG(LogOsdsRace, Display, TEXT("RACE control: %s"), *E.Text);
-			if (Me && (E.Car == INDEX_NONE || E.Car == Me->StartIndex)) Tell(*Me, E.Say, E.Text, E.Seconds);
+			if (Me && (E.Car == INDEX_NONE || E.Car == Me->StartIndex)) Tell(*Me, E.Say, E.Text, E.Seconds, E.ExpireS);
 			break;
 		case FOsdsRcEvent::EKind::Penalty:
 			if (R) R->PenaltyS += E.AddS;

@@ -130,6 +130,8 @@ struct OSDS_API FOsdsRcEvent
 	EOsdsPenalty Penalty = EOsdsPenalty::None;
 	double AddS = 0.0;
 	float Seconds = 4.f;
+	/** True for this long only (FOsdsRaceMessages::Add); 0: no limit of its own. */
+	float ExpireS = 0.f;
 };
 
 /** Where a car rides in the line behind the pace or safety car. */
@@ -278,7 +280,7 @@ private:
 	TArray<int32> ScoreOrder(const TArray<FOsdsRcCar>& Cars) const;
 	bool IsLapped(const TArray<FOsdsRcCar>& Cars, int32 Car, int32 Leader) const;
 
-	void Tell(const FString& Text, EOsdsFlag Flag, EOsdsRaceMessage Say, int32 Car = -1, float Seconds = 4.f);
+	void Tell(const FString& Text, EOsdsFlag Flag, EOsdsRaceMessage Say, int32 Car = -1, float Seconds = 4.f, float ExpireS = 0.f);
 	/** Two abreast: the player's lane at the restart. */
 	void TellLane(const TArray<FOsdsRcCar>& Cars);
 	/** A penalty for Car; Victim: the car it passed (a place given back). */

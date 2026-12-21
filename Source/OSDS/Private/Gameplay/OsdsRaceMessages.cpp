@@ -2,7 +2,7 @@
 
 #include "Gameplay/OsdsRaceMessages.h"
 
-void FOsdsRaceMessages::Add(EOsdsRaceMessage Kind, const FString& Text, double Seconds)
+void FOsdsRaceMessages::Add(EOsdsRaceMessage Kind, const FString& Text, double Seconds, double ExpireS)
 {
 	if (Text.IsEmpty()) return;
 	for (auto It = LastAt.CreateIterator(); It; ++It) if (ClockS - It.Value() >= RepeatS) It.RemoveCurrent();
@@ -11,7 +11,8 @@ void FOsdsRaceMessages::Add(EOsdsRaceMessage Kind, const FString& Text, double S
 	{
 		for (int32 i = Waiting.Num() - 1; i >= 0; --i)
 		{
-			if (Waiting[i].AddedS >= ClockS || Waiting[i].Kind == EOsdsRaceMessage::Order) continue;
+			const bool bLasting = Waiting[i].Kind == EOsdsRaceMessage::Order && Waiting[i].ExpireS <= 0.0;
+			if (Waiting[i].AddedRunS >= RunS || bLasting) continue;
 			LastAt.Remove(Waiting[i].Text);  // never shown: it may come again
 			Waiting.RemoveAt(i);
 		}
@@ -21,12 +22,24 @@ void FOsdsRaceMessages::Add(EOsdsRaceMessage Kind, const FString& Text, double S
 	Item.Text = Text;
 	Item.Seconds = Seconds;
 	Item.AddedS = ClockS;
+	Item.AddedRunS = RunS;
+	Item.ExpireS = ExpireS > 0.0 ? ExpireS : Kind == EOsdsRaceMessage::Danger ? DangerS : 0.0;
 	LastAt.Add(Text, ClockS);
 }
 
-void FOsdsRaceMessages::Step(double Dt, bool bHold)
+void FOsdsRaceMessages::Step(double Dt, bool bHold, bool bPaused)
 {
-	ClockS += Dt;
+	if (!bPaused) RunS += Dt;
+	if (!bHold) ClockS += Dt;
+	for (int32 i = Waiting.Num() - 1; i >= 0; --i)
+	{
+		const FItem& W = Waiting[i];
+		const bool bExpired = W.ExpireS > 0.0 && RunS - W.AddedRunS > W.ExpireS;
+		const bool bStale = W.Kind == EOsdsRaceMessage::News && ClockS - W.AddedS > StaleS;
+		if (!bExpired && !bStale) continue;
+		LastAt.Remove(W.Text);  // never shown: it may come again
+		Waiting.RemoveAt(i);
+	}
 	if (bHold) return;
 	if (!Now.Text.IsEmpty())
 	{
@@ -34,7 +47,6 @@ void FOsdsRaceMessages::Step(double Dt, bool bHold)
 		if (ShownS < (Waiting.Num() > 0 ? MinShownS : FMath::Max(Now.Seconds, MinShownS))) return;
 		Now = FItem();
 	}
-	Waiting.RemoveAll([this](const FItem& W) { return W.Kind == EOsdsRaceMessage::News && ClockS - W.AddedS > StaleS; });
 	int32 Next = INDEX_NONE;
 	for (int32 i = 0; i < Waiting.Num(); ++i) if (Next == INDEX_NONE || Waiting[i].Kind < Waiting[Next].Kind) Next = i;
 	if (Next == INDEX_NONE) return;

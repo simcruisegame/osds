@@ -242,10 +242,10 @@ void AOsdsPlayerController::ShowMessage(const FString& Text, float Seconds)
 	}
 }
 
-void AOsdsPlayerController::ShowRaceMessage(EOsdsRaceMessage Kind, const FString& Text, float Seconds)
+void AOsdsPlayerController::ShowRaceMessage(EOsdsRaceMessage Kind, const FString& Text, float Seconds, float ExpireS)
 {
 	UE_LOG(LogOsdsShell, Display, TEXT("%s"), *Text);
-	if (AOsdsHUD* Hud = GetSimHUD()) Hud->ShowRaceMessage(Kind, Text, Seconds);
+	if (AOsdsHUD* Hud = GetSimHUD()) Hud->ShowRaceMessage(Kind, Text, Seconds, ExpireS);
 }
 
 void AOsdsPlayerController::ClearRaceMessages()

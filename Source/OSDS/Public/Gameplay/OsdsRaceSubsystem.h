@@ -271,8 +271,8 @@ private:
 	void UpdateTrackLimits(FRacer& R, float Dt);
 	/** Shown at once: the answer to the driver's own button. */
 	void Tell(const FRacer& R, const FString& Text, float Seconds) const;
-	/** A race message: it waits its turn. */
-	void Tell(const FRacer& R, EOsdsRaceMessage Kind, const FString& Text, float Seconds) const;
+	/** A race message: it waits its turn (ExpireS: FOsdsRaceMessages::Add). */
+	void Tell(const FRacer& R, EOsdsRaceMessage Kind, const FString& Text, float Seconds, float ExpireS = 0.f) const;
 	void ClearMessages() const;
 	/** "the blue 12", or "the pace car": what the player follows in the line. */
 	FString FollowName() const;

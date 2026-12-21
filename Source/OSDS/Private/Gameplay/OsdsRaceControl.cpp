@@ -96,7 +96,7 @@ bool FOsdsRaceControl::InZone(const FOsdsRcCar& C, const FOsdsRcZone& Z) const
 	return D <= Span;
 }
 
-void FOsdsRaceControl::Tell(const FString& Text, EOsdsFlag Flag, EOsdsRaceMessage Say, int32 Car, float Seconds)
+void FOsdsRaceControl::Tell(const FString& Text, EOsdsFlag Flag, EOsdsRaceMessage Say, int32 Car, float Seconds, float ExpireS)
 {
 	FOsdsRcEvent E;
 	E.Kind = FOsdsRcEvent::EKind::Message;
@@ -105,6 +105,7 @@ void FOsdsRaceControl::Tell(const FString& Text, EOsdsFlag Flag, EOsdsRaceMessag
 	E.Say = Say;
 	E.Flag = Flag;
 	E.Seconds = Seconds;
+	E.ExpireS = ExpireS;
 	Events.Add(MoveTemp(E));
 }
 
@@ -627,7 +628,7 @@ void FOsdsRaceControl::UpdateBlue(double Dt, const TArray<FOsdsRcCar>& Cars)
 		if (!Was && Cars[P.Key].bPlayer)
 		{
 			Tell(IsBlueOrder(P.Key) ? TEXT("Blue flag. Let the faster car by.") : TEXT("Faster car behind. Hold your line."),
-				IsBlueOrder(P.Key) ? EOsdsFlag::Blue : EOsdsFlag::BlueCourtesy, EOsdsRaceMessage::Order, P.Key, 3.f);
+				IsBlueOrder(P.Key) ? EOsdsFlag::Blue : EOsdsFlag::BlueCourtesy, EOsdsRaceMessage::Order, P.Key, 3.f, float(FOsdsRaceMessages::MomentS));
 		}
 	}
 	for (auto It = BlueHeldS.CreateIterator(); It; ++It) if (!Now.Contains(It.Key())) It.RemoveCurrent();
