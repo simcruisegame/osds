@@ -15,8 +15,8 @@ static TAutoConsoleVariable<int32> CVarFenceMesh(
 	TEXT("osds.Track.FenceMesh"), 1,
 	TEXT("Wire mesh in an oval's catch fence, between its posts and cables, in new tiles: 0 off, 1 on."), ECVF_Default);
 static TAutoConsoleVariable<int32> CVarSeamCarry(
-	TEXT("osds.Track.WallSeamCarry"), 0,
-	TEXT("An oval's outside wall and catch fence carried past a seam by the slant of the crossing, so they reach it in a turn, in new tiles: 0 off (a fixed carry; up to 27 m gaps next to seams), 1 on (untested in game yet)."), ECVF_Default);
+	TEXT("osds.Track.WallSeamCarry"), 1,
+	TEXT("An oval's outside wall and catch fence whole across seams, in new tiles: 0 off (a fixed carry; gaps of up to 39 m next to seams), 1 on (carried by the slant of the crossing, built past the seam where the next tile has none of the loop, closed where the lap's ends meet)."), ECVF_Default);
 static TAutoConsoleVariable<int32> CVarExitKerbs(
 	TEXT("osds.Track.ExitKerbs"), 1,
 	TEXT("Kerbs outside a road course's corner exits too, in new tiles: 0 inside only, 1 on."), ECVF_Default);
@@ -47,6 +47,9 @@ namespace
 	constexpr double WallCheckStepM = 0.25;  // the spacing of the "no wall on a carriageway" samples (estimate)
 	constexpr double OtherLevelM = 1.5;      // a carriageway this near in height is on the wall's level, not a bridge or tunnel (estimate)
 	constexpr double OtherReachM = 12.0;     // a carriageway's end on a Seam is carried on this far for the check (estimate)
+	constexpr double LoopNearM = 30.0;       // a tile with the loop this near a wall point builds that point: within the carry's reach (estimate)
+	constexpr double LoopLeastM = 4.0;       // less of the loop than this in a tile may give no ribbon there (estimate)
+	constexpr double LapJoinM = 3.0;         // a ribbon whose ends are this near is a whole lap (as FOsdsRoadNetwork's profile fit)
 
 	const FLinearColor White(0.62f, 0.62f, 0.60f, 1.f);       // OsdsTileBuilder's line white
 	const FLinearColor Yellow(0.70f, 0.48f, 0.08f, 1.f);
@@ -189,6 +192,40 @@ TArray<FVector2d> OsdsTrackDetail::ClearSpans(double T0, double T1, double Lengt
 	return Out;
 }
 
+bool OsdsTrackDetail::FSeamOverhang::Covers(const FVector2d& P, double MarginM, double& OutLateral) const
+{
+	const FVector2d D = P - C;
+	const double Along = FVector2d::DotProduct(D, Onward);
+	OutLateral = FVector2d::DotProduct(D, R);
+	if (Along < 0.0 || FMath::Abs(OutLateral) > HalfW + MarginM) return false;
+	// Inside the tile the Seam itself bounds the wedge, which is longer the shallower the crossing; past the
+	// tile's edge the road may bend away, so only a short way counts.
+	const bool bInside = P.X >= 0.0 && P.Y >= 0.0 && P.X <= SideM && P.Y <= SideM;
+	return Along <= (bInside ? FMath::Max(OtherReachM, 4.0 * (HalfW + MarginM)) : OtherReachM);
+}
+
+TArray<OsdsTrackDetail::FSeamOverhang> OsdsTrackDetail::SeamOverhangs(const FOsdsRoadNetwork& Roads)
+{
+	TArray<FSeamOverhang> Out;
+	for (int32 r = 0; r < Roads.Ribbons.Num(); ++r)
+	{
+		const FOsdsRibbon& Rb = Roads.Ribbons[r];
+		if (Rb.St.Num() < 2) continue;
+		for (int32 End = 0; End < 2; ++End)
+		{
+			if (!(End == 0 ? Rb.bStartOnBoundary : Rb.bEndOnBoundary)) continue;
+			FSeamOverhang& E = Out.AddDefaulted_GetRef();
+			E.Ribbon = r;
+			E.Station = End == 0 ? 0 : Rb.St.Num() - 1;
+			const FOsdsRibbonStation& S = Rb.St[E.Station];
+			E.C = S.C; E.R = S.R; E.HalfW = S.HalfW;
+			E.Onward = End == 0 ? -S.T : S.T;
+			E.SideM = Roads.TileSizeM;
+		}
+	}
+	return Out;
+}
+
 OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& X)
 {
 	FCounts Out;
@@ -204,6 +241,38 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 	FOsdsMeshData& Props = X.B.Layer(EOsdsTileLayer::Props);
 	const FVector2d StartM = Track ? (OsdsGeo::LonLatToTile(Track->StartLon, Track->StartLat) - FVector2d(X.Data.Id.X, X.Data.Id.Y)) * X.Side : FVector2d(-1e9, -1e9);
 	const bool bStartHere = Track && StartM.X >= 0.0 && StartM.Y >= 0.0 && StartM.X <= X.Side && StartM.Y <= X.Side;
+	const TArray<FSeamOverhang> Overhangs = SeamOverhangs(Roads);
+	// The oval's mapped loop in this tile's metres, and whether a wall point past this tile's edge is nobody else's:
+	// the tile it lies in has none of the loop near it, so it builds no wall there (Michigan: the loop turns 7 m
+	// inside a tile's corner and its wall stands in the next tile, which has no track; a 39 m gap).
+	const bool bSeamCarry = CVarSeamCarry.GetValueOnAnyThread() != 0;
+	TArray<FVector2d> LoopM;
+	if (bOval && bSeamCarry) for (const FVector2d& LL : Track->LoopLonLat) LoopM.Add((OsdsGeo::LonLatToTile(LL.X, LL.Y) - FVector2d(X.Data.Id.X, X.Data.Id.Y)) * X.Side);
+	auto NobodyElses = [&](const FVector2d& P)
+	{
+		const FVector2d Tile(FMath::FloorToDouble(P.X / X.Side), FMath::FloorToDouble(P.Y / X.Side));
+		if (LoopM.Num() < 3 || (Tile.X == 0.0 && Tile.Y == 0.0)) return false;
+		const FVector2d Corner = Tile * X.Side, Q = P - Corner;
+		double Near = 0.0;
+		for (int32 i = 0; i < LoopM.Num(); ++i)
+		{
+			const FVector2d A = LoopM[i] - Corner, B = LoopM[(i + 1) % LoopM.Num()] - Corner;
+			const double Len = FVector2d::Distance(A, B);
+			double T0 = 0.0, T1 = 1.0;
+			if (Len < 1e-6 || !ClipToSquare(A, B, X.Side, T0, T1)) continue;
+			// The part of the clipped piece within LoopNearM of the point.
+			const FVector2d Dir = (B - A) / Len;
+			const double Foot = FVector2d::DotProduct(Q - A, Dir), Off2 = (Q - A).SizeSquared() - Foot * Foot;
+			if (Off2 >= LoopNearM * LoopNearM) continue;
+			const double Half = FMath::Sqrt(LoopNearM * LoopNearM - Off2);
+			Near += FMath::Max(0.0, FMath::Min(T1 * Len, Foot + Half) - FMath::Max(T0 * Len, Foot - Half));
+		}
+		return Near < LoopLeastM;
+	};
+	// The double yellow line at the bottom of the banking belongs to the tracks with the yellow line rule whose line is
+	// yellow: Daytona and Talladega (Atlanta has the rule with a white line; Yahoo Sports, "What Is NASCAR's Double
+	// Yellow Line Rule? Explained"). Elsewhere a white edge line (estimate): on Bristol it looked like a street's middle.
+	const bool bYellowLine = bOval && (Track->Id == TEXT("daytona") || Track->Id == TEXT("talladega"));
 	int32 StartRibbon = INDEX_NONE, StartStation = INDEX_NONE;
 	double StartT = 0.0, StartDist = 1e9;
 
@@ -233,7 +302,7 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 			{
 				const double Sign = Side == 0 ? -1.0 : 1.0;
 				if (R.Sides[Side].Cut.IsValidIndex(i) && (R.Sides[Side].Cut[i] || R.Sides[Side].Cut[i + 1])) continue;
-				const bool bInside = !R.bPit && OnLoop[i] > 0.5 && Outside[i] != 0.0 && Sign != Outside[i];
+				const bool bInside = bYellowLine && !R.bPit && OnLoop[i] > 0.5 && Outside[i] != 0.0 && Sign != Outside[i];
 				const double HalfW = R.St[i].HalfW;
 				if (bInside)
 				{
@@ -289,27 +358,17 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 			FOsdsRoadHit Hit;
 			if (Roads.FindCarriageway(P, Hit, r, 0.0, MIN_int32, Z, OtherLevelM, OtherLevelM)
 				&& !(bOutsideWall && LoopPiece(Hit.Ribbon, Hit.Station) && FMath::Abs(Hit.Lateral) > Hit.HalfW - 0.5)) return true;
-			for (int32 o = 0; o < Roads.Ribbons.Num(); ++o)
+			for (const FSeamOverhang& E : Overhangs)
 			{
-				const FOsdsRibbon& O = Roads.Ribbons[o];
-				if (o == r || O.St.Num() < 2) continue;
-				for (int32 End = 0; End < 2; ++End)
-				{
-					if (!(End == 0 ? O.bStartOnBoundary : O.bEndOnBoundary) || (bOutsideWall && LoopPiece(o, End == 0 ? 0 : O.St.Num() - 1))) continue;
-					const FOsdsRibbonStation& S = End == 0 ? O.St[0] : O.St.Last();
-					const FVector2d Onward = End == 0 ? -S.T : S.T;
-					const FVector2d D = P - S.C;
-					const double Along = FVector2d::DotProduct(D, Onward);
-					const double Lateral = FVector2d::DotProduct(D, S.R);
-					if (Along < 0.0 || Along > OtherReachM || FMath::Abs(Lateral) > S.HalfW) continue;
-					if (FMath::Abs(O.CarriagewayHeight(End == 0 ? 0 : O.St.Num() - 1, Lateral) - Z) <= OtherLevelM) return true;
-				}
+				double Lateral = 0.0;
+				if (E.Ribbon == r || !E.Covers(P, 0.0, Lateral) || (bOutsideWall && LoopPiece(E.Ribbon, E.Station))) continue;
+				if (FMath::Abs(Roads.Ribbons[E.Ribbon].CarriagewayHeight(E.Station, Lateral) - Z) <= OtherLevelM) return true;
 			}
 			return false;
 		};
 
 		// The oval's outside wall: SAFER barrier, concrete wall and catch fence, where the station is on the loop.
-		// Each tile builds the wall inside its own square only, and at a ribbon end on a Seam the
+		// Each tile builds the wall inside its own square only (and past it where no other tile will: NobodyElses), and at a ribbon end on a Seam the
 		// ribbon is carried on straight far enough for its wall to reach that edge: a station's normal leans
 		// across a seam, so its wall ended up to 4 m inside the next tile, where that tile's own carriageways
 		// are (Kansas: a wall end stood on the oval's racing surface past the seam; the test car hit it).
@@ -333,7 +392,7 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 				return E;
 			};
 			// The segments: the ribbon's own, and one carried on past each end that lies on a Seam.
-			struct FWallSeg { FWallEnd A, B; double Sign = 0.0; };
+			struct FWallSeg { FWallEnd A, B; double Sign = 0.0; bool bCarried = false; };
 			const double SideM0 = X.Side;
 			TArray<FWallSeg> Segs;
 			for (int32 i = 0; i + 1 < NS; ++i)
@@ -343,6 +402,20 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 				const int32 Side = Sign > 0.0 ? 1 : 0;
 				if (R.Sides[Side].Cut.IsValidIndex(i) && (R.Sides[Side].Cut[i] || R.Sides[Side].Cut[i + 1])) continue;
 				Segs.Add({ EndAt(i, Sign), EndAt(i + 1, Sign), Sign });
+			}
+			// A whole lap in one ribbon: its two ends keep the mapped line's directions, so where the line bends at
+			// that point their outside edges stand apart (Bristol's curated loop: 2 to 3 m). One more piece joins them.
+			if (bSeamCarry && NS > 2 && !R.bStartOnBoundary && !R.bEndOnBoundary && FVector2d::Distance(R.St[0].C, R.St.Last().C) < LapJoinM
+				&& FVector2d::DotProduct(R.St[0].T, R.St.Last().T) > 0.5
+				&& OnLoop[0] >= OnLoopWeight && OnLoop[NS - 1] >= OnLoopWeight && Outside[0] != 0.0 && Outside[0] == Outside[NS - 1])
+			{
+				const int32 Side = Outside[0] > 0.0 ? 1 : 0;
+				const TArray<uint8>& Cut = R.Sides[Side].Cut;
+				const FWallEnd A = EndAt(NS - 1, Outside[0]);
+				FWallEnd B = EndAt(0, Outside[0]);
+				const double Apart = FVector2d::Distance(A.C + A.R * (Outside[0] * (A.HalfW + WallMid)), B.C + B.R * (Outside[0] * (B.HalfW + WallMid)));
+				B.S = A.S + Apart;
+				if (Apart > 0.05 && !(Cut.IsValidIndex(NS - 1) && (Cut[0] || Cut[NS - 1]))) Segs.Add({ A, B, Outside[0] });
 			}
 			for (int32 End = 0; End < 2; ++End)
 			{
@@ -364,10 +437,10 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 				const FVector2d SeamOut = Edge == 0 ? FVector2d(-1, 0) : Edge == 1 ? FVector2d(0, -1) : Edge == 2 ? FVector2d(1, 0) : FVector2d(0, 1);
 				const double Cos = FMath::Clamp(FMath::Abs(FVector2d::DotProduct(Onward, SeamOut)), 0.25, 1.0);
 				const double Offset = At.HalfW + SaferDepthM + WallDepthM;
-				const double Ext = Offset + 2.0 + (CVarSeamCarry.GetValueOnAnyThread() != 0 ? Offset * FMath::Sqrt(1.0 - Cos * Cos) / Cos : 0.0); // 2 m to spare (estimate)
+				const double Ext = Offset + 2.0 + (bSeamCarry ? Offset * FMath::Sqrt(1.0 - Cos * Cos) / Cos : 0.0); // 2 m to spare (estimate)
 				Past.C = At.C + Onward * Ext;
 				Past.S = At.S + (End == 0 ? -Ext : Ext);
-				Segs.Add(End == 0 ? FWallSeg{ Past, At, Outside[k] } : FWallSeg{ At, Past, Outside[k] });
+				Segs.Add(End == 0 ? FWallSeg{ Past, At, Outside[k], true } : FWallSeg{ At, Past, Outside[k], true });
 			}
 			const double SideM = X.Side;
 			Segs.Sort([](const FWallSeg& A, const FWallSeg& B) { return A.A.S < B.A.S; });
@@ -379,8 +452,22 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 				// would stand on another carriageway (checked all along, front and back of the wall).
 				const FVector2d W0 = Seg.A.C + Seg.A.R * (Sign * (Seg.A.HalfW + WallMid));
 				const FVector2d W1 = Seg.B.C + Seg.B.R * (Sign * (Seg.B.HalfW + WallMid));
+				const double SegM = FVector2d::Distance(W0, W1);
+				TArray<FVector2d> Parts;
 				double T0 = 0.0, T1 = 1.0;
-				if (!ClipToSquare(W0, W1, SideM, T0, T1)) continue;
+				const bool bHere = ClipToSquare(W0, W1, SideM, T0, T1);
+				if (bHere) Parts.Add(FVector2d(T0, T1));
+				if (bSeamCarry && !Seg.bCarried)
+				{
+					// Past this tile's edge, only what no other tile builds.
+					auto Theirs = [&](double T) { return !NobodyElses(FMath::Lerp(W0, W1, T)); };
+					if (!bHere) Parts = ClearSpans(0.0, 1.0, SegM, Theirs);
+					else
+					{
+						if (T1 < 1.0) Parts.Append(ClearSpans(T1, 1.0, SegM, Theirs));
+						if (T0 > 0.0) Parts.Insert(ClearSpans(0.0, T0, SegM, Theirs), 0);
+					}
+				}
 				auto Blocked = [&](double T)
 				{
 					const FWallEnd At = Lerp(Seg.A, Seg.B, T);
@@ -390,7 +477,9 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 					}
 					return false;
 				};
-				for (const FVector2d& Span : ClearSpans(T0, T1, FVector2d::Distance(W0, W1), Blocked))
+				TArray<FVector2d> Spans;
+				for (const FVector2d& Part : Parts) Spans.Append(ClearSpans(Part.X, Part.Y, SegM, Blocked));
+				for (const FVector2d& Span : Spans)
 				{
 					const FWallEnd Ends[2] = { Lerp(Seg.A, Seg.B, Span.X), Lerp(Seg.A, Seg.B, Span.Y) };
 					const double Edge[2] = { Ends[0].Edge, Ends[1].Edge };

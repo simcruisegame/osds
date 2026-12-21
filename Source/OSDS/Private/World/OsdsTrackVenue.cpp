@@ -808,9 +808,11 @@ namespace OsdsTrackVenue
 			const FOsdsVenueTile& V;
 			FCounts& Out;
 			VM::FWriter Solid, Seen;
+			TArray<OsdsTrackDetail::FSeamOverhang> Overhangs; // roads whose next tile's end leans back over this one
 
 			FBuilder(const OsdsTileDetail::FContext& InX, const FOsdsVenueTile& InV, FCounts& InOut)
-				: X(InX), V(InV), Out(InOut), Solid{ InX.B.Layer(EOsdsTileLayer::Props) }, Seen{ InX.B.Layer(EOsdsTileLayer::Scenery) } {}
+				: X(InX), V(InV), Out(InOut), Solid{ InX.B.Layer(EOsdsTileLayer::Props) }, Seen{ InX.B.Layer(EOsdsTileLayer::Scenery) },
+				  Overhangs(OsdsTrackDetail::SeamOverhangs(InX.B.Roads)) {}
 
 			bool Here(const FVector2d& P) const { return P.X >= 0.0 && P.Y >= 0.0 && P.X < X.Side && P.Y < X.Side; }
 			double Ground(const FVector2d& P) const
@@ -819,10 +821,23 @@ namespace OsdsTrackVenue
 				return X.B.TerrainN > 0 ? X.B.TerrainHeightAt(In) : X.Data.HeightAtUnit(In / X.Side);
 			}
 			static FVector3d Pt(const FVector2d& P, double Z) { return FVector3d(P.X, P.Y, Z); }
+			/** On a carriageway of this tile, or on one the next tile lays back over this tile's edge. */
 			bool OnRoad(const FVector2d& P, double MarginM) const
 			{
 				FOsdsRoadHit Hit;
-				return X.B.Roads.FindCarriageway(P, Hit, INDEX_NONE, MarginM);
+				if (X.B.Roads.FindCarriageway(P, Hit, INDEX_NONE, MarginM)) return true;
+				double Lateral = 0.0;
+				return Overhangs.ContainsByPredicate([&](const OsdsTrackDetail::FSeamOverhang& E) { return E.Covers(P, MarginM, Lateral); });
+			}
+			/** Within MarginM of a racing surface's edge (PitM of a pit lane's middle) where it lies over this tile from the next one. */
+			bool ByTrackOverhang(const FVector2d& P, double MarginM, double PitM) const
+			{
+				double Lateral = 0.0;
+				return Overhangs.ContainsByPredicate([&](const OsdsTrackDetail::FSeamOverhang& E)
+				{
+					const FOsdsRibbon& R = X.B.Roads.Ribbons[E.Ribbon];
+					return R.bTrack && E.Covers(P, R.bPit ? PitM - E.HalfW : MarginM, Lateral);
+				});
 			}
 			bool InStand(const FVector2d& P) const
 			{
@@ -1430,7 +1445,7 @@ namespace OsdsTrackVenue
 			{
 				if (OnRoad(P, 0.35)) return true;
 				if (!V.bOval) return false;
-				if (RacingEdgeM(X.B.Roads, P, 5.0) < 4.5) return true;
+				if (RacingEdgeM(X.B.Roads, P, 5.0) < 4.5 || ByTrackOverhang(P, 4.5, 9.0)) return true;
 				for (const FVector2d& Q : PitPoints) if (FVector2d::DistSquared(P, Q) < 81.0) return true;
 				return false;
 			};
