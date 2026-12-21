@@ -345,7 +345,7 @@ void AOsdsPlayerController::MenuAction(EOsdsMenuRow Row, int32 Dir)
 	switch (Row)
 	{
 	case EOsdsMenuRow::Continue: CloseOverlays(); break;
-	case EOsdsMenuRow::Restart: RestartDrive(); break;
+	case EOsdsMenuRow::Restart: AskRestart(true); break;
 	case EOsdsMenuRow::WhereTo: OpenWhereTo(); break;
 	case EOsdsMenuRow::PlanRoute: OpenRoutePlanner(); break;
 	case EOsdsMenuRow::FamousRoads: OpenFamousRoads(); break;
@@ -1155,6 +1155,43 @@ void AOsdsPlayerController::OpenTrackStart(int32 Row)
 			Choose(PickRow);
 		}), 3.f, false);
 	}
+}
+
+void AOsdsPlayerController::AskRestart(bool bFromMenu)
+{
+	if (!IsInRace())
+	{
+		RestartDrive();
+		return;
+	}
+	RestartHold.Cancel();
+	CloseOverlays();
+	// "No" goes back to the pause menu only when the question came from it.
+	if (!bFromMenu) ReturnPage = -1;
+	TArray<SOsdsListMenu::FItem> Items;
+	SOsdsListMenu::FItem Stay;
+	Stay.Icon = OsdsTheme::EIcon::Drive;
+	Stay.Title = TEXT("Keep racing");
+	Stay.Note = TEXT("Nothing changes");
+	Items.Add(Stay);
+	SOsdsListMenu::FItem Again;
+	Again.Icon = OsdsTheme::EIcon::Flag;
+	Again.Title = TEXT("Restart the race");
+	Again.Note = TEXT("From the grid. This race is lost.");
+	Items.Add(Again);
+	TSharedRef<SOsdsListMenu> Confirm = SNew(SOsdsListMenu)
+		.Title(TEXT("Restart the race?"))
+		.Help(TEXT("The race waits while you choose."))
+		.Items(Items)
+		.bPad(bUsingGamepad)
+		.OnChoose_Lambda([this](int32 Index)
+		{
+			if (Index == 1) RestartDrive();
+			else LeaveSubScreen();
+		})
+		.OnBack_Lambda([this]() { LeaveSubScreen(); });
+	ListPanel = Confirm;
+	ShowOverlay(Confirm, Confirm);
 }
 
 void AOsdsPlayerController::RestartDrive()

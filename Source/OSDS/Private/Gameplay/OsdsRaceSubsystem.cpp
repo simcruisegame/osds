@@ -55,6 +55,8 @@ namespace
 	TAutoConsoleVariable<float> CVarRaceRedAt(TEXT("osds.Race.RedAt"), 0.f, TEXT("Test drives: the red flag at this race time (s); 0 none. -OsdsRaceRedAt=S."));
 	TAutoConsoleVariable<float> CVarRaceMechanicalAt(TEXT("osds.Race.MechanicalAt"), 0.f, TEXT("Test drives: the player's car shown the black flag with an orange disc at this race time (s); 0 none."));
 
+	TAutoConsoleVariable<int32> CVarRaceSafeReset(TEXT("osds.Race.SafeReset"), 1, TEXT("1: a car put back on the track in a race waits for a gap (up to 8 s) and goes to the inside edge. 0: at once, on the racing line."));
+
 	/** A start/finish line this far from the car counts as the track the car is at. */
 	constexpr double TrackReachM = 2500.0;
 	/** The grid: the first car this far behind the line, then one every SlotM, two abreast (estimates). */
@@ -423,6 +425,7 @@ void UOsdsRaceSubsystem::ClearCars()
 		else Car->Destroy();
 	}
 	PlayerTow = 0.0;
+	PlayerReset.Cancel();
 	Racers.Reset();
 	RemovePaceCar();
 	if (AOsdsWorldStreamer* Stream = BoundStreamer.Get()) Stream->OnRebased.Remove(RebaseHandle);
@@ -888,6 +891,7 @@ void UOsdsRaceSubsystem::TickPacing(float Dt)
 	const double L = Line.LengthM;
 	for (FRacer& R : Racers) UpdateRacerPlace(R);
 	if (Pace.Car.IsValid()) UpdateRacerPlace(Pace);
+	TickPlayerReset(Dt);
 	UpdateAir(Dt);
 	FRacer* Leader = Racers.FindByPredicate([](const FRacer& R) { return R.StartIndex == 0; });
 	if (!Leader)
@@ -1072,6 +1076,7 @@ TArray<FOsdsRcCar> UOsdsRaceSubsystem::ControlCars() const
 		const bool bHuman = R.bPlayer && !IsDrivingPlayer();
 		C.bStopped = (bHuman ? PlayerStoppedS : R.StuckS) > FOsdsCaution::StoppedS;
 		C.bOff = R.OffS > 2.0;
+		C.bRejoining = R.RejoinS >= 0.0;
 		// Not yet allowed to pass: before the green, and on a road course until past the line (INDYCAR 7.7.1.3, FIA B5.10.9 b).
 		C.bPassLocked = Phase == EOsdsRacePhase::Pacing || (bRollUsed && !Roll.MayPass(R.Laps > R.GreenLaps));
 		C.Name = R.Name;
@@ -1429,7 +1434,16 @@ void UOsdsRaceSubsystem::TickRacing(float Dt)
 		UpdateRacerPlace(R);
 		R.Trace.Note(R.Laps * Line.LengthM + R.S, RaceClock);
 		if (R.bPlayer) UpdateTrackLimits(R, Dt);
+		// Put back on the track: slow until half its plan's speed here, 20 s at most (estimates).
+		if (R.RejoinS >= 0.0)
+		{
+			const TArray<double>& Plan = R.Driver.GetPlan();
+			const int32 At = IndexAtS(R.S);
+			R.RejoinS += Dt;
+			if (R.RejoinS > 20.0 || R.SpeedMps > 0.5 * (Plan.IsValidIndex(At) ? Plan[At] : 40.0)) R.RejoinS = -1.0;
+		}
 	}
+	TickPlayerReset(Dt);
 	if (bFlagOut && !bFlagWasOut)
 	{
 		// The flag fell for another car while the player is still out: the player's next crossing ends it.
@@ -1677,41 +1691,134 @@ void UOsdsRaceSubsystem::DriveRacer(FRacer& R, float Dt)
 	// Held up behind a car close ahead counts as stuck too, only later: two cars locked together
 	// would otherwise hold each other there for good.
 	const bool bHeld = GapM >= 0.0 && GapM < 12.0;
-	R.StuckS = (R.SpeedMps < 2.0 && RaceClock > 6.0) ? R.StuckS + Dt : 0.0;
+	// A car held still by the red flag is not stuck.
+	R.StuckS = (R.SpeedMps < 2.0 && RaceClock > 6.0 && R.Driver.GetSpeedCapMps() > 0.0) ? R.StuckS + Dt : 0.0;
 	R.OffS = (FMath::Abs(LineOff + R.LateralM) > 0.5 * WidthM + 6.0 || Car->GetActorUpVector().Z < 0.4) ? R.OffS + Dt : 0.0;
 	if (R.StuckS > (bHeld ? 15.0 : 6.0) || R.OffS > 5.0)
 	{
-		FVector2d P, D;
-		PoseAt(R.S, 0.0, true, P, D);
-		for (const FRacer& O : Racers)
+		const bool bSafe = CVarRaceSafeReset.GetValueOnGameThread() != 0;
+		double PutS = R.S;
+		if (bSafe)
 		{
-			if (&O != &R && FMath::Abs(FMath::Fmod(O.S - R.S + 1.5 * L, L) - 0.5 * L) < 12.0) return;
+			// The same check as the player's reset: a gap, or 8 s of waiting for one; then the inside edge.
+			const TArray<FOsdsResetCar> Others = ResetCars(R);
+			R.ResetWaitS += Dt;
+			if (R.ResetWaitS < FOsdsSafeReset::MaxWaitS && !FOsdsSafeReset::IsFree(R.S, L, Others)) return;
+			PutS = FOsdsSafeReset::ClearSpot(R.S, InsideEdgeM(), L, Others);
 		}
+		else
+		{
+			for (const FRacer& O : Racers)
+			{
+				if (&O != &R && FMath::Abs(FMath::Fmod(O.S - R.S + 1.5 * L, L) - 0.5 * L) < 12.0) return;
+			}
+		}
+		FVector2d P, D;
+		PoseAt(PutS, bSafe ? InsideEdgeM() : 0.0, !bSafe, P, D);
 		if (PlaceCar(*Car, P, D, R.LastZCm, 6.0))
 		{
 			UE_LOG(LogOsdsRace, Display, TEXT("RACE %s put back on the track at %.0f m (%s)"), *R.Name, R.S, R.OffS > 5.0 ? TEXT("off") : TEXT("stuck"));
 			R.StuckS = R.OffS = 0.0;
-			R.LaneM = 0.0;
+			R.ResetWaitS = 0.0;
+			R.RejoinS = bSafe ? 0.0 : -1.0;
+			// It drives off along the edge and goes back to the line as it does after a pass.
+			const int32 PutAt = IndexAtS(PutS);
+			R.LaneM = bSafe ? InsideEdgeM() - (Line.Offset.IsValidIndex(PutAt) ? Line.Offset[PutAt] : 0.0) : 0.0;
 			R.Hint = INDEX_NONE;
 			R.Driver.ResetHint();
 		}
 	}
+	else
+	{
+		R.ResetWaitS = 0.0;
+	}
+}
+
+TArray<FOsdsResetCar> UOsdsRaceSubsystem::ResetCars(const FRacer& R) const
+{
+	TArray<FOsdsResetCar> Out;
+	auto Add = [this, &Out](const FRacer& O)
+	{
+		FOsdsResetCar C;
+		const int32 At = IndexAtS(O.S);
+		C.S = O.S;
+		C.LateralM = O.LateralM + (Line.Offset.IsValidIndex(At) ? Line.Offset[At] : 0.0);
+		C.SpeedMps = O.SpeedMps;
+		Out.Add(C);
+	};
+	for (const FRacer& O : Racers) if (&O != &R) Add(O);
+	if (Pace.Car.IsValid()) Add(Pace);
+	return Out;
+}
+
+double UOsdsRaceSubsystem::InsideEdgeM() const
+{
+	double Area = 0.0;
+	const TArray<FVector2d>& C = Line.Centre;
+	for (int32 i = 0, j = C.Num() - 1; i < C.Num(); j = i++) Area += C[j].X * C[i].Y - C[i].X * C[j].Y;
+	return (Area >= 0.0 ? 1.0 : -1.0) * FMath::Max(0.5 * WidthM - EdgeMarginM, 0.0);
+}
+
+bool UOsdsRaceSubsystem::PlacePlayer(FRacer& Me, double S, double LateralM, bool bFromLine)
+{
+	AOsdsVehicle* Car = Me.Car.Get();
+	if (!Car) return false;
+	FVector2d P, D;
+	PoseAt(S, LateralM, bFromLine, P, D);
+	if (!PlaceCar(*Car, P, D, Me.LastZCm != 0.0 ? Me.LastZCm : Car->GetActorLocation().Z, 0.0)) return false;
+	UE_LOG(LogOsdsRace, Display, TEXT("RACE %s put back on the track at %.0f m after %.1f s (the player asked)"), *Me.Name, S, PlayerReset.GetWaitedS());
+	Me.StuckS = Me.OffS = 0.0;
+	PlayerStoppedS = 0.0;
+	Me.Hint = INDEX_NONE;
+	Me.Driver.ResetHint();
+	if (AOsdsPlayerController* PC = Cast<AOsdsPlayerController>(Car->GetController())) PC->OnCarPlaced();
+	Tell(Me, TEXT("Back on the track"), 3.f);
+	return true;
+}
+
+bool UOsdsRaceSubsystem::AskPlayerReset()
+{
+	if (!IsOn() || !Line.IsValid()) return false;
+	FRacer* Me = Racers.FindByPredicate([](const FRacer& R) { return R.bPlayer; });
+	const AOsdsVehicle* Car = Me ? Me->Car.Get() : nullptr;
+	if (!Car) return false;
+	if (Phase == EOsdsRacePhase::Countdown)
+	{
+		// Already where it belongs: moved now it would jump the start.
+		Tell(*Me, TEXT("You are on the grid: wait for the lights"), 2.f);
+		return true;
+	}
+	if (CVarRaceSafeReset.GetValueOnGameThread() == 0) return PlacePlayer(*Me, Me->S, 0.0, true);
+	if (PlayerReset.IsWaiting()) return true;
+	FVector2d P, D;
+	PoseAt(Me->S, InsideEdgeM(), false, P, D);
+	FVector Ground, Normal;
+	if (!GroundAt(P, Me->LastZCm != 0.0 ? Me->LastZCm : Car->GetActorLocation().Z, Ground, Normal)) return false;
+	PlayerReset.Ask();
+	TickPlayerReset(0.f);
+	if (PlayerReset.IsWaiting()) Tell(*Me, TEXT("Waiting for a gap"), float(FOsdsSafeReset::MaxWaitS));
+	return true;
+}
+
+void UOsdsRaceSubsystem::TickPlayerReset(float Dt)
+{
+	if (!PlayerReset.IsWaiting()) return;
+	FRacer* Me = Racers.FindByPredicate([](const FRacer& R) { return R.bPlayer; });
+	if (!Me || !Me->Car.IsValid())
+	{
+		PlayerReset.Cancel();
+		return;
+	}
+	const TArray<FOsdsResetCar> Others = ResetCars(*Me);
+	if (!PlayerReset.Step(Dt, Me->S, Line.LengthM, Others)) return;
+	const double Edge = InsideEdgeM();
+	if (PlacePlayer(*Me, FOsdsSafeReset::ClearSpot(Me->S, Edge, Line.LengthM, Others), Edge, false)) Me->RejoinS = 0.0;
+	else Tell(*Me, TEXT("No ground there yet: try again"), 3.f);
 }
 
 bool UOsdsRaceSubsystem::PutPlayerBackOnTrack()
 {
-	if (!IsOn() || !Line.IsValid()) return false;
-	FRacer* Me = Racers.FindByPredicate([](const FRacer& R) { return R.bPlayer; });
-	AOsdsVehicle* Car = Me ? Me->Car.Get() : nullptr;
-	if (!Car) return false;
-	FVector2d P, D;
-	PoseAt(Me->S, 0.0, true, P, D);
-	if (!PlaceCar(*Car, P, D, Me->LastZCm != 0.0 ? Me->LastZCm : Car->GetActorLocation().Z, 0.0)) return false;
-	UE_LOG(LogOsdsRace, Display, TEXT("RACE %s put back on the track at %.0f m (the player asked)"), *Me->Name, Me->S);
-	Me->StuckS = Me->OffS = 0.0;
-	Me->Hint = INDEX_NONE;
-	Me->Driver.ResetHint();
-	return true;
+	return AskPlayerReset();
 }
 
 void UOsdsRaceSubsystem::UpdateStandings()

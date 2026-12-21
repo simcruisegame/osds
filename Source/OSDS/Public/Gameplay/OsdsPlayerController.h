@@ -152,6 +152,8 @@ public:
 	static constexpr int32 PauseMenuOpenPage = 0;
 	/** How far the hold of Recover (View, R) has come toward a restart, 0 to 1: the HUD's ring. */
 	float GetRestartHoldFraction() const;
+	/** The game has put the car down somewhere else (a reset): the pedals, the rumble and the camera start afresh there. */
+	void OnCarPlaced();
 	/** Leave a screen the pause menu opened: B goes back to the menu, on the row that opened it;
 	 *  Menu (Start), or a screen opened from the drive, goes back to the drive. */
 	void LeaveSubScreen();
@@ -192,6 +194,11 @@ public:
 	void OpenWhereTo();
 	/** Restart: the same race again from the grid; at a race track, the start box; anywhere else, where this drive began. */
 	void RestartDrive();
+	/** Restart, asked for: in a race that is on, the question first (a yes restarts it); else RestartDrive at once.
+	 *  bFromMenu: "no" goes back to the pause menu. */
+	void AskRestart(bool bFromMenu);
+	/** A race is on that a restart would throw away (from the grid to the flag). */
+	bool IsInRace() const;
 	/** "Quit the game?": Keep driving (first, so a stray A keeps you driving) or Quit to the desktop; B goes back. */
 	void OpenQuitConfirm();
 	TSharedPtr<SOsdsPauseMenu> GetPauseMenu() const { return PausePanel; }

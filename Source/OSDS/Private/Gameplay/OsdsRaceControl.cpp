@@ -525,7 +525,7 @@ void FOsdsRaceControl::UpdateZones(double Clock, const TArray<FOsdsRcCar>& Cars)
 	for (int32 i = 0; i < Cars.Num(); ++i)
 	{
 		const FOsdsRcCar& C = Cars[i];
-		const bool bHazard = !C.IsInactive() && (C.bStopped || C.bOff);
+		const bool bHazard = !C.IsInactive() && (C.bStopped || C.bOff || C.bRejoining);
 		FOsdsRcZone* Z = Zones.FindByPredicate([i](const FOsdsRcZone& Q) { return Q.Car == i; });
 		if (bHazard)
 		{
@@ -534,7 +534,7 @@ void FOsdsRaceControl::UpdateZones(double Clock, const TArray<FOsdsRcCar>& Cars)
 				Z = &Zones.AddDefaulted_GetRef();
 				Z->Car = i;
 				Z->OpenedS = Clock;
-				Tell(FString::Printf(TEXT("Local yellow: %s %s. Slow down, no overtaking"), *CarName(Cars, i), C.bOff ? TEXT("off the track") : TEXT("stopped")),
+				Tell(FString::Printf(TEXT("Local yellow: %s %s. Slow down, no overtaking"), *CarName(Cars, i), C.bOff ? TEXT("off the track") : C.bStopped ? TEXT("stopped") : TEXT("slow")),
 					EOsdsFlag::LocalYellow, -1, 4.f);
 			}
 			Z->FromS = FMath::Fmod(C.S - ZoneBeforeM + 2.0 * LapM, LapM);

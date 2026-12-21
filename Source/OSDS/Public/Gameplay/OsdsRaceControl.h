@@ -101,6 +101,8 @@ struct OSDS_API FOsdsRcCar
 	bool bStopped = false;
 	/** Off the racing surface for a while. */
 	bool bOff = false;
+	/** Just put back on the track and still slow: a local yellow where the series has them (never a full caution by itself). */
+	bool bRejoining = false;
 	/** Its rolling start or restart is not yet green for it (a road course: not yet past the line). */
 	bool bPassLocked = false;
 	FString Name;
