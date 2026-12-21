@@ -18,6 +18,14 @@ namespace OsdsReviewRules
 	constexpr double MaxGaugeErrorShare = 0.05;
 	constexpr double MaxGaugeErrorFloor = 2.0;
 	OSDS_API bool GaugeIsWrong(double Needle, double True);
+	/**
+	 * The tachometer is checked only while the engine speed is steady. Its needle follows with a 0.04 s lag on purpose, so
+	 * a free-revving engine puts it off by 0.04 s x the rate, which is no fault. 500 rpm/s (estimate) keeps that lag to 20 rpm.
+	 */
+	constexpr double MaxSteadyRpmRate = 500.0;
+	OSDS_API bool RpmIsSteady(double Rpm, double LastRpm, double DeltaSeconds);
+	/** The tachometer reads wrong when it is off by more than 5 % or 150 rpm, whichever is more. */
+	OSDS_API bool RpmGaugeIsWrong(double NeedleRpm, double TrueRpm);
 }
 
 /**
@@ -119,7 +127,13 @@ private:
 	int32 SpeedWrongSamples = 0;
 	int32 RpmWrongSamples = 0;
 	int32 GaugeSamples = 0;
+	/** Of the gauge samples, those with a steady engine speed, where the tachometer is checked. */
+	int32 RpmGaugeSamples = 0;
 	double LastSpeedMps = 0.0;
+	double LastRpm = 0.0;
+	/** Driven wheels past the slip where their tyre grips best, while the speed is steady: samples, and the largest slip ratio. */
+	int32 WheelspinSamples = 0;
+	double MaxDrivenSlipRatio = 0.0;
 
 	TArray<FString> Events;
 	static constexpr int32 MaxPendingShots = 4;

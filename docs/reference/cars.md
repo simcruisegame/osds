@@ -9,7 +9,9 @@ All the details. The short page with pictures: [cars.md](../cars.md).
 - Removed in December 2026, because their models came from other games (issue 211): the Ford F-150 Raptor, the Jeep Grand Cherokee SRT8 and the body of the Corvette C8. `data/assets/licences.json` lists the three models (`refused_models`), and the licence check fails if one comes back.
 - Each car is one data file in [`data/cars/`](../../data/cars/). Adding a car means writing data, not code.
 - Numbers come from published sources (maker specs, magazine road tests), and each one names its source. Guesses are labelled as estimates.
-- Every car is tested against a real road test: 0-60 mph, 70-0 mph braking and skidpad grip. It must land within 0.15 s, 5 ft and 0.02 g.
+- Every road car is tested against a road test: 0-60 mph, 70-0 mph braking and skidpad grip. It must land within 0.15 s, 5 ft and 0.02 g. Where no road test gives a number, the target is an estimate and carries a \*.
+- **Eight cars have no road test:** the six race cars, the lowered 2001 roadster and the CR-V. All their targets are our estimates, so meeting them shows that the car drives as we meant, not that it matches a real one. The bench prints `ESTIMATE` for them, never `PASS`.
+- **Some road cars have one or two estimated targets:** the 1965 Mustang (skidpad; its braking is worked out from another test), the stock 2001 roadster (braking and skidpad are the 1999 car's), the Model 3 and the Camaro (braking). The Audi TT has not been on the bench yet, so its file has targets but no results.
 - **Stability control (ESC)** is on the cars that have it in real life (Corvette, Model 3, Odyssey, CR-V, Mini Cooper S). The Miatas, the 1965 Mustang and the Camaro never had it.
 - **Tyre pressure** is set per axle from the door sticker and can be tuned (18-40 psi); grip follows the pressure the way measured tyres do. **Parking brakes** are lever, foot or electric as on the real car; only lever and foot brakes lock the rear wheels for a handbrake turn. See [Car file fields](#car-file-fields).
 - In manual mode the game works the clutch for you by default: tap RB / LB (E / Q) to shift. You can switch to your own clutch. See [controls.md](controls.md#gearbox).
@@ -41,6 +43,8 @@ The nine selectable cars include the three road cars above and six race cars —
 | `prototype.json` | Le Mans Prototype (generic) | mid 4.2 V8, rear drive, 6-speed paddle shift | published second prototype class figures (2017 on) | 2.54 s (2.6\*) | 104.3 ft (104\*) | 1.53 g (1.53\*) |
 | `gt1.json` | GT1 Race Car (generic) | 7.0 V8, rear drive, 6-speed sequential | published GT1 class figures (2005-2009) | 2.72 s (2.75\*) | 112.0 ft (112\*) | 1.42 g (1.41\*) |
 | `formulacar.json` | Formula Car (generic) | mid 1.6 turbo V6, rear drive, 8-speed paddle shift | the 2022 rules as published | 3.27 s (3.25\*; real cars about 2.6 s) | 97.6 ft (97\*) | 1.56 g (1.57\*) |
+
+The 0-60, 70-0 and skidpad targets of all six race cars are estimates (`"targets_measured": false` in their files, as in the lowered 2001 roadster's and the CR-V's).
 
 The sixth race car, Stock Car 2026 (`nextgenstock.json`, generic, the current US stock car rules, new in 4.2), has no row yet: its 0-60, 70-0 and skidpad targets are estimates, kept with their sources in the car file.
 
@@ -88,7 +92,7 @@ The 1999 roadster is the original car of the game and keeps its own detailed mod
 - **70–0 mph**: full service brake, distance in feet. Cars with ABS (`abs_enabled`) hold each tyre at its peak slip, in either direction of travel; cars without lock their wheels and slide.
 - **Skidpad**: a ramp steer at the speed a 300 ft circle needs for the target grip: steady speed, steering rising 0.6 % a second, and the peak one-second mean of lateral acceleration before the body slip angle passes 10°. It needs no path-following driver, so it does not depend on controller tuning; on the 1999 car it reads 0.884 g where `Track.gd`'s tuned circle driver demonstrates 0.885 g.
 
-Bands: 0–60 ±0.15 s, 70–0 ±5 ft, skidpad ±0.02 g. A car outside them fails `sh scripts/check.sh` unless its file states the gap in `calibration_open`.
+Bands: 0–60 ±0.15 s, 70–0 ±5 ft, skidpad ±0.02 g. A car outside them fails `sh scripts/check.sh` unless its file states the gap in `calibration_open`. A car whose targets are all estimates sets `"targets_measured": false`; the bench still checks the bands but prints `ESTIMATE` instead of `PASS`.
 
 ### Lift-off and trail braking (stability in a turn)
 

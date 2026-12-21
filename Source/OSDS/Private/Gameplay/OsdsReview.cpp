@@ -196,6 +196,16 @@ namespace OsdsReviewRules
 	{
 		return FMath::Abs(Needle - True) > FMath::Max(MaxGaugeErrorFloor, MaxGaugeErrorShare * FMath::Abs(True));
 	}
+
+	bool RpmIsSteady(double Rpm, double LastRpm, double DeltaSeconds)
+	{
+		return DeltaSeconds > 0.0 && FMath::Abs(Rpm - LastRpm) < MaxSteadyRpmRate * DeltaSeconds;
+	}
+
+	bool RpmGaugeIsWrong(double NeedleRpm, double TrueRpm)
+	{
+		return FMath::Abs(NeedleRpm - TrueRpm) > FMath::Max(150.0, 0.05 * TrueRpm);
+	}
 }
 
 void FOsdsReviewRecorder::Begin(const FString& InOutputDir)
@@ -302,6 +312,8 @@ void FOsdsReviewRecorder::Tick(AOsdsPlayerController& Player, float DriveSeconds
 	const double SpeedMps = FMath::Abs(T.BodyVelocityMps.X);
 	const double Accel = FMath::Abs(SpeedMps - LastSpeedMps) / DeltaSeconds;
 	LastSpeedMps = SpeedMps;
+	const bool bRpmSteady = OsdsReviewRules::RpmIsSteady(T.EngineSpeedRpm, LastRpm, DeltaSeconds);
+	LastRpm = T.EngineSpeedRpm;
 	FString Unit;
 	const double NeedleV = DisplayedSpeed(Model, Unit);
 	const double NeedleRpm = Model->GetDialValue(TEXT("rpm"));
@@ -315,11 +327,21 @@ void FOsdsReviewRecorder::Tick(AOsdsPlayerController& Player, float DriveSeconds
 			SpeedErrors.Add(FMath::Abs(NeedleV - TrueV));
 			SpeedWrongSamples += OsdsReviewRules::GaugeIsWrong(NeedleV, TrueV) ? 1 : 0;
 		}
-		if (FMath::IsFinite(NeedleRpm))
+		if (FMath::IsFinite(NeedleRpm) && bRpmSteady)
 		{
+			++RpmGaugeSamples;
 			RpmErrors.Add(FMath::Abs(NeedleRpm - T.EngineSpeedRpm));
-			RpmWrongSamples += FMath::Abs(NeedleRpm - T.EngineSpeedRpm) > FMath::Max(150.0, 0.05 * T.EngineSpeedRpm) ? 1 : 0;
+			RpmWrongSamples += OsdsReviewRules::RpmGaugeIsWrong(NeedleRpm, T.EngineSpeedRpm) ? 1 : 0;
 		}
+		// Wheelspin at a steady road speed is why the engine speed jumps about: say it beside the tachometer's numbers.
+		bool bSpinning = false;
+		for (const FOsdsDriveWheelTelemetry& Wheel : T.Wheels)
+		{
+			if (!Wheel.bDriven || !Wheel.bContact) continue;
+			MaxDrivenSlipRatio = FMath::Max(MaxDrivenSlipRatio, Wheel.SlipRatio);
+			bSpinning |= Wheel.SlipRatio > Wheel.PeakSlipRatio;
+		}
+		WheelspinSamples += bSpinning ? 1 : 0;
 	}
 }
 
@@ -438,17 +460,18 @@ void FOsdsReviewRecorder::Finish(const FString& Verdict, const FString& Reasons)
 	for (const FString& S : Shots) ShotList += FString::Printf(TEXT("%s\"%s\""), ShotList.IsEmpty() ? TEXT("") : TEXT(", "), *S);
 	const FString Json = FString::Printf(TEXT("{\n  \"car\": \"%s\", \"preflight\": \"%s\", \"preflight_reasons\": \"%s\",\n")
 		TEXT("  \"steering\": {\"rim_deg_per_road_wheel_deg\": %.2f, \"car_data_ratio\": %.2f, \"full_lock_road_wheel_deg\": %.1f, \"lock_to_lock_turns\": %.2f, \"car_data_lock_to_lock_turns\": %.2f, \"max_rim_deg\": %.1f, \"max_road_wheel_deg\": %.1f, \"max_rim_speed_dps\": %.0f, \"samples\": %d},\n")
-		TEXT("  \"gauges\": {\"samples\": %d, \"speed_samples\": %d, \"speed_unit\": \"%s\", \"speed_median_error\": %.2f, \"speed_p95_error\": %.2f, \"speed_wrong_samples\": %d, \"rpm_median_error\": %.0f, \"rpm_p95_error\": %.0f, \"rpm_wrong_samples\": %d},\n")
+		TEXT("  \"gauges\": {\"samples\": %d, \"speed_samples\": %d, \"speed_unit\": \"%s\", \"speed_median_error\": %.2f, \"speed_p95_error\": %.2f, \"speed_wrong_samples\": %d, \"rpm_median_error\": %.0f, \"rpm_p95_error\": %.0f, \"rpm_wrong_samples\": %d, \"rpm_samples\": %d, \"wheelspin_samples\": %d, \"max_driven_slip_ratio\": %.2f},\n")
 		TEXT("  \"settings\": %s,\n  \"events\": [%s],\n  \"shots\": [%s]\n}\n"),
 		*CarId, *Verdict, *Reasons.ReplaceCharWithEscapedChar(),
 		Ratio, ProfileRatio, FullLockDeg, Turns, ProfileTurns, MaxRimDeg, MaxWheelDeg, MaxRimRateDps, RimWheel.Num(),
 		GaugeSamples, SpeedErrors.Num(), SpeedUnit.IsEmpty() ? TEXT("none") : *SpeedUnit, Median(SpeedErrors), Percentile(SpeedErrors, 0.95), SpeedWrongSamples,
-		Median(RpmErrors), Percentile(RpmErrors, 0.95), RpmWrongSamples, *SettingsJson(true), *EventList, *ShotList);
+		Median(RpmErrors), Percentile(RpmErrors, 0.95), RpmWrongSamples, RpmGaugeSamples, WheelspinSamples, MaxDrivenSlipRatio, *SettingsJson(true), *EventList, *ShotList);
 	FFileHelper::SaveStringToFile(Json, *FPaths::Combine(OutputDir, TEXT("review.json")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 	UE_LOG(LogOsdsReview, Display, TEXT("REVIEW STEERING car=%s rim_per_wheel=%.2f (car data %.2f) lock_to_lock=%.2f turns (car data %.2f) max_rim_speed=%.0f deg/s"),
 		*CarId, Ratio, ProfileRatio, Turns, ProfileTurns, MaxRimRateDps);
-	UE_LOG(LogOsdsReview, Display, TEXT("REVIEW GAUGES car=%s speed (%s) median_error=%.2f p95=%.2f wrong=%d of %d; rpm median_error=%.0f p95=%.0f wrong=%d"),
-		*CarId, *SpeedUnit, Median(SpeedErrors), Percentile(SpeedErrors, 0.95), SpeedWrongSamples, GaugeSamples, Median(RpmErrors), Percentile(RpmErrors, 0.95), RpmWrongSamples);
+	UE_LOG(LogOsdsReview, Display, TEXT("REVIEW GAUGES car=%s speed (%s) median_error=%.2f p95=%.2f wrong=%d of %d; rpm median_error=%.0f p95=%.0f wrong=%d of %d steady; wheelspin in %d of %d, slip ratio at most %.2f"),
+		*CarId, *SpeedUnit, Median(SpeedErrors), Percentile(SpeedErrors, 0.95), SpeedWrongSamples, GaugeSamples, Median(RpmErrors), Percentile(RpmErrors, 0.95), RpmWrongSamples,
+		RpmGaugeSamples, WheelspinSamples, GaugeSamples, MaxDrivenSlipRatio);
 }
 
 void FOsdsReviewRecorder::SampleResolution()

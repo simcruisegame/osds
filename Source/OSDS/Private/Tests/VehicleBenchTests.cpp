@@ -48,11 +48,14 @@ namespace
 		const bool bAccel = FMath::Abs(ZeroToSixty - Car.TargetZeroToSixtySeconds) <= ZeroToSixtyBandS;
 		const bool bBrake = FMath::Abs(R.SeventyToZeroFt - Car.TargetSeventyToZeroFeet) <= SeventyToZeroBandFt;
 		const bool bSkid = FMath::Abs(R.SkidpadG - Car.TargetSkidpadG) <= SkidpadBandG;
+		// A target nobody measured cannot be passed: the bench then only says whether the car still matches the estimate.
+		const bool bInBands = bAccel && bBrake && bSkid;
+		const TCHAR* Verdict = Car.bTargetsMeasured ? (bInBands ? TEXT("PASS") : TEXT("OFF")) : (bInBands ? TEXT("ESTIMATE") : TEXT("ESTIMATE, OFF"));
 		const FString Line = FString::Printf(
 			TEXT("CARTRACK %-11s 0-60 %s (target %.2f)  70-0 %.1f ft (target %.1f)  skidpad %.3f g (target %.2f)  %s  [%lld steps at %.0f Hz, %.1f us/step vehicle, %.1f s sim in %.1f s wall]"),
 			CarId, *(Seconds(ZeroToSixty) + (Car.bTargetZeroToSixtyWithRollout ? FString::Printf(TEXT(" rollout, %s from rest"), *Seconds(R.ZeroToSixtyS)) : FString())),
 			Car.TargetZeroToSixtySeconds, R.SeventyToZeroFt, Car.TargetSeventyToZeroFeet,
-			R.SkidpadG, Car.TargetSkidpadG, (bAccel && bBrake && bSkid) ? TEXT("PASS") : TEXT("OFF"),
+			R.SkidpadG, Car.TargetSkidpadG, Verdict,
 			R.PhysicsSteps, 1.0 / OsdsShippingFixedStepS, R.MeanStepMicroseconds, R.SimSeconds, R.WallSeconds);
 		UE_LOG(LogTemp, Display, TEXT("%s  tyres at the skidpad peak:%s"), *Line, *R.SkidpadTyres);
 		Test.AddInfo(Line);

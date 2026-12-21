@@ -808,6 +808,7 @@ bool FOsdsCarDefinitionLoader::ParseJson(const FString& JsonText, const FString&
 	OSDS_READ_ARRAY("damper_knee_mps", DamperKneeSpeedMPerSecondByAxle);
 	OSDS_READ_ARRAY("damper_knee_slope", DamperKneeSlopeByAxle);
 	OSDS_READ_NUMBER("target_0_60_s", TargetZeroToSixtySeconds);
+	OSDS_READ_BOOL("targets_measured", bTargetsMeasured);
 	OSDS_READ_BOOL("target_0_60_rollout", bTargetZeroToSixtyWithRollout);
 	OSDS_READ_BOOL("target_0_60_throttle_feed", bTargetZeroToSixtyThrottleFeed);
 	OSDS_READ_NUMBER("target_70_0_ft", TargetSeventyToZeroFeet);

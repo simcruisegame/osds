@@ -189,6 +189,7 @@
  "road_reference_deg": 18.0,
  "traction_control": true,
  "stability_control": false,
+ "targets_measured": false,
  "target_0_60_s": 2.75,
  "target_70_0_ft": 112,
  "target_skidpad_g": 1.45,
