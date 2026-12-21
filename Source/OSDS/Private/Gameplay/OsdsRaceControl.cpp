@@ -743,14 +743,16 @@ void FOsdsRaceControl::Update(double Clock, double Dt, const TArray<FOsdsRcCar>&
 	if (!bFlagOut && Cars[Leader].Laps >= 0)
 	{
 		// What a stopped or crashed car brings out.
+		// (A car stopped on the track counts before one off it, which may call only the VSC.)
 		int32 Stopped = 0, Cause = INDEX_NONE;
+		auto OnTrack = [&Cars](int32 i) { return Cars[i].bStopped && !Cars[i].bOff; };
 		for (int32 i = 0; i < Cars.Num(); ++i)
 		{
 			if (Cars[i].IsInactive()) continue;
 			if (Cars[i].bStopped) ++Stopped;
 			if (!Cars[i].bStopped && !Cars[i].bOff) VscSpent.Remove(i);
 			// A car whose VSC ran out while it stood off the track calls nothing more there; back on the track and stopped, it does.
-			else if (Cause == INDEX_NONE && !(VscSpent.Contains(i) && Cars[i].bOff)) Cause = i;
+			else if (!(VscSpent.Contains(i) && Cars[i].bOff) && (Cause == INDEX_NONE || (OnTrack(i) && !OnTrack(Cause)))) Cause = i;
 		}
 		if (Stopped >= RedStoppedCars && Neutral != EOsdsNeutral::Red && bCautionsAllowed)
 		{

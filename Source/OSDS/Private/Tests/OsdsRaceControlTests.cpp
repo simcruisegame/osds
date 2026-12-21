@@ -416,6 +416,22 @@ bool FOsdsRaceControlVscTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRaceControlWorstHazardTest, "OSDS.Gameplay.RaceRules.CarOnTheTrackBeforeOneOffIt", ControlTestFlags)
+bool FOsdsRaceControlWorstHazardTest::RunTest(const FString& Parameters)
+{
+	OsdsRaceSeries::EnsureLoaded();
+	FRcField F;
+	F.Make({ { 3, 500.0 }, { 3, 400.0 }, { 3, 100.0 } });
+	F.Start(OsdsRaceSeries::RulesFor(EOsdsRaceCarClass::Formula), Laps(40), false);
+	// Car 1 off the track, and car 2 (a higher index) stopped on the racing line.
+	F.Cars[1].bOff = F.Cars[1].bStopped = true;
+	F.Cars[2].bStopped = true;
+	F.Cars[1].SpeedMps = F.Cars[2].SpeedMps = 0.0;
+	for (int32 i = 0; i < 90; ++i) F.Step(0.1);
+	TestTrue(TEXT("the safety car after 8 s, not hidden by the car off the track"), F.Rc.GetNeutral() == EOsdsNeutral::Caution && F.Rc.IsSafetyCar());
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRaceControlVscLimitTest, "OSDS.Gameplay.RaceRules.VirtualSafetyCarHasATimeLimit", ControlTestFlags)
 bool FOsdsRaceControlVscLimitTest::RunTest(const FString& Parameters)
 {
