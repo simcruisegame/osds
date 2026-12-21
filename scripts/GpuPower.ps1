@@ -8,7 +8,8 @@
                     clocks under load, battery and Windows power plan, and the verdict:
                       full          nothing held the GPU back
                       power-capped  the speed is not comparable with other runs
-                      unknown       the limit could not be read, so the speed proves nothing about the GPU
+                      unknown       a limit could not be read, or too few samples during the run, so the speed proves
+                                    nothing about the GPU
   The verdict never turns a FAIL into a PASS. It says how far the numbers can be trusted.
 #>
 $script:GpuPowerFields = 'timestamp,name,driver_version,enforced.power.limit,power.default_limit,power.draw,clocks.gr,clocks.max.gr,temperature.gpu,utilization.gpu'
@@ -19,6 +20,8 @@ $script:GpuPowerLoadPercent = 85
 # Under load the median clock of a full-power run was 1250-1300 of 2100 MHz (docs/release/driving-checklist.md, G4),
 # and 770-1000 MHz at 30 W (docs/release/evidence/perf-3.0-183-dlss.md): the line between them is 0.52 (estimate).
 $script:GpuPowerMinClockShare = 0.52
+# Fewer samples than this during the run (15 s) cannot show that the limit held.
+$script:GpuPowerMinSamples = 3
 
 function ConvertFrom-GpuPowerLine([string]$Line) {
     # One csv,noheader,nounits line of nvidia-smi in the order of GpuPowerFields; $null when it is not one.
@@ -68,13 +71,20 @@ function Get-GpuPowerSummary {
         # Three samples (15 s) under load, so that one odd reading does not decide.
         if ($Load.Count -ge 3 -and $Clock -lt $script:GpuPowerMinClockShare * $Load[0].max_clock_mhz) { "median clock under load $Clock of $($Load[0].max_clock_mhz) MHz" }
     )
-    $Verdict = if ($Why.Count) { 'power-capped' } elseif (-not $Start -or -not $End -or $null -eq $Start.enforced_limit_w -or $null -eq $End.enforced_limit_w) { 'unknown' } else { 'full' }
-    if ($Verdict -eq 'unknown') { $Why = @('the enforced power limit was not read at the start and at the end') }
+    # "full" needs proof: a limit at both ends, the default limit to compare it with, and samples while the game ran.
+    $Seen = @($During | Where-Object { $null -ne $_.enforced_limit_w }).Count
+    $Unproven = @(
+        if (-not $Start -or -not $End -or $null -eq $Start.enforced_limit_w -or $null -eq $End.enforced_limit_w) { 'the enforced power limit was not read at the start and at the end' }
+        if (-not ($Default -gt 0)) { "the GPU's default limit was not read" }
+        if ($Seen -lt $script:GpuPowerMinSamples) { "only $Seen samples of the limit during the run (needs $script:GpuPowerMinSamples)" }
+    )
+    $Verdict = if ($Why.Count) { 'power-capped' } elseif ($Unproven.Count) { 'unknown' } else { 'full' }
+    if ($Verdict -eq 'unknown') { $Why = $Unproven }
     [pscustomobject]@{
         verdict = $Verdict; why = ($Why -join '; ')
         enforced_limit_start_w = $(if ($Start) { $Start.enforced_limit_w }); enforced_limit_end_w = $(if ($End) { $End.enforced_limit_w })
         enforced_limit_lowest_w = $Lowest; default_limit_w = $Default
-        load_samples = $Load.Count; load_clock_median_mhz = $Clock
+        run_samples = $Seen; load_samples = $Load.Count; load_clock_median_mhz = $Clock
         load_draw_median_w = (Get-MedianValue @($Load | Where-Object { $null -ne $_.draw_w } | ForEach-Object { $_.draw_w }))
         on_battery = $OnBattery; start = $Start; end = $End
     }

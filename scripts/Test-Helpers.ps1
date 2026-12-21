@@ -291,6 +291,12 @@ Assert-That ((Get-GpuPowerSummary $Idle $Idle @($SlowClock, $SlowClock, $SlowClo
 Assert-That ((Get-GpuPowerSummary $Idle $Idle @($Idle, $Idle, $Idle)).verdict -eq 'full') 'low clocks of an idle GPU are not a cap'
 Assert-That ((Get-GpuPowerSummary $Idle $Idle @() $true).verdict -eq 'power-capped') 'a run on battery is flagged'
 Assert-That ((Get-GpuPowerSummary $null $null).verdict -eq 'unknown' -and (Get-GpuPowerSummary $NoLimit $NoLimit).verdict -eq 'unknown') 'no reading is unknown, never full'
+$NoDefault = ConvertFrom-GpuPowerLine '2026/12/21 16:58:57.628, NVIDIA Test, 1.0, 30.00, [N/A], 28.00, 1300, 2100, 57.00, 97'
+$Unproven = Get-GpuPowerSummary $NoDefault $NoDefault @($NoDefault, $NoDefault, $NoDefault)
+Assert-That ($Unproven.verdict -eq 'unknown' -and $Unproven.why -match 'default limit') 'a limit with no default to compare it with is unknown'
+$Unproven = Get-GpuPowerSummary $Idle $Idle @()
+Assert-That ($Unproven.verdict -eq 'unknown' -and $Unproven.why -match 'only 0 samples') 'two good readings with no samples during the run are unknown'
+Assert-That ((Get-GpuPowerSummary $Idle $Idle @($Full, $Full)).verdict -eq 'unknown' -and (Get-GpuPowerSummary $Idle $Idle @($Full, $Capped)).verdict -eq 'power-capped') 'two samples prove no full power, but one capped sample is a cap'
 Assert-That ((Get-GpuPowerText (Get-GpuPowerSummary $Capped $Capped)) -match '30 W at the start.*POWER-CAPPED, speed not comparable') 'the report line names the limit and the flag'
 foreach ($Name in 'preflight', 'framecheck', 'launch-review', 'realism') {
     $Text = Get-Content (Join-Path $PSScriptRoot "$Name.ps1") -Raw
