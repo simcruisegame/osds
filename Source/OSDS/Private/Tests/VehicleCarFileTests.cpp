@@ -48,6 +48,31 @@ bool FOsdsCarFileAuditTTTest::RunTest(const FString& Parameters)
 	return RunCarFileTest(*this, TEXT("audittt"), 1476.0, 2.468, 6, TEXT("awd"));
 }
 
+// The race cars, the lowered roadster and the CR-V have no road test: their targets are estimates and say so.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsCarFileTargetsMeasuredTest, "OSDS.Vehicle.CarFile.TargetsMeasured", CarFileFlags)
+bool FOsdsCarFileTargetsMeasuredTest::RunTest(const FString& Parameters)
+{
+	auto Measured = [this](const TCHAR* CarId, bool bExpected)
+	{
+		FOsdsCarDefinition Car;
+		FString Error;
+		if (!FOsdsCarDefinitionLoader::LoadById(CarId, Car, Error))
+		{
+			AddError(Error);
+			return;
+		}
+		TestEqual(FString::Printf(TEXT("%s: targets measured"), CarId), Car.bTargetsMeasured, bExpected);
+	};
+	for (const TCHAR* CarId : { TEXT("formulacar"), TEXT("gt1"), TEXT("nextgenstock"), TEXT("ovalcar"), TEXT("prototype"), TEXT("stockcar"),
+		TEXT("nb2001_lowered"), TEXT("crv25") })
+	{
+		Measured(CarId, false);
+	}
+	Measured(TEXT("nb1999"), true);
+	Measured(TEXT("porsche992"), true);
+	return true;
+}
+
 // The stock car: 3,400 lb plus a 200 lb driver, 110 in wheelbase, four-speed (the published rules of the 2000s cars).
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsCarFileStockCarTest, "OSDS.Vehicle.CarFile.stockcar", CarFileFlags)
 bool FOsdsCarFileStockCarTest::RunTest(const FString& Parameters)

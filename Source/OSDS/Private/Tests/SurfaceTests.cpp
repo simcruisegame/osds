@@ -44,18 +44,30 @@ namespace
 		}
 	};
 
-	/** Coasts the car with the clutch down from SpeedMps until it stops or MaxS passes; returns the distance (m) and the mean deceleration (g) over the first second. */
-	double Coast(const FOsdsCarDefinition& Car, EOsdsSurfaceType Type, double SpeedMps, double& OutFirstSecondG, double MaxS = 30.0)
+	/**
+	 * Coasts the car, foot off, from SpeedMps until it stops or MaxS passes: in neutral, or with bTopGear in its highest gear
+	 * with the clutch up. Returns the distance (m) and the mean deceleration (g) over the first second. The gearbox is manual
+	 * here: the automatic has no neutral and ignores the clutch pedal, so its engine drags the car (0.09 g instead of 0.04 g).
+	 */
+	double Coast(const FOsdsCarDefinition& Car, EOsdsSurfaceType Type, double SpeedMps, double& OutFirstSecondG, double MaxS = 30.0, bool bTopGear = false)
 	{
 		FOsdsVehicleSim Sim;
 		Sim.Initialize(Car);
 		Sim.bSteeringAssist = false;
 		Sim.ResetState();
+		Sim.SetManual(true, 0.0); // at a standstill: neutral
+		if (bTopGear) Sim.SelectRatio(Car.ForwardGearRatios.Num());
+		Sim.SetRolling(SpeedMps);
+		if (bTopGear)
+		{
+			// The engine turns with the road from the start, so it neither stalls nor jerks the car.
+			Sim.State.EngineOmegaRadPerSecond = SpeedMps / Sim.GetTireRadiusM() * Car.ForwardGearRatios.Last() * Car.FinalDriveRatio;
+			Sim.State.EngineRpm = Sim.State.EngineOmegaRadPerSecond * 60.0 / UE_DOUBLE_TWO_PI;
+		}
 		FTypedRoad Road;
 		Road.Type = static_cast<uint8>(Type);
 		FOsdsBodyForces Forces;
 		FOsdsVehicleControls Controls;
-		Controls.Clutch = 1.0; // the clutch down: no drive, little engine braking
 		const double Dt = 1.0 / 360.0;
 		double V = SpeedMps, X = 0.0, T = -0.5;
 		OutFirstSecondG = 0.0;
@@ -320,16 +332,23 @@ bool FOsdsSurfaceGravelTrapTest::RunTest(const FString& Parameters)
 	if (!OsdsLoadBenchCar(*this, TEXT("nb1999"), Car)) return true;
 	// Coasting in neutral from 100 km/h: on asphalt only the air and rolling slow the car; a gravel trap ploughs about
 	// 0.3 g more (Ambroz et al. 2020; gravel beds 0.3-0.5 g). Grass rolls some five times harder (Wong, table 1.2).
-	double AsphaltG = 0.0, TrapG = 0.0, GrassG = 0.0, TrapSlowG = 0.0;
+	double AsphaltG = 0.0, TopGearG = 0.0, TrapG = 0.0, GrassG = 0.0, TrapSlowG = 0.0;
 	const double AsphaltM = Coast(Car, EOsdsSurfaceType::DenseAsphalt, 100.0 / 3.6, AsphaltG, 5.0);
+	Coast(Car, EOsdsSurfaceType::DenseAsphalt, 100.0 / 3.6, TopGearG, 2.0, true);
 	const double TrapM = Coast(Car, EOsdsSurfaceType::GravelTrap, 100.0 / 3.6, TrapG);
 	Coast(Car, EOsdsSurfaceType::Grass, 100.0 / 3.6, GrassG, 2.0);
 	Coast(Car, EOsdsSurfaceType::GravelTrap, 40.0 / 3.6, TrapSlowG, 2.0);
-	AddInfo(FString::Printf(TEXT("SURFACE coast from 100 km/h: first second %.3f g on asphalt, %.3f g on grass, %.3f g in a gravel trap (stops in %.0f m); from 40 km/h in gravel %.3f g"),
-		AsphaltG, GrassG, TrapG, TrapM, TrapSlowG));
+	AddInfo(FString::Printf(TEXT("SURFACE coast from 100 km/h: first second %.3f g on asphalt in neutral, %.3f g in top gear, %.3f g on grass, %.3f g in a gravel trap (stops in %.0f m); from 40 km/h in gravel %.3f g"),
+		AsphaltG, TopGearG, GrassG, TrapG, TrapM, TrapSlowG));
+	// Air 0.5 x 1.225 x 0.65 m2 x v^2 = 307 N and rolling 0.012 m g = 123 N on 1043 kg (and its wheels' inertia): 0.040 g.
+	TestTrue(FString::Printf(TEXT("neutral on asphalt: 0.035-0.050 g (%.3f)"), AsphaltG), AsphaltG > 0.035 && AsphaltG < 0.050);
+	// Top gear adds the closed engine's drag, 28 N m of friction and 11 N m or so of pumping at 3200 rpm: 0.08-0.09 g by the same sum.
+	TestTrue(FString::Printf(TEXT("foot off in top gear: 0.06-0.10 g (%.3f)"), TopGearG), TopGearG > 0.06 && TopGearG < 0.10);
 	TestTrue(TEXT("gravel trap: about 0.3 g more than asphalt"), TrapG - AsphaltG > 0.25 && TrapG - AsphaltG < 0.40);
 	TestTrue(TEXT("gravel trap: stops from 100 km/h in 90-160 m"), TrapM > 90.0 && TrapM < 160.0);
-	TestTrue(TEXT("grass rolls harder than asphalt"), GrassG > AsphaltG + 0.02);
+	// Wong table 1.2: a rolling coefficient of 0.08 on medium-hard soil against 0.015 on concrete, 0.065 g more; scaled to this
+	// car's 0.012 tyres 0.052 g more. The band spans both, less the 5 % the turning wheels' inertia takes.
+	TestTrue(FString::Printf(TEXT("grass rolls 0.045-0.070 g harder than asphalt (%.3f)"), GrassG - AsphaltG), GrassG - AsphaltG > 0.045 && GrassG - AsphaltG < 0.070);
 	TestTrue(TEXT("gravel trap: the drag holds at low speed"), TrapSlowG > 0.25);
 	(void)AsphaltM;
 	return true;

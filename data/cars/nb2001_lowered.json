@@ -232,6 +232,7 @@
   ]
  ],
  "model_scene": "data/art/traffic/miata_nb-5d103c56/scene.gltf",
+ "targets_measured": false,
  "target_0_60_s": 5.0,
  "target_70_0_ft": 160.0,
  "target_skidpad_g": 1.0,

@@ -280,6 +280,7 @@ Camber, rear toe and caster appear only where the real car has the adjustment (`
 | `osds.Rumble.Strength` | Rumble strength |
 | `osds.TriggerGamma` | Throttle trigger curve: 1 = linear, up to 3 (default 1.8) |
 | `osds.BrakeTriggerGamma` | Brake trigger curve (default 1.4) |
+| `osds.Steer.CatchTaper` | Opposite lock on keys and stick shrinks with speed, so a catch at speed does not throw the car the other way: 1 on (default), 0 as before 4.3 |
 | `osds.Pad.SteerSpeed` | Stick steering speed |
 | `osds.Pad.SteerLinearity` | Stick response |
 | `osds.Pad.SteerDeadZone` | Extra stick dead zone on top of the fixed 12 % |

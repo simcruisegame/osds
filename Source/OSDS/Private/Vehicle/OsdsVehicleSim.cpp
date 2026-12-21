@@ -423,7 +423,7 @@ double FOsdsVehicleSim::AvailableSteeringRad(double SpeedMps, bool bAssisted) co
 	// shaper (OsdsShaping::AvailableSteeringRad): the surplus tapers as 1/speed above 20 m/s and a
 	// downforce car's g grows with 0.75 of the air's load (both estimates, fitted on the
 	// OSDS.Vehicle.HighSpeed benches).
-	const double Weight = Car.MassKg * OsdsDynamics::GravityMps2;
+	const double Weight = Car.StartMassKg() * OsdsDynamics::GravityMps2;
 	double DownforceArea = 0.0;
 	for (const double Area : Car.DownforceAreaM2ByAxle) DownforceArea += FMath::Max(Area, 0.0);
 	const double AeroLoad = 0.5 * AirDensityKgPerM3 * Speed * Speed * DownforceArea;

@@ -31,6 +31,16 @@ bool FOsdsReviewRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("5 mph off at 60 is wrong"), OsdsReviewRules::GaugeIsWrong(65.0, 60.0));
 	TestFalse(TEXT("1.5 off at 10 is inside the floor"), OsdsReviewRules::GaugeIsWrong(11.5, 10.0));
 	TestTrue(TEXT("a needle at rest while driving is wrong"), OsdsReviewRules::GaugeIsWrong(0.0, 30.0));
+
+	// The tachometer: a steady engine is judged, a revving one is not (the needle's own 0.04 s lag).
+	const double Frame = 1.0 / 60.0;
+	TestTrue(TEXT("400 rpm/s is steady"), OsdsReviewRules::RpmIsSteady(6000.0 + 400.0 * Frame, 6000.0, Frame));
+	TestFalse(TEXT("wheelspin at 5000 rpm/s is not"), OsdsReviewRules::RpmIsSteady(6000.0 + 5000.0 * Frame, 6000.0, Frame));
+	TestFalse(TEXT("nor is a lift at 5000 rpm/s"), OsdsReviewRules::RpmIsSteady(6000.0 - 5000.0 * Frame, 6000.0, Frame));
+	TestFalse(TEXT("no time passed: not judged"), OsdsReviewRules::RpmIsSteady(6000.0, 6000.0, 0.0));
+	TestFalse(TEXT("the lag left at a steady rate is not a wrong needle"), OsdsReviewRules::RpmGaugeIsWrong(6000.0 - 0.04 * OsdsReviewRules::MaxSteadyRpmRate, 6000.0));
+	TestFalse(TEXT("140 rpm off at idle is inside the floor"), OsdsReviewRules::RpmGaugeIsWrong(940.0, 800.0));
+	TestTrue(TEXT("400 rpm off at 6000 is wrong"), OsdsReviewRules::RpmGaugeIsWrong(5600.0, 6000.0));
 	return true;
 }
 

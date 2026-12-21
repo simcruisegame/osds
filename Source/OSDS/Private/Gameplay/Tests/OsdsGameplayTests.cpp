@@ -13,6 +13,7 @@
 #include "Gameplay/OsdsInputConfig.h"
 #include "Gameplay/OsdsPlayerCameraManager.h"
 #include "Gameplay/OsdsPlaceholderVehicle.h"
+#include "HAL/IConsoleManager.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
@@ -265,6 +266,24 @@ bool FOsdsCountersteerTest::RunTest(const FString& Parameters)
 	TestNearlyEqual(TEXT("back to the normal cap"), FMath::RadiansToDegrees(After), -8.02, 0.03);
 	const double ReturnPerStep = OsdsShaping::PadReturnRatePerS * OsdsShaping::AvailableSteeringRad(Setup, 20.0) / 120.0;
 	TestTrue(TEXT("closing allowance is slewed"), LargestStep <= ReturnPerStep + 1e-9);
+
+	// At speed the surplus past the slide shrinks as the normal range's does: 5 deg x 20 / 44.7 at 100 mph.
+	const double Fast = 44.704;
+	const double SlideRad = FMath::DegreesToRadians(-10.0);
+	TestNearlyEqual(TEXT("100 mph: opposite lock is the slide plus 2.24 deg"),
+		FMath::RadiansToDegrees(OsdsShaping::RangeTowardRad(Setup, Fast, SlideRad, -1.0)), 10.0 + 5.0 * 20.0 / Fast, 1e-6);
+	TestTrue(TEXT("100 mph: the range still reaches past the slide"), OsdsShaping::RangeTowardRad(Setup, Fast, SlideRad, -1.0) > FMath::Abs(SlideRad));
+	if (IConsoleVariable* Taper = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Steer.CatchTaper")))
+	{
+		const int32 Was = Taper->GetInt();
+		Taper->Set(0, ECVF_SetByCode);
+		TestNearlyEqual(TEXT("taper off: the whole surplus"), FMath::RadiansToDegrees(OsdsShaping::RangeTowardRad(Setup, Fast, SlideRad, -1.0)), 15.0, 1e-6);
+		Taper->Set(Was, ECVF_SetByCode);
+	}
+	else
+	{
+		AddError(TEXT("osds.Steer.CatchTaper is missing"));
+	}
 
 	// No allowance below 5 m/s or in reverse, where the angle is noise.
 	TestEqual(TEXT("slow"), OsdsShaping::FrontAxleSlipAngleRad(Setup, 4.0, -3.0, 0.0), 0.0);

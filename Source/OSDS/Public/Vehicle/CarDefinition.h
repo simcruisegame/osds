@@ -420,6 +420,8 @@ struct FOsdsCarDefinition
 
 	// Published/calibration targets retain their original units.
 	double TargetZeroToSixtySeconds = 7.97;
+	/** False: the three targets are estimates (no instrumented test of such a car is published), so meeting them proves nothing. */
+	bool bTargetsMeasured = true;
 	/** The 0-60 target is a magazine time with a 1 ft rollout (Car and Driver, Motor Trend): compare the bench's rollout time. */
 	bool bTargetZeroToSixtyWithRollout = false;
 	/** The published 0-60 was driven feeding the throttle in to hold the driven tyres near their peak slip
@@ -441,5 +443,7 @@ struct FOsdsCarDefinition
 	FString OriginalJson;
 
 	double TireFreeRadiusM() const;
+	/** The mass on the wheels at the start (kg): MassKg with the start fuel in place of the fuel it counts. */
+	double StartMassKg() const;
 	bool IsDrivenWheel(int32 WheelIndex) const;
 };

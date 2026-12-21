@@ -397,7 +397,8 @@ FOsdsVehicleSetup AOsdsVehicle::GetVehicleSetup() const
 	Setup.ParkingRackAngleRad = FMath::DegreesToRadians(Car.ParkingRackAngleDeg);
 	Setup.SteeringAssistLateralG = Car.SteeringAssistLateralG;
 	Setup.SteeringSlipLimitSurplusRad = FMath::DegreesToRadians(Car.SteeringSlipLimitSurplusDeg);
-	Setup.MassKg = Car.MassKg;
+	// With its fuel: a published race weight is dry, and the range of a full key divides the air's load by it.
+	Setup.MassKg = Car.StartMassKg();
 	for (const double Area : Car.DownforceAreaM2ByAxle) Setup.DownforceAreaM2 += FMath::Max(Area, 0.0);
 	Setup.SteeringRatio = CarModel ? CarModel->GetSteeringRatio() : 0.0;
 	// A tuned steering ratio: the wheel and the on-screen wheel use it, and a stick moves the
