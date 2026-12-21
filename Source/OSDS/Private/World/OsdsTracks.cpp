@@ -20,8 +20,11 @@ namespace
 	TAutoConsoleVariable<int32> CVarOvalRules(TEXT("osds.World.OvalRules"), 0,
 		TEXT("1: on a banked oval only the lap owns the ground; pit links, road courses and streets yield to it. 0 (default): as in 4.2. Read when a Tile is built."));
 
-	TAutoConsoleVariable<int32> CVarOvalShelf(TEXT("osds.World.OvalShelf"), 1,
-		TEXT("1 (default): outside a banked oval's wall the ground stays level to the stands, then eases down. 0: as before 4.3. Read when a Tile is built."));
+	// Off (4.3, #289): a Tile's edge keeps the source ground, so the shelf had a notch at every Seam (and the stands on
+	// it dipped), and roads and buildings beside the wall kept the source height and stood in pits. Raising the Seam too
+	// needs the roads of the Tile next door, which a Tile build does not have. OSDS.World.Tracks.ShelfBuiltTiles measures it.
+	TAutoConsoleVariable<int32> CVarOvalShelf(TEXT("osds.World.OvalShelf"), 0,
+		TEXT("1: outside a banked oval's wall the ground stays level to the stands, then eases down; not finished (notches at Tile edges, roads and buildings beside it in pits). 0 (default): as before 4.3. Read when a Tile is built."));
 
 	double Smooth01(double T)
 	{
