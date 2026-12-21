@@ -537,7 +537,7 @@ void AOsdsDriveCapture::TickRealism(float DeltaSeconds, AOsdsPlayerController* P
 	}
 	// Wait for the ground and tiles at the pose, compiled shaders, then 4 s and 120 frames for
 	// exposure, TSR, Lumen and virtual shadow pages; give up on a pose after 300 s.
-	const bool bReady = bGround && Stream->AreTilesReadyAround(Eye, 1) && !bShadersBusy;
+	const bool bReady = bGround && Stream->AreTilesReadyAround(Eye, 1, true) && !bShadersBusy;
 	if (!bReady)
 	{
 		RealismFrames = 0;

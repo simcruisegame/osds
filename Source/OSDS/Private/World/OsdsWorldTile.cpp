@@ -477,6 +477,8 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 	Build = InBuild;
 	TileId = InBuild->Tile;
 	bCollisionReady = false;
+	bCollisionAsked = false;
+	bStepWaits = false;
 	PendingSteps.Reset();
 	CollisionSections.Reset();
 	// What runs now is what the tile must have to be drawn (the static mesh, its materials);
@@ -643,6 +645,7 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 			if (FProcMeshSection* S = Mesh->GetProcMeshSection(Section)) S->bEnableCollision = true;
 		}
 		Mesh->ClearCollisionConvexMeshes(); // public; it rebuilds the collision once
+		bCollisionAsked = true;
 	});
 
 	Surfaces->AnchorM = OsdsTileBuilder::TextureAnchorM(InBuild->Tile, InBuild->TileSizeM);
@@ -745,15 +748,15 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 				}));
 			}
 		}
-		PendingSteps.Add([this, InBuild, Load]()
+		AddInstallStep([this, InBuild, Load]() -> bool
 		{
 			OSDS_HITCH_SCOPE("tile install: props");
 			if (Load->Waiting > 0)
 			{
-				// Models still on their way: look again next frame, at most 3 s (then they load here, as before).
+				// Models still on their way: look again after the other steps, at most 3 s (then they load here, as before).
 				const double Now = FPlatformTime::Seconds();
 				if (Load->Until <= 0.0) Load->Until = Now + 3.0;
-				if (Now < Load->Until) { bStepWaits = true; return; }
+				if (Now < Load->Until) return false;
 			}
 			// One component per model and draw distance (the close-up ground scatter is drawn nearer than the verges).
 			TMap<TPair<int32, int32>, TArray<int32>> ByEntry;
@@ -815,6 +818,7 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 			Steps.Add([InBuild]() { InBuild->PropInstances.Empty(); });
 			if (Load->bSplit) PendingSteps.Insert(MoveTemp(Steps), 0);
 			else for (const TFunction<void()>& Step : Steps) Step();
+			return true;
 		});
 	}
 
@@ -1210,10 +1214,16 @@ double AOsdsWorldTile::SurfaceHeightAt(const FVector2d& TileMetres) const
 	return Build->TerrainHeightAt(TileMetres);
 }
 
+void AOsdsWorldTile::AddInstallStep(TFunction<bool()> Step)
+{
+	PendingSteps.Add([this, Step = MoveTemp(Step)]() { bStepWaits = !Step(); });
+}
+
 double AOsdsWorldTile::ContinueInstall(double BudgetMs)
 {
 	const double Start = FPlatformTime::Seconds();
 	double Used = 0.0;
+	int32 Waits = 0;
 	while (PendingSteps.Num() > 0)
 	{
 		TFunction<void()> Step = MoveTemp(PendingSteps[0]);
@@ -1223,10 +1233,11 @@ double AOsdsWorldTile::ContinueInstall(double BudgetMs)
 		Step();
 		if (bStepWaits)
 		{
-			// Something it needs is still loading: the same step again next frame.
-			PendingSteps.Insert(MoveTemp(Step), 0);
+			// Something it needs is still loading: the other steps go first, and once only waiting ones are left, the next frame.
+			PendingSteps.Add(MoveTemp(Step));
 			Used = (FPlatformTime::Seconds() - Start) * 1000.0;
-			break;
+			if (++Waits >= PendingSteps.Num() || Used >= BudgetMs) break;
+			continue;
 		}
 		const double StepMs = (FPlatformTime::Seconds() - StepStart) * 1000.0;
 		UE_CLOG(StepMs > 20.0, LogTemp, Display, TEXT("OSDS tile %d_%d: an install step took %.1f ms (%d left)"), TileId.X, TileId.Y, StepMs, PendingSteps.Num());
@@ -1270,9 +1281,9 @@ bool AOsdsWorldTile::HasVisibleTerrain() const
 
 bool AOsdsWorldTile::IsCollisionReady() const
 {
-	if (PendingSteps.Num() > 0)
+	if (!bCollisionAsked)
 	{
-		return false; // collision sections still to come
+		return false; // collision sections still to come; props, signs and the like may follow later
 	}
 	if (bCollisionReady || !Build.IsValid() || !Mesh)
 	{

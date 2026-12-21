@@ -139,14 +139,14 @@ bool FOsdsStepInstallTest::RunTest(const FString& Parameters)
 		Tile->Destroy();
 
 		// With the world's resources the install is staged: steps remain, the tile is not
-		// collision-ready until they are done, and each ContinueInstall runs at least one.
+		// collision-ready until its collision step has run, and each ContinueInstall runs at least one.
 		UOsdsWorldResources* Resources = NewObject<UOsdsWorldResources>();
 		Resources->AddToRoot();
 		Resources->Initialise();
 		AOsdsWorldTile* Staged = World->SpawnActor<AOsdsWorldTile>(AOsdsWorldTile::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator, Params);
 		Staged->Install(BuildWith(FIntPoint(18180, 27908), Side, None), Resources, nullptr, false);
 		TestTrue(TEXT("staged: steps remain after the install"), Staged->HasPendingInstall());
-		TestFalse(TEXT("staged: not collision-ready while steps remain"), Staged->IsCollisionReady());
+		TestFalse(TEXT("staged: not collision-ready before the collision step"), Staged->IsCollisionReady());
 		int32 Steps = 0;
 		while (Staged->HasPendingInstall() && Steps < 100)
 		{
@@ -158,6 +158,26 @@ bool FOsdsStepInstallTest::RunTest(const FString& Parameters)
 		FTaskGraphInterface::Get().ProcessThreadUntilIdle(ENamedThreads::GameThread);
 		TestTrue(TEXT("staged: collision ready once the steps are done"), Staged->IsCollisionReady());
 		Staged->Destroy();
+
+		// A step that waits for its models goes behind the others, and holds back neither the tile's collision nor the next tile.
+		AOsdsWorldTile* Waiting = World->SpawnActor<AOsdsWorldTile>(AOsdsWorldTile::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator, Params);
+		Waiting->Install(BuildWith(FIntPoint(18180, 27908), Side, None), Resources, nullptr, false);
+		bool bLoaded = false, bLater = false;
+		Waiting->AddInstallStep([&bLoaded]() { return bLoaded; });
+		Waiting->AddInstallStep([&bLater]() { bLater = true; return true; });
+		TestTrue(TEXT("waiting: work to do at first"), Waiting->HasInstallWork());
+		TestFalse(TEXT("waiting: not collision-ready before the collision step"), Waiting->IsCollisionReady());
+		for (int32 i = 0; i < 200 && Waiting->HasInstallWork(); ++i) Waiting->ContinueInstall(0.0);
+		FTaskGraphInterface::Get().ProcessThreadUntilIdle(ENamedThreads::GameThread);
+		TestTrue(TEXT("waiting: the step behind it ran"), bLater);
+		TestTrue(TEXT("waiting: the step itself is still there"), Waiting->HasPendingInstall());
+		TestFalse(TEXT("waiting: the next tile may go in"), Waiting->HasInstallWork());
+		TestTrue(TEXT("waiting: collision ready all the same"), Waiting->IsCollisionReady());
+		TestTrue(TEXT("waiting: one look a call, no spinning"), Waiting->ContinueInstall(1000.0) < 500.0);
+		bLoaded = true;
+		Waiting->ContinueInstall(0.0);
+		TestFalse(TEXT("waiting: done once its models are there"), Waiting->HasPendingInstall());
+		Waiting->Destroy();
 		Resources->RemoveFromRoot();
 	}
 	GEngine->DestroyWorldContext(World);

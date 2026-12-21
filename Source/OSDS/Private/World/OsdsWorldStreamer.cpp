@@ -238,15 +238,16 @@ bool AOsdsWorldStreamer::IsBusy() const
 	return Manager.NumInFlight() > 0;
 }
 
-bool AOsdsWorldStreamer::AreTilesReadyAround(const FVector& WorldCm, int32 Radius) const
+bool AOsdsWorldStreamer::AreTilesReadyAround(const FVector& WorldCm, int32 Radius, bool bWhole) const
 {
 	if (!Frame.IsValid()) return false;
+	bWhole |= bStartPending;
 	const FIntPoint Centre = Frame.TileAtWorldCm(WorldCm);
 	for (int32 dy = -Radius; dy <= Radius; ++dy)
 	for (int32 dx = -Radius; dx <= Radius; ++dx)
 	{
 		const AOsdsWorldTile* Tile = GetTile(Centre + FIntPoint(dx, dy));
-		if (!Tile || !Tile->IsCollisionReady()) return false;
+		if (!Tile || !Tile->IsCollisionReady() || (bWhole && Tile->HasPendingInstall())) return false;
 	}
 	return true;
 }
@@ -267,7 +268,7 @@ int32 AOsdsWorldStreamer::NumHeldMissing() const
 	for (const FIntPoint& T : Manager.GetHeld())
 	{
 		const AOsdsWorldTile* Tile = GetTile(T);
-		Missing += Tile && Tile->IsCollisionReady() ? 0 : 1;
+		Missing += Tile && Tile->IsCollisionReady() && !(bStartPending && Tile->HasPendingInstall()) ? 0 : 1;
 	}
 	return Missing;
 }
@@ -967,9 +968,9 @@ void AOsdsWorldStreamer::TickStreaming(float DeltaSeconds)
 		if (InstallBudget <= 0.0) break;
 		if (Pair.Value && Pair.Value->HasPendingInstall()) InstallBudget -= FMath::Max(Pair.Value->ContinueInstall(InstallBudget), 0.01);
 	}
-	// A tile still finishing its install steps holds the next one back: one at a time.
+	// A tile still finishing its install steps holds the next one back: one at a time. One that only waits for its models does not.
 	bool bBusy = false;
-	for (const TPair<FIntPoint, TObjectPtr<AOsdsWorldTile>>& Pair : Tiles) bBusy |= Pair.Value && Pair.Value->HasPendingInstall();
+	for (const TPair<FIntPoint, TObjectPtr<AOsdsWorldTile>>& Pair : Tiles) bBusy |= Pair.Value && Pair.Value->HasInstallWork();
 	while (!bBusy && Installed < 1 && NextResult(Result))
 	{
 		if (!Result.IsValid()) continue;

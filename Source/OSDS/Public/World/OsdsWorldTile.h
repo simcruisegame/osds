@@ -77,10 +77,14 @@ public:
 	/**
 	 * The rest of the install, spread over frames: the ground mask, one collision section at
 	 * a time, the palms, the signs. Runs steps until BudgetMs is spent (at least one); returns
-	 * the milliseconds used. The tile is not collision-ready until its steps are done.
+	 * the milliseconds used. The tile is not collision-ready until its collision step has run.
 	 */
 	double ContinueInstall(double BudgetMs);
 	bool HasPendingInstall() const { return PendingSteps.Num() > 0; }
+	/** False too when all that is left is one step that waits for its models: the next tile can go in meanwhile. */
+	bool HasInstallWork() const { return PendingSteps.Num() > (bStepWaits ? 1 : 0); }
+	/** Adds a step after the ones queued now. It returns false while it waits for something: it is run again later. */
+	void AddInstallStep(TFunction<bool()> Step);
 
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
@@ -161,6 +165,8 @@ private:
 	FIntPoint TileId = FIntPoint::ZeroValue;
 	TSharedPtr<FOsdsTileBuild> Build;
 	mutable bool bCollisionReady = false;
+	/** The step that cooks all of the tile's collision has run (the cook itself may still be under way). */
+	bool bCollisionAsked = false;
 	float LightsOn = 0.f;
 	bool bBrushPainted = false;
 	/** Per BrushComponents entry: its family (OsdsBrush::EFamily), or 0xFF for a piece of marks. */
@@ -173,7 +179,7 @@ private:
 	TArray<int32> RenderSlots;
 	/** Install steps not run yet, in order (ContinueInstall). */
 	TArray<TFunction<void()>> PendingSteps;
-	/** Set by a step that must run again next frame (its models are still loading). */
+	/** The last step run must run again (its models are still loading); it is the last in PendingSteps then. */
 	bool bStepWaits = false;
 	/** Mesh sections that get collision once they are all in. */
 	TArray<int32> CollisionSections;
