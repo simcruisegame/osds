@@ -29,6 +29,9 @@ struct OSDS_API FOsdsSafeReset
 	/** A race car's own longest wait: shorter than the player's, so that it is back before race control's local yellow
 	 *  becomes a full caution (FOsdsRaceControl::LocalToFullS after the car is seen stopped or off). */
 	static constexpr double RaceCarWaitS = 4.0;
+	/** Faster than this for this long on the track, the car needs no reset (m/s and s, estimates). */
+	static constexpr double GoingMps = 8.0;
+	static constexpr double GoingForS = 1.0;
 	/** Nose to middle and tail to middle of two cars (m): taken off the distance of a car coming. */
 	static constexpr double CarLengthM = 5.0;
 
@@ -45,9 +48,12 @@ struct OSDS_API FOsdsSafeReset
 	/** The driver asks to be put back (asking again while waiting changes nothing). */
 	void Ask()
 	{
-		if (!bWaiting) WaitedS = 0.0;
+		if (!bWaiting) WaitedS = MovingS = 0.0;
 		bWaiting = true;
 	}
+	/** One frame of the car's own driving while it waits: true once, when it has got going by itself and the wait is off.
+	 *  bOnTrack: upright on the surface, facing the race's way. */
+	bool DroveOn(double Dt, double SpeedMps, bool bOnTrack);
 	void Cancel() { bWaiting = false; }
 	bool IsWaiting() const { return bWaiting; }
 	double GetWaitedS() const { return WaitedS; }
@@ -56,5 +62,5 @@ struct OSDS_API FOsdsSafeReset
 
 private:
 	bool bWaiting = false;
-	double WaitedS = 0.0;
+	double WaitedS = 0.0, MovingS = 0.0;
 };

@@ -1838,7 +1838,7 @@ bool UOsdsRaceSubsystem::PlacePlayer(FRacer& Me, double S, double LateralM, bool
 	return true;
 }
 
-bool UOsdsRaceSubsystem::AskPlayerReset()
+bool UOsdsRaceSubsystem::AskPlayerReset(bool bButton)
 {
 	if (!IsOn() || !Line.IsValid()) return false;
 	FRacer* Me = Racers.FindByPredicate([](const FRacer& R) { return R.bPlayer; });
@@ -1851,7 +1851,15 @@ bool UOsdsRaceSubsystem::AskPlayerReset()
 		return true;
 	}
 	if (CVarRaceSafeReset.GetValueOnGameThread() == 0) return PlacePlayer(*Me, Me->S, 0.0, true);
-	if (PlayerReset.IsWaiting()) return true;
+	if (PlayerReset.IsWaiting())
+	{
+		if (bButton)
+		{
+			PlayerReset.Cancel();
+			Tell(*Me, TEXT("Reset cancelled"), 2.f);
+		}
+		return true;
+	}
 	FVector2d P, D;
 	PoseAt(Me->S, InsideEdgeM(), false, P, D);
 	FVector Ground, Normal;
@@ -1869,6 +1877,20 @@ void UOsdsRaceSubsystem::TickPlayerReset(float Dt)
 	if (!Me || !Me->Car.IsValid())
 	{
 		PlayerReset.Cancel();
+		return;
+	}
+	// The player got going again: no reset.
+	const AOsdsVehicle* Car = Me->Car.Get();
+	const FVector At = Car->GetActorLocation(), Ahead = Car->GetActorForwardVector();
+	FVector2d P, D;
+	PoseAt(Me->S, 0.0, true, P, D);
+	const int32 i = IndexAtS(Me->S);
+	const double AcrossM = Me->LateralM + (Line.Offset.IsValidIndex(i) ? Line.Offset[i] : 0.0);
+	const bool bOnTrack = FMath::Abs(AcrossM) <= 0.5 * WidthM && Car->GetActorUpVector().Z > 0.7
+		&& ((ToLocal(At + Ahead * 100.0) - ToLocal(At)).GetSafeNormal() | D) > 0.7;
+	if (PlayerReset.DroveOn(Dt, Me->SpeedMps, bOnTrack))
+	{
+		Tell(*Me, TEXT("You are moving: reset cancelled"), 2.f);
 		return;
 	}
 	const TArray<FOsdsResetCar> Others = ResetCars(*Me);

@@ -39,6 +39,25 @@ bool FOsdsRaceSafeResetTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("and is over"), Reset.IsWaiting());
 	}
 
+	// The driver gets going while waiting: a second at speed on the track and the reset is off.
+	{
+		FOsdsSafeReset Reset;
+		TestFalse(TEXT("not waiting, nothing to call off"), Reset.DroveOn(5.0, 40.0, true));
+		Reset.Ask();
+		for (int32 i = 0; i < 120; ++i) Reset.DroveOn(Dt, 40.0, false);
+		for (int32 i = 0; i < 120; ++i) Reset.DroveOn(Dt, 3.0, true);
+		for (int32 i = 0; i < 40; ++i) Reset.DroveOn(Dt, 40.0, true);
+		TestTrue(TEXT("fast off the track, slow on it, or for a moment: still waiting"), Reset.IsWaiting());
+		Reset.DroveOn(Dt, 3.0, true);
+		int32 Off = 0;
+		for (int32 i = 0; i < 70; ++i) Off += Reset.DroveOn(Dt, 40.0, true) ? 1 : 0;
+		TestTrue(TEXT("a second at speed: off, once"), Off == 1 && !Reset.IsWaiting());
+		TestFalse(TEXT("and it never fires later"), Reset.Step(20.0, 1000.0, Lap, {}));
+		Reset.Ask();
+		Reset.Cancel();
+		TestFalse(TEXT("cancelled by the button, nor then"), Reset.Step(20.0, 1000.0, Lap, {}));
+	}
+
 	// 100 resets in a 12-car field: eleven others lapping at 45 to 75 m/s, in packs and strung out.
 	FRandomStream Rand(20261221);
 	int32 RanOut = 0, TooClose = 0;

@@ -1043,7 +1043,8 @@ bool AOsdsPlayerController::IsInRace() const
 void AOsdsPlayerController::OnRecover()
 {
 	// In a race: back at the track's inside edge once there is a gap (the race puts the car there and calls OnCarPlaced).
-	if (UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld()); Race && Race->AskPlayerReset()) return;
+	// Pressed again while it waits: cancelled.
+	if (UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld()); Race && Race->AskPlayerReset(true)) return;
 	if (AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr)
 	{
 		Mode->RecoverVehicle(this);
