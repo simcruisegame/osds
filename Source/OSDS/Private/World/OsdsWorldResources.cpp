@@ -1842,7 +1842,18 @@ if (wallMat > 0.5 && (kind < 0.5 || (kind > 10.5 && kind < 13.5)))
 			// Photographed brick (CARLA): its bricks and joints as a ratio over the wall's own colour,
 			// each building's wall shifted along the tile so neighbours do not match.
 			float3 tex = Texture2DSample(Brick, BrickSampler, float2(along + seed * 7.13, -h) / 2.031).rgb;
-			built = stucco * tex / max(BrickMean.rgb, 0.02);
+			if (BrickTint > 0.5)
+			{
+				// The picture unmixed into its two colours, linear: the red brick face (its blue 0.0969 of its red, luminance
+				// 0.0626) and the grey joint (0.347, 0.323, 0.309); medians of the 2048 px original. The share of joint j and
+				// the light and dark of the face u come from it, the colours from the wall. Both are straight sums of the
+				// picture, so its small mips give the same average. As a ratio per channel (below), the grey joint is ten
+				// times bluer than the red mean: it drew cyan joints and turned a slate wall bright blue (#271).
+				float j = saturate((tex.b - 0.0969 * tex.r) / 0.2759);
+				float u = j < 0.9 ? clamp((dot(tex, W) - j * 0.3272) / ((1.0 - j) * 0.0626), 0.5, 1.6) : 1.0;
+				built = lerp(stucco * u, mortar, j);
+			}
+			else built = stucco * tex / max(BrickMean.rgb, 0.02);
 		}
 		rib.x = wallMat > 2.5 ? 1.0 : 0.0;
 	}
@@ -2812,8 +2823,9 @@ return col;
 				UTexture* Brick = LoadObject<UTexture>(nullptr, TEXT("/Game/Carla/Static/GenericMaterials/Facade/Textures/T_Brick_02_d.T_Brick_02_d"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 				AddInput(Custom, TEXT("Brick"), TextureParam(Material, TEXT("Brick"), Brick ? Brick : DefaultTexture));
 				AddInput(Custom, TEXT("BrickOn"), ScalarParam(Material, TEXT("BrickOn"), Brick ? 1.f : 0.f));
-				// The tile's mean colour, linear (sRGB 113.7, 71.0, 47.9): the texture only carries the
-				// bricks' and joints' variation; the wall keeps its own measured or mapped colour.
+				AddInput(Custom, TEXT("BrickTint"), ScalarParam(Material, TEXT("BrickTint"), 1.f)); // osds.World.BrickTint
+				// The 4.2 ratio's divisor, kept for BrickTint 0. It is the mean of the sRGB numbers (113.7, 71.0, 47.9), not
+				// of the light: the true linear mean is (0.173, 0.077, 0.049), so the ratio is 1.7 times too strong in blue.
 				AddInput(Custom, TEXT("BrickMean"), VectorParam(Material, TEXT("BrickMean"), FLinearColor(FColor(114, 71, 48))));
 				// CARLA's weathered concrete (T_Facade05, 4096 px, its stains about half a metre across):
 				// cast concrete walls take it in full, painted render and stucco a little of it.

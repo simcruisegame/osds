@@ -65,6 +65,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarWallStain(TEXT("osds.World.WallStain"), 1,
 		TEXT("1: wall stains at true scale, by material; 0: the 4.2 stains; 2: none. Live."),
 		FConsoleVariableDelegate::CreateStatic(&ApplyLookSwitches));
+	TAutoConsoleVariable<int32> CVarBrickTint(TEXT("osds.World.BrickTint"), 1,
+		TEXT("1: photographed brick keeps the wall's own colour, with grey joints; 0: the 4.2 ratio, which turned joints cyan and slate walls bright blue. Live."),
+		FConsoleVariableDelegate::CreateStatic(&ApplyLookSwitches));
 	TAutoConsoleVariable<int32> CVarSteepGround(TEXT("osds.World.SteepGround"), 1,
 		TEXT("1: slopes over about 25 degrees take rock, soil and plants laid on from the side, in the photograph's colour; 0: the 4.2 faces. Live."),
 		FConsoleVariableDelegate::CreateStatic(&ApplyLookSwitches));
@@ -82,6 +85,7 @@ namespace
 		MID->SetScalarParameterValue(TEXT("TurfOn"), CVarTurf.GetValueOnGameThread() != 0 ? 1.0f : 0.0f);
 		MID->SetScalarParameterValue(TEXT("RoadTone"), FMath::Clamp(CVarRoadTone.GetValueOnGameThread(), 0.0f, 1.0f));
 		MID->SetScalarParameterValue(TEXT("StainMode"), static_cast<float>(FMath::Clamp(CVarWallStain.GetValueOnGameThread(), 0, 2)));
+		MID->SetScalarParameterValue(TEXT("BrickTint"), CVarBrickTint.GetValueOnGameThread() != 0 ? 1.0f : 0.0f);
 		MID->SetScalarParameterValue(TEXT("SteepOn"), CVarSteepGround.GetValueOnGameThread() != 0 ? 1.0f : 0.0f);
 		MID->SetScalarParameterValue(TEXT("BumpOn"), FMath::Clamp(CVarGroundBump.GetValueOnGameThread(), 0.0f, 2.0f));
 	}

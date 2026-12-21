@@ -58,6 +58,9 @@ namespace OsdsWallMix
 	/** How far apart two paints look: the distance in sRGB, 0..1.7. */
 	OSDS_API float PaintDistance(const FLinearColor& A, const FLinearColor& B);
 
+	/** True for a colour (linear) brick is made or painted in: clay red, brown, buff, grey, white. False for blue, green, pink or bright yellow. */
+	OSDS_API bool IsBrickColour(const FLinearColor& Colour);
+
 	/** True for a place graph palette that only a climate rule chose: the mix knows the place better. */
 	OSDS_API bool IsClimateGuess(FName Palette);
 }

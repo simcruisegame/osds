@@ -37,6 +37,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarPalms(TEXT("osds.World.Palms"), 1,
 		TEXT("1: plant palms where they grow (tiles built after the change). 0: none, for measuring their cost."));
 
+	TAutoConsoleVariable<int32> CVarTownBuildings(TEXT("osds.World.TownBuildings"), 1,
+		TEXT("1: a building with no use on the map is never a house downtown, on a shopping street or against a shop, and brick no data colours stays in brick's colours; 0: the 4.2 rules. Tiles built after the change."), ECVF_Default);
+
 	FVector Cm3(const FVector2d& P, double Z) { return FVector(P.X * 100.0, P.Y * 100.0, Z * 100.0); }
 	FIntPoint BuildingCell(const FVector2d& PointM)
 	{
@@ -164,6 +167,39 @@ namespace
 			}
 		}
 		return bIn;
+	}
+
+	/** True when two footprints touch, overlap or stand within GapM of each other. */
+	bool RingsTouch(const TArray<FVector2d>& A, const TArray<FVector2d>& B, double GapM)
+	{
+		if (!FBox2d(A).ExpandBy(GapM).Intersect(FBox2d(B))) return false;
+		auto Near = [GapM](const TArray<FVector2d>& Points, const TArray<FVector2d>& Ring)
+		{
+			for (const FVector2d& P : Points)
+			{
+				if (PointInRing(Ring, P)) return true;
+				for (int32 i = 0; i < Ring.Num(); ++i)
+				{
+					if (FVector2d::DistSquared(P, FMath::ClosestPointOnSegment2D(P, Ring[i], Ring[(i + 1) % Ring.Num()])) <= GapM * GapM) return true;
+				}
+			}
+			return false;
+		};
+		return Near(A, B) || Near(B, A);
+	}
+
+	/** A place people shop, eat, drink or stay at: what makes a street a shopping street. */
+	bool IsTradeKind(const FString& K)
+	{
+		static const TSet<FString> Kinds = { TEXT("lodging"), TEXT("hotel"), TEXT("motel"), TEXT("hostel"), TEXT("guest_house"), TEXT("bar"), TEXT("nightclub"), TEXT("pub"),
+			TEXT("cinema"), TEXT("theatre"), TEXT("restaurant"), TEXT("cafe"), TEXT("fast_food"), TEXT("ice_cream"), TEXT("bakery"), TEXT("shop"), TEXT("clothing_store"),
+			TEXT("grocery"), TEXT("supermarket"), TEXT("convenience"), TEXT("pharmacy"), TEXT("bank"), TEXT("alcohol_shop"), TEXT("hairdresser"), TEXT("beer"), TEXT("laundry") };
+		return Kinds.Contains(K);
+	}
+
+	bool IsMappedHome(const FString& Use)
+	{
+		return Use == TEXT("single_family") || Use == TEXT("duplex") || Use == TEXT("house") || Use == TEXT("detached") || Use == TEXT("semidetached_house") || Use == TEXT("bungalow");
 	}
 
 	/**
@@ -1310,6 +1346,65 @@ namespace OsdsTileDetail
 			}
 		}
 
+		// Untyped buildings in town (#271). OpenStreetMap gives most US buildings no use, and the place graph calls a
+		// small low one a house: on Michigan Avenue subway entrances and lobbies got pitched roofs and porches. Such a
+		// building is no house where the place is a mapped dense core, where three buildings of 20 m or more stand
+		// within 150 m, where four shops, restaurants or hotels lie within 50 m, or against a shop (the numbers are
+		// estimates, set on real tiles: none changed in the Ankeny and Gilbert suburbs, all did in downtown Seattle
+		// and San Francisco). More mapped homes than that nearby leave it a house. A use on the map always wins.
+		constexpr double AnnexM2 = 60.0, AnnexHeightM = 3.2; // a kiosk, a stair head, a lobby: one storey (estimates)
+		const bool bTownRules = CVarTownBuildings.GetValueOnAnyThread() != 0;
+		TBitArray<> InTown(false, Data.Buildings.Num()), Annex(false, Data.Buildings.Num());
+		if (bTownRules && Place != EBuildingStyle::MiamiBeachDeco) // Ocean Drive has its own recipes
+		{
+			TArray<FVector2d> Centres, Trade;
+			TBitArray<> Shop(false, Data.Buildings.Num());
+			Centres.SetNumZeroed(Data.Buildings.Num());
+			for (const FOsdsPoi& Poi : Data.Pois) if (IsTradeKind(Poi.Kind)) Trade.Add(Poi.Unit * X.Side);
+			for (int32 b = 0; b < Rings.Num(); ++b)
+			{
+				for (const FVector2d& P : Rings[b]) Centres[b] += P / Rings[b].Num();
+				const FString& U = Data.Buildings[b].Use;
+				bool bShop = U == TEXT("retail") || U == TEXT("commercial") || U == TEXT("supermarket") || U == TEXT("hotel");
+				TArray<int32> Here;
+				PlacesOf.MultiFind(b, Here);
+				for (const int32 p : Here) bShop |= IsTradeKind(Data.Pois[p].Kind);
+				Shop[b] = bShop;
+			}
+			for (int32 b = 0; b < Rings.Num(); ++b)
+			{
+				const FOsdsBuildingRow& Row = Data.Buildings[b];
+				if (Rings[b].Num() < 3 || Row.MinHeightM > 0.5 || !(Row.Use.IsEmpty() || Row.Use == TEXT("yes"))) continue;
+				const FOsdsBuildingPlan* Known = bGraph ? Plan.Find(b) : nullptr;
+				if (Known)
+				{
+					// Its place record may name a home the row does not ("yes" is the row's own word for no use).
+					const FString Fact = Known->Facts.Strongest(TEXT("use")).ToString();
+					if (IsMappedHome(Fact.RightChop(4)) || Fact == TEXT("use:residential") || Fact == TEXT("use:terrace") || Fact == TEXT("use:cabin")) continue;
+				}
+				bool bTown = Shop[b] || (Known && Known->Facts.Has(FName(TEXT("district:dense_core"))));
+				if (!bTown)
+				{
+					int32 Tall = 0, Homes = 0, NearHomes = 0, Shops = 0;
+					for (int32 o = 0; o < Rings.Num(); ++o)
+					{
+						if (o == b || Rings[o].Num() < 3 || Data.Buildings[o].MinHeightM > 0.5) continue;
+						const double D2 = FVector2d::DistSquared(Centres[o], Centres[b]);
+						const bool bHomeThere = IsMappedHome(Data.Buildings[o].Use);
+						if (D2 < 150.0 * 150.0) { Tall += Data.Buildings[o].HeightM >= 20.0; Homes += bHomeThere; }
+						if (D2 < 50.0 * 50.0) NearHomes += bHomeThere;
+						bTown |= Shop[o] && RingsTouch(Rings[b], Rings[o], 1.5);
+					}
+					for (const FVector2d& P : Trade) Shops += FVector2d::DistSquared(P, Centres[b]) < 50.0 * 50.0;
+					bTown |= (Tall >= 3 && Tall > Homes) || (Shops >= 4 && Shops > NearHomes);
+				}
+				InTown[b] = bTown;
+				Annex[b] = bTown && FMath::Abs(Areas[b]) < AnnexM2;
+				// Its height was a guess from the towers around it: a 20 m2 stair head stood 14 m tall.
+				if (Annex[b] && IsUnknownHeight(Row.HeightM) && Row.Stories == 0) HeightOf[b] = AnnexHeightM;
+			}
+		}
+
 		// Where each wall's paint went, so the next one can differ from it (OsdsWallMix).
 		TMultiMap<FIntPoint, TPair<FVector2d, FLinearColor>> PaintedNear;
 		// Every footprint by cell: a wall with a neighbour against it is a party wall (OsdsFacade).
@@ -1359,7 +1454,7 @@ namespace OsdsTileDetail
 			const double Sign = Area >= 0.0 ? 1.0 : -1.0;
 			const FOsdsBuildingPlan* PlanOf = bGraph ? Plan.Find(b) : nullptr;
 			// A house keeps to two storeys when its height was a guess.
-			const double Guess = (IsUnknownHeight(Row.HeightM) && Row.Stories == 0 && PlanOf && PlanOf->P(TEXT("recipe:house")) >= 0.5f) ? FMath::Min(HeightOf[b], 7.5) : HeightOf[b];
+			const double Guess = (IsUnknownHeight(Row.HeightM) && Row.Stories == 0 && !InTown[b] && PlanOf && PlanOf->P(TEXT("recipe:house")) >= 0.5f) ? FMath::Min(HeightOf[b], 7.5) : HeightOf[b];
 			const double Height = FMath::Clamp(Guess, 2.8, 650.0);
 			const double Top = Ground + Height;
 			const bool bFloating = Row.MinHeightM > 0.5;
@@ -1434,15 +1529,15 @@ namespace OsdsTileDetail
 			const bool bPlain = !bDeco && !bTower && !bFloating;
 			// The building's own use (OSM building=*, else the National Structure Inventory's class) beats
 			// the area's recipe: a mapped home is a house, a mapped shop or apartment block is not.
-			const bool bUseHome = Row.Use == TEXT("single_family") || Row.Use == TEXT("duplex") || Row.Use == TEXT("house") || Row.Use == TEXT("detached")
-				|| Row.Use == TEXT("semidetached_house") || Row.Use == TEXT("bungalow");
+			const bool bUseHome = IsMappedHome(Row.Use);
 			const bool bUseOther = Row.Use == TEXT("multi_family") || Row.Use == TEXT("nonresidential") || Row.Use == TEXT("apartments") || Row.Use == TEXT("commercial")
 				|| Row.Use == TEXT("retail") || Row.Use == TEXT("industrial") || Row.Use == TEXT("office");
 			// An outline OSM lacks (Microsoft's, from aerial photos) with no use from any source: a small
 			// one is a home. About two thirds of US housing units are single-family homes (US Census ACS,
 			// table DP04); the 350 m^2 and 10 m limits are estimates. Larger ones stay plain boxes.
 			const bool bAddedHome = Row.bAddedOutline && Row.Use.IsEmpty() && FMath::Abs(Area) < 350.0 && Height <= 10.0;
-			const bool bHouse = bPlain && Height <= 14.0 && (bUseHome || bAddedHome || (Recipe(TEXT("recipe:house")) && !bUseOther));
+			// Neither guess holds in town (InTown, above); a mapped home stays one anywhere.
+			const bool bHouse = bPlain && Height <= 14.0 && (bUseHome || (!InTown[b] && (bAddedHome || (Recipe(TEXT("recipe:house")) && !bUseOther))));
 			if (bHouse && !bFloating && Area * Sign < 600.0) B.HomeBuildings.Add(b);
 			const bool bMainStreet = bPlain && !bHouse && Recipe(TEXT("recipe:main_street"));
 			const bool bDowntown = bPlain && !bHouse && !bMainStreet && Height >= 20.0 && (Recipe(TEXT("recipe:downtown")) || (!BP && Height > 45.0));
@@ -1502,7 +1597,8 @@ namespace OsdsTileDetail
 				// The census block's median year built where the place graph gives no era.
 				if (!In.bBefore1945 && !In.bAfter1975 && Row.YearBuilt > 0) { In.bBefore1945 = Row.YearBuilt < 1945; In.bAfter1975 = Row.YearBuilt > 1975; }
 				// A raceway building: cast concrete (grandstands, garages and suites), whatever the region.
-				if (bRaceway && !bMappedMaterial) In.MaterialFact = FName(TEXT("material:concrete"));
+				// So is a small annex in town: a stair head or a kiosk, not a clapboard shed.
+				if ((bRaceway || Annex[b]) && !bMappedMaterial) In.MaterialFact = FName(TEXT("material:concrete"));
 				In.bHouse = bHouse; In.bMainStreet = bMainStreet; In.bDowntown = bDowntown; In.bCurtain = bCurtain; In.bDeco = bDeco; In.bTower = bTower || bFloating;
 				In.Hash = Hash(H, 41);
 				// The place's own mix (osds.World.WallMix): a climate rule's palette gives way to it; a colour or a style the data names stays.
@@ -1522,8 +1618,10 @@ namespace OsdsTileDetail
 				// A brick palette the place graph guessed (not a colour measured or mapped) belongs on a brick wall
 				// only: on siding, render or block it painted every house brick red (Barnegat NJ review, where
 				// Street View shows grey and beige vinyl siding).
-				const bool bPaletteMismatch = BP && BP->bHasColour && !BP->bColourFromData && WallMat != OsdsWallMaterial::Brick
-					&& BP->Palette.ToString().Contains(TEXT("brick"));
+				// And the other way round: a glass and concrete palette's slate blue on a wall the surveys made brick gave
+				// whole towers of blue brick (#271, Michigan Avenue). Brick keeps a guessed colour only when brick has it.
+				const bool bPaletteMismatch = BP && BP->bHasColour && !BP->bColourFromData
+					&& (WallMat != OsdsWallMaterial::Brick ? BP->Palette.ToString().Contains(TEXT("brick")) : bTownRules && !OsdsWallMix::IsBrickColour(BP->Wall));
 				const bool bMixColour = bMix && !bMappedColour && (!bGraphColour || bPaletteMismatch);
 				if (bPaletteMismatch && !bMappedColour) Wall = Pick(MaterialWalls(WallMat), Hash(H, 42));
 				if (WallMat != OsdsWallMaterial::Render && !(BP && BP->bHasColour) && !bMappedColour) Wall = Pick(MaterialWalls(WallMat), Hash(H, 42));
@@ -1837,7 +1935,7 @@ namespace OsdsTileDetail
 				}
 			}
 			const FString UseLower = Row.Use.ToLower();
-			const bool bOutbuilding = UseLower.Contains(TEXT("garage")) || UseLower.Contains(TEXT("shed")) || UseLower.Contains(TEXT("carport")) || (FMath::Abs(Area) < 45.0 && Height < 5.0);
+			const bool bOutbuilding = UseLower.Contains(TEXT("garage")) || UseLower.Contains(TEXT("shed")) || UseLower.Contains(TEXT("carport")) || (FMath::Abs(Area) < 45.0 && Height < 5.0 && !Annex[b]);
 			const bool bWorks = WallMat == OsdsWallMaterial::Metal || UseLower.Contains(TEXT("industrial")) || UseLower.Contains(TEXT("warehouse")) || UseLower.Contains(TEXT("storage"));
 			const bool bHome = bHouse || UseLower == TEXT("house") || UseLower == TEXT("detached") || UseLower == TEXT("residential") || UseLower == TEXT("semidetached_house")
 				|| UseLower == TEXT("bungalow") || UseLower == TEXT("cabin") || UseLower == TEXT("terrace") || UseLower == TEXT("farmhouse");
