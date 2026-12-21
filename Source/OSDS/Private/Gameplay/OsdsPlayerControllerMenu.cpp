@@ -8,6 +8,7 @@
 
 #include "Live/OsdsSavedPlaces.h"
 #include "Gameplay/OsdsLapBook.h"
+#include "Gameplay/OsdsLegal.h"
 #include "Gameplay/OsdsLogbook.h"
 #include "Gameplay/OsdsMedals.h"
 #include "Gameplay/OsdsStartScreen.h"
@@ -351,6 +352,7 @@ void AOsdsPlayerController::MenuAction(EOsdsMenuRow Row, int32 Dir)
 	case EOsdsMenuRow::FamousRoads: OpenFamousRoads(); break;
 	case EOsdsMenuRow::RaceTracks: OpenRaceTracks(); break;
 	case EOsdsMenuRow::Logbook: OpenLogbook(); break;
+	case EOsdsMenuRow::CreditsLegal: OpenCredits(); break;
 	case EOsdsMenuRow::Race:
 		if (UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld()))
 		{
@@ -568,6 +570,7 @@ void AOsdsPlayerController::OpenStartScreen(EOsdsStartRow Row)
 			case EOsdsStartRow::RoadTrip: OpenRoadTrip(); break;
 			case EOsdsStartRow::Logbook: OpenLogbook(); break;
 			case EOsdsStartRow::Settings: OpenPauseMenu(3); break;
+			case EOsdsStartRow::Credits: OpenCredits(); break;
 			case EOsdsStartRow::Quit: OpenQuitConfirm(); break;
 			default: break;
 			}
@@ -972,6 +975,14 @@ void AOsdsPlayerController::UpdateTrip()
 		Trip->Dismiss();
 		OpenTripCard();
 	}
+}
+
+void AOsdsPlayerController::OpenCredits()
+{
+	CloseOverlays();
+	const TSharedRef<SOsdsListMenu> Page = OsdsLegal::Build(bUsingGamepad, [this]() { LeaveSubScreen(); });
+	ListPanel = Page;
+	ShowOverlay(Page, Page);
 }
 
 void AOsdsPlayerController::OpenLogbook()

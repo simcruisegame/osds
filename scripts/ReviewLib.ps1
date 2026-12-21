@@ -20,6 +20,11 @@
     Test-ReviewSheet        is every item decided? which items FAIL?
 #>
 
+# The speed gate, the same numbers as OsdsPreflightRules in Source\OSDS\Public\Gameplay\OsdsPreflight.h
+# (the helper tests compare them): 30 frames a second for 95 % of the frames, and no freeze.
+$script:MaxFrameP95Ms = 33.3
+$script:MaxHitches = 0
+
 $script:ReviewItems = @(
     @{ Key = 'launch';    Name = 'Launch: no crash, no hang, the game quit itself' },
     @{ Key = 'place';     Name = 'Right place, world loaded (not an empty or test-pad view)' },
@@ -153,7 +158,7 @@ function Get-PairedPreflightReasons {
         if ($Visual.result -eq 'FAIL' -and !$Reasons.Count) { 'visual-failed-without-reason' }
         # The visual run keeps the exact-resolution captures and other drive checks. Its
         # frame stalls include the recording workload, so the paired gameplay run judges pacing.
-        $Reasons | Where-Object { $_ -notmatch '^(slow-frames-p95-\d+ms|hitches-\d+-over-100ms)$' }
+        $Reasons | Where-Object { $_ -notmatch '^(slow-frames-p95-[\d.]+ms|hitches-\d+-over-100ms)$' }
         if ($Visual.road -ne $Road -or $Visual.car -ne $Car) { 'visual-drive-mismatch' }
         if (!$Visual.viewcheck_ran -or !$Visual.viewcheck_passed) { 'visual-viewcheck-not-passed' }
         if (!$Visual.frame_p95_ms -or $Visual.frames -le 0) { 'missing-visual-frames' }
@@ -164,10 +169,10 @@ function Get-PairedPreflightReasons {
         Get-ReviewTimingReasons $Timing
         if ($Timing.road -ne $Road -or $Timing.car -ne $Car) { 'timing-drive-mismatch' }
         if ($Timing.viewcheck_ran) { 'unexpected-timing-viewcheck' }
-        if ($Timing.frame_p95_ms -gt 50 -and $Timing.reasons -notmatch 'slow-frames-p95-') { 'gameplay-p95-over-limit' }
+        if ($Timing.frame_p95_ms -gt $script:MaxFrameP95Ms -and $Timing.reasons -notmatch 'slow-frames-p95-') { 'gameplay-p95-over-limit' }
         $Hitches = 0
         if (![int]::TryParse([string]$Timing.hitches_over_100ms, [ref]$Hitches) -or $Hitches -lt 0) { 'invalid-gameplay-hitch-count' }
-        elseif ($Hitches -gt 5 -and $Timing.reasons -notmatch 'hitches-\d+-over-100ms') { 'gameplay-hitches-over-limit' }
+        elseif ($Hitches -gt $script:MaxHitches -and $Timing.reasons -notmatch 'hitches-\d+-over-100ms') { 'gameplay-hitches-over-limit' }
     }
     if (!$VisualSettings -or $VisualSettings.preset -ne 'ultra' -or $VisualSettings.mode -ne 'visual' -or $VisualSettings.valid_for_sign_off -ne $true) { 'invalid-visual-settings' }
     if (!$TimingSettings -or $TimingSettings.preset -ne 'ultra' -or $TimingSettings.mode -ne 'gameplay' -or $TimingSettings.valid_for_sign_off -ne $true) { 'invalid-gameplay-settings' }
@@ -263,8 +268,8 @@ function Write-ReviewSheet {
 
     # A random place: frame times, the load and the start decide their items.
     if ($Kind -eq 'random' -and $Pre) {
-        $Auto.frames = if ([double]$Pre.frame_p95_ms -gt 50 -or [int]$Pre.hitches_over_100ms -gt 5) { 'FAIL' } else { 'PASS' }
-        $Note.frames = "frame p95 $($Pre.frame_p95_ms) ms, hitches over 100 ms $($Pre.hitches_over_100ms)"
+        $Auto.frames = if ([double]$Pre.frame_p95_ms -gt $script:MaxFrameP95Ms -or [int]$Pre.hitches_over_100ms -gt $script:MaxHitches) { 'FAIL' } else { 'PASS' }
+        $Note.frames = "frame p95 $($Pre.frame_p95_ms) ms (limit $script:MaxFrameP95Ms), hitches over 100 ms $($Pre.hitches_over_100ms) (limit $script:MaxHitches)"
         $Auto.start = if ($Pre.fell_back) { 'FAIL' } else { 'PASS' }
         $Note.start = "place " + $Pre.place + ", fell back " + $Pre.fell_back
     }

@@ -78,6 +78,7 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'EditorLock.ps1')
 . (Join-Path $PSScriptRoot 'ReviewLib.ps1')
+. (Join-Path $PSScriptRoot 'GpuPower.ps1')
 $Root = Split-Path -Parent $PSScriptRoot
 $Project = Join-Path $Root 'OSDS.uproject'
 $Editor = Join-Path $EngineDir 'Engine\Binaries\Win64\UnrealEditor.exe'
@@ -181,6 +182,7 @@ if (-not (Enter-EditorLock -GpuTest -TimeoutMinutes $LockTimeoutMinutes -Why "la
 $Started = Get-Date
 $TimedOut = $false
 $ExitCode = -1
+$PowerLog = Start-GpuPowerLog $RunDir
 try {
     Write-Host "Launch review: $Name -> $RunDir"
     $P = Start-Process -FilePath $Editor -ArgumentList ($GameArgs -join ' ') -PassThru
@@ -189,7 +191,8 @@ try {
         $TimedOut = $true
     } else { $ExitCode = $P.ExitCode }
 }
-finally { Exit-EditorLock }
+finally { $Power = Stop-GpuPowerLog $PowerLog; Exit-EditorLock }
+Write-Host "  $(Get-GpuPowerText $Power)"
 
 $Evidence = Save-ReviewEvidence -RunDir $RunDir -Root $Root -Log $Log -CommandLine $CommandLine -Started $Started -TimedOut $TimedOut -ExitCode $ExitCode
 if ($TimingOnly) {

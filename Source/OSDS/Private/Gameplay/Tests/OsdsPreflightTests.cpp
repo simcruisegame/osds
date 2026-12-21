@@ -65,13 +65,22 @@ bool FOsdsPreflightJudgeTest::RunTest(const FString& Parameters)
 	S = Good(); S.PeakRearSlipDeg = 40.f; S.bForcedSpin = true; Fails(TEXT("the forced spin is named"), S, TEXT("-forced"));
 	S = Good(); S.OffRoadSeconds = 1.5f; Fails(TEXT("1.5 s off the surface"), S, TEXT("left-the-road"));
 	S = Good(); S.MaxOffRibbonM = 6.f; S.OffRibbonSeconds = 2.f; Fails(TEXT("a run-off past the edge"), S, TEXT("ran-off-6.0m"));
-	S = Good(); S.TimedFrames = 2000; S.FrameP95Ms = 80.f; Fails(TEXT("slow frames"), S, TEXT("slow-frames-p95-80ms"));
+	S = Good(); S.TimedFrames = 2000; S.FrameP95Ms = 80.f; Fails(TEXT("slow frames"), S, TEXT("slow-frames-p95-80.0ms"));
+	// The gate is 30 frames a second (#264): a drive at 37.7 ms used to pass under a 50 ms limit.
+	S = Good(); S.TimedFrames = 2000; S.FrameP95Ms = 37.7f; Fails(TEXT("37.7 ms is too slow"), S, TEXT("slow-frames-p95-37.7ms"));
+	S = Good(); S.TimedFrames = 2000; S.FrameP95Ms = 33.4f; Fails(TEXT("just over 33.3 ms"), S, TEXT("slow-frames-p95-33.4ms"));
+	S = Good(); S.TimedFrames = 2000; S.FrameP95Ms = 33.2f;
+	TestEqual(TEXT("just under 33.3 ms passes"), OsdsPreflightRules::Judge(S), FString());
+	S = Good(); S.TimedFrames = 2000; S.Hitches = 1; Fails(TEXT("one freeze"), S, TEXT("hitches-1-over-100ms"));
+	S = Good(); S.MissingScans = 61; Fails(TEXT("no photo scans"), S, TEXT("missing-scans-61"));
+	S = Good(); S.bScansNotLoaded = true; Fails(TEXT("the scan atlas was not made"), S, TEXT("scans-not-loaded"));
 	S = Good(); S.TimedFrames = 2000; S.Hitches = 9; Fails(TEXT("hitches"), S, TEXT("hitches-9"));
 	S = Good(); S.PeakRearSlipDeg = 9.f; S.ReversedSeconds = 0.2f; S.OffRoadSeconds = 0.2f; S.MaxOffRibbonM = 2.5f; S.OffRibbonSeconds = 0.3f;
-	S.TimedFrames = 2000; S.FrameP95Ms = 20.f; S.Hitches = 2;
+	S.TimedFrames = 2000; S.FrameP95Ms = 20.f; S.Hitches = 0;
 	TestEqual(TEXT("a lively but controlled drive passes"), OsdsPreflightRules::Judge(S), FString());
-	S = Good(); S.TimedFrames = 50; S.FrameP95Ms = 200.f; S.Hitches = 40;
-	TestEqual(TEXT("too few timed frames are not judged"), OsdsPreflightRules::Judge(S), FString());
+	S = Good(); S.TimedFrames = 50; S.FrameP95Ms = 200.f;
+	TestEqual(TEXT("the p95 of too few timed frames is not judged"), OsdsPreflightRules::Judge(S), FString());
+	S.Hitches = 1; Fails(TEXT("but a freeze among them is"), S, TEXT("hitches-1"));
 
 	TArray<float> Ms;
 	for (int32 I = 0; I < 100; ++I) Ms.Add(I < 94 ? 16.7f : (I < 97 ? 60.f : 150.f));
@@ -81,6 +90,27 @@ bool FOsdsPreflightJudgeTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("p95 of 94 fast, 3 slow, 3 hitches"), F.FrameP95Ms, 60.f);
 	TestEqual(TEXT("over 50 ms"), F.SlowFrames, 6);
 	TestEqual(TEXT("over 100 ms"), F.Hitches, 3);
+	return true;
+}
+
+// Issue #264: every release drive of 4.3 ran without the photo scans, and nothing failed.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPreflightScansTest, "OSDS.Gameplay.Preflight.Scans", OsdsPreflightTest::Flags)
+bool FOsdsPreflightScansTest::RunTest(const FString& Parameters)
+{
+	const TArray<FString> Scans = OsdsPreflightRules::RequiredScans();
+	TestEqual(TEXT("the lawn and five maps for each of the twelve wall sets"), Scans.Num(), 61);
+	const FString Root = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Tests/PreflightScans")));
+	IFileManager& Files = IFileManager::Get();
+	Files.DeleteDirectory(*Root, false, true);
+	TestEqual(TEXT("an empty checkout misses them all"), OsdsPreflightRules::CountMissingScans(Root), Scans.Num());
+	for (const FString& Scan : Scans)
+	{
+		if (!TestTrue(TEXT("a stand-in scan is written"), FFileHelper::SaveStringToFile(TEXT("x"), *FPaths::Combine(Root, TEXT("data/art/cc0"), Scan)))) return false;
+	}
+	TestEqual(TEXT("a full set misses none"), OsdsPreflightRules::CountMissingScans(Root), 0);
+	Files.Delete(*FPaths::Combine(Root, TEXT("data/art/cc0"), Scans.Last()));
+	TestEqual(TEXT("one deleted scan is seen"), OsdsPreflightRules::CountMissingScans(Root), 1);
+	Files.DeleteDirectory(*Root, false, true);
 	return true;
 }
 

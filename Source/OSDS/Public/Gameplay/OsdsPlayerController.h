@@ -180,6 +180,8 @@ public:
 	void OpenTripCard();
 	/** What has been driven: distance, time, states, medals, each car (FOsdsLogbook). */
 	void OpenLogbook();
+	/** Credits, the not-affiliated line, safety and privacy (OsdsLegal). */
+	void OpenCredits();
 	/** The track menu of the start box: a hot lap against the ghost, or a race (cars, drivers, laps). Row: the row chosen when it opens. */
 	void OpenTrackStart(int32 Row = 0);
 	/** Add your car: the model files found, the cars already added. Problem: why the last try gave no car. */

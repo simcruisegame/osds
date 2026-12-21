@@ -27,7 +27,8 @@ Some licences need the credit where the player sees the data, not only in a file
 
 - **On the map and in the route planner:** "© OpenStreetMap contributors" in the corner of each map (`OsdsAtlasUI.cpp`, `OsdsRoutePlanner.cpp`).
 - **On the road atlas page:** one line that names OpenStreetMap (ODbL), OpenFreeMap and OpenMapTiles, Photon, USGS 3DEP and Mapzen, USGS NAIP and The National Map, the WRI and Meta canopy height map (CC BY 4.0), Overture Maps, and "full list in DATA-SOURCES.md".
-- **In the install folder:** `LICENSE.txt`, `DATA-SOURCES.md`, `CREDITS.txt` (each car model's credit) and `licenses/` (`scripts/package.ps1`).
+- **On the Credits and legal page** (start screen and Settings, `OsdsLegal.cpp`): the car model makers, CARLA, OpenStreetMap, Open-Meteo, AMD FSR, the fonts and Unreal Engine, with the not-affiliated, safety and privacy notes.
+- **In the install folder:** `LICENSE.txt`, `TERMS.txt`, `PRIVACY.md`, `DATA-SOURCES.md`, `CREDITS.txt` (each car model's credit) and `licenses/` (`scripts/package.ps1`).
 
 | Licence | What it needs in the game | Sources under it |
 |---|---|---|
@@ -68,6 +69,8 @@ An earlier scene model, DDRNet23-Slim trained on Cityscapes, was removed because
 | Building heights, roofs, extra footprints, traffic signals | [Overture Maps Foundation](https://docs.overturemaps.org/attribution/) | Buildings theme: ODbL 1.0 | © OpenStreetMap contributors, Overture Maps Foundation |
 | Building footprints inside Overture | [Microsoft Global ML Building Footprints](https://github.com/microsoft/GlobalMLBuildingFootprints) | ODbL 1.0 in Overture (Microsoft's own release is CDLA Permissive 2.0) | Microsoft |
 | Building footprints inside Overture | Esri Community Maps contributors | CC BY 4.0 | Esri Community Maps contributors |
+| Buildings inside Overture | Google Open Buildings; U.S. Geological Survey | As [Overture's attribution page](https://docs.overturemaps.org/attribution/) lists them | Google Open Buildings; USGS |
+| Roads and signals inside Overture (transportation theme) | OpenStreetMap contributors; TomTom | As [Overture's attribution page](https://docs.overturemaps.org/attribution/) lists them | © OpenStreetMap contributors, Overture Maps Foundation; TomTom |
 | Building use, construction type, foundation height and storeys | [US Army Corps of Engineers, National Structure Inventory](https://www.hec.usace.army.mil/confluence/nsi/) (public base layer) | US public domain | U.S. Army Corps of Engineers National Structure Inventory (USACE NSI) |
 | Ground elevation | [USGS 3D Elevation Program](https://www.usgs.gov/3d-elevation-program) (1/3 arc-second and 1 m), Mapzen/Tilezen Terrarium tiles | US public domain; Tilezen [attribution](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) | U.S. Geological Survey; Mapzen |
 | Lidar for roofs and road camber | USGS 3DEP lidar (EPT on AWS); Miami-Dade County; NOAA Digital Coast | US public domain; CC0 (Miami-Dade) | U.S. Geological Survey |

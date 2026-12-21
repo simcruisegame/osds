@@ -30,7 +30,7 @@ enum class EOsdsMenuRow : uint8
 	Lens, HeadMotion, ScreenSize, EyeDistance, Seat,
 	// Settings
 	Sound, MasterVolume, EngineVolume, WorldVolume, HudLevel, HudMap, TrackHelpers, PhysicsView, SpeedUnits, Rumble, StickSpeed, StickResponse, StickDeadZone, Trigger, Graphics, Upscaler, FrameGen, Season, UpdateCheck, StartScreen,
-	KeepPlaces, PlacesSpace, ClearPlaces,
+	KeepPlaces, PlacesSpace, ClearPlaces, CreditsLegal,
 	// Not a row: X on the Drive page while a route is on.
 	EndRoute,
 	Count,
@@ -175,6 +175,8 @@ public:
 		FString Note;
 		FString Value;
 		bool bCourse = false;
+		/** The long text of the row, shown in a card at the right while the row is chosen. A list with one only shows text (Credits and legal). */
+		FString Detail;
 	};
 	DECLARE_DELEGATE_OneParam(FOnChoose, int32);
 

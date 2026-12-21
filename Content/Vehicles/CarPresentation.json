@@ -15,14 +15,14 @@
    "steering_ratio": 15.0,
    "steering_ratio_source": "15:1 overall, power rack, 2.6 turns lock to lock (GoAuto, 2001 MX-5 review; the NB power rack is the same 1999-2005).",
    "paint": {
-    "name": "Owner's car: very dark green metallic",
+    "name": "Very dark green metallic",
     "base": "#12301f",
     "metallic": 0.45,
     "base_roughness": 0.38,
     "flake": 0.5,
     "clear_coat_roughness": 0.035,
     "orange_peel": 0.3,
-    "source": "The owner's NB, from their photographs (12 November 2026): very dark green metallic, near black in shade and deep green in sun, glossy; replaces the lighter Emerald Mica match."
+    "source": "owner's reference photos"
    },
    "roles": {
     "carpaint": "paint",
@@ -601,7 +601,7 @@
      "roughness": 0.3
     }
    ],
-   "addons_source": "The owner's car in their two photographs (D:\\sc\\miata-ref, 12 November 2026): a black roll bar (hoop with a diagonal brace and stays to the rear deck) whose top is about level with the windscreen top; the soft top folded down behind it; a gloss-black single-element wing almost as wide as the car, its trailing edge raised, on short black uprights with silver bases, small silver-grey rounded tips, about 8 cm above the trunk lid near its rear edge (close-ups of IMG_7407 and IMG_2356).",
+   "addons_source": "owner's reference photos",
    "wheel_design": {
     "style": "mesh",
     "rim_diameter_in": 15,
@@ -609,9 +609,9 @@
     "lip_in": 1.3,
     "dish_in": 1.6,
     "spokes": 12,
-    "source": "The owner's wheels in their photographs: silver cross-spoke mesh face, a wide polished lip (about 2 in), a deep dish and a dark Mazda centre cap, about 15x8; the tyre is the car file's size."
+    "source": "owner's reference photos"
    },
-   "seats_source": "The owner's car has black Sparco bucket seats with a white logo on the headrest; the model's seats ('interior_fourth') are recoloured black cloth until bucket seats are modelled."
+   "seats_source": "owner's reference photos"
   },
   "nb2001": {
    "model": "data/art/traffic/miata_nb-5d103c56/scene.gltf",

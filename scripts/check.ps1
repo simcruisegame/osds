@@ -250,30 +250,20 @@ finally { Exit-HeadlessSlot; Set-CheckImpact (Get-LowImpactSettings -GpuTestRunn
 if (-not (Test-Path $Log)) { Write-Host "No log at ${Log}: the editor did not run."; Write-CheckTime 'no-log'; exit 1 }
 
 $Lines = Get-Content $Log
-$Results = @()
-$Failures = @()
-$Current = $null
-foreach ($Line in $Lines) {
-    if ($Line -match 'Test Completed\. Result=\{(\w+)\} Name=\{([^}]*)\} Path=\{([^}]*)\}') {
-        $Results += [pscustomobject]@{ Result = $Matches[1]; Path = $Matches[3] }
-        # A skipped test (CanRunInEnvironment) is neither passed nor failed; its reason is printed below.
-        if ($Matches[1] -notin 'Success', 'Skipped') { $Current = $Matches[3]; $Failures += [pscustomobject]@{ Path = $Matches[3]; Errors = @() } }
-        else { $Current = $null }
-    }
-    elseif ($Current -and $Line -match 'LogAutomationController: Error: (.*)') {
-        $Failures[-1].Errors += $Matches[1]
-    }
-}
+$Read = Read-TestResults $Lines
+$Results = $Read.Results
+$Failures = $Read.Failures
 # Errors the game logged outside a failed expectation (the ScriptErrorGuard principle).
 $Logged = $Lines | Where-Object { $_ -match 'Ensure condition failed|Fatal error|LogOSDS\w*: Error:' }
 
 $Passed = ($Results | Where-Object { $_.Result -eq 'Success' }).Count
 $Seconds = [int]((Get-Date) - $Started).TotalSeconds
+# Every error, not the first few: three lines a test hid two failing tracks (issue #264).
 foreach ($F in $Failures) {
-    Write-Host "FAILED $($F.Path)"
-    foreach ($E in ($F.Errors | Select-Object -First 3)) { Write-Host "    $E" }
+    Write-Host "FAILED $($F.Path) ($($F.Errors.Count) errors)"
+    foreach ($E in $F.Errors) { Write-Host "    $E" }
 }
-foreach ($L in ($Logged | Select-Object -First 10)) { Write-Host "LOGGED ERROR $L" }
+foreach ($L in $Logged) { Write-Host "LOGGED ERROR $L" }
 foreach ($L in $Lines) {
     if ($L -match 'Test Skipped\. Name=\{[^}]*\} Reason=\{(.*)\} Path=\{([^}]*)\}') { Write-Host "SKIPPED $($Matches[2]): $($Matches[1])" }
 }

@@ -1,7 +1,8 @@
 Traffic models (data/art/traffic), fetched from Sketchfab with authoring/cars/sketchfab.mjs.
 Each is used under the licence named; trademarks, if any, are not licensed.
 Changed by OSDS: maker emblems and names are painted out of the textures of the Mustang, Accord, CR-V, Odyssey, Mini and Camaro
-(scripts/osds-cars/paint_out_marks.py).
+(scripts/osds-cars/paint_out_marks.py). All models are fitted, rigged and given OSDS's own materials.
+CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
 Removed in December 2026 because they came from other games: a Corvette C8, an F-150 Raptor and a Grand Cherokee (issue 211).
 
 mustang65-05f2a294: "1965 Ford Mustang Convertible" by Kristian LaGrange (https://sketchfab.com/kristian123), CC BY 4.0, https://sketchfab.com/3d-models/1965-ford-mustang-convertible-05f2a294087541ab82f681136d134344
@@ -20,3 +21,4 @@ ovalcar-d1584638: "Fictional American Formula Oval" by CarlosCG31 (https://sketc
 prototype-8f711f4d: "Le Mans Prototype" by mudkipz321 (https://sketchfab.com/mudkipz321), CC BY 4.0, https://sketchfab.com/3d-models/le-mans-prototype-8f711f4dc62648fb8b9d5b3c6c1ec931
 gt1-9231bfaf: "2000's GT1 Race Car" by Exotic (Exotic_Artist) (https://sketchfab.com/Exotic_Artist), CC BY 4.0, https://sketchfab.com/3d-models/2000s-gt1-race-car-9231bfaf8f084c079873ffdd01307e88
 formulacar-de780743: "Formula F222 Ultimate" by CarlosCG31 (https://sketchfab.com/CarlosCG31), CC BY 4.0, https://sketchfab.com/3d-models/formula-f222-ultimate-de780743451748d6b5567b1e190c7908
+parked cars: "Generic passenger car pack" by Comrade1280, CC BY 4.0, https://sketchfab.com/3d-models/20f9af9b8a404d5cb022ac6fe87f21f5; sedan and pickup isolated, recentred and textures resized

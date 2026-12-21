@@ -80,7 +80,7 @@ Keep the repo and docs current as the work goes, not only at release.
 
 1. The done-when test passes, and fast tests pass.
 2. The game ran: frames or video were read by the thread, at the hero roads **and** at random US places.
-3. Highest graphics setting; no new frame-time hitch (frame p95 limit 50 ms in pre-flight).
+3. Highest graphics setting; no new frame-time hitch (pre-flight limits: frame p95 33.3 ms, no frame over 100 ms).
 4. Realism claim has a source or is marked (estimate).
 5. On main, pushed from the PC; the owner thread reported the result with a frame.
 

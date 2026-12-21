@@ -2,6 +2,9 @@
 
 #include "Atlas/OsdsAtlasClient.h"
 
+#include "Atlas/OsdsUserAgent.h"
+#include "Gameplay/OsdsVersionCheck.h"
+
 #include "Async/Async.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformMisc.h"
@@ -12,6 +15,20 @@
 #include "Serialization/JsonSerializer.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsAtlas, Log, All);
+
+namespace OsdsUserAgent
+{
+	FString For(const FString& Version)
+	{
+		return FString::Printf(TEXT("OSDS/%s (open-source driving simulator; +https://github.com/simcruisegame/osds)"), *Version);
+	}
+
+	const TCHAR* Get()
+	{
+		static const FString Text = For(UOsdsVersionSubsystem::CurrentVersion());
+		return *Text;
+	}
+}
 
 const TCHAR* LexToString(EOsdsAtlasError Error)
 {
@@ -92,6 +109,14 @@ namespace
 FOsdsAtlasConfig FOsdsAtlasConfig::ResolveDefault()
 {
 	FOsdsAtlasConfig Config;
+	// The helper names the same version to the map services as the game does (issue #86): a child process gets this
+	// process's environment. Set here, before any helper starts, and once, since the version never changes.
+	static const bool bVersionSet = []
+	{
+		FPlatformMisc::SetEnvironmentVar(TEXT("OSDS_VERSION"), *UOsdsVersionSubsystem::CurrentVersion());
+		return true;
+	}();
+	(void)bVersionSet;
 	const FString Root = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());
 	const FString Exe = PLATFORM_WINDOWS ? TEXT("atlas.exe") : TEXT("atlas");
 	const FString Override = FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_MAP_HELPER"));

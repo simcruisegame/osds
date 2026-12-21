@@ -121,6 +121,11 @@ struct OSDS_API FOsdsPreflightStats
 	/** Frames over 50 ms, and over 100 ms (hitches a player sees). */
 	int32 SlowFrames = 0;
 	int32 Hitches = 0;
+
+	/** Photo scans the game opens that are not in data/art/cc0 (issue #264): the walls and the lawn are then not the product's. */
+	int32 MissingScans = 0;
+	/** The Material layer is on, but its scan atlas was not made (every scan missing or unreadable). */
+	bool bScansNotLoaded = false;
 };
 
 /**
@@ -160,9 +165,10 @@ namespace OsdsPreflightRules
 	constexpr float MaxOffRibbonSeconds = 0.5f;
 	/** Slow frames, after FrameWarmupS of driving: the 95th percentile frame time, and frames over 100 ms. */
 	constexpr float FrameWarmupS = 5.f;
-	constexpr float MaxFrameP95Ms = 50.f;
-	constexpr int32 MaxHitches = 5;
-	/** Frame-time rules apply only with at least this many timed frames. */
+	constexpr float MaxFrameP95Ms = 33.3f; // 30 frames a second; scripts/ReviewLib.ps1 has the same two limits
+	/** Not one freeze: a frame over 100 ms fails the drive, however few frames were timed. */
+	constexpr int32 MaxHitches = 0;
+	/** The p95 rule applies only with at least this many timed frames. */
 	constexpr int32 MinTimedFrames = 100;
 	constexpr float MaxSkyWhitePercent = 25.f;
 	/** Luminance (0-255) from which a sky pixel counts as near white. */
@@ -199,6 +205,11 @@ namespace OsdsPreflightRules
 	OSDS_API bool Overlaps(double AlongM, double SideM, double TheirLengthM);
 	/** A motorway car crossing our road (45 to 135 deg) on it (|Side| < 8 m, -10 to 60 m ahead) at our level (|Dz| < 2.5 m). */
 	OSDS_API bool IsAtGradeMotorway(const FString& TheirClass, double AlongM, double SideM, double DzM, double RelHeadingDeg);
+
+	/** The photo scans the game opens, relative to data/art/cc0: the lawn's and five maps for each cell of the wall atlas. */
+	OSDS_API TArray<FString> RequiredScans();
+	/** How many of RequiredScans are not under Root/data/art/cc0, or are empty files. */
+	OSDS_API int32 CountMissingScans(const FString& Root);
 
 	/** Empty when the run passes, else the reasons (comma-separated). */
 	OSDS_API FString Judge(const FOsdsPreflightStats& Stats);

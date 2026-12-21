@@ -430,6 +430,26 @@ function Get-TestRunBrokenReasons([string[]]$Lines) {
     return ,$Reasons
 }
 
+function Read-TestResults([string[]]$Lines) {
+    # The finished tests of an automation log, and each failed one with every error it reported.
+    $Results = New-Object System.Collections.Generic.List[object]
+    $Failures = New-Object System.Collections.Generic.List[object]
+    $Current = $null
+    foreach ($Line in $Lines) {
+        if ($Line -match 'Test Completed\. Result=\{(\w+)\} Name=\{([^}]*)\} Path=\{([^}]*)\}') {
+            $Results.Add([pscustomobject]@{ Result = $Matches[1]; Path = $Matches[3] })
+            $Current = $null
+            # A skipped test (CanRunInEnvironment) is neither passed nor failed; check.ps1 prints its reason.
+            if ($Matches[1] -notin 'Success', 'Skipped') {
+                $Current = [pscustomobject]@{ Path = $Matches[3]; Errors = (New-Object System.Collections.Generic.List[string]) }
+                $Failures.Add($Current)
+            }
+        }
+        elseif ($Current -and $Line -match 'LogAutomationController: Error: (.*)') { $Current.Errors.Add($Matches[1]) }
+    }
+    return [pscustomobject]@{ Results = $Results.ToArray(); Failures = $Failures.ToArray() }
+}
+
 function Get-LowImpactSettings {
     # Cores: the physical cores (8 on the Owner's PC; Environment.ProcessorCount counts hyper-threads too).
     param([bool]$GpuTestRunning, [int]$Cores = 0)

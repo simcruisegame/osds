@@ -17,7 +17,10 @@
   effective settings in the timing subfolder. This script encodes the frames to <road>-<car>.mp4 with ffmpeg, makes
   a 4 x 3 contact sheet <road>-<car>-sheet.png, and writes report.md with a table and links,
   all in Saved\Preflight\<date-time>\. A missing PREFLIGHT line, a timeout or an engine error
-  fails the run. Each finished pre-flight adds one row (commit, result, report) to the
+  fails the run. So do a 95th percentile frame time over 33.3 ms, any frame over 100 ms after
+  the first 5 s of driving, and a missing photo scan (data\art\cc0). gpu-power.json in each
+  drive's folder holds the enforced GPU power limit at the start and the end; a capped run is
+  marked "not comparable" in the report. Each finished pre-flight adds one row (commit, result, report) to the
   PC-wide index %LOCALAPPDATA%\OSDS\preflight-index.csv, which scripts\playtest.ps1 reads.
 
   Roads (scripts\preflight.ps1 -Roads ...):
@@ -74,6 +77,8 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'EditorLock.ps1')
 . (Join-Path $PSScriptRoot 'ReviewLib.ps1')
+. (Join-Path $PSScriptRoot 'GpuPower.ps1')
+. (Join-Path $PSScriptRoot 'ShippedScans.ps1')
 $Root = Split-Path -Parent $PSScriptRoot
 $Project = Join-Path $Root 'OSDS.uproject'
 $Editor = Join-Path $EngineDir 'Engine\Binaries\Win64\UnrealEditor.exe'
@@ -106,6 +111,17 @@ if ($Stale.Stale) {
         Write-Host 'Build first (scripts\check.ps1 -Tier fast; free disk space if it refused for space), then run again.'
         exit 3
     }
+}
+
+# Without the photo scans the walls and the lawn are not the product, and every release drive of 4.3 ran that way (issue #264).
+# The game itself also fails such a drive (missing-scans-N); this stops before the first launch. The spin test needs no picture.
+$ScanRoot = if ($GameExe) { Join-Path (Split-Path -Parent $Exe) 'OSDS' } else { $Root }
+if ($GameExe -and !(Test-Path -LiteralPath (Join-Path $ScanRoot 'data'))) { $ScanRoot = [IO.Path]::GetFullPath((Join-Path (Split-Path -Parent $Exe) '..\..')) }
+$NoScans = @(Get-MissingScans $ScanRoot)
+if ($NoScans.Count -and -not $ForceSpin) {
+    Write-Host "PRE-FLIGHT FAILED: $($NoScans.Count) of $($script:ShippedScans.Count) photo scans are missing under $ScanRoot\data\art\cc0 (first: $($NoScans[0]))."
+    Write-Host 'Run scripts\fetch-cc0.ps1 (the lawn scan needs -Resolution 2k -Only ambientcg:Grass004), then run again.'
+    exit 3
 }
 
 # "powershell -File" hands "a,b" over as one string.
@@ -225,6 +241,7 @@ function Invoke-PreflightDrive {
     $TimedOut = $false
     $Started = Get-Date
     $ExitCode = -1
+    $PowerLog = Start-GpuPowerLog $Out
     try {
         Write-Host "Pre-flight: $Name"
         $P = Start-Process -FilePath $Exe -ArgumentList ($GameArguments -join ' ') -PassThru
@@ -233,7 +250,8 @@ function Invoke-PreflightDrive {
             $TimedOut = $true
         } else { $ExitCode = $P.ExitCode }
     }
-    finally { Exit-EditorLock }
+    finally { $Power = Stop-GpuPowerLog $PowerLog; Exit-EditorLock }
+    Write-Host "  $(Get-GpuPowerText $Power)"
     $CommandLine = ('"{0}" {1}' -f $Exe, ($GameArguments -join ' '))
     $Evidence = Save-ReviewEvidence -RunDir $Out -Root $Root -Log $Log -CommandLine $CommandLine -Started $Started -TimedOut $TimedOut -ExitCode $ExitCode
     $Line = if (Test-Path $Log) { Select-String -LiteralPath $Log -Pattern 'PREFLIGHT (PASS|FAIL) .*' | Select-Object -Last 1 }
@@ -250,7 +268,7 @@ function Invoke-PreflightDrive {
         if (!$Line) { 'no PREFLIGHT line' }
         if (!$Stats) { 'no fresh pre-flight receipt' }
     )
-    [pscustomobject]@{ Evidence = $Evidence; Line = $Line; View = $ViewLine; Stats = $Stats; Failures = $Failures }
+    [pscustomobject]@{ Evidence = $Evidence; Line = $Line; View = $ViewLine; Stats = $Stats; Failures = $Failures; Power = $Power }
 }
 
 foreach ($Road in $Roads) {
@@ -345,6 +363,7 @@ foreach ($Road in $Roads) {
         $Rows += [pscustomobject]@{
             Road = $Road; Car = $Car; Result = $Result; Reasons = ($Reasons -join '; ')
             Stats = $Stats; TimingStats = if ($Paired) { $Timing.Stats } else { $Stats }
+            Power = if ($Paired) { $Timing.Power } else { $Visual.Power }
             View = if ($Visual.View) { $Visual.View.Matches[0].Groups[1].Value } else { '-' }
             Video = "$Name.mp4"; Sheet = "$Name-sheet.png"; Review = "$Name/review.md"
         }
@@ -370,6 +389,10 @@ foreach ($R in $Rows) {
         $Md += "| $($R.Road) | $Car | $($R.Result) | $($R.View) | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | [review]($($R.Review)) | $($R.Reasons) |"
     }
 }
+# The power state of the drive that the frame times come from (gpu-power.json in its folder): a capped run compares with nothing.
+$Md += @('', '## GPU power', '')
+foreach ($R in $Rows) { if ($R.Power) { $Md += "- $($R.Road)-$($R.Car): $(Get-GpuPowerText $R.Power)" } }
+$Untrusted = @($Rows | Where-Object { $_.Power -and $_.Power.verdict -ne 'full' })
 $Md += @('', 'Before this pre-flight counts as PASS, look at every run: the frames in <run>/review/ and the close-ups in <run>/review/crops/, then write a verdict for every TODO item and your name in each <run>/review.md, and run scripts\review-check.ps1 on this folder. Real game bugs go in docs/release/bugs.md with the run, the frame and a screenshot.')
 $Md | Set-Content -Encoding utf8 (Join-Path $RunDir 'report.md')
 
@@ -401,11 +424,13 @@ if ($Paired) {
     $MarkerLines += 'timing paired'
     $MarkerLines += @($Rows | ForEach-Object { "case $($_.Road)-$($_.Car)" })
 }
+$MarkerLines += @($Rows | Where-Object { $_.Power } | ForEach-Object { "gpu_limit_w $($_.Road)-$($_.Car) $($_.Power.enforced_limit_start_w) $($_.Power.enforced_limit_end_w) $($_.Power.verdict)" })
 $MarkerLines | Set-Content -Encoding utf8 (Join-Path $RunDir 'preflight-auto.txt')
 if ($Verdict -eq 'PASS') { $Verdict = 'UNREVIEWED'; $Why = 'the game checks passed; the frames are not reviewed yet' }
 "$Stamp,$Commit,$Verdict,$($Rows.Count),$($Roads -join ' '),$($Cars -join ' '),$(Join-Path $RunDir 'report.md'),`"$($Why -replace '"', '""')`"" | Add-Content -Encoding utf8 $Index
 
 Write-Host "Report: $(Join-Path $RunDir 'report.md')"
+if ($Untrusted.Count) { Write-Host "SPEED NOT COMPARABLE (GPU power capped or not read): $(($Untrusted | ForEach-Object { "$($_.Road)-$($_.Car)" }) -join ', ')" }
 if ($Failed.Count) { Write-Host "PRE-FLIGHT FAILED: $(($Failed | ForEach-Object { "$($_.Road)-$($_.Car)" }) -join ', ')"; exit 1 }
 Write-Host 'PRE-FLIGHT CHECKS PASSED, NOT REVIEWED YET: look at each run''s review\ frames and close-ups, fill every review.md, then run:'
 Write-Host "  powershell -ExecutionPolicy Bypass -File scripts\review-check.ps1 `"$RunDir`""

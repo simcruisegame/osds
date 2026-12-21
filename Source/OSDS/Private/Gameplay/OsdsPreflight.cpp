@@ -56,9 +56,12 @@
 #include <atomic>
 #include "World/OsdsBridges.h"
 #include "World/OsdsGeo.h"
+#include "World/OsdsMaterialLayer.h"
 #include "World/OsdsRoadNetwork.h"
 #include "World/OsdsTileBuilder.h"
+#include "World/OsdsTileData.h"
 #include "World/OsdsTraffic.h"
+#include "World/OsdsWorldResources.h"
 #include "World/OsdsWorldStreamer.h"
 #include "World/OsdsWorldTile.h"
 
@@ -332,9 +335,37 @@ namespace OsdsPreflightRules
 		if (S.FlippedSeconds > MaxFlippedSeconds) R.Add(FString::Printf(TEXT("car-on-its-side-%.1fs"), S.FlippedSeconds));
 		if (S.EscStraightLongestS > MaxEscStraightS) R.Add(FString::Printf(TEXT("esc-on-a-straight-road-%.1fs"), S.EscStraightLongestS));
 		if (S.OffRibbonSeconds > MaxOffRibbonSeconds) R.Add(FString::Printf(TEXT("ran-off-%.1fm-past-the-edge-for-%.1fs"), S.MaxOffRibbonM, S.OffRibbonSeconds));
-		if (S.TimedFrames >= MinTimedFrames && S.FrameP95Ms > MaxFrameP95Ms) R.Add(FString::Printf(TEXT("slow-frames-p95-%.0fms"), S.FrameP95Ms));
-		if (S.TimedFrames >= MinTimedFrames && S.Hitches > MaxHitches) R.Add(FString::Printf(TEXT("hitches-%d-over-100ms"), S.Hitches));
+		if (S.TimedFrames >= MinTimedFrames && S.FrameP95Ms > MaxFrameP95Ms) R.Add(FString::Printf(TEXT("slow-frames-p95-%.1fms"), S.FrameP95Ms));
+		if (S.Hitches > MaxHitches) R.Add(FString::Printf(TEXT("hitches-%d-over-100ms"), S.Hitches));
+		if (S.MissingScans > 0) R.Add(FString::Printf(TEXT("missing-scans-%d"), S.MissingScans));
+		if (S.bScansNotLoaded) R.Add(TEXT("scans-not-loaded"));
 		return FString::Join(R, TEXT(","));
+	}
+
+	TArray<FString> RequiredScans()
+	{
+		TArray<FString> Out = { TEXT("ambientcg/Grass004/Grass004_2K-JPG_Color.jpg") };
+		for (int32 Cell = 0; Cell < OsdsMaterialLayer::AtlasCells; ++Cell)
+		{
+			const FString Set = OsdsMaterialLayer::AtlasSetOfCell(Cell);
+			if (Set.IsEmpty()) continue;
+			for (const TCHAR* Kind : { TEXT("diff"), TEXT("nor_gl"), TEXT("rough"), TEXT("ao"), TEXT("disp") })
+			{
+				Out.Add(FString::Printf(TEXT("polyhaven/%s/%s_%s_1k.jpg"), *Set, *Set, Kind));
+			}
+		}
+		return Out;
+	}
+
+	int32 CountMissingScans(const FString& Root)
+	{
+		int32 Missing = 0;
+		for (const FString& File : RequiredScans())
+		{
+			// FileSize is -1 for a file that is not there.
+			Missing += IFileManager::Get().FileSize(*FPaths::Combine(Root, TEXT("data/art/cc0"), File)) > 0 ? 0 : 1;
+		}
+		return Missing;
 	}
 
 	int32 CountSteps(const TArray<FVector2f>& D, float& OutMaxStepCm, float MaxGapM, TArray<int32>* OutIndices)
@@ -2183,6 +2214,13 @@ void AOsdsPreflight::Finish()
 		}
 	}
 
+	Stats.MissingScans = CountMissingScans(OsdsTileData::RepositoryRoot());
+	for (TActorIterator<AOsdsWorldStreamer> It(GetWorld()); It; ++It)
+	{
+		const UOsdsWorldResources* Resources = It->GetResources();
+		Stats.bScansNotLoaded = Resources && OsdsMaterialLayer::IsOn() && !Resources->MaterialAlbedoAtlas;
+	}
+
 	// Frame times: the median, the 1 % worst, the worst, and how many frames a player sees as a hitch.
 	FString FrameLine = TEXT("none");
 	if (FrameMs.Num() > 0)
@@ -2235,6 +2273,7 @@ void AOsdsPreflight::Finish()
 		TEXT("  \"max_past_edge_m\": %.2f, \"past_edge_seconds\": %.2f,\n")
 		TEXT("  \"airborne_seconds\": %.2f, \"flipped_seconds\": %.2f, \"esc_seconds\": %.2f, \"esc_straight_seconds\": %.2f, \"esc_straight_longest_s\": %.2f,\n")
 		TEXT("  \"timed_frames\": %d, \"frame_p95_ms\": %.1f, \"game_p95_ms\": %.1f, \"worst_frame_ms\": %.1f, \"frames_over_50ms\": %d, \"hitches_over_100ms\": %d,\n")
+		TEXT("  \"missing_scans\": %d, \"scans_not_loaded\": %s,\n")
 		TEXT("  \"reasons\": \"%s\"\n}\n"),
 		bPass ? TEXT("PASS") : TEXT("FAIL"), *RoadName, *CarId, *Place.ReplaceCharWithEscapedChar(),
 		Stats.DriveSeconds, Stats.DistanceM, Stats.MeanSpeedMps, Stats.OffRoadSeconds, B(Stats.bFellBack),
@@ -2251,6 +2290,7 @@ void AOsdsPreflight::Finish()
 		Stats.MaxOffRibbonM, Stats.OffRibbonSeconds,
 		Stats.AirborneSeconds, Stats.FlippedSeconds, Stats.EscSeconds, Stats.EscStraightSeconds, Stats.EscStraightLongestS,
 		Stats.TimedFrames, Stats.FrameP95Ms, Stats.GameP95Ms, Stats.WorstFrameMs, Stats.SlowFrames, Stats.Hitches,
+		Stats.MissingScans, B(Stats.bScansNotLoaded),
 		bPass ? TEXT("ok") : *Reasons);
 	FFileHelper::SaveStringToFile(Json, *FPaths::Combine(OutputDir, TEXT("preflight.json")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 
