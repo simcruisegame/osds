@@ -265,6 +265,10 @@ bool FOsdsPropStepsTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("as many pieces"), Pieces[Run], Pieces[0]);
 		TestTrue(TEXT("in the same places"), Sum[0].Equals(Sum[Run], 1.0));
 	}
+	// The next place after a drive waits for whole tiles from the first one on, whoever is placed there (the jet too).
+	TestFalse(TEXT("driving: no start waits"), Streamer->IsStartPending());
+	Streamer->StartAt(UOsdsWorldSubsystem::BundledLon, UOsdsWorldSubsystem::BundledLat, TEXT("the next place"));
+	TestTrue(TEXT("a new place: a start waits"), Streamer->IsStartPending());
 	Streamer->Destroy();
 	Switch->Set(Was, ECVF_SetByCode);
 	Resources->RemoveFromRoot();

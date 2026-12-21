@@ -162,6 +162,7 @@ void AOsdsWorldStreamer::StartAt(double LonDeg, double LatDeg, const FString& In
 	if (Atlas.IsValid()) Atlas->SetMaxConcurrent(Manager.MaxJobs());
 	Manager.Reset();
 	HeldTrackId.Reset();
+	bStartPending = true; // until the car or the jet is placed (SetStartBoost(false))
 	TilesFailed = 0;
 	// Cars of the last place drive on its roads: they go with it.
 	if (Traffic) Traffic->ClearCars();
