@@ -590,9 +590,10 @@ void AOsdsPlayerController::UpdateDriveHints(const FOsdsRawControls& Raw, float 
 {
 	const APawn* Car = GetPawn();
 	const UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld());
-	// Nothing counts under a menu, on the grid before the lights go out, or while a recording drives.
+	// Nothing counts under a menu, on the grid before the lights go out, while a recording drives, or while a reset asked for
+	// waits for its gap (R again would cancel it).
 	const bool bQuiet = !Car || IsOverlayOpen() || bAtStart || (InputTape && InputTape->IsReplaying())
-		|| (Race && (Race->GetPhase() == EOsdsRacePhase::Waiting || Race->GetPhase() == EOsdsRacePhase::Countdown || Race->IsDrivingPlayer()));
+		|| (Race && (Race->GetPhase() == EOsdsRacePhase::Waiting || Race->GetPhase() == EOsdsRacePhase::Countdown || Race->IsDrivingPlayer() || Race->IsResetWaiting()));
 	const double Throttle = FMath::Max(Raw.PadThrottle, Raw.bKeyThrottle ? 1.0 : 0.0);
 	const FOsdsDriveHints::EHint Hint = DriveHints.Step(DeltaTime, bQuiet, Telemetry.bEngineStalled,
 		Car ? Car->GetVelocity().Size() / 100.0 : 0.0, Throttle, Car ? Car->GetActorUpVector().Z : 1.0);
