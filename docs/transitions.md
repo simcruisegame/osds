@@ -29,6 +29,23 @@ The tile build (`OsdsTileBuilder`) computes one **signed distance** per ground v
 
 Which row a road side uses is a function of the road's tags only, so both Tiles of a Seam pick the same row.
 
+## Paved joins: one rule where two paved pieces meet
+
+A Transition is paved to ground. Where two **paved** pieces meet (a race track and its apron, pit road's entry and exit, a track and an infield or access road, a street junction, a merge, a ramp) there is one rule, in `paved_joins` of `data/knowledge/transitions.json` (numbers there, with sources):
+
+1. **One surface.** Along the join both pieces take the same height: the shared one where there is one (a banked oval's one racing surface, `OsdsTracks::SurfaceAt`, which every racing, apron and pit ribbon takes), otherwise the junction's join heights (`JoinHeight` in `OsdsRoadNetwork.cpp`, which matches the other piece's triangles, not its profile).
+2. **No blend slab.** A piece never lies coplanar on top of another: the one that yields (a pit lane running onto the racing surface) lies `yield_under_m` under it, so the other's surface is the one seen and driven, with no flicker and no jagged quads showing through.
+3. **No step, no fold.** Across the join no step over `max_step_m` on a racing surface or carriageway (`max_apron_step_m` on an apron or pit lane), no change of cross slope over `max_rollover_pct` between adjacent lanes, no crease over `max_crease_deg`. A banked oval rounds off below its bottom edge over `apron_round_m` and holds level for `apron_hold_m`; a track ribbon's low-side shoulder runs on down at its crossfall.
+4. **Ground fills gaps at the surface's height.** Between two paved pieces the ground is the shared surface (`OsdsTracks::ApronAt` inside an oval), never a dip.
+5. **Collision is the visible surface.** The tile's collision is built from the same triangles.
+6. **Inside a race venue the track owns the ground.** A mapped street, service or access way never lies on an oval's racing surface: its span is cut where its edge comes within 0.5 m (estimate) of the surface (`VenueClearM`, `OsdsRoadNetwork.cpp`), unless it is a bridge over the track or within 30 m (estimate) of one. Beside the oval (apron, infield edge) it lies on the apron's ground, as the pit lane does. Street markings go with it; the track's own lines are the only paint on the racing surface, and the double yellow out-of-bounds line is drawn only where NASCAR enforces it (`out_of_bounds_line` in `data/tracks/tracks.json`: Daytona, Talladega, Atlanta).
+
+7. **The track wins.** On a track tile the racing surface is laid before any street, whatever the street's class. On a banked oval only the lap owns the racing surface: a raceway ribbon mostly off the loop or straying from the mapped line (a pit lane, an unnamed pit connector, a road course) yields (`bYieldsToOval`): it lies `yield_under_m` under the surface, draws no lines on it, and its open ends there get no skirt. A ribbon meeting the oval's surface is built with nine columns across instead of five, the extra ones on the surface, so its chords across the apron rounding stay within a centimetre of it.
+
+Rules 2, 6 and 7 are behind `osds.World.OvalRules`, **off by default** in 4.3 (what happens without it is the 4.2 build). The first version left a 13 cm lip on Bristol's bottom edge at eight places round the lap (run of 2026-12-21): a pit connector could be laid before the lap, and then neither joined the other. The order is fixed (the lap is laid before everything that yields to it), but not yet proven in a build. Turn it on by default only when `OSDS.Network.Tracks.AcrossSteps` passes at Bristol with `OSDS_OVAL_RULES=1`.
+
+Checked by `OSDS.Network.Tracks.AcrossSteps` (samples across every oval from 15 m inside to the wall, and across road courses, every 10 m round the lap, so every pit entry and exit; fails on a step, a hole, a crease between paved pieces, a street on the racing surface, or a step along or across a 40 m square round each spot a drive felt a bump, such as Bristol's 36.514318, -82.256243) and, for streets, by `OSDS.World.EdgeSteps` on the bundled tiles.
+
 ## Row format
 
 Every number is `{ "value", "source" }`. A source is a tag from the table's `sources` in square brackets, or `(estimate)`. Zero is allowed only where a feature is absent on purpose (a closed section has no ditch).

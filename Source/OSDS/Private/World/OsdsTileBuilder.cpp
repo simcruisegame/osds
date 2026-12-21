@@ -150,11 +150,11 @@ namespace
 		while (Mesh.UV0.Num() < Count) { Mesh.UV0.Add(FVector2D(FarM, 0.0)); Mesh.UV1.Add(FVector2D::ZeroVector); }
 		while (Mesh.UV2.Num() < Count) Mesh.UV2.Add(FVector2D(FOsdsMeshData::AcrossOffRoad, 0.0));
 	}
-	/** A carriageway vertex's across-road coordinate (#159); see FOsdsMeshData::UV2. */
-	void SetAcrossUV(FOsdsMeshData& Mesh, int32 Vertex, double FarM, int32 Column, double HalfW)
+	/** A carriageway vertex's across-road coordinate (#159), Offset -1 at the -R edge to +1 at the +R edge; see FOsdsMeshData::UV2. */
+	void SetAcrossUV(FOsdsMeshData& Mesh, int32 Vertex, double FarM, double Offset, double HalfW)
 	{
 		PadEdgeUVs(Mesh, Vertex + 1, FarM);
-		Mesh.UV2[Vertex] = FVector2D(0.5 + FOsdsRibbonStation::ColumnOffset(Column) * 0.5, HalfW);
+		Mesh.UV2[Vertex] = FVector2D(0.5 + Offset * 0.5, HalfW);
 	}
 	void SetEdgeUV(FOsdsMeshData& Mesh, int32 Vertex, double FarM, const FVector2D& InUV0, const FVector2D& InUV1)
 	{
@@ -915,8 +915,8 @@ namespace OsdsTileBuilder
 		return true;
 	}
 
-	/** A carriageway's vertices in the asphalt layer: five per station from FirstVertex. */
-	struct FRibbonVerts { int32 Ribbon = 0; int32 FirstVertex = 0; int32 Stations = 0; };
+	/** A carriageway's vertices in the asphalt layer: Columns per station from FirstVertex (five; nine on an oval's ground). */
+	struct FRibbonVerts { int32 Ribbon = 0; int32 FirstVertex = 0; int32 Stations = 0; int32 Columns = 5; };
 
 	/**
 	 * What a tyre stands on, per face of the asphalt and the concrete layer (FOsdsTileBuild::AsphaltSurface,
@@ -956,9 +956,9 @@ namespace OsdsTileBuilder
 				// The map's concrete road is drawn as concrete (the asphalt shader's alpha 0.85), unless it is a track.
 				if (T == EOsdsSurfaceType::ConcreteTined && bColours && !Ribbon.bTrack)
 				{
-					for (int32 c = 0; c < 5; ++c)
+					for (int32 c = 0; c < RV.Columns; ++c)
 					{
-						FLinearColor& V = Asphalt.Colors[RV.FirstVertex + i * 5 + c];
+						FLinearColor& V = Asphalt.Colors[RV.FirstVertex + i * RV.Columns + c];
 						if (V.A > 0.95f && V.R < 0.5f) V.A = 0.85f;
 					}
 				}
@@ -979,10 +979,10 @@ namespace OsdsTileBuilder
 				{
 					const int32 Mid = (Lo + Hi) / 2;
 					if (V < RibbonVerts[Mid].FirstVertex) Hi = Mid - 1;
-					else if (V >= RibbonVerts[Mid].FirstVertex + RibbonVerts[Mid].Stations * 5) Lo = Mid + 1;
+					else if (V >= RibbonVerts[Mid].FirstVertex + RibbonVerts[Mid].Stations * RibbonVerts[Mid].Columns) Lo = Mid + 1;
 					else { Found = Mid; break; }
 				}
-				const EOsdsSurfaceType Mapped = Found != INDEX_NONE ? static_cast<EOsdsSurfaceType>(StationType[Found][(V - RibbonVerts[Found].FirstVertex) / 5])
+				const EOsdsSurfaceType Mapped = Found != INDEX_NONE ? static_cast<EOsdsSurfaceType>(StationType[Found][(V - RibbonVerts[Found].FirstVertex) / RibbonVerts[Found].Columns])
 					: EOsdsSurfaceType::DenseAsphalt;
 				const bool bLoose = Mapped == EOsdsSurfaceType::Gravel || Mapped == EOsdsSurfaceType::Dirt || Mapped == EOsdsSurfaceType::Grass;
 				if (Col.R > 0.5f) T = bLoose ? Mapped : EOsdsSurfaceType::Gravel;
@@ -1607,7 +1607,7 @@ namespace OsdsTileBuilder
 		bool bTrackSurfaceKnown = false, bTrackConcrete = false;
 		const FOsdsTrack* TrackHere = nullptr;
 		TSharedPtr<const FOsdsTrackRubberMap, ESPMode::ThreadSafe> RubberHere;
-		// Each carriageway's vertices (five per station), for the tyres' surface per face (FOsdsTileBuild::AsphaltSurface).
+		// Each carriageway's vertices, for the tyres' surface per face (FOsdsTileBuild::AsphaltSurface).
 		TArray<FRibbonVerts> RibbonVerts;
 		int32 ConcreteRibbons = 0;
 		const TArray<bool> ConcreteSeen = ConcretePavements(Roads.Ribbons, FIntPoint(Data.Id.X, Data.Id.Y), TileSizeM, Aerial);
@@ -1621,12 +1621,27 @@ namespace OsdsTileBuilder
 			// Carriageway: five columns across (edges, quarter points, centre).
 			TArray<FVector2d> Cols[5];
 			FOsdsRoadNetwork::BuildRibbonColumns(Ribbon, Cols);
+			// On a banked oval's ground (osds.World.OvalRules) nine, the extra ones on the oval's one surface: with
+			// 3 m and more between columns, a chord across the 4 m rounding below the bottom edge stands up to 12 cm
+			// proud of it. The lap too: its own edge can lie a metre or two below the mapped one.
+			bool bDense = false;
+			for (int32 i = 0; i < NS && !bDense; ++i) for (int32 c = 0; c < 5 && !bDense; c += 2) bDense = Roads.OvalGround(Cols[c][i]) >= 0;
+			const int32 NC = bDense ? 9 : 5;
+			auto ColOffset = [NC](int32 k) { return 2.0 * k / (NC - 1) - 1.0; }; // -1 the -R edge .. +1 the +R edge
 			TArray<TArray<FVector>> Rows;
 			Rows.SetNum(NS);
 			for (int32 i = 0; i < NS; ++i)
 			{
 				const FOsdsRibbonStation& St = Ribbon.St[i];
-				for (int32 c = 0; c < 5; ++c) Rows[i].Add(Cm(Cols[c][i], St.Column(c)));
+				for (int32 k = 0; k < NC; ++k)
+				{
+					const int32 c = bDense ? k / 2 : k;
+					if (!bDense || k % 2 == 0) { Rows[i].Add(Cm(Cols[c][i], St.Column(c))); continue; }
+					const FVector2d Mid = 0.5 * (Cols[c][i] + Cols[c + 1][i]);
+					double MidZ = 0.5 * (St.Column(c) + St.Column(c + 1)), TakeZ = 0.0, TakeW = 0.0;
+					if (!St.bBridge && Roads.OvalTakeAt(Ribbon, Mid, TakeZ, TakeW)) MidZ = FMath::Lerp(MidZ, TakeZ, TakeW);
+					Rows[i].Add(Cm(Mid, MidZ));
+				}
 				for (const FVector& P : Rows[i]) B.CarriagewayPoints.Add(P);
 			}
 			// Vertex colour R: gravel (the asphalt shader's rural-shoulder gravel) on an unpaved road.
@@ -1636,31 +1651,32 @@ namespace OsdsTileBuilder
 			const bool bConcrete = ConcreteSeen[r];
 			if (bConcrete && ++ConcreteRibbons == 1) UE_LOG(LogTemp, Display, TEXT("Concrete pavement read from the aerial: tile %d_%d %s %s"), Data.Id.X, Data.Id.Y, *Ribbon.Class, *Ribbon.Name);
 			EmitStrip(Asphalt, Rows, { FVector::UpVector }, FLinearColor(Ribbon.bUnpaved ? 1.f : 0.f, 0.f, 0.f, bConcrete ? 0.85f : 1.f), true); // alpha 0.85: concrete (channels.json)
-			if (Asphalt.Positions.Num() == FirstVertex + NS * 5) RibbonVerts.Add({ r, FirstVertex, NS });
+			if (Asphalt.Positions.Num() == FirstVertex + NS * NC) RibbonVerts.Add({ r, FirstVertex, NS, NC });
 			if (bWeb)
 			{
-				OsdsSeamWeb::FSpan Span{ EOsdsTileLayer::Asphalt, FirstIndex, Asphalt.Indices.Num(), EKind::Ribbon, r, Ribbon.Rank, FirstVertex, 5, NS };
+				OsdsSeamWeb::FSpan Span{ EOsdsTileLayer::Asphalt, FirstIndex, Asphalt.Indices.Num(), EKind::Ribbon, r, Ribbon.Rank, FirstVertex, NC, NS };
 				for (const FOsdsRibbonStation& St : Ribbon.St) Span.DeckRows.Add(St.bBridge);
 				Web.Add(MoveTemp(Span));
 			}
 			// Broken edges (#129): how far each carriageway vertex is inside its nearer edge, and what lies beyond.
 			for (int32 i = 0; i < NS; ++i)
 			{
-				for (int32 c = 0; c < 5; ++c)
+				for (int32 k = 0; k < NC; ++k)
 				{
-					const int32 SideIndex = c < 2 ? 0 : 1;
+					const double Off = ColOffset(k);
+					const int32 SideIndex = Off < 0.0 ? 0 : 1;
 					const EOsdsRoadEdge Edge = Ribbon.Sides[SideIndex].Edge[i];
 					const double Wide = Edge == EOsdsRoadEdge::Rural ? RuralShoulderM : (Edge == EOsdsRoadEdge::Town ? TownEdgeM : 0.0);
-					const double Past = (FMath::Abs(FOsdsRibbonStation::ColumnOffset(c)) - 1.0) * Ribbon.St[i].HalfW;
-					SetEdgeUV(Asphalt, FirstVertex + i * 5 + c, EdgeFarInM, FVector2D(Past, Wide),
+					const double Past = (FMath::Abs(Off) - 1.0) * Ribbon.St[i].HalfW;
+					SetEdgeUV(Asphalt, FirstVertex + i * NC + k, EdgeFarInM, FVector2D(Past, Wide),
 						FVector2D(SectionAt(Ribbon, i, SideIndex).Break, Edge == EOsdsRoadEdge::Rural && !Ribbon.bUnpaved ? 1.0 : 0.0));
-					SetAcrossUV(Asphalt, FirstVertex + i * 5 + c, EdgeFarInM, c, Ribbon.St[i].HalfW);
+					SetAcrossUV(Asphalt, FirstVertex + i * NC + k, EdgeFarInM, Off, Ribbon.St[i].HalfW);
 				}
 			}
 			// A race track's surface (the asphalt shader): alpha 0.5 for racing asphalt, 0.25 for a
 			// concrete track (Bristol, Dover), 1 on every road; B the rubbered-in groove across the width, darkest a little
 			// inside the middle on the racing surface, a light trace down a pit lane.
-			if (Ribbon.bTrack && Asphalt.Positions.Num() == FirstVertex + NS * 5)
+			if (Ribbon.bTrack && Asphalt.Positions.Num() == FirstVertex + NS * NC)
 			{
 				if (!bTrackSurfaceKnown)
 				{
@@ -1700,9 +1716,9 @@ namespace OsdsTileBuilder
 						OsdsGeo::TileToLonLat(FVector2d(Data.Id.X, Data.Id.Y) + Ribbon.St[i].C / Side, SLon, SLat);
 						RubberHere->Nearest(SLon, SLat, LineAt, OffsetMid);
 					}
-					for (int32 c = 0; c < 5; ++c)
+					for (int32 k = 0; k < NC; ++k)
 					{
-						const int32 V = FirstVertex + i * 5 + c;
+						const int32 V = FirstVertex + i * NC + k;
 						if (LineAt != INDEX_NONE)
 						{
 							double VLon = 0.0, VLat = 0.0, Offset = OffsetMid;
@@ -1721,24 +1737,28 @@ namespace OsdsTileBuilder
 						// No line (a pit lane, a track without a course): the groove sits toward the driver's left of
 						// the middle on a one-way ribbon (the inside line of an oval run counter-clockwise), mirrored
 						// when it runs against. G 0 tells the shader to draw B as it is.
-						const int32 Col = Ribbon.St[i].Travel < 0 ? 4 - c : c;
-						Asphalt.Colors[V] = FLinearColor(0.f, 0.f, Ribbon.bPit ? 0.25f * Groove[Col] : Groove[Col], Surface);
+						const double At = 2.0 * (Ribbon.St[i].Travel < 0 ? -ColOffset(k) : ColOffset(k)) + 2.0; // 0 .. 4
+						const int32 G0 = FMath::Clamp(FMath::FloorToInt(At + 1e-6), 0, 4), G1 = FMath::Min(G0 + 1, 4);
+						const float Rubbered = FMath::Lerp(Groove[G0], Groove[G1], FMath::Clamp(static_cast<float>(At - G0), 0.f, 1.f));
+						Asphalt.Colors[V] = FLinearColor(0.f, 0.f, Ribbon.bPit ? 0.25f * Rubbered : Rubbered, Surface);
 					}
 				}
 			}
 
-			// Open ends inside the tile get a skirt so a dead end never shows a gap.
+			// Open ends inside the tile get a skirt so a dead end never shows a gap; not on a banked oval's ground,
+			// which another piece covers: the skirt's dark face showed there as a crease across the banking.
 			for (int32 End = 0; End < 2; ++End)
 			{
 				if (End == 0 ? Ribbon.bStartOnBoundary : Ribbon.bEndOnBoundary) continue;
 				const int32 I = End == 0 ? 0 : NS - 1;
+				if (Roads.OvalGround(Ribbon.St[I].C) >= 0) continue;
 				const FVector Facing = FVector(Ribbon.St[I].T.X, Ribbon.St[I].T.Y, 0.0) * (End == 0 ? -1.0 : 1.0);
 				TArray<TArray<FVector>> Skirt;
 				Skirt.SetNum(2);
-				for (int32 c = 0; c < 5; ++c)
+				for (int32 k = 0; k < NC; ++k)
 				{
-					Skirt[0].Add(Rows[I][c]);
-					Skirt[1].Add(Rows[I][c] - FVector(0, 0, SkirtM * 100.0));
+					Skirt[0].Add(Rows[I][k]);
+					Skirt[1].Add(Rows[I][k] - FVector(0, 0, SkirtM * 100.0));
 				}
 				const int32 SkirtStart = Asphalt.Indices.Num();
 				EmitStrip(Asphalt, Skirt, { Facing }, FLinearColor(0.f, 0.f, 0.f, 1.f), false);
@@ -2219,6 +2239,8 @@ namespace OsdsTileBuilder
 				for (int32 i = 0; i < Ribbon.St.Num(); ++i)
 				{
 					const FOsdsRibbonStation& St = Ribbon.St[i];
+					// No street paint on a banked oval's ground (osds.World.OvalRules): the track's own lines only.
+					if (!St.bBridge && Roads.OvalGround(St.C) >= 0) { Cut[i] = 1; continue; }
 					for (const double L : { -0.5 * St.HalfW, 0.0, 0.5 * St.HalfW })
 					{
 						FOsdsRoadHit Hit;
@@ -2593,6 +2615,7 @@ namespace OsdsTileBuilder
 			Web.bHasPaths = !Data.Pedestrian.IsEmpty() || B.StreetFrontM > 0.0;
 			OsdsSeamWeb::Apply(B, Web);
 		}
+		OsdsSeamWeb::LogAudit(B);
 
 		// The drawn mesh's GPU buffers, filled here so the game thread only uploads them.
 		if (FApp::CanEverRender())

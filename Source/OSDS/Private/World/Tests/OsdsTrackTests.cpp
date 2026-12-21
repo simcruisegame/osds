@@ -2,8 +2,12 @@
 
 #include "Atlas/OsdsAtlasClient.h"
 #include "Dom/JsonValue.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
 #include "Misc/FileHelper.h"
+#include "Serialization/JsonSerializer.h"
+#include "Dom/JsonObject.h"
 #include "Misc/Paths.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsRoadNetwork.h"
@@ -1061,8 +1065,34 @@ bool FOsdsTrackAcrossStepsTest::RunTest(const FString&)
 	// than 2 cm; a hole is a point with no surface. The Owner saw a raised shelf with a gap on the inside
 	// of Bristol's turns ("one part of the road to the other causes bumps").
 	// A crease sharper than MaxCreaseDeg is felt as a blow (estimate; a 24 deg banking meeting a flat apron is real).
-	constexpr double MaxCreaseDeg = 30.0, MaxApronStepM = 0.10;
-	constexpr double StepM = 0.25, MaxStepM = 0.02, SiteEveryM = 10.0, InfieldM = 15.0, WallClearM = 0.4;
+	// The limits are the paved-join rule's (data/knowledge/transitions.json, paved_joins; docs/transitions.md).
+	double MaxCreaseDeg = 30.0, MaxApronStepM = 0.10, MaxStepM = 0.02;
+	{
+		FString Text;
+		TSharedPtr<FJsonObject> Root;
+		const TSharedPtr<FJsonObject>* Joins = nullptr;
+		if (FFileHelper::LoadFileToString(Text, *FPaths::Combine(FPaths::ProjectDir(), TEXT("data"), TEXT("knowledge"), TEXT("transitions.json")))
+			&& FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) && Root.IsValid()
+			&& TestTrue(TEXT("the paved-join rule"), Root->TryGetObjectField(TEXT("paved_joins"), Joins)))
+		{
+			auto Read = [&](const TCHAR* Field, double& Out)
+			{
+				const TSharedPtr<FJsonObject>* Node = nullptr;
+				if ((*Joins)->TryGetObjectField(Field, Node)) (*Node)->TryGetNumberField(TEXT("value"), Out);
+			};
+			Read(TEXT("max_step_m"), MaxStepM);
+			Read(TEXT("max_apron_step_m"), MaxApronStepM);
+			Read(TEXT("max_crease_deg"), MaxCreaseDeg);
+		}
+	}
+	// OSDS_OVAL_RULES=1 (or 0) measures with the oval yield rules (osds.World.OvalRules) on (or off).
+	IConsoleVariable* OvalRules = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.OvalRules"));
+	const int32 OvalRulesWas = OvalRules ? OvalRules->GetInt() : 0;
+	const FString OvalEnv = FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_OVAL_RULES"));
+	if (OvalRules && !OvalEnv.IsEmpty()) OvalRules->Set(FCString::Atoi(*OvalEnv), ECVF_SetByCode);
+	ON_SCOPE_EXIT { if (OvalRules) OvalRules->Set(OvalRulesWas, ECVF_SetByCode); };
+	AddInfo(FString::Printf(TEXT("ACROSS oval rules %d"), OvalRules ? OvalRules->GetInt() : -1));
+	constexpr double StepM = 0.25, SiteEveryM = 10.0, InfieldM = 15.0, WallClearM = 0.4;
 	const FOsdsAtlasConfig Config = FOsdsAtlasConfig::ResolveDefault();
 	const TSet<FString> Ids = { TEXT("bristol"), TEXT("martinsville"), TEXT("richmond"), TEXT("daytona"), TEXT("kansas"), TEXT("roadamerica"), TEXT("watkinsglen") };
 	const FString Pick = FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_ALL_TRACKS"));
@@ -1140,9 +1170,43 @@ bool FOsdsTrackAcrossStepsTest::RunTest(const FString&)
 			}
 			return bAny;
 		};
+		// The carriageways at a point (home tile metres), highest first: a step's report names the pieces that meet there.
+		auto RibbonsAt = [&](const FVector2d& P)
+		{
+			struct FAt { double Z; FString Text; };
+			TArray<FAt> At;
+			for (const TPair<FIntPoint, TSharedRef<FOsdsTileBuild>>& Pair : Built)
+			{
+				const FVector2d Q = P - FVector2d(Pair.Key - Home) * Frame.TileSizeM;
+				const TArray<FOsdsRibbon>& Ribbons = Pair.Value->Roads.Ribbons;
+				for (int32 r = 0; r < Ribbons.Num(); ++r)
+				{
+					const FOsdsRibbon& R = Ribbons[r];
+					double Best = TNumericLimits<double>::Max(), Lateral = 0.0;
+					int32 Near = INDEX_NONE;
+					for (int32 i = 0; i < R.St.Num(); ++i)
+					{
+						const FVector2d D = Q - R.St[i].C;
+						const double Ahead = FMath::Abs(FVector2d::DotProduct(D, R.St[i].T)), Side = FVector2d::DotProduct(D, R.St[i].R);
+						if (Ahead > OsdsRoadSection::StationStepM || FMath::Abs(Side) > R.St[i].HalfW + 0.5 || Ahead >= Best) continue;
+						Best = Ahead; Near = i; Lateral = Side;
+					}
+					if (Near == INDEX_NONE) continue;
+					const double Z = R.St[Near].Height(FMath::Clamp(Lateral, -R.St[Near].HalfW, R.St[Near].HalfW));
+					At.Add({ Z, FString::Printf(TEXT("%s#%d %s \"%s\"%s%s %.1f of %.1f m, %.3f m"), *OsdsTileName(Pair.Key), r, *R.Class, *R.Name,
+						R.bPit ? TEXT(" pit") : TEXT(""), R.bYieldsToOval ? TEXT(" yields") : TEXT(""), Lateral, R.St[Near].HalfW, Z) });
+				}
+			}
+			At.Sort([](const FAt& L, const FAt& R) { return L.Z > R.Z; });
+			FString Text;
+			for (const FAt& A : At) Text += (Text.IsEmpty() ? TEXT("") : TEXT("; ")) + A.Text;
+			return Text;
+		};
 		int32 Sites = 0, Steps = 0, Holes = 0, Creases = 0;
+		int32 StepsAsBefore = 0; // by the limits this test had before the paved-join rule, to compare with older runs
 		double Worst = 0.0, WorstCrease = 0.0;
 		FString WorstAt;
+		FVector2d WorstP = FVector2d::ZeroVector;
 		double Along = SiteEveryM;
 		for (int32 k = 0; k < Line.Num(); ++k)
 		{
@@ -1176,17 +1240,25 @@ bool FOsdsTrackAcrossStepsTest::RunTest(const FString&)
 				// A crease (the apron meeting the banking) changes the slope for good; a step comes back to it.
 				const double SlopeIn = (Z[i - 1] - Z[i - 2]) / StepM, SlopeOut = (Z[i + 2] - Z[i + 1]) / StepM;
 				const double Crease = FMath::Abs(FMath::RadiansToDegrees(FMath::Atan(SlopeOut) - FMath::Atan(SlopeIn)));
-				WorstCrease = FMath::Max(WorstCrease, Crease);
-				if (Crease > MaxCreaseDeg) { ++Creases; bBad = true; }
+				if (Layer[i - 2] % 10 && Layer[i - 1] % 10 && Layer[i] % 10 && Layer[i + 1] % 10 && Layer[i + 2] % 10) WorstCrease = FMath::Max(WorstCrease, Crease);
+				// A crease counts where paved pieces meet (the paved-join rule); open ground (layer 0) may fold.
+				bool bPaved = true;
+				for (int32 j = i - 2; j <= i + 2; ++j) bPaved &= Layer[j] % 10 != 0;
+				if (bPaved && Crease > MaxCreaseDeg) { ++Creases; bBad = true; }
 				// On the racing surface 2 cm; beside it (apron, pit lane, infield) a road's shoulder drop is built
 				// on purpose (OsdsRoadSection::RuralShoulderDropM, 5 cm, and the seam clearance): 10 cm (estimate).
 				const double X = Lo + i * StepM;
-				const double Allowed = (!bOval || X >= Mapped[k] - Half + 1.5) ? MaxStepM : MaxApronStepM;
+				// Between two paved pieces (a pit entry, a connector, the apron) the car drives the join: 2 cm there too.
+				const bool bPavedJoin = Layer[i - 1] % 10 != 0 && Layer[i] % 10 != 0;
+				const double Allowed = (!bOval || bPavedJoin || X >= Mapped[k] - Half + 1.5) ? MaxStepM : MaxApronStepM;
+				const double AllowedBefore = (!bOval || X >= Mapped[k] - Half + 1.5) ? 0.02 : 0.10;
+				if (Off > AllowedBefore && FMath::Abs(SlopeOut - SlopeIn) * StepM <= 0.5 * Off) ++StepsAsBefore;
 				if (Off <= Allowed || FMath::Abs(SlopeOut - SlopeIn) * StepM > 0.5 * Off) continue;
 				++Steps; bBad = true;
 				if (Off > Worst)
 				{
 					Worst = Off;
+					WorstP = Line[k] + OutN[k] * X;
 					WorstAt = FString::Printf(TEXT("site %d (%.0f, %.0f) %.2f m out of the loop: %.3f m step, layers %d->%d, tiles %s->%s"), k, Line[k].X, Line[k].Y,
 						Lo + i * StepM, D - Trend, Layer[i - 1], Layer[i], *OsdsTileName(OnTile[i - 1]), *OsdsTileName(OnTile[i]));
 				}
@@ -1197,9 +1269,96 @@ bool FOsdsTrackAcrossStepsTest::RunTest(const FString&)
 				AddInfo(FString::Printf(TEXT("ACROSS PROFILE %s site %d:%s"), *T.Id, k, *Profile));
 			}
 		}
+		// Spots a drive felt a bump at: a 40 x 40 m square round each, sampled every 0.25 m along both
+		// axes, so a step along the lap shows as well as one across it. Every paved join there must meet
+		// the 2 cm rule (no apron allowance: the car drove it). OSDS_STEP_SPOTS adds "id:lat,lon;...".
+		// Bristol: a 7.5 cm step with 16 jolts in a visible race (2026-12-21), 36.514318, -82.256243.
+		TArray<FVector2d> SpotLL;   // lon, lat
+		{
+			FString Spots = TEXT("bristol:36.514318,-82.256243;") + FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_STEP_SPOTS"));
+			TArray<FString> Items;
+			Spots.ParseIntoArray(Items, TEXT(";"));
+			for (const FString& Item : Items)
+			{
+				FString SpotId, LatLon, LatS, LonS;
+				if (!Item.Split(TEXT(":"), &SpotId, &LatLon) || SpotId != T.Id || !LatLon.Split(TEXT(","), &LatS, &LonS)) continue;
+				SpotLL.Add(FVector2d(FCString::Atod(*LonS), FCString::Atod(*LatS)));
+			}
+		}
+		int32 SpotSteps = 0;
+		for (const FVector2d& LL : SpotLL)
+		{
+			const FVector2d C = (OsdsGeo::LonLatToTile(LL.X, LL.Y) - FVector2d(Home.X, Home.Y)) * Frame.TileSizeM;
+			constexpr int32 N = 160;
+			TArray<double> G;
+			G.SetNumUninitialized(N * N);
+			for (int32 j = 0; j < N; ++j) for (int32 i = 0; i < N; ++i)
+			{
+				double H = 0.0; int32 L = -1; FIntPoint Tl;
+				// Paved samples on the venue side of the wall only (the wall's top and the stands are not joins).
+				const FVector2d Q = C + FVector2d(i - N / 2, j - N / 2) * StepM;
+				const bool bHit = TopAt(Q, H, L, Tl) && L % 10 != 0 && (!bOval || OsdsTracks::InFromBottomEdge(TrackFrame, Q) > -2.0 * Half + WallClearM);
+				G[j * N + i] = bHit ? H : TNumericLimits<double>::Lowest();
+			}
+			double SpotWorst = 0.0;
+			FString SpotAt;
+			FVector2d SpotP = C;
+			int32 Count = 0;
+			for (int32 Axis = 0; Axis < 2; ++Axis) for (int32 a = 0; a < N; ++a) for (int32 b = 2; b + 2 < N; ++b)
+			{
+				auto ZAt = [&](int32 c) { return Axis == 0 ? G[a * N + c] : G[c * N + a]; };
+				const double Z0 = ZAt(b - 2), Z1 = ZAt(b - 1), Z2 = ZAt(b), Z3 = ZAt(b + 1), Z4 = ZAt(b + 2);
+				if (Z0 < -1e8 || Z1 < -1e8 || Z2 < -1e8 || Z3 < -1e8 || Z4 < -1e8) continue;
+				const double Jump = (Z2 - Z1) - 0.5 * ((Z1 - Z0) + (Z4 - Z3));
+				if (FMath::Abs(Jump) <= MaxStepM || FMath::Abs((Z4 - Z3) - (Z1 - Z0)) > 0.5 * FMath::Abs(Jump)) continue;
+				++Count;
+				if (FMath::Abs(Jump) > SpotWorst)
+				{
+					SpotWorst = FMath::Abs(Jump);
+					const FVector2d At = C + (Axis == 0 ? FVector2d(b - N / 2, a - N / 2) : FVector2d(a - N / 2, b - N / 2)) * StepM;
+					SpotP = At;
+					double Lon = 0.0, Lat = 0.0;
+					OsdsGeo::TileToLonLat(FVector2d(Home.X, Home.Y) + At / Frame.TileSizeM, Lon, Lat);
+					SpotAt = FString::Printf(TEXT(" worst %.3f m at %.6f, %.6f (%s)"), Jump, Lat, Lon, Axis == 0 ? TEXT("east-west") : TEXT("north-south"));
+				}
+			}
+			SpotSteps += Count;
+			AddInfo(FString::Printf(TEXT("SPOT %s %.6f, %.6f: %d steps over %.0f cm in 40 m%s"), *T.Id, LL.Y, LL.X, Count, MaxStepM * 100.0, *SpotAt));
+			if (Count > 0) AddInfo(FString::Printf(TEXT("SPOT %s worst step, carriageways there: %s"), *T.Id, *RibbonsAt(SpotP)));
+		}
+		// Counted apart: the ring's own steps compare with older runs, the spots and the streets are newer checks.
+		const int32 RingSteps = Steps;
+		if (RingSteps > 0) AddInfo(FString::Printf(TEXT("ACROSS %s worst step, carriageways there: %s"), *T.Id, *RibbonsAt(WorstP)));
+		Steps += SpotSteps;
+		// Inside the venue the track surface owns the ground: no street, service or access ribbon on an
+		// oval's racing surface (the Owner's screenshot: a dark street draped over the banking).
+		int32 Draped = 0;
+		FString DrapedAt;
+		if (bOval)
+		{
+			for (const TPair<FIntPoint, TSharedRef<FOsdsTileBuild>>& Pair : Built)
+			{
+				const FVector2d Shift = FVector2d(Pair.Key - Home) * Frame.TileSizeM;
+				for (const FOsdsRibbon& R : Pair.Value->Roads.Ribbons)
+				{
+					if (R.bTrack) continue;
+					for (const FOsdsRibbonStation& St : R.St)
+					{
+						if (St.bBridge) continue;
+						const double In = OsdsTracks::InFromBottomEdge(TrackFrame, St.C + Shift);
+						if (In >= -0.5 || In <= -2.0 * Half + 0.5) continue;
+						if (Draped++ == 0) DrapedAt = FString::Printf(TEXT(", first: a %s \"%s\" %.1f m up the surface in %s"), *R.Class, *R.Name, -In, *OsdsTileName(Pair.Key));
+					}
+				}
+			}
+			AddInfo(FString::Printf(TEXT("VENUE %s: %d street stations on the racing surface%s"), *T.Id, Draped, *DrapedAt));
+		}
+		Steps += Draped;
 		const FString Line2 = FString::Printf(TEXT("ACROSS %s: %d sites, %d steps over %.0f cm, %d holes, %d creases over %.0f deg (sharpest %.1f)%s%s"), *T.Id, Sites, Steps, MaxStepM * 100.0, Holes,
 			Creases, MaxCreaseDeg, WorstCrease, Steps ? TEXT(", worst step ") : TEXT(""), *WorstAt);
 		AddInfo(Line2);
+		AddInfo(FString::Printf(TEXT("ACROSS %s steps: %d round the lap (%d by the limits before 4.3), %d at drive spots, %d street stations on the racing surface"),
+			*T.Id, RingSteps, StepsAsBefore, SpotSteps, Draped));
 		TestTrue(Line2 + TEXT(": sites checked"), Sites > 0);
 		TestEqual(Line2, Steps + Holes + Creases, 0);
 	}

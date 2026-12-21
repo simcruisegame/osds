@@ -23,6 +23,8 @@ namespace OsdsSeamWeb
 		int32 Rows = 0;
 		/** Paint only: its height over the surface it lies on (cm); the builders' MarkLiftM. */
 		double LiftCm = 0.6;
+		/** A resolved paved region's faces (made by the pass itself, OsdsPaveRegion). */
+		bool bRegion = false;
 		TBitArray<> DeckRows{};
 		TBitArray<> GradedRows{};
 	};
@@ -45,6 +47,28 @@ namespace OsdsSeamWeb
 		TMultiMap<int32, FTriangle> Cells;
 		bool Height(int32 Cell, FVector2d P, double& OutM) const;
 	};
+
+	/**
+	 * The joins of a built Tile, counted on the faces that are drawn and driven (the pass on or off).
+	 * Two surfaces count as one level when they are less than 1.5 m apart, so a bridge over a road is no fault.
+	 */
+	struct FAudit
+	{
+		double OverlapM2 = 0.0;   // road faces lying over each other on one level
+		int32 Samples = 0;        // points looked at: every carriageway, every 1 m, five across
+		int32 Holes = 0;          // ... of them with no road face on the carriageway's level
+		int32 Steps = 0;          // jolts over 2 cm on a wheel line (OsdsRoadCheck::FindSteps)
+		double WorstStepCm = 0.0;
+		double PaintOffM2 = 0.0;  // markings with no pavement within 10 cm under them
+		int32 Regions = 0, Failed = 0;
+		FString OverlapAt, HoleAt, StepAt, PaintAt; // the worst (holes: the first): latitude, longitude, roads
+		FString ToString() const;
+	};
+	FAudit Audit(const FOsdsTileBuild& Build);
+	/** With osds.World.SeamWeb.Audit 1: one log line of a finished Tile's counters. */
+	void LogAudit(const FOsdsTileBuild& Build);
+	/** A place in words for a log line: latitude, longitude and the roads there. P is Tile-local cm. */
+	FString Place(const FOsdsTileBuild& Build, const FVector2d& P);
 
 	/** Sample once per Tile, before recording any ranges. */
 	bool Enabled();

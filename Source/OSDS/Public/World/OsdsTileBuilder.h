@@ -320,6 +320,9 @@ struct OSDS_API FOsdsTileBuild
 	double TransitionMs = 0.0; // the per-vertex Transition pass, for the frame-time report
 	double RecipeMs = 0.0;     // the ground recipe (OsdsGroundRecipe), on the worker
 	double SeamWebMs = 0.0;    // final pavement and ground reconciliation, on the worker
+	int32 SeamWebRegions = 0;  // paved regions the Seam Web resolved into one mesh
+	/** Paved regions it could not resolve (their old pieces stay): why, and where (latitude, longitude, road names). */
+	TArray<FString> SeamWebFailures;
 
 	// Road ends on this tile's edges (seam contracts for neighbours built later).
 	TArray<FOsdsSeamEnd> SeamEnds;

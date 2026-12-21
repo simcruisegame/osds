@@ -1,0 +1,263 @@
+// Copyright OSDS contributors. All Rights Reserved.
+
+#include "HAL/IConsoleManager.h"
+#include "Misc/AutomationTest.h"
+#include "World/OsdsRoadCheck.h"
+#include "World/OsdsSeamWeb.h"
+#include "World/OsdsTileBuilder.h"
+#include "World/OsdsTileData.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+/**
+ * Whole Tiles built from map rows where ways meet (a crossing, a T, two ways at a bend, a ramp's merge,
+ * a lot's aisles and a stub), with the Seam Web off and on. Every way is walked along its centre and
+ * along two wheel lines, every 5 cm, and round every node two ways share:
+ *   gap      the longest run with no road face under a way (pieces that the map connects): <= 5 cm
+ *   overlap  road faces lying over each other on one level: none (under 0.01 m^2 in all)
+ *   step     a height jump between neighbouring samples, or between two faces at one point: <= 2 cm
+ *   collision the start pick's road faces (the same faces the collision is made from) against the drawn mesh: <= 0.5 cm
+ */
+namespace OsdsWebJoinTest
+{
+	using ELayer = EOsdsTileLayer;
+	constexpr EAutomationTestFlags Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter;
+	constexpr double TileM = 200.0;
+	double Cross(FVector2d A, FVector2d B) { return A.X * B.Y - A.Y * B.X; }
+
+	struct FTop
+	{
+		const FOsdsMeshData& M;
+		TMap<FIntPoint, TArray<int32>> Bins;
+		static constexpr double BinCm = 200.0;
+		explicit FTop(const FOsdsMeshData& InM) : M(InM)
+		{
+			for (int32 I = 0; I < M.Indices.Num(); I += 3)
+			{
+				FBox2d Box(ForceInit);
+				for (int32 K = 0; K < 3; ++K) Box += FVector2d(M.Positions[M.Indices[I + K]]);
+				for (int32 Y = FMath::FloorToInt(Box.Min.Y / BinCm); Y <= FMath::FloorToInt(Box.Max.Y / BinCm); ++Y)
+				for (int32 X = FMath::FloorToInt(Box.Min.X / BinCm); X <= FMath::FloorToInt(Box.Max.X / BinCm); ++X)
+					Bins.FindOrAdd(FIntPoint(X, Y)).Add(I);
+			}
+		}
+		/** Heights (cm) of every upward road face at P (cm). */
+		void At(FVector2d P, TArray<double>& Out) const
+		{
+			Out.Reset();
+			const TArray<int32>* List = Bins.Find(FIntPoint(FMath::FloorToInt(P.X / BinCm), FMath::FloorToInt(P.Y / BinCm)));
+			if (!List) return;
+			for (int32 I : *List)
+			{
+				const FVector A = M.Positions[M.Indices[I]], B = M.Positions[M.Indices[I + 1]], C = M.Positions[M.Indices[I + 2]];
+				const double D = Cross(FVector2d(B - A), FVector2d(C - A));
+				if (D > -1.e-6) continue; // not looking up
+				const double U = Cross(P - FVector2d(A), FVector2d(C - A)) / D, V = Cross(FVector2d(B - A), P - FVector2d(A)) / D;
+				if (U < -1.e-6 || V < -1.e-6 || U + V > 1.0 + 1.e-6) continue;
+				Out.Add(A.Z + U * (B.Z - A.Z) + V * (C.Z - A.Z));
+			}
+		}
+	};
+
+	struct FMetrics { double GapCm = 0.0, OverlapM2 = 0.0, StepCm = 0.0, CollisionCm = 0.0; int32 Samples = 0; FString Where; };
+
+	double ConvexOverlap(TArray<FVector2d> Subject, const FVector2d* Clip)
+	{
+		// Sutherland-Hodgman of a triangle by another (both made counter-clockwise first).
+		for (int32 E = 0; E < 3 && Subject.Num() >= 3; ++E)
+		{
+			const FVector2d A = Clip[E], B = Clip[(E + 1) % 3];
+			TArray<FVector2d> In;
+			for (int32 I = 0; I < Subject.Num(); ++I)
+			{
+				const FVector2d P = Subject[I], Q = Subject[(I + 1) % Subject.Num()];
+				const double Dp = Cross(B - A, P - A), Dq = Cross(B - A, Q - A);
+				if (Dp >= 0.0) In.Add(P);
+				if ((Dp >= 0.0) != (Dq >= 0.0)) In.Add(P + (Q - P) * (Dp / (Dp - Dq)));
+			}
+			Subject = MoveTemp(In);
+		}
+		double Area = 0.0;
+		for (int32 I = 0; I < Subject.Num(); ++I) Area += Cross(Subject[I], Subject[(I + 1) % Subject.Num()]);
+		return 0.5 * FMath::Abs(Area);
+	}
+
+	FMetrics Measure(const FOsdsTileBuild& B, const FOsdsTileData& Data)
+	{
+		FMetrics R;
+		const FOsdsMeshData& M = B.Layer(ELayer::Asphalt);
+		const FTop Top(M);
+		TArray<double> Hs;
+		const double Side = TileM * 100.0;
+		// Which row ends are shared (a node of two ways) and which are free.
+		auto Shared = [&](const FVector2d& P, int32 Self)
+		{
+			for (int32 J = 0; J < Data.Roads.Num(); ++J)
+			{
+				if (J == Self) continue;
+				for (const FVector2d& Q : Data.Roads[J].Points) if (FVector2d::Distance(P, Q) < 1.e-6) return true;
+			}
+			return false;
+		};
+		auto Walk = [&](FVector2d From, FVector2d To, double Offset, const FString& Name)
+		{
+			const FVector2d D = (To - From).GetSafeNormal(), N(-D.Y, D.X);
+			const double Len = FVector2d::Distance(From, To);
+			double Run = 0.0, Prev = TNumericLimits<double>::Max();
+			for (double S = 0.0; S <= Len; S += 5.0)
+			{
+				const FVector2d P = From + D * S + N * Offset;
+				if (FMath::Min(P.X, P.Y) < 300.0 || FMath::Max(P.X, P.Y) > Side - 300.0) { Prev = TNumericLimits<double>::Max(); Run = 0.0; continue; }
+				++R.Samples;
+				Top.At(P, Hs);
+				if (Hs.IsEmpty())
+				{
+					Run += 5.0;
+					if (Run > R.GapCm) { R.GapCm = Run; R.Where = FString::Printf(TEXT("%s gap at (%.1f, %.1f) m"), *Name, P.X / 100.0, P.Y / 100.0); }
+					Prev = TNumericLimits<double>::Max();
+					continue;
+				}
+				Run = 0.0;
+				Hs.Sort();
+				// One level: the faces within 1 m of the lowest (a bridge above is another level).
+				double Lo = Hs[0], Hi = Hs[0];
+				for (double H : Hs) if (H - Lo < 100.0) Hi = H;
+				R.StepCm = FMath::Max(R.StepCm, Hi - Lo);
+				if (Prev != TNumericLimits<double>::Max() && FMath::Abs(Hi - Prev) < 100.0) R.StepCm = FMath::Max(R.StepCm, FMath::Abs(Hi - Prev));
+				Prev = Hi;
+				double Pick;
+				if (B.RoadTops && B.RoadTops->Top(P / 100.0, Pick)) R.CollisionCm = FMath::Max(R.CollisionCm, FMath::Abs(Pick * 100.0 - Hs.Last()));
+			}
+		};
+		for (int32 J = 0; J < Data.Roads.Num(); ++J)
+		{
+			const TArray<FVector2d>& Pts = Data.Roads[J].Points;
+			for (int32 K = 0; K + 1 < Pts.Num(); ++K)
+			{
+				FVector2d A = Pts[K] * Side, C = Pts[K + 1] * Side;
+				const FVector2d D = (C - A).GetSafeNormal();
+				// A free end is where the way stops (the ribbon may end a little short): skip its last 3 m.
+				if (K == 0 && !Shared(Pts[K], J)) A += D * 300.0;
+				if (K + 2 == Pts.Num() && !Shared(Pts[K + 1], J)) C -= D * 300.0;
+				for (double Offset : { 0.0, -150.0, 150.0 }) Walk(A, C, Offset, Data.Roads[J].Class);
+			}
+		}
+		// Overlap of the road layer's own faces, on one level.
+		for (const TPair<FIntPoint, TArray<int32>>& Bin : Top.Bins)
+		{
+			const TArray<int32>& L = Bin.Value;
+			for (int32 X = 0; X < L.Num(); ++X)
+			for (int32 Y = X + 1; Y < L.Num(); ++Y)
+			{
+				FVector2d T1[3], T2[3];
+				double Z1 = 0.0, Z2 = 0.0;
+				for (int32 K = 0; K < 3; ++K)
+				{
+					T1[K] = FVector2d(M.Positions[M.Indices[L[X] + K]]); Z1 += M.Positions[M.Indices[L[X] + K]].Z / 3.0;
+					T2[K] = FVector2d(M.Positions[M.Indices[L[Y] + K]]); Z2 += M.Positions[M.Indices[L[Y] + K]].Z / 3.0;
+				}
+				if (Cross(T1[1] - T1[0], T1[2] - T1[0]) > -1.e-6 || Cross(T2[1] - T2[0], T2[2] - T2[0]) > -1.e-6 || FMath::Abs(Z1 - Z2) > 100.0) continue;
+				// Count a pair once: in the bin holding the overlap's first corner.
+				const FVector2d Corner(FMath::Max(FMath::Min3(T1[0].X, T1[1].X, T1[2].X), FMath::Min3(T2[0].X, T2[1].X, T2[2].X)),
+					FMath::Max(FMath::Min3(T1[0].Y, T1[1].Y, T1[2].Y), FMath::Min3(T2[0].Y, T2[1].Y, T2[2].Y)));
+				if (FIntPoint(FMath::FloorToInt(Corner.X / FTop::BinCm), FMath::FloorToInt(Corner.Y / FTop::BinCm)) != Bin.Key) continue;
+				Swap(T1[1], T1[2]); Swap(T2[1], T2[2]); // counter-clockwise
+				R.OverlapM2 += ConvexOverlap({ T1[0], T1[1], T1[2] }, T2) * 1.e-4;
+			}
+		}
+		return R;
+	}
+
+	struct FWay { FString Class; TArray<FVector2d> Points; double WidthM = 8.0; int32 OneWay = 0; };
+
+	FOsdsTileData Place(const TArray<FWay>& Ways)
+	{
+		FOsdsTileData Data;
+		Data.Id = FIntPoint(18000, 26000);
+		Data.Grid = 8;
+		// A plane rising 3 m across the Tile and 1.5 m down it: every junction is on a grade.
+		for (int32 Y = 0; Y <= Data.Grid; ++Y)
+		for (int32 X = 0; X <= Data.Grid; ++X) Data.Heights.Add(20.f + 3.f * X / Data.Grid + 1.5f * Y / Data.Grid);
+		for (const auto& W : Ways)
+		{
+			FOsdsRoadRow& R = Data.Roads.AddDefaulted_GetRef();
+			R.Class = W.Class;
+			R.Points = W.Points;
+			R.WidthM = W.WidthM;
+			R.OneWay = W.OneWay;
+		}
+		return Data;
+	}
+
+	struct FSwitches
+	{
+		TArray<TPair<IConsoleVariable*, int32>> Saved;
+		explicit FSwitches(int32 Web)
+		{
+			for (const TCHAR* Name : { TEXT("osds.World.SeamWeb"), TEXT("osds.World.SeamWeb.Pave"), TEXT("osds.World.SeamWeb.Paint"), TEXT("osds.World.SeamWeb.Mesh") })
+			{
+				if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(Name))
+				{
+					Saved.Emplace(V, V->GetInt());
+					V->Set(FCString::Strcmp(Name, TEXT("osds.World.SeamWeb")) == 0 ? Web : 1, ECVF_SetByCode);
+				}
+			}
+		}
+		~FSwitches() { for (const auto& P : Saved) P.Key->Set(P.Value, ECVF_SetByCode); }
+	};
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWebJoins, "OSDS.World.SeamWeb.Joins", OsdsWebJoinTest::Flags)
+bool FOsdsWebJoins::RunTest(const FString& Parameters)
+{
+	using namespace OsdsWebJoinTest;
+	struct FCase { const TCHAR* Name; TArray<FWay> Ways; };
+	const TArray<FCase> Cases = {
+		{ TEXT("crossing"), {
+			FWay{ TEXT("primary"), { FVector2d(0.05, 0.5), FVector2d(0.95, 0.5) }, 12.0, 0 },
+			FWay{ TEXT("residential"), { FVector2d(0.5, 0.05), FVector2d(0.5, 0.5) }, 8.0, 0 },
+			FWay{ TEXT("residential"), { FVector2d(0.5, 0.5), FVector2d(0.5, 0.95) }, 8.0, 0 } } },
+		{ TEXT("tee"), {
+			FWay{ TEXT("secondary"), { FVector2d(0.05, 0.4), FVector2d(0.95, 0.6) }, 10.0, 0 },
+			FWay{ TEXT("residential"), { FVector2d(0.5, 0.5), FVector2d(0.45, 0.95) }, 7.0, 0 } } },
+		{ TEXT("bend"), {
+			FWay{ TEXT("tertiary"), { FVector2d(0.05, 0.3), FVector2d(0.5, 0.5) }, 9.0, 0 },
+			FWay{ TEXT("tertiary"), { FVector2d(0.5, 0.5), FVector2d(0.95, 0.35) }, 9.0, 0 } } },
+		{ TEXT("merge"), {
+			FWay{ TEXT("motorway"), { FVector2d(0.05, 0.5), FVector2d(0.95, 0.5) }, 11.0, 1 },
+			FWay{ TEXT("motorway_link"), { FVector2d(0.05, 0.62), FVector2d(0.55, 0.5) }, 5.0, 1 } } },
+		{ TEXT("lot"), {
+			FWay{ TEXT("residential"), { FVector2d(0.5, 0.05), FVector2d(0.5, 0.3), FVector2d(0.5, 0.45), FVector2d(0.5, 0.6), FVector2d(0.5, 0.75), FVector2d(0.5, 0.95) }, 8.0, 0 },
+			FWay{ TEXT("service"), { FVector2d(0.15, 0.45), FVector2d(0.5, 0.45) }, 6.0, 0 },
+			FWay{ TEXT("service"), { FVector2d(0.15, 0.6), FVector2d(0.5, 0.6) }, 6.0, 0 },
+			FWay{ TEXT("service"), { FVector2d(0.15, 0.45), FVector2d(0.15, 0.6) }, 6.0, 0 },
+			FWay{ TEXT("service"), { FVector2d(0.5, 0.75), FVector2d(0.52, 0.75) }, 4.0, 0 },
+			FWay{ TEXT("residential"), { FVector2d(0.5, 0.3), FVector2d(0.8, 0.12) }, 7.0, 0 } } },
+	};
+	for (const FCase& Case : Cases)
+	{
+		const FOsdsTileData Data = Place(Case.Ways);
+		FMetrics Off, On;
+		{
+			FSwitches S(0);
+			Off = Measure(*OsdsTileBuilder::Build(Data, TileM), Data);
+		}
+		{
+			FSwitches S(1);
+			const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, TileM);
+			On = Measure(*B, Data);
+			AddInfo(FString::Printf(TEXT("%s: Seam Web %.2f ms; %s"), Case.Name, B->SeamWebMs, *OsdsSeamWeb::Audit(*B).ToString()));
+			TestTrue(FString::Printf(TEXT("%s: a region was made"), Case.Name), B->SeamWebRegions > 0);
+			TestEqual(FString::Printf(TEXT("%s: no region failed (%s)"), Case.Name, *FString::Join(B->SeamWebFailures, TEXT("; "))), B->SeamWebFailures.Num(), 0);
+		}
+		AddInfo(FString::Printf(TEXT("%s off: gap %.0f cm, overlap %.2f m2, step %.1f cm, collision %.2f cm (%s)"), Case.Name, Off.GapCm, Off.OverlapM2, Off.StepCm, Off.CollisionCm, *Off.Where));
+		AddInfo(FString::Printf(TEXT("%s on: gap %.0f cm, overlap %.2f m2, step %.1f cm, collision %.2f cm, %d samples (%s)"), Case.Name, On.GapCm, On.OverlapM2, On.StepCm, On.CollisionCm, On.Samples, *On.Where));
+		TestTrue(FString::Printf(TEXT("%s: no gap over 5 cm where the map joins the ways (%s)"), Case.Name, *On.Where), On.GapCm <= 5.0);
+		TestTrue(FString::Printf(TEXT("%s: no road faces over each other (%.3f m2)"), Case.Name, On.OverlapM2), On.OverlapM2 <= 0.01);
+		TestTrue(FString::Printf(TEXT("%s: no step over 2 cm (%.2f cm)"), Case.Name, On.StepCm), On.StepCm <= 2.0);
+		TestTrue(FString::Printf(TEXT("%s: collision faces are the drawn faces (%.2f cm)"), Case.Name, On.CollisionCm), On.CollisionCm <= 0.5);
+	}
+	return true;
+}
+
+#endif

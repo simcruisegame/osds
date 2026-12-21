@@ -3,6 +3,7 @@
 #include "World/OsdsTracks.h"
 
 #include "Dom/JsonObject.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
@@ -14,6 +15,11 @@
 
 namespace
 {
+	// Off (4.3) until OSDS.Network.Tracks.AcrossSteps passes with it on: the first version of these rules left a
+	// 13 cm lip at Bristol's bottom edge (docs/transitions.md, Paved joins, rule 7).
+	TAutoConsoleVariable<int32> CVarOvalRules(TEXT("osds.World.OvalRules"), 0,
+		TEXT("1: on a banked oval only the lap owns the ground; pit links, road courses and streets yield to it. 0 (default): as in 4.2. Read when a Tile is built."));
+
 	double Smooth01(double T)
 	{
 		T = FMath::Clamp(T, 0.0, 1.0);
@@ -141,6 +147,7 @@ TArray<FOsdsTrack> OsdsTracks::Parse(const FString& Json, FString* OutError)
 				if (LL.Num() == 2) T.CourseLonLat.Add(FVector2d(LL[1]->AsNumber(), LL[0]->AsNumber()));
 			}
 		}
+		O->TryGetBoolField(TEXT("out_of_bounds_line"), T.bOutOfBoundsLine);
 		const TArray<TSharedPtr<FJsonValue>>* Loop = nullptr;
 		if (O->TryGetNumberField(TEXT("bank_turn_deg"), T.BankTurnDeg) && O->TryGetArrayField(TEXT("loop"), Loop) && Loop->Num() >= 8)
 		{
@@ -767,6 +774,25 @@ bool OsdsTracks::ApronAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& 
 	if (In < -2.0 * Half || In > SurfaceHoldM) return false;
 	OutWeight = 1.0 - Smooth01((In - ApronGroundM) / (SurfaceHoldM - ApronGroundM));
 	return OutWeight > 0.0;
+}
+
+bool OsdsTracks::OvalRulesOn()
+{
+	return CVarOvalRules.GetValueOnAnyThread() != 0;
+}
+
+double OsdsTracks::InFromBottomEdge(const FOsdsTrackFrame& Frame, const FVector2d& P)
+{
+	if (!Frame.Track || Frame.Loop.Num() < 3) return TNumericLimits<double>::Max();
+	const double Half = 0.5 * FMath::Max(Frame.Track->WidthM, 1.0);
+	double Dist = 0.0, Deg = 0.0, T = 0.0;
+	int32 K = 0;
+	FVector2d OutN;
+	if (!Frame.Nearest(P, Dist, OutN, &Deg, &K, &T)) return TNumericLimits<double>::Max();
+	const int32 N = Frame.Loop.Num() - 1;
+	const FVector2d On = FMath::Lerp(Frame.Loop[K], Frame.Loop[K + 1], T);
+	const double Mapped = Frame.MappedOut.Num() == N ? FMath::Lerp(Frame.MappedOut[K], Frame.MappedOut[(K + 1) % N], T) : 0.0;
+	return (Mapped - Half) - FVector2d::DotProduct(P - On, OutN);
 }
 
 double OsdsTracks::CrossRise(double MeanDeg, double SpreadDeg, double Half, double X)

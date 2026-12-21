@@ -309,6 +309,42 @@ bool FOsdsWebLayers::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWebCounters, "OSDS.World.SeamWeb.Counters", OsdsWebTest::Flags)
+bool FOsdsWebCounters::RunTest(const FString& Parameters)
+{
+	using namespace OsdsWebTest;
+	FWebFixture T;
+	const int32 Main = T.Road(5);
+	T.B.Roads.Ribbons[Main].Name = TEXT("Test Street");
+	// The carriageway is mapped from x 10 m to 60 m, 8 m wide, 1 m high; its mesh stops at 50 m.
+	for (double X : { 10.0, 60.0 })
+	{
+		FOsdsRibbonStation& St = T.B.Roads.Ribbons[Main].St.AddDefaulted_GetRef();
+		St.C = FVector2d(X, 20.0);
+		St.S = X - 10.0;
+		for (int32 C = 0; C < 5; ++C) St.Column(C) = 1.0;
+	}
+	T.Rect(Main, 1000, 1600, 5000, 2400, 100, 0);
+	T.Rect(Main, 1100, 1990, 1900, 2010, 100.6, 0, ELayer::Paint);
+	const FAudit Clean = Audit(T.B);
+	TestEqual(TEXT("one mesh does not overlap itself"), Clean.OverlapM2, 0.0, 0.001);
+	TestEqual(TEXT("no steps on it"), Clean.Steps, 0);
+	TestEqual(TEXT("its paint is on it"), Clean.PaintOffM2, 0.0, 0.001);
+	T.Rect(T.Road(2), 2000, 1600, 3000, 2400, 105, 1);                    // 80 m2 lying 5 cm on top
+	T.Rect(T.Road(7), 3500, 1000, 4500, 3000, 700, 0);                    // an overpass: another level
+	T.Rect(Main, 5200, 1990, 5400, 2010, 100.6, 0, ELayer::Paint);        // 0.4 m2 of paint over the hole
+	const FAudit A = Audit(T.B);
+	TestEqual(TEXT("overlap on one level, not under the overpass (m2)"), A.OverlapM2, 80.0, 0.01);
+	TestEqual(TEXT("points looked at"), A.Samples, 250);
+	TestEqual(TEXT("points with no road face"), A.Holes, 50);
+	TestTrue(TEXT("the 5 cm lip is a step"), A.Steps >= 2 && FMath::IsNearlyEqual(A.WorstStepCm, 5.0, 0.1));
+	TestEqual(TEXT("paint with no road under it (m2)"), A.PaintOffM2, 0.4, 0.001);
+	TestTrue(TEXT("places carry the road's name"), A.OverlapAt.Contains(TEXT("Test Street")) && A.HoleAt.Contains(TEXT("Test Street"))
+		&& A.StepAt.Contains(TEXT("Test Street")) && A.PaintAt.Contains(TEXT("Test Street")));
+	AddInfo(A.ToString());
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWebAssembly, "OSDS.World.SeamWeb.TileSwitch", OsdsWebTest::Flags)
 bool FOsdsWebAssembly::RunTest(const FString& Parameters)
 {
