@@ -241,6 +241,31 @@ const TArray<FString>& OsdsRaceSeries::ReferenceOrder()
 	return Data().RefOrder;
 }
 
+FString OsdsRaceSeries::ShownLength(const FOsdsRaceLength& Length)
+{
+	if (Length.Share <= 0.0) return FString::Printf(TEXT("Your own %d %s"), Length.Laps, Length.Laps == 1 ? TEXT("lap") : TEXT("laps"));
+	FString Full;
+	if (Length.IsTimed())
+	{
+		const int32 Minutes = FMath::RoundToInt32(Length.FullHours * 60.0);
+		if (Minutes >= 60) Full = FString::Printf(TEXT("%d %s"), Minutes / 60, Minutes / 60 == 1 ? TEXT("hour") : TEXT("hours"));
+		if (Minutes % 60 != 0) Full += FString::Printf(TEXT("%s%d minutes"), Full.IsEmpty() ? TEXT("") : TEXT(" "), Minutes % 60);
+	}
+	else
+	{
+		Full = FString::Printf(TEXT("%d %s"), Length.FullLaps, Length.FullLaps == 1 ? TEXT("lap") : TEXT("laps"));
+	}
+	const int32 Percent = FMath::RoundToInt32(100.0 * Length.Share);
+	return Percent >= 100 ? FString::Printf(TEXT("The full %s"), *Full) : FString::Printf(TEXT("%d%% of the full %s"), Percent, *Full);
+}
+
+FString OsdsRaceSeries::MenuNote(const FOsdsSeriesRules& Rules, const FOsdsRaceLength& Length)
+{
+	const FString Stages = FString::JoinBy(Length.StageEnds, TEXT(" and "), [](int32 S) { return FString::FromInt(S); });
+	return FString::Printf(TEXT("%s rules. %s%s. Choose it to change it."), *Rules.Short, *ShownLength(Length),
+		Length.StageEnds.Num() == 0 ? TEXT("") : *FString::Printf(TEXT(", %s %s"), Length.StageEnds.Num() == 1 ? TEXT("a stage ends on lap") : TEXT("stages end on laps"), *Stages));
+}
+
 int32 OsdsRaceSeries::FiaLaps(double DistanceKm, double LapKm)
 {
 	if (LapKm <= 0.0) return 1;

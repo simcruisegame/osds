@@ -13,8 +13,8 @@
  },
  "series": {
   "nascar": {
-   "name": "NASCAR Cup Series rules",
-   "short": "NASCAR",
+   "name": "Stock car rules",
+   "short": "Stock car",
    "event_series": "nascar_cup",
    "distance": "event",
    "fallback_miles": 228.0,
@@ -69,8 +69,8 @@
    }
   },
   "indycar": {
-   "name": "INDYCAR rules",
-   "short": "INDYCAR",
+   "name": "Open-wheel rules",
+   "short": "Open-wheel",
    "event_series": "indycar",
    "distance": "event",
    "fallback_miles": 210.0,
@@ -118,8 +118,8 @@
    }
   },
   "fia": {
-   "name": "FIA Formula One rules",
-   "short": "FIA",
+   "name": "Formula rules",
+   "short": "Formula",
    "event_series": "f1",
    "distance": "fia_305km",
    "fia_distance_km": 305.0,
@@ -165,8 +165,8 @@
    }
   },
   "imsa": {
-   "name": "IMSA rules",
-   "short": "IMSA",
+   "name": "Sports car rules",
+   "short": "Sports car",
    "event_series": "imsa",
    "distance": "event_time",
    "fallback_hours": 2.667,
@@ -206,7 +206,7 @@
    }
   },
   "club": {
-   "name": "Club racing rules (SCCA)",
+   "name": "Club rules",
    "short": "Club",
    "event_series": "",
    "distance": "reference",

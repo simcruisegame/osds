@@ -51,7 +51,8 @@ enum class EOsdsDistanceRule : uint8
 	Reference,
 };
 
-/** One series' race control (data/racing/series.json). */
+/** One series' race control (data/racing/series.json). Name and Short are the words players see: a plain race style
+ *  ("Stock car"), never a series' name; the rulebooks are in Cite. */
 struct OSDS_API FOsdsSeriesRules
 {
 	FString Id, Name, Short, EventSeries, SafetyCarName = TEXT("pace car");
@@ -112,7 +113,7 @@ struct OSDS_API FOsdsRaceLength
 	double TimeLimitS = 0.0, FullHours = 0.0;
 	TArray<int32> StageEnds, FullStageEnds;
 	bool bStageEstimate = false;
-	/** The real race it comes from, and why that one. */
+	/** The real race it comes from, and why that one: for the log and the tests, never shown to the player (ShownLength is). */
 	FString EventName, Source, Why;
 	int32 EventYear = 0;
 	bool IsTimed() const { return TimeLimitS > 0.0; }
@@ -144,6 +145,11 @@ namespace OsdsRaceSeries
 	 */
 	OSDS_API FOsdsRaceLength Length(const FOsdsSeriesRules& Rules, const TArray<FOsdsRaceEvent>& Events, const TArray<FString>& RefOrder, bool bOval,
 		double LapKm, int32 Percent, int32 CustomLaps);
+
+	/** The race's length in the player's words: "10% of the full 200 laps", "The full 12 hours", "Your own 20 laps". No event's name. */
+	OSDS_API FString ShownLength(const FOsdsRaceLength& Length);
+	/** The Length row's note in the track menu: the race style, the length and where the stages end. */
+	OSDS_API FString MenuNote(const FOsdsSeriesRules& Rules, const FOsdsRaceLength& Length);
 
 	/** The least number of whole laps that exceed DistanceKm (FIA B2.5.2). */
 	OSDS_API int32 FiaLaps(double DistanceKm, double LapKm);

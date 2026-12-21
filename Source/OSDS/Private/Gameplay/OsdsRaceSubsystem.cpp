@@ -49,7 +49,7 @@ namespace
 	TAutoConsoleVariable<int32> CVarRaceStart(TEXT("osds.Race.Start"), 0, TEXT("The start of a race: 0 as the series does at this kind of track (ovals roll, road courses stand), 1 standing, 2 rolling. An oval always rolls."));
 	TAutoConsoleVariable<float> CVarRaceCautionAt(TEXT("osds.Race.CautionAt"), 0.f, TEXT("Test drives: a caution at this race time (s) as if a car had stopped; 0 none. Command line -OsdsRaceCautionAt=S."));
 	TAutoConsoleVariable<int32> CVarRaceLaps(TEXT("osds.Race.Laps"), 20, TEXT("Laps of a race of one's own length (1-1000; used when osds.Race.Length is 0)."));
-	TAutoConsoleVariable<int32> CVarRaceLength(TEXT("osds.Race.Length"), 10, TEXT("A race's length: the share (%) of the real race at the track for the car's series (5, 10, 25, 50, 100), or 0 for osds.Race.Laps. Command line -OsdsRaceLength=P."));
+	TAutoConsoleVariable<int32> CVarRaceLength(TEXT("osds.Race.Length"), 10, TEXT("A race's length: the share (%) of the full race at the track for the car's race style (5, 10, 25, 50, 100), or 0 for osds.Race.Laps. Command line -OsdsRaceLength=P."));
 	TAutoConsoleVariable<float> CVarRaceScAt(TEXT("osds.Race.SafetyCarAt"), 0.f, TEXT("Test drives: the safety car at this race time (s); 0 none. -OsdsRaceScAt=S."));
 	TAutoConsoleVariable<float> CVarRaceVscAt(TEXT("osds.Race.VscAt"), 0.f, TEXT("Test drives: the virtual safety car at this race time (s); 0 none. -OsdsRaceVscAt=S."));
 	TAutoConsoleVariable<float> CVarRaceRedAt(TEXT("osds.Race.RedAt"), 0.f, TEXT("Test drives: the red flag at this race time (s); 0 none. -OsdsRaceRedAt=S."));

@@ -276,7 +276,7 @@ void FOsdsRaceControl::ProjectEnd(const TArray<FOsdsRcCar>& Cars, int32 LeaderLa
 		RaceLaps = GreenAt + Rules.OvertimeLaps;
 		++OvertimeAttempts;
 		bWhiteShown = false;
-		Tell(FString::Printf(TEXT("NASCAR Overtime (attempt %d): green, white, checkered. The race is now %d laps"), OvertimeAttempts, RaceLaps), EOsdsFlag::Yellow, -1, 6.f);
+		Tell(FString::Printf(TEXT("Overtime: two laps after the restart. The race is now %d laps"), RaceLaps), EOsdsFlag::Yellow, -1, 6.f);
 	}
 	else if (!Rules.bOvertime && RaceLaps <= GreenAt)
 	{

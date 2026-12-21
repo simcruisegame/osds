@@ -1025,9 +1025,9 @@ void AOsdsPlayerController::OpenTrackStart(int32 Row)
 	if (!Race) return;
 	const int32 Cars = FMath::Max(UOsdsRaceSubsystem::GetChosenCars(), 1), Laps = UOsdsRaceSubsystem::GetChosenLaps(), Level = UOsdsRaceSubsystem::GetChosenLevel();
 	enum { RowHotLap, RowRace, RowCars, RowDrivers, RowLength, RowLaps, RowDrive };
-	// The race's length here: a share of the real race of the car's series at this track (data/racing), or laps of one's own.
+	// The race's length here: a share of the full race of the car's style at this track (data/racing), or laps of one's own.
 	const int32 Percent = UOsdsRaceSubsystem::GetChosenLength();
-	FString LengthValue = Percent > 0 ? FString::Printf(TEXT("%d %%"), Percent) : FString(TEXT("Own laps")), LengthNote = TEXT("A share of the real race here. Choose it to change it."), RaceValue;
+	FString LengthValue = Percent > 0 ? FString::Printf(TEXT("%d%%"), Percent) : FString(TEXT("Own laps")), LengthNote = TEXT("A share of the full race here. Choose it to change it."), RaceValue;
 	{
 		const AOsdsVehicle* Mine = Cast<AOsdsVehicle>(GetPawn());
 		const AOsdsHUD* LenHud = Cast<AOsdsHUD>(GetHUD());
@@ -1039,9 +1039,7 @@ void AOsdsPlayerController::OpenTrackStart(int32 Row)
 			const FString CarId = Mine->GetVehicleMovement()->GetCarDefinition().Id;
 			const FOsdsRaceLength Len = UOsdsRaceSubsystem::LengthAt(*Track, CarId);
 			RaceValue = Len.IsTimed() ? FString::Printf(TEXT("%.0f min"), Len.TimeLimitS / 60.0) : FString::Printf(TEXT("%d %s"), Len.Laps, Len.Laps == 1 ? TEXT("lap") : TEXT("laps"));
-			LengthNote = FString::Printf(TEXT("%s rules. %s of %s%s. Choose it to change it."), *OsdsRaceSeries::RulesFor(OsdsRaceStart::ClassOf(CarId)).Short,
-				Percent > 0 ? *FString::Printf(TEXT("%d %%"), Percent) : TEXT("Your own laps instead"), *Len.EventName,
-				Len.StageEnds.Num() > 0 ? *FString::Printf(TEXT(", stages end on laps %s"), *FString::JoinBy(Len.StageEnds, TEXT(" and "), [](int32 S) { return FString::FromInt(S); })) : TEXT(""));
+			LengthNote = OsdsRaceSeries::MenuNote(OsdsRaceSeries::RulesFor(OsdsRaceStart::ClassOf(CarId)), Len);
 		}
 	}
 	if (RaceValue.IsEmpty()) RaceValue = FString::Printf(TEXT("%d %s"), Laps, Laps == 1 ? TEXT("lap") : TEXT("laps"));
