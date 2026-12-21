@@ -57,8 +57,8 @@ namespace
 		O->TryGetStringField(TEXT("safety_car_name"), R.SafetyCarName);
 		const FString Dist = O->GetStringField(TEXT("distance"));
 		R.Distance = Dist == TEXT("event") ? EOsdsDistanceRule::Event : Dist == TEXT("event_time") ? EOsdsDistanceRule::EventTime
-			: Dist == TEXT("fia_305km") ? EOsdsDistanceRule::Fia305 : EOsdsDistanceRule::Reference;
-		O->TryGetNumberField(TEXT("fia_distance_km"), R.FiaDistanceKm);
+			: Dist == TEXT("fixed_305km") ? EOsdsDistanceRule::Fia305 : EOsdsDistanceRule::Reference;
+		O->TryGetNumberField(TEXT("fixed_distance_km"), R.FiaDistanceKm);
 		O->TryGetNumberField(TEXT("fallback_hours"), R.FallbackHours);
 		O->TryGetNumberField(TEXT("fallback_miles"), R.FallbackMiles);
 		O->TryGetBoolField(TEXT("stages"), R.bStages);

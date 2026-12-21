@@ -169,6 +169,7 @@ namespace OsdsWebJoinTest
 		return R;
 	}
 
+	// Class is the map data's own word (FOsdsRoadNetwork::IsDrivableClass): a residential street is "minor".
 	struct FWay { FString Class; TArray<FVector2d> Points; double WidthM = 8.0; int32 OneWay = 0; FString Surface; };
 
 	FOsdsTileData Place(const TArray<FWay>& Ways)
@@ -217,24 +218,24 @@ bool FOsdsWebJoins::RunTest(const FString& Parameters)
 	const TArray<FCase> Cases = {
 		{ TEXT("crossing"), {
 			FWay{ TEXT("primary"), { FVector2d(0.05, 0.5), FVector2d(0.95, 0.5) }, 12.0, 0 },
-			FWay{ TEXT("residential"), { FVector2d(0.5, 0.05), FVector2d(0.5, 0.5) }, 8.0, 0 },
-			FWay{ TEXT("residential"), { FVector2d(0.5, 0.5), FVector2d(0.5, 0.95) }, 8.0, 0 } } },
+			FWay{ TEXT("minor"), { FVector2d(0.5, 0.05), FVector2d(0.5, 0.5) }, 8.0, 0 },
+			FWay{ TEXT("minor"), { FVector2d(0.5, 0.5), FVector2d(0.5, 0.95) }, 8.0, 0 } } },
 		{ TEXT("tee"), {
 			FWay{ TEXT("secondary"), { FVector2d(0.05, 0.4), FVector2d(0.95, 0.6) }, 10.0, 0 },
-			FWay{ TEXT("residential"), { FVector2d(0.5, 0.5), FVector2d(0.45, 0.95) }, 7.0, 0 } } },
+			FWay{ TEXT("minor"), { FVector2d(0.5, 0.5), FVector2d(0.45, 0.95) }, 7.0, 0 } } },
 		{ TEXT("bend"), {
 			FWay{ TEXT("tertiary"), { FVector2d(0.05, 0.3), FVector2d(0.5, 0.5) }, 9.0, 0 },
 			FWay{ TEXT("tertiary"), { FVector2d(0.5, 0.5), FVector2d(0.95, 0.35) }, 9.0, 0 } } },
 		{ TEXT("merge"), {
 			FWay{ TEXT("motorway"), { FVector2d(0.05, 0.5), FVector2d(0.95, 0.5) }, 11.0, 1 },
-			FWay{ TEXT("motorway_link"), { FVector2d(0.05, 0.62), FVector2d(0.55, 0.5) }, 5.0, 1 } } },
+			FWay{ TEXT("motorway"), { FVector2d(0.05, 0.62), FVector2d(0.55, 0.5) }, 5.0, 1 } } },
 		{ TEXT("lot"), {
-			FWay{ TEXT("residential"), { FVector2d(0.5, 0.05), FVector2d(0.5, 0.3), FVector2d(0.5, 0.45), FVector2d(0.5, 0.6), FVector2d(0.5, 0.75), FVector2d(0.5, 0.95) }, 8.0, 0 },
+			FWay{ TEXT("minor"), { FVector2d(0.5, 0.05), FVector2d(0.5, 0.3), FVector2d(0.5, 0.45), FVector2d(0.5, 0.6), FVector2d(0.5, 0.75), FVector2d(0.5, 0.95) }, 8.0, 0 },
 			FWay{ TEXT("service"), { FVector2d(0.15, 0.45), FVector2d(0.5, 0.45) }, 6.0, 0 },
 			FWay{ TEXT("service"), { FVector2d(0.15, 0.6), FVector2d(0.5, 0.6) }, 6.0, 0 },
 			FWay{ TEXT("service"), { FVector2d(0.15, 0.45), FVector2d(0.15, 0.6) }, 6.0, 0 },
 			FWay{ TEXT("service"), { FVector2d(0.5, 0.75), FVector2d(0.52, 0.75) }, 4.0, 0 },
-			FWay{ TEXT("residential"), { FVector2d(0.5, 0.3), FVector2d(0.8, 0.12) }, 7.0, 0 } } },
+			FWay{ TEXT("minor"), { FVector2d(0.5, 0.3), FVector2d(0.8, 0.12) }, 7.0, 0 } } },
 	};
 	for (const FCase& Case : Cases)
 	{
@@ -249,7 +250,10 @@ bool FOsdsWebJoins::RunTest(const FString& Parameters)
 			const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, TileM);
 			On = Measure(*B, Data);
 			AddInfo(FString::Printf(TEXT("%s: Seam Web %.2f ms; %s"), Case.Name, B->SeamWebMs, *OsdsSeamWeb::Audit(*B).ToString()));
-			TestTrue(FString::Printf(TEXT("%s: a region was made"), Case.Name), B->SeamWebRegions > 0);
+			TestTrue(FString::Printf(TEXT("%s: every way was built"), Case.Name), B->Roads.Ribbons.Num() > 0 && !Case.Ways.ContainsByPredicate([](const FWay& W) { return !FOsdsRoadNetwork::IsDrivableClass(W.Class); }));
+			// Two ways of one street that meet at a bend are chained into one ribbon: nothing to join.
+			if (B->Roads.Ribbons.Num() > 1) TestTrue(FString::Printf(TEXT("%s: a region was made"), Case.Name), B->SeamWebRegions > 0);
+			else TestEqual(FString::Printf(TEXT("%s: only the bend is one ribbon"), Case.Name), FString(Case.Name), FString(TEXT("bend")));
 			TestEqual(FString::Printf(TEXT("%s: no region failed (%s)"), Case.Name, *FString::Join(B->SeamWebFailures, TEXT("; "))), B->SeamWebFailures.Num(), 0);
 		}
 		AddInfo(FString::Printf(TEXT("%s off: gap %.0f cm, overlap %.2f m2, step %.1f cm, collision %.2f cm (%s)"), Case.Name, Off.GapCm, Off.OverlapM2, Off.StepCm, Off.CollisionCm, *Off.Where));
@@ -269,7 +273,7 @@ bool FOsdsWebJoinSurface::RunTest(const FString& Parameters)
 	// A gravel street ends on a paved road: after the join each face is still what its own road is.
 	const FOsdsTileData Data = Place({
 		FWay{ TEXT("primary"), { FVector2d(0.05, 0.5), FVector2d(0.95, 0.5) }, 12.0, 0 },
-		FWay{ TEXT("residential"), { FVector2d(0.5, 0.5), FVector2d(0.5, 0.95) }, 8.0, 0, TEXT("unpaved") } });
+		FWay{ TEXT("minor"), { FVector2d(0.5, 0.5), FVector2d(0.5, 0.95) }, 8.0, 0, TEXT("unpaved") } });
 	FSwitches S(1);
 	const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, TileM);
 	const FOsdsMeshData& M = B->Layer(ELayer::Asphalt);
@@ -303,7 +307,7 @@ bool FOsdsWebTimeLimit::RunTest(const FString& Parameters)
 	if (!TestNotNull(TEXT("the time limit's console variable"), Limit)) return false;
 	const FOsdsTileData Data = Place({
 		FWay{ TEXT("primary"), { FVector2d(0.05, 0.5), FVector2d(0.95, 0.5) }, 12.0, 0 },
-		FWay{ TEXT("residential"), { FVector2d(0.5, 0.05), FVector2d(0.5, 0.95) }, 8.0, 0 } });
+		FWay{ TEXT("minor"), { FVector2d(0.5, 0.05), FVector2d(0.5, 0.95) }, 8.0, 0 } });
 	AddExpectedMessagePlain(TEXT("a paved region keeps its old pieces"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 0);
 	FSwitches S(1);
 	const float Was = Limit->GetFloat();

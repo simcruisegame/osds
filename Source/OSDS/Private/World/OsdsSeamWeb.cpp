@@ -1110,14 +1110,18 @@ FString Place(const FOsdsTileBuild& B, const FVector2d& P)
 	const double Side = FMath::Max(B.TileSizeM, 1.0) * 100.0;
 	double Lon = 0.0, Lat = 0.0;
 	OsdsGeo::TileToLonLat(FVector2d(B.Tile.X + P.X / Side, B.Tile.Y + P.Y / Side), Lon, Lat);
-	// The roads whose edge is within 5 m, nearest station by station, each named once.
+	// The roads whose edge is within 5 m, measured to the line between stations, each named once.
 	TArray<FString> Names;
 	for (const FOsdsRibbon& R : B.Roads.Ribbons)
 	{
 		bool bNear = false;
-		for (const FOsdsRibbonStation& St : R.St)
+		for (int32 I = 0; I < R.St.Num() && !bNear; ++I)
 		{
-			if (FPoint::Distance(St.C * 100.0, P) < (St.HalfW + 5.0) * 100.0) { bNear = true; break; }
+			const FOsdsRibbonStation& A = R.St[I];
+			const FOsdsRibbonStation& C = R.St[FMath::Min(I + 1, R.St.Num() - 1)];
+			const FPoint D = C.C - A.C, Q = P / 100.0 - A.C;
+			const double T = D.SizeSquared() > 1.e-9 ? FMath::Clamp(FPoint::DotProduct(Q, D) / D.SizeSquared(), 0.0, 1.0) : 0.0;
+			bNear = FPoint::Distance(Q, D * T) < FMath::Lerp(A.HalfW, C.HalfW, T) + 5.0;
 		}
 		if (bNear) Names.AddUnique(!R.Name.IsEmpty() ? R.Name : (!R.Ref.IsEmpty() ? R.Ref : TEXT("unnamed ") + R.Class));
 	}
