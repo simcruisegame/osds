@@ -120,6 +120,8 @@ public:
 	const FOsdsRaceControl& GetControl() const { return Control; }
 	/** The flag the player sees now (race control's; the white and checkered flags are the HUD's own). */
 	EOsdsFlag GetPlayerFlag() const;
+	/** One steady line for the race card while the player may not pass: which car to follow, or what a reset waits for. Else empty. */
+	FString GetSteadyLine() const;
 	/** Race control's messages, the newest last, with the race time each came (the board on the HUD). */
 	const TArray<TPair<double, FString>>& GetBoard() const { return Board; }
 	/** The start the menu offers (0 as the series does, 1 standing, 2 rolling; saved). -OsdsRaceStart wins for a run. */
@@ -188,6 +190,8 @@ private:
 		FOsdsRaceDriver Driver;
 		FString Name;
 		FLinearColor Paint = FLinearColor::White;
+		/** What the player calls the colour it wears ("blue"). */
+		FString Colour;
 		bool bPlayer = false;
 		/** Time added by race control's penalties (s). */
 		double PenaltyS = 0.0;
@@ -265,7 +269,13 @@ private:
 	void UpdateRacerPlace(FRacer& R);
 	/** The player's track limits this frame (after UpdateRacerPlace). */
 	void UpdateTrackLimits(FRacer& R, float Dt);
+	/** Shown at once: the answer to the driver's own button. */
 	void Tell(const FRacer& R, const FString& Text, float Seconds) const;
+	/** A race message: it waits its turn. */
+	void Tell(const FRacer& R, EOsdsRaceMessage Kind, const FString& Text, float Seconds) const;
+	void ClearMessages() const;
+	/** "the blue 12", or "the pace car": what the player follows in the line. */
+	FString FollowName() const;
 	/** The other cars and the pace car, for a reset of R's car. */
 	TArray<FOsdsResetCar> ResetCars(const FRacer& R) const;
 	/** The track's inside edge, a car's half width in: metres left of its centre (the infield's side: left on a lap run anticlockwise). */

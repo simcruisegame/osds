@@ -9,6 +9,7 @@
 #include "Gameplay/OsdsDriverShaping.h"
 #include "Gameplay/OsdsHaptics.h"
 #include "Gameplay/OsdsHoldRestart.h"
+#include "Gameplay/OsdsRaceMessages.h"
 #include "Gameplay/OsdsVehicleControl.h"
 #include "Gameplay/OsdsWheelDevice.h"
 #include "OsdsPlayerController.generated.h"
@@ -65,6 +66,9 @@ public:
 	EOsdsRumbleBackend GetRumbleBackend() const { return RumbleBackend; }
 
 	void ShowMessage(const FString& Text, float Seconds = 3.f);
+	/** A race message, which waits its turn on the HUD (AOsdsHUD::ShowRaceMessage), and none left of a race. */
+	void ShowRaceMessage(EOsdsRaceMessage Kind, const FString& Text, float Seconds);
+	void ClearRaceMessages();
 	/** The gearbox refused a shift: the pad buzzes twice. */
 	void NotifyShiftRefused() { Haptics.NotifyShiftRefused(); }
 

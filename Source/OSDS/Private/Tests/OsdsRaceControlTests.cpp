@@ -145,7 +145,7 @@ bool FOsdsRaceControlOvertimeTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("one to go"), F.Rc.IsLastLap());
 		F.Rc.Green(F.Clock);
 		F.Lap();  // 20: the leader crosses the overtime line (the start/finish line) under green
-		TestTrue(TEXT("told it is past the overtime line"), F.Said(TEXT("past the overtime line")));
+		TestTrue(TEXT("told it is past the overtime line"), F.Said(TEXT("the next yellow or the finish ends the race")));
 		F.Rc.ForceNeutral(EOsdsNeutral::Caution, false, F.Cars, 1);
 		TestTrue(TEXT("a caution after the overtime line ends the race"), F.Rc.EndsUnderCaution());
 		TestEqual(TEXT("no further attempt"), F.Rc.GetOvertimeAttempts(), 1);

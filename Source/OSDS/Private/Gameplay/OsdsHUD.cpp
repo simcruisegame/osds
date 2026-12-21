@@ -98,6 +98,8 @@ namespace
 	}
 }
 
+static TAutoConsoleVariable<int32> CVarHudMessageQueue(TEXT("osds.Hud.MessageQueue"), 1, TEXT("1: race messages wait their turn, 2.5 s each at least, the most urgent first. 0: each replaces the last at once."));
+
 AOsdsHUD::AOsdsHUD()
 {
 	bShowHUD = true;
@@ -120,10 +122,59 @@ void AOsdsHUD::ShowMessage(const FString& Text, float Seconds)
 {
 	Message = Text;
 	MessageTime = Seconds;
+	MessageShownS = 0.f;
+	bRaceMessage = false;
 	if (!Text.IsEmpty())
 	{
 		WakeTime = FMath::Max(WakeTime, 3.f);
 	}
+	else
+	{
+		RaceMessages.Clear();
+	}
+}
+
+void AOsdsHUD::ShowRaceMessage(EOsdsRaceMessage Kind, const FString& Text, float Seconds)
+{
+	if (CVarHudMessageQueue.GetValueOnGameThread() == 0)
+	{
+		ShowMessage(Text, Seconds);
+		return;
+	}
+	RaceMessages.Add(Kind, Text, Seconds);
+	WakeTime = FMath::Max(WakeTime, 3.f);
+}
+
+void AOsdsHUD::ClearRaceMessages()
+{
+	RaceMessages.Clear();
+	if (!bRaceMessage) return;
+	Message.Reset();
+	bRaceMessage = false;
+}
+
+void AOsdsHUD::StepMessages(float DeltaTimeS)
+{
+	const AOsdsPlayerController* Controller = Cast<AOsdsPlayerController>(PlayerOwner);
+	const bool bAnswer = !bRaceMessage && MessageTime > 0.f;
+	// The race's messages wait behind an answer and behind a menu.
+	RaceMessages.Step(DeltaTimeS, bAnswer || (Controller && Controller->IsOverlayOpen()));
+	if (bAnswer)
+	{
+		MessageTime -= DeltaTimeS;
+		MessageShownS += DeltaTimeS;
+		if (MessageTime <= 0.f || (RaceMessages.HasAny() && MessageShownS >= FOsdsRaceMessages::MinShownS))
+		{
+			MessageTime = 0.f;
+			Message.Reset();
+		}
+		return;
+	}
+	const FString& Shown = RaceMessages.GetShown();
+	if (!bRaceMessage && Shown.IsEmpty()) return;
+	Message = Shown;
+	MessageTime = 0.f;
+	bRaceMessage = !Shown.IsEmpty();
 }
 
 void AOsdsHUD::SampleVehicle(float DeltaTimeS)
@@ -192,14 +243,7 @@ void AOsdsHUD::DrawHUD()
 	const double Now = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.0;
 	const float DeltaTimeS = LastDrawTime < 0.0 ? 1.f / 60.f : static_cast<float>(FMath::Clamp(Now - LastDrawTime, 0.0, 0.25));
 	LastDrawTime = Now;
-	if (MessageTime > 0.f)
-	{
-		MessageTime -= DeltaTimeS;
-		if (MessageTime <= 0.f)
-		{
-			Message.Reset();
-		}
-	}
+	StepMessages(DeltaTimeS);
 	WakeTime = FMath::Max(0.f, WakeTime - DeltaTimeS);
 	const float Scale = Canvas->ClipY / 900.f;
 	if (const AOsdsSportJetPawn* Jet = Cast<AOsdsSportJetPawn>(PlayerOwner ? PlayerOwner->GetPawn() : nullptr))

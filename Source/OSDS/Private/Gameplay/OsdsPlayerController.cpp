@@ -242,6 +242,17 @@ void AOsdsPlayerController::ShowMessage(const FString& Text, float Seconds)
 	}
 }
 
+void AOsdsPlayerController::ShowRaceMessage(EOsdsRaceMessage Kind, const FString& Text, float Seconds)
+{
+	UE_LOG(LogOsdsShell, Display, TEXT("%s"), *Text);
+	if (AOsdsHUD* Hud = GetSimHUD()) Hud->ShowRaceMessage(Kind, Text, Seconds);
+}
+
+void AOsdsPlayerController::ClearRaceMessages()
+{
+	if (AOsdsHUD* Hud = GetSimHUD()) Hud->ClearRaceMessages();
+}
+
 FOsdsRawControls AOsdsPlayerController::ReadRawControls() const
 {
 	FOsdsRawControls Raw;

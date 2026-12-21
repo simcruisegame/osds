@@ -135,6 +135,24 @@ bool FOsdsRaceNamesShownTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRaceMessagesShortTest, "OSDS.Gameplay.RaceMessages.TextsAreShort", NamesTestFlags)
+bool FOsdsRaceMessagesShortTest::RunTest(const FString& Parameters)
+{
+	if (!TestTrue(TEXT("data/racing loads"), OsdsRaceSeries::EnsureLoaded())) return false;
+	TSet<FString> Texts;
+	for (const EOsdsRaceCarClass Class : { EOsdsRaceCarClass::StockCar, EOsdsRaceCarClass::OvalOpenWheel, EOsdsRaceCarClass::Formula, EOsdsRaceCarClass::SportsCar, EOsdsRaceCarClass::Road })
+	{
+		for (const bool bOval : { true, false }) Texts.Append(AllMessages(OsdsRaceSeries::RulesFor(Class), bOval));
+	}
+	for (const FString& Text : Texts)
+	{
+		const FString Shown = Text.Replace(TEXT("{car}"), TEXT("the safety car"));
+		AddInfo(Shown);
+		TestTrue(FString::Printf(TEXT("'%s' is %d letters"), *Shown, Shown.Len()), Shown.Len() <= FOsdsRaceMessages::MaxLetters);
+	}
+	return Texts.Num() > 10;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRaceNamesLengthTest, "OSDS.Gameplay.RaceNames.LengthIsAShareOfTheFullRace", NamesTestFlags)
 bool FOsdsRaceNamesLengthTest::RunTest(const FString& Parameters)
 {
