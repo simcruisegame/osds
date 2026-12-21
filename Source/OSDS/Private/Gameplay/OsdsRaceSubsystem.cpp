@@ -1477,7 +1477,8 @@ void UOsdsRaceSubsystem::UpdateRacerPlace(FRacer& R)
 			&& OsdsRaceRules::IsOnLastLap(R.Laps, RaceLaps, R.LapStartS, WhiteFlagAtS, bFlagOut))
 		{
 			R.bToldLastLap = true;
-			Tell(R, EOsdsRaceMessage::Flag, Control.GetRules().bWhiteFlagLastLap ? TEXT("White flag: last lap") : TEXT("Last lap"), 3.f);
+			// An order, not a flag: it does not change the track's state, so it may not drop a yellow that still waits.
+			Tell(R, EOsdsRaceMessage::Order, Control.GetRules().bWhiteFlagLastLap ? TEXT("White flag: last lap") : TEXT("Last lap"), 3.f);
 		}
 	}
 	else if (R.LastS < 0.25 * L && R.S > 0.75 * L)

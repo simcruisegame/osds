@@ -729,8 +729,9 @@ void FOsdsRaceControl::Update(double Clock, double Dt, const TArray<FOsdsRcCar>&
 	{
 		bTimeUp = true;
 		RaceLaps = FMath::Max(Cars[Leader].Laps + 1, 1);
+		// An order, not a flag: a waiting yellow stays.
 		Tell(Rules.bWhiteFlagLastLap ? TEXT("Time is up. White flag: the leader is on the last lap.") : TEXT("Time is up. The leader is on the last lap."),
-			Rules.bWhiteFlagLastLap ? EOsdsFlag::White : EOsdsFlag::None, EOsdsRaceMessage::Flag, -1, 5.f);
+			Rules.bWhiteFlagLastLap ? EOsdsFlag::White : EOsdsFlag::None, EOsdsRaceMessage::Order, -1, 5.f);
 	}
 	if (Cars[Leader].Laps > LastLeaderLaps)
 	{

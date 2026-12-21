@@ -5,6 +5,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Gameplay/OsdsRaceControl.h"
+#include "Gameplay/OsdsRaceMessages.h"
 #include "Gameplay/OsdsRaceSeries.h"
 
 namespace
@@ -506,6 +507,23 @@ bool FOsdsRaceControlTimedTest::RunTest(const FString& Parameters)
 	F.Cars[1].Laps = 4;
 	F.Step(101.0);
 	TestTrue(TEXT("time up"), F.Rc.IsTimeUp());
+	// The words go through the queue behind a yellow that still waits: both are shown.
+	const FOsdsRcEvent* Told = F.Events.FindByPredicate([](const FOsdsRcEvent& E) { return E.Text.StartsWith(TEXT("Time is up")); });
+	if (!TestNotNull(TEXT("the driver is told"), Told)) return false;
+	FOsdsRaceMessages Queue;
+	Queue.Add(EOsdsRaceMessage::News, TEXT("news"), 3.0);
+	Queue.Step(0.1);
+	Queue.Add(EOsdsRaceMessage::Flag, TEXT("yellow"), 5.0);
+	Queue.Step(0.1);
+	Queue.Add(Told->Say, Told->Text, Told->Seconds, Told->ExpireS);
+	bool bYellow = false, bTime = false;
+	for (int32 i = 0; i < 100; ++i)
+	{
+		Queue.Step(0.1);
+		bYellow |= Queue.GetShown() == TEXT("yellow");
+		bTime |= Queue.GetShown() == Told->Text;
+	}
+	TestTrue(TEXT("a waiting yellow is not dropped by it"), bYellow && bTime);
 	TestEqual(TEXT("the leader's next crossing ends it"), F.Rc.GetRaceLaps(), 5);
 	return true;
 }
