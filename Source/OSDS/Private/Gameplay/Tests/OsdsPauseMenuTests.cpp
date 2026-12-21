@@ -268,12 +268,14 @@ bool FOsdsUpscalerChoiceTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("the engine's own by default"), FOsdsGraphics::UpscalerChoice(), EOsdsUpscalerChoice::Engine);
 	TestFalse(TEXT("frame generation is off by default"), OsdsPreferences::GetBool(TEXT("frame_gen"), false));
 
+	// A size this run was given from outside (the command line, the console) wins over the presets: nothing to check then.
+	const IConsoleVariable* Size = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"));
+	const bool bSizeIsOurs = Size && static_cast<uint32>(Size->GetFlags() & ECVF_SetByMask) <= static_cast<uint32>(ECVF_SetByGameSetting);
+	if (!bSizeIsOurs) AddInfo(TEXT("the picture size is forced in this run: not checked"));
 	FOsdsGraphics::SetUpscalerChoice(EOsdsUpscalerChoice::Fsr);
 	TestEqual(TEXT("FSR is saved"), FOsdsGraphics::UpscalerChoice(), EOsdsUpscalerChoice::Fsr);
 	if (Fsr) TestTrue(TEXT("FSR draws where this PC can run it"), (Fsr->GetInt() != 0) == FOsdsGraphics::IsFsrAvailable());
-	// The preset decides the picture size with FSR too, not the plugin's own quality mode; a size typed in the console wins over both.
-	const IConsoleVariable* Size = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"));
-	const bool bSizeIsOurs = Size && static_cast<uint32>(Size->GetFlags() & ECVF_SetByMask) <= static_cast<uint32>(ECVF_SetByCode);
+	// The preset decides the picture size with FSR too, not the plugin's own quality mode.
 	auto SizeIsThePresets = [&](const TCHAR* What)
 	{
 		if (bSizeIsOurs) TestEqual(What, Size->GetFloat(), FOsdsGraphics::Spec(FOsdsGraphics::Current()).ScreenPercentage, 0.01f);
