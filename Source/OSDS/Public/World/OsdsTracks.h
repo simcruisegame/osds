@@ -59,6 +59,9 @@ struct OSDS_API FOsdsTrack
 	bool IsConcreteAt(double Lon, double Lat, double CurvaturePerM) const;
 	/** Years since the surface was laid, at Year (negative when not known). */
 	double SurfaceAgeYears(int32 Year) const { return RepaveYear > 0 ? FMath::Max(Year - RepaveYear, 0) + 0.5 : -1.0; }
+	/** The double yellow out-of-bounds line at the bottom of the banking ("out_of_bounds_line": NASCAR enforces it
+	 * at Daytona, Talladega and Atlanta only; elsewhere the bottom edge is a white line). */
+	bool bOutOfBoundsLine = false;
 	/** Banked: the oval's loop (lon, lat; counter-clockwise on the map) and its published banking. */
 	bool bBanked = false;
 	double BankTurnDeg = 0.0, BankFrontDeg = 0.0, BankBackDeg = 0.0;
@@ -221,6 +224,18 @@ namespace OsdsTracks
 	 * between ribbons, meets them with no dip or step.
 	 */
 	OSDS_API bool ApronAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& Surface, const FVector2d& P, double& OutZ, double& OutWeight);
+
+	/** osds.World.OvalShelf: the ground outside an oval's top edge follows ShelfAt. */
+	OSDS_API bool OvalShelfOn();
+	/** Outside an oval's top edge (its wall, the walkway, the stands' front): the top edge's height, held level and then
+	 *  eased out (OutWeight 1 to 0). False inside the top edge and beyond the ease. */
+	OSDS_API bool ShelfAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& Surface, const FVector2d& P, double& OutZ, double& OutWeight);
+
+	/** osds.World.OvalRules (read once per Tile): the lap owns a banked oval's ground; pit links, road courses and streets yield. */
+	OSDS_API bool OvalRulesOn();
+
+	/** Metres from the oval's bottom edge in toward the infield at P (negative: up the racing surface). */
+	OSDS_API double InFromBottomEdge(const FOsdsTrackFrame& Frame, const FVector2d& P);
 
 	/** The not-affiliated line of the menu and docs/tracks.md. */
 	inline const TCHAR* Disclaimer = TEXT("OSDS is not affiliated with or endorsed by any track or racing series.");

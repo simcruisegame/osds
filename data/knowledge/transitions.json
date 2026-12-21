@@ -33,6 +33,10 @@
   "fia-appendix-o": {
    "title": "FIA International Sporting Code, Appendix O (circuit licensing): run-off area between the racing surface and the first line of protection",
    "url": "https://www.fia.com/sites/default/files/appendix_o_2025_published_15.01.2025.pdf"
+  },
+  "aashto-gb": {
+   "title": "AASHTO, A Policy on Geometric Design of Highways and Streets (Green Book), 7th ed. 2018, 3.3.5 cross slope: rollover between adjacent lanes 4 % at most, lane to shoulder 8 %",
+   "url": "https://store.transportation.org/Common/DownloadContentFiles?id=1714"
   }
  },
  "transitions": {
@@ -796,6 +800,41 @@
      }
     ]
    }
+  }
+ },
+ "paved_joins": {
+  "about": "One rule wherever two paved pieces meet (race track and apron, pit road entry and exit, track and infield or access roads, street junctions, merges, ramps): the pieces share one continuous surface along the join, with matching heights; no overlapping blend slab shows on top (the piece that yields lies under the other); no step and no grade break a tyre feels; the collision is the visible surface. yield_under_m and venue_clear_m act only with osds.World.OvalRules (off in 4.3). Format and use: docs/transitions.md, Paved joins. Enforced by OSDS.Network.Tracks.AcrossSteps (tracks) and OSDS.World.EdgeSteps (streets).",
+  "max_step_m": {
+   "value": 0.02,
+   "source": "(estimate) a 2 cm step is the most a tyre does not feel as a bump at speed"
+  },
+  "max_apron_step_m": {
+   "value": 0.1,
+   "source": "(estimate) off the racing surface, on the apron and pit lane"
+  },
+  "max_rollover_pct": {
+   "value": 4.0,
+   "source": "[aashto-gb] 3.3.5: algebraic difference in cross slope between adjacent travel lanes"
+  },
+  "max_crease_deg": {
+   "value": 30.0,
+   "source": "(estimate) a fold in the surface across the track sharper than this is a slope break, not a join"
+  },
+  "yield_under_m": {
+   "value": 0.02,
+   "source": "(estimate) the yielding piece (a pit lane on the racing surface) lies this far under the other, never coplanar"
+  },
+  "apron_round_m": {
+   "value": 4.0,
+   "source": "(estimate) below an oval's bottom edge the banking rounds off to level over this"
+  },
+  "apron_hold_m": {
+   "value": 15.0,
+   "source": "(estimate) the apron and pit lane hold the oval's surface this far inside its bottom edge"
+  },
+  "venue_clear_m": {
+   "value": 0.5,
+   "source": "(estimate) inside a race venue a street whose edge comes this close to the racing surface is cut there; the track owns the ground"
   }
  }
 }
