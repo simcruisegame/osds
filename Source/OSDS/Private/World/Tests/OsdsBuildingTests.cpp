@@ -418,6 +418,29 @@ bool FOsdsTownBuildingsTest::RunTest(const FString& Parameters)
 		Switch->Set(1, ECVF_SetByCode);
 		TestFalse(TEXT("the edge: two towers on this side make it town"), TwoTowers(0.0).Homes.Contains(0));
 		TestTrue(TEXT("the middle: two towers do not"), TwoTowers(210.0).Homes.Contains(0));
+
+		// The shops too: three within 50 m count for four by the edge, and two do not. No building is within 12 m of one.
+		auto NearShops = [&Look](double ShiftM, int32 Shops)
+		{
+			FOsdsTileData Data;
+			Data.Id = FIntPoint(15727, 24400); // central Iowa
+			const double Side = OsdsGeo::TileSizeMetres(OsdsGeo::TileRowLatitudeDeg(Data.Id.Y));
+			const double X0 = Side - 10.0 - ShiftM, Y0 = 0.5 * Side;
+			FOsdsBuildingRow& Row = Data.Buildings.AddDefaulted_GetRef();
+			Row.Ring = { FVector2d(X0 - 6.0, Y0 - 5.0) / Side, FVector2d(X0 + 6.0, Y0 - 5.0) / Side, FVector2d(X0 + 6.0, Y0 + 5.0) / Side, FVector2d(X0 - 6.0, Y0 + 5.0) / Side };
+			Row.Centre = FVector2d(X0, Y0) / Side;
+			Row.HeightM = 5.0;
+			const FVector2d At[] = { FVector2d(-35.0, 0.0), FVector2d(-25.0, -25.0), FVector2d(-25.0, 25.0) };
+			for (int32 k = 0; k < Shops; ++k)
+			{
+				FOsdsPoi& Poi = Data.Pois.AddDefaulted_GetRef();
+				Poi.Unit = (FVector2d(X0, Y0) + At[k]) / Side; Poi.Name = TEXT("place"); Poi.Kind = TEXT("cafe");
+			}
+			return Look(Data);
+		};
+		TestFalse(TEXT("the edge: three shops on this side make it town"), NearShops(0.0, 3).Homes.Contains(0));
+		TestTrue(TEXT("the edge: two shops do not"), NearShops(0.0, 2).Homes.Contains(0));
+		TestTrue(TEXT("the middle: three shops do not"), NearShops(210.0, 3).Homes.Contains(0));
 	}
 
 	// Brick's colours: every brick palette passes, the glass palette's blues and common paints do not.

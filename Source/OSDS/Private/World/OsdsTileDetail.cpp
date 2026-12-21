@@ -1367,7 +1367,8 @@ namespace OsdsTileDetail
 		// estimates, set on real tiles: none changed in the Ankeny and Gilbert suburbs, all did in downtown Seattle
 		// and San Francisco). More mapped homes than that nearby leave it a house. A use on the map always wins.
 		// A tile knows only its own buildings, so by its edge the counts shrink with the share of the circle that lies on
-		// the tile, never under two. (A shop it touches across the edge is still not seen: that needs the neighbour's rows,
+		// the tile, never under two. The suburbs and cities above were checked with the full counts, before this: how many
+		// suburban homes by an edge it changes is not measured. (A shop it touches across the edge is still not seen: that needs the neighbour's rows,
 		// and asking for them only where they are loaded would change a building with the order the tiles come in.)
 		constexpr double AnnexM2 = 60.0, AnnexHeightM = 3.2; // a kiosk, a stair head, a lobby: one storey (estimates)
 		const bool bTownRules = CVarTownBuildings.GetValueOnAnyThread() != 0;
