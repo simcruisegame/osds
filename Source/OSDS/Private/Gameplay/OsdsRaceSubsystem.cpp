@@ -1136,7 +1136,7 @@ TArray<FOsdsRcCar> UOsdsRaceSubsystem::ControlCars() const
 		C.bRetired = false;
 		const bool bHuman = R.bPlayer && !IsDrivingPlayer();
 		C.bStopped = (bHuman ? PlayerStoppedS : R.StuckS) > FOsdsCaution::StoppedS;
-		C.bOff = R.OffS > 2.0;
+		C.bOff = R.OffS > FOsdsCaution::OffSeenS;
 		C.bRejoining = R.RejoinS >= 0.0;
 		// Not yet allowed to pass: before the green, and on a road course until past the line (INDYCAR 7.7.1.3, FIA B5.10.9 b).
 		C.bPassLocked = Phase == EOsdsRacePhase::Pacing || (bRollUsed && !Roll.MayPass(R.Laps > R.GreenLaps));
@@ -1757,16 +1757,15 @@ void UOsdsRaceSubsystem::DriveRacer(FRacer& R, float Dt)
 	// A car held still by the red flag is not stuck.
 	R.StuckS = (R.SpeedMps < 2.0 && RaceClock > 6.0 && R.Driver.GetSpeedCapMps() > 0.0) ? R.StuckS + Dt : 0.0;
 	R.OffS = (FMath::Abs(LineOff + R.LateralM) > 0.5 * WidthM + 6.0 || Car->GetActorUpVector().Z < 0.4) ? R.OffS + Dt : 0.0;
-	if (R.StuckS > (bHeld ? 15.0 : 6.0) || R.OffS > 5.0)
+	if (FOsdsSafeReset::IsRaceCarDue(R.StuckS, R.OffS, bHeld))
 	{
 		const bool bSafe = CVarRaceSafeReset.GetValueOnGameThread() != 0;
 		double PutS = R.S;
 		if (bSafe)
 		{
-			// The same check as the player's reset: a gap, or 8 s of waiting for one; then the inside edge.
+			// The same check as the player's reset: a gap, or 4 s of waiting for one; then the inside edge.
 			const TArray<FOsdsResetCar> Others = ResetCars(R);
-			R.ResetWaitS += Dt;
-			if (R.ResetWaitS < FOsdsSafeReset::MaxWaitS && !FOsdsSafeReset::IsFree(R.S, L, Others)) return;
+			if (!FOsdsSafeReset::StepRaceCar(Dt, R.ResetWaitS, R.S, L, Others)) return;
 			PutS = FOsdsSafeReset::ClearSpot(R.S, InsideEdgeM(), L, Others);
 		}
 		else
@@ -1780,7 +1779,7 @@ void UOsdsRaceSubsystem::DriveRacer(FRacer& R, float Dt)
 		PoseAt(PutS, bSafe ? InsideEdgeM() : 0.0, !bSafe, P, D);
 		if (PlaceCar(*Car, P, D, R.LastZCm, 6.0))
 		{
-			UE_LOG(LogOsdsRace, Display, TEXT("RACE %s put back on the track at %.0f m (%s)"), *R.Name, R.S, R.OffS > 5.0 ? TEXT("off") : TEXT("stuck"));
+			UE_LOG(LogOsdsRace, Display, TEXT("RACE %s put back on the track at %.0f m (%s)"), *R.Name, R.S, R.OffS > FOsdsSafeReset::OffDueS ? TEXT("off") : TEXT("stuck"));
 			R.StuckS = R.OffS = 0.0;
 			R.ResetWaitS = 0.0;
 			R.RejoinS = bSafe ? 0.0 : -1.0;

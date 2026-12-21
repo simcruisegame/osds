@@ -15,13 +15,20 @@ struct OSDS_API FOsdsResetCar
 /**
  * Putting a car back on the track in a race without dropping it in front of another: it waits, up to MaxWaitS,
  * until no car would reach the spot within ReachS at its present speed and none is within NearM of it; then it goes back anyway.
- * The player's car and the race cars follow the same check. Pure C++ (no world); the numbers are estimates.
+ * The player's car and the race cars follow the same check; a race car waits RaceCarWaitS at most. Pure C++ (no world); the numbers are estimates.
  */
 struct OSDS_API FOsdsSafeReset
 {
 	static constexpr double MaxWaitS = 8.0;
 	static constexpr double ReachS = 4.0;
 	static constexpr double NearM = 12.0;
+	/** A race car is put back after this long stopped (s, estimate), stopped close behind another car, or off the track. */
+	static constexpr double StuckDueS = 6.0;
+	static constexpr double HeldDueS = 15.0;
+	static constexpr double OffDueS = 5.0;
+	/** A race car's own longest wait: shorter than the player's, so that it is back before race control's local yellow
+	 *  becomes a full caution (FOsdsRaceControl::LocalToFullS after the car is seen stopped or off). */
+	static constexpr double RaceCarWaitS = 4.0;
 	/** Nose to middle and tail to middle of two cars (m): taken off the distance of a car coming. */
 	static constexpr double CarLengthM = 5.0;
 
@@ -29,6 +36,11 @@ struct OSDS_API FOsdsSafeReset
 	static bool IsFree(double S, double LapM, const TArray<FOsdsResetCar>& Others);
 	/** S, or the nearest point behind it where no car stands on the spot itself (the wait ran out with a car there). */
 	static double ClearSpot(double S, double LateralM, double LapM, const TArray<FOsdsResetCar>& Others);
+
+	/** A race car's time to be put back has come. bHeld: a car close ahead holds it up. */
+	static bool IsRaceCarDue(double StuckS, double OffS, bool bHeld) { return StuckS > (bHeld ? HeldDueS : StuckDueS) || OffS > OffDueS; }
+	/** One frame of a due race car's wait (WaitS, kept by the caller): true when it goes back now. */
+	static bool StepRaceCar(double Dt, double& WaitS, double S, double LapM, const TArray<FOsdsResetCar>& Others);
 
 	/** The driver asks to be put back (asking again while waiting changes nothing). */
 	void Ask()

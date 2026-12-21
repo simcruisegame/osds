@@ -7,6 +7,7 @@
 #include "Gameplay/OsdsRaceControl.h"
 #include "Gameplay/OsdsRaceReset.h"
 #include "Gameplay/OsdsRaceSeries.h"
+#include "Gameplay/OsdsRaceStart.h"
 #include "Math/RandomStream.h"
 
 namespace
@@ -75,6 +76,58 @@ bool FOsdsRaceSafeResetTest::RunTest(const FString& Parameters)
 	}
 	TestEqual(TEXT("no car put back less than 4 s ahead of another"), TooClose, 0);
 	TestTrue(FString::Printf(TEXT("most resets find a gap (%d of 100 waited it out)"), RanOut), RanOut < 50);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRaceResetBeforeCautionTest, "OSDS.Gameplay.Race.ResetComesBeforeTheCaution", ResetTestFlags)
+bool FOsdsRaceResetBeforeCautionTest::RunTest(const FString& Parameters)
+{
+	if (!TestTrue(TEXT("data/racing loads"), OsdsRaceSeries::EnsureLoaded())) return false;
+	const double Lap = 1000.0, Dt = 1.0 / 60.0;
+	// A race car stops, on the track or off it, and the pack never leaves a gap: the reset's timer and race control's together.
+	for (const EOsdsRaceCarClass Class : { EOsdsRaceCarClass::Formula, EOsdsRaceCarClass::SportsCar })
+	{
+		for (const bool bOff : { false, true })
+		{
+			for (const bool bPutBack : { true, false })
+			{
+				TArray<FOsdsRcCar> Cars;
+				for (int32 i = 0; i < 3; ++i)
+				{
+					FOsdsRcCar C;
+					C.Laps = 3;
+					C.S = 700.0 - 200.0 * i;
+					C.SpeedMps = 40.0;
+					C.PlanMps = 60.0;
+					Cars.Add(C);
+				}
+				Cars[2].SpeedMps = 0.0;
+				FOsdsResetCar Near;
+				Near.S = Cars[2].S + 5.0;
+				FOsdsRaceLength Length;
+				Length.Share = 1.0;
+				Length.Laps = Length.FullLaps = 40;
+				FOsdsRaceControl Rc;
+				Rc.Reset(OsdsRaceSeries::RulesFor(Class), Length, false, Lap, { 0, 1, 2 }, 20.0);
+				double Clock = 0.0, StuckS = 0.0, OffS = 0.0, WaitS = 0.0;
+				bool bBack = false;
+				while (Clock < 20.0 && !bBack && !Rc.IsNeutral())
+				{
+					// As in UOsdsRaceSubsystem::TickRacing: race control first, then the driver.
+					Clock += Dt;
+					Cars[2].bStopped = StuckS > FOsdsCaution::StoppedS;
+					Cars[2].bOff = OffS > FOsdsCaution::OffSeenS;
+					Rc.Update(Clock, Dt, Cars);
+					StuckS += Dt;
+					OffS += bOff ? Dt : 0.0;
+					bBack = bPutBack && FOsdsSafeReset::IsRaceCarDue(StuckS, OffS, false) && FOsdsSafeReset::StepRaceCar(Dt, WaitS, Cars[2].S, Lap, { Near });
+				}
+				const FString Case = FString::Printf(TEXT("class %d, %s, at %.1f s"), int32(Class), bOff ? TEXT("off the track") : TEXT("on the track"), Clock);
+				if (bPutBack) TestTrue(TEXT("back before any caution: ") + Case, bBack && !Rc.IsNeutral());
+				else TestTrue(TEXT("never put back, it does bring one: ") + Case, Rc.IsNeutral());
+			}
+		}
+	}
 	return true;
 }
 

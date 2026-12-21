@@ -146,6 +146,8 @@ public:
 	static constexpr int32 YellowLaps = 1;
 	/** A car stopped this long on the track brings out the caution (s, estimate). */
 	static constexpr double StoppedS = 3.0;
+	/** A car off the track this long counts as off (s, estimate). */
+	static constexpr double OffSeenS = 2.0;
 
 	/** A new race: cautions only on ovals and only in a race long enough. */
 	void Reset(int32 InRaceLaps, bool bOval);
