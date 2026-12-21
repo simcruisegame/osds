@@ -128,11 +128,11 @@ function Add-CaseResults($Cases, $Findings, $Numbers, $Frames, $Ran) {
         foreach ($R in @($S.runs)) {
             $Tag = "$($R.road) $($R.kmh) km/h AI $(if ($R.ai) { 'on' } else { 'off' })"
             $Numbers['world'] += "| $Name | $Tag lead / holes / road pop-in | $($R.lead_m) m, $($R.lead_s) s / $($R.holes) / $($R.popin_spikes) | - / 0 / 0 | $(if ([int]$R.holes + [int]$R.popin_spikes) { 'FAIL' } else { 'ok' }) |"
-            $Numbers['picture'] += "| $Name | $Tag frame median / p95 / hitches over 2x median | $($R.frame_median_ms) / $($R.frame_p95_ms) ms / $($R.hitches_2x) | - / 33.3 ms / 0 | $(if ([double]$R.frame_p95_ms -gt 33.3 -or [int]$R.hitches_2x -gt 0) { 'FAIL' } else { 'ok' }) |"
+            $Numbers['picture'] += "| $Name | $Tag frame median / p95 / hitches over 2x median | $($R.frame_median_ms) / $($R.frame_p95_ms) ms / $($R.hitches_2x) | - / $script:MaxFrameP95Ms ms / 0 | $(if ([double]$R.frame_p95_ms -gt $script:MaxFrameP95Ms -or [int]$R.hitches_2x -gt 0) { 'FAIL' } else { 'ok' }) |"
             if ([int]$R.holes) { & $Add 'world' 'P1' $Tag "$Name\review\" "$($R.holes) holes in the world ahead" }
             if ([int]$R.popin_spikes) { & $Add 'world' 'P2' $Tag "$Name\review\" "$($R.popin_spikes) pop-in spikes on the road ahead" }
             if ([int]$R.hitches_2x) { & $Add 'picture' 'P2' $Tag "$Name\game.log" "$($R.hitches_2x) frames over 2x the median" }
-            if ([double]$R.frame_p95_ms -gt 33.3) { & $Add 'picture' 'P1' $Tag "$Name\game.log" "frame p95 $($R.frame_p95_ms) ms" }
+            if ([double]$R.frame_p95_ms -gt $script:MaxFrameP95Ms) { & $Add 'picture' 'P1' $Tag "$Name\game.log" "frame p95 $($R.frame_p95_ms) ms" }
         }
         # AI workers on against off on the same road and speed: p95 no more than 0.5 ms higher on the Dragon, no extra hitches.
         foreach ($G in (@($S.runs) | Group-Object { "$($_.road) $($_.kmh)" })) {
@@ -233,7 +233,7 @@ function Write-ReleaseReports {
             if ($Reasons -match 'slow-frames-[^,]*|hitches-[^,]*') { Add-Finding 'picture' 'P1' $R '-' "$Rel\game.log" $Matches[0] }
             if ($Reasons -match 'missing-scans-[^,]*|scans-not-loaded[^,]*') { Add-Finding 'picture' 'P1' $R '-' "$Rel\game.log" "$($Matches[0]): the walls or the lawn lack their photo scans (scripts\fetch-cc0.ps1)" }
             if ($Reasons -match 'white-sky-[^,]*|flash-frames-[^,]*') { Add-Finding 'picture' 'P2' $R '-' "$Rel\video.mp4" $Matches[0] }
-            $Numbers['picture'] += "| $Rel | frame p95 / hitches (display: $(if ($Visible) { 'windowed (visible), about +1 ms against off screen' } else { 'off screen' })) | $($Pre.frame_p95_ms) ms / $($Pre.hitches_over_100ms) | 33.3 ms / 0 | $(if ([double]$Pre.frame_p95_ms -gt 33.3 -or [int]$Pre.hitches_over_100ms -gt 0) { 'FAIL' } else { 'ok' })$(if ($Disturb.Count) { ', DISTURBED' }) |"
+            $Numbers['picture'] += "| $Rel | frame p95 / hitches (display: $(if ($Visible) { 'windowed (visible), about +1 ms against off screen' } else { 'off screen' })) | $($Pre.frame_p95_ms) ms / $($Pre.hitches_over_100ms) | $script:MaxFrameP95Ms ms / $script:MaxHitches | $(if ([double]$Pre.frame_p95_ms -gt $script:MaxFrameP95Ms -or [int]$Pre.hitches_over_100ms -gt $script:MaxHitches) { 'FAIL' } else { 'ok' })$(if ($Disturb.Count) { ', DISTURBED' }) |"
             # World: the road, pop-in, the start.
             if ($Reasons -match 'road-steps-[^,]*|road-gaps-[^,]*|jolts-at-tile-borders-[^,]*') { Add-Finding 'world' 'P2' $R '-' "$Rel\review\" $Matches[0] }
             if ($Reasons -match 'tile-pop-in-[^,]*|car-pop-in-[^,]*') { Add-Finding 'world' 'P2' $R '-' "$Rel\review\" $Matches[0] }

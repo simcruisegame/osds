@@ -47,13 +47,14 @@ Write-ReleaseReports -RunDir $RunDir -Rows $Rows -Commit $Commit -Seed $Seed -Pa
 # Off-screen reruns of DISTURBED places (<place>-rerun folders): their frame times.
 $Reruns = @(Get-ChildItem $RunDir -Directory -Filter '*-rerun' -ErrorAction SilentlyContinue | Sort-Object Name)
 if ($Reruns.Count) {
-    $Sec = @('', '## Rerun off screen (the DISTURBED places)', '', 'Each DISTURBED place ran again off screen, frame times only, with the same settings (Ultra 75 %, 1920x1080, dynamic resolution off, no cockpit test). Limit: frame p95 50 ms; a window costs about 1 ms of p95 against off screen.', '',
-        '| Place | Car | Frame p95 in the run (ms) | Frame p95 rerun off screen (ms) | Frames over 50 ms / hitches | Drive judge (rerun) |', '|---|---|---|---|---|---|')
+    $Sec = @('', '## Rerun off screen (the DISTURBED places)', '', "Each DISTURBED place ran again off screen, frame times only, with the same settings (Ultra 75 %, 1920x1080, dynamic resolution off, no cockpit test). Limits: frame p95 $script:MaxFrameP95Ms ms, frames over 100 ms $script:MaxHitches; a window costs about 1 ms of p95 against off screen.", '',
+        '| Place | Car | Frame p95 in the run (ms) | Frame p95 rerun off screen (ms) | Frames over 50 ms / hitches | Frame times | Drive judge (rerun) |', '|---|---|---|---|---|---|---|')
     foreach ($Rr in $Reruns) {
         $Place = $Rr.Name -replace '-rerun$', ''
         $O = if (Test-Path (Join-Path $RunDir "$Place\preflight.json")) { Get-Content (Join-Path $RunDir "$Place\preflight.json") -Raw | ConvertFrom-Json } else { $null }
         $N = if (Test-Path (Join-Path $Rr.FullName 'preflight.json')) { Get-Content (Join-Path $Rr.FullName 'preflight.json') -Raw | ConvertFrom-Json } else { $null }
-        $Sec += "| $Place | $(if ($N) { $N.car } else { '-' }) | $(if ($O) { $O.frame_p95_ms } else { '-' }) (DISTURBED) | $(if ($N) { $N.frame_p95_ms } else { 'no result' }) | $(if ($N) { "$($N.frames_over_50ms) / $($N.hitches_over_100ms)" } else { '-' }) | $(if ($N) { "$($N.result) $($N.reasons)" } else { '-' }) |"
+        $Times = if ($N -and [double]$N.frame_p95_ms -le $script:MaxFrameP95Ms -and [int]$N.hitches_over_100ms -le $script:MaxHitches) { 'ok' } else { 'FAIL' }
+        $Sec += "| $Place | $(if ($N) { $N.car } else { '-' }) | $(if ($O) { $O.frame_p95_ms } else { '-' }) (DISTURBED) | $(if ($N) { $N.frame_p95_ms } else { 'no result' }) | $(if ($N) { "$($N.frames_over_50ms) / $($N.hitches_over_100ms)" } else { '-' }) | $Times | $(if ($N) { "$($N.result) $($N.reasons)" } else { '-' }) |"
     }
     Add-Content -Encoding utf8 (Join-Path $RunDir 'summary.md') ($Sec -join "`r`n")
     Add-Content -Encoding utf8 (Join-Path $RunDir 'teams\picture.md') ($Sec -join "`r`n")

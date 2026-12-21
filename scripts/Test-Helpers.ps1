@@ -357,6 +357,17 @@ try {
     Assert-That ((Get-Content (Join-Path $ReleaseDir 'summary.md') -Raw) -match 'Verdict: \*\*FAIL\*\*') 'a cooked package without its photo scans fails the release test'
     [void](Get-ReleaseSummary (New-ReleasePlace 'slow' 'FAIL' 'slow-frames-p95-41.0ms' 41))
     Assert-That ((Get-Content (Join-Path $ReleaseDir 'teams\release.md') -Raw) -notmatch 'drive judge says') 'a reason that a team owns is not reported twice'
+    # The rebuilt report states the gate's own limits, and judges each rerun by them.
+    Get-ChildItem $ReleaseDir -Directory | Where-Object { $_.Name -ne 'teams' } | Remove-Item -Recurse -Force
+    [void](New-ReleasePlace 'busy' 'PASS' 'ok' 48); [void](New-ReleasePlace 'busy-rerun' 'FAIL' 'slow-frames-p95-42.0ms' 42)
+    [void](New-ReleasePlace 'calm' 'PASS' 'ok' 48); [void](New-ReleasePlace 'calm-rerun' 'PASS' 'ok' 30)
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'rebuild-release-report.ps1') $ReleaseDir | Out-Null
+    foreach ($Page in 'summary.md', 'teams\picture.md') {
+        $Text = Get-Content (Join-Path $ReleaseDir $Page) -Raw
+        Assert-That ($Text -match 'Limits: frame p95 33\.3 ms, frames over 100 ms 0;' -and $Text -notmatch 'p95 50 ms') "$Page of a rebuilt report names the 33.3 ms limit"
+        Assert-That ($Text -match '\| busy \|[^\r\n]*\| 42 \| 0 / 0 \| FAIL' -and $Text -match '\| calm \|[^\r\n]*\| 30 \| 0 / 0 \| ok') "$Page fails a rerun at 42 ms and passes one at 30 ms"
+    }
+    Assert-That ((Get-Content (Join-Path $PSScriptRoot 'ReleaseReport.ps1') -Raw) -notmatch '33\.3') 'ReleaseReport.ps1 types no limit of its own'
 } finally { Remove-Item $ReleaseDir -Recurse -Force -ErrorAction SilentlyContinue }
 
 # The scripts use them.
