@@ -157,7 +157,12 @@
   0
  ],
  "caster_deg": 3.0,
+ "roll_centre_m": [
+  0.06,
+  0.33
+ ],
  "target_0_60_s": 6.8,
+ "target_0_60_throttle_feed": true,
  "target_70_0_ft": 208,
  "target_skidpad_g": 0.85,
  "traction_control": false,
@@ -173,9 +178,11 @@
   "chassis": "3,490 lb curb, 58/42, 101.0 in wheelbase, 60.7/60.6 in track, 192.0 x 72.8 x 50.3 in (R&T).",
   "aero": "Cd 0.34 x 21 ft2 (forum, secondary); CdA 0.66 m2 is consistent with 149 mph on 220 bhp.",
   "estimates": "CG height, inertia, wheel rates (1.45/1.55 Hz), dampers, brake torques and proportioning, LSD bias, engine friction and pumping, alignment, turning circle, launch and shift points.",
+  "roll_centre": "roll_centre_m [0.06, 0.33]: MacPherson struts sit near 0.05-0.10 m; a live axle located by a Panhard rod rolls about the rod's height at the car's centre line, about 0.30-0.35 m on this class (estimates; method in Milliken and Milliken, Race Car Vehicle Dynamics; no measurement of this car found).",
+  "side_grip": "tmeasy_peak_mu_y 0.87 and tmeasy_slide_mu_y 0.74 are fitted to Road & Track's 0.85 g with the roll centres in place: an earlier bench run with roll centres (their exact heights were not kept) read 0.982 g on 1.00, and 1.00 x 0.85 / 0.982 = 0.87; the slide keeps its 0.85 ratio to the peak (estimate). Without roll centres the old 1.00 read 0.864 g: the missing roll centres hid the extra side grip.",
   "research": "lab/cars/camaro-research.md"
  },
- "calibration_open": "Skidpad target is from a 150 ft diameter pad, not 300 ft. 70-0 is derived. The engine curve shape is an estimate between two published points. Spring and bar data not found. 0-60: the bench floors the throttle from rest, and 434 N m through the 1.8:1 converter and 3.06 first spins the 245/50R16 rears (slip over 1 to 33 mph), so the bench reads about 8.6 s; Road & Track's 6.8 s was a driver feeding the throttle in. The IROC-Z had no traction control, so the car keeps none; a player who eases on gets the real launch.",
+ "calibration_open": "Skidpad target is from a 150 ft diameter pad, not 300 ft. 70-0 is derived. The engine curve shape is an estimate between two published points. Spring and bar data not found. 0-60: the bench now feeds the throttle in, as Road & Track's driver did (the car has no traction control, and floored it spins its rear tyres to 33 mph and reads about 8.6 s). R&T's 2.3 s to 30 mph needs about 0.6 g off the line, while 0.90 of grip on 42 % of the weight gives about 0.46 g, so the bench is expected to stay slower than 6.8 s (a calculation, not yet run).",
  "exhaust_pops": 0.0,
  "parking_brake_type": "foot",
  "static_mu": 0.95,
@@ -217,6 +224,6 @@
  "clutch_stiffness": 12.0,
  "tmeasy_peak_mu_x": 0.9,
  "tmeasy_slide_mu_x": 0.74,
- "tmeasy_peak_mu_y": 1.0,
- "tmeasy_slide_mu_y": 0.85
+ "tmeasy_peak_mu_y": 0.87,
+ "tmeasy_slide_mu_y": 0.74
 }
