@@ -52,8 +52,6 @@ namespace
 		return bOffline ? FString(TEXT("http://127.0.0.1:9/")) : Url;
 	}
 
-	const TCHAR* UserAgent = OsdsUserAgent::Get();
-
 	/** The pause after the n-th failure in a row: 30 s doubling to an hour. */
 	double FailurePause(int32 Failures) { return FMath::Min(3600.0, 30.0 * FMath::Pow(2.0, FMath::Clamp(Failures - 1, 0, 12))); }
 
@@ -337,7 +335,7 @@ void UOsdsPlaceGraphSubsystem::StartFetch(const FIntPoint& Tile)
 	const TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = FHttpModule::Get().CreateRequest();
 	Req->SetURL(TestUrl(OsdsPlaceFacts::OverpassUrl(OverpassAttempt)));
 	Req->SetVerb(TEXT("POST"));
-	Req->SetHeader(TEXT("User-Agent"), UserAgent);
+	Req->SetHeader(TEXT("User-Agent"), OsdsUserAgent::Get());
 	Req->SetHeader(TEXT("Content-Type"), TEXT("application/x-www-form-urlencoded"));
 	Req->SetContentAsString(TEXT("data=") + FGenericPlatformHttp::UrlEncode(OsdsPlaceFacts::OverpassQuery(Tile)));
 	Req->SetTimeout(40.0f);
@@ -400,7 +398,7 @@ void UOsdsPlaceGraphSubsystem::OnOverpass(const FIntPoint& Tile, const FString& 
 	const TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = FHttpModule::Get().CreateRequest();
 	Req->SetURL(TestUrl(OsdsPlaceFacts::WikidataUrl(OsdsPlaceFacts::WikidataQuery(Tile))));
 	Req->SetVerb(TEXT("GET"));
-	Req->SetHeader(TEXT("User-Agent"), UserAgent);
+	Req->SetHeader(TEXT("User-Agent"), OsdsUserAgent::Get());
 	Req->SetHeader(TEXT("Accept"), TEXT("application/sparql-results+json"));
 	Req->SetTimeout(40.0f);
 	const bool bOsmOk = bOk;
@@ -640,7 +638,7 @@ namespace
 		const TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = FHttpModule::Get().CreateRequest();
 		Req->SetURL(TestUrl(Url));
 		Req->SetVerb(Verb);
-		Req->SetHeader(TEXT("User-Agent"), UserAgent);
+		Req->SetHeader(TEXT("User-Agent"), OsdsUserAgent::Get());
 		if (!Body.IsEmpty())
 		{
 			Req->SetHeader(TEXT("Content-Type"), TEXT("application/json"));

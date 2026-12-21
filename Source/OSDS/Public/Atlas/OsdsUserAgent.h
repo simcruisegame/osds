@@ -7,9 +7,13 @@
 /**
  * The one User-Agent the game sends to every outside service (the map helper sends the same,
  * helper/atlas-cache.mjs `userAgent`): the game's name, version and public page. Generic, with no
- * person's name, address or account in it.
+ * person's name, address or account in it. The version is ProjectVersion in Config/DefaultGame.ini,
+ * the only place that holds it (issue #86).
  */
 namespace OsdsUserAgent
 {
-	inline const TCHAR* Get() { return TEXT("OSDS/4.2.0 (open-source driving simulator; +https://github.com/simcruisegame/osds)"); }
+	/** The text for a version, for example "4.3.0". */
+	OSDS_API FString For(const FString& Version);
+	/** The text for this build. The first call reads the ini, so call it after the engine has loaded its config (not from a static initialiser). */
+	OSDS_API const TCHAR* Get();
 }
