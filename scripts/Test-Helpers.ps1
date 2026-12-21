@@ -332,6 +332,33 @@ try {
     Assert-That ($Row.Count -eq 1 -and $Row[0] -match '\| TODO \|') 'the review sheet shows the count and leaves the gauges open'
 } finally { Remove-Item $SheetDir -Recurse -Force -ErrorAction SilentlyContinue }
 
+# The release test's verdict follows each place's own FAIL (issue #264).
+$ReleaseDir = Join-Path ([IO.Path]::GetTempPath()) "osds-release-$PID-abc1234"
+function New-ReleasePlace([string]$Folder, [string]$Result, [string]$Reasons, [double]$P95 = 25) {
+    $Dir = Join-Path $ReleaseDir $Folder
+    New-Item -ItemType Directory -Force $Dir, (Join-Path $ReleaseDir 'teams') | Out-Null
+    '[2026.12.21-10.00.00:000][  0]LogOSDS: Display: REVIEW SETTINGS preset=ultra resolution=1920x1080 screen_pct=75 valid=yes' | Set-Content -Encoding utf8 (Join-Path $Dir 'game.log')
+    @{ result = $Result; reasons = $Reasons; car = 'nb1999'; frame_p95_ms = $P95; hitches_over_100ms = 0; frames_over_50ms = 0 } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $Dir 'preflight.json')
+    return [pscustomobject]@{ Plan = [pscustomobject]@{ Name = $Folder; Car = 'nb1999' }; Dir = $Dir; Minutes = 1; FromUtc = $null; ToUtc = $null }
+}
+function Get-ReleaseSummary($Row) {
+    Write-ReleaseReports -RunDir $ReleaseDir -Rows @($Row) -Commit 'abc1234' -Seed 1 -PadResult 'NOT RUN' -PadDir '' -Minutes 1
+    return (Get-Content (Join-Path $ReleaseDir 'summary.md') -Raw)
+}
+try {
+    Assert-That ((Get-ReleaseSummary (New-ReleasePlace 'good' 'PASS' 'ok')) -match 'Verdict: \*\*PASS\*\*') 'a good place passes the release test'
+    $Sum = Get-ReleaseSummary (New-ReleasePlace 'noscans' 'FAIL' 'missing-scans-61,scans-not-loaded-12')
+    Assert-That ($Sum -match 'Verdict: \*\*FAIL\*\*' -and (Get-Content (Join-Path $ReleaseDir 'teams\picture.md') -Raw) -match '\| P1 \| noscans \|.*missing-scans-61') 'missing photo scans fail the release test, as a picture finding'
+    $Sum = Get-ReleaseSummary (New-ReleasePlace 'newreason' 'FAIL' 'some-new-reason-3')
+    Assert-That ($Sum -match 'Verdict: \*\*FAIL\*\*' -and (Get-Content (Join-Path $ReleaseDir 'teams\release.md') -Raw) -match '\| P1 \| newreason \|.*some-new-reason-3') 'a reason that no team knows fails the release test too'
+    $Cooked = New-ReleasePlace 'cooked-dragon' 'FAIL' 'missing-scans-3'
+    $CookedCase = [pscustomobject]@{ Def = [pscustomobject]@{ Case = 'cooked-drive'; Name = 'cooked-dragon' }; Dir = $Cooked.Dir; Ran = $true; Reason = ''; Minutes = 1 }
+    Write-ReleaseReports -RunDir $ReleaseDir -Rows @() -Commit 'abc1234' -Seed 1 -PadResult 'NOT RUN' -PadDir '' -Cases @($CookedCase) -Minutes 1
+    Assert-That ((Get-Content (Join-Path $ReleaseDir 'summary.md') -Raw) -match 'Verdict: \*\*FAIL\*\*') 'a cooked package without its photo scans fails the release test'
+    [void](Get-ReleaseSummary (New-ReleasePlace 'slow' 'FAIL' 'slow-frames-p95-41.0ms' 41))
+    Assert-That ((Get-Content (Join-Path $ReleaseDir 'teams\release.md') -Raw) -notmatch 'drive judge says') 'a reason that a team owns is not reported twice'
+} finally { Remove-Item $ReleaseDir -Recurse -Force -ErrorAction SilentlyContinue }
+
 # The scripts use them.
 $Pre = Get-Content (Join-Path $PSScriptRoot 'preflight.ps1') -Raw
 Assert-That ($Pre -match "\[string\]\`$Resolution = '1920x1080'") 'preflight.ps1 defaults -Resolution to 1920x1080'

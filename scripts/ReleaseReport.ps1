@@ -66,6 +66,7 @@ function Add-CaseResults($Cases, $Findings, $Numbers, $Frames, $Ran) {
             elseif ([Math]::Max($WorstMs, $(if ($Longest) { $Longest.Ms } else { 0 })) -gt 500) {
                 & $Add 'driving' 'P1' $(if ($Longest) { "$($Longest.T) s" } else { '-' }) "$Name\$(if (Test-Path $Trace) { 'trace.utrace' } else { 'game.log' })" "a $(if ($Longest) { $Longest.Ms } else { $WorstMs }) ms freeze in the cooked package (limit 500 ms); trace: $(if (Test-Path $Trace) { 'trace.utrace (Unreal Insights)' } else { 'none' })"
             }
+            if ($Pre -and $Pre.reasons -match 'missing-scans-[^,]*|scans-not-loaded[^,]*') { & $Add 'picture' 'P1' '-' "$Name\game.log" "the cooked package lacks its photo scans: $($Matches[0])" }
             $Shaders = if (Test-Path $Log) { @(Select-String -Path $Log -Pattern 'Preparing Shaders').Count } else { 0 }
             if ($Shaders) { & $Add 'release' 'P1' '-' "$Name\game.log" "the cooked package showed 'Preparing Shaders' ($Shaders log lines)" }
             continue
@@ -161,6 +162,7 @@ function Write-ReleaseReports {
         $Findings[$Team] += [pscustomobject]@{ Sev = $Sev; Place = $Row.Plan.Name; Car = $Row.Plan.Car; Time = $Time; Evidence = $Evidence; What = $What }
     }
     foreach ($R in $Rows) {
+        $FoundBefore = ($Findings.Values | ForEach-Object { $_.Count } | Measure-Object -Sum).Sum
         $D = $R.Dir
         $Rel = Split-Path -Leaf $D
         $Log = Join-Path $D 'game.log'
@@ -229,6 +231,7 @@ function Write-ReleaseReports {
             $Numbers['driving'] += "| $Rel ($($R.Plan.Car)) | rear slip / backwards | $($Pre.peak_rear_slip_deg) deg / $($Pre.backwards_seconds) s | 15 deg / 0.3 s | $(if ([double]$Pre.peak_rear_slip_deg -gt 15) { 'FAIL' } else { 'ok' }) |"
             # Picture: frame times and the sky.
             if ($Reasons -match 'slow-frames-[^,]*|hitches-[^,]*') { Add-Finding 'picture' 'P1' $R '-' "$Rel\game.log" $Matches[0] }
+            if ($Reasons -match 'missing-scans-[^,]*|scans-not-loaded[^,]*') { Add-Finding 'picture' 'P1' $R '-' "$Rel\game.log" "$($Matches[0]): the walls or the lawn lack their photo scans (scripts\fetch-cc0.ps1)" }
             if ($Reasons -match 'white-sky-[^,]*|flash-frames-[^,]*') { Add-Finding 'picture' 'P2' $R '-' "$Rel\video.mp4" $Matches[0] }
             $Numbers['picture'] += "| $Rel | frame p95 / hitches (display: $(if ($Visible) { 'windowed (visible), about +1 ms against off screen' } else { 'off screen' })) | $($Pre.frame_p95_ms) ms / $($Pre.hitches_over_100ms) | 33.3 ms / 0 | $(if ([double]$Pre.frame_p95_ms -gt 33.3 -or [int]$Pre.hitches_over_100ms -gt 0) { 'FAIL' } else { 'ok' })$(if ($Disturb.Count) { ', DISTURBED' }) |"
             # World: the road, pop-in, the start.
@@ -278,6 +281,9 @@ function Write-ReleaseReports {
         if (Test-Path (Join-Path $D 'sheet.png')) { $Frames['picture'] += "$Rel\sheet.png" }
 
         $Verdict = if (-not $Pre -or $Crash -or $Hung -or $Fallback) { 'FAIL' } elseif ($Pre.result -eq 'PASS' -and (-not $Ck -or $Ck.result -eq 'PASS') -and $Valid) { 'PASS' } else { 'FAIL' }
+        # The summary's verdict comes from the findings: a FAIL that no rule above names (a new reason) still needs one.
+        $FoundAfter = ($Findings.Values | ForEach-Object { $_.Count } | Measure-Object -Sum).Sum
+        if ($Verdict -eq 'FAIL' -and $FoundAfter -eq $FoundBefore) { Add-Finding 'release' 'P1' $R '-' "$Rel\game.log" "the drive judge says $($Pre.result): $($Pre.reasons)" }
         $Table += "| $($R.Plan.Name) | $($R.Plan.Car) | $Verdict$(if (-not $Valid) { ' (NOT VALID FOR SIGN-OFF)' }) | $(if ($Pre) { $Pre.reasons } else { 'no result' }) | $(if ($Ck) { $Ck.result } else { '-' }) | $(if ($View) { $View.Matches[0].Groups[1].Value } else { '-' }) | $(if ($Pre) { $Pre.frame_p95_ms } else { '-' }) | $($R.Minutes) | $(if ($Visible) { 'windowed (visible)' } else { 'off screen' })$(if ($Disturb.Count) { ', DISTURBED' }) | [review]($Rel/review.md) |"
     }
     # Findings a step of the run made itself (the package text check): {Team; Sev; Place; Car; Time; Evidence; What}.
