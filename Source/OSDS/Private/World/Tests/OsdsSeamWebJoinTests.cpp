@@ -2,6 +2,7 @@
 
 #include "HAL/IConsoleManager.h"
 #include "Misc/AutomationTest.h"
+#include "Vehicle/OsdsSurfaces.h"
 #include "World/OsdsRoadCheck.h"
 #include "World/OsdsSeamWeb.h"
 #include "World/OsdsTileBuilder.h"
@@ -168,7 +169,7 @@ namespace OsdsWebJoinTest
 		return R;
 	}
 
-	struct FWay { FString Class; TArray<FVector2d> Points; double WidthM = 8.0; int32 OneWay = 0; };
+	struct FWay { FString Class; TArray<FVector2d> Points; double WidthM = 8.0; int32 OneWay = 0; FString Surface; };
 
 	FOsdsTileData Place(const TArray<FWay>& Ways)
 	{
@@ -185,6 +186,7 @@ namespace OsdsWebJoinTest
 			R.Points = W.Points;
 			R.WidthM = W.WidthM;
 			R.OneWay = W.OneWay;
+			R.Surface = W.Surface;
 		}
 		return Data;
 	}
@@ -257,6 +259,62 @@ bool FOsdsWebJoins::RunTest(const FString& Parameters)
 		TestTrue(FString::Printf(TEXT("%s: no step over 2 cm (%.2f cm)"), Case.Name, On.StepCm), On.StepCm <= 2.0);
 		TestTrue(FString::Printf(TEXT("%s: collision faces are the drawn faces (%.2f cm)"), Case.Name, On.CollisionCm), On.CollisionCm <= 0.5);
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWebJoinSurface, "OSDS.World.SeamWeb.JoinSurface", OsdsWebJoinTest::Flags)
+bool FOsdsWebJoinSurface::RunTest(const FString& Parameters)
+{
+	using namespace OsdsWebJoinTest;
+	// A gravel street ends on a paved road: after the join each face is still what its own road is.
+	const FOsdsTileData Data = Place({
+		FWay{ TEXT("primary"), { FVector2d(0.05, 0.5), FVector2d(0.95, 0.5) }, 12.0, 0 },
+		FWay{ TEXT("residential"), { FVector2d(0.5, 0.5), FVector2d(0.5, 0.95) }, 8.0, 0, TEXT("unpaved") } });
+	FSwitches S(1);
+	const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, TileM);
+	const FOsdsMeshData& M = B->Layer(ELayer::Asphalt);
+	TestTrue(TEXT("the join was meshed"), B->SeamWebRegions > 0);
+	TestEqual(TEXT("one type for every concrete face"), B->ConcreteSurface.Num(), B->Layer(ELayer::Concrete).Indices.Num() / 3);
+	if (!TestEqual(TEXT("one type for every road face"), B->AsphaltSurface.Num(), M.Indices.Num() / 3)) return false;
+	auto TypeAt = [&](FVector2d P)
+	{
+		for (int32 F = 0; F < B->AsphaltSurface.Num(); ++F)
+		{
+			const FVector2d A(M.Positions[M.Indices[3 * F]]), C(M.Positions[M.Indices[3 * F + 1]]), D(M.Positions[M.Indices[3 * F + 2]]);
+			const double Det = Cross(C - A, D - A);
+			if (Det > -1.e-6) continue;
+			const double U = Cross(P - A, D - A) / Det, V = Cross(C - A, P - A) / Det;
+			if (U >= 0.0 && V >= 0.0 && U + V <= 1.0) return static_cast<EOsdsSurfaceType>(B->AsphaltSurface[F]);
+		}
+		return EOsdsSurfaceType::Unknown;
+	};
+	// In the crossing, 6 m past the main road's edge (still in the joined mesh or beside it), and far up the street.
+	TestTrue(TEXT("paved in the crossing"), TypeAt(FVector2d(10003.0, 10307.0)) != EOsdsSurfaceType::Gravel && TypeAt(FVector2d(10003.0, 10307.0)) != EOsdsSurfaceType::Unknown);
+	TestTrue(TEXT("gravel 6 m past the main road's edge"), TypeAt(FVector2d(10003.0, 11213.0)) == EOsdsSurfaceType::Gravel);
+	TestTrue(TEXT("gravel up the street"), TypeAt(FVector2d(10003.0, 15011.0)) == EOsdsSurfaceType::Gravel);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWebTimeLimit, "OSDS.World.SeamWeb.TimeLimit", OsdsWebJoinTest::Flags)
+bool FOsdsWebTimeLimit::RunTest(const FString& Parameters)
+{
+	using namespace OsdsWebJoinTest;
+	IConsoleVariable* Limit = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.SeamWeb.LimitMs"));
+	if (!TestNotNull(TEXT("the time limit's console variable"), Limit)) return false;
+	const FOsdsTileData Data = Place({
+		FWay{ TEXT("primary"), { FVector2d(0.05, 0.5), FVector2d(0.95, 0.5) }, 12.0, 0 },
+		FWay{ TEXT("residential"), { FVector2d(0.5, 0.05), FVector2d(0.5, 0.95) }, 8.0, 0 } });
+	AddExpectedMessagePlain(TEXT("a paved region keeps its old pieces"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 0);
+	FSwitches S(1);
+	const float Was = Limit->GetFloat();
+	Limit->Set(0.00001f, ECVF_SetByCode);
+	const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, TileM);
+	Limit->Set(Was, ECVF_SetByCode);
+	TestEqual(TEXT("no region was made"), B->SeamWebRegions, 0);
+	if (!TestTrue(TEXT("the failure is kept"), B->SeamWebFailures.Num() > 0)) return false;
+	AddInfo(B->SeamWebFailures[0]);
+	TestTrue(TEXT("it says why and where"), B->SeamWebFailures[0].Contains(TEXT("time limit")) && B->SeamWebFailures[0].Contains(TEXT("primary")));
+	TestTrue(TEXT("the old road is still there"), !B->Layer(ELayer::Asphalt).IsEmpty());
 	return true;
 }
 

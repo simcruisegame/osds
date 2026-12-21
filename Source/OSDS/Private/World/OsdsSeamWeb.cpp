@@ -38,6 +38,8 @@ namespace
 	TAutoConsoleVariable<int32> CVarMesh(TEXT("osds.World.SeamWeb.Mesh"), 1,
 		TEXT("Seam Web: where carriageways meet (junctions, merges, bends between ways, cul-de-sacs), one resolved paved mesh."));
 
+	TAutoConsoleVariable<float> CVarLimit(TEXT("osds.World.SeamWeb.LimitMs"), 300.f,
+		TEXT("Seam Web: a paved region that takes longer than this (ms) keeps its old pieces and is logged; 0: no limit."));
 	TAutoConsoleVariable<int32> CVarAudit(TEXT("osds.World.SeamWeb.Audit"), 0,
 		TEXT("1: count overlaps, holes, steps and stray paint on every newly built Tile and log them (slow; also with osds.World.SeamWeb 0)."));
 
@@ -102,6 +104,10 @@ namespace
 			}
 		}
 	};
+
+	// Two paved surfaces nearer in height than this are one level and share an owner; farther apart they are a road and
+	// one that crosses over it. One rule for every pair, whether or not the map tags a bridge (estimate).
+	constexpr double LevelCm = 150.0;
 
 	// All geometry below is Tile-local cm. Keep numerical tolerances well below a render float's ULP.
 	constexpr double Eps = 1.e-5;
@@ -198,7 +204,21 @@ namespace
 			const FVector W = Weights(Q);
 			return P[0].Z * W.X + P[1].Z * W.Y + P[2].Z * W.Z;
 		}
+		/** Height near the face: its plane, never past the face's own lowest and highest corner. */
+		double Near(FPoint Q) const
+		{
+			return FMath::Clamp(Height(Q), FMath::Min3(P[0].Z, P[1].Z, P[2].Z), FMath::Max3(P[0].Z, P[1].Z, P[2].Z));
+		}
 	};
+
+	// How far apart two faces are in height where they meet: in the middle of the ground they share, or of the gap.
+	double Apart(const FFace& A, const FFace& C)
+	{
+		const FPoint Lo = FPoint::Max(A.Box.Min, C.Box.Min), Hi = FPoint::Min(A.Box.Max, C.Box.Max);
+		const FPoint Mid = 0.5 * (Lo + Hi);
+		return FMath::Abs(A.Near(Mid) - C.Near(Mid));
+	}
+	bool SameLevel(const FFace& A, const FFace& C) { return Apart(A, C) < LevelCm; }
 
 	// A local broad phase. A face spanning several bins is visited once per query.
 	struct FGrid
@@ -388,7 +408,7 @@ namespace
 		Grid.Visit(FBox2d(P, P).ExpandBy(Reach), [&](const FFace& F)
 		{
 			if (bGround && F.bDeck) return;
-			if ((F.bDeck || Source.bDeck) && FMath::Abs(F.P[0].Z - Z) > 300.0) return; // RoadNetwork JoinLevelM
+			if (!bGround && FMath::Abs(F.Near(P) - Z) >= LevelCm) return;
 			for (int32 I = 0; I < 3; ++I)
 			{
 				const FPoint A = F.XY(I), D = F.XY(I+1) - A;
@@ -418,8 +438,10 @@ namespace
 		TArray<FKnot, TInlineAllocator<4>> Knots;
 		Grid.Visit(F.Box.ExpandBy(Eps), [&](const FFace& Other)
 		{
-			if (&Other == &F || ((Other.bDeck || F.bDeck) && (Other.Span->Kind == EKind::Terrain
-				|| F.Span->Kind == EKind::Terrain || FMath::Abs(F.P[0].Z - Other.P[0].Z) > 300.0))) return;
+			if (&Other == &F) return;
+			// The ground is never joined to a deck; pavement only to pavement on its own level.
+			const bool bGround = Other.Span->Kind == EKind::Terrain || F.Span->Kind == EKind::Terrain;
+			if (bGround ? (Other.bDeck || F.bDeck) : !SameLevel(F, Other)) return;
 			for (const FVector& P : Other.P)
 			{
 				if (!F.Box.ExpandBy(Eps).IsInsideOrOn(FPoint(P))) continue;
@@ -431,7 +453,7 @@ namespace
 					const double T = FPoint::DotProduct(Delta, D) / L2;
 					if (T <= 1.e-7 || T >= 1.0 - 1.e-7) continue;
 					const double H = FMath::Lerp(F.P[K].Z, F.P[(K+1)%3].Z, T);
-					if (FMath::Abs(P.Z - H) < 0.001 || (F.bDeck && FMath::Abs(P.Z - H) > 300.0)) continue;
+					if (FMath::Abs(P.Z - H) < 0.001 || (!bGround && FMath::Abs(P.Z - H) >= LevelCm)) continue;
 					if (!Knots.ContainsByPredicate([&](const FKnot& Q) { return FPoint(Q.P).Equals(FPoint(P), Eps); }))
 						Knots.Add({ K + T, P });
 				}
@@ -463,6 +485,33 @@ namespace
 		TArray<FFace> GroundCuts;
 		TArray<int32> GroundVertices;
 		TArray<int32> Original[static_cast<int32>(EOsdsTileLayer::Count)];
+		// What a tyre stands on, per face (FOsdsTileBuild::AsphaltSurface, ConcreteSurface): the built faces' types, and
+		// the finished faces' in step with the layer's index list. Every cut or meshed face keeps its source face's type.
+		struct FTypes { TArray<uint8> Old, New; bool bOn = false; };
+		FTypes Types[static_cast<int32>(EOsdsTileLayer::Count)];
+		static TArray<uint8>* TypesOf(FOsdsTileBuild& Build, int32 Layer)
+		{
+			if (Layer == static_cast<int32>(EOsdsTileLayer::Asphalt)) return &Build.AsphaltSurface;
+			return Layer == static_cast<int32>(EOsdsTileLayer::Concrete) ? &Build.ConcreteSurface : nullptr;
+		}
+		/** Take over a layer's types when its faces are taken over (only a list that matches the faces). */
+		void TakeTypes(int32 Layer)
+		{
+			TArray<uint8>* From = TypesOf(B, Layer);
+			FTypes& T = Types[Layer];
+			if (!From || Original[Layer].IsEmpty() || From->Num() * 3 != Original[Layer].Num()) return;
+			T.Old = MoveTemp(*From);
+			T.New.Reserve(T.Old.Num());
+			T.bOn = true;
+		}
+		/** The faces added to the layer since the last call are made from this built face (its first index). */
+		void Tag(int32 Layer, int32 FirstIndex)
+		{
+			FTypes& T = Types[Layer];
+			if (!T.bOn) return;
+			const uint8 Type = T.Old[FirstIndex / 3];
+			while (T.New.Num() * 3 < B.Layers[Layer].Indices.Num()) T.New.Add(Type);
+		}
 		FParts Parts;
 		bool bRegions = false;
 		int32 Cuts = 0;
@@ -513,10 +562,11 @@ namespace
 			const FPoint D = (C - A).GetSafeNormal();
 			if (D.IsNearlyZero()) return false;
 			const FPoint Mid = 0.5 * (A + C), N(-D.Y, D.X);
+			const double TopZ = FMath::Max3(M.Positions[V[0]].Z, M.Positions[V[1]].Z, M.Positions[V[2]].Z);
 			auto Covered = [&](FPoint P)
 			{
 				bool bIn = false;
-				Grid.Visit(FBox2d(P, P), [&](const FFace& F) { bIn |= F.Span->bRegion && F.Weights(P).GetMin() >= -1.e-6; });
+				Grid.Visit(FBox2d(P, P), [&](const FFace& F) { bIn |= F.Span->bRegion && F.Weights(P).GetMin() >= -1.e-6 && FMath::Abs(F.Near(P) - TopZ) < LevelCm; });
 				return bIn;
 			};
 			return Covered(Mid + N * 5.0) && Covered(Mid - N * 5.0);
@@ -590,6 +640,7 @@ namespace
 			Grid.Visit(Source.Box.ExpandBy(Margin), [&](const FFace& F)
 			{
 				if (bGround && F.bDeck) return;
+				if (!bGround && !SameLevel(Source, F)) return; // a road over a road: both stay, with their own paint
 				if (bPaint)
 				{
 					if ((F.Span->Kind != EKind::Ribbon && !F.Span->bRegion) || F.Span->Ribbon != S.Ribbon || !F.Box.Intersect(Source.Box) || !Overlaps(Triangle, F)) return;
@@ -599,7 +650,6 @@ namespace
 					return;
 				}
 				if (Pieces.IsEmpty()) return;
-				if ((bDeck || F.bDeck) && FMath::Abs(Source.P[0].Z - F.P[0].Z) > 300.0) return;
 				bNear |= F.Span != &S;
 				if (!F.Box.Intersect(Source.Box)) return;
 				bTouch = true;
@@ -743,7 +793,8 @@ namespace
 	/**
 	 * Where carriageways meet on one level (a junction, a merge, two ways joined at a bend, a turnaround
 	 * pad on its street), the pieces become one paved mesh (OsdsPaveRegion): the cells of each ribbon
-	 * within GapCm of another piece, plus ExtendCm of approach, and every junction fill they touch.
+	 * within GapCm of another piece, plus enough approach to take up the step between them gently, and
+	 * every junction fill they touch.
 	 * The region keeps each approach's row where it meets the plain strip, vertex for vertex.
 	 */
 	void Regions(FWeb& Web, FInputs& Inputs, const FRules& Rules, TIndirectArray<FSpan>& Made, FRegionStats& Stats)
@@ -753,10 +804,14 @@ namespace
 		TArray<int32>& Original = Web.Original[static_cast<int32>(EOsdsTileLayer::Asphalt)];
 		if (Original.IsEmpty()) return;
 		constexpr double GapCm = 100.0;    // pieces this near are one surface (estimate)
-		constexpr double ExtendCm = 300.0; // a region reaches this far along each approach (estimate)
-		constexpr double LevelCm = 150.0;  // nearer in height than this: one level (estimate; RoadNetwork JoinLevelM is 3 m)
+		// A step between two pieces eases out at about 4 % on the one that yields (paved_joins max_rollover_pct in
+		// transitions.json), over 2 m at least; the region reaches twice that along each approach, 3 to 30 m (estimate).
+		constexpr double EaseSlope = 0.04;
+		auto BlendFor = [](double StepCm) { return FMath::Max(200.0, StepCm / EaseSlope); };
+		auto ExtendFor = [&BlendFor](double StepCm) { return FMath::Clamp(2.0 * BlendFor(StepCm) - 100.0, 300.0, 3000.0); };
+		const double LimitMs = CVarLimit.GetValueOnAnyThread();
 
-		struct FElem { int32 Span; int32 Cell; TArray<int32> Slots; TArray<FFace> Faces; FBox2d Box = FBox2d(ForceInit); bool bInv = false; };
+		struct FElem { int32 Span; int32 Cell; TArray<int32> Slots; TArray<FFace> Faces; FBox2d Box = FBox2d(ForceInit); double StepCm = 0.0; bool bInv = false; };
 		TArray<FElem> Elems;
 		TMap<FIntPoint, int32> ByCell;
 		for (int32 SI = 0; SI < Inputs.Spans.Num(); ++SI)
@@ -824,25 +879,28 @@ namespace
 					if (!Box.Intersect(O.Box) || Tested.Contains(FIntPoint(I, J))) continue;
 					Tested.Add(FIntPoint(I, J));
 					bool bMeet = false;
+					double StepCm = 0.0;
 					for (const FFace& F : E.Faces)
 					{
 						for (const FFace& G : O.Faces)
 						{
 							if (!F.Box.ExpandBy(GapCm).Intersect(G.Box)) continue;
-							const double ZF = (F.P[0].Z + F.P[1].Z + F.P[2].Z) / 3.0, ZG = (G.P[0].Z + G.P[1].Z + G.P[2].Z) / 3.0;
-							if (FMath::Abs(ZF - ZG) > LevelCm) continue;
-							if (TriGap(F, G) <= GapCm) { bMeet = true; break; }
+							const double Step = Apart(F, G);
+							if (Step >= LevelCm || (bMeet && Step <= StepCm) || TriGap(F, G) > GapCm) continue;
+							bMeet = true;
+							StepCm = FMath::Max(StepCm, Step);
 						}
-						if (bMeet) break;
 					}
 					if (!bMeet) continue;
+					Elems[I].StepCm = FMath::Max(Elems[I].StepCm, StepCm);
+					Elems[J].StepCm = FMath::Max(Elems[J].StepCm, StepCm);
 					Elems[I].bInv = Elems[J].bInv = true;
 					Join(I, J);
 				}
 			}
 		}
 
-		// Each approach takes ExtendCm more, so the region has room to bend the lower surface to the higher.
+		// Each approach takes a stretch more, so the region has room to bend the lower surface to the higher.
 		TMap<int32, TArray<int32>> Cells; // span -> elements by cell
 		for (int32 I = 0; I < Elems.Num(); ++I) if (Inputs.Spans[Elems[I].Span].Kind == EKind::Ribbon) Cells.FindOrAdd(Elems[I].Span).Add(I);
 		TMap<int32, TBitArray<>> HardRows;
@@ -858,6 +916,7 @@ namespace
 			for (int32 C = 0; C < At.Num(); ++C)
 			{
 				if (!Seed[C]) continue;
+				const double ExtendCm = ExtendFor(Elems[At[C]].StepCm);
 				for (int32 Dir : { -1, 1 })
 				{
 					double Run = 0.0;
@@ -911,6 +970,11 @@ namespace
 			OsdsPaveRegion::FIn In;
 			In.GapCm = GapCm;
 			In.SideCm = B.TileSizeM * 100.0;
+			In.LimitMs = LimitMs;
+			double StepCm = 0.0;
+			for (int32 Id : Members) StepCm = FMath::Max(StepCm, Elems[Id].StepCm);
+			In.BlendCm = BlendFor(StepCm);
+			TArray<int32> TriSlot; // per member face: its first index in the built layer
 			TArray<int32> PointMesh;
 			TMap<int32, int32> PointOf;
 			TArray<FIntVector> TriV;
@@ -925,6 +989,8 @@ namespace
 					OsdsPaveRegion::FTri& T = In.Tris.AddDefaulted_GetRef();
 					T.Owner = S.Kind == EKind::Ribbon ? S.Ribbon : INDEX_NONE;
 					T.Score = Score;
+					T.Piece = E.Span;
+					TriSlot.Add(Slot);
 					FIntVector V;
 					for (int32 K = 0; K < 3; ++K)
 					{
@@ -950,8 +1016,8 @@ namespace
 				++Stats.Failed;
 				FBox2d Box(ForceInit);
 				for (int32 Id : Members) Box += Elems[Id].Box;
-				const FString& Line = B.SeamWebFailures.Add_GetRef(FString::Printf(TEXT("could not be meshed, %d pieces at %s"),
-					Members.Num(), *Place(B, Box.GetCenter())));
+				const FString& Line = B.SeamWebFailures.Add_GetRef(FString::Printf(TEXT("%s, %d pieces at %s"),
+					Out.Fail ? Out.Fail : TEXT("could not be meshed"), Members.Num(), *Place(B, Box.GetCenter())));
 				UE_LOG(LogTemp, Warning, TEXT("SeamWeb Tile %d_%d: a paved region keeps its old pieces: %s"), B.Tile.X, B.Tile.Y, *Line);
 				continue;
 			}
@@ -1013,6 +1079,7 @@ namespace
 				const int32 Face[] = { Index[Out.Faces[F].X], Index[Out.Faces[F].Y], Index[Out.Faces[F].Z] };
 				const FFace Made_(M, Face, OwnerSpan(Out.FaceOwner[F]), false);
 				M.Indices.Append(Face, 3);
+				Web.Tag(static_cast<int32>(EOsdsTileLayer::Asphalt), TriSlot[Out.FaceFrom[F]]);
 				Web.Grid.Add(Made_);
 			}
 			for (const FVector& P : Out.Verts) B.CarriagewayPoints.Add(P);
@@ -1070,7 +1137,6 @@ FAudit Audit(const FOsdsTileBuild& B)
 	FAudit R;
 	R.Regions = B.SeamWebRegions;
 	R.Failed = B.SeamWebFailures.Num();
-	constexpr double OneLevelCm = 150.0;
 	const FSpan Any{ EOsdsTileLayer::Asphalt, 0, 0, EKind::Side };
 	const FOsdsMeshData& Road = B.Layer(EOsdsTileLayer::Asphalt);
 	// Upward faces only; Offset is the face's place in the layer.
@@ -1104,7 +1170,7 @@ FAudit Audit(const FOsdsTileBuild& B)
 				double Twice = 0.0;
 				FPoint Mid = FPoint::ZeroVector;
 				for (int32 K = 0; K < Poly.Num(); ++K) { Twice += Cross(Poly[K], Poly[(K + 1) % Poly.Num()]); Mid += Poly[K] / Poly.Num(); }
-				if (FMath::Abs(F.Height(Mid) - G.Height(Mid)) >= OneLevelCm) continue;
+				if (FMath::Abs(F.Height(Mid) - G.Height(Mid)) >= LevelCm) continue;
 				const double Cm2 = 0.5 * FMath::Abs(Twice);
 				TotalCm2 += Cm2;
 				if (Cm2 > WorstCm2) { WorstCm2 = Cm2; WorstP = Mid; }
@@ -1134,7 +1200,7 @@ FAudit Audit(const FOsdsTileBuild& B)
 					bool bFound = false;
 					Roads.Visit(FBox2d(P, P), [&](const FFace& F)
 					{
-						bFound = bFound || (F.Weights(P).GetMin() >= -1.e-6 && FMath::Abs(F.Height(P) - Z) < OneLevelCm);
+						bFound = bFound || (F.Weights(P).GetMin() >= -1.e-6 && FMath::Abs(F.Height(P) - Z) < LevelCm);
 					});
 					++R.Samples;
 					if (!bFound && R.Holes++ == 0) R.HoleAt = Place(B, P);
@@ -1233,6 +1299,7 @@ void Apply(FOsdsTileBuild& B, FInputs& Inputs)
 			if (M.UV2.Num() != M.Positions.Num()) M.UV2.Reset();
 			Original = MoveTemp(M.Indices);
 			M.Indices.Reserve(Original.Num());
+			Web.TakeTypes(static_cast<int32>(S.Layer));
 		}
 		if (Parts.bGround) Grade(M, S);
 	}
@@ -1265,6 +1332,7 @@ void Apply(FOsdsTileBuild& B, FInputs& Inputs)
 		{
 			if (Original[I] == INDEX_NONE) continue; // already taken by an overlapping range
 			Web.Resolve(S, &Original[I]);
+			Web.Tag(static_cast<int32>(S.Layer), I);
 			Original[I] = INDEX_NONE;
 		}
 		if (S.Kind == EKind::Ribbon || S.Kind == EKind::Junction)
@@ -1282,7 +1350,15 @@ void Apply(FOsdsTileBuild& B, FInputs& Inputs)
 	// The ground never owns pavement. Index only its cut cells, after all subtractions.
 	for (const FFace& F : Web.GroundCuts) Web.Grid.Add(F);
 	const int32 BeforeStitch = Terrain.Indices.Num();
-	for (const FFace& F : Web.Grid.Faces) Stitch(B, Web.Grid, F);
+	for (const FFace& F : Web.Grid.Faces)
+	{
+		Stitch(B, Web.Grid, F);
+		// The faces a stitch adds are parts of F, so they are what F is.
+		FWeb::FTypes& T = Web.Types[static_cast<int32>(F.Span->Layer)];
+		if (!T.bOn) continue;
+		const uint8 Type = T.New[F.Offset / 3];
+		while (T.New.Num() * 3 < B.Layer(F.Span->Layer).Indices.Num()) T.New.Add(Type);
+	}
 	if (!Web.GroundCuts.IsEmpty() && B.TerrainN > 0)
 	{
 		TSharedRef<FGround, ESPMode::ThreadSafe> Patch = MakeShared<FGround, ESPMode::ThreadSafe>();
@@ -1306,8 +1382,11 @@ void Apply(FOsdsTileBuild& B, FInputs& Inputs)
 		FOsdsMeshData& M = B.Layers[L];
 		for (int32 I = 0; L != static_cast<int32>(EOsdsTileLayer::Terrain) && I < Original.Num(); I += 3)
 		{
-			if (Original[I] != INDEX_NONE) M.Indices.Append(&Original[I], 3);
+			if (Original[I] == INDEX_NONE) continue;
+			M.Indices.Append(&Original[I], 3);
+			Web.Tag(L, I);
 		}
+		if (Web.Types[L].bOn) *FWeb::TypesOf(B, L) = MoveTemp(Web.Types[L].New);
 		Compact(M);
 	}
 	B.SeamWebMs = (FPlatformTime::Seconds() - Start) * 1000.0;

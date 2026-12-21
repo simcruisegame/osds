@@ -15,8 +15,8 @@ Wherever two carriageways come within 1 m of each other on one level (a crossing
 ramp's gore, two ways joined at a bend, a short stub, a turnaround pad on its street), the pieces are
 replaced by one resolved paved mesh (`osds.World.SeamWeb.Mesh`):
 
-1. The region is every ribbon cell within 1 m (estimate) of another piece, 3 m more of each approach
-   (estimate), and every junction fill (corner fill, turnaround pad) they touch. Race tracks and
+1. The region is every ribbon cell within 1 m (estimate) of another piece, 3 to 30 m more of each approach
+   (estimate; more where the pieces differ more in height), and every junction fill (corner fill, turnaround pad) they touch. Race tracks and
    bridge decks are left out.
 2. The footprints are united (Clipper2 through the GeometryProcessing plugin) and gaps narrower than
    1 m are closed (offset out 50 cm and back), so a ribbon that stops short of a junction, a wedge
@@ -25,10 +25,14 @@ replaced by one resolved paved mesh (`osds.World.SeamWeb.Mesh`):
    so each approach's row meets the plain strip vertex for vertex and the curbs stay on their line.
 4. Constrained Delaunay triangulation with the holes, with the original vertices inside (crown
    lines) and a 1 m lattice where there are none.
-5. One height field: each vertex holds the height of the highest-priority surface under it (weight
-   100 for the top class in the region, 10 for the next, 1 for the rest) and pulls on its neighbours
-   over 2 m (estimate), solved by over-relaxed Gauss-Seidel; the shared rows and the Tile's edge are
-   fixed. A minor street bends to meet the major one; the major keeps its crown and grade.
+5. One owner at every point: the pieces are ranked by class, then a road before a junction fill, then the
+   larger piece. The first keeps its own surface exactly, so the main road's crown and grade do not change.
+   Each yielding piece keeps its own shape and takes one smooth correction that meets its owner's edge
+   and eases out at about 4 % (at least over 2 m), solved piece by piece with over-relaxed Gauss-Seidel.
+   Shared rows and the Tile's edge are fixed.
+   A region fails if the join changes a yielding piece's grade by more than 12 % (estimate), if a fixed row
+   stands over 2 cm off the main road, or after `osds.World.SeamWeb.LimitMs`. It then keeps its old pieces
+   and is logged. The time limit depends on the machine, so a slow PC can fail a region that a fast one makes.
 6. The faces go into the road layer (so the collision is this mesh), each face owned by the road
    under its centre: that road's markings survive on it, others are cut. Curbs, walks and
    shoulders on the region's edge follow its new heights; a ribbon end's skirt inside it goes.
@@ -43,8 +47,9 @@ clipped by ownership; lots and plazas are the ground's paving channel.
    top). Priority, highest first: race track, pit lane and apron, roads by class (motorway highest),
    junction fills, walks and shoulders, driveways, parking and plazas, paths. The numbers are in
    `seam-web.json`; road and junction scores add the road network's class rank (1 to 7).
-   A bridge deck and the road under it are two levels and are not clipped against each other
-   (height apart more than 3 m, the road network's `JoinLevelM`).
+   Surfaces 1.5 m or more apart in height where they meet are two levels (estimate) and are not clipped,
+   stitched or meshed together. One rule for every paved pair, whether or not the map tags a bridge. The
+   terrain alone still goes by the bridge tag.
 2. **Shared edges are stitched.** A clipped piece takes the owner's height along the cut, and eases
    back to its own profile over 2 m (at most an 8 % approach, estimate). Where one surface's vertex
    lies on another's edge (a T-junction), the edge is split there, so no crack opens. The target is
@@ -71,6 +76,7 @@ channel (parking lots, plazas, paths) is smoothed along its edges, not across th
 |---|---|---|
 | `osds.World.SeamWeb` | 0 | The Tile skips the whole pass, including span collection. |
 | `osds.World.SeamWeb.Mesh` | 1 | Carriageways that meet keep their own meshes (then only clipped). |
+| `osds.World.SeamWeb.LimitMs` | 300 | A region may take as long as it needs. |
 | `osds.World.SeamWeb.Audit` | 0 | The counters below are not made. |
 | `osds.World.SeamWeb.Pave` | 1 | Paved surfaces are not clipped against each other. |
 | `osds.World.SeamWeb.Ground` | 0 (4.3: not yet seen in game) | The terrain is not cut or joined; the skirts stay. |
@@ -120,7 +126,9 @@ first 40 Tiles log `SeamWeb Tile x_y: ms, cuts, faces`.
 3. The terrain goes last of the surfaces and is cut against everything; cells farther than two
    cells from any pavement are copied unchanged.
 4. Paint is cut to its own ribbon's surviving faces.
-5. T-junctions are split, the cut terrain is indexed for `TerrainHeightAt`, and unused vertices are
+5. Every cut, meshed or stitched face keeps the tyre surface type of the face it came from
+   (`FOsdsTileBuild::AsphaltSurface`, `ConcreteSurface`).
+6. T-junctions are split, the cut terrain is indexed for `TerrainHeightAt`, and unused vertices are
    dropped from each layer.
 
 ## Limits

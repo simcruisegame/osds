@@ -1,6 +1,8 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "World/OsdsSeamWeb.h"
+#include "Vehicle/OsdsSurfaces.h"
+#include "World/OsdsPaveRegion.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/AutomationTest.h"
 #include "StaticMeshResources.h"
@@ -287,6 +289,129 @@ bool FOsdsWebDeck::RunTest(const FString& Parameters)
 	double Low, High;
 	TestTrue(TEXT("bridge and road below remain separate"),
 		Sample(T.RoadMesh(), 3500, 3500, Low, High) && FMath::IsNearlyEqual(Low, 100.0) && FMath::IsNearlyEqual(High, 650.0));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWebOverpass, "OSDS.World.SeamWeb.UntaggedOverpass", OsdsWebTest::Flags)
+bool FOsdsWebOverpass::RunTest(const FString& Parameters)
+{
+	using namespace OsdsWebTest;
+	// The map does not say that the upper road is a bridge: the heights do (2 m is another level, 1 m is not).
+	for (const double Above : { 550.0, 200.0, 100.0 })
+	{
+		FWebFixture T;
+		const int32 Upper = T.Road(7), Lower = T.Road(2);
+		T.Rect(Upper, 3000, 1000, 4000, 7000, 100 + Above, 1);
+		T.Rect(Lower, 2000, 3000, 6500, 4000, 100, 0);
+		T.Rect(Lower, 2100, 3490, 6400, 3510, 100.6, 0, ELayer::Paint);
+		T.Run();
+		const bool bTwoLevels = Above > 150.0;
+		TestEqual(*FString::Printf(TEXT("%.0f cm above: the upper road is whole"), Above), Area(T.RoadMesh(), 1), 6000000.0, 0.01);
+		TestEqual(*FString::Printf(TEXT("%.0f cm above: the lower road"), Above), Area(T.RoadMesh(), 0), bTwoLevels ? 4500000.0 : 3500000.0, 0.01);
+		TestEqual(*FString::Printf(TEXT("%.0f cm above: its stripe"), Above), Area(T.B.Layer(ELayer::Paint), 0), bTwoLevels ? 86000.0 : 66000.0, 0.01);
+		double Low, High;
+		if (bTwoLevels) TestTrue(TEXT("both keep their height"), Sample(T.RoadMesh(), 3500, 3500, Low, High)
+			&& FMath::IsNearlyEqual(Low, 100.0, 0.01) && FMath::IsNearlyEqual(High, 100.0 + Above, 0.01));
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWebSurface, "OSDS.World.SeamWeb.SurfaceTypes", OsdsWebTest::Flags)
+bool FOsdsWebSurface::RunTest(const FString& Parameters)
+{
+	using namespace OsdsWebTest;
+	FWebFixture T;
+	const uint8 Gravel = static_cast<uint8>(EOsdsSurfaceType::Gravel), Track = static_cast<uint8>(EOsdsSurfaceType::TrackConcrete);
+	T.Rect(T.Road(2), 1000, 3300, 7500, 3900, 95, 1);
+	T.Rect(T.Road(5), 3100, 1500, 4200, 6000, 100, 0);
+	T.B.AsphaltSurface = { Gravel, Gravel, Track, Track };
+	T.Run();
+	const FOsdsMeshData& M = T.RoadMesh();
+	TestTrue(TEXT("the crossing was cut"), M.Indices.Num() / 3 > 4);
+	if (!TestEqual(TEXT("one type for every finished face"), T.B.AsphaltSurface.Num(), M.Indices.Num() / 3)) return false;
+	int32 Wrong = 0;
+	for (int32 F = 0; F < T.B.AsphaltSurface.Num(); ++F)
+	{
+		if (T.B.AsphaltSurface[F] != (M.Colors[M.Indices[3 * F]].R > 0.5f ? Gravel : Track)) ++Wrong;
+	}
+	TestEqual(TEXT("faces with another road's type"), Wrong, 0);
+	return true;
+}
+
+namespace OsdsWebTest
+{
+	/** A 40 m strip in 2 m rows, three points across: height Z(x, y) must be flat along each half row. */
+	template<class F> void Strip(OsdsPaveRegion::FIn& In, int32 Piece, bool bAlongX, double HalfCm, F Z)
+	{
+		const int32 First = In.Points.Num();
+		constexpr int32 Rows = 21;
+		for (int32 R = 0; R < Rows; ++R)
+		for (int32 C = -1; C <= 1; ++C)
+		{
+			const double Along = -2000.0 + 200.0 * R, Across = HalfCm * C;
+			const FVector2d P = bAlongX ? FVector2d(Along, Across) : FVector2d(Across, Along);
+			In.Points.Add(FVector(P, Z(P)));
+			In.Hard.Add(R == 0 || R == Rows - 1);
+		}
+		for (int32 R = 0; R + 1 < Rows; ++R)
+		for (int32 C = 0; C < 2; ++C)
+		{
+			const int32 A = First + 3 * R + C, B = A + 1, D = A + 3, E = D + 1;
+			for (const FIntVector& V : { FIntVector(A, B, E), FIntVector(A, E, D) })
+			{
+				OsdsPaveRegion::FTri& T = In.Tris.AddDefaulted_GetRef();
+				for (int32 K = 0; K < 3; ++K) T.P[K] = In.Points[V[K]];
+				T.Owner = T.Piece = Piece;
+				T.Score = 33;
+			}
+		}
+	}
+	double MainZ(FVector2d P) { return 100.0 + 0.03 * P.X - 0.02 * FMath::Abs(P.Y); }
+	double SideZ(FVector2d P) { return 120.0 + 0.02 * P.Y - 0.02 * FMath::Abs(P.X); }
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWebOneOwner, "OSDS.World.SeamWeb.OneOwner", OsdsWebTest::Flags)
+bool FOsdsWebOneOwner::RunTest(const FString& Parameters)
+{
+	using namespace OsdsWebTest;
+	// Two streets of one class cross, one 20 cm higher. The wider one owns the crossing whichever comes first.
+	for (const bool bMainFirst : { true, false })
+	{
+		OsdsPaveRegion::FIn In;
+		const int32 Main = bMainFirst ? 0 : 1, SideStreet = 1 - Main;
+		if (bMainFirst) Strip(In, Main, true, 400.0, MainZ);
+		Strip(In, SideStreet, false, 300.0, SideZ);
+		if (!bMainFirst) Strip(In, Main, true, 400.0, MainZ);
+		In.BlendCm = 900.0; // up to 36 cm at the edges, at 4 %
+		In.LimitMs = 0.0;
+		OsdsPaveRegion::FOut Out;
+		if (!TestTrue(TEXT("the crossing is meshed"), OsdsPaveRegion::Build(In, Out))) { if (Out.Fail) AddError(Out.Fail); return false; }
+		double MainMove = 0.0, SideEnd = 0.0;
+		for (const FVector& V : Out.Verts)
+		{
+			if (FMath::Abs(V.Y) <= 400.0) MainMove = FMath::Max(MainMove, FMath::Abs(V.Z - MainZ(FVector2d(V))));
+			else if (FMath::Abs(V.Y) > 1999.0) SideEnd = FMath::Max(SideEnd, FMath::Abs(V.Z - SideZ(FVector2d(V))));
+		}
+		TestTrue(*FString::Printf(TEXT("the main street keeps its crown and grade exactly (%.3f cm)"), MainMove), MainMove < 0.01);
+		TestTrue(*FString::Printf(TEXT("the side street's far ends stay (%.3f cm)"), SideEnd), SideEnd < 0.01);
+		TestTrue(*FString::Printf(TEXT("the side street takes up the step gently (%.1f %% at the worst)"), Out.WorstBend * 100.0), Out.WorstBend > 0.005 && Out.WorstBend < 0.10);
+		TestTrue(TEXT("a source face for every face"), Out.FaceFrom.Num() == Out.Faces.Num() && Out.FaceOwner.Num() == Out.Faces.Num());
+		int32 Wrong = 0;
+		for (int32 F = 0; F < Out.Faces.Num() && F < Out.FaceOwner.Num(); ++F)
+		{
+			const FVector Mid = (Out.Verts[Out.Faces[F].X] + Out.Verts[Out.Faces[F].Y] + Out.Verts[Out.Faces[F].Z]) / 3.0;
+			if (FMath::Abs(Mid.X) < 299.0 && FMath::Abs(Mid.Y) < 399.0 && Out.FaceOwner[F] != Main) ++Wrong;
+		}
+		TestEqual(TEXT("faces in the crossing that are not the main street's"), Wrong, 0);
+
+		In.MaxBend = 0.001;
+		TestFalse(TEXT("a join over the slope limit is refused"), OsdsPaveRegion::Build(In, Out));
+		TestTrue(TEXT("and says so"), Out.Fail && FString(Out.Fail).Contains(TEXT("too steep")));
+		In.MaxBend = 0.12;
+		In.LimitMs = 1.e-6;
+		TestFalse(TEXT("a region over the time limit is given up"), OsdsPaveRegion::Build(In, Out));
+		TestTrue(TEXT("and says so"), Out.Fail && FString(Out.Fail).Contains(TEXT("time limit")));
+	}
 	return true;
 }
 
