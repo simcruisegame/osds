@@ -264,6 +264,7 @@ bool FOsdsUpscalerChoiceTest::RunTest(const FString& Parameters)
 	const EOsdsGraphicsPreset WasPreset = FOsdsGraphics::Current();
 	ON_SCOPE_EXIT { FOsdsGraphics::Apply(WasPreset); }; // after the player's own preferences are back
 	const OsdsPauseMenuTest::FScopedGraphicsPrefsDir Prefs;
+	FOsdsGraphics::Apply(WasPreset); // a player's saved FSR goes off, and with it its hold on the picture size
 	const IConsoleVariable* Fsr = IConsoleManager::Get().FindConsoleVariable(TEXT("r.FidelityFX.FSR.Enabled"));
 	TestEqual(TEXT("the engine's own by default"), FOsdsGraphics::UpscalerChoice(), EOsdsUpscalerChoice::Engine);
 	TestFalse(TEXT("frame generation is off by default"), OsdsPreferences::GetBool(TEXT("frame_gen"), false));
@@ -275,16 +276,19 @@ bool FOsdsUpscalerChoiceTest::RunTest(const FString& Parameters)
 	FOsdsGraphics::SetUpscalerChoice(EOsdsUpscalerChoice::Fsr);
 	TestEqual(TEXT("FSR is saved"), FOsdsGraphics::UpscalerChoice(), EOsdsUpscalerChoice::Fsr);
 	if (Fsr) TestTrue(TEXT("FSR draws where this PC can run it"), (Fsr->GetInt() != 0) == FOsdsGraphics::IsFsrAvailable());
-	// The preset decides the picture size with FSR too, not the plugin's own quality mode.
+	// The preset decides the picture size with FSR too, not the plugin's own quality mode. Only a run that can draw with FSR
+	// (Direct3D 12, so not -nullrhi) can show that.
+	const bool bFsrRuns = FOsdsGraphics::IsFsrAvailable();
+	if (!bFsrRuns) AddInfo(TEXT("FSR cannot run here: its picture size was not checked"));
 	auto SizeIsThePresets = [&](const TCHAR* What)
 	{
 		if (bSizeIsOurs) TestEqual(What, Size->GetFloat(), FOsdsGraphics::Spec(FOsdsGraphics::Current()).ScreenPercentage, 0.01f);
 	};
-	SizeIsThePresets(TEXT("FSR draws from the preset's picture size"));
+	if (bFsrRuns) SizeIsThePresets(TEXT("FSR draws from the preset's picture size"));
 	FOsdsGraphics::Apply(EOsdsGraphicsPreset::Low);
-	SizeIsThePresets(TEXT("FSR on Low"));
+	if (bFsrRuns) SizeIsThePresets(TEXT("FSR on Low"));
 	FOsdsGraphics::Apply(EOsdsGraphicsPreset::Ultra);
-	SizeIsThePresets(TEXT("FSR on Ultra"));
+	if (bFsrRuns) SizeIsThePresets(TEXT("FSR on Ultra"));
 	FOsdsGraphics::SetUpscalerChoice(EOsdsUpscalerChoice::Engine);
 	SizeIsThePresets(TEXT("the engine's own on Ultra again"));
 	FOsdsGraphics::Apply(EOsdsGraphicsPreset::Low);
