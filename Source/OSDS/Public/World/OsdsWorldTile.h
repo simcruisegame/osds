@@ -173,6 +173,8 @@ private:
 	TArray<int32> RenderSlots;
 	/** Install steps not run yet, in order (ContinueInstall). */
 	TArray<TFunction<void()>> PendingSteps;
+	/** Set by a step that must run again next frame (its models are still loading). */
+	bool bStepWaits = false;
 	/** Mesh sections that get collision once they are all in. */
 	TArray<int32> CollisionSections;
 

@@ -21,6 +21,9 @@
 #endif
 
 #include "Misc/CommandLine.h"
+#include "Misc/PackageName.h"
+#include "UObject/SoftObjectPath.h"
+#include "UObject/UObjectGlobals.h"
 
 #include "CollisionQueryParams.h"
 #include "Engine/HitResult.h"
@@ -57,6 +60,90 @@ namespace
 		TEXT("The AI-painted rooms behind shop, lobby, home and office windows (data/art/rooms). 0: the drawn rooms. Read when a tile is built."));
 	TAutoConsoleVariable<float> CVarPaintedWear(TEXT("osds.World.PaintedWear"), 1.0f,
 		TEXT("How strong the AI-painted wear on walls, roads and ground is (data/art/surfaces), 0 to 1. 0: off. Read when a tile is built. -OsdsNoPaintedWear turns it off from the start."));
+	TAutoConsoleVariable<int32> CVarPropSteps(TEXT("osds.World.PropSteps"), 1,
+		TEXT("How a tile's props go in. 1: in parts while the car moves, at once while it stands; 2: always in parts; 0: always at once (4.2). Read when a tile is installed."));
+
+	/** What a tile's props wait for (game thread). */
+	struct FPropLoad
+	{
+		bool bSplit = false;
+		int32 Waiting = 0;
+		double Until = 0.0;
+	};
+
+	/** The component one prop model draws with on a tile, still empty; bShadowOnly: the copy that only throws the near shadow. */
+	UInstancedStaticMeshComponent* MakePropComponent(AActor* Tile, USceneComponent* Parent, UStaticMesh* PropMesh, const FOsdsCarlaEntry& E, int32 EntryIndex, int32 Pieces,
+		double CullM, bool bScatter, bool bNearShadow, bool bShadowOnly)
+	{
+		// Tens of thousands of close-up scatter pieces a tile: a hierarchical component culls them by
+		// cluster, so the ones past 40 m cost nothing (a plain one tests every instance every frame).
+		UInstancedStaticMeshComponent* C = bScatter && Pieces > 2000
+			? NewObject<UHierarchicalInstancedStaticMeshComponent>(Tile)
+			: NewObject<UInstancedStaticMeshComponent>(Tile);
+		C->SetMobility(EComponentMobility::Movable);
+		C->SetupAttachment(Parent);
+		C->SetStaticMesh(PropMesh);
+		const bool bCollide = E.bCollide && !bShadowOnly;
+		C->SetCollisionProfileName(bCollide ? UCollisionProfile::BlockAll_ProfileName : UCollisionProfile::NoCollision_ProfileName);
+		C->SetCastShadow(bShadowOnly || (E.bShadow && !bNearShadow));
+		if (bShadowOnly) C->SetRenderInMainPass(false);
+		// Out of the ray-traced scene: thin plants cost the most to trace and change Lumen's light
+		// least, and CARLA's foliage master has no ray-tracing variant that compiles.
+		C->bVisibleInRayTracing = false;
+		if (bScatter)
+		{
+			// The close-up scatter: no wind sway, no distance field and no Lumen card for each blade;
+			// it is too small for any of them to show, and each costs per instance.
+			C->SetWorldPositionOffsetDisableDistance(1);
+			C->bAffectDistanceFieldLighting = false;
+			C->bAffectDynamicIndirectLighting = false;
+			C->SetCastShadow(false);
+		}
+		C->SetCullDistances(0, FMath::RoundToInt((bShadowOnly ? FMath::Min(E.ShadowM, CullM) : CullM) * 100.0));
+		if (E.bFurniture)
+		{
+			for (int32 Slot = 0; Slot < PropMesh->GetStaticMaterials().Num(); ++Slot)
+			{
+				if (UMaterialInterface* M = OsdsStreetProps::Material(EntryIndex, Slot)) C->SetMaterial(Slot, M);
+			}
+			if (!bShadowOnly) C->SetNumCustomDataFloats(OsdsStreetProps::NumCustomFloats);
+		}
+		C->RegisterComponent();
+		return C;
+	}
+
+	/** Adds some of a tile's pieces to their component. */
+	void AddPropPieces(UInstancedStaticMeshComponent& C, const UStaticMesh& PropMesh, const FOsdsCarlaEntry& E, const TArray<FOsdsPropInstance>& All, TConstArrayView<int32> Members, bool bShadowOnly)
+	{
+		// size_m: the model's largest extent brought to that size (pebbles from CARLA's rocks).
+		const double Extent = 2.0 * PropMesh.GetBounds().BoxExtent.GetMax();
+		const double Fit = E.SizeM > 0.0 && Extent > 1.0 ? E.SizeM * 100.0 / Extent : 1.0;
+		const FBox Box = PropMesh.GetBoundingBox();
+		TArray<FTransform> Transforms;
+		Transforms.Reserve(Members.Num());
+		for (const int32 i : Members)
+		{
+			const FOsdsPropInstance& P = All[i];
+			// An asset-map model stands on its bounding box's bottom centre (CARLA pivots sit anywhere: a fence
+			// panel's at one end, a sign's at its face), so a builder only needs the spot on the ground.
+			const FVector Size = FVector(P.Scale * Fit) * E.ScaleXYZ;
+			const FRotator Turn(0.0, P.YawDeg, 0.0);
+			FVector At = P.LocationCm;
+			if (!E.Where.IsEmpty() && !E.bFurniture) At -= Turn.RotateVector(FVector(Box.GetCenter().X, Box.GetCenter().Y, Box.Min.Z) * Size);
+			Transforms.Add(FTransform(Turn, At, Size));
+		}
+		const int32 Base = C.GetInstanceCount();
+		C.AddInstances(Transforms, false, false);
+		if (!E.bFurniture || bShadowOnly) return;
+		for (int32 k = 0; k < Members.Num(); ++k)
+		{
+			const FOsdsPropInstance& P = All[Members[k]];
+			float Data[OsdsStreetProps::NumCustomFloats];
+			OsdsStreetProps::PackTint(FLinearColor(P.Tint1.X, P.Tint1.Y, P.Tint1.Z), P.Tint1.W, FLinearColor(P.Tint2.X, P.Tint2.Y, P.Tint2.Z), P.Tint2.W, Data);
+			C.SetCustomData(Base + k, MakeArrayView(Data, OsdsStreetProps::NumCustomFloats), k + 1 == Members.Num());
+		}
+	}
+
 	// The 4.3 look switches: each also changes the tiles already standing (ApplyLookSwitches), for a quick A/B.
 	void ApplyLookSwitches(IConsoleVariable*);
 	TAutoConsoleVariable<float> CVarRoadTone(TEXT("osds.World.RoadTone"), 1.0f,
@@ -628,104 +715,108 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 	}
 	PropComponents.Reset();
 	if (!InBuild->PropInstances.IsEmpty())
-	PendingSteps.Add([this, InBuild]()
 	{
-		OSDS_HITCH_SCOPE("tile install: props");
-		// One component per model and draw distance (the close-up ground scatter is drawn nearer than the verges).
-		TMap<TPair<int32, int32>, TArray<int32>> ByEntry;
-		for (int32 i = 0; i < InBuild->PropInstances.Num(); ++i)
+		// One step for all of it took 23 to 50 ms while driving (#278). A car on the move gets it in parts: the models
+		// asked for off the game thread now, then a few thousand pieces a step. A standing car (the loading screen) gets
+		// it all at once, as before, so the start is no slower.
+		const TSharedRef<FPropLoad> Load = MakeShared<FPropLoad>();
 		{
-			const FOsdsPropInstance& P = InBuild->PropInstances[i];
-			ByEntry.FindOrAdd(TPair<int32, int32>(P.Entry, FMath::RoundToInt(P.CullM))).Add(i);
+			const int32 Mode = CVarPropSteps.GetValueOnGameThread();
+			FVector Velocity = FVector::ZeroVector;
+			if (const AOsdsWorldStreamer* Stream = Cast<AOsdsWorldStreamer>(GetOwner())) Stream->CurrentFocus(Velocity);
+			Load->bSplit = Mode >= 2 || (Mode == 1 && Velocity.SizeSquared2D() > FMath::Square(100.0)); // 1 m/s
 		}
-		const TArray<FOsdsCarlaEntry>& Catalogue = OsdsCarlaCatalog::Entries();
-		for (TPair<TPair<int32, int32>, TArray<int32>>& Pair : ByEntry)
+		if (Load->bSplit)
 		{
-			const int32 EntryIndex = Pair.Key.Key;
-			UStaticMesh* PropMesh = OsdsCarlaCatalog::Mesh(EntryIndex);
-			if (!PropMesh || !Catalogue.IsValidIndex(EntryIndex)) continue;
-			const FOsdsCarlaEntry& E = Catalogue[EntryIndex];
-			// Only the close-up scatter sets its own draw distance; everything else keeps its component as it was.
-			const bool bScatter = Pair.Key.Value > 0;
-			const double CullM = Pair.Key.Value > 0 ? static_cast<double>(Pair.Key.Value) : E.CullM;
-			// size_m: the model's largest extent brought to that size (pebbles from CARLA's rocks).
-			const double Extent = 2.0 * PropMesh->GetBounds().BoxExtent.GetMax();
-			const double Fit = E.SizeM > 0.0 && Extent > 1.0 ? E.SizeM * 100.0 / Extent : 1.0;
-			TArray<FTransform> Transforms;
-			Transforms.Reserve(Pair.Value.Num());
-			for (const int32 i : Pair.Value)
+			const TArray<FOsdsCarlaEntry>& Catalogue = OsdsCarlaCatalog::Entries();
+			TBitArray<> Seen(false, Catalogue.Num());
+			for (const FOsdsPropInstance& P : InBuild->PropInstances)
+			{
+				if (!Catalogue.IsValidIndex(P.Entry) || Seen[P.Entry]) continue;
+				Seen[P.Entry] = true;
+				const FString& Path = Catalogue[P.Entry].Path;
+				if (Path.EndsWith(TEXT(".glb")) || FSoftObjectPath(Path).ResolveObject()) continue; // model files load at the start (OsdsStreetProps::Warm)
+				++Load->Waiting;
+				LoadPackageAsync(FPackageName::ObjectPathToPackageName(Path), FLoadPackageAsyncDelegate::CreateLambda(
+					[Load, Entry = P.Entry](const FName&, UPackage*, EAsyncLoadingResult::Type)
+				{
+					OsdsCarlaCatalog::Mesh(Entry); // in memory now: this keeps it
+					--Load->Waiting;
+				}));
+			}
+		}
+		PendingSteps.Add([this, InBuild, Load]()
+		{
+			OSDS_HITCH_SCOPE("tile install: props");
+			if (Load->Waiting > 0)
+			{
+				// Models still on their way: look again next frame, at most 3 s (then they load here, as before).
+				const double Now = FPlatformTime::Seconds();
+				if (Load->Until <= 0.0) Load->Until = Now + 3.0;
+				if (Now < Load->Until) { bStepWaits = true; return; }
+			}
+			// One component per model and draw distance (the close-up ground scatter is drawn nearer than the verges).
+			TMap<TPair<int32, int32>, TArray<int32>> ByEntry;
+			for (int32 i = 0; i < InBuild->PropInstances.Num(); ++i)
 			{
 				const FOsdsPropInstance& P = InBuild->PropInstances[i];
-				// An asset-map model stands on its bounding box's bottom centre (CARLA pivots sit anywhere: a fence
-				// panel's at one end, a sign's at its face), so a builder only needs the spot on the ground.
-				const FVector Size = FVector(P.Scale * Fit) * E.ScaleXYZ;
-				const FRotator Turn(0.0, P.YawDeg, 0.0);
-				FVector At = P.LocationCm;
-				if (!E.Where.IsEmpty() && !E.bFurniture)
-				{
-					const FBox Box = PropMesh->GetBoundingBox();
-					At -= Turn.RotateVector(FVector(Box.GetCenter().X, Box.GetCenter().Y, Box.Min.Z) * Size);
-				}
-				Transforms.Add(FTransform(Turn, At, Size));
+				ByEntry.FindOrAdd(TPair<int32, int32>(P.Entry, FMath::RoundToInt(P.CullM))).Add(i);
 			}
-			// Street furniture: shadows only near the car (a second, shadow-only copy drawn to
-			// ShadowM; Nanite and the virtual shadow map cull it by distance from the camera).
-			const bool bNearShadow = !bScatter && E.bShadow && E.ShadowM > 0.0;
-			auto Make = [&](bool bShadowOnly)
+			const TArray<FOsdsCarlaEntry>& Catalogue = OsdsCarlaCatalog::Entries();
+			TArray<TFunction<void()>> Steps;
+			for (TPair<TPair<int32, int32>, TArray<int32>>& Pair : ByEntry)
 			{
-				// Tens of thousands of close-up scatter pieces a tile: a hierarchical component culls them by
-				// cluster, so the ones past 40 m cost nothing (a plain one tests every instance every frame).
-				UInstancedStaticMeshComponent* C = bScatter && Pair.Value.Num() > 2000
-					? NewObject<UHierarchicalInstancedStaticMeshComponent>(this)
-					: NewObject<UInstancedStaticMeshComponent>(this);
-				C->SetMobility(EComponentMobility::Movable);
-				C->SetupAttachment(Mesh);
-				C->SetStaticMesh(PropMesh);
-				const bool bCollide = E.bCollide && !bShadowOnly;
-				C->SetCollisionProfileName(bCollide ? UCollisionProfile::BlockAll_ProfileName : UCollisionProfile::NoCollision_ProfileName);
-				C->SetCastShadow(bShadowOnly || (E.bShadow && !bNearShadow));
-				if (bShadowOnly) C->SetRenderInMainPass(false);
-				// Out of the ray-traced scene: thin plants cost the most to trace and change Lumen's light
-				// least, and CARLA's foliage master has no ray-tracing variant that compiles.
-				C->bVisibleInRayTracing = false;
-				if (bScatter)
+				const int32 EntryIndex = Pair.Key.Key;
+				if (!Catalogue.IsValidIndex(EntryIndex)) continue;
+				const FOsdsCarlaEntry& E = Catalogue[EntryIndex];
+				// Only the close-up scatter sets its own draw distance; everything else keeps its component as it was.
+				const bool bScatter = Pair.Key.Value > 0;
+				const double CullM = bScatter ? static_cast<double>(Pair.Key.Value) : E.CullM;
+				const TSharedRef<TArray<int32>> Members = MakeShared<TArray<int32>>(MoveTemp(Pair.Value));
+				// Street furniture: shadows only near the car (a second, shadow-only copy drawn to
+				// ShadowM; Nanite and the virtual shadow map cull it by distance from the camera).
+				const bool bNearShadow = !bScatter && E.bShadow && E.ShadowM > 0.0;
+				for (int32 Copy = 0; Copy < (bNearShadow ? 2 : 1); ++Copy)
 				{
-					// The close-up scatter: no wind sway, no distance field and no Lumen card for each blade;
-					// it is too small for any of them to show, and each costs per instance.
-					C->SetWorldPositionOffsetDisableDistance(1);
-					C->bAffectDistanceFieldLighting = false;
-					C->bAffectDynamicIndirectLighting = false;
-					C->SetCastShadow(false);
-				}
-				C->SetCullDistances(0, FMath::RoundToInt((bShadowOnly ? FMath::Min(E.ShadowM, CullM) : CullM) * 100.0));
-				if (E.bFurniture)
-				{
-					for (int32 Slot = 0; Slot < PropMesh->GetStaticMaterials().Num(); ++Slot)
+					const bool bShadowOnly = Copy == 1;
+					// Pieces a step, about 2 to 4 ms (estimate): a piece with collision also makes a physics body.
+					const int32 Chunk = !Load->bSplit ? Members->Num() : E.bCollide && !bShadowOnly ? 100 : 2000;
+					const TSharedRef<TWeakObjectPtr<UInstancedStaticMeshComponent>> Made = MakeShared<TWeakObjectPtr<UInstancedStaticMeshComponent>>();
+					for (int32 First = 0; First < Members->Num(); First += Chunk)
 					{
-						if (UMaterialInterface* M = OsdsStreetProps::Material(EntryIndex, Slot)) C->SetMaterial(Slot, M);
+						const int32 End = FMath::Min(First + Chunk, Members->Num());
+						Steps.Add([this, InBuild, Members, Made, EntryIndex, CullM, bScatter, bNearShadow, bShadowOnly, First, End]()
+						{
+							OSDS_HITCH_SCOPE("tile install: props");
+							const FOsdsCarlaEntry& Entry = OsdsCarlaCatalog::Entries()[EntryIndex];
+							UStaticMesh* PropMesh = OsdsCarlaCatalog::Mesh(EntryIndex);
+							if (!PropMesh) return;
+							if (First == 0) *Made = MakePropComponent(this, Mesh, PropMesh, Entry, EntryIndex, Members->Num(), CullM, bScatter, bNearShadow, bShadowOnly);
+							UInstancedStaticMeshComponent* C = Made->Get();
+							if (!C) return;
+							if (First == 0)
+							{
+								AddInstanceComponent(C);
+								PropComponents.Add(C);
+							}
+							// A hierarchical component sorts its pieces once, after the last part.
+							UHierarchicalInstancedStaticMeshComponent* Tree = End - First < Members->Num() ? Cast<UHierarchicalInstancedStaticMeshComponent>(C) : nullptr;
+							if (Tree) Tree->bAutoRebuildTreeOnInstanceChanges = false;
+							AddPropPieces(*C, *PropMesh, Entry, InBuild->PropInstances, TConstArrayView<int32>(*Members).Slice(First, End - First), bShadowOnly);
+							if (Tree && End == Members->Num())
+							{
+								Tree->bAutoRebuildTreeOnInstanceChanges = true;
+								Tree->BuildTreeIfOutdated(true, false);
+							}
+						});
 					}
-					if (!bShadowOnly) C->SetNumCustomDataFloats(OsdsStreetProps::NumCustomFloats);
 				}
-				C->RegisterComponent();
-				C->AddInstances(Transforms, false, false);
-				if (E.bFurniture && !bShadowOnly)
-				{
-					for (int32 k = 0; k < Pair.Value.Num(); ++k)
-					{
-						const FOsdsPropInstance& P = InBuild->PropInstances[Pair.Value[k]];
-						float Data[OsdsStreetProps::NumCustomFloats];
-						OsdsStreetProps::PackTint(FLinearColor(P.Tint1.X, P.Tint1.Y, P.Tint1.Z), P.Tint1.W, FLinearColor(P.Tint2.X, P.Tint2.Y, P.Tint2.Z), P.Tint2.W, Data);
-						C->SetCustomData(k, MakeArrayView(Data, OsdsStreetProps::NumCustomFloats), k + 1 == Pair.Value.Num());
-					}
-				}
-				AddInstanceComponent(C);
-				PropComponents.Add(C);
-			};
-			Make(false);
-			if (bNearShadow) Make(true);
-		}
-		InBuild->PropInstances.Empty();
-	});
+			}
+			Steps.Add([InBuild]() { InBuild->PropInstances.Empty(); });
+			if (Load->bSplit) PendingSteps.Insert(MoveTemp(Steps), 0);
+			else for (const TFunction<void()>& Step : Steps) Step();
+		});
+	}
 
 	// The Brush's marks and things (OsdsBrush): built on the worker; here the pieces only become meshes, a step each kind.
 	for (UPrimitiveComponent* Old : BrushComponents) if (Old) Old->DestroyComponent();
@@ -1128,7 +1219,15 @@ double AOsdsWorldTile::ContinueInstall(double BudgetMs)
 		TFunction<void()> Step = MoveTemp(PendingSteps[0]);
 		PendingSteps.RemoveAt(0, EAllowShrinking::No);
 		const double StepStart = FPlatformTime::Seconds();
+		bStepWaits = false;
 		Step();
+		if (bStepWaits)
+		{
+			// Something it needs is still loading: the same step again next frame.
+			PendingSteps.Insert(MoveTemp(Step), 0);
+			Used = (FPlatformTime::Seconds() - Start) * 1000.0;
+			break;
+		}
 		const double StepMs = (FPlatformTime::Seconds() - StepStart) * 1000.0;
 		UE_CLOG(StepMs > 20.0, LogTemp, Display, TEXT("OSDS tile %d_%d: an install step took %.1f ms (%d left)"), TileId.X, TileId.Y, StepMs, PendingSteps.Num());
 		Used = (FPlatformTime::Seconds() - Start) * 1000.0;

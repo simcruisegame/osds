@@ -714,6 +714,13 @@ namespace OsdsBrush
 		return Meshes[K].Get();
 	}
 
+	void Warm()
+	{
+		check(IsInGameThread());
+		MarkMaterial();
+		for (int32 K = 0; K < static_cast<int32>(EThing::Count); ++K) ThingMesh(static_cast<EThing>(K));
+	}
+
 	void SetWet(float Wet)
 	{
 		WetNow = FMath::Clamp(Wet, 0.f, 1.f);
