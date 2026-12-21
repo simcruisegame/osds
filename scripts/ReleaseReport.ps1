@@ -11,6 +11,7 @@
 #>
 
 . (Join-Path $PSScriptRoot 'ViewerWatch.ps1')
+. (Join-Path $PSScriptRoot 'ReviewLib.ps1')
 
 # The world lane's start-pick fallback warning (the start fell back to an old pose): a FAIL for the place.
 $script:StartFallbackPattern = 'OSDS START FALLBACK: start pick found no candidate|start-by-nearest-road-rule'
@@ -259,7 +260,11 @@ function Write-ReleaseReports {
             $St = $Rev.steering
             $Numbers['driving'] += "| $Rel ($($R.Plan.Car)) | steering drawn: ratio, lock to lock, fastest rim | $($St.rim_deg_per_road_wheel_deg) : 1, $($St.lock_to_lock_turns) turns, $($St.max_rim_speed_dps) deg/s | car data $($St.car_data_ratio) : 1, $($St.car_data_lock_to_lock_turns) turns | info |"
             $G = $Rev.gauges
-            if ([int]$G.speed_wrong_samples + [int]$G.rpm_wrong_samples -gt 0.05 * 2 * [Math]::Max(1, [int]$G.samples)) { Add-Finding 'cockpit' 'P2' $R '-' "$Rel\review\crops\" "gauges off the true value: speed wrong in $($G.speed_wrong_samples), rpm in $($G.rpm_wrong_samples) of $($G.samples) steady samples" }
+            if ($G) {
+                $Dials = Get-GaugeVerdict $G
+                $Numbers['cockpit'] += "| $Rel ($($R.Plan.Car)) | gauges against the true values | $($Dials.Text) | 5 % of each dial's samples | $($Dials.Verdict) |"
+                if ($Dials.Verdict -eq 'FAIL') { $Ran['cockpit'] = $true; Add-Finding 'cockpit' 'P2' $R '-' "$Rel\review\crops\" "gauges off the true value: $($Dials.Text)" }
+            }
         }
         if ($Ck) {
             $Numbers['cockpit'] += "| $Rel ($($R.Plan.Car)) | axis move / rim centre off axis / rim tilt / needles turned at rest / cluster change | $($Ck.hub_move_cm) cm / $($Ck.rim_axis_offset_cm) cm / $($Ck.rim_tilt_deg) deg / $($Ck.needle_max_turn_at_rest_deg) deg / $($Ck.cluster_changed_percent) % (noise $($Ck.cluster_noise_percent) %) | 0.1 cm / 0.5 cm / 2 deg / 0.5 deg / info | $($Ck.result) |"

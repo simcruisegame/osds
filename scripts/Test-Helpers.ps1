@@ -310,6 +310,28 @@ $Read = Read-TestResults $ManyErrors
 Assert-That ($Read.Results.Count -eq 3 -and $Read.Failures.Count -eq 1 -and $Read.Failures[0].Errors.Count -eq 7 -and $Read.Failures[0].Errors[6] -eq 'track 7') 'all seven errors of a failed test are kept'
 Assert-That ((Get-Content (Join-Path $PSScriptRoot 'check.ps1') -Raw) -match 'foreach \(\$E in \$F\.Errors\)') 'check.ps1 prints them all'
 
+# Each dial is judged over its own samples (issue #275): few steady-rpm samples must not hide a dead tachometer.
+. (Join-Path $PSScriptRoot 'ReleaseReport.ps1')
+$Dial = @{ speed_unit = 'mph'; samples = 262; speed_samples = 262; speed_wrong_samples = 0; rpm_samples = 200; rpm_wrong_samples = 4; wheelspin_samples = 60 }
+function Get-DialVerdict([hashtable]$With) { $D = $Dial.Clone(); foreach ($K in $With.Keys) { $D[$K] = $With[$K] }; return (Get-GaugeVerdict ([pscustomobject]$D)) }
+Assert-That ((Get-DialVerdict @{}).Verdict -eq 'PASS') 'two good dials pass'
+Assert-That ((Get-DialVerdict @{ rpm_samples = 40; rpm_wrong_samples = 25 }).Verdict -eq 'FAIL') 'a tachometer wrong in 25 of 40 samples fails beside 262 good speed samples'
+Assert-That ((Get-DialVerdict @{ rpm_samples = 25; rpm_wrong_samples = 25 }).Verdict -eq 'TODO') 'a tachometer with 25 samples is left to the reviewer, never a pass'
+Assert-That ((Get-DialVerdict @{ rpm_samples = 0; rpm_wrong_samples = 0 }).Verdict -eq 'TODO') 'a tachometer that was never checked is not a pass'
+Assert-That ((Get-DialVerdict @{ speed_wrong_samples = 20 }).Verdict -eq 'FAIL') 'a speedometer wrong in 20 of 262 samples fails'
+Assert-That ((Get-DialVerdict @{ speed_unit = 'none'; speed_samples = 0 }).Verdict -eq 'TODO') 'a car without a live speedometer needle is left to the reviewer'
+$OldReceipt = [pscustomobject]@{ speed_unit = 'mph'; samples = 262; speed_wrong_samples = 0; rpm_wrong_samples = 240 }
+Assert-That ((Get-GaugeVerdict $OldReceipt).Verdict -eq 'FAIL') 'an older receipt without counts per dial is judged over all its samples'
+$SheetDir = Join-Path ([IO.Path]::GetTempPath()) "osds-gauge-sheet-$PID"
+try {
+    New-Item -ItemType Directory -Force $SheetDir | Out-Null
+    $D = $Dial.Clone(); $D.rpm_samples = 25; $D.rpm_wrong_samples = 25
+    @{ gauges = $D; steering = @{}; events = @() } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 (Join-Path $SheetDir 'review.json')
+    Write-ReviewSheet -RunDir $SheetDir -Kind 'launch' -Title 'test' -Result 'PASS' -Reasons '' -Evidence @{ Crashed = $false; Hung = $false; CrashDirs = @() }
+    $Row = @(Get-Content (Join-Path $SheetDir 'review.md') | Where-Object { $_ -match 'rpm wrong in 25 of 25' -and $_ -match '^\|' })
+    Assert-That ($Row.Count -eq 1 -and $Row[0] -match '\| TODO \|') 'the review sheet shows the count and leaves the gauges open'
+} finally { Remove-Item $SheetDir -Recurse -Force -ErrorAction SilentlyContinue }
+
 # The scripts use them.
 $Pre = Get-Content (Join-Path $PSScriptRoot 'preflight.ps1') -Raw
 Assert-That ($Pre -match "\[string\]\`$Resolution = '1920x1080'") 'preflight.ps1 defaults -Resolution to 1920x1080'

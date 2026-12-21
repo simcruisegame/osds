@@ -18,12 +18,16 @@
     New-ReviewCrops         close-ups from the sidecars' boxes (ffmpeg)
     Write-ReviewSheet       review.md with the fault list (numbers filled where they decide)
     Test-ReviewSheet        is every item decided? which items FAIL?
+    Get-GaugeVerdict        the speedometer and the tachometer, each over its own samples
 #>
 
 # The speed gate, the same numbers as OsdsPreflightRules in Source\OSDS\Public\Gameplay\OsdsPreflight.h
 # (the helper tests compare them): 30 frames a second for 95 % of the frames, and no freeze.
 $script:MaxFrameP95Ms = 33.3
 $script:MaxHitches = 0
+# A dial fails when more than this share of its samples is off, and is not judged on fewer samples than this (estimates).
+$script:MaxGaugeWrongShare = 0.05
+$script:MinGaugeSamples = 30
 
 $script:ReviewItems = @(
     @{ Key = 'launch';    Name = 'Launch: no crash, no hang, the game quit itself' },
@@ -217,6 +221,26 @@ function New-ReviewCrops {
 }
 
 <#
+  The gauges of review.json, each dial over its own samples: the tachometer is read only at a steady engine
+  speed (issue #275), so it can have far fewer than the speedometer. @{ Verdict; Speed; Rpm; Text }, each
+  PASS, FAIL or TODO (too few samples, or no live speedometer needle). Older receipts have no count per dial.
+#>
+function Get-GaugeVerdict($G) {
+    $Count = { param($Name) if ($G.PSObject.Properties[$Name]) { [int]$G.$Name } else { [int]$G.samples } }
+    $Judge = {
+        param([int]$Wrong, [int]$Of)
+        if ($Of -lt $script:MinGaugeSamples) { 'TODO' } elseif ($Wrong -gt $script:MaxGaugeWrongShare * $Of) { 'FAIL' } else { 'PASS' }
+    }
+    $SpeedOf = & $Count 'speed_samples'; $RpmOf = & $Count 'rpm_samples'
+    $Speed = if ($G.speed_unit -eq 'none') { 'TODO' } else { & $Judge ([int]$G.speed_wrong_samples) $SpeedOf }
+    $Rpm = & $Judge ([int]$G.rpm_wrong_samples) $RpmOf
+    $Verdict = if ('FAIL' -in $Speed, $Rpm) { 'FAIL' } elseif ('TODO' -in $Speed, $Rpm) { 'TODO' } else { 'PASS' }
+    $Spin = if ($G.PSObject.Properties['wheelspin_samples']) { ", wheelspin in $($G.wheelspin_samples)" } else { '' }
+    return @{ Verdict = $Verdict; Speed = $Speed; Rpm = $Rpm
+        Text = "speed wrong in $([int]$G.speed_wrong_samples) of $SpeedOf samples ($Speed), rpm wrong in $([int]$G.rpm_wrong_samples) of $RpmOf ($Rpm; $([int]$G.samples) at a steady road speed$Spin); a dial needs $script:MinGaugeSamples samples" }
+}
+
+<#
   review.md for one launch. -Kind: preflight, launch, viewcheck or robot. -Result and -Reasons: what
   the game's own checks said. The numbers decide the launch, gauges and audio items when they can;
   every other item starts as TODO for the reviewer.
@@ -243,10 +267,9 @@ function Write-ReviewSheet {
     # Gauges from the sidecars: the needles against the true values while the speed is steady.
     if ($Review -and $Review.gauges.samples -gt 0) {
         $G = $Review.gauges
-        $Bad = [int]$G.speed_wrong_samples + [int]$G.rpm_wrong_samples
-        $Share = $Bad / [Math]::Max(1, 2 * [int]$G.samples)
-        $Auto.gauges = if ($G.speed_unit -eq 'none') { 'TODO' } elseif ($Share -gt 0.05) { 'FAIL' } else { 'PASS' }
-        $Note.gauges = "speed ($($G.speed_unit)) median error $($G.speed_median_error), p95 $($G.speed_p95_error), wrong in $($G.speed_wrong_samples) of $($G.samples) steady samples; rpm median error $($G.rpm_median_error), p95 $($G.rpm_p95_error), wrong in $($G.rpm_wrong_samples)$(if ($G.speed_unit -eq 'none') { '; no live speedometer needle: read the cluster crops' })"
+        $Dials = Get-GaugeVerdict $G
+        $Auto.gauges = $Dials.Verdict
+        $Note.gauges = "speed ($($G.speed_unit)) median error $($G.speed_median_error), p95 $($G.speed_p95_error); rpm median error $($G.rpm_median_error), p95 $($G.rpm_p95_error); $($Dials.Text)$(if ($G.speed_unit -eq 'none') { '; no live speedometer needle: read the cluster crops' })"
     }
     if ($Review) {
         $St = $Review.steering
