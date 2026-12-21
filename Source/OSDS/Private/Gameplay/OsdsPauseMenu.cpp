@@ -155,8 +155,8 @@ const TArray<FRowInfo>& SOsdsPauseMenu::Rows(int32 InPage)
 		Row(EOsdsMenuRow::StickDeadZone, EKind::Slider, EIcon::Stick, TEXT("Stick dead zone"), TEXT(""), TEXT("How far the stick moves before the wheels turn.")),
 		Row(EOsdsMenuRow::Trigger, EKind::Value, EIcon::Trigger, TEXT("Throttle trigger"), TEXT("Linear to very progressive"), TEXT("Progressive gives fine throttle at the start of the trigger.")),
 		Row(EOsdsMenuRow::Graphics, EKind::Segmented, EIcon::Screen, TEXT("Graphics quality"), TEXT("Auto, Low, Medium, High or Ultra"), TEXT("Auto chooses a quality preset for this graphics card. Lower settings reduce the GPU load.")),
-		Row(EOsdsMenuRow::Upscaler, EKind::Segmented, EIcon::Screen, TEXT("Upscaler"), TEXT(""), TEXT("TSR is the default. DLSS works on NVIDIA RTX cards only after you fetch it yourself (scripts/fetch-dlss.ps1, editor build); otherwise TSR is used.")),
-		Row(EOsdsMenuRow::FrameGen, EKind::Segmented, EIcon::Screen, TEXT("Frame generation"), TEXT(""), TEXT("On: a made-up frame between each two real ones, for a smoother picture when the graphics card is slow. It adds a little delay to the steering and can smear fast edges. Best from a restart (the paced mode starts with the game).")),
+		Row(EOsdsMenuRow::Upscaler, EKind::Segmented, EIcon::Screen, TEXT("Upscaler"), TEXT(""), TEXT("TSR is the game engine's own and the default. FSR, from AMD, is a little faster, but thin poles far away can fade. DLSS works on NVIDIA RTX cards only after you fetch it yourself (scripts/fetch-dlss.ps1, editor build); otherwise TSR is used.")),
+		Row(EOsdsMenuRow::FrameGen, EKind::Segmented, EIcon::Screen, TEXT("Frame generation"), TEXT(""), TEXT("On: a made-up frame between each two real ones, for a smoother picture when the graphics card is slow. The car still answers at the real frame rate, so it does not feel faster to drive, and fast edges can smear. Best from a restart (the paced mode starts with the game).")),
 		Row(EOsdsMenuRow::Season, EKind::Segmented, EIcon::Star, TEXT("Season"), TEXT(""), TEXT("The season of the grass, the trees and the sun. Today follows the real date. It counts from the next place you go to.")),
 		Row(EOsdsMenuRow::KeepPlaces, EKind::Segmented, EIcon::Map, TEXT("Keep places for"), TEXT(""), TEXT("How long a place stays on this PC after your last visit, so it loads fast next time. After that the game downloads and builds it again when you go back. Your lap times and settings always stay.")),
 		Row(EOsdsMenuRow::PlacesSpace, EKind::Segmented, EIcon::Map, TEXT("Space for places"), TEXT(""), TEXT("How much space the saved maps may use. When it is full, the places you have not visited for the longest time go first.")),
@@ -329,7 +329,7 @@ TSharedRef<SWidget> SOsdsPauseMenu::BuildPage(int32 P)
 		{
 			TArray<FString> Options;
 			if (R == EOsdsMenuRow::SpeedUnits) Options = { TEXT("mph"), TEXT("km/h") };
-			else if (R == EOsdsMenuRow::Upscaler) Options = { TEXT("TSR"), TEXT("DLSS") };
+			else if (R == EOsdsMenuRow::Upscaler) Options = { TEXT("TSR"), TEXT("FSR"), TEXT("DLSS") };
 			else if (R == EOsdsMenuRow::UpdateCheck || R == EOsdsMenuRow::StartScreen) Options = { TEXT("On"), TEXT("Off") };
 			else if (R == EOsdsMenuRow::FrameGen) Options = { TEXT("Off"), TEXT("On") };
 			else if (R == EOsdsMenuRow::Season) { for (int32 k = 0; k < OsdsSeason::Count; ++k) Options.Add(OsdsSeason::Name(k)); }
