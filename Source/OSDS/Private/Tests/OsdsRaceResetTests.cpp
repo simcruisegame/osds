@@ -139,7 +139,9 @@ bool FOsdsRaceResetBeforeCautionTest::RunTest(const FString& Parameters)
 					Rc.Update(Clock, Dt, Cars);
 					StuckS += Dt;
 					OffS += bOff ? Dt : 0.0;
-					bBack = bPutBack && FOsdsSafeReset::IsRaceCarDue(StuckS, OffS, false) && FOsdsSafeReset::StepRaceCar(Dt, WaitS, Cars[2].S, Lap, { Near });
+					// One of the pack drives past close by while it waits.
+					const bool bHeld = Clock > 8.0 && Clock < 8.3;
+					bBack = bPutBack && FOsdsSafeReset::IsRaceCarDue(StuckS, OffS, bHeld, WaitS) && FOsdsSafeReset::StepRaceCar(Dt, WaitS, Cars[2].S, Lap, { Near });
 				}
 				const FString Case = FString::Printf(TEXT("class %d, %s, at %.1f s"), int32(Class), bOff ? TEXT("off the track") : TEXT("on the track"), Clock);
 				if (bPutBack) TestTrue(TEXT("back before any caution: ") + Case, bBack && !Rc.IsNeutral());
@@ -147,6 +149,13 @@ bool FOsdsRaceResetBeforeCautionTest::RunTest(const FString& Parameters)
 			}
 		}
 	}
+	// Held up behind a car from the start, it still gets the longer time; driving on ends a wait.
+	double WaitS = 0.0;
+	TestFalse(TEXT("held up: not due yet"), FOsdsSafeReset::IsRaceCarDue(FOsdsSafeReset::HeldDueS - 1.0, 0.0, true, WaitS));
+	TestTrue(TEXT("held up for long: due"), FOsdsSafeReset::IsRaceCarDue(FOsdsSafeReset::HeldDueS + 1.0, 0.0, true, WaitS));
+	WaitS = 2.0;
+	TestFalse(TEXT("driving again: not due"), FOsdsSafeReset::IsRaceCarDue(0.0, 0.0, false, WaitS));
+	TestEqual(TEXT("and the next wait starts from nothing"), WaitS, 0.0);
 	return true;
 }
 

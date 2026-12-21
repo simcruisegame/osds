@@ -40,8 +40,13 @@ struct OSDS_API FOsdsSafeReset
 	/** S, or the nearest point behind it where no car stands on the spot itself (the wait ran out with a car there). */
 	static double ClearSpot(double S, double LateralM, double LapM, const TArray<FOsdsResetCar>& Others);
 
-	/** A race car's time to be put back has come. bHeld: a car close ahead holds it up. */
-	static bool IsRaceCarDue(double StuckS, double OffS, bool bHeld) { return StuckS > (bHeld ? HeldDueS : StuckDueS) || OffS > OffDueS; }
+	/** A race car's time to be put back has come. bHeld: a car close ahead holds it up; one that only drives past once
+	 *  the wait has begun does not stop it. WaitS (see StepRaceCar) starts again only when the car is neither stopped nor off. */
+	static bool IsRaceCarDue(double StuckS, double OffS, bool bHeld, double& WaitS)
+	{
+		if (StuckS <= 0.0 && OffS <= 0.0) WaitS = 0.0;
+		return StuckS > (bHeld && WaitS <= 0.0 ? HeldDueS : StuckDueS) || OffS > OffDueS;
+	}
 	/** One frame of a due race car's wait (WaitS, kept by the caller): true when it goes back now. */
 	static bool StepRaceCar(double Dt, double& WaitS, double S, double LapM, const TArray<FOsdsResetCar>& Others);
 

@@ -1757,7 +1757,7 @@ void UOsdsRaceSubsystem::DriveRacer(FRacer& R, float Dt)
 	// A car held still by the red flag is not stuck.
 	R.StuckS = (R.SpeedMps < 2.0 && RaceClock > 6.0 && R.Driver.GetSpeedCapMps() > 0.0) ? R.StuckS + Dt : 0.0;
 	R.OffS = (FMath::Abs(LineOff + R.LateralM) > 0.5 * WidthM + 6.0 || Car->GetActorUpVector().Z < 0.4) ? R.OffS + Dt : 0.0;
-	if (FOsdsSafeReset::IsRaceCarDue(R.StuckS, R.OffS, bHeld))
+	if (FOsdsSafeReset::IsRaceCarDue(R.StuckS, R.OffS, bHeld, R.ResetWaitS))
 	{
 		const bool bSafe = CVarRaceSafeReset.GetValueOnGameThread() != 0;
 		double PutS = R.S;
@@ -1789,10 +1789,6 @@ void UOsdsRaceSubsystem::DriveRacer(FRacer& R, float Dt)
 			R.Hint = INDEX_NONE;
 			R.Driver.ResetHint();
 		}
-	}
-	else
-	{
-		R.ResetWaitS = 0.0;
 	}
 }
 
