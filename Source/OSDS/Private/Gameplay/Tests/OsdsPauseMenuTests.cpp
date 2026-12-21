@@ -261,7 +261,8 @@ bool FOsdsUpscalerChoiceTest::RunTest(const FString& Parameters)
 	FString Forced;
 	const IConsoleVariable* Dlss = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Graphics.Dlss"));
 	if (FParse::Value(FCommandLine::Get(), TEXT("OsdsUpscaler="), Forced) || (Dlss && Dlss->GetInt() >= 0)) { AddInfo(TEXT("the upscaler is forced in this run")); return true; }
-	ON_SCOPE_EXIT { FOsdsGraphics::Apply(FOsdsGraphics::Current()); }; // after the player's own preferences are back
+	const EOsdsGraphicsPreset WasPreset = FOsdsGraphics::Current();
+	ON_SCOPE_EXIT { FOsdsGraphics::Apply(WasPreset); }; // after the player's own preferences are back
 	const OsdsPauseMenuTest::FScopedGraphicsPrefsDir Prefs;
 	const IConsoleVariable* Fsr = IConsoleManager::Get().FindConsoleVariable(TEXT("r.FidelityFX.FSR.Enabled"));
 	TestEqual(TEXT("the engine's own by default"), FOsdsGraphics::UpscalerChoice(), EOsdsUpscalerChoice::Engine);
@@ -270,7 +271,22 @@ bool FOsdsUpscalerChoiceTest::RunTest(const FString& Parameters)
 	FOsdsGraphics::SetUpscalerChoice(EOsdsUpscalerChoice::Fsr);
 	TestEqual(TEXT("FSR is saved"), FOsdsGraphics::UpscalerChoice(), EOsdsUpscalerChoice::Fsr);
 	if (Fsr) TestTrue(TEXT("FSR draws where this PC can run it"), (Fsr->GetInt() != 0) == FOsdsGraphics::IsFsrAvailable());
+	// The preset decides the picture size with FSR too, not the plugin's own quality mode; a size typed in the console wins over both.
+	const IConsoleVariable* Size = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"));
+	const bool bSizeIsOurs = Size && static_cast<uint32>(Size->GetFlags() & ECVF_SetByMask) <= static_cast<uint32>(ECVF_SetByCode);
+	auto SizeIsThePresets = [&](const TCHAR* What)
+	{
+		if (bSizeIsOurs) TestEqual(What, Size->GetFloat(), FOsdsGraphics::Spec(FOsdsGraphics::Current()).ScreenPercentage, 0.01f);
+	};
+	SizeIsThePresets(TEXT("FSR draws from the preset's picture size"));
+	FOsdsGraphics::Apply(EOsdsGraphicsPreset::Low);
+	SizeIsThePresets(TEXT("FSR on Low"));
+	FOsdsGraphics::Apply(EOsdsGraphicsPreset::Ultra);
+	SizeIsThePresets(TEXT("FSR on Ultra"));
 	FOsdsGraphics::SetUpscalerChoice(EOsdsUpscalerChoice::Engine);
+	SizeIsThePresets(TEXT("the engine's own on Ultra again"));
+	FOsdsGraphics::Apply(EOsdsGraphicsPreset::Low);
+	SizeIsThePresets(TEXT("the engine's own follows the preset after FSR"));
 	TestEqual(TEXT("back to the engine's own"), FOsdsGraphics::UpscalerChoice(), EOsdsUpscalerChoice::Engine);
 	if (Fsr) TestEqual(TEXT("FSR is off again"), Fsr->GetInt(), 0);
 
