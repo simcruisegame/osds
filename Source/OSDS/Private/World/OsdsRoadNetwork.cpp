@@ -2516,6 +2516,12 @@ bool FOsdsRoadNetwork::OvalApronAt(const FVector2d& P, double& OutZ, double& Out
 	return OvalFrame && OvalSurface && OsdsTracks::ApronAt(*OvalFrame, *OvalSurface, P, OutZ, OutWeight);
 }
 
+bool FOsdsRoadNetwork::OvalShelfAt(const FVector2d& P, double& OutZ, double& OutWeight) const
+{
+	OutZ = 0.0; OutWeight = 0.0;
+	return OvalFrame && OvalSurface && OsdsTracks::OvalShelfOn() && OsdsTracks::ShelfAt(*OvalFrame, *OvalSurface, P, OutZ, OutWeight);
+}
+
 int32 FOsdsRoadNetwork::OvalGround(const FVector2d& P) const
 {
 	double Z = 0.0, W = 0.0;

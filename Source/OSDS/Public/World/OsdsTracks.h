@@ -225,6 +225,12 @@ namespace OsdsTracks
 	 */
 	OSDS_API bool ApronAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& Surface, const FVector2d& P, double& OutZ, double& OutWeight);
 
+	/** osds.World.OvalShelf: the ground outside an oval's top edge follows ShelfAt. */
+	OSDS_API bool OvalShelfOn();
+	/** Outside an oval's top edge (its wall, the walkway, the stands' front): the top edge's height, held level and then
+	 *  eased out (OutWeight 1 to 0). False inside the top edge and beyond the ease. */
+	OSDS_API bool ShelfAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& Surface, const FVector2d& P, double& OutZ, double& OutWeight);
+
 	/** osds.World.OvalRules (read once per Tile): the lap owns a banked oval's ground; pit links, road courses and streets yield. */
 	OSDS_API bool OvalRulesOn();
 

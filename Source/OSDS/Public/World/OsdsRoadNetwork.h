@@ -323,6 +323,8 @@ public:
 
 	/** Inside a banked oval's bottom edge (OsdsTracks::ApronAt): the height the ground takes there and how much. */
 	bool OvalApronAt(const FVector2d& P, double& OutZ, double& OutWeight) const;
+	/** Outside a banked oval's top edge (OsdsTracks::ShelfAt; off with osds.World.OvalShelf 0): the ground's height and how much. */
+	bool OvalShelfAt(const FVector2d& P, double& OutZ, double& OutWeight) const;
 	/** Where an oval owns the ground (the paved-join rule): -1 not near it, or osds.World.OvalRules is off; 0 its racing surface, 1 its apron
 	 *  (inside the bottom edge, up to the apron hold). */
 	int32 OvalGround(const FVector2d& P) const;

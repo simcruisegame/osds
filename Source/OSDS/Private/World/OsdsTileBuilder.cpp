@@ -1457,6 +1457,16 @@ namespace OsdsTileBuilder
 				H = FMath::Lerp(H, ApronZ - ApronUnderM, ApronW);
 				if (ApronW >= 0.5) { UnderRoad[K] = true; EdgeCap = TNumericLimits<double>::Max(); }
 			}
+			// Outside its top edge the ground holds that height under the wall and the walkway and eases down behind the
+			// stands' front. The run-off section alone ends about 11 m out, where the road search ends, and dropped (or
+			// climbed) the bank's whole height in its last few metres: folded dark ground between Bristol's wall and
+			// stands. Another road's own ground keeps its height, and no ground stands over a road (the caps below).
+			double ShelfZ = 0.0, ShelfW = 0.0;
+			if (!bApron && !bInside && Roads.OvalShelfAt(P, ShelfZ, ShelfW))
+			{
+				H = FMath::Lerp(H, ShelfZ - OuterGapM, ShelfW);
+				if (ShelfW >= 0.5) UnderRoad[K] = true; // no bank is cut back into it
+			}
 			H = FMath::Min(H, RoadCap);
 			// The lower lane wins where two carriageways' footprints overlap within a cell (a motorway's
 			// two directions at different heights, a ramp, a driveway): ground over a lane stops a car,

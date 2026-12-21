@@ -299,6 +299,51 @@ bool FOsdsTrackBankAcrossTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTrackShelfTest, "OSDS.World.Tracks.OutsideShelf", OsdsTrackTest::Flags)
+bool FOsdsTrackShelfTest::RunTest(const FString&)
+{
+	// Outside every banked oval's steepest point: level with the top edge to 7 m, then down to ground that lies at the
+	// bottom edge's height (the worst case) at about 1:2 or less, with no fold; and nothing on the racing surface itself.
+	int32 Checked = 0;
+	for (const FOsdsTrack& Track : OsdsTracks::All())
+	{
+		if (!Track.bBanked) continue;
+		const FVector2d TileF = OsdsGeo::LonLatToTile(Track.StartLon, Track.StartLat);
+		const FIntPoint Tile(FMath::FloorToInt(TileF.X), FMath::FloorToInt(TileF.Y));
+		FOsdsTrackFrame Frame;
+		if (!TestTrue(Track.Id + TEXT(": a frame"), OsdsTracks::MakeFrame(Track, Tile, OsdsGeo::TileSizeMetres(Track.StartLat), Frame))) continue;
+		const int32 N = Frame.Loop.Num() - 1;
+		FOsdsTrackSurface Flat;
+		Flat.CentreZ.Init(0.0, N);
+		int32 K = 0;
+		for (int32 k = 0; k < N; ++k) if (Frame.BankDegrees[k] > Frame.BankDegrees[K]) K = k;
+		const double Half = 0.5 * Track.WidthM;
+		const FVector2d Top = Frame.Loop[K] + Frame.Out[K] * ((Frame.MappedOut.IsValidIndex(K) ? Frame.MappedOut[K] : 0.0) + Half);
+		double Z = 0.0, W = 0.0, EdgeZ = 0.0, LowZ = 0.0;
+		TestFalse(Track.Id + TEXT(": not on the racing surface"), OsdsTracks::ShelfAt(Frame, Flat, Top - Frame.Out[K] * 0.5, Z, W));
+		TestTrue(Track.Id + TEXT(": the edges"), OsdsTracks::SurfaceAt(Frame, Flat, Top - Frame.Out[K] * 0.05, EdgeZ, W)
+			&& OsdsTracks::SurfaceAt(Frame, Flat, Top - Frame.Out[K] * (2.0 * Half - 0.05), LowZ, W));
+		double Prev = EdgeZ, Steepest = 0.0, LevelOff = 0.0;
+		for (double Past = 0.5; Past <= 38.0; Past += 0.5)
+		{
+			Z = 0.0; W = 0.0;
+			OsdsTracks::ShelfAt(Frame, Flat, Top + Frame.Out[K] * Past, Z, W);
+			const double Ground = FMath::Lerp(LowZ, Z, W);
+			if (Past <= 6.5) LevelOff = FMath::Max(LevelOff, FMath::Abs(Ground - EdgeZ));
+			Steepest = FMath::Max(Steepest, FMath::Abs(Ground - Prev) / 0.5);
+			Prev = Ground;
+		}
+		const FString Line = FString::Printf(TEXT("SHELF %s: %.1f m bank, %.2f m off level to 6.5 m, steepest %.2f"), *Track.Id, EdgeZ - LowZ, LevelOff, Steepest);
+		AddInfo(Line);
+		TestTrue(Line + TEXT(": level to the stands"), LevelOff < 0.1);
+		TestTrue(Line + TEXT(": 1:2 or less"), Steepest <= 0.55);
+		TestTrue(Line + TEXT(": down to the ground there"), FMath::Abs(Prev - LowZ) < 0.01);
+		++Checked;
+	}
+	TestTrue(TEXT("the banked ovals were checked"), Checked >= 20);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsDaytonaMeasuredBankTest, "OSDS.World.Tracks.DaytonaMeasuredBank", OsdsTrackTest::Flags)
 bool FOsdsDaytonaMeasuredBankTest::RunTest(const FString&)
 {
