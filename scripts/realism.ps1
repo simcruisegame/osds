@@ -43,6 +43,7 @@ param(
 $env:UE_SKIP_UBT_SDK_SETUP = '1'
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'EditorLock.ps1')
+. (Join-Path $PSScriptRoot 'GpuPower.ps1')
 $Root = Split-Path -Parent $PSScriptRoot
 $Project = Join-Path $Root 'OSDS.uproject'
 $Editor = Join-Path $EngineDir 'Engine\Binaries\Win64\UnrealEditor.exe'
@@ -111,6 +112,7 @@ foreach ($P in $Poses) {
         "-OsdsDriveCapture `"-OsdsDriveCaptureOut=$Captures`" -OsdsRealismPose=$PoseArg " +
         "-OsdsUtc=$($P.utc) $Sky -OsdsGraphics=$Graphics `"-ExecCmds=osds.Traffic.Cars 0$(if ($ExecExtra) { ',' + $ExecExtra })`" -log=OsdsRealism.log -NoLiveCoding $ExtraArgs"
     if (-not (Enter-EditorLock -TimeoutMinutes $LockTimeoutMinutes -Why "realism capture $($P.name) on $Root")) { exit 1 }
+    $PowerLog = Start-GpuPowerLog (Join-Path $Captures "power-$($P.name)")
     try {
         Write-Host "Capturing $($P.name)"
         $Proc = Start-Process -FilePath $Editor -ArgumentList $ArgLine -PassThru
@@ -119,7 +121,8 @@ foreach ($P in $Poses) {
             Write-Host "TIMED OUT: the capture of $($P.name) did not finish in $TimeoutMinutes min and was stopped."
         }
     }
-    finally { Exit-EditorLock }
+    finally { $Power = Stop-GpuPowerLog $PowerLog; Exit-EditorLock }
+    Write-Host "  $(Get-GpuPowerText $Power)"
 }
 
 # 3b. A 360 photograph is turned once to the direction the game camera looks (its centre is not

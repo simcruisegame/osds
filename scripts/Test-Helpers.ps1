@@ -224,7 +224,7 @@ $Visual = [pscustomobject]@{ result = 'FAIL'; reasons = 'slow-frames-p95-100ms,h
     timed_frames = 913; frame_p95_ms = 100.1; road = 'ocean-drive'; car = 'nb2001_lowered'; drive_start = $Start; drive_seconds = 60 }
 $Gameplay = [pscustomobject]@{ result = 'FAIL'; reasons = 'few-frames-0'; frames = 0
     viewcheck_ran = $false
-    timed_frames = 1238; frame_p95_ms = 47.6; hitches_over_100ms = 0; road = $Visual.road; car = $Visual.car; drive_start = $Start; drive_seconds = 60 }
+    timed_frames = 1238; frame_p95_ms = 27.6; hitches_over_100ms = 0; road = $Visual.road; car = $Visual.car; drive_start = $Start; drive_seconds = 60 }
 $SettingValues = @{ resolution = '3440x1440'; native = '3440x1440'; preset = 'ultra'; valid_for_sign_off = $true; live_mirrors = $true; mirror_interval = 2 }
 $VisualSettings = [pscustomobject]($SettingValues + @{ mode = 'visual' })
 $GameplaySettings = [pscustomobject]($SettingValues + @{ mode = 'gameplay' })
@@ -236,7 +236,7 @@ $Gameplay.viewcheck_ran = $false
 $Visual.reasons += ',road-gaps-1'
 Assert-That ('road-gaps-1' -in (Get-PairedPreflightReasons @Pair)) 'recording cannot excuse a visual run with road faults'
 $Visual.reasons = 'slow-frames-p95-100ms'
-$Gameplay.hitches_over_100ms = 6
+$Gameplay.hitches_over_100ms = 1
 Assert-That ('gameplay-hitches-over-limit' -in (Get-PairedPreflightReasons @Pair)) 'the gameplay hitch limit still applies'
 $GameplaySettings.mirror_interval = 3
 Assert-That ('timing-mirror-settings' -in (Get-PairedPreflightReasons @Pair)) 'gameplay evidence keeps the shipped mirror refresh rate'
@@ -244,6 +244,65 @@ $GameplaySettings.resolution = '1920x1080'
 Assert-That ('timing-display-mismatch' -in (Get-PairedPreflightReasons @Pair)) 'a smaller timing viewport cannot sign off a native visual run'
 $Pair.Timing = $null
 Assert-That ('missing-timing-receipt' -in (Get-PairedPreflightReasons @Pair)) 'native Ultra sign-off requires gameplay evidence'
+
+# The speed gate is one number in the game and in the scripts (issue #264).
+$Header = Get-Content (Join-Path $PSScriptRoot '..\Source\OSDS\Public\Gameplay\OsdsPreflight.h') -Raw
+Assert-That ($Header -match 'MaxFrameP95Ms = ([\d.]+)f;' -and [double]$Matches[1] -eq 33.3 -and $script:MaxFrameP95Ms -eq 33.3) 'the p95 limit is 33.3 ms in the game and in the scripts'
+Assert-That ($Header -match 'MaxHitches = (\d+);' -and [int]$Matches[1] -eq 0 -and $script:MaxHitches -eq 0) 'no frame over 100 ms is allowed in the game and in the scripts'
+$Fast = $Pair.Clone(); $Fast.Timing = $Gameplay; $Fast.Timing.reasons = 'few-frames-0'; $Fast.Timing.hitches_over_100ms = 0; $Fast.Timing.frame_p95_ms = 33.4
+Assert-That ('gameplay-p95-over-limit' -in (Get-PairedPreflightReasons @Fast)) 'a gameplay drive at 33.4 ms fails even when an older game passed it'
+$Fast.Timing.frame_p95_ms = 33.3; $Fast.Timing.hitches_over_100ms = 1
+Assert-That ('gameplay-hitches-over-limit' -in (Get-PairedPreflightReasons @Fast) -and 'gameplay-p95-over-limit' -notin (Get-PairedPreflightReasons @Fast)) 'one freeze fails; 33.3 ms itself does not'
+
+# The photo scans: one list for the package, the pre-flight and the game.
+. (Join-Path $PSScriptRoot 'ShippedScans.ps1')
+$Layer = Get-Content (Join-Path $PSScriptRoot '..\Source\OSDS\Private\World\OsdsMaterialLayer.cpp') -Raw
+$InGame = if ($Layer -match '(?s)AtlasSets\[AtlasCells\] = \{(.*?)\};') { @([regex]::Matches($Matches[1], 'TEXT\("([^"]+)"\)') | ForEach-Object { $_.Groups[1].Value }) } else { @() }
+Assert-That ($InGame.Count -eq 12 -and ($InGame -join ',') -eq ($script:ShippedScanSets -join ',')) 'the scripts list the same twelve wall scans as the game'
+$ScanDir = Join-Path ([IO.Path]::GetTempPath()) "osds-scans-$PID"
+try {
+    Assert-That (@(Get-MissingScans $ScanDir).Count -eq 61) 'a checkout without scans misses all 61 files'
+    foreach ($Scan in $script:ShippedScans) {
+        $To = Join-Path $ScanDir "data\art\cc0\$Scan"
+        New-Item -ItemType Directory -Force (Split-Path $To) | Out-Null
+        [IO.File]::WriteAllText($To, 'x')
+    }
+    Assert-That (@(Get-MissingScans $ScanDir).Count -eq 0) 'a full set misses none'
+    [IO.File]::WriteAllText($To, '')
+    Assert-That (@(Get-MissingScans $ScanDir).Count -eq 1) 'an empty scan file counts as missing'
+} finally { Remove-Item $ScanDir -Recurse -Force -ErrorAction SilentlyContinue }
+$Package = Get-Content (Join-Path $PSScriptRoot 'package.ps1') -Raw
+Assert-That ($Package.IndexOf('Get-MissingScans') -gt 0 -and $Package.IndexOf('Get-MissingScans') -lt $Package.IndexOf('-run=OsdsBuildWorldMaterials')) 'package.ps1 checks the scans before the materials and the cook'
+
+# A power-capped GPU is flagged and a full-power one is not (issue #141).
+. (Join-Path $PSScriptRoot 'GpuPower.ps1')
+$PowerLine = '2026/12/21 16:58:57.628, NVIDIA Test, 1.0, {0}, 90.00, {1}, {2}, 2100, 57.00, {3}'
+$Full = ConvertFrom-GpuPowerLine ($PowerLine -f '90.00', '88.00', 1300, 97)
+$Capped = ConvertFrom-GpuPowerLine ($PowerLine -f '30.00', '28.00', 900, 97)
+$Idle = ConvertFrom-GpuPowerLine ($PowerLine -f '90.00', '25.00', 1080, 0)
+$NoLimit = ConvertFrom-GpuPowerLine ($PowerLine -f '[N/A]', '25.00', 1080, 0)
+$SlowClock = ConvertFrom-GpuPowerLine ($PowerLine -f '90.00', '28.00', 900, 97)
+Assert-That ($Full.enforced_limit_w -eq 90 -and $Full.clock_mhz -eq 1300 -and $null -eq $NoLimit.enforced_limit_w) 'an nvidia-smi line is read, and [N/A] is no number'
+Assert-That ($null -eq (ConvertFrom-GpuPowerLine 'No devices were found')) 'another line is not a sample'
+Assert-That ((Get-GpuPowerSummary $Idle $Idle @($Full, $Full, $Full)).verdict -eq 'full') 'a run at 90 W is full power'
+Assert-That ((Get-GpuPowerSummary $Capped $Capped @($Capped, $Capped, $Capped)).verdict -eq 'power-capped') 'a run at 30 W is power-capped'
+Assert-That ((Get-GpuPowerSummary $Idle $Idle @($Full, $Capped, $Full)).enforced_limit_lowest_w -eq 30) 'a limit that drops in the middle of a run is seen'
+Assert-That ((Get-GpuPowerSummary $Idle $Idle @($SlowClock, $SlowClock, $SlowClock)).verdict -eq 'power-capped') 'low clocks under load flag the run when the limit looks normal'
+Assert-That ((Get-GpuPowerSummary $Idle $Idle @($Idle, $Idle, $Idle)).verdict -eq 'full') 'low clocks of an idle GPU are not a cap'
+Assert-That ((Get-GpuPowerSummary $Idle $Idle @() $true).verdict -eq 'power-capped') 'a run on battery is flagged'
+Assert-That ((Get-GpuPowerSummary $null $null).verdict -eq 'unknown' -and (Get-GpuPowerSummary $NoLimit $NoLimit).verdict -eq 'unknown') 'no reading is unknown, never full'
+Assert-That ((Get-GpuPowerText (Get-GpuPowerSummary $Capped $Capped)) -match '30 W at the start.*POWER-CAPPED, speed not comparable') 'the report line names the limit and the flag'
+foreach ($Name in 'preflight', 'framecheck', 'launch-review', 'realism') {
+    $Text = Get-Content (Join-Path $PSScriptRoot "$Name.ps1") -Raw
+    Assert-That ($Text -match 'Start-GpuPowerLog' -and $Text -match 'finally \{ \$Power = Stop-GpuPowerLog \$PowerLog; Exit-EditorLock \}') "$Name.ps1 saves the GPU power limit"
+}
+
+# check.ps1 shows every error of a failed test, not the first three.
+$ManyErrors = @('Test Completed. Result={Fail} Name={A} Path={OSDS.A}') + @(1..7 | ForEach-Object { "LogAutomationController: Error: track $_" }) +
+    @('Test Completed. Result={Success} Name={B} Path={OSDS.B}', 'LogAutomationController: Error: not of a failed test', 'Test Completed. Result={Skipped} Name={C} Path={OSDS.C}')
+$Read = Read-TestResults $ManyErrors
+Assert-That ($Read.Results.Count -eq 3 -and $Read.Failures.Count -eq 1 -and $Read.Failures[0].Errors.Count -eq 7 -and $Read.Failures[0].Errors[6] -eq 'track 7') 'all seven errors of a failed test are kept'
+Assert-That ((Get-Content (Join-Path $PSScriptRoot 'check.ps1') -Raw) -match 'foreach \(\$E in \$F\.Errors\)') 'check.ps1 prints them all'
 
 # The scripts use them.
 $Pre = Get-Content (Join-Path $PSScriptRoot 'preflight.ps1') -Raw

@@ -43,6 +43,7 @@ param(
 $env:UE_SKIP_UBT_SDK_SETUP = '1'
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'EditorLock.ps1')
+. (Join-Path $PSScriptRoot 'GpuPower.ps1')
 $Root = Split-Path -Parent $PSScriptRoot
 $Project = Join-Path $Root 'OSDS.uproject'
 $Editor = Join-Path $EngineDir 'Engine\Binaries\Win64\UnrealEditor.exe'
@@ -85,13 +86,15 @@ foreach ($Road in $Roads) {
     if ($Exe) { $Args = $Args[2..($Args.Count - 1)] + '-OsdsWorld' }
     if ($ExtraArgs) { $Args += $ExtraArgs }
     if (-not (Enter-EditorLock -TimeoutMinutes $LockTimeoutMinutes -Why "frame check $Road on $Root")) { exit 1 }
+    $PowerLog = Start-GpuPowerLog $Out
     try {
         Write-Host "Frame check: $Road"
         $P = Start-Process -FilePath $Editor -ArgumentList ($Args -join ' ') -PassThru
         if (-not $P.WaitForExit($TimeoutMinutes * 60 * 1000)) { Stop-ProcessTree -ProcessId $P.Id; Write-Host '  timed out' }
     }
-    finally { Exit-EditorLock }
+    finally { $Power = Stop-GpuPowerLog $PowerLog; Exit-EditorLock }
     $Lines = if (Test-Path $Log) { @(Select-String -Path $Log -Pattern 'PREFLIGHT (FRAMES|PASS|FAIL) .*|Pre-flight: stall .*' | ForEach-Object { $_.Matches[0].Value }) } else { @('no log') }
+    $Lines = @($Lines) + (Get-GpuPowerText $Power)
     $Lines | ForEach-Object { Write-Host "  $_" }
     $Md += "## $Road"; $Md += ''; $Md += ($Lines | ForEach-Object { "    $_" }); $Md += ''
     if ($Watchdog) {

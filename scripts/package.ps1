@@ -48,6 +48,12 @@ foreach ($Need in 'Static\FX\Decals\Road\Cracks', 'Static\FX\Decals\Road\TarSnak
         throw "Content\Carla\$Need is missing: run scripts\fetch-carla.ps1 before packaging"
     }
 }
+# The photo scans too, before the materials and the cook: this check ran after the cook, 8 minutes later (issue #264).
+. (Join-Path $PSScriptRoot 'ShippedScans.ps1')
+$NoScans = @(Get-MissingScans $PackRoot)
+if ($NoScans.Count) {
+    throw "$($NoScans.Count) of $($script:ShippedScans.Count) photo scans are missing, first data\art\cc0\$($NoScans[0]): run scripts\fetch-cc0.ps1 before packaging (the lawn scan needs -Resolution 2k -Only ambientcg:Grass004)"
+}
 $Root = Split-Path -Parent $PSScriptRoot
 $Project = Join-Path $Root 'OSDS.uproject'
 $Out = if ($OutputDirectory) { $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory) } else { Join-Path $Root 'Saved\Package' }
@@ -120,16 +126,10 @@ foreach ($Dir in $Skip) {
     $Copied = Join-Path $Game ('data' + $Dir.Substring((Join-Path $Root 'data').Length))
     if (Test-Path $Copied) { Remove-Item -Recurse -Force $Copied }
 }
-# The CC0 photo scans (data\art\cc0, not in git: scripts\fetch-cc0.ps1): only the files the game opens,
-# the lawn's blades and the twelve wall and roof sets (OsdsMaterialLayer.cpp, AtlasSets). The ground's own
-# scans are already baked into data\art\detail-kit. Before 4.0 they never reached a release.
-$Cc0 = @('ambientcg\Grass004\Grass004_2K-JPG_Color.jpg')
-foreach ($Set in 'grey_plaster', 'painted_concrete', 'concrete', 'weathered_plank_siding', 'box_profile_metal_sheet', 'corrugated_iron', 'rusty_metal', 'grey_roof_tiles', 'clay_roof_tiles_02', 'exterior_wall_cladding_02', 'sandstone_blocks_05', 'white_stucco_02') {
-    foreach ($Kind in 'diff', 'nor_gl', 'rough', 'ao', 'disp') { $Cc0 += "polyhaven\$Set\${Set}_${Kind}_1k.jpg" }
-}
-foreach ($File in $Cc0) {
+# The CC0 photo scans the game opens (scripts\ShippedScans.ps1; checked at the top of this script).
+# Before 4.0 they never reached a release.
+foreach ($File in $script:ShippedScans) {
     $From = Join-Path $Root "data\art\cc0\$File"
-    if (-not (Test-Path $From)) { throw "A photo scan is missing: $File (run scripts\fetch-cc0.ps1)" }
     $To = Join-Path $Game "data\art\cc0\$File"
     New-Item -ItemType Directory -Force (Split-Path $To) | Out-Null
     Copy-Item $From $To -Force
