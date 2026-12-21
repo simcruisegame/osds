@@ -1,7 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Environment/OsdsPerfSampler.h"
-#include "OsdsUpscaler.h"
+#include "Environment/OsdsGraphics.h"
 
 #include "Containers/Ticker.h"
 #include "DynamicRHI.h"
@@ -73,7 +73,7 @@ namespace
 			Stats.ScreenPercentage = ScreenPercentage->GetFloat();
 		}
 
-		Stats.Upscaler = OsdsUpscaler::Describe();
+		Stats.Upscaler = FOsdsGraphics::UpscalerText();
 
 		const FString Line = Stats.ToLogLine();
 		UE_LOG(LogOsdsPerf, Display, TEXT("%s"), *Line);

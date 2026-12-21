@@ -301,7 +301,8 @@ FOsdsMenuState AOsdsPlayerController::MenuState() const
 	Set(EOsdsMenuRow::Trigger, AfterDot(10));
 	FOsdsMenuValue* Graphics = Set(EOsdsMenuRow::Graphics, FOsdsGraphics::ChoiceDisplay());
 	Graphics->Chosen = static_cast<int32>(FOsdsGraphics::SavedChoice());
-	Set(EOsdsMenuRow::Upscaler, FOsdsGraphics::WantsDlss() ? TEXT("DLSS") : TEXT("TSR"))->Chosen = FOsdsGraphics::WantsDlss() ? 1 : 0;
+	const EOsdsUpscalerChoice Upscaler = FOsdsGraphics::UpscalerChoice();
+	Set(EOsdsMenuRow::Upscaler, FOsdsGraphics::UpscalerName(Upscaler).ToUpper())->Chosen = static_cast<int32>(Upscaler);
 	Set(EOsdsMenuRow::FrameGen, OsdsUpscaler::WantsFrameGen() ? TEXT("On") : TEXT("Off"))->Chosen = OsdsUpscaler::WantsFrameGen() ? 1 : 0;
 	Set(EOsdsMenuRow::Season, OsdsSeason::Name(OsdsSeason::Get()))->Chosen = OsdsSeason::Get();
 	Set(EOsdsMenuRow::KeepPlaces, OsdsSavedPlaces::KeepName(OsdsSavedPlaces::GetKeepChoice()))->Chosen = OsdsSavedPlaces::GetKeepChoice();
@@ -488,10 +489,15 @@ void AOsdsPlayerController::MenuAction(EOsdsMenuRow Row, int32 Dir)
 	case EOsdsMenuRow::Trigger: ChangeSetting(10); break;
 	case EOsdsMenuRow::Graphics: FOsdsGraphics::ChooseQuality(Dir); break;
 	case EOsdsMenuRow::Upscaler:
-		if ((Dir < 0) == !FOsdsGraphics::WantsDlss()) break;
-		FOsdsGraphics::SetWantsDlss(Dir > 0);
-		ShowMessage(FOsdsGraphics::WantsDlss() ? (OsdsUpscaler::IsDlssAvailable() ? TEXT("Upscaler: DLSS") : TEXT("DLSS is not installed on this PC: TSR upscales")) : TEXT("Upscaler: TSR"), 2.f);
+	{
+		constexpr int32 Choices = static_cast<int32>(EOsdsUpscalerChoice::Count);
+		const EOsdsUpscalerChoice Next = static_cast<EOsdsUpscalerChoice>((static_cast<int32>(FOsdsGraphics::UpscalerChoice()) + (Dir < 0 ? Choices - 1 : 1)) % Choices);
+		FOsdsGraphics::SetUpscalerChoice(Next);
+		ShowMessage(Next == EOsdsUpscalerChoice::Dlss && !OsdsUpscaler::IsDlssAvailable() ? FString(TEXT("DLSS is not installed on this PC: TSR upscales"))
+			: Next == EOsdsUpscalerChoice::Fsr && !FOsdsGraphics::IsFsrAvailable() ? FString(TEXT("FSR needs DirectX 12: TSR upscales"))
+			: FString::Printf(TEXT("Upscaler: %s"), *FOsdsGraphics::UpscalerName(Next).ToUpper()), 2.f);
 		break;
+	}
 	case EOsdsMenuRow::FrameGen:
 		if ((Dir < 0) == !OsdsUpscaler::WantsFrameGen()) break;
 		FOsdsGraphics::SetWantsFrameGen(Dir > 0);

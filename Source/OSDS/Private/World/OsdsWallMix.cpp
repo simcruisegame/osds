@@ -217,6 +217,17 @@ namespace OsdsWallMix
 		return Best;
 	}
 
+	bool IsBrickColour(const FLinearColor& Colour)
+	{
+		// In sRGB steps of 1/255; the limits are estimates, drawn round the brick palettes above and in the place graph.
+		const FColor C = Colour.ToFColorSRGB();
+		const int32 R = C.R, G = C.G, B = C.B, Chroma = R - FMath::Min(G, B);
+		if (G > R + 8 || B > R + 8) return false;                       // green or blue; a neutral grey passes
+		if (Chroma > 20 && B > G + 2) return false;                     // pink, lilac
+		if (R > 222) return Chroma <= 45;                               // as light as this only white and cream paint is
+		return Chroma <= 60 || G - B <= 0.72f * Chroma;                 // yellow
+	}
+
 	bool IsClimateGuess(FName Palette)
 	{
 		static const TSet<FName> Guesses = { TEXT("palette:california_stucco"), TEXT("palette:desert_earth"), TEXT("palette:southern_mix"),

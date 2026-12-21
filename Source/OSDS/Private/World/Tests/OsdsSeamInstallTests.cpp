@@ -7,6 +7,12 @@
 #include "HAL/FileManager.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/Paths.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/App.h"
+#include "UObject/UObjectGlobals.h"
+#include "World/OsdsBrush.h"
+#include "World/OsdsCarlaCatalog.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsRoadNetwork.h"
 #include "World/OsdsTileBuilder.h"
@@ -156,6 +162,93 @@ bool FOsdsStepInstallTest::RunTest(const FString& Parameters)
 	}
 	GEngine->DestroyWorldContext(World);
 	World->DestroyWorld(false);
+	return true;
+}
+
+// A tile's props go in by parts while the car drives (#278): many steps, and in the end the same pieces in the same
+// places as all at once.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPropStepsTest, "OSDS.World.PropSteps", OsdsSeamInstallTest::Flags)
+bool FOsdsPropStepsTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsSeamInstallTest;
+	int32 Model = INDEX_NONE;
+	const TArray<FOsdsCarlaEntry>& Catalogue = OsdsCarlaCatalog::Entries();
+	for (int32 i = 0; i < Catalogue.Num() && Model == INDEX_NONE; ++i) if (!Catalogue[i].bFurniture && !Catalogue[i].bCollide && OsdsCarlaCatalog::Mesh(i)) Model = i;
+	if (Model == INDEX_NONE) { AddInfo(TEXT("no prop models in this checkout: nothing to install")); return true; }
+	IConsoleVariable* Switch = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.PropSteps"));
+	if (!TestNotNull(TEXT("the switch"), Switch)) return false;
+	const int32 Was = Switch->GetInt();
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("OsdsPropStepsTest"));
+	FWorldContext& Context = GEngine->CreateNewWorldContext(EWorldType::Game);
+	Context.SetCurrentWorld(World);
+	World->InitializeActorsForPlay(FURL());
+	World->GetWorldSettings()->NotifyBeginPlay();
+	UOsdsWorldResources* Resources = NewObject<UOsdsWorldResources>();
+	Resources->AddToRoot();
+	Resources->Initialise();
+	const TMap<FIntPoint, TSharedPtr<FOsdsTileBuild>> None;
+	int32 Steps[2] = { 0, 0 }, Pieces[2] = { 0, 0 };
+	FVector Sum[2] = { FVector::ZeroVector, FVector::ZeroVector };
+	for (int32 Run = 0; Run < 2; ++Run)
+	{
+		Switch->Set(Run == 0 ? 0 : 2, ECVF_SetByCode);
+		const TSharedRef<FOsdsTileBuild> Build = BuildWith(FIntPoint(18180, 27908), TileSizeM(), None);
+		for (int32 i = 0; i < 5000; ++i)
+		{
+			FOsdsPropInstance& P = Build->PropInstances.AddDefaulted_GetRef();
+			P.Entry = Model;
+			P.LocationCm = FVector(500.0 * (i % 100), 500.0 * (i / 100), 0.0);
+			P.CullM = 40.f; // close-up scatter
+		}
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		AOsdsWorldTile* Tile = World->SpawnActor<AOsdsWorldTile>(AOsdsWorldTile::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator, Params);
+		Tile->Install(Build, Resources, nullptr, false);
+		const double Until = FPlatformTime::Seconds() + 30.0;
+		while (Tile->HasPendingInstall() && FPlatformTime::Seconds() < Until)
+		{
+			Tile->ContinueInstall(0.0); // one step
+			++Steps[Run];
+			ProcessAsyncLoading(true, false, 0.01);
+		}
+		TestFalse(TEXT("the install ends"), Tile->HasPendingInstall());
+		TestTrue(TEXT("the placed list is freed"), Build->PropInstances.IsEmpty());
+		TArray<UInstancedStaticMeshComponent*> Components;
+		Tile->GetComponents(Components);
+		for (const UInstancedStaticMeshComponent* C : Components)
+		{
+			Pieces[Run] += C->GetInstanceCount();
+			for (int32 i = 0; i < C->GetInstanceCount(); ++i)
+			{
+				FTransform At;
+				if (C->GetInstanceTransform(i, At)) Sum[Run] += At.GetLocation();
+			}
+		}
+		Tile->Destroy();
+	}
+	AddInfo(FString::Printf(TEXT("%d steps at once, %d in parts, %d pieces"), Steps[0], Steps[1], Pieces[1]));
+	TestTrue(TEXT("in parts takes more steps"), Steps[1] >= Steps[0] + 2);
+	TestTrue(TEXT("the pieces are there"), Pieces[0] >= 5000);
+	TestEqual(TEXT("as many pieces"), Pieces[1], Pieces[0]);
+	TestTrue(TEXT("in the same places"), Sum[0].Equals(Sum[1], 1.0));
+	Switch->Set(Was, ECVF_SetByCode);
+	Resources->RemoveFromRoot();
+	GEngine->DestroyWorldContext(World);
+	World->DestroyWorld(false);
+	return true;
+}
+
+// Everything the Brush draws with is ready after Warm: the first tile with potholes makes nothing (#278).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsBrushWarmTest, "OSDS.World.Brush.Warm", OsdsSeamInstallTest::Flags)
+bool FOsdsBrushWarmTest::RunTest(const FString& Parameters)
+{
+	if (!FApp::CanEverRender()) { AddInfo(TEXT("nothing is drawn in this run")); return true; }
+	OsdsBrush::Warm();
+	const double Start = FPlatformTime::Seconds();
+	TestNotNull(TEXT("marks"), OsdsBrush::MarkMaterial());
+	for (int32 K = 0; K < static_cast<int32>(OsdsBrush::EThing::Count); ++K) TestNotNull(TEXT("thing"), OsdsBrush::ThingMesh(static_cast<OsdsBrush::EThing>(K)));
+	const double Ms = (FPlatformTime::Seconds() - Start) * 1000.0;
+	TestTrue(*FString::Printf(TEXT("nothing left to make (%.2f ms)"), Ms), Ms < 6.0);
 	return true;
 }
 

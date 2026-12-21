@@ -227,6 +227,8 @@ namespace OsdsBrush
 	/** The one instance every mark draws with; it carries the switches and the rain. */
 	OSDS_API UMaterialInstanceDynamic* MarkMaterial();
 	OSDS_API UStaticMesh* ThingMesh(EThing Kind);
+	/** Makes or loads both materials and every thing's mesh now, behind the loading screen: the first tile with potholes cost a 637 ms frame (#278). */
+	OSDS_API void Warm();
 	/** A thing's shape in plain buffers (cm). */
 	OSDS_API void BuildThing(EThing Kind, int32 Lod, FOsdsMeshData& Out);
 	/** Road water 0..1 (the live weather): holes and cracks fill, dust washes off. */

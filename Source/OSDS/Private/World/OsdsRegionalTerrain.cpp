@@ -945,6 +945,15 @@ void AOsdsRegionalTerrain::Tick(float DeltaSeconds)
 		Shown = FIntPoint(-1, -1);
 		Requested = FIntPoint(-1, -1);
 		SetTerrainVisibility(false);
+		// The land's material now, behind the loading screen: its first photographs may arrive while driving (#278).
+		if (!BaseMaterial && FApp::CanEverRender())
+		{
+#if WITH_EDITOR
+			BaseMaterial = BuildMaterial(this, TEXT("M_OsdsLandscape"), RF_Transient, bGeometryAperture);
+#else
+			BaseMaterial = LoadObject<UMaterialInterface>(nullptr, *MaterialPath(bGeometryAperture), nullptr, LOAD_NoWarn | LOAD_Quiet); // missing: StartJob falls back
+#endif
+		}
 	}
 	const double Now = FPlatformTime::Seconds();
 	if (Job.IsValid() && Job->bDone)

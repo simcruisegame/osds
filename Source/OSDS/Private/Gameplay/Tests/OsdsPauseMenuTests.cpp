@@ -8,6 +8,9 @@
 #include "Environment/OsdsGraphics.h"
 #include "Framework/Application/SlateApplication.h"
 #include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "HAL/PlatformMisc.h"
 #include "Gameplay/OsdsPauseMenu.h"
 #include "Gameplay/OsdsPlayerController.h"
@@ -248,6 +251,32 @@ bool FOsdsGraphicsSettingChoiceTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("the reset preference file is valid JSON"), FJsonSerializer::Deserialize(ResetReader, PrefsDoc) && PrefsDoc.IsValid());
 	Quality.Reset();
 	TestTrue(TEXT("the preference file records Auto"), PrefsDoc.IsValid() && PrefsDoc->TryGetStringField(TEXT("graphics_quality"), Quality) && Quality == TEXT("auto"));
+	return true;
+}
+
+// The upscaler (#279): the engine's own unless the player picks another, saved, and an older saved "dlss" still counts.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsUpscalerChoiceTest, "OSDS.UI.UpscalerChoice", OsdsPauseMenuTest::Flags)
+bool FOsdsUpscalerChoiceTest::RunTest(const FString& Parameters)
+{
+	FString Forced;
+	const IConsoleVariable* Dlss = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Graphics.Dlss"));
+	if (FParse::Value(FCommandLine::Get(), TEXT("OsdsUpscaler="), Forced) || (Dlss && Dlss->GetInt() >= 0)) { AddInfo(TEXT("the upscaler is forced in this run")); return true; }
+	ON_SCOPE_EXIT { FOsdsGraphics::Apply(FOsdsGraphics::Current()); }; // after the player's own preferences are back
+	const OsdsPauseMenuTest::FScopedGraphicsPrefsDir Prefs;
+	const IConsoleVariable* Fsr = IConsoleManager::Get().FindConsoleVariable(TEXT("r.FidelityFX.FSR.Enabled"));
+	TestEqual(TEXT("the engine's own by default"), FOsdsGraphics::UpscalerChoice(), EOsdsUpscalerChoice::Engine);
+	TestFalse(TEXT("frame generation is off by default"), OsdsPreferences::GetBool(TEXT("frame_gen"), false));
+
+	FOsdsGraphics::SetUpscalerChoice(EOsdsUpscalerChoice::Fsr);
+	TestEqual(TEXT("FSR is saved"), FOsdsGraphics::UpscalerChoice(), EOsdsUpscalerChoice::Fsr);
+	if (Fsr) TestTrue(TEXT("FSR draws where this PC can run it"), (Fsr->GetInt() != 0) == FOsdsGraphics::IsFsrAvailable());
+	FOsdsGraphics::SetUpscalerChoice(EOsdsUpscalerChoice::Engine);
+	TestEqual(TEXT("back to the engine's own"), FOsdsGraphics::UpscalerChoice(), EOsdsUpscalerChoice::Engine);
+	if (Fsr) TestEqual(TEXT("FSR is off again"), Fsr->GetInt(), 0);
+
+	const OsdsPauseMenuTest::FScopedGraphicsPrefsDir Older;
+	OsdsPreferences::SetBool(TEXT("dlss"), true);
+	TestEqual(TEXT("a choice saved before 4.3"), FOsdsGraphics::UpscalerChoice(), EOsdsUpscalerChoice::Dlss);
 	return true;
 }
 
