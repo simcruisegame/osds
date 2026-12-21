@@ -33,6 +33,6 @@ Out of scope: inaccurate map data (open an ordinary issue, or fix it upstream in
 ## How the project protects itself
 
 - **No secrets in the repository.** The game needs no API keys or accounts; CONTRIBUTING.md forbids data sources that do. GitHub secret scanning with push protection is enabled, so known key and token formats are rejected when pushed.
-- **No telemetry.** The game sends no analytics or crash reports. The only network traffic is the helper's requests to public data services.
+- **No telemetry.** The game sends no analytics or crash reports. The network traffic is requests to public services: the map helper asks for maps, elevation and photos; the game itself asks for weather, traffic counts and place photos, and asks GitHub once at each start for the newest version (Settings can turn that off). [docs/privacy.md](docs/privacy.md) names each service and what it gets.
 - **Pinned dependencies.** JavaScript dependencies are locked in `bun.lock`, and Dependabot security alerts flag known vulnerabilities in them.
 - **Reviewed changes.** `main` is protected: changes land through reviewed pull requests whose author has run the headless checks.

@@ -15,6 +15,7 @@
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Layout/SWidgetSwitcher.h"
 #include "Widgets/SBoxPanel.h"
+#include "Widgets/SNullWidget.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/Images/SImage.h"
 #include "Brushes/SlateDynamicImageBrush.h"
@@ -163,6 +164,7 @@ const TArray<FRowInfo>& SOsdsPauseMenu::Rows(int32 InPage)
 		Row(EOsdsMenuRow::ClearPlaces, EKind::Value, EIcon::Map, TEXT("Clear saved places"), TEXT("Press twice to clear"), TEXT("Removes the saved maps and ground pictures of every place you have not driven since you started the game. Lap times, ghosts and settings stay. Places you go back to are downloaded again.")),
 		Row(EOsdsMenuRow::UpdateCheck, EKind::Segmented, EIcon::Star, TEXT("Check for updates"), TEXT(""), TEXT("On: at each start the game asks GitHub once for the newest version and tells you here when there is one. It sends nothing about you or your PC. Off: no request. The change counts from the next start.")),
 		Row(EOsdsMenuRow::StartScreen, EKind::Segmented, EIcon::Flag, TEXT("Start screen"), TEXT(""), TEXT("On: the game opens on the start screen. Off: the game puts you on a road at once, somewhere new each time.")),
+		Row(EOsdsMenuRow::CreditsLegal, EKind::Action, EIcon::Star, TEXT("Credits and legal"), TEXT("Who made it, privacy and safety"), TEXT("The makers of the cars, the maps and the art, what leaves your PC, and the safety and legal notes.")),
 	};
 	switch (InPage)
 	{
@@ -701,11 +703,19 @@ void SOsdsListMenu::Construct(const FArguments& InArgs)
 	OnBack = InArgs._OnBack;
 	bPad = InArgs._bPad;
 	Selected = FMath::Clamp(InArgs._Row, 0, FMath::Max(Items.Num() - 1, 0));
+	const bool bDetails = Items.ContainsByPredicate([](const FItem& I) { return !I.Detail.IsEmpty(); });
+	// With a card at the right the rows are as wide as on the pause menu's pages, so they do not go under it.
+	const TAttribute<float> RowWidth = TAttribute<float>::CreateLambda([this, bDetails]()
+	{
+		if (!bDetails) return 980.f;
+		const float Screen = GetCachedGeometry().GetLocalSize().X;
+		return Screen > 1.f ? FMath::Clamp(Screen - (70.f + 18.f + 40.f + 760.f + 96.f), 480.f, 720.f) : 720.f;
+	});
 	TSharedRef<SVerticalBox> Column = SNew(SVerticalBox);
 	for (int32 i = 0; i < Items.Num(); ++i)
 	{
 		const FItem& Item = Items[i];
-		TSharedRef<SOsdsGuideRow> Row = SNew(SOsdsGuideRow).Width(980.f).Icon(Item.Icon)
+		TSharedRef<SOsdsGuideRow> Row = SNew(SOsdsGuideRow).Width(RowWidth).Icon(Item.Icon)
 			.Tag(FName(*FString::Printf(TEXT("Item.%s"), *Item.Title)))
 			.Fill(Item.bCourse ? Course() : FLinearColor::White)
 			.Title(FText::FromString(Item.Title)).Note(FText::FromString(Item.Note)).Value(FText::FromString(Item.Value))
@@ -716,6 +726,21 @@ void SOsdsListMenu::Construct(const FArguments& InArgs)
 		Column->AddSlot().AutoHeight().Padding(0, 0, 0, 14)[Row];
 	}
 	const TAttribute<bool> Pad = TAttribute<bool>::CreateLambda([this]() { return bPad; });
+	// A page of text has nothing to choose with A.
+	TArray<FHint> Shown = GetPadHints();
+	if (bDetails) Shown.RemoveAll([](const FHint& H) { return H.Glyph == TEXT("A"); });
+	auto Chosen = [this]() -> FItem { return Items.IsValidIndex(Selected) ? Items[Selected] : FItem(); };
+	TSharedRef<SWidget> Detail = !bDetails ? SNullWidget::NullWidget : Card(760.f, SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight()
+		[
+			SNew(STextBlock).AutoWrapText(true).Font(Font(EWeight::ExtraBold, 40.f)).ColorAndOpacity(White())
+			.Text_Lambda([Chosen]() { return FText::FromString(Chosen().Title); })
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 12, 0, 0)
+		[
+			SNew(STextBlock).AutoWrapText(true).Font(Font(EWeight::Regular, 23.f)).ColorAndOpacity(White())
+			.Text_Lambda([Chosen]() { return FText::FromString(Chosen().Detail); })
+		]);
 	ChildSlot
 	[
 		SNew(SOverlay)
@@ -731,13 +756,17 @@ void SOsdsListMenu::Construct(const FArguments& InArgs)
 			SAssignNew(Scroll, SScrollBox).ScrollBarVisibility(EVisibility::Collapsed)
 			+ SScrollBox::Slot().Padding(0.f, 0.f, 22.f, 0.f)[Column] // room for the focused row's rightward nudge
 		]
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(0.f, 190.f, 96.f, 0.f)
+		[
+			Detail
+		]
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(96.f, 0.f, 0.f, 104.f)
 		[
 			Text(InArgs._Footer, EWeight::Regular, 18.f, Mist())
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(96.f, 0.f, 0.f, 52.f)
 		[
-			Hints(GetPadHints(), Pad)
+			Hints(Shown, Pad)
 		]
 	];
 }

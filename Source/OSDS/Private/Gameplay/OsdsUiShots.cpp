@@ -184,7 +184,9 @@ namespace
 			case 21: Shot(TEXT("add-your-car.png")); Next(1.0); break;
 			case 22: PC->OpenAddCarDrives(TEXT("C:/Meshy_AI_Red_Coupe_0512_texture.glb")); Next(2.5); break;
 			case 23: Shot(TEXT("add-your-car-drives.png")); Next(1.0); break;
-			case 24:
+			case 24: PC->OpenCredits(); Next(2.5); break;
+			case 25: Shot(TEXT("credits-and-legal.png")); Next(1.0); break;
+			case 26:
 				PC->CloseOverlays();
 				UE_LOG(LogOsdsUiShots, Display, TEXT("UISHOTS DONE in %s"), *Dir);
 				FPlatformMisc::RequestExit(false);

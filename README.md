@@ -82,9 +82,17 @@ Nobody built this America by hand. Your PC builds it from public maps while you 
   <a href="https://www.unrealengine.com/"><img alt="Made with Unreal Engine 5.8" src="https://img.shields.io/badge/Unreal_Engine-5.8-0e1128?logo=unrealengine&logoColor=white"></a>
 </p>
 
+## Good to know
+
+OSDS is an independent fan-made simulator. It is not affiliated with, sponsored by or endorsed by any car maker, race track, racing series, team or sponsor. Names belong to their owners and are used only to identify real things.
+
+This is a game. Do not use it for navigation or to learn real driving. Map data can be wrong. Obey real traffic laws.
+
+Addresses you search are sent to Photon (komoot). The places you drive are sent to map, elevation, photo and weather services. Those services can see your IP address. OSDS collects no analytics. [More about privacy](docs/privacy.md)
+
 ## Licence and credits
 
-The code is free to use ([MIT](LICENSE)). Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Everyone we thank: [CREDITS.md](CREDITS.md).
+The code is free to use ([MIT](LICENSE)). Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Everyone we thank: [CREDITS.md](CREDITS.md). The bundled data is not all MIT: [its licences](data/LICENSES.md).
 
 <details>
 <summary>Full credits</summary>

@@ -1,0 +1,40 @@
+OSDS: what you should know
+==========================
+
+This page is not legal advice.
+
+1. WHAT MAY YOU DO WITH IT
+   - The OSDS code is free to use under the MIT licence. The text is in
+     LICENSE.txt in the game's folder.
+   - The Unreal Engine parts belong to Epic Games. They are not MIT.
+     Epic's own licence covers them.
+   - The art and the data keep their own licences. They are not MIT.
+     See CREDITS.txt, DATA-SOURCES.md and the "licenses" folder in the
+     game's folder.
+   - The map data is (c) OpenStreetMap contributors, under the ODbL:
+     https://opendatacommons.org/licenses/odbl/1-0/
+
+2. NO WARRANTY
+   The game comes "as is", with no warranty of any kind. As far as the
+   law allows, the OSDS contributors, Epic Games and the makers of the
+   art and the data are not liable for any damage from its use.
+
+3. NOT AFFILIATED
+   OSDS is an independent fan-made simulator. It is not affiliated with,
+   sponsored by or endorsed by any car maker, race track, racing series,
+   team or sponsor. Names belong to their owners and are used only to
+   identify real things.
+
+4. SAFETY
+   This is a game. Do not use it for navigation or to learn real
+   driving. Map data can be wrong. Obey real traffic laws.
+
+5. PRIVACY
+   Addresses you search are sent to Photon (komoot). The places you
+   drive are sent to map, elevation, photo and weather services. Those
+   services can see your IP address. OSDS collects no analytics.
+   More: PRIVACY.md in the game's folder.
+
+6. UNREAL ENGINE
+   Made with Unreal(R) Engine. Unreal(R) is a trademark or registered
+   trademark of Epic Games, Inc.

@@ -328,6 +328,40 @@ Assert-That (($Why -join '|') -match 'the editor crashed' -and ($Why -join '|') 
 Assert-That (((Get-TestRunBrokenReasons ($Done | Select-Object -First 3)) -join '|') -match '1 of 3 tests finished') 'a run that stops early without a crash line is broken too'
 Assert-That ($Check -match 'Get-TestRunBrokenReasons \$Lines' -and $Check -match 'CHECKS FAILED \(the test run did not finish\)') 'check.ps1 fails a run that did not finish'
 
+# The legal notices say the same in the game, the README, the installer and on the website (issue #267).
+$Repo = Split-Path $PSScriptRoot -Parent
+function Get-FlatText([string]$Path) { return ((Get-Content (Join-Path $Repo $Path) -Raw -Encoding utf8) -replace '\s+', ' ') }
+$LegalHeader = Get-FlatText 'Source\OSDS\Public\Gameplay\OsdsLegal.h'
+foreach ($Notice in 'NotAffiliated', 'Safety', 'Privacy') {
+    $Found = $LegalHeader -match ($Notice + ' = TEXT\("([^"]+)"\)')
+    Assert-That $Found "OsdsLegal.h has the $Notice notice"
+    if (-not $Found) { continue }
+    $Words = $Matches[1]
+    foreach ($Place in 'README.md', 'docs\index.html', 'packaging\windows\end-user-terms.txt') {
+        Assert-That ((Get-FlatText $Place).Contains($Words)) "$Place has the same $Notice notice as the game"
+    }
+}
+Assert-That ((Get-FlatText 'packaging\windows\osds.iss') -match 'LicenseFile=end-user-terms\.txt') 'the installer shows the end-user terms, not only the MIT text'
+
+# Every data folder is in data\LICENSES.md, so none looks MIT by mistake.
+$DataLicences = Get-FlatText 'data\LICENSES.md'
+$Folders = @(git -C $Repo ls-files -- data | ForEach-Object { $Parts = $_ -split '/'; if ($Parts.Count -gt 2) { "data/$($Parts[1])/" } } | Sort-Object -Unique)
+Assert-That ($Folders.Count -gt 15) "the data folders were found ($($Folders.Count))"
+foreach ($Folder in $Folders) { Assert-That ($DataLicences.Contains($Folder)) "data\LICENSES.md lists $Folder" }
+foreach ($Page in 'LICENSE', 'README.md', 'docs\data-sources.md', 'docs\reference\data-sources.md') { Assert-That ((Get-FlatText $Page).Contains('data/LICENSES.md')) "$Page points to data/LICENSES.md" }
+
+# The package credits each model with its maker, licence and page.
+. (Join-Path $PSScriptRoot 'ShippedModels.ps1')
+$ModelCredits = @(Get-ModelCredits (Get-Content (Join-Path $Repo 'licenses\Traffic models.txt') -Encoding utf8))
+Assert-That ($ModelCredits.Count -ge 17) "the model register gives its credits ($($ModelCredits.Count))"
+foreach ($Credit in $ModelCredits) { Assert-That ($Credit -match 'CC BY 4\.0, https://') "a licence and a page: $Credit" }
+$Cars = (Get-Content (Join-Path $Repo 'Content\Vehicles\CarPresentation.json') -Raw -Encoding utf8 | ConvertFrom-Json).cars
+foreach ($Car in $Cars.PSObject.Properties) {
+    if ($Car.Value.credit -notmatch '"([^"]+)"') { continue }
+    $Title = $Matches[1]
+    Assert-That (@($ModelCredits | Where-Object { $_.Contains("`"$Title`"") }).Count -gt 0) "the credit of $($Car.Name) is in licenses\Traffic models.txt"
+}
+
 if ($Failed -gt 0) { Write-Host "$Failed helper test(s) failed."; exit 1 }
 Write-Host 'Script helper tests passed.'
 exit 0

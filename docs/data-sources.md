@@ -23,7 +23,7 @@ Every maker, with links: [CREDITS.md](../CREDITS.md). Licence texts: [`licenses/
 
 ## Files that are not MIT
 
-`data/tiles/` and `data/observed/` (ODbL), `data/art/traffic/` (CC BY 4.0, each model has its own credit) and `data/art/ground/` (CC0). More is bundled: see the full list.
+Every folder with its licence and credit: [data/LICENSES.md](../data/LICENSES.md). The folders made from OpenStreetMap are under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), © OpenStreetMap contributors.
 
 ---
 

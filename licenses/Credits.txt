@@ -1,4 +1,4 @@
-OSDS  /  CREDITS AND DATA
+OSDS (FORMERLY SIMCRUISE)  /  CREDITS AND DATA
 Ocean Drive, Miami Beach, Florida • Apple Silicon demonstration
 
 MAP AND ELEVATION
@@ -31,6 +31,8 @@ https://creativecommons.org/licenses/by-sa/4.0/
 https://commons.wikimedia.org/wiki/File:1999_Mazda_MX-5_Miata_Leather_Package_in_Highlight_Silver_Metallic,_Front_Right,_06-29-2023.jpg
 https://creativecommons.org/licenses/by-sa/4.0/
 Green NB Miata body, running gear, cabin and instrument graphics modeled for this demo. Mazda's brochure, workshop drawings and photographs of an original 1999 Sports Package were consulted for visual dimensions and gauge layout. See lab/miata/appearance/README.md.
+Player cars: "Mazda MX-5 (NB) convertible HQ interior" by niev (Nieve5677, https://sketchfab.com/niev), CC BY 4.0, shown as the 2001 roadster (NB2), "1965 Ford Mustang Convertible" by Kristian LaGrange (https://sketchfab.com/kristian123) and "Porsche 911 992 Carrera S" by Nieve5677 (https://sketchfab.com/niev), each CC BY 4.0; fitted, rigged and re-materialled at run time, maker badges hidden, maker marks painted out of the textures. Details in licenses/Traffic models.txt.
+https://sketchfab.com/3d-models/mazda-mx-5-nb-convertible-hq-interior-5d103c567bee4c61ad66f04562049933
 Parked cars from Generic passenger car pack by Comrade1280, CC BY 4.0. Sedan and pickup isolated, recentered and textures resized.
 https://sketchfab.com/3d-models/20f9af9b8a404d5cb022ac6fe87f21f5
 https://creativecommons.org/licenses/by/4.0/
@@ -38,7 +40,7 @@ Asphalt Floor and Kloofendal 48d Partly Cloudy from Poly Haven, CC0. https://pol
 More CC0 textures, fetched at build time by scripts/fetch-cc0.ps1 (manifest and file hashes in data/assets/cc0-manifest.json): asphalt, road, concrete, brick, plaster, gravel, soil, grass, bark, rust, moss, siding, metal and facade sets from Poly Haven (https://polyhaven.com/license) and ambientCG (https://docs.ambientcg.com/license/), all CC0 1.0. No credit is required; thank you to both projects.
 CARLA simulator content by the CARLA Team (CVC Barcelona and contributors), CC BY 4.0: trees, bushes, grass, guardrails, rocks, fences, walls, kerbs, construction and yard props and their master materials, fetched by scripts/fetch-carla.ps1, unchanged apart from OSDS's placement, scale and culling; logo-bearing and third-party-texture assets are left out (data/carla/skip.json). https://carla.org https://creativecommons.org/licenses/by/4.0/ (licenses/CARLA.txt)
 Grass Ground (data/art/ground/grass-detail.jpg, its diffuse map resized to 640 px) from Poly Haven, CC0. https://polyhaven.com/a/grass_ground
-Grass Medium 01, Grass Medium 02, Dandelion 01, Weed Plant 02, Celandine 01 and Nettle Plant (data/art/plants/grass-cards.png, rendered into one picture sheet) from Poly Haven, CC0. https://polyhaven.com/license
+Porch, yard and driveway objects (data/art/props, all but mailbox.glb) from Poly Haven, CC0, made smaller for the game by scripts/props/pack_props.py: Rocking Chair 01, Plastic Monobloc Chair 01, Painted Wooden Bench, Outdoor Table Chair Set 01, Planter Box 01, 02 and 03, Concrete Cat Statue, Garden Gnome, Compost Bag 02, Wine Barrel 01, Metal Trash Can, Propane Tank, Old Tyre, Wooden Picnic Table, Covered Car. https://polyhaven.com/models
 Sandy Gravel 02 by Dario Barresi (data/art/ground/mineral-ground.png, maps resampled and packed) from Poly Haven, CC0. https://polyhaven.com/a/sandy_gravel_02
 Representative building facades from Free Urban Textures by Scouser, CC0.
 https://opengameart.org/content/free-urban-textures-buildings-apartments-shop-fronts
@@ -46,11 +48,12 @@ Foliage derived from paramecij's vegetation base texture pack, CC0.
 https://opengameart.org/content/paramecijs-vegetation-base-texture-pack
 
 ENGINE AND SOFTWARE
-Godot Engine and third-party components. https://godotengine.org/license/
-Jolt Physics. https://github.com/jrouwe/JoltPhysics
+Unreal Engine 5.8 by Epic Games, used under the Unreal Engine EULA. https://www.unrealengine.com/eula
 Map decoder built with Bun, @mapbox/vector-tile, pbf, earcut and fast-png.
 https://bun.com/ • https://github.com/mapbox/vector-tile-js
 Barlow Semi Condensed and Instrument Serif, SIL Open Font License. License files inside the app.
+Overpass (Regular, SemiBold, Bold, ExtraBold, Black) by Delve Withrington and the Overpass Project Authors for Red Hat, SIL Open Font License 1.1, unchanged, for the menus and the HUD. data/fonts/overpass, licenses/Overpass font (OFL-1.1).txt.
+https://github.com/RedHatOfficial/Overpass
 Street oak mesh adapted from Innerscene (CC0). Three geometry detail levels use folded individual leaves, trunk, and branches. Tree positions come from the canopy height map, or from a city's tree inventory where one is connected (species labels and trunk diameters where available). Shapes represent broadleaf trees, not individual tree scans. Bark texture: Poly Haven, Jølcham Oak Bark 01, CC0.
 https://www.innerscene.com/tools/library/3d-parts/oak-street-tree-detailed-leaves-a273fef9
 https://polyhaven.com/a/jolcham_oak_bark_01
@@ -91,7 +94,7 @@ https://creativecommons.org/licenses/by-sa/4.0/
 
 ROADSIDE DAYLIGHT AND CLEAR SKY
 Greg Zaal, Poly Haven Kloofendal 43d Clear (Pure Sky), CC0. Exposure normalized to the existing Kloofendal 48d Partly Cloudy HDR; adapted into a compressed upper dome. https://polyhaven.com/a/kloofendal_43d_clear_puresky
-Historical cloud and irradiance at three documented US viewpoints: ECMWF ERA5 via Open-Meteo, CC BY 4.0. Adapted to four archived daylight/weather presets together with NOAA surface observations from Iowa Environmental Mesonet. No runtime calls to Open-Meteo. https://open-meteo.com/en/docs/historical-weather-api · https://creativecommons.org/licenses/by/4.0/ · https://mesonet.agron.iastate.edu/request/download.phtml
+Historical cloud and irradiance at three documented US viewpoints: ECMWF ERA5 via Open-Meteo, CC BY 4.0. Adapted to four archived daylight/weather presets together with NOAA surface observations from Iowa Environmental Mesonet. These four presets make no calls while you drive; the live weather does ask Open-Meteo (Weather data by Open-Meteo.com, CC BY 4.0). https://open-meteo.com/en/docs/historical-weather-api · https://creativecommons.org/licenses/by/4.0/ · https://mesonet.agron.iastate.edu/request/download.phtml
 Freely accessible optional airport weather: NOAA Aviation Weather Center METAR. https://aviationweather.gov/data/api/
 
 Mystic Valley Parkway westbound, Medford, Massachusetts. Roadway cross-section attributes from MassDOT 2025 Road Inventory (public domain) and FHWA HPMS 2024. Paint and surface observations are derived from MassGIS Massachusetts 2023 and 2025 aerial imagery. Signed road geometry © OpenStreetMap contributors, ODbL, via OpenFreeMap. Camera comparison © morganwahl, KartaView sequence 8536537, CC BY-SA 4.0. Direct source and license links, measurement uncertainty and replay data are in lab/ma-road-section/README.md.
