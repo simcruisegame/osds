@@ -61,7 +61,7 @@ namespace
 	TAutoConsoleVariable<float> CVarPaintedWear(TEXT("osds.World.PaintedWear"), 1.0f,
 		TEXT("How strong the AI-painted wear on walls, roads and ground is (data/art/surfaces), 0 to 1. 0: off. Read when a tile is built. -OsdsNoPaintedWear turns it off from the start."));
 	TAutoConsoleVariable<int32> CVarPropSteps(TEXT("osds.World.PropSteps"), 1,
-		TEXT("How a tile's props go in. 1: in parts while the car moves, at once while it stands; 2: always in parts; 0: always at once (4.2). Read when a tile is installed."));
+		TEXT("How a tile's props go in. 1: at once behind the loading screen, in parts once the car is placed; 2: always in parts; 0: always at once (4.2). Read when a tile is installed."));
 
 	/** What a tile's props wait for (game thread). */
 	struct FPropLoad
@@ -719,15 +719,14 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 	PropComponents.Reset();
 	if (!InBuild->PropInstances.IsEmpty())
 	{
-		// One step for all of it took 23 to 50 ms while driving (#278). A car on the move gets it in parts: the models
-		// asked for off the game thread now, then a few thousand pieces a step. A standing car (the loading screen) gets
-		// it all at once, as before, so the start is no slower.
+		// One step for all of it took 23 to 50 ms while driving (#278). Once the car is placed, moving or not, it goes in by
+		// parts: the models asked for off the game thread now, then a few thousand pieces a step. Behind the loading screen
+		// it goes in all at once, as before, so the start is no slower.
 		const TSharedRef<FPropLoad> Load = MakeShared<FPropLoad>();
 		{
 			const int32 Mode = CVarPropSteps.GetValueOnGameThread();
-			FVector Velocity = FVector::ZeroVector;
-			if (const AOsdsWorldStreamer* Stream = Cast<AOsdsWorldStreamer>(GetOwner())) Stream->CurrentFocus(Velocity);
-			Load->bSplit = Mode >= 2 || (Mode == 1 && Velocity.SizeSquared2D() > FMath::Square(100.0)); // 1 m/s
+			const AOsdsWorldStreamer* Stream = Cast<AOsdsWorldStreamer>(GetOwner());
+			Load->bSplit = Mode >= 2 || (Mode == 1 && Stream && !Stream->IsStartPending());
 		}
 		if (Load->bSplit)
 		{

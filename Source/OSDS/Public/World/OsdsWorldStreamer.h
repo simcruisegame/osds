@@ -110,6 +110,8 @@ public:
 	FVector2d StartHeading = FVector2d::ZeroVector;
 	/** A start waits (any placement, not only the first): tiles installed from now keep the road faces for the pick. */
 	void HoldRoadTops() { bStartPending = true; }
+	/** The car is not placed yet (the loading screen is up): long steps cost no frame the player sees. */
+	bool IsStartPending() const { return bStartPending; }
 	static constexpr int32 StartConcurrentBuilds = 5;
 
 	FOsdsWorldRebased OnRebased;

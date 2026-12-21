@@ -19,6 +19,7 @@
 #include "World/OsdsTileData.h"
 #include "World/OsdsWorldSubsystem.h"
 #include "World/OsdsWorldResources.h"
+#include "World/OsdsWorldStreamer.h"
 #include "World/OsdsWorldTile.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -185,8 +186,8 @@ bool FOsdsStepInstallTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-// A tile's props go in by parts while the car drives (#278): many steps, and in the end the same pieces in the same
-// places as all at once.
+// A tile's props go in by parts once the car is placed, standing or not (#278): many steps, and in the end the same pieces
+// in the same places as all at once.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPropStepsTest, "OSDS.World.PropSteps", OsdsSeamInstallTest::Flags)
 bool FOsdsPropStepsTest::RunTest(const FString& Parameters)
 {
@@ -207,11 +208,18 @@ bool FOsdsPropStepsTest::RunTest(const FString& Parameters)
 	Resources->AddToRoot();
 	Resources->Initialise();
 	const TMap<FIntPoint, TSharedPtr<FOsdsTileBuild>> None;
-	int32 Steps[2] = { 0, 0 }, Pieces[2] = { 0, 0 };
-	FVector Sum[2] = { FVector::ZeroVector, FVector::ZeroVector };
-	for (int32 Run = 0; Run < 2; ++Run)
+	AOsdsWorldStreamer* Streamer = World->SpawnActor<AOsdsWorldStreamer>();
+	Streamer->bUseHelper = false;
+	Streamer->StartAt(UOsdsWorldSubsystem::BundledLon, UOsdsWorldSubsystem::BundledLat, TEXT("props"));
+	// Always at once, always in parts, then the default behind the loading screen and with a placed car that stands still.
+	constexpr int32 Runs = 4;
+	const int32 Modes[Runs] = { 0, 2, 1, 1 };
+	int32 Steps[Runs] = {}, Pieces[Runs] = {};
+	FVector Sum[Runs] = { FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector };
+	for (int32 Run = 0; Run < Runs; ++Run)
 	{
-		Switch->Set(Run == 0 ? 0 : 2, ECVF_SetByCode);
+		Switch->Set(Modes[Run], ECVF_SetByCode);
+		Streamer->SetStartBoost(Run != 3);
 		const TSharedRef<FOsdsTileBuild> Build = BuildWith(FIntPoint(18180, 27908), TileSizeM(), None);
 		for (int32 i = 0; i < 5000; ++i)
 		{
@@ -221,6 +229,7 @@ bool FOsdsPropStepsTest::RunTest(const FString& Parameters)
 			P.CullM = 40.f; // close-up scatter
 		}
 		FActorSpawnParameters Params;
+		Params.Owner = Streamer;
 		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		AOsdsWorldTile* Tile = World->SpawnActor<AOsdsWorldTile>(AOsdsWorldTile::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator, Params);
 		Tile->Install(Build, Resources, nullptr, false);
@@ -246,11 +255,17 @@ bool FOsdsPropStepsTest::RunTest(const FString& Parameters)
 		}
 		Tile->Destroy();
 	}
-	AddInfo(FString::Printf(TEXT("%d steps at once, %d in parts, %d pieces"), Steps[0], Steps[1], Pieces[1]));
+	AddInfo(FString::Printf(TEXT("%d steps at once, %d in parts, %d at the start, %d standing, %d pieces"), Steps[0], Steps[1], Steps[2], Steps[3], Pieces[1]));
 	TestTrue(TEXT("in parts takes more steps"), Steps[1] >= Steps[0] + 2);
+	TestEqual(TEXT("behind the loading screen all at once"), Steps[2], Steps[0]);
+	TestTrue(TEXT("a placed car that stands gets parts too"), Steps[3] >= Steps[0] + 2);
 	TestTrue(TEXT("the pieces are there"), Pieces[0] >= 5000);
-	TestEqual(TEXT("as many pieces"), Pieces[1], Pieces[0]);
-	TestTrue(TEXT("in the same places"), Sum[0].Equals(Sum[1], 1.0));
+	for (int32 Run = 1; Run < Runs; ++Run)
+	{
+		TestEqual(TEXT("as many pieces"), Pieces[Run], Pieces[0]);
+		TestTrue(TEXT("in the same places"), Sum[0].Equals(Sum[Run], 1.0));
+	}
+	Streamer->Destroy();
 	Switch->Set(Was, ECVF_SetByCode);
 	Resources->RemoveFromRoot();
 	GEngine->DestroyWorldContext(World);
