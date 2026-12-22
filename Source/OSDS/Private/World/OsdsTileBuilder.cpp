@@ -1920,6 +1920,11 @@ namespace OsdsTileBuilder
 						const double SkirtZ = EdgeH + Profile[p].Y, GroundZ = B.TerrainHeightAt(Lines[p][Row]) - 0.05;
 						return Cm(Lines[p][Row], FMath::Clamp(GroundZ, SkirtZ - 4.0, SkirtZ));
 					}
+					// On an oval's ground with the Seam Web the shoulder is the oval's one surface, not a lip 5 to 8 cm off it:
+					// the apron, the pit road and the ground beside it all meet it there.
+					double OvalZ = 0.0, OvalW = 0.0;
+					if (Roads.bOneGround && S.bGroundedShoulder && Edge != EOsdsRoadEdge::Kerb && p > 0 && p < NP - 1
+						&& Roads.OvalApronAt(Lines[p][Row], OvalZ, OvalW) && OvalW >= 0.999) return Cm(Lines[p][Row], OvalZ);
 					// A banked track's low side: level, its 1.2 m shoulder stood out over the apron as a ledge
 					// (Bristol turn 1: 0.46 m over the ground at its tip).
 					const double Fall = S.bBankShoulder && S.HalfW > 0.01 ? FMath::Min(0.0, (EdgeH - S.HC) / S.HalfW) : 0.0;

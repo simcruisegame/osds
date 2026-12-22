@@ -112,6 +112,8 @@ struct OSDS_API FOsdsTrackFrame
 	FVector2d CentreM = FVector2d::ZeroVector;
 	/** Whether a tile-metre point lies within Reach of the loop's bounding box. */
 	FBox2d Bounds = FBox2d(ForceInit);
+	/** The loop's longest segment (m), so Nearest can step over stretches too far away to matter; 0: unknown, look at all. */
+	double MaxSegmentM = 0.0;
 
 	/** The nearest point of the loop: distance, outward normal and optional interpolated bank. */
 	bool Nearest(const FVector2d& P, double& OutDist, FVector2d& OutOut, double* OutBankDegrees = nullptr, int32* OutVertex = nullptr, double* OutT = nullptr) const;

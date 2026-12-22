@@ -3,6 +3,7 @@
 #include "World/OsdsRoadNetwork.h"
 
 #include "World/OsdsGeo.h"
+#include "World/OsdsSeamWeb.h"
 #include "World/OsdsTileBuilder.h"
 #include "OsdsStreetFronts.h"
 #include "World/OsdsTileData.h"
@@ -16,6 +17,7 @@ namespace
 	constexpr double LapShareMin = 0.5;      // a raceway ribbon with less of itself on the oval's loop is not the lap (estimate)
 	constexpr double LapStrayM = 2.5;        // ... nor one whose line is on average further than this from the mapped line (estimate)
 	constexpr double VenueClearM = 0.5;      // a street's edge closer than this to an oval's racing surface is cut (estimate)
+	constexpr double VenueUnderM = 0.45;     // ... with the Seam Web it runs on this far under the lap's edge, which cuts it there (estimate)
 	constexpr double VenueBridgeM = 30.0;    // ... but not on a bridge over the track, nor this far along its approaches (estimate)
 	constexpr double MergeM = 2.0;            // endpoint tolerance when chaining (road-grade.mjs MERGE)
 	constexpr double JoinLevelM = 3.0;        // roads more than this apart in height cross, they do not join
@@ -616,7 +618,11 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 	Bins.Reset();
 	NumContractedEnds = 0;
 	NumVenueCuts = 0;
-	bOvalRules = OsdsTracks::OvalRulesOn();
+	// With the Seam Web a banked oval is one ground: the web cuts what yields at the lap's edge, so it lies at the oval's
+	// own height, not under it, and the first version's lip has nothing to stand on.
+	const bool bWeb = OsdsSeamWeb::Enabled();
+	bOneGround = OsdsSeamWeb::TracksOn();
+	bOvalRules = OsdsTracks::OvalRulesOn() || bOneGround;
 	TileSizeM = InTileSizeM;
 	const double Side = TileSizeM;
 
@@ -944,14 +950,19 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 				FVector2d P, Dir;
 				ChainPoint(V, At, P, Dir);
 				const double In = OsdsTracks::InFromBottomEdge(*Venue, P);
-				return In < Reach && In > -2.0 * VenueHalf - Reach;
+				return In < (bOneGround ? -VenueUnderM : Reach) && In > -2.0 * VenueHalf - Reach;
 			};
 			TArray<double> Cuts;
 			bool bWas = OnTrack(0.0);
 			for (double At = 1.0; At < Total; At += 1.0)
 			{
 				const bool bIs = OnTrack(At);
-				if (bIs != bWas) Cuts.Add(At - 0.5);
+				if (bIs != bWas)
+				{
+					double Lo = At - 1.0, Hi = At;
+					for (int32 It = 0; bOneGround && It < 7; ++It) { const double M = 0.5 * (Lo + Hi); (OnTrack(M) == bWas ? Lo : Hi) = M; }
+					Cuts.Add(0.5 * (Lo + Hi));
+				}
 				bWas = bIs;
 			}
 			for (const double C : Cuts) Splits.Add(C);
@@ -1837,6 +1848,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 						{
 							if (!OvalTakeAt(Ribbon, P, Z, W)) continue;
 							St.Column(c) = FMath::Lerp(St.Column(c), Z, W);
+							Ribbon.bOnOval |= W >= 0.999;
 							bChanged = true;
 							continue;
 						}
@@ -1871,6 +1883,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 					const FVector2d P = St.C + St.R * (FOsdsRibbonStation::ColumnOffset(c) * St.HalfW);
 					if (!OvalTakeAt(Ribbon, P, Z, W)) continue;
 					St.Column(c) = FMath::Lerp(St.Column(c), Z, FMath::Min(W, 1.0));
+					Ribbon.bOnOval |= W >= 0.999;
 					bChanged = true;
 				}
 				if (!bChanged) continue;
@@ -2059,7 +2072,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 						// A pit lane snapped onto the racing surface stays just under it (PitUnderTrackM): snapped level
 						// with it, the two coplanar surfaces flickered again (Codex review, 2026-12-21).
 						const bool bUnder = Ribbon.bYieldsToOval && Ribbons.IsValidIndex(Hit.Ribbon) && Ribbons[Hit.Ribbon].bTrack && !Ribbons[Hit.Ribbon].bYieldsToOval;
-						Snap[c][i] = Hit.Height - (bUnder ? PitUnderTrackM : 0.0); Snapped[c][i] = true;
+						Snap[c][i] = Hit.Height - (bUnder && !bOneGround ? PitUnderTrackM : 0.0); Snapped[c][i] = true;
 						SnapRibbon[c] = Hit.Ribbon;
 						bAny = true;
 					}
@@ -2156,7 +2169,11 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 					const double Shift = TotalWeight > 0.0 ? WeightedShift / TotalWeight * MaxWeight * Protect : 0.0;
 					for (int32 c = 0; c < 5; ++c)
 					{
-						St.Column(c) += ColWeight[c] > 0.0 ? ColBest[c] * ColWeight[c] * Protect : Shift;
+						// With the Seam Web the two run into each other. A column that came within its own fade dropped from
+						// the others' whole shift to almost none in one 0.5 m station: 11 cm on the outer wheel line of a
+						// ramp's merge, 15 m before that column met the motorway, felt as the merge's 2.3 cm in 10 cm.
+						if (bWeb) St.Column(c) += ColBest[c] * ColWeight[c] * Protect + (MaxWeight > 0.0 ? Shift * (1.0 - ColWeight[c] / MaxWeight) : 0.0);
+						else St.Column(c) += ColWeight[c] > 0.0 ? ColBest[c] * ColWeight[c] * Protect : Shift;
 					}
 					St.Z += St.HC - Own[2][i]; // Z is the centre column's height
 					if (Protect >= 0.999)
@@ -2195,6 +2212,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 				}
 			}
 		}
+		TakeOvalAgain(Ribbons[r]);
 		AddToBins(r);
 	}
 
@@ -2547,12 +2565,35 @@ bool FOsdsRoadNetwork::OvalTakeAt(const FOsdsRibbon& Ribbon, const FVector2d& P,
 		// yields (a pit lane or connector, a road course) lies PitUnderTrackM under it on the racing surface:
 		// the same plane twice flickered, and its quads showed through the lap's edge as a jagged grey slab.
 		if (!OsdsTracks::SurfaceAt(*OvalFrame, *OvalSurface, P, OutZ, OutWeight)) return false;
-		if (Ribbon.bYieldsToOval && OsdsTracks::InFromBottomEdge(*OvalFrame, P) < 0.0) OutZ -= PitUnderTrackM;
+		// With the Seam Web it is cut at the lap's edge instead and meets it level.
+		if (Ribbon.bYieldsToOval && !bOneGround && OsdsTracks::InFromBottomEdge(*OvalFrame, P) < 0.0) OutZ -= PitUnderTrackM;
 		OutWeight = FMath::Min(OutWeight, 1.0);
 		return true;
 	}
 	// A street, service or access way beside the oval lies on the apron's ground, as the pit lane does.
 	return OsdsTracks::ApronAt(*OvalFrame, *OvalSurface, P, OutZ, OutWeight) && OutWeight > 0.0;
+}
+
+void FOsdsRoadNetwork::TakeOvalAgain(FOsdsRibbon& Ribbon) const
+{
+	if (!bOneGround || !Ribbon.bOnOval) return;
+	// The joins fit a ribbon to another's triangles and to its edge, and ease that along the ribbon: a pit road on the
+	// oval's surface left it by the chords' few centimetres and more. Where the oval owns the height it has the last word.
+	for (FOsdsRibbonStation& St : Ribbon.St)
+	{
+		if (St.bBridge) continue;
+		bool bChanged = false;
+		for (int32 c = 0; c < 5; ++c)
+		{
+			double Z = 0.0, W = 0.0;
+			if (!OvalTakeAt(Ribbon, St.C + St.R * (FOsdsRibbonStation::ColumnOffset(c) * St.HalfW), Z, W) || W <= 0.9) continue;
+			St.Column(c) = FMath::Lerp(St.Column(c), Z, Smooth01((W - 0.9) / 0.1));
+			bChanged = true;
+		}
+		if (!bChanged) continue;
+		St.Z = St.HC;
+		if (St.HalfW > 0.01) St.E = (St.HL - St.HR) / (2.0 * St.HalfW);
+	}
 }
 
 double FOsdsRoadNetwork::LowestSurface(int32 RibbonIndex, int32 I) const

@@ -70,6 +70,31 @@ to the line through its neighbours, at most 25 cm (estimate). The move is keyed 
 position, so the curb, shoulder and corner fill that share that edge move with it. The ground's paving
 channel (parking lots, plazas, paths) is smoothed along its edges, not across them.
 
+## Race tracks on a banked oval
+
+With `Tracks`, `Pave` and `Ground` on, a banked oval is one ground (`FOsdsRoadNetwork::bOneGround`):
+
+- Pit roads, links, aprons, road courses and streets take the oval's own height (`OsdsTracks::SurfaceAt`,
+  `ApronAt`) where they lie on its ground, again after the road network's joins. Their shoulders and the ground
+  between them take it too.
+- They are laid at the lap's height, not `yield_under_m` under it, and the web cuts them at the lap's edge. A street
+  runs 0.45 m (estimate) under that edge, so no gap is left.
+- The tracks go into the grid before the streets' regions are made, so a street's mesh is cut at the lap's edge.
+- This turns on the venue and yield rules of `osds.World.OvalRules` for the Tile, whatever that switch says.
+
+A flat track and a road course have no bundled surface; they are only clipped, stitched and ranked as above.
+
+## Merges
+
+With the web on, a ribbon's column that comes within its own fade of a road (15 m) eases from its neighbours'
+shift into its own. It used to change over in one 0.5 m station: 2.3 cm in 10 cm on a ramp's outer wheel line.
+
+## Narrow medians
+
+Ground between two paved edges runs from edge to edge, at most 5 % (estimate) lower between them. The builder's
+caps, which hold the ground under a road, had left low vertices there. They may be what showed as dark dashes in
+Chicago's median; that is not proven.
+
 ## Switches
 
 | Console variable | Default | What 0 does |
@@ -80,6 +105,7 @@ channel (parking lots, plazas, paths) is smoothed along its edges, not across th
 | `osds.World.SeamWeb.Audit` | 0 | The counters below are not made. |
 | `osds.World.SeamWeb.Pave` | 1 | Paved surfaces are not clipped against each other. |
 | `osds.World.SeamWeb.Ground` | 0 (4.3: not yet seen in game) | The terrain is not cut or joined; the skirts stay. |
+| `osds.World.SeamWeb.Tracks` | 1 (acts with `SeamWeb`, `Pave` and `Ground` on) | Banked ovals are built as without the web, then clipped. |
 | `osds.World.SeamWeb.Paint` | 1 | Markings are not clipped. |
 | `osds.World.SeamWeb.Fair` | 0 (4.3: not yet seen in game) | Sawtooth edges are not smoothed. |
 | `osds.World.SeamWeb.Mask` | 0 (4.3: not yet seen in game) | Parking and plaza areas stay out of the ground's paving channel. |
@@ -111,7 +137,9 @@ pieces; it is a warning in the log and a line in `FOsdsTileBuild::SeamWebFailure
 
 The pass runs on the tile-build worker, inside `OsdsTileBuilder::Build`, before the render data is
 made; the game thread only uploads the result. `FOsdsTileBuild::SeamWebMs` holds its time and the
-first 40 Tiles log `SeamWeb Tile x_y: ms, cuts, faces`.
+first 40 Tiles log `SeamWeb Tile x_y: ms (regions, ground, stitch), cuts, faces`. The limit is 10 % of a Tile's
+build, never over 15 %: `OSDS.Network.Tracks.AcrossSteps` prints the share for each track's Tiles
+(`OSDS_SEAM_WEB=1` turns the web and its ground on for that run, `OSDS_ALL_TRACKS=1` takes every track).
 
 ## How it works
 

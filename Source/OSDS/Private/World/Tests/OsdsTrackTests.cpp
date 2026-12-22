@@ -1137,6 +1137,18 @@ bool FOsdsTrackAcrossStepsTest::RunTest(const FString&)
 	if (OvalRules && !OvalEnv.IsEmpty()) OvalRules->Set(FCString::Atoi(*OvalEnv), ECVF_SetByCode);
 	ON_SCOPE_EXIT { if (OvalRules) OvalRules->Set(OvalRulesWas, ECVF_SetByCode); };
 	AddInfo(FString::Printf(TEXT("ACROSS oval rules %d"), OvalRules ? OvalRules->GetInt() : -1));
+	// OSDS_SEAM_WEB=1 (or 0) measures with the Seam Web and its ground (osds.World.SeamWeb, .Ground) on (or off).
+	TArray<TPair<IConsoleVariable*, int32>> WebWas;
+	const FString WebEnv = FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_SEAM_WEB"));
+	for (const TCHAR* Name : { TEXT("osds.World.SeamWeb"), TEXT("osds.World.SeamWeb.Ground") })
+	{
+		IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(Name);
+		if (!Var) continue;
+		WebWas.Emplace(Var, Var->GetInt());
+		if (!WebEnv.IsEmpty()) Var->Set(FCString::Atoi(*WebEnv), ECVF_SetByCode);
+		AddInfo(FString::Printf(TEXT("ACROSS %s %d"), Name, Var->GetInt()));
+	}
+	ON_SCOPE_EXIT { for (const auto& Was : WebWas) Was.Key->Set(Was.Value, ECVF_SetByCode); };
 	constexpr double StepM = 0.25, SiteEveryM = 10.0, InfieldM = 15.0, WallClearM = 0.4;
 	const FOsdsAtlasConfig Config = FOsdsAtlasConfig::ResolveDefault();
 	const TSet<FString> Ids = { TEXT("bristol"), TEXT("martinsville"), TEXT("richmond"), TEXT("daytona"), TEXT("kansas"), TEXT("roadamerica"), TEXT("watkinsglen") };
@@ -1173,6 +1185,17 @@ bool FOsdsTrackAcrossStepsTest::RunTest(const FString&)
 				return Found ? &Found->Get() : nullptr;
 			});
 			Built.Add(Id, OsdsTileBuilder::Build(Data, Frame.TileSizeM, Contracts));
+		}
+		{
+			// What the web adds to a tile's build on the worker: the limit is 10 %, never over 15 %.
+			double WebMs = 0.0, AllMs = 0.0, WorstShare = 0.0;
+			for (const TPair<FIntPoint, TSharedRef<FOsdsTileBuild>>& Pair : Built)
+			{
+				WebMs += Pair.Value->SeamWebMs; AllMs += Pair.Value->BuildMs;
+				WorstShare = FMath::Max(WorstShare, Pair.Value->SeamWebMs / FMath::Max(Pair.Value->BuildMs - Pair.Value->SeamWebMs, 1.0));
+			}
+			AddInfo(FString::Printf(TEXT("ACROSS %s seam web: %.0f ms on top of %.0f ms for %d tiles (%.1f %%, worst tile %.1f %%)"),
+				*T.Id, WebMs, AllMs - WebMs, Built.Num(), 100.0 * WebMs / FMath::Max(AllMs - WebMs, 1.0), 100.0 * WorstShare));
 		}
 		TMap<FIntPoint, OsdsTrackTest::FTopIndex> Index;
 		for (const TPair<FIntPoint, TSharedRef<FOsdsTileBuild>>& Pair : Built) Index.Add(Pair.Key).Make(Pair.Value.Get(), Frame.TileSizeM);

@@ -3,10 +3,12 @@
 #include "HAL/IConsoleManager.h"
 #include "Misc/AutomationTest.h"
 #include "Vehicle/OsdsSurfaces.h"
+#include "World/OsdsGeo.h"
 #include "World/OsdsRoadCheck.h"
 #include "World/OsdsSeamWeb.h"
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsTileData.h"
+#include "World/OsdsTracks.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -249,7 +251,10 @@ bool FOsdsWebJoins::RunTest(const FString& Parameters)
 			FSwitches S(1);
 			const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, TileM);
 			On = Measure(*B, Data);
-			AddInfo(FString::Printf(TEXT("%s: Seam Web %.2f ms; %s"), Case.Name, B->SeamWebMs, *OsdsSeamWeb::Audit(*B).ToString()));
+			const OsdsSeamWeb::FAudit Joints = OsdsSeamWeb::Audit(*B);
+			AddInfo(FString::Printf(TEXT("%s: Seam Web %.2f ms of a %.2f ms tile build; %s"), Case.Name, B->SeamWebMs, B->BuildMs, *Joints.ToString()));
+			// The wheel's own measure (OsdsRoadCheck::FindSteps, 2 cm in 10 cm): the merge had 2.3 cm.
+			TestEqual(FString::Printf(TEXT("%s: jolts over 2 cm on a wheel line (worst %.1f cm)"), Case.Name, Joints.WorstStepCm), Joints.Steps, 0);
 			TestTrue(FString::Printf(TEXT("%s: every way was built"), Case.Name), B->Roads.Ribbons.Num() > 0 && !Case.Ways.ContainsByPredicate([](const FWay& W) { return !FOsdsRoadNetwork::IsDrivableClass(W.Class); }));
 			// Two ways of one street that meet at a bend are chained into one ribbon: nothing to join.
 			if (B->Roads.Ribbons.Num() > 1) TestTrue(FString::Printf(TEXT("%s: a region was made"), Case.Name), B->SeamWebRegions > 0);
@@ -319,6 +324,219 @@ bool FOsdsWebTimeLimit::RunTest(const FString& Parameters)
 	AddInfo(B->SeamWebFailures[0]);
 	TestTrue(TEXT("it says why and where"), B->SeamWebFailures[0].Contains(TEXT("time limit")) && B->SeamWebFailures[0].Contains(TEXT("primary")));
 	TestTrue(TEXT("the old road is still there"), !B->Layer(ELayer::Asphalt).IsEmpty());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWebOval, "OSDS.World.SeamWeb.Oval", OsdsWebJoinTest::Flags)
+bool FOsdsWebOval::RunTest(const FString& Parameters)
+{
+	using namespace OsdsWebJoinTest;
+	// The start tile of three banked tracks, each with its lap, and beside it what such places have: a pit road 6 m inside
+	// the bottom edge, a link from it onto the lap, and a street that the map runs from the infield across the track.
+	// Flat ground near the track's own height; everything else is the rule, the same at every oval.
+	IConsoleVariable* TracksVar = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.SeamWeb.Tracks"));
+	if (!TestNotNull(TEXT("the tracks' switch"), TracksVar)) return false;
+	const int32 TracksWas = TracksVar->GetInt();
+	FSwitches S(1);
+	TracksVar->Set(1, ECVF_SetByCode);
+	for (const TCHAR* TrackId : { TEXT("bristol"), TEXT("daytona"), TEXT("kansas") })
+	{
+		const FOsdsTrack* Track = OsdsTracks::Find(TrackId);
+		if (!TestNotNull(FString::Printf(TEXT("%s: curated"), TrackId), Track)) continue;
+		const FVector2d TileF = OsdsGeo::LonLatToTile(Track->StartLon, Track->StartLat);
+		FOsdsTileData Data;
+		Data.Id = FIntPoint(FMath::FloorToInt(TileF.X), FMath::FloorToInt(TileF.Y));
+		const double SideM = OsdsGeo::TileSizeMetres(OsdsGeo::TileRowLatitudeDeg(Data.Id.Y));
+		FOsdsTrackFrame Frame;
+		if (!TestTrue(FString::Printf(TEXT("%s: a frame"), TrackId), OsdsTracks::MakeFrame(*Track, Data.Id, SideM, Frame))) continue;
+		const TSharedPtr<const FOsdsTrackSurface> Surface = OsdsTracks::SurfaceFor(Frame);
+		if (!TestTrue(FString::Printf(TEXT("%s: bundled heights"), TrackId), Surface.IsValid())) continue;
+
+		// Nearest steps over the far side of the lap and still answers as if it had looked at all of it.
+		{
+			FOsdsTrackFrame Slow = Frame;
+			Slow.MaxSegmentM = 0.0;
+			int32 Wrong = 0;
+			for (int32 K = 0; K < 2000; ++K)
+			{
+				const FVector2d P(SideM * (-1.0 + 3.0 * FMath::Frac(K * 0.6180339887)), SideM * (-1.0 + 3.0 * FMath::Frac(K * 0.7548776662)));
+				double D0 = 0.0, D1 = 0.0, T0 = 0.0, T1 = 0.0;
+				int32 V0 = 0, V1 = 0;
+				FVector2d N0, N1;
+				Frame.Nearest(P, D0, N0, nullptr, &V0, &T0);
+				Slow.Nearest(P, D1, N1, nullptr, &V1, &T1);
+				Wrong += V0 != V1 || D0 != D1 || T0 != T1;
+			}
+			TestEqual(FString::Printf(TEXT("%s: the quick nearest point is the nearest point"), TrackId), Wrong, 0);
+		}
+
+		const int32 N = Frame.Loop.Num() - 1;
+		const double Half = 0.5 * FMath::Max(Track->WidthM, 1.0);
+		// In: metres in from the bottom edge.
+		auto At = [&](int32 K, double In) { K = (K % N + N) % N; return Frame.Loop[K] + Frame.Out[K] * (Frame.MappedOut[K] - Half - In); };
+		auto Inside = [&](const FVector2d& P, double Margin) { return FMath::Min(P.X, P.Y) > Margin && FMath::Max(P.X, P.Y) < SideM - Margin; };
+		// The longest run of the lap inside the tile.
+		int32 First = 0, Count = 0;
+		for (int32 K = 0; K < N; ++K)
+		{
+			int32 L = 0;
+			while (L < N && Inside(At(K + L, -Half), 2.0) && Inside(At(K + L, 12.0), 2.0)) ++L;
+			if (L > Count) { First = K; Count = L; }
+		}
+		if (!TestTrue(FString::Printf(TEXT("%s: 100 m of lap in the tile"), TrackId), Count > 20)) continue;
+		double GroundZ = 0.0;
+		for (int32 L = 0; L < Count; ++L)
+		{
+			double Z = 0.0, W = 0.0;
+			OsdsTracks::SurfaceAt(Frame, *Surface, At(First + L, 6.0), Z, W);
+			GroundZ += Z / Count;
+		}
+		Data.Grid = 32;
+		Data.Heights.Init(static_cast<float>(GroundZ - 0.2), (Data.Grid + 1) * (Data.Grid + 1));
+		auto Row = [&](const FString& Class, const TCHAR* Name, double WidthM) -> FOsdsRoadRow&
+		{
+			FOsdsRoadRow& R = Data.Roads.AddDefaulted_GetRef();
+			R.Class = Class; R.Name = Name; R.WidthM = WidthM;
+			return R;
+		};
+		{
+			FOsdsRoadRow& Lap = Row(OsdsTracks::RacewayClass, TEXT(""), Track->WidthM);
+			for (int32 L = 0; L < Count; ++L) Lap.Points.Add(At(First + L, -Half) / SideM);
+		}
+		{
+			FOsdsRoadRow& Pit = Row(OsdsTracks::RacewayClass, TEXT("Pit Road"), 8.0);
+			for (int32 L = 2; L < Count - 2; ++L) Pit.Points.Add(At(First + L, 6.0) / SideM);
+		}
+		{
+			FOsdsRoadRow& Link = Row(OsdsTracks::RacewayClass, TEXT("Pit Link"), 6.0);
+			for (int32 L = 0; L <= 8; ++L) Link.Points.Add(At(First + Count / 3 + L, FMath::Lerp(6.0, -4.0, L / 8.0)) / SideM);
+		}
+		const int32 Mid = First + 2 * Count / 3;
+		{
+			FOsdsRoadRow& Street = Row(TEXT("minor"), TEXT("Infield Street"), 7.0);
+			for (double In = 60.0; In >= -2.0 * Half + 1.0; In -= 5.0) if (Inside(At(Mid, In), 1.0)) Street.Points.Add(At(Mid, In) / SideM);
+			if (!TestTrue(FString::Printf(TEXT("%s: a street onto the track"), TrackId), Street.Points.Num() >= 4)) continue;
+		}
+		const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, SideM);
+		TestTrue(FString::Printf(TEXT("%s: one ground"), TrackId), B->Roads.bOneGround);
+
+		// The same tile without the street: the only paint the street could add is what differs on the racing surface.
+		FOsdsTileData NoStreet = Data;
+		NoStreet.Roads.Pop();
+		const TSharedRef<FOsdsTileBuild> Bare = OsdsTileBuilder::Build(NoStreet, SideM);
+		auto PaintOnTrack = [&](const FOsdsTileBuild& Built)
+		{
+			const FOsdsMeshData& M = Built.Layer(ELayer::Paint);
+			double M2 = 0.0;
+			for (int32 I = 0; I + 2 < M.Indices.Num(); I += 3)
+			{
+				const FVector A = M.Positions[M.Indices[I]], C = M.Positions[M.Indices[I + 1]], D = M.Positions[M.Indices[I + 2]];
+				const double In = OsdsTracks::InFromBottomEdge(Frame, FVector2d(A + C + D) / 300.0);
+				if (In < 0.0 && In > -2.0 * Half) M2 += 0.5e-4 * FMath::Abs(Cross(FVector2d(C - A), FVector2d(D - A)));
+			}
+			return M2;
+		};
+		const double StreetPaintM2 = PaintOnTrack(*B) - PaintOnTrack(*Bare);
+
+		const FTop Road(B->Layer(ELayer::Asphalt)), Ground(B->Layer(ELayer::Terrain));
+		TArray<double> Hs, Gs;
+		int32 Samples = 0, Holes = 0, Buried = 0;
+		double OffLapCm = 0.0, OffPitCm = 0.0, SplitCm = 0.0, JumpCm = 0.0, GroundJumpCm = 0.0;
+		FString WorstAt;
+		for (int32 L = 3; L < Count - 3; ++L)
+		{
+			double PrevOff = TNumericLimits<double>::Max();
+			bool bPrevRoad = false;
+			for (double In = -2.0 * Half + 1.0; In <= 9.0; In += 0.05)
+			{
+				const FVector2d P = At(First + L, In);
+				double Z = 0.0, W = 0.0;
+				if (!OsdsTracks::SurfaceAt(Frame, *Surface, P, Z, W) || W < 0.999) { PrevOff = TNumericLimits<double>::Max(); continue; }
+				Road.At(P * 100.0, Hs);
+				Ground.At(P * 100.0, Gs);
+				++Samples;
+				const bool bRoad = !Hs.IsEmpty();
+				if (!bRoad && Gs.IsEmpty()) { ++Holes; PrevOff = TNumericLimits<double>::Max(); continue; }
+				double Top = TNumericLimits<double>::Lowest(), Low = TNumericLimits<double>::Max();
+				for (double H : Hs) { Top = FMath::Max(Top, H); Low = FMath::Min(Low, H); }
+				double GroundTop = TNumericLimits<double>::Lowest();
+				for (double H : Gs) GroundTop = FMath::Max(GroundTop, H);
+				if (bRoad)
+				{
+					SplitCm = FMath::Max(SplitCm, Top - Low);
+					if (GroundTop > Top + 0.5) ++Buried;
+				}
+				const double Off = FMath::Max(Top, GroundTop) - Z * 100.0;
+				if (bRoad) (In < -0.5 ? OffLapCm : OffPitCm) = FMath::Max(In < -0.5 ? OffLapCm : OffPitCm, FMath::Abs(Off));
+				if (PrevOff < 1.e9)
+				{
+					double& Jump = bRoad && bPrevRoad ? JumpCm : GroundJumpCm;
+					if (FMath::Abs(Off - PrevOff) > Jump)
+					{
+						Jump = FMath::Abs(Off - PrevOff);
+						WorstAt = FString::Printf(TEXT("(%.1f, %.1f) m, %.2f m in from the bottom edge"), P.X, P.Y, In);
+					}
+				}
+				PrevOff = Off;
+				bPrevRoad = bRoad;
+			}
+		}
+		const OsdsSeamWeb::FAudit A = OsdsSeamWeb::Audit(*B);
+		AddInfo(FString::Printf(TEXT("%s: %d samples; off the oval's surface: lap %.2f cm, pit road and links %.2f cm; step on paving %.2f cm, to the ground %.2f cm (%s); two faces at a point %.2f cm; ground over paving %d; holes %d; street paint on the track %.3f m2; web %.1f ms of %.1f; %s"),
+			TrackId, Samples, OffLapCm, OffPitCm, JumpCm, GroundJumpCm, *WorstAt, SplitCm, Buried, Holes, StreetPaintM2, B->SeamWebMs, B->BuildMs, *A.ToString()));
+		TestTrue(FString::Printf(TEXT("%s: samples"), TrackId), Samples > 1000);
+		TestTrue(FString::Printf(TEXT("%s: the lap is the oval's surface (%.2f cm)"), TrackId, OffLapCm), OffLapCm <= 2.0);
+		// Chords over the 4 m where the bank rounds off: 1.5 m between columns at Bristol's 24 degrees is 3 cm.
+		TestTrue(FString::Printf(TEXT("%s: the pit road and the link lie on it too (%.2f cm)"), TrackId, OffPitCm), OffPitCm <= 5.0);
+		TestTrue(FString::Printf(TEXT("%s: no step over 2 cm between paved pieces (%.2f cm)"), TrackId, JumpCm), JumpCm <= 2.0);
+		TestTrue(FString::Printf(TEXT("%s: one face at a point (%.2f cm)"), TrackId, SplitCm), SplitCm <= 2.0);
+		TestTrue(FString::Printf(TEXT("%s: no paving over paving (%.2f m2)"), TrackId, A.OverlapM2), A.OverlapM2 <= 0.05);
+		TestEqual(FString::Printf(TEXT("%s: ground above the paving"), TrackId), Buried, 0);
+		TestEqual(FString::Printf(TEXT("%s: holes"), TrackId), Holes, 0);
+		TestTrue(FString::Printf(TEXT("%s: no street paint on the track (%.3f m2)"), TrackId, StreetPaintM2), StreetPaintM2 <= 0.01);
+	}
+	TracksVar->Set(TracksWas, ECVF_SetByCode);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWebMedian, "OSDS.World.SeamWeb.Median", OsdsWebJoinTest::Flags)
+bool FOsdsWebMedian::RunTest(const FString& Parameters)
+{
+	using namespace OsdsWebJoinTest;
+	// Two carriageways of a divided road with a few metres of ground between them: the ground there runs from edge to
+	// edge, not down into pits where the builder had held it under the paving.
+	const FOsdsTileData Data = Place({
+		FWay{ TEXT("primary"), { FVector2d(0.05, 0.47), FVector2d(0.95, 0.47) }, 8.0, 1 },
+		FWay{ TEXT("primary"), { FVector2d(0.95, 0.53), FVector2d(0.05, 0.53) }, 8.0, 1 } });
+	FSwitches S(1);
+	const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, TileM);
+	const FTop Road(B->Layer(ELayer::Asphalt)), Ground(B->Layer(ELayer::Terrain));
+	TArray<double> Hs;
+	int32 Strips = 0;
+	double Pit = 0.0;
+	for (double X = 4000.0; X <= 16000.0; X += 50.0)
+	{
+		double Before = 0.0, Lowest = TNumericLimits<double>::Max();
+		bool bRoad = false, bGround = false;
+		for (double Y = 9400.0; Y <= 10600.0; Y += 10.0)
+		{
+			Road.At(FVector2d(X, Y), Hs);
+			if (!Hs.IsEmpty())
+			{
+				const double Z = FMath::Max(Hs);
+				if (bGround && bRoad) { ++Strips; Pit = FMath::Max(Pit, FMath::Min(Before, Z) - Lowest); }
+				Before = Z; bRoad = true; bGround = false; Lowest = TNumericLimits<double>::Max();
+				continue;
+			}
+			Ground.At(FVector2d(X, Y), Hs);
+			if (Hs.IsEmpty()) { AddError(FString::Printf(TEXT("a hole in the median at (%.1f, %.1f) m"), X / 100.0, Y / 100.0)); return false; }
+			Lowest = FMath::Min(Lowest, FMath::Max(Hs));
+			bGround = true;
+		}
+	}
+	AddInfo(FString::Printf(TEXT("median: %d strips across, the deepest %.1f cm under its lower edge"), Strips, Pit));
+	TestTrue(TEXT("there is ground between the carriageways"), Strips > 100);
+	TestTrue(FString::Printf(TEXT("no pit over 15 cm between them (%.1f cm)"), Pit), Pit <= 15.0);
 	return true;
 }
 

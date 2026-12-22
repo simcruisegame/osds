@@ -171,6 +171,37 @@ bool FOsdsWebPit::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWebYield, "OSDS.World.SeamWeb.YieldsToLap", OsdsWebTest::Flags)
+bool FOsdsWebYield::RunTest(const FString& Parameters)
+{
+	using namespace OsdsWebTest;
+	// An unnamed link on an oval (a raceway, but not the lap and not tagged a pit lane), built before the lap: it still
+	// yields, whatever the order, and so do two streets that run onto it. (Streets made one mesh there: SeamWeb.Oval.)
+	FWebFixture T;
+	const int32 Link = T.Road(7, true), Track = T.Road(1, true), Street = T.Road(7), Other = T.Road(6);
+	T.B.Roads.bOneGround = true;
+	T.B.Roads.Ribbons[Link].bYieldsToOval = true;
+	T.Rect(Link, 1000, 6000, 5000, 7000, 101, 1);
+	T.Rect(Street, 1000, 2000, 4500, 3000, 103, 2);
+	T.Rect(Other, 1000, 2950, 4500, 4000, 104, 3);
+	T.Rect(Track, 4000, 1000, 6000, 8000, 100, 0);
+	T.Run();
+	const FOsdsMeshData& M = T.RoadMesh();
+	TestEqual(TEXT("the lap keeps its full footprint"), Area(M, 0), 14000000.0, 1.0);
+	TestEqual(TEXT("the link ends at the lap's edge"), Area(M, 1), 3000000.0, 1.0);
+	double Low = 0.0, High = 0.0;
+	double Worst = 0.0;
+	for (int32 Y = 1100; Y < 8000; Y += 50)
+	for (int32 X = 4050; X < 6000; X += 150)
+	{
+		if (!Sample(M, X, Y, Low, High)) { AddError(TEXT("a hole in the lap")); return false; }
+		Worst = FMath::Max(Worst, FMath::Max(FMath::Abs(High - 100.0), FMath::Abs(Low - 100.0)));
+	}
+	TestTrue(TEXT("nothing over or under the lap"), Worst <= 0.01);
+	TestTrue(TEXT("the streets reach the lap's edge level"), Sample(M, 3999, 2500, Low, High) && FMath::Abs(High - 100.0) <= 2.0);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWebJunction, "OSDS.World.SeamWeb.StreetJunction", OsdsWebTest::Flags)
 bool FOsdsWebJunction::RunTest(const FString& Parameters)
 {
