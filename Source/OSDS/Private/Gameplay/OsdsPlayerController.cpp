@@ -126,7 +126,6 @@ void AOsdsPlayerController::SetupInputComponent()
 	if (!InputConfig)
 	{
 		InputConfig = UOsdsInputConfig::Create(this);
-		OsdsControls::OnChanged().AddUObject(this, &AOsdsPlayerController::OnControlsChanged);
 	}
 	if (ULocalPlayer* Local = GetLocalPlayer())
 	{
@@ -674,6 +673,8 @@ void AOsdsPlayerController::OnToggleAtlas()
 		CloseOverlays();
 		return;
 	}
+	// Esc held on after it closed a screen: the engine makes a new press of its first repeat.
+	if (IsMenuKeyStillHeld()) return;
 	ReturnPage = -1;
 	// After the flag: the race's results and what next, once; then the menu as always.
 	const UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld());

@@ -29,7 +29,7 @@ Your first car is the 2001 Miata. Without internet, you can drive Ocean Drive in
 | Brake; reverse once stopped (below about 1 mph) | S or Down | Left trigger (LT) |
 | Steer | A / D or Left / Right | Left stick |
 | Full brake | Space | — |
-| Parking brake (rear wheels) | H (hold) | B (hold) |
+| Handbrake (the parking brake, rear wheels) | H (hold) | B (hold) |
 | Switch automatic / manual gearbox | T | Right-stick click |
 | Shift up / down (manual) | E / Q | RB / LB |
 | Clutch (only with "your clutch") | Shift (hold) | A (hold) |
@@ -63,11 +63,12 @@ The table above is how the game comes. Pause menu > Settings > **Controls** (or 
 
 - **Already in use?** The two swap, so nothing is left without a button.
 - **Two keys on one line** (W or Up arrow): you change the first one. The second one stays.
-- **Go, brake and steer on the controller** need a trigger or a stick. A swaps the two triggers, or moves the steering to the other stick; the free one then looks around.
+- **Go, brake and steer on the controller** need a trigger or a stick. A swaps the two triggers, or moves the steering to the other stick; the free one then looks around. What was on the stick clicks changes over too, so hard steering never presses it.
 - **These never change:** Esc and the Menu button open the menu. F9, F11, the console key (`` ` ``), Alt and the Windows keys are kept for the game and Windows. The keys inside the menus stay the same too.
 - **Put all back** (press it twice) puts every control on both devices back to how it came.
 - Your changes work at once and are saved on this PC only. The hints on the screen name your own keys.
 - A steering wheel's own buttons can't be set here.
+- The sport jet has its own fixed keys. A key you moved can do its new job there too: Menu on G also moves the jet's landing gear.
 
 The first time you drive, a card shows the main controls. Press A (Enter) to drive. **Show the start card** on the Controls page shows it again.
 

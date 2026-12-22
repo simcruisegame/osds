@@ -14,7 +14,7 @@ Plug in a controller or use the keyboard. Both work at any time.
 | Camera | C | Y |
 | Back on the road or track (hold: restart) | R | View |
 | Start a stalled engine | I | D-pad left |
-| Menu | Tab | Menu |
+| Menu | Tab or Esc | Menu |
 | Find a place | / | In the menu |
 
 ## Change the controls

@@ -665,6 +665,8 @@ FReply SOsdsPauseMenu::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& I
 {
 	const ENav Nav = NavOf(InKeyEvent.GetKey());
 	if (Nav == ENav::None) return FReply::Unhandled();
+	// Held on, the key that opened or left a screen must not leave this one too.
+	if (InKeyEvent.IsRepeat() && (Nav == ENav::Back || Nav == ENav::Menu)) return FReply::Handled();
 	State.bPad = InKeyEvent.GetKey().IsGamepadKey();
 	Navigate(Nav);
 	return FReply::Handled();
@@ -795,6 +797,8 @@ FReply SOsdsListMenu::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& In
 {
 	const ENav Nav = NavOf(InKeyEvent.GetKey());
 	if (Nav == ENav::None) return FReply::Unhandled();
+	// Held on, the key that opened or left a screen must not leave this one too.
+	if (InKeyEvent.IsRepeat() && (Nav == ENav::Back || Nav == ENav::Menu)) return FReply::Handled();
 	bPad = InKeyEvent.GetKey().IsGamepadKey();
 	Navigate(Nav);
 	return FReply::Handled();

@@ -46,12 +46,12 @@ namespace
 		{ TEXT("ToggleTransmission"), false, EGroup::Gears, TEXT("Automatic or manual"), TEXT("Auto / manual") },
 		{ TEXT("StartEngine"), false, EGroup::Gears, TEXT("Start a stalled engine"), TEXT("Start engine") },
 		{ TEXT("CycleCamera"), false, EGroup::View, TEXT("Camera"), TEXT("Camera") },
-		{ TEXT("CycleHud"), false, EGroup::View, TEXT("Gauges: off, few or all"), TEXT("Gauges") },
+		{ TEXT("CycleHud"), false, EGroup::View, TEXT("HUD: Off, Glance or Full"), TEXT("HUD") },
 		{ TEXT("MinimapIn"), false, EGroup::View, TEXT("Map closer"), TEXT("Map closer") },
 		{ TEXT("MinimapOut"), false, EGroup::View, TEXT("Map wider"), TEXT("Map wider") },
-		{ TEXT("CycleLens"), false, EGroup::View, TEXT("Lens"), TEXT("Lens") },
+		{ TEXT("CycleLens"), false, EGroup::View, TEXT("Lens (how wide you see)"), TEXT("Lens") },
 		{ TEXT("ToggleLights"), false, EGroup::View, TEXT("Headlights"), TEXT("Headlights") },
-		{ TEXT("TogglePhysics"), false, EGroup::View, TEXT("Show the forces on the car"), TEXT("Forces") },
+		{ TEXT("TogglePhysics"), false, EGroup::View, TEXT("Physics view (forces on the car)"), TEXT("Physics view") },
 		{ TEXT("ToggleStats"), false, EGroup::View, TEXT("Frame rate"), TEXT("Frame rate") },
 		{ TEXT("ToggleAtlas"), false, EGroup::Menu, TEXT("Menu"), TEXT("Menu") },
 		{ TEXT("FindPlace"), false, EGroup::Menu, TEXT("Find a place"), TEXT("Find a place") },
@@ -171,7 +171,7 @@ namespace OsdsControls
 		{
 		case EGroup::Drive: return TEXT("Drive");
 		case EGroup::Gears: return TEXT("Gears");
-		case EGroup::View: return TEXT("View");
+		case EGroup::View: return TEXT("Camera and screen");
 		default: return TEXT("Menu and help");
 		}
 	}
@@ -245,6 +245,18 @@ namespace OsdsControls
 		const int32 Other = InTable.IndexOfByPredicate([&Key](const FOsdsBindingSpec& S) { return S.Key == Key; });
 		InTable[Slot].Key = Key;
 		OutText = FString::Printf(TEXT("%s is now %s."), *R.Short, *KeyName(Key));
+		if (IsSteerAxis(Key))
+		{
+			// Hard steering presses the stick in by accident: what was on the look stick's click goes with looking, and the other way round.
+			for (int32 i = 0; i < InTable.Num(); ++i)
+			{
+				const bool bLeft = InTable[i].Key == EKeys::Gamepad_LeftThumbstick;
+				if (!bLeft && InTable[i].Key != EKeys::Gamepad_RightThumbstick) continue;
+				InTable[i].Key = bLeft ? EKeys::Gamepad_RightThumbstick : EKeys::Gamepad_LeftThumbstick;
+				const int32 Moved = RowOfSlot(i);
+				if (Rows().IsValidIndex(Moved)) OutText += FString::Printf(TEXT(" %s is now %s."), *Rows()[Moved].Short, *KeyName(InTable[i].Key));
+			}
+		}
 		if (Other == INDEX_NONE) return EAssign::Changed;
 		InTable[Other].Key = Old;
 		const int32 OtherRow = RowOfSlot(Other);

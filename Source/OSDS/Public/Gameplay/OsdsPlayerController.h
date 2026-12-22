@@ -95,6 +95,8 @@ public:
 	/** Close the search or the atlas and give the drive back. */
 	void CloseOverlays();
 	bool IsOverlayOpen() const { return OverlayWidget.IsValid(); }
+	/** The first drive's card is up: the HUD's messages wait for the player behind it. */
+	bool IsFirstDriveCardOpen() const { return ListPanel.IsValid() && FirstDriveCard.Pin() == ListPanel; }
 	TSharedPtr<SOsdsRoadAtlas> GetRoadAtlas() const { return AtlasPanel; }
 	TSharedPtr<SOsdsPlaceSearch> GetPlaceSearch() const { return SearchPanel; }
 
@@ -303,8 +305,9 @@ protected:
 	/** The first-drive card was looked at once the car stood on its road; asked once a level. */
 	bool bControlsCardChecked = false;
 	void UpdateFirstDriveCard();
-	/** The player changed a key: the driving context is mapped again. */
-	void OnControlsChanged();
+	TWeakPtr<SWidget> FirstDriveCard;
+	/** Is a key that opens the menu still held from a press that a screen took? Its repeats must not open the menu again. */
+	bool IsMenuKeyStillHeld() const;
 	/** The drawn drive behind the start screen (OsdsMenuScene.h). While it is up the world is neither drawn nor heard. */
 	TSharedPtr<SWidget> StartScene;
 	void ShowStartScene(bool bShow);

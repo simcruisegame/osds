@@ -35,7 +35,8 @@ class OSDS_API UOsdsInputConfig : public UObject
 	GENERATED_BODY()
 
 public:
-	/** Build every action and the driving mapping context, with the player's own keys (OsdsControls::Table). */
+	/** Build every action and the driving mapping context, with the player's own keys (OsdsControls::Table). It maps
+	 *  itself again when the player changes one. */
 	static UOsdsInputConfig* Create(UObject* Outer);
 
 	/** Map the driving context again from this table: the same actions, dead zones and directions on its keys. */
@@ -81,5 +82,7 @@ public:
 	UPROPERTY() TObjectPtr<UInputAction> Tuning;
 
 private:
+	void MapPlayerKeys();
+
 	UPROPERTY() TMap<FName, TObjectPtr<UInputAction>> ActionsByName;
 };

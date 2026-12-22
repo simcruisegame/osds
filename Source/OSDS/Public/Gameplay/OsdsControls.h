@@ -62,7 +62,8 @@ namespace OsdsControls
 	OSDS_API bool IsAnalogRow(int32 Row);
 	/** The controller's Menu button always opens the menu. */
 	OSDS_API bool IsFixedRow(int32 Row);
-	/** Give the row's main place this key in Table. OutText: what happened, in plain words. */
+	/** Give the row's main place this key in Table. OutText: what happened, in plain words. Steering on the other stick
+	 *  also changes over the two stick clicks, so the steering stick's click keeps doing what it did. */
 	OSDS_API EAssign AssignIn(TArray<FOsdsBindingSpec>& Table, int32 Row, const FKey& Key, FString& OutText);
 	/** The keys that differ from the defaults: "v1;CycleCamera:C=G;ToggleLights:L=C". Empty: all as they came. */
 	OSDS_API FString ToText(const TArray<FOsdsBindingSpec>& Table);

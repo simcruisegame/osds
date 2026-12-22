@@ -158,6 +158,8 @@ void AOsdsHUD::StepMessages(float DeltaTimeS)
 {
 	const AOsdsPlayerController* Controller = Cast<AOsdsPlayerController>(PlayerOwner);
 	const bool bAnswer = !bRaceMessage && MessageTime > 0.f;
+	// The first drive's card covers the screen: the place's name and the hints keep their time until it closes.
+	if (bAnswer && Controller && Controller->IsFirstDriveCardOpen()) return;
 	// The race's messages wait behind an answer and behind a menu. Not every menu pauses the race (Seat & view does not).
 	RaceMessages.Step(DeltaTimeS, bAnswer || (Controller && Controller->IsOverlayOpen()), Controller && Controller->IsPaused());
 	if (bAnswer)
@@ -535,12 +537,12 @@ void AOsdsHUD::DrawFull(float Scale)
 	DrawTextAt(FString::Printf(TEXT("%s  ·  %s%s"), *Mode, *View, bAbs ? TEXT("  ·  ABS") : bEsc ? TEXT("  ·  ESC") : TEXT("")), false, 11.f * Scale, 600.f * Scale, Y + 48.f * Scale, Dim);
 
 	const bool bPad = Controller && Controller->IsUsingGamepad();
-	FString Hint = bPad ? TEXT("{pad:ThrottlePad} / {pad:BrakePad}  drive     {pad:CycleCamera}  camera     {pad:ToggleTransmission}  manual     {pad:Recover}  recover     {pad:CycleHud}  HUD")
-	                    : TEXT("{key:ThrottleKey} / {key:BrakeKey}  drive     {key:SteerKey-} / {key:SteerKey}  steer     {key:CycleCamera}  camera     {key:ToggleTransmission}  manual     {key:Recover}  recover     {key:CycleHud}  HUD");
+	FString Hint = bPad ? TEXT("{pad:ThrottlePad} / {pad:BrakePad}  drive     {pad:CycleCamera}  camera     {pad:ToggleTransmission}  manual     {pad:Recover}  back on the road     {pad:CycleHud}  HUD")
+	                    : TEXT("{key:ThrottleKey} / {key:BrakeKey}  drive     {key:SteerKey-} / {key:SteerKey}  steer     {key:CycleCamera}  camera     {key:ToggleTransmission}  manual     {key:Recover}  back on the road     {key:CycleHud}  HUD");
 	if (bManual)
 	{
-		Hint = bPad ? TEXT("{pad:Clutch}  clutch     {pad:ShiftUp} / {pad:ShiftDown}  shift     {pad:ParkingBrake}  parking brake     {pad:CycleCamera}  camera     {pad:Recover}  recover")
-		            : TEXT("{key:Clutch}  clutch     {key:ShiftUp} / {key:ShiftDown}  shift     {key:ParkingBrake}  parking brake     {key:CycleCamera}  camera     {key:Recover}  recover");
+		Hint = bPad ? TEXT("{pad:Clutch}  clutch     {pad:ShiftUp} / {pad:ShiftDown}  shift     {pad:ParkingBrake}  handbrake     {pad:CycleCamera}  camera     {pad:Recover}  back on the road")
+		            : TEXT("{key:Clutch}  clutch     {key:ShiftUp} / {key:ShiftDown}  shift     {key:ParkingBrake}  handbrake     {key:CycleCamera}  camera     {key:Recover}  back on the road");
 	}
 	// The player's own keys; the stick clicks short, as the strip is.
 	Hint = OsdsControls::Fill(Hint).Replace(TEXT("Right stick click"), TEXT("R3")).Replace(TEXT("Left stick click"), TEXT("L3"));
@@ -701,11 +703,13 @@ void AOsdsHUD::DrawLoading(float Scale)
 	DrawTextAt(Title, true, 30.f * Scale, (Canvas->ClipX - Size.X) * 0.5f, TitleY, Paper);
 	const int32 Tiles = Mode->GetStreamer() ? FMath::Min(Mode->GetStreamer()->NumTiles(), 9) : 0;
 	const AOsdsGameMode::FLoading Loading = Mode->GetLoading();
+	const AOsdsPlayerController* Controller = Cast<AOsdsPlayerController>(PlayerOwner);
+	const bool bPad = Controller && Controller->IsUsingGamepad();
 	const FString Sub = Loading.bCanDrive
 		? FString::Printf(TEXT("Sharpening the ground · %d of %d%s  ·  %s: drive now"), Loading.Photos, Loading.PhotosTotal,
 			Loading.SecondsLeft >= 1.0 ? *FString::Printf(TEXT(" · about %d s left"), FMath::CeilToInt(Loading.SecondsLeft)) : TEXT(""), TEXT("Enter or A"))
-		: FString::Printf(TEXT("Building the real roads · %d of 9 tiles  ·  %s or %s to choose another place"), Tiles,
-			*OsdsControls::Name(TEXT("FindPlace"), OsdsControls::EDevice::Keyboard), *OsdsControls::Name(TEXT("ToggleAtlas"), OsdsControls::EDevice::Keyboard));
+		: FString::Printf(TEXT("Building the real roads · %d of 9 tiles  ·  %s to choose another place"), Tiles,
+			*OsdsControls::Fill(bPad ? TEXT("{pad:ToggleAtlas}") : TEXT("{key:FindPlace} or {key:ToggleAtlas}")));
 	const FVector2D SubSize = MeasureText(Sub, false, 14.f * Scale);
 	DrawTextAt(Sub, false, 14.f * Scale, (Canvas->ClipX - SubSize.X) * 0.5f, TitleY + 48.f * Scale, Dim);
 	// The bar never runs backwards: more photographs can join while it counts.

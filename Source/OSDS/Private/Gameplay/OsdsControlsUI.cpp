@@ -23,6 +23,10 @@ namespace OsdsControlsPaint
 	/** The picture's own size, pixels at 1080p. */
 	constexpr float PictureW = 828.f;
 	constexpr float PictureH = 420.f;
+	/** Pages narrower than this have no room for the picture beside a readable list (16:10 is 1728). */
+	constexpr float NarrowBelow = 1700.f;
+	/** The panel at the right: the picture and the words, or the words alone. */
+	float PanelWidth(bool bNarrow) { return bNarrow ? 480.f : PictureW + 60.f; }
 
 	struct FPen
 	{
@@ -336,7 +340,7 @@ void SOsdsControlsPage::Construct(const FArguments& InArgs)
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(0.f, 150.f, 72.f, 0.f)
 		[
-			SNew(SBox).WidthOverride(OsdsControlsPaint::PictureW + 60.f)
+			SNew(SBox).WidthOverride_Lambda([this]() { return FOptionalSize(OsdsControlsPaint::PanelWidth(IsNarrow())); })
 			[
 				SNew(SBorder).BorderImage(OsdsUiPanel::Attr(OsdsUiPanel::EStyle::Carbon, 14.f)).Padding(FMargin(30.f, 26.f))
 				[
@@ -344,6 +348,7 @@ void SOsdsControlsPage::Construct(const FArguments& InArgs)
 					+ SVerticalBox::Slot().AutoHeight()
 					[
 						SNew(SOsdsPainted).Size(FVector2D(OsdsControlsPaint::PictureW, OsdsControlsPaint::PictureH))
+						.Visibility_Lambda([this]() { return IsNarrow() ? EVisibility::Collapsed : EVisibility::Visible; })
 						.OnPaintFn_Lambda([this](const FGeometry& G, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool)
 						{
 							const OsdsControlsPaint::FPen Pen{ G, Out, Layer };
@@ -363,14 +368,28 @@ void SOsdsControlsPage::Construct(const FArguments& InArgs)
 					+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 12.f, 0.f, 0.f)
 					[
 						SNew(STextBlock).AutoWrapText(true).Font(Font(EWeight::Regular, 21.f)).ColorAndOpacity(Mist())
-						.Text(FText::FromString(TEXT("Esc and the Menu button always open the menu, so you can always get back here. Inside the menus the keys never change.")))
+						.Text(FText::FromString(TEXT("Esc and the Menu button always open the menu, so you can always get back here. Inside the menus the keys never change. Put all back is at the end of the list.")))
 					]
 				]
 			]
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(96.f, 0.f, 0.f, 44.f)
 		[
-			Hints(GetPadHints(), TAttribute<bool>::CreateStatic(&IsPadInUse))
+			// While a line waits, B, LB and RB are new buttons, not Back and the sides: the footer says how to stop instead.
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(SBox).Visibility_Lambda([this]() { return IsWaiting() ? EVisibility::Collapsed : EVisibility::Visible; })
+				[
+					Hints(GetPadHints(), TAttribute<bool>::CreateStatic(&IsPadInUse))
+				]
+			]
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(STextBlock).Font(Font(EWeight::SemiBold, 23.f)).ColorAndOpacity(White())
+				.Visibility_Lambda([this]() { return IsWaiting() ? EVisibility::Visible : EVisibility::Collapsed; })
+				.Text_Lambda([this]() { return FText::FromString(GetWaitHint()); })
+			]
 		]
 	];
 }
@@ -382,7 +401,7 @@ TSharedRef<SWidget> SOsdsControlsPage::BuildList(OsdsControls::EDevice Device)
 	const TAttribute<float> Width = TAttribute<float>::CreateLambda([this]()
 	{
 		const float Screen = static_cast<float>(GetCachedGeometry().GetLocalSize().X);
-		return Screen > 1.f ? FMath::Clamp(Screen - (88.f + 22.f + 30.f + OsdsControlsPaint::PictureW + 60.f + 72.f), 460.f, 820.f) : 800.f;
+		return Screen > 1.f ? FMath::Clamp(Screen - (88.f + 22.f + 30.f + OsdsControlsPaint::PanelWidth(IsNarrow()) + 72.f), 460.f, 820.f) : 800.f;
 	});
 	TSharedRef<SVerticalBox> Column = SNew(SVerticalBox);
 	auto Header = [&Column](const TCHAR* Words)
@@ -416,6 +435,13 @@ TSharedRef<SWidget> SOsdsControlsPage::BuildList(OsdsControls::EDevice Device)
 	{
 		const OsdsControls::EGroup Group = static_cast<OsdsControls::EGroup>(g);
 		Header(OsdsControls::GroupName(Group));
+		if (Device == OsdsControls::EDevice::Pad && Group == OsdsControls::EGroup::View)
+		{
+			Add(LineLook, TEXT("Look around"), TAttribute<FText>::CreateLambda([]()
+			{
+				return FText::FromString(OsdsControls::RowOfKey(EKeys::Gamepad_RightX) != INDEX_NONE ? TEXT("Left stick") : TEXT("Right stick"));
+			}));
+		}
 		for (int32 r = 0; r < OsdsControls::Rows().Num(); ++r)
 		{
 			const OsdsControls::FRow& R = OsdsControls::Rows()[r];
@@ -450,20 +476,37 @@ TSharedPtr<SWidget> SOsdsControlsPage::GetLineWidget(int32 Index) const
 	return All.IsValidIndex(Index) ? All[Index] : nullptr;
 }
 
+bool SOsdsControlsPage::IsNarrow() const
+{
+	const float Screen = static_cast<float>(GetCachedGeometry().GetLocalSize().X);
+	return Screen > 1.f && Screen < OsdsControlsPaint::NarrowBelow;
+}
+
+FString SOsdsControlsPage::GetWaitHint() const
+{
+	if (!OsdsTheme::IsPadInUse()) return TEXT("Esc: cancel");
+	return View == OsdsControls::EDevice::Pad ? TEXT("Wait 5 seconds to cancel") : TEXT("Any controller button: cancel");
+}
+
 FString SOsdsControlsPage::GetStatus() const
 {
 	if (!Message.IsEmpty()) return Message;
 	const int32 Line = GetSelectedLine();
 	const TCHAR* Press = OsdsTheme::IsPadInUse() ? TEXT("A") : TEXT("Enter");
 	if (IsWaiting()) return FString::Printf(TEXT("%s: press %s."), *OsdsControls::Rows()[Line].Short, View == OsdsControls::EDevice::Pad
-		? TEXT("the new button on the controller. Wait 5 seconds to leave it as it is") : TEXT("the new key. Esc leaves it as it is"));
+		? TEXT("the new button on the controller. Wait 5 seconds or press Esc to leave it as it is") : TEXT("the new key. Esc leaves it as it is"));
 	if (Line == LineReset) return bAsked ? FString::Printf(TEXT("Every control goes back to how it came, on both devices. Press %s again to do it."), Press) : FString(TEXT("Puts every control back to how it came."));
 	if (Line == LineCard) return TEXT("Shows the short card of your first drive again.");
+	if (Line == LineLook) return TEXT("The stick that does not steer looks around. Change it on the Steer line.");
 	const OsdsControls::FRow& R = OsdsControls::Rows()[Line];
 	if (OsdsControls::IsFixedRow(Line)) return TEXT("The Menu button always opens the menu.");
 	if (R.Action == FName(TEXT("SteerPad"))) return FString::Printf(TEXT("Press %s to steer with the other stick. This one then looks around."), Press);
 	if (OsdsControls::IsAnalogRow(Line)) return FString::Printf(TEXT("Press %s to swap the two triggers."), Press);
-	if (R.Slots.Num() > 1 && R.Action != FName(TEXT("Clutch"))) return FString::Printf(TEXT("Press %s to change the first key. The second one stays."), Press);
+	if (R.Slots.Num() > 1)
+	{
+		const TArray<FOsdsBindingSpec>& Now = OsdsControls::Table();
+		return FString::Printf(TEXT("Press %s to change %s. %s stays."), Press, *OsdsControls::KeyName(Now[R.Slots[0]].Key), *OsdsControls::KeyName(Now[R.Slots[1]].Key));
+	}
 	return FString::Printf(TEXT("Press %s to change it."), Press);
 }
 
@@ -489,6 +532,7 @@ void SOsdsControlsPage::Choose()
 {
 	Message.Reset();
 	const int32 Line = GetSelectedLine();
+	if (Line == LineLook) return;
 	if (Line == LineCard)
 	{
 		OnShowCard.ExecuteIfBound();
@@ -522,20 +566,17 @@ void SOsdsControlsPage::Choose()
 
 void SOsdsControlsPage::Take(const FKey& Key)
 {
-	if (Key == EKeys::Escape)
+	TakenKey = Key;
+	// Esc stops the wait. So does the controller while a key is asked for: it has no key to give.
+	if (Key == EKeys::Escape || (View == OsdsControls::EDevice::Keyboard && Key.IsGamepadKey()))
 	{
 		WaitLeft = 0.f;
 		Message = TEXT("Nothing changed.");
 		return;
 	}
 	const OsdsControls::EAssign Result = OsdsControls::Assign(GetSelectedLine(), Key, Message);
-	// A key that does not fit: the words say why, and the line goes on waiting.
-	if (Result == OsdsControls::EAssign::Reserved || Result == OsdsControls::EAssign::WrongKind)
-	{
-		WaitLeft = WaitSeconds;
-		return;
-	}
-	WaitLeft = 0.f;
+	// A key that does not fit: the words say why, and the line waits on for what is left of its 5 seconds.
+	if (Result != OsdsControls::EAssign::Reserved && Result != OsdsControls::EAssign::WrongKind) WaitLeft = 0.f;
 }
 
 void SOsdsControlsPage::Advance(float DeltaS)
@@ -559,6 +600,8 @@ FReply SOsdsControlsPage::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent
 		if (!InKeyEvent.IsRepeat()) Take(Key);
 		return FReply::Handled();
 	}
+	if (!InKeyEvent.IsRepeat()) TakenKey = FKey();
+	else if (Key == TakenKey) return FReply::Handled();
 	const ENav Nav = OsdsTheme::NavOf(Key);
 	const bool bMove = Nav == ENav::Up || Nav == ENav::Down;
 	// Only the moves repeat: a new button still held must not choose the line again.
@@ -642,7 +685,11 @@ TArray<SOsdsControlsCard::FLine> SOsdsControlsCard::LinesFor(OsdsControls::EDevi
 	auto Add = [&Out, Device](const TCHAR* Action)
 	{
 		const int32 Found = FindRow(Action, Device);
-		if (Found != INDEX_NONE) Out.Add({ Rows()[Found].Words, RowKeys(Found) });
+		if (Found == INDEX_NONE) return;
+		// "View" alone reads like a setting.
+		const FKey Key = Table()[Rows()[Found].Slots[0]].Key;
+		const bool bNamed = Key == EKeys::Gamepad_Special_Left || Key == EKeys::Gamepad_Special_Right;
+		Out.Add({ Rows()[Found].Words, RowKeys(Found) + (bNamed ? TEXT(" button") : TEXT("")) });
 	};
 	if (Device == EDevice::Pad)
 	{
@@ -664,9 +711,18 @@ void SOsdsControlsCard::Construct(const FArguments& InArgs)
 	using OsdsControls::EDevice;
 	OnClose = InArgs._OnClose;
 	EnsurePadWatcher();
-	auto Side = [](EDevice Device)
+	bShownPad = IsPadInUse();
+	auto Side = [bWheel = InArgs._bWheel](EDevice Device)
 	{
 		TSharedRef<SVerticalBox> Column = SNew(SVerticalBox);
+		if (bWheel && Device == EDevice::Keyboard)
+		{
+			Column->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 18.f)
+			[
+				SNew(STextBlock).AutoWrapText(true).Font(Font(EWeight::Regular, 24.f)).ColorAndOpacity(Mist())
+				.Text(FText::FromString(TEXT("Your wheel and pedals steer, go and brake. The paddles change gear. Other controls are on the keyboard.")))
+			];
+		}
 		for (const FLine& Line : LinesFor(Device))
 		{
 			Column->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 12.f)
@@ -695,7 +751,7 @@ void SOsdsControlsCard::Construct(const FArguments& InArgs)
 					+ SVerticalBox::Slot().AutoHeight()
 					[
 						// It follows the device in the player's hands.
-						SNew(SWidgetSwitcher).WidgetIndex_Lambda([]() { return IsPadInUse() ? 1 : 0; })
+						SNew(SWidgetSwitcher).WidgetIndex_Lambda([this]() { return bShownPad ? 1 : 0; })
 						+ SWidgetSwitcher::Slot()[KeySide]
 						+ SWidgetSwitcher::Slot()[PadSide]
 					]
@@ -705,7 +761,8 @@ void SOsdsControlsCard::Construct(const FArguments& InArgs)
 					]
 					+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 26.f, 0.f, 0.f)
 					[
-						TextOf(PadOrKeys(TEXT("Press A to drive"), TEXT("Press Enter to drive")), EWeight::ExtraBold, 32.f, White())
+						TextOf(InArgs._bFromPage ? PadOrKeys(TEXT("Press A to go back"), TEXT("Press Enter to go back"))
+							: PadOrKeys(TEXT("Press A to drive"), TEXT("Press Enter to drive")), EWeight::ExtraBold, 32.f, White())
 					]
 				]
 			]
@@ -720,9 +777,19 @@ void SOsdsControlsCard::Close()
 	OnClose.ExecuteIfBound();
 }
 
+bool SOsdsControlsCard::TurnTo(bool bPad)
+{
+	if (bPad == bShownPad) return false;
+	bShownPad = bPad;
+	Age = 0.f;
+	return true;
+}
+
 FReply SOsdsControlsCard::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent)
 {
 	using OsdsTheme::ENav;
+	// The player picked up the other device: they have not seen its buttons yet.
+	if (!InKeyEvent.IsRepeat() && TurnTo(InKeyEvent.GetKey().IsGamepadKey())) return FReply::Handled();
 	const ENav Nav = OsdsTheme::NavOf(InKeyEvent.GetKey());
 	if (Age >= DeafSeconds && !InKeyEvent.IsRepeat() && (Nav == ENav::Accept || Nav == ENav::Back || Nav == ENav::Menu)) Close();
 	return FReply::Handled();
@@ -730,7 +797,7 @@ FReply SOsdsControlsCard::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent
 
 FReply SOsdsControlsCard::OnMouseButtonDown(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
 {
-	if (Age >= DeafSeconds) Close();
+	if (!TurnTo(false) && Age >= DeafSeconds) Close();
 	return FReply::Handled();
 }
 
@@ -743,4 +810,11 @@ void SOsdsControlsCard::Tick(const FGeometry& AllottedGeometry, const double InC
 {
 	SCompoundWidget::Tick(AllottedGeometry, InCurrentTime, InDeltaTime);
 	Advance(InDeltaTime);
+	bShownPad = OsdsTheme::IsPadInUse();
+	// Back from another window the game's viewport takes the focus and the mouse, and it hears nothing under a menu.
+	if (!HasAnyUserFocusOrFocusedDescendants() && FSlateApplication::IsInitialized())
+	{
+		if (FSlateApplication::Get().IsActive()) FSlateApplication::Get().ReleaseAllPointerCapture();
+		OsdsTheme::FocusPad(AsShared());
+	}
 }

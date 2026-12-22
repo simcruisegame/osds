@@ -117,6 +117,8 @@ public:
 	explicit FOsdsMenuInput(AOsdsPlayerController* InOwner) : Owner(InOwner) {}
 
 	bool bMenuDown = false;
+	/** Keys pressed, or held on, while a screen was open, and not let go since. */
+	TSet<FKey> HeldFromScreen;
 
 	virtual void Tick(const float DeltaTime, FSlateApplication& SlateApp, TSharedRef<ICursor> Cursor) override {}
 
@@ -126,6 +128,9 @@ public:
 		if (!PC) return false;
 		const bool bPad = InKeyEvent.GetKey().IsGamepadKey();
 		if (InKeyEvent.GetKey() == EKeys::Gamepad_Special_Right) bMenuDown = true;
+		if (PC->IsOverlayOpen()) HeldFromScreen.Add(InKeyEvent.GetKey());
+		// A new press in the drive: also forgets a key whose release another window got.
+		else if (!InKeyEvent.IsRepeat()) HeldFromScreen.Reset();
 		PC->NotePadUse(bPad);
 		if (bPad && PC->IsOverlayOpen()) PC->RefocusOverlay();
 		return false;
@@ -134,6 +139,7 @@ public:
 	virtual bool HandleKeyUpEvent(FSlateApplication& SlateApp, const FKeyEvent& InKeyEvent) override
 	{
 		if (InKeyEvent.GetKey() == EKeys::Gamepad_Special_Right) bMenuDown = false;
+		HeldFromScreen.Remove(InKeyEvent.GetKey());
 		return false;
 	}
 
@@ -184,6 +190,17 @@ void AOsdsPlayerController::StopMenuInput()
 bool AOsdsPlayerController::IsMenuButtonDown() const
 {
 	return MenuInput.IsValid() && MenuInput->bMenuDown;
+}
+
+bool AOsdsPlayerController::IsMenuKeyStillHeld() const
+{
+	if (!MenuInput.IsValid()) return false;
+	for (const FKey& Key : MenuInput->HeldFromScreen)
+	{
+		const int32 Does = OsdsControls::RowOfKey(Key);
+		if (Key == EKeys::Escape || (Does != INDEX_NONE && OsdsControls::Rows()[Does].Action == FName(TEXT("ToggleAtlas")))) return true;
+	}
+	return false;
 }
 
 void AOsdsPlayerController::NotePadUse(bool bPad)
@@ -1043,6 +1060,8 @@ void AOsdsPlayerController::OpenControlsCard(bool bFromPage)
 {
 	CloseOverlays();
 	const TSharedRef<SOsdsControlsCard> Card = SNew(SOsdsControlsCard)
+		.bWheel(GetDriveDevice() == EOsdsDriveDevice::Wheel)
+		.bFromPage(bFromPage)
 		.OnClose_Lambda([this, bFromPage]()
 		{
 			if (bFromPage)
@@ -1055,6 +1074,7 @@ void AOsdsPlayerController::OpenControlsCard(bool bFromPage)
 		});
 	// The game is paused under it: the car stands, and no race, trip or lap clock runs.
 	ListPanel = Card;
+	if (!bFromPage) FirstDriveCard = Card;
 	ShowOverlay(Card, Card);
 	if (bFromPage || !OsdsControls::IsCardForced()) return;
 	// Only a capture asks for it on the command line, and nobody may be there to close it.
@@ -1073,11 +1093,6 @@ void AOsdsPlayerController::UpdateFirstDriveCard()
 	if (!Mode || !Mode->IsDriveReady() || (InputTape && InputTape->IsReplaying())) return;
 	bControlsCardChecked = true;
 	if (OsdsControls::WantsCardNow()) OpenControlsCard(false);
-}
-
-void AOsdsPlayerController::OnControlsChanged()
-{
-	if (InputConfig) InputConfig->MapKeys(OsdsControls::Table());
 }
 
 void AOsdsPlayerController::OpenLogbook()

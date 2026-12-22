@@ -53,6 +53,8 @@ public:
 
 	static constexpr int32 LineReset = -1;
 	static constexpr int32 LineCard = -2;
+	/** The controller's "Look around": the stick that does not steer. Only told, not chosen. */
+	static constexpr int32 LineLook = -3;
 
 private:
 	int32 ViewIndex() const { return static_cast<int32>(View); }
@@ -62,6 +64,10 @@ private:
 	void Choose();
 	void Take(const FKey& Key);
 	void SyncFocus();
+	/** How to stop the wait, in the footer's place while a line waits. */
+	FString GetWaitHint() const;
+	/** A window without room for the list and the picture (4:3, 5:4): the picture goes. */
+	bool IsNarrow() const;
 	/** The row whose keys the picture shows in amber. */
 	int32 MarkedRow() const { return GetSelectedLine() >= 0 ? GetSelectedLine() : INDEX_NONE; }
 
@@ -71,6 +77,8 @@ private:
 	TSharedPtr<SScrollBox> Scrolls[2];
 	int32 Selected[2] = { 0, 0 };
 	float WaitLeft = 0.f;
+	/** The key the last wait took: held on, its repeats do not move the list. */
+	FKey TakenKey;
 	/** "Put all back" was pressed once: the next press does it. */
 	bool bAsked = false;
 	FString Message;
@@ -88,7 +96,11 @@ private:
 class OSDS_API SOsdsControlsCard : public SCompoundWidget
 {
 public:
-	SLATE_BEGIN_ARGS(SOsdsControlsCard) {}
+	SLATE_BEGIN_ARGS(SOsdsControlsCard) : _bWheel(false), _bFromPage(false) {}
+		/** A steering wheel is in use: a line about it over the keyboard's keys. */
+		SLATE_ARGUMENT(bool, bWheel)
+		/** Asked for on the Controls page: closing it goes back there, not to the drive. */
+		SLATE_ARGUMENT(bool, bFromPage)
 		SLATE_EVENT(FSimpleDelegate, OnClose)
 	SLATE_END_ARGS()
 
@@ -116,7 +128,12 @@ public:
 private:
 	void Close();
 
+	/** Was this press or click from the other device? Then it only turns the card to that device's buttons. */
+	bool TurnTo(bool bPad);
+
 	float Age = 0.f;
 	bool bClosed = false;
+	/** The side on show: the controller's, or the keyboard's. */
+	bool bShownPad = false;
 	FSimpleDelegate OnClose;
 };

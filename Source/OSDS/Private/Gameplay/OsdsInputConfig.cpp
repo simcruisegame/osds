@@ -131,7 +131,14 @@ UOsdsInputConfig* UOsdsInputConfig::Create(UObject* Outer)
 	Config->MapKeys(OsdsControls::Table());
 	Config->EscapeContext = NewObject<UInputMappingContext>(Config, TEXT("IMC_Escape"));
 	Config->EscapeContext->MapKey(Config->ToggleAtlas, EKeys::Escape);
+	// A key the player changes counts at once, in every config that is alive.
+	OsdsControls::OnChanged().AddUObject(Config, &UOsdsInputConfig::MapPlayerKeys);
 	return Config;
+}
+
+void UOsdsInputConfig::MapPlayerKeys()
+{
+	MapKeys(OsdsControls::Table());
 }
 
 void UOsdsInputConfig::MapKeys(const TArray<FOsdsBindingSpec>& Table)

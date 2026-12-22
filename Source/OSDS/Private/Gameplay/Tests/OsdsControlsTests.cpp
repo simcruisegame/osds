@@ -83,13 +83,12 @@ bool FOsdsControlsMappingTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("C is the camera at first"), Has(TEXT("CycleCamera"), EKeys::C));
 	FString Text;
 	TestTrue(TEXT("the camera takes G"), Assign(FindRow(TEXT("CycleCamera"), EDevice::Keyboard), EKeys::G, Text) == EAssign::Changed);
-	Config->MapKeys(Table());
+	// Nobody maps it by hand here: the config hears of the change itself, as in the game.
 	TestTrue(TEXT("G is the camera now"), Has(TEXT("CycleCamera"), EKeys::G));
 	TestFalse(TEXT("C is not"), Has(TEXT("CycleCamera"), EKeys::C));
 	TestEqual(TEXT("as many mappings as before"), Config->DrivingContext->GetMappings().Num(), UOsdsInputConfig::Bindings().Num());
 	// The dead zones and directions stay with their action: the brake trigger's on the other trigger.
 	TestTrue(TEXT("the triggers change places"), SwapAnalog(FindRow(TEXT("BrakePad"), EDevice::Pad), Text) == EAssign::Swapped);
-	Config->MapKeys(Table());
 	for (const FEnhancedActionKeyMapping& M : Config->DrivingContext->GetMappings())
 	{
 		if (M.Key == EKeys::Gamepad_RightTriggerAxis) TestTrue(TEXT("the right trigger brakes, with its dead zone"), M.Action.Get() == Config->BrakePad.Get() && M.Modifiers.Num() == 1);
@@ -172,6 +171,11 @@ bool FOsdsControlsKindsTest::RunTest(const FString& Parameters)
 	TArray<FOsdsBindingSpec> T = Defaults;
 	FString Text;
 	TestTrue(TEXT("steering can go to the right stick"), AssignIn(T, FindRow(TEXT("SteerPad"), EDevice::Pad), EKeys::Gamepad_RightX, Text) == EAssign::Changed);
+	const int32 Gearbox = FindRow(TEXT("ToggleTransmission"), EDevice::Pad);
+	TestTrue(FString::Printf(TEXT("the gearbox leaves the steering stick's click, and it says so ('%s')"), *Text),
+		MainKey(T, Gearbox) == EKeys::Gamepad_LeftThumbstick && Text.Contains(TEXT("Left stick click")) && EachKeyOnce(T));
+	AssignIn(T, FindRow(TEXT("SteerPad"), EDevice::Pad), EKeys::Gamepad_LeftX, Text);
+	TestTrue(TEXT("and back again is the default"), SameTable(T, Defaults));
 	return true;
 }
 
@@ -312,6 +316,7 @@ bool FOsdsControlsPageTest::RunTest(const FString& Parameters)
 		}
 		TestEqual(TEXT("every line is reached"), Seen.Num(), Page->NumLines());
 		for (int32 r = 0; r < Rows().Num(); ++r) if (Rows()[r].Device == Device) TestTrue(FString::Printf(TEXT("%s has a line"), *Rows()[r].Words), Seen.Contains(r));
+		TestTrue(TEXT("the look stick has its line, on the controller's side only"), Seen.Contains(SOsdsControlsPage::LineLook) == (Device == EDevice::Pad));
 		TestTrue(TEXT("the last two"), Seen.Contains(SOsdsControlsPage::LineReset) && Seen.Contains(SOsdsControlsPage::LineCard));
 		Press(EKeys::Gamepad_RightShoulder);
 	}
@@ -351,6 +356,28 @@ bool FOsdsControlsPageTest::RunTest(const FString& Parameters)
 	GoTo(Menu);
 	Press(EKeys::Gamepad_FaceButton_Bottom);
 	TestTrue(TEXT("the menu line stays"), !Page->IsWaiting() && MainKey(Table(), Menu) == EKeys::Gamepad_Special_Right);
+
+	// A move key taken and held on does not run off with the list.
+	GoTo(Camera);
+	Press(EKeys::Gamepad_FaceButton_Bottom);
+	Press(EKeys::Gamepad_DPad_Down);
+	Press(EKeys::Gamepad_DPad_Down, true);
+	TestTrue(TEXT("the line and its words stay"), Page->GetSelectedLine() == Camera && MainKey(Table(), Camera) == EKeys::Gamepad_DPad_Down && Page->GetStatus().Contains(TEXT("Camera is now")));
+	// A wrong button does not start the 5 seconds again.
+	Press(EKeys::Gamepad_FaceButton_Bottom);
+	Page->Advance(3.f);
+	Press(EKeys::Gamepad_Special_Right);
+	TestTrue(TEXT("refused, still waiting"), Page->IsWaiting());
+	Page->Advance(3.f);
+	TestFalse(TEXT("over after the first 5 s"), Page->IsWaiting());
+	// On the keyboard's side a controller button cancels.
+	Press(EKeys::Gamepad_RightShoulder);
+	Press(EKeys::Gamepad_FaceButton_Bottom);
+	TestTrue(TEXT("a key is asked for"), Page->GetView() == EDevice::Keyboard && Page->IsWaiting());
+	Press(EKeys::Gamepad_FaceButton_Right);
+	TestTrue(TEXT("B only cancels"), !Page->IsWaiting() && Back == 0 && MainKey(Table(), Page->GetSelectedLine()) == EKeys::W);
+	Press(EKeys::Gamepad_LeftShoulder);
+	TestTrue(TEXT("back on the controller's side"), Page->GetView() == EDevice::Pad);
 
 	// Put all back: twice, and a move takes the question away.
 	GoTo(SOsdsControlsPage::LineReset);
@@ -401,20 +428,56 @@ bool FOsdsControlsCardTest::RunTest(const FString& Parameters)
 		AddWarning(TEXT("No Slate application: the card needs one"));
 		return true;
 	}
+	const bool bPadBefore = OsdsTheme::IsPadInUse();
 	for (const FKey& Key : { EKeys::Gamepad_FaceButton_Bottom, EKeys::Enter })
 	{
 		int32 Closed = 0;
+		OsdsTheme::SetPadInUse(Key.IsGamepadKey());
 		const TSharedRef<SOsdsControlsCard> Card = SNew(SOsdsControlsCard).OnClose_Lambda([&Closed]() { ++Closed; });
 		auto Press = [&Card](const FKey& K, bool bRepeat) { Card->OnKeyDown(FGeometry(), FKeyEvent(K, FModifierKeysState(), 0, bRepeat, 0, 0)); };
 		Press(Key, false);
 		TestEqual(TEXT("a press meant for the screen before does not close it"), Closed, 0);
 		Card->Advance(1.f);
 		Press(Key, true);
-		Press(EKeys::G, false);
+		Press(Key.IsGamepadKey() ? EKeys::Gamepad_DPad_Up : EKeys::G, false);
 		TestEqual(TEXT("nor a held key, nor another one"), Closed, 0);
 		Press(Key, false);
 		Press(Key, false);
 		TestEqual(TEXT("A or Enter closes it, once"), Closed, 1);
+
+		// The other device's keys are on show: the first press only turns the card to this one's.
+		int32 Turned = 0;
+		OsdsTheme::SetPadInUse(!Key.IsGamepadKey());
+		const TSharedRef<SOsdsControlsCard> Other = SNew(SOsdsControlsCard).OnClose_Lambda([&Turned]() { ++Turned; });
+		auto PressOther = [&Other, &Key]() { Other->OnKeyDown(FGeometry(), FKeyEvent(Key, FModifierKeysState(), 0, false, 0, 0)); };
+		Other->Advance(1.f);
+		PressOther();
+		TestEqual(TEXT("the first press of the other device does not close it"), Turned, 0);
+		Other->Advance(1.f);
+		PressOther();
+		TestEqual(TEXT("the second does"), Turned, 1);
+	}
+	OsdsTheme::SetPadInUse(bPadBefore);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsControlsHeldTest, "OSDS.Gameplay.Controls.HeldEscLeavesTheMenu", OsdsControlsTest::Flags)
+bool FOsdsControlsHeldTest::RunTest(const FString& Parameters)
+{
+	if (!FSlateApplication::IsInitialized())
+	{
+		AddWarning(TEXT("No Slate application: the menu needs one"));
+		return true;
+	}
+	int32 Closed = 0;
+	const TSharedRef<SOsdsPauseMenu> Menu = SNew(SOsdsPauseMenu).GetState_Lambda([]() { return FOsdsMenuState(); }).OnClose_Lambda([&Closed]() { ++Closed; });
+	for (const FKey& Key : { EKeys::Escape, EKeys::Tab, EKeys::Gamepad_Special_Right })
+	{
+		Closed = 0;
+		for (int32 i = 0; i < 5; ++i) Menu->OnKeyDown(FGeometry(), FKeyEvent(Key, FModifierKeysState(), 0, true, 0, 0));
+		TestEqual(FString::Printf(TEXT("%s held on from opening it does not close it"), *Key.ToString()), Closed, 0);
+		Menu->OnKeyDown(FGeometry(), FKeyEvent(Key, FModifierKeysState(), 0, false, 0, 0));
+		TestEqual(FString::Printf(TEXT("a new press of %s does"), *Key.ToString()), Closed, 1);
 	}
 	return true;
 }
