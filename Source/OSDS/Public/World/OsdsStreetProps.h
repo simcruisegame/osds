@@ -38,6 +38,13 @@ namespace OsdsStreetProps
 	OSDS_API FString Problem(int32 Entry);
 	/** The material for an entry's slot (null: keep the mesh's own). Game thread, after Warm. */
 	OSDS_API UMaterialInterface* Material(int32 Entry, int32 Slot);
+	/**
+	 * The prop material with maps named by path (colour, normal, ORM; the last two may be missing), for a model
+	 * whose own CARLA material cannot draw as instances (no instancing flag, or it does not compile) and would
+	 * draw the engine's grey. One per set of maps. bOnGround false: no splash dirt at its foot. Null when the
+	 * colour map does not load. Game thread.
+	 */
+	OSDS_API UMaterialInterface* OwnMaterial(const TArray<FString>& Textures, double Rough, double Metal, bool bOnGround = true);
 	/** The mesh of a model that is not a cooked asset (data/art/props/*.glb), built once. Game thread. */
 	OSDS_API UStaticMesh* LoadModelMesh(const FString& Path);
 

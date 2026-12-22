@@ -222,6 +222,42 @@ struct FOsdsBrushWall
 	bool bPitched = false;                  // a frieze and gutter under the eaves
 };
 
+/** A piece of street furniture a tile has stood, whatever drew it (a model or the Props mesh): what comes after keeps clear of it. */
+struct FOsdsStreetPiece
+{
+	FVector2d P = FVector2d::ZeroVector;    // tile metres
+	double RadiusM = 0.5;                   // the ground it needs to itself
+	FName Kind;                             // FOsdsFurniture's kinds, or "driveway"
+	bool bMapped = false;                   // OpenStreetMap has it (else a rule)
+};
+
+/** A small mapped outline that is no building: a bus shelter or a subway stair (#271). OsdsStreetFurniture draws it. */
+struct FOsdsOpenOutline
+{
+	int32 Building = INDEX_NONE;            // its row in FOsdsTileData::Buildings
+	FVector2d C = FVector2d::ZeroVector;    // tile metres
+	FVector2d Along = FVector2d(1, 0);      // the way its long side runs
+	double LengthM = 0.0, WidthM = 0.0;
+	FVector2d Entry = FVector2d::ZeroVector; // a stair: the mapped entrance (its open end)
+	FVector2d MovedM = FVector2d::ZeroVector; // how far it was moved out of a road as drawn (in C and Entry already)
+	FName Kind;                             // "shelter", "subway_entrance", or none: nothing stands there
+
+	/** Metres from P to the rectangle, 0 inside it. */
+	double DistanceM(const FVector2d& P) const
+	{
+		const FVector2d D = P - C;
+		const double A = FMath::Max(FMath::Abs(FVector2d::DotProduct(D, Along)) - 0.5 * LengthM, 0.0);
+		const double S = FMath::Max(FMath::Abs(FVector2d::CrossProduct(Along, D)) - 0.5 * WidthM, 0.0);
+		return FMath::Sqrt(A * A + S * S);
+	}
+	/** The corners in order round it. */
+	TArray<FVector2d> Corners() const
+	{
+		const FVector2d A = Along * (0.5 * LengthM), S = FVector2d(-Along.Y, Along.X) * (0.5 * WidthM);
+		return { C - A - S, C + A - S, C + A + S, C - A + S };
+	}
+};
+
 /** A parked car: on the ground at a stall's centre (tile cm), facing the traffic beside it. */
 struct FOsdsParkedCar
 {
@@ -391,6 +427,13 @@ struct OSDS_API FOsdsTileBuild
 	/** The footprints built as houses (FOsdsTileData::Buildings rows): the street furniture gives each
 	 *  its mailbox and driveway. */
 	TArray<int32> HomeBuildings;
+
+	/** The street furniture that stands (OsdsStreetFurniture), and the mouths of driveways. */
+	TArray<FOsdsStreetPiece> StreetPieces;
+	/** Small outlines BuildBuildings left without walls (osds.World.StreetBoxes). */
+	TArray<FOsdsOpenOutline> OpenOutlines;
+	/** The middle of every door in a building's street wall (OsdsTileDetail::BuildBuildings), tile metres. */
+	TArray<FVector2d> DoorsM;
 
 	/** Parked cars in the painted stalls of parking lanes. */
 	TArray<FOsdsParkedCar> ParkedCars;

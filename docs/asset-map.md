@@ -64,11 +64,17 @@ format (`key`, `path`, `kind`, `bands`, `cull_m`, `shadow`, `shadow_m`, `collide
 | `per_100m` | groups per 100 m of road side (for `fence_line`: the share of road sides fenced; 0 = only where OSM maps a fence) |
 | `spacing_m` | least distance between groups of the kind on one road side |
 | `setback_m`, `setback_span_m` | distance beyond the kerb or paved edge, and the random extra |
+| `depth_m` | how deep the thing is across the walk (default twice `radius_m`) |
 | `cluster_min`, `cluster_max`, `cluster_r_m` | pieces in a group and the group's radius (spread along the road) |
 | `facing`, `yaw_jitter_deg` | `road`, `away`, `along` or `random`; random turn on top |
 | `seasons` | only in these seasons (empty: all) |
 | `facts` | place facts that multiply the density (`region:northeast: 2.0`) |
 | `radius_m`, `length_m`, `z_offset_m` | footprint for the overlap check; a fence piece's length; a raise or sink (a grate sits flush) |
+
+A row's `textures` (colour, normal, ORM; paths) say that the model's CARLA material cannot draw as instances (no usage
+flag, or it does not compile): it takes the game's own prop material with these maps (`OWN_MATERIAL` in the script,
+`OsdsStreetProps::OwnMaterial`). The test `OSDS.World.CarlaAssets.NoGrey` finds such models. Under `check.ps1` (no renderer)
+it finds a missing flag or a material function that was not fetched; other compile errors only show in an editor with a renderer.
 
 The model's pivot does not matter: a map entry stands on its bounding box's bottom centre (`OsdsWorldTile`).
 
@@ -79,6 +85,9 @@ C++ (`World/OsdsCarlaCatalog.h`):
 - `OsdsCarlaCatalog::Find(Kind, Band)`: every entry of a kind for a climate band (`BandAt(lat, lon)`);
 - `OsdsCarlaCatalog::FindWhere(Where, Place, Band)`: the entries that go in one spot of one place type;
 - `OsdsCarlaCatalog::Entries()[i]`: the row (`FOsdsCarlaEntry`: `Where`, `Places`, `Per100m`, `SpacingM`, ...);
+- The walk's width for `sidewalk` and `frontage` is the open ground from the kerb to the wall, not the drawn walk
+  (`osds.World.AssetDressing.Streets`, 0: the old rule). Racks, post boxes and cabinets stand by rule where the map tile
+  has none of the kind. Each tile logs its counts by kind, the open widths and why spots were given up;
 - `OsdsAssetDressing::PlaceType(Ribbon, Cell, Side, bKerb, WalkM = 0, bDenseCore = false)`: the place type of a road side (a curbed side with a sidewalk of 3 m or more, or in a dense-core district, counts as downtown or main street);
 - `OsdsAssetDressing::PlaceKind(Context, Kind, P, Front, Z, Hash)`: stand one model of a kind at a spot (used by
   `OsdsScenery` behind shops);

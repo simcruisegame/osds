@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 
 namespace OsdsTileDetail { struct FContext; }
+struct FOsdsFactSet;
 
 /**
  * Street furniture on a tile (Props layer), at real size: what OpenStreetMap maps where it
@@ -24,5 +25,10 @@ namespace OsdsStreetFurniture
 	};
 
 	void Build(const OsdsTileDetail::FContext& Context, FStats* OutStats = nullptr);
+	/**
+	 * One piece by rule at a spot the caller has checked (OsdsAssetDressing): bicycle_parking, post_box or street_cabinet, at
+	 * P (tile m) on height Z, its front toward ToRoad. False when this build cannot draw the kind (a cabinet needs its model).
+	 */
+	bool StandByRule(const OsdsTileDetail::FContext& Context, const FOsdsFactSet& Facts, FName Kind, const FVector2d& P, const FVector2d& ToRoad, double Z, uint32 Hash);
 	bool IsInsideBuilding(const OsdsTileDetail::FContext& Context, const FVector2d& P);
 }

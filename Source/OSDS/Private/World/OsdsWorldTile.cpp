@@ -112,6 +112,10 @@ namespace
 			}
 			if (!bShadowOnly) C->SetNumCustomDataFloats(OsdsStreetProps::NumCustomFloats);
 		}
+		else if (UMaterialInterface* Own = !E.Textures.IsEmpty() && FApp::CanEverRender() ? OsdsStreetProps::OwnMaterial(E.Textures, E.Rough, E.Metal) : nullptr)
+		{
+			for (int32 Slot = 0; Slot < PropMesh->GetStaticMaterials().Num(); ++Slot) C->SetMaterial(Slot, Own);
+		}
 		C->RegisterComponent();
 		return C;
 	}
