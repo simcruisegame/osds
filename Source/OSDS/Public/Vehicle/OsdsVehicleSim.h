@@ -344,6 +344,8 @@ public:
 	/** Tyre and brake heat on (the default). Initialize starts every wheel warm, as the measured car
 	 *  was; the game parks a new car at the air's temperature (SetWheelHeat). */
 	bool bTyreHeat = true;
+	/** One ground ray under each tyre's centre instead of the car file's three across the tread (a far race car, osds.Vehicle.FarRays 1). */
+	bool bCentreRayOnly = false;
 	void SetWheelHeat(const FOsdsWheelHeat& Heat);
 
 private:

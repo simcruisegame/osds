@@ -4,6 +4,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Gameplay/OsdsCameraModels.h"
 #include "Gameplay/OsdsPreflight.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
@@ -212,6 +213,68 @@ bool FOsdsPreflightFrameTimesTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// Issue #285: a review drive shows the views players use, and each view has to be fast enough by itself.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPreflightViewsTest, "OSDS.Gameplay.Preflight.Views", OsdsPreflightTest::Flags)
+bool FOsdsPreflightViewsTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsPreflightRules;
+	FOsdsPreflightStats S = OsdsPreflightTest::Good();
+	TestEqual(TEXT("a drive from one view has no leg"), LegAt(S.Views, 10.f, 60.f), static_cast<int32>(INDEX_NONE));
+	S.Views = PlayerViews();
+	if (!TestEqual(TEXT("far, high and the seat"), S.Views.Num(), 3)) return false;
+	TestTrue(TEXT("first from far behind"), S.Views[0].View == EOsdsView::FarChase);
+	TestTrue(TEXT("then from above"), S.Views[1].View == EOsdsView::Drone);
+	TestTrue(TEXT("and a few frames from the seat"), S.Views[2].View == EOsdsView::Driver);
+	TestEqual(TEXT("the start"), LegAt(S.Views, 0.f, 60.f), 0);
+	TestEqual(TEXT("at 24 s of 60"), LegAt(S.Views, 24.f, 60.f), 1);
+	TestEqual(TEXT("at 50 s"), LegAt(S.Views, 50.f, 60.f), 2);
+	TestEqual(TEXT("past the end it stays in the last"), LegAt(S.Views, 61.f, 60.f), 2);
+
+	// 60 s at 40 frames a second; the high view takes 40 ms a frame and the others 20.
+	FOsdsFrameTimes Times;
+	for (int32 I = 0; I < 2400; ++I)
+	{
+		const float T = I / 40.f;
+		const int32 Leg = LegAt(S.Views, T, 60.f);
+		Times.Record(T, Leg == 1 ? 40.f : 20.f, 10.f, Leg);
+	}
+	Times.Fill(S);
+	TestEqual(TEXT("far p95"), S.Views[0].FrameP95Ms, 20.f);
+	TestEqual(TEXT("high p95"), S.Views[1].FrameP95Ms, 40.f);
+	TestEqual(TEXT("seat p95"), S.Views[2].FrameP95Ms, 20.f);
+	TestEqual(TEXT("every timed frame belongs to one view"), S.Views[0].TimedFrames + S.Views[1].TimedFrames + S.Views[2].TimedFrames, S.TimedFrames);
+	const FString Why = Judge(S);
+	TestTrue(TEXT("the slow view is named"), Why.Contains(TEXT("slow-frames-high-p95-40.0ms")));
+	TestFalse(TEXT("the fast ones are not"), Why.Contains(TEXT("slow-frames-far")) || Why.Contains(TEXT("slow-frames-seat")));
+
+	S.Views[2].TimedFrames = 12;
+	TestTrue(TEXT("a view with too few frames is not called fast"), Judge(S).Contains(TEXT("view-seat-timed-only-12-frames")));
+
+	// Each picture is taken with the camera of the view that draws it, however the frames fall on the changes. The
+	// camera moves after the tick, so on a tick the robot still reads where it was on the one before.
+	int32 OnChange = 0;
+	for (const float Fps : { 24.f, 30.f, 37.f, 45.f, 60.f })
+	{
+		int32 Now = LegAt(S.Views, 0.f, 60.f), Pictures = 0, Wrong = 0;
+		float Clock = 0.f;
+		for (int32 I = 1; I < 60 * Fps; ++I)
+		{
+			const int32 CameraLeg = Now;
+			Now = LegAt(S.Views, I / Fps, 60.f);
+			Clock += 1.f / Fps;
+			OnChange += Now != CameraLeg && IsPictureDue(Clock, 0.1f, false) ? 1 : 0;
+			if (!IsPictureDue(Clock, 0.1f, Now != CameraLeg)) continue;
+			Clock = 0.f;
+			++Pictures;
+			Wrong += Now != CameraLeg ? 1 : 0;
+		}
+		TestEqual(FString::Printf(TEXT("no picture with the old view's camera at %.0f frames a second"), Fps), Wrong, 0);
+		TestTrue(TEXT("and the pictures go on"), Pictures > 400);
+	}
+	TestTrue(TEXT("a change did fall on a tick with a picture due"), OnChange > 0);
+	return true;
+}
+
 // Preflight must feed every drive frame to FOsdsFrameTimes and must not skip the frames it captures.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPreflightFrameWiringTest, "OSDS.Gameplay.Preflight.FrameTimesWired", OsdsPreflightTest::Flags)
 bool FOsdsPreflightFrameWiringTest::RunTest(const FString& Parameters)
@@ -231,6 +294,9 @@ bool FOsdsPreflightFrameWiringTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("the result is filled from the recorder"), Source.Contains(TEXT("FrameTimes.Fill(Stats)")));
 	TestFalse(TEXT("frames a screenshot touched are not left out of the timing"), Source.Contains(TEXT("CaptureSkip")));
 	TestTrue(TEXT("the json carries the game-thread p95"), Source.Contains(TEXT("game_p95_ms")));
+	// Issue #285: time to the old view, then the new view, then the picture.
+	const int32 TimeAt = Source.Find(TEXT("FrameTimes.Record(")), ViewAt = Source.Find(TEXT("bNewView = UpdateLeg(Player)")), PictureAt = Source.Find(TEXT("RequestFrame(Player)"));
+	TestTrue(TEXT("the view changes after the frame's time is recorded and before a picture is asked for"), TimeAt != INDEX_NONE && ViewAt > TimeAt && PictureAt > ViewAt);
 	return true;
 }
 

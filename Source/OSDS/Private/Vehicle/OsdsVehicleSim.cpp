@@ -795,11 +795,12 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			const double TyreSpeed = FMath::Abs(Wheel.ForwardSpeedMps);
 			double Best = -1.0e9;
 			double CentreHeight = -1.0e9;
-			for (int32 Ray = 0; Ray < (Car.ContactRays >= 3 ? 3 : 1); ++Ray)
+			const int32 Rays = Car.ContactRays >= 3 && !bCentreRayOnly ? 3 : 1;
+			for (int32 Ray = 0; Ray < Rays; ++Ray)
 			{
 				FOsdsGroundHit Probe;
 				// Three rays across the tread: each stands for a third of its width.
-				Probe.FootprintM = Car.TireSectionWidthM / (Car.ContactRays >= 3 ? 6.0 : 2.0);
+				Probe.FootprintM = Car.TireSectionWidthM / (Rays == 3 ? 6.0 : 2.0);
 				const FVector3d From = Source + Offsets[Ray];
 				if (Ground(From, From - Up * (RestLengthM + WheelR(WheelIndex)), Probe) && Probe.NormalM.Dot(Up) > 0.33)
 				{
