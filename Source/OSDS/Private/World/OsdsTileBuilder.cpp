@@ -1957,6 +1957,63 @@ namespace OsdsTileBuilder
 				}
 			}
 
+			// The paved apron inside an oval's bottom edge (osds.World.OvalApron): on from the lap's own edge at the one surface's
+			// height, in the lap's own surface kind (vertex alpha, which the tyres read too). It is recorded before every shoulder,
+			// so the Seam Web lays it over the lap's own and under pit roads and streets, which cut it at their edges.
+			if (const double ApronM = bWeb && Roads.bOneGround && Ribbon.bTrack && !Ribbon.bPit && !Ribbon.bYieldsToOval ? OsdsTracks::OvalApronM() : 0.0;
+				ApronM > 0.0 && Roads.GetOvalFrame() && Asphalt.Positions.Num() == FirstVertex + NS * NC)
+			{
+				constexpr int32 ApronColumns = 7; // a metre each: the bank rounds off to level over the first four
+				TArray<TArray<FVector>> Apron;
+				TArray<float> Kind;
+				auto Flush = [&]()
+				{
+					if (Apron.Num() >= 2)
+					{
+						const int32 ApronVertex = Asphalt.Positions.Num(), ApronIndex = Asphalt.Indices.Num();
+						EmitStrip(Asphalt, Apron, { FVector::UpVector }, FLinearColor(0.f, 0.f, 0.f, 0.5f), true);
+						if (Asphalt.Positions.Num() == ApronVertex + Apron.Num() * ApronColumns)
+						{
+							for (int32 V = ApronVertex; V < Asphalt.Positions.Num(); ++V)
+							{
+								const int32 Column = (V - ApronVertex) % ApronColumns;
+								Asphalt.Colors[V].A = Kind[(V - ApronVertex) / ApronColumns];
+								SetEdgeUV(Asphalt, V, EdgeFarInM, FVector2D(ApronM * (static_cast<double>(Column) / (ApronColumns - 1) - 1.0), 0.0), FVector2D::ZeroVector);
+							}
+						}
+						Web.Add({ EOsdsTileLayer::Asphalt, ApronIndex, Asphalt.Indices.Num(), EKind::Side, INDEX_NONE, 0, ApronVertex, ApronColumns, Apron.Num() });
+					}
+					Apron.Reset();
+					Kind.Reset();
+				};
+				for (int32 i = 0; i < NS; ++i)
+				{
+					const FOsdsRibbonStation& St = Ribbon.St[i];
+					double Dist = 0.0;
+					FVector2d OutN;
+					const bool bNearLoop = !St.bBridge && Roads.GetOvalFrame()->Nearest(St.C, Dist, OutN);
+					const double Facing = bNearLoop ? FVector2d::DotProduct(St.R, OutN) : 0.0;
+					const int32 k = Facing > 0.0 ? 0 : NC - 1; // the lap's inside edge
+					const FVector2d Edge = FVector2d(Rows[i][k]) * 0.01, Inward = St.R * (Facing > 0.0 ? -1.0 : 1.0);
+					TArray<FVector> Row;
+					if (FMath::Abs(Facing) > 0.7 && FMath::Abs(OsdsTracks::InFromBottomEdge(*Roads.GetOvalFrame(), Edge)) < 1.5) // on the oval's own edge (estimate)
+					{
+						Row.Add(Rows[i][k]);
+						for (int32 c = 1; c < ApronColumns; ++c)
+						{
+							double ApronZ = 0.0, ApronW = 0.0;
+							const FVector2d P = Edge + Inward * (ApronM * c / (ApronColumns - 1));
+							if (!Roads.OvalTakeAt(Ribbon, P, ApronZ, ApronW) || ApronW < 0.999) break;
+							Row.Add(Cm(P, ApronZ));
+						}
+					}
+					if (Row.Num() != ApronColumns) { Flush(); continue; }
+					Apron.Add(MoveTemp(Row));
+					Kind.Add(Asphalt.Colors[FirstVertex + i * NC + k].A);
+				}
+				Flush();
+			}
+
 			// Open ends inside the tile get a skirt so a dead end never shows a gap; not on a banked oval's ground,
 			// which another piece covers: the skirt's dark face showed there as a crease across the banking.
 			for (int32 End = 0; End < 2; ++End)

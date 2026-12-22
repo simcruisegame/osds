@@ -10,6 +10,7 @@
 #include "World/OsdsCellContext.h"
 #include "World/OsdsHitch.h"
 #include "World/OsdsTileData.h"
+#include "World/OsdsTracks.h"
 #include "World/OsdsWorldResources.h"
 #include "Async/Async.h"
 #include "Tasks/Task.h"
@@ -417,6 +418,7 @@ namespace
 		const int32 CellIndex = Key.W * FMath::CeilToInt(Side / CellM) + Key.Z;
 		const bool bSeeded = B.GrassSeeds.IsValidIndex(CellIndex);
 		const uint32 Bits = bSeeded ? B.GrassSeeds[CellIndex] : ~0u;
+		const double ApronM = OsdsTracks::OvalApronM();
 		for (int32 n = 0; n < Candidates; ++n)
 		{
 			if (n < 32 && !(Bits & (1u << n))) continue;
@@ -449,6 +451,7 @@ namespace
 				FOsdsRoadHit Hit;
 				if (B.Roads.FindCarriageway(P, Hit, INDEX_NONE, Clearance)) continue;
 			}
+			if (ApronM > 0.0 && B.Roads.bOneGround && B.Roads.OvalGround(P) == 1 && OsdsTracks::InFromBottomEdge(*B.Roads.GetOvalFrame(), P) < ApronM + 0.25) continue; // a paved apron
 			bool bOnRoad = false;
 			for (const FGrassNeighbour& Nb : Neighbours)
 			{

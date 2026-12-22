@@ -250,6 +250,9 @@ namespace OsdsTracks
 	/** osds.World.OvalRules (read once per Tile): the lap owns a banked oval's ground; pit links, road courses and streets yield. */
 	OSDS_API bool OvalRulesOn();
 
+	/** osds.World.OvalApron: how wide the paved apron inside a banked oval's bottom edge is built (m); 0: none, ground at the line. */
+	OSDS_API double OvalApronM();
+
 	/** Metres from the oval's bottom edge in toward the infield at P (negative: up the racing surface). */
 	OSDS_API double InFromBottomEdge(const FOsdsTrackFrame& Frame, const FVector2d& P);
 

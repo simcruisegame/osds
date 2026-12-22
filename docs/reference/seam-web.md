@@ -93,6 +93,18 @@ With `Tracks`, `Pave` and `Ground` on, a banked oval is one ground (`FOsdsRoadNe
   wedge of raw ground either. (Cut by its centre line, a 7 m street 30 degrees off square left 1.3 m.) It ends
   there: the extra half width a ribbon gets at a street corner is not added. `SeamWeb.StreetCut` checks both legs.
 - The tracks go into the grid before the streets' regions are made, so a street's mesh is cut at the lap's edge.
+- **Past the lap's end.** A lap's ribbon ends square to its line where that line crosses the Tile's edge, so at a slant a
+  long wedge of this Tile is the next Tile's lap (about 50 m on Kansas's front stretch). The lap goes on there, and
+  beside a Tile that only its edge enters, as faces that cut and are never drawn (`FSpan::bBeyond`): the ground,
+  shoulders, links and a road course's lines end at its edge there too. The next Tile's lap follows the map's line,
+  which leaves the one this Tile goes on by up to 1.14 m within a wedge (0.15 m on average over the 22 ovals). So the
+  ground there is a floor (`FSpan::bFloor`) that reaches 1.5 m past both edges before it rises to the ground beside it:
+  8 cm under the oval's surface at the bottom edge, 25 cm at the top, 30 cm in the middle (estimates). Other paving can
+  still reach inside the next Tile's lap by that same drift. `SeamWeb.OvalSeam` checks every bundled oval, with a lap on
+  its line, one that wanders 1 m off it, and the paved apron on.
+- **Paved apron** (`osds.World.OvalApron`, 0 in 4.3: not yet seen in game): 6 m (estimate; no track's own width is in the
+  data) inside the lap's bottom edge, in the lap's surface kind and at `ApronAt`'s height. It yields to pit roads and
+  streets and wins over shoulders and ground. `SeamWeb.OvalApron` checks it.
 - This turns on the venue and yield rules of `osds.World.OvalRules` for the Tile, whatever that switch says.
 
 A flat track and a road course have no bundled surface; they are only clipped, stitched and ranked as above.
@@ -119,6 +131,7 @@ Chicago's median; that is not proven.
 | `osds.World.SeamWeb.Pave` | 1 | Paved surfaces are not clipped against each other. |
 | `osds.World.SeamWeb.Ground` | 1 | The terrain is not cut or joined; the skirts stay. |
 | `osds.World.SeamWeb.Tracks` | 1 (acts with `SeamWeb`, `Pave` and `Ground` on) | Banked ovals are built as without the web, then clipped. |
+| `osds.World.OvalApron` | 0 (4.3: not yet seen in game) | Ground starts at an oval's bottom line. |
 | `osds.World.SeamWeb.Paint` | 1 | Markings are not clipped. |
 | `osds.World.SeamWeb.Fair` | 0 (4.3: not yet seen in game) | Sawtooth edges are not smoothed. |
 | `osds.World.SeamWeb.Mask` | 0 (4.3: not yet seen in game) | Parking and plaza areas stay out of the ground's paving channel. |

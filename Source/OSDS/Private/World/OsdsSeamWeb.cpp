@@ -420,7 +420,7 @@ namespace
 			Best = Within * Within;
 			Grid.Visit(FBox2d(P, P).ExpandBy(Within), [&](const FFace& F)
 			{
-				if (bGround && F.bDeck) return;
+				if (bGround && (F.bDeck || (F.Span->bBeyond && !F.Span->bFloor))) return;
 				if (Source.Span->bRegion && F.Span->bRegion) return; // one solved surface already
 				if (F.Box.ComputeSquaredDistanceToPoint(P) >= Best) return;
 				if (!bGround && FMath::Abs(F.Near(P) - Z) >= LevelCm) return;
@@ -495,7 +495,7 @@ namespace
 		const FBox2d Box = F.Box.ExpandBy(Eps);
 		Grid.Visit(Box, [&](const FFace& Other)
 		{
-			if (&Other == &F) return;
+			if (&Other == &F || Other.Span->bBeyond) return;
 			// The ground is never joined to a deck; pavement only to pavement on its own level.
 			const bool bGround = Other.Span->Kind == EKind::Terrain || F.Span->Kind == EKind::Terrain;
 			if (bGround && (Other.bDeck || F.bDeck)) return;
@@ -534,12 +534,189 @@ namespace
 		for (int32 K = 1; K < Ring.Num(); ++K) M.Indices.Append({ Mid, Ring[K-1], Ring[K] });
 	}
 
+	// A lap's ribbon ends square to its own line where that line crosses a Tile's edge. Where it crosses at a slant, a wedge of
+	// this Tile (53 m long at 9 degrees: Kansas's front stretch) is the next Tile's lap, drawn from there. This Tile knew of
+	// no lap in it, so its ground, a link's shoulders and a road course's lines lay on the racing surface (2026-12-22).
+	constexpr double LapOffM = 1.5;          // a ribbon that ends further than this off the oval's mapped line is not the lap (Daytona's lap: 0.8 m; estimate)
+	constexpr double LapMeanOffM = 1.0;      // ... nor one that lies further than this off it on average (estimate)
+	constexpr double LapBeyondM = 20.0;      // past the Tile's edge a yielding ribbon and its shoulder reach no further than this (estimate)
+	// The ground under it: a floor until the next Tile is there. The next Tile's lap follows the map's line, which leaves the
+	// line this Tile goes on by up to 1.14 m within a wedge (Talladega; the cached map of all 22 ovals: 0.15 m on average, and
+	// no better when the offset at the end is eased to the curated line). So near its edges the floor is shallow, not a trench,
+	// and it goes on LapDriftM past them before it comes up to the ground: no ground at the lap or over it wherever its edge is.
+	constexpr double LapDriftM = 1.5;
+	constexpr double FloorRiseM = 1.0;       // ... over this (estimate)
+	constexpr double FloorMidCm = 30.0;      // under the middle of the lap (estimate)
+	constexpr double FloorInCm = 8.0;        // at the bottom edge: the floor's own chords rise 2 cm over the rounded bank (31 degrees, a metre each)
+	// At the top edge a lap that lies further out runs up the bank, then level: its chord dips up to 20 cm under the edge there.
+	constexpr double FloorOutCm = 25.0;
+	constexpr double FloorShelfCm = 3.0;     // where the floor ends outside: the shelf's own depth under the top edge (OsdsTracks)
+
+	/** Which ribbons are the oval's lap itself, and not a link or a road course that shares some of it. */
+	TBitArray<> LapRibbons(const FOsdsRoadNetwork& Roads)
+	{
+		TBitArray<> Out(false, Roads.Ribbons.Num());
+		const FOsdsTrackFrame* Frame = Roads.GetOvalFrame();
+		if (!Roads.bOneGround || !Frame || !Frame->Track) return Out;
+		const double TrackHalf = 0.5 * FMath::Max(Frame->Track->WidthM, 1.0);
+		for (int32 R = 0; R < Roads.Ribbons.Num(); ++R)
+		{
+			const FOsdsRibbon& Ribbon = Roads.Ribbons[R];
+			if (!Ribbon.bTrack || Ribbon.bPit || Ribbon.bYieldsToOval || Ribbon.St.Num() < 2) continue;
+			auto Off = [&](const FOsdsRibbonStation& St) { return FMath::Abs(OsdsTracks::InFromBottomEdge(*Frame, St.C) + TrackHalf); };
+			if (Off(Ribbon.St[0]) > LapOffM || Off(Ribbon.St.Last()) > LapOffM) continue;
+			double Sum = 0.0;
+			for (const FOsdsRibbonStation& St : Ribbon.St) Sum += Off(St);
+			Out[R] = Sum <= LapMeanOffM * Ribbon.St.Num();
+		}
+		return Out;
+	}
+
+	/**
+	 * The lap where this Tile does not draw it: on from each of its ends at the Tile's edge, along the oval's line, and beside
+	 * the Tile where the line itself never comes in. Lap takes the racing surface, Apron the ApronM inside it (none at 0),
+	 * Floor the ground under both and a little past them.
+	 */
+	void LapBeyond(const FOsdsTileBuild& B, const TBitArray<>& Laps, double ApronM, FOsdsMeshData& Lap, FOsdsMeshData& Apron, FOsdsMeshData& Floor)
+	{
+		const FOsdsRoadNetwork& Roads = B.Roads;
+		const FOsdsTrackFrame* Frame = Roads.GetOvalFrame();
+		if (!Roads.bOneGround || !Frame || !Frame->Track) return;
+		const int32 N = Frame->Loop.Num() - 1;
+		if (N < 3 || Frame->Out.Num() != N || Frame->MappedOut.Num() != N) return;
+		const double TrackHalf = 0.5 * FMath::Max(Frame->Track->WidthM, 1.0);
+		const FBox2d Square(FPoint::ZeroVector, FPoint(B.TileSizeM, B.TileSizeM));
+		const FBox2d Reach = Square.ExpandBy(TrackHalf + LapBeyondM);
+		auto Middle = [&](int32 K, double Off) { return Frame->Loop[K] + Frame->Out[K] * (Frame->MappedOut[K] + Off); };
+		FOsdsRibbon AsLap; // takes the oval's own height
+		AsLap.bTrack = true;
+		struct FRow { FPoint In, Out; };
+		auto Strip = [&](FOsdsMeshData& M, const FRow& A, const FRow& C)
+		{
+			int32 Id[4];
+			const FPoint P[] = { A.In, A.Out, C.Out, C.In };
+			for (int32 I = 0; I < 4; ++I)
+			{
+				double Z = 0.0, Weight = 0.0;
+				if (!Roads.OvalTakeAt(AsLap, P[I], Z, Weight) || Weight < 0.999) return;
+				Id[I] = M.Add(FVector(P[I] * 100.0, Z * 100.0), FVector::UpVector, FLinearColor::White);
+			}
+			M.Quad(Id[0], Id[1], Id[2], Id[3], FVector::UpVector);
+		};
+		// The floor's cross-section: how far out from the lap's bottom edge, as a part of its width and metres more, and how far under.
+		struct FKnee { double Part, M, UnderCm; };
+		TArray<FKnee, TInlineAllocator<24>> Knees;
+		Knees.Add({ 0.0, -ApronM - LapDriftM - FloorRiseM, 0.0 });
+		for (double M = -ApronM - LapDriftM; M < LapDriftM - 0.01; M += 1.0) Knees.Add({ 0.0, M, FloorInCm }); // a metre each: the bank rounds off here
+		Knees.Add({ 0.0, LapDriftM, FloorInCm });
+		Knees.Add({ 0.0, LapDriftM + FloorRiseM, FloorMidCm });
+		Knees.Add({ 0.5, 0.0, FloorMidCm });
+		Knees.Add({ 1.0, -LapDriftM - FloorRiseM, FloorMidCm });
+		Knees.Add({ 1.0, -LapDriftM, FloorOutCm });
+		Knees.Add({ 1.0, 0.0, FloorOutCm });
+		Knees.Add({ 1.0, LapDriftM, FloorOutCm });
+		Knees.Add({ 1.0, LapDriftM + FloorRiseM, FloorShelfCm });
+		auto FloorAt = [&](const FRow& R, const FKnee& Knee, FVector& Out)
+		{
+			const double Wide = FPoint::Distance(R.In, R.Out);
+			if (Wide < 2.0 * (LapDriftM + FloorRiseM) + 0.5) return false; // no room for the section
+			const FPoint P = R.In + (R.Out - R.In) * (Knee.Part + Knee.M / Wide);
+			double Z = 0.0, Weight = 0.0, TopZ = 0.0, PastM = 0.0, HalfM = 0.0;
+			if (!Roads.OvalTakeAt(AsLap, P, Z, Weight) || Weight < 0.999) return false;
+			if (Roads.OvalTopEdgeAt(P, TopZ, PastM, HalfM)) Z = FMath::Min(Z, TopZ); // the surface runs on up a metre past its edge, the ground does not
+			Out = FVector(P * 100.0, Z * 100.0 - Knee.UnderCm);
+			return true;
+		};
+		auto Lay = [&](const FRow& A, const FRow& C)
+		{
+			Strip(Lap, A, C);
+			for (int32 I = 0; I + 1 < Knees.Num(); ++I)
+			{
+				FVector P[4];
+				if (!FloorAt(A, Knees[I], P[0]) || !FloorAt(A, Knees[I + 1], P[1]) || !FloorAt(C, Knees[I + 1], P[2]) || !FloorAt(C, Knees[I], P[3])) continue;
+				int32 Id[4];
+				for (int32 J = 0; J < 4; ++J) Id[J] = Floor.Add(P[J], FVector::UpVector, FLinearColor::White);
+				Floor.Quad(Id[0], Id[1], Id[2], Id[3], FVector::UpVector);
+			}
+			if (ApronM <= 0.0) return;
+			auto Inside = [ApronM](const FRow& R) { return FRow{ R.In - (R.Out - R.In).GetSafeNormal() * ApronM, R.In }; };
+			Strip(Apron, Inside(A), Inside(C));
+		};
+		auto RowAt = [&](int32 K, double Off, double HalfW)
+		{
+			const FPoint C = Middle(K, Off);
+			return FRow{ C - Frame->Out[K] * HalfW, C + Frame->Out[K] * HalfW };
+		};
+		// Per vertex of the line: 1 this Tile's own lap is there, 2 laid here.
+		TArray<uint8> Held;
+		Held.Init(0, N);
+		for (int32 K = 0; K < N; ++K)
+		{
+			const FPoint P = Middle(K, 0.0);
+			if (!Reach.IsInside(P)) continue;
+			for (TConstSetBitIterator<> It(Laps); It && !Held[K]; ++It)
+			{
+				const TArray<FOsdsRibbonStation>& St = Roads.Ribbons[It.GetIndex()].St;
+				for (int32 I = 0; I + 1 < St.Num() && !Held[K]; ++I)
+				{
+					const FPoint D = St[I + 1].C - St[I].C;
+					const double T = FPoint::DotProduct(P - St[I].C, D) / FMath::Max(D.SizeSquared(), Eps);
+					if (T >= 0.0 && T <= 1.0 && FPoint::Distance(P, St[I].C + D * T) <= 2.0 * LapOffM) Held[K] = 1;
+				}
+			}
+		}
+		for (TConstSetBitIterator<> It(Laps); It; ++It)
+		{
+			const FOsdsRibbon& Ribbon = Roads.Ribbons[It.GetIndex()];
+			for (int32 End = 0; End < 2; ++End)
+			{
+				if (!(End == 0 ? Ribbon.bStartOnBoundary : Ribbon.bEndOnBoundary)) continue;
+				const FOsdsRibbonStation& St = End == 0 ? Ribbon.St[0] : Ribbon.St.Last();
+				const FPoint Onward = End == 0 ? -St.T : St.T;
+				double Dist = 0.0;
+				FVector2d OutN;
+				int32 K = 0;
+				if (!Frame->Nearest(St.C, Dist, OutN, nullptr, &K)) continue;
+				const double Way = FPoint::DotProduct((Frame->Loop[K + 1] - Frame->Loop[K]).GetSafeNormal(), Onward);
+				if (FMath::Abs(Way) < 0.7) continue; // across the lap, not along it
+				const int32 Step = Way > 0.0 ? 1 : -1;
+				const double Off = -OsdsTracks::InFromBottomEdge(*Frame, St.C) - TrackHalf;
+				const FPoint OutW = St.R * (FPoint::DotProduct(St.R, OutN) >= 0.0 ? St.HalfW : -St.HalfW);
+				const FPoint From = St.C - Onward * 0.05; // a little under the lap's own end, so no hair of ground is left between
+				FRow Prev{ From - OutW, From + OutW };
+				int32 At = Step > 0 ? K + 1 : K;
+				for (int32 Count = 0; Count < N; ++Count, At += Step)
+				{
+					At = (At % N + N) % N;
+					const FPoint P = Middle(At, Off);
+					if (Count < 2 && FPoint::DotProduct(P - St.C, Onward) < 0.5) continue; // beside the end or behind it
+					// The line back in this Tile with no lap on it (a hole in the map): nothing says the next Tile draws one.
+					if (Held[At] == 1 || Square.ExpandBy(-3.0).IsInside(P)) break;
+					const FRow Row = RowAt(At, Off, St.HalfW);
+					Lay(Prev, Row);
+					Prev = Row;
+					if (Held[At] == 2 || !Reach.IsInside(P)) break;
+					Held[At] = 2;
+				}
+			}
+		}
+		// The line runs past outside the Tile and only the lap's edge comes in.
+		for (int32 K = 0; K < N; ++K)
+		{
+			const int32 K1 = (K + 1) % N;
+			const FPoint P = Middle(K, 0.0), Q = Middle(K1, 0.0);
+			if (Held[K] || Held[K1] || !Reach.IsInside(P) || !Reach.IsInside(Q) || Square.IsInside(P) || Square.IsInside(Q)) continue;
+			Lay(RowAt(K, 0.0, TrackHalf), RowAt(K1, 0.0, TrackHalf));
+		}
+	}
+
 	struct FWeb
 	{
 		FOsdsTileBuild& B;
 		FVenue Venue;
 		FGrid Grid;
 		TArray<FFace> GroundCuts;
+		TArray<int32> GroundUnder; // the first index of each ground face let down under the next Tile's lap
 		TArray<int32> GroundVertices;
 		TArray<int32> Original[static_cast<int32>(EOsdsTileLayer::Count)];
 		// What a tyre stands on, per face (FOsdsTileBuild::AsphaltSurface, ConcreteSurface): the built faces' types, and
@@ -614,7 +791,7 @@ namespace
 			bool bNear = false;
 			Grid.Visit(Made.Box.ExpandBy(200.0), [&](const FFace& F)
 			{
-				bNear = bNear || (F.Span->Kind == EKind::Ribbon && B.Roads.Ribbons.IsValidIndex(F.Span->Ribbon) && B.Roads.Ribbons[F.Span->Ribbon].bTrack && SameLevel(Made, F));
+				bNear = bNear || (F.Span->bBeyond && SameLevel(Made, F)) || (F.Span->Kind == EKind::Ribbon && B.Roads.Ribbons.IsValidIndex(F.Span->Ribbon) && B.Roads.Ribbons[F.Span->Ribbon].bTrack && SameLevel(Made, F));
 			});
 			return bNear;
 		}
@@ -706,7 +883,7 @@ namespace
 					int32 Incident = 0;
 					Grid.Visit(End.Box.ExpandBy(Eps), [&](const FFace& F)
 					{
-						if (F.bDeck || F.Weights(Mid).GetMin() < -1.e-7) return;
+						if (F.bDeck || F.Span->bFloor || F.Weights(Mid).GetMin() < -1.e-7) return;
 						Incident += F.Span->Ribbon == S.Ribbon && (F.Span->Kind == EKind::Junction || F.Span->Kind == EKind::Ribbon) ? 1 : 2;
 					});
 					bOpenEnd = Incident == 1;
@@ -735,6 +912,7 @@ namespace
 			const FPoly Triangle{ Source.XY(0), Source.XY(1), Source.XY(2) };
 			FPieces Pieces;
 			TArray<const FFace*, TInlineAllocator<4>> Painted;
+			TArray<const FFace*, TInlineAllocator<8>> Floors; // ground under the next Tile's lap goes down to these
 			if (!bPaint) Pieces.Add(Triangle);
 			bool bNear = bGround; // Ground already culled the distant cells
 			const double Cell = B.TileSizeM * 100.0 / FMath::Max(1, B.TerrainN);
@@ -742,6 +920,11 @@ namespace
 			bool bTouch = false;
 			Grid.Visit(Source.Box.ExpandBy(Margin), [&](const FFace& F)
 			{
+				if (bGround && F.Span->bBeyond)
+				{
+					if (F.Span->bFloor && F.Box.Intersect(Source.Box)) Floors.Add(&F);
+					return;
+				}
 				if (bGround && F.bDeck) return;
 				if ((bPaint || bNear || F.Span == &S) && !F.Box.Intersect(Source.Box)) return; // it can change nothing here
 				if (!bGround && !SameLevel(Source, F)) return; // a road over a road: both stay, with their own paint
@@ -767,6 +950,33 @@ namespace
 					++Cuts;
 				}
 			});
+			// What this Tile's own paving left. In no grid; the ground beside it ends at the floor's edge, at the floor's height.
+			for (const FFace* Floor : Floors)
+			{
+				for (int32 I = Pieces.Num() - 1; I >= 0; --I)
+				{
+					if (!Overlaps(Pieces[I], *Floor)) continue;
+					FPoly Piece = MoveTemp(Pieces[I]);
+					Pieces.RemoveAtSwap(I, 1, EAllowShrinking::No);
+					FPieces Under;
+					Cut(Piece, *Floor, Under, true);
+					Cut(MoveTemp(Piece), *Floor, Pieces, false);
+					bTouch = true;
+					++Cuts;
+					for (const FPoly& Poly : Under)
+					{
+						TArray<int32, TInlineAllocator<8>> Ring;
+						for (FPoint Q : Poly) Ring.Add(Vertex(M, Source, V, FVector(Q, Floor->Height(Q))));
+						for (int32 J = 2; J < Ring.Num(); ++J)
+						{
+							const int32 Face[] = { Ring[0], Ring[J-1], Ring[J] };
+							if (FFace(M, Face, S, bDeck).Area2() >= -Eps) continue;
+							GroundUnder.Add(M.Indices.Num());
+							M.Indices.Append(Face, 3);
+						}
+					}
+				}
+			}
 			if (Pieces.IsEmpty()) return;
 			if (!bNear && !bPaint)
 			{
@@ -1421,9 +1631,13 @@ void Apply(FOsdsTileBuild& B, FInputs& Inputs)
 		}
 		if (Parts.bGround) Grade(M, S);
 	}
+	// The oval's lap before any other racing ribbon: a road course's end that lies on it for a few metres is no lap.
+	const TBitArray<> Laps = LapRibbons(B.Roads);
+	auto IsLap = [&](const FSpan& S) { return S.Kind == EKind::Ribbon && Laps.IsValidIndex(S.Ribbon) && Laps[S.Ribbon]; };
 	Inputs.Spans.StableSort([&](const FSpan& A, const FSpan& C)
 	{
-		return Rules.Score(A, B.Roads) > Rules.Score(C, B.Roads);
+		const int32 ScoreA = Rules.Score(A, B.Roads), ScoreC = Rules.Score(C, B.Roads);
+		return ScoreA != ScoreC ? ScoreA > ScoreC : IsLap(A) && !IsLap(C);
 	});
 
 	// The asphalt shader bites up to 12 cm out of its outer edge (#129). The ground now
@@ -1464,6 +1678,25 @@ void Apply(FOsdsTileBuild& B, FInputs& Inputs)
 	};
 	// A race track and its pit road before the streets are made one mesh, so that mesh is cut at the track's edge.
 	int32 Laid = 0;
+	FSpan Beyond{ EOsdsTileLayer::Asphalt, 0, 0, EKind::Ribbon }, BeyondApron{ EOsdsTileLayer::Asphalt, 0, 0, EKind::Side }, BeyondFloor{ EOsdsTileLayer::Asphalt, 0, 0, EKind::Side };
+	Beyond.bBeyond = BeyondApron.bBeyond = BeyondFloor.bBeyond = BeyondFloor.bFloor = true;
+	auto Reserve = [&Web](const FOsdsMeshData& M, const FSpan& S)
+	{
+		for (int32 I = 0; I + 2 < M.Indices.Num(); I += 3)
+		{
+			const FFace F(M, &M.Indices[I], S, false);
+			if (F.Area2() < -Eps) Web.Grid.Add(F);
+		}
+	};
+	FOsdsMeshData LapNext, ApronNext, FloorNext;
+	if (B.Roads.bOneGround && Parts.bPave)
+	{
+		while (Laid < Inputs.Spans.Num() && IsLap(Inputs.Spans[Laid])) Lay(Inputs.Spans[Laid++]);
+		// ... and the lap goes on past its ends, in the next Tile's drawing: all that comes after yields to it there too.
+		LapBeyond(B, Laps, OsdsTracks::OvalApronM(), LapNext, ApronNext, FloorNext);
+		Reserve(LapNext, Beyond);
+		Web.bTracksFirst = Laid > 0 || !LapNext.Indices.IsEmpty();
+	}
 	while (B.Roads.bOneGround && Parts.bPave && Laid < Inputs.Spans.Num() && Rules.Score(Inputs.Spans[Laid], B.Roads) >= Rules.Pit)
 	{
 		Lay(Inputs.Spans[Laid++]);
@@ -1476,6 +1709,10 @@ void Apply(FOsdsTileBuild& B, FInputs& Inputs)
 	if (Parts.bMesh) Regions(Web, Inputs, Rules, RegionSpans, RegionStats);
 	const double RegionMs = (FPlatformTime::Seconds() - RegionStart) * 1000.0;
 	B.SeamWebRegions = RegionStats.Regions;
+	while (Laid < Inputs.Spans.Num() && Rules.Score(Inputs.Spans[Laid], B.Roads) > Rules.Side) Lay(Inputs.Spans[Laid++]);
+	Reserve(ApronNext, BeyondApron); // an apron yields to every road and wins over shoulders and ground, as this Tile's own does
+	while (Laid < Inputs.Spans.Num() && Inputs.Spans[Laid].Kind != EKind::Terrain) Lay(Inputs.Spans[Laid++]);
+	Reserve(FloorNext, BeyondFloor); // for the ground alone, which comes after every paved surface
 	while (Laid < Inputs.Spans.Num()) Lay(Inputs.Spans[Laid++]);
 	const double StitchStart = FPlatformTime::Seconds();
 
@@ -1484,6 +1721,7 @@ void Apply(FOsdsTileBuild& B, FInputs& Inputs)
 	const int32 BeforeStitch = Terrain.Indices.Num();
 	for (const FFace& F : Web.Grid.Faces)
 	{
+		if (F.Span->bBeyond) continue; // not drawn here
 		Stitch(B, Web.Grid, F);
 		// The faces a stitch adds are parts of F, so they are what F is.
 		FWeb::FTypes& T = Web.Types[static_cast<int32>(F.Span->Layer)];
@@ -1491,7 +1729,7 @@ void Apply(FOsdsTileBuild& B, FInputs& Inputs)
 		const uint8 Type = T.New[F.Offset / 3];
 		while (T.New.Num() * 3 < B.Layer(F.Span->Layer).Indices.Num()) T.New.Add(Type);
 	}
-	if (!Web.GroundCuts.IsEmpty() && B.TerrainN > 0)
+	if ((!Web.GroundCuts.IsEmpty() || !Web.GroundUnder.IsEmpty()) && B.TerrainN > 0)
 	{
 		TSharedRef<FGround, ESPMode::ThreadSafe> Patch = MakeShared<FGround, ESPMode::ThreadSafe>();
 		auto Keep = [&](int32 I)
@@ -1504,6 +1742,7 @@ void Apply(FOsdsTileBuild& B, FInputs& Inputs)
 				FGround::FTriangle{ FVector3f(A), FVector3f(C), FVector3f(D) });
 		};
 		for (const FFace& F : Web.GroundCuts) Keep(F.Offset);
+		for (const int32 I : Web.GroundUnder) Keep(I);
 		for (int32 I = BeforeStitch; I < Terrain.Indices.Num(); I += 3) Keep(I);
 		B.WebGround = Patch;
 	}

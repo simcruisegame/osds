@@ -25,6 +25,10 @@ namespace OsdsSeamWeb
 		double LiftCm = 0.6;
 		/** A resolved paved region's faces (made by the pass itself, OsdsPaveRegion). */
 		bool bRegion = false;
+		/** Never drawn: the ground an oval's lap (or its apron) takes in the next Tile. It cuts what lies there. */
+		bool bBeyond = false;
+		/** With bBeyond: the ground's own floor under that lap and beside it. It takes only ground, which lies at its faces' height. */
+		bool bFloor = false;
 		TBitArray<> DeckRows{};
 		TBitArray<> GradedRows{};
 	};

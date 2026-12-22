@@ -8,6 +8,7 @@
 #include "World/OsdsSeamWeb.h"
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsTileData.h"
+#include "World/OsdsTrackDetail.h"
 #include "World/OsdsTracks.h"
 #include "World/OsdsTransitions.h"
 
@@ -608,6 +609,298 @@ bool FOsdsWebOval::RunTest(const FString& Parameters)
 		TestEqual(FString::Printf(TEXT("%s: holes"), TrackId), Holes, 0);
 		TestTrue(FString::Printf(TEXT("%s: no street paint on the track (%.3f m2)"), TrackId, StreetPaintM2), StreetPaintM2 <= 0.01);
 	}
+	TracksVar->Set(TracksWas, ECVF_SetByCode);
+	return true;
+}
+
+namespace OsdsWebJoinTest
+{
+	/** Adds a line (global Tile units) to a Tile's raceways, clipped to the Tile as the map's rows are. */
+	void AddRaceway(FOsdsTileData& Data, const TCHAR* Name, double WidthM, const TArray<FVector2d>& Line)
+	{
+		const FVector2d Origin(Data.Id.X, Data.Id.Y);
+		FOsdsRoadRow Row;
+		Row.Class = OsdsTracks::RacewayClass;
+		Row.Name = Name;
+		Row.WidthM = WidthM;
+		auto Flush = [&]()
+		{
+			if (Row.Points.Num() >= 2) Data.Roads.Add(Row);
+			Row.Points.Reset();
+		};
+		for (int32 I = 0; I + 1 < Line.Num(); ++I)
+		{
+			const FVector2d A = Line[I] - Origin, C = Line[I + 1] - Origin;
+			double T0 = 0.0, T1 = 1.0;
+			if (!OsdsTrackDetail::ClipToSquare(A, C, 1.0, T0, T1)) { Flush(); continue; }
+			if (T0 > 0.0 || Row.Points.IsEmpty()) { Flush(); Row.Points.Add(FMath::Lerp(A, C, T0)); }
+			Row.Points.Add(FMath::Lerp(A, C, T1));
+			if (T1 < 1.0) Flush();
+		}
+		Flush();
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWebOvalSeam, "OSDS.World.SeamWeb.OvalSeam", OsdsWebJoinTest::Flags)
+bool FOsdsWebOvalSeam::RunTest(const FString& Parameters)
+{
+	using namespace OsdsWebJoinTest;
+	// Every bundled oval, the two Tiles where its lap crosses their edge at the smallest angle: each draws the lap up to a line
+	// square to it, so a long wedge of each Tile is the other one's lap. A road course comes from the infield onto the lap
+	// there, as at Kansas (its lines, its shoulders and the ground lay across the banking, 2026-12-22). On the racing surface
+	// only the lap: no ground at it or over it, no shoulder, no other road's paving, no line but its own at its edges.
+	// Three ways: the lap on the curated line; the lap 1 m either side of it over 40 m, as the map's own line wanders
+	// (Talladega 1.14 m within a wedge); and with the paved apron (osds.World.OvalApron) on.
+	struct FCase { const TCHAR* Name; double WanderM; int32 Apron; };
+	const FCase Cases[] = { { TEXT("on its line"), 0.0, 0 }, { TEXT("wandering"), 1.0, 0 }, { TEXT("with an apron"), 0.0, 1 } };
+	constexpr double EdgeM = 1.6; // the lap's own edge lines (a double one ends 0.71 m in), and the 0.8 m its edge may lie off the curated one (estimate)
+	IConsoleVariable* TracksVar = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.SeamWeb.Tracks"));
+	IConsoleVariable* ApronVar = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.OvalApron"));
+	if (!TestNotNull(TEXT("the tracks' switch"), TracksVar) || !TestNotNull(TEXT("the apron's switch"), ApronVar)) return false;
+	const int32 TracksWas = TracksVar->GetInt(), ApronWas = ApronVar->GetInt();
+	FSwitches S(1);
+	TracksVar->Set(1, ECVF_SetByCode);
+	int32 Ovals = 0;
+	for (const FOsdsTrack& Track : OsdsTracks::All())
+	{
+		// A road course on an oval has the oval's own centre: the world lays the first of the two there.
+		if (!Track.bBanked || OsdsTracks::Near(Track.CentreLon, Track.CentreLat) != &Track) continue;
+		const FVector2d StartF = OsdsGeo::LonLatToTile(Track.StartLon, Track.StartLat);
+		const FIntPoint Home(FMath::FloorToInt(StartF.X), FMath::FloorToInt(StartF.Y));
+		const double SideM = OsdsGeo::TileSizeMetres(Track.StartLat);
+		FOsdsTrackFrame HomeFrame;
+		if (!TestTrue(Track.Id + TEXT(": a frame"), OsdsTracks::MakeFrame(Track, Home, SideM, HomeFrame))) continue;
+		const int32 N = HomeFrame.Loop.Num() - 1;
+		const double Half = 0.5 * FMath::Max(Track.WidthM, 1.0);
+		auto Global = [&](int32 K, double OutM)
+		{
+			K = (K % N + N) % N;
+			return FVector2d(Home.X, Home.Y) + (HomeFrame.Loop[K] + HomeFrame.Out[K] * (HomeFrame.MappedOut[K] + OutM)) / SideM;
+		};
+		auto TileOf = [](const FVector2d& G) { return FIntPoint(FMath::FloorToInt(G.X), FMath::FloorToInt(G.Y)); };
+		// How many of the loop's 5 m steps from a crossing its line stays in the crossing's two Tiles, up to 41.
+		auto Stay = [&](int32 K, int32 Step, const FIntPoint& One, const FIntPoint& Two)
+		{
+			int32 Count = 0;
+			for (; Count <= 40; ++Count)
+			{
+				const FIntPoint At = TileOf(Global(K + Step * Count, 0.0));
+				if (At != One && At != Two) break;
+			}
+			return Count;
+		};
+		int32 Crossing = INDEX_NONE, Before = 0, After = 0;
+		double Least = 2.0;
+		for (int32 K = 0; K < N; ++K)
+		{
+			const FVector2d A = Global(K, 0.0), C = Global(K + 1, 0.0);
+			const FIntPoint D = TileOf(C) - TileOf(A);
+			if (FMath::Abs(D.X) + FMath::Abs(D.Y) != 1) continue;
+			const int32 Back = Stay(K, -1, TileOf(A), TileOf(C)), On = Stay(K, 1, TileOf(A), TileOf(C));
+			if (FMath::Min(Back, On) < 12) continue; // a third Tile's lap would lie in what is looked at
+			const FVector2d Way = (C - A).GetSafeNormal();
+			const double Slant = FMath::Abs(D.X != 0 ? Way.X : Way.Y);
+			if (Slant < Least) { Least = Slant; Crossing = K; Before = Back / 2; After = On / 2; }
+		}
+		if (Crossing == INDEX_NONE) { AddInfo(Track.Id + TEXT(": no crossing with 60 m of lap either side in its two Tiles")); continue; }
+		++Ovals;
+		const FIntPoint Ids[2] = { TileOf(Global(Crossing, 0.0)), TileOf(Global(Crossing + 1, 0.0)) };
+		for (const FCase& Case : Cases)
+		{
+		ApronVar->Set(Case.Apron, ECVF_SetByCode);
+		TArray<FVector2d> Lap, Course;
+		// The loop's vertices lie 5 m apart: a wave of 80 m, nothing at the crossing, the lap's own line again 160 m from it.
+		for (int32 K = 0; K <= N; ++K)
+		{
+			int32 From = ((K - Crossing) % N + N) % N;
+			if (From > N / 2) From -= N;
+			Lap.Add(Global(K, FMath::Abs(From) < 32 ? Case.WanderM * FMath::Sin(2.0 * UE_DOUBLE_PI * From / 16.0) : 0.0));
+		}
+		for (int32 O = -30; O <= 5; ++O) Course.Add(Global(Crossing + O, -FMath::Clamp((5 - O) / 25.0, 0.0, 1.0) * 14.0));
+		TMap<FIntPoint, TSharedRef<FOsdsTileBuild>> Built;
+		FOsdsTrackFrame Frames[2];
+		for (int32 Which = 0; Which < 2; ++Which)
+		{
+			const bool bFrame = OsdsTracks::MakeFrame(Track, Ids[Which], SideM, Frames[Which]);
+			const TSharedPtr<const FOsdsTrackSurface> Surface = bFrame ? OsdsTracks::SurfaceFor(Frames[Which]) : nullptr;
+			if (!TestTrue(Track.Id + TEXT(": a Tile frame and bundled heights"), Surface.IsValid()))
+			{
+				ApronVar->Set(ApronWas, ECVF_SetByCode);
+				TracksVar->Set(TracksWas, ECVF_SetByCode);
+				return false;
+			}
+			double Low = 0.0, Weight = 0.0;
+			OsdsTracks::SurfaceAt(Frames[Which], *Surface, (Global(Crossing, -Half) - FVector2d(Ids[Which].X, Ids[Which].Y)) * SideM, Low, Weight);
+			FOsdsTileData Data;
+			Data.Id = Ids[Which];
+			Data.Grid = 32;
+			Data.Heights.Init(static_cast<float>(Low - 0.2), (Data.Grid + 1) * (Data.Grid + 1));
+			AddRaceway(Data, TEXT(""), Track.WidthM, Lap);
+			AddRaceway(Data, TEXT("Road Course"), Track.WidthM, Course);
+			const TArray<FOsdsSeamEnd> Contracts = OsdsTileBuilder::NeighbourContracts(Ids[Which], SideM, [&Built](const FIntPoint& P) -> const FOsdsTileBuild*
+			{
+				const TSharedRef<FOsdsTileBuild>* Found = Built.Find(P);
+				return Found ? &Found->Get() : nullptr;
+			});
+			Built.Add(Ids[Which], OsdsTileBuilder::Build(Data, SideM, Contracts));
+		}
+
+		// Lines and shoulders well inside the lap's edges, in either Tile's drawing (also what it draws past its own edge).
+		double PaintM2 = 0.0, ShoulderM2 = 0.0;
+		for (int32 Which = 0; Which < 2; ++Which)
+		{
+			const FOsdsTrackFrame& Frame = Frames[Which];
+			auto OnLap = [&](const FVector2d& P)
+			{
+				if (FVector2d::Distance(P, Frame.StartM) < Half + 15.0) return false; // the start line and its boxes
+				const double In = OsdsTracks::InFromBottomEdge(Frame, P);
+				return In < -EdgeM - Case.WanderM && In > -2.0 * Half + EdgeM + Case.WanderM;
+			};
+			const FOsdsTileBuild& B = *Built[Ids[Which]];
+			ShoulderM2 += StreetPavingM2(B, OnLap);
+			const FOsdsMeshData& M = B.Layer(ELayer::Paint);
+			for (int32 I = 0; I + 2 < M.Indices.Num(); I += 3)
+			{
+				const FVector2d A(M.Positions[M.Indices[I]]), C(M.Positions[M.Indices[I + 1]]), D(M.Positions[M.Indices[I + 2]]);
+				if (OnLap((A + C + D) / 300.0)) PaintM2 += 0.5e-4 * FMath::Abs(Cross(C - A, D - A));
+			}
+		}
+
+		// Both Tiles' faces together, up to 100 m either way of the crossing.
+		const FTop Road0(Built[Ids[0]]->Layer(ELayer::Asphalt)), Road1(Built[Ids[1]]->Layer(ELayer::Asphalt));
+		const FTop Ground0(Built[Ids[0]]->Layer(ELayer::Terrain)), Ground1(Built[Ids[1]]->Layer(ELayer::Terrain));
+		// Is P (Tile metres) on the lap as this Tile draws it, from its ribbon's stations: InM or more inside its edges and up to PastM past its ends?
+		auto OnDrawnLap = [&](int32 Which, const FVector2d& P, double InM, double PastM)
+		{
+			for (const FOsdsRibbon& R : Built[Ids[Which]]->Roads.Ribbons)
+			{
+				if (!R.bTrack || !R.Name.IsEmpty()) continue; // the road course has a name
+				for (int32 I = 0; I + 1 < R.St.Num(); ++I)
+				{
+					const FOsdsRibbonStation& A = R.St[I];
+					const FOsdsRibbonStation& C = R.St[I + 1];
+					const FVector2d D = C.C - A.C;
+					const double Len = D.Size();
+					if (Len < 1.e-3 || FVector2d::DistSquared(P, A.C) > FMath::Square(Len + A.HalfW + C.HalfW + PastM)) continue;
+					const double Along = FVector2d::DotProduct(P - A.C, D) / Len, T = FMath::Clamp(Along / Len, 0.0, 1.0);
+					if (Along < (I == 0 ? -PastM : 0.0) || Along > Len + (I + 2 == R.St.Num() ? PastM : 0.0)) continue;
+					if (FMath::Abs(Cross(D, P - A.C)) / Len <= FMath::Lerp(static_cast<double>(A.HalfW), static_cast<double>(C.HalfW), T) - InM) return true;
+				}
+			}
+			return false;
+		};
+		TArray<double> Hs;
+		int32 Samples = 0, Raw = 0, Over = 0, Foreign = 0;
+		FString OverAt;
+		for (int32 O = -Before; O <= After; ++O)
+		for (double OutM = -Half - (Case.Apron ? 5.5 : Case.WanderM); OutM <= Half + Case.WanderM; OutM += 0.2)
+		{
+			const FVector2d G = Global(Crossing + O, OutM);
+			const FIntPoint Id = TileOf(G);
+			if (Id != Ids[0] && Id != Ids[1]) continue; // a corner's third Tile is not built here
+			FVector2d At[2];
+			for (int32 Which = 0; Which < 2; ++Which) At[Which] = (G - FVector2d(Ids[Which].X, Ids[Which].Y)) * SideM;
+			// Up to 0.2 m from the edges it is drawn with; with the apron on, what is paved inside its bottom edge too, past the road course's end.
+			const bool bOnLap = OnDrawnLap(0, At[0], 0.2, 0.0) || OnDrawnLap(1, At[1], 0.2, 0.0);
+			if (!bOnLap && !(Case.Apron && OutM < -Half && O > 8)) continue;
+			// Where only one Tile draws the lap the other has no paving (its own lap's end lies up to 0.3 m over it; estimate).
+			for (int32 Which = 0; Which < 2; ++Which)
+			{
+				if (!OnDrawnLap(1 - Which, At[1 - Which], 0.5 + Case.WanderM, 0.0) || OnDrawnLap(Which, At[Which], -0.5, 0.3)) continue;
+				(Which == 0 ? Road0 : Road1).At(At[Which] * 100.0, Hs);
+				Foreign += Hs.Num();
+			}
+			double Lowest = TNumericLimits<double>::Max(), Ground = TNumericLimits<double>::Lowest();
+			for (int32 Which = 0; Which < 2; ++Which)
+			{
+				const FVector2d P = At[Which] * 100.0;
+				(Which == 0 ? Road0 : Road1).At(P, Hs);
+				for (double H : Hs) Lowest = FMath::Min(Lowest, H);
+				(Which == 0 ? Ground0 : Ground1).At(P, Hs);
+				for (double H : Hs) Ground = FMath::Max(Ground, H);
+			}
+			++Samples;
+			if (Lowest == TNumericLimits<double>::Max()) { Raw += bOnLap ? 1 : 0; continue; }
+			if (Ground > Lowest - 2.0 && Over++ == 0) OverAt = FString::Printf(TEXT("Tile %d_%d, %.1f m out from the line, %.1f cm over"), Id.X, Id.Y, OutM, Ground - Lowest);
+		}
+		const FString What = FString::Printf(TEXT("%s, the lap %s, Tiles %d_%d and %d_%d, %.0f degrees: %d samples, ground at the lap or over it %d (%s), no paving %d, other paving %d; foreign lines %.3f m2, shoulders %.3f m2"), *Track.Id, Case.Name,
+			Ids[0].X, Ids[0].Y, Ids[1].X, Ids[1].Y, FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(Least, 0.0, 1.0))), Samples, Over, *OverAt, Raw, Foreign, PaintM2, ShoulderM2);
+		AddInfo(What);
+		TestTrue(What, Samples > 200 && Over == 0 && Raw == 0 && Foreign == 0 && PaintM2 <= 0.01 && ShoulderM2 <= 0.05);
+		}
+	}
+	TestTrue(FString::Printf(TEXT("ovals looked at (%d)"), Ovals), Ovals >= 15);
+	ApronVar->Set(ApronWas, ECVF_SetByCode);
+	TracksVar->Set(TracksWas, ECVF_SetByCode);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWebOvalApron, "OSDS.World.SeamWeb.OvalApron", OsdsWebJoinTest::Flags)
+bool FOsdsWebOvalApron::RunTest(const FString& Parameters)
+{
+	using namespace OsdsWebJoinTest;
+	// osds.World.OvalApron 1: paved from the lap's bottom edge in, in the lap's own surface kind, level with it. 0: as before.
+	IConsoleVariable* ApronVar = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.OvalApron"));
+	IConsoleVariable* TracksVar = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.SeamWeb.Tracks"));
+	if (!TestNotNull(TEXT("the apron's switch"), ApronVar) || !TestNotNull(TEXT("the tracks' switch"), TracksVar)) return false;
+	const int32 ApronWas = ApronVar->GetInt(), TracksWas = TracksVar->GetInt();
+	FSwitches S(1);
+	TracksVar->Set(1, ECVF_SetByCode);
+	for (const TCHAR* TrackId : { TEXT("bristol"), TEXT("daytona"), TEXT("kansas") })
+	{
+		const FOsdsTrack* Track = OsdsTracks::Find(TrackId);
+		if (!TestNotNull(FString::Printf(TEXT("%s: curated"), TrackId), Track)) continue;
+		const FVector2d TileF = OsdsGeo::LonLatToTile(Track->StartLon, Track->StartLat);
+		FOsdsTileData Data;
+		Data.Id = FIntPoint(FMath::FloorToInt(TileF.X), FMath::FloorToInt(TileF.Y));
+		const double SideM = OsdsGeo::TileSizeMetres(Track->StartLat);
+		FOsdsTrackFrame Frame;
+		if (!TestTrue(FString::Printf(TEXT("%s: a frame"), TrackId), OsdsTracks::MakeFrame(*Track, Data.Id, SideM, Frame))) continue;
+		const TSharedPtr<const FOsdsTrackSurface> Surface = OsdsTracks::SurfaceFor(Frame);
+		if (!TestTrue(FString::Printf(TEXT("%s: bundled heights"), TrackId), Surface.IsValid())) continue;
+		const int32 N = Frame.Loop.Num() - 1;
+		const double Half = 0.5 * FMath::Max(Track->WidthM, 1.0);
+		auto At = [&](int32 K, double In) { K = (K % N + N) % N; return Frame.Loop[K] + Frame.Out[K] * (Frame.MappedOut[K] - Half - In); };
+		TArray<FVector2d> Lap;
+		for (int32 K = 0; K <= N; ++K) Lap.Add(FVector2d(Data.Id.X, Data.Id.Y) + At(K, -Half) / SideM);
+		double Low = 0.0, Weight = 0.0;
+		OsdsTracks::SurfaceAt(Frame, *Surface, Frame.StartM, Low, Weight);
+		Data.Grid = 32;
+		Data.Heights.Init(static_cast<float>(Low - 3.0), (Data.Grid + 1) * (Data.Grid + 1));
+		AddRaceway(Data, TEXT(""), Track->WidthM, Lap);
+		for (const int32 On : { 0, 1 })
+		{
+			ApronVar->Set(On, ECVF_SetByCode);
+			const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, SideM);
+			TestEqual(FString::Printf(TEXT("%s, apron %d: one surface type per road face"), TrackId, On), B->AsphaltSurface.Num(), B->Layer(ELayer::Asphalt).Indices.Num() / 3);
+			const FTop Road(B->Layer(ELayer::Asphalt)), Ground(B->Layer(ELayer::Terrain));
+			TArray<double> Hs, Gs;
+			int32 Samples = 0, Paved = 0, Buried = 0;
+			double OffCm = 0.0;
+			for (int32 K = 0; K < N; ++K)
+			{
+				const FVector2d Mid = At(K, -Half);
+				if (FMath::Min(Mid.X, Mid.Y) < 40.0 || FMath::Max(Mid.X, Mid.Y) > SideM - 40.0) continue;
+				for (double In = 3.5; In <= 4.5; In += 0.25) // past the lap's own 2.7 m of shoulder, short of the 6 m apron's end
+				{
+					double Z = 0.0, W = 0.0;
+					const FVector2d P = At(K, In);
+					if (!OsdsTracks::SurfaceAt(Frame, *Surface, P, Z, W) || W < 0.999) continue;
+					++Samples;
+					Road.At(P * 100.0, Hs);
+					Ground.At(P * 100.0, Gs);
+					if (Hs.IsEmpty()) continue;
+					++Paved;
+					OffCm = FMath::Max(OffCm, FMath::Abs(FMath::Max(Hs) - Z * 100.0));
+					for (double H : Gs) Buried += H > FMath::Max(Hs) + 0.5 ? 1 : 0;
+				}
+			}
+			const FString What = FString::Printf(TEXT("%s, apron %d: %d samples, %d paved, %.2f cm off the oval's surface, ground over it %d"), TrackId, On, Samples, Paved, OffCm, Buried);
+			AddInfo(What);
+			TestTrue(What, Samples > 50 && (On ? Paved == Samples && OffCm <= 5.0 && Buried == 0 : Paved == 0));
+		}
+	}
+	ApronVar->Set(ApronWas, ECVF_SetByCode);
 	TracksVar->Set(TracksWas, ECVF_SetByCode);
 	return true;
 }
