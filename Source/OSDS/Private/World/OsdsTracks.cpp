@@ -21,11 +21,11 @@ namespace
 	TAutoConsoleVariable<int32> CVarOvalRules(TEXT("osds.World.OvalRules"), 0,
 		TEXT("1: on a banked oval only the lap owns the ground; pit links, road courses and streets yield to it. 0 (default): as in 4.2. Read when a Tile is built."));
 
-	// Off (4.3, #289): a Tile's edge keeps the source ground, so the shelf had a notch at every Seam (and the stands on
-	// it dipped), and roads and buildings beside the wall kept the source height and stood in pits. Raising the Seam too
-	// needs the roads of the Tile next door, which a Tile build does not have. OSDS.World.Tracks.ShelfBuiltTiles measures it.
-	TAutoConsoleVariable<int32> CVarOvalShelf(TEXT("osds.World.OvalShelf"), 0,
-		TEXT("1: outside a banked oval's wall the ground stays level to the stands, then eases down; not finished (notches at Tile edges, roads and buildings beside it in pits). 0 (default): as before 4.3. Read when a Tile is built."));
+	// #289: the shelf is part of the source ground (OsdsTileBuilder::ShelveOval), laid before anything is built. It comes
+	// from the bundled heights alone, so a Tile's edge gets it in both Tiles, and roads and buildings beside the wall stand
+	// on it. Laid on the finished ground instead, it had a notch at every Seam and left them in pits.
+	TAutoConsoleVariable<int32> CVarOvalShelf(TEXT("osds.World.OvalShelf"), 1,
+		TEXT("1 (default): outside a banked oval's wall the ground stays level to the stands, then eases down to the ground there. 0: the run-off's fill alone, as in 4.2. Read when a Tile is built."));
 
 	double Smooth01(double T)
 	{
@@ -567,6 +567,9 @@ namespace
 	constexpr double ApronGroundM = 8.0;         // the ground inside the bottom edge takes it fully this far (Bristol's pit lane: 6 m; estimate)
 	constexpr double SurfaceEdgeSlackM = 1.0;
 	constexpr double ShelfHoldM = 7.0;           // outside the top edge the ground stays level this far: the wall and the walkway before the stands (estimate)
+	constexpr double ShelfUnderM = 0.03;        // the shelf lies this far under the top edge (the tile builder's OuterGapM)
+	constexpr double ShelfInM = 3.5;            // ... and goes on this far in under the banking, over a ground cell's diagonal (3.1 m), so no ground face beside the wall hangs down to the ground under the track
+	constexpr double ShelfInUnderM = 0.15;      // ... this far under it, as the ground under every road (the tile builder's road cap)
 	constexpr double ShelfEaseM = 28.0;          // ... then eases to the ground there over this: Talladega's 9 m high bank at about 1:2 (estimate)
 
 	/**
@@ -844,6 +847,29 @@ bool OsdsTracks::ShelfAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& 
 	if (!TopEdgeAt(Frame, Surface, P, OutZ, Past)) return false;
 	OutWeight = 1.0 - Smooth01((Past - ShelfHoldM) / ShelfEaseM);
 	return OutWeight > 0.0;
+}
+
+bool OsdsTracks::ShelfGroundAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& Surface, const FVector2d& P, double GroundZ, double& OutZ)
+{
+	OutZ = GroundZ;
+	double Z = 0.0, W = 0.0;
+	if (ShelfAt(Frame, Surface, P, Z, W))
+	{
+		OutZ = FMath::Lerp(GroundZ, Z - ShelfUnderM, W);
+		return true;
+	}
+	if (!Frame.Track) return false;
+	const double Past = -InFromBottomEdge(Frame, P) - FMath::Max(Frame.Track->WidthM, 1.0);
+	if (Past > 0.0 || Past < -ShelfInM || !SurfaceAt(Frame, Surface, P, Z, W) || W < 0.999) return false;
+	OutZ = Z - ShelfInUnderM;
+	return true;
+}
+
+double OsdsTracks::ShelfReachM(const FOsdsTrackFrame& Frame)
+{
+	double Reach = 0.0;
+	for (const double Out : Frame.MappedOut) Reach = FMath::Max(Reach, FMath::Abs(Out));
+	return Reach + (Frame.Track ? 0.5 * FMath::Max(Frame.Track->WidthM, 1.0) : 0.0) + ShelfHoldM + ShelfEaseM;
 }
 
 bool OsdsTracks::OvalRulesOn()

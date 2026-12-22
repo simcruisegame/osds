@@ -15,6 +15,7 @@
 #include "World/OsdsGeo.h"
 #include "World/OsdsRoadNetwork.h"
 #include "World/OsdsTileData.h"
+#include "World/OsdsTracks.h"
 #include "World/OsdsCarlaCatalog.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
@@ -805,6 +806,133 @@ namespace OsdsTileDetail
 		if (!Near) return false;
 		for (const int32 Index : *Near) if (!(bAtGround && Overhead[Index]) && Boxes[Index].IsInside(P) && PointInRing(Rings[Index], P)) return true;
 		return false;
+	}
+
+	FGroundPlan::FGroundPlan(const FContext& X) : B(X.B), Wall(X), IsWater(X.IsWater), IsPath(X.IsPavedPath)
+	{
+		for (const TArray<FVector2d>& RingU : X.B.ParkingRings)
+		{
+			if (RingU.Num() < 3) continue;
+			TArray<FVector2d>& Ring = Parking.Add_GetRef(RingU);
+			for (FVector2d& P : Ring) P *= X.Side;
+			ParkingBoxes.Add(FBox2d(Ring));
+		}
+		for (int32 d = 0; d < X.B.Drives.Num(); ++d)
+		{
+			const FBox2d Box = FBox2d(X.B.Drives[d].Corners()).ExpandBy(3.0); // the widest margin a caller asks with
+			const FIntPoint First = WallCell(Box.Min), Last = WallCell(Box.Max);
+			for (int32 Y = First.Y; Y <= Last.Y; ++Y)
+			for (int32 Xc = First.X; Xc <= Last.X; ++Xc) DriveCells.FindOrAdd(FIntPoint(Xc, Y)).Add(d);
+		}
+		SetupMs = (FPlatformTime::Seconds() - BornS) * 1000.0;
+	}
+
+	bool FGroundPlan::OnDriveAt(const FVector2d& P, double MarginM) const
+	{
+		const TArray<int32>* Near = DriveCells.Find(WallCell(P));
+		return Near && Near->ContainsByPredicate([&](int32 d) { return B.Drives[d].DistanceM(P) <= FMath::Min(MarginM, 3.0); });
+	}
+
+	bool FGroundPlan::OnParkingAt(const FVector2d& P) const
+	{
+		for (int32 k = 0; k < Parking.Num(); ++k) if (ParkingBoxes[k].IsInside(P) && PointInRing(Parking[k], P)) return true;
+		return false;
+	}
+
+	FGroundPlan::FAt FGroundPlan::At(const FVector2d& P, double NearZ) const
+	{
+		constexpr double LevelM = 1.5; // surfaces this near are one level (the Seam Web's LevelCm, StandingHeightAt's window)
+		FAt Out;
+		bool bRoad = false;
+		Out.HeightM = B.StandingHeightAt(P, NearZ, &bRoad);
+		double OvalZ = 0.0, OvalW = 0.0;
+		FOsdsRoadHit Hit;
+		if (B.Roads.OvalApronAt(P, OvalZ, OvalW) && OvalW >= 0.999 && FMath::Abs(OvalZ - NearZ) < LevelM)
+		{
+			Out.Owner = OsdsTracks::InFromBottomEdge(*B.Roads.OvalFrame, P) < 0.0 ? EGroundOwner::Track : EGroundOwner::Pit;
+		}
+		else if (B.Roads.FindCarriageway(P, Hit, INDEX_NONE, 0.0, MIN_int32, NearZ, LevelM, LevelM))
+		{
+			const FOsdsRibbon* R = B.Roads.Ribbons.IsValidIndex(Hit.Ribbon) ? &B.Roads.Ribbons[Hit.Ribbon] : nullptr;
+			Out.Owner = !R || !R->bTrack ? EGroundOwner::Street : R->bPit ? EGroundOwner::Pit : EGroundOwner::Track;
+		}
+		else if (bRoad) Out.Owner = EGroundOwner::Street;
+		else if (Wall.ContainsAtGround(P)) Out.Owner = EGroundOwner::Building;
+		else if (OnDriveAt(P, 0.0)) Out.Owner = EGroundOwner::Driveway;
+		else if (OnParkingAt(P)) Out.Owner = EGroundOwner::Parking;
+		else if (IsWater && IsWater(P)) Out.Owner = EGroundOwner::Water;
+		else if (IsPath && IsPath(P)) Out.Owner = EGroundOwner::Path;
+		return Out;
+	}
+
+	const TCHAR* FGroundPlan::WhyNot(const FVector2d& P, double MarginM, uint8 Allow) const
+	{
+		const uint64 Started = FPlatformTime::Cycles64();
+		const TCHAR* Why = Ask(P, MarginM, Allow);
+		AskCycles += FPlatformTime::Cycles64() - Started;
+		++Asked;
+		if (Why)
+		{
+			TPair<const TCHAR*, int32>* Row = Refused.FindByPredicate([Why](const TPair<const TCHAR*, int32>& R) { return R.Key == Why; });
+			if (!Row) Row = &Refused.Emplace_GetRef(Why, 0);
+			++Row->Value;
+		}
+		return Why;
+	}
+
+	const TCHAR* FGroundPlan::Ask(const FVector2d& P, double MarginM, uint8 Allow) const
+	{
+		static const TCHAR* const Road = TEXT("road"), * const Drive = TEXT("driveway"), * const Lot = TEXT("car park");
+		static const TCHAR* const InWall = TEXT("building"), * const Wet = TEXT("water"), * const Path = TEXT("path");
+		if (!(Allow & NoWater) && IsWater && IsWater(P)) return Wet;
+		if ((Allow & OffPath) && IsPath && IsPath(P)) return Path;
+		// Any height: nothing by rule stands under a bridge either, as before.
+		if (!B.Roads.CanStandAt(P, MarginM, !(Allow & AtTileEdge))) return Road;
+		if (Wall.Contains(P)) return InWall;
+		if (!FOsdsRoadNetwork::StandRuleOn()) return nullptr; // OSDS_NO_STAND_RULE=1
+		if (!(Allow & OnDrive) && OnDriveAt(P, MarginM)) return Drive;
+		if (!(Allow & OnParking) && OnParkingAt(P)) return Lot;
+		// A junction's corner and a paved shoulder are road too, and in no ribbon: the faces as drawn.
+		if (B.TerrainN > 0)
+		{
+			bool bRoad = false;
+			B.StandingHeightAt(P, B.TerrainHeightAt(P), &bRoad);
+			if (bRoad) return Road;
+		}
+		return nullptr;
+	}
+
+	int32 FGroundPlan::CountOnPaving(FString& OutFirst) const
+	{
+		int32 Count = 0;
+		auto Look = [&](const FVector2d& P, const FString& What, bool bMapped)
+		{
+			const EGroundOwner Owner = At(P, B.TerrainHeightAt(P)).Owner;
+			const bool bOwn = Owner == EGroundOwner::Driveway || Owner == EGroundOwner::Parking;
+			if (Owner < EGroundOwner::Parking || Owner > EGroundOwner::Track || (bMapped && bOwn)) return;
+			if (Count++ == 0) OutFirst = FString::Printf(TEXT("%s at (%.1f, %.1f) m on %s"), *What, P.X, P.Y, Owner == EGroundOwner::Driveway ? TEXT("a driveway") : Owner == EGroundOwner::Parking ? TEXT("a car park") : TEXT("a road"));
+		};
+		for (const FOsdsStreetPiece& Q : B.StreetPieces) if (Q.Kind != TEXT("driveway")) Look(Q.P, Q.Kind.ToString(), Q.bMapped);
+		for (const FVector& P : B.SignPointsCm) Look(FVector2d(P.X, P.Y) * 0.01, TEXT("sign"), false);
+		for (const FVector& P : B.LampBasesCm) Look(FVector2d(P.X, P.Y) * 0.01, TEXT("lamp"), true); // the map puts lamps in car parks
+		for (const FOsdsPalmInstance& I : B.PalmInstances) Look(FVector2d(I.LocationCm.X, I.LocationCm.Y) * 0.01, TEXT("palm"), false);
+		return Count;
+	}
+
+	void FGroundPlan::Log() const
+	{
+		FString First, Why;
+		const int32 Bad = CountOnPaving(First);
+		for (const TPair<const TCHAR*, int32>& R : Refused) Why += FString::Printf(TEXT(", %s %d"), R.Key, R.Value);
+		UE_LOG(LogTemp, Display, TEXT("OSDS tile %s: ground plan: %.1f ms to set up, %.1f ms for %d questions (refused%s); %d things on paving%s%s"), *OsdsTileName(B.Tile), SetupMs,
+			FPlatformTime::ToMilliseconds64(AskCycles), Asked, Why.IsEmpty() ? TEXT(" none") : *Why, Bad, Bad ? TEXT(", first a ") : TEXT(""), *First);
+	}
+
+	TSharedRef<const FGroundPlan> GroundPlan(const FContext& X)
+	{
+		if (X.Plan.IsValid()) return X.Plan.ToSharedRef();
+		const TSharedRef<FGroundPlan> Own = MakeShared<FGroundPlan>(X);
+		return Own;
 	}
 
 	FSignStyle SignStyleFor(const FString& K)
@@ -3209,7 +3337,7 @@ namespace OsdsTileDetail
 		const float Weight = X.Cells ? X.Cells->SpeciesWeight(TEXT("cocos_nucifera")) : 1.0f;
 		if (!IsCoconutPalmRegion(X.LatDeg, X.LonDeg) || Weight <= 0.0f || CVarPalms.GetValueOnAnyThread() == 0) return;
 		FOsdsTileBuild& B = X.B;
-		const FOsdsRoadNetwork& Roads = B.Roads;
+		const TSharedRef<const FGroundPlan> Plan = GroundPlan(X);
 
 		// Lummus Park and the city's lawns: coconut palms about 10 m apart, never on a
 		// path, a road or its first 2.5 m, in water or a building. Each is an instance of
@@ -3223,10 +3351,7 @@ namespace OsdsTileDetail
 			const uint32 H = Hash(TileHash, static_cast<uint32>(gy * 4099 + gx));
 			if (Unit(H) > 0.42 * Weight) continue;
 			const FVector2d P((gx + 0.5 + 0.7 * (Unit(Hash(H, 1)) - 0.5)) * Spacing, (gy + 0.5 + 0.7 * (Unit(Hash(H, 2)) - 0.5)) * Spacing);
-			if (!X.IsVegetation(P) || X.IsPavedPath(P) || X.IsWater(P)) continue;
-			FOsdsRoadHit Hit;
-			if (Roads.FindCarriageway(P, Hit, INDEX_NONE, 2.5)) continue;
-			if (IsInsideBuilding(X.Data, X.Side, P)) continue;
+			if (!X.IsVegetation(P) || !Plan->MayStand(P, 2.5, FGroundPlan::AtTileEdge | FGroundPlan::OffPath)) continue;
 			// Coconut palms lean, mostly away from the trade wind toward the land.
 			FOsdsPalmInstance Palm;
 			Palm.LocationCm = Cm3(P, B.TerrainHeightAt(P));
@@ -3255,6 +3380,7 @@ namespace OsdsTileDetail
 		const double Density = (Band == TEXT("dry") ? 0.25 : Band == TEXT("tropic") ? 0.8 : Band == TEXT("south") ? 0.9 : 1.0)
 			* FMath::Clamp(FoliageScale ? static_cast<double>(FoliageScale->GetFloat()) : 1.0, 0.25, 2.0);
 		const FOsdsRoadNetwork& Roads = X.B.Roads;
+		const TSharedRef<const FGroundPlan> Plan = GroundPlan(X);
 		constexpr int32 MaxInstances = 9000;
 		for (int32 r = 0; r < Roads.Ribbons.Num(); ++r)
 		{
@@ -3285,13 +3411,11 @@ namespace OsdsTileDetail
 						: OsdsRoadSection::RuralShoulderM + (bBush ? 1.5 + 6.0 * Unit(Hash(H, 3)) : 0.65 + 4.5 * Unit(Hash(H, 3))));
 					const FVector2d P = A.C + A.T * Along + A.R * (SideSign * Out);
 					if (P.X < 0.5 || P.Y < 0.5 || P.X > X.Side - 0.5 || P.Y > X.Side - 0.5) continue;
-					FOsdsRoadHit Hit;
 					// Check the actual bend as well as the source station. Allow for a model's
 					// spread beyond its root (estimated radii from the verge models).
 					const double Setback = OsdsRoadSection::RuralShoulderM + (bBush ? 1.5 : 0.65);
-					if (Roads.FindCarriageway(P, Hit, INDEX_NONE, Setback)) continue;
-					// Every verge but water, paths and buildings: rural roads cross fields with no mapped land cover.
-					if ((X.IsWater && X.IsWater(P)) || (X.IsPavedPath && X.IsPavedPath(P)) || IsInsideBuilding(X.Data, X.Side, P)) continue;
+					// Every verge but water, paths, drives and buildings: rural roads cross fields with no mapped land cover.
+					if (!Plan->MayStand(P, Setback, FGroundPlan::AtTileEdge | FGroundPlan::OffPath)) continue;
 					const TArray<int32>& Pool = bBush ? Bushes : Grass;
 					if (Pool.IsEmpty()) continue;
 					const int32 Entry = Pool[Hash(H, 4) % Pool.Num()];
@@ -3364,25 +3488,7 @@ namespace OsdsTileDetail
 		if (Dry.IsEmpty()) Dry = Tufts;
 		if (Tufts.IsEmpty() && Pebbles.IsEmpty()) return 0;
 
-		// Buildings binned once (a 16 x 16 grid of their boxes): the plain per-point test walks every building.
-		constexpr int32 Bins = 16;
-		TArray<TArray<int32>> BinRows; BinRows.SetNum(Bins * Bins);
-		for (int32 b = 0; b < X.Data.Buildings.Num(); ++b)
-		{
-			const FOsdsBuildingRow& Row = X.Data.Buildings[b];
-			if (Row.Ring.Num() < 3) continue;
-			FBox2d Box(Row.Ring);
-			const int32 X0 = FMath::Clamp(FMath::FloorToInt(Box.Min.X * Bins), 0, Bins - 1), X1 = FMath::Clamp(FMath::FloorToInt(Box.Max.X * Bins), 0, Bins - 1);
-			const int32 Y0 = FMath::Clamp(FMath::FloorToInt(Box.Min.Y * Bins), 0, Bins - 1), Y1 = FMath::Clamp(FMath::FloorToInt(Box.Max.Y * Bins), 0, Bins - 1);
-			for (int32 y = Y0; y <= Y1; ++y) for (int32 x = X0; x <= X1; ++x) BinRows[y * Bins + x].Add(b);
-		}
-		auto InBuilding = [&](const FVector2d& P)
-		{
-			const FVector2d U = P / X.Side;
-			const int32 Bx = FMath::Clamp(FMath::FloorToInt(U.X * Bins), 0, Bins - 1), By = FMath::Clamp(FMath::FloorToInt(U.Y * Bins), 0, Bins - 1);
-			for (const int32 b : BinRows[By * Bins + Bx]) if (PointInRing(X.Data.Buildings[b].Ring, U)) return true;
-			return false;
-		};
+		const TSharedRef<const FGroundPlan> Plan = GroundPlan(X);
 		auto MaskAt = [&](const FVector2d& P)
 		{
 			const int32 S = OsdsGroundMask::Size;
@@ -3445,7 +3551,7 @@ namespace OsdsTileDetail
 			}
 		}
 		int32 Added = 0;
-		int32 Skipped[4] = { 0, 0, 0, 0 };
+		int32 Skipped[3] = { 0, 0, 0 };
 		for (int32 j = 0; j < N; ++j)
 		for (int32 i = 0; i < N && Added < MaxScatter; ++i)
 		{
@@ -3477,10 +3583,8 @@ namespace OsdsTileDetail
 				else if (Roll < 0.32 && !Pebbles.IsEmpty()) Pool = &Pebbles;
 			}
 			else if (Roll < (bSand ? 0.08 : Photo == EPhoto::Grey ? 0.3 : 0.15) && !Pebbles.IsEmpty()) Pool = &Pebbles;
-			if (!Pool || Pool->IsEmpty()) { ++Skipped[3]; continue; }
-			FOsdsRoadHit Hit;
-			if (Roads.FindCarriageway(P, Hit, INDEX_NONE, 0.6)) { ++Skipped[1]; continue; }
-			if (InBuilding(P) || (X.IsPavedPath && X.IsPavedPath(P))) { ++Skipped[2]; continue; }
+			if (!Pool || Pool->IsEmpty()) { ++Skipped[2]; continue; }
+			if (!Plan->MayStand(P, 0.6, FGroundPlan::AtTileEdge | FGroundPlan::OffPath | FGroundPlan::NoWater)) { ++Skipped[1]; continue; }
 			const int32 Entry = (*Pool)[Hash(H, 4) % Pool->Num()];
 			const FOsdsCarlaEntry& E = Catalogue[Entry];
 			FOsdsPropInstance I;
@@ -3494,8 +3598,8 @@ namespace OsdsTileDetail
 			X.B.PropInstances.Add(I);
 			++Added;
 		}
-		UE_LOG(LogTemp, Display, TEXT("Ground scatter %d,%d: %d pieces (%s band; %d grid points left out: water %d, road %d, building or path %d, none drawn %d)"),
-			X.Data.Id.X, X.Data.Id.Y, Added, *Band, Skipped[0] + Skipped[1] + Skipped[2] + Skipped[3], Skipped[0], Skipped[1], Skipped[2], Skipped[3]);
+		UE_LOG(LogTemp, Display, TEXT("Ground scatter %d,%d: %d pieces (%s band; %d grid points left out: water or paved %d, ground taken %d, none drawn %d)"),
+			X.Data.Id.X, X.Data.Id.Y, Added, *Band, Skipped[0] + Skipped[1] + Skipped[2], Skipped[0], Skipped[1], Skipped[2]);
 		return Added;
 	}
 
@@ -3508,6 +3612,7 @@ namespace OsdsTileDetail
 		// Miami Beach's poles are light grey (as in the reference frame), the lanterns small drums.
 		const FLinearColor PoleColour = bDeco ? FLinearColor::FromSRGBColor(FColor(176, 180, 180)) : FLinearColor::FromSRGBColor(FColor(150, 152, 150));
 		const FLinearColor LensColour(1.0f, 0.86f, 0.68f);
+		const TSharedRef<const FGroundPlan> Ground = GroundPlan(X);
 		TArray<FVector2d> Stand; // every pole of the tile so far, tile m
 		int32 Mapped = 0, AtJunctions = 0, ByRule = 0, Refused = 0;
 
@@ -3516,8 +3621,8 @@ namespace OsdsTileDetail
 		{
 			if (Base2.X < 0.0 || Base2.Y < 0.0 || Base2.X > X.Side || Base2.Y > X.Side) return false;
 			for (const FVector2d& Q : Stand) { if (FVector2d::DistSquared(Q, Base2) < MinApartM * MinApartM) return false; }
-			// Never in a carriageway (any road's, a junction pad's, the shared CanStandAt rule), a building or water.
-			if (!Roads.CanStandAt(Base2) || IsInsideBuilding(X.Data, X.Side, Base2) || (X.IsWater && X.IsWater(Base2))) { ++Refused; return false; }
+			// A car park has its own lamps on the map.
+			if (!Ground->MayStand(Base2, 0.3, FGroundPlan::OnParking)) { ++Refused; return false; }
 			const float Seed = static_cast<float>(Unit(Hash(GetTypeHash(Base2.X * 10.0), GetTypeHash(Base2.Y * 10.0))));
 			FWriter W{ Props, Seed };
 			Kerb = B.StandingHeightAt(Base2, Kerb); // the lamp's height counts from the ground it stands on
@@ -3696,6 +3801,7 @@ namespace OsdsTileDetail
 		FOsdsTileBuild& B = X.B;
 		const FOsdsTileData& Data = X.Data;
 		FOsdsMeshData& Props = B.Layer(EOsdsTileLayer::Props);
+		const TSharedRef<const FGroundPlan> Plan = GroundPlan(X);
 		// Sand on the tile (land cover "sand" or "beach"), in metres, with boxes for a quick reject.
 		TArray<TArray<FVector2d>> Sand;
 		TArray<FBox2d> SandBox;
@@ -3765,9 +3871,7 @@ namespace OsdsTileDetail
 					const double S = Mark - Along;
 					if (S < 0.0 || S > Len) continue;
 					const FVector2d P = A + T * S + Land * (HalfW + 0.55);
-					if (IsInsideBuilding(Data, X.Side, P) || X.IsWater(P)) continue;
-					FOsdsRoadHit Hit;
-					if (B.Roads.FindCarriageway(P, Hit, INDEX_NONE, 1.0)) continue;
+					if (!Plan->MayStand(P, 1.0, FGroundPlan::AtTileEdge)) continue;
 					const double Z = B.TerrainHeightAt(P);
 					const FVector2d Face = -Land; // the bench looks over the path
 					const FVector2d S0 = P - T * 0.9, S1 = P + T * 0.9;
@@ -3784,9 +3888,7 @@ namespace OsdsTileDetail
 					const double S = Mark - Along;
 					if (S < 0.0 || S > Len) continue;
 					const FVector2d P = A + T * S - Land * (HalfW + 0.4);
-					if (IsInsideBuilding(Data, X.Side, P) || X.IsWater(P) || IsSand(P)) continue;
-					FOsdsRoadHit Hit;
-					if (B.Roads.FindCarriageway(P, Hit, INDEX_NONE, 1.0)) continue;
+					if (IsSand(P) || !Plan->MayStand(P, 1.0, FGroundPlan::AtTileEdge)) continue;
 					const double Z = B.TerrainHeightAt(P);
 					constexpr double PoleH = 4.2;
 					W.Slab(P - T * 0.06, P + T * 0.06, Rt, -0.06, 0.06, Z - 0.05, Z + PoleH, PoleC, Kind::Metal, 0.0, Z, true, false);

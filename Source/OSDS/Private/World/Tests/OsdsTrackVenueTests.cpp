@@ -383,26 +383,23 @@ bool FOsdsOvalCatchFenceTest::RunTest(const FString&)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsOvalShelfBuiltTest, "OSDS.World.Tracks.ShelfBuiltTiles", OsdsTrackVenueTest::Flags)
 bool FOsdsOvalShelfBuiltTest::RunTest(const FString&)
 {
-	// The ground outside Dover's wall in built tiles, on flat ground 3 m under the lowest of the loop, with a service
-	// road round the outside, its middle 19 m past the top edge. As the game ships it: beyond the run-off's fill (14 to
-	// 30 m past) no notch at a tile's edge, no bank beside the road, and 25 to 30 m out the ground is not lifted. No
-	// building is looked at. Nearer, the ground does have a notch at a tile's edge (the fill stops there, as in 4.2):
-	// it is reported at the stands' front, where the stands must cross it (OsdsTrackVenue::StandBaseM) without the
-	// dive and at one height in both tiles. The same is measured with osds.World.OvalShelf 1, not finished (#289), and
-	// only reported.
+	// The ground outside Dover's wall in built tiles, as shipped (#289): flat ground 3 m under the lowest of the loop, with
+	// a service road round the outside, its middle 19 m past the top edge. The shelf (OsdsTracks::ShelfAt) must be there
+	// on the tiles' edges too, the same from both, with the road on it and the stands on it. Before, the shelf was off, and
+	// with it on a tile's edge kept the flat ground (a notch of the bank's height) and the road stood in a pit.
 	using namespace OsdsTrackVenueTest;
 	constexpr double RoadM = 19.0;
 	const FOsdsTrack* Track = OsdsTracks::Find(TEXT("dover"));
 	if (!TestNotNull(TEXT("Dover"), Track)) return false;
 	struct FMeasure
 	{
-		double Notch = 0.0, Bank = 0.0, Lift = 0.0, FrontNotch = 0.0, StandStep = 0.0, StandApart = 0.0;
-		int32 Seam = 0, Road = 0, Far = 0, Front = 0, Shared = 0;
+		double Edge = 0.0, Inner = 0.0, Apart = 0.0, Road = 0.0, StandApart = 0.0, StandOff = 0.0, Most = 0.0;
+		int32 Edges = 0, Inners = 0, Shared = 0, Roads = 0, StandShared = 0;
 	};
-	auto Measure = [&](TArray<TArray<float>>& OutHeights)
+	auto Measure = [&]()
 	{
 		FMeasure M;
-		TMap<FIntPoint, double> BaseAt; // a stand's base on the tiles' edges, by place in thousandths of a tile
+		TMap<FIntPoint, double> GroundAt, BaseAt; // on the tiles' edges, by place in fine cells and in thousandths of a tile
 		for (const FIntPoint& Id : OsdsTracks::CourseTiles(*Track, 0.0))
 		{
 			const double Side = OsdsGeo::TileSizeMetres(OsdsGeo::TileRowLatitudeDeg(Id.Y));
@@ -413,7 +410,8 @@ bool FOsdsOvalShelfBuiltTest::RunTest(const FString&)
 			FOsdsTileData Data = TileAt(*Track, Id);
 			double Lowest = Surface->CentreZ[0];
 			for (const double Z : Surface->CentreZ) Lowest = FMath::Min(Lowest, Z);
-			Data.Heights.Init(static_cast<float>(Lowest - 3.0), (Data.Grid + 1) * (Data.Grid + 1));
+			const double Flat = Lowest - 3.0;
+			Data.Heights.Init(static_cast<float>(Flat), (Data.Grid + 1) * (Data.Grid + 1));
 			TArray<FVector2d> Way;
 			const int32 N = Frame.Loop.Num() - 1;
 			for (int32 k = 0; k <= N; ++k)
@@ -429,82 +427,84 @@ bool FOsdsOvalShelfBuiltTest::RunTest(const FString&)
 			AddRaceway(Data, Way, FString(), 4.6);
 			for (int32 r = FirstRow; r < Data.Roads.Num(); ++r) Data.Roads[r].Class = TEXT("service");
 			const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, Side);
-			OutHeights.Add(B->TerrainHeights);
+			// The shelf's own rule: the top edge's height, 3 cm under it, eased down to the flat ground.
+			auto Shelf = [&](const FVector2d& P, double& OutPast)
+			{
+				double Z = 0.0, W = 0.0;
+				OutPast = -OsdsTracks::InFromBottomEdge(Frame, P) - Track->WidthM;
+				return OsdsTracks::ShelfAt(Frame, *Surface, P, Z, W) ? FMath::Lerp(Flat, Z - 0.03, W) : Flat;
+			};
 			const int32 G = B->TerrainN, Stride = G + 1;
 			const double Cell = Side / G;
 			for (int32 j = 0; j <= G; ++j)
 			for (int32 i = 0; i <= G; ++i)
 			{
-				const int32 K = j * Stride + i;
-				const double Past = -OsdsTracks::InFromBottomEdge(Frame, FVector2d(i * Cell, j * Cell)) - Track->WidthM;
-				if (Past < 14.0 || Past > 30.0) continue; // nearer, the run-off's own fill
-				const double H = B->TerrainHeights[K], Over = H - B->NaturalHeights[K];
-				const bool bEdgeI = i == 0 || i == G, bEdgeJ = j == 0 || j == G;
-				if (bEdgeI != bEdgeJ)
+				double Past = 0.0;
+				const double Want = Shelf(FVector2d(i * Cell, j * Cell), Past);
+				if (Past < 0.5 || Past > 34.0) continue;
+				const double H = B->TerrainHeights[j * Stride + i];
+				M.Most = FMath::Max(M.Most, H - Flat);
+				if (i == 0 || i == G || j == 0 || j == G)
 				{
-					const int32 In = bEdgeI ? j * Stride + (i == 0 ? 1 : G - 1) : (j == 0 ? 1 : G - 1) * Stride + i;
-					M.Notch = FMath::Max(M.Notch, FMath::Abs(B->TerrainHeights[In] - H));
-					++M.Seam;
+					M.Edge = FMath::Max(M.Edge, FMath::Abs(H - Want));
+					++M.Edges;
+					const FIntPoint Key(Id.X * G + i, Id.Y * G + j);
+					if (const double* Other = GroundAt.Find(Key)) { M.Apart = FMath::Max(M.Apart, FMath::Abs(*Other - H)); ++M.Shared; }
+					else GroundAt.Add(Key, H);
 				}
-				const double Beside = FMath::Abs(Past - RoadM);
-				if (Beside >= 3.5 && Beside <= 5.0) { M.Bank = FMath::Max(M.Bank, FMath::Abs(Over)); ++M.Road; }
-				if (Past >= 25.0) { M.Lift = FMath::Max(M.Lift, Over); ++M.Far; }
+				// Past the track's shoulder and clear of the service road's own ground.
+				else if (Past >= 5.0 && Past <= 9.0) { M.Inner = FMath::Max(M.Inner, FMath::Abs(H - Want)); ++M.Inners; }
 			}
-			// A stand's front (7 to 8 m past the top edge) on the tile's edges, against the ground as far past the edge
-			// a cell and a half in along the track.
-			auto PastAt = [&](const FVector2d& P) { return -OsdsTracks::InFromBottomEdge(Frame, P) - Track->WidthM; };
+			for (const FOsdsRibbon& R : B->Roads.Ribbons)
+			{
+				if (!R.bService) continue;
+				for (const FOsdsRibbonStation& St : R.St)
+				{
+					double Past = 0.0;
+					const double Want = Shelf(St.C, Past);
+					if (FMath::Abs(Past - RoadM) > 3.0) continue;
+					M.Road = FMath::Max(M.Road, Want - St.Z); // how deep the road lies in the shelf
+					++M.Roads;
+				}
+			}
+			// A stand's front (7 to 8 m past the top edge) on the tile's edges.
 			for (int32 e = 0; e < 4; ++e)
 			for (int32 k = 1; k < 1000; ++k)
 			{
 				const FIntPoint U = e == 0 ? FIntPoint(0, k) : e == 1 ? FIntPoint(1000, k) : e == 2 ? FIntPoint(k, 0) : FIntPoint(k, 1000);
 				const FVector2d P = FVector2d(U.X, U.Y) * (Side / 1000.0);
-				const double Past = PastAt(P);
+				double Past = 0.0;
+				const double Want = Shelf(P, Past);
 				if (Past < 7.0 || Past > 8.0) continue;
 				const double Base = OsdsTrackVenue::StandBaseM(*B, P);
+				M.StandOff = FMath::Max(M.StandOff, FMath::Abs(Base - Want));
 				const FIntPoint Key(Id.X * 1000 + U.X, Id.Y * 1000 + U.Y);
-				if (const double* Other = BaseAt.Find(Key)) { M.StandApart = FMath::Max(M.StandApart, FMath::Abs(*Other - Base)); ++M.Shared; }
+				if (const double* Other = BaseAt.Find(Key)) { M.StandApart = FMath::Max(M.StandApart, FMath::Abs(*Other - Base)); ++M.StandShared; }
 				else BaseAt.Add(Key, Base);
-				const FVector2d Out = FVector2d(PastAt(P + FVector2d(0.5, 0.0)) - PastAt(P - FVector2d(0.5, 0.0)), PastAt(P + FVector2d(0.0, 0.5)) - PastAt(P - FVector2d(0.0, 0.5))).GetSafeNormal();
-				const FVector2d Inward = e == 0 ? FVector2d(1, 0) : e == 1 ? FVector2d(-1, 0) : e == 2 ? FVector2d(0, 1) : FVector2d(0, -1);
-				const FVector2d Along(-Out.Y, Out.X);
-				const double Steep = FVector2d::DotProduct(Along, Inward);
-				if (FMath::Abs(Steep) < 0.5) continue; // the track runs nearly along this edge
-				const FVector2d Q = P + Along * (1.5 * Cell / Steep);
-				if (FMath::Min(FMath::Min(Q.X, Side - Q.X), FMath::Min(Q.Y, Side - Q.Y)) < 1.2 * Cell) continue; // by a corner
-				const double Inside = B->TerrainHeightAt(Q);
-				M.FrontNotch = FMath::Max(M.FrontNotch, FMath::Abs(Inside - B->TerrainHeightAt(P)));
-				M.StandStep = FMath::Max(M.StandStep, FMath::Abs(OsdsTrackVenue::StandBaseM(*B, Q) - Base)); // where the stand itself stands
-				++M.Front;
 			}
 		}
 		return M;
 	};
 	auto Line = [](const TCHAR* Name, const FMeasure& M)
 	{
-		return FString::Printf(TEXT("%s: notch at a tile's edge 14-30 m past %.2f m (%d points), bank beside the road %.2f m (%d), ground lift at 25-30 m %.2f m (%d); at the stands' front, 7-8 m past: ground notch %.2f m, a stand's step %.2f m (%d), its two tiles %.3f m apart (%d)"),
-			Name, M.Notch, M.Seam, M.Bank, M.Road, M.Lift, M.Far, M.FrontNotch, M.StandStep, M.Front, M.StandApart, M.Shared);
+		return FString::Printf(TEXT("%s: ground %.1f m up at most; off the shelf by %.2f m on a tile's edge (%d points) and %.2f m inside, 5-9 m past (%d); two tiles %.4f m apart on their edge (%d); the road %.2f m deep in it (%d); a stand's front %.2f m off it, its two tiles %.3f m apart (%d)"),
+			Name, M.Most, M.Edge, M.Edges, M.Inner, M.Inners, M.Apart, M.Shared, M.Road, M.Roads, M.StandOff, M.StandApart, M.StandShared);
 	};
-	TArray<TArray<float>> Shipped, On;
-	const FMeasure Default = Measure(Shipped);
-	AddInfo(Line(TEXT("as shipped"), Default));
-	TestTrue(TEXT("points on tile edges, beside the road, further out and at the stands' front"), Default.Seam > 10 && Default.Road > 100 && Default.Far > 100 && Default.Front > 0 && Default.Shared > 0);
-	TestTrue(FString::Printf(TEXT("no notch at a tile's edge beyond the run-off's fill, 14-30 m past (%.2f m)"), Default.Notch), Default.Notch < 0.5);
-	TestTrue(FString::Printf(TEXT("no bank beside the road (%.2f m)"), Default.Bank), Default.Bank < 1.0);
-	TestTrue(FString::Printf(TEXT("no ground lift at 25-30 m (%.2f m)"), Default.Lift), Default.Lift < 0.5);
-	TestTrue(FString::Printf(TEXT("the ground has a notch at the stands' front here for a stand to cross (%.2f m)"), Default.FrontNotch), Default.FrontNotch > 1.0);
-	TestTrue(FString::Printf(TEXT("a stand crosses it with less than half the dive (%.2f m of %.2f m)"), Default.StandStep, Default.FrontNotch), Default.StandStep < 0.5 * Default.FrontNotch);
-	TestTrue(FString::Printf(TEXT("both tiles stand it at one height (%.3f m apart)"), Default.StandApart), Default.StandApart < 0.1);
+	const FMeasure On = Measure();
+	AddInfo(Line(TEXT("as shipped"), On));
+	TestTrue(TEXT("points on tile edges, inside, on the road and at the stands' front"), On.Edges > 10 && On.Inners > 100 && On.Shared > 5 && On.Roads > 50 && On.StandShared > 0);
+	TestTrue(FString::Printf(TEXT("the bank stands well over the ground here (%.2f m)"), On.Most), On.Most > 3.0);
+	TestTrue(FString::Printf(TEXT("the shelf reaches the tiles' edges, no notch (%.3f m)"), On.Edge), On.Edge < 0.05);
+	TestTrue(FString::Printf(TEXT("and lies as high inside (%.3f m)"), On.Inner), On.Inner < 0.3);
+	TestTrue(FString::Printf(TEXT("two tiles give their edge one height (%.4f m)"), On.Apart), On.Apart < 0.002);
+	TestTrue(FString::Printf(TEXT("the road beside the wall is in no pit (%.2f m)"), On.Road), On.Road < 1.5);
+	TestTrue(FString::Printf(TEXT("a stand's front is on the shelf (%.3f m) and at one height in both tiles (%.3f m)"), On.StandOff, On.StandApart), On.StandOff < 0.1 && On.StandApart < 0.1);
 	{
-		const FSwitch Shelf(TEXT("osds.World.OvalShelf"), TEXT("1"));
-		AddInfo(Line(TEXT("osds.World.OvalShelf 1"), Measure(On)));
+		const FSwitch Off(TEXT("osds.World.OvalShelf"), TEXT("0"));
+		const FMeasure Without = Measure();
+		AddInfo(Line(TEXT("osds.World.OvalShelf 0"), Without));
+		TestTrue(FString::Printf(TEXT("without it the tiles' edges are far below the shelf, so the limits above mean something (%.2f m)"), Without.Edge), Without.Edge > 1.0);
 	}
-	// The switch does something here, so the limits above are not met by chance.
-	double Most = 0.0;
-	for (int32 t = 0; t < FMath::Min(Shipped.Num(), On.Num()); ++t)
-	{
-		for (int32 K = 0; K < FMath::Min(Shipped[t].Num(), On[t].Num()); ++K) Most = FMath::Max(Most, static_cast<double>(FMath::Abs(On[t][K] - Shipped[t][K])));
-	}
-	TestTrue(FString::Printf(TEXT("the shelf raises ground here when it is on (%.2f m)"), Most), Most > 1.0);
 	return true;
 }
 

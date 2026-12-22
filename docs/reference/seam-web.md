@@ -40,6 +40,17 @@ replaced by one resolved paved mesh (`osds.World.SeamWeb.Mesh`):
 Driveways, parking lots and plazas are not part of a region: driveways are their own (concrete) mesh,
 clipped by ownership; lots and plazas are the ground's paving channel.
 
+## Who owns the ground, and what may stand on it
+
+`OsdsTileDetail::FGroundPlan` is the one place that answers "who owns this point?" (`At`: owner and height, in the order
+of `seam-web.json`) and "may something stand here?" (`WhyNot`, `MayStand`). It holds no map of its own: it asks the road
+network, the road faces as drawn, the homes' driveways, the mapped car parks, the walls (`FStandingWalls`) and the water.
+It works with the web off. It is made once a Tile, after the buildings, and the driveways are laid out before it, so no
+lamp or hydrant is put in a drive's mouth. Rules put nothing on paving. What the map puts on a home's drive (a guess of
+ours) or in a car park stays there. Each Tile logs one `ground plan:` line: the time taken, what was refused and why, and how many things
+stand on paving. Test: `OSDS.World.GroundPlan`. Not moved to it yet: café tables, pumps and condensers (built with the
+buildings, before the plan), trees and the street dressing.
+
 ## The three rules
 
 1. **One owner per piece of ground.** Where two paved surfaces overlap on one level, the higher
@@ -170,3 +181,11 @@ been measured on real Tiles yet; the web must not ship on by default before it h
   geometry; a road over a lot needs no clip.
 - Outside the regions the clip works on the triangles the builders made.
 - Tile seams keep the old seam contract: vertices on a Tile edge are not moved.
+- The Tile built first gives a road's end on the edge and the later one copies it. Each Tile alone finds the same
+  height and width there, from the ground along the edge and the road's own row, so the order does not change them
+  (`OSDS.World.SeamOrder`; race tracks and bridges have their own rules). Not solved: the section's direction still comes from the first Tile, so at a bend on the edge the road's edges move a
+  little with the order; and a Tile does not see the next one's roads, so a road along the edge or a junction on
+  it can still differ. When a Tile is installed, its finished roads are held
+  against each finished Tile beside it, whatever order they were built in (`OsdsTileBuilder::CheckBorder`): the ends
+  that meet, the ends with no road across, and the edges of roads along the border. One `seams with` line a border, a
+  warning over 2 cm.
