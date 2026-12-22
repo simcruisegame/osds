@@ -2522,6 +2522,14 @@ bool FOsdsRoadNetwork::OvalShelfAt(const FVector2d& P, double& OutZ, double& Out
 	return OvalFrame && OvalSurface && OsdsTracks::OvalShelfOn() && OsdsTracks::ShelfAt(*OvalFrame, *OvalSurface, P, OutZ, OutWeight);
 }
 
+bool FOsdsRoadNetwork::OvalTopEdgeAt(const FVector2d& P, double& OutZ, double& OutPastM, double& OutHalfM) const
+{
+	OutZ = 0.0; OutPastM = 0.0; OutHalfM = 0.0;
+	if (!OvalFrame || !OvalSurface || !OsdsTracks::TopEdgeAt(*OvalFrame, *OvalSurface, P, OutZ, OutPastM)) return false;
+	OutHalfM = 0.5 * FMath::Max(OvalFrame->Track->WidthM, 1.0);
+	return true;
+}
+
 int32 FOsdsRoadNetwork::OvalGround(const FVector2d& P) const
 {
 	double Z = 0.0, W = 0.0;

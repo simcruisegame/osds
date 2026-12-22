@@ -20,8 +20,11 @@ namespace
 	TAutoConsoleVariable<int32> CVarOvalRules(TEXT("osds.World.OvalRules"), 0,
 		TEXT("1: on a banked oval only the lap owns the ground; pit links, road courses and streets yield to it. 0 (default): as in 4.2. Read when a Tile is built."));
 
-	TAutoConsoleVariable<int32> CVarOvalShelf(TEXT("osds.World.OvalShelf"), 1,
-		TEXT("1 (default): outside a banked oval's wall the ground stays level to the stands, then eases down. 0: as before 4.3. Read when a Tile is built."));
+	// Off (4.3, #289): a Tile's edge keeps the source ground, so the shelf had a notch at every Seam (and the stands on
+	// it dipped), and roads and buildings beside the wall kept the source height and stood in pits. Raising the Seam too
+	// needs the roads of the Tile next door, which a Tile build does not have. OSDS.World.Tracks.ShelfBuiltTiles measures it.
+	TAutoConsoleVariable<int32> CVarOvalShelf(TEXT("osds.World.OvalShelf"), 0,
+		TEXT("1: outside a banked oval's wall the ground stays level to the stands, then eases down; not finished (notches at Tile edges, roads and buildings beside it in pits). 0 (default): as before 4.3. Read when a Tile is built."));
 
 	double Smooth01(double T)
 	{
@@ -786,9 +789,9 @@ bool OsdsTracks::OvalShelfOn()
 	return CVarOvalShelf.GetValueOnAnyThread() != 0;
 }
 
-bool OsdsTracks::ShelfAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& Surface, const FVector2d& P, double& OutZ, double& OutWeight)
+bool OsdsTracks::TopEdgeAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& Surface, const FVector2d& P, double& OutZ, double& OutPastM)
 {
-	OutZ = 0.0; OutWeight = 0.0;
+	OutZ = 0.0; OutPastM = 0.0;
 	if (!Frame.Track || !Surface.IsValid() || Frame.Loop.Num() != Surface.CentreZ.Num() + 1) return false;
 	const double Half = 0.5 * FMath::Max(Frame.Track->WidthM, 1.0);
 	if (!Frame.Bounds.ExpandBy(Half + ShelfHoldM + ShelfEaseM + 10.0).IsInside(P)) return false;
@@ -800,11 +803,19 @@ bool OsdsTracks::ShelfAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& 
 	const FVector2d On = FMath::Lerp(Frame.Loop[K], Frame.Loop[K + 1], T);
 	const double Mapped = Frame.MappedOut.Num() == N ? FMath::Lerp(Frame.MappedOut[K], Frame.MappedOut[(K + 1) % N], T) : 0.0;
 	const double Spread = Frame.BankSpreadDeg.Num() == N ? FMath::Lerp(Frame.BankSpreadDeg[K], Frame.BankSpreadDeg[(K + 1) % N], T) : 0.0;
-	const double Past = FVector2d::DotProduct(P - On, OutN) - Mapped - Half;
-	if (Past < 0.0) return false;
-	OutWeight = 1.0 - Smooth01((Past - ShelfHoldM) / ShelfEaseM);
+	OutPastM = FVector2d::DotProduct(P - On, OutN) - Mapped - Half;
+	if (OutPastM < 0.0) return false;
 	// The top edge's own height (SurfaceAt runs the bank a metre further, for a ribbon off its line).
 	OutZ = FMath::Lerp(Surface.CentreZ[K], Surface.CentreZ[(K + 1) % N], T) + CrossRise(Deg, Spread, Half, Half) - CrossRise(Deg, Spread, Half, -Mapped);
+	return true;
+}
+
+bool OsdsTracks::ShelfAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& Surface, const FVector2d& P, double& OutZ, double& OutWeight)
+{
+	OutWeight = 0.0;
+	double Past = 0.0;
+	if (!TopEdgeAt(Frame, Surface, P, OutZ, Past)) return false;
+	OutWeight = 1.0 - Smooth01((Past - ShelfHoldM) / ShelfEaseM);
 	return OutWeight > 0.0;
 }
 

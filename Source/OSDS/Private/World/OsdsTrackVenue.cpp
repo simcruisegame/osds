@@ -591,6 +591,16 @@ namespace OsdsTrackVenue
 		return Out;
 	}
 
+	double StandBaseM(const FOsdsTileBuild& B, const FVector2d& P)
+	{
+		// The ground on a tile's edge is the source ground, metres under an oval's run-off fill a cell further in: taken
+		// from it, the whole section (rows, fascia, roof) dived at each Seam. Only ever higher than the ground.
+		const FVector2d In(FMath::Clamp(P.X, 0.0, B.TileSizeM), FMath::Clamp(P.Y, 0.0, B.TileSizeM));
+		const double Z = B.TerrainHeightAt(In);
+		double RunOffZ = 0.0;
+		return OsdsTileBuilder::SeamRunOffAt(B, In, RunOffZ) ? FMath::Max(Z, RunOffZ) : Z;
+	}
+
 	bool Takes(const FOsdsTileBuild& B, int32 BuildingRow)
 	{
 		return B.Venue.IsValid() && B.Venue->Taken.Contains(BuildingRow);
@@ -1132,7 +1142,8 @@ namespace OsdsTrackVenue
 					S.F += S.D * (Short + 0.05);
 					S.Rear = FMath::Max(S.Rear - (Short + 0.05), Pr.TopA * S.Sc + 0.3);
 				}
-				S.Z = Ground(S.F); // on this tile (a cut at its edge lies on the edge both tiles share)
+				// On this tile (a cut at its edge lies on the edge both tiles share).
+				S.Z = X.B.TerrainN > 0 ? StandBaseM(X.B, S.F) : Ground(S.F);
 				return S;
 			};
 

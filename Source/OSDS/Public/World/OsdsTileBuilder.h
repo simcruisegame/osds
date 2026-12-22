@@ -475,6 +475,13 @@ namespace OsdsTileBuilder
 	/** Seam contracts of built edge neighbours, moved into the frame of Tile. */
 	OSDS_API TArray<FOsdsSeamEnd> NeighbourContracts(const FIntPoint& Tile, double TileSizeM, TFunctionRef<const FOsdsTileBuild*(const FIntPoint&)> Find);
 
+	/**
+	 * Within a ground cell of the tile's edge, outside a banked oval's top edge: the height the oval's run-off (and its
+	 * shelf, where that is on) gives at P. The drawn ground dips to the source ground on that edge; what is built across
+	 * it (a grandstand) takes this instead. Only the bundled surface, the Transition row and the shared source ground
+	 * are read, so both tiles of a Seam get the same. False elsewhere.
+	 */
+	OSDS_API bool SeamRunOffAt(const FOsdsTileBuild& B, const FVector2d& P, double& OutZ);
 	/** A ground cell (heights at its corners 00, 10, 01, 11) is split along 00-11 when those ends differ least. */
 	OSDS_API bool SplitsOnMainDiagonal(double H00, double H10, double H01, double H11);
 	/**
