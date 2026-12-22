@@ -59,6 +59,10 @@ static TAutoConsoleVariable<int32> CVarFarPhysics(
 	TEXT("osds.Vehicle.FarPhysics"), 1,
 	TEXT("Race cars with no car or wall near run their tyres, springs and engine 120 times a second instead of 360 (the body stays at 360): 1 (default) on; 0 off; 2 every car, the player's and touching ones too (tests only)."));
 
+static TAutoConsoleVariable<int32> CVarFarRays(
+	TEXT("osds.Vehicle.FarRays"), 3,
+	TEXT("Ground rays under each tyre of a car that osds.Vehicle.FarPhysics runs less often: 3 (default) across the tread, as near cars; 1 under its centre, and across the tread 30 times a second to find kerbs."));
+
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsVehicle, Log, All);
 
 /** Everything the physics thread owns for one vehicle; shared with the game thread under Mutex. */
@@ -659,6 +663,7 @@ static void StepVehicleOnPhysicsThread(FOsdsVehiclePhysicsState& S, double Delta
 
 	const int32 Substeps = FMath::Max(1, FMath::CeilToInt32(ModelTimeS / FMath::Max(S.MaxWheelSubstepSeconds, 1.0e-5) - 1.0e-6));
 	FOsdsBodyForces Forces;
+	S.Sim.bCentreRayOnly = Hold > 1 && CVarFarRays.GetValueOnAnyThread() == 1 && S.ModelRuns % OsdsFarPhysics::WholeTreadEvery != 0;
 	S.Sim.Step(ModelTimeS, Substeps, Controls, Body, Ground, Forces);
 	++S.ModelRuns;
 	S.HeldLeft = Hold - 1;

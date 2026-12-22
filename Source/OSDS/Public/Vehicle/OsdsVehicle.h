@@ -11,6 +11,7 @@
 #include "Vehicle/OsdsVehicleTelemetry.h"
 #include "OsdsVehicle.generated.h"
 
+class FOsdsPhysicsClock;
 class UBoxComponent;
 class UOsdsEngineSoundComponent;
 class UOsdsRoadNoiseComponent;
@@ -116,6 +117,8 @@ public:
 	bool IsNearAnotherCar() const;
 	/** Is a wall (or anything else a car hits that is not the road under it) beside it or ahead of it? */
 	bool IsNearWall() const;
+	/** The same for a car standing here that goes at this speed (m/s) and turn (rad/s), both in the world. */
+	bool IsWallNearAt(const FVector3d& Mps, const FVector3d& RadPerS) const;
 
 	/** Head and tail lamps on (else they follow the sun: on from 1 deg below the horizon). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "OSDS|Vehicle")
@@ -223,9 +226,13 @@ private:
 	void UpdateRivalSound(const struct FOsdsVehicleTelemetry& Telemetry, float DeltaSeconds);
 	/** Tells the physics whether this car may run at the lower rate: never the player's. */
 	void UpdateFarPhysics(float DeltaSeconds);
-	/** The player's car logs every 10 s what the cars' own models cost (PHYSICSCARS lines), while other cars are out. */
+	/** The player's car logs every 10 s what all of the physics and the cars' own models cost (PHYSICSCARS lines),
+	 *  while other cars are out. */
 	void LogPhysicsShare(float DeltaSeconds);
 	double ShareForS = 0.0;
+	/** The whole physics step's time, and its total (s) when the last line was logged. */
+	TSharedPtr<FOsdsPhysicsClock> PhysicsClock;
+	double PhysicsFromS = 0.0;
 	/** Each car's model time (s) and model runs when the last line was logged. */
 	TMap<TWeakObjectPtr<const AOsdsVehicle>, FVector2d> ShareFrom;
 	/** How long nothing has been near (s). */

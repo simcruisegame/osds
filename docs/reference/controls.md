@@ -274,6 +274,7 @@ Camber, rear toe and caster appear only where the real car has the adjustment (`
 | `osds.Hud.Tyres` | Tyre card: 2 at race tracks (default), 1 always, 0 off |
 | `osds.Vehicle.TyreHeat` | Tyre and brake heat on / off (off: grip as measured, for comparisons) |
 | `osds.Vehicle.FarPhysics` | Race cars with nothing near run their tyres, springs and engine 120 times a second instead of 360; your car and any car near another or a wall stay at 360: 1 on (default), 0 off |
+| `osds.Vehicle.FarRays` | Ground rays under each tyre of those far cars: 3 across the tread (default), 1 under its centre (cheaper; across the tread 30 times a second, for kerbs) |
 | `osds.Lens.ScreenInches`, `osds.Lens.ViewDistanceCm` | Screen size and eye distance for the true field of view |
 | `osds.Wheel.Force` | Wheel force strength, 0 to 1 (default 0.6) |
 | `osds.Wheel.MaxTorqueNm` | Your wheel's peak torque in N m (default 2.5). Force is linear up to a quarter of this value, then increases more gently to preserve changes in grip. |

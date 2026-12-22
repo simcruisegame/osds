@@ -12,6 +12,8 @@
  * the push on the body, the heat and the fuel all cover the same time as at the full rate.
  * A change of rate waits for the end of the held steps (at most 5.6 ms), so nothing is counted twice or missed.
  * The player's car is never far. The numbers are estimates.
+ * Whether this is cheap enough is read from the whole physics step (FOsdsPhysicsClock, the PHYSICSCARS log line),
+ * not from the cars' models alone. osds.Vehicle.FarRays 1 is the next saving if it is not.
  */
 namespace OsdsFarPhysics
 {
@@ -26,6 +28,15 @@ namespace OsdsFarPhysics
 	inline constexpr double WallSideM = 1.0;
 	inline constexpr double WallAheadM = 3.0;
 	inline constexpr double WallAheadS = 0.3;
+	/** Slower than this (m/s) the way the car points stands for the way it goes. */
+	inline constexpr double WallWayMps = 1.0;
+	/** The car follows its nose while it goes within 10 degrees of it; past that it slides. */
+	inline constexpr double NoseCos = 0.985;
+	/** A path that bends this far (m) off a straight line is looked along in two parts. */
+	inline constexpr double PathBendM = 0.1;
+	/** With osds.Vehicle.FarRays 1, every how many model runs a far car still looks under the whole tread: 30 times a
+	 *  second, 2 m apart at 60 m/s. Kerbs at a track are longer. */
+	inline constexpr int32 WholeTreadEvery = 4;
 	/** Nothing near for this long (s) before a car goes to the lower rate, so it does not go back and forth. */
 	inline constexpr double SettleS = 0.5;
 	/** Below this speed (m/s) the tyres hold a car almost still: full rate. */
@@ -60,6 +71,24 @@ namespace OsdsFarPhysics
 	/** How far to look for a wall beside the car, from its side (m), at its speed toward that side. */
 	inline double SideReachM(double TowardMps) { return WallSideM + FMath::Max(TowardMps, 0.0) * LookAheadS; }
 	inline double AheadReachM(double SpeedMps) { return WallAheadM + FMath::Max(SpeedMps, 0.0) * WallAheadS; }
+
+	/** The turn (rad/s) the car's path keeps: its own, or none for a car that slides or goes backwards (looked at straight ahead). */
+	inline FVector3d PathTurn(const FVector3d& Mps, const FVector3d& Forward, const FVector3d& RadPerS)
+	{
+		return Mps.Dot(Forward) > NoseCos * Mps.Size() ? RadPerS : FVector3d::ZeroVector;
+	}
+
+	/**
+	 * How far a point of the car, OffsetM from its middle, moves in AfterS while the car keeps its speed and its turn.
+	 * A straight look ahead meets the outer wall of every banked turn: at 55 m/s it is 19.5 m long, 2.6 m outside a
+	 * 74 m circle. A car that stops turning shows it within a frame, in its turn and in its speed toward the wall
+	 * (SideReachM); at 55 m/s on that circle it needs 0.22 s for the metre that WallSideM keeps.
+	 */
+	inline FVector3d PathM(const FVector3d& OffsetM, const FVector3d& Mps, const FVector3d& TurnRadPerS, double AfterS)
+	{
+		const FVector3d PointMps = Mps + TurnRadPerS.Cross(OffsetM);
+		return PointMps * AfterS + TurnRadPerS.Cross(PointMps) * (0.5 * AfterS * AfterS);
+	}
 
 	/** Did something else than the car's own forces and gravity change its speed over a step? */
 	inline bool WasTouched(const FVector3d& ExpectedMps, const FVector3d& ActualMps, double StepS)

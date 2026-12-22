@@ -57,6 +57,7 @@ namespace
 	TAutoConsoleVariable<int32> CVarBeamPattern(TEXT("osds.Lamps.Pattern"), 1,
 		TEXT("1: the low beams carry their photometric pattern and cut-off (light function); 0: plain cones."));
 }
+#include "Vehicle/OsdsPhysicsClock.h"
 #include "Vehicle/OsdsUnits.h"
 #include "Vehicle/OsdsVehicleMovementComponent.h"
 
@@ -643,7 +644,11 @@ bool AOsdsVehicle::IsNearAnotherCar() const
 
 bool AOsdsVehicle::IsNearWall() const
 {
-	const FVector Velocity = GetVelocity();
+	return IsWallNearAt(GetVelocity() / 100.0, Body->GetPhysicsAngularVelocityInRadians());
+}
+
+bool AOsdsVehicle::IsWallNearAt(const FVector3d& Mps, const FVector3d& RadPerS) const
+{
 	const FVector Up = GetActorUpVector(), Right = GetActorRightVector(), Forward = GetActorForwardVector();
 	const FVector Half = Body->GetScaledBoxExtent();
 	// Below the body's middle, about half a metre up: a guard rail's beam is 0.4 to 0.8 m over the road.
@@ -656,17 +661,28 @@ bool AOsdsVehicle::IsNearWall() const
 		// The road itself, where it rises ahead or beside: the wheels meet that at any rate.
 		return Hit.bStartPenetrating || (Hit.ImpactNormal | Up) < 0.5;
 	};
-	const double RightMps = (Velocity | Right) / 100.0;
+	const double RightMps = Mps | Right;
+	// Ahead: along the path the car is on, so the outer wall of a turn it is making is not ahead of it.
+	const FVector3d Flat = FVector::VectorPlaneProject(Mps, Up);
+	const bool bMoves = Flat.Size() > OsdsFarPhysics::WallWayMps;
+	const FVector3d Way = bMoves ? Flat : Forward;
+	const FVector3d Turn = bMoves ? OsdsFarPhysics::PathTurn(Flat, Forward, RadPerS) : FVector3d::ZeroVector;
+	const double AheadS = OsdsFarPhysics::AheadReachM(Mps.Size()) / Way.Size();
+	const int32 Parts = 0.5 * Turn.Cross(Way).Size() * AheadS * AheadS > OsdsFarPhysics::PathBendM ? 2 : 1;
 	for (const double Side : { -1.0, 1.0 })
 	{
 		// Beside the car, square to it, in the plane it stands in (so a banking's own slope is not a wall).
 		const double ReachCm = Half.Y + 100.0 * OsdsFarPhysics::SideReachM(Side * RightMps);
 		if (Meets(At, At + Right * (Side * ReachCm))) return true;
-		// Ahead of each front corner, the way the car goes.
-		const FVector Flat = FVector::VectorPlaneProject(Velocity, Up);
-		const FVector Way = Flat.SizeSquared() > 100.0 * 100.0 ? Flat.GetSafeNormal() : Forward;
-		const FVector Corner = At + Forward * (0.9 * Half.X) + Right * (Side * 0.9 * Half.Y);
-		if (Meets(Corner, Corner + Way * (100.0 * OsdsFarPhysics::AheadReachM(Velocity.Size() / 100.0)))) return true;
+		// Ahead of each front corner.
+		const FVector Offset = Forward * (0.9 * Half.X) + Right * (Side * 0.9 * Half.Y);
+		FVector From = At + Offset;
+		for (int32 Part = 1; Part <= Parts; ++Part)
+		{
+			const FVector To = At + Offset + OsdsFarPhysics::PathM(Offset / 100.0, Way, Turn, AheadS * Part / Parts) * 100.0;
+			if (Meets(From, To)) return true;
+			From = To;
+		}
 	}
 	return false;
 }
@@ -698,6 +714,11 @@ void AOsdsVehicle::UpdateFarPhysics(float DeltaSeconds)
 void AOsdsVehicle::LogPhysicsShare(float DeltaSeconds)
 {
 	constexpr double EveryS = 10.0;
+	if (!PhysicsClock.IsValid())
+	{
+		PhysicsClock = FOsdsPhysicsClock::Start(*GetWorld());
+		PhysicsFromS = 0.0;
+	}
 	ShareForS += DeltaSeconds;
 	if (ShareForS < EveryS) return;
 	int32 Cars = 0, Far = 0;
@@ -716,12 +737,13 @@ void AOsdsVehicle::LogPhysicsShare(float DeltaSeconds)
 		}
 		Now.Add(*It, Total);
 	}
-	// Cars only: the solver's own time (contacts, moving the bodies) is not in it.
+	const double PhysicsS = PhysicsClock.IsValid() ? PhysicsClock->TotalS() : 0.0;
 	if (Cars > 1)
 	{
-		UE_LOG(LogOsdsVehiclePawn, Display, TEXT("PHYSICSCARS cars=%d far_now=%d models=%.3f of real time, %.0f model runs a second a car"),
-			Cars, Far, ModelS / ShareForS, Runs / ShareForS / Cars);
+		UE_LOG(LogOsdsVehiclePawn, Display, TEXT("PHYSICSCARS cars=%d far_now=%d physics=%.3f of real time (all of it, the solver too; the 0.35 mark is for this one), models=%.3f (the cars' own models only, without the solver), %.0f model runs a second a car"),
+			Cars, Far, (PhysicsS - PhysicsFromS) / ShareForS, ModelS / ShareForS, Runs / ShareForS / Cars);
 	}
+	PhysicsFromS = PhysicsS;
 	ShareFrom = MoveTemp(Now);
 	ShareForS = 0.0;
 }
