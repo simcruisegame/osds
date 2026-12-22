@@ -39,6 +39,8 @@ namespace OsdsGroundSkin
 	OSDS_API bool HasPicture(const FJob& Job);
 	/** A picture can still come soon, so a build may wait a moment for it. False: done, or both services asked us to wait (OsdsHostPause). */
 	OSDS_API bool CanCome(const FJob& Job);
+	/** No picture here and none can come soon (given up, or both services wait): the build makes the best of the basemap photograph. */
+	OSDS_API bool GoesWithout(const FJob& Job);
 	/** The address of service 0 or 1. */
 	OSDS_API const TCHAR* ServiceUrl(int32 Service);
 	/** Give(level) on a worker for each picture better than Drawn: at once if it is here already, else when it comes. */

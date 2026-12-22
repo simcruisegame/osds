@@ -112,6 +112,16 @@ namespace OsdsPlaceFacts
 		return TEXT("https://query.wikidata.org/sparql?format=json&query=") + FGenericPlatformHttp::UrlEncode(Query);
 	}
 
+	FAsk WhatToAsk(bool bPlacesKnown, bool bRoadsideKnown, bool bHaveOverpass, bool bOverpassWaits, bool bWikidataWaits)
+	{
+		FAsk Ask;
+		Ask.bOverpass = bHaveOverpass && !bOverpassWaits && (!bPlacesKnown || !bRoadsideKnown);
+		Ask.bWikidata = !bPlacesKnown && !bWikidataWaits;
+		return Ask;
+	}
+
+	bool MaySaveBake(bool bHaveFile, bool bOsm, bool bWikidata) { return bHaveFile ? bOsm && bWikidata : bOsm || bWikidata; }
+
 	bool ParseOverpass(const FString& Json, TArray<FOsdsPlaceRecord>& Out, FString& OutError)
 	{
 		TSharedPtr<FJsonObject> Root;

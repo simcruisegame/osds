@@ -80,12 +80,15 @@ namespace OsdsHostPause
 
 	bool IsPaused(const FString& Url) { return SecondsLeft(Url) > 0.0; }
 
-	bool Heard(const FString& Url, int32 Code, const FString& RetryAfter, const TArray<uint8>& Body)
+	bool Heard(const FString& Url, int32 Code, const FString& RetryAfter, const TArray<uint8>& Body, const FString& Date)
 	{
 		const FString Host = HostOf(Url);
 		const int32 Refused = RefusalCode(Code, Body);
 		if (IsThisComputer(Host)) return Refused != 0;
 		double Wait = 0.0;
+		// Both dates from the host's clock: this PC's may be hours wrong.
+		FDateTime HostNow;
+		if (!FDateTime::ParseHttpDate(Date.TrimStartAndEnd(), HostNow)) HostNow = FDateTime::UtcNow();
 		{
 			FScopeLock Guard(&StateLock);
 			const double Now = PauseClock();
@@ -99,7 +102,7 @@ namespace OsdsHostPause
 			FHostState& State = States.FindOrAdd(Host);
 			// Several requests under way get the same refusal: that is one, not several in a row.
 			if (State.Until <= Now) ++State.Refusals;
-			Wait = WaitSeconds(State.Refusals, RetryAfterSeconds(RetryAfter, FDateTime::UtcNow()), FMath::FRand());
+			Wait = WaitSeconds(State.Refusals, RetryAfterSeconds(RetryAfter, HostNow), FMath::FRand());
 			State.Until = FMath::Max(State.Until, Now + Wait);
 		}
 		UE_LOG(LogOsdsHostPause, Display, TEXT("%s asks us to slow down (%d): left alone for %.0f s"), *Host, Refused, Wait);
@@ -108,7 +111,7 @@ namespace OsdsHostPause
 
 	bool Heard(const FString& Url, const TSharedPtr<IHttpResponse, ESPMode::ThreadSafe>& Response)
 	{
-		return Response.IsValid() && Heard(Url, Response->GetResponseCode(), Response->GetHeader(TEXT("Retry-After")), Response->GetContent());
+		return Response.IsValid() && Heard(Url, Response->GetResponseCode(), Response->GetHeader(TEXT("Retry-After")), Response->GetContent(), Response->GetHeader(TEXT("Date")));
 	}
 
 	void Forget(const FString& Url)

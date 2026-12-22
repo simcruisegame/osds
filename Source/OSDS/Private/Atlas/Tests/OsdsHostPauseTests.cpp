@@ -1,8 +1,12 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Atlas/OsdsHostPause.h"
+#include "HAL/PlatformMisc.h"
 #include "HAL/PlatformTime.h"
+#include "Knowledge/OsdsPlaceFacts.h"
+#include "Knowledge/OsdsPlaceFactsCommandlet.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "World/OsdsGroundSkin.h"
 #include "World/OsdsRoadMemory.h"
@@ -70,6 +74,13 @@ bool FOsdsHostPauseTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("a local model says no"), Heard(TEXT("http://127.0.0.1:11434/api/chat"), 503, FString(), {}));
 	TestFalse(TEXT("but is never paused"), IsPaused(TEXT("http://127.0.0.1:11434/api/chat")));
 	Forget(A);
+	// Two minutes by the host's clock, which is 25 years behind this PC's.
+	Heard(A, 503, TEXT("Mon, 01 Jan 2001 12:02:00 GMT"), {}, TEXT("Mon, 01 Jan 2001 12:00:00 GMT"));
+	TestTrue(TEXT("a date is read by the host's own clock"), SecondsLeft(A) > 119.0 && SecondsLeft(A) <= 150.0);
+	Forget(A);
+	Heard(A, 503, TEXT("Mon, 01 Jan 2001 12:02:00 GMT"), {}, TEXT("no date"));
+	TestTrue(TEXT("without one, by this PC's"), SecondsLeft(A) > 14.0 && SecondsLeft(A) <= 18.75);
+	Forget(A);
 	return true;
 }
 
@@ -104,8 +115,10 @@ bool FOsdsHostPauseWorldTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("a refusal is not the tile's fault"), OsdsGroundSkin::IsDone(*Skin));
 		OsdsHostPause::Heard(First, 503, TEXT("60"), {});
 		TestTrue(TEXT("the other service can still give it"), OsdsGroundSkin::CanCome(*Skin));
+		TestFalse(TEXT("so the basemap is not sharpened"), OsdsGroundSkin::GoesWithout(*Skin));
 		OsdsHostPause::Heard(Second, 429, TEXT("60"), {});
 		TestFalse(TEXT("both wait: no picture for now"), OsdsGroundSkin::CanCome(*Skin));
+		TestTrue(TEXT("so the basemap is sharpened"), OsdsGroundSkin::GoesWithout(*Skin));
 		TArray<FColor> Pixels;
 		int32 W = 0, H = 0;
 		const double Start = FPlatformTime::Seconds();
@@ -118,6 +131,33 @@ bool FOsdsHostPauseWorldTest::RunTest(const FString& Parameters)
 	}
 	OsdsGroundSkin::Want({}, Dir);
 	OsdsGroundSkin::HoldRequests(false);
+	return true;
+}
+
+// The bake in a long pause: the tile's file stays as it is, and no time is slept away. Both hosts are paused, so nothing can be sent.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsHostPauseBakeTest, "OSDS.Atlas.HostPauseBake",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FOsdsHostPauseBakeTest::RunTest(const FString& Parameters)
+{
+	const FString Path = OsdsPlaceFacts::BundledPath(FIntPoint(18178, 27905));
+	FString Before, After;
+	if (!TestTrue(TEXT("a bundled tile"), FFileHelper::LoadFileToString(Before, *Path))) return false;
+	const TCHAR* Variable = TEXT("OSDS_OVERPASS_URL");
+	const FString Server = TEXT("https://overpass.invalid/api/interpreter"), Wikidata = OsdsPlaceFacts::WikidataUrl(FString());
+	const FString OldServer = FPlatformMisc::GetEnvironmentVariable(Variable);
+	FPlatformMisc::SetEnvironmentVar(Variable, *Server);
+	OsdsHostPause::Heard(Server, 429, TEXT("3600"), {});
+	OsdsHostPause::Heard(Wikidata, 429, TEXT("3600"), {});
+	AddExpectedMessage(TEXT("asked for a long pause"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1);
+	AddExpectedMessage(TEXT("the file is kept as it is"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1);
+	const double Start = FPlatformTime::Seconds();
+	TestEqual(TEXT("the bake says it is not complete"), NewObject<UOsdsPlaceFactsCommandlet>()->Main(TEXT("-Tiles=18178_27905 -All")), 1);
+	TestTrue(TEXT("at once"), FPlatformTime::Seconds() - Start < 4.0);
+	OsdsHostPause::Forget(Server);
+	OsdsHostPause::Forget(Wikidata);
+	FPlatformMisc::SetEnvironmentVar(Variable, *OldServer);
+	TestTrue(TEXT("the file is still there"), FFileHelper::LoadFileToString(After, *Path));
+	TestTrue(TEXT("and unchanged"), After == Before);
 	return true;
 }
 

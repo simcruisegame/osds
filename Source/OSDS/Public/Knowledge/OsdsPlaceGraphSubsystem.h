@@ -67,7 +67,7 @@ private:
 	void StartAI();
 	void AIFail(const FString& Why);
 	void FetchAhead();
-	void StartFetch(const FIntPoint& Tile);
+	void StartFetch(const FIntPoint& Tile, bool bAskOverpass);
 	void OnOverpass(const FIntPoint& Tile, const FString& Body, bool bOk);
 	void AskWikidata(const FIntPoint& Tile, bool bOsmOk);
 	void OnWikidata(const FIntPoint& Tile, const FString& Body, bool bOk);

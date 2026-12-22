@@ -360,6 +360,7 @@ namespace OsdsGroundSkin
 		FScopeLock Guard(&QueueLock);
 		return Job.bAsking; // sent before the pause: it may still be answered
 	}
+	bool GoesWithout(const FJob& Job) { return !CanCome(Job) && !HasPicture(Job); }
 
 	void Await(const TSharedPtr<FJob, ESPMode::ThreadSafe>& Job, int32 Drawn, TFunction<void(int32)> Give)
 	{

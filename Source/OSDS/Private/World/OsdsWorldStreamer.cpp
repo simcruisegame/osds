@@ -593,7 +593,7 @@ void AOsdsWorldStreamer::Launch(const FOsdsTileJobTicket& Ticket)
 					});
 				}
 				if (!bKept && Drawn > 0 && Offer) Offer();
-				if (!bKept && Drawn == 0 && (!Skin.IsValid() || (OsdsGroundSkin::IsDone(*Skin) && !OsdsGroundSkin::HasPicture(*Skin))) && CVarPhoto16Sharp.GetValueOnAnyThread() > 0)
+				if (!bKept && Drawn == 0 && (!Skin.IsValid() || OsdsGroundSkin::GoesWithout(*Skin)) && CVarPhoto16Sharp.GetValueOnAnyThread() > 0)
 					FOsdsNeuralDetail::Get().EnhanceAerial(Cached, Pixels, W, H);
 				if (!bKept)
 				{

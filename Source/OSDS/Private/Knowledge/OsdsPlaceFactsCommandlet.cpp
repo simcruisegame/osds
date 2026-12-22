@@ -152,6 +152,7 @@ int32 UOsdsPlaceFactsCommandlet::Main(const FString& Params)
 		// A tile already fetched from both sources is kept (-All fetches again).
 		FString Old;
 		const FString Path = OsdsPlaceFacts::BundledPath(Tile);
+		const bool bHaveFile = FPaths::FileExists(Path);
 		if (!bAll && FFileHelper::LoadFileToString(Old, *Path) && !Old.Contains(TEXT("\"overpass:0 ")) && !Old.Contains(TEXT("wikidata:0\"")))
 		{
 			continue;
@@ -162,10 +163,18 @@ int32 UOsdsPlaceFactsCommandlet::Main(const FString& Params)
 		bool bOsm = false;
 		for (int32 Attempt = 0; Attempt < 6 && !bOsm; ++Attempt)
 		{
+			if (!WaitForHost(Overpass)) break; // a long pause: more tries would send nothing
 			if (Attempt > 0) FPlatformProcess::Sleep(5.0f * Attempt);
 			Osm.Reset();
 			bOsm = Fetch(Overpass, TEXT("POST"), TEXT("data=") + FGenericPlatformHttp::UrlEncode(OsdsPlaceFacts::OverpassQuery(Tile)),
 				TEXT("application/json"), OsmText) && OsdsPlaceFacts::ParseOverpass(OsmText, Osm, Error);
+		}
+		if (!OsdsPlaceFacts::MaySaveBake(bHaveFile, bOsm, true))
+		{
+			// Whatever Wikidata says, it would not be saved: do not ask.
+			++Failures;
+			UE_LOG(LogOsdsPlaceFactsCommandlet, Warning, TEXT("%s: OSM failed, the file is kept as it is %s"), *OsdsTileName(Tile), *Error);
+			continue;
 		}
 		const bool bWd = Fetch(OsdsPlaceFacts::WikidataUrl(OsdsPlaceFacts::WikidataQuery(Tile)), TEXT("GET"), FString(),
 			TEXT("application/sparql-results+json"), WdText) && OsdsPlaceFacts::ParseWikidata(WdText, Wd, Error);
@@ -173,7 +182,7 @@ int32 UOsdsPlaceFactsCommandlet::Main(const FString& Params)
 		{
 			UE_LOG(LogOsdsPlaceFactsCommandlet, Warning, TEXT("%s: OSM %s, Wikidata %s %s"), *OsdsTileName(Tile), bOsm ? TEXT("ok") : TEXT("failed"), bWd ? TEXT("ok") : TEXT("failed"), *Error);
 			++Failures;
-			if (!bOsm && !bWd) continue;
+			if (!OsdsPlaceFacts::MaySaveBake(bHaveFile, bOsm, bWd)) continue;
 		}
 		OsdsPlaceFacts::Merge(Osm, Wd, All);
 		for (FOsdsPlaceRecord& R : All) if (OsdsPlaceFacts::IsUseful(R)) Useful.Add(MoveTemp(R));
@@ -200,6 +209,7 @@ int32 UOsdsPlaceFactsCommandlet::Main(const FString& Params)
 			bool bOk = false;
 			for (int32 Attempt = 0; Attempt < 6 && !bOk; ++Attempt)
 			{
+				if (!WaitForHost(Overpass)) break;
 				if (Attempt > 0) FPlatformProcess::Sleep(5.0f * Attempt);
 				Items.Reset();
 				bOk = Fetch(Overpass, TEXT("POST"), TEXT("data=") + FGenericPlatformHttp::UrlEncode(Query), TEXT("application/json"), Text)

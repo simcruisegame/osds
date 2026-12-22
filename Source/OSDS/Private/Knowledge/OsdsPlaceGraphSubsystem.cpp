@@ -53,10 +53,11 @@ namespace
 		return bOffline ? FString(TEXT("http://127.0.0.1:9/")) : Url;
 	}
 
-	/** The pause after the n-th failure in a row: 30 s doubling to an hour. */
+	bool OverpassWaits() { return OsdsHostPause::IsPaused(OsdsPlaceFacts::OverpassUrl()); }
 	bool WikidataWaits() { return OsdsHostPause::IsPaused(OsdsPlaceFacts::WikidataUrl(FString())); }
 	bool WikipediaWaits() { return OsdsHostPause::IsPaused(OsdsPlaceAI::GeosearchUrl(0.0, 0.0)); }
 
+	/** The pause after the n-th failure in a row: 30 s doubling to an hour. */
 	double FailurePause(int32 Failures) { return FMath::Min(3600.0, 30.0 * FMath::Pow(2.0, FMath::Clamp(Failures - 1, 0, 12))); }
 
 	FAutoConsoleCommandWithWorldAndArgs GExplain(
@@ -305,8 +306,9 @@ void UOsdsPlaceGraphSubsystem::UpdateLiveFacts()
 
 void UOsdsPlaceGraphSubsystem::FetchAhead()
 {
-	if (WikidataWaits() || OsdsHostPause::IsPaused(OsdsPlaceFacts::OverpassUrl())) return;
 	const bool bOverpass = !OsdsPlaceFacts::OverpassUrl().IsEmpty();
+	const bool bOverpassWaits = OverpassWaits(), bWikidataWaits = WikidataWaits();
+	if (bWikidataWaits && (!bOverpass || bOverpassWaits)) return; // nobody to ask
 	double Lat, Lon;
 	if (!ObserverLonLat(Lat, Lon)) return;
 	const FVector2d T = OsdsGeo::LonLatToTile(Lon, Lat);
@@ -324,24 +326,26 @@ void UOsdsPlaceGraphSubsystem::FetchAhead()
 				// Place facts and the roadside come in one answer; a tile whose place facts are
 				// bundled or cached still asks once for its roadside (and keeps its place facts).
 				const bool bPlaces = OsdsPlaceFacts::IsKnown(Tile);
-				if (Failed.Contains(Tile) || (bPlaces && (!bOverpass || OsdsRoadsideData::IsKnown(Tile)))) continue;
+				if (Failed.Contains(Tile)) continue;
+				const OsdsPlaceFacts::FAsk Ask = OsdsPlaceFacts::WhatToAsk(bPlaces, bPlaces && bOverpass && OsdsRoadsideData::IsKnown(Tile), bOverpass, bOverpassWaits, bWikidataWaits);
+				if (!Ask.Any()) continue;
 				bRoadsideOnly = bPlaces;
-				StartFetch(Tile);
+				StartFetch(Tile, Ask.bOverpass);
 				return;
 			}
 		}
 	}
 }
 
-void UOsdsPlaceGraphSubsystem::StartFetch(const FIntPoint& Tile)
+void UOsdsPlaceGraphSubsystem::StartFetch(const FIntPoint& Tile, bool bAskOverpass)
 {
 	bFetching = true;
 	FetchTile = Tile;
 	PendingOsmBody.Reset();
 	const FString Address = OsdsPlaceFacts::OverpassUrl();
-	if (Address.IsEmpty())
+	if (!bAskOverpass)
 	{
-		AskWikidata(Tile, false); // no Overpass server of our own: Wikidata alone
+		AskWikidata(Tile, false); // no Overpass server of our own, or it told us to wait: Wikidata alone
 		return;
 	}
 	const TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = FHttpModule::Get().CreateRequest();
@@ -373,7 +377,7 @@ void UOsdsPlaceGraphSubsystem::OnOverpass(const FIntPoint& Tile, const FString& 
 		{
 			LastError = FString::Printf(TEXT("Overpass %s (%s): no answer"), *OsdsTileName(Tile), *OsdsPlaceFacts::OverpassUrl());
 			bFetching = false;
-			if (!OsdsHostPause::IsPaused(OsdsPlaceFacts::OverpassUrl())) Failed.Add(Tile); // told to wait: this tile is asked for again
+			if (!OverpassWaits()) Failed.Add(Tile); // told to wait: this tile is asked for again
 			NextFetch = FPlatformTime::Seconds() + FailurePause(++FetchFailures);
 			return;
 		}
@@ -413,6 +417,11 @@ void UOsdsPlaceGraphSubsystem::OnOverpass(const FIntPoint& Tile, const FString& 
 
 void UOsdsPlaceGraphSubsystem::AskWikidata(const FIntPoint& Tile, bool bOsmOk)
 {
+	if (WikidataWaits())
+	{
+		OnWikidata(Tile, FString(), bOsmOk); // go on with what Overpass gave
+		return;
+	}
 	const TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = FHttpModule::Get().CreateRequest();
 	const FString Address = OsdsPlaceFacts::WikidataUrl(OsdsPlaceFacts::WikidataQuery(Tile));
 	Req->SetURL(TestUrl(Address));
@@ -438,11 +447,12 @@ void UOsdsPlaceGraphSubsystem::OnWikidata(const FIntPoint& Tile, const FString& 
 	{
 		bFetching = false;
 		PendingOsmBody.Reset();
-		if (!WikidataWaits()) Failed.Add(Tile); // told to wait: this tile is asked for again
+		if (!WikidataWaits() && !OverpassWaits()) Failed.Add(Tile); // told to wait: this tile is asked for again
 		NextFetch = FPlatformTime::Seconds() + FailurePause(++FetchFailures);
 		return;
 	}
-	if (OsdsPlaceFacts::OverpassUrl().IsEmpty()) FetchFailures = 0; // Wikidata alone, and it answered
+	// Wikidata alone, and it answered: a waiting Overpass server has its own pause and does not slow Wikidata down.
+	if (OsdsPlaceFacts::OverpassUrl().IsEmpty() || OverpassWaits()) FetchFailures = 0;
 	// Parse, merge and save on a worker thread; only the result comes back.
 	FString OsmBody = MoveTemp(PendingOsmBody);
 	PendingOsmBody.Reset();

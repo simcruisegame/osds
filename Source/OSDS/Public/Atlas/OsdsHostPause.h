@@ -31,8 +31,8 @@ namespace OsdsHostPause
 	OSDS_API double SecondsLeft(const FString& Url);
 	/** Note an answer (null: none came). True when the host refused: the answer holds no data, and the host is paused. */
 	OSDS_API bool Heard(const FString& Url, const TSharedPtr<IHttpResponse, ESPMode::ThreadSafe>& Response);
-	/** The same from the answer's parts. */
-	OSDS_API bool Heard(const FString& Url, int32 Code, const FString& RetryAfter, const TArray<uint8>& Body);
+	/** The same from the answer's parts. Date: its Date header, the host's own clock for a Retry-After date; this PC's clock when it has none. */
+	OSDS_API bool Heard(const FString& Url, int32 Code, const FString& RetryAfter, const TArray<uint8>& Body, const FString& Date = FString());
 
 	/** For the tests: forget a host, and move the clock on. */
 	OSDS_API void Forget(const FString& Url);
