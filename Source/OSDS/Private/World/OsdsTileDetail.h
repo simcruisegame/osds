@@ -261,10 +261,16 @@ namespace OsdsTileDetail
 	public:
 		explicit FStandingWalls(const FContext& Context);
 		bool Contains(const FVector2d& P) const;
+		/** Contains for the walls that come down to the ground: not under a part that starts over OverheadM up, nor under a fuel station's canopy. */
+		bool ContainsAtGround(const FVector2d& P) const;
+		/** Room to stand under (m), as in FOsdsStreetFronts; a part that starts lower would cut into a bin or a rack. */
+		static constexpr double OverheadM = 2.0;
 	private:
-		void Add(TArray<FVector2d>&& RingM);
+		void Add(TArray<FVector2d>&& RingM, bool bOverhead);
+		bool Find(const FVector2d& P, bool bAtGround) const;
 		TArray<TArray<FVector2d>> Rings;
 		TArray<FBox2d> Boxes;
+		TArray<bool> Overhead; // the ring is a roof or an upper part with open ground under it
 		TMap<FIntPoint, TArray<int32>> Cells;
 	};
 	/** Whether a named place's kind (FOsdsPoi::Kind) is a shop, a restaurant, a hotel: what makes a street a shopping street. */

@@ -110,6 +110,33 @@ bool FOsdsStreetItemsTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("the post box"), CountOf(*B, TEXT("post_box"), true), 1);
 	TestEqual(TEXT("the alley's bollard, and none in a tower"), CountOf(*B, TEXT("bollard"), true), 1);
 	TestEqual(TEXT("nothing in a road or a building"), Misplaced(Data, *B), 0);
+
+	// Far from a road, the ground under something raised is open (54 of the 141 rows of lab/fixtures/downtown-seattle.json
+	// start over 2 m up); a part that starts lower is a wall to a bollard.
+	auto AddPart = [&Data](double X0, double Y0, double X1, double Y1, double FromM, double ToM)
+	{
+		AddBuilding(Data, X0, Y0, X1, Y1, ToM, TEXT("commercial"));
+		Data.Buildings.Last().MinHeightM = FromM;
+	};
+	AddPart(100.0, 320.0, 130.0, 340.0, 5.0, 12.0);
+	AddPart(150.0, 320.0, 180.0, 340.0, 1.0, 12.0);
+	AddPart(103.0, 263.0, 132.0, 293.0, 40.0, 60.0);  // the upper part of the tower with the bollard in it
+	AddBuilding(Data, 100.0, 380.0, 130.0, 390.0, 5.0);
+	Data.FuelStations.Add(FVector2d(115.0, 385.0) / SideM);
+	Add(115.0, 330.0, TEXT("bollard"));
+	Add(165.0, 330.0, TEXT("bollard"));
+	Add(104.0, 383.0, TEXT("bollard"));
+	const TSharedRef<FOsdsTileBuild> Raised = OsdsTileBuilder::Build(Data, SideM);
+	auto Stands = [&Raised](double X, double Y)
+	{
+		return Raised->StreetPieces.ContainsByPredicate([X, Y](const FOsdsStreetPiece& Q) { return Q.Kind == TEXT("bollard") && FVector2d::Distance(Q.P, FVector2d(X, Y)) < 0.5; });
+	};
+	TestEqual(TEXT("the fuel station has its canopy"), Raised->FuelCanopies, 1);
+	TestTrue(TEXT("a bollard under a part that starts 5 m up stands"), Stands(115.0, 330.0));
+	TestTrue(TEXT("and one under a fuel canopy"), Stands(104.0, 383.0));
+	TestFalse(TEXT("none in a part that starts 1 m up"), Stands(165.0, 330.0));
+	TestFalse(TEXT("none in the tower, whatever is on top of it"), Stands(110.0, 280.0));
+	TestTrue(TEXT("the alley's still stands"), Stands(101.0, 280.0));
 	return true;
 }
 

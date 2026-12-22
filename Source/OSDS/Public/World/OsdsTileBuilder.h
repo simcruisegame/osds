@@ -427,6 +427,8 @@ struct OSDS_API FOsdsTileBuild
 	/** The footprints built as houses (FOsdsTileData::Buildings rows): the street furniture gives each
 	 *  its mailbox and driveway. */
 	TArray<int32> HomeBuildings;
+	/** The footprints built as a fuel station's canopy: a roof on columns, open ground under it (FOsdsTileData::Buildings rows). */
+	TArray<int32> CanopyBuildings;
 
 	/** The street furniture that stands (OsdsStreetFurniture), and the mouths of driveways. */
 	TArray<FOsdsStreetPiece> StreetPieces;
