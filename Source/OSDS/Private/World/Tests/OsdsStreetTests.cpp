@@ -530,9 +530,21 @@ bool FOsdsStreetTreeRowTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("none at a lamp"), AtLamp, 0);
 
 	// A walk with no room for a crown before the wall gets none.
-	int32 Narrow = 0;
-	for (const FOsdsStreetTree& T : OsdsTileBuilder::Build(Downtown(true, 2.6), SideM)->StreetTrees) Narrow += FMath::Abs(T.P.Y - 250.0) < 15.0;
+	// (Before the 4 m gap between two buildings one may stand, if its leaves clear both.)
+	const FOsdsTileData Tight = Downtown(true, 2.6);
+	int32 Narrow = 0, NarrowInWall = 0;
+	for (const FOsdsStreetTree& T : OsdsTileBuilder::Build(Tight, SideM)->StreetTrees)
+	{
+		if (FMath::Abs(T.P.Y - 250.0) >= 15.0) continue;
+		Narrow += OsdsTileDetail::IsInsideBuilding(Tight, SideM, FVector2d(T.P.X, T.P.Y < 250.0 ? 250.0 - 13.0 : 250.0 + 13.0));
+		for (int32 a = 0; a < 16; ++a)
+		{
+			const double A = UE_DOUBLE_TWO_PI * a / 16.0;
+			NarrowInWall += OsdsTileDetail::IsInsideBuilding(Tight, SideM, T.P + FVector2d(FMath::Cos(A), FMath::Sin(A)) * (0.65 * T.CrownM));
+		}
+	}
 	TestEqual(TEXT("none before a wall 2.6 m from the lanes"), Narrow, 0);
+	TestEqual(TEXT("no leaves in a wall beside a gap"), NarrowInWall, 0);
 
 	// A tree the canopy map has keeps its place; the rule's own beside it goes.
 	if (Trees.Num() > 0)

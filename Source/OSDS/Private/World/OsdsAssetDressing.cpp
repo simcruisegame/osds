@@ -504,11 +504,21 @@ namespace
 			if (FMath::Abs(X.B.StandingHeightAt(P, ZNear) - ZNear) > 0.3) return false;
 			// The leaves reach 0.65 of the crown's width from the trunk (AOsdsTrees::PlantTile); 0.3 m stays clear of the wall.
 			constexpr double LeafReach = 0.65, WallClearM = 0.3;
+			// Every way round, not only straight ahead: before the gap between two buildings the leaves met the side walls.
+			auto Meets = [&](double R)
+			{
+				for (int32 a = 0; a < 16; ++a)
+				{
+					const double Turn = UE_DOUBLE_TWO_PI * a / 16.0;
+					if (Walls.Contains(P + FVector2d(FMath::Cos(Turn), FMath::Sin(Turn)) * R)) return true;
+				}
+				return false;
+			};
 			double Room = 0.0;
-			while (Room < LeafReach * TreeCrownMaxM + WallClearM && !Walls.Contains(P + Out * (Room + 0.25))) Room += 0.25;
-			const double Crown = FMath::Min(FMath::Lerp(4.0, TreeCrownMaxM, Unit(Mix(H, 2u))), (Room - WallClearM) / LeafReach);
-			if (Crown < TreeCrownMinM) return false;
-			X.B.StreetTrees.Add({ P, FMath::Min(FMath::Lerp(6.0, 9.0, Unit(Mix(H, 3u))), 2.0 * Crown), Crown });
+			while (Room < LeafReach * TreeCrownMaxM + WallClearM && !Meets(Room + 0.25)) Room += 0.25;
+			const double CrownM = FMath::Min(FMath::Lerp(4.0, TreeCrownMaxM, Unit(Mix(H, 2u))), (Room - WallClearM) / LeafReach);
+			if (CrownM < TreeCrownMinM) return false;
+			X.B.StreetTrees.Add({ P, FMath::Min(FMath::Lerp(6.0, 9.0, Unit(Mix(H, 3u))), 2.0 * CrownM), CrownM });
 			Taken.Add(P, 1.0);
 			return true;
 		}

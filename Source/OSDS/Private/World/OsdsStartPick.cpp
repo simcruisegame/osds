@@ -354,6 +354,10 @@ TArray<FOsdsStartPose> OsdsStartPick::Candidates(const TArray<FOsdsStartTile>& T
 	const bool bRaceway = RoadName == OsdsTracks::RacewayStreet;
 	const FVector2d Wanted = bPreferred ? FVector2d(FMath::Cos(FMath::DegreesToRadians(PreferredYawDeg)), FMath::Sin(FMath::DegreesToRadians(PreferredYawDeg))) : FVector2d::ZeroVector;
 	const FVector2d Near(NearCm.X / 100.0, NearCm.Y / 100.0);
+	// The cheap rules first, for every station; the footprint, the judge's edge and the road ahead only for the
+	// nearest ones, as many as are needed (all of them took 1.2 s of the game thread in downtown Chicago, 2026-12-22).
+	struct FPossible { FOsdsStartPose Pose; double LeastScore; };
+	TArray<FPossible> Possible;
 	for (int32 t = 0; t < Tiles.Num(); ++t)
 	{
 		const FOsdsTileBuild* B = Tiles[t].Build;
@@ -429,44 +433,58 @@ TArray<FOsdsStartPose> OsdsStartPick::Candidates(const TArray<FOsdsStartTile>& T
 					const FVector2d P = St.C + St.R * L;
 					Pose.LocationCm = Tiles[t].OriginCm + FVector(P.X * 100.0, P.Y * 100.0, Ribbon.CarriagewayHeight(i, L) * 100.0);
 					Pose.Rotation = FRotator(0.0, FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X)), 0.0);
-					FString Why;
-					if (!OnCarriageway(Tiles, Pose, &Why, &Pose.CheckCm)) { if (NumFootprint++ == 0) FirstFootprint = Why; continue; }
-					// The drive judge's own edge (its nearest aligned line and that line's half width):
-					// the car's middle 1.5 m or more inside it (a car's half width and 0.5 m), and that
-					// line is this ribbon (the robot's first route line is the start's road, not a cross
-					// street). Welch, WV passed the footprint check and still stood 2.0 m past it.
-					int32 JudgeTile = INDEX_NONE, JudgeRibbon = INDEX_NONE;
-					if (JudgePastEdgeM(Tiles, Pose.LocationCm, Pose.Rotation.Yaw, &JudgeTile, &JudgeRibbon) > -JudgeInsideM) { ++NumJudgeEdge; continue; }
-					if (JudgeTile != t || JudgeRibbon != r) { ++NumJudgeLine; continue; }
-					Pose.AheadM = AheadM(Tiles, t, r, St.S, Way, WantedAheadM);
-					// Nearest first among the starts with a road ahead; a short road (a dead end in
-					// reach) only when there is no other; the requested heading where the road allows.
-					// A race track is a loop: the road built so far ahead says nothing (only the tiles round
-					// the start are loaded), so only a short dead-end spur counts against a station.
-					const double NeededAheadM = bRaceway ? RacewayDeadEndM : WantedAheadM;
-					Pose.Score = D + (Pose.AheadM < NeededAheadM ? 10000.0 + 10.0 * (NeededAheadM - Pose.AheadM) : 0.0)
+					// What the score is at least: the road ahead can only add to it.
+					const double LeastScore = D
 						+ (bRaceway && NearJunction[i] ? RacewayJunctionPenaltyM : 0.0)
 						+ (bRaceway && bNearEdge ? RacewayEdgePenaltyM : 0.0)
 						+ (bPreferred && FVector2d::DotProduct(Dir, Wanted) < 0.0 ? 2000.0 : 0.0);
-					Out.Add(Pose);
+					Possible.Add({ Pose, LeastScore });
 				}
 			}
 		}
 	}
-	Out.Sort([](const FOsdsStartPose& A, const FOsdsStartPose& B) { return A.Score < B.Score; });
+	Possible.StableSort([](const FPossible& A, const FPossible& B) { return A.LeastScore < B.LeastScore; });
 	// One candidate per ribbon and direction within 40 m of a better one, so the list offers
-	// different places, not the stations of one stretch.
-	TArray<FOsdsStartPose> Distinct;
-	for (const FOsdsStartPose& P : Out)
+	// different places, not the stations of one stretch. Only starts no later one can come before (score up to Below).
+	auto Different = [&Out, MaxCandidates](double Below)
 	{
-		bool bClose = false;
-		for (const FOsdsStartPose& Q : Distinct)
+		Out.StableSort([](const FOsdsStartPose& A, const FOsdsStartPose& B) { return A.Score < B.Score; });
+		TArray<FOsdsStartPose> Distinct;
+		for (const FOsdsStartPose& P : Out)
 		{
-			if (Q.Tile == P.Tile && Q.Ribbon == P.Ribbon && Q.Dir == P.Dir && FVector::Dist2D(Q.LocationCm, P.LocationCm) < 4000.0) { bClose = true; break; }
+			if (P.Score > Below || Distinct.Num() >= MaxCandidates) break;
+			bool bClose = false;
+			for (const FOsdsStartPose& Q : Distinct)
+			{
+				if (Q.Tile == P.Tile && Q.Ribbon == P.Ribbon && Q.Dir == P.Dir && FVector::Dist2D(Q.LocationCm, P.LocationCm) < 4000.0) { bClose = true; break; }
+			}
+			if (!bClose) Distinct.Add(P);
 		}
-		if (!bClose) Distinct.Add(P);
-		if (Distinct.Num() >= MaxCandidates) break;
+		return Distinct;
+	};
+	for (int32 k = 0; k < Possible.Num(); ++k)
+	{
+		if (k > 0 && k % 64 == 0 && Different(Possible[k].LeastScore).Num() >= MaxCandidates) break;
+		FOsdsStartPose& Pose = Possible[k].Pose;
+		FString Why;
+		if (!OnCarriageway(Tiles, Pose, &Why, &Pose.CheckCm)) { if (NumFootprint++ == 0) FirstFootprint = Why; continue; }
+		// The drive judge's own edge (its nearest aligned line and that line's half width):
+		// the car's middle 1.5 m or more inside it (a car's half width and 0.5 m), and that
+		// line is this ribbon (the robot's first route line is the start's road, not a cross
+		// street). Welch, WV passed the footprint check and still stood 2.0 m past it.
+		int32 JudgeTile = INDEX_NONE, JudgeRibbon = INDEX_NONE;
+		if (JudgePastEdgeM(Tiles, Pose.LocationCm, Pose.Rotation.Yaw, &JudgeTile, &JudgeRibbon) > -JudgeInsideM) { ++NumJudgeEdge; continue; }
+		if (JudgeTile != Pose.Tile || JudgeRibbon != Pose.Ribbon) { ++NumJudgeLine; continue; }
+		Pose.AheadM = AheadM(Tiles, Pose.Tile, Pose.Ribbon, Tiles[Pose.Tile].Build->Roads.Ribbons[Pose.Ribbon].St[Pose.Station].S, Pose.Dir, WantedAheadM);
+		// Nearest first among the starts with a road ahead; a short road (a dead end in
+		// reach) only when there is no other; the requested heading where the road allows.
+		// A race track is a loop: the road built so far ahead says nothing (only the tiles round
+		// the start are loaded), so only a short dead-end spur counts against a station.
+		const double NeededAheadM = bRaceway ? RacewayDeadEndM : WantedAheadM;
+		Pose.Score = Possible[k].LeastScore + (Pose.AheadM < NeededAheadM ? 10000.0 + 10.0 * (NeededAheadM - Pose.AheadM) : 0.0);
+		Out.Add(Pose);
 	}
+	const TArray<FOsdsStartPose> Distinct = Different(TNumericLimits<double>::Max());
 	// None: once more, with a long side cut taken for a carriageway beside this one (a bridge's two
 	// one-way decks with no gap), not a junction.
 	if (Distinct.IsEmpty() && !GParallelCutsAllowed)
