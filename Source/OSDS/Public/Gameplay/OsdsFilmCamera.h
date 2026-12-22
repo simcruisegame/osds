@@ -26,7 +26,7 @@ public:
 	bool IsCut() const { return bCut; }
 	/** Film seconds: 0 at the first recorded frame, below 0 before it. */
 	static double ClockS();
-	/** The part of a texture this big that one picture takes: Shot's size from its middle, or nothing where it does not fit. */
+	/** The part of a texture this big that one picture takes: the largest middle part in Shot's shape (all of it with no Shot yet), or nothing from a minimized window's. */
 	static FIntRect GrabRect(const FIntPoint& Shot, const FIntPoint& Texture);
 	/** Counts and records for IsPlayerView; the number of the camera to show now. */
 	int32 UpdatePlayerView(double SpeedMps, double Dt);
