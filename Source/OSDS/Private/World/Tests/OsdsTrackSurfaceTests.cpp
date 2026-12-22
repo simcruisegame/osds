@@ -198,6 +198,76 @@ bool FOsdsTrackOneSurfaceTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTrackSeamLiftTest, "OSDS.World.Tracks.LapAlongSeam", OsdsTrackSurfaceTest::Flags)
+bool FOsdsTrackSeamLiftTest::RunTest(const FString&)
+{
+	// Every banked oval, in the tile where the most of its lap lies beside a tile's edge: the lap stays on the oval's one
+	// surface with the ground far under it (the shelf outside the wall is then higher than the lap a cell further down the
+	// bank: Kansas was lifted 0.43 m) and with the ground over it.
+	using namespace OsdsTrackSurfaceTest;
+	int32 Ovals = 0;
+	for (const FOsdsTrack& Track : OsdsTracks::All())
+	{
+		if (!Track.bBanked) continue;
+		const FVector2d StartF = OsdsGeo::LonLatToTile(Track.StartLon, Track.StartLat);
+		const FIntPoint Home(FMath::FloorToInt(StartF.X), FMath::FloorToInt(StartF.Y));
+		const double Side = OsdsGeo::TileSizeMetres(Track.StartLat);
+		FOsdsTrackFrame HomeFrame;
+		if (!TestTrue(Track.Id + TEXT(": a frame"), OsdsTracks::MakeFrame(Track, Home, Side, HomeFrame))) continue;
+		const int32 N = HomeFrame.Loop.Num() - 1;
+		const double Half = 0.5 * FMath::Max(Track.WidthM, 1.0);
+		TArray<FVector2d> Lap;
+		TMap<FIntPoint, int32> Beside;
+		for (int32 k = 0; k <= N; ++k)
+		{
+			const int32 At = k % N;
+			const FVector2d G = FVector2d(Home.X, Home.Y) + (HomeFrame.Loop[At] + HomeFrame.Out[At] * HomeFrame.MappedOut[At]) / Side;
+			Lap.Add(G);
+			const FIntPoint Id(FMath::FloorToInt(G.X), FMath::FloorToInt(G.Y));
+			const FVector2d In = (G - FVector2d(Id.X, Id.Y)) * Side;
+			if (FMath::Min(FMath::Min(In.X, In.Y), FMath::Min(Side - In.X, Side - In.Y)) < Half + 4.0) ++Beside.FindOrAdd(Id);
+		}
+		FIntPoint Id = Home;
+		int32 Most = 0;
+		for (const TPair<FIntPoint, int32>& Pair : Beside) if (Pair.Value > Most) { Id = Pair.Key; Most = Pair.Value; }
+		if (Most == 0) { AddInfo(Track.Id + TEXT(": no lap beside a tile's edge")); continue; }
+		FOsdsTrackFrame Frame;
+		if (!TestTrue(Track.Id + TEXT(": a tile frame"), OsdsTracks::MakeFrame(Track, Id, Side, Frame))) continue;
+		const TSharedPtr<const FOsdsTrackSurface> Surface = OsdsTracks::SurfaceFor(Frame);
+		if (!TestTrue(Track.Id + TEXT(": a bundled surface"), Surface.IsValid())) continue;
+		++Ovals;
+		double Low = Surface->CentreZ[0], High = Surface->CentreZ[0];
+		for (const double Z : Surface->CentreZ) { Low = FMath::Min(Low, Z); High = FMath::Max(High, Z); }
+		for (const bool bOver : { false, true })
+		{
+			FOsdsTileData Data = Ground(Id);
+			for (float& H : Data.Heights) H = static_cast<float>(bOver ? High + 1.0 : Low - 6.0);
+			AddRoad(Data, OsdsTracks::RacewayClass, TEXT("Oval"), Track.WidthM, Lap);
+			const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, Side);
+			int32 Checked = 0;
+			double Worst = 0.0;
+			for (const FOsdsRibbon& Ribbon : B->Roads.Ribbons)
+			{
+				if (!Ribbon.bTrack) continue;
+				for (const FOsdsRibbonStation& St : Ribbon.St)
+				for (int32 c = 0; c < 5; ++c)
+				{
+					double Z = 0.0, W = 0.0;
+					if (!OsdsTracks::SurfaceAt(Frame, *Surface, St.C + St.R * (FOsdsRibbonStation::ColumnOffset(c) * St.HalfW), Z, W) || W < 0.999) continue;
+					++Checked;
+					Worst = FMath::Max(Worst, FMath::Abs(St.Column(c) - Z));
+				}
+			}
+			const FString What = FString::Printf(TEXT("%s, tile %d_%d, ground %s the lap: %d lap points, %d of the loop beside a tile's edge, worst %.3f m off the oval's surface"),
+				*Track.Id, Id.X, Id.Y, bOver ? TEXT("over") : TEXT("under"), Checked, Most, Worst);
+			AddInfo(What);
+			TestTrue(What, Checked > 0 && Worst <= 0.02);
+		}
+	}
+	TestTrue(FString::Printf(TEXT("ovals with lap beside a tile's edge (%d)"), Ovals), Ovals >= 10);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTrackWallCrossingTest, "OSDS.World.Tracks.WallMidSegmentCrossing", OsdsTrackSurfaceTest::Flags)
 bool FOsdsTrackWallCrossingTest::RunTest(const FString&)
 {

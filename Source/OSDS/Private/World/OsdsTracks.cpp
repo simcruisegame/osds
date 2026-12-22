@@ -861,9 +861,14 @@ bool OsdsTracks::ShelfGroundAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSur
 		return true;
 	}
 	if (!Frame.Track) return false;
+	// The track and the apron inside it: ground that stands higher goes under them, on a tile's edge too, where the ground
+	// pass changes nothing and the road would have to be lifted off the oval to clear it.
+	if (!ApronAt(Frame, Surface, P, Z, W)) return false;
 	const double Past = -InFromBottomEdge(Frame, P) - FMath::Max(Frame.Track->WidthM, 1.0);
-	if (Past > 0.0 || Past < -ShelfInM || !SurfaceAt(Frame, Surface, P, Z, W) || W < 0.999) return false;
-	OutZ = Z - ShelfInUnderM;
+	const double Under = Z - ShelfInUnderM;
+	if (Past >= -ShelfInM) { OutZ = Under; return true; }
+	if (GroundZ <= Under) return false;
+	OutZ = FMath::Lerp(GroundZ, Under, W);
 	return true;
 }
 
