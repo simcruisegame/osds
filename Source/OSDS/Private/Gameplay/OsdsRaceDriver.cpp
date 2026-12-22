@@ -45,6 +45,10 @@ void FOsdsRaceDriver::Init(const FOsdsRacingLine* InLine, const FOsdsLineCar& In
 	WheelbaseM = FMath::Max(InWheelbaseM, 1.5);
 	MaxSteerRad = FMath::Max(InMaxSteerRad, 0.1);
 	Hint = INDEX_NONE;
+	Path = FOsdsLanePath();
+	SeenM.Reset();
+	SeenBraking.Reset();
+	SeenMps.Reset();
 	LastDir = FVector2d::ZeroVector;
 	FeltCurve = HeldLock = Understeer = 0.0;
 	WanderPhase = (Seed % 1000) * 0.00628;
@@ -78,50 +82,93 @@ double FOsdsRaceDriver::FollowGapM(double SpeedMps) const
 	return FMath::Lerp(6.0 + 0.6 * SpeedMps, 3.0 + 0.08 * SpeedMps, FMath::Clamp((Skill.Level - 1) / 4.0, 0.0, 1.0));
 }
 
-double FOsdsRacePass::Lane(const FOsdsRacingLine& Line, const FMe& Me, const TArray<FOther>& Others, double DeltaS)
+double FOsdsRaceDriver::FreeMpsAhead(double AheadM) const
 {
-	// All estimates: beside a car is 2.8 m from its middle, 2.4 m apart is clear of it, 2.7 m is a car's width and a hand,
-	// and a car changes lanes at 1.5 m/s.
-	constexpr double BesideM = 2.8, ClearM = 2.4, HandM = 2.7, LeaveM = 3.2, LaneMps = 1.5;
+	if (!IsReady() || SeenM.IsEmpty() || Hint == INDEX_NONE) return 0.0;
+	const double D = FMath::Clamp(AheadM, 0.0, SeenM.Last());
+	int32 k = 1;
+	while (k < SeenM.Num() - 1 && SeenM[k] < D) ++k;
+	double Free = SeenMps[0];
+	if (k < SeenM.Num())
+	{
+		const double T = FMath::Clamp((D - SeenM[k - 1]) / FMath::Max(SeenM[k] - SeenM[k - 1], 1.0e-6), 0.0, 1.0);
+		const double Before = FMath::Lerp(SeenBraking[k - 1], SeenBraking[k], T);
+		Free = FMath::Lerp(SeenMps[k - 1], SeenMps[k], T);
+		for (int32 j = k; j < SeenM.Num(); ++j) Free = FMath::Min(Free, FMath::Sqrt(SeenMps[j] * SeenMps[j] + FMath::Max(SeenBraking[j] - Before, 0.0)));
+	}
+	// Under power the driver's foot goes down with the speed still missing (Drive: 0.25 and 0.35 for each m/s): the
+	// throttle the plan needs there says how far under it the car runs.
+	const int32 Here = Line->Wrap(Hint + k - 1), Next = Line->Wrap(Here + 1);
+	const double V = Plan[Here], Ds = FMath::Max(FVector2d::Distance(Line->Line[Here], Line->Line[Next]), 0.1);
+	const double Need = (Car.MassKg * ((Plan[Next] * Plan[Next] - V * V) / (2.0 * Ds) + 0.015 * G) + 0.6 * Car.DragAreaM2 * V * V) * V / FMath::Max(Car.WheelPowerW, 1.0);
+	return FMath::Clamp(Free - FMath::Clamp((Need - 0.25) / 0.35, 0.0, 0.75 / 0.35), 0.0, FMath::Max(SpeedCapMps, 0.0));
+}
+
+double FOsdsRaceDriver::LaneAhead(int32 At, int32 k, double SpeedMps) const
+{
+	if (!Path.bOn) return LaneOffsetM;
+	const double Moved = FOsdsRacePass::LaneMps * FMath::Max(k, 0) * FOsdsRacingLine::StepM / FMath::Max(SpeedMps, 8.0);
+	const double Off = Line->Offset[Line->Wrap(At + k)];
+	return FMath::Clamp(Off + Path.LaneM + FMath::Clamp(Path.WantM - Path.LaneM, -Moved, Moved), Path.RightM, Path.LeftM) - Off;
+}
+
+double FOsdsRacePass::Lane(const FOsdsRacingLine& Line, const FMe& Me, const TArray<FOther>& Others, double DeltaS, FOsdsLanePath* OutPath)
+{
+	// All estimates: beside a car is 2.8 m from its middle (a car's width and a hand), 2.4 m apart is clear of it.
+	constexpr double BesideM = 2.8, ClearM = 2.4;
 	const double V = Me.SpeedMps, Len = Me.LengthM;
 	const double Reach = FMath::Max(14.0, Me.FollowGapM + 6.0);
-	// Slower than this car by enough to be worth a pass: 1.5 % (0.45 m/s at 30 m/s), at most 1 m/s.
-	const double SlowerThan = Me.FreeMps - FMath::Min(1.0, 0.015 * V);
 	auto OffsetAt = [&Line, &Me](int32 k) { return Line.Offset[Line.Wrap(Me.At + k)]; };
 
 	// The car ahead in this car's way, and whether to keep the lane for the cars round it.
-	double GapM = -1.0, AheadMps = 0.0, AheadLateralM = 0.0;
-	bool bKeep = false;
+	double GapM = -1.0, AheadLateralM = 0.0;
+	bool bKeep = false, bSlower = false;
 	for (const FOther& O : Others)
 	{
+		// Slower than this car at the same place by enough to be worth a pass: 1.5 % (0.45 m/s at 30 m/s), at most 1 m/s.
+		const bool bSlow = O.SpeedMps < O.MyFreeMps - FMath::Min(1.0, 0.015 * V);
 		bKeep |= FOsdsRaceDriver::KeepsOut(O.AlongM, V, O.SpeedMps);
 		// Pulled out for a slower car and not yet beside it: stay out, or it goes back behind it and out again.
-		bKeep |= O.AlongM > 0.0 && O.AlongM < Reach + Len && O.SpeedMps < SlowerThan && FMath::Abs(Me.LaneM) > 0.5;
+		bKeep |= O.AlongM > 0.0 && O.AlongM < Reach + Len && bSlow && FMath::Abs(Me.LaneM) > 0.5;
 		if (O.AlongM > 0.0 && O.AlongM < 80.0 && FMath::Abs(O.LateralM - Me.LateralM) < ClearM && (GapM < 0.0 || O.AlongM - Len < GapM))
 		{
 			GapM = FMath::Max(O.AlongM - Len, 0.0);
-			AheadMps = O.SpeedMps;
 			AheadLateralM = O.LateralM;
+			bSlower = bSlow;
 		}
 	}
 
-	// The lanes on the track, from here to where the driver steers for (its look-ahead): the line swings across the track.
-	const int32 Look = FMath::FloorToInt32(FMath::Clamp(5.0 + 0.5 * V, 7.0, 35.0) / FOsdsRacingLine::StepM) + 1;
-	double MostLeft = TNumericLimits<double>::Max(), MostRight = TNumericLimits<double>::Lowest();
-	for (int32 k = 0; k <= Look; ++k)
+	// Cars alongside, or just behind or ahead and pulled out: the track is split at the middle between the two, half the
+	// 2.8 m to each side of it. The line swings from edge to edge through a left-right, and two cars that kept their
+	// distance from it met at 2.7 m/s or left the track (Laguna Seca, Lime Rock, COTA: 2026-12-21).
+	const double MyCentreM = OffsetAt(0) + Me.LateralM;
+	double RightM = -Me.EdgeM, LeftM = Me.EdgeM;
+	bool bSplit = false;
+	for (const FOther& O : Others)
 	{
-		MostLeft = FMath::Min(MostLeft, Me.EdgeM - OffsetAt(k));
-		MostRight = FMath::Max(MostRight, -Me.EdgeM - OffsetAt(k));
+		const double Points = O.AlongM / FOsdsRacingLine::StepM;
+		const int32 k = FMath::FloorToInt32(Points);
+		const double TheirCentreM = FMath::Lerp(OffsetAt(k), OffsetAt(k + 1), Points - k) + O.LateralM;
+		const double Across = MyCentreM - TheirCentreM, Apart = FMath::Abs(O.AlongM);
+		if (Apart >= Len + 2.0 && (Apart >= Len + 6.0 || FMath::Abs(Across) <= 1.8)) continue;
+		bSplit = true;
+		const double Room = FMath::Max(Me.EdgeM - 0.5 * BesideM, 0.0);
+		const double Middle = FMath::Clamp(0.5 * (MyCentreM + TheirCentreM), -Room, Room);
+		if (Across >= 0.0) RightM = FMath::Max(RightM, Middle + 0.5 * BesideM);
+		else LeftM = FMath::Min(LeftM, Middle - 0.5 * BesideM);
 	}
-	if (MostRight > MostLeft) MostRight = MostLeft = 0.5 * (MostRight + MostLeft);
-	const double EdgeLeft = MostLeft, EdgeRight = MostRight;
+	if (RightM > LeftM) RightM = LeftM = 0.5 * (RightM + LeftM);
 
 	double Want = Me.LaneM;
 	if (Me.AskedLaneM.IsSet())
 	{
 		Want = Me.AskedLaneM.GetValue();
 	}
-	else if (Me.bMayPass && GapM >= 0.0 && GapM < Reach && AheadMps < SlowerThan)
+	else if (bSplit)
+	{
+		Want = 0.0; // as near the line as its own share of the track lets it
+	}
+	else if (Me.bMayPass && GapM >= 0.0 && GapM < Reach && bSlower)
 	{
 		// Out beside it, on the side with more room over the next second and a half, the side it is on already first.
 		const int32 Far = FMath::FloorToInt32(1.5 * V / FOsdsRacingLine::StepM);
@@ -147,19 +194,33 @@ double FOsdsRacePass::Lane(const FOsdsRacingLine& Line, const FMe& Me, const TAr
 		Want = 0.0;
 	}
 
-	// Cars alongside: a hand's room between the two, and a car's width left between this car and the edge on the other's
-	// side, also for a car just behind that has pulled out.
-	for (const FOther& O : Others)
-	{
-		const double Across = Me.LateralM - O.LateralM, Side = Across >= 0.0 ? 1.0 : -1.0;
-		const bool bBeside = FMath::Abs(O.AlongM) < Len + 2.0;
-		if (!bBeside && !(O.AlongM < 0.0 && O.AlongM > -Len - 6.0 && FMath::Abs(Across) > 1.8)) continue;
-		if (bBeside && FMath::Abs(Across) < HandM) Want = Me.LateralM + Side * (HandM - FMath::Abs(Across) + 0.5);
-		if (Side > 0.0) MostRight = FMath::Min(FMath::Max(MostRight, EdgeRight + LeaveM), MostLeft);
-		else MostLeft = FMath::Max(FMath::Min(MostLeft, EdgeLeft - LeaveM), MostRight);
-	}
 	const double Step = LaneMps * DeltaS;
-	return FMath::Clamp(Me.LaneM + FMath::Clamp(Want - Me.LaneM, -Step, Step), MostRight, MostLeft);
+	double LaneM = Me.LaneM + FMath::Clamp(Want - Me.LaneM, -Step, Step);
+	LaneM = FMath::Clamp(OffsetAt(0) + LaneM, RightM, LeftM) - OffsetAt(0);
+	if (!bSplit)
+	{
+		// The lanes on the track, from here to where the driver steers for (its look-ahead): the line swings across the track.
+		const int32 Look = FMath::FloorToInt32(FMath::Clamp(5.0 + 0.5 * V, 7.0, 35.0) / FOsdsRacingLine::StepM) + 1;
+		double MostLeft = TNumericLimits<double>::Max(), MostRight = TNumericLimits<double>::Lowest();
+		for (int32 k = 0; k <= Look; ++k)
+		{
+			MostLeft = FMath::Min(MostLeft, Me.EdgeM - OffsetAt(k));
+			MostRight = FMath::Max(MostRight, -Me.EdgeM - OffsetAt(k));
+		}
+		if (MostRight > MostLeft) MostRight = MostLeft = 0.5 * (MostRight + MostLeft);
+		LaneM = FMath::Clamp(LaneM, MostRight, MostLeft);
+	}
+	if (OutPath)
+	{
+		// Off after a pass only once the car is back within a metre of the line: until then its way back is a bend of its own.
+		OutPath->bOn = bSplit || (Want == 0.0 && FMath::Abs(Me.LateralM) > 1.0);
+		OutPath->LaneM = LaneM;
+		OutPath->WantM = Want;
+		OutPath->RightM = RightM;
+		OutPath->LeftM = LeftM;
+		OutPath->MissM = Me.LateralM - LaneM;
+	}
+	return LaneM;
 }
 
 FOsdsRaceDriverControls FOsdsRaceDriver::Drive(const FOsdsRaceDriverView& View, double DeltaS)
@@ -191,7 +252,7 @@ FOsdsRaceDriverControls FOsdsRaceDriver::Drive(const FOsdsRaceDriverView& View, 
 	const double F = Steps - K;
 	const int32 Ia = L.Wrap(At + K), Ib = L.Wrap(At + K + 1);
 	const FVector2d Side = FMath::Lerp(L.Left[Ia], L.Left[Ib], F).GetSafeNormal();
-	const FVector2d Target = FMath::Lerp(L.Line[Ia], L.Line[Ib], F) + Side * (LaneOffsetM + Wander);
+	const FVector2d Target = FMath::Lerp(L.Line[Ia], L.Line[Ib], F) + Side * (FMath::Lerp(LaneAhead(At, K, V), LaneAhead(At, K + 1, V), F) + Wander);
 	const FVector2d ToTarget = Target - View.PosM;
 	const double Dist = FMath::Max(ToTarget.Size(), 1.0);
 	const double SinA = (Dir ^ ToTarget) / Dist;  // + target to the left
@@ -246,21 +307,58 @@ FOsdsRaceDriverControls FOsdsRaceDriver::Drive(const FOsdsRaceDriverView& View, 
 		double Wake = 1.0;
 		if (Air < 1.0 && InCorner > 0.0 && Car.Grip.IsValid())
 		{
-			const double N = L.NormalAccel(i, PlanMps);
-			Wake = FMath::Sqrt(FMath::Clamp(Car.SideHold(PlanMps * FMath::Sqrt(Air), N) / FMath::Max(Car.SideHold(PlanMps, N), 1.0e-3), 0.5, 1.0));
+			const double Press = L.NormalAccel(i, PlanMps);
+			Wake = FMath::Sqrt(FMath::Clamp(Car.SideHold(PlanMps * FMath::Sqrt(Air), Press) / FMath::Max(Car.SideHold(PlanMps, Press), 1.0e-3), 0.5, 1.0));
 		}
 		return PlanMps * FMath::Lerp(TowGain, Wake, InCorner);
 	};
 	// Beside the line in a bend the car drives a tighter curve on the inside, a wider one on the outside: the speed goes
 	// with the root of the radius.
-	auto InLane = [&](int32 i, double Mps)
+	const double Horizon = V * V / (2.0 * FMath::Max(Brake - G * 0.2, 0.3 * G)) + 40.0;
+	// On a path of its own across the track, the bends of that path: from where the car is, onto it over 0.8 s (estimate).
+	constexpr int32 Back = 4;
+	PathCurve.Reset();
+	if (Path.bOn)
 	{
+		const int32 Num = FMath::Min(FMath::CeilToInt32(Horizon / FOsdsRacingLine::StepM) + 4, N - 1) + Back + 1;
+		TArray<FVector2d, TInlineAllocator<160>> Way;
+		for (int32 q = 0; q < Num; ++q)
+		{
+			const int32 i = L.Wrap(At + q - Back);
+			const double T = FMath::Clamp(FMath::Max(q - Back, 0) * FOsdsRacingLine::StepM / (0.8 * FMath::Max(V, 8.0)), 0.0, 1.0);
+			Way.Add(L.Centre[i] + L.Left[i] * (L.Offset[i] + LaneAhead(At, q - Back, V) + Path.MissM * (1.0 - T) * (1.0 - T) * (1.0 + 2.0 * T)));
+		}
+		TArray<double, TInlineAllocator<160>> Raw;
+		Raw.SetNumZeroed(Num);
+		for (int32 q = 2; q + 2 < Num; ++q)
+		{
+			const FVector2d A = Way[q - 2], B = Way[q], C = Way[q + 2];
+			const double M = FVector2d::Distance(A, B) * FVector2d::Distance(B, C) * FVector2d::Distance(A, C);
+			Raw[q] = M > 1.0e-9 ? 2.0 * ((B - A) ^ (C - A)) / M : 0.0;
+		}
+		for (int32 q = Back; q + 2 < Num; ++q)
+		{
+			double Sum = 0.0;
+			for (int32 z = -2; z <= 2; ++z) Sum += Raw[FMath::Clamp(q + z, 2, Num - 3)];
+			PathCurve.Add(Sum / 5.0);
+		}
+	}
+	// (k: line points ahead of the car.)
+	auto InLane = [&](int32 k, int32 i, double Mps)
+	{
+		if (Path.bOn) return PathCurve.IsValidIndex(k) ? L.CurveSpeed(Mine, i, PathCurve[k], Mps, Air) : Mps;
 		return View.bFollowClose ? Mps * FMath::Sqrt(FMath::Clamp(1.0 - LaneOffsetM * L.Kappa[i], 0.5, 1.0)) : Mps;
 	};
-	double Want = InLane(At, Towed(At, Plan[At]));
+	const double FreeHere = Towed(At, Plan[At]);
+	double Want = InLane(0, At, FreeHere);
 	const double PlanHere = Want;
 	double Slowest = Want;
-	const double Horizon = V * V / (2.0 * FMath::Max(Brake - G * 0.2, 0.3 * G)) + 40.0;
+	SeenM.Reset();
+	SeenBraking.Reset();
+	SeenMps.Reset();
+	SeenM.Add(0.0);
+	SeenBraking.Add(0.0);
+	SeenMps.Add(FreeHere);
 	double Energy = 0.0, LastD = 0.0;
 	for (int32 k = 1; k * FOsdsRacingLine::StepM <= Horizon && k < N; ++k)
 	{
@@ -272,14 +370,17 @@ FOsdsRaceDriverControls FOsdsRaceDriver::Drive(const FOsdsRaceDriverView& View, 
 		const double Decel = FMath::Max(BrakeAt(j, Plan[j]) * FMath::Sqrt(1.0 - Used * Used) + G * FMath::Sin(GradeAt(j)), 0.05 * G);
 		Energy += 2.0 * Decel * FMath::Max(D - LastD, 0.0);
 		LastD = D;
-		const double There = InLane(j, Towed(j, Plan[j]));
+		const double FreeThere = Towed(j, Plan[j]);
+		SeenM.Add(D);
+		SeenBraking.Add(Energy);
+		SeenMps.Add(FreeThere);
+		const double There = InLane(k, j, FreeThere);
 		Slowest = FMath::Min(Slowest, There);
 		Want = FMath::Min(Want, FMath::Sqrt(There * There + Energy));
 	}
 	// A slower car ahead: hold a gap of 6 m and 0.6 s, closing on it no faster than the gap allows. Racing flat out with no
 	// braking in sight a driver sits in the tow instead: 3 m and 0.08 s (about a car length and a half at 60 m/s; estimate),
 	// the gentler drivers further back.
-	FreeMps = FMath::Clamp(Want, 0.0, FMath::Max(SpeedCapMps, 0.0));
 	if (View.LeaderGapM >= 0.0)
 	{
 		const bool bTuck = View.bMayDraft && V > 35.0 && Slowest > 0.95 * V;

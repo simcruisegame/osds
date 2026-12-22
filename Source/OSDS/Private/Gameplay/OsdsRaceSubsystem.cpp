@@ -1626,14 +1626,14 @@ void UOsdsRaceSubsystem::DriveRacer(FRacer& R, float Dt)
 	bool bCarNear = false;
 	int32 LeaderId = INDEX_NONE;
 	const bool bAnySpeed = CVarRacePassAnySpeed.GetValueOnGameThread() != 0;
-	TArray<FOsdsRacePass::FOther> Others;
+	TArray<FOsdsRacePass::FOther> Around;
 	for (const FRacer& O : Racers)
 	{
 		if (&O == &R) continue;
 		const double Ahead = Line.Ahead(R.S, O.S);
 		const double Signed = Ahead > 0.5 * L ? Ahead - L : Ahead;
 		if (FOsdsRaceDriver::KeepsOut(Signed, R.SpeedMps, O.SpeedMps)) bCarNear = true;
-		if (FMath::Abs(Signed) < 100.0) Others.Add({ Signed, O.LateralM, O.SpeedMps });
+		if (FMath::Abs(Signed) < 100.0) Around.Add({ Signed, O.LateralM, O.SpeedMps, Signed > 0.0 ? R.Driver.FreeMpsAhead(Signed) : 0.0 });
 		if (Signed > 0.0 && Signed < 80.0 && FMath::Abs(O.LateralM - R.LateralM) < SideBySideM && (GapM < 0.0 || Signed - LengthM < GapM))
 		{
 			GapM = FMath::Max(Signed - LengthM, 0.0);
@@ -1708,6 +1708,7 @@ void UOsdsRaceSubsystem::DriveRacer(FRacer& R, float Dt)
 	{
 		WantLane = 0.0;  // back to the line when no car is beside it
 	}
+	FOsdsLanePath Path;
 	if (bAnySpeed && !bFormation)
 	{
 		FOsdsRacePass::FMe Me;
@@ -1715,13 +1716,12 @@ void UOsdsRaceSubsystem::DriveRacer(FRacer& R, float Dt)
 		Me.LateralM = R.LateralM;
 		Me.SpeedMps = R.SpeedMps;
 		Me.LaneM = R.LaneM;
-		Me.FreeMps = R.Driver.GetFreeMps();
 		Me.FollowGapM = R.Driver.FollowGapM(R.SpeedMps);
 		Me.LengthM = LengthM;
 		Me.EdgeM = Edge;
 		Me.bMayPass = bMayPass;
 		if (bAsked) Me.AskedLaneM = WantLane;
-		R.LaneM = WantLane = FOsdsRacePass::Lane(Line, Me, Others, Dt);
+		R.LaneM = WantLane = FOsdsRacePass::Lane(Line, Me, Around, Dt, &Path);
 	}
 	// A car alongside closer than a car's width and a hand: give it room (2.7 m centre to centre, estimate).
 	else if (!bFormation)
@@ -1743,7 +1743,8 @@ void UOsdsRaceSubsystem::DriveRacer(FRacer& R, float Dt)
 	// Always on the track: a lane is kept relative to the line, and the line swings across the track (to the
 	// wall at a corner's exit), so a lane held from the formation or a pass could put the car into the wall.
 	R.LaneM = FMath::Clamp(R.LaneM, -Edge - LineOff, Edge - LineOff);
-	R.Driver.SetLaneOffsetM(R.LaneM);
+	if (Path.bOn) R.Driver.SetLanePath(Path);
+	else R.Driver.SetLaneOffsetM(R.LaneM);
 
 	FOsdsRaceDriverView View;
 	const FVector Loc = Car->GetActorLocation();
@@ -1773,9 +1774,17 @@ void UOsdsRaceSubsystem::DriveRacer(FRacer& R, float Dt)
 			const double A = Line.Ahead(R.S, Was->S), Along = A > 0.5 * L ? A - L : A;
 			if (Along < -LengthM && Along > -80.0 && !Was->bVirtual && Was->FinishS == 0.0 && Was->SpeedMps > 0.5 * R.SpeedMps)
 			{
-				++AiPasses;
-				UE_LOG(LogOsdsRace, Display, TEXT("RACE PASS %d: %s passes %s at %.0f m, %.0f km/h to %.0f, %.1f m apart"), AiPasses, *R.Name, *Was->Name, R.S, R.SpeedMps * 3.6, Was->SpeedMps * 3.6,
-					FMath::Abs(R.LateralM - Was->LateralM));
+				// Only a car on the same lap is passed for the place; one a lap down or up is logged apart and not counted.
+				if (FOsdsRacePass::IsForPlace(R.Laps * L + R.S, Was->Laps * L + Was->S, L))
+				{
+					++AiPasses;
+					UE_LOG(LogOsdsRace, Display, TEXT("RACE PASS %d: %s passes %s at %.0f m, %.0f km/h to %.0f, %.1f m apart"), AiPasses, *R.Name, *Was->Name, R.S, R.SpeedMps * 3.6, Was->SpeedMps * 3.6,
+						FMath::Abs(R.LateralM - Was->LateralM));
+				}
+				else
+				{
+					UE_LOG(LogOsdsRace, Display, TEXT("RACE LAPPING: %s (lap %d) goes past %s (lap %d) at %.0f m"), *R.Name, R.Laps, *Was->Name, Was->Laps, R.S);
+				}
 			}
 			if (Along < -LengthM || Along > 80.0) R.Chased = INDEX_NONE;
 		}

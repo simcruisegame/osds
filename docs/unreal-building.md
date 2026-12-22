@@ -150,7 +150,7 @@ Each is on at 1 and off at 0, unless the table says otherwise.
 | `osds.Race.SafeReset` | 1 (default): a reset in a race waits for a gap (the player up to 8 s, a race car up to 4 s) and uses the inside edge. 0: straight back on the racing line. |
 | `osds.Hud.MessageQueue` | 1 (default): race messages wait their turn. 0: the newest replaces the last. |
 | `osds.Race.CarDataPlan` | 1 (default): race drivers, the racing line on the ground, braking helpers and medal times are planned from the car's own tires, downforce, brakes and power, on a line that uses the whole width. 0: the plan before 4.3. Read when a line is made: at the start of a race, or a new track. |
-| `osds.Race.PassAnySpeed` | 1 (default): race cars follow close enough to pass at any speed, look for room along the track and leave a car alongside its room; the log counts passes (`RACE PASS`). 0: the rule before 4.3. |
+| `osds.Race.PassAnySpeed` | 1 (default): race cars follow close enough to pass at any speed, look for room along the track and share the track with a car alongside, each on its own side of it; the log counts passes for the place (`RACE PASS`; lapping is `RACE LAPPING`). 0: the rule before 4.3. |
 | `osds.Race.WetDrivers` | Race drivers plan for the rain that is on the road at the start. |
 | `osds.Fx.TyreSpray`, `osds.Fx.TyreSmoke`, `osds.Fx.Dust` | Spray, smoke and dust behind the tires of every near car. |
 | `osds.Fx.TyreRange` (120 m), `osds.Fx.TyreCars` (8), `osds.Fx.TyrePuffs` (480), `osds.Fx.TyreCoverage` (1.25 screens) | Their budget: how far, how many cars, how many puffs, how much of the screen. |
