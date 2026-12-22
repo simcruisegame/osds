@@ -99,22 +99,22 @@ Chicago's median; that is not proven.
 
 | Console variable | Default | What 0 does |
 |---|---|---|
-| `osds.World.SeamWeb` | 0 | The Tile skips the whole pass, including span collection. |
+| `osds.World.SeamWeb` | 1 | The Tile skips the whole pass, including span collection. |
 | `osds.World.SeamWeb.Mesh` | 1 | Carriageways that meet keep their own meshes (then only clipped). |
 | `osds.World.SeamWeb.LimitMs` | 300 | A region may take as long as it needs. |
 | `osds.World.SeamWeb.Audit` | 0 | The counters below are not made. |
 | `osds.World.SeamWeb.Pave` | 1 | Paved surfaces are not clipped against each other. |
-| `osds.World.SeamWeb.Ground` | 0 (4.3: not yet seen in game) | The terrain is not cut or joined; the skirts stay. |
+| `osds.World.SeamWeb.Ground` | 1 | The terrain is not cut or joined; the skirts stay. |
 | `osds.World.SeamWeb.Tracks` | 1 (acts with `SeamWeb`, `Pave` and `Ground` on) | Banked ovals are built as without the web, then clipped. |
 | `osds.World.SeamWeb.Paint` | 1 | Markings are not clipped. |
 | `osds.World.SeamWeb.Fair` | 0 (4.3: not yet seen in game) | Sawtooth edges are not smoothed. |
 | `osds.World.SeamWeb.Mask` | 0 (4.3: not yet seen in game) | Parking and plaza areas stay out of the ground's paving channel. |
 
-The full pass is off by default in 4.3. `OSDS.World.SeamWeb.*` exercises the individual parts.
-Tiles read the switches when they are built. Use `-DPCVars=osds.World.SeamWeb=1` to try the pavement
-and marking joins.
+`OSDS.World.SeamWeb.*` exercises the individual parts. Tiles read the switches when they are built.
+Use `-DPCVars=osds.World.SeamWeb=0` to go back to the build without the pass.
 
-`Ground`, `Fair` and `Mask` stay off: with them on, Chicago's median showed dark ragged gaps.
+`Fair` and `Mask` stay off: with them and `Ground` on, Chicago's median showed dark ragged gaps, and which of
+the three made them is not known. `Ground` goes with the web: without it the old skirts lie over the pavement.
 
 ## Counters
 
