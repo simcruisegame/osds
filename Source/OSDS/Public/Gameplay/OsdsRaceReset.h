@@ -26,8 +26,10 @@ struct OSDS_API FOsdsSafeReset
 	static constexpr double StuckDueS = 6.0;
 	static constexpr double HeldDueS = 15.0;
 	static constexpr double OffDueS = 5.0;
-	/** A race car's own longest wait: shorter than the player's, so that it is back before race control's local yellow
-	 *  becomes a full caution (FOsdsRaceControl::LocalToFullS after the car is seen stopped or off). */
+	/** A race car's own longest wait. The ticket (#272) asked for the player's 8 s; it is 4 s on purpose. Race control sees
+	 *  a car stopped after 3 s (off the track: 2 s) and makes a full caution of its local yellow LocalToFullS (8 s) later:
+	 *  at 11 s (10 s). The car is due at 6 s (5 s), so 4 s more has it back at 10 s (9 s), a second before the caution;
+	 *  8 s would bring out the pace car for each stuck car in traffic (OSDS.Gameplay.Race.ResetComesBeforeTheCaution). */
 	static constexpr double RaceCarWaitS = 4.0;
 	/** Faster than this for this long on the track, the car needs no reset (m/s and s, estimates). */
 	static constexpr double GoingMps = 8.0;
