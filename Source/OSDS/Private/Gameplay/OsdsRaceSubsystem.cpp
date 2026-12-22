@@ -672,7 +672,8 @@ void UOsdsRaceSubsystem::Tick(float DeltaTime)
 		// A test drive's race: once the player has stood on loaded ground for three seconds.
 		const AOsdsVehicle* Player = PlayerCar();
 		const AOsdsWorldStreamer* Stream = Streamer();
-		const bool bReady = Player && Stream && Stream->AreTilesReadyAround(Player->GetActorLocation(), 1);
+		const AOsdsGameMode* StartMode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr;
+		const bool bReady = Player && Stream && !(StartMode && StartMode->IsSettling()) && Stream->AreTilesReadyAround(Player->GetActorLocation(), 1);
 		AutoStartReadyS = bReady ? AutoStartReadyS + DeltaTime : 0.0;
 		if (AutoStartReadyS > 3.0)
 		{

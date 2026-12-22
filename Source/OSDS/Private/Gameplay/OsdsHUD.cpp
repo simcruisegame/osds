@@ -27,6 +27,7 @@
 #include "Gameplay/OsdsFilmCamera.h"
 #include "Gameplay/OsdsPhysicsView.h"
 #include "Gameplay/OsdsPhysicsViewRules.h"
+#include "World/OsdsHitch.h"
 #include "World/OsdsWorldBuildView.h"
 #include "Gameplay/OsdsPlayerCameraManager.h"
 #include "Gameplay/OsdsGameMode.h"
@@ -226,6 +227,7 @@ void AOsdsHUD::SampleVehicle(float DeltaTimeS)
 
 void AOsdsHUD::DrawHUD()
 {
+	OSDS_HITCH_SCOPE("hud");
 	Super::DrawHUD();
 	// The physics view lies over the car and under every card; a film shot can show it too.
 	if (Canvas && FOsdsPhysicsView::IsOn())

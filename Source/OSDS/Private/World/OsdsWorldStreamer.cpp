@@ -307,6 +307,22 @@ TArray<FOsdsStartPose> AOsdsWorldStreamer::FindStartCandidates(const FString& Ro
 	return OsdsStartPick::Candidates(Built, RoadName, NearWorldCm, SearchRadiusM, PreferredYawDeg, 24, OutWhyNone);
 }
 
+bool AOsdsWorldStreamer::ShareStartTiles(TArray<FOsdsStartTile>& OutTiles, TArray<TSharedPtr<FOsdsTileBuild>>& OutKeep) const
+{
+	OutTiles.Reset();
+	OutKeep.Reset();
+	// The same tiles in the same order as FindStartCandidates: equal scores keep their order, so the pick is the same.
+	for (const auto& Pair : Tiles)
+	{
+		const AOsdsWorldTile* Tile = Pair.Value;
+		if (!Tile || !Tile->GetBuild()) continue;
+		if (!Tile->GetBuild()->RoadTops.IsValid()) return false;
+		OutKeep.Add(Tile->ShareBuild());
+		OutTiles.Add({ Tile->GetActorLocation(), Tile->GetBuild() });
+	}
+	return !OutTiles.IsEmpty();
+}
+
 bool AOsdsWorldStreamer::FindRoadPoseFacing(const FString& RoadName, const FVector& NearWorldCm, double SearchRadiusM, double PreferredYawDeg, FVector& OutLocationCm, FRotator& OutRotation) const
 {
 	// The start rules (OsdsStartPick): mid-block, inside the tile, straight, the footprint on

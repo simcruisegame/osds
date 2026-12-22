@@ -2,6 +2,7 @@
 
 #include "World/OsdsHitch.h"
 
+#include "Engine/World.h"
 #include "Misc/CoreDelegates.h"
 #include "UObject/UObjectGlobals.h"
 
@@ -20,6 +21,16 @@ namespace
 	int32 GHitches = 0;
 	double GFrameStart = 0.0;
 	double GGcStart = 0.0;
+	/** When this frame's game world finished its tick (0: not yet), and the time named by then. */
+	double GWorldEnd = 0.0;
+	double GNamedAtWorldEnd = 0.0;
+
+	double NamedMs()
+	{
+		double Sum = 0.0;
+		for (const FOsdsHitchNote& N : GNotes) Sum += N.Ms;
+		return Sum;
+	}
 
 	// The frame's end: one line for a Hitch, then a clean slate. Registered once the engine is up.
 	FDelayedAutoRegisterHelper GOsdsHitchRegister(EDelayedRegisterRunPhase::EndOfEngineInit, []()
@@ -28,6 +39,13 @@ namespace
 		FCoreDelegates::OnEndFrame.AddLambda([]()
 		{
 			const double Now = FPlatformTime::Seconds();
+			// After the world's tick the game thread draws the view and waits for the render thread and the graphics card:
+			// what is left of a long frame is then either that, or something in the tick with no name yet.
+			if (GWorldEnd > 0.0)
+			{
+				OsdsHitch::Note(TEXT("after the world's tick (drawing, waiting for the graphics)"), FMath::Max((Now - GWorldEnd) * 1000.0 - (NamedMs() - GNamedAtWorldEnd), 0.0));
+			}
+			GWorldEnd = 0.0;
 			const FString Text = OsdsHitch::Line((Now - GFrameStart) * 1000.0);
 			if (!Text.IsEmpty())
 			{
@@ -36,6 +54,12 @@ namespace
 			}
 			OsdsHitch::Reset();
 			GFrameStart = Now;
+		});
+		FWorldDelegates::OnWorldTickEnd.AddLambda([](UWorld* World, ELevelTick, float)
+		{
+			if (!World || !World->IsGameWorld()) return;
+			GWorldEnd = FPlatformTime::Seconds();
+			GNamedAtWorldEnd = NamedMs();
 		});
 		FCoreUObjectDelegates::GetPreGarbageCollectDelegate().AddLambda([]() { GGcStart = FPlatformTime::Seconds(); });
 		FCoreUObjectDelegates::GetPostGarbageCollect().AddLambda([]()

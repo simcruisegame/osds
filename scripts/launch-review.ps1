@@ -223,11 +223,13 @@ if ($TimingOnly) {
         result = $TimingResult; reasons = $TimingReasons; timed_frames = $Receipt.timed_frames
         frame_p95_ms = $Receipt.frame_p95_ms; hitches_over_100ms = $Receipt.hitches_over_100ms
         hitches_in_warmup = $Receipt.hitches_in_warmup; hitch_times = @($Receipt.hitch_times | Where-Object { $_ })
+        loading_hitches = $Receipt.loading_hitches; loading_hitch_times = @($Receipt.loading_hitch_times | Where-Object { $_ })
         views = @($Receipt.views | Where-Object { $_ })
         frame_p50_ms = $Receipt.frame_p50_ms; screen = $Screen
     }
     $Timing | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 (Join-Path $RunDir 'timing.json')
     Write-Host "TIMING $TimingResult road=$Name frame_p95_ms=$($Timing.frame_p95_ms) hitches=$($Timing.hitches_over_100ms) reasons=$TimingReasons $(Get-HitchTimeText $Receipt)$(if ($Screen.verdict -ne 'free') { " SPEED NOT COMPARABLE: $(Get-ScreenText $Screen)" })"
+    if ($LoadingText = Get-LoadingFreezeText $Receipt) { Write-Host "  $LoadingText" }
     if ($Failures.Count) { exit 1 }
     exit 0
 }

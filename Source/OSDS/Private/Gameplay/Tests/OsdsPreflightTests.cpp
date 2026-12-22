@@ -178,6 +178,24 @@ bool FOsdsPreflightFrameTimesTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("the second just after its start"), P.HitchTimes[1].X, 0.1f);
 	}
 
+	// Behind the loading screen a freeze is reported apart and not judged; from the first frame after it every one is.
+	FOsdsFrameTimes Loading;
+	Loading.RecordLoading(100.0, 1143.f);
+	Loading.RecordLoading(100.2, 195.f);
+	Loading.RecordLoading(100.25, 50.f);
+	Loading.RecordBeforeDrive(100.4, 150.f);
+	Loading.RecordBeforeDrive(102.0, 16.f);
+	FOsdsPreflightStats L = OsdsPreflightTest::Good();
+	Loading.Fill(L);
+	TestEqual(TEXT("one freeze after the loading screen"), L.Hitches, 1);
+	TestEqual(TEXT("it is the worst frame a player saw"), L.WorstFrameMs, 150.f);
+	TestTrue(TEXT("and it fails the drive"), Judge(L).Contains(TEXT("hitches-1-over-100ms")));
+	if (TestEqual(TEXT("both loading freezes are reported"), L.LoadingHitchTimes.Num(), 2))
+	{
+		TestEqual(TEXT("the first 0.25 s before the screen went"), L.LoadingHitchTimes[0].X, -0.25f, 0.001f);
+		TestEqual(TEXT("1143 ms long"), L.LoadingHitchTimes[0].Y, 1143.f);
+	}
+
 	// The wait can break off (a shader compile starts for one frame): the times stay those of one clock.
 	FOsdsFrameTimes Broken;
 	const double Clock = 16777216.0 + 5000.0; // the engine's clock on Windows starts here, past what a float can hold

@@ -39,6 +39,16 @@ function Get-HitchTimeText {
     return $Text
 }
 
+# The freezes behind the loading screen, which no limit judges ('' for none, or an older file).
+function Get-LoadingFreezeText {
+    param($Stats)
+    if (!$Stats -or [int]$Stats.loading_hitches -le 0) { return '' }
+    $Longest = @($Stats.loading_hitch_times | Sort-Object { [double]$_.ms } -Descending)[0]
+    $Text = "$($Stats.loading_hitches) freezes behind the loading screen (not judged)"
+    if ($Longest) { $Text += ", the longest $($Longest.ms) ms $(-[double]$Longest.at_s) s before it went" }
+    return $Text
+}
+
 # What recording costs a drive: the timed drive without recording judges these instead.
 $script:RecordingCost = '^(slow-frames-([a-z]+-)?p95-[\d.]+ms|hitches-\d+-over-100ms|view-[a-z]+-timed-only-\d+-frames)$'
 # The views of -OsdsPlayerViews that must each have their own speed (OsdsPreflightRules::PlayerViews).

@@ -384,6 +384,7 @@ foreach ($Road in $Roads) {
             Write-Host "  $Text"
             if ($Result -eq 'FAIL' -and $Line -and $Line.Matches[0].Groups[1].Value -eq 'PASS') { Write-Host "  FAIL: $($Reasons -join '; ')" }
         }
+        if ($LoadingText = Get-LoadingFreezeText $(if ($Timing) { $Timing.Stats } else { $Stats })) { Write-Host "  $LoadingText" }
         $Rows += [pscustomobject]@{
             Road = $Road; Car = $Car; Result = $Result; Reasons = ($Reasons -join '; ')
             Stats = $Stats; TimingStats = if ($Timing) { $Timing.Stats } else { $Stats }

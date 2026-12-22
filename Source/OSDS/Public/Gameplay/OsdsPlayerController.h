@@ -104,6 +104,8 @@ public:
 
 private:
 	FOsdsRawControls ReadRawControls() const;
+	/** The car is placed but the loading screen still covers it (AOsdsGameMode::IsSettling). */
+	bool IsBehindLoading() const;
 	void UpdateRumble(float DeltaTime);
 	void StopRumble();
 	void ShowMenuHint();

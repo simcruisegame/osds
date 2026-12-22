@@ -256,6 +256,9 @@ Assert-That ('gameplay-hitches-over-limit' -in (Get-PairedPreflightReasons @Fast
 $Froze = '{"hitches_in_warmup": 2, "hitch_times": [{"at_s": -1.5, "ms": 120}, {"at_s": 0.4, "ms": 640}]}' | ConvertFrom-Json
 Assert-That ((Get-HitchTimeText $Froze) -eq '640 ms at 0.4 s, 120 ms at -1.5 s (2 before drive second 5)') 'freezes are named with their time, longest first'
 Assert-That ((Get-HitchTimeText ('{"hitches_over_100ms": 2}' | ConvertFrom-Json)) -eq '') 'a result from before the times has none'
+$Loaded = '{"hitches_over_100ms": 0, "loading_hitches": 2, "loading_hitch_times": [{"at_s": -1.3, "ms": 640}, {"at_s": -0.2, "ms": 195}]}' | ConvertFrom-Json
+Assert-That ((Get-LoadingFreezeText $Loaded) -eq '2 freezes behind the loading screen (not judged), the longest 640 ms 1.3 s before it went') 'the loading freezes are reported apart'
+Assert-That ((Get-LoadingFreezeText $Froze) -eq '' -and (Get-HitchTimeText $Loaded) -eq '') 'loading freezes and freezes in the drive do not mix'
 
 # The photo scans: one list for the package, the pre-flight and the game.
 . (Join-Path $PSScriptRoot 'ShippedScans.ps1')

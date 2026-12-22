@@ -144,6 +144,8 @@ struct OSDS_API FOsdsPreflightStats
 	int32 WarmupHitches = 0;
 	/** Each hitch: X the drive second (below 0 before the robot drives off), Y its length (ms). */
 	TArray<FVector2f> HitchTimes;
+	/** Frames over HitchMs while the loading screen was up: reported, not judged. X: seconds before it went (0 or less), Y the length (ms). */
+	TArray<FVector2f> LoadingHitchTimes;
 
 	/** Photo scans the game opens that are not in data/art/cc0 (issue #264): the walls and the lawn are then not the product's. */
 	int32 MissingScans = 0;
@@ -161,6 +163,8 @@ struct OSDS_API FOsdsPreflightStats
  */
 struct OSDS_API FOsdsFrameTimes
 {
+	/** A frame drawn with the loading screen up, at NowS (any steady clock, s); the last one is the end of the loading screen. */
+	void RecordLoading(double NowS, float TotalMs);
 	/**
 	 * A frame in which the player can drive but the robot has not started yet, at NowS on any steady clock (s).
 	 * The last one is the start of the drive, so a wait with breaks in it keeps its times right.
@@ -175,6 +179,8 @@ struct OSDS_API FOsdsFrameTimes
 private:
 	void Keep(double Seconds, float TotalMs);
 
+	TArray<FVector2d> LoadingHitches;
+	double LoadingEndS = 0.0;
 	TArray<float> AllTotalMs;
 	/** Frames over HitchMs: the second and the length. The first BeforeDrive of them are on the clock of RecordBeforeDrive. */
 	TArray<FVector2d> Hitches;
@@ -420,6 +426,8 @@ private:
 	FOsdsFrameTimes FrameTimes;
 	/** When the player could first drive (real time, s), or below 0: loading, or an editor shader compile runs. */
 	double PlayerCanDriveSince = -1.0;
+	/** The loading screen was gone at the last tick (WaitReady). */
+	bool bWasPlaced = false;
 	/** Every drive frame's real time (ms), for the log summary. */
 	TArray<float> FrameMs;
 	/** -OsdsPreflightForceSpin: the negative test. */

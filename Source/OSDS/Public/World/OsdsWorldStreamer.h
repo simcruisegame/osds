@@ -16,6 +16,7 @@ class FOsdsAtlasClient;
 class UOsdsWorldResources;
 struct FOsdsTileBuild;
 struct FOsdsStartPose;
+struct FOsdsStartTile;
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FOsdsWorldRebased, const FVector& /*OffsetCm*/);
 
@@ -80,6 +81,13 @@ public:
 	bool FindRoadPoseFacing(const FString& RoadName, const FVector& NearWorldCm, double SearchRadiusM, double PreferredYawDeg, FVector& OutLocationCm, FRotator& OutRotation) const;
 	/** Start places by OsdsStartPick's rules on the built tiles, best first. */
 	TArray<FOsdsStartPose> FindStartCandidates(const FString& RoadName, const FVector& NearWorldCm, double SearchRadiusM, double PreferredYawDeg, FString* OutWhyNone = nullptr) const;
+	/**
+	 * The tiles FindStartCandidates reads, for the same search on a worker thread: OutKeep holds the builds as long as the
+	 * caller does, whatever happens to the tiles. The search reads a build's roads, heights and road faces, which nothing
+	 * writes after the build, only DropRoadTops once the car is placed. False when a tile keeps no road faces: the search
+	 * would then read the layers an install is emptying, so it must stay on the game thread.
+	 */
+	bool ShareStartTiles(TArray<FOsdsStartTile>& OutTiles, TArray<TSharedPtr<FOsdsTileBuild>>& OutKeep) const;
 
 	/**
 	 * Hold a race track's whole course for the stay (OsdsTracks::CourseTiles; empty or unknown id: nothing held).

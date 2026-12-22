@@ -270,6 +270,12 @@ void AOsdsPlayerController::ClearRaceMessages()
 	if (AOsdsHUD* Hud = GetSimHUD()) Hud->ClearRaceMessages();
 }
 
+bool AOsdsPlayerController::IsBehindLoading() const
+{
+	const AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr;
+	return Mode && Mode->IsSettling();
+}
+
 FOsdsRawControls AOsdsPlayerController::ReadRawControls() const
 {
 	FOsdsRawControls Raw;
@@ -452,6 +458,13 @@ void AOsdsPlayerController::PlayerTick(float DeltaTime)
 		// Records these controls, or replaces them with a recording's.
 		InputTape->Process(*this, Raw, DeltaTime);
 	}
+	if (IsBehindLoading())
+	{
+		// Nobody sees the car yet: it stands on its brakes, whatever is held (W and the stick still play the loading screen's game).
+		Raw = FOsdsRawControls();
+		Raw.bFullServiceBrake = true;
+		Raw.bParkingBrake = true;
+	}
 	if (FMath::Abs(Raw.PadSteer) > 0.0 || Raw.PadThrottle > 0.0 || Raw.PadBrake > 0.0)
 	{
 		bUsingGamepad = true;
@@ -615,7 +628,7 @@ void AOsdsPlayerController::UpdateDriveHints(const FOsdsRawControls& Raw, float 
 	const UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld());
 	// Nothing counts under a menu, while a recording drives, or while a reset asked for waits for its gap (R again would
 	// cancel it). On the grid before the lights go out only a stall does.
-	const bool bQuiet = !Car || IsOverlayOpen() || bAtStart || (InputTape && InputTape->IsReplaying())
+	const bool bQuiet = !Car || IsOverlayOpen() || bAtStart || IsBehindLoading() || (InputTape && InputTape->IsReplaying())
 		|| (Race && (Race->IsDrivingPlayer() || Race->IsResetWaiting()));
 	const bool bOnGrid = Race && (Race->GetPhase() == EOsdsRacePhase::Waiting || Race->GetPhase() == EOsdsRacePhase::Countdown);
 	const double Throttle = FMath::Max3(Raw.PadThrottle, Raw.bKeyThrottle ? 1.0 : 0.0, Raw.bWheel ? Raw.WheelThrottle : 0.0);
@@ -1161,7 +1174,7 @@ void AOsdsPlayerController::TickSelfTest(float DeltaTime)
 	switch (SelfTestStage)
 	{
 	case 0: // settle; the vehicle must exist (a drive on the real place places it once the road is built)
-		if (SelfTestClock > 0.5f && HasVehicle())
+		if (SelfTestClock > 0.5f && HasVehicle() && !IsBehindLoading())
 		{
 			Next();
 		}

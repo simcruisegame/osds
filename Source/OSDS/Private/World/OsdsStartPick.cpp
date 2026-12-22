@@ -334,8 +334,8 @@ TArray<uint8> OsdsStartPick::JunctionCuts(const FOsdsRoadNetwork& Roads, int32 R
 namespace
 {
 	/** Second pass only (no start passed with every side cut taken for a junction): a long side cut is a
-	 *  carriageway beside this one (JunctionCuts), not a junction. */
-	bool GParallelCutsAllowed = false;
+	 *  carriageway beside this one (JunctionCuts), not a junction. One per thread: a start searches on a worker. */
+	thread_local bool GParallelCutsAllowed = false;
 }
 
 TArray<FOsdsStartPose> OsdsStartPick::Candidates(const TArray<FOsdsStartTile>& Tiles, const FString& RoadName, const FVector& NearCm,
