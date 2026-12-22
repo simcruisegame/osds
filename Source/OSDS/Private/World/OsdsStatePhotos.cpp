@@ -37,7 +37,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogOsdsStatePhotos, Log, All);
 static TAutoConsoleVariable<int32> CVarStatePhotos(TEXT("osds.World.StatePhotos"), 1,
 	TEXT("1: the ground near the car is drawn with the sharpest free photograph of the place (data/imagery/sources.json: Indiana 15 cm and others). 0: with NAIP, as before 4.3. Tiles built after the change."));
 static TAutoConsoleVariable<float> CVarStatePhotosBrown(TEXT("osds.World.StatePhotosBrown"), 0.8f,
-	TEXT("A state photograph is not used where more than this share of the green ground is winter-brown in it (0 to 1; its colours are matched to the summer photograph either way)."));
+	TEXT("A state photograph is not used where more than this share of the green ground is winter-brown in it (0 to 1; its colours are matched to the summer photograph either way). A picture turned away as brown is judged again when this goes up; one that is kept stays."));
 
 namespace OsdsStatePhotos
 {
@@ -210,7 +210,7 @@ namespace OsdsStatePhotos
 	FString Note(const FSource& Source)
 	{
 		FString Out = FString::Printf(TEXT("Ground photographs named photo-%s-%d-*.jpg in this folder\nPlace: %s\nYears: %s\nCredit: %s\nLicence: %s\n%s\n")
-			TEXT("Changed by OSDS: cut to map tiles; some joined and compressed again. On the screen the colours are matched to USDA NAIP and parked cars are faded.\n"),
+			TEXT("Changed by OSDS: cut to map tiles; some joined and compressed again. On the screen the colours are matched to USDA NAIP, some are sharpened by AI, parked cars are faded and parking lines are drawn.\n"),
 			*Source.Id, Source.Year, *Source.Place, *Source.Years, *Source.Credit, *Source.Licence, *Source.LicenceUrl);
 		if (!Source.Notice.IsEmpty()) Out += TEXT("\n") + Source.Notice + TEXT("\n");
 		return Out;
@@ -227,6 +227,19 @@ namespace OsdsStatePhotos
 		default: return TEXT("good");
 		}
 	}
+
+	FString RefusalText(EVerdict Verdict, float BrownLimit)
+	{
+		return Verdict == EVerdict::Brown ? FString::Printf(TEXT("%s %.3f"), LexToString(Verdict), BrownLimit) : FString(LexToString(Verdict));
+	}
+
+	bool StaysRefused(const FString& Text, float BrownLimit)
+	{
+		const FString Brown = LexToString(EVerdict::Brown);
+		return !Text.StartsWith(Brown) || BrownLimit <= FCString::Atof(*Text.Mid(Brown.Len()).TrimStart()) + 0.001f;
+	}
+
+	bool KeepsDrawn(int32 Size, int32 DrawnRank, bool bCanSharpen) { return bCanSharpen && Size < MaxSize && DrawnRank == 3; }
 
 	constexpr int32 Cells = 32; // as OsdsGroundSkin::MatchColours: about 15 m
 	struct FCell { FVector3f Mean = FVector3f::ZeroVector; float Light = 0.f, Spread = 0.f, Black = 0.f, White = 0.f; };
@@ -329,6 +342,14 @@ namespace OsdsStatePhotos
 		return !Host || FPlatformTime::Seconds() >= Host->Until;
 	}
 
+	double SecondsLeft(const FSource& Source)
+	{
+		const double Paused = Source.Access == EAccess::Export || Source.Access == EAccess::Tiles ? OsdsHostPause::SecondsLeft(Source.Endpoint) : 0.0;
+		FScopeLock Guard(&HostLock);
+		const FHost* Host = Hosts.Find(HostOf(Source));
+		return FMath::Max(Paused, Host ? Host->Until - FPlatformTime::Seconds() : 0.0);
+	}
+
 	void Heard(const FSource& Source, EGot Got)
 	{
 		if (Got == EGot::Stopped) return;
@@ -338,17 +359,33 @@ namespace OsdsStatePhotos
 		else if (++Host.Fails >= 3) { Host.Fails = 0; Host.Until = FPlatformTime::Seconds() + HostRestSeconds; }
 	}
 
-	int32 FirstGood(const TArray<FSource>& Sources, const TArray<int32>& Order, TFunctionRef<EGot(const FSource&)> Ask, bool& bAgain)
+	int32 FirstGood(const TArray<FSource>& Sources, const TArray<int32>& Order, TFunctionRef<EGot(const FSource&)> Ask, bool& bAgain, bool& bFailed)
 	{
-		bAgain = false;
+		bAgain = bFailed = false;
 		for (const int32 i : Order)
 		{
 			const EGot Got = MayAsk(Sources[i]) ? Ask(Sources[i]) : EGot::Refused;
 			if (Got == EGot::Good) return i;
 			if (Got == EGot::Stopped) return INDEX_NONE;
 			bAgain |= Got != EGot::Missing;
+			bFailed |= Got == EGot::Failed;
 		}
 		return INDEX_NONE;
+	}
+
+	FRetry AfterNone(const TArray<FSource>& Sources, const TArray<int32>& Order, bool bAgain, bool bFailed, int32 Tries)
+	{
+		constexpr double RetrySeconds = 120.0;
+		if (!bAgain) return { true, Tries, 0.0 };
+		if (bFailed) return { Tries + 1 >= 3, Tries + 1, RetrySeconds };
+		// Nobody was asked, so it was no try: again when the first of them may be.
+		double Soonest = MAX_dbl;
+		for (const int32 i : Order)
+		{
+			const double Left = SecondsLeft(Sources[i]);
+			if (Left > 0.0) Soonest = FMath::Min(Soonest, Left);
+		}
+		return { false, Tries, Soonest == MAX_dbl ? 5.0 : Soonest + 1.0 };
 	}
 
 	TArray<FString> Credits(const TArray<FSource>& Sources)
@@ -367,7 +404,7 @@ namespace OsdsStatePhotos
 			Places[i].AddUnique(S.Place);
 		}
 		for (int32 i = 0; i < Rest.Num(); ++i) Lines.Add(FString::Join(Places[i], TEXT("; ")) + TEXT(": ") + Rest[i]);
-		const FString Head = TEXT("Changed by OSDS: colours matched, parked cars faded. CC BY 4.0: creativecommons.org/licenses/by/4.0. CC BY 3.0: creativecommons.org/licenses/by/3.0. CC0: creativecommons.org/publicdomain/zero/1.0. Every licence page: LICENSES.md in the game's data folder.\n");
+		const FString Head = TEXT("Changed by OSDS: cut to map tiles, colours matched, some sharpened by AI, parked cars faded, parking lines drawn. CC BY 4.0: creativecommons.org/licenses/by/4.0. CC BY 3.0: creativecommons.org/licenses/by/3.0. CC0: creativecommons.org/publicdomain/zero/1.0. Every licence page: LICENSES.md in the game's data folder.\n");
 		// The card holds 20 rows of 54 letters (OSDS.UI.CreditsAndLegal); an empty row between two makers.
 		auto Rows = [](const FString& Line) { return FMath::Max(1, FMath::DivideAndRoundUp(Line.Len(), 54)); };
 		TArray<FString> Cards;
@@ -413,7 +450,6 @@ namespace OsdsStatePhotos
 		FCriticalSection Heavy; // one picture at a time is decoded and packed: 64 MB of pixels, and all the cores for a moment
 
 		constexpr double Reach = 3.0;         // tiles from the car; farther ones may never be seen close
-		constexpr double RetrySeconds = 120.0;
 		constexpr int32 MaxWorks = 96;        // more than the tiles on the map at once
 		constexpr double RejectedDays = 30.0; // then the source may have a new flight
 
@@ -618,7 +654,9 @@ namespace OsdsStatePhotos
 			const int32 Size = PictureSize(Source, T.Tile);
 			const FString Path = FPaths::Combine(W->Helper.CacheDir, CacheName(Source, T.Tile, Size)), Rejected = FPaths::ChangeExtension(Path, TEXT("no"));
 			const FFileStatData No = IFileManager::Get().GetStatData(*Rejected);
-			if (No.bIsValid && (FDateTime::UtcNow() - No.ModificationTime).GetTotalDays() < RejectedDays) return EGot::Missing;
+			const float BrownLimit = FMath::Clamp(CVarStatePhotosBrown.GetValueOnAnyThread(), 0.f, 1.f);
+			FString Before;
+			if (No.bIsValid && (FDateTime::UtcNow() - No.ModificationTime).GetTotalDays() < RejectedDays && FFileHelper::LoadFileToString(Before, *Rejected) && StaysRefused(Before, BrownLimit)) return EGot::Missing;
 			auto Reject = [&](const FString& Why)
 			{
 				FFileHelper::SaveStringToFile(Why, *Rejected);
@@ -675,8 +713,8 @@ namespace OsdsStatePhotos
 			const FString NotePath = FPaths::Combine(W->Helper.CacheDir, FString::Printf(TEXT("credits-%s-%d.txt"), *Source.Id, Source.Year));
 			if (!bKept)
 			{
-				const EVerdict Verdict = Judge(Pixels, Size, Drawn, DrawnSize, FMath::Clamp(CVarStatePhotosBrown.GetValueOnAnyThread(), 0.f, 1.f));
-				if (Verdict != EVerdict::Good) return Reject(LexToString(Verdict));
+				const EVerdict Verdict = Judge(Pixels, Size, Drawn, DrawnSize, BrownLimit);
+				if (Verdict != EVerdict::Good) return Reject(RefusalText(Verdict, BrownLimit));
 				// As it came when it came whole; pieces are joined.
 				TArray64<uint8> Joined;
 				if (Bodies.Num() == 1 && Bodies[0][0] == 0xFF) Save(Path, Bodies[0].GetData(), Bodies[0].Num());
@@ -711,6 +749,17 @@ namespace OsdsStatePhotos
 					Job.OnDrawn = [Weak = TWeakPtr<OsdsGroundSkin::FJob, ESPMode::ThreadSafe>(T.Skin)]() { if (const auto Held = Weak.Pin()) OsdsGroundSkin::SetDrawnRank(*Held, 5); };
 					Then = [Job]() { OsdsGroundUpscale::FSource Copy = Job; OsdsGroundUpscale::Offer(MoveTemp(Copy)); };
 				}
+			}
+			{
+				// From here on the NAIP sharpening is not offered for this tile any more (Holds): it would take this one's place in the queue.
+				FScopeLock Guard(&Lock);
+				W->bDrawn = true;
+			}
+			if (Then && KeepsDrawn(Size, T.Skin.IsValid() ? OsdsGroundSkin::DrawnRank(*T.Skin) : 0, FOsdsNeuralDetail::Get().IsReady()))
+			{
+				UE_LOG(LogOsdsStatePhotos, Log, TEXT("Tile %d/%d: %s, %d px, comes when it is sharpened (the tile draws 4096 px)"), T.Tile.X, T.Tile.Y, *Source.Id, Size);
+				Then();
+				return EGot::Good;
 			}
 			if (Mips->IsEmpty())
 			{
@@ -755,23 +804,21 @@ namespace OsdsStatePhotos
 					}
 				}
 			}
-			bool bAgain = false;
-			const int32 Found = FirstGood(All(), W->Order, [&](const FSource& S) { return TryOne(W, S, Drawn, DrawnSize); }, bAgain);
-			TFunction<void()> Otherwise;
+			bool bAgain = false, bFailed = false;
+			const int32 Found = FirstGood(All(), W->Order, [&](const FSource& S) { return TryOne(W, S, Drawn, DrawnSize); }, bAgain, bFailed);
 			{
 				FScopeLock Guard(&Lock);
 				W->bRunning = false;
 				--Running;
-				if (Found != INDEX_NONE) { W->bDrawn = W->bOver = true; W->Offer.Otherwise = nullptr; }
+				if (Found != INDEX_NONE) W->bOver = true;
 				else if (!Stopped(*W))
 				{
-					Otherwise = MoveTemp(W->Offer.Otherwise);
-					W->Offer.Otherwise = nullptr;
-					W->RetryAt = FPlatformTime::Seconds() + RetrySeconds;
-					W->bOver = !bAgain || ++W->Tries >= 3;
+					const FRetry Next = AfterNone(All(), W->Order, bAgain, bFailed, W->Tries);
+					W->bOver = Next.bOver;
+					W->Tries = Next.Tries;
+					W->RetryAt = FPlatformTime::Seconds() + Next.In;
 				}
 			}
-			if (Otherwise) Otherwise();
 			Pump();
 		}
 
@@ -856,7 +903,7 @@ namespace OsdsStatePhotos
 	{
 		FScopeLock Guard(&Lock);
 		const FWorkPtr* W = Works.Find(Tile);
-		return W && ((*W)->bDrawn || (*W)->Offer.Otherwise);
+		return W && (*W)->bDrawn;
 	}
 
 	void SetFocus(const FVector2d& Focus)

@@ -584,26 +584,6 @@ void AOsdsWorldStreamer::Launch(const FOsdsTileJobTicket& Ticket)
 					}
 				}
 				const bool bKept = Result->Photo16Mips.Num() > 0;
-				// The place's own photograph, where it gives a sharper one away (OsdsStatePhotos), fades in over all of these. The
-				// sharpening waits for it, and is done after all when there is none.
-				bool bStatePhoto = false;
-				if (Skin.IsValid())
-				{
-					OsdsStatePhotos::FOffer Ask;
-					Ask.Tile = Data.Id;
-					Ask.Key = Key;
-					Ask.BaseFile = Cached;
-					Ask.Skin = Skin;
-					Ask.Lot = Lot;
-					if (Result->Build.IsValid()) Ask.Bays = Result->Build->ParkingRings;
-					Ask.SideM = TileSizeM;
-					Ask.Otherwise = [Offer, Weak = TWeakPtr<OsdsGroundSkin::FJob, ESPMode::ThreadSafe>(Skin)]()
-					{
-						const auto Held = Weak.Pin();
-						if (Offer && Held.IsValid() && OsdsGroundSkin::HasPicture(*Held)) Offer();
-					};
-					bStatePhoto = OsdsStatePhotos::Offer(MoveTemp(Ask), Client->GetConfig());
-				}
 				if (!bKept && Drawn > 0 && Lot.Num() > 0) OsdsGroundLots::FadeCars(Pixels, W, Lot, LotPxM);
 				// Whatever is better than what was drawn, here by now or still to come.
 				if (!bKept && Skin.IsValid() && Drawn < 2)
@@ -614,9 +594,31 @@ void AOsdsWorldStreamer::Launch(const FOsdsTileJobTicket& Ticket)
 						if (Drawn == 0 && Offer && !OsdsStatePhotos::Holds(Tile)) Offer(); // this tile's first picture: only now is there something to sharpen
 					});
 				}
-				if (!bKept && Drawn > 0 && Offer && !bStatePhoto) Offer();
+				if (!bKept && Drawn > 0 && Offer) Offer();
+				// The place's own photograph, where it gives a sharper one away (OsdsStatePhotos), fades in over all of these. The
+				// sharpening does not wait for it (the graphics card is free only while the place loads) and never covers it. Asked
+				// for last: what is above sets the tile's rank and its place in the queue.
+				if (Skin.IsValid())
+				{
+					OsdsStatePhotos::FOffer Ask;
+					Ask.Tile = Data.Id;
+					Ask.Key = Key;
+					Ask.BaseFile = Cached;
+					Ask.Skin = Skin;
+					Ask.Lot = Lot;
+					if (Result->Build.IsValid()) Ask.Bays = Result->Build->ParkingRings;
+					Ask.SideM = TileSizeM;
+					OsdsStatePhotos::Offer(MoveTemp(Ask), Client->GetConfig());
+				}
 				if (!bKept && Drawn == 0 && (!Skin.IsValid() || OsdsGroundSkin::GoesWithout(*Skin)) && CVarPhoto16Sharp.GetValueOnAnyThread() > 0)
-					FOsdsNeuralDetail::Get().EnhanceAerial(Cached, Pixels, W, H);
+				{
+					// Only over the basemap picture itself: a photograph that came meanwhile stays.
+					FOsdsNeuralDetail::Get().EnhanceAerial(Cached, Pixels, W, H, [Weak = TWeakPtr<OsdsGroundSkin::FJob, ESPMode::ThreadSafe>(Skin)]()
+					{
+						const auto Held = Weak.Pin();
+						return !Held.IsValid() || OsdsGroundSkin::DrawnRank(*Held) == 0;
+					});
+				}
 				if (!bKept)
 				{
 					UOsdsWorldResources::BuildMipChain(Pixels, W, H, true, Result->Photo16Mips);

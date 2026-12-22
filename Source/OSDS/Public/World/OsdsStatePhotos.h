@@ -70,6 +70,12 @@ namespace OsdsStatePhotos
 	OSDS_API const TCHAR* LexToString(EVerdict Verdict);
 	/** Photo against Drawn, the picture the tile shows now. BrownLimit: the share of green ground that may be brown before the colours are matched. */
 	OSDS_API EVerdict Judge(const TArray<FColor>& Photo, int32 Size, const TArray<FColor>& Drawn, int32 DrawnSize, float BrownLimit);
+	/** What is written down for a picture that is not used, with the limit a brown one was judged by. */
+	OSDS_API FString RefusalText(EVerdict Verdict, float BrownLimit);
+	/** Is that still the answer? A brown one is judged again under a higher limit. */
+	OSDS_API bool StaysRefused(const FString& Text, float BrownLimit);
+	/** A 2048 px picture over a tile that draws an AI-sharpened 4096 px one (rank 3) waits until it is sharpened too: no step back in between. */
+	OSDS_API bool KeepsDrawn(int32 Size, int32 DrawnRank, bool bCanSharpen);
 
 	/** What came of a question. Missing: this source has no picture here; Refused and Failed say nothing about the tile. */
 	enum class EGot : uint8 { Good, Missing, Refused, Failed, Stopped };
@@ -77,10 +83,15 @@ namespace OsdsStatePhotos
 	OSDS_API EGot Classify(const FSource& Source, int32 Code, const TArray<uint8>& Body, bool bRefused, bool bMoved);
 	/** May the source be asked now? False while its host is paused, or rests after failing three times in a row. */
 	OSDS_API bool MayAsk(const FSource& Source);
+	/** Seconds until it may be; 0 or less when it may be now. */
+	OSDS_API double SecondsLeft(const FSource& Source);
 	/** Counts an answer for that rest. */
 	OSDS_API void Heard(const FSource& Source, EGot Got);
-	/** Asks the sources in turn until one is good: its index in Sources, else INDEX_NONE. bAgain: one could not answer now, so a later try makes sense. */
-	OSDS_API int32 FirstGood(const TArray<FSource>& Sources, const TArray<int32>& Order, TFunctionRef<EGot(const FSource&)> Ask, bool& bAgain);
+	/** Asks the sources in turn until one is good: its index in Sources, else INDEX_NONE. bAgain: one could not answer now, so a later try makes sense. bFailed: one was asked and failed. */
+	OSDS_API int32 FirstGood(const TArray<FSource>& Sources, const TArray<int32>& Order, TFunctionRef<EGot(const FSource&)> Ask, bool& bAgain, bool& bFailed);
+	/** After a run that found none: over for good, or again In seconds. Three failed tries end it; a run that only met resting hosts is no try and waits for the first of them. */
+	struct FRetry { bool bOver = false; int32 Tries = 0; double In = 0.0; };
+	OSDS_API FRetry AfterNone(const TArray<FSource>& Sources, const TArray<int32>& Order, bool bAgain, bool bFailed, int32 Tries);
 
 	/** The credit cards of the credits page: every source in use, in texts that fit the card. */
 	OSDS_API TArray<FString> Credits(const TArray<FSource>& Sources);
@@ -97,11 +108,10 @@ namespace OsdsStatePhotos
 		TArray<uint8> Lot;                                         // as OsdsGroundUpscale::FSource
 		TArray<TArray<FVector2d>> Bays;
 		double SideM = 0.0;
-		TFunction<void()> Otherwise;                               // on a worker: no source has a picture (for now)
 	};
-	/** True: the tile gets one, or Otherwise is called. False: no source here, or off; nothing is kept. Any thread. */
+	/** True: the sources are asked, and a good picture fades in. False: no source here, or off; nothing is kept. Any thread. */
 	OSDS_API bool Offer(FOffer&& Tile, const FOsdsAtlasConfig& Helper);
-	/** The tile draws one, or waits for one. */
+	/** A source has a picture for the tile: it is drawn, or on its way. */
 	OSDS_API bool Holds(const FIntPoint& Tile);
 	/** Every frame on the game thread: where the car is (tile coordinates). */
 	OSDS_API void SetFocus(const FVector2d& Focus);

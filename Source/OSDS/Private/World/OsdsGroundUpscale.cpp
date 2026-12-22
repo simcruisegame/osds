@@ -430,6 +430,7 @@ namespace OsdsGroundUpscale
 		/** Under Lock. In the drive only tiles close by: the CPU is slow, and one far off may never be seen. */
 		FJobPtr Take(bool bDriving)
 		{
+			Waiting.RemoveAll([](const FJobPtr& J) { return J->Wanted && !J->Wanted(); }); // the tile draws a state's photograph by now, or is gone
 			TArray<FIntPoint> Tiles;
 			for (const FJobPtr& J : Waiting) Tiles.Add(J->Tile);
 			const int32 i = PickNext(Tiles, FocusAt, AheadAt);
@@ -652,7 +653,9 @@ namespace OsdsGroundUpscale
 	{
 		if (!IsOn() || bNoCard || !FOsdsNeuralDetail::Get().HasGpu()) return 0;
 		FScopeLock Guard(&Lock);
-		return Working + (TimeLeft() ? Waiting.Num() : 0);
+		int32 Wanted = 0;
+		for (const FJobPtr& J : Waiting) Wanted += !J->Wanted || J->Wanted();
+		return Working + (TimeLeft() ? Wanted : 0);
 	}
 
 	int32 NumDone() { return Done; }
