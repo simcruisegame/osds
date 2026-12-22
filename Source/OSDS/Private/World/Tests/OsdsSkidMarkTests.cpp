@@ -111,8 +111,13 @@ bool FOsdsSkidMarkEdgesTest::RunTest(const FString&)
 {
 	// Skid marks painted by the road shader had edges like saw teeth in Bristol's turns (2026-12-22). The shader's own
 	// formula (OSDS_SKID_OFF) on a turn's real faces: the band's edges run on smoothly and it keeps its width.
+	// Only that formula is shared. Its inputs (skL, skR2, skGap) are written again here, so a change to them in
+	// OsdsWorldResources.cpp is not seen by this test.
 	using namespace OsdsSkidMarkTest;
 	constexpr double MaxStepM = 0.01, HalfBandM = 0.10, GapM = 0.75, LongM = 9.0;
+	// The gap at the mark's middle and at its ends, 10 m out: steady, and a spinning car's tracks that close up.
+	constexpr double SpinHalfM = 10.0, SpinGapM = 0.78, SpinEndGapM = 0.35;
+	for (const bool bSpin : { false, true })
 	for (const double RadiusM : { 40.0, 75.0, 200.0 })
 	for (const double BendPerM : { 0.0, 0.002, 0.025, -0.025, 0.035, -0.035 })
 	for (const double CentreM : { -4.0, 0.0, 4.0 })
@@ -125,11 +130,12 @@ bool FOsdsSkidMarkEdgesTest::RunTest(const FString&)
 			double skL = 0.0;
 			FVector2d Across;
 			if (!Turn.At(P, skL, Across)) return false;
-			const double skL0 = PlaceM, skBend = BendPerM, skR2 = (P - Centre).SizeSquared(), skGap = GapM;
+			const double skL0 = PlaceM, skBend = BendPerM, skR2 = (P - Centre).SizeSquared();
+			const double skGap = bSpin ? FMath::Lerp(SpinGapM, SpinEndGapM, FMath::Min(skR2 / (SpinHalfM * SpinHalfM), 1.0)) : GapM;
 			Out = OSDS_SKID_OFF(FMath::Abs, FMath::Sqrt);
 			return true;
 		});
-		const FString What = FString::Printf(TEXT("%.0f m turn, bend %.3f, centre %+.0f m"), RadiusM, BendPerM, CentreM);
+		const FString What = FString::Printf(TEXT("%s, %.0f m turn, bend %.3f, centre %+.0f m"), bSpin ? TEXT("closing tracks") : TEXT("steady tracks"), RadiusM, BendPerM, CentreM);
 		TestEqual(What + TEXT(": the band is whole along the mark"), Band.Missing, 0);
 		TestTrue(FString::Printf(TEXT("%s: no edge steps more than %.0f mm in 0.1 m (%.1f mm)"), *What, MaxStepM * 1000.0, Band.StepM * 1000.0), Band.Cuts > 100 && Band.StepM <= MaxStepM);
 		TestTrue(FString::Printf(TEXT("%s: one width all along (%.3f to %.3f m)"), *What, Band.WidthLowM, Band.WidthHighM), Band.WidthHighM <= 1.15 * Band.WidthLowM);

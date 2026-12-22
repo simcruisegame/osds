@@ -18,6 +18,7 @@
  * 75 m turn, so 8 m from the mark's centre a 0.2 m band stepped 0.2 m sideways at every row of faces: saw teeth at Bristol.
  *
  * One text for the shader and for its test (OSDS.World.SkidMarks.StraightEdges): an expression that is both HLSL and C++.
+ * The inputs are not shared: the shader and the test each work them out. Keep skL on UV2, never on a face's own direction.
  * AbsF and SqrtF are the two functions; keep it free of commas, for OSDS_SKID_TEXT.
  */
 #define OSDS_SKID_OFF(AbsF, SqrtF) (AbsF(AbsF((skL - skL0 - 0.5 * skBend * skR2) / SqrtF(1.0 + skBend * skBend * skR2)) - skGap))
