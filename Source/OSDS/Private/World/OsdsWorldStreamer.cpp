@@ -463,7 +463,7 @@ void AOsdsWorldStreamer::Launch(const FOsdsTileJobTicket& Ticket)
 		if (Skin.IsValid() && bLots)
 		{
 			const double Until = FPlatformTime::Seconds() + 3.0;
-			while (!OsdsGroundSkin::HasPicture(*Skin) && !OsdsGroundSkin::IsDone(*Skin) && !Box->bClosed && FPlatformTime::Seconds() < Until) FPlatformProcess::Sleep(0.02f);
+			while (!OsdsGroundSkin::HasPicture(*Skin) && OsdsGroundSkin::CanCome(*Skin) && !Box->bClosed && FPlatformTime::Seconds() < Until) FPlatformProcess::Sleep(0.02f);
 		}
 		if (Skin.IsValid() && (bLots || CVarRoofPhoto.GetValueOnAnyThread() != 0))
 		{

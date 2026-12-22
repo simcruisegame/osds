@@ -4,6 +4,7 @@
 
 #include "Async/Async.h"
 #include "Async/ParallelFor.h"
+#include "Atlas/OsdsHostPause.h"
 #include "Atlas/OsdsUserAgent.h"
 #include "Containers/Ticker.h"
 #include "HAL/FileManager.h"
@@ -47,16 +48,21 @@ namespace OsdsGroundSkin
 		bool IsOver() const { return bGivenUp || Have.GetValue() >= 2; }
 	};
 
-	static FString Url(const FIntPoint& Tile, int32 Service, int32 Size)
+	const TCHAR* ServiceUrl(int32 Service)
 	{
 		// Two public copies of the same photographs: the Geospatial Platform's answers 1024 px in 0.8 s and 2048 px
 		// in 2.5 s, the USGS one in about 20 s at either size (one Iowa tile each, 2026-12-16).
 		static const TCHAR* Hosts[2] = { TEXT("https://imagery.geoplatform.gov/iipp/rest/services/NAIP/NAIP_plus/ImageServer/exportImage"),
 			TEXT("https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage") };
+		return Hosts[Service];
+	}
+
+	static FString Url(const FIntPoint& Tile, int32 Service, int32 Size)
+	{
 		constexpr double Half = 20037508.342789244, TileM = 2.0 * Half / 65536.0;
 		const double West = -Half + Tile.X * TileM, North = Half - Tile.Y * TileM;
 		return FString::Printf(TEXT("%s?bbox=%.3f,%.3f,%.3f,%.3f&bboxSR=3857&imageSR=3857&size=%d,%d&format=jpg&compressionQuality=88&bandIds=0,1,2&interpolation=RSP_BilinearInterpolation&f=image"),
-			Hosts[Service], West, North - TileM, West + TileM, North, Size, Size);
+			ServiceUrl(Service), West, North - TileM, West + TileM, North, Size, Size);
 	}
 
 	// One request at a time to each service: alone it is answered in 2-10 s, and nine together ran out of time (2026-12-15).
@@ -71,20 +77,20 @@ namespace OsdsGroundSkin
 	static double Clock() { return FPlatformTime::Seconds() + Skipped; }
 	static void Ask(const TSharedPtr<FJob, ESPMode::ThreadSafe>& Job, int32 Service, int32 Level);
 
-	/** The next picture for a service (under QueueLock); Level says which. */
-	static TSharedPtr<FJob, ESPMode::ThreadSafe> Pick(int32 Service, int32& Level)
+	/** The next picture for a service (under QueueLock); Level says which. bAlone: the other service asked us to wait, so this one does all. */
+	static TSharedPtr<FJob, ESPMode::ThreadSafe> Pick(int32 Service, bool bAlone, int32& Level)
 	{
 		TSharedPtr<FJob, ESPMode::ThreadSafe> Best;
 		int32 BestKey = MAX_int32;
 		for (int32 i = 0; i < Order.Num(); ++i)
 		{
 			const TSharedPtr<FJob, ESPMode::ThreadSafe>& J = Order[i];
-			if (J->bAsking || J->IsOver() || (J->Fails > 0 && J->LastService == Service)) continue;
+			if (J->bAsking || J->IsOver() || (!bAlone && J->Fails > 0 && J->LastService == Service)) continue;
 			const int32 Want = J->Have.GetValue() + 1;
 			// A near tile's sharp picture comes before a far tile's first one. The slow service works from the far
 			// end, so the nearest tiles never wait on it; it takes first what the other one could not give.
 			int32 Key = i + (Want == 2 ? 4 : 0);
-			if (Service == 1) Key = J->Fails > 0 ? Key - 1000 : -Key;
+			if (Service == 1 && !bAlone) Key = J->Fails > 0 ? Key - 1000 : -Key;
 			if (Key < BestKey) { BestKey = Key; Best = J; Level = Want; }
 		}
 		return Best;
@@ -95,14 +101,15 @@ namespace OsdsGroundSkin
 	{
 		TSharedPtr<FJob, ESPMode::ThreadSafe> Go[2];
 		int32 Level[2] = { 1, 1 };
+		const bool bWaits[2] = { OsdsHostPause::IsPaused(ServiceUrl(0)), OsdsHostPause::IsPaused(ServiceUrl(1)) };
 		{
 			FScopeLock Guard(&QueueLock);
 			if (Ended >= 0) Busy[Ended] = false;
 			if (bHeld) return;
 			for (int32 s = 0; s < 2; ++s)
 			{
-				if (Busy[s]) continue;
-				Go[s] = Pick(s, Level[s]);
+				if (Busy[s] || bWaits[s]) continue;
+				Go[s] = Pick(s, bWaits[1 - s], Level[s]);
 				if (!Go[s].IsValid()) continue;
 				Go[s]->bAsking = true;
 				Go[s]->LastService = s;
@@ -113,7 +120,7 @@ namespace OsdsGroundSkin
 	}
 
 	/** A request has ended: the drawn tile gets the picture if it is a better one. */
-	void Answered(const TSharedPtr<FJob, ESPMode::ThreadSafe>& Job, int32 Level, bool bOk)
+	void Answered(const TSharedPtr<FJob, ESPMode::ThreadSafe>& Job, int32 Level, bool bOk, bool bRefused)
 	{
 		TFunction<void(int32)> Late;
 		int32 Have = 0;
@@ -121,7 +128,7 @@ namespace OsdsGroundSkin
 			FScopeLock Guard(&QueueLock);
 			Job->bAsking = false;
 			if (bOk) { Job->Have.Set(FMath::Max(Job->Have.GetValue(), Level)); Job->Fails = 0; Job->bGivenUp = false; }
-			else if (++Job->Fails >= 3) { Job->bGivenUp = true; Job->RetryAt = Clock() + RetrySeconds; }
+			else if (!bRefused && ++Job->Fails >= 3) { Job->bGivenUp = true; Job->RetryAt = Clock() + RetrySeconds; }
 			Have = Job->Have.GetValue();
 			if (Job->Late && Have > Job->Drawn) { Job->Drawn = Have; Late = Job->Late; }
 			if (Have >= 2) Job->Late = nullptr; // a given-up tile keeps it for the retry
@@ -147,9 +154,13 @@ namespace OsdsGroundSkin
 				const TArray<uint8>& Body = Response->GetContent();
 				bOk = Body.Num() > (Level == 2 ? 60000 : 15000) && Body[0] == 0xFF && Body[1] == 0xD8 && FFileHelper::SaveArrayToFile(Body, *Job->Path(Level));
 			}
-			Answered(Job, Level, bOk);
+			const FString Address = ServiceUrl(Service);
+			const bool bRefused = OsdsHostPause::Heard(Address, Response);
+			Answered(Job, Level, bOk, bRefused);
 			if (!bOk && Job->bGivenUp) UE_LOG(LogOsdsGroundSkin, Log, TEXT("Tile %d/%d: no source photograph at %d px"), Job->Tile.X, Job->Tile.Y, SizePx[Level - 1]);
 			Next(Service);
+			// A parked car asks for nothing new: go on by ourselves when the pause is over.
+			if (bRefused) FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([](float) { Next(-1); return false; }), static_cast<float>(OsdsHostPause::SecondsLeft(Address)) + 0.5f);
 		});
 		Request->ProcessRequest();
 	}
@@ -312,7 +323,7 @@ namespace OsdsGroundSkin
 	int32 Finish(FJob& Job, double Seconds, TArray<FColor>& Pixels, int32& Width, int32& Height)
 	{
 		const double Until = FPlatformTime::Seconds() + Seconds;
-		while (Job.Have.GetValue() == 0 && !Job.bGivenUp && FPlatformTime::Seconds() < Until) FPlatformProcess::Sleep(0.02f);
+		while (Job.Have.GetValue() == 0 && CanCome(Job) && FPlatformTime::Seconds() < Until) FPlatformProcess::Sleep(0.02f);
 		const int32 Level = Job.Have.GetValue();
 		TArray<FColor> Skin;
 		int32 Size = 0;
@@ -342,6 +353,13 @@ namespace OsdsGroundSkin
 
 	bool IsDone(const FJob& Job) { return Job.IsOver(); }
 	bool HasPicture(const FJob& Job) { return Job.Have.GetValue() > 0; }
+	bool CanCome(const FJob& Job)
+	{
+		if (Job.IsOver()) return false;
+		if (!OsdsHostPause::IsPaused(ServiceUrl(0)) || !OsdsHostPause::IsPaused(ServiceUrl(1))) return true;
+		FScopeLock Guard(&QueueLock);
+		return Job.bAsking; // sent before the pause: it may still be answered
+	}
 
 	void Await(const TSharedPtr<FJob, ESPMode::ThreadSafe>& Job, int32 Drawn, TFunction<void(int32)> Give)
 	{

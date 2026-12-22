@@ -18,6 +18,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Live/OsdsAerialEye.h"
 #include "Live/OsdsLiveSky.h"
+#include "Atlas/OsdsHostPause.h"
 #include "Atlas/OsdsUserAgent.h"
 #include "Live/OsdsNeuralDetail.h"
 #include "Live/OsdsSceneParser.h"
@@ -497,16 +498,18 @@ void UOsdsLiveWorldSubsystem::TickPhotoDownloads()
 	}
 	bPhotoInFlight = true;
 	NextPhotoAt = Clock + 1.5;
+	const FString Url = Photos[Index].ThumbUrl;
 	const FString Title = Photos[Index].Title;
 	const FString File = PhotoPath(Photos[Index]);
 	const TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
-	Request->SetURL(Photos[Index].ThumbUrl);
+	Request->SetURL(Url);
 	Request->SetVerb(TEXT("GET"));
 	Request->SetHeader(TEXT("User-Agent"), OsdsUserAgent::Get());
 	Request->SetTimeout(30.0f);
 	TWeakObjectPtr<UOsdsLiveWorldSubsystem> Weak(this);
-	Request->OnProcessRequestComplete().BindLambda([Weak, Title, File](FHttpRequestPtr Req, FHttpResponsePtr Response, bool bConnected)
+	Request->OnProcessRequestComplete().BindLambda([Weak, Url, Title, File](FHttpRequestPtr Req, FHttpResponsePtr Response, bool bConnected)
 	{
+		const bool bRefused = OsdsHostPause::Heard(Url, Response);
 		UOsdsLiveWorldSubsystem* Self = Weak.Get();
 		if (!Self)
 		{
@@ -515,6 +518,16 @@ void UOsdsLiveWorldSubsystem::TickPhotoDownloads()
 		Self->Requests.Remove(Req);
 		Self->InFlight = FMath::Max(0, Self->InFlight - 1);
 		Self->bPhotoInFlight = false;
+		if (bRefused)
+		{
+			// The same photograph first when the pause is over (TakeRequestSlot), if this place is still the one wanted.
+			const int32 Again = Self->Photos.IndexOfByPredicate([&Title](const FOsdsPlacePhoto& Photo) { return Photo.Title == Title; });
+			if (Again != INDEX_NONE && !Self->PhotoQueue.Contains(Again))
+			{
+				Self->PhotoQueue.Insert(Again, 0);
+			}
+			return;
+		}
 		if (!bConnected || !Response.IsValid() || Response->GetResponseCode() != 200 || Response->GetContent().Num() < 1000)
 		{
 			return;
@@ -642,7 +655,7 @@ bool UOsdsLiveWorldSubsystem::TakeRequestSlot(const FString& Url)
 	Host = Host.Left(Host.Find(TEXT("/")));
 	RecentRequests.RemoveAll([this](double At) { return Clock - At > 3600.0; });
 	const double* Next = HostNextAt.Find(Host);
-	if (InFlight >= 3 || RecentRequests.Num() >= 600 || (Next && Clock < *Next))
+	if (OsdsHostPause::IsPaused(Url) || InFlight >= 3 || RecentRequests.Num() >= 600 || (Next && Clock < *Next))
 	{
 		return false;
 	}
@@ -670,8 +683,9 @@ void UOsdsLiveWorldSubsystem::Fetch(EFeed Feed, const FString& Url)
 	Request->SetHeader(TEXT("Accept"), TEXT("application/json"));
 	Request->SetTimeout(Feed == EFeed::TideStations ? 60.0f : 20.0f);
 	TWeakObjectPtr<UOsdsLiveWorldSubsystem> Weak(this);
-	Request->OnProcessRequestComplete().BindLambda([Weak, Feed](FHttpRequestPtr Req, FHttpResponsePtr Response, bool bConnected)
+	Request->OnProcessRequestComplete().BindLambda([Weak, Feed, Url](FHttpRequestPtr Req, FHttpResponsePtr Response, bool bConnected)
 	{
+		const bool bRefused = OsdsHostPause::Heard(Url, Response);
 		UOsdsLiveWorldSubsystem* Self = Weak.Get();
 		if (!Self)
 		{
@@ -681,11 +695,12 @@ void UOsdsLiveWorldSubsystem::Fetch(EFeed Feed, const FString& Url)
 		Self->InFlight = FMath::Max(0, Self->InFlight - 1);
 		FFeedState& S = Self->Feeds[static_cast<int32>(Feed)];
 		S.bInFlight = false;
-		if (!bConnected || !Response.IsValid() || Response->GetResponseCode() != 200)
+		if (bRefused || !bConnected || !Response.IsValid() || Response->GetResponseCode() != 200)
 		{
 			S.LastError = Response.IsValid() ? FString::Printf(TEXT("HTTP %d"), Response->GetResponseCode()) : TEXT("no connection");
 			S.Failures++;
 			S.NextAt = Self->Clock + FMath::Min(PeriodSeconds(Feed), 15.0 * FMath::Pow(2.0, FMath::Min(S.Failures, 6)));
+			S.NextAt = FMath::Max(S.NextAt, Self->Clock + OsdsHostPause::SecondsLeft(Url));
 			if (S.Failures <= 2)
 			{
 				UE_LOG(LogOsdsLive, Display, TEXT("Live %s: %s"), FeedName(Feed), *S.LastError);
