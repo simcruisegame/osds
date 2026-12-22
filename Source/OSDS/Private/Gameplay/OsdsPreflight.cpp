@@ -475,6 +475,11 @@ namespace OsdsPreflightRules
 		}
 	}
 
+	bool IsCheckFrame(uint64 Frame, uint64 LastCheckFrame)
+	{
+		return LastCheckFrame > 0 && LastCheckFrame + 1 >= Frame;
+	}
+
 	int32 CountFlashes(const TArray<float>& Diffs, const TArray<bool>& Turning, float& OutMedian, float Factor, float Floor)
 	{
 		TArray<float> Steady;
@@ -496,17 +501,17 @@ namespace OsdsPreflightRules
 	}
 }
 
-void FOsdsFrameTimes::Keep(float Seconds, float TotalMs)
+void FOsdsFrameTimes::Keep(double Seconds, float TotalMs)
 {
 	AllTotalMs.Add(TotalMs);
-	if (TotalMs > OsdsPreflightRules::HitchMs) Hitches.Add(FVector2f(Seconds, TotalMs));
+	if (TotalMs > OsdsPreflightRules::HitchMs) Hitches.Add(FVector2d(Seconds, TotalMs));
 }
 
-void FOsdsFrameTimes::RecordBeforeDrive(float Seconds, float TotalMs)
+void FOsdsFrameTimes::RecordBeforeDrive(double NowS, float TotalMs)
 {
-	Keep(Seconds, TotalMs);
+	Keep(NowS, TotalMs);
 	BeforeDrive = Hitches.Num();
-	BeforeDriveS = Seconds;
+	DriveStartS = NowS;
 }
 
 void FOsdsFrameTimes::Record(float DriveSeconds, float TotalMs, float GameMs)
@@ -526,11 +531,12 @@ void FOsdsFrameTimes::Fill(FOsdsPreflightStats& Stats) const
 	Stats.TimedFrames = TimedTotalMs.Num();
 	Stats.FrameP95Ms = OsdsPreflightRules::Percentile95(TimedTotalMs);
 	Stats.GameP95Ms = OsdsPreflightRules::Percentile95(TimedGameMs);
-	Stats.HitchTimes = Hitches;
+	Stats.HitchTimes.Reset(Hitches.Num());
 	Stats.WarmupHitches = 0;
-	for (int32 I = 0; I < Stats.HitchTimes.Num(); ++I)
+	for (int32 I = 0; I < Hitches.Num(); ++I)
 	{
-		if (I < BeforeDrive) Stats.HitchTimes[I].X -= BeforeDriveS;
+		const double DriveS = I < BeforeDrive ? Hitches[I].X - DriveStartS : Hitches[I].X;
+		Stats.HitchTimes.Add(FVector2f(static_cast<float>(DriveS), static_cast<float>(Hitches[I].Y)));
 		Stats.WarmupHitches += Stats.HitchTimes[I].X <= OsdsPreflightRules::FrameWarmupS ? 1 : 0;
 	}
 }
@@ -951,9 +957,14 @@ void AOsdsPreflight::RecordFrameBeforeDrive(double Now)
 		PlayerCanDriveSince = Now;
 		return;
 	}
+	// The start checks trace the view and save pictures, which a player never waits for.
+	uint64 LastCheckFrame = 0;
+	for (TActorIterator<AOsdsViewCheck> It(GetWorld()); It; ++It) LastCheckFrame = FMath::Max(LastCheckFrame, It->GetLastWorkFrame());
+	for (TActorIterator<AOsdsCockpitTest> It(GetWorld()); It; ++It) LastCheckFrame = FMath::Max(LastCheckFrame, It->GetLastWorkFrame());
+	if (OsdsPreflightRules::IsCheckFrame(GFrameCounter, LastCheckFrame)) return;
 	const float Ms = static_cast<float>(FApp::GetDeltaTime() * 1000.0);
 	const float Seconds = static_cast<float>(Now - PlayerCanDriveSince);
-	FrameTimes.RecordBeforeDrive(Seconds, Ms);
+	FrameTimes.RecordBeforeDrive(Now, Ms);
 	if (Ms > OsdsPreflightRules::HitchMs)
 	{
 		UE_LOG(LogOsdsPreflight, Display, TEXT("Pre-flight: stall %.0f ms before the drive, %.1f s after the player could drive"), Ms, Seconds);
@@ -1002,9 +1013,9 @@ void AOsdsPreflight::Tick(float DeltaSeconds)
 		{
 			bViewDone &= It->IsFinished();
 		}
-		// From here a player could drive: the car is placed, and neither a start check of ours nor an
-		// editor shader compile (a player has neither) holds the frame.
-		const bool bCanDrive = bPlaced && !bShadersBusy && bViewDone;
+		// From here a player could drive: the car is placed (the loading screen goes with it) and no editor
+		// shader compile (a player has none) holds the frame. Our start checks may still wait: those frames count.
+		const bool bCanDrive = bPlaced && !bShadersBusy;
 		if (!bCanDrive) PlayerCanDriveSince = -1.0;
 		else RecordFrameBeforeDrive(Now);
 		if ((bPlaced && bTiles && !bShadersBusy && bViewDone) || Now - Started > ReadyTimeoutS)

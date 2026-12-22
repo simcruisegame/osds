@@ -114,6 +114,7 @@ struct OSDS_API FOsdsPreflightStats
 	// Frame times. The 95th percentiles are of the frames after the warm-up (TimedFrames of them); the rest
 	// counts from the first moment the player can drive. Every frame counts, the ones the robot's own
 	// screenshots slow down too: a watching player sees those stalls (issue #69: leaving them out left 0 timed frames).
+	// Before the drive only the frames in which a start check works are left out (IsCheckFrame).
 	int32 TimedFrames = 0;
 	float FrameP95Ms = 0.f;
 	/** The 95th percentile game-thread time, and the longest total frame. */
@@ -140,21 +141,24 @@ struct OSDS_API FOsdsPreflightStats
  */
 struct OSDS_API FOsdsFrameTimes
 {
-	/** A frame in which the player can drive but the robot has not started yet; Seconds since that began. */
-	void RecordBeforeDrive(float Seconds, float TotalMs);
+	/**
+	 * A frame in which the player can drive but the robot has not started yet, at NowS on any steady clock (s).
+	 * The last one is the start of the drive, so a wait with breaks in it keeps its times right.
+	 */
+	void RecordBeforeDrive(double NowS, float TotalMs);
 	void Record(float DriveSeconds, float TotalMs, float GameMs);
 	/** Fills TimedFrames, the percentiles, WorstFrameMs, SlowFrames and the hitches of Stats. */
 	void Fill(FOsdsPreflightStats& Stats) const;
 	int32 AllFrames() const { return AllTotalMs.Num(); }
 
 private:
-	void Keep(float Seconds, float TotalMs);
+	void Keep(double Seconds, float TotalMs);
 
 	TArray<float> AllTotalMs;
-	/** Frames over HitchMs: the second and the length. The first BeforeDrive of them are on the clock before the drive. */
-	TArray<FVector2f> Hitches;
+	/** Frames over HitchMs: the second and the length. The first BeforeDrive of them are on the clock of RecordBeforeDrive. */
+	TArray<FVector2d> Hitches;
 	int32 BeforeDrive = 0;
-	float BeforeDriveS = 0.f;
+	double DriveStartS = 0.0;
 	TArray<float> TimedTotalMs;
 	TArray<float> TimedGameMs;
 };
@@ -231,6 +235,12 @@ namespace OsdsPreflightRules
 
 	/** Fills the frame-time fields of Stats (p95, frames over 50 and 100 ms) from these frames (ms). */
 	OSDS_API void MeasureFrames(const TArray<float>& TimedMs, FOsdsPreflightStats& Stats);
+
+	/**
+	 * In engine frame Frame, was the frame before it one in which a start check worked? LastCheckFrame is the last
+	 * such frame, 0 for none. Actors tick in any order, so the frame just before the check's work can go with it.
+	 */
+	OSDS_API bool IsCheckFrame(uint64 Frame, uint64 LastCheckFrame);
 
 	/** The 95th percentile (nearest rank) of Ms; 0 for none. */
 	OSDS_API float Percentile95(const TArray<float>& Ms);
@@ -370,7 +380,7 @@ private:
 	float LastThrottle = 0.f;
 	/** Every frame the player can drive in: total and game-thread time. */
 	FOsdsFrameTimes FrameTimes;
-	/** When the player could first drive (real time, s), or below 0: loading, or the start checks still run. */
+	/** When the player could first drive (real time, s), or below 0: loading, or an editor shader compile runs. */
 	double PlayerCanDriveSince = -1.0;
 	/** Every drive frame's real time (ms), for the log summary. */
 	TArray<float> FrameMs;

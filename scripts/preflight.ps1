@@ -17,8 +17,8 @@
   effective settings in the timing subfolder. This script encodes the frames to <road>-<car>.mp4 with ffmpeg, makes
   a 4 x 3 contact sheet <road>-<car>-sheet.png, and writes report.md with a table and links,
   all in Saved\Preflight\<date-time>\. A missing PREFLIGHT line, a timeout or an engine error
-  fails the run. So do a 95th percentile frame time over 33.3 ms, any frame over 100 ms after
-  the first 5 s of driving, and a missing photo scan (data\art\cc0). gpu-power.json in each
+  fails the run. So do a 95th percentile frame time over 33.3 ms, any frame over 100 ms from
+  the moment the player can drive, and a missing photo scan (data\art\cc0). gpu-power.json in each
   drive's folder holds the enforced GPU power limit at the start and the end; a capped run is
   marked "not comparable" in the report. Each finished pre-flight adds one row (commit, result, report) to the
   PC-wide index %LOCALAPPDATA%\OSDS\preflight-index.csv, which scripts\playtest.ps1 reads.

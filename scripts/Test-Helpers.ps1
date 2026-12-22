@@ -253,8 +253,8 @@ $Fast = $Pair.Clone(); $Fast.Timing = $Gameplay; $Fast.Timing.reasons = 'few-fra
 Assert-That ('gameplay-p95-over-limit' -in (Get-PairedPreflightReasons @Fast)) 'a gameplay drive at 33.4 ms fails even when an older game passed it'
 $Fast.Timing.frame_p95_ms = 33.3; $Fast.Timing.hitches_over_100ms = 1
 Assert-That ('gameplay-hitches-over-limit' -in (Get-PairedPreflightReasons @Fast) -and 'gameplay-p95-over-limit' -notin (Get-PairedPreflightReasons @Fast)) 'one freeze fails; 33.3 ms itself does not'
-$Froze = '{"hitches_in_warmup": 1, "hitch_times": [{"at_s": -1.5, "ms": 120}, {"at_s": 0.4, "ms": 640}]}' | ConvertFrom-Json
-Assert-That ((Get-HitchTimeText $Froze) -eq '640 ms at 0.4 s, 120 ms at -1.5 s (1 in the first 5 s)') 'freezes are named with their time, longest first'
+$Froze = '{"hitches_in_warmup": 2, "hitch_times": [{"at_s": -1.5, "ms": 120}, {"at_s": 0.4, "ms": 640}]}' | ConvertFrom-Json
+Assert-That ((Get-HitchTimeText $Froze) -eq '640 ms at 0.4 s, 120 ms at -1.5 s (2 before drive second 5)') 'freezes are named with their time, longest first'
 Assert-That ((Get-HitchTimeText ('{"hitches_over_100ms": 2}' | ConvertFrom-Json)) -eq '') 'a result from before the times has none'
 
 # The photo scans: one list for the package, the pre-flight and the game.

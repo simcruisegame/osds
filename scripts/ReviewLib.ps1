@@ -32,7 +32,7 @@ function Get-HitchTimeText {
     if (!$Stats -or !$Stats.hitch_times) { return '' }
     $All = @($Stats.hitch_times | Sort-Object { [double]$_.ms } -Descending)
     $Text = @($All | Select-Object -First $First | ForEach-Object { "$($_.ms) ms at $($_.at_s) s" }) -join ', '
-    if ([int]$Stats.hitches_in_warmup -gt 0) { $Text += " ($($Stats.hitches_in_warmup) in the first 5 s)" }
+    if ([int]$Stats.hitches_in_warmup -gt 0) { $Text += " ($($Stats.hitches_in_warmup) before drive second 5)" }
     return $Text
 }
 

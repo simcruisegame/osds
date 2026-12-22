@@ -176,6 +176,29 @@ bool FOsdsPreflightFrameTimesTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("the second just after its start"), P.HitchTimes[1].X, 0.1f);
 	}
 
+	// The wait can break off (a shader compile starts for one frame): the times stay those of one clock.
+	FOsdsFrameTimes Broken;
+	const double Clock = 16777216.0 + 5000.0; // the engine's clock on Windows starts here, past what a float can hold
+	Broken.RecordBeforeDrive(Clock + 9.0, 300.f);
+	// A break at 10 s; the wait goes on at 12 s and the drive starts at 14 s.
+	Broken.RecordBeforeDrive(Clock + 12.0, 16.f);
+	Broken.RecordBeforeDrive(Clock + 14.0, 16.f);
+	Broken.Record(6.f, 200.f, 8.f);
+	FOsdsPreflightStats Q;
+	Broken.Fill(Q);
+	if (TestEqual(TEXT("both freezes round a break have a time"), Q.HitchTimes.Num(), 2))
+	{
+		TestEqual(TEXT("the one before the break is 5 s before the drive"), Q.HitchTimes[0].X, -5.f, 0.001f);
+		TestEqual(TEXT("the one in the drive keeps its drive second"), Q.HitchTimes[1].X, 6.f, 0.001f);
+	}
+	TestEqual(TEXT("only the first came before drive second 5"), Q.WarmupHitches, 1);
+
+	// Only the frames a start check works in are left out; its wait (6 s and more) is not.
+	TestFalse(TEXT("no check has worked yet"), IsCheckFrame(1, 0));
+	TestTrue(TEXT("the frame before this one was the check's"), IsCheckFrame(101, 100));
+	TestTrue(TEXT("the check ticked before us in this frame"), IsCheckFrame(100, 100));
+	TestFalse(TEXT("one frame later the times count again"), IsCheckFrame(102, 100));
+
 	// Nothing recorded: zeros, not a crash.
 	FOsdsFrameTimes None;
 	FOsdsPreflightStats N;
@@ -202,6 +225,8 @@ bool FOsdsPreflightFrameWiringTest::RunTest(const FString& Parameters)
 	}
 	TestTrue(TEXT("the drive tick records every frame"), Source.Contains(TEXT("FrameTimes.Record(")));
 	TestTrue(TEXT("the frames before the robot drives off are recorded too"), Source.Contains(TEXT("RecordFrameBeforeDrive(Now)")));
+	TestTrue(TEXT("the wait for the view check counts too"), Source.Contains(TEXT("bCanDrive = bPlaced && !bShadersBusy;")));
+	TestTrue(TEXT("the frames a start check works in do not"), Source.Contains(TEXT("IsCheckFrame(GFrameCounter")));
 	TestTrue(TEXT("the game thread time is read"), Source.Contains(TEXT("GGameThreadTime")));
 	TestTrue(TEXT("the result is filled from the recorder"), Source.Contains(TEXT("FrameTimes.Fill(Stats)")));
 	TestFalse(TEXT("frames a screenshot touched are not left out of the timing"), Source.Contains(TEXT("CaptureSkip")));

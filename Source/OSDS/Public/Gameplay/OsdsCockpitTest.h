@@ -90,6 +90,8 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	bool IsFinished() const { return Stage == EStage::Done; }
+	/** The last engine frame the test itself worked in (it holds the car and takes pictures); 0 before that. */
+	uint64 GetLastWorkFrame() const { return LastWorkFrame; }
 
 private:
 	enum class EStage : uint8 { WaitReady, Settle, Hold, ShotWheel, ShotNoWheel, Done };
@@ -128,6 +130,7 @@ private:
 	UStaticMeshComponent* FindPart(UOsdsCarPresentationComponent* Model, const FString& Prefix) const;
 
 	EStage Stage = EStage::WaitReady;
+	uint64 LastWorkFrame = 0;
 	double StageStarted = 0.0;
 	double Started = 0.0;
 	FString OutputDir;
