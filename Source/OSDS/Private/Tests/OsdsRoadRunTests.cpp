@@ -5,9 +5,16 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Algo/BinarySearch.h"
+#include "CollisionQueryParams.h"
+#include "Engine/HitResult.h"
+#include "Engine/World.h"
+#include "Gameplay/OsdsDriveHud.h"
 #include "Gameplay/OsdsFamousRoads.h"
 #include "Gameplay/OsdsLapBook.h"
 #include "Gameplay/OsdsLapTimer.h"
+#include "Tests/VehicleBenches.h"
+#include "Tests/VehicleBenchWorld.h"
+#include "World/OsdsTraffic.h"
 
 namespace OsdsRoadRunTest
 {
@@ -244,6 +251,29 @@ bool FOsdsRoadRunLinesTest::RunTest(const FString&)
 		TestNull(TEXT("a route from half way is not"), OsdsFamousRoads::OfRoute(Stops));
 	}
 	TestEqual(TEXT("four roads"), Ids.Num(), 4);
+	return true;
+}
+
+/** Traffic stays on the famous roads: a ghost that meets a car stays on the road under it, not on its roof. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRoadRunTrafficTest, "OSDS.Gameplay.RoadRun.GhostUnderTraffic", OsdsRoadRunTest::Flags)
+bool FOsdsRoadRunTrafficTest::RunTest(const FString&)
+{
+	FOsdsVehicleBenchWorld Bench(OsdsShippingFixedStepS, 100.0);
+	if (!TestTrue(TEXT("bench world"), Bench.IsValid())) return false;
+	// The pad's top is at 0. Two cars one over the other, each with its solid box.
+	for (const double Z : { 100.0, 250.0 })
+	{
+		if (!TestNotNull(TEXT("traffic car"), Bench.GetWorld()->SpawnActor<AOsdsTrafficCar>(FVector(1000.0, 0.0, Z), FRotator::ZeroRotator))) return false;
+	}
+	int32 Frames = 0;
+	Bench.RunUntil([&]() { return Frames++ >= 3; }, 1.0);
+	const FVector From(1000.0, 0.0, 400.0);
+	const FCollisionQueryParams Query(SCENE_QUERY_STAT(OsdsRoadRunTraffic), false);
+	FHitResult Hit;
+	TestTrue(TEXT("a plain look down stops at a roof"),
+		Bench.GetWorld()->LineTraceSingleByChannel(Hit, From, From - FVector(0.0, 0.0, 8000.0), ECC_Visibility, Query) && Hit.ImpactPoint.Z > 50.0);
+	TestTrue(TEXT("the ghost's ground is found"), FOsdsDriveHud::GhostGround(*Bench.GetWorld(), From, Query, Hit));
+	TestTrue(FString::Printf(TEXT("and it is the road (%.1f cm)"), Hit.ImpactPoint.Z), FMath::Abs(Hit.ImpactPoint.Z) < 1.0);
 	return true;
 }
 

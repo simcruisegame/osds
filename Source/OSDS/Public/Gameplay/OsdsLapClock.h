@@ -47,7 +47,7 @@ public:
 	{
 		for (const FOsdsStepPose& Pose : Poses)
 		{
-			bool bReset = !bHavePrev;
+			bool bReset = !bHavePrev || Pose.bReset;
 			if (bHavePrev)
 			{
 				const int64 Steps = Pose.Step - Prev.Step;

@@ -107,6 +107,8 @@ public:
 
 	/** Local clock at a place: the environment's UTC time and the live weather's offset (else the longitude's). */
 	static FDateTime LocalTime(const UWorld* World, double Lon);
+	/** The ground the lap ghost stands on, up to 80 m under From: the first thing hit that is not a car (traffic, parked, driven). */
+	static bool GhostGround(const UWorld& World, const FVector& From, const struct FCollisionQueryParams& Ignore, struct FHitResult& Out);
 
 private:
 	/** A road station near the car, in world metres. */

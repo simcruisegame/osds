@@ -38,6 +38,7 @@
 #include "Rendering/SlateRenderer.h"
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsTracks.h"
+#include "World/OsdsTraffic.h"
 #include "Vehicle/OsdsTyreHeat.h"
 #include "Vehicle/OsdsVehicle.h"
 #include "Vehicle/OsdsVehicleMovementComponent.h"
@@ -1510,6 +1511,20 @@ void FOsdsDriveHud::UpdateLapTimer(AOsdsHUD& Hud)
 	UpdateLapGhost(World, Frame, Car);
 }
 
+bool FOsdsDriveHud::GhostGround(const UWorld& World, const FVector& From, const FCollisionQueryParams& Ignore, FHitResult& Out)
+{
+	FCollisionQueryParams Query = Ignore;
+	// A few cars at most can be over one spot (a truck, a pile-up).
+	for (int32 Try = 0; Try < 8; ++Try)
+	{
+		if (!World.LineTraceSingleByChannel(Out, From, From - FVector(0.0, 0.0, 8000.0), ECC_Visibility, Query)) return false;
+		const AActor* On = Out.GetActor();
+		if (!On || !(On->IsA<AOsdsTrafficCar>() || On->IsA<AOsdsVehicle>() || On->IsA<AOsdsCarPresentationActor>())) return true;
+		Query.AddIgnoredActor(On);
+	}
+	return false;
+}
+
 void FOsdsDriveHud::UpdateLapGhost(UWorld* World, const FOsdsWorldFrame& Frame, const APawn* Car)
 {
 	AOsdsCarPresentationActor* Ghost = Cast<AOsdsCarPresentationActor>(LapGhost.Get());
@@ -1579,7 +1594,7 @@ void FOsdsDriveHud::UpdateLapGhost(UWorld* World, const FOsdsWorldFrame& Frame, 
 	const double From = FMath::Max(Car->GetActorLocation().Z, LapGhostZ) + 400.0;
 	FHitResult Hit;
 	FVector Up = FVector::UpVector;
-	if (World->LineTraceSingleByChannel(Hit, FVector(At.X, At.Y, From), FVector(At.X, At.Y, From - 8000.0), ECC_Visibility, Query))
+	if (GhostGround(*World, FVector(At.X, At.Y, From), Query, Hit))
 	{
 		LapGhostZ = Hit.ImpactPoint.Z;
 		// Leaning with the road under it (a banked oval, a crest), as the car did.
