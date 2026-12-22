@@ -1,10 +1,13 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
+#include "Engine/Font.h"
 #include "Engine/Texture.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialExpressionConstant.h"
 #include "Materials/MaterialExpressionCustom.h"
+#include "Materials/MaterialExpressionFontSampleParameter.h"
 #include "Materials/MaterialExpressionScalarParameter.h"
+#include "Materials/MaterialExpressionTextureCoordinate.h"
 #include "Materials/MaterialExpressionTextureObjectParameter.h"
 #include "Materials/MaterialExpressionVectorParameter.h"
 #include "Misc/AutomationTest.h"
@@ -32,16 +35,37 @@ namespace OsdsSavedMaterialTest
 		return Out;
 	}
 
+	/** What feeds a pin: the kind of node, its name or UV set, and which of its outputs. */
+	FString Source(const FExpressionInput& Input)
+	{
+		const UMaterialExpression* From = Input.Expression;
+		if (!From) return TEXT("nothing");
+		FString Name;
+		if (const UMaterialExpressionTextureCoordinate* Uv = Cast<UMaterialExpressionTextureCoordinate>(From)) Name = FString::FromInt(Uv->CoordinateIndex);
+		else if (const UMaterialExpressionCustom* Custom = Cast<UMaterialExpressionCustom>(From)) Name = Custom->Description;
+		else if (From->HasAParameterName()) Name = From->GetParameterName().ToString();
+		return FString::Printf(TEXT("%s(%s):%d"), *From->GetClass()->GetName(), *Name, Input.OutputIndex);
+	}
+
 	/**
-	 * What the code decides about a material, by name: the shader code, inputs and outputs of each custom node, the
-	 * default of each parameter, the constants, and how it is drawn. Nothing that a save changes by itself (ids,
+	 * What the code decides about a material, by name: the shader code, inputs and outputs of each custom node, what
+	 * feeds each input and each output of the material, the default of each parameter, the constants, and how it is
+	 * drawn. Not compared: how a texture is sampled (sampler type) and the tiling of a UV node. Nothing that a save changes by itself (ids,
 	 * editor positions, the order of the nodes, compiled shaders), so saving the same code again never differs.
 	 */
-	TMap<FString, FString> Describe(const UMaterial& Material)
+	TMap<FString, FString> Describe(UMaterial& Material)
 	{
 		TMap<FString, FString> Out;
-		Out.Add(TEXT("how it is drawn"), FString::Printf(TEXT("blend %d, two sided %d, tangent space normal %d, instanced %d"),
-			static_cast<int32>(Material.GetBlendMode()), Material.IsTwoSided() ? 1 : 0, Material.bTangentSpaceNormal ? 1 : 0, Material.bUsedWithInstancedStaticMeshes ? 1 : 0));
+		Out.Add(TEXT("how it is drawn"), FString::Printf(TEXT("blend %d, two sided %d, tangent space normal %d, instanced %d, shading models %d"),
+			static_cast<int32>(Material.GetBlendMode()), Material.IsTwoSided() ? 1 : 0, Material.bTangentSpaceNormal ? 1 : 0, Material.bUsedWithInstancedStaticMeshes ? 1 : 0,
+			static_cast<int32>(Material.GetShadingModels().GetShadingModelField())));
+		FString Outputs;
+		for (int32 I = 0; I < static_cast<int32>(MP_MAX); ++I)
+		{
+			const FExpressionInput* Input = Material.GetExpressionInputForProperty(static_cast<EMaterialProperty>(I));
+			if (Input && Input->Expression) Outputs += FString::Printf(TEXT("%s=%s "), *StaticEnum<EMaterialProperty>()->GetNameStringByValue(I), *Source(*Input));
+		}
+		Out.Add(TEXT("what feeds the material's outputs"), Outputs);
 		FString Constants;
 		for (const TObjectPtr<UMaterialExpression>& Node : Material.GetExpressions())
 		{
@@ -59,6 +83,10 @@ namespace OsdsSavedMaterialTest
 			{
 				Out.Add(TEXT("the default of ") + Texture->ParameterName.ToString(), GetPathNameSafe(Texture->Texture.Get()));
 			}
+			else if (const UMaterialExpressionFontSampleParameter* Font = Cast<UMaterialExpressionFontSampleParameter>(Expression))
+			{
+				Out.Add(TEXT("the default of ") + Font->ParameterName.ToString(), FString::Printf(TEXT("%s page %d"), *GetPathNameSafe(Font->Font.Get()), Font->FontTexturePage));
+			}
 			else if (const UMaterialExpressionConstant* Constant = Cast<UMaterialExpressionConstant>(Expression))
 			{
 				Constants += FString::Printf(TEXT("%.6f "), Constant->R);
@@ -67,9 +95,14 @@ namespace OsdsSavedMaterialTest
 			{
 				const FString Name = FString::Printf(TEXT("'%s'"), *Custom->Description);
 				Out.Add(TEXT("the shader code of ") + Name, Custom->Code.Replace(TEXT("\r\n"), TEXT("\n")));
-				FString Pins;
-				for (const FCustomInput& Input : Custom->Inputs) Pins += Input.InputName.ToString() + TEXT(" ");
-				Pins += TEXT("->");
+				FString Pins, Feeds;
+				for (const FCustomInput& Input : Custom->Inputs)
+				{
+					Pins += Input.InputName.ToString() + TEXT(" ");
+					Feeds += Input.InputName.ToString() + TEXT("=") + Source(Input.Input) + TEXT(" ");
+				}
+				Out.Add(TEXT("what feeds the inputs of ") + Name, Feeds);
+				Pins += FString::Printf(TEXT("-> %d"), static_cast<int32>(Custom->OutputType));
 				for (const FCustomOutput& Output : Custom->AdditionalOutputs) Pins += FString::Printf(TEXT(" %s:%d"), *Output.OutputName.ToString(), static_cast<int32>(Output.OutputType));
 				Out.Add(TEXT("the inputs and outputs of ") + Name, Pins);
 			}
@@ -103,7 +136,7 @@ namespace OsdsSavedMaterialTest
 
 // Editor runs build the tile materials from the code; a packaged game loads the saved copies. One saved before a new
 // parameter silently ignores it: osds.World.BrickTint did nothing with a building material saved before it (#265, #271).
-// A changed default or changed shader code is just as silent, so those are compared too. Only the tile layers are
+// A changed default, changed shader code or a moved wire is just as silent, so those are compared too. Only the tile layers are
 // covered: the car, tree, grass, rail and other saved materials are not.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsSavedMaterialsTest, "OSDS.World.SavedMaterials",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
@@ -114,8 +147,8 @@ bool FOsdsSavedMaterialsTest::RunTest(const FString& Parameters)
 	{
 		const EOsdsTileLayer Layer = static_cast<EOsdsTileLayer>(i);
 		const FString Name = OsdsWorldMaterials::LayerName(Layer);
-		const UMaterialInterface* Saved = LoadObject<UMaterialInterface>(nullptr, *OsdsWorldMaterials::AssetPath(Layer));
-		const UMaterial* Built = OsdsWorldMaterials::BuildMaterial(GetTransientPackage(), MakeUniqueObjectName(GetTransientPackage(), UMaterial::StaticClass(), TEXT("OsdsSavedMaterialTest")), Layer, RF_Transient);
+		UMaterialInterface* Saved = LoadObject<UMaterialInterface>(nullptr, *OsdsWorldMaterials::AssetPath(Layer));
+		UMaterial* Built = OsdsWorldMaterials::BuildMaterial(GetTransientPackage(), MakeUniqueObjectName(GetTransientPackage(), UMaterial::StaticClass(), TEXT("OsdsSavedMaterialTest")), Layer, RF_Transient);
 		if (!TestNotNull(*FString::Printf(TEXT("%s: the saved material"), *Name), Saved) || !TestNotNull(*FString::Printf(TEXT("%s: the material from the code"), *Name), Built)) continue;
 		const TSet<FName> Want = ParameterNames(*Built), Have = ParameterNames(*Saved);
 		TestTrue(*FString::Printf(TEXT("%s: the code's material has parameters"), *Name), Want.Num() > 0);
@@ -125,7 +158,7 @@ bool FOsdsSavedMaterialsTest::RunTest(const FString& Parameters)
 		{
 			TestTrue(*FString::Printf(TEXT("%s: the saved material has %s (else run the OsdsBuildWorldMaterials commandlet and commit the files)"), *Name, *Parameter.ToString()), Have.Contains(Parameter));
 		}
-		const UMaterial* SavedMaterial = Saved->GetMaterial();
+		UMaterial* SavedMaterial = Saved->GetMaterial();
 		if (!TestNotNull(*FString::Printf(TEXT("%s: the saved material's nodes"), *Name), SavedMaterial)) continue;
 		const TMap<FString, FString> SavedText = Describe(*SavedMaterial);
 		TMap<FString, FString> CodeText = Describe(*Built);
@@ -145,26 +178,36 @@ bool FOsdsSavedMaterialsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-// The comparison above must see one changed default and one changed line of shader code, and nothing in a second build.
+// The comparison above must see a changed default, changed shader code, a moved wire and another shading model, and nothing in a second build.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsSavedMaterialsGuardTest, "OSDS.World.SavedMaterialsGuard",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 bool FOsdsSavedMaterialsGuardTest::RunTest(const FString& Parameters)
 {
 	using namespace OsdsSavedMaterialTest;
-	auto Build = []() { return OsdsWorldMaterials::BuildMaterial(GetTransientPackage(), MakeUniqueObjectName(GetTransientPackage(), UMaterial::StaticClass(), TEXT("OsdsSavedMaterialGuard")), EOsdsTileLayer::Paint, RF_Transient); };
-	const UMaterial* First = Build();
+	auto Build = []() { return OsdsWorldMaterials::BuildMaterial(GetTransientPackage(), MakeUniqueObjectName(GetTransientPackage(), UMaterial::StaticClass(), TEXT("OsdsSavedMaterialGuard")), EOsdsTileLayer::Concrete, RF_Transient); };
+	UMaterial* First = Build();
 	UMaterial* Second = Build();
 	if (!TestNotNull(TEXT("a material"), First) || !TestNotNull(TEXT("a second one"), Second)) return false;
 	const TMap<FString, FString> Want = Describe(*First);
 	TestEqual(TEXT("the same code twice is the same material"), Differences(Describe(*Second), Want).Num(), 0);
-	bool bCode = false, bDefault = false;
+	bool bCode = false, bDefault = false, bUv = false, bOutput = false;
 	for (const TObjectPtr<UMaterialExpression>& Node : Second->GetExpressions())
 	{
-		if (UMaterialExpressionCustom* Custom = Cast<UMaterialExpressionCustom>(Node.Get()); Custom && !bCode) { Custom->Code += TEXT(" "); bCode = true; }
+		if (UMaterialExpressionCustom* Custom = Cast<UMaterialExpressionCustom>(Node.Get()); Custom && !bCode)
+		{
+			Custom->Code += TEXT(" ");
+			bCode = true;
+			// Specular from the roughness output (1) in place of its own.
+			FExpressionInput* Specular = Second->GetExpressionInputForProperty(MP_Specular);
+			if (Specular && Specular->Expression == Custom && Specular->OutputIndex != 1) { Specular->Connect(1, Custom); bOutput = true; }
+		}
+		if (UMaterialExpressionTextureCoordinate* Uv = Cast<UMaterialExpressionTextureCoordinate>(Node.Get()); Uv && !bUv) { Uv->CoordinateIndex += 1; bUv = true; }
 		if (UMaterialExpressionScalarParameter* Scalar = Cast<UMaterialExpressionScalarParameter>(Node.Get()); Scalar && !bDefault) { Scalar->DefaultValue += 0.01f; bDefault = true; }
 	}
-	TestTrue(TEXT("the material has code and a default to change"), bCode && bDefault);
-	TestEqual(TEXT("one changed line of code and one changed default are both seen"), Differences(Describe(*Second), Want).Num(), 2);
+	TestTrue(TEXT("the material has code, a default, a UV set and an output to change"), bCode && bDefault && bUv && bOutput);
+	TestEqual(TEXT("the changed code, default, UV set and output are all seen"), Differences(Describe(*Second), Want).Num(), 4);
+	Second->SetShadingModel(MSM_Unlit);
+	TestEqual(TEXT("and so is another shading model"), Differences(Describe(*Second), Want).Num(), 5);
 	return true;
 }
 
