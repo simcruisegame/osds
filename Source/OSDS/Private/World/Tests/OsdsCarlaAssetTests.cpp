@@ -143,6 +143,11 @@ bool FOsdsNoGreyPropsTest::RunTest(const FString& Parameters)
 		}
 	}
 	AddInfo(FString::Printf(TEXT("%d of %d catalogue models take the prop material with their own maps"), OwnSets, All.Num()));
+	for (const bool bOnGround : { true, false })
+	{
+		const FString Why = Fault(OsdsStreetProps::OwnMaterial(AOsdsSignals::CarlaMaps(), 0.6, 0.0, bOnGround));
+		TestTrue(FString::Printf(TEXT("traffic signal poles and arms: their own maps on the prop material (%s)"), *Why), Why.IsEmpty());
+	}
 	// The rocks, billboards, flag, barrels and arrow board whose CARLA material is known to fail.
 	if (OsdsCarlaCatalog::MapEntries() > 0) TestTrue(TEXT("the map names the maps of models CARLA's material cannot draw"), OwnSets >= 24);
 	return true;

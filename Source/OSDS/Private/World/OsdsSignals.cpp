@@ -19,6 +19,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "World/OsdsRoadNetwork.h"
+#include "World/OsdsStreetProps.h"
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsWorldStreamer.h"
 #include "World/OsdsWorldTile.h"
@@ -175,6 +176,15 @@ TArray<FString> AOsdsSignals::CarlaMeshPaths()
 	return Out;
 }
 
+TArray<FString> AOsdsSignals::CarlaMaps()
+{
+	const FString Name = TEXT("T_TrafficLight");
+	const FString Folder = TEXT("/Game/Carla/Static/TrafficLight/00_GenericComponents/");
+	TArray<FString> Out;
+	for (const TCHAR* Suffix : { TEXT("_d"), TEXT("_n"), TEXT("_orm") }) Out.Add(Folder + Name + Suffix + TEXT(".") + Name + Suffix);
+	return Out;
+}
+
 bool AOsdsSignals::HasCarlaParts()
 {
 	if (!bCarlaTried)
@@ -191,6 +201,9 @@ bool AOsdsSignals::HasCarlaParts()
 		{
 			UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this);
 			C->SetStaticMesh(M);
+			// The base (the first part) stands on the ground; the pole stands on it and the arms hang from it.
+			UMaterialInterface* Own = FApp::CanEverRender() ? OsdsStreetProps::OwnMaterial(CarlaMaps(), 0.6, 0.0, M == Loaded[0]) : nullptr;
+			for (int32 Slot = 0; Own && Slot < M->GetStaticMaterials().Num(); ++Slot) C->SetMaterial(Slot, Own);
 			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			C->SetMobility(EComponentMobility::Movable);
 			C->SetupAttachment(RootComponent);

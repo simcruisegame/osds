@@ -71,6 +71,10 @@ format (`key`, `path`, `kind`, `bands`, `cull_m`, `shadow`, `shadow_m`, `collide
 | `facts` | place facts that multiply the density (`region:northeast: 2.0`) |
 | `radius_m`, `length_m`, `z_offset_m` | footprint for the overlap check; a fence piece's length; a raise or sink (a grate sits flush) |
 
+A row's `textures` (colour, normal, ORM; paths) say that the model's CARLA material cannot draw as instances (no usage
+flag, or it does not compile): it takes the game's own prop material with these maps (`OWN_MATERIAL` in the script,
+`OsdsStreetProps::OwnMaterial`). The test `OSDS.World.CarlaAssets.NoGrey` finds such models.
+
 The model's pivot does not matter: a map entry stands on its bounding box's bottom centre (`OsdsWorldTile`).
 
 ## How the builders use it (API)
