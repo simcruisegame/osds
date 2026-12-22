@@ -2,6 +2,7 @@
 
 #include "Gameplay/OsdsMapLabels.h"
 
+#include "World/OsdsGeo.h"
 #include "World/OsdsRoadNetwork.h"
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsTracks.h"
@@ -140,6 +141,10 @@ namespace OsdsMapLabels
 	{
 		const uint64 TileKey = static_cast<uint64>(GetTypeHash(Tile)) << 32;
 		const TArray<FOsdsRibbon>& Ribbons = Build.Roads.Ribbons;
+		// At a curated track every racing surface has the city and state, not the map's way name.
+		double TileLon = 0.0, TileLat = 0.0;
+		OsdsGeo::TileToLonLat(FVector2d(Tile.X + 0.5, Tile.Y + 0.5), TileLon, TileLat);
+		const FOsdsTrack* Venue = OsdsTracks::Near(TileLon, TileLat);
 		for (int32 r = 0; r < Ribbons.Num(); ++r)
 		{
 			const FOsdsRibbon& Ribbon = Ribbons[r];
@@ -168,7 +173,7 @@ namespace OsdsMapLabels
 				C.Id = TileKey | (static_cast<uint64>(r) * 256u + static_cast<uint64>(FMath::Min(k, 255)));
 				if (!Ribbon.Name.IsEmpty())
 				{
-					C.Text = Abbreviate(Ribbon.Name);
+					C.Text = !Ribbon.bTrack ? Abbreviate(Ribbon.Name) : Venue && !Ribbon.bPit ? Venue->Place : OsdsTracks::Shown(Ribbon.Name);
 					C.Kind = EKind::Street;
 					Out.Add(C);
 				}
@@ -186,7 +191,7 @@ namespace OsdsMapLabels
 			const FOsdsMapPlace& Place = Build.MapPlaces[p];
 			if (Place.Unit.X < 0.0 || Place.Unit.Y < 0.0 || Place.Unit.X >= 1.0 || Place.Unit.Y >= 1.0) continue;
 			FCandidate C;
-			C.Text = Place.Name;
+			C.Text = OsdsTracks::Shown(Place.Name);
 			C.Kind = EKind::Place;
 			C.Rank = PlaceClassWeight(Place.Class) * 10 + FMath::Clamp(10 - Place.Rank, 0, 9);
 			C.CentreM = Place.Unit * Build.TileSizeM;
@@ -342,12 +347,20 @@ namespace OsdsMapLabels
 
 	void NameOnTrack(double Lon, double Lat, FRoadHere& InOut)
 	{
-		if (!InOut.bOnTrack) return;
+		if (!InOut.bOnTrack)
+		{
+			InOut.Name = OsdsTracks::Shown(InOut.Name);  // a pit lane or a service road with the venue's name
+			return;
+		}
 		if (const FOsdsTrack* Track = OsdsTracks::At(Lon, Lat))
 		{
 			// A track found in the map can have no name of its own ("Oval track") or be named after its pit lane.
 			const bool bPlain = Track->bMapped && (Track->Name == TEXT("Oval track") || Track->Name == TEXT("Race track") || OsdsTracks::IsPitName(Track->Name));
 			if (!bPlain) InOut.Name = Track->Name;
+		}
+		else if (const FOsdsTrack* Venue = OsdsTracks::Near(Lon, Lat))
+		{
+			InOut.Name = Venue->Place;  // another racing surface of a curated track's grounds
 		}
 	}
 

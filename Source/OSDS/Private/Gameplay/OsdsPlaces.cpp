@@ -8,6 +8,7 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "World/OsdsTileData.h"
+#include "World/OsdsTracks.h"
 
 bool FOsdsPlace::IsValid() const
 {
@@ -188,6 +189,7 @@ namespace OsdsPlaces
 			return Answer;
 		}
 		Answer.Kind = EQueryKind::Search;
+		for (const FOsdsTrack* Track : OsdsTracks::Search(Q)) Answer.Places.Add(OsdsTracks::ToPlace(*Track));
 		Answer.Note = TEXT("Searching…");
 		return Answer;
 	}
@@ -212,6 +214,13 @@ namespace OsdsPlaces
 				continue;
 			}
 			(*Object)->TryGetStringField(TEXT("street"), Place.Street);
+			// A race track the map knows by its own name: the track, called by its city and state.
+			if (const FOsdsTrack* Track = OsdsTracks::Named(Place.Title))
+			{
+				const FString Id = Track->Id;
+				if (!Places.ContainsByPredicate([&Id](const FOsdsPlace& P) { return P.TrackId == Id; })) Places.Add(OsdsTracks::ToPlace(*Track));
+				continue;
+			}
 			if (Place.IsValid()) Places.Add(MoveTemp(Place));
 		}
 		return Places;

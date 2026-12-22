@@ -27,8 +27,14 @@ enum class EOsdsTrackKind : uint8
 struct OSDS_API FOsdsTrack
 {
 	FString Id;
+	/** What every screen calls the track: its city and state, "(oval)" or "(road course)" after it where two share a place. */
 	FString Name;
+	/** The city and state alone. */
 	FString Place;
+	/** The venue's own names, past and present ("never_shown_names"): to recognise it in map data and in the search box. Never shown. */
+	TArray<FString> HiddenNames;
+	/** Short words the search box takes for it ("never_shown_search"). Never shown. */
+	TArray<FString> HiddenSearch;
 	FString Note;
 	/** A street circuit's start street (empty for raceways). */
 	FString Street;
@@ -178,6 +184,18 @@ namespace OsdsTracks
 
 	/** The zoom-16 tiles the track's course crosses, and those within MarginM of it (run-off, wall). Empty without a course. */
 	OSDS_API TSet<FIntPoint> CourseTiles(const FOsdsTrack& Track, double MarginM = 40.0);
+
+	/** The curated track whose hidden name stands in a text (whole words, any case; the longest name wins), or null. A street
+	 *  named after a track ("Pocono Raceway Drive") is a street. */
+	OSDS_API const FOsdsTrack* Named(const FString& Text);
+	/** A name from the map as a screen may show it: the city and state for a track's own name, else the text as it is. */
+	OSDS_API FString Shown(const FString& MapName);
+	/** A title kept by an older version ("<venue> · <city, state>"), as this version writes it. */
+	OSDS_API FString ShownTitle(const FString& Title);
+	/** The curated tracks a typed text asks for, the best match first: by city and state, id or hidden name. */
+	OSDS_API TArray<const FOsdsTrack*> Search(const FString& Query);
+	/** "Oval, banked 26° in the turns", "Road course" or "Street course": the second line under a track's name. */
+	OSDS_API FString Detail(const FOsdsTrack& Track);
 
 	/** The place a track's menu row travels to: its start/finish line, facing the racing direction. */
 	OSDS_API FOsdsPlace ToPlace(const FOsdsTrack& Track);

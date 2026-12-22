@@ -34,6 +34,7 @@
 #include "Misc/ScopeLock.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsTileData.h"
+#include "World/OsdsTracks.h"
 #include "World/OsdsWorldStreamer.h"
 #include "World/OsdsWorldSubsystem.h"
 
@@ -605,7 +606,7 @@ bool UOsdsPlaceGraphSubsystem::MakeCard(const FOsdsBuildingPlan& Plan, FOsdsPlac
 	if (Plan.Year > 0) Parts.Add(FString::FromInt(Plan.Year));
 	if (!Plan.Architect.IsEmpty()) Parts.Add(Plan.Architect);
 	if (Parts.Num() == 0) return false;
-	Out.Title = Plan.Name.ToUpper();
+	Out.Title = OsdsTracks::Shown(Plan.Name).ToUpper();
 	Out.Line = FString::Join(Parts, TEXT("  ·  "));
 	Out.Note = Plan.Facts.Has(TEXT("heritage:nrhp")) ? TEXT("National Register of Historic Places")
 		: Plan.Facts.Has(TEXT("heritage:listed")) ? TEXT("Listed building") : TEXT("Wikidata, OpenStreetMap");

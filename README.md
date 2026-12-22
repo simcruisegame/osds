@@ -29,13 +29,13 @@
 
 ## What it is
 
-OSDS is a driving simulator. Type your street and drive it: your roads, your hills, the buildings where they really stand. Or line up at Daytona with 11 other cars.
+OSDS is a driving simulator. Type your street and drive it: your roads, your hills, the buildings where they really stand. Or line up at Daytona Beach, Florida with 11 other cars.
 
 ![What you can do: drive any US street, race 11 rivals, take the wheel, go out at night, see the country, find the twisties.](docs/images/guide/what-you-can-do.jpg)
 
 ## New in 4.3
 
-- **A ten-minute race** at Bristol, one choice on the start screen.
+- **A ten-minute race** at Bristol, Tennessee, one choice on the start screen.
 - **One clean road surface** where roads, pit lanes and tracks meet.
 - **Rivals** that know their own car and look for room to pass.
 - **Best times and ghosts** on four famous roads.

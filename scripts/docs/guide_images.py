@@ -258,11 +258,6 @@ def cars():
     save('cars-compare', y + 26, 'The numbers each car aims for', b)
 
 
-SHORT = {'daytona': 'Daytona', 'charlotte': 'Charlotte', 'cota': 'Circuit of the Americas', 'newhampshire': 'New Hampshire', 'vir': 'Virginia International',
-         'roadamerica': 'Road America', 'roadatlanta': 'Road Atlanta', 'lagunaseca': 'Laguna Seca', 'limerock': 'Lime Rock', 'midohio': 'Mid-Ohio',
-         'watkinsglen': 'Watkins Glen', 'lasvegas': 'Las Vegas', 'homestead': 'Homestead'}
-
-
 def tracks():
     every = load('tracks', 'tracks.json')['tracks']
 
@@ -272,9 +267,10 @@ def tracks():
         mx, my = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
         return lambda la, lo: ((lo * k - mx) * scale, (-la * 110950 - my) * scale)
 
-    for name, title, key, per, ch, scale in [('track-ovals', '22 ovals, all at the same scale', 'loop', 6, 146, .051),
-                                             ('track-road-courses', '14 road courses, the outlines at the same scale', 'course', 4, 206, .066)]:
-        ts = [t for t in every if t.get(key) and (t['kind'] == 'oval') == (key == 'loop')]
+    for name, title, key, per, ch, scale in [('track-ovals', '22 ovals, all at the same scale', 'loop', 6, 162, .051),
+                                             ('track-road-courses', '14 road courses, the outlines at the same scale', 'course', 4, 224, .066)]:
+        # The two road courses that share a place with an oval are named beside the picture.
+        ts = [t for t in every if t.get(key) and (t['kind'] == 'oval') == (key == 'loop') and t['id'] not in ('charlotteroval', 'indianapolisrc')]
         oval = key == 'loop'
         cw = (W - 56) / per
         b = ''
@@ -284,13 +280,14 @@ def tracks():
             s = f(*t['start'])
             d = 'M' + 'L'.join('{:.1f} {:.1f}'.format(*f(*p)) for p in t[key]) + 'Z'
             b += R(cx - cw / 2 + 4, cy, cw - 8, ch - 8)
-            b += at(cx, cy + (ch - 48) / 2, P(d, INK, 4) + C(s[0], s[1], 5.5, AMBER, PANEL, 1.5))
+            b += at(cx, cy + (ch - 66) / 2, P(d, INK, 4) + C(s[0], s[1], 5.5, AMBER, PANEL, 1.5))
             sub = f"{round(t['length_mi'], 2):g} mi" + (f", {t['bank_turn_deg']:g}° bank" if oval else '')
-            b += T(cx, cy + ch - 34, SHORT.get(t['id']) or t['name'].split(' ')[0], 15 if oval else 16.5, INK, 'middle', True)
+            city, state = t['place'].split(', ')
+            b += T(cx, cy + ch - 52, city + ',', 14.5 if oval else 16.5, INK, 'middle', True) + T(cx, cy + ch - 35, state, 14 if oval else 15, INK, 'middle')
             b += T(cx, cy + ch - 16, sub, 14 if oval else 15, SOFT, 'middle')
         y = 72 + ch * math.ceil(len(ts) / per) + 20
         if not oval:
-            b += TT(28 + cw * 3 + 14, 72 + ch * 2 + 56, ['Also in the game:', 'Charlotte Roval', 'Indianapolis road', 'Long Beach streets'], 16)
+            b += TT(28 + cw * 3 + 14, 72 + ch * 2 + 56, ['Also in the game:', 'Concord, North Carolina', 'Speedway, Indiana', 'Long Beach, California'], 15)
         b += C(36, y - 5, 5.5, AMBER) + T(50, y, 'Start line. North is up. Map data © OpenStreetMap contributors.', 15, SOFT)
         save(name, y + 22, title, b)
 

@@ -90,6 +90,17 @@ class Data(unittest.TestCase):
                 self.assertEqual(surface_key.key(t, surface_key.version()), rows[t['id']]['key'], t['id'])
 
 
+class Names(unittest.TestCase):
+    def test_a_track_is_called_by_its_city_and_state(self):
+        real = {t[0]: t[1] for t in curate.TRACKS} | {t['id']: t['name'] for t in curate.STREETS}
+        for t in TRACKS:
+            made = curate.named(t, real[t['id']])
+            for key in ('name', 'place', 'never_shown_names', 'never_shown_search'):
+                self.assertEqual(t[key], made[key], t['id'])
+            self.assertIn(t['name'], (t['place'], t['place'] + ' (oval)', t['place'] + ' (road course)'))
+        self.assertEqual(len({t['name'] for t in TRACKS}), len(TRACKS))
+
+
 class Surfaces(unittest.TestCase):
     def test_every_track_has_a_surface_and_says_how_it_knows(self):
         self.assertEqual(len(TRACKS), 36)

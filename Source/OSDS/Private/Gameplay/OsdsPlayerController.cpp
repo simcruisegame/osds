@@ -1043,7 +1043,7 @@ void AOsdsPlayerController::CloseOverlays()
 void AOsdsPlayerController::ChoosePlace(const FOsdsPlace& Place)
 {
 	CloseOverlays();
-	OsdsTracks::SetChosen(FString());  // the Race tracks list sets it again after this
+	OsdsTracks::SetChosen(Place.TrackId);  // a race track, or none
 	if (AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr)
 	{
 		Mode->TravelTo(Place);

@@ -19,6 +19,7 @@
 #include "Vehicle/OsdsVehicle.h"
 #include "Vehicle/OsdsVehicleMovementComponent.h"
 #include "World/OsdsGeo.h"
+#include "World/OsdsTracks.h"
 #include "World/OsdsWorldStreamer.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsInputTape, Log, All);
@@ -697,7 +698,7 @@ void FOsdsInputTapeDriver::TickReplay(AOsdsPlayerController& Player, FOsdsRawCon
 					if (Km > 2.0)
 					{
 						// To the recorded start itself (its nearest road); the place's own street may be elsewhere.
-						const FOsdsPlace Target = FOsdsPlace::Make(ToLon, ToLat, Tape.PlaceTitle.IsEmpty() ? FString(TEXT("Recorded start")) : Tape.PlaceTitle,
+						const FOsdsPlace Target = FOsdsPlace::Make(ToLon, ToLat, Tape.PlaceTitle.IsEmpty() ? FString(TEXT("Recorded start")) : OsdsTracks::ShownTitle(Tape.PlaceTitle),
 							Tape.bHasLonLat ? FString() : Tape.PlaceStreet);
 						UE_LOG(LogOsdsInputTape, Display, TEXT("Replay: travelling to the tape's place %s (%.6f, %.6f), %.0f km from here"), *Target.Title, ToLat, ToLon, bHere ? Km : -1.0);
 						Mode->TravelTo(Target);

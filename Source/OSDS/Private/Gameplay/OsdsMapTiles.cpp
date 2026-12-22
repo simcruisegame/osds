@@ -15,6 +15,7 @@
 #include "Serialization/JsonSerializer.h"
 #include "TextureResource.h"
 #include "World/OsdsTileData.h"
+#include "World/OsdsTracks.h"
 #include <atomic>
 
 namespace
@@ -183,7 +184,7 @@ bool FOsdsMapTiles::Raster(const FString& Raw, TArray<FColor>& OutPixels, TArray
 			const TArray<TSharedPtr<FJsonValue>>* Parts = nullptr;
 			if (!N.IsValid() || !N->TryGetArray(Parts) || Parts->Num() < 5) continue;
 			FLabel Label;
-			Label.Text = (*Parts)[0]->AsString();
+			Label.Text = OsdsTracks::Shown((*Parts)[0]->AsString());
 			// Tile units for now; Labels() turns them into world metres.
 			Label.AtM = FVector2D((*Parts)[1]->AsNumber(), (*Parts)[2]->AsNumber());
 			Label.Priority = static_cast<int32>((*Parts)[3]->AsNumber());

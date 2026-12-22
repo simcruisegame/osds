@@ -24,6 +24,8 @@ struct OSDS_API FOsdsPlace
 	double BearingDeg = 0.0;
 	/** A start-pool point: when the named street is not found, the main road under the point will do. */
 	bool bLoose = false;
+	/** A race track's id (OsdsTracks::ToPlace), empty for any other place. */
+	FString TrackId;
 
 	/** The game refuses places past 82 degrees (Web Mercator, Drive.gd). */
 	bool IsValid() const;
@@ -58,7 +60,7 @@ namespace OsdsPlaces
 		Places,
 		/** "surprise me": a random pool road. */
 		Surprise,
-		/** Ask the atlas helper (`search`). */
+		/** Ask the atlas helper (`search`); Places are the race tracks the text asks for, shown above its answers. */
 		Search,
 		/** Nothing typed. */
 		Empty,

@@ -1,11 +1,15 @@
 {
  "version": 1,
- "note": "Race tracks of the pause menu (OsdsTracks), made by scripts/tracks/curate.py. Start points, bearings, centres, oval loops and road courses' course lines come from OpenStreetMap highway=raceway ways (ODbL). Published dimensions use the sources listed for each track. OSDS is not affiliated with or endorsed by any track or racing series.",
+ "note": "Race tracks of the pause menu (OsdsTracks), made by scripts/tracks/curate.py. A track is called by its city and state (name). never_shown_names and never_shown_search are only for the search box and for recognising the place in map data: never show them. Start points, bearings, centres, oval loops and road courses' course lines come from OpenStreetMap highway=raceway ways (ODbL). Published dimensions use the sources listed for each track. OSDS is not affiliated with or endorsed by any track or racing series.",
  "tracks": [
   {
    "id": "daytona",
-   "name": "Daytona International Speedway",
+   "name": "Daytona Beach, Florida",
    "place": "Daytona Beach, Florida",
+   "never_shown_names": [
+    "Daytona International Speedway"
+   ],
+   "never_shown_search": [],
    "kind": "oval",
    "length_mi": 2.5,
    "mapped_mi": 2.489,
@@ -462,8 +466,13 @@
   },
   {
    "id": "talladega",
-   "name": "Talladega Superspeedway",
+   "name": "Lincoln, Alabama",
    "place": "Lincoln, Alabama",
+   "never_shown_names": [
+    "Talladega Superspeedway",
+    "Alabama International Motor Speedway"
+   ],
+   "never_shown_search": [],
    "kind": "oval",
    "length_mi": 2.66,
    "mapped_mi": 2.667,
@@ -711,8 +720,13 @@
   },
   {
    "id": "richmond",
-   "name": "Richmond Raceway",
+   "name": "Richmond, Virginia",
    "place": "Richmond, Virginia",
+   "never_shown_names": [
+    "Richmond Raceway",
+    "Richmond International Raceway"
+   ],
+   "never_shown_search": [],
    "kind": "oval",
    "length_mi": 0.75,
    "mapped_mi": 0.731,
@@ -864,8 +878,14 @@
   },
   {
    "id": "bristol",
-   "name": "Bristol Motor Speedway",
+   "name": "Bristol, Tennessee",
    "place": "Bristol, Tennessee",
+   "never_shown_names": [
+    "Bristol Motor Speedway",
+    "Bristol International Speedway",
+    "Bristol International Raceway"
+   ],
+   "never_shown_search": [],
    "kind": "oval",
    "length_mi": 0.533,
    "mapped_mi": 0.523,
@@ -1011,8 +1031,12 @@
   },
   {
    "id": "martinsville",
-   "name": "Martinsville Speedway",
+   "name": "Ridgeway, Virginia",
    "place": "Ridgeway, Virginia",
+   "never_shown_names": [
+    "Martinsville Speedway"
+   ],
+   "never_shown_search": [],
    "kind": "oval",
    "length_mi": 0.526,
    "mapped_mi": 0.511,
@@ -1141,8 +1165,13 @@
   },
   {
    "id": "charlotte",
-   "name": "Charlotte Motor Speedway",
+   "name": "Concord, North Carolina (oval)",
    "place": "Concord, North Carolina",
+   "never_shown_names": [
+    "Charlotte Motor Speedway",
+    "Lowe's Motor Speedway"
+   ],
+   "never_shown_search": [],
    "kind": "oval",
    "length_mi": 1.5,
    "mapped_mi": 1.463,
@@ -1338,8 +1367,12 @@
   },
   {
    "id": "darlington",
-   "name": "Darlington Raceway",
+   "name": "Darlington, South Carolina",
    "place": "Darlington, South Carolina",
+   "never_shown_names": [
+    "Darlington Raceway"
+   ],
+   "never_shown_search": [],
    "kind": "oval",
    "length_mi": 1.366,
    "mapped_mi": 1.304,
@@ -1516,8 +1549,17 @@
   },
   {
    "id": "indianapolis",
-   "name": "Indianapolis Motor Speedway",
+   "name": "Speedway, Indiana (oval)",
    "place": "Speedway, Indiana",
+   "never_shown_names": [
+    "Indianapolis Motor Speedway",
+    "Indy Motor Speedway"
+   ],
+   "never_shown_search": [
+    "Indy",
+    "The Brickyard",
+    "Brickyard"
+   ],
    "kind": "oval",
    "length_mi": 2.5,
    "mapped_mi": 2.519,
@@ -1729,8 +1771,14 @@
   },
   {
    "id": "phoenix",
-   "name": "Phoenix Raceway",
+   "name": "Avondale, Arizona",
    "place": "Avondale, Arizona",
+   "never_shown_names": [
+    "Phoenix Raceway",
+    "Phoenix International Raceway",
+    "ISM Raceway"
+   ],
+   "never_shown_search": [],
    "kind": "oval",
    "length_mi": 1.022,
    "mapped_mi": 1.034,
@@ -1910,8 +1958,12 @@
   },
   {
    "id": "lasvegas",
-   "name": "Las Vegas Motor Speedway",
+   "name": "Las Vegas, Nevada",
    "place": "Las Vegas, Nevada",
+   "never_shown_names": [
+    "Las Vegas Motor Speedway"
+   ],
+   "never_shown_search": [],
    "kind": "oval",
    "length_mi": 1.5,
    "mapped_mi": 1.535,
@@ -2107,8 +2159,12 @@
   },
   {
    "id": "texas",
-   "name": "Texas Motor Speedway",
+   "name": "Fort Worth, Texas",
    "place": "Fort Worth, Texas",
+   "never_shown_names": [
+    "Texas Motor Speedway"
+   ],
+   "never_shown_search": [],
    "kind": "oval",
    "length_mi": 1.5,
    "mapped_mi": 1.474,
@@ -2292,8 +2348,12 @@
   },
   {
    "id": "kansas",
-   "name": "Kansas Speedway",
+   "name": "Kansas City, Kansas",
    "place": "Kansas City, Kansas",
+   "never_shown_names": [
+    "Kansas Speedway"
+   ],
+   "never_shown_search": [],
    "kind": "oval",
    "length_mi": 1.5,
    "mapped_mi": 1.534,
@@ -2517,8 +2577,12 @@
   },
   {
    "id": "michigan",
-   "name": "Michigan International Speedway",
+   "name": "Brooklyn, Michigan",
    "place": "Brooklyn, Michigan",
+   "never_shown_names": [
+    "Michigan International Speedway"
+   ],
+   "never_shown_search": [],
    "kind": "oval",
    "length_mi": 2.0,
    "mapped_mi": 2.002,
@@ -2758,8 +2822,13 @@
   },
   {
    "id": "pocono",
-   "name": "Pocono Raceway",
+   "name": "Long Pond, Pennsylvania",
    "place": "Long Pond, Pennsylvania",
+   "never_shown_names": [
+    "Pocono Raceway",
+    "Pocono International Raceway"
+   ],
+   "never_shown_search": [],
    "kind": "oval",
    "length_mi": 2.5,
    "mapped_mi": 2.517,
@@ -2955,8 +3024,14 @@
   },
   {
    "id": "dover",
-   "name": "Dover Motor Speedway",
+   "name": "Dover, Delaware",
    "place": "Dover, Delaware",
+   "never_shown_names": [
+    "Dover Motor Speedway",
+    "Dover International Speedway",
+    "Dover Downs International Speedway"
+   ],
+   "never_shown_search": [],
    "kind": "oval",
    "length_mi": 1.0,
    "mapped_mi": 1.028,
@@ -3146,8 +3221,12 @@
   },
   {
    "id": "nashville",
-   "name": "Nashville Superspeedway",
+   "name": "Lebanon, Tennessee",
    "place": "Lebanon, Tennessee",
+   "never_shown_names": [
+    "Nashville Superspeedway"
+   ],
+   "never_shown_search": [],
    "kind": "oval",
    "length_mi": 1.33,
    "mapped_mi": 1.309,
@@ -3340,8 +3419,14 @@
   },
   {
    "id": "atlanta",
-   "name": "Atlanta Motor Speedway",
+   "name": "Hampton, Georgia",
    "place": "Hampton, Georgia",
+   "never_shown_names": [
+    "Atlanta Motor Speedway",
+    "EchoPark Speedway",
+    "Atlanta International Raceway"
+   ],
+   "never_shown_search": [],
    "kind": "oval",
    "length_mi": 1.54,
    "mapped_mi": 1.496,
@@ -3548,8 +3633,12 @@
   },
   {
    "id": "homestead",
-   "name": "Homestead-Miami Speedway",
+   "name": "Homestead, Florida",
    "place": "Homestead, Florida",
+   "never_shown_names": [
+    "Homestead-Miami Speedway"
+   ],
+   "never_shown_search": [],
    "kind": "oval",
    "length_mi": 1.5,
    "mapped_mi": 1.5,
@@ -3741,8 +3830,12 @@
   },
   {
    "id": "chicagoland",
-   "name": "Chicagoland Speedway",
+   "name": "Joliet, Illinois",
    "place": "Joliet, Illinois",
+   "never_shown_names": [
+    "Chicagoland Speedway"
+   ],
+   "never_shown_search": [],
    "kind": "oval",
    "length_mi": 1.52,
    "mapped_mi": 1.529,
@@ -3887,8 +3980,12 @@
   },
   {
    "id": "iowa",
-   "name": "Iowa Speedway",
+   "name": "Newton, Iowa",
    "place": "Newton, Iowa",
+   "never_shown_names": [
+    "Iowa Speedway"
+   ],
+   "never_shown_search": [],
    "kind": "oval",
    "length_mi": 0.875,
    "mapped_mi": 0.886,
@@ -4069,8 +4166,15 @@
   },
   {
    "id": "gateway",
-   "name": "Gateway Motorsports Park",
+   "name": "Madison, Illinois",
    "place": "Madison, Illinois",
+   "never_shown_names": [
+    "Gateway Motorsports Park",
+    "World Wide Technology Raceway",
+    "WWT Raceway",
+    "Gateway International Raceway"
+   ],
+   "never_shown_search": [],
    "kind": "oval",
    "length_mi": 1.25,
    "mapped_mi": 1.264,
@@ -4234,8 +4338,16 @@
   },
   {
    "id": "newhampshire",
-   "name": "New Hampshire Motor Speedway",
+   "name": "Loudon, New Hampshire",
    "place": "Loudon, New Hampshire",
+   "never_shown_names": [
+    "New Hampshire Motor Speedway",
+    "New Hampshire International Speedway"
+   ],
+   "never_shown_search": [
+    "Loudon",
+    "NHMS"
+   ],
    "kind": "oval",
    "length_mi": 1.058,
    "mapped_mi": 1.031,
@@ -4411,8 +4523,15 @@
   },
   {
    "id": "watkinsglen",
-   "name": "Watkins Glen International",
+   "name": "Watkins Glen, New York",
    "place": "Watkins Glen, New York",
+   "never_shown_names": [
+    "Watkins Glen International",
+    "Watkins Glen International Raceway"
+   ],
+   "never_shown_search": [
+    "The Glen"
+   ],
    "kind": "road",
    "length_mi": 3.45,
    "mapped_mi": 3.373,
@@ -5354,8 +5473,16 @@
   },
   {
    "id": "sonoma",
-   "name": "Sonoma Raceway",
+   "name": "Sonoma, California",
    "place": "Sonoma, California",
+   "never_shown_names": [
+    "Sonoma Raceway",
+    "Sears Point Raceway",
+    "Infineon Raceway"
+   ],
+   "never_shown_search": [
+    "Sears Point"
+   ],
    "kind": "road",
    "length_mi": 2.52,
    "mapped_mi": 2.556,
@@ -6189,8 +6316,14 @@
   },
   {
    "id": "cota",
-   "name": "Circuit of the Americas",
+   "name": "Austin, Texas",
    "place": "Austin, Texas",
+   "never_shown_names": [
+    "Circuit of the Americas"
+   ],
+   "never_shown_search": [
+    "COTA"
+   ],
    "kind": "road",
    "length_mi": 3.426,
    "mapped_mi": 3.409,
@@ -7185,8 +7318,12 @@
   },
   {
    "id": "roadamerica",
-   "name": "Road America",
+   "name": "Elkhart Lake, Wisconsin",
    "place": "Elkhart Lake, Wisconsin",
+   "never_shown_names": [
+    "Road America"
+   ],
+   "never_shown_search": [],
    "kind": "road",
    "length_mi": 4.048,
    "mapped_mi": 4.018,
@@ -8249,8 +8386,16 @@
   },
   {
    "id": "charlotteroval",
-   "name": "Charlotte Motor Speedway Roval",
+   "name": "Concord, North Carolina (road course)",
    "place": "Concord, North Carolina",
+   "never_shown_names": [
+    "Charlotte Motor Speedway Roval",
+    "Charlotte Roval",
+    "Charlotte Motor Speedway road course"
+   ],
+   "never_shown_search": [
+    "Roval"
+   ],
    "kind": "road",
    "length_mi": 2.32,
    "mapped_mi": 2.288,
@@ -8822,8 +8967,14 @@
   },
   {
    "id": "indianapolisrc",
-   "name": "Indianapolis Motor Speedway road course",
+   "name": "Speedway, Indiana (road course)",
    "place": "Speedway, Indiana",
+   "never_shown_names": [
+    "Indianapolis Motor Speedway road course",
+    "Indianapolis road course",
+    "Indianapolis Motor Speedway grand prix course"
+   ],
+   "never_shown_search": [],
    "kind": "road",
    "length_mi": 2.439,
    "mapped_mi": 2.418,
@@ -9339,8 +9490,19 @@
   },
   {
    "id": "lagunaseca",
-   "name": "Laguna Seca Raceway",
+   "name": "Monterey, California",
    "place": "Monterey, California",
+   "never_shown_names": [
+    "Laguna Seca Raceway",
+    "WeatherTech Raceway Laguna Seca",
+    "Mazda Raceway Laguna Seca",
+    "WeatherTech Raceway",
+    "Mazda Raceway"
+   ],
+   "never_shown_search": [
+    "Laguna Seca",
+    "Laguna"
+   ],
    "kind": "road",
    "length_mi": 2.238,
    "mapped_mi": 2.227,
@@ -10021,8 +10183,14 @@
   },
   {
    "id": "roadatlanta",
-   "name": "Road Atlanta",
+   "name": "Braselton, Georgia",
    "place": "Braselton, Georgia",
+   "never_shown_names": [
+    "Road Atlanta",
+    "Michelin Raceway Road Atlanta",
+    "Michelin Raceway"
+   ],
+   "never_shown_search": [],
    "kind": "road",
    "length_mi": 2.54,
    "mapped_mi": 2.566,
@@ -10762,8 +10930,12 @@
   },
   {
    "id": "sebring",
-   "name": "Sebring International Raceway",
+   "name": "Sebring, Florida",
    "place": "Sebring, Florida",
+   "never_shown_names": [
+    "Sebring International Raceway"
+   ],
+   "never_shown_search": [],
    "kind": "road",
    "length_mi": 3.741,
    "mapped_mi": 3.637,
@@ -12683,8 +12855,13 @@
   },
   {
    "id": "limerock",
-   "name": "Lime Rock Park",
+   "name": "Lakeville, Connecticut",
    "place": "Lakeville, Connecticut",
+   "never_shown_names": [
+    "Lime Rock Park",
+    "Lime Rock Raceway"
+   ],
+   "never_shown_search": [],
    "kind": "road",
    "length_mi": 1.53,
    "mapped_mi": 1.495,
@@ -13184,8 +13361,14 @@
   },
   {
    "id": "vir",
-   "name": "Virginia International Raceway",
+   "name": "Alton, Virginia",
    "place": "Alton, Virginia",
+   "never_shown_names": [
+    "Virginia International Raceway"
+   ],
+   "never_shown_search": [
+    "VIR"
+   ],
    "kind": "road",
    "length_mi": 3.27,
    "mapped_mi": 3.272,
@@ -14199,8 +14382,12 @@
   },
   {
    "id": "midohio",
-   "name": "Mid-Ohio Sports Car Course",
+   "name": "Lexington, Ohio",
    "place": "Lexington, Ohio",
+   "never_shown_names": [
+    "Mid-Ohio Sports Car Course"
+   ],
+   "never_shown_search": [],
    "kind": "road",
    "length_mi": 2.258,
    "mapped_mi": 2.237,
@@ -14893,8 +15080,12 @@
   },
   {
    "id": "barber",
-   "name": "Barber Motorsports Park",
+   "name": "Birmingham, Alabama",
    "place": "Birmingham, Alabama",
+   "never_shown_names": [
+    "Barber Motorsports Park"
+   ],
+   "never_shown_search": [],
    "kind": "road",
    "length_mi": 2.38,
    "mapped_mi": 2.303,
@@ -15621,8 +15812,14 @@
   },
   {
    "id": "longbeach",
-   "name": "Long Beach street circuit",
+   "name": "Long Beach, California",
    "place": "Long Beach, California",
+   "never_shown_names": [
+    "Long Beach street circuit",
+    "Long Beach Grand Prix",
+    "Grand Prix of Long Beach"
+   ],
+   "never_shown_search": [],
    "kind": "street",
    "length_mi": 1.968,
    "start": [

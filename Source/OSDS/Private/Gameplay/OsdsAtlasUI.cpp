@@ -34,6 +34,7 @@
 #include "Widgets/Text/STextBlock.h"
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsTileData.h"
+#include "World/OsdsTracks.h"
 #include "World/OsdsWorldStreamer.h"
 #include "World/OsdsWorldTile.h"
 #include <atomic>
@@ -321,7 +322,7 @@ namespace
 				const TArray<TSharedPtr<FJsonValue>>* Parts = nullptr;
 				if (!N.IsValid() || !N->TryGetArray(Parts) || Parts->Num() < 5) continue;
 				FOsdsMapLabel Label;
-				Label.Text = (*Parts)[0]->AsString();
+				Label.Text = OsdsTracks::Shown((*Parts)[0]->AsString());
 				Label.At = FVector2D((*Parts)[1]->AsNumber(), (*Parts)[2]->AsNumber());
 				Label.Priority = static_cast<int32>((*Parts)[3]->AsNumber());
 				Label.bBold = (*Parts)[4]->AsNumber() != 0.0 || (*Parts)[4]->AsBool();
@@ -341,6 +342,8 @@ struct SOsdsPlaceSearch::FPending
 {
 	std::atomic<bool> bDone{ false };
 	uint32 Serial = 0;
+	/** The race tracks the text asked for: listed first, with or without the helper's answer. */
+	TArray<FOsdsPlace> Tracks;
 	TArray<FOsdsPlace> Places;
 	FString Error;
 };
@@ -521,14 +524,21 @@ void SOsdsPlaceSearch::Submit(const FString& Query)
 		break;
 	}
 	const FOsdsAtlasConfig Config = HelperConfig();
+	if (!Config.IsConfigured() && Answer.Places.Num() > 0)
+	{
+		ShowResults(Answer.Places, TEXT("Choose a race track."));
+		FocusFirst(true);
+		return;
+	}
 	if (!Config.IsConfigured())
 	{
 		ShowResults(OsdsPlaces::Presets(), TEXT("Search needs the atlas helper (tools/atlas.exe). Type latitude, longitude, or pick a place."));
 		return;
 	}
-	ShowResults({}, TEXT("Searching…"));
+	ShowResults(Answer.Places, TEXT("Searching…"));
 	TSharedPtr<FPending, ESPMode::ThreadSafe> Job = MakeShared<FPending, ESPMode::ThreadSafe>();
 	Job->Serial = Serial;
+	Job->Tracks = Answer.Places;
 	Pending = Job;
 	FOsdsAtlasRequest Request;
 	Request.Command = TEXT("search");
@@ -557,18 +567,23 @@ void SOsdsPlaceSearch::Tick(const FGeometry& AllottedGeometry, const double InCu
 		const TSharedPtr<FPending, ESPMode::ThreadSafe> Done = Pending;
 		Pending.Reset();
 		if (Done->Serial != Serial) return;
-		if (!Done->Error.IsEmpty())
+		if (!Done->Error.IsEmpty()) { UE_LOG(LogOsdsAtlasUI, Warning, TEXT("Place search failed: %s"), *Done->Error); }
+		TArray<FOsdsPlace> Found = Done->Tracks;
+		for (const FOsdsPlace& Place : Done->Places)
 		{
-			UE_LOG(LogOsdsAtlasUI, Warning, TEXT("Place search failed: %s"), *Done->Error);
+			if (Place.TrackId.IsEmpty() || !Found.ContainsByPredicate([&Place](const FOsdsPlace& P) { return P.TrackId == Place.TrackId; })) Found.Add(Place);
+		}
+		if (!Done->Error.IsEmpty() && Found.IsEmpty())
+		{
 			ShowResults(OsdsPlaces::Presets(), TEXT("Search did not answer (offline?). Type latitude, longitude, press Surprise me, or pick Miami Beach."));
 		}
-		else if (Done->Places.IsEmpty())
+		else if (Found.IsEmpty())
 		{
 			ShowResults(OsdsPlaces::Presets(), TEXT("No place found. Try latitude, longitude, Surprise me, or Miami Beach."));
 		}
 		else
 		{
-			ShowResults(Done->Places, TEXT("Choose a place."));
+			ShowResults(Found, TEXT("Choose a place."));
 			// The answers take the focus: Enter, A or the arrows pick one.
 			FocusFirst(true);
 		}

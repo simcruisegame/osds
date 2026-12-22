@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Atlas/OsdsAtlasClient.h"
+#include "Gameplay/OsdsPlaces.h"
 #include "Dom/JsonValue.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/AutomationTest.h"
@@ -1714,6 +1715,87 @@ bool FOsdsTrackHeldGroundTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("held at the track"), M.GetHeld().Num(), 2);
 	M.SetFocus(FVector2d(30.5, 10.5), FVector2d(30.5, 10.5));
 	TestEqual(TEXT("let go far from it"), M.GetHeld().Num(), 0);
+	return true;
+}
+
+/** The owner's rule (2026-12-22): a track is called by its city and state everywhere; its old names only find it. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTrackCityNamesTest, "OSDS.World.Tracks.CityAndStateNames", OsdsTrackTest::Flags)
+bool FOsdsTrackCityNamesTest::RunTest(const FString& Parameters)
+{
+	const TArray<FOsdsTrack>& All = OsdsTracks::All();
+	TestEqual(TEXT("the curated tracks"), All.Num(), 36);
+	TArray<FString> OldNames;
+	for (const FOsdsTrack& T : All) OldNames.Append(T.HiddenNames);
+	TestTrue(TEXT("the old names are kept to search by"), OldNames.Num() >= All.Num());
+
+	// No old name, and no word of one, in anything shown. The town of Speedway, Indiana is a real place.
+	auto Clean = [this, &OldNames](const FString& Id, const FString& Text)
+	{
+		for (const FString& Old : OldNames)
+		{
+			if (Text.Contains(Old)) AddError(FString::Printf(TEXT("%s: '%s' shows the old name %s"), *Id, *Text, *Old));
+		}
+		const FString Rest = Text.Replace(TEXT("Speedway, Indiana"), TEXT("Indiana"));
+		for (const TCHAR* Word : { TEXT("Speedway"), TEXT("Raceway"), TEXT("International"), TEXT("Motor"), TEXT("Circuit"), TEXT("Roval"), TEXT("Park") })
+		{
+			if (Rest.Contains(Word)) AddError(FString::Printf(TEXT("%s: '%s' shows %s"), *Id, *Text, Word));
+		}
+	};
+	TSet<FString> Names, Titles;
+	for (const FOsdsTrack& T : All)
+	{
+		bool bNameTwice = false, bTitleTwice = false;
+		const FOsdsPlace Place = OsdsTracks::ToPlace(T);
+		Names.Add(T.Name, &bNameTwice);
+		Titles.Add(Place.Title, &bTitleTwice);
+		TestFalse(FString::Printf(TEXT("%s: '%s' is its name alone"), *T.Id, *T.Name), bNameTwice || bTitleTwice);
+		const bool bShared = All.ContainsByPredicate([&T](const FOsdsTrack& Other) { return Other.Id != T.Id && Other.Place == T.Place; });
+		TestEqual(FString::Printf(TEXT("%s: the city and state"), *T.Id), T.Name,
+			bShared ? T.Place + (T.Kind == EOsdsTrackKind::Oval ? TEXT(" (oval)") : TEXT(" (road course)")) : T.Place);
+		TestEqual(FString::Printf(TEXT("%s: its place knows the track"), *T.Id), Place.TrackId, T.Id);
+		Clean(T.Id, T.Name);
+		Clean(T.Id, Place.Title);
+		Clean(T.Id, OsdsTracks::Detail(T));
+
+		// Every old name finds it first, in the search box too, and the map's use of the name shows the city.
+		TestTrue(FString::Printf(TEXT("%s: has an old name"), *T.Id), T.HiddenNames.Num() > 0);
+		TArray<FString> Typed = T.HiddenNames;
+		Typed.Append(T.HiddenSearch);
+		for (const FString& Old : Typed)
+		{
+			const TArray<const FOsdsTrack*> Hits = OsdsTracks::Search(Old.ToLower());
+			TestTrue(FString::Printf(TEXT("'%s' finds %s"), *Old, *T.Id), Hits.Num() > 0 && Hits[0]->Id == T.Id);
+			const OsdsPlaces::FQueryAnswer Answer = OsdsPlaces::ParseQuery(Old);
+			TestTrue(FString::Printf(TEXT("'%s' in the search box"), *Old), Answer.Places.Num() > 0 && Answer.Places[0].TrackId == T.Id);
+			for (const FOsdsPlace& P : Answer.Places) Clean(P.TrackId, P.Title);
+		}
+		for (const FString& Old : T.HiddenNames)
+		{
+			TestEqual(FString::Printf(TEXT("'%s' on the map"), *Old), OsdsTracks::Shown(Old), T.Place);
+			TestEqual(FString::Printf(TEXT("'%s' in an older save"), *Old), OsdsTracks::ShownTitle(Old + TEXT(" · ") + T.Place), T.Name);
+		}
+	}
+	const TArray<const FOsdsTrack*> Talladega = OsdsTracks::Search(TEXT("Talladega"));
+	TestTrue(TEXT("Talladega"), Talladega.Num() == 1 && Talladega[0]->Name == TEXT("Lincoln, Alabama"));
+	TestEqual(TEXT("Charlotte finds both"), OsdsTracks::Search(TEXT("Charlotte")).Num(), 2);
+	TestEqual(TEXT("an ordinary place finds none"), OsdsTracks::Search(TEXT("Main Street, Bangor")).Num(), 0);
+	// Names of their own stay: a town, a street, a small track of the map.
+	for (const TCHAR* Own : { TEXT("Speedway"), TEXT("Talladega"), TEXT("Pit Road"), TEXT("Pocono Raceway Drive"), TEXT("Talladega Grand Prix Raceway"), TEXT("") })
+	{
+		TestEqual(FString::Printf(TEXT("'%s' stays"), Own), OsdsTracks::Shown(Own), FString(Own));
+	}
+	// The map helper's answer for a venue becomes the track, once.
+	TArray<TSharedPtr<FJsonValue>> Rows;
+	for (int32 i = 0; i < 2; ++i)
+	{
+		const TSharedRef<FJsonObject> Row = MakeShared<FJsonObject>();
+		Row->SetStringField(TEXT("title"), TEXT("Bristol Motor Speedway, Bristol, Sullivan, Tennessee"));
+		Row->SetNumberField(TEXT("lon"), -82.257);
+		Row->SetNumberField(TEXT("lat"), 36.5157);
+		Rows.Add(MakeShared<FJsonValueObject>(Row));
+	}
+	const TArray<FOsdsPlace> Found = OsdsPlaces::ParseSearchResults(MakeShared<FJsonValueArray>(Rows));
+	TestTrue(TEXT("a venue in the helper's answer"), Found.Num() == 1 && Found[0].TrackId == TEXT("bristol") && Found[0].Title == TEXT("Bristol, Tennessee · Oval"));
 	return true;
 }
 
