@@ -39,6 +39,8 @@
 #include "Vehicle/OsdsVehicleMovementComponent.h"
 #include "Misc/App.h"
 #include "Presentation/OsdsCarAssets.h"
+#include "Presentation/OsdsCarMirror.h"
+#include "Presentation/OsdsCarClock.h"
 #include "Presentation/OsdsCarMaterialLibrary.h"
 #include "World/OsdsWorldTile.h"
 #include "World/OsdsBridges.h"
@@ -727,9 +729,12 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 		bool bModelsReady = true;
 		if (bStartCarBuilt)
 		{
-			// Every car master now, not at the first car that needs one: in the editor build making one redraws the whole
-			// world (the first traffic car with a cut-out grille froze Daytona for 0.3 to 0.4 s, trace of 2026-12-21, #280).
+			// Every material a car can need, now and not at the first car that needs it: in the editor build making one redraws
+			// the whole world (the first Model 3 in traffic made the mirror's and froze Daytona for 0.3 to 0.4 s, trace of 2026-12-21, #280).
 			for (const EOsdsCarMaster Master : { EOsdsCarMaster::Opaque, EOsdsCarMaster::Masked, EOsdsCarMaster::Glass, EOsdsCarMaster::Ghost }) OsdsCarMaterials::GetMaster(Master);
+			OsdsCarMirror::Get();
+			OsdsCarClock::Get();
+			OsdsCarScreen::Get();
 			const TArray<FString> Models = OsdsParkedCars::AllCarIds();
 			// Each model only once its worker-thread part is done: Get would otherwise wait for it on
 			// the game thread (the Miata: 29 s with the window not answering).

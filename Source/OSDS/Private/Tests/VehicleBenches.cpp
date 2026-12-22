@@ -147,9 +147,11 @@ namespace
 						Worst = FMath::Max(Worst, W.SlipRatio / FMath::Max(W.PeakSlip, 0.03));
 					}
 					// Off in proportion to the spin past the peak (fast in a big spin), back on gently below it;
-					// never below 0.55, which keeps some of a turbo's boost.
+					// a turbo car never below 0.55, which keeps some of its boost. Without a turbo the foot can come
+					// further off: 0.55 of the 1987 Camaro's torque through its converter still spins its rear tyres.
+					const double LeastPedal = C.Sim.GetCar().TurboBoostPsi > 0.0 ? 0.55 : 0.15;
 					const double Rate = FMath::Clamp(-4.0 * (Worst - 1.15), -12.0, 3.0);
-					LaunchPedal = FMath::Clamp(LaunchPedal + Dt * Rate, 0.55, 1.0);
+					LaunchPedal = FMath::Clamp(LaunchPedal + Dt * Rate, LeastPedal, 1.0);
 					C.Controls.Throttle = LaunchPedal;
 				}
 				if (bTrace && !bReached && Tick % FMath::Max<int64>(1, FMath::RoundToInt64(0.25 / Dt)) == 0)
