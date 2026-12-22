@@ -196,8 +196,9 @@ public:
 	void OpenRaceSetup(int32 Row = 0);
 	/** The set-up's track: every track a race can start at. */
 	void OpenRaceTrackPick();
-	/** Goes to the set-up's track (unless the car is at it) and starts the race there. */
-	void StartRaceAt(const FString& TrackId);
+	/** Goes to the set-up's track (unless the car is at it) and starts the race there. QuickId: a quick race (OsdsQuickRace)
+	 *  instead of the set-up's, whose choices stay saved as they are. Level 0: the drivers the player chose. */
+	void StartRaceAt(const FString& TrackId, const FString& QuickId = FString(), int32 Level = 0);
 	/** After the player's flag: the results and what next. Paused if the car still moves; else the world runs on and the car is held. */
 	void OpenRaceResults(int32 Row = 0);
 	/** This race's results were opened: the drive's screen no longer shows them. */

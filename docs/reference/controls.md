@@ -7,6 +7,7 @@ The game opens on the start screen. Choose a row with the arrow keys or the D-pa
 | Row | What it does |
 |---|---|
 | Drive, or Continue | Starts on a road somewhere, or where you left off |
+| Ten-minute race | You and 11 others in stock cars, 32 laps at Bristol, no stages. Your own car, laps and field stay saved; the drivers are at the level you chose |
 | Free drive | Pick any US place and drive there |
 | Race tracks | 22 ovals and 14 road courses |
 | Road trip | Drive to a town you pick, or a surprise town 15 to 60 km away by road. A card at the end shows the distance, time and average speed |

@@ -33,6 +33,7 @@
 #include "Gameplay/OsdsPlayerCameraManager.h"
 #include "World/OsdsCellContext.h"
 #include "Gameplay/OsdsPreferences.h"
+#include "Gameplay/OsdsQuickRace.h"
 #include "Gameplay/OsdsRaceMenu.h"
 #include "Gameplay/OsdsRaceSubsystem.h"
 #include "Gameplay/OsdsRaceSeries.h"
@@ -575,6 +576,9 @@ void AOsdsPlayerController::OpenStartScreen(EOsdsStartRow Row)
 			{
 			case EOsdsStartRow::Continue: CloseOverlays(); break;  // the place is loading, or loaded, already
 			case EOsdsStartRow::Race: OpenRaceSetup(); break;
+			case EOsdsStartRow::QuickRace:
+				if (OsdsQuickRace::All().Num() > 0) StartRaceAt(OsdsQuickRace::All()[0].TrackId, OsdsQuickRace::All()[0].Id);
+				break;
 			case EOsdsStartRow::FreeDrive: OpenPlaceSearch(bUsingGamepad); break;
 			case EOsdsStartRow::RaceTracks: OpenRaceTracks(); break;
 			case EOsdsStartRow::RoadTrip: OpenRoadTrip(); break;
@@ -1304,16 +1308,19 @@ void AOsdsPlayerController::OpenRaceTrackPick()
 	ShowOverlay(List, List);
 }
 
-void AOsdsPlayerController::StartRaceAt(const FString& TrackId)
+void AOsdsPlayerController::StartRaceAt(const FString& TrackId, const FString& QuickId, int32 Level)
 {
 	const FOsdsTrack* Track = OsdsTracks::Find(TrackId);
 	UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld());
 	const AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr;
 	if (!Track || !Race || !Mode) return;
 	if (Race->IsOn()) Race->EndRace();
-	// The number the row shows (a console's 0 cars is 1 here).
-	UOsdsRaceSubsystem::SetChosenCars(UOsdsRaceSubsystem::GetChosenCars());
-	OsdsPreferences::SetString(TEXT("race_track"), Track->Id);
+	if (QuickId.IsEmpty())
+	{
+		// The number the row shows (a console's 0 cars is 1 here).
+		UOsdsRaceSubsystem::SetChosenCars(UOsdsRaceSubsystem::GetChosenCars());
+		OsdsPreferences::SetString(TEXT("race_track"), Track->Id);
+	}
 	RaceTrackId.Reset();
 	ReturnPage = -1;
 	// Already there, or on the way (Continue at this track loads behind the start screen): no new trip.
@@ -1330,7 +1337,7 @@ void AOsdsPlayerController::StartRaceAt(const FString& TrackId)
 		ChoosePlace(OsdsTracks::ToPlace(*Track));
 		OsdsTracks::SetChosen(Track->Id);
 	}
-	Race->AskRace(Track->Id, UOsdsRaceSubsystem::GetChosenLevel());
+	Race->AskRace(Track->Id, Level > 0 ? Level : UOsdsRaceSubsystem::GetChosenLevel(), QuickId);
 	UE_LOG(LogTemp, Display, TEXT("RACE asked for at %s (%s)"), *Track->Id, bHere ? TEXT("already there") : TEXT("going there"));
 }
 
@@ -1478,10 +1485,11 @@ void AOsdsPlayerController::RestartDrive()
 	if (UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(World); Race && Race->IsOn())
 	{
 		const int32 Level = Race->GetLevel();
+		const FString QuickId = Race->GetQuickId();
 		Race->EndRace();
 		FString Why;
 		CloseOverlays();
-		if (Race->StartRace(Level, &Why))
+		if (Race->StartRace(Level, &Why, QuickId))
 		{
 			UE_LOG(LogTemp, Display, TEXT("RESTART race at %s (level %d)"), *Race->GetTrackName(), Level);
 			ShowMessage(TEXT("Race restarted"), 2.f);

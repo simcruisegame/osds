@@ -16,9 +16,11 @@
 #include "Gameplay/OsdsGameMode.h"
 #include "Gameplay/OsdsPlayerController.h"
 #include "Gameplay/OsdsPreferences.h"
+#include "Gameplay/OsdsQuickRace.h"
 #include "Gameplay/OsdsRaceSeries.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
+#include "Presentation/OsdsCarAssets.h"
 #include "Presentation/OsdsCarPresentationComponent.h"
 #include "Vehicle/OsdsVehicle.h"
 #include "Components/PointLightComponent.h"
@@ -308,7 +310,7 @@ bool UOsdsRaceSubsystem::PlaceCar(AOsdsVehicle& Car, const FVector2d& LocalM, co
 	return true;
 }
 
-bool UOsdsRaceSubsystem::StartRace(int32 InLevel, FString* OutWhyNot)
+bool UOsdsRaceSubsystem::StartRace(int32 InLevel, FString* OutWhyNot, const FString& InQuickId)
 {
 	auto Fail = [OutWhyNot](const FString& Why) { if (OutWhyNot) *OutWhyNot = Why; UE_LOG(LogOsdsRace, Display, TEXT("RACE not started: %s"), *Why); return false; };
 	AOsdsVehicle* Player = PlayerCar();
@@ -362,6 +364,14 @@ bool UOsdsRaceSubsystem::StartRace(int32 InLevel, FString* OutWhyNot)
 
 	Level = FMath::Clamp(InLevel, 1, 5);
 	Length = LengthAt(*Best, Player->GetVehicleMovement()->GetCarDefinition().Id);
+	FieldCars = GetChosenCars();
+	QuickId = InQuickId;
+	StuckResets = OffResets = 0;
+	if (const FOsdsQuickRace* Quick = OsdsQuickRace::Find(QuickId))
+	{
+		Quick->ApplyTo(Length);
+		FieldCars = Quick->Cars;
+	}
 	RaceLaps = Length.IsTimed() ? 100000 : FMath::Max(Length.Laps, 1);
 	bRollUsed = false;
 	bJumpStart = false;
@@ -380,7 +390,7 @@ bool UOsdsRaceSubsystem::StartRace(int32 InLevel, FString* OutWhyNot)
 	for (const int32 S : Length.StageEnds) Stages += FString::Printf(TEXT(" %d"), S);
 	UE_LOG(LogOsdsRace, Display, TEXT("RACE %s: %s, %s against %d %s cars: %s of %s (%s)%s%s"), *TrackId, *Rules.Name,
 		Length.IsTimed() ? *FString::Printf(TEXT("%.0f min"), Length.TimeLimitS / 60.0) : *FString::Printf(TEXT("%d laps"), RaceLaps),
-		FMath::Clamp(CVarRaceCars.GetValueOnGameThread(), 0, 11), FOsdsRaceSkill::Name(Level),
+		FieldCars, FOsdsRaceSkill::Name(Level),
 		Length.Share > 0.0 ? *FString::Printf(TEXT("%.0f %%"), 100.0 * Length.Share) : TEXT("laps of one's own"), *Length.EventName, *Length.Why,
 		Stages.IsEmpty() ? TEXT("") : TEXT(", stages end on laps"), *Stages);
 	return true;
@@ -396,11 +406,31 @@ void UOsdsRaceSubsystem::EndRace()
 	PlayerPosition = 0;
 }
 
-void UOsdsRaceSubsystem::AskRace(const FString& AtTrackId, int32 InLevel)
+void UOsdsRaceSubsystem::AskRace(const FString& AtTrackId, int32 InLevel, const FString& InQuickId)
 {
 	AskedTrackId = AtTrackId;
 	AskedLevel = FMath::Clamp(InLevel, 1, 5);
 	AskedReadyS = 0.0;
+	AskedQuickId = InQuickId;
+	bQuickCarGiven = false;
+	// Its model loads during the trip.
+	if (const FOsdsQuickRace* Quick = OsdsQuickRace::Find(InQuickId)) OsdsCarAssets::PrepareAsync(Quick->CarId);
+}
+
+bool UOsdsRaceSubsystem::GiveQuickCar()
+{
+	const FOsdsQuickRace* Quick = OsdsQuickRace::Find(AskedQuickId);
+	const AOsdsVehicle* Player = PlayerCar();
+	if (!Quick || bQuickCarGiven || !Player || Player->GetVehicleMovement()->GetCarDefinition().Id == Quick->CarId) return true;
+	if (!OsdsCarAssets::IsReadyToGet(Quick->CarId)) return false;
+	AOsdsGameMode* Mode = GetWorld()->GetAuthGameMode<AOsdsGameMode>();
+	if (!Mode) return true;
+	bQuickCarGiven = true;
+	// The saved car stays the player's own: the next launch starts in it.
+	Mode->RespawnCar(Cast<APlayerController>(Player->GetController()), Quick->CarId);
+	UE_LOG(LogOsdsRace, Display, TEXT("RACE %s: the player drives %s"), *Quick->Id, *Quick->CarId);
+	AskedReadyS = 0.0;  // the new car settles first
+	return false;
 }
 
 int32 UOsdsRaceSubsystem::GetPlayerGridPlace() const
@@ -664,11 +694,11 @@ void UOsdsRaceSubsystem::Tick(float DeltaTime)
 		{
 			const bool bReady = Mode && Mode->IsDriveReady() && Player && Stream && Stream->AreTilesReadyAround(Player->GetActorLocation(), 0);
 			AskedReadyS = bReady ? AskedReadyS + DeltaTime : 0.0;
-			if (AskedReadyS > 0.5)
+			if (AskedReadyS > 0.5 && GiveQuickCar())
 			{
 				AskedTrackId.Reset();
 				// A track that did not load leaves the player elsewhere: the game mode has said so already.
-				StartRace(AskedLevel);
+				StartRace(AskedLevel, nullptr, AskedQuickId);
 			}
 		}
 	}
@@ -737,7 +767,7 @@ void UOsdsRaceSubsystem::TryPlaceGrid()
 		EndRace();
 		return;
 	}
-	const int32 N = FMath::Clamp(CVarRaceCars.GetValueOnGameThread(), 0, 11);
+	const int32 N = FieldCars;
 	const bool bRolling = StartPlan.Type == EOsdsStartType::Rolling;
 	const int32 Abreast = FMath::Max(StartPlan.Abreast, 1);
 	const double Side = Abreast > 2 ? FMath::Min(0.3 * WidthM, 3.6) : FMath::Min(0.25 * WidthM, 3.0);
@@ -1899,6 +1929,7 @@ void UOsdsRaceSubsystem::StepRaceCarReset(FRacer& R, double LineOff, bool bHeld,
 		if (PlaceCar(*Car, P, D, R.LastZCm, 6.0))
 		{
 			UE_LOG(LogOsdsRace, Display, TEXT("RACE %s put back on the track at %.0f m (%s)"), *R.Name, R.S, R.OffS > FOsdsSafeReset::OffDueS ? TEXT("off") : TEXT("stuck"));
+			++(R.OffS > FOsdsSafeReset::OffDueS ? OffResets : StuckResets);
 			R.StuckS = R.OffS = R.PastEdgeS = 0.0;
 			R.ResetWaitS = 0.0;
 			R.RejoinS = bSafe ? 0.0 : -1.0;
