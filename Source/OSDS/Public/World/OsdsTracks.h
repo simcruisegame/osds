@@ -232,7 +232,7 @@ namespace OsdsTracks
 
 	/**
 	 * The source ground at P with the shelf laid in it (ShelfAt), GroundZ where it is not: level with the top edge outside the wall,
-	 * just under the banking for the last metres inside it, and nowhere over the track or its apron (ApronAt). False
+	 * just under the banking for the last metres inside it, and nowhere over the track or as far in as a pit road holds its surface. False
 	 * (OutZ = GroundZ) elsewhere. The same from every tile.
 	 */
 	OSDS_API bool ShelfGroundAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& Surface, const FVector2d& P, double GroundZ, double& OutZ);

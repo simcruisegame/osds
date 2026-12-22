@@ -1245,7 +1245,8 @@ namespace OsdsTileBuilder
 			// 2 m (the junction made the two one surface: lifting one apart broke a Miami crossing).
 			// On a banked oval the ground on the seam is held against the oval's surface there, not against the road's height up
 			// to a cell and a half further down the bank: the shelf outside the wall is as high as the top edge, and measured
-			// from lower down it lifted Kansas's lap 0.43 m off the oval (4.3).
+			// from lower down it lifted Kansas's lap 0.43 m off the oval (4.3). A column that hangs out over the seam meets this
+			// tile's ground on the seam only, so it is held there too: with the low side out, a lap 4.7 m over would rise 0.7 m.
 			const int32 SeamN = FineCells(Data, Side);
 			const double Band = 1.5 * Side / FMath::Max(SeamN, 1);
 			for (int32 r = 0; r < B.Roads.Ribbons.Num(); ++r)
@@ -1275,18 +1276,21 @@ namespace OsdsTileBuilder
 						if (FMath::Min(DX, DY) > Band) continue;
 						FVector2d Q = P;
 						if (DX <= DY) Q.X = P.X < Side - P.X ? 0.0 : Side; else Q.Y = P.Y < Side - P.Y ? 0.0 : Side;
+						Q = FVector2d(FMath::Clamp(Q.X, 0.0, Side), FMath::Clamp(Q.Y, 0.0, Side)); // past a corner: the corner
 						double RoadAtQ = St.Height(L), ClearM = 0.05;
 						if ((Ribbon.bTrack || Ribbon.bOnOval) && !St.bBridge)
 						{
 							double ZP = 0.0, WP = 0.0, ZQ = 0.0, WQ = 0.0;
-							if (B.Roads.OvalTakeAt(Ribbon, P, ZP, WP) && WP >= 0.999 && B.Roads.OvalTakeAt(Ribbon, Q, ZQ, WQ) && WQ >= 0.999)
+							// From 0.9 a ribbon is on the oval's surface, or within a tenth of its own height off it (TakeOvalAgain starts there).
+							if (B.Roads.OvalTakeAt(Ribbon, P, ZP, WP) && WP >= 0.9 && B.Roads.OvalTakeAt(Ribbon, Q, ZQ, WQ) && WQ >= 0.9)
 							{
 								RoadAtQ += ZQ - ZP;
 								ClearM = 0.02; // a seam section's own clearance (SeamClearM); the shelf lies 3 cm under the top edge
 							}
 						}
-						const double GroundP = Data.HeightAtUnit(FVector2d(FMath::Clamp(P.X, 0.0, Side), FMath::Clamp(P.Y, 0.0, Side)) / Side);
-						const double Lift = FMath::Max(Data.HeightAtUnit(Q / Side) - RoadAtQ, GroundP - St.Height(L)) + ClearM;
+						double Over = Data.HeightAtUnit(Q / Side) - RoadAtQ;
+						if (FMath::Min(DX, DY) >= 0.0) Over = FMath::Max(Over, Data.HeightAtUnit(P / Side) - St.Height(L));
+						const double Lift = Over + ClearM;
 						if (Lift > Need[k]) { Need[k] = Lift; bAny = true; }
 					}
 				}
