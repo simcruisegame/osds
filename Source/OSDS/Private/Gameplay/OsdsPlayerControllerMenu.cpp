@@ -1067,7 +1067,8 @@ void AOsdsPlayerController::OpenControlsCard(bool bFromPage)
 
 void AOsdsPlayerController::UpdateFirstDriveCard()
 {
-	if (bControlsCardChecked || bAtStart || bTripSearch || IsOverlayOpen() || !Cast<AOsdsVehicle>(GetPawn())) return;
+	// The start screen's scene goes one frame after the start screen: only then can the loading screen come back over the first view.
+	if (bControlsCardChecked || bAtStart || StartScene.IsValid() || bTripSearch || IsOverlayOpen() || !Cast<AOsdsVehicle>(GetPawn())) return;
 	const AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr;
 	if (!Mode || !Mode->IsDriveReady() || (InputTape && InputTape->IsReplaying())) return;
 	bControlsCardChecked = true;
