@@ -142,6 +142,10 @@ foreach ($Script in 'test_imagery_credits.py', 'imagery-credits.py') {
     if ($LASTEXITCODE -ne 0) { Write-Host 'GROUND PHOTOGRAPH CREDITS CHECK FAILED'; Write-CheckTime 'imagery-credits'; exit 1 }
 }
 
+# The asset map's street pieces (data/knowledge/assets/carla.json): upright ones throw a near shadow. No network.
+& python -I (Join-Path $PSScriptRoot 'test_carla_asset_map.py') | Out-Host
+if ($LASTEXITCODE -ne 0) { Write-Host 'ASSET MAP CHECK FAILED'; Write-CheckTime 'asset-map'; exit 1 }
+
 # Transitions (data/knowledge/transitions.json, ADR 0008): sources, ranges, material ids, no zero-width Transition.
 & python (Join-Path $Root 'lab\surface-graph\check-transitions.py') | Out-Host
 if ($LASTEXITCODE -ne 0) { Write-Host 'TRANSITIONS CHECK FAILED'; Write-CheckTime 'transitions'; exit 1 }

@@ -481,7 +481,7 @@
    "thing": "litter bin at the kerb",
    "tier": "light",
    "cull_m": 200,
-   "shadow": false,
+   "shadow": true,
    "collide": true,
    "real_h_m": [
     0.8,
@@ -522,7 +522,7 @@
    "thing": "bench in the furniture zone",
    "tier": "light",
    "cull_m": 200,
-   "shadow": false,
+   "shadow": true,
    "collide": true,
    "real_h_m": [
     0.8,
@@ -562,7 +562,7 @@
    "thing": "bollard at the kerb",
    "tier": "light",
    "cull_m": 150,
-   "shadow": false,
+   "shadow": true,
    "collide": true,
    "real_h_m": [
     0.7,
@@ -1786,7 +1786,7 @@
   "note": "used = placed in the world or cooked because a placed model needs it; mapped = in the knowledge base with rules, no builder yet; bytes: source .uasset sizes (cooked is smaller)"
  },
  "entries": [
-  {"key": "SM_Skysc20_FlowerPot", "path": "/Game/Carla/Static/Building/Props/SM_Skysc20_FlowerPot.SM_Skysc20_FlowerPot", "kind": "planter", "bands": [], "cull_m": 200, "shadow": false, "shadow_m": 40, "collide": true, "min_scale": 0.95, "max_scale": 1.05, "tier": "full", "place": {"where": "frontage", "places": ["downtown", "main_street"], "per_100m": 2.0, "setback_m": 0.2, "spacing_m": 8.0, "cluster_min": 1, "cluster_max": 2, "cluster_r_m": 1.0, "facing": "road", "radius_m": 0.5}},
+  {"key": "SM_Skysc20_FlowerPot", "path": "/Game/Carla/Static/Building/Props/SM_Skysc20_FlowerPot.SM_Skysc20_FlowerPot", "kind": "planter", "bands": [], "cull_m": 200, "shadow": true, "shadow_m": 25, "collide": true, "min_scale": 0.95, "max_scale": 1.05, "tier": "full", "place": {"where": "frontage", "places": ["downtown", "main_street"], "per_100m": 2.0, "setback_m": 0.2, "spacing_m": 8.0, "cluster_min": 1, "cluster_max": 2, "cluster_r_m": 1.0, "facing": "road", "radius_m": 0.5}},
   {"key": "SM_RoadBlocker_03", "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Construction/SM_RoadBlocker_03.SM_RoadBlocker_03", "kind": "crowd_barrier", "bands": [], "cull_m": 250, "shadow": false, "shadow_m": 40, "collide": true, "min_scale": 0.95, "max_scale": 1.05, "tier": "full", "place": {"where": "paddock", "places": ["race_venue"], "per_100m": 0.5, "setback_m": 3.0, "setback_span_m": 8.0, "cluster_min": 3, "cluster_max": 7, "cluster_r_m": 6.0, "facing": "along", "radius_m": 1.0}},
   {"key": "SM_TrafficCones_01", "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Construction/SM_TrafficCones_01.SM_TrafficCones_01", "kind": "drum", "bands": [], "cull_m": 300, "shadow": false, "shadow_m": 40, "collide": false, "min_scale": 0.95, "max_scale": 1.05, "tier": "light", "place": {"where": "work_zone", "places": ["downtown", "main_street", "strip", "suburb", "park", "rural", "highway", "race_venue"], "radius_m": 0.48}},
   {"key": "SM_TrafficCones_03", "path": "/Game/Carla/Static/Dynamic/00_LegacyAssets/Construction/SM_TrafficCones_03.SM_TrafficCones_03", "kind": "arrow_board", "bands": [], "cull_m": 600, "shadow": true, "shadow_m": 40, "collide": true, "min_scale": 0.95, "max_scale": 1.05, "tier": "full", "textures": ["/Game/Carla/Static/Dynamic/00_LegacyAssets/Construction/Materials/TrafficCone_3/T_TrafficCones_03_d.T_TrafficCones_03_d", "/Game/Carla/Static/Dynamic/00_LegacyAssets/Construction/Materials/TrafficCone_3/T_TrafficCones_03_n.T_TrafficCones_03_n", "/Game/Carla/Static/Dynamic/00_LegacyAssets/Construction/Materials/TrafficCone_3/T_TrafficCones_03_orm.T_TrafficCones_03_orm"], "place": {"where": "work_zone", "places": ["downtown", "main_street", "strip", "suburb", "park", "rural", "highway", "race_venue"], "radius_m": 1.44}},
@@ -1875,9 +1875,9 @@
   {"key": "SM_GutterWidth_Drain_s", "path": "/Game/Carla/Static/SideWalk/Gutters/SM_GutterWidth_Drain_s.SM_GutterWidth_Drain_s", "kind": "gutter_inlet", "bands": [], "cull_m": 120, "shadow": false, "shadow_m": 40, "collide": false, "min_scale": 0.95, "max_scale": 1.05, "tier": "light", "yaw_deg": 90, "place": {"where": "gutter", "per_100m": 0.8, "radius_m": 0.5, "z_offset_m": -0.121}},
   {"key": "SM_GutterWidth_Manhole", "path": "/Game/Carla/Static/SideWalk/Gutters/SM_GutterWidth_Manhole.SM_GutterWidth_Manhole", "kind": "gutter_inlet", "bands": [], "cull_m": 120, "shadow": false, "shadow_m": 40, "collide": false, "min_scale": 0.95, "max_scale": 1.05, "tier": "light", "yaw_deg": 90, "place": {"where": "gutter", "per_100m": 0.8, "radius_m": 0.5, "z_offset_m": -0.121}},
   {"key": "SM_Gutter_Manhole", "path": "/Game/Carla/Static/SideWalk/Gutters/SM_Gutter_Manhole.SM_Gutter_Manhole", "kind": "gutter_inlet", "bands": [], "cull_m": 120, "shadow": false, "shadow_m": 40, "collide": false, "min_scale": 0.95, "max_scale": 1.05, "tier": "light", "yaw_deg": 90, "place": {"where": "gutter", "per_100m": 0.8, "radius_m": 0.5, "z_offset_m": -0.121}},
-  {"key": "SM_Bench01", "path": "/Game/Carla/Static/Static/SM_Bench01.SM_Bench01", "kind": "sidewalk_bench", "bands": [], "cull_m": 200, "shadow": false, "shadow_m": 40, "collide": true, "min_scale": 0.95, "max_scale": 1.05, "tier": "light", "place": {"where": "sidewalk", "places": ["downtown", "main_street", "park"], "per_100m": 1.4, "spacing_m": 40.0, "setback_m": 0.8, "cluster_min": 1, "cluster_max": 1, "facing": "away", "yaw_jitter_deg": 3, "depth_m": 0.64, "radius_m": 0.9}, "yaw_deg": -90},
-  {"key": "SM_Bollard_Grey", "path": "/Game/Carla/Static/Static/SM_Bollard_Grey.SM_Bollard_Grey", "kind": "sidewalk_bollard", "bands": [], "cull_m": 150, "shadow": false, "shadow_m": 40, "collide": true, "min_scale": 0.95, "max_scale": 1.05, "tier": "light", "place": {"where": "sidewalk", "places": ["downtown"], "per_100m": 0.25, "spacing_m": 60.0, "setback_m": 0.65, "cluster_min": 2, "cluster_max": 4, "cluster_r_m": 2.5, "facing": "road", "radius_m": 0.2}},
-  {"key": "SM_TrashCan03", "path": "/Game/Carla/Static/Static/SM_TrashCan03.SM_TrashCan03", "kind": "sidewalk_bin", "bands": [], "cull_m": 200, "shadow": false, "shadow_m": 40, "collide": true, "min_scale": 0.95, "max_scale": 1.05, "tier": "light", "place": {"where": "sidewalk", "places": ["downtown", "main_street", "strip", "park"], "per_100m": 2.5, "spacing_m": 30.0, "setback_m": 0.85, "cluster_min": 1, "cluster_max": 1, "facing": "road", "yaw_jitter_deg": 20, "radius_m": 0.4}},
+  {"key": "SM_Bench01", "path": "/Game/Carla/Static/Static/SM_Bench01.SM_Bench01", "kind": "sidewalk_bench", "bands": [], "cull_m": 200, "shadow": true, "shadow_m": 25, "collide": true, "min_scale": 0.95, "max_scale": 1.05, "tier": "light", "place": {"where": "sidewalk", "places": ["downtown", "main_street", "park"], "per_100m": 1.4, "spacing_m": 40.0, "setback_m": 0.8, "cluster_min": 1, "cluster_max": 1, "facing": "away", "yaw_jitter_deg": 3, "depth_m": 0.64, "radius_m": 0.9}, "yaw_deg": -90},
+  {"key": "SM_Bollard_Grey", "path": "/Game/Carla/Static/Static/SM_Bollard_Grey.SM_Bollard_Grey", "kind": "sidewalk_bollard", "bands": [], "cull_m": 150, "shadow": true, "shadow_m": 25, "collide": true, "min_scale": 0.95, "max_scale": 1.05, "tier": "light", "place": {"where": "sidewalk", "places": ["downtown"], "per_100m": 0.25, "spacing_m": 60.0, "setback_m": 0.65, "cluster_min": 2, "cluster_max": 4, "cluster_r_m": 2.5, "facing": "road", "radius_m": 0.2}},
+  {"key": "SM_TrashCan03", "path": "/Game/Carla/Static/Static/SM_TrashCan03.SM_TrashCan03", "kind": "sidewalk_bin", "bands": [], "cull_m": 200, "shadow": true, "shadow_m": 25, "collide": true, "min_scale": 0.95, "max_scale": 1.05, "tier": "light", "place": {"where": "sidewalk", "places": ["downtown", "main_street", "strip", "park"], "per_100m": 2.5, "spacing_m": 30.0, "setback_m": 0.85, "cluster_min": 1, "cluster_max": 1, "facing": "road", "yaw_jitter_deg": 20, "radius_m": 0.4}},
   {"key": "SM_Boxwood01", "path": "/Game/Carla/Static/Vegetation/Bushes/SM_Boxwood01.SM_Boxwood01", "kind": "bush", "bands": ["north", "south", "wet"], "cull_m": 300, "shadow": true, "shadow_m": 40, "collide": false, "min_scale": 0.8, "max_scale": 1.2, "tier": "full", "pool": true},
   {"key": "SM_celanide01_A", "path": "/Game/Carla/Static/Vegetation/PlantsAndFlowers/SM_celanide01_A.SM_celanide01_A", "kind": "grass", "bands": ["north", "south", "wet"], "cull_m": 210, "shadow": false, "shadow_m": 40, "collide": false, "min_scale": 0.8, "max_scale": 1.2, "tier": "full", "pool": true},
   {"key": "SM_celanide01_B", "path": "/Game/Carla/Static/Vegetation/PlantsAndFlowers/SM_celanide01_B.SM_celanide01_B", "kind": "grass", "bands": ["north", "south", "wet"], "cull_m": 210, "shadow": false, "shadow_m": 40, "collide": false, "min_scale": 0.8, "max_scale": 1.2, "tier": "full", "pool": true},

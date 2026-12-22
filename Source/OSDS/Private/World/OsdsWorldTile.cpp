@@ -67,6 +67,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarPropSteps(TEXT("osds.World.PropSteps"), 1,
 		TEXT("How a tile's props go in. 1: at once behind the loading screen, in parts once the car is placed; 2: always in parts; 0: always at once (4.2). Read when a tile is installed."));
 
+	TAutoConsoleVariable<int32> CVarStreetShadows(TEXT("osds.World.AssetDressing.Shadows"), 1,
+		TEXT("Near shadows of the bins, benches, planters and bollards the asset map stands on sidewalks. 1: on; 0: none, as before 4.3, for measuring their cost. Read when a tile is installed."));
+
 	/** What a tile's props wait for (game thread). */
 	struct FPropLoad
 	{
@@ -801,7 +804,9 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 				// Street furniture: shadows only near the car (a second, shadow-only copy drawn to
 				// ShadowM; Nanite and the virtual shadow map cull it by distance from the camera).
 				const bool bNearShadow = !bScatter && E.bShadow && E.ShadowM > 0.0;
-				for (int32 Copy = 0; Copy < (bNearShadow ? 2 : 1); ++Copy)
+				const bool bStreetPiece = !E.bFurniture && (E.Where == TEXT("sidewalk") || E.Where == TEXT("frontage"));
+				const bool bShadowCopy = bNearShadow && (!bStreetPiece || CVarStreetShadows.GetValueOnGameThread() != 0);
+				for (int32 Copy = 0; Copy < (bShadowCopy ? 2 : 1); ++Copy)
 				{
 					const bool bShadowOnly = Copy == 1;
 					// Pieces a step, about 2 to 4 ms (estimate): a piece with collision also makes a physics body.

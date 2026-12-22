@@ -26,8 +26,9 @@ launch with `-DPCVars=osds.World.AssetMap=0,osds.World.AssetDressing=0`.
 
 Fences follow explicitly mapped fence lines. They need room clear of roads, sidewalks and buildings and are skipped on
 downtown or main-street blocks. A Tile can place up to 300 segments. Track cards handle barriers and fences at race
-venues. Sidewalk furniture keeps 6 m from other carriageways. Small props and fences cast no shadow, and fences cull
-at 250 m. Inferred work zones use `osds.World.AssetDressing.WorkZones`, which defaults to 0.
+venues. Sidewalk furniture keeps 6 m from other carriageways. Bins, benches, planters and bollards on a sidewalk throw
+a shadow within 25 m of the camera (`osds.World.AssetDressing.Shadows`, 0: none). Other small props and fences cast no
+shadow, and fences cull at 250 m. Inferred work zones use `osds.World.AssetDressing.WorkZones`, which defaults to 0.
 
 ## Format
 

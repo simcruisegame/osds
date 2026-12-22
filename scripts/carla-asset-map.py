@@ -26,6 +26,9 @@ from collections import Counter, defaultdict
 ALL = ['north', 'south', 'wet', 'dry', 'tropic']
 PLACES = ['downtown', 'main_street', 'strip', 'suburb', 'park', 'rural', 'highway', 'race_venue']
 
+# How far from the camera a sidewalk piece throws its shadow, m (estimate: past it the shadow is a few pixels).
+STREET_SHADOW_M = 25
+
 SOURCES = {
     'mutcd': 'FHWA, Manual on Uniform Traffic Control Devices, 2009 ed. with Revisions 1-3 (mutcd.fhwa.dot.gov)',
     'mutcd-6f': 'MUTCD 2009 Part 6 (temporary traffic control): 6F.61 arrow boards, 6F.63 channelizing devices, 6F.64 cones, 6F.65 tubular markers, 6F.67 drums; Table 6C-4 taper lengths',
@@ -92,18 +95,18 @@ KINDS = {
                       cluster_min=1, cluster_max=2, cluster_r_m=1.0, facing='road', radius_m=0.5),
                  sources=['nacto'], note='in the frontage zone, against the building (NACTO); per 100 m an estimate'),
     # --- Furniture zone of commercial sidewalks (OsdsAssetDressing::RoadSides, where 'sidewalk'): what OSM rarely maps ---
-    'sidewalk_bin': K('litter bin at the kerb', 'light', 200, False, True, (0.8, 1.2),
+    'sidewalk_bin': K('litter bin at the kerb', 'light', 200, True, True, (0.8, 1.2),
                       dict(where='sidewalk', places=['downtown', 'main_street', 'strip', 'park'], per_100m=2.5, spacing_m=30.0, setback_m=0.85,
                            cluster_min=1, cluster_max=1, facing='road', yaw_jitter_deg=20, radius_m=0.4),
                       osm=['amenity=waste_basket'], sources=['nacto', 'greenbook'],
                       note='in the furniture zone (NACTO), its near side 0.46 m behind the kerb face (greenbook); one every 30-60 m on a busy block, '
                            'more near corners (estimate from street photographs)'),
-    'sidewalk_bench': K('bench in the furniture zone', 'light', 200, False, True, (0.8, 1.1),
+    'sidewalk_bench': K('bench in the furniture zone', 'light', 200, True, True, (0.8, 1.1),
                         dict(where='sidewalk', places=['downtown', 'main_street', 'park'], per_100m=1.4, spacing_m=40.0, setback_m=0.8,
                              cluster_min=1, cluster_max=1, facing='away', yaw_jitter_deg=3, depth_m=0.64),
                         osm=['amenity=bench'], sources=['nacto', 'greenbook'],
                         note='facing the walk, its back to the kerb (NACTO furniture zone); one or two per block face (estimate)'),
-    'sidewalk_bollard': K('bollard at the kerb', 'light', 150, False, True, (0.7, 1.1),
+    'sidewalk_bollard': K('bollard at the kerb', 'light', 150, True, True, (0.7, 1.1),
                           dict(where='sidewalk', places=['downtown'], per_100m=0.25, spacing_m=60.0, setback_m=0.65,
                                cluster_min=2, cluster_max=4, cluster_r_m=2.5, facing='road', radius_m=0.2),
                           osm=['barrier=bollard'], sources=['nacto'],
@@ -589,12 +592,17 @@ def make_entry(path, kind, k, m):
         e['size_m'] = k['size_m']
     if pool:
         e['pool'] = True
-    # Cost: no shadow from small props (under 1.5 m tall and 2.5 m across) or thin fences; fences culled by 250 m.
+    # What stands upright on a sidewalk keeps its shadow, near the car only: in full sun a bin or a planter without one
+    # seems to hang in the air, beside racks and umbrellas that throw theirs. The kinds that lie flat (litter, bags) ask for none.
+    street = (k.get('place') or {}).get('where') in ('sidewalk', 'frontage')
+    if street and e['shadow']:
+        e['shadow_m'] = STREET_SHADOW_M
+    # Cost: no shadow from other small props (under 1.5 m tall and 2.5 m across) or thin fences; fences culled by 250 m.
     sx0, sy0, sz0 = m['size_m']
     if not pool and e['shadow'] and (k.get('place') or {}).get('where') == 'fence_line':
         e['shadow'] = False
         e['cull_m'] = min(e['cull_m'], 250)
-    elif not pool and e['shadow'] and sz0 * e['max_scale'] < 1.5 and max(sx0, sy0) * e['max_scale'] < 2.5:
+    elif not pool and not street and e['shadow'] and sz0 * e['max_scale'] < 1.5 and max(sx0, sy0) * e['max_scale'] < 2.5:
         e['shadow'] = False
     sx, sy, sz = m['size_m']
     if k.get('furniture'):

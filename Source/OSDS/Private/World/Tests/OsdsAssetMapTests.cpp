@@ -121,6 +121,18 @@ bool FOsdsAssetMapFileTest::RunTest(const FString& Parameters)
 		{
 			for (const TSharedPtr<FJsonValue>& Pl : *Ps) if (!Places.Contains(Pl->AsString())) { AddError(FString::Printf(TEXT("%s: unknown place '%s'"), *Key, *Pl->AsString())); ++Bad; }
 		}
+		// Upright pieces on a sidewalk stand in the sun beside racks that throw a shadow: without one they seem to hang in
+		// the air. Near the car only: a far shadow costs and is not seen. Litter and bags lie flat and go without.
+		static const TSet<FString> Flat = { TEXT("litter"), TEXT("kerb_bags") };
+		if ((Where == TEXT("sidewalk") || Where == TEXT("frontage")) && !Flat.Contains((*O)->GetStringField(TEXT("kind"))))
+		{
+			double ShadowM = 0.0;
+			(*O)->TryGetNumberField(TEXT("shadow_m"), ShadowM);
+			if (!(*O)->GetBoolField(TEXT("shadow")) || ShadowM <= 0.0 || ShadowM > 30.0)
+			{
+				AddError(FString::Printf(TEXT("%s: an upright street piece without a near shadow"), *Key)); ++Bad;
+			}
+		}
 		double Length = 0.0, Radius = 0.0;
 		if (Where == TEXT("fence_line") && (!(*P)->TryGetNumberField(TEXT("length_m"), Length) || Length < 0.5)) { AddError(FString::Printf(TEXT("%s: a fence piece needs its length"), *Key)); ++Bad; }
 		if (!(*P)->TryGetNumberField(TEXT("radius_m"), Radius) || Radius <= 0.0) { AddError(FString::Printf(TEXT("%s: no footprint"), *Key)); ++Bad; }
