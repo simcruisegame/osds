@@ -69,7 +69,8 @@ bool FOsdsParkingLayoutTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("that lie on the road"), RightLaneCentreM(TEXT("secondary"), 4.65, 1, Three) + 0.5 * LaneM < 4.65 && Lanes * LaneM < 9.3);
 	TestEqual(TEXT("four on 10 m do not fit anyhow: the count says nothing"), Parking(TEXT("tertiary"), 5.0, 1, true, true, 4).Left, 2.4);
 	TestEqual(TEXT("two mapped lanes leave an 11 m two-way street its cars"), Parking(TEXT("residential"), 5.5, 0, true, true, 2).Left, 2.4);
-	TestEqual(TEXT("three do not"), Parking(TEXT("residential"), 5.5, 0, true, true, 3).Left, 0.0);
+	// Two-way lanes are drawn and driven by the width alone, so a count must not empty the kerbs and leave bare asphalt.
+	TestEqual(TEXT("and so do three"), Parking(TEXT("residential"), 5.5, 0, true, true, 3).Left, 2.4);
 	TestEqual(TEXT("no count: two lanes at most on a one-way road"), OneWayLanes(9.3, 0), 2);
 	// Without parking the lane layout is the old one.
 	TestEqual(TEXT("unchanged without parking"), RightLaneCentreM(TEXT("residential"), 5.0, 0), RightLaneCentreM(TEXT("residential"), 5.0, 0, FParking()));

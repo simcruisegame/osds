@@ -144,8 +144,6 @@ namespace OsdsLanes
 	/** Narrowest lanes a one-way road is given: this wide, with OneWaySpareM over (as the two-lane rule always was). */
 	inline constexpr double NarrowLaneM = 2.75;
 	inline constexpr double OneWaySpareM = 0.6;
-	/** Narrowest half of a two-way street beside parked cars. */
-	inline constexpr double NarrowHalfM = 3.0;
 	/** The other half of a divided road is looked for this far from the paved edge (as OsdsMedians::MaxGapM: wider ground
 	 *  is a park's, and streets along a park do have parking on its side; estimate). */
 	inline constexpr double DividedGapM = 15.0;
@@ -156,12 +154,13 @@ namespace OsdsLanes
 	 * both sides when 10.8 m or wider, a one-way street on both sides from 7.8 m
 	 * or on one side (the driver's right first) from 5.4 m. Arterials and above,
 	 * and rural roads, have none. The kerb flags mean "built-up edge" where cars may stand.
-	 * MapLanes (0: not known): where that many lanes would not fit beside the parked cars, there are fewer or none.
+	 * MapLanes (0: not known): where that many lanes of a one-way road would not fit beside the parked cars, there are
+	 * fewer or none. A two-way road keeps its parking: its lanes are drawn and driven by the width alone.
 	 */
 	OSDS_API FParking Parking(const FString& Class, double HalfW, int32 Travel, bool bKerbLeft, bool bKerbRight, int32 MapLanes = 0);
 	/**
 	 * The parking at station I of a ribbon, HalfW its half width there. Paint, parked cars, traffic and wear all ask
-	 * this one: a built-up edge, but never the median side of a divided road, and the map's lanes fit.
+	 * this one: a built-up edge, but never the median side of a divided road, and a one-way road's mapped lanes fit.
 	 */
 	OSDS_API FParking Parking(const FOsdsRibbon& Ribbon, int32 I, double HalfW);
 	/** Lanes on a one-way carriageway with Travelled metres between its parked cars or edges: one or two, or the map's count where it is more and fits. */

@@ -757,9 +757,9 @@ bool FOsdsMedianTest::RunTest(const FString& Parameters)
 			if (FMath::Abs(X - 250.0) < 25.0) continue;
 			for (const double Off : { -0.2, 0.0, 0.2 })
 			{
-				const FColor Now = MaskAt(B->Mask, X, 250.0 + Off * GapM), Was = MaskAt(Bare->Mask, X, 250.0 + Off * GapM);
+				const FColor Now = MaskAt(B->Mask, X, 250.0 + Off * GapM), Before = MaskAt(Bare->Mask, X, 250.0 + Off * GapM);
 				Right += GapM > 2.5 ? Now.R > 200 && Now.B == 0 : Now.B > 200 && Now.R == 0;
-				BareWas += Was.R == 0 && Was.G == 0 && Was.B == 0;
+				BareWas += Before.R == 0 && Before.G == 0 && Before.B == 0;
 				++Asked;
 			}
 		}

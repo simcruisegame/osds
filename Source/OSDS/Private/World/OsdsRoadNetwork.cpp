@@ -586,8 +586,7 @@ namespace OsdsLanes
 		{
 			if (bKerbLeft && bKerbRight && Width >= 2.0 * 3.0 + 2.0 * ParkM)
 			{
-				Out.Left = Out.Right = ParkM;
-				if (Width - 2.0 * ParkM + 1e-6 < MapLanes * NarrowHalfM) Out.Left = Out.Right = 0.0; // the map's lanes take the room
+				Out.Left = Out.Right = ParkM; // MapLanes is not asked: two-way paint and traffic take their lanes from the width
 			}
 			return Out;
 		}
