@@ -73,7 +73,8 @@ format (`key`, `path`, `kind`, `bands`, `cull_m`, `shadow`, `shadow_m`, `collide
 
 A row's `textures` (colour, normal, ORM; paths) say that the model's CARLA material cannot draw as instances (no usage
 flag, or it does not compile): it takes the game's own prop material with these maps (`OWN_MATERIAL` in the script,
-`OsdsStreetProps::OwnMaterial`). The test `OSDS.World.CarlaAssets.NoGrey` finds such models.
+`OsdsStreetProps::OwnMaterial`). The test `OSDS.World.CarlaAssets.NoGrey` finds such models. Under `check.ps1` (no renderer)
+it finds a missing flag or a material function that was not fetched; other compile errors only show in an editor with a renderer.
 
 The model's pivot does not matter: a map entry stands on its bounding box's bottom centre (`OsdsWorldTile`).
 

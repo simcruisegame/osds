@@ -7,9 +7,12 @@
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/Material.h"
+#include "Materials/MaterialExpressionMaterialFunctionCall.h"
+#include "Materials/MaterialFunctionInterface.h"
 #include "Materials/MaterialInterface.h"
 #include "MaterialShared.h"
 #include "RHIGlobals.h"
+#include "Misc/App.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Engine/Texture2D.h"
@@ -112,13 +115,23 @@ bool FOsdsNoGreyPropsTest::RunTest(const FString& Parameters)
 		AddInfo(TEXT("Content/Carla is not fetched (scripts/fetch-carla.ps1): nothing to check"));
 		return true;
 	}
-	auto Fault = [](const UMaterialInterface* M) -> FString
+	// Without a renderer (check.ps1 runs with -nullrhi) the engine compiles no material, so there are no errors to read. The
+	// known cause, a call to a function that was not fetched, is looked for in the material's own nodes either way.
+	const bool bCompiles = FApp::CanEverRender();
+	if (!bCompiles) AddWarning(TEXT("no renderer: missing material functions are checked, other compile errors are not (run this test once in an editor with a renderer)"));
+	auto Fault = [bCompiles](UMaterialInterface* M) -> FString
 	{
 		const UMaterial* Base = M ? M->GetMaterial() : nullptr;
 		if (!Base || Base == UMaterial::GetDefaultMaterial(MD_Surface)) return TEXT("no material");
 		if (!M->GetUsageByFlag(MATUSAGE_InstancedStaticMeshes)) return TEXT("no instancing flag");
-		const FMaterialResource* Resource = M->GetMaterialResource(GMaxRHIShaderPlatform);
-		if (Resource && !Resource->GetCompileErrors().IsEmpty()) return TEXT("does not compile: ") + Resource->GetCompileErrors()[0];
+		TArray<UMaterialExpressionMaterialFunctionCall*> Calls;
+		Base->GetAllExpressionsInMaterialAndFunctionsOfType(Calls);
+		for (const UMaterialExpressionMaterialFunctionCall* Call : Calls) if (!Call->MaterialFunction) return TEXT("calls a material function that is not here");
+		if (!bCompiles) return FString();
+		FMaterialResource* Resource = M->GetMaterialResource(GMaxRHIShaderPlatform);
+		if (!Resource) return TEXT("nothing to draw with (no material resource)");
+		Resource->FinishCompilation();
+		if (!Resource->GetCompileErrors().IsEmpty()) return TEXT("does not compile: ") + Resource->GetCompileErrors()[0];
 		return FString();
 	};
 	const TArray<FOsdsCarlaEntry>& All = OsdsCarlaCatalog::Entries();
