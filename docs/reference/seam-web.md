@@ -112,7 +112,7 @@ Chicago's median; that is not proven.
 | `osds.World.SeamWeb.Fair` | 0 (4.3: not yet seen in game) | Sawtooth edges are not smoothed. |
 | `osds.World.SeamWeb.Mask` | 0 (4.3: not yet seen in game) | Parking and plaza areas stay out of the ground's paving channel. |
 
-The full pass is off by default in 4.3. `OSDS.World.SeamWeb.*` exercises the individual parts.
+The pass and its ground part are on by default from 4.3; `Fair` (smoothed road edges) and `Mask` (parking areas) are still off. `OSDS.World.SeamWeb.*` exercises the individual parts.
 Tiles read the switches when they are built. Use `-DPCVars=osds.World.SeamWeb=1` to try the pavement
 and marking joins.
 
