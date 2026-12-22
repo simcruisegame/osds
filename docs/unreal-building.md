@@ -148,6 +148,7 @@ Each is on at 1 and off at 0, unless the table says otherwise.
 | `osds.Weather.WetWithoutLive` | Rain wets the road, ground and walls also with `-OsdsNoLive` and in unattended drives. |
 | `osds.Physics.WetLikeSeen` | Tire grip falls as fast as the road visibly darkens. |
 | `osds.Race.SafeReset` | 1 (default): a reset in a race waits for a gap (the player up to 8 s, a race car up to 4 s) and uses the inside edge. 0: straight back on the racing line. |
+| `osds.Race.ResultsStay` | 1 (default): a race's results stay until the player chooses race again, change race or free drive. 0: they go after 30 s. Bot drives always use 30 s. |
 | `osds.Hud.MessageQueue` | 1 (default): race messages wait their turn. 0: the newest replaces the last. |
 | `osds.Race.WetDrivers` | Race drivers plan for the rain that is on the road at the start. |
 | `osds.Fx.TyreSpray`, `osds.Fx.TyreSmoke`, `osds.Fx.Dust` | Spray, smoke and dust behind the tires of every near car. |

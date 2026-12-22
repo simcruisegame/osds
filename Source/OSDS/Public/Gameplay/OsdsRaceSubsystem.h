@@ -106,12 +106,21 @@ public:
 	bool StartRace(int32 Level, FString* OutWhyNot = nullptr);
 	/** Ends the race: the race cars go. */
 	void EndRace();
+	/** A race at this track (the chosen one, OsdsTracks::Chosen) as soon as the player's car stands on it. Off again when another place is chosen first. */
+	void AskRace(const FString& AtTrackId, int32 InLevel);
+	bool IsRaceAsked() const { return !AskedTrackId.IsEmpty(); }
 
 	EOsdsRacePhase GetPhase() const { return Phase; }
 	bool IsOn() const { return Phase != EOsdsRacePhase::Off; }
 	int32 GetLevel() const { return Level; }
 	int32 GetLaps() const { return RaceLaps; }
 	const FString& GetTrackName() const { return TrackName; }
+	const FString& GetTrackId() const { return TrackId; }
+	bool IsOval() const { return TrackKind == EOsdsTrackKind::Oval; }
+	/** Where the player started (1 the pole), 0 with no race. */
+	int32 GetPlayerGridPlace() const;
+	/** osds.Race.ResultsStay: the results stay until the player chooses (else 30 s, as before 4.3). Never for the bot's drives. */
+	bool DoResultsStay() const;
 	/** The start of this race (standing or rolling, the pace speed, the restart zone). */
 	const FOsdsStartPlan& GetStartPlan() const { return StartPlan; }
 	/** A rolling start's phase (read while GetPhase() is Pacing). */
@@ -310,6 +319,10 @@ private:
 	int32 RaceLaps = 3;
 	int32 AutoStartLevel = 0;
 	double AutoStartReadyS = 0.0;
+	/** The race asked for from a menu, its level, and how long the player's car has stood ready (s). */
+	FString AskedTrackId;
+	int32 AskedLevel = 3;
+	double AskedReadyS = 0.0;
 	FString TrackId, TrackName;
 	double OriginLon = 0.0, OriginLat = 0.0, Kx = 1.0, Ky = 1.0;
 	double WidthM = 12.0;
