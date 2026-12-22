@@ -216,6 +216,8 @@ private:
 		/** How long it has waited for a gap to be put back in (s), and the time since it was (s), < 0 once it is up to speed. */
 		double ResetWaitS = 0.0, RejoinS = -1.0;
 		double LaneM = 0.0;
+		/** The car it is running up to (its StartIndex): once that is behind, a pass (the log's count). */
+		int32 Chased = INDEX_NONE;
 		/** The wake it drives in and the push from the car behind (0..1), and its air from them (OsdsSlipstream.h). */
 		double WakeNow = 0.0, PushNow = 0.0;
 		FOsdsAeroShare Air;
@@ -333,6 +335,8 @@ private:
 	FOsdsRaceLength Length;
 	FOsdsStartPlan RestartPlan;
 	double PlayerStoppedS = 0.0;
+	/** Passes on the track by the race cars since the start (RACE PASS lines). */
+	int32 AiPasses = 0;
 	FOsdsSafeReset PlayerReset;
 	/** The restart under way (the one-to-go lap's roll has been set up). */
 	bool bRestartSet = false;

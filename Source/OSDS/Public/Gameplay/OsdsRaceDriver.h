@@ -47,6 +47,8 @@ struct OSDS_API FOsdsRaceDriverView
 	double DownforceShare = 1.0;
 	/** Racing (not behind the pace car): the driver closes right up where nothing ahead needs the brakes. */
 	bool bMayDraft = false;
+	/** Racing for the place: the driver follows close enough to pass at any speed, not only flat out (osds.Race.PassAnySpeed). */
+	bool bFollowClose = false;
 };
 
 /** The pedals and the wheel, as a driver sets them: the front wheels' angle (rad, + right; Steer is the
@@ -85,6 +87,10 @@ public:
 	double GetS() const { return S; }
 	/** The speed the driver wants now (m/s): its plan here and the braking for what comes. */
 	double GetTargetMps() const { return TargetMps; }
+	/** The speed it would go now with no car ahead (m/s): what tells it the car ahead is slower. */
+	double GetFreeMps() const { return FreeMps; }
+	/** The gap (m) it keeps to the car ahead when it follows close (FOsdsRaceDriverView::bFollowClose). */
+	double FollowGapM(double SpeedMps) const;
 	const TArray<double>& GetPlan() const { return Plan; }
 	const FOsdsRaceSkill& GetSkill() const { return Skill; }
 	/** A sideways shift from the line (m, + left) the race asks for: a car alongside, the grid. */
@@ -110,6 +116,7 @@ private:
 	int32 Hint = INDEX_NONE;
 	double S = 0.0;
 	double TargetMps = 0.0;
+	double FreeMps = 0.0;
 	double LaneOffsetM = 0.0;
 	double SpeedCapMps = 1.0e9;
 	double WanderPhase = 0.0;
@@ -120,4 +127,37 @@ private:
 	double FeltCurve = 0.0, HeldLock = 0.0, Understeer = 0.0;
 	double SlipRad = 0.0;
 	const TArray<double>* Grades = nullptr;
+};
+
+/**
+ * Where across the track a race car goes among the others: out beside a slower car, past it, back to the line, and
+ * room for a car alongside. No knowledge of the cars but where they are and how fast they go. All lanes are metres left of
+ * the racing line, as FOsdsRaceDriver::SetLaneOffsetM takes them.
+ */
+struct OSDS_API FOsdsRacePass
+{
+	/** Another car: how far ahead along the line (m, < 0 behind), metres left of the line, and its speed. */
+	struct FOther
+	{
+		double AlongM = 0.0, LateralM = 0.0, SpeedMps = 0.0;
+	};
+
+	/** The car itself. */
+	struct FMe
+	{
+		/** The line's point it is at. */
+		int32 At = 0;
+		double LateralM = 0.0, SpeedMps = 0.0, LaneM = 0.0;
+		/** The speed it would go with no car ahead, and the gap it keeps to one (FOsdsRaceDriver). */
+		double FreeMps = 0.0, FollowGapM = 0.0;
+		double LengthM = 4.2;
+		/** From the track's centre to as far out as a car's middle may go (m). */
+		double EdgeM = 5.0;
+		bool bMayPass = false;
+		/** The lane it must go to (a blue flag, the pace car leaving): it does not choose one. */
+		TOptional<double> AskedLaneM;
+	};
+
+	/** The lane this frame, moved from Me.LaneM no faster than a car changes lanes. */
+	static double Lane(const FOsdsRacingLine& Line, const FMe& Me, const TArray<FOther>& Others, double DeltaS);
 };

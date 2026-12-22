@@ -268,4 +268,143 @@ bool FOsdsSlipstreamTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRacePassTest, "OSDS.Gameplay.RaceDriver.Pass", DriverTestFlags)
+bool FOsdsRacePassTest::RunTest(const FString& Parameters)
+{
+	// A car 3 % faster runs up to another and passes it, at 30, 45 and 55 m/s (issue #283), ten runs each with other gaps,
+	// places on the track and drivers' phases: two 3 km straights and two bends of 300 m, 15 m wide. Plain bench cars,
+	// and no tow: it helps only past 35 m/s or so.
+	TArray<FVector2d> Loop;
+	for (int32 k = 0; k <= 150; ++k) Loop.Add(FVector2d(20.0 * k, 0.0));
+	for (int32 k = 1; k < 60; ++k) { const double A = -UE_DOUBLE_HALF_PI + UE_DOUBLE_PI * k / 60.0; Loop.Add(FVector2d(3000.0 + 300.0 * FMath::Cos(A), 300.0 + 300.0 * FMath::Sin(A))); }
+	for (int32 k = 150; k >= 0; --k) Loop.Add(FVector2d(20.0 * k, 600.0));
+	for (int32 k = 1; k < 60; ++k) { const double A = UE_DOUBLE_HALF_PI + UE_DOUBLE_PI * k / 60.0; Loop.Add(FVector2d(300.0 * FMath::Cos(A), 300.0 + 300.0 * FMath::Sin(A))); }
+	constexpr double Width = 15.0, Len = 4.9, Wheelbase = 2.8, MaxSteer = 0.5, Dt = 1.0 / 60.0;
+	auto CarFor = [](double Mps)
+	{
+		// Just the power to hold this speed.
+		FOsdsLineCar Car;
+		Car.GripG = Car.BrakeG = 1.3;
+		Car.MassKg = 1600.0;
+		Car.DragAreaM2 = 0.8;
+		Car.TopSpeedMps = Mps;
+		Car.WheelPowerW = (0.5 * 1.2 * 0.8 * Mps * Mps + 0.015 * 1600.0 * 9.80665) * Mps;
+		return Car;
+	};
+	struct FRunner
+	{
+		FOsdsRaceDriver Driver;
+		FBenchCar Body;
+		FOsdsLineCar Car;
+		int32 At = INDEX_NONE;
+		double S = 0.0, LateralM = 0.0, LaneM = 0.0, TravelM = 0.0;
+	};
+	for (const double Mps : { 30.0, 45.0, 55.0 })
+	{
+		int32 PassedRuns = 0;
+		double WorstHit = 0.0, WorstOut = 0.0, MostLaps = 0.0;
+		for (int32 Run = 0; Run < 10; ++Run)
+		{
+			FOsdsRacingLine Line;
+			FRunner Pair[2]; // the slower car ahead, the faster behind
+			Pair[0].Car = CarFor(Mps);
+			Pair[1].Car = CarFor(1.03 * Mps);
+			if (!TestTrue(TEXT("the line builds"), Line.Build(Loop, Width, FVector2d::ZeroVector, FVector2d(1.0, 0.0), Pair[0].Car))) return false;
+			for (int32 n = 0; n < 2; ++n)
+			{
+				FRunner& X = Pair[n];
+				X.Driver.Init(&Line, X.Car, FOsdsRaceSkill::ForLevel(5), Wheelbase, MaxSteer, Run * 37 + n * 11);
+				const double StartS = FMath::Fmod(300.0 * Run - n * (30.0 + 4.0 * Run) + Line.LengthM, Line.LengthM);
+				int32 i = 0;
+				while (i + 1 < Line.S.Num() && Line.S[i + 1] <= StartS) ++i;
+				const FVector2d Dir = Line.Line[Line.Wrap(i + 1)] - Line.Line[i];
+				X.Body.P = Line.Line[i];
+				X.Body.Heading = FMath::Atan2(Dir.Y, Dir.X);
+				X.Body.V = 0.98 * X.Driver.GetPlan()[i];
+			}
+			double PassedAt = -1.0;
+			for (double T = 0.0; Pair[1].TravelM < 5.0 * Line.LengthM && (PassedAt < 0.0 || T < PassedAt + 20.0); T += Dt)
+			{
+				for (FRunner& X : Pair)
+				{
+					X.At = Line.Nearest(X.Body.P, X.At);
+					X.S = Line.ProjectS(X.Body.P, X.At);
+					X.LateralM = (X.Body.P - Line.Line[X.At]) | Line.Left[X.At];
+					WorstOut = FMath::Max(WorstOut, FMath::Abs(Line.Offset[X.At] + X.LateralM) - 0.5 * Width);
+				}
+				const double Raw = Line.Ahead(Pair[1].S, Pair[0].S), Ahead = Raw > 0.5 * Line.LengthM ? Raw - Line.LengthM : Raw;
+				if (FMath::Abs(Ahead) < Len && FMath::Abs(Pair[0].LateralM - Pair[1].LateralM) < 1.9)
+				{
+					WorstHit = FMath::Max(WorstHit, FMath::Max(FMath::Abs(Pair[0].Body.V - Pair[1].Body.V), 0.01));
+				}
+				if (PassedAt < 0.0 && Ahead < -Len - 1.0)
+				{
+					PassedAt = T;
+					MostLaps = FMath::Max(MostLaps, Pair[1].TravelM / Line.LengthM);
+				}
+				FOsdsRaceDriverControls Out[2];
+				for (int32 n = 0; n < 2; ++n)
+				{
+					FRunner& X = Pair[n];
+					const FRunner& O = Pair[1 - n];
+					const double Along = n == 1 ? Ahead : -Ahead;
+					FOsdsRacePass::FMe Me;
+					Me.At = X.At;
+					Me.LateralM = X.LateralM;
+					Me.SpeedMps = X.Body.V;
+					Me.LaneM = X.LaneM;
+					Me.FreeMps = X.Driver.GetFreeMps();
+					Me.FollowGapM = X.Driver.FollowGapM(X.Body.V);
+					Me.LengthM = Len;
+					Me.EdgeM = 0.5 * Width - 1.3;
+					Me.bMayPass = true;
+					X.LaneM = FOsdsRacePass::Lane(Line, Me, { FOsdsRacePass::FOther{ Along, O.LateralM, O.Body.V } }, Dt);
+					X.Driver.SetLaneOffsetM(X.LaneM);
+					FOsdsRaceDriverView View;
+					View.PosM = X.Body.P;
+					View.Forward = View.VelocityDir = FVector2d(FMath::Cos(X.Body.Heading), FMath::Sin(X.Body.Heading));
+					View.SpeedMps = X.Body.V;
+					View.bMayDraft = View.bFollowClose = true;
+					if (Along > 0.0 && Along < 80.0 && FMath::Abs(O.LateralM - X.LateralM) < 2.4)
+					{
+						View.LeaderGapM = FMath::Max(Along - Len, 0.0);
+						View.LeaderSpeedMps = O.Body.V;
+					}
+					Out[n] = X.Driver.Drive(View, Dt);
+				}
+				for (int32 n = 0; n < 2; ++n)
+				{
+					Pair[n].Body.Step(Out[n], Pair[n].Car, Wheelbase, MaxSteer, Dt);
+					Pair[n].TravelM += Pair[n].Body.V * Dt;
+				}
+			}
+			if (PassedAt >= 0.0) ++PassedRuns;
+		}
+		AddInfo(FString::Printf(TEXT("PASS %.0f m/s, 3 %% faster: %d of 10 past, at most %.2f laps, the hardest touch %.2f m/s, a car's middle %.2f m past the edge at most"), Mps, PassedRuns, MostLaps, WorstHit, WorstOut));
+		TestTrue(FString::Printf(TEXT("%.0f m/s: at least 9 of 10 pass within 5 laps (%d)"), Mps, PassedRuns), PassedRuns >= 9);
+		TestTrue(FString::Printf(TEXT("%.0f m/s: no touch over 2 m/s (%.2f)"), Mps, WorstHit), WorstHit <= 2.0);
+		TestTrue(FString::Printf(TEXT("%.0f m/s: on the track"), Mps), WorstOut < 0.0);
+	}
+
+	// The rule by itself, on the first straight.
+	FOsdsRacingLine Line;
+	Line.Build(Loop, Width, FVector2d::ZeroVector, FVector2d(1.0, 0.0), CarFor(50.0));
+	FOsdsRacePass::FMe Me;
+	Me.At = Line.Nearest(FVector2d(1500.0, 0.0), INDEX_NONE);
+	Me.SpeedMps = Me.FreeMps = 40.0;
+	Me.FollowGapM = 6.0;
+	Me.LengthM = Len;
+	Me.EdgeM = 6.2;
+	Me.bMayPass = true;
+	const FOsdsRacePass::FOther Slow{ 14.0, 0.0, 38.0 }, SameSpeed{ 14.0, 0.0, 40.0 };
+	TestTrue(TEXT("a slower car ahead: it pulls out"), FMath::Abs(FOsdsRacePass::Lane(Line, Me, { Slow }, 1.0)) > 1.0);
+	TestEqual(TEXT("one as fast: it stays behind"), FOsdsRacePass::Lane(Line, Me, { SameSpeed }, 1.0), 0.0);
+	TestEqual(TEXT("both sides taken: it waits"), FOsdsRacePass::Lane(Line, Me, { Slow, FOsdsRacePass::FOther{ 14.0, 2.8, 38.0 }, FOsdsRacePass::FOther{ 14.0, -2.8, 38.0 } }, 1.0), 0.0);
+	Me.bMayPass = false;
+	TestEqual(TEXT("no passing allowed: it stays behind"), FOsdsRacePass::Lane(Line, Me, { Slow }, 1.0), 0.0);
+	Me.LaneM = Me.LateralM = 2.8;
+	TestTrue(TEXT("and beside a car it holds its lane"), FOsdsRacePass::Lane(Line, Me, { FOsdsRacePass::FOther{ 2.0, 0.0, 38.0 } }, 1.0) > 2.7);
+	return true;
+}
+
 #endif
