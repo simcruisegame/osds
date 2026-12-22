@@ -142,12 +142,9 @@ void AOsdsWorldStreamer::EndPlay(const EEndPlayReason::Type Reason)
 
 void AOsdsWorldStreamer::StartAt(double LonDeg, double LatDeg, const FString& InTitle)
 {
-	for (auto& Pair : Tiles)
-	{
-		OsdsStatePhotos::Drop(Pair.Key);
-		if (Pair.Value) Pair.Value->Destroy();
-	}
+	for (auto& Pair : Tiles) if (Pair.Value) Pair.Value->Destroy();
 	Tiles.Reset();
+	OsdsStatePhotos::Leave();
 	PhotosWay = StartHeading = FVector2d::ZeroVector;
 	PhotosWantedAt = 0.0;
 	for (auto& Pair : FallbackGround) if (Pair.Value) Pair.Value->DestroyComponent();

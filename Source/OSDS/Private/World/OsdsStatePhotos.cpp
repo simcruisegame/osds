@@ -314,6 +314,30 @@ namespace OsdsStatePhotos
 		return B.Num() > 100 && ((B[0] == 0xFF && B[1] == 0xD8) || (B[0] == 0x89 && B[1] == 'P' && B[2] == 'N' && B[3] == 'G'));
 	}
 
+	static IImageWrapperModule* Wrappers() { return FModuleManager::GetModulePtr<IImageWrapperModule>(TEXT("ImageWrapper")); }
+
+	/** Its header read; null when it is no picture. */
+	static TSharedPtr<IImageWrapper> Open(const TArray<uint8>& Body)
+	{
+		IImageWrapperModule* Module = Wrappers();
+		if (!Module || !IsPicture(Body)) return nullptr;
+		const TSharedPtr<IImageWrapper> Image = Module->CreateImageWrapper(Body[0] == 0xFF ? EImageFormat::JPEG : EImageFormat::PNG);
+		return Image.IsValid() && Image->SetCompressed(Body.GetData(), Body.Num()) ? Image : nullptr;
+	}
+
+	bool IsWhole(const TArray<uint8>& Body, int32 Size)
+	{
+		const TSharedPtr<IImageWrapper> Image = Open(Body);
+		if (!Image.IsValid() || Image->GetWidth() != Size || Image->GetHeight() != Size) return false;
+		// The end mark (a JPEG's pixels never hold it); some servers put a few bytes after it.
+		static const uint8 JpegEnd[] = { 0xFF, 0xD9 }, PngEnd[] = { 'I', 'E', 'N', 'D' };
+		const bool bJpeg = Body[0] == 0xFF;
+		const uint8* End = bJpeg ? JpegEnd : PngEnd;
+		const int32 Bytes = bJpeg ? 2 : 4;
+		for (int32 i = Body.Num() - Bytes; i >= FMath::Max(0, Body.Num() - 1024); --i) if (FMemory::Memcmp(&Body[i], End, Bytes) == 0) return true;
+		return false;
+	}
+
 	EGot Classify(const FSource& Source, int32 Code, const TArray<uint8>& Body, bool bRefused, bool bMoved)
 	{
 		if (bRefused) return EGot::Refused;
@@ -555,11 +579,34 @@ namespace OsdsStatePhotos
 		};
 		using FWorkPtr = TSharedPtr<FWork, ESPMode::ThreadSafe>;
 
+		/** Where a source's requests wait for each other: at its host, or for the one map helper. */
+		struct FQueue
+		{
+			FString Host;
+			int32 Most = 1;
+			explicit FQueue(const FSource& Source)
+			{
+				const bool bHelper = Source.Access == EAccess::Cog || Source.Access == EAccess::Zip;
+				Host = bHelper ? FString(TEXT("helper")) : HostOf(Source);
+				Most = bHelper ? 1 : Source.AtOnce;
+			}
+		};
+
+		/** A tile's question under way. */
+		struct FAsk
+		{
+			FString Host;                      // the queue it was chosen for
+			std::atomic<bool> bPlaced{ false }; // it has had its place there (FHost::Busy counts it), or needs none
+			std::atomic<bool> bLeft{ false };   // the car is at another place, or the game ends: nothing more is sent, the helper stops
+		};
+		using FAskPtr = TSharedPtr<FAsk, ESPMode::ThreadSafe>;
+
 		FCriticalSection Lock;
 		TMap<FIntPoint, FWorkPtr> Works;
 		FVector2d FocusAt = FVector2d::ZeroVector;
 		TArray<FVisit> AheadNow;
-		int32 Asking = 0, Looking = 0;
+		TArray<FAskPtr> Asks;
+		int32 Looking = 0;
 		std::atomic<bool> bStopping{ false };
 		FCriticalSection Heavy; // one picture at a time is decoded and packed: 64 MB of pixels, and all the cores for a moment
 
@@ -570,15 +617,11 @@ namespace OsdsStatePhotos
 
 		bool Stopped() { return bStopping || IsEngineExitRequested(); }
 
-		IImageWrapperModule* Wrappers() { return FModuleManager::GetModulePtr<IImageWrapperModule>(TEXT("ImageWrapper")); }
-
 		bool Decode(const TArray<uint8>& Body, TArray<FColor>& Out, int32& W, int32& H)
 		{
-			IImageWrapperModule* Module = Wrappers();
-			if (!Module || !IsPicture(Body)) return false;
-			const TSharedPtr<IImageWrapper> Image = Module->CreateImageWrapper(Body[0] == 0xFF ? EImageFormat::JPEG : EImageFormat::PNG);
+			const TSharedPtr<IImageWrapper> Image = Open(Body);
 			TArray64<uint8> Raw;
-			if (!Image.IsValid() || !Image->SetCompressed(Body.GetData(), Body.Num()) || !Image->GetRaw(ERGBFormat::BGRA, 8, Raw)) return false;
+			if (!Image.IsValid() || !Image->GetRaw(ERGBFormat::BGRA, 8, Raw)) return false;
 			W = static_cast<int32>(Image->GetWidth());
 			H = static_cast<int32>(Image->GetHeight());
 			if (W <= 0 || H <= 0 || W > MaxSize || H > MaxSize || Raw.Num() != static_cast<int64>(W) * H * 4) return false;
@@ -606,19 +649,26 @@ namespace OsdsStatePhotos
 			return false;
 		}
 
-		/** Waits for a place at the host; false when the work was stopped. */
-		bool TakeSlot(const FString& Host, int32 Most)
+		/** A place in the queue, if one is free. */
+		bool TakeSlot(const FQueue& Queue, FAsk& A)
 		{
-			while (!Stopped())
 			{
-				{
-					FScopeLock Guard(&HostLock);
-					FHost& H = Hosts.FindOrAdd(Host);
-					if (H.Busy < Most) { ++H.Busy; return true; }
-				}
-				FPlatformProcess::Sleep(0.02f);
+				FScopeLock Guard(&HostLock);
+				FHost& H = Hosts.FindOrAdd(Queue.Host);
+				if (H.Busy >= Queue.Most) return false;
+				++H.Busy;
 			}
-			return false;
+			A.bPlaced = true; // after Busy: HasPlace may count it twice for a moment, never not at all
+			return true;
+		}
+		/** Would a question to this source be sent at once? Under Lock. */
+		bool HasPlace(const FQueue& Queue)
+		{
+			int32 Taken = 0;
+			for (const FAskPtr& A : Asks) Taken += !A->bPlaced && !A->bLeft && A->Host == Queue.Host;
+			FScopeLock Guard(&HostLock);
+			const FHost* H = Hosts.Find(Queue.Host);
+			return Taken + (H ? H->Busy : 0) < Queue.Most;
 		}
 		void GiveSlot(const FString& Host) { FScopeLock Guard(&HostLock); --Hosts.FindOrAdd(Host).Busy; }
 
@@ -656,9 +706,9 @@ namespace OsdsStatePhotos
 		}
 
 		/** All the parts of a picture, a few at once; each failed one is tried twice. SentAt: when the first was sent. */
-		EGot Fetch(const FSource& Source, const TArray<FPart>& Parts, TArray<TArray<uint8>>& Out, double& SentAt)
+		EGot Fetch(const FSource& Source, FAsk& A, const TArray<FPart>& Parts, TArray<TArray<uint8>>& Out, double& SentAt)
 		{
-			const FString Host = HostOf(Source);
+			const FQueue Queue(Source);
 			struct FGoing { int32 Part; FAskedPtr Asked; TSharedPtr<IHttpRequest, ESPMode::ThreadSafe> Request; };
 			TArray<FGoing> Going;
 			TArray<int32> Left, Tries;
@@ -668,32 +718,26 @@ namespace OsdsStatePhotos
 			EGot Result = EGot::Good;
 			while (Result == EGot::Good && (Left.Num() > 0 || Going.Num() > 0))
 			{
-				if (Stopped()) { Result = EGot::Stopped; break; }
+				// What is sent already may finish when the car has left the place: the server's work is kept.
+				if (Stopped() || (A.bLeft && Left.Num() > 0)) { Result = EGot::Stopped; break; }
 				if (Left.Num() > 0 && OsdsHostPause::IsPaused(Source.Endpoint)) { Result = EGot::Refused; break; }
-				if (Left.Num() > 0 && Going.Num() < Source.AtOnce)
+				if (Left.Num() > 0 && Going.Num() < Queue.Most && TakeSlot(Queue, A))
 				{
-					bool bPlace = false;
-					{
-						FScopeLock Guard(&HostLock);
-						FHost& H = Hosts.FindOrAdd(Host);
-						if (H.Busy < Source.AtOnce) { ++H.Busy; bPlace = true; }
-					}
-					if (bPlace)
-					{
-						const int32 Part = Left.Pop();
-						++Tries[Part];
-						if (SentAt == 0.0) SentAt = FPlatformTime::Seconds();
-						const FAskedPtr Asked = MakeShared<FAsked, ESPMode::ThreadSafe>();
-						Going.Add({ Part, Asked, Send(Source, Parts[Part].Url, Asked) });
-						continue;
-					}
+					const int32 Part = Left.Pop();
+					++Tries[Part];
+					if (SentAt == 0.0) SentAt = FPlatformTime::Seconds();
+					const FAskedPtr Asked = MakeShared<FAsked, ESPMode::ThreadSafe>();
+					Going.Add({ Part, Asked, Send(Source, Parts[Part].Url, Asked) });
+					continue;
 				}
 				for (int32 i = Going.Num() - 1; i >= 0; --i)
 				{
 					const FGoing G = Going[i];
 					if (!G.Asked->bDone) continue;
 					Going.RemoveAt(i);
-					GiveSlot(Host);
+					GiveSlot(Queue.Host);
+					// Cut short or of another size: this server failed, and the next source is asked.
+					if (G.Asked->Got == EGot::Good && !IsWhole(G.Asked->Body, Parts[G.Part].Size)) G.Asked->Got = EGot::Failed;
 					Heard(Source, G.Asked->Got);
 					if (G.Asked->Got == EGot::Good) Out[G.Part] = MoveTemp(G.Asked->Body);
 					else if (G.Asked->Got == EGot::Failed && Tries[G.Part] < 2 && MayAsk(Source)) Left.Add(G.Part);
@@ -704,24 +748,30 @@ namespace OsdsStatePhotos
 			for (const FGoing& G : Going)
 			{
 				G.Request->CancelRequest();
-				GiveSlot(Host);
+				GiveSlot(Queue.Host);
 			}
 			return Result;
 		}
 
 		/** The large files on the web: the map helper cuts the tile out (helper/photo-files.mjs). */
-		EGot FromHelper(const FSource& Source, const FWork& W, int32 Size, TArray<FColor>& Pixels, FString& Why)
+		EGot FromHelper(const FSource& Source, FAsk& A, const FWork& W, int32 Size, TArray<FColor>& Pixels, FString& Why)
 		{
 			if (!W.Helper.IsConfigured()) return EGot::Missing;
-			if (!TakeSlot(TEXT("helper"), 1)) return EGot::Stopped;
+			const FQueue Queue(Source);
+			for (;;)
+			{
+				if (Stopped() || A.bLeft) return EGot::Stopped;
+				if (TakeSlot(Queue, A)) break;
+				FPlatformProcess::Sleep(0.02f);
+			}
 			FOsdsAtlasRequest Request;
 			Request.Command = TEXT("photo");
 			Request.Args = { FString::FromInt(W.Tile.X), FString::FromInt(W.Tile.Y), FString::FromInt(Size), Source.Id,
 				FPaths::ConvertRelativePathToFull(FPaths::Combine(OsdsTileData::RepositoryRoot(), TEXT("data/imagery/sources.json"))) };
 			Request.TimeoutSeconds = 240.0;
-			const FOsdsAtlasResult Reply = FOsdsAtlasClient::RunBlocking(W.Helper, Request, &bStopping);
-			GiveSlot(TEXT("helper"));
-			if (Stopped()) return EGot::Stopped;
+			const FOsdsAtlasResult Reply = FOsdsAtlasClient::RunBlocking(W.Helper, Request, &A.bLeft);
+			GiveSlot(Queue.Host);
+			if (Stopped() || (A.bLeft && !Reply.IsOk())) return EGot::Stopped;
 			const TSharedPtr<FJsonObject> Json = Reply.IsOk() && Reply.Json->Type == EJson::Object ? Reply.Json->AsObject() : nullptr;
 			FString Name;
 			EGot Got = EGot::Failed;
@@ -796,8 +846,9 @@ namespace OsdsStatePhotos
 		bool GivesSmall(const FSource& Source, const FIntPoint& Tile) { return Source.Access == EAccess::Export && PictureSize(Source, Tile) == MaxSize; }
 
 		/** A source's picture, from its server to the disk. */
-		EGot Bring(const FWork& W, const FSource& Source, bool bSmall)
+		EGot Bring(const FWork& W, FAsk& A, const FSource& Source, bool bSmall)
 		{
+			if (A.bLeft) return EGot::Stopped;
 			bSmall &= GivesSmall(Source, W.Tile);
 			const int32 Size = bSmall ? SmallSize : PictureSize(Source, W.Tile);
 			const FPlaces At(W, Source, Size);
@@ -811,13 +862,13 @@ namespace OsdsStatePhotos
 			if (Source.Access == EAccess::Cog || Source.Access == EAccess::Zip)
 			{
 				FString Why = TEXT("no picture");
-				const EGot Got = FromHelper(Source, W, Size, Pixels, Why);
+				const EGot Got = FromHelper(Source, A, W, Size, Pixels, Why);
 				if (Got == EGot::Missing && W.Helper.IsConfigured()) return Refuse(W, Source, At.No, Why);
 				if (Got != EGot::Good) return Got;
 			}
 			else
 			{
-				const EGot Got = Fetch(Source, Parts, Bodies, SentAt);
+				const EGot Got = Fetch(Source, A, Parts, Bodies, SentAt);
 				if (Got == EGot::Missing) return Refuse(W, Source, At.No, TEXT("no picture here"));
 				// One that ran out of time is slow, however quick the ones before were.
 				if (Got == EGot::Good || (Got == EGot::Failed && SentAt > 0.0 && FPlatformTime::Seconds() - SentAt >= Source.Timeout)) Took(Source, bSmall, FPlatformTime::Seconds() - SentAt);
@@ -966,7 +1017,7 @@ namespace OsdsStatePhotos
 			W.RetryAt = FPlatformTime::Seconds() + Next.In;
 		}
 
-		void Ask(const FWorkPtr& W, bool bSmall)
+		void Ask(const FWorkPtr& W, const FAskPtr& A, bool bSmall)
 		{
 			TArray<int32> Order;
 			{
@@ -974,13 +1025,18 @@ namespace OsdsStatePhotos
 				Order.Append(W->Order.GetData(), W->Better);
 			}
 			bool bAgain = false, bFailed = false;
-			const int32 Found = FirstGood(All(), Order, [&](const FSource& S) { return Bring(*W, S, bSmall); }, bAgain, bFailed);
+			const int32 Found = FirstGood(All(), Order, [&](const FSource& S)
+			{
+				const EGot Got = Bring(*W, *A, S, bSmall);
+				A->bPlaced = true; // done with the queue it was chosen for
+				return Got;
+			}, bAgain, bFailed);
 			{
 				FScopeLock Guard(&Lock);
 				W->bAsking = false;
-				--Asking;
-				if (Found != INDEX_NONE) { W->bHere = true; W->Tries = 0; }
-				else if (!Stopped()) TryLater(*W, Order, bAgain, bFailed);
+				Asks.RemoveSingle(A);
+				if (Found != INDEX_NONE) W->bHere = true; // no end of its Tries yet: the picture may still be broken (Look)
+				else if (!Stopped() && !A->bLeft) TryLater(*W, Order, bAgain, bFailed);
 			}
 			Pump();
 		}
@@ -1045,6 +1101,7 @@ namespace OsdsStatePhotos
 						W->Better = Better;
 						W->bHasSmall = bSmall;
 						W->bOver = Better == 0;
+						W->Tries = 0;
 					}
 					else if (bFailed && !Stopped()) TryLater(*W, Order, true, true);
 				}
@@ -1055,7 +1112,8 @@ namespace OsdsStatePhotos
 		void Pump()
 		{
 			TArray<FWorkPtr> Looks;
-			TArray<TPair<FWorkPtr, bool>> Asks;
+			struct FGo { FWorkPtr Work; FAskPtr Ask; bool bSmall; };
+			TArray<FGo> Go;
 			{
 				FScopeLock Guard(&Lock);
 				const double Now = FPlatformTime::Seconds();
@@ -1073,6 +1131,7 @@ namespace OsdsStatePhotos
 						if (W.bLooking || (bLook ? !bReady || !bMayLie : W.bAsking || W.bHere || (bReady && bMayLie) || W.bOver || Now < W.RetryAt)) continue;
 						FWaiting Q;
 						Q.Tile = Pair.Key;
+						bool bPlace = true;
 						if (!bLook)
 						{
 							Q.bHasSmall = W.bHasSmall;
@@ -1080,6 +1139,7 @@ namespace OsdsStatePhotos
 							{
 								const FSource& S = All()[W.Order[i]];
 								if (!MayAsk(S)) continue;
+								bPlace = HasPlace(FQueue(S));
 								Q.Whole = Expect(S, false);
 								Q.Small = Expect(S, true);
 								Q.bMaySmall = GivesSmall(S, Pair.Key) && !(W.Draw.IsValid() && W.Draw->Offer.Skin.IsValid() && OsdsGroundSkin::DrawnRank(*W.Draw->Offer.Skin) >= 3);
@@ -1087,6 +1147,7 @@ namespace OsdsStatePhotos
 							}
 						}
 						else Q.Whole = 0.0;
+						if (!bPlace) continue; // it would only wait: which tile is next is settled when the place is free
 						Of.Add(Pair.Value);
 						Waiting.Add(Q);
 					}
@@ -1102,19 +1163,23 @@ namespace OsdsStatePhotos
 					++Looking;
 					Looks.Add(Of[Turn.Index]);
 				}
-				// From the servers, two at a time: a third would only wait for a place at the same host, chosen too early. While the
-				// place loads too: a picture is one long wait and 2 MB, from other hosts than the map's.
-				while (!bStopping && Asking < 2)
+				// From the servers, two at a time. While the place loads too: a picture is one long wait and 2 MB, from other hosts
+				// than the map's. What was sent for the place before does not count here, only at its host.
+				auto Asking = []() { int32 N = 0; for (const FAskPtr& A : Asks) N += !A->bLeft; return N; };
+				while (!bStopping && Asking() < 2)
 				{
 					const FTurn Turn = Pick(false);
 					if (Turn.Index == INDEX_NONE) break;
-					Of[Turn.Index]->bAsking = true;
-					++Asking;
-					Asks.Emplace(Of[Turn.Index], Turn.bSmall);
+					const FWorkPtr& W = Of[Turn.Index];
+					W->bAsking = true;
+					const FAskPtr A = MakeShared<FAsk, ESPMode::ThreadSafe>();
+					for (int32 i = 0; i < W->Better && A->Host.IsEmpty(); ++i) if (MayAsk(All()[W->Order[i]])) A->Host = FQueue(All()[W->Order[i]]).Host;
+					Asks.Add(A);
+					Go.Add({ W, A, Turn.bSmall });
 				}
 			}
 			for (const FWorkPtr& W : Looks) Async(EAsyncExecution::Thread, [W]() { Look(W); });
-			for (const auto& Pair : Asks) Async(EAsyncExecution::Thread, [W = Pair.Key, bSmall = Pair.Value]() { Ask(W, bSmall); });
+			for (const FGo& G : Go) Async(EAsyncExecution::Thread, [G]() { Ask(G.Work, G.Ask, G.bSmall); });
 		}
 
 		void StopForExit()
@@ -1126,7 +1191,8 @@ namespace OsdsStatePhotos
 				{
 					FScopeLock Guard(&Lock);
 					for (const auto& Pair : Works) if (Pair.Value->Draw.IsValid()) Pair.Value->Draw->bStop = true;
-					if (Asking + Looking == 0) return;
+					for (const FAskPtr& A : Asks) A->bLeft = true;
+					if (Asks.Num() + Looking == 0) return;
 				}
 				if (FPlatformTime::Seconds() > Until) return;
 				FPlatformProcess::Sleep(0.01f);
@@ -1237,5 +1303,16 @@ namespace OsdsStatePhotos
 		W->Draw = nullptr;
 		W->bDrawn = false;
 		if (!W->bAsking && !W->bLooking) Works.Remove(Tile); // else its answer is kept on the disk, and Want forgets it
+	}
+
+	void Leave()
+	{
+		FScopeLock Guard(&Lock);
+		for (const FAskPtr& A : Asks) A->bLeft = true;
+		TArray<FIntPoint> Old;
+		Works.GetKeys(Old);
+		for (const FIntPoint& Tile : Old) Drop(Tile);
+		AheadNow.Reset();
+		FocusAt = FVector2d(-1.0e9, -1.0e9); // nothing is near until the next SetFocus
 	}
 }

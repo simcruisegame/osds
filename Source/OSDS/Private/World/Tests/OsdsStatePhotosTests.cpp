@@ -224,6 +224,22 @@ bool FOsdsStatePhotosFallbackTest::RunTest(const FString&)
 	TestTrue(TEXT("an error with code 200"), Classify(S[0], 200, Text, false, false) == EGot::Failed);
 	TestTrue(TEXT("refused"), Classify(S[0], 200, Text, true, false) == EGot::Refused);
 	TestTrue(TEXT("not there"), Classify(S[0], 404, Text, false, false) == EGot::Missing);
+	// A 200 with a picture's first bytes is not yet a picture: cut short or of another size it is a failure, so the next source is asked.
+	IImageWrapperModule& Images = FModuleManager::LoadModuleChecked<IImageWrapperModule>(TEXT("ImageWrapper"));
+	const TArray<FColor> Pixels = Ground(256, FColor(78, 104, 62));
+	for (const EImageFormat Format : { EImageFormat::JPEG, EImageFormat::PNG })
+	{
+		const TSharedPtr<IImageWrapper> Image = Images.CreateImageWrapper(Format);
+		if (!TestTrue(TEXT("an encoder"), Image.IsValid() && Image->SetRaw(Pixels.GetData(), static_cast<int64>(Pixels.Num()) * 4, 256, 256, ERGBFormat::BGRA, 8))) return false;
+		const TArray64<uint8> Packed = Image->GetCompressed();
+		TArray<uint8> Body(Packed.GetData(), static_cast<int32>(Packed.Num()));
+		TestTrue(TEXT("a whole picture"), IsWhole(Body, 256));
+		TestFalse(TEXT("another size than was asked for"), IsWhole(Body, 512));
+		Body.SetNum(Body.Num() / 2);
+		TestTrue(TEXT("half of one looks like a picture"), Classify(S[0], 200, Body, false, false) == EGot::Good);
+		TestFalse(TEXT("but is not whole"), IsWhole(Body, 256));
+	}
+	TestFalse(TEXT("only the first bytes of one"), IsWhole(Jpeg, 256));
 	S[0].Access = EAccess::Tiles;
 	TestTrue(TEXT("a tile service that sends us elsewhere has no tile"), Classify(S[0], 200, Jpeg, false, true) == EGot::Missing);
 	return true;
@@ -415,7 +431,9 @@ bool FOsdsStatePhotosKeptTest::RunTest(const FString&)
 	{
 		if (!Seen->bDrawn && FPlatformTime::Seconds() < Seen->Until) return false;
 		TestTrue(TEXT("the kept picture is drawn while its server is left alone"), Seen->bDrawn);
-		Drop(Tile);
+		TestTrue(TEXT("and the tile has it"), Holds(Tile));
+		Leave();
+		TestFalse(TEXT("another place: nothing is held"), Holds(Tile));
 		OsdsHostPause::Forget(Url);
 		FOsdsNeuralDetail::Get().OnEnhanced = Seen->Before;
 		IFileManager::Get().DeleteDirectory(*Dir, false, true);

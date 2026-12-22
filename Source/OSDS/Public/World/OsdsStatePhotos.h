@@ -19,7 +19,7 @@ struct FOsdsAtlasConfig;
  * - One that cannot be here before the car: a 2048 px one first, where the server gives that much sooner (measured), then the
  *   whole one when nothing on the way ahead is waiting.
  * - A picture on the disk never waits behind a download.
- * - Few questions at once: two tiles, two requests to a host (the row's atOnce), pictures no larger than the server gives,
+ * - Few questions at once: two tiles, each chosen only when its server has a free place, two requests to a host (the row's atOnce), pictures no larger than the server gives,
  *   and none to a host that said "slow down" (OsdsHostPause) or keeps failing, nor ever to a row that is off.
  * - A picture is judged against the one the tile draws: empty, partly empty, cloudy or winter-brown ones are thrown
  *   away and remembered. A good one is pulled to the drawn one's colours cell by cell, so neighbours from two sources match.
@@ -87,6 +87,8 @@ namespace OsdsStatePhotos
 	enum class EGot : uint8 { Good, Missing, Refused, Failed, Stopped };
 	/** An answer's meaning (bMoved: it came from another address, which a tile service does for "nothing here"). */
 	OSDS_API EGot Classify(const FSource& Source, int32 Code, const TArray<uint8>& Body, bool bRefused, bool bMoved);
+	/** The body is a picture of Size x Size pixels, down to its end mark (header and end only: quick). */
+	OSDS_API bool IsWhole(const TArray<uint8>& Body, int32 Size);
 	/** May the source be asked now? Never when its row is off; false while its host is paused, or rests after failing three times in a row. */
 	OSDS_API bool MayAsk(const FSource& Source);
 	/** Seconds until it may be; 0 or less when it may be now. */
@@ -152,4 +154,6 @@ namespace OsdsStatePhotos
 	OSDS_API void SetFocus(const FVector2d& Focus);
 	/** The tile is gone. */
 	OSDS_API void Drop(const FIntPoint& Tile);
+	/** The car goes to another place: every tile is gone, and the questions still out give way to the new place's. One already sent may finish; its answer is kept. */
+	OSDS_API void Leave();
 }
