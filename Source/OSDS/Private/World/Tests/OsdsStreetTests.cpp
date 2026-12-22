@@ -816,6 +816,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsGroundPlanTest, "OSDS.World.GroundPlan", O
 bool FOsdsGroundPlanTest::RunTest(const FString& Parameters)
 {
 	using namespace OsdsStreetTest;
+	using namespace OsdsTileDetail;
 	// Four streets of homes 15 m apart (a drive takes about a fifth of each front) and one cross street, with a car park.
 	FOsdsTileData Data;
 	Data.Id = FIntPoint(16816, 24357);
@@ -842,48 +843,57 @@ bool FOsdsGroundPlanTest::RunTest(const FString& Parameters)
 	Land.Layer = TEXT("parking");
 	Land.Rings.AddDefaulted_GetRef() = { Lot.Min / SideM, FVector2d(Lot.Max.X, Lot.Min.Y) / SideM, Lot.Max / SideM, FVector2d(Lot.Min.X, Lot.Max.Y) / SideM };
 
-	const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, SideM);
-	TArray<const FOsdsStreetPiece*> Mouths;
-	for (const FOsdsStreetPiece& Q : B->StreetPieces) if (Q.Kind == TEXT("driveway")) Mouths.Add(&Q);
-	int32 Things = 0, OnRoad = 0, OnDrive = 0, OnLot = 0;
-	auto Look = [&](const FVector2d& P, bool bLamp)
+	// With the Seam Web, which cuts and reorders the road's faces, and without it: the plan must say the same.
+	IConsoleVariable* Web = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.SeamWeb"));
+	if (!TestNotNull(TEXT("the seam web's switch"), Web)) return false;
+	const int32 WasWeb = Web->GetInt();
+	ON_SCOPE_EXIT { Web->Set(WasWeb, ECVF_SetByCode); };
+	for (const int32 WebOn : { 1, 0 })
 	{
-		++Things;
-		FOsdsRoadHit Hit;
-		OnRoad += B->Roads.FindCarriageway(P, Hit);
-		OnDrive += Mouths.ContainsByPredicate([&P](const FOsdsStreetPiece* Q) { return FVector2d::Distance(Q->P, P) < Q->RadiusM - 0.5; }); // half the drive's width
-		OnLot += !bLamp && Lot.IsInside(P);
-	};
-	for (const FOsdsStreetPiece& Q : B->StreetPieces) if (!Q.bMapped && Q.Kind != TEXT("driveway")) Look(Q.P, false);
-	for (const FVector& P : B->SignPointsCm) Look(FVector2d(P.X, P.Y) * 0.01, false);
-	for (const FVector& P : B->LampBasesCm) Look(FVector2d(P.X, P.Y) * 0.01, true);
-	AddInfo(FString::Printf(TEXT("%d driveways, %d lamps, %d things by rule: %d in a road, %d in a drive's mouth, %d in the car park"), Mouths.Num(), B->LampBasesCm.Num(), Things, OnRoad, OnDrive, OnLot));
-	TestTrue(TEXT("homes with drives, and things beside the streets"), Mouths.Num() > 50 && B->LampBasesCm.Num() > 10 && Things > 20);
-	TestEqual(TEXT("nothing in a road"), OnRoad, 0);
-	TestEqual(TEXT("nothing in a drive's mouth"), OnDrive, 0);
-	TestEqual(TEXT("nothing in the car park"), OnLot, 0);
+		Web->Set(WebOn, ECVF_SetByCode);
+		AddInfo(FString::Printf(TEXT("Seam Web %d"), WebOn));
+		const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, SideM);
+		TArray<const FOsdsStreetPiece*> Mouths;
+		for (const FOsdsStreetPiece& Q : B->StreetPieces) if (Q.Kind == TEXT("driveway")) Mouths.Add(&Q);
+		int32 Things = 0, OnRoad = 0, OnDrive = 0, OnLot = 0;
+		auto Look = [&](const FVector2d& P, bool bLamp)
+		{
+			++Things;
+			FOsdsRoadHit Hit;
+			OnRoad += B->Roads.FindCarriageway(P, Hit);
+			OnDrive += Mouths.ContainsByPredicate([&P](const FOsdsStreetPiece* Q) { return FVector2d::Distance(Q->P, P) < Q->RadiusM - 0.5; }); // half the drive's width
+			OnLot += !bLamp && Lot.IsInside(P);
+		};
+		for (const FOsdsStreetPiece& Q : B->StreetPieces) if (!Q.bMapped && Q.Kind != TEXT("driveway")) Look(Q.P, false);
+		for (const FVector& P : B->SignPointsCm) Look(FVector2d(P.X, P.Y) * 0.01, false);
+		for (const FVector& P : B->LampBasesCm) Look(FVector2d(P.X, P.Y) * 0.01, true);
+		AddInfo(FString::Printf(TEXT("%d driveways, %d lamps, %d things by rule: %d in a road, %d in a drive's mouth, %d in the car park"), Mouths.Num(), B->LampBasesCm.Num(), Things, OnRoad, OnDrive, OnLot));
+		TestTrue(TEXT("homes with drives, and things beside the streets"), Mouths.Num() > 50 && B->LampBasesCm.Num() > 10 && Things > 20);
+		TestEqual(TEXT("nothing in a road"), OnRoad, 0);
+		TestEqual(TEXT("nothing in a drive's mouth"), OnDrive, 0);
+		TestEqual(TEXT("nothing in the car park"), OnLot, 0);
 
-	// The plan's own answers on the finished tile.
-	using namespace OsdsTileDetail;
-	const FContext Context{ Data, *B, SideM, 41.88, -87.63, [](const FVector2d&) { return false; }, [](const FVector2d&) { return false; }, [](const FVector2d&) { return false; } };
-	const TSharedRef<const FGroundPlan> Plan = GroundPlan(Context);
-	auto Owner = [&](const FVector2d& P) { return Plan->At(P, B->TerrainHeightAt(P)).Owner; };
-	TestTrue(TEXT("the street owns its middle"), Owner(FVector2d(100.0, 187.0)) == EGroundOwner::Street);
-	TestTrue(TEXT("a house its floor"), Owner(FVector2d(9.0, 208.0)) == EGroundOwner::Building);
-	TestTrue(TEXT("the car park its bays"), Owner(Lot.GetCenter()) == EGroundOwner::Parking);
-	TestTrue(TEXT("nobody the back garden"), Owner(FVector2d(100.0, 125.0)) == EGroundOwner::Open);
-	TestTrue(TEXT("a thing may stand in the garden"), Plan->MayStand(FVector2d(100.0, 125.0)));
-	TestFalse(TEXT("not in the street"), Plan->MayStand(FVector2d(100.0, 187.0)));
-	TestTrue(TEXT("a car park's own lamp may stand in it, nothing else"), Plan->MayStand(Lot.GetCenter(), 0.3, FGroundPlan::OnParking) && !Plan->MayStand(Lot.GetCenter()));
-	if (TestTrue(TEXT("the plan has the drives"), B->Drives.Num() == Mouths.Num() && !B->Drives.IsEmpty()))
-	{
-		const FVector2d Mid = B->Drives[0].C;
-		TestTrue(TEXT("a drive owns its slab"), Owner(Mid) == EGroundOwner::Driveway);
-		TestTrue(TEXT("a car may stand in it, a hydrant not"), Plan->MayStand(Mid, 0.3, FGroundPlan::OnDrive) && !Plan->MayStand(Mid));
+		// The plan's own answers on the finished tile.
+		const FContext Context{ Data, *B, SideM, 41.88, -87.63, [](const FVector2d&) { return false; }, [](const FVector2d&) { return false; }, [](const FVector2d&) { return false; } };
+		const TSharedRef<const FGroundPlan> Plan = GroundPlan(Context);
+		auto Owner = [&](const FVector2d& P) { return Plan->At(P, B->TerrainHeightAt(P)).Owner; };
+		TestTrue(TEXT("the street owns its middle"), Owner(FVector2d(100.0, 187.0)) == EGroundOwner::Street);
+		TestTrue(TEXT("a house its floor"), Owner(FVector2d(9.0, 208.0)) == EGroundOwner::Building);
+		TestTrue(TEXT("the car park its bays"), Owner(Lot.GetCenter()) == EGroundOwner::Parking);
+		TestTrue(TEXT("nobody the back garden"), Owner(FVector2d(100.0, 125.0)) == EGroundOwner::Open);
+		TestTrue(TEXT("a thing may stand in the garden"), Plan->MayStand(FVector2d(100.0, 125.0)));
+		TestFalse(TEXT("not in the street"), Plan->MayStand(FVector2d(100.0, 187.0)));
+		TestTrue(TEXT("a car park's own lamp may stand in it, nothing else"), Plan->MayStand(Lot.GetCenter(), 0.3, FGroundPlan::OnParking) && !Plan->MayStand(Lot.GetCenter()));
+		if (TestTrue(TEXT("the plan has the drives"), B->Drives.Num() == Mouths.Num() && !B->Drives.IsEmpty()))
+		{
+			const FVector2d Mid = B->Drives[0].C;
+			TestTrue(TEXT("a drive owns its slab"), Owner(Mid) == EGroundOwner::Driveway);
+			TestTrue(TEXT("a car may stand in it, a hydrant not"), Plan->MayStand(Mid, 0.3, FGroundPlan::OnDrive) && !Plan->MayStand(Mid));
+		}
+		FString First;
+		TestEqual(TEXT("the plan's own count of things on paving, as logged for every tile"), Plan->CountOnPaving(First), 0);
+		if (!First.IsEmpty()) AddInfo(First);
 	}
-	FString First;
-	TestEqual(TEXT("the plan's own count of things on paving, as logged for every tile"), Plan->CountOnPaving(First), 0);
-	if (!First.IsEmpty()) AddInfo(First);
 
 	// Who wins where two overlap is written once, in seam-web.json; the plan's order must be the same.
 	FString Text;
@@ -932,41 +942,51 @@ bool FOsdsGroundPlanVergeTest::RunTest(const FString& Parameters)
 		AddBuilding(Data, X0, TownY - 26.0, X0 + 12.0, TownY - 16.0, 6.0, TEXT("house"));
 		AddBuilding(Data, X0, TownY + 16.0, X0 + 12.0, TownY + 26.0, 6.0, TEXT("house"));
 	}
-	const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, SideM);
-	const FContext Context{ Data, *B, SideM, 41.88, -87.63, [](const FVector2d&) { return false; }, [](const FVector2d&) { return false; }, [](const FVector2d&) { return false; } };
-	const TSharedRef<const FGroundPlan> Plan = GroundPlan(Context);
-	int32 Asked[2] = { 0, 0 }, Refused[2] = { 0, 0 }, AsRoad = 0, OnShoulder = 0; // [0] country, [1] town
-	for (const FOsdsRibbon& R : B->Roads.Ribbons)
-	for (int32 s = 0; s < 2; ++s)
-	for (int32 k = 1; k + 1 < R.St.Num(); ++k)
+	// With the Seam Web, which cuts and reorders the road's faces, and without it: the plan must say the same.
+	IConsoleVariable* Web = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.SeamWeb"));
+	if (!TestNotNull(TEXT("the seam web's switch"), Web)) return false;
+	const int32 WasWeb = Web->GetInt();
+	ON_SCOPE_EXIT { Web->Set(WasWeb, ECVF_SetByCode); };
+	for (const int32 WebOn : { 1, 0 })
 	{
-		const FOsdsRibbonStation& St = R.St[k];
-		const FOsdsRibbonSide& Sd = R.Sides[s];
-		const EOsdsRoadEdge Edge = Sd.Edge[k];
-		if (Edge == EOsdsRoadEdge::Kerb || Sd.Edge[k - 1] != Edge || Sd.Edge[k + 1] != Edge || Sd.Cut[k - 1] || Sd.Cut[k] || Sd.Cut[k + 1]) continue;
-		if (FMath::Min(FVector2d::Distance(St.C, FVector2d(CrossX, RuralY)), FVector2d::Distance(St.C, FVector2d(CrossX, TownY))) < 25.0) continue;
-		if (FMath::Min3(St.C.X, St.C.Y, FMath::Min(SideM - St.C.X, SideM - St.C.Y)) < 10.0) continue;
-		const bool bTown = Edge == EOsdsRoadEdge::Town;
-		auto At = [&](double Out) { return St.C + St.R * ((s == 0 ? -1.0 : 1.0) * (St.HalfW + Out)); };
-		// Where the rules put a mailbox, a lamp, a stop sign and a road sign.
-		for (const double Past : { 0.18, 0.3, 0.4, 0.6 })
+		Web->Set(WebOn, ECVF_SetByCode);
+		AddInfo(FString::Printf(TEXT("Seam Web %d"), WebOn));
+		const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, SideM);
+		const FContext Context{ Data, *B, SideM, 41.88, -87.63, [](const FVector2d&) { return false; }, [](const FVector2d&) { return false; }, [](const FVector2d&) { return false; } };
+		const TSharedRef<const FGroundPlan> Plan = GroundPlan(Context);
+		int32 Asked[2] = { 0, 0 }, Refused[2] = { 0, 0 }, AsRoad = 0, OnShoulder = 0; // [0] country, [1] town
+		for (const FOsdsRibbon& R : B->Roads.Ribbons)
+		for (int32 s = 0; s < 2; ++s)
+		for (int32 k = 1; k + 1 < R.St.Num(); ++k)
 		{
-			const FVector2d P = At(OsdsRoadSection::EdgeWidthM(Edge) + Past);
-			++Asked[bTown];
-			Refused[bTown] += !Plan->MayStand(P, 0.3, FGroundPlan::OnDrive);
-			AsRoad += Plan->At(P, B->TerrainHeightAt(P)).Owner == EGroundOwner::Street;
+			const FOsdsRibbonStation& St = R.St[k];
+			const FOsdsRibbonSide& Sd = R.Sides[s];
+			const EOsdsRoadEdge Edge = Sd.Edge[k];
+			if (Edge == EOsdsRoadEdge::Kerb || Sd.Edge[k - 1] != Edge || Sd.Edge[k + 1] != Edge || Sd.Cut[k - 1] || Sd.Cut[k] || Sd.Cut[k + 1]) continue;
+			if (FMath::Min(FVector2d::Distance(St.C, FVector2d(CrossX, RuralY)), FVector2d::Distance(St.C, FVector2d(CrossX, TownY))) < 25.0) continue;
+			if (FMath::Min3(St.C.X, St.C.Y, FMath::Min(SideM - St.C.X, SideM - St.C.Y)) < 10.0) continue;
+			const bool bTown = Edge == EOsdsRoadEdge::Town;
+			auto At = [&](double Out) { return St.C + St.R * ((s == 0 ? -1.0 : 1.0) * (St.HalfW + Out)); };
+			// Where the rules put a mailbox, a lamp, a stop sign and a road sign.
+			for (const double Past : { 0.18, 0.3, 0.4, 0.6 })
+			{
+				const FVector2d P = At(OsdsRoadSection::EdgeWidthM(Edge) + Past);
+				++Asked[bTown];
+				Refused[bTown] += !Plan->MayStand(P, 0.3, FGroundPlan::OnDrive);
+				AsRoad += Plan->At(P, B->TerrainHeightAt(P)).Owner == EGroundOwner::Street;
+			}
+			if (!bTown) OnShoulder += Plan->MayStand(At(0.6 * OsdsRoadSection::RuralShoulderM));
 		}
-		if (!bTown) OnShoulder += Plan->MayStand(At(0.6 * OsdsRoadSection::RuralShoulderM));
+		AddInfo(FString::Printf(TEXT("country: %d of %d spots refused; town without kerbs: %d of %d; %d lamps, %d stop signs, %d speed limits"),
+			Refused[0], Asked[0], Refused[1], Asked[1], B->LampBasesCm.Num(), B->StopSigns, B->SpeedLimitSigns));
+		TestTrue(TEXT("both kinds of edge were there to ask about"), Asked[0] > 400 && Asked[1] > 400);
+		TestEqual(TEXT("a thing may stand on the verge of a country road"), Refused[0], 0);
+		TestEqual(TEXT("and behind a paved edge in town"), Refused[1], 0);
+		TestEqual(TEXT("neither is the street's"), AsRoad, 0);
+		TestEqual(TEXT("the gravel shoulder still is"), OnShoulder, 0);
+		TestTrue(TEXT("the street of homes is lit"), B->LampBasesCm.Num() >= 3);
+		TestTrue(TEXT("stop signs on the road that crosses"), B->StopSigns >= 2);
 	}
-	AddInfo(FString::Printf(TEXT("country: %d of %d spots refused; town without kerbs: %d of %d; %d lamps, %d stop signs, %d speed limits"),
-		Refused[0], Asked[0], Refused[1], Asked[1], B->LampBasesCm.Num(), B->StopSigns, B->SpeedLimitSigns));
-	TestTrue(TEXT("both kinds of edge were there to ask about"), Asked[0] > 400 && Asked[1] > 400);
-	TestEqual(TEXT("a thing may stand on the verge of a country road"), Refused[0], 0);
-	TestEqual(TEXT("and behind a paved edge in town"), Refused[1], 0);
-	TestEqual(TEXT("neither is the street's"), AsRoad, 0);
-	TestEqual(TEXT("the gravel shoulder still is"), OnShoulder, 0);
-	TestTrue(TEXT("the street of homes is lit"), B->LampBasesCm.Num() >= 3);
-	TestTrue(TEXT("stop signs on the road that crosses"), B->StopSigns >= 2);
 	return true;
 }
 
