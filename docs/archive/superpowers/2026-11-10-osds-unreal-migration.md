@@ -8,7 +8,7 @@
 
 **Tech Stack:** The stable Unreal Engine version installed for this project, Unreal C++, Unreal JSON/asset systems, the existing Bun helper, and existing JSON car definitions and licensed content where their provenance permits reuse.
 
-**Spec:** [2026-11-10-osds-unreal-rewrite-design.md](../specs/2026-11-10-osds-unreal-rewrite-design.md)
+**Spec:** [2026-11-10-osds-unreal-rewrite-design.md](2026-11-10-osds-unreal-rewrite-design.md)
 
 ## Global Constraints
 

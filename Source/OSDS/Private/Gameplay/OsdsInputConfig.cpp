@@ -2,6 +2,8 @@
 
 #include "Gameplay/OsdsInputConfig.h"
 
+#include "Gameplay/OsdsControls.h"
+
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
@@ -126,14 +128,31 @@ UOsdsInputConfig* UOsdsInputConfig::Create(UObject* Outer)
 	Config->SteerKey->AccumulationBehavior = EInputActionAccumulationBehavior::Cumulative;
 
 	Config->DrivingContext = NewObject<UInputMappingContext>(Config, TEXT("IMC_Driving"));
-	for (const FOsdsBindingSpec& Binding : Bindings())
+	Config->MapKeys(OsdsControls::Table());
+	Config->EscapeContext = NewObject<UInputMappingContext>(Config, TEXT("IMC_Escape"));
+	Config->EscapeContext->MapKey(Config->ToggleAtlas, EKeys::Escape);
+	// A key the player changes counts at once, in every config that is alive.
+	OsdsControls::OnChanged().AddUObject(Config, &UOsdsInputConfig::MapPlayerKeys);
+	return Config;
+}
+
+void UOsdsInputConfig::MapPlayerKeys()
+{
+	MapKeys(OsdsControls::Table());
+}
+
+void UOsdsInputConfig::MapKeys(const TArray<FOsdsBindingSpec>& Table)
+{
+	// Both calls ask the input system to build its live mappings again, so a change counts at once.
+	DrivingContext->UnmapAll();
+	for (const FOsdsBindingSpec& Binding : Table)
 	{
-		UInputAction* Action = Config->FindAction(Binding.Action);
+		UInputAction* Action = FindAction(Binding.Action);
 		check(Action);
-		FEnhancedActionKeyMapping& Mapping = Config->DrivingContext->MapKey(Action, Binding.Key);
+		FEnhancedActionKeyMapping& Mapping = DrivingContext->MapKey(Action, Binding.Key);
 		if (Binding.DeadZone > 0.f)
 		{
-			UInputModifierDeadZone* DeadZone = NewObject<UInputModifierDeadZone>(Config->DrivingContext);
+			UInputModifierDeadZone* DeadZone = NewObject<UInputModifierDeadZone>(DrivingContext);
 			DeadZone->LowerThreshold = Binding.DeadZone;
 			DeadZone->UpperThreshold = 1.f;
 			DeadZone->Type = EDeadZoneType::Axial;
@@ -141,14 +160,13 @@ UOsdsInputConfig* UOsdsInputConfig::Create(UObject* Outer)
 		}
 		if (Binding.bNegate)
 		{
-			UInputModifierNegate* Negate = NewObject<UInputModifierNegate>(Config->DrivingContext);
+			UInputModifierNegate* Negate = NewObject<UInputModifierNegate>(DrivingContext);
 			Negate->bX = true;
 			Negate->bY = false;
 			Negate->bZ = false;
 			Mapping.Modifiers.Add(Negate);
 		}
 	}
-	return Config;
 }
 
 UInputAction* UOsdsInputConfig::FindAction(FName Name) const

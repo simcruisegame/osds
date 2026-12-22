@@ -122,6 +122,9 @@ namespace OsdsTrackVenue
 	/** Metres from a point to the nearest racing surface's edge (pit lanes are not racing surfaces), up to ReachM. */
 	OSDS_API double RacingEdgeM(const FOsdsRoadNetwork& Roads, const FVector2d& P, double ReachM = 60.0);
 
+	/** The height a swept stand's section stands on at its front P (tile metres): the ground, but never under the oval's run-off. */
+	OSDS_API double StandBaseM(const FOsdsTileBuild& B, const FVector2d& P);
+
 	/** The stretches of a track ribbon where a run-off belongs beside it without map data: the outside of corners (estimate). */
 	struct FRunOff { TArray<FVector2d> Quad; };
 	OSDS_API TArray<FRunOff> RuleRunOff(const FOsdsRoadNetwork& Roads, const FOsdsVenueTile* Venue);
@@ -140,5 +143,7 @@ namespace OsdsTrackVenue
 	OSDS_API bool MappedOnly();
 
 	struct FCounts { int32 StandColumns = 0, SeatBlocks = 0, StandRuns = 0, Seats = 0, Garages = 0, Walls = 0, Fences = 0, Cars = 0, Campers = 0, Trucks = 0, Props = 0; };
+	/** One run of a swept stand alone, HeightM tall, into the tile's layers (Build does this for every stand; the tests call it). */
+	OSDS_API FCounts BuildStandRun(const OsdsTileDetail::FContext& X, const FStandRun& Run, double HeightM);
 	OSDS_API FCounts Build(const OsdsTileDetail::FContext& X);
 }

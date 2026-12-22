@@ -160,8 +160,7 @@ bool FOsdsStartScreenPadOnlyTest::RunTest(const FString&)
 	const TSharedRef<SOsdsListMenu> Again = OsdsStartScreen::Build(Rows, EOsdsStartRow::Settings, true, [](EOsdsStartRow) {}, []() {});
 	TestTrue(TEXT("back on Settings"), Rows[Again->GetSelected()].Row == EOsdsStartRow::Settings);
 
-	// The setting is the last row of Settings.
-	TestTrue(TEXT("Settings can turn the screen off"), SOsdsPauseMenu::Rows(3).Last().Row == EOsdsMenuRow::StartScreen);
+	TestTrue(TEXT("Settings can turn the screen off"), SOsdsPauseMenu::Rows(3).ContainsByPredicate([](const SOsdsPauseMenu::FRowInfo& R) { return R.Row == EOsdsMenuRow::StartScreen; }));
 	return true;
 }
 

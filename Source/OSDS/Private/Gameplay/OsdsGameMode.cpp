@@ -29,6 +29,7 @@
 #include "Live/OsdsNeuralDetail.h"
 #include "World/OsdsGroundUpscale.h"
 #include "Live/OsdsSavedPlaces.h"
+#include "Async/Async.h"
 #include "Misc/CommandLine.h"
 #include "Vehicle/OsdsCarPicker.h"
 #include "Misc/Parse.h"
@@ -39,17 +40,26 @@
 #include "Vehicle/OsdsVehicleMovementComponent.h"
 #include "Misc/App.h"
 #include "Presentation/OsdsCarAssets.h"
+#include "Presentation/OsdsCarMirror.h"
+#include "Presentation/OsdsCarClock.h"
+#include "Presentation/OsdsCarMaterialLibrary.h"
+#include "Presentation/OsdsCarTextures.h"
+#include "Presentation/OsdsLowBeamPattern.h"
 #include "World/OsdsWorldTile.h"
 #include "World/OsdsBridges.h"
 #include "World/OsdsGuardRails.h"
+#include "World/OsdsHitch.h"
 #include "World/OsdsRegionalTerrain.h"
 #include "World/OsdsSignals.h"
 #include "World/OsdsStartPick.h"
+#include "World/OsdsTileBuilder.h"
 #include "World/OsdsTrees.h"
 #include "World/OsdsGrassField.h"
 #include "Presentation/OsdsCarAssets.h"
 #include "World/OsdsWorldStreamer.h"
 #include "World/OsdsWorldSubsystem.h"
+
+#include <atomic>
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsDrive, Log, All);
 
@@ -99,6 +109,25 @@ namespace
 		return bConfigDefault && !GIsAutomationTesting;
 	}
 }
+
+/** One search for the start place: what it reads, then what it found (read only once bDone). */
+struct AOsdsGameMode::FStartSearch
+{
+	TArray<TSharedPtr<FOsdsTileBuild>> Keep;
+	TArray<FOsdsStartTile> Tiles;
+	FString RoadName;
+	FVector NearCm = FVector::ZeroVector;
+	double NamedRadiusM = 0.0, AnyRadiusM = 0.0, PreferredYawDeg = 0.0;
+
+	/** On the named road (bNamed), and on any road (bAny): searched when there is no name or nothing on it. */
+	bool bNamed = false, bAny = false;
+	TArray<FOsdsStartPose> Named, Any;
+	FString WhyNoneNamed, WhyNoneAny;
+	double Ms = 0.0;
+	/** How far the world's origin moved since the search began (game thread only): added to what it found. */
+	FVector MovedCm = FVector::ZeroVector;
+	std::atomic<bool> bDone{ false };
+};
 
 AOsdsGameMode::AOsdsGameMode()
 {
@@ -447,6 +476,8 @@ void AOsdsGameMode::BeginTravel(const FOsdsPlace& Place, bool bRestartWorld)
 	CurrentPlace = Place;
 	StartRoadName = Place.Street;
 	bCarPlaced = false;
+	Settle.Cancel();
+	StartSearch.Reset(); // a search under way ends on its own copy of the old tiles
 	bHasDriveStart = false;
 	if (bRestartWorld) bContinuing = false;
 	if (bRestartWorld)
@@ -494,6 +525,7 @@ void AOsdsGameMode::HoldPlayers()
 		PendingPlayers.AddUnique(Player);
 	}
 	bCarPlaced = false;
+	Settle.Cancel();
 }
 
 void AOsdsGameMode::TravelTo(const FOsdsPlace& Place)
@@ -648,6 +680,11 @@ void AOsdsGameMode::RestartPlayer(AController* NewPlayer)
 AOsdsGameMode::FLoading AOsdsGameMode::GetLoading() const
 {
 	FLoading L;
+	if (IsSettling())
+	{
+		L.Fraction = 1.f;
+		return L;
+	}
 	FOsdsNeuralDetail& Neural = FOsdsNeuralDetail::Get();
 	const int32 Tiles = Streamer.IsValid() ? Streamer->NumTiles() : 0, Missing = Streamer.IsValid() ? Streamer->NumHeldMissing() : 0;
 	const float Roads = FMath::Clamp(static_cast<float>(Tiles) / FMath::Max(9, Tiles + Missing), 0.f, 1.f);
@@ -691,6 +728,37 @@ void AOsdsGameMode::UpdateLoadingMessage()
 	}
 }
 
+bool AOsdsGameMode::LaunchStartSearch(const AOsdsWorldStreamer& Stream, double NamedRadiusM, double AnyRadiusM, double PreferredYawDeg)
+{
+	const TSharedPtr<FStartSearch, ESPMode::ThreadSafe> Search = MakeShared<FStartSearch, ESPMode::ThreadSafe>();
+	if (!GThreadPool || !Stream.ShareStartTiles(Search->Tiles, Search->Keep)) return false;
+	Search->RoadName = StartRoadName;
+	Search->NearCm = StartCm;
+	Search->NamedRadiusM = NamedRadiusM;
+	Search->AnyRadiusM = AnyRadiusM;
+	Search->PreferredYawDeg = PreferredYawDeg;
+	StartSearch = Search;
+	// First in the queue: tiles further out may still be building.
+	AsyncPool(*GThreadPool, [Search]()
+	{
+		const double Before = FPlatformTime::Seconds();
+		FStartSearch& S = *Search;
+		if (!S.RoadName.IsEmpty())
+		{
+			S.Named = OsdsStartPick::Candidates(S.Tiles, S.RoadName, S.NearCm, S.NamedRadiusM, S.PreferredYawDeg, 24, &S.WhyNoneNamed);
+			S.bNamed = true;
+		}
+		if (S.Named.IsEmpty())
+		{
+			S.Any = OsdsStartPick::Candidates(S.Tiles, FString(), S.NearCm, S.AnyRadiusM, S.PreferredYawDeg, 24, &S.WhyNoneAny);
+			S.bAny = true;
+		}
+		S.Ms = (FPlatformTime::Seconds() - Before) * 1000.0;
+		S.bDone.store(true, std::memory_order_release);
+	}, nullptr, EQueuedWorkPriority::Highest);
+	return true;
+}
+
 bool AOsdsGameMode::TryPlacePendingPlayers()
 {
 	PendingPlayers.RemoveAll([](const TWeakObjectPtr<AController>& Weak) { return !Weak.IsValid(); });
@@ -710,7 +778,8 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 	const bool bFirstPlacement = !bCarPlaced;
 	if (bFirstPlacement && PhotosBefore == INDEX_NONE) PhotosBefore = FOsdsNeuralDetail::Get().NumDone() + OsdsGroundUpscale::NumDone();
 	Stream->HoldRoadTops();
-	if (bFirstPlacement)
+	// Once the search for the start place runs, the wait for the tiles is over.
+	if (bFirstPlacement && !StartSearch.IsValid())
 	{
 		Stream->SetFocus(StartCm, FVector::ZeroVector);
 		if (CurrentPlace.bHasBearing) Stream->StartHeading = FVector2d(FMath::Sin(FMath::DegreesToRadians(CurrentPlace.BearingDeg)), -FMath::Cos(FMath::DegreesToRadians(CurrentPlace.BearingDeg)));
@@ -726,6 +795,12 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 		bool bModelsReady = true;
 		if (bStartCarBuilt)
 		{
+			// Every material a car can need, now and not at the first car that needs it: in the editor build making one redraws
+			// the whole world (the first Model 3 in traffic made the mirror's and froze Daytona for 0.3 to 0.4 s, trace of 2026-12-21, #280).
+			for (const EOsdsCarMaster Master : { EOsdsCarMaster::Opaque, EOsdsCarMaster::Masked, EOsdsCarMaster::Glass, EOsdsCarMaster::Ghost }) OsdsCarMaterials::GetMaster(Master);
+			OsdsCarMirror::Get();
+			OsdsCarClock::Get();
+			OsdsCarScreen::Get();
 			const TArray<FString> Models = OsdsParkedCars::AllCarIds();
 			// Each model only once its worker-thread part is done: Get would otherwise wait for it on
 			// the game thread (the Miata: 29 s with the window not answering).
@@ -738,7 +813,14 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 					FPlatformTime::Seconds() - ModelStart, ModelError.IsEmpty() ? TEXT("") : *(TEXT(": ") + ModelError));
 				++PrebuiltModels;
 			}
-			bModelsReady = PrebuiltModels >= Models.Num();
+			// The player's car's pictures, about 8 ms a frame (at least one): the car took 85 to 116 ms for 12 of them in the frame
+			// that placed it (the ovals of 2026-12-22).
+			for (const double PicturesStart = FPlatformTime::Seconds(); !StartPictures.IsEmpty() && FPlatformTime::Seconds() - PicturesStart < 0.008; )
+			{
+				const FCarPicture Next = StartPictures.Pop();
+				OsdsCarMaterials::LoadTexture(Next.File, Next.bSRGB, Next.bNormalMap);
+			}
+			bModelsReady = PrebuiltModels >= Models.Num() && OsdsParkedCars::ArePicturesReady() && StartPictures.IsEmpty();
 		}
 		else
 		{
@@ -755,7 +837,18 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 			bStartCarBuilt = true;
 			const double Before = FPlatformTime::Seconds();
 			FString Error;
-			if (!CarId.IsEmpty()) OsdsCarAssets::Get(CarId, Error);
+			const TSharedPtr<FOsdsBuiltCar> StartCar = CarId.IsEmpty() ? nullptr : OsdsCarAssets::Get(CarId, Error);
+			// What attaching the car would load in the frame that places it: its pictures (a few a frame, above), and the
+			// low beams' pattern, a material that the editor build makes, which redraws the whole world.
+			StartPictures.Reset();
+			if (StartCar.IsValid())
+			{
+				for (const OsdsCarTextures::FWanted& Picture : OsdsCarTextures::PicturesOf(*StartCar))
+				{
+					StartPictures.Add({ Picture.File, Picture.Kind == OsdsCarTextures::EKind::Colour, Picture.Kind == OsdsCarTextures::EKind::Normal });
+				}
+			}
+			OsdsLowBeamPattern::Get();
 			UE_LOG(LogOsdsDrive, Display, TEXT("The car's model (%s) built while %d start tiles load: %.1f s"), *CarId, Stream->NumTilesInFlight(), FPlatformTime::Seconds() - Before);
 		}
 		// A race track: its whole course, so no lap runs off the end of the built ground.
@@ -811,6 +904,35 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 	const double PreferredYaw = CurrentPlace.bHasBearing ? OsdsPlaces::BearingToYawDeg(CurrentPlace.BearingDeg) : TNumericLimits<double>::Max();
 	const double NamedRadiusM = CurrentPlace.bLoose ? 125.0 : StartSearchRadiusM;
 	const double AnyRadiusM = CurrentPlace.bLoose ? 30.0 : StartSearchRadiusM;
+	// The search for the start place takes up to half a second in a city: on a worker, on the tiles of this frame, while the
+	// loading screen goes on drawing. The car is placed in the frame its result is there.
+	TSharedPtr<FStartSearch, ESPMode::ThreadSafe> Search;
+	if (bFirstPlacement)
+	{
+		if (!StartSearch.IsValid())
+		{
+			if (LaunchStartSearch(*Stream, NamedRadiusM, AnyRadiusM, PreferredYaw)) return false;
+		}
+		else if (!StartSearch->bDone.load(std::memory_order_acquire))
+		{
+			UpdateLoadingMessage();
+			return false;
+		}
+		else
+		{
+			Search = StartSearch;
+			StartSearch.Reset();
+			for (TArray<FOsdsStartPose>* List : { &Search->Named, &Search->Any })
+			{
+				for (FOsdsStartPose& Pose : *List)
+				{
+					Pose.LocationCm += Search->MovedCm;
+					for (FVector& Check : Pose.CheckCm) Check += Search->MovedCm;
+				}
+			}
+			UE_LOG(LogOsdsDrive, Display, TEXT("Start pick: %d tiles searched on a worker in %.0f ms"), Search->Tiles.Num(), Search->Ms);
+		}
+	}
 	FVector Ground = StartCm;
 	FVector GroundNormal = FVector::UpVector;
 	FRotator Heading = CurrentPlace.bHasBearing ? FRotator(0.0, PreferredYaw, 0.0) : FRotator::ZeroRotator;
@@ -820,9 +942,13 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 	// none passes, the nearest-road rule as before.
 	auto PickStart = [&](const FString& Name, double RadiusM) -> bool
 	{
+		OSDS_HITCH_SCOPE("start pick");
 		bStartByNearestRoad = false;
 		FString WhyNone;
-		const TArray<FOsdsStartPose> Picks = Stream->FindStartCandidates(Name, StartCm, RadiusM, PreferredYaw, &WhyNone);
+		const bool bSearched = Search.IsValid() && (Name.IsEmpty() ? Search->bAny : Search->bNamed);
+		if (bSearched) WhyNone = Name.IsEmpty() ? Search->WhyNoneAny : Search->WhyNoneNamed;
+		const TArray<FOsdsStartPose> Picks = bSearched ? (Name.IsEmpty() ? Search->Any : Search->Named)
+			: Stream->FindStartCandidates(Name, StartCm, RadiusM, PreferredYaw, &WhyNone);
 		// Never silent: a start by the old nearest-road rule is the fault the release test sees
 		// (Welch, WV, nose at the bank, when the pick saw no road faces on installed tiles).
 		if (Picks.IsEmpty())
@@ -852,12 +978,17 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 			UE_LOG(LogOsdsDrive, Display, TEXT("Start: %.0f m from the start point, %.0f m of road ahead"), Pick.DistanceM, Pick.AheadM);
 			return true;
 		}
+		bStartByNearestRoad = true;
 		if (!Picks.IsEmpty())
 		{
 			UE_LOG(LogOsdsDrive, Warning, TEXT("OSDS START FALLBACK: start pick found no candidate the ground trace confirms (%d left out); the nearest-road rule places the car"), Picks.Num());
+			// What FindRoadPoseFacing would answer after the same search again: its first pick.
+			Ground = Picks[0].LocationCm;
+			Heading = Picks[0].Rotation;
+			return true;
 		}
-		bStartByNearestRoad = true;
-		return Stream->FindRoadPoseFacing(Name, StartCm, RadiusM, PreferredYaw, Ground, Heading);
+		// The start rules have just answered with nothing: straight to the nearest station.
+		return Stream->FindRoadPoseFacing(Name, StartCm, RadiusM, PreferredYaw, Ground, Heading, true);
 	};
 	bStartByNearestRoad = false;
 	const bool bNamed = !StartRoadName.IsEmpty() && PickStart(StartRoadName, NamedRadiusM);
@@ -923,7 +1054,7 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 				if (AOsdsPlayerController* SimPlayer = Cast<AOsdsPlayerController>(Player))
 				{
 					SimPlayer->ShowMessage(!StartNote.IsEmpty() ? StartNote
-						: FString::Printf(TEXT("%s  ·  RT or W to accelerate  ·  / or Menu to go somewhere else"), *CurrentPlace.Title), 6.f);
+						: FString::Printf(TEXT("%s  ·  %s"), *CurrentPlace.Title, *SimPlayer->GetDriveOffHint()), 6.f);
 				}
 				(void)Pawn;
 			}
@@ -931,6 +1062,7 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 	}
 	PendingPlayers.Reset();
 	bCarPlaced = true;
+	if (bFirstPlacement) Settle.Begin();
 	Stream->SetStartBoost(false);
 	StartChain.Reset();
 	bStartLaunch = false;
@@ -1036,10 +1168,16 @@ APawn* AOsdsGameMode::SpawnVehicleAt(AController* Player, const FVector& GroundC
 		{
 			return nullptr;
 		}
-		Vehicle->SetCarDefinition(Car);
-		Vehicle->FinishSpawning(Vehicle->BodyTransformForGroundPose(GroundCm + FVector(0.0, 0.0, SpawnLiftCm),
-			static_cast<float>(Heading.Yaw), GroundNormal));
-		Vehicle->AttachCarModel();
+		{
+			OSDS_HITCH_SCOPE("car spawn");
+			Vehicle->SetCarDefinition(Car);
+			Vehicle->FinishSpawning(Vehicle->BodyTransformForGroundPose(GroundCm + FVector(0.0, 0.0, SpawnLiftCm),
+				static_cast<float>(Heading.Yaw), GroundNormal));
+		}
+		{
+			OSDS_HITCH_SCOPE("car model");
+			Vehicle->AttachCarModel();
+		}
 		Pawn = Vehicle;
 	}
 	else if (PawnClass)
@@ -1050,11 +1188,20 @@ APawn* AOsdsGameMode::SpawnVehicleAt(AController* Player, const FVector& GroundC
 	}
 	if (Pawn)
 	{
+		OSDS_HITCH_SCOPE("car possess");
 		Player->SetControlRotation(Heading);
 		Player->Possess(Pawn);
 		FinishRestartPlayer(Player, Heading);
 	}
 	return Pawn;
+}
+
+void AOsdsGameMode::CoverFirstView()
+{
+	// The sport jet has no loading screen; without a placed car the placement starts the wait itself.
+	if (!bWorldDrive || !bCarPlaced || bSportJet) return;
+	Settle.Begin();
+	UE_LOG(LogOsdsDrive, Display, TEXT("The start screen closed: the loading screen covers the first frames of the world"));
 }
 
 void AOsdsGameMode::Tick(float DeltaSeconds)
@@ -1066,6 +1213,11 @@ void AOsdsGameMode::Tick(float DeltaSeconds)
 	}
 	const UGameViewportClient* Viewport = GetWorld()->GetGameViewport();
 	FOsdsNeuralDetail::Get().bFrameIsFree = !bCarPlaced || (Viewport && Viewport->bDisableWorldRendering);
+	if (Settle.Step(FPlatformTime::Seconds()))
+	{
+		UE_LOG(LogOsdsDrive, Display, TEXT("The loading screen went %.2f s after the car was placed or the start screen closed: %d frames, the longest %.0f ms, %s"),
+			Settle.WaitedS(), Settle.Frames, Settle.LongestMs, Settle.IsCalm() ? TEXT("then calm") : TEXT("still not calm (the cap)"));
+	}
 	if (!PendingPlayers.IsEmpty())
 	{
 		TryPlacePendingPlayers();
@@ -1096,6 +1248,7 @@ void AOsdsGameMode::Tick(float DeltaSeconds)
 void AOsdsGameMode::HandleRebased(const FVector& OffsetCm)
 {
 	StartCm += OffsetCm;
+	if (StartSearch.IsValid()) StartSearch->MovedCm += OffsetCm;
 	DriveStartCm += OffsetCm;
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{

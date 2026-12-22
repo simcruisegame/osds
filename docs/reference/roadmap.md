@@ -2,8 +2,8 @@
 
 All the details. The short page with pictures: [roadmap.md](../roadmap.md).
 
-- **Out now: 4.1.** What shipped is in the [changelog](../../CHANGELOG.md).
-- **Next: 4.2.** An in-game **Check for updates** button, cars that react when you hit them, smoother road joins, and more cars with clean models.
+- **Out now: 4.3.** What shipped is in the [changelog](../../CHANGELOG.md).
+- **Next:** one release each quarter. We are thinking about cars that react when you hit them, and more cars with clean models. Every pull request that benefits everyone is welcome.
 - **Later:** a garage (rims, tyres, colours), qualifying before a race, and places that load faster the second time.
 - **Open work** is in the [GitHub issues](https://github.com/simcruisegame/osds/issues).
 - **Older plans** are in [docs/archive/](../archive/) and [docs/team/cycles/](../team/cycles/).

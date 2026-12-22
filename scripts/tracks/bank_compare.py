@@ -46,9 +46,9 @@ def main():
         sb = lambda r: float(r['steep_bank_deg']) if r.get('steep_bank_deg') not in (None, '') else float(r['bank_deg'])
         # A turn's own figure: the 90th percentile of its sites (entry and exit are still easing in).
         lt = p90([sb(r) for r in clean if turn(r)])
-        # Front and back straights: within a quarter lap of the start/finish line, as OsdsTracks reads the figures.
+        # Front and back straights: within a quarter lap of bank_at (or the start/finish line), as OsdsTracks reads the figures.
         lap = float(rows[-1]['s_m']) if rows else 1.0
-        sla, slo = t['start']
+        sla, slo = t.get('bank_at', t['start'])
         s0 = float(min(rows, key=lambda r: (float(r['lat']) - sla) ** 2 + ((float(r['lon']) - slo) * math.cos(math.radians(sla))) ** 2)['s_m']) if rows else 0.0
         front = lambda r: min(abs(float(r['s_m']) - s0), lap - abs(float(r['s_m']) - s0)) < lap / 4
         lf = med([float(r['bank_deg']) for r in clean if straight(r) and front(r)]) if t['kind'] == 'oval' else None

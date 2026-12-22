@@ -3,17 +3,36 @@
 #include "World/OsdsTracks.h"
 
 #include "Dom/JsonObject.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsTileData.h"
+#include "World/OsdsTransitions.h"
 #include "HAL/PlatformMisc.h"
 #include "Misc/Crc.h"
 
 namespace
 {
+	// Off (4.3) until OSDS.Network.Tracks.AcrossSteps passes with it on: the first version of these rules left a
+	// 13 cm lip at Bristol's bottom edge (docs/transitions.md, Paved joins, rule 7).
+	TAutoConsoleVariable<int32> CVarOvalRules(TEXT("osds.World.OvalRules"), 0,
+		TEXT("1: on a banked oval only the lap owns the ground; pit links, road courses and streets yield to it. 0 (default): as in 4.2. Read when a Tile is built."));
+
+	// #289: the shelf is part of the source ground (OsdsTileBuilder::ShelveOval), laid before anything is built. It comes
+	// from the bundled heights alone, so a Tile's edge gets it in both Tiles, and roads and buildings beside the wall stand
+	// on it. Laid on the finished ground instead, it had a notch at every Seam and left them in pits.
+	TAutoConsoleVariable<int32> CVarOvalShelf(TEXT("osds.World.OvalShelf"), 1,
+		TEXT("1 (default): outside a banked oval's wall the ground stays level to the stands, then eases down to the ground there. 0: the run-off's fill alone, as in 4.2. Read when a Tile is built."));
+
+	// Off in 4.3: not yet seen in the game.
+	TAutoConsoleVariable<int32> CVarOvalApron(TEXT("osds.World.OvalApron"), 0,
+		TEXT("Pave the apron inside a banked oval's bottom edge, in new tiles (needs osds.World.SeamWeb.Tracks): 0 off, 1 on."));
+	// No track's apron width is in data/tracks. Within ApronGroundM (8 m), where the ground holds the oval's surface fully (estimate).
+	constexpr double OvalApronWidthM = 6.0;
+
 	double Smooth01(double T)
 	{
 		T = FMath::Clamp(T, 0.0, 1.0);
@@ -94,6 +113,8 @@ TArray<FOsdsTrack> OsdsTracks::Parse(const FString& Json, FString* OutError)
 		if (!ReadLatLon(O, TEXT("start"), T.StartLon, T.StartLat)) continue;
 		O->TryGetStringField(TEXT("place"), T.Place);
 		O->TryGetStringField(TEXT("note"), T.Note);
+		O->TryGetStringArrayField(TEXT("never_shown_names"), T.HiddenNames);
+		O->TryGetStringArrayField(TEXT("never_shown_search"), T.HiddenSearch);
 		O->TryGetStringField(TEXT("street"), T.Street);
 		const FString Kind = O->GetStringField(TEXT("kind"));
 		T.Kind = Kind == TEXT("oval") ? EOsdsTrackKind::Oval : Kind == TEXT("street") ? EOsdsTrackKind::Street : EOsdsTrackKind::Road;
@@ -141,11 +162,14 @@ TArray<FOsdsTrack> OsdsTracks::Parse(const FString& Json, FString* OutError)
 				if (LL.Num() == 2) T.CourseLonLat.Add(FVector2d(LL[1]->AsNumber(), LL[0]->AsNumber()));
 			}
 		}
+		FString BoundsLine;
+		T.bYellowInsideLine = O->TryGetStringField(TEXT("out_of_bounds_line"), BoundsLine) && BoundsLine == TEXT("yellow");
 		const TArray<TSharedPtr<FJsonValue>>* Loop = nullptr;
 		if (O->TryGetNumberField(TEXT("bank_turn_deg"), T.BankTurnDeg) && O->TryGetArrayField(TEXT("loop"), Loop) && Loop->Num() >= 8)
 		{
 			O->TryGetNumberField(TEXT("bank_front_deg"), T.BankFrontDeg);
 			O->TryGetNumberField(TEXT("bank_back_deg"), T.BankBackDeg);
+			if (FVector2d At; ReadLatLon(O, TEXT("bank_at"), At.X, At.Y)) T.BankFrontLonLat = At;
 			// Progressive banking, [bottom, top] in degrees: the spread across the surface.
 			auto ReadSpread = [&O](const TCHAR* Field, double& OutSpread)
 			{
@@ -258,6 +282,44 @@ const FOsdsTrack* OsdsTracks::Near(double LonDeg, double LatDeg)
 	return Best;
 }
 
+const FOsdsTrack* OsdsTracks::At(double LonDeg, double LatDeg)
+{
+	// Past the racing surface's edge: the mapped line and the curated one differ by a metre or two, and an apron (estimate).
+	constexpr double MarginM = 5.0;
+	// Two layouts over one stretch (an oval and its road course) are as near as each other: the first listed keeps it.
+	constexpr double SameLineM = 3.0;
+	const double Kx = 111320.0 * FMath::Cos(FMath::DegreesToRadians(LatDeg)), Ky = 110540.0;
+	const FOsdsTrack* Best = nullptr;
+	const FOsdsTrack* Around = nullptr;
+	double BestM = TNumericLimits<double>::Max();
+	ForEachRaceTrack([&](const FOsdsTrack& T)
+	{
+		const TArray<FVector2d>& C = T.CourseLonLat;
+		if (!T.IsRaceway() || C.Num() < 3) return;
+		if (FMath::Square((T.CentreLon - LonDeg) * Kx) + FMath::Square((T.CentreLat - LatDeg) * Ky) > FMath::Square(TrackReachM)) return;
+		double Nearest = TNumericLimits<double>::Max();
+		bool bInside = false;
+		for (int32 i = 0; i < C.Num(); ++i)
+		{
+			const FVector2d& P = C[i];
+			const FVector2d& Q = C[(i + 1) % C.Num()];
+			const FVector2d A((P.X - LonDeg) * Kx, (P.Y - LatDeg) * Ky), B((Q.X - LonDeg) * Kx, (Q.Y - LatDeg) * Ky);
+			Nearest = FMath::Min(Nearest, FMath::ClosestPointOnSegment2D(FVector2d::ZeroVector, A, B).Size());
+			if ((A.Y > 0.0) != (B.Y > 0.0) && A.X - A.Y * (B.X - A.X) / (B.Y - A.Y) > 0.0) bInside = !bInside;
+		}
+		if (Nearest <= 0.5 * (T.WidthM > 0.0 ? T.WidthM : 14.0) + MarginM)
+		{
+			if (T.Id == Chosen()) Nearest = -1.0e6;
+			if (Nearest < BestM - SameLineM || !Best) { BestM = Nearest; Best = &T; }
+		}
+		else if (bInside && T.Kind == EOsdsTrackKind::Oval && !Around)
+		{
+			Around = &T;
+		}
+	});
+	return Best ? Best : Around;
+}
+
 namespace
 {
 	FString& ChosenTrackId()
@@ -298,11 +360,126 @@ TSet<FIntPoint> OsdsTracks::CourseTiles(const FOsdsTrack& Track, double MarginM)
 	return Out;
 }
 
+namespace
+{
+	/** A text as words: lower case, every other mark one space, a space at each end, so " road america " is found only whole.
+	 *  With bCommas a comma is a word of its own. */
+	FString TrackWords(const FString& Text, bool bCommas = false)
+	{
+		FString Out = TEXT(" ");
+		for (const TCHAR Ch : Text)
+		{
+			if (FChar::IsAlnum(Ch)) Out.AppendChar(FChar::ToLower(Ch));
+			else if (bCommas && Ch == TEXT(',')) Out.Append(Out.EndsWith(TEXT(" ")) ? TEXT(", ") : TEXT(" , "));
+			else if (!Out.EndsWith(TEXT(" "))) Out.AppendChar(TEXT(' '));
+		}
+		if (!Out.EndsWith(TEXT(" "))) Out.AppendChar(TEXT(' '));
+		return Out;
+	}
+
+	/** Every curated track's hidden names as words, the longest first. */
+	const TArray<TPair<FString, const FOsdsTrack*>>& HiddenTrackNames()
+	{
+		static const TArray<TPair<FString, const FOsdsTrack*>> Names = []()
+		{
+			TArray<TPair<FString, const FOsdsTrack*>> Out;
+			for (const FOsdsTrack& T : OsdsTracks::All()) for (const FString& Name : T.HiddenNames) Out.Emplace(TrackWords(Name), &T);
+			Out.StableSort([](const TPair<FString, const FOsdsTrack*>& A, const TPair<FString, const FOsdsTrack*>& B) { return A.Key.Len() > B.Key.Len(); });
+			return Out;
+		}();
+		return Names;
+	}
+}
+
+const FOsdsTrack* OsdsTracks::Named(const FString& Text)
+{
+	if (Text.IsEmpty()) return nullptr;
+	const FString Words = TrackWords(Text, true);
+	for (const TPair<FString, const FOsdsTrack*>& Name : HiddenTrackNames())
+	{
+		const int32 At = Words.Find(Name.Key, ESearchCase::CaseSensitive);
+		if (At == INDEX_NONE) continue;
+		// The word after the name: a street of its own, not the track. After a comma it is another part ("..., St. Clair").
+		const FString Rest = Words.Mid(At + Name.Key.Len());
+		FString Next;
+		Rest.Split(TEXT(" "), &Next, nullptr);
+		static const TSet<FString> StreetWords = { TEXT("drive"), TEXT("dr"), TEXT("boulevard"), TEXT("blvd"), TEXT("street"), TEXT("st"), TEXT("avenue"),
+			TEXT("ave"), TEXT("lane"), TEXT("ln"), TEXT("way"), TEXT("parkway"), TEXT("pkwy"), TEXT("highway"), TEXT("hwy"), TEXT("rd") };
+		if (StreetWords.Contains(Next) || (Next == TEXT("road") && !Rest.StartsWith(TEXT("road course ")))) return nullptr;
+		return Name.Value;
+	}
+	return nullptr;
+}
+
+bool OsdsTracks::IsOldName(const FString& Text)
+{
+	const FString Words = TrackWords(Text);
+	for (const FOsdsTrack& T : All())
+	{
+		for (const TArray<FString>* Names : { &T.HiddenNames, &T.HiddenSearch })
+		{
+			for (const FString& Name : *Names) if (TrackWords(Name) == Words) return true;
+		}
+	}
+	return false;
+}
+
+FString OsdsTracks::Shown(const FString& MapName)
+{
+	const FOsdsTrack* Track = Named(MapName);
+	return Track ? Track->Place : MapName;
+}
+
+FString OsdsTracks::ShownTitle(const FString& Title)
+{
+	const FOsdsTrack* Track = Named(Title);
+	return Track ? Track->Name : Title;
+}
+
+TArray<const FOsdsTrack*> OsdsTracks::Search(const FString& Query)
+{
+	TArray<const FOsdsTrack*> Out;
+	const FString Q = TrackWords(Query);
+	if (Q.Len() < 5) return Out;  // three letters at least
+	// Whole matches first, then the start of a name ("Talladega", "Bristol"), then a name with more after it.
+	TArray<const FOsdsTrack*> Starts, Longer;
+	for (const FOsdsTrack& T : All())
+	{
+		TArray<FString> Keys = { T.Name, T.Place, T.Id };
+		Keys.Append(T.HiddenNames);
+		Keys.Append(T.HiddenSearch);
+		bool bWhole = false, bStart = false;
+		for (const FString& Key : Keys)
+		{
+			const FString K = TrackWords(Key);
+			bWhole |= K == Q;
+			bStart |= Q.Len() >= 6 && K.StartsWith(Q, ESearchCase::CaseSensitive);
+		}
+		if (bWhole) Out.Add(&T);
+		else if (bStart) Starts.Add(&T);
+	}
+	if (const FOsdsTrack* T = Named(Query); T && !Out.Contains(T) && !Starts.Contains(T)) Longer.Add(T);
+	Out.Append(Starts);
+	Out.Append(Longer);
+	return Out;
+}
+
+FString OsdsTracks::Detail(const FOsdsTrack& Track)
+{
+	if (Track.Kind == EOsdsTrackKind::Street) return TEXT("Street course");
+	if (Track.Kind == EOsdsTrackKind::Road) return TEXT("Road course");
+	return Track.bBanked ? FString::Printf(TEXT("Oval, banked %s° in the turns"), *FString::SanitizeFloat(Track.BankTurnDeg, 0)) : FString(TEXT("Oval"));
+}
+
 FOsdsPlace OsdsTracks::ToPlace(const FOsdsTrack& Track)
 {
-	const FString Title = FString::Printf(TEXT("%s · %s"), *Track.Name, *Track.Place);
-	return FOsdsPlace::Make(Track.StartLon, Track.StartLat, Title, Track.IsRaceway() ? FString(RacewayStreet) : Track.Street,
+	// What kind of track, unless the name says it already.
+	const TCHAR* Kind = Track.Kind == EOsdsTrackKind::Oval ? TEXT("Oval") : Track.Kind == EOsdsTrackKind::Street ? TEXT("Street course") : TEXT("Road course");
+	const FString Title = Track.Name.EndsWith(TEXT(")")) ? Track.Name : FString::Printf(TEXT("%s · %s"), *Track.Name, Kind);
+	FOsdsPlace Place = FOsdsPlace::Make(Track.StartLon, Track.StartLat, Title, Track.IsRaceway() ? FString(RacewayStreet) : Track.Street,
 		Track.bHasBearing ? Track.BearingDeg : -1.0);
+	Place.TrackId = Track.Id;
+	return Place;
 }
 
 bool OsdsTracks::MakeFrame(const FOsdsTrack& Track, const FIntPoint& TileId, double TileSizeM, FOsdsTrackFrame& Out)
@@ -403,11 +580,13 @@ bool OsdsTracks::MakeFrame(const FOsdsTrack& Track, const FIntPoint& TileId, dou
 	}
 	Out.StartM = Local(Track.StartLon, Track.StartLat);
 	Out.CentreM = Local(Track.CentreLon, Track.CentreLat);
-	int32 StartK = 0;
-	for (int32 k = 0; k < N; ++k) if (FVector2d::DistSquared(Out.Loop[k], Out.StartM) < FVector2d::DistSquared(Out.Loop[StartK], Out.StartM)) StartK = k;
+	const FVector2d FrontLonLat = Track.BankFrontAt(), FrontM = Local(FrontLonLat.X, FrontLonLat.Y);
+	int32 FrontK = 0;
+	for (int32 k = 0; k < N; ++k) if (FVector2d::DistSquared(Out.Loop[k], FrontM) < FVector2d::DistSquared(Out.Loop[FrontK], FrontM)) FrontK = k;
 	const FVector2d First = Out.Loop[0];
 	Out.Loop.Add(First);
 	for (const FVector2d& P : Out.Loop) Out.Bounds += P;
+	for (int32 k = 0; k < N; ++k) Out.MaxSegmentM = FMath::Max(Out.MaxSegmentM, FVector2d::Distance(Out.Loop[k], Out.Loop[k + 1]));
 
 	Out.BankDegrees.Reserve(N);
 	if (!Track.BankProfileDeg.IsEmpty())
@@ -415,7 +594,7 @@ bool OsdsTracks::MakeFrame(const FOsdsTrack& Track, const FIntPoint& TileId, dou
 		const int32 Count = Track.BankProfileDeg.Num();
 		for (int32 Index = 0; Index < N; ++Index)
 		{
-			const double Station = static_cast<double>((Index + N - StartK) % N) * Count / N;
+			const double Station = static_cast<double>((Index + N - FrontK) % N) * Count / N;
 			const int32 Sample = FMath::FloorToInt(Station);
 			Out.BankDegrees.Add(FMath::Lerp(Track.BankProfileDeg[Sample],
 				Track.BankProfileDeg[(Sample + 1) % Count], Station - Sample));
@@ -439,7 +618,7 @@ bool OsdsTracks::MakeFrame(const FOsdsTrack& Track, const FIntPoint& TileId, dou
 	// Full turn banking from 3/4 of the tightest curvature, none under 3/10: a tri-oval's dogleg
 	// keeps nearly its frontstretch figure, the turns their own (both shares are estimates).
 	for (double& Curvature : K) Curvature = KMax > 1e-6 ? Smooth01((Curvature / KMax - 0.3) / 0.45) : 0.0;
-	// The front half: within a quarter of the loop's length of the start/finish line, along the loop
+	// The front half: within a quarter of the loop's length of BankFrontAt, along the loop
 	// (the frontstretch and half of each turn; the turns take their own figure anyway).
 	// Filter both weights around the closed loop. This removes the discontinuity between the
 	// front and back halves and softens tight curvature changes in the mapped centerline.
@@ -464,7 +643,7 @@ bool OsdsTracks::MakeFrame(const FOsdsTrack& Track, const FIntPoint& TileId, dou
 		for (int32 Offset = -Radius; Offset <= Radius; ++Offset)
 		{
 			const int32 Sample = (Index + N + Offset) % N;
-			const int32 Distance = FMath::Abs(Sample - StartK);
+			const int32 Distance = FMath::Abs(Sample - FrontK);
 			const double Weight = Kernel[Offset + Radius];
 			Sum.X += Weight * K[Sample];
 			if (FMath::Min(Distance, N - Distance) < N / 4) Sum.Y += Weight;
@@ -490,9 +669,22 @@ bool FOsdsTrackFrame::Nearest(const FVector2d& P, double& OutDist, FVector2d& Ou
 	double Best = TNumericLimits<double>::Max();
 	int32 BestK = 0;
 	double BestT = 0.0;
+	// Every ground point and road column near an oval asks this. No point of the next M segments is nearer than the
+	// distance to Loop[k] less M segment lengths, so the far side of the lap is stepped over; the answer is the same.
+	double Bound = TNumericLimits<double>::Max();
+	if (MaxSegmentM > 0.0)
+	{
+		for (int32 k = 0; k < N; k += 16) Bound = FMath::Min(Bound, FVector2d::DistSquared(P, Loop[k]));
+		Bound = FMath::Sqrt(Bound) + 1e-6;
+	}
 	for (int32 k = 0; k < N; ++k)
 	{
 		const FVector2d A = Loop[k], B = Loop[k + 1];
+		if (MaxSegmentM > 0.0)
+		{
+			const int32 Skip = FMath::FloorToInt32((FVector2d::Distance(P, A) - Bound) / MaxSegmentM);
+			if (Skip > 0) { k += Skip - 1; continue; }
+		}
 		const double L2 = FMath::Max((B - A).SizeSquared(), 1e-9);
 		const double T = FMath::Clamp(FVector2d::DotProduct(P - A, B - A) / L2, 0.0, 1.0);
 		const double D = FVector2d::DistSquared(P, A + (B - A) * T);
@@ -535,10 +727,28 @@ namespace
 	constexpr double SurfaceMarginM = 0.07;      // the low edge over the ground: shoulder drop and seam clearance (OsdsRoadNetwork; estimate)
 	constexpr double SurfaceTukeyM = 3.5;         // a ground sample this far off the fit has no weight: a bridge or tunnel (estimate)
 	constexpr double SurfaceFadeM = 45.0;        // a ribbon leaving the oval eases off its surface over this (TrackJoinFadeM; estimate)
-	constexpr double SurfaceHoldM = 15.0;        // the apron and pit lane beside the oval hold it fully (estimate)
 	constexpr double ApronGroundM = 8.0;         // the ground inside the bottom edge takes it fully this far (Bristol's pit lane: 6 m; estimate)
 	constexpr double SurfaceEdgeSlackM = 1.0;
-	constexpr double ApronRoundM = 4.0;          // below the bottom edge the bank rounds off to level over this (estimate; see SurfaceAt)
+	constexpr double ShelfHoldM = 7.0;           // outside the top edge the ground stays level this far: the wall and the walkway before the stands (estimate)
+	constexpr double ShelfUnderM = 0.03;        // the shelf lies this far under the top edge (the tile builder's OuterGapM)
+	constexpr double ShelfInM = 3.5;            // ... and goes on this far in under the banking, over a ground cell's diagonal (3.1 m), so no ground face beside the wall hangs down to the ground under the track
+	constexpr double ShelfInUnderM = 0.15;      // ... this far under it, as the ground under every road (the tile builder's road cap)
+	constexpr double ShelfCutPastM = 7.0;       // ground over the apron goes under it this far past apron_hold_m: a ground cell's diagonal (3.1 m) and the mapped line's offset (up to 3.2 m at Bristol)
+	constexpr double ShelfEaseM = 28.0;          // ... then eases to the ground there over this: Talladega's 9 m high bank at about 1:2 (estimate)
+
+	/**
+	 * Metres P lies out from the lap's line at T along loop segment K. The line is a curve that the loop's vertices lie on,
+	 * not their 5 m chords: in Bristol's 75 m turns a chord's middle is 4.3 cm inside it, so measured from the chords the
+	 * racing surface had a 2 cm wave every 5 m (OSDS.World.SeamWeb.Oval: 2.11 cm off between two ribbon stations).
+	 */
+	double OutFromLoop(const FOsdsTrackFrame& Frame, const FVector2d& P, int32 K, double T, const FVector2d& OutN)
+	{
+		const int32 K1 = (K + 1) % (Frame.Loop.Num() - 1);
+		const FVector2d Chord = Frame.Loop[K + 1] - Frame.Loop[K];
+		// How far a curve through both ends, square to their normals, bows out from the chord.
+		const double Bow = 0.5 * T * (1.0 - T) * FVector2d::DotProduct(Frame.Out[K1] - Frame.Out[K], Chord);
+		return FVector2d::DotProduct(P - (Frame.Loop[K] + Chord * T), OutN) - Bow;
+	}
 
 	/** Local-linear Gaussian fit round a closed loop of evenly spaced values. */
 	TArray<double> FitClosed(const TArray<double>& Z, const TArray<double>& W, double StepM, double SigmaM)
@@ -612,7 +822,7 @@ FString OsdsTracks::SurfaceDataPath()
 FString OsdsTracks::SurfaceKey(const FOsdsTrack& Track)
 {
 	FString Text = FString::Printf(TEXT("v%d|%.3f|%.2f|%.2f|%.2f|%.7f,%.7f"), SurfaceFitVersion, Track.WidthM,
-		Track.BankTurnDeg, Track.BankFrontDeg, Track.BankBackDeg, Track.StartLon, Track.StartLat);
+		Track.BankTurnDeg, Track.BankFrontDeg, Track.BankBackDeg, Track.BankFrontAt().X, Track.BankFrontAt().Y);
 	for (const FVector2d& P : Track.LoopLonLat) Text += FString::Printf(TEXT("|%.7f,%.7f"), P.X, P.Y);
 	for (const double Deg : Track.BankProfileDeg) Text += FString::Printf(TEXT("|%.3f"), Deg);
 	return FString::Printf(TEXT("%08x"), FCrc::StrCrc32(*Text));
@@ -706,7 +916,7 @@ bool OsdsTracks::SurfaceAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface
 	OutZ = 0.0; OutWeight = 0.0;
 	if (!Frame.Track || !Surface.IsValid() || Frame.Loop.Num() != Surface.CentreZ.Num() + 1) return false;
 	const double Half = 0.5 * FMath::Max(Frame.Track->WidthM, 1.0);
-	if (!Frame.Bounds.ExpandBy(Half + SurfaceHoldM + SurfaceFadeM + 5.0).IsInside(P)) return false;
+	if (!Frame.Bounds.ExpandBy(Half + OsdsTransitions::PavedJoins().ApronHoldM + SurfaceFadeM + 5.0).IsInside(P)) return false;
 	double Dist = 0.0, Deg = 0.0, T = 0.0;
 	int32 K = 0;
 	FVector2d OutN;
@@ -715,10 +925,9 @@ bool OsdsTracks::SurfaceAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface
 	// fell a metre in a few car lengths as it left the banking (waves of 0.7-1.2 m at Kansas and Michigan).
 	// The band beside it (apron, pit lane) holds it fully: eased from the edge, Bristol's pit lane stood
 	// 0.4 m under the bottom edge with a strip of ground between.
-	OutWeight = 1.0 - Smooth01((Dist - Half - SurfaceHoldM) / SurfaceFadeM);
+	OutWeight = 1.0 - Smooth01((Dist - Half - OsdsTransitions::PavedJoins().ApronHoldM) / SurfaceFadeM);
 	if (OutWeight <= 0.0) { OutWeight = 0.0; return false; }
 	const int32 N = Surface.CentreZ.Num();
-	const FVector2d On = FMath::Lerp(Frame.Loop[K], Frame.Loop[K + 1], T);
 	// The racing surface spans the mapped line's half width either side (the smoothed loop cuts a turn's
 	// inside: clamped to the loop's own half width, Bristol's top 2.7 m was flat). Past its edges the bank
 	// does not go on: the surface there is the edge's height, so an apron or a pit lane inside meets the
@@ -727,15 +936,16 @@ bool OsdsTracks::SurfaceAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface
 	const double Mapped = Frame.MappedOut.Num() == N ? FMath::Lerp(Frame.MappedOut[K], Frame.MappedOut[(K + 1) % N], T) : 0.0;
 	const double Spread = Frame.BankSpreadDeg.Num() == N ? FMath::Lerp(Frame.BankSpreadDeg[K], Frame.BankSpreadDeg[(K + 1) % N], T) : 0.0;
 	// The map tile's line differs from the curated one by about a metre (estimate): the top runs
-	// SurfaceEdgeSlackM further. Below the bottom edge the bank rounds off to level over ApronRoundM, its
+	// SurfaceEdgeSlackM further. Below the bottom edge the bank rounds off to level over apron_round_m, its
 	// slope easing to nothing, so a racing ribbon whose edge lies a metre either side of the mapped one, and
 	// the apron and pit lane below it, meet with no step and no crease (a hard level at the edge, or 1.5 m up
 	// the bank, left 0.24 m steps at Bristol, or folded a crossing road course's chords 0.2 m off the surface).
-	const double Across = FVector2d::DotProduct(P - On, OutN);
+	const double Across = OutFromLoop(Frame, P, K, T, OutN);
 	const double Out = FMath::Clamp(Across, Mapped - Half, Mapped + Half + SurfaceEdgeSlackM);
 	// The cross-section is centred on the mapped line, its height at the loop the fitted centre height.
 	OutZ = FMath::Lerp(Surface.CentreZ[K], Surface.CentreZ[(K + 1) % N], T)
 		+ CrossRise(Deg, Spread, Half, Out - Mapped) - CrossRise(Deg, Spread, Half, -Mapped);
+	const double ApronRoundM = OsdsTransitions::PavedJoins().ApronRoundM;
 	const double Below = FMath::Min(Mapped - Half - Across, ApronRoundM);
 	if (Below > 0.0)
 	{
@@ -757,16 +967,107 @@ bool OsdsTracks::ApronAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& 
 	FVector2d OutN;
 	if (!Frame.Nearest(P, Dist, OutN, &Deg, &K, &T)) return false;
 	const int32 N = Frame.Loop.Num() - 1;
-	const FVector2d On = FMath::Lerp(Frame.Loop[K], Frame.Loop[K + 1], T);
 	const double Mapped = Frame.MappedOut.Num() == N ? FMath::Lerp(Frame.MappedOut[K], Frame.MappedOut[(K + 1) % N], T) : 0.0;
 	// Metres in from the bottom edge (negative: up the bank, as far as the top edge). Under a ribbon the
 	// ground stays under it (the tile builder's road cap); where none covers the surface (a ribbon's edge
 	// a metre off the curated line, a gap at a tile seam: Daytona, 0.8 m of hole down to the ground) the
 	// ground is the surface.
-	const double In = (Mapped - Half) - FVector2d::DotProduct(P - On, OutN);
-	if (In < -2.0 * Half || In > SurfaceHoldM) return false;
-	OutWeight = 1.0 - Smooth01((In - ApronGroundM) / (SurfaceHoldM - ApronGroundM));
+	const double In = (Mapped - Half) - OutFromLoop(Frame, P, K, T, OutN);
+	const double HoldM = OsdsTransitions::PavedJoins().ApronHoldM;
+	if (In < -2.0 * Half || In > HoldM) return false;
+	OutWeight = 1.0 - Smooth01((In - ApronGroundM) / (HoldM - ApronGroundM));
 	return OutWeight > 0.0;
+}
+
+bool OsdsTracks::OvalShelfOn()
+{
+	return CVarOvalShelf.GetValueOnAnyThread() != 0;
+}
+
+bool OsdsTracks::TopEdgeAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& Surface, const FVector2d& P, double& OutZ, double& OutPastM)
+{
+	OutZ = 0.0; OutPastM = 0.0;
+	if (!Frame.Track || !Surface.IsValid() || Frame.Loop.Num() != Surface.CentreZ.Num() + 1) return false;
+	const double Half = 0.5 * FMath::Max(Frame.Track->WidthM, 1.0);
+	if (!Frame.Bounds.ExpandBy(Half + ShelfHoldM + ShelfEaseM + 10.0).IsInside(P)) return false;
+	double Dist = 0.0, Deg = 0.0, T = 0.0;
+	int32 K = 0;
+	FVector2d OutN;
+	if (!Frame.Nearest(P, Dist, OutN, &Deg, &K, &T)) return false;
+	const int32 N = Surface.CentreZ.Num();
+	const double Mapped = Frame.MappedOut.Num() == N ? FMath::Lerp(Frame.MappedOut[K], Frame.MappedOut[(K + 1) % N], T) : 0.0;
+	const double Spread = Frame.BankSpreadDeg.Num() == N ? FMath::Lerp(Frame.BankSpreadDeg[K], Frame.BankSpreadDeg[(K + 1) % N], T) : 0.0;
+	OutPastM = OutFromLoop(Frame, P, K, T, OutN) - Mapped - Half;
+	if (OutPastM < 0.0) return false;
+	// The top edge's own height (SurfaceAt runs the bank a metre further, for a ribbon off its line).
+	OutZ = FMath::Lerp(Surface.CentreZ[K], Surface.CentreZ[(K + 1) % N], T) + CrossRise(Deg, Spread, Half, Half) - CrossRise(Deg, Spread, Half, -Mapped);
+	return true;
+}
+
+bool OsdsTracks::ShelfAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& Surface, const FVector2d& P, double& OutZ, double& OutWeight)
+{
+	OutWeight = 0.0;
+	double Past = 0.0;
+	if (!TopEdgeAt(Frame, Surface, P, OutZ, Past)) return false;
+	OutWeight = 1.0 - Smooth01((Past - ShelfHoldM) / ShelfEaseM);
+	return OutWeight > 0.0;
+}
+
+bool OsdsTracks::ShelfGroundAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& Surface, const FVector2d& P, double GroundZ, double& OutZ)
+{
+	OutZ = GroundZ;
+	double Z = 0.0, W = 0.0;
+	if (ShelfAt(Frame, Surface, P, Z, W))
+	{
+		OutZ = FMath::Lerp(GroundZ, Z - ShelfUnderM, W);
+		return true;
+	}
+	if (!Frame.Track) return false;
+	// The track and the apron inside it: ground that stands higher goes under them, on a tile's edge too, where the ground
+	// pass changes nothing and the road would have to be lifted off the oval to clear it.
+	// Fully as far in as a pit road holds the surface (SurfaceAt), not only as far as the bare ground does (ApronAt: 8 m),
+	// then easing out no further in than the shelf reaches outside (ShelfReachM).
+	if (!SurfaceAt(Frame, Surface, P, Z, W)) return false;
+	const double In = InFromBottomEdge(Frame, P);
+	const double Past = -In - FMath::Max(Frame.Track->WidthM, 1.0);
+	if (Past > 0.0) return false;
+	const double Under = Z - ShelfInUnderM;
+	if (Past >= -ShelfInM) { OutZ = Under; return true; }
+	const double FullM = OsdsTransitions::PavedJoins().ApronHoldM + ShelfCutPastM;
+	const double Cut = 1.0 - Smooth01((In - FullM) / FMath::Max(ShelfHoldM + ShelfEaseM - FullM, 1.0));
+	if (GroundZ <= Under || Cut <= 0.0) return false;
+	OutZ = FMath::Lerp(GroundZ, Under, Cut);
+	return true;
+}
+
+double OsdsTracks::ShelfReachM(const FOsdsTrackFrame& Frame)
+{
+	double Reach = 0.0;
+	for (const double Out : Frame.MappedOut) Reach = FMath::Max(Reach, FMath::Abs(Out));
+	return Reach + (Frame.Track ? 0.5 * FMath::Max(Frame.Track->WidthM, 1.0) : 0.0) + ShelfHoldM + ShelfEaseM;
+}
+
+bool OsdsTracks::OvalRulesOn()
+{
+	return CVarOvalRules.GetValueOnAnyThread() != 0;
+}
+
+double OsdsTracks::OvalApronM()
+{
+	return CVarOvalApron.GetValueOnAnyThread() != 0 ? OvalApronWidthM : 0.0;
+}
+
+double OsdsTracks::InFromBottomEdge(const FOsdsTrackFrame& Frame, const FVector2d& P)
+{
+	if (!Frame.Track || Frame.Loop.Num() < 3) return TNumericLimits<double>::Max();
+	const double Half = 0.5 * FMath::Max(Frame.Track->WidthM, 1.0);
+	double Dist = 0.0, Deg = 0.0, T = 0.0;
+	int32 K = 0;
+	FVector2d OutN;
+	if (!Frame.Nearest(P, Dist, OutN, &Deg, &K, &T)) return TNumericLimits<double>::Max();
+	const int32 N = Frame.Loop.Num() - 1;
+	const double Mapped = Frame.MappedOut.Num() == N ? FMath::Lerp(Frame.MappedOut[K], Frame.MappedOut[(K + 1) % N], T) : 0.0;
+	return (Mapped - Half) - OutFromLoop(Frame, P, K, T, OutN);
 }
 
 double OsdsTracks::CrossRise(double MeanDeg, double SpreadDeg, double Half, double X)

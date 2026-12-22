@@ -14,6 +14,21 @@ class AOsdsPlayerController;
 class AOsdsWorldStreamer;
 struct FOsdsRibbon;
 struct FOsdsPreflightReadback;
+enum class EOsdsView : uint8;
+
+/** One view of a drive in the player's views (-OsdsPlayerViews): when the drive uses it, and what its frames took. */
+struct OSDS_API FOsdsViewLeg
+{
+	/** Short name in the log, the reasons and preflight.json: far, high, seat. */
+	FString Name;
+	EOsdsView View{};
+	/** The share of the drive (0 to 1) at which this view ends. */
+	float EndShare = 1.f;
+	int32 TimedFrames = 0;
+	float FrameP95Ms = 0.f;
+	float WorstFrameMs = 0.f;
+	int32 Hitches = 0;
+};
 
 /** What one pre-flight run measured. */
 struct OSDS_API FOsdsPreflightStats
@@ -111,33 +126,69 @@ struct OSDS_API FOsdsPreflightStats
 	/** -OsdsPreflightForceSpin: the negative test yanked the stick with the handbrake on. */
 	bool bForcedSpin = false;
 
-	// Frame times after the warm-up. Every frame counts, the ones the robot's own screenshots slow down too:
-	// a watching player sees those stalls (issue #69: leaving them out left 0 timed frames).
+	// Frame times. The 95th percentiles are of the frames after the warm-up (TimedFrames of them); the rest
+	// counts from the first moment the player can drive. Every frame counts, the ones the robot's own
+	// screenshots slow down too: a watching player sees those stalls (issue #69: leaving them out left 0 timed frames).
+	// Before the drive only the frames in which a start check works are left out (IsCheckFrame).
 	int32 TimedFrames = 0;
 	float FrameP95Ms = 0.f;
+	/** The median: on a refresh of the screen when the screen, not the game, set the pace (scripts/ScreenInfo.ps1). */
+	float FrameP50Ms = 0.f;
 	/** The 95th percentile game-thread time, and the longest total frame. */
 	float GameP95Ms = 0.f;
 	float WorstFrameMs = 0.f;
 	/** Frames over 50 ms, and over 100 ms (hitches a player sees). */
 	int32 SlowFrames = 0;
 	int32 Hitches = 0;
+	/** How many of Hitches came before the warm-up ended. */
+	int32 WarmupHitches = 0;
+	/** Each hitch: X the drive second (below 0 before the robot drives off), Y its length (ms). */
+	TArray<FVector2f> HitchTimes;
+	/** Frames over HitchMs while the loading screen was up: reported, not judged. X: seconds before it went (0 or less), Y the length (ms). */
+	TArray<FVector2f> LoadingHitchTimes;
+
+	/** Photo scans the game opens that are not in data/art/cc0 (issue #264): the walls and the lawn are then not the product's. */
+	int32 MissingScans = 0;
+	/** Wall and roof scan sets with a map the game could not read (a damaged file is there, so MissingScans does not see it). */
+	int32 ScansNotLoaded = 0;
+
+	/** -OsdsPlayerViews: the drive's views in order, each with its own frame times. Empty in a drive from one view. */
+	TArray<FOsdsViewLeg> Views;
 };
 
 /**
  * The frame times of a drive: one Record per frame with the total (wall) and game-thread time.
- * Frames after FrameWarmupS of driving are timed; none is left out, whatever the robot did that frame.
+ * Every frame is judged for freezes; those after FrameWarmupS of driving also count for the 95th
+ * percentile. None is left out, whatever the robot did that frame.
  */
 struct OSDS_API FOsdsFrameTimes
 {
-	void Record(float DriveSeconds, float TotalMs, float GameMs);
-	/** Fills TimedFrames, FrameP95Ms, GameP95Ms, WorstFrameMs, SlowFrames and Hitches of Stats. */
+	/** A frame drawn with the loading screen up, at NowS (any steady clock, s); the last one is the end of the loading screen. */
+	void RecordLoading(double NowS, float TotalMs);
+	/**
+	 * A frame in which the player can drive but the robot has not started yet, at NowS on any steady clock (s).
+	 * The last one is the start of the drive, so a wait with breaks in it keeps its times right.
+	 */
+	void RecordBeforeDrive(double NowS, float TotalMs);
+	/** Leg: the index in Stats.Views of the view that drew the frame, or INDEX_NONE. */
+	void Record(float DriveSeconds, float TotalMs, float GameMs, int32 Leg = INDEX_NONE);
+	/** Fills TimedFrames, the percentiles, WorstFrameMs, SlowFrames and the hitches of Stats, and the times of each of its Views. */
 	void Fill(FOsdsPreflightStats& Stats) const;
-	int32 AllFrames() const { return All; }
+	int32 AllFrames() const { return AllTotalMs.Num(); }
 
 private:
-	int32 All = 0;
+	void Keep(double Seconds, float TotalMs);
+
+	TArray<FVector2d> LoadingHitches;
+	double LoadingEndS = 0.0;
+	TArray<float> AllTotalMs;
+	/** Frames over HitchMs: the second and the length. The first BeforeDrive of them are on the clock of RecordBeforeDrive. */
+	TArray<FVector2d> Hitches;
+	int32 BeforeDrive = 0;
+	double DriveStartS = 0.0;
 	TArray<float> TimedTotalMs;
 	TArray<float> TimedGameMs;
+	TArray<int32> TimedLeg;
 };
 
 /** The pass rules and the measurements that need no world, kept apart for the tests. */
@@ -158,11 +209,13 @@ namespace OsdsPreflightRules
 	/** A run-off: the car's centre more than 2 m past the paved edge for more than 0.5 s. */
 	constexpr float MaxOffRibbonM = 2.f;
 	constexpr float MaxOffRibbonSeconds = 0.5f;
-	/** Slow frames, after FrameWarmupS of driving: the 95th percentile frame time, and frames over 100 ms. */
+	/** Slow frames: the 95th percentile frame time after FrameWarmupS of driving. The warm-up excuses no freeze. */
 	constexpr float FrameWarmupS = 5.f;
-	constexpr float MaxFrameP95Ms = 50.f;
-	constexpr int32 MaxHitches = 5;
-	/** Frame-time rules apply only with at least this many timed frames. */
+	constexpr float MaxFrameP95Ms = 33.3f; // 30 frames a second; scripts/ReviewLib.ps1 has the same two limits
+	/** Not one freeze: a frame over 100 ms fails the drive, from the first moment the player can drive. */
+	constexpr float HitchMs = 100.f;
+	constexpr int32 MaxHitches = 0;
+	/** The p95 rule applies only with at least this many timed frames. */
 	constexpr int32 MinTimedFrames = 100;
 	constexpr float MaxSkyWhitePercent = 25.f;
 	/** Luminance (0-255) from which a sky pixel counts as near white. */
@@ -200,11 +253,35 @@ namespace OsdsPreflightRules
 	/** A motorway car crossing our road (45 to 135 deg) on it (|Side| < 8 m, -10 to 60 m ahead) at our level (|Dz| < 2.5 m). */
 	OSDS_API bool IsAtGradeMotorway(const FString& TheirClass, double AlongM, double SideM, double DzM, double RelHeadingDeg);
 
+	/** The photo scans the game opens, relative to data/art/cc0: the lawn's and five maps for each cell of the wall atlas. */
+	OSDS_API TArray<FString> RequiredScans();
+	/** How many of RequiredScans are not under Root/data/art/cc0, or are empty files. */
+	OSDS_API int32 CountMissingScans(const FString& Root);
+
+	/**
+	 * The views of a review drive that shows what players see (issue #285): two fifths from far behind, two fifths
+	 * from above, and the last fifth from the seat (estimates: each long enough to time, the seat for a few frames).
+	 */
+	OSDS_API TArray<FOsdsViewLeg> PlayerViews();
+	/** The leg of the drive at a time, INDEX_NONE with no legs. */
+	OSDS_API int32 LegAt(const TArray<FOsdsViewLeg>& Views, float DriveS, float DriveLengthS);
+	/**
+	 * Is a picture due on this tick? Not on one that changed the view: that frame is drawn from the new view, while
+	 * the camera's place and the sky rays the robot can read are still the old view's. The next tick takes it.
+	 */
+	OSDS_API bool IsPictureDue(float SinceLastS, float EveryS, bool bNewView);
+
 	/** Empty when the run passes, else the reasons (comma-separated). */
 	OSDS_API FString Judge(const FOsdsPreflightStats& Stats);
 
-	/** Fills the frame-time fields of Stats (p95, frames over 50 and 100 ms) from the timed frames (ms). */
+	/** Fills the frame-time fields of Stats (p95, frames over 50 and 100 ms) from these frames (ms). */
 	OSDS_API void MeasureFrames(const TArray<float>& TimedMs, FOsdsPreflightStats& Stats);
+
+	/**
+	 * In engine frame Frame, was the frame before it one in which a start check worked? LastCheckFrame is the last
+	 * such frame, 0 for none. Actors tick in any order, so the frame just before the check's work can go with it.
+	 */
+	OSDS_API bool IsCheckFrame(uint64 Frame, uint64 LastCheckFrame);
 
 	/** The 95th percentile (nearest rank) of Ms; 0 for none. */
 	OSDS_API float Percentile95(const TArray<float>& Ms);
@@ -287,6 +364,8 @@ private:
 	FVector2d PointAt(const FCursor& Cursor) const;
 	FVector2d TangentAt(const FCursor& Cursor) const;
 
+	/** Judges the frame that just ended for a freeze, once the player can drive and before the robot does. */
+	void RecordFrameBeforeDrive(double Now);
 	void DriveTick(AOsdsPlayerController* Player, float DeltaSeconds);
 	void MeasureTick(AOsdsPlayerController* Player, float DeltaSeconds);
 	/** -OsdsPreflightSmokeShow: overrides the robot's pedals in turn, so the tyres smoke as they would for a driver. */
@@ -294,7 +373,10 @@ private:
 	void RequestFrame(APlayerController* Player);
 	void OnFrame(int32 Width, int32 Height, const TArray<FColor>& Pixels);
 	void StoreFrame(int32 Width, int32 Height, const TArray<FColor>& Pixels,
-		const TArray<FVector2D>& Sky, const FRotator& Rotation, FOsdsReviewRecorder::FShot Shot);
+		const TArray<FVector2D>& Sky, const FRotator& Rotation, FOsdsReviewRecorder::FShot Shot, int32 FrameLeg);
+	/** -OsdsPlayerViews: puts the camera in the view of this part of the drive. */
+	/** True when it changed the view: this frame is the first one drawn from it. */
+	bool UpdateLeg(AOsdsPlayerController* Player);
 	void StartReadback();
 	void PollReadback();
 	void StopReadback(const FString& Failure);
@@ -340,8 +422,12 @@ private:
 	double SmoothedYawRate = 0.0;
 	float LastStick = 0.f;
 	float LastThrottle = 0.f;
-	/** Every drive frame's total and game-thread time; the rules judge those after the warm-up. */
+	/** Every frame the player can drive in: total and game-thread time. */
 	FOsdsFrameTimes FrameTimes;
+	/** When the player could first drive (real time, s), or below 0: loading, or an editor shader compile runs. */
+	double PlayerCanDriveSince = -1.0;
+	/** The loading screen was gone at the last tick (WaitReady). */
+	bool bWasPlaced = false;
 	/** Every drive frame's real time (ms), for the log summary. */
 	TArray<float> FrameMs;
 	/** -OsdsPreflightForceSpin: the negative test. */
@@ -371,6 +457,10 @@ private:
 	int32 FrameIndex = 0;
 	TArray<FVector2D> PendingSky;
 	FRotator PendingRotation = FRotator::ZeroRotator;
+	/** The view leg now, of the frame asked for, and of the last frame stored. */
+	int32 Leg = INDEX_NONE;
+	int32 PendingLeg = INDEX_NONE;
+	int32 LastFrameLeg = INDEX_NONE;
 	FOsdsReviewRecorder::FShot PendingShot;
 	FString CaptureFailure;
 	FRotator LastFrameRotation = FRotator::ZeroRotator;

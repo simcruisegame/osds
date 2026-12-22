@@ -378,6 +378,11 @@ bool FOsdsGraphicsAutoPickTest::RunTest(const FString&)
 		TestTrue(TEXT("presets get sharper"), Index == 0 || FOsdsGraphics::Spec(Preset).ScreenPercentage > FOsdsGraphics::Spec(static_cast<P>(Index - 1)).ScreenPercentage);
 	}
 	TestFalse(TEXT("unknown preset"), FOsdsGraphics::Parse(TEXT("insane"), Parsed));
+	// #279: Ultra lights the world at High's level (3.8 ms cheaper in Chicago); the lower presets keep their own.
+	TestEqual(TEXT("Ultra's global illumination"), FOsdsGraphics::Spec(P::Ultra).GiLevel(), 2);
+	TestEqual(TEXT("Ultra's other groups stay at the top"), FOsdsGraphics::Spec(P::Ultra).ScalabilityLevel, 3);
+	TestEqual(TEXT("High's global illumination"), FOsdsGraphics::Spec(P::High).GiLevel(), 2);
+	TestEqual(TEXT("Low's global illumination"), FOsdsGraphics::Spec(P::Low).GiLevel(), 0);
 	// The upscaler (#183): DLSS renders fewer pixels than TSR would for the same preset, and its modes map to the SDK's.
 	for (uint8 Index = 0; Index <= static_cast<uint8>(P::Ultra); ++Index)
 	{

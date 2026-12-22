@@ -89,7 +89,7 @@ void FOsdsDriveHud::UpdateStartBox(AOsdsHUD& Hud, float DeltaS)
 	const AOsdsWorldStreamer* Stream = Mode ? Mode->GetStreamer() : nullptr;
 	const APawn* Car = Hud.GetOwningPawn();
 	UProceduralMeshComponent* Mesh = StartBoxMesh.Get();
-	if (CVarStartBox.GetValueOnGameThread() == 0 || !LapTimer.HasGate() || !Stream || !Car || !Stream->GetFrame().IsValid())
+	if (CVarStartBox.GetValueOnGameThread() == 0 || !LapTimer.HasTrackGate() || !Stream || !Car || !Stream->GetFrame().IsValid())
 	{
 		if (Mesh) Mesh->SetVisibility(false);
 		if (UProceduralMeshComponent* Beam = StartBeamMesh.Get()) Beam->SetVisibility(false);
@@ -312,7 +312,7 @@ bool FOsdsDriveHud::GetStartBoxPose(const UWorld* World, FVector& OutGroundCm, F
 {
 	const AOsdsGameMode* Mode = World ? World->GetAuthGameMode<AOsdsGameMode>() : nullptr;
 	const AOsdsWorldStreamer* Stream = Mode ? Mode->GetStreamer() : nullptr;
-	if (StartBoxKey.IsEmpty() || !LapTimer.HasGate() || !Stream || !Stream->GetFrame().IsValid()) return false;
+	if (StartBoxKey.IsEmpty() || !LapTimer.HasTrackGate() || !Stream || !Stream->GetFrame().IsValid()) return false;
 	const FOsdsWorldFrame& Frame = Stream->GetFrame();
 	const FVector2d CentreLL = LapTimer.ToLonLat(StartBoxCentreM), AheadLL = LapTimer.ToLonLat(StartBoxCentreM + StartBoxDir * 10.0);
 	const FVector Centre = Frame.LonLatToWorldCm(CentreLL.X, CentreLL.Y, 0.0), Ahead = Frame.LonLatToWorldCm(AheadLL.X, AheadLL.Y, 0.0);
@@ -432,7 +432,7 @@ void FOsdsDriveHud::LayStartBox(AOsdsHUD& Hud, const FVector2d& CentreM, const F
 		Mesh->SetCastShadow(false);
 		Holder->SetRootComponent(Mesh);
 		Mesh->RegisterComponent();
-		if (UMaterialInterface* Base = LinePaintBase(Mesh, Resources))
+		if (UMaterialInterface* Base = LinePaintBase(Resources))
 		{
 			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, Mesh);
 			M->SetVectorParameterValue(TEXT("Colour"), BoxPaint());

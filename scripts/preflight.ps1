@@ -17,7 +17,10 @@
   effective settings in the timing subfolder. This script encodes the frames to <road>-<car>.mp4 with ffmpeg, makes
   a 4 x 3 contact sheet <road>-<car>-sheet.png, and writes report.md with a table and links,
   all in Saved\Preflight\<date-time>\. A missing PREFLIGHT line, a timeout or an engine error
-  fails the run. Each finished pre-flight adds one row (commit, result, report) to the
+  fails the run. So do a 95th percentile frame time over 33.3 ms, any frame over 100 ms from
+  the moment the player can drive, and a missing photo scan (data\art\cc0). gpu-power.json in each
+  drive's folder holds the enforced GPU power limit at the start and the end; a capped run is
+  marked "not comparable" in the report. Each finished pre-flight adds one row (commit, result, report) to the
   PC-wide index %LOCALAPPDATA%\OSDS\preflight-index.csv, which scripts\playtest.ps1 reads.
 
   Roads (scripts\preflight.ps1 -Roads ...):
@@ -35,6 +38,7 @@
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\preflight.ps1
   powershell -ExecutionPolicy Bypass -File scripts\preflight.ps1 -Roads ocean-drive -Cars nb2001_lowered -Seconds 20
+  powershell -ExecutionPolicy Bypass -File scripts\preflight.ps1 -Roads random -Cars nb2001_lowered -PlayerMode
 #>
 param(
     # Show the game's window (default: off screen, -RenderOffScreen, nothing on the desktop).
@@ -67,6 +71,11 @@ param(
     [string]$Resolution = '1920x1080',
     # Run even when Source\ is newer than the built binary (a deliberate A/B on old bits).
     [switch]$AllowStaleBinary,
+    # Show what players see (issue #285): the place's live answers (saved once, then replayed), the sharpened ground, and
+    # the far, high and seat views. Each drive runs again without recording to time each view.
+    [switch]$PlayerMode,
+    # The saved live answers to use; a new name saves new ones.
+    [string]$LiveSet = 'default',
     # Run the same drives in a staged Development package with game logs enabled.
     [string]$GameExe = ''
 )
@@ -74,6 +83,9 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'EditorLock.ps1')
 . (Join-Path $PSScriptRoot 'ReviewLib.ps1')
+. (Join-Path $PSScriptRoot 'GpuPower.ps1')
+. (Join-Path $PSScriptRoot 'ScreenInfo.ps1')
+. (Join-Path $PSScriptRoot 'ShippedScans.ps1')
 $Root = Split-Path -Parent $PSScriptRoot
 $Project = Join-Path $Root 'OSDS.uproject'
 $Editor = Join-Path $EngineDir 'Engine\Binaries\Win64\UnrealEditor.exe'
@@ -107,6 +119,20 @@ if ($Stale.Stale) {
         exit 3
     }
 }
+
+# Without the photo scans the walls and the lawn are not the product, and every release drive of 4.3 ran that way (issue #264).
+# The game itself also fails such a drive (missing-scans-N); this stops before the first launch. The spin test needs no picture.
+$ScanRoot = if ($GameExe) { Join-Path (Split-Path -Parent $Exe) 'OSDS' } else { $Root }
+if ($GameExe -and !(Test-Path -LiteralPath (Join-Path $ScanRoot 'data'))) { $ScanRoot = [IO.Path]::GetFullPath((Join-Path (Split-Path -Parent $Exe) '..\..')) }
+$NoScans = @(Get-MissingScans $ScanRoot)
+if ($NoScans.Count -and -not $ForceSpin) {
+    Write-Host "PREFLIGHT REFUSED: no drive was started. $($NoScans.Count) of $($script:ShippedScans.Count) photo scans are missing under $ScanRoot\data\art\cc0 (first: $($NoScans[0]))."
+    Write-Host 'Run scripts\fetch-cc0.ps1 (the lawn scan needs -Resolution 2k -Only ambientcg:Grass004), then run again.'
+    exit 3
+}
+
+# Each view needs 100 timed frames after the 5 s warm-up: at 30 frames a second the far view of a 25 s drive has 150.
+if ($PlayerMode -and $Seconds -lt 25) { Write-Host 'With -PlayerMode a drive needs at least 25 seconds (-Seconds 25).'; exit 2 }
 
 # "powershell -File" hands "a,b" over as one string.
 $Roads = @($Roads | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
@@ -220,11 +246,15 @@ function Invoke-PreflightDrive {
     # The game mutes itself while its window is not in front (UnfocusedVolumeMultiplier 0 by default),
     # and a test window is rarely in front, so audio.wav came out silent. A later -ini in ExtraArgs wins.
     $GameArguments += '-ini:Engine:[Audio]:UnfocusedVolumeMultiplier=1.0'
+    # Every drive's frame times are reported: none may wait for the screen (an own value in ExtraArgs still wins).
+    $GameArguments += $TimedDriveArgs
     if ($ExtraArgs) { $GameArguments += @($ExtraArgs) }
     if (-not (Enter-EditorLock -GpuTest -TimeoutMinutes $LockTimeoutMinutes -Why "pre-flight $Name on $Root")) { exit 1 }
     $TimedOut = $false
     $Started = Get-Date
     $ExitCode = -1
+    $ScreenBefore = Get-ScreenInfo
+    $PowerLog = Start-GpuPowerLog $Out
     try {
         Write-Host "Pre-flight: $Name"
         $P = Start-Process -FilePath $Exe -ArgumentList ($GameArguments -join ' ') -PassThru
@@ -233,7 +263,8 @@ function Invoke-PreflightDrive {
             $TimedOut = $true
         } else { $ExitCode = $P.ExitCode }
     }
-    finally { Exit-EditorLock }
+    finally { $Power = Stop-GpuPowerLog $PowerLog; Exit-EditorLock }
+    Write-Host "  $(Get-GpuPowerText $Power)"
     $CommandLine = ('"{0}" {1}' -f $Exe, ($GameArguments -join ' '))
     $Evidence = Save-ReviewEvidence -RunDir $Out -Root $Root -Log $Log -CommandLine $CommandLine -Started $Started -TimedOut $TimedOut -ExitCode $ExitCode
     $Line = if (Test-Path $Log) { Select-String -LiteralPath $Log -Pattern 'PREFLIGHT (PASS|FAIL) .*' | Select-Object -Last 1 }
@@ -241,6 +272,8 @@ function Invoke-PreflightDrive {
     $Engine = @(if (Test-Path $Log) { Select-String -LiteralPath $Log -Pattern 'Ensure condition failed|Fatal error|LogOSDS\w*: Error:' })
     $MaterialFallback = @(if (Test-Path $Log) { Select-String -LiteralPath $Log -Pattern 'Failed to compile Material .*M_OSDS.*Default Material will be used' })
     $Stats = Get-ReviewPreflightReceipt (Join-Path $Out 'preflight.json') $Road $Started -AllowEmptyTiming:$ForceSpin
+    $Screen = Save-ScreenVerdict $Out $ScreenBefore $Stats
+    Write-Host "  $(Get-ScreenText $Screen)"
     $Failures = @(
         if ($TimedOut) { "timed out after $TimeoutMinutes min" }
         elseif ($ExitCode -ne 0) { "exit-$ExitCode" }
@@ -250,7 +283,7 @@ function Invoke-PreflightDrive {
         if (!$Line) { 'no PREFLIGHT line' }
         if (!$Stats) { 'no fresh pre-flight receipt' }
     )
-    [pscustomobject]@{ Evidence = $Evidence; Line = $Line; View = $ViewLine; Stats = $Stats; Failures = $Failures }
+    [pscustomobject]@{ Evidence = $Evidence; Line = $Line; View = $ViewLine; Stats = $Stats; Failures = $Failures; Power = $Power; Screen = $Screen }
 }
 
 foreach ($Road in $Roads) {
@@ -258,28 +291,37 @@ foreach ($Road in $Roads) {
     foreach ($Car in $Cars) {
         $Name = "$Road-$Car"
         $Out = Join-Path $RunDir $Name
-        $Args = $LaunchArgs + @('-OsdsWorld', '-OsdsNoLive', '-OsdsNoNeural', "-OsdsGraphics=$Graphics",
+        $Args = $LaunchArgs + @('-OsdsWorld') + @(if (-not $PlayerMode) { '-OsdsNoLive', '-OsdsNoNeural' }) + @("-OsdsGraphics=$Graphics",
             "-OsdsUtc=$(if (-not $UtcGiven -and $PlaceUtc.ContainsKey($Road)) { $PlaceUtc[$Road] } else { $Utc })",
             "-OsdsCar=$Car", '-OsdsPreflight', "-OsdsPreflightRoad=$Road", "-OsdsPreflightSeconds=$Seconds",
             '-NoLiveCoding', '-nosplash', '-unattended') + @($WindowArgs) + @(Get-TestResolution $Resolution) + $Defs[$Road] +
             @(if ($Keen) { '-OsdsPreflightKeen' }) + @(if ($ForceSpin) { '-OsdsPreflightForceSpin' })
-        $VisualArgs = $Args + @('-OsdsViewCheck', '-OsdsReview') + @(if ($ShowWindow) { '-OsdsAsyncPreflight' })
+        $VisualArgs = $Args + @('-OsdsViewCheck', '-OsdsReview') + @(if ($ShowWindow) { '-OsdsAsyncPreflight' }) + @(if ($PlayerMode) { Get-PlayerModeArgs -Record -Set $LiveSet })
         $Visual = Invoke-PreflightDrive -Name $Name -Road $Road -Out $Out -GameArguments $VisualArgs
         $Line = $Visual.Line
         $Stats = $Visual.Stats
         $Reasons = @($Visual.Failures)
         $Timing = $null
-        if ($Paired) {
+        if ($Paired -or $PlayerMode) {
             $TimingDir = Join-Path $Out 'timing'
-            $TimingArgs = $Args + @('-OsdsPreflightNoFrames', '-OsdsTimingEvidence')
+            $TimingArgs = $Args + @('-OsdsPreflightNoFrames', '-OsdsTimingEvidence') + @(if ($PlayerMode) { Get-PlayerModeArgs -Set $LiveSet })
             $Timing = Invoke-PreflightDrive -Name "$Name (gameplay timing)" -Road $Road -Out $TimingDir -GameArguments $TimingArgs
             $Reasons += @($Timing.Failures | ForEach-Object { "timing $_" })
-            $Pair = @{
-                Visual = $Stats; Timing = $Timing.Stats; Road = $Road; Car = $Car
-                VisualSettings = (Read-ReviewJson (Join-Path $Out 'review.json')).settings
-                TimingSettings = Read-ReviewJson (Join-Path $TimingDir 'settings.json')
+            if ($Paired) {
+                $Pair = @{
+                    Visual = $Stats; Timing = $Timing.Stats; Road = $Road; Car = $Car
+                    VisualSettings = (Read-ReviewJson (Join-Path $Out 'review.json')).settings
+                    TimingSettings = Read-ReviewJson (Join-Path $TimingDir 'settings.json')
+                }
+                $Reasons += @(Get-PairedPreflightReasons @Pair)
             }
-            $Reasons += @(Get-PairedPreflightReasons @Pair)
+            if ($PlayerMode) {
+                $TimingLog = Join-Path $TimingDir 'game.log'
+                $Reasons += @(Get-PlayerDriveReasons -Visual $Stats -Timing $Timing.Stats -TimingLog $TimingLog -VisualLog (Join-Path $Out 'game.log') | Where-Object { $_ -notin $Reasons })
+                Write-Host "  Views (p95 / over 100 ms): $(Get-PlayerViewText $Timing.Stats)"
+                $NoAnswer = @(Get-MissingLiveAnswers $TimingLog)
+                if ($NoAnswer.Count) { Write-Host "  No saved live answer for: $($NoAnswer -join ', ')" }
+            }
         }
         elseif ($Stats) {
             if ($Line -and $Line.Matches[0].Groups[1].Value -ne 'PASS') {
@@ -335,16 +377,19 @@ foreach ($Road in $Roads) {
         Write-ReviewSheet -RunDir $Out -Kind 'preflight' -Title $Name -Result $Result -Reasons ($Reasons -join ',') -Evidence $Visual.Evidence
 
         $Text = if ($Line) { $Line.Matches[0].Value } else { "PREFLIGHT FAIL road=$Road car=$Car reasons=$($Reasons -join ',')" }
-        if ($Paired) {
+        if ($Timing) {
             Write-Host "  Visual capture: $Text"
-            Write-Host "  $Result $Name gameplay p95 $($Timing.Stats.frame_p95_ms) ms, $($Timing.Stats.hitches_over_100ms) hitches $($Reasons -join '; ')"
+            Write-Host "  $Result $Name gameplay p95 $($Timing.Stats.frame_p95_ms) ms, $($Timing.Stats.hitches_over_100ms) hitches $(Get-HitchTimeText $Timing.Stats) $($Reasons -join '; ')"
         } else {
             Write-Host "  $Text"
             if ($Result -eq 'FAIL' -and $Line -and $Line.Matches[0].Groups[1].Value -eq 'PASS') { Write-Host "  FAIL: $($Reasons -join '; ')" }
         }
+        if ($LoadingText = Get-LoadingFreezeText $(if ($Timing) { $Timing.Stats } else { $Stats })) { Write-Host "  $LoadingText" }
         $Rows += [pscustomobject]@{
             Road = $Road; Car = $Car; Result = $Result; Reasons = ($Reasons -join '; ')
-            Stats = $Stats; TimingStats = if ($Paired) { $Timing.Stats } else { $Stats }
+            Stats = $Stats; TimingStats = if ($Timing) { $Timing.Stats } else { $Stats }
+            Power = if ($Timing) { $Timing.Power } else { $Visual.Power }
+            Screen = if ($Timing) { $Timing.Screen } else { $Visual.Screen }
             View = if ($Visual.View) { $Visual.View.Matches[0].Groups[1].Value } else { '-' }
             Video = "$Name.mp4"; Sheet = "$Name-sheet.png"; Review = "$Name/review.md"
         }
@@ -355,7 +400,7 @@ foreach ($Road in $Roads) {
 $Failed = @($Rows | Where-Object { $_.Result -ne 'PASS' })
 $Verdict = if ($Failed.Count) { 'FAIL' } else { 'PASS' }
 $Md = @("# Pre-flight $Stamp", '', "Commit ``$Commit``, $($Rows.Count) runs of $Seconds s, time $Utc (test places: their own solar noon), seed $Seed. Result: **$Verdict** ($($Rows.Count - $Failed.Count) passed, $($Failed.Count) failed).", '',
-    "Graphics $Graphics at $Resolution.", '',
+    "Graphics $Graphics at $Resolution.$(if ($PlayerMode) { " Player mode: saved live answers '$LiveSet', the sharpened ground, far, high and seat views." })", '',
     '| Road | Car | Result | View | Distance (m) | Mean speed (m/s) | Off road (s) | Rear slip (deg) / backwards (s) | Past the edge (m / s) | Frame p95 (ms) / hitches | White sky (%) | Tile pop-in | Car pop-in | Flashes | Road steps (max cm) | Gaps | Edge lip mean / p95 / max (cm) | Edge jag rms / max (cm), reversals per 10 m (mesh edge offset cm) | Jolts (at borders) | Stuck traffic | Video | Sheet | Review | Reasons |',
     '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|')
 foreach ($R in $Rows) {
@@ -364,12 +409,22 @@ foreach ($R in $Rows) {
     if ($S) {
         $T = $R.TimingStats
         $Pace = if ($T) { "$($T.frame_p95_ms) / $($T.hitches_over_100ms)" } else { '-' }
-        if ($Paired) { $Pace += " gameplay, $($S.frame_p95_ms) / $($S.hitches_over_100ms) capture" }
+        if ($FreezeTimes = Get-HitchTimeText $T) { $Pace += " ($FreezeTimes)" }
+        if ($Paired -or $PlayerMode) { $Pace += " gameplay, $($S.frame_p95_ms) / $($S.hitches_over_100ms) capture" }
+        $Views = Get-PlayerViewText $T
+        if ($Views) { $Pace += " ($Views)" }
         $Md += "| $($R.Road) | $Car | $($R.Result) | $($R.View) | $([int]$S.distance_m) | $($S.mean_speed_mps) | $($S.offroad_seconds) | $($S.peak_rear_slip_deg) / $($S.backwards_seconds) | $($S.max_past_edge_m) / $($S.past_edge_seconds) | $Pace | $($S.sky_white_percent) | $($S.tile_popins) | $($S.car_popins) | $($S.flash_frames) | $($S.road_steps) ($($S.max_step_cm)) | $($S.road_gaps) | $($S.edge_lip_mean_cm) / $($S.edge_lip_p95_abs_cm) / $($S.edge_lip_max_cm) | $($S.edge_jag_rms_cm) / $($S.edge_jag_max_cm), $($S.edge_jag_reversals_per_10m) ($($S.edge_jag_mesh_edge_offset_cm)) | $($S.jolts) ($($S.border_jolts)) | $($S.stuck_traffic) | [video]($($R.Video)) | [sheet]($($R.Sheet)) | [review]($($R.Review)) | $($R.Reasons) |"
     } else {
         $Md += "| $($R.Road) | $Car | $($R.Result) | $($R.View) | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | [review]($($R.Review)) | $($R.Reasons) |"
     }
 }
+# The power state of the drive that the frame times come from (gpu-power.json in its folder): a capped run compares with nothing.
+$Md += @('', '## GPU power', '')
+foreach ($R in $Rows) { if ($R.Power) { $Md += "- $($R.Road)-$($R.Car): $(Get-GpuPowerText $R.Power)" } }
+$Md += @('', '## Screen', '')
+foreach ($R in $Rows) { if ($R.Screen) { $Md += "- $($R.Road)-$($R.Car): $(Get-ScreenText $R.Screen)" } }
+$ScreenHeld = @($Rows | Where-Object { $_.Screen -and $_.Screen.verdict -ne 'free' })
+$Untrusted = @($Rows | Where-Object { $_.Power -and $_.Power.verdict -ne 'full' })
 $Md += @('', 'Before this pre-flight counts as PASS, look at every run: the frames in <run>/review/ and the close-ups in <run>/review/crops/, then write a verdict for every TODO item and your name in each <run>/review.md, and run scripts\review-check.ps1 on this folder. Real game bugs go in docs/release/bugs.md with the run, the frame and a screenshot.')
 $Md | Set-Content -Encoding utf8 (Join-Path $RunDir 'report.md')
 
@@ -401,11 +456,15 @@ if ($Paired) {
     $MarkerLines += 'timing paired'
     $MarkerLines += @($Rows | ForEach-Object { "case $($_.Road)-$($_.Car)" })
 }
+$MarkerLines += @($Rows | Where-Object { $_.Power } | ForEach-Object { "gpu_limit_w $($_.Road)-$($_.Car) $($_.Power.enforced_limit_start_w) $($_.Power.enforced_limit_end_w) $($_.Power.verdict)" })
+$MarkerLines += @($Rows | Where-Object { $_.Screen } | ForEach-Object { "screen_hz $($_.Road)-$($_.Car) $($_.Screen.before.refresh_hz) $($_.Screen.after.refresh_hz) $($_.Screen.verdict)" })
 $MarkerLines | Set-Content -Encoding utf8 (Join-Path $RunDir 'preflight-auto.txt')
 if ($Verdict -eq 'PASS') { $Verdict = 'UNREVIEWED'; $Why = 'the game checks passed; the frames are not reviewed yet' }
 "$Stamp,$Commit,$Verdict,$($Rows.Count),$($Roads -join ' '),$($Cars -join ' '),$(Join-Path $RunDir 'report.md'),`"$($Why -replace '"', '""')`"" | Add-Content -Encoding utf8 $Index
 
 Write-Host "Report: $(Join-Path $RunDir 'report.md')"
+if ($Untrusted.Count) { Write-Host "SPEED NOT COMPARABLE (GPU power capped or not read): $(($Untrusted | ForEach-Object { "$($_.Road)-$($_.Car)" }) -join ', ')" }
+if ($ScreenHeld.Count) { Write-Host "SPEED NOT COMPARABLE (limited by the screen or the frame cap, or not known): $(($ScreenHeld | ForEach-Object { "$($_.Road)-$($_.Car)" }) -join ', ')" }
 if ($Failed.Count) { Write-Host "PRE-FLIGHT FAILED: $(($Failed | ForEach-Object { "$($_.Road)-$($_.Car)" }) -join ', ')"; exit 1 }
 Write-Host 'PRE-FLIGHT CHECKS PASSED, NOT REVIEWED YET: look at each run''s review\ frames and close-ups, fill every review.md, then run:'
 Write-Host "  powershell -ExecutionPolicy Bypass -File scripts\review-check.ps1 `"$RunDir`""

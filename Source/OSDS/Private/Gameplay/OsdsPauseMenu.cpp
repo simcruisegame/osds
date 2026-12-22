@@ -2,6 +2,7 @@
 
 #include "Gameplay/OsdsPauseMenu.h"
 
+#include "Gameplay/OsdsControls.h"
 #include "Gameplay/OsdsUiPanel.h"
 #include "Live/OsdsSavedPlaces.h"
 #include "World/OsdsCellContext.h"
@@ -15,6 +16,7 @@
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Layout/SWidgetSwitcher.h"
 #include "Widgets/SBoxPanel.h"
+#include "Widgets/SNullWidget.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/Images/SImage.h"
 #include "Brushes/SlateDynamicImageBrush.h"
@@ -111,7 +113,7 @@ const TArray<FRowInfo>& SOsdsPauseMenu::Rows(int32 InPage)
 		Row(EOsdsMenuRow::PlanRoute, EKind::Action, EIcon::Route, TEXT("Plan a route"), TEXT("Put stops on the map"), TEXT("Move the cross over the map and add stops. The GPS finds the roads between them.")),
 		Row(EOsdsMenuRow::FamousRoads, EKind::Action, EIcon::Star, TEXT("Famous roads"), TEXT("Great drives with the route ready"), TEXT("Go to the start of a famous road. The route to its end starts when you arrive.")),
 		Row(EOsdsMenuRow::RaceTracks, EKind::Action, EIcon::Flag, TEXT("Race tracks"), TEXT("Ovals and road courses across the US"), TEXT("Start on the start/finish straight of a real race track, facing the way the races run.")),
-		Row(EOsdsMenuRow::Race, EKind::Value, EIcon::Flag, TEXT("Race"), TEXT("Against cars like yours, Rookie to Ace"), TEXT("At a race track: race cars the same as yours on the same physics. Left and right choose how good the drivers are; A starts the race from the back of the grid, or ends a race that is on.")),
+		Row(EOsdsMenuRow::Race, EKind::Value, EIcon::Flag, TEXT("Race"), TEXT("Against cars like yours, Rookie to Ace"), TEXT("At a race track: race cars the same as yours on the same physics. Left and right choose how good the drivers are; A starts the race from the back of the grid, or ends a race that is on. Away from a race track, A lets you pick one.")),
 		Row(EOsdsMenuRow::SportJet, EKind::Action, EIcon::Flag, TEXT("Fly the sport jet"), TEXT("Salina Regional Airport, Kansas"), TEXT("Start on runway 17. Fly with keyboard or controller.")),
 		Row(EOsdsMenuRow::Traffic, EKind::Value, EIcon::Traffic, TEXT("Traffic"), TEXT("Other cars on the road"), TEXT("How many other cars drive near you.")),
 		Row(EOsdsMenuRow::Atlas, EKind::Action, EIcon::Map, TEXT("Road atlas"), TEXT("Jump to any place on the map"), TEXT("The full map. Pin a place and drive there now.")),
@@ -126,7 +128,7 @@ const TArray<FRowInfo>& SOsdsPauseMenu::Rows(int32 InPage)
 	static const TArray<FRowInfo> DriveUpdate = [&]() { TArray<FRowInfo> R = Drive; R.Add(Update); return R; }();
 	static const TArray<FRowInfo> Car = {
 		Row(EOsdsMenuRow::Car, EKind::Value, EIcon::Car, TEXT("Car"), TEXT("Change the car you drive"), TEXT("Change to the next car. You keep your place on the road.")),
-		Row(EOsdsMenuRow::Transmission, EKind::Value, EIcon::Gearbox, TEXT("Gearbox"), TEXT("Automatic, manual, or manual with your clutch"), TEXT("Manual: shift with RB and LB (E and Q); the game works the clutch and blips the throttle on a downshift. Manual with your clutch: hold A (Shift) to shift.")),
+		Row(EOsdsMenuRow::Transmission, EKind::Value, EIcon::Gearbox, TEXT("Gearbox"), TEXT("Automatic, manual, or manual with your clutch"), TEXT("Manual: shift with {pad:ShiftUp} and {pad:ShiftDown} ({key:ShiftUp} and {key:ShiftDown}); the game works the clutch and blips the throttle on a downshift. Manual with your clutch: hold {pad:Clutch} ({key:Clutch}) to shift.")),
 		Row(EOsdsMenuRow::Stability, EKind::Value, EIcon::Car, TEXT("Stability control"), TEXT("ESC, on the cars that have it"), TEXT("Brakes one wheel and eases the engine when the car starts to slide, as the real car's system does. Off: you catch the slides yourself. A 2001 Miata and a 1965 Mustang never had it.")),
 		Row(EOsdsMenuRow::Tune, EKind::Action, EIcon::Wrench, TEXT("Tune car"), TEXT("Springs, dampers, brakes and steering"), TEXT("Change the setup of this car in workshop units. Stop the car first.")),
 		Row(EOsdsMenuRow::Lights, EKind::Value, EIcon::Lights, TEXT("Headlights"), TEXT("On, or on when it gets dark"), TEXT("Auto turns the headlights on at dusk.")),
@@ -141,13 +143,14 @@ const TArray<FRowInfo>& SOsdsPauseMenu::Rows(int32 InPage)
 	};
 	static const TArray<FRowInfo> Settings = {
 		Row(EOsdsMenuRow::Sound, EKind::Value, EIcon::Sound, TEXT("Sound"), TEXT("The engine and the road"), TEXT("Turn the sound on or off.")),
+		Row(EOsdsMenuRow::Controls, EKind::Action, EIcon::Stick, TEXT("Controls"), TEXT("See and change every button"), TEXT("What each button does on the controller and the keyboard. Pick one there to change it.")),
 		Row(EOsdsMenuRow::MasterVolume, EKind::Slider, EIcon::Sound, TEXT("Master volume"), TEXT(""), TEXT("How loud the whole game is.")),
 		Row(EOsdsMenuRow::EngineVolume, EKind::Slider, EIcon::Sound, TEXT("Engine volume"), TEXT(""), TEXT("How loud your car's engine and turbo are.")),
 		Row(EOsdsMenuRow::WorldVolume, EKind::Slider, EIcon::Sound, TEXT("World volume"), TEXT(""), TEXT("How loud the tyres, the road, the wind and other cars are.")),
 		Row(EOsdsMenuRow::HudLevel, EKind::Value, EIcon::Hud, TEXT("HUD"), TEXT("Off, Glance or Full"), TEXT("Glance shows the speed and fades while you cruise. Full shows all the readouts.")),
 		Row(EOsdsMenuRow::HudMap, EKind::Value, EIcon::Map, TEXT("Map"), TEXT("With route or always"), TEXT("The round map in the corner. With route shows it only while the GPS has a route.")),
 		Row(EOsdsMenuRow::TrackHelpers, EKind::Value, EIcon::Flag, TEXT("Track helpers"), TEXT("Off, Corners or Corners and line"), TEXT("At a race track: Corners shows the next corner, where to brake and the speed to carry. The line draws the fast way round on the road, green to go, amber to ease off, red to brake.")),
-		Row(EOsdsMenuRow::PhysicsView, EKind::Value, EIcon::Car, TEXT("Physics view"), TEXT("The forces on your car"), TEXT("Draws the real forces of the simulation over your car: the load and grip of each tyre, its limit, the air and the slipstream. Red means a tyre slides. Key P.")),
+		Row(EOsdsMenuRow::PhysicsView, EKind::Value, EIcon::Car, TEXT("Physics view"), TEXT("The forces on your car"), TEXT("Draws the real forces of the simulation over your car: the load and grip of each tyre, its limit, the air and the slipstream. Red means a tyre slides. Key {key:TogglePhysics}.")),
 		Row(EOsdsMenuRow::SpeedUnits, EKind::Segmented, EIcon::Hud, TEXT("Speed units"), TEXT(""), TEXT("The units of the speed on the HUD and of the GPS distances: mph and miles, or km/h and kilometres.")),
 		Row(EOsdsMenuRow::Rumble, EKind::Slider, EIcon::Rumble, TEXT("Rumble"), TEXT(""), TEXT("How strong the pad shakes for the tyres and the road.")),
 		Row(EOsdsMenuRow::StickSpeed, EKind::Slider, EIcon::Stick, TEXT("Stick steering speed"), TEXT(""), TEXT("How fast the wheels turn when you move the stick.")),
@@ -155,14 +158,15 @@ const TArray<FRowInfo>& SOsdsPauseMenu::Rows(int32 InPage)
 		Row(EOsdsMenuRow::StickDeadZone, EKind::Slider, EIcon::Stick, TEXT("Stick dead zone"), TEXT(""), TEXT("How far the stick moves before the wheels turn.")),
 		Row(EOsdsMenuRow::Trigger, EKind::Value, EIcon::Trigger, TEXT("Throttle trigger"), TEXT("Linear to very progressive"), TEXT("Progressive gives fine throttle at the start of the trigger.")),
 		Row(EOsdsMenuRow::Graphics, EKind::Segmented, EIcon::Screen, TEXT("Graphics quality"), TEXT("Auto, Low, Medium, High or Ultra"), TEXT("Auto chooses a quality preset for this graphics card. Lower settings reduce the GPU load.")),
-		Row(EOsdsMenuRow::Upscaler, EKind::Segmented, EIcon::Screen, TEXT("Upscaler"), TEXT(""), TEXT("TSR is the default. DLSS works on NVIDIA RTX cards only after you fetch it yourself (scripts/fetch-dlss.ps1, editor build); otherwise TSR is used.")),
-		Row(EOsdsMenuRow::FrameGen, EKind::Segmented, EIcon::Screen, TEXT("Frame generation"), TEXT(""), TEXT("On: a made-up frame between each two real ones, for a smoother picture when the graphics card is slow. It adds a little delay to the steering and can smear fast edges. Best from a restart (the paced mode starts with the game).")),
+		Row(EOsdsMenuRow::Upscaler, EKind::Segmented, EIcon::Screen, TEXT("Upscaler"), TEXT(""), TEXT("TSR is the game engine's own and the default. FSR, from AMD, is a little faster, but thin poles far away can fade. DLSS works on NVIDIA RTX cards only after you fetch it yourself (scripts/fetch-dlss.ps1, editor build); otherwise TSR is used.")),
+		Row(EOsdsMenuRow::FrameGen, EKind::Segmented, EIcon::Screen, TEXT("Frame generation"), TEXT(""), TEXT("On: a made-up frame between each two real ones, for a smoother picture when the graphics card is slow. The car still answers at the real frame rate, so it does not feel faster to drive, and fast edges can smear. Best from a restart (the paced mode starts with the game).")),
 		Row(EOsdsMenuRow::Season, EKind::Segmented, EIcon::Star, TEXT("Season"), TEXT(""), TEXT("The season of the grass, the trees and the sun. Today follows the real date. It counts from the next place you go to.")),
 		Row(EOsdsMenuRow::KeepPlaces, EKind::Segmented, EIcon::Map, TEXT("Keep places for"), TEXT(""), TEXT("How long a place stays on this PC after your last visit, so it loads fast next time. After that the game downloads and builds it again when you go back. Your lap times and settings always stay.")),
 		Row(EOsdsMenuRow::PlacesSpace, EKind::Segmented, EIcon::Map, TEXT("Space for places"), TEXT(""), TEXT("How much space the saved maps may use. When it is full, the places you have not visited for the longest time go first.")),
 		Row(EOsdsMenuRow::ClearPlaces, EKind::Value, EIcon::Map, TEXT("Clear saved places"), TEXT("Press twice to clear"), TEXT("Removes the saved maps and ground pictures of every place you have not driven since you started the game. Lap times, ghosts and settings stay. Places you go back to are downloaded again.")),
 		Row(EOsdsMenuRow::UpdateCheck, EKind::Segmented, EIcon::Star, TEXT("Check for updates"), TEXT(""), TEXT("On: at each start the game asks GitHub once for the newest version and tells you here when there is one. It sends nothing about you or your PC. Off: no request. The change counts from the next start.")),
 		Row(EOsdsMenuRow::StartScreen, EKind::Segmented, EIcon::Flag, TEXT("Start screen"), TEXT(""), TEXT("On: the game opens on the start screen. Off: the game puts you on a road at once, somewhere new each time.")),
+		Row(EOsdsMenuRow::CreditsLegal, EKind::Action, EIcon::Star, TEXT("Credits and legal"), TEXT("Who made it, privacy and safety"), TEXT("The makers of the cars, the maps and the art, what leaves your PC, and the safety and legal notes.")),
 	};
 	switch (InPage)
 	{
@@ -329,7 +333,7 @@ TSharedRef<SWidget> SOsdsPauseMenu::BuildPage(int32 P)
 		{
 			TArray<FString> Options;
 			if (R == EOsdsMenuRow::SpeedUnits) Options = { TEXT("mph"), TEXT("km/h") };
-			else if (R == EOsdsMenuRow::Upscaler) Options = { TEXT("TSR"), TEXT("DLSS") };
+			else if (R == EOsdsMenuRow::Upscaler) Options = { TEXT("TSR"), TEXT("FSR"), TEXT("DLSS") };
 			else if (R == EOsdsMenuRow::UpdateCheck || R == EOsdsMenuRow::StartScreen) Options = { TEXT("On"), TEXT("Off") };
 			else if (R == EOsdsMenuRow::FrameGen) Options = { TEXT("Off"), TEXT("On") };
 			else if (R == EOsdsMenuRow::Season) { for (int32 k = 0; k < OsdsSeason::Count; ++k) Options.Add(OsdsSeason::Name(k)); }
@@ -475,7 +479,7 @@ TSharedRef<SWidget> SOsdsPauseMenu::BuildHelpCard()
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 10, 0, 0)
 		[
 			SNew(STextBlock).AutoWrapText(true).Font(Font(EWeight::Regular, 23.f)).ColorAndOpacity(White())
-			.Text_Lambda([Info]() { return FText::FromString(Info().Help); })
+			.Text_Lambda([Info]() { return FText::FromString(OsdsControls::Fill(Info().Help)); })
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 18, 0, 0)
 		[
@@ -661,6 +665,8 @@ FReply SOsdsPauseMenu::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& I
 {
 	const ENav Nav = NavOf(InKeyEvent.GetKey());
 	if (Nav == ENav::None) return FReply::Unhandled();
+	// Held on, the key that opened or left a screen must not leave this one too.
+	if (InKeyEvent.IsRepeat() && (Nav == ENav::Back || Nav == ENav::Menu)) return FReply::Handled();
 	State.bPad = InKeyEvent.GetKey().IsGamepadKey();
 	Navigate(Nav);
 	return FReply::Handled();
@@ -701,11 +707,19 @@ void SOsdsListMenu::Construct(const FArguments& InArgs)
 	OnBack = InArgs._OnBack;
 	bPad = InArgs._bPad;
 	Selected = FMath::Clamp(InArgs._Row, 0, FMath::Max(Items.Num() - 1, 0));
+	const bool bDetails = Items.ContainsByPredicate([](const FItem& I) { return !I.Detail.IsEmpty(); });
+	// With a card at the right the rows are as wide as on the pause menu's pages, so they do not go under it.
+	const TAttribute<float> RowWidth = TAttribute<float>::CreateLambda([this, bDetails]()
+	{
+		if (!bDetails) return 980.f;
+		const float Screen = GetCachedGeometry().GetLocalSize().X;
+		return Screen > 1.f ? FMath::Clamp(Screen - (70.f + 18.f + 40.f + 760.f + 96.f), 480.f, 720.f) : 720.f;
+	});
 	TSharedRef<SVerticalBox> Column = SNew(SVerticalBox);
 	for (int32 i = 0; i < Items.Num(); ++i)
 	{
 		const FItem& Item = Items[i];
-		TSharedRef<SOsdsGuideRow> Row = SNew(SOsdsGuideRow).Width(980.f).Icon(Item.Icon)
+		TSharedRef<SOsdsGuideRow> Row = SNew(SOsdsGuideRow).Width(RowWidth).Icon(Item.Icon)
 			.Tag(FName(*FString::Printf(TEXT("Item.%s"), *Item.Title)))
 			.Fill(Item.bCourse ? Course() : FLinearColor::White)
 			.Title(FText::FromString(Item.Title)).Note(FText::FromString(Item.Note)).Value(FText::FromString(Item.Value))
@@ -716,6 +730,21 @@ void SOsdsListMenu::Construct(const FArguments& InArgs)
 		Column->AddSlot().AutoHeight().Padding(0, 0, 0, 14)[Row];
 	}
 	const TAttribute<bool> Pad = TAttribute<bool>::CreateLambda([this]() { return bPad; });
+	// A page of text has nothing to choose with A.
+	TArray<FHint> Shown = GetPadHints();
+	if (bDetails && !InArgs._bChooseWithCard) Shown.RemoveAll([](const FHint& H) { return H.Glyph == TEXT("A"); });
+	auto Chosen = [this]() -> FItem { return Items.IsValidIndex(Selected) ? Items[Selected] : FItem(); };
+	TSharedRef<SWidget> Detail = !bDetails ? SNullWidget::NullWidget : Card(760.f, SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight()
+		[
+			SNew(STextBlock).AutoWrapText(true).Font(Font(EWeight::ExtraBold, 40.f)).ColorAndOpacity(White())
+			.Text_Lambda([Chosen]() { const FItem I = Chosen(); return FText::FromString(I.DetailTitle.IsEmpty() ? I.Title : I.DetailTitle); })
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 12, 0, 0)
+		[
+			SNew(STextBlock).AutoWrapText(true).Font(Font(EWeight::Regular, 23.f)).ColorAndOpacity(White())
+			.Text_Lambda([Chosen]() { return FText::FromString(Chosen().Detail); })
+		]);
 	ChildSlot
 	[
 		SNew(SOverlay)
@@ -731,13 +760,17 @@ void SOsdsListMenu::Construct(const FArguments& InArgs)
 			SAssignNew(Scroll, SScrollBox).ScrollBarVisibility(EVisibility::Collapsed)
 			+ SScrollBox::Slot().Padding(0.f, 0.f, 22.f, 0.f)[Column] // room for the focused row's rightward nudge
 		]
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(0.f, 190.f, 96.f, 0.f)
+		[
+			Detail
+		]
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(96.f, 0.f, 0.f, 104.f)
 		[
 			Text(InArgs._Footer, EWeight::Regular, 18.f, Mist())
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(96.f, 0.f, 0.f, 52.f)
 		[
-			Hints(GetPadHints(), Pad)
+			Hints(Shown, Pad)
 		]
 	];
 }
@@ -764,6 +797,8 @@ FReply SOsdsListMenu::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& In
 {
 	const ENav Nav = NavOf(InKeyEvent.GetKey());
 	if (Nav == ENav::None) return FReply::Unhandled();
+	// Held on, the key that opened or left a screen must not leave this one too.
+	if (InKeyEvent.IsRepeat() && (Nav == ENav::Back || Nav == ENav::Menu)) return FReply::Handled();
 	bPad = InKeyEvent.GetKey().IsGamepadKey();
 	Navigate(Nav);
 	return FReply::Handled();

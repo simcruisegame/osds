@@ -210,6 +210,8 @@ struct FOsdsVehicleSimState
 	 *  other way within 2 s (no hunting). */
 	int32 LastShiftDirection = 0;
 	double SinceShiftS = 100.0;
+	/** The pedal as the automatic's change down reads it (OsdsDynamics::StepHeldPedal). */
+	double HeldPedal = 0.0;
 	/** How long a hand-shifted car has sat on its fuel cut with its tyres spinning, waiting to change up. */
 	double SpinHoldS = 0.0;
 	/** Steering input fraction (-1..1, + right) and the rack angle it gives. */
@@ -318,6 +320,9 @@ public:
 	 *  that has stability control (CarDefinition::bStabilityControlEnabled); the movement component sets it
 	 *  from osds.Assists.StabilityControl. */
 	bool bStabilityControlSwitch = true;
+	/** The automatic's selector: no change up past this gear (1 is first; 0 is D, every gear). For a bench's test
+	 *  driver, who holds a gear while he feeds the throttle; the game leaves it at 0. */
+	int32 AutomaticGearLimit = 0;
 	/** True while the automatic clutch works through a shift. */
 	bool IsAutoShifting() const { return AutoPhase != 0; }
 
@@ -344,6 +349,8 @@ public:
 	/** Tyre and brake heat on (the default). Initialize starts every wheel warm, as the measured car
 	 *  was; the game parks a new car at the air's temperature (SetWheelHeat). */
 	bool bTyreHeat = true;
+	/** One ground ray under each tyre's centre instead of the car file's three across the tread (a far race car, osds.Vehicle.FarRays 1). */
+	bool bCentreRayOnly = false;
 	void SetWheelHeat(const FOsdsWheelHeat& Heat);
 
 private:

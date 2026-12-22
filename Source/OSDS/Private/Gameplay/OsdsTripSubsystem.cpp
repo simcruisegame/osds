@@ -106,7 +106,12 @@ void UOsdsTripSubsystem::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 	if (Stage == EStage::Planning) TickPlanning();
-	else if (Stage == EStage::Driving && GetWorld() && !GetWorld()->IsPaused()) TickDriving(DeltaTime);
+	else if (Stage == EStage::Driving && GetWorld() && !GetWorld()->IsPaused())
+	{
+		// A trip planned on the start screen: its clock waits for the loading screen, and that wait does not end it.
+		const AOsdsGameMode* Mode = GetWorld()->GetAuthGameMode<AOsdsGameMode>();
+		if (!Mode || !Mode->IsSettling()) TickDriving(DeltaTime);
+	}
 }
 
 void UOsdsTripSubsystem::NextCandidate()

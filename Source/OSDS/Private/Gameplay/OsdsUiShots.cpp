@@ -134,7 +134,7 @@ namespace
 			const AOsdsGameMode* Mode = World ? World->GetAuthGameMode<AOsdsGameMode>() : nullptr;
 			UOsdsRouteSubsystem* Gps = UOsdsRouteSubsystem::Get(World);
 			if (!PC || !Mode || !Gps) return true;
-			if (Step >= 30) { CarStep(PC, Mode); return true; }
+			if (Step >= 30 && Step < 70) { CarStep(PC, Mode); return true; }
 			switch (Step)
 			{
 			case 0: // the road is built and the car is on it
@@ -184,7 +184,16 @@ namespace
 			case 21: Shot(TEXT("add-your-car.png")); Next(1.0); break;
 			case 22: PC->OpenAddCarDrives(TEXT("C:/Meshy_AI_Red_Coupe_0512_texture.glb")); Next(2.5); break;
 			case 23: Shot(TEXT("add-your-car-drives.png")); Next(1.0); break;
-			case 24:
+			case 24: PC->OpenCredits(); Next(2.5); break;
+			case 25: Shot(TEXT("credits-and-legal.png")); Next(1.0); break;
+			case 26: Step = 70; break; // 30 and on are the added car's
+			case 70: PC->OpenControls(true); Next(2.5); break;
+			case 71: Shot(TEXT("controls-controller.png")); Next(1.0); break;
+			case 72: PC->OpenControls(false); Next(2.5); break;
+			case 73: Shot(TEXT("controls-keyboard.png")); Next(1.0); break;
+			case 74: PC->OpenControlsCard(false); Next(2.5); break;
+			case 75: Shot(TEXT("controls-start-card.png")); Next(1.0); break;
+			case 76:
 				PC->CloseOverlays();
 				UE_LOG(LogOsdsUiShots, Display, TEXT("UISHOTS DONE in %s"), *Dir);
 				FPlatformMisc::RequestExit(false);

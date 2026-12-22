@@ -4,6 +4,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Gameplay/OsdsCameraModels.h"
 #include "Gameplay/OsdsPreflight.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
@@ -65,13 +66,23 @@ bool FOsdsPreflightJudgeTest::RunTest(const FString& Parameters)
 	S = Good(); S.PeakRearSlipDeg = 40.f; S.bForcedSpin = true; Fails(TEXT("the forced spin is named"), S, TEXT("-forced"));
 	S = Good(); S.OffRoadSeconds = 1.5f; Fails(TEXT("1.5 s off the surface"), S, TEXT("left-the-road"));
 	S = Good(); S.MaxOffRibbonM = 6.f; S.OffRibbonSeconds = 2.f; Fails(TEXT("a run-off past the edge"), S, TEXT("ran-off-6.0m"));
-	S = Good(); S.TimedFrames = 2000; S.FrameP95Ms = 80.f; Fails(TEXT("slow frames"), S, TEXT("slow-frames-p95-80ms"));
+	S = Good(); S.TimedFrames = 2000; S.FrameP95Ms = 80.f; Fails(TEXT("slow frames"), S, TEXT("slow-frames-p95-80.0ms"));
+	// The gate is 30 frames a second (#264): a drive at 37.7 ms used to pass under a 50 ms limit.
+	S = Good(); S.TimedFrames = 2000; S.FrameP95Ms = 37.7f; Fails(TEXT("37.7 ms is too slow"), S, TEXT("slow-frames-p95-37.7ms"));
+	S = Good(); S.TimedFrames = 2000; S.FrameP95Ms = 33.4f; Fails(TEXT("just over 33.3 ms"), S, TEXT("slow-frames-p95-33.4ms"));
+	S = Good(); S.TimedFrames = 2000; S.FrameP95Ms = 33.2f;
+	TestEqual(TEXT("just under 33.3 ms passes"), OsdsPreflightRules::Judge(S), FString());
+	S = Good(); S.TimedFrames = 2000; S.Hitches = 1; Fails(TEXT("one freeze"), S, TEXT("hitches-1-over-100ms"));
+	S = Good(); S.MissingScans = 61; Fails(TEXT("no photo scans"), S, TEXT("missing-scans-61"));
+	S = Good(); S.ScansNotLoaded = 12; Fails(TEXT("the scan atlas was not made"), S, TEXT("scans-not-loaded-12"));
+	S = Good(); S.ScansNotLoaded = 1; Fails(TEXT("one damaged scan set"), S, TEXT("scans-not-loaded-1"));
 	S = Good(); S.TimedFrames = 2000; S.Hitches = 9; Fails(TEXT("hitches"), S, TEXT("hitches-9"));
 	S = Good(); S.PeakRearSlipDeg = 9.f; S.ReversedSeconds = 0.2f; S.OffRoadSeconds = 0.2f; S.MaxOffRibbonM = 2.5f; S.OffRibbonSeconds = 0.3f;
-	S.TimedFrames = 2000; S.FrameP95Ms = 20.f; S.Hitches = 2;
+	S.TimedFrames = 2000; S.FrameP95Ms = 20.f; S.Hitches = 0;
 	TestEqual(TEXT("a lively but controlled drive passes"), OsdsPreflightRules::Judge(S), FString());
-	S = Good(); S.TimedFrames = 50; S.FrameP95Ms = 200.f; S.Hitches = 40;
-	TestEqual(TEXT("too few timed frames are not judged"), OsdsPreflightRules::Judge(S), FString());
+	S = Good(); S.TimedFrames = 50; S.FrameP95Ms = 200.f;
+	TestEqual(TEXT("the p95 of too few timed frames is not judged"), OsdsPreflightRules::Judge(S), FString());
+	S.Hitches = 1; Fails(TEXT("but a freeze among them is"), S, TEXT("hitches-1"));
 
 	TArray<float> Ms;
 	for (int32 I = 0; I < 100; ++I) Ms.Add(I < 94 ? 16.7f : (I < 97 ? 60.f : 150.f));
@@ -79,8 +90,30 @@ bool FOsdsPreflightJudgeTest::RunTest(const FString& Parameters)
 	OsdsPreflightRules::MeasureFrames(Ms, F);
 	TestEqual(TEXT("timed frames"), F.TimedFrames, 100);
 	TestEqual(TEXT("p95 of 94 fast, 3 slow, 3 hitches"), F.FrameP95Ms, 60.f);
+	TestEqual(TEXT("the median"), F.FrameP50Ms, 16.7f);
 	TestEqual(TEXT("over 50 ms"), F.SlowFrames, 6);
 	TestEqual(TEXT("over 100 ms"), F.Hitches, 3);
+	return true;
+}
+
+// Issue #264: every release drive of 4.3 ran without the photo scans, and nothing failed.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPreflightScansTest, "OSDS.Gameplay.Preflight.Scans", OsdsPreflightTest::Flags)
+bool FOsdsPreflightScansTest::RunTest(const FString& Parameters)
+{
+	const TArray<FString> Scans = OsdsPreflightRules::RequiredScans();
+	TestEqual(TEXT("the lawn and five maps for each of the twelve wall sets"), Scans.Num(), 61);
+	const FString Root = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Tests/PreflightScans")));
+	IFileManager& Files = IFileManager::Get();
+	Files.DeleteDirectory(*Root, false, true);
+	TestEqual(TEXT("an empty checkout misses them all"), OsdsPreflightRules::CountMissingScans(Root), Scans.Num());
+	for (const FString& Scan : Scans)
+	{
+		if (!TestTrue(TEXT("a stand-in scan is written"), FFileHelper::SaveStringToFile(TEXT("x"), *FPaths::Combine(Root, TEXT("data/art/cc0"), Scan)))) return false;
+	}
+	TestEqual(TEXT("a full set misses none"), OsdsPreflightRules::CountMissingScans(Root), 0);
+	Files.Delete(*FPaths::Combine(Root, TEXT("data/art/cc0"), Scans.Last()));
+	TestEqual(TEXT("one deleted scan is seen"), OsdsPreflightRules::CountMissingScans(Root), 1);
+	Files.DeleteDirectory(*Root, false, true);
 	return true;
 }
 
@@ -105,11 +138,12 @@ bool FOsdsPreflightFrameTimesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("p95 of the total frame time"), S.FrameP95Ms, 100.f);
 	TestEqual(TEXT("p95 of the game-thread time"), S.GameP95Ms, 40.f);
 	TestEqual(TEXT("worst frame"), S.WorstFrameMs, 250.f);
-	TestEqual(TEXT("frames over 50 ms are all of them"), S.SlowFrames, S.TimedFrames);
-	TestTrue(TEXT("hitches over 100 ms are counted"), S.Hitches >= 5);
+	TestEqual(TEXT("frames over 50 ms are all of them, warm-up included"), S.SlowFrames, 600);
+	TestEqual(TEXT("hitches over 100 ms are counted"), S.Hitches, 6);
+	TestEqual(TEXT("none of them in the warm-up"), S.WarmupHitches, 0);
 	TestEqual(TEXT("all frames are kept, warm-up included"), Times.AllFrames(), 600);
 
-	// The warm-up itself is not judged.
+	// The warm-up is left out of the p95 only: a freeze in it fails the drive and keeps its time (#264).
 	FOsdsFrameTimes Warm;
 	Warm.Record(1.f, 900.f, 10.f);
 	Warm.Record(OsdsPreflightRules::FrameWarmupS + 0.1f, 16.f, 8.f);
@@ -117,6 +151,73 @@ bool FOsdsPreflightFrameTimesTest::RunTest(const FString& Parameters)
 	Warm.Fill(W);
 	TestEqual(TEXT("one frame after the warm-up"), W.TimedFrames, 1);
 	TestEqual(TEXT("the warm-up stall is not in p95"), W.FrameP95Ms, 16.f);
+	TestEqual(TEXT("but it is a freeze"), W.Hitches, 1);
+	TestEqual(TEXT("and the worst frame"), W.WorstFrameMs, 900.f);
+	TestEqual(TEXT("counted as one of the warm-up"), W.WarmupHitches, 1);
+	if (TestEqual(TEXT("with its time"), W.HitchTimes.Num(), 1))
+	{
+		TestEqual(TEXT("at drive second 1"), W.HitchTimes[0].X, 1.f);
+		TestEqual(TEXT("900 ms long"), W.HitchTimes[0].Y, 900.f);
+	}
+	FOsdsPreflightStats Early = OsdsPreflightTest::Good();
+	Warm.Fill(Early);
+	TestTrue(TEXT("a freeze in the first 5 s fails the drive"), Judge(Early).Contains(TEXT("hitches-1-over-100ms")));
+
+	// A freeze while the player can drive and the robot still waits counts too, on the clock of the drive.
+	FOsdsFrameTimes Before;
+	Before.RecordBeforeDrive(0.5f, 700.f);
+	Before.RecordBeforeDrive(2.f, 16.f);
+	Before.Record(0.1f, 300.f, 8.f);
+	FOsdsPreflightStats P;
+	Before.Fill(P);
+	TestEqual(TEXT("both freezes are counted"), P.Hitches, 2);
+	TestEqual(TEXT("no frame before the drive is in p95"), P.TimedFrames, 0);
+	if (TestEqual(TEXT("both have a time"), P.HitchTimes.Num(), 2))
+	{
+		TestEqual(TEXT("the first 1.5 s before the drive"), P.HitchTimes[0].X, -1.5f);
+		TestEqual(TEXT("the second just after its start"), P.HitchTimes[1].X, 0.1f);
+	}
+
+	// Behind the loading screen a freeze is reported apart and not judged; from the first frame after it every one is.
+	FOsdsFrameTimes Loading;
+	Loading.RecordLoading(100.0, 1143.f);
+	Loading.RecordLoading(100.2, 195.f);
+	Loading.RecordLoading(100.25, 50.f);
+	Loading.RecordBeforeDrive(100.4, 150.f);
+	Loading.RecordBeforeDrive(102.0, 16.f);
+	FOsdsPreflightStats L = OsdsPreflightTest::Good();
+	Loading.Fill(L);
+	TestEqual(TEXT("one freeze after the loading screen"), L.Hitches, 1);
+	TestEqual(TEXT("it is the worst frame a player saw"), L.WorstFrameMs, 150.f);
+	TestTrue(TEXT("and it fails the drive"), Judge(L).Contains(TEXT("hitches-1-over-100ms")));
+	if (TestEqual(TEXT("both loading freezes are reported"), L.LoadingHitchTimes.Num(), 2))
+	{
+		TestEqual(TEXT("the first 0.25 s before the screen went"), L.LoadingHitchTimes[0].X, -0.25f, 0.001f);
+		TestEqual(TEXT("1143 ms long"), L.LoadingHitchTimes[0].Y, 1143.f);
+	}
+
+	// The wait can break off (a shader compile starts for one frame): the times stay those of one clock.
+	FOsdsFrameTimes Broken;
+	const double Clock = 16777216.0 + 5000.0; // the engine's clock on Windows starts here, past what a float can hold
+	Broken.RecordBeforeDrive(Clock + 9.0, 300.f);
+	// A break at 10 s; the wait goes on at 12 s and the drive starts at 14 s.
+	Broken.RecordBeforeDrive(Clock + 12.0, 16.f);
+	Broken.RecordBeforeDrive(Clock + 14.0, 16.f);
+	Broken.Record(6.f, 200.f, 8.f);
+	FOsdsPreflightStats Q;
+	Broken.Fill(Q);
+	if (TestEqual(TEXT("both freezes round a break have a time"), Q.HitchTimes.Num(), 2))
+	{
+		TestEqual(TEXT("the one before the break is 5 s before the drive"), Q.HitchTimes[0].X, -5.f, 0.001f);
+		TestEqual(TEXT("the one in the drive keeps its drive second"), Q.HitchTimes[1].X, 6.f, 0.001f);
+	}
+	TestEqual(TEXT("only the first came before drive second 5"), Q.WarmupHitches, 1);
+
+	// Only the frames a start check works in are left out; its wait (6 s and more) is not.
+	TestFalse(TEXT("no check has worked yet"), IsCheckFrame(1, 0));
+	TestTrue(TEXT("the frame before this one was the check's"), IsCheckFrame(101, 100));
+	TestTrue(TEXT("the check ticked before us in this frame"), IsCheckFrame(100, 100));
+	TestFalse(TEXT("one frame later the times count again"), IsCheckFrame(102, 100));
 
 	// Nothing recorded: zeros, not a crash.
 	FOsdsFrameTimes None;
@@ -128,6 +229,68 @@ bool FOsdsPreflightFrameTimesTest::RunTest(const FString& Parameters)
 	FOsdsPreflightStats Slow = OsdsPreflightTest::Good();
 	Times.Fill(Slow);
 	TestTrue(TEXT("a 10 fps drive fails on slow frames"), Judge(Slow).Contains(TEXT("slow-frames-p95")));
+	return true;
+}
+
+// Issue #285: a review drive shows the views players use, and each view has to be fast enough by itself.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPreflightViewsTest, "OSDS.Gameplay.Preflight.Views", OsdsPreflightTest::Flags)
+bool FOsdsPreflightViewsTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsPreflightRules;
+	FOsdsPreflightStats S = OsdsPreflightTest::Good();
+	TestEqual(TEXT("a drive from one view has no leg"), LegAt(S.Views, 10.f, 60.f), static_cast<int32>(INDEX_NONE));
+	S.Views = PlayerViews();
+	if (!TestEqual(TEXT("far, high and the seat"), S.Views.Num(), 3)) return false;
+	TestTrue(TEXT("first from far behind"), S.Views[0].View == EOsdsView::FarChase);
+	TestTrue(TEXT("then from above"), S.Views[1].View == EOsdsView::Drone);
+	TestTrue(TEXT("and a few frames from the seat"), S.Views[2].View == EOsdsView::Driver);
+	TestEqual(TEXT("the start"), LegAt(S.Views, 0.f, 60.f), 0);
+	TestEqual(TEXT("at 24 s of 60"), LegAt(S.Views, 24.f, 60.f), 1);
+	TestEqual(TEXT("at 50 s"), LegAt(S.Views, 50.f, 60.f), 2);
+	TestEqual(TEXT("past the end it stays in the last"), LegAt(S.Views, 61.f, 60.f), 2);
+
+	// 60 s at 40 frames a second; the high view takes 40 ms a frame and the others 20.
+	FOsdsFrameTimes Times;
+	for (int32 I = 0; I < 2400; ++I)
+	{
+		const float T = I / 40.f;
+		const int32 Leg = LegAt(S.Views, T, 60.f);
+		Times.Record(T, Leg == 1 ? 40.f : 20.f, 10.f, Leg);
+	}
+	Times.Fill(S);
+	TestEqual(TEXT("far p95"), S.Views[0].FrameP95Ms, 20.f);
+	TestEqual(TEXT("high p95"), S.Views[1].FrameP95Ms, 40.f);
+	TestEqual(TEXT("seat p95"), S.Views[2].FrameP95Ms, 20.f);
+	TestEqual(TEXT("every timed frame belongs to one view"), S.Views[0].TimedFrames + S.Views[1].TimedFrames + S.Views[2].TimedFrames, S.TimedFrames);
+	const FString Why = Judge(S);
+	TestTrue(TEXT("the slow view is named"), Why.Contains(TEXT("slow-frames-high-p95-40.0ms")));
+	TestFalse(TEXT("the fast ones are not"), Why.Contains(TEXT("slow-frames-far")) || Why.Contains(TEXT("slow-frames-seat")));
+
+	S.Views[2].TimedFrames = 12;
+	TestTrue(TEXT("a view with too few frames is not called fast"), Judge(S).Contains(TEXT("view-seat-timed-only-12-frames")));
+
+	// Each picture is taken with the camera of the view that draws it, however the frames fall on the changes. The
+	// camera moves after the tick, so on a tick the robot still reads where it was on the one before.
+	int32 OnChange = 0;
+	for (const float Fps : { 24.f, 30.f, 37.f, 45.f, 60.f })
+	{
+		int32 Now = LegAt(S.Views, 0.f, 60.f), Pictures = 0, Wrong = 0;
+		float Clock = 0.f;
+		for (int32 I = 1; I < 60 * Fps; ++I)
+		{
+			const int32 CameraLeg = Now;
+			Now = LegAt(S.Views, I / Fps, 60.f);
+			Clock += 1.f / Fps;
+			OnChange += Now != CameraLeg && IsPictureDue(Clock, 0.1f, false) ? 1 : 0;
+			if (!IsPictureDue(Clock, 0.1f, Now != CameraLeg)) continue;
+			Clock = 0.f;
+			++Pictures;
+			Wrong += Now != CameraLeg ? 1 : 0;
+		}
+		TestEqual(FString::Printf(TEXT("no picture with the old view's camera at %.0f frames a second"), Fps), Wrong, 0);
+		TestTrue(TEXT("and the pictures go on"), Pictures > 400);
+	}
+	TestTrue(TEXT("a change did fall on a tick with a picture due"), OnChange > 0);
 	return true;
 }
 
@@ -143,10 +306,16 @@ bool FOsdsPreflightFrameWiringTest::RunTest(const FString& Parameters)
 		return true;
 	}
 	TestTrue(TEXT("the drive tick records every frame"), Source.Contains(TEXT("FrameTimes.Record(")));
+	TestTrue(TEXT("the frames before the robot drives off are recorded too"), Source.Contains(TEXT("RecordFrameBeforeDrive(Now)")));
+	TestTrue(TEXT("the wait for the view check counts too"), Source.Contains(TEXT("bCanDrive = bPlaced && !bShadersBusy;")));
+	TestTrue(TEXT("the frames a start check works in do not"), Source.Contains(TEXT("IsCheckFrame(GFrameCounter")));
 	TestTrue(TEXT("the game thread time is read"), Source.Contains(TEXT("GGameThreadTime")));
 	TestTrue(TEXT("the result is filled from the recorder"), Source.Contains(TEXT("FrameTimes.Fill(Stats)")));
 	TestFalse(TEXT("frames a screenshot touched are not left out of the timing"), Source.Contains(TEXT("CaptureSkip")));
 	TestTrue(TEXT("the json carries the game-thread p95"), Source.Contains(TEXT("game_p95_ms")));
+	// Issue #285: time to the old view, then the new view, then the picture.
+	const int32 TimeAt = Source.Find(TEXT("FrameTimes.Record(")), ViewAt = Source.Find(TEXT("bNewView = UpdateLeg(Player)")), PictureAt = Source.Find(TEXT("RequestFrame(Player)"));
+	TestTrue(TEXT("the view changes after the frame's time is recorded and before a picture is asked for"), TimeAt != INDEX_NONE && ViewAt > TimeAt && PictureAt > ViewAt);
 	return true;
 }
 

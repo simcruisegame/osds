@@ -7,15 +7,19 @@ The game opens on the start screen. Choose a row with the arrow keys or the D-pa
 | Row | What it does |
 |---|---|
 | Drive, or Continue | Starts on a road somewhere, or where you left off |
+| Race | Race cars like yours at a real US track |
+| Ten-minute race | You and 11 others in stock cars, 32 laps at Bristol, Tennessee, no stages. Your own car, laps and field stay saved; the drivers are at the level you chose |
 | Free drive | Pick any US place and drive there |
 | Race tracks | 22 ovals and 14 road courses |
 | Road trip | Drive to a town you pick, or a surprise town 15 to 60 km away by road. A card at the end shows the distance, time and average speed |
 | Logbook | How far you have driven, and your lap medals |
 | Settings | Sound, screen, controls and graphics |
+| Credits and legal | Who made it, privacy and safety |
+| Quit | Back to the desktop |
 
 Your first car is the 2001 Miata. Without internet, you can drive Ocean Drive in Miami Beach.
 
-**On this page:** [Buttons and keys](#buttons-and-keys) · [Gearbox](#gearbox) · [Handbrake](#handbrake) · [Stability control](#stability-control-esc) · [Pause menu and GPS](#pause-menu-and-gps) · [Go somewhere else](#go-somewhere-else) · [Menus on a controller](#menus-on-a-controller) · [Tune your car](#tune-your-car) · [Seat and view](#seat-and-view) · [Settings](#settings) · [Advanced](#advanced)
+**On this page:** [Buttons and keys](#buttons-and-keys) · [Change the controls](#change-the-controls) · [Gearbox](#gearbox) · [Handbrake](#handbrake) · [Stability control](#stability-control-esc) · [Pause menu and GPS](#pause-menu-and-gps) · [Go somewhere else](#go-somewhere-else) · [Menus on a controller](#menus-on-a-controller) · [Tune your car](#tune-your-car) · [Seat and view](#seat-and-view) · [Settings](#settings) · [Advanced](#advanced)
 
 ## Buttons and keys
 
@@ -25,7 +29,7 @@ Your first car is the 2001 Miata. Without internet, you can drive Ocean Drive in
 | Brake; reverse once stopped (below about 1 mph) | S or Down | Left trigger (LT) |
 | Steer | A / D or Left / Right | Left stick |
 | Full brake | Space | — |
-| Parking brake (rear wheels) | H (hold) | B (hold) |
+| Handbrake (the parking brake, rear wheels) | H (hold) | B (hold) |
 | Switch automatic / manual gearbox | T | Right-stick click |
 | Shift up / down (manual) | E / Q | RB / LB |
 | Clutch (only with "your clutch") | Shift (hold) | A (hold) |
@@ -37,10 +41,10 @@ Your first car is the 2001 Miata. Without internet, you can drive Ocean Drive in
 | Physics view: the forces on your car | P | Settings page: Physics view |
 | Driver lens: natural, true field of view, wide | F6 | Seat & view page: Lens (or View in the road atlas) |
 | Headlights on / off | L | — |
-| Back on the nearest road; in a race, on the racing line facing the race's way (a hint shows after about 4 s stuck, or 2 s on its side) | R (tap) | View (tap) |
-| Restart the drive (a ring on the HUD fills) | R, held for 0.4 s | View, held for 0.4 s |
+| Back on the nearest road; in a race, at the track's inside edge facing the race's way once there is a gap (up to 8 s; tap again or drive on to cancel) (a hint shows after about 4 s stuck, or 2 s on its side) | R (tap) | View (tap) |
+| Restart the drive (a ring on the HUD fills) | R, held for 0.4 s; in a race, held for 1 s, then a question | View, held for 0.4 s; in a race, held for 1 s, then a question |
 | Sound on / off | M | — |
-| Pause menu | Tab | Menu |
+| Pause menu | Tab or Esc | Menu |
 | Next / previous menu page | E / Q | RB / LB |
 | Find a place ("Where to?") | / | Where to? in the pause menu |
 | Tune the car (standing still) | F4 | D-pad right |
@@ -49,6 +53,24 @@ Tips:
 
 - A brake trigger pressed very lightly does not brake; the car coasts.
 - The left-stick click does nothing. This is on purpose: hard steering pressed it by accident.
+
+## Change the controls
+
+The table above is how the game comes. Pause menu > Settings > **Controls** (or Settings on the start screen) shows what each button does now, with a picture. LB / RB (Q / E) turn between the controller and the keyboard.
+
+1. Pick a line and press A (Enter).
+2. Press the new button or key within 5 seconds. Esc, or waiting, leaves it as it was.
+
+- **Already in use?** The two swap, so nothing is left without a button.
+- **Two keys on one line** (W or Up arrow): you change the first one. The second one stays.
+- **Go, brake and steer on the controller** need a trigger or a stick. A swaps the two triggers, or moves the steering to the other stick; the free one then looks around. What was on the stick clicks changes over too, so hard steering never presses it.
+- **These never change:** Esc and the Menu button open the menu. F9, F11, the console key (`` ` ``), Alt and the Windows keys are kept for the game and Windows. The keys inside the menus stay the same too.
+- **Put all back** (press it twice) puts every control on both devices back to how it came.
+- Your changes work at once and are saved on this PC only. The hints on the screen name your own keys.
+- A steering wheel's own buttons can't be set here.
+- The sport jet has its own fixed keys. A key you moved can do its new job there too: Menu on G also moves the jet's landing gear.
+
+The first time you drive, a card shows the main controls. Press A (Enter) to drive. **Show the start card** on the Controls page shows it again.
 
 ## Gearbox
 
@@ -85,7 +107,7 @@ Tips:
 
 ## Pause menu and GPS
 
-Press Tab (Menu on the controller). The pages are Drive, Your car, Seat & view and Settings.
+Press Tab or Esc (Menu on the controller). The pages are Drive, Your car, Seat & view and Settings.
 
 | To do this | Keyboard | Controller |
 |---|---|---|
@@ -223,7 +245,7 @@ Camber, rear toe and caster appear only where the real car has the adjustment (`
 - **Speed units** (Settings page): mph (default) or km/h. The GPS uses miles and feet, or kilometres and metres. The HUD speed is rounded to a whole number and is 0 when you stand still. Engine speed shows to the nearest 50 rpm (idle is about 850 rpm in the Miata). In a turbo car (the 2001 Miata) a second bar under the rev bar is the boost gauge: amber with the boost in psi, grey with the manifold vacuum in inHg when you lift; the white tick is zero.
 - **Map** (Settings page): *With route* (default) shows the round map only during a route; *Always* shows it all the time. In the driver's seat it is smaller (75 %) and sits top left, so it never covers the gauges or mirrors. In other views it is bottom right.
 - **Track helpers** (Settings page): at a race track. *Off* (default); *Corners* shows the next corner at the top centre: its number in racing order, an arrow for how far it turns, the speed to carry through it, and how far to the brake point (amber within about 1.5 s of it, red BRAKE when you are past it and still too fast); *Corners and line* also draws the racing line on the road ahead, green where you can keep accelerating, amber where you should ease off and red where you should brake now, worked out for the car you drive. Corner numbers count the corners the car must slow for, so they may differ from the track's official turn numbers.
-- **Race** (Drive page): at a race track, race cars the same as yours, on the same physics, driven through their pedals and wheel only (no extra grip, no catch-up). Left and right choose the drivers' level: *Rookie*, *Amateur*, *Club*, *Pro* or *Ace*; A starts the race, or ends the race that is on. You start at the back of the grid behind the start/finish line; five red lights come on one a second and go out after a random wait: go then (moving before the lights go out costs 5 s). Stock cars, sports cars and every oval start rolling behind the pace car instead. Close behind another car you are in its tow: less drag, so you catch up on the straights, and less front grip from the air, so you run wider in fast corners; the card shows *DRAFT* while you have it. The other drivers use it too, and follow closer the higher their level. The card under the lap timer shows your place, the lap and the gaps to the cars ahead and behind; after the flag the result shows for half a minute.
+- **Race** (Drive page): at a race track, race cars the same as yours, on the same physics, driven through their pedals and wheel only (no extra grip, no catch-up). Left and right choose the drivers' level: *Rookie*, *Amateur*, *Club*, *Pro* or *Ace*; A starts the race, or ends the race that is on. You start at the back of the grid behind the start/finish line; five red lights come on one a second and go out after a random wait: go then (moving before the lights go out costs 5 s). Stock cars, sports cars and every oval start rolling behind the pace car instead. Close behind another car you are in its tow: less drag, so you catch up on the straights, and less front grip from the air, so you run wider in fast corners; the card shows *DRAFT* while you have it. The other drivers use it too, and follow closer the higher their level. The card under the lap timer shows your place, the lap and the gaps to the cars ahead and behind; after the flag the results stay until you choose: race again, change the race or free drive.
 - **Controls** (road atlas, all saved):
   - Stick steering speed: 60-150 %.
   - Stick response: fine centre (default), between, or linear.
@@ -265,7 +287,8 @@ Camber, rear toe and caster appear only where the real car has the adjustment (`
 | `osds.Hud.Units` | 1 = km/h, 0 = mph |
 | `osds.Gearbox.AutoClutch` | Automatic clutch in manual mode |
 | `osds.Assists.StabilityControl` | Stability control on / off |
-| `osds.Hud.LapTimer` | Lap timer at race tracks on / off |
+| `osds.Hud.LapTimer` | Lap timer at race tracks and on famous roads on / off |
+| `osds.Lap.Roads` | Best time and ghost on the four famous roads: 1 on (default), 0 race tracks only |
 | `osds.Lap.Helpers` | Turn helpers at a race track: 0 none (default), 1 the next-corner card, 2 the card and the racing line (remembered as `track_helpers`) |
 | `osds.Race.Cars` | Race cars against you (0-11, default 5; 0 a lap alone) |
 | `osds.Race.Bot` | 1: an Ace driver drives your car in the race (test drives at race pace) |
@@ -273,6 +296,8 @@ Camber, rear toe and caster appear only where the real car has the adjustment (`
 | `osds.Lap.Ghost` | A see-through ghost of this car's best lap at the track: 1 on (default), 0 off |
 | `osds.Hud.Tyres` | Tyre card: 2 at race tracks (default), 1 always, 0 off |
 | `osds.Vehicle.TyreHeat` | Tyre and brake heat on / off (off: grip as measured, for comparisons) |
+| `osds.Vehicle.FarPhysics` | Race cars with nothing near run their tyres, springs and engine 120 times a second instead of 360; your car and any car near another or a wall stay at 360: 1 on (default), 0 off |
+| `osds.Vehicle.FarRays` | Ground rays under each tyre of those far cars: 3 across the tread (default), 1 under its centre (cheaper; across the tread 30 times a second, for kerbs) |
 | `osds.Lens.ScreenInches`, `osds.Lens.ViewDistanceCm` | Screen size and eye distance for the true field of view |
 | `osds.Wheel.Force` | Wheel force strength, 0 to 1 (default 0.6) |
 | `osds.Wheel.MaxTorqueNm` | Your wheel's peak torque in N m (default 2.5). Force is linear up to a quarter of this value, then increases more gently to preserve changes in grip. |
@@ -280,6 +305,7 @@ Camber, rear toe and caster appear only where the real car has the adjustment (`
 | `osds.Rumble.Strength` | Rumble strength |
 | `osds.TriggerGamma` | Throttle trigger curve: 1 = linear, up to 3 (default 1.8) |
 | `osds.BrakeTriggerGamma` | Brake trigger curve (default 1.4) |
+| `osds.Steer.CatchTaper` | Opposite lock on keys and stick shrinks with speed, so a catch at speed does not throw the car the other way: 1 on (default), 0 as before 4.3 |
 | `osds.Pad.SteerSpeed` | Stick steering speed |
 | `osds.Pad.SteerLinearity` | Stick response |
 | `osds.Pad.SteerDeadZone` | Extra stick dead zone on top of the fixed 12 % |
@@ -303,5 +329,6 @@ The clutch moved from LB to A, the parking brake from A to B, shift down from X 
 
 ### For developers
 
-- All keys and buttons are one table in `Source/OSDS/Private/Gameplay/OsdsInputConfig.cpp`, checked by the `OSDS.Gameplay.Input` tests.
+- The default keys and buttons are one table in `Source/OSDS/Private/Gameplay/OsdsInputConfig.cpp`, checked by the `OSDS.Gameplay.Input` tests. The player's own are laid over it in `OsdsControls.cpp` (`OSDS.Gameplay.Controls` tests); read keys and their names from there.
+- `-OsdsControlsCard` shows the first-drive card for a capture; it closes after 20 seconds. Test and capture launches use the default keys and never save any.
 - Each screen's button hints come from the same list as its key handling. The test `OSDS.UI.PadHintsMatch` presses each hinted button to check it does what it says.

@@ -10,6 +10,7 @@
 #include "Environment/OsdsEnvironmentSubsystem.h"
 #include "Environment/OsdsGraphics.h"
 #include "Environment/OsdsPerfSampler.h"
+#include "Environment/OsdsSeatExposure.h"
 #include "GameFramework/Pawn.h"
 #include "Gameplay/OsdsGameMode.h"
 #include "Gameplay/OsdsHUD.h"
@@ -125,6 +126,12 @@ void AOsdsDriveCapture::Shoot(const FString& Name, bool bWithHud)
 		if (const AOsdsEnvironment* Environment = Environments->GetEnvironment())
 		{
 			Sky = Environment->Describe();
+			// What the camera did, for the matched views of #286 (scripts/seat-exposure.ps1 reads this line).
+			OsdsSeatExposure::FReading Exposure;
+			if (OsdsSeatExposure::Read(GetPlayer(), *Environment, Exposure))
+			{
+				UE_LOG(LogOsdsDriveCapture, Display, TEXT("EXPOSURE %s: %s"), *Name, *OsdsSeatExposure::Line(Exposure));
+			}
 		}
 	}
 	const AOsdsPlayerController* Player = GetPlayer();
@@ -252,6 +259,18 @@ void AOsdsDriveCapture::Tick(float DeltaSeconds)
 				if (const AOsdsVehicle* Car = Cast<AOsdsVehicle>(Pawn); Car && Car->GetCarModel())
 				{
 					Car->GetCarModel()->SetPaintColor(FLinearColor(FColor::FromHex(PaintHex)));
+				}
+			}
+			// -OsdsSunAt=ahead|behind: the time of the sky's day when the sun stands nearest to the car's nose, or tail.
+			FString SunAt;
+			if (Pawn && Stream && FParse::Value(FCommandLine::Get(), TEXT("OsdsSunAt="), SunAt))
+			{
+				const UOsdsEnvironmentSubsystem* Environments = UOsdsEnvironmentSubsystem::Get(GetWorld());
+				if (AOsdsEnvironment* Environment = Environments ? Environments->GetEnvironment() : nullptr)
+				{
+					double Lon = 0.0, Lat = 0.0;
+					Stream->GetFrame().WorldCmToLonLat(Pawn->GetActorLocation(), Lon, Lat);
+					Environment->SetUtcTime(OsdsSeatExposure::SunTime(Lat, Lon, Environment->GetUtcTime(), Pawn->GetActorRotation().Yaw + 90.0, SunAt == TEXT("ahead")));
 				}
 			}
 			Stage = EStage::Settle;
@@ -451,7 +470,10 @@ void AOsdsDriveCapture::Tick(float DeltaSeconds)
 			Clock = FMath::Min(Clock, 0.01f);
 			break;
 		}
-		if (Clock > 6.f)
+		// -OsdsDriveABSettle=<s>: longer than the 6 s (from the seat the eye takes about 20 s to arrive).
+		float SettleS = 6.f;
+		FParse::Value(FCommandLine::Get(), TEXT("OsdsDriveABSettle="), SettleS);
+		if (Clock > FMath::Max(SettleS, 6.f))
 		{
 			bPerfSampling = true;
 			FString Label = FString::Printf(TEXT("drive_%s_%s"), *PresetName, *View);
@@ -537,7 +559,7 @@ void AOsdsDriveCapture::TickRealism(float DeltaSeconds, AOsdsPlayerController* P
 	}
 	// Wait for the ground and tiles at the pose, compiled shaders, then 4 s and 120 frames for
 	// exposure, TSR, Lumen and virtual shadow pages; give up on a pose after 300 s.
-	const bool bReady = bGround && Stream->AreTilesReadyAround(Eye, 1) && !bShadersBusy;
+	const bool bReady = bGround && Stream->AreTilesReadyAround(Eye, 1, true) && !bShadersBusy;
 	if (!bReady)
 	{
 		RealismFrames = 0;

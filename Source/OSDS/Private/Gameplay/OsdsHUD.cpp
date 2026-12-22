@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Gameplay/OsdsHUD.h"
+#include "Gameplay/OsdsControls.h"
 #include "Gameplay/OsdsUiPanel.h"
 
 #include "Engine/Texture2D.h"
@@ -27,6 +28,7 @@
 #include "Gameplay/OsdsFilmCamera.h"
 #include "Gameplay/OsdsPhysicsView.h"
 #include "Gameplay/OsdsPhysicsViewRules.h"
+#include "World/OsdsHitch.h"
 #include "World/OsdsWorldBuildView.h"
 #include "Gameplay/OsdsPlayerCameraManager.h"
 #include "Gameplay/OsdsGameMode.h"
@@ -98,6 +100,8 @@ namespace
 	}
 }
 
+static TAutoConsoleVariable<int32> CVarHudMessageQueue(TEXT("osds.Hud.MessageQueue"), 1, TEXT("1: race messages wait their turn, 2.5 s each at least, the most urgent first. 0: each replaces the last at once."));
+
 AOsdsHUD::AOsdsHUD()
 {
 	bShowHUD = true;
@@ -120,10 +124,61 @@ void AOsdsHUD::ShowMessage(const FString& Text, float Seconds)
 {
 	Message = Text;
 	MessageTime = Seconds;
+	MessageShownS = 0.f;
+	bRaceMessage = false;
 	if (!Text.IsEmpty())
 	{
 		WakeTime = FMath::Max(WakeTime, 3.f);
 	}
+	else
+	{
+		RaceMessages.Clear();
+	}
+}
+
+void AOsdsHUD::ShowRaceMessage(EOsdsRaceMessage Kind, const FString& Text, float Seconds, float ExpireS)
+{
+	if (CVarHudMessageQueue.GetValueOnGameThread() == 0)
+	{
+		ShowMessage(Text, Seconds);
+		return;
+	}
+	RaceMessages.Add(Kind, Text, Seconds, ExpireS);
+	WakeTime = FMath::Max(WakeTime, 3.f);
+}
+
+void AOsdsHUD::ClearRaceMessages()
+{
+	RaceMessages.Clear();
+	if (!bRaceMessage) return;
+	Message.Reset();
+	bRaceMessage = false;
+}
+
+void AOsdsHUD::StepMessages(float DeltaTimeS)
+{
+	const AOsdsPlayerController* Controller = Cast<AOsdsPlayerController>(PlayerOwner);
+	const bool bAnswer = !bRaceMessage && MessageTime > 0.f;
+	// The first drive's card covers the screen: the place's name and the hints keep their time until it closes.
+	if (bAnswer && Controller && Controller->IsFirstDriveCardOpen()) return;
+	// The race's messages wait behind an answer and behind a menu. Not every menu pauses the race (Seat & view does not).
+	RaceMessages.Step(DeltaTimeS, bAnswer || (Controller && Controller->IsOverlayOpen()), Controller && Controller->IsPaused());
+	if (bAnswer)
+	{
+		MessageTime -= DeltaTimeS;
+		MessageShownS += DeltaTimeS;
+		if (MessageTime <= 0.f || (RaceMessages.HasAny() && MessageShownS >= FOsdsRaceMessages::MinShownS))
+		{
+			MessageTime = 0.f;
+			Message.Reset();
+		}
+		return;
+	}
+	const FString& Shown = RaceMessages.GetShown();
+	if (!bRaceMessage && Shown.IsEmpty()) return;
+	Message = Shown;
+	MessageTime = 0.f;
+	bRaceMessage = !Shown.IsEmpty();
 }
 
 void AOsdsHUD::SampleVehicle(float DeltaTimeS)
@@ -175,6 +230,7 @@ void AOsdsHUD::SampleVehicle(float DeltaTimeS)
 
 void AOsdsHUD::DrawHUD()
 {
+	OSDS_HITCH_SCOPE("hud");
 	Super::DrawHUD();
 	// The physics view lies over the car and under every card; a film shot can show it too.
 	if (Canvas && FOsdsPhysicsView::IsOn())
@@ -192,14 +248,7 @@ void AOsdsHUD::DrawHUD()
 	const double Now = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.0;
 	const float DeltaTimeS = LastDrawTime < 0.0 ? 1.f / 60.f : static_cast<float>(FMath::Clamp(Now - LastDrawTime, 0.0, 0.25));
 	LastDrawTime = Now;
-	if (MessageTime > 0.f)
-	{
-		MessageTime -= DeltaTimeS;
-		if (MessageTime <= 0.f)
-		{
-			Message.Reset();
-		}
-	}
+	StepMessages(DeltaTimeS);
 	WakeTime = FMath::Max(0.f, WakeTime - DeltaTimeS);
 	const float Scale = Canvas->ClipY / 900.f;
 	if (const AOsdsSportJetPawn* Jet = Cast<AOsdsSportJetPawn>(PlayerOwner ? PlayerOwner->GetPawn() : nullptr))
@@ -490,13 +539,15 @@ void AOsdsHUD::DrawFull(float Scale)
 	DrawTextAt(FString::Printf(TEXT("%s  ·  %s%s"), *Mode, *View, bAbs ? TEXT("  ·  ABS") : bEsc ? TEXT("  ·  ESC") : TEXT("")), false, 11.f * Scale, 600.f * Scale, Y + 48.f * Scale, Dim);
 
 	const bool bPad = Controller && Controller->IsUsingGamepad();
-	FString Hint = bPad ? TEXT("RT / LT  drive     Y  camera     R3  manual     View  recover     X  HUD")
-	                    : TEXT("W / S  drive     A / D  steer     C  camera     T  manual     R  recover     F2  HUD");
+	FString Hint = bPad ? TEXT("{pad:ThrottlePad} / {pad:BrakePad}  drive     {pad:CycleCamera}  camera     {pad:ToggleTransmission}  manual     {pad:Recover}  back on the road     {pad:CycleHud}  HUD")
+	                    : TEXT("{key:ThrottleKey} / {key:BrakeKey}  drive     {key:SteerKey-} / {key:SteerKey}  steer     {key:CycleCamera}  camera     {key:ToggleTransmission}  manual     {key:Recover}  back on the road     {key:CycleHud}  HUD");
 	if (bManual)
 	{
-		Hint = bPad ? TEXT("A  clutch     RB / LB  shift     B  parking brake     Y  camera     View  recover")
-		            : TEXT("Shift  clutch     E / Q  shift     H  parking brake     C  camera     R  recover");
+		Hint = bPad ? TEXT("{pad:Clutch}  clutch     {pad:ShiftUp} / {pad:ShiftDown}  shift     {pad:ParkingBrake}  handbrake     {pad:CycleCamera}  camera     {pad:Recover}  back on the road")
+		            : TEXT("{key:Clutch}  clutch     {key:ShiftUp} / {key:ShiftDown}  shift     {key:ParkingBrake}  handbrake     {key:CycleCamera}  camera     {key:Recover}  back on the road");
 	}
+	// The player's own keys; the stick clicks short, as the strip is.
+	Hint = OsdsControls::Fill(Hint).Replace(TEXT("Right stick click"), TEXT("R3")).Replace(TEXT("Left stick click"), TEXT("L3"));
 	DrawTextAt(Hint, false, 10.f * Scale, Canvas->ClipX - 130.f * Scale, Y + 36.f * Scale, Dim, true);
 	DrawGMeter(FVector2D(Canvas->ClipX - 62.f * Scale, Y + H * 0.5f), 36.f * Scale, 1.f);
 }
@@ -654,10 +705,13 @@ void AOsdsHUD::DrawLoading(float Scale)
 	DrawTextAt(Title, true, 30.f * Scale, (Canvas->ClipX - Size.X) * 0.5f, TitleY, Paper);
 	const int32 Tiles = Mode->GetStreamer() ? FMath::Min(Mode->GetStreamer()->NumTiles(), 9) : 0;
 	const AOsdsGameMode::FLoading Loading = Mode->GetLoading();
+	const AOsdsPlayerController* Controller = Cast<AOsdsPlayerController>(PlayerOwner);
+	const bool bPad = Controller && Controller->IsUsingGamepad();
 	const FString Sub = Loading.bCanDrive
 		? FString::Printf(TEXT("Sharpening the ground · %d of %d%s  ·  %s: drive now"), Loading.Photos, Loading.PhotosTotal,
 			Loading.SecondsLeft >= 1.0 ? *FString::Printf(TEXT(" · about %d s left"), FMath::CeilToInt(Loading.SecondsLeft)) : TEXT(""), TEXT("Enter or A"))
-		: FString::Printf(TEXT("Building the real roads · %d of 9 tiles  ·  / or Tab to choose another place"), Tiles);
+		: FString::Printf(TEXT("Building the real roads · %d of 9 tiles  ·  %s to choose another place"), Tiles,
+			*OsdsControls::Fill(bPad ? TEXT("{pad:ToggleAtlas}") : TEXT("{key:FindPlace} or {key:ToggleAtlas}")));
 	const FVector2D SubSize = MeasureText(Sub, false, 14.f * Scale);
 	DrawTextAt(Sub, false, 14.f * Scale, (Canvas->ClipX - SubSize.X) * 0.5f, TitleY + 48.f * Scale, Dim);
 	// The bar never runs backwards: more photographs can join while it counts.

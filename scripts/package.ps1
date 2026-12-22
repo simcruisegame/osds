@@ -48,6 +48,12 @@ foreach ($Need in 'Static\FX\Decals\Road\Cracks', 'Static\FX\Decals\Road\TarSnak
         throw "Content\Carla\$Need is missing: run scripts\fetch-carla.ps1 before packaging"
     }
 }
+# The photo scans too, before the materials and the cook: this check ran after the cook, 8 minutes later (issue #264).
+. (Join-Path $PSScriptRoot 'ShippedScans.ps1')
+$NoScans = @(Get-MissingScans $PackRoot)
+if ($NoScans.Count) {
+    throw "$($NoScans.Count) of $($script:ShippedScans.Count) photo scans are missing, first data\art\cc0\$($NoScans[0]): run scripts\fetch-cc0.ps1 before packaging (the lawn scan needs -Resolution 2k -Only ambientcg:Grass004)"
+}
 $Root = Split-Path -Parent $PSScriptRoot
 $Project = Join-Path $Root 'OSDS.uproject'
 $Out = if ($OutputDirectory) { $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory) } else { Join-Path $Root 'Saved\Package' }
@@ -120,16 +126,10 @@ foreach ($Dir in $Skip) {
     $Copied = Join-Path $Game ('data' + $Dir.Substring((Join-Path $Root 'data').Length))
     if (Test-Path $Copied) { Remove-Item -Recurse -Force $Copied }
 }
-# The CC0 photo scans (data\art\cc0, not in git: scripts\fetch-cc0.ps1): only the files the game opens,
-# the lawn's blades and the twelve wall and roof sets (OsdsMaterialLayer.cpp, AtlasSets). The ground's own
-# scans are already baked into data\art\detail-kit. Before 4.0 they never reached a release.
-$Cc0 = @('ambientcg\Grass004\Grass004_2K-JPG_Color.jpg')
-foreach ($Set in 'grey_plaster', 'painted_concrete', 'concrete', 'weathered_plank_siding', 'box_profile_metal_sheet', 'corrugated_iron', 'rusty_metal', 'grey_roof_tiles', 'clay_roof_tiles_02', 'exterior_wall_cladding_02', 'sandstone_blocks_05', 'white_stucco_02') {
-    foreach ($Kind in 'diff', 'nor_gl', 'rough', 'ao', 'disp') { $Cc0 += "polyhaven\$Set\${Set}_${Kind}_1k.jpg" }
-}
-foreach ($File in $Cc0) {
+# The CC0 photo scans the game opens (scripts\ShippedScans.ps1; checked at the top of this script).
+# Before 4.0 they never reached a release.
+foreach ($File in $script:ShippedScans) {
     $From = Join-Path $Root "data\art\cc0\$File"
-    if (-not (Test-Path $From)) { throw "A photo scan is missing: $File (run scripts\fetch-cc0.ps1)" }
     $To = Join-Path $Game "data\art\cc0\$File"
     New-Item -ItemType Directory -Force (Split-Path $To) | Out-Null
     Copy-Item $From $To -Force
@@ -163,18 +163,19 @@ if (Test-Path $Atlas) {
 $Windows = Join-Path $Out 'Windows'
 Copy-Item (Join-Path $Root 'LICENSE') (Join-Path $Windows 'LICENSE.txt') -Force
 Copy-Item (Join-Path $Root 'docs\reference\data-sources.md') (Join-Path $Windows 'DATA-SOURCES.md') -Force
+Copy-Item (Join-Path $Root 'packaging\windows\end-user-terms.txt') (Join-Path $Windows 'TERMS.txt') -Force
+Copy-Item (Join-Path $Root 'docs\privacy.md') (Join-Path $Windows 'PRIVACY.md') -Force
 Copy-Item (Join-Path $Root 'docs\reference\controls.md') (Join-Path $Windows 'CONTROLS.md') -Force
 robocopy (Join-Path $Root 'licenses') (Join-Path $Windows 'licenses') /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "Copying licenses failed ($LASTEXITCODE)" }
 Copy-Item (Join-Path $Root 'Credits.txt') (Join-Path $Windows 'licenses\Credits.txt') -Force
-$Credits = @('OSDS uses these 3D models under their licences (CC BY 4.0 unless stated):', '')
-$Seen = @{}
-foreach ($Car in $Profiles.cars.PSObject.Properties) {
-    $Credit = $Car.Value.credit
-    if ($Credit -and -not $Seen.ContainsKey($Credit)) { $Seen[$Credit] = $true; $Credits += "- $Credit" }
-}
+Copy-Item (Join-Path $Root 'data\LICENSES.md') (Join-Path $Windows 'licenses\Data folders.md') -Force
+# The model register has the title, the maker, the licence and the page of each model.
+$Credits = @('OSDS uses these 3D models, changed by OSDS: fitted, rigged, given new materials, maker badges hidden or painted out.',
+    'Licence: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/ (unless stated).', '')
+$Credits += @(Get-ModelCredits (Get-Content (Join-Path $Root 'licenses\Traffic models.txt') -Encoding utf8)) | ForEach-Object { "- $_" }
 $Credits += '', 'Traffic-signal poles and arms, near trees, guard rails, roadside grass and bushes, road wear masks, facade weathering and brick textures, road-work cones, drums and signs, dumpsters, fences, barriers, billboards, hay bales, boulders, storm drains, yard and paddock props (data\knowledge\assets\carla.json lists each), and the Mini: CARLA simulator content by the CARLA Team (https://carla.org), CC BY 4.0, from bitbucket.org/carla-simulator/carla-content (licenses\CARLA.txt). Some models are scaled or retinted to US sizes and colours.'
-$Credits += 'Map data (c) OpenStreetMap contributors (ODbL); imagery, textures and the rest: see DATA-SOURCES.md.'
+$Credits += 'Map data (c) OpenStreetMap contributors (ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/); imagery, textures and the rest: see DATA-SOURCES.md.'
 $Credits += 'Made with Unreal(R) Engine. Unreal(R) is a trademark or registered trademark of Epic Games, Inc.'
 Set-Content -Path (Join-Path $Windows 'CREDITS.txt') -Value $Credits -Encoding utf8
 

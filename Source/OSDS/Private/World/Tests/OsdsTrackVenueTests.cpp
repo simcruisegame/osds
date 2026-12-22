@@ -1,5 +1,6 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
+#include "Algo/AnyOf.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/CommandLine.h"
@@ -11,6 +12,7 @@
 #include "World/OsdsTrackCard.h"
 #include "World/OsdsTrackDetail.h"
 #include "World/OsdsTracks.h"
+#include "World/OsdsTileDetail.h"
 #include "World/OsdsTrackVenue.h"
 #include "World/OsdsVenueMeshes.h"
 
@@ -20,6 +22,28 @@ namespace OsdsTrackVenueTest
 {
 	constexpr EAutomationTestFlags Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter;
 
+	/** A line (lon, lat) as raceway rows: the parts of it inside the tile. */
+	void AddRaceway(FOsdsTileData& Data, const TArray<FVector2d>& LonLat, const FString& Name, double WidthM, const FString& Class = OsdsTracks::RacewayClass)
+	{
+		const FVector2d Origin(Data.Id.X, Data.Id.Y);
+		FOsdsRoadRow Row;
+		Row.Class = Class;
+		Row.Name = Name;
+		Row.WidthM = WidthM;
+		auto Flush = [&]() { if (Row.Points.Num() >= 2) Data.Roads.Add(Row); Row.Points.Reset(); };
+		for (int32 i = 0; i + 1 < LonLat.Num(); ++i)
+		{
+			const FVector2d A = OsdsGeo::LonLatToTile(LonLat[i].X, LonLat[i].Y) - Origin;
+			const FVector2d B = OsdsGeo::LonLatToTile(LonLat[i + 1].X, LonLat[i + 1].Y) - Origin;
+			double T0 = 0.0, T1 = 1.0;
+			if (!OsdsTrackDetail::ClipToSquare(A, B, 1.0, T0, T1)) { Flush(); continue; }
+			if (T0 > 0.0 || Row.Points.IsEmpty()) { Flush(); Row.Points.Add(FMath::Lerp(A, B, T0)); }
+			Row.Points.Add(FMath::Lerp(A, B, T1));
+			if (T1 < 1.0) Flush();
+		}
+		Flush();
+	}
+
 	/** A flat tile at a track with its course as a raceway and the card's stands and buildings as building rows. */
 	FOsdsTileData TileAt(const FOsdsTrack& Track, const FIntPoint& Id)
 	{
@@ -28,21 +52,7 @@ namespace OsdsTrackVenueTest
 		Data.Grid = 32;
 		Data.Heights.Init(30.f, (Data.Grid + 1) * (Data.Grid + 1));
 		const FVector2d Origin(Id.X, Id.Y);
-		FOsdsRoadRow Row;
-		Row.Class = OsdsTracks::RacewayClass;
-		Row.WidthM = Track.WidthM;
-		auto Flush = [&]() { if (Row.Points.Num() >= 2) Data.Roads.Add(Row); Row.Points.Reset(); };
-		for (int32 i = 0; i + 1 < Track.CourseLonLat.Num(); ++i)
-		{
-			const FVector2d A = OsdsGeo::LonLatToTile(Track.CourseLonLat[i].X, Track.CourseLonLat[i].Y) - Origin;
-			const FVector2d B = OsdsGeo::LonLatToTile(Track.CourseLonLat[i + 1].X, Track.CourseLonLat[i + 1].Y) - Origin;
-			double T0 = 0.0, T1 = 1.0;
-			if (!OsdsTrackDetail::ClipToSquare(A, B, 1.0, T0, T1)) { Flush(); continue; }
-			if (T0 > 0.0 || Row.Points.IsEmpty()) { Flush(); Row.Points.Add(FMath::Lerp(A, B, T0)); }
-			Row.Points.Add(FMath::Lerp(A, B, T1));
-			if (T1 < 1.0) Flush();
-		}
-		Flush();
+		AddRaceway(Data, Track.CourseLonLat, FString(), Track.WidthM);
 		if (const TSharedPtr<const FOsdsTrackCard, ESPMode::ThreadSafe> Card = OsdsTrackCards::Find(Track.Id))
 		{
 			for (const TCHAR* Kind : { TEXT("grandstands"), TEXT("buildings") })
@@ -68,9 +78,45 @@ namespace OsdsTrackVenueTest
 		return FIntPoint(FMath::FloorToInt(T.X), FMath::FloorToInt(T.Y));
 	}
 
-	TSharedRef<FOsdsTileBuild> BuildAt(const FOsdsTrack& Track, const FIntPoint& Id)
+	/** With bRoads also what the card maps on and through the oval: its other layouts, its pit lane and its paddock's roads, and
+	 *  a service road to each tunnel's mouth near the outside wall (the tunnel itself is not in the tiles). The ground is level
+	 *  with the lap, so a street meets the wall at its own height. */
+	TSharedRef<FOsdsTileBuild> BuildAt(const FOsdsTrack& Track, const FIntPoint& Id, bool bRoads = false)
 	{
-		return OsdsTileBuilder::Build(TileAt(Track, Id), OsdsGeo::TileSizeMetres(OsdsGeo::TileRowLatitudeDeg(Id.Y)));
+		FOsdsTileData Data = TileAt(Track, Id);
+		const TSharedPtr<const FOsdsTrackCard, ESPMode::ThreadSafe> Card = OsdsTrackCards::Find(Track.Id);
+		if (bRoads && Card.IsValid())
+		{
+			for (const FOsdsCardFeature& F : Card->Of(TEXT("layouts"))) if (F.Shape == FOsdsCardFeature::EShape::Line) AddRaceway(Data, F.LonLat, FString(), Track.WidthM);
+			for (const FOsdsCardFeature& F : Card->Of(TEXT("pit_lane"))) if (F.Shape == FOsdsCardFeature::EShape::Line) AddRaceway(Data, F.LonLat, TEXT("Pit Lane"), OsdsTracks::PitWidthM);
+			for (const FOsdsCardFeature& F : Card->Of(TEXT("paddock_roads"))) if (F.Shape == FOsdsCardFeature::EShape::Line) AddRaceway(Data, F.LonLat, FString(), 5.0, TEXT("service"));
+			const double SideM = OsdsGeo::TileSizeMetres(OsdsGeo::TileRowLatitudeDeg(Id.Y));
+			FOsdsTrackFrame Frame;
+			if (OsdsTracks::MakeFrame(Track, Id, SideM, Frame))
+			{
+				if (const TSharedPtr<const FOsdsTrackSurface> Surface = OsdsTracks::SurfaceFor(Frame); Surface.IsValid() && Surface->IsValid())
+				{
+					double Sum = 0.0;
+					for (const double Z : Surface->CentreZ) Sum += Z;
+					Data.Heights.Init(static_cast<float>(Sum / Surface->CentreZ.Num()), (Data.Grid + 1) * (Data.Grid + 1));
+				}
+				for (const FOsdsCardFeature& F : Card->Of(TEXT("tunnels")))
+				{
+					if (F.Shape != FOsdsCardFeature::EShape::Line || F.LonLat.Num() < 2) continue;
+					for (int32 End = 0; End < 2; ++End)
+					{
+						const FVector2d Mouth = End == 0 ? F.LonLat[0] : F.LonLat.Last(), Before = End == 0 ? F.LonLat[1] : F.LonLat.Last(1);
+						const FVector2d M = OsdsGeo::LonLatToTile(Mouth.X, Mouth.Y), Way = (M - OsdsGeo::LonLatToTile(Before.X, Before.Y)).GetSafeNormal();
+						const double Past = -OsdsTracks::InFromBottomEdge(Frame, (M - FVector2d(Id.X, Id.Y)) * SideM) - Track.WidthM;
+						if (Past < 0.0 || Past > 6.0) continue;
+						FVector2d Far;
+						OsdsGeo::TileToLonLat(M + Way * (40.0 / SideM), Far.X, Far.Y);
+						AddRaceway(Data, { Mouth, Far }, FString(), 4.6, TEXT("service"));
+					}
+				}
+			}
+		}
+		return OsdsTileBuilder::Build(Data, OsdsGeo::TileSizeMetres(OsdsGeo::TileRowLatitudeDeg(Id.Y)));
 	}
 
 	bool IsSeat(const FOsdsVenueInstance& I) { return I.Kind <= EOsdsVenueMesh::SeatsFullC; }
@@ -231,18 +277,33 @@ bool FOsdsVenueLineTest::RunTest(const FString&)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsOvalCatchFenceTest, "OSDS.World.Tracks.OvalCatchFence", OsdsTrackVenueTest::Flags)
-bool FOsdsOvalCatchFenceTest::RunTest(const FString&)
+/** The oval fence tests share this: the course alone (bRoads false, every oval), or with the card's other roads on and through it. */
+class FOsdsOvalFenceBase : public FAutomationTestBase
+{
+public:
+	FOsdsOvalFenceBase(const FString& InName, const bool bInComplexTask) : FAutomationTestBase(InName, bInComplexTask) {}
+
+protected:
+	bool CheckFences(bool bRoads);
+};
+
+bool FOsdsOvalFenceBase::CheckFences(bool bRoads)
 {
 	// A real oval's catch fence runs on top of its outside wall all the way round, broken only at gates. Built
-	// tile by tile from the course alone (no pit road, so no gate), every tile the loop crosses: walk the loop
-	// every metre and measure the longest stretch with no fence panel near the wall line. Owner bug 2026-12-21,
-	// "part of the fencing on the track is missing".
+	// tile by tile from the course alone (no pit road, so no gate: every gap is a fault), every tile the loop
+	// crosses: walk the loop every half metre, look straight out from it for a fence panel at the wall line, and
+	// measure each gap along the wall. Owner bug 2026-12-21, "part of the fencing on the track is missing".
+	constexpr double MaxGapM = 2.0;
 	using namespace OsdsTrackVenueTest;
 	int32 Ovals = 0;
 	for (const FOsdsTrack& Track : OsdsTracks::All())
 	{
 		if (!Track.bBanked || Track.Kind != EOsdsTrackKind::Oval || Track.LoopLonLat.Num() < 8) continue;
+		// With roads: a road course that forks off the lap (Kansas), a mapped gate (Bristol, Gateway), a pit road beside it (Daytona),
+		// a road course that goes out through the wall (Michigan, at a tile's corner; New Hampshire), and tunnels whose mouths
+		// are at the wall's foot (Darlington, Indianapolis).
+		const TCHAR* WithRoads[] = { TEXT("kansas"), TEXT("bristol"), TEXT("gateway"), TEXT("daytona"), TEXT("michigan"), TEXT("newhampshire"), TEXT("darlington"), TEXT("indianapolis") };
+		if (bRoads && !Algo::AnyOf(WithRoads, [&](const TCHAR* Id) { return Track.Id == Id; })) continue;
 		TArray<FVector2d> Loop; // tile units
 		for (const FVector2d& LL : Track.LoopLonLat) Loop.Add(OsdsGeo::LonLatToTile(LL.X, LL.Y));
 		const FIntPoint Start = TileOf(Track.StartLon, Track.StartLat);
@@ -266,7 +327,7 @@ bool FOsdsOvalCatchFenceTest::RunTest(const FString&)
 		TArray<TPair<FVector2d, FVector2d>> Panels;
 		for (const FIntPoint& Id : Tiles)
 		{
-			const TSharedRef<FOsdsTileBuild> B = BuildAt(Track, Id);
+			const TSharedRef<FOsdsTileBuild> B = BuildAt(Track, Id, bRoads);
 			const double S = B->TileSizeM;
 			for (const FOsdsVenueInstance& I : B->VenueInstances)
 			{
@@ -281,7 +342,7 @@ bool FOsdsOvalCatchFenceTest::RunTest(const FString&)
 		{
 			for (const FIntPoint& Id : Tiles)
 			{
-				const TSharedRef<FOsdsTileBuild> B = BuildAt(Track, Id);
+				const TSharedRef<FOsdsTileBuild> B = BuildAt(Track, Id, bRoads);
 				FOsdsTrackFrame Frame;
 				if (!OsdsTracks::MakeFrame(Track, Id, B->TileSizeM, Frame)) continue;
 				for (int32 r = 0; r < B->Roads.Ribbons.Num(); ++r)
@@ -302,55 +363,487 @@ bool FOsdsOvalCatchFenceTest::RunTest(const FString&)
 				}
 			}
 		}
-		FVector2d Mid = FVector2d::ZeroVector;
-		for (const FVector2d& P : Loop) Mid += P / Loop.Num();
-		double Run = 0.0, Longest = 0.0, Covered = 0.0, Total = 0.0;
-		FVector2d Worst = FVector2d::ZeroVector;
-		for (int32 i = 0; i < Loop.Num(); ++i)
+		if (Loop[0].Equals(Loop.Last(), 1e-9)) Loop.Pop();
+		const int32 N = Loop.Num();
+		double Twice = 0.0;
+		for (int32 i = 0; i < N; ++i) Twice += Loop[i].X * Loop[(i + 1) % N].Y - Loop[(i + 1) % N].X * Loop[i].Y;
+		// The way out at each mapped point (halfway between its two sides'), turned evenly from one to the next.
+		TArray<FVector2d> OutAt;
+		for (int32 i = 0; i < N; ++i)
 		{
-			const FVector2d A = Loop[i], B = Loop[(i + 1) % Loop.Num()];
-			const double Len = FVector2d::Distance(A, B) * Side;
-			const FVector2d T = (B - A).GetSafeNormal();
-			FVector2d N(-T.Y, T.X);
-			for (double M = 0.0; M < Len; M += 1.0)
+			const FVector2d Way = ((Loop[i] - Loop[(i + N - 1) % N]).GetSafeNormal() + (Loop[(i + 1) % N] - Loop[i]).GetSafeNormal()).GetSafeNormal();
+			OutAt.Add(Twice > 0.0 ? FVector2d(Way.Y, -Way.X) : FVector2d(-Way.Y, Way.X));
+		}
+		// The fence stands on the paved edge plus the SAFER barrier and half the wall (0.8 m); the loop is the
+		// map's line, not the smoothed ribbon, so a panel may stand 6 m nearer or further out.
+		const double WallM = 0.5 * Track.WidthM + 0.8;
+		// The mapped gates (tile units): where a paddock road of the card crosses the wall's line.
+		TArray<FVector2d> Gates;
+		// The middle lines of the card's other tracks where they go out through the wall, every metre at most (tile units).
+		TArray<FVector2d> Crossing;
+		const TSharedPtr<const FOsdsTrackCard, ESPMode::ThreadSafe> Card = OsdsTrackCards::Find(Track.Id);
+		if (Card.IsValid()) // the wall opens for the card's other tracks with or without the mapped roads
+		{
+			auto PastWall = [&](const FVector2d& P)
 			{
-				const FVector2d C = A + T * (M / Side);
-				if (FVector2d::DotProduct(N, C - Mid) < 0.0) N = -N;
-				// The wall line: the paved edge plus the SAFER barrier and half the wall (about 1.2 m); the loop
-				// is the map's line, not the smoothed ribbon, so allow 6 m either way.
-				const FVector2d W = C + N * ((0.5 * Track.WidthM + 1.2) / Side);
-				double Best = TNumericLimits<double>::Max();
-				for (const TPair<FVector2d, FVector2d>& Pn : Panels)
+				bool bIn = false;
+				double Dist = 1e9;
+				for (int32 i = 0; i < N; ++i)
 				{
-					const FVector2d D = Pn.Value - Pn.Key;
-					const double U = FMath::Clamp(FVector2d::DotProduct(W - Pn.Key, D) / FMath::Max(D.SquaredLength(), 1e-18), 0.0, 1.0);
-					Best = FMath::Min(Best, FVector2d::Distance(W, Pn.Key + D * U) * Side);
+					const FVector2d A = Loop[i], B = Loop[(i + 1) % N];
+					Dist = FMath::Min(Dist, FVector2d::Distance(P, FMath::ClosestPointOnSegment2D(P, A, B)) * Side);
+					if ((A.Y > P.Y) != (B.Y > P.Y) && P.X < (B.X - A.X) * (P.Y - A.Y) / (B.Y - A.Y) + A.X) bIn = !bIn;
 				}
-				Total += 1.0;
-				if (Best <= 6.0) { Covered += 1.0; Run = 0.0; continue; }
-				Run += 1.0;
-				if (Run > Longest) { Longest = Run; OsdsGeo::TileToLonLat(C, Worst.X, Worst.Y); }
-				if (Run == 3.0)
+				return (bIn ? -Dist : Dist) - WallM;
+			};
+			for (const FOsdsCardFeature& F : Card->Of(TEXT("paddock_roads")))
+			{
+				if (!bRoads) break;
+				for (int32 i = 0; i + 1 < F.LonLat.Num() && F.Shape == FOsdsCardFeature::EShape::Line; ++i)
 				{
-					double Lon = 0.0, Lat = 0.0;
-					OsdsGeo::TileToLonLat(C, Lon, Lat);
-					const FVector2d In((C.X - FMath::FloorToDouble(C.X)) * Side, (C.Y - FMath::FloorToDouble(C.Y)) * Side);
-					AddInfo(FString::Printf(TEXT("%s: a gap starts at %.6f,%.6f (%.0f m, %.0f m into tile %d,%d)"), *Track.Id, Lat, Lon, In.X, In.Y, FMath::FloorToInt(C.X), FMath::FloorToInt(C.Y)));
+					const FVector2d A = OsdsGeo::LonLatToTile(F.LonLat[i].X, F.LonLat[i].Y), B = OsdsGeo::LonLatToTile(F.LonLat[i + 1].X, F.LonLat[i + 1].Y);
+					const int32 Steps = FMath::Max(1, FMath::CeilToInt(FVector2d::Distance(A, B) * Side));
+					for (int32 k = 0; k < Steps; ++k)
+					{
+						const FVector2d P = FMath::Lerp(A, B, static_cast<double>(k) / Steps), Q = FMath::Lerp(A, B, (k + 1.0) / Steps);
+						if (PastWall(P) * PastWall(Q) <= 0.0) Gates.Add(P);
+					}
+				}
+			}
+			for (const FOsdsCardFeature& F : Card->Of(TEXT("layouts")))
+			{
+				TArray<FVector2d> At;
+				TArray<double> Past;
+				for (int32 i = 0; i + 1 < F.LonLat.Num() && F.Shape == FOsdsCardFeature::EShape::Line; ++i)
+				{
+					const FVector2d A = OsdsGeo::LonLatToTile(F.LonLat[i].X, F.LonLat[i].Y), B = OsdsGeo::LonLatToTile(F.LonLat[i + 1].X, F.LonLat[i + 1].Y);
+					const int32 Steps = FMath::Max(1, FMath::CeilToInt(FVector2d::Distance(A, B) * Side));
+					for (int32 k = 0; k < Steps; ++k) { At.Add(FMath::Lerp(A, B, static_cast<double>(k) / Steps)); Past.Add(PastWall(At.Last())); }
+				}
+				for (int32 i = 0; i + 1 < At.Num(); ++i)
+				{
+					if ((Past[i] <= 0.0) == (Past[i + 1] <= 0.0)) continue;
+					for (int32 j = i; j >= 0 && FMath::Abs(Past[j]) <= 0.5 * Track.WidthM; --j) Crossing.Add(At[j]);
+					for (int32 j = i + 1; j < At.Num() && FMath::Abs(Past[j]) <= 0.5 * Track.WidthM; ++j) Crossing.Add(At[j]);
 				}
 			}
 		}
-		++Ovals;
-		AddInfo(FString::Printf(TEXT("%s: %d tiles, %d fence panels, %.1f%% of %.0f m fenced, longest gap %.0f m at %.6f,%.6f"),
-			*Track.Id, Tiles.Num(), Panels.Num(), 100.0 * Covered / FMath::Max(Total, 1.0), Total, Longest, Worst.Y, Worst.X));
-		// Asserted once the seam carry is on by default (osds.Track.WallSeamCarry, the fix for these gaps); reported until then.
-		static IConsoleVariable* Carry = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Track.WallSeamCarry"));
-		if (Carry && Carry->GetInt() != 0)
+		// On the carriageway of a track that crosses the wall, or within MoreM of it.
+		auto OnCrossing = [&](const FVector2d& P, double MoreM) { return Crossing.ContainsByPredicate([&](const FVector2d& C) { return FVector2d::Distance(C, P) * Side < 0.5 * Track.WidthM + MoreM; }); };
+		if (bRoads && (Track.Id == TEXT("michigan") || Track.Id == TEXT("newhampshire"))) TestTrue(Track.Id + TEXT(": its road course goes out through the wall"), Crossing.Num() > 0);
+		// No fence stands across a road course or a mapped gate.
 		{
-			TestTrue(FString::Printf(TEXT("%s: the catch fence has no gap over 2 m (longest %.0f m at %.6f,%.6f)"), *Track.Id, Longest, Worst.Y, Worst.X), Longest <= 2.0);
+			int32 OnTrack = 0, OnGate = 0;
+			for (const TPair<FVector2d, FVector2d>& Pn : Panels)
+			{
+				const FVector2d Mid = 0.5 * (Pn.Key + Pn.Value);
+				OnTrack += OnCrossing(Mid, -0.5);
+				OnGate += Gates.ContainsByPredicate([&](const FVector2d& G) { return FVector2d::Distance(G, FMath::ClosestPointOnSegment2D(G, Pn.Key, Pn.Value)) * Side < 1.0; });
+			}
+			TestEqual(Track.Id + TEXT(": fence panels across a road course"), OnTrack, 0);
+			TestEqual(Track.Id + TEXT(": fence panels across a mapped gate"), OnGate, 0);
 		}
-		else if (Longest > 2.0) AddInfo(FString::Printf(TEXT("%s: catch fence gap of %.0f m at %.6f,%.6f (osds.Track.WallSeamCarry 1 should close it)"), *Track.Id, Longest, Worst.Y, Worst.X));
+		// A wall's end beside a gate; beside a crossing track, a slant puts it up to 4 m off the edge (estimate).
+		auto AtGate = [&](const FVector2d& P) { return OnCrossing(P, 4.0) || Gates.ContainsByPredicate([&](const FVector2d& G) { return FVector2d::Distance(G, P) * Side < 15.0; }); };
+		// One line of fence: every panel's end is the next one's start (a step or a notch leaves it alone), and no two panels
+		// lie on each other (two pieces of the lap that both built the wall).
+		{
+			int32 Loose = 0, Doubled = 0;
+			FString Where;
+			for (int32 i = 0; i < Panels.Num(); ++i)
+			{
+				const TPair<FVector2d, FVector2d>& Pn = Panels[i];
+				const FVector2d Mid = 0.5 * (Pn.Key + Pn.Value);
+				const double Long = FVector2d::Distance(Pn.Key, Pn.Value) * Side;
+				bool bMet[2] = { false, false }, bOver = false;
+				for (int32 j = 0; j < Panels.Num(); ++j)
+				{
+					if (j == i || FVector2d::DistSquared(Panels[j].Key, Mid) * Side * Side > 400.0) continue;
+					for (const FVector2d& E : { Panels[j].Key, Panels[j].Value })
+					{
+						bMet[0] |= FVector2d::Distance(E, Pn.Key) * Side < 0.4;
+						bMet[1] |= FVector2d::Distance(E, Pn.Value) * Side < 0.4;
+					}
+					const FVector2d On = FMath::ClosestPointOnSegment2D(Mid, Panels[j].Key, Panels[j].Value);
+					bOver |= Long > 0.6 && FVector2d::Distance(On, Mid) * Side < 1.5 && FVector2d::Distance(On, Panels[j].Key) * Side > 0.05 && FVector2d::Distance(On, Panels[j].Value) * Side > 0.05;
+				}
+				const bool bLoose = (!bMet[0] && !AtGate(Pn.Key)) || (!bMet[1] && !AtGate(Pn.Value));
+				Loose += bLoose;
+				Doubled += bOver;
+				if ((bLoose || bOver) && Where.IsEmpty())
+				{
+					double Lon = 0.0, Lat = 0.0;
+					OsdsGeo::TileToLonLat(Mid, Lon, Lat);
+					Where = FString::Printf(TEXT(", first at %.6f,%.6f"), Lat, Lon);
+				}
+			}
+			// Open faults of 4.3.0, listed in docs/release/bugs.md (measured 2026-12-22, with the mapped roads in): panels loose, panels
+			// doubled. They may only shrink; every other oval must have none.
+			static const TMap<FString, FIntPoint> OpenFaults = { { TEXT("daytona"), FIntPoint(18, 2) }, { TEXT("indianapolis"), FIntPoint(54, 14) }, { TEXT("kansas"), FIntPoint(5, 0) },
+				{ TEXT("michigan"), FIntPoint(2, 0) }, { TEXT("newhampshire"), FIntPoint(8, 0) }, { TEXT("gateway"), FIntPoint(2, 0) } };
+			const FIntPoint* Known = bRoads ? OpenFaults.Find(Track.Id) : nullptr;
+			const FIntPoint Open = Known ? *Known : FIntPoint(0, 0);
+			if (Loose + Doubled > 0) AddInfo(FString::Printf(TEXT("%s: OPEN FAULT, %d loose and %d doubled fence panels%s"), *Track.Id, Loose, Doubled, *Where));
+			TestTrue(FString::Printf(TEXT("%s: %d fence panels do not meet the next one, %d known%s"), *Track.Id, Loose, Open.X, *Where), Loose <= Open.X);
+			TestTrue(FString::Printf(TEXT("%s: %d fence panels lie on another, %d known%s"), *Track.Id, Doubled, Open.Y, *Where), Doubled <= Open.Y);
+		}
+		struct FAt { FVector2d Loop, Wall; bool bFence = false; };
+		TArray<FAt> Walk;
+		int32 Covered = 0;
+		for (int32 i = 0; i < N; ++i)
+		{
+			const FVector2d A = Loop[i], B = Loop[(i + 1) % N];
+			const int32 Steps = FMath::Max(1, FMath::CeilToInt(FVector2d::Distance(A, B) * Side / 0.5));
+			for (int32 k = 0; k < Steps; ++k)
+			{
+				const double T = static_cast<double>(k) / Steps;
+				const FVector2d Way = FMath::Lerp(OutAt[i], OutAt[(i + 1) % N], T).GetSafeNormal();
+				FAt& At = Walk.AddDefaulted_GetRef();
+				At.Loop = FMath::Lerp(A, B, T);
+				At.Wall = At.Loop + Way * (WallM / Side);
+				for (const TPair<FVector2d, FVector2d>& Pn : Panels)
+				{
+					const FVector2d P0 = (Pn.Key - At.Loop) * Side, P1 = (Pn.Value - At.Loop) * Side;
+					if (P0.SizeSquared() > 1600.0) continue;
+					const double S0 = FVector2d::CrossProduct(Way, P0), S1 = FVector2d::CrossProduct(Way, P1);
+					if (S0 * S1 > 0.0 || S0 == S1) continue; // not straight out from here
+					if (FMath::Abs(FVector2d::DotProduct(FMath::Lerp(P0, P1, S0 / (S0 - S1)), Way) - WallM) <= 6.0) { At.bFence = true; break; }
+				}
+				Covered += At.bFence;
+			}
+		}
+		++Ovals;
+		const int32 First = Walk.IndexOfByPredicate([](const FAt& At) { return At.bFence; });
+		if (First == INDEX_NONE) { AddError(FString::Printf(TEXT("%s: no catch fence at all"), *Track.Id)); continue; }
+		// Round the lap from the first fenced point back to it: the distance along the wall between fenced points.
+		double Longest = 0.0, Run = 0.0;
+		int32 GatesOpen = 0;
+		FVector2d Worst = FVector2d::ZeroVector;
+		for (int32 q = 1; q <= Walk.Num(); ++q)
+		{
+			const FAt &Before = Walk[(First + q - 1) % Walk.Num()], &At = Walk[(First + q) % Walk.Num()];
+			if (!OnCrossing(At.Wall, 4.0)) Run += FVector2d::Distance(Before.Wall, At.Wall) * Side; // open where a track crosses
+			if (!At.bFence) continue;
+			if (Run > MaxGapM)
+			{
+				double Lon = 0.0, Lat = 0.0;
+				OsdsGeo::TileToLonLat(Before.Loop, Lon, Lat);
+				const FIntPoint In(FMath::FloorToInt(Before.Loop.X), FMath::FloorToInt(Before.Loop.Y));
+				AddInfo(FString::Printf(TEXT("%s: a gap of %.1f m ends at %.6f,%.6f (%.0f m, %.0f m into tile %d,%d)"), *Track.Id, Run, Lat, Lon,
+					(Before.Loop.X - In.X) * Side, (Before.Loop.Y - In.Y) * Side, In.X, In.Y));
+			}
+			// A gate may stand open: its road's width on a slant and a wall's end each side (25 m at most, estimate).
+			if (Run > MaxGapM && Run < 25.0 && AtGate(FMath::Lerp(Before.Wall, At.Wall, 0.5))) { ++GatesOpen; Run = 0.0; continue; }
+			if (Run > Longest) { Longest = Run; OsdsGeo::TileToLonLat(Before.Loop, Worst.X, Worst.Y); }
+			Run = 0.0;
+		}
+		AddInfo(FString::Printf(TEXT("%s: %d tiles, %d fence panels, %.1f%% of the lap fenced, longest gap %.1f m at %.6f,%.6f"),
+			*Track.Id, Tiles.Num(), Panels.Num(), 100.0 * Covered / Walk.Num(), Longest, Worst.Y, Worst.X));
+		TestTrue(FString::Printf(TEXT("%s: the catch fence has no gap over %.0f m (longest %.1f m at %.6f,%.6f)"), *Track.Id, MaxGapM, Longest, Worst.Y, Worst.X), Longest <= MaxGapM);
+		if (bRoads && Track.Id == TEXT("bristol")) TestTrue(TEXT("bristol: the mapped road through the wall keeps its gate"), GatesOpen > 0);
 	}
-	TestTrue(FString::Printf(TEXT("banked ovals checked (%d)"), Ovals), Ovals >= 10);
+	TestTrue(FString::Printf(TEXT("banked ovals checked (%d)"), Ovals), Ovals >= (bRoads ? 8 : 10));
+	return true;
+}
+
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FOsdsOvalCatchFenceTest, FOsdsOvalFenceBase, "OSDS.World.Tracks.OvalCatchFence", OsdsTrackVenueTest::Flags)
+bool FOsdsOvalCatchFenceTest::RunTest(const FString&) { return CheckFences(false); }
+
+// Kansas' road course starts on the lap at an angle: its corner over the outside edge took the wall, the fence and the white
+// line away in turn 1 (2026-12-22). Only a mapped road through the wall may open it, and one does: the wall stood across Michigan's
+// road course where the lap's tile did not hold the road outside. A road into a tunnel under the lap is no gate.
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FOsdsOvalFenceRoadsTest, FOsdsOvalFenceBase, "OSDS.World.Tracks.OvalCatchFenceRoads", OsdsTrackVenueTest::Flags)
+bool FOsdsOvalFenceRoadsTest::RunTest(const FString&) { return CheckFences(true); }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWallPiecesTest, "OSDS.World.Tracks.WallPieces", OsdsTrackVenueTest::Flags)
+bool FOsdsWallPiecesTest::RunTest(const FString&)
+{
+	// The fence's posts: two stretches that meet keep one even spacing.
+	const TArray<double> One = OsdsTrackDetail::FencePostsAlong(100.0), Two = OsdsTrackDetail::FencePostsAlong(61.0);
+	if (!TestTrue(TEXT("posts"), One.Num() > 20 && Two.Num() > 10)) return false;
+	const double Pitch = One[1] - One[0], Joint = (100.0 - One.Last()) + Two[0];
+	TestTrue(FString::Printf(TEXT("about 12 ft apart (%.2f m)"), Pitch), Pitch > 3.4 && Pitch < 4.0);
+	TestTrue(FString::Printf(TEXT("and as far where two stretches meet (%.2f m)"), Joint), FMath::Abs(Joint - Pitch) < 0.2);
+	// Remnants: a 4 m piece alone goes, one that goes on in the next tile stays, and so does a long run of short pieces.
+	TArray<TPair<FVector2d, FVector2d>> Pieces;
+	Pieces.Emplace(FVector2d(10, 50), FVector2d(14, 50));
+	Pieces.Emplace(FVector2d(0, 60), FVector2d(4, 60));
+	for (int32 i = 0; i < 10; ++i) Pieces.Emplace(FVector2d(50 + 2 * i, 50), FVector2d(52 + 2 * i, 50));
+	const TArray<bool> Keep = OsdsTrackDetail::KeepLongRuns(Pieces, 15.0, [](const FVector2d& P) { return P.X < 0.5; });
+	TestFalse(TEXT("a loose stub goes"), Keep[0]);
+	TestTrue(TEXT("one on the seam stays"), Keep[1]);
+	for (int32 i = 2; i < Keep.Num(); ++i) TestTrue(TEXT("a run of short pieces stays"), Keep[i]);
+	// The foot over a dip 2 m deep between the ends.
+	auto Dip = [](const FVector2d& P) { return 30.0 - 2.0 * FMath::Max(0.0, 1.0 - FMath::Abs(P.X - 5.0) / 3.0); };
+	TestEqual(TEXT("the foot follows the dip"), OsdsTrackDetail::FootDropM(FVector2d(0, 0), FVector2d(10, 0), 30.0, 30.0, 0.3, Dip), 2.0, 0.01);
+	TestEqual(TEXT("level ground: as before"), OsdsTrackDetail::FootDropM(FVector2d(0, 0), FVector2d(10, 0), 30.0, 30.0, 0.3, [](const FVector2d&) { return 30.0; }), 0.0, 1e-9);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsStandWrapTest, "OSDS.World.Tracks.StandWrapsRound", OsdsTrackVenueTest::Flags)
+bool FOsdsStandWrapTest::RunTest(const FString&)
+{
+	// A stand swept round a track in one piece: every face must look out of the stand. Wound by one direction for the
+	// whole piece, the far side's walls and bands were culled and Bristol's upper deck hung in the air (2026-12-22).
+	const double Side = 480.0, RadiusM = 90.0, DepthM = 45.0, HighM = 32.0;
+	const FVector2d Centre(240.0, 240.0);
+	for (const int32 Degrees : { 60, 180, 300, 360 })
+	{
+		FOsdsTileData Data;
+		Data.Id = FIntPoint(17793, 25618);
+		Data.Grid = 32;
+		Data.Heights.Init(30.f, (Data.Grid + 1) * (Data.Grid + 1));
+		FOsdsTileBuild Build;
+		Build.TileSizeM = Side;
+		const OsdsTileDetail::FContext X{ Data, Build, Side, 36.5, -82.25, {}, {}, {} };
+		OsdsTrackVenue::FStandRun Run;
+		Run.bCourse = true;
+		Run.bClosed = Degrees == 360;
+		constexpr int32 StepDeg = 4;
+		for (int32 A = 0; Run.bClosed ? A < 360 : A <= Degrees; A += StepDeg)
+		{
+			const double Rad = FMath::DegreesToRadians(static_cast<double>(A));
+			OsdsTrackVenue::FStandStation S;
+			S.Away = FVector2d(FMath::Cos(Rad), FMath::Sin(Rad));
+			S.Front = Centre + S.Away * RadiusM;
+			S.DepthM = DepthM;
+			Run.Stations.Add(S);
+		}
+		const OsdsTrackVenue::FCounts Counts = OsdsTrackVenue::BuildStandRun(X, Run, HighM);
+		if (!TestEqual(FString::Printf(TEXT("%d deg: one stand"), Degrees), Counts.StandRuns, 1)) continue;
+		// Per span: square metres of back wall seen from behind, of upright bands and front seen from the track, and of raked deck seen from above.
+		const int32 Spans = Degrees / StepDeg;
+		TArray<double> Back, Band, Deck;
+		Back.Init(0.0, Spans); Band.Init(0.0, Spans); Deck.Init(0.0, Spans);
+		int32 Wrong = 0;
+		for (const EOsdsTileLayer L : { EOsdsTileLayer::Props, EOsdsTileLayer::Scenery, EOsdsTileLayer::Crowd })
+		{
+			const FOsdsMeshData& M = Build.Layer(L);
+			for (int32 t = 0; t + 2 < M.Indices.Num(); t += 3)
+			{
+				const int32 I0 = M.Indices[t], I1 = M.Indices[t + 1], I2 = M.Indices[t + 2];
+				const FVector A = M.Positions[I0] / 100.0, B = M.Positions[I1] / 100.0, C = M.Positions[I2] / 100.0;
+				const FVector Front = FVector::CrossProduct(C - A, B - A); // Unreal's front face
+				const double Area = 0.5 * Front.Size();
+				if (Area < 0.01) continue;
+				const FVector N = Front.GetSafeNormal();
+				Wrong += FVector::DotProduct(N, FVector(M.Normals[I0]) + FVector(M.Normals[I1]) + FVector(M.Normals[I2])) <= 0.0;
+				const FVector Mid = (A + B + C) / 3.0;
+				const FVector2d Way = FVector2d(Mid.X, Mid.Y) - Centre;
+				double Deg = FMath::RadiansToDegrees(FMath::Atan2(Way.Y, Way.X));
+				if (Deg < 0.0) Deg += 360.0;
+				const int32 Span = FMath::FloorToInt(Deg / StepDeg);
+				if (Span < 0 || Span >= Spans) continue;
+				const double Out = FVector2d::DotProduct(FVector2d(N.X, N.Y), Way.GetSafeNormal());
+				if (L == EOsdsTileLayer::Crowd) Deck[Span] += N.Z > 0.5 ? Area : 0.0;
+				else if (Out > 0.9 && Way.Size() > RadiusM + 0.8 * DepthM) Back[Span] += Area;
+				else if (Out < -0.9) Band[Span] += Area;
+			}
+		}
+		TestEqual(FString::Printf(TEXT("%d deg: faces wound against their own normals"), Degrees), Wrong, 0);
+		int32 Bare = 0;
+		for (int32 s = 0; s < Spans; ++s) Bare += Back[s] < 0.5 * Back[Spans / 2] || Band[s] < 0.5 * Band[Spans / 2] || Deck[s] < 0.5 * Deck[Spans / 2] || Back[s] < 50.0 || Band[s] < 20.0 || Deck[s] < 50.0;
+		TestEqual(FString::Printf(TEXT("%d deg: stations without a back wall, bands or a deck (of %d)"), Degrees, Spans), Bare, 0);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsOvalShelfBuiltTest, "OSDS.World.Tracks.ShelfBuiltTiles", OsdsTrackVenueTest::Flags)
+bool FOsdsOvalShelfBuiltTest::RunTest(const FString&)
+{
+	// The ground outside Dover's wall in built tiles, as shipped (#289): flat ground 3 m under the lowest of the loop, with
+	// a service road round the outside, its middle 19 m past the top edge. The shelf (OsdsTracks::ShelfAt) must be there
+	// on the tiles' edges too, the same from both, with the road on it and the stands on it. Before, the shelf was off, and
+	// with it on a tile's edge kept the flat ground (a notch of the bank's height) and the road stood in a pit.
+	using namespace OsdsTrackVenueTest;
+	constexpr double RoadM = 19.0;
+	const FOsdsTrack* Track = OsdsTracks::Find(TEXT("dover"));
+	if (!TestNotNull(TEXT("Dover"), Track)) return false;
+	struct FMeasure
+	{
+		double Edge = 0.0, Inner = 0.0, Apart = 0.0, Road = 0.0, StandApart = 0.0, StandOff = 0.0, Most = 0.0;
+		int32 Edges = 0, Inners = 0, Shared = 0, Roads = 0, StandShared = 0;
+	};
+	auto Measure = [&]()
+	{
+		FMeasure M;
+		TMap<FIntPoint, double> GroundAt, BaseAt; // on the tiles' edges, by place in fine cells and in thousandths of a tile
+		for (const FIntPoint& Id : OsdsTracks::CourseTiles(*Track, 0.0))
+		{
+			const double Side = OsdsGeo::TileSizeMetres(OsdsGeo::TileRowLatitudeDeg(Id.Y));
+			FOsdsTrackFrame Frame;
+			if (!OsdsTracks::MakeFrame(*Track, Id, Side, Frame)) { AddError(TEXT("no frame")); return M; }
+			const TSharedPtr<const FOsdsTrackSurface> Surface = OsdsTracks::SurfaceFor(Frame);
+			if (!Surface.IsValid()) { AddError(TEXT("no bundled surface")); return M; }
+			FOsdsTileData Data = TileAt(*Track, Id);
+			double Lowest = Surface->CentreZ[0];
+			for (const double Z : Surface->CentreZ) Lowest = FMath::Min(Lowest, Z);
+			const double Flat = Lowest - 3.0;
+			Data.Heights.Init(static_cast<float>(Flat), (Data.Grid + 1) * (Data.Grid + 1));
+			TArray<FVector2d> Way;
+			const int32 N = Frame.Loop.Num() - 1;
+			for (int32 k = 0; k <= N; ++k)
+			{
+				const int32 At = k % N;
+				const double Mapped = Frame.MappedOut.IsValidIndex(At) ? Frame.MappedOut[At] : 0.0;
+				const FVector2d P = Frame.Loop[At] + Frame.Out[At] * (Mapped + 0.5 * Track->WidthM + RoadM);
+				FVector2d LonLat;
+				OsdsGeo::TileToLonLat(FVector2d(Id.X, Id.Y) + P / Side, LonLat.X, LonLat.Y);
+				Way.Add(LonLat);
+			}
+			const int32 FirstRow = Data.Roads.Num();
+			AddRaceway(Data, Way, FString(), 4.6);
+			for (int32 r = FirstRow; r < Data.Roads.Num(); ++r) Data.Roads[r].Class = TEXT("service");
+			const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, Side);
+			// The shelf's own rule: the top edge's height, 3 cm under it, eased down to the flat ground.
+			auto Shelf = [&](const FVector2d& P, double& OutPast)
+			{
+				double Z = 0.0, W = 0.0;
+				OutPast = -OsdsTracks::InFromBottomEdge(Frame, P) - Track->WidthM;
+				return OsdsTracks::ShelfAt(Frame, *Surface, P, Z, W) ? FMath::Lerp(Flat, Z - 0.03, W) : Flat;
+			};
+			const int32 G = B->TerrainN, Stride = G + 1;
+			const double Cell = Side / G;
+			for (int32 j = 0; j <= G; ++j)
+			for (int32 i = 0; i <= G; ++i)
+			{
+				double Past = 0.0;
+				const double Want = Shelf(FVector2d(i * Cell, j * Cell), Past);
+				if (Past < 0.5 || Past > 34.0) continue;
+				const double H = B->TerrainHeights[j * Stride + i];
+				M.Most = FMath::Max(M.Most, H - Flat);
+				if (i == 0 || i == G || j == 0 || j == G)
+				{
+					M.Edge = FMath::Max(M.Edge, FMath::Abs(H - Want));
+					++M.Edges;
+					const FIntPoint Key(Id.X * G + i, Id.Y * G + j);
+					if (const double* Other = GroundAt.Find(Key)) { M.Apart = FMath::Max(M.Apart, FMath::Abs(*Other - H)); ++M.Shared; }
+					else GroundAt.Add(Key, H);
+				}
+				// Past the track's shoulder and clear of the service road's own ground.
+				else if (Past >= 5.0 && Past <= 9.0) { M.Inner = FMath::Max(M.Inner, FMath::Abs(H - Want)); ++M.Inners; }
+			}
+			for (const FOsdsRibbon& R : B->Roads.Ribbons)
+			{
+				if (!R.bService) continue;
+				for (const FOsdsRibbonStation& St : R.St)
+				{
+					double Past = 0.0;
+					const double Want = Shelf(St.C, Past);
+					if (FMath::Abs(Past - RoadM) > 3.0) continue;
+					M.Road = FMath::Max(M.Road, Want - St.Z); // how deep the road lies in the shelf
+					++M.Roads;
+				}
+			}
+			// A stand's front (7 to 8 m past the top edge) on the tile's edges.
+			for (int32 e = 0; e < 4; ++e)
+			for (int32 k = 1; k < 1000; ++k)
+			{
+				const FIntPoint U = e == 0 ? FIntPoint(0, k) : e == 1 ? FIntPoint(1000, k) : e == 2 ? FIntPoint(k, 0) : FIntPoint(k, 1000);
+				const FVector2d P = FVector2d(U.X, U.Y) * (Side / 1000.0);
+				double Past = 0.0;
+				const double Want = Shelf(P, Past);
+				if (Past < 7.0 || Past > 8.0) continue;
+				const double Base = OsdsTrackVenue::StandBaseM(*B, P);
+				M.StandOff = FMath::Max(M.StandOff, FMath::Abs(Base - Want));
+				const FIntPoint Key(Id.X * 1000 + U.X, Id.Y * 1000 + U.Y);
+				if (const double* Other = BaseAt.Find(Key)) { M.StandApart = FMath::Max(M.StandApart, FMath::Abs(*Other - Base)); ++M.StandShared; }
+				else BaseAt.Add(Key, Base);
+			}
+		}
+		return M;
+	};
+	auto Line = [](const TCHAR* Name, const FMeasure& M)
+	{
+		return FString::Printf(TEXT("%s: ground %.1f m up at most; off the shelf by %.2f m on a tile's edge (%d points) and %.2f m inside, 5-9 m past (%d); two tiles %.4f m apart on their edge (%d); the road %.2f m deep in it (%d); a stand's front %.2f m off it, its two tiles %.3f m apart (%d)"),
+			Name, M.Most, M.Edge, M.Edges, M.Inner, M.Inners, M.Apart, M.Shared, M.Road, M.Roads, M.StandOff, M.StandApart, M.StandShared);
+	};
+	const FMeasure On = Measure();
+	AddInfo(Line(TEXT("as shipped"), On));
+	TestTrue(TEXT("points on tile edges, inside, on the road and at the stands' front"), On.Edges > 10 && On.Inners > 100 && On.Shared > 5 && On.Roads > 50 && On.StandShared > 0);
+	TestTrue(FString::Printf(TEXT("the bank stands well over the ground here (%.2f m)"), On.Most), On.Most > 3.0);
+	TestTrue(FString::Printf(TEXT("the shelf reaches the tiles' edges, no notch (%.3f m)"), On.Edge), On.Edge < 0.05);
+	TestTrue(FString::Printf(TEXT("and lies as high inside (%.3f m)"), On.Inner), On.Inner < 0.3);
+	TestTrue(FString::Printf(TEXT("two tiles give their edge one height (%.4f m)"), On.Apart), On.Apart < 0.002);
+	TestTrue(FString::Printf(TEXT("the road beside the wall is in no pit (%.2f m)"), On.Road), On.Road < 1.5);
+	TestTrue(FString::Printf(TEXT("a stand's front is on the shelf (%.3f m) and at one height in both tiles (%.3f m)"), On.StandOff, On.StandApart), On.StandOff < 0.1 && On.StandApart < 0.1);
+	{
+		const FSwitch Off(TEXT("osds.World.OvalShelf"), TEXT("0"));
+		const FMeasure Without = Measure();
+		AddInfo(Line(TEXT("osds.World.OvalShelf 0"), Without));
+		TestTrue(FString::Printf(TEXT("without it the tiles' edges are far below the shelf, so the limits above mean something (%.2f m)"), Without.Edge), Without.Edge > 1.0);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsVenueWallPitLaneTest, "OSDS.World.Tracks.VenueWallPitLane", OsdsTrackVenueTest::Flags)
+bool FOsdsVenueWallPitLaneTest::RunTest(const FString&)
+{
+	// COTA's mapped pit wall crosses a Seam beside the pit lane, which crosses it at a slant. The west tile's
+	// pit lane ends square at the border, so the last metres of the wall there looked free, but they stand on the pit
+	// lane as the east tile draws it (OSDS.Network.Tracks.SmoothFromStart: 8 points, 0.98 m up, 4.5 m from its middle).
+	using namespace OsdsTrackVenueTest;
+	const FOsdsTrack* Cota = OsdsTracks::Find(TEXT("cota"));
+	const TSharedPtr<const FOsdsTrackCard, ESPMode::ThreadSafe> Card = OsdsTrackCards::Find(TEXT("cota"));
+	if (!TestNotNull(TEXT("COTA"), Cota) || !TestTrue(TEXT("its card"), Card.IsValid())) return false;
+	const FIntPoint Ids[2] = { FIntPoint(14992, 27010), FIntPoint(14993, 27010) };
+	const double Side = OsdsGeo::TileSizeMetres(OsdsGeo::TileRowLatitudeDeg(Ids[0].Y));
+	TArray<TSharedRef<FOsdsTileBuild>> Built;
+	for (const FIntPoint& Id : Ids)
+	{
+		FOsdsTileData Data = TileAt(*Cota, Id);
+		for (const FOsdsCardFeature& F : Card->Of(TEXT("pit_lane"))) AddRaceway(Data, F.LonLat, TEXT("Pit Lane"), OsdsTracks::PitWidthM);
+		Built.Add(OsdsTileBuilder::Build(Data, Side));
+	}
+	// The spot itself: on the east tile's pit lane, at the border.
+	FOsdsRoadHit Spot;
+	TestTrue(TEXT("the pit lane covers the spot"), Built[1]->Roads.FindCarriageway(FVector2d(0.1, 317.3), Spot) && Built[1]->Roads.Ribbons.IsValidIndex(Spot.Ribbon) && Built[1]->Roads.Ribbons[Spot.Ribbon].bPit);
+	int32 Tall = 0, OnTrack = 0;
+	FString Where;
+	for (int32 t = 0; t < 2; ++t)
+	{
+		for (const FVector& Pcm : Built[t]->Layer(EOsdsTileLayer::Concrete).Positions)
+		{
+			bool bOn = false, bTall = true;
+			for (int32 u = 0; u < 2; ++u)
+			{
+				const FVector P = Pcm / 100.0 + FVector((Ids[t].X - Ids[u].X) * Side, 0.0, 0.0);
+				if (u == t) bTall = P.Z - Built[u]->TerrainHeightAt(FVector2d(P.X, P.Y)) > 0.4;
+				FOsdsRoadHit Hit;
+				if (!Built[u]->Roads.FindCarriageway(FVector2d(P.X, P.Y), Hit, INDEX_NONE, -0.3, MIN_int32, P.Z - 1.25, 1.25, 1.25)) continue;
+				if (!Built[u]->Roads.Ribbons.IsValidIndex(Hit.Ribbon) || !Built[u]->Roads.Ribbons[Hit.Ribbon].bTrack || P.Z - Hit.Height < 0.4) continue;
+				bOn = true;
+				if (Where.IsEmpty()) Where = FString::Printf(TEXT(", first (%.1f, %.1f) m of tile %d,%d, %.2f m over it, %.1f m from its middle"), P.X, P.Y, Ids[u].X, Ids[u].Y, P.Z - Hit.Height, Hit.Lateral);
+			}
+			Tall += bTall;
+			OnTrack += bOn;
+		}
+	}
+	TestTrue(FString::Printf(TEXT("COTA still has walls here (%d points)"), Tall), Tall > 20);
+	TestEqual(FString::Printf(TEXT("wall points on the track or the pit lane%s"), *Where), OnTrack, 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsOvalInsideLineTest, "OSDS.World.Tracks.OvalInsideLine", OsdsTrackVenueTest::Flags)
+bool FOsdsOvalInsideLineTest::RunTest(const FString&)
+{
+	// The double yellow line only where the real track has one: Bristol's inside edge is not a street's middle line.
+	using namespace OsdsTrackVenueTest;
+	for (const TCHAR* Id : { TEXT("daytona"), TEXT("talladega"), TEXT("bristol"), TEXT("atlanta") })
+	{
+		const FOsdsTrack* Track = OsdsTracks::Find(Id);
+		if (!TestNotNull(Id, Track)) continue;
+		const TSharedRef<FOsdsTileBuild> B = BuildAt(*Track, TileOf(Track->StartLon, Track->StartLat));
+		int32 Yellow = 0, White = 0;
+		for (const FLinearColor& C : B->Layer(EOsdsTileLayer::Paint).Colors)
+		{
+			if (C.R > 0.5f) ++(C.B < 0.2f ? Yellow : White);
+		}
+		const bool bYellow = FCString::Strcmp(Id, TEXT("daytona")) == 0 || FCString::Strcmp(Id, TEXT("talladega")) == 0;
+		TestEqual(FString::Printf(TEXT("%s: the line's colour in the track data"), Id), Track->bYellowInsideLine, bYellow);
+		TestTrue(FString::Printf(TEXT("%s: edge lines (%d white points)"), Id, White), White > 100);
+		TestTrue(FString::Printf(TEXT("%s: %s double yellow line (%d yellow points)"), Id, bYellow ? TEXT("a") : TEXT("no"), Yellow), bYellow ? Yellow > 100 : Yellow == 0);
+	}
 	return true;
 }
 

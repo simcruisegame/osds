@@ -3,7 +3,9 @@
 #include "Gameplay/OsdsPlayerController.h"
 
 #include "AudioDevice.h"
+#include "Gameplay/OsdsControls.h"
 #include "Gameplay/OsdsMenuScene.h"
+#include "Gameplay/OsdsLapBook.h"
 #include "Gameplay/OsdsLogbook.h"
 #include "Gameplay/OsdsRaceSubsystem.h"
 #include "World/OsdsTracks.h"
@@ -20,6 +22,7 @@
 #include "Framework/Application/SlateApplication.h"
 #include "Gameplay/OsdsAtlasUI.h"
 #include "Gameplay/OsdsDriveHud.h"
+#include "Gameplay/OsdsPauseMenu.h"
 #include "Gameplay/OsdsPhysicsView.h"
 #include "Gameplay/OsdsFeatures.h"
 #include "Gameplay/OsdsSeatUI.h"
@@ -109,6 +112,7 @@ void AOsdsPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	StopRumble();
 	UpdateLogbook();
 	FOsdsLogbook::Get().Flush();
+	FOsdsLapBook::Flush();
 	if (InputTape)
 	{
 		InputTape->End();
@@ -128,6 +132,8 @@ void AOsdsPlayerController::SetupInputComponent()
 		if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(Local))
 		{
 			Subsystem->AddMappingContext(InputConfig->DrivingContext, 0);
+			// Esc opens the menu too, whatever keys the player chose. Not in a scripted run, where nothing should open it.
+			if (!OsdsControls::IsTestCommandLine(FCommandLine::Get())) Subsystem->AddMappingContext(InputConfig->EscapeContext, 0);
 		}
 	}
 	UEnhancedInputComponent* Input = Cast<UEnhancedInputComponent>(InputComponent);
@@ -177,6 +183,10 @@ void AOsdsPlayerController::OnPossess(APawn* InPawn)
 			Tunable->LoadSavedTuning();
 		}
 	}
+	// The first hints come before the first frame's reading: is there a wheel?
+	FOsdsWheelReading FirstReading;
+	bWheelNow = WheelDevice.Poll(FirstReading);
+	LastWheelRim = FirstReading.Wheel;
 	// Where the car's own menus are, once a session (the 2.0.0 playtest could not find them).
 	if (!bAtStart && Cast<AOsdsVehicle>(InPawn)) ShowMenuHint();
 	if (IOsdsVehicleControl* Vehicle = GetVehicle())
@@ -198,7 +208,17 @@ void AOsdsPlayerController::ShowMenuHint()
 {
 	if (bMenuHintShown) return;
 	bMenuHintShown = true;
-	ShowMessage(TEXT("Menu: map and settings  ·  D-pad Right: tune the car  ·  Menu, then D-pad to Seat & view"), 9.f);
+	ShowMessage(OsdsDriveHintText::Menus(GetDriveDevice()), 9.f);
+}
+
+EOsdsDriveDevice AOsdsPlayerController::GetDriveDevice() const
+{
+	return bUsingGamepad ? EOsdsDriveDevice::Pad : bWheelNow ? EOsdsDriveDevice::Wheel : EOsdsDriveDevice::Keyboard;
+}
+
+FString AOsdsPlayerController::GetDriveOffHint() const
+{
+	return OsdsDriveHintText::DriveOff(GetDriveDevice());
 }
 
 void AOsdsPlayerController::OnUnPossess()
@@ -242,6 +262,23 @@ void AOsdsPlayerController::ShowMessage(const FString& Text, float Seconds)
 	}
 }
 
+void AOsdsPlayerController::ShowRaceMessage(EOsdsRaceMessage Kind, const FString& Text, float Seconds, float ExpireS)
+{
+	UE_LOG(LogOsdsShell, Display, TEXT("%s"), *Text);
+	if (AOsdsHUD* Hud = GetSimHUD()) Hud->ShowRaceMessage(Kind, Text, Seconds, ExpireS);
+}
+
+void AOsdsPlayerController::ClearRaceMessages()
+{
+	if (AOsdsHUD* Hud = GetSimHUD()) Hud->ClearRaceMessages();
+}
+
+bool AOsdsPlayerController::IsBehindLoading() const
+{
+	const AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr;
+	return Mode && Mode->IsSettling();
+}
+
 FOsdsRawControls AOsdsPlayerController::ReadRawControls() const
 {
 	FOsdsRawControls Raw;
@@ -262,7 +299,8 @@ FOsdsRawControls AOsdsPlayerController::ReadRawControls() const
 	Raw.bParkingBrake = Held(InputConfig->ParkingBrake);
 	// Parked with the seat menu open: held on the brakes (after the key read, which would undo it).
 	// The same under the start screen and the road trip search, where the world runs on while it loads.
-	if (SeatPanel.IsValid() || bAtStart || bTripSearch)
+	// And under a race's results, which are only up unpaused when the car had stopped (OsdsRaceMenu::PausesAt).
+	if (SeatPanel.IsValid() || bAtStart || bTripSearch || (IsResultsOpen() && !IsPaused()))
 	{
 		Raw.bFullServiceBrake = true;
 		Raw.bParkingBrake = true;
@@ -278,21 +316,26 @@ void AOsdsPlayerController::PlayerTick(float DeltaTime)
 	{
 		// A menu over the drive takes the button: the hold is dropped.
 		if (IsOverlayOpen()) RestartHold.Cancel();
-		else if (RestartHold.Tick(FPlatformTime::Seconds()) == FOsdsHoldRestart::EResult::Restart) RestartDrive();
+		else if (RestartHold.Tick(FPlatformTime::Seconds()) == FOsdsHoldRestart::EResult::Restart) AskRestart(false);
 	}
 	if (AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr)
 	{
 		const AOsdsVehicle* Car = Cast<AOsdsVehicle>(GetPawn());
 		if (static bool bRead = false; !bRead) { bRead = true; FParse::Value(FCommandLine::Get(), TEXT("OsdsDunkAt="), DunkAtS); }
 		if (DunkAtS >= 0.f && Car && Car->GetVelocity().Size() > 300.0 && (DunkAtS -= DeltaTime) < 0.f && !Mode->PlaceInWater(this)) Dunk.Sink();
-		const FOsdsDunk::EEvent Event = Dunk.Step(Car && !IsOverlayOpen() ? Mode->WaterDepthAt(*Car) : 0.0, DeltaTime);
+		// A race's reset may leave the car in the water while it waits for a gap: it does not sink again meanwhile.
+		const UOsdsRaceSubsystem* RaceNow = UOsdsRaceSubsystem::Get(GetWorld());
+		const bool bResetWaits = RaceNow && RaceNow->IsResetWaiting();
+		const FOsdsDunk::EEvent Event = Dunk.Step(Car && !IsOverlayOpen() && !bResetWaits ? Mode->WaterDepthAt(*Car) : 0.0, DeltaTime);
 		if (Event == FOsdsDunk::EEvent::Sank) ShowMessage(TEXT("Silly, cars don't swim"), 6.f);
 		else if (Event == FOsdsDunk::EEvent::PutBack)
 		{
-			Mode->RecoverVehicle(this, true);
-			Shaper.Reset();
-			Haptics.Quiet();
-			if (AOsdsPlayerCameraManager* Camera = GetSimCamera()) Camera->SnapNextFrame();
+			UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld());
+			if (!Race || !Race->AskPlayerReset())
+			{
+				Mode->RecoverVehicle(this, true);
+				OnCarPlaced();
+			}
 		}
 		Dunk.Show(*this);
 	}
@@ -357,7 +400,9 @@ void AOsdsPlayerController::PlayerTick(float DeltaTime)
 		const AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr;
 		if (Mode && !Mode->IsContinuing()) OpenStartScreen();
 	}
+	UpdateFirstDriveCard();
 	UpdateTrip();
+	UpdateRaceResults(DeltaTime);
 	if (!PendingMessage.IsEmpty())
 	{
 		if (AOsdsHUD* Hud = GetSimHUD())
@@ -390,11 +435,13 @@ void AOsdsPlayerController::PlayerTick(float DeltaTime)
 			}
 		}
 	}
-	// Free look on the right stick (its click stays the gearbox switch): a small dead zone, then
+	// Free look on the stick that does not steer (the right one, unless the player swapped them): a small dead zone, then
 	// the head turns toward it; nothing while a menu has the pad.
 	if (AOsdsPlayerCameraManager* LookCamera = GetSimCamera())
 	{
-		FVector2D Stick(GetInputAnalogKeyState(EKeys::Gamepad_RightX), GetInputAnalogKeyState(EKeys::Gamepad_RightY));
+		const bool bLookLeft = OsdsControls::RowOfKey(EKeys::Gamepad_RightX) != INDEX_NONE;
+		FVector2D Stick(GetInputAnalogKeyState(bLookLeft ? EKeys::Gamepad_LeftX : EKeys::Gamepad_RightX),
+			GetInputAnalogKeyState(bLookLeft ? EKeys::Gamepad_LeftY : EKeys::Gamepad_RightY));
 		if (IsOverlayOpen() || Stick.Size() < 0.18) Stick = FVector2D::ZeroVector;
 		LookCamera->SetLookInput(Stick);
 	}
@@ -417,6 +464,13 @@ void AOsdsPlayerController::PlayerTick(float DeltaTime)
 		// Records these controls, or replaces them with a recording's.
 		InputTape->Process(*this, Raw, DeltaTime);
 	}
+	if (IsBehindLoading())
+	{
+		// Nobody sees the car yet: it stands on its brakes, whatever is held (W and the stick still play the loading screen's game).
+		Raw = FOsdsRawControls();
+		Raw.bFullServiceBrake = true;
+		Raw.bParkingBrake = true;
+	}
 	if (FMath::Abs(Raw.PadSteer) > 0.0 || Raw.PadThrottle > 0.0 || Raw.PadBrake > 0.0)
 	{
 		bUsingGamepad = true;
@@ -438,7 +492,8 @@ void AOsdsPlayerController::PlayerTick(float DeltaTime)
 void AOsdsPlayerController::UpdateWheel(FOsdsRawControls& Raw, float DeltaTime)
 {
 	FOsdsWheelReading Wheel;
-	if (!WheelDevice.Poll(Wheel))
+	bWheelNow = WheelDevice.Poll(Wheel);
+	if (!bWheelNow)
 	{
 		return;
 	}
@@ -470,7 +525,9 @@ void AOsdsPlayerController::UpdateWheel(FOsdsRawControls& Raw, float DeltaTime)
 	Raw.bParkingBrake = Raw.bParkingBrake || Wheel.Handbrake > 0.5;
 	if (Wheel.bNextGear) OnShiftUp();
 	if (Wheel.bPreviousGear) OnShiftDown();
-	bUsingGamepad = false;
+	// In use (a wheel that only lies there leaves the pad its hints).
+	if (FMath::Abs(Wheel.Wheel - LastWheelRim) > 0.005 || Wheel.Throttle > 0.1 || Wheel.Brake > 0.1 || Wheel.bNextGear || Wheel.bPreviousGear) bUsingGamepad = false;
+	LastWheelRim = Wheel.Wheel;
 
 	// Force feedback: what the column carries in the real car. The tyres' aligning torque about
 	// the steering axes reaches the rim divided by the steering ratio (+ turns the wheels right),
@@ -545,9 +602,7 @@ void AOsdsPlayerController::OnToggleTransmission()
 		Vehicle->GetVehicleTelemetry(Telemetry);
 		OsdsPreferences::SetBool(TEXT("manual"), bManual);
 		const bool bAutoClutch = OsdsSettingValue(TEXT("osds.Gearbox.AutoClutch")) > 0.5f;
-		ShowMessage(!bManual ? TEXT("Automatic shifting")
-			: bAutoClutch ? TEXT("Manual · RB / LB (E / Q) to shift, the clutch is automatic")
-			: TEXT("Manual · hold A (Shift) for the clutch, RB (E) for first gear"), 4.f);
+		ShowMessage(!bManual ? FString(TEXT("Automatic shifting")) : OsdsDriveHintText::Manual(GetDriveDevice(), bAutoClutch), 4.f);
 	}
 }
 
@@ -577,25 +632,24 @@ void AOsdsPlayerController::UpdateDriveHints(const FOsdsRawControls& Raw, float 
 {
 	const APawn* Car = GetPawn();
 	const UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld());
-	// Nothing counts under a menu, on the grid before the lights go out, or while a recording drives.
-	const bool bQuiet = !Car || IsOverlayOpen() || bAtStart || (InputTape && InputTape->IsReplaying())
-		|| (Race && (Race->GetPhase() == EOsdsRacePhase::Waiting || Race->GetPhase() == EOsdsRacePhase::Countdown || Race->IsDrivingPlayer()));
-	const double Throttle = FMath::Max(Raw.PadThrottle, Raw.bKeyThrottle ? 1.0 : 0.0);
+	// Nothing counts under a menu, while a recording drives, or while a reset asked for waits for its gap (R again would
+	// cancel it). On the grid before the lights go out only a stall does.
+	const bool bQuiet = !Car || IsOverlayOpen() || bAtStart || IsBehindLoading() || (InputTape && InputTape->IsReplaying())
+		|| (Race && (Race->IsDrivingPlayer() || Race->IsResetWaiting()));
+	const bool bOnGrid = Race && (Race->GetPhase() == EOsdsRacePhase::Waiting || Race->GetPhase() == EOsdsRacePhase::Countdown);
+	const double Throttle = FMath::Max3(Raw.PadThrottle, Raw.bKeyThrottle ? 1.0 : 0.0, Raw.bWheel ? Raw.WheelThrottle : 0.0);
 	const FOsdsDriveHints::EHint Hint = DriveHints.Step(DeltaTime, bQuiet, Telemetry.bEngineStalled,
-		Car ? Car->GetVelocity().Size() / 100.0 : 0.0, Throttle, Car ? Car->GetActorUpVector().Z : 1.0);
+		Car ? Car->GetVelocity().Size() / 100.0 : 0.0, Throttle, Car ? Car->GetActorUpVector().Z : 1.0, bOnGrid);
 	if (Hint == FOsdsDriveHints::EHint::Stalled)
 	{
 		// With the driver's own clutch in gear the start needs the clutch down too.
 		const IConsoleVariable* AutoClutch = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Gearbox.AutoClutch"));
 		const bool bHoldClutch = Telemetry.Gear != 0 && AutoClutch && AutoClutch->GetInt() == 0;
-		ShowMessage(bUsingGamepad
-			? (bHoldClutch ? TEXT("Engine stalled: hold A and press D-pad left to start") : TEXT("Engine stalled: press D-pad left to start"))
-			: (bHoldClutch ? TEXT("Engine stalled: hold Shift and press I to start") : TEXT("Engine stalled: press I to start")), 3.5f);
+		ShowMessage(OsdsDriveHintText::Stalled(GetDriveDevice(), bHoldClutch), 3.5f);
 	}
 	else if (Hint == FOsdsDriveHints::EHint::Stuck)
 	{
-		const bool bRace = Race && Race->IsOn();
-		ShowMessage(FString::Printf(TEXT("Stuck? Press %s to get back on the %s"), bUsingGamepad ? TEXT("View") : TEXT("R"), bRace ? TEXT("track") : TEXT("road")), 3.5f);
+		ShowMessage(OsdsDriveHintText::Stuck(GetDriveDevice(), Race && Race->IsOn()), 3.5f);
 	}
 }
 
@@ -632,7 +686,16 @@ void AOsdsPlayerController::OnToggleAtlas()
 		CloseOverlays();
 		return;
 	}
+	// Esc held on after it closed a screen: the engine makes a new press of its first repeat.
+	if (IsMenuKeyStillHeld()) return;
 	ReturnPage = -1;
+	// After the flag: the race's results and what next, once; then the menu as always.
+	const UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld());
+	if (Race && Race->GetPhase() == EOsdsRacePhase::Finished && Race->DoResultsStay() && !bResultsOpened)
+	{
+		OpenRaceResults();
+		return;
+	}
 	// Always the Drive page, first row: Menu, Down, A is Restart every time (the page used last is not kept).
 	OpenPauseMenu(PauseMenuOpenPage);
 }
@@ -791,7 +854,8 @@ FOsdsAtlasView AOsdsPlayerController::AtlasView() const
 		TEXT("Seat & view..."),
 		FString::Printf(TEXT("Traffic · %s"), OsdsSettingValue(TEXT("osds.Traffic.Share")) < 0.01f ? TEXT("Off")
 			: OsdsSettingValue(TEXT("osds.Traffic.Share")) < 0.75f ? TEXT("Reduced") : TEXT("Full")),
-		FString::Printf(TEXT("Clutch · %s"), OsdsSettingValue(TEXT("osds.Gearbox.AutoClutch")) > 0.5f ? TEXT("Automatic") : TEXT("Yours (hold A)")),
+		FString::Printf(TEXT("Clutch · %s"), OsdsSettingValue(TEXT("osds.Gearbox.AutoClutch")) > 0.5f ? TEXT("Automatic") : *FString::Printf(TEXT("Yours (hold %s)"),
+			*OsdsControls::Name(TEXT("Clutch"), bUsingGamepad ? OsdsControls::EDevice::Pad : OsdsControls::EDevice::Keyboard))),
 		FString::Printf(TEXT("Stability control · %s"), CarDef && !CarDef->bStabilityControlEnabled ? TEXT("Not on this car")
 			: OsdsSettingValue(TEXT("osds.Assists.StabilityControl")) > 0.5f ? TEXT("On") : TEXT("Off")),
 	};
@@ -946,6 +1010,9 @@ void AOsdsPlayerController::ShowStartScene(bool bShow)
 	if (UWorld* World = GetWorld())
 	{
 		if (FAudioDeviceHandle Audio = World->GetAudioDevice()) Audio->SetTransientPrimaryVolume(bShow ? 0.f : 1.f);
+		// Here and not in the game mode's tick: that may run before this one, and one bare frame would show.
+		AOsdsGameMode* Mode = bShow ? nullptr : World->GetAuthGameMode<AOsdsGameMode>();
+		if (Mode && !IsActorBeingDestroyed()) Mode->CoverFirstView();
 	}
 }
 
@@ -976,7 +1043,7 @@ void AOsdsPlayerController::CloseOverlays()
 void AOsdsPlayerController::ChoosePlace(const FOsdsPlace& Place)
 {
 	CloseOverlays();
-	OsdsTracks::SetChosen(FString());  // the Race tracks list sets it again after this
+	OsdsTracks::SetChosen(Place.TrackId);  // a race track, or none
 	if (AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr)
 	{
 		Mode->TravelTo(Place);
@@ -990,13 +1057,14 @@ bool AOsdsPlayerController::SurpriseMe()
 	{
 		return false;
 	}
+	OsdsTracks::SetChosen(FString());  // no longer at the track chosen before (a race asked for there is off)
 	CloseOverlays();
 	return true;
 }
 
 void AOsdsPlayerController::OnRecoverPressed()
 {
-	if (!IsOverlayOpen()) RestartHold.Press(FPlatformTime::Seconds());
+	if (!IsOverlayOpen()) RestartHold.Press(FPlatformTime::Seconds(), IsInRace() ? FOsdsHoldRestart::RaceHoldSeconds : FOsdsHoldRestart::HoldSeconds);
 }
 
 void AOsdsPlayerController::OnRecoverReleased()
@@ -1004,7 +1072,7 @@ void AOsdsPlayerController::OnRecoverReleased()
 	switch (RestartHold.Release(FPlatformTime::Seconds()))
 	{
 	case FOsdsHoldRestart::EResult::Recover: OnRecover(); break;
-	case FOsdsHoldRestart::EResult::Restart: RestartDrive(); break;
+	case FOsdsHoldRestart::EResult::Restart: AskRestart(false); break;
 	default: break;
 	}
 }
@@ -1014,17 +1082,29 @@ float AOsdsPlayerController::GetRestartHoldFraction() const
 	return RestartHold.Fraction(FPlatformTime::Seconds());
 }
 
+void AOsdsPlayerController::OnCarPlaced()
+{
+	Shaper.Reset();
+	Haptics.Quiet();
+	Dunk.CarPlaced();
+	if (AOsdsPlayerCameraManager* Camera = GetSimCamera()) Camera->SnapNextFrame();
+}
+
+bool AOsdsPlayerController::IsInRace() const
+{
+	const UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld());
+	return Race && Race->IsOn() && Race->GetPhase() != EOsdsRacePhase::Finished;
+}
+
 void AOsdsPlayerController::OnRecover()
 {
+	// In a race: back at the track's inside edge once there is a gap (the race puts the car there and calls OnCarPlaced).
+	// Pressed again while it waits: cancelled.
+	if (UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld()); Race && Race->AskPlayerReset(true)) return;
 	if (AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr)
 	{
 		Mode->RecoverVehicle(this);
-		Shaper.Reset();
-		Haptics.Quiet();
-		if (AOsdsPlayerCameraManager* Camera = GetSimCamera())
-		{
-			Camera->SnapNextFrame();
-		}
+		OnCarPlaced();
 	}
 }
 
@@ -1106,7 +1186,7 @@ void AOsdsPlayerController::TickSelfTest(float DeltaTime)
 	switch (SelfTestStage)
 	{
 	case 0: // settle; the vehicle must exist (a drive on the real place places it once the road is built)
-		if (SelfTestClock > 0.5f && HasVehicle())
+		if (SelfTestClock > 0.5f && HasVehicle() && !IsBehindLoading())
 		{
 			Next();
 		}

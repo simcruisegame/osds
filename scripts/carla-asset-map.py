@@ -26,11 +26,15 @@ from collections import Counter, defaultdict
 ALL = ['north', 'south', 'wet', 'dry', 'tropic']
 PLACES = ['downtown', 'main_street', 'strip', 'suburb', 'park', 'rural', 'highway', 'race_venue']
 
+# How far from the camera a sidewalk piece throws its shadow, m (estimate: past it the shadow is a few pixels).
+STREET_SHADOW_M = 25
+
 SOURCES = {
     'mutcd': 'FHWA, Manual on Uniform Traffic Control Devices, 2009 ed. with Revisions 1-3 (mutcd.fhwa.dot.gov)',
     'mutcd-6f': 'MUTCD 2009 Part 6 (temporary traffic control): 6F.61 arrow boards, 6F.63 channelizing devices, 6F.64 cones, 6F.65 tubular markers, 6F.67 drums; Table 6C-4 taper lengths',
     'prowag': 'US Access Board, Public Right-of-Way Accessibility Guidelines, R302.3: pedestrian access route at least 1.2 m (4 ft) wide',
     'nacto': 'NACTO Urban Street Design Guide (2013), Sidewalks: frontage, pedestrian-through and furniture zones',
+    'greenbook': 'AASHTO, A Policy on Geometric Design of Highways and Streets (2018): at least 0.46 m (1.5 ft) from the kerb face to anything beside it',
     'hec22': 'FHWA HEC-22, Urban Drainage Design Manual, 3rd ed. (2013), ch. 4: inlet spacing from the allowed spread of water',
     'plss': 'BLM Manual of Surveying Instructions (2009): section-line road allowances of one chain, 66 ft (20.1 m)',
     'rdg': 'AASHTO Roadside Design Guide, 4th ed. (2011): barriers, clear zones',
@@ -87,23 +91,23 @@ KINDS = {
                      cluster_min=1, cluster_max=2, cluster_r_m=1.5, facing='random', radius_m=0.25),
                 note='per 100 m: by eye from street photographs (estimate)'),
     'planter': K('sidewalk planter with a shrub', 'full', 200, True, True, (0.6, 1.3),
-                 dict(where='frontage', places=['downtown', 'main_street'], per_100m=0.8, setback_m=0.2, spacing_m=8.0,
+                 dict(where='frontage', places=['downtown', 'main_street'], per_100m=2.0, setback_m=0.2, spacing_m=8.0,
                       cluster_min=1, cluster_max=2, cluster_r_m=1.0, facing='road', radius_m=0.5),
                  sources=['nacto'], note='in the frontage zone, against the building (NACTO); per 100 m an estimate'),
     # --- Furniture zone of commercial sidewalks (OsdsAssetDressing::RoadSides, where 'sidewalk'): what OSM rarely maps ---
-    'sidewalk_bin': K('litter bin at the kerb', 'light', 200, False, True, (0.8, 1.2),
-                      dict(where='sidewalk', places=['downtown', 'main_street', 'strip'], per_100m=1.6, spacing_m=40.0, setback_m=0.6,
+    'sidewalk_bin': K('litter bin at the kerb', 'light', 200, True, True, (0.8, 1.2),
+                      dict(where='sidewalk', places=['downtown', 'main_street', 'strip', 'park'], per_100m=2.5, spacing_m=30.0, setback_m=0.85,
                            cluster_min=1, cluster_max=1, facing='road', yaw_jitter_deg=20, radius_m=0.4),
-                      osm=['amenity=waste_basket'], sources=['nacto'],
-                      note='in the furniture zone 0.6 m behind the kerb face (NACTO); one every 40-80 m on a busy block, '
+                      osm=['amenity=waste_basket'], sources=['nacto', 'greenbook'],
+                      note='in the furniture zone (NACTO), its near side 0.46 m behind the kerb face (greenbook); one every 30-60 m on a busy block, '
                            'more near corners (estimate from street photographs)'),
-    'sidewalk_bench': K('bench in the furniture zone', 'light', 200, False, True, (0.8, 1.1),
-                        dict(where='sidewalk', places=['downtown', 'main_street'], per_100m=0.6, spacing_m=70.0, setback_m=0.6,
-                             cluster_min=1, cluster_max=1, facing='away', yaw_jitter_deg=3),
-                        osm=['amenity=bench'], sources=['nacto'],
-                        note='facing the walk, its back to the kerb (NACTO furniture zone); about one per block face (estimate)'),
-    'sidewalk_bollard': K('bollard at the kerb', 'light', 150, False, True, (0.7, 1.1),
-                          dict(where='sidewalk', places=['downtown'], per_100m=0.25, spacing_m=60.0, setback_m=0.45,
+    'sidewalk_bench': K('bench in the furniture zone', 'light', 200, True, True, (0.8, 1.1),
+                        dict(where='sidewalk', places=['downtown', 'main_street', 'park'], per_100m=1.4, spacing_m=40.0, setback_m=0.8,
+                             cluster_min=1, cluster_max=1, facing='away', yaw_jitter_deg=3, depth_m=0.64),
+                        osm=['amenity=bench'], sources=['nacto', 'greenbook'],
+                        note='facing the walk, its back to the kerb (NACTO furniture zone); one or two per block face (estimate)'),
+    'sidewalk_bollard': K('bollard at the kerb', 'light', 150, True, True, (0.7, 1.1),
+                          dict(where='sidewalk', places=['downtown'], per_100m=0.25, spacing_m=60.0, setback_m=0.65,
                                cluster_min=2, cluster_max=4, cluster_r_m=2.5, facing='road', radius_m=0.2),
                           osm=['barrier=bollard'], sources=['nacto'],
                           note='short rows in front of plazas and entrances, 1.2-1.5 m apart (estimate)'),
@@ -209,7 +213,8 @@ R = [
     (r'GenericMaterials/000_Masters/Buildings/M_FakeInterior|ProceduralBuilding|Volumetric', 'unusable', None, 'CARLA building and volume masters for its own tools'),
     (r'/Impostor', 'unusable', None, 'impostor baking functions for CARLA trees (OSDS has its own far trees)'),
     # Placed directly by the asset map.
-    (r'Construction/SM_ConstructionCone|TrafficCones_02', 'place', 'cone', ''),
+    (r'Construction/SM_ConstructionCone', 'place', 'cone', ''),
+    (r'TrafficCones_02', 'adapt', None, 'a tubular marker with a plain colour and no textures; its material cannot draw as instances (no flag), so it would be grey'),
     (r'TrafficCones_01', 'place', 'drum', ''),
     (r'TrafficCones_03', 'place', 'arrow_board', ''),
     (r'Dynamic/00_LegacyAssets/Construction/SM_Warning(Construction|Accident)', 'place', 'work_sign', ''),
@@ -238,7 +243,8 @@ R = [
     (r'SM_fence0[3-6]_|SM_FenceWood', 'place', 'board_fence', ''),
     (r'SM_FenceMiddle', 'place', 'picket_fence', ''),
     (r'PlantsAndFlowers/SM_(celanide|empodium|perwinkle|shrub)01_[A-I]$', 'place', 'ground_cover', ''),
-    (r'Vegetation/Bushes/SM_(Bush07_[A-G]|Boxwood01|HedgeBush01)$', 'place', 'shrub_more', ''),
+    (r'Vegetation/Bushes/SM_(Bush07_[A-G]|Boxwood01)$', 'place', 'shrub_more', ''),
+    (r'Vegetation/Bushes/SM_HedgeBush01$', 'adapt', None, 'its leaf and body materials call a wind function that was not fetched: they do not compile, so it would draw grey'),
     (r'Garden/SM_Barbecue', 'furniture', 'yard_grill', ''),
     (r'Garden/SM_DogHouse', 'furniture', 'yard_doghouse', ''),
     (r'Garden/SM_SwingCouch', 'furniture', 'yard_swing', ''),
@@ -558,6 +564,19 @@ def main():
     print('out', args.out)
 
 
+# Placed models whose CARLA material cannot draw as instances (no usage flag, or it does not compile: the engine's
+# grey stands in, and a packaged game cannot set the flag). They take the game's own prop material with these maps:
+# folder and name, the suffixes (colour, normal, ORM), roughness where there is no ORM (estimate).
+OWN_MATERIAL = [
+    (r'/SM_Highway0[3-6]_Pole', 'Static/TrafficSign/00_GenericComponents/HighwaySign/T_HighwaySign', ('_d', '_n', '_orm'), None),
+    (r'/SM_Rock0[124]_[A-H]\.', 'Static/Rock/00_GenericComponents/Rock_01_02/T_Rock', ('_d', '_n'), 0.9),
+    (r'/SM_Flag_Tall', 'Static/Pole/00_LegacyAssets/00_IndividualComponents/FlagTall/T_Flag', ('_D', '_N', '_ORME'), None),
+    (r'/SM_SecWaterDrums01', 'Static/GuardRail/Materials/SecWaterDrum01/T_SecWaterDrums01', ('_d', '_n', '_orm'), None),
+    (r'/SM_SecWaterDrums03', 'Static/GuardRail/Materials/SecWaterDrum03/T_SecWaterDrums03', ('_d', '_n', '_orm'), None),
+    (r'/SM_TrafficCones_03', 'Static/Dynamic/00_LegacyAssets/Construction/Materials/TrafficCone_3/T_TrafficCones_03', ('_d', '_n', '_orm'), None),
+]
+
+
 def make_entry(path, kind, k, m):
     name = path.rsplit('.', 1)[1]
     bands = []
@@ -565,6 +584,7 @@ def make_entry(path, kind, k, m):
         sp = first(SPECIES, name) or first(SPECIES, path)
         bands = sp[2] if sp else []
     pool = kind in POOL
+    own = first(OWN_MATERIAL, path)
     kind = POOL.get(kind, kind)
     e = {'key': name, 'path': path, 'kind': kind, 'bands': bands, 'cull_m': k['cull_m'], 'shadow': k['shadow'],
          'shadow_m': 40, 'collide': k['collide'], 'min_scale': k['scale'][0], 'max_scale': k['scale'][1], 'tier': k['tier']}
@@ -572,17 +592,27 @@ def make_entry(path, kind, k, m):
         e['size_m'] = k['size_m']
     if pool:
         e['pool'] = True
-    # Cost: no shadow from small props (under 1.5 m tall and 2.5 m across) or thin fences; fences culled by 250 m.
+    # What stands upright on a sidewalk keeps its shadow, near the car only: in full sun a bin or a planter without one
+    # seems to hang in the air, beside racks and umbrellas that throw theirs. The kinds that lie flat (litter, bags) ask for none.
+    street = (k.get('place') or {}).get('where') in ('sidewalk', 'frontage')
+    if street and e['shadow']:
+        e['shadow_m'] = STREET_SHADOW_M
+    # Cost: no shadow from other small props (under 1.5 m tall and 2.5 m across) or thin fences; fences culled by 250 m.
     sx0, sy0, sz0 = m['size_m']
     if not pool and e['shadow'] and (k.get('place') or {}).get('where') == 'fence_line':
         e['shadow'] = False
         e['cull_m'] = min(e['cull_m'], 250)
-    elif not pool and e['shadow'] and sz0 * e['max_scale'] < 1.5 and max(sx0, sy0) * e['max_scale'] < 2.5:
+    elif not pool and not street and e['shadow'] and sz0 * e['max_scale'] < 1.5 and max(sx0, sy0) * e['max_scale'] < 2.5:
         e['shadow'] = False
     sx, sy, sz = m['size_m']
     if k.get('furniture'):
         e.update(furniture=True, yaw_deg=k['yaw_deg'], tint=k['furniture'], native=[128, 128, 128], rough=0.6, metal=0.0)
         return e
+    if own:
+        base = own[1].rsplit('/', 1)[1]
+        e['textures'] = [f'/Game/Carla/{own[1]}{s}.{base}{s}' for s in own[2]]
+        if own[3] is not None:
+            e['rough'] = own[3]
     if k.get('place'):
         pl = dict(k['place'])
         pl.setdefault('radius_m', round(max(sx, sy) / 2, 2))

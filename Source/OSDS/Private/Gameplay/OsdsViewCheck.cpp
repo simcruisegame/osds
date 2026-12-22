@@ -302,6 +302,7 @@ void AOsdsViewCheck::Tick(float DeltaSeconds)
 		}
 		if (Now - StageStarted >= DelaySeconds && Player)
 		{
+			LastWorkFrame = GFrameCounter;
 			TraceView(Player);
 			PlaceTitle = Mode ? Mode->GetPlace().Title : FString();
 			const FString Dir = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Screenshots"), TEXT("ViewCheck")));
@@ -317,6 +318,7 @@ void AOsdsViewCheck::Tick(float DeltaSeconds)
 		}
 		break;
 	case EStage::WaitShot:
+		LastWorkFrame = GFrameCounter;
 		if (bShotDone || Now - StageStarted > ShotTimeoutS)
 		{
 			Report();

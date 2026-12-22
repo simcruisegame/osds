@@ -1,6 +1,12 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "World/OsdsWorldResources.h"
+#include "Environment/OsdsRain.h"
+#include "Gameplay/OsdsDriveHud.h"
+#include "Gameplay/OsdsDunk.h"
+#include "Gameplay/OsdsTyreEffects.h"
+#include "Gameplay/OsdsTyreMarks.h"
+#include "World/OsdsBrush.h"
 #include "World/OsdsGroundSkin.h"
 #include "World/OsdsTileBuilder.h"
 #include "Rendering/OsdsShaderSafety.h"
@@ -22,6 +28,8 @@
 #include "UObject/Package.h"
 #include "World/OsdsTileData.h"
 #include "World/OsdsTileDetail.h"
+#include "OsdsSkidMark.h"
+#include "OsdsThin.h"
 #include "OsdsVenueMeshes.h"
 #include "World/OsdsMaterialLayer.h"
 #include "Engine/StaticMesh.h"
@@ -1317,10 +1325,14 @@ specDry = lerp(specDry, 0.15, saturate(max(dust, soil)));
 		float wear = saturate(wp * traffic * (0.78 + 0.85 * scuff));
 		col *= lerp(1.0, wpTone - 0.05 * paveAge, wear);
 		col *= lerp(1.0, lerp(0.86, 0.8, pcc), oil * traffic * (1.0 - grav));
-		// Polished aggregate catches a low sun in patches. Loose material stays matte.
+		// Tyres polish the stone tops (fine texture) but leave the voids between them, so a wheel path is a little
+		// smoother than the lane and no more open to a grazing sun: a dry road keeps no strong peak toward it (Meister
+		// 2000, above). At 0.10 smoother and a Specular of 0.22 (F90 0.88 against 0.48) the paths ahead came back two to
+		// four times as bright as the lane and near the paint (Michigan Avenue, 2026-12-22). Now 0.03 smoother with the
+		// lane's own Specular: 0.9 to 1.25 times the lane and a quarter of the paint for a sun 8 to 35 degrees high (one
+		// GGX lobe worked by hand; 0.03 is an estimate). tyrePolish itself still thins the water film below.
 		tyrePolish = wear * (1.0 - saturate(max(grav, max(dust, soil))));
-		Roughness = clamp(Roughness - 0.10 * tyrePolish + 0.035 * clamp(1.0 - macro, -1.0, 1.0), 0.60, 1.0);
-		specDry = lerp(specDry, 0.22, tyrePolish);
+		Roughness = clamp(Roughness - 0.03 * tyrePolish + 0.035 * clamp(1.0 - macro, -1.0, 1.0), 0.60, 1.0);
 	}
 	else if (halfW > 1.5)
 	{
@@ -1355,17 +1367,16 @@ specDry = lerp(specDry, 0.15, saturate(max(dust, soil)));
 	Roughness = clamp(Roughness + (wr.Light - 0.5) * 0.12, 0.55, 1.0);
 }
 // Skid marks (4.0): pairs of rubber lines that tell what happened here. Each 26 m cell of the world may carry one: a
-// straight brake streak, a car that ran wide, a spin, or a short black burnout. They lie along the road because they
-// are drawn in its own across direction (the gradient of UV2.x in metres). Many on a race track, few on a public road
+// straight brake streak, a car that ran wide, a spin, or a short black burnout. They follow the road because they are
+// drawn in its across coordinate (UV2), and end by their distance from the mark's centre: both run on from face to face,
+// so the edges are smooth in a turn (OsdsSkidMark.h). Many on a race track, few on a public road
 // and more where Road Memory knows the traffic is heavy (shares are estimates).
 {
 	float halfS = UV2.y;
-	float2 us = float2(ddx(UV2.x), ddy(UV2.x));
-	float2 ug = float2(us.x * my.y - us.y * mx.y, us.y * mx.x - us.x * my.x) * (abs(det) > 1e-12 ? 1.0 / det : 0.0);
-	float ul = length(ug);
-	if (halfS > 1.5 && ul > 1e-4 && grav < 0.5)
+	float skL = (UV2.x - 0.5) * 2.0 * halfS;                    // metres from the centre line
+	float sp = max(length(float2(ddx(skL), ddy(skL))), 1e-4);   // metres a pixel across the mark
+	if (halfS > 1.5 && grav < 0.5)
 	{
-		float2 acr = ug / ul, alo = float2(-acr.y, acr.x);
 		float2 sc0 = floor(m / 26.0);
 		uint sh = (uint(int(sc0.x)) * 73856093u) ^ (uint(int(sc0.y)) * 19349663u);
 		sh = (sh + 77u) * 1274126177u; sh ^= sh >> 13; sh *= 2654435761u; sh ^= sh >> 16;
@@ -1373,19 +1384,18 @@ specDry = lerp(specDry, 0.15, saturate(max(dust, soil)));
 		if (s0 < (track > 0.5 ? 0.62 : (1.0 - BrushOn) * lerp(0.07, 0.03 + 0.14 * saturate(mem.b), known)))
 		{
 			float2 sd = m - (sc0 + 0.5 + (float2(s1, s2) - 0.5) * 0.12) * 26.0;
-			float sa = dot(sd, acr), sl = dot(sd, alo);
 			float sk = frac(s0 * 13.7 + s2 * 5.3);
-			float len = sk < 0.45 ? 7.0 + 3.5 * s1 : (sk < 0.85 ? 9.0 : 3.0);             // half the length, m
-			float bend = sk < 0.45 ? 0.004 * (s2 - 0.5) : (sk < 0.75 ? 0.035 * (s2 > 0.5 ? 1.0 : -1.0) : (sk < 0.85 ? 0.075 * (s2 > 0.5 ? 1.0 : -1.0) : 0.0));
-			float t = saturate((sl + len) / (2.0 * len));
-			float mid = bend * (sl + len) * (sl + len) * 0.5 + (s1 - 0.5) * 0.5;
-			float gap = lerp(0.78, sk > 0.75 && sk < 0.85 ? 0.35 : 0.72, t);                 // a spinning car's tracks close up
+			float len = sk < 0.45 ? 8.0 + 3.4 * s1 : (sk < 0.85 ? 10.0 : 4.0);            // half the length, m: at most 11.4, so a mark stays in its cell
+			float skBend = sk < 0.45 ? 0.004 * (s2 - 0.5) : (sk < 0.75 ? 0.025 * (s2 > 0.5 ? 1.0 : -1.0) : (sk < 0.85 ? 0.035 * (s2 > 0.5 ? 1.0 : -1.0) : 0.0));
+			float skL0 = (frac(s1 * 7.9 + s2 * 3.1) - 0.5) * 2.0 * (halfS - 1.2);          // its lane, both tracks on the road
+			float skR2 = dot(sd, sd);
+			float u = saturate(skR2 / (len * len));                                       // 0 at the middle, 1 at the ends
+			float skGap = lerp(0.78, sk > 0.75 && sk < 0.85 ? 0.35 : 0.72, u);              // a spinning car's tracks close up
 			float wide = sk < 0.85 ? 0.10 : 0.14;
-			float sp = max(length(float2(dot(mx, acr), dot(my, acr))), 1e-4);               // metres a pixel across the mark
-			float off = abs(abs(sa - mid) - gap);
+			float off = )HLSL") OSDS_SKID_TEXT(OSDS_SKID_OFF(abs, sqrt)) TEXT(R"HLSL(;
 			float mark = saturate((wide - off) / sp + 0.5) * saturate(2.0 * wide / sp);
-			mark *= smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(0.82, 1.0, t)) * step(abs(sl), len);
-			mark *= (sa > mid ? 1.0 : 0.6 + 0.4 * s1) * (0.55 + 0.45 * a) * lerp(0.45, 0.8, s2);
+			mark *= 1.0 - smoothstep(0.55, 1.0, u);
+			mark *= (skL > skL0 + 0.5 * skBend * skR2 ? 1.0 : 0.6 + 0.4 * s1) * (0.55 + 0.45 * a) * lerp(0.45, 0.8, s2);
 			col *= 1.0 - 0.72 * mark;
 			Roughness = lerp(Roughness, 0.6, 0.6 * mark);
 		}
@@ -1842,7 +1852,18 @@ if (wallMat > 0.5 && (kind < 0.5 || (kind > 10.5 && kind < 13.5)))
 			// Photographed brick (CARLA): its bricks and joints as a ratio over the wall's own colour,
 			// each building's wall shifted along the tile so neighbours do not match.
 			float3 tex = Texture2DSample(Brick, BrickSampler, float2(along + seed * 7.13, -h) / 2.031).rgb;
-			built = stucco * tex / max(BrickMean.rgb, 0.02);
+			if (BrickTint > 0.5)
+			{
+				// The picture unmixed into its two colours, linear: the red brick face (its blue 0.0969 of its red, luminance
+				// 0.0626) and the grey joint (0.347, 0.323, 0.309); medians of the 2048 px original. The share of joint j and
+				// the light and dark of the face u come from it, the colours from the wall. Both are straight sums of the
+				// picture, so its small mips give the same average. As a ratio per channel (below), the grey joint is ten
+				// times bluer than the red mean: it drew cyan joints and turned a slate wall bright blue (#271).
+				float j = saturate((tex.b - 0.0969 * tex.r) / 0.2759);
+				float u = j < 0.9 ? clamp((dot(tex, W) - j * 0.3272) / ((1.0 - j) * 0.0626), 0.5, 1.6) : 1.0;
+				built = lerp(stucco * u, mortar, j);
+			}
+			else built = stucco * tex / max(BrickMean.rgb, 0.02);
 		}
 		rib.x = wallMat > 2.5 ? 1.0 : 0.0;
 	}
@@ -2812,8 +2833,9 @@ return col;
 				UTexture* Brick = LoadObject<UTexture>(nullptr, TEXT("/Game/Carla/Static/GenericMaterials/Facade/Textures/T_Brick_02_d.T_Brick_02_d"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 				AddInput(Custom, TEXT("Brick"), TextureParam(Material, TEXT("Brick"), Brick ? Brick : DefaultTexture));
 				AddInput(Custom, TEXT("BrickOn"), ScalarParam(Material, TEXT("BrickOn"), Brick ? 1.f : 0.f));
-				// The tile's mean colour, linear (sRGB 113.7, 71.0, 47.9): the texture only carries the
-				// bricks' and joints' variation; the wall keeps its own measured or mapped colour.
+				AddInput(Custom, TEXT("BrickTint"), ScalarParam(Material, TEXT("BrickTint"), 1.f)); // osds.World.BrickTint
+				// The 4.2 ratio's divisor, kept for BrickTint 0. It is the mean of the sRGB numbers (113.7, 71.0, 47.9), not
+				// of the light: the true linear mean is (0.173, 0.077, 0.049), so the ratio is 1.7 times too strong in blue.
 				AddInput(Custom, TEXT("BrickMean"), VectorParam(Material, TEXT("BrickMean"), FLinearColor(FColor(114, 71, 48))));
 				// CARLA's weathered concrete (T_Facade05, 4096 px, its stains about half a metre across):
 				// cast concrete walls take it in full, painted render and stucco a little of it.
@@ -3069,6 +3091,17 @@ void UOsdsWorldResources::Initialise()
 	if (FApp::CanEverRender())
 	{
 		BuildPalmMeshes();
+		// The materials a drive meets later (potholes, tyre marks and smoke, rain, water on the lens, the racing line): made or loaded
+		// here, before the start. Made on first use, each stopped the drive; the Brush's took 637 ms (#278).
+		const double WarmStart = FPlatformTime::Seconds();
+		OsdsBrush::Warm();
+		UOsdsTyreMarks::GetMaterial();
+		UOsdsTyreEffects::GetMaterial();
+		OsdsRain::GetMaterial();
+		FOsdsDunk::GetMaterial();
+		FOsdsDriveHud::LinePaintMaterial();
+		OsdsThin::Warm();
+		UE_LOG(LogOsdsWorldResources, Display, TEXT("Drive materials ready in %.0f ms"), (FPlatformTime::Seconds() - WarmStart) * 1000.0);
 	}
 }
 
@@ -3432,6 +3465,7 @@ bool UOsdsWorldResources::DecodeImageFile(const FString& Path, TArray<FColor>& O
 void UOsdsWorldResources::BuildMaterialLayerTextures()
 {
 	MaterialTableTexture = nullptr; MaterialAlbedoAtlas = nullptr; MaterialDataAtlas = nullptr;
+	MaterialScansNotLoaded = 0;
 	if (!OsdsMaterialLayer::IsOn() || !FApp::CanEverRender()) return;
 	const double Start = FPlatformTime::Seconds();
 	// sRGB-encode a linear 0-1 value, so a texture sampled as colour gives it back (the data in these
@@ -3459,6 +3493,7 @@ void UOsdsWorldResources::BuildMaterialLayerTextures()
 	Alb.Init(FColor(Encode(0.5f), Encode(0.5f), Encode(0.5f), 255), W * H);        // ratio 1 (stored half)
 	Dat.Init(FColor(Encode(0.5f), Encode(0.5f), Encode(0.5f), Byte(0.5f)), W * H); // flat normal, ratio 1, mid height
 	std::atomic<int32> Loaded{ 0 };
+	std::atomic<int32> Whole{ 0 }; // the sets with all five maps
 	ParallelFor(AtlasCells, [&](int32 C)
 	{
 		const FString Set = AtlasSetOfCell(C);
@@ -3508,7 +3543,15 @@ void UOsdsWorldResources::BuildMaterialLayerTextures()
 			}
 		}
 		++Loaded;
+		if (bAo && bDisp) ++Whole;
 	});
+	int32 Named = 0;
+	for (int32 C = 0; C < AtlasCells; ++C) Named += AtlasSetOfCell(C).IsEmpty() ? 0 : 1;
+	MaterialScansNotLoaded = Named - Whole.load();
+	if (MaterialScansNotLoaded > 0 && Loaded.load() > 0)
+	{
+		UE_LOG(LogOsdsWorldResources, Warning, TEXT("Material layer: %d of %d scan sets have a map that is missing or cannot be read (scripts/fetch-cc0.ps1)"), MaterialScansNotLoaded, Named);
+	}
 	if (Loaded.load() == 0)
 	{
 		UE_LOG(LogOsdsWorldResources, Warning, TEXT("Material layer: no scans under data/art/cc0/polyhaven (scripts/fetch-cc0.ps1): the walls keep the knowledge's numbers without the scans' detail"));
@@ -3516,6 +3559,7 @@ void UOsdsWorldResources::BuildMaterialLayerTextures()
 	}
 	MaterialAlbedoAtlas = CreateTexture(this, TEXT("T_OsdsMaterialAlbedoAtlas"), Alb, W, H, true, false);
 	MaterialDataAtlas = CreateTexture(this, TEXT("T_OsdsMaterialDataAtlas"), Dat, W, H, true, false);
+	if (!MaterialAlbedoAtlas || !MaterialDataAtlas) MaterialScansNotLoaded = Named;
 	UE_LOG(LogOsdsWorldResources, Display, TEXT("Material layer: %d of %d scans in the atlases, %.2f s"), Loaded.load(), AtlasCells, FPlatformTime::Seconds() - Start);
 }
 

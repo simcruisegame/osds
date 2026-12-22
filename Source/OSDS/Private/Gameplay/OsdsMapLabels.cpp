@@ -2,8 +2,10 @@
 
 #include "Gameplay/OsdsMapLabels.h"
 
+#include "World/OsdsGeo.h"
 #include "World/OsdsRoadNetwork.h"
 #include "World/OsdsTileBuilder.h"
+#include "World/OsdsTracks.h"
 
 namespace OsdsMapLabels
 {
@@ -139,6 +141,10 @@ namespace OsdsMapLabels
 	{
 		const uint64 TileKey = static_cast<uint64>(GetTypeHash(Tile)) << 32;
 		const TArray<FOsdsRibbon>& Ribbons = Build.Roads.Ribbons;
+		// At a curated track every racing surface has the city and state, not the map's way name.
+		double TileLon = 0.0, TileLat = 0.0;
+		OsdsGeo::TileToLonLat(FVector2d(Tile.X + 0.5, Tile.Y + 0.5), TileLon, TileLat);
+		const FOsdsTrack* Venue = OsdsTracks::Near(TileLon, TileLat);
 		for (int32 r = 0; r < Ribbons.Num(); ++r)
 		{
 			const FOsdsRibbon& Ribbon = Ribbons[r];
@@ -167,7 +173,7 @@ namespace OsdsMapLabels
 				C.Id = TileKey | (static_cast<uint64>(r) * 256u + static_cast<uint64>(FMath::Min(k, 255)));
 				if (!Ribbon.Name.IsEmpty())
 				{
-					C.Text = Abbreviate(Ribbon.Name);
+					C.Text = !Ribbon.bTrack ? Abbreviate(OsdsTracks::Shown(Ribbon.Name)) : Venue && !Ribbon.bPit ? Venue->Place : OsdsTracks::Shown(Ribbon.Name);
 					C.Kind = EKind::Street;
 					Out.Add(C);
 				}
@@ -185,7 +191,7 @@ namespace OsdsMapLabels
 			const FOsdsMapPlace& Place = Build.MapPlaces[p];
 			if (Place.Unit.X < 0.0 || Place.Unit.Y < 0.0 || Place.Unit.X >= 1.0 || Place.Unit.Y >= 1.0) continue;
 			FCandidate C;
-			C.Text = Place.Name;
+			C.Text = OsdsTracks::Shown(Place.Name);
 			C.Kind = EKind::Place;
 			C.Rank = PlaceClassWeight(Place.Class) * 10 + FMath::Clamp(10 - Place.Rank, 0, 9);
 			C.CentreM = Place.Unit * Build.TileSizeM;
@@ -311,11 +317,61 @@ namespace OsdsMapLabels
 		}
 	}
 
-	bool FindRoadHere(const TArray<FRoadSource>& Sources, const FVector2D& CarM, const FVector2D& Forward, FRoadHere& Out)
+	bool PickRoadHere(const TArray<FRoadTouch>& Touches, FRoadHere& Out)
 	{
 		Out = FRoadHere();
 		double BestScore = TNumericLimits<double>::Max();
-		bool bFound = false;
+		for (const FRoadTouch& Touch : Touches)
+		{
+			const bool bUnder = Touch.bUnder;
+			const bool bRacing = Touch.bTrack && !Touch.bPit;
+			const bool bNamed = !Touch.Name.IsEmpty() || !Touch.Ref.IsEmpty();
+			// More than every other term together: what is under the car wins.
+			double Score = Touch.OffM + (bUnder ? 0.0 : 20.0);
+			// The racing surface lies over its pit lane and the access roads.
+			if (!(bUnder && bRacing) && !bNamed) Score += 3.0;
+			if (bUnder && bRacing) Score -= 3.0;
+			// At a junction the road the car points along is the one it is on.
+			if (Touch.bAlong) Score -= 2.0;
+			if (Score < BestScore)
+			{
+				BestScore = Score;
+				Out.Name = Touch.Name;
+				Out.Ref = Touch.Ref;
+				Out.OffM = Touch.OffM;
+				Out.bOnTrack = bRacing && bUnder;
+			}
+		}
+		return Out.IsValid() || Out.bOnTrack;
+	}
+
+	void NameOnTrack(double Lon, double Lat, FRoadHere& InOut)
+	{
+		if (!InOut.bOnTrack)
+		{
+			InOut.Name = OsdsTracks::Shown(InOut.Name);  // a pit lane or a service road with the venue's name
+			return;
+		}
+		if (const FOsdsTrack* Track = OsdsTracks::At(Lon, Lat))
+		{
+			// A track found in the map can have no name of its own ("Oval track") or be named after its pit lane.
+			const bool bPlain = Track->bMapped && (Track->Name == TEXT("Oval track") || Track->Name == TEXT("Race track") || OsdsTracks::IsPitName(Track->Name));
+			if (!bPlain) InOut.Name = Track->Name;
+		}
+		else if (const FOsdsTrack* Venue = OsdsTracks::Near(Lon, Lat))
+		{
+			InOut.Name = Venue->Place;  // another racing surface of a curated track's grounds
+		}
+	}
+
+	// A ribbon is under the car within this much of a station segment's ends (m). Project measures along the turning
+	// station normal, so in a curve a point on the ribbon is off by about its lateral offset x half the segment's turn:
+	// 0.5 m at 7 m out on a 15 m radius with 2 m stations.
+	static constexpr double UnderAlongM = 1.0;
+
+	bool FindRoadHere(const TArray<FRoadSource>& Sources, const FVector2D& CarM, const FVector2D& Forward, FRoadHere& Out)
+	{
+		TArray<FRoadTouch> Touches;
 		for (const FRoadSource& Source : Sources)
 		{
 			if (!Source.Roads) continue;
@@ -330,21 +386,11 @@ namespace OsdsMapLabels
 				const FOsdsRoadHit Hit = Source.Roads->Project(Seg.Key, Seg.Value, P);
 				const double Off = FMath::Max(0.0, FMath::Abs(Hit.Lateral) - Hit.HalfW) + FMath::Abs(Hit.Along);
 				if (Off > 8.0) continue;
-				const bool bNamed = !Ribbon.Name.IsEmpty() || !Ribbon.Ref.IsEmpty();
-				double Score = Off + (bNamed ? 0.0 : 3.0);
 				const FVector2D T(Ribbon.St[Seg.Value].T.X, Ribbon.St[Seg.Value].T.Y);
-				// At a junction the road the car points along is the one it is on.
-				if (FMath::Abs(FVector2D::DotProduct(T, Forward)) > 0.7) Score -= 2.0;
-				if (Score < BestScore)
-				{
-					BestScore = Score;
-					Out.Name = Ribbon.Name;
-					Out.Ref = Ribbon.Ref;
-					Out.OffM = Off;
-					bFound = true;
-				}
+				const bool bUnder = FMath::Abs(Hit.Lateral) <= Hit.HalfW && FMath::Abs(Hit.Along) < UnderAlongM;
+				Touches.Add({ Ribbon.Name, Ribbon.Ref, Off, bUnder, FMath::Abs(FVector2D::DotProduct(T, Forward)) > 0.7, Ribbon.bTrack, Ribbon.bPit });
 			}
 		}
-		return bFound && Out.IsValid();
+		return PickRoadHere(Touches, Out);
 	}
 }

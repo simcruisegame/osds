@@ -14,4 +14,6 @@ struct OSDS_API FOsdsStepPose
 	FVector3d PositionM = FVector3d::ZeroVector;
 	/** Speed along the car's nose (m/s). */
 	double ForwardSpeedMps = 0.0;
+	/** The game put the car here (ResetVehicle), however near: it did not drive from the pose before. */
+	bool bReset = false;
 };

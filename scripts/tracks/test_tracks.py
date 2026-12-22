@@ -52,11 +52,53 @@ class Data(unittest.TestCase):
             ahead = math.degrees(math.atan2((c[1][1] - c[0][1]) * kx, (c[1][0] - c[0][0]) * 110540)) % 360
             self.assertLess(abs((ahead - t['bearing'] + 180) % 360 - 180), 10.0, t['id'])
 
+    def test_no_start_line_lies_in_a_turn(self):
+        self.assertEqual([f for t in TRACKS if t['kind'] != 'street' and (f := curate.line_fault(t))], [])
+        # The old lines of batch 2 (2026-12-21) must fail it.
+        old = dict(bristol=(36.514264, -82.256725), texas=(33.038514, -97.283784), phoenix=(33.375431, -112.313258), talladega=(33.566075, -86.071111))
+        for t in TRACKS:
+            if t['id'] in old:
+                self.assertIsNotNone(curate.line_fault(dict(t, start=old[t['id']])), t['id'])
+            if t['id'] in curate.CURVED_FRONT:  # a bowed front is allowed, a turn is not
+                loop = t['loop']
+                self.assertTrue(any(curate.line_fault(dict(t, start=p)) for p in loop), t['id'])
+
+    def test_named_lines_are_in_the_file(self):
+        for t in TRACKS:
+            if t['id'] in curate.OVAL_STARTS:
+                lat, lon = curate.OVAL_STARTS[t['id']]
+                self.assertLess(math.hypot((lon - t['start'][1]) * 111320 * math.cos(math.radians(lat)), (lat - t['start'][0]) * 110540), 3.0, t['id'])
+            self.assertEqual(t.get('bank_at'), list(curate.BANK_AT[t['id']]) if t['id'] in curate.BANK_AT else None, t['id'])
+
+    def test_a_pit_lane_round_the_whole_lap_is_no_guide(self):
+        # A stadium oval whose pit lane rings the lap: its line must still be on a straight.
+        def ring(half, radius):
+            pts = [(-half + 2 * half * k / 10, -radius) for k in range(11)]
+            pts += [(half + radius * math.cos(a), radius * math.sin(a)) for a in (math.pi * (k / 12 - 0.5) for k in range(1, 12))]
+            pts += [(-x, -y) for x, y in pts]
+            return pts + pts[:1]
+        at = lambda pts: [dict(lat=36.5 + y / 110540, lon=-82.25 + x / (111320 * math.cos(math.radians(36.5)))) for x, y in pts]
+        pit = ring(60, 60)
+        pit = pit[15:-1] + pit[:16]  # so that its middle lies in a turn
+        a = curate.analyse([dict(tags=dict(name='Oval'), geometry=at(ring(60, 75))), dict(tags=dict(name='Pit Lane'), geometry=at(pit))], 36.5, -82.25, True)
+        self.assertLess(curate.bend_at(a['loop'], *a['start'], 50.0)[0], 5.0)
+
     def test_bundled_surfaces_match_their_tracks(self):
         rows = json.load(open(os.path.join(card.ROOT, 'data', 'tracks', 'surfaces.json'), encoding='utf-8'))['tracks']
         for t in TRACKS:
             if 'bank_turn_deg' in t:
                 self.assertEqual(surface_key.key(t, surface_key.version()), rows[t['id']]['key'], t['id'])
+
+
+class Names(unittest.TestCase):
+    def test_a_track_is_called_by_its_city_and_state(self):
+        real = {t[0]: t[1] for t in curate.TRACKS} | {t['id']: t['name'] for t in curate.STREETS}
+        for t in TRACKS:
+            made = curate.named(t, real[t['id']])
+            for key in ('name', 'place', 'never_shown_names', 'never_shown_search'):
+                self.assertEqual(t[key], made[key], t['id'])
+            self.assertIn(t['name'], (t['place'], t['place'] + ' (oval)', t['place'] + ' (road course)'))
+        self.assertEqual(len({t['name'] for t in TRACKS}), len(TRACKS))
 
 
 class Surfaces(unittest.TestCase):
@@ -87,7 +129,7 @@ class Cards(unittest.TestCase):
     def test_every_card_says_how_it_knows(self):
         for t in TRACKS:
             c = json.load(open(os.path.join(card.OUT, t['id'] + '.json'), encoding='utf-8'))
-            self.assertEqual(list(c['facts']), card.FACTS, t['id'])
+            self.assertEqual(list(c['facts']), card.FACTS + ['races'], t['id'])
             self.assertIn('OpenStreetMap', c['licence'])
             for name, f in c['facts'].items():
                 self.assertIn(f['know'], ('measured', 'published', 'mapped', 'inferred', 'missing'), f"{t['id']} {name}")

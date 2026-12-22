@@ -60,6 +60,8 @@ https://polyhaven.com/a/jolcham_oak_bark_01
 
 The Clay Center roof in Charleston, West Virginia uses USGS 3DEP / FEMA airborne lidar and OpenFreeMap footprints, © OpenStreetMap contributors (ODbL). Its two aggregate surface colors derive from wolfgang8741’s photographs, © Grab and KartaView contributors (CC BY-SA 4.0). Full source and adaptation details appear in licenses/Road Atlas.txt.
 
+Ground photographs of states, counties and cities (from 4.3): every maker, licence and link is in data/LICENSES.md, "Ground photographs of states, counties and cities", and on the game's Credits and legal page. OSDS cuts them to map tiles, matches their colours, sharpens some with AI, fades parked cars and draws parking lines.
+
 Optional low-vegetation estimates use USDA Farm Production and Conservation / Farm Service Agency National Agriculture Imagery Program red and near-infrared imagery via Federal GeoPlatform, combined with the WRI/Meta canopy-height layer. https://imagery.geoplatform.gov/iipp/rest/services/NAIP/NAIP_plus/ImageServer
 
 Davidson Hall, Bethel, Maine. Photograph “Gould Academy Davidson Hall” by Nick Kline (User:Nickline4), June 29, 2012. The visible wall textures were masked, rectified, adjusted for lighting and glass reflections, and combined with an independently surveyed 3D building. The adapted textures, masks and photographic comparisons are shared under Creative Commons Attribution-ShareAlike 3.0 Unported, the selected original license.
@@ -94,7 +96,7 @@ https://creativecommons.org/licenses/by-sa/4.0/
 
 ROADSIDE DAYLIGHT AND CLEAR SKY
 Greg Zaal, Poly Haven Kloofendal 43d Clear (Pure Sky), CC0. Exposure normalized to the existing Kloofendal 48d Partly Cloudy HDR; adapted into a compressed upper dome. https://polyhaven.com/a/kloofendal_43d_clear_puresky
-Historical cloud and irradiance at three documented US viewpoints: ECMWF ERA5 via Open-Meteo, CC BY 4.0. Adapted to four archived daylight/weather presets together with NOAA surface observations from Iowa Environmental Mesonet. No runtime calls to Open-Meteo. https://open-meteo.com/en/docs/historical-weather-api · https://creativecommons.org/licenses/by/4.0/ · https://mesonet.agron.iastate.edu/request/download.phtml
+Historical cloud and irradiance at three documented US viewpoints: ECMWF ERA5 via Open-Meteo, CC BY 4.0. Adapted to four archived daylight/weather presets together with NOAA surface observations from Iowa Environmental Mesonet. These four presets make no calls while you drive; the live weather does ask Open-Meteo (Weather data by Open-Meteo.com, CC BY 4.0). https://open-meteo.com/en/docs/historical-weather-api · https://creativecommons.org/licenses/by/4.0/ · https://mesonet.agron.iastate.edu/request/download.phtml
 Freely accessible optional airport weather: NOAA Aviation Weather Center METAR. https://aviationweather.gov/data/api/
 
 Mystic Valley Parkway westbound, Medford, Massachusetts. Roadway cross-section attributes from MassDOT 2025 Road Inventory (public domain) and FHWA HPMS 2024. Paint and surface observations are derived from MassGIS Massachusetts 2023 and 2025 aerial imagery. Signed road geometry © OpenStreetMap contributors, ODbL, via OpenFreeMap. Camera comparison © morganwahl, KartaView sequence 8536537, CC BY-SA 4.0. Direct source and license links, measurement uncertainty and replay data are in lab/ma-road-section/README.md.

@@ -417,7 +417,7 @@ FString FOsdsNeuralDetail::CachePath(const FString& SourcePath) const
 		static_cast<unsigned long long>(Stat.FileSize ^ Stat.ModificationTime.GetTicks()));
 }
 
-bool FOsdsNeuralDetail::EnhanceAerial(const FString& SourcePath, TArray<FColor>& Pixels, int32& Width, int32& Height)
+bool FOsdsNeuralDetail::EnhanceAerial(const FString& SourcePath, TArray<FColor>& Pixels, int32& Width, int32& Height, TFunction<bool()> Wanted)
 {
 	if (!bReady)
 	{
@@ -445,6 +445,7 @@ bool FOsdsNeuralDetail::EnhanceAerial(const FString& SourcePath, TArray<FColor>&
 		return true;
 	}
 	FScopeLock Guard(&QueueLock);
+	if (Wanted) Wants.Add(SourcePath, MoveTemp(Wanted)); // the newest asker's: a tile may be built again meanwhile
 	if (!bStopping && !Queued.Contains(SourcePath))
 	{
 		Queued.Add(SourcePath);
@@ -456,6 +457,16 @@ bool FOsdsNeuralDetail::EnhanceAerial(const FString& SourcePath, TArray<FColor>&
 		}
 	}
 	return false;
+}
+
+bool FOsdsNeuralDetail::IsWanted(const FString& SourcePath)
+{
+	TFunction<bool()> Wanted;
+	{
+		FScopeLock Guard(&QueueLock);
+		if (const TFunction<bool()>* Found = Wants.Find(SourcePath)) Wanted = *Found;
+	}
+	return !Wanted || Wanted();
 }
 
 int32 FOsdsNeuralDetail::NumWaiting()
@@ -503,9 +514,12 @@ void FOsdsNeuralDetail::RunWorker()
 			// Newest first: the photograph the car has just reached matters most.
 			Path = Queue.Pop();
 		}
-		const double Start = FPlatformTime::Seconds();
-		Process(Path);
-		LastSeconds = FPlatformTime::Seconds() - Start;
+		if (IsWanted(Path))
+		{
+			const double Start = FPlatformTime::Seconds();
+			Process(Path);
+			LastSeconds = FPlatformTime::Seconds() - Start;
+		}
 		++Done;
 		FScopeLock Guard(&QueueLock);
 		Queued.Remove(Path);
@@ -533,9 +547,9 @@ void FOsdsNeuralDetail::Process(const FString& SourcePath)
 	// The texture's mip chain here, on the worker: the game thread only copies it in.
 	TSharedRef<TArray<TArray<FColor>>> Mips = MakeShared<TArray<TArray<FColor>>>();
 	UOsdsWorldResources::BuildMipChain(Out, OW, OH, true, *Mips);
-	AsyncTask(ENamedThreads::GameThread, [this, Key, Mips, OW, OH]()
+	AsyncTask(ENamedThreads::GameThread, [this, SourcePath, Key, Mips, OW, OH]()
 	{
-		if (OnEnhanced)
+		if (OnEnhanced && IsWanted(SourcePath))
 		{
 			OnEnhanced(Key, *Mips, OW, OH);
 		}

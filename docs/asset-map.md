@@ -26,8 +26,13 @@ launch with `-DPCVars=osds.World.AssetMap=0,osds.World.AssetDressing=0`.
 
 Fences follow explicitly mapped fence lines. They need room clear of roads, sidewalks and buildings and are skipped on
 downtown or main-street blocks. A Tile can place up to 300 segments. Track cards handle barriers and fences at race
-venues. Sidewalk furniture keeps 6 m from other carriageways. Small props and fences cast no shadow, and fences cull
-at 250 m. Inferred work zones use `osds.World.AssetDressing.WorkZones`, which defaults to 0.
+venues. Sidewalk furniture keeps 6 m from other carriageways. Bins, benches, planters and bollards on a sidewalk throw
+a shadow within 25 m of the camera (`osds.World.AssetDressing.Shadows`, 0: none). Other small props and fences cast no
+shadow, and fences cull at 250 m. Inferred work zones use `osds.World.AssetDressing.WorkZones`, which defaults to 0.
+
+Street trees by rule (`osds.World.StreetTrees`, default 0 until their frame time is measured) fill what the canopy map misses: rows behind the kerb of sidewalks
+2.5 m or wider, about 9 m apart, 6 m or more from a measured crown, at most 120 a Tile and none past 160 trees with the measured ones (all estimates). They carry no
+species or survey: a real block may have none.
 
 ## Format
 
@@ -64,11 +69,17 @@ format (`key`, `path`, `kind`, `bands`, `cull_m`, `shadow`, `shadow_m`, `collide
 | `per_100m` | groups per 100 m of road side (for `fence_line`: the share of road sides fenced; 0 = only where OSM maps a fence) |
 | `spacing_m` | least distance between groups of the kind on one road side |
 | `setback_m`, `setback_span_m` | distance beyond the kerb or paved edge, and the random extra |
+| `depth_m` | how deep the thing is across the walk (default twice `radius_m`) |
 | `cluster_min`, `cluster_max`, `cluster_r_m` | pieces in a group and the group's radius (spread along the road) |
 | `facing`, `yaw_jitter_deg` | `road`, `away`, `along` or `random`; random turn on top |
 | `seasons` | only in these seasons (empty: all) |
 | `facts` | place facts that multiply the density (`region:northeast: 2.0`) |
 | `radius_m`, `length_m`, `z_offset_m` | footprint for the overlap check; a fence piece's length; a raise or sink (a grate sits flush) |
+
+A row's `textures` (colour, normal, ORM; paths) say that the model's CARLA material cannot draw as instances (no usage
+flag, or it does not compile): it takes the game's own prop material with these maps (`OWN_MATERIAL` in the script,
+`OsdsStreetProps::OwnMaterial`). The test `OSDS.World.CarlaAssets.NoGrey` finds such models. Under `check.ps1` (no renderer)
+it finds a missing flag, or a material function or parameter collection that the material uses and was not fetched; other compile errors only show in an editor with a renderer.
 
 The model's pivot does not matter: a map entry stands on its bounding box's bottom centre (`OsdsWorldTile`).
 
@@ -79,7 +90,13 @@ C++ (`World/OsdsCarlaCatalog.h`):
 - `OsdsCarlaCatalog::Find(Kind, Band)`: every entry of a kind for a climate band (`BandAt(lat, lon)`);
 - `OsdsCarlaCatalog::FindWhere(Where, Place, Band)`: the entries that go in one spot of one place type;
 - `OsdsCarlaCatalog::Entries()[i]`: the row (`FOsdsCarlaEntry`: `Where`, `Places`, `Per100m`, `SpacingM`, ...);
+- The walk's width for `sidewalk` and `frontage` is the open ground from the kerb to the wall, not the drawn walk
+  (`osds.World.AssetDressing.Streets`, 0: the old rule). Racks, post boxes and cabinets stand by rule where the map tile
+  has none of the kind. A `frontage` piece needs a wall within 11 m of the kerb and stands against it. Each tile logs its counts by kind, the open widths and why spots were given up;
 - `OsdsAssetDressing::PlaceType(Ribbon, Cell, Side, bKerb, WalkM = 0, bDenseCore = false)`: the place type of a road side (a curbed side with a sidewalk of 3 m or more, or in a dense-core district, counts as downtown or main street);
+- a road side without a kerb is `rural` only outside towns: the helper's `around` counts (`helper/around.mjs`: buildings,
+  paths and streets round the tile) decide, `osds.World.UrbanArea` 0 turns that off. A park's road in a town has no utility poles. In a town no row that also stands at
+  `rural` places goes on a verge, highways included;
 - `OsdsAssetDressing::PlaceKind(Context, Kind, P, Front, Z, Hash)`: stand one model of a kind at a spot (used by
   `OsdsScenery` behind shops);
 - a builder adds an `FOsdsPropInstance` (`Entry`, `LocationCm`, `YawDeg`, `Scale`) to `B.PropInstances`;

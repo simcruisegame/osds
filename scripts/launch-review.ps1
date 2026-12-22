@@ -72,17 +72,26 @@ param(
     # The gap-acceptance case: the robot stops at the first stop line ahead, holds this many seconds, then pulls out
     # (-OsdsPreflightStopAtJunction=). 0: off.
     [int]$StopAtJunction = 0,
-    [string]$Resolution = 'native'
+    [string]$Resolution = 'native',
+    # Show what players see: saved live answers, the sharpened ground, and the far, high and seat views (scripts\preflight.ps1
+    # -PlayerMode). With -TimingOnly the answers are only replayed, so run it once without first.
+    [switch]$PlayerMode,
+    # The saved live answers to use; a new name saves new ones.
+    [string]$LiveSet = 'default'
 )
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'EditorLock.ps1')
 . (Join-Path $PSScriptRoot 'ReviewLib.ps1')
+. (Join-Path $PSScriptRoot 'GpuPower.ps1')
+. (Join-Path $PSScriptRoot 'ScreenInfo.ps1')
 $Root = Split-Path -Parent $PSScriptRoot
 $Project = Join-Path $Root 'OSDS.uproject'
 $Editor = Join-Path $EngineDir 'Engine\Binaries\Win64\UnrealEditor.exe'
 if ($GameExe) { if (-not (Test-Path $GameExe)) { Write-Host "No cooked game at $GameExe (scripts\package.ps1)."; exit 2 }; $Editor = $GameExe }
 if (-not (Test-Path $Editor)) { Write-Host "No Unreal Editor at $Editor (set -EngineDir or UE_ROOT)."; exit 2 }
+# Each of the three views needs enough timed frames after the warm-up, as in preflight.ps1. Random places drive 45 s.
+if ($PlayerMode -and $RandomUS -le 0 -and $Seconds -lt 25) { Write-Host 'With -PlayerMode a drive needs at least 25 seconds (-Seconds 25).'; exit 2 }
 $Ffmpeg = if (!$TimingOnly) { Find-Ffmpeg }
 
 if ($RandomUS -gt 0) {
@@ -102,6 +111,7 @@ if ($RandomUS -gt 0) {
         if ($TimingOnly) { '-TimingOnly' }
         if ($ShowWindow) { '-ShowWindow' }
         '-Resolution'; $Resolution
+        if ($PlayerMode) { '-PlayerMode'; '-LiveSet'; $LiveSet }
         if ($GameExe) { '-GameExe'; $GameExe }
     )
     $TimingFailed = $false
@@ -166,9 +176,9 @@ $Log = Join-Path $RunDir 'game.log'
 # A game run needs no platform SDK check: skip the start-up call to Unreal Build Tool.
 $env:UE_SKIP_UBT_SDK_SETUP = '1'
 $WindowArgs = if ($ShowWindow -and $Resolution -ne 'native') { @('-Windowed') } else { @(Get-TestWindowArgs $ShowWindow) }
-$GameArgs = @(if ($GameExe) { '-OsdsWorld' } else { "`"$Project`"", '-game', '-OsdsWorld', '-log' }) + @(if ($Case -notin 'eye', 'eyeoff') { '-OsdsNoLive' }) + @('-OsdsNoNeural', "-OsdsGraphics=$Graphics", "-OsdsUtc=$Utc",
+$GameArgs = @(if ($GameExe) { '-OsdsWorld' } else { "`"$Project`"", '-game', '-OsdsWorld', '-log' }) + @(if ($Case -notin 'eye', 'eyeoff' -and -not $PlayerMode) { '-OsdsNoLive' }) + @(if (-not $PlayerMode) { '-OsdsNoNeural' }) + @(if ($PlayerMode) { Get-PlayerModeArgs -Record:(-not $TimingOnly) -Set $LiveSet }) + @("-OsdsGraphics=$Graphics", "-OsdsUtc=$Utc",
     "-OsdsCar=$Car", '-OsdsViewCheck', '-OsdsPreflight', '-OsdsReview', "-OsdsPreflightRoad=$Name", "-OsdsPreflightSeconds=$Seconds",
-    "`"-OsdsPreflightOut=$RunDir`"", '-NoLiveCoding', '-nosplash', '-unattended', "`"-abslog=$Log`"") + @($WindowArgs) + @(Get-TestResolution $Resolution) + @('-ini:Engine:[Audio]:UnfocusedVolumeMultiplier=1.0') + $PlaceArgs + $ExtraArgs + @(switch ($Case) { 'fallback' { "-OsdsFailTiles=$FailTiles" } 'eye' { '-OsdsScanEye=satlas_landcover' } 'standstill' { '-OsdsStandstillTest' } 'speed' { '-OsdsSpeedTest' } }) + @(if (-not $NoCockpit) { '-OsdsCockpitTest' }) + @(if ($StartSeed -gt 0) { "-OsdsStartSeed=$StartSeed" }) + @(if ($StopAtJunction -gt 0) { "-OsdsPreflightStopAtJunction=$StopAtJunction" }) + @(if ($Trace) { '-trace=cpu,gpu,frame,bookmark,log', "`"-tracefile=$(Join-Path $RunDir 'trace.utrace')`"" })
+    "`"-OsdsPreflightOut=$RunDir`"", '-NoLiveCoding', '-nosplash', '-unattended', "`"-abslog=$Log`"") + @($WindowArgs) + @(Get-TestResolution $Resolution) + @('-ini:Engine:[Audio]:UnfocusedVolumeMultiplier=1.0') + $PlaceArgs + $TimedDriveArgs + $ExtraArgs + @(switch ($Case) { 'fallback' { "-OsdsFailTiles=$FailTiles" } 'eye' { '-OsdsScanEye=satlas_landcover' } 'standstill' { '-OsdsStandstillTest' } 'speed' { '-OsdsSpeedTest' } }) + @(if (-not $NoCockpit) { '-OsdsCockpitTest' }) + @(if ($StartSeed -gt 0) { "-OsdsStartSeed=$StartSeed" }) + @(if ($StopAtJunction -gt 0) { "-OsdsPreflightStopAtJunction=$StopAtJunction" }) + @(if ($Trace) { '-trace=cpu,gpu,frame,bookmark,log', "`"-tracefile=$(Join-Path $RunDir 'trace.utrace')`"" })
 if ($TimingOnly) {
     $GameArgs = @($GameArgs | Where-Object { $_ -notin @('-OsdsReview', '-OsdsCockpitTest') }) + @('-OsdsPreflightNoFrames')
 }
@@ -181,6 +191,8 @@ if (-not (Enter-EditorLock -GpuTest -TimeoutMinutes $LockTimeoutMinutes -Why "la
 $Started = Get-Date
 $TimedOut = $false
 $ExitCode = -1
+$ScreenBefore = Get-ScreenInfo
+$PowerLog = Start-GpuPowerLog $RunDir
 try {
     Write-Host "Launch review: $Name -> $RunDir"
     $P = Start-Process -FilePath $Editor -ArgumentList ($GameArgs -join ' ') -PassThru
@@ -189,25 +201,35 @@ try {
         $TimedOut = $true
     } else { $ExitCode = $P.ExitCode }
 }
-finally { Exit-EditorLock }
+finally { $Power = Stop-GpuPowerLog $PowerLog; Exit-EditorLock }
+Write-Host "  $(Get-GpuPowerText $Power)"
 
 $Evidence = Save-ReviewEvidence -RunDir $RunDir -Root $Root -Log $Log -CommandLine $CommandLine -Started $Started -TimedOut $TimedOut -ExitCode $ExitCode
+$Receipt = Get-ReviewPreflightReceipt (Join-Path $RunDir 'preflight.json') $Name $Started
+$Screen = Save-ScreenVerdict $RunDir $ScreenBefore $Receipt
+Write-Host "  $(Get-ScreenText $Screen)"
 if ($TimingOnly) {
-    $Receipt = Get-ReviewPreflightReceipt (Join-Path $RunDir 'preflight.json') $Name $Started
     $Failures = @(
         if ($Evidence.Crashed) { 'crash' }
         if ($Evidence.Hung) { 'hang' }
         if ($ExitCode -ne 0) { "exit-$ExitCode" }
         if (!$Receipt) { 'no-fresh-PREFLIGHT-receipt' } else { Get-ReviewTimingReasons $Receipt }
+        if ($PlayerMode -and $Receipt) { Get-PlayerViewReasons $Receipt }
+        if ($PlayerMode) { Get-LiveWeatherReasons $Log }
     )
     $TimingResult = if ($Failures.Count) { 'FAIL' } else { 'PASS' }
     $TimingReasons = if ($Failures.Count) { $Failures -join ',' } else { 'ok' }
     $Timing = [pscustomobject]@{
         result = $TimingResult; reasons = $TimingReasons; timed_frames = $Receipt.timed_frames
         frame_p95_ms = $Receipt.frame_p95_ms; hitches_over_100ms = $Receipt.hitches_over_100ms
+        hitches_in_warmup = $Receipt.hitches_in_warmup; hitch_times = @($Receipt.hitch_times | Where-Object { $_ })
+        loading_hitches = $Receipt.loading_hitches; loading_hitch_times = @($Receipt.loading_hitch_times | Where-Object { $_ })
+        views = @($Receipt.views | Where-Object { $_ })
+        frame_p50_ms = $Receipt.frame_p50_ms; screen = $Screen
     }
-    $Timing | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $RunDir 'timing.json')
-    Write-Host "TIMING $TimingResult road=$Name frame_p95_ms=$($Timing.frame_p95_ms) hitches=$($Timing.hitches_over_100ms) reasons=$TimingReasons"
+    $Timing | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 (Join-Path $RunDir 'timing.json')
+    Write-Host "TIMING $TimingResult road=$Name frame_p95_ms=$($Timing.frame_p95_ms) hitches=$($Timing.hitches_over_100ms) reasons=$TimingReasons $(Get-HitchTimeText $Receipt)$(if ($Screen.verdict -ne 'free') { " SPEED NOT COMPARABLE: $(Get-ScreenText $Screen)" })"
+    if ($LoadingText = Get-LoadingFreezeText $Receipt) { Write-Host "  $LoadingText" }
     if ($Failures.Count) { exit 1 }
     exit 0
 }
@@ -239,6 +261,17 @@ if ($Result -eq 'PASS') {
         Write-Host "  FAIL: $Reasons"
     }
 }
+if ($PlayerMode) {
+    # A person judges these pictures: they must be the ones a player sees.
+    if (!$Receipt) { $Receipt = Get-ReviewPreflightReceipt (Join-Path $RunDir 'preflight.json') $Name $Started }
+    $PictureFailures = @(if ($Receipt) { Get-PlayerPictureReasons $Receipt $Log } else { Get-LiveWeatherReasons $Log })
+    if ($PictureFailures.Count) {
+        $Result = 'FAIL'
+        $Reasons = (@($Reasons | Where-Object { $_ -and $_ -ne 'ok' }) + $PictureFailures) -join ','
+        Write-Host "  FAIL: $($PictureFailures -join ',')"
+    }
+    if (!$HasLog) { Write-Host '  NOT CHECKED: this game wrote no log, so nothing says whether the live weather came. Look at the sky.' }
+}
 
 # The video, the contact sheet and the close-ups.
 $Frames = Join-Path $RunDir 'frames'
@@ -251,6 +284,7 @@ if ($Ffmpeg -and $FrameCount -gt 0) {
 }
 $Crops = New-ReviewCrops -RunDir $RunDir -Ffmpeg $Ffmpeg
 Write-ReviewSheet -RunDir $RunDir -Kind $SheetKind -Title $Name -Result $Result -Reasons $Reasons -Evidence $Evidence
+Add-Content -Encoding utf8 (Join-Path $RunDir 'review.md') @('', '## Screen', '', (Get-ScreenText $Screen))
 
 if ($HasLog) {
     foreach ($L in (Select-String -LiteralPath $Log -Pattern 'VIEWCHECK (PASS|FAIL)|COCKPIT (PASS|FAIL)|PREFLIGHT (PASS|FAIL)|REVIEW (STEERING|GAUGES)' -ErrorAction SilentlyContinue)) { Write-Host "  $(($L.Line -replace '^\[.*?\]\[.*?\]\w+: Display: ', '').Substring(0, [Math]::Min(260, ($L.Line -replace '^\[.*?\]\[.*?\]\w+: Display: ', '').Length)))" }

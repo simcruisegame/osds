@@ -2,6 +2,7 @@
 
 #include "World/OsdsRoadMemory.h"
 
+#include "Atlas/OsdsHostPause.h"
 #include "Atlas/OsdsUserAgent.h"
 #include "Dom/JsonObject.h"
 #include "HAL/Event.h"
@@ -181,14 +182,18 @@ namespace OsdsRoadMemory
 		Job->Tile = Tile;
 		Job->Path = FPaths::Combine(CacheDir, FString::Printf(TEXT("hpms2024-%d-%d.json"), Tile.X, Tile.Y));
 		if (IFileManager::Get().FileExists(*Job->Path)) { OsdsSavedPlaces::Touch(Job->Path); Job->bDone = true; return Job; }
+		// The service asked us to wait: this tile builds without its records, and asks again when it is built again.
+		const FString Address = Url(Tile);
+		if (OsdsHostPause::IsPaused(Address)) { Job->bDone = true; return Job; }
 		const TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
-		Request->SetURL(Url(Tile));
+		Request->SetURL(Address);
 		Request->SetVerb(TEXT("GET"));
 		Request->SetHeader(TEXT("User-Agent"), OsdsUserAgent::Get());
 		Request->SetTimeout(20.0f);
 		Request->SetDelegateThreadPolicy(EHttpRequestDelegateThreadPolicy::CompleteOnHttpThread);
-		Request->OnProcessRequestComplete().BindLambda([Job](FHttpRequestPtr, FHttpResponsePtr Response, bool bConnected)
+		Request->OnProcessRequestComplete().BindLambda([Job, Address](FHttpRequestPtr, FHttpResponsePtr Response, bool bConnected)
 		{
+			OsdsHostPause::Heard(Address, Response);
 			if (bConnected && Response.IsValid() && Response->GetResponseCode() == 200)
 			{
 				FString Body = Response->GetContentAsString();

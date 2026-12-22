@@ -61,6 +61,7 @@ struct FOsdsRibbonStation
 	double HQL = 0.0, HQR = 0.0;           // ... and at -HalfW/2, +HalfW/2 (junctions snap all five)
 	int8 Travel = 0;                       // +1 one-way along S, -1 against, 0 two-way
 	bool bBridge = false;                  // on a mapped bridge: the profile spans the gap, the ground is not raised
+	int8 MapLanes = 0;                     // travel lanes the map gives here (FOsdsRoadRow::Lanes), 0 not known
 
 	/** Height across the carriageway at signed lateral L (five-point piecewise linear). */
 	double Height(double L) const
@@ -82,6 +83,14 @@ struct FOsdsRibbonSide
 	TArray<EOsdsRoadEdge> Edge;
 	TArray<float> SidewalkM;               // sidewalk width behind the curb (kerb stations)
 	TArray<uint8> Cut;                     // 1 where another carriageway crosses this side
+	/** 1 where the other half of a divided road faces this side: the median's, where nobody parks. Empty where none does. */
+	TArray<uint8> Divided;
+	/** A raised median begins at this side (OsdsMedians::Find; all empty where none does), per station: metres to the
+	 *  facing carriageway's paved edge (0: no median here), that edge's height and its ribbon. */
+	TArray<float> MedianM;
+	TArray<float> MedianFarH;
+	TArray<int32> MedianRibbon;
+	double MedianAt(int32 I) const { return MedianM.IsValidIndex(I) ? MedianM[I] : 0.0; }
 };
 
 struct FOsdsRibbon
@@ -100,6 +109,11 @@ struct FOsdsRibbon
 	bool bTrack = false;
 	/** A track's pit lane or pit road, by its mapped name: flat, at most the pit width. */
 	bool bPit = false;
+	/** On a banked oval, a raceway ribbon that is not the lap (a pit lane, a pit connector, a road course): the
+	 *  oval owns the racing surface, so this one lies just under it there. Only with osds.World.OvalRules. */
+	bool bYieldsToOval = false;
+	/** Some of it lies on a banked oval's ground (its racing surface or apron) and takes the oval's height there. */
+	bool bOnOval = false;
 	bool bStartOnBoundary = false;
 	bool bEndOnBoundary = false;
 	TArray<FOsdsRibbonStation> St;
@@ -124,16 +138,33 @@ namespace OsdsLanes
 	{
 		double Left = 0.0;
 		double Right = 0.0;
+		/** The travel lanes the map gives (both ways on a two-way road); 0 not known. */
+		int32 MapLanes = 0;
 	};
+	/** Narrowest lanes a one-way road is given: this wide, with OneWaySpareM over (as the two-lane rule always was). */
+	inline constexpr double NarrowLaneM = 2.75;
+	inline constexpr double OneWaySpareM = 0.6;
+	/** The other half of a divided road is looked for this far from the paved edge (as OsdsMedians::MaxGapM: wider ground
+	 *  is a park's, and streets along a park do have parking on its side; estimate). */
+	inline constexpr double DividedGapM = 15.0;
 
 	/**
 	 * Built-up streets (a curb or a town edge) with room keep a 2.4 m (8 ft)
 	 * parallel parking lane at the edge (MUTCD 3B.19, NACTO): a two-way street on
 	 * both sides when 10.8 m or wider, a one-way street on both sides from 7.8 m
 	 * or on one side (the driver's right first) from 5.4 m. Arterials and above,
-	 * and rural roads, have none. The kerb flags mean "built-up edge".
+	 * and rural roads, have none. The kerb flags mean "built-up edge" where cars may stand.
+	 * MapLanes (0: not known): where that many lanes of a one-way road would not fit beside the parked cars, there are
+	 * fewer or none. A two-way road keeps its parking: its lanes are drawn and driven by the width alone.
 	 */
-	OSDS_API FParking Parking(const FString& Class, double HalfW, int32 Travel, bool bKerbLeft, bool bKerbRight);
+	OSDS_API FParking Parking(const FString& Class, double HalfW, int32 Travel, bool bKerbLeft, bool bKerbRight, int32 MapLanes = 0);
+	/**
+	 * The parking at station I of a ribbon, HalfW its half width there. Paint, parked cars, traffic and wear all ask
+	 * this one: a built-up edge, but never the median side of a divided road, and a one-way road's mapped lanes fit.
+	 */
+	OSDS_API FParking Parking(const FOsdsRibbon& Ribbon, int32 I, double HalfW);
+	/** Lanes on a one-way carriageway with Travelled metres between its parked cars or edges: one or two, or the map's count where it is more and fits. */
+	OSDS_API int32 OneWayLanes(double Travelled, int32 MapLanes);
 
 	/**
 	 * A stop line stands this far (m) before the crossing carriageway's edge: the
@@ -175,6 +206,11 @@ namespace OsdsRoadSection
 	inline constexpr double TownEdgeDropM = 0.03;
 	inline constexpr double RuralShoulderM = 1.2;
 	inline constexpr double RuralShoulderDropM = 0.05;
+	/** From the carriageway's edge to the back of what is built beside it: the kerb's top, the paved edge or the gravel shoulder. */
+	inline constexpr double EdgeWidthM(EOsdsRoadEdge Edge)
+	{
+		return Edge == EOsdsRoadEdge::Kerb ? GutterM + CurbBatterM + CurbTopM : Edge == EOsdsRoadEdge::Rural ? RuralShoulderM : TownEdgeM;
+	}
 	inline constexpr double SkirtM = 0.3;            // outer skirt that hides the ground edge
 	inline constexpr double StationStepM = 2.0;
 
@@ -246,6 +282,16 @@ struct FOsdsSeamEnd
 	bool bHasGrade = false;
 };
 
+/** How a tile's road ends meet the ends its neighbours have on the shared edges (FOsdsRoadNetwork::CheckSeams). */
+struct FOsdsSeamCheck
+{
+	int32 Met = 0;                 // roads that meet
+	TArray<FOsdsSeamEnd> AloneOwn, AloneNeighbour; // ends with no road across
+	double WorstStepM = 0.0;       // the largest height difference at a middle or an edge
+	double WorstWidthM = 0.0;      // the largest difference of width
+	FVector2d WorstP = FVector2d::ZeroVector;
+};
+
 class OSDS_API FOsdsRoadNetwork
 {
 public:
@@ -254,6 +300,8 @@ public:
 
 	/** This tile's road ends on its edges, in its own metres. */
 	void CollectSeamEnds(TArray<FOsdsSeamEnd>& Out) const;
+	/** Two tiles' ends on their shared edges, both in one tile's metres. */
+	static FOsdsSeamCheck CheckSeams(const TArray<FOsdsSeamEnd>& Own, const TArray<FOsdsSeamEnd>& Neighbour);
 
 	TArray<FOsdsRibbon> Ribbons;
 	/** One line per bridge span the clearance rule lifted or de-decked in this build (also logged as "OSDS BRIDGE"). */
@@ -261,6 +309,9 @@ public:
 	TArray<FOsdsRoadPad> Pads;
 	double TileSizeM = 0.0;
 	int32 NumContractedEnds = 0;
+	int32 NumVenueCuts = 0;              // street spans cut off an oval's racing surface (the paved-join rule)
+	bool bOvalRules = false;             // osds.World.OvalRules when this network was built, or bOneGround
+	bool bOneGround = false;             // the Seam Web resolves this Tile's tracks (osds.World.SeamWeb.Tracks): what yields is cut at the lap's edge
 
 	/**
 	 * The ribbon whose carriageway covers P (expanded by Margin), the highest
@@ -318,6 +369,17 @@ public:
 
 	/** Inside a banked oval's bottom edge (OsdsTracks::ApronAt): the height the ground takes there and how much. */
 	bool OvalApronAt(const FVector2d& P, double& OutZ, double& OutWeight) const;
+	/** Outside a banked oval's top edge (OsdsTracks::ShelfAt; only with osds.World.OvalShelf 1): the ground's height and how much. */
+	bool OvalShelfAt(const FVector2d& P, double& OutZ, double& OutWeight) const;
+	/** Outside a banked oval's top edge (OsdsTracks::TopEdgeAt): that edge's height, how far past it P lies, and the
+	 *  racing surface's half width. The same in every tile. */
+	bool OvalTopEdgeAt(const FVector2d& P, double& OutZ, double& OutPastM, double& OutHalfM) const;
+	/** Where an oval owns the ground (the paved-join rule): -1 not near it, or osds.World.OvalRules is off; 0 its racing surface, 1 its apron
+	 *  (inside the bottom edge, up to the apron hold). */
+	int32 OvalGround(const FVector2d& P) const;
+	/** The height a ribbon takes at P on or beside the oval (its racing surface, a yielding ribbon just under it,
+	 *  or the apron's ground) and how fully; false where the oval does not reach. */
+	bool OvalTakeAt(const FOsdsRibbon& Ribbon, const FVector2d& P, double& OutZ, double& OutWeight) const;
 
 	/** Stats for logs and tests. */
 	int32 NumStations() const;
@@ -325,6 +387,9 @@ public:
 	static int32 ClassRank(const FString& Class);
 	static bool IsDrivableClass(const FString& Class);
 	static bool IsMajorClass(const FString& Class);
+
+	/** The banked oval this tile lies on, or null. Set wherever OvalApronAt answers true. */
+	const FOsdsTrackFrame* GetOvalFrame() const { return OvalFrame.Get(); }
 
 private:
 	bool FindCarriagewayAtHeight(const FVector2d& P, FOsdsRoadHit& OutHit, int32 ExcludeRibbon, double Margin, int32 MinRank,
@@ -338,4 +403,8 @@ private:
 	TSharedPtr<const FOsdsTrackSurface> OvalSurface;
 	TMap<FIntPoint, TArray<TPair<int32, int32>>> Bins; // (ribbon, segment start)
 	void AddToBins(int32 RibbonIndex);
+	/** Fills FOsdsRibbonSide::Divided. */
+	void MarkDivided();
+	/** After its joins, put a ribbon back on the oval's one surface where it lies on it (bOneGround only). */
+	void TakeOvalAgain(FOsdsRibbon& Ribbon) const;
 };

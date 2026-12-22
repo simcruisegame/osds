@@ -57,8 +57,8 @@ namespace
 		O->TryGetStringField(TEXT("safety_car_name"), R.SafetyCarName);
 		const FString Dist = O->GetStringField(TEXT("distance"));
 		R.Distance = Dist == TEXT("event") ? EOsdsDistanceRule::Event : Dist == TEXT("event_time") ? EOsdsDistanceRule::EventTime
-			: Dist == TEXT("fia_305km") ? EOsdsDistanceRule::Fia305 : EOsdsDistanceRule::Reference;
-		O->TryGetNumberField(TEXT("fia_distance_km"), R.FiaDistanceKm);
+			: Dist == TEXT("fixed_305km") ? EOsdsDistanceRule::Fia305 : EOsdsDistanceRule::Reference;
+		O->TryGetNumberField(TEXT("fixed_distance_km"), R.FiaDistanceKm);
 		O->TryGetNumberField(TEXT("fallback_hours"), R.FallbackHours);
 		O->TryGetNumberField(TEXT("fallback_miles"), R.FallbackMiles);
 		O->TryGetBoolField(TEXT("stages"), R.bStages);
@@ -79,6 +79,7 @@ namespace
 		O->TryGetBoolField(TEXT("vsc"), R.bVsc);
 		O->TryGetNumberField(TEXT("vsc_after_s"), R.VscAfterS);
 		O->TryGetNumberField(TEXT("vsc_speed_share"), R.VscSpeedShare);
+		O->TryGetNumberField(TEXT("vsc_max_s"), R.VscMaxS);
 		O->TryGetBoolField(TEXT("unlap_under_caution"), R.bUnlapUnderCaution);
 		const FString Blue = O->GetStringField(TEXT("blue_flag"));
 		R.Blue = Blue == TEXT("mandatory") ? EOsdsBlueFlag::Mandatory : Blue == TEXT("command_road") ? EOsdsBlueFlag::CommandRoad
@@ -241,6 +242,31 @@ const TArray<FString>& OsdsRaceSeries::ReferenceOrder()
 	return Data().RefOrder;
 }
 
+FString OsdsRaceSeries::ShownLength(const FOsdsRaceLength& Length)
+{
+	if (Length.Share <= 0.0) return FString::Printf(TEXT("Your own %d %s"), Length.Laps, Length.Laps == 1 ? TEXT("lap") : TEXT("laps"));
+	FString Full;
+	if (Length.IsTimed())
+	{
+		const int32 Minutes = FMath::RoundToInt32(Length.FullHours * 60.0);
+		if (Minutes >= 60) Full = FString::Printf(TEXT("%d %s"), Minutes / 60, Minutes / 60 == 1 ? TEXT("hour") : TEXT("hours"));
+		if (Minutes % 60 != 0) Full += FString::Printf(TEXT("%s%d minutes"), Full.IsEmpty() ? TEXT("") : TEXT(" "), Minutes % 60);
+	}
+	else
+	{
+		Full = FString::Printf(TEXT("%d %s"), Length.FullLaps, Length.FullLaps == 1 ? TEXT("lap") : TEXT("laps"));
+	}
+	const int32 Percent = FMath::RoundToInt32(100.0 * Length.Share);
+	return Percent >= 100 ? FString::Printf(TEXT("The full %s"), *Full) : FString::Printf(TEXT("%d%% of the full %s"), Percent, *Full);
+}
+
+FString OsdsRaceSeries::MenuNote(const FOsdsSeriesRules& Rules, const FOsdsRaceLength& Length)
+{
+	const FString Stages = FString::JoinBy(Length.StageEnds, TEXT(" and "), [](int32 S) { return FString::FromInt(S); });
+	return FString::Printf(TEXT("%s rules. %s%s. Choose it to change it."), *Rules.Short, *ShownLength(Length),
+		Length.StageEnds.Num() == 0 ? TEXT("") : *FString::Printf(TEXT(", %s %s"), Length.StageEnds.Num() == 1 ? TEXT("a stage ends on lap") : TEXT("stages end on laps"), *Stages));
+}
+
 int32 OsdsRaceSeries::FiaLaps(double DistanceKm, double LapKm)
 {
 	if (LapKm <= 0.0) return 1;
@@ -268,6 +294,12 @@ int32 OsdsRaceSeries::ScaledMergeLaps(int32 MergeLaps, double Share)
 {
 	if (MergeLaps <= 0) return 0;
 	return FMath::Max(FMath::RoundToInt32(MergeLaps * (Share > 0.0 ? Share : 1.0)), 1);
+}
+
+double OsdsRaceSeries::EffectiveShare(const FOsdsRaceLength& Length)
+{
+	if (Length.Share > 0.0) return FMath::Min(Length.Share, 1.0);
+	return Length.FullLaps > 0 ? FMath::Clamp(double(Length.Laps) / Length.FullLaps, 0.0, 1.0) : 1.0;
 }
 
 FOsdsRaceLength OsdsRaceSeries::Length(const FOsdsSeriesRules& Rules, const TArray<FOsdsRaceEvent>& Events, const TArray<FString>& RefOrder, bool bOval,

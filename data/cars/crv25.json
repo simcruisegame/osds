@@ -159,6 +159,7 @@
  ],
  "caster_deg": 5.0,
  "toe_per_wheel_deg": 0.05,
+ "targets_measured": false,
  "target_0_60_s": 8.3,
  "target_70_0_ft": 175.0,
  "target_skidpad_g": 0.82,

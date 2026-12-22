@@ -55,6 +55,23 @@ bool FOsdsParkingLayoutTest::RunTest(const FString& Parameters)
 	// Arterials and rural roads never.
 	TestEqual(TEXT("primary never"), Parking(TEXT("primary"), 8.0, 0, true, true).Right, 0.0);
 	TestEqual(TEXT("rural never"), Parking(TEXT("residential"), 6.0, 0, false, false).Right, 0.0);
+	// The map's own lanes come first: the cars on the driver's left go, then those on the right.
+	const FParking Two = Parking(TEXT("tertiary"), 5.0, 1, true, true, 2);
+	TestTrue(TEXT("two mapped lanes on 10 m: cars on the driver's right only"), Two.Left == 0.0 && Two.Right == 2.4);
+	const FParking Against = Parking(TEXT("tertiary"), 5.0, -1, true, true, 2);
+	TestTrue(TEXT("... and the driver's right it is when the traffic runs against the stations"), Against.Right == 0.0 && Against.Left == 2.4);
+	const FParking Three = Parking(TEXT("secondary"), 4.65, 1, true, true, 3);
+	TestTrue(TEXT("three mapped lanes on 9.3 m: no cars"), Three.Left == 0.0 && Three.Right == 0.0);
+	int32 Lanes = 0;
+	double LaneM = 0.0;
+	TravelLanes(TEXT("secondary"), 4.65, 1, Three, Lanes, LaneM);
+	TestEqual(TEXT("and three lanes"), Lanes, 3);
+	TestTrue(TEXT("that lie on the road"), RightLaneCentreM(TEXT("secondary"), 4.65, 1, Three) + 0.5 * LaneM < 4.65 && Lanes * LaneM < 9.3);
+	TestEqual(TEXT("four on 10 m do not fit anyhow: the count says nothing"), Parking(TEXT("tertiary"), 5.0, 1, true, true, 4).Left, 2.4);
+	TestEqual(TEXT("two mapped lanes leave an 11 m two-way street its cars"), Parking(TEXT("residential"), 5.5, 0, true, true, 2).Left, 2.4);
+	// Two-way lanes are drawn and driven by the width alone, so a count must not empty the kerbs and leave bare asphalt.
+	TestEqual(TEXT("and so do three"), Parking(TEXT("residential"), 5.5, 0, true, true, 3).Left, 2.4);
+	TestEqual(TEXT("no count: two lanes at most on a one-way road"), OneWayLanes(9.3, 0), 2);
 	// Without parking the lane layout is the old one.
 	TestEqual(TEXT("unchanged without parking"), RightLaneCentreM(TEXT("residential"), 5.0, 0), RightLaneCentreM(TEXT("residential"), 5.0, 0, FParking()));
 	return true;

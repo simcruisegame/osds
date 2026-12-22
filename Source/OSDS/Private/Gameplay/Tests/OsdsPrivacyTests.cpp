@@ -7,6 +7,7 @@
 #include "Dom/JsonObject.h"
 #include "Gameplay/OsdsPreferences.h"
 #include "HAL/FileManager.h"
+#include "Internationalization/Regex.h"
 #include "Misc/Crc.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -21,6 +22,9 @@
  * each word whose CRC is in the list, with the file and the line. Add a word: put its CRC in PrivateWordCrcs.
  * Map data and third-party texts (data/tiles, data/map, data/knowledge/places, data/observed, licenses,
  * helper/vendor) are not read: a street or an author there may have the same name.
+ *
+ * NoLocalFiles (issue #267): the data that ships (Content and data, .json) names no folder of somebody's PC and
+ * no photo file as a camera or phone names it; both came in with a note on where a shape was read from.
  */
 namespace
 {
@@ -186,6 +190,61 @@ bool FOsdsPreferencesRenamedCarTest::RunTest(const FString& Parameters)
 	Both.SetStringField(TEXT("seat_new_test_car"), TEXT("2,2,2,2"));
 	OsdsPreferences::MigrateCarIds(Both, Table);
 	TestTrue(TEXT("a seat already saved for the new id wins"), Both.TryGetStringField(TEXT("seat_new_test_car"), Value) && Value == TEXT("2,2,2,2"));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPrivacyNoLocalFilesTest, "OSDS.Privacy.NoLocalFiles",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+bool FOsdsPrivacyNoLocalFilesTest::RunTest(const FString& Parameters)
+{
+	// A drive letter that no letter or digit comes before ("https://" is none), then a slash; a home folder; a camera's file name.
+	const FRegexPattern Local(TEXT("(^|[^A-Za-z0-9])[A-Za-z]:[\\\\/]+[A-Za-z0-9_]|[\\\\/](Users|home)[\\\\/]+[A-Za-z0-9_]|(IMG|DSC|DSCN|PXL|DJI)_?[0-9]{4}"));
+	// A public web address may have a "home" page (arcgis.com/home/item.html): it is taken out of the line first.
+	const FRegexPattern Web(TEXT("https?://[^\\s\"'<>]+"));
+	auto Finds = [&Local, &Web](const FString& Line)
+	{
+		FString Rest;
+		int32 From = 0;
+		FRegexMatcher Address(Web, Line);
+		while (Address.FindNext())
+		{
+			Rest += Line.Mid(From, Address.GetMatchBeginning() - From) + TEXT(" ");
+			From = Address.GetMatchEnding();
+		}
+		Rest += Line.Mid(From);
+		FRegexMatcher Match(Local, Rest);
+		return Match.FindNext();
+	};
+	for (const TCHAR* Bad : { TEXT("(D:\\\\folder\\\\photos)"), TEXT("C:/folder/x.png"), TEXT("see /home/me/x"), TEXT("close-up of IMG_0001"),
+		TEXT("https://example.org/a and C:/folder/x.png"), TEXT("file:///home/me/x") })
+	{
+		TestTrue(FString::Printf(TEXT("the rule sees %s"), Bad), Finds(Bad));
+	}
+	for (const TCHAR* Good : { TEXT("https://example.org/a"), TEXT("\"https://example.org/home/item.html?id=1\","), TEXT("ratio 3:1/2"), TEXT("data/art/x.png"), TEXT("owner's reference photos") })
+	{
+		TestFalse(FString::Printf(TEXT("the rule leaves %s"), Good), Finds(Good));
+	}
+
+	const FString Root = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());
+	TArray<FString> Files;
+	for (const TCHAR* Folder : { TEXT("Content"), TEXT("data") }) FindFiles(Root, FPaths::Combine(Root, Folder), false, Files);
+	bool bCars = false;
+	int32 Read = 0;
+	for (const FString& File : Files)
+	{
+		if (FPaths::GetExtension(File).ToLower() != TEXT("json") || IFileManager::Get().FileSize(*File) > 20 * 1024 * 1024) continue;
+		TArray<FString> Lines;
+		if (!FFileHelper::LoadFileToStringArray(Lines, *File)) continue;
+		++Read;
+		bCars |= File.EndsWith(TEXT("Vehicles/CarPresentation.json"));
+		for (int32 i = 0; i < Lines.Num(); ++i)
+		{
+			// The line is not written to the log: it may hold what must stay private.
+			if (Finds(Lines[i])) AddError(FString::Printf(TEXT("%s:%d names a folder or a photo of somebody's PC"), *File.RightChop(Root.Len()), i + 1));
+		}
+	}
+	TestTrue(FString::Printf(TEXT("the shipped data was read (%d files)"), Read), Read > 20);
+	TestTrue(TEXT("with Content/Vehicles/CarPresentation.json"), bCars);
 	return true;
 }
 

@@ -25,6 +25,15 @@ enum class EOsdsGraphicsChoice : uint8
 	Ultra
 };
 
+/** What brings the 3D picture up to the screen's size: the engine's own TSR (the default), AMD FSR or NVIDIA DLSS. */
+enum class EOsdsUpscalerChoice : uint8
+{
+	Engine,
+	Fsr,
+	Dlss,
+	Count
+};
+
 /** What a preset sets on top of Unreal's scalability groups. */
 struct OSDS_API FOsdsPresetSpec
 {
@@ -48,8 +57,8 @@ struct OSDS_API FOsdsPresetSpec
 	 *  time, which get no distance fields outside the editor); falls back to software where the GPU
 	 *  or driver has none. */
 	bool bHardwareLumen = false;
-	/** Global illumination at Epic (else held at High). */
-	bool bEpicGI = false;
+	/** The scalability level of global illumination alone (sg.GlobalIlluminationQuality): High (2) at most. */
+	int32 GiLevel() const { return FMath::Min(ScalabilityLevel, 2); }
 	/** Scale on CARLA roadside plant density and foliage draw distance. */
 	float FoliageScale = 1.0f;
 	/** Mirrors render every Nth frame. */
@@ -85,10 +94,18 @@ struct OSDS_API FOsdsGraphics
 
 	/** The preset last applied (High before any Apply). */
 	static EOsdsGraphicsPreset Current();
+	/** The upscaler the player asked for (preference "upscaler", else the older "dlss"; -OsdsUpscaler=tsr|fsr|dlss wins). The engine's own by default. */
+	static EOsdsUpscalerChoice UpscalerChoice();
+	/** Saves the choice and applies the current preset again. */
+	static void SetUpscalerChoice(EOsdsUpscalerChoice Choice);
+	/** "tsr", "fsr" or "dlss": the saved word; upper case it is the name on the Settings page. */
+	static FString UpscalerName(EOsdsUpscalerChoice Choice);
+	/** This PC can run FSR (the plugin is loaded and the renderer is Direct3D 12). */
+	static bool IsFsrAvailable();
+	/** What upscales now, in words: "FSR", or OsdsUpscaler::Describe. */
+	static FString UpscalerText();
 	/** Whether the player chose DLSS (default no: TSR is the default upscaler). */
 	static bool WantsDlss();
-	/** Saves the player's DLSS choice and applies the current preset again. */
-	static void SetWantsDlss(bool bWants);
 	/** Saves the frame generation choice (osds.Graphics.FrameGen, AMD FSR) and turns it on or off now;
 	 *  the frame cap follows (half the cap in real frames, so the screen still gets the cap). */
 	static void SetWantsFrameGen(bool bWants);

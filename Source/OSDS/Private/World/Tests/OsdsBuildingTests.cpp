@@ -3,6 +3,7 @@
 #include "HAL/IConsoleManager.h"
 #include "Misc/ScopeExit.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/Paths.h"
 #include "MeshCardBuild.h"
 #include "StaticMeshResources.h"
 #include "Dom/JsonObject.h"
@@ -307,6 +308,184 @@ bool FOsdsMappedWallTest::RunTest(const FString& Parameters)
 		const double Share = BlueWalls(TEXT("#3060c0")), Without = BlueWalls(TEXT(""));
 		TestTrue(*FString::Printf(TEXT("%s, mix %d: the mapped blue stays (%.2f of the walls)"), Case.What, bMix ? 1 : 0, Share), Share > 0.9);
 		TestTrue(*FString::Printf(TEXT("%s, mix %d: not blue by itself (%.2f)"), Case.What, bMix ? 1 : 0, Without), Without >= 0.0 && Without < 0.1);
+	}
+	return true;
+}
+
+// The Owner's picture, 2026-12-21 (#271): a house with a porch stood against a downtown shop, and towers were blue brick.
+// Three real downtown tiles, one where the place graph knows a dense core and two where only the map can tell.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTownBuildingsTest, "OSDS.World.Buildings.TownBuildings", OsdsBuildingTest::Flags)
+bool FOsdsTownBuildingsTest::RunTest(const FString& Parameters)
+{
+	IConsoleVariable* Switch = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.TownBuildings"));
+	if (!TestNotNull(TEXT("the switch"), Switch)) return false;
+	const int32 Was = Switch->GetInt();
+	ON_SCOPE_EXIT { Switch->Set(Was, ECVF_SetByCode); };
+	struct FSeen { TArray<int32> Homes; int32 Brick = 0; int32 OddBrick = 0; };
+	auto Look = [](const FOsdsTileData& Data)
+	{
+		double Lon, Lat;
+		OsdsGeo::TileToLonLat(FVector2d(Data.Id.X + 0.5, Data.Id.Y + 0.5), Lon, Lat);
+		FOsdsTileBuild Build;
+		Build.TileSizeM = OsdsGeo::TileSizeMetres(Lat);
+		const OsdsTileDetail::FContext Context = { Data, Build, Build.TileSizeM, Lat, Lon,
+			[](const FVector2d&) { return false; }, [](const FVector2d&) { return false; }, [](const FVector2d&) { return false; } };
+		OsdsTileDetail::BuildBuildings(Context);
+		FSeen Out;
+		Out.Homes = Build.HomeBuildings;
+		const FOsdsMeshData& Mesh = Build.Layer(EOsdsTileLayer::Building);
+		for (int32 i = 0; i < Mesh.Positions.Num(); ++i)
+		{
+			const float Kind = FMath::RoundToFloat(Mesh.UV1[i].X);
+			if (Kind != OsdsSurfaceKind::Wall && Kind != OsdsSurfaceKind::WallFront) continue;
+			if (FMath::FloorToInt(Mesh.UV1[i].Y) % 8 != OsdsWallMaterial::Brick) continue;
+			++Out.Brick;
+			Out.OddBrick += !OsdsWallMix::IsBrickColour(Mesh.Colors[i]);
+		}
+		return Out;
+	};
+	int32 OddBefore = 0;
+	for (const TCHAR* City : { TEXT("chicago"), TEXT("seattle"), TEXT("san-francisco") })
+	{
+		FOsdsTileData Data;
+		FString Error;
+		if (!OsdsTileData::LoadFile(FPaths::ProjectDir() / FString::Printf(TEXT("lab/fixtures/downtown-%s.json"), City), Data, Error)) { AddError(Error); return false; }
+		Switch->Set(0, ECVF_SetByCode);
+		const FSeen Before = Look(Data);
+		Switch->Set(1, ECVF_SetByCode);
+		const FSeen After = Look(Data);
+		AddInfo(FString::Printf(TEXT("%s: %d toy houses before, %d after; odd brick corners %d of %d before, %d of %d after"), City,
+			Before.Homes.Num(), After.Homes.Num(), Before.OddBrick, Before.Brick, After.OddBrick, After.Brick));
+		if (!TestTrue(*FString::Printf(TEXT("%s: the old rule stood houses there"), City), Before.Homes.Num() > 0)) continue;
+		TestEqual(*FString::Printf(TEXT("%s: no untyped building is a house"), City), After.Homes.Num(), 0);
+		TestTrue(*FString::Printf(TEXT("%s: there is brick"), City), After.Brick > 0);
+		TestEqual(*FString::Printf(TEXT("%s: brick only in brick's colours"), City), After.OddBrick, 0);
+		OddBefore += Before.OddBrick;
+		// The same building mapped as a house stays one, and one Microsoft's outlines added with no use does not become one.
+		const int32 Row = Before.Homes[0];
+		FOsdsTileData Mapped = Data;
+		Mapped.Buildings[Row].Use = TEXT("house");
+		TestTrue(*FString::Printf(TEXT("%s: a mapped house stays a house"), City), Look(Mapped).Homes.Contains(Row));
+		FOsdsTileData Added = Data;
+		Added.Buildings[Row].bAddedOutline = true;
+		TestFalse(*FString::Printf(TEXT("%s: an added outline is no house"), City), Look(Added).Homes.Contains(Row));
+	}
+	TestTrue(TEXT("the old rule drew odd brick"), OddBefore > 0);
+
+	// Away from town nothing changes: a street of small untyped buildings, one cafe among them, is all houses still.
+	{
+		FOsdsTileData Data;
+		Data.Id = FIntPoint(15727, 24400); // central Iowa
+		for (int32 k = 0; k < 12; ++k)
+		{
+			FOsdsBuildingRow& Row = Data.Buildings.AddDefaulted_GetRef();
+			const double X0 = 60.0 + 30.0 * k;
+			Row.Ring = { FVector2d(X0, 210.0) / 460.0, FVector2d(X0 + 12.0, 210.0) / 460.0, FVector2d(X0 + 12.0, 220.0) / 460.0, FVector2d(X0, 220.0) / 460.0 };
+			Row.Centre = FVector2d(X0 + 6.0, 215.0) / 460.0;
+			Row.HeightM = 5.0;
+		}
+		FOsdsPoi& Cafe = Data.Pois.AddDefaulted_GetRef();
+		Cafe.Unit = Data.Buildings[5].Centre; Cafe.Name = TEXT("place"); Cafe.Kind = TEXT("cafe");
+		const FSeen Street = Look(Data);
+		TestEqual(TEXT("a street of homes keeps its houses, all but the cafe"), Street.Homes.Num(), 11);
+		TestFalse(TEXT("the cafe is no house"), Street.Homes.Contains(5));
+	}
+
+	// By a tile's edge half the neighbourhood is on the next tile: two towers on this side count for the three it takes
+	// in the middle. The same three buildings stand 10 m from the east edge, then 210 m further in.
+	{
+		auto TwoTowers = [&Look](double ShiftM)
+		{
+			FOsdsTileData Data;
+			Data.Id = FIntPoint(15727, 24400); // central Iowa
+			const double Side = OsdsGeo::TileSizeMetres(OsdsGeo::TileRowLatitudeDeg(Data.Id.Y));
+			auto Add = [&Data, Side](double X, double Y, double Width, double Depth, double HeightM)
+			{
+				FOsdsBuildingRow& Row = Data.Buildings.AddDefaulted_GetRef();
+				const double Hx = 0.5 * Width, Hy = 0.5 * Depth;
+				Row.Ring = { FVector2d(X - Hx, Y - Hy) / Side, FVector2d(X + Hx, Y - Hy) / Side, FVector2d(X + Hx, Y + Hy) / Side, FVector2d(X - Hx, Y + Hy) / Side };
+				Row.Centre = FVector2d(X, Y) / Side;
+				Row.HeightM = HeightM;
+			};
+			const double X0 = Side - 10.0 - ShiftM, Y0 = 0.5 * Side;
+			Add(X0, Y0, 12.0, 10.0, 5.0);
+			Add(X0 - 60.0, Y0 - 60.0, 30.0, 30.0, 32.0);
+			Add(X0 - 60.0, Y0 + 60.0, 30.0, 30.0, 32.0);
+			return Look(Data);
+		};
+		Switch->Set(0, ECVF_SetByCode);
+		TestTrue(TEXT("the edge: a house by the old rule"), TwoTowers(0.0).Homes.Contains(0));
+		Switch->Set(1, ECVF_SetByCode);
+		TestFalse(TEXT("the edge: two towers on this side make it town"), TwoTowers(0.0).Homes.Contains(0));
+		TestTrue(TEXT("the middle: two towers do not"), TwoTowers(210.0).Homes.Contains(0));
+
+		// The shops too: three within 50 m count for four by the edge, and two do not. No building is within 12 m of one.
+		auto NearShops = [&Look](double ShiftM, int32 Shops)
+		{
+			FOsdsTileData Data;
+			Data.Id = FIntPoint(15727, 24400); // central Iowa
+			const double Side = OsdsGeo::TileSizeMetres(OsdsGeo::TileRowLatitudeDeg(Data.Id.Y));
+			const double X0 = Side - 10.0 - ShiftM, Y0 = 0.5 * Side;
+			FOsdsBuildingRow& Row = Data.Buildings.AddDefaulted_GetRef();
+			Row.Ring = { FVector2d(X0 - 6.0, Y0 - 5.0) / Side, FVector2d(X0 + 6.0, Y0 - 5.0) / Side, FVector2d(X0 + 6.0, Y0 + 5.0) / Side, FVector2d(X0 - 6.0, Y0 + 5.0) / Side };
+			Row.Centre = FVector2d(X0, Y0) / Side;
+			Row.HeightM = 5.0;
+			const FVector2d At[] = { FVector2d(-35.0, 0.0), FVector2d(-25.0, -25.0), FVector2d(-25.0, 25.0) };
+			for (int32 k = 0; k < Shops; ++k)
+			{
+				FOsdsPoi& Poi = Data.Pois.AddDefaulted_GetRef();
+				Poi.Unit = (FVector2d(X0, Y0) + At[k]) / Side; Poi.Name = TEXT("place"); Poi.Kind = TEXT("cafe");
+			}
+			return Look(Data);
+		};
+		TestFalse(TEXT("the edge: three shops on this side make it town"), NearShops(0.0, 3).Homes.Contains(0));
+		TestTrue(TEXT("the edge: two shops do not"), NearShops(0.0, 2).Homes.Contains(0));
+		TestTrue(TEXT("the middle: three shops do not"), NearShops(210.0, 3).Homes.Contains(0));
+	}
+
+	// A low-rise shopping street with no named shop: the map's land for shops, laid across a tile's east edge, decides on
+	// both sides of it alike. A home mapped on that land stays one, and land mapped "commercial" (it covers homes) does nothing.
+	{
+		auto OnLand = [&Look](int32 TileStep, const TCHAR* Class, const TCHAR* Use)
+		{
+			FOsdsTileData Data;
+			Data.Id = FIntPoint(15727 + TileStep, 24400); // central Iowa, and the tile to the east
+			const double Side = OsdsGeo::TileSizeMetres(OsdsGeo::TileRowLatitudeDeg(Data.Id.Y));
+			FOsdsLandPolygon& Land = Data.Land.AddDefaulted_GetRef();
+			Land.Layer = TEXT("landuse"); Land.Class = Class;
+			Land.Rings.Add({ FVector2d(0.9 - TileStep, 0.4), FVector2d(1.1 - TileStep, 0.4), FVector2d(1.1 - TileStep, 0.6), FVector2d(0.9 - TileStep, 0.6) });
+			for (const double Y : { 0.5, 0.7 }) // on the land, and well off it
+			{
+				const FVector2d Mid(TileStep ? 10.0 / Side : 1.0 - 10.0 / Side, Y), H(6.0 / Side, 5.0 / Side);
+				FOsdsBuildingRow& Row = Data.Buildings.AddDefaulted_GetRef();
+				Row.Ring = { Mid - H, Mid + FVector2d(H.X, -H.Y), Mid + H, Mid + FVector2d(-H.X, H.Y) };
+				Row.Centre = Mid;
+				Row.HeightM = 5.0;
+				Row.Use = Use;
+			}
+			return Look(Data).Homes;
+		};
+		for (const int32 Step : { 0, 1 })
+		{
+			const TCHAR* Which = Step ? TEXT("east of the edge") : TEXT("west of the edge");
+			const TArray<int32> Homes = OnLand(Step, TEXT("retail"), TEXT(""));
+			TestFalse(*FString::Printf(TEXT("%s: no guessed house on the shops' land"), Which), Homes.Contains(0));
+			TestTrue(*FString::Printf(TEXT("%s: a house beside it stays"), Which), Homes.Contains(1));
+			TestTrue(*FString::Printf(TEXT("%s: a mapped house on it stays"), Which), OnLand(Step, TEXT("retail"), TEXT("house")).Contains(0));
+			TestTrue(*FString::Printf(TEXT("%s: commercial land changes nothing"), Which), OnLand(Step, TEXT("commercial"), TEXT("")).Contains(0));
+		}
+	}
+
+	// Brick's colours: every brick palette passes, the glass palette's blues and common paints do not.
+	auto Hex = [](const TCHAR* H) { return FLinearColor::FromSRGBColor(FColor::FromHex(H)); };
+	for (const TCHAR* H : { TEXT("8B4838"), TEXT("76503F"), TEXT("9F5A42"), TEXT("7E3F31"), TEXT("A0634B"), TEXT("6C3C2E"), TEXT("A2634A"), TEXT("B57A5C"), TEXT("C4A27F"), TEXT("8F553F"),
+		TEXT("9C5B44"), TEXT("B0705A"), TEXT("C9B79C"), TEXT("5C463D"), TEXT("E4DFD4"), TEXT("ECE9E1"), TEXT("C9CBC7"), TEXT("53575A") })
+	{
+		TestTrue(*FString::Printf(TEXT("brick can be %s"), H), OsdsWallMix::IsBrickColour(Hex(H)));
+	}
+	for (const TCHAR* H : { TEXT("6F8293"), TEXT("A8B3B9"), TEXT("A8BBC7"), TEXT("A8B29A"), TEXT("9DBFA4"), TEXT("D9A0A4"), TEXT("E8D27A"), TEXT("F1C8B8") })
+	{
+		TestFalse(*FString::Printf(TEXT("brick is not %s by itself"), H), OsdsWallMix::IsBrickColour(Hex(H)));
 	}
 	return true;
 }

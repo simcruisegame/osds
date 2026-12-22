@@ -77,7 +77,8 @@ DefaultGroupName=OSDS
 ; An update from 2.0.3 or older moves the Start menu entry from the old OSDS folder to OSDS.
 UsePreviousGroup=no
 DisableProgramGroupPage=yes
-LicenseFile={#SourceDir}\LICENSE.txt
+; Not only the MIT text: the package also holds Unreal Engine, art and map data (issue #267).
+LicenseFile=end-user-terms.txt
 ; What the player must know first: internet, the Microsoft runtimes, the PC it needs.
 InfoBeforeFile=before-you-install.txt
 OutputDir={#OutputDir}

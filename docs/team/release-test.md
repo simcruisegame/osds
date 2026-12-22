@@ -22,7 +22,7 @@ powershell -ExecutionPolicy Bypass -File scripts\release-test.ps1 -Places welch,
 
 An editor build compiles shaders the first time a place needs them, and a fresh worktree has an empty cache: Big Sur froze 33 s on "Preparing Shaders" in the 53b290c run. Editor runs therefore first make one short untimed launch per place (15 s, folder `warm\`); `-NoWarm` skips it. A freeze over 1 s in an editor run is a P3 TEST ENV finding when its frame shows "Preparing Shaders", not a game fault.
 
-`-Cooked` runs the cooked package in place of the editor (`scripts\package.ps1 -Configuration Development`: shipped shaders and a log; the Shipping exe writes no log; `-CookedExe` gives another path). There a "Preparing Shaders" or a freeze over 1 s is a P1. The `cooked-drive` case drives the Dragon and Ocean Drive on the package for 60 s with an Unreal Insights trace (`trace.utrace`): no frame or freeze over 0.5 s, with the longest frame and its drive time in the driving, picture and release reports.
+`-Cooked` runs the cooked package in place of the editor (`scripts\package.ps1 -Configuration Development`: shipped shaders and a log; the Shipping exe writes no log; `-CookedExe` gives another path). There a "Preparing Shaders" or a freeze over 1 s is a P1. The `cooked-drive` case drives the Dragon and Ocean Drive on the package for 60 s with an Unreal Insights trace (`trace.utrace`): no frame or freeze over 0.5 s, with the longest frame and its drive time in the driving, picture and release reports. A drive the judge fails for another reason is a P1 for release.
 
 ## The GPU
 
@@ -70,6 +70,8 @@ Then the controller menu test (`scripts\pad-review.ps1`, automation test `OSDS.U
 ## Test cases with their own launch
 
 The world lane makes the game side. The release test starts each case, applies the gates, and writes the results to the team reports. When the game flag is not in the build, the case is NOT RUN with the reason; the rest of the run continues.
+
+Any case whose drive says `missing-scans-N` or `scans-not-loaded-N` is a P1 for the picture team.
 
 | Case | Launch | The game writes | Gates | Teams |
 |---|---|---|---|---|
@@ -132,7 +134,7 @@ Review launches turn dynamic resolution off (console priority), so the 3D pictur
 
 Each team report has the same four sections:
 
-1. **Verdict**: PASS, FAIL or NOT RUN.
+1. **Verdict**: PASS, FAIL or NOT RUN. The cockpit verdict and the summary add "gauges NOT JUDGED at <place>" when a dial had fewer than 30 samples there: read the cluster crops, it is not a pass. A dial the car does not have (the 1965 Mustang has no tachometer) is N/A and does not count.
 2. **Findings**: a table; each row has the severity, place, car, time, evidence path and what is wrong.
 3. **Frames to look at**: the frames the team must open.
 4. **Numbers vs limits**: a table of measure, value, limit and result.

@@ -18,3 +18,10 @@ function Get-UnshippableModels {
         ($_ -match '(?i)\.onnx$' -and $Allowed -notcontains $_) -or $_ -match '(?i)cityscapes'
     })
 }
+
+function Get-ModelCredits([string[]]$Lines) {
+    <# The 3D models of licenses\Traffic models.txt, one credit each: title, maker, licence, page. The file's opening notes and the folder names in front are left out. #>
+    foreach ($Line in $Lines) {
+        if ($Line -match '^[^":]+: (".+" by .+)$') { $Matches[1] }
+    }
+}

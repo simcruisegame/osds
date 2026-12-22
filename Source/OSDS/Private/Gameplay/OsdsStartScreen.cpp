@@ -3,8 +3,10 @@
 #include "Gameplay/OsdsStartScreen.h"
 
 #include "Gameplay/OsdsPreferences.h"
+#include "Gameplay/OsdsQuickRace.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
+#include "World/OsdsTracks.h"
 
 namespace OsdsStartScreen
 {
@@ -67,11 +69,18 @@ namespace OsdsStartScreen
 		const bool bLast = !LastPlace.IsEmpty();
 		const FString In = CarName.IsEmpty() ? FString() : FString::Printf(TEXT(" · %s"), *CarName);
 		Add(EOsdsStartRow::Continue, OsdsTheme::EIcon::Drive, bLast ? TEXT("Continue") : TEXT("Drive"), (bLast ? LastPlace : FString(TEXT("Start on a road somewhere in the US"))) + In);
+		Add(EOsdsStartRow::Race, OsdsTheme::EIcon::Flag, TEXT("Race"), TEXT("Against cars like yours at a real US track"));
+		if (OsdsQuickRace::All().Num() > 0)
+		{
+			const FOsdsQuickRace& Quick = OsdsQuickRace::All()[0];
+			if (const FOsdsTrack* Track = OsdsTracks::Find(Quick.TrackId)) Add(EOsdsStartRow::QuickRace, OsdsTheme::EIcon::Flag, *Quick.Title, Quick.Note(Track->Name));
+		}
 		Add(EOsdsStartRow::FreeDrive, OsdsTheme::EIcon::Search, TEXT("Free drive"), TEXT("Pick any place and drive there"));
 		Add(EOsdsStartRow::RaceTracks, OsdsTheme::EIcon::Flag, TEXT("Race tracks"), TEXT("Ovals and road courses across the US"));
 		Add(EOsdsStartRow::RoadTrip, OsdsTheme::EIcon::Map, TEXT("Road trip"), TEXT("Drive to a place you pick, or to a surprise town"));
 		Add(EOsdsStartRow::Logbook, OsdsTheme::EIcon::Star, TEXT("Logbook"), TEXT("How far you have driven, and your medals"));
 		Add(EOsdsStartRow::Settings, OsdsTheme::EIcon::Wrench, TEXT("Settings"), TEXT("Sound, screen, controls and graphics"));
+		Add(EOsdsStartRow::Credits, OsdsTheme::EIcon::Star, TEXT("Credits and legal"), TEXT("Who made it, privacy and safety"));
 		Add(EOsdsStartRow::Quit, OsdsTheme::EIcon::Back, TEXT("Quit"), TEXT("Back to the desktop"));
 		return Out;
 	}

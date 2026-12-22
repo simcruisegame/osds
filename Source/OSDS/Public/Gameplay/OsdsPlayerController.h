@@ -9,6 +9,7 @@
 #include "Gameplay/OsdsDriverShaping.h"
 #include "Gameplay/OsdsHaptics.h"
 #include "Gameplay/OsdsHoldRestart.h"
+#include "Gameplay/OsdsRaceMessages.h"
 #include "Gameplay/OsdsVehicleControl.h"
 #include "Gameplay/OsdsWheelDevice.h"
 #include "OsdsPlayerController.generated.h"
@@ -65,6 +66,9 @@ public:
 	EOsdsRumbleBackend GetRumbleBackend() const { return RumbleBackend; }
 
 	void ShowMessage(const FString& Text, float Seconds = 3.f);
+	/** A race message, which waits its turn on the HUD (AOsdsHUD::ShowRaceMessage), and none left of a race. */
+	void ShowRaceMessage(EOsdsRaceMessage Kind, const FString& Text, float Seconds, float ExpireS = 0.f);
+	void ClearRaceMessages();
 	/** The gearbox refused a shift: the pad buzzes twice. */
 	void NotifyShiftRefused() { Haptics.NotifyShiftRefused(); }
 
@@ -91,6 +95,8 @@ public:
 	/** Close the search or the atlas and give the drive back. */
 	void CloseOverlays();
 	bool IsOverlayOpen() const { return OverlayWidget.IsValid(); }
+	/** The first drive's card is up: the HUD's messages wait for the player behind it. */
+	bool IsFirstDriveCardOpen() const { return ListPanel.IsValid() && FirstDriveCard.Pin() == ListPanel; }
 	TSharedPtr<SOsdsRoadAtlas> GetRoadAtlas() const { return AtlasPanel; }
 	TSharedPtr<SOsdsPlaceSearch> GetPlaceSearch() const { return SearchPanel; }
 
@@ -100,6 +106,8 @@ public:
 
 private:
 	FOsdsRawControls ReadRawControls() const;
+	/** The car is placed but the loading screen still covers it (AOsdsGameMode::IsSettling). */
+	bool IsBehindLoading() const;
 	void UpdateRumble(float DeltaTime);
 	void StopRumble();
 	void ShowMenuHint();
@@ -152,6 +160,8 @@ public:
 	static constexpr int32 PauseMenuOpenPage = 0;
 	/** How far the hold of Recover (View, R) has come toward a restart, 0 to 1: the HUD's ring. */
 	float GetRestartHoldFraction() const;
+	/** The game has put the car down somewhere else (a reset): the pedals, the rumble and the camera start afresh there. */
+	void OnCarPlaced();
 	/** Leave a screen the pause menu opened: B goes back to the menu, on the row that opened it;
 	 *  Menu (Start), or a screen opened from the drive, goes back to the drive. */
 	void LeaveSubScreen();
@@ -164,6 +174,8 @@ public:
 	bool IsMenuButtonDown() const;
 	void OpenRoutePlanner();
 	void OpenFamousRoads();
+	/** To the road's start; its route, and with it the clock, comes when the road is ready. */
+	void GoToFamousRoad(const struct FOsdsFamousRoad& Road);
 	/** Race tracks: Oval tracks or Road courses, then the track (OsdsTracks). */
 	void OpenRaceTracks();
 	void OpenTrackList(bool bOvals);
@@ -180,8 +192,29 @@ public:
 	void OpenTripCard();
 	/** What has been driven: distance, time, states, medals, each car (FOsdsLogbook). */
 	void OpenLogbook();
+	/** Credits, the not-affiliated line, safety and privacy (OsdsLegal). */
+	void OpenCredits();
+	/** Settings > Controls: what every button does, and the place to change them. bPadView: opens on the controller's side. */
+	void OpenControls(bool bPadView);
+	/** The first drive's card with the main controls. bFromPage: asked for on the Controls page, and back there after it. */
+	void OpenControlsCard(bool bFromPage);
 	/** The track menu of the start box: a hot lap against the ghost, or a race (cars, drivers, laps). Row: the row chosen when it opens. */
 	void OpenTrackStart(int32 Row = 0);
+	/** The race set-up, from anywhere: start, track, cars, drivers, length (OsdsRaceMenu). Row: the row chosen when it opens. */
+	void OpenRaceSetup(int32 Row = 0);
+	/** The set-up's track: every track a race can start at. */
+	void OpenRaceTrackPick();
+	/** Goes to the set-up's track (unless the car is at it) and starts the race there. QuickId: a quick race (OsdsQuickRace)
+	 *  instead of the set-up's, whose choices stay saved as they are. Level 0: the drivers the player chose. */
+	void StartRaceAt(const FString& TrackId, const FString& QuickId = FString(), int32 Level = 0);
+	/** After the player's flag: the results and what next. Paused if the car still moves; else the world runs on and the car is held. */
+	void OpenRaceResults(int32 Row = 0);
+	/** This race's results were opened: the drive's screen no longer shows them. */
+	bool WereResultsOpened() const { return bResultsOpened; }
+	/** What the driver drives with now, for the hints' words. */
+	EOsdsDriveDevice GetDriveDevice() const;
+	/** Under a new place's name: how to go, and how to go elsewhere, for this device. */
+	FString GetDriveOffHint() const;
 	/** Add your car: the model files found, the cars already added. Problem: why the last try gave no car. */
 	void OpenAddCar(const FString& Problem = FString());
 	/** Which game car the new one drives like. */
@@ -192,6 +225,11 @@ public:
 	void OpenWhereTo();
 	/** Restart: the same race again from the grid; at a race track, the start box; anywhere else, where this drive began. */
 	void RestartDrive();
+	/** Restart, asked for: in a race that is on, the question first (a yes restarts it); else RestartDrive at once.
+	 *  bFromMenu: "no" goes back to the pause menu. */
+	void AskRestart(bool bFromMenu);
+	/** A race is on that a restart would throw away (from the grid to the flag). */
+	bool IsInRace() const;
 	/** "Quit the game?": Keep driving (first, so a stray A keeps you driving) or Quit to the desktop; B goes back. */
 	void OpenQuitConfirm();
 	TSharedPtr<SOsdsPauseMenu> GetPauseMenu() const { return PausePanel; }
@@ -222,6 +260,9 @@ protected:
 	/** Read the wheel into Raw and drive its force feedback from the last frame's telemetry. */
 	void UpdateWheel(FOsdsRawControls& Raw, float DeltaTime);
 	bool bWheelSeen = false;
+	/** A wheel is connected now, and where its rim was: a wheel takes the hints back from the pad only when it is used. */
+	bool bWheelNow = false;
+	double LastWheelRim = 0.0;
 	FOsdsVehicleSetup Setup;
 	FOsdsDriveTelemetry Telemetry;
 	FOsdsDriverCommand LastCommand;
@@ -229,6 +270,15 @@ protected:
 	EOsdsRumbleBackend RumbleBackend = EOsdsRumbleBackend::XInput;
 	uint64 RumbleHandles[4] = {0, 0, 0, 0};
 	bool bUsingGamepad = false;
+	/** The set-up's track. */
+	FString RaceTrackId;
+	/** The results menu, the finishers it shows, and whether this race's was opened. */
+	TWeakPtr<class SOsdsListMenu> ResultsList;
+	int32 ResultsFinished = -1;
+	bool bResultsOpened = false;
+	double ResultsStoppedS = 0.0;
+	bool IsResultsOpen() const;
+	void UpdateRaceResults(float DeltaTime);
 	bool bSoundOn = true;
 	bool bLightsOn = false;
 	bool bStatsShown = false;
@@ -254,6 +304,12 @@ protected:
 	/** The start screen, or a screen opened from it, is up: no drive has begun. The world keeps loading under it. */
 	bool bAtStart = false;
 	bool bStartScreenChecked = false;
+	/** The first-drive card was looked at once the car stood on its road; asked once a level. */
+	bool bControlsCardChecked = false;
+	void UpdateFirstDriveCard();
+	TWeakPtr<SWidget> FirstDriveCard;
+	/** Is a key that opens the menu still held from a press that a screen took? Its repeats must not open the menu again. */
+	bool IsMenuKeyStillHeld() const;
 	/** The drawn drive behind the start screen (OsdsMenuScene.h). While it is up the world is neither drawn nor heard. */
 	TSharedPtr<SWidget> StartScene;
 	void ShowStartScene(bool bShow);

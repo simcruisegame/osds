@@ -8,6 +8,9 @@
 #include "Environment/OsdsGraphics.h"
 #include "Framework/Application/SlateApplication.h"
 #include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "HAL/PlatformMisc.h"
 #include "Gameplay/OsdsPauseMenu.h"
 #include "Gameplay/OsdsPlayerController.h"
@@ -248,6 +251,54 @@ bool FOsdsGraphicsSettingChoiceTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("the reset preference file is valid JSON"), FJsonSerializer::Deserialize(ResetReader, PrefsDoc) && PrefsDoc.IsValid());
 	Quality.Reset();
 	TestTrue(TEXT("the preference file records Auto"), PrefsDoc.IsValid() && PrefsDoc->TryGetStringField(TEXT("graphics_quality"), Quality) && Quality == TEXT("auto"));
+	return true;
+}
+
+// The upscaler (#279): the engine's own unless the player picks another, saved, and an older saved "dlss" still counts.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsUpscalerChoiceTest, "OSDS.UI.UpscalerChoice", OsdsPauseMenuTest::Flags)
+bool FOsdsUpscalerChoiceTest::RunTest(const FString& Parameters)
+{
+	FString Forced;
+	const IConsoleVariable* Dlss = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Graphics.Dlss"));
+	if (FParse::Value(FCommandLine::Get(), TEXT("OsdsUpscaler="), Forced) || (Dlss && Dlss->GetInt() >= 0)) { AddInfo(TEXT("the upscaler is forced in this run")); return true; }
+	const EOsdsGraphicsPreset WasPreset = FOsdsGraphics::Current();
+	ON_SCOPE_EXIT { FOsdsGraphics::Apply(WasPreset); }; // after the player's own preferences are back
+	const OsdsPauseMenuTest::FScopedGraphicsPrefsDir Prefs;
+	FOsdsGraphics::Apply(WasPreset); // a player's saved FSR goes off, and with it its hold on the picture size
+	const IConsoleVariable* Fsr = IConsoleManager::Get().FindConsoleVariable(TEXT("r.FidelityFX.FSR.Enabled"));
+	TestEqual(TEXT("the engine's own by default"), FOsdsGraphics::UpscalerChoice(), EOsdsUpscalerChoice::Engine);
+	TestFalse(TEXT("frame generation is off by default"), OsdsPreferences::GetBool(TEXT("frame_gen"), false));
+
+	// A size this run was given from outside (the command line, the console) wins over the presets: nothing to check then.
+	const IConsoleVariable* Size = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"));
+	const bool bSizeIsOurs = Size && static_cast<uint32>(Size->GetFlags() & ECVF_SetByMask) <= static_cast<uint32>(ECVF_SetByGameSetting);
+	if (!bSizeIsOurs) AddInfo(TEXT("the picture size is forced in this run: not checked"));
+	FOsdsGraphics::SetUpscalerChoice(EOsdsUpscalerChoice::Fsr);
+	TestEqual(TEXT("FSR is saved"), FOsdsGraphics::UpscalerChoice(), EOsdsUpscalerChoice::Fsr);
+	if (Fsr) TestTrue(TEXT("FSR draws where this PC can run it"), (Fsr->GetInt() != 0) == FOsdsGraphics::IsFsrAvailable());
+	// The preset decides the picture size with FSR too, not the plugin's own quality mode. Only a run that can draw with FSR
+	// (Direct3D 12, so not -nullrhi) can show that.
+	const bool bFsrRuns = FOsdsGraphics::IsFsrAvailable();
+	if (!bFsrRuns) AddInfo(TEXT("FSR cannot run here: its picture size was not checked"));
+	auto SizeIsThePresets = [&](const TCHAR* What)
+	{
+		if (bSizeIsOurs) TestEqual(What, Size->GetFloat(), FOsdsGraphics::Spec(FOsdsGraphics::Current()).ScreenPercentage, 0.01f);
+	};
+	if (bFsrRuns) SizeIsThePresets(TEXT("FSR draws from the preset's picture size"));
+	FOsdsGraphics::Apply(EOsdsGraphicsPreset::Low);
+	if (bFsrRuns) SizeIsThePresets(TEXT("FSR on Low"));
+	FOsdsGraphics::Apply(EOsdsGraphicsPreset::Ultra);
+	if (bFsrRuns) SizeIsThePresets(TEXT("FSR on Ultra"));
+	FOsdsGraphics::SetUpscalerChoice(EOsdsUpscalerChoice::Engine);
+	SizeIsThePresets(TEXT("the engine's own on Ultra again"));
+	FOsdsGraphics::Apply(EOsdsGraphicsPreset::Low);
+	SizeIsThePresets(TEXT("the engine's own follows the preset after FSR"));
+	TestEqual(TEXT("back to the engine's own"), FOsdsGraphics::UpscalerChoice(), EOsdsUpscalerChoice::Engine);
+	if (Fsr) TestEqual(TEXT("FSR is off again"), Fsr->GetInt(), 0);
+
+	const OsdsPauseMenuTest::FScopedGraphicsPrefsDir Older;
+	OsdsPreferences::SetBool(TEXT("dlss"), true);
+	TestEqual(TEXT("a choice saved before 4.3"), FOsdsGraphics::UpscalerChoice(), EOsdsUpscalerChoice::Dlss);
 	return true;
 }
 

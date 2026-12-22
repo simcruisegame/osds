@@ -31,6 +31,15 @@ namespace OsdsAssetDressing
 		int32 WorkZones = 0;
 		int32 FenceSegments = 0;
 		TMap<FString, int32> ByWhere;
+		TMap<FString, int32> ByKind;
+		/** Pieces a driver sees standing by the street: on the sidewalk or against the buildings, without litter, bags and drain grates. */
+		int32 Upright = 0;
+		/** Sidewalk spots given up, by reason: narrow, no wall, crossing, near a mapped one, near its own kind, door, blocked. */
+		TMap<FString, int32> Refused;
+		/** The open ground from the kerb face to the wall or the end of the paving, m, at each kerbed cell side (sorted). */
+		TArray<double> WalkWidths;
+		/** Worker time the sidewalks took, ms. */
+		double WalksMs = 0.0;
 	};
 
 	/**
@@ -57,4 +66,10 @@ namespace OsdsAssetDressing
 	OSDS_API bool PlaceKind(const OsdsTileDetail::FContext& X, const FString& Kind, const FVector2d& P, const FVector2d& Front, double Z, uint32 Hash);
 
 	OSDS_API FCounts Build(const OsdsTileDetail::FContext& X);
+
+	/**
+	 * Rows of street trees behind the kerbs of wide town sidewalks (FOsdsTileBuild::StreetTrees; osds.World.StreetTrees). After
+	 * the lamps, signs and furniture, which they stand clear of. AOsdsTrees plants them where the canopy map has no crown.
+	 */
+	OSDS_API void StreetTrees(const OsdsTileDetail::FContext& X);
 }

@@ -50,10 +50,12 @@ namespace OsdsCarMaterials
 	/**
 	 * A material instance for one author material in its role. Textures are
 	 * loaded from the glTF's image files (sRGB for colour, linear for normal
-	 * and metallic-roughness maps) and cached by path.
+	 * and metallic-roughness maps) and cached by path. bTrafficPictures: it takes
+	 * the packed pictures of the background cars (OsdsCarTextures), which must be
+	 * ready, and reads no file.
 	 */
 	OSDS_API UMaterialInstanceDynamic* MakeInstance(UObject* Outer, EOsdsCarMaterialRole Role,
-		const FOsdsGltfModel& Model, int32 MaterialIndex, const FOsdsCarPresentationProfile& Profile);
+		const FOsdsGltfModel& Model, int32 MaterialIndex, const FOsdsCarPresentationProfile& Profile, bool bTrafficPictures = false);
 
 	/** Turn a rear-lamp (or any lamp) instance on: 0 off, 1 tail lamp, 2 brake lamp. */
 	OSDS_API void SetLampLevel(UMaterialInstanceDynamic* Lamp, EOsdsCarMaterialRole Role, float Level);

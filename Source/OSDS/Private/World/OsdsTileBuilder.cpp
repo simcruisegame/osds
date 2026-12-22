@@ -22,6 +22,7 @@
 #include "World/OsdsStreetFurniture.h"
 #include "World/OsdsAssetDressing.h"
 #include "OsdsStreetFronts.h"
+#include "OsdsMedians.h"
 #include "World/OsdsCellContext.h"
 #include "World/OsdsRoadCheck.h"
 #include "World/OsdsScan.h"
@@ -30,6 +31,7 @@
 #include "Misc/Parse.h"
 #include "Knowledge/OsdsRoadsideData.h"
 #include "World/OsdsTrackDetail.h"
+#include "OsdsThin.h"
 #include "OsdsTrackVenue.h"
 #include "World/OsdsTracks.h"
 #include "Vehicle/OsdsSurfaces.h"
@@ -85,6 +87,18 @@ namespace
 		return T * T * (3.0 - 2.0 * T);
 	}
 
+	// Every road within this distance of a vertex is found (GatherSegments' bins); beyond it, only some.
+	constexpr double SearchM = 22.0;
+
+	/** How far a cross-section shapes the ground past an outer edge Outer m from the centre line. */
+	double SectionReach(const FOsdsTransition& T, double Outer, double Cell) { return FMath::Min(T.ReachM, SearchM - Outer - Cell); }
+	/** ... and how much of the natural ground is back at D m past that edge. */
+	double SectionEndWeight(double D, double Reach)
+	{
+		const double EndFade = FMath::Min(SectionEndFadeM, Reach);
+		return Smooth01((D - (Reach - EndFade)) / FMath::Max(EndFade, 1e-3));
+	}
+
 	FVector Cm(const FVector2d& P, double Z) { return FVector(P.X * 100.0, P.Y * 100.0, Z * 100.0); }
 
 	/** A cross-section's carriageway point, lifted. */
@@ -100,6 +114,8 @@ namespace
 		bool bUnpaved = false;
 		/** A race track: the shoulder on its low side runs on down at the carriageway's crossfall. */
 		bool bBankShoulder = false;
+		/** A raised median beyond this side's edge: metres to the facing edge, and that edge's height (0: none). */
+		double MedianM = 0.0, MedianFarH = 0.0;
 		double Height(double L) const
 		{
 			const double U = FMath::Clamp(L / FMath::Max(HalfW, 0.01), -1.0, 1.0);
@@ -117,6 +133,8 @@ namespace
 		S.bGroundedShoulder = !St.bBridge;
 		S.bUnpaved = Ribbon.bUnpaved;
 		S.bBankShoulder = Ribbon.bTrack;
+		S.MedianM = Ribbon.Sides[Side].MedianAt(I);
+		if (S.MedianM > 0.0) S.MedianFarH = Ribbon.Sides[Side].MedianFarH[I];
 		S.Break = Ribbon.Sides[Side].Cut[I] || St.bBridge || Ribbon.bTrack ? 0.f : static_cast<float>(EdgeBreakM(Ribbon.Class));
 		return S;
 	}
@@ -150,11 +168,11 @@ namespace
 		while (Mesh.UV0.Num() < Count) { Mesh.UV0.Add(FVector2D(FarM, 0.0)); Mesh.UV1.Add(FVector2D::ZeroVector); }
 		while (Mesh.UV2.Num() < Count) Mesh.UV2.Add(FVector2D(FOsdsMeshData::AcrossOffRoad, 0.0));
 	}
-	/** A carriageway vertex's across-road coordinate (#159); see FOsdsMeshData::UV2. */
-	void SetAcrossUV(FOsdsMeshData& Mesh, int32 Vertex, double FarM, int32 Column, double HalfW)
+	/** A carriageway vertex's across-road coordinate (#159), Offset -1 at the -R edge to +1 at the +R edge; see FOsdsMeshData::UV2. */
+	void SetAcrossUV(FOsdsMeshData& Mesh, int32 Vertex, double FarM, double Offset, double HalfW)
 	{
 		PadEdgeUVs(Mesh, Vertex + 1, FarM);
-		Mesh.UV2[Vertex] = FVector2D(0.5 + FOsdsRibbonStation::ColumnOffset(Column) * 0.5, HalfW);
+		Mesh.UV2[Vertex] = FVector2D(0.5 + Offset * 0.5, HalfW);
 	}
 	void SetEdgeUV(FOsdsMeshData& Mesh, int32 Vertex, double FarM, const FVector2D& InUV0, const FVector2D& InUV1)
 	{
@@ -714,53 +732,73 @@ int32 FOsdsTileBuild::NumTriangles() const
 	return N;
 }
 
-double FOsdsTileBuild::StandingHeightAt(const FVector2d& PointM, double NearM) const
+double FOsdsTileBuild::StandingHeightAt(const FVector2d& PointM, double NearM, bool* bOutRoad) const
 {
 	const FVector2d P(FMath::Clamp(PointM.X, 0.0, TileSizeM), FMath::Clamp(PointM.Y, 0.0, TileSizeM));
-	constexpr double CellM = 4.0, WindowM = 1.5; // the window: more than any walk or bank, less than a bridge's headroom
+	constexpr double WindowM = 1.5; // the window: more than any walk or bank, less than a bridge's headroom
 	if (!bStandReady)
 	{
 		bStandReady = true;
 		for (const EOsdsTileLayer Layer : { EOsdsTileLayer::Asphalt, EOsdsTileLayer::Concrete })
 		{
 			const FOsdsMeshData& M = Layers[static_cast<int32>(Layer)];
+			int32 Verge = 0;
 			for (int32 t = 0; t + 2 < M.Indices.Num(); t += 3)
 			{
+				while (VergeFaces.IsValidIndex(Verge) && VergeFaces[Verge].Y <= t) ++Verge;
+				const bool bVerge = VergeFaces.IsValidIndex(Verge) && t >= VergeFaces[Verge].X;
 				const int32 I0 = M.Indices[t];
 				if (M.Normals[I0].Z < 0.5) continue; // a face or an underside, not a top
-				const FVector3f A = FVector3f(FVector(M.Positions[I0]) * 0.01), B = FVector3f(FVector(M.Positions[M.Indices[t + 1]]) * 0.01), C = FVector3f(FVector(M.Positions[M.Indices[t + 2]]) * 0.01);
-				const int32 Index = StandTriangles.Add({ A, B, C });
-				const int32 X0 = FMath::FloorToInt(FMath::Min3(A.X, B.X, C.X) / CellM), X1 = FMath::FloorToInt(FMath::Max3(A.X, B.X, C.X) / CellM);
-				const int32 Y0 = FMath::FloorToInt(FMath::Min3(A.Y, B.Y, C.Y) / CellM), Y1 = FMath::FloorToInt(FMath::Max3(A.Y, B.Y, C.Y) / CellM);
-				for (int32 Y = Y0; Y <= Y1; ++Y) for (int32 X = X0; X <= X1; ++X) StandCells.Add(FIntPoint(X, Y), Index);
+				StandingTops.Add(FVector(M.Positions[I0]) * 0.01, FVector(M.Positions[M.Indices[t + 1]]) * 0.01, FVector(M.Positions[M.Indices[t + 2]]) * 0.01,
+					Layer == EOsdsTileLayer::Asphalt && !bVerge);
 			}
 		}
 	}
 	double Top = -1e9, Closest = NearM, Gap = 1e9;
-	auto Try = [&](double Z)
+	if (bOutRoad) *bOutRoad = false;
+	auto Try = [&](double Z, bool bRoad)
 	{
 		const double D = FMath::Abs(Z - NearM);
-		if (D <= WindowM) Top = FMath::Max(Top, Z);
+		if (D <= WindowM && Z > Top) { Top = Z; if (bOutRoad) *bOutRoad = bRoad; }
 		if (D < Gap) { Gap = D; Closest = Z; }
 	};
-	if (TerrainN > 0) Try(TerrainHeightAt(P));
-	for (auto It = StandCells.CreateConstKeyIterator(FIntPoint(FMath::FloorToInt(P.X / CellM), FMath::FloorToInt(P.Y / CellM))); It; ++It)
+	if (TerrainN > 0) Try(TerrainHeightAt(P), false);
+	StandingTops.ForEachAt(P, Try);
+	return Top > -1e8 ? Top : Closest;
+}
+
+void FOsdsTileBuild::FTops::Add(const FVector& P0, const FVector& P1, const FVector& P2, bool bRoad)
+{
+	const int32 Index = Triangles.Add({ FVector3f(P0), FVector3f(P1), FVector3f(P2), bRoad });
+	const int32 X0 = FMath::FloorToInt(FMath::Min3(P0.X, P1.X, P2.X) / CellM), X1 = FMath::FloorToInt(FMath::Max3(P0.X, P1.X, P2.X) / CellM);
+	const int32 Y0 = FMath::FloorToInt(FMath::Min3(P0.Y, P1.Y, P2.Y) / CellM), Y1 = FMath::FloorToInt(FMath::Max3(P0.Y, P1.Y, P2.Y) / CellM);
+	for (int32 Y = Y0; Y <= Y1; ++Y) for (int32 X = X0; X <= X1; ++X) Cells.Add(FIntPoint(X, Y), Index);
+}
+
+void FOsdsTileBuild::FTops::ForEachAt(const FVector2d& P, TFunctionRef<void(double, bool)> Visit) const
+{
+	for (auto It = Cells.CreateConstKeyIterator(FIntPoint(FMath::FloorToInt(P.X / CellM), FMath::FloorToInt(P.Y / CellM))); It; ++It)
 	{
-		const FStandTriangle& T = StandTriangles[It.Value()];
+		const FTriangle& T = Triangles[It.Value()];
 		const double Abx = T.B.X - T.A.X, Aby = T.B.Y - T.A.Y, Acx = T.C.X - T.A.X, Acy = T.C.Y - T.A.Y;
 		const double Det = Abx * Acy - Aby * Acx;
 		if (FMath::Abs(Det) < 1e-9) continue;
 		const double Px = P.X - T.A.X, Py = P.Y - T.A.Y;
 		const double U = (Px * Acy - Py * Acx) / Det, V = (Abx * Py - Aby * Px) / Det;
 		if (U < -1e-4 || V < -1e-4 || U + V > 1.0001) continue;
-		Try(T.A.Z + U * (T.B.Z - T.A.Z) + V * (T.C.Z - T.A.Z));
+		Visit(T.A.Z + U * (T.B.Z - T.A.Z) + V * (T.C.Z - T.A.Z), T.bRoad);
 	}
-	return Top > -1e8 ? Top : Closest;
 }
 
 double FOsdsTileBuild::TerrainHeightAt(const FVector2d& P) const
 {
 	if (TerrainN <= 0) return 0.0;
+	if (!PlantedTops.IsEmpty())
+	{
+		double Top = -1e9;
+		PlantedTops.ForEachAt(P, [&Top](double Z, bool) { Top = FMath::Max(Top, Z); });
+		if (Top > -1e8) return Top;
+	}
 	const double Cell = TileSizeM / TerrainN;
 	const double Gx = FMath::Clamp(P.X / Cell, 0.0, static_cast<double>(TerrainN));
 	const double Gy = FMath::Clamp(P.Y / Cell, 0.0, static_cast<double>(TerrainN));
@@ -791,6 +829,83 @@ namespace OsdsTileBuilder
 	{
 		// Ties keep the old split (10-01), so flat and gently even ground is unchanged.
 		return FMath::Abs(H00 - H11) + 0.05 < FMath::Abs(H10 - H01);
+	}
+
+	bool SeamRunOffAt(const FOsdsTileBuild& B, const FVector2d& P, double& OutZ)
+	{
+		const int32 N = B.TerrainN, Stride = N + 1;
+		if (N <= 0 || B.NaturalHeights.Num() != Stride * Stride) return false;
+		const double Side = B.TileSizeM, Cell = Side / N;
+		double EdgeZ = 0.0, Past = 0.0, Half = 0.0;
+		if (!B.Roads.OvalTopEdgeAt(P, EdgeZ, Past, Half)) return false;
+		const double Gx = FMath::Clamp(P.X / Cell, 0.0, static_cast<double>(N)), Gy = FMath::Clamp(P.Y / Cell, 0.0, static_cast<double>(N));
+		const int32 X = FMath::Min(static_cast<int32>(Gx), N - 1), Y = FMath::Min(static_cast<int32>(Gy), N - 1), I = Y * Stride + X;
+		auto G = [&](int32 K) { return static_cast<double>(B.NaturalHeights[K]); };
+		const double Natural = FMath::Lerp(FMath::Lerp(G(I), G(I + 1), Gx - X), FMath::Lerp(G(I + Stride), G(I + Stride + 1), Gx - X), Gy - Y);
+		double ShelfZ = 0.0, ShelfW = 0.0;
+		if (B.Roads.OvalShelfAt(P, ShelfZ, ShelfW)) { OutZ = Natural; return true; } // the shelf is in the source ground (ShelveOval)
+		// As the ground pass shapes it beside the racing ribbon, whose top edge the bundled surface is.
+		const FOsdsTransition& Row = OsdsTransitions::Get(EOsdsTransition::TrackRunoff);
+		const double Reach = SectionReach(Row, Half + RuralShoulderM, Cell), D = FMath::Max(Past - RuralShoulderM, 0.0);
+		OutZ = Natural;
+		if (D < Reach) OutZ = FMath::Lerp(RuralSection(D, EdgeZ - RuralShoulderDropM - OuterGapM, Natural, Row), Natural, SectionEndWeight(D, Reach));
+		return true;
+	}
+
+	/** Cells along a side of the fine terrain grid. */
+	int32 FineCells(const FOsdsTileData& Data, double Side)
+	{
+		return Data.Grid * FMath::Max(1, FMath::RoundToInt(Side / Data.Grid / FineCellTargetM));
+	}
+
+	bool ShelveOval(const FOsdsTileData& Source, double Side, FOsdsTileData& Out)
+	{
+		if (!OsdsTracks::OvalShelfOn() || !Source.IsValid() || Side <= 0.0) return false;
+		const double Started = FPlatformTime::Seconds();
+		double Lon = 0.0, Lat = 0.0;
+		OsdsGeo::TileToLonLat(FVector2d(Source.Id.X + 0.5, Source.Id.Y + 0.5), Lon, Lat);
+		const FOsdsTrack* Track = OsdsTracks::Near(Lon, Lat); // the oval FOsdsRoadNetwork::Build takes for this tile
+		FOsdsTrackFrame Frame;
+		if (!Track || !Track->bBanked || !OsdsTracks::MakeFrame(*Track, Source.Id, Side, Frame)) return false;
+		const double Reach = OsdsTracks::ShelfReachM(Frame);
+		if (!Frame.Bounds.ExpandBy(Reach).Intersect(FBox2d(FVector2d::ZeroVector, FVector2d(Side, Side)))) return false;
+		const TSharedPtr<const FOsdsTrackSurface> Surface = OsdsTracks::SurfaceFor(Frame);
+		if (!Surface.IsValid()) return false;
+		// On the fine grid: a source cell is 8 to 17 m, wider than the level strip. The same heights between its points as before.
+		const int32 N = FineCells(Source, Side), Stride = N + 1;
+		constexpr int32 Block = 8; // cells looked at together: most of a tile is far from the wall
+		const double Cell = Side / N;
+		TArray<float> Heights;
+		int32 Raised = 0;
+		for (int32 Bj = 0; Bj <= N; Bj += Block)
+		for (int32 Bi = 0; Bi <= N; Bi += Block)
+		{
+			const int32 I1 = FMath::Min(Bi + Block, Stride), J1 = FMath::Min(Bj + Block, Stride);
+			double Dist = 0.0;
+			FVector2d Out2;
+			if (!Frame.Nearest(FVector2d(Bi + I1 - 1, Bj + J1 - 1) * (0.5 * Cell), Dist, Out2) || Dist > Reach + 0.75 * Block * Cell) continue;
+			for (int32 j = Bj; j < J1; ++j)
+			for (int32 i = Bi; i < I1; ++i)
+			{
+				const double Ground = Source.HeightAtUnit(FVector2d(static_cast<double>(i) / N, static_cast<double>(j) / N));
+				double Z = 0.0;
+				if (!OsdsTracks::ShelfGroundAt(Frame, *Surface, FVector2d(i, j) * Cell, Ground, Z)) continue;
+				if (Heights.IsEmpty())
+				{
+					Heights.SetNumUninitialized(Stride * Stride);
+					for (int32 y = 0; y <= N; ++y)
+					for (int32 x = 0; x <= N; ++x) Heights[y * Stride + x] = static_cast<float>(Source.HeightAtUnit(FVector2d(static_cast<double>(x) / N, static_cast<double>(y) / N)));
+				}
+				Heights[j * Stride + i] = static_cast<float>(Z);
+				++Raised;
+			}
+		}
+		if (!Raised) return false;
+		Out = Source;
+		Out.Grid = N;
+		Out.Heights = MoveTemp(Heights);
+		UE_LOG(LogTemp, Display, TEXT("OSDS tile %s: the source ground takes %s's oval (level outside its wall, never over its track): %d points, %.1f ms"), *OsdsTileName(Source.Id), *Track->Id, Raised, (FPlatformTime::Seconds() - Started) * 1000.0);
+		return true;
 	}
 
 	int32 LimitBankSlopes(TArray<float>& Heights, const TArray<float>& Natural, int32 N, double Cell, const TBitArray<>* Held)
@@ -876,6 +991,59 @@ namespace OsdsTileBuilder
 		return Out;
 	}
 
+	FOsdsBorderCheck CheckBorder(const FOsdsTileBuild& A, const FOsdsTileBuild& B)
+	{
+		FOsdsBorderCheck Out;
+		const FIntPoint Step = B.Tile - A.Tile;
+		if (FMath::Abs(Step.X) + FMath::Abs(Step.Y) != 1) return Out;
+		const double Side = A.TileSizeM;
+		const FVector2d Shift(Step.X * Side, Step.Y * Side); // from B's metres to A's
+		TArray<FOsdsSeamEnd> Ours = NeighbourContracts(B.Tile, Side, [&A](const FIntPoint& T) -> const FOsdsTileBuild* { return T == A.Tile ? &A : nullptr; });
+		for (FOsdsSeamEnd& End : Ours) End.P += Shift;
+		const TArray<FOsdsSeamEnd> Theirs = NeighbourContracts(A.Tile, Side, [&B](const FIntPoint& T) -> const FOsdsTileBuild* { return T == B.Tile ? &B : nullptr; });
+		Out.Ends = FOsdsRoadNetwork::CheckSeams(Ours, Theirs);
+
+		// A height of one tile's road against what the other draws at P (its own metres): its road on that level, else its ground.
+		// An edge over the other's ground may lie proud of it, as a road's edge does everywhere; ground over the road is a fault.
+		auto Against = [&](const FOsdsTileBuild& Other, const FVector2d& P, double Z, bool bEnd)
+		{
+			constexpr double LevelM = 1.5; // StandingHeightAt's window
+			FOsdsRoadHit Hit;
+			double Gap = 0.0;
+			if (Other.Roads.FindCarriageway(P, Hit, INDEX_NONE, 0.0, MIN_int32, Z, LevelM, LevelM)) Gap = FMath::Abs(Hit.Height - Z);
+			else if (Other.TerrainN > 0)
+			{
+				const double Ground = Other.TerrainHeightAt(P) - Z;
+				Gap = bEnd ? FMath::Abs(Ground) : FMath::Max(0.0, Ground);
+			}
+			if (Gap > Out.WorstLooseM) { Out.WorstLooseM = Gap; Out.WorstLooseP = &Other == &A ? P : P + Shift; }
+		};
+		for (const FOsdsSeamEnd& End : Out.Ends.AloneOwn) Against(B, End.P - Shift, End.HC, true);
+		for (const FOsdsSeamEnd& End : Out.Ends.AloneNeighbour) Against(A, End.P, End.HC, true);
+		Out.Alone = Out.Ends.AloneOwn.Num() + Out.Ends.AloneNeighbour.Num();
+
+		const FBox2d Tile(FVector2d::ZeroVector, FVector2d(Side, Side));
+		auto Along = [&](const FOsdsTileBuild& From, const FOsdsTileBuild& Other, const FVector2d& ToOther)
+		{
+			for (const FOsdsRibbon& Ribbon : From.Roads.Ribbons)
+			for (const FOsdsRibbonStation& St : Ribbon.St)
+			{
+				// A road that ends on an edge is met by its ends; its last metres may hang over at a slant.
+				if ((Ribbon.bStartOnBoundary && St.S - Ribbon.St[0].S < 15.0) || (Ribbon.bEndOnBoundary && Ribbon.St.Last().S - St.S < 15.0)) continue;
+				for (const int32 c : { 0, 4 })
+				{
+					const FVector2d P = St.C + St.R * (FOsdsRibbonStation::ColumnOffset(c) * St.HalfW) + ToOther;
+					if (!Tile.IsInside(P)) continue;
+					++Out.Over;
+					Against(Other, P, St.Column(c), false);
+				}
+			}
+		};
+		Along(A, B, FVector2d::ZeroVector - Shift);
+		Along(B, A, Shift);
+		return Out;
+	}
+
 	/**
 	 * Concrete or asphalt, from the zoom-14 aerial photograph under the carriageway (generative-realism
 	 * loop 3): portland-cement concrete photographs light and grey from above (sRGB about 150-210),
@@ -915,8 +1083,8 @@ namespace OsdsTileBuilder
 		return true;
 	}
 
-	/** A carriageway's vertices in the asphalt layer: five per station from FirstVertex. */
-	struct FRibbonVerts { int32 Ribbon = 0; int32 FirstVertex = 0; int32 Stations = 0; };
+	/** A carriageway's vertices in the asphalt layer: Columns per station from FirstVertex (five; nine on an oval's ground). */
+	struct FRibbonVerts { int32 Ribbon = 0; int32 FirstVertex = 0; int32 Stations = 0; int32 Columns = 5; };
 
 	/**
 	 * What a tyre stands on, per face of the asphalt and the concrete layer (FOsdsTileBuild::AsphaltSurface,
@@ -956,9 +1124,9 @@ namespace OsdsTileBuilder
 				// The map's concrete road is drawn as concrete (the asphalt shader's alpha 0.85), unless it is a track.
 				if (T == EOsdsSurfaceType::ConcreteTined && bColours && !Ribbon.bTrack)
 				{
-					for (int32 c = 0; c < 5; ++c)
+					for (int32 c = 0; c < RV.Columns; ++c)
 					{
-						FLinearColor& V = Asphalt.Colors[RV.FirstVertex + i * 5 + c];
+						FLinearColor& V = Asphalt.Colors[RV.FirstVertex + i * RV.Columns + c];
 						if (V.A > 0.95f && V.R < 0.5f) V.A = 0.85f;
 					}
 				}
@@ -979,10 +1147,10 @@ namespace OsdsTileBuilder
 				{
 					const int32 Mid = (Lo + Hi) / 2;
 					if (V < RibbonVerts[Mid].FirstVertex) Hi = Mid - 1;
-					else if (V >= RibbonVerts[Mid].FirstVertex + RibbonVerts[Mid].Stations * 5) Lo = Mid + 1;
+					else if (V >= RibbonVerts[Mid].FirstVertex + RibbonVerts[Mid].Stations * RibbonVerts[Mid].Columns) Lo = Mid + 1;
 					else { Found = Mid; break; }
 				}
-				const EOsdsSurfaceType Mapped = Found != INDEX_NONE ? static_cast<EOsdsSurfaceType>(StationType[Found][(V - RibbonVerts[Found].FirstVertex) / 5])
+				const EOsdsSurfaceType Mapped = Found != INDEX_NONE ? static_cast<EOsdsSurfaceType>(StationType[Found][(V - RibbonVerts[Found].FirstVertex) / RibbonVerts[Found].Columns])
 					: EOsdsSurfaceType::DenseAsphalt;
 				const bool bLoose = Mapped == EOsdsSurfaceType::Gravel || Mapped == EOsdsSurfaceType::Dirt || Mapped == EOsdsSurfaceType::Grass;
 				if (Col.R > 0.5f) T = bLoose ? Mapped : EOsdsSurfaceType::Gravel;
@@ -1019,9 +1187,12 @@ namespace OsdsTileBuilder
 		return Out;
 	}
 
-	TSharedRef<FOsdsTileBuild> Build(const FOsdsTileData& Data, double TileSizeM, const TArray<FOsdsSeamEnd>& NeighbourEnds, const FOsdsAerialImage* Aerial, const FOsdsAerialImage* RoofPhoto)
+	TSharedRef<FOsdsTileBuild> Build(const FOsdsTileData& Source, double TileSizeM, const TArray<FOsdsSeamEnd>& NeighbourEnds, const FOsdsAerialImage* Aerial, const FOsdsAerialImage* RoofPhoto)
 	{
 		const double Started = FPlatformTime::Seconds();
+		// Beside a banked oval the source ground itself is raised to its wall, before a road, a building or a stand reads it.
+		FOsdsTileData Shelved;
+		const FOsdsTileData& Data = ShelveOval(Source, TileSizeM, Shelved) ? Shelved : Source;
 		TSharedRef<FOsdsTileBuild> Out = MakeShared<FOsdsTileBuild>();
 		FOsdsTileBuild& B = *Out;
 		B.Tile = Data.Id;
@@ -1072,7 +1243,11 @@ namespace OsdsTileBuilder
 			// surface stays 5 cm over that shared ground, lifted on a 15 m ease along the road. Not at a
 			// road's own seam ends (their contract) and not where another road joins or crosses within
 			// 2 m (the junction made the two one surface: lifting one apart broke a Miami crossing).
-			const int32 SeamN = Data.Grid * FMath::Max(1, FMath::RoundToInt(Side / Data.Grid / FineCellTargetM));
+			// On a banked oval the ground on the seam is held against the oval's surface there, not against the road's height up
+			// to a cell and a half further down the bank: the shelf outside the wall is as high as the top edge, and measured
+			// from lower down it lifted Kansas's lap 0.43 m off the oval (4.3). A column that hangs out over the seam meets this
+			// tile's ground on the seam only, so it is held there too: with the low side out, a lap 4.7 m over would rise 0.7 m.
+			const int32 SeamN = FineCells(Data, Side);
 			const double Band = 1.5 * Side / FMath::Max(SeamN, 1);
 			for (int32 r = 0; r < B.Roads.Ribbons.Num(); ++r)
 			{
@@ -1101,8 +1276,21 @@ namespace OsdsTileBuilder
 						if (FMath::Min(DX, DY) > Band) continue;
 						FVector2d Q = P;
 						if (DX <= DY) Q.X = P.X < Side - P.X ? 0.0 : Side; else Q.Y = P.Y < Side - P.Y ? 0.0 : Side;
-						const double Ground = FMath::Max(Data.HeightAtUnit(Q / Side), Data.HeightAtUnit(FVector2d(FMath::Clamp(P.X, 0.0, Side), FMath::Clamp(P.Y, 0.0, Side)) / Side));
-						const double Lift = Ground + 0.05 - St.Height(L);
+						Q = FVector2d(FMath::Clamp(Q.X, 0.0, Side), FMath::Clamp(Q.Y, 0.0, Side)); // past a corner: the corner
+						double RoadAtQ = St.Height(L), ClearM = 0.05;
+						if ((Ribbon.bTrack || Ribbon.bOnOval) && !St.bBridge)
+						{
+							double ZP = 0.0, WP = 0.0, ZQ = 0.0, WQ = 0.0;
+							// From 0.9 a ribbon is on the oval's surface, or within a tenth of its own height off it (TakeOvalAgain starts there).
+							if (B.Roads.OvalTakeAt(Ribbon, P, ZP, WP) && WP >= 0.9 && B.Roads.OvalTakeAt(Ribbon, Q, ZQ, WQ) && WQ >= 0.9)
+							{
+								RoadAtQ += ZQ - ZP;
+								ClearM = 0.02; // a seam section's own clearance (SeamClearM); the shelf lies 3 cm under the top edge
+							}
+						}
+						double Over = Data.HeightAtUnit(Q / Side) - RoadAtQ;
+						if (FMath::Min(DX, DY) >= 0.0) Over = FMath::Max(Over, Data.HeightAtUnit(P / Side) - St.Height(L));
+						const double Lift = Over + ClearM;
 						if (Lift > Need[k]) { Need[k] = Lift; bAny = true; }
 					}
 				}
@@ -1137,6 +1325,18 @@ namespace OsdsTileBuilder
 		B.Roads.CollectSeamEnds(B.SeamEnds);
 		const FOsdsRoadNetwork& Roads = B.Roads;
 		B.StreetFrontM = PaveStreetFronts(Data, Roads, Side, B.Mask);
+		// The Seam Web would cut a surface it does not know: with it no median is raised, its strip only gets its cover below.
+		if (OsdsMedians::IsOn())
+		{
+			const double FoundM = OsdsMedians::Find(B.Roads, Data, Side, [&](const FVector2d& P)
+			{
+				const int32 X = FMath::Clamp(FMath::FloorToInt(P.X / Side * Water.Size), 0, Water.Size - 1);
+				const int32 Y = FMath::Clamp(FMath::FloorToInt(P.Y / Side * Water.Size), 0, Water.Size - 1);
+				return Water.Bits[Y * Water.Size + X] != 0;
+			});
+			if (!bWeb) B.MedianSideM = FoundM;
+			if (B.MedianSideM > 0.0) { UE_LOG(LogTemp, Display, TEXT("OSDS tile %d,%d: %.0f m of road side with a raised median"), Data.Id.X, Data.Id.Y, B.MedianSideM); }
+		}
 		// Parking lots and yards: from the map and the sharp photograph.
 		if (OsdsGroundLots::IsOn())
 		{
@@ -1149,9 +1349,14 @@ namespace OsdsTileBuilder
 			UE_LOG(LogTemp, Log, TEXT("Tile %s lots: %d mapped, %.1f %% of the tile paved%s"), *OsdsTileName(Data.Id), Place.Bays.Num(), Share * 100.0, bSharp ? TEXT("") : TEXT(" (no sharp photograph yet)"));
 		}
 
+		if (bWeb && OsdsMedians::IsOn())
+		{
+			B.MedianCoverM = OsdsMedians::Cover(B.Roads, B.Mask, OsdsGroundMask::Size, Side);
+			if (B.MedianCoverM > 0.0) { UE_LOG(LogTemp, Display, TEXT("OSDS tile %d,%d: %.0f m of road side along a flush median, mown or paved"), Data.Id.X, Data.Id.Y, B.MedianCoverM); }
+		}
+
 		// ---------------------------------------------------------------- terrain grid
-		const int32 Upsample = FMath::Max(1, FMath::RoundToInt(Side / Data.Grid / FineCellTargetM));
-		const int32 N = Data.Grid * Upsample;
+		const int32 N = FineCells(Data, Side);
 		const double Cell = Side / N;
 		B.TerrainN = N;
 		const int32 Stride = N + 1;
@@ -1291,8 +1496,6 @@ namespace OsdsTileBuilder
 
 		// Road conditioning: ground under every paved footprint sits just below it.
 		const double EdgeReach = 1.42 * Cell; // a ground cell's diagonal
-		// Every road within this distance of a vertex is found (GatherSegments' bins); beyond it, only some.
-		constexpr double SearchM = 22.0;
 		TArray<TPair<int32, int32>> Segments;
 		TBitArray<> UnderRoad(false, Stride * Stride); // the ground that carries a road, its shoulder and the cell beside it
 		for (int32 j = 0; j <= N; ++j)
@@ -1327,9 +1530,16 @@ namespace OsdsTileBuilder
 			// ... and out to a ground cell's diagonal past the edge (at the edge's height), so that no
 			// ground triangle touching a lane rises over it.
 			double EdgeCap = TNumericLimits<double>::Max();
+			// Under a raised median the ground follows the line from one paved edge to the other, whatever the elevation
+			// model has there (a garage ramp's mouth lay as a 2 m pit in Michigan Avenue's).
+			double MedianZ = TNumericLimits<double>::Max();
 			double BestWeight = 0.0, BestTarget = H;
 
 			const double Natural = H;
+			// Outside a banked oval's top edge the source ground is the oval's shelf already (ShelveOval): the track's own
+			// run-off shapes nothing there. Another road's ground still does, and no ground stands over a road (the caps below).
+			double ShelfZ = 0.0, ShelfW = 0.0;
+			const bool bShelf = Roads.OvalShelfAt(P, ShelfZ, ShelfW);
 			double SectionDist = TNumericLimits<double>::Max(), SectionTarget = H;
 			auto Consider = [&](double AbsL, double HalfW, double Outer, double Lowest, double OuterH, double Along, const FOsdsTransition* Transition = nullptr, bool bUnpaved = false)
 			{
@@ -1338,7 +1548,7 @@ namespace OsdsTileBuilder
 				// it the search finds a road only where a bin happens to hold it, so a section reaching further
 				// stopped on the bins' staircase, a saw-tooth ridge along the bank (Laguna Seca's run-off, 20 m
 				// past a 7.7 m edge, 2026-12-12).
-				const double Reach = Transition ? FMath::Min(Transition->ReachM, SearchM - Outer - Cell) : 0.0;
+				const double Reach = Transition ? SectionReach(*Transition, Outer, Cell) : 0.0;
 				if (Transition && AbsL > Outer && Along <= 0.0 && AbsL - Outer < Reach)
 				{
 					const double D = AbsL - Outer;
@@ -1347,8 +1557,7 @@ namespace OsdsTileBuilder
 						SectionDist = D;
 						// The far end blends back to the natural ground, so a cut into a steep hill or a
 						// fill over a deep valley never ends in a cliff at the edge of the search.
-						const double EndFade = FMath::Min(SectionEndFadeM, Reach);
-						const double EndW = Smooth01((D - (Reach - EndFade)) / FMath::Max(EndFade, 1e-3));
+						const double EndW = SectionEndWeight(D, Reach);
 						const double Base = OuterH - OuterGapM;
 						// Gravel roads meet the existing verge with cut and fill where needed.
 						// Creating a ditch even in flat source terrain dug a trough across the Princeton Road pull-off.
@@ -1426,12 +1635,20 @@ namespace OsdsTileBuilder
 					const double Lowest = FMath::Min(Roads.LowestSurface(Seg.Key, Seg.Value), Roads.LowestSurface(Seg.Key, Seg.Value + 1));
 					const bool bRural = !Ribbon.bService && Ribbon.Sides[SideIndex].Edge.IsValidIndex(Seg.Value)
 						&& Ribbon.Sides[SideIndex].Edge[Seg.Value] == EOsdsRoadEdge::Rural && !Ribbon.Sides[SideIndex].Cut[Seg.Value];
-					Consider(FMath::Abs(Hit.Lateral), Hit.HalfW, Outer, Lowest, OuterH, Along,
+					if (!(bShelf && Ribbon.bTrack && FMath::Abs(Hit.Lateral) > Outer)) Consider(FMath::Abs(Hit.Lateral), Hit.HalfW, Outer, Lowest, OuterH, Along,
 						bRural ? &OsdsTransitions::Get(OsdsTransitions::For(EOsdsRoadEdge::Rural, Ribbon)) : nullptr, Ribbon.bUnpaved);
 					if (Along <= 0.0 && FMath::Abs(Hit.Along) <= 1.2)
 					{
 						if (FMath::Abs(Hit.Lateral) <= Hit.HalfW) RoadCap = FMath::Min(RoadCap, Hit.Height - UnderDepthM);
 						else if (FMath::Abs(Hit.Lateral) <= Hit.HalfW + EdgeReach) EdgeCap = FMath::Min(EdgeCap, Hit.Height - UnderDepthM);
+						const FOsdsRibbonSide& MS = Ribbon.Sides[SideIndex];
+						const double Off = FMath::Abs(Hit.Lateral) - Hit.HalfW;
+						if (Off > 0.0 && MS.MedianAt(Seg.Value) > 0.0 && MS.MedianAt(Seg.Value + 1) > 0.0)
+						{
+							const double Gap = FMath::Lerp(MS.MedianAt(Seg.Value), MS.MedianAt(Seg.Value + 1), Hit.T);
+							const double Far = FMath::Lerp(static_cast<double>(MS.MedianFarH[Seg.Value]), static_cast<double>(MS.MedianFarH[Seg.Value + 1]), Hit.T);
+							if (Off <= 0.5 * Gap + 0.5 * Cell && Off < Gap) MedianZ = FMath::Min(MedianZ, OsdsMedians::LineAt(Hit.Height, Far, Gap, Off) + OsdsMedians::TopM - OsdsMedians::GroundUnderM);
+						}
 					}
 					else if ((bFirst || bLast) && Along > 0.0 && Along <= EdgeReach && FMath::Abs(Hit.Lateral) <= Hit.HalfW + EdgeReach)
 					{
@@ -1457,6 +1674,8 @@ namespace OsdsTileBuilder
 				H = FMath::Lerp(H, ApronZ - ApronUnderM, ApronW);
 				if (ApronW >= 0.5) { UnderRoad[K] = true; EdgeCap = TNumericLimits<double>::Max(); }
 			}
+			if (bShelf && ShelfW >= 0.5) UnderRoad[K] = true; // no bank is cut back into the shelf from under the track
+			if (MedianZ < TNumericLimits<double>::Max() && !bInside) { H = MedianZ; UnderRoad[K] = true; }
 			H = FMath::Min(H, RoadCap);
 			// The lower lane wins where two carriageways' footprints overlap within a cell (a motorway's
 			// two directions at different heights, a ramp, a driveway): ground over a lane stops a car,
@@ -1536,7 +1755,7 @@ namespace OsdsTileBuilder
 		// ---------------------------------------------------------------- water
 		{
 			FOsdsMeshData& Mesh = B.Layer(EOsdsTileLayer::Water);
-			const int32 WaterStep = Upsample; // coarse cells
+			const int32 WaterStep = FMath::Max(1, N / Source.Grid); // the source's own cells (a shelved tile's grid is the fine one)
 			B.WaterCells = Bodies.Num() > 0 ? FMath::DivideAndRoundUp(N, WaterStep) : 0;
 			B.WaterLevels.Init(-1.0e6f, B.WaterCells * B.WaterCells);
 			for (int32 j = 0; j < N; j += WaterStep)
@@ -1607,11 +1826,11 @@ namespace OsdsTileBuilder
 		bool bTrackSurfaceKnown = false, bTrackConcrete = false;
 		const FOsdsTrack* TrackHere = nullptr;
 		TSharedPtr<const FOsdsTrackRubberMap, ESPMode::ThreadSafe> RubberHere;
-		// Each carriageway's vertices (five per station), for the tyres' surface per face (FOsdsTileBuild::AsphaltSurface).
+		// Each carriageway's vertices, for the tyres' surface per face (FOsdsTileBuild::AsphaltSurface).
 		TArray<FRibbonVerts> RibbonVerts;
 		int32 ConcreteRibbons = 0;
 		const TArray<bool> ConcreteSeen = ConcretePavements(Roads.Ribbons, FIntPoint(Data.Id.X, Data.Id.Y), TileSizeM, Aerial);
-		struct FPendingRun { TArray<FSection> Run; EOsdsRoadEdge Edge; int32 SideIndex; double Sign; bool bCutStart; bool bCutEnd; bool bConcrete = false; };
+		struct FPendingRun { TArray<FSection> Run; EOsdsRoadEdge Edge; int32 SideIndex; double Sign; bool bCutStart; bool bCutEnd; bool bConcrete = false; bool bMedian = false; };
 		TArray<FPendingRun> PendingRuns;
 		for (int32 r = 0; r < Roads.Ribbons.Num(); ++r)
 		{
@@ -1621,12 +1840,27 @@ namespace OsdsTileBuilder
 			// Carriageway: five columns across (edges, quarter points, centre).
 			TArray<FVector2d> Cols[5];
 			FOsdsRoadNetwork::BuildRibbonColumns(Ribbon, Cols);
+			// On a banked oval's ground (osds.World.OvalRules) nine, the extra ones on the oval's one surface: with
+			// 3 m and more between columns, a chord across the 4 m rounding below the bottom edge stands up to 12 cm
+			// proud of it. The lap too: its own edge can lie a metre or two below the mapped one.
+			bool bDense = false;
+			for (int32 i = 0; i < NS && !bDense; ++i) for (int32 c = 0; c < 5 && !bDense; c += 2) bDense = Roads.OvalGround(Cols[c][i]) >= 0;
+			const int32 NC = bDense ? 9 : 5;
+			auto ColOffset = [NC](int32 k) { return 2.0 * k / (NC - 1) - 1.0; }; // -1 the -R edge .. +1 the +R edge
 			TArray<TArray<FVector>> Rows;
 			Rows.SetNum(NS);
 			for (int32 i = 0; i < NS; ++i)
 			{
 				const FOsdsRibbonStation& St = Ribbon.St[i];
-				for (int32 c = 0; c < 5; ++c) Rows[i].Add(Cm(Cols[c][i], St.Column(c)));
+				for (int32 k = 0; k < NC; ++k)
+				{
+					const int32 c = bDense ? k / 2 : k;
+					if (!bDense || k % 2 == 0) { Rows[i].Add(Cm(Cols[c][i], St.Column(c))); continue; }
+					const FVector2d Mid = 0.5 * (Cols[c][i] + Cols[c + 1][i]);
+					double MidZ = 0.5 * (St.Column(c) + St.Column(c + 1)), TakeZ = 0.0, TakeW = 0.0;
+					if (!St.bBridge && Roads.OvalTakeAt(Ribbon, Mid, TakeZ, TakeW)) MidZ = FMath::Lerp(MidZ, TakeZ, TakeW);
+					Rows[i].Add(Cm(Mid, MidZ));
+				}
 				for (const FVector& P : Rows[i]) B.CarriagewayPoints.Add(P);
 			}
 			// Vertex colour R: gravel (the asphalt shader's rural-shoulder gravel) on an unpaved road.
@@ -1636,31 +1870,32 @@ namespace OsdsTileBuilder
 			const bool bConcrete = ConcreteSeen[r];
 			if (bConcrete && ++ConcreteRibbons == 1) UE_LOG(LogTemp, Display, TEXT("Concrete pavement read from the aerial: tile %d_%d %s %s"), Data.Id.X, Data.Id.Y, *Ribbon.Class, *Ribbon.Name);
 			EmitStrip(Asphalt, Rows, { FVector::UpVector }, FLinearColor(Ribbon.bUnpaved ? 1.f : 0.f, 0.f, 0.f, bConcrete ? 0.85f : 1.f), true); // alpha 0.85: concrete (channels.json)
-			if (Asphalt.Positions.Num() == FirstVertex + NS * 5) RibbonVerts.Add({ r, FirstVertex, NS });
+			if (Asphalt.Positions.Num() == FirstVertex + NS * NC) RibbonVerts.Add({ r, FirstVertex, NS, NC });
 			if (bWeb)
 			{
-				OsdsSeamWeb::FSpan Span{ EOsdsTileLayer::Asphalt, FirstIndex, Asphalt.Indices.Num(), EKind::Ribbon, r, Ribbon.Rank, FirstVertex, 5, NS };
+				OsdsSeamWeb::FSpan Span{ EOsdsTileLayer::Asphalt, FirstIndex, Asphalt.Indices.Num(), EKind::Ribbon, r, Ribbon.Rank, FirstVertex, NC, NS };
 				for (const FOsdsRibbonStation& St : Ribbon.St) Span.DeckRows.Add(St.bBridge);
 				Web.Add(MoveTemp(Span));
 			}
 			// Broken edges (#129): how far each carriageway vertex is inside its nearer edge, and what lies beyond.
 			for (int32 i = 0; i < NS; ++i)
 			{
-				for (int32 c = 0; c < 5; ++c)
+				for (int32 k = 0; k < NC; ++k)
 				{
-					const int32 SideIndex = c < 2 ? 0 : 1;
+					const double Off = ColOffset(k);
+					const int32 SideIndex = Off < 0.0 ? 0 : 1;
 					const EOsdsRoadEdge Edge = Ribbon.Sides[SideIndex].Edge[i];
-					const double Wide = Edge == EOsdsRoadEdge::Rural ? RuralShoulderM : (Edge == EOsdsRoadEdge::Town ? TownEdgeM : 0.0);
-					const double Past = (FMath::Abs(FOsdsRibbonStation::ColumnOffset(c)) - 1.0) * Ribbon.St[i].HalfW;
-					SetEdgeUV(Asphalt, FirstVertex + i * 5 + c, EdgeFarInM, FVector2D(Past, Wide),
+					const double Wide = Edge == EOsdsRoadEdge::Rural ? RuralShoulderM : (Edge == EOsdsRoadEdge::Town && Ribbon.Sides[SideIndex].MedianAt(i) <= 0.0 ? TownEdgeM : 0.0);
+					const double Past = (FMath::Abs(Off) - 1.0) * Ribbon.St[i].HalfW;
+					SetEdgeUV(Asphalt, FirstVertex + i * NC + k, EdgeFarInM, FVector2D(Past, Wide),
 						FVector2D(SectionAt(Ribbon, i, SideIndex).Break, Edge == EOsdsRoadEdge::Rural && !Ribbon.bUnpaved ? 1.0 : 0.0));
-					SetAcrossUV(Asphalt, FirstVertex + i * 5 + c, EdgeFarInM, c, Ribbon.St[i].HalfW);
+					SetAcrossUV(Asphalt, FirstVertex + i * NC + k, EdgeFarInM, Off, Ribbon.St[i].HalfW);
 				}
 			}
 			// A race track's surface (the asphalt shader): alpha 0.5 for racing asphalt, 0.25 for a
 			// concrete track (Bristol, Dover), 1 on every road; B the rubbered-in groove across the width, darkest a little
 			// inside the middle on the racing surface, a light trace down a pit lane.
-			if (Ribbon.bTrack && Asphalt.Positions.Num() == FirstVertex + NS * 5)
+			if (Ribbon.bTrack && Asphalt.Positions.Num() == FirstVertex + NS * NC)
 			{
 				if (!bTrackSurfaceKnown)
 				{
@@ -1700,9 +1935,9 @@ namespace OsdsTileBuilder
 						OsdsGeo::TileToLonLat(FVector2d(Data.Id.X, Data.Id.Y) + Ribbon.St[i].C / Side, SLon, SLat);
 						RubberHere->Nearest(SLon, SLat, LineAt, OffsetMid);
 					}
-					for (int32 c = 0; c < 5; ++c)
+					for (int32 k = 0; k < NC; ++k)
 					{
-						const int32 V = FirstVertex + i * 5 + c;
+						const int32 V = FirstVertex + i * NC + k;
 						if (LineAt != INDEX_NONE)
 						{
 							double VLon = 0.0, VLat = 0.0, Offset = OffsetMid;
@@ -1721,24 +1956,85 @@ namespace OsdsTileBuilder
 						// No line (a pit lane, a track without a course): the groove sits toward the driver's left of
 						// the middle on a one-way ribbon (the inside line of an oval run counter-clockwise), mirrored
 						// when it runs against. G 0 tells the shader to draw B as it is.
-						const int32 Col = Ribbon.St[i].Travel < 0 ? 4 - c : c;
-						Asphalt.Colors[V] = FLinearColor(0.f, 0.f, Ribbon.bPit ? 0.25f * Groove[Col] : Groove[Col], Surface);
+						const double At = 2.0 * (Ribbon.St[i].Travel < 0 ? -ColOffset(k) : ColOffset(k)) + 2.0; // 0 .. 4
+						const int32 G0 = FMath::Clamp(FMath::FloorToInt(At + 1e-6), 0, 4), G1 = FMath::Min(G0 + 1, 4);
+						const float Rubbered = FMath::Lerp(Groove[G0], Groove[G1], FMath::Clamp(static_cast<float>(At - G0), 0.f, 1.f));
+						Asphalt.Colors[V] = FLinearColor(0.f, 0.f, Ribbon.bPit ? 0.25f * Rubbered : Rubbered, Surface);
 					}
 				}
 			}
 
-			// Open ends inside the tile get a skirt so a dead end never shows a gap.
+			// The paved apron inside an oval's bottom edge (osds.World.OvalApron): on from the lap's own edge at the one surface's
+			// height, in the lap's own surface kind (vertex alpha, which the tyres read too). It is recorded before every shoulder,
+			// so the Seam Web lays it over the lap's own and under pit roads and streets, which cut it at their edges.
+			if (const double ApronM = bWeb && Roads.bOneGround && Ribbon.bTrack && !Ribbon.bPit && !Ribbon.bYieldsToOval ? OsdsTracks::OvalApronM() : 0.0;
+				ApronM > 0.0 && Roads.GetOvalFrame() && Asphalt.Positions.Num() == FirstVertex + NS * NC)
+			{
+				constexpr int32 ApronColumns = 7; // a metre each: the bank rounds off to level over the first four
+				TArray<TArray<FVector>> Apron;
+				TArray<float> Kind;
+				auto Flush = [&]()
+				{
+					if (Apron.Num() >= 2)
+					{
+						const int32 ApronVertex = Asphalt.Positions.Num(), ApronIndex = Asphalt.Indices.Num();
+						EmitStrip(Asphalt, Apron, { FVector::UpVector }, FLinearColor(0.f, 0.f, 0.f, 0.5f), true);
+						if (Asphalt.Positions.Num() == ApronVertex + Apron.Num() * ApronColumns)
+						{
+							for (int32 V = ApronVertex; V < Asphalt.Positions.Num(); ++V)
+							{
+								const int32 Column = (V - ApronVertex) % ApronColumns;
+								Asphalt.Colors[V].A = Kind[(V - ApronVertex) / ApronColumns];
+								SetEdgeUV(Asphalt, V, EdgeFarInM, FVector2D(ApronM * (static_cast<double>(Column) / (ApronColumns - 1) - 1.0), 0.0), FVector2D::ZeroVector);
+							}
+						}
+						Web.Add({ EOsdsTileLayer::Asphalt, ApronIndex, Asphalt.Indices.Num(), EKind::Side, INDEX_NONE, 0, ApronVertex, ApronColumns, Apron.Num() });
+					}
+					Apron.Reset();
+					Kind.Reset();
+				};
+				for (int32 i = 0; i < NS; ++i)
+				{
+					const FOsdsRibbonStation& St = Ribbon.St[i];
+					double Dist = 0.0;
+					FVector2d OutN;
+					const bool bNearLoop = !St.bBridge && Roads.GetOvalFrame()->Nearest(St.C, Dist, OutN);
+					const double Facing = bNearLoop ? FVector2d::DotProduct(St.R, OutN) : 0.0;
+					const int32 k = Facing > 0.0 ? 0 : NC - 1; // the lap's inside edge
+					const FVector2d Edge = FVector2d(Rows[i][k]) * 0.01, Inward = St.R * (Facing > 0.0 ? -1.0 : 1.0);
+					TArray<FVector> Row;
+					if (FMath::Abs(Facing) > 0.7 && FMath::Abs(OsdsTracks::InFromBottomEdge(*Roads.GetOvalFrame(), Edge)) < 1.5) // on the oval's own edge (estimate)
+					{
+						Row.Add(Rows[i][k]);
+						for (int32 c = 1; c < ApronColumns; ++c)
+						{
+							double ApronZ = 0.0, ApronW = 0.0;
+							const FVector2d P = Edge + Inward * (ApronM * c / (ApronColumns - 1));
+							if (!Roads.OvalTakeAt(Ribbon, P, ApronZ, ApronW) || ApronW < 0.999) break;
+							Row.Add(Cm(P, ApronZ));
+						}
+					}
+					if (Row.Num() != ApronColumns) { Flush(); continue; }
+					Apron.Add(MoveTemp(Row));
+					Kind.Add(Asphalt.Colors[FirstVertex + i * NC + k].A);
+				}
+				Flush();
+			}
+
+			// Open ends inside the tile get a skirt so a dead end never shows a gap; not on a banked oval's ground,
+			// which another piece covers: the skirt's dark face showed there as a crease across the banking.
 			for (int32 End = 0; End < 2; ++End)
 			{
 				if (End == 0 ? Ribbon.bStartOnBoundary : Ribbon.bEndOnBoundary) continue;
 				const int32 I = End == 0 ? 0 : NS - 1;
+				if (Roads.OvalGround(Ribbon.St[I].C) >= 0) continue;
 				const FVector Facing = FVector(Ribbon.St[I].T.X, Ribbon.St[I].T.Y, 0.0) * (End == 0 ? -1.0 : 1.0);
 				TArray<TArray<FVector>> Skirt;
 				Skirt.SetNum(2);
-				for (int32 c = 0; c < 5; ++c)
+				for (int32 k = 0; k < NC; ++k)
 				{
-					Skirt[0].Add(Rows[I][c]);
-					Skirt[1].Add(Rows[I][c] - FVector(0, 0, SkirtM * 100.0));
+					Skirt[0].Add(Rows[I][k]);
+					Skirt[1].Add(Rows[I][k] - FVector(0, 0, SkirtM * 100.0));
 				}
 				const int32 SkirtStart = Asphalt.Indices.Num();
 				EmitStrip(Asphalt, Skirt, { Facing }, FLinearColor(0.f, 0.f, 0.f, 1.f), false);
@@ -1767,8 +2063,9 @@ namespace OsdsTileBuilder
 				{
 					if (RS.Cut[i]) { ++i; continue; }
 					const EOsdsRoadEdge Edge = RS.Edge[i];
+					const bool bMedian = RS.MedianAt(i) > 0.0;
 					int32 j = i;
-					while (j + 1 < NS && !RS.Cut[j + 1] && RS.Edge[j + 1] == Edge) ++j;
+					while (j + 1 < NS && !RS.Cut[j + 1] && RS.Edge[j + 1] == Edge && (RS.MedianAt(j + 1) > 0.0) == bMedian) ++j;
 					// The run spans stations i..j; extend to the exact crossing where a cut follows or precedes it.
 					// Run ends at a junction: a crossing carriageway cut, or the ribbon's own end (OSM splits
 					// streets at junctions) unless that end lies on a tile seam.
@@ -1782,6 +2079,7 @@ namespace OsdsTileBuilder
 						for (int32 it = 0; it < 7; ++it) { const double M = 0.5 * (Lo + Hi); if (CutAt(LerpSection(A, Bs, M), Edge)) Lo = M; else Hi = M; }
 						if (Hi < 0.999) Run.Add(LerpSection(A, Bs, Hi));
 					}
+					const int32 FirstOwn = Run.Num(), LastOwn = FirstOwn + j - i;
 					for (int32 k = i; k <= j; ++k) Run.Add(SectionAt(Ribbon, k, SideIndex));
 					if (j + 1 < NS && RS.Cut[j + 1])
 					{
@@ -1792,15 +2090,23 @@ namespace OsdsTileBuilder
 					}
 					// The next run of another treatment starts at this run's last station.
 					const int32 Next = j + 1;
-					if (Next < NS && !RS.Cut[Next] && RS.Edge[Next] != Edge && Run.Num() > 0)
+					if (Next < NS && !RS.Cut[Next] && (RS.Edge[Next] != Edge || (RS.MedianAt(Next) > 0.0) != bMedian) && Run.Num() > 0)
 					{
 						Run.Add(SectionAt(Ribbon, Next, SideIndex));
 					}
 					i = Next;
 					if (Run.Num() < 2) continue;
 					for (FSection& S : Run) if (Edge == EOsdsRoadEdge::Kerb) S.Sidewalk = RS.SidewalkM[FMath::Min(j, NS - 1)];
+					// The run's ends lie past the stations that know the median: they carry its width and its fall on.
+					for (int32 q = 0; bMedian && q < Run.Num(); ++q)
+					{
+						if (q >= FirstOwn && q <= LastOwn) continue;
+						const FSection& From = Run[FMath::Clamp(q, FirstOwn, LastOwn)];
+						Run[q].MedianM = From.MedianM;
+						Run[q].MedianFarH = From.MedianFarH + (SideIndex == 0 ? Run[q].HL - From.HL : Run[q].HR - From.HR);
+					}
 
-						PendingRuns.Add({ MoveTemp(Run), Edge, SideIndex, Sign, bCutStart, bCutEnd, bConcrete });
+						PendingRuns.Add({ MoveTemp(Run), Edge, SideIndex, Sign, bCutStart, bCutEnd, bConcrete, bMedian });
 				}
 			}
 		}
@@ -1851,7 +2157,14 @@ namespace OsdsTileBuilder
 				{
 					const FSection& S = Run[Row];
 					const double EdgeH = SideIndex == 0 ? S.HL : S.HR;
-					if (p == NP - 1 && Graded[Row]) return Cm(Lines[p][Row], B.TerrainHeightAt(Lines[p][Row]) - GroundInsetM);
+					double OvalZ = 0.0, OvalW = 0.0;
+					if (p == NP - 1 && Graded[Row])
+					{
+						// On an oval's ground with the Seam Web the graded verge ends on the oval's surface, as the ground beside it
+						// does. The builder's own ground is held 8 cm under the lap a cell away: Bristol's verge lay 6.4 cm off.
+						if (Roads.bOneGround && Roads.OvalApronAt(Lines[p][Row], OvalZ, OvalW) && OvalW >= 0.999) return Cm(Lines[p][Row], OvalZ);
+						return Cm(Lines[p][Row], B.TerrainHeightAt(Lines[p][Row]) - GroundInsetM);
+					}
 					// A walk's outer face reaches the ground where that falls away behind it: the fixed 0.3 m skirt left
 					// an open gap under the slab on San Francisco's hills. At most 4 m (a retaining face; estimate).
 					if (p == NP - 1 && Edge == EOsdsRoadEdge::Kerb && S.bGroundedShoulder)
@@ -1859,6 +2172,10 @@ namespace OsdsTileBuilder
 						const double SkirtZ = EdgeH + Profile[p].Y, GroundZ = B.TerrainHeightAt(Lines[p][Row]) - 0.05;
 						return Cm(Lines[p][Row], FMath::Clamp(GroundZ, SkirtZ - 4.0, SkirtZ));
 					}
+					// On an oval's ground with the Seam Web the shoulder is the oval's one surface, not a lip 5 to 8 cm off it:
+					// the apron, the pit road and the ground beside it all meet it there.
+					if (Roads.bOneGround && S.bGroundedShoulder && Edge != EOsdsRoadEdge::Kerb && p > 0 && p < NP - 1
+						&& Roads.OvalApronAt(Lines[p][Row], OvalZ, OvalW) && OvalW >= 0.999) return Cm(Lines[p][Row], OvalZ);
 					// A banked track's low side: level, its 1.2 m shoulder stood out over the apron as a ledge
 					// (Bristol turn 1: 0.46 m over the ground at its tip).
 					const double Fall = S.bBankShoulder && S.HalfW > 0.01 ? FMath::Min(0.0, (EdgeH - S.HC) / S.HalfW) : 0.0;
@@ -1887,6 +2204,8 @@ namespace OsdsTileBuilder
 					const int32 FirstIndex = Mesh.Indices.Num();
 					// Per-face normals along a vertical band keep the strip readable.
 					EmitStrip(Mesh, BandRows, Reference, Color, !(bLast || bFace), bLast && bGradeable ? &Graded : nullptr);
+					// The last band runs down over the verge: ground, where signs and lamps stand.
+					if (bLast && bGradeable && &Mesh == &Asphalt) B.VergeFaces.Add(FIntPoint(FirstIndex, Mesh.Indices.Num()));
 					// Broken edges (#129): the asphalt beyond the ribbon's edge (its skirt counts as the outer
 					// edge, so the two break together) and the gutter pan, which the asphalt laps onto.
 					const bool bAsphalt = &Mesh == &Asphalt;
@@ -1935,6 +2254,116 @@ namespace OsdsTileBuilder
 						}
 					}
 				}
+		};
+
+		TArray<TArray<FVector, TInlineAllocator<4>>> Planted; // tile cm; known to TerrainHeightAt once every run is built
+		// The ground mask over a strip of median: what the land cover, the photograph and the road's edge gave it is under it now.
+		auto PaintMask = [&](const FVector (&P)[4], const FColor& As)
+		{
+			constexpr int32 Size = OsdsGroundMask::Size;
+			const double PxCm = Side * 100.0 / Size;
+			const int32 Along = FMath::CeilToInt(2.0 * FVector::Dist2D(P[0], P[1]) / PxCm), Across = FMath::CeilToInt(2.0 * FVector::Dist2D(P[0], P[3]) / PxCm);
+			for (int32 a = 0; a <= Along; ++a) for (int32 c = 0; c <= Across; ++c)
+			{
+				const double U = static_cast<double>(a) / FMath::Max(Along, 1), W = static_cast<double>(c) / FMath::Max(Across, 1);
+				const FVector Q = FMath::Lerp(FMath::Lerp(P[0], P[1], U), FMath::Lerp(P[3], P[2], U), W) / PxCm;
+				const int32 X = FMath::FloorToInt(Q.X), Y = FMath::FloorToInt(Q.Y);
+				if (X < 0 || Y < 0 || X >= Size || Y >= Size) continue;
+				FColor& C = B.Mask[Y * Size + X];
+				if (C.A < 128) C = FColor(As.R, As.G, As.B, C.A);
+			}
+		};
+		// Half a raised median (OsdsMedians): gutter, face and nose at this road's edge, then one surface to the middle of the
+		// strip, where the facing road's half meets it. Planted medians carry the ground's own layer, so they look as a lawn does,
+		// and TerrainHeightAt answers with their top (PlantedTops): grass rooted in the grid under it was buried.
+		auto EmitMedian = [&](const TArray<FSection>& Run, int32 SideIndex, double Sign)
+		{
+			constexpr int32 NP = 6;
+			TArray<FVector2d> RunT;
+			for (const FSection& S : Run) RunT.Add(S.T);
+			auto OffsetOf = [](const FSection& S, int32 p)
+			{
+				const double Half = 0.5 * S.MedianM, Gutter = FMath::Clamp(Half - 0.2, 0.05, GutterM);
+				const double At[NP] = { 0.0, Gutter, Gutter + CurbBatterM, Gutter + CurbBatterM + 0.025, FMath::Min(Gutter + CurbBatterM + CurbTopM, Half), Half };
+				return At[p];
+			};
+			TArray<FVector2d> Lines[NP];
+			for (int32 p = 0; p < NP; ++p)
+			{
+				for (const FSection& S : Run) Lines[p].Add(S.C + S.R * (Sign * (S.HalfW + OffsetOf(S, p))));
+				Unfold(Lines[p], RunT);
+			}
+			auto PointAt = [&](int32 Row, int32 p, double Down = 0.0)
+			{
+				const FSection& S = Run[Row];
+				const double Off = OffsetOf(S, p);
+				const double Rise = p == 0 ? 0.0 : p == 1 ? -GutterDropM * Off / GutterM : p == 2 ? OsdsMedians::TopM - 0.025 : OsdsMedians::TopM;
+				return Cm(Lines[p][Row], OsdsMedians::LineAt(SideIndex == 0 ? S.HL : S.HR, S.MedianFarH, S.MedianM, Off) + Rise - Down);
+			};
+			TArray<FVector> Up, Inward, Outward;
+			for (const FSection& S : Run)
+			{
+				const FVector Out = FVector(S.R.X, S.R.Y, 0.0) * Sign;
+				Up.Add(FVector::UpVector); Inward.Add(-Out); Outward.Add(Out);
+			}
+			// Concrete: G gutter grime, B curb (as EmitRun).
+			for (int32 Band = 0; Band < 4; ++Band)
+			{
+				TArray<TArray<FVector>> Rows;
+				for (int32 Row = 0; Row < Run.Num(); ++Row) Rows.Add({ PointAt(Row, Band), PointAt(Row, Band + 1) });
+				const int32 First = Concrete.Positions.Num();
+				EmitStrip(Concrete, Rows, Band == 1 ? Inward : Up, FLinearColor(0.f, Band == 0 ? 1.f : 0.f, Band == 0 ? 0.f : 1.f, 1.f), Band != 1);
+				for (int32 Row = 0; Band == 0 && Row < Run.Num(); ++Row) for (int32 c = 0; c < 2; ++c)
+				{
+					SetEdgeUV(Concrete, First + Row * 2 + c, EdgeFarOutM, FVector2D(OffsetOf(Run[Row], c), 0.0), FVector2D(Run[Row].Break, 0.0));
+				}
+			}
+			// The top, planted or paved, and a face down its middle line for a stretch the other road does not answer.
+			FOsdsMeshData& Ground = B.Layer(EOsdsTileLayer::Terrain);
+			TArray<TArray<FVector>> Slab, Face;
+			auto EndSlab = [&]()
+			{
+				if (Slab.Num() > 1) EmitStrip(Concrete, Slab, { FVector::UpVector }, FLinearColor(0.f, 0.f, 0.f, 1.f), true);
+				Slab.Reset();
+			};
+			for (int32 Row = 0; Row < Run.Num(); ++Row)
+			{
+				Face.Add({ PointAt(Row, 5), PointAt(Row, 5, OsdsMedians::TopM + SkirtM) });
+				if (Row + 1 == Run.Num()) break;
+				const FVector P[4] = { PointAt(Row, 4), PointAt(Row + 1, 4), PointAt(Row + 1, 5), PointAt(Row, 5) };
+				if (FMath::Min(Run[Row].MedianM, Run[Row + 1].MedianM) < OsdsMedians::PlantedM)
+				{
+					PaintMask(P, FColor(0, 0, 255)); // paved: no grass from the ground under it grows through the slab
+					if (Slab.IsEmpty()) Slab.Add({ PointAt(Row, 4), PointAt(Row, 5) });
+					Slab.Add({ PointAt(Row + 1, 4), PointAt(Row + 1, 5) });
+					continue;
+				}
+				EndSlab();
+				FVector Nm = FVector::CrossProduct(P[1] - P[0], P[3] - P[0]).GetSafeNormal();
+				if (Nm.IsNearlyZero()) continue;
+				if (Nm.Z < 0.0) Nm = -Nm;
+				int32 V[4];
+				for (int32 q = 0; q < 4; ++q)
+				{
+					V[q] = Ground.Add(P[q], Nm, FLinearColor(0.f, 0.f, 0.f, 1.f), FVector2D(99.0, 0.0), FVector2D::ZeroVector); // no road's spill reaches in
+					Ground.UV2.Add(FVector2D::ZeroVector);
+				}
+				Ground.Quad(V[0], V[1], V[2], V[3], FVector::UpVector);
+				Planted.Add({ P[0], P[1], P[2], P[3] });
+				PaintMask(P, FColor(255, 0, 0));
+			}
+			EndSlab();
+			EmitStrip(Concrete, Face, Outward, FLinearColor(0.f, 0.f, 1.f, 1.f), false);
+			for (int32 End = 0; End < 2; ++End)
+			{
+				const int32 Row = End == 0 ? 0 : Run.Num() - 1;
+				const FVector2d T = Run[Row].T * (End == 0 ? -1.0 : 1.0);
+				const FVector Facing(T.X, T.Y, 0.0);
+				TArray<TArray<FVector>> Cap;
+				Cap.SetNum(2);
+				for (int32 p = 0; p < NP; ++p) { Cap[0].Add(PointAt(Row, p)); Cap[1].Add(PointAt(Row, p, SkirtM + (p > 1 ? OsdsMedians::TopM : 0.0))); }
+				EmitStrip(Concrete, Cap, { Facing }, FLinearColor(0.f, 0.f, 1.f, 1.f), false);
+			}
 		};
 
 		// Curb returns (AASHTO: 4.5-9 m on city streets): where two curbs of different streets end at
@@ -2072,21 +2501,30 @@ namespace OsdsTileBuilder
 		}
 		for (const FPendingRun& PR : PendingRuns)
 		{
-			if (PR.Run.Num() >= 2) EmitRun(PR.Run, PR.Edge, PR.SideIndex, PR.Sign);
+			if (PR.Run.Num() < 2) continue;
+			if (PR.bMedian) EmitMedian(PR.Run, PR.SideIndex, PR.Sign);
+			else EmitRun(PR.Run, PR.Edge, PR.SideIndex, PR.Sign);
+		}
+		for (const TArray<FVector, TInlineAllocator<4>>& P : Planted)
+		{
+			// The two triangles Quad drew.
+			B.PlantedTops.Add(P[0] * 0.01, P[1] * 0.01, P[2] * 0.01);
+			B.PlantedTops.Add(P[0] * 0.01, P[2] * 0.01, P[3] * 0.01);
 		}
 
 		// ---------------------------------------------------------------- buildings, palms, street lights
 		// Recipes by region on footprints and heights from the tile (OpenStreetMap / Overture),
 		// palms on the lawns where coconut palms grow, lights behind the curbs (OsdsTileDetail).
+		auto Sample = [&](const FCoverage& Coverage, const FVector2d& P)
+		{
+			const int32 X = FMath::Clamp(FMath::FloorToInt(P.X / Side * Coverage.Size), 0, Coverage.Size - 1);
+			const int32 Y = FMath::Clamp(FMath::FloorToInt(P.Y / Side * Coverage.Size), 0, Coverage.Size - 1);
+			return Coverage.Bits[Y * Coverage.Size + X] != 0;
+		};
+		TSharedPtr<const OsdsTileDetail::FGroundPlan> Plan; // who owns the ground: every generator below asks it
 		{
 			double Lon = 0.0, Lat = 0.0;
 			OsdsGeo::TileToLonLat(FVector2d(Data.Id.X + 0.5, Data.Id.Y + 0.5), Lon, Lat);
-			auto Sample = [&](const FCoverage& Coverage, const FVector2d& P)
-			{
-				const int32 X = FMath::Clamp(FMath::FloorToInt(P.X / Side * Coverage.Size), 0, Coverage.Size - 1);
-				const int32 Y = FMath::Clamp(FMath::FloorToInt(P.Y / Side * Coverage.Size), 0, Coverage.Size - 1);
-				return Coverage.Bits[Y * Coverage.Size + X] != 0;
-			};
 			// The context record of every 32 m of road, before any generator reads it (OsdsCellContext).
 			FOsdsRoadside Roadside;
 			const bool bRoadside = OsdsRoadsideData::ForTile(Data.Id, Roadside);
@@ -2103,6 +2541,10 @@ namespace OsdsTileBuilder
 				[&](const FVector2d& P) { return Sample(Water, P); },
 				B.Context.Get(), Aerial, RoofPhoto, bWeb ? &Web : nullptr };
 			OsdsTileDetail::BuildBuildings(Context);
+			// The homes' driveways are laid out before anything stands beside a street, so nothing is put in their way.
+			OsdsStreetFurniture::PlanDrives(Context);
+			Plan = OsdsTileDetail::GroundPlan(Context);
+			Context.Plan = Plan;
 			OsdsTileDetail::BuildPalms(Context);
 			OsdsTileDetail::BuildStreetLights(Context);
 			OsdsTileDetail::BuildCarlaVerges(Context);
@@ -2130,10 +2572,18 @@ namespace OsdsTileBuilder
 			}
 			// Poles and wires, grandstands and crowds: after the lamps and the track walls they stand clear of.
 			const OsdsScenery::FCounts Scene = OsdsScenery::Build(Context);
-			if (Scene.Poles || Scene.StandSegments || Scene.Masts)
+			if (Scene.Poles || Scene.StandSegments || Scene.Masts || Scene.Odd)
 			{
-				UE_LOG(LogTemp, Display, TEXT("OSDS tile %s: scenery: %d poles, %d wire spans, %d stand segments, %d people, %d masts"),
-					*OsdsTileName(Data.Id), Scene.Poles, Scene.Spans, Scene.StandSegments, Scene.People, Scene.Masts);
+				UE_LOG(LogTemp, Display, TEXT("OSDS tile %s: scenery: %d poles, %d wire spans, %d stand segments, %d people, %d masts, %d odd things"),
+					*OsdsTileName(Data.Id), Scene.Poles, Scene.Spans, Scene.StandSegments, Scene.People, Scene.Masts, Scene.Odd);
+			}
+			// Trees behind the kerbs, last: a lamp, a sign or a utility pole keeps its place and the tree moves along the row.
+			OsdsAssetDressing::StreetTrees(Context);
+			// The fence panels' wire mesh, once every panel is placed.
+			if (OsdsThin::IsOn())
+			{
+				B.bThinFences = true;
+				OsdsThin::AddFencePanels(B);
 			}
 		}
 
@@ -2172,7 +2622,7 @@ namespace OsdsTileBuilder
 				{
 					const FOsdsRibbonStation& St = Ribbon.St[i];
 					Out.Reset();
-					const OsdsLanes::FParking Park = OsdsLanes::Parking(Ribbon.Class, St.HalfW, St.Travel, Kerbed(Ribbon, 0, i), Kerbed(Ribbon, 1, i));
+					const OsdsLanes::FParking Park = OsdsLanes::Parking(Ribbon, i, St.HalfW);
 					const double Travelled = 2.0 * St.HalfW;
 					if (St.Travel == 0)
 					{
@@ -2192,7 +2642,7 @@ namespace OsdsTileBuilder
 						const double LeftP = St.Travel > 0 ? Park.Left : Park.Right;
 						const double RightP = St.Travel > 0 ? Park.Right : Park.Left;
 						const double Width = Travelled - LeftP - RightP;
-						const int32 Lanes = Width >= 2.0 * 2.75 + 0.6 ? 2 : 1;
+						const int32 Lanes = OsdsLanes::OneWayLanes(Width, Park.MapLanes);
 						const double Lw = FMath::Min(Lane, (Width - 0.8) / Lanes);
 						const double Total = Lanes * Lw;
 						const double Centre = 0.5 * (LeftP - RightP);                 // driver's frame
@@ -2219,6 +2669,8 @@ namespace OsdsTileBuilder
 				for (int32 i = 0; i < Ribbon.St.Num(); ++i)
 				{
 					const FOsdsRibbonStation& St = Ribbon.St[i];
+					// No street paint on a banked oval's ground (osds.World.OvalRules): the track's own lines only.
+					if (!St.bBridge && Roads.OvalGround(St.C) >= 0) { Cut[i] = 1; continue; }
 					for (const double L : { -0.5 * St.HalfW, 0.0, 0.5 * St.HalfW })
 					{
 						FOsdsRoadHit Hit;
@@ -2260,7 +2712,7 @@ namespace OsdsTileBuilder
 					// the curb facing the traffic on its side.
 					if (!NearCut[i] && !NearCut[i + 1])
 					{
-						const OsdsLanes::FParking Park = OsdsLanes::Parking(Ribbon.Class, A.HalfW, A.Travel, Kerbed(Ribbon, 0, i), Kerbed(Ribbon, 1, i));
+						const OsdsLanes::FParking Park = OsdsLanes::Parking(Ribbon, i, A.HalfW);
 						const double U0 = Phase(A.S), U1 = Phase(Bs.S);
 						const double Lo = FMath::Min(U0, U1), Hi = FMath::Max(U0, U1);
 						const double Mid = TickM + 0.5 * (StallM - TickM);
@@ -2436,10 +2888,6 @@ namespace OsdsTileBuilder
 			FOsdsMeshData& Paint = B.Layer(EOsdsTileLayer::Paint);
 			FOsdsMeshData& Props = B.Layer(EOsdsTileLayer::Props);
 			const FLinearColor White(0.62f, 0.62f, 0.60f, 1.f);
-			auto Kerbed = [](const FOsdsRibbon& R, int32 SideIndex, int32 i)
-			{
-				return R.Sides[SideIndex].Edge.IsValidIndex(i) && R.Sides[SideIndex].Edge[i] != EOsdsRoadEdge::Rural;
-			};
 			for (int32 r = 0; r < Roads.Ribbons.Num(); ++r)
 			{
 				const FOsdsRibbon& Ribbon = Roads.Ribbons[r];
@@ -2489,7 +2937,7 @@ namespace OsdsTileBuilder
 					const FOsdsRibbonStation& P1 = Ribbon.St[k + 1];
 					const double T = FMath::Clamp((SLine - P0.S) / FMath::Max(P1.S - P0.S, 1e-6), 0.0, 1.0);
 					const double HalfW = FMath::Lerp(P0.HalfW, P1.HalfW, T);
-					const OsdsLanes::FParking Park = OsdsLanes::Parking(Ribbon.Class, HalfW, E.Travel, Kerbed(Ribbon, 0, k), Kerbed(Ribbon, 1, k));
+					const OsdsLanes::FParking Park = OsdsLanes::Parking(Ribbon, k, HalfW);
 					// The approach lanes, in station frame (R): two way, the half on the driver's right.
 					double L0, L1;
 					if (E.Travel == 0)
@@ -2530,7 +2978,9 @@ namespace OsdsTileBuilder
 					// At the line the spot is often in the corner's curb return (the junction pad): the sign then goes
 					// back along the approach, 1 m at a time, up to 12 m (MUTCD 2B.10: as near the junction as practical,
 					// within 50 ft of the crossing road's edge). Never in a carriageway or a building: else no sign.
-					const double SignOut = HalfW + (bKerb ? OsdsRoadSection::GutterM + OsdsRoadSection::CurbBatterM + OsdsRoadSection::CurbTopM + 0.45 : OsdsRoadSection::TownEdgeM + 0.4);
+					// Past the gravel on a country road, as the other road signs: 0.9 m out was on its shoulder.
+					const EOsdsRoadEdge SignEdge = Ribbon.Sides[SideIndex].Edge.IsValidIndex(k) ? Ribbon.Sides[SideIndex].Edge[k] : EOsdsRoadEdge::Rural;
+					const double SignOut = HalfW + OsdsRoadSection::EdgeWidthM(SignEdge) + (bKerb ? 0.45 : SignEdge == EOsdsRoadEdge::Town ? 0.4 : 0.6);
 					FVector2d Base2 = FVector2d::ZeroVector, Tn = FVector2d::UnitX();
 					double Ground = 0.0;
 					bool bStand = false;
@@ -2548,7 +2998,7 @@ namespace OsdsTileBuilder
 						const FVector2d Cq = FMath::Lerp(Q0.C, Q1.C, Tq);
 						const FVector2d Rq = FMath::Lerp(Q0.R, Q1.R, Tq).GetSafeNormal();
 						const FVector2d Spot = Cq + Rq * (Sgn * OutQ);
-						if (!B.Roads.CanStandAt(Spot) || OsdsTileDetail::IsInsideBuilding(Data, Side, Spot)) continue;
+						if (!Plan->MayStand(Spot)) continue;
 						const double EdgeZ = FMath::Lerp(Q0.Height(HalfWq * Sgn), Q1.Height(HalfWq * Sgn), Tq) + (bKerb ? -OsdsRoadSection::GutterDropM + OsdsRoadSection::CurbFaceM : 0.0);
 						const double StandZ = B.StandingHeightAt(Spot, EdgeZ);
 						if (!OsdsStanding::CanPlant(StandZ, EdgeZ)) continue;
@@ -2570,13 +3020,14 @@ namespace OsdsTileBuilder
 						FOsdsRoadHit CrossHit;
 						const FVector2d CrossDir = Roads.FindNearest(Base2, 40.0, CrossHit, r) && CrossHit.Ribbon == CrossRibbon[Edge] && Cross.St.IsValidIndex(CrossHit.Station)
 							? Cross.St[CrossHit.Station].T : FVector2d(-Tn.Y, Tn.X);
-						OsdsRoadSigns::AddStreetBlades(Props, Base2, Ground + 2.13 + 0.762, Ribbon.Name, Tn, Cross.Name, CrossDir);
+						OsdsRoadSigns::AddStreetBlades(Props, Base2, Ground + 2.13 + 0.762, OsdsTracks::Shown(Ribbon.Name), Tn, OsdsTracks::Shown(Cross.Name), CrossDir);
 						++B.NameBlades;
 					}
 				}
 			}
 		}
 
+		Plan->Log();
 		B.DropStandingIndex();
 
 		// What the tyres stand on, per face (before the drawn mesh: a road the map calls concrete is drawn as concrete).
@@ -2593,6 +3044,7 @@ namespace OsdsTileBuilder
 			Web.bHasPaths = !Data.Pedestrian.IsEmpty() || B.StreetFrontM > 0.0;
 			OsdsSeamWeb::Apply(B, Web);
 		}
+		OsdsSeamWeb::LogAudit(B);
 
 		// The drawn mesh's GPU buffers, filled here so the game thread only uploads them.
 		if (FApp::CanEverRender())
@@ -2606,7 +3058,18 @@ namespace OsdsTileBuilder
 					B.RenderSlots.Add(i);
 				}
 			}
+			// Cables a car meets but Thin draws: kept for the collision, left out here.
+			FOsdsMeshData& Solid = B.Layer(EOsdsTileLayer::Props);
+			const bool bCables = !B.Thin.IsEmpty() && !Solid.IsEmpty();
+			TArray<int32> Drawn;
+			if (bCables)
+			{
+				Drawn = OsdsThin::DrawnTriangles(Solid);
+				Swap(Drawn, Solid.Indices);
+			}
 			B.RenderData = MakeRenderData(Parts);
+			if (bCables) Swap(Drawn, Solid.Indices);
+			if (!B.Thin.IsEmpty()) B.ThinData = MakeRenderData({ &B.Thin }, false);
 			// The crowd's rake casts no shadow (the stand's own structure does) and stays out of ray tracing.
 			if (B.RenderData.IsValid())
 			{

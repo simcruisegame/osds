@@ -7,6 +7,8 @@
 #include "Knowledge/OsdsPlaceGraph.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Misc/ScopeExit.h"
+#include "HAL/IConsoleManager.h"
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -14,6 +16,8 @@
 #include "World/OsdsCarlaCatalog.h"
 #include "World/OsdsCellContext.h"
 #include "World/OsdsRoadNetwork.h"
+#include "World/OsdsTileBuilder.h"
+#include "World/OsdsTileData.h"
 
 // The asset map's rows: the "place" block and the tier are read, and the place type of a road side follows its
 // class, edge and land use (docs/asset-map.md).
@@ -74,6 +78,78 @@ bool FOsdsAssetMapParseTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// The park side of a downtown holds as few buildings as a hamlet: Chicago's 16817,24357 (19 outlines) read as open country
+// and got 7 hay bales and 6 boulders (2026-12-21). What lies round the tile tells the two apart.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsUrbanAreaTest, "OSDS.World.AssetMap.UrbanArea",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FOsdsUrbanAreaTest::RunTest(const FString& Parameters)
+{
+	auto Around = [](double Buildings, double Built, double Paths, double Streets) { FOsdsSurroundings A; A.Buildings = Buildings; A.BuiltShare = Built; A.PathsKm = Paths; A.StreetsKm = Streets; return A; };
+	// helper/around.mjs on the map tiles of these places (2026-12-21).
+	const FOsdsSurroundings GrantPark = Around(227, 0.182, 34.4, 11.2);
+	TestTrue(TEXT("Chicago, Grant Park"), OsdsTileData::IsUrban(GrantPark));
+	TestTrue(TEXT("Chicago, the lakefront drive"), OsdsTileData::IsUrban(Around(65, 0.025, 18.3, 6.0)));
+	TestFalse(TEXT("Oatman, Arizona"), OsdsTileData::IsUrban(Around(26, 0.003, 1.1, 1.3)));
+	TestFalse(TEXT("homes among fields, Braselton, Georgia"), OsdsTileData::IsUrban(Around(183, 0.041, 0.1, 5.2)));
+	TestFalse(TEXT("a helper that does not say"), OsdsTileData::IsUrban(FOsdsSurroundings()));
+
+	FOsdsTileData Parsed;
+	FString Error;
+	OsdsTileData::Parse(TEXT("{\"id\":[16817,24357],\"grid\":1,\"h\":[1,1,1,1],\"roads\":[],\"around\":{\"buildings\":227,\"built\":0.182,\"paths\":34.4,\"streets\":11.2}}"), Parsed, Error);
+	TestTrue(TEXT("read from the tile"), Error.IsEmpty() && OsdsTileData::IsUrban(Parsed.Around));
+
+	FOsdsRibbon Rb;
+	Rb.Class = TEXT("secondary");
+	FOsdsCellContext Cell;
+	Cell.bUrbanArea = true;
+	Cell.Sides[0].Edge = Cell.Sides[1].Edge = static_cast<uint8>(EOsdsRoadEdge::Rural);
+	Cell.Sides[0].LandUse = TEXT("green");
+	Cell.Sides[1].LandUse = TEXT("open");
+	TestEqual(TEXT("grass beside a city road without a kerb"), OsdsAssetDressing::PlaceType(Rb, &Cell, 0, false), FString(TEXT("park")));
+	TestEqual(TEXT("bare ground beside one"), OsdsAssetDressing::PlaceType(Rb, &Cell, 1, false), FString(TEXT("suburb")));
+
+	if (OsdsCarlaCatalog::MapEntries() == 0) { AddWarning(TEXT("the CARLA art is not in this checkout: the tiles are not checked")); return true; }
+	IConsoleVariable* Density = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.AssetDressingScale"));
+	IConsoleVariable* Switch = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.UrbanArea"));
+	if (!TestNotNull(TEXT("the density knob"), Density) || !TestNotNull(TEXT("the switch"), Switch)) return false;
+	const float WasDensity = Density->GetFloat();
+	const int32 Was = Switch->GetInt();
+	ON_SCOPE_EXIT { Density->Set(WasDensity, ECVF_SetByCode); Switch->Set(Was, ECVF_SetByCode); };
+	Density->Set(2.0f, ECVF_SetByCode);
+	Switch->Set(1, ECVF_SetByCode);
+
+	// Five roads without a building or a sidewalk, one of them a trunk road: farm country, or a lakefront.
+	FOsdsTileData Data;
+	Data.Id = FIntPoint(15145, 24709);
+	Data.Grid = 4;
+	Data.Heights.Init(400.0f, 25);
+	for (int32 k = 0; k < 5; ++k)
+	{
+		FOsdsRoadRow& Road = Data.Roads.AddDefaulted_GetRef();
+		Road.Class = k == 2 ? TEXT("trunk") : TEXT("secondary");
+		Road.Name = FString::Printf(TEXT("Test Road %d"), k);
+		Road.WidthM = 8.0;
+		Road.Points = { FVector2d(0.02, 0.1 + 0.2 * k), FVector2d(0.98, 0.1 + 0.2 * k) };
+	}
+	auto Country = [&Data]()
+	{
+		const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, 470.0);
+		int32 N = 0;
+		for (const FOsdsPropInstance& I : B->PropInstances)
+		{
+			const FString& Kind = OsdsCarlaCatalog::Entries()[I.Entry].Kind;
+			N += Kind == TEXT("hay_bale") || Kind == TEXT("boulder");
+		}
+		return N;
+	};
+	TestTrue(TEXT("farm country keeps its bales and boulders"), Country() > 0);
+	Data.Around = GrantPark;
+	TestEqual(TEXT("bales and boulders in a city, the trunk road's among them"), Country(), 0);
+	Switch->Set(0, ECVF_SetByCode);
+	TestTrue(TEXT("0: as before"), Country() > 0);
+	return true;
+}
+
 // The map file itself: every placeable row says where it goes and is a tier, every asset row has a role, a status
 // and (if unusable) a reason, and the map stays inside the game's budget of kinds and models.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsAssetMapFileTest, "OSDS.World.AssetMap.File",
@@ -120,6 +196,18 @@ bool FOsdsAssetMapFileTest::RunTest(const FString& Parameters)
 		if ((*P)->TryGetArrayField(TEXT("places"), Ps))
 		{
 			for (const TSharedPtr<FJsonValue>& Pl : *Ps) if (!Places.Contains(Pl->AsString())) { AddError(FString::Printf(TEXT("%s: unknown place '%s'"), *Key, *Pl->AsString())); ++Bad; }
+		}
+		// Upright pieces on a sidewalk stand in the sun beside racks that throw a shadow: without one they seem to hang in
+		// the air. Near the car only: a far shadow costs and is not seen. Litter and bags lie flat and go without.
+		static const TSet<FString> Flat = { TEXT("litter"), TEXT("kerb_bags") };
+		if ((Where == TEXT("sidewalk") || Where == TEXT("frontage")) && !Flat.Contains((*O)->GetStringField(TEXT("kind"))))
+		{
+			double ShadowM = 0.0;
+			(*O)->TryGetNumberField(TEXT("shadow_m"), ShadowM);
+			if (!(*O)->GetBoolField(TEXT("shadow")) || ShadowM <= 0.0 || ShadowM > 30.0)
+			{
+				AddError(FString::Printf(TEXT("%s: an upright street piece without a near shadow"), *Key)); ++Bad;
+			}
 		}
 		double Length = 0.0, Radius = 0.0;
 		if (Where == TEXT("fence_line") && (!(*P)->TryGetNumberField(TEXT("length_m"), Length) || Length < 0.5)) { AddError(FString::Printf(TEXT("%s: a fence piece needs its length"), *Key)); ++Bad; }

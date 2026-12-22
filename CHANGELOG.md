@@ -2,17 +2,24 @@
 
 The short version of each release, newest first. Every release has full notes in [docs/release/notes/](docs/release/notes/). OSDS was called SimCruise up to 2.0.3 and Sunday Driver up to 1.0.8 ([history](docs/history.md)).
 
-## 4.3.0 (2026-12-21, prerelease)
+## 4.3.0 (2026-12-22)
 
-**New race rules, more detailed tracks, and tyres that feel the road.**
+**One clean road surface, rivals that race you, and busier streets.**
 
-- Race lengths, stages, overtime, cautions and safety cars.
-- Updated Bristol banking, mapped grandstands and more detailed track grounds.
-- Race car fuel use, brake heat, ride-height effects and oval setups.
-- More surface types, wet grip, track rubber and new tyre sounds.
-- Close ground detail and wear from the Brush of God.
-- CARLA street furniture and fences placed using map data.
-- Optional AMD FSR frame generation.
+- **Roads and tracks:** roads, pit lanes and tracks join into one surface. Start lines corrected at nine ovals, mapped stands, more surface types, wet grip and track rubber.
+- **Ten-minute race:** one choice on the start screen puts you among 12 stock cars for 32 laps at Bristol, Tennessee.
+- **Track names:** every one of the 36 tracks is now called by its city and state. The search box still finds a track by its old name.
+- **Racing:** rivals that plan with their own car and pass at any speed, race lengths, stages, overtime, cautions and safety cars, and a reset that waits for a gap.
+- **Best times:** the four famous roads have a clock and a ghost. Best laps belong to the car physics they were driven on; older ones stay, marked older.
+- **Streets:** racks, bins, benches and bus stops on the sidewalks, far fewer toy houses downtown, and brick walls in brick colours. Nobody parks along a median any more, and wheel tracks no longer shine like paint.
+- **Sharper ground** from free state, county and city photos, where there are some.
+- **Sound:** new tyre sounds, birds by day and crickets on warm nights, all made by code.
+- **Look and speed:** wear on roads and walls, softer thin fences, a lighter Ultra, and AMD FSR as a choice of upscaler. Frame generation is there too, off by default.
+- **Menus:** see and change every button in Settings, with a card on your first drive, a Credits and legal page, short race messages that take turns, and hints for the device you use.
+
+**Known issues** — The picture can freeze for a moment when a drive starts. Steps are left in the road surface of some ovals.
+
+From 4.3 on there is one release each quarter. Every pull request that benefits everyone is welcome.
 
 [Full notes](docs/release/notes/4.3.0.md)
 

@@ -1,10 +1,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
+// The project's version: Config/DefaultGame.ini is the only place that holds it. Bun builds the text into
+// tools/atlas.exe; Node cannot import an .ini file, so there it is read from the checkout.
+const gameIni=typeof Bun==='undefined'?fs.readFileSync(new URL('../Config/DefaultGame.ini',import.meta.url),'utf8')
+ :(await import('../Config/DefaultGame.ini',{with:{type:'text'}})).default;
 
 const minute = 60000;
 // One User-Agent for the helper and the game (generic: the project and its public page, no person).
-export const userAgent='OSDS/4.2.0 (open-source driving simulator; +https://github.com/simcruisegame/osds)';
+// The game passes its own version (OSDS_VERSION, OsdsAtlasClient.cpp), so an older atlas.exe still names the game it serves.
+export function versionOf(given,ini=gameIni){
+ return /^\d+(\.\d+){1,3}$/.test(given??'')?given:/^ProjectVersion=(\d+(?:\.\d+){1,3})\s*$/m.exec(ini)?.[1]??'0.0.0';
+}
+export const userAgent='OSDS/'+versionOf(process.env.OSDS_VERSION)+' (open-source driving simulator; +https://github.com/simcruisegame/osds)';
 // A host that fails (a network error, a timeout, 429, 403 or a 5xx) is left alone for a while that
 // grows with each failure in a row: 15 s, 30 s, 1 min ... up to 6 h, with a fifth of jitter so the
 // players' helpers do not come back at once; one success resets it. Shared by every helper process
@@ -174,7 +182,13 @@ export function cacheReader(directory, onRequest, fetcher=fetch) {
    if(options.ifMatch && response.headers.get('etag')!==options.ifMatch){
     await response.body?.cancel();throw Error('Geographic product changed');
    }
-   if(range && (response.status!==206 || !response.headers.get('content-range')?.startsWith('bytes '+range[0]+'-'+range[1]+'/'))) {
+   // options.toEnd: the range may run past the end of the file; what is there is the answer.
+   let last=range?.[1];
+   if(range&&options.toEnd){
+    const total=/^bytes \d+-(\d+)\/(\d+)$/.exec(response.headers.get('content-range')??'');
+    if(total&&+total[1]===+total[2]-1)last=Math.min(last,+total[1]);
+   }
+   if(range && (response.status!==206 || !response.headers.get('content-range')?.startsWith('bytes '+range[0]+'-'+last+'/'))) {
     await response.body?.cancel();throw Error('Requested geographic range unavailable');
    }
    if (byteLimit == null) {
@@ -191,8 +205,10 @@ export function cacheReader(directory, onRequest, fetcher=fetch) {
     }
     bytes=Buffer.concat(chunks,total);
    }
-   if(range && bytes.length!==range[1]-range[0]+1)throw Error('Truncated geographic range');
+   if(range && bytes.length!==last-range[0]+1)throw Error('Truncated geographic range');
    if(!bytes.length) throw Error('Empty map response');
+   // options.accept throws for a reply that is no answer (an error sent with code 200): it is not kept, an old copy stays.
+   options.accept?.(bytes);
    if(options.includeETag){
     const tag=response.headers.get('etag');
     if(!tag||tag.length>128||/[\r\n]/.test(tag))throw Error('Missing geographic product identity');

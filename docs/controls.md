@@ -14,8 +14,14 @@ Plug in a controller or use the keyboard. Both work at any time.
 | Camera | C | Y |
 | Back on the road or track (hold: restart) | R | View |
 | Start a stalled engine | I | D-pad left |
-| Menu | Tab | Menu |
+| Menu | Tab or Esc | Menu |
 | Find a place | / | In the menu |
+
+## Change the controls
+
+Menu > Settings > **Controls** shows every button, for the controller and the keyboard. Pick a line, press **A** or **Enter**, then press the new button. If it was in use, the two swap. **Put all back** undoes everything.
+
+The first time you drive, a card shows you the main ones.
 
 ## Gearbox
 
@@ -23,7 +29,7 @@ It shifts for you. For manual, press **T** or click the right stick, then shift 
 
 If the engine stalls, the screen says so: press **I** or **D-pad left** to start it.
 
-Stuck or spun? The screen tells you after a few seconds: press **R** or **View**. In a race you go back on the racing line, facing the right way.
+Stuck or spun? The screen tells you after a few seconds: press **R** or **View**. In a race the game waits for a gap (up to 8 seconds), then puts you on the inside edge of the track, facing the right way.
 
 ## Traffic
 

@@ -113,6 +113,8 @@ public:
 	TObjectPtr<UTexture2D> MaterialAlbedoAtlas;
 	UPROPERTY()
 	TObjectPtr<UTexture2D> MaterialDataAtlas;
+	/** How many of the atlases' scan sets lack a map that could be read (0 when the layer is off). The pre-flight fails on it. */
+	int32 MaterialScansNotLoaded = 0;
 
 	/** The field noise (FieldNoiseSize square, wrapping): see MakeFieldNoise. Set as "FieldNoise" on the ground and the landscape. */
 	UPROPERTY()

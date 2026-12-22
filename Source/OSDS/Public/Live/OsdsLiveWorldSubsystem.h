@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Interfaces/IHttpRequest.h"
 #include "Live/OsdsLiveData.h"
+#include "Live/OsdsLiveSaved.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "OsdsLiveWorldSubsystem.generated.h"
 
@@ -28,7 +29,8 @@ class UMaterialInstanceDynamic;
  * offline start keeps the last real sky (weather up to 6 hours old). Nothing needs a key.
  *
  * Command line: -OsdsNoLive turns it off; -OsdsLive turns it on in unattended
- * runs (tests and captures are offline by default). A chosen sky (-OsdsConditions,
+ * runs (tests and captures are offline by default). -OsdsLiveRecord= and -OsdsLiveReplay=
+ * use saved answers (OsdsLiveSaved.h, the review drives). A chosen sky (-OsdsConditions,
  * -OsdsCloud, -OsdsVisibilityKm, -OsdsRain) wins over the live weather.
  * Console: OSDS.Live.Report, OSDS.Live.Refresh.
  */
@@ -92,6 +94,17 @@ private:
 
 	bool ObserverLonLat(double& OutLat, double& OutLon) const;
 	void Fetch(EFeed Feed, const FString& Url);
+
+	/** -OsdsLiveRecord / -OsdsLiveReplay: the saved answers, and what this drive did with them. */
+	OsdsLiveSaved::FOptions LiveSet;
+	TArray<OsdsLiveSaved::FAnswer> SavedAnswers;
+	int32 SavedUsed = 0;
+	int32 SavedNew = 0;
+	TSet<FString> SavedMissing;
+	/** The feeds that have answered, from a file or a service. */
+	TSet<FString> SavedHave;
+	/** Reads the saved answer for the place on a worker and applies it as if it had just arrived. False when there is none. */
+	bool UseSaved(EFeed Feed);
 
 	/**
 	 * The one request budget for every live request: at most 3 in flight, each host no more

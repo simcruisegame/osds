@@ -13,18 +13,18 @@ def row(t):
     sources = ' · '.join(f"[{'Wikipedia' if 'wikipedia' in s else 'link'}]({s})" if s.startswith('http') else s for s in t['sources'])
     mapped = f"{t['mapped_mi']:.3f}" if t.get('mapped_mi') else '-'
     width = f"{round(t['width_m'], 2):g}" if t.get('width_m') else 'street'
-    return (f"| {t['name']} | `{t['id']}` | {t['place']} | {t['start'][0]:.5f}, {t['start'][1]:.5f} | {facing} | "
+    return (f"| {t['name']} | `{t['id']}` | {t['start'][0]:.5f}, {t['start'][1]:.5f} | {facing} | "
             f"{t['length_mi']:g} | {mapped} | {width} | {bank} | {t['note']} | {sources} |")
 
 
 def main():
     tracks = json.load(open(os.path.join(ROOT, 'data', 'tracks', 'tracks.json'), encoding='utf-8'))['tracks']
-    head = ('| Track | Id | Place | Start (lat, lon) | Facing | Length mi (published) | Loop mi (map) | Width m | Banking used | Notes | Sources |\n'
-            '|---|---|---|---|---|---|---|---|---|---|---|')
+    head = ('| Track | Id | Start (lat, lon) | Facing | Length mi (published) | Loop mi (map) | Width m | Banking used | Notes | Sources |\n'
+            '|---|---|---|---|---|---|---|---|---|---|')
     ovals = [t for t in tracks if t['kind'] == 'oval']
     roads = [t for t in tracks if t['kind'] != 'oval']
     tables = (f"{MARK}\n\n## Oval tracks ({len(ovals)})\n\n{head}\n" + '\n'.join(map(row, ovals)) +
-              f"\n\n## Road courses ({len(roads)})\n\nA road course on an oval (the Roval, Indianapolis's) starts on the oval's frontstretch and is banked where it runs on the oval; its length on the map is the routed course's.\n\n{head}\n" + '\n'.join(map(row, roads)) + '\n')
+              f"\n\n## Road courses ({len(roads)})\n\nA road course on an oval (Concord's and Speedway's) starts on the oval's frontstretch and is banked where it runs on the oval; its length on the map is the routed course's.\n\n{head}\n" + '\n'.join(map(row, roads)) + '\n')
     path = os.path.join(ROOT, 'docs', 'reference', 'tracks.md')
     text = open(path, encoding='utf-8').read()
     cut = text.find(MARK)

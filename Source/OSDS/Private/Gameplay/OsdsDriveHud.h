@@ -56,6 +56,12 @@ public:
 	static const TCHAR* TyreStateWord(double Grip, double TreadC, double BestC);
 	/** The racing line's band for the braking a point asks for, as a share of the car's brakes: 0 go, 1 ease off, 2 brake. */
 	static int32 TrackLineBand(double Need) { return Need >= 0.75 ? 2 : Need >= 0.35 ? 1 : 0; }
+	/** That braking: the share of the road left (m) this car needs to slow from its speed to the plan's there, with its own
+	 *  brakes and downforce at each speed on the way down, as the plan has it. */
+	static double TrackLineNeed(const FOsdsLineCar& Car, double SpeedMps, double PlanMps, double RoadM)
+	{
+		return SpeedMps > PlanMps ? Car.StopDistance(SpeedMps, PlanMps) / FMath::Max(RoadM, 1.0) : 0.0;
+	}
 	/**
 	 * Is the line's quad that starts at this line point drawn? The brake band is dashed (every other 4 m
 	 * step, fixed on the road) and the ease-off band has one gap in four, so the three bands differ by
@@ -64,6 +70,10 @@ public:
 	static bool TrackLineQuadDrawn(int32 Band, int32 LinePoint) { return Band == 2 ? (LinePoint & 1) == 0 : Band == 1 ? (LinePoint & 3) != 3 : true; }
 	/** The brake band's dashes are this much wider than the line, so they read as bars across the car's path. */
 	static constexpr double TrackLineBrakeWiden = 2.0;
+
+	/** The paint material of the racing line and the start box: lit, its colour the "Colour" parameter. One shared copy, made or
+	 *  loaded on the first call (UOsdsWorldResources::Initialise, before the drive starts); null if the packaged copy is missing. */
+	static class UMaterialInterface* LinePaintMaterial();
 
 	void Draw(AOsdsHUD& Hud, float DeltaTimeS);
 
@@ -97,6 +107,8 @@ public:
 
 	/** Local clock at a place: the environment's UTC time and the live weather's offset (else the longitude's). */
 	static FDateTime LocalTime(const UWorld* World, double Lon);
+	/** The ground the lap ghost stands on, up to 80 m under From: the first thing hit that is not a car (traffic, parked, driven). */
+	static bool GhostGround(const UWorld& World, const FVector& From, const struct FCollisionQueryParams& Ignore, struct FHitResult& Out);
 
 private:
 	/** A road station near the car, in world metres. */
@@ -141,8 +153,8 @@ private:
 	void DrawTrackLine(AOsdsHUD& Hud, bool bVisible);
 	/** The next corner at the top centre: its number and direction, where to brake and the speed to carry. */
 	void DrawCornerCard(AOsdsHUD& Hud);
-	/** The paint material of the racing line and the start box: lit, its colour the "Colour" parameter. */
-	static class UMaterialInterface* LinePaintBase(UObject* Outer, class UOsdsWorldResources* Resources);
+	/** LinePaintMaterial, or the tiles' road paint without it. */
+	static class UMaterialInterface* LinePaintBase(class UOsdsWorldResources* Resources);
 	/** The start box of the track the car is at: lays its paint when the car is near, and opens the track menu when the car stops in it. */
 	void UpdateStartBox(AOsdsHUD& Hud, float DeltaS);
 	void LayStartBox(AOsdsHUD& Hud, const FVector2d& CentreM, const FVector2d& Dir, const FVector2d& Right);
@@ -153,7 +165,7 @@ private:
 	/** The ring that fills while Recover (View, R) is held toward a restart (Fraction 0 to 1; nothing at 0). */
 	void DrawRestartHold(float Fraction);
 	/** On a race track now (on its surface, or a lap running): the track's telemetry shows. Within reach of a track on a public road is not that. */
-	bool IsOnTrackNow() const { return LapTimer.HasGate() && (bLapOnTrack || LapTimer.IsTiming()); }
+	bool IsOnTrackNow() const { return LapTimer.HasTrackGate() && (bLapOnTrack || LapTimer.IsTiming()); }
 	/** A race: the place, the lap and the gaps under the lap card; returns its bottom (Top when no race). */
 	float DrawRaceCard(AOsdsHUD& Hud, float Top);
 	/** A race's start lights at the top centre and, for a while after the flag, the results. */
@@ -233,6 +245,8 @@ private:
 	FOsdsLapTimer LapTimer;
 	double LapTrackCheckedAt = -100.0;
 	double LapSurfaceCheckedAt = -100.0;
+	/** A famous road whose route is on: its start and finish lines as the gate. True while the car is on a timed road. */
+	bool UpdateRoadGate(const UWorld* World, double Lon, double Lat);
 	bool bLapOnTrack = true;
 	bool bLapWasOnTrack = true;
 	TWeakObjectPtr<class AActor> LapGhost;

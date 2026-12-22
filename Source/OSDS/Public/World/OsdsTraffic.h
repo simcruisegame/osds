@@ -120,7 +120,8 @@ class OSDS_API AOsdsTrafficCar : public AActor, public IOsdsWheelStateProvider
 public:
 	AOsdsTrafficCar();
 
-	bool Setup(const FString& InCarId, const FLinearColor& Paint);
+	/** bTrafficPictures: its packed pictures are ready (OsdsCarTextures::WantCar); it reads no file. */
+	bool Setup(const FString& InCarId, const FLinearColor& Paint, bool bTrafficPictures = false);
 	virtual bool GetCarVisualState(FOsdsCarVisualState& OutState) const override;
 
 	UPROPERTY(VisibleAnywhere)
@@ -233,6 +234,7 @@ public:
 	int32 NumCars() const { return Cars.Num(); }
 	/** Tests: drive the traffic round this point with no player (bTestFocus). */
 	bool bTestFocus = false;
+	float PicturesCheckS = 0.f;
 	FVector TestFocusCm = FVector::ZeroVector;
 
 	int32 CountWrongWay() const; // cars on a one-way part against its direction

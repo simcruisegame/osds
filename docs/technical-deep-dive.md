@@ -233,7 +233,7 @@ The game thread never waits for the network. A tile that is not ready is not dra
 
 - A normal start is a random road from `data/start/start-pool.json` (36 roads).
 - `/` (Where to?) searches for a place with the helper's `search` command (Photon).
-- *Famous roads* in the pause menu goes to a hero road and sets a GPS route along it (`OsdsFamousRoads`).
+- *Famous roads* in the pause menu goes to a hero road and sets a GPS route along it (`OsdsFamousRoads`). The road is timed from a start line 40 m past its start to a finish line 40 m before its end, with the same timer, book and ghost as a track lap (`FOsdsLapGate::IsRoad`). Both lines are laid on the first route and kept in `laps.json`, so each run is between the same two. The wrong way is not timed; a reset, 50 m back along the road or 50 m away from it and the run does not count.
 - `-OsdsStart=lat,lon` starts at a point. `-OsdsBundledStart` starts on Ocean Drive.
 - With no network, every start goes to the bundled Ocean Drive tiles in `data/tiles`.
 
@@ -247,6 +247,7 @@ The helper commands that a drive uses:
 |---|---|
 | `tile x y` | One zoom-16 tile: heights, roads with fitted road surface stations, pedestrian ways, land and water, buildings (OpenFreeMap + Overture + NSI use), named places, street objects, lane counts |
 | `aerial`, `aerial16` | The aerial photograph for a zoom-14 or zoom-16 tile (USGS The National Map; NAIP) |
+| `photo x y size id list` | One tile's ground photograph cut out of a large file on the web (cloud-optimised TIFF by ranges, or a zip), for the sources of `data/imagery/sources.json` that have no picture service |
 | `canopy x y` | Single trees from the WRI and Meta canopy height map: one crown for each local height peak, with height, crown width and (`--segment`) crown shape |
 | `landscape rx ry` | A simple mesh of USGS 3DEP elevation and photographs for the 90 km square round the car |
 | `route` | A GPS route on the OpenStreetMap roads. The helper builds the road graph from the vector tiles and runs A* on the player's PC. There is no routing server |
@@ -477,8 +478,10 @@ What a normal 2.0.3 drive downloads:
 
 What a normal 2.0.3 drive does **not** ask (changed in 2.0.3 to protect volunteer servers):
 
-- **Overpass, Wikidata and Wikipedia:** the place graph asks them only with `-OsdsLive` (development). The bundled start tiles keep their facts; elsewhere the graph uses its rules. Street objects from Overpass are asked only when an operator sets `OSDS_OVERPASS_URL` to an own server; otherwise the helper uses cached observations.
+- **Overpass, Wikidata and Wikipedia:** the place graph asks them only with `-OsdsLive` (development), and Overpass only when `OSDS_OVERPASS_URL` names a server of your own. The bundled start tiles keep their facts; elsewhere the graph uses its rules. Street objects from Overpass are asked only when an operator sets `OSDS_OVERPASS_URL` to an own server; otherwise the helper uses cached observations.
 - **adsb.lol:** no aircraft data is asked (`sc.Feature.Planes 0`).
+
+**When a service says "slow down"** (HTTP 429 or 503), the whole host is left alone: by the helper (`helper/atlas-cache.mjs`) and by the game's own requests (`Atlas/OsdsHostPause.h`). Both obey `Retry-After`, wait longer after each refusal in a row, and add some chance so that many players do not come back at once. Tiles build without the missing part meanwhile. The two do not see each other's pauses.
 
 **The plan for scale: per-state data packs.** When many people play, even the remaining requests can be too many for some public servers. The plan is to make the data for each US state once, as pre-made packs on a static host, which the game reads with range requests and a long cache. Then a drive does not call the runtime APIs of the community servers. The packs are planned; they are not in 2.0.3.
 

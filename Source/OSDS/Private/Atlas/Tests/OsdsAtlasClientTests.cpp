@@ -1,6 +1,8 @@
 ﻿// Copyright OSDS contributors. All Rights Reserved.
 
 #include "Atlas/OsdsAtlasClient.h"
+#include "Atlas/OsdsUserAgent.h"
+#include "Gameplay/OsdsVersionCheck.h"
 #include "HAL/PlatformMisc.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
@@ -68,6 +70,25 @@ bool FOsdsAtlasProcessResultsTest::RunTest(const FString& Parameters)
 
 	FOsdsAtlasConfig None;
 	ExpectError(*this, TEXT("no helper configured"), FOsdsAtlasClient::RunBlocking(None, Shell(TEXT("tile"), {}), nullptr).Error, EOsdsAtlasError::NotConfigured);
+	return true;
+}
+
+// Issue #86: the 4.3.0 game told the map servers that it was 4.2.0, because the version was typed in twice more.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsUserAgentVersionTest, "OSDS.Atlas.UserAgentVersion",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+bool FOsdsUserAgentVersionTest::RunTest(const FString& Parameters)
+{
+	const FString Version = UOsdsVersionSubsystem::CurrentVersion();
+	TestFalse(TEXT("the project has a version"), Version.IsEmpty());
+	TestEqual(TEXT("the game's requests carry it"), FString(OsdsUserAgent::Get()), OsdsUserAgent::For(Version));
+	TestTrue(TEXT("as OSDS/<version>"), OsdsUserAgent::For(TEXT("9.8.7")).StartsWith(TEXT("OSDS/9.8.7 (")));
+
+	// The helper is a child process and reads OSDS_VERSION from the environment that it gets from the game.
+	FOsdsAtlasConfig::ResolveDefault();
+	FString Out, Err;
+	int32 Code = -1;
+	FPlatformProcess::ExecProcess(*ShellConfig().Executable, TEXT("/c echo %OSDS_VERSION%"), &Code, &Out, &Err);
+	TestEqual(TEXT("the helper is given the same version"), Out.TrimStartAndEnd(), Version);
 	return true;
 }
 

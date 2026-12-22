@@ -159,6 +159,46 @@ bool OsdsTransitions::Parse(const FString& Json, TArray<FOsdsTransition>& Out, F
 	return true;
 }
 
+bool OsdsTransitions::ParsePavedJoins(const FString& Json, FOsdsPavedJoins& Out, FString& OutError)
+{
+	TSharedPtr<FJsonObject> Root;
+	const TSharedPtr<FJsonObject>* Joins = nullptr;
+	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Root) || !Root.IsValid() || !Root->TryGetObjectField(TEXT("paved_joins"), Joins))
+	{
+		OutError = TEXT("no paved_joins");
+		return false;
+	}
+	FOsdsPavedJoins Read;
+	struct FField { const TCHAR* Name; double* Value; };
+	const FField Fields[] = {
+		{ TEXT("max_step_m"), &Read.MaxStepM }, { TEXT("max_apron_step_m"), &Read.MaxApronStepM }, { TEXT("max_rollover_pct"), &Read.MaxRolloverPct },
+		{ TEXT("max_crease_deg"), &Read.MaxCreaseDeg }, { TEXT("yield_under_m"), &Read.YieldUnderM }, { TEXT("apron_round_m"), &Read.ApronRoundM },
+		{ TEXT("apron_hold_m"), &Read.ApronHoldM }, { TEXT("venue_clear_m"), &Read.VenueClearM } };
+	for (const FField& Field : Fields)
+	{
+		if (Num(*Joins, Field.Name, *Field.Value) && *Field.Value > 0.0) continue;
+		OutError = FString::Printf(TEXT("paved_joins.%s is missing or not above zero"), Field.Name);
+		return false;
+	}
+	Out = Read;
+	return true;
+}
+
+const FOsdsPavedJoins& OsdsTransitions::PavedJoins()
+{
+	static const FOsdsPavedJoins Joins = []()
+	{
+		FOsdsPavedJoins Out;
+		FString Text, Error;
+		const FString Path = FPaths::Combine(FPaths::ProjectDir(), TEXT("data"), TEXT("knowledge"), TEXT("transitions.json"));
+		if (!FFileHelper::LoadFileToString(Text, *Path)) Error = FString::Printf(TEXT("cannot read %s"), *Path);
+		else ParsePavedJoins(Text, Out, Error);
+		if (!Error.IsEmpty()) UE_LOG(LogOsdsTransitions, Error, TEXT("Paved joins not usable (%s): using the built-in numbers"), *Error);
+		return Out;
+	}();
+	return Joins;
+}
+
 const FOsdsTransition& OsdsTransitions::Get(EOsdsTransition Setting)
 {
 	static const FTable Table;

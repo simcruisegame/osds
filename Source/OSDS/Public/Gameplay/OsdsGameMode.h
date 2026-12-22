@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
 #include "Gameplay/OsdsPlaces.h"
+#include "Gameplay/OsdsStartSettle.h"
 #include "Math/RandomStream.h"
 #include "OsdsGameMode.generated.h"
 
@@ -72,8 +73,15 @@ public:
 	/** True while the real place streams around the car. */
 	bool IsWorldDrive() const { return bWorldDrive; }
 	AOsdsWorldStreamer* GetStreamer() const;
-	/** The car is on the road and the player drives it. */
-	bool IsDriveReady() const { return bCarPlaced; }
+	/** The car is on the road, the loading screen is gone and the player drives it. */
+	bool IsDriveReady() const { return bCarPlaced && !Settle.IsOn(); }
+	/** The car is placed but the loading screen still covers its first long frames: the car stands on its brakes. */
+	bool IsSettling() const { return bCarPlaced && Settle.IsOn(); }
+	/**
+	 * The start screen closed and the world is drawn for the first time since: with the car already placed, the
+	 * loading screen covers these frames too (its first wait ran behind the menu, on frames without a world).
+	 */
+	void CoverFirstView();
 
 	/** What the loading screen shows: the roads first, then the AI sharpening of the ground photographs. */
 	struct FLoading
@@ -146,6 +154,8 @@ public:
 private:
 	void BeginWorldDrive();
 	bool TryPlacePendingPlayers();
+	/** Starts the search for the start place on a worker (StartSearch). False: not possible here, search on the game thread. */
+	bool LaunchStartSearch(const AOsdsWorldStreamer& Stream, double NamedRadiusM, double AnyRadiusM, double PreferredYawDeg);
 	bool TryPlaceSportJet(AOsdsWorldStreamer& Stream);
 	APawn* SpawnVehicleAt(AController* Player, const FVector& GroundCm, const FRotator& Heading,
 		const FVector& GroundNormal = FVector::UpVector);
@@ -169,10 +179,23 @@ private:
 	bool bStartScreen = false;
 	bool bContinuing = false;
 	bool bCarPlaced = false;
+	/** After the first placement, and after the start screen: the loading screen stays until the frames are calm. */
+	FOsdsStartSettle Settle;
+	/** The search for the start place on a worker, from the frame the start tiles are ready until its result is used. */
+	struct FStartSearch;
+	TSharedPtr<FStartSearch, ESPMode::ThreadSafe> StartSearch;
 	bool bSportJet = false;
 	bool bStartByNearestRoad = false;
 	/** The player's car model was built while the start tiles loaded (once per place). */
 	bool bStartCarBuilt = false;
+	/** The player's car's pictures still to load while the start tiles load. */
+	struct FCarPicture
+	{
+		FString File;
+		bool bSRGB = true;
+		bool bNormalMap = false;
+	};
+	TArray<FCarPicture> StartPictures;
 	/** Traffic and parked-car models built so far while the start tiles load. */
 	int32 PrebuiltModels = 0;
 	FVector StartCm = FVector::ZeroVector;

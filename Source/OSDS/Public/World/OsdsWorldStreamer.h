@@ -6,6 +6,7 @@
 #include "Containers/Queue.h"
 #include "GameFramework/Actor.h"
 #include "World/OsdsGeo.h"
+#include "World/OsdsStatePhotos.h"
 #include "World/OsdsTileManager.h"
 #include "OsdsWorldStreamer.generated.h"
 
@@ -15,6 +16,7 @@ class FOsdsAtlasClient;
 class UOsdsWorldResources;
 struct FOsdsTileBuild;
 struct FOsdsStartPose;
+struct FOsdsStartTile;
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FOsdsWorldRebased, const FVector& /*OffsetCm*/);
 
@@ -52,8 +54,12 @@ public:
 	int32 NumTiles() const { return Tiles.Num(); }
 	bool IsBusy() const;
 
-	/** All tiles within Radius of the tile holding WorldCm are installed and their collision is in the physics scene. */
-	bool AreTilesReadyAround(const FVector& WorldCm, int32 Radius = 1) const;
+	/**
+	 * All tiles within Radius of the tile holding WorldCm stand and their collision is in the physics scene. bWhole: with
+	 * their props, plants and signs too. A start always waits for whole tiles (bStartPending): nothing pops in after the
+	 * loading screen.
+	 */
+	bool AreTilesReadyAround(const FVector& WorldCm, int32 Radius = 1, bool bWhole = false) const;
 
 	/** Drivable surface height (world cm) under a world position; false where no tile is loaded. */
 	bool SurfaceHeightAt(const FVector& WorldCm, double& OutZCm) const;
@@ -71,10 +77,19 @@ public:
 	 * As above, but on a two-way road the car faces the given yaw (degrees, world frame)
 	 * when that way has room; a one-way road keeps its direction of travel (Drive.gd: "requested
 	 * bearing honoured on two-way roads, one-way direction respected").
+	 * bSkipStartRules: the caller has just had no answer from FindStartCandidates for the same arguments, so that
+	 * search is not run again.
 	 */
-	bool FindRoadPoseFacing(const FString& RoadName, const FVector& NearWorldCm, double SearchRadiusM, double PreferredYawDeg, FVector& OutLocationCm, FRotator& OutRotation) const;
+	bool FindRoadPoseFacing(const FString& RoadName, const FVector& NearWorldCm, double SearchRadiusM, double PreferredYawDeg, FVector& OutLocationCm, FRotator& OutRotation, bool bSkipStartRules = false) const;
 	/** Start places by OsdsStartPick's rules on the built tiles, best first. */
 	TArray<FOsdsStartPose> FindStartCandidates(const FString& RoadName, const FVector& NearWorldCm, double SearchRadiusM, double PreferredYawDeg, FString* OutWhyNone = nullptr) const;
+	/**
+	 * The tiles FindStartCandidates reads, for the same search on a worker thread: OutKeep holds the builds as long as the
+	 * caller does, whatever happens to the tiles. The search reads a build's roads, heights and road faces, which nothing
+	 * writes after the build, only DropRoadTops once the car is placed. False when a tile keeps no road faces: the search
+	 * would then read the layers an install is emptying, so it must stay on the game thread.
+	 */
+	bool ShareStartTiles(TArray<FOsdsStartTile>& OutTiles, TArray<TSharedPtr<FOsdsTileBuild>>& OutKeep) const;
 
 	/**
 	 * Hold a race track's whole course for the stay (OsdsTracks::CourseTiles; empty or unknown id: nothing held).
@@ -82,7 +97,7 @@ public:
 	 * built ground (Daytona, 2026-12-15). Cheap to call every frame.
 	 */
 	void HoldTrack(const FString& TrackId);
-	/** Every held tile stands with its collision (true when none is held). */
+	/** Every held tile stands with its collision, and while a start waits, whole (true when none is held). */
 	bool AreHeldTilesReady() const;
 	/** Held tiles not ready yet, and all of them. */
 	int32 NumHeldMissing() const;
@@ -106,6 +121,8 @@ public:
 	FVector2d StartHeading = FVector2d::ZeroVector;
 	/** A start waits (any placement, not only the first): tiles installed from now keep the road faces for the pick. */
 	void HoldRoadTops() { bStartPending = true; }
+	/** The car is not placed yet (the loading screen is up): long steps cost no frame the player sees. */
+	bool IsStartPending() const { return bStartPending; }
 	static constexpr int32 StartConcurrentBuilds = 5;
 
 	FOsdsWorldRebased OnRebased;
@@ -222,6 +239,11 @@ private:
 	FOsdsTileManager Manager;
 	/** The car's tile and the one ahead when the ground photographs were last asked for. */
 	TPair<FIntPoint, FIntPoint> PhotosAskedAt;
+	/** When the states' photographs are asked for next, and the way the car last drove (tile units, unit length). */
+	double PhotosWantedAt = 0.0;
+	FVector2d PhotosWay = FVector2d::ZeroVector;
+	/** The tiles the car is about to cross and when: round the held track's lap, else along the road it is on and the line ahead. */
+	TArray<OsdsStatePhotos::FVisit> WayAhead(const FVector& Focus, const FVector2d& FocusTile, double SpeedMps, const FVector2d& Ahead) const;
 	FString HeldTrackId;
 	TSharedPtr<FOsdsAtlasClient, ESPMode::ThreadSafe> Atlas;
 	TSharedPtr<FInbox, ESPMode::ThreadSafe> Inbox;

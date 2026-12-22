@@ -96,6 +96,7 @@ namespace
 		void Step(FOsdsVehicleDriverContext& C)
 		{
 			C.Controls = FOsdsVehicleControls();
+			C.Sim.AutomaticGearLimit = 0;
 			if (bDone)
 			{
 				return;
@@ -144,13 +145,33 @@ namespace
 					double Worst = 0.0;
 					for (const FOsdsWheelState& W : C.Sim.State.Wheels)
 					{
-						Worst = FMath::Max(Worst, W.SlipRatio / FMath::Max(W.PeakSlip, 0.03));
+						// The tyre's own slip, over at least 1.5 m/s. SlipRatio is over at least 5 m/s, so from
+						// a standstill this foot held the tyres at up to three times their peak slip.
+						Worst = FMath::Max(Worst, W.TractionControlSlip / FMath::Max(W.PeakSlip, 0.03));
 					}
 					// Off in proportion to the spin past the peak (fast in a big spin), back on gently below it;
-					// never below 0.55, which keeps some of a turbo's boost.
+					// a turbo car never below 0.55, which keeps some of its boost. Without a turbo the foot can come
+					// further off: 0.55 of the 1987 Camaro's torque through its converter still spins its rear tyres.
+					const double LeastPedal = C.Sim.GetCar().TurboBoostPsi > 0.0 ? 0.55 : 0.15;
 					const double Rate = FMath::Clamp(-4.0 * (Worst - 1.15), -12.0, 3.0);
-					LaunchPedal = FMath::Clamp(LaunchPedal + Dt * Rate, 0.55, 1.0);
+					LaunchPedal = FMath::Clamp(LaunchPedal + Dt * Rate, LeastPedal, 1.0);
 					C.Controls.Throttle = LaunchPedal;
+					// He holds an automatic's selector in its gear to the full-throttle shift point. Left in D the box
+					// takes the eased foot for a light one: the Camaro went to 2nd at 20 mph (lab/cars/straight_line.py).
+					const FOsdsCarDefinition& Car = C.Sim.GetCar();
+					if (Car.TransmissionKind == TEXT("automatic") && Car.ForwardGearRatios.IsValidIndex(C.Sim.State.Gear))
+					{
+						double Driven = 0.0;
+						int32 Wheels = 0;
+						for (int32 Wheel = 0; Wheel < 4; ++Wheel)
+						{
+							if (!Car.IsDrivenWheel(Wheel)) continue;
+							Driven += FMath::Abs(C.Sim.State.Wheels[Wheel].AngularSpeedRadPerSecond);
+							++Wheels;
+						}
+						const double RoadRpm = Driven / FMath::Max(Wheels, 1) * Car.ForwardGearRatios[C.Sim.State.Gear] * Car.FinalDriveRatio * 60.0 / Tau;
+						C.Sim.AutomaticGearLimit = RoadRpm < Car.AutomaticUpshiftSpeedRpm ? C.Sim.State.Gear + 1 : 0;
+					}
 				}
 				if (bTrace && !bReached && Tick % FMath::Max<int64>(1, FMath::RoundToInt64(0.25 / Dt)) == 0)
 				{

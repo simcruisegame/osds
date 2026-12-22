@@ -13,6 +13,7 @@
 #include "Engine/Level.h"
 #include "EngineUtils.h"
 #include "Environment/OsdsDaylightModel.h"
+#include "Environment/OsdsSeatExposure.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "HAL/IConsoleManager.h"
@@ -652,12 +653,11 @@ void AOsdsEnvironment::ApplyExposure()
 	// From the seat or hood in sunlight the dark car fills the lower frame and the meter opens up: the
 	// band's top was half a stop over the grey card (ExposureCloseStops), so a sunlit dry hill was
 	// always at least that bright (the Owner's Laguna Seca frames, 2026-12-12: "too bright"). There the
-	// band ends at the grey card itself.
-	S.AutoExposureMaxBrightness = Target + FMath::Lerp(ExposureCloseStops, FMath::Max(ExposureCloseStops, 0.0f), bDriverView ? Day0 : 0.0f);
+	// band ends at the grey card itself, or osds.Look.SeatCloseStops over it (#286: facing the sun the road goes white).
+	S.AutoExposureMaxBrightness = Target + OsdsSeatExposure::TopStops(ExposureCloseStops, bDriverView, Day0, OsdsSeatExposure::SeatCloseStops());
 	S.bOverride_AutoExposureBias = true;
 	const float Day = FMath::SmoothStep(8.f, 11.f, static_cast<float>(ReferenceEV100));
-	S.AutoExposureBias = ExposureCompensation + DaylightCompensation * Day;
-	if (bDriverView) S.AutoExposureBias += FMath::Clamp(CVarSeatStops.GetValueOnGameThread(), -1.0f, 1.5f) * Day;
+	S.AutoExposureBias = OsdsSeatExposure::Bias(ExposureCompensation, DaylightCompensation, bDriverView, Day, CVarSeatStops.GetValueOnGameThread(), OsdsSeatExposure::IsSeatBiasZero());
 	S.bOverride_AutoExposureSpeedUp = true;
 	// From the seat the eye adapts over seconds; at 2 / 1 EV/s the cabin flipped grey to near
 	// black within half a second where a tree or building shadow crossed the road (blind review).

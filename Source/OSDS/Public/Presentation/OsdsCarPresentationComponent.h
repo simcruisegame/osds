@@ -167,7 +167,7 @@ public:
 	 * atlas), linear colour; false when the car has no such surface.
 	 */
 	bool SetPaintColor(const FLinearColor& Linear);
-	/** Race livery N: the body map's "-livery<N>" file beside it, when the model has one (colours and number). */
+	/** Race livery N: the body map's "-livery<N>" file beside it, when the model has one (colours and number). True when it has: while a worker still reads it (OsdsCarTextures) the car shows the body map. */
 	bool SetLivery(int32 Index);
 
 	/**
@@ -178,6 +178,12 @@ public:
 	 */
 	void UseSharedMaterials(const FLinearColor& Paint);
 	bool HasSharedMaterials() const { return bSharedMaterials; }
+
+	/**
+	 * For traffic and parked cars: draw with the packed pictures (OsdsCarTextures) and read no file. Call it before
+	 * InitializeForCar, and only once OsdsCarTextures::WantCar says Ready.
+	 */
+	void UseTrafficPictures() { bTrafficPictures = true; }
 
 	/**
 	 * A parked car's cheaper drawing: no tick, nothing past DrawDistanceCm, no part in
@@ -248,6 +254,9 @@ private:
 
 	TSharedPtr<FOsdsBuiltCar> Built;
 	bool bSharedMaterials = false;
+	bool bTrafficPictures = false;
+	/** The livery a worker still reads; TickComponent puts it on. */
+	int32 WaitingLivery = INDEX_NONE;
 	FLinearColor SharedPaint = FLinearColor::White;
 	FVector StaticHubs[4];
 	FTransform SteeringRest = FTransform::Identity;

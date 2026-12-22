@@ -1,4 +1,4 @@
-import {atomic,cacheReader,backoffMs,hostCap,userAgent,spreadTtl} from '../helper/atlas-cache.mjs';
+import {atomic,cacheReader,backoffMs,hostCap,userAgent,spreadTtl,versionOf} from '../helper/atlas-cache.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -81,6 +81,10 @@ try {
  assert.ok(new Set(spread.map(v=>Math.floor(v/day))).size>=7,'spread over a week');
  assert.equal(spreadTtl(600000,'wx','pc'),600000);
  // One generic User-Agent naming the game, no person.
- assert.equal(agent,userAgent);assert.match(userAgent,/^OSDS\/4\.2\.0 \(open-source driving simulator; \+https:\/\/github\.com\/simcruisegame\/osds\)$/);
+ assert.equal(agent,userAgent);assert.match(userAgent,/^OSDS\/\d+\.\d+\.\d+ \(open-source driving simulator; \+https:\/\/github\.com\/simcruisegame\/osds\)$/);
+ // Its version is the project's own (issue #86), or the one the game that started the helper names.
+ const project=/^ProjectVersion=(\S+)/m.exec(fs.readFileSync(new URL('../Config/DefaultGame.ini',import.meta.url),'utf8'))[1];
+ assert.equal(versionOf(undefined),project);assert.equal(versionOf('9.8.7'),'9.8.7');assert.equal(versionOf('1.0\r\nX: y'),project,'no header can be slipped in');
+ if(!process.env.OSDS_VERSION)assert.ok(userAgent.startsWith('OSDS/'+project+' ('));
  console.log('PASS concurrent miss, warm read, stale fallback, provider-wide Retry-After, per-host cap, growing backoff, only-if-changed, spread refresh days and User-Agent');
 } finally {fs.rmSync(dir,{recursive:true,force:true})}

@@ -4,6 +4,7 @@
 // starts on a road that goes on, never on a bank beside it; a corrupt elevation pixel never
 // stands as a spike; the start tiles load together; a background car never builds a heavy model.
 
+#include "Async/Async.h"
 #include "HAL/PlatformMisc.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/FileHelper.h"
@@ -256,6 +257,24 @@ bool FOsdsStartOnRoadTest::RunTest(const FString& Parameters)
 	if (TestTrue(FString::Printf(TEXT("start candidates on an installed tile (%s)"), *WhyNone), Installed.Num() > 0))
 	{
 		TestTrue(TEXT("the same start as before the install"), FVector::Dist(Installed[0].LocationCm, Best.LocationCm) < 1.0 && FMath::Abs(Installed[0].Rotation.Yaw - Best.Rotation.Yaw) < 0.1);
+	}
+	// A start searches on a worker (AOsdsGameMode::LaunchStartSearch): the same places in the same order, also while the
+	// game thread searches the same tiles.
+	TFuture<TArray<FOsdsStartPose>> Job = Async(EAsyncExecution::Thread, [&Tiles, Near]() { return OsdsStartPick::Candidates(Tiles, FString(), Near, 900.0, 1e10); });
+	const TArray<FOsdsStartPose> Beside = OsdsStartPick::Candidates(Tiles, FString(), Near, 900.0, 1e10);
+	const TArray<FOsdsStartPose> Worker = Job.Get();
+	if (TestEqual(TEXT("a worker finds as many starts"), Worker.Num(), Installed.Num()) && TestEqual(TEXT("and so does the game thread beside it"), Beside.Num(), Installed.Num()))
+	{
+		bool bSame = true;
+		for (int32 I = 0; I < Worker.Num(); ++I)
+		{
+			for (const FOsdsStartPose* P : { &Worker[I], &Beside[I] })
+			{
+				bSame &= P->LocationCm == Installed[I].LocationCm && P->Rotation == Installed[I].Rotation && P->Ribbon == Installed[I].Ribbon
+					&& P->Station == Installed[I].Station && P->Dir == Installed[I].Dir && P->CheckCm == Installed[I].CheckCm;
+			}
+		}
+		TestTrue(TEXT("exactly the same starts in the same order"), bSame);
 	}
 	return true;
 }

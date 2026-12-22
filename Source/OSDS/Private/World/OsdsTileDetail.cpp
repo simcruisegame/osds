@@ -15,6 +15,7 @@
 #include "World/OsdsGeo.h"
 #include "World/OsdsRoadNetwork.h"
 #include "World/OsdsTileData.h"
+#include "World/OsdsTracks.h"
 #include "World/OsdsCarlaCatalog.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
@@ -36,6 +37,75 @@ namespace
 
 	TAutoConsoleVariable<int32> CVarPalms(TEXT("osds.World.Palms"), 1,
 		TEXT("1: plant palms where they grow (tiles built after the change). 0: none, for measuring their cost."));
+
+	TAutoConsoleVariable<int32> CVarTownBuildings(TEXT("osds.World.TownBuildings"), 1,
+		TEXT("1: a building with no use on the map is never a house downtown, on a shopping street or against a shop, and brick no data colours stays in brick's colours; 0: the 4.2 rules. Tiles built after the change."), ECVF_Default);
+
+	TAutoConsoleVariable<int32> CVarStreetBoxes(TEXT("osds.World.StreetBoxes"), 1,
+		TEXT("1: a small outline in town that the map marks as a bus shelter or a subway entrance stands as a roof on posts or a railed stair, and a narrow unmarked one by the kerb is left out; 0: each is a one-storey concrete building. Tiles built after the change."), ECVF_Default);
+
+	/** A small footprint as a rectangle along its longest wall. */
+	FOsdsOpenOutline RectOf(const TArray<FVector2d>& Ring)
+	{
+		FOsdsOpenOutline Out;
+		double Longest = 0.0;
+		for (int32 i = 0; i < Ring.Num(); ++i)
+		{
+			const FVector2d D = Ring[(i + 1) % Ring.Num()] - Ring[i];
+			if (D.Size() > Longest) { Longest = D.Size(); Out.Along = D / Longest; }
+		}
+		const FVector2d S(-Out.Along.Y, Out.Along.X);
+		FVector2d Lo(TNumericLimits<double>::Max(), TNumericLimits<double>::Max()), Hi = -Lo;
+		for (const FVector2d& P : Ring)
+		{
+			const FVector2d Q(FVector2d::DotProduct(P, Out.Along), FVector2d::DotProduct(P, S));
+			Lo = FVector2d::Min(Lo, Q);
+			Hi = FVector2d::Max(Hi, Q);
+		}
+		const FVector2d Mid = (Lo + Hi) * 0.5;
+		Out.C = Out.Along * Mid.X + S * Mid.Y;
+		Out.LengthM = Hi.X - Lo.X;
+		Out.WidthM = Hi.Y - Lo.Y;
+		if (Out.WidthM > Out.LengthM) { Swap(Out.LengthM, Out.WidthM); Out.Along = S; }
+		return Out;
+	}
+
+	/**
+	 * Moves a shelter or stair whose middle, a corner or the middle of a side lies in a road as drawn (often wider than the real
+	 * one) out behind the kerb, whole. False when that takes more than RoadPullMaxM: nothing may stand there.
+	 */
+	bool MoveOffRoads(const FOsdsRoadNetwork& Roads, FOsdsOpenOutline& O)
+	{
+		constexpr double ClearM = OsdsRoadSection::GutterM + OsdsRoadSection::CurbBatterM + OsdsRoadSection::CurbTopM;
+		for (int32 Try = 0; Try < 4; ++Try)
+		{
+			TArray<FVector2d> Points = O.Corners();
+			for (int32 i = 0; i < 4; ++i) Points.Add((Points[i] + Points[(i + 1) % 4]) * 0.5);
+			Points.Add(O.C);
+			bool bInRoad = false;
+			double Furthest = 0.0;
+			FVector2d Way = FVector2d::ZeroVector;
+			for (const FVector2d& P : Points)
+			{
+				FOsdsRoadHit Hit;
+				if (!Roads.FindCarriageway(P, Hit)) continue;
+				bInRoad = true;
+				// A junction pad has no sides: the nearest road's.
+				if (!Roads.Ribbons.IsValidIndex(Hit.Ribbon) && !Roads.FindNearest(P, 16.0, Hit)) continue;
+				if (!Roads.Ribbons.IsValidIndex(Hit.Ribbon) || !Roads.Ribbons[Hit.Ribbon].St.IsValidIndex(Hit.Station)) continue;
+				const FVector2d Right = Roads.Ribbons[Hit.Ribbon].St[Hit.Station].R;
+				const double Side = FVector2d::DotProduct(O.C - P, Right) + Hit.Lateral >= 0.0 ? 1.0 : -1.0;
+				const double Depth = Hit.HalfW + ClearM - Side * Hit.Lateral;
+				if (Depth > Furthest) { Furthest = Depth; Way = Right * (Side * Depth); }
+			}
+			if (!bInRoad) return true;
+			O.MovedM += Way;
+			O.C += Way;
+			O.Entry += Way;
+			if (Furthest <= 0.0 || O.MovedM.Size() > OsdsTileDetail::RoadPullMaxM) return false;
+		}
+		return false;
+	}
 
 	FVector Cm3(const FVector2d& P, double Z) { return FVector(P.X * 100.0, P.Y * 100.0, Z * 100.0); }
 	FIntPoint BuildingCell(const FVector2d& PointM)
@@ -164,6 +234,53 @@ namespace
 			}
 		}
 		return bIn;
+	}
+
+	/** True when two footprints touch, overlap or stand within GapM of each other. */
+	bool RingsTouch(const TArray<FVector2d>& A, const TArray<FVector2d>& B, double GapM)
+	{
+		if (!FBox2d(A).ExpandBy(GapM).Intersect(FBox2d(B))) return false;
+		auto Near = [GapM](const TArray<FVector2d>& Points, const TArray<FVector2d>& Ring)
+		{
+			for (const FVector2d& P : Points)
+			{
+				if (PointInRing(Ring, P)) return true;
+				for (int32 i = 0; i < Ring.Num(); ++i)
+				{
+					if (FVector2d::DistSquared(P, FMath::ClosestPointOnSegment2D(P, Ring[i], Ring[(i + 1) % Ring.Num()])) <= GapM * GapM) return true;
+				}
+			}
+			return false;
+		};
+		return Near(A, B) || Near(B, A);
+	}
+
+	/** The share (0..1) of a circle of RadiusM about At that lies on the tile (0 to Side both ways), in 32 strips. */
+	double CircleShareOnTile(const FVector2d& At, double RadiusM, double Side)
+	{
+		constexpr int32 Strips = 32;
+		double In = 0.0, All = 0.0;
+		for (int32 k = 0; k < Strips; ++k)
+		{
+			const double Dx = RadiusM * ((k + 0.5) / Strips * 2.0 - 1.0), Half = FMath::Sqrt(RadiusM * RadiusM - Dx * Dx);
+			All += 2.0 * Half;
+			if (At.X + Dx >= 0.0 && At.X + Dx <= Side) In += FMath::Max(0.0, FMath::Min(At.Y + Half, Side) - FMath::Max(At.Y - Half, 0.0));
+		}
+		return In / All;
+	}
+
+	/** A place people shop, eat, drink or stay at: what makes a street a shopping street. */
+	bool IsTradeKind(const FString& K)
+	{
+		static const TSet<FString> Kinds = { TEXT("lodging"), TEXT("hotel"), TEXT("motel"), TEXT("hostel"), TEXT("guest_house"), TEXT("bar"), TEXT("nightclub"), TEXT("pub"),
+			TEXT("cinema"), TEXT("theatre"), TEXT("restaurant"), TEXT("cafe"), TEXT("fast_food"), TEXT("ice_cream"), TEXT("bakery"), TEXT("shop"), TEXT("clothing_store"),
+			TEXT("grocery"), TEXT("supermarket"), TEXT("convenience"), TEXT("pharmacy"), TEXT("bank"), TEXT("alcohol_shop"), TEXT("hairdresser"), TEXT("beer"), TEXT("laundry") };
+		return Kinds.Contains(K);
+	}
+
+	bool IsMappedHome(const FString& Use)
+	{
+		return Use == TEXT("single_family") || Use == TEXT("duplex") || Use == TEXT("house") || Use == TEXT("detached") || Use == TEXT("semidetached_house") || Use == TEXT("bungalow");
 	}
 
 	/**
@@ -304,6 +421,8 @@ bool FOsdsTileBuild::IntersectsBuilding(const FVector2d& SiteM, double RadiusM, 
 
 namespace OsdsTileDetail
 {
+	bool IsTradePlace(const FString& Kind) { return IsTradeKind(Kind); }
+
 	bool bFitFacadeGrid = true;
 	bool bWallMaterials = true;
 
@@ -643,6 +762,177 @@ namespace OsdsTileDetail
 			if (PointInRing(Row.Ring, U)) return true;
 		}
 		return false;
+	}
+
+	namespace
+	{
+		FIntPoint WallCell(const FVector2d& P) { return FIntPoint(FMath::FloorToInt(P.X / 16.0), FMath::FloorToInt(P.Y / 16.0)); }
+	}
+
+	FStandingWalls::FStandingWalls(const FContext& X)
+	{
+		TBitArray<> Open(false, X.Data.Buildings.Num());
+		for (const FOsdsOpenOutline& O : X.B.OpenOutlines)
+		{
+			if (Open.IsValidIndex(O.Building)) Open[O.Building] = true;
+			if (!O.Kind.IsNone()) Add(O.Corners(), false);
+		}
+		for (int32 b = 0; b < X.Data.Buildings.Num(); ++b)
+		{
+			if (Open[b] || X.Data.Buildings[b].Ring.Num() < 3) continue;
+			TArray<FVector2d> Ring = X.Data.Buildings[b].Ring;
+			for (FVector2d& P : Ring) P *= X.Side;
+			Add(MoveTemp(Ring), X.Data.Buildings[b].MinHeightM > OverheadM || X.B.CanopyBuildings.Contains(b));
+		}
+	}
+
+	void FStandingWalls::Add(TArray<FVector2d>&& RingM, bool bOverhead)
+	{
+		const FBox2d Box(RingM);
+		const int32 Index = Rings.Add(MoveTemp(RingM));
+		Boxes.Add(Box);
+		Overhead.Add(bOverhead);
+		const FIntPoint First = WallCell(Box.Min), Last = WallCell(Box.Max);
+		for (int32 Y = First.Y; Y <= Last.Y; ++Y)
+		for (int32 Xc = First.X; Xc <= Last.X; ++Xc) Cells.FindOrAdd(FIntPoint(Xc, Y)).Add(Index);
+	}
+
+	bool FStandingWalls::Contains(const FVector2d& P) const { return Find(P, false); }
+	bool FStandingWalls::ContainsAtGround(const FVector2d& P) const { return Find(P, true); }
+
+	bool FStandingWalls::Find(const FVector2d& P, bool bAtGround) const
+	{
+		const TArray<int32>* Near = Cells.Find(WallCell(P));
+		if (!Near) return false;
+		for (const int32 Index : *Near) if (!(bAtGround && Overhead[Index]) && Boxes[Index].IsInside(P) && PointInRing(Rings[Index], P)) return true;
+		return false;
+	}
+
+	FGroundPlan::FGroundPlan(const FContext& X) : B(X.B), Wall(X), IsWater(X.IsWater), IsPath(X.IsPavedPath)
+	{
+		for (const TArray<FVector2d>& RingU : X.B.ParkingRings)
+		{
+			if (RingU.Num() < 3) continue;
+			TArray<FVector2d>& Ring = Parking.Add_GetRef(RingU);
+			for (FVector2d& P : Ring) P *= X.Side;
+			ParkingBoxes.Add(FBox2d(Ring));
+		}
+		for (int32 d = 0; d < X.B.Drives.Num(); ++d)
+		{
+			const FBox2d Box = FBox2d(X.B.Drives[d].Corners()).ExpandBy(3.0); // the widest margin a caller asks with
+			const FIntPoint First = WallCell(Box.Min), Last = WallCell(Box.Max);
+			for (int32 Y = First.Y; Y <= Last.Y; ++Y)
+			for (int32 Xc = First.X; Xc <= Last.X; ++Xc) DriveCells.FindOrAdd(FIntPoint(Xc, Y)).Add(d);
+		}
+		SetupMs = (FPlatformTime::Seconds() - BornS) * 1000.0;
+	}
+
+	bool FGroundPlan::OnDriveAt(const FVector2d& P, double MarginM) const
+	{
+		const TArray<int32>* Near = DriveCells.Find(WallCell(P));
+		return Near && Near->ContainsByPredicate([&](int32 d) { return B.Drives[d].DistanceM(P) <= FMath::Min(MarginM, 3.0); });
+	}
+
+	bool FGroundPlan::OnParkingAt(const FVector2d& P) const
+	{
+		for (int32 k = 0; k < Parking.Num(); ++k) if (ParkingBoxes[k].IsInside(P) && PointInRing(Parking[k], P)) return true;
+		return false;
+	}
+
+	FGroundPlan::FAt FGroundPlan::At(const FVector2d& P, double NearZ) const
+	{
+		constexpr double LevelM = 1.5; // surfaces this near are one level (the Seam Web's LevelCm, StandingHeightAt's window)
+		FAt Out;
+		bool bRoad = false;
+		Out.HeightM = B.StandingHeightAt(P, NearZ, &bRoad);
+		double OvalZ = 0.0, OvalW = 0.0;
+		FOsdsRoadHit Hit;
+		if (B.Roads.OvalApronAt(P, OvalZ, OvalW) && OvalW >= 0.999 && FMath::Abs(OvalZ - NearZ) < LevelM)
+		{
+			Out.Owner = OsdsTracks::InFromBottomEdge(*B.Roads.GetOvalFrame(), P) < 0.0 ? EGroundOwner::Track : EGroundOwner::Pit;
+		}
+		else if (B.Roads.FindCarriageway(P, Hit, INDEX_NONE, 0.0, MIN_int32, NearZ, LevelM, LevelM))
+		{
+			const FOsdsRibbon* R = B.Roads.Ribbons.IsValidIndex(Hit.Ribbon) ? &B.Roads.Ribbons[Hit.Ribbon] : nullptr;
+			Out.Owner = !R || !R->bTrack ? EGroundOwner::Street : R->bPit ? EGroundOwner::Pit : EGroundOwner::Track;
+		}
+		else if (bRoad) Out.Owner = EGroundOwner::Street;
+		else if (Wall.ContainsAtGround(P)) Out.Owner = EGroundOwner::Building;
+		else if (OnDriveAt(P, 0.0)) Out.Owner = EGroundOwner::Driveway;
+		else if (OnParkingAt(P)) Out.Owner = EGroundOwner::Parking;
+		else if (IsWater && IsWater(P)) Out.Owner = EGroundOwner::Water;
+		else if (IsPath && IsPath(P)) Out.Owner = EGroundOwner::Path;
+		return Out;
+	}
+
+	const TCHAR* FGroundPlan::WhyNot(const FVector2d& P, double MarginM, uint8 Allow) const
+	{
+		const uint64 Started = FPlatformTime::Cycles64();
+		const TCHAR* Why = Ask(P, MarginM, Allow);
+		AskCycles += FPlatformTime::Cycles64() - Started;
+		++Asked;
+		if (Why)
+		{
+			TPair<const TCHAR*, int32>* Row = Refused.FindByPredicate([Why](const TPair<const TCHAR*, int32>& R) { return R.Key == Why; });
+			if (!Row) Row = &Refused.Emplace_GetRef(Why, 0);
+			++Row->Value;
+		}
+		return Why;
+	}
+
+	const TCHAR* FGroundPlan::Ask(const FVector2d& P, double MarginM, uint8 Allow) const
+	{
+		static const TCHAR* const Road = TEXT("road"), * const Drive = TEXT("driveway"), * const Lot = TEXT("car park");
+		static const TCHAR* const InWall = TEXT("building"), * const Wet = TEXT("water"), * const Path = TEXT("path");
+		if (!(Allow & NoWater) && IsWater && IsWater(P)) return Wet;
+		if ((Allow & OffPath) && IsPath && IsPath(P)) return Path;
+		// Any height: nothing by rule stands under a bridge either, as before.
+		if (!B.Roads.CanStandAt(P, MarginM, !(Allow & AtTileEdge))) return Road;
+		if (Wall.Contains(P)) return InWall;
+		if (!FOsdsRoadNetwork::StandRuleOn()) return nullptr; // OSDS_NO_STAND_RULE=1
+		if (!(Allow & OnDrive) && OnDriveAt(P, MarginM)) return Drive;
+		if (!(Allow & OnParking) && OnParkingAt(P)) return Lot;
+		// A junction's corner and a paved shoulder are road too, and in no ribbon: the faces as drawn.
+		if (B.TerrainN > 0)
+		{
+			bool bRoad = false;
+			B.StandingHeightAt(P, B.TerrainHeightAt(P), &bRoad);
+			if (bRoad) return Road;
+		}
+		return nullptr;
+	}
+
+	int32 FGroundPlan::CountOnPaving(FString& OutFirst) const
+	{
+		int32 Count = 0;
+		auto Look = [&](const FVector2d& P, const FString& What, bool bMapped)
+		{
+			const EGroundOwner Owner = At(P, B.TerrainHeightAt(P)).Owner;
+			const bool bOwn = Owner == EGroundOwner::Driveway || Owner == EGroundOwner::Parking;
+			if (Owner < EGroundOwner::Parking || Owner > EGroundOwner::Track || (bMapped && bOwn)) return;
+			if (Count++ == 0) OutFirst = FString::Printf(TEXT("%s at (%.1f, %.1f) m on %s"), *What, P.X, P.Y, Owner == EGroundOwner::Driveway ? TEXT("a driveway") : Owner == EGroundOwner::Parking ? TEXT("a car park") : TEXT("a road"));
+		};
+		for (const FOsdsStreetPiece& Q : B.StreetPieces) if (Q.Kind != TEXT("driveway")) Look(Q.P, Q.Kind.ToString(), Q.bMapped);
+		for (const FVector& P : B.SignPointsCm) Look(FVector2d(P.X, P.Y) * 0.01, TEXT("sign"), false);
+		for (const FVector& P : B.LampBasesCm) Look(FVector2d(P.X, P.Y) * 0.01, TEXT("lamp"), true); // the map puts lamps in car parks
+		for (const FOsdsPalmInstance& I : B.PalmInstances) Look(FVector2d(I.LocationCm.X, I.LocationCm.Y) * 0.01, TEXT("palm"), false);
+		return Count;
+	}
+
+	void FGroundPlan::Log() const
+	{
+		FString First, Why;
+		const int32 Bad = CountOnPaving(First);
+		for (const TPair<const TCHAR*, int32>& R : Refused) Why += FString::Printf(TEXT(", %s %d"), R.Key, R.Value);
+		UE_LOG(LogTemp, Display, TEXT("OSDS tile %s: ground plan: %.1f ms to set up, %.1f ms for %d questions (refused%s); %d things on paving%s%s"), *OsdsTileName(B.Tile), SetupMs,
+			FPlatformTime::ToMilliseconds64(AskCycles), Asked, Why.IsEmpty() ? TEXT(" none") : *Why, Bad, Bad ? TEXT(", first a ") : TEXT(""), *First);
+	}
+
+	TSharedRef<const FGroundPlan> GroundPlan(const FContext& X)
+	{
+		if (X.Plan.IsValid()) return X.Plan.ToSharedRef();
+		const TSharedRef<FGroundPlan> Own = MakeShared<FGroundPlan>(X);
+		return Own;
 	}
 
 	FSignStyle SignStyleFor(const FString& K)
@@ -1310,6 +1600,153 @@ namespace OsdsTileDetail
 			}
 		}
 
+		// Untyped buildings in town (#271). OpenStreetMap gives most US buildings no use, and the place graph calls a
+		// small low one a house: on Michigan Avenue subway entrances and lobbies got pitched roofs and porches. Such a
+		// building is no house where the place is a mapped dense core, where three buildings of 20 m or more stand
+		// within 150 m, where four shops, restaurants or hotels lie within 50 m, or against a shop (the numbers are
+		// estimates, set on real tiles: none changed in the Ankeny and Gilbert suburbs, all did in downtown Seattle
+		// and San Francisco). More mapped homes than that nearby leave it a house. A use on the map always wins.
+		// A tile knows only its own buildings, so by its edge the counts shrink with the share of the circle that lies on
+		// the tile, never under two. The suburbs and cities above were checked with the full counts, before this: how many
+		// suburban homes by an edge it changes is not measured. (A shop it touches across the edge is still not seen: that needs the neighbour's rows,
+		// and asking for them only where they are loaded would change a building with the order the tiles come in. The map helper
+		// would have to send, with each tile, the shops and the shop footprints just past its edges.)
+		// A low-rise shopping street with few named shops: the map's own land for shops (landuse=retail) says it, the same on
+		// both sides of an edge. Counting fewer shops for a row of touching buildings was tried on 1386 tiles and left out: most
+		// of what it changed were real row houses by a corner cafe. Land mapped "commercial" is left out too: it covers homes.
+		constexpr double AnnexM2 = 60.0, AnnexHeightM = 3.2; // a kiosk, a stair head, a lobby: one storey (estimates)
+		const bool bTownRules = CVarTownBuildings.GetValueOnAnyThread() != 0;
+		TBitArray<> InTown(false, Data.Buildings.Num()), Annex(false, Data.Buildings.Num()), Open(false, Data.Buildings.Num());
+		if (bTownRules && Place != EBuildingStyle::MiamiBeachDeco) // Ocean Drive has its own recipes
+		{
+			TArray<FVector2d> Centres, Trade;
+			TBitArray<> Shop(false, Data.Buildings.Num());
+			Centres.SetNumZeroed(Data.Buildings.Num());
+			for (const FOsdsPoi& Poi : Data.Pois) if (IsTradeKind(Poi.Kind)) Trade.Add(Poi.Unit * X.Side);
+			auto OnShopLand = [&Data](const FVector2d& Unit)
+			{
+				for (const FOsdsLandPolygon& L : Data.Land)
+				{
+					if (L.Layer != TEXT("landuse") || L.Class != TEXT("retail")) continue;
+					bool bIn = false; // even-odd over the rings, so a hole is outside
+					for (const TArray<FVector2d>& Ring : L.Rings) if (Ring.Num() >= 3 && PointInRing(Ring, Unit)) bIn = !bIn;
+					if (bIn) return true;
+				}
+				return false;
+			};
+			for (int32 b = 0; b < Rings.Num(); ++b)
+			{
+				for (const FVector2d& P : Rings[b]) Centres[b] += P / Rings[b].Num();
+				const FString& U = Data.Buildings[b].Use;
+				bool bShop = U == TEXT("retail") || U == TEXT("commercial") || U == TEXT("supermarket") || U == TEXT("hotel");
+				TArray<int32> Here;
+				PlacesOf.MultiFind(b, Here);
+				for (const int32 p : Here) bShop |= IsTradeKind(Data.Pois[p].Kind);
+				Shop[b] = bShop;
+			}
+			for (int32 b = 0; b < Rings.Num(); ++b)
+			{
+				const FOsdsBuildingRow& Row = Data.Buildings[b];
+				if (Rings[b].Num() < 3 || Row.MinHeightM > 0.5 || !(Row.Use.IsEmpty() || Row.Use == TEXT("yes"))) continue;
+				const FOsdsBuildingPlan* Known = bGraph ? Plan.Find(b) : nullptr;
+				if (Known)
+				{
+					// Its place record may name a home the row does not ("yes" is the row's own word for no use).
+					const FString Fact = Known->Facts.Strongest(TEXT("use")).ToString();
+					if (IsMappedHome(Fact.RightChop(4)) || Fact == TEXT("use:residential") || Fact == TEXT("use:terrace") || Fact == TEXT("use:cabin")) continue;
+				}
+				bool bTown = Shop[b] || (Known && Known->Facts.Has(FName(TEXT("district:dense_core")))) || OnShopLand(Centres[b] / X.Side);
+				if (!bTown)
+				{
+					int32 Tall = 0, Homes = 0, NearHomes = 0, Shops = 0;
+					for (int32 o = 0; o < Rings.Num(); ++o)
+					{
+						if (o == b || Rings[o].Num() < 3 || Data.Buildings[o].MinHeightM > 0.5) continue;
+						const double D2 = FVector2d::DistSquared(Centres[o], Centres[b]);
+						const bool bHomeThere = IsMappedHome(Data.Buildings[o].Use);
+						if (D2 < 150.0 * 150.0) { Tall += Data.Buildings[o].HeightM >= 20.0; Homes += bHomeThere; }
+						if (D2 < 50.0 * 50.0) NearHomes += bHomeThere;
+						bTown |= Shop[o] && RingsTouch(Rings[b], Rings[o], 1.5);
+					}
+					for (const FVector2d& P : Trade) Shops += FVector2d::DistSquared(P, Centres[b]) < 50.0 * 50.0;
+					// Less a hair: the share of a whole circle can come out a rounding error over one.
+					const double TallNeeded = FMath::Max(2.0, 3.0 * CircleShareOnTile(Centres[b], 150.0, X.Side)) - 1e-6;
+					const double ShopsNeeded = FMath::Max(2.0, 4.0 * CircleShareOnTile(Centres[b], 50.0, X.Side)) - 1e-6;
+					bTown |= (Tall >= TallNeeded && Tall > Homes) || (Shops >= ShopsNeeded && Shops > NearHomes);
+				}
+				InTown[b] = bTown;
+				Annex[b] = bTown && FMath::Abs(Areas[b]) < AnnexM2;
+				// Its height was a guess from the towers around it: a 20 m2 stair head stood 14 m tall.
+				if (Annex[b] && IsUnknownHeight(Row.HeightM) && Row.Stories == 0) HeightOf[b] = AnnexHeightM;
+			}
+			// Many of these are no buildings at all (#271): on Michigan Avenue most of the concrete boxes were bus shelters
+			// and stair heads, which OpenStreetMap draws as outlines, and the tile rows carry no tag to say so. The
+			// map's own points do (FOsdsTileData::StreetItems): a shelter's lies on its outline (within 0.3 m on the Chicago
+			// tiles), a subway entrance's by the stair head (within 3 m). An outline with neither is left out when it is
+			// narrower than a kiosk, stands free of every larger building, has no shop in it and lies by a road: the two
+			// roofs (building=roof) and the stair-like box beside the car in the owner's pictures are 2.7 and 3.1 m wide.
+			// Every number here is an estimate from those tiles. A known height or a use on the map keeps the building.
+			constexpr double ShelterM = 1.5, EntranceM = 4.0, StairWideM = 5.0, NarrowM = 3.5, ByRoadM = 12.0, FreeM = 0.5;
+			for (int32 b = 0; CVarStreetBoxes.GetValueOnAnyThread() != 0 && b < Rings.Num(); ++b)
+			{
+				if (!Annex[b] || Canopy[b] || !IsUnknownHeight(Data.Buildings[b].HeightM) || Data.Buildings[b].Stories > 0) continue;
+				FOsdsOpenOutline Out = RectOf(Rings[b]);
+				Out.Building = b;
+				double ShelterD = ShelterM, EntranceD = EntranceM;
+				auto FromRing = [&](const FVector2d& P)
+				{
+					double D = PointInRing(Rings[b], P) ? 0.0 : TNumericLimits<double>::Max();
+					for (int32 i = 0; D > 0.0 && i < Rings[b].Num(); ++i)
+					{
+						D = FMath::Min(D, FVector2d::Distance(P, FMath::ClosestPointOnSegment2D(P, Rings[b][i], Rings[b][(i + 1) % Rings[b].Num()])));
+					}
+					return D;
+				};
+				for (const FOsdsStreetItem& Item : Data.StreetItems)
+				{
+					const bool bShelter = Item.Kind == TEXT("shelter");
+					if (!bShelter && Item.Kind != TEXT("subway_entrance")) continue;
+					const FVector2d P = Item.Unit * X.Side;
+					const double D = FromRing(P);
+					if (bShelter && D < ShelterD) { ShelterD = D; Out.Kind = Item.Kind; }
+					else if (!bShelter && D < EntranceD && ShelterD >= ShelterM && Out.WidthM <= StairWideM) { EntranceD = D; Out.Kind = Item.Kind; Out.Entry = P; }
+				}
+				if (Out.Kind.IsNone())
+				{
+					FOsdsRoadHit Hit;
+					if (Out.WidthM > NarrowM || !Roads.FindNearest(Out.C, 40.0, Hit) || !Roads.Ribbons.IsValidIndex(Hit.Ribbon)) continue;
+					if (Roads.Ribbons[Hit.Ribbon].bService || FMath::Abs(Hit.Lateral) - Hit.HalfW > ByRoadM) continue;
+					// A shop's point is hung on the nearest outline within 12 m, so Shop does not say it is this one: a newsstand's lies on it.
+					bool bFree = true;
+					for (const FVector2d& P : Trade) bFree &= FromRing(P) > FreeM;
+					for (int32 o = 0; bFree && o < Rings.Num(); ++o)
+					{
+						if (o != b && !Annex[o] && Rings[o].Num() >= 3 && Data.Buildings[o].MinHeightM <= 0.5) bFree = !RingsTouch(Rings[b], Rings[o], FreeM);
+					}
+					if (!bFree) continue;
+				}
+				else
+				{
+					// The least that is drawn (OsdsStreetFurniture), so every check sees its real size.
+					Out.LengthM = FMath::Max(Out.LengthM, Out.Kind == TEXT("shelter") ? 1.2 : 1.5);
+					Out.WidthM = FMath::Max(Out.WidthM, 1.0);
+					// Buildings in a road or on a race track are dropped below; these never get there.
+					const FOsdsOpenOutline Mapped = Out;
+					bool bStands = MoveOffRoads(Roads, Out);
+					const TArray<FVector2d> Corners = Out.Corners();
+					bStands = bStands && TrackEdgeDistance(Roads, Corners) >= TrackClearM;
+					for (int32 o = 0; bStands && !Out.MovedM.IsZero() && o < Rings.Num(); ++o)
+					{
+						if (o != b && Rings[o].Num() >= 3 && Data.Buildings[o].MinHeightM <= 0.5) bStands = !RingsTouch(Corners, Rings[o], 0.0);
+					}
+					if (!bStands) { Out = Mapped; Out.Kind = NAME_None; }
+				}
+				X.B.OpenOutlines.Add(Out);
+				Open[b] = true;
+				HeightOf[b] = 0.0; // no party wall against it
+			}
+		}
+
 		// Where each wall's paint went, so the next one can differ from it (OsdsWallMix).
 		TMultiMap<FIntPoint, TPair<FVector2d, FLinearColor>> PaintedNear;
 		// Every footprint by cell: a wall with a neighbour against it is a party wall (OsdsFacade).
@@ -1337,6 +1774,7 @@ namespace OsdsTileDetail
 			const FOsdsBuildingRow& Row = Data.Buildings[b];
 			if (Rings[b].Num() < 3) continue;
 			if (OsdsTrackVenue::Takes(X.B, b)) continue; // a race track's grandstand or garage: built with the venue
+			if (Open[b]) continue; // a shelter, a stair: OsdsStreetFurniture
 			const int32 FirstVertex = Mesh.Positions.Num();
 			const TArray<FVector2d>& Footprint = Rings[b];
 			const double Area = Areas[b];
@@ -1359,7 +1797,7 @@ namespace OsdsTileDetail
 			const double Sign = Area >= 0.0 ? 1.0 : -1.0;
 			const FOsdsBuildingPlan* PlanOf = bGraph ? Plan.Find(b) : nullptr;
 			// A house keeps to two storeys when its height was a guess.
-			const double Guess = (IsUnknownHeight(Row.HeightM) && Row.Stories == 0 && PlanOf && PlanOf->P(TEXT("recipe:house")) >= 0.5f) ? FMath::Min(HeightOf[b], 7.5) : HeightOf[b];
+			const double Guess = (IsUnknownHeight(Row.HeightM) && Row.Stories == 0 && !InTown[b] && PlanOf && PlanOf->P(TEXT("recipe:house")) >= 0.5f) ? FMath::Min(HeightOf[b], 7.5) : HeightOf[b];
 			const double Height = FMath::Clamp(Guess, 2.8, 650.0);
 			const double Top = Ground + Height;
 			const bool bFloating = Row.MinHeightM > 0.5;
@@ -1401,8 +1839,9 @@ namespace OsdsTileDetail
 				for (const FOsdsPoi& Poi : Data.Pois)
 				{
 					const double D = FVector2d::Distance(Poi.Unit * X.Side, Mid);
-					if (Poi.Kind == TEXT("fuel") && D < NameD) { NameD = D; Station = Poi.Name; }
+					if (Poi.Kind == TEXT("fuel") && D < NameD) { NameD = D; Station = OsdsTracks::Shown(Poi.Name); }
 				}
+				B.CanopyBuildings.Add(b);
 				BuildFuelStation(X, Rings, b, Station, Hash(GetTypeHash(Data.Id), static_cast<uint32>(b)));
 				continue;
 			}
@@ -1434,15 +1873,15 @@ namespace OsdsTileDetail
 			const bool bPlain = !bDeco && !bTower && !bFloating;
 			// The building's own use (OSM building=*, else the National Structure Inventory's class) beats
 			// the area's recipe: a mapped home is a house, a mapped shop or apartment block is not.
-			const bool bUseHome = Row.Use == TEXT("single_family") || Row.Use == TEXT("duplex") || Row.Use == TEXT("house") || Row.Use == TEXT("detached")
-				|| Row.Use == TEXT("semidetached_house") || Row.Use == TEXT("bungalow");
+			const bool bUseHome = IsMappedHome(Row.Use);
 			const bool bUseOther = Row.Use == TEXT("multi_family") || Row.Use == TEXT("nonresidential") || Row.Use == TEXT("apartments") || Row.Use == TEXT("commercial")
 				|| Row.Use == TEXT("retail") || Row.Use == TEXT("industrial") || Row.Use == TEXT("office");
 			// An outline OSM lacks (Microsoft's, from aerial photos) with no use from any source: a small
 			// one is a home. About two thirds of US housing units are single-family homes (US Census ACS,
 			// table DP04); the 350 m^2 and 10 m limits are estimates. Larger ones stay plain boxes.
 			const bool bAddedHome = Row.bAddedOutline && Row.Use.IsEmpty() && FMath::Abs(Area) < 350.0 && Height <= 10.0;
-			const bool bHouse = bPlain && Height <= 14.0 && (bUseHome || bAddedHome || (Recipe(TEXT("recipe:house")) && !bUseOther));
+			// Neither guess holds in town (InTown, above); a mapped home stays one anywhere.
+			const bool bHouse = bPlain && Height <= 14.0 && (bUseHome || (!InTown[b] && (bAddedHome || (Recipe(TEXT("recipe:house")) && !bUseOther))));
 			if (bHouse && !bFloating && Area * Sign < 600.0) B.HomeBuildings.Add(b);
 			const bool bMainStreet = bPlain && !bHouse && Recipe(TEXT("recipe:main_street"));
 			const bool bDowntown = bPlain && !bHouse && !bMainStreet && Height >= 20.0 && (Recipe(TEXT("recipe:downtown")) || (!BP && Height > 45.0));
@@ -1502,7 +1941,8 @@ namespace OsdsTileDetail
 				// The census block's median year built where the place graph gives no era.
 				if (!In.bBefore1945 && !In.bAfter1975 && Row.YearBuilt > 0) { In.bBefore1945 = Row.YearBuilt < 1945; In.bAfter1975 = Row.YearBuilt > 1975; }
 				// A raceway building: cast concrete (grandstands, garages and suites), whatever the region.
-				if (bRaceway && !bMappedMaterial) In.MaterialFact = FName(TEXT("material:concrete"));
+				// So is a small annex in town: a stair head or a kiosk, not a clapboard shed.
+				if ((bRaceway || Annex[b]) && !bMappedMaterial) In.MaterialFact = FName(TEXT("material:concrete"));
 				In.bHouse = bHouse; In.bMainStreet = bMainStreet; In.bDowntown = bDowntown; In.bCurtain = bCurtain; In.bDeco = bDeco; In.bTower = bTower || bFloating;
 				In.Hash = Hash(H, 41);
 				// The place's own mix (osds.World.WallMix): a climate rule's palette gives way to it; a colour or a style the data names stays.
@@ -1522,8 +1962,10 @@ namespace OsdsTileDetail
 				// A brick palette the place graph guessed (not a colour measured or mapped) belongs on a brick wall
 				// only: on siding, render or block it painted every house brick red (Barnegat NJ review, where
 				// Street View shows grey and beige vinyl siding).
-				const bool bPaletteMismatch = BP && BP->bHasColour && !BP->bColourFromData && WallMat != OsdsWallMaterial::Brick
-					&& BP->Palette.ToString().Contains(TEXT("brick"));
+				// And the other way round: a glass and concrete palette's slate blue on a wall the surveys made brick gave
+				// whole towers of blue brick (#271, Michigan Avenue). Brick keeps a guessed colour only when brick has it.
+				const bool bPaletteMismatch = BP && BP->bHasColour && !BP->bColourFromData
+					&& (WallMat != OsdsWallMaterial::Brick ? BP->Palette.ToString().Contains(TEXT("brick")) : bTownRules && !OsdsWallMix::IsBrickColour(BP->Wall));
 				const bool bMixColour = bMix && !bMappedColour && (!bGraphColour || bPaletteMismatch);
 				if (bPaletteMismatch && !bMappedColour) Wall = Pick(MaterialWalls(WallMat), Hash(H, 42));
 				if (WallMat != OsdsWallMaterial::Render && !(BP && BP->bHasColour) && !bMappedColour) Wall = Pick(MaterialWalls(WallMat), Hash(H, 42));
@@ -1711,7 +2153,7 @@ namespace OsdsTileDetail
 			{
 				const FOsdsPoi& Poi = Data.Pois[p];
 				const FSignStyle Style = SignStyleFor(Poi.Kind);
-				const FString Text = SignText(Poi.Name, Style.bHotel);
+				const FString Text = SignText(OsdsTracks::Shown(Poi.Name), Style.bHotel);
 				if (Text.IsEmpty()) continue;
 				const FVector2d P = Poi.Unit * X.Side;
 				int32 Edge = INDEX_NONE;
@@ -1837,7 +2279,7 @@ namespace OsdsTileDetail
 				}
 			}
 			const FString UseLower = Row.Use.ToLower();
-			const bool bOutbuilding = UseLower.Contains(TEXT("garage")) || UseLower.Contains(TEXT("shed")) || UseLower.Contains(TEXT("carport")) || (FMath::Abs(Area) < 45.0 && Height < 5.0);
+			const bool bOutbuilding = UseLower.Contains(TEXT("garage")) || UseLower.Contains(TEXT("shed")) || UseLower.Contains(TEXT("carport")) || (FMath::Abs(Area) < 45.0 && Height < 5.0 && !Annex[b]);
 			const bool bWorks = WallMat == OsdsWallMaterial::Metal || UseLower.Contains(TEXT("industrial")) || UseLower.Contains(TEXT("warehouse")) || UseLower.Contains(TEXT("storage"));
 			const bool bHome = bHouse || UseLower == TEXT("house") || UseLower == TEXT("detached") || UseLower == TEXT("residential") || UseLower == TEXT("semidetached_house")
 				|| UseLower == TEXT("bungalow") || UseLower == TEXT("cabin") || UseLower == TEXT("terrace") || UseLower == TEXT("farmhouse");
@@ -1918,6 +2360,7 @@ namespace OsdsTileDetail
 			auto Door = [&](const FVector2d& A, const FVector2d& T, const FVector2d& N2, double Along0)
 			{
 				const FVector2d D0 = A + T * DoorS, D1 = A + T * (DoorS + DoorW), Mid = (D0 + D1) * 0.5;
+				B.DoorsM.Add(Mid);
 				const double Outside = Data.HeightAtUnit((Mid + N2 * 1.2) / X.Side);
 				const double Grade = FMath::Max(Ground, Outside);
 				const double Zf = Grade + FloorUp;
@@ -2894,7 +3337,7 @@ namespace OsdsTileDetail
 		const float Weight = X.Cells ? X.Cells->SpeciesWeight(TEXT("cocos_nucifera")) : 1.0f;
 		if (!IsCoconutPalmRegion(X.LatDeg, X.LonDeg) || Weight <= 0.0f || CVarPalms.GetValueOnAnyThread() == 0) return;
 		FOsdsTileBuild& B = X.B;
-		const FOsdsRoadNetwork& Roads = B.Roads;
+		const TSharedRef<const FGroundPlan> Plan = GroundPlan(X);
 
 		// Lummus Park and the city's lawns: coconut palms about 10 m apart, never on a
 		// path, a road or its first 2.5 m, in water or a building. Each is an instance of
@@ -2908,10 +3351,7 @@ namespace OsdsTileDetail
 			const uint32 H = Hash(TileHash, static_cast<uint32>(gy * 4099 + gx));
 			if (Unit(H) > 0.42 * Weight) continue;
 			const FVector2d P((gx + 0.5 + 0.7 * (Unit(Hash(H, 1)) - 0.5)) * Spacing, (gy + 0.5 + 0.7 * (Unit(Hash(H, 2)) - 0.5)) * Spacing);
-			if (!X.IsVegetation(P) || X.IsPavedPath(P) || X.IsWater(P)) continue;
-			FOsdsRoadHit Hit;
-			if (Roads.FindCarriageway(P, Hit, INDEX_NONE, 2.5)) continue;
-			if (IsInsideBuilding(X.Data, X.Side, P)) continue;
+			if (!X.IsVegetation(P) || !Plan->MayStand(P, 2.5, FGroundPlan::AtTileEdge | FGroundPlan::OffPath)) continue;
 			// Coconut palms lean, mostly away from the trade wind toward the land.
 			FOsdsPalmInstance Palm;
 			Palm.LocationCm = Cm3(P, B.TerrainHeightAt(P));
@@ -2940,6 +3380,7 @@ namespace OsdsTileDetail
 		const double Density = (Band == TEXT("dry") ? 0.25 : Band == TEXT("tropic") ? 0.8 : Band == TEXT("south") ? 0.9 : 1.0)
 			* FMath::Clamp(FoliageScale ? static_cast<double>(FoliageScale->GetFloat()) : 1.0, 0.25, 2.0);
 		const FOsdsRoadNetwork& Roads = X.B.Roads;
+		const TSharedRef<const FGroundPlan> Plan = GroundPlan(X);
 		constexpr int32 MaxInstances = 9000;
 		for (int32 r = 0; r < Roads.Ribbons.Num(); ++r)
 		{
@@ -2950,6 +3391,7 @@ namespace OsdsTileDetail
 			// Laguna Seca and Lime Rock aerials); the grass grows from there out.
 			const bool bTrackVerge = R.bTrack;
 			if (bTrackVerge && OsdsTrackVenue::GroundOn()) continue; // its grounds are mown: no weeds and no bushes
+			if (!bTrackVerge && OsdsTileData::InUrbanArea(X.Data)) continue; // a town mows its roadsides too
 			for (int32 k = 0; k + 1 < R.St.Num(); ++k)
 			{
 				const FOsdsRibbonStation& A = R.St[k];
@@ -2970,13 +3412,11 @@ namespace OsdsTileDetail
 						: OsdsRoadSection::RuralShoulderM + (bBush ? 1.5 + 6.0 * Unit(Hash(H, 3)) : 0.65 + 4.5 * Unit(Hash(H, 3))));
 					const FVector2d P = A.C + A.T * Along + A.R * (SideSign * Out);
 					if (P.X < 0.5 || P.Y < 0.5 || P.X > X.Side - 0.5 || P.Y > X.Side - 0.5) continue;
-					FOsdsRoadHit Hit;
 					// Check the actual bend as well as the source station. Allow for a model's
 					// spread beyond its root (estimated radii from the verge models).
 					const double Setback = OsdsRoadSection::RuralShoulderM + (bBush ? 1.5 : 0.65);
-					if (Roads.FindCarriageway(P, Hit, INDEX_NONE, Setback)) continue;
-					// Every verge but water, paths and buildings: rural roads cross fields with no mapped land cover.
-					if ((X.IsWater && X.IsWater(P)) || (X.IsPavedPath && X.IsPavedPath(P)) || IsInsideBuilding(X.Data, X.Side, P)) continue;
+					// Every verge but water, paths, drives and buildings: rural roads cross fields with no mapped land cover.
+					if (!Plan->MayStand(P, Setback, FGroundPlan::AtTileEdge | FGroundPlan::OffPath)) continue;
 					const TArray<int32>& Pool = bBush ? Bushes : Grass;
 					if (Pool.IsEmpty()) continue;
 					const int32 Entry = Pool[Hash(H, 4) % Pool.Num()];
@@ -3049,25 +3489,7 @@ namespace OsdsTileDetail
 		if (Dry.IsEmpty()) Dry = Tufts;
 		if (Tufts.IsEmpty() && Pebbles.IsEmpty()) return 0;
 
-		// Buildings binned once (a 16 x 16 grid of their boxes): the plain per-point test walks every building.
-		constexpr int32 Bins = 16;
-		TArray<TArray<int32>> BinRows; BinRows.SetNum(Bins * Bins);
-		for (int32 b = 0; b < X.Data.Buildings.Num(); ++b)
-		{
-			const FOsdsBuildingRow& Row = X.Data.Buildings[b];
-			if (Row.Ring.Num() < 3) continue;
-			FBox2d Box(Row.Ring);
-			const int32 X0 = FMath::Clamp(FMath::FloorToInt(Box.Min.X * Bins), 0, Bins - 1), X1 = FMath::Clamp(FMath::FloorToInt(Box.Max.X * Bins), 0, Bins - 1);
-			const int32 Y0 = FMath::Clamp(FMath::FloorToInt(Box.Min.Y * Bins), 0, Bins - 1), Y1 = FMath::Clamp(FMath::FloorToInt(Box.Max.Y * Bins), 0, Bins - 1);
-			for (int32 y = Y0; y <= Y1; ++y) for (int32 x = X0; x <= X1; ++x) BinRows[y * Bins + x].Add(b);
-		}
-		auto InBuilding = [&](const FVector2d& P)
-		{
-			const FVector2d U = P / X.Side;
-			const int32 Bx = FMath::Clamp(FMath::FloorToInt(U.X * Bins), 0, Bins - 1), By = FMath::Clamp(FMath::FloorToInt(U.Y * Bins), 0, Bins - 1);
-			for (const int32 b : BinRows[By * Bins + Bx]) if (PointInRing(X.Data.Buildings[b].Ring, U)) return true;
-			return false;
-		};
+		const TSharedRef<const FGroundPlan> Plan = GroundPlan(X);
 		auto MaskAt = [&](const FVector2d& P)
 		{
 			const int32 S = OsdsGroundMask::Size;
@@ -3130,7 +3552,7 @@ namespace OsdsTileDetail
 			}
 		}
 		int32 Added = 0;
-		int32 Skipped[4] = { 0, 0, 0, 0 };
+		int32 Skipped[3] = { 0, 0, 0 };
 		for (int32 j = 0; j < N; ++j)
 		for (int32 i = 0; i < N && Added < MaxScatter; ++i)
 		{
@@ -3162,10 +3584,8 @@ namespace OsdsTileDetail
 				else if (Roll < 0.32 && !Pebbles.IsEmpty()) Pool = &Pebbles;
 			}
 			else if (Roll < (bSand ? 0.08 : Photo == EPhoto::Grey ? 0.3 : 0.15) && !Pebbles.IsEmpty()) Pool = &Pebbles;
-			if (!Pool || Pool->IsEmpty()) { ++Skipped[3]; continue; }
-			FOsdsRoadHit Hit;
-			if (Roads.FindCarriageway(P, Hit, INDEX_NONE, 0.6)) { ++Skipped[1]; continue; }
-			if (InBuilding(P) || (X.IsPavedPath && X.IsPavedPath(P))) { ++Skipped[2]; continue; }
+			if (!Pool || Pool->IsEmpty()) { ++Skipped[2]; continue; }
+			if (!Plan->MayStand(P, 0.6, FGroundPlan::AtTileEdge | FGroundPlan::OffPath | FGroundPlan::NoWater)) { ++Skipped[1]; continue; }
 			const int32 Entry = (*Pool)[Hash(H, 4) % Pool->Num()];
 			const FOsdsCarlaEntry& E = Catalogue[Entry];
 			FOsdsPropInstance I;
@@ -3179,8 +3599,8 @@ namespace OsdsTileDetail
 			X.B.PropInstances.Add(I);
 			++Added;
 		}
-		UE_LOG(LogTemp, Display, TEXT("Ground scatter %d,%d: %d pieces (%s band; %d grid points left out: water %d, road %d, building or path %d, none drawn %d)"),
-			X.Data.Id.X, X.Data.Id.Y, Added, *Band, Skipped[0] + Skipped[1] + Skipped[2] + Skipped[3], Skipped[0], Skipped[1], Skipped[2], Skipped[3]);
+		UE_LOG(LogTemp, Display, TEXT("Ground scatter %d,%d: %d pieces (%s band; %d grid points left out: water or paved %d, ground taken %d, none drawn %d)"),
+			X.Data.Id.X, X.Data.Id.Y, Added, *Band, Skipped[0] + Skipped[1] + Skipped[2], Skipped[0], Skipped[1], Skipped[2]);
 		return Added;
 	}
 
@@ -3193,6 +3613,7 @@ namespace OsdsTileDetail
 		// Miami Beach's poles are light grey (as in the reference frame), the lanterns small drums.
 		const FLinearColor PoleColour = bDeco ? FLinearColor::FromSRGBColor(FColor(176, 180, 180)) : FLinearColor::FromSRGBColor(FColor(150, 152, 150));
 		const FLinearColor LensColour(1.0f, 0.86f, 0.68f);
+		const TSharedRef<const FGroundPlan> Ground = GroundPlan(X);
 		TArray<FVector2d> Stand; // every pole of the tile so far, tile m
 		int32 Mapped = 0, AtJunctions = 0, ByRule = 0, Refused = 0;
 
@@ -3201,8 +3622,8 @@ namespace OsdsTileDetail
 		{
 			if (Base2.X < 0.0 || Base2.Y < 0.0 || Base2.X > X.Side || Base2.Y > X.Side) return false;
 			for (const FVector2d& Q : Stand) { if (FVector2d::DistSquared(Q, Base2) < MinApartM * MinApartM) return false; }
-			// Never in a carriageway (any road's, a junction pad's, the shared CanStandAt rule), a building or water.
-			if (!Roads.CanStandAt(Base2) || IsInsideBuilding(X.Data, X.Side, Base2) || (X.IsWater && X.IsWater(Base2))) { ++Refused; return false; }
+			// A car park has its own lamps on the map.
+			if (!Ground->MayStand(Base2, 0.3, FGroundPlan::OnParking)) { ++Refused; return false; }
 			const float Seed = static_cast<float>(Unit(Hash(GetTypeHash(Base2.X * 10.0), GetTypeHash(Base2.Y * 10.0))));
 			FWriter W{ Props, Seed };
 			Kerb = B.StandingHeightAt(Base2, Kerb); // the lamp's height counts from the ground it stands on
@@ -3381,6 +3802,7 @@ namespace OsdsTileDetail
 		FOsdsTileBuild& B = X.B;
 		const FOsdsTileData& Data = X.Data;
 		FOsdsMeshData& Props = B.Layer(EOsdsTileLayer::Props);
+		const TSharedRef<const FGroundPlan> Plan = GroundPlan(X);
 		// Sand on the tile (land cover "sand" or "beach"), in metres, with boxes for a quick reject.
 		TArray<TArray<FVector2d>> Sand;
 		TArray<FBox2d> SandBox;
@@ -3450,9 +3872,7 @@ namespace OsdsTileDetail
 					const double S = Mark - Along;
 					if (S < 0.0 || S > Len) continue;
 					const FVector2d P = A + T * S + Land * (HalfW + 0.55);
-					if (IsInsideBuilding(Data, X.Side, P) || X.IsWater(P)) continue;
-					FOsdsRoadHit Hit;
-					if (B.Roads.FindCarriageway(P, Hit, INDEX_NONE, 1.0)) continue;
+					if (!Plan->MayStand(P, 1.0, FGroundPlan::AtTileEdge)) continue;
 					const double Z = B.TerrainHeightAt(P);
 					const FVector2d Face = -Land; // the bench looks over the path
 					const FVector2d S0 = P - T * 0.9, S1 = P + T * 0.9;
@@ -3469,9 +3889,7 @@ namespace OsdsTileDetail
 					const double S = Mark - Along;
 					if (S < 0.0 || S > Len) continue;
 					const FVector2d P = A + T * S - Land * (HalfW + 0.4);
-					if (IsInsideBuilding(Data, X.Side, P) || X.IsWater(P) || IsSand(P)) continue;
-					FOsdsRoadHit Hit;
-					if (B.Roads.FindCarriageway(P, Hit, INDEX_NONE, 1.0)) continue;
+					if (IsSand(P) || !Plan->MayStand(P, 1.0, FGroundPlan::AtTileEdge)) continue;
 					const double Z = B.TerrainHeightAt(P);
 					constexpr double PoleH = 4.2;
 					W.Slab(P - T * 0.06, P + T * 0.06, Rt, -0.06, 0.06, Z - 0.05, Z + PoleH, PoleC, Kind::Metal, 0.0, Z, true, false);

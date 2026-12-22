@@ -14,6 +14,7 @@ Copy this list into the release's report (`docs/release/v<version>-report.md`) a
 ## 2. Version and notes
 
 - [ ] `ProjectVersion` in `Config/DefaultGame.ini` is the new version.
+- [ ] No "LEAD FILLS IN" is left: `git grep -n "LEAD FILLS IN" -- docs/release/notes`.
 - [ ] `CHANGELOG.md`: the version's section is short (a bold one-line theme, at most 8 bullets, known issues); the full text goes in `docs/release/notes/<version>.md`, linked from the section.
 
 ## 3. Package
@@ -49,6 +50,7 @@ The release PC already has the Microsoft runtimes, so this test cannot prove a c
 - [ ] Merge the release branch to `main` and push.
 - [ ] Tag: `git tag v<version>` and `git push origin v<version>`.
 - [ ] `gh release create v<version> --title "OSDS <version>" --notes-file <notes>` with the setup, the zip, the checksums and the screenshots attached. Use `--prerelease` when any gate row is not PASS.
+- [ ] The release is marked Latest and is not a prerelease (GitHub's `releases/latest` skips prereleases). Open https://simcruisegame.github.io/osds/download/ : it must start this version's setup, also with JavaScript off (then it opens the release page). It finds the file by the end of its name, `-windows-x64-setup.exe`: do not change that ending.
 - [ ] Download the setup from the release page and check its SHA-256 against the checksums file.
 - [ ] Write `docs/release/v<version>-report.md`: the gate results with numbers, the bugs fixed, the bugs routed, the release URL, the file sizes and the open items for the next release.
 

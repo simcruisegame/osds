@@ -2,6 +2,7 @@
 
 #include "Vehicle/OsdsVehicle.h"
 #include "Camera/PlayerCameraManager.h"
+#include "CollisionQueryParams.h"
 #include "EngineUtils.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -18,9 +19,11 @@
 #include "Engine/World.h"
 #include "Environment/OsdsEnvironment.h"
 #include "Environment/OsdsEnvironmentSubsystem.h"
+#include "Gameplay/OsdsControls.h"
 #include "Gameplay/OsdsHaptics.h"
 #include "Gameplay/OsdsTyreEffects.h"
 #include "Audio/OsdsEngineSoundComponent.h"
+#include "Audio/OsdsNatureComponent.h"
 #include "Audio/OsdsAudioMix.h"
 #include "Presentation/OsdsPresentationProfile.h"
 #include "AudioDevice.h"
@@ -56,6 +59,7 @@ namespace
 	TAutoConsoleVariable<int32> CVarBeamPattern(TEXT("osds.Lamps.Pattern"), 1,
 		TEXT("1: the low beams carry their photometric pattern and cut-off (light function); 0: plain cones."));
 }
+#include "Vehicle/OsdsPhysicsClock.h"
 #include "Vehicle/OsdsUnits.h"
 #include "Vehicle/OsdsVehicleMovementComponent.h"
 
@@ -397,7 +401,8 @@ FOsdsVehicleSetup AOsdsVehicle::GetVehicleSetup() const
 	Setup.ParkingRackAngleRad = FMath::DegreesToRadians(Car.ParkingRackAngleDeg);
 	Setup.SteeringAssistLateralG = Car.SteeringAssistLateralG;
 	Setup.SteeringSlipLimitSurplusRad = FMath::DegreesToRadians(Car.SteeringSlipLimitSurplusDeg);
-	Setup.MassKg = Car.MassKg;
+	// With its fuel: a published race weight is dry, and the range of a full key divides the air's load by it.
+	Setup.MassKg = Car.StartMassKg();
 	for (const double Area : Car.DownforceAreaM2ByAxle) Setup.DownforceAreaM2 += FMath::Max(Area, 0.0);
 	Setup.SteeringRatio = CarModel ? CarModel->GetSteeringRatio() : 0.0;
 	// A tuned steering ratio: the wheel and the on-screen wheel use it, and a stick moves the
@@ -494,7 +499,7 @@ FString AOsdsVehicle::RequestGearChange(int32 Step)
 	VehicleMovement->CopyTelemetry(Telemetry);
 	if (!Telemetry.bManual && !bManualRequested)
 	{
-		return TEXT("Automatic shifting · T (right-stick click) for manual");
+		return OsdsControls::Fill(TEXT("Automatic shifting · {key:ToggleTransmission} ({pad:ToggleTransmission}) for manual"));
 	}
 	// The gearbox answers on the physics thread; a refusal reaches the screen from Tick.
 	LastShownGearMessage.Reset();
@@ -530,6 +535,7 @@ void AOsdsVehicle::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	UpdateHeadLamps();
+	UpdateFarPhysics(DeltaSeconds);
 	// A setup saved on the move goes on when the car has stopped.
 	if (bTuningPending && FMath::Abs(VehicleMovement->GetTelemetry().SpeedMps) < 0.5)
 	{
@@ -623,6 +629,138 @@ void AOsdsVehicle::Tick(float DeltaSeconds)
 	}
 }
 
+// --- Cheaper physics for far-away race cars (OsdsFarPhysics) --------------------
+
+bool AOsdsVehicle::IsNearAnotherCar() const
+{
+	const FVector3d AtM = GetActorLocation() / 100.0, Mps = GetVelocity() / 100.0;
+	const double RadiusM = Body->GetScaledBoxExtent().X / 100.0;
+	for (TActorIterator<AOsdsVehicle> It(GetWorld()); It; ++It)
+	{
+		// A hidden race car is parked where no ground is loaded: nothing meets it.
+		if (*It == this || (It->IsHidden() && !It->IsPlayerControlled())) continue;
+		if (OsdsFarPhysics::AreCarsNear(AtM, Mps, RadiusM, It->GetActorLocation() / 100.0, It->GetVelocity() / 100.0, It->Body->GetScaledBoxExtent().X / 100.0)) return true;
+	}
+	return false;
+}
+
+bool AOsdsVehicle::IsNearWall() const
+{
+	return IsWallNearAt(GetVelocity() / 100.0, Body->GetPhysicsAngularVelocityInRadians());
+}
+
+bool AOsdsVehicle::IsWallNearAt(const FVector3d& Mps, const FVector3d& RadPerS) const
+{
+	// Along the road the tyres stand on, not along the body: a car that brakes has its nose down, and a look 20 m ahead
+	// along the body meets the road before the wall (the Miata at 1.4 degrees: after 13 m); one that pulls away
+	// looks over a guard rail.
+	FVector RoadUp = FVector::ZeroVector;
+	const FOsdsVehicleTelemetry Now = VehicleMovement->GetTelemetry();
+	for (const FOsdsWheelTelemetry& Wheel : Now.Wheels)
+	{
+		if (Wheel.bContact) RoadUp += Wheel.ContactNormal;
+	}
+	const FVector Up = RoadUp.GetSafeNormal(UE_SMALL_NUMBER, GetActorUpVector());
+	const FVector Right = FVector::VectorPlaneProject(GetActorRightVector(), Up).GetSafeNormal(UE_SMALL_NUMBER, GetActorRightVector());
+	const FVector Forward = FVector::VectorPlaneProject(GetActorForwardVector(), Up).GetSafeNormal(UE_SMALL_NUMBER, GetActorForwardVector());
+	const FVector Half = Body->GetScaledBoxExtent();
+	// Below the body's middle, about half a metre up: a guard rail's beam is 0.4 to 0.8 m over the road.
+	const FVector At = GetActorLocation() - Up * (0.4 * Half.Z);
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(OsdsFarWalls), false, this);
+	auto Meets = [&](const FVector& From, const FVector& To)
+	{
+		FHitResult Hit;
+		if (!GetWorld()->LineTraceSingleByChannel(Hit, From, To, ECC_Vehicle, Params)) return false;
+		// The road itself, where it rises ahead or beside: the wheels meet that at any rate.
+		return Hit.bStartPenetrating || (Hit.ImpactNormal | Up) < 0.5;
+	};
+	const double RightMps = Mps | Right;
+	// Ahead: along the path the car is on, so the outer wall of a turn it is making is not ahead of it.
+	const FVector3d Flat = FVector::VectorPlaneProject(Mps, Up);
+	const bool bMoves = Flat.Size() > OsdsFarPhysics::WallWayMps;
+	const FVector3d Way = bMoves ? Flat : Forward;
+	const FVector3d Turn = bMoves ? OsdsFarPhysics::PathTurn(Flat, Forward, RadPerS) : FVector3d::ZeroVector;
+	const double AheadS = OsdsFarPhysics::AheadReachM(Mps.Size()) / Way.Size();
+	const int32 Parts = 0.5 * Turn.Cross(Way).Size() * AheadS * AheadS > OsdsFarPhysics::PathBendM ? 2 : 1;
+	for (const double Side : { -1.0, 1.0 })
+	{
+		// Beside the car, square to it, in the plane of the road (so a banking's own slope is not a wall).
+		const double ReachCm = Half.Y + 100.0 * OsdsFarPhysics::SideReachM(Side * RightMps);
+		if (Meets(At, At + Right * (Side * ReachCm))) return true;
+		// Ahead of each front corner.
+		const FVector Offset = Forward * (0.9 * Half.X) + Right * (Side * 0.9 * Half.Y);
+		FVector From = At + Offset;
+		for (int32 Part = 1; Part <= Parts; ++Part)
+		{
+			const FVector To = At + Offset + OsdsFarPhysics::PathM(Offset / 100.0, Way, Turn, AheadS * Part / Parts) * 100.0;
+			if (Meets(From, To)) return true;
+			From = To;
+		}
+	}
+	return false;
+}
+
+void AOsdsVehicle::UpdateFarPhysics(float DeltaSeconds)
+{
+	// Only where a person plays: a car without a player, beside the player's. Benches set the rate themselves.
+	const UWorld* World = GetWorld();
+	if (!World || !World->IsGameWorld() || !World->GetFirstPlayerController()) return;
+	OsdsFarPhysics::EMode Mode = OsdsFarPhysics::EMode::Near;
+	if (IsPlayerControlled())
+	{
+		ClearForS = 0.0;
+		LogPhysicsShare(DeltaSeconds);
+	}
+	else if (IsHidden())
+	{
+		ClearForS = 0.0;
+		Mode = OsdsFarPhysics::EMode::Unseen;
+	}
+	else
+	{
+		ClearForS = IsNearAnotherCar() || IsNearWall() ? 0.0 : ClearForS + DeltaSeconds;
+		if (ClearForS >= OsdsFarPhysics::SettleS) Mode = OsdsFarPhysics::EMode::Far;
+	}
+	VehicleMovement->SetFarPhysics(Mode);
+}
+
+void AOsdsVehicle::LogPhysicsShare(float DeltaSeconds)
+{
+	constexpr double EveryS = 10.0;
+	if (!PhysicsClock.IsValid())
+	{
+		PhysicsClock = FOsdsPhysicsClock::Start(*GetWorld());
+		PhysicsFromS = 0.0;
+	}
+	ShareForS += DeltaSeconds;
+	if (ShareForS < EveryS) return;
+	int32 Cars = 0, Far = 0;
+	double ModelS = 0.0, Runs = 0.0;
+	TMap<TWeakObjectPtr<const AOsdsVehicle>, FVector2d> Now;
+	for (TActorIterator<AOsdsVehicle> It(GetWorld()); It; ++It)
+	{
+		const FOsdsVehicleTelemetry T = It->VehicleMovement->GetTelemetry();
+		const FVector2d Total(T.StepSecondsTotal, static_cast<double>(T.ModelRuns));
+		if (const FVector2d* From = ShareFrom.Find(*It))
+		{
+			++Cars;
+			Far += T.bFarPhysics ? 1 : 0;
+			ModelS += Total.X - From->X;
+			Runs += Total.Y - From->Y;
+		}
+		Now.Add(*It, Total);
+	}
+	const double PhysicsS = PhysicsClock.IsValid() ? PhysicsClock->TotalS() : 0.0;
+	if (Cars > 1)
+	{
+		UE_LOG(LogOsdsVehiclePawn, Display, TEXT("PHYSICSCARS cars=%d far_now=%d physics=%.3f of real time (all of it, the solver too; the 0.35 mark is for this one), models=%.3f (the cars' own models only, without the solver), %.0f model runs a second a car"),
+			Cars, Far, (PhysicsS - PhysicsFromS) / ShareForS, ModelS / ShareForS, Runs / ShareForS / Cars);
+	}
+	PhysicsFromS = PhysicsS;
+	ShareFrom = MoveTemp(Now);
+	ShareForS = 0.0;
+}
+
 // --- Engine sound -------------------------------------------------------------
 
 void AOsdsVehicle::UpdateEngineSound(const FOsdsVehicleTelemetry& Telemetry, bool bInSeat, float DeltaSeconds)
@@ -637,6 +775,7 @@ void AOsdsVehicle::UpdateEngineSound(const FOsdsVehicleTelemetry& Telemetry, boo
 	// Headless runs have no audio device.
 	const bool bSound = Player && Player->IsSoundOn() && GetWorld() && GetWorld()->GetAudioDevice().IsValid();
 	UpdateRoadNoise(Telemetry, bInSeat, bSound && CVarRoadNoise.GetValueOnGameThread() != 0, DeltaSeconds);
+	UpdateNatureSound(Telemetry, bInSeat, bSound && UOsdsNatureComponent::IsWanted());
 	const bool bWant = bSound && CVarEngineSound.GetValueOnGameThread() != 0;
 	if (!bWant)
 	{
@@ -864,6 +1003,40 @@ void AOsdsVehicle::UpdateRoadNoise(const FOsdsVehicleTelemetry& Telemetry, bool 
 	{
 		RoadNoise->Start();
 		UE_LOG(LogOsdsVehiclePawn, Display, TEXT("Road noise playing (tyres, road and wind, %d Hz stereo)"), FOsdsRoadNoiseSynth::SampleRate);
+	}
+}
+
+void AOsdsVehicle::UpdateNatureSound(const FOsdsVehicleTelemetry& Telemetry, bool bInSeat, bool bWant)
+{
+	if (!bWant)
+	{
+		if (NatureSound && NatureSound->IsPlaying()) NatureSound->Stop();
+		return;
+	}
+	if (!NatureSound)
+	{
+		NatureSound = NewObject<UOsdsNatureComponent>(this, TEXT("NatureSound"));
+		NatureSound->SetupAttachment(GetRootComponent());
+		NatureSound->RegisterComponent();
+	}
+	// The ear is the camera; the car's own way says where the roadside is.
+	const APlayerController* PC = Cast<APlayerController>(GetController());
+	const APlayerCameraManager* Camera = PC ? PC->PlayerCameraManager.Get() : nullptr;
+	const FVector EarCm = Camera ? Camera->GetCameraLocation() : GetActorLocation();
+	const double HeadingYaw = GetActorRotation().Yaw;
+	const double ViewYaw = Camera ? Camera->GetCameraRotation().Yaw : HeadingYaw;
+	const FOsdsCarDefinition& Car = VehicleMovement->GetCarDefinition();
+	double EngineShare = -1.0;
+	if (Car.EngineKind != TEXT("electric") && Telemetry.EngineRpm > 100.0)
+	{
+		EngineShare = FMath::Clamp((Telemetry.EngineRpm - Car.IdleSpeedRpm) / FMath::Max(Car.FuelCutSpeedRpm - Car.IdleSpeedRpm, 500.0), 0.0, 1.0);
+	}
+	NatureSound->SetVolumeMultiplier(OsdsAudioMix::World());
+	NatureSound->UpdateNature(EarCm, ViewYaw, HeadingYaw, GetVelocity().Size() / 100.0, EngineShare, bInSeat);
+	if (!NatureSound->IsPlaying())
+	{
+		NatureSound->Start();
+		UE_LOG(LogOsdsVehiclePawn, Display, TEXT("Nature sound playing (birds, insects, leaves, %d Hz stereo)"), FOsdsNatureSynth::SampleRate);
 	}
 }
 

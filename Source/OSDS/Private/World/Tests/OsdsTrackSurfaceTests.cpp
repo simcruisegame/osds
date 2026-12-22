@@ -198,6 +198,104 @@ bool FOsdsTrackOneSurfaceTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTrackSeamLiftTest, "OSDS.World.Tracks.LapAlongSeam", OsdsTrackSurfaceTest::Flags)
+bool FOsdsTrackSeamLiftTest::RunTest(const FString&)
+{
+	// Every banked oval, with a pit road 5 to 13 m inside its bottom edge, in the tile where the most of the lap lies beside a
+	// tile's edge and in the one where the most of the pit road does: both stay on the oval's one surface with the ground far
+	// under them (the shelf outside the wall is then higher than the lap a cell further down the bank: Kansas was lifted
+	// 0.43 m) and with the ground over them.
+	using namespace OsdsTrackSurfaceTest;
+	constexpr double PitWidthM = 8.0, PitInM = 9.0; // its near edge over 2 m from the lap: closer is a join, which is never lifted
+	int32 Ovals = 0, PitOvals = 0;
+	for (const FOsdsTrack& Track : OsdsTracks::All())
+	{
+		if (!Track.bBanked) continue;
+		// A road course on an oval has the oval's own centre (Charlotte, Indianapolis): the world lays the first of the two there,
+		// so a tile has no surface of the second's to be held against.
+		if (OsdsTracks::Near(Track.CentreLon, Track.CentreLat) != &Track) { AddInfo(Track.Id + TEXT(": its place is laid as another track's oval")); continue; }
+		const FVector2d StartF = OsdsGeo::LonLatToTile(Track.StartLon, Track.StartLat);
+		const FIntPoint Home(FMath::FloorToInt(StartF.X), FMath::FloorToInt(StartF.Y));
+		const double Side = OsdsGeo::TileSizeMetres(Track.StartLat);
+		FOsdsTrackFrame HomeFrame;
+		if (!TestTrue(Track.Id + TEXT(": a frame"), OsdsTracks::MakeFrame(Track, Home, Side, HomeFrame))) continue;
+		const int32 N = HomeFrame.Loop.Num() - 1;
+		const double Half = 0.5 * FMath::Max(Track.WidthM, 1.0);
+		// A line round the oval, metres out from the lap's middle, and the tile with the most of it beside an edge.
+		struct FAround
+		{
+			TArray<FVector2d> Points;
+			FIntPoint Id = FIntPoint::ZeroValue;
+			int32 Most = 0;
+		};
+		auto Around = [&](double OutM, double HalfW)
+		{
+			FAround A;
+			TMap<FIntPoint, int32> Beside;
+			for (int32 k = 0; k <= N; ++k)
+			{
+				const int32 At = k % N;
+				const FVector2d G = FVector2d(Home.X, Home.Y) + (HomeFrame.Loop[At] + HomeFrame.Out[At] * (HomeFrame.MappedOut[At] + OutM)) / Side;
+				A.Points.Add(G);
+				const FIntPoint Id(FMath::FloorToInt(G.X), FMath::FloorToInt(G.Y));
+				const FVector2d In = (G - FVector2d(Id.X, Id.Y)) * Side;
+				if (FMath::Min(FMath::Min(In.X, In.Y), FMath::Min(Side - In.X, Side - In.Y)) < HalfW + 4.0) ++Beside.FindOrAdd(Id);
+			}
+			for (const TPair<FIntPoint, int32>& Pair : Beside) if (Pair.Value > A.Most) { A.Id = Pair.Key; A.Most = Pair.Value; }
+			return A;
+		};
+		const FAround Lap = Around(0.0, Half), Pit = Around(-Half - PitInM, 0.5 * PitWidthM);
+		if (Lap.Most == 0) AddInfo(Track.Id + TEXT(": no lap beside a tile's edge"));
+		if (Pit.Most == 0) AddInfo(Track.Id + TEXT(": no pit road beside a tile's edge"));
+		TArray<FIntPoint> Ids;
+		if (Lap.Most > 0) Ids.AddUnique(Lap.Id);
+		if (Pit.Most > 0) Ids.AddUnique(Pit.Id);
+		for (const FIntPoint& Id : Ids)
+		{
+			const bool bLapTile = Lap.Most > 0 && Id == Lap.Id, bPitTile = Pit.Most > 0 && Id == Pit.Id;
+			FOsdsTrackFrame Frame;
+			if (!TestTrue(Track.Id + TEXT(": a tile frame"), OsdsTracks::MakeFrame(Track, Id, Side, Frame))) continue;
+			const TSharedPtr<const FOsdsTrackSurface> Surface = OsdsTracks::SurfaceFor(Frame);
+			if (!TestTrue(Track.Id + TEXT(": a bundled surface"), Surface.IsValid())) continue;
+			if (bLapTile) ++Ovals;
+			if (bPitTile) ++PitOvals;
+			double Low = Surface->CentreZ[0], High = Surface->CentreZ[0];
+			for (const double Z : Surface->CentreZ) { Low = FMath::Min(Low, Z); High = FMath::Max(High, Z); }
+			for (const bool bOver : { false, true })
+			{
+				if (!bOver && !bLapTile) continue; // ground under it never lifted a pit road this far from the wall
+				FOsdsTileData Data = Ground(Id);
+				for (float& H : Data.Heights) H = static_cast<float>(bOver ? High + 1.0 : Low - 6.0);
+				AddRoad(Data, OsdsTracks::RacewayClass, TEXT("Oval"), Track.WidthM, Lap.Points);
+				AddRoad(Data, OsdsTracks::RacewayClass, TEXT("Pit Road"), PitWidthM, Pit.Points);
+				const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, Side);
+				int32 Checked[2] = { 0, 0 }; // the lap, the pit road
+				double Worst[2] = { 0.0, 0.0 };
+				for (const FOsdsRibbon& Ribbon : B->Roads.Ribbons)
+				{
+					if (!Ribbon.bTrack) continue;
+					const int32 Which = Ribbon.bPit ? 1 : 0;
+					for (const FOsdsRibbonStation& St : Ribbon.St)
+					for (int32 c = 0; c < 5; ++c)
+					{
+						double Z = 0.0, W = 0.0;
+						if (!OsdsTracks::SurfaceAt(Frame, *Surface, St.C + St.R * (FOsdsRibbonStation::ColumnOffset(c) * St.HalfW), Z, W) || W < 0.999) continue;
+						++Checked[Which];
+						Worst[Which] = FMath::Max(Worst[Which], FMath::Abs(St.Column(c) - Z));
+					}
+				}
+				const FString What = FString::Printf(TEXT("%s, tile %d_%d, ground %s them: %d lap points, worst %.3f m off the oval's surface; %d pit road points, worst %.3f m"),
+					*Track.Id, Id.X, Id.Y, bOver ? TEXT("over") : TEXT("under"), Checked[0], Worst[0], Checked[1], Worst[1]);
+				AddInfo(What);
+				TestTrue(What, (!bLapTile || Checked[0] > 0) && (!bPitTile || Checked[1] > 0) && Worst[0] <= 0.02 && Worst[1] <= 0.02);
+			}
+		}
+	}
+	TestTrue(FString::Printf(TEXT("ovals with lap beside a tile's edge (%d)"), Ovals), Ovals >= 10);
+	TestTrue(FString::Printf(TEXT("ovals with pit road beside a tile's edge (%d)"), PitOvals), PitOvals >= 10);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTrackWallCrossingTest, "OSDS.World.Tracks.WallMidSegmentCrossing", OsdsTrackSurfaceTest::Flags)
 bool FOsdsTrackWallCrossingTest::RunTest(const FString&)
 {

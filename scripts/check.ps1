@@ -59,6 +59,10 @@
   The test log's file name under Saved\Logs (default OsdsChecks.log). Two runs at once in one checkout
   (a build first, then -NoBuild with different -Filter values) each need their own.
 
+.PARAMETER CVars
+  Console variables for the test editor, to run a bench with a switch at another value than it ships
+  with: "osds.Steer.CatchTaper=0", or several with commas. Such a run writes no pass stamp.
+
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\check.ps1
   powershell -ExecutionPolicy Bypass -File scripts\check.ps1 -Filter OSDS.Audio -NoBuild
@@ -73,7 +77,8 @@ param(
     [int]$TimeoutMinutes = 0,
     [int]$LockTimeoutMinutes = 60,
     [switch]$NoViewCheck,
-    [ValidatePattern('^[\w-]+\.log$')][string]$LogName = 'OsdsChecks.log'
+    [ValidatePattern('^[\w-]+\.log$')][string]$LogName = 'OsdsChecks.log',
+    [ValidatePattern('^([\w.]+=[-\w.]+(,[\w.]+=[-\w.]+)*)?$')][string]$CVars = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -130,6 +135,17 @@ foreach ($Script in 'test_check_asset_licenses.py', 'check-asset-licenses.py') {
     if ($LASTEXITCODE -ne 0) { Write-Host 'ASSET LICENCE CHECK FAILED'; Write-CheckTime 'asset-licences'; exit 1 }
 }
 
+# Ground photograph sources (data/imagery/sources.json): every row sound, credited and linked. No network.
+foreach ($Script in 'test_imagery_credits.py', 'imagery-credits.py') {
+    [string[]]$Extra = if ($Script -eq 'imagery-credits.py') { '--check' } else { @() }
+    & python -I (Join-Path $PSScriptRoot $Script) @Extra | Out-Host
+    if ($LASTEXITCODE -ne 0) { Write-Host 'GROUND PHOTOGRAPH CREDITS CHECK FAILED'; Write-CheckTime 'imagery-credits'; exit 1 }
+}
+
+# The asset map's street pieces (data/knowledge/assets/carla.json): upright ones throw a near shadow. No network.
+& python -I (Join-Path $PSScriptRoot 'test_carla_asset_map.py') | Out-Host
+if ($LASTEXITCODE -ne 0) { Write-Host 'ASSET MAP CHECK FAILED'; Write-CheckTime 'asset-map'; exit 1 }
+
 # Transitions (data/knowledge/transitions.json, ADR 0008): sources, ranges, material ids, no zero-width Transition.
 & python (Join-Path $Root 'lab\surface-graph\check-transitions.py') | Out-Host
 if ($LASTEXITCODE -ne 0) { Write-Host 'TRANSITIONS CHECK FAILED'; Write-CheckTime 'transitions'; exit 1 }
@@ -140,6 +156,14 @@ foreach ($Script in 'test_check_vocab.py', 'check-vocab.py') {
     & python (Join-Path $Root "lab\surface-graph\$Script") | Out-Host
     if ($LASTEXITCODE -ne 0) { Write-Host 'VOCABULARY CHECK FAILED'; Write-CheckTime 'vocabulary'; exit 1 }
 }
+
+# Race tracks (data/tracks): lengths, start lines on the right piece of track, surface keys, cards. Needs uv and a cached
+# shapely; no network. Without them it says so and goes on.
+if ((Get-Command uv -ErrorAction SilentlyContinue) -and $(& uv run --quiet --no-project --offline --with shapely python -c 'import shapely'; $LASTEXITCODE -eq 0)) {
+    & uv run --quiet --no-project --offline --with shapely python -W ignore (Join-Path $PSScriptRoot 'tracks\test_tracks.py') | Out-Host
+    if ($LASTEXITCODE -ne 0) { Write-Host 'RACE TRACK CHECK FAILED'; Write-CheckTime 'tracks'; exit 1 }
+}
+else { Write-Host 'Race track check SKIPPED: uv with shapely is not on this PC (uv run --no-project --with shapely python scripts\tracks\test_tracks.py fetches it).' }
 
 # Every script under scripts\ must parse: a broken parameter list stops a review lane that runs it.
 $ParseErrors = 0
@@ -213,9 +237,8 @@ if (-not (Enter-HeadlessSlot -Slots $Timing.Slots -TimeoutMinutes $LockTimeoutMi
 $Timing.LockWait += ((Get-Date) - $LockStart).TotalSeconds
 $TestStart = Get-Date
 try {
-    Write-Host "Running automation tests: $Filter ($Tier tier)"
-    # The fast tier filters on the [Slow] tags in Config\Tests\Tags.ini (Unreal's own tag filter).
-    $RunCmds = if ($Tier -eq 'fast') { "Automation SetTagFilter NOT Slow;RunTests $Filter;Quit" } else { "Automation RunTests $Filter;Quit" }
+    Write-Host "Running automation tests: $Filter ($Tier tier)$(if ($CVars) { " with $CVars" })"
+    $RunCmds = Get-TestExecCmds -Filter $Filter -Tier $Tier -CVars $CVars
     # Without the MCP plugins the test editor never listens on port 8000 (the main checkout's
     # user settings auto-start the server), so it can run beside an MCP session.
     # -nosound: a change of Windows' output device during a run logs an engine error
@@ -250,30 +273,20 @@ finally { Exit-HeadlessSlot; Set-CheckImpact (Get-LowImpactSettings -GpuTestRunn
 if (-not (Test-Path $Log)) { Write-Host "No log at ${Log}: the editor did not run."; Write-CheckTime 'no-log'; exit 1 }
 
 $Lines = Get-Content $Log
-$Results = @()
-$Failures = @()
-$Current = $null
-foreach ($Line in $Lines) {
-    if ($Line -match 'Test Completed\. Result=\{(\w+)\} Name=\{([^}]*)\} Path=\{([^}]*)\}') {
-        $Results += [pscustomobject]@{ Result = $Matches[1]; Path = $Matches[3] }
-        # A skipped test (CanRunInEnvironment) is neither passed nor failed; its reason is printed below.
-        if ($Matches[1] -notin 'Success', 'Skipped') { $Current = $Matches[3]; $Failures += [pscustomobject]@{ Path = $Matches[3]; Errors = @() } }
-        else { $Current = $null }
-    }
-    elseif ($Current -and $Line -match 'LogAutomationController: Error: (.*)') {
-        $Failures[-1].Errors += $Matches[1]
-    }
-}
+$Read = Read-TestResults $Lines
+$Results = $Read.Results
+$Failures = $Read.Failures
 # Errors the game logged outside a failed expectation (the ScriptErrorGuard principle).
 $Logged = $Lines | Where-Object { $_ -match 'Ensure condition failed|Fatal error|LogOSDS\w*: Error:' }
 
 $Passed = ($Results | Where-Object { $_.Result -eq 'Success' }).Count
 $Seconds = [int]((Get-Date) - $Started).TotalSeconds
+# Every error, not the first few: three lines a test hid two failing tracks (issue #264).
 foreach ($F in $Failures) {
-    Write-Host "FAILED $($F.Path)"
-    foreach ($E in ($F.Errors | Select-Object -First 3)) { Write-Host "    $E" }
+    Write-Host "FAILED $($F.Path) ($($F.Errors.Count) errors)"
+    foreach ($E in $F.Errors) { Write-Host "    $E" }
 }
-foreach ($L in ($Logged | Select-Object -First 10)) { Write-Host "LOGGED ERROR $L" }
+foreach ($L in $Logged) { Write-Host "LOGGED ERROR $L" }
 foreach ($L in $Lines) {
     if ($L -match 'Test Skipped\. Name=\{[^}]*\} Reason=\{(.*)\} Path=\{([^}]*)\}') { Write-Host "SKIPPED $($Matches[2]): $($Matches[1])" }
 }
@@ -296,6 +309,8 @@ if (-not $NoViewCheck -and $Tier -ne 'fast') {
     & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'viewcheck.ps1') -EngineDir $EngineDir -LockTimeoutMinutes $LockTimeoutMinutes | Out-Host
     if ($LASTEXITCODE -ne 0) { Write-Host 'CHECKS FAILED (view check)'; exit 1 }
 }
+# A run with changed console variables does not prove the shipped ones.
+if ($CVars) { Write-Host "CHECKS PASSED (with $CVars)"; exit 0 }
 # The Stop hook (scripts/hooks/claude_guard.py) compares this file's time with the Source files.
 $PassStamp = Join-Path $Root 'Saved\Checks\last-pass.txt'
 New-Item -ItemType Directory -Force -Path (Split-Path $PassStamp) | Out-Null

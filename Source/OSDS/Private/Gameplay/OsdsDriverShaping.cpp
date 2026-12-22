@@ -32,6 +32,14 @@ static TAutoConsoleVariable<float> CVarPadSteerLinearity(
 	TEXT("0 = fine centre (the stick's middle for lane corrections, default), 1 = linear stick to wheel."),
 	ECVF_Default);
 
+// Catching a slide at speed (#277). The front tyres' surplus past the slide was the whole 5 deg at any
+// speed while the normal range's shrinks as 1/speed, so at 100 mph full opposite lock asked for more slip
+// than a slick's peak (3 deg) and threw the car the other way.
+static TAutoConsoleVariable<int32> CVarSteerCatchTaper(
+	TEXT("osds.Steer.CatchTaper"), 1,
+	TEXT("1: a key or stick's opposite lock past a slide shrinks with speed as the normal range does (default). 0: as before 4.3."),
+	ECVF_Default);
+
 namespace OsdsShaping
 {
 	double StickDeadZone(double Stick, double DeadZone)
@@ -56,6 +64,11 @@ namespace OsdsShaping
 		return FMath::Lerp(B, A, H) - K * H * (1.0 - H);
 	}
 
+	double SlipSurplusRad(const FOsdsVehicleSetup& Setup, double ForwardSpeedMps)
+	{
+		return Setup.SteeringSlipLimitSurplusRad * FMath::Min(1.0, SurplusFullSpeedMps / FMath::Max(FMath::Abs(ForwardSpeedMps), 0.01));
+	}
+
 	double AvailableSteeringRad(const FOsdsVehicleSetup& Setup, double ForwardSpeedMps)
 	{
 		const double Speed = FMath::Abs(ForwardSpeedMps);
@@ -69,7 +82,7 @@ namespace OsdsShaping
 		// tyres taken as rolling straight. At speed the rear slips nearly as much as the front, so the
 		// surplus left is a degree or two (the benches' grip-limit rack at 100-200 mph), and a full key
 		// with the whole surplus stepped the front past what the rear could hold: the car spun.
-		const double Surplus = Setup.SteeringSlipLimitSurplusRad * FMath::Min(1.0, SurplusFullSpeedMps / FMath::Max(Speed, 0.01));
+		const double Surplus = SlipSurplusRad(Setup, Speed);
 		const double LimitAngle = FMath::Atan(Setup.WheelbaseM * LimitG * StandardGravity / FMath::Max(Speed * Speed, 0.01)) + Surplus;
 		return SmoothMin(Setup.ParkingRackAngleRad, LimitAngle, LockBlendRad);
 	}
@@ -91,7 +104,8 @@ namespace OsdsShaping
 		{
 			return Cap;
 		}
-		const double Allowance = FMath::Min(FMath::Abs(BetaFrontRad) + Setup.SteeringSlipLimitSurplusRad, Setup.ParkingRackAngleRad);
+		const double Surplus = CVarSteerCatchTaper.GetValueOnAnyThread() != 0 ? SlipSurplusRad(Setup, ForwardSpeedMps) : Setup.SteeringSlipLimitSurplusRad;
+		const double Allowance = FMath::Min(FMath::Abs(BetaFrontRad) + Surplus, Setup.ParkingRackAngleRad);
 		return FMath::Max(Cap, Allowance);
 	}
 

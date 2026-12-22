@@ -6,7 +6,10 @@
 
 #include "Gameplay/OsdsLatencyProbe.h"
 #include "Gameplay/OsdsPreferences.h"
+#include "Containers/Ticker.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "RHIGlobals.h"
 #include "Scalability.h"
 
@@ -28,11 +31,42 @@ namespace
 	TAutoConsoleVariable<float> CVarFoliageScale(TEXT("osds.World.FoliageScale"), 1.0f,
 		TEXT("Scale on CARLA roadside plant density (set by the graphics preset: Ultra 1.5)."), ECVF_Default);
 
-	void SetCVar(const TCHAR* Name, const FString& Value)
+	void SetCVar(const TCHAR* Name, const FString& Value, EConsoleVariableFlags Priority = ECVF_SetByGameSetting)
 	{
 		if (IConsoleVariable* Variable = IConsoleManager::Get().FindConsoleVariable(Name))
 		{
-			Variable->Set(*Value, ECVF_SetByGameSetting);
+			Variable->Set(*Value, Priority);
+		}
+	}
+
+	IConsoleVariable* FsrSwitch() { return IConsoleManager::Get().FindConsoleVariable(TEXT("r.FidelityFX.FSR.Enabled")); }
+
+	/** FSR's upscaler (Plugins/FSR) on or off. */
+	void SetFsr(bool bOn)
+	{
+		IConsoleVariable* Switch = FsrSwitch();
+		if (!Switch || (Switch->GetInt() != 0) == bOn) return;
+		// The plugin sharpens every texture's mip level and changes two render settings while it is on. The first time it
+		// is turned on in a run it notes its own values as the old ones, so switching back to TSR kept them: ours are kept here.
+		static TArray<TPair<IConsoleVariable*, FString>> Before;
+		if (bOn && Before.IsEmpty())
+		{
+			for (const TCHAR* Name : { TEXT("r.ViewTextureMipBias.Min"), TEXT("r.ViewTextureMipBias.Offset"), TEXT("r.SeparateTranslucency"), TEXT("r.SSR.ExperimentalDenoiser") })
+			{
+				if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(Name)) Before.Emplace(V, V->GetString());
+			}
+		}
+		// Over DefaultEngine.ini, and no higher than what the plugin itself uses to turn FSR off where it cannot start.
+		Switch->Set(bOn ? 1 : 0, ECVF_SetByGameOverride);
+		if (!bOn && !Before.IsEmpty())
+		{
+			// The plugin puts its values back at the next frame it draws; ours go in after that.
+			FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([](float)
+			{
+				const IConsoleVariable* Now = FsrSwitch();
+				if (Now && Now->GetInt() == 0) for (const TPair<IConsoleVariable*, FString>& V : Before) V.Key->Set(*V.Value, ECVF_SetByCode);
+				return false;
+			}), 0.5f);
 		}
 	}
 }
@@ -109,12 +143,13 @@ FOsdsPresetSpec FOsdsGraphics::Spec(EOsdsGraphicsPreset Preset)
 		Out.MirrorInterval = 2;
 		break;
 	case EOsdsGraphicsPreset::Ultra:
-		// For stronger PCs than the owner's laptop: everything on at 60 fps.
+		// For stronger PCs than the owner's laptop: everything on at 60 fps, but global illumination at the High level
+		// (GiLevel): Epic's cost 3.8 ms of GPU time parked in Chicago on the 2070 Max-Q and was hard to see by
+		// day (4.3 performance review, #279). To compare live: sg.GlobalIlluminationQuality 3.
 		Out.ScalabilityLevel = 3;
 		Out.ScreenPercentage = 100.0f;
 		Out.TargetFps = 60.0f;
 		Out.bHardwareLumen = true;
-		Out.bEpicGI = true;
 		Out.FoliageScale = 1.5f;
 		// Every second frame, as High: every frame cost 7.5 ms at 1080p on the 2070 Max-Q (4.2 speed pass).
 		Out.MirrorInterval = 2;
@@ -199,16 +234,18 @@ void FOsdsGraphics::Apply(EOsdsGraphicsPreset Preset)
 	const FOsdsPresetSpec S = Spec(Preset);
 	Scalability::FQualityLevels Levels;
 	Levels.SetFromSingleQualityLevel(S.ScalabilityLevel);
-	// Ultra keeps Lumen GI at High (scalability 2): Epic GI cost about 1.5 ms of the 21.5 ms Ultra
-	// frame for a difference in bounce light the release review could not see (2026-11-14).
-	if (!S.bEpicGI) Levels.GlobalIlluminationQuality = FMath::Min(Levels.GlobalIlluminationQuality, 2);
+	Levels.GlobalIlluminationQuality = S.GiLevel(); // High's level on Ultra too (Spec)
 	// A DLSS failure mid-run applies the preset again: TSR with its own resolution and sharpening.
 	static const FDelegateHandle FailureHook = OsdsUpscaler::OnDlssFailed().AddLambda([]() { FOsdsGraphics::Apply(FOsdsGraphics::Current()); });
 	// DLSS where the preset asks for it and this PC can run it; TSR otherwise (the pixels it renders and how
 	// much it is sharpened below depend on which one it is).
 	// TSR is the default everywhere (Owner decision 2026-12-12); DLSS only when the player opts in
 	// (saved preference "dlss", osds.Graphics.Dlss 1, or -OsdsUpscaler=dlss) and this PC can run it.
-	const bool bDlss = S.DlssScreenPercentage > 0.0f && FOsdsGraphics::WantsDlss() && OsdsUpscaler::IsDlssAvailable();
+	const EOsdsUpscalerChoice Upscaler = UpscalerChoice();
+	const bool bDlss = S.DlssScreenPercentage > 0.0f && Upscaler == EOsdsUpscalerChoice::Dlss && OsdsUpscaler::IsDlssAvailable();
+	// FSR draws from the same picture size and with the same sharpening as TSR, which is how the two were measured (#279).
+	const bool bFsr = Upscaler == EOsdsUpscalerChoice::Fsr && IsFsrAvailable();
+	SetFsr(bFsr);
 	const float Percentage = bDlss ? S.DlssScreenPercentage : S.ScreenPercentage;
 	Levels.ResolutionQuality = Percentage;
 	Scalability::SetQualityLevels(Levels, true);
@@ -218,7 +255,9 @@ void FOsdsGraphics::Apply(EOsdsGraphicsPreset Preset)
 	SetCVar(TEXT("osds.Upscaler"), bDlss ? TEXT("dlss") : TEXT("tsr"));
 	SetCVar(TEXT("osds.DLSS.Preset"), S.DlssPreset);
 	// r.AntiAliasingMethod is 4 (TSR) in DefaultEngine.ini; set here it was refused with a warning on every launch.
-	SetCVar(TEXT("r.ScreenPercentage"), FString::SanitizeFloat(Percentage));
+	// Turning FSR on makes its plugin write its own quality mode's size (67 %) here as "set by code", which a game setting
+	// cannot change: while it is on the preset's size goes in with the same priority. Off, the plugin puts value and priority back.
+	SetCVar(TEXT("r.ScreenPercentage"), FString::SanitizeFloat(Percentage), bFsr ? ECVF_SetByCode : ECVF_SetByGameSetting);
 	// Sharpen after the upscale, more the lower the internal resolution: TSR's output from a
 	// 58 % picture is soft (the project owner: "the graphics look fuzzy"). 100 % gets a light 0.4.
 	// DLSS needs none: it reconstructs the detail itself and a sharpen pass only rings.
@@ -249,7 +288,7 @@ void FOsdsGraphics::Apply(EOsdsGraphicsPreset Preset)
 
 	GCurrentPreset = Preset;
 	UE_LOG(LogOsdsGraphics, Display, TEXT("Graphics preset %s: scalability %d, %.0f%% screen percentage with %s, %.0f fps target, Lumen GI %d reflections %d hardware %d"),
-		*Name(Preset), S.ScalabilityLevel, Percentage, *OsdsUpscaler::Describe(), S.TargetFps, S.bLumenGI ? 1 : 0, S.bLumenReflections ? 1 : 0, (S.bHardwareLumen && IsRayTracingEnabled()) ? 1 : 0);
+		*Name(Preset), S.ScalabilityLevel, Percentage, *UpscalerText(), S.TargetFps, S.bLumenGI ? 1 : 0, S.bLumenReflections ? 1 : 0, (S.bHardwareLumen && IsRayTracingEnabled()) ? 1 : 0);
 }
 
 EOsdsGraphicsPreset FOsdsGraphics::Current()
@@ -341,20 +380,55 @@ void FOsdsGraphics::ChooseQuality(int32 Direction)
 	SelectChoice(Choice);
 }
 
-bool FOsdsGraphics::WantsDlss()
+FString FOsdsGraphics::UpscalerName(EOsdsUpscalerChoice Choice)
 {
-	FString Forced;
-	if (FParse::Value(FCommandLine::Get(), TEXT("OsdsUpscaler="), Forced)) { return Forced.Equals(TEXT("dlss"), ESearchCase::IgnoreCase); }
-	const int32 Override = CVarDlss.GetValueOnGameThread();
-	if (Override >= 0) { return Override == 1; }
-	return OsdsPreferences::GetBool(TEXT("dlss"), false);
+	switch (Choice)
+	{
+	case EOsdsUpscalerChoice::Fsr: return TEXT("fsr");
+	case EOsdsUpscalerChoice::Dlss: return TEXT("dlss");
+	default: return TEXT("tsr");
+	}
 }
 
-void FOsdsGraphics::SetWantsDlss(bool bWants)
+EOsdsUpscalerChoice FOsdsGraphics::UpscalerChoice()
 {
-	OsdsPreferences::SetBool(TEXT("dlss"), bWants);
+	FString Word;
+	if (!FParse::Value(FCommandLine::Get(), TEXT("OsdsUpscaler="), Word))
+	{
+		const int32 Override = CVarDlss.GetValueOnGameThread();
+		if (Override >= 0) return Override == 1 ? EOsdsUpscalerChoice::Dlss : EOsdsUpscalerChoice::Engine;
+		// Before 4.3 the choice was only DLSS or not.
+		Word = OsdsPreferences::GetString(TEXT("upscaler"), OsdsPreferences::GetBool(TEXT("dlss"), false) ? TEXT("dlss") : TEXT("tsr"));
+	}
+	for (const EOsdsUpscalerChoice Choice : { EOsdsUpscalerChoice::Fsr, EOsdsUpscalerChoice::Dlss })
+	{
+		if (Word.Equals(UpscalerName(Choice), ESearchCase::IgnoreCase)) return Choice;
+	}
+	return EOsdsUpscalerChoice::Engine;
+}
+
+void FOsdsGraphics::SetUpscalerChoice(EOsdsUpscalerChoice Choice)
+{
+	OsdsPreferences::SetString(TEXT("upscaler"), UpscalerName(Choice));
+	OsdsPreferences::SetBool(TEXT("dlss"), Choice == EOsdsUpscalerChoice::Dlss);
 	CVarDlss->Set(-1, ECVF_SetByConsole);
 	Apply(Current());
+}
+
+bool FOsdsGraphics::IsFsrAvailable()
+{
+	return FsrSwitch() != nullptr && OsdsUpscaler::IsFrameGenAvailable(); // the same plugin and renderer
+}
+
+FString FOsdsGraphics::UpscalerText()
+{
+	const IConsoleVariable* Fsr = FsrSwitch();
+	return Fsr && Fsr->GetInt() != 0 && IsFsrAvailable() ? FString(TEXT("FSR")) : OsdsUpscaler::Describe();
+}
+
+bool FOsdsGraphics::WantsDlss()
+{
+	return UpscalerChoice() == EOsdsUpscalerChoice::Dlss;
 }
 
 void FOsdsGraphics::SetWantsFrameGen(bool bWants)

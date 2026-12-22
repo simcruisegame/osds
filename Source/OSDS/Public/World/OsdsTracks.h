@@ -27,8 +27,14 @@ enum class EOsdsTrackKind : uint8
 struct OSDS_API FOsdsTrack
 {
 	FString Id;
+	/** What every screen calls the track: its city and state, "(oval)" or "(road course)" after it where two share a place. */
 	FString Name;
+	/** The city and state alone. */
 	FString Place;
+	/** The venue's own names, past and present ("never_shown_names"): to recognise it in map data and in the search box. Never shown. */
+	TArray<FString> HiddenNames;
+	/** Short words the search box takes for it ("never_shown_search"). Never shown. */
+	TArray<FString> HiddenSearch;
 	FString Note;
 	/** A street circuit's start street (empty for raceways). */
 	FString Street;
@@ -59,9 +65,15 @@ struct OSDS_API FOsdsTrack
 	bool IsConcreteAt(double Lon, double Lat, double CurvaturePerM) const;
 	/** Years since the surface was laid, at Year (negative when not known). */
 	double SurfaceAgeYears(int32 Year) const { return RepaveYear > 0 ? FMath::Max(Year - RepaveYear, 0) + 0.5 : -1.0; }
+	/** A double yellow line at the bottom of the banking ("out_of_bounds_line": "yellow"). NASCAR enforces the line at Daytona
+	 * and Talladega, where it is yellow, and at Atlanta, where it is white ("white"); elsewhere the bottom edge is white. */
+	bool bYellowInsideLine = false;
 	/** Banked: the oval's loop (lon, lat; counter-clockwise on the map) and its published banking. */
 	bool bBanked = false;
 	double BankTurnDeg = 0.0, BankFrontDeg = 0.0, BankBackDeg = 0.0;
+	/** The point (lon, lat) BankFrontDeg holds a quarter lap either side of ("bank_at"): the start/finish line unless the file names one. */
+	TOptional<FVector2d> BankFrontLonLat;
+	FVector2d BankFrontAt() const { return BankFrontLonLat.Get(FVector2d(StartLon, StartLat)); }
 	/**
 	 * Progressive banking: how much steeper the top of the racing surface is than its bottom (deg), in the
 	 * turns and on the straights ("bank_turn_range_deg" / "bank_straight_range_deg": [bottom, top]). The
@@ -109,6 +121,8 @@ struct OSDS_API FOsdsTrackFrame
 	FVector2d CentreM = FVector2d::ZeroVector;
 	/** Whether a tile-metre point lies within Reach of the loop's bounding box. */
 	FBox2d Bounds = FBox2d(ForceInit);
+	/** The loop's longest segment (m), so Nearest can step over stretches too far away to matter; 0: unknown, look at all. */
+	double MaxSegmentM = 0.0;
 
 	/** The nearest point of the loop: distance, outward normal and optional interpolated bank. */
 	bool Nearest(const FVector2d& P, double& OutDist, FVector2d& OutOut, double* OutBankDegrees = nullptr, int32* OutVertex = nullptr, double* OutT = nullptr) const;
@@ -164,8 +178,26 @@ namespace OsdsTracks
 	/** The track whose centre is nearest (within TrackReachM), or null. */
 	OSDS_API const FOsdsTrack* Near(double LonDeg, double LatDeg);
 
+	/** The race track (curated or mapped, no street circuit) whose surface lies at a point: the chosen one, else the nearest course
+	 *  there, else the oval whose infield it is (its road course). Null away from every track. */
+	OSDS_API const FOsdsTrack* At(double LonDeg, double LatDeg);
+
 	/** The zoom-16 tiles the track's course crosses, and those within MarginM of it (run-off, wall). Empty without a course. */
 	OSDS_API TSet<FIntPoint> CourseTiles(const FOsdsTrack& Track, double MarginM = 40.0);
+
+	/** The curated track whose hidden name stands in a text (whole words, any case; the longest name wins), or null. A street
+	 *  named after a track ("Pocono Raceway Drive") is a street. */
+	OSDS_API const FOsdsTrack* Named(const FString& Text);
+	/** The whole text is a curated track's hidden name or search word, and nothing more. */
+	OSDS_API bool IsOldName(const FString& Text);
+	/** A name from the map as a screen may show it: the city and state for a track's own name, else the text as it is. */
+	OSDS_API FString Shown(const FString& MapName);
+	/** A title kept by an older version ("<venue> · <city, state>"), as this version writes it. */
+	OSDS_API FString ShownTitle(const FString& Title);
+	/** The curated tracks a typed text asks for, the best match first: by city and state, id or hidden name. */
+	OSDS_API TArray<const FOsdsTrack*> Search(const FString& Query);
+	/** "Oval, banked 26° in the turns", "Road course" or "Street course": the second line under a track's name. */
+	OSDS_API FString Detail(const FOsdsTrack& Track);
 
 	/** The place a track's menu row travels to: its start/finish line, facing the racing direction. */
 	OSDS_API FOsdsPlace ToPlace(const FOsdsTrack& Track);
@@ -217,10 +249,36 @@ namespace OsdsTracks
 	/**
 	 * On the oval's racing surface and inside its bottom edge (the apron and the pit lane beside it): the
 	 * surface's height there and how much the ground takes it (1 up to ApronGroundM inside the edge, easing
-	 * to 0 at SurfaceHoldM). The ground between an apron or pit ribbon and the racing ribbon, or in a gap
+	 * to 0 at apron_hold_m, paved_joins). The ground between an apron or pit ribbon and the racing ribbon, or in a gap
 	 * between ribbons, meets them with no dip or step.
 	 */
 	OSDS_API bool ApronAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& Surface, const FVector2d& P, double& OutZ, double& OutWeight);
+
+	/**
+	 * The source ground at P with the shelf laid in it (ShelfAt), GroundZ where it is not: level with the top edge outside the wall,
+	 * just under the banking for the last metres inside it, and nowhere over the track or as far in as a pit road holds its surface. False
+	 * (OutZ = GroundZ) elsewhere. The same from every tile.
+	 */
+	OSDS_API bool ShelfGroundAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& Surface, const FVector2d& P, double GroundZ, double& OutZ);
+	/** No point further than this from the loop line is on the shelf (m). */
+	OSDS_API double ShelfReachM(const FOsdsTrackFrame& Frame);
+	/** osds.World.OvalShelf: the ground outside an oval's top edge follows ShelfAt. */
+	OSDS_API bool OvalShelfOn();
+	/** Outside an oval's top edge: that edge's height straight in from P and how far past it P lies. From the bundled
+	 *  heights alone, so every tile gets the same. False inside the top edge and over about 50 m past it. */
+	OSDS_API bool TopEdgeAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& Surface, const FVector2d& P, double& OutZ, double& OutPastM);
+	/** Outside an oval's top edge (its wall, the walkway, the stands' front): the top edge's height, held level and then
+	 *  eased out (OutWeight 1 to 0). False inside the top edge and beyond the ease. */
+	OSDS_API bool ShelfAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& Surface, const FVector2d& P, double& OutZ, double& OutWeight);
+
+	/** osds.World.OvalRules (read once per Tile): the lap owns a banked oval's ground; pit links, road courses and streets yield. */
+	OSDS_API bool OvalRulesOn();
+
+	/** osds.World.OvalApron: how wide the paved apron inside a banked oval's bottom edge is built (m); 0: none, ground at the line. */
+	OSDS_API double OvalApronM();
+
+	/** Metres from the oval's bottom edge in toward the infield at P (negative: up the racing surface). */
+	OSDS_API double InFromBottomEdge(const FOsdsTrackFrame& Frame, const FVector2d& P);
 
 	/** The not-affiliated line of the menu and docs/tracks.md. */
 	inline const TCHAR* Disclaimer = TEXT("OSDS is not affiliated with or endorsed by any track or racing series.");

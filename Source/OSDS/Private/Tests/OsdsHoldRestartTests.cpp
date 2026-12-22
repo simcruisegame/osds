@@ -74,4 +74,25 @@ bool FOsdsHoldRestartHoldTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsHoldRestartRaceTest, "OSDS.Gameplay.HoldRestart.AShortHoldNeverRestartsARace", HoldRestartTestFlags)
+bool FOsdsHoldRestartRaceTest::RunTest(const FString&)
+{
+	const double RaceHold = FOsdsHoldRestart::RaceHoldSeconds;
+	FOsdsHoldRestart Hold;
+	Hold.Press(10.0, RaceHold);
+	TestEqual(TEXT("nothing at 0.5 s"), Hold.Tick(10.5), EResult::None);
+	TestTrue(TEXT("the ring is half full at 0.5 s"), FMath::IsNearlyEqual(Hold.Fraction(10.5), 0.5f, 0.01f));
+	TestEqual(TEXT("let go at 0.5 s: no restart and no reset"), Hold.Release(10.5), EResult::None);
+	Hold.Press(20.0, RaceHold);
+	TestEqual(TEXT("a tap still resets"), Hold.Release(20.2), EResult::Recover);
+	Hold.Press(30.0, RaceHold);
+	TestEqual(TEXT("not yet at 0.99 s"), Hold.Tick(30.99), EResult::None);
+	TestEqual(TEXT("the question at 1 s"), Hold.Tick(31.01), EResult::Restart);
+	TestEqual(TEXT("once"), Hold.Release(31.5), EResult::None);
+	// The next press outside a race is back to 0.4 s.
+	Hold.Press(40.0);
+	TestEqual(TEXT("0.4 s outside a race"), Hold.Tick(40.41), EResult::Restart);
+	return true;
+}
+
 #endif

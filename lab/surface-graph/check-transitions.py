@@ -105,10 +105,32 @@ def check(table, material_ids):
     return errors
 
 
+# The one rule where paved pieces meet (docs/transitions.md, Paved joins), with its allowed ranges (estimate).
+JOIN_FIELDS = {"max_step_m": (0.005, 0.05), "max_apron_step_m": (0.02, 0.2), "max_rollover_pct": (1.0, 8.0),
+               "max_crease_deg": (5.0, 45.0), "yield_under_m": (0.005, 0.05), "apron_round_m": (0.5, 10.0),
+               "apron_hold_m": (2.0, 30.0), "venue_clear_m": (0.05, 5.0)}
+
+
+def check_joins(table, errors):
+    joins = table.get("paved_joins")
+    if not isinstance(joins, dict):
+        errors.append("paved_joins: missing")
+        return
+    sources = table.get("sources", {})
+    for field, (lo, hi) in JOIN_FIELDS.items():
+        if field not in joins:
+            errors.append(f"paved_joins.{field}: missing")
+            continue
+        v = number(joins[field], f"paved_joins.{field}", sources, errors)
+        if v is not None and not lo <= v <= hi:
+            errors.append(f"paved_joins.{field}: {v} outside {lo}..{hi}")
+
+
 def main():
     table = json.loads(TABLE.read_text(encoding="utf-8"))
     material_ids = set(json.loads(MATERIALS.read_text(encoding="utf-8"))["materials"].keys())
     errors = check(table, material_ids)
+    check_joins(table, errors)
     for e in errors:
         print("TRANSITIONS:", e)
     if errors:

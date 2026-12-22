@@ -5,16 +5,19 @@
 #include "CoreMinimal.h"
 #include "World/OsdsTileDetail.h"
 
+class FOsdsRoadNetwork;
+
 /**
  * What a race track has beyond its racing surface (the raceway ribbons of FOsdsRoadNetwork),
  * built by rule on every tile that holds raceway ribbons, from the track's data (OsdsTracks):
  *
- * - edge lines: white at both edges; on an oval the inside edge is the double yellow line
- *   that keeps cars off the apron;
+ * - edge lines: white at both edges; where the track's data says "yellow" (Daytona, Talladega) the
+ *   inside edge is the double yellow line that keeps cars off the apron;
  * - the start/finish line across the track at the curated start point;
  * - on an oval: the outside retaining wall with a SAFER barrier face (white steel tubes on foam,
  *   in front of the concrete) and a catch fence of posts and cables on top, wherever the
- *   station lies on the oval's loop; a pit wall on the track side of the pit road;
+ *   station lies on the oval's loop, unbroken but for the mapped roads that go out through it; a pit
+ *   wall on the track side of the pit road;
  * - on a road course: red and white kerbs on the inside of every corner tighter than
  *   KerbRadiusM, and on the outside at its exit.
  *
@@ -45,6 +48,38 @@ namespace OsdsTrackDetail
 	/** The stretches (from, to) of [T0, T1] of a wall segment LengthM long where Blocked is false: sampled every
 	 *  0.25 m along it (estimate), each boundary halved down to the clear side. A wall is trimmed to them. */
 	OSDS_API TArray<FVector2d> ClearSpans(double T0, double T1, double LengthM, TFunctionRef<bool(double)> Blocked);
+
+	/** Where a catch fence's posts stand along an unbroken stretch (m from its start): evenly, about 3.7 m apart (12 ft),
+	 *  the first and last half a space in, so stretches that meet keep the spacing and never double a post. */
+	OSDS_API TArray<double> FencePostsAlong(double LengthM);
+
+	/** Which of a wall's pieces to keep: pieces that touch end to end are one run, and a run shorter than LeastM goes,
+	 *  unless it GoesOn past one of its ends (in the next tile). */
+	OSDS_API TArray<bool> KeepLongRuns(const TArray<TPair<FVector2d, FVector2d>>& Pieces, double LeastM, TFunctionRef<bool(const FVector2d&)> GoesOn);
+
+	/** How far the ground under a wall's piece (either face, HalfM off its middle) lies below the line from Za to Zb at
+	 *  most, m (0 to 6): its foot goes that much deeper. */
+	OSDS_API double FootDropM(const FVector2d& A, const FVector2d& B, double Za, double Zb, double HalfM, TFunctionRef<double(const FVector2d&)> GroundAt);
+
+	/**
+	 * A road's end on a Seam. The ribbon's last section is square to the road, so at a slant it leaves a wedge of this
+	 * tile open that the same road covers from the next tile (its section leans back across the Seam): the tile's own
+	 * network has no carriageway there, and a wall built on that wedge stands on the road (COTA's pit lane).
+	 */
+	struct FSeamOverhang
+	{
+		int32 Ribbon = INDEX_NONE;
+		int32 Station = INDEX_NONE;                 // the end station
+		FVector2d C = FVector2d::ZeroVector;
+		FVector2d Onward = FVector2d(1.0, 0.0);     // unit, out of the tile
+		FVector2d R = FVector2d(0.0, 1.0);
+		double HalfW = 0.0;
+		double SideM = 0.0;                         // the tile's side
+
+		/** Whether P lies on the road carried on straight from this end, widened by MarginM; its signed lateral there. */
+		OSDS_API bool Covers(const FVector2d& P, double MarginM, double& OutLateral) const;
+	};
+	OSDS_API TArray<FSeamOverhang> SeamOverhangs(const FOsdsRoadNetwork& Roads);
 
 	/** Builds it all into the tile's layers; returns what it drew (for the log and the tests). */
 	OSDS_API FCounts Build(const OsdsTileDetail::FContext& X);

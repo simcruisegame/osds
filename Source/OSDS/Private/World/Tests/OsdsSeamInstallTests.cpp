@@ -7,12 +7,19 @@
 #include "HAL/FileManager.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/Paths.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/App.h"
+#include "UObject/UObjectGlobals.h"
+#include "World/OsdsBrush.h"
+#include "World/OsdsCarlaCatalog.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsRoadNetwork.h"
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsTileData.h"
 #include "World/OsdsWorldSubsystem.h"
 #include "World/OsdsWorldResources.h"
+#include "World/OsdsWorldStreamer.h"
 #include "World/OsdsWorldTile.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -133,14 +140,14 @@ bool FOsdsStepInstallTest::RunTest(const FString& Parameters)
 		Tile->Destroy();
 
 		// With the world's resources the install is staged: steps remain, the tile is not
-		// collision-ready until they are done, and each ContinueInstall runs at least one.
+		// collision-ready until its collision step has run, and each ContinueInstall runs at least one.
 		UOsdsWorldResources* Resources = NewObject<UOsdsWorldResources>();
 		Resources->AddToRoot();
 		Resources->Initialise();
 		AOsdsWorldTile* Staged = World->SpawnActor<AOsdsWorldTile>(AOsdsWorldTile::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator, Params);
 		Staged->Install(BuildWith(FIntPoint(18180, 27908), Side, None), Resources, nullptr, false);
 		TestTrue(TEXT("staged: steps remain after the install"), Staged->HasPendingInstall());
-		TestFalse(TEXT("staged: not collision-ready while steps remain"), Staged->IsCollisionReady());
+		TestFalse(TEXT("staged: not collision-ready before the collision step"), Staged->IsCollisionReady());
 		int32 Steps = 0;
 		while (Staged->HasPendingInstall() && Steps < 100)
 		{
@@ -152,10 +159,135 @@ bool FOsdsStepInstallTest::RunTest(const FString& Parameters)
 		FTaskGraphInterface::Get().ProcessThreadUntilIdle(ENamedThreads::GameThread);
 		TestTrue(TEXT("staged: collision ready once the steps are done"), Staged->IsCollisionReady());
 		Staged->Destroy();
+
+		// A step that waits for its models goes behind the others, and holds back neither the tile's collision nor the next tile.
+		AOsdsWorldTile* Waiting = World->SpawnActor<AOsdsWorldTile>(AOsdsWorldTile::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator, Params);
+		Waiting->Install(BuildWith(FIntPoint(18180, 27908), Side, None), Resources, nullptr, false);
+		bool bLoaded = false, bLater = false;
+		Waiting->AddInstallStep([&bLoaded]() { return bLoaded; });
+		Waiting->AddInstallStep([&bLater]() { bLater = true; return true; });
+		TestTrue(TEXT("waiting: work to do at first"), Waiting->HasInstallWork());
+		TestFalse(TEXT("waiting: not collision-ready before the collision step"), Waiting->IsCollisionReady());
+		for (int32 i = 0; i < 200 && Waiting->HasInstallWork(); ++i) Waiting->ContinueInstall(0.0);
+		FTaskGraphInterface::Get().ProcessThreadUntilIdle(ENamedThreads::GameThread);
+		TestTrue(TEXT("waiting: the step behind it ran"), bLater);
+		TestTrue(TEXT("waiting: the step itself is still there"), Waiting->HasPendingInstall());
+		TestFalse(TEXT("waiting: the next tile may go in"), Waiting->HasInstallWork());
+		TestTrue(TEXT("waiting: collision ready all the same"), Waiting->IsCollisionReady());
+		TestTrue(TEXT("waiting: one look a call, no spinning"), Waiting->ContinueInstall(1000.0) < 500.0);
+		bLoaded = true;
+		Waiting->ContinueInstall(0.0);
+		TestFalse(TEXT("waiting: done once its models are there"), Waiting->HasPendingInstall());
+		Waiting->Destroy();
 		Resources->RemoveFromRoot();
 	}
 	GEngine->DestroyWorldContext(World);
 	World->DestroyWorld(false);
+	return true;
+}
+
+// A tile's props go in by parts once the car is placed, standing or not (#278): many steps, and in the end the same pieces
+// in the same places as all at once.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPropStepsTest, "OSDS.World.PropSteps", OsdsSeamInstallTest::Flags)
+bool FOsdsPropStepsTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsSeamInstallTest;
+	int32 Model = INDEX_NONE;
+	const TArray<FOsdsCarlaEntry>& Catalogue = OsdsCarlaCatalog::Entries();
+	for (int32 i = 0; i < Catalogue.Num() && Model == INDEX_NONE; ++i) if (!Catalogue[i].bFurniture && !Catalogue[i].bCollide && OsdsCarlaCatalog::Mesh(i)) Model = i;
+	if (Model == INDEX_NONE) { AddInfo(TEXT("no prop models in this checkout: nothing to install")); return true; }
+	IConsoleVariable* Switch = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.PropSteps"));
+	if (!TestNotNull(TEXT("the switch"), Switch)) return false;
+	const int32 Was = Switch->GetInt();
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("OsdsPropStepsTest"));
+	FWorldContext& Context = GEngine->CreateNewWorldContext(EWorldType::Game);
+	Context.SetCurrentWorld(World);
+	World->InitializeActorsForPlay(FURL());
+	World->GetWorldSettings()->NotifyBeginPlay();
+	UOsdsWorldResources* Resources = NewObject<UOsdsWorldResources>();
+	Resources->AddToRoot();
+	Resources->Initialise();
+	const TMap<FIntPoint, TSharedPtr<FOsdsTileBuild>> None;
+	AOsdsWorldStreamer* Streamer = World->SpawnActor<AOsdsWorldStreamer>();
+	Streamer->bUseHelper = false;
+	Streamer->StartAt(UOsdsWorldSubsystem::BundledLon, UOsdsWorldSubsystem::BundledLat, TEXT("props"));
+	// Always at once, always in parts, then the default behind the loading screen and with a placed car that stands still.
+	constexpr int32 Runs = 4;
+	const int32 Modes[Runs] = { 0, 2, 1, 1 };
+	int32 Steps[Runs] = {}, Pieces[Runs] = {};
+	FVector Sum[Runs] = { FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector };
+	for (int32 Run = 0; Run < Runs; ++Run)
+	{
+		Switch->Set(Modes[Run], ECVF_SetByCode);
+		Streamer->SetStartBoost(Run != 3);
+		const TSharedRef<FOsdsTileBuild> Build = BuildWith(FIntPoint(18180, 27908), TileSizeM(), None);
+		for (int32 i = 0; i < 5000; ++i)
+		{
+			FOsdsPropInstance& P = Build->PropInstances.AddDefaulted_GetRef();
+			P.Entry = Model;
+			P.LocationCm = FVector(500.0 * (i % 100), 500.0 * (i / 100), 0.0);
+			P.CullM = 40.f; // close-up scatter
+		}
+		FActorSpawnParameters Params;
+		Params.Owner = Streamer;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		AOsdsWorldTile* Tile = World->SpawnActor<AOsdsWorldTile>(AOsdsWorldTile::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator, Params);
+		Tile->Install(Build, Resources, nullptr, false);
+		const double Until = FPlatformTime::Seconds() + 30.0;
+		while (Tile->HasPendingInstall() && FPlatformTime::Seconds() < Until)
+		{
+			Tile->ContinueInstall(0.0); // one step
+			++Steps[Run];
+			ProcessAsyncLoading(true, false, 0.01);
+		}
+		TestFalse(TEXT("the install ends"), Tile->HasPendingInstall());
+		TestTrue(TEXT("the placed list is freed"), Build->PropInstances.IsEmpty());
+		TArray<UInstancedStaticMeshComponent*> Components;
+		Tile->GetComponents(Components);
+		for (const UInstancedStaticMeshComponent* C : Components)
+		{
+			Pieces[Run] += C->GetInstanceCount();
+			for (int32 i = 0; i < C->GetInstanceCount(); ++i)
+			{
+				FTransform At;
+				if (C->GetInstanceTransform(i, At)) Sum[Run] += At.GetLocation();
+			}
+		}
+		Tile->Destroy();
+	}
+	AddInfo(FString::Printf(TEXT("%d steps at once, %d in parts, %d at the start, %d standing, %d pieces"), Steps[0], Steps[1], Steps[2], Steps[3], Pieces[1]));
+	TestTrue(TEXT("in parts takes more steps"), Steps[1] >= Steps[0] + 2);
+	TestEqual(TEXT("behind the loading screen all at once"), Steps[2], Steps[0]);
+	TestTrue(TEXT("a placed car that stands gets parts too"), Steps[3] >= Steps[0] + 2);
+	TestTrue(TEXT("the pieces are there"), Pieces[0] >= 5000);
+	for (int32 Run = 1; Run < Runs; ++Run)
+	{
+		TestEqual(TEXT("as many pieces"), Pieces[Run], Pieces[0]);
+		TestTrue(TEXT("in the same places"), Sum[0].Equals(Sum[Run], 1.0));
+	}
+	// The next place after a drive waits for whole tiles from the first one on, whoever is placed there (the jet too).
+	TestFalse(TEXT("driving: no start waits"), Streamer->IsStartPending());
+	Streamer->StartAt(UOsdsWorldSubsystem::BundledLon, UOsdsWorldSubsystem::BundledLat, TEXT("the next place"));
+	TestTrue(TEXT("a new place: a start waits"), Streamer->IsStartPending());
+	Streamer->Destroy();
+	Switch->Set(Was, ECVF_SetByCode);
+	Resources->RemoveFromRoot();
+	GEngine->DestroyWorldContext(World);
+	World->DestroyWorld(false);
+	return true;
+}
+
+// Everything the Brush draws with is ready after Warm: the first tile with potholes makes nothing (#278).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsBrushWarmTest, "OSDS.World.Brush.Warm", OsdsSeamInstallTest::Flags)
+bool FOsdsBrushWarmTest::RunTest(const FString& Parameters)
+{
+	if (!FApp::CanEverRender()) { AddInfo(TEXT("nothing is drawn in this run")); return true; }
+	OsdsBrush::Warm();
+	const double Start = FPlatformTime::Seconds();
+	TestNotNull(TEXT("marks"), OsdsBrush::MarkMaterial());
+	for (int32 K = 0; K < static_cast<int32>(OsdsBrush::EThing::Count); ++K) TestNotNull(TEXT("thing"), OsdsBrush::ThingMesh(static_cast<OsdsBrush::EThing>(K)));
+	const double Ms = (FPlatformTime::Seconds() - Start) * 1000.0;
+	TestTrue(*FString::Printf(TEXT("nothing left to make (%.2f ms)"), Ms), Ms < 6.0);
 	return true;
 }
 
@@ -180,6 +312,112 @@ bool FOsdsObliqueSeamTest::RunTest(const FString&)
 	{
 		const double Step = FMath::Abs(WestBuild->Roads.Ribbons[0].St.Last().HC - EastBuild->Roads.Ribbons[0].St[0].HC);
 		TestTrue(FString::Printf(TEXT("centre columns meet within 2 cm (%.3f m)"), Step), Step < 0.02);
+	}
+	return true;
+}
+
+// Which of two tiles is built first must not change their border (#290): each alone gives the same road height and width
+// there, so whichever comes first writes the contract the other would have written.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsSeamOrderTest, "OSDS.World.SeamOrder", OsdsSeamInstallTest::Flags)
+bool FOsdsSeamOrderTest::RunTest(const FString&)
+{
+	constexpr double Side = 500.0;
+	// Ground that rises 4 % east and falls 8 % south, the same on the shared edge from both tiles.
+	auto Parse = [&](int32 X, const TCHAR* Roads, FOsdsTileData& Out)
+	{
+		constexpr int32 Grid = 8;
+		FString H, Error;
+		for (int32 j = 0; j <= Grid; ++j)
+		for (int32 i = 0; i <= Grid; ++i) H += FString::Printf(TEXT("%s%.4f"), H.IsEmpty() ? TEXT("") : TEXT(","), 100.0 + 0.04 * Side * (X - 100 + static_cast<double>(i) / Grid) - 0.08 * Side * j / Grid);
+		return OsdsTileData::Parse(FString::Printf(TEXT("{\"id\":[%d,500],\"grid\":%d,\"h\":[%s],\"roads\":[%s]}"), X, Grid, *H, Roads), Out, Error);
+	};
+	struct FCase { const TCHAR* Name; const TCHAR* West; const TCHAR* East; };
+	const FCase Cases[] = {
+		{ TEXT("a bend of 30 degrees on the border"),
+			TEXT("[\"secondary\",0,\"Hill Road\",[[0.4,0.5],[1.0,0.5]],11]"),
+			TEXT("[\"secondary\",0,\"Hill Road\",[[0.0,0.5],[0.5,0.7887]],11]") },
+		{ TEXT("a width that changes 5 m past the border"),
+			TEXT("[\"secondary\",0,\"Hill Road\",[[0.4,0.5],[1.0,0.5]],9]"),
+			TEXT("[\"secondary\",0,\"Hill Road\",[[0.0,0.5],[0.01,0.5]],9],[\"secondary\",0,\"Hill Road\",[[0.01,0.5],[0.6,0.5]],14]") },
+	};
+	for (const FCase& Case : Cases)
+	{
+		FOsdsTileData West, East;
+		if (!TestTrue(FString::Printf(TEXT("%s: the tiles parse"), Case.Name), Parse(100, Case.West, West) && Parse(101, Case.East, East))) return false;
+		// The border's one road end after each order, in the west tile's metres.
+		auto Border = [&](bool bWestFirst, FOsdsSeamEnd& Out)
+		{
+			const FOsdsTileData& First = bWestFirst ? West : East;
+			const FOsdsTileData& Second = bWestFirst ? East : West;
+			const TSharedRef<FOsdsTileBuild> A = OsdsTileBuilder::Build(First, Side);
+			const TArray<FOsdsSeamEnd> Contracts = OsdsTileBuilder::NeighbourContracts(Second.Id, Side, [&](const FIntPoint& Id) -> const FOsdsTileBuild* { return Id == First.Id ? &A.Get() : nullptr; });
+			const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Second, Side, Contracts);
+			const FOsdsSeamCheck Check = FOsdsRoadNetwork::CheckSeams(B->SeamEnds, Contracts);
+			TestTrue(FString::Printf(TEXT("%s: the second tile meets the first (%d roads, %.4f m)"), Case.Name, Check.Met, Check.WorstStepM), Check.Met == 1 && Check.AloneNeighbour.IsEmpty() && Check.WorstStepM < 1e-3);
+			// The check the game logs reads the finished tiles, so it must also see a step no contract knows of.
+			const FOsdsBorderCheck Seam = OsdsTileBuilder::CheckBorder(A.Get(), B.Get());
+			TestTrue(FString::Printf(TEXT("%s: the finished tiles meet (%d roads, %d alone, %.4f m)"), Case.Name, Seam.Ends.Met, Seam.Alone, Seam.WorstM()), Seam.Ends.Met == 1 && Seam.Alone == 0 && Seam.Ends.WorstStepM < 1e-3);
+			FOsdsTileBuild& Moved = B.Get();
+			const TArray<FOsdsSeamEnd> Kept = Moved.SeamEnds;
+			for (FOsdsSeamEnd& End : Moved.SeamEnds) { End.HL += 0.1; End.HC += 0.1; End.HR += 0.1; }
+			TestNearlyEqual(FString::Printf(TEXT("%s: a 10 cm step is seen"), Case.Name), OsdsTileBuilder::CheckBorder(A.Get(), Moved).Ends.WorstStepM, 0.1, 1e-3);
+			Moved.SeamEnds = Kept;
+			const FOsdsTileBuild& W = bWestFirst ? A.Get() : B.Get();
+			for (const FOsdsSeamEnd& End : W.SeamEnds) if (FMath::Abs(End.P.X - Side) < 1e-3) { Out = End; return true; }
+			return false;
+		};
+		FOsdsSeamEnd WestFirst, EastFirst;
+		if (!TestTrue(FString::Printf(TEXT("%s: a road end on the border"), Case.Name), Border(true, WestFirst) && Border(false, EastFirst))) continue;
+		const FOsdsSeamCheck Orders = FOsdsRoadNetwork::CheckSeams({ WestFirst }, { EastFirst });
+		// The way the section points still comes from the tile built first: reported, not solved.
+		AddInfo(FString::Printf(TEXT("%s: the two orders give heights %.4f m and widths %.4f m apart; the sections point %.1f degrees apart"), Case.Name, Orders.WorstStepM, Orders.WorstWidthM,
+			FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FMath::Abs(FVector2d::DotProduct(WestFirst.T, EastFirst.T)), 0.0, 1.0)))));
+		TestEqual(FString::Printf(TEXT("%s: one road in both orders"), Case.Name), Orders.Met, 1);
+		TestTrue(FString::Printf(TEXT("%s: either order gives one height within 2 mm (%.4f m)"), Case.Name, Orders.WorstStepM), Orders.WorstStepM < 0.002);
+		TestTrue(FString::Printf(TEXT("%s: and one width (%.4f m)"), Case.Name, Orders.WorstWidthM), Orders.WorstWidthM < 0.002);
+	}
+	// Two tiles built at once know nothing of each other; and a road the next tile does not have is held against its ground.
+	{
+		FOsdsTileData West, East, Bare, Edge;
+		if (!TestTrue(TEXT("the tiles parse"), Parse(100, Cases[0].West, West) && Parse(101, Cases[0].East, East) && Parse(101, TEXT(""), Bare)
+			&& Parse(100, TEXT("[\"secondary\",0,\"Shore Road\",[[0.998,0.1],[0.998,0.9]],11]"), Edge))) return false;
+		const TSharedRef<FOsdsTileBuild> W = OsdsTileBuilder::Build(West, Side), E = OsdsTileBuilder::Build(East, Side);
+		const TSharedRef<FOsdsTileBuild> None = OsdsTileBuilder::Build(Bare, Side), Shore = OsdsTileBuilder::Build(Edge, Side);
+		const FOsdsBorderCheck AtOnce = OsdsTileBuilder::CheckBorder(W.Get(), E.Get());
+		TestTrue(FString::Printf(TEXT("built at once they are compared, and agree within 2 mm (%d roads, %.4f m)"), AtOnce.Ends.Met, AtOnce.Ends.WorstStepM), AtOnce.Ends.Met == 1 && AtOnce.Ends.WorstStepM < 0.002);
+		const FOsdsBorderCheck Lone = OsdsTileBuilder::CheckBorder(W.Get(), None.Get()), Back = OsdsTileBuilder::CheckBorder(None.Get(), W.Get());
+		TestTrue(FString::Printf(TEXT("a road that stops at the border is a step (%d ends, %.3f m)"), Lone.Alone, Lone.WorstLooseM), Lone.Alone == 1 && Lone.WorstLooseM > 0.02);
+		TestTrue(TEXT("seen the same from both tiles"), Back.Alone == 1 && FMath::IsNearlyEqual(Back.WorstLooseM, Lone.WorstLooseM, 1e-6));
+		const FOsdsBorderCheck Over = OsdsTileBuilder::CheckBorder(Shore.Get(), None.Get());
+		TestTrue(FString::Printf(TEXT("a road along the border is looked at too (%d edges, %.3f m)"), Over.Over, Over.WorstLooseM), Over.Over > 50);
+	}
+	// Real tiles round the start in Miami Beach, each road network built alone: how far apart the two orders are. Only
+	// reported: the map's own ends differ by up to 0.3 m between its zoom-14 tiles, and bridges keep their own height.
+	const double RealSide = OsdsSeamInstallTest::TileSizeM();
+	auto EndsOf = [&](const FIntPoint& Id)
+	{
+		TArray<FOsdsSeamEnd> Ends;
+		FOsdsTileData Data;
+		FString Error;
+		if (!OsdsTileData::HasBundledTile(Id) || !OsdsTileData::LoadFile(OsdsTileData::BundledTilePath(Id), Data, Error)) return Ends;
+		FOsdsRoadNetwork Roads;
+		Roads.Build(Data, RealSide);
+		Roads.CollectSeamEnds(Ends);
+		return Ends;
+	};
+	for (int32 Y = 27906; Y <= 27909; ++Y)
+	for (int32 X = 18178; X <= 18181; ++X)
+	for (const FIntPoint Step : { FIntPoint(1, 0), FIntPoint(0, 1) })
+	{
+		const FVector2d Shift = FVector2d(Step.X, Step.Y) * RealSide;
+		auto OnEdge = [&](const FVector2d& P) { return FMath::Abs(Step.X ? P.X - RealSide : P.Y - RealSide) < 1e-3; };
+		TArray<FOsdsSeamEnd> Here = EndsOf(FIntPoint(X, Y)), There = EndsOf(FIntPoint(X, Y) + Step);
+		for (FOsdsSeamEnd& End : There) End.P += Shift;
+		Here.RemoveAll([&](const FOsdsSeamEnd& End) { return !OnEdge(End.P); });
+		There.RemoveAll([&](const FOsdsSeamEnd& End) { return !OnEdge(End.P); });
+		if (Here.IsEmpty() || There.IsEmpty()) continue;
+		const FOsdsSeamCheck Real = FOsdsRoadNetwork::CheckSeams(Here, There);
+		AddInfo(FString::Printf(TEXT("%d_%d and %d_%d: %d roads, the two orders at most %.1f cm and %.2f m of width apart, %d with no road across"), X, Y, X + Step.X, Y + Step.Y, Real.Met, Real.WorstStepM * 100.0, Real.WorstWidthM, Real.AloneNeighbour.Num()));
 	}
 	return true;
 }

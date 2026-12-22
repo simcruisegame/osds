@@ -17,6 +17,7 @@
 #include "Gameplay/OsdsInputConfig.h"
 #include "Gameplay/OsdsRoutePlanner.h"
 #include "Misc/Crc.h"
+#include "Gameplay/OsdsControlsUI.h"
 #include "Gameplay/OsdsPauseMenu.h"
 #include "Gameplay/OsdsSeatUI.h"
 #include "Gameplay/OsdsTuningUI.h"
@@ -720,6 +721,23 @@ bool FOsdsPadHintsMatchTest::RunTest(const FString& Parameters)
 		M.State = [R, Started, Back]() { return FString::Printf(TEXT("cross %.1f,%.1f zoom %d start %d back %d"), R->GetCrossM().X, R->GetCrossM().Y, R->GetLevel(), *Started, *Back); };
 		M.Hints = []() { return SOsdsRoutePlanner::GetPadHints(); };
 		M.Skip = { { TEXT("A"), TEXT("adding a stop needs the GPS (a world subsystem); these Slate tests have none") }, { TEXT("X"), TEXT("removing a stop needs the GPS") } };
+		return M;
+	});
+
+	// ------------------------------------------------------------------ Controls
+	Run(TEXT("Controls"), []()
+	{
+		TSharedRef<int32> Back = MakeShared<int32>(0);
+		TSharedRef<SOsdsControlsPage> C = SNew(SOsdsControlsPage).bPad(true).OnBack_Lambda([Back]() { ++*Back; });
+		FMade M;
+		M.Widget = C;
+		M.State = [C, Back]() { return FString::Printf(TEXT("view %d line %d waits %d back %d"), static_cast<int32>(C->GetView()), C->GetSelected(), C->IsWaiting() ? 1 : 0, *Back); };
+		M.Hints = []() { return SOsdsControlsPage::GetPadHints(); };
+		// The first lines are the triggers and the stick, which A swaps at once; the handbrake waits for a button.
+		M.Prepare = [C](FPadScreen& Pad)
+		{
+			for (int32 i = 0; i < 20 && !(C->GetSelectedLine() >= 0 && OsdsControls::Rows()[C->GetSelectedLine()].Action == FName(TEXT("ParkingBrake"))); ++i) Pad.Press(EKeys::Gamepad_DPad_Down);
+		};
 		return M;
 	});
 
