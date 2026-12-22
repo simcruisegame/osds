@@ -7,6 +7,7 @@
 #include "Gameplay/OsdsPlayerController.h"
 
 #include "Live/OsdsSavedPlaces.h"
+#include "Gameplay/OsdsControls.h"
 #include "Gameplay/OsdsLapBook.h"
 #include "Gameplay/OsdsLegal.h"
 #include "Gameplay/OsdsLogbook.h"
@@ -415,7 +416,7 @@ void AOsdsPlayerController::MenuAction(EOsdsMenuRow Row, int32 Dir)
 		if (Telemetry.bManualTransmission && MenuAutoClutchOn())
 		{
 			ChangeSetting(14);
-			ShowMessage(TEXT("Manual · hold A (Shift) for the clutch, RB / LB (E / Q) to shift"), 4.f);
+			ShowMessage(OsdsDriveHintText::Manual(GetDriveDevice(), false), 4.f);
 		}
 		else
 		{

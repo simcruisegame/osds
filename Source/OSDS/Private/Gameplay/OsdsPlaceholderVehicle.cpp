@@ -5,6 +5,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Gameplay/OsdsControls.h"
 #include "Gameplay/OsdsHaptics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -483,7 +484,7 @@ FString AOsdsPlaceholderVehicle::RequestGearChange(int32 Step)
 {
 	if (!bManual)
 	{
-		return TEXT("Automatic shifting · T (right-stick click) for manual");
+		return OsdsControls::Fill(TEXT("Automatic shifting · {key:ToggleTransmission} ({pad:ToggleTransmission}) for manual"));
 	}
 	if (Command.Clutch < 0.5f)
 	{

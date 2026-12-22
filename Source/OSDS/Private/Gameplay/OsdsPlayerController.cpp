@@ -3,6 +3,7 @@
 #include "Gameplay/OsdsPlayerController.h"
 
 #include "AudioDevice.h"
+#include "Gameplay/OsdsControls.h"
 #include "Gameplay/OsdsMenuScene.h"
 #include "Gameplay/OsdsLapBook.h"
 #include "Gameplay/OsdsLogbook.h"
@@ -833,7 +834,8 @@ FOsdsAtlasView AOsdsPlayerController::AtlasView() const
 		TEXT("Seat & view..."),
 		FString::Printf(TEXT("Traffic · %s"), OsdsSettingValue(TEXT("osds.Traffic.Share")) < 0.01f ? TEXT("Off")
 			: OsdsSettingValue(TEXT("osds.Traffic.Share")) < 0.75f ? TEXT("Reduced") : TEXT("Full")),
-		FString::Printf(TEXT("Clutch · %s"), OsdsSettingValue(TEXT("osds.Gearbox.AutoClutch")) > 0.5f ? TEXT("Automatic") : TEXT("Yours (hold A)")),
+		FString::Printf(TEXT("Clutch · %s"), OsdsSettingValue(TEXT("osds.Gearbox.AutoClutch")) > 0.5f ? TEXT("Automatic") : *FString::Printf(TEXT("Yours (hold %s)"),
+			*OsdsControls::Name(TEXT("Clutch"), bUsingGamepad ? OsdsControls::EDevice::Pad : OsdsControls::EDevice::Keyboard))),
 		FString::Printf(TEXT("Stability control · %s"), CarDef && !CarDef->bStabilityControlEnabled ? TEXT("Not on this car")
 			: OsdsSettingValue(TEXT("osds.Assists.StabilityControl")) > 0.5f ? TEXT("On") : TEXT("Off")),
 	};

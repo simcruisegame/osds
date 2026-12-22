@@ -35,15 +35,20 @@ class OSDS_API UOsdsInputConfig : public UObject
 	GENERATED_BODY()
 
 public:
-	/** Build every action and the driving mapping context. */
+	/** Build every action and the driving mapping context, with the player's own keys (OsdsControls::Table). */
 	static UOsdsInputConfig* Create(UObject* Outer);
 
-	/** The Godot-compatible bindings, in docs/controls.md order. */
+	/** Map the driving context again from this table: the same actions, dead zones and directions on its keys. */
+	void MapKeys(const TArray<FOsdsBindingSpec>& Table);
+
+	/** The default bindings (Godot-compatible), in docs/controls.md order. The player's own: OsdsControls::Table. */
 	static const TArray<FOsdsBindingSpec>& Bindings();
 
 	UInputAction* FindAction(FName Name) const;
 
 	UPROPERTY() TObjectPtr<UInputMappingContext> DrivingContext;
+	/** Esc opens the menu whatever the player chose for the other keys. */
+	UPROPERTY() TObjectPtr<UInputMappingContext> EscapeContext;
 
 	// Analog, Axis1D.
 	UPROPERTY() TObjectPtr<UInputAction> SteerPad;

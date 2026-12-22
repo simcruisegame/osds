@@ -2,6 +2,7 @@
 
 #include "Gameplay/OsdsRaceMenu.h"
 
+#include "Gameplay/OsdsControls.h"
 #include "Gameplay/OsdsLapTimer.h"
 #include "Gameplay/OsdsRaceDriver.h"
 #include "Gameplay/OsdsRaceSeries.h"
@@ -109,12 +110,14 @@ bool OsdsRaceMenu::PausesAt(double SpeedMps)
 
 FString OsdsRaceMenu::ChoicesHint(bool bPad)
 {
-	return FString::Printf(TEXT("Stop, or press %s: race again, change race, free drive"), bPad ? TEXT("Menu") : TEXT("Tab"));
+	return FString::Printf(TEXT("Stop, or press %s: race again, change race, free drive"),
+		*OsdsControls::Name(TEXT("ToggleAtlas"), bPad ? OsdsControls::EDevice::Pad : OsdsControls::EDevice::Keyboard));
 }
 
 FString OsdsRaceMenu::ClosedHint(bool bPad)
 {
-	return FString::Printf(TEXT("Results and race again: %s, then Race"), bPad ? TEXT("Menu") : TEXT("Tab"));
+	return FString::Printf(TEXT("Results and race again: %s, then Race"),
+		*OsdsControls::Name(TEXT("ToggleAtlas"), bPad ? OsdsControls::EDevice::Pad : OsdsControls::EDevice::Keyboard));
 }
 
 TArray<SOsdsListMenu::FItem> OsdsRaceMenu::ResultItems(const FString& TrackName, const FString& Table)

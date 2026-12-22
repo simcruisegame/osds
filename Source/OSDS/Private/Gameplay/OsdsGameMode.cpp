@@ -934,7 +934,7 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 				if (AOsdsPlayerController* SimPlayer = Cast<AOsdsPlayerController>(Player))
 				{
 					SimPlayer->ShowMessage(!StartNote.IsEmpty() ? StartNote
-						: FString::Printf(TEXT("%s  ·  RT or W to accelerate  ·  / or Menu to go somewhere else"), *CurrentPlace.Title), 6.f);
+						: FString::Printf(TEXT("%s  ·  %s"), *CurrentPlace.Title, *SimPlayer->GetDriveOffHint()), 6.f);
 				}
 				(void)Pawn;
 			}

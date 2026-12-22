@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Gameplay/OsdsHUD.h"
+#include "Gameplay/OsdsControls.h"
 #include "Gameplay/OsdsUiPanel.h"
 
 #include "Engine/Texture2D.h"
@@ -534,13 +535,15 @@ void AOsdsHUD::DrawFull(float Scale)
 	DrawTextAt(FString::Printf(TEXT("%s  ·  %s%s"), *Mode, *View, bAbs ? TEXT("  ·  ABS") : bEsc ? TEXT("  ·  ESC") : TEXT("")), false, 11.f * Scale, 600.f * Scale, Y + 48.f * Scale, Dim);
 
 	const bool bPad = Controller && Controller->IsUsingGamepad();
-	FString Hint = bPad ? TEXT("RT / LT  drive     Y  camera     R3  manual     View  recover     X  HUD")
-	                    : TEXT("W / S  drive     A / D  steer     C  camera     T  manual     R  recover     F2  HUD");
+	FString Hint = bPad ? TEXT("{pad:ThrottlePad} / {pad:BrakePad}  drive     {pad:CycleCamera}  camera     {pad:ToggleTransmission}  manual     {pad:Recover}  recover     {pad:CycleHud}  HUD")
+	                    : TEXT("{key:ThrottleKey} / {key:BrakeKey}  drive     {key:SteerKey-} / {key:SteerKey}  steer     {key:CycleCamera}  camera     {key:ToggleTransmission}  manual     {key:Recover}  recover     {key:CycleHud}  HUD");
 	if (bManual)
 	{
-		Hint = bPad ? TEXT("A  clutch     RB / LB  shift     B  parking brake     Y  camera     View  recover")
-		            : TEXT("Shift  clutch     E / Q  shift     H  parking brake     C  camera     R  recover");
+		Hint = bPad ? TEXT("{pad:Clutch}  clutch     {pad:ShiftUp} / {pad:ShiftDown}  shift     {pad:ParkingBrake}  parking brake     {pad:CycleCamera}  camera     {pad:Recover}  recover")
+		            : TEXT("{key:Clutch}  clutch     {key:ShiftUp} / {key:ShiftDown}  shift     {key:ParkingBrake}  parking brake     {key:CycleCamera}  camera     {key:Recover}  recover");
 	}
+	// The player's own keys; the stick clicks short, as the strip is.
+	Hint = OsdsControls::Fill(Hint).Replace(TEXT("Right stick click"), TEXT("R3")).Replace(TEXT("Left stick click"), TEXT("L3"));
 	DrawTextAt(Hint, false, 10.f * Scale, Canvas->ClipX - 130.f * Scale, Y + 36.f * Scale, Dim, true);
 	DrawGMeter(FVector2D(Canvas->ClipX - 62.f * Scale, Y + H * 0.5f), 36.f * Scale, 1.f);
 }
@@ -701,7 +704,8 @@ void AOsdsHUD::DrawLoading(float Scale)
 	const FString Sub = Loading.bCanDrive
 		? FString::Printf(TEXT("Sharpening the ground · %d of %d%s  ·  %s: drive now"), Loading.Photos, Loading.PhotosTotal,
 			Loading.SecondsLeft >= 1.0 ? *FString::Printf(TEXT(" · about %d s left"), FMath::CeilToInt(Loading.SecondsLeft)) : TEXT(""), TEXT("Enter or A"))
-		: FString::Printf(TEXT("Building the real roads · %d of 9 tiles  ·  / or Tab to choose another place"), Tiles);
+		: FString::Printf(TEXT("Building the real roads · %d of 9 tiles  ·  %s or %s to choose another place"), Tiles,
+			*OsdsControls::Name(TEXT("FindPlace"), OsdsControls::EDevice::Keyboard), *OsdsControls::Name(TEXT("ToggleAtlas"), OsdsControls::EDevice::Keyboard));
 	const FVector2D SubSize = MeasureText(Sub, false, 14.f * Scale);
 	DrawTextAt(Sub, false, 14.f * Scale, (Canvas->ClipX - SubSize.X) * 0.5f, TitleY + 48.f * Scale, Dim);
 	// The bar never runs backwards: more photographs can join while it counts.
