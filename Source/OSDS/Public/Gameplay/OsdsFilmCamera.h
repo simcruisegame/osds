@@ -16,7 +16,7 @@ struct FMinimalViewInfo;
 class OSDS_API FOsdsFilmCamera
 {
 public:
-	enum class EAngle : uint8 { Trackside, Wheel, Nose, Helicopter, LowChase, FlyOver, BuildFlight, Stands, Count };
+	enum class EAngle : uint8 { Trackside, Wheel, Nose, Helicopter, LowChase, FlyOver, BuildFlight, Stands, Overhead, Count };
 
 	/** Asked for on the command line? */
 	static bool IsOn();

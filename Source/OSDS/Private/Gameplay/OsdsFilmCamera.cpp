@@ -219,6 +219,26 @@ void FOsdsFilmCamera::Update(const UWorld& World, const AActor& PlayerCar, const
 		Fov = 70.0;
 		break;
 	}
+	case EAngle::Overhead:
+	{
+		// Straight down, the direction of travel up in the picture: how the pieces of paving meet.
+		// -OsdsFilmHeight=600,250,90: metres above the car, one for each cut.
+		static const TArray<double> Heights = []
+		{
+			FString List;
+			TArray<FString> Parts;
+			TArray<double> Out;
+			FParse::Value(FCommandLine::Get(), TEXT("OsdsFilmHeight="), List, false);
+			List.ParseIntoArray(Parts, TEXT(","));
+			for (const FString& P : Parts) Out.Add(FMath::Clamp(FCString::Atod(*P), 20.0, 1500.0));
+			if (Out.IsEmpty()) Out.Add(120.0);
+			return Out;
+		}();
+		Eye = At + FVector(0.0, 0.0, Heights[Shot % Heights.Num()] * 100.0);
+		Look = At + Ahead * 100.0;
+		Fov = 60.0;
+		break;
+	}
 	case EAngle::BuildFlight:
 	{
 		// High over the street behind the car, slowly down and along it; the car itself stands still.

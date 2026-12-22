@@ -7,7 +7,7 @@
   The game counts from the moment the car first moves, records -For seconds from -From, and closes itself.
   -WorldBuild S: the place appears layer by layer, one
   every S seconds (angle 6). -PhysicsView: the forces on the car are drawn over it (osds.Hud.Physics).
-  Angles: 0 trackside, 1 wheel, 2 nose, 3 helicopter, 4 low chase, 5 fly-over, 6 slow flight down the street, 7 across the track to the stands; a list cuts between them every -Cut seconds.
+  Angles: 0 trackside, 1 wheel, 2 nose, 3 helicopter, 4 low chase, 5 fly-over, 6 slow flight down the street, 7 across the track to the stands, 8 straight down (-OsdsFilmHeight=600,250,90: metres, one per cut); a list cuts between them every -Cut seconds.
   Output: <OutRoot>\<Name>\00001.png ... and game.log. The cut and the titles: lab\film\make_film.py.
 
 .EXAMPLE
