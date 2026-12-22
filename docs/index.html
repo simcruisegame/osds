@@ -47,8 +47,8 @@
   "inLanguage": "en",
   "license": "https://github.com/simcruisegame/osds/blob/main/LICENSE",
   "codeRepository": "https://github.com/simcruisegame/osds",
-  "downloadUrl": "https://github.com/simcruisegame/osds/releases",
-  "softwareVersion": "4.2.0",
+  "downloadUrl": "https://simcruisegame.github.io/osds/download/",
+  "softwareVersion": "4.3.0",
   "isAccessibleForFree": true,
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
   "author": { "@type": "Organization", "name": "OSDS contributors", "url": "https://github.com/simcruisegame" }
@@ -119,6 +119,10 @@ h2 + p { margin-top: 12px; max-width: 46ch; font-size: clamp(18px, 1.7vw, 22px);
 figure { margin: 0; }
 figcaption { padding-top: 10px; color: var(--grey); font-size: 16px; }
 
+.news { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 28px; margin: clamp(28px, 4vw, 52px) 0; padding: 0; list-style: none; }
+.news b { display: block; font-weight: 800; font-size: 24px; line-height: 1.2; }
+.news + p { max-width: 60ch; }
+
 .new { display: grid; grid-template-columns: repeat(12, 1fr); gap: clamp(28px, 4vw, 56px) clamp(16px, 2vw, 28px); margin-top: clamp(28px, 4vw, 52px); }
 .new figure { grid-column: span 6; }
 .new figure:first-child { grid-column: 1 / -1; }
@@ -171,7 +175,7 @@ footer p { max-width: 90ch; margin-top: 10px; }
   <video class="view" id="film" src="media/osds-intro.mp4" width="1920" height="1080" preload="none" muted loop playsinline hidden aria-label="The OSDS film: driving across the US and a stock car race at Daytona"></video>
   <a class="name" href="https://github.com/simcruisegame/osds"><img src="brand/svg/osds-lockup-horizontal-white.svg" alt="OSDS, the Open Source Driving Simulator"></a>
   <div class="beam">
-    <div class="exit">Version 4.2</div>
+    <div class="exit">Version 4.3</div>
     <div class="sign">
       <h1><label for="street">Drive your own street. Type it here:</label></h1>
       <input id="street" type="text" placeholder="Ocean Drive" maxlength="26" autocomplete="off" spellcheck="false">
@@ -180,7 +184,7 @@ footer p { max-width: 90ch; margin-top: 10px; }
     </div>
   </div>
   <div class="start">
-    <a class="go" href="https://github.com/simcruisegame/osds/releases/tag/v4.2.0">Download for Windows</a>
+    <a class="go" href="download/">Download for Windows</a>
     <button class="watch" id="watch" type="button">Watch the film with sound</button>
     <span id="then">In the game, press <b>/</b> and type the same street.</span>
   </div>
@@ -188,7 +192,20 @@ footer p { max-width: 90ch; margin-top: 10px; }
 
 <main>
 <section class="strip" id="about">
-  <h2>New in 4.2</h2>
+  <h2>New in 4.3</h2>
+  <ul class="news">
+    <li><b>A ten-minute race</b>One choice on the start screen: you and 11 other stock cars at Bristol.</li>
+    <li><b>One clean road</b>Roads, pit lanes and tracks join into one surface.</li>
+    <li><b>Rivals that race you</b>They know their own car, and look for room to pass.</li>
+    <li><b>Beat your own ghost</b>Four famous roads now keep your best time.</li>
+    <li><b>Busier streets</b>Racks, bins, benches and bus stops on the sidewalks.</li>
+    <li><b>Sharper ground</b>Free state and city photos, where there are some.</li>
+  </ul>
+  <p>From 4.3 on there is one release each quarter. Every pull request that benefits everyone is welcome. <a href="https://github.com/simcruisegame/osds/blob/main/docs/release/notes/4.3.0.md">All the changes, and the known problems</a></p>
+</section>
+
+<section class="strip" id="since" style="padding-top:0">
+  <h2>In the game since 4.2</h2>
   <div class="new">
     <figure><img class="wide" src="images/release-4.2.0/daytona.jpg" alt="Stock cars racing nose to tail at Daytona in OSDS" width="1920" height="1080" loading="lazy">
       <figcaption><b>A new stock car, and drafting</b>Tuck in behind another car to go faster on the straights. The other drivers do it too.</figcaption></figure>

@@ -22,6 +22,7 @@
 #include "Gameplay/OsdsHaptics.h"
 #include "Gameplay/OsdsTyreEffects.h"
 #include "Audio/OsdsEngineSoundComponent.h"
+#include "Audio/OsdsNatureComponent.h"
 #include "Audio/OsdsAudioMix.h"
 #include "Presentation/OsdsPresentationProfile.h"
 #include "AudioDevice.h"
@@ -773,6 +774,7 @@ void AOsdsVehicle::UpdateEngineSound(const FOsdsVehicleTelemetry& Telemetry, boo
 	// Headless runs have no audio device.
 	const bool bSound = Player && Player->IsSoundOn() && GetWorld() && GetWorld()->GetAudioDevice().IsValid();
 	UpdateRoadNoise(Telemetry, bInSeat, bSound && CVarRoadNoise.GetValueOnGameThread() != 0, DeltaSeconds);
+	UpdateNatureSound(Telemetry, bInSeat, bSound && UOsdsNatureComponent::IsWanted());
 	const bool bWant = bSound && CVarEngineSound.GetValueOnGameThread() != 0;
 	if (!bWant)
 	{
@@ -1000,6 +1002,40 @@ void AOsdsVehicle::UpdateRoadNoise(const FOsdsVehicleTelemetry& Telemetry, bool 
 	{
 		RoadNoise->Start();
 		UE_LOG(LogOsdsVehiclePawn, Display, TEXT("Road noise playing (tyres, road and wind, %d Hz stereo)"), FOsdsRoadNoiseSynth::SampleRate);
+	}
+}
+
+void AOsdsVehicle::UpdateNatureSound(const FOsdsVehicleTelemetry& Telemetry, bool bInSeat, bool bWant)
+{
+	if (!bWant)
+	{
+		if (NatureSound && NatureSound->IsPlaying()) NatureSound->Stop();
+		return;
+	}
+	if (!NatureSound)
+	{
+		NatureSound = NewObject<UOsdsNatureComponent>(this, TEXT("NatureSound"));
+		NatureSound->SetupAttachment(GetRootComponent());
+		NatureSound->RegisterComponent();
+	}
+	// The ear is the camera; the car's own way says where the roadside is.
+	const APlayerController* PC = Cast<APlayerController>(GetController());
+	const APlayerCameraManager* Camera = PC ? PC->PlayerCameraManager.Get() : nullptr;
+	const FVector EarCm = Camera ? Camera->GetCameraLocation() : GetActorLocation();
+	const double HeadingYaw = GetActorRotation().Yaw;
+	const double ViewYaw = Camera ? Camera->GetCameraRotation().Yaw : HeadingYaw;
+	const FOsdsCarDefinition& Car = VehicleMovement->GetCarDefinition();
+	double EngineShare = -1.0;
+	if (Car.EngineKind != TEXT("electric") && Telemetry.EngineRpm > 100.0)
+	{
+		EngineShare = FMath::Clamp((Telemetry.EngineRpm - Car.IdleSpeedRpm) / FMath::Max(Car.FuelCutSpeedRpm - Car.IdleSpeedRpm, 500.0), 0.0, 1.0);
+	}
+	NatureSound->SetVolumeMultiplier(OsdsAudioMix::World());
+	NatureSound->UpdateNature(EarCm, ViewYaw, HeadingYaw, GetVelocity().Size() / 100.0, EngineShare, bInSeat);
+	if (!NatureSound->IsPlaying())
+	{
+		NatureSound->Start();
+		UE_LOG(LogOsdsVehiclePawn, Display, TEXT("Nature sound playing (birds, insects, leaves, %d Hz stereo)"), FOsdsNatureSynth::SampleRate);
 	}
 }
 

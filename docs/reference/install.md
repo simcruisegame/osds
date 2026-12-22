@@ -2,7 +2,7 @@
 
 All the details. The short page with pictures: [install.md](../install.md).
 
-OSDS runs on Windows. Get it from the [Releases page](https://github.com/simcruisegame/osds/releases).
+OSDS runs on Windows. [Download the newest installer](https://simcruisegame.github.io/osds/download/); this address never changes. Every file and version is on the [Releases page](https://github.com/simcruisegame/osds/releases).
 
 | File | What it is |
 |---|---|

@@ -4,7 +4,7 @@ OSDS is a free game for Windows PCs. If you enjoy it, you can [support it on Ko-
 
 ![Three steps: download the file that ends in -setup.exe, run it and click More info then Run anyway if Windows warns you, then drive. Ocean Drive works offline, other places need internet.](images/guide/install-steps.svg)
 
-**[Get OSDS from the Releases page](https://github.com/simcruisegame/osds/releases)**
+**[Download the newest OSDS](https://simcruisegame.github.io/osds/download/)** (this address never changes) or [see all versions](https://github.com/simcruisegame/osds/releases)
 
 Windows may warn you because the game has no paid certificate. The installer also adds two Microsoft parts. Click **Yes** when it asks.
 

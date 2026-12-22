@@ -11,7 +11,7 @@
 - **Live world:** free public feeds (weather, sea, photos) for the place under the car, with no keys.
 - **Driving shell:** controls, steering and pedal shaping, cameras, HUD and rumble. It never applies a force to the car.
 - Many sections end with "Known gaps" or "Not yet done": that is where open work is listed.
-- History: the Godot client was the reference for behaviour and calibration. Since 11 November 2026 it lives only at the git tag `godot-final` (`git show godot-final:game/<file>`); see the [rewrite design](superpowers/specs/2026-11-10-osds-unreal-rewrite-design.md) and the [migration plan](superpowers/plans/2026-11-10-osds-unreal-migration.md).
+- History: the Godot client was the reference for behaviour and calibration. Since 11 November 2026 it lives only at the git tag `godot-final` (`git show godot-final:game/<file>`); see the [rewrite design](archive/superpowers/2026-11-10-osds-unreal-rewrite-design.md) and the [migration plan](archive/superpowers/2026-11-10-osds-unreal-migration.md).
 
 **On this page:** [Car physics](#vehicle-physics-core) · [Real-world streaming](#real-world-streaming) · [Place knowledge graph](#place-knowledge-graph) · [Car presentation](#car-presentation-the-car-you-see) · [Light, sky and rendering](#light-sky-and-rendering) · [Live world and AI detail](#live-world-and-ai-detail) · [Driving shell](#driving-shell) · [The drive (integration)](#the-drive-integration)
 

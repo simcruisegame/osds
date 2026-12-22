@@ -1,0 +1,259 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="1084" viewBox="0 0 840 1084" role="img" aria-labelledby="t d" font-family="Overpass, 'Segoe UI', Arial, Helvetica, sans-serif">
+<title id="t">The place knowledge graph: clues in, choices out, map facts always win; and the Brush of God wear painter coming in 4.3</title><desc id="d">Clues go in on the left: map tags such as building use, year built and a mapped colour; the state and region; the measured climate class (Koppen); being near water; a clay tile roof seen in the aerial photo; the building's construction class from the USACE NSI; and, weakest, what a small local AI reads in nearby Wikipedia text. Each clue is a fact with a confidence from 0 to 1. 95 rules combine them, up to 6 passes. Choices come out on the right: wall material out of 7 (render, brick, siding, block, stone, concrete, metal), with shares counted from the EIA RECS 2020 and CBECS 2018 surveys; colour palette; details such as cornices and flat roofs; wear; street furniture colours. Examples from the rule file: dry climate gives a desert earth palette and flat roofs at 0.8; northeast and built before 1945 gives a cornice at 0.7 and red brick at 0.8; tropical and near water gives salt wear at 0.55; a clay tile roof makes stucco 2.5 times as likely and siding 0.4 times. A colour on the map is never painted over by a guess. Below: the Brush of God, coming in 4.3. Each tile is cut into 128 by 128 cells of about 4 m. Each cell rolls one die; nearly every cell stays clean. The odds rise with causes such as age, cracks, freezing and traffic, and each mark sits at its cause: a pothole in a cracked lane, a rust streak under a sill. Densities are estimates in the rule file, for example potholes 0.35 and oil drips 2.2 per 1000 square metres, streaks under sills 2.6 per 100 m of wall. The die is a hash of the world cell, so a place has the same marks on every visit.</desc>
+<style>@media (prefers-reduced-motion: no-preference){.die{animation:dp 3s steps(1) infinite}@keyframes dp{50%{opacity:.25}}}</style>
+<rect width="840" height="1084" rx="16" fill="#1B2128"/>
+<text x="28" y="46" font-size="26" fill="#F4EFE4" font-weight="700" text-anchor="start">The place knowledge graph</text>
+<text x="28" y="72" font-size="15" fill="#C6CDD3" font-weight="400" text-anchor="start">Clues in, choices out. What is on the map always wins.</text>
+<rect x="720" y="22" width="92" height="34" rx="6" fill="#1F7A57" stroke="#F4EFE4" stroke-width="2"/>
+<text x="766" y="45" font-size="15" fill="#F4EFE4" font-weight="700" text-anchor="middle">Layer 4</text>
+<rect x="28" y="92" width="784" height="628" rx="12" fill="#28313A"/>
+<text x="48" y="124" font-size="18" fill="#F5B53F" font-weight="700" text-anchor="start">Clues</text>
+<rect x="48" y="144" width="232" height="48" rx="24" fill="#1B2128"/>
+<text x="68" y="165" font-size="15" fill="#F4EFE4" font-weight="700" text-anchor="start">map tags</text>
+<text x="68" y="183" font-size="13" fill="#C6CDD3" font-weight="400" text-anchor="start">use, year, colour</text>
+<rect x="48" y="202" width="232" height="48" rx="24" fill="#1B2128"/>
+<text x="68" y="231" font-size="15" fill="#F4EFE4" font-weight="700" text-anchor="start">state and region</text>
+<rect x="48" y="260" width="232" height="48" rx="24" fill="#1B2128"/>
+<text x="68" y="281" font-size="15" fill="#F4EFE4" font-weight="700" text-anchor="start">climate class</text>
+<text x="68" y="299" font-size="13" fill="#C6CDD3" font-weight="400" text-anchor="start">Köppen, counts 0.8</text>
+<rect x="48" y="318" width="232" height="48" rx="24" fill="#1B2128"/>
+<text x="68" y="347" font-size="15" fill="#F4EFE4" font-weight="700" text-anchor="start">near water</text>
+<rect x="48" y="376" width="232" height="48" rx="24" fill="#1B2128"/>
+<text x="68" y="397" font-size="15" fill="#F4EFE4" font-weight="700" text-anchor="start">roof in the photo</text>
+<text x="68" y="415" font-size="13" fill="#C6CDD3" font-weight="400" text-anchor="start">clay tile, metal</text>
+<rect x="48" y="434" width="232" height="48" rx="24" fill="#1B2128"/>
+<text x="68" y="455" font-size="15" fill="#F4EFE4" font-weight="700" text-anchor="start">building records</text>
+<text x="68" y="473" font-size="13" fill="#C6CDD3" font-weight="400" text-anchor="start">USACE NSI</text>
+<rect x="48" y="492" width="232" height="48" rx="24" fill="#1B2128"/>
+<text x="68" y="513" font-size="15" fill="#F4EFE4" font-weight="700" text-anchor="start">local AI reading</text>
+<text x="68" y="531" font-size="13" fill="#C6CDD3" font-weight="400" text-anchor="start">weak: counts 0.4 to 0.6</text>
+<circle cx="420" cy="342" r="64" fill="#1B2128" stroke="#F5B53F" stroke-width="3"/>
+<text x="420" y="334" font-size="17" fill="#F4EFE4" font-weight="700" text-anchor="middle">95 rules</text>
+<text x="420" y="354" font-size="13" fill="#C6CDD3" font-weight="400" text-anchor="middle">add up the odds</text>
+<text x="420" y="372" font-size="13" fill="#C6CDD3" font-weight="400" text-anchor="middle">up to 6 passes</text>
+<path d="M280 168 C 330 168, 310 342, 356 342" stroke="#8CC0F2" stroke-width="2" fill="none" opacity=".55"/>
+<path d="M280 226 C 330 226, 310 342, 356 342" stroke="#8CC0F2" stroke-width="2" fill="none" opacity=".55"/>
+<path d="M280 284 C 330 284, 310 342, 356 342" stroke="#8CC0F2" stroke-width="2" fill="none" opacity=".55"/>
+<path d="M280 342 C 330 342, 310 342, 356 342" stroke="#8CC0F2" stroke-width="2" fill="none" opacity=".55"/>
+<path d="M280 400 C 330 400, 310 342, 356 342" stroke="#8CC0F2" stroke-width="2" fill="none" opacity=".55"/>
+<path d="M280 458 C 330 458, 310 342, 356 342" stroke="#8CC0F2" stroke-width="2" fill="none" opacity=".55"/>
+<path d="M280 516 C 330 516, 310 342, 356 342" stroke="#8CC0F2" stroke-width="2" fill="none" opacity=".55"/>
+<text x="576" y="124" font-size="18" fill="#F5B53F" font-weight="700" text-anchor="start">Choices</text>
+<rect x="576" y="148" width="216" height="56" rx="10" fill="#1B2128"/>
+<text x="592" y="172" font-size="15" fill="#F4EFE4" font-weight="700" text-anchor="start">wall material</text>
+<text x="592" y="191" font-size="13" fill="#C6CDD3" font-weight="400" text-anchor="start">1 of 7, counted shares</text>
+<path d="M484 342 C 530 342, 526 176, 576 176" stroke="#F5B53F" stroke-width="2" fill="none" opacity=".6"/>
+<rect x="576" y="226" width="216" height="56" rx="10" fill="#1B2128"/>
+<text x="592" y="250" font-size="15" fill="#F4EFE4" font-weight="700" text-anchor="start">colour palette</text>
+<path d="M484 342 C 530 342, 526 254, 576 254" stroke="#F5B53F" stroke-width="2" fill="none" opacity=".6"/>
+<rect x="576" y="304" width="216" height="56" rx="10" fill="#1B2128"/>
+<text x="592" y="328" font-size="15" fill="#F4EFE4" font-weight="700" text-anchor="start">cornice, flat roof</text>
+<text x="592" y="347" font-size="13" fill="#C6CDD3" font-weight="400" text-anchor="start">and other details</text>
+<path d="M484 342 C 530 342, 526 332, 576 332" stroke="#F5B53F" stroke-width="2" fill="none" opacity=".6"/>
+<rect x="576" y="382" width="216" height="56" rx="10" fill="#1B2128"/>
+<text x="592" y="406" font-size="15" fill="#F4EFE4" font-weight="700" text-anchor="start">wear</text>
+<text x="592" y="425" font-size="13" fill="#C6CDD3" font-weight="400" text-anchor="start">salt, age, weather</text>
+<path d="M484 342 C 530 342, 526 410, 576 410" stroke="#F5B53F" stroke-width="2" fill="none" opacity=".6"/>
+<rect x="576" y="460" width="216" height="56" rx="10" fill="#1B2128"/>
+<text x="592" y="484" font-size="15" fill="#F4EFE4" font-weight="700" text-anchor="start">street furniture</text>
+<text x="592" y="503" font-size="13" fill="#C6CDD3" font-weight="400" text-anchor="start">bench, bin, pole colours</text>
+<path d="M484 342 C 530 342, 526 488, 576 488" stroke="#F5B53F" stroke-width="2" fill="none" opacity=".6"/>
+<path d="M280 160 C 360 132, 470 132, 576 244" stroke="#F4EFE4" stroke-width="3.5" fill="none" stroke-dasharray="2 7" stroke-linecap="round"/>
+<path d="M562 234 L576 244 L560 252" stroke="#F4EFE4" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="332" y="150" width="176" height="28" rx="14" fill="#1F7A57"/>
+<text x="420" y="169" font-size="14" fill="#F4EFE4" font-weight="700" text-anchor="middle">mapped colour wins</text>
+<text x="48" y="622" font-size="1" fill="#F4EFE4" font-weight="400" text-anchor="start"></text>
+<rect x="48" y="560" width="744" height="150" rx="10" fill="#1B2128"/>
+<text x="64" y="584" font-size="14.5" fill="#F5B53F" font-weight="700" text-anchor="start">Real rules from the rule file and the wall mix</text>
+<text x="64" y="612" font-size="14.5" fill="#F4EFE4" font-weight="700" text-anchor="start">dry climate</text>
+<text x="294" y="612" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">→  desert earth colours 0.8, flat roof 0.8</text>
+<text x="64" y="638" font-size="14.5" fill="#F4EFE4" font-weight="700" text-anchor="start">northeast + before 1945</text>
+<text x="294" y="638" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">→  cornice 0.7, red brick 0.8</text>
+<text x="64" y="664" font-size="14.5" fill="#F4EFE4" font-weight="700" text-anchor="start">tropical + near water</text>
+<text x="294" y="664" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">→  salt wear 0.55</text>
+<text x="64" y="690" font-size="14.5" fill="#F4EFE4" font-weight="700" text-anchor="start">clay tile roof seen</text>
+<text x="294" y="690" font-size="14.5" fill="#C6CDD3" font-weight="400" text-anchor="start">→  stucco x2.5, siding x0.4</text>
+<rect x="28" y="740" width="784" height="300" rx="12" fill="#28313A"/>
+<text x="48" y="772" font-size="18" fill="#F5B53F" font-weight="700" text-anchor="start">Brush of God: sparse wear</text>
+<rect x="294" y="754" width="132" height="26" rx="13" fill="#8CC0F2"/>
+<text x="360" y="772" font-size="14" fill="#1B2128" font-weight="700" text-anchor="middle">coming in 4.3</text>
+<rect x="48" y="796" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="70" y="796" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="92" y="796" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="114" y="796" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="136" y="796" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="158" y="796" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="180" y="796" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="202" y="796" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="224" y="796" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="246" y="796" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="268" y="796" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="290" y="796" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="312" y="796" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="334" y="796" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="356" y="796" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="378" y="796" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="48" y="818" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="70" y="818" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="92" y="818" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="114" y="818" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="136" y="818" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="158" y="818" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="180" y="818" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="202" y="818" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="224" y="818" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="246" y="818" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="268" y="818" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="290" y="818" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="312" y="818" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="334" y="818" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="356" y="818" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="378" y="818" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="48" y="840" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="70" y="840" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="92" y="840" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="114" y="840" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="136" y="840" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="158" y="840" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="180" y="840" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="202" y="840" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="224" y="840" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="246" y="840" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="268" y="840" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="290" y="840" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="312" y="840" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="334" y="840" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="356" y="840" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="378" y="840" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="48" y="862" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="70" y="862" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="92" y="862" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="114" y="862" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="136" y="862" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="158" y="862" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="180" y="862" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="202" y="862" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="224" y="862" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="246" y="862" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="268" y="862" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="290" y="862" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="312" y="862" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="334" y="862" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="356" y="862" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="378" y="862" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="48" y="884" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="70" y="884" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="92" y="884" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="114" y="884" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="136" y="884" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="158" y="884" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="180" y="884" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="202" y="884" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="224" y="884" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="246" y="884" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="268" y="884" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="290" y="884" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="312" y="884" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="334" y="884" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="356" y="884" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="378" y="884" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="48" y="906" width="20" height="20" rx="2" fill="#3A434C"/>
+<rect x="70" y="906" width="20" height="20" rx="2" fill="#3A434C"/>
+<rect x="92" y="906" width="20" height="20" rx="2" fill="#3A434C"/>
+<rect x="114" y="906" width="20" height="20" rx="2" fill="#3A434C"/>
+<rect x="136" y="906" width="20" height="20" rx="2" fill="#3A434C"/>
+<rect x="158" y="906" width="20" height="20" rx="2" fill="#3A434C"/>
+<rect x="180" y="906" width="20" height="20" rx="2" fill="#3A434C"/>
+<rect x="202" y="906" width="20" height="20" rx="2" fill="#3A434C"/>
+<rect x="224" y="906" width="20" height="20" rx="2" fill="#3A434C"/>
+<rect x="246" y="906" width="20" height="20" rx="2" fill="#3A434C"/>
+<rect x="268" y="906" width="20" height="20" rx="2" fill="#3A434C"/>
+<rect x="290" y="906" width="20" height="20" rx="2" fill="#3A434C"/>
+<rect x="312" y="906" width="20" height="20" rx="2" fill="#3A434C"/>
+<rect x="334" y="906" width="20" height="20" rx="2" fill="#3A434C"/>
+<rect x="356" y="906" width="20" height="20" rx="2" fill="#3A434C"/>
+<rect x="378" y="906" width="20" height="20" rx="2" fill="#3A434C"/>
+<rect x="48" y="928" width="20" height="20" rx="2" fill="#3A434C"/>
+<rect x="70" y="928" width="20" height="20" rx="2" fill="#3A434C"/>
+<rect x="92" y="928" width="20" height="20" rx="2" fill="#3A434C"/>
+<rect x="114" y="928" width="20" height="20" rx="2" fill="#3A434C"/>
+<rect x="136" y="928" width="20" height="20" rx="2" fill="#3A434C"/>
+<rect x="158" y="928" width="20" height="20" rx="2" fill="#3A434C"/>
+<rect x="180" y="928" width="20" height="20" rx="2" fill="#3A434C"/>
+<rect x="202" y="928" width="20" height="20" rx="2" fill="#3A434C"/>
+<rect x="224" y="928" width="20" height="20" rx="2" fill="#3A434C"/>
+<rect x="246" y="928" width="20" height="20" rx="2" fill="#3A434C"/>
+<rect x="268" y="928" width="20" height="20" rx="2" fill="#3A434C"/>
+<rect x="290" y="928" width="20" height="20" rx="2" fill="#3A434C"/>
+<rect x="312" y="928" width="20" height="20" rx="2" fill="#3A434C"/>
+<rect x="334" y="928" width="20" height="20" rx="2" fill="#3A434C"/>
+<rect x="356" y="928" width="20" height="20" rx="2" fill="#3A434C"/>
+<rect x="378" y="928" width="20" height="20" rx="2" fill="#3A434C"/>
+<rect x="48" y="950" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="70" y="950" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="92" y="950" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="114" y="950" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="136" y="950" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="158" y="950" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="180" y="950" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="202" y="950" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="224" y="950" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="246" y="950" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="268" y="950" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="290" y="950" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="312" y="950" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="334" y="950" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="356" y="950" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="378" y="950" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="48" y="972" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="70" y="972" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="92" y="972" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="114" y="972" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="136" y="972" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="158" y="972" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="180" y="972" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="202" y="972" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="224" y="972" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="246" y="972" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="268" y="972" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="290" y="972" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="312" y="972" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="334" y="972" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="356" y="972" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="378" y="972" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="48" y="994" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="70" y="994" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="92" y="994" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="114" y="994" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="136" y="994" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="158" y="994" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="180" y="994" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="202" y="994" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="224" y="994" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="246" y="994" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="268" y="994" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="290" y="994" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="312" y="994" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="334" y="994" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="356" y="994" width="20" height="20" rx="2" fill="#2F3842"/>
+<rect x="378" y="994" width="20" height="20" rx="2" fill="#2F3842"/>
+<path d="M117.0 855.0 L122.0 849.0 L126.0 853.0 L132.0 844.0" stroke="#F4EFE4" stroke-width="2" fill="none" class="die"/>
+<path d="M139.0 855.0 L144.0 849.0 L148.0 853.0 L154.0 844.0" stroke="#F4EFE4" stroke-width="2" fill="none" class="die"/>
+<ellipse cx="300.0" cy="938.0" rx="7" ry="5" fill="#10151A" stroke="#F4EFE4" stroke-width="1.5" class="die"/>
+<path d="M234.0 820.0 L234.0 836.0" stroke="#C8553D" stroke-width="4" fill="none" stroke-linecap="round" class="die"/>
+<circle cx="344.0" cy="872.0" r="5" fill="#10151A" class="die"/>
+<circle cx="77.0" cy="960.0" r="3" fill="#F5B53F" class="die"/><circle cx="83.0" cy="963.0" r="3" fill="#C8553D" class="die"/>
+<path d="M183.0 921.0 L188.0 915.0 L192.0 919.0 L198.0 910.0" stroke="#F4EFE4" stroke-width="2" fill="none" class="die"/>
+<text x="48" y="1036" font-size="13" fill="#C6CDD3" font-weight="400" text-anchor="start">a corner of one tile: 128 x 128 cells of about 4 m</text>
+<text x="440" y="812" font-size="15" fill="#F4EFE4" font-weight="700" text-anchor="start">One die per cell</text>
+<text x="440" y="831" font-size="13.5" fill="#C6CDD3" font-weight="400" text-anchor="start">nearly every cell stays clean</text>
+<text x="440" y="858" font-size="15" fill="#F4EFE4" font-weight="700" text-anchor="start">Odds from causes</text>
+<text x="440" y="877" font-size="13.5" fill="#C6CDD3" font-weight="400" text-anchor="start">age, cracks, frost, traffic, sun, rain</text>
+<text x="440" y="904" font-size="15" fill="#F4EFE4" font-weight="700" text-anchor="start">Marks sit at the cause</text>
+<text x="440" y="923" font-size="13.5" fill="#C6CDD3" font-weight="400" text-anchor="start">pothole in a cracked lane, rust under a sill</text>
+<text x="440" y="950" font-size="15" fill="#F4EFE4" font-weight="700" text-anchor="start">Same marks every visit</text>
+<text x="440" y="969" font-size="13.5" fill="#C6CDD3" font-weight="400" text-anchor="start">the die is a hash of the world cell</text>
+<text x="440" y="1010" font-size="13.5" fill="#F4EFE4" font-weight="400" text-anchor="start">Potholes 0.35, oil drips 2.2 per 1000 m²;</text>
+<text x="440" y="1029" font-size="13.5" fill="#F4EFE4" font-weight="400" text-anchor="start">sill streaks 2.6 per 100 m of wall (estimates)</text>
+<text x="28" y="1066" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="start">Sources: OSDS place graph code and rule file (data/knowledge/place-graph.json), wall mix code; Brush of God: 4.3 work branch, not released.</text>
+</svg>

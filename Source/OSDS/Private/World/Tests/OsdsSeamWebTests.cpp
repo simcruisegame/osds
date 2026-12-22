@@ -666,6 +666,15 @@ bool FOsdsWebWheelPaths::RunTest(const FString& Parameters)
 	TestEqual(TEXT("one of the two faces is half road, half crossing"), OsdsSeamWeb::PlainWhereMixed(Two), 1);
 	TestEqual(TEXT("the road's own face keeps its paths"), Two.UV2[Two.Indices[0]].Y, 5.0);
 	TestEqual(TEXT("nothing is left mixed"), OsdsSeamWeb::PlainWhereMixed(Two), 0);
+	// Two roads' corners that pass edge by edge (3 m of coordinate over 10 m of ground) still bend the paths.
+	FOsdsMeshData Bent;
+	for (const FVector& V : { FVector(0, 0, 2.0), FVector(1000, 0, 5.0), FVector(0, 1000, 3.0) })
+	{
+		Bent.UV2.Add(FVector2D(0.5 + V.Z / 14.0, 7.0));
+		Bent.Add(FVector(V.X, V.Y, 0.0), FVector::UpVector);
+	}
+	Bent.Tri(0, 1, 2, FVector::UpVector);
+	TestEqual(TEXT("a face whose coordinate runs too slowly is two roads"), OsdsSeamWeb::PlainWhereMixed(Bent), 1);
 
 	FOsdsTileData Data;
 	Data.Id = FIntPoint(100, 100);

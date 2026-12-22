@@ -46,6 +46,7 @@ No account, no tracking, no crash reports. The game asks public map and weather 
 
 | I want to know about | Page |
 |---|---|
+| The whole system, in pictures | [Deep dive in pictures](tech-deep-dive.md) |
 | The whole system, in depth | [Technical deep dive](technical-deep-dive.md) |
 | The code | [Unreal architecture](unreal-architecture.md) |
 | The cars | [Cars](cars.md) |

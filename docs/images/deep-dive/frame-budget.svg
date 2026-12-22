@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="900" viewBox="0 0 840 900" role="img" aria-labelledby="t d" font-family="Overpass, 'Segoe UI', Arial, Helvetica, sans-serif">
+<title id="t">One frame on an RTX 2070 laptop: where the GPU milliseconds go</title><desc id="d">Two measured tests, both parked on Ocean Drive, Miami Beach, 1920 by 1080. Top: one High-preset frame split by GPU pass (Unreal ProfileGPU, 3.0 build, 23 November 2026, GPU power-capped so the frame took 49 ms; read the shares). The rear-view mirror, a second camera view, 8.3 ms, lighting 7.5, post-processing and upscaling 6.5 (TSR 5.1 of it), Lumen bounce light 5.8, base pass 5.4 (Nanite 2.9), shadow maps 4.3, clouds 3.4, cloud shadows 2.9, everything else about 4.9. No single pass dominates. Bottom: speed test A, 20 December 2026, Ultra, GPU at about 90 W, one run in one place: average GPU time 32.4 ms as shipped (28 fps), 23.1 ms upscaling from 67 percent (40 fps), 26.3 ms with medium Lumen, 18.6 ms with both (46 fps), and 32.7 ms on the repeat. A 30 fps frame has 33.3 ms, a 60 fps frame 16.7 ms.</desc>
+
+<rect width="840" height="900" rx="16" fill="#1B2128"/>
+<text x="28" y="46" font-size="26" fill="#F4EFE4" font-weight="700" text-anchor="start">One frame, where the time goes</text>
+<text x="28" y="72" font-size="15" fill="#C6CDD3" font-weight="400" text-anchor="start">Measured on an RTX 2070 laptop, parked on Ocean Drive, 1080p.</text>
+<rect x="720" y="22" width="92" height="34" rx="6" fill="#1F7A57" stroke="#F4EFE4" stroke-width="2"/>
+<text x="766" y="45" font-size="15" fill="#F4EFE4" font-weight="700" text-anchor="middle">Layer 5</text>
+<rect x="28" y="96" width="784" height="400" rx="12" fill="#28313A"/>
+<text x="48" y="126" font-size="17" fill="#F4EFE4" font-weight="700" text-anchor="start">One High frame, split by GPU pass</text>
+<text x="48" y="146" font-size="13.5" fill="#C6CDD3" font-weight="400" text-anchor="start">ms per pass; this frame was power-capped (49 ms), so read the shares</text>
+<path d="M300 166 L300 454" stroke="#C6CDD3" stroke-width="1.5" fill="none"/>
+<text x="276" y="185" font-size="14" fill="#F4EFE4" font-weight="400" text-anchor="end">Mirror view (a second camera)</text>
+<path d="M300 170H711.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4H300Z" fill="#C98A1B"/>
+<text x="723.0" y="185" font-size="14" fill="#F4EFE4" font-weight="700" text-anchor="start">8.3</text>
+<text x="276" y="217" font-size="14" fill="#F4EFE4" font-weight="400" text-anchor="end">Lighting (deferred)</text>
+<path d="M300 202H671.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4H300Z" fill="#C98A1B"/>
+<text x="683.0" y="217" font-size="14" fill="#F4EFE4" font-weight="700" text-anchor="start">7.5</text>
+<text x="276" y="249" font-size="14" fill="#F4EFE4" font-weight="400" text-anchor="end">Post and upscaling (TSR 5.1)</text>
+<path d="M300 234H621.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4H300Z" fill="#C98A1B"/>
+<text x="633.0" y="249" font-size="14" fill="#F4EFE4" font-weight="700" text-anchor="start">6.5</text>
+<text x="276" y="281" font-size="14" fill="#F4EFE4" font-weight="400" text-anchor="end">Bounce light, Lumen</text>
+<path d="M300 266H586.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4H300Z" fill="#C98A1B"/>
+<text x="598.0" y="281" font-size="14" fill="#F4EFE4" font-weight="700" text-anchor="start">5.8</text>
+<text x="276" y="313" font-size="14" fill="#F4EFE4" font-weight="400" text-anchor="end">Base pass (Nanite 2.9)</text>
+<path d="M300 298H566.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4H300Z" fill="#C98A1B"/>
+<text x="578.0" y="313" font-size="14" fill="#F4EFE4" font-weight="700" text-anchor="start">5.4</text>
+<text x="276" y="345" font-size="14" fill="#F4EFE4" font-weight="400" text-anchor="end">Shadow maps</text>
+<path d="M300 330H511.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4H300Z" fill="#C98A1B"/>
+<text x="523.0" y="345" font-size="14" fill="#F4EFE4" font-weight="700" text-anchor="start">4.3</text>
+<text x="276" y="377" font-size="14" fill="#F4EFE4" font-weight="400" text-anchor="end">Clouds</text>
+<path d="M300 362H466.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4H300Z" fill="#C98A1B"/>
+<text x="478.0" y="377" font-size="14" fill="#F4EFE4" font-weight="700" text-anchor="start">3.4</text>
+<text x="276" y="409" font-size="14" fill="#F4EFE4" font-weight="400" text-anchor="end">Cloud shadows</text>
+<path d="M300 394H441.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4H300Z" fill="#C98A1B"/>
+<text x="453.0" y="409" font-size="14" fill="#F4EFE4" font-weight="700" text-anchor="start">2.9</text>
+<text x="276" y="441" font-size="14" fill="#C6CDD3" font-weight="400" text-anchor="end">Everything else</text>
+<path d="M300 426H541.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4H300Z" fill="#3A444E"/>
+<text x="553.0" y="441" font-size="14" fill="#F4EFE4" font-weight="700" text-anchor="start">4.9 (about)</text>
+<text x="300" y="472" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">0</text>
+<path d="M400.0 166 L400.0 454" stroke="#3A444E" stroke-width="1" fill="none" stroke-dasharray="2 4"/>
+<text x="400.0" y="472" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">2 ms</text>
+<path d="M500.0 166 L500.0 454" stroke="#3A444E" stroke-width="1" fill="none" stroke-dasharray="2 4"/>
+<text x="500.0" y="472" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">4 ms</text>
+<path d="M600.0 166 L600.0 454" stroke="#3A444E" stroke-width="1" fill="none" stroke-dasharray="2 4"/>
+<text x="600.0" y="472" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">6 ms</text>
+<path d="M700.0 166 L700.0 454" stroke="#3A444E" stroke-width="1" fill="none" stroke-dasharray="2 4"/>
+<text x="700.0" y="472" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">8 ms</text>
+<rect x="28" y="516" width="784" height="330" rx="12" fill="#28313A"/>
+<text x="48" y="546" font-size="17" fill="#F4EFE4" font-weight="700" text-anchor="start">Speed test A: Ultra, full GPU power</text>
+<text x="48" y="566" font-size="13.5" fill="#C6CDD3" font-weight="400" text-anchor="start">average GPU ms per frame, shorter is faster; 20 Dec 2026, one run, one place</text>
+<path d="M729.5 598 L729.5 792" stroke="#8CC0F2" stroke-width="2" fill="none" stroke-dasharray="5 4"/>
+<text x="729.5" y="592" font-size="13.5" fill="#8CC0F2" font-weight="700" text-anchor="middle">30 fps</text>
+<path d="M480.5 598 L480.5 792" stroke="#8CC0F2" stroke-width="2" fill="none" stroke-dasharray="5 4"/>
+<text x="480.5" y="592" font-size="13.5" fill="#8CC0F2" font-weight="700" text-anchor="middle">60 fps</text>
+<text x="216" y="629" font-size="14" fill="#F4EFE4" font-weight="400" text-anchor="end">Ultra, as shipped</text>
+<path d="M230 613H712.0a4 4 0 0 1 4 4v14a4 4 0 0 1 -4 4H230Z" fill="#C98A1B"/>
+<text x="706.0" y="629" font-size="14" fill="#1B2128" font-weight="700" text-anchor="end">32.4 ms</text>
+<text x="216" y="665" font-size="14" fill="#F4EFE4" font-weight="400" text-anchor="end">Upscale from 67 %</text>
+<path d="M230 649H572.5a4 4 0 0 1 4 4v14a4 4 0 0 1 -4 4H230Z" fill="#C98A1B"/>
+<text x="566.5" y="665" font-size="14" fill="#1B2128" font-weight="700" text-anchor="end">23.1 ms</text>
+<text x="216" y="701" font-size="14" fill="#F4EFE4" font-weight="400" text-anchor="end">Medium bounce light</text>
+<path d="M230 685H620.5a4 4 0 0 1 4 4v14a4 4 0 0 1 -4 4H230Z" fill="#C98A1B"/>
+<text x="614.5" y="701" font-size="14" fill="#1B2128" font-weight="700" text-anchor="end">26.3 ms</text>
+<text x="216" y="737" font-size="14" fill="#F4EFE4" font-weight="400" text-anchor="end">Both</text>
+<path d="M230 721H505.0a4 4 0 0 1 4 4v14a4 4 0 0 1 -4 4H230Z" fill="#C98A1B"/>
+<text x="499.0" y="737" font-size="14" fill="#1B2128" font-weight="700" text-anchor="end">18.6 ms</text>
+<text x="216" y="773" font-size="14" fill="#F4EFE4" font-weight="400" text-anchor="end">Ultra again (check)</text>
+<path d="M230 757H716.5a4 4 0 0 1 4 4v14a4 4 0 0 1 -4 4H230Z" fill="#C98A1B"/>
+<text x="710.5" y="773" font-size="14" fill="#1B2128" font-weight="700" text-anchor="end">32.7 ms</text>
+<path d="M230 606 L230 792" stroke="#C6CDD3" stroke-width="1.5" fill="none"/>
+<text x="48" y="816" font-size="14" fill="#F4EFE4" font-weight="400" text-anchor="start">Next step for 4.3: the look grew from 23.5 to about 32 ms since 6 Dec; speed work comes first.</text>
+<text x="28" y="882" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="start">Top: ProfileGPU, 3.0 build, 23 Nov 2026 (release evidence, perf-3.0). Bottom: speed test A notes, 20 Dec 2026. Same laptop.</text>
+</svg>

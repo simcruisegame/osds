@@ -1557,6 +1557,21 @@ int32 OsdsSeamWeb::PlainWhereMixed(FOsdsMeshData& M)
 			const double Across = FMath::Abs((M.UV2[A].X - 0.5) * 2.0 * HalfA - (M.UV2[C].X - 0.5) * 2.0 * HalfC);
 			bMixed = HalfA < 0.01 || HalfC < 0.01 || Across > 1.15 * Long + 0.1 || FMath::Abs(HalfA - HalfC) > 0.25 * Long + 0.3;
 		}
+		if (!bMixed && M.UV2[M.Indices[I]].Y >= 0.01)
+		{
+			// On one carriageway a metre sideways is a metre of the coordinate. Two roads' corners can pass the edge rule
+			// above and still tilt it (a turn lane leaving Michigan Avenue): then the face's slope is not 1.
+			const FVector P = M.Positions[M.Indices[I]];
+			const FVector2D E1 = FVector2D(M.Positions[M.Indices[I + 1]] - P) * 0.01, E2 = FVector2D(M.Positions[M.Indices[I + 2]] - P) * 0.01;
+			auto AcrossM = [&](int32 K) { const FVector2D& UV = M.UV2[M.Indices[I + K]]; return (UV.X - 0.5) * 2.0 * UV.Y; };
+			const double D1 = AcrossM(1) - AcrossM(0), D2 = AcrossM(2) - AcrossM(0);
+			const double Twice = E1.X * E2.Y - E1.Y * E2.X;
+			if (FMath::Abs(Twice) > 0.02) // slivers have no slope worth reading, and nobody sees them
+			{
+				const double Slope = FVector2D(D1 * E2.Y - D2 * E1.Y, D2 * E1.X - D1 * E2.X).Size() / FMath::Abs(Twice);
+				bMixed = Slope < 0.8 || Slope > 1.25;
+			}
+		}
 		if (!bMixed) continue;
 		++Faces;
 		for (int32 K = 0; K < 3; ++K)

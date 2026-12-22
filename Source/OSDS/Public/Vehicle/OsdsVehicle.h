@@ -15,6 +15,7 @@ class FOsdsPhysicsClock;
 class UBoxComponent;
 class UOsdsEngineSoundComponent;
 class UOsdsRoadNoiseComponent;
+class UOsdsNatureComponent;
 class UOsdsVehicleMovementComponent;
 class USpotLightComponent;
 
@@ -197,6 +198,9 @@ private:
 	/** Tyres, road and wind (the driven car only, while sound is on). */
 	UPROPERTY(Transient)
 	TObjectPtr<UOsdsRoadNoiseComponent> RoadNoise;
+	/** Birds, insects and leaves round the driven car (osds.Audio.Nature). */
+	UPROPERTY(Transient)
+	TObjectPtr<UOsdsNatureComponent> NatureSound;
 	/** The live wind at car height (m/s, world), as given to the physics: the wind noise follows the airspeed. */
 	FVector AirWindMps = FVector::ZeroVector;
 
@@ -240,6 +244,7 @@ private:
 	double RivalDistanceM = -1.0;
 	double RivalClosingMps = 0.0;
 	void UpdateRoadNoise(const struct FOsdsVehicleTelemetry& Telemetry, bool bInSeat, bool bWant, float DeltaSeconds);
+	void UpdateNatureSound(const struct FOsdsVehicleTelemetry& Telemetry, bool bInSeat, bool bWant);
 	/** Road roughness for the road noise (RoadNoise.gd update_roughness). */
 	double Travel[4] = {};
 	bool bTravelKnown = false;

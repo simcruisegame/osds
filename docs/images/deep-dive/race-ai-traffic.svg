@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="836" viewBox="0 0 840 836" role="img" aria-labelledby="t d" font-family="Overpass, 'Segoe UI', Arial, Helvetica, sans-serif">
+<title id="t">Race AI and traffic: how rivals find a line, pass, and how town traffic drives</title><desc id="d">Top, a corner seen from above: the racing line runs wide, clips the inside, and runs wide again. It is found in 2000 rounds: first the shortest path, then from round 300 the smoothest curve, kept 1.4 m inside the track edge. Then a speed plan: the fastest each bend allows from tyre grip and banking, a forward pass for engine power, drag and slope, and a backward pass for the brakes, all inside the friction circle; rain cuts grip. Rivals: all follow that line. Five skill levels, Rookie to Ace, use 74 to 94 percent of the grip and 68 to 93 percent of the brakes. They steer by looking 5 m plus half their speed ahead, 7 to 35 m. They keep 6 m plus 0.6 s behind a car, 3 m plus 0.08 s in a tow. To pass: a slower car within 25 m, move 2.8 m to the side (the current side first), only if that lane is clear, 2.7 m centre to centre, never faster than 1.5 m a second sideways. Track limits: 8 m gained per cut, 3 warnings, then 5 s penalties. Traffic: each car follows the car ahead with the Intelligent Driver Model: comfortable acceleration 1.4 m/s2, braking 2.0, a 2 m gap when stopped, 1.4 s time gap. A red light or a stop sign acts like a stopped car at the stop line; at yellow a car within 25 m goes on. Left turns wait for a 4.5 s gap, accepting 2.5 then 1.5 s as the wait grows. Lane change when a car ahead within 35 m is slower: one lane, over 3 s and at least 25 m, then 6 s before the next.</desc>
+<style>@media (prefers-reduced-motion: no-preference){.riv{animation:rv 6s linear infinite}@keyframes rv{to{offset-distance:100%}}}</style>
+<rect width="840" height="836" rx="16" fill="#1B2128"/>
+<text x="28" y="46" font-size="26" fill="#F4EFE4" font-weight="700" text-anchor="start">Race AI and traffic</text>
+<text x="28" y="72" font-size="15" fill="#C6CDD3" font-weight="400" text-anchor="start">One racing line, five skill levels, and town cars that wait their turn.</text>
+<rect x="720" y="22" width="92" height="34" rx="6" fill="#1F7A57" stroke="#F4EFE4" stroke-width="2"/>
+<text x="766" y="45" font-size="15" fill="#F4EFE4" font-weight="700" text-anchor="middle">Layer 10</text>
+<rect x="28" y="96" width="784" height="380" rx="12" fill="#28313A"/>
+<path d="M40 410 L330 410 Q470 410 470 270 L470 110" stroke="#59616A" stroke-width="112" fill="none" stroke-linecap="butt" stroke-linejoin="round"/>
+<path d="M40 410 L330 410 Q470 410 470 270 L470 110" stroke="#4A525B" stroke-width="104" fill="none" stroke-linecap="butt" stroke-linejoin="round"/>
+<path d="M340 362 Q414 362 414 288" stroke="#C8553D" stroke-width="7" fill="none" stroke-dasharray="9 7"/>
+<path d="M60 448 L250 448 C 360 448, 400 380, 420 330 S 512 200, 512 110" stroke="#C98A1B" stroke-width="4" fill="none" stroke-linecap="round"/>
+<path d="M60 448 L250 448 C 360 448, 400 380, 420 330 S 512 200, 512 110" stroke="#C8553D" stroke-width="7" fill="none" pathLength="100" stroke-dasharray="0 30 22 100" opacity=".9"/>
+<path d="M60 448 L250 448 C 360 448, 400 380, 420 330 S 512 200, 512 110" stroke="#3FA878" stroke-width="7" fill="none" pathLength="100" stroke-dasharray="0 64 26 100" opacity=".9"/>
+<circle cx="420" cy="330" r="6" fill="#F4EFE4"/>
+<text x="398" y="318" font-size="13.5" fill="#F4EFE4" font-weight="700" text-anchor="end">apex</text>
+<text x="236" y="432" font-size="13.5" fill="#F0A08E" font-weight="700" text-anchor="start">brake</text>
+<text x="526" y="220" font-size="13.5" fill="#7FD3A8" font-weight="700" text-anchor="start">power</text>
+<text x="60" y="126" font-size="1" fill="#F4EFE4" font-weight="400" text-anchor="start"></text>
+<rect x="150" y="438" width="34" height="18" rx="5" fill="#8CC0F2" stroke="#F4EFE4" stroke-width="1.5"/>
+<rect x="112" y="414" width="34" height="18" rx="5" fill="#F5B53F" stroke="#F4EFE4" stroke-width="1.5"/>
+<path d="M112 410 L112 404" stroke="none" stroke-width="2" fill="none"/>
+<text x="60" y="400" font-size="13" fill="#F4EFE4" font-weight="700" text-anchor="start">a rival pulls 2.8 m over to pass</text>
+<text x="560" y="130" font-size="17" fill="#F5B53F" font-weight="700" text-anchor="start">Finding the line</text>
+<circle cx="572" cy="155" r="11" fill="#F5B53F" stroke="#1B2128" stroke-width="3"/>
+<text x="572" y="160.5" font-size="16" fill="#1B2128" font-weight="700" text-anchor="middle">1</text>
+<text x="592" y="160" font-size="13.5" fill="#F4EFE4" font-weight="400" text-anchor="start">shortest path through</text>
+<circle cx="572" cy="181" r="11" fill="#F5B53F" stroke="#1B2128" stroke-width="3"/>
+<text x="572" y="186.5" font-size="16" fill="#1B2128" font-weight="700" text-anchor="middle">2</text>
+<text x="592" y="186" font-size="13.5" fill="#F4EFE4" font-weight="400" text-anchor="start">then the smoothest curve,</text>
+<text x="592" y="212" font-size="13.5" fill="#C6CDD3" font-weight="400" text-anchor="start">2000 rounds, 1.4 m from the edge</text>
+<circle cx="572" cy="233" r="11" fill="#F5B53F" stroke="#1B2128" stroke-width="3"/>
+<text x="572" y="238.5" font-size="16" fill="#1B2128" font-weight="700" text-anchor="middle">3</text>
+<text x="592" y="238" font-size="13.5" fill="#F4EFE4" font-weight="400" text-anchor="start">fastest speed each bend allows</text>
+<circle cx="572" cy="259" r="11" fill="#F5B53F" stroke="#1B2128" stroke-width="3"/>
+<text x="572" y="264.5" font-size="16" fill="#1B2128" font-weight="700" text-anchor="middle">4</text>
+<text x="592" y="264" font-size="13.5" fill="#F4EFE4" font-weight="400" text-anchor="start">forward pass: power, drag, slope</text>
+<circle cx="572" cy="285" r="11" fill="#F5B53F" stroke="#1B2128" stroke-width="3"/>
+<text x="572" y="290.5" font-size="16" fill="#1B2128" font-weight="700" text-anchor="middle">5</text>
+<text x="592" y="290" font-size="13.5" fill="#F4EFE4" font-weight="400" text-anchor="start">backward pass: brakes</text>
+<text x="592" y="316" font-size="13.5" fill="#C6CDD3" font-weight="400" text-anchor="start">all inside the tyre's grip circle</text>
+<text x="560" y="366" font-size="13.5" fill="#C6CDD3" font-weight="400" text-anchor="start">Rain takes grip away; the plan</text>
+<text x="560" y="386" font-size="13.5" fill="#C6CDD3" font-weight="400" text-anchor="start">slows every bend to match.</text>
+<text x="48" y="126" font-size="17" fill="#F4EFE4" font-weight="700" text-anchor="start">A corner, seen from above</text>
+<rect x="28" y="494" width="384" height="290" rx="12" fill="#28313A"/>
+<text x="48" y="524" font-size="17" fill="#F5B53F" font-weight="700" text-anchor="start">Rivals</text>
+<text x="48" y="552" font-size="13.5" fill="#C6CDD3" font-weight="400" text-anchor="start">share of the grip and brakes they use</text>
+<text x="108" y="588" font-size="14.5" fill="#F4EFE4" font-weight="700" text-anchor="end">Rookie</text>
+<rect x="120" y="576" width="230" height="10" rx="5" fill="#3A444E"/>
+<rect x="120" y="576" width="170.2" height="10" rx="5" fill="#C98A1B"/>
+<rect x="120" y="592" width="230" height="10" rx="5" fill="#3A444E"/>
+<rect x="120" y="592" width="156.4" height="10" rx="5" fill="#4E9BE6"/>
+<text x="296.2" y="586" font-size="12" fill="#F4EFE4" font-weight="700" text-anchor="start">74 %</text>
+<text x="282.4" y="602" font-size="12" fill="#F4EFE4" font-weight="700" text-anchor="start">68 %</text>
+<text x="108" y="640" font-size="14.5" fill="#F4EFE4" font-weight="700" text-anchor="end">Ace</text>
+<rect x="120" y="628" width="230" height="10" rx="5" fill="#3A444E"/>
+<rect x="120" y="628" width="216.2" height="10" rx="5" fill="#C98A1B"/>
+<rect x="120" y="644" width="230" height="10" rx="5" fill="#3A444E"/>
+<rect x="120" y="644" width="213.9" height="10" rx="5" fill="#4E9BE6"/>
+<text x="342.2" y="638" font-size="12" fill="#F4EFE4" font-weight="700" text-anchor="start">94 %</text>
+<text x="339.9" y="654" font-size="12" fill="#F4EFE4" font-weight="700" text-anchor="start">93 %</text>
+<rect x="120" y="684" width="12" height="12" rx="3" fill="#C98A1B"/>
+<text x="138" y="695" font-size="13" fill="#C6CDD3" font-weight="400" text-anchor="start">grip</text>
+<rect x="190" y="684" width="12" height="12" rx="3" fill="#4E9BE6"/>
+<text x="208" y="695" font-size="13" fill="#C6CDD3" font-weight="400" text-anchor="start">brakes</text>
+<text x="48" y="726" font-size="13.5" fill="#F4EFE4" font-weight="400" text-anchor="start">Look ahead: 5 m + half their speed</text>
+<text x="48" y="748" font-size="13.5" fill="#F4EFE4" font-weight="400" text-anchor="start">Following gap: 6 m + 0.6 s; in a tow 3 m</text>
+<text x="48" y="770" font-size="13.5" fill="#F4EFE4" font-weight="400" text-anchor="start">Pass: slower car within 25 m, lane clear</text>
+<rect x="428" y="494" width="384" height="290" rx="12" fill="#28313A"/>
+<text x="448" y="524" font-size="17" fill="#F5B53F" font-weight="700" text-anchor="start">Town traffic</text>
+<rect x="448" y="559" width="34" height="18" rx="5" fill="#8CC0F2"/>
+<rect x="640" y="559" width="34" height="18" rx="5" fill="#C6CDD3"/>
+<path d="M486 568 L636 568" stroke="#F5B53F" stroke-width="2" fill="none" stroke-dasharray="5 5"/>
+<text x="561" y="554" font-size="13" fill="#F4EFE4" font-weight="700" text-anchor="middle">2 m + 1.4 s of speed</text>
+<text x="448" y="610" font-size="14" fill="#F4EFE4" font-weight="700" text-anchor="start">Follows the car ahead</text>
+<text x="448" y="628" font-size="13" fill="#C6CDD3" font-weight="400" text-anchor="start">speeds up 1.4 m/s², brakes 2.0 m/s²</text>
+<text x="448" y="652" font-size="14" fill="#F4EFE4" font-weight="700" text-anchor="start">Red light or stop sign</text>
+<text x="448" y="670" font-size="13" fill="#C6CDD3" font-weight="400" text-anchor="start">treated like a stopped car at the line</text>
+<text x="448" y="694" font-size="14" fill="#F4EFE4" font-weight="700" text-anchor="start">Left turn</text>
+<text x="448" y="712" font-size="13" fill="#C6CDD3" font-weight="400" text-anchor="start">waits for 4.5 s, then 2.5, then 1.5 s</text>
+<text x="448" y="736" font-size="14" fill="#F4EFE4" font-weight="700" text-anchor="start">Lane change</text>
+<text x="448" y="754" font-size="13" fill="#C6CDD3" font-weight="400" text-anchor="start">one lane, over 3 s, then a 6 s rest</text>
+<text x="28" y="818" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="start">Sources: OSDS racing line, race driver, race subsystem and rules, traffic and signals code. Corner drawing not to scale.</text>
+</svg>
