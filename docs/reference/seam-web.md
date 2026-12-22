@@ -185,4 +185,7 @@ been measured on real Tiles yet; the web must not ship on by default before it h
   height and width there, from the ground along the edge and the road's own row, so the order does not change them
   (`OSDS.World.SeamOrder`; race tracks and bridges have their own rules). Not solved: the section's direction still comes from the first Tile, so at a bend on the edge the road's edges move a
   little with the order; and a Tile does not see the next one's roads, so a road along the edge or a junction on
-  it can still differ. Each Tile logs a `seams:` line, a warning when a step is over 2 cm.
+  it can still differ. When a Tile is installed, its finished roads are held
+  against each finished Tile beside it, whatever order they were built in (`OsdsTileBuilder::CheckBorder`): the ends
+  that meet, the ends with no road across, and the edges of roads along the border. One `seams with` line a border, a
+  warning over 2 cm.

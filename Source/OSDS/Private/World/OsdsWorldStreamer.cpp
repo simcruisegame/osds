@@ -1060,6 +1060,20 @@ void AOsdsWorldStreamer::TickStreaming(float DeltaSeconds)
 		Tile->Install(Result->Build.ToSharedRef(), Resources, Aerial, true, Photo16);
 		if (!bStartPending) Tile->DropRoadTops();
 		Tiles.Add(TileId, Tile);
+		// The finished roads against the finished tiles beside this one, however each was built (#290).
+		for (const FIntPoint Step : { FIntPoint(1, 0), FIntPoint(-1, 0), FIntPoint(0, 1), FIntPoint(0, -1) })
+		{
+			const AOsdsWorldTile* Beside = GetTile(TileId + Step);
+			if (!Beside || !Beside->GetBuild()) continue;
+			const FOsdsBorderCheck Seam = OsdsTileBuilder::CheckBorder(B, *Beside->GetBuild());
+			if (Seam.Ends.Met + Seam.Alone + Seam.Over == 0) continue;
+			const FString Line = FString::Printf(TEXT("Tile %s seams with %s: %d roads meet, worst step %.1f cm at (%.0f, %.0f) m, width %.2f m apart; %d road ends with no road across and %d edges of roads along it, worst %.1f cm at (%.0f, %.0f) m"),
+				*OsdsTileName(TileId), *OsdsTileName(TileId + Step), Seam.Ends.Met, Seam.Ends.WorstStepM * 100.0, Seam.Ends.WorstP.X, Seam.Ends.WorstP.Y, Seam.Ends.WorstWidthM,
+				Seam.Alone, Seam.Over, Seam.WorstLooseM * 100.0, Seam.WorstLooseP.X, Seam.WorstLooseP.Y);
+			// The road docs' limit (paved_joins, max_step_m): no step over 2 cm.
+			if (Seam.WorstM() > 0.02) UE_LOG(LogOsdsWorld, Warning, TEXT("%s"), *Line);
+			else UE_LOG(LogOsdsWorld, Display, TEXT("%s"), *Line);
+		}
 		if (B.Buildings > 0)
 		{
 			for (int32 DY = -1; DY <= 1; ++DY)

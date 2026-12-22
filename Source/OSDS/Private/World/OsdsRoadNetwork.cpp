@@ -2697,7 +2697,7 @@ FOsdsSeamCheck FOsdsRoadNetwork::CheckSeams(const TArray<FOsdsSeamEnd>& Own, con
 			const double D = FVector2d::Distance(Own[k].P, N.P);
 			if (!Used[k] && D < BestM && FMath::Abs(FVector2d::DotProduct(Own[k].T, N.T)) > 0.7) { Best = k; BestM = D; }
 		}
-		if (Best == INDEX_NONE) { ++Out.Open; continue; }
+		if (Best == INDEX_NONE) { Out.AloneNeighbour.Add(N); continue; }
 		Used[Best] = true;
 		++Out.Met;
 		const FOsdsSeamEnd& O = Own[Best];
@@ -2706,6 +2706,7 @@ FOsdsSeamCheck FOsdsRoadNetwork::CheckSeams(const TArray<FOsdsSeamEnd>& Own, con
 		Out.WorstWidthM = FMath::Max(Out.WorstWidthM, 2.0 * FMath::Abs(O.HalfW - N.HalfW));
 		if (Step > Out.WorstStepM) { Out.WorstStepM = Step; Out.WorstP = O.P; }
 	}
+	for (int32 k = 0; k < Own.Num(); ++k) if (!Used[k]) Out.AloneOwn.Add(Own[k]);
 	return Out;
 }
 

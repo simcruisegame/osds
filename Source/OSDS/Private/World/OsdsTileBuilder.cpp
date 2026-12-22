@@ -737,12 +737,15 @@ double FOsdsTileBuild::StandingHeightAt(const FVector2d& PointM, double NearM, b
 		for (const EOsdsTileLayer Layer : { EOsdsTileLayer::Asphalt, EOsdsTileLayer::Concrete })
 		{
 			const FOsdsMeshData& M = Layers[static_cast<int32>(Layer)];
+			int32 Verge = 0;
 			for (int32 t = 0; t + 2 < M.Indices.Num(); t += 3)
 			{
+				while (VergeFaces.IsValidIndex(Verge) && VergeFaces[Verge].Y <= t) ++Verge;
+				const bool bVerge = VergeFaces.IsValidIndex(Verge) && t >= VergeFaces[Verge].X;
 				const int32 I0 = M.Indices[t];
 				if (M.Normals[I0].Z < 0.5) continue; // a face or an underside, not a top
 				const FVector3f A = FVector3f(FVector(M.Positions[I0]) * 0.01), B = FVector3f(FVector(M.Positions[M.Indices[t + 1]]) * 0.01), C = FVector3f(FVector(M.Positions[M.Indices[t + 2]]) * 0.01);
-				const int32 Index = StandTriangles.Add({ A, B, C, Layer == EOsdsTileLayer::Asphalt });
+				const int32 Index = StandTriangles.Add({ A, B, C, Layer == EOsdsTileLayer::Asphalt && !bVerge });
 				const int32 X0 = FMath::FloorToInt(FMath::Min3(A.X, B.X, C.X) / CellM), X1 = FMath::FloorToInt(FMath::Max3(A.X, B.X, C.X) / CellM);
 				const int32 Y0 = FMath::FloorToInt(FMath::Min3(A.Y, B.Y, C.Y) / CellM), Y1 = FMath::FloorToInt(FMath::Max3(A.Y, B.Y, C.Y) / CellM);
 				for (int32 Y = Y0; Y <= Y1; ++Y) for (int32 X = X0; X <= X1; ++X) StandCells.Add(FIntPoint(X, Y), Index);
@@ -964,6 +967,59 @@ namespace OsdsTileBuilder
 				if (bShared) Out.Add(End);
 			}
 		}
+		return Out;
+	}
+
+	FOsdsBorderCheck CheckBorder(const FOsdsTileBuild& A, const FOsdsTileBuild& B)
+	{
+		FOsdsBorderCheck Out;
+		const FIntPoint Step = B.Tile - A.Tile;
+		if (FMath::Abs(Step.X) + FMath::Abs(Step.Y) != 1) return Out;
+		const double Side = A.TileSizeM;
+		const FVector2d Shift(Step.X * Side, Step.Y * Side); // from B's metres to A's
+		TArray<FOsdsSeamEnd> Ours = NeighbourContracts(B.Tile, Side, [&A](const FIntPoint& T) -> const FOsdsTileBuild* { return T == A.Tile ? &A : nullptr; });
+		for (FOsdsSeamEnd& End : Ours) End.P += Shift;
+		const TArray<FOsdsSeamEnd> Theirs = NeighbourContracts(A.Tile, Side, [&B](const FIntPoint& T) -> const FOsdsTileBuild* { return T == B.Tile ? &B : nullptr; });
+		Out.Ends = FOsdsRoadNetwork::CheckSeams(Ours, Theirs);
+
+		// A height of one tile's road against what the other draws at P (its own metres): its road on that level, else its ground.
+		// An edge over the other's ground may lie proud of it, as a road's edge does everywhere; ground over the road is a fault.
+		auto Against = [&](const FOsdsTileBuild& Other, const FVector2d& P, double Z, bool bEnd)
+		{
+			constexpr double LevelM = 1.5; // StandingHeightAt's window
+			FOsdsRoadHit Hit;
+			double Gap = 0.0;
+			if (Other.Roads.FindCarriageway(P, Hit, INDEX_NONE, 0.0, MIN_int32, Z, LevelM, LevelM)) Gap = FMath::Abs(Hit.Height - Z);
+			else if (Other.TerrainN > 0)
+			{
+				const double Ground = Other.TerrainHeightAt(P) - Z;
+				Gap = bEnd ? FMath::Abs(Ground) : FMath::Max(0.0, Ground);
+			}
+			if (Gap > Out.WorstLooseM) { Out.WorstLooseM = Gap; Out.WorstLooseP = &Other == &A ? P : P + Shift; }
+		};
+		for (const FOsdsSeamEnd& End : Out.Ends.AloneOwn) Against(B, End.P - Shift, End.HC, true);
+		for (const FOsdsSeamEnd& End : Out.Ends.AloneNeighbour) Against(A, End.P, End.HC, true);
+		Out.Alone = Out.Ends.AloneOwn.Num() + Out.Ends.AloneNeighbour.Num();
+
+		const FBox2d Tile(FVector2d::ZeroVector, FVector2d(Side, Side));
+		auto Along = [&](const FOsdsTileBuild& From, const FOsdsTileBuild& Other, const FVector2d& ToOther)
+		{
+			for (const FOsdsRibbon& Ribbon : From.Roads.Ribbons)
+			for (const FOsdsRibbonStation& St : Ribbon.St)
+			{
+				// A road that ends on an edge is met by its ends; its last metres may hang over at a slant.
+				if ((Ribbon.bStartOnBoundary && St.S - Ribbon.St[0].S < 15.0) || (Ribbon.bEndOnBoundary && Ribbon.St.Last().S - St.S < 15.0)) continue;
+				for (const int32 c : { 0, 4 })
+				{
+					const FVector2d P = St.C + St.R * (FOsdsRibbonStation::ColumnOffset(c) * St.HalfW) + ToOther;
+					if (!Tile.IsInside(P)) continue;
+					++Out.Over;
+					Against(Other, P, St.Column(c), false);
+				}
+			}
+		};
+		Along(A, B, FVector2d::ZeroVector - Shift);
+		Along(B, A, Shift);
 		return Out;
 	}
 
@@ -1229,15 +1285,6 @@ namespace OsdsTileBuilder
 			}
 		}
 		B.Roads.CollectSeamEnds(B.SeamEnds);
-		if (NeighbourEnds.Num() > 0)
-		{
-			// The road docs' limit (paved_joins, max_step_m): no step over 2 cm.
-			const FOsdsSeamCheck Seams = FOsdsRoadNetwork::CheckSeams(B.SeamEnds, NeighbourEnds);
-			const FString Line = FString::Printf(TEXT("OSDS tile %s: seams: %d roads meet the tiles beside it, worst step %.1f cm at (%.0f, %.0f) m, width %.2f m apart; %d of theirs have no road here"),
-				*OsdsTileName(Data.Id), Seams.Met, Seams.WorstStepM * 100.0, Seams.WorstP.X, Seams.WorstP.Y, Seams.WorstWidthM, Seams.Open);
-			if (Seams.WorstStepM > 0.02) UE_LOG(LogTemp, Warning, TEXT("%s"), *Line);
-			else UE_LOG(LogTemp, Log, TEXT("%s"), *Line);
-		}
 		const FOsdsRoadNetwork& Roads = B.Roads;
 		B.StreetFrontM = PaveStreetFronts(Data, Roads, Side, B.Mask);
 		// Parking lots and yards: from the map and the sharp photograph.
@@ -1640,7 +1687,7 @@ namespace OsdsTileBuilder
 		// ---------------------------------------------------------------- water
 		{
 			FOsdsMeshData& Mesh = B.Layer(EOsdsTileLayer::Water);
-			const int32 WaterStep = Upsample; // coarse cells
+			const int32 WaterStep = FMath::Max(1, N / Source.Grid); // the source's own cells (a shelved tile's grid is the fine one)
 			B.WaterCells = Bodies.Num() > 0 ? FMath::DivideAndRoundUp(N, WaterStep) : 0;
 			B.WaterLevels.Init(-1.0e6f, B.WaterCells * B.WaterCells);
 			for (int32 j = 0; j < N; j += WaterStep)
@@ -2022,6 +2069,8 @@ namespace OsdsTileBuilder
 					const int32 FirstIndex = Mesh.Indices.Num();
 					// Per-face normals along a vertical band keep the strip readable.
 					EmitStrip(Mesh, BandRows, Reference, Color, !(bLast || bFace), bLast && bGradeable ? &Graded : nullptr);
+					// The last band runs down over the verge: ground, where signs and lamps stand.
+					if (bLast && bGradeable && &Mesh == &Asphalt) B.VergeFaces.Add(FIntPoint(FirstIndex, Mesh.Indices.Num()));
 					// Broken edges (#129): the asphalt beyond the ribbon's edge (its skirt counts as the outer
 					// edge, so the two break together) and the gutter pan, which the asphalt laps onto.
 					const bool bAsphalt = &Mesh == &Asphalt;
@@ -2678,7 +2727,9 @@ namespace OsdsTileBuilder
 					// At the line the spot is often in the corner's curb return (the junction pad): the sign then goes
 					// back along the approach, 1 m at a time, up to 12 m (MUTCD 2B.10: as near the junction as practical,
 					// within 50 ft of the crossing road's edge). Never in a carriageway or a building: else no sign.
-					const double SignOut = HalfW + (bKerb ? OsdsRoadSection::GutterM + OsdsRoadSection::CurbBatterM + OsdsRoadSection::CurbTopM + 0.45 : OsdsRoadSection::TownEdgeM + 0.4);
+					// Past the gravel on a country road, as the other road signs: 0.9 m out was on its shoulder.
+					const EOsdsRoadEdge SignEdge = Ribbon.Sides[SideIndex].Edge.IsValidIndex(k) ? Ribbon.Sides[SideIndex].Edge[k] : EOsdsRoadEdge::Rural;
+					const double SignOut = HalfW + OsdsRoadSection::EdgeWidthM(SignEdge) + (bKerb ? 0.45 : SignEdge == EOsdsRoadEdge::Town ? 0.4 : 0.6);
 					FVector2d Base2 = FVector2d::ZeroVector, Tn = FVector2d::UnitX();
 					double Ground = 0.0;
 					bool bStand = false;

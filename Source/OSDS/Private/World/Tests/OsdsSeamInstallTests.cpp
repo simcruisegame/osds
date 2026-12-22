@@ -353,7 +353,15 @@ bool FOsdsSeamOrderTest::RunTest(const FString&)
 			const TArray<FOsdsSeamEnd> Contracts = OsdsTileBuilder::NeighbourContracts(Second.Id, Side, [&](const FIntPoint& Id) -> const FOsdsTileBuild* { return Id == First.Id ? &A.Get() : nullptr; });
 			const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Second, Side, Contracts);
 			const FOsdsSeamCheck Check = FOsdsRoadNetwork::CheckSeams(B->SeamEnds, Contracts);
-			TestTrue(FString::Printf(TEXT("%s: the second tile meets the first (%d roads, %.4f m)"), Case.Name, Check.Met, Check.WorstStepM), Check.Met == 1 && Check.Open == 0 && Check.WorstStepM < 1e-3);
+			TestTrue(FString::Printf(TEXT("%s: the second tile meets the first (%d roads, %.4f m)"), Case.Name, Check.Met, Check.WorstStepM), Check.Met == 1 && Check.AloneNeighbour.IsEmpty() && Check.WorstStepM < 1e-3);
+			// The check the game logs reads the finished tiles, so it must also see a step no contract knows of.
+			const FOsdsBorderCheck Seam = OsdsTileBuilder::CheckBorder(A.Get(), B.Get());
+			TestTrue(FString::Printf(TEXT("%s: the finished tiles meet (%d roads, %d alone, %.4f m)"), Case.Name, Seam.Ends.Met, Seam.Alone, Seam.WorstM()), Seam.Ends.Met == 1 && Seam.Alone == 0 && Seam.Ends.WorstStepM < 1e-3);
+			FOsdsTileBuild& Moved = B.Get();
+			const TArray<FOsdsSeamEnd> Kept = Moved.SeamEnds;
+			for (FOsdsSeamEnd& End : Moved.SeamEnds) { End.HL += 0.1; End.HC += 0.1; End.HR += 0.1; }
+			TestNearlyEqual(FString::Printf(TEXT("%s: a 10 cm step is seen"), Case.Name), OsdsTileBuilder::CheckBorder(A.Get(), Moved).Ends.WorstStepM, 0.1, 1e-3);
+			Moved.SeamEnds = Kept;
 			const FOsdsTileBuild& W = bWestFirst ? A.Get() : B.Get();
 			for (const FOsdsSeamEnd& End : W.SeamEnds) if (FMath::Abs(End.P.X - Side) < 1e-3) { Out = End; return true; }
 			return false;
@@ -367,6 +375,21 @@ bool FOsdsSeamOrderTest::RunTest(const FString&)
 		TestEqual(FString::Printf(TEXT("%s: one road in both orders"), Case.Name), Orders.Met, 1);
 		TestTrue(FString::Printf(TEXT("%s: either order gives one height within 2 mm (%.4f m)"), Case.Name, Orders.WorstStepM), Orders.WorstStepM < 0.002);
 		TestTrue(FString::Printf(TEXT("%s: and one width (%.4f m)"), Case.Name, Orders.WorstWidthM), Orders.WorstWidthM < 0.002);
+	}
+	// Two tiles built at once know nothing of each other; and a road the next tile does not have is held against its ground.
+	{
+		FOsdsTileData West, East, Bare, Edge;
+		if (!TestTrue(TEXT("the tiles parse"), Parse(100, Cases[0].West, West) && Parse(101, Cases[0].East, East) && Parse(101, TEXT(""), Bare)
+			&& Parse(100, TEXT("[\"secondary\",0,\"Shore Road\",[[0.998,0.1],[0.998,0.9]],11]"), Edge))) return false;
+		const TSharedRef<FOsdsTileBuild> W = OsdsTileBuilder::Build(West, Side), E = OsdsTileBuilder::Build(East, Side);
+		const TSharedRef<FOsdsTileBuild> None = OsdsTileBuilder::Build(Bare, Side), Shore = OsdsTileBuilder::Build(Edge, Side);
+		const FOsdsBorderCheck AtOnce = OsdsTileBuilder::CheckBorder(W.Get(), E.Get());
+		TestTrue(FString::Printf(TEXT("built at once they are compared, and agree within 2 mm (%d roads, %.4f m)"), AtOnce.Ends.Met, AtOnce.Ends.WorstStepM), AtOnce.Ends.Met == 1 && AtOnce.Ends.WorstStepM < 0.002);
+		const FOsdsBorderCheck Lone = OsdsTileBuilder::CheckBorder(W.Get(), None.Get()), Back = OsdsTileBuilder::CheckBorder(None.Get(), W.Get());
+		TestTrue(FString::Printf(TEXT("a road that stops at the border is a step (%d ends, %.3f m)"), Lone.Alone, Lone.WorstLooseM), Lone.Alone == 1 && Lone.WorstLooseM > 0.02);
+		TestTrue(TEXT("seen the same from both tiles"), Back.Alone == 1 && FMath::IsNearlyEqual(Back.WorstLooseM, Lone.WorstLooseM, 1e-6));
+		const FOsdsBorderCheck Over = OsdsTileBuilder::CheckBorder(Shore.Get(), None.Get());
+		TestTrue(FString::Printf(TEXT("a road along the border is looked at too (%d edges, %.3f m)"), Over.Over, Over.WorstLooseM), Over.Over > 50);
 	}
 	// Real tiles round the start in Miami Beach, each road network built alone: how far apart the two orders are. Only
 	// reported: the map's own ends differ by up to 0.3 m between its zoom-14 tiles, and bridges keep their own height.
@@ -394,7 +417,7 @@ bool FOsdsSeamOrderTest::RunTest(const FString&)
 		There.RemoveAll([&](const FOsdsSeamEnd& End) { return !OnEdge(End.P); });
 		if (Here.IsEmpty() || There.IsEmpty()) continue;
 		const FOsdsSeamCheck Real = FOsdsRoadNetwork::CheckSeams(Here, There);
-		AddInfo(FString::Printf(TEXT("%d_%d and %d_%d: %d roads, the two orders at most %.1f cm and %.2f m of width apart, %d with no road across"), X, Y, X + Step.X, Y + Step.Y, Real.Met, Real.WorstStepM * 100.0, Real.WorstWidthM, Real.Open));
+		AddInfo(FString::Printf(TEXT("%d_%d and %d_%d: %d roads, the two orders at most %.1f cm and %.2f m of width apart, %d with no road across"), X, Y, X + Step.X, Y + Step.Y, Real.Met, Real.WorstStepM * 100.0, Real.WorstWidthM, Real.AloneNeighbour.Num()));
 	}
 	return true;
 }

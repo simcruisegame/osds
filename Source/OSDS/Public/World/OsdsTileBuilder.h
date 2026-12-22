@@ -364,6 +364,9 @@ struct OSDS_API FOsdsTileBuild
 	// Road ends on this tile's edges (seam contracts for neighbours built later).
 	TArray<FOsdsSeamEnd> SeamEnds;
 
+	/** The asphalt layer's index ranges (first, end; in order) that are the graded verge past a paved edge or a shoulder: ground, not road. */
+	TArray<FIntPoint> VergeFaces;
+
 	// Every top-surface vertex of every carriageway, tile cm (collision checks).
 	TArray<FVector> CarriagewayPoints;
 
@@ -477,7 +480,7 @@ struct OSDS_API FOsdsTileBuild
 	 * The one height a thing may stand on (signs, mailboxes, lamps, hydrants): the top of the ground as drawn at P,
 	 * terrain, walk or road, looked for near NearM (so a bridge overhead or a road below is not taken for the ground).
 	 * Valid once the terrain, road and walk meshes are built. NearM is what the caller expects from the road's profile.
-	 * bOutRoad: whether that top is a road's own face (a carriageway, a junction's corner, a paved shoulder).
+	 * bOutRoad: whether that top is a road's own face (a carriageway, a junction's corner, a shoulder), not its graded verge.
 	 */
 	double StandingHeightAt(const FVector2d& P, double NearM, bool* bOutRoad = nullptr) const;
 	/** Frees its lookup once everything stands (about 2 MB a tile, estimate). */
@@ -520,6 +523,17 @@ namespace OsdsStanding
 	inline double MailboxRoadM(double GroundM, double EdgeM) { return FMath::Clamp(EdgeM, GroundM - 0.25, GroundM); }
 }
 
+/** How the roads of two finished tiles lie against each other on their shared edge (OsdsTileBuilder::CheckBorder), in the first tile's metres. */
+struct FOsdsBorderCheck
+{
+	FOsdsSeamCheck Ends;           // the roads that end on the edge in both tiles
+	int32 Alone = 0;               // road ends with no road end across: held against whatever the other tile draws there
+	int32 Over = 0;                // road edges (one a station) that hang over the edge, of roads along it
+	double WorstLooseM = 0.0;      // the largest height difference of those two
+	FVector2d WorstLooseP = FVector2d::ZeroVector;
+	double WorstM() const { return FMath::Max(Ends.WorstStepM, WorstLooseM); }
+};
+
 namespace OsdsTileBuilder
 {
 	/** Build terrain, road ribbons, curbs, markings, water and the ground mask. Thread-safe, pure. */
@@ -529,6 +543,12 @@ namespace OsdsTileBuilder
 
 	/** Seam contracts of built edge neighbours, moved into the frame of Tile. */
 	OSDS_API TArray<FOsdsSeamEnd> NeighbourContracts(const FIntPoint& Tile, double TileSizeM, TFunctionRef<const FOsdsTileBuild*(const FIntPoint&)> Find);
+
+	/**
+	 * Two finished edge neighbours against each other, whatever contracts they were built with. Read after both are built: a
+	 * tile built to a contract has copied it, so only this can see a step left by two built at once or by a road one tile lacks.
+	 */
+	OSDS_API FOsdsBorderCheck CheckBorder(const FOsdsTileBuild& A, const FOsdsTileBuild& B);
 
 	/**
 	 * A tile beside a banked oval with the oval's shelf laid in its source ground (OsdsTracks::ShelfGroundAt), on the fine

@@ -171,8 +171,8 @@ namespace
 		const int32 SideIndex = Sgn > 0.0 ? 1 : 0;
 		const FOsdsRibbonSide& Side = R.Sides[SideIndex];
 		const bool bKerb = Side.Edge.IsValidIndex(Hit.Station) && Side.Edge[Hit.Station] == EOsdsRoadEdge::Kerb;
-		const double Behind = HalfW + (bKerb ? GutterM + CurbBatterM + CurbTopM : TownEdgeM);
-		// Never in the road: a point mapped in the carriageway or the gutter goes behind the kerb.
+		const double Behind = HalfW + EdgeWidthM(Side.Edge.IsValidIndex(Hit.Station) ? Side.Edge[Hit.Station] : EOsdsRoadEdge::Rural);
+		// Never in the road: a point mapped in the carriageway, the gutter or on the shoulder goes behind it.
 		const double Lateral = FMath::Abs(Hit.Lateral) < Behind + Setback ? Behind + Setback : FMath::Abs(Hit.Lateral);
 		Out.P = C + Rv * Sgn * Lateral;
 		Out.ToRoad = -Rv * Sgn;
@@ -494,6 +494,7 @@ namespace
 		double End = 0.0;                        // ... and where it ends, at the wall
 		double WalkZ = 0.0, RoadEdgeZ = 0.0;
 		double Behind = 0.0, Walk = 0.0;         // the back of the kerb, and the walk's width behind it
+		double Clear = 0.0;                      // past the kerb, the paved edge or the gravel shoulder: where a mailbox may stand
 		bool bKerb = false, bMajor = false;
 	};
 
@@ -560,6 +561,7 @@ namespace
 		Out_.Home.A0 = A0; Out_.Home.A1 = A1; Out_.Home.Walk = Start;
 		Out_.Home.DriveA = DriveA; Out_.Home.DriveW = DriveW; Out_.Home.Seed = H;
 		Out_.End = End; Out_.Behind = Behind; Out_.Walk = Walk;
+		Out_.Clear = HalfW + EdgeWidthM(Side.Edge.IsValidIndex(Hit.Station) ? Side.Edge[Hit.Station] : EOsdsRoadEdge::Rural);
 		Out_.bKerb = bKerb; Out_.bMajor = R.bMajor;
 		return true;
 	}
@@ -865,7 +867,7 @@ namespace OsdsStreetFurniture
 			{
 				FSpot S;
 				const double Side2 = DriveA < 0.5 * (A0 + A1) ? -1.0 : 1.0;
-				S.P = C + Along * (DriveA + Side2 * (0.5 * DriveW + 0.6)) + Out * (Behind + 0.18);
+				S.P = C + Along * (DriveA + Side2 * (0.5 * DriveW + 0.6)) + Out * (D.Clear + 0.18);
 				S.ToRoad = -Out;
 				S.Along = Along;
 				S.Z = X.B.StandingHeightAt(S.P, bKerb ? RoadEdgeZ - GutterDropM + CurbFaceM : RoadEdgeZ - TownEdgeDropM);

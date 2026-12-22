@@ -533,4 +533,70 @@ bool FOsdsGroundPlanTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// The graded verge past a shoulder is drawn in the road's layer; taken for road, it kept every sign, lamp and mailbox away
+// from streets without a kerb.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsGroundPlanVergeTest, "OSDS.World.GroundPlanVerge", OsdsStreetTest::Flags)
+bool FOsdsGroundPlanVergeTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsStreetTest;
+	using namespace OsdsTileDetail;
+	// A country road in open land, a street of homes with no mapped walk, and a local road that crosses both.
+	constexpr double RuralY = 60.0, TownY = 400.0, CrossX = 250.0;
+	FOsdsTileData Data;
+	Data.Id = FIntPoint(16816, 24357);
+	Data.Grid = 4;
+	Data.Heights.Init(180.0f, 25);
+	for (const double Y : { RuralY, TownY })
+	{
+		FOsdsRoadRow& Road = Data.Roads.AddDefaulted_GetRef();
+		Road.Class = TEXT("tertiary"); Road.Name = Y == RuralY ? TEXT("Test Country Road") : TEXT("Test Street"); Road.WidthM = 9.0;
+		Road.Points = { { 0.0, Y / SideM }, { 1.0, Y / SideM } };
+	}
+	FOsdsRoadRow& Cross = Data.Roads.AddDefaulted_GetRef();
+	Cross.Class = TEXT("minor"); Cross.Name = TEXT("Test Avenue"); Cross.WidthM = 8.0; Cross.Points = { { CrossX / SideM, 0.0 }, { CrossX / SideM, 1.0 } };
+	for (int32 k = 0; k < 33; ++k)
+	{
+		const double X0 = 3.0 + 15.0 * k;
+		if (X0 + 12.0 > CrossX - 15.0 && X0 < CrossX + 15.0) continue;
+		AddBuilding(Data, X0, TownY - 26.0, X0 + 12.0, TownY - 16.0, 6.0, TEXT("house"));
+		AddBuilding(Data, X0, TownY + 16.0, X0 + 12.0, TownY + 26.0, 6.0, TEXT("house"));
+	}
+	const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, SideM);
+	const FContext Context{ Data, *B, SideM, 41.88, -87.63, [](const FVector2d&) { return false; }, [](const FVector2d&) { return false; }, [](const FVector2d&) { return false; } };
+	const TSharedRef<const FGroundPlan> Plan = GroundPlan(Context);
+	int32 Asked[2] = { 0, 0 }, Refused[2] = { 0, 0 }, AsRoad = 0, OnShoulder = 0; // [0] country, [1] town
+	for (const FOsdsRibbon& R : B->Roads.Ribbons)
+	for (int32 s = 0; s < 2; ++s)
+	for (int32 k = 1; k + 1 < R.St.Num(); ++k)
+	{
+		const FOsdsRibbonStation& St = R.St[k];
+		const FOsdsRibbonSide& Sd = R.Sides[s];
+		const EOsdsRoadEdge Edge = Sd.Edge[k];
+		if (Edge == EOsdsRoadEdge::Kerb || Sd.Edge[k - 1] != Edge || Sd.Edge[k + 1] != Edge || Sd.Cut[k - 1] || Sd.Cut[k] || Sd.Cut[k + 1]) continue;
+		if (FMath::Min(FVector2d::Distance(St.C, FVector2d(CrossX, RuralY)), FVector2d::Distance(St.C, FVector2d(CrossX, TownY))) < 25.0) continue;
+		if (FMath::Min3(St.C.X, St.C.Y, FMath::Min(SideM - St.C.X, SideM - St.C.Y)) < 10.0) continue;
+		const bool bTown = Edge == EOsdsRoadEdge::Town;
+		auto At = [&](double Out) { return St.C + St.R * ((s == 0 ? -1.0 : 1.0) * (St.HalfW + Out)); };
+		// Where the rules put a mailbox, a lamp, a stop sign and a road sign.
+		for (const double Past : { 0.18, 0.3, 0.4, 0.6 })
+		{
+			const FVector2d P = At(OsdsRoadSection::EdgeWidthM(Edge) + Past);
+			++Asked[bTown];
+			Refused[bTown] += !Plan->MayStand(P, 0.3, FGroundPlan::OnDrive);
+			AsRoad += Plan->At(P, B->TerrainHeightAt(P)).Owner == EGroundOwner::Street;
+		}
+		if (!bTown) OnShoulder += Plan->MayStand(At(0.6 * OsdsRoadSection::RuralShoulderM));
+	}
+	AddInfo(FString::Printf(TEXT("country: %d of %d spots refused; town without kerbs: %d of %d; %d lamps, %d stop signs, %d speed limits"),
+		Refused[0], Asked[0], Refused[1], Asked[1], B->LampBasesCm.Num(), B->StopSigns, B->SpeedLimitSigns));
+	TestTrue(TEXT("both kinds of edge were there to ask about"), Asked[0] > 400 && Asked[1] > 400);
+	TestEqual(TEXT("a thing may stand on the verge of a country road"), Refused[0], 0);
+	TestEqual(TEXT("and behind a paved edge in town"), Refused[1], 0);
+	TestEqual(TEXT("neither is the street's"), AsRoad, 0);
+	TestEqual(TEXT("the gravel shoulder still is"), OnShoulder, 0);
+	TestTrue(TEXT("the street of homes is lit"), B->LampBasesCm.Num() >= 3);
+	TestTrue(TEXT("stop signs on the road that crosses"), B->StopSigns >= 2);
+	return true;
+}
+
 #endif

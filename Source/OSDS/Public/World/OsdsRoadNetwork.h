@@ -180,6 +180,11 @@ namespace OsdsRoadSection
 	inline constexpr double TownEdgeDropM = 0.03;
 	inline constexpr double RuralShoulderM = 1.2;
 	inline constexpr double RuralShoulderDropM = 0.05;
+	/** From the carriageway's edge to the back of what is built beside it: the kerb's top, the paved edge or the gravel shoulder. */
+	inline constexpr double EdgeWidthM(EOsdsRoadEdge Edge)
+	{
+		return Edge == EOsdsRoadEdge::Kerb ? GutterM + CurbBatterM + CurbTopM : Edge == EOsdsRoadEdge::Rural ? RuralShoulderM : TownEdgeM;
+	}
 	inline constexpr double SkirtM = 0.3;            // outer skirt that hides the ground edge
 	inline constexpr double StationStepM = 2.0;
 
@@ -254,7 +259,8 @@ struct FOsdsSeamEnd
 /** How a tile's road ends meet the ends its neighbours have on the shared edges (FOsdsRoadNetwork::CheckSeams). */
 struct FOsdsSeamCheck
 {
-	int32 Met = 0, Open = 0;       // the neighbours' ends with a road here, and without
+	int32 Met = 0;                 // roads that meet
+	TArray<FOsdsSeamEnd> AloneOwn, AloneNeighbour; // ends with no road across
 	double WorstStepM = 0.0;       // the largest height difference at a middle or an edge
 	double WorstWidthM = 0.0;      // the largest difference of width
 	FVector2d WorstP = FVector2d::ZeroVector;
