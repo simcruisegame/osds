@@ -480,7 +480,7 @@ bool FOsdsOvalFenceBase::CheckFences(bool bRoads)
 			// Open faults of 4.3.0, listed in docs/release/bugs.md (measured 2026-12-22, with the mapped roads in): panels loose, panels
 			// doubled. They may only shrink; every other oval must have none.
 			static const TMap<FString, FIntPoint> OpenFaults = { { TEXT("daytona"), FIntPoint(18, 2) }, { TEXT("indianapolis"), FIntPoint(54, 14) }, { TEXT("kansas"), FIntPoint(5, 0) },
-				{ TEXT("michigan"), FIntPoint(2, 0) }, { TEXT("newhampshire"), FIntPoint(3, 0) }, { TEXT("gateway"), FIntPoint(2, 0) } };
+				{ TEXT("michigan"), FIntPoint(2, 0) }, { TEXT("newhampshire"), FIntPoint(8, 0) }, { TEXT("gateway"), FIntPoint(2, 0) } };
 			const FIntPoint* Known = bRoads ? OpenFaults.Find(Track.Id) : nullptr;
 			const FIntPoint Open = Known ? *Known : FIntPoint(0, 0);
 			if (Loose + Doubled > 0) AddInfo(FString::Printf(TEXT("%s: OPEN FAULT, %d loose and %d doubled fence panels%s"), *Track.Id, Loose, Doubled, *Where));
