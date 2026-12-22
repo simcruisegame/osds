@@ -530,6 +530,8 @@ Near trees and guard rails from the CARLA art: `osds.Trees.Models` 0 none, 1 in 
 
 Look A/B (#184): `-OsdsDriveAB` lines such as `sc07=osds.Look.ShadowContrast 0.7` compare shadow detail in one parked game; `OSDS.Env.Look WhiteBalanceK 6500` turns the camera's auto white balance off, and `-OsdsGrassDry=0` the dormant season.
 
+Seat exposure facing the sun (#286): `scripts\seat-exposure.ps1` parks the car at the six places of `lab\look\seat-views.json` with the sun ahead and behind, takes the seat now and with each candidate, and prints the metered and final exposure and the share of road and sky over L* 85. The candidates are `osds.Look.SeatCloseStops` (0 default, 0.7 and 1.0 to try: how far over the grey card the seat's camera may close down by day) and `osds.Look.SeatBiasZero` (0 default, 1: no exposure compensation from the seat by day). Outside views do not read them. `-OsdsSunAt=ahead|behind` sets the time by the car's heading; `-OsdsDriveABSettle=20` waits for the slow eye; every capture logs an `EXPOSURE` line.
+
 Night captures: the same command with `-OsdsUtc=2026-11-12T01:30:00Z` (20:30 in Miami Beach).
 
 ## All tests and the shell self-test
