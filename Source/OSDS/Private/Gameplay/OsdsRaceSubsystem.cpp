@@ -706,6 +706,8 @@ void UOsdsRaceSubsystem::Tick(float DeltaTime)
 	switch (Phase)
 	{
 	case EOsdsRacePhase::Waiting:
+		// No grid and no lights behind the loading screen (a race started from the start screen's menus).
+		if (const AOsdsGameMode* CoverMode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr; CoverMode && CoverMode->IsSettling()) break;
 		WaitS += DeltaTime;
 		if (!bLineReady)
 		{

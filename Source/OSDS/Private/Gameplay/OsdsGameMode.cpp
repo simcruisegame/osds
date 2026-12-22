@@ -978,12 +978,17 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 			UE_LOG(LogOsdsDrive, Display, TEXT("Start: %.0f m from the start point, %.0f m of road ahead"), Pick.DistanceM, Pick.AheadM);
 			return true;
 		}
+		bStartByNearestRoad = true;
 		if (!Picks.IsEmpty())
 		{
 			UE_LOG(LogOsdsDrive, Warning, TEXT("OSDS START FALLBACK: start pick found no candidate the ground trace confirms (%d left out); the nearest-road rule places the car"), Picks.Num());
+			// What FindRoadPoseFacing would answer after the same search again: its first pick.
+			Ground = Picks[0].LocationCm;
+			Heading = Picks[0].Rotation;
+			return true;
 		}
-		bStartByNearestRoad = true;
-		return Stream->FindRoadPoseFacing(Name, StartCm, RadiusM, PreferredYaw, Ground, Heading);
+		// The start rules have just answered with nothing: straight to the nearest station.
+		return Stream->FindRoadPoseFacing(Name, StartCm, RadiusM, PreferredYaw, Ground, Heading, true);
 	};
 	bStartByNearestRoad = false;
 	const bool bNamed = !StartRoadName.IsEmpty() && PickStart(StartRoadName, NamedRadiusM);
@@ -1191,6 +1196,14 @@ APawn* AOsdsGameMode::SpawnVehicleAt(AController* Player, const FVector& GroundC
 	return Pawn;
 }
 
+void AOsdsGameMode::CoverFirstView()
+{
+	// The sport jet has no loading screen; without a placed car the placement starts the wait itself.
+	if (!bWorldDrive || !bCarPlaced || bSportJet) return;
+	Settle.Begin();
+	UE_LOG(LogOsdsDrive, Display, TEXT("The start screen closed: the loading screen covers the first frames of the world"));
+}
+
 void AOsdsGameMode::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -1202,7 +1215,7 @@ void AOsdsGameMode::Tick(float DeltaSeconds)
 	FOsdsNeuralDetail::Get().bFrameIsFree = !bCarPlaced || (Viewport && Viewport->bDisableWorldRendering);
 	if (Settle.Step(FPlatformTime::Seconds()))
 	{
-		UE_LOG(LogOsdsDrive, Display, TEXT("The loading screen went %.2f s after the car was placed: %d frames, the longest %.0f ms, %s"),
+		UE_LOG(LogOsdsDrive, Display, TEXT("The loading screen went %.2f s after the car was placed or the start screen closed: %d frames, the longest %.0f ms, %s"),
 			Settle.WaitedS(), Settle.Frames, Settle.LongestMs, Settle.IsCalm() ? TEXT("then calm") : TEXT("still not calm (the cap)"));
 	}
 	if (!PendingPlayers.IsEmpty())

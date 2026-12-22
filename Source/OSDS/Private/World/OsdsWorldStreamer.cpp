@@ -323,12 +323,12 @@ bool AOsdsWorldStreamer::ShareStartTiles(TArray<FOsdsStartTile>& OutTiles, TArra
 	return !OutTiles.IsEmpty();
 }
 
-bool AOsdsWorldStreamer::FindRoadPoseFacing(const FString& RoadName, const FVector& NearWorldCm, double SearchRadiusM, double PreferredYawDeg, FVector& OutLocationCm, FRotator& OutRotation) const
+bool AOsdsWorldStreamer::FindRoadPoseFacing(const FString& RoadName, const FVector& NearWorldCm, double SearchRadiusM, double PreferredYawDeg, FVector& OutLocationCm, FRotator& OutRotation, bool bSkipStartRules) const
 {
 	// The start rules (OsdsStartPick): mid-block, inside the tile, straight, the footprint on
 	// the carriageway, a road going on ahead. The old nearest-station rule below only where none
 	// passes (a place with no such road near).
-	const TArray<FOsdsStartPose> Picks = FindStartCandidates(RoadName, NearWorldCm, SearchRadiusM, PreferredYawDeg);
+	const TArray<FOsdsStartPose> Picks = bSkipStartRules ? TArray<FOsdsStartPose>() : FindStartCandidates(RoadName, NearWorldCm, SearchRadiusM, PreferredYawDeg);
 	if (Picks.Num() > 0)
 	{
 		OutLocationCm = Picks[0].LocationCm;

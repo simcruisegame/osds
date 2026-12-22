@@ -51,6 +51,17 @@ bool FOsdsStartSettleTest::RunTest(const FString&)
 	S.Cancel();
 	TestFalse(TEXT("cancelled"), S.IsOn());
 	TestEqual(TEXT("a new start counts from zero"), GoneAfter({ 20.0, 20.0 }, S), 1);
+
+	// The start screen: the first wait ends on the menu's calm frames, without a world. When the menu closes the wait
+	// begins again, so the first long frame of the world stays covered.
+	TestEqual(TEXT("the menu's frames end the first wait"), GoneAfter({ 8.0, 8.0 }, S), 1);
+	TestEqual(TEXT("the first view is covered again"), GoneAfter({ 190.0, 24.0, 24.0 }, S), 2);
+	TestEqual(TEXT("with its own longest frame"), S.LongestMs, 190.0, 0.01);
+	// The menu closes while the first wait still runs: from zero again.
+	S.Begin();
+	S.Step(100.0);
+	S.Step(100.01);
+	TestEqual(TEXT("begun again while on"), GoneAfter({ 190.0, 24.0, 24.0 }, S), 2);
 	return true;
 }
 

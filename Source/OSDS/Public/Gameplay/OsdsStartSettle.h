@@ -16,7 +16,7 @@ struct FOsdsStartSettle
 	/** From the end of the frame that placed the car (estimate: the frames after it took 0.2 to 0.3 s on 2026-12-22). */
 	static constexpr double CapS = 1.5;
 
-	/** The car was placed in this frame. */
+	/** The car was placed in this frame, or the start screen closed in it. */
 	void Begin()
 	{
 		*this = FOsdsStartSettle();

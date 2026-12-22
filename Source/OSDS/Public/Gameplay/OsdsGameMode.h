@@ -77,6 +77,11 @@ public:
 	bool IsDriveReady() const { return bCarPlaced && !Settle.IsOn(); }
 	/** The car is placed but the loading screen still covers its first long frames: the car stands on its brakes. */
 	bool IsSettling() const { return bCarPlaced && Settle.IsOn(); }
+	/**
+	 * The start screen closed and the world is drawn for the first time since: with the car already placed, the
+	 * loading screen covers these frames too (its first wait ran behind the menu, on frames without a world).
+	 */
+	void CoverFirstView();
 
 	/** What the loading screen shows: the roads first, then the AI sharpening of the ground photographs. */
 	struct FLoading
@@ -174,7 +179,7 @@ private:
 	bool bStartScreen = false;
 	bool bContinuing = false;
 	bool bCarPlaced = false;
-	/** After the first placement: the loading screen stays until the frames are calm. */
+	/** After the first placement, and after the start screen: the loading screen stays until the frames are calm. */
 	FOsdsStartSettle Settle;
 	/** The search for the start place on a worker, from the frame the start tiles are ready until its result is used. */
 	struct FStartSearch;

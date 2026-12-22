@@ -77,8 +77,10 @@ public:
 	 * As above, but on a two-way road the car faces the given yaw (degrees, world frame)
 	 * when that way has room; a one-way road keeps its direction of travel (Drive.gd: "requested
 	 * bearing honoured on two-way roads, one-way direction respected").
+	 * bSkipStartRules: the caller has just had no answer from FindStartCandidates for the same arguments, so that
+	 * search is not run again.
 	 */
-	bool FindRoadPoseFacing(const FString& RoadName, const FVector& NearWorldCm, double SearchRadiusM, double PreferredYawDeg, FVector& OutLocationCm, FRotator& OutRotation) const;
+	bool FindRoadPoseFacing(const FString& RoadName, const FVector& NearWorldCm, double SearchRadiusM, double PreferredYawDeg, FVector& OutLocationCm, FRotator& OutRotation, bool bSkipStartRules = false) const;
 	/** Start places by OsdsStartPick's rules on the built tiles, best first. */
 	TArray<FOsdsStartPose> FindStartCandidates(const FString& RoadName, const FVector& NearWorldCm, double SearchRadiusM, double PreferredYawDeg, FString* OutWhyNone = nullptr) const;
 	/**

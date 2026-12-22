@@ -1001,6 +1001,9 @@ void AOsdsPlayerController::ShowStartScene(bool bShow)
 	if (UWorld* World = GetWorld())
 	{
 		if (FAudioDeviceHandle Audio = World->GetAudioDevice()) Audio->SetTransientPrimaryVolume(bShow ? 0.f : 1.f);
+		// Here and not in the game mode's tick: that may run before this one, and one bare frame would show.
+		AOsdsGameMode* Mode = bShow ? nullptr : World->GetAuthGameMode<AOsdsGameMode>();
+		if (Mode && !IsActorBeingDestroyed()) Mode->CoverFirstView();
 	}
 }
 
