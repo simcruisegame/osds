@@ -1358,6 +1358,7 @@ void FOsdsDriveHud::UpdateLapTimer(AOsdsHUD& Hud)
 			Gate.BearingDeg = Best->BearingDeg;
 			Gate.HalfWidthM = 0.5 * Best->WidthM;
 			Gate.LapLengthM = (Best->MappedMi > 0.0 ? Best->MappedMi : Best->LengthMi) * 1609.344;
+			if (FOsdsLapBook::Get().SetStartLine(Gate)) UE_LOG(LogOsdsLap, Display, TEXT("LAP BOOK %s: the start line has moved; sector lines and lap paths dropped, times kept"), *Gate.TrackId);
 			FOsdsLapBook::Get().FindSplits(Gate.TrackId, Gate.Splits);
 			LapTimer.SetGate(Gate);
 			LapPawn.Reset();

@@ -161,6 +161,16 @@ bool FOsdsTrackBankingTest::RunTest(const FString& Parameters)
 	// A road course in the infield, 120 m inside the loop: no banking.
 	double Slope = 0.0, W = 0.0, Sign = 0.0;
 	TestFalse(TEXT("the infield is flat"), OsdsTracks::BankAt(Frame, Local(0.0, -Radius + 120.0), FVector2d(0.0, 1.0), 6.0, Slope, W, Sign));
+	// The line on the other straight (Phoenix since 2018) leaves the banking where "bank_at" says, and so the bundled heights' key.
+	const FString Key = OsdsTracks::SurfaceKey(T);
+	T.BankFrontLonLat = Start;
+	const FVector2d Other = LonLat(0.0, Radius);
+	T.StartLon = Other.X; T.StartLat = Other.Y;
+	Frame = FOsdsTrackFrame();
+	if (!TestTrue(TEXT("a frame with the line moved"), OsdsTracks::MakeFrame(T, Tile, Side, Frame))) return false;
+	Check(TEXT("the line moved: the front straight"), 0.0, -Radius, 0.0, -1.0, 18.0);
+	Check(TEXT("the line moved: the back straight"), 0.0, Radius, 0.0, 1.0, 3.0);
+	TestEqual(TEXT("the line moved: the same key"), OsdsTracks::SurfaceKey(T), Key);
 	return true;
 }
 

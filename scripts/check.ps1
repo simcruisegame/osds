@@ -153,6 +153,14 @@ foreach ($Script in 'test_check_vocab.py', 'check-vocab.py') {
     if ($LASTEXITCODE -ne 0) { Write-Host 'VOCABULARY CHECK FAILED'; Write-CheckTime 'vocabulary'; exit 1 }
 }
 
+# Race tracks (data/tracks): lengths, start lines on the right piece of track, surface keys, cards. Needs uv and a cached
+# shapely; no network. Without them it says so and goes on.
+if ((Get-Command uv -ErrorAction SilentlyContinue) -and $(& uv run --quiet --no-project --offline --with shapely python -c 'import shapely'; $LASTEXITCODE -eq 0)) {
+    & uv run --quiet --no-project --offline --with shapely python -W ignore (Join-Path $PSScriptRoot 'tracks\test_tracks.py') | Out-Host
+    if ($LASTEXITCODE -ne 0) { Write-Host 'RACE TRACK CHECK FAILED'; Write-CheckTime 'tracks'; exit 1 }
+}
+else { Write-Host 'Race track check SKIPPED: uv with shapely is not on this PC (uv run --no-project --with shapely python scripts\tracks\test_tracks.py fetches it).' }
+
 # Every script under scripts\ must parse: a broken parameter list stops a review lane that runs it.
 $ParseErrors = 0
 foreach ($Script in Get-ChildItem (Join-Path $Root 'scripts') -Recurse -Filter *.ps1) {

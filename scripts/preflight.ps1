@@ -84,6 +84,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'EditorLock.ps1')
 . (Join-Path $PSScriptRoot 'ReviewLib.ps1')
 . (Join-Path $PSScriptRoot 'GpuPower.ps1')
+. (Join-Path $PSScriptRoot 'ScreenInfo.ps1')
 . (Join-Path $PSScriptRoot 'ShippedScans.ps1')
 $Root = Split-Path -Parent $PSScriptRoot
 $Project = Join-Path $Root 'OSDS.uproject'
@@ -245,11 +246,14 @@ function Invoke-PreflightDrive {
     # The game mutes itself while its window is not in front (UnfocusedVolumeMultiplier 0 by default),
     # and a test window is rarely in front, so audio.wav came out silent. A later -ini in ExtraArgs wins.
     $GameArguments += '-ini:Engine:[Audio]:UnfocusedVolumeMultiplier=1.0'
+    # Every drive's frame times are reported: none may wait for the screen (an own value in ExtraArgs still wins).
+    $GameArguments += $TimedDriveArgs
     if ($ExtraArgs) { $GameArguments += @($ExtraArgs) }
     if (-not (Enter-EditorLock -GpuTest -TimeoutMinutes $LockTimeoutMinutes -Why "pre-flight $Name on $Root")) { exit 1 }
     $TimedOut = $false
     $Started = Get-Date
     $ExitCode = -1
+    $ScreenBefore = Get-ScreenInfo
     $PowerLog = Start-GpuPowerLog $Out
     try {
         Write-Host "Pre-flight: $Name"
@@ -268,6 +272,8 @@ function Invoke-PreflightDrive {
     $Engine = @(if (Test-Path $Log) { Select-String -LiteralPath $Log -Pattern 'Ensure condition failed|Fatal error|LogOSDS\w*: Error:' })
     $MaterialFallback = @(if (Test-Path $Log) { Select-String -LiteralPath $Log -Pattern 'Failed to compile Material .*M_OSDS.*Default Material will be used' })
     $Stats = Get-ReviewPreflightReceipt (Join-Path $Out 'preflight.json') $Road $Started -AllowEmptyTiming:$ForceSpin
+    $Screen = Save-ScreenVerdict $Out $ScreenBefore $Stats
+    Write-Host "  $(Get-ScreenText $Screen)"
     $Failures = @(
         if ($TimedOut) { "timed out after $TimeoutMinutes min" }
         elseif ($ExitCode -ne 0) { "exit-$ExitCode" }
@@ -277,7 +283,7 @@ function Invoke-PreflightDrive {
         if (!$Line) { 'no PREFLIGHT line' }
         if (!$Stats) { 'no fresh pre-flight receipt' }
     )
-    [pscustomobject]@{ Evidence = $Evidence; Line = $Line; View = $ViewLine; Stats = $Stats; Failures = $Failures; Power = $Power }
+    [pscustomobject]@{ Evidence = $Evidence; Line = $Line; View = $ViewLine; Stats = $Stats; Failures = $Failures; Power = $Power; Screen = $Screen }
 }
 
 foreach ($Road in $Roads) {
@@ -382,6 +388,7 @@ foreach ($Road in $Roads) {
             Road = $Road; Car = $Car; Result = $Result; Reasons = ($Reasons -join '; ')
             Stats = $Stats; TimingStats = if ($Timing) { $Timing.Stats } else { $Stats }
             Power = if ($Timing) { $Timing.Power } else { $Visual.Power }
+            Screen = if ($Timing) { $Timing.Screen } else { $Visual.Screen }
             View = if ($Visual.View) { $Visual.View.Matches[0].Groups[1].Value } else { '-' }
             Video = "$Name.mp4"; Sheet = "$Name-sheet.png"; Review = "$Name/review.md"
         }
@@ -413,6 +420,9 @@ foreach ($R in $Rows) {
 # The power state of the drive that the frame times come from (gpu-power.json in its folder): a capped run compares with nothing.
 $Md += @('', '## GPU power', '')
 foreach ($R in $Rows) { if ($R.Power) { $Md += "- $($R.Road)-$($R.Car): $(Get-GpuPowerText $R.Power)" } }
+$Md += @('', '## Screen', '')
+foreach ($R in $Rows) { if ($R.Screen) { $Md += "- $($R.Road)-$($R.Car): $(Get-ScreenText $R.Screen)" } }
+$ScreenHeld = @($Rows | Where-Object { $_.Screen -and $_.Screen.verdict -ne 'free' })
 $Untrusted = @($Rows | Where-Object { $_.Power -and $_.Power.verdict -ne 'full' })
 $Md += @('', 'Before this pre-flight counts as PASS, look at every run: the frames in <run>/review/ and the close-ups in <run>/review/crops/, then write a verdict for every TODO item and your name in each <run>/review.md, and run scripts\review-check.ps1 on this folder. Real game bugs go in docs/release/bugs.md with the run, the frame and a screenshot.')
 $Md | Set-Content -Encoding utf8 (Join-Path $RunDir 'report.md')
@@ -446,12 +456,14 @@ if ($Paired) {
     $MarkerLines += @($Rows | ForEach-Object { "case $($_.Road)-$($_.Car)" })
 }
 $MarkerLines += @($Rows | Where-Object { $_.Power } | ForEach-Object { "gpu_limit_w $($_.Road)-$($_.Car) $($_.Power.enforced_limit_start_w) $($_.Power.enforced_limit_end_w) $($_.Power.verdict)" })
+$MarkerLines += @($Rows | Where-Object { $_.Screen } | ForEach-Object { "screen_hz $($_.Road)-$($_.Car) $($_.Screen.before.refresh_hz) $($_.Screen.after.refresh_hz) $($_.Screen.verdict)" })
 $MarkerLines | Set-Content -Encoding utf8 (Join-Path $RunDir 'preflight-auto.txt')
 if ($Verdict -eq 'PASS') { $Verdict = 'UNREVIEWED'; $Why = 'the game checks passed; the frames are not reviewed yet' }
 "$Stamp,$Commit,$Verdict,$($Rows.Count),$($Roads -join ' '),$($Cars -join ' '),$(Join-Path $RunDir 'report.md'),`"$($Why -replace '"', '""')`"" | Add-Content -Encoding utf8 $Index
 
 Write-Host "Report: $(Join-Path $RunDir 'report.md')"
 if ($Untrusted.Count) { Write-Host "SPEED NOT COMPARABLE (GPU power capped or not read): $(($Untrusted | ForEach-Object { "$($_.Road)-$($_.Car)" }) -join ', ')" }
+if ($ScreenHeld.Count) { Write-Host "SPEED NOT COMPARABLE (limited by the screen or the frame cap, or not known): $(($ScreenHeld | ForEach-Object { "$($_.Road)-$($_.Car)" }) -join ', ')" }
 if ($Failed.Count) { Write-Host "PRE-FLIGHT FAILED: $(($Failed | ForEach-Object { "$($_.Road)-$($_.Car)" }) -join ', ')"; exit 1 }
 Write-Host 'PRE-FLIGHT CHECKS PASSED, NOT REVIEWED YET: look at each run''s review\ frames and close-ups, fill every review.md, then run:'
 Write-Host "  powershell -ExecutionPolicy Bypass -File scripts\review-check.ps1 `"$RunDir`""

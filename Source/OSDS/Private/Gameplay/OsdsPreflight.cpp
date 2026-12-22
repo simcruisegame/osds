@@ -502,6 +502,9 @@ namespace OsdsPreflightRules
 	{
 		Stats.TimedFrames = TimedMs.Num();
 		Stats.FrameP95Ms = Percentile95(TimedMs);
+		TArray<float> Sorted = TimedMs;
+		Sorted.Sort();
+		Stats.FrameP50Ms = Sorted.IsEmpty() ? 0.f : Sorted[(Sorted.Num() - 1) / 2];
 		Stats.WorstFrameMs = 0.f;
 		Stats.SlowFrames = 0;
 		Stats.Hitches = 0;
@@ -2412,6 +2415,9 @@ void AOsdsPreflight::Finish()
 		? FString::Printf(TEXT("{\"lat\": %.7f, \"lon\": %.7f, \"heading_deg\": %.2f}"),
 			DriveStartLonLat->Y, DriveStartLonLat->X, DriveStartHeadingDeg)
 		: TEXT("null");
+	// What was really in force: the wait for the screen and the frame cap (OsdsFramePacing::Apply).
+	const IConsoleVariable* VSync = IConsoleManager::Get().FindConsoleVariable(TEXT("r.VSync"));
+	const IConsoleVariable* MaxFps = IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS"));
 	const FString Json = FString::Printf(TEXT("{\n")
 		TEXT("  \"result\": \"%s\", \"road\": \"%s\", \"car\": \"%s\", \"place\": \"%s\",\n")
 		TEXT("  \"drive_seconds\": %.1f, \"distance_m\": %.1f, \"mean_speed_mps\": %.2f, \"offroad_seconds\": %.2f, \"fell_back\": %s,\n")
@@ -2428,6 +2434,7 @@ void AOsdsPreflight::Finish()
 		TEXT("  \"max_past_edge_m\": %.2f, \"past_edge_seconds\": %.2f,\n")
 		TEXT("  \"airborne_seconds\": %.2f, \"flipped_seconds\": %.2f, \"esc_seconds\": %.2f, \"esc_straight_seconds\": %.2f, \"esc_straight_longest_s\": %.2f,\n")
 		TEXT("  \"timed_frames\": %d, \"frame_p95_ms\": %.1f, \"game_p95_ms\": %.1f, \"worst_frame_ms\": %.1f, \"frames_over_50ms\": %d, \"hitches_over_100ms\": %d,\n")
+		TEXT("  \"frame_p50_ms\": %.2f, \"vsync\": %s, \"max_fps\": %.1f,\n")
 		TEXT("  \"hitches_in_warmup\": %d, \"hitch_times\": [%s],\n")
 		TEXT("  \"views\": [%s],\n")
 		TEXT("  \"missing_scans\": %d, \"scans_not_loaded\": %d,\n")
@@ -2447,6 +2454,7 @@ void AOsdsPreflight::Finish()
 		Stats.MaxOffRibbonM, Stats.OffRibbonSeconds,
 		Stats.AirborneSeconds, Stats.FlippedSeconds, Stats.EscSeconds, Stats.EscStraightSeconds, Stats.EscStraightLongestS,
 		Stats.TimedFrames, Stats.FrameP95Ms, Stats.GameP95Ms, Stats.WorstFrameMs, Stats.SlowFrames, Stats.Hitches,
+		Stats.FrameP50Ms, B(VSync && VSync->GetInt() != 0), MaxFps ? MaxFps->GetFloat() : 0.f,
 		Stats.WarmupHitches, *Freezes,
 		*ViewsJson,
 		Stats.MissingScans, Stats.ScansNotLoaded,

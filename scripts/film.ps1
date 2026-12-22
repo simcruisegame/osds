@@ -70,6 +70,10 @@ $I = 0
 foreach ($F in $New) { $I++; Move-Item $F.FullName (Join-Path $RunDir ('{0:D5}{1}' -f $I, $F.Extension)) }
 $Done = (Test-Path $Log) -and (Select-String -Path $Log -Pattern 'FILM DONE' -Quiet)
 $State = if ($TimedOut) { 'TIMED OUT' } elseif (-not $Done) { 'NOT DONE' } else { 'DONE' }
+if (Test-Path $Log) {
+    # A shot that waited jumps where it goes on: the car drove meanwhile.
+    Select-String -Path $Log -Pattern 'FILM SIZE', 'FILM FAILED', 'FILM HELD' | ForEach-Object { Write-Host "  $($_.Line)" }
+}
 Write-Host "FILM $State name=$Name frames=$I dir=$RunDir"
 if ($State -ne 'DONE') { exit 1 }
 exit 0
