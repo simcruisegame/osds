@@ -29,9 +29,10 @@ namespace OsdsPlaceFacts
 	/** Wikidata SPARQL for the items around the tile centre. */
 	OSDS_API FString WikidataQuery(const FIntPoint& Tile);
 
-	/** The public Overpass instances, main first (all free; each is busy at times). */
-	OSDS_API const TArray<FString>& OverpassUrls();
-	OSDS_API FString OverpassUrl(int32 Attempt = 0);
+	/** The Overpass server the developer runs or may use (OSDS_OVERPASS_URL), else empty: no public one is asked on its own. */
+	OSDS_API FString OverpassUrl();
+	/** The same from a given address: empty for no address, and for overpass-api.de, which is for the OpenStreetMap community only. Pure. */
+	OSDS_API FString AllowedOverpassUrl(const FString& Given);
 	OSDS_API FString WikidataUrl(const FString& Query);
 
 	OSDS_API bool ParseOverpass(const FString& Json, TArray<FOsdsPlaceRecord>& Out, FString& OutError);

@@ -69,6 +69,7 @@ private:
 	void FetchAhead();
 	void StartFetch(const FIntPoint& Tile);
 	void OnOverpass(const FIntPoint& Tile, const FString& Body, bool bOk);
+	void AskWikidata(const FIntPoint& Tile, bool bOsmOk);
 	void OnWikidata(const FIntPoint& Tile, const FString& Body, bool bOk);
 
 	bool bNetwork = false;
@@ -83,7 +84,6 @@ private:
 	double SlowestCardMs = 0.0;
 	TSet<FIntPoint> Failed;
 	int32 Fetched = 0;
-	int32 OverpassAttempt = 0;
 	/** Fetch failures in a row (the pause grows with them). */
 	int32 FetchFailures = 0;
 	FString LastError;

@@ -477,7 +477,7 @@ What a normal 2.0.3 drive downloads:
 
 What a normal 2.0.3 drive does **not** ask (changed in 2.0.3 to protect volunteer servers):
 
-- **Overpass, Wikidata and Wikipedia:** the place graph asks them only with `-OsdsLive` (development). The bundled start tiles keep their facts; elsewhere the graph uses its rules. Street objects from Overpass are asked only when an operator sets `OSDS_OVERPASS_URL` to an own server; otherwise the helper uses cached observations.
+- **Overpass, Wikidata and Wikipedia:** the place graph asks them only with `-OsdsLive` (development), and Overpass only when `OSDS_OVERPASS_URL` names a server of your own. The bundled start tiles keep their facts; elsewhere the graph uses its rules. Street objects from Overpass are asked only when an operator sets `OSDS_OVERPASS_URL` to an own server; otherwise the helper uses cached observations.
 - **adsb.lol:** no aircraft data is asked (`sc.Feature.Planes 0`).
 
 **When a service says "slow down"** (HTTP 429 or 503), the whole host is left alone: by the helper (`helper/atlas-cache.mjs`) and by the game's own requests (`Atlas/OsdsHostPause.h`). Both obey `Retry-After`, wait longer after each refusal in a row, and add some chance so that many players do not come back at once. Tiles build without the missing part meanwhile. The two do not see each other's pauses.

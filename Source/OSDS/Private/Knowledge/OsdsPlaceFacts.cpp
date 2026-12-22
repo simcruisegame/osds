@@ -7,9 +7,11 @@
 #include "Knowledge/OsdsPlacePhotos.h"
 #include "Knowledge/OsdsRoadsideData.h"
 
+#include "Atlas/OsdsHostPause.h"
 #include "Dom/JsonObject.h"
 #include "GenericPlatform/GenericPlatformHttp.h"
 #include "HAL/FileManager.h"
+#include "HAL/PlatformMisc.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Misc/ScopeLock.h"
@@ -95,14 +97,15 @@ namespace OsdsPlaceFacts
 			"SERVICE wikibase:label { bd:serviceParam wikibase:language \"en\". } } LIMIT 3000"), Lon, Lat, RadiusKm);
 	}
 
-	const TArray<FString>& OverpassUrls()
+	FString AllowedOverpassUrl(const FString& Given)
 	{
-		static const TArray<FString> Urls = { TEXT("https://overpass-api.de/api/interpreter"), TEXT("https://overpass.private.coffee/api/interpreter"),
-			TEXT("https://maps.mail.ru/osm/tools/overpass/api/interpreter"), TEXT("https://overpass.kumi.systems/api/interpreter") };
-		return Urls;
+		const FString Url = Given.TrimStartAndEnd();
+		const FString Host = OsdsHostPause::HostOf(Url);
+		const bool bWeb = Url.StartsWith(TEXT("https://")) || Url.StartsWith(TEXT("http://"));
+		return bWeb && !Host.IsEmpty() && Host != TEXT("overpass-api.de") && !Host.EndsWith(TEXT(".overpass-api.de")) ? Url : FString();
 	}
 
-	FString OverpassUrl(int32 Attempt) { return OverpassUrls()[FMath::Abs(Attempt) % OverpassUrls().Num()]; }
+	FString OverpassUrl() { return AllowedOverpassUrl(FPlatformMisc::GetEnvironmentVariable(TEXT("OSDS_OVERPASS_URL"))); }
 
 	FString WikidataUrl(const FString& Query)
 	{

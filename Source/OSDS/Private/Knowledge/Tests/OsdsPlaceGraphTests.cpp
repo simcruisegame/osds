@@ -167,6 +167,11 @@ bool FOsdsPlaceFactsParseTest::RunTest(const FString&)
 	TArray<FOsdsPlaceRecord> Back;
 	TestTrue(TEXT("records read back"), OsdsPlaceFacts::FromJson(OsdsPlaceFacts::ToJson(FIntPoint(1, 2), Useful, TEXT("test")), Back, Error));
 	TestEqual(TEXT("same count"), Back.Num(), Useful.Num());
+	TestEqual(TEXT("a server of our own is asked"), OsdsPlaceFacts::AllowedOverpassUrl(TEXT(" https://overpass.example.invalid/api/interpreter ")), FString(TEXT("https://overpass.example.invalid/api/interpreter")));
+	for (const TCHAR* Not : { TEXT(""), TEXT("overpass"), TEXT("https://overpass-api.de/api/interpreter"), TEXT("https://LZ4.overpass-api.de/api/interpreter") })
+	{
+		TestTrue(FString::Printf(TEXT("never asked: '%s'"), Not), OsdsPlaceFacts::AllowedOverpassUrl(Not).IsEmpty());
+	}
 	TestTrue(TEXT("queries name the tile box"), OsdsPlaceFacts::OverpassQuery(FIntPoint(18178, 27907)).Contains(TEXT("way[\"building\"]")));
 	TestTrue(TEXT("wikidata query is encoded"), OsdsPlaceFacts::WikidataUrl(OsdsPlaceFacts::WikidataQuery(FIntPoint(18178, 27907))).Contains(TEXT("wikibase%3Aaround")));
 	return true;
