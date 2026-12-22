@@ -577,6 +577,7 @@ void FOsdsFrameTimes::Fill(FOsdsPreflightStats& Stats) const
 		const double DriveS = I < BeforeDrive ? Hitches[I].X - DriveStartS : Hitches[I].X;
 		Stats.HitchTimes.Add(FVector2f(static_cast<float>(DriveS), static_cast<float>(Hitches[I].Y)));
 		Stats.WarmupHitches += Stats.HitchTimes[I].X <= OsdsPreflightRules::FrameWarmupS ? 1 : 0;
+	}
 	for (int32 V = 0; V < Stats.Views.Num(); ++V)
 	{
 		TArray<float> Ms;
