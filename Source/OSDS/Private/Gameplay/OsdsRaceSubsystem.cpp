@@ -59,10 +59,10 @@ namespace
 
 	TAutoConsoleVariable<int32> CVarRacePassAnySpeed(TEXT("osds.Race.PassAnySpeed"), 1, TEXT("1: race cars follow close enough to pass at any speed, look for room along the track and leave a car alongside its room. 0: the rule before 4.3 (passes only flat out)."));
 
-	/** Off the track (more than 6 m past its edge) or on its side: what race control and a race car's reset go by, for every car. */
+	/** Off the track or on its side: what a race car's reset goes by (race control: FOsdsCaution::IsPastEdge alone). */
 	bool IsOffTrack(const AOsdsVehicle& Car, double FromCentreM, double TrackWidthM)
 	{
-		return FMath::Abs(FromCentreM) > 0.5 * TrackWidthM + 6.0 || Car.GetActorUpVector().Z < 0.4;
+		return FOsdsCaution::IsPastEdge(FromCentreM, TrackWidthM) || Car.GetActorUpVector().Z < 0.4;
 	}
 
 	/** A start/finish line this far from the car counts as the track the car is at. */
@@ -1145,7 +1145,7 @@ TArray<FOsdsRcCar> UOsdsRaceSubsystem::ControlCars() const
 		C.bRetired = false;
 		const bool bHuman = R.bPlayer && !IsDrivingPlayer();
 		C.bStopped = (bHuman ? PlayerStoppedS : R.StuckS) > FOsdsCaution::StoppedS;
-		C.bOff = R.OffS > FOsdsCaution::OffSeenS;
+		C.bOff = R.PastEdgeS > FOsdsCaution::OffSeenS;
 		C.bRejoining = R.RejoinS >= 0.0;
 		// Not yet allowed to pass: before the green, and on a road course until past the line (INDYCAR 7.7.1.3, FIA B5.10.9 b).
 		C.bPassLocked = Phase == EOsdsRacePhase::Pacing || (bRollUsed && !Roll.MayPass(R.Laps > R.GreenLaps));
@@ -1506,12 +1506,10 @@ void UOsdsRaceSubsystem::TickRacing(float Dt)
 		UpdateRacerPlace(R);
 		R.Trace.Note(R.Laps * Line.LengthM + R.S, RaceClock);
 		if (R.bPlayer) UpdateTrackLimits(R, Dt);
-		// A person's car: race control must know it is off the track too (the race cars' own is in DriveRacer).
-		if (const AOsdsVehicle* Car = R.bPlayer && !IsDrivingPlayer() ? R.Car.Get() : nullptr)
-		{
-			const int32 Here = R.Hint != INDEX_NONE ? R.Hint : IndexAtS(R.S);
-			R.OffS = IsOffTrack(*Car, (Line.Offset.IsValidIndex(Here) ? Line.Offset[Here] : 0.0) + R.LateralM, WidthM) ? R.OffS + Dt : 0.0;
-		}
+		// Race control must know which cars are off the track, a person's too.
+		const int32 Here = R.Hint != INDEX_NONE ? R.Hint : IndexAtS(R.S);
+		const double FromCentreM = (Line.Offset.IsValidIndex(Here) ? Line.Offset[Here] : 0.0) + R.LateralM;
+		R.PastEdgeS = !R.bVirtual && FOsdsCaution::IsPastEdge(FromCentreM, WidthM) ? R.PastEdgeS + Dt : 0.0;
 		// Put back on the track: slow until half its plan's speed here, 20 s at most (estimates).
 		if (R.RejoinS >= 0.0)
 		{
@@ -1842,7 +1840,7 @@ void UOsdsRaceSubsystem::DriveRacer(FRacer& R, float Dt)
 		if (PlaceCar(*Car, P, D, R.LastZCm, 6.0))
 		{
 			UE_LOG(LogOsdsRace, Display, TEXT("RACE %s put back on the track at %.0f m (%s)"), *R.Name, R.S, R.OffS > FOsdsSafeReset::OffDueS ? TEXT("off") : TEXT("stuck"));
-			R.StuckS = R.OffS = 0.0;
+			R.StuckS = R.OffS = R.PastEdgeS = 0.0;
 			R.ResetWaitS = 0.0;
 			R.RejoinS = bSafe ? 0.0 : -1.0;
 			// It drives off along the edge and goes back to the line as it does after a pass.
@@ -1887,7 +1885,7 @@ bool UOsdsRaceSubsystem::PlacePlayer(FRacer& Me, double S, double LateralM, bool
 	PoseAt(S, LateralM, bFromLine, P, D);
 	if (!PlaceCar(*Car, P, D, Me.LastZCm != 0.0 ? Me.LastZCm : Car->GetActorLocation().Z, 0.0)) return false;
 	UE_LOG(LogOsdsRace, Display, TEXT("RACE %s put back on the track at %.0f m after %.1f s (the player asked)"), *Me.Name, S, PlayerReset.GetWaitedS());
-	Me.StuckS = Me.OffS = 0.0;
+	Me.StuckS = Me.OffS = Me.PastEdgeS = 0.0;
 	PlayerStoppedS = 0.0;
 	Me.Hint = INDEX_NONE;
 	Me.Driver.ResetHint();

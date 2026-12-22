@@ -556,9 +556,10 @@ void FOsdsRaceControl::Green(double Clock)
 	bSafetyCarPeriod = false;
 	CauseCar = INDEX_NONE;
 	// A car parked off the track brought a caution, the race went green with it there, and it brought the next, for good.
+	// Any car off the track at the green, still rolling or not: it may stop there a moment later.
 	for (int32 i = 0; i < LastCars.Num(); ++i)
 	{
-		if (!LastCars[i].IsInactive() && LastCars[i].bStopped && LastCars[i].bOff) SeenParked.Add(i);
+		if (!LastCars[i].IsInactive() && LastCars[i].bOff) SeenParked.Add(i);
 	}
 	GreenUntil = Clock + 4.0;
 	if (OvertimeAttempts > 0 && !bOvertimeLineCrossed) bAwaitOvertimeLine = true;
@@ -757,7 +758,7 @@ void FOsdsRaceControl::Update(double Clock, double Dt, const TArray<FOsdsRcCar>&
 			if (Cars[i].bStopped) ++Stopped;
 			if (!Cars[i].bStopped && !Cars[i].bOff) SeenParked.Remove(i);
 			// A car race control went green past while it stood off the track calls nothing more there; back on the track and stopped, it does.
-			else if (!(SeenParked.Contains(i) && Cars[i].bOff) && (Cause == INDEX_NONE || (OnTrack(i) && !OnTrack(Cause)))) Cause = i;
+			else if (Cars[i].CallsNeutral() && !(SeenParked.Contains(i) && Cars[i].bOff) && (Cause == INDEX_NONE || (OnTrack(i) && !OnTrack(Cause)))) Cause = i;
 		}
 		if (Stopped >= RedStoppedCars && Neutral != EOsdsNeutral::Red && bCautionsAllowed)
 		{
@@ -794,7 +795,7 @@ void FOsdsRaceControl::Update(double Clock, double Dt, const TArray<FOsdsRcCar>&
 	// The VSC's end: once the car is clear and it has run its time, or at its limit with the car still there.
 	if (Neutral == EOsdsNeutral::Vsc)
 	{
-		const bool bClear = !Cars.IsValidIndex(CauseCar) || !(Cars[CauseCar].bStopped || Cars[CauseCar].bOff);
+		const bool bClear = !Cars.IsValidIndex(CauseCar) || !Cars[CauseCar].CallsNeutral();
 		const bool bLimit = Clock - CalledAtS >= FMath::Max(Rules.VscMaxS, VscMinS);
 		if (Step == EOsdsNeutralStep::Gather && ((bClear && Clock - CalledAtS >= VscMinS) || bLimit))
 		{

@@ -508,6 +508,78 @@ bool FOsdsRaceControlParkedTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRaceControlDrivingOffTest, "OSDS.Gameplay.RaceRules.DrivingOffTheTrackCallsNothing", ControlTestFlags)
+bool FOsdsRaceControlDrivingOffTest::RunTest(const FString& Parameters)
+{
+	// A person runs wide, or drives round on the grass: no caution for a car on the move. And a car on its roof on the
+	// racing line is not one parked beside the track.
+	OsdsRaceSeries::EnsureLoaded();
+	TestTrue(TEXT("7 m past the edge is off"), FOsdsCaution::IsPastEdge(-14.5, 15.0));
+	TestFalse(TEXT("5 m past it is not yet"), FOsdsCaution::IsPastEdge(12.5, 15.0));
+	struct FCase { EOsdsRaceCarClass Class; bool bOval; };
+	for (const FCase& Case : { FCase{ EOsdsRaceCarClass::StockCar, true }, FCase{ EOsdsRaceCarClass::StockCar, false }, FCase{ EOsdsRaceCarClass::OvalOpenWheel, true },
+		FCase{ EOsdsRaceCarClass::OvalOpenWheel, false }, FCase{ EOsdsRaceCarClass::Formula, false } })
+	{
+		const FOsdsSeriesRules& Rules = OsdsRaceSeries::RulesFor(Case.Class);
+		const FString What = FString::Printf(TEXT("%s, %s"), *Rules.Id, Case.bOval ? TEXT("oval") : TEXT("road course"));
+		FRcField F;
+		F.Make({ { 3, 500.0 }, { 3, 400.0 }, { 3, 100.0 }, { 3, 50.0 } });
+		F.Start(Rules, Laps(100), Case.bOval);
+		F.Cars[2].bPlayer = true;
+		auto Drive = [&F](int32 LapCount)
+		{
+			for (int32 Lap = 0; Lap < LapCount; ++Lap)
+			{
+				for (int32 i = 0; i < 200; ++i) F.Step(0.1);
+				F.Lap();
+				if (F.Rc.IsNeutral() && F.Rc.IsLastLap()) F.Rc.Green(F.Clock);
+			}
+		};
+		F.Cars[2].bOff = true;
+		F.Cars[2].SpeedMps = 40.0;
+		for (int32 i = 0; i < 40; ++i) F.Step(0.1);
+		TestEqual(FString::Printf(TEXT("%s: run wide for four seconds at 40 m/s: nothing"), *What), F.Rc.GetCautions(), 0);
+		F.Cars[2].SpeedMps = 10.0;
+		Drive(5);
+		TestEqual(FString::Printf(TEXT("%s: five laps' time on the grass at 10 m/s: nothing"), *What), F.Rc.GetCautions(), 0);
+		TestFalse(FString::Printf(TEXT("%s: racing"), *What), F.Rc.IsNeutral());
+		if (!Case.bOval && Rules.bLocalYellow) TestTrue(FString::Printf(TEXT("%s: a local yellow there"), *What), F.Rc.FlagFor(2) == EOsdsFlag::LocalYellow);
+		if (Rules.bVsc) continue;
+		// Another car's caution goes green with the player still rolling on the grass; it stops there, and drives on over the grass.
+		F.Cars[3].bStopped = true;
+		F.Cars[3].SpeedMps = 0.0;
+		for (int32 i = 0; i < 200 && !F.Rc.IsNeutral(); ++i) F.Step(0.1);
+		TestEqual(FString::Printf(TEXT("%s: another car stops: its caution"), *What), F.Rc.GetCautions(), 1);
+		F.Cars[3].bStopped = false;
+		F.Cars[3].SpeedMps = 40.0;
+		Drive(12);
+		TestFalse(FString::Printf(TEXT("%s: green again"), *What), F.Rc.IsNeutral());
+		for (int32 Stop = 0; Stop < 3; ++Stop)
+		{
+			F.Cars[2].bStopped = true;
+			F.Cars[2].SpeedMps = 0.0;
+			Drive(4);
+			F.Cars[2].bStopped = false;
+			F.Cars[2].SpeedMps = 10.0;
+			Drive(4);
+		}
+		TestEqual(FString::Printf(TEXT("%s: seen there at the green: nothing more"), *What), F.Rc.GetCautions(), 1);
+		// Back on the track and then on its roof on the racing line: a caution, and never raced past as a parked car.
+		F.Cars[2].bOff = false;
+		F.Cars[2].SpeedMps = 40.0;
+		Drive(1);
+		F.Cars[2].bOff = FOsdsCaution::IsPastEdge(1.0, 15.0);
+		F.Cars[2].bStopped = true;
+		F.Cars[2].SpeedMps = 0.0;
+		for (int32 i = 0; i < 200 && !F.Rc.IsNeutral(); ++i) F.Step(0.1);
+		TestEqual(FString::Printf(TEXT("%s: a car on its roof on the track: a caution"), *What), F.Rc.GetCautions(), 2);
+		for (int32 Lap = 0; Lap < 12 && F.Rc.IsNeutral(); ++Lap) Drive(1);
+		for (int32 i = 0; i < 200 && !F.Rc.IsNeutral(); ++i) F.Step(0.1);
+		TestTrue(FString::Printf(TEXT("%s: still there after a green: the field is slowed for it again"), *What), F.Rc.IsNeutral());
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRaceControlOwnLapsMergeTest, "OSDS.Gameplay.RaceRules.OwnLapsScaleTheStageRule", ControlTestFlags)
 bool FOsdsRaceControlOwnLapsMergeTest::RunTest(const FString& Parameters)
 {

@@ -213,6 +213,8 @@ private:
 		bool bVirtual = false;
 		double LastZCm = 0.0;
 		double StuckS = 0.0, OffS = 0.0;
+		/** Past the track's edge for this long (s): what race control goes by. OffS counts a car on its side too, for the reset. */
+		double PastEdgeS = 0.0;
 		/** How long it has waited for a gap to be put back in (s), and the time since it was (s), < 0 once it is up to speed. */
 		double ResetWaitS = 0.0, RejoinS = -1.0;
 		double LaneM = 0.0;
