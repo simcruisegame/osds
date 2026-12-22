@@ -65,6 +65,9 @@ struct OSDS_API FOsdsTrack
 	/** Banked: the oval's loop (lon, lat; counter-clockwise on the map) and its published banking. */
 	bool bBanked = false;
 	double BankTurnDeg = 0.0, BankFrontDeg = 0.0, BankBackDeg = 0.0;
+	/** The point (lon, lat) BankFrontDeg holds a quarter lap either side of ("bank_at"): the start/finish line unless the file names one. */
+	TOptional<FVector2d> BankFrontLonLat;
+	FVector2d BankFrontAt() const { return BankFrontLonLat.Get(FVector2d(StartLon, StartLat)); }
 	/**
 	 * Progressive banking: how much steeper the top of the racing surface is than its bottom (deg), in the
 	 * turns and on the straights ("bank_turn_range_deg" / "bank_straight_range_deg": [bottom, top]). The

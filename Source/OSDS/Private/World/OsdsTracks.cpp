@@ -161,6 +161,7 @@ TArray<FOsdsTrack> OsdsTracks::Parse(const FString& Json, FString* OutError)
 		{
 			O->TryGetNumberField(TEXT("bank_front_deg"), T.BankFrontDeg);
 			O->TryGetNumberField(TEXT("bank_back_deg"), T.BankBackDeg);
+			if (FVector2d At; ReadLatLon(O, TEXT("bank_at"), At.X, At.Y)) T.BankFrontLonLat = At;
 			// Progressive banking, [bottom, top] in degrees: the spread across the surface.
 			auto ReadSpread = [&O](const TCHAR* Field, double& OutSpread)
 			{
@@ -418,8 +419,9 @@ bool OsdsTracks::MakeFrame(const FOsdsTrack& Track, const FIntPoint& TileId, dou
 	}
 	Out.StartM = Local(Track.StartLon, Track.StartLat);
 	Out.CentreM = Local(Track.CentreLon, Track.CentreLat);
-	int32 StartK = 0;
-	for (int32 k = 0; k < N; ++k) if (FVector2d::DistSquared(Out.Loop[k], Out.StartM) < FVector2d::DistSquared(Out.Loop[StartK], Out.StartM)) StartK = k;
+	const FVector2d FrontLonLat = Track.BankFrontAt(), FrontM = Local(FrontLonLat.X, FrontLonLat.Y);
+	int32 FrontK = 0;
+	for (int32 k = 0; k < N; ++k) if (FVector2d::DistSquared(Out.Loop[k], FrontM) < FVector2d::DistSquared(Out.Loop[FrontK], FrontM)) FrontK = k;
 	const FVector2d First = Out.Loop[0];
 	Out.Loop.Add(First);
 	for (const FVector2d& P : Out.Loop) Out.Bounds += P;
@@ -431,7 +433,7 @@ bool OsdsTracks::MakeFrame(const FOsdsTrack& Track, const FIntPoint& TileId, dou
 		const int32 Count = Track.BankProfileDeg.Num();
 		for (int32 Index = 0; Index < N; ++Index)
 		{
-			const double Station = static_cast<double>((Index + N - StartK) % N) * Count / N;
+			const double Station = static_cast<double>((Index + N - FrontK) % N) * Count / N;
 			const int32 Sample = FMath::FloorToInt(Station);
 			Out.BankDegrees.Add(FMath::Lerp(Track.BankProfileDeg[Sample],
 				Track.BankProfileDeg[(Sample + 1) % Count], Station - Sample));
@@ -455,7 +457,7 @@ bool OsdsTracks::MakeFrame(const FOsdsTrack& Track, const FIntPoint& TileId, dou
 	// Full turn banking from 3/4 of the tightest curvature, none under 3/10: a tri-oval's dogleg
 	// keeps nearly its frontstretch figure, the turns their own (both shares are estimates).
 	for (double& Curvature : K) Curvature = KMax > 1e-6 ? Smooth01((Curvature / KMax - 0.3) / 0.45) : 0.0;
-	// The front half: within a quarter of the loop's length of the start/finish line, along the loop
+	// The front half: within a quarter of the loop's length of BankFrontAt, along the loop
 	// (the frontstretch and half of each turn; the turns take their own figure anyway).
 	// Filter both weights around the closed loop. This removes the discontinuity between the
 	// front and back halves and softens tight curvature changes in the mapped centerline.
@@ -480,7 +482,7 @@ bool OsdsTracks::MakeFrame(const FOsdsTrack& Track, const FIntPoint& TileId, dou
 		for (int32 Offset = -Radius; Offset <= Radius; ++Offset)
 		{
 			const int32 Sample = (Index + N + Offset) % N;
-			const int32 Distance = FMath::Abs(Sample - StartK);
+			const int32 Distance = FMath::Abs(Sample - FrontK);
 			const double Weight = Kernel[Offset + Radius];
 			Sum.X += Weight * K[Sample];
 			if (FMath::Min(Distance, N - Distance) < N / 4) Sum.Y += Weight;
@@ -655,7 +657,7 @@ FString OsdsTracks::SurfaceDataPath()
 FString OsdsTracks::SurfaceKey(const FOsdsTrack& Track)
 {
 	FString Text = FString::Printf(TEXT("v%d|%.3f|%.2f|%.2f|%.2f|%.7f,%.7f"), SurfaceFitVersion, Track.WidthM,
-		Track.BankTurnDeg, Track.BankFrontDeg, Track.BankBackDeg, Track.StartLon, Track.StartLat);
+		Track.BankTurnDeg, Track.BankFrontDeg, Track.BankBackDeg, Track.BankFrontAt().X, Track.BankFrontAt().Y);
 	for (const FVector2d& P : Track.LoopLonLat) Text += FString::Printf(TEXT("|%.7f,%.7f"), P.X, P.Y);
 	for (const double Deg : Track.BankProfileDeg) Text += FString::Printf(TEXT("|%.3f"), Deg);
 	return FString::Printf(TEXT("%08x"), FCrc::StrCrc32(*Text));
