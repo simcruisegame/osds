@@ -4,9 +4,13 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Dom/JsonObject.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Misc/ScopeExit.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 #include "World/OsdsCarlaCatalog.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsRoadNetwork.h"
@@ -433,6 +437,99 @@ bool FOsdsStreetOpenGroundTest::RunTest(const FString& Parameters)
 		OnBoxes += B->OpenOutlines.ContainsByPredicate([&P](const FOsdsOpenOutline& O) { return O.DistanceM(P) <= 0.0; });
 	}
 	TestTrue(*FString::Printf(TEXT("%d planters stand against the towers where the boxes were"), OnBoxes), OnBoxes > 0);
+	return true;
+}
+
+// Lamps, hydrants and signs were set out before the driveways were known, so some stood in a drive's mouth (#289).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsGroundPlanTest, "OSDS.World.GroundPlan", OsdsStreetTest::Flags)
+bool FOsdsGroundPlanTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsStreetTest;
+	// Four streets of homes 15 m apart (a drive takes about a fifth of each front) and one cross street, with a car park.
+	FOsdsTileData Data;
+	Data.Id = FIntPoint(16816, 24357);
+	Data.Grid = 4;
+	Data.Heights.Init(180.0f, 25);
+	const FBox2d Lot(FVector2d(380.0, 318.5), FVector2d(430.0, 340.0));
+	for (const double Y : { 62.0, 187.0, 312.0, 437.0 })
+	{
+		FOsdsRoadRow& Street = Data.Roads.AddDefaulted_GetRef();
+		Street.Class = TEXT("tertiary"); Street.Name = FString::Printf(TEXT("Test Street %d"), static_cast<int32>(Y)); Street.WidthM = 11.0;
+		Street.Points = { { 0.0, Y / SideM }, { 1.0, Y / SideM } };
+		for (int32 k = 0; k < 33; ++k)
+		{
+			const double X0 = 3.0 + 15.0 * k;
+			if (X0 + 12.0 > 235.0 && X0 < 265.0) continue; // the cross street's gap
+			AddBuilding(Data, X0, Y - 26.0, X0 + 12.0, Y - 16.0, 6.0, TEXT("house"));
+			if (Y == 312.0 && X0 + 12.0 > Lot.Min.X && X0 < Lot.Max.X) continue;
+			AddBuilding(Data, X0, Y + 16.0, X0 + 12.0, Y + 26.0, 6.0, TEXT("house"));
+		}
+	}
+	FOsdsRoadRow& Cross = Data.Roads.AddDefaulted_GetRef();
+	Cross.Class = TEXT("minor"); Cross.Name = TEXT("Test Avenue"); Cross.WidthM = 9.0; Cross.Points = { { 0.5, 0.0 }, { 0.5, 1.0 } };
+	FOsdsLandPolygon& Land = Data.Land.AddDefaulted_GetRef();
+	Land.Layer = TEXT("parking");
+	Land.Rings.AddDefaulted_GetRef() = { Lot.Min / SideM, FVector2d(Lot.Max.X, Lot.Min.Y) / SideM, Lot.Max / SideM, FVector2d(Lot.Min.X, Lot.Max.Y) / SideM };
+
+	const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, SideM);
+	TArray<const FOsdsStreetPiece*> Mouths;
+	for (const FOsdsStreetPiece& Q : B->StreetPieces) if (Q.Kind == TEXT("driveway")) Mouths.Add(&Q);
+	int32 Things = 0, OnRoad = 0, OnDrive = 0, OnLot = 0;
+	auto Look = [&](const FVector2d& P, bool bLamp)
+	{
+		++Things;
+		FOsdsRoadHit Hit;
+		OnRoad += B->Roads.FindCarriageway(P, Hit);
+		OnDrive += Mouths.ContainsByPredicate([&P](const FOsdsStreetPiece* Q) { return FVector2d::Distance(Q->P, P) < Q->RadiusM - 0.5; }); // half the drive's width
+		OnLot += !bLamp && Lot.IsInside(P);
+	};
+	for (const FOsdsStreetPiece& Q : B->StreetPieces) if (!Q.bMapped && Q.Kind != TEXT("driveway")) Look(Q.P, false);
+	for (const FVector& P : B->SignPointsCm) Look(FVector2d(P.X, P.Y) * 0.01, false);
+	for (const FVector& P : B->LampBasesCm) Look(FVector2d(P.X, P.Y) * 0.01, true);
+	AddInfo(FString::Printf(TEXT("%d driveways, %d lamps, %d things by rule: %d in a road, %d in a drive's mouth, %d in the car park"), Mouths.Num(), B->LampBasesCm.Num(), Things, OnRoad, OnDrive, OnLot));
+	TestTrue(TEXT("homes with drives, and things beside the streets"), Mouths.Num() > 50 && B->LampBasesCm.Num() > 10 && Things > 20);
+	TestEqual(TEXT("nothing in a road"), OnRoad, 0);
+	TestEqual(TEXT("nothing in a drive's mouth"), OnDrive, 0);
+	TestEqual(TEXT("nothing in the car park"), OnLot, 0);
+
+	// The plan's own answers on the finished tile.
+	using namespace OsdsTileDetail;
+	const FContext Context{ Data, *B, SideM, 41.88, -87.63, [](const FVector2d&) { return false; }, [](const FVector2d&) { return false; }, [](const FVector2d&) { return false; } };
+	const TSharedRef<const FGroundPlan> Plan = GroundPlan(Context);
+	auto Owner = [&](const FVector2d& P) { return Plan->At(P, B->TerrainHeightAt(P)).Owner; };
+	TestTrue(TEXT("the street owns its middle"), Owner(FVector2d(100.0, 187.0)) == EGroundOwner::Street);
+	TestTrue(TEXT("a house its floor"), Owner(FVector2d(9.0, 208.0)) == EGroundOwner::Building);
+	TestTrue(TEXT("the car park its bays"), Owner(Lot.GetCenter()) == EGroundOwner::Parking);
+	TestTrue(TEXT("nobody the back garden"), Owner(FVector2d(100.0, 125.0)) == EGroundOwner::Open);
+	TestTrue(TEXT("a thing may stand in the garden"), Plan->MayStand(FVector2d(100.0, 125.0)));
+	TestFalse(TEXT("not in the street"), Plan->MayStand(FVector2d(100.0, 187.0)));
+	TestTrue(TEXT("a car park's own lamp may stand in it, nothing else"), Plan->MayStand(Lot.GetCenter(), 0.3, FGroundPlan::OnParking) && !Plan->MayStand(Lot.GetCenter()));
+	if (TestTrue(TEXT("the plan has the drives"), B->Drives.Num() == Mouths.Num() && !B->Drives.IsEmpty()))
+	{
+		const FVector2d Mid = B->Drives[0].C;
+		TestTrue(TEXT("a drive owns its slab"), Owner(Mid) == EGroundOwner::Driveway);
+		TestTrue(TEXT("a car may stand in it, a hydrant not"), Plan->MayStand(Mid, 0.3, FGroundPlan::OnDrive) && !Plan->MayStand(Mid));
+	}
+	FString First;
+	TestEqual(TEXT("the plan's own count of things on paving, as logged for every tile"), Plan->CountOnPaving(First), 0);
+	if (!First.IsEmpty()) AddInfo(First);
+
+	// Who wins where two overlap is written once, in seam-web.json; the plan's order must be the same.
+	FString Text;
+	TSharedPtr<FJsonObject> Json;
+	FFileHelper::LoadFileToString(Text, *FPaths::Combine(FPaths::ProjectDir(), TEXT("data/knowledge/seam-web.json")));
+	const TSharedPtr<FJsonObject>* Order = nullptr;
+	if (TestTrue(TEXT("the seam web's priorities"), FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Json) && Json.IsValid() && Json->TryGetObjectField(TEXT("priority"), Order)))
+	{
+		struct FRow { EGroundOwner Key; const TCHAR* Value; };
+		const FRow Rows[] = { { EGroundOwner::Path, TEXT("path") }, { EGroundOwner::Parking, TEXT("parking_plaza") }, { EGroundOwner::Driveway, TEXT("driveway") },
+			{ EGroundOwner::Street, TEXT("road") }, { EGroundOwner::Pit, TEXT("pit_apron") }, { EGroundOwner::Track, TEXT("track") } };
+		for (int32 k = 1; k < UE_ARRAY_COUNT(Rows); ++k)
+		{
+			TestTrue(FString::Printf(TEXT("%s is over %s in both"), Rows[k].Value, Rows[k - 1].Value),
+				Rows[k].Key > Rows[k - 1].Key && (*Order)->GetNumberField(Rows[k].Value) > (*Order)->GetNumberField(Rows[k - 1].Value));
+		}
+	}
 	return true;
 }
 

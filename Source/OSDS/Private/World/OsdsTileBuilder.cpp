@@ -727,7 +727,7 @@ int32 FOsdsTileBuild::NumTriangles() const
 	return N;
 }
 
-double FOsdsTileBuild::StandingHeightAt(const FVector2d& PointM, double NearM) const
+double FOsdsTileBuild::StandingHeightAt(const FVector2d& PointM, double NearM, bool* bOutRoad) const
 {
 	const FVector2d P(FMath::Clamp(PointM.X, 0.0, TileSizeM), FMath::Clamp(PointM.Y, 0.0, TileSizeM));
 	constexpr double CellM = 4.0, WindowM = 1.5; // the window: more than any walk or bank, less than a bridge's headroom
@@ -742,7 +742,7 @@ double FOsdsTileBuild::StandingHeightAt(const FVector2d& PointM, double NearM) c
 				const int32 I0 = M.Indices[t];
 				if (M.Normals[I0].Z < 0.5) continue; // a face or an underside, not a top
 				const FVector3f A = FVector3f(FVector(M.Positions[I0]) * 0.01), B = FVector3f(FVector(M.Positions[M.Indices[t + 1]]) * 0.01), C = FVector3f(FVector(M.Positions[M.Indices[t + 2]]) * 0.01);
-				const int32 Index = StandTriangles.Add({ A, B, C });
+				const int32 Index = StandTriangles.Add({ A, B, C, Layer == EOsdsTileLayer::Asphalt });
 				const int32 X0 = FMath::FloorToInt(FMath::Min3(A.X, B.X, C.X) / CellM), X1 = FMath::FloorToInt(FMath::Max3(A.X, B.X, C.X) / CellM);
 				const int32 Y0 = FMath::FloorToInt(FMath::Min3(A.Y, B.Y, C.Y) / CellM), Y1 = FMath::FloorToInt(FMath::Max3(A.Y, B.Y, C.Y) / CellM);
 				for (int32 Y = Y0; Y <= Y1; ++Y) for (int32 X = X0; X <= X1; ++X) StandCells.Add(FIntPoint(X, Y), Index);
@@ -750,13 +750,14 @@ double FOsdsTileBuild::StandingHeightAt(const FVector2d& PointM, double NearM) c
 		}
 	}
 	double Top = -1e9, Closest = NearM, Gap = 1e9;
-	auto Try = [&](double Z)
+	if (bOutRoad) *bOutRoad = false;
+	auto Try = [&](double Z, bool bRoad)
 	{
 		const double D = FMath::Abs(Z - NearM);
-		if (D <= WindowM) Top = FMath::Max(Top, Z);
+		if (D <= WindowM && Z > Top) { Top = Z; if (bOutRoad) *bOutRoad = bRoad; }
 		if (D < Gap) { Gap = D; Closest = Z; }
 	};
-	if (TerrainN > 0) Try(TerrainHeightAt(P));
+	if (TerrainN > 0) Try(TerrainHeightAt(P), false);
 	for (auto It = StandCells.CreateConstKeyIterator(FIntPoint(FMath::FloorToInt(P.X / CellM), FMath::FloorToInt(P.Y / CellM))); It; ++It)
 	{
 		const FStandTriangle& T = StandTriangles[It.Value()];
@@ -766,7 +767,7 @@ double FOsdsTileBuild::StandingHeightAt(const FVector2d& PointM, double NearM) c
 		const double Px = P.X - T.A.X, Py = P.Y - T.A.Y;
 		const double U = (Px * Acy - Py * Acx) / Det, V = (Abx * Py - Aby * Px) / Det;
 		if (U < -1e-4 || V < -1e-4 || U + V > 1.0001) continue;
-		Try(T.A.Z + U * (T.B.Z - T.A.Z) + V * (T.C.Z - T.A.Z));
+		Try(T.A.Z + U * (T.B.Z - T.A.Z) + V * (T.C.Z - T.A.Z), T.bRoad);
 	}
 	return Top > -1e8 ? Top : Closest;
 }
@@ -817,13 +818,69 @@ namespace OsdsTileBuilder
 		const int32 X = FMath::Min(static_cast<int32>(Gx), N - 1), Y = FMath::Min(static_cast<int32>(Gy), N - 1), I = Y * Stride + X;
 		auto G = [&](int32 K) { return static_cast<double>(B.NaturalHeights[K]); };
 		const double Natural = FMath::Lerp(FMath::Lerp(G(I), G(I + 1), Gx - X), FMath::Lerp(G(I + Stride), G(I + Stride + 1), Gx - X), Gy - Y);
+		double ShelfZ = 0.0, ShelfW = 0.0;
+		if (B.Roads.OvalShelfAt(P, ShelfZ, ShelfW)) { OutZ = Natural; return true; } // the shelf is in the source ground (ShelveOval)
 		// As the ground pass shapes it beside the racing ribbon, whose top edge the bundled surface is.
 		const FOsdsTransition& Row = OsdsTransitions::Get(EOsdsTransition::TrackRunoff);
 		const double Reach = SectionReach(Row, Half + RuralShoulderM, Cell), D = FMath::Max(Past - RuralShoulderM, 0.0);
 		OutZ = Natural;
 		if (D < Reach) OutZ = FMath::Lerp(RuralSection(D, EdgeZ - RuralShoulderDropM - OuterGapM, Natural, Row), Natural, SectionEndWeight(D, Reach));
-		double ShelfZ = 0.0, ShelfW = 0.0;
-		if (B.Roads.OvalShelfAt(P, ShelfZ, ShelfW)) OutZ = FMath::Lerp(OutZ, ShelfZ - OuterGapM, ShelfW);
+		return true;
+	}
+
+	/** Cells along a side of the fine terrain grid. */
+	int32 FineCells(const FOsdsTileData& Data, double Side)
+	{
+		return Data.Grid * FMath::Max(1, FMath::RoundToInt(Side / Data.Grid / FineCellTargetM));
+	}
+
+	bool ShelveOval(const FOsdsTileData& Source, double Side, FOsdsTileData& Out)
+	{
+		if (!OsdsTracks::OvalShelfOn() || !Source.IsValid() || Side <= 0.0) return false;
+		const double Started = FPlatformTime::Seconds();
+		double Lon = 0.0, Lat = 0.0;
+		OsdsGeo::TileToLonLat(FVector2d(Source.Id.X + 0.5, Source.Id.Y + 0.5), Lon, Lat);
+		const FOsdsTrack* Track = OsdsTracks::Near(Lon, Lat); // the oval FOsdsRoadNetwork::Build takes for this tile
+		FOsdsTrackFrame Frame;
+		if (!Track || !Track->bBanked || !OsdsTracks::MakeFrame(*Track, Source.Id, Side, Frame)) return false;
+		const double Reach = OsdsTracks::ShelfReachM(Frame);
+		if (!Frame.Bounds.ExpandBy(Reach).Intersect(FBox2d(FVector2d::ZeroVector, FVector2d(Side, Side)))) return false;
+		const TSharedPtr<const FOsdsTrackSurface> Surface = OsdsTracks::SurfaceFor(Frame);
+		if (!Surface.IsValid()) return false;
+		// On the fine grid: a source cell is 8 to 17 m, wider than the level strip. The same heights between its points as before.
+		const int32 N = FineCells(Source, Side), Stride = N + 1;
+		constexpr int32 Block = 8; // cells looked at together: most of a tile is far from the wall
+		const double Cell = Side / N;
+		TArray<float> Heights;
+		int32 Raised = 0;
+		for (int32 Bj = 0; Bj <= N; Bj += Block)
+		for (int32 Bi = 0; Bi <= N; Bi += Block)
+		{
+			const int32 I1 = FMath::Min(Bi + Block, Stride), J1 = FMath::Min(Bj + Block, Stride);
+			double Dist = 0.0;
+			FVector2d Out2;
+			if (!Frame.Nearest(FVector2d(Bi + I1 - 1, Bj + J1 - 1) * (0.5 * Cell), Dist, Out2) || Dist > Reach + 0.75 * Block * Cell) continue;
+			for (int32 j = Bj; j < J1; ++j)
+			for (int32 i = Bi; i < I1; ++i)
+			{
+				const double Ground = Source.HeightAtUnit(FVector2d(static_cast<double>(i) / N, static_cast<double>(j) / N));
+				double Z = 0.0;
+				if (!OsdsTracks::ShelfGroundAt(Frame, *Surface, FVector2d(i, j) * Cell, Ground, Z)) continue;
+				if (Heights.IsEmpty())
+				{
+					Heights.SetNumUninitialized(Stride * Stride);
+					for (int32 y = 0; y <= N; ++y)
+					for (int32 x = 0; x <= N; ++x) Heights[y * Stride + x] = static_cast<float>(Source.HeightAtUnit(FVector2d(static_cast<double>(x) / N, static_cast<double>(y) / N)));
+				}
+				Heights[j * Stride + i] = static_cast<float>(Z);
+				++Raised;
+			}
+		}
+		if (!Raised) return false;
+		Out = Source;
+		Out.Grid = N;
+		Out.Heights = MoveTemp(Heights);
+		UE_LOG(LogTemp, Display, TEXT("OSDS tile %s: the ground outside %s's wall is level with its top edge: %d points, %.1f ms"), *OsdsTileName(Source.Id), *Track->Id, Raised, (FPlatformTime::Seconds() - Started) * 1000.0);
 		return true;
 	}
 
@@ -1053,9 +1110,12 @@ namespace OsdsTileBuilder
 		return Out;
 	}
 
-	TSharedRef<FOsdsTileBuild> Build(const FOsdsTileData& Data, double TileSizeM, const TArray<FOsdsSeamEnd>& NeighbourEnds, const FOsdsAerialImage* Aerial, const FOsdsAerialImage* RoofPhoto)
+	TSharedRef<FOsdsTileBuild> Build(const FOsdsTileData& Source, double TileSizeM, const TArray<FOsdsSeamEnd>& NeighbourEnds, const FOsdsAerialImage* Aerial, const FOsdsAerialImage* RoofPhoto)
 	{
 		const double Started = FPlatformTime::Seconds();
+		// Beside a banked oval the source ground itself is raised to its wall, before a road, a building or a stand reads it.
+		FOsdsTileData Shelved;
+		const FOsdsTileData& Data = ShelveOval(Source, TileSizeM, Shelved) ? Shelved : Source;
 		TSharedRef<FOsdsTileBuild> Out = MakeShared<FOsdsTileBuild>();
 		FOsdsTileBuild& B = *Out;
 		B.Tile = Data.Id;
@@ -1106,7 +1166,7 @@ namespace OsdsTileBuilder
 			// surface stays 5 cm over that shared ground, lifted on a 15 m ease along the road. Not at a
 			// road's own seam ends (their contract) and not where another road joins or crosses within
 			// 2 m (the junction made the two one surface: lifting one apart broke a Miami crossing).
-			const int32 SeamN = Data.Grid * FMath::Max(1, FMath::RoundToInt(Side / Data.Grid / FineCellTargetM));
+			const int32 SeamN = FineCells(Data, Side);
 			const double Band = 1.5 * Side / FMath::Max(SeamN, 1);
 			for (int32 r = 0; r < B.Roads.Ribbons.Num(); ++r)
 			{
@@ -1184,8 +1244,7 @@ namespace OsdsTileBuilder
 		}
 
 		// ---------------------------------------------------------------- terrain grid
-		const int32 Upsample = FMath::Max(1, FMath::RoundToInt(Side / Data.Grid / FineCellTargetM));
-		const int32 N = Data.Grid * Upsample;
+		const int32 N = FineCells(Data, Side);
 		const double Cell = Side / N;
 		B.TerrainN = N;
 		const int32 Stride = N + 1;
@@ -1362,6 +1421,10 @@ namespace OsdsTileBuilder
 			double BestWeight = 0.0, BestTarget = H;
 
 			const double Natural = H;
+			// Outside a banked oval's top edge the source ground is the oval's shelf already (ShelveOval): the track's own
+			// run-off shapes nothing there. Another road's ground still does, and no ground stands over a road (the caps below).
+			double ShelfZ = 0.0, ShelfW = 0.0;
+			const bool bShelf = Roads.OvalShelfAt(P, ShelfZ, ShelfW);
 			double SectionDist = TNumericLimits<double>::Max(), SectionTarget = H;
 			auto Consider = [&](double AbsL, double HalfW, double Outer, double Lowest, double OuterH, double Along, const FOsdsTransition* Transition = nullptr, bool bUnpaved = false)
 			{
@@ -1457,7 +1520,7 @@ namespace OsdsTileBuilder
 					const double Lowest = FMath::Min(Roads.LowestSurface(Seg.Key, Seg.Value), Roads.LowestSurface(Seg.Key, Seg.Value + 1));
 					const bool bRural = !Ribbon.bService && Ribbon.Sides[SideIndex].Edge.IsValidIndex(Seg.Value)
 						&& Ribbon.Sides[SideIndex].Edge[Seg.Value] == EOsdsRoadEdge::Rural && !Ribbon.Sides[SideIndex].Cut[Seg.Value];
-					Consider(FMath::Abs(Hit.Lateral), Hit.HalfW, Outer, Lowest, OuterH, Along,
+					if (!(bShelf && Ribbon.bTrack && FMath::Abs(Hit.Lateral) > Outer)) Consider(FMath::Abs(Hit.Lateral), Hit.HalfW, Outer, Lowest, OuterH, Along,
 						bRural ? &OsdsTransitions::Get(OsdsTransitions::For(EOsdsRoadEdge::Rural, Ribbon)) : nullptr, Ribbon.bUnpaved);
 					if (Along <= 0.0 && FMath::Abs(Hit.Along) <= 1.2)
 					{
@@ -1488,16 +1551,7 @@ namespace OsdsTileBuilder
 				H = FMath::Lerp(H, ApronZ - ApronUnderM, ApronW);
 				if (ApronW >= 0.5) { UnderRoad[K] = true; EdgeCap = TNumericLimits<double>::Max(); }
 			}
-			// Outside its top edge the ground holds that height under the wall and the walkway and eases down behind the
-			// stands' front. The run-off section alone ends about 11 m out, where the road search ends, and dropped (or
-			// climbed) the bank's whole height in its last few metres: folded dark ground between Bristol's wall and
-			// stands. Another road's own ground keeps its height, and no ground stands over a road (the caps below).
-			double ShelfZ = 0.0, ShelfW = 0.0;
-			if (!bApron && !bInside && Roads.OvalShelfAt(P, ShelfZ, ShelfW))
-			{
-				H = FMath::Lerp(H, ShelfZ - OuterGapM, ShelfW);
-				if (ShelfW >= 0.5) UnderRoad[K] = true; // no bank is cut back into it
-			}
+			if (bShelf && ShelfW >= 0.5) UnderRoad[K] = true; // no bank is cut back into the shelf from under the track
 			H = FMath::Min(H, RoadCap);
 			// The lower lane wins where two carriageways' footprints overlap within a cell (a motorway's
 			// two directions at different heights, a ramp, a driveway): ground over a lane stops a car,
@@ -2150,15 +2204,16 @@ namespace OsdsTileBuilder
 		// ---------------------------------------------------------------- buildings, palms, street lights
 		// Recipes by region on footprints and heights from the tile (OpenStreetMap / Overture),
 		// palms on the lawns where coconut palms grow, lights behind the curbs (OsdsTileDetail).
+		auto Sample = [&](const FCoverage& Coverage, const FVector2d& P)
+		{
+			const int32 X = FMath::Clamp(FMath::FloorToInt(P.X / Side * Coverage.Size), 0, Coverage.Size - 1);
+			const int32 Y = FMath::Clamp(FMath::FloorToInt(P.Y / Side * Coverage.Size), 0, Coverage.Size - 1);
+			return Coverage.Bits[Y * Coverage.Size + X] != 0;
+		};
+		TSharedPtr<const OsdsTileDetail::FGroundPlan> Plan; // who owns the ground: every generator below asks it
 		{
 			double Lon = 0.0, Lat = 0.0;
 			OsdsGeo::TileToLonLat(FVector2d(Data.Id.X + 0.5, Data.Id.Y + 0.5), Lon, Lat);
-			auto Sample = [&](const FCoverage& Coverage, const FVector2d& P)
-			{
-				const int32 X = FMath::Clamp(FMath::FloorToInt(P.X / Side * Coverage.Size), 0, Coverage.Size - 1);
-				const int32 Y = FMath::Clamp(FMath::FloorToInt(P.Y / Side * Coverage.Size), 0, Coverage.Size - 1);
-				return Coverage.Bits[Y * Coverage.Size + X] != 0;
-			};
 			// The context record of every 32 m of road, before any generator reads it (OsdsCellContext).
 			FOsdsRoadside Roadside;
 			const bool bRoadside = OsdsRoadsideData::ForTile(Data.Id, Roadside);
@@ -2175,6 +2230,10 @@ namespace OsdsTileBuilder
 				[&](const FVector2d& P) { return Sample(Water, P); },
 				B.Context.Get(), Aerial, RoofPhoto, bWeb ? &Web : nullptr };
 			OsdsTileDetail::BuildBuildings(Context);
+			// The homes' driveways are laid out before anything stands beside a street, so nothing is put in their way.
+			OsdsStreetFurniture::PlanDrives(Context);
+			Plan = OsdsTileDetail::GroundPlan(Context);
+			Context.Plan = Plan;
 			OsdsTileDetail::BuildPalms(Context);
 			OsdsTileDetail::BuildStreetLights(Context);
 			OsdsTileDetail::BuildCarlaVerges(Context);
@@ -2628,7 +2687,7 @@ namespace OsdsTileBuilder
 						const FVector2d Cq = FMath::Lerp(Q0.C, Q1.C, Tq);
 						const FVector2d Rq = FMath::Lerp(Q0.R, Q1.R, Tq).GetSafeNormal();
 						const FVector2d Spot = Cq + Rq * (Sgn * OutQ);
-						if (!B.Roads.CanStandAt(Spot) || OsdsTileDetail::IsInsideBuilding(Data, Side, Spot)) continue;
+						if (!Plan->MayStand(Spot)) continue;
 						const double EdgeZ = FMath::Lerp(Q0.Height(HalfWq * Sgn), Q1.Height(HalfWq * Sgn), Tq) + (bKerb ? -OsdsRoadSection::GutterDropM + OsdsRoadSection::CurbFaceM : 0.0);
 						const double StandZ = B.StandingHeightAt(Spot, EdgeZ);
 						if (!OsdsStanding::CanPlant(StandZ, EdgeZ)) continue;
@@ -2657,6 +2716,7 @@ namespace OsdsTileBuilder
 			}
 		}
 
+		Plan->Log();
 		B.DropStandingIndex();
 
 		// What the tyres stand on, per face (before the drawn mesh: a road the map calls concrete is drawn as concrete).

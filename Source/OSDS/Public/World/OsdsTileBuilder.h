@@ -434,6 +434,8 @@ struct OSDS_API FOsdsTileBuild
 	TArray<FOsdsStreetPiece> StreetPieces;
 	/** Small outlines BuildBuildings left without walls (osds.World.StreetBoxes). */
 	TArray<FOsdsOpenOutline> OpenOutlines;
+	/** The homes' driveways (OsdsStreetFurniture::PlanDrives), from the kerb to the wall. */
+	TArray<FOsdsOpenOutline> Drives;
 	/** The middle of every door in a building's street wall (OsdsTileDetail::BuildBuildings), tile metres. */
 	TArray<FVector2d> DoorsM;
 
@@ -475,8 +477,9 @@ struct OSDS_API FOsdsTileBuild
 	 * The one height a thing may stand on (signs, mailboxes, lamps, hydrants): the top of the ground as drawn at P,
 	 * terrain, walk or road, looked for near NearM (so a bridge overhead or a road below is not taken for the ground).
 	 * Valid once the terrain, road and walk meshes are built. NearM is what the caller expects from the road's profile.
+	 * bOutRoad: whether that top is a road's own face (a carriageway, a junction's corner, a paved shoulder).
 	 */
-	double StandingHeightAt(const FVector2d& P, double NearM) const;
+	double StandingHeightAt(const FVector2d& P, double NearM, bool* bOutRoad = nullptr) const;
 	/** Frees its lookup once everything stands (about 2 MB a tile, estimate). */
 	void DropStandingIndex() { StandTriangles.Empty(); StandCells.Empty(); bStandReady = false; }
 
@@ -500,7 +503,7 @@ private:
 	TArray<FBuildingFootprint> BuildingFootprints;
 	TMultiMap<FIntPoint, int32> BuildingCells;
 	/** Up-facing road and walk triangles by 4 m cell, filled on the first StandingHeightAt (the build's own thread). */
-	struct FStandTriangle { FVector3f A, B, C; };
+	struct FStandTriangle { FVector3f A, B, C; bool bRoad; };
 	mutable TArray<FStandTriangle> StandTriangles;
 	mutable TMultiMap<FIntPoint, int32> StandCells;
 	mutable bool bStandReady = false;
@@ -528,9 +531,14 @@ namespace OsdsTileBuilder
 	OSDS_API TArray<FOsdsSeamEnd> NeighbourContracts(const FIntPoint& Tile, double TileSizeM, TFunctionRef<const FOsdsTileBuild*(const FIntPoint&)> Find);
 
 	/**
-	 * Outside a banked oval's top edge: the height the oval's run-off (and its
-	 * shelf, where that is on) gives at P. The drawn ground dips to the source ground at a tile's edge; what is built across
-	 * it (a grandstand) takes this instead. Only the bundled surface, the Transition row and the shared source ground
+	 * A tile beside a banked oval with the oval's shelf laid in its source ground (OsdsTracks::ShelfGroundAt), on the fine
+	 * terrain grid. False (Out untouched) where there is none, or with osds.World.OvalShelf 0. Build starts with it.
+	 */
+	OSDS_API bool ShelveOval(const FOsdsTileData& Source, double TileSizeM, FOsdsTileData& Out);
+
+	/**
+	 * Outside a banked oval's top edge: the height the oval's shelf gives at P, or its run-off where that is off. Without
+	 * the shelf the drawn ground dips to the source ground at a tile's edge; what is built across it (a grandstand) takes this instead. Only the bundled surface, the Transition row and the shared source ground
 	 * are read, so both tiles of a Seam get the same. False elsewhere.
 	 */
 	OSDS_API bool SeamRunOffAt(const FOsdsTileBuild& B, const FVector2d& P, double& OutZ);

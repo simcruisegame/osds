@@ -147,6 +147,7 @@ namespace
 		FOsdsTileBuild& B = X.B;
 		const FOsdsRoadNetwork& Roads = B.Roads;
 		if (OsdsTileDetail::StyleForPlace(X.LatDeg, X.LonDeg) == OsdsTileDetail::EBuildingStyle::MiamiBeachDeco) return;
+		const TSharedRef<const OsdsTileDetail::FGroundPlan> Plan = OsdsTileDetail::GroundPlan(X);
 		const bool bCore = IsUrbanCore(X.Data);
 		FWriter Solid{ B.Layer(EOsdsTileLayer::Props) };
 		FWriter Seen{ B.Layer(EOsdsTileLayer::Scenery) };
@@ -196,7 +197,7 @@ namespace
 					Pole.P = FMath::Lerp(A.C, Bs.C, T) + Rn * (HalfW + Behind);
 					Pole.Along = FMath::Lerp(A.T, Bs.T, T).GetSafeNormal();
 					if (Pole.P.X < 0.0 || Pole.P.Y < 0.0 || Pole.P.X > X.Side || Pole.P.Y > X.Side) continue;
-					if (!Roads.CanStandAt(Pole.P) || OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, Pole.P) || (X.IsWater && X.IsWater(Pole.P))) continue;
+					if (!Plan->MayStand(Pole.P)) continue;
 					const double Road = FMath::Lerp(A.Height(HalfW * Sgn), Bs.Height(HalfW * Sgn), T);
 					Pole.Foot = GroundAt(X, Pole.P);
 					// A cutting or a drop beside the road: no pole there (estimate: 2.5 m).
@@ -303,6 +304,7 @@ namespace
 		const FOsdsRoadNetwork& Roads = X.B.Roads;
 		const FOsdsTrack* Track = OsdsTracks::Near(X.LonDeg, X.LatDeg);
 		if (!Track || Track->bMapped || !Track->IsRaceway()) return;
+		const TSharedRef<const OsdsTileDetail::FGroundPlan> Plan = OsdsTileDetail::GroundPlan(X);
 		const FVector2d Origin(X.Data.Id.X, X.Data.Id.Y);
 		const FVector2d StartM = (OsdsGeo::LonLatToTile(Track->StartLon, Track->StartLat) - Origin) * X.Side;
 		const FVector2d CentreM = (OsdsGeo::LonLatToTile(Track->CentreLon, Track->CentreLat) - Origin) * X.Side;
@@ -342,7 +344,7 @@ namespace
 				{
 					const FVector2d P = A.C + A.R * (Sign * (A.HalfW + Off));
 					FOsdsRoadHit Hit;
-					bClear &= !Roads.FindCarriageway(P, Hit, INDEX_NONE) && !OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, P) && !(X.IsWater && X.IsWater(P));
+					bClear &= !Roads.FindCarriageway(P, Hit, INDEX_NONE) && !Plan->Walls().Contains(P) && !(X.IsWater && X.IsWater(P));
 				}
 				Fits[i] = bClear;
 			}
@@ -451,7 +453,7 @@ namespace
 				{
 					const double T = (S - A.S) / FMath::Max(C.S - A.S, 1e-6);
 					const FVector2d P = FMath::Lerp(A.C, C.C, T) + A.R * (Sign * (A.HalfW + 5.0));
-					if (P.X < 0.0 || P.Y < 0.0 || P.X > X.Side || P.Y > X.Side || !Roads.CanStandAt(P) || OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, P)) continue;
+					if (P.X < 0.0 || P.Y < 0.0 || P.X > X.Side || P.Y > X.Side || !Plan->MayStand(P, 0.3, OsdsTileDetail::FGroundPlan::OnParking)) continue;
 					const double Foot = GroundAt(X, P) - 0.4, Top = Edge + 27.0;
 					Solid.Tube(At(P, Foot), At(P, Top), 0.3, 0.16, 8, Rgb(158, 162, 164), Kind::Metal);
 					// Three rows of lamps on a frame, tipped at the track.
@@ -570,6 +572,7 @@ namespace
 		const bool bRaceway = Near && !Near->bMapped && Near->IsRaceway();
 		FWriter Solid{ B.Layer(EOsdsTileLayer::Props) };
 		FWriter Seen{ B.Layer(EOsdsTileLayer::Scenery) };
+		const TSharedRef<const OsdsTileDetail::FGroundPlan> Plan = OsdsTileDetail::GroundPlan(X);
 		auto Free = [&](const FVector2d& P)
 		{
 			FOsdsRoadHit Hit;
@@ -579,8 +582,7 @@ namespace
 				const FVector2d Q = P + FVector2d(FMath::Cos(k * UE_DOUBLE_PI / 4.0), FMath::Sin(k * UE_DOUBLE_PI / 4.0)) * 1.8;
 				if (!Roads.CanStandAt(Q) || Roads.FindCarriageway(Q, Hit, INDEX_NONE)) return false;
 			}
-			return P.X > 1.0 && P.Y > 1.0 && P.X < X.Side - 1.0 && P.Y < X.Side - 1.0 && Roads.CanStandAt(P) && !Roads.FindCarriageway(P, Hit, INDEX_NONE)
-				&& !OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, P) && !(X.IsWater && X.IsWater(P)) && !(X.IsPavedPath && X.IsPavedPath(P));
+			return !Roads.FindCarriageway(P, Hit, INDEX_NONE) && Plan->MayStand(P, 0.3, OsdsTileDetail::FGroundPlan::OnParking | OsdsTileDetail::FGroundPlan::OffPath);
 		};
 		// Nothing solid beside the racing surface (osds.Track.Clear): trailers stood 12 m from its edge at COTA.
 		const bool bClear = OsdsTrackVenue::ClearOn();
