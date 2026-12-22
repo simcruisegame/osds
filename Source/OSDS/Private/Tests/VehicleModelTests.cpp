@@ -915,6 +915,158 @@ bool FOsdsVehicleModelShiftMapTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+namespace
+{
+	/** Every car file with a gearbox to change. */
+	TArray<FOsdsCarDefinition> OsdsGearedCars(FAutomationTestBase& Test)
+	{
+		TArray<FOsdsCarDefinition> Cars;
+		for (const TCHAR* CarId : { TEXT("audittt"), TEXT("camaro87"), TEXT("crv25"), TEXT("formulacar"), TEXT("gt1"), TEXT("meridian_z"),
+			TEXT("mini15s"), TEXT("mustang65"), TEXT("nb1999"), TEXT("nb2001"), TEXT("nb2001_lowered"), TEXT("nextgenstock"), TEXT("odyssey18"),
+			TEXT("ovalcar"), TEXT("porsche992"), TEXT("prototype"), TEXT("stockcar") })
+		{
+			FOsdsCarDefinition Car;
+			if (OsdsLoadBenchCar(Test, CarId, Car) && Car.ForwardGearRatios.Num() > 1) Cars.Add(Car);
+		}
+		return Cars;
+	}
+
+	/** The automatic's rules as FOsdsVehicleSim::Step runs them, on a car whose road speed is given (tyres not slipping). */
+	struct FOsdsShiftBox
+	{
+		static constexpr double Dt = 1.0 / 60.0;
+		const FOsdsCarDefinition& Car;
+		int32 Gear = 0, LastDirection = 0, Ups = 0, Downs = 0, Reversals = 0, LowestGear = 100;
+		double SinceShiftS = 100.0, Held = 0.0;
+
+		explicit FOsdsShiftBox(const FOsdsCarDefinition& InCar) : Car(InCar) {}
+
+		void ResetCounts() { Ups = Downs = Reversals = 0; LowestGear = Gear; LastDirection = 0; }
+
+		void Step(double SpeedMps, double Pedal, double LateralG = 0.0)
+		{
+			SinceShiftS += Dt;
+			Held = OsdsDynamics::StepHeldPedal(Held, Pedal, Dt);
+			if (SinceShiftS < Car.GearShiftDurationS) return;
+			const double WheelOmega = SpeedMps / Car.TireFreeRadiusM() * Car.ForwardGearRatios[Gear] * Car.FinalDriveRatio;
+			const double Rpm = WheelOmega * 60.0 / UE_DOUBLE_TWO_PI;
+			const int32 Direction = OsdsDynamics::SelectAutomaticGear(Car, Gear, Rpm, WheelOmega, Pedal, false, LateralG, Held) - Gear;
+			if (Direction == 0 || OsdsDynamics::IsShiftTooSoon(Car, Direction, LastDirection, SinceShiftS, Rpm, Pedal, false)) return;
+			(Direction > 0 ? Ups : Downs) += 1;
+			if (Direction == -LastDirection) ++Reversals;
+			Gear += Direction;
+			LowestGear = FMath::Min(LowestGear, Gear);
+			LastDirection = Direction;
+			SinceShiftS = 0.0;
+		}
+
+		void Hold(double Seconds, double SpeedMps, double Pedal)
+		{
+			for (int32 i = 0; i < FMath::RoundToInt32(Seconds / Dt); ++i) Step(SpeedMps, Pedal);
+		}
+	};
+
+	/** The speeds (m/s) to try: up to the change-up point in top, at most 60. */
+	double OsdsShiftTestTopMps(const FOsdsCarDefinition& Car)
+	{
+		return FMath::Min(60.0, Car.AutomaticUpshiftSpeedRpm * UE_DOUBLE_TWO_PI / 60.0 * Car.TireFreeRadiusM() / (Car.ForwardGearRatios.Last() * Car.FinalDriveRatio));
+	}
+}
+
+// A steady speed with a foot that trembles by 8 % of the pedal: the box settles in one gear and stays there.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsVehicleModelShiftSteadyTest, "OSDS.Vehicle.Model.ShiftSteady", VehicleTestFlags)
+bool FOsdsVehicleModelShiftSteadyTest::RunTest(const FString& Parameters)
+{
+	if (!TestTrue(TEXT("osds.Vehicle.SteadyShifts is on"), OsdsDynamics::SteadyShiftsOn())) return false;
+	for (const FOsdsCarDefinition& Car : OsdsGearedCars(*this))
+	{
+		int32 Most = 0, Total = 0;
+		for (double Speed = 4.0; Speed < OsdsShiftTestTopMps(Car); Speed += 4.0)
+		{
+			for (const double Pedal : { 0.15, 0.3, 0.45, 0.6, 0.75, 0.85 })
+			{
+				FOsdsShiftBox Box(Car);
+				Box.Hold(14.0, Speed, Pedal);
+				Box.ResetCounts();
+				for (int32 i = 0; i < 1200; ++i) Box.Step(Speed, Pedal + 0.08 * FMath::Sin(UE_DOUBLE_TWO_PI * i * FOsdsShiftBox::Dt / 2.6));
+				const int32 Changes = Box.Ups + Box.Downs;
+				Most = FMath::Max(Most, Changes);
+				Total += Changes;
+				TestTrue(FString::Printf(TEXT("%s at %.0f m/s, pedal %.2f +/- 0.08: no change back (%d), at most 2 changes in 20 s (%d)"),
+					*Car.Id, Speed, Pedal, Box.Reversals, Changes), Box.Reversals == 0 && Changes <= 2);
+			}
+		}
+		AddInfo(FString::Printf(TEXT("SHIFTSTEADY %s: %d changes in all, at most %d in one 20 s hold"), *Car.Id, Total, Most));
+	}
+	return true;
+}
+
+// A pedal pressed slowly to the floor at a steady speed only changes down; let up slowly it only changes up. The floor kicks down at once.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsVehicleModelShiftRampTest, "OSDS.Vehicle.Model.ShiftRamp", VehicleTestFlags)
+bool FOsdsVehicleModelShiftRampTest::RunTest(const FString& Parameters)
+{
+	if (!TestTrue(TEXT("osds.Vehicle.SteadyShifts is on"), OsdsDynamics::SteadyShiftsOn())) return false;
+	for (const FOsdsCarDefinition& Car : OsdsGearedCars(*this))
+	{
+		for (double Speed = 4.0; Speed < OsdsShiftTestTopMps(Car); Speed += 4.0)
+		{
+			FOsdsShiftBox Box(Car);
+			Box.Hold(14.0, Speed, 0.0);
+			Box.ResetCounts();
+			const int32 CruiseGear = Box.Gear;
+			for (int32 i = 0; i <= 1200; ++i) Box.Step(Speed, i / 1200.0);
+			Box.Hold(3.0, Speed, 1.0);
+			TestEqual(FString::Printf(TEXT("%s at %.0f m/s: no change up as the pedal goes down"), *Car.Id, Speed), Box.Ups, 0);
+			const int32 FloorGear = Box.Gear;
+			Box.ResetCounts();
+			for (int32 i = 1200; i >= 0; --i) Box.Step(Speed, i / 1200.0);
+			Box.Hold(3.0, Speed, 0.0);
+			TestEqual(FString::Printf(TEXT("%s at %.0f m/s: no change down as the pedal comes up"), *Car.Id, Speed), Box.Downs, 0);
+
+			// Floored from the cruise: every gear of the kickdown follows as soon as the last change is done.
+			FOsdsShiftBox Kick(Car);
+			Kick.Hold(14.0, Speed, 0.0);
+			Kick.SinceShiftS = 100.0;
+			const int32 Drops = Kick.Gear - FloorGear;
+			if (Kick.Gear == CruiseGear && Drops > 0)
+			{
+				Kick.Hold(Drops * (Car.GearShiftDurationS + 2.0 * FOsdsShiftBox::Dt), Speed, 1.0);
+				TestEqual(FString::Printf(TEXT("%s at %.0f m/s: the floor drops %d gears with no wait"), *Car.Id, Speed, Drops), Kick.Gear, FloorGear);
+			}
+		}
+	}
+	return true;
+}
+
+// The seen fault: the stock car at Kansas, speed and pedal from the drive's log (four a second, 2026-12-22). It went from
+// 4th to 1st in half a second.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsVehicleModelShiftKansasTest, "OSDS.Vehicle.Model.ShiftKansas", VehicleTestFlags)
+bool FOsdsVehicleModelShiftKansasTest::RunTest(const FString& Parameters)
+{
+	FOsdsCarDefinition Car;
+	if (!OsdsLoadBenchCar(*this, TEXT("nextgenstock"), Car)) return false;
+	const double Trigger[] = { 0.00, 0.00, 0.35, 0.75, 0.93, 0.93, 0.65, 0.47, 0.43, 0.42, 0.41, 0.41, 0.36, 0.00 };
+	const double SpeedMps[] = { 25.7, 25.5, 25.3, 25.3, 25.3, 27.0, 28.6, 29.1, 29.3, 29.3, 29.3, 29.3, 29.5, 29.0 };
+	FOsdsShiftBox Box(Car);
+	Box.Hold(14.0, 28.0, 0.0);
+	Box.Gear = 3;
+	Box.SinceShiftS = 100.0;
+	Box.ResetCounts();
+	for (int32 i = 0; i + 1 < UE_ARRAY_COUNT(Trigger); ++i)
+	{
+		for (int32 k = 0; k < 15; ++k)
+		{
+			// The pad trigger's curve (OsdsShaping::DefaultTriggerGamma).
+			const double Pedal = FMath::Pow(FMath::Lerp(Trigger[i], Trigger[i + 1], k / 15.0), 1.8);
+			Box.Step(FMath::Lerp(SpeedMps[i], SpeedMps[i + 1], k / 15.0), Pedal);
+		}
+	}
+	const int32 Changes = Box.Ups + Box.Downs;
+	AddInfo(FString::Printf(TEXT("SHIFTKANSAS %d changes, lowest gear %d"), Changes, Box.LowestGear + 1));
+	TestTrue(FString::Printf(TEXT("never below 2nd (lowest %d)"), Box.LowestGear + 1), Box.LowestGear >= 1);
+	TestTrue(FString::Printf(TEXT("at most 2 changes in 3.3 s (%d)"), Changes), Changes <= 2);
+	return true;
+}
 
 // Tyre pressure: grip follows MF-Tyre 6.1's pressure term around the placard pressure; tuning keeps it
 // in 18-40 psi and the tuned car carries it.

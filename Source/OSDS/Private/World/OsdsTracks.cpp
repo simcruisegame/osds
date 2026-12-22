@@ -274,6 +274,44 @@ const FOsdsTrack* OsdsTracks::Near(double LonDeg, double LatDeg)
 	return Best;
 }
 
+const FOsdsTrack* OsdsTracks::At(double LonDeg, double LatDeg)
+{
+	// Past the racing surface's edge: the mapped line and the curated one differ by a metre or two, and an apron (estimate).
+	constexpr double MarginM = 5.0;
+	// Two layouts over one stretch (an oval and its road course) are as near as each other: the first listed keeps it.
+	constexpr double SameLineM = 3.0;
+	const double Kx = 111320.0 * FMath::Cos(FMath::DegreesToRadians(LatDeg)), Ky = 110540.0;
+	const FOsdsTrack* Best = nullptr;
+	const FOsdsTrack* Around = nullptr;
+	double BestM = TNumericLimits<double>::Max();
+	ForEachRaceTrack([&](const FOsdsTrack& T)
+	{
+		const TArray<FVector2d>& C = T.CourseLonLat;
+		if (!T.IsRaceway() || C.Num() < 3) return;
+		if (FMath::Square((T.CentreLon - LonDeg) * Kx) + FMath::Square((T.CentreLat - LatDeg) * Ky) > FMath::Square(TrackReachM)) return;
+		double Nearest = TNumericLimits<double>::Max();
+		bool bInside = false;
+		for (int32 i = 0; i < C.Num(); ++i)
+		{
+			const FVector2d& P = C[i];
+			const FVector2d& Q = C[(i + 1) % C.Num()];
+			const FVector2d A((P.X - LonDeg) * Kx, (P.Y - LatDeg) * Ky), B((Q.X - LonDeg) * Kx, (Q.Y - LatDeg) * Ky);
+			Nearest = FMath::Min(Nearest, FMath::ClosestPointOnSegment2D(FVector2d::ZeroVector, A, B).Size());
+			if ((A.Y > 0.0) != (B.Y > 0.0) && A.X - A.Y * (B.X - A.X) / (B.Y - A.Y) > 0.0) bInside = !bInside;
+		}
+		if (Nearest <= 0.5 * (T.WidthM > 0.0 ? T.WidthM : 14.0) + MarginM)
+		{
+			if (T.Id == Chosen()) Nearest = -1.0e6;
+			if (Nearest < BestM - SameLineM || !Best) { BestM = Nearest; Best = &T; }
+		}
+		else if (bInside && T.Kind == EOsdsTrackKind::Oval && !Around)
+		{
+			Around = &T;
+		}
+	});
+	return Best ? Best : Around;
+}
+
 namespace
 {
 	FString& ChosenTrackId()

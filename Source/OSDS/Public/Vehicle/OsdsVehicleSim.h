@@ -210,6 +210,8 @@ struct FOsdsVehicleSimState
 	 *  other way within 2 s (no hunting). */
 	int32 LastShiftDirection = 0;
 	double SinceShiftS = 100.0;
+	/** The pedal as the automatic's change down reads it (OsdsDynamics::StepHeldPedal). */
+	double HeldPedal = 0.0;
 	/** How long a hand-shifted car has sat on its fuel cut with its tyres spinning, waiting to change up. */
 	double SpinHoldS = 0.0;
 	/** Steering input fraction (-1..1, + right) and the rack angle it gives. */

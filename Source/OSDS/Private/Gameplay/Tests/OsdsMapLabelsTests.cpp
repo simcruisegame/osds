@@ -8,6 +8,7 @@
 #include "World/OsdsRoadNetwork.h"
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsTileData.h"
+#include "World/OsdsTracks.h"
 
 namespace OsdsMapLabelsTest
 {
@@ -229,6 +230,84 @@ bool FOsdsMapLabelsRoadTest::RunTest(const FString& Parameters)
 
 	TestFalse(TEXT("in a field there is no road"), FindRoadHere(Sources, Origin + FVector2D(0.5 * S, 0.95 * S), FVector2D(1.0, 0.0), Here));
 	TestFalse(TEXT("no tiles, no road"), FindRoadHere(TArray<FRoadSource>(), Origin, FVector2D(1.0, 0.0), Here));
+	return true;
+}
+
+// The ribbon under the car wins, and on a race track the HUD names the track, not the pit lane beside it.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsMapLabelsTrackNameTest, "OSDS.Gameplay.MapLabels.TrackName", OsdsMapLabelsTest::Flags)
+bool FOsdsMapLabelsTrackNameTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsMapLabels;
+	auto Touch = [](const TCHAR* Name, double OffM, bool bAlong, bool bTrack, bool bPit)
+	{
+		FRoadTouch T;
+		T.Name = Name;
+		T.OffM = OffM;
+		T.bAlong = bAlong;
+		T.bTrack = bTrack;
+		T.bPit = bPit;
+		return T;
+	};
+	// Each pair in both orders: the answer is the rule's, not the tile's.
+	auto Pick = [this](const TCHAR* What, const FRoadTouch& A, const FRoadTouch& B, FRoadHere& Out)
+	{
+		FRoadHere Other;
+		const bool bFirst = PickRoadHere({ A, B }, Out), bSecond = PickRoadHere({ B, A }, Other);
+		TestTrue(FString::Printf(TEXT("%s: the same in both orders"), What), bFirst == bSecond && Out.Name == Other.Name && Out.bOnTrack == Other.bOnTrack);
+		return bFirst;
+	};
+	FRoadHere Here;
+	const FRoadTouch Pit = Touch(TEXT("Pit Road"), 0.0, true, true, true);
+	TestTrue(TEXT("unnamed track beside a pit lane"), Pick(TEXT("beside"), Touch(TEXT(""), 0.0, true, true, false), Touch(TEXT("Pit Road"), 1.5, true, true, true), Here));
+	TestTrue(TEXT("is the track"), Here.bOnTrack && Here.Name.IsEmpty());
+	TestTrue(TEXT("unnamed track over a pit lane"), Pick(TEXT("over"), Touch(TEXT(""), 0.0, true, true, false), Pit, Here));
+	TestTrue(TEXT("is the track too"), Here.bOnTrack && Here.Name.IsEmpty());
+	TestTrue(TEXT("named track over a pit lane, the car turned"), Pick(TEXT("turned"), Touch(TEXT("Speedway"), 0.0, false, true, false), Pit, Here));
+	TestEqual(TEXT("is the track by name"), Here.Name, FString(TEXT("Speedway")));
+	TestTrue(TEXT("in the pit lane"), Pick(TEXT("pit"), Pit, Touch(TEXT("Speedway"), 2.0, true, true, false), Here));
+	TestTrue(TEXT("the pit lane keeps its name"), !Here.bOnTrack && Here.Name == TEXT("Pit Road"));
+	TestTrue(TEXT("on a street beside another"), Pick(TEXT("street"), Touch(TEXT("Main Street"), 0.0, false, false, false), Touch(TEXT("Side Street"), 1.0, true, false, false), Here));
+	TestEqual(TEXT("the street under the car"), Here.Name, FString(TEXT("Main Street")));
+	TestFalse(TEXT("an unnamed road under the car takes no neighbour's name"), Pick(TEXT("unnamed"), Touch(TEXT(""), 0.0, true, false, false), Touch(TEXT("Side Street"), 1.0, true, false, false), Here));
+
+	// Every curated raceway, all round its course: its own name, or that of the layout it shares the stretch with.
+	const FString Before = OsdsTracks::Chosen();
+	for (const FOsdsTrack& Track : OsdsTracks::All())
+	{
+		if (!Track.IsRaceway() || Track.CourseLonLat.Num() < 3) continue;
+		OsdsTracks::SetChosen(Track.Id);
+		int32 Wrong = 0, Nameless = 0;
+		for (int32 i = 0; i < Track.CourseLonLat.Num(); ++i)
+		{
+			const FVector2d P = (Track.CourseLonLat[i] + Track.CourseLonLat[(i + 1) % Track.CourseLonLat.Num()]) * 0.5;
+			FRoadHere On;
+			On.Name = TEXT("Speedway");
+			On.bOnTrack = true;
+			OsdsTracks::SetChosen(Track.Id);
+			NameOnTrack(P.X, P.Y, On);
+			Wrong += On.Name != Track.Name;
+			OsdsTracks::SetChosen(FString());
+			On.Name.Reset();
+			NameOnTrack(P.X, P.Y, On);
+			Nameless += On.Name.IsEmpty();
+		}
+		TestEqual(FString::Printf(TEXT("%s: its full name all round, chosen"), *Track.Name), Wrong, 0);
+		TestEqual(FString::Printf(TEXT("%s: a name all round, not chosen"), *Track.Name), Nameless, 0);
+	}
+	OsdsTracks::SetChosen(FString());
+	if (const FOsdsTrack* Daytona = OsdsTracks::Find(TEXT("daytona")))
+	{
+		FRoadHere On;
+		On.bOnTrack = true;
+		NameOnTrack(Daytona->StartLon, Daytona->StartLat, On);
+		TestEqual(TEXT("Daytona's unnamed ribbons"), On.Name, FString(TEXT("Daytona International Speedway")));
+		On.Name = TEXT("Pit Road");
+		On.bOnTrack = false;
+		NameOnTrack(Daytona->StartLon, Daytona->StartLat, On);
+		TestEqual(TEXT("a pit lane keeps its name"), On.Name, FString(TEXT("Pit Road")));
+	}
+	OsdsTracks::SetChosen(Before);
+	TestNull(TEXT("no track in the open sea"), OsdsTracks::At(-60.0, 30.0));
 	return true;
 }
 

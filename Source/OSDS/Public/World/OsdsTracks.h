@@ -172,6 +172,10 @@ namespace OsdsTracks
 	/** The track whose centre is nearest (within TrackReachM), or null. */
 	OSDS_API const FOsdsTrack* Near(double LonDeg, double LatDeg);
 
+	/** The race track (curated or mapped, no street circuit) whose surface lies at a point: the chosen one, else the nearest course
+	 *  there, else the oval whose infield it is (its road course). Null away from every track. */
+	OSDS_API const FOsdsTrack* At(double LonDeg, double LatDeg);
+
 	/** The zoom-16 tiles the track's course crosses, and those within MarginM of it (run-off, wall). Empty without a course. */
 	OSDS_API TSet<FIntPoint> CourseTiles(const FOsdsTrack& Track, double MarginM = 40.0);
 
