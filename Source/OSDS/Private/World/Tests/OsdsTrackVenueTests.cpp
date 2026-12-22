@@ -1,5 +1,6 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
+#include "Algo/AnyOf.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/CommandLine.h"
@@ -77,7 +78,9 @@ namespace OsdsTrackVenueTest
 		return FIntPoint(FMath::FloorToInt(T.X), FMath::FloorToInt(T.Y));
 	}
 
-	/** With bRoads also what the card maps on and through the oval: its other layouts, its pit lane and its paddock's roads. */
+	/** With bRoads also what the card maps on and through the oval: its other layouts, its pit lane and its paddock's roads, and
+	 *  a service road to each tunnel's mouth near the outside wall (the tunnel itself is not in the tiles). The ground is level
+	 *  with the lap, so a street meets the wall at its own height. */
 	TSharedRef<FOsdsTileBuild> BuildAt(const FOsdsTrack& Track, const FIntPoint& Id, bool bRoads = false)
 	{
 		FOsdsTileData Data = TileAt(Track, Id);
@@ -87,6 +90,31 @@ namespace OsdsTrackVenueTest
 			for (const FOsdsCardFeature& F : Card->Of(TEXT("layouts"))) if (F.Shape == FOsdsCardFeature::EShape::Line) AddRaceway(Data, F.LonLat, FString(), Track.WidthM);
 			for (const FOsdsCardFeature& F : Card->Of(TEXT("pit_lane"))) if (F.Shape == FOsdsCardFeature::EShape::Line) AddRaceway(Data, F.LonLat, TEXT("Pit Lane"), OsdsTracks::PitWidthM);
 			for (const FOsdsCardFeature& F : Card->Of(TEXT("paddock_roads"))) if (F.Shape == FOsdsCardFeature::EShape::Line) AddRaceway(Data, F.LonLat, FString(), 5.0, TEXT("service"));
+			const double SideM = OsdsGeo::TileSizeMetres(OsdsGeo::TileRowLatitudeDeg(Id.Y));
+			FOsdsTrackFrame Frame;
+			if (OsdsTracks::MakeFrame(Track, Id, SideM, Frame))
+			{
+				if (const TSharedPtr<const FOsdsTrackSurface> Surface = OsdsTracks::SurfaceFor(Frame); Surface.IsValid() && Surface->IsValid())
+				{
+					double Sum = 0.0;
+					for (const double Z : Surface->CentreZ) Sum += Z;
+					Data.Heights.Init(static_cast<float>(Sum / Surface->CentreZ.Num()), (Data.Grid + 1) * (Data.Grid + 1));
+				}
+				for (const FOsdsCardFeature& F : Card->Of(TEXT("tunnels")))
+				{
+					if (F.Shape != FOsdsCardFeature::EShape::Line || F.LonLat.Num() < 2) continue;
+					for (int32 End = 0; End < 2; ++End)
+					{
+						const FVector2d Mouth = End == 0 ? F.LonLat[0] : F.LonLat.Last(), Before = End == 0 ? F.LonLat[1] : F.LonLat.Last(1);
+						const FVector2d M = OsdsGeo::LonLatToTile(Mouth.X, Mouth.Y), Way = (M - OsdsGeo::LonLatToTile(Before.X, Before.Y)).GetSafeNormal();
+						const double Past = -OsdsTracks::InFromBottomEdge(Frame, (M - FVector2d(Id.X, Id.Y)) * SideM) - Track.WidthM;
+						if (Past < 0.0 || Past > 6.0) continue;
+						FVector2d Far;
+						OsdsGeo::TileToLonLat(M + Way * (40.0 / SideM), Far.X, Far.Y);
+						AddRaceway(Data, { Mouth, Far }, FString(), 4.6, TEXT("service"));
+					}
+				}
+			}
 		}
 		return OsdsTileBuilder::Build(Data, OsdsGeo::TileSizeMetres(OsdsGeo::TileRowLatitudeDeg(Id.Y)));
 	}
@@ -271,8 +299,11 @@ bool FOsdsOvalFenceBase::CheckFences(bool bRoads)
 	for (const FOsdsTrack& Track : OsdsTracks::All())
 	{
 		if (!Track.bBanked || Track.Kind != EOsdsTrackKind::Oval || Track.LoopLonLat.Num() < 8) continue;
-		// With roads: a road course that forks off the lap (Kansas), a mapped gate (Bristol, Gateway), a pit road beside it (Daytona).
-		if (bRoads && Track.Id != TEXT("kansas") && Track.Id != TEXT("bristol") && Track.Id != TEXT("gateway") && Track.Id != TEXT("daytona")) continue;
+		// With roads: a road course that forks off the lap (Kansas), a mapped gate (Bristol, Gateway), a pit road beside it (Daytona),
+		// a road course that goes out through the wall (Michigan, at a tile's corner; New Hampshire), and tunnels whose mouths
+		// are at the wall's foot (Darlington, Indianapolis).
+		const TCHAR* WithRoads[] = { TEXT("kansas"), TEXT("bristol"), TEXT("gateway"), TEXT("daytona"), TEXT("michigan"), TEXT("newhampshire"), TEXT("darlington"), TEXT("indianapolis") };
+		if (bRoads && !Algo::AnyOf(WithRoads, [&](const TCHAR* Id) { return Track.Id == Id; })) continue;
 		TArray<FVector2d> Loop; // tile units
 		for (const FVector2d& LL : Track.LoopLonLat) Loop.Add(OsdsGeo::LonLatToTile(LL.X, LL.Y));
 		const FIntPoint Start = TileOf(Track.StartLon, Track.StartLat);
@@ -348,6 +379,8 @@ bool FOsdsOvalFenceBase::CheckFences(bool bRoads)
 		const double WallM = 0.5 * Track.WidthM + 0.8;
 		// The mapped gates (tile units): where a paddock road of the card crosses the wall's line.
 		TArray<FVector2d> Gates;
+		// The middle lines of the card's other tracks where they go out through the wall, every metre at most (tile units).
+		TArray<FVector2d> Crossing;
 		const TSharedPtr<const FOsdsTrackCard, ESPMode::ThreadSafe> Card = OsdsTrackCards::Find(Track.Id);
 		if (bRoads && Card.IsValid())
 		{
@@ -376,8 +409,41 @@ bool FOsdsOvalFenceBase::CheckFences(bool bRoads)
 					}
 				}
 			}
+			for (const FOsdsCardFeature& F : Card->Of(TEXT("layouts")))
+			{
+				TArray<FVector2d> At;
+				TArray<double> Past;
+				for (int32 i = 0; i + 1 < F.LonLat.Num() && F.Shape == FOsdsCardFeature::EShape::Line; ++i)
+				{
+					const FVector2d A = OsdsGeo::LonLatToTile(F.LonLat[i].X, F.LonLat[i].Y), B = OsdsGeo::LonLatToTile(F.LonLat[i + 1].X, F.LonLat[i + 1].Y);
+					const int32 Steps = FMath::Max(1, FMath::CeilToInt(FVector2d::Distance(A, B) * Side));
+					for (int32 k = 0; k < Steps; ++k) { At.Add(FMath::Lerp(A, B, static_cast<double>(k) / Steps)); Past.Add(PastWall(At.Last())); }
+				}
+				for (int32 i = 0; i + 1 < At.Num(); ++i)
+				{
+					if ((Past[i] <= 0.0) == (Past[i + 1] <= 0.0)) continue;
+					for (int32 j = i; j >= 0 && FMath::Abs(Past[j]) <= 0.5 * Track.WidthM; --j) Crossing.Add(At[j]);
+					for (int32 j = i + 1; j < At.Num() && FMath::Abs(Past[j]) <= 0.5 * Track.WidthM; ++j) Crossing.Add(At[j]);
+				}
+			}
 		}
-		auto AtGate = [&](const FVector2d& P) { return Gates.ContainsByPredicate([&](const FVector2d& G) { return FVector2d::Distance(G, P) * Side < 15.0; }); };
+		// On the carriageway of a track that crosses the wall, or within MoreM of it.
+		auto OnCrossing = [&](const FVector2d& P, double MoreM) { return Crossing.ContainsByPredicate([&](const FVector2d& C) { return FVector2d::Distance(C, P) * Side < 0.5 * Track.WidthM + MoreM; }); };
+		if (bRoads && (Track.Id == TEXT("michigan") || Track.Id == TEXT("newhampshire"))) TestTrue(Track.Id + TEXT(": its road course goes out through the wall"), Crossing.Num() > 0);
+		// No fence stands across a road course or a mapped gate.
+		{
+			int32 OnTrack = 0, OnGate = 0;
+			for (const TPair<FVector2d, FVector2d>& Pn : Panels)
+			{
+				const FVector2d Mid = 0.5 * (Pn.Key + Pn.Value);
+				OnTrack += OnCrossing(Mid, -0.5);
+				OnGate += Gates.ContainsByPredicate([&](const FVector2d& G) { return FVector2d::Distance(G, FMath::ClosestPointOnSegment2D(G, Pn.Key, Pn.Value)) * Side < 1.0; });
+			}
+			TestEqual(Track.Id + TEXT(": fence panels across a road course"), OnTrack, 0);
+			TestEqual(Track.Id + TEXT(": fence panels across a mapped gate"), OnGate, 0);
+		}
+		// A wall's end beside a gate; beside a crossing track, a slant puts it up to 4 m off the edge (estimate).
+		auto AtGate = [&](const FVector2d& P) { return OnCrossing(P, 4.0) || Gates.ContainsByPredicate([&](const FVector2d& G) { return FVector2d::Distance(G, P) * Side < 15.0; }); };
 		// One line of fence: every panel's end is the next one's start (a step or a notch leaves it alone), and no two panels
 		// lie on each other (two pieces of the lap that both built the wall).
 		{
@@ -448,7 +514,7 @@ bool FOsdsOvalFenceBase::CheckFences(bool bRoads)
 		for (int32 q = 1; q <= Walk.Num(); ++q)
 		{
 			const FAt &Before = Walk[(First + q - 1) % Walk.Num()], &At = Walk[(First + q) % Walk.Num()];
-			Run += FVector2d::Distance(Before.Wall, At.Wall) * Side;
+			if (!OnCrossing(At.Wall, 4.0)) Run += FVector2d::Distance(Before.Wall, At.Wall) * Side; // open where a track crosses
 			if (!At.bFence) continue;
 			if (Run > MaxGapM)
 			{
@@ -468,7 +534,7 @@ bool FOsdsOvalFenceBase::CheckFences(bool bRoads)
 		TestTrue(FString::Printf(TEXT("%s: the catch fence has no gap over %.0f m (longest %.1f m at %.6f,%.6f)"), *Track.Id, MaxGapM, Longest, Worst.Y, Worst.X), Longest <= MaxGapM);
 		if (bRoads && Track.Id == TEXT("bristol")) TestTrue(TEXT("bristol: the mapped road through the wall keeps its gate"), GatesOpen > 0);
 	}
-	TestTrue(FString::Printf(TEXT("banked ovals checked (%d)"), Ovals), Ovals >= (bRoads ? 4 : 10));
+	TestTrue(FString::Printf(TEXT("banked ovals checked (%d)"), Ovals), Ovals >= (bRoads ? 8 : 10));
 	return true;
 }
 
@@ -476,7 +542,8 @@ IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FOsdsOvalCatchFenceTest, FOsdsOvalFenceB
 bool FOsdsOvalCatchFenceTest::RunTest(const FString&) { return CheckFences(false); }
 
 // Kansas' road course starts on the lap at an angle: its corner over the outside edge took the wall, the fence and the white
-// line away in turn 1 (2026-12-22). Only a mapped road through the wall may open it.
+// line away in turn 1 (2026-12-22). Only a mapped road through the wall may open it, and one does: the wall stood across Michigan's
+// road course where the lap's tile did not hold the road outside. A road into a tunnel under the lap is no gate.
 IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FOsdsOvalFenceRoadsTest, FOsdsOvalFenceBase, "OSDS.World.Tracks.OvalCatchFenceRoads", OsdsTrackVenueTest::Flags)
 bool FOsdsOvalFenceRoadsTest::RunTest(const FString&) { return CheckFences(true); }
 

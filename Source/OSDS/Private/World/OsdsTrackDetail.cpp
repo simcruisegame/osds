@@ -4,6 +4,7 @@
 
 #include "HAL/IConsoleManager.h"
 #include "OsdsThin.h"
+#include "OsdsTrackCard.h"
 #include "OsdsTrackVenue.h"
 #include "OsdsVenueMeshes.h"
 #include "World/OsdsGeo.h"
@@ -55,6 +56,8 @@ namespace
 	constexpr double LoopLeastM = 4.0;       // less of the loop than this in a tile may give no ribbon there (estimate)
 	constexpr double GateReachM = 40.0;      // a road is followed this far from the wall to see whether it goes out through it (estimate)
 	constexpr double GateMarginM = 0.3;      // the wall ends this far beside a gate's road (estimate)
+	constexpr double GateInM = 4.0;          // a street is looked for this far inside the lap's edge; one that stops at the edge is a tunnel's mouth (estimate)
+	constexpr double GateWalkM = 20.0;       // ... at most this far straight on from its end (estimate)
 	constexpr double MitreM = 12.0;          // over this from a ribbon's end the wall turns to the lap's own way out (estimate)
 	constexpr double PokeReachM = 3.0;       // another track's corner past the lap's edge pushes the wall out by this much at most (estimate)
 	constexpr double WallEaseSlope = 0.05;   // ... and it eases back by 1 in 20 (estimate)
@@ -332,6 +335,85 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 	// the lap crosses a seam at a slant: a step where the straight line ended (Kansas' start line), and two walls, each with
 	// its posts, where that line reached further than LoopNearM (Kansas before turn 1). Both tiles share the lap's section on a seam.
 	const bool bByLap = bOval && CVarWallByLap.GetValueOnAnyThread() != 0;
+	auto PastTop = [&](const FVector2d& P) { return -OsdsTracks::InFromBottomEdge(Frame, P) - Track->WidthM; }; // metres out from the lap's top edge
+	// The other tracks of the venue's card that go through the wall (a road course): their middle lines there. The wall can stand
+	// in a tile that has none of the crossing track, or only its near side (Michigan's road course crosses at a tile's corner:
+	// the wall stood across it), but the card is the same in every tile. One on a bridge or in a tunnel crosses at another level.
+	TArray<TArray<FVector2d>> CardGates;
+	const double CardHalfM = bOval ? 0.5 * Track->WidthM : 0.0; // as FOsdsRoadNetwork builds every raceway of the venue
+	if (const TSharedPtr<const FOsdsTrackCard, ESPMode::ThreadSafe> Card = bByLap ? OsdsTrackCards::Find(Track->Id) : nullptr; Card.IsValid())
+	{
+		const FBox2d Here = FBox2d(FVector2d::ZeroVector, FVector2d(X.Side, X.Side)).ExpandBy(GateReachM);
+		for (const FOsdsCardFeature& F : Card->Of(TEXT("layouts")))
+		{
+			if (F.Shape != FOsdsCardFeature::EShape::Line || F.LonLat.Num() < 2) continue;
+			auto Same = [&](const FOsdsCardFeature& O) { return O.Id == F.Id; };
+			if (Card->Of(TEXT("tunnels")).ContainsByPredicate(Same) || Card->Of(TEXT("bridges")).ContainsByPredicate(Same)) continue;
+			TArray<FVector2d> Way;
+			for (const FVector2d& LL : F.LonLat) Way.Add((OsdsGeo::LonLatToTile(LL.X, LL.Y) - FVector2d(X.Data.Id.X, X.Data.Id.Y)) * X.Side);
+			if (!FBox2d(Way).Intersect(Here)) continue;
+			TArray<FVector2d> At;
+			TArray<double> Past;
+			for (int32 i = 0; i + 1 < Way.Num(); ++i)
+			{
+				const int32 Steps = FMath::Max(1, FMath::CeilToInt(FVector2d::Distance(Way[i], Way[i + 1]) / 2.0));
+				for (int32 k = i == 0 ? 0 : 1; k <= Steps; ++k) At.Add(FMath::Lerp(Way[i], Way[i + 1], static_cast<double>(k) / Steps));
+			}
+			for (const FVector2d& P : At) Past.Add(PastTop(P));
+			for (int32 i = 0; i + 1 < At.Num(); ++i)
+			{
+				if ((Past[i] <= 0.0) == (Past[i + 1] <= 0.0)) continue;
+				// It must go on both ways: a track that starts on the lap and only leans over its edge is no gate.
+				double Far[2] = { 0.0, 0.0 };
+				int32 From = i, To = i + 1;
+				for (int32 j = i; j >= 0 && (Past[j] <= 0.0) == (Past[i] <= 0.0); --j) Far[0] = FMath::Max(Far[0], FMath::Abs(Past[j]));
+				for (int32 j = i + 1; j < At.Num() && (Past[j] <= 0.0) == (Past[i + 1] <= 0.0); ++j) Far[1] = FMath::Max(Far[1], FMath::Abs(Past[j]));
+				if (FMath::Min(Far[0], Far[1]) < PokeReachM) continue;
+				// The stretch whose width can reach the wall.
+				auto Beside = [&](int32 j) { return Past[j] >= -CardHalfM - 2.0 && Past[j] <= CardHalfM + PokeReachM + 2.0; };
+				while (From > 0 && Beside(From)) --From;
+				while (To + 1 < At.Num() && Beside(To)) ++To;
+				CardGates.Add(TArray<FVector2d>(At.GetData() + From, To - From + 1));
+			}
+		}
+	}
+	auto OnCardGate = [&](const FVector2d& P)
+	{
+		for (const TArray<FVector2d>& G : CardGates)
+		{
+			for (int32 i = 0; i + 1 < G.Num(); ++i)
+			{
+				if (FVector2d::DistSquared(P, FMath::ClosestPointOnSegment2D(P, G[i], G[i + 1])) <= FMath::Square(CardHalfM + GateMarginM)) return true;
+			}
+		}
+		return false;
+	};
+	// Whether the map carries a street on over the lap's edge, straight on from its ribbon's end at C (the ribbon itself is cut
+	// outside). The helper drops tunnels, so the road into one just stops at its mouth, 0 to 4 m outside the lap at
+	// Darlington, Indianapolis and Gateway: the wall runs on over it.
+	auto GoesOnToLap = [&](const FVector2d& C, const FVector2d& Onward, double HalfW)
+	{
+		FVector2d In = C;
+		double Least = -0.5 * GateInM; // how far in the mapped line must come
+		for (double T = 0.5; T <= GateWalkM; T += 0.5)
+		{
+			const FVector2d P = C + Onward * T;
+			// The rows are clipped to the tile: there the line need only reach the seam.
+			if (P.X < 0.0 || P.Y < 0.0 || P.X > X.Side || P.Y > X.Side) { Least = FMath::Max(Least, PastTop(In) + 0.5); break; }
+			In = P;
+			if (PastTop(P) <= -GateInM) break;
+		}
+		for (const FOsdsRoadRow& Row : X.Data.Roads)
+		{
+			if (Row.bBridge || OsdsTracks::IsRacewayClass(Row.Class)) continue;
+			for (int32 i = 0; i + 1 < Row.Points.Num(); ++i)
+			{
+				const FVector2d Q = FMath::ClosestPointOnSegment2D(In, Row.Points[i] * X.Side, Row.Points[i + 1] * X.Side);
+				if (FVector2d::Distance(Q, In) <= HalfW + 2.0 && PastTop(Q) <= Least) return true;
+			}
+		}
+		return false;
+	};
 	// A gate: a mapped road whose own middle line goes out through the wall. A road that only leans a corner over the lap's edge
 	// (a road course that starts on the lap: Kansas turn 1), or runs beside the wall, is none.
 	auto IsGate = [&](int32 o, const FVector2d& P)
@@ -339,23 +421,29 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 		if (!Roads.Ribbons.IsValidIndex(o)) return false; // a junction's pad
 		const FOsdsRibbon& O = Roads.Ribbons[o];
 		double Near = 1e9, Far = -1e9, Across = 0.0;
-		for (const FOsdsRibbonStation& St : O.St)
+		int32 NearK = 0;
+		for (int32 k = 0; k < O.St.Num(); ++k)
 		{
+			const FOsdsRibbonStation& St = O.St[k];
 			if (FVector2d::DistSquared(St.C, P) > GateReachM * GateReachM) continue;
-			const double Past = -OsdsTracks::InFromBottomEdge(Frame, St.C) - Track->WidthM; // metres out from the lap's top edge
+			const double Past = PastTop(St.C);
 			if (Past < Near)
 			{
 				double Dist = 0.0;
 				FVector2d OutN = FVector2d::ZeroVector;
 				Frame.Nearest(St.C, Dist, OutN);
 				Near = Past;
+				NearK = k;
 				Across = FMath::Abs(FVector2d::DotProduct(St.T, OutN));
 			}
 			Far = FMath::Max(Far, Past);
 		}
 		if (O.bTrack) return Near <= 0.0 && Far >= PokeReachM;
 		// A street is cut where its last corner clears the lap's edge (FOsdsRoadNetwork), so it begins a little way out.
-		return Near <= O.St[0].HalfW + 1.5 && Far >= Near + 3.0 && Across >= 0.35;
+		if (Near > O.St[0].HalfW + 1.5 || Far < Near + 3.0 || Across < 0.35) return false;
+		const bool bFirst = NearK == 0, bLast = NearK == O.St.Num() - 1;
+		if (Near <= 0.0 || (bFirst && O.bStartOnBoundary) || (bLast && O.bEndOnBoundary)) return true; // it goes on in here, or in the next tile
+		return (bFirst || bLast) && GoesOnToLap(O.St[NearK].C, bFirst ? -O.St[NearK].T : O.St[NearK].T, O.St[NearK].HalfW);
 	};
 	// A street through a gate is cut square to itself outside the lap, so on a slant only its corner reaches the wall: its
 	// end is carried on to the lap, and the wall opens for its whole width.
@@ -368,7 +456,7 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 		for (int32 End = 0; End < 2; ++End)
 		{
 			const FOsdsRibbonStation& St = End == 0 ? O.St[0] : O.St.Last();
-			const double Past = -OsdsTracks::InFromBottomEdge(Frame, St.C) - Track->WidthM;
+			const double Past = PastTop(St.C);
 			if (Past < 0.0 || Past > St.HalfW + 1.5 || !IsGate(o, St.C)) continue;
 			GateEnds.Add({ St.C, End == 0 ? -St.T : St.T, St.R, St.HalfW, St.HC });
 		}
@@ -529,7 +617,7 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 						if (!Roads.FindCarriageway(P, Hit, r, 0.0, MIN_int32, Z, OtherLevelM, OtherLevelM) || Hit.Ribbon < 0 || !Roads.Ribbons[Hit.Ribbon].bTrack) break;
 						// The next piece of the lap only touches this one: its edge is the wall's too.
 						if (!Roads.Ribbons[Hit.Ribbon].bYieldsToOval && LoopPiece(Hit.Ribbon, Hit.Station) && FMath::Abs(Hit.Lateral) > Hit.HalfW - 0.5) break;
-						if (IsGate(Hit.Ribbon, P)) return 0.0;
+						if (OnCardGate(P) || IsGate(Hit.Ribbon, P)) return 0.0;
 						Reach = Off + WallCheckStepM;
 					}
 					return Reach;
@@ -654,6 +742,7 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 						for (const double Off : { 0.05, SaferDepthM + WallDepthM })
 						{
 							const FVector2d P = At.C + At.R * (Sign * (At.HalfW + Off));
+							if (OnCardGate(P)) return true;
 							for (const FGateEnd& G : GateEnds)
 							{
 								const double Along = FVector2d::DotProduct(P - G.C, G.Onward);
