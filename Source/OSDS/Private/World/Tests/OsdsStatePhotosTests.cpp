@@ -129,12 +129,13 @@ bool FOsdsStatePhotosFallbackTest::RunTest(const FString&)
 {
 	using namespace OsdsStatePhotos;
 	using namespace OsdsStatePhotosTests;
+	const FString Run = FGuid::NewGuid().ToString(EGuidFormats::Digits).ToLower();
 	TArray<FSource> S;
 	S.SetNum(3);
 	for (int32 i = 0; i < 3; ++i)
 	{
 		S[i].Id = FString::Printf(TEXT("s%d"), i);
-		S[i].Endpoint = FString::Printf(TEXT("https://photos%d.invalid/a"), i);
+		S[i].Endpoint = FString::Printf(TEXT("https://photos%d-%s.invalid/a"), i, *Run); // new hosts each time: a rest lasts five minutes
 		OsdsHostPause::Forget(S[i].Endpoint);
 	}
 	TArray<FString> Asked;
