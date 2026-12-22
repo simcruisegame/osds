@@ -47,6 +47,15 @@ public:
 	 * lap is the new best.
 	 */
 	bool Keep(const FOsdsLapRecord& Lap);
+	/** A start line this far from the saved one (m), or turned this much (degrees), is another line (estimates: under both, the ghost and the sectors still fit). */
+	static constexpr double SameLineM = 3.0;
+	static constexpr double SameLineDeg = 10.0;
+	/**
+	 * The track's start line, before its split lines and laps are read. Another line than the one they were
+	 * driven from (or none saved with them: a book from before 4.3) drops what counts from it: the split lines, and each lap's
+	 * sectors and path. A lap's time stays: once round is once round. True when something was dropped.
+	 */
+	bool SetStartLine(const FOsdsLapGate& Gate);
 	/** The track's split lines (two, in racing order), false when none were made yet. */
 	bool FindSplits(const FString& TrackId, TArray<FOsdsLapSplit>& Out) const;
 	void SetSplits(const FString& TrackId, const TArray<FOsdsLapSplit>& Splits);
@@ -61,5 +70,7 @@ public:
 private:
 	TArray<FOsdsLapRecord> Recs;
 	TMap<FString, TArray<FOsdsLapSplit>> SplitsByTrack;
+	/** The start line each track's split lines and laps count from. */
+	TMap<FString, FOsdsLapSplit> StartByTrack;
 	bool bPersistent = false;
 };

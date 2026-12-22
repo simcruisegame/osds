@@ -38,7 +38,7 @@ void FOsdsLapTimer::SetSplits(const TArray<FOsdsLapSplit>& InSplits)
 void FOsdsLapTimer::SetReference(const FOsdsLapReference& InRef)
 {
 	Ref = InRef.IsValid() ? InRef : FOsdsLapReference();
-	BestS = Ref.LapS;
+	BestS = FMath::Max(InRef.LapS, 0.0);  // a best with no path (the start line has moved since) is still the time to beat
 	RefSeg = 0;
 	bHasDelta = false;
 	ComputeReferenceSplits();

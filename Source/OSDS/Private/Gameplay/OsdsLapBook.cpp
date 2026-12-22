@@ -96,6 +96,32 @@ bool FOsdsLapBook::Keep(const FOsdsLapRecord& Lap)
 	return true;
 }
 
+bool FOsdsLapBook::SetStartLine(const FOsdsLapGate& Gate)
+{
+	FOsdsLapSplit Line;
+	Line.Lon = Gate.OriginLon;
+	Line.Lat = Gate.OriginLat;
+	Line.BearingDeg = Gate.BearingDeg;
+	const FOsdsLapSplit* Saved = StartByTrack.Find(Gate.TrackId);
+	if (Saved)
+	{
+		const double EastM = (Line.Lon - Saved->Lon) * 111320.0 * FMath::Cos(FMath::DegreesToRadians(Line.Lat));
+		const double NorthM = (Line.Lat - Saved->Lat) * 110574.0;
+		// The saved line stays, so that many small moves add up to one that is seen.
+		if (FVector2d(EastM, NorthM).Size() <= SameLineM && FMath::Abs(FMath::FindDeltaAngleDegrees(Saved->BearingDeg, Line.BearingDeg)) <= SameLineDeg) return false;
+	}
+	StartByTrack.Add(Gate.TrackId, Line);
+	bool bDropped = SplitsByTrack.Remove(Gate.TrackId) > 0;
+	for (FOsdsLapRecord& R : Recs)
+	{
+		if (R.TrackId != Gate.TrackId) continue;
+		for (int32 i = 0; i < 3; ++i) R.SectorS[i] = R.BestSectorS[i] = 0.0;
+		R.Trace.Reset();
+		bDropped = true;
+	}
+	return bDropped;
+}
+
 bool FOsdsLapBook::FindSplits(const FString& TrackId, TArray<FOsdsLapSplit>& Out) const
 {
 	const TArray<FOsdsLapSplit>* S = SplitsByTrack.Find(TrackId);
@@ -155,6 +181,15 @@ FString FOsdsLapBook::ToJson() const
 		Car->SetArrayField(TEXT("path"), Path);
 		TrackObject(R.TrackId)->GetObjectField(TEXT("cars"))->SetObjectField(R.CarId, Car);
 	}
+	for (const TPair<FString, FOsdsLapSplit>& Pair : StartByTrack)
+	{
+		// Only where the book holds something that counts from the line.
+		const TSharedPtr<FJsonObject>* Track = nullptr;
+		if (!Tracks->TryGetObjectField(Pair.Key, Track)) continue;
+		TArray<TSharedPtr<FJsonValue>> Line;
+		for (const double X : { Round(Pair.Value.Lat, 1.0e-7), Round(Pair.Value.Lon, 1.0e-7), Round(Pair.Value.BearingDeg, 0.01) }) Line.Add(MakeShared<FJsonValueNumber>(X));
+		(*Track)->SetArrayField(TEXT("start"), Line);
+	}
 	Root->SetObjectField(TEXT("tracks"), Tracks);
 	FString Text;
 	const TSharedRef<TJsonWriter<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>> Writer = TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Text);
@@ -170,10 +205,19 @@ bool FOsdsLapBook::FromJson(const FString& Json)
 	if (!FJsonSerializer::Deserialize(Reader, Root) || !Root.IsValid() || !Root->TryGetObjectField(TEXT("tracks"), Tracks)) return false;
 	Recs.Reset();
 	SplitsByTrack.Reset();
+	StartByTrack.Reset();
 	for (const TPair<FString, TSharedPtr<FJsonValue>>& T : (*Tracks)->Values)
 	{
 		const TSharedPtr<FJsonObject> Track = T.Value.IsValid() ? T.Value->AsObject() : nullptr;
 		if (!Track.IsValid()) continue;
+		const TArray<TSharedPtr<FJsonValue>>* Start = nullptr;
+		if (Track->TryGetArrayField(TEXT("start"), Start) && Start->Num() == 3)
+		{
+			FOsdsLapSplit& S = StartByTrack.Add(T.Key);
+			S.Lat = (*Start)[0]->AsNumber();
+			S.Lon = (*Start)[1]->AsNumber();
+			S.BearingDeg = (*Start)[2]->AsNumber();
+		}
 		const TArray<TSharedPtr<FJsonValue>>* Lines = nullptr;
 		if (Track->TryGetArrayField(TEXT("splits"), Lines) && Lines->Num() == 2)
 		{
