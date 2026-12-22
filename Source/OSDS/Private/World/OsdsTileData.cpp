@@ -217,6 +217,8 @@ namespace OsdsTileData
 			OutError = TEXT("tile.roads: missing");
 			return false;
 		}
+		TArray<int32> RoadOf; // each row of the reply in Out.Roads
+		RoadOf.Init(INDEX_NONE, Roads->Num());
 		for (int32 r = 0; r < Roads->Num(); ++r)
 		{
 			const TArray<TSharedPtr<FJsonValue>>* Row = nullptr;
@@ -240,7 +242,37 @@ namespace OsdsTileData
 			Road.Ref = StringAt(*Row, 7).TrimStartAndEnd();
 			if (Road.Points.Num() >= 2 && Road.WidthM > 0.5)
 			{
-				Out.Roads.Add(MoveTemp(Road));
+				RoadOf[r] = Out.Roads.Add(MoveTemp(Road));
+			}
+		}
+		// The map's lane counts (helper/lane-counts.mjs), where the helper has them:
+		// roads: [[row, [[first segment, last segment, lanes, forward, backward, mph], ...]], ...].
+		const TSharedPtr<FJsonObject>* LaneDoc = nullptr;
+		const TArray<TSharedPtr<FJsonValue>>* LaneRows = nullptr;
+		if (Root->TryGetObjectField(TEXT("road_lanes"), LaneDoc) && (*LaneDoc)->TryGetArrayField(TEXT("roads"), LaneRows))
+		{
+			for (const TSharedPtr<FJsonValue>& Value : *LaneRows)
+			{
+				const TArray<TSharedPtr<FJsonValue>>* Entry = nullptr;
+				const TArray<TSharedPtr<FJsonValue>>* Runs = nullptr;
+				if (!Value.IsValid() || !Value->TryGetArray(Entry) || Entry->Num() < 2 || !(*Entry)[1]->TryGetArray(Runs)) continue;
+				const int32 At = static_cast<int32>(NumberAt(*Entry, 0, -1.0));
+				if (!RoadOf.IsValidIndex(At) || RoadOf[At] == INDEX_NONE) continue;
+				FOsdsRoadRow& Road = Out.Roads[RoadOf[At]];
+				// The count that holds over the most of the row: a turn bay's extra lane near a junction is not the street's.
+				TMap<int32, double> Length;
+				for (const TSharedPtr<FJsonValue>& RunValue : *Runs)
+				{
+					const TArray<TSharedPtr<FJsonValue>>* Run = nullptr;
+					if (!RunValue.IsValid() || !RunValue->TryGetArray(Run)) continue;
+					const int32 Count = static_cast<int32>(NumberAt(*Run, 2, 0.0));
+					if (Count < 1 || Count > 12) continue;
+					const int32 First = FMath::Max(static_cast<int32>(NumberAt(*Run, 0, 0.0)), 0);
+					const int32 Final = FMath::Min(static_cast<int32>(NumberAt(*Run, 1, -1.0)), Road.Points.Num() - 2);
+					for (int32 k = First; k <= Final; ++k) Length.FindOrAdd(Count) += FVector2d::Distance(Road.Points[k], Road.Points[k + 1]);
+				}
+				double Most = 0.0;
+				for (const TPair<int32, double>& L : Length) if (L.Value > Most) { Most = L.Value; Road.Lanes = L.Key; }
 			}
 		}
 

@@ -446,6 +446,8 @@ struct OSDS_API FOsdsTileBuild
 	TArray<FOsdsStreetPiece> StreetPieces;
 	/** Metres of carriageway side with a raised median (OsdsMedians). */
 	double MedianSideM = 0.0;
+	/** ... and, with the Seam Web, along a median that is not raised but has its cover in the ground mask (OsdsMedians::Cover). */
+	double MedianCoverM = 0.0;
 	/** The foot of every utility pole (OsdsScenery), tile metres. */
 	TArray<FVector2d> PolesM;
 	/** Rows of street trees by rule. */

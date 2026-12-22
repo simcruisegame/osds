@@ -1325,16 +1325,17 @@ namespace OsdsTileBuilder
 		B.Roads.CollectSeamEnds(B.SeamEnds);
 		const FOsdsRoadNetwork& Roads = B.Roads;
 		B.StreetFrontM = PaveStreetFronts(Data, Roads, Side, B.Mask);
-		// The Seam Web would cut a surface it does not know: no medians with it.
-		if (OsdsMedians::IsOn() && !bWeb)
+		// The Seam Web would cut a surface it does not know: with it no median is raised, its strip only gets its cover below.
+		if (OsdsMedians::IsOn())
 		{
-			B.MedianSideM = OsdsMedians::Find(B.Roads, Data, Side, [&](const FVector2d& P)
+			const double FoundM = OsdsMedians::Find(B.Roads, Data, Side, [&](const FVector2d& P)
 			{
 				const int32 X = FMath::Clamp(FMath::FloorToInt(P.X / Side * Water.Size), 0, Water.Size - 1);
 				const int32 Y = FMath::Clamp(FMath::FloorToInt(P.Y / Side * Water.Size), 0, Water.Size - 1);
 				return Water.Bits[Y * Water.Size + X] != 0;
 			});
-			if (B.MedianSideM > 0.0) UE_LOG(LogTemp, Display, TEXT("OSDS tile %d,%d: %.0f m of road side with a raised median"), Data.Id.X, Data.Id.Y, B.MedianSideM);
+			if (!bWeb) B.MedianSideM = FoundM;
+			if (B.MedianSideM > 0.0) { UE_LOG(LogTemp, Display, TEXT("OSDS tile %d,%d: %.0f m of road side with a raised median"), Data.Id.X, Data.Id.Y, B.MedianSideM); }
 		}
 		// Parking lots and yards: from the map and the sharp photograph.
 		if (OsdsGroundLots::IsOn())
@@ -1346,6 +1347,12 @@ namespace OsdsTileBuilder
 			OsdsGroundLots::Paint(Lot, Place, B.Mask);
 			B.ParkingRings = Place.Bays;
 			UE_LOG(LogTemp, Log, TEXT("Tile %s lots: %d mapped, %.1f %% of the tile paved%s"), *OsdsTileName(Data.Id), Place.Bays.Num(), Share * 100.0, bSharp ? TEXT("") : TEXT(" (no sharp photograph yet)"));
+		}
+
+		if (bWeb && OsdsMedians::IsOn())
+		{
+			B.MedianCoverM = OsdsMedians::Cover(B.Roads, B.Mask, OsdsGroundMask::Size, Side);
+			if (B.MedianCoverM > 0.0) { UE_LOG(LogTemp, Display, TEXT("OSDS tile %d,%d: %.0f m of road side along a flush median, mown or paved"), Data.Id.X, Data.Id.Y, B.MedianCoverM); }
 		}
 
 		// ---------------------------------------------------------------- terrain grid
@@ -2558,7 +2565,7 @@ namespace OsdsTileBuilder
 				{
 					const FOsdsRibbonStation& St = Ribbon.St[i];
 					Out.Reset();
-					const OsdsLanes::FParking Park = OsdsLanes::Parking(Ribbon.Class, St.HalfW, St.Travel, Kerbed(Ribbon, 0, i), Kerbed(Ribbon, 1, i));
+					const OsdsLanes::FParking Park = OsdsLanes::Parking(Ribbon, i, St.HalfW);
 					const double Travelled = 2.0 * St.HalfW;
 					if (St.Travel == 0)
 					{
@@ -2578,7 +2585,7 @@ namespace OsdsTileBuilder
 						const double LeftP = St.Travel > 0 ? Park.Left : Park.Right;
 						const double RightP = St.Travel > 0 ? Park.Right : Park.Left;
 						const double Width = Travelled - LeftP - RightP;
-						const int32 Lanes = Width >= 2.0 * 2.75 + 0.6 ? 2 : 1;
+						const int32 Lanes = OsdsLanes::OneWayLanes(Width, Park.MapLanes);
 						const double Lw = FMath::Min(Lane, (Width - 0.8) / Lanes);
 						const double Total = Lanes * Lw;
 						const double Centre = 0.5 * (LeftP - RightP);                 // driver's frame
@@ -2648,7 +2655,7 @@ namespace OsdsTileBuilder
 					// the curb facing the traffic on its side.
 					if (!NearCut[i] && !NearCut[i + 1])
 					{
-						const OsdsLanes::FParking Park = OsdsLanes::Parking(Ribbon.Class, A.HalfW, A.Travel, Kerbed(Ribbon, 0, i), Kerbed(Ribbon, 1, i));
+						const OsdsLanes::FParking Park = OsdsLanes::Parking(Ribbon, i, A.HalfW);
 						const double U0 = Phase(A.S), U1 = Phase(Bs.S);
 						const double Lo = FMath::Min(U0, U1), Hi = FMath::Max(U0, U1);
 						const double Mid = TickM + 0.5 * (StallM - TickM);
@@ -2824,10 +2831,6 @@ namespace OsdsTileBuilder
 			FOsdsMeshData& Paint = B.Layer(EOsdsTileLayer::Paint);
 			FOsdsMeshData& Props = B.Layer(EOsdsTileLayer::Props);
 			const FLinearColor White(0.62f, 0.62f, 0.60f, 1.f);
-			auto Kerbed = [](const FOsdsRibbon& R, int32 SideIndex, int32 i)
-			{
-				return R.Sides[SideIndex].Edge.IsValidIndex(i) && R.Sides[SideIndex].Edge[i] != EOsdsRoadEdge::Rural;
-			};
 			for (int32 r = 0; r < Roads.Ribbons.Num(); ++r)
 			{
 				const FOsdsRibbon& Ribbon = Roads.Ribbons[r];
@@ -2877,7 +2880,7 @@ namespace OsdsTileBuilder
 					const FOsdsRibbonStation& P1 = Ribbon.St[k + 1];
 					const double T = FMath::Clamp((SLine - P0.S) / FMath::Max(P1.S - P0.S, 1e-6), 0.0, 1.0);
 					const double HalfW = FMath::Lerp(P0.HalfW, P1.HalfW, T);
-					const OsdsLanes::FParking Park = OsdsLanes::Parking(Ribbon.Class, HalfW, E.Travel, Kerbed(Ribbon, 0, k), Kerbed(Ribbon, 1, k));
+					const OsdsLanes::FParking Park = OsdsLanes::Parking(Ribbon, k, HalfW);
 					// The approach lanes, in station frame (R): two way, the half on the driver's right.
 					double L0, L1;
 					if (E.Travel == 0)
