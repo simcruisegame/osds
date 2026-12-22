@@ -14,6 +14,7 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "Presentation/OsdsCarAssets.h"
+#include "Presentation/OsdsCarTextures.h"
 #include "Audio/OsdsAudioMix.h"
 #include "Live/OsdsLiveWorldSubsystem.h"
 #include "World/OsdsHitch.h"
@@ -395,9 +396,10 @@ AOsdsTrafficCar::AOsdsTrafficCar()
 	Collision->SetMobility(EComponentMobility::Movable);
 }
 
-bool AOsdsTrafficCar::Setup(const FString& InCarId, const FLinearColor& Paint)
+bool AOsdsTrafficCar::Setup(const FString& InCarId, const FLinearColor& Paint, bool bTrafficPictures)
 {
 	CarId = InCarId;
+	if (bTrafficPictures) Presentation->UseTrafficPictures();
 	if (!Presentation->InitializeForCar(CarId))
 	{
 		return false;
@@ -1316,13 +1318,17 @@ bool AOsdsTraffic::Spawn(const FVector& FocusCm, const FVector& PlayerFwd, const
 
 		OSDS_HITCH_SCOPE("traffic spawn");
 		const double SpawnStart = FPlatformTime::Seconds();
+		const FString Model = OsdsParkedCars::CarFor(static_cast<uint8>(NextRandom(Random)));
+		// A car whose model or pictures are still on their way does not appear yet: another one may, or this one later.
+		// The tests' traffic runs faster than the clock and draws nothing: it takes the car as it is.
+		const bool bSteps = OsdsCarTextures::IsOn() && !bTestFocus;
+		if (bSteps && OsdsCarTextures::WantCar(Model) != OsdsCarTextures::EState::Ready) return false;
 		FActorSpawnParameters Params;
 		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		Params.ObjectFlags |= RF_Transient;
 		AOsdsTrafficCar* Car = GetWorld()->SpawnActor<AOsdsTrafficCar>(Pose.LocationCm, FRotator::ZeroRotator, Params);
 		if (!Car) return false;
-		const uint8 Pick = static_cast<uint8>(NextRandom(Random));
-		if (!Car->Setup(OsdsParkedCars::CarFor(Pick), OsdsParkedCars::ColourFor(static_cast<uint8>(NextRandom(Random)))))
+		if (!Car->Setup(Model, OsdsParkedCars::ColourFor(static_cast<uint8>(NextRandom(Random))), bSteps))
 		{
 			Car->Destroy();
 			return false;
@@ -1371,6 +1377,16 @@ int32 AOsdsTraffic::CountStuckCars(double Seconds) const
 void AOsdsTraffic::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	// The pictures of each model as soon as it is built: while the place loads, so most cars are ready at the start.
+	PicturesCheckS -= DeltaSeconds;
+	if (PicturesCheckS <= 0.f && !bTestFocus && OsdsCarTextures::IsOn())
+	{
+		PicturesCheckS = 0.25f;
+		for (const FString& Model : OsdsParkedCars::AllCarIds())
+		{
+			if (OsdsCarAssets::IsBuilt(Model)) OsdsCarTextures::WantCar(Model);
+		}
+	}
 	APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
 	const APawn* Player = PC ? PC->GetPawn() : nullptr;
 	if (!Streamer.IsValid() || (!Player && !bTestFocus) || !Streamer->GetFrame().IsValid())

@@ -45,6 +45,7 @@
 #include "HAL/IConsoleManager.h"
 #include "Presentation/OsdsCarAssets.h"
 #include "Presentation/OsdsCarPresentationComponent.h"
+#include "Presentation/OsdsCarTextures.h"
 #include "UObject/UObjectIterator.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsWorldResources.h"
@@ -1303,7 +1304,29 @@ int32 AOsdsWorldTile::PlaceParkedCars(int32 Budget)
 	UWorld* World = GetWorld();
 	while (Placed < Budget && !ParkedWaiting.IsEmpty() && World)
 	{
-		const FOsdsParkedCar Stall = ParkedWaiting.Pop(EAllowShrinking::No);
+		const bool bSteps = OsdsCarTextures::IsOn();
+		int32 Next = ParkedWaiting.Num() - 1;
+		if (bSteps)
+		{
+			// The last stall whose car is ready to show; one that waits for its pictures keeps its place. A look at eight
+			// a frame is enough: neighbours are different models (VaryParkedRow).
+			const int32 First = FMath::Max(0, Next - 7);
+			for (; Next >= First; --Next)
+			{
+				const FString Model = OsdsParkedCars::CarFor(ParkedWaiting[Next].Pick);
+				const OsdsCarTextures::EState State = OsdsCarTextures::WantCar(Model);
+				if (State == OsdsCarTextures::EState::Ready) break;
+				if (State == OsdsCarTextures::EState::Failed)
+				{
+					// From now on a stand-in parks there; without a stand-in the stall stays empty.
+					if (Model == StandInCar) ParkedWaiting.RemoveAt(Next, EAllowShrinking::No);
+					else UnfitCars.Add(Model);
+				}
+			}
+			if (Next < First) break;
+		}
+		const FOsdsParkedCar Stall = ParkedWaiting[Next];
+		ParkedWaiting.RemoveAt(Next, EAllowShrinking::No);
 		FString CarId = OsdsParkedCars::CarFor(Stall.Pick);
 		FString Error;
 		TSharedPtr<FOsdsBuiltCar> Built = OsdsCarAssets::Get(CarId, Error);
@@ -1332,6 +1355,7 @@ int32 AOsdsWorldTile::PlaceParkedCars(int32 Budget)
 		}
 		// Parked cars never change: cars of one model and colour share their materials, so they batch.
 		Car->Presentation->UseSharedMaterials(ParkedColourFor(Stall.Colour));
+		if (bSteps) Car->Presentation->UseTrafficPictures();
 		if (!Car->Presentation->InitializeForCar(CarId))
 		{
 			Car->Destroy();

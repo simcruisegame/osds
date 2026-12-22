@@ -12,6 +12,7 @@
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/Paths.h"
+#include "Presentation/OsdsCarTextures.h"
 #include "Presentation/OsdsGltfModel.h"
 #include "Presentation/OsdsPresentationProfile.h"
 #include "UObject/Package.h"
@@ -753,7 +754,7 @@ UTexture2D* OsdsCarMaterials::LoadTexture(const FString& File, bool bSRGB, bool 
 }
 
 UMaterialInstanceDynamic* OsdsCarMaterials::MakeInstance(UObject* Outer, EOsdsCarMaterialRole Role,
-	const FOsdsGltfModel& Model, int32 MaterialIndex, const FOsdsCarPresentationProfile& Profile)
+	const FOsdsGltfModel& Model, int32 MaterialIndex, const FOsdsCarPresentationProfile& Profile, bool bTrafficPictures)
 {
 	using namespace OsdsCarMaterialsPrivate;
 	using R = EOsdsCarMaterialRole;
@@ -764,6 +765,12 @@ UMaterialInstanceDynamic* OsdsCarMaterials::MakeInstance(UObject* Outer, EOsdsCa
 	{
 		return nullptr;
 	}
+	// What it loads is listed in OsdsCarTextures::PicturesOf too: keep the two the same.
+	auto Picture = [bTrafficPictures](const FString& File, bool bSRGB, bool bNormalMap) -> UTexture2D*
+	{
+		if (!bTrafficPictures) return LoadTexture(File, bSRGB, bNormalMap);
+		return OsdsCarTextures::Find(File, bNormalMap ? OsdsCarTextures::EKind::Normal : bSRGB ? OsdsCarTextures::EKind::Colour : OsdsCarTextures::EKind::Mask);
+	};
 	const FLinearColor AuthorBase = Author ? Author->BaseColorFactor : FLinearColor(0.5f, 0.5f, 0.5f, 1.f);
 	auto Image = [&](int32 ImageIndex) -> FString
 	{
@@ -807,7 +814,7 @@ UMaterialInstanceDynamic* OsdsCarMaterials::MakeInstance(UObject* Outer, EOsdsCa
 		}
 		if (!BaseFile.IsEmpty() && Role != R::Glass && Role != R::GlassDark)
 		{
-			if (UTexture2D* Tex = LoadTexture(BaseFile, true, false))
+			if (UTexture2D* Tex = Picture(BaseFile, true, false))
 			{
 				MID->SetTextureParameterValue(TEXT("BaseTexture"), Tex);
 				Surface.A = 1.f;
@@ -947,7 +954,7 @@ UMaterialInstanceDynamic* OsdsCarMaterials::MakeInstance(UObject* Outer, EOsdsCa
 	FLinearColor Flags(0.f, 0.f, 0.f, 0.f);
 	if (bUseAuthorTextures && !BaseFile.IsEmpty())
 	{
-		if (UTexture2D* Tex = LoadTexture(BaseFile, true, false))
+		if (UTexture2D* Tex = Picture(BaseFile, true, false))
 		{
 			MID->SetTextureParameterValue(TEXT("BaseTexture"), Tex);
 			Flags.R = 1.f;
@@ -959,7 +966,7 @@ UMaterialInstanceDynamic* OsdsCarMaterials::MakeInstance(UObject* Outer, EOsdsCa
 	}
 	if (bUseAuthorTextures && !NormalFile.IsEmpty())
 	{
-		if (UTexture2D* Tex = LoadTexture(NormalFile, false, true))
+		if (UTexture2D* Tex = Picture(NormalFile, false, true))
 		{
 			MID->SetTextureParameterValue(TEXT("NormalTexture"), Tex);
 			Flags.G = 1.f;
@@ -967,7 +974,7 @@ UMaterialInstanceDynamic* OsdsCarMaterials::MakeInstance(UObject* Outer, EOsdsCa
 	}
 	if (bUseAuthorTextures && !OrmFile.IsEmpty() && Role == R::Authored)
 	{
-		if (UTexture2D* Tex = LoadTexture(OrmFile, false, false))
+		if (UTexture2D* Tex = Picture(OrmFile, false, false))
 		{
 			MID->SetTextureParameterValue(TEXT("MetallicRoughnessTexture"), Tex);
 			Flags.B = 1.f;
@@ -977,7 +984,7 @@ UMaterialInstanceDynamic* OsdsCarMaterials::MakeInstance(UObject* Outer, EOsdsCa
 	// A display lights its own picture, not a blank sheet of white.
 	if (Role == R::Gauge && !BaseFile.IsEmpty())
 	{
-		if (UTexture2D* Tex = LoadTexture(BaseFile, true, false))
+		if (UTexture2D* Tex = Picture(BaseFile, true, false))
 		{
 			MID->SetTextureParameterValue(TEXT("EmissiveTexture"), Tex);
 			Extra.B = 1.f;
@@ -985,7 +992,7 @@ UMaterialInstanceDynamic* OsdsCarMaterials::MakeInstance(UObject* Outer, EOsdsCa
 	}
 	if (!EmissiveFile.IsEmpty() && Author && Author->EmissiveFactor.GetMax() > 0.f)
 	{
-		if (UTexture2D* Tex = LoadTexture(EmissiveFile, true, false))
+		if (UTexture2D* Tex = Picture(EmissiveFile, true, false))
 		{
 			MID->SetTextureParameterValue(TEXT("EmissiveTexture"), Tex);
 			Extra.B = 1.f;

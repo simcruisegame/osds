@@ -39,6 +39,8 @@ struct FOsdsBuiltCar
 	/** The model's materials and image paths (geometry is dropped after the build). */
 	FOsdsGltfModel Model;
 	TMap<int32, EOsdsCarMaterialRole> Roles;
+	/** For each of Model.ImageFiles, the metres of car that one width of the picture covers (0: not known): how sharp a background car needs it. */
+	TArray<double> ImageSpanM;
 	FOsdsBuiltPart Body;
 	FOsdsBuiltPart Wheels[4];
 	FOsdsBuiltPart Uprights[4];

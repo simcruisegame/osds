@@ -26,6 +26,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Presentation/OsdsCarAssets.h"
 #include "Presentation/OsdsCarMaterialLibrary.h"
+#include "Presentation/OsdsCarTextures.h"
 
 namespace OsdsPresentationComponentPrivate
 {
@@ -195,12 +196,12 @@ UMaterialInstanceDynamic* UOsdsCarPresentationComponent::MaterialFor(int32 Mater
 		// for the surfaces that take it: glass, tyres, trim and lamps are the same on a white car and a red one.
 		const FOsdsGltfMaterial* KeyAuthor = Built->Model.Materials.IsValidIndex(MaterialIndex) ? &Built->Model.Materials[MaterialIndex] : nullptr;
 		const bool bPainted = Built->RoleOf(MaterialIndex) == EOsdsCarMaterialRole::Paint && !(KeyAuthor && Built->Model.ImageFiles.IsValidIndex(KeyAuthor->BaseColorImage));
-		const FString Key = FString::Printf(TEXT("%s|%p|%p|%d|%08X"), *Built->CarId, Built.Get(), GetWorld(), MaterialIndex, bPainted ? SharedPaint.ToFColor(true).ToPackedARGB() : 0u);
+		const FString Key = FString::Printf(TEXT("%s%s|%p|%p|%d|%08X"), bTrafficPictures ? TEXT("t|") : TEXT(""), *Built->CarId, Built.Get(), GetWorld(), MaterialIndex, bPainted ? SharedPaint.ToFColor(true).ToPackedARGB() : 0u);
 		UMaterialInstanceDynamic* Shared = FindSharedCarMaterial(Key);
 		if (!Shared)
 		{
 			UObject* Outer = GetWorld() ? static_cast<UObject*>(GetWorld()) : static_cast<UObject*>(GetTransientPackage());
-			Shared = OsdsCarMaterials::MakeInstance(Outer, Built->RoleOf(MaterialIndex), Built->Model, MaterialIndex, Built->Profile);
+			Shared = OsdsCarMaterials::MakeInstance(Outer, Built->RoleOf(MaterialIndex), Built->Model, MaterialIndex, Built->Profile, bTrafficPictures);
 			// The paint, as SetPaintColor puts it on: plain painted surfaces only (an atlas carries its own colour).
 			if (Shared && bPainted)
 			{
@@ -228,7 +229,11 @@ UMaterialInstanceDynamic* UOsdsCarPresentationComponent::MaterialFor(int32 Mater
 		return Shared;
 	}
 	const EOsdsCarMaterialRole Role = Built->RoleOf(MaterialIndex);
-	UMaterialInstanceDynamic* MID = OsdsCarMaterials::MakeInstance(this, Role, Built->Model, MaterialIndex, Built->Profile);
+	UMaterialInstanceDynamic* MID = OsdsCarMaterials::MakeInstance(this, Role, Built->Model, MaterialIndex, Built->Profile, bTrafficPictures);
+	auto ColourPicture = [this](const FString& File)
+	{
+		return bTrafficPictures ? OsdsCarTextures::Find(File, OsdsCarTextures::EKind::Colour) : OsdsCarMaterials::LoadTexture(File, true, false);
+	};
 	// The dashboard clock: the display's own texture, with the real time drawn over the painted one.
 	const TOptional<FOsdsClockSpec>& Clock = Built->Profile.Clock;
 	if (MID && Clock.IsSet() && Built->Model.Materials.IsValidIndex(MaterialIndex) && Built->Model.Materials[MaterialIndex].Name == Clock->Material)
@@ -237,7 +242,7 @@ UMaterialInstanceDynamic* UOsdsCarPresentationComponent::MaterialFor(int32 Mater
 		{
 			const FOsdsGltfMaterial& Author = Built->Model.Materials[MaterialIndex];
 			UTexture* Texture = Built->Model.ImageFiles.IsValidIndex(Author.BaseColorImage)
-				? OsdsCarMaterials::LoadTexture(Built->Model.ImageFiles[Author.BaseColorImage], true, false) : nullptr;
+				? ColourPicture(Built->Model.ImageFiles[Author.BaseColorImage]) : nullptr;
 			UMaterialInstanceDynamic* ClockMID = UMaterialInstanceDynamic::Create(ClockBase, this);
 			if (Texture) ClockMID->SetTextureParameterValue(TEXT("BaseTexture"), Texture);
 			ClockMID->SetVectorParameterValue(TEXT("BoxMin"), FLinearColor(Clock->Box.X, Clock->Box.Y, 0.f, 0.f));
@@ -265,7 +270,7 @@ UMaterialInstanceDynamic* UOsdsCarPresentationComponent::MaterialFor(int32 Mater
 			}
 			const FOsdsGltfMaterial& Author = Built->Model.Materials[MaterialIndex];
 			UTexture* Texture = Built->Model.ImageFiles.IsValidIndex(Author.BaseColorImage)
-				? OsdsCarMaterials::LoadTexture(Built->Model.ImageFiles[Author.BaseColorImage], true, false) : nullptr;
+				? ColourPicture(Built->Model.ImageFiles[Author.BaseColorImage]) : nullptr;
 			UMaterialInstanceDynamic* ScreenMID = UMaterialInstanceDynamic::Create(ScreenBase, this);
 			if (Texture) ScreenMID->SetTextureParameterValue(TEXT("BaseTexture"), Texture);
 			const FOsdsScreenSpec& S = *Screen;
@@ -688,6 +693,9 @@ const FOsdsCarPresentationProfile* UOsdsCarPresentationComponent::GetProfile() c
 bool UOsdsCarPresentationComponent::SetLivery(int32 Index)
 {
 	if (!Built.IsValid() || bSharedMaterials) return false;
+	const bool bSteps = OsdsCarTextures::IsOn();
+	const OsdsCarTextures::EState State = bSteps ? OsdsCarTextures::WantLivery(*Built, Index) : OsdsCarTextures::EState::Ready;
+	const bool bWait = State == OsdsCarTextures::EState::Waiting;
 	bool bAny = false;
 	for (const TPair<int32, TObjectPtr<UMaterialInstanceDynamic>>& Pair : Materials)
 	{
@@ -695,13 +703,22 @@ bool UOsdsCarPresentationComponent::SetLivery(int32 Index)
 		const int32 Image = Built->Model.Materials[Pair.Key].BaseColorImage;
 		if (!Built->Model.ImageFiles.IsValidIndex(Image)) continue;
 		const FString& File = Built->Model.ImageFiles[Image];
-		const FString Livery = FString::Printf(TEXT("%s-livery%d.%s"), *FPaths::Combine(FPaths::GetPath(File), FPaths::GetBaseFilename(File)), Index, *FPaths::GetExtension(File));
+		const FString Livery = OsdsCarTextures::LiveryFile(File, Index);
 		if (!FPaths::FileExists(Livery)) continue;
-		UTexture2D* Texture = OsdsCarMaterials::LoadTexture(Livery, true, false);
+		if (bWait)
+		{
+			bAny = true;
+			continue;
+		}
+		UTexture2D* Texture = bSteps ? OsdsCarTextures::Find(Livery, OsdsCarTextures::EKind::Colour) : OsdsCarMaterials::LoadTexture(Livery, true, false);
 		if (!Texture) continue;
 		Pair.Value->SetTextureParameterValue(TEXT("BaseTexture"), Texture);
 		bAny = true;
 	}
+	// The car appears once its livery is here (TickComponent asks again).
+	const bool bHide = bWait && bAny;
+	if (bHide != (WaitingLivery != INDEX_NONE) && GetOwner()) GetOwner()->SetActorHiddenInGame(bHide);
+	WaitingLivery = bHide ? Index : INDEX_NONE;
 	return bAny;
 }
 
@@ -864,6 +881,7 @@ void UOsdsCarPresentationComponent::ApplyVisualState(const FOsdsCarVisualState& 
 void UOsdsCarPresentationComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	if (WaitingLivery != INDEX_NONE) SetLivery(WaitingLivery);
 	EnvironmentCheck -= DeltaTime;
 	if ((ClockMaterial || CabinFill) && EnvironmentCheck <= 0.f)
 	{
