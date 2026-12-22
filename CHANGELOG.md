@@ -12,7 +12,14 @@ The short version of each release, newest first. Every release has full notes in
 - More surface types, wet grip, track rubber and new tyre sounds.
 - Close ground detail and wear from the Brush of God.
 - CARLA street furniture and fences placed using map data.
-- Optional AMD FSR frame generation.
+- Optional AMD FSR frame generation, and AMD FSR as a choice of upscaler in the graphics settings.
+- A race reset waits for a gap, then puts your car on the inside edge of the track. Starting a race over asks you first.
+- Race messages are short and take turns, so you can read each one.
+- Races have plain style names, such as Stock car, and lengths shown as a share of the full race.
+- No more toy houses among downtown shops, and brick walls keep brick colours.
+- A double yellow line at the bottom of the banking at Daytona and Talladega only.
+- Ultra graphics ask less of your graphics card: they now use the light quality of High.
+- A credits page in the menu that names the people and sources behind the game's data and art.
 
 [Full notes](docs/release/notes/4.3.0.md)
 

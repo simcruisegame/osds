@@ -57,10 +57,8 @@ struct OSDS_API FOsdsPresetSpec
 	 *  time, which get no distance fields outside the editor); falls back to software where the GPU
 	 *  or driver has none. */
 	bool bHardwareLumen = false;
-	/** Global illumination at Epic (else held at High). */
-	bool bEpicGI = false;
-	/** The scalability level of global illumination alone (sg.GlobalIlluminationQuality). */
-	int32 GiLevel() const { return bEpicGI ? ScalabilityLevel : FMath::Min(ScalabilityLevel, 2); }
+	/** The scalability level of global illumination alone (sg.GlobalIlluminationQuality): High (2) at most. */
+	int32 GiLevel() const { return FMath::Min(ScalabilityLevel, 2); }
 	/** Scale on CARLA roadside plant density and foliage draw distance. */
 	float FoliageScale = 1.0f;
 	/** Mirrors render every Nth frame. */
@@ -108,8 +106,6 @@ struct OSDS_API FOsdsGraphics
 	static FString UpscalerText();
 	/** Whether the player chose DLSS (default no: TSR is the default upscaler). */
 	static bool WantsDlss();
-	/** Saves the player's DLSS choice and applies the current preset again. */
-	static void SetWantsDlss(bool bWants);
 	/** Saves the frame generation choice (osds.Graphics.FrameGen, AMD FSR) and turns it on or off now;
 	 *  the frame cap follows (half the cap in real frames, so the screen still gets the cap). */
 	static void SetWantsFrameGen(bool bWants);

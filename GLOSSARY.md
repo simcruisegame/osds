@@ -63,7 +63,7 @@ _Avoid_: texture pass
 
 **Transition**:
 Where two materials meet: a band with a width, a shape and spill (dirt, gravel, grass over the edge), chosen by setting (city kerb, rural shoulder, gravel road...). Never a line. ADR 0008.
-_Avoid_: seam (a Seam is a Tile border), edge line
+_Avoid_: seam (a Seam is where two Tiles meet), edge line
 
 **Surface knowledge**:
 The rules about how real surfaces age and weather (where puddles, oil, cracks, dirt, grime, moss, rust and wear appear) that the materials follow everywhere.

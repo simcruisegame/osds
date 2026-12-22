@@ -119,7 +119,7 @@ $ScanRoot = if ($GameExe) { Join-Path (Split-Path -Parent $Exe) 'OSDS' } else { 
 if ($GameExe -and !(Test-Path -LiteralPath (Join-Path $ScanRoot 'data'))) { $ScanRoot = [IO.Path]::GetFullPath((Join-Path (Split-Path -Parent $Exe) '..\..')) }
 $NoScans = @(Get-MissingScans $ScanRoot)
 if ($NoScans.Count -and -not $ForceSpin) {
-    Write-Host "PRE-FLIGHT FAILED: $($NoScans.Count) of $($script:ShippedScans.Count) photo scans are missing under $ScanRoot\data\art\cc0 (first: $($NoScans[0]))."
+    Write-Host "PREFLIGHT REFUSED: no drive was started. $($NoScans.Count) of $($script:ShippedScans.Count) photo scans are missing under $ScanRoot\data\art\cc0 (first: $($NoScans[0]))."
     Write-Host 'Run scripts\fetch-cc0.ps1 (the lawn scan needs -Resolution 2k -Only ambientcg:Grass004), then run again.'
     exit 3
 }

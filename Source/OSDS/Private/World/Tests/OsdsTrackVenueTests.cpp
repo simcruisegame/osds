@@ -511,7 +511,7 @@ bool FOsdsOvalShelfBuiltTest::RunTest(const FString&)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsVenueWallPitLaneTest, "OSDS.World.Tracks.VenueWallPitLane", OsdsTrackVenueTest::Flags)
 bool FOsdsVenueWallPitLaneTest::RunTest(const FString&)
 {
-	// COTA's mapped pit wall crosses a tile border beside the pit lane, which crosses it at a slant. The west tile's
+	// COTA's mapped pit wall crosses a Seam beside the pit lane, which crosses it at a slant. The west tile's
 	// pit lane ends square at the border, so the last metres of the wall there looked free, but they stand on the pit
 	// lane as the east tile draws it (OSDS.Network.Tracks.SmoothFromStart: 8 points, 0.98 m up, 4.5 m from its middle).
 	using namespace OsdsTrackVenueTest;
