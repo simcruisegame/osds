@@ -7,10 +7,12 @@
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/Material.h"
+#include "Materials/MaterialExpressionCollectionParameter.h"
 #include "Materials/MaterialExpressionMaterialFunctionCall.h"
 #include "Materials/MaterialFunctionInterface.h"
 #include "Materials/MaterialInterface.h"
 #include "MaterialShared.h"
+#include "StaticParameterSet.h"
 #include "RHIGlobals.h"
 #include "Misc/App.h"
 #include "Misc/FileHelper.h"
@@ -102,6 +104,33 @@ bool FOsdsCarlaAssetsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+namespace OsdsCarlaAssetTest
+{
+	/**
+	 * What a material needs to compile and was not fetched, or empty. Only nodes that lead to the material's outputs under
+	 * its own static switches count, as in the engine's compiler. CARLA's M_VegetationMaster, the parent of 33 plant
+	 * materials, calls MF_WorldspaceColorVariation, where two calls to functions that do not exist feed nothing: a list of
+	 * all nodes calls every bush broken, and they compile and draw with a renderer.
+	 */
+	FString MissingPart(UMaterialInterface* M)
+	{
+		UMaterial* Base = M ? M->GetMaterial() : nullptr;
+		if (!Base) return TEXT("no material");
+		FStaticParameterSet Switches;
+		M->GetStaticParameterValues(Switches);
+		// The values are the composed ones, but the flag is set only for the instance's own, not for its parent's, and the walk skips the rest.
+		for (FStaticSwitchParameter& Switch : Switches.StaticSwitchParameters) Switch.bOverride = true;
+		TArray<UMaterialExpression*> Used;
+		Base->GetAllReferencedExpressions(Used, &Switches, ERHIFeatureLevel::Num, EMaterialQualityLevel::Num, ERHIShadingPath::Num, true);
+		for (const UMaterialExpression* Node : Used)
+		{
+			if (const UMaterialExpressionMaterialFunctionCall* Call = Cast<UMaterialExpressionMaterialFunctionCall>(Node); Call && !Call->MaterialFunction) return TEXT("calls a material function that is not here");
+			if (const UMaterialExpressionCollectionParameter* Shared = Cast<UMaterialExpressionCollectionParameter>(Node); Shared && !Shared->Collection) return TEXT("reads a parameter collection that is not here");
+		}
+		return FString();
+	}
+}
+
 // What the game draws as instances needs a material that can: without the instancing flag, or with a material
 // that does not compile, the engine draws its default grey, and a packaged game cannot set the flag. Checked for
 // every catalogue model (its CARLA material, or the maps its row names for the game's own prop material) and the
@@ -116,17 +145,16 @@ bool FOsdsNoGreyPropsTest::RunTest(const FString& Parameters)
 		return true;
 	}
 	// Without a renderer (check.ps1 runs with -nullrhi) the engine compiles no material, so there are no errors to read. The
-	// known cause, a call to a function that was not fetched, is looked for in the material's own nodes either way.
+	// known causes, a function or a parameter collection that was not fetched, are looked for in the nodes the material uses either way.
 	const bool bCompiles = FApp::CanEverRender();
-	if (!bCompiles) AddWarning(TEXT("no renderer: missing material functions are checked, other compile errors are not (run this test once in an editor with a renderer)"));
+	if (!bCompiles) AddWarning(TEXT("no renderer: missing material functions and parameter collections are checked, other compile errors are not (run this test once in an editor with a renderer)"));
 	auto Fault = [bCompiles](UMaterialInterface* M) -> FString
 	{
 		const UMaterial* Base = M ? M->GetMaterial() : nullptr;
 		if (!Base || Base == UMaterial::GetDefaultMaterial(MD_Surface)) return TEXT("no material");
 		if (!M->GetUsageByFlag(MATUSAGE_InstancedStaticMeshes)) return TEXT("no instancing flag");
-		TArray<UMaterialExpressionMaterialFunctionCall*> Calls;
-		Base->GetAllExpressionsInMaterialAndFunctionsOfType(Calls);
-		for (const UMaterialExpressionMaterialFunctionCall* Call : Calls) if (!Call->MaterialFunction) return TEXT("calls a material function that is not here");
+		const FString Missing = OsdsCarlaAssetTest::MissingPart(M);
+		if (!Missing.IsEmpty()) return Missing;
 		if (!bCompiles) return FString();
 		FMaterialResource* Resource = M->GetMaterialResource(GMaxRHIShaderPlatform);
 		if (!Resource) return TEXT("nothing to draw with (no material resource)");
@@ -134,6 +162,13 @@ bool FOsdsNoGreyPropsTest::RunTest(const FString& Parameters)
 		if (!Resource->GetCompileErrors().IsEmpty()) return TEXT("does not compile: ") + Resource->GetCompileErrors()[0];
 		return FString();
 	};
+	// The check can fail: two materials that a renderer refuses for these causes (neither is in the catalogue).
+	for (const TCHAR* Path : { TEXT("/Game/Carla/Static/Vegetation/Bushes/IndividualComponents/Materials/HedgeBush/M_HedgeBush01_Leaf.M_HedgeBush01_Leaf"),
+		TEXT("/Game/Carla/Static/Vegetation/Grass/GenericComponents/Grass/M_FoliageMaster.M_FoliageMaster") })
+	{
+		UMaterialInterface* Broken = LoadObject<UMaterialInterface>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (Broken) TestFalse(FString::Printf(TEXT("%s is known to miss a part"), *GetNameSafe(Broken)), OsdsCarlaAssetTest::MissingPart(Broken).IsEmpty());
+	}
 	const TArray<FOsdsCarlaEntry>& All = OsdsCarlaCatalog::Entries();
 	int32 OwnSets = 0;
 	for (int32 i = 0; i < All.Num(); ++i)
