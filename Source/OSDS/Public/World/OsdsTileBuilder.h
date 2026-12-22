@@ -440,6 +440,8 @@ struct OSDS_API FOsdsTileBuild
 
 	/** The street furniture that stands (OsdsStreetFurniture), and the mouths of driveways. */
 	TArray<FOsdsStreetPiece> StreetPieces;
+	/** Metres of carriageway side with a raised median (OsdsMedians). */
+	double MedianSideM = 0.0;
 	/** Rows of street trees by rule. */
 	TArray<FOsdsStreetTree> StreetTrees;
 	/** Small outlines BuildBuildings left without walls (osds.World.StreetBoxes). */

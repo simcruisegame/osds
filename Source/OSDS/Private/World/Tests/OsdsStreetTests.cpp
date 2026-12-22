@@ -544,4 +544,104 @@ bool FOsdsStreetTreeRowTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// A divided town street has a raised median, not raw ground between two flush edges (Michigan Avenue, Chicago, 2026-12-21).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsMedianTest, "OSDS.World.Streets.Median", OsdsStreetTest::Flags)
+bool FOsdsMedianTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsStreetTest;
+	IConsoleVariable* Switch = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.Medians"));
+	if (!TestNotNull(TEXT("the switch"), Switch)) return false;
+	const int32 Was = Switch->GetInt();
+	ON_SCOPE_EXIT { Switch->Set(Was, ECVF_SetByCode); };
+
+	// Two one-way halves of 10 m with GapM between their edges round y 250, crossed at x 250, in a town; a pit in the elevation
+	// model between them at x 375 (the Chicago garage ramp's mouth is one).
+	auto Divided = [](double GapM, int32 OneWay, bool bTown)
+	{
+		FOsdsTileData Data;
+		Data.Id = FIntPoint(16816, 24357);
+		Data.Grid = 100; // 5 m cells: the pit ends at the lanes
+		Data.Heights.Init(180.0f, 101 * 101);
+		Data.Heights[50 * 101 + 75] = 178.0f;
+		for (const double Way : { -1.0, 1.0 })
+		{
+			FOsdsRoadRow& Half = Data.Roads.AddDefaulted_GetRef();
+			const double Y = (250.0 + Way * (5.0 + 0.5 * GapM)) / SideM;
+			Half.Class = TEXT("secondary"); Half.Name = TEXT("Test Boulevard"); Half.WidthM = 10.0; Half.OneWay = OneWay;
+			Half.Points = { { Way > 0.0 ? 0.0 : 1.0, Y }, { Way > 0.0 ? 1.0 : 0.0, Y } };
+		}
+		FOsdsRoadRow& Cross = Data.Roads.AddDefaulted_GetRef();
+		Cross.Class = TEXT("minor"); Cross.Name = TEXT("Test Street"); Cross.WidthM = 9.0; Cross.Points = { { 0.5, 0.0 }, { 0.5, 1.0 } };
+		for (int32 k = 0; k < 14 && bTown; ++k) for (const double Y0 : { 150.0, 190.0, 290.0, 330.0 })
+		{
+			const double X0 = 4.0 + 33.0 * k + (k >= 7 ? 34.0 : 0.0);
+			AddBuilding(Data, X0, Y0, X0 + 29.0, Y0 + 20.0, 40.0, TEXT("commercial"));
+		}
+		return Data;
+	};
+	/** The highest top surface over P in the tile's solid layers, m. */
+	auto TopAt = [](const FOsdsTileBuild& B, const FVector2d& P)
+	{
+		double Top = -1e9;
+		for (const EOsdsTileLayer L : { EOsdsTileLayer::Terrain, EOsdsTileLayer::Asphalt, EOsdsTileLayer::Concrete })
+		{
+			const FOsdsMeshData& M = B.Layer(L);
+			for (int32 t = 0; t + 2 < M.Indices.Num(); t += 3)
+			{
+				const FVector A = M.Positions[M.Indices[t]] * 0.01, Q = M.Positions[M.Indices[t + 1]] * 0.01, C = M.Positions[M.Indices[t + 2]] * 0.01;
+				const double Det = (Q.X - A.X) * (C.Y - A.Y) - (Q.Y - A.Y) * (C.X - A.X);
+				if (FMath::Abs(Det) < 1e-9) continue;
+				const double U = ((P.X - A.X) * (C.Y - A.Y) - (P.Y - A.Y) * (C.X - A.X)) / Det, V = ((Q.X - A.X) * (P.Y - A.Y) - (Q.Y - A.Y) * (P.X - A.X)) / Det;
+				if (U >= -1e-6 && V >= -1e-6 && U + V <= 1.0 + 1e-6) Top = FMath::Max(Top, A.Z + U * (Q.Z - A.Z) + V * (C.Z - A.Z));
+			}
+		}
+		return Top;
+	};
+	/** The most a point over the strip is off a kerb's height over the lanes beside it, clear of the crossing. */
+	auto WorstOff = [&TopAt](const FOsdsTileBuild& B, double GapM)
+	{
+		double Worst = 0.0;
+		for (double X = 71.2; X < 440.0; X += 21.7) // one of them is x 375
+		{
+			if (FMath::Abs(X - 250.0) < 25.0) continue;
+			const double Lanes = 0.5 * (TopAt(B, FVector2d(X, 250.0 - 0.5 * GapM - 0.05)) + TopAt(B, FVector2d(X, 250.0 + 0.5 * GapM + 0.05)));
+			for (const double Off : { -0.12, 0.0, 0.12 }) Worst = FMath::Max(Worst, FMath::Abs(TopAt(B, FVector2d(X, 250.0 + Off * GapM)) - Lanes - 0.115));
+		}
+		return Worst;
+	};
+	for (const double GapM : { 2.0, 6.0 })
+	{
+		const FOsdsTileData Data = Divided(GapM, 1, true);
+		Switch->Set(0, ECVF_SetByCode);
+		const TSharedRef<FOsdsTileBuild> Flat = OsdsTileBuilder::Build(Data, SideM);
+		const double Before = WorstOff(*Flat, GapM);
+		Switch->Set(1, ECVF_SetByCode);
+		const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, SideM);
+		const double After = WorstOff(*B, GapM);
+		AddInfo(FString::Printf(TEXT("a %.0f m strip: %.0f m of side, at most %.3f m off a level median (%.3f m without)"), GapM, B->MedianSideM, After, Before));
+		TestEqual(TEXT("switched off: none"), Flat->MedianSideM, 0.0);
+		TestTrue(TEXT("both sides, all but the crossing"), B->MedianSideM > 800.0 && B->MedianSideM < 1000.0);
+		TestTrue(TEXT("the bare strip is no median"), Before > 0.1);
+		TestTrue(TEXT("one surface from kerb top to kerb top, pit or not"), After < 0.06);
+		TestTrue(TEXT("the crossing stays open"), TopAt(*B, FVector2d(250.0, 250.0)) - TopAt(*B, FVector2d(250.0, 250.0 - 0.5 * GapM - 0.5)) < 0.06);
+		const FOsdsMeshData& Ground = B->Layer(EOsdsTileLayer::Terrain);
+		TestTrue(TEXT("every ground vertex keeps its blend data"), Ground.UV0.Num() == Ground.Positions.Num() && Ground.UV2.Num() == Ground.Positions.Num());
+		TestEqual(TEXT("only the wide one is planted"), Ground.Positions.Num() > Flat->Layer(EOsdsTileLayer::Terrain).Positions.Num(), GapM > 2.5);
+		int32 Row = 0, Lane = 0;
+		for (const FOsdsStreetTree& T : B->StreetTrees)
+		{
+			FOsdsRoadHit Hit;
+			Row += FMath::Abs(T.P.Y - 250.0) < 0.3;
+			Lane += B->Roads.FindCarriageway(T.P, Hit, INDEX_NONE, 0.6);
+		}
+		TestTrue(TEXT("a row of trees down the wide one only"), GapM > 2.5 ? Row >= 20 : Row == 0);
+		TestEqual(TEXT("no tree at a lane"), Lane, 0);
+	}
+	Switch->Set(1, ECVF_SetByCode);
+	TestEqual(TEXT("two-way roads side by side have none"), OsdsTileBuilder::Build(Divided(6.0, 0, true), SideM)->MedianSideM, 0.0);
+	TestEqual(TEXT("nor has a road in the country"), OsdsTileBuilder::Build(Divided(6.0, 1, false), SideM)->MedianSideM, 0.0);
+	TestEqual(TEXT("nor 25 m of park"), OsdsTileBuilder::Build(Divided(25.0, 1, true), SideM)->MedianSideM, 0.0);
+	return true;
+}
+
 #endif

@@ -82,6 +82,12 @@ struct FOsdsRibbonSide
 	TArray<EOsdsRoadEdge> Edge;
 	TArray<float> SidewalkM;               // sidewalk width behind the curb (kerb stations)
 	TArray<uint8> Cut;                     // 1 where another carriageway crosses this side
+	/** A raised median begins at this side (OsdsMedians::Find; all empty where none does), per station: metres to the
+	 *  facing carriageway's paved edge (0: no median here), that edge's height and its ribbon. */
+	TArray<float> MedianM;
+	TArray<float> MedianFarH;
+	TArray<int32> MedianRibbon;
+	double MedianAt(int32 I) const { return MedianM.IsValidIndex(I) ? MedianM[I] : 0.0; }
 };
 
 struct FOsdsRibbon

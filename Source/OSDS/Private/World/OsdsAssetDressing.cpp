@@ -41,6 +41,7 @@ namespace
 	constexpr double TreeSpacingM = 9.0, TreeSetbackM = 0.9, TreeWalkM = 2.5; // along the kerb, behind its face, the narrowest walk with a row
 	constexpr double TreeCrownMinM = 2.5, TreeCrownMaxM = 5.0;                 // the crown takes the room the wall leaves
 	constexpr double TreeGapShare = 0.15, TreeGapShareDry = 0.5;               // places in the row that stand empty; in a dry climate
+	constexpr double TreeMedianM = 3.0;                                        // the narrowest raised median with a row
 	constexpr double TreeClearOfCrossingM = 9.0;                               // the corner's sight lines
 	constexpr int32 MaxStreetTreesPerTile = 120;                               // a bound on what a tile adds to draw
 
@@ -456,6 +457,24 @@ namespace
 			Counts.WalksMs = (FPlatformTime::Seconds() - Started) * 1000.0;
 		}
 
+		/** One tree down the middle of a planted median (OsdsMedians), from the side of the ribbon with the lower number only. */
+		bool TryMedianTree(int32 Ribbon, int32 Side, double S, uint32 H)
+		{
+			const FOsdsRibbon& Rb = X.B.Roads.Ribbons[Ribbon];
+			const FOsdsRibbonSide& RS = Rb.Sides[Side];
+			FAt At, End;
+			if (!StationAt(Rb, S, At)) return false;
+			const double Gap = FMath::Min(RS.MedianAt(At.K), RS.MedianAt(At.K + 1));
+			if (Gap < TreeMedianM || Ribbon > RS.MedianRibbon[At.K]) return false;
+			// Where the median ends, at a crossing or a turn bay, the view stays open.
+			for (const double Way : { -TreeClearOfCrossingM, TreeClearOfCrossingM }) if (!StationAt(Rb, S + Way, End) || RS.MedianAt(End.K) <= 0.0) return false;
+			const FVector2d P = At.C + At.R * ((Side == 1 ? 1.0 : -1.0) * (At.HalfW + 0.5 * Gap));
+			if (!X.B.Roads.CanStandAt(P, 1.0) || !Taken.Free(P, 1.0)) return false;
+			X.B.StreetTrees.Add({ P, FMath::Lerp(6.0, 9.0, Unit(Mix(H, 3u))), FMath::Min(FMath::Lerp(4.0, TreeCrownMaxM, Unit(Mix(H, 2u))), Gap + 1.0) });
+			Taken.Add(P, 1.0);
+			return true;
+		}
+
 		/** One street tree at station S of a kerbed side; false where it may not stand. */
 		bool TryTree(int32 Ribbon, int32 Side, double S, uint32 H)
 		{
@@ -518,7 +537,7 @@ namespace
 					const uint32 H = Mix(Mix(TileSeed + static_cast<uint32>(r) * 2u + static_cast<uint32>(Side), 9176u), static_cast<uint32>(k));
 					if (Unit(Mix(H, 1u)) < Gap) continue;
 					// A lamp or a bin in the way moves the tree along the row a little.
-					for (const double Shift : { 0.0, 1.8, -1.8 }) if (TryTree(r, Side, S + Shift, H)) break;
+					for (const double Shift : { 0.0, 1.8, -1.8 }) if (TryTree(r, Side, S + Shift, H) || TryMedianTree(r, Side, S + Shift, H)) break;
 				}
 			}
 		}
