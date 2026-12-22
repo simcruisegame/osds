@@ -853,6 +853,24 @@ bool FOsdsWebOvalApron::RunTest(const FString& Parameters)
 		const FVector2d TileF = OsdsGeo::LonLatToTile(Track->StartLon, Track->StartLat);
 		FOsdsTileData Data;
 		Data.Id = FIntPoint(FMath::FloorToInt(TileF.X), FMath::FloorToInt(TileF.Y));
+		// The start line's Tile, or the one with the most lap in it where the start line's holds little (Kansas).
+		TMap<FIntPoint, int32> LapIn;
+		for (int32 i = 0; i < Track->CourseLonLat.Num(); ++i)
+		{
+			const FVector2d &P0 = Track->CourseLonLat[i], &P1 = Track->CourseLonLat[(i + 1) % Track->CourseLonLat.Num()];
+			const FVector2d A = OsdsGeo::LonLatToTile(P0.X, P0.Y), B = OsdsGeo::LonLatToTile(P1.X, P1.Y);
+			const int32 Steps = FMath::Max(1, FMath::CeilToInt(FVector2d::Distance(A, B) * 100.0));
+			for (int32 k = 0; k < Steps; ++k)
+			{
+				const FVector2d P = FMath::Lerp(A, B, static_cast<double>(k) / Steps);
+				++LapIn.FindOrAdd(FIntPoint(FMath::FloorToInt(P.X), FMath::FloorToInt(P.Y)));
+			}
+		}
+		if (LapIn.FindRef(Data.Id) < 40) // under about 0.4 of a Tile's side
+		{
+			int32 Most = 0;
+			for (const TPair<FIntPoint, int32>& In : LapIn) if (In.Value > Most) { Most = In.Value; Data.Id = In.Key; }
+		}
 		const double SideM = OsdsGeo::TileSizeMetres(Track->StartLat);
 		FOsdsTrackFrame Frame;
 		if (!TestTrue(FString::Printf(TEXT("%s: a frame"), TrackId), OsdsTracks::MakeFrame(*Track, Data.Id, SideM, Frame))) continue;
