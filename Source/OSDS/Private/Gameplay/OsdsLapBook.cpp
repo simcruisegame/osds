@@ -281,5 +281,8 @@ void FOsdsLapBook::Save() const
 
 void FOsdsLapBook::Flush()
 {
-	if (LapBookWrite.IsValid()) LapBookWrite.Wait();
+	if (!LapBookWrite.IsValid()) return;
+	LapBookWrite.Wait();
+	// Let go now: a future gives its event back to the engine's pool, which is gone before this file's statics in a packaged game.
+	LapBookWrite = TFuture<void>();
 }
