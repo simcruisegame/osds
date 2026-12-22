@@ -14,7 +14,7 @@ The short version of each release, newest first. Every release has full notes in
 - **Sharper ground** from free state, county and city photos, where there are some.
 - **Sound:** new tyre sounds, birds by day and crickets on warm nights, all made by code.
 - **Look and speed:** wear on roads and walls, softer thin fences, a lighter Ultra, and AMD FSR as a choice of upscaler. Frame generation is there too, off by default.
-- **Menus:** a Credits and legal page, short race messages that take turns, and hints for the device you use.
+- **Menus:** see and change every button in Settings, with a card on your first drive, a Credits and legal page, short race messages that take turns, and hints for the device you use.
 
 **Known issues** — The picture can freeze for a moment when a drive starts. Steps are left in the road surface of some ovals.
 

@@ -17,6 +17,12 @@ Plug in a controller or use the keyboard. Both work at any time.
 | Menu | Tab | Menu |
 | Find a place | / | In the menu |
 
+## Change the controls
+
+Menu > Settings > **Controls** shows every button, for the controller and the keyboard. Pick a line, press **A** or **Enter**, then press the new button. If it was in use, the two swap. **Put all back** undoes everything.
+
+The first time you drive, a card shows you the main ones.
+
 ## Gearbox
 
 It shifts for you. For manual, press **T** or click the right stick, then shift with **E / Q** or **RB / LB**. The game works the clutch.
