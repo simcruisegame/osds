@@ -40,6 +40,21 @@ double FOsdsSafeReset::ClearSpot(double S, double LateralM, double LapM, const T
 	return S;
 }
 
+bool FOsdsSafeReset::StepRaceCar(double Dt, double& WaitS, double S, double LapM, const TArray<FOsdsResetCar>& Others)
+{
+	WaitS += Dt;
+	return WaitS >= RaceCarWaitS || IsFree(S, LapM, Others);
+}
+
+bool FOsdsSafeReset::DroveOn(double Dt, double SpeedMps, bool bOnTrack)
+{
+	if (!bWaiting) return false;
+	MovingS = bOnTrack && SpeedMps > GoingMps ? MovingS + Dt : 0.0;
+	if (MovingS < GoingForS) return false;
+	bWaiting = false;
+	return true;
+}
+
 bool FOsdsSafeReset::Step(double Dt, double S, double LapM, const TArray<FOsdsResetCar>& Others)
 {
 	if (!bWaiting) return false;

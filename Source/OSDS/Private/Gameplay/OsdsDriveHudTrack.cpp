@@ -8,7 +8,10 @@
 #include "CanvasItem.h"
 #include "CanvasTypes.h"
 #include "ProceduralMeshComponent.h"
+#include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "UObject/Package.h"
+#include "UObject/StrongObjectPtr.h"
 #include "World/OsdsSignals.h"
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsWorldResources.h"
@@ -196,14 +199,23 @@ void FOsdsDriveHud::UpdateTrackLine(AOsdsHUD& Hud)
 	}
 }
 
-UMaterialInterface* FOsdsDriveHud::LinePaintBase(UObject* Outer, UOsdsWorldResources* Resources)
+UMaterialInterface* FOsdsDriveHud::LinePaintMaterial()
 {
-	UMaterialInterface* Base = nullptr;
+	static TStrongObjectPtr<UMaterialInterface> Cached;
+	if (Cached.IsValid()) return Cached.Get();
+	UMaterialInterface* Material = nullptr;
 #if WITH_EDITOR
-	Base = AOsdsSignals::BuildMaterial(Outer, TEXT("M_OsdsLinePaint"), RF_Transient);
+	Material = AOsdsSignals::BuildMaterial(GetTransientPackage(), TEXT("M_OsdsLinePaint"), RF_Transient);
 #else
-	Base = LoadObject<UMaterialInterface>(nullptr, *AOsdsSignals::MaterialPath(), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	Material = LoadObject<UMaterialInterface>(nullptr, *AOsdsSignals::MaterialPath(), nullptr, LOAD_NoWarn | LOAD_Quiet);
 #endif
+	if (Material) Cached.Reset(Material);
+	return Material;
+}
+
+UMaterialInterface* FOsdsDriveHud::LinePaintBase(UOsdsWorldResources* Resources)
+{
+	UMaterialInterface* Base = LinePaintMaterial();
 	if (!Base && Resources) Base = Resources->GetLayerMaterial(EOsdsTileLayer::Paint);
 	return Base;
 }
@@ -244,7 +256,7 @@ void FOsdsDriveHud::DrawTrackLine(AOsdsHUD& Hud, bool bVisible)
 		// material drew nothing on this strip (2026-12-05, Laguna Seca: built and placed, not one pixel, also
 		// as an instance set up as the tiles set theirs), and the engine's vertex-colour materials came out
 		// black (unlit, far under the daylight exposure).
-		UMaterialInterface* Base = LinePaintBase(Mesh, Resources);
+		UMaterialInterface* Base = LinePaintBase(Resources);
 		const FLinearColor Bands[3] = { LineGo(), LineEase(), LineBrake() };
 		for (int32 b = 0; b < 3; ++b)
 		{

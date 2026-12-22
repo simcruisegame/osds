@@ -41,6 +41,14 @@ FOsdsDunk::EEvent FOsdsDunk::Step(double DepthM, double Dt)
 	return EEvent::None;
 }
 
+void FOsdsDunk::CarPlaced()
+{
+	if (Phase == 0) WetS = 0.0;
+	if (Phase != 1) return;
+	Phase = 2;
+	PhaseS = 0.0;
+}
+
 float FOsdsDunk::Under() const
 {
 	if (Phase == 1) return static_cast<float>(FMath::SmoothStep(0.0, 0.6, PhaseS));
@@ -220,6 +228,19 @@ bool FOsdsDunkTest::RunTest(const FString& Parameters)
 	Run(0.0, 1.5);
 	TestEqual(TEXT("and dries"), Dunk.Wet(), 0.f);
 	TestEqual(TEXT("nothing more is said"), Sank + PutBack, 2);
+
+	// Put on the road by something else while still under water: not put back a second time, and the screen dries.
+	Sank = PutBack = 0;
+	Run(0.6, 2.0);
+	TestEqual(TEXT("under water again"), Sank, 1);
+	Dunk.CarPlaced();
+	Run(0.0, 0.2);
+	TestTrue(TEXT("up at once, the screen wet"), Dunk.Under() < 0.8f && Dunk.Wet() > 0.5f);
+	Dunk.CarPlaced();
+	TestTrue(TEXT("a drying screen is left to dry"), Dunk.Wet() > 0.5f);
+	Run(0.0, 5.0);
+	TestEqual(TEXT("not put back again"), PutBack, 0);
+	TestEqual(TEXT("dry"), Dunk.Wet(), 0.f);
 	return true;
 }
 #endif

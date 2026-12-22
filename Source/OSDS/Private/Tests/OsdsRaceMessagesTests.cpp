@@ -14,13 +14,13 @@ namespace
 		EAutomationTestFlags::EngineFilter;
 
 	/** Runs the queue for Seconds at 60 frames a second: each text shown and for how long, in order. */
-	TArray<TPair<FString, double>> RunQueue(FOsdsRaceMessages& Queue, double Seconds, bool bHold = false)
+	TArray<TPair<FString, double>> RunQueue(FOsdsRaceMessages& Queue, double Seconds, bool bHold = false, bool bPaused = false)
 	{
 		TArray<TPair<FString, double>> Out;
 		const double Dt = 1.0 / 60.0;
 		for (double T = 0.0; T < Seconds; T += Dt)
 		{
-			Queue.Step(Dt, bHold);
+			Queue.Step(Dt, bHold, bPaused);
 			const FString& Text = Queue.GetShown();
 			if (Text.IsEmpty()) continue;
 			if (Out.Num() == 0 || Out.Last().Key != Text) Out.Emplace(Text, 0.0);
@@ -78,6 +78,97 @@ bool FOsdsRaceMessagesFlagTest::RunTest(const FString& Parameters)
 	Held.Add(EOsdsRaceMessage::Flag, TEXT("red"), 3.0);
 	TestEqual(TEXT("held"), RunQueue(Held, 8.0, true).Num(), 0);
 	TestEqual(TEXT("then shown"), RunQueue(Held, 3.0).Num(), 1);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRaceMessagesExpiryTest, "OSDS.Gameplay.RaceMessages.OldNewsAndHazards", MessagesTestFlags)
+bool FOsdsRaceMessagesExpiryTest::RunTest(const FString& Parameters)
+{
+	auto Has = [](const TArray<TPair<FString, double>>& Seen, const TCHAR* Text)
+	{
+		return Seen.ContainsByPredicate([Text](const TPair<FString, double>& S) { return S.Key == Text; });
+	};
+	{
+		// A blue flag waiting behind a message when the safety car is called: no longer true. A penalty still is.
+		FOsdsRaceMessages Queue;
+		Queue.Add(EOsdsRaceMessage::News, TEXT("news"), 3.0);
+		RunQueue(Queue, 1.0);
+		Queue.Add(EOsdsRaceMessage::Order, TEXT("blue"), 3.0, FOsdsRaceMessages::MomentS);
+		Queue.Add(EOsdsRaceMessage::Order, TEXT("penalty"), 3.0);
+		RunQueue(Queue, 0.5);
+		Queue.Add(EOsdsRaceMessage::Flag, TEXT("safety car"), 5.0);
+		const TArray<TPair<FString, double>> Seen = RunQueue(Queue, 12.0);
+		TestFalse(TEXT("no blue flag after the safety car"), Has(Seen, TEXT("blue")));
+		TestTrue(TEXT("the penalty is still told"), Has(Seen, TEXT("safety car")) && Has(Seen, TEXT("penalty")));
+	}
+	{
+		// With no flag, a blue flag that can be shown in time is.
+		FOsdsRaceMessages Queue;
+		Queue.Add(EOsdsRaceMessage::News, TEXT("news"), 3.0);
+		RunQueue(Queue, 0.1);
+		Queue.Add(EOsdsRaceMessage::Order, TEXT("blue"), 3.0, FOsdsRaceMessages::MomentS);
+		TestTrue(TEXT("a blue flag behind one message is shown"), Has(RunQueue(Queue, 6.0), TEXT("blue")));
+	}
+	{
+		// The pause menu for 25 s: nothing is lost, news or hazard.
+		FOsdsRaceMessages Queue;
+		Queue.Add(EOsdsRaceMessage::News, TEXT("overtime"), 3.0);
+		Queue.Add(EOsdsRaceMessage::Danger, TEXT("stopped car"), 3.0);
+		TestEqual(TEXT("nothing behind the menu"), RunQueue(Queue, 25.0, true, true).Num(), 0);
+		const TArray<TPair<FString, double>> Seen = RunQueue(Queue, 8.0);
+		TestTrue(TEXT("the news is shown after a long pause"), Has(Seen, TEXT("overtime")));
+		TestTrue(TEXT("and the hazard, which stood still too"), Has(Seen, TEXT("stopped car")));
+	}
+	{
+		// A minute behind a screen that lets the race run on: old hazards are gone, news and a fresh hazard are not.
+		FOsdsRaceMessages Queue;
+		Queue.Add(EOsdsRaceMessage::News, TEXT("overtime"), 3.0);
+		Queue.Add(EOsdsRaceMessage::Danger, TEXT("car 1"), 3.0);
+		Queue.Add(EOsdsRaceMessage::Danger, TEXT("car 2"), 3.0);
+		RunQueue(Queue, 58.0, true);
+		Queue.Add(EOsdsRaceMessage::Danger, TEXT("car 2"), 3.0);
+		RunQueue(Queue, 2.0, true);
+		const TArray<TPair<FString, double>> Seen = RunQueue(Queue, 12.0);
+		TestFalse(TEXT("a hazard of a minute ago is not shown"), Has(Seen, TEXT("car 1")));
+		TestTrue(TEXT("the same words for a new hazard are"), Has(Seen, TEXT("car 2")));
+		TestTrue(TEXT("and the news"), Has(Seen, TEXT("overtime")));
+	}
+	{
+		// A flag that comes behind the screen still replaces the one before it.
+		FOsdsRaceMessages Queue;
+		Queue.Add(EOsdsRaceMessage::Flag, TEXT("yellow"), 5.0);
+		RunQueue(Queue, 10.0, true);
+		Queue.Add(EOsdsRaceMessage::Flag, TEXT("green"), 3.0);
+		const TArray<TPair<FString, double>> Seen = RunQueue(Queue, 6.0);
+		TestTrue(TEXT("only the green"), Seen.Num() == 1 && Seen[0].Key == TEXT("green"));
+	}
+	{
+		// Texts shown just before a minute behind a screen that lets the race run on: they are new again after it.
+		FOsdsRaceMessages Queue;
+		Queue.Add(EOsdsRaceMessage::Order, TEXT("blue"), 3.0, FOsdsRaceMessages::MomentS);
+		TestTrue(TEXT("blue shown"), Has(RunQueue(Queue, 3.1), TEXT("blue")));
+		Queue.Add(EOsdsRaceMessage::Flag, TEXT("green"), 2.5);
+		TestTrue(TEXT("green shown"), Has(RunQueue(Queue, 3.0), TEXT("green")));
+		RunQueue(Queue, 5.0, true);
+		Queue.Add(EOsdsRaceMessage::Flag, TEXT("yellow"), 5.0);
+		RunQueue(Queue, 55.0, true);
+		Queue.Add(EOsdsRaceMessage::Flag, TEXT("green"), 3.0);
+		const TArray<TPair<FString, double>> After = RunQueue(Queue, 1.0);
+		TestTrue(TEXT("only the new green"), After.Num() == 1 && After[0].Key == TEXT("green"));
+		Queue.Add(EOsdsRaceMessage::Order, TEXT("blue"), 3.0, FOsdsRaceMessages::MomentS);
+		const TArray<TPair<FString, double>> Later = RunQueue(Queue, 6.0);
+		TestTrue(TEXT("the next blue flag is shown"), Has(Later, TEXT("blue")));
+		TestFalse(TEXT("the old yellow never is"), Has(Later, TEXT("yellow")));
+	}
+	{
+		// A pause is no time of the race: the same text right after it is still a repeat.
+		FOsdsRaceMessages Queue;
+		Queue.Add(EOsdsRaceMessage::News, TEXT("news"), 2.5);
+		RunQueue(Queue, 3.0);
+		RunQueue(Queue, 60.0, true, true);
+		Queue.Add(EOsdsRaceMessage::News, TEXT("news"), 2.5);
+		TestFalse(TEXT("not twice round a pause"), Queue.HasAny());
+	}
 	return true;
 }
 

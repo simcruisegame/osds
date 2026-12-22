@@ -96,7 +96,7 @@ bool FOsdsRaceControl::InZone(const FOsdsRcCar& C, const FOsdsRcZone& Z) const
 	return D <= Span;
 }
 
-void FOsdsRaceControl::Tell(const FString& Text, EOsdsFlag Flag, EOsdsRaceMessage Say, int32 Car, float Seconds)
+void FOsdsRaceControl::Tell(const FString& Text, EOsdsFlag Flag, EOsdsRaceMessage Say, int32 Car, float Seconds, float ExpireS)
 {
 	FOsdsRcEvent E;
 	E.Kind = FOsdsRcEvent::EKind::Message;
@@ -105,6 +105,7 @@ void FOsdsRaceControl::Tell(const FString& Text, EOsdsFlag Flag, EOsdsRaceMessag
 	E.Say = Say;
 	E.Flag = Flag;
 	E.Seconds = Seconds;
+	E.ExpireS = ExpireS;
 	Events.Add(MoveTemp(E));
 }
 
@@ -627,7 +628,7 @@ void FOsdsRaceControl::UpdateBlue(double Dt, const TArray<FOsdsRcCar>& Cars)
 		if (!Was && Cars[P.Key].bPlayer)
 		{
 			Tell(IsBlueOrder(P.Key) ? TEXT("Blue flag. Let the faster car by.") : TEXT("Faster car behind. Hold your line."),
-				IsBlueOrder(P.Key) ? EOsdsFlag::Blue : EOsdsFlag::BlueCourtesy, EOsdsRaceMessage::Order, P.Key, 3.f);
+				IsBlueOrder(P.Key) ? EOsdsFlag::Blue : EOsdsFlag::BlueCourtesy, EOsdsRaceMessage::Order, P.Key, 3.f, float(FOsdsRaceMessages::MomentS));
 		}
 	}
 	for (auto It = BlueHeldS.CreateIterator(); It; ++It) if (!Now.Contains(It.Key())) It.RemoveCurrent();
@@ -728,8 +729,9 @@ void FOsdsRaceControl::Update(double Clock, double Dt, const TArray<FOsdsRcCar>&
 	{
 		bTimeUp = true;
 		RaceLaps = FMath::Max(Cars[Leader].Laps + 1, 1);
+		// An order, not a flag: a waiting yellow stays.
 		Tell(Rules.bWhiteFlagLastLap ? TEXT("Time is up. White flag: the leader is on the last lap.") : TEXT("Time is up. The leader is on the last lap."),
-			Rules.bWhiteFlagLastLap ? EOsdsFlag::White : EOsdsFlag::None, EOsdsRaceMessage::Flag, -1, 5.f);
+			Rules.bWhiteFlagLastLap ? EOsdsFlag::White : EOsdsFlag::None, EOsdsRaceMessage::Order, -1, 5.f);
 	}
 	if (Cars[Leader].Laps > LastLeaderLaps)
 	{
@@ -741,14 +743,16 @@ void FOsdsRaceControl::Update(double Clock, double Dt, const TArray<FOsdsRcCar>&
 	if (!bFlagOut && Cars[Leader].Laps >= 0)
 	{
 		// What a stopped or crashed car brings out.
+		// (A car stopped on the track counts before one off it, which may call only the VSC.)
 		int32 Stopped = 0, Cause = INDEX_NONE;
+		auto OnTrack = [&Cars](int32 i) { return Cars[i].bStopped && !Cars[i].bOff; };
 		for (int32 i = 0; i < Cars.Num(); ++i)
 		{
 			if (Cars[i].IsInactive()) continue;
 			if (Cars[i].bStopped) ++Stopped;
 			if (!Cars[i].bStopped && !Cars[i].bOff) VscSpent.Remove(i);
 			// A car whose VSC ran out while it stood off the track calls nothing more there; back on the track and stopped, it does.
-			else if (Cause == INDEX_NONE && !(VscSpent.Contains(i) && Cars[i].bOff)) Cause = i;
+			else if (!(VscSpent.Contains(i) && Cars[i].bOff) && (Cause == INDEX_NONE || (OnTrack(i) && !OnTrack(Cause)))) Cause = i;
 		}
 		if (Stopped >= RedStoppedCars && Neutral != EOsdsNeutral::Red && bCautionsAllowed)
 		{

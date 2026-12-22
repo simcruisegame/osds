@@ -67,7 +67,7 @@ public:
 
 	void ShowMessage(const FString& Text, float Seconds = 3.f);
 	/** A race message, which waits its turn on the HUD (AOsdsHUD::ShowRaceMessage), and none left of a race. */
-	void ShowRaceMessage(EOsdsRaceMessage Kind, const FString& Text, float Seconds);
+	void ShowRaceMessage(EOsdsRaceMessage Kind, const FString& Text, float Seconds, float ExpireS = 0.f);
 	void ClearRaceMessages();
 	/** The gearbox refused a shift: the pad buzzes twice. */
 	void NotifyShiftRefused() { Haptics.NotifyShiftRefused(); }

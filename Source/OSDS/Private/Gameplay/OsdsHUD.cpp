@@ -134,14 +134,14 @@ void AOsdsHUD::ShowMessage(const FString& Text, float Seconds)
 	}
 }
 
-void AOsdsHUD::ShowRaceMessage(EOsdsRaceMessage Kind, const FString& Text, float Seconds)
+void AOsdsHUD::ShowRaceMessage(EOsdsRaceMessage Kind, const FString& Text, float Seconds, float ExpireS)
 {
 	if (CVarHudMessageQueue.GetValueOnGameThread() == 0)
 	{
 		ShowMessage(Text, Seconds);
 		return;
 	}
-	RaceMessages.Add(Kind, Text, Seconds);
+	RaceMessages.Add(Kind, Text, Seconds, ExpireS);
 	WakeTime = FMath::Max(WakeTime, 3.f);
 }
 
@@ -157,8 +157,8 @@ void AOsdsHUD::StepMessages(float DeltaTimeS)
 {
 	const AOsdsPlayerController* Controller = Cast<AOsdsPlayerController>(PlayerOwner);
 	const bool bAnswer = !bRaceMessage && MessageTime > 0.f;
-	// The race's messages wait behind an answer and behind a menu.
-	RaceMessages.Step(DeltaTimeS, bAnswer || (Controller && Controller->IsOverlayOpen()));
+	// The race's messages wait behind an answer and behind a menu. Not every menu pauses the race (Seat & view does not).
+	RaceMessages.Step(DeltaTimeS, bAnswer || (Controller && Controller->IsOverlayOpen()), Controller && Controller->IsPaused());
 	if (bAnswer)
 	{
 		MessageTime -= DeltaTimeS;

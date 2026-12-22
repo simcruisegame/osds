@@ -5,6 +5,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Gameplay/OsdsRaceControl.h"
+#include "Gameplay/OsdsRaceMessages.h"
 #include "Gameplay/OsdsRaceSeries.h"
 
 namespace
@@ -415,6 +416,22 @@ bool FOsdsRaceControlVscTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRaceControlWorstHazardTest, "OSDS.Gameplay.RaceRules.CarOnTheTrackBeforeOneOffIt", ControlTestFlags)
+bool FOsdsRaceControlWorstHazardTest::RunTest(const FString& Parameters)
+{
+	OsdsRaceSeries::EnsureLoaded();
+	FRcField F;
+	F.Make({ { 3, 500.0 }, { 3, 400.0 }, { 3, 100.0 } });
+	F.Start(OsdsRaceSeries::RulesFor(EOsdsRaceCarClass::Formula), Laps(40), false);
+	// Car 1 off the track, and car 2 (a higher index) stopped on the racing line.
+	F.Cars[1].bOff = F.Cars[1].bStopped = true;
+	F.Cars[2].bStopped = true;
+	F.Cars[1].SpeedMps = F.Cars[2].SpeedMps = 0.0;
+	for (int32 i = 0; i < 90; ++i) F.Step(0.1);
+	TestTrue(TEXT("the safety car after 8 s, not hidden by the car off the track"), F.Rc.GetNeutral() == EOsdsNeutral::Caution && F.Rc.IsSafetyCar());
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRaceControlVscLimitTest, "OSDS.Gameplay.RaceRules.VirtualSafetyCarHasATimeLimit", ControlTestFlags)
 bool FOsdsRaceControlVscLimitTest::RunTest(const FString& Parameters)
 {
@@ -506,6 +523,23 @@ bool FOsdsRaceControlTimedTest::RunTest(const FString& Parameters)
 	F.Cars[1].Laps = 4;
 	F.Step(101.0);
 	TestTrue(TEXT("time up"), F.Rc.IsTimeUp());
+	// The words go through the queue behind a yellow that still waits: both are shown.
+	const FOsdsRcEvent* Told = F.Events.FindByPredicate([](const FOsdsRcEvent& E) { return E.Text.StartsWith(TEXT("Time is up")); });
+	if (!TestNotNull(TEXT("the driver is told"), Told)) return false;
+	FOsdsRaceMessages Queue;
+	Queue.Add(EOsdsRaceMessage::News, TEXT("news"), 3.0);
+	Queue.Step(0.1);
+	Queue.Add(EOsdsRaceMessage::Flag, TEXT("yellow"), 5.0);
+	Queue.Step(0.1);
+	Queue.Add(Told->Say, Told->Text, Told->Seconds, Told->ExpireS);
+	bool bYellow = false, bTime = false;
+	for (int32 i = 0; i < 100; ++i)
+	{
+		Queue.Step(0.1);
+		bYellow |= Queue.GetShown() == TEXT("yellow");
+		bTime |= Queue.GetShown() == Told->Text;
+	}
+	TestTrue(TEXT("a waiting yellow is not dropped by it"), bYellow && bTime);
 	TestEqual(TEXT("the leader's next crossing ends it"), F.Rc.GetRaceLaps(), 5);
 	return true;
 }

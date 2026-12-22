@@ -242,10 +242,10 @@ void AOsdsPlayerController::ShowMessage(const FString& Text, float Seconds)
 	}
 }
 
-void AOsdsPlayerController::ShowRaceMessage(EOsdsRaceMessage Kind, const FString& Text, float Seconds)
+void AOsdsPlayerController::ShowRaceMessage(EOsdsRaceMessage Kind, const FString& Text, float Seconds, float ExpireS)
 {
 	UE_LOG(LogOsdsShell, Display, TEXT("%s"), *Text);
-	if (AOsdsHUD* Hud = GetSimHUD()) Hud->ShowRaceMessage(Kind, Text, Seconds);
+	if (AOsdsHUD* Hud = GetSimHUD()) Hud->ShowRaceMessage(Kind, Text, Seconds, ExpireS);
 }
 
 void AOsdsPlayerController::ClearRaceMessages()
@@ -296,7 +296,10 @@ void AOsdsPlayerController::PlayerTick(float DeltaTime)
 		const AOsdsVehicle* Car = Cast<AOsdsVehicle>(GetPawn());
 		if (static bool bRead = false; !bRead) { bRead = true; FParse::Value(FCommandLine::Get(), TEXT("OsdsDunkAt="), DunkAtS); }
 		if (DunkAtS >= 0.f && Car && Car->GetVelocity().Size() > 300.0 && (DunkAtS -= DeltaTime) < 0.f && !Mode->PlaceInWater(this)) Dunk.Sink();
-		const FOsdsDunk::EEvent Event = Dunk.Step(Car && !IsOverlayOpen() ? Mode->WaterDepthAt(*Car) : 0.0, DeltaTime);
+		// A race's reset may leave the car in the water while it waits for a gap: it does not sink again meanwhile.
+		const UOsdsRaceSubsystem* RaceNow = UOsdsRaceSubsystem::Get(GetWorld());
+		const bool bResetWaits = RaceNow && RaceNow->IsResetWaiting();
+		const FOsdsDunk::EEvent Event = Dunk.Step(Car && !IsOverlayOpen() && !bResetWaits ? Mode->WaterDepthAt(*Car) : 0.0, DeltaTime);
 		if (Event == FOsdsDunk::EEvent::Sank) ShowMessage(TEXT("Silly, cars don't swim"), 6.f);
 		else if (Event == FOsdsDunk::EEvent::PutBack)
 		{
@@ -590,9 +593,10 @@ void AOsdsPlayerController::UpdateDriveHints(const FOsdsRawControls& Raw, float 
 {
 	const APawn* Car = GetPawn();
 	const UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld());
-	// Nothing counts under a menu, on the grid before the lights go out, or while a recording drives.
+	// Nothing counts under a menu, on the grid before the lights go out, while a recording drives, or while a reset asked for
+	// waits for its gap (R again would cancel it).
 	const bool bQuiet = !Car || IsOverlayOpen() || bAtStart || (InputTape && InputTape->IsReplaying())
-		|| (Race && (Race->GetPhase() == EOsdsRacePhase::Waiting || Race->GetPhase() == EOsdsRacePhase::Countdown || Race->IsDrivingPlayer()));
+		|| (Race && (Race->GetPhase() == EOsdsRacePhase::Waiting || Race->GetPhase() == EOsdsRacePhase::Countdown || Race->IsDrivingPlayer() || Race->IsResetWaiting()));
 	const double Throttle = FMath::Max(Raw.PadThrottle, Raw.bKeyThrottle ? 1.0 : 0.0);
 	const FOsdsDriveHints::EHint Hint = DriveHints.Step(DeltaTime, bQuiet, Telemetry.bEngineStalled,
 		Car ? Car->GetVelocity().Size() / 100.0 : 0.0, Throttle, Car ? Car->GetActorUpVector().Z : 1.0);
@@ -1031,6 +1035,7 @@ void AOsdsPlayerController::OnCarPlaced()
 {
 	Shaper.Reset();
 	Haptics.Quiet();
+	Dunk.CarPlaced();
 	if (AOsdsPlayerCameraManager* Camera = GetSimCamera()) Camera->SnapNextFrame();
 }
 
@@ -1043,7 +1048,8 @@ bool AOsdsPlayerController::IsInRace() const
 void AOsdsPlayerController::OnRecover()
 {
 	// In a race: back at the track's inside edge once there is a gap (the race puts the car there and calls OnCarPlaced).
-	if (UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld()); Race && Race->AskPlayerReset()) return;
+	// Pressed again while it waits: cancelled.
+	if (UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld()); Race && Race->AskPlayerReset(true)) return;
 	if (AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr)
 	{
 		Mode->RecoverVehicle(this);

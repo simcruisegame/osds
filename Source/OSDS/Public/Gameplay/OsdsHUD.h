@@ -79,8 +79,8 @@ public:
 	void ZoomMinimap(int32 Step) { MinimapZoom = FMath::Clamp(MinimapZoom + Step, 0, 4); }
 	/** Shown at once, over any other message (the answer to a button). An empty text clears the race's messages too. */
 	void ShowMessage(const FString& Text, float Seconds = 3.f);
-	/** One of the race's messages: it waits its turn (FOsdsRaceMessages; osds.Hud.MessageQueue 0: at once). */
-	void ShowRaceMessage(EOsdsRaceMessage Kind, const FString& Text, float Seconds);
+	/** One of the race's messages: it waits its turn (FOsdsRaceMessages, ExpireS too; osds.Hud.MessageQueue 0: at once). */
+	void ShowRaceMessage(EOsdsRaceMessage Kind, const FString& Text, float Seconds, float ExpireS = 0.f);
 	/** The race is over or new: none of its messages is left. */
 	void ClearRaceMessages();
 	/** The guide-sign HUD (null until its first frame); the capture modes read its map-name statistics. */

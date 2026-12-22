@@ -150,8 +150,9 @@ public:
 	int32 GetTrackLimitStrikes() const;
 	/** The Recover button in a race: the player's car goes back where it is along the track, at the inside edge, stopped and
 	 *  facing the race's way, once there is a gap (FOsdsSafeReset: at most 8 s; the player is told). It tells the player's
-	 *  controller when the car is down (OnCarPlaced). False when there is no race or the ground there is not loaded. */
-	bool AskPlayerReset();
+	 *  controller when the car is down (OnCarPlaced). False when there is no race or the ground there is not loaded.
+	 *  The wait is off once the car drives on by itself, or with bButton (the driver's own button) when asked again. */
+	bool AskPlayerReset(bool bButton = false);
 	/** As AskPlayerReset; with osds.Race.SafeReset 0, at once and on the racing line, as before 4.3. */
 	bool PutPlayerBackOnTrack();
 	/** The player's reset waits for a gap. */
@@ -271,8 +272,8 @@ private:
 	void UpdateTrackLimits(FRacer& R, float Dt);
 	/** Shown at once: the answer to the driver's own button. */
 	void Tell(const FRacer& R, const FString& Text, float Seconds) const;
-	/** A race message: it waits its turn. */
-	void Tell(const FRacer& R, EOsdsRaceMessage Kind, const FString& Text, float Seconds) const;
+	/** A race message: it waits its turn (ExpireS: FOsdsRaceMessages::Add). */
+	void Tell(const FRacer& R, EOsdsRaceMessage Kind, const FString& Text, float Seconds, float ExpireS = 0.f) const;
 	void ClearMessages() const;
 	/** "the blue 12", or "the pace car": what the player follows in the line. */
 	FString FollowName() const;
