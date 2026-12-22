@@ -168,6 +168,8 @@ struct FOsdsTileData
 	TArray<FOsdsStreetItem> StreetItems;
 	TArray<FOsdsMapPlace> Places;
 	FOsdsSurroundings Around;
+	/** helper `ramp_mouths`: where a service road goes underground, tile units (some just outside); empty from an older helper. */
+	TArray<FVector2d> RampMouths;
 	FString AerialKey;                 // a-<x>-<y>.jpg of the zoom-14 photograph, may be empty
 	int32 Requests = 0;
 	FString SourcePath;
@@ -194,6 +196,14 @@ namespace OsdsTileData
 	OSDS_API bool IsUrban(const FOsdsSurroundings& Around);
 	/** IsUrban of the tile's surroundings, behind osds.World.UrbanArea. */
 	OSDS_API bool InUrbanArea(const FOsdsTileData& Data);
+
+	/**
+	 * Levels the dip the elevation model has at an underground garage's ramp between the two halves of a street
+	 * (osds.World.RampMouths): the game builds no tunnel, so the ramp led down into an open pit. Ground within reach of a
+	 * mouth that lies between two public streets takes the height from one to the other; it is only ever raised, and never on
+	 * the tile's edge, which the neighbour shares. Parse calls it. Returns the grid nodes raised.
+	 */
+	OSDS_API int32 LevelRampMouths(FOsdsTileData& Data, double SideM);
 
 	/** Merge the helper's `buildings <x> <y>` reply into the tile's building rows: measured heights,
 	 *  building use and storeys, mapped finishes. Each record names its row by index and centre (as the

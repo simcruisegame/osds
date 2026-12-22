@@ -644,4 +644,40 @@ bool FOsdsMedianTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// An underground garage's ramp led into an open pit: the game builds no tunnel, and the elevation model has a blurred dip there.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRampMouthTest, "OSDS.World.Streets.RampMouth", OsdsStreetTest::Flags)
+bool FOsdsRampMouthTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsStreetTest;
+	FOsdsTileData Parsed;
+	FString Error;
+	OsdsTileData::Parse(TEXT("{\"id\":[16816,24356],\"grid\":1,\"h\":[1,1,1,1],\"roads\":[],\"ramp_mouths\":[[0.47,0.8],\"bad\"]}"), Parsed, Error);
+	TestEqual(TEXT("the mouth is read"), Parsed.RampMouths.Num(), 1);
+
+	// Two streets 30 m apart that rise along y, 1 m higher on the east one; dips of 2 m between them and outside them.
+	FOsdsTileData Data;
+	Data.Grid = 100;
+	const int32 Stride = 101;
+	for (int32 j = 0; j < Stride; ++j) for (int32 i = 0; i < Stride; ++i) Data.Heights.Add(static_cast<float>(180.0 + 0.01 * j + FMath::Clamp((i - 47) / 6.0, 0.0, 1.0)));
+	for (const double X : { 235.0, 265.0 })
+	{
+		FOsdsRoadRow& Row = Data.Roads.AddDefaulted_GetRef();
+		Row.Class = TEXT("secondary"); Row.Points = { { X / SideM, 0.0 }, { X / SideM, 1.0 } };
+	}
+	auto Node = [Stride](int32 I, int32 J) { return J * Stride + I; };
+	const TArray<float> Ground = Data.Heights;
+	for (const int32 I : { 50, 60 }) Data.Heights[Node(I, 50)] -= 2.0f;
+	Data.Heights[Node(50, 80)] -= 2.0f; // between the streets, far from any mouth: a real hollow for all the map says
+	Data.Heights[Node(50, 52)] -= 0.2f; // the ground's own unevenness
+	const TArray<float> Dipped = Data.Heights;
+	TestEqual(TEXT("no mouth: the ground is the model's"), OsdsTileData::LevelRampMouths(Data, SideM), 0);
+	Data.RampMouths.Add(FVector2d(0.5, 0.52));
+	TestEqual(TEXT("one dip is filled"), OsdsTileData::LevelRampMouths(Data, SideM), 1);
+	TestTrue(TEXT("level between the two streets"), FMath::Abs(Data.Heights[Node(50, 50)] - Ground[Node(50, 50)]) < 0.05);
+	int32 Changed = 0;
+	for (int32 K = 0; K < Dipped.Num(); ++K) Changed += Data.Heights[K] != Dipped[K];
+	TestEqual(TEXT("and nothing else moves"), Changed, 1);
+	return true;
+}
+
 #endif

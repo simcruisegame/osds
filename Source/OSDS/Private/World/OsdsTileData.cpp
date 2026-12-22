@@ -12,11 +12,15 @@
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "World/OsdsGeo.h"
 
 namespace
 {
 	TAutoConsoleVariable<int32> CVarUrbanArea(TEXT("osds.World.UrbanArea"), 1,
 		TEXT("1: a road without a kerb inside a town (a city park, a lakefront) gets no hay, field stones, wild verge or country signs. 0: judged by the tile's own buildings only, as before. Tiles built after the change."));
+
+	TAutoConsoleVariable<int32> CVarRampMouths(TEXT("osds.World.RampMouths"), 1,
+		TEXT("1: the ground at an underground garage's ramp between the halves of a street is level with them. 0: the elevation model's open pit. Tiles read after the change."));
 
 	bool ReadPoint(const TSharedPtr<FJsonValue>& Value, FVector2d& Out)
 	{
@@ -443,6 +447,22 @@ namespace OsdsTileData
 			(*Around)->TryGetNumberField(TEXT("streets"), Out.Around.StreetsKm);
 		}
 
+		const TArray<TSharedPtr<FJsonValue>>* Mouths = nullptr;
+		if (Root->TryGetArrayField(TEXT("ramp_mouths"), Mouths))
+		{
+			for (const TSharedPtr<FJsonValue>& Value : *Mouths)
+			{
+				FVector2d Unit;
+				if (ReadPoint(Value, Unit)) Out.RampMouths.Add(Unit);
+			}
+		}
+		if (!Out.RampMouths.IsEmpty() && CVarRampMouths.GetValueOnAnyThread() != 0)
+		{
+			double Lon = 0.0, Lat = 0.0;
+			OsdsGeo::TileToLonLat(FVector2d(Out.Id.X + 0.5, Out.Id.Y + 0.5), Lon, Lat);
+			LevelRampMouths(Out, 40075016.686 / 65536.0 * FMath::Cos(FMath::DegreesToRadians(Lat)));
+		}
+
 		const TArray<TSharedPtr<FJsonValue>>* MapPlaces = nullptr;
 		if (Root->TryGetArrayField(TEXT("places"), MapPlaces))
 		{
@@ -673,6 +693,52 @@ FOsdsBuildingFactsCount ApplyBuildingFacts(FOsdsTileData& Data, const TSharedPtr
 	}
 	return Count;
 }
+
+	int32 LevelRampMouths(FOsdsTileData& Data, double SideM)
+	{
+		constexpr double MouthReachM = 45.0;  // how far a ramp and its blur in a 10 m elevation grid reach (estimate)
+		constexpr double StreetReachM = 25.0; // from the ground to each street's centre line (estimate: half a wide median and a carriageway)
+		constexpr double Opposite = -0.7;     // the two streets lie on opposite sides, within 45 degrees
+		constexpr double DipM = 0.3;          // less is the ground's own fall (estimate)
+		if (!Data.IsValid() || Data.RampMouths.IsEmpty() || SideM <= 0.0) return 0;
+		struct FSeg { FVector2d A, B; };
+		TArray<FSeg> Streets;
+		for (const FOsdsRoadRow& Row : Data.Roads)
+		{
+			if (Row.bBridge || !(Row.Class == TEXT("primary") || Row.Class == TEXT("secondary") || Row.Class == TEXT("tertiary") || Row.Class == TEXT("minor") || Row.Class == TEXT("unclassified") || Row.Class == TEXT("residential") || Row.Class == TEXT("trunk"))) continue;
+			for (int32 k = 0; k + 1 < Row.Points.Num(); ++k) Streets.Add({ Row.Points[k] * SideM, Row.Points[k + 1] * SideM });
+		}
+		const FOsdsTileData& Before = Data;
+		TArray<TPair<int32, float>> Raised;
+		const double Cell = SideM / Data.Grid;
+		for (int32 j = 1; j < Data.Grid; ++j)
+		for (int32 i = 1; i < Data.Grid; ++i)
+		{
+			const FVector2d P(i * Cell, j * Cell);
+			if (!Data.RampMouths.ContainsByPredicate([&](const FVector2d& M) { return FVector2d::DistSquared(M * SideM, P) < MouthReachM * MouthReachM; })) continue;
+			// The nearest street, and the nearest one across from it.
+			FVector2d Near = FVector2d::ZeroVector, Across = FVector2d::ZeroVector;
+			double NearM = StreetReachM, AcrossM = StreetReachM;
+			for (const FSeg& S : Streets)
+			{
+				const FVector2d Q = FMath::ClosestPointOnSegment2D(P, S.A, S.B);
+				if (const double D = FVector2d::Distance(P, Q); D < NearM) { NearM = D; Near = Q; }
+			}
+			if (NearM >= StreetReachM || NearM < 0.5) continue;
+			for (const FSeg& S : Streets)
+			{
+				const FVector2d Q = FMath::ClosestPointOnSegment2D(P, S.A, S.B);
+				const double D = FVector2d::Distance(P, Q);
+				if (D < AcrossM && D > 0.5 && FVector2d::DotProduct((Q - P) / D, (Near - P) / NearM) < Opposite) { AcrossM = D; Across = Q; }
+			}
+			if (AcrossM >= StreetReachM) continue;
+			const double Level = FMath::Lerp(Before.HeightAtUnit(Near / SideM), Before.HeightAtUnit(Across / SideM), NearM / (NearM + AcrossM));
+			const int32 K = j * (Data.Grid + 1) + i;
+			if (Before.Heights[K] < Level - DipM) Raised.Add({ K, static_cast<float>(Level) });
+		}
+		for (const TPair<int32, float>& R : Raised) Data.Heights[R.Key] = R.Value;
+		return Raised.Num();
+	}
 
 	bool LoadFile(const FString& Path, FOsdsTileData& Out, FString& OutError)
 	{

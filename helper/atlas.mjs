@@ -47,6 +47,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {streetItems} from './street-items.mjs';
 import {around} from './around.mjs';
+import {rampMouths} from './ramps.mjs';
 const [command,cache,...args]=process.argv.slice(2);
 if(command==='archive-cloud-read'){
  try{const {readCloud}=await import('./cloud-reader.mjs');const result=await readCloud(+cache,+args[0],+args[1]);fs.writeSync(1,JSON.stringify({result})+'\n');}
@@ -201,7 +202,7 @@ async function chunk(X,Y){
  each('poi',(f,conv)=>{if(f.type===1&&f.properties.name){const p=conv(f.loadGeometry()[0][0]);if(p.every(v=>v>=0&&v<1))pois.push([p,f.properties.name,String(f.properties.class||'')])}});
  // Mapped lane counts per road segment (lane-counts.mjs; markings in LaneMarkings.gd).
  const road_lanes=laneDocument(X,Y,roads,lane_ways);
- return {id:[X,Y],aerial,aerial_key,street_objects,guard_rails:mapped_rails.rows,guard_rails_status:mapped_rails.status,live_canopy:true,footprint_survey:hasFootprintSurvey(X,Y)?buildingFingerprint(vector):'',...terrain,roads,road_lanes,pedestrian:pedestrianSurfaces(each,clip),buildings,land,pois,street_items:streetItems(tile.layers.poi,X,Y),around:around(tile.layers,X,Y),places,trees:[],requests};
+ return {id:[X,Y],aerial,aerial_key,street_objects,guard_rails:mapped_rails.rows,guard_rails_status:mapped_rails.status,live_canopy:true,footprint_survey:hasFootprintSurvey(X,Y)?buildingFingerprint(vector):'',...terrain,roads,road_lanes,pedestrian:pedestrianSurfaces(each,clip),buildings,land,pois,street_items:streetItems(tile.layers.poi,X,Y),around:around(tile.layers,X,Y),ramp_mouths:rampMouths(tile.layers,X,Y),places,trees:[],requests};
 }
 try{
  let result;
