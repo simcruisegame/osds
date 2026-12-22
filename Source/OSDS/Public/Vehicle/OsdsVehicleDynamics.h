@@ -204,13 +204,34 @@ namespace OsdsDynamics
 	 * The gear the automatic wants next (0-based). WheelEngineOmega is the
 	 * engine speed the driven wheels imply in the current gear, so a slipping
 	 * launch or a locked wheel never triggers a change; no upshift while braking.
-	 * The downshift must land below 92 % of the upshift point, so it never hunts.
+	 * The downshift must land below 92 % of the upshift point. Below KickdownPedal (osds.Vehicle.SteadyShifts)
+	 * that is the point for a pedal PedalHysteresis lighter, and the wish to change down reads HeldPedalFraction
+	 * (StepHeldPedal; below 0: the pedal itself), so a pedal that moves a little never hunts.
 	 * LateralG holds the gear through a corner, as real controllers do (a shift's
 	 * torque step mid-corner unsettles the car): above 0.3 g it changes only to
 	 * save the engine from the fuel cut or from lugging below the light-pedal point.
 	 */
 	int32 SelectAutomaticGear(const FOsdsCarDefinition& Car, int32 Gear, double EngineRpm,
-		double WheelEngineOmegaRadPerSecond, double PedalFraction, bool bBraking, double LateralG = 0.0);
+		double WheelEngineOmegaRadPerSecond, double PedalFraction, bool bBraking, double LateralG = 0.0, double HeldPedalFraction = -1.0);
+
+	/** At or past this pedal the driver floors it: kickdown at once, as many gears as fit (estimate). */
+	inline constexpr double KickdownPedal = 0.95;
+	/** After a part-pedal change down the pedal can come back this far before the box changes up again (estimate). */
+	inline constexpr double PedalHysteresis = 0.2;
+	/** How soon a deeper part pedal counts for a change down (time constant, s; estimate). */
+	inline constexpr double HeldPedalTimeS = 0.4;
+	/** The least time between a change and a part-pedal change down (s; estimate). */
+	inline constexpr double PartPedalDownshiftGapS = 1.0;
+
+	/** osds.Vehicle.SteadyShifts. */
+	bool SteadyShiftsOn();
+
+	/** The pedal as the change down reads it, one step on: a lift or the floor counts at once, a deeper part pedal once held. */
+	double StepHeldPedal(double HeldPedal, double Pedal, double DeltaTimeS);
+
+	/** Whether a change in Direction (+1, -1) comes too soon after the last one (LastDirection, SinceShiftS ago). */
+	bool IsShiftTooSoon(const FOsdsCarDefinition& Car, int32 Direction, int32 LastDirection, double SinceShiftS,
+		double RoadRpm, double Pedal, bool bAtLimit);
 
 	/** Full-load crank torque from the car's curve (N·m). */
 	double SampleEngineTorqueNm(const FOsdsCarDefinition& Car, double EngineSpeedRpm);

@@ -250,6 +250,7 @@ void FOsdsVehicleSim::ResetState()
 	State.Gear = 0;
 	State.bInReverse = false;
 	State.ShiftTimeS = 0.0;
+	State.HeldPedal = 0.0;
 	State.SteeringRad = 0.0;
 	State.SteeringInput = 0.0;
 	State.bServiceBrake = false;
@@ -1072,6 +1073,7 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 	const double SignDirection = State.bInReverse ? -1.0 : 1.0;
 	State.ShiftTimeS = FMath::Max(0.0, State.ShiftTimeS - Dt);
 	State.SinceShiftS += Dt;
+	State.HeldPedal = OsdsDynamics::StepHeldPedal(State.HeldPedal, Throttle, Dt);
 	// A mechanical handbrake can stop a driven rear axle while the car is still moving.
 	// Ignore its shift signal through lever release and briefly while the tyres spin back up.
 	// End the hold as soon as the axle catches up, at walking pace or after 250 ms.
@@ -1103,7 +1105,7 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			// speed, spinning tyres or not): reading the car's own speed kept the Mustang in 1st on its fuel
 			// cut with the rears spinning, 5000 rpm from 16 to 24 mph on the Dragon.
 			FMath::Abs(DrivenOmega()) * ForwardRatio, Throttle, State.bServiceBrake || BrakeAmount > 0.01,
-			Speed * Omega.Z / OsdsDynamics::GravityMps2);
+			Speed * Omega.Z / OsdsDynamics::GravityMps2, State.HeldPedal);
 		int32 NextGear = Next;
 		// At the limiter, change up: a driven tyre's slip at speed (a few percent) keeps the road's
 		// speed under the upshift point while the engine sits on its fuel cut (the C8 held 5th at
@@ -1132,15 +1134,8 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			NextGear = FMath::Min(NextGear, FMath::Max(AutomaticGearLimit - 1, State.Gear));
 		}
 		const int32 Direction = NextGear > State.Gear ? 1 : NextGear < State.Gear ? -1 : 0;
-		// No change back the other way within 2 s of the last one (the Dragon's D5-D4-D2-D4 and
-		// 1-2-1-2 hunting as the pedal moved), unless the engine is at its limiter.
-		const bool bReversal = Direction != 0 && Direction == -State.LastShiftDirection && State.SinceShiftS < 2.0;
 		const bool bAtLimit = Direction > 0 && State.EngineRpm >= Car.FuelCutSpeedRpm * 0.98;
-		// One gear at a time on the way up: no second upshift within 0.7 s of the last, unless the engine
-		// is at its limiter (the Corvette went from 1st straight to 3rd on a hard launch, its spinning
-		// rears reading over 2nd's upshift point as soon as the first change ended).
-		const bool bTooSoonUp = Direction > 0 && State.LastShiftDirection > 0 && State.SinceShiftS < 0.7;
-		if (Direction != 0 && (!bReversal || bAtLimit) && (!bTooSoonUp || (bAtLimit && State.SinceShiftS >= 0.4)))
+		if (Direction != 0 && !OsdsDynamics::IsShiftTooSoon(Car, Direction, State.LastShiftDirection, State.SinceShiftS, RoadRpm, Throttle, bAtLimit))
 		{
 			State.Gear = NextGear;
 			State.ShiftTimeS = Car.GearShiftDurationS;

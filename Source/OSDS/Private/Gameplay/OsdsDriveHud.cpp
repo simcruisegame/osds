@@ -1227,8 +1227,15 @@ void FOsdsDriveHud::DrawRoadName(AOsdsHUD& Hud)
 		FRoadHere Found;
 		if (FindRoadHere(Sources, FVector2D(CarCm.X, CarCm.Y) / 100.0, FVector2D(FMath::Cos(Yaw), FMath::Sin(Yaw)), Found))
 		{
-			RoadNow = Found;
-			RoadSeenAt = Clock;
+			double Lon = 0.0, Lat = 0.0;
+			Stream->GetFrame().WorldCmToLonLat(CarCm, Lon, Lat);
+			NameOnTrack(Lon, Lat, Found);
+			// An unnamed racing surface of no known track: the last name stays its moment.
+			if (Found.IsValid())
+			{
+				RoadNow = Found;
+				RoadSeenAt = Clock;
+			}
 		}
 	}
 	if (!RoadNow.IsValid() || Clock - RoadSeenAt > 1.5) return;

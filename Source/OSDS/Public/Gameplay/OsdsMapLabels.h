@@ -119,6 +119,8 @@ namespace OsdsMapLabels
 		FString Ref;
 		/** Distance from the road's edge (m); 0 on the carriageway. */
 		double OffM = 0.0;
+		/** On a race track's racing surface (not its pit lane). */
+		bool bOnTrack = false;
 		bool IsValid() const { return !Name.IsEmpty() || !Ref.IsEmpty(); }
 	};
 	struct FRoadSource
@@ -126,6 +128,28 @@ namespace OsdsMapLabels
 		const FOsdsRoadNetwork* Roads = nullptr;
 		FVector2D OriginM = FVector2D::ZeroVector;
 	};
+	/** One ribbon near the car. */
+	struct FRoadTouch
+	{
+		FString Name;
+		FString Ref;
+		/** Distance from its edge (m); on it, 0 or a few centimetres (in a curve FOsdsRoadHit::Along is not quite 0). */
+		double OffM = 0.0;
+		/** The car is on it. Not the same as OffM == 0: see OffM. */
+		bool bUnder = false;
+		/** The car points along it. */
+		bool bAlong = false;
+		bool bTrack = false;
+		bool bPit = false;
+	};
+	/**
+	 * The ribbon the car is on. One under the car beats one beside it, named or not; a racing surface under the car
+	 * beats the pit lane or access road it overlaps. False when there is none, or it is an unnamed road; an unnamed
+	 * racing surface is true (NameOnTrack names it).
+	 */
+	OSDS_API bool PickRoadHere(const TArray<FRoadTouch>& Touches, FRoadHere& Out);
+	/** On a racing surface: the track's full name (data/tracks) in place of the map's way name ("Speedway", or none). */
+	OSDS_API void NameOnTrack(double Lon, double Lat, FRoadHere& InOut);
 	/** The nearest carriageway within a few metres of the car (the one it points along wins at a junction). */
 	OSDS_API bool FindRoadHere(const TArray<FRoadSource>& Sources, const FVector2D& CarM, const FVector2D& Forward, FRoadHere& Out);
 }

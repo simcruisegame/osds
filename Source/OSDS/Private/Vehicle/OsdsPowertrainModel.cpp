@@ -3,10 +3,50 @@
 #include "Vehicle/OsdsVehicleDynamics.h"
 #include "Vehicle/OsdsDifferential.h"
 
+#include "HAL/IConsoleManager.h"
 #include "Math/UnrealMathUtility.h"
+
+// On by default: at full pedal and on a closed pedal it changes nothing, so only the hunting at part pedal goes.
+static TAutoConsoleVariable<int32> CVarSteadyShifts(TEXT("osds.Vehicle.SteadyShifts"), 1,
+	TEXT("The automatic changes down on part pedal only when the pedal is held, one gear a second, and into a gear that a small lift does not undo. 0: as in 4.2."));
 
 namespace OsdsDynamics
 {
+	bool SteadyShiftsOn()
+	{
+		return CVarSteadyShifts.GetValueOnAnyThread() != 0;
+	}
+
+	double StepHeldPedal(double HeldPedal, double Pedal, double DeltaTimeS)
+	{
+		if (Pedal <= HeldPedal || Pedal >= KickdownPedal || !SteadyShiftsOn())
+		{
+			return Pedal;
+		}
+		return HeldPedal + (Pedal - HeldPedal) * FMath::Clamp(DeltaTimeS / HeldPedalTimeS, 0.0, 1.0);
+	}
+
+	bool IsShiftTooSoon(const FOsdsCarDefinition& Car, int32 Direction, int32 LastDirection, double SinceShiftS,
+		double RoadRpm, double Pedal, bool bAtLimit)
+	{
+		// No change back the other way within 2 s of the last one (the Dragon's D5-D4-D2-D4 and
+		// 1-2-1-2 hunting as the pedal moved), unless the engine is at its limiter.
+		if (Direction == -LastDirection && SinceShiftS < 2.0 && !bAtLimit)
+		{
+			return true;
+		}
+		// One gear at a time on the way up: no second upshift within 0.7 s of the last, unless the engine
+		// is at its limiter (the Corvette went from 1st straight to 3rd on a hard launch, its spinning
+		// rears reading over 2nd's upshift point as soon as the first change ended).
+		if (Direction > 0)
+		{
+			return LastDirection > 0 && SinceShiftS < 0.7 && !(bAtLimit && SinceShiftS >= 0.4);
+		}
+		// On the way down one gear a second, unless the driver floors it or the engine lugs (braking to a stop).
+		return SteadyShiftsOn() && Pedal < KickdownPedal && SinceShiftS < PartPedalDownshiftGapS &&
+			RoadRpm >= GetAutomaticShiftPoints(Car, 0.0).DownshiftRpm;
+	}
+
 	FShiftPoints GetAutomaticShiftPoints(const FOsdsCarDefinition& Car, double PedalFraction)
 	{
 		const double FullUp = Car.AutomaticUpshiftSpeedRpm;
@@ -33,7 +73,7 @@ namespace OsdsDynamics
 	}
 
 	int32 SelectAutomaticGear(const FOsdsCarDefinition& Car, int32 Gear, double EngineRpm,
-		double WheelEngineOmegaRadPerSecond, double PedalFraction, bool bBraking, double LateralG)
+		double WheelEngineOmegaRadPerSecond, double PedalFraction, bool bBraking, double LateralG, double HeldPedalFraction)
 	{
 		const TArray<double>& Ratios = Car.ForwardGearRatios;
 		if (!Ratios.IsValidIndex(Gear) || Ratios[Gear] <= 0.0)
@@ -42,11 +82,22 @@ namespace OsdsDynamics
 		}
 		constexpr double RpmPerRadPerSecond = 60.0 / UE_DOUBLE_TWO_PI;
 		FShiftPoints Points = GetAutomaticShiftPoints(Car, PedalFraction);
+		// The most the engine may turn after a change down.
+		double LandingRpm = Points.UpshiftRpm * 0.92;
+		if (PedalFraction < KickdownPedal && SteadyShiftsOn())
+		{
+			// Part pedal: the lower gear must still be wanted after a small lift. A stock car went from 4th at
+			// 57 mph to 1st at 7900 rpm in 1.3 s, then 3-2-1 at a steady 47 mph, as the pedal moved.
+			const double Held = HeldPedalFraction >= 0.0 ? HeldPedalFraction : PedalFraction;
+			Points.DownshiftRpm = GetAutomaticShiftPoints(Car, Held).DownshiftRpm;
+			LandingRpm = GetAutomaticShiftPoints(Car, Held - PedalHysteresis).UpshiftRpm * 0.92;
+		}
 		if (FMath::Abs(LateralG) > 0.3)
 		{
 			// Corner hold: only the limits move it.
 			Points.UpshiftRpm = FMath::Max(Points.UpshiftRpm, FMath::Min(Car.AutomaticUpshiftSpeedRpm, Car.FuelCutSpeedRpm * 0.97));
 			Points.DownshiftRpm = FMath::Min(Points.DownshiftRpm, GetAutomaticShiftPoints(Car, 0.0).DownshiftRpm);
+			LandingRpm = Points.UpshiftRpm * 0.92;
 		}
 		const double WheelRpm = FMath::Abs(WheelEngineOmegaRadPerSecond) * RpmPerRadPerSecond;
 		// The road speed must carry the engine nearly to the shift point (no
@@ -58,7 +109,7 @@ namespace OsdsDynamics
 			return Gear + 1;
 		}
 		if (Gear > 0 && EngineRpm < Points.DownshiftRpm &&
-			WheelRpm * Ratios[Gear - 1] / Ratios[Gear] < Points.UpshiftRpm * 0.92)
+			WheelRpm * Ratios[Gear - 1] / Ratios[Gear] < LandingRpm)
 		{
 			return Gear - 1;
 		}
