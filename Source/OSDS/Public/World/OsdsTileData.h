@@ -136,6 +136,15 @@ struct FOsdsMapPlace
 	int32 Rank = 8;                         // lower is bigger
 };
 
+/** helper `around` (helper/around.mjs): how built-up the tile and its neighbours are, per km2. All 0 from an older helper. */
+struct FOsdsSurroundings
+{
+	double Buildings = 0.0;  // outlines
+	double BuiltShare = 0.0; // of the ground, under them
+	double PathsKm = 0.0;    // foot and cycle ways, mapped sidewalks among them
+	double StreetsKm = 0.0;  // public streets, no service roads and no motorways
+};
+
 struct FOsdsTileData
 {
 	FIntPoint Id = FIntPoint::ZeroValue;
@@ -158,6 +167,7 @@ struct FOsdsTileData
 	/** Mapped street furniture out of the tile's own map data; empty from a helper older than 4.3. */
 	TArray<FOsdsStreetItem> StreetItems;
 	TArray<FOsdsMapPlace> Places;
+	FOsdsSurroundings Around;
 	FString AerialKey;                 // a-<x>-<y>.jpg of the zoom-14 photograph, may be empty
 	int32 Requests = 0;
 	FString SourcePath;
@@ -176,6 +186,14 @@ namespace OsdsTileData
 	/** Parse a helper tile document. Returns false with a path-specific error for malformed data. */
 	OSDS_API bool Parse(const FString& JsonText, FOsdsTileData& Out, FString& OutError);
 	OSDS_API bool ParseObject(const TSharedPtr<class FJsonObject>& Root, FOsdsTileData& Out, FString& OutError);
+
+	/**
+	 * Whether ground like this lies in a town or a city, a park or a lakefront in it among them. A road there without a kerb
+	 * is no country road: no hay, field stones, wind pumps or 55 mph signs beside it.
+	 */
+	OSDS_API bool IsUrban(const FOsdsSurroundings& Around);
+	/** IsUrban of the tile's surroundings, behind osds.World.UrbanArea. */
+	OSDS_API bool InUrbanArea(const FOsdsTileData& Data);
 
 	/** Merge the helper's `buildings <x> <y>` reply into the tile's building rows: measured heights,
 	 *  building use and storeys, mapped finishes. Each record names its row by index and centre (as the

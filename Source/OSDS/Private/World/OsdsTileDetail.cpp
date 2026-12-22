@@ -3265,6 +3265,7 @@ namespace OsdsTileDetail
 			// Laguna Seca and Lime Rock aerials); the grass grows from there out.
 			const bool bTrackVerge = R.bTrack;
 			if (bTrackVerge && OsdsTrackVenue::GroundOn()) continue; // its grounds are mown: no weeds and no bushes
+			if (!bTrackVerge && OsdsTileData::InUrbanArea(X.Data)) continue; // a town mows its roadsides too
 			for (int32 k = 0; k + 1 < R.St.Num(); ++k)
 			{
 				const FOsdsRibbonStation& A = R.St[k];

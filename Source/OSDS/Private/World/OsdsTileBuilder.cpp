@@ -2202,10 +2202,10 @@ namespace OsdsTileBuilder
 			}
 			// Poles and wires, grandstands and crowds: after the lamps and the track walls they stand clear of.
 			const OsdsScenery::FCounts Scene = OsdsScenery::Build(Context);
-			if (Scene.Poles || Scene.StandSegments || Scene.Masts)
+			if (Scene.Poles || Scene.StandSegments || Scene.Masts || Scene.Odd)
 			{
-				UE_LOG(LogTemp, Display, TEXT("OSDS tile %s: scenery: %d poles, %d wire spans, %d stand segments, %d people, %d masts"),
-					*OsdsTileName(Data.Id), Scene.Poles, Scene.Spans, Scene.StandSegments, Scene.People, Scene.Masts);
+				UE_LOG(LogTemp, Display, TEXT("OSDS tile %s: scenery: %d poles, %d wire spans, %d stand segments, %d people, %d masts, %d odd things"),
+					*OsdsTileName(Data.Id), Scene.Poles, Scene.Spans, Scene.StandSegments, Scene.People, Scene.Masts, Scene.Odd);
 			}
 			// The fence panels' wire mesh, once every panel is placed.
 			if (OsdsThin::IsOn())

@@ -90,6 +90,9 @@ C++ (`World/OsdsCarlaCatalog.h`):
   (`osds.World.AssetDressing.Streets`, 0: the old rule). Racks, post boxes and cabinets stand by rule where the map tile
   has none of the kind. A `frontage` piece needs a wall within 11 m of the kerb and stands against it. Each tile logs its counts by kind, the open widths and why spots were given up;
 - `OsdsAssetDressing::PlaceType(Ribbon, Cell, Side, bKerb, WalkM = 0, bDenseCore = false)`: the place type of a road side (a curbed side with a sidewalk of 3 m or more, or in a dense-core district, counts as downtown or main street);
+- a road side without a kerb is `rural` only outside towns: the helper's `around` counts (`helper/around.mjs`: buildings,
+  paths and streets round the tile) decide, `osds.World.UrbanArea` 0 turns that off. In a town no row that also stands at
+  `rural` places goes on a verge, highways included;
 - `OsdsAssetDressing::PlaceKind(Context, Kind, P, Front, Z, Hash)`: stand one model of a kind at a spot (used by
   `OsdsScenery` behind shops);
 - a builder adds an `FOsdsPropInstance` (`Entry`, `LocationCm`, `YawDeg`, `Scale`) to `B.PropInstances`;

@@ -482,6 +482,7 @@ namespace OsdsRoadSigns
 			bool bBuiltUp = false;
 		};
 		// Where a sign stands beside station S of a ribbon, on side Sgn (+1: the +R side), read by a driver going Dir.
+		const bool bUrbanArea = OsdsTileData::InUrbanArea(X.Data);
 		auto Spot = [&](int32 r, double S, double Sgn, double Dir, FSpot& Out)
 		{
 			const FOsdsRibbon& Rb = Roads.Ribbons[r];
@@ -508,7 +509,7 @@ namespace OsdsRoadSigns
 			// Not on a slope that falls away or a bank that would bury the sign; the mounting height counts from the higher of road and ground.
 			if (!OsdsStanding::CanPlant(Out.GroundZ, RoadZ)) return false;
 			Out.EdgeZ = OsdsStanding::SignBaseM(Out.GroundZ, RoadZ);
-			Out.bBuiltUp = Edge != EOsdsRoadEdge::Rural;
+			Out.bBuiltUp = bUrbanArea || Edge != EOsdsRoadEdge::Rural;
 			// Mounting height (MUTCD 2A.14): 5 ft above the edge of the travelled way in the country, 7 ft where people walk or park.
 			Out.MountM = (Out.bBuiltUp ? 7.0 : 5.0) * FtToM;
 			Out.Facing = -Fr.T * Dir;
@@ -516,6 +517,7 @@ namespace OsdsRoadSigns
 		};
 		auto BuiltUpAt = [&](const FOsdsRibbon& Rb, double S)
 		{
+			if (bUrbanArea) return true;
 			FSignFrame Fr;
 			if (!FrameAt(Rb, S, Fr)) return false;
 			for (int32 Sd = 0; Sd < 2; ++Sd)

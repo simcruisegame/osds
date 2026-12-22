@@ -63,6 +63,8 @@ struct OSDS_API FOsdsCellContext
 	FName Lit;                   // yes / no
 	bool bLitMapped = false;
 	int32 MaxSpeedKph = 0;
+	/** The tile lies in a town or a city (OsdsTileData::InUrbanArea): a side without a kerb is no country here. */
+	bool bUrbanArea = false;
 	FOsdsCellSide Sides[2];
 
 	uint32 Seed = 0;

@@ -10,6 +10,7 @@
 #include "OsdsTrackVenue.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsTileBuilder.h"
+#include "World/OsdsTileData.h"
 #include "World/OsdsTracks.h"
 
 static TAutoConsoleVariable<int32> CVarScenery(
@@ -148,6 +149,7 @@ namespace
 		const FOsdsRoadNetwork& Roads = B.Roads;
 		if (OsdsTileDetail::StyleForPlace(X.LatDeg, X.LonDeg) == OsdsTileDetail::EBuildingStyle::MiamiBeachDeco) return;
 		const bool bCore = IsUrbanCore(X.Data);
+		const bool bUrbanArea = OsdsTileData::InUrbanArea(X.Data);
 		FWriter Solid{ B.Layer(EOsdsTileLayer::Props) };
 		FWriter Seen{ B.Layer(EOsdsTileLayer::Scenery) };
 		FOsdsMeshData* Thin = OsdsThin::IsOn() ? &B.Thin : nullptr;
@@ -178,7 +180,7 @@ namespace
 				const FOsdsRibbonStation& A = Ribbon.St[i];
 				const FOsdsRibbonStation& Bs = Ribbon.St[i + 1];
 				In.WidthM = 2.0 * A.HalfW;
-				In.bBuiltUp = false;
+				In.bBuiltUp = bUrbanArea;
 				for (const FOsdsRibbonSide& Sd : Ribbon.Sides) In.bBuiltUp |= Sd.Edge.IsValidIndex(i) && Sd.Edge[i] != EOsdsRoadEdge::Rural;
 				Spacing = OsdsScenery::PoleSpacingM(In);
 				if (Spacing <= 0.0 || A.bBridge || Bs.bBridge) continue;
@@ -568,6 +570,7 @@ namespace
 		const bool bDry = K >= 4 && K <= 7; // Beck's classes 4-7: desert and steppe
 		const FOsdsTrack* Near = OsdsTracks::Near(X.LonDeg, X.LatDeg);
 		const bool bRaceway = Near && !Near->bMapped && Near->IsRaceway();
+		const bool bUrbanArea = OsdsTileData::InUrbanArea(X.Data);
 		FWriter Solid{ B.Layer(EOsdsTileLayer::Props) };
 		FWriter Seen{ B.Layer(EOsdsTileLayer::Scenery) };
 		auto Free = [&](const FVector2d& P)
@@ -601,7 +604,8 @@ namespace
 					const uint32 H = Mix(static_cast<uint32>(FMath::RoundToInt64(X.Data.Id.X * X.Side + Mid.X)), static_cast<uint32>(FMath::RoundToInt64(X.Data.Id.Y * X.Side + Mid.Y)));
 					const int32 SideIndex = Unit(Mix(H, 1u)) < 0.5 ? 0 : 1;
 					const FVector2d Outw = A.R * (SideIndex == 0 ? -1.0 : 1.0);
-					const bool bTown = R.Sides[SideIndex].Edge.IsValidIndex(i) && R.Sides[SideIndex].Edge[i] != EOsdsRoadEdge::Rural;
+					// A raceway's own grounds keep their haulers, wherever the raceway stands.
+					const bool bTown = (bUrbanArea && !bRaceway) || (R.Sides[SideIndex].Edge.IsValidIndex(i) && R.Sides[SideIndex].Edge[i] != EOsdsRoadEdge::Rural);
 					const FVector2d Far = Mid + Outw * (A.HalfW + 14.0 + 22.0 * Unit(Mix(H, 2u)));
 					const bool bGreen = X.IsVegetation && X.IsVegetation(Far);
 					const OsdsScenery::EOddThing Thing = OsdsScenery::PickOddThing({ R.bTrack, R.bPit, bRaceway, bTown, bDry, bGreen, Unit(Mix(H, 3u)) });

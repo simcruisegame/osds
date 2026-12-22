@@ -5,6 +5,7 @@
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
@@ -14,6 +15,9 @@
 
 namespace
 {
+	TAutoConsoleVariable<int32> CVarUrbanArea(TEXT("osds.World.UrbanArea"), 1,
+		TEXT("1: a road without a kerb inside a town (a city park, a lakefront) gets no hay, field stones, wild verge or country signs. 0: judged by the tile's own buildings only, as before. Tiles built after the change."));
+
 	bool ReadPoint(const TSharedPtr<FJsonValue>& Value, FVector2d& Out)
 	{
 		const TArray<TSharedPtr<FJsonValue>>* Pair = nullptr;
@@ -430,6 +434,15 @@ namespace OsdsTileData
 			}
 		}
 
+		const TSharedPtr<FJsonObject>* Around = nullptr;
+		if (Root->TryGetObjectField(TEXT("around"), Around))
+		{
+			(*Around)->TryGetNumberField(TEXT("buildings"), Out.Around.Buildings);
+			(*Around)->TryGetNumberField(TEXT("built"), Out.Around.BuiltShare);
+			(*Around)->TryGetNumberField(TEXT("paths"), Out.Around.PathsKm);
+			(*Around)->TryGetNumberField(TEXT("streets"), Out.Around.StreetsKm);
+		}
+
 		const TArray<TSharedPtr<FJsonValue>>* MapPlaces = nullptr;
 		if (Root->TryGetArrayField(TEXT("places"), MapPlaces))
 		{
@@ -458,6 +471,26 @@ namespace OsdsTileData
 		}
 		return true;
 	}
+
+bool IsUrban(const FOsdsSurroundings& Around)
+{
+	// Estimates, set on the 745 zoom-14 tiles of a test PC's map cache (2026-12-21; per tile round, 3 x 3 tiles):
+	//                                   buildings  built  paths  streets
+	//   Chicago, Grant Park             227        0.18   34     11
+	//   San Francisco, Presidio's edge  90         0.02   12     4
+	//   Oatman AZ, old Route 66         26         0.00   1      1
+	//   Braselton GA, homes and fields  183        0.04   0      5
+	//   a farm grid in Nebraska         0          0.00   0      1
+	// A town has its ground built on; a park in one has few buildings but its walks mapped, beside real streets.
+	const bool bBuilt = Around.Buildings >= 50.0 && Around.BuiltShare >= 0.08 && Around.StreetsKm >= 5.0;
+	const bool bParkInTown = Around.PathsKm >= 10.0 && Around.StreetsKm >= 3.0;
+	return bBuilt || bParkInTown;
+}
+
+bool InUrbanArea(const FOsdsTileData& Data)
+{
+	return CVarUrbanArea.GetValueOnAnyThread() != 0 && IsUrban(Data.Around);
+}
 
 FOsdsBuildingFactsCount ApplyBuildingFacts(FOsdsTileData& Data, const TSharedPtr<FJsonObject>& Reply)
 {

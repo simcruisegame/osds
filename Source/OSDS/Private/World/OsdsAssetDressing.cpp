@@ -517,7 +517,9 @@ namespace
 						const bool bWalkSpot = W == TEXT("sidewalk") || W == TEXT("frontage");
 						if (bWalkSpot && (bStreets || !bKerb || WalkM < 1.5f)) continue; // bStreets: Walks() does them
 						if ((W == TEXT("verge") || W == TEXT("roadside")) && !bRural) continue;
-						const TArray<int32> Candidates = OsdsCarlaCatalog::FindWhere(W, Place, Band);
+						TArray<int32> Candidates = OsdsCarlaCatalog::FindWhere(W, Place, Band);
+						// What a row also puts beside country roads (field stones) is no sight on a city's unkerbed highway.
+						if (Cell.bUrbanArea && !bWalkSpot) Candidates.RemoveAll([](int32 I) { return OsdsCarlaCatalog::Entries()[I].Places.Contains(TEXT("rural")); });
 						if (Candidates.IsEmpty()) continue;
 						TMap<FString, int32> ByKind;
 						Kinds(Candidates, ByKind);
@@ -796,13 +798,14 @@ FString OsdsAssetDressing::PlaceTypeOf(const FOsdsRibbon& Rb, const FOsdsCellCon
 	const FString Class = Cell && !Cell->RoadClass.IsNone() ? Cell->RoadClass.ToString() : Rb.Class;
 	if (Class.StartsWith(TEXT("motorway")) || (Class.StartsWith(TEXT("trunk")) && !bKerb)) return TEXT("highway");
 	const FName Use = Cell ? Cell->Sides[FMath::Clamp(Side, 0, 1)].LandUse : NAME_None;
-	const bool bRuralEdge = !bKerb && Cell && Cell->Sides[FMath::Clamp(Side, 0, 1)].Edge == static_cast<uint8>(EOsdsRoadEdge::Rural);
+	const bool bUrban = Cell && Cell->bUrbanArea;
+	const bool bRuralEdge = !bKerb && Cell && !bUrban && Cell->Sides[FMath::Clamp(Side, 0, 1)].Edge == static_cast<uint8>(EOsdsRoadEdge::Rural);
 	if (Use == TEXT("commercial") || Use == TEXT("built"))
 	{
 		if (bKerb) return Rb.bMajor ? TEXT("downtown") : TEXT("main_street");
 		return TEXT("strip");
 	}
-	if (Use == TEXT("green")) return bKerb ? TEXT("park") : TEXT("rural");
+	if (Use == TEXT("green")) return bKerb || bUrban ? TEXT("park") : TEXT("rural");
 	if (Use == TEXT("residential")) return bRuralEdge ? TEXT("rural") : TEXT("suburb");
 	if (bKerb) return TEXT("suburb");
 	return bRuralEdge || !Cell ? TEXT("rural") : TEXT("suburb");
