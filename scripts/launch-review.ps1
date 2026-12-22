@@ -72,7 +72,12 @@ param(
     # The gap-acceptance case: the robot stops at the first stop line ahead, holds this many seconds, then pulls out
     # (-OsdsPreflightStopAtJunction=). 0: off.
     [int]$StopAtJunction = 0,
-    [string]$Resolution = 'native'
+    [string]$Resolution = 'native',
+    # Show what players see: saved live answers, the sharpened ground, and the far, high and seat views (scripts\preflight.ps1
+    # -PlayerMode). With -TimingOnly the answers are only replayed, so run it once without first.
+    [switch]$PlayerMode,
+    # The saved live answers to use; a new name saves new ones.
+    [string]$LiveSet = 'default'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -103,6 +108,7 @@ if ($RandomUS -gt 0) {
         if ($TimingOnly) { '-TimingOnly' }
         if ($ShowWindow) { '-ShowWindow' }
         '-Resolution'; $Resolution
+        if ($PlayerMode) { '-PlayerMode'; '-LiveSet'; $LiveSet }
         if ($GameExe) { '-GameExe'; $GameExe }
     )
     $TimingFailed = $false
@@ -167,7 +173,7 @@ $Log = Join-Path $RunDir 'game.log'
 # A game run needs no platform SDK check: skip the start-up call to Unreal Build Tool.
 $env:UE_SKIP_UBT_SDK_SETUP = '1'
 $WindowArgs = if ($ShowWindow -and $Resolution -ne 'native') { @('-Windowed') } else { @(Get-TestWindowArgs $ShowWindow) }
-$GameArgs = @(if ($GameExe) { '-OsdsWorld' } else { "`"$Project`"", '-game', '-OsdsWorld', '-log' }) + @(if ($Case -notin 'eye', 'eyeoff') { '-OsdsNoLive' }) + @('-OsdsNoNeural', "-OsdsGraphics=$Graphics", "-OsdsUtc=$Utc",
+$GameArgs = @(if ($GameExe) { '-OsdsWorld' } else { "`"$Project`"", '-game', '-OsdsWorld', '-log' }) + @(if ($Case -notin 'eye', 'eyeoff' -and -not $PlayerMode) { '-OsdsNoLive' }) + @(if (-not $PlayerMode) { '-OsdsNoNeural' }) + @(if ($PlayerMode) { Get-PlayerModeArgs -Record:(-not $TimingOnly) -Set $LiveSet }) + @("-OsdsGraphics=$Graphics", "-OsdsUtc=$Utc",
     "-OsdsCar=$Car", '-OsdsViewCheck', '-OsdsPreflight', '-OsdsReview', "-OsdsPreflightRoad=$Name", "-OsdsPreflightSeconds=$Seconds",
     "`"-OsdsPreflightOut=$RunDir`"", '-NoLiveCoding', '-nosplash', '-unattended', "`"-abslog=$Log`"") + @($WindowArgs) + @(Get-TestResolution $Resolution) + @('-ini:Engine:[Audio]:UnfocusedVolumeMultiplier=1.0') + $PlaceArgs + $ExtraArgs + @(switch ($Case) { 'fallback' { "-OsdsFailTiles=$FailTiles" } 'eye' { '-OsdsScanEye=satlas_landcover' } 'standstill' { '-OsdsStandstillTest' } 'speed' { '-OsdsSpeedTest' } }) + @(if (-not $NoCockpit) { '-OsdsCockpitTest' }) + @(if ($StartSeed -gt 0) { "-OsdsStartSeed=$StartSeed" }) + @(if ($StopAtJunction -gt 0) { "-OsdsPreflightStopAtJunction=$StopAtJunction" }) + @(if ($Trace) { '-trace=cpu,gpu,frame,bookmark,log', "`"-tracefile=$(Join-Path $RunDir 'trace.utrace')`"" })
 if ($TimingOnly) {
@@ -202,15 +208,18 @@ if ($TimingOnly) {
         if ($Evidence.Hung) { 'hang' }
         if ($ExitCode -ne 0) { "exit-$ExitCode" }
         if (!$Receipt) { 'no-fresh-PREFLIGHT-receipt' } else { Get-ReviewTimingReasons $Receipt }
+        if ($PlayerMode -and $Receipt) { Get-PlayerViewReasons $Receipt }
+        if ($PlayerMode -and 'weather' -in @(Get-MissingLiveAnswers $Log)) { 'live-weather-not-saved' }
     )
     $TimingResult = if ($Failures.Count) { 'FAIL' } else { 'PASS' }
     $TimingReasons = if ($Failures.Count) { $Failures -join ',' } else { 'ok' }
     $Timing = [pscustomobject]@{
         result = $TimingResult; reasons = $TimingReasons; timed_frames = $Receipt.timed_frames
-        frame_p95_ms = $Receipt.frame_p95_ms; hitches_over_100ms = $Receipt.hitches_over_100ms
+        frame_p95_ms = $Receipt.frame_p95_ms; hitches_over_100ms = $Receipt.hitches_over_100ms; views = @($Receipt.views | Where-Object { $_ })
     }
-    $Timing | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $RunDir 'timing.json')
+    $Timing | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 (Join-Path $RunDir 'timing.json')
     Write-Host "TIMING $TimingResult road=$Name frame_p95_ms=$($Timing.frame_p95_ms) hitches=$($Timing.hitches_over_100ms) reasons=$TimingReasons"
+    if ($PlayerMode) { Write-Host "  Views (p95 / over 100 ms): $(Get-PlayerViewText $Receipt)" }
     if ($Failures.Count) { exit 1 }
     exit 0
 }

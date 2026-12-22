@@ -314,6 +314,8 @@ Options:
 | `-OsdsNoUpdateCheck` | Do not ask for the latest release at launch (the game asks once, with one request to the project's public releases page and a 5 s time limit; the Settings row Check for updates, `OSDS_MAP_OFFLINE=1`, unattended runs and tests also skip it) |
 | `-OsdsLatestVersion=4.1.0` | Take this as the latest release without the network, to see the "Version ... is available" line and the Get the new version row on the menu |
 | `-OsdsView=2` | Start in another view: 0 driver, 1 hood, 2 near chase, 3 far chase, 4 scenic, 5 drone (for captures) |
+| `-OsdsPlayerViews` | Pre-flight drives: far chase, drone, then driver's seat, each timed by itself |
+| `-OsdsLiveRecord=<folder>` `-OsdsLiveReplay=<folder>` | Use live answers saved in a folder: record also reads and saves the missing ones, replay sends no live request |
 | `-OsdsRealTime` | Follow the computer's clock (the sun and moon where they are right now) |
 | `-OsdsGraphics=ultra` | Graphics preset (`low`, `medium`, `high`, `ultra`; default chosen from the GPU: High on the RTX 2070 Super Max-Q) |
 | `-OsdsStartRoad=<name>` | Start on another named road near the start |
@@ -513,6 +515,10 @@ Every run records the game's sound to `audio.wav` and launches with `-ini:Engine
 Each FAIL reason is in the `PREFLIGHT` line, in `preflight.json`, in the report table (rear slip and backwards time, distance past the edge, frame p95 and hitches) and in the last column (`reasons`) of the index row. The negative test `scripts\preflight.ps1 -Roads dragon -Cars nb2001_lowered -ForceSpin` makes the robot pull full stick with the handbrake on for 2 s at speed (`-OsdsPreflightForceSpin`). Every run must FAIL with a spin: the script then prints `FORCED-SPIN TEST PASSED`, exits 0 and writes no index row.
 
 The game writes `PREFLIGHT PASS|FAIL road=.. car=.. ... reasons=..` and `preflight.json`. The script encodes the frames to `<road>-<car>.mp4` with ffmpeg (free: `winget install Gyan.FFmpeg`) and makes a 4 x 3 contact sheet `<road>-<car>-sheet.png`. It writes `report.md` with a table and links, all in `Saved\Review\<date-time>-<commit>-preflight\`, and adds a row to the PC-wide index `%LOCALAPPDATA%\OSDS\preflight-index.csv`. Look at every contact sheet, and watch the videos of failed runs. Put real game bugs in `docs/release/bugs.md` with the run, the frame and a screenshot.
+
+**Player mode (#285):** `scripts\preflight.ps1 -PlayerMode` (and `scripts\launch-review.ps1 -PlayerMode`) judges the picture that players see. It keeps the live world and the sharpened ground (AI detail) on, and drives two fifths of the time from far behind, two fifths from above and the last fifth from the seat (`-OsdsPlayerViews`). The pre-flight drives each case twice: once recorded, once without recording to time it. Every view has its own p95 and freezes in the report and in `views` of `preflight.json`; a view over 33.3 ms (`slow-frames-high-p95-..ms`) or with fewer than 100 timed frames (`view-high-timed-only-..-frames`) fails, so a drive needs 25 s or more. For the speed in `launch-review.ps1`, run it a second time with `-TimingOnly`.
+
+The live answers are saved once in `%LOCALAPPDATA%\OSDS\live-answers\<set>`, one file for each feed, place and time, and used by every checkout. The recorded drive reads only the answers that are missing for its place (`-OsdsLiveRecord=<folder>`). The timed drive sends no live request (`-OsdsLiveReplay=<folder>`); a missing answer is a `LIVEANSWERS missing` line in `game.log`, and a missing weather answer fails the drive. `-LiveSet winter` saves another set. Map tiles, aerial photographs and road records are not in the set: they come from the map cache, as in every drive.
 
 `scripts\playtest.ps1` refuses to make a play-test zip unless the index has a passed pre-flight for the same commit. `-SkipPreflight` builds anyway and prints a warning.
 

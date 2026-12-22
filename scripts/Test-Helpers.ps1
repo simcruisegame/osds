@@ -452,6 +452,45 @@ Assert-That ($Launch -match 'Get-ReviewFrameTimingReasons \$Receipt') 'visible r
 $Check = Get-Content (Join-Path $PSScriptRoot 'check.ps1') -Raw
 Assert-That ($Check -match 'Test-GpuTestLockHeld' -and $Check -match '-MaxParallelActions=' -and $Check -match 'PriorityClass') 'check.ps1 throttles while a GPU test runs'
 
+# Player mode (issue #285): saved live answers, no switched-off ground, each view timed by itself.
+$LocalWas = $env:LOCALAPPDATA
+$env:LOCALAPPDATA = Join-Path ([IO.Path]::GetTempPath()) "osds player mode $PID"
+try {
+    $Record = Get-PlayerModeArgs -Record; $Replay = Get-PlayerModeArgs -Set 'v43'
+    $AnswerRoot = Join-Path $env:LOCALAPPDATA 'OSDS\live-answers'
+    Assert-That (($Record -join ' ') -eq "-OsdsPlayerViews -OsdsLiveRecord=`"$AnswerRoot\default`"") 'the recorded drive saves the missing live answers, in a folder with a space too'
+    Assert-That (($Replay -join ' ') -eq "-OsdsPlayerViews -OsdsLiveReplay=`"$AnswerRoot\v43`"" -and (Test-Path "$AnswerRoot\v43")) 'the timed drive only replays them'
+    $Threw = $false; try { Get-PlayerModeArgs -Set '..\x' } catch { $Threw = $true }
+    Assert-That $Threw 'a set name cannot leave the folder'
+    $AnswerLog = Join-Path $env:LOCALAPPDATA 'game.log'
+    'LogOsdsLive: Display: LIVEANSWERS missing air at 1.00000,2.00000', 'LogOsdsLive: Display: LIVEANSWERS done: 7 used, 0 new, missing air' | Set-Content $AnswerLog
+    Assert-That (((Get-MissingLiveAnswers $AnswerLog) -join ',') -eq 'air') 'a missing live answer is read from the log'
+    function New-Views([double]$Far, [double]$High, [int]$Seat = 300) { return @(
+            [pscustomobject]@{ name = 'far'; timed_frames = 600; frame_p95_ms = $Far; hitches_over_100ms = 0 }
+            [pscustomobject]@{ name = 'high'; timed_frames = 700; frame_p95_ms = $High; hitches_over_100ms = 0 }
+            [pscustomobject]@{ name = 'seat'; timed_frames = $Seat; frame_p95_ms = 25; hitches_over_100ms = 0 }) }
+    $Seen = [pscustomobject]@{ result = 'FAIL'; reasons = 'slow-frames-p95-80.0ms,slow-frames-high-p95-90.0ms,hitches-3-over-100ms,view-seat-timed-only-60-frames'; views = (New-Views 80 90 60) }
+    $Timed = [pscustomobject]@{ result = 'FAIL'; reasons = 'few-frames-0'; frames = 0; timed_frames = 1600; frame_p95_ms = 30; views = (New-Views 28 31) }
+    Assert-That (@(Get-PlayerDriveReasons -Visual $Seen -Timing $Timed -TimingLog $AnswerLog).Count -eq 0) 'what recording costs does not fail a drive that is fast without it; missing air is only told'
+    $Timed.views = New-Views 28 41
+    Assert-That ((@(Get-PlayerDriveReasons -Visual $Seen -Timing $Timed) -join ',') -eq 'timing-slow-frames-high-p95-41ms') 'a slow high view fails the drive although the whole drive is fast'
+    $Timed.reasons = 'few-frames-0,slow-frames-high-p95-41.0ms'
+    Assert-That (@(Get-PlayerDriveReasons -Visual $Seen -Timing $Timed).Count -eq 1) 'and is named once'
+    $Timed.reasons = 'few-frames-0'; $Timed.views = @(New-Views 28 31 | Select-Object -First 1)
+    Assert-That (((Get-PlayerDriveReasons -Visual $Seen -Timing $Timed) -join ',') -eq 'timing-no-view-high,timing-no-view-seat') 'a game that did not change the view cannot pass'
+    $Timed.views = New-Views 28 31; $Seen.reasons += ',road-gaps-1'
+    'LogOsdsLive: Display: LIVEANSWERS missing weather at 1.00000,2.00000' | Set-Content $AnswerLog
+    Assert-That (((Get-PlayerDriveReasons -Visual $Seen -Timing $Timed -TimingLog $AnswerLog) -join ',') -eq 'road-gaps-1,live-weather-not-saved') 'road faults and a sky that was not saved still fail it'
+    Assert-That ((Get-PlayerViewText $Timed) -eq 'far 28 ms / 0, high 31 ms / 0, seat 25 ms / 0') 'the report shows each view'
+} finally {
+    Remove-Item $env:LOCALAPPDATA -Recurse -Force -ErrorAction SilentlyContinue
+    $env:LOCALAPPDATA = $LocalWas
+}
+foreach ($Text in $Pre, $Launch) {
+    Assert-That ($Text -match 'if \(-not \$PlayerMode\) \{[^}]*''-OsdsNoNeural''' -and $Text -match 'Get-PlayerModeArgs -Record') 'player mode keeps the sharpened ground and records the live answers'
+}
+Assert-That ($Pre -match '\$TimingArgs[^\r\n]+Get-PlayerModeArgs -Set \$LiveSet') 'the timed drive never reads a live service'
+
 # A crashed test run is never a pass.
 $Done = 'X: Display: Found 3 automation tests based on ''OSDS''', 'Test Started. Name={A} Path={OSDS.A}', 'Test Completed. Result={Success} Name={A} Path={OSDS.A}',
     'Test Started. Name={B} Path={OSDS.B}', 'Test Completed. Result={Fail} Name={B} Path={OSDS.B}', 'Test Skipped. Name={C} Reason={no GPU} Path={OSDS.C}'

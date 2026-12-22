@@ -6,6 +6,7 @@
 
 #include "Async/Async.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Gameplay/OsdsPlayerCameraManager.h"
 #include "DynamicResolutionState.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -382,7 +383,10 @@ FOsdsReviewRecorder::FShot FOsdsReviewRecorder::PrepareShot(AOsdsPlayerControlle
 	// Close-up boxes: the steering wheel and the cluster behind it from the wheel's place on screen;
 	// the mirrors and the windscreen as fixed parts of the driver's-seat view.
 	FString WheelBox = TEXT("null"), ClusterBox = TEXT("null");
-	if (Model && Model->HasSteeringWheel() && Player.PlayerCameraManager)
+	// From outside (the player's views of issue #285) there is no wheel, dial or mirror to crop.
+	const AOsdsPlayerCameraManager* Camera = Cast<AOsdsPlayerCameraManager>(Player.PlayerCameraManager);
+	const bool bSeat = !Camera || Camera->GetShownView() == EOsdsView::Driver;
+	if (bSeat && Model && Model->HasSteeringWheel() && Player.PlayerCameraManager)
 	{
 		const FVector Centre = Model->GetComponentTransform().TransformPosition(Model->GetSteeringWheelRestTransform().GetLocation());
 		const FRotator View = Player.PlayerCameraManager->GetCameraRotation();
@@ -399,7 +403,7 @@ FOsdsReviewRecorder::FShot FOsdsReviewRecorder::PrepareShot(AOsdsPlayerControlle
 			ClusterBox = Box(Clamp(C - FVector2D(Rx * 1.1, Ry * 1.4)), Clamp(C + FVector2D(Rx * 1.1, Ry * 0.1)));
 		}
 	}
-	const FString Mirrors = FString::Printf(TEXT("\"mirror_inside\": %s, \"mirror_left\": %s, \"mirror_right\": %s, \"windscreen\": %s"),
+	const FString Mirrors = !bSeat ? FString(TEXT("\"mirror_inside\": null, \"mirror_left\": null, \"mirror_right\": null, \"windscreen\": null")) : FString::Printf(TEXT("\"mirror_inside\": %s, \"mirror_left\": %s, \"mirror_right\": %s, \"windscreen\": %s"),
 		*Box(FVector2D(0.50 * W, 0.28 * H), FVector2D(0.98 * W, 0.58 * H)), *Box(FVector2D(0.0, 0.55 * H), FVector2D(0.22 * W, 0.95 * H)),
 		*Box(FVector2D(0.78 * W, 0.55 * H), FVector2D(1.0 * W, 0.95 * H)), *Box(FVector2D(0.12 * W, 0.20 * H), FVector2D(0.95 * W, 0.70 * H)));
 

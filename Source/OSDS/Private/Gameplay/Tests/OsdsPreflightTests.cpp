@@ -4,6 +4,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Gameplay/OsdsCameraModels.h"
 #include "Gameplay/OsdsPreflight.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
@@ -159,6 +160,45 @@ bool FOsdsPreflightFrameTimesTest::RunTest(const FString& Parameters)
 	FOsdsPreflightStats Slow = OsdsPreflightTest::Good();
 	Times.Fill(Slow);
 	TestTrue(TEXT("a 10 fps drive fails on slow frames"), Judge(Slow).Contains(TEXT("slow-frames-p95")));
+	return true;
+}
+
+// Issue #285: a review drive shows the views players use, and each view has to be fast enough by itself.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPreflightViewsTest, "OSDS.Gameplay.Preflight.Views", OsdsPreflightTest::Flags)
+bool FOsdsPreflightViewsTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsPreflightRules;
+	FOsdsPreflightStats S = OsdsPreflightTest::Good();
+	TestEqual(TEXT("a drive from one view has no leg"), LegAt(S.Views, 10.f, 60.f), static_cast<int32>(INDEX_NONE));
+	S.Views = PlayerViews();
+	if (!TestEqual(TEXT("far, high and the seat"), S.Views.Num(), 3)) return false;
+	TestTrue(TEXT("first from far behind"), S.Views[0].View == EOsdsView::FarChase);
+	TestTrue(TEXT("then from above"), S.Views[1].View == EOsdsView::Drone);
+	TestTrue(TEXT("and a few frames from the seat"), S.Views[2].View == EOsdsView::Driver);
+	TestEqual(TEXT("the start"), LegAt(S.Views, 0.f, 60.f), 0);
+	TestEqual(TEXT("at 24 s of 60"), LegAt(S.Views, 24.f, 60.f), 1);
+	TestEqual(TEXT("at 50 s"), LegAt(S.Views, 50.f, 60.f), 2);
+	TestEqual(TEXT("past the end it stays in the last"), LegAt(S.Views, 61.f, 60.f), 2);
+
+	// 60 s at 40 frames a second; the high view takes 40 ms a frame and the others 20.
+	FOsdsFrameTimes Times;
+	for (int32 I = 0; I < 2400; ++I)
+	{
+		const float T = I / 40.f;
+		const int32 Leg = LegAt(S.Views, T, 60.f);
+		Times.Record(T, Leg == 1 ? 40.f : 20.f, 10.f, Leg);
+	}
+	Times.Fill(S);
+	TestEqual(TEXT("far p95"), S.Views[0].FrameP95Ms, 20.f);
+	TestEqual(TEXT("high p95"), S.Views[1].FrameP95Ms, 40.f);
+	TestEqual(TEXT("seat p95"), S.Views[2].FrameP95Ms, 20.f);
+	TestEqual(TEXT("every timed frame belongs to one view"), S.Views[0].TimedFrames + S.Views[1].TimedFrames + S.Views[2].TimedFrames, S.TimedFrames);
+	const FString Why = Judge(S);
+	TestTrue(TEXT("the slow view is named"), Why.Contains(TEXT("slow-frames-high-p95-40.0ms")));
+	TestFalse(TEXT("the fast ones are not"), Why.Contains(TEXT("slow-frames-far")) || Why.Contains(TEXT("slow-frames-seat")));
+
+	S.Views[2].TimedFrames = 12;
+	TestTrue(TEXT("a view with too few frames is not called fast"), Judge(S).Contains(TEXT("view-seat-timed-only-12-frames")));
 	return true;
 }
 

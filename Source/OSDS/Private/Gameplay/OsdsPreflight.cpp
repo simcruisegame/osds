@@ -85,6 +85,8 @@ struct FOsdsPreflightReadback
 		double ForwardMps = 0.0;
 		TArray<FVector2D> Sky;
 		FOsdsReviewRecorder::FShot Shot;
+		/** The view leg it was drawn in (FOsdsPreflightStats::Views). */
+		int32 Leg = INDEX_NONE;
 	};
 
 	struct FResult
@@ -337,9 +339,40 @@ namespace OsdsPreflightRules
 		if (S.OffRibbonSeconds > MaxOffRibbonSeconds) R.Add(FString::Printf(TEXT("ran-off-%.1fm-past-the-edge-for-%.1fs"), S.MaxOffRibbonM, S.OffRibbonSeconds));
 		if (S.TimedFrames >= MinTimedFrames && S.FrameP95Ms > MaxFrameP95Ms) R.Add(FString::Printf(TEXT("slow-frames-p95-%.1fms"), S.FrameP95Ms));
 		if (S.Hitches > MaxHitches) R.Add(FString::Printf(TEXT("hitches-%d-over-100ms"), S.Hitches));
+		// Each view has to be fast enough by itself: a fast far view must not hide a slow high one.
+		for (const FOsdsViewLeg& V : S.Views)
+		{
+			if (V.TimedFrames < MinTimedFrames) R.Add(FString::Printf(TEXT("view-%s-timed-only-%d-frames"), *V.Name, V.TimedFrames));
+			else if (V.FrameP95Ms > MaxFrameP95Ms) R.Add(FString::Printf(TEXT("slow-frames-%s-p95-%.1fms"), *V.Name, V.FrameP95Ms));
+		}
 		if (S.MissingScans > 0) R.Add(FString::Printf(TEXT("missing-scans-%d"), S.MissingScans));
 		if (S.ScansNotLoaded > 0) R.Add(FString::Printf(TEXT("scans-not-loaded-%d"), S.ScansNotLoaded));
 		return FString::Join(R, TEXT(","));
+	}
+
+	TArray<FOsdsViewLeg> PlayerViews()
+	{
+		TArray<FOsdsViewLeg> Out;
+		auto Add = [&Out](const TCHAR* Name, EOsdsView View, float EndShare)
+		{
+			FOsdsViewLeg& V = Out.AddDefaulted_GetRef();
+			V.Name = Name;
+			V.View = View;
+			V.EndShare = EndShare;
+		};
+		Add(TEXT("far"), EOsdsView::FarChase, 0.4f);
+		Add(TEXT("high"), EOsdsView::Drone, 0.8f);
+		Add(TEXT("seat"), EOsdsView::Driver, 1.f);
+		return Out;
+	}
+
+	int32 LegAt(const TArray<FOsdsViewLeg>& Views, float DriveS, float DriveLengthS)
+	{
+		for (int32 I = 0; I < Views.Num(); ++I)
+		{
+			if (DriveS < Views[I].EndShare * DriveLengthS) return I;
+		}
+		return Views.Num() - 1; // INDEX_NONE for no views
 	}
 
 	TArray<FString> RequiredScans()
@@ -496,13 +529,14 @@ namespace OsdsPreflightRules
 	}
 }
 
-void FOsdsFrameTimes::Record(float DriveSeconds, float TotalMs, float GameMs)
+void FOsdsFrameTimes::Record(float DriveSeconds, float TotalMs, float GameMs, int32 Leg)
 {
 	++All;
 	if (DriveSeconds > OsdsPreflightRules::FrameWarmupS)
 	{
 		TimedTotalMs.Add(TotalMs);
 		TimedGameMs.Add(GameMs);
+		TimedLeg.Add(Leg);
 	}
 }
 
@@ -510,6 +544,21 @@ void FOsdsFrameTimes::Fill(FOsdsPreflightStats& Stats) const
 {
 	OsdsPreflightRules::MeasureFrames(TimedTotalMs, Stats);
 	Stats.GameP95Ms = OsdsPreflightRules::Percentile95(TimedGameMs);
+	for (int32 V = 0; V < Stats.Views.Num(); ++V)
+	{
+		TArray<float> Ms;
+		for (int32 I = 0; I < TimedLeg.Num(); ++I)
+		{
+			if (TimedLeg[I] == V) Ms.Add(TimedTotalMs[I]);
+		}
+		FOsdsPreflightStats One;
+		OsdsPreflightRules::MeasureFrames(Ms, One);
+		FOsdsViewLeg& Out = Stats.Views[V];
+		Out.TimedFrames = One.TimedFrames;
+		Out.FrameP95Ms = One.FrameP95Ms;
+		Out.WorstFrameMs = One.WorstFrameMs;
+		Out.Hitches = One.Hitches;
+	}
 }
 
 AOsdsPreflight::AOsdsPreflight()
@@ -527,6 +576,8 @@ void AOsdsPreflight::BeginPlay()
 	FParse::Value(Cmd, TEXT("OsdsPreflightSeconds="), DriveSeconds);
 	DriveSeconds = FMath::Clamp(DriveSeconds, 5.f, 600.f);
 	bNoFrames = FParse::Param(Cmd, TEXT("OsdsPreflightNoFrames"));
+	// -OsdsPlayerViews: the drive from far behind, from above and from the seat, each timed by itself (issue #285).
+	if (FParse::Param(Cmd, TEXT("OsdsPlayerViews"))) Stats.Views = OsdsPreflightRules::PlayerViews();
 	bEdgeProfiles = FParse::Param(Cmd, TEXT("OsdsEdgeProfiles"));
 	bForceSpin = FParse::Param(Cmd, TEXT("OsdsPreflightForceSpin"));
 	bSmokeShow = FParse::Param(Cmd, TEXT("OsdsPreflightSmokeShow"));
@@ -1005,6 +1056,7 @@ void AOsdsPreflight::Tick(float DeltaSeconds)
 			Stage = EStage::Drive;
 			StageStarted = Now;
 			Stats.DriveSeconds = 0.f;
+			UpdateLeg(Player);
 			// The game's own sound for the whole drive (the main submix, what the player hears), saved
 			// next to the frames as audio.wav; the script puts it in the video and draws its spectrogram.
 			if (GEngine && GEngine->GetMainAudioDevice() && !FParse::Param(FCommandLine::Get(), TEXT("nosound")))
@@ -1088,7 +1140,7 @@ void AOsdsPreflight::Tick(float DeltaSeconds)
 			const float Ms = static_cast<float>(FApp::GetDeltaTime() * 1000.0);
 			FrameMs.Add(Ms);
 			// Every frame after the warm-up is judged, the ones a screenshot slows too: the player watching sees them.
-			FrameTimes.Record(Stats.DriveSeconds, Ms, static_cast<float>(FPlatformTime::ToMilliseconds(GGameThreadTime)));
+			FrameTimes.Record(Stats.DriveSeconds, Ms, static_cast<float>(FPlatformTime::ToMilliseconds(GGameThreadTime)), Leg);
 			if (Ms > 50.f)
 			{
 				UE_LOG(LogOsdsPreflight, Display, TEXT("Pre-flight: stall %.0f ms at %.0f m (%.0f km/h)"), Ms, PathM, Player->GetTelemetry().BodyVelocityMps.X * 3.6);
@@ -1112,6 +1164,8 @@ void AOsdsPreflight::Tick(float DeltaSeconds)
 				++AsyncCapture->Dropped;
 			}
 		}
+		// After this frame's time and picture were taken: the next frame is the first one of a new view.
+		UpdateLeg(Player);
 		if (Stats.DriveSeconds >= DriveSeconds)
 		{
 			Player->InjectAxis(EKeys::Gamepad_RightTriggerAxis, 0.f);
@@ -1128,6 +1182,17 @@ void AOsdsPreflight::Tick(float DeltaSeconds)
 	default:
 		break;
 	}
+}
+
+void AOsdsPreflight::UpdateLeg(AOsdsPlayerController* Player)
+{
+	const int32 Now = OsdsPreflightRules::LegAt(Stats.Views, Stats.DriveSeconds, DriveSeconds);
+	AOsdsPlayerCameraManager* Camera = Player ? Cast<AOsdsPlayerCameraManager>(Player->PlayerCameraManager) : nullptr;
+	if (Now == Leg || !Camera) return;
+	Leg = Now;
+	Camera->SetView(Stats.Views[Leg].View);
+	UE_LOG(LogOsdsPreflight, Display, TEXT("Pre-flight: %s view from %.1f s"), *Stats.Views[Leg].Name, Stats.DriveSeconds);
+	Review.Event(FString::Printf(TEXT("view %s"), *Stats.Views[Leg].Name), Stats.DriveSeconds);
 }
 
 void AOsdsPreflight::SmokeShowTick(AOsdsPlayerController* Player, APawn* Pawn, float DeltaSeconds)
@@ -1888,6 +1953,7 @@ void AOsdsPreflight::RequestFrame(APlayerController* Player)
 		}
 	}
 	PendingRotation = Player->PlayerCameraManager ? Player->PlayerCameraManager->GetCameraRotation() : FRotator::ZeroRotator;
+	PendingLeg = Leg;
 	if (AOsdsPlayerController* SimPlayer = Cast<AOsdsPlayerController>(Player))
 	{
 		PendingShot = Review.PrepareShot(*SimPlayer, Stats.DriveSeconds);
@@ -1899,6 +1965,7 @@ void AOsdsPreflight::RequestFrame(APlayerController* Player)
 		Request.DriveTime = Stats.DriveSeconds;
 		Request.Extent = FIntPoint(SizeX, SizeY);
 		Request.Camera = PendingRotation;
+		Request.Leg = PendingLeg;
 		Request.Sky = MoveTemp(PendingSky);
 		Request.Shot = MoveTemp(PendingShot);
 		AsyncCapture->Requests.Enqueue(MoveTemp(Request));
@@ -1913,11 +1980,11 @@ void AOsdsPreflight::OnFrame(int32 Width, int32 Height, const TArray<FColor>& Pi
 {
 	if (!bFramePending) return;
 	bFramePending = false;
-	StoreFrame(Width, Height, Pixels, PendingSky, PendingRotation, MoveTemp(PendingShot));
+	StoreFrame(Width, Height, Pixels, PendingSky, PendingRotation, MoveTemp(PendingShot), PendingLeg);
 }
 
 void AOsdsPreflight::StoreFrame(int32 Width, int32 Height, const TArray<FColor>& Pixels,
-	const TArray<FVector2D>& Sky, const FRotator& Rotation, FOsdsReviewRecorder::FShot Shot)
+	const TArray<FVector2D>& Sky, const FRotator& Rotation, FOsdsReviewRecorder::FShot Shot, int32 FrameLeg)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE_STR("OsdsPreflight_StoreFrame");
 	if (Width < ThumbW || Height < ThumbH || Pixels.Num() != int64(Width) * Height)
@@ -1961,10 +2028,12 @@ void AOsdsPreflight::StoreFrame(int32 Width, int32 Height, const TArray<FColor>&
 		for (int32 K = 0; K < Thumb.Num(); ++K) Changed += FMath::Abs(Thumb[K] - LastThumb[K]) > 40.f ? 1 : 0;
 		FrameDiffs.Add(100.f * Changed / Thumb.Num());
 		const FRotator Delta = (Rotation - LastFrameRotation).GetNormalized();
-		FrameTurning.Add(FMath::Abs(Delta.Yaw) > 6.0 || FMath::Abs(Delta.Pitch) > 4.0);
+		// A new view changes the whole picture: that is no flash.
+		FrameTurning.Add(FMath::Abs(Delta.Yaw) > 6.0 || FMath::Abs(Delta.Pitch) > 4.0 || FrameLeg != LastFrameLeg);
 	}
 	LastThumb = MoveTemp(Thumb);
 	LastFrameRotation = Rotation;
+	LastFrameLeg = FrameLeg;
 
 	// White sky: the mean of 3 x 3 pixels round each sky ray.
 	for (const FVector2D& UV : Sky)
@@ -2035,7 +2104,7 @@ void AOsdsPreflight::PollReadback()
 				return;
 			}
 			StoreFrame(Frame.Request.Extent.X, Frame.Request.Extent.Y, Frame.Pixels,
-				Frame.Request.Sky, Frame.Request.Camera, MoveTemp(Frame.Request.Shot));
+				Frame.Request.Sky, Frame.Request.Camera, MoveTemp(Frame.Request.Shot), Frame.Request.Leg);
 		}
 		return;
 	}
@@ -2238,6 +2307,14 @@ void AOsdsPreflight::Finish()
 	UE_LOG(LogOsdsPreflight, Display, TEXT("PREFLIGHT FRAMES road=%s car=%s mean=%.1fm/s %s"), *RoadName, *CarId, Stats.MeanSpeedMps, *FrameLine);
 
 	FrameTimes.Fill(Stats);
+	FString ViewsJson;
+	for (const FOsdsViewLeg& V : Stats.Views)
+	{
+		UE_LOG(LogOsdsPreflight, Display, TEXT("PREFLIGHT VIEW road=%s car=%s view=%s frames=%d p95=%.1fms worst=%.0fms over100=%d"),
+			*RoadName, *CarId, *V.Name, V.TimedFrames, V.FrameP95Ms, V.WorstFrameMs, V.Hitches);
+		ViewsJson += FString::Printf(TEXT("%s{\"name\": \"%s\", \"timed_frames\": %d, \"frame_p95_ms\": %.1f, \"worst_frame_ms\": %.1f, \"hitches_over_100ms\": %d}"),
+			ViewsJson.IsEmpty() ? TEXT("") : TEXT(", "), *V.Name, V.TimedFrames, V.FrameP95Ms, V.WorstFrameMs, V.Hitches);
+	}
 	FString Reasons = Judge(Stats);
 	if (!CaptureFailure.IsEmpty())
 	{
@@ -2275,6 +2352,7 @@ void AOsdsPreflight::Finish()
 		TEXT("  \"max_past_edge_m\": %.2f, \"past_edge_seconds\": %.2f,\n")
 		TEXT("  \"airborne_seconds\": %.2f, \"flipped_seconds\": %.2f, \"esc_seconds\": %.2f, \"esc_straight_seconds\": %.2f, \"esc_straight_longest_s\": %.2f,\n")
 		TEXT("  \"timed_frames\": %d, \"frame_p95_ms\": %.1f, \"game_p95_ms\": %.1f, \"worst_frame_ms\": %.1f, \"frames_over_50ms\": %d, \"hitches_over_100ms\": %d,\n")
+		TEXT("  \"views\": [%s],\n")
 		TEXT("  \"missing_scans\": %d, \"scans_not_loaded\": %d,\n")
 		TEXT("  \"reasons\": \"%s\"\n}\n"),
 		bPass ? TEXT("PASS") : TEXT("FAIL"), *RoadName, *CarId, *Place.ReplaceCharWithEscapedChar(),
@@ -2292,6 +2370,7 @@ void AOsdsPreflight::Finish()
 		Stats.MaxOffRibbonM, Stats.OffRibbonSeconds,
 		Stats.AirborneSeconds, Stats.FlippedSeconds, Stats.EscSeconds, Stats.EscStraightSeconds, Stats.EscStraightLongestS,
 		Stats.TimedFrames, Stats.FrameP95Ms, Stats.GameP95Ms, Stats.WorstFrameMs, Stats.SlowFrames, Stats.Hitches,
+		*ViewsJson,
 		Stats.MissingScans, Stats.ScansNotLoaded,
 		bPass ? TEXT("ok") : *Reasons);
 	FFileHelper::SaveStringToFile(Json, *FPaths::Combine(OutputDir, TEXT("preflight.json")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
