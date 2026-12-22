@@ -359,6 +359,68 @@ bool FOsdsLapBookTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsLapBookPhysicsTest, "OSDS.Gameplay.LapTimer.PhysicsVersion", LapTestFlags)
+bool FOsdsLapBookPhysicsTest::RunTest(const FString& Parameters)
+{
+	// A file as 4.2 wrote it: one lap for each car, no word of the car physics.
+	const FString Old = TEXT("{\"version\":1,\"tracks\":{\"bristol\":{\"cars\":{\"nb2001\":{\"lap_s\":21.5,\"sectors_s\":[7,7,7.5],\"best_sectors_s\":[6.9,7,7.5],\"date\":\"2026-12-15T00:00:00Z\",\"car_name\":\"Roadster\",\"path\":[0,0,0,2,0,0.1]}}}}}");
+	FOsdsLapBook Book;
+	if (!TestTrue(TEXT("an old file loads"), Book.FromJson(Old) && Book.Records().Num() == 1)) return false;
+	TestTrue(TEXT("its lap is marked older"), Book.Records()[0].IsOlder());
+	TestEqual(TEXT("and keeps its time"), Book.Records()[0].LapS, 21.5, 1.0e-6);
+	TestNull(TEXT("it is not the lap to race against"), Book.Find(TEXT("bristol"), TEXT("nb2001")));
+	TestNotNull(TEXT("it can be shown as the older best"), Book.FindOlder(TEXT("bristol"), TEXT("nb2001")));
+
+	// The first lap on the new physics is the best, slower or not, and the old one stays.
+	FOsdsLapRecord Lap;
+	Lap.TrackId = TEXT("bristol");
+	Lap.CarId = TEXT("nb2001");
+	Lap.LapS = 22.0;
+	TestTrue(TEXT("a new lap is not measured against the older one"), Book.Keep(Lap));
+	FOsdsLapBook Again;
+	if (!TestTrue(TEXT("both read back"), Again.FromJson(Book.ToJson()) && Again.Records().Num() == 2)) return false;
+	const FOsdsLapRecord* Now = Again.Find(TEXT("bristol"), TEXT("nb2001"));
+	const FOsdsLapRecord* Before = Again.FindOlder(TEXT("bristol"), TEXT("nb2001"));
+	if (!TestTrue(TEXT("one of each"), Now && Before)) return false;
+	TestEqual(TEXT("the new lap"), Now->LapS, 22.0, 1.0e-6);
+	TestEqual(TEXT("carries this game's physics"), Now->Physics, FString(OsdsCarPhysics::Version));
+	TestEqual(TEXT("the older lap"), Before->LapS, 21.5, 1.0e-6);
+	TestEqual(TEXT("with its path"), Before->Trace.Num(), 2);
+
+	// A race lap is refused, however fast.
+	FOsdsLapRecord Raced = Lap;
+	Raced.LapS = 15.0;
+	Raced.bRace = true;
+	TestFalse(TEXT("a race lap is not kept"), Again.Keep(Raced));
+	TestEqual(TEXT("the hot lap stands"), Again.Find(TEXT("bristol"), TEXT("nb2001"))->LapS, 22.0, 1.0e-6);
+
+	// A file from a newer game is not read (the game keeps it as laps.json.old), and the book is untouched.
+	TestFalse(TEXT("a newer file is refused"), Again.FromJson(TEXT("{\"version\":99,\"tracks\":{}}")));
+	TestEqual(TEXT("the book is as it was"), Again.Records().Num(), 2);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsLapTimerRaceLapTest, "OSDS.Gameplay.LapTimer.RaceLap", LapTestFlags)
+bool FOsdsLapTimerRaceLapTest::RunTest(const FString& Parameters)
+{
+	// A clean lap at 40 m/s, a race lap at 45 (the race ends halfway round it), then a clean lap at 42.
+	FCircle C;
+	const double L = C.Gate.LapLengthM, Step = 1.0 / 60.0;
+	double T = C.Drive(0.0, -30.0, L + 10.0, 40.0, Step);
+	TestEqual(TEXT("the clean lap is the best"), C.Timer.BestLapS(), L / 40.0, 0.01);
+	const double Sector = C.Timer.BestSectorS(0);
+	const double RaceFrom = T;
+	T = C.Drive(T, 10.0, L + 10.0, 45.0, Step, nullptr, [&](FOsdsLapSample& S) { S.bRace = S.TimeS > RaceFrom + 1.0 && S.TimeS < RaceFrom + 20.0; });
+	TestEqual(TEXT("the race lap is timed"), C.Timer.LastLapS(), L / 45.0, 0.1);
+	TestTrue(TEXT("and known as one"), C.Timer.IsLastRace());
+	TestEqual(TEXT("it is not the best"), C.Timer.BestLapS(), L / 40.0, 0.01);
+	TestEqual(TEXT("nor the ghost"), C.Timer.GetReference().LapS, L / 40.0, 0.01);
+	TestEqual(TEXT("nor a best sector"), C.Timer.BestSectorS(0), Sector, 1.0e-9);
+	C.Drive(T, 10.0, L + 10.0, 42.0, Step);
+	TestFalse(TEXT("the next lap is clean"), C.Timer.IsLastRace());
+	TestEqual(TEXT("and is the best"), C.Timer.BestLapS(), L / 42.0, 0.1);
+	return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsLapTimerGhostTest, "OSDS.Gameplay.LapTimer.Ghost", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 bool FOsdsLapTimerGhostTest::RunTest(const FString& Parameters)

@@ -748,7 +748,7 @@ void AOsdsPlayerController::OpenTrackList(bool bOvals)
 		EOsdsMedal Best = EOsdsMedal::None;
 		for (const FOsdsLapRecord& R : FOsdsLapBook::Get().Records())
 		{
-			if (R.TrackId == T->Id) Best = FMath::Max(Best, OsdsMedals::Of(R.LapS, MedalLineS(R.TrackId, R.CarId)));
+			if (R.TrackId == T->Id && !R.IsOlder()) Best = FMath::Max(Best, OsdsMedals::Of(R.LapS, MedalLineS(R.TrackId, R.CarId)));
 		}
 		if (Best != EOsdsMedal::None) Item.Note += FString::Printf(TEXT(" · %s"), *OsdsMedals::Name(Best));
 		Items.Add(Item);
@@ -774,7 +774,7 @@ void AOsdsPlayerController::OpenTrackList(bool bOvals)
 void AOsdsPlayerController::OpenBestLaps()
 {
 	CloseOverlays();
-	// Track by track in the menu's order, the fastest car first.
+	// Track by track in the menu's order, the fastest car first, laps on older car physics after the rest.
 	TArray<FOsdsLapRecord> Recs = FOsdsLapBook::Get().Records();
 	auto Order = [](const FString& Id)
 	{
@@ -784,7 +784,7 @@ void AOsdsPlayerController::OpenBestLaps()
 	Recs.Sort([&](const FOsdsLapRecord& A, const FOsdsLapRecord& B)
 	{
 		const int32 OA = Order(A.TrackId), OB = Order(B.TrackId);
-		return OA != OB ? OA < OB : A.LapS < B.LapS;
+		return OA != OB ? OA < OB : A.IsOlder() != B.IsOlder() ? B.IsOlder() : A.LapS < B.LapS;
 	});
 	TArray<SOsdsListMenu::FItem> Items;
 	for (const FOsdsLapRecord& R : Recs)
@@ -794,7 +794,7 @@ void AOsdsPlayerController::OpenBestLaps()
 		Item.Icon = OsdsTheme::EIcon::Flag;
 		Item.Title = Track ? Track->Name : R.TrackId;
 		FString Note = R.CarName.IsEmpty() ? R.CarId : R.CarName;
-		const FString Medal = OsdsMedals::Name(OsdsMedals::Of(R.LapS, MedalLineS(R.TrackId, R.CarId)));
+		const FString Medal = R.IsOlder() ? FString(TEXT("older, before the car changed")) : OsdsMedals::Name(OsdsMedals::Of(R.LapS, MedalLineS(R.TrackId, R.CarId)));
 		if (!Medal.IsEmpty()) Note += FString::Printf(TEXT(" · %s"), *Medal);
 		if (R.SectorS[0] > 0.0 && R.SectorS[1] > 0.0 && R.SectorS[2] > 0.0)
 		{
@@ -1027,7 +1027,7 @@ void AOsdsPlayerController::OpenLogbook()
 	States.Sort();
 	Add(OsdsTheme::EIcon::Map, TEXT("States"), States.Num() ? FString::Join(States, TEXT(" ")) : FString(TEXT("Drive in a state to add it")), FString::FromInt(States.Num()));
 	int32 Medals[4] = {0, 0, 0, 0};
-	for (const FOsdsLapRecord& R : FOsdsLapBook::Get().Records()) ++Medals[static_cast<int32>(OsdsMedals::Of(R.LapS, MedalLineS(R.TrackId, R.CarId)))];
+	for (const FOsdsLapRecord& R : FOsdsLapBook::Get().Records()) if (!R.IsOlder()) ++Medals[static_cast<int32>(OsdsMedals::Of(R.LapS, MedalLineS(R.TrackId, R.CarId)))];
 	const int32 MedalRow = Items.Num();
 	Add(OsdsTheme::EIcon::Flag, TEXT("Medals"), FString::Printf(TEXT("Gold %d · Silver %d · Bronze %d. Choose to see your best laps."), Medals[3], Medals[2], Medals[1]),
 		FString::FromInt(Medals[1] + Medals[2] + Medals[3]));

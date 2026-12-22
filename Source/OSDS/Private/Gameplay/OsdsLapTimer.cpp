@@ -133,7 +133,7 @@ void FOsdsLapTimer::FinishSector(int32 Index, double SectorTimeS)
 	{
 		RefSector = Index == 0 ? RefSplit[0] : Index == 1 ? RefSplit[1] - RefSplit[0] : Ref.LapS - RefSplit[1];
 	}
-	if (InvalidReason.IsEmpty() && (BestSector[Index] <= 0.0 || SectorTimeS < BestSector[Index]))
+	if (InvalidReason.IsEmpty() && !bRaceLap && (BestSector[Index] <= 0.0 || SectorTimeS < BestSector[Index]))
 	{
 		BestSector[Index] = SectorTimeS;
 		RunMark[Index] = EOsdsSectorMark::Best;
@@ -219,6 +219,7 @@ void FOsdsLapTimer::StartLap(double TimeS, const FVector2d& AtM)
 	DistanceM = 0.0;
 	OffTrackS = 0.0;
 	ReverseS = 0.0;
+	bRaceLap = false;
 	InvalidReason.Reset();
 	RunSectorsDone = 0;
 	for (int32 i = 0; i < 3; ++i)
@@ -280,6 +281,7 @@ EOsdsLapEvent FOsdsLapTimer::Update(const FOsdsLapSample& Sample)
 	{
 		return EOsdsLapEvent::None;
 	}
+	if (Sample.bRace) bRaceLap = true;
 	if (Dt > MaxSampleGapS) Invalidate(TEXT("timing gap"));            // rule 8
 	if (!Sample.bOnTrack)
 	{
@@ -337,6 +339,7 @@ EOsdsLapEvent FOsdsLapTimer::Update(const FOsdsLapSample& Sample)
 				LastS = LapS;
 				bLastValid = InvalidReason.IsEmpty();
 				LastReason = InvalidReason;
+				bLastRace = bRaceLap;
 				++Laps;
 				LastLapTrace = MoveTemp(Trace);
 				LastLapTrace.Add(FVector3d(At.X, At.Y, LapS));
@@ -375,7 +378,7 @@ EOsdsLapEvent FOsdsLapTimer::Update(const FOsdsLapSample& Sample)
 					LastSector[i] = RunSectorsDone == 2 ? RunSector[i] : 0.0;
 					LastMark[i] = RunSectorsDone == 2 ? RunMark[i] : EOsdsSectorMark::None;
 				}
-				if (bLastValid && (BestS <= 0.0 || LapS < BestS))
+				if (bLastValid && !bRaceLap && (BestS <= 0.0 || LapS < BestS))
 				{
 					// A new best: the lap to race against from now on.
 					FOsdsLapReference NewRef;

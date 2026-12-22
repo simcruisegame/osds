@@ -65,6 +65,8 @@ struct OSDS_API FOsdsLapSample
 	bool bOnTrack = true;
 	/** The car was moved by the game (back on the road, a new place, a car change). */
 	bool bReset = false;
+	/** A race is on: other cars tow it and hold it up, so the lap is never a hot lap. */
+	bool bRace = false;
 };
 
 enum class EOsdsLapEvent : uint8
@@ -95,6 +97,9 @@ enum class EOsdsLapEvent : uint8
  *  8. no gap between two samples was longer than MaxSampleGapS. The samples are the physics steps, so a long
  *     frame is no gap (the steps it held all arrive after it); a gap is steps that were lost: the game took none
  *     for longer than the physics keeps (UOsdsVehicleMovementComponent::PoseTraceCapacity, 5.7 s).
+ *
+ * A lap with any part of it in a race is timed and can be valid, but it is never the best lap, never the
+ * reference (the ghost) and never a best sector (IsLastRace).
  */
 class OSDS_API FOsdsLapTimer
 {
@@ -129,6 +134,8 @@ public:
 	double LastLapS() const { return LastS; }
 	bool IsLastValid() const { return bLastValid; }
 	const FString& LastInvalidReason() const { return LastReason; }
+	/** Some of the last lap was in a race: not a hot lap. */
+	bool IsLastRace() const { return bLastRace; }
 	/** Best valid lap, 0 when none. */
 	double BestLapS() const { return BestS; }
 	int32 CompletedLaps() const { return Laps; }
@@ -208,10 +215,12 @@ private:
 	double DistanceM = 0.0;
 	double OffTrackS = 0.0;
 	double ReverseS = 0.0;
+	bool bRaceLap = false;
 	FString InvalidReason;
 
 	double LastS = 0.0;
 	bool bLastValid = false;
+	bool bLastRace = false;
 	FString LastReason;
 	double BestS = 0.0;
 	int32 Laps = 0;

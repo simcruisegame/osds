@@ -19,6 +19,7 @@ The short version of each release, newest first. Every release has full notes in
 - Far fewer toy houses among downtown shops, and brick walls keep brick colours.
 - A double yellow line at the bottom of the banking at Daytona and Talladega only.
 - Ultra graphics ask less of your graphics card: they now use the light quality of High.
+- Best laps and ghosts belong to the car physics they were driven on. Older ones stay in the list, marked older, and a lap in a race never becomes your best lap.
 - A credits page in the menu that names the people and sources behind the game's data and art.
 
 [Full notes](docs/release/notes/4.3.0.md)

@@ -1334,6 +1334,13 @@ void FOsdsDriveHud::UpdateLapTimer(AOsdsHUD& Hud)
 		LapMedalLineS = LapVehicle ? OsdsMedals::LineTimeS(LapTimer.GetGate().TrackId, &LapVehicle->GetRealCar()) : 0.0;
 		UE_LOG(LogOsdsLap, Display, TEXT("LAP BOOK %s|%s: best %s, %d path points, splits %s"), *LapTimer.GetGate().TrackId, *CarId,
 			Rec ? *FOsdsLapTimer::Format(Rec->LapS) : TEXT("none"), Rec ? Rec->Trace.Num() : 0, LapTimer.HasSplits() ? TEXT("yes") : TEXT("no"));
+		const FOsdsLapRecord* Older = Rec ? nullptr : FOsdsLapBook::Get().FindOlder(LapTimer.GetGate().TrackId, CarId);
+		if (Older)
+		{
+			// The driver had a best here: say where it went.
+			LapMessage = FString::Printf(TEXT("Old best %s: the car drives differently now"), *FOsdsLapTimer::Format(Older->LapS));
+			LapMessageUntil = Clock + 8.0;
+		}
 	}
 
 	// On the racing surface (a kerb's width past its edge), ten times a second.
@@ -1383,21 +1390,25 @@ void FOsdsDriveHud::UpdateLapTimer(AOsdsHUD& Hud)
 	}
 	LapMovement->TakeStepPoses(LapPoses);
 
+	bool bRacing = false;
 	// On a race's grid the lap that was running is over: no "this lap will not count" through the countdown.
 	if (const UOsdsRaceSubsystem* GridRace = UOsdsRaceSubsystem::Get(World))
 	{
 		const EOsdsRacePhase GridPhase = GridRace->GetPhase();
 		if (LapTimer.IsTiming() && (GridPhase == EOsdsRacePhase::Waiting || GridPhase == EOsdsRacePhase::Countdown || GridPhase == EOsdsRacePhase::Pacing)) LapTimer.AbandonLap();
+		bRacing = GridRace->IsOn();
 	}
 	auto ToLonLat = [&Frame](const FVector3d& WorldM, double& OutLon, double& OutLat) { Frame.WorldCmToLonLat(FVector(WorldM * 100.0), OutLon, OutLat); };
-	LapClock.Feed(LapPoses, bLapOnTrack, ToLonLat, [&](const FOsdsLapSample& Sample)
+	LapClock.Feed(LapPoses, bLapOnTrack, ToLonLat, [&](const FOsdsLapSample& Pose)
 	{
+	FOsdsLapSample Sample = Pose;
+	Sample.bRace = bRacing;
 	const EOsdsLapEvent Event = LapTimer.Update(Sample);
 	if (Event == EOsdsLapEvent::Completed)
 	{
 		const FString Time = FOsdsLapTimer::Format(LapTimer.LastLapS());
-		UE_LOG(LogOsdsLap, Display, TEXT("LAP %s %d %s %s %s sectors %.3f %.3f %.3f"), *LapTimer.GetGate().TrackId, LapTimer.CompletedLaps(), *Time,
-			LapTimer.IsLastValid() ? TEXT("valid") : TEXT("invalid"), *LapTimer.LastInvalidReason(),
+		UE_LOG(LogOsdsLap, Display, TEXT("LAP %s %d %s %s %s%s sectors %.3f %.3f %.3f"), *LapTimer.GetGate().TrackId, LapTimer.CompletedLaps(), *Time,
+			LapTimer.IsLastValid() ? TEXT("valid") : TEXT("invalid"), *LapTimer.LastInvalidReason(), LapTimer.IsLastRace() ? TEXT("race lap") : TEXT(""),
 			LapTimer.LastSectorS(0), LapTimer.LastSectorS(1), LapTimer.LastSectorS(2));
 		FOsdsLapBook& Book = FOsdsLapBook::Get();
 		bool bWrite = false;
@@ -1406,7 +1417,7 @@ void FOsdsDriveHud::UpdateLapTimer(AOsdsHUD& Hud)
 			Book.SetSplits(LapTimer.GetGate().TrackId, LapTimer.GetGate().Splits);
 			bWrite = true;
 		}
-		if (LapTimer.IsLastValid())
+		if (LapTimer.IsLastValid() && !LapTimer.IsLastRace())
 		{
 			FOsdsLapRecord Rec;
 			Rec.TrackId = LapTimer.GetGate().TrackId;
@@ -1427,7 +1438,7 @@ void FOsdsDriveHud::UpdateLapTimer(AOsdsHUD& Hud)
 		LapMessage = LapTimer.IsLastValid()
 			? (LapTimer.BestLapS() == LapTimer.LastLapS() ? FString::Printf(TEXT("Lap %s, best"), *Time) : FString::Printf(TEXT("Lap %s"), *Time))
 			: FString::Printf(TEXT("Lap %s not counted: %s"), *Time, *LapTimer.LastInvalidReason());
-		if (LapTimer.IsLastValid())
+		if (LapTimer.IsLastValid() && !LapTimer.IsLastRace())
 		{
 			const FString Medal = OsdsMedals::Name(OsdsMedals::Of(LapTimer.LastLapS(), LapMedalLineS));
 			if (!Medal.IsEmpty()) LapMessage += FString::Printf(TEXT(" · %s"), *Medal);
