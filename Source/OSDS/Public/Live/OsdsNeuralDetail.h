@@ -42,9 +42,10 @@ public:
 	 * Replaces Pixels (Width x Height, BGRA) with the enhanced photograph of SourcePath when the
 	 * cache has it (any thread). Otherwise it leaves the pixels alone, so the tile shows at once,
 	 * queues the photograph for the background worker and returns false; OnEnhanced reports
-	 * the result on the game thread.
+	 * the result on the game thread. Wanted (any thread, unset: always) is asked before the work and
+	 * again just before the result is shown: false once the tile draws something better.
 	 */
-	bool EnhanceAerial(const FString& SourcePath, TArray<FColor>& Pixels, int32& Width, int32& Height);
+	bool EnhanceAerial(const FString& SourcePath, TArray<FColor>& Pixels, int32& Width, int32& Height, TFunction<bool()> Wanted = nullptr);
 
 	/** Game thread: a sharper photograph is here; false while no tile draws the old one yet (key = its file name, as the streamer's AerialKey). */
 	TFunction<bool(const FString& Key, TArray<TArray<FColor>>& Mips, int32 Width, int32 Height)> OnEnhanced;
@@ -110,10 +111,13 @@ private:
 	FString CachePath(const FString& SourcePath) const;
 	void RunWorker();
 	void Process(const FString& SourcePath);
+	/** False once nobody wants the photograph (EnhanceAerial's Wanted). */
+	bool IsWanted(const FString& SourcePath);
 
 	FCriticalSection QueueLock;
 	TArray<FString> Queue;
 	TSet<FString> Queued;
+	TMap<FString, TFunction<bool()>> Wants; // by source path, the newest asker's
 	bool bWorkerRunning = false;
 	/** Set when the game starts to quit: the worker stops between windows (see StopForExit). */
 	std::atomic<bool> bStopping{false};

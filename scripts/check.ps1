@@ -135,6 +135,13 @@ foreach ($Script in 'test_check_asset_licenses.py', 'check-asset-licenses.py') {
     if ($LASTEXITCODE -ne 0) { Write-Host 'ASSET LICENCE CHECK FAILED'; Write-CheckTime 'asset-licences'; exit 1 }
 }
 
+# Ground photograph sources (data/imagery/sources.json): every row sound, credited and linked. No network.
+foreach ($Script in 'test_imagery_credits.py', 'imagery-credits.py') {
+    $Extra = if ($Script -eq 'imagery-credits.py') { @('--check') } else { @() }
+    & python -I (Join-Path $PSScriptRoot $Script) @Extra | Out-Host
+    if ($LASTEXITCODE -ne 0) { Write-Host 'GROUND PHOTOGRAPH CREDITS CHECK FAILED'; Write-CheckTime 'imagery-credits'; exit 1 }
+}
+
 # Transitions (data/knowledge/transitions.json, ADR 0008): sources, ranges, material ids, no zero-width Transition.
 & python (Join-Path $Root 'lab\surface-graph\check-transitions.py') | Out-Host
 if ($LASTEXITCODE -ne 0) { Write-Host 'TRANSITIONS CHECK FAILED'; Write-CheckTime 'transitions'; exit 1 }

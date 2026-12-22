@@ -42,6 +42,7 @@
 #include "World/OsdsWorldTile.h"
 #include "World/OsdsGroundLots.h"
 #include "World/OsdsGroundUpscale.h"
+#include "World/OsdsStatePhotos.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsWorld, Log, All);
 
@@ -578,6 +579,7 @@ void AOsdsWorldStreamer::Launch(const FOsdsTileJobTicket& Ticket)
 						Job.Lot = Lot;
 						if (Result->Build.IsValid()) Job.Bays = Result->Build->ParkingRings;
 						Job.OnDrawn = [Weak = TWeakPtr<OsdsGroundSkin::FJob, ESPMode::ThreadSafe>(Skin)]() { if (const auto Held = Weak.Pin()) OsdsGroundSkin::Upscaled(*Held); };
+						Job.Wanted = [Weak = TWeakPtr<OsdsGroundSkin::FJob, ESPMode::ThreadSafe>(Skin)]() { const auto Held = Weak.Pin(); return !Held.IsValid() || OsdsGroundSkin::DrawnRank(*Held) < 4; };
 						Offer = [Job]() { OsdsGroundUpscale::FSource Copy = Job; OsdsGroundUpscale::Offer(MoveTemp(Copy)); };
 					}
 				}
@@ -586,15 +588,37 @@ void AOsdsWorldStreamer::Launch(const FOsdsTileJobTicket& Ticket)
 				// Whatever is better than what was drawn, here by now or still to come.
 				if (!bKept && Skin.IsValid() && Drawn < 2)
 				{
-					OsdsGroundSkin::WhenHere(Skin, Key, Base, BaseSize, Drawn, [Lot, LotPxM, Offer, Drawn](TArray<FColor>& Late, int32 LateSize)
+					OsdsGroundSkin::WhenHere(Skin, Key, Base, BaseSize, Drawn, [Lot, LotPxM, Offer, Drawn, Tile = Data.Id](TArray<FColor>& Late, int32 LateSize)
 					{
 						if (Lot.Num() > 0) OsdsGroundLots::FadeCars(Late, LateSize, Lot, LotPxM);
-						if (Drawn == 0 && Offer) Offer(); // this tile's first picture: only now is there something to sharpen
+						if (Drawn == 0 && Offer && !OsdsStatePhotos::Holds(Tile)) Offer(); // this tile's first picture: only now is there something to sharpen
 					});
 				}
 				if (!bKept && Drawn > 0 && Offer) Offer();
+				// The place's own photograph, where it gives a sharper one away (OsdsStatePhotos), fades in over all of these. The
+				// sharpening does not wait for it (the graphics card is free only while the place loads) and never covers it. Asked
+				// for last: what is above sets the tile's rank and its place in the queue.
+				if (Skin.IsValid())
+				{
+					OsdsStatePhotos::FOffer Ask;
+					Ask.Tile = Data.Id;
+					Ask.Key = Key;
+					Ask.BaseFile = Cached;
+					Ask.Skin = Skin;
+					Ask.Lot = Lot;
+					if (Result->Build.IsValid()) Ask.Bays = Result->Build->ParkingRings;
+					Ask.SideM = TileSizeM;
+					OsdsStatePhotos::Offer(MoveTemp(Ask), Client->GetConfig());
+				}
 				if (!bKept && Drawn == 0 && (!Skin.IsValid() || OsdsGroundSkin::GoesWithout(*Skin)) && CVarPhoto16Sharp.GetValueOnAnyThread() > 0)
-					FOsdsNeuralDetail::Get().EnhanceAerial(Cached, Pixels, W, H);
+				{
+					// Only over the basemap picture itself: a photograph that came meanwhile stays.
+					FOsdsNeuralDetail::Get().EnhanceAerial(Cached, Pixels, W, H, [Weak = TWeakPtr<OsdsGroundSkin::FJob, ESPMode::ThreadSafe>(Skin)]()
+					{
+						const auto Held = Weak.Pin();
+						return !Held.IsValid() || OsdsGroundSkin::DrawnRank(*Held) == 0;
+					});
+				}
 				if (!bKept)
 				{
 					UOsdsWorldResources::BuildMipChain(Pixels, W, H, true, Result->Photo16Mips);
@@ -700,6 +724,7 @@ void AOsdsWorldStreamer::RemoveTile(const FIntPoint& Tile)
 	{
 		// The tile's own zoom-16 photograph has no other user.
 		if (Resources) Resources->ForgetAerial(FString::Printf(TEXT("a16-%d-%d.jpg"), Tile.X, Tile.Y));
+		OsdsStatePhotos::Drop(Tile);
 		Actor->Destroy();
 	}
 }
@@ -928,6 +953,7 @@ void AOsdsWorldStreamer::TickStreaming(float DeltaSeconds)
 	Manager.SetFocus(FocusTile, Ahead);
 	// A standing car is about to drive the way it faces.
 	OsdsGroundUpscale::SetFocus(FocusTile, SpeedCm > 1.0 ? Ahead : FocusTile + 2.0 * StartHeading);
+	OsdsStatePhotos::SetFocus(FocusTile);
 
 	// The ground photographs are asked for before the tiles are built, those ahead of the car first.
 	if (bUseHelper && Atlas.IsValid() && Atlas->GetConfig().IsConfigured())

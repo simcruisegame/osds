@@ -35,6 +35,7 @@ import {signalControls} from './signal-controls.mjs';
 import {applyMunicipalCrowns} from './municipal-crowns.mjs';
 import {anchorCrowns,cityInventory} from './civic-trees.mjs';
 import {cacheReader} from './atlas-cache.mjs';
+import {photoCommand} from './photo-files.mjs';
 import {buildingUses,additionUses} from './nsi-buildings.mjs';
 import {buildingRows,buildingEnrichment,localBuildingTile,buildingFingerprint} from './overture-buildings.mjs';
 import {mappedParking} from './parking.mjs';
@@ -310,6 +311,7 @@ try{
  }
  else if(command==='aerial'){result=await photograph(+args[0],+args[1])}
  else if(command==='aerial16'){result=await photograph16(+args[0],+args[1])}
+ else if(command==='photo'){result={...await photoCommand(args,cache,readCached),requests}}
  else if(command==='search'){
   let q=args[0].trim().slice(0,200);let j=JSON.parse((await data('s-'+Bun.hash(q).toString(16),'https://photon.komoot.io/api/?limit=6&lang=en&q='+encodeURIComponent(q),7*day)).toString());
   const norm=s=>String(s??'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').trim().replace(/\s+/g,' ');

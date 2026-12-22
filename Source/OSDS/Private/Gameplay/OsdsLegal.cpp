@@ -2,6 +2,8 @@
 
 #include "Gameplay/OsdsLegal.h"
 
+#include "World/OsdsStatePhotos.h"
+
 namespace OsdsLegal
 {
 	TArray<SOsdsListMenu::FItem> Items()
@@ -46,6 +48,11 @@ namespace OsdsLegal
 		Add(EIcon::Map, TEXT("Map, hills and photos"), TEXT("\u00A9 OpenStreetMap contributors"),
 			TEXT("Map data \u00A9 OpenStreetMap contributors, under the ODbL: openstreetmap.org/copyright. Tiles by OpenFreeMap \u00A9 OpenMapTiles. Search by Photon (komoot). Buildings also from the Overture Maps Foundation.\n\n")
 			TEXT("Elevation and aerial photos: USGS, USDA and Mapzen. Tree heights: WRI and Meta, source imagery \u00A9 2016 Vantor, CC BY 4.0, changed. Climate map: Beck et al. 2023, CC BY 4.0, changed. Place photos: Wikimedia Commons, each by its author."));
+		// The states, counties and cities whose photographs are drawn on the ground: out of data/imagery/sources.json, so
+		// a new source is credited by its own row.
+		const TArray<FString> Photos = OsdsStatePhotos::Credits(OsdsStatePhotos::All());
+		for (int32 i = 0; i < Photos.Num(); ++i)
+			Add(EIcon::Map, *FString::Printf(TEXT("Ground photos %d of %d"), i + 1, Photos.Num()), TEXT("States, counties and cities"), Photos[i]);
 		Add(EIcon::Lights, TEXT("Weather"), TEXT("Open-Meteo and NOAA"),
 			TEXT("Weather data by Open-Meteo.com, CC BY 4.0. Airport weather and tides by NOAA."));
 		Add(EIcon::Route, TEXT("Street and roadside art"), TEXT("CARLA, Poly Haven and more"),
