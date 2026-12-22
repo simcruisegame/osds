@@ -27,6 +27,12 @@ namespace
 	TAutoConsoleVariable<int32> CVarOvalShelf(TEXT("osds.World.OvalShelf"), 1,
 		TEXT("1 (default): outside a banked oval's wall the ground stays level to the stands, then eases down to the ground there. 0: the run-off's fill alone, as in 4.2. Read when a Tile is built."));
 
+	// Off in 4.3: not yet seen in the game.
+	TAutoConsoleVariable<int32> CVarOvalApron(TEXT("osds.World.OvalApron"), 0,
+		TEXT("Pave the apron inside a banked oval's bottom edge, in new tiles (needs osds.World.SeamWeb.Tracks): 0 off, 1 on."));
+	// No track's apron width is in data/tracks. Within ApronGroundM (8 m), where the ground holds the oval's surface fully (estimate).
+	constexpr double OvalApronWidthM = 6.0;
+
 	double Smooth01(double T)
 	{
 		T = FMath::Clamp(T, 0.0, 1.0);
@@ -889,6 +895,11 @@ double OsdsTracks::ShelfReachM(const FOsdsTrackFrame& Frame)
 bool OsdsTracks::OvalRulesOn()
 {
 	return CVarOvalRules.GetValueOnAnyThread() != 0;
+}
+
+double OsdsTracks::OvalApronM()
+{
+	return CVarOvalApron.GetValueOnAnyThread() != 0 ? OvalApronWidthM : 0.0;
 }
 
 double OsdsTracks::InFromBottomEdge(const FOsdsTrackFrame& Frame, const FVector2d& P)
