@@ -48,8 +48,25 @@ struct OSDS_API FOsdsTransition
 	bool HasZeroWidth() const;
 };
 
+/** The one rule where two paved pieces meet (transitions.json paved_joins, with the sources; docs/transitions.md, Paved
+ *  joins). The numbers here are used only when the file cannot be read; OSDS.World.PavedJoins fails when they differ. */
+struct OSDS_API FOsdsPavedJoins
+{
+	double MaxStepM = 0.02, MaxApronStepM = 0.1, MaxRolloverPct = 4.0, MaxCreaseDeg = 30.0;
+	/** The piece that yields lies this far under the other. */
+	double YieldUnderM = 0.02;
+	/** Below an oval's bottom edge the banking rounds off to level over this; the apron and the pit lane hold it fully this far in. */
+	double ApronRoundM = 4.0, ApronHoldM = 15.0;
+	/** A street whose edge comes this close to an oval's racing surface is cut there. */
+	double VenueClearM = 0.5;
+};
+
 namespace OsdsTransitions
 {
+	/** Reads paved_joins from a transitions.json text; false (and OutError) when a number is missing or not above zero. */
+	OSDS_API bool ParsePavedJoins(const FString& Json, FOsdsPavedJoins& Out, FString& OutError);
+	/** The paved-join numbers (data/knowledge/transitions.json), read once. */
+	OSDS_API const FOsdsPavedJoins& PavedJoins();
 	/** Parses a transitions.json text; false (and OutError) when it does not parse or a row is missing. */
 	OSDS_API bool Parse(const FString& Json, TArray<FOsdsTransition>& Out, FString& OutError);
 	/** The table (data/knowledge/transitions.json), read once. Logs an error and falls back to the built-in rural row when it cannot be read. */

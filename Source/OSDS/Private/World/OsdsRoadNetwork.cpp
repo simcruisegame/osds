@@ -7,16 +7,15 @@
 #include "OsdsStreetFronts.h"
 #include "World/OsdsTileData.h"
 #include "World/OsdsTracks.h"
+#include "World/OsdsTransitions.h"
 
 #include <limits>
 
 namespace
 {
-	constexpr double PitUnderTrackM = 0.02;  // a pit lane on the racing surface lies this far under it (estimate)
 	constexpr double LapShareMin = 0.5;      // a raceway ribbon with less of itself on the oval's loop is not the lap (estimate)
 	constexpr double LapStrayM = 2.5;        // ... nor one whose line is on average further than this from the mapped line (estimate)
-	constexpr double VenueClearM = 0.5;      // a street's edge closer than this to an oval's racing surface is cut (estimate)
-	constexpr double VenueBridgeM = 30.0;    // ... but not on a bridge over the track, nor this far along its approaches (estimate)
+	constexpr double VenueBridgeM = 30.0;    // a street is not cut at an oval's surface (paved_joins venue_clear_m) on a bridge over it, nor this far along its approaches (estimate)
 	constexpr double MergeM = 2.0;            // endpoint tolerance when chaining (road-grade.mjs MERGE)
 	constexpr double JoinLevelM = 3.0;        // roads more than this apart in height cross, they do not join
 	constexpr double JoinDeckLevelM = 1.0;    // a road off a bridge joins a deck only this close in height (a ramp deck 2.7 m over I-285 at Doraville tilted the motorway's edge up to it)
@@ -933,7 +932,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 		if (Venue && Venue->Track && !OsdsTracks::IsRacewayClass(Pieces[Parts[0].Piece].Class))
 		{
 			const double VenueHalf = 0.5 * FMath::Max(Venue->Track->WidthM, 1.0);
-			const double Reach = MaxHalf + OsdsRoadSection::GutterM + VenueClearM;
+			const double Reach = MaxHalf + OsdsRoadSection::GutterM + OsdsTransitions::PavedJoins().VenueClearM;
 			auto OnTrack = [&](double At)
 			{
 				for (const FPart& Part : Parts)
@@ -2056,10 +2055,10 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 					};
 					if (FindCarriagewayAtHeight(P, Hit, r, 0.0, MIN_int32, St.Column(c), JoinLevelM, DeckLimit, HeightAt))
 					{
-						// A pit lane snapped onto the racing surface stays just under it (PitUnderTrackM): snapped level
+						// A pit lane snapped onto the racing surface stays just under it (paved_joins yield_under_m): snapped level
 						// with it, the two coplanar surfaces flickered again (Codex review, 2026-12-21).
 						const bool bUnder = Ribbon.bYieldsToOval && Ribbons.IsValidIndex(Hit.Ribbon) && Ribbons[Hit.Ribbon].bTrack && !Ribbons[Hit.Ribbon].bYieldsToOval;
-						Snap[c][i] = Hit.Height - (bUnder ? PitUnderTrackM : 0.0); Snapped[c][i] = true;
+						Snap[c][i] = Hit.Height - (bUnder ? OsdsTransitions::PavedJoins().YieldUnderM : 0.0); Snapped[c][i] = true;
 						SnapRibbon[c] = Hit.Ribbon;
 						bAny = true;
 					}
@@ -2544,10 +2543,10 @@ bool FOsdsRoadNetwork::OvalTakeAt(const FOsdsRibbon& Ribbon, const FVector2d& P,
 	if (Ribbon.bTrack)
 	{
 		// A racing ribbon takes the one surface, easing back to its own height past the oval's edge. One that
-		// yields (a pit lane or connector, a road course) lies PitUnderTrackM under it on the racing surface:
+		// yields (a pit lane or connector, a road course) lies yield_under_m under it on the racing surface:
 		// the same plane twice flickered, and its quads showed through the lap's edge as a jagged grey slab.
 		if (!OsdsTracks::SurfaceAt(*OvalFrame, *OvalSurface, P, OutZ, OutWeight)) return false;
-		if (Ribbon.bYieldsToOval && OsdsTracks::InFromBottomEdge(*OvalFrame, P) < 0.0) OutZ -= PitUnderTrackM;
+		if (Ribbon.bYieldsToOval && OsdsTracks::InFromBottomEdge(*OvalFrame, P) < 0.0) OutZ -= OsdsTransitions::PavedJoins().YieldUnderM;
 		OutWeight = FMath::Min(OutWeight, 1.0);
 		return true;
 	}

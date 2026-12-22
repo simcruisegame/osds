@@ -46,7 +46,7 @@ TRACKS = [
     # the pre-2018 line beside the pit lane's middle, on today's 3 deg backstretch; the 9 deg frontstretch with
     # the dogleg is the far straight (Jayski 2023 via Wikipedia; USGS 3DEP lidar AZ_MaricopaPinal_2020: 2.8 deg
     # by the grid, 10-11 deg on the dogleg straight). The line has been at the old turn 2 exit since 2018 (NASCAR).
-    ('phoenix', 'Phoenix Raceway', 'Avondale, Arizona', 'oval', 1.022, (10, 3, 9), 'Phoenix_Raceway', 'Turns 1-2 9°, turns 3-4 11° (10° used), frontstretch (the dogleg) 9°, backstretch 3°; the grid is at the old start/finish line, on today's 3° backstretch', (33.3747, -112.3115)),
+    ('phoenix', 'Phoenix Raceway', 'Avondale, Arizona', 'oval', 1.022, (10, 3, 9), 'Phoenix_Raceway', 'Turns 1-2 9°, turns 3-4 11° (10° used), frontstretch (the dogleg) 9°, backstretch 3°; the grid is at the old start/finish line, on today\'s 3° backstretch', (33.3747, -112.3115)),
     ('lasvegas', 'Las Vegas Motor Speedway', 'Las Vegas, Nevada', 'oval', 1.5, (20, 9, 9), 'Las_Vegas_Motor_Speedway', 'Turns 20°, straights 9°', (36.2720, -115.0110)),
     ('texas', 'Texas Motor Speedway', 'Fort Worth, Texas', 'oval', 1.5, (22, 5, 5), 'Texas_Motor_Speedway', 'Turns 1-2 20°, turns 3-4 24° (22° used), straights 5°', (33.0372, -97.2810)),
     ('kansas', 'Kansas Speedway', 'Kansas City, Kansas', 'oval', 1.5, (18.5, 10, 5), 'Kansas_Speedway', 'Turns 17° at the bottom to 20° at the top (progressive), frontstretch 10°, backstretch 5°', (39.1157, -94.8310)),
@@ -139,6 +139,11 @@ def concrete_sections(ways):
         if t.get('surface') == 'concrete' and not re.search('pit', t.get('name', ''), re.I):
             out.append([[round(p['lat'], 6), round(p['lon'], 6)] for p in w.get('geometry', ())])
     return [line for line in out if len(line) >= 2]
+
+
+# The tracks where NASCAR enforces the line at the bottom of the banking, and the line's colour there.
+BOUNDS_LINE = {'daytona': 'yellow', 'talladega': 'yellow', 'atlanta': 'white'}
+BOUNDS_SOURCE = "Yahoo Sports, What Is NASCAR's Double Yellow Line Rule? Explained"
 
 
 def put_surface(e, ways=None):
@@ -423,6 +428,9 @@ def main():
                  sources=['OpenStreetMap highway=raceway ways (ODbL), fetched ' + time.strftime('%Y-%m-%d'), WIKI + wiki], note=note)
         e['sources'][1:1] = PRIMARY_SOURCES.get(tid, [])
         put_surface(e, fetch(cache, key, lat, lon) if SURFACES[tid][0] == 'mixed' else None)
+        if tid in BOUNDS_LINE:
+            e['out_of_bounds_line'] = BOUNDS_LINE[tid]
+            e['out_of_bounds_source'] = BOUNDS_SOURCE
         if bank:
             e.update(bank_turn_deg=bank[0], bank_front_deg=bank[1], bank_back_deg=bank[2], loop=a['loop'])
             turns, straights = PROGRESSIVE.get(tid, (None, None))

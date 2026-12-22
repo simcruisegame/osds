@@ -111,8 +111,10 @@ struct OSDS_API FOsdsPreflightStats
 	/** -OsdsPreflightForceSpin: the negative test yanked the stick with the handbrake on. */
 	bool bForcedSpin = false;
 
-	// Frame times after the warm-up. Every frame counts, the ones the robot's own screenshots slow down too:
-	// a watching player sees those stalls (issue #69: leaving them out left 0 timed frames).
+	// Frame times. The 95th percentiles are of the frames after the warm-up (TimedFrames of them); the rest
+	// counts from the first moment the player can drive. Every frame counts, the ones the robot's own
+	// screenshots slow down too: a watching player sees those stalls (issue #69: leaving them out left 0 timed frames).
+	// Before the drive only the frames in which a start check works are left out (IsCheckFrame).
 	int32 TimedFrames = 0;
 	float FrameP95Ms = 0.f;
 	/** The 95th percentile game-thread time, and the longest total frame. */
@@ -121,6 +123,10 @@ struct OSDS_API FOsdsPreflightStats
 	/** Frames over 50 ms, and over 100 ms (hitches a player sees). */
 	int32 SlowFrames = 0;
 	int32 Hitches = 0;
+	/** How many of Hitches came before the warm-up ended. */
+	int32 WarmupHitches = 0;
+	/** Each hitch: X the drive second (below 0 before the robot drives off), Y its length (ms). */
+	TArray<FVector2f> HitchTimes;
 
 	/** Photo scans the game opens that are not in data/art/cc0 (issue #264): the walls and the lawn are then not the product's. */
 	int32 MissingScans = 0;
@@ -130,17 +136,29 @@ struct OSDS_API FOsdsPreflightStats
 
 /**
  * The frame times of a drive: one Record per frame with the total (wall) and game-thread time.
- * Frames after FrameWarmupS of driving are timed; none is left out, whatever the robot did that frame.
+ * Every frame is judged for freezes; those after FrameWarmupS of driving also count for the 95th
+ * percentile. None is left out, whatever the robot did that frame.
  */
 struct OSDS_API FOsdsFrameTimes
 {
+	/**
+	 * A frame in which the player can drive but the robot has not started yet, at NowS on any steady clock (s).
+	 * The last one is the start of the drive, so a wait with breaks in it keeps its times right.
+	 */
+	void RecordBeforeDrive(double NowS, float TotalMs);
 	void Record(float DriveSeconds, float TotalMs, float GameMs);
-	/** Fills TimedFrames, FrameP95Ms, GameP95Ms, WorstFrameMs, SlowFrames and Hitches of Stats. */
+	/** Fills TimedFrames, the percentiles, WorstFrameMs, SlowFrames and the hitches of Stats. */
 	void Fill(FOsdsPreflightStats& Stats) const;
-	int32 AllFrames() const { return All; }
+	int32 AllFrames() const { return AllTotalMs.Num(); }
 
 private:
-	int32 All = 0;
+	void Keep(double Seconds, float TotalMs);
+
+	TArray<float> AllTotalMs;
+	/** Frames over HitchMs: the second and the length. The first BeforeDrive of them are on the clock of RecordBeforeDrive. */
+	TArray<FVector2d> Hitches;
+	int32 BeforeDrive = 0;
+	double DriveStartS = 0.0;
 	TArray<float> TimedTotalMs;
 	TArray<float> TimedGameMs;
 };
@@ -163,10 +181,11 @@ namespace OsdsPreflightRules
 	/** A run-off: the car's centre more than 2 m past the paved edge for more than 0.5 s. */
 	constexpr float MaxOffRibbonM = 2.f;
 	constexpr float MaxOffRibbonSeconds = 0.5f;
-	/** Slow frames, after FrameWarmupS of driving: the 95th percentile frame time, and frames over 100 ms. */
+	/** Slow frames: the 95th percentile frame time after FrameWarmupS of driving. The warm-up excuses no freeze. */
 	constexpr float FrameWarmupS = 5.f;
 	constexpr float MaxFrameP95Ms = 33.3f; // 30 frames a second; scripts/ReviewLib.ps1 has the same two limits
-	/** Not one freeze: a frame over 100 ms fails the drive, however few frames were timed. */
+	/** Not one freeze: a frame over 100 ms fails the drive, from the first moment the player can drive. */
+	constexpr float HitchMs = 100.f;
 	constexpr int32 MaxHitches = 0;
 	/** The p95 rule applies only with at least this many timed frames. */
 	constexpr int32 MinTimedFrames = 100;
@@ -214,8 +233,14 @@ namespace OsdsPreflightRules
 	/** Empty when the run passes, else the reasons (comma-separated). */
 	OSDS_API FString Judge(const FOsdsPreflightStats& Stats);
 
-	/** Fills the frame-time fields of Stats (p95, frames over 50 and 100 ms) from the timed frames (ms). */
+	/** Fills the frame-time fields of Stats (p95, frames over 50 and 100 ms) from these frames (ms). */
 	OSDS_API void MeasureFrames(const TArray<float>& TimedMs, FOsdsPreflightStats& Stats);
+
+	/**
+	 * In engine frame Frame, was the frame before it one in which a start check worked? LastCheckFrame is the last
+	 * such frame, 0 for none. Actors tick in any order, so the frame just before the check's work can go with it.
+	 */
+	OSDS_API bool IsCheckFrame(uint64 Frame, uint64 LastCheckFrame);
 
 	/** The 95th percentile (nearest rank) of Ms; 0 for none. */
 	OSDS_API float Percentile95(const TArray<float>& Ms);
@@ -298,6 +323,8 @@ private:
 	FVector2d PointAt(const FCursor& Cursor) const;
 	FVector2d TangentAt(const FCursor& Cursor) const;
 
+	/** Judges the frame that just ended for a freeze, once the player can drive and before the robot does. */
+	void RecordFrameBeforeDrive(double Now);
 	void DriveTick(AOsdsPlayerController* Player, float DeltaSeconds);
 	void MeasureTick(AOsdsPlayerController* Player, float DeltaSeconds);
 	/** -OsdsPreflightSmokeShow: overrides the robot's pedals in turn, so the tyres smoke as they would for a driver. */
@@ -351,8 +378,10 @@ private:
 	double SmoothedYawRate = 0.0;
 	float LastStick = 0.f;
 	float LastThrottle = 0.f;
-	/** Every drive frame's total and game-thread time; the rules judge those after the warm-up. */
+	/** Every frame the player can drive in: total and game-thread time. */
 	FOsdsFrameTimes FrameTimes;
+	/** When the player could first drive (real time, s), or below 0: loading, or an editor shader compile runs. */
+	double PlayerCanDriveSince = -1.0;
 	/** Every drive frame's real time (ms), for the log summary. */
 	TArray<float> FrameMs;
 	/** -OsdsPreflightForceSpin: the negative test. */

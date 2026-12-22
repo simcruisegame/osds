@@ -185,6 +185,9 @@ public:
 	static FOsdsRaceLength LengthAt(const FOsdsTrack& Track, const FString& CarId);
 
 private:
+	/** The tests put cars on a small made-up lap and step the reset (OsdsRaceResetTests.cpp). */
+	friend struct FOsdsRaceResetTestAccess;
+
 	struct FRacer
 	{
 		TWeakObjectPtr<AOsdsVehicle> Car;
@@ -277,6 +280,9 @@ private:
 	void ClearMessages() const;
 	/** "the blue 12", or "the pace car": what the player follows in the line. */
 	FString FollowName() const;
+	/** A race car stuck or off the track: its timers this frame, its wait for a gap, and the car put back on the track.
+	 *  LineOff: the line's distance left of the track's centre here (m); bHeld: a car close ahead holds it up. */
+	void StepRaceCarReset(FRacer& R, double LineOff, bool bHeld, float Dt);
 	/** The other cars and the pace car, for a reset of R's car. */
 	TArray<FOsdsResetCar> ResetCars(const FRacer& R) const;
 	/** The track's inside edge, a car's half width in: metres left of its centre (the infield's side: left on a lap run anticlockwise). */

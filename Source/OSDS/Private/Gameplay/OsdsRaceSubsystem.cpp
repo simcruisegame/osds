@@ -220,7 +220,8 @@ AOsdsVehicle* UOsdsRaceSubsystem::PlayerCar() const
 AOsdsWorldStreamer* UOsdsRaceSubsystem::Streamer() const
 {
 	const AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr;
-	return Mode ? Mode->GetStreamer() : nullptr;
+	// A test world has no game mode of ours: the streamer the race was given.
+	return Mode ? Mode->GetStreamer() : BoundStreamer.Get();
 }
 
 FVector2d UOsdsRaceSubsystem::ToLocal(const FVector& WorldCm) const
@@ -1753,7 +1754,14 @@ void UOsdsRaceSubsystem::DriveRacer(FRacer& R, float Dt)
 	// Stuck or off: back on the line after a while, out of the other cars' way.
 	// Held up behind a car close ahead counts as stuck too, only later: two cars locked together
 	// would otherwise hold each other there for good.
-	const bool bHeld = GapM >= 0.0 && GapM < 12.0;
+	StepRaceCarReset(R, LineOff, GapM >= 0.0 && GapM < 12.0, Dt);
+}
+
+void UOsdsRaceSubsystem::StepRaceCarReset(FRacer& R, double LineOff, bool bHeld, float Dt)
+{
+	AOsdsVehicle* Car = R.Car.Get();
+	if (!Car) return;
+	const double L = Line.LengthM;
 	// A car held still by the red flag is not stuck.
 	R.StuckS = (R.SpeedMps < 2.0 && RaceClock > 6.0 && R.Driver.GetSpeedCapMps() > 0.0) ? R.StuckS + Dt : 0.0;
 	R.OffS = (FMath::Abs(LineOff + R.LateralM) > 0.5 * WidthM + 6.0 || Car->GetActorUpVector().Z < 0.4) ? R.OffS + Dt : 0.0;
@@ -1763,7 +1771,7 @@ void UOsdsRaceSubsystem::DriveRacer(FRacer& R, float Dt)
 		double PutS = R.S;
 		if (bSafe)
 		{
-			// The same check as the player's reset: a gap, or 4 s of waiting for one; then the inside edge.
+			// The same check as the player's reset: a gap, or RaceCarWaitS of waiting for one; then the inside edge.
 			const TArray<FOsdsResetCar> Others = ResetCars(R);
 			if (!FOsdsSafeReset::StepRaceCar(Dt, R.ResetWaitS, R.S, L, Others)) return;
 			PutS = FOsdsSafeReset::ClearSpot(R.S, InsideEdgeM(), L, Others);

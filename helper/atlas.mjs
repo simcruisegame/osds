@@ -193,6 +193,8 @@ async function chunk(X,Y){
  for(const name of ['landcover','park','water'])each(name,(f,conv)=>{if(f.type!==3)return;const p=f.properties,row=[name,p.class||'',f.loadGeometry().map(r=>r.map(conv))];
   if(name==='water'){const tags=[Number(p.intermittent)===1&&'intermittent',p.brunnel==='tunnel'&&'tunnel'].filter(Boolean).join(',');if(tags)row.push(tags)}
   land.push(row)});
+ // Land mapped for shops: the game stands no guessed house on it (OsdsTileDetail.cpp, #271).
+ each('landuse',(f,conv)=>{if(f.type===3&&f.properties.class==='retail')land.push(['landuse','retail',f.loadGeometry().map(r=>r.map(conv))])});
  each('poi',(f,conv)=>{if(f.type===1&&f.properties.name){const p=conv(f.loadGeometry()[0][0]);if(p.every(v=>v>=0&&v<1))pois.push([p,f.properties.name,String(f.properties.class||'')])}});
  // Mapped lane counts per road segment (lane-counts.mjs; markings in LaneMarkings.gd).
  const road_lanes=laneDocument(X,Y,roads,lane_ways);

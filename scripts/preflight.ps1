@@ -17,8 +17,8 @@
   effective settings in the timing subfolder. This script encodes the frames to <road>-<car>.mp4 with ffmpeg, makes
   a 4 x 3 contact sheet <road>-<car>-sheet.png, and writes report.md with a table and links,
   all in Saved\Preflight\<date-time>\. A missing PREFLIGHT line, a timeout or an engine error
-  fails the run. So do a 95th percentile frame time over 33.3 ms, any frame over 100 ms after
-  the first 5 s of driving, and a missing photo scan (data\art\cc0). gpu-power.json in each
+  fails the run. So do a 95th percentile frame time over 33.3 ms, any frame over 100 ms from
+  the moment the player can drive, and a missing photo scan (data\art\cc0). gpu-power.json in each
   drive's folder holds the enforced GPU power limit at the start and the end; a capped run is
   marked "not comparable" in the report. Each finished pre-flight adds one row (commit, result, report) to the
   PC-wide index %LOCALAPPDATA%\OSDS\preflight-index.csv, which scripts\playtest.ps1 reads.
@@ -119,7 +119,7 @@ $ScanRoot = if ($GameExe) { Join-Path (Split-Path -Parent $Exe) 'OSDS' } else { 
 if ($GameExe -and !(Test-Path -LiteralPath (Join-Path $ScanRoot 'data'))) { $ScanRoot = [IO.Path]::GetFullPath((Join-Path (Split-Path -Parent $Exe) '..\..')) }
 $NoScans = @(Get-MissingScans $ScanRoot)
 if ($NoScans.Count -and -not $ForceSpin) {
-    Write-Host "PRE-FLIGHT FAILED: $($NoScans.Count) of $($script:ShippedScans.Count) photo scans are missing under $ScanRoot\data\art\cc0 (first: $($NoScans[0]))."
+    Write-Host "PREFLIGHT REFUSED: no drive was started. $($NoScans.Count) of $($script:ShippedScans.Count) photo scans are missing under $ScanRoot\data\art\cc0 (first: $($NoScans[0]))."
     Write-Host 'Run scripts\fetch-cc0.ps1 (the lawn scan needs -Resolution 2k -Only ambientcg:Grass004), then run again.'
     exit 3
 }
@@ -355,7 +355,7 @@ foreach ($Road in $Roads) {
         $Text = if ($Line) { $Line.Matches[0].Value } else { "PREFLIGHT FAIL road=$Road car=$Car reasons=$($Reasons -join ',')" }
         if ($Paired) {
             Write-Host "  Visual capture: $Text"
-            Write-Host "  $Result $Name gameplay p95 $($Timing.Stats.frame_p95_ms) ms, $($Timing.Stats.hitches_over_100ms) hitches $($Reasons -join '; ')"
+            Write-Host "  $Result $Name gameplay p95 $($Timing.Stats.frame_p95_ms) ms, $($Timing.Stats.hitches_over_100ms) hitches $(Get-HitchTimeText $Timing.Stats) $($Reasons -join '; ')"
         } else {
             Write-Host "  $Text"
             if ($Result -eq 'FAIL' -and $Line -and $Line.Matches[0].Groups[1].Value -eq 'PASS') { Write-Host "  FAIL: $($Reasons -join '; ')" }
@@ -383,6 +383,7 @@ foreach ($R in $Rows) {
     if ($S) {
         $T = $R.TimingStats
         $Pace = if ($T) { "$($T.frame_p95_ms) / $($T.hitches_over_100ms)" } else { '-' }
+        if ($FreezeTimes = Get-HitchTimeText $T) { $Pace += " ($FreezeTimes)" }
         if ($Paired) { $Pace += " gameplay, $($S.frame_p95_ms) / $($S.hitches_over_100ms) capture" }
         $Md += "| $($R.Road) | $Car | $($R.Result) | $($R.View) | $([int]$S.distance_m) | $($S.mean_speed_mps) | $($S.offroad_seconds) | $($S.peak_rear_slip_deg) / $($S.backwards_seconds) | $($S.max_past_edge_m) / $($S.past_edge_seconds) | $Pace | $($S.sky_white_percent) | $($S.tile_popins) | $($S.car_popins) | $($S.flash_frames) | $($S.road_steps) ($($S.max_step_cm)) | $($S.road_gaps) | $($S.edge_lip_mean_cm) / $($S.edge_lip_p95_abs_cm) / $($S.edge_lip_max_cm) | $($S.edge_jag_rms_cm) / $($S.edge_jag_max_cm), $($S.edge_jag_reversals_per_10m) ($($S.edge_jag_mesh_edge_offset_cm)) | $($S.jolts) ($($S.border_jolts)) | $($S.stuck_traffic) | [video]($($R.Video)) | [sheet]($($R.Sheet)) | [review]($($R.Review)) | $($R.Reasons) |"
     } else {

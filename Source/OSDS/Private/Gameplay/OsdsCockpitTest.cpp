@@ -303,6 +303,7 @@ void AOsdsCockpitTest::Tick(float DeltaSeconds)
 	AOsdsPlayerController* Player = Cast<AOsdsPlayerController>(UGameplayStatics::GetPlayerController(this, 0));
 	APawn* Pawn = Player ? Player->GetPawn() : nullptr;
 	auto Next = [this, Now](EStage S) { Stage = S; StageStarted = Now; };
+	if (Stage != EStage::WaitReady && Stage != EStage::Done) LastWorkFrame = GFrameCounter;
 	switch (Stage)
 	{
 	case EStage::WaitReady:

@@ -443,6 +443,39 @@ bool FOsdsTownBuildingsTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("the middle: three shops do not"), NearShops(210.0, 3).Homes.Contains(0));
 	}
 
+	// A low-rise shopping street with no named shop: the map's land for shops, laid across a tile's east edge, decides on
+	// both sides of it alike. A home mapped on that land stays one, and land mapped "commercial" (it covers homes) does nothing.
+	{
+		auto OnLand = [&Look](int32 TileStep, const TCHAR* Class, const TCHAR* Use)
+		{
+			FOsdsTileData Data;
+			Data.Id = FIntPoint(15727 + TileStep, 24400); // central Iowa, and the tile to the east
+			const double Side = OsdsGeo::TileSizeMetres(OsdsGeo::TileRowLatitudeDeg(Data.Id.Y));
+			FOsdsLandPolygon& Land = Data.Land.AddDefaulted_GetRef();
+			Land.Layer = TEXT("landuse"); Land.Class = Class;
+			Land.Rings.Add({ FVector2d(0.9 - TileStep, 0.4), FVector2d(1.1 - TileStep, 0.4), FVector2d(1.1 - TileStep, 0.6), FVector2d(0.9 - TileStep, 0.6) });
+			for (const double Y : { 0.5, 0.7 }) // on the land, and well off it
+			{
+				const FVector2d Mid(TileStep ? 10.0 / Side : 1.0 - 10.0 / Side, Y), H(6.0 / Side, 5.0 / Side);
+				FOsdsBuildingRow& Row = Data.Buildings.AddDefaulted_GetRef();
+				Row.Ring = { Mid - H, Mid + FVector2d(H.X, -H.Y), Mid + H, Mid + FVector2d(-H.X, H.Y) };
+				Row.Centre = Mid;
+				Row.HeightM = 5.0;
+				Row.Use = Use;
+			}
+			return Look(Data).Homes;
+		};
+		for (const int32 Step : { 0, 1 })
+		{
+			const TCHAR* Which = Step ? TEXT("east of the edge") : TEXT("west of the edge");
+			const TArray<int32> Homes = OnLand(Step, TEXT("retail"), TEXT(""));
+			TestFalse(*FString::Printf(TEXT("%s: no guessed house on the shops' land"), Which), Homes.Contains(0));
+			TestTrue(*FString::Printf(TEXT("%s: a house beside it stays"), Which), Homes.Contains(1));
+			TestTrue(*FString::Printf(TEXT("%s: a mapped house on it stays"), Which), OnLand(Step, TEXT("retail"), TEXT("house")).Contains(0));
+			TestTrue(*FString::Printf(TEXT("%s: commercial land changes nothing"), Which), OnLand(Step, TEXT("commercial"), TEXT("")).Contains(0));
+		}
+	}
+
 	// Brick's colours: every brick palette passes, the glass palette's blues and common paints do not.
 	auto Hex = [](const TCHAR* H) { return FLinearColor::FromSRGBColor(FColor::FromHex(H)); };
 	for (const TCHAR* H : { TEXT("8B4838"), TEXT("76503F"), TEXT("9F5A42"), TEXT("7E3F31"), TEXT("A0634B"), TEXT("6C3C2E"), TEXT("A2634A"), TEXT("B57A5C"), TEXT("C4A27F"), TEXT("8F553F"),

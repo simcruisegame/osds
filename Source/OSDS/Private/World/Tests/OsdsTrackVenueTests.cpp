@@ -511,7 +511,7 @@ bool FOsdsOvalShelfBuiltTest::RunTest(const FString&)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsVenueWallPitLaneTest, "OSDS.World.Tracks.VenueWallPitLane", OsdsTrackVenueTest::Flags)
 bool FOsdsVenueWallPitLaneTest::RunTest(const FString&)
 {
-	// COTA's mapped pit wall crosses a tile border beside the pit lane, which crosses it at a slant. The west tile's
+	// COTA's mapped pit wall crosses a Seam beside the pit lane, which crosses it at a slant. The west tile's
 	// pit lane ends square at the border, so the last metres of the wall there looked free, but they stand on the pit
 	// lane as the east tile draws it (OSDS.Network.Tracks.SmoothFromStart: 8 points, 0.98 m up, 4.5 m from its middle).
 	using namespace OsdsTrackVenueTest;
@@ -572,6 +572,7 @@ bool FOsdsOvalInsideLineTest::RunTest(const FString&)
 			if (C.R > 0.5f) ++(C.B < 0.2f ? Yellow : White);
 		}
 		const bool bYellow = FCString::Strcmp(Id, TEXT("daytona")) == 0 || FCString::Strcmp(Id, TEXT("talladega")) == 0;
+		TestEqual(FString::Printf(TEXT("%s: the line's colour in the track data"), Id), Track->bYellowInsideLine, bYellow);
 		TestTrue(FString::Printf(TEXT("%s: edge lines (%d white points)"), Id, White), White > 100);
 		TestTrue(FString::Printf(TEXT("%s: %s double yellow line (%d yellow points)"), Id, bYellow ? TEXT("a") : TEXT("no"), Yellow), bYellow ? Yellow > 100 : Yellow == 0);
 	}

@@ -214,8 +214,9 @@ bool FOsdsVehicleStab102::RunTest(const FString& Parameters)
 }
 
 // Issue 276: the Camaro with its live axle's roll centre and the side grip fitted to it. The marks are the ticket's:
-// skidpad 0.83-0.87 g (Road & Track, October 1986: 0.85 g), 0-60 mph 6.5-7.3 s (6.8 s), 70-0 mph within 5 % of 208 ft,
-// and no spin in a lane change.
+// skidpad 0.83-0.87 g (Road & Track, October 1986: 0.85 g), 0-60 mph 6.5-7.3 s (Road & Track 6.8 s; Motor Trend,
+// November 1989, 6.6 s, second hand), 70-0 mph within 5 % of 208 ft, and no spin in a lane change. A miss fails: the
+// open item in the car file explains it, and does not excuse it. Do not tune the car to its 0-60 to pass this.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsVehicleCamaroAxle, "OSDS.Vehicle.LiveAxle.camaro87",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
@@ -235,11 +236,7 @@ bool FOsdsVehicleCamaroAxle::RunTest(const FString& Parameters)
 		AddInfo(Line);
 		TestTrue(FString::Printf(TEXT("skidpad 0.83-0.87 g (%.3f)"), R.SkidpadG), R.SkidpadG >= 0.83 && R.SkidpadG <= 0.87);
 		TestTrue(FString::Printf(TEXT("70-0 within 5 %% of 208 ft (%.1f)"), R.SeventyToZeroFt), FMath::Abs(R.SeventyToZeroFt - 208.0) <= 0.05 * 208.0);
-		// An open item in the car file: reported, not failed.
-		if (R.ZeroToSixtyS < 6.5 || R.ZeroToSixtyS > 7.3)
-		{
-			AddInfo(FString::Printf(TEXT("0-60 %.2f s misses the 6.5-7.3 s mark, stated open item: %s"), R.ZeroToSixtyS, *Car.CalibrationOpen));
-		}
+		TestTrue(FString::Printf(TEXT("0-60 6.5-7.3 s (%.2f)"), R.ZeroToSixtyS), R.ZeroToSixtyS >= 6.5 && R.ZeroToSixtyS <= 7.3);
 	}
 	for (const double Kmh : { 100.0, 130.0 })
 	{

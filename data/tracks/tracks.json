@@ -25,6 +25,8 @@
     "https://en.wikipedia.org/wiki/Daytona_International_Speedway"
    ],
    "note": "Turns 31°, tri-oval 18°, back straightaway 3°",
+   "out_of_bounds_line": "yellow",
+   "out_of_bounds_source": "Yahoo Sports, What Is NASCAR's Double Yellow Line Rule? Explained",
    "bank_turn_deg": 31,
    "bank_front_deg": 18,
    "bank_back_deg": 3,
@@ -482,6 +484,8 @@
     "https://en.wikipedia.org/wiki/Talladega_Superspeedway"
    ],
    "note": "Turns 33°, tri-oval 16.5°, straights 2°",
+   "out_of_bounds_line": "yellow",
+   "out_of_bounds_source": "Yahoo Sports, What Is NASCAR's Double Yellow Line Rule? Explained",
    "bank_turn_deg": 33,
    "bank_front_deg": 16.5,
    "bank_back_deg": 2,
@@ -3348,6 +3352,8 @@
     "https://en.wikipedia.org/wiki/Atlanta_Motor_Speedway"
    ],
    "note": "Turns 28°, straights 5° (since the 2022 rebuild)",
+   "out_of_bounds_line": "white",
+   "out_of_bounds_source": "Yahoo Sports, What Is NASCAR's Double Yellow Line Rule? Explained",
    "bank_turn_deg": 28,
    "bank_front_deg": 5,
    "bank_back_deg": 5,
