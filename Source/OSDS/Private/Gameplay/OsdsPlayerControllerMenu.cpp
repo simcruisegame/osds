@@ -6,7 +6,10 @@
 
 #include "Gameplay/OsdsPlayerController.h"
 
+#include "Containers/Ticker.h"
 #include "Live/OsdsSavedPlaces.h"
+#include "Gameplay/OsdsControls.h"
+#include "Gameplay/OsdsControlsUI.h"
 #include "Gameplay/OsdsLapBook.h"
 #include "Gameplay/OsdsLegal.h"
 #include "Gameplay/OsdsLogbook.h"
@@ -114,6 +117,8 @@ public:
 	explicit FOsdsMenuInput(AOsdsPlayerController* InOwner) : Owner(InOwner) {}
 
 	bool bMenuDown = false;
+	/** Keys pressed, or held on, while a screen was open, and not let go since. */
+	TSet<FKey> HeldFromScreen;
 
 	virtual void Tick(const float DeltaTime, FSlateApplication& SlateApp, TSharedRef<ICursor> Cursor) override {}
 
@@ -123,6 +128,9 @@ public:
 		if (!PC) return false;
 		const bool bPad = InKeyEvent.GetKey().IsGamepadKey();
 		if (InKeyEvent.GetKey() == EKeys::Gamepad_Special_Right) bMenuDown = true;
+		if (PC->IsOverlayOpen()) HeldFromScreen.Add(InKeyEvent.GetKey());
+		// A new press in the drive: also forgets a key whose release another window got.
+		else if (!InKeyEvent.IsRepeat()) HeldFromScreen.Reset();
 		PC->NotePadUse(bPad);
 		if (bPad && PC->IsOverlayOpen()) PC->RefocusOverlay();
 		return false;
@@ -131,6 +139,7 @@ public:
 	virtual bool HandleKeyUpEvent(FSlateApplication& SlateApp, const FKeyEvent& InKeyEvent) override
 	{
 		if (InKeyEvent.GetKey() == EKeys::Gamepad_Special_Right) bMenuDown = false;
+		HeldFromScreen.Remove(InKeyEvent.GetKey());
 		return false;
 	}
 
@@ -181,6 +190,17 @@ void AOsdsPlayerController::StopMenuInput()
 bool AOsdsPlayerController::IsMenuButtonDown() const
 {
 	return MenuInput.IsValid() && MenuInput->bMenuDown;
+}
+
+bool AOsdsPlayerController::IsMenuKeyStillHeld() const
+{
+	if (!MenuInput.IsValid()) return false;
+	for (const FKey& Key : MenuInput->HeldFromScreen)
+	{
+		const int32 Does = OsdsControls::RowOfKey(Key);
+		if (Key == EKeys::Escape || (Does != INDEX_NONE && OsdsControls::Rows()[Does].Action == FName(TEXT("ToggleAtlas")))) return true;
+	}
+	return false;
 }
 
 void AOsdsPlayerController::NotePadUse(bool bPad)
@@ -357,6 +377,7 @@ void AOsdsPlayerController::MenuAction(EOsdsMenuRow Row, int32 Dir)
 	case EOsdsMenuRow::RaceTracks: OpenRaceTracks(); break;
 	case EOsdsMenuRow::Logbook: OpenLogbook(); break;
 	case EOsdsMenuRow::CreditsLegal: OpenCredits(); break;
+	case EOsdsMenuRow::Controls: OpenControls(bUsingGamepad); break;
 	case EOsdsMenuRow::Race:
 		if (UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld()))
 		{
@@ -415,7 +436,7 @@ void AOsdsPlayerController::MenuAction(EOsdsMenuRow Row, int32 Dir)
 		if (Telemetry.bManualTransmission && MenuAutoClutchOn())
 		{
 			ChangeSetting(14);
-			ShowMessage(TEXT("Manual · hold A (Shift) for the clutch, RB / LB (E / Q) to shift"), 4.f);
+			ShowMessage(OsdsDriveHintText::Manual(GetDriveDevice(), false), 4.f);
 		}
 		else
 		{
@@ -1022,6 +1043,56 @@ void AOsdsPlayerController::OpenCredits()
 	const TSharedRef<SOsdsListMenu> Page = OsdsLegal::Build(bUsingGamepad, [this]() { LeaveSubScreen(); });
 	ListPanel = Page;
 	ShowOverlay(Page, Page);
+}
+
+void AOsdsPlayerController::OpenControls(bool bPadView)
+{
+	CloseOverlays();
+	const TSharedRef<SOsdsControlsPage> Page = SNew(SOsdsControlsPage)
+		.bPad(bPadView)
+		.OnBack_Lambda([this]() { LeaveSubScreen(); })
+		.OnShowCard_Lambda([this]() { OpenControlsCard(true); });
+	ListPanel = Page;
+	ShowOverlay(Page, Page);
+}
+
+void AOsdsPlayerController::OpenControlsCard(bool bFromPage)
+{
+	CloseOverlays();
+	const TSharedRef<SOsdsControlsCard> Card = SNew(SOsdsControlsCard)
+		.bWheel(GetDriveDevice() == EOsdsDriveDevice::Wheel)
+		.bFromPage(bFromPage)
+		.OnClose_Lambda([this, bFromPage]()
+		{
+			if (bFromPage)
+			{
+				OpenControls(bUsingGamepad);
+				return;
+			}
+			if (!OsdsControls::IsCardForced()) OsdsControls::MarkCardShown();
+			CloseOverlays();
+		});
+	// The game is paused under it: the car stands, and no race, trip or lap clock runs.
+	ListPanel = Card;
+	if (!bFromPage) FirstDriveCard = Card;
+	ShowOverlay(Card, Card);
+	if (bFromPage || !OsdsControls::IsCardForced()) return;
+	// Only a capture asks for it on the command line, and nobody may be there to close it.
+	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(this, [this, Shown = TWeakPtr<SWidget>(Card)](float)
+	{
+		if (Shown.IsValid() && ListPanel == Shown.Pin()) CloseOverlays();
+		return false;
+	}), 20.f);
+}
+
+void AOsdsPlayerController::UpdateFirstDriveCard()
+{
+	// The start screen's scene goes one frame after the start screen: only then can the loading screen come back over the first view.
+	if (bControlsCardChecked || bAtStart || StartScene.IsValid() || bTripSearch || IsOverlayOpen() || !Cast<AOsdsVehicle>(GetPawn())) return;
+	const AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr;
+	if (!Mode || !Mode->IsDriveReady() || (InputTape && InputTape->IsReplaying())) return;
+	bControlsCardChecked = true;
+	if (OsdsControls::WantsCardNow()) OpenControlsCard(false);
 }
 
 void AOsdsPlayerController::OpenLogbook()

@@ -2,6 +2,7 @@
 
 #include "Gameplay/OsdsPauseMenu.h"
 
+#include "Gameplay/OsdsControls.h"
 #include "Gameplay/OsdsUiPanel.h"
 #include "Live/OsdsSavedPlaces.h"
 #include "World/OsdsCellContext.h"
@@ -127,7 +128,7 @@ const TArray<FRowInfo>& SOsdsPauseMenu::Rows(int32 InPage)
 	static const TArray<FRowInfo> DriveUpdate = [&]() { TArray<FRowInfo> R = Drive; R.Add(Update); return R; }();
 	static const TArray<FRowInfo> Car = {
 		Row(EOsdsMenuRow::Car, EKind::Value, EIcon::Car, TEXT("Car"), TEXT("Change the car you drive"), TEXT("Change to the next car. You keep your place on the road.")),
-		Row(EOsdsMenuRow::Transmission, EKind::Value, EIcon::Gearbox, TEXT("Gearbox"), TEXT("Automatic, manual, or manual with your clutch"), TEXT("Manual: shift with RB and LB (E and Q); the game works the clutch and blips the throttle on a downshift. Manual with your clutch: hold A (Shift) to shift.")),
+		Row(EOsdsMenuRow::Transmission, EKind::Value, EIcon::Gearbox, TEXT("Gearbox"), TEXT("Automatic, manual, or manual with your clutch"), TEXT("Manual: shift with {pad:ShiftUp} and {pad:ShiftDown} ({key:ShiftUp} and {key:ShiftDown}); the game works the clutch and blips the throttle on a downshift. Manual with your clutch: hold {pad:Clutch} ({key:Clutch}) to shift.")),
 		Row(EOsdsMenuRow::Stability, EKind::Value, EIcon::Car, TEXT("Stability control"), TEXT("ESC, on the cars that have it"), TEXT("Brakes one wheel and eases the engine when the car starts to slide, as the real car's system does. Off: you catch the slides yourself. A 2001 Miata and a 1965 Mustang never had it.")),
 		Row(EOsdsMenuRow::Tune, EKind::Action, EIcon::Wrench, TEXT("Tune car"), TEXT("Springs, dampers, brakes and steering"), TEXT("Change the setup of this car in workshop units. Stop the car first.")),
 		Row(EOsdsMenuRow::Lights, EKind::Value, EIcon::Lights, TEXT("Headlights"), TEXT("On, or on when it gets dark"), TEXT("Auto turns the headlights on at dusk.")),
@@ -142,13 +143,14 @@ const TArray<FRowInfo>& SOsdsPauseMenu::Rows(int32 InPage)
 	};
 	static const TArray<FRowInfo> Settings = {
 		Row(EOsdsMenuRow::Sound, EKind::Value, EIcon::Sound, TEXT("Sound"), TEXT("The engine and the road"), TEXT("Turn the sound on or off.")),
+		Row(EOsdsMenuRow::Controls, EKind::Action, EIcon::Stick, TEXT("Controls"), TEXT("See and change every button"), TEXT("What each button does on the controller and the keyboard. Pick one there to change it.")),
 		Row(EOsdsMenuRow::MasterVolume, EKind::Slider, EIcon::Sound, TEXT("Master volume"), TEXT(""), TEXT("How loud the whole game is.")),
 		Row(EOsdsMenuRow::EngineVolume, EKind::Slider, EIcon::Sound, TEXT("Engine volume"), TEXT(""), TEXT("How loud your car's engine and turbo are.")),
 		Row(EOsdsMenuRow::WorldVolume, EKind::Slider, EIcon::Sound, TEXT("World volume"), TEXT(""), TEXT("How loud the tyres, the road, the wind and other cars are.")),
 		Row(EOsdsMenuRow::HudLevel, EKind::Value, EIcon::Hud, TEXT("HUD"), TEXT("Off, Glance or Full"), TEXT("Glance shows the speed and fades while you cruise. Full shows all the readouts.")),
 		Row(EOsdsMenuRow::HudMap, EKind::Value, EIcon::Map, TEXT("Map"), TEXT("With route or always"), TEXT("The round map in the corner. With route shows it only while the GPS has a route.")),
 		Row(EOsdsMenuRow::TrackHelpers, EKind::Value, EIcon::Flag, TEXT("Track helpers"), TEXT("Off, Corners or Corners and line"), TEXT("At a race track: Corners shows the next corner, where to brake and the speed to carry. The line draws the fast way round on the road, green to go, amber to ease off, red to brake.")),
-		Row(EOsdsMenuRow::PhysicsView, EKind::Value, EIcon::Car, TEXT("Physics view"), TEXT("The forces on your car"), TEXT("Draws the real forces of the simulation over your car: the load and grip of each tyre, its limit, the air and the slipstream. Red means a tyre slides. Key P.")),
+		Row(EOsdsMenuRow::PhysicsView, EKind::Value, EIcon::Car, TEXT("Physics view"), TEXT("The forces on your car"), TEXT("Draws the real forces of the simulation over your car: the load and grip of each tyre, its limit, the air and the slipstream. Red means a tyre slides. Key {key:TogglePhysics}.")),
 		Row(EOsdsMenuRow::SpeedUnits, EKind::Segmented, EIcon::Hud, TEXT("Speed units"), TEXT(""), TEXT("The units of the speed on the HUD and of the GPS distances: mph and miles, or km/h and kilometres.")),
 		Row(EOsdsMenuRow::Rumble, EKind::Slider, EIcon::Rumble, TEXT("Rumble"), TEXT(""), TEXT("How strong the pad shakes for the tyres and the road.")),
 		Row(EOsdsMenuRow::StickSpeed, EKind::Slider, EIcon::Stick, TEXT("Stick steering speed"), TEXT(""), TEXT("How fast the wheels turn when you move the stick.")),
@@ -477,7 +479,7 @@ TSharedRef<SWidget> SOsdsPauseMenu::BuildHelpCard()
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 10, 0, 0)
 		[
 			SNew(STextBlock).AutoWrapText(true).Font(Font(EWeight::Regular, 23.f)).ColorAndOpacity(White())
-			.Text_Lambda([Info]() { return FText::FromString(Info().Help); })
+			.Text_Lambda([Info]() { return FText::FromString(OsdsControls::Fill(Info().Help)); })
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 18, 0, 0)
 		[
@@ -663,6 +665,8 @@ FReply SOsdsPauseMenu::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& I
 {
 	const ENav Nav = NavOf(InKeyEvent.GetKey());
 	if (Nav == ENav::None) return FReply::Unhandled();
+	// Held on, the key that opened or left a screen must not leave this one too.
+	if (InKeyEvent.IsRepeat() && (Nav == ENav::Back || Nav == ENav::Menu)) return FReply::Handled();
 	State.bPad = InKeyEvent.GetKey().IsGamepadKey();
 	Navigate(Nav);
 	return FReply::Handled();
@@ -793,6 +797,8 @@ FReply SOsdsListMenu::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& In
 {
 	const ENav Nav = NavOf(InKeyEvent.GetKey());
 	if (Nav == ENav::None) return FReply::Unhandled();
+	// Held on, the key that opened or left a screen must not leave this one too.
+	if (InKeyEvent.IsRepeat() && (Nav == ENav::Back || Nav == ENav::Menu)) return FReply::Handled();
 	bPad = InKeyEvent.GetKey().IsGamepadKey();
 	Navigate(Nav);
 	return FReply::Handled();

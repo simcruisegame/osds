@@ -2,6 +2,7 @@
 
 #include "Gameplay/OsdsSeatUI.h"
 
+#include "Gameplay/OsdsControls.h"
 #include "Gameplay/OsdsUiPanel.h"
 
 #include "Gameplay/OsdsAtlasUI.h"
@@ -89,7 +90,8 @@ FText SOsdsSeatMenu::RowText(int32 Index) const
 		Working.PitchDeg > 0.0 ? TEXT("(up)") : Working.PitchDeg < 0.0 ? TEXT("(down)") : TEXT("")));
 	default:
 		return Working.FovDeg <= 0.0
-			? FText::FromString(FString::Printf(TEXT("%s %-16s  Auto (the lens: F6 or the atlas)"), Mark, TEXT("View angle")))
+			? FText::FromString(FString::Printf(TEXT("%s %-16s  Auto (the lens: %s or the atlas)"), Mark, TEXT("View angle"),
+				*OsdsControls::Name(TEXT("CycleLens"), OsdsControls::EDevice::Keyboard)))
 			: FText::FromString(FString::Printf(TEXT("%s %-16s %5.0f deg tall"), Mark, TEXT("View angle"), Working.FovDeg));
 	}
 }

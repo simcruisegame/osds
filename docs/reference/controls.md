@@ -19,7 +19,7 @@ The game opens on the start screen. Choose a row with the arrow keys or the D-pa
 
 Your first car is the 2001 Miata. Without internet, you can drive Ocean Drive in Miami Beach.
 
-**On this page:** [Buttons and keys](#buttons-and-keys) · [Gearbox](#gearbox) · [Handbrake](#handbrake) · [Stability control](#stability-control-esc) · [Pause menu and GPS](#pause-menu-and-gps) · [Go somewhere else](#go-somewhere-else) · [Menus on a controller](#menus-on-a-controller) · [Tune your car](#tune-your-car) · [Seat and view](#seat-and-view) · [Settings](#settings) · [Advanced](#advanced)
+**On this page:** [Buttons and keys](#buttons-and-keys) · [Change the controls](#change-the-controls) · [Gearbox](#gearbox) · [Handbrake](#handbrake) · [Stability control](#stability-control-esc) · [Pause menu and GPS](#pause-menu-and-gps) · [Go somewhere else](#go-somewhere-else) · [Menus on a controller](#menus-on-a-controller) · [Tune your car](#tune-your-car) · [Seat and view](#seat-and-view) · [Settings](#settings) · [Advanced](#advanced)
 
 ## Buttons and keys
 
@@ -29,7 +29,7 @@ Your first car is the 2001 Miata. Without internet, you can drive Ocean Drive in
 | Brake; reverse once stopped (below about 1 mph) | S or Down | Left trigger (LT) |
 | Steer | A / D or Left / Right | Left stick |
 | Full brake | Space | — |
-| Parking brake (rear wheels) | H (hold) | B (hold) |
+| Handbrake (the parking brake, rear wheels) | H (hold) | B (hold) |
 | Switch automatic / manual gearbox | T | Right-stick click |
 | Shift up / down (manual) | E / Q | RB / LB |
 | Clutch (only with "your clutch") | Shift (hold) | A (hold) |
@@ -44,7 +44,7 @@ Your first car is the 2001 Miata. Without internet, you can drive Ocean Drive in
 | Back on the nearest road; in a race, at the track's inside edge facing the race's way once there is a gap (up to 8 s; tap again or drive on to cancel) (a hint shows after about 4 s stuck, or 2 s on its side) | R (tap) | View (tap) |
 | Restart the drive (a ring on the HUD fills) | R, held for 0.4 s; in a race, held for 1 s, then a question | View, held for 0.4 s; in a race, held for 1 s, then a question |
 | Sound on / off | M | — |
-| Pause menu | Tab | Menu |
+| Pause menu | Tab or Esc | Menu |
 | Next / previous menu page | E / Q | RB / LB |
 | Find a place ("Where to?") | / | Where to? in the pause menu |
 | Tune the car (standing still) | F4 | D-pad right |
@@ -53,6 +53,24 @@ Tips:
 
 - A brake trigger pressed very lightly does not brake; the car coasts.
 - The left-stick click does nothing. This is on purpose: hard steering pressed it by accident.
+
+## Change the controls
+
+The table above is how the game comes. Pause menu > Settings > **Controls** (or Settings on the start screen) shows what each button does now, with a picture. LB / RB (Q / E) turn between the controller and the keyboard.
+
+1. Pick a line and press A (Enter).
+2. Press the new button or key within 5 seconds. Esc, or waiting, leaves it as it was.
+
+- **Already in use?** The two swap, so nothing is left without a button.
+- **Two keys on one line** (W or Up arrow): you change the first one. The second one stays.
+- **Go, brake and steer on the controller** need a trigger or a stick. A swaps the two triggers, or moves the steering to the other stick; the free one then looks around. What was on the stick clicks changes over too, so hard steering never presses it.
+- **These never change:** Esc and the Menu button open the menu. F9, F11, the console key (`` ` ``), Alt and the Windows keys are kept for the game and Windows. The keys inside the menus stay the same too.
+- **Put all back** (press it twice) puts every control on both devices back to how it came.
+- Your changes work at once and are saved on this PC only. The hints on the screen name your own keys.
+- A steering wheel's own buttons can't be set here.
+- The sport jet has its own fixed keys. A key you moved can do its new job there too: Menu on G also moves the jet's landing gear.
+
+The first time you drive, a card shows the main controls. Press A (Enter) to drive. **Show the start card** on the Controls page shows it again.
 
 ## Gearbox
 
@@ -89,7 +107,7 @@ Tips:
 
 ## Pause menu and GPS
 
-Press Tab (Menu on the controller). The pages are Drive, Your car, Seat & view and Settings.
+Press Tab or Esc (Menu on the controller). The pages are Drive, Your car, Seat & view and Settings.
 
 | To do this | Keyboard | Controller |
 |---|---|---|
@@ -311,5 +329,6 @@ The clutch moved from LB to A, the parking brake from A to B, shift down from X 
 
 ### For developers
 
-- All keys and buttons are one table in `Source/OSDS/Private/Gameplay/OsdsInputConfig.cpp`, checked by the `OSDS.Gameplay.Input` tests.
+- The default keys and buttons are one table in `Source/OSDS/Private/Gameplay/OsdsInputConfig.cpp`, checked by the `OSDS.Gameplay.Input` tests. The player's own are laid over it in `OsdsControls.cpp` (`OSDS.Gameplay.Controls` tests); read keys and their names from there.
+- `-OsdsControlsCard` shows the first-drive card for a capture; it closes after 20 seconds. Test and capture launches use the default keys and never save any.
 - Each screen's button hints come from the same list as its key handling. The test `OSDS.UI.PadHintsMatch` presses each hinted button to check it does what it says.

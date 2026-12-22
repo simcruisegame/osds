@@ -95,6 +95,8 @@ public:
 	/** Close the search or the atlas and give the drive back. */
 	void CloseOverlays();
 	bool IsOverlayOpen() const { return OverlayWidget.IsValid(); }
+	/** The first drive's card is up: the HUD's messages wait for the player behind it. */
+	bool IsFirstDriveCardOpen() const { return ListPanel.IsValid() && FirstDriveCard.Pin() == ListPanel; }
 	TSharedPtr<SOsdsRoadAtlas> GetRoadAtlas() const { return AtlasPanel; }
 	TSharedPtr<SOsdsPlaceSearch> GetPlaceSearch() const { return SearchPanel; }
 
@@ -192,6 +194,10 @@ public:
 	void OpenLogbook();
 	/** Credits, the not-affiliated line, safety and privacy (OsdsLegal). */
 	void OpenCredits();
+	/** Settings > Controls: what every button does, and the place to change them. bPadView: opens on the controller's side. */
+	void OpenControls(bool bPadView);
+	/** The first drive's card with the main controls. bFromPage: asked for on the Controls page, and back there after it. */
+	void OpenControlsCard(bool bFromPage);
 	/** The track menu of the start box: a hot lap against the ghost, or a race (cars, drivers, laps). Row: the row chosen when it opens. */
 	void OpenTrackStart(int32 Row = 0);
 	/** The race set-up, from anywhere: start, track, cars, drivers, length (OsdsRaceMenu). Row: the row chosen when it opens. */
@@ -298,6 +304,12 @@ protected:
 	/** The start screen, or a screen opened from it, is up: no drive has begun. The world keeps loading under it. */
 	bool bAtStart = false;
 	bool bStartScreenChecked = false;
+	/** The first-drive card was looked at once the car stood on its road; asked once a level. */
+	bool bControlsCardChecked = false;
+	void UpdateFirstDriveCard();
+	TWeakPtr<SWidget> FirstDriveCard;
+	/** Is a key that opens the menu still held from a press that a screen took? Its repeats must not open the menu again. */
+	bool IsMenuKeyStillHeld() const;
 	/** The drawn drive behind the start screen (OsdsMenuScene.h). While it is up the world is neither drawn nor heard. */
 	TSharedPtr<SWidget> StartScene;
 	void ShowStartScene(bool bShow);

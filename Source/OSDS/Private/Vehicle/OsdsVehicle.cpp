@@ -19,6 +19,7 @@
 #include "Engine/World.h"
 #include "Environment/OsdsEnvironment.h"
 #include "Environment/OsdsEnvironmentSubsystem.h"
+#include "Gameplay/OsdsControls.h"
 #include "Gameplay/OsdsHaptics.h"
 #include "Gameplay/OsdsTyreEffects.h"
 #include "Audio/OsdsEngineSoundComponent.h"
@@ -498,7 +499,7 @@ FString AOsdsVehicle::RequestGearChange(int32 Step)
 	VehicleMovement->CopyTelemetry(Telemetry);
 	if (!Telemetry.bManual && !bManualRequested)
 	{
-		return TEXT("Automatic shifting · T (right-stick click) for manual");
+		return OsdsControls::Fill(TEXT("Automatic shifting · {key:ToggleTransmission} ({pad:ToggleTransmission}) for manual"));
 	}
 	// The gearbox answers on the physics thread; a refusal reaches the screen from Tick.
 	LastShownGearMessage.Reset();

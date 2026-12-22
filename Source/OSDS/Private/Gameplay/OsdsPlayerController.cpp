@@ -3,6 +3,7 @@
 #include "Gameplay/OsdsPlayerController.h"
 
 #include "AudioDevice.h"
+#include "Gameplay/OsdsControls.h"
 #include "Gameplay/OsdsMenuScene.h"
 #include "Gameplay/OsdsLapBook.h"
 #include "Gameplay/OsdsLogbook.h"
@@ -131,6 +132,8 @@ void AOsdsPlayerController::SetupInputComponent()
 		if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(Local))
 		{
 			Subsystem->AddMappingContext(InputConfig->DrivingContext, 0);
+			// Esc opens the menu too, whatever keys the player chose. Not in a scripted run, where nothing should open it.
+			if (!OsdsControls::IsTestCommandLine(FCommandLine::Get())) Subsystem->AddMappingContext(InputConfig->EscapeContext, 0);
 		}
 	}
 	UEnhancedInputComponent* Input = Cast<UEnhancedInputComponent>(InputComponent);
@@ -397,6 +400,7 @@ void AOsdsPlayerController::PlayerTick(float DeltaTime)
 		const AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr;
 		if (Mode && !Mode->IsContinuing()) OpenStartScreen();
 	}
+	UpdateFirstDriveCard();
 	UpdateTrip();
 	UpdateRaceResults(DeltaTime);
 	if (!PendingMessage.IsEmpty())
@@ -431,11 +435,13 @@ void AOsdsPlayerController::PlayerTick(float DeltaTime)
 			}
 		}
 	}
-	// Free look on the right stick (its click stays the gearbox switch): a small dead zone, then
+	// Free look on the stick that does not steer (the right one, unless the player swapped them): a small dead zone, then
 	// the head turns toward it; nothing while a menu has the pad.
 	if (AOsdsPlayerCameraManager* LookCamera = GetSimCamera())
 	{
-		FVector2D Stick(GetInputAnalogKeyState(EKeys::Gamepad_RightX), GetInputAnalogKeyState(EKeys::Gamepad_RightY));
+		const bool bLookLeft = OsdsControls::RowOfKey(EKeys::Gamepad_RightX) != INDEX_NONE;
+		FVector2D Stick(GetInputAnalogKeyState(bLookLeft ? EKeys::Gamepad_LeftX : EKeys::Gamepad_RightX),
+			GetInputAnalogKeyState(bLookLeft ? EKeys::Gamepad_LeftY : EKeys::Gamepad_RightY));
 		if (IsOverlayOpen() || Stick.Size() < 0.18) Stick = FVector2D::ZeroVector;
 		LookCamera->SetLookInput(Stick);
 	}
@@ -680,6 +686,8 @@ void AOsdsPlayerController::OnToggleAtlas()
 		CloseOverlays();
 		return;
 	}
+	// Esc held on after it closed a screen: the engine makes a new press of its first repeat.
+	if (IsMenuKeyStillHeld()) return;
 	ReturnPage = -1;
 	// After the flag: the race's results and what next, once; then the menu as always.
 	const UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld());
@@ -846,7 +854,8 @@ FOsdsAtlasView AOsdsPlayerController::AtlasView() const
 		TEXT("Seat & view..."),
 		FString::Printf(TEXT("Traffic · %s"), OsdsSettingValue(TEXT("osds.Traffic.Share")) < 0.01f ? TEXT("Off")
 			: OsdsSettingValue(TEXT("osds.Traffic.Share")) < 0.75f ? TEXT("Reduced") : TEXT("Full")),
-		FString::Printf(TEXT("Clutch · %s"), OsdsSettingValue(TEXT("osds.Gearbox.AutoClutch")) > 0.5f ? TEXT("Automatic") : TEXT("Yours (hold A)")),
+		FString::Printf(TEXT("Clutch · %s"), OsdsSettingValue(TEXT("osds.Gearbox.AutoClutch")) > 0.5f ? TEXT("Automatic") : *FString::Printf(TEXT("Yours (hold %s)"),
+			*OsdsControls::Name(TEXT("Clutch"), bUsingGamepad ? OsdsControls::EDevice::Pad : OsdsControls::EDevice::Keyboard))),
 		FString::Printf(TEXT("Stability control · %s"), CarDef && !CarDef->bStabilityControlEnabled ? TEXT("Not on this car")
 			: OsdsSettingValue(TEXT("osds.Assists.StabilityControl")) > 0.5f ? TEXT("On") : TEXT("Off")),
 	};

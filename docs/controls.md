@@ -14,8 +14,14 @@ Plug in a controller or use the keyboard. Both work at any time.
 | Camera | C | Y |
 | Back on the road or track (hold: restart) | R | View |
 | Start a stalled engine | I | D-pad left |
-| Menu | Tab | Menu |
+| Menu | Tab or Esc | Menu |
 | Find a place | / | In the menu |
+
+## Change the controls
+
+Menu > Settings > **Controls** shows every button, for the controller and the keyboard. Pick a line, press **A** or **Enter**, then press the new button. If it was in use, the two swap. **Put all back** undoes everything.
+
+The first time you drive, a card shows you the main ones.
 
 ## Gearbox
 
