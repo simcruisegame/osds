@@ -354,6 +354,8 @@ bool FOsdsTileBuild::IntersectsBuilding(const FVector2d& SiteM, double RadiusM, 
 
 namespace OsdsTileDetail
 {
+	bool IsTradePlace(const FString& Kind) { return IsTradeKind(Kind); }
+
 	bool bFitFacadeGrid = true;
 	bool bWallMaterials = true;
 
@@ -2037,6 +2039,7 @@ namespace OsdsTileDetail
 			auto Door = [&](const FVector2d& A, const FVector2d& T, const FVector2d& N2, double Along0)
 			{
 				const FVector2d D0 = A + T * DoorS, D1 = A + T * (DoorS + DoorW), Mid = (D0 + D1) * 0.5;
+				B.DoorsM.Add(Mid);
 				const double Outside = Data.HeightAtUnit((Mid + N2 * 1.2) / X.Side);
 				const double Grade = FMath::Max(Ground, Outside);
 				const double Zf = Grade + FloorUp;

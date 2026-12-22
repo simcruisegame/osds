@@ -251,4 +251,6 @@ namespace OsdsTileDetail
 
 	/** True when a point (tile metres) lies inside any building footprint of the tile. */
 	OSDS_API bool IsInsideBuilding(const FOsdsTileData& Data, double Side, const FVector2d& P);
+	/** Whether a named place's kind (FOsdsPoi::Kind) is a shop, a restaurant, a hotel: what makes a street a shopping street. */
+	OSDS_API bool IsTradePlace(const FString& Kind);
 }

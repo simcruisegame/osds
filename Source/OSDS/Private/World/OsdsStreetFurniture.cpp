@@ -601,6 +601,7 @@ namespace OsdsStreetFurniture
 					const FVector2d P = C + Rv * Sgn * (HalfW + GutterM + CurbBatterM + CurbTopM + 0.45);
 					bool bNear = false;
 					for (const FVector2d& Q : Hydrants) bNear |= FVector2d::DistSquared(P, Q) < 45.0 * 45.0;
+					for (const FOsdsStreetPiece& Q : B.StreetPieces) bNear |= Q.bMapped && FVector2d::Distance(P, Q.P) < Q.RadiusM + 0.3; // not through a mapped rack
 					if (bNear || IsInsideBuilding(X, P) || !X.B.Roads.CanStandAt(P)) continue;
 					FSpot S;
 					S.P = P;

@@ -65,6 +65,8 @@ struct OSDS_API FOsdsCarlaEntry
 	double SpacingM = 0.0;
 	/** From the kerb face (sidewalk), the paved edge (verge, roadside) or the wall (lot), m. */
 	double SetbackM = 0.0;
+	/** How deep it is across the walk, m; 0: twice its radius (a bench is 1.8 m long but 0.64 m deep). */
+	double DepthM = 0.0;
 	/** Extra setback drawn per group: SetbackM + [0, SetbackSpanM]. */
 	double SetbackSpanM = 0.0;
 	/** Pieces per group, and how far they spread, m. */

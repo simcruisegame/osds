@@ -117,6 +117,7 @@ TArray<FOsdsCarlaEntry> OsdsCarlaCatalog::Parse(const FString& Text)
 			P.TryGetNumberField(TEXT("spacing_m"), E.SpacingM);
 			P.TryGetNumberField(TEXT("setback_m"), E.SetbackM);
 			P.TryGetNumberField(TEXT("setback_span_m"), E.SetbackSpanM);
+			P.TryGetNumberField(TEXT("depth_m"), E.DepthM);
 			P.TryGetNumberField(TEXT("cluster_min"), E.ClusterMin);
 			P.TryGetNumberField(TEXT("cluster_max"), E.ClusterMax);
 			P.TryGetNumberField(TEXT("cluster_r_m"), E.ClusterRM);

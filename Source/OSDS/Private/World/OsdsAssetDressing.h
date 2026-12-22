@@ -31,6 +31,13 @@ namespace OsdsAssetDressing
 		int32 WorkZones = 0;
 		int32 FenceSegments = 0;
 		TMap<FString, int32> ByWhere;
+		TMap<FString, int32> ByKind;
+		/** Pieces a driver sees standing by the street: on the sidewalk or against the buildings, without litter, bags and drain grates. */
+		int32 Upright = 0;
+		/** Sidewalk spots given up, by reason: narrow, crossing, near a mapped one, near its own kind, door, blocked. */
+		TMap<FString, int32> Refused;
+		/** The open ground from the kerb face to the wall or the end of the paving, m, at each kerbed cell side (sorted). */
+		TArray<double> WalkWidths;
 	};
 
 	/**
