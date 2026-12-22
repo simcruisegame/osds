@@ -16,6 +16,7 @@
 #include "Presentation/OsdsCarAssets.h"
 #include "Audio/OsdsAudioMix.h"
 #include "Live/OsdsLiveWorldSubsystem.h"
+#include "World/OsdsHitch.h"
 #include "World/OsdsRoadNetwork.h"
 #include "World/OsdsSignals.h"
 #include "World/OsdsTileBuilder.h"
@@ -1204,6 +1205,7 @@ void AOsdsTraffic::UpdateVoice(AOsdsTrafficCar& Car, double DistanceM, bool bSou
 	}
 	if (!Car.Voice)
 	{
+		OSDS_HITCH_SCOPE("traffic voice");
 		Car.Voice = NewObject<UOsdsEngineSoundComponent>(&Car, TEXT("Voice"));
 		Car.Voice->SetupAttachment(Car.Presentation);
 		Car.Voice->bAllowSpatialization = true;
@@ -1312,6 +1314,8 @@ bool AOsdsTraffic::Spawn(const FVector& FocusCm, const FVector& PlayerFwd, const
 		}
 		if (bCrowded) continue;
 
+		OSDS_HITCH_SCOPE("traffic spawn");
+		const double SpawnStart = FPlatformTime::Seconds();
 		FActorSpawnParameters Params;
 		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		Params.ObjectFlags |= RF_Transient;
@@ -1334,6 +1338,7 @@ bool AOsdsTraffic::Spawn(const FVector& FocusCm, const FVector& PlayerFwd, const
 		Cars.Add(Car);
 		++Spawned;
 		Advance(*Car, 0.0, FVector(1e12), FVector::ZeroVector);
+		UE_LOG(LogTemp, Display, TEXT("OSDS traffic spawn: %s in %.1f ms"), *Car->CarId, (FPlatformTime::Seconds() - SpawnStart) * 1000.0);
 		return true;
 	}
 	return false;

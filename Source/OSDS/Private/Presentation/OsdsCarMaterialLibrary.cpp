@@ -2,6 +2,7 @@
 
 #include "Presentation/OsdsCarMaterialLibrary.h"
 
+#include "World/OsdsHitch.h"
 #include "World/OsdsWorldResources.h"
 #include "Rendering/OsdsShaderSafety.h"
 
@@ -684,6 +685,8 @@ UTexture2D* OsdsCarMaterials::LoadTexture(const FString& File, bool bSRGB, bool 
 	{
 		return Found->Get();
 	}
+	OSDS_HITCH_SCOPE("car texture");
+	const double LoadStart = FPlatformTime::Seconds();
 	UTexture2D* Texture = nullptr;
 #if WITH_EDITOR
 	FImage Image;
@@ -744,6 +747,7 @@ UTexture2D* OsdsCarMaterials::LoadTexture(const FString& File, bool bSRGB, bool 
 		UE_LOG(LogOsdsCarMaterials, Warning, TEXT("Could not load texture %s"), *File);
 		return nullptr;
 	}
+	UE_LOG(LogOsdsCarMaterials, Display, TEXT("Car texture %s: %d x %d in %.1f ms on the game thread"), *File, Image.SizeX, Image.SizeY, (FPlatformTime::Seconds() - LoadStart) * 1000.0);
 	TextureCache.Add(Key, TStrongObjectPtr<UTexture2D>(Texture));
 	return Texture;
 }
