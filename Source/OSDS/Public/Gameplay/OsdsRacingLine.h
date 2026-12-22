@@ -16,7 +16,8 @@ struct FOsdsTrack;
  */
 struct OSDS_API FOsdsLineGrip
 {
-	static constexpr int32 Speeds = 12, Loads = 10;
+	static constexpr int32 Speeds = 12;
+	static constexpr int32 Loads = 10;
 	/** 10 m/s between speeds, from rest. */
 	static constexpr double SpeedStepMps = 10.0;
 	double Side[Speeds][Loads] = {};
