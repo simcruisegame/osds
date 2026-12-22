@@ -3,6 +3,8 @@
 #include "World/OsdsThin.h"
 #include "World/OsdsVenueMeshes.h"
 #include "Materials/Material.h"
+#include "Materials/MaterialInterface.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/App.h"
 #include "Misc/AutomationTest.h"
 #include "StaticMeshResources.h"
@@ -49,6 +51,16 @@ bool FOsdsThinShareTest::RunTest(const FString&)
 	const double Face = 1.0 - FMath::Square(1.0 - W);
 	TestTrue(FString::Printf(TEXT("seen square on the fence hides 10 to 20 %% (%.3f)"), Face), Face > 0.10 && Face < 0.20);
 	TestTrue(TEXT("and more at a slant"), OsdsThin::SlantWidth(2.0) > 2.0 && OsdsThin::SlantWidth(0.0) == 1.0);
+
+	// Far off, the mesh is gone no later than its posts, at every view distance setting.
+	const double PostsM = OsdsVenueMeshes::Info(EOsdsVenueMesh::LowFencePosts).CullM;
+	for (const double Scale : { 0.4, 0.6, 0.8, 0.85, 1.0 })
+	{
+		TestEqual(TEXT("nothing where the posts stop"), OsdsThin::DrawnShare(PostsM * Scale, PostsM, Scale), 0.0);
+		TestEqual(TEXT("nothing far past them"), OsdsThin::DrawnShare(500.0, PostsM, Scale), 0.0);
+		TestTrue(TEXT("half gone half way"), FMath::Abs(OsdsThin::DrawnShare(PostsM * Scale - 0.5 * OsdsThin::FadeM, PostsM, Scale) - 0.5) < 1e-9);
+		TestEqual(TEXT("whole near the car"), OsdsThin::DrawnShare(PostsM * Scale - OsdsThin::FadeM, PostsM, Scale), 1.0);
+	}
 	return true;
 }
 
@@ -81,6 +93,21 @@ bool FOsdsThinGeometryTest::RunTest(const FString&)
 	TestTrue(TEXT("as long and as high as the panel, where it stands"), Box.GetCenter().Equals(FVector(1000.0, 2000.0, 300.0 + 50.0 * OsdsVenueMeshes::CatchFenceM), 0.5)
 		&& FMath::Abs(Box.GetSize().Y - 100.0 * OsdsVenueMeshes::FencePanelM) < 0.5 && FMath::Abs(Box.GetSize().Z - 100.0 * OsdsVenueMeshes::CatchFenceM) < 0.5);
 
+	// Each panel carries the distance its posts, or its old model, were drawn to; past it the shader folds the top on the foot.
+	I.Kind = EOsdsVenueMesh::LowFence;
+	FOsdsTileBuild Low;
+	Low.VenueInstances.Add(I);
+	OsdsThin::AddFencePanels(Low);
+	for (const FOsdsMeshData* Mesh : { &Build.Thin, &Low.Thin })
+	{
+		const EOsdsVenueMesh Kind = Mesh == &Low.Thin ? EOsdsVenueMesh::LowFencePosts : EOsdsVenueMesh::CatchFence;
+		for (int32 v = 0; v < Mesh->Positions.Num(); ++v)
+		{
+			TestEqual(TEXT("its draw distance"), static_cast<double>(Mesh->UV1[v].Y), OsdsVenueMeshes::Info(Kind).CullM);
+			TestTrue(TEXT("its height is over its foot"), FMath::Abs(Mesh->Positions[v].Z - Mesh->UV0[v].Y * 100.0 - 300.0) < 0.01);
+		}
+	}
+
 	// A cable's own faces stay for the collision and leave the picture.
 	FOsdsMeshData Props;
 	for (const float Kind : { OsdsSurfaceKind::Metal, OsdsThin::SolidOnly })
@@ -102,6 +129,12 @@ bool FOsdsThinMaterialTest::RunTest(const FString&)
 	const UMaterial* Saved = LoadObject<UMaterial>(nullptr, OsdsThin::MaterialPath(), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!TestNotNull(TEXT("the saved material (else run the OsdsBuildWorldMaterials commandlet and commit the file)"), Saved)) return false;
 	TestTrue(TEXT("is see-through and drawn before the upscaler"), Saved->BlendMode == BLEND_Translucent && Saved->TranslucencyPass == MTP_BeforeDOF);
+	float Scale = 0.f;
+	TestTrue(TEXT("takes the view distance setting"), Saved->GetScalarParameterValue(FHashedMaterialParameterInfo(OsdsThin::ViewScaleName), Scale));
+	const IConsoleVariable* Setting = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ViewDistanceScale"));
+	const UMaterialInterface* Drawn = OsdsThin::DrawnMaterial();
+	TestTrue(TEXT("and what the tiles draw with has this machine's"), Drawn && Setting && Drawn->GetScalarParameterValue(FHashedMaterialParameterInfo(OsdsThin::ViewScaleName), Scale)
+		&& FMath::IsNearlyEqual(Scale, Setting->GetFloat(), 1e-4f));
 	return true;
 }
 #endif

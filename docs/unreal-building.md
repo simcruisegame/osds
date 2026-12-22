@@ -162,7 +162,7 @@ Each is on at 1 and off at 0, unless the table says otherwise.
 | `osds.Track.Garages`, `osds.Track.Paddock` | Garages with doors; team trucks behind them or beside the pit lane. |
 | `osds.Track.RubberLook`, `osds.Track.Paint` | Draw rubber from the racing line's grip map (off by default). Track paint adds chequers, grid and pit boxes. |
 | `osds.Track.Dress` | Place portable toilets behind mapped stands and small props within mapped camping areas. |
-| `osds.World.ThinFade` | Fence mesh, fence cables and overhead wires fade to an even veil when thinner than a pixel, in new tiles (#287): 1 (default), 0 the old thin geometry. Its material is `M_OsdsThin`; a package without it draws the old way. |
+| `osds.World.ThinFade` | Fence mesh, fence cables and overhead wires fade to an even veil when thinner than a pixel, in new tiles (#287): 1 (default), 0 the old thin geometry. A low fence's mesh fades out over the 30 m before its posts stop (160 m), a catch fence's before 220 m, both times `r.ViewDistanceScale`. Its material is `M_OsdsThin`; a package without it draws the old way. |
 | `osds.Track.Walls` (2: mapped only), `osds.Track.Fences`, `osds.Track.FenceMesh` | Walls and rails along the mapped lines, rails by rule elsewhere; mapped fences; wire in the ovals' catch fence. |
 | `osds.Track.Ground`, `osds.Track.Parking`, `osds.Track.Camping` | Mown infield and lawns; rows of parked cars; motorhomes and trailers. |
 | `osds.Track.RunOff` (2: mapped only), `osds.Track.ExitKerbs`, `osds.Track.Clear` | Gravel and paved run-off; curbs outside corner exits; nothing but barriers within 18 m of the racing surface. |

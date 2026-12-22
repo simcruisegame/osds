@@ -830,7 +830,7 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 		PendingSteps.Add([this, InBuild]()
 		{
 			OSDS_HITCH_SCOPE("tile install: thin things");
-			UMaterialInterface* Material = OsdsThin::Material();
+			UMaterialInterface* Material = OsdsThin::DrawnMaterial();
 			if (!Material || !InBuild->ThinData.IsValid()) return;
 			UStaticMesh* Static = NewObject<UStaticMesh>(this, NAME_None, RF_Transient);
 			Static->GetStaticMaterials().Add_GetRef(FStaticMaterial(Material, TEXT("Thin"))).UVChannelData = FMeshUVChannelInfo(1.f);

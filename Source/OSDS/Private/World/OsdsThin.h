@@ -36,8 +36,9 @@ namespace OsdsThin
 
 	/** A straight piece of wire or cable from A to B (tile metres, its middle), ThickM across. */
 	OSDS_API void AddWire(FOsdsMeshData& Out, const FVector3d& A, const FVector3d& B, double ThickM, const FLinearColor& Colour);
-	/** A face of wire mesh: Foot0-Foot1 along its foot, Up to its top (tile metres). */
-	OSDS_API void AddMesh(FOsdsMeshData& Out, const FVector3d& Foot0, const FVector3d& Foot1, const FVector3d& Up, const FLinearColor& Colour);
+	/** A face of wire mesh: Foot0-Foot1 along its foot, Up to its top (tile metres). DrawM: gone past this distance (m), before
+	 *  the view distance setting. */
+	OSDS_API void AddMesh(FOsdsMeshData& Out, const FVector3d& Foot0, const FVector3d& Foot1, const FVector3d& Up, double DrawM, const FLinearColor& Colour);
 	/** The mesh of every fence panel placed on the tile (FOsdsTileBuild::VenueInstances). Only the posts of a panel are then drawn as instances. */
 	OSDS_API void AddFencePanels(FOsdsTileBuild& Build);
 	/** The triangles of Props that are drawn: all but the SolidOnly ones. */
@@ -50,8 +51,17 @@ namespace OsdsThin
 	OSDS_API double MeshShare(double U, double F, double W);
 	/** How wide a round wire looks on the fence's plane, in wires: Slant is the view's lean across the wire over its lean into the fence. */
 	OSDS_API double SlantWidth(double Slant);
+	/** What is left of a fence's mesh at a distance: all of it, then a fade over the last FadeM to nothing at DrawM (m). A
+	 *  low fence's posts are instances the engine stops drawing at DrawM times r.ViewDistanceScale, so the mesh goes by the same sum: no
+	 *  sheet of mesh without its posts. */
+	inline constexpr double FadeM = 30.0;
+	OSDS_API double DrawnShare(double DistanceM, double DrawM, double ViewScale);
 
+	/** The material as built or saved. */
 	OSDS_API UMaterialInterface* Material();
+	/** The same with this machine's view distance setting, kept up to date: what the tiles draw with (game thread). */
+	OSDS_API UMaterialInterface* DrawnMaterial();
+	inline constexpr const TCHAR* ViewScaleName = TEXT("ViewScale");
 	OSDS_API const TCHAR* MaterialPath();
 	/** Make or load the material before the first tile is built (game thread). */
 	void Warm();
