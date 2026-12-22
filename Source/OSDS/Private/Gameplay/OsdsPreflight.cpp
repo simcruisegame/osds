@@ -338,7 +338,7 @@ namespace OsdsPreflightRules
 		if (S.TimedFrames >= MinTimedFrames && S.FrameP95Ms > MaxFrameP95Ms) R.Add(FString::Printf(TEXT("slow-frames-p95-%.1fms"), S.FrameP95Ms));
 		if (S.Hitches > MaxHitches) R.Add(FString::Printf(TEXT("hitches-%d-over-100ms"), S.Hitches));
 		if (S.MissingScans > 0) R.Add(FString::Printf(TEXT("missing-scans-%d"), S.MissingScans));
-		if (S.bScansNotLoaded) R.Add(TEXT("scans-not-loaded"));
+		if (S.ScansNotLoaded > 0) R.Add(FString::Printf(TEXT("scans-not-loaded-%d"), S.ScansNotLoaded));
 		return FString::Join(R, TEXT(","));
 	}
 
@@ -2217,8 +2217,10 @@ void AOsdsPreflight::Finish()
 	Stats.MissingScans = CountMissingScans(OsdsTileData::RepositoryRoot());
 	for (TActorIterator<AOsdsWorldStreamer> It(GetWorld()); It; ++It)
 	{
-		const UOsdsWorldResources* Resources = It->GetResources();
-		Stats.bScansNotLoaded = Resources && OsdsMaterialLayer::IsOn() && !Resources->MaterialAlbedoAtlas;
+		if (const UOsdsWorldResources* Resources = It->GetResources())
+		{
+			Stats.ScansNotLoaded = FMath::Max(Stats.ScansNotLoaded, Resources->MaterialScansNotLoaded);
+		}
 	}
 
 	// Frame times: the median, the 1 % worst, the worst, and how many frames a player sees as a hitch.
@@ -2273,7 +2275,7 @@ void AOsdsPreflight::Finish()
 		TEXT("  \"max_past_edge_m\": %.2f, \"past_edge_seconds\": %.2f,\n")
 		TEXT("  \"airborne_seconds\": %.2f, \"flipped_seconds\": %.2f, \"esc_seconds\": %.2f, \"esc_straight_seconds\": %.2f, \"esc_straight_longest_s\": %.2f,\n")
 		TEXT("  \"timed_frames\": %d, \"frame_p95_ms\": %.1f, \"game_p95_ms\": %.1f, \"worst_frame_ms\": %.1f, \"frames_over_50ms\": %d, \"hitches_over_100ms\": %d,\n")
-		TEXT("  \"missing_scans\": %d, \"scans_not_loaded\": %s,\n")
+		TEXT("  \"missing_scans\": %d, \"scans_not_loaded\": %d,\n")
 		TEXT("  \"reasons\": \"%s\"\n}\n"),
 		bPass ? TEXT("PASS") : TEXT("FAIL"), *RoadName, *CarId, *Place.ReplaceCharWithEscapedChar(),
 		Stats.DriveSeconds, Stats.DistanceM, Stats.MeanSpeedMps, Stats.OffRoadSeconds, B(Stats.bFellBack),
@@ -2290,7 +2292,7 @@ void AOsdsPreflight::Finish()
 		Stats.MaxOffRibbonM, Stats.OffRibbonSeconds,
 		Stats.AirborneSeconds, Stats.FlippedSeconds, Stats.EscSeconds, Stats.EscStraightSeconds, Stats.EscStraightLongestS,
 		Stats.TimedFrames, Stats.FrameP95Ms, Stats.GameP95Ms, Stats.WorstFrameMs, Stats.SlowFrames, Stats.Hitches,
-		Stats.MissingScans, B(Stats.bScansNotLoaded),
+		Stats.MissingScans, Stats.ScansNotLoaded,
 		bPass ? TEXT("ok") : *Reasons);
 	FFileHelper::SaveStringToFile(Json, *FPaths::Combine(OutputDir, TEXT("preflight.json")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 

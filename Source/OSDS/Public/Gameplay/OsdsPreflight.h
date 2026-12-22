@@ -124,8 +124,8 @@ struct OSDS_API FOsdsPreflightStats
 
 	/** Photo scans the game opens that are not in data/art/cc0 (issue #264): the walls and the lawn are then not the product's. */
 	int32 MissingScans = 0;
-	/** The Material layer is on, but its scan atlas was not made (every scan missing or unreadable). */
-	bool bScansNotLoaded = false;
+	/** Wall and roof scan sets with a map the game could not read (a damaged file is there, so MissingScans does not see it). */
+	int32 ScansNotLoaded = 0;
 };
 
 /**

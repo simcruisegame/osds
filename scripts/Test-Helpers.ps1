@@ -271,6 +271,23 @@ try {
     [IO.File]::WriteAllText($To, '')
     Assert-That (@(Get-MissingScans $ScanDir).Count -eq 1) 'an empty scan file counts as missing'
 } finally { Remove-Item $ScanDir -Recurse -Force -ErrorAction SilentlyContinue }
+# fetch-cc0.ps1 keeps a download under its own name only when it is whole (no network: the request is a stand-in).
+$FetchAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'fetch-cc0.ps1'), [ref]$null, [ref]$null)
+$SaveFile = $FetchAst.Find({ param($Node) $Node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $Node.Name -eq 'Save-File' }, $true)
+$FetchDir = Join-Path ([IO.Path]::GetTempPath()) "osds-fetch-$PID"
+& {
+    . ([scriptblock]::Create($SaveFile.Extent.Text))
+    function Invoke-WebRequest { param($Uri, $UserAgent, [switch]$UseBasicParsing, $OutFile) [IO.File]::WriteAllText($OutFile, 'a server error page') }
+    $To = Join-Path $FetchDir 'set\scan.jpg'
+    $PageMd5 = [BitConverter]::ToString([Security.Cryptography.MD5]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes('a server error page'))) -replace '-', ''
+    try {
+        $Threw = $false
+        try { Save-File 'https://example.invalid/scan.jpg' $To ('0' * 32) } catch { $Threw = $_ -match 'MD5 mismatch' }
+        Assert-That ($Threw -and @(Get-ChildItem (Split-Path $To)).Count -eq 0) 'a download with the wrong MD5 stops the fetch and leaves no file'
+        Save-File 'https://example.invalid/scan.jpg' $To $PageMd5.ToLower()
+        Assert-That (@(Get-ChildItem (Split-Path $To)).Count -eq 1 -and (Test-Path $To)) 'a download with the right MD5 gets its own name'
+    } finally { Remove-Item $FetchDir -Recurse -Force -ErrorAction SilentlyContinue }
+}
 $Package = Get-Content (Join-Path $PSScriptRoot 'package.ps1') -Raw
 Assert-That ($Package.IndexOf('Get-MissingScans') -gt 0 -and $Package.IndexOf('Get-MissingScans') -lt $Package.IndexOf('-run=OsdsBuildWorldMaterials')) 'package.ps1 checks the scans before the materials and the cook'
 
