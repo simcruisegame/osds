@@ -223,21 +223,26 @@ function New-ReviewCrops {
 <#
   The gauges of review.json, each dial over its own samples: the tachometer is read only at a steady engine
   speed (issue #275), so it can have far fewer than the speedometer. @{ Verdict; Speed; Rpm; Text }, each
-  PASS, FAIL or TODO (too few samples, or no live speedometer needle). Older receipts have no count per dial.
+  PASS, FAIL, TODO (too few samples, or no live speedometer needle) or N/A (the game says the car has no such
+  dial, has_rpm_dial false: a 1965 Mustang has no tachometer), which is left out of the Verdict. Older receipts
+  have no count per dial.
 #>
 function Get-GaugeVerdict($G) {
     $Count = { param($Name) if ($G.PSObject.Properties[$Name]) { [int]$G.$Name } else { [int]$G.samples } }
+    $Lacks = { param($Name) $G.PSObject.Properties[$Name] -and -not $G.$Name }
     $Judge = {
         param([int]$Wrong, [int]$Of)
         if ($Of -lt $script:MinGaugeSamples) { 'TODO' } elseif ($Wrong -gt $script:MaxGaugeWrongShare * $Of) { 'FAIL' } else { 'PASS' }
     }
     $SpeedOf = & $Count 'speed_samples'; $RpmOf = & $Count 'rpm_samples'
-    $Speed = if ($G.speed_unit -eq 'none') { 'TODO' } else { & $Judge ([int]$G.speed_wrong_samples) $SpeedOf }
-    $Rpm = & $Judge ([int]$G.rpm_wrong_samples) $RpmOf
-    $Verdict = if ('FAIL' -in $Speed, $Rpm) { 'FAIL' } elseif ('TODO' -in $Speed, $Rpm) { 'TODO' } else { 'PASS' }
+    $Speed = if (& $Lacks 'has_speed_dial') { 'N/A' } elseif ($G.speed_unit -eq 'none') { 'TODO' } else { & $Judge ([int]$G.speed_wrong_samples) $SpeedOf }
+    $Rpm = if (& $Lacks 'has_rpm_dial') { 'N/A' } else { & $Judge ([int]$G.rpm_wrong_samples) $RpmOf }
+    $Verdict = if ('FAIL' -in $Speed, $Rpm) { 'FAIL' } elseif ('PASS' -notin $Speed, $Rpm -or 'TODO' -in $Speed, $Rpm) { 'TODO' } else { 'PASS' }
     $Spin = if ($G.PSObject.Properties['wheelspin_samples']) { ", wheelspin in $($G.wheelspin_samples)" } else { '' }
+    $SpeedText = if ($Speed -eq 'N/A') { 'no speedometer in this car (N/A)' } else { "speed wrong in $([int]$G.speed_wrong_samples) of $SpeedOf samples ($Speed)" }
+    $RpmText = if ($Rpm -eq 'N/A') { 'no tachometer in this car (N/A)' } else { "rpm wrong in $([int]$G.rpm_wrong_samples) of $RpmOf ($Rpm)" }
     return @{ Verdict = $Verdict; Speed = $Speed; Rpm = $Rpm
-        Text = "speed wrong in $([int]$G.speed_wrong_samples) of $SpeedOf samples ($Speed), rpm wrong in $([int]$G.rpm_wrong_samples) of $RpmOf ($Rpm; $([int]$G.samples) at a steady road speed$Spin); a dial needs $script:MinGaugeSamples samples" }
+        Text = "$SpeedText, $RpmText; $([int]$G.samples) samples at a steady road speed$Spin; a dial needs $script:MinGaugeSamples samples" }
 }
 
 <#
@@ -269,7 +274,7 @@ function Write-ReviewSheet {
         $G = $Review.gauges
         $Dials = Get-GaugeVerdict $G
         $Auto.gauges = $Dials.Verdict
-        $Note.gauges = "speed ($($G.speed_unit)) median error $($G.speed_median_error), p95 $($G.speed_p95_error); rpm median error $($G.rpm_median_error), p95 $($G.rpm_p95_error); $($Dials.Text)$(if ($G.speed_unit -eq 'none') { '; no live speedometer needle: read the cluster crops' })"
+        $Note.gauges = "speed ($($G.speed_unit)) median error $($G.speed_median_error), p95 $($G.speed_p95_error); rpm median error $($G.rpm_median_error), p95 $($G.rpm_p95_error); $($Dials.Text)$(if ($G.speed_unit -eq 'none' -and $Dials.Speed -ne 'N/A') { '; no live speedometer needle: read the cluster crops' })"
     }
     if ($Review) {
         $St = $Review.steering
