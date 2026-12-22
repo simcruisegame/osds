@@ -1224,7 +1224,7 @@ namespace OsdsTrackVenue
 					float Kind = VK::Trim;
 					if (Surf != ESurf::Rake) Look(Surf, C, Kind);
 					TArray<int32> I0, I1;
-					FVector3d Facing = FVector3d::ZeroVector;
+					TArray<FVector3d> Facing; // per station: a stand that wraps round the track faces every way in one piece
 					for (const FSt& S : Piece.St)
 					{
 						double A0 = 0.0, A1 = 0.0;
@@ -1232,7 +1232,7 @@ namespace OsdsTrackVenue
 						const double Da = A1 - A0, Dz = P1.Z - P0.Z;
 						const FVector2d N2 = FVector2d(-Dz, Da).GetSafeNormal();
 						const FVector3d Nrm(S.D.X * N2.X, S.D.Y * N2.X, N2.Y);
-						Facing += Nrm;
+						Facing.Add(Nrm);
 						if (Surf == ESurf::Rake)
 						{
 							const double Rows = Pr.BandRows[Band], Span = FMath::Max(Pr.BandA1[Band] - Pr.BandA0[Band], 0.1);
@@ -1249,7 +1249,7 @@ namespace OsdsTrackVenue
 							I1.Add(Vertex(Mesh, P1, Nrm, C, FVector2D(S.Arc, 2.0 + A1 + P1.Z - S.Z), Uv1, Off));
 						}
 					}
-					for (int32 s = 0; s + 1 < M; ++s) Mesh.Quad(I0[s], I0[s + 1], I1[s + 1], I1[s], FVector(Facing));
+					for (int32 s = 0; s + 1 < M; ++s) Mesh.Quad(I0[s], I0[s + 1], I1[s + 1], I1[s], FVector(Facing[s] + Facing[s + 1]));
 					if (Surf == ESurf::Rake && M > 1)
 					{
 						Out.Seats += FMath::RoundToInt((Piece.St.Last().BandArc[Band] - Piece.St[0].BandArc[Band]) / OsdsVenueMeshes::SeatM * Pr.BandRows[Band] * 22.0 / 24.0);
@@ -1389,6 +1389,7 @@ namespace OsdsTrackVenue
 			FOsdsMeshData& M = X.B.Layer(EOsdsTileLayer::Concrete);
 			const FVector2d T = (B - A).GetSafeNormal(), N2(-T.Y, T.X);
 			const double Za = Ground(A), Zb = Ground(B);
+			const double Under = 0.5 + OsdsTrackDetail::FootDropM(A, B, Za, Zb, HalfM, [&](const FVector2d& P) { return Ground(P); });
 			auto Quad = [&](const FVector3d& P0, const FVector3d& P1, const FVector3d& P2, const FVector3d& P3, const FVector3d& Facing)
 			{
 				const FVector N = Facing.GetSafeNormal();
@@ -1398,7 +1399,7 @@ namespace OsdsTrackVenue
 			for (const double S : { -1.0, 1.0 })
 			{
 				const FVector2d O = N2 * (S * HalfM);
-				Quad(Pt(A + O, Za - 0.5), Pt(B + O, Zb - 0.5), Pt(B + O, Zb + HighM), Pt(A + O, Za + HighM), FVector3d(O.X, O.Y, 0.0));
+				Quad(Pt(A + O, Za - Under), Pt(B + O, Zb - Under), Pt(B + O, Zb + HighM), Pt(A + O, Za + HighM), FVector3d(O.X, O.Y, 0.0));
 			}
 			const FVector2d O = N2 * HalfM;
 			Quad(Pt(A - O, Za + HighM), Pt(B - O, Zb + HighM), Pt(B + O, Zb + HighM), Pt(A + O, Za + HighM), FVector3d(0, 0, 1));
@@ -1448,6 +1449,26 @@ namespace OsdsTrackVenue
 			}
 		}
 
+		/** Along, without the short remnants that Blocked leaves of a longer mapped line (Daytona's pit entry). */
+		template <typename F>
+		void AlongRuns(const TArray<FVector2d>& Line, bool bClosed, double SideM, double StepM, TFunctionRef<bool(const FVector2d&)> Blocked, F&& Fn)
+		{
+			constexpr double StubM = 6.0; // two lengths of a 10 ft barrier: less is no wall (estimate)
+			double Mapped = 0.0;
+			for (int32 i = 0; i + (bClosed ? 0 : 1) < Line.Num(); ++i) Mapped += FVector2d::Distance(Line[i], Line[(i + 1) % Line.Num()]);
+			TArray<TPair<FVector2d, FVector2d>> Pieces;
+			Along(Line, bClosed, SideM, StepM, Blocked, [&](const FVector2d& A, const FVector2d& B) { Pieces.Emplace(A, B); });
+			// It goes on in the next tile, or a closed line's end goes on in its start.
+			const bool bRound = bClosed && Pieces.Num() > 1 && FVector2d::Distance(Pieces.Last().Value, Pieces[0].Key) < 0.5;
+			auto GoesOn = [&](const FVector2d& P)
+			{
+				return P.X < 0.5 || P.Y < 0.5 || P.X > SideM - 0.5 || P.Y > SideM - 0.5 || (bRound && (P == Pieces[0].Key || P == Pieces.Last().Value));
+			};
+			// A wall mapped that short is one.
+			const TArray<bool> Keep = OsdsTrackDetail::KeepLongRuns(Pieces, FMath::Min(StubM, 0.9 * Mapped), GoesOn);
+			for (int32 i = 0; i < Pieces.Num(); ++i) if (Keep[i]) Fn(Pieces[i].Key, Pieces[i].Value);
+		}
+
 		void FBuilder::Walls()
 		{
 			// The oval's outside wall and the pit wall are OsdsTrackDetail's: a mapped line that traces one of
@@ -1466,7 +1487,7 @@ namespace OsdsTrackVenue
 			{
 				const FString& Kind = S.Feature->Barrier;
 				const bool bClosed = S.Feature->Shape == FOsdsCardFeature::EShape::Area;
-				if (Kind == TEXT("guard_rail")) Along(S.P, bClosed, X.Side, 8.0, Blocked, [&](const FVector2d& A, const FVector2d& B) { Rail(A, B); });
+				if (Kind == TEXT("guard_rail")) AlongRuns(S.P, bClosed, X.Side, 8.0, Blocked, [&](const FVector2d& A, const FVector2d& B) { Rail(A, B); });
 				else if (Kind == TEXT("tyres"))
 				{
 					Along(S.P, bClosed, X.Side, VM::TyreWallM, Blocked, [&](const FVector2d& A, const FVector2d& B)
@@ -1480,7 +1501,7 @@ namespace OsdsTrackVenue
 				{
 					// 32 in for a Jersey barrier (FHWA); 1.07 m (42 in) for a track's concrete wall (estimate).
 					const double High = Kind == TEXT("jersey_barrier") || Kind == TEXT("block") ? 0.81 : 1.07;
-					Along(S.P, bClosed, X.Side, 6.0, Blocked, [&](const FVector2d& A, const FVector2d& B) { Wall(A, B, High, 0.15); });
+					AlongRuns(S.P, bClosed, X.Side, 6.0, Blocked, [&](const FVector2d& A, const FVector2d& B) { Wall(A, B, High, 0.15); });
 				}
 			}
 		}
@@ -1679,6 +1700,15 @@ namespace OsdsTrackVenue
 				}
 			}
 		}
+	}
+
+	FCounts BuildStandRun(const OsdsTileDetail::FContext& X, const FStandRun& Run, double HeightM)
+	{
+		FCounts Out;
+		const FOsdsVenueTile Nowhere = FOsdsVenueTile();
+		FBuilder B(X, X.B.Venue.IsValid() ? *X.B.Venue : Nowhere, Out);
+		B.StandRun(Run, HeightM, 1u);
+		return Out;
 	}
 
 	FCounts Build(const OsdsTileDetail::FContext& X)

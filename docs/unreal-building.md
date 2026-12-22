@@ -170,6 +170,7 @@ Each is on at 1 and off at 0, unless the table says otherwise.
 | `osds.World.RampMouths` | The ground at an underground garage's ramp between the two halves of a street is level with them (the game builds no tunnels): 1 (default), 0 the elevation model's open dip. A cut over 2.5 m deep, a motorway or water between the streets is left alone. Needs a helper that sends `ramp_mouths`; read with the tile. |
 | `osds.World.ThinFade` | Fence mesh, fence cables and overhead wires fade to an even veil when thinner than a pixel, in new tiles (#287): 1 (default), 0 the old thin geometry. A low fence's mesh fades out over the 30 m before its posts stop (160 m), a catch fence's before 220 m, both times `r.ViewDistanceScale`. Its material is `M_OsdsThin`; a package without it draws the old way. |
 | `osds.Track.Walls` (2: mapped only), `osds.Track.Fences`, `osds.Track.FenceMesh` | Walls and rails along the mapped lines, rails by rule elsewhere; mapped fences; wire in the ovals' catch fence. |
+| `osds.Track.WallByLap` | An oval's outside wall and catch fence: 1 (default) one unbroken line along the lap, open only where a mapped road goes out through it; 0 the older way, cut and carried on at tile edges. |
 | `osds.Track.Ground`, `osds.Track.Parking`, `osds.Track.Camping` | Mown infield and lawns; rows of parked cars; motorhomes and trailers. |
 | `osds.Track.RunOff` (2: mapped only), `osds.Track.ExitKerbs`, `osds.Track.Clear` | Gravel and paved run-off; curbs outside corner exits; nothing but barriers within 18 m of the racing surface. |
 

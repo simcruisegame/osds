@@ -143,5 +143,7 @@ namespace OsdsTrackVenue
 	OSDS_API bool MappedOnly();
 
 	struct FCounts { int32 StandColumns = 0, SeatBlocks = 0, StandRuns = 0, Seats = 0, Garages = 0, Walls = 0, Fences = 0, Cars = 0, Campers = 0, Trucks = 0, Props = 0; };
+	/** One run of a swept stand alone, HeightM tall, into the tile's layers (Build does this for every stand; the tests call it). */
+	OSDS_API FCounts BuildStandRun(const OsdsTileDetail::FContext& X, const FStandRun& Run, double HeightM);
 	OSDS_API FCounts Build(const OsdsTileDetail::FContext& X);
 }
