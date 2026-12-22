@@ -462,6 +462,52 @@ bool FOsdsRaceControlVscLimitTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRaceControlParkedTest, "OSDS.Gameplay.RaceRules.ParkedOffTheTrackCallsOneCaution", ControlTestFlags)
+bool FOsdsRaceControlParkedTest::RunTest(const FString& Parameters)
+{
+	// A person leaves the wheel off the track in a series without a virtual safety car: one caution, not one after every restart.
+	OsdsRaceSeries::EnsureLoaded();
+	struct FCase { EOsdsRaceCarClass Class; bool bOval; };
+	for (const FCase& Case : { FCase{ EOsdsRaceCarClass::StockCar, true }, FCase{ EOsdsRaceCarClass::StockCar, false }, FCase{ EOsdsRaceCarClass::OvalOpenWheel, false } })
+	{
+		const FOsdsSeriesRules& Rules = OsdsRaceSeries::RulesFor(Case.Class);
+		if (!TestFalse(TEXT("a series without a VSC"), Rules.bVsc)) continue;
+		const FString What = FString::Printf(TEXT("%s, %s"), *Rules.Id, Case.bOval ? TEXT("oval") : TEXT("road course"));
+		FRcField F;
+		F.Make({ { 3, 500.0 }, { 3, 400.0 }, { 3, 100.0 }, { 3, 50.0 } });
+		F.Start(Rules, Laps(100), Case.bOval);
+		auto Drive = [&F](int32 LapCount)
+		{
+			for (int32 Lap = 0; Lap < LapCount; ++Lap)
+			{
+				for (int32 i = 0; i < 200; ++i) F.Step(0.1);
+				F.Lap();
+				// As the game does when the field reaches the restart.
+				if (F.Rc.IsNeutral() && F.Rc.IsLastLap()) F.Rc.Green(F.Clock);
+			}
+		};
+		F.Cars[2].bOff = F.Cars[2].bStopped = true;
+		F.Cars[2].SpeedMps = 0.0;
+		Drive(30);
+		TestEqual(FString::Printf(TEXT("%s: one caution in 30 laps"), *What), F.Rc.GetCautions(), 1);
+		TestFalse(FString::Printf(TEXT("%s: racing again"), *What), F.Rc.IsNeutral());
+		// It drives on, and is parked off the track again: that is seen again.
+		F.Cars[2].bOff = F.Cars[2].bStopped = false;
+		F.Cars[2].SpeedMps = 40.0;
+		Drive(1);
+		F.Cars[2].bOff = F.Cars[2].bStopped = true;
+		F.Cars[2].SpeedMps = 0.0;
+		Drive(15);
+		TestEqual(FString::Printf(TEXT("%s: parked anew, one more"), *What), F.Rc.GetCautions(), 2);
+		// Another car stopped on the track is never overlooked.
+		F.Cars[3].bStopped = true;
+		F.Cars[3].SpeedMps = 0.0;
+		for (int32 i = 0; i < 200; ++i) F.Step(0.1);
+		TestTrue(FString::Printf(TEXT("%s: a car stopped on the track brings the caution"), *What), F.Rc.GetNeutral() == EOsdsNeutral::Caution);
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRaceControlOwnLapsMergeTest, "OSDS.Gameplay.RaceRules.OwnLapsScaleTheStageRule", ControlTestFlags)
 bool FOsdsRaceControlOwnLapsMergeTest::RunTest(const FString& Parameters)
 {

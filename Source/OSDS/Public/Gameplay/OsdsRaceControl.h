@@ -324,8 +324,9 @@ private:
 	int32 CalledAtLaps = 0;
 	double CalledAtS = 0.0, StepAtS = 0.0, HeldAtS = 0.0;
 	int32 CauseCar = INDEX_NONE;
-	/** Cars still parked when their VSC reached its time limit: only a local yellow for them until they move on. */
-	TSet<int32> VscSpent;
+	/** Cars still parked off the track when their VSC reached its time limit or the race went green again: race control has
+	 *  seen them there and let the race go on (estimate), so they call nothing more, only a local yellow, until they move on. */
+	TSet<int32> SeenParked;
 	int32 Cautions = 0;
 	bool bEndsUnderCaution = false;
 	/** The red flag resumes into a caution's line up. */

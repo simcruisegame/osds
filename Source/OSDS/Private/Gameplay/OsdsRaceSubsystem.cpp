@@ -59,6 +59,12 @@ namespace
 
 	TAutoConsoleVariable<int32> CVarRacePassAnySpeed(TEXT("osds.Race.PassAnySpeed"), 1, TEXT("1: race cars follow close enough to pass at any speed, look for room along the track and leave a car alongside its room. 0: the rule before 4.3 (passes only flat out)."));
 
+	/** Off the track (more than 6 m past its edge) or on its side: what race control and a race car's reset go by, for every car. */
+	bool IsOffTrack(const AOsdsVehicle& Car, double FromCentreM, double TrackWidthM)
+	{
+		return FMath::Abs(FromCentreM) > 0.5 * TrackWidthM + 6.0 || Car.GetActorUpVector().Z < 0.4;
+	}
+
 	/** A start/finish line this far from the car counts as the track the car is at. */
 	constexpr double TrackReachM = 2500.0;
 	/** The grid: the first car this far behind the line, then one every SlotM, two abreast (estimates). */
@@ -1500,6 +1506,12 @@ void UOsdsRaceSubsystem::TickRacing(float Dt)
 		UpdateRacerPlace(R);
 		R.Trace.Note(R.Laps * Line.LengthM + R.S, RaceClock);
 		if (R.bPlayer) UpdateTrackLimits(R, Dt);
+		// A person's car: race control must know it is off the track too (the race cars' own is in DriveRacer).
+		if (const AOsdsVehicle* Car = R.bPlayer && !IsDrivingPlayer() ? R.Car.Get() : nullptr)
+		{
+			const int32 Here = R.Hint != INDEX_NONE ? R.Hint : IndexAtS(R.S);
+			R.OffS = IsOffTrack(*Car, (Line.Offset.IsValidIndex(Here) ? Line.Offset[Here] : 0.0) + R.LateralM, WidthM) ? R.OffS + Dt : 0.0;
+		}
 		// Put back on the track: slow until half its plan's speed here, 20 s at most (estimates).
 		if (R.RejoinS >= 0.0)
 		{
@@ -1806,7 +1818,7 @@ void UOsdsRaceSubsystem::DriveRacer(FRacer& R, float Dt)
 	const bool bHeld = GapM >= 0.0 && GapM < 12.0;
 	// A car held still by the red flag is not stuck.
 	R.StuckS = (R.SpeedMps < 2.0 && RaceClock > 6.0 && R.Driver.GetSpeedCapMps() > 0.0) ? R.StuckS + Dt : 0.0;
-	R.OffS = (FMath::Abs(LineOff + R.LateralM) > 0.5 * WidthM + 6.0 || Car->GetActorUpVector().Z < 0.4) ? R.OffS + Dt : 0.0;
+	R.OffS = IsOffTrack(*Car, LineOff + R.LateralM, WidthM) ? R.OffS + Dt : 0.0;
 	if (FOsdsSafeReset::IsRaceCarDue(R.StuckS, R.OffS, bHeld, R.ResetWaitS))
 	{
 		const bool bSafe = CVarRaceSafeReset.GetValueOnGameThread() != 0;
