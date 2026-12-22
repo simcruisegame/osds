@@ -204,7 +204,14 @@ bool FOsdsFarPhysicsNearTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("the same car when it stops turning: it is"), Turning->IsWallNearAt(V55, FVector3d::ZeroVector));
 	// It pulls away backwards, which puts its nose down as braking does.
 	const double NoseDownDeg = -FMath::RadiansToDegrees(FMath::Asin(NoseDown->GetActorForwardVector().Z));
-	TestTrue(FString::Printf(TEXT("the reversing car's nose is down (%.2f deg)"), NoseDownDeg), NoseDownDeg > 0.8);
+	// Far enough down for the case to mean something: a look along the body, from the same place, meets the road before
+	// the wall (from about 1.2 degrees). An angle alone would go stale with the car's springs.
+	const FVector NoseWay = NoseDown->GetActorForwardVector();
+	const FVector NoseFrom = NoseDown->GetActorLocation() - NoseDown->GetActorUpVector() * (0.4 * 0.5 * OsdsUnits::ToUnrealLength(Car.CollisionBoxSizeM.Y));
+	FHitResult AlongBody;
+	const bool bAlongBody = Bench.GetWorld()->LineTraceSingleByChannel(AlongBody, NoseFrom, NoseFrom + NoseWay * OsdsUnits::ToUnrealLength(HalfLengthM + OsdsFarPhysics::AheadReachM(55.0)),
+		ECC_Vehicle, FCollisionQueryParams(SCENE_QUERY_STAT(OsdsFarNoseDown), false, NoseDown));
+	TestTrue(FString::Printf(TEXT("the reversing car's nose is down (%.2f deg): along its body the road comes before the wall"), NoseDownDeg), bAlongBody && AlongBody.ImpactNormal.Z > 0.5);
 	TestTrue(TEXT("55 m/s with the nose down, a wall 15 to 17 m ahead: it is near"), NoseDown->IsWallNearAt(V55, FVector3d::ZeroVector));
 	TestTrue(TEXT("and when it drifts out at 2 m/s while it turns"), Turning->IsWallNearAt(V55 + FVector3d(0.0, -2.0, 0.0), Round));
 	return true;
