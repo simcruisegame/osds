@@ -2,18 +2,22 @@
 
 #include "Audio/OsdsNatureSynth.h"
 
-// Facts used (looked up 2026-12-22; only numbers, no recordings and no spectrogram copies):
+// Facts used (looked up 2026-12-22, most of them in search results, not on the full page or paper; only numbers,
+// no recordings and no spectrogram copies):
 // - Northern cardinal: whistles between 1 and 8 kHz; "what" syllables of about 0.1 s rising from 2 to 4 kHz and
 //   "cheer" syllables of about 0.6 s falling from 6 to 2 kHz (Birds of the World, Northern Cardinal, Sounds).
 // - American robin: about 10 clear whistles from a few syllables, fewer than a dozen phrases a song (Cornell Lab,
 //   Bird Academy); about 1300 songs an hour (Journey North, a rough count). Its 1.8-3.2 kHz band is an estimate.
-// - Red-winged blackbird: brief introductory notes, then a longer trill, most of it in 2.5-4.0 kHz (Brenowitz 1982).
+// - Red-winged blackbird: brief introductory notes, then a longer trill that reaches about 6 kHz; its peak energy, and
+//   the part that carries over distance, is in 2.5-4.0 kHz (Brenowitz 1982, summary only).
 //   The lengths and the trill's rate are estimates.
 // - Mourning dove: five notes at 390 Hz, the second at 650 Hz (sonogram of a Maine bird, fssbirding.org.uk).
 //   The lengths are estimates.
-// - Fall field cricket: 4.7 kHz at 24.4 C (Singing Insects of North America, SINA); 2-3 chirps a second of 3-5
+// - Fall field cricket: 4.7 kHz at 24.4 C (Singing Insects of North America, SINA, as quoted in search
+//   results; page not read, and a second search did not find it again); 2-3 chirps a second of 3-5
 //   pulses (Wikipedia, Gryllus pennsylvanicus). Its pulse rate is an estimate.
-// - Snowy tree cricket: 2.7 kHz, chirps of 8 or 5 pulses at 52 a second in groups 2,3,3 or 2,3, at 25 C (SINA).
+// - Snowy tree cricket: 2.7 kHz, chirps of 8 or 5 pulses at 52 a second in groups 2,3,3 or 2,3, at 25 C (SINA,
+//   as quoted in search results; page not read). Another source gives 3 kHz (Espace pour la vie).
 //   Chirps a minute follow Dolbear's law: T(F) = 50 + (N - 40) / 4 (Dolbear 1897).
 // - Common true katydid: chirps of two or more pulse trains, three make "ka-ty-did" (BioAcoustica). Its 4 kHz
 //   middle, its lengths and its rate are estimates.
@@ -122,7 +126,9 @@ OsdsNature::FLevels OsdsNature::LevelsFor(const FConditions& In)
 	Set(EOsdsNatureVoice::Cardinal, bCardinal ? Bird * FMath::Lerp(.7, 1.0, Town) * (1.0 - .5 * Arid) : 0.0);
 	Set(EOsdsNatureVoice::Robin, bHawaii ? 0.0 : Bird * FMath::Lerp(.7, 1.0, Town) * (1.0 - .9 * Arid));
 	Set(EOsdsNatureVoice::Blackbird, bHawaii ? 0.0 : Bird * FMath::Lerp(1.0, .15, Town) * (1.0 - .9 * Arid));
-	Set(EOsdsNatureVoice::Dove, bHawaii ? 0.0 : Bird * FMath::Lerp(.8, .9, Town));
+	// North of 50 degrees is Alaska: mourning doves are accidental in most of it (Nome Nugget, 2025) and uncommon in the
+	// southeast (Condor 75, 1973), so none call there (estimate).
+	Set(EOsdsNatureVoice::Dove, bHawaii || Lat > 50.0 ? 0.0 : Bird * FMath::Lerp(.8, .9, Town));
 
 	// Insects: warm nights from summer to the first cold; nearly all year in the far south.
 	static const double CricketMonth[12] = { 0.0, 0.0, 0.0, .1, .3, .5, .8, 1.0, 1.0, .6, .1, 0.0 };

@@ -229,7 +229,7 @@ bool FOsdsNatureSpectrumTest::RunTest(const FString& Parameters)
 			Most = FMath::Max(Most, Synth.NumSinging());
 		}
 		AddInfo(FString::Printf(TEXT("all callers: peak %.3f, up to %d at once, %.2f ms of processor a second of sound"), Top, Most, (FPlatformTime::Seconds() - From) * 1000.0 / 60.0));
-		TestTrue(FString::Printf(TEXT("no clipping (peak %.3f)"), Top), Top > .01 && Top < .81);
+		TestTrue(FString::Printf(TEXT("no clipping (peak %.3f)"), Top), Top > .01 && Top < .5); // the soft limit starts at .5: over it the mix is too loud
 		TestTrue(TEXT("never more callers than the fixed number"), Most <= FNature::MaxSingers);
 	}
 
@@ -277,6 +277,12 @@ bool FOsdsNatureRulesTest::RunTest(const FString& Parameters)
 	C = Dawn();
 	C.Month = 1;
 	TestTrue(TEXT("fewer birds in winter"), Birds(C) < .5 * Birds(Dawn()));
+
+	C = Dawn();
+	TestTrue(TEXT("mourning doves in the lower 48"), Sum(OsdsNature::LevelsFor(C), EOsdsNatureVoice::Dove, EOsdsNatureVoice::Dove) > .5);
+	C.LatitudeDeg = 61.2;
+	C.LongitudeDeg = -149.9;
+	TestEqual(TEXT("no mourning doves in Alaska"), Sum(OsdsNature::LevelsFor(C), EOsdsNatureVoice::Dove, EOsdsNatureVoice::Dove), 0.0);
 
 	C = SummerNight();
 	C.Month = 4;
@@ -358,17 +364,22 @@ bool FOsdsNatureMaskingTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-// Listening files: Saved/Audio/nature-<scene>.wav, 20 s each, standing outside with the engine off, at the game's own level.
+// Listening files: Saved/Audio/nature-<scene>.wav, 20 s each at the game's own level. The first three stand outside with the engine
+// off; the -seat ones are what is left in the driver's seat, stopped and idling (the engine itself is not in the file).
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsNatureWavTest, "OSDS.Audio.Nature.Wav", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FOsdsNatureWavTest::RunTest(const FString& Parameters)
 {
 	using namespace OsdsNatureTests;
-	struct FScene { const TCHAR* File; OsdsNature::FConditions At; };
-	FScene Scenes[] = { { TEXT("nature-dawn-country.wav"), Dawn() }, { TEXT("nature-midday-suburb.wav"), Midday() }, { TEXT("nature-summer-night.wav"), SummerNight() } };
+	struct FScene { const TCHAR* File; OsdsNature::FConditions At; bool bSeat; };
+	FScene Scenes[] = { { TEXT("nature-dawn-country.wav"), Dawn(), false }, { TEXT("nature-midday-suburb.wav"), Midday(), false }, { TEXT("nature-summer-night.wav"), SummerNight(), false },
+		{ TEXT("nature-dawn-country-seat.wav"), Dawn(), true }, { TEXT("nature-summer-night-seat.wav"), SummerNight(), true } };
 	Scenes[1].At.Town = 1.0;
 	for (const FScene& Scene : Scenes)
 	{
-		const TArray<float> X = Listen(Standing(Scene.At), 20.0, 10.0);
+		FNature::FInputs In = Standing(Scene.At);
+		In.bCabin = Scene.bSeat;
+		In.EngineShare = Scene.bSeat ? 0.0 : -1.0;
+		const TArray<float> X = Listen(In, 20.0, 10.0);
 		const uint32 Rate = FNature::SampleRate;
 		TArray<uint8> Wav;
 		auto U32 = [&Wav](uint32 V) { for (int32 B = 0; B < 4; ++B) Wav.Add((V >> (8 * B)) & 255); };
@@ -379,7 +390,7 @@ bool FOsdsNatureWavTest::RunTest(const FString& Parameters)
 		const FString Path = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Audio"), Scene.File);
 		TestTrue(FString::Printf(TEXT("wrote %s"), Scene.File), FFileHelper::SaveArrayToFile(Wav, *Path));
 		AddInfo(FString::Printf(TEXT("%s: rms %.1f dBFS, peak %.3f"), Scene.File, Db(MeanPower(X)), Peak(X)));
-		TestTrue(FString::Printf(TEXT("%s is not silent and does not clip"), Scene.File), Peak(X) > .001 && Peak(X) < .81);
+		TestTrue(FString::Printf(TEXT("%s is not silent and does not clip"), Scene.File), Peak(X) > .001 && Peak(X) < .5);
 	}
 	return true;
 }

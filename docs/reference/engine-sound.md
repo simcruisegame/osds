@@ -125,7 +125,7 @@ Racing-game loops need steady engine speeds from idle to the redline. None of th
 - **Who calls.** Northern cardinal, American robin, red-winged blackbird and mourning dove by day; fall field cricket, snowy tree cricket and common true katydid on warm nights; spring peepers near fresh water in spring. A light wind in the leaves follows the weather's wind.
 - **When.** Birds peak round sunrise, few call at midday, fewer in winter and rain, none at night. Crickets stop in the cold; the snowy tree cricket's chirps follow Dolbear's law.
 - **Where.** The tile's buildings, climate, water and season decide: full in the country, a little softer in suburbs, faint in dense city blocks. With no tile or sky it is silent.
-- **The car covers it.** 45 dB down at 100 km/h and more with engine speed (estimates); the cabin takes away treble and level.
+- **The car covers it.** 45 dB down at 100 km/h and more with engine speed (estimates); the cabin takes away treble and level: by the filter's numbers 9-11 dB from most callers, 14 from the katydid and 17 from the field cricket. They are best heard when stopped, from an outside view.
 - Pitches come from published facts, named with their sources at the top of the `.cpp`; the rest is marked as an estimate.
 - `osds.Audio.Nature 0` turns it off. The World volume covers it.
 
@@ -143,7 +143,7 @@ Run them with `scripts\check.ps1 -Filter OSDS.Audio`.
 | `OSDS.Audio.V6` | The firing frequency is rpm ÷ 20. Order 1.5 is present with alternating banks and absent with equal ones. |
 | `OSDS.Audio.CarVoices` | **The spectrogram check for every car** (its voice file, else its CarPresentation entry). The same level in 512-sample blocks as in one block (no buffer kept from the last block). At 1500, 3000 and 4500 rpm, the firing line (rpm × events ÷ 120) stands 6 dB over the other half orders. Each step is louder than the one below. Throttle on is louder than off. Where `data/sound/reference/<car>.json` exists, the order levels are compared with the recording's (median error under its tolerance). |
 | `OSDS.Audio.Nature.Spectrum`, `.Rules`, `.Masking` | Each caller stays in its band and is no steady tone; nothing clips; no birds at night, no crickets at 0 °C, the city quieter than the country; at 100 km/h at least 20 dB under the road noise in the cabin. |
-| `OSDS.Audio.Nature.Wav` (editor) | It writes 20 s of dawn in the country, midday in a suburb and a summer night to `Saved/Audio/nature-*.wav`. |
+| `OSDS.Audio.Nature.Wav` (editor) | It writes 20 s of dawn in the country, midday in a suburb and a summer night, heard outside, to `Saved/Audio/nature-*.wav`, and dawn and the summer night again from the driver's seat (`-seat`, without the engine's own sound). |
 | `OSDS.Audio.CarSweeps` (editor) | It writes every car's pull, lift and limiter, inside and outside, to `Saved/Audio/<car>-<view>.wav`. This is the A/B material. |
 
 Results on 18 November 2026: every car passes. Median order-level errors against the references are 6.7 dB for the NB Miatas (exterior idle), 8.3 dB for the C8 and 11.7 dB for the Camaro. The Miata's cabin idle is 3.4 dB from its recording (`OSDS.Audio.InlineFour`). The family references (C5 for the C8, the 1974 Camaro for the L98) use a 12 dB tolerance. They are the same engine family, not the same car. The tolerance should drop to about 4 dB once each car has its own recording.
