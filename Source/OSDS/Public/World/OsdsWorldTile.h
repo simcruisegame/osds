@@ -143,6 +143,10 @@ public:
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMeshComponent> RenderMesh;
 
+	/** Its fence mesh, cables and overhead wires (OsdsThin), or null. */
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> ThinMesh;
+
 	/** The tile's palms, one instanced component per shared palm mesh. */
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> PalmComponents;

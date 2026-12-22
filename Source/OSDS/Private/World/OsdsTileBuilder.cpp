@@ -30,6 +30,7 @@
 #include "Misc/Parse.h"
 #include "Knowledge/OsdsRoadsideData.h"
 #include "World/OsdsTrackDetail.h"
+#include "OsdsThin.h"
 #include "OsdsTrackVenue.h"
 #include "World/OsdsTracks.h"
 #include "Vehicle/OsdsSurfaces.h"
@@ -2196,6 +2197,12 @@ namespace OsdsTileBuilder
 				UE_LOG(LogTemp, Display, TEXT("OSDS tile %s: scenery: %d poles, %d wire spans, %d stand segments, %d people, %d masts"),
 					*OsdsTileName(Data.Id), Scene.Poles, Scene.Spans, Scene.StandSegments, Scene.People, Scene.Masts);
 			}
+			// The fence panels' wire mesh, once every panel is placed.
+			if (OsdsThin::IsOn())
+			{
+				B.bThinFences = true;
+				OsdsThin::AddFencePanels(B);
+			}
 		}
 
 		// ---------------------------------------------------------------- markings
@@ -2670,7 +2677,18 @@ namespace OsdsTileBuilder
 					B.RenderSlots.Add(i);
 				}
 			}
+			// Cables a car meets but Thin draws: kept for the collision, left out here.
+			FOsdsMeshData& Solid = B.Layer(EOsdsTileLayer::Props);
+			const bool bCables = !B.Thin.IsEmpty() && !Solid.IsEmpty();
+			TArray<int32> Drawn;
+			if (bCables)
+			{
+				Drawn = OsdsThin::DrawnTriangles(Solid);
+				Swap(Drawn, Solid.Indices);
+			}
 			B.RenderData = MakeRenderData(Parts);
+			if (bCables) Swap(Drawn, Solid.Indices);
+			if (!B.Thin.IsEmpty()) B.ThinData = MakeRenderData({ &B.Thin }, false);
 			// The crowd's rake casts no shadow (the stand's own structure does) and stays out of ray tracing.
 			if (B.RenderData.IsValid())
 			{
