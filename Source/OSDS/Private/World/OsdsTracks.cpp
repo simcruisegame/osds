@@ -569,6 +569,20 @@ namespace
 	constexpr double ShelfHoldM = 7.0;           // outside the top edge the ground stays level this far: the wall and the walkway before the stands (estimate)
 	constexpr double ShelfEaseM = 28.0;          // ... then eases to the ground there over this: Talladega's 9 m high bank at about 1:2 (estimate)
 
+	/**
+	 * Metres P lies out from the lap's line at T along loop segment K. The line is a curve that the loop's vertices lie on,
+	 * not their 5 m chords: in Bristol's 75 m turns a chord's middle is 4.3 cm inside it, so measured from the chords the
+	 * racing surface had a 2 cm wave every 5 m (OSDS.World.SeamWeb.Oval: 2.11 cm off between two ribbon stations).
+	 */
+	double OutFromLoop(const FOsdsTrackFrame& Frame, const FVector2d& P, int32 K, double T, const FVector2d& OutN)
+	{
+		const int32 K1 = (K + 1) % (Frame.Loop.Num() - 1);
+		const FVector2d Chord = Frame.Loop[K + 1] - Frame.Loop[K];
+		// How far a curve through both ends, square to their normals, bows out from the chord.
+		const double Bow = 0.5 * T * (1.0 - T) * FVector2d::DotProduct(Frame.Out[K1] - Frame.Out[K], Chord);
+		return FVector2d::DotProduct(P - (Frame.Loop[K] + Chord * T), OutN) - Bow;
+	}
+
 	/** Local-linear Gaussian fit round a closed loop of evenly spaced values. */
 	TArray<double> FitClosed(const TArray<double>& Z, const TArray<double>& W, double StepM, double SigmaM)
 	{
@@ -747,7 +761,6 @@ bool OsdsTracks::SurfaceAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface
 	OutWeight = 1.0 - Smooth01((Dist - Half - OsdsTransitions::PavedJoins().ApronHoldM) / SurfaceFadeM);
 	if (OutWeight <= 0.0) { OutWeight = 0.0; return false; }
 	const int32 N = Surface.CentreZ.Num();
-	const FVector2d On = FMath::Lerp(Frame.Loop[K], Frame.Loop[K + 1], T);
 	// The racing surface spans the mapped line's half width either side (the smoothed loop cuts a turn's
 	// inside: clamped to the loop's own half width, Bristol's top 2.7 m was flat). Past its edges the bank
 	// does not go on: the surface there is the edge's height, so an apron or a pit lane inside meets the
@@ -760,7 +773,7 @@ bool OsdsTracks::SurfaceAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface
 	// slope easing to nothing, so a racing ribbon whose edge lies a metre either side of the mapped one, and
 	// the apron and pit lane below it, meet with no step and no crease (a hard level at the edge, or 1.5 m up
 	// the bank, left 0.24 m steps at Bristol, or folded a crossing road course's chords 0.2 m off the surface).
-	const double Across = FVector2d::DotProduct(P - On, OutN);
+	const double Across = OutFromLoop(Frame, P, K, T, OutN);
 	const double Out = FMath::Clamp(Across, Mapped - Half, Mapped + Half + SurfaceEdgeSlackM);
 	// The cross-section is centred on the mapped line, its height at the loop the fitted centre height.
 	OutZ = FMath::Lerp(Surface.CentreZ[K], Surface.CentreZ[(K + 1) % N], T)
@@ -787,13 +800,12 @@ bool OsdsTracks::ApronAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& 
 	FVector2d OutN;
 	if (!Frame.Nearest(P, Dist, OutN, &Deg, &K, &T)) return false;
 	const int32 N = Frame.Loop.Num() - 1;
-	const FVector2d On = FMath::Lerp(Frame.Loop[K], Frame.Loop[K + 1], T);
 	const double Mapped = Frame.MappedOut.Num() == N ? FMath::Lerp(Frame.MappedOut[K], Frame.MappedOut[(K + 1) % N], T) : 0.0;
 	// Metres in from the bottom edge (negative: up the bank, as far as the top edge). Under a ribbon the
 	// ground stays under it (the tile builder's road cap); where none covers the surface (a ribbon's edge
 	// a metre off the curated line, a gap at a tile seam: Daytona, 0.8 m of hole down to the ground) the
 	// ground is the surface.
-	const double In = (Mapped - Half) - FVector2d::DotProduct(P - On, OutN);
+	const double In = (Mapped - Half) - OutFromLoop(Frame, P, K, T, OutN);
 	const double HoldM = OsdsTransitions::PavedJoins().ApronHoldM;
 	if (In < -2.0 * Half || In > HoldM) return false;
 	OutWeight = 1.0 - Smooth01((In - ApronGroundM) / (HoldM - ApronGroundM));
@@ -816,10 +828,9 @@ bool OsdsTracks::TopEdgeAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface
 	FVector2d OutN;
 	if (!Frame.Nearest(P, Dist, OutN, &Deg, &K, &T)) return false;
 	const int32 N = Surface.CentreZ.Num();
-	const FVector2d On = FMath::Lerp(Frame.Loop[K], Frame.Loop[K + 1], T);
 	const double Mapped = Frame.MappedOut.Num() == N ? FMath::Lerp(Frame.MappedOut[K], Frame.MappedOut[(K + 1) % N], T) : 0.0;
 	const double Spread = Frame.BankSpreadDeg.Num() == N ? FMath::Lerp(Frame.BankSpreadDeg[K], Frame.BankSpreadDeg[(K + 1) % N], T) : 0.0;
-	OutPastM = FVector2d::DotProduct(P - On, OutN) - Mapped - Half;
+	OutPastM = OutFromLoop(Frame, P, K, T, OutN) - Mapped - Half;
 	if (OutPastM < 0.0) return false;
 	// The top edge's own height (SurfaceAt runs the bank a metre further, for a ribbon off its line).
 	OutZ = FMath::Lerp(Surface.CentreZ[K], Surface.CentreZ[(K + 1) % N], T) + CrossRise(Deg, Spread, Half, Half) - CrossRise(Deg, Spread, Half, -Mapped);
@@ -849,9 +860,8 @@ double OsdsTracks::InFromBottomEdge(const FOsdsTrackFrame& Frame, const FVector2
 	FVector2d OutN;
 	if (!Frame.Nearest(P, Dist, OutN, &Deg, &K, &T)) return TNumericLimits<double>::Max();
 	const int32 N = Frame.Loop.Num() - 1;
-	const FVector2d On = FMath::Lerp(Frame.Loop[K], Frame.Loop[K + 1], T);
 	const double Mapped = Frame.MappedOut.Num() == N ? FMath::Lerp(Frame.MappedOut[K], Frame.MappedOut[(K + 1) % N], T) : 0.0;
-	return (Mapped - Half) - FVector2d::DotProduct(P - On, OutN);
+	return (Mapped - Half) - OutFromLoop(Frame, P, K, T, OutN);
 }
 
 double OsdsTracks::CrossRise(double MeanDeg, double SpreadDeg, double Half, double X)

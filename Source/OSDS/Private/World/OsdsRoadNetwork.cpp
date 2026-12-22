@@ -16,8 +16,9 @@ namespace
 {
 	constexpr double LapShareMin = 0.5;      // a raceway ribbon with less of itself on the oval's loop is not the lap (estimate)
 	constexpr double LapStrayM = 2.5;        // ... nor one whose line is on average further than this from the mapped line (estimate)
-	// A street is cut at an oval's surface (paved_joins venue_clear_m). With the Seam Web it runs on until both its edges are this far under the lap's edge, which cuts it there. The lap that
-	// is drawn can lie 0.8 m off the curated edge this is measured from (Daytona, OsdsTracks::ApronAt); 0.4 m more (estimate).
+	// A street is cut at an oval's surface (paved_joins venue_clear_m). With the Seam Web it runs on until both its edges are
+	// this far under the lap's bottom edge, which cuts it there. The lap that is drawn can lie 0.8 m off the curated
+	// edge this is measured from (Daytona, OsdsTracks::ApronAt); 0.4 m more (estimate).
 	constexpr double VenueUnderM = 1.2;
 	constexpr double VenueBridgeM = 30.0;    // ... but not on a bridge over the track, nor this far along its approaches (estimate)
 	constexpr double MergeM = 2.0;            // endpoint tolerance when chaining (road-grade.mjs MERGE)
@@ -940,7 +941,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 		if (Venue && Venue->Track && !OsdsTracks::IsRacewayClass(Pieces[Parts[0].Piece].Class))
 		{
 			const double VenueHalf = 0.5 * FMath::Max(Venue->Track->WidthM, 1.0);
-			const double Reach = MaxHalf + OsdsRoadSection::GutterM + OsdsTransitions::PavedJoins().VenueClearM;
+			const double Clear = OsdsRoadSection::GutterM + OsdsTransitions::PavedJoins().VenueClearM;
 			auto OnTrack = [&](double At)
 			{
 				for (const FPart& Part : Parts)
@@ -951,13 +952,15 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 				FVector2d P, Dir;
 				ChainPoint(V, At, P, Dir);
 				const double In = OsdsTracks::InFromBottomEdge(*Venue, P);
-				if (In <= -2.0 * VenueHalf - Reach) return false;
-				if (!bOneGround) return In < Reach;
-				if (In >= -VenueUnderM) return false;
-				// The ribbon ends square to its own line, not to the lap: a street that comes in at an angle runs on until its
-				// last corner is under the lap too (cut by its centre line, a 7 m street 30 degrees off left 1.3 m of raw ground).
+				// The ribbon ends square to its own line, not to the lap, so its corners decide where it ends.
 				const FVector2d Across = FVector2d(-Dir.Y, Dir.X) * MaxHalf;
-				return FMath::Max(OsdsTracks::InFromBottomEdge(*Venue, P + Across), OsdsTracks::InFromBottomEdge(*Venue, P - Across)) < -VenueUnderM;
+				const double InA = OsdsTracks::InFromBottomEdge(*Venue, P + Across), InB = OsdsTracks::InFromBottomEdge(*Venue, P - Across);
+				const double Nearest = FMath::Min3(In, InA, InB), Farthest = FMath::Max3(In, InA, InB); // to the bottom edge, from the infield
+				// Past the middle of the track: until the last corner is clear of the top edge.
+				if (In < -VenueHalf) return Farthest > -2.0 * VenueHalf - Clear;
+				// With the Seam Web a street that comes in at an angle runs on until its last corner is under the lap too (cut
+				// by its centre line, a 7 m street 30 degrees off left 1.3 m of raw ground). Without it the first corner stops it.
+				return bOneGround ? Farthest < -VenueUnderM : Nearest < Clear;
 			};
 			TArray<double> Cuts;
 			bool bWas = OnTrack(0.0);
@@ -967,7 +970,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 				if (bIs != bWas)
 				{
 					double Lo = At - 1.0, Hi = At;
-					for (int32 It = 0; bOneGround && It < 7; ++It) { const double M = 0.5 * (Lo + Hi); (OnTrack(M) == bWas ? Lo : Hi) = M; }
+					for (int32 It = 0; It < 7; ++It) { const double M = 0.5 * (Lo + Hi); (OnTrack(M) == bWas ? Lo : Hi) = M; }
 					Cuts.Add(0.5 * (Lo + Hi));
 				}
 				bWas = bIs;
@@ -1745,6 +1748,10 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 			{
 				const bool bCornerEnd = End == 0 ? Span > 0 : Span + 2 < Splits.Num();
 				if (!bCornerEnd) continue;
+				// Not where it was cut at an oval: the cut is already where the last corner belongs. Run on, a 7 m street
+				// lay 3.5 m farther under the lap (and, without the Seam Web, an angled one's corner 0.5 m on it).
+				const int32 Beside = End == 0 ? Span - 1 : Span + 1;
+				if (SpanOnTrack.IsValidIndex(Beside) && SpanOnTrack[Beside]) continue;
 				FOsdsRibbonStation Ext = End == 0 ? Ribbon.St[0] : Ribbon.St.Last();
 				const double Run = Ext.HalfW;
 				Ext.C += Ext.T * (End == 0 ? -Run : Run);
