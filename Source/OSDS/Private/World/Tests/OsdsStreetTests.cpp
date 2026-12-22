@@ -34,8 +34,11 @@ namespace OsdsStreetTest
 	 * A downtown avenue along y = 250 m that runs from one tile edge to the other (so its kerbs are drawn with the seam's
 	 * 1.8 m walk), a cross street in the middle, and towers whose walls stand 6 m behind the avenue's paved edge.
 	 * On the Chicago Loop's tile, where the place graph knows a dense core.
+	 * bBackRow: a second row of towers behind the first. One row alone is 12-17 outlines in a 250 m square, and the road
+	 * network's town rule (15, OsdsRoadNetwork) then gives a kerb to the avenue's ends only. The downtown fixtures in
+	 * lab/fixtures have 27 (Chicago), 44 (Seattle) and 51 (San Francisco) in the middle; two rows are 24-33.
 	 */
-	FOsdsTileData Downtown()
+	FOsdsTileData Downtown(bool bBackRow = false)
 	{
 		FOsdsTileData Data;
 		Data.Id = FIntPoint(16816, 24357);
@@ -50,6 +53,9 @@ namespace OsdsStreetTest
 			const double X0 = 4.0 + 33.0 * k + (k >= 7 ? 34.0 : 0.0); // the cross street's gap in the middle
 			AddBuilding(Data, X0, 263.0, X0 + 29.0, 293.0, 40.0, TEXT("commercial"));
 			AddBuilding(Data, X0, 207.0, X0 + 29.0, 237.0, 40.0, TEXT("commercial"));
+			if (!bBackRow) continue;
+			AddBuilding(Data, X0, 303.0, X0 + 29.0, 333.0, 40.0, TEXT("commercial"));
+			AddBuilding(Data, X0, 167.0, X0 + 29.0, 197.0, 40.0, TEXT("commercial"));
 		}
 		return Data;
 	}
@@ -83,7 +89,8 @@ bool FOsdsStreetItemsTest::RunTest(const FString& Parameters)
 	using namespace OsdsStreetTest;
 	FOsdsTileData Parsed;
 	FString Error;
-	OsdsTileData::Parse(TEXT("{\"id\":[16816,24357],\"grid\":1,\"h\":[1,1,1,1],\"street_items\":[[[0.25,0.5],\"post_box\"],[[0.1,0.2],\"\"],[\"bad\",\"bollard\"]]}"), Parsed, Error);
+	OsdsTileData::Parse(TEXT("{\"id\":[16816,24357],\"grid\":1,\"h\":[1,1,1,1],\"roads\":[],\"street_items\":[[[0.25,0.5],\"post_box\"],[[0.1,0.2],\"\"],[\"bad\",\"bollard\"]]}"), Parsed, Error);
+	TestTrue(TEXT("the tile is read"), Error.IsEmpty());
 	if (TestEqual(TEXT("one good row of three"), Parsed.StreetItems.Num(), 1)) TestEqual(TEXT("its kind"), Parsed.StreetItems[0].Kind, FName(TEXT("post_box")));
 
 	FOsdsTileData Data = Downtown();
@@ -94,13 +101,14 @@ bool FOsdsStreetItemsTest::RunTest(const FString& Parameters)
 	Add(120.0, 256.0, TEXT("bus_stop"));        // in the road: it goes behind the kerb
 	Add(123.0, 256.0, TEXT("bus_stop"));        // the next route's sign at the same stop
 	Add(150.0, 259.5, TEXT("post_box"));
-	Add(100.0, 280.0, TEXT("bollard"));         // inside a tower
+	Add(110.0, 280.0, TEXT("bollard"));         // inside a tower (x 103-132), far from any road
+	Add(101.0, 280.0, TEXT("bollard"));         // in the 4 m alley beside it: that one stands
 	const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, SideM);
 	TestEqual(TEXT("the bin"), CountOf(*B, TEXT("waste_basket"), true), 1);
 	TestEqual(TEXT("one rack of the pair"), CountOf(*B, TEXT("bicycle_parking"), true), 1);
 	TestEqual(TEXT("one stop for two routes"), CountOf(*B, TEXT("bus_stop"), true), 1);
 	TestEqual(TEXT("the post box"), CountOf(*B, TEXT("post_box"), true), 1);
-	TestEqual(TEXT("no bollard in a tower"), CountOf(*B, TEXT("bollard"), true), 0);
+	TestEqual(TEXT("the alley's bollard, and none in a tower"), CountOf(*B, TEXT("bollard"), true), 1);
 	TestEqual(TEXT("nothing in a road or a building"), Misplaced(Data, *B), 0);
 	return true;
 }
@@ -138,7 +146,7 @@ bool FOsdsDowntownStreetTest::RunTest(const FString& Parameters)
 	};
 	auto Count = [](const TArray<FPiece>& Of, const TCHAR* Kind) { int32 N = 0; for (const FPiece& Q : Of) N += Q.Kind == Kind; return N; };
 
-	FOsdsTileData Data = Downtown();
+	FOsdsTileData Data = Downtown(true);
 	Density->Set(1.0f, ECVF_SetByCode);
 	Switch->Set(0, ECVF_SetByCode);
 	const TArray<FPiece> Before = Look(*OsdsTileBuilder::Build(Data, SideM));
@@ -149,12 +157,19 @@ bool FOsdsDowntownStreetTest::RunTest(const FString& Parameters)
 		Count(After, TEXT("bicycle_parking")), Count(After, TEXT("sidewalk_bin")), Count(After, TEXT("sidewalk_bench")), Count(After, TEXT("planter"))));
 
 	bool bSeamWalk = false;
+	double KerbM = 0.0;
 	for (const FOsdsRibbon& R : B->Roads.Ribbons)
 	{
 		if (R.Name != TEXT("Test Avenue")) continue;
+		for (int32 Side = 0; Side < 2; ++Side) for (int32 k = 0; k + 1 < R.St.Num(); ++k)
+		{
+			if (R.Sides[Side].Edge[k] == EOsdsRoadEdge::Kerb && R.Sides[Side].Edge[k + 1] == EOsdsRoadEdge::Kerb) KerbM += R.St[k + 1].S - R.St[k].S;
+		}
 		for (int32 k = 0; k < R.St.Num(); ++k) bSeamWalk |= R.Sides[0].Edge[k] == EOsdsRoadEdge::Kerb && FMath::IsNearlyEqual(R.Sides[0].SidewalkM[k], 1.75f, 0.1f);
 	}
 	TestTrue(TEXT("the avenue has the tile edge's narrow drawn walk (the case under test)"), bSeamWalk);
+	// Without a kerb there is no walk to dress: the count below means nothing on a street that has none.
+	TestTrue(*FString::Printf(TEXT("a kerb along most of the avenue's two sides of 500 m: %.0f m"), KerbM), KerbM > 800.0);
 	TestTrue(TEXT("the downtown tile is not bare"), After.Num() > 0);
 	TestTrue(TEXT("racks by rule, with or without the CARLA art"), Count(After, TEXT("bicycle_parking")) > 0);
 	if (OsdsCarlaCatalog::MapEntries() > 0)
