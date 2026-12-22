@@ -181,3 +181,8 @@ been measured on real Tiles yet; the web must not ship on by default before it h
   geometry; a road over a lot needs no clip.
 - Outside the regions the clip works on the triangles the builders made.
 - Tile seams keep the old seam contract: vertices on a Tile edge are not moved.
+- The Tile built first gives a road's end on the edge and the later one copies it. Each Tile alone finds the same
+  height and width there, from the ground along the edge and the road's own row, so the order does not change them
+  (`OSDS.World.SeamOrder`; race tracks and bridges have their own rules). Not solved: the section's direction still comes from the first Tile, so at a bend on the edge the road's edges move a
+  little with the order; and a Tile does not see the next one's roads, so a road along the edge or a junction on
+  it can still differ. Each Tile logs a `seams:` line, a warning when a step is over 2 cm.

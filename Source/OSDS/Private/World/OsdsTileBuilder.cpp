@@ -1229,6 +1229,15 @@ namespace OsdsTileBuilder
 			}
 		}
 		B.Roads.CollectSeamEnds(B.SeamEnds);
+		if (NeighbourEnds.Num() > 0)
+		{
+			// The road docs' limit (paved_joins, max_step_m): no step over 2 cm.
+			const FOsdsSeamCheck Seams = FOsdsRoadNetwork::CheckSeams(B.SeamEnds, NeighbourEnds);
+			const FString Line = FString::Printf(TEXT("OSDS tile %s: seams: %d roads meet the tiles beside it, worst step %.1f cm at (%.0f, %.0f) m, width %.2f m apart; %d of theirs have no road here"),
+				*OsdsTileName(Data.Id), Seams.Met, Seams.WorstStepM * 100.0, Seams.WorstP.X, Seams.WorstP.Y, Seams.WorstWidthM, Seams.Open);
+			if (Seams.WorstStepM > 0.02) UE_LOG(LogTemp, Warning, TEXT("%s"), *Line);
+			else UE_LOG(LogTemp, Log, TEXT("%s"), *Line);
+		}
 		const FOsdsRoadNetwork& Roads = B.Roads;
 		B.StreetFrontM = PaveStreetFronts(Data, Roads, Side, B.Mask);
 		// Parking lots and yards: from the map and the sharp photograph.

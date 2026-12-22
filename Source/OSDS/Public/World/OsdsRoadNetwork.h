@@ -251,6 +251,15 @@ struct FOsdsSeamEnd
 	bool bHasGrade = false;
 };
 
+/** How a tile's road ends meet the ends its neighbours have on the shared edges (FOsdsRoadNetwork::CheckSeams). */
+struct FOsdsSeamCheck
+{
+	int32 Met = 0, Open = 0;       // the neighbours' ends with a road here, and without
+	double WorstStepM = 0.0;       // the largest height difference at a middle or an edge
+	double WorstWidthM = 0.0;      // the largest difference of width
+	FVector2d WorstP = FVector2d::ZeroVector;
+};
+
 class OSDS_API FOsdsRoadNetwork
 {
 public:
@@ -259,6 +268,8 @@ public:
 
 	/** This tile's road ends on its edges, in its own metres. */
 	void CollectSeamEnds(TArray<FOsdsSeamEnd>& Out) const;
+	/** Two tiles' ends on their shared edges, both in one tile's metres. */
+	static FOsdsSeamCheck CheckSeams(const TArray<FOsdsSeamEnd>& Own, const TArray<FOsdsSeamEnd>& Neighbour);
 
 	TArray<FOsdsRibbon> Ribbons;
 	/** One line per bridge span the clearance rule lifted or de-decked in this build (also logged as "OSDS BRIDGE"). */

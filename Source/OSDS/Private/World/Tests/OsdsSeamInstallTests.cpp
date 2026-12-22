@@ -316,6 +316,89 @@ bool FOsdsObliqueSeamTest::RunTest(const FString&)
 	return true;
 }
 
+// Which of two tiles is built first must not change their border (#290): each alone gives the same road height and width
+// there, so whichever comes first writes the contract the other would have written.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsSeamOrderTest, "OSDS.World.SeamOrder", OsdsSeamInstallTest::Flags)
+bool FOsdsSeamOrderTest::RunTest(const FString&)
+{
+	constexpr double Side = 500.0;
+	// Ground that rises 4 % east and falls 8 % south, the same on the shared edge from both tiles.
+	auto Parse = [&](int32 X, const TCHAR* Roads, FOsdsTileData& Out)
+	{
+		constexpr int32 Grid = 8;
+		FString H, Error;
+		for (int32 j = 0; j <= Grid; ++j)
+		for (int32 i = 0; i <= Grid; ++i) H += FString::Printf(TEXT("%s%.4f"), H.IsEmpty() ? TEXT("") : TEXT(","), 100.0 + 0.04 * Side * (X - 100 + static_cast<double>(i) / Grid) - 0.08 * Side * j / Grid);
+		return OsdsTileData::Parse(FString::Printf(TEXT("{\"id\":[%d,500],\"grid\":%d,\"h\":[%s],\"roads\":[%s]}"), X, Grid, *H, Roads), Out, Error);
+	};
+	struct FCase { const TCHAR* Name; const TCHAR* West; const TCHAR* East; };
+	const FCase Cases[] = {
+		{ TEXT("a bend of 30 degrees on the border"),
+			TEXT("[\"secondary\",0,\"Hill Road\",[[0.4,0.5],[1.0,0.5]],11]"),
+			TEXT("[\"secondary\",0,\"Hill Road\",[[0.0,0.5],[0.5,0.7887]],11]") },
+		{ TEXT("a width that changes 5 m past the border"),
+			TEXT("[\"secondary\",0,\"Hill Road\",[[0.4,0.5],[1.0,0.5]],9]"),
+			TEXT("[\"secondary\",0,\"Hill Road\",[[0.0,0.5],[0.01,0.5]],9],[\"secondary\",0,\"Hill Road\",[[0.01,0.5],[0.6,0.5]],14]") },
+	};
+	for (const FCase& Case : Cases)
+	{
+		FOsdsTileData West, East;
+		if (!TestTrue(FString::Printf(TEXT("%s: the tiles parse"), Case.Name), Parse(100, Case.West, West) && Parse(101, Case.East, East))) return false;
+		// The border's one road end after each order, in the west tile's metres.
+		auto Border = [&](bool bWestFirst, FOsdsSeamEnd& Out)
+		{
+			const FOsdsTileData& First = bWestFirst ? West : East;
+			const FOsdsTileData& Second = bWestFirst ? East : West;
+			const TSharedRef<FOsdsTileBuild> A = OsdsTileBuilder::Build(First, Side);
+			const TArray<FOsdsSeamEnd> Contracts = OsdsTileBuilder::NeighbourContracts(Second.Id, Side, [&](const FIntPoint& Id) -> const FOsdsTileBuild* { return Id == First.Id ? &A.Get() : nullptr; });
+			const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Second, Side, Contracts);
+			const FOsdsSeamCheck Check = FOsdsRoadNetwork::CheckSeams(B->SeamEnds, Contracts);
+			TestTrue(FString::Printf(TEXT("%s: the second tile meets the first (%d roads, %.4f m)"), Case.Name, Check.Met, Check.WorstStepM), Check.Met == 1 && Check.Open == 0 && Check.WorstStepM < 1e-3);
+			const FOsdsTileBuild& W = bWestFirst ? A.Get() : B.Get();
+			for (const FOsdsSeamEnd& End : W.SeamEnds) if (FMath::Abs(End.P.X - Side) < 1e-3) { Out = End; return true; }
+			return false;
+		};
+		FOsdsSeamEnd WestFirst, EastFirst;
+		if (!TestTrue(FString::Printf(TEXT("%s: a road end on the border"), Case.Name), Border(true, WestFirst) && Border(false, EastFirst))) continue;
+		const FOsdsSeamCheck Orders = FOsdsRoadNetwork::CheckSeams({ WestFirst }, { EastFirst });
+		// The way the section points still comes from the tile built first: reported, not solved.
+		AddInfo(FString::Printf(TEXT("%s: the two orders give heights %.4f m and widths %.4f m apart; the sections point %.1f degrees apart"), Case.Name, Orders.WorstStepM, Orders.WorstWidthM,
+			FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FMath::Abs(FVector2d::DotProduct(WestFirst.T, EastFirst.T)), 0.0, 1.0)))));
+		TestEqual(FString::Printf(TEXT("%s: one road in both orders"), Case.Name), Orders.Met, 1);
+		TestTrue(FString::Printf(TEXT("%s: either order gives one height within 2 mm (%.4f m)"), Case.Name, Orders.WorstStepM), Orders.WorstStepM < 0.002);
+		TestTrue(FString::Printf(TEXT("%s: and one width (%.4f m)"), Case.Name, Orders.WorstWidthM), Orders.WorstWidthM < 0.002);
+	}
+	// Real tiles round the start in Miami Beach, each road network built alone: how far apart the two orders are. Only
+	// reported: the map's own ends differ by up to 0.3 m between its zoom-14 tiles, and bridges keep their own height.
+	const double RealSide = OsdsSeamInstallTest::TileSizeM();
+	auto EndsOf = [&](const FIntPoint& Id)
+	{
+		TArray<FOsdsSeamEnd> Ends;
+		FOsdsTileData Data;
+		FString Error;
+		if (!OsdsTileData::HasBundledTile(Id) || !OsdsTileData::LoadFile(OsdsTileData::BundledTilePath(Id), Data, Error)) return Ends;
+		FOsdsRoadNetwork Roads;
+		Roads.Build(Data, RealSide);
+		Roads.CollectSeamEnds(Ends);
+		return Ends;
+	};
+	for (int32 Y = 27906; Y <= 27909; ++Y)
+	for (int32 X = 18178; X <= 18181; ++X)
+	for (const FIntPoint Step : { FIntPoint(1, 0), FIntPoint(0, 1) })
+	{
+		const FVector2d Shift = FVector2d(Step.X, Step.Y) * RealSide;
+		auto OnEdge = [&](const FVector2d& P) { return FMath::Abs(Step.X ? P.X - RealSide : P.Y - RealSide) < 1e-3; };
+		TArray<FOsdsSeamEnd> Here = EndsOf(FIntPoint(X, Y)), There = EndsOf(FIntPoint(X, Y) + Step);
+		for (FOsdsSeamEnd& End : There) End.P += Shift;
+		Here.RemoveAll([&](const FOsdsSeamEnd& End) { return !OnEdge(End.P); });
+		There.RemoveAll([&](const FOsdsSeamEnd& End) { return !OnEdge(End.P); });
+		if (Here.IsEmpty() || There.IsEmpty()) continue;
+		const FOsdsSeamCheck Real = FOsdsRoadNetwork::CheckSeams(Here, There);
+		AddInfo(FString::Printf(TEXT("%d_%d and %d_%d: %d roads, the two orders at most %.1f cm and %.2f m of width apart, %d with no road across"), X, Y, X + Step.X, Y + Step.Y, Real.Met, Real.WorstStepM * 100.0, Real.WorstWidthM, Real.Open));
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsSlopedSeamTest, "OSDS.World.SlopedSeam", OsdsSeamInstallTest::Flags)
 bool FOsdsSlopedSeamTest::RunTest(const FString& Parameters)
 {
