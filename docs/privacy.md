@@ -14,6 +14,7 @@ The game asks public services for the place you drive in. Like every website you
 | OpenFreeMap | Map squares round you and along your route | Roads, buildings, water, names |
 | Amazon Web Services and Google Cloud, where public data is stored | Map squares or files for the area | Hills, tree heights, more buildings, plants |
 | USGS, USDA and MRLC | Areas round you | Ground height, photos from the air, land cover |
+| The state, county or city whose ground photos are used there ([the list](https://github.com/simcruisegame/osds/blob/main/data/LICENSES.md#ground-photographs-of-states-counties-and-cities)) | Areas round you | Sharper ground |
 | Esri (ArcGIS) | Areas round you | Building heights, road records |
 | Overture Maps Foundation | The area | Building facts |
 | US Army Corps of Engineers | Areas round you | How buildings are used |

@@ -3,7 +3,7 @@
 What is done, what comes next, and what comes later.
 
 - **Day-to-day to-do list** for the Unreal version: the shared to-do document, https://claude.ai/artifact/Pi7CeJ3QtRnyonT1tUvGTC
-- **What has shipped**, release by release: the [changelog](../CHANGELOG.md).
+- **What has shipped**, release by release: the [changelog](../../CHANGELOG.md).
 - This page began as a design-panel report in the Godot era (8 November 2026, version 1.0.8). That report is kept at the end under [History](#history).
 
 **On this page:** [Done](#done) · [Next](#next) · [Later](#later) · [History](#history)
@@ -32,7 +32,7 @@ In the Godot version (1.x, by 10 November 2026):
 - In progress at the time: an AI traffic director, mapped guard rails, house shapes (porches, garages, overhangs), road-wear masks, and test drives at random places in every region.
 - Natural driver lens, flake paint, road grime, houses with siding, brick and shingles, non-repeating ground textures.
 - The 1965 Mustang and Corvette C8 on real models.
-- A first "taste test" ([lab/taste/2026-11-10](../lab/taste/2026-11-10/README.md)): it renders the car and the Miami Beach start at the angle of licensed photos and ranks what looks least real. Car: rippled body panels, then the tall greenhouse, then the wrong 15-inch wheels. Place: oaks where Ocean Drive has coconut palms, then generic brick where it has Art Deco stucco, then wavy road edges with dirt on them. Re-run it with `lab/taste/scripts/capture.sh`.
+- A first "taste test" ([lab/taste/2026-11-10](../../lab/taste/2026-11-10/README.md)): it renders the car and the Miami Beach start at the angle of licensed photos and ranks what looks least real. Car: rippled body panels, then the tall greenhouse, then the wrong 15-inch wheels. Place: oaks where Ocean Drive has coconut palms, then generic brick where it has Art Deco stucco, then wavy road edges with dirt on them. Re-run it with `lab/taste/scripts/capture.sh`.
 
 ## Next
 
@@ -58,16 +58,16 @@ Ideas from the November 2026 plan that are not yet done in the Unreal version:
 - **Buildings with more character:** year built and a facade "recipe" from era, use, region and material.
 - **Lot detail:** driveways, fences, garages, mailboxes with house numbers.
 - **Real lanes, shoulders and road roughness** from FHWA HPMS and OpenStreetMap.
-- **A realism score:** render the exact spot of a licensed street photo and measure how close the game comes. First version: [lab/realism](../lab/realism/README.md).
+- **A realism score:** render the exact spot of a licensed street photo and measure how close the game comes. First version: [lab/realism](../../lab/realism/README.md).
 - **Far buildings:** simpler stand-ins past 700 m.
 - **From contributors:** speed-based field of view and a subtle lean, wet and dirt from live weather, editor tools in place of the Python scripts, terrain level of detail.
 - A Mac version (it needs a Mac to build on).
 
-More detail: [research/detail-engine.md](research/detail-engine.md) and [research/real-world-detail.md](research/real-world-detail.md).
+More detail: [research/detail-engine.md](../research/detail-engine.md) and [research/real-world-detail.md](../research/real-world-detail.md).
 
 ## History
 
-The full plan from the Godot era, kept as written. File and line references are to the 1.0.8 code. Estimates are in brackets: `[days · impact 1-5 · data/licence]`. **today** marked work for the first day; **[unverified]** marked claims the panel did not confirm in the engine. The rule while doing any of it: the car calibration must not get worse (now checked by the tests in [CONTRIBUTING.md](../CONTRIBUTING.md)).
+The full plan from the Godot era, kept as written. File and line references are to the 1.0.8 code. Estimates are in brackets: `[days · impact 1-5 · data/licence]`. **today** marked work for the first day; **[unverified]** marked claims the panel did not confirm in the engine. The rule while doing any of it: the car calibration must not get worse (now checked by the tests in [CONTRIBUTING.md](../../CONTRIBUTING.md)).
 
 The panel read the code, drove the build and compared it with photos and published test numbers. The problems it set out to fix: roads bumpy enough to launch the car, a Miata that did not feel real (a half-second keyboard tap at 45 mph rolled it after it left the road), a washed-out, flat picture, and a world that needed more real-world context.
 
@@ -76,7 +76,7 @@ The panel read the code, drove the build and compared it with photos and publish
 
 ### The plan after the November 2026 work
 
-What landed in 1.1 is in the [changelog](../CHANGELOG.md): road benches and bridge decks, the real-road test drive, five new cars with calibrated physics and generated models (later in November 2026 the fifth became the Corvette C8 on a real model, and the four that still had generated bodies were removed), a Windows build and steep-slope ground. This is the ordered list that follows, with what each item is measured by.
+What landed in 1.1 is in the [changelog](../../CHANGELOG.md): road benches and bridge decks, the real-road test drive, five new cars with calibrated physics and generated models (later in November 2026 the fifth became the Corvette C8 on a real model, and the four that still had generated bodies were removed), a Windows build and steep-slope ground. This is the ordered list that follows, with what each item is measured by.
 
 **Driving**
 1. ~~**Slip-dependent tyre curve**~~ — done (November 2026): peak and fall-off, load-dependent relaxation, stable traction control, ABS in both directions. Open: the ABS cars stop 0.6–3 ft longer than before (all in band).
@@ -92,7 +92,7 @@ What landed in 1.1 is in the [changelog](../CHANGELOG.md): road benches and brid
 4. **Buildings with character**: occupancy from FEMA USA Structures, facade and roof colour, material and shape from Overture building parts, year built from county parcels (or Census median year built per block group) choosing an era; a procedural facade "recipe" from era, use, region and material, built from one small CC0 texture atlas.
 5. **Lot detail from parcels**: driveways, fences, garages, mailboxes with house numbers.
 6. **Real lane counts, shoulders and road roughness** from FHWA HPMS and OpenStreetMap lanes, so a two-lane interstate is two lanes and old pavement feels old. One-way carriageways and ramps already take a two-lane (ramp: one-lane) width with class shoulders; two-way roads still use one width per class. The markings already follow the mapped OSM lane counts (an unmapped one-way gets the two lanes its width was built for), so a mapped count the road cannot hold is drawn with fewer lanes. Lane counts must come from a source that is the same for every tile of a road (a bundled or versioned table, not a per-tile query that can fail), so seams and the survey road signature stay stable.
-7. **A realism score**: render the exact spot of a licensed Panoramax street photograph and measure how close the game comes, so visual changes get numbers like the physics does. First version: [lab/realism](../lab/realism/README.md) (one pose; add more).
+7. **A realism score**: render the exact spot of a licensed Panoramax street photograph and measure how close the game comes, so visual changes get numbers like the physics does. First version: [lab/realism](../../lab/realism/README.md) (one pose; add more).
 
 **Runs everywhere**
 1. **Quality presets** (Low, Medium, High, Ultra) with Low chosen automatically on 8 GB, small-GPU machines such as the MacBook Neo: render scale, shadow distance, canopy density, tile ring. Gate: `RenderCost` frame times on each preset.

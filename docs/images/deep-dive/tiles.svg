@@ -1,0 +1,192 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="1030" viewBox="0 0 840 1030" role="img" aria-labelledby="t d" font-family="Overpass, 'Segoe UI', Arial, Helvetica, sans-serif">
+<title id="t">Tiles: what is built near the car, what is drawn far away, what is saved on disk, and the GPU work while loading</title><desc id="d">Near the car the world is made of map tiles, one zoom-16 web map tile each: about 611 m across at the equator and 456 m in Wyoming. A 3 by 3 ring around the car is always built, two tiles at a time, and up to 3 tiles along the route are built ahead. How far ahead: speed times the larger of 5 s and twice the measured load time plus 4 s. Beyond the tiles a low landscape is drawn to 12 km, with photo layers at 13 km, 30 km at 10 m a pixel, and 90 km. On disk: a map cache of 5 GB by default (2, 5, 10 or 20), kept 30 days by default (7, 30, 90 days or forever); the least recently used files go first, photos before road and height data. While a place loads and nobody drives, the GPU runs Real-ESRGAN on the aerial photo in 128 pixel windows with 8 pixel overlap, turning 1024 pixels into 2048, about 0.9 to 1.4 s a photo on an RTX 2070 laptop; while driving it runs on the CPU so the frame keeps the GPU. Sources: OSDS tile manager, world streamer, regional terrain, saved places and neural detail code; times from the OSDS architecture notes.</desc>
+<style>@media (prefers-reduced-motion: no-preference){.ahead{animation:pu 1.6s ease-in-out infinite}@keyframes pu{50%{opacity:.35}}}</style>
+<rect width="840" height="1030" rx="16" fill="#1B2128"/>
+<text x="28" y="46" font-size="26" fill="#F4EFE4" font-weight="700" text-anchor="start">Tiles: near, far and saved</text>
+<text x="28" y="72" font-size="15" fill="#C6CDD3" font-weight="400" text-anchor="start">Detail grows as you get closer.</text>
+<rect x="720" y="22" width="92" height="34" rx="6" fill="#1F7A57" stroke="#F4EFE4" stroke-width="2"/>
+<text x="766" y="45" font-size="15" fill="#F4EFE4" font-weight="700" text-anchor="middle">Layer 2</text>
+<rect x="28" y="90" width="470" height="470" rx="12" fill="#28313A"/>
+<rect x="76" y="120" width="72" height="72" rx="4" fill="#222A32"/>
+<rect x="152" y="120" width="72" height="72" rx="4" fill="#222A32"/>
+<rect x="228" y="120" width="72" height="72" rx="4" fill="#6B5A2A" class="ahead"/>
+<rect x="304" y="120" width="72" height="72" rx="4" fill="#222A32"/>
+<rect x="380" y="120" width="72" height="72" rx="4" fill="#222A32"/>
+<rect x="76" y="196" width="72" height="72" rx="4" fill="#222A32"/>
+<rect x="152" y="196" width="72" height="72" rx="4" fill="#222A32"/>
+<rect x="228" y="196" width="72" height="72" rx="4" fill="#6B5A2A" class="ahead"/>
+<rect x="304" y="196" width="72" height="72" rx="4" fill="#222A32"/>
+<rect x="380" y="196" width="72" height="72" rx="4" fill="#222A32"/>
+<rect x="76" y="272" width="72" height="72" rx="4" fill="#222A32"/>
+<rect x="152" y="272" width="72" height="72" rx="4" fill="#3E6B58"/>
+<rect x="228" y="272" width="72" height="72" rx="4" fill="#3E6B58"/>
+<rect x="304" y="272" width="72" height="72" rx="4" fill="#3E6B58"/>
+<rect x="380" y="272" width="72" height="72" rx="4" fill="#222A32"/>
+<rect x="76" y="348" width="72" height="72" rx="4" fill="#222A32"/>
+<rect x="152" y="348" width="72" height="72" rx="4" fill="#3E6B58"/>
+<rect x="228" y="348" width="72" height="72" rx="4" fill="#3E6B58"/>
+<rect x="304" y="348" width="72" height="72" rx="4" fill="#3E6B58"/>
+<rect x="380" y="348" width="72" height="72" rx="4" fill="#222A32"/>
+<rect x="76" y="424" width="72" height="72" rx="4" fill="#222A32"/>
+<rect x="152" y="424" width="72" height="72" rx="4" fill="#3E6B58"/>
+<rect x="228" y="424" width="72" height="72" rx="4" fill="#3E6B58"/>
+<rect x="304" y="424" width="72" height="72" rx="4" fill="#3E6B58"/>
+<rect x="380" y="424" width="72" height="72" rx="4" fill="#222A32"/>
+<pattern id="hz" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V8" stroke="#8CC0F2" stroke-width="2" opacity=".5"/></pattern>
+<path d="M264.0 498 L264.0 118" stroke="#4A525B" stroke-width="16" fill="none"/>
+<path d="M264.0 498 L264.0 118" stroke="#F5B53F" stroke-width="2" fill="none" stroke-dasharray="10 12"/>
+<rect x="255.0" y="368.0" width="18" height="32" rx="6" fill="#C8553D" stroke="#F4EFE4" stroke-width="2"/>
+<path d="M264.0 360.0 L264.0 324.0 M257.0 334.0 L264.0 322.0 L271.0 334.0" stroke="#F4EFE4" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M76 510 L148 510" stroke="#C6CDD3" stroke-width="2" fill="none"/>
+<text x="112.0" y="528" font-size="13.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">one tile</text>
+<text x="48" y="118" font-size="1" fill="#F4EFE4" font-weight="400" text-anchor="start"></text>
+<rect x="516" y="90" width="296" height="470" rx="12" fill="#28313A"/>
+<rect x="534" y="108" width="22" height="22" rx="4" fill="#3E6B58"/>
+<text x="568" y="124" font-size="14.5" fill="#F4EFE4" font-weight="700" text-anchor="start">Built: 3 x 3 around the car</text>
+<text x="568" y="143" font-size="13.5" fill="#C6CDD3" font-weight="400" text-anchor="start">2 tiles build at once</text>
+<rect x="534" y="164" width="22" height="22" rx="4" fill="#6B5A2A"/>
+<text x="568" y="180" font-size="14.5" fill="#F4EFE4" font-weight="700" text-anchor="start">Next: up to 3 along the route</text>
+<text x="568" y="199" font-size="13.5" fill="#C6CDD3" font-weight="400" text-anchor="start">ready before you get there</text>
+<rect x="534" y="220" width="22" height="22" rx="4" fill="#222A32"/>
+<text x="568" y="236" font-size="14.5" fill="#F4EFE4" font-weight="700" text-anchor="start">Not built yet</text>
+<text x="568" y="255" font-size="13.5" fill="#C6CDD3" font-weight="400" text-anchor="start">the far landscape covers it</text>
+<path d="M534 284 L794 284" stroke="#3A444E" stroke-width="1.5" fill="none"/>
+<text x="534" y="308" font-size="16" fill="#F5B53F" font-weight="700" text-anchor="start">One tile</text>
+<text x="534" y="330" font-size="14" fill="#C6CDD3" font-weight="400" text-anchor="start">a zoom-16 web map tile:</text>
+<text x="534" y="350" font-size="14" fill="#F4EFE4" font-weight="400" text-anchor="start">611 m at the equator,</text>
+<text x="534" y="370" font-size="14" fill="#F4EFE4" font-weight="400" text-anchor="start">456 m in Wyoming</text>
+<text x="534" y="404" font-size="16" fill="#F5B53F" font-weight="700" text-anchor="start">How far ahead</text>
+<text x="534" y="426" font-size="14" fill="#C6CDD3" font-weight="400" text-anchor="start">speed x the larger of</text>
+<text x="534" y="446" font-size="14" fill="#F4EFE4" font-weight="400" text-anchor="start">5 s and (2 x load time + 4 s)</text>
+<text x="534" y="470" font-size="14" fill="#C6CDD3" font-weight="400" text-anchor="start">At 80 mph with 8 s loads:</text>
+<text x="534" y="490" font-size="14" fill="#F4EFE4" font-weight="700" text-anchor="start">20 s ahead, about 720 m</text>
+<rect x="28" y="580" width="784" height="170" rx="12" fill="#28313A"/>
+<text x="48" y="610" font-size="17" fill="#F4EFE4" font-weight="700" text-anchor="start">Far away: one low landscape, photo layers by distance</text>
+<rect x="70.0" y="656" width="161.09173294231806" height="32" rx="4" fill="#3E6B58"/>
+<text x="150.54586647115903" y="677" font-size="13.5" fill="#F4EFE4" font-weight="700" text-anchor="middle">tiles</text>
+<rect x="233.09173294231806" y="656" width="274.26536817705244" height="32" rx="4" fill="#55606A"/>
+<text x="369.2244170308443" y="677" font-size="13.5" fill="#F4EFE4" font-weight="700" text-anchor="middle">landscape mesh to 12 km</text>
+<path d="M70.0 702 L517.6497253529969 702" stroke="#8CC0F2" stroke-width="3" fill="none" opacity=".0"/>
+<path d="M70.0 702 L625.1821530953847 702" stroke="#8CC0F2" stroke-width="3" fill="none" opacity=".0"/>
+<path d="M70.0 702 L766.4517802027622 702" stroke="#8CC0F2" stroke-width="3" fill="none" opacity=".0"/>
+<path d="M517.6497253529969 650 L517.6497253529969 698" stroke="#8CC0F2" stroke-width="2.5" fill="none"/>
+<text x="517.6497253529969" y="716" font-size="13.5" fill="#8CC0F2" font-weight="700" text-anchor="middle">13 km</text>
+<path d="M625.1821530953847 650 L625.1821530953847 698" stroke="#8CC0F2" stroke-width="2.5" fill="none"/>
+<text x="625.1821530953847" y="716" font-size="13.5" fill="#8CC0F2" font-weight="700" text-anchor="middle">30 km</text>
+<path d="M766.4517802027622 650 L766.4517802027622 698" stroke="#8CC0F2" stroke-width="2.5" fill="none"/>
+<text x="766.4517802027622" y="716" font-size="13.5" fill="#8CC0F2" font-weight="700" text-anchor="middle">90 km</text>
+<text x="625.1821530953847" y="642" font-size="13" fill="#C6CDD3" font-weight="400" text-anchor="middle">photo layers end at</text>
+<text x="70" y="736" font-size="13" fill="#C6CDD3" font-weight="400" text-anchor="start">car</text>
+<text x="780" y="736" font-size="13" fill="#C6CDD3" font-weight="400" text-anchor="end">distance, log scale</text>
+<rect x="28" y="770" width="384" height="210" rx="12" fill="#28313A"/>
+<text x="48" y="800" font-size="17" fill="#F4EFE4" font-weight="700" text-anchor="start">Saved on your disk</text>
+<rect x="50.0" y="818" width="82.0" height="34" rx="6" fill="#3A444E"/>
+<text x="91.0" y="841" font-size="15" fill="#F4EFE4" font-weight="700" text-anchor="middle">2 GB</text>
+<rect x="136.0" y="818" width="82.0" height="34" rx="6" fill="#F5B53F"/>
+<text x="177.0" y="841" font-size="15" fill="#1B2128" font-weight="700" text-anchor="middle">5 GB</text>
+<rect x="222.0" y="818" width="82.0" height="34" rx="6" fill="#3A444E"/>
+<text x="263.0" y="841" font-size="15" fill="#F4EFE4" font-weight="700" text-anchor="middle">10 GB</text>
+<rect x="308.0" y="818" width="82.0" height="34" rx="6" fill="#3A444E"/>
+<text x="349.0" y="841" font-size="15" fill="#F4EFE4" font-weight="700" text-anchor="middle">20 GB</text>
+<text x="48" y="874" font-size="13.5" fill="#C6CDD3" font-weight="400" text-anchor="start">size limit (5 GB unless you change it)</text>
+<rect x="50.0" y="886" width="82.0" height="34" rx="6" fill="#3A444E"/>
+<text x="91.0" y="909" font-size="15" fill="#F4EFE4" font-weight="700" text-anchor="middle">7 d</text>
+<rect x="136.0" y="886" width="82.0" height="34" rx="6" fill="#F5B53F"/>
+<text x="177.0" y="909" font-size="15" fill="#1B2128" font-weight="700" text-anchor="middle">30 d</text>
+<rect x="222.0" y="886" width="82.0" height="34" rx="6" fill="#3A444E"/>
+<text x="263.0" y="909" font-size="15" fill="#F4EFE4" font-weight="700" text-anchor="middle">90 d</text>
+<rect x="308.0" y="886" width="82.0" height="34" rx="6" fill="#3A444E"/>
+<text x="349.0" y="909" font-size="15" fill="#F4EFE4" font-weight="700" text-anchor="middle">always</text>
+<text x="48" y="942" font-size="13.5" fill="#C6CDD3" font-weight="400" text-anchor="start">kept for (30 days unless you change it)</text>
+<text x="48" y="964" font-size="13.5" fill="#F4EFE4" font-weight="400" text-anchor="start">Full? Oldest-used goes first; photos before roads.</text>
+<rect x="428" y="770" width="384" height="210" rx="12" fill="#28313A"/>
+<text x="448" y="800" font-size="17" fill="#F4EFE4" font-weight="700" text-anchor="start">GPU work while a place loads</text>
+<rect x="448" y="820" width="20" height="20" rx="2" fill="#4E5B4C"/>
+<rect x="470" y="820" width="20" height="20" rx="2" fill="#5D6B5A"/>
+<rect x="492" y="820" width="20" height="20" rx="2" fill="#4E5B4C"/>
+<rect x="514" y="820" width="20" height="20" rx="2" fill="#5D6B5A"/>
+<rect x="448" y="842" width="20" height="20" rx="2" fill="#5D6B5A"/>
+<rect x="470" y="842" width="20" height="20" rx="2" fill="#4E5B4C"/>
+<rect x="492" y="842" width="20" height="20" rx="2" fill="#5D6B5A"/>
+<rect x="514" y="842" width="20" height="20" rx="2" fill="#4E5B4C"/>
+<rect x="448" y="864" width="20" height="20" rx="2" fill="#4E5B4C"/>
+<rect x="470" y="864" width="20" height="20" rx="2" fill="#5D6B5A"/>
+<rect x="492" y="864" width="20" height="20" rx="2" fill="#4E5B4C"/>
+<rect x="514" y="864" width="20" height="20" rx="2" fill="#5D6B5A"/>
+<rect x="448" y="886" width="20" height="20" rx="2" fill="#5D6B5A"/>
+<rect x="470" y="886" width="20" height="20" rx="2" fill="#4E5B4C"/>
+<rect x="492" y="886" width="20" height="20" rx="2" fill="#5D6B5A"/>
+<rect x="514" y="886" width="20" height="20" rx="2" fill="#4E5B4C"/>
+<rect x="470" y="842" width="22" height="22" fill="none" stroke="#F5B53F" stroke-width="3"/>
+<text x="492" y="928" font-size="13.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">1024 px</text>
+<path d="M552 864 L598 864 M588 856 L598 864 L588 872" stroke="#F5B53F" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="575" y="892" font-size="14" fill="#F5B53F" font-weight="700" text-anchor="middle">AI</text>
+<rect x="610" y="816" width="11" height="11" rx="1" fill="#55634F"/>
+<rect x="622" y="816" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="634" y="816" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="646" y="816" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="658" y="816" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="670" y="816" width="11" height="11" rx="1" fill="#55634F"/>
+<rect x="682" y="816" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="694" y="816" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="610" y="828" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="622" y="828" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="634" y="828" width="11" height="11" rx="1" fill="#55634F"/>
+<rect x="646" y="828" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="658" y="828" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="670" y="828" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="682" y="828" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="694" y="828" width="11" height="11" rx="1" fill="#55634F"/>
+<rect x="610" y="840" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="622" y="840" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="634" y="840" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="646" y="840" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="658" y="840" width="11" height="11" rx="1" fill="#55634F"/>
+<rect x="670" y="840" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="682" y="840" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="694" y="840" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="610" y="852" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="622" y="852" width="11" height="11" rx="1" fill="#55634F"/>
+<rect x="634" y="852" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="646" y="852" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="658" y="852" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="670" y="852" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="682" y="852" width="11" height="11" rx="1" fill="#55634F"/>
+<rect x="694" y="852" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="610" y="864" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="622" y="864" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="634" y="864" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="646" y="864" width="11" height="11" rx="1" fill="#55634F"/>
+<rect x="658" y="864" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="670" y="864" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="682" y="864" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="694" y="864" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="610" y="876" width="11" height="11" rx="1" fill="#55634F"/>
+<rect x="622" y="876" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="634" y="876" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="646" y="876" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="658" y="876" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="670" y="876" width="11" height="11" rx="1" fill="#55634F"/>
+<rect x="682" y="876" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="694" y="876" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="610" y="888" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="622" y="888" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="634" y="888" width="11" height="11" rx="1" fill="#55634F"/>
+<rect x="646" y="888" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="658" y="888" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="670" y="888" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="682" y="888" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="694" y="888" width="11" height="11" rx="1" fill="#55634F"/>
+<rect x="610" y="900" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="622" y="900" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="634" y="900" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="646" y="900" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="658" y="900" width="11" height="11" rx="1" fill="#55634F"/>
+<rect x="670" y="900" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="682" y="900" width="11" height="11" rx="1" fill="#6A7A66"/>
+<rect x="694" y="900" width="11" height="11" rx="1" fill="#6A7A66"/>
+<text x="658" y="928" font-size="13.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">2048 px</text>
+<text x="448" y="948" font-size="13.5" fill="#F4EFE4" font-weight="400" text-anchor="start">128 px windows, 8 px overlap; 0.9-1.4 s a photo.</text>
+<text x="448" y="967" font-size="13.5" fill="#C6CDD3" font-weight="400" text-anchor="start">While you drive it moves to the CPU.</text>
+<text x="28" y="1012" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="start">Sources: OSDS tile, streamer, terrain, cache and AI code; times: RTX 2070 laptop. 80 mph: worked from the formula.</text>
+</svg>

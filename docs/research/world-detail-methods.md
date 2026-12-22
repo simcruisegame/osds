@@ -2,7 +2,7 @@
 
 The project owner asked for new and original methods to add detail to the world efficiently: textures, meshing, depth from grid or street imagery, and other new ideas. This note lists 15 methods, ranks them by the realism they add for each millisecond of GPU time on the 28 W laptop GPU, and reports two prototypes that we built and measured.
 
-Read with: [detail-engine.md](detail-engine.md) (the Godot-era texture plan), [real-world-detail.md](real-world-detail.md), [domain-ideas.md](domain-ideas.md), [../team/research/lighting-tech.md](../team/research/lighting-tech.md) and the player-first roadmap ([../plan/player-first-roadmap.md](../plan/player-first-roadmap.md)).
+Read with: [detail-engine.md](detail-engine.md) (the Godot-era texture plan), [real-world-detail.md](real-world-detail.md), [domain-ideas.md](domain-ideas.md), [../team/research/lighting-tech.md](../team/research/lighting-tech.md) and the player-first roadmap ([../plan/player-first-roadmap.md](../archive/player-first-roadmap.md)).
 
 ## The rules that shape the list
 

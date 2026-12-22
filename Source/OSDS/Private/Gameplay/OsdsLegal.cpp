@@ -46,7 +46,7 @@ namespace OsdsLegal
 			TEXT("Prototype: mudkipz321\n")
 			TEXT("GT1: Exotic"));
 		Add(EIcon::Map, TEXT("Map, hills and photos"), TEXT("\u00A9 OpenStreetMap contributors"),
-			TEXT("Map data \u00A9 OpenStreetMap contributors, under the ODbL: openstreetmap.org/copyright. Tiles by OpenFreeMap \u00A9 OpenMapTiles. Search by Photon (komoot). Buildings also from the Overture Maps Foundation.\n\n")
+			TEXT("Map data \u00A9 OpenStreetMap contributors, under the ODbL: openstreetmap.org/copyright. Tiles by OpenFreeMap \u00A9 OpenMapTiles. Search by Photon (komoot). Buildings and parking lots also from the Overture Maps Foundation, with Microsoft, Esri Community Maps contributors (CC BY 4.0), Google and USGS.\n\n")
 			TEXT("Elevation and aerial photos: USGS, USDA and Mapzen. Tree heights: WRI and Meta, source imagery \u00A9 2016 Vantor, CC BY 4.0, changed. Climate map: Beck et al. 2023, CC BY 4.0, changed. Place photos: Wikimedia Commons, each by its author."));
 		// The states, counties and cities whose photographs are drawn on the ground: out of data/imagery/sources.json, so
 		// a new source is credited by its own row.
@@ -56,7 +56,7 @@ namespace OsdsLegal
 		Add(EIcon::Lights, TEXT("Weather"), TEXT("Open-Meteo and NOAA"),
 			TEXT("Weather data by Open-Meteo.com, CC BY 4.0. Airport weather and tides by NOAA."));
 		Add(EIcon::Route, TEXT("Street and roadside art"), TEXT("CARLA, Poly Haven and more"),
-			TEXT("Trees, plants, rails, signs of road work and street objects: the CARLA Team, Computer Vision Center, Barcelona (carla.org), CC BY 4.0, some changed by OSDS.\n\n")
+			TEXT("Trees, plants, rails, fences, road work, street objects and wall textures: the CARLA Team, Computer Vision Center, Barcelona (carla.org), CC BY 4.0 (creativecommons.org/licenses/by/4.0), changed by OSDS.\n\n")
 			TEXT("Textures, sky and yard objects: Poly Haven and ambientCG, CC0. Street oak: Innerscene, CC0. Building fronts: Scouser, CC0. Leaves: paramecij, CC0."));
 		Add(EIcon::Wrench, TEXT("Engine, tools and fonts"), TEXT("Unreal Engine, AMD FSR, Overpass"),
 			TEXT("Made with Unreal\u00AE Engine. Unreal\u00AE is a trademark or registered trademark of Epic Games, Inc.\n\n")

@@ -2,28 +2,23 @@
 
 The short version of each release, newest first. Every release has full notes in [docs/release/notes/](docs/release/notes/). OSDS was called SimCruise up to 2.0.3 and Sunday Driver up to 1.0.8 ([history](docs/history.md)).
 
-## 4.3.0 (2026-12-21, prerelease)
+## 4.3.0 (2026-12-22)
 
-**New race rules, more detailed tracks, and tyres that feel the road.**
+**One clean road surface, rivals that race you, and busier streets.**
 
-- Race lengths, stages, overtime, cautions and safety cars.
-- Updated Bristol banking, mapped grandstands and more detailed track grounds.
-- Race car fuel use, brake heat, ride-height effects and oval setups.
-- More surface types, wet grip, track rubber and new tyre sounds.
-- Close ground detail and wear from the Brush of God.
-- CARLA street furniture and fences placed using map data.
-- Optional AMD FSR frame generation, and AMD FSR as a choice of upscaler in the graphics settings.
-- A race reset waits for a gap, then puts your car on the inside edge of the track. Starting a race over asks you first.
-- Race messages are short and take turns, so you can read each one.
-- Races have plain style names, such as Stock car, and lengths shown as a share of the full race.
-- Far fewer toy houses among downtown shops, and brick walls keep brick colours.
-- A double yellow line at the bottom of the banking at Daytona and Talladega only.
-- Ultra graphics ask less of your graphics card: they now use the light quality of High.
-- Best laps and ghosts belong to the car physics they were driven on. Older ones stay in the list, marked older, and a lap in a race never becomes your best lap.
-- The four famous roads have a clock, your best time in each car and a ghost of it. Kept on your PC only.
-- Ten-minute race: one choice on the start screen puts you among 12 stock cars for 32 laps at Bristol.
-- Birds by day and crickets on warm nights, all made by code. They are soft: best heard when you stop and use an outside view.
-- A credits page in the menu that names the people and sources behind the game's data and art.
+- **Roads and tracks:** roads, pit lanes and tracks join into one surface. Start lines corrected at nine ovals, mapped stands, more surface types, wet grip and track rubber.
+- **Ten-minute race:** one choice on the start screen puts you among 12 stock cars for 32 laps at Bristol.
+- **Racing:** rivals that plan with their own car and pass at any speed, race lengths, stages, overtime, cautions and safety cars, and a reset that waits for a gap.
+- **Best times:** the four famous roads have a clock and a ghost. Best laps belong to the car physics they were driven on; older ones stay, marked older.
+- **Streets:** racks, bins, benches and bus stops on the sidewalks, far fewer toy houses downtown, and brick walls in brick colours.
+- **Sharper ground** from free state, county and city photos, where there are some.
+- **Sound:** new tyre sounds, birds by day and crickets on warm nights, all made by code.
+- **Look and speed:** wear on roads and walls, softer thin fences, a lighter Ultra, and AMD FSR as a choice of upscaler. Frame generation is there too, off by default.
+- **Menus:** a Credits and legal page, short race messages that take turns, and hints for the device you use.
+
+**Known issues** — The picture can freeze for a moment when a drive starts. Steps are left in the road surface of some ovals.
+
+From 4.3 on there is one release each quarter. Every pull request that benefits everyone is welcome.
 
 [Full notes](docs/release/notes/4.3.0.md)
 
