@@ -9,13 +9,18 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsFilmGrabTest, "OSDS.Gameplay.Film.GrabOnly
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 bool FOsdsFilmGrabTest::RunTest(const FString&)
 {
-	// A minimized window's back buffer is 8 x 8: a 1920 x 1080 grab ran past it and crashed the RHI thread (2026-12-21).
+	// The copy never leaves the texture it reads (it did: 1408x858 and 8x8 back buffers against 1920x1080, 2026-12-21),
+	// and every picture of a shot has one size.
 	const FIntPoint Shot(1920, 1080);
-	TestTrue(TEXT("the window at the shot's size: grab"), FOsdsFilmCamera::CanGrab(Shot, FIntPoint(1920, 1080)));
-	TestTrue(TEXT("a bigger window: grab"), FOsdsFilmCamera::CanGrab(Shot, FIntPoint(2560, 1440)));
-	TestFalse(TEXT("minimized (8 x 8): hold"), FOsdsFilmCamera::CanGrab(Shot, FIntPoint(8, 8)));
-	TestFalse(TEXT("resized smaller (1408 x 719): hold"), FOsdsFilmCamera::CanGrab(Shot, FIntPoint(1408, 719)));
-	TestFalse(TEXT("no viewport: hold"), FOsdsFilmCamera::CanGrab(Shot, FIntPoint::ZeroValue));
+	for (const FIntPoint& Real : { FIntPoint(1920, 1080), FIntPoint(2560, 1440), FIntPoint(1921, 1081), FIntPoint(1408, 858), FIntPoint(1920, 858), FIntPoint(1408, 1440), FIntPoint(8, 8), FIntPoint::ZeroValue })
+	{
+		const FIntRect Rect = FOsdsFilmCamera::GrabRect(Shot, Real);
+		const bool bFits = Real.X >= Shot.X && Real.Y >= Shot.Y;
+		const FString What = FString::Printf(TEXT("a %dx%d back buffer"), Real.X, Real.Y);
+		TestTrue(What + TEXT(": the shot's size or nothing"), Rect.Size() == (bFits ? Shot : FIntPoint::ZeroValue));
+		TestTrue(What + TEXT(": inside the texture"), Rect.Min.X >= 0 && Rect.Min.Y >= 0 && Rect.Max.X <= Real.X && Rect.Max.Y <= Real.Y);
+	}
+	TestTrue(TEXT("a shot begun minimized takes nothing"), FOsdsFilmCamera::GrabRect(FIntPoint(8, 8), FIntPoint(8, 8)).IsEmpty());
 	return true;
 }
 

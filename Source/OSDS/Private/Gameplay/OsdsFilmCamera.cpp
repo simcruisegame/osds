@@ -10,30 +10,67 @@
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "Gameplay/OsdsDriveTest.h"
+#include "ImageCore.h"
+#include "ImageUtils.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "RenderingThread.h"
+#include "RHICommandList.h"
 #include "UnrealClient.h"
 #include "Vehicle/OsdsVehicle.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsFilm, Log, All);
 
 static double GFilmClockS = -1.0e6;
-// Frames still to grab while the dump is held (the window minimized or smaller than at the start).
-static int32 GFilmHeldFrames = 0;
+// Pictures still to take, pictures taken, and the picture's size: the window's when the shot began.
+static int32 GFilmFramesLeft = 0;
+static int32 GFilmFrames = 0;
 static FIntPoint GFilmSize = FIntPoint::ZeroValue;
+static bool GFilmHeld = false;
+static FDelegateHandle GFilmGrab;
 
-bool FOsdsFilmCamera::CanGrab(const FIntPoint& Wanted, const FIntPoint& Now)
+FIntRect FOsdsFilmCamera::GrabRect(const FIntPoint& Shot, const FIntPoint& Texture)
 {
-	// The movie dump copies a fixed region of the back buffer each frame; when the window is minimized the back
-	// buffer shrinks to 8 x 8 and the copy runs past it (D3D12 assert, RHIThread crash, 2026-12-21). Hold the
-	// grab until the window is back at the size the shot began with.
-	return Now.X >= Wanted.X && Now.Y >= Wanted.Y && Now.X > 8 && Now.Y > 8;
+	if (Shot.X <= 8 || Shot.Y <= 8 || Texture.X < Shot.X || Texture.Y < Shot.Y) return FIntRect();
+	const FIntPoint Min = (Texture - Shot) / 2;
+	return FIntRect(Min, Min + Shot);
 }
 
-static FIntPoint FilmViewportSize()
+/**
+ * One picture of the frame just drawn. The engine's own movie dump (GIsDumpingMovie) copies the size the game thread
+ * thinks the window has; the window can already be smaller on the render thread, and the copy then runs past the back
+ * buffer (D3D12 CopyBox assert, 2026-12-21: 1408x858 against 1920x1080). Here the size is read from the texture itself,
+ * on the render thread, in the command that copies it.
+ */
+static void GrabFilmFrame(FViewport* Viewport)
 {
-	return GEngine && GEngine->GameViewport && GEngine->GameViewport->Viewport ? GEngine->GameViewport->Viewport->GetSizeXY() : FIntPoint::ZeroValue;
+	if (GFilmFramesLeft <= 0 || !Viewport || !GEngine || !GEngine->GameViewport || Viewport != GEngine->GameViewport->Viewport) return;
+	TArray<FColor> Pixels;
+	FIntPoint Real = FIntPoint::ZeroValue;
+	ENQUEUE_RENDER_COMMAND(OsdsFilmGrab)([Viewport, &Pixels, &Real, Shot = GFilmSize](FRHICommandListImmediate& RHICmdList)
+	{
+		FRHITexture* Texture = Viewport->GetShaderResourceTexture();
+		if (!Texture) return;
+		Real = Texture->GetDesc().Extent;
+		const FIntRect Rect = FOsdsFilmCamera::GrabRect(Shot, Real);
+		if (!Rect.IsEmpty()) RHICmdList.ReadSurfaceData(Texture, Rect, Pixels, FReadSurfaceDataFlags());
+	});
+	FlushRenderingCommands();
+	const bool bGot = !Pixels.IsEmpty() && Pixels.Num() == GFilmSize.X * GFilmSize.Y;
+	if (bGot == GFilmHeld)
+	{
+		GFilmHeld = !bGot;
+		if (bGot) UE_LOG(LogOsdsFilm, Display, TEXT("FILM RESUMED: %d frames"), GFilmFramesLeft);
+		else UE_LOG(LogOsdsFilm, Warning, TEXT("FILM HELD: the window is %dx%d, the shot began at %dx%d (minimized?); %d frames wait"), Real.X, Real.Y, GFilmSize.X, GFilmSize.Y, GFilmFramesLeft);
+	}
+	if (!bGot) return;
+	for (FColor& Pixel : Pixels) Pixel.A = 255;
+	const FString File = FPaths::Combine(FPaths::ScreenShotDir(), FString::Printf(TEXT("MovieFrame%05d.png"), GFilmFrames));
+	if (!FImageUtils::SaveImageByExtension(*File, FImageView(Pixels.GetData(), GFilmSize.X, GFilmSize.Y))) UE_LOG(LogOsdsFilm, Error, TEXT("FILM picture not written: %s"), *File);
+	++GFilmFrames;
+	--GFilmFramesLeft;
 }
 
 double FOsdsFilmCamera::ClockS() { return GFilmClockS; }
@@ -104,33 +141,20 @@ void FOsdsFilmCamera::Record(double SpeedMps, double Dt, bool bReady)
 		bNewShot = true;
 		FApp::SetUseFixedTimeStep(true);
 		FApp::SetFixedDeltaTime(1.0 / 60.0);
-		GIsDumpingMovie = FMath::RoundToInt32(ForS * 60.0);
-		GFilmHeldFrames = 0;
-		GFilmSize = FilmViewportSize();
-		UE_LOG(LogOsdsFilm, Display, TEXT("FILM START %d frames"), GIsDumpingMovie);
+		GFilmFramesLeft = FMath::RoundToInt32(ForS * 60.0);
+		GFilmFrames = 0;
+		GFilmHeld = false;
+		GFilmSize = GEngine && GEngine->GameViewport && GEngine->GameViewport->Viewport ? GEngine->GameViewport->Viewport->GetSizeXY() : FIntPoint::ZeroValue;
+		GAreScreenMessagesEnabled = false;
+		GFilmGrab = UGameViewportClient::OnViewportRendered().AddStatic(&GrabFilmFrame);
+		UE_LOG(LogOsdsFilm, Display, TEXT("FILM START %d frames of %dx%d"), GFilmFramesLeft, GFilmSize.X, GFilmSize.Y);
 		// -OsdsFilmPerf: the GPU's time over the shot itself (an OsdsPerf line), for an A/B of what is in view.
 		if (FParse::Param(FCommandLine::Get(), TEXT("OsdsFilmPerf"))) FOsdsPerfSampler::Start(TEXT("film"), static_cast<float>(FMath::Max(ForS - 0.2, 0.5)));
 	}
-	else if (bRecording && (GIsDumpingMovie > 0 || GFilmHeldFrames > 0))
-	{
-		const FIntPoint Now = FilmViewportSize();
-		const bool bCan = CanGrab(GFilmSize, Now);
-		if (!bCan && GIsDumpingMovie > 0)
-		{
-			GFilmHeldFrames = GIsDumpingMovie;
-			GIsDumpingMovie = 0;
-			UE_LOG(LogOsdsFilm, Warning, TEXT("FILM HELD: the window is %dx%d, the shot began at %dx%d (minimized?); %d frames wait"), Now.X, Now.Y, GFilmSize.X, GFilmSize.Y, GFilmHeldFrames);
-		}
-		else if (bCan && GFilmHeldFrames > 0)
-		{
-			GIsDumpingMovie = GFilmHeldFrames;
-			GFilmHeldFrames = 0;
-			UE_LOG(LogOsdsFilm, Display, TEXT("FILM RESUMED: %d frames"), GIsDumpingMovie);
-		}
-	}
-	else if (bRecording && GIsDumpingMovie == 0)
+	else if (bRecording && GFilmFramesLeft == 0)
 	{
 		UE_LOG(LogOsdsFilm, Display, TEXT("FILM DONE"));
+		UGameViewportClient::OnViewportRendered().Remove(GFilmGrab);
 		ForS = 0.0;
 		FPlatformMisc::RequestExit(false, TEXT("OsdsFilm"));
 	}
