@@ -22,6 +22,7 @@ The short version of each release, newest first. Every release has full notes in
 - Best laps and ghosts belong to the car physics they were driven on. Older ones stay in the list, marked older, and a lap in a race never becomes your best lap.
 - The four famous roads have a clock, your best time in each car and a ghost of it. Kept on your PC only.
 - Ten-minute race: one choice on the start screen puts you among 12 stock cars for 32 laps at Bristol.
+- Birds by day and crickets on warm nights, all made by code. They are soft: best heard when you stop and use an outside view.
 - A credits page in the menu that names the people and sources behind the game's data and art.
 
 [Full notes](docs/release/notes/4.3.0.md)

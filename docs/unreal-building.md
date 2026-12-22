@@ -159,6 +159,7 @@ Each is on at 1 and off at 0, unless the table says otherwise.
 | `osds.Audio.PassBy` | Other cars are heard on their tires and in the air. |
 | `osds.Audio.WetRoad` | A wet road hisses, and tires squeal less on it. |
 | `osds.Audio.BurnoutSqueal` | A wheel that spins while the car stands squeals. |
+| `osds.Audio.Nature` | Birds by day, crickets, katydids and frogs on warm nights, and wind in the leaves, by place, season and weather. The World volume covers it. |
 | `osds.Track.Card` | Race tracks read their Track card. Off: the rules only. This and the rows below take effect in tiles built afterwards. |
 | `osds.Track.Stands` (1; 2: the old blocks), `osds.Track.Crowd` (0.75) | Mapped grandstands, each run of one swept as one mesh (tiers, dark concourses, white fascia, suite glass, press level) with the crowd painted seat by seat on its rake in its own material; how full they are (0: empty stands). |
 | `osds.Track.Mapped` (1; 0: also by rule) | A venue only from what is mapped: no sheds taken for garages, no rails, run-off beds or pit-lane trucks by rule, no stand by the start where none is mapped, no roadside odds and ends. |
