@@ -8,8 +8,9 @@
   race with the same call as the start screen's row: the trip to the track and the change of car are part of the test.
 
   A race passes when the player's car takes the flag 9 to 12 minutes after the grid is placed (pace laps
-  included), every car of 12 finishes, no car had to be put back on the track because it stood still, and 95 %
-  of the frames took 33.3 ms or less. Cars put back because they were off the track are counted, not judged.
+  included), every car of 12 finishes, no car had to be put back on the track after it stood still (on the track,
+  past its edge or on its roof), and 95 % of the frames took 33.3 ms or less. Cars put back while they still
+  moved off the track are counted, not judged.
 
   Prints one line a race, one "ERROR <reason>" line per failure, the totals and the full log's path.
   Exit 0 passed, 1 failed, 2 no usable result.

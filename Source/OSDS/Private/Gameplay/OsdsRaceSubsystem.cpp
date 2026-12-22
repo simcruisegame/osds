@@ -1928,8 +1928,9 @@ void UOsdsRaceSubsystem::StepRaceCarReset(FRacer& R, double LineOff, bool bHeld,
 		PoseAt(PutS, bSafe ? InsideEdgeM() : 0.0, !bSafe, P, D);
 		if (PlaceCar(*Car, P, D, R.LastZCm, 6.0))
 		{
-			UE_LOG(LogOsdsRace, Display, TEXT("RACE %s put back on the track at %.0f m (%s)"), *R.Name, R.S, R.OffS > FOsdsSafeReset::OffDueS ? TEXT("off") : TEXT("stuck"));
-			++(R.OffS > FOsdsSafeReset::OffDueS ? OffResets : StuckResets);
+			const bool bStuck = FOsdsSafeReset::WasStuck(R.StuckS);
+			UE_LOG(LogOsdsRace, Display, TEXT("RACE %s put back on the track at %.0f m (%s)"), *R.Name, R.S, bStuck ? TEXT("stuck") : TEXT("off"));
+			++(bStuck ? StuckResets : OffResets);
 			R.StuckS = R.OffS = R.PastEdgeS = 0.0;
 			R.ResetWaitS = 0.0;
 			R.RejoinS = bSafe ? 0.0 : -1.0;
