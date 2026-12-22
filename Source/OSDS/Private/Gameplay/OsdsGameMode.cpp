@@ -45,6 +45,7 @@
 #include "World/OsdsWorldTile.h"
 #include "World/OsdsBridges.h"
 #include "World/OsdsGuardRails.h"
+#include "World/OsdsHitch.h"
 #include "World/OsdsRegionalTerrain.h"
 #include "World/OsdsSignals.h"
 #include "World/OsdsStartPick.h"
@@ -829,6 +830,7 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 	// none passes, the nearest-road rule as before.
 	auto PickStart = [&](const FString& Name, double RadiusM) -> bool
 	{
+		OSDS_HITCH_SCOPE("start pick");
 		bStartByNearestRoad = false;
 		FString WhyNone;
 		const TArray<FOsdsStartPose> Picks = Stream->FindStartCandidates(Name, StartCm, RadiusM, PreferredYaw, &WhyNone);
@@ -1045,10 +1047,16 @@ APawn* AOsdsGameMode::SpawnVehicleAt(AController* Player, const FVector& GroundC
 		{
 			return nullptr;
 		}
-		Vehicle->SetCarDefinition(Car);
-		Vehicle->FinishSpawning(Vehicle->BodyTransformForGroundPose(GroundCm + FVector(0.0, 0.0, SpawnLiftCm),
-			static_cast<float>(Heading.Yaw), GroundNormal));
-		Vehicle->AttachCarModel();
+		{
+			OSDS_HITCH_SCOPE("car spawn");
+			Vehicle->SetCarDefinition(Car);
+			Vehicle->FinishSpawning(Vehicle->BodyTransformForGroundPose(GroundCm + FVector(0.0, 0.0, SpawnLiftCm),
+				static_cast<float>(Heading.Yaw), GroundNormal));
+		}
+		{
+			OSDS_HITCH_SCOPE("car model");
+			Vehicle->AttachCarModel();
+		}
 		Pawn = Vehicle;
 	}
 	else if (PawnClass)
@@ -1059,6 +1067,7 @@ APawn* AOsdsGameMode::SpawnVehicleAt(AController* Player, const FVector& GroundC
 	}
 	if (Pawn)
 	{
+		OSDS_HITCH_SCOPE("car possess");
 		Player->SetControlRotation(Heading);
 		Player->Possess(Pawn);
 		FinishRestartPlayer(Player, Heading);

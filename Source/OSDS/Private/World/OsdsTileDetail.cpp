@@ -849,7 +849,7 @@ namespace OsdsTileDetail
 		FOsdsRoadHit Hit;
 		if (B.Roads.OvalApronAt(P, OvalZ, OvalW) && OvalW >= 0.999 && FMath::Abs(OvalZ - NearZ) < LevelM)
 		{
-			Out.Owner = OsdsTracks::InFromBottomEdge(*B.Roads.OvalFrame, P) < 0.0 ? EGroundOwner::Track : EGroundOwner::Pit;
+			Out.Owner = OsdsTracks::InFromBottomEdge(*B.Roads.GetOvalFrame(), P) < 0.0 ? EGroundOwner::Track : EGroundOwner::Pit;
 		}
 		else if (B.Roads.FindCarriageway(P, Hit, INDEX_NONE, 0.0, MIN_int32, NearZ, LevelM, LevelM))
 		{

@@ -75,8 +75,14 @@ static void GrabFilmFrame(FViewport* Viewport)
 	if (bGot == GFilmHeld)
 	{
 		GFilmHeld = !bGot;
-		if (bGot) UE_LOG(LogOsdsFilm, Display, TEXT("FILM RESUMED: %d frames"), GFilmFramesLeft);
-		else UE_LOG(LogOsdsFilm, Warning, TEXT("FILM HELD: the back buffer is %dx%d (minimized?); %d frames wait"), Real.X, Real.Y, GFilmFramesLeft);
+		if (bGot)
+		{
+			UE_LOG(LogOsdsFilm, Display, TEXT("FILM RESUMED: %d frames"), GFilmFramesLeft);
+		}
+		else
+		{
+			UE_LOG(LogOsdsFilm, Warning, TEXT("FILM HELD: the back buffer is %dx%d (minimized?); %d frames wait"), Real.X, Real.Y, GFilmFramesLeft);
+		}
 	}
 	if (!bGot) return;
 	GFilmWaitS = 0.0;
@@ -187,8 +193,14 @@ void FOsdsFilmCamera::Record(double SpeedMps, double Dt, bool bReady)
 		GFilmLookedAtS = NowS;
 		const bool bFailed = GFilmFramesLeft > 0 && GFilmWaitS > FilmMaxWaitS;
 		if (GFilmFramesLeft > 0 && !bFailed) return;
-		if (bFailed) UE_LOG(LogOsdsFilm, Error, TEXT("FILM FAILED: no picture for %.0f s (window minimized?); %d taken, %d missing"), GFilmWaitS, GFilmFrames, GFilmFramesLeft);
-		else UE_LOG(LogOsdsFilm, Display, TEXT("FILM DONE"));
+		if (bFailed)
+		{
+			UE_LOG(LogOsdsFilm, Error, TEXT("FILM FAILED: no picture for %.0f s (window minimized?); %d taken, %d missing"), GFilmWaitS, GFilmFrames, GFilmFramesLeft);
+		}
+		else
+		{
+			UE_LOG(LogOsdsFilm, Display, TEXT("FILM DONE"));
+		}
 		GFilmFramesLeft = 0;
 		UGameViewportClient::OnViewportRendered().Remove(GFilmGrab);
 		ForS = 0.0;

@@ -1121,8 +1121,14 @@ void AOsdsWorldStreamer::TickStreaming(float DeltaSeconds)
 				*OsdsTileName(TileId), *OsdsTileName(TileId + Step), Seam.Ends.Met, Seam.Ends.WorstStepM * 100.0, Seam.Ends.WorstP.X, Seam.Ends.WorstP.Y, Seam.Ends.WorstWidthM,
 				Seam.Alone, Seam.Over, Seam.WorstLooseM * 100.0, Seam.WorstLooseP.X, Seam.WorstLooseP.Y);
 			// The road docs' limit (paved_joins, max_step_m): no step over 2 cm.
-			if (Seam.WorstM() > 0.02) UE_LOG(LogOsdsWorld, Warning, TEXT("%s"), *Line);
-			else UE_LOG(LogOsdsWorld, Display, TEXT("%s"), *Line);
+			if (Seam.WorstM() > 0.02)
+			{
+				UE_LOG(LogOsdsWorld, Warning, TEXT("%s"), *Line);
+			}
+			else
+			{
+				UE_LOG(LogOsdsWorld, Display, TEXT("%s"), *Line);
+			}
 		}
 		if (B.Buildings > 0)
 		{

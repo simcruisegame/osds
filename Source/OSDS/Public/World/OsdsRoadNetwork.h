@@ -362,6 +362,9 @@ public:
 	static bool IsDrivableClass(const FString& Class);
 	static bool IsMajorClass(const FString& Class);
 
+	/** The banked oval this tile lies on, or null. Set wherever OvalApronAt answers true. */
+	const FOsdsTrackFrame* GetOvalFrame() const { return OvalFrame.Get(); }
+
 private:
 	bool FindCarriagewayAtHeight(const FVector2d& P, FOsdsRoadHit& OutHit, int32 ExcludeRibbon, double Margin, int32 MinRank,
 		double NearZ, double MaxDz, double MaxDzToDeck, TFunctionRef<TOptional<double>(const FOsdsRoadHit&)> HeightAt) const;
