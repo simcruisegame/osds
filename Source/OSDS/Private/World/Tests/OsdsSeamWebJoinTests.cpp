@@ -197,7 +197,7 @@ namespace OsdsWebJoinTest
 		TArray<TPair<IConsoleVariable*, int32>> Saved;
 		explicit FSwitches(int32 Web)
 		{
-			for (const TCHAR* Name : { TEXT("osds.World.SeamWeb"), TEXT("osds.World.SeamWeb.Pave"), TEXT("osds.World.SeamWeb.Paint"), TEXT("osds.World.SeamWeb.Mesh") })
+			for (const TCHAR* Name : { TEXT("osds.World.SeamWeb"), TEXT("osds.World.SeamWeb.Pave"), TEXT("osds.World.SeamWeb.Ground"), TEXT("osds.World.SeamWeb.Paint"), TEXT("osds.World.SeamWeb.Mesh") })
 			{
 				if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(Name))
 				{
