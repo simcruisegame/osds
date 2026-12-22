@@ -1,10 +1,19 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
+#include "Atlas/OsdsAtlasClient.h"
 #include "Atlas/OsdsHostPause.h"
 #include "Gameplay/OsdsLegal.h"
+#include "HAL/FileManager.h"
+#include "IImageWrapper.h"
+#include "IImageWrapperModule.h"
+#include "Live/OsdsNeuralDetail.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Modules/ModuleManager.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsStatePhotos.h"
+#include "World/OsdsTracks.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -69,7 +78,23 @@ bool FOsdsStatePhotosChoiceTest::RunTest(const FString&)
 	TestEqual(TEXT("Portland: the newer Oregon flight first"), FString::Join(ChosenAt(-122.6765, 45.523), TEXT(",")), FString(TEXT("or_2024,or_2022")));
 	TestEqual(TEXT("Moscow, Idaho: \"public data\" is no licence"), ChosenAt(-117.0, 46.732).Num(), 0);
 	TestEqual(TEXT("Denver's middle has none"), ChosenAt(-104.990, 39.739).Num(), 0);
-	TestEqual(TEXT("a source that is off is never asked"), ChosenAt(-82.600, 27.350).Num(), 0);
+	// A row that is off is never asked: not chosen anywhere in its area, and refused at the last gate before a request.
+	int32 Off = 0, AskedOff = 0;
+	for (int32 i = 0; i < Sources.Num(); ++i)
+	{
+		const FSource& Row = Sources[i];
+		if (Row.Off.IsEmpty()) continue;
+		++Off;
+		for (const double U : { 0.1, 0.5, 0.9 }) for (const double V : { 0.1, 0.5, 0.9 })
+		{
+			TestFalse(FString::Printf(TEXT("%s is off and not chosen"), *Row.Id), Choose(Sources, TileAt(FMath::Lerp(Row.West, Row.East, U), FMath::Lerp(Row.South, Row.North, V))).Contains(i));
+		}
+		bool bAgain = false, bFailed = false;
+		TestFalse(FString::Printf(TEXT("%s is off and may not be asked"), *Row.Id), MayAsk(Row));
+		FirstGood(Sources, { i }, [&AskedOff](const FSource&) { ++AskedOff; return EGot::Good; }, bAgain, bFailed);
+	}
+	TestTrue(TEXT("some rows are off"), Off > 0);
+	TestEqual(TEXT("and none of them was asked"), AskedOff, 0);
 
 	// The whole tile must lie in the area.
 	FSource Small = Sources[0];
@@ -199,6 +224,22 @@ bool FOsdsStatePhotosFallbackTest::RunTest(const FString&)
 	TestTrue(TEXT("an error with code 200"), Classify(S[0], 200, Text, false, false) == EGot::Failed);
 	TestTrue(TEXT("refused"), Classify(S[0], 200, Text, true, false) == EGot::Refused);
 	TestTrue(TEXT("not there"), Classify(S[0], 404, Text, false, false) == EGot::Missing);
+	// A 200 with a picture's first bytes is not yet a picture: cut short or of another size it is a failure, so the next source is asked.
+	IImageWrapperModule& Images = FModuleManager::LoadModuleChecked<IImageWrapperModule>(TEXT("ImageWrapper"));
+	const TArray<FColor> Pixels = Ground(256, FColor(78, 104, 62));
+	for (const EImageFormat Format : { EImageFormat::JPEG, EImageFormat::PNG })
+	{
+		const TSharedPtr<IImageWrapper> Image = Images.CreateImageWrapper(Format);
+		if (!TestTrue(TEXT("an encoder"), Image.IsValid() && Image->SetRaw(Pixels.GetData(), static_cast<int64>(Pixels.Num()) * 4, 256, 256, ERGBFormat::BGRA, 8))) return false;
+		const TArray64<uint8> Packed = Image->GetCompressed();
+		TArray<uint8> Body(Packed.GetData(), static_cast<int32>(Packed.Num()));
+		TestTrue(TEXT("a whole picture"), IsWhole(Body, 256));
+		TestFalse(TEXT("another size than was asked for"), IsWhole(Body, 512));
+		Body.SetNum(Body.Num() / 2);
+		TestTrue(TEXT("half of one looks like a picture"), Classify(S[0], 200, Body, false, false) == EGot::Good);
+		TestFalse(TEXT("but is not whole"), IsWhole(Body, 256));
+	}
+	TestFalse(TEXT("only the first bytes of one"), IsWhole(Jpeg, 256));
 	S[0].Access = EAccess::Tiles;
 	TestTrue(TEXT("a tile service that sends us elsewhere has no tile"), Classify(S[0], 200, Jpeg, false, true) == EGot::Missing);
 	return true;
@@ -270,6 +311,134 @@ bool FOsdsStatePhotosCreditsTest::RunTest(const FString&)
 	{
 		TestTrue(FString::Printf(TEXT("both say what we change: %s"), Change), Page.Contains(Change) && Note(All()[0]).Contains(Change));
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsStatePhotosInTimeTest, "OSDS.World.StatePhotos.InTime",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::EngineFilter)
+bool FOsdsStatePhotosInTimeTest::RunTest(const FString&)
+{
+	using namespace OsdsStatePhotos;
+	// A way as visits: three tiles at a tenth of a tile a second.
+	const TArray<FVisit> Way = Visits({ FVector2d(10.5, 20.5), FVector2d(12.5, 20.5) }, 0.1, 3.0);
+	TestTrue(TEXT("three tiles, the first at once"), Way.Num() == 3 && Way[0].Tile == FIntPoint(10, 20) && FMath::IsNearlyEqual(Way[0].In, 3.0) && Way[2].Tile == FIntPoint(12, 20));
+	if (Way.Num() == 3) TestTrue(TEXT("and when"), FMath::IsNearlyEqual(Way[1].In, 8.0, 0.5) && FMath::IsNearlyEqual(Way[1].Out, 18.0, 0.5) && FMath::IsNearlyEqual(Way[2].Out, 23.0, 0.01));
+
+	// A lap is followed the way the car faces, past the end of the list, and not from far away.
+	const TArray<FVector2d> Square = { { 0.5, 0.5 }, { 4.5, 0.5 }, { 4.5, 4.5 }, { 0.5, 4.5 } };
+	const TArray<FVector2d> On = LapAhead(Square, FVector2d(2.5, 0.6), FVector2d(1.0, 0.0)), Back = LapAhead(Square, FVector2d(2.5, 0.6), FVector2d(-1.0, 0.0));
+	TestTrue(TEXT("on round the lap"), On.Num() == 9 && On[0].Equals(FVector2d(2.5, 0.5), 1e-6) && On[1].Equals(Square[1]) && On[4].Equals(Square[0]));
+	TestTrue(TEXT("and the other way"), Back.Num() == 9 && Back[1].Equals(Square[0]) && Back[2].Equals(Square[3]));
+	TestEqual(TEXT("not from two tiles away"), LapAhead(Square, FVector2d(2.5, 2.5), FVector2d(1.0, 0.0)).Num(), 0);
+
+	auto Tile = [](int32 X, bool bMaySmall = false, bool bHasSmall = false) { FWaiting W; W.Tile = FIntPoint(X, 20); W.bMaySmall = bMaySmall; W.bHasSmall = bHasSmall; return W; };
+	const FVector2d Car(10.5, 20.5);
+	const TArray<FVisit> Ahead = { { FIntPoint(10, 20), 0.0, 6.0 }, { FIntPoint(11, 20), 6.0, 20.0 }, { FIntPoint(12, 20), 20.0, 34.0 }, { FIntPoint(18, 20), 90.0, 104.0 } };
+	TestEqual(TEXT("the tile the car leaves before the picture comes gives way to the one it gets to"), Next({ Tile(10), Tile(12), Tile(11) }, Ahead, Car, 3.0).Index, 2);
+	TestEqual(TEXT("the way ahead before a nearer tile beside it"), Next({ Tile(9), Tile(18) }, Ahead, Car, 3.0).Index, 1);
+	TestEqual(TEXT("beside the way: the nearest"), Next({ Tile(7), Tile(9) }, Ahead, Car, 4.0).Index, 1);
+	TestEqual(TEXT("and none far from it"), Next({ Tile(3) }, Ahead, Car, 3.0).Index, static_cast<int32>(INDEX_NONE));
+	FTurn Turn = Next({ Tile(11, true) }, Ahead, Car, 3.0);
+	TestTrue(TEXT("too late for the whole one: the small one first"), Turn.Index == 0 && Turn.bSmall);
+	Turn = Next({ Tile(12, true) }, Ahead, Car, 3.0);
+	TestTrue(TEXT("in time: the whole one at once"), Turn.Index == 0 && !Turn.bSmall);
+	FWaiting Slow = Tile(11, true);
+	Slow.Small = 12.0;
+	TestFalse(TEXT("a small one that is hardly sooner is not asked for"), Next({ Slow }, Ahead, Car, 3.0).bSmall);
+	Turn = Next({ Tile(11, true, true), Tile(9) }, Ahead, Car, 3.0);
+	TestEqual(TEXT("the whole one after a small one waits for the others"), Turn.Index, 1);
+	Turn = Next({ Tile(11, true, true) }, Ahead, Car, 3.0);
+	TestTrue(TEXT("and comes then"), Turn.Index == 0 && !Turn.bSmall);
+
+	// The pace is measured.
+	FSource S;
+	S.Id = TEXT("pace-") + FGuid::NewGuid().ToString();
+	TestTrue(TEXT("before the first answer"), Expect(S, false) == 15.0 && Expect(S, true) == 5.0);
+	for (int32 i = 0; i < 6; ++i) Took(S, false, 2.0);
+	TestTrue(TEXT("a quick server"), Expect(S, false) < 2.5 && Expect(S, true) == 5.0);
+
+	// Indianapolis, first visit, as the drive of 2026-12-21: 14 s a picture, two at once, the car sets off after 31 s and laps
+	// at 45 m/s. Every tile of the lap has its picture when the car gets there.
+	const FOsdsTrack* Track = OsdsTracks::Find(TEXT("indianapolis"));
+	if (!TestNotNull(TEXT("the track"), Track)) return false;
+	TArray<FVector2d> Course;
+	for (const FVector2d& P : Track->CourseLonLat) Course.Add(OsdsGeo::LonLatToTile(P.X, P.Y));
+	const FVector2d Start = OsdsGeo::LonLatToTile(Track->StartLon, Track->StartLat), South(0.0, 1.0);
+	const double TilesPerSecond = 45.0 / OsdsGeo::TileSizeMetres(Track->StartLat);
+	const TArray<FVisit> Lap = Visits(LapAhead(Course, Start, South), TilesPerSecond, 31.0);
+	TArray<FWaiting> Left;
+	for (const FVisit& V : Lap) if (!Left.ContainsByPredicate([&V](const FWaiting& W) { return W.Tile == V.Tile; })) { FWaiting W; W.Tile = V.Tile; W.Whole = 14.0; Left.Add(W); }
+	const int32 LapTiles = Left.Num();
+	TMap<FIntPoint, double> Here;
+	for (double Free[2] = { 0.0, 0.0 }; Left.Num() > 0; )
+	{
+		const int32 Place = Free[0] <= Free[1] ? 0 : 1;
+		const double Now = Free[Place];
+		TArray<FVisit> FromNow;
+		for (const FVisit& V : Lap) if (V.Out > Now) FromNow.Add({ V.Tile, V.In - Now, V.Out - Now });
+		const FTurn T = Next(Left, FromNow, Start, 3.0);
+		if (!TestTrue(TEXT("one to ask for"), Left.IsValidIndex(T.Index))) return false;
+		Free[Place] = Now + 14.0;
+		Here.Add(Left[T.Index].Tile, Free[Place]);
+		Left.RemoveAt(T.Index);
+	}
+	int32 Late = 0;
+	for (const auto& Pair : Here) Late += Pair.Value > Lap.FindByPredicate([&Pair](const FVisit& V) { return V.Tile == Pair.Key; })->In;
+	TestTrue(TEXT("a lap of many tiles"), LapTiles >= 8);
+	TestEqual(TEXT("none comes after the car"), Late, 0);
+	return true;
+}
+
+// A picture of an earlier visit is drawn at once, even while its server may not be asked (which also keeps this test off the network).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsStatePhotosKeptTest, "OSDS.World.StatePhotos.Kept",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::EngineFilter)
+bool FOsdsStatePhotosKeptTest::RunTest(const FString&)
+{
+	using namespace OsdsStatePhotos;
+	using namespace OsdsStatePhotosTests;
+	if (!IsOn() || All().IsEmpty()) { AddError(TEXT("the photographs are off, or their list is not read")); return false; }
+	const FSource Source = All()[0]; // Indiana: the only one here
+	const FIntPoint Tile = TileAt(-86.9, 40.4);
+	const int32 Size = PictureSize(Source, Tile);
+	const FString Dir = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("StatePhotosTest"), FGuid::NewGuid().ToString()));
+	IImageWrapperModule& Images = FModuleManager::LoadModuleChecked<IImageWrapperModule>(TEXT("ImageWrapper"));
+	const TArray<FColor> Pixels = Ground(Size, FColor(78, 104, 62));
+	const TSharedPtr<IImageWrapper> Jpeg = Images.CreateImageWrapper(EImageFormat::JPEG);
+	if (!TestTrue(TEXT("a picture"), Jpeg.IsValid() && Jpeg->SetRaw(Pixels.GetData(), static_cast<int64>(Pixels.Num()) * 4, Size, Size, ERGBFormat::BGRA, 8))) return false;
+	if (!TestTrue(TEXT("on the disk"), FFileHelper::SaveArrayToFile(Jpeg->GetCompressed(80), *FPaths::Combine(Dir, CacheName(Source, Tile, Size))))) return false;
+
+	struct FSeen { bool bDrawn = false; TFunction<bool(const FString&, TArray<TArray<FColor>>&, int32, int32)> Before; double Until = 0.0; };
+	const TSharedRef<FSeen> Seen = MakeShared<FSeen>();
+	const FString Key = TEXT("state-photo-kept-test");
+	Seen->Before = FOsdsNeuralDetail::Get().OnEnhanced;
+	Seen->Until = FPlatformTime::Seconds() + 30.0;
+	FOsdsNeuralDetail::Get().OnEnhanced = [Seen, Key](const FString& K, TArray<TArray<FColor>>& Mips, int32 W, int32 H)
+	{
+		if (K != Key) return Seen->Before && Seen->Before(K, Mips, W, H);
+		Seen->bDrawn = true;
+		return true;
+	};
+	OsdsHostPause::Heard(Source.Endpoint, 429, TEXT("600"), {});
+	SetFocus(FVector2d(Tile.X + 0.5, Tile.Y + 0.5));
+	FOffer Ask;
+	Ask.Tile = Tile;
+	Ask.Key = Key;
+	Ask.SideM = 465.0;
+	FOsdsAtlasConfig Helper;
+	Helper.CacheDir = Dir;
+	TestTrue(TEXT("offered"), Offer(MoveTemp(Ask), Helper));
+	AddCommand(new FFunctionLatentCommand([this, Seen, Tile, Dir, Url = Source.Endpoint]()
+	{
+		if (!Seen->bDrawn && FPlatformTime::Seconds() < Seen->Until) return false;
+		TestTrue(TEXT("the kept picture is drawn while its server is left alone"), Seen->bDrawn);
+		TestTrue(TEXT("and the tile has it"), Holds(Tile));
+		Leave();
+		TestFalse(TEXT("another place: nothing is held"), Holds(Tile));
+		OsdsHostPause::Forget(Url);
+		FOsdsNeuralDetail::Get().OnEnhanced = Seen->Before;
+		IFileManager::Get().DeleteDirectory(*Dir, false, true);
+		return true;
+	}));
 	return true;
 }
 

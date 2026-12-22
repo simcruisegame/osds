@@ -372,6 +372,9 @@ struct OSDS_API FOsdsTileBuild
 	// Road ends on this tile's edges (seam contracts for neighbours built later).
 	TArray<FOsdsSeamEnd> SeamEnds;
 
+	/** The asphalt layer's index ranges (first, end; in order) that are the graded verge past a paved edge or a shoulder: ground, not road. */
+	TArray<FIntPoint> VergeFaces;
+
 	// Every top-surface vertex of every carriageway, tile cm (collision checks).
 	TArray<FVector> CarriagewayPoints;
 
@@ -448,6 +451,8 @@ struct OSDS_API FOsdsTileBuild
 	TArray<FOsdsStreetTree> StreetTrees;
 	/** Small outlines BuildBuildings left without walls (osds.World.StreetBoxes). */
 	TArray<FOsdsOpenOutline> OpenOutlines;
+	/** The homes' driveways (OsdsStreetFurniture::PlanDrives), from the kerb to the wall. */
+	TArray<FOsdsOpenOutline> Drives;
 	/** The middle of every door in a building's street wall (OsdsTileDetail::BuildBuildings), tile metres. */
 	TArray<FVector2d> DoorsM;
 
@@ -486,15 +491,15 @@ struct OSDS_API FOsdsTileBuild
 	/** Up-facing triangles by 4 m cell, to ask for their height at a point. */
 	struct OSDS_API FTops
 	{
-		/** One triangle, tile metres. */
-		void Add(const FVector& P0, const FVector& P1, const FVector& P2);
+		/** One triangle, tile metres. bRoad: a road's own face, not a walk, a verge or ground. */
+		void Add(const FVector& P0, const FVector& P1, const FVector& P2, bool bRoad = false);
 		/** The height of every triangle over or under P, m. */
-		void ForEachAt(const FVector2d& P, TFunctionRef<void(double)> Visit) const;
+		void ForEachAt(const FVector2d& P, TFunctionRef<void(double, bool)> Visit) const;
 		bool IsEmpty() const { return Triangles.IsEmpty(); }
 		void Empty() { Triangles.Empty(); Cells.Empty(); }
 	private:
 		static constexpr double CellM = 4.0;
-		struct FTriangle { FVector3f A, B, C; };
+		struct FTriangle { FVector3f A, B, C; bool bRoad; };
 		TArray<FTriangle> Triangles;
 		TMultiMap<FIntPoint, int32> Cells;
 	};
@@ -507,8 +512,9 @@ struct OSDS_API FOsdsTileBuild
 	 * The one height a thing may stand on (signs, mailboxes, lamps, hydrants): the top of the ground as drawn at P,
 	 * terrain, walk or road, looked for near NearM (so a bridge overhead or a road below is not taken for the ground).
 	 * Valid once the terrain, road and walk meshes are built. NearM is what the caller expects from the road's profile.
+	 * bOutRoad: whether that top is a road's own face (a carriageway, a junction's corner, a shoulder), not its graded verge.
 	 */
-	double StandingHeightAt(const FVector2d& P, double NearM) const;
+	double StandingHeightAt(const FVector2d& P, double NearM, bool* bOutRoad = nullptr) const;
 	/** Frees its lookup once everything stands (about 2 MB a tile, estimate). */
 	void DropStandingIndex() { StandingTops.Empty(); bStandReady = false; }
 
@@ -547,6 +553,17 @@ namespace OsdsStanding
 	inline double MailboxRoadM(double GroundM, double EdgeM) { return FMath::Clamp(EdgeM, GroundM - 0.25, GroundM); }
 }
 
+/** How the roads of two finished tiles lie against each other on their shared edge (OsdsTileBuilder::CheckBorder), in the first tile's metres. */
+struct FOsdsBorderCheck
+{
+	FOsdsSeamCheck Ends;           // the roads that end on the edge in both tiles
+	int32 Alone = 0;               // road ends with no road end across: held against whatever the other tile draws there
+	int32 Over = 0;                // road edges (one a station) that hang over the edge, of roads along it
+	double WorstLooseM = 0.0;      // the largest height difference of those two
+	FVector2d WorstLooseP = FVector2d::ZeroVector;
+	double WorstM() const { return FMath::Max(Ends.WorstStepM, WorstLooseM); }
+};
+
 namespace OsdsTileBuilder
 {
 	/** Build terrain, road ribbons, curbs, markings, water and the ground mask. Thread-safe, pure. */
@@ -558,9 +575,20 @@ namespace OsdsTileBuilder
 	OSDS_API TArray<FOsdsSeamEnd> NeighbourContracts(const FIntPoint& Tile, double TileSizeM, TFunctionRef<const FOsdsTileBuild*(const FIntPoint&)> Find);
 
 	/**
-	 * Outside a banked oval's top edge: the height the oval's run-off (and its
-	 * shelf, where that is on) gives at P. The drawn ground dips to the source ground at a tile's edge; what is built across
-	 * it (a grandstand) takes this instead. Only the bundled surface, the Transition row and the shared source ground
+	 * Two finished edge neighbours against each other, whatever contracts they were built with. Read after both are built: a
+	 * tile built to a contract has copied it, so only this can see a step left by two built at once or by a road one tile lacks.
+	 */
+	OSDS_API FOsdsBorderCheck CheckBorder(const FOsdsTileBuild& A, const FOsdsTileBuild& B);
+
+	/**
+	 * A tile beside a banked oval with the oval's shelf laid in its source ground (OsdsTracks::ShelfGroundAt), on the fine
+	 * terrain grid. False (Out untouched) where there is none, or with osds.World.OvalShelf 0. Build starts with it.
+	 */
+	OSDS_API bool ShelveOval(const FOsdsTileData& Source, double TileSizeM, FOsdsTileData& Out);
+
+	/**
+	 * Outside a banked oval's top edge: the height the oval's shelf gives at P, or its run-off where that is off. Without
+	 * the shelf the drawn ground dips to the source ground at a tile's edge; what is built across it (a grandstand) takes this instead. Only the bundled surface, the Transition row and the shared source ground
 	 * are read, so both tiles of a Seam get the same. False elsewhere.
 	 */
 	OSDS_API bool SeamRunOffAt(const FOsdsTileBuild& B, const FVector2d& P, double& OutZ);

@@ -153,6 +153,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "OSDS|Vehicle|Telemetry")
 	float GetForwardSpeedMps() const;
 
+	/** A wheel on the road turns at under 0.6 of the road's speed, over 5 m/s: locked, or about to. */
+	bool IsWheelLocked() const;
+
 	UFUNCTION(BlueprintPure, Category = "OSDS|Vehicle|Telemetry")
 	float GetEngineRpm() const;
 

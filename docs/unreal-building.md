@@ -151,6 +151,7 @@ Each is on at 1 and off at 0, unless the table says otherwise.
 | `osds.Race.ResultsStay` | 1 (default): a race's results stay until the player opens the choices (race again, change race, free drive); after that they are in the menu's Race row. 0: they go after 30 s. Bot drives always use 30 s. |
 | `osds.Hud.MessageQueue` | 1 (default): race messages wait their turn. 0: the newest replaces the last. |
 | `osds.Race.CarDataPlan` | 1 (default): race drivers, the racing line on the ground, braking helpers and medal times are planned from the car's own tires, downforce, brakes and power, on a line that uses the whole width. 0: the plan before 4.3. Read when a line is made: at the start of a race, or a new track. |
+| `osds.Race.DriverFeel` | 1 (default): race drivers feel their brakes fade (they press harder and brake earlier; without ABS they start each stop with a light foot and ease off a locked wheel) and steer in as far as their own front tires still answer. 0: they count on cool brakes, with one steering limit for every car. Read when a driver gets its car. |
 | `osds.Race.PassAnySpeed` | 1 (default): race cars follow close enough to pass at any speed, look for room along the track and share the track with a car alongside, each on its own side of it; the log counts passes for the place (`RACE PASS`; lapping is `RACE LAPPING`). 0: the rule before 4.3. |
 | `osds.Race.WetDrivers` | Race drivers plan for the rain that is on the road at the start. |
 | `osds.Fx.TyreSpray`, `osds.Fx.TyreSmoke`, `osds.Fx.Dust` | Spray, smoke and dust behind the tires of every near car. |
@@ -314,6 +315,7 @@ Options:
 | `-OsdsRace=3` | A race at the track (level 1 Rookie to 5 Ace) once the car stands on loaded ground for 3 s |
 | `-OsdsRaceBot` | With `-OsdsRace`: an Ace driver drives the player's car on the racing line, at race pace (track test drives) |
 | `-OsdsRaceCars=N` | Race cars against the player (0-11) |
+| `-OsdsRaceRepeat=N` `-OsdsQuickRace=bristol-ten` | The race robot (`scripts/race-robot.ps1`, with `-OsdsRaceBot`): runs a race of `data/racing/quick.json` N times in a row from the start screen's own call, writes one `RACEROBOT` line for each (minutes, cars, finishers, stuck, off, frame time) and quits |
 | `-OsdsStartBoxAt=N` | Test drives: the track's start box N metres past the line (negative: behind it) instead of 60 m behind it (`osds.Track.StartBoxAtM`; `osds.Track.StartBox 0` removes the box) |
 | `-OsdsPreflightStopAtM=N` | Review and pre-flight drives: the driver brakes to a stop N metres into the drive and stays there (the start box's test) |
 | `-OsdsTrackMenuPick=race` or `hotlap` | Review and pre-flight drives: 3 s after the track menu first opens, the drive chooses that row itself |

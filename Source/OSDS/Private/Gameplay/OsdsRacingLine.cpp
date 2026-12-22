@@ -115,6 +115,23 @@ namespace
 		}
 	}
 
+	/** The front tyres' slip angle (rad) at nine tenths of their peak side force (estimate: where the curve has gone nearly flat), at speed V. */
+	double FrontSlipNearPeak(const FOsdsCarDefinition& Car, double V)
+	{
+		const double LoadN = 0.5 * (FMath::Max(Car.StartMassKg(), 300.0) * G * Car.FrontWeightFraction + AxleDownforceN(Car, 0, V));
+		const double Scale = AxleOf(Car.AxleGripMultiplier, 0, 1.0)
+			* OsdsDynamics::TyrePressureGripScale(AxleOf(Car.TyrePressurePsiByAxle, 0, 32.0), AxleOf(Car.TyrePressureRefPsiByAxle, 0, 32.0));
+		OsdsDynamics::FTmeasyCurve X, Y;
+		OsdsDynamics::GetTmeasyCurves(Car, LoadN, Scale, X, Y);
+		double Lo = 0.0, Hi = Y.PeakSlip;
+		for (int32 Round = 0; Round < 24; ++Round)
+		{
+			const double Mid = 0.5 * (Lo + Hi);
+			(OsdsDynamics::TmeasyForce(Mid, Y) < 0.9 * Y.PeakForce ? Lo : Hi) = Mid;
+		}
+		return FMath::Atan(Lo / FMath::Max(AxleOf(Car.AxleSlipStiffness, 0, 1.0), 0.1)); // a wide axle's tyres get there at a smaller angle
+	}
+
 	/** Puts the car's own tyres, downforce, brakes, driveline, fuel and gearing in the plan's car. */
 	void FromCarData(const FOsdsCarDefinition& Car, double PeakW, FOsdsLineCar& Out)
 	{
@@ -127,6 +144,7 @@ namespace
 			{
 				CarHolds(Car, v * FOsdsLineGrip::SpeedStepMps, GripLoads[n], Table->Side[v][n], Table->Stop[v][n], Table->Go[v][n]);
 			}
+			Table->Lock[v] = FrontSlipNearPeak(Car, v * FOsdsLineGrip::SpeedStepMps) / (SideShare * FMath::Max(Table->Side[v][GripLoadOne], 0.1) * G);
 		}
 		const double Side = FMath::Max(Table->Side[0][GripLoadOne], 0.1), Stop = FMath::Max(Table->Stop[0][GripLoadOne], 0.1);
 		for (int32 v = 0; v < FOsdsLineGrip::Speeds; ++v)
@@ -141,6 +159,7 @@ namespace
 		Out.GripG = SideShare * Side;
 		Out.BrakeG = StopShare * Stop;
 		Out.PedalG = 2.0 * (Car.FrontBrakeTorqueNm + Car.RearBrakeTorqueNm) / FMath::Max(Car.TireFreeRadiusM(), 0.1) / (Out.MassKg * G);
+		Out.bAbs = Car.bAbsEnabled;
 		Out.Grip = Table;
 	}
 
@@ -347,6 +366,14 @@ double FOsdsLineCar::GoHold(double V, double NormalMps2) const
 {
 	const double Mu = FMath::Max(GripG, 0.1);
 	return Grip.IsValid() ? Mu * G * FOsdsLineGrip::At(Grip->Go, V, NormalMps2 / G) : Mu * NormalMps2;
+}
+
+double FOsdsLineCar::MostLock(double V) const
+{
+	if (!Grip.IsValid()) return 0.0;
+	const double Row = FMath::Clamp(V / FOsdsLineGrip::SpeedStepMps, 0.0, double(FOsdsLineGrip::Speeds - 1));
+	const int32 v = FMath::Min(FMath::FloorToInt32(Row), FOsdsLineGrip::Speeds - 2);
+	return FMath::Lerp(Grip->Lock[v], Grip->Lock[v + 1], Row - v);
 }
 
 double FOsdsLineCar::StopDistance(double FromMps, double ToMps) const

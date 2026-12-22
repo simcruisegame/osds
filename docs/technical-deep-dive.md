@@ -233,7 +233,7 @@ The game thread never waits for the network. A tile that is not ready is not dra
 
 - A normal start is a random road from `data/start/start-pool.json` (36 roads).
 - `/` (Where to?) searches for a place with the helper's `search` command (Photon).
-- *Famous roads* in the pause menu goes to a hero road and sets a GPS route along it (`OsdsFamousRoads`).
+- *Famous roads* in the pause menu goes to a hero road and sets a GPS route along it (`OsdsFamousRoads`). The road is timed from a start line 40 m past its start to a finish line 40 m before its end, with the same timer, book and ghost as a track lap (`FOsdsLapGate::IsRoad`). Both lines are laid on the first route and kept in `laps.json`, so each run is between the same two. The wrong way is not timed; a reset, 50 m back along the road or 50 m away from it and the run does not count.
 - `-OsdsStart=lat,lon` starts at a point. `-OsdsBundledStart` starts on Ocean Drive.
 - With no network, every start goes to the bundled Ocean Drive tiles in `data/tiles`.
 

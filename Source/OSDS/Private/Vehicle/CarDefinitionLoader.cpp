@@ -689,6 +689,9 @@ bool FOsdsCarDefinitionLoader::ParseJson(const FString& JsonText, const FString&
 	OSDS_READ_NUMBER("tyre_vertical_stiffness_n_m", TireVerticalStiffnessNPerM);
 	OSDS_READ_NUMBER("front_brake_disc_kg", FrontBrakeDiscKg);
 	OSDS_READ_NUMBER("rear_brake_disc_kg", RearBrakeDiscKg);
+	OSDS_READ_NUMBER("brake_disc_heat_j_per_kg_k", BrakeDiscHeatJPerKgK);
+	OSDS_READ_NUMBER("front_brake_disc_area_m2", FrontBrakeDiscAreaM2);
+	OSDS_READ_NUMBER("rear_brake_disc_area_m2", RearBrakeDiscAreaM2);
 	OSDS_READ_NUMBER("brake_fade_start_c", BrakeFadeStartC);
 	OSDS_READ_NUMBER("brake_fade_end_c", BrakeFadeEndC);
 	OSDS_READ_NUMBER("brake_fade_floor", BrakeFadeFloor);

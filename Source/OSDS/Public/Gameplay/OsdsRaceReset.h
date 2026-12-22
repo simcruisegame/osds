@@ -49,6 +49,10 @@ struct OSDS_API FOsdsSafeReset
 		if (StuckS <= 0.0 && OffS <= 0.0) WaitS = 0.0;
 		return StuckS > (bHeld && WaitS <= 0.0 ? HeldDueS : StuckDueS) || OffS > OffDueS;
 	}
+	/** For the count of cars put back: stopped this long (s, estimate) is stuck, off the track or on its roof too.
+	 *  Off is due before stuck, so the due time alone would call every wreck past the edge "off". */
+	static constexpr double StoodS = 2.0;
+	static bool WasStuck(double StuckS) { return StuckS > StoodS; }
 	/** One frame of a due race car's wait (WaitS, kept by the caller): true when it goes back now. */
 	static bool StepRaceCar(double Dt, double& WaitS, double S, double LapM, const TArray<FOsdsResetCar>& Others);
 

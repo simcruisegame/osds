@@ -65,6 +65,9 @@ struct OSDS_API FOsdsTrack
 	/** Banked: the oval's loop (lon, lat; counter-clockwise on the map) and its published banking. */
 	bool bBanked = false;
 	double BankTurnDeg = 0.0, BankFrontDeg = 0.0, BankBackDeg = 0.0;
+	/** The point (lon, lat) BankFrontDeg holds a quarter lap either side of ("bank_at"): the start/finish line unless the file names one. */
+	TOptional<FVector2d> BankFrontLonLat;
+	FVector2d BankFrontAt() const { return BankFrontLonLat.Get(FVector2d(StartLon, StartLat)); }
 	/**
 	 * Progressive banking: how much steeper the top of the racing surface is than its bottom (deg), in the
 	 * turns and on the straights ("bank_turn_range_deg" / "bank_straight_range_deg": [bottom, top]). The
@@ -227,6 +230,13 @@ namespace OsdsTracks
 	 */
 	OSDS_API bool ApronAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& Surface, const FVector2d& P, double& OutZ, double& OutWeight);
 
+	/**
+	 * The source ground at P with the shelf laid in it (ShelfAt), GroundZ where it is not: level with the top edge outside the wall,
+	 * just under the banking for the last metres inside it. False (OutZ = GroundZ) elsewhere. The same from every tile.
+	 */
+	OSDS_API bool ShelfGroundAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& Surface, const FVector2d& P, double GroundZ, double& OutZ);
+	/** No point further than this from the loop line is on the shelf (m). */
+	OSDS_API double ShelfReachM(const FOsdsTrackFrame& Frame);
 	/** osds.World.OvalShelf: the ground outside an oval's top edge follows ShelfAt. */
 	OSDS_API bool OvalShelfOn();
 	/** Outside an oval's top edge: that edge's height straight in from P and how far past it P lies. From the bundled

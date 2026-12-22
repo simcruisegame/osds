@@ -36,7 +36,11 @@ public:
 	static FString MaterialPath();
 
 private:
-	void BuildTile(const FIntPoint& Id);
+	/** One tile's shapes, worked out on a worker (Chicago: about 210 ms a tile, a freeze when the game thread did it). */
+	struct FJob;
+	void StartTile(const FIntPoint& Id);
+	void ShowTile(const FIntPoint& Id, FJob& Job);
+	TMap<FIntPoint, TSharedPtr<FJob, ESPMode::ThreadSafe>> Jobs;
 
 	UPROPERTY(Transient)
 	TMap<FIntPoint, TObjectPtr<UProceduralMeshComponent>> Built;

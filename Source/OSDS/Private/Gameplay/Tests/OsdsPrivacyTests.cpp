@@ -199,12 +199,28 @@ bool FOsdsPrivacyNoLocalFilesTest::RunTest(const FString& Parameters)
 {
 	// A drive letter that no letter or digit comes before ("https://" is none), then a slash; a home folder; a camera's file name.
 	const FRegexPattern Local(TEXT("(^|[^A-Za-z0-9])[A-Za-z]:[\\\\/]+[A-Za-z0-9_]|[\\\\/](Users|home)[\\\\/]+[A-Za-z0-9_]|(IMG|DSC|DSCN|PXL|DJI)_?[0-9]{4}"));
-	auto Finds = [&Local](const FString& Line) { FRegexMatcher Match(Local, Line); return Match.FindNext(); };
-	for (const TCHAR* Bad : { TEXT("(D:\\\\folder\\\\photos)"), TEXT("C:/folder/x.png"), TEXT("see /home/me/x"), TEXT("close-up of IMG_0001") })
+	// A public web address may have a "home" page (arcgis.com/home/item.html): it is taken out of the line first.
+	const FRegexPattern Web(TEXT("https?://[^\\s\"'<>]+"));
+	auto Finds = [&Local, &Web](const FString& Line)
+	{
+		FString Rest;
+		int32 From = 0;
+		FRegexMatcher Address(Web, Line);
+		while (Address.FindNext())
+		{
+			Rest += Line.Mid(From, Address.GetMatchBeginning() - From) + TEXT(" ");
+			From = Address.GetMatchEnding();
+		}
+		Rest += Line.Mid(From);
+		FRegexMatcher Match(Local, Rest);
+		return Match.FindNext();
+	};
+	for (const TCHAR* Bad : { TEXT("(D:\\\\folder\\\\photos)"), TEXT("C:/folder/x.png"), TEXT("see /home/me/x"), TEXT("close-up of IMG_0001"),
+		TEXT("https://example.org/a and C:/folder/x.png"), TEXT("file:///home/me/x") })
 	{
 		TestTrue(FString::Printf(TEXT("the rule sees %s"), Bad), Finds(Bad));
 	}
-	for (const TCHAR* Good : { TEXT("https://example.org/a"), TEXT("ratio 3:1/2"), TEXT("data/art/x.png"), TEXT("owner's reference photos") })
+	for (const TCHAR* Good : { TEXT("https://example.org/a"), TEXT("\"https://example.org/home/item.html?id=1\","), TEXT("ratio 3:1/2"), TEXT("data/art/x.png"), TEXT("owner's reference photos") })
 	{
 		TestFalse(FString::Printf(TEXT("the rule leaves %s"), Good), Finds(Good));
 	}

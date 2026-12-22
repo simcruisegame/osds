@@ -6,7 +6,7 @@
 #include "Gameplay/OsdsPauseMenu.h"
 
 /** The rows of the start screen, in their order. */
-enum class EOsdsStartRow : uint8 { Continue, Race, FreeDrive, RaceTracks, RoadTrip, Logbook, Settings, Credits, Quit };
+enum class EOsdsStartRow : uint8 { Continue, Race, QuickRace, FreeDrive, RaceTracks, RoadTrip, Logbook, Settings, Credits, Quit };
 
 /**
  * The start screen: the first thing a player sees, over the start place while it loads. This is its one

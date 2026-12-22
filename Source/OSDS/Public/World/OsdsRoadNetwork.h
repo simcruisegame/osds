@@ -186,6 +186,11 @@ namespace OsdsRoadSection
 	inline constexpr double TownEdgeDropM = 0.03;
 	inline constexpr double RuralShoulderM = 1.2;
 	inline constexpr double RuralShoulderDropM = 0.05;
+	/** From the carriageway's edge to the back of what is built beside it: the kerb's top, the paved edge or the gravel shoulder. */
+	inline constexpr double EdgeWidthM(EOsdsRoadEdge Edge)
+	{
+		return Edge == EOsdsRoadEdge::Kerb ? GutterM + CurbBatterM + CurbTopM : Edge == EOsdsRoadEdge::Rural ? RuralShoulderM : TownEdgeM;
+	}
 	inline constexpr double SkirtM = 0.3;            // outer skirt that hides the ground edge
 	inline constexpr double StationStepM = 2.0;
 
@@ -257,6 +262,16 @@ struct FOsdsSeamEnd
 	bool bHasGrade = false;
 };
 
+/** How a tile's road ends meet the ends its neighbours have on the shared edges (FOsdsRoadNetwork::CheckSeams). */
+struct FOsdsSeamCheck
+{
+	int32 Met = 0;                 // roads that meet
+	TArray<FOsdsSeamEnd> AloneOwn, AloneNeighbour; // ends with no road across
+	double WorstStepM = 0.0;       // the largest height difference at a middle or an edge
+	double WorstWidthM = 0.0;      // the largest difference of width
+	FVector2d WorstP = FVector2d::ZeroVector;
+};
+
 class OSDS_API FOsdsRoadNetwork
 {
 public:
@@ -265,6 +280,8 @@ public:
 
 	/** This tile's road ends on its edges, in its own metres. */
 	void CollectSeamEnds(TArray<FOsdsSeamEnd>& Out) const;
+	/** Two tiles' ends on their shared edges, both in one tile's metres. */
+	static FOsdsSeamCheck CheckSeams(const TArray<FOsdsSeamEnd>& Own, const TArray<FOsdsSeamEnd>& Neighbour);
 
 	TArray<FOsdsRibbon> Ribbons;
 	/** One line per bridge span the clearance rule lifted or de-decked in this build (also logged as "OSDS BRIDGE"). */
@@ -350,6 +367,9 @@ public:
 	static int32 ClassRank(const FString& Class);
 	static bool IsDrivableClass(const FString& Class);
 	static bool IsMajorClass(const FString& Class);
+
+	/** The banked oval this tile lies on, or null. Set wherever OvalApronAt answers true. */
+	const FOsdsTrackFrame* GetOvalFrame() const { return OvalFrame.Get(); }
 
 private:
 	bool FindCarriagewayAtHeight(const FVector2d& P, FOsdsRoadHit& OutHit, int32 ExcludeRibbon, double Margin, int32 MinRank,

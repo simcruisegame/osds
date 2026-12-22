@@ -165,9 +165,9 @@ namespace
 	/** The prop material with a model's own maps (Normal and Orm may be null). Null with the reason when it cannot be. */
 	UMaterialInstanceDynamic* MaterialForMaps(UTexture* Base, UTexture* Normal, UTexture* Orm, FString& OutProblem)
 	{
-		if (!Base->SRGB || !IsColourTexture(Base))
+		if (!IsColourTexture(Base))
 		{
-			OutProblem = FString::Printf(TEXT("%s is not an sRGB colour texture"), *Base->GetName());
+			OutProblem = FString::Printf(TEXT("%s is not a colour texture"), *Base->GetName());
 			return nullptr;
 		}
 		if (Normal && Normal->CompressionSettings != TC_Normalmap) Normal = nullptr;
@@ -186,7 +186,9 @@ namespace
 			return nullptr;
 		}
 		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Parent, GetTransientPackage());
-		M->SetTextureParameterValue(TEXT("BaseTex"), Base);
+		// A colour map saved without its sRGB flag (T_TrafficCones_03_d, the arrow board) needs the other sampler; the material decodes it.
+		M->SetTextureParameterValue(Base->SRGB ? TEXT("BaseTex") : TEXT("BaseLinear"), Base);
+		M->SetScalarParameterValue(TEXT("BaseSource"), Base->SRGB ? 0.f : 1.f);
 		if (Normal) M->SetTextureParameterValue(TEXT("NormalTex"), Normal);
 		if (OrmSource == 1.f) M->SetTextureParameterValue(TEXT("OrmColour"), Orm);
 		if (OrmSource == 2.f) M->SetTextureParameterValue(TEXT("OrmMasks"), Orm);
@@ -345,6 +347,7 @@ namespace OsdsStreetProps
 		UMaterialExpressionTextureSampleParameter2D* OrmColour = Texture(TEXT("OrmColour"), White, SAMPLERTYPE_Color, 400);
 		UMaterialExpressionTextureSampleParameter2D* OrmMasks = MasksWhite ? Texture(TEXT("OrmMasks"), MasksWhite, SAMPLERTYPE_Masks, 600) : nullptr;
 		UMaterialExpressionTextureSampleParameter2D* OrmLinear = Texture(TEXT("OrmLinear"), LinearWhite(), SAMPLERTYPE_LinearColor, 800);
+		UMaterialExpressionTextureSampleParameter2D* BaseLinear = Texture(TEXT("BaseLinear"), LinearWhite(), SAMPLERTYPE_LinearColor, 900);
 		UMaterialExpressionVectorParameter* Factor = AddExpr<UMaterialExpressionVectorParameter>(Material, -900, 1000);
 		Factor->ParameterName = TEXT("Factor");
 		Factor->DefaultValue = FLinearColor::White;
@@ -358,7 +361,7 @@ namespace OsdsStreetProps
 		// a mailbox's box and post), keeping the texture's light and dark (wear, dirt, edges) by
 		// scaling with its luminance over the model's own colour's.
 		Surface->Code = TEXT(
-			"float3 d = Base * Factor;\n"
+			"float3 d = (BaseSrc < 0.5 ? Base : pow(max(BaseL, 0.0), 2.2)) * Factor;\n"
 			"float l = dot(d, float3(0.2126, 0.7152, 0.0722));\n"
 			"float mx = max(d.r, max(d.g, d.b));\n"
 			"float mn = min(d.r, min(d.g, d.b));\n"
@@ -409,6 +412,8 @@ namespace OsdsStreetProps
 		};
 		Surface->Inputs.Reset();
 		In(TEXT("Base"), BaseTex);
+		In(TEXT("BaseL"), BaseLinear);
+		In(TEXT("BaseSrc"), Scalar(TEXT("BaseSource"), 0.f, 1150));
 		In(TEXT("OrmC"), OrmColour);
 		In(TEXT("OrmM"), OrmMasks ? static_cast<UMaterialExpression*>(OrmMasks) : static_cast<UMaterialExpression*>(OrmColour));
 		In(TEXT("OrmL"), OrmLinear);

@@ -21,11 +21,11 @@ namespace
 	TAutoConsoleVariable<int32> CVarOvalRules(TEXT("osds.World.OvalRules"), 0,
 		TEXT("1: on a banked oval only the lap owns the ground; pit links, road courses and streets yield to it. 0 (default): as in 4.2. Read when a Tile is built."));
 
-	// Off (4.3, #289): a Tile's edge keeps the source ground, so the shelf had a notch at every Seam (and the stands on
-	// it dipped), and roads and buildings beside the wall kept the source height and stood in pits. Raising the Seam too
-	// needs the roads of the Tile next door, which a Tile build does not have. OSDS.World.Tracks.ShelfBuiltTiles measures it.
-	TAutoConsoleVariable<int32> CVarOvalShelf(TEXT("osds.World.OvalShelf"), 0,
-		TEXT("1: outside a banked oval's wall the ground stays level to the stands, then eases down; not finished (notches at Tile edges, roads and buildings beside it in pits). 0 (default): as before 4.3. Read when a Tile is built."));
+	// #289: the shelf is part of the source ground (OsdsTileBuilder::ShelveOval), laid before anything is built. It comes
+	// from the bundled heights alone, so a Tile's edge gets it in both Tiles, and roads and buildings beside the wall stand
+	// on it. Laid on the finished ground instead, it had a notch at every Seam and left them in pits.
+	TAutoConsoleVariable<int32> CVarOvalShelf(TEXT("osds.World.OvalShelf"), 1,
+		TEXT("1 (default): outside a banked oval's wall the ground stays level to the stands, then eases down to the ground there. 0: the run-off's fill alone, as in 4.2. Read when a Tile is built."));
 
 	double Smooth01(double T)
 	{
@@ -161,6 +161,7 @@ TArray<FOsdsTrack> OsdsTracks::Parse(const FString& Json, FString* OutError)
 		{
 			O->TryGetNumberField(TEXT("bank_front_deg"), T.BankFrontDeg);
 			O->TryGetNumberField(TEXT("bank_back_deg"), T.BankBackDeg);
+			if (FVector2d At; ReadLatLon(O, TEXT("bank_at"), At.X, At.Y)) T.BankFrontLonLat = At;
 			// Progressive banking, [bottom, top] in degrees: the spread across the surface.
 			auto ReadSpread = [&O](const TCHAR* Field, double& OutSpread)
 			{
@@ -418,8 +419,9 @@ bool OsdsTracks::MakeFrame(const FOsdsTrack& Track, const FIntPoint& TileId, dou
 	}
 	Out.StartM = Local(Track.StartLon, Track.StartLat);
 	Out.CentreM = Local(Track.CentreLon, Track.CentreLat);
-	int32 StartK = 0;
-	for (int32 k = 0; k < N; ++k) if (FVector2d::DistSquared(Out.Loop[k], Out.StartM) < FVector2d::DistSquared(Out.Loop[StartK], Out.StartM)) StartK = k;
+	const FVector2d FrontLonLat = Track.BankFrontAt(), FrontM = Local(FrontLonLat.X, FrontLonLat.Y);
+	int32 FrontK = 0;
+	for (int32 k = 0; k < N; ++k) if (FVector2d::DistSquared(Out.Loop[k], FrontM) < FVector2d::DistSquared(Out.Loop[FrontK], FrontM)) FrontK = k;
 	const FVector2d First = Out.Loop[0];
 	Out.Loop.Add(First);
 	for (const FVector2d& P : Out.Loop) Out.Bounds += P;
@@ -431,7 +433,7 @@ bool OsdsTracks::MakeFrame(const FOsdsTrack& Track, const FIntPoint& TileId, dou
 		const int32 Count = Track.BankProfileDeg.Num();
 		for (int32 Index = 0; Index < N; ++Index)
 		{
-			const double Station = static_cast<double>((Index + N - StartK) % N) * Count / N;
+			const double Station = static_cast<double>((Index + N - FrontK) % N) * Count / N;
 			const int32 Sample = FMath::FloorToInt(Station);
 			Out.BankDegrees.Add(FMath::Lerp(Track.BankProfileDeg[Sample],
 				Track.BankProfileDeg[(Sample + 1) % Count], Station - Sample));
@@ -455,7 +457,7 @@ bool OsdsTracks::MakeFrame(const FOsdsTrack& Track, const FIntPoint& TileId, dou
 	// Full turn banking from 3/4 of the tightest curvature, none under 3/10: a tri-oval's dogleg
 	// keeps nearly its frontstretch figure, the turns their own (both shares are estimates).
 	for (double& Curvature : K) Curvature = KMax > 1e-6 ? Smooth01((Curvature / KMax - 0.3) / 0.45) : 0.0;
-	// The front half: within a quarter of the loop's length of the start/finish line, along the loop
+	// The front half: within a quarter of the loop's length of BankFrontAt, along the loop
 	// (the frontstretch and half of each turn; the turns take their own figure anyway).
 	// Filter both weights around the closed loop. This removes the discontinuity between the
 	// front and back halves and softens tight curvature changes in the mapped centerline.
@@ -480,7 +482,7 @@ bool OsdsTracks::MakeFrame(const FOsdsTrack& Track, const FIntPoint& TileId, dou
 		for (int32 Offset = -Radius; Offset <= Radius; ++Offset)
 		{
 			const int32 Sample = (Index + N + Offset) % N;
-			const int32 Distance = FMath::Abs(Sample - StartK);
+			const int32 Distance = FMath::Abs(Sample - FrontK);
 			const double Weight = Kernel[Offset + Radius];
 			Sum.X += Weight * K[Sample];
 			if (FMath::Min(Distance, N - Distance) < N / 4) Sum.Y += Weight;
@@ -567,6 +569,9 @@ namespace
 	constexpr double ApronGroundM = 8.0;         // the ground inside the bottom edge takes it fully this far (Bristol's pit lane: 6 m; estimate)
 	constexpr double SurfaceEdgeSlackM = 1.0;
 	constexpr double ShelfHoldM = 7.0;           // outside the top edge the ground stays level this far: the wall and the walkway before the stands (estimate)
+	constexpr double ShelfUnderM = 0.03;        // the shelf lies this far under the top edge (the tile builder's OuterGapM)
+	constexpr double ShelfInM = 3.5;            // ... and goes on this far in under the banking, over a ground cell's diagonal (3.1 m), so no ground face beside the wall hangs down to the ground under the track
+	constexpr double ShelfInUnderM = 0.15;      // ... this far under it, as the ground under every road (the tile builder's road cap)
 	constexpr double ShelfEaseM = 28.0;          // ... then eases to the ground there over this: Talladega's 9 m high bank at about 1:2 (estimate)
 
 	/**
@@ -655,7 +660,7 @@ FString OsdsTracks::SurfaceDataPath()
 FString OsdsTracks::SurfaceKey(const FOsdsTrack& Track)
 {
 	FString Text = FString::Printf(TEXT("v%d|%.3f|%.2f|%.2f|%.2f|%.7f,%.7f"), SurfaceFitVersion, Track.WidthM,
-		Track.BankTurnDeg, Track.BankFrontDeg, Track.BankBackDeg, Track.StartLon, Track.StartLat);
+		Track.BankTurnDeg, Track.BankFrontDeg, Track.BankBackDeg, Track.BankFrontAt().X, Track.BankFrontAt().Y);
 	for (const FVector2d& P : Track.LoopLonLat) Text += FString::Printf(TEXT("|%.7f,%.7f"), P.X, P.Y);
 	for (const double Deg : Track.BankProfileDeg) Text += FString::Printf(TEXT("|%.3f"), Deg);
 	return FString::Printf(TEXT("%08x"), FCrc::StrCrc32(*Text));
@@ -844,6 +849,29 @@ bool OsdsTracks::ShelfAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& 
 	if (!TopEdgeAt(Frame, Surface, P, OutZ, Past)) return false;
 	OutWeight = 1.0 - Smooth01((Past - ShelfHoldM) / ShelfEaseM);
 	return OutWeight > 0.0;
+}
+
+bool OsdsTracks::ShelfGroundAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& Surface, const FVector2d& P, double GroundZ, double& OutZ)
+{
+	OutZ = GroundZ;
+	double Z = 0.0, W = 0.0;
+	if (ShelfAt(Frame, Surface, P, Z, W))
+	{
+		OutZ = FMath::Lerp(GroundZ, Z - ShelfUnderM, W);
+		return true;
+	}
+	if (!Frame.Track) return false;
+	const double Past = -InFromBottomEdge(Frame, P) - FMath::Max(Frame.Track->WidthM, 1.0);
+	if (Past > 0.0 || Past < -ShelfInM || !SurfaceAt(Frame, Surface, P, Z, W) || W < 0.999) return false;
+	OutZ = Z - ShelfInUnderM;
+	return true;
+}
+
+double OsdsTracks::ShelfReachM(const FOsdsTrackFrame& Frame)
+{
+	double Reach = 0.0;
+	for (const double Out : Frame.MappedOut) Reach = FMath::Max(Reach, FMath::Abs(Out));
+	return Reach + (Frame.Track ? 0.5 * FMath::Max(Frame.Track->WidthM, 1.0) : 0.0) + ShelfHoldM + ShelfEaseM;
 }
 
 bool OsdsTracks::OvalRulesOn()

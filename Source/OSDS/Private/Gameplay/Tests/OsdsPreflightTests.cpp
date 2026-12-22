@@ -90,6 +90,7 @@ bool FOsdsPreflightJudgeTest::RunTest(const FString& Parameters)
 	OsdsPreflightRules::MeasureFrames(Ms, F);
 	TestEqual(TEXT("timed frames"), F.TimedFrames, 100);
 	TestEqual(TEXT("p95 of 94 fast, 3 slow, 3 hitches"), F.FrameP95Ms, 60.f);
+	TestEqual(TEXT("the median"), F.FrameP50Ms, 16.7f);
 	TestEqual(TEXT("over 50 ms"), F.SlowFrames, 6);
 	TestEqual(TEXT("over 100 ms"), F.Hitches, 3);
 	return true;

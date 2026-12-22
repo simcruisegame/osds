@@ -102,17 +102,22 @@ public:
 	virtual TStatId GetStatId() const override;
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
 
-	/** Starts a race at the track the player is at (the nearest start/finish line within reach): false and why not, when none. */
-	bool StartRace(int32 Level, FString* OutWhyNot = nullptr);
+	/** Starts a race at the track the player is at (the nearest start/finish line within reach): false and why not, when none.
+	 *  InQuickId: a quick race (OsdsQuickRace), whose laps, field and stages replace the player's choices for this race only. */
+	bool StartRace(int32 Level, FString* OutWhyNot = nullptr, const FString& InQuickId = FString());
 	/** Ends the race: the race cars go. */
 	void EndRace();
 	/** A race at this track (the chosen one, OsdsTracks::Chosen) as soon as the player's car stands on it. Off again when another place is chosen first. */
-	void AskRace(const FString& AtTrackId, int32 InLevel);
+	void AskRace(const FString& AtTrackId, int32 InLevel, const FString& InQuickId = FString());
 	bool IsRaceAsked() const { return !AskedTrackId.IsEmpty(); }
 
 	EOsdsRacePhase GetPhase() const { return Phase; }
 	bool IsOn() const { return Phase != EOsdsRacePhase::Off; }
 	int32 GetLevel() const { return Level; }
+	/** The quick race this race is, kept after it ends ("Race again" is the same race); empty for a race of the player's own. */
+	const FString& GetQuickId() const { return QuickId; }
+	/** How often this race's cars were put back on the track: standing still, and off it. */
+	void GetCarResets(int32& OutStuck, int32& OutOff) const { OutStuck = StuckResets; OutOff = OffResets; }
 	int32 GetLaps() const { return RaceLaps; }
 	const FString& GetTrackName() const { return TrackName; }
 	const FString& GetTrackId() const { return TrackId; }
@@ -332,6 +337,15 @@ private:
 	/** The race asked for from a menu, its level, and how long the player's car has stood ready (s). */
 	FString AskedTrackId;
 	int32 AskedLevel = 3;
+	FString AskedQuickId;
+	/** The quick race's car has been given (once: a car that cannot load does not loop). */
+	bool bQuickCarGiven = false;
+	FString QuickId;
+	/** The race cars against the player in this race. */
+	int32 FieldCars = 5;
+	int32 StuckResets = 0, OffResets = 0;
+	/** Puts the player in the quick race's car; false while it still loads. */
+	bool GiveQuickCar();
 	double AskedReadyS = 0.0;
 	FString TrackId, TrackName;
 	double OriginLon = 0.0, OriginLat = 0.0, Kx = 1.0, Ky = 1.0;

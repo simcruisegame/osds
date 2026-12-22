@@ -132,6 +132,8 @@ struct OSDS_API FOsdsPreflightStats
 	// Before the drive only the frames in which a start check works are left out (IsCheckFrame).
 	int32 TimedFrames = 0;
 	float FrameP95Ms = 0.f;
+	/** The median: on a refresh of the screen when the screen, not the game, set the pace (scripts/ScreenInfo.ps1). */
+	float FrameP50Ms = 0.f;
 	/** The 95th percentile game-thread time, and the longest total frame. */
 	float GameP95Ms = 0.f;
 	float WorstFrameMs = 0.f;
