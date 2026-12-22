@@ -75,11 +75,12 @@ channel (parking lots, plazas, paths) is smoothed along its edges, not across th
 With `Tracks`, `Pave` and `Ground` on, a banked oval is one ground (`FOsdsRoadNetwork::bOneGround`):
 
 - Pit roads, links, aprons, road courses and streets take the oval's own height (`OsdsTracks::SurfaceAt`,
-  `ApronAt`) where they lie on its ground, again after the road network's joins. Their shoulders and the ground
-  between them take it too.
+  `ApronAt`) where they lie on its ground, again after the road network's joins. Their shoulders, the graded
+  verge past them and the ground between them take it too.
 - They are laid at the lap's height, not `yield_under_m` under it, and the web cuts them at the lap's edge. A street
   runs on until both its edges are 1.2 m (estimate) under that edge, so one that comes in at an angle leaves no
-  wedge of raw ground either. (Cut by its centre line, a 7 m street 30 degrees off square left 1.3 m.)
+  wedge of raw ground either. (Cut by its centre line, a 7 m street 30 degrees off square left 1.3 m.) It ends
+  there: the extra half width a ribbon gets at a street corner is not added. `SeamWeb.StreetCut` checks both legs.
 - The tracks go into the grid before the streets' regions are made, so a street's mesh is cut at the lap's edge.
 - This turns on the venue and yield rules of `osds.World.OvalRules` for the Tile, whatever that switch says.
 
