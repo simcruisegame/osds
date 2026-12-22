@@ -31,11 +31,11 @@ namespace
 	TAutoConsoleVariable<float> CVarFoliageScale(TEXT("osds.World.FoliageScale"), 1.0f,
 		TEXT("Scale on CARLA roadside plant density (set by the graphics preset: Ultra 1.5)."), ECVF_Default);
 
-	void SetCVar(const TCHAR* Name, const FString& Value)
+	void SetCVar(const TCHAR* Name, const FString& Value, EConsoleVariableFlags Priority = ECVF_SetByGameSetting)
 	{
 		if (IConsoleVariable* Variable = IConsoleManager::Get().FindConsoleVariable(Name))
 		{
-			Variable->Set(*Value, ECVF_SetByGameSetting);
+			Variable->Set(*Value, Priority);
 		}
 	}
 
@@ -244,7 +244,8 @@ void FOsdsGraphics::Apply(EOsdsGraphicsPreset Preset)
 	const EOsdsUpscalerChoice Upscaler = UpscalerChoice();
 	const bool bDlss = S.DlssScreenPercentage > 0.0f && Upscaler == EOsdsUpscalerChoice::Dlss && OsdsUpscaler::IsDlssAvailable();
 	// FSR draws from the same picture size and with the same sharpening as TSR, which is how the two were measured (#279).
-	SetFsr(Upscaler == EOsdsUpscalerChoice::Fsr && IsFsrAvailable());
+	const bool bFsr = Upscaler == EOsdsUpscalerChoice::Fsr && IsFsrAvailable();
+	SetFsr(bFsr);
 	const float Percentage = bDlss ? S.DlssScreenPercentage : S.ScreenPercentage;
 	Levels.ResolutionQuality = Percentage;
 	Scalability::SetQualityLevels(Levels, true);
@@ -254,7 +255,9 @@ void FOsdsGraphics::Apply(EOsdsGraphicsPreset Preset)
 	SetCVar(TEXT("osds.Upscaler"), bDlss ? TEXT("dlss") : TEXT("tsr"));
 	SetCVar(TEXT("osds.DLSS.Preset"), S.DlssPreset);
 	// r.AntiAliasingMethod is 4 (TSR) in DefaultEngine.ini; set here it was refused with a warning on every launch.
-	SetCVar(TEXT("r.ScreenPercentage"), FString::SanitizeFloat(Percentage));
+	// Turning FSR on makes its plugin write its own quality mode's size (67 %) here as "set by code", which a game setting
+	// cannot change: while it is on the preset's size goes in with the same priority. Off, the plugin puts value and priority back.
+	SetCVar(TEXT("r.ScreenPercentage"), FString::SanitizeFloat(Percentage), bFsr ? ECVF_SetByCode : ECVF_SetByGameSetting);
 	// Sharpen after the upscale, more the lower the internal resolution: TSR's output from a
 	// 58 % picture is soft (the project owner: "the graphics look fuzzy"). 100 % gets a light 0.4.
 	// DLSS needs none: it reconstructs the detail itself and a sharpen pass only rings.

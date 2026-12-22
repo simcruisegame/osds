@@ -348,6 +348,8 @@ $DataLicences = Get-FlatText 'data\LICENSES.md'
 $Folders = @(git -C $Repo ls-files -- data | ForEach-Object { $Parts = $_ -split '/'; if ($Parts.Count -gt 2) { "data/$($Parts[1])/" } } | Sort-Object -Unique)
 Assert-That ($Folders.Count -gt 15) "the data folders were found ($($Folders.Count))"
 foreach ($Folder in $Folders) { Assert-That ($DataLicences.Contains($Folder)) "data\LICENSES.md lists $Folder" }
+# What a folder's own row does not cover: the shipped photo scans (not in git), the aerial photographs and the map cut-outs for tests.
+foreach ($Folder in 'data/art/cc0/', 'data/tiles/aerial/', 'lab/fixtures/') { Assert-That ($DataLicences.Contains($Folder)) "data\LICENSES.md lists $Folder" }
 foreach ($Page in 'LICENSE', 'README.md', 'docs\data-sources.md', 'docs\reference\data-sources.md') { Assert-That ((Get-FlatText $Page).Contains('data/LICENSES.md')) "$Page points to data/LICENSES.md" }
 
 # The package credits each model with its maker, licence and page.

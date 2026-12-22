@@ -52,8 +52,12 @@ public:
 	int32 NumTiles() const { return Tiles.Num(); }
 	bool IsBusy() const;
 
-	/** All tiles within Radius of the tile holding WorldCm are installed and their collision is in the physics scene. */
-	bool AreTilesReadyAround(const FVector& WorldCm, int32 Radius = 1) const;
+	/**
+	 * All tiles within Radius of the tile holding WorldCm stand and their collision is in the physics scene. bWhole: with
+	 * their props, plants and signs too. A start always waits for whole tiles (bStartPending): nothing pops in after the
+	 * loading screen.
+	 */
+	bool AreTilesReadyAround(const FVector& WorldCm, int32 Radius = 1, bool bWhole = false) const;
 
 	/** Drivable surface height (world cm) under a world position; false where no tile is loaded. */
 	bool SurfaceHeightAt(const FVector& WorldCm, double& OutZCm) const;
@@ -82,7 +86,7 @@ public:
 	 * built ground (Daytona, 2026-12-15). Cheap to call every frame.
 	 */
 	void HoldTrack(const FString& TrackId);
-	/** Every held tile stands with its collision (true when none is held). */
+	/** Every held tile stands with its collision, and while a start waits, whole (true when none is held). */
 	bool AreHeldTilesReady() const;
 	/** Held tiles not ready yet, and all of them. */
 	int32 NumHeldMissing() const;
@@ -106,6 +110,8 @@ public:
 	FVector2d StartHeading = FVector2d::ZeroVector;
 	/** A start waits (any placement, not only the first): tiles installed from now keep the road faces for the pick. */
 	void HoldRoadTops() { bStartPending = true; }
+	/** The car is not placed yet (the loading screen is up): long steps cost no frame the player sees. */
+	bool IsStartPending() const { return bStartPending; }
 	static constexpr int32 StartConcurrentBuilds = 5;
 
 	FOsdsWorldRebased OnRebased;
