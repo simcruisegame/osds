@@ -58,10 +58,16 @@ function Invoke-Api([string]$Url) {
         throw
     }
 }
-function Save-File([string]$Url, [string]$To) {
+function Save-File([string]$Url, [string]$To, [string]$Md5 = '') {
+    # Under a temporary name until it is whole: a cut-off or wrong download never looks like the file.
+    $Part = "$To.part"
     New-Item -ItemType Directory -Force (Split-Path -Parent $To) | Out-Null
     Start-Sleep -Milliseconds 150
-    Invoke-WebRequest -Uri $Url -UserAgent $UserAgent -UseBasicParsing -OutFile $To
+    try {
+        Invoke-WebRequest -Uri $Url -UserAgent $UserAgent -UseBasicParsing -OutFile $Part
+        if ($Md5 -and (Get-FileHash -LiteralPath $Part -Algorithm MD5).Hash -ne $Md5) { throw "MD5 mismatch for $Url" }
+        Move-Item -LiteralPath $Part -Destination $To -Force
+    } finally { if (Test-Path -LiteralPath $Part) { Remove-Item -LiteralPath $Part -Force } }
 }
 function Get-FileRecord([string]$Path, [string]$Dir, $Md5) {
     $Item = Get-Item -LiteralPath $Path
@@ -91,8 +97,7 @@ foreach ($Id in $Want.polyhaven) {
         $Name = [System.IO.Path]::GetFileName(([uri]$File.url).LocalPath)
         $To = Join-Path $Dir $Name
         if (-not (Test-Path -LiteralPath $To) -or (Get-FileHash -LiteralPath $To -Algorithm MD5).Hash.ToLower() -ne $File.md5) {
-            Save-File $File.url $To
-            if ((Get-FileHash -LiteralPath $To -Algorithm MD5).Hash.ToLower() -ne $File.md5) { throw "MD5 mismatch for $($File.url)" }
+            Save-File $File.url $To $File.md5
         }
         $Records += Get-FileRecord $To $Dir $File.md5
     }

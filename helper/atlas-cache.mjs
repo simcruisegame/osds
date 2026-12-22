@@ -1,8 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
-// The project's version, built into tools/atlas.exe: Config/DefaultGame.ini is the only place that holds it.
-import gameIni from '../Config/DefaultGame.ini' with {type:'text'};
+// The project's version: Config/DefaultGame.ini is the only place that holds it. Bun builds the text into
+// tools/atlas.exe; Node cannot import an .ini file, so there it is read from the checkout.
+const gameIni=typeof Bun==='undefined'?fs.readFileSync(new URL('../Config/DefaultGame.ini',import.meta.url),'utf8')
+ :(await import('../Config/DefaultGame.ini',{with:{type:'text'}})).default;
 
 const minute = 60000;
 // One User-Agent for the helper and the game (generic: the project and its public page, no person).

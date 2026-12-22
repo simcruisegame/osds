@@ -12,13 +12,15 @@
 // one in "warm" Hold is the steering range; one in Brake with a locked axle is the brakes.
 //
 // It reports and does not gate: the pass mark of #277 (body slip under PassBetaDeg and back in line within
-// PassBackS, both estimates) is printed as "ok" or "OVER" for every run and counted at the end.
+// PassBackS, both estimates) is printed as "ok" or "OVER" for every run and counted at the end. A run that
+// had already lost the test speed when the input came is counted apart: it was an easier test.
 
 #include "Misc/AutomationTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Gameplay/OsdsDriverShaping.h"
+#include "HAL/IConsoleManager.h"
 #include "Presentation/OsdsPresentationProfile.h"
 #include "Tests/VehicleBenchWorld.h"
 #include "Tests/VehicleBenches.h"
@@ -43,6 +45,7 @@ namespace OsdsInputSweep
 	constexpr double RimTurnDeg = 90.0;      // a quarter turn of the rim (estimate)
 	constexpr double RimRateDegPerS = 500.0; // a fast hand (estimate; test drivers reached 963, see OsdsDriverShaping.h)
 	constexpr double FootSeconds = 0.1;      // a trigger or pedal to its end (estimate)
+	constexpr double HeldSpeedShare = 0.97;  // of the test speed, at the first input (estimate)
 	constexpr double SettleS = 0.5;
 	constexpr double RollS = 1.5;
 	constexpr double MoveS = 1.0;            // when the second input comes
@@ -98,6 +101,22 @@ namespace OsdsInputSweep
 		double EscS = 0.0;
 
 		bool Passes() const { return bCompleted && PeakBetaDeg < PassBetaDeg && BackS >= 0.0 && BackS <= PassBackS; }
+		bool HeldSpeed(double Mph) const { return StartMph >= HeldSpeedShare * Mph; }
+	};
+
+	/** A car's count of runs, without the ones that had lost the test speed before the input. */
+	struct FSweepTotal
+	{
+		int32 Runs = 0;
+		int32 Good = 0;
+		int32 TooSlow = 0;
+
+		void Add(const FSweepResult& R, double Mph)
+		{
+			if (!R.HeldSpeed(Mph)) { ++TooSlow; return; }
+			++Runs;
+			Good += R.Passes() ? 1 : 0;
+		}
 	};
 
 	struct FSweepDriver
@@ -344,8 +363,7 @@ namespace OsdsInputSweep
 		TArray<ESetup> Setups = { ESetup::Cold, ESetup::Warm };
 		if (Car.AeroRideHeightExponent.ContainsByPredicate([](double N) { return N != 0.0; })) Setups.Add(ESetup::FixedAero);
 
-		int32 Runs = 0;
-		int32 Good = 0;
+		FSweepTotal Count;
 		for (const double Mph : Speeds)
 		{
 			for (const EDevice Device : { EDevice::Key, EDevice::Pad, EDevice::Wheel })
@@ -358,13 +376,12 @@ namespace OsdsInputSweep
 						const FString Label = FString::Printf(TEXT("%s %.0f mph %s %s, %s"), CarId, Mph, Name(Device), Name(Move), Name(Tyres));
 						Test.TestTrue(*FString::Printf(TEXT("%s: the run completed"), *Label), R.bCompleted);
 						if (!R.bCompleted) continue;
-						++Runs;
-						Good += R.Passes() ? 1 : 0;
+						Count.Add(R, Mph);
 						const FString Line = FString::Printf(TEXT("INPUTSWEEP %s: %s | beta %.1f deg at %.2f s, yaw %.1f deg/s, rack %.2f deg, back %s, %.0f to %.0f mph%s")
 							TEXT(" | tread C F %.0f>%.0f R %.0f>%.0f, heat grip F %.3f R %.3f | grip used F %.2f R %.2f, full at F %.2f R %.2f s, locked at F %.2f R %.2f s | aero front %.2f-%.2f | ESC %.2f s"),
 							*Label, R.Passes() ? TEXT("ok") : TEXT("OVER"), R.PeakBetaDeg, R.PeakBetaAtS, R.PeakYawDegS, R.PeakRackDeg,
 							R.BackS >= 0.0 ? *FString::Printf(TEXT("%.2f s"), R.BackS) : TEXT("never"), R.StartMph, R.EndMph,
-							R.StartMph < 0.97 * Mph ? TEXT(" (cannot hold this speed)") : TEXT(""),
+							R.HeldSpeed(Mph) ? TEXT("") : TEXT(" (cannot hold this speed, not in the total)"),
 							R.StartTreadC[0], R.MaxTreadC[0], R.StartTreadC[1], R.MaxTreadC[1], R.LeastHeatGrip[0], R.LeastHeatGrip[1],
 							R.GripUse[0], R.GripUse[1], R.FullGripAtS[0], R.FullGripAtS[1], R.LockAtS[0], R.LockAtS[1],
 							R.AeroFrontMax > 0.0 ? R.AeroFrontMin : 0.0, R.AeroFrontMax, R.EscS);
@@ -374,12 +391,36 @@ namespace OsdsInputSweep
 				}
 			}
 		}
-		const FString Total = FString::Printf(TEXT("INPUTSWEEP %s total: %d of %d runs in the mark (body slip under %.0f deg, back in line within %.0f s; both estimates)"),
-			CarId, Good, Runs, PassBetaDeg, PassBackS);
+		// scripts\check.ps1 -CVars osds.Steer.CatchTaper=0 runs the sweep with the old opposite lock.
+		const IConsoleVariable* Taper = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Steer.CatchTaper"));
+		const FString Total = FString::Printf(TEXT("INPUTSWEEP %s total (CatchTaper %d): %d of %d runs in the mark (body slip under %.0f deg, back in line within %.0f s; both estimates); %d runs could not hold the speed and are left out"),
+			CarId, Taper ? Taper->GetInt() : -1, Count.Good, Count.Runs, PassBetaDeg, PassBackS, Count.TooSlow);
 		Test.AddInfo(Total);
 		UE_LOG(LogTemp, Display, TEXT("%s"), *Total);
 		return true;
 	}
+}
+
+// The total counts only runs at the speed it names.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsInputSweepTotalTest, "OSDS.Vehicle.InputSweepTotal", OsdsInputSweep::SweepFlags)
+bool FOsdsInputSweepTotalTest::RunTest(const FString&)
+{
+	OsdsInputSweep::FSweepResult Run;
+	Run.bCompleted = true;
+	Run.PeakBetaDeg = 3.0;
+	Run.BackS = 0.5;
+	OsdsInputSweep::FSweepTotal Count;
+	Run.StartMph = 149.0;
+	Count.Add(Run, 150.0);
+	Run.StartMph = 140.0; // slowed to 140 mph before the input: a good result, but not at 150
+	Count.Add(Run, 150.0);
+	Run.StartMph = 150.0;
+	Run.PeakBetaDeg = 40.0;
+	Count.Add(Run, 150.0);
+	TestEqual(TEXT("two runs at the test speed"), Count.Runs, 2);
+	TestEqual(TEXT("one of them in the mark"), Count.Good, 1);
+	TestEqual(TEXT("one run too slow, counted apart"), Count.TooSlow, 1);
+	return true;
 }
 
 #define OSDS_INPUT_SWEEP(CarIdent) \

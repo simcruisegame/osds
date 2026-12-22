@@ -73,7 +73,8 @@ bool FOsdsPreflightJudgeTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("just under 33.3 ms passes"), OsdsPreflightRules::Judge(S), FString());
 	S = Good(); S.TimedFrames = 2000; S.Hitches = 1; Fails(TEXT("one freeze"), S, TEXT("hitches-1-over-100ms"));
 	S = Good(); S.MissingScans = 61; Fails(TEXT("no photo scans"), S, TEXT("missing-scans-61"));
-	S = Good(); S.bScansNotLoaded = true; Fails(TEXT("the scan atlas was not made"), S, TEXT("scans-not-loaded"));
+	S = Good(); S.ScansNotLoaded = 12; Fails(TEXT("the scan atlas was not made"), S, TEXT("scans-not-loaded-12"));
+	S = Good(); S.ScansNotLoaded = 1; Fails(TEXT("one damaged scan set"), S, TEXT("scans-not-loaded-1"));
 	S = Good(); S.TimedFrames = 2000; S.Hitches = 9; Fails(TEXT("hitches"), S, TEXT("hitches-9"));
 	S = Good(); S.PeakRearSlipDeg = 9.f; S.ReversedSeconds = 0.2f; S.OffRoadSeconds = 0.2f; S.MaxOffRibbonM = 2.5f; S.OffRibbonSeconds = 0.3f;
 	S.TimedFrames = 2000; S.FrameP95Ms = 20.f; S.Hitches = 0;

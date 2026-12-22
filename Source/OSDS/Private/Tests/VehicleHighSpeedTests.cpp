@@ -329,7 +329,7 @@ namespace
 		Setup.ParkingRackAngleRad = FMath::DegreesToRadians(Car.ParkingRackAngleDeg);
 		Setup.SteeringAssistLateralG = Car.SteeringAssistLateralG;
 		Setup.SteeringSlipLimitSurplusRad = FMath::DegreesToRadians(Car.SteeringSlipLimitSurplusDeg);
-		Setup.MassKg = Car.MassKg;
+		Setup.MassKg = Car.StartMassKg(); // with the start fuel, as AOsdsVehicle gives the player's shaper
 		for (const double Area : Car.DownforceAreaM2ByAxle) Setup.DownforceAreaM2 += FMath::Max(Area, 0.0);
 		return Setup;
 	}
@@ -405,6 +405,20 @@ OSDS_HIGHSPEED_CASE(nextgenstock, 150, 1.7, 2.6)
 OSDS_HIGHSPEED_CASE(porsche992, 100, 0.85, 1.15)
 OSDS_HIGHSPEED_CASE(porsche992, 150, 0.85, 1.15)
 OSDS_HIGHSPEED_CASE(model3, 100, 0.7, 1.0)
+
+// The benches' full key asks for the player's steering range: the air's load is shared over the car's weight with
+// its start fuel, which the race cars' files keep apart from the mass (formulacar 798 kg dry, 908 kg at the start).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsHighSpeedSetupWeight, "OSDS.Vehicle.HighSpeed.SetupWeight", HighSpeedFlags)
+bool FOsdsHighSpeedSetupWeight::RunTest(const FString&)
+{
+	for (const TCHAR* CarId : { TEXT("formulacar"), TEXT("ovalcar"), TEXT("stockcar"), TEXT("porsche992") })
+	{
+		FOsdsCarDefinition Car;
+		if (!OsdsLoadBenchCar(*this, CarId, Car)) return false;
+		TestEqual(FString::Printf(TEXT("%s: the shaper gets the start weight"), CarId), SetupFor(Car).MassKg, Car.StartMassKg());
+	}
+	return true;
+}
 
 // Staggered tyres (the 911's 245 front, 305 rear) keep a rear-heavy car stable at speed with stability
 // control off: a step to half the limit at 150 mph settles without a slide.

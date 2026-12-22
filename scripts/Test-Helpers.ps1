@@ -271,6 +271,23 @@ try {
     [IO.File]::WriteAllText($To, '')
     Assert-That (@(Get-MissingScans $ScanDir).Count -eq 1) 'an empty scan file counts as missing'
 } finally { Remove-Item $ScanDir -Recurse -Force -ErrorAction SilentlyContinue }
+# fetch-cc0.ps1 keeps a download under its own name only when it is whole (no network: the request is a stand-in).
+$FetchAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'fetch-cc0.ps1'), [ref]$null, [ref]$null)
+$SaveFile = $FetchAst.Find({ param($Node) $Node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $Node.Name -eq 'Save-File' }, $true)
+$FetchDir = Join-Path ([IO.Path]::GetTempPath()) "osds-fetch-$PID"
+& {
+    . ([scriptblock]::Create($SaveFile.Extent.Text))
+    function Invoke-WebRequest { param($Uri, $UserAgent, [switch]$UseBasicParsing, $OutFile) [IO.File]::WriteAllText($OutFile, 'a server error page') }
+    $To = Join-Path $FetchDir 'set\scan.jpg'
+    $PageMd5 = [BitConverter]::ToString([Security.Cryptography.MD5]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes('a server error page'))) -replace '-', ''
+    try {
+        $Threw = $false
+        try { Save-File 'https://example.invalid/scan.jpg' $To ('0' * 32) } catch { $Threw = $_ -match 'MD5 mismatch' }
+        Assert-That ($Threw -and @(Get-ChildItem (Split-Path $To)).Count -eq 0) 'a download with the wrong MD5 stops the fetch and leaves no file'
+        Save-File 'https://example.invalid/scan.jpg' $To $PageMd5.ToLower()
+        Assert-That (@(Get-ChildItem (Split-Path $To)).Count -eq 1 -and (Test-Path $To)) 'a download with the right MD5 gets its own name'
+    } finally { Remove-Item $FetchDir -Recurse -Force -ErrorAction SilentlyContinue }
+}
 $Package = Get-Content (Join-Path $PSScriptRoot 'package.ps1') -Raw
 Assert-That ($Package.IndexOf('Get-MissingScans') -gt 0 -and $Package.IndexOf('Get-MissingScans') -lt $Package.IndexOf('-run=OsdsBuildWorldMaterials')) 'package.ps1 checks the scans before the materials and the cook'
 
@@ -291,6 +308,12 @@ Assert-That ((Get-GpuPowerSummary $Idle $Idle @($SlowClock, $SlowClock, $SlowClo
 Assert-That ((Get-GpuPowerSummary $Idle $Idle @($Idle, $Idle, $Idle)).verdict -eq 'full') 'low clocks of an idle GPU are not a cap'
 Assert-That ((Get-GpuPowerSummary $Idle $Idle @() $true).verdict -eq 'power-capped') 'a run on battery is flagged'
 Assert-That ((Get-GpuPowerSummary $null $null).verdict -eq 'unknown' -and (Get-GpuPowerSummary $NoLimit $NoLimit).verdict -eq 'unknown') 'no reading is unknown, never full'
+$NoDefault = ConvertFrom-GpuPowerLine '2026/12/21 16:58:57.628, NVIDIA Test, 1.0, 30.00, [N/A], 28.00, 1300, 2100, 57.00, 97'
+$Unproven = Get-GpuPowerSummary $NoDefault $NoDefault @($NoDefault, $NoDefault, $NoDefault)
+Assert-That ($Unproven.verdict -eq 'unknown' -and $Unproven.why -match 'default limit') 'a limit with no default to compare it with is unknown'
+$Unproven = Get-GpuPowerSummary $Idle $Idle @()
+Assert-That ($Unproven.verdict -eq 'unknown' -and $Unproven.why -match 'only 0 samples') 'two good readings with no samples during the run are unknown'
+Assert-That ((Get-GpuPowerSummary $Idle $Idle @($Full, $Full)).verdict -eq 'unknown' -and (Get-GpuPowerSummary $Idle $Idle @($Full, $Capped)).verdict -eq 'power-capped') 'two samples prove no full power, but one capped sample is a cap'
 Assert-That ((Get-GpuPowerText (Get-GpuPowerSummary $Capped $Capped)) -match '30 W at the start.*POWER-CAPPED, speed not comparable') 'the report line names the limit and the flag'
 foreach ($Name in 'preflight', 'framecheck', 'launch-review', 'realism') {
     $Text = Get-Content (Join-Path $PSScriptRoot "$Name.ps1") -Raw
@@ -303,6 +326,79 @@ $ManyErrors = @('Test Completed. Result={Fail} Name={A} Path={OSDS.A}') + @(1..7
 $Read = Read-TestResults $ManyErrors
 Assert-That ($Read.Results.Count -eq 3 -and $Read.Failures.Count -eq 1 -and $Read.Failures[0].Errors.Count -eq 7 -and $Read.Failures[0].Errors[6] -eq 'track 7') 'all seven errors of a failed test are kept'
 Assert-That ((Get-Content (Join-Path $PSScriptRoot 'check.ps1') -Raw) -match 'foreach \(\$E in \$F\.Errors\)') 'check.ps1 prints them all'
+
+# A bench can run with a switch at another value (check.ps1 -CVars).
+Assert-That ((Get-TestExecCmds 'OSDS.A') -eq 'Automation RunTests OSDS.A;Quit') 'without -CVars the tests run as before'
+Assert-That ((Get-TestExecCmds 'OSDS.A' 'fast' 'osds.X=0,osds.Y.Z=-1.5') -eq 'osds.X 0, osds.Y.Z -1.5, Automation SetTagFilter NOT Slow;RunTests OSDS.A;Quit') '-CVars are set before the tests start'
+
+# Each dial is judged over its own samples (issue #275): few steady-rpm samples must not hide a dead tachometer.
+. (Join-Path $PSScriptRoot 'ReleaseReport.ps1')
+$Dial = @{ speed_unit = 'mph'; samples = 262; speed_samples = 262; speed_wrong_samples = 0; rpm_samples = 200; rpm_wrong_samples = 4; wheelspin_samples = 60 }
+function Get-DialVerdict([hashtable]$With) { $D = $Dial.Clone(); foreach ($K in $With.Keys) { $D[$K] = $With[$K] }; return (Get-GaugeVerdict ([pscustomobject]$D)) }
+Assert-That ((Get-DialVerdict @{}).Verdict -eq 'PASS') 'two good dials pass'
+Assert-That ((Get-DialVerdict @{ rpm_samples = 40; rpm_wrong_samples = 25 }).Verdict -eq 'FAIL') 'a tachometer wrong in 25 of 40 samples fails beside 262 good speed samples'
+Assert-That ((Get-DialVerdict @{ rpm_samples = 25; rpm_wrong_samples = 25 }).Verdict -eq 'TODO') 'a tachometer with 25 samples is left to the reviewer, never a pass'
+Assert-That ((Get-DialVerdict @{ rpm_samples = 0; rpm_wrong_samples = 0 }).Verdict -eq 'TODO') 'a tachometer that was never checked is not a pass'
+Assert-That ((Get-DialVerdict @{ speed_wrong_samples = 20 }).Verdict -eq 'FAIL') 'a speedometer wrong in 20 of 262 samples fails'
+Assert-That ((Get-DialVerdict @{ speed_unit = 'none'; speed_samples = 0 }).Verdict -eq 'TODO') 'a car without a live speedometer needle is left to the reviewer'
+$OldReceipt = [pscustomobject]@{ speed_unit = 'mph'; samples = 262; speed_wrong_samples = 0; rpm_wrong_samples = 240 }
+Assert-That ((Get-GaugeVerdict $OldReceipt).Verdict -eq 'FAIL') 'an older receipt without counts per dial is judged over all its samples'
+$SheetDir = Join-Path ([IO.Path]::GetTempPath()) "osds-gauge-sheet-$PID"
+try {
+    New-Item -ItemType Directory -Force $SheetDir | Out-Null
+    $D = $Dial.Clone(); $D.rpm_samples = 25; $D.rpm_wrong_samples = 25
+    @{ gauges = $D; steering = @{}; events = @() } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 (Join-Path $SheetDir 'review.json')
+    Write-ReviewSheet -RunDir $SheetDir -Kind 'launch' -Title 'test' -Result 'PASS' -Reasons '' -Evidence @{ Crashed = $false; Hung = $false; CrashDirs = @() }
+    $Row = @(Get-Content (Join-Path $SheetDir 'review.md') | Where-Object { $_ -match 'rpm wrong in 25 of 25' -and $_ -match '^\|' })
+    Assert-That ($Row.Count -eq 1 -and $Row[0] -match '\| TODO \|') 'the review sheet shows the count and leaves the gauges open'
+} finally { Remove-Item $SheetDir -Recurse -Force -ErrorAction SilentlyContinue }
+
+# The release test's verdict follows each place's own FAIL (issue #264).
+$ReleaseDir = Join-Path ([IO.Path]::GetTempPath()) "osds-release-$PID-abc1234"
+function New-ReleasePlace([string]$Folder, [string]$Result, [string]$Reasons, [double]$P95 = 25, $Power = (Get-GpuPowerSummary $Idle $Idle @($Full, $Full, $Full))) {
+    $Dir = Join-Path $ReleaseDir $Folder
+    New-Item -ItemType Directory -Force $Dir, (Join-Path $ReleaseDir 'teams') | Out-Null
+    '[2026.12.21-10.00.00:000][  0]LogOSDS: Display: REVIEW SETTINGS preset=ultra resolution=1920x1080 screen_pct=75 valid=yes' | Set-Content -Encoding utf8 (Join-Path $Dir 'game.log')
+    @{ result = $Result; reasons = $Reasons; car = 'nb1999'; frame_p95_ms = $P95; hitches_over_100ms = 0; frames_over_50ms = 0 } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $Dir 'preflight.json')
+    if ($Power) { $Power | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 (Join-Path $Dir 'gpu-power.json') }
+    return [pscustomobject]@{ Plan = [pscustomobject]@{ Name = $Folder; Car = 'nb1999' }; Dir = $Dir; Minutes = 1; FromUtc = $null; ToUtc = $null }
+}
+function Get-ReleaseSummary($Row) {
+    Write-ReleaseReports -RunDir $ReleaseDir -Rows @($Row) -Commit 'abc1234' -Seed 1 -PadResult 'NOT RUN' -PadDir '' -Minutes 1
+    return (Get-Content (Join-Path $ReleaseDir 'summary.md') -Raw)
+}
+try {
+    Assert-That ((Get-ReleaseSummary (New-ReleasePlace 'good' 'PASS' 'ok')) -match 'Verdict: \*\*PASS\*\*') 'a good place passes the release test'
+    $Sum = Get-ReleaseSummary (New-ReleasePlace 'noscans' 'FAIL' 'missing-scans-61,scans-not-loaded-12')
+    Assert-That ($Sum -match 'Verdict: \*\*FAIL\*\*' -and (Get-Content (Join-Path $ReleaseDir 'teams\picture.md') -Raw) -match '\| P1 \| noscans \|.*missing-scans-61') 'missing photo scans fail the release test, as a picture finding'
+    $Sum = Get-ReleaseSummary (New-ReleasePlace 'newreason' 'FAIL' 'some-new-reason-3')
+    Assert-That ($Sum -match 'Verdict: \*\*FAIL\*\*' -and (Get-Content (Join-Path $ReleaseDir 'teams\release.md') -Raw) -match '\| P1 \| newreason \|.*some-new-reason-3') 'a reason that no team knows fails the release test too'
+    $Cooked = New-ReleasePlace 'cooked-dragon' 'FAIL' 'missing-scans-3'
+    $CookedCase = [pscustomobject]@{ Def = [pscustomobject]@{ Case = 'cooked-drive'; Name = 'cooked-dragon' }; Dir = $Cooked.Dir; Ran = $true; Reason = ''; Minutes = 1 }
+    Write-ReleaseReports -RunDir $ReleaseDir -Rows @() -Commit 'abc1234' -Seed 1 -PadResult 'NOT RUN' -PadDir '' -Cases @($CookedCase) -Minutes 1
+    Assert-That ((Get-Content (Join-Path $ReleaseDir 'summary.md') -Raw) -match 'Verdict: \*\*FAIL\*\*') 'a cooked package without its photo scans fails the release test'
+    [void](Get-ReleaseSummary (New-ReleasePlace 'slow' 'FAIL' 'slow-frames-p95-41.0ms' 41))
+    Assert-That ((Get-Content (Join-Path $ReleaseDir 'teams\release.md') -Raw) -notmatch 'drive judge says') 'a reason that a team owns is not reported twice'
+    # A power-capped GPU is named beside the frame times, and changes no verdict (issues #141 and #264).
+    Assert-That ((Get-Content (Join-Path $ReleaseDir 'summary.md') -Raw) -match 'GPU power \(gpu-power\.json\): full in all 1 launches' -and (Get-Content (Join-Path $ReleaseDir 'teams\picture.md') -Raw) -notmatch 'NOT COMPARABLE') 'a run at full power is comparable'
+    $Sum = Get-ReleaseSummary (New-ReleasePlace 'capped' 'FAIL' 'slow-frames-p95-60.0ms' 60 (Get-GpuPowerSummary $Capped $Capped @($Capped, $Capped, $Capped)))
+    $Picture = Get-Content (Join-Path $ReleaseDir 'teams\picture.md') -Raw
+    Assert-That ($Sum -match '- capped: GPU limit 30 W.*POWER-CAPPED' -and $Sum -match '\| 60 \(NOT COMPARABLE\) \|' -and $Sum -match 'Verdict: \*\*FAIL\*\*') 'the summary names a power-capped place and keeps its FAIL'
+    Assert-That ($Picture -match '\| capped \| frame p95[^\r\n]*\| FAIL, NOT COMPARABLE \|' -and $Picture -match '\| capped \| GPU power \|[^\r\n]*30 W') 'the picture report marks its frame row'
+    $Sum = Get-ReleaseSummary (New-ReleasePlace 'norecord' 'PASS' 'ok' 25 $null)
+    Assert-That ($Sum -match '- norecord: GPU power limit not recorded' -and $Sum -match 'Verdict: \*\*PASS\*\*') 'a place without a power record is not comparable'
+    # The rebuilt report states the gate's own limits, and judges each rerun by them.
+    Get-ChildItem $ReleaseDir -Directory | Where-Object { $_.Name -ne 'teams' } | Remove-Item -Recurse -Force
+    [void](New-ReleasePlace 'busy' 'PASS' 'ok' 48); [void](New-ReleasePlace 'busy-rerun' 'FAIL' 'slow-frames-p95-42.0ms' 42)
+    [void](New-ReleasePlace 'calm' 'PASS' 'ok' 48); [void](New-ReleasePlace 'calm-rerun' 'PASS' 'ok' 30)
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'rebuild-release-report.ps1') $ReleaseDir | Out-Null
+    foreach ($Page in 'summary.md', 'teams\picture.md') {
+        $Text = Get-Content (Join-Path $ReleaseDir $Page) -Raw
+        Assert-That ($Text -match 'Limits: frame p95 33\.3 ms, frames over 100 ms 0;' -and $Text -notmatch 'p95 50 ms') "$Page of a rebuilt report names the 33.3 ms limit"
+        Assert-That ($Text -match '\| busy \|[^\r\n]*\| 42 \| 0 / 0 \| FAIL' -and $Text -match '\| calm \|[^\r\n]*\| 30 \| 0 / 0 \| ok') "$Page fails a rerun at 42 ms and passes one at 30 ms"
+    }
+    Assert-That ((Get-Content (Join-Path $PSScriptRoot 'ReleaseReport.ps1') -Raw) -notmatch '33\.3') 'ReleaseReport.ps1 types no limit of its own'
+} finally { Remove-Item $ReleaseDir -Recurse -Force -ErrorAction SilentlyContinue }
 
 # The scripts use them.
 $Pre = Get-Content (Join-Path $PSScriptRoot 'preflight.ps1') -Raw

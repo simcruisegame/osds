@@ -11,6 +11,8 @@
 #>
 
 . (Join-Path $PSScriptRoot 'ViewerWatch.ps1')
+. (Join-Path $PSScriptRoot 'ReviewLib.ps1')
+. (Join-Path $PSScriptRoot 'GpuPower.ps1')
 
 # The world lane's start-pick fallback warning (the start fell back to an old pose): a FAIL for the place.
 $script:StartFallbackPattern = 'OSDS START FALLBACK: start pick found no candidate|start-by-nearest-road-rule'
@@ -65,6 +67,7 @@ function Add-CaseResults($Cases, $Findings, $Numbers, $Frames, $Ran) {
             elseif ([Math]::Max($WorstMs, $(if ($Longest) { $Longest.Ms } else { 0 })) -gt 500) {
                 & $Add 'driving' 'P1' $(if ($Longest) { "$($Longest.T) s" } else { '-' }) "$Name\$(if (Test-Path $Trace) { 'trace.utrace' } else { 'game.log' })" "a $(if ($Longest) { $Longest.Ms } else { $WorstMs }) ms freeze in the cooked package (limit 500 ms); trace: $(if (Test-Path $Trace) { 'trace.utrace (Unreal Insights)' } else { 'none' })"
             }
+            if ($Pre -and $Pre.reasons -match 'missing-scans-[^,]*|scans-not-loaded[^,]*') { & $Add 'picture' 'P1' '-' "$Name\game.log" "the cooked package lacks its photo scans: $($Matches[0])" }
             $Shaders = if (Test-Path $Log) { @(Select-String -Path $Log -Pattern 'Preparing Shaders').Count } else { 0 }
             if ($Shaders) { & $Add 'release' 'P1' '-' "$Name\game.log" "the cooked package showed 'Preparing Shaders' ($Shaders log lines)" }
             continue
@@ -126,11 +129,11 @@ function Add-CaseResults($Cases, $Findings, $Numbers, $Frames, $Ran) {
         foreach ($R in @($S.runs)) {
             $Tag = "$($R.road) $($R.kmh) km/h AI $(if ($R.ai) { 'on' } else { 'off' })"
             $Numbers['world'] += "| $Name | $Tag lead / holes / road pop-in | $($R.lead_m) m, $($R.lead_s) s / $($R.holes) / $($R.popin_spikes) | - / 0 / 0 | $(if ([int]$R.holes + [int]$R.popin_spikes) { 'FAIL' } else { 'ok' }) |"
-            $Numbers['picture'] += "| $Name | $Tag frame median / p95 / hitches over 2x median | $($R.frame_median_ms) / $($R.frame_p95_ms) ms / $($R.hitches_2x) | - / 33.3 ms / 0 | $(if ([double]$R.frame_p95_ms -gt 33.3 -or [int]$R.hitches_2x -gt 0) { 'FAIL' } else { 'ok' }) |"
+            $Numbers['picture'] += "| $Name | $Tag frame median / p95 / hitches over 2x median | $($R.frame_median_ms) / $($R.frame_p95_ms) ms / $($R.hitches_2x) | - / $script:MaxFrameP95Ms ms / 0 | $(if ([double]$R.frame_p95_ms -gt $script:MaxFrameP95Ms -or [int]$R.hitches_2x -gt 0) { 'FAIL' } else { 'ok' }) |"
             if ([int]$R.holes) { & $Add 'world' 'P1' $Tag "$Name\review\" "$($R.holes) holes in the world ahead" }
             if ([int]$R.popin_spikes) { & $Add 'world' 'P2' $Tag "$Name\review\" "$($R.popin_spikes) pop-in spikes on the road ahead" }
             if ([int]$R.hitches_2x) { & $Add 'picture' 'P2' $Tag "$Name\game.log" "$($R.hitches_2x) frames over 2x the median" }
-            if ([double]$R.frame_p95_ms -gt 33.3) { & $Add 'picture' 'P1' $Tag "$Name\game.log" "frame p95 $($R.frame_p95_ms) ms" }
+            if ([double]$R.frame_p95_ms -gt $script:MaxFrameP95Ms) { & $Add 'picture' 'P1' $Tag "$Name\game.log" "frame p95 $($R.frame_p95_ms) ms" }
         }
         # AI workers on against off on the same road and speed: p95 no more than 0.5 ms higher on the Dragon, no extra hitches.
         foreach ($G in (@($S.runs) | Group-Object { "$($_.road) $($_.kmh)" })) {
@@ -156,10 +159,13 @@ function Write-ReleaseReports {
     $Ran = @{}; foreach ($T in $script:Teams.Keys) { $Ran[$T] = $false }
     $Table = @()
     $Invalid = @()
+    # Runs whose GPU was not shown to be at full power: name -> the power line. Their frame times compare with nothing.
+    $NotFull = [ordered]@{}
     function Add-Finding($Team, $Sev, $Row, $Time, $Evidence, $What) {
         $Findings[$Team] += [pscustomobject]@{ Sev = $Sev; Place = $Row.Plan.Name; Car = $Row.Plan.Car; Time = $Time; Evidence = $Evidence; What = $What }
     }
     foreach ($R in $Rows) {
+        $FoundBefore = ($Findings.Values | ForEach-Object { $_.Count } | Measure-Object -Sum).Sum
         $D = $R.Dir
         $Rel = Split-Path -Leaf $D
         $Log = Join-Path $D 'game.log'
@@ -167,6 +173,9 @@ function Write-ReleaseReports {
         $Rev = Read-Json (Join-Path $D 'review.json')
         $Ck = Read-Json (Join-Path $D 'cockpit\cockpit.json')
         $Set = Read-RunSettings $Log
+        $Power = Read-Json (Join-Path $D 'gpu-power.json')
+        if (-not $Power -or $Power.verdict -ne 'full') { $NotFull[$Rel] = Get-GpuPowerText $Power }
+        $Numbers['picture'] += "| $Rel | GPU power | $(Get-GpuPowerText $Power) | full power | $(if ($NotFull.Contains($Rel)) { 'NOT COMPARABLE' } else { 'full' }) |"
         $Disturb = if (Test-Path $Log) { @(Select-String -Path $Log -Pattern 'REVIEW (FOCUS|USERINPUT) t=([\d.]+) (\S+)') } else { @() }
         $GameDisturbCount = $Disturb.Count
         # Seen from outside the game (viewer.csv), for builds that do not log it themselves.
@@ -228,8 +237,9 @@ function Write-ReleaseReports {
             $Numbers['driving'] += "| $Rel ($($R.Plan.Car)) | rear slip / backwards | $($Pre.peak_rear_slip_deg) deg / $($Pre.backwards_seconds) s | 15 deg / 0.3 s | $(if ([double]$Pre.peak_rear_slip_deg -gt 15) { 'FAIL' } else { 'ok' }) |"
             # Picture: frame times and the sky.
             if ($Reasons -match 'slow-frames-[^,]*|hitches-[^,]*') { Add-Finding 'picture' 'P1' $R '-' "$Rel\game.log" $Matches[0] }
+            if ($Reasons -match 'missing-scans-[^,]*|scans-not-loaded[^,]*') { Add-Finding 'picture' 'P1' $R '-' "$Rel\game.log" "$($Matches[0]): the walls or the lawn lack their photo scans (scripts\fetch-cc0.ps1)" }
             if ($Reasons -match 'white-sky-[^,]*|flash-frames-[^,]*') { Add-Finding 'picture' 'P2' $R '-' "$Rel\video.mp4" $Matches[0] }
-            $Numbers['picture'] += "| $Rel | frame p95 / hitches (display: $(if ($Visible) { 'windowed (visible), about +1 ms against off screen' } else { 'off screen' })) | $($Pre.frame_p95_ms) ms / $($Pre.hitches_over_100ms) | 33.3 ms / 0 | $(if ([double]$Pre.frame_p95_ms -gt 33.3 -or [int]$Pre.hitches_over_100ms -gt 0) { 'FAIL' } else { 'ok' })$(if ($Disturb.Count) { ', DISTURBED' }) |"
+            $Numbers['picture'] += "| $Rel | frame p95 / hitches (display: $(if ($Visible) { 'windowed (visible), about +1 ms against off screen' } else { 'off screen' })) | $($Pre.frame_p95_ms) ms / $($Pre.hitches_over_100ms) | $script:MaxFrameP95Ms ms / $script:MaxHitches | $(if ([double]$Pre.frame_p95_ms -gt $script:MaxFrameP95Ms -or [int]$Pre.hitches_over_100ms -gt $script:MaxHitches) { 'FAIL' } else { 'ok' })$(if ($Disturb.Count) { ', DISTURBED' }) |"
             # World: the road, pop-in, the start.
             if ($Reasons -match 'road-steps-[^,]*|road-gaps-[^,]*|jolts-at-tile-borders-[^,]*') { Add-Finding 'world' 'P2' $R '-' "$Rel\review\" $Matches[0] }
             if ($Reasons -match 'tile-pop-in-[^,]*|car-pop-in-[^,]*') { Add-Finding 'world' 'P2' $R '-' "$Rel\review\" $Matches[0] }
@@ -259,7 +269,11 @@ function Write-ReleaseReports {
             $St = $Rev.steering
             $Numbers['driving'] += "| $Rel ($($R.Plan.Car)) | steering drawn: ratio, lock to lock, fastest rim | $($St.rim_deg_per_road_wheel_deg) : 1, $($St.lock_to_lock_turns) turns, $($St.max_rim_speed_dps) deg/s | car data $($St.car_data_ratio) : 1, $($St.car_data_lock_to_lock_turns) turns | info |"
             $G = $Rev.gauges
-            if ([int]$G.speed_wrong_samples + [int]$G.rpm_wrong_samples -gt 0.05 * 2 * [Math]::Max(1, [int]$G.samples)) { Add-Finding 'cockpit' 'P2' $R '-' "$Rel\review\crops\" "gauges off the true value: speed wrong in $($G.speed_wrong_samples), rpm in $($G.rpm_wrong_samples) of $($G.samples) steady samples" }
+            if ($G) {
+                $Dials = Get-GaugeVerdict $G
+                $Numbers['cockpit'] += "| $Rel ($($R.Plan.Car)) | gauges against the true values | $($Dials.Text) | 5 % of each dial's samples | $($Dials.Verdict) |"
+                if ($Dials.Verdict -eq 'FAIL') { $Ran['cockpit'] = $true; Add-Finding 'cockpit' 'P2' $R '-' "$Rel\review\crops\" "gauges off the true value: $($Dials.Text)" }
+            }
         }
         if ($Ck) {
             $Numbers['cockpit'] += "| $Rel ($($R.Plan.Car)) | axis move / rim centre off axis / rim tilt / needles turned at rest / cluster change | $($Ck.hub_move_cm) cm / $($Ck.rim_axis_offset_cm) cm / $($Ck.rim_tilt_deg) deg / $($Ck.needle_max_turn_at_rest_deg) deg / $($Ck.cluster_changed_percent) % (noise $($Ck.cluster_noise_percent) %) | 0.1 cm / 0.5 cm / 2 deg / 0.5 deg / info | $($Ck.result) |"
@@ -273,10 +287,17 @@ function Write-ReleaseReports {
         if (Test-Path (Join-Path $D 'sheet.png')) { $Frames['picture'] += "$Rel\sheet.png" }
 
         $Verdict = if (-not $Pre -or $Crash -or $Hung -or $Fallback) { 'FAIL' } elseif ($Pre.result -eq 'PASS' -and (-not $Ck -or $Ck.result -eq 'PASS') -and $Valid) { 'PASS' } else { 'FAIL' }
-        $Table += "| $($R.Plan.Name) | $($R.Plan.Car) | $Verdict$(if (-not $Valid) { ' (NOT VALID FOR SIGN-OFF)' }) | $(if ($Pre) { $Pre.reasons } else { 'no result' }) | $(if ($Ck) { $Ck.result } else { '-' }) | $(if ($View) { $View.Matches[0].Groups[1].Value } else { '-' }) | $(if ($Pre) { $Pre.frame_p95_ms } else { '-' }) | $($R.Minutes) | $(if ($Visible) { 'windowed (visible)' } else { 'off screen' })$(if ($Disturb.Count) { ', DISTURBED' }) | [review]($Rel/review.md) |"
+        # The summary's verdict comes from the findings: a FAIL that no rule above names (a new reason) still needs one.
+        $FoundAfter = ($Findings.Values | ForEach-Object { $_.Count } | Measure-Object -Sum).Sum
+        if ($Verdict -eq 'FAIL' -and $FoundAfter -eq $FoundBefore) { Add-Finding 'release' 'P1' $R '-' "$Rel\game.log" "the drive judge says $($Pre.result): $($Pre.reasons)" }
+        $Table += "| $($R.Plan.Name) | $($R.Plan.Car) | $Verdict$(if (-not $Valid) { ' (NOT VALID FOR SIGN-OFF)' }) | $(if ($Pre) { $Pre.reasons } else { 'no result' }) | $(if ($Ck) { $Ck.result } else { '-' }) | $(if ($View) { $View.Matches[0].Groups[1].Value } else { '-' }) | $(if ($Pre) { $Pre.frame_p95_ms } else { '-' })$(if ($NotFull.Contains($Rel)) { ' (NOT COMPARABLE)' }) | $($R.Minutes) | $(if ($Visible) { 'windowed (visible)' } else { 'off screen' })$(if ($Disturb.Count) { ', DISTURBED' }) | [review]($Rel/review.md) |"
     }
     # Findings a step of the run made itself (the package text check): {Team; Sev; Place; Car; Time; Evidence; What}.
     foreach ($X in $ExtraFindings) { $Findings[$X.Team] += [pscustomobject]@{ Sev = $X.Sev; Place = $X.Place; Car = $X.Car; Time = $X.Time; Evidence = $X.Evidence; What = $X.What }; $Ran[$X.Team] = $true }
+    foreach ($C in ($Cases | Where-Object { $_.Ran })) {
+        $Power = Read-Json (Join-Path $C.Dir 'gpu-power.json')
+        if (-not $Power -or $Power.verdict -ne 'full') { $NotFull[$C.Def.Name] = Get-GpuPowerText $Power }
+    }
     Add-CaseResults -Cases $Cases -Findings $Findings -Numbers $Numbers -Frames $Frames -Ran $Ran
     # UI: the controller menu test.
     if ($PadResult -ne 'NOT RUN') {
@@ -286,7 +307,12 @@ function Write-ReleaseReports {
     }
 
     $NotQuiet = $Load -and -not $Load.Quiet
-    if ($NotQuiet) { foreach ($T in 'picture', 'ai') { $Numbers[$T] = @($Numbers[$T] | ForEach-Object { if ($_ -match 'frame|p95') { $_ -replace '\| (ok|FAIL|info) \|$', '| $1, NOT QUIET |' } else { $_ } }) } }
+    if ($NotQuiet) { foreach ($T in 'picture', 'ai') { $Numbers[$T] = @($Numbers[$T] | ForEach-Object { if ($_ -match 'frame|p95') { $_ -replace '\| ((?:ok|FAIL|info)[^|]*) \|$', '| $1, NOT QUIET |' } else { $_ } }) } }
+    # Every frame-time row of a run without full GPU power, in every team's numbers.
+    foreach ($T in @($script:Teams.Keys)) {
+        $Numbers[$T] = @($Numbers[$T] | ForEach-Object {
+            if ($_ -match 'frame|p95' -and $_ -match '^\| (.+?)(?: \([^)|]*\))? \|' -and $NotFull.Contains($Matches[1])) { $_ -replace '\| ((?:ok|FAIL|info)[^|]*) \|$', '| $1, NOT COMPARABLE |' } else { $_ } })
+    }
     $Overall = 'PASS'
     foreach ($T in $script:Teams.Keys) {
         $F = @($Findings[$T] | Sort-Object Sev)
@@ -308,6 +334,9 @@ function Write-ReleaseReports {
     $Sum = @("# Release test $(Split-Path -Leaf $RunDir)", '', "Commit $Commit, seed $Seed, $($Rows.Count) places, $Minutes min. Verdict: **$Overall**$(if ($Invalid.Count) { " (NOT VALID FOR SIGN-OFF: $($Invalid -join ', '))" }).", '',
         '| Place | Car | Verdict | Drive judge | Cockpit | View | Frame p95 (ms) | Minutes | Display | Review |', '|---|---|---|---|---|---|---|---|---|---|') + $Table
     $Sum += @('', "Load on the PC (load.csv): $(if (-not $Load) { 'not recorded' } elseif ($Load.Quiet) { "quiet ($($Load.Samples) samples, other GPU mean $($Load.MeanOtherGpu) %)" } else { "**NOT QUIET**: other lanes $(if ($Load.Lanes) { $Load.Lanes } else { '-' }); processes $($Load.OtherProcesses), other GPU mean $($Load.MeanOtherGpu) % (max $($Load.MaxOtherGpu) %). The frame times are not valid for sign-off." })")
+    $Launches = $Rows.Count + @($Cases | Where-Object { $_.Ran }).Count
+    $Sum += @('', "GPU power (gpu-power.json): $(if ($NotFull.Count) { "**NOT COMPARABLE** in $($NotFull.Count) of $Launches launches; their frame times say nothing about the game's speed at full power:" } else { "full in all $Launches launches" })")
+    foreach ($K in $NotFull.Keys) { $Sum += "- ${K}: $($NotFull[$K])" }
     $Sum += @('', '## Teams', '')
     foreach ($T in $script:Teams.Keys) {
         $C = @($Findings[$T]).Count

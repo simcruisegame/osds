@@ -59,6 +59,10 @@
   The test log's file name under Saved\Logs (default OsdsChecks.log). Two runs at once in one checkout
   (a build first, then -NoBuild with different -Filter values) each need their own.
 
+.PARAMETER CVars
+  Console variables for the test editor, to run a bench with a switch at another value than it ships
+  with: "osds.Steer.CatchTaper=0", or several with commas. Such a run writes no pass stamp.
+
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\check.ps1
   powershell -ExecutionPolicy Bypass -File scripts\check.ps1 -Filter OSDS.Audio -NoBuild
@@ -73,7 +77,8 @@ param(
     [int]$TimeoutMinutes = 0,
     [int]$LockTimeoutMinutes = 60,
     [switch]$NoViewCheck,
-    [ValidatePattern('^[\w-]+\.log$')][string]$LogName = 'OsdsChecks.log'
+    [ValidatePattern('^[\w-]+\.log$')][string]$LogName = 'OsdsChecks.log',
+    [ValidatePattern('^([\w.]+=[-\w.]+(,[\w.]+=[-\w.]+)*)?$')][string]$CVars = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -213,9 +218,8 @@ if (-not (Enter-HeadlessSlot -Slots $Timing.Slots -TimeoutMinutes $LockTimeoutMi
 $Timing.LockWait += ((Get-Date) - $LockStart).TotalSeconds
 $TestStart = Get-Date
 try {
-    Write-Host "Running automation tests: $Filter ($Tier tier)"
-    # The fast tier filters on the [Slow] tags in Config\Tests\Tags.ini (Unreal's own tag filter).
-    $RunCmds = if ($Tier -eq 'fast') { "Automation SetTagFilter NOT Slow;RunTests $Filter;Quit" } else { "Automation RunTests $Filter;Quit" }
+    Write-Host "Running automation tests: $Filter ($Tier tier)$(if ($CVars) { " with $CVars" })"
+    $RunCmds = Get-TestExecCmds -Filter $Filter -Tier $Tier -CVars $CVars
     # Without the MCP plugins the test editor never listens on port 8000 (the main checkout's
     # user settings auto-start the server), so it can run beside an MCP session.
     # -nosound: a change of Windows' output device during a run logs an engine error
@@ -286,6 +290,8 @@ if (-not $NoViewCheck -and $Tier -ne 'fast') {
     & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'viewcheck.ps1') -EngineDir $EngineDir -LockTimeoutMinutes $LockTimeoutMinutes | Out-Host
     if ($LASTEXITCODE -ne 0) { Write-Host 'CHECKS FAILED (view check)'; exit 1 }
 }
+# A run with changed console variables does not prove the shipped ones.
+if ($CVars) { Write-Host "CHECKS PASSED (with $CVars)"; exit 0 }
 # The Stop hook (scripts/hooks/claude_guard.py) compares this file's time with the Source files.
 $PassStamp = Join-Path $Root 'Saved\Checks\last-pass.txt'
 New-Item -ItemType Directory -Force -Path (Split-Path $PassStamp) | Out-Null

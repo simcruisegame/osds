@@ -33,6 +33,10 @@ run() { # name command...
 }
 for t in $offline; do run "$t" "$bun" "lab/$t.mjs"; done
 for t in $suites; do run "$t" "$bun" test "./lab/$t.mjs"; done
+# Some lab scripts run under Node (lab/check_overture_heights.mjs): what they share must load there too.
+if command -v node >/dev/null 2>&1; then
+ for t in cache-check check_overture_heights; do run "$t-node" node "lab/$t.mjs"; done
+fi
 "$bun" build --target=bun helper/atlas.mjs --outdir "$logs/build" > "$logs/build.log" 2>&1 \
  && { printf '%-34s %-6s\n' "helper bundles" pass; passed=$((passed+1)); } \
  || { printf '%-34s %-6s\n' "helper bundles" FAIL; failed=$((failed+1)); }

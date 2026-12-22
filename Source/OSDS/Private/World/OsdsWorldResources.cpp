@@ -3460,6 +3460,7 @@ bool UOsdsWorldResources::DecodeImageFile(const FString& Path, TArray<FColor>& O
 void UOsdsWorldResources::BuildMaterialLayerTextures()
 {
 	MaterialTableTexture = nullptr; MaterialAlbedoAtlas = nullptr; MaterialDataAtlas = nullptr;
+	MaterialScansNotLoaded = 0;
 	if (!OsdsMaterialLayer::IsOn() || !FApp::CanEverRender()) return;
 	const double Start = FPlatformTime::Seconds();
 	// sRGB-encode a linear 0-1 value, so a texture sampled as colour gives it back (the data in these
@@ -3487,6 +3488,7 @@ void UOsdsWorldResources::BuildMaterialLayerTextures()
 	Alb.Init(FColor(Encode(0.5f), Encode(0.5f), Encode(0.5f), 255), W * H);        // ratio 1 (stored half)
 	Dat.Init(FColor(Encode(0.5f), Encode(0.5f), Encode(0.5f), Byte(0.5f)), W * H); // flat normal, ratio 1, mid height
 	std::atomic<int32> Loaded{ 0 };
+	std::atomic<int32> Whole{ 0 }; // the sets with all five maps
 	ParallelFor(AtlasCells, [&](int32 C)
 	{
 		const FString Set = AtlasSetOfCell(C);
@@ -3536,7 +3538,15 @@ void UOsdsWorldResources::BuildMaterialLayerTextures()
 			}
 		}
 		++Loaded;
+		if (bAo && bDisp) ++Whole;
 	});
+	int32 Named = 0;
+	for (int32 C = 0; C < AtlasCells; ++C) Named += AtlasSetOfCell(C).IsEmpty() ? 0 : 1;
+	MaterialScansNotLoaded = Named - Whole.load();
+	if (MaterialScansNotLoaded > 0 && Loaded.load() > 0)
+	{
+		UE_LOG(LogOsdsWorldResources, Warning, TEXT("Material layer: %d of %d scan sets have a map that is missing or cannot be read (scripts/fetch-cc0.ps1)"), MaterialScansNotLoaded, Named);
+	}
 	if (Loaded.load() == 0)
 	{
 		UE_LOG(LogOsdsWorldResources, Warning, TEXT("Material layer: no scans under data/art/cc0/polyhaven (scripts/fetch-cc0.ps1): the walls keep the knowledge's numbers without the scans' detail"));
@@ -3544,6 +3554,7 @@ void UOsdsWorldResources::BuildMaterialLayerTextures()
 	}
 	MaterialAlbedoAtlas = CreateTexture(this, TEXT("T_OsdsMaterialAlbedoAtlas"), Alb, W, H, true, false);
 	MaterialDataAtlas = CreateTexture(this, TEXT("T_OsdsMaterialDataAtlas"), Dat, W, H, true, false);
+	if (!MaterialAlbedoAtlas || !MaterialDataAtlas) MaterialScansNotLoaded = Named;
 	UE_LOG(LogOsdsWorldResources, Display, TEXT("Material layer: %d of %d scans in the atlases, %.2f s"), Loaded.load(), AtlasCells, FPlatformTime::Seconds() - Start);
 }
 
