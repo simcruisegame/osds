@@ -1,6 +1,8 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
+#include "HAL/IConsoleManager.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -137,6 +139,110 @@ bool FOsdsRaceDriverTracksTest::RunTest(const FString&)
 		TestTrue(FString::Printf(TEXT("%s: on the track (%.2f m off the line, half width %.1f)"), Id, Worst, 0.5 * T->WidthM), Worst < 0.5 * T->WidthM);
 		TestTrue(FString::Printf(TEXT("%s: within 15 %% of the plan"), Id), Lap > 0.0 && Lap < Line.LapTimeS() * 1.15);
 	}
+	return true;
+}
+
+/** A lap of a real course by a plain car that has the real one's grip tables, its brakes giving a share of their torque. */
+struct FHotBrakeLap
+{
+	double OverMps = 0.0, MissM = 0.0, Felt = 1.0;
+	bool bLapped = false;
+};
+
+static FHotBrakeLap DriveHotBrakes(const FOsdsRacingLine& Line, const FOsdsLineCar& Car, double WheelbaseM, double MaxSteerRad, double BrakeShare)
+{
+	constexpr double G = 9.80665, Dt = 1.0 / 60.0;
+	FHotBrakeLap Out;
+	FOsdsRaceDriver Driver;
+	Driver.Init(&Line, Car, FOsdsRaceSkill::ForLevel(5), WheelbaseM, MaxSteerRad, 5u);
+	FVector2d P = Line.Line[0];
+	const FVector2d D0 = Line.Line[1] - Line.Line[0];
+	double Heading = FMath::Atan2(D0.Y, D0.X), V = 0.0, Travelled = 0.0;
+	int32 At = INDEX_NONE;
+	for (double T = 0.0; T < 400.0 && !Out.bLapped; T += Dt)
+	{
+		FOsdsRaceDriverView View;
+		View.PosM = P;
+		View.Forward = View.VelocityDir = FVector2d(FMath::Cos(Heading), FMath::Sin(Heading));
+		View.SpeedMps = V;
+		const FOsdsRaceDriverControls C = Driver.Drive(View, Dt);
+		At = Line.Nearest(P, At);
+		const double Press = Line.NormalAccel(At, V), Side = Car.SideHold(V, Press);
+		const double Go = C.Throttle * FMath::Min(Car.WheelPowerW / (FMath::Max(V, 3.0) * Car.MassKg), Car.GoHold(V, G));
+		// The tyres hold no more than they can, however hard the pedal.
+		const double Stop = V > 0.1 ? FMath::Min(C.Brake * BrakeShare * Car.PedalG * G, Car.StopHold(V, Press)) : 0.0;
+		V = FMath::Max(0.0, V + Dt * (Go - Stop - 0.6 * Car.DragAreaM2 * V * V / Car.MassKg - 0.015 * G));
+		const double Most = Side / FMath::Max(V * V, 1.0);
+		Heading += FMath::Clamp(FMath::Tan(-C.RackRad) / WheelbaseM, -Most, Most) * V * Dt;
+		P += FVector2d(FMath::Cos(Heading), FMath::Sin(Heading)) * V * Dt;
+		Travelled += V * Dt;
+		At = Line.Nearest(P, At);
+		Out.MissM = FMath::Max(Out.MissM, FVector2d::Distance(P, Line.Line[At]));
+		Out.OverMps = FMath::Max(Out.OverMps, V - Driver.GetPlan()[At]);
+		Out.bLapped = Travelled > Line.LengthM;
+	}
+	Out.Felt = Driver.GetBrakeFelt();
+	return Out;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRaceDriverHotBrakesTest, "OSDS.Gameplay.RaceDriver.HotBrakes", DriverTestFlags)
+bool FOsdsRaceDriverHotBrakesTest::RunTest(const FString&)
+{
+	// Brakes faded to 0.85 and 0.6 of their torque: the driver feels it, presses harder, brakes earlier and keeps to its plan
+	// and its line. Before, it ran into the corners some 18 m/s (road car) and 23 m/s (formula car) too fast at 0.6.
+	IConsoleVariable* Feel = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Race.DriverFeel"));
+	if (!TestNotNull(TEXT("osds.Race.DriverFeel"), Feel)) return false;
+	const int32 Before = Feel->GetInt();
+	ON_SCOPE_EXIT { Feel->Set(Before, ECVF_SetByCode); };
+	const TCHAR* Pairs[][2] = { { TEXT("lagunaseca"), TEXT("meridian_z") }, { TEXT("cota"), TEXT("formulacar") } };
+	for (const auto& Pair : Pairs)
+	{
+		const FOsdsTrack* Place = OsdsTracks::All().FindByPredicate([&Pair](const FOsdsTrack& X) { return X.Id == Pair[0]; });
+		FOsdsCarDefinition Def;
+		if (!TestNotNull(TEXT("the track"), Place) || !OsdsLoadBenchCar(*this, Pair[1], Def)) return false;
+		OsdsQualifyingFuel(Def);
+		TArray<FVector2d> Loop;
+		FVector2d Dir;
+		if (!TestTrue(TEXT("a course"), OsdsCourseM(*Place, Loop, Dir))) return false;
+		const FOsdsLineCar Car = FOsdsLineCar::FromCar(Def);
+		if (!TestTrue(TEXT("the car's own grip"), Car.Grip.IsValid())) return false;
+		FOsdsLineSurface Surface;
+		const bool bSurface = FOsdsLineSurface::ForTrack(*Place, Surface);
+		FOsdsRacingLine Line;
+		if (!TestTrue(TEXT("a line"), Line.Build(Loop, Place->WidthM, FVector2d::ZeroVector, Dir, Car, bSurface ? &Surface : nullptr))) return false;
+		for (const double Share : { 1.0, 0.85, 0.6 })
+		{
+			const double Lock = FMath::DegreesToRadians(Def.ParkingRackAngleDeg);
+			Feel->Set(0, ECVF_SetByCode);
+			const FHotBrakeLap Old = DriveHotBrakes(Line, Car, Def.WheelbaseM, Lock, Share);
+			Feel->Set(1, ECVF_SetByCode);
+			const FHotBrakeLap Lap = DriveHotBrakes(Line, Car, Def.WheelbaseM, Lock, Share);
+			const FString What = FString::Printf(TEXT("%s, brakes at %.2f"), Pair[1], Share);
+			AddInfo(FString::Printf(TEXT("RACEFEEL %s: %.1f m/s over the plan and %.1f m off the line at most, felt %.2f; without the feel %.1f m/s and %.1f m"),
+				*What, Lap.OverMps, Lap.MissM, Lap.Felt, Old.OverMps, Old.MissM));
+			TestTrue(What + TEXT(": laps"), Lap.bLapped);
+			TestTrue(What + TEXT(": keeps to the plan"), Lap.OverMps < 2.5);
+			TestTrue(What + TEXT(": stays on the track"), Lap.MissM < 0.5 * Place->WidthM);
+			TestTrue(What + TEXT(": feels what the brakes give"), FMath::Abs(Lap.Felt - Share) < 0.08);
+			if (Share < 0.7) TestTrue(What + TEXT(": the feel is what does it"), Old.OverMps > Lap.OverMps + 5.0);
+		}
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRaceDriverMostLockTest, "OSDS.Gameplay.RaceDriver.MostLock", DriverTestFlags)
+bool FOsdsRaceDriverMostLockTest::RunTest(const FString&)
+{
+	// The extra lock a front tyre still answers: several times the old fixed 0.0025 for a road tyre, less than it for a formula
+	// car's stiff tyre with the wings' load on it.
+	FOsdsCarDefinition Road, Formula;
+	if (!OsdsLoadBenchCar(*this, TEXT("meridian_z"), Road) || !OsdsLoadBenchCar(*this, TEXT("formulacar"), Formula)) return false;
+	const FOsdsLineCar R = FOsdsLineCar::FromCar(Road), F = FOsdsLineCar::FromCar(Formula);
+	AddInfo(FString::Printf(TEXT("RACELOCK rad for each m/s^2: meridian_z %.4f at 20 m/s, %.4f at 60; formulacar %.4f and %.4f"), R.MostLock(20.0), R.MostLock(60.0), F.MostLock(20.0), F.MostLock(60.0)));
+	TestTrue(TEXT("road tyre"), R.MostLock(20.0) > 0.005 && R.MostLock(20.0) < 0.015);
+	TestTrue(TEXT("formula tyre at speed"), F.MostLock(60.0) > 0.0005 && F.MostLock(60.0) < 0.0025);
+	TestTrue(TEXT("the wings' load leaves less"), F.MostLock(80.0) < F.MostLock(10.0));
+	TestEqual(TEXT("no tyre data: not known"), FOsdsLineCar().MostLock(30.0), 0.0);
 	return true;
 }
 

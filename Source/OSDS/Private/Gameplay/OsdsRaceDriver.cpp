@@ -2,12 +2,17 @@
 
 #include "Gameplay/OsdsRaceDriver.h"
 
+#include "HAL/IConsoleManager.h"
+
 namespace
 {
 	constexpr double G = 9.80665;
 	// The most understeer a driver answers with more lock (about 1.4 degrees per g, estimate): past it the
-	// front tyres are sliding and more lock does not help.
+	// front tyres are sliding and more lock does not help. For a car with no tyre data; with it, FOsdsLineCar::MostLock.
 	constexpr double MaxUndersteer = 0.0025;
+
+	TAutoConsoleVariable<int32> CVarDriverFeel(TEXT("osds.Race.DriverFeel"), 1,
+		TEXT("1: a race driver feels its brakes fade (it presses harder and brakes earlier) and turns in as far as its own front tyres still answer. 0: it trusts the brakes to stay cool, with one lock limit for every car. Read when a driver gets its car."));
 }
 
 FOsdsRaceSkill FOsdsRaceSkill::ForLevel(int32 Level)
@@ -51,6 +56,10 @@ void FOsdsRaceDriver::Init(const FOsdsRacingLine* InLine, const FOsdsLineCar& In
 	SeenMps.Reset();
 	LastDir = FVector2d::ZeroVector;
 	FeltCurve = HeldLock = Understeer = 0.0;
+	LastMps = -1.0;
+	LastBrake = AskedMps2 = GotMps2 = 0.0;
+	BrakeFelt = 1.0;
+	bFeel = CVarDriverFeel.GetValueOnAnyThread() != 0 && Car.Grip.IsValid();
 	WanderPhase = (Seed % 1000) * 0.00628;
 	Plan.Reset();
 	if (!Line || !Line->IsValid()) return;
@@ -223,6 +232,26 @@ double FOsdsRacePass::Lane(const FOsdsRacingLine& Line, const FMe& Me, const TAr
 	return LaneM;
 }
 
+void FOsdsRaceDriver::FeelBrakes(const FOsdsRaceDriverView& View, double SpeedMps, double SlipDeg, double DeltaS)
+{
+	if (LastMps >= 0.0 && DeltaS > 1.0e-4)
+	{
+		// What slowed the car, less the hill, the air and the rolling: the brakes' part (1.2 kg/m^3 and 0.015, as the plan).
+		const double Others = G * FMath::Sin(View.GradeRad) + 0.6 * Car.DragAreaM2 * View.DragShare * SpeedMps * SpeedMps / FMath::Max(Car.MassKg, 1.0) + 0.015 * G;
+		// (Bounded wide: a frame may hold no physics step or two, which must average out; a knock from another car must not count for much.)
+		const double Got = FMath::Clamp((LastMps - SpeedMps) / DeltaS, -G, 15.0 * G) - Others;
+		const double Blend = 1.0 - FMath::Exp(-DeltaS / 0.2);
+		GotMps2 += Blend * (Got - GotMps2);
+		AskedMps2 += Blend * (LastBrake * Car.PedalG * G - AskedMps2);
+		// Learned only while braking in earnest, straight enough and with no wheel locked: then the shortfall is the brakes'.
+		if (AskedMps2 > 0.25 * G && SpeedMps > 10.0 && SlipDeg < 4.0 && !View.bWheelLocked)
+		{
+			BrakeFelt += (1.0 - FMath::Exp(-DeltaS / 0.4)) * (FMath::Clamp(GotMps2 / AskedMps2, 0.4, 1.0) - BrakeFelt);
+		}
+	}
+	LastMps = SpeedMps;
+}
+
 FOsdsRaceDriverControls FOsdsRaceDriver::Drive(const FOsdsRaceDriverView& View, double DeltaS)
 {
 	FOsdsRaceDriverControls Out;
@@ -240,6 +269,14 @@ FOsdsRaceDriverControls FOsdsRaceDriver::Drive(const FOsdsRaceDriverView& View, 
 	const bool bMoving = V > 4.0 && !View.VelocityDir.IsNearlyZero();
 	SlipRad = bMoving ? FMath::Atan2(View.Forward ^ View.VelocityDir, View.Forward | View.VelocityDir) : 0.0;
 	const double SlipDeg = FMath::Abs(FMath::RadiansToDegrees(SlipRad));
+
+	// Brakes that give less than they did: press harder, and brake earlier where the pedal's end is not enough. With ABS
+	// pressing harder costs nothing; without it a shortfall under 7 % may be a tyre close to locking, and is left (estimate).
+	const bool bFeelBrakes = bFeel && Car.PedalG > 0.0;
+	if (bFeelBrakes) FeelBrakes(View, V, SlipDeg, DeltaS);
+	const double Felt = bFeelBrakes ? FMath::Min(Car.bAbs ? BrakeFelt : BrakeFelt / 0.93, 1.0) : 1.0;
+	const double FullPedal = bFeelBrakes ? Felt * Car.PedalG * G : TNumericLimits<double>::Max();
+	const double MostUndersteer = bFeel ? Car.MostLock(V) : MaxUndersteer;
 
 	// Steering: pure pursuit on a point of the line ahead, further at speed, aimed from the way the car is
 	// travelling; the front wheels then turn that far from the travel, not from the nose, so in a slide
@@ -267,12 +304,12 @@ FOsdsRaceDriverControls FOsdsRaceDriver::Drive(const FOsdsRaceDriverView& View, 
 		HeldLock += Blend * (-LastRackRad - SlipRad - HeldLock);
 		if (FMath::Abs(FeltCurve) > 0.0015 && FeltCurve * HeldLock > 0.0 && SlipDeg < 4.0)
 		{
-			const double Felt = (FMath::Tan(HeldLock) / FeltCurve - WheelbaseM) / (V * V);
-			Understeer += (1.0 - FMath::Exp(-DeltaS / 0.5)) * (FMath::Clamp(Felt, 0.0, MaxUndersteer) - Understeer);
+			const double Needs = (FMath::Tan(HeldLock) / FeltCurve - WheelbaseM) / (V * V);
+			Understeer += (1.0 - FMath::Exp(-DeltaS / 0.5)) * (FMath::Clamp(Needs, 0.0, MostUndersteer) - Understeer);
 		}
 	}
 	LastDir = bMoving ? View.VelocityDir : FVector2d::ZeroVector;
-	const double Delta = FMath::Atan(2.0 * (WheelbaseM + Understeer * V * V) * SinA / Dist) + SlipRad;
+	const double Delta = FMath::Atan(2.0 * (WheelbaseM + FMath::Min(Understeer, MostUndersteer) * V * V) * SinA / Dist) + SlipRad;
 	const double WantRack = FMath::Clamp(-Delta, -MaxSteerRad, MaxSteerRad);
 	// The hands turn the wheel at a human rate: lock to lock in about 0.7 s.
 	const double MaxStep = DeltaS * MaxSteerRad / 0.35;
@@ -283,7 +320,7 @@ FOsdsRaceDriverControls FOsdsRaceDriver::Drive(const FOsdsRaceDriverView& View, 
 	// Speed: the plan here, and no faster than lets the car brake to the plan at every point ahead. The
 	// brakes stop the car later downhill and sooner uphill (g sin of the slope); where the slope ahead is not
 	// yet known, the one under the car now.
-	const double Brake = FMath::Max(Car.BrakeG * Skill.BrakeShare, 0.3) * G;
+	const double Brake = FMath::Min(FMath::Max(Car.BrakeG * Skill.BrakeShare, 0.3) * G, FullPedal);
 	auto GradeAt = [&](int32 i)
 	{
 		const double Gr = Grades && Grades->IsValidIndex(i) ? (*Grades)[i] : TNumericLimits<double>::Max();
@@ -295,7 +332,7 @@ FOsdsRaceDriverControls FOsdsRaceDriver::Drive(const FOsdsRaceDriverView& View, 
 	const double Air = FMath::Clamp(View.DownforceShare, 0.2, 1.0);
 	auto BrakeAt = [&](int32 i, double Mps)
 	{
-		return Car.Grip.IsValid() ? FMath::Max(Skill.BrakeShare * Car.StopHold(Mps * FMath::Sqrt(Air), L.NormalAccel(i, Mps)), 0.3 * G) : Brake * L.NormalAccel(i, Mps) / G;
+		return Car.Grip.IsValid() ? FMath::Min(FMath::Max(Skill.BrakeShare * Car.StopHold(Mps * FMath::Sqrt(Air), L.NormalAccel(i, Mps)), 0.3 * G), FullPedal) : Brake * L.NormalAccel(i, Mps) / G;
 	};
 	// In a tow the same power holds a higher speed (drag power goes with its cube): where the plan is set by the
 	// engine and not by a corner, the driver keeps the throttle down past it. No tow helps in a corner.
@@ -427,8 +464,9 @@ FOsdsRaceDriverControls FOsdsRaceDriver::Drive(const FOsdsRaceDriverView& View, 
 		const double Cap = FMath::Max(FMath::Sqrt(1.0 - CarLateral * CarLateral), 0.35) * Calm;
 		// The pedal is a share of the brakes' torque, the braking above a share of what the tyres hold now: a race car's
 		// brakes can lock its wheels at low speed, and at high speed, with the wings' load, they cannot.
-		const double PerPedal = Car.Grip.IsValid() && Car.PedalG > 0.0 ? Car.StopHold(V * FMath::Sqrt(Air), L.NormalAccel(At, V)) / (Car.PedalG * G) : 1.0;
+		const double PerPedal = Car.Grip.IsValid() && Car.PedalG > 0.0 ? Car.StopHold(V * FMath::Sqrt(Air), L.NormalAccel(At, V)) / ((View.bWheelLocked && !Car.bAbs ? 1.0 : Felt) * Car.PedalG * G) : 1.0;
 		Out.Brake = static_cast<float>(FMath::Clamp(FMath::Clamp(Pedal, 0.0, Cap) * PerPedal, 0.0, 1.0));
 	}
+	LastBrake = Out.Brake;
 	return Out;
 }

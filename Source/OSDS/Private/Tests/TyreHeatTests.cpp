@@ -4,6 +4,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Tests/VehicleBenchWorld.h"
 #include "Vehicle/CarDefinition.h"
 #include "Vehicle/OsdsTyreHeat.h"
 
@@ -47,6 +48,49 @@ bool FOsdsTyreHeatGripTest::RunTest(const FString& Parameters)
 
 	TestEqual(TEXT("cool brakes work fully"), OsdsTyreHeat::BrakeFadeScale(Car, 300.0), 1.0);
 	TestEqual(TEXT("past the fade end, the floor"), OsdsTyreHeat::BrakeFadeScale(Car, 900.0), Car.BrakeFadeFloor, 1.0e-9);
+	return true;
+}
+
+/**
+ * The formula car's carbon disc through 20 hard stops, 85 to 25 m/s at 3 g, one each 14 s: under its fade. By the iron rule
+ * (460 J/(kg K), 0.04 m2 a kg) the same light disc runs past its fade's end, which is how the lap test lost that car.
+ */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTyreHeatCarbonTest, "OSDS.Vehicle.TyreHeat.CarbonDisc", HeatTestFlags)
+bool FOsdsTyreHeatCarbonTest::RunTest(const FString& Parameters)
+{
+	auto Peak = [](const FOsdsCarDefinition& Car)
+	{
+		FOsdsWheelHeat H = OsdsTyreHeat::Warm(Car);
+		OsdsTyreHeat::FInput In;
+		In.AirC = 20.0; In.LoadN = 4000.0; In.bContact = true; In.bFront = true;
+		const double Step = 1.0 / 120.0;
+		double Hottest = 0.0;
+		for (int32 Stop = 0; Stop < 20; ++Stop)
+		{
+			for (double T = 0.0; T < 14.0; T += Step)
+			{
+				In.SpeedMps = T < 2.0 ? 85.0 - 30.0 * T : FMath::Min(25.0 + 7.0 * (T - 2.0), 80.0);
+				// 800 kg at 30 m/s^2, four fifths of it by the brakes (the air does the rest), 55 % at the front, half of that a disc.
+				In.BrakePowerW = T < 2.0 ? 800.0 * 30.0 * In.SpeedMps * 0.8 * 0.55 * 0.5 : 0.0;
+				OsdsTyreHeat::Step(H, Car, In, Step);
+				Hottest = FMath::Max(Hottest, H.BrakeC);
+			}
+		}
+		return Hottest;
+	};
+	for (const TCHAR* Id : { TEXT("formulacar"), TEXT("prototype"), TEXT("ovalcar") })
+	{
+		FOsdsCarDefinition Car;
+		if (!OsdsLoadBenchCar(*this, Id, Car)) return false;
+		FOsdsCarDefinition Iron = Car;
+		Iron.BrakeDiscHeatJPerKgK = 460.0;
+		Iron.FrontBrakeDiscAreaM2 = Iron.RearBrakeDiscAreaM2 = 0.0;
+		const double C = Peak(Car), F = Peak(Iron);
+		AddInfo(FString::Printf(TEXT("TYREHEAT %s, 20 stops: carbon disc %.0f C at most (fades from %.0f C), by the iron rule %.0f C"), Id, C, Car.BrakeFadeStartC, F));
+		TestTrue(FString::Printf(TEXT("%s: the disc works hot, over 400 C"), Id), C > 400.0);
+		TestTrue(FString::Printf(TEXT("%s: the disc stays under its fade"), Id), C < Car.BrakeFadeStartC);
+		TestTrue(FString::Printf(TEXT("%s: the iron rule is what overheated it"), Id), F > Car.BrakeFadeEndC);
+	}
 	return true;
 }
 

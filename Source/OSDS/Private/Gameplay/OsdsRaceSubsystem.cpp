@@ -1794,6 +1794,7 @@ void UOsdsRaceSubsystem::DriveRacer(FRacer& R, float Dt)
 	View.PosM = ToLocal(Loc);
 	View.Forward = (ToLocal(Loc + Car->GetActorForwardVector() * 100.0) - View.PosM).GetSafeNormal();
 	View.SpeedMps = R.SpeedMps;
+	View.bWheelLocked = Move->IsWheelLocked();
 	const FVector VelCm = Car->GetVelocity();
 	if (VelCm.Size2D() > 200.0) View.VelocityDir = (ToLocal(Loc + VelCm.GetSafeNormal2D() * 100.0) - View.PosM).GetSafeNormal();
 	View.GradeRad = VelCm.Size() > 200.0 ? FMath::Asin(FMath::Clamp(VelCm.Z / VelCm.Size(), -1.0, 1.0))
@@ -1857,8 +1858,8 @@ void UOsdsRaceSubsystem::DriveRacer(FRacer& R, float Dt)
 			Cast<UPrimitiveComponent>(Car->GetRootComponent()) ? Cast<UPrimitiveComponent>(Car->GetRootComponent())->GetPhysicsAngularVelocityInRadians() : FVector::ZeroVector).Z);
 		const double Grade = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(Car->GetActorForwardVector().Z, -1.0, 1.0)));
 		const int32 Ix = IndexAtS(R.S);
-		UE_LOG(LogOsdsRace, Display, TEXT("RACELOG t=%.2f car=%s s=%.1f lat=%.2f v=%.2f plan=%.2f want=%.2f thr=%.2f brk=%.2f full=%d rack=%.2f kappa=%.4f yawrate=%.1f slip=%.1f grade=%.1f gap=%.1f lane=%.2f"),
-			RaceClock, *R.Name, R.S, R.LateralM, R.SpeedMps, Plan.IsValidIndex(Ix) ? Plan[Ix] : 0.0, R.Driver.GetTargetMps(), C.Throttle, C.Brake, C.bFullBrake ? 1 : 0,
+		UE_LOG(LogOsdsRace, Display, TEXT("RACELOG t=%.2f car=%s s=%.1f lat=%.2f v=%.2f plan=%.2f want=%.2f thr=%.2f brk=%.2f full=%d felt=%.2f rack=%.2f kappa=%.4f yawrate=%.1f slip=%.1f grade=%.1f gap=%.1f lane=%.2f"),
+			RaceClock, *R.Name, R.S, R.LateralM, R.SpeedMps, Plan.IsValidIndex(Ix) ? Plan[Ix] : 0.0, R.Driver.GetTargetMps(), C.Throttle, C.Brake, C.bFullBrake ? 1 : 0, R.Driver.GetBrakeFelt(),
 			FMath::RadiansToDegrees(C.RackAngleRad), Line.Kappa.IsValidIndex(Ix) ? Line.Kappa[Ix] : 0.0, YawRate, Slip, Grade, GapM, R.LaneM);
 	}
 

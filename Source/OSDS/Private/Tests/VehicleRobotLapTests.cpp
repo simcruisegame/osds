@@ -51,6 +51,21 @@ namespace
 			if (!Surface.At(C, Left, Bank, Z)) return 0.0;
 			return -OffM * FMath::Tan(Bank); // + falls to the left
 		}
+
+		/** The road's height at a point of the line, OffM further left (no lift). */
+		double LineHeightM(int32 i, double OffM) const
+		{
+			return HeightM(Line.Centre[i], Line.Left[i], Line.Offset[i] + OffM);
+		}
+
+		/** The road's normal at the start, in the world: from its heights 0.8 m to each side of the line and a point ahead and behind. */
+		FVector3d StartNormal() const
+		{
+			const int32 A = 1, B = Line.Wrap(-1);
+			const double Along = (LineHeightM(A, 0.0) - LineHeightM(B, 0.0)) / FMath::Max(FVector2d::Distance(Line.Line[A], Line.Line[B]), 0.1);
+			const double ToRight = (LineHeightM(0, -0.8) - LineHeightM(0, 0.8)) / 1.6;
+			return FVector3d(-Along, -ToRight, 1.0).GetSafeNormal();
+		}
 	};
 
 	/** Lays the track as a strip of triangles: a row every metre, a point about every 1.5 m across, 10 m beyond each edge. */
@@ -119,6 +134,8 @@ namespace
 	struct FRobotLap
 	{
 		double TimeS = 0.0, TopMps = 0.0, SideG = 0.0, StopG = 0.0, OverEdgeM = 0.0;
+		/** Where the most side force and the furthest over the edge were (m), the hottest disc (C), the brakes' lowest share and the driver's feel of it. */
+		double SideS = 0.0, OverEdgeS = 0.0, DiscC = 0.0, Fade = 1.0, Felt = 1.0;
 		double SectorS[3] = {};
 		bool bOff = false;
 		TArray<double> ApexMps;
@@ -142,6 +159,25 @@ namespace
 		std::atomic<bool> bDone{ false };
 		std::atomic<bool> bLost{ false };
 		FString Lost;
+		/** The road's normal at the start. A car not square to it when let go was put down badly: the test's fault, not the driver's. */
+		FVector3d RoadUp = FVector3d::UnitZ();
+		/** The last 3 s, a line each 0.1 s, printed when the car is lost. */
+		TArray<FString> Trace;
+		double TraceT = 0.0;
+
+		void Note(const FOsdsVehicleDriverContext& C, double S, double Speed, const FVector3d& Up)
+		{
+			FString Row = FString::Printf(TEXT("t %.2f s, %.0f m, %.1f m/s, target %.1f, throttle %.2f, brake %.2f (felt %.2f), rack %.1f deg (car %.1f), slip %.1f deg, up (%.2f %.2f %.2f), driver's understeer %.4f; wheels FL FR RL RR: load N/slip ratio/slip deg/disc C/fade/ABS"),
+				T, S, Speed, Driver.GetTargetMps(), C.Controls.Throttle, C.Controls.Brake, Driver.GetBrakeFelt(), FMath::RadiansToDegrees(C.Controls.RackAngleRad),
+				FMath::RadiansToDegrees(C.Sim.State.SteeringRad), FMath::RadiansToDegrees(Driver.GetSlipRad()), Up.X, Up.Y, Up.Z, Driver.GetUndersteer());
+			for (const FOsdsWheelState& W : C.Sim.State.Wheels)
+			{
+				Row += FString::Printf(TEXT(" | %.0f/%.2f/%.1f/%.0f/%.2f/%.2f"), W.bContact ? W.LoadN : 0.0, W.SlipRatio, FMath::RadiansToDegrees(W.SlipAngleRad), W.Heat.BrakeC, W.BrakeFade, W.AbsRelease);
+			}
+			if (Trace.Num() > 30) Trace.RemoveAt(0);
+			Trace.Add(MoveTemp(Row));
+			TraceT = T;
+		}
 
 		void Clear()
 		{
@@ -163,7 +199,16 @@ namespace
 			{
 				// Settled on its springs, then rolling over the line at 25 m/s in the gear for it.
 				C.Controls.bFullBrake = true;
+				if (T - TraceT >= 0.1 || T < 1.5 * Dt) Note(C, 0.0, C.Body.LinearVelocityMps.Dot(Forward), Up);
 				if (T < 1.5) return;
+				if (Up.Dot(RoadUp) < 0.97 || C.Sim.State.WheelContactCount < 4) // 14 degrees off, or a wheel in the air
+				{
+					Lost = FString::Printf(TEXT("BAD START, before the driver touched it: after %.1f s on its springs its up is (%.2f %.2f %.2f), the road's (%.2f %.2f %.2f), %d wheels down"),
+						T, Up.X, Up.Y, Up.Z, RoadUp.X, RoadUp.Y, RoadUp.Z, C.Sim.State.WheelContactCount);
+					bLost = true;
+					bDone = true;
+					return;
+				}
 				const FOsdsCarDefinition& Car = C.Sim.GetCar();
 				const double V0 = FMath::Min(25.0, 0.7 * Driver.GetPlan()[0]), Wheel = V0 / C.Sim.GetTireRadiusM();
 				C.Body.LinearVelocityMps = Forward * V0;
@@ -198,6 +243,10 @@ namespace
 				View.SpeedMps = Speed;
 				if (FVector2d(Vel.X, Vel.Y).Size() > 2.0) View.VelocityDir = Track->DirToLocal(Vel.X, Vel.Y).GetSafeNormal();
 				View.GradeRad = Vel.Size() > 2.0 ? FMath::Asin(FMath::Clamp(Vel.Z / Vel.Size(), -1.0, 1.0)) : 0.0;
+				if (Speed > 5.0)
+				{
+					for (const FOsdsWheelState& W : C.Sim.State.Wheels) View.bWheelLocked |= W.bContact && W.SlipRatio < -0.4; // as the game's own (IsWheelLocked)
+				}
 				const FOsdsRaceDriverControls Out = Driver.Drive(View, 1.0 / 60.0);
 				Held = FOsdsVehicleControls();
 				Held.bDirectRack = true;
@@ -217,12 +266,18 @@ namespace
 			const double S = L.ProjectS(P, Hint);
 			LapT += Dt;
 			Now.TopMps = FMath::Max(Now.TopMps, Speed);
-			Now.SideG = FMath::Max(Now.SideG, SideG);
+			if (SideG > Now.SideG) { Now.SideG = SideG; Now.SideS = S; }
+			for (const FOsdsWheelState& W : C.Sim.State.Wheels)
+			{
+				Now.DiscC = FMath::Max(Now.DiscC, W.Heat.BrakeC);
+				Now.Fade = FMath::Min(Now.Fade, W.BrakeFade);
+			}
+			Now.Felt = Driver.GetBrakeFelt();
 			Now.StopG = FMath::Max(Now.StopG, StopG);
 			// Off: all four wheels past the white line (FIA Formula One Sporting Regulations, track limits). The one furthest
 			// over is logged too.
 			const double Side = FMath::Abs((P - L.Centre[Hint]) | L.Left[Hint]);
-			Now.OverEdgeM = FMath::Max(Now.OverEdgeM, Side + HalfCarM - 0.5 * Track->WidthM);
+			if (const double Over = Side + HalfCarM - 0.5 * Track->WidthM; Over > Now.OverEdgeM) { Now.OverEdgeM = Over; Now.OverEdgeS = S; }
 			Now.bOff |= Side - HalfCarM > 0.5 * Track->WidthM;
 			Now.SectorS[FMath::Clamp(FMath::FloorToInt32(3.0 * S / L.LengthM), 0, 2)] += Dt;
 			for (int32 c = 0; c < L.Corners.Num(); ++c)
@@ -231,9 +286,12 @@ namespace
 				if (FMath::Min(To, L.LengthM - To) < 40.0) Now.ApexMps[c] = FMath::Min(Now.ApexMps[c], Speed);
 			}
 			const double Stray = FVector2d::Distance(P, L.Line[Hint]);
-			if (Stray > 0.5 * Track->WidthM + 8.0 || Up.Z < 0.4 || (T > 10.0 && Speed < 1.0))
+			if (T - TraceT >= 0.1) Note(C, S, Speed, Up);
+			const TCHAR* Why = Stray > 0.5 * Track->WidthM + 8.0 ? TEXT("strayed") : Up.Z < 0.4 ? TEXT("rolled over") : T > 10.0 && Speed < 1.0 ? TEXT("stopped") : nullptr;
+			if (Why)
 			{
-				Lost = FString::Printf(TEXT("lap %d at %.0f m: %.1f m from the line, %.1f m/s, target %.1f, slip %.1f deg"), Laps.Num(), S, Stray, Speed,
+				if (T > TraceT) Note(C, S, Speed, Up);
+				Lost = FString::Printf(TEXT("%s after %.1f s, up.Z %.2f, lap %d at %.0f m: %.1f m from the line, %.1f m/s, target %.1f, slip %.1f deg"), Why, T, Up.Z, Laps.Num(), S, Stray, Speed,
 					Driver.GetTargetMps(), FMath::RadiansToDegrees(Driver.GetSlipRad()));
 				bLost = true;
 				bDone = true;
@@ -295,9 +353,13 @@ bool FOsdsRobotLapTest::RunTest(const FString& Parameters)
 	Robot->Track = &Track;
 	Robot->HalfCarM = 0.5 * (FMath::Max(Car.FrontTrackM, Car.RearTrackM) + Car.TireSectionWidthM);
 	Robot->Driver.Init(&L, LineCar, FOsdsRaceSkill::ForLevel(5), Car.WheelbaseM, FMath::DegreesToRadians(Car.ParkingRackAngleDeg), 5u);
+	Robot->RoadUp = Track.StartNormal();
 	Robot->Clear();
 	AOsdsVehicle* Vehicle = Bench.SpawnVehicle(Car, FVector3d(0.0, 0.0, StartZ + 0.15), [Robot](FOsdsVehicleDriverContext& C) { Robot->Step(C); });
 	if (!TestNotNull(TEXT("the car"), Vehicle)) return false;
+	// Square to the road, as the game's own grid stands (UOsdsRaceSubsystem). SpawnVehicle puts every car down level: on
+	// Bristol's 26 degrees of banking the level car was on its side before the driver had it.
+	Vehicle->GetVehicleMovement()->ResetVehicle(Vehicle->BodyTransformForGroundPose(FVector(0.0, 0.0, OsdsUnits::ToUnrealLength(StartZ) + 3.0), 0.f, Robot->RoadUp));
 	Vehicle->GetVehicleMovement()->SetManualTransmission(false);
 	const bool bFinished = Bench.RunUntil([&Robot]() { return Robot->bDone.load(); }, 30.0 + (TimedLaps + 1) * 1.6 * Real->RealS);
 
@@ -310,9 +372,9 @@ bool FOsdsRobotLapTest::RunTest(const FString& Parameters)
 		const FRobotLap& Lap = Robot->Laps[i];
 		FString Apex;
 		for (int32 c = 0; c < Lap.ApexMps.Num(); ++c) Apex += FString::Printf(TEXT(" T%d %.0f/%.0f"), L.Corners[c].Number, Lap.ApexMps[c] * 3.6, L.Corners[c].ApexSpeedMps * 3.6);
-		AddInfo(FString::Printf(TEXT("ROBOTLAP %s %s %s %.3f s, sectors %.2f %.2f %.2f, top %.0f km/h, most side %.2f g, most braking %.2f g, a wheel %.2f m over the edge at most%s; corners, km/h driven/planned:%s"),
+		AddInfo(FString::Printf(TEXT("ROBOTLAP %s %s %s %.3f s, sectors %.2f %.2f %.2f, top %.0f km/h, most side %.2f g at %.0f m, most braking %.2f g, hottest disc %.0f C, brakes at %.2f at worst (felt %.2f at the end), a wheel %.2f m over the edge at most, at %.0f m%s; corners, km/h driven/planned:%s"),
 			*TrackId, *CarId, i == 0 ? TEXT("warm-up") : *FString::Printf(TEXT("lap %d"), i), Lap.TimeS, Lap.SectorS[0], Lap.SectorS[1], Lap.SectorS[2], Lap.TopMps * 3.6,
-			Lap.SideG, Lap.StopG, Lap.OverEdgeM, Lap.bOff ? TEXT(", OFF THE TRACK") : TEXT(""), *Apex));
+			Lap.SideG, Lap.SideS, Lap.StopG, Lap.DiscC, Lap.Fade, Lap.Felt, Lap.OverEdgeM, Lap.OverEdgeS, Lap.bOff ? TEXT(", OFF THE TRACK") : TEXT(""), *Apex));
 		if (i == 0) continue;
 		TestFalse(FString::Printf(TEXT("lap %d stays on the track"), i), Lap.bOff);
 		if (Lap.bOff) continue;
@@ -320,7 +382,11 @@ bool FOsdsRobotLapTest::RunTest(const FString& Parameters)
 		Best = Best > 0.0 ? FMath::Min(Best, Lap.TimeS) : Lap.TimeS;
 		Slowest = FMath::Max(Slowest, Lap.TimeS);
 	}
-	if (Robot->bLost) AddError(FString::Printf(TEXT("the robot lost the car: %s"), *Robot->Lost));
+	if (Robot->bLost)
+	{
+		for (const FString& Row : Robot->Trace) AddInfo(FString::Printf(TEXT("ROBOTLAP %s %s last 3 s: %s"), *TrackId, *CarId, *Row));
+		AddError(FString::Printf(TEXT("the robot lost the car: %s"), *Robot->Lost));
+	}
 	TestTrue(TEXT("four laps driven"), bFinished && Robot->Laps.Num() == TimedLaps + 1);
 	if (!TestTrue(TEXT("a clean timed lap"), Clean > 0)) return false;
 	const double Off = Best / Real->RealS - 1.0;
