@@ -561,6 +561,19 @@ def main():
     print('out', args.out)
 
 
+# Placed models whose CARLA material cannot draw as instances (no usage flag, or it does not compile: the engine's
+# grey stands in, and a packaged game cannot set the flag). They take the game's own prop material with these maps:
+# folder and name, the suffixes (colour, normal, ORM), roughness where there is no ORM (estimate).
+OWN_MATERIAL = [
+    (r'/SM_Highway0[3-6]_Pole', 'Static/TrafficSign/00_GenericComponents/HighwaySign/T_HighwaySign', ('_d', '_n', '_orm'), None),
+    (r'/SM_Rock0[124]_[A-H]\.', 'Static/Rock/00_GenericComponents/Rock_01_02/T_Rock', ('_d', '_n'), 0.9),
+    (r'/SM_Flag_Tall', 'Static/Pole/00_LegacyAssets/00_IndividualComponents/FlagTall/T_Flag', ('_D', '_N', '_ORME'), None),
+    (r'/SM_SecWaterDrums01', 'Static/GuardRail/Materials/SecWaterDrum01/T_SecWaterDrums01', ('_d', '_n', '_orm'), None),
+    (r'/SM_SecWaterDrums03', 'Static/GuardRail/Materials/SecWaterDrum03/T_SecWaterDrums03', ('_d', '_n', '_orm'), None),
+    (r'/SM_TrafficCones_03', 'Static/Dynamic/00_LegacyAssets/Construction/Materials/TrafficCone_3/T_TrafficCones_03', ('_d', '_n', '_orm'), None),
+]
+
+
 def make_entry(path, kind, k, m):
     name = path.rsplit('.', 1)[1]
     bands = []
@@ -568,6 +581,7 @@ def make_entry(path, kind, k, m):
         sp = first(SPECIES, name) or first(SPECIES, path)
         bands = sp[2] if sp else []
     pool = kind in POOL
+    own = first(OWN_MATERIAL, path)
     kind = POOL.get(kind, kind)
     e = {'key': name, 'path': path, 'kind': kind, 'bands': bands, 'cull_m': k['cull_m'], 'shadow': k['shadow'],
          'shadow_m': 40, 'collide': k['collide'], 'min_scale': k['scale'][0], 'max_scale': k['scale'][1], 'tier': k['tier']}
@@ -586,6 +600,11 @@ def make_entry(path, kind, k, m):
     if k.get('furniture'):
         e.update(furniture=True, yaw_deg=k['yaw_deg'], tint=k['furniture'], native=[128, 128, 128], rough=0.6, metal=0.0)
         return e
+    if own:
+        base = own[1].rsplit('/', 1)[1]
+        e['textures'] = [f'/Game/Carla/{own[1]}{s}.{base}{s}' for s in own[2]]
+        if own[3] is not None:
+            e['rough'] = own[3]
     if k.get('place'):
         pl = dict(k['place'])
         pl.setdefault('radius_m', round(max(sx, sy) / 2, 2))

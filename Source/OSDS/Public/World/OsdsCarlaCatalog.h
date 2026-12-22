@@ -39,6 +39,8 @@ struct OSDS_API FOsdsCarlaEntry
 	/** Roughness and metalness where the model has no usable ORM map. */
 	double Rough = 0.6;
 	double Metal = 0.0;
+	/** The model's maps by path (colour, normal, ORM), when its CARLA material cannot draw as instances: it takes the game's own prop material (OsdsStreetProps::OwnMaterial). Empty: the CARLA material. */
+	TArray<FString> Textures;
 	/** Shadows only within this distance (m); 0: as far as it is drawn. */
 	double ShadowM = 0.0;
 	/** Furniture: a per-axis size factor on every instance (props.json "scale_xyz"), to bring a model to the real object's size; each use names its source. */

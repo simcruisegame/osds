@@ -38,6 +38,17 @@ namespace
 			for (const FOsdsCarlaEntry& E : Out) Have.Add(E.Path);
 			for (FOsdsCarlaEntry& E : OsdsCarlaCatalog::Parse(Text))
 			{
+				// The same model in props.json (a boulder shrunk to a pebble) needs the same maps.
+				if (!E.Textures.IsEmpty() && Have.Contains(E.Path))
+				{
+					for (FOsdsCarlaEntry& Same : Out)
+					{
+						if (Same.Path != E.Path || Same.bFurniture || !Same.Textures.IsEmpty()) continue;
+						Same.Textures = E.Textures;
+						Same.Rough = E.Rough;
+						Same.Metal = E.Metal;
+					}
+				}
 				if (Have.Contains(E.Path) && E.Where.IsEmpty()) continue;
 				Out.Add(MoveTemp(E));
 				++FromMap;
@@ -78,6 +89,7 @@ TArray<FOsdsCarlaEntry> OsdsCarlaCatalog::Parse(const FString& Text)
 		(*O)->TryGetStringField(TEXT("tint"), E.Tint);
 		(*O)->TryGetNumberField(TEXT("rough"), E.Rough);
 		(*O)->TryGetNumberField(TEXT("metal"), E.Metal);
+		(*O)->TryGetStringArrayField(TEXT("textures"), E.Textures);
 		(*O)->TryGetNumberField(TEXT("shadow_m"), E.ShadowM);
 		(*O)->TryGetNumberField(TEXT("size_m"), E.SizeM);
 		(*O)->TryGetNumberField(TEXT("lod"), E.Lod);

@@ -8,11 +8,14 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInterface.h"
+#include "MaterialShared.h"
+#include "RHIGlobals.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Engine/Texture2D.h"
 #include "World/OsdsCarlaCatalog.h"
 #include "World/OsdsSignals.h"
+#include "World/OsdsStreetProps.h"
 #include "IImageWrapper.h"
 #include "IImageWrapperModule.h"
 #include "Modules/ModuleManager.h"
@@ -93,6 +96,55 @@ bool FOsdsCarlaAssetsTest::RunTest(const FString& Parameters)
 			FFileHelper::SaveArrayToFile(Png->GetCompressed(), *FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("CarlaTex"), A.AssetName.ToString() + TEXT(".png")));
 		}
 	}
+	return true;
+}
+
+// What the game draws as instances needs a material that can: without the instancing flag, or with a material
+// that does not compile, the engine draws its default grey, and a packaged game cannot set the flag. Checked for
+// every catalogue model (its CARLA material, or the maps its row names for the game's own prop material) and the
+// traffic signals' maps.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsNoGreyPropsTest, "OSDS.World.CarlaAssets.NoGrey",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FOsdsNoGreyPropsTest::RunTest(const FString& Parameters)
+{
+	if (!FPaths::DirectoryExists(FPaths::Combine(FPaths::ProjectContentDir(), TEXT("Carla"))))
+	{
+		AddInfo(TEXT("Content/Carla is not fetched (scripts/fetch-carla.ps1): nothing to check"));
+		return true;
+	}
+	auto Fault = [](const UMaterialInterface* M) -> FString
+	{
+		const UMaterial* Base = M ? M->GetMaterial() : nullptr;
+		if (!Base || Base == UMaterial::GetDefaultMaterial(MD_Surface)) return TEXT("no material");
+		if (!M->GetUsageByFlag(MATUSAGE_InstancedStaticMeshes)) return TEXT("no instancing flag");
+		const FMaterialResource* Resource = M->GetMaterialResource(GMaxRHIShaderPlatform);
+		if (Resource && !Resource->GetCompileErrors().IsEmpty()) return TEXT("does not compile: ") + Resource->GetCompileErrors()[0];
+		return FString();
+	};
+	const TArray<FOsdsCarlaEntry>& All = OsdsCarlaCatalog::Entries();
+	int32 OwnSets = 0;
+	for (int32 i = 0; i < All.Num(); ++i)
+	{
+		const FOsdsCarlaEntry& E = All[i];
+		if (E.bFurniture) continue; // OSDS.World.StreetProps.Lookup
+		if (!E.Textures.IsEmpty())
+		{
+			++OwnSets;
+			const FString Why = Fault(OsdsStreetProps::OwnMaterial(E.Textures, E.Rough, E.Metal));
+			TestTrue(FString::Printf(TEXT("%s: its own maps on the prop material (%s)"), *E.Key, *Why), Why.IsEmpty());
+			continue;
+		}
+		UStaticMesh* Mesh = OsdsCarlaCatalog::Mesh(i);
+		if (!Mesh) continue; // OSDS.World.CarlaAssets
+		for (const FStaticMaterial& Slot : Mesh->GetStaticMaterials())
+		{
+			const FString Why = Fault(Slot.MaterialInterface);
+			TestTrue(FString::Printf(TEXT("%s: %s can draw as instances (%s)"), *E.Key, *GetNameSafe(Slot.MaterialInterface), *Why), Why.IsEmpty());
+		}
+	}
+	AddInfo(FString::Printf(TEXT("%d of %d catalogue models take the prop material with their own maps"), OwnSets, All.Num()));
+	// The rocks, billboards, flag, barrels and arrow board whose CARLA material is known to fail.
+	if (OsdsCarlaCatalog::MapEntries() > 0) TestTrue(TEXT("the map names the maps of models CARLA's material cannot draw"), OwnSets >= 24);
 	return true;
 }
 
