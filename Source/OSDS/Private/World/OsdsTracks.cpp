@@ -153,7 +153,8 @@ TArray<FOsdsTrack> OsdsTracks::Parse(const FString& Json, FString* OutError)
 				if (LL.Num() == 2) T.CourseLonLat.Add(FVector2d(LL[1]->AsNumber(), LL[0]->AsNumber()));
 			}
 		}
-		O->TryGetBoolField(TEXT("out_of_bounds_line"), T.bOutOfBoundsLine);
+		FString BoundsLine;
+		T.bYellowInsideLine = O->TryGetStringField(TEXT("out_of_bounds_line"), BoundsLine) && BoundsLine == TEXT("yellow");
 		const TArray<TSharedPtr<FJsonValue>>* Loop = nullptr;
 		if (O->TryGetNumberField(TEXT("bank_turn_deg"), T.BankTurnDeg) && O->TryGetArrayField(TEXT("loop"), Loop) && Loop->Num() >= 8)
 		{

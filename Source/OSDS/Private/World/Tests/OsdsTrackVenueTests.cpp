@@ -572,6 +572,7 @@ bool FOsdsOvalInsideLineTest::RunTest(const FString&)
 			if (C.R > 0.5f) ++(C.B < 0.2f ? Yellow : White);
 		}
 		const bool bYellow = FCString::Strcmp(Id, TEXT("daytona")) == 0 || FCString::Strcmp(Id, TEXT("talladega")) == 0;
+		TestEqual(FString::Printf(TEXT("%s: the line's colour in the track data"), Id), Track->bYellowInsideLine, bYellow);
 		TestTrue(FString::Printf(TEXT("%s: edge lines (%d white points)"), Id, White), White > 100);
 		TestTrue(FString::Printf(TEXT("%s: %s double yellow line (%d yellow points)"), Id, bYellow ? TEXT("a") : TEXT("no"), Yellow), bYellow ? Yellow > 100 : Yellow == 0);
 	}

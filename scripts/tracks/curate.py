@@ -141,6 +141,11 @@ def concrete_sections(ways):
     return [line for line in out if len(line) >= 2]
 
 
+# The tracks where NASCAR enforces the line at the bottom of the banking, and the line's colour there.
+BOUNDS_LINE = {'daytona': 'yellow', 'talladega': 'yellow', 'atlanta': 'white'}
+BOUNDS_SOURCE = "Yahoo Sports, What Is NASCAR's Double Yellow Line Rule? Explained"
+
+
 def put_surface(e, ways=None):
     """A track's surface, last repave year and their sources (SURFACES), and a mixed track's concrete parts."""
     surface, year, sources, note = SURFACES[e['id']]
@@ -423,6 +428,9 @@ def main():
                  sources=['OpenStreetMap highway=raceway ways (ODbL), fetched ' + time.strftime('%Y-%m-%d'), WIKI + wiki], note=note)
         e['sources'][1:1] = PRIMARY_SOURCES.get(tid, [])
         put_surface(e, fetch(cache, key, lat, lon) if SURFACES[tid][0] == 'mixed' else None)
+        if tid in BOUNDS_LINE:
+            e['out_of_bounds_line'] = BOUNDS_LINE[tid]
+            e['out_of_bounds_source'] = BOUNDS_SOURCE
         if bank:
             e.update(bank_turn_deg=bank[0], bank_front_deg=bank[1], bank_back_deg=bank[2], loop=a['loop'])
             turns, straights = PROGRESSIVE.get(tid, (None, None))

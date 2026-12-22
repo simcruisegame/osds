@@ -59,9 +59,9 @@ struct OSDS_API FOsdsTrack
 	bool IsConcreteAt(double Lon, double Lat, double CurvaturePerM) const;
 	/** Years since the surface was laid, at Year (negative when not known). */
 	double SurfaceAgeYears(int32 Year) const { return RepaveYear > 0 ? FMath::Max(Year - RepaveYear, 0) + 0.5 : -1.0; }
-	/** The double yellow out-of-bounds line at the bottom of the banking ("out_of_bounds_line": NASCAR enforces it
-	 * at Daytona, Talladega and Atlanta only; elsewhere the bottom edge is a white line). */
-	bool bOutOfBoundsLine = false;
+	/** A double yellow line at the bottom of the banking ("out_of_bounds_line": "yellow"). NASCAR enforces the line at Daytona
+	 * and Talladega, where it is yellow, and at Atlanta, where it is white ("white"); elsewhere the bottom edge is white. */
+	bool bYellowInsideLine = false;
 	/** Banked: the oval's loop (lon, lat; counter-clockwise on the map) and its published banking. */
 	bool bBanked = false;
 	double BankTurnDeg = 0.0, BankFrontDeg = 0.0, BankBackDeg = 0.0;

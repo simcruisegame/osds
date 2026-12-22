@@ -269,10 +269,9 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 		}
 		return Near < LoopLeastM;
 	};
-	// The double yellow line at the bottom of the banking belongs to the tracks with the yellow line rule whose line is
-	// yellow: Daytona and Talladega (Atlanta has the rule with a white line; Yahoo Sports, "What Is NASCAR's Double
-	// Yellow Line Rule? Explained"). Elsewhere a white edge line (estimate): on Bristol it looked like a street's middle.
-	const bool bYellowLine = bOval && (Track->Id == TEXT("daytona") || Track->Id == TEXT("talladega"));
+	// The double yellow line at the bottom of the banking, where the track's data says its line is yellow (out_of_bounds_line,
+	// with its source). Elsewhere a white edge line (estimate): on Bristol a yellow one looked like a street's middle.
+	const bool bYellowLine = bOval && Track->bYellowInsideLine;
 	int32 StartRibbon = INDEX_NONE, StartStation = INDEX_NONE;
 	double StartT = 0.0, StartDist = 1e9;
 
