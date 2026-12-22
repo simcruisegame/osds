@@ -32,7 +32,7 @@ namespace OsdsGroundSkin
 	OSDS_API FString FileOf(const FJob& Job, int32 Level);
 	/** The tile draws the picture made sharper from these (OsdsGroundUpscale): a late one must not replace it. */
 	OSDS_API void Upscaled(FJob& Job);
-	/** What the tile draws: 1 and 2 as Finish, 3 made sharper, 4 a state's own photograph (OsdsStatePhotos), 5 that one made sharper. */
+	/** What the tile draws: 1 and 2 as Finish, 3 made sharper, 4 a state's own 2048 px photograph (OsdsStatePhotos), 5 its 4096 px one, or the 2048 px one made sharper. */
 	OSDS_API int32 DrawnRank(const FJob& Job);
 	OSDS_API void SetDrawnRank(FJob& Job, int32 Rank);
 	/** The photograph on disk as it is drawn over Base (the small one is enough: its colours count). Any thread. */

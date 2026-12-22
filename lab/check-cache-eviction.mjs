@@ -33,7 +33,7 @@ try{
  trimSourceCache(dir,20,{},time);
  assert.ok(fs.existsSync(map)&&fs.existsSync(height)&&!fs.existsSync(newer));
  // The game's own downloads count too.
- const own=['naip-1-2.jpg','naip1k-1-2.jpg','hpms2024-1-2.json','photo-in_current-2026-4096-1-2.jpg','photo-in_current-2026-4096-1-3.no'].map(n=>file(n));
+ const own=['naip-1-2.jpg','naip1k-1-2.jpg','hpms2024-1-2.json','photo-in_current-2026-4096-1-2.jpg','photo-in_current-2026-4096-1-3.no','photo-in_current-2026-4096-1-4.new'].map(n=>file(n));
  trimSourceCache(dir,20,{},time);
  for(const item of own)assert.ok(!fs.existsSync(item));
  console.log('Cache eviction passed recent aerial/photo handoff, stale-first eviction, fetch timestamp, active writer and unrelated file checks.');
