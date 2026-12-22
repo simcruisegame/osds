@@ -1520,6 +1520,7 @@ void Apply(FOsdsTileBuild& B, FInputs& Inputs)
 			Web.Tag(L, I);
 		}
 		Web.GiveTypes(L);
+		if (L == static_cast<int32>(EOsdsTileLayer::Asphalt)) OsdsSeamWeb::PlainWhereMixed(M);
 		Compact(M);
 	}
 	B.DropStandingIndex(); // one made before this holds the old faces
@@ -1537,4 +1538,43 @@ void Apply(FOsdsTileBuild& B, FInputs& Inputs)
 		UE_LOG(LogTemp, Verbose, TEXT("SeamWeb Tile %d_%d: %.2f ms, %d cuts"), B.Tile.X, B.Tile.Y, B.SeamWebMs, Web.Cuts);
 	}
 }
+}
+
+int32 OsdsSeamWeb::PlainWhereMixed(FOsdsMeshData& M)
+{
+	if (M.UV2.Num() != M.Positions.Num()) return 0;
+	TMap<int32, int32> Plain;
+	int32 Faces = 0;
+	for (int32 I = 0; I + 2 < M.Indices.Num(); I += 3)
+	{
+		bool bMixed = false;
+		for (int32 K = 0; K < 3 && !bMixed; ++K)
+		{
+			const int32 A = M.Indices[I + K], C = M.Indices[I + (K + 1) % 3];
+			const double HalfA = M.UV2[A].Y, HalfC = M.UV2[C].Y;
+			if (HalfA < 0.01 && HalfC < 0.01) continue;
+			const double Long = FVector::Dist(M.Positions[A], M.Positions[C]) * 0.01;
+			const double Across = FMath::Abs((M.UV2[A].X - 0.5) * 2.0 * HalfA - (M.UV2[C].X - 0.5) * 2.0 * HalfC);
+			bMixed = HalfA < 0.01 || HalfC < 0.01 || Across > 1.15 * Long + 0.1 || FMath::Abs(HalfA - HalfC) > 0.25 * Long + 0.3;
+		}
+		if (!bMixed) continue;
+		++Faces;
+		for (int32 K = 0; K < 3; ++K)
+		{
+			const int32 V = M.Indices[I + K];
+			if (M.UV2[V].Y < 0.01) continue;
+			int32& Copy = Plain.FindOrAdd(V, INDEX_NONE);
+			if (Copy == INDEX_NONE)
+			{
+				const FVector P = M.Positions[V], N = M.Normals[V];
+				const FLinearColor Color = M.Colors[V];
+				Copy = M.Add(P, N, Color);
+				if (!M.UV0.IsEmpty()) { const FVector2D UV = M.UV0[V]; M.UV0.Add(UV); }
+				if (!M.UV1.IsEmpty()) { const FVector2D UV = M.UV1[V]; M.UV1.Add(UV); }
+				M.UV2.Add(FVector2D(FOsdsMeshData::AcrossOffRoad, 0.0));
+			}
+			M.Indices[I + K] = Copy;
+		}
+	}
+	return Faces;
 }

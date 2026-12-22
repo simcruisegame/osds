@@ -646,6 +646,67 @@ bool FOsdsWebCounters::RunTest(const FString& Parameters)
 	return true;
 }
 
+// The wheel paths are drawn in the road's own across coordinate: stitched to a crossing it ran through every value and the
+// paths became contour lines (Chicago, 2026-12-22).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWebWheelPaths, "OSDS.World.SeamWeb.WheelPaths", OsdsWebTest::Flags)
+bool FOsdsWebWheelPaths::RunTest(const FString& Parameters)
+{
+	using namespace OsdsWebTest;
+	FAllParts Parts;
+	FOsdsMeshData Two;
+	auto Corner = [&Two](double X, double Y, double Across, double HalfW)
+	{
+		Two.UV2.Add(FVector2D(Across, HalfW));
+		return Two.Add(FVector(X, Y, 0.0), FVector::UpVector);
+	};
+	const int32 A = Corner(0, 0, 0.0, 5.0), C = Corner(1000, 0, 1.0, 5.0), D = Corner(0, 1000, 0.0, 5.0);
+	const int32 E = Corner(1000, 1000, FOsdsMeshData::AcrossOffRoad, 0.0);
+	Two.Tri(A, C, D, FVector::UpVector);
+	Two.Tri(C, E, D, FVector::UpVector);
+	TestEqual(TEXT("one of the two faces is half road, half crossing"), OsdsSeamWeb::PlainWhereMixed(Two), 1);
+	TestEqual(TEXT("the road's own face keeps its paths"), Two.UV2[Two.Indices[0]].Y, 5.0);
+	TestEqual(TEXT("nothing is left mixed"), OsdsSeamWeb::PlainWhereMixed(Two), 0);
+
+	FOsdsTileData Data;
+	Data.Id = FIntPoint(100, 100);
+	Data.Grid = 4;
+	Data.Heights.Init(10.f, 25);
+	for (int32 k = 0; k < 2; ++k)
+	{
+		FOsdsRoadRow& R = Data.Roads.AddDefaulted_GetRef();
+		R.Class = k ? TEXT("tertiary") : TEXT("primary");
+		R.WidthM = k ? 9.0 : 14.0;
+		if (k) R.Points = { FVector2d(0.42, 0.0), FVector2d(0.55, 1.0) };
+		else R.Points = { FVector2d(0.0, 0.5), FVector2d(1.0, 0.5) };
+	}
+	IConsoleVariable* Switch = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.SeamWeb"));
+	if (!TestNotNull(TEXT("the switch"), Switch)) return false;
+	const int32 Old = Switch->GetInt();
+	auto Worn = [](const FOsdsMeshData& M)
+	{
+		double M2 = 0.0;
+		for (int32 I = 0; I + 2 < M.Indices.Num(); I += 3)
+		{
+			if (FMath::Min3(M.UV2[M.Indices[I]].Y, M.UV2[M.Indices[I + 1]].Y, M.UV2[M.Indices[I + 2]].Y) < 1.5) continue;
+			const FVector P = M.Positions[M.Indices[I]];
+			M2 += 0.5e-4 * FVector::CrossProduct(M.Positions[M.Indices[I + 1]] - P, M.Positions[M.Indices[I + 2]] - P).Size();
+		}
+		return M2;
+	};
+	Switch->Set(0, ECVF_SetByCode);
+	const auto Off = OsdsTileBuilder::Build(Data, 300.0);
+	Switch->Set(1, ECVF_SetByCode);
+	const auto On = OsdsTileBuilder::Build(Data, 300.0);
+	Switch->Set(Old, ECVF_SetByCode);
+	FOsdsMeshData Road = On->Layer(ELayer::Asphalt), Before = Off->Layer(ELayer::Asphalt);
+	const double WornOff = Worn(Before), WornOn = Worn(Road);
+	AddInfo(FString::Printf(TEXT("wheel paths on %.0f m2 with the web, %.0f m2 without"), WornOn, WornOff));
+	TestEqual(TEXT("no face of a built crossing is mixed"), OsdsSeamWeb::PlainWhereMixed(Road), 0);
+	TestEqual(TEXT("nor was one before the web (the rule finds no fault in plain roads)"), OsdsSeamWeb::PlainWhereMixed(Before), 0);
+	TestTrue(TEXT("the roads keep their wheel paths"), WornOff > 1000.0 && WornOn > 0.75 * WornOff);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWebAssembly, "OSDS.World.SeamWeb.TileSwitch", OsdsWebTest::Flags)
 bool FOsdsWebAssembly::RunTest(const FString& Parameters)
 {

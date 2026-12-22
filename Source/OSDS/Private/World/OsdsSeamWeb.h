@@ -70,6 +70,12 @@ namespace OsdsSeamWeb
 	/** A place in words for a log line: latitude, longitude and the roads there. P is Tile-local cm. */
 	FString Place(const FOsdsTileBuild& Build, const FVector2d& P);
 
+	/**
+	 * Takes the wheel paths off every face whose corners cannot lie on one carriageway (their UV2, metres across and half
+	 * width, change faster than the face is long): a road's face stitched to a crossing's bent the paths into contour
+	 * lines all over it (Michigan Avenue, 2026-12-22). Returns how many faces.
+	 */
+	OSDS_API int32 PlainWhereMixed(FOsdsMeshData& Mesh);
 	/** Sample once per Tile, before recording any ranges. */
 	bool Enabled();
 	/** ... and whether it also resolves race tracks: an oval, its pit road, links, apron and streets as one ground
