@@ -6,6 +6,7 @@
 #include "World/OsdsCellContext.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsGroundSkin.h"
+#include "World/OsdsHitch.h"
 
 #include "Async/Async.h"
 #include "Atlas/OsdsAtlasClient.h"
@@ -727,6 +728,7 @@ void AOsdsRegionalTerrain::StartSharpPhotos()
 
 void AOsdsRegionalTerrain::InstallSharpPhotos(FSharpJob& Done)
 {
+	OSDS_HITCH_SCOPE("landscape");
 	if (Done.Region != Shown || !Material) return;
 	static const TCHAR* Names[3] = { TEXT("Middle"), TEXT("Ring"), TEXT("Photo") };
 	for (int32 i = 0; i < 3; ++i)
@@ -746,6 +748,7 @@ void AOsdsRegionalTerrain::InstallSharpPhotos(FSharpJob& Done)
 
 void AOsdsRegionalTerrain::Install(FJob& Done)
 {
+	OSDS_HITCH_SCOPE("landscape");
 #if WITH_EDITOR
 	if (!BaseMaterial)
 	{
@@ -929,6 +932,7 @@ void AOsdsRegionalTerrain::SetTerrainVisibility(bool bVisible)
 void AOsdsRegionalTerrain::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	OSDS_HITCH_SCOPE("landscape");
 	AOsdsWorldStreamer* Stream = Streamer.Get();
 	const APlayerController* Player = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
 	const APawn* Car = Player ? Player->GetPawn() : nullptr;

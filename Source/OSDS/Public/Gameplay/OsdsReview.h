@@ -6,6 +6,7 @@
 #include "Async/Future.h"
 
 class AOsdsPlayerController;
+struct FOsdsCarPresentationProfile;
 
 /** Steering and gauge measurements that need no world, kept apart for the tests. */
 namespace OsdsReviewRules
@@ -26,6 +27,12 @@ namespace OsdsReviewRules
 	OSDS_API bool RpmIsSteady(double Rpm, double LastRpm, double DeltaSeconds);
 	/** The tachometer reads wrong when it is off by more than 5 % or 150 rpm, whichever is more. */
 	OSDS_API bool RpmGaugeIsWrong(double NeedleRpm, double TrueRpm);
+	/**
+	 * Does the car have the instrument at all (its data, not what the rig built)? A 1965 Mustang has no tachometer, a stock
+	 * car no speedometer. A screen with more than the speed counts for both, though the review cannot read its tachometer.
+	 */
+	OSDS_API bool HasSpeedometer(const FOsdsCarPresentationProfile& Profile);
+	OSDS_API bool HasTachometer(const FOsdsCarPresentationProfile& Profile);
 }
 
 /**
@@ -121,6 +128,9 @@ private:
 	FString CarId;
 
 	// Gauges.
+	/** True until the car's data says it has no such dial, so a dial that was never checked is not taken for a missing one. */
+	bool bHasSpeedometer = true;
+	bool bHasTachometer = true;
 	FString SpeedUnit;
 	TArray<double> SpeedErrors;
 	TArray<double> RpmErrors;

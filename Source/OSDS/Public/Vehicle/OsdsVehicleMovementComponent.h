@@ -10,6 +10,7 @@
 #include "Engine/EngineTypes.h"
 #include "Templates/Function.h"
 #include "Vehicle/CarDefinition.h"
+#include "Vehicle/OsdsFarPhysics.h"
 #include "Vehicle/OsdsStepPose.h"
 #include "Vehicle/OsdsVehicleSim.h"
 #include "Vehicle/OsdsVehicleTelemetry.h"
@@ -152,6 +153,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "OSDS|Vehicle|Telemetry")
 	float GetForwardSpeedMps() const;
 
+	/** A wheel on the road turns at under 0.6 of the road's speed, over 5 m/s: locked, or about to. */
+	bool IsWheelLocked() const;
+
 	UFUNCTION(BlueprintPure, Category = "OSDS|Vehicle|Telemetry")
 	float GetEngineRpm() const;
 
@@ -162,10 +166,13 @@ public:
 	float GetSteeringAngleDeg() const;
 
 	/**
-	 * Run a function on the physics thread before every vehicle step (benches,
-	 * replays). Pass an empty function to remove it.
+	 * Run a function on the physics thread before every step of the car's model (benches,
+	 * replays): every physics step, or every third for a far car (SetFarPhysics). Pass an empty function to remove it.
 	 */
 	void SetPhysicsThreadDriver(TFunction<void(FOsdsVehicleDriverContext&)> Driver);
+
+	/** How near other cars and walls are: a far car's model runs less often (OsdsFarPhysics). Near until told. */
+	void SetFarPhysics(OsdsFarPhysics::EMode Mode);
 
 	/** Run a function on the physics thread with the vehicle locked (reads between steps). */
 	void ReadPhysicsState(TFunctionRef<void(const FOsdsVehicleSim&)> Reader) const;

@@ -20,7 +20,7 @@
 # The mapped loop length is written beside the published one so a stale map shows.
 import heapq, json, math, os, re, sys, time
 from shapely.geometry import LineString, Point, Polygon
-from shapely.ops import polygonize, unary_union
+from shapely.ops import linemerge, polygonize, unary_union
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import overpass  # noqa: E402
@@ -42,11 +42,9 @@ TRACKS = [
     ('charlotte', 'Charlotte Motor Speedway', 'Concord, North Carolina', 'oval', 1.5, (24, 5, 5), 'Charlotte_Motor_Speedway', 'Turns 24°, straights 5°', (35.3520, -80.6830)),
     ('darlington', 'Darlington Raceway', 'Darlington, South Carolina', 'oval', 1.366, (24, 6, 6), 'Darlington_Raceway', 'Turns 1-2 25°, turns 3-4 23° (24° used), straights 6°', (34.2955, -79.9055)),
     ('indianapolis', 'Indianapolis Motor Speedway', 'Speedway, Indiana', 'oval', 2.5, (9.2, 0, 0), 'Indianapolis_Motor_Speedway', 'Turns 9.2°, straights 0°', (39.7950, -86.2348)),
-    # Front and back are by the grid here (OsdsTracks reads them a quarter lap either side of it): the grid is
-    # the pre-2018 line beside the pit lane's middle, on today's 3 deg backstretch; the 9 deg frontstretch with
-    # the dogleg is the far straight (Jayski 2023 via Wikipedia; USGS 3DEP lidar AZ_MaricopaPinal_2020: 2.8 deg
-    # by the grid, 10-11 deg on the dogleg straight). The line has been at the old turn 2 exit since 2018 (NASCAR).
-    ('phoenix', 'Phoenix Raceway', 'Avondale, Arizona', 'oval', 1.022, (10, 3, 9), 'Phoenix_Raceway', 'Turns 1-2 9°, turns 3-4 11° (10° used), frontstretch (the dogleg) 9°, backstretch 3°; the grid is at the old start/finish line, on today's 3° backstretch', (33.3747, -112.3115)),
+    # "Front" is by BANK_AT here, not by the line: 3 deg on the straight beside the pit lane's middle, 9 deg on the
+    # dogleg straight (Jayski 2023 via Wikipedia; USGS 3DEP lidar AZ_MaricopaPinal_2020: 2.8 and 10-11 deg).
+    ('phoenix', 'Phoenix Raceway', 'Avondale, Arizona', 'oval', 1.022, (10, 3, 9), 'Phoenix_Raceway', 'Turns 1-2 9°, turns 3-4 11° (10° used), the dogleg straight 9°, the other straight 3°; the line is where it has been since 2018, before the dogleg', (33.3747, -112.3115)),
     ('lasvegas', 'Las Vegas Motor Speedway', 'Las Vegas, Nevada', 'oval', 1.5, (20, 9, 9), 'Las_Vegas_Motor_Speedway', 'Turns 20°, straights 9°', (36.2720, -115.0110)),
     ('texas', 'Texas Motor Speedway', 'Fort Worth, Texas', 'oval', 1.5, (22, 5, 5), 'Texas_Motor_Speedway', 'Turns 1-2 20°, turns 3-4 24° (22° used), straights 5°', (33.0372, -97.2810)),
     ('kansas', 'Kansas Speedway', 'Kansas City, Kansas', 'oval', 1.5, (18.5, 10, 5), 'Kansas_Speedway', 'Turns 17° at the bottom to 20° at the top (progressive), frontstretch 10°, backstretch 5°', (39.1157, -94.8310)),
@@ -141,6 +139,11 @@ def concrete_sections(ways):
     return [line for line in out if len(line) >= 2]
 
 
+# The tracks where NASCAR enforces the line at the bottom of the banking, and the line's colour there.
+BOUNDS_LINE = {'daytona': 'yellow', 'talladega': 'yellow', 'atlanta': 'white'}
+BOUNDS_SOURCE = "Yahoo Sports, What Is NASCAR's Double Yellow Line Rule? Explained"
+
+
 def put_surface(e, ways=None):
     """A track's surface, last repave year and their sources (SURFACES), and a mixed track's concrete parts."""
     surface, year, sources, note = SURFACES[e['id']]
@@ -197,14 +200,73 @@ ROUTE_STARTS = {
 }
 
 
-# An oval's start/finish line where the middle of its mapped pit lane is not beside it: (lat, lon) on the line,
-# found from the USGS 3DEP lidar survey (scripts/tracks/bank_survey.py) by which straight has the published
-# frontstretch banking. A grid on the wrong straight also gives the two straights each other's banking.
+# An oval's start/finish line where the middle of its mapped pit lane is not beside it: (lat, lon) on the line.
+# "Estimate" is said where no source gives the exact place.
 OVAL_STARTS = {
+    # The middle of the tri-oval, where the surveyed bank_profile starts (nascar.com 2022-04-21: the line is centred in it).
+    'daytona': (29.187873, -81.072634),
     # The middle of the curved 11 deg frontstretch (lidar IL_19County_2024: 10.4-11.0 deg); the mapped pit
     # lane's middle projected onto the 5 deg backstretch (lidar 4.7-5.1 deg).
     'chicagoland': (41.473004, -88.059789),
+    # The middle of the straight on the drag strip's side: the speedway's maps draw the line there
+    # (bristolmotorspeedway.com/documents/bms_facility_map.pdf, .../bristol-speedway-seating.pdf). The mapped pit
+    # lane is a ring round the whole lap, so its "middle" was a point in a turn.
+    'bristol': (36.516022, -82.256202),
+    # The middle of the bowed front, before the middle of the main grandstand, as the speedway's seating map draws
+    # it (lvms.com/documents/lvms-speedway-seating-chart.pdf); the pit lane is mapped in three pieces.
+    'lasvegas': (36.27449, -115.01263),
+    # The flat between the two kinks of the front (charlottemotorspeedway.com/documents/cms-seating-chart-2020.pdf).
+    'charlotte': (35.352292, -80.68558),
+    # The same (texasmotorspeedway.com/documents/tms-luxury-suites-map.pdf); the pit lane's middle is at the first kink.
+    'texas': (33.037225, -97.284273),
+    # About 1,250 ft past the tri-oval's middle toward turn 1 (nascar.com 2022-04-21, start-finish line placement;
+    # speedwaydigest.com article 53102).
+    'talladega': (33.563102, -86.069095),
+    # Between the old turn 2 and the dogleg since 2018 (nascar.com 2018-03-08; nbcsports.com, "just before the
+    # track's dog leg"); the middle of that straight is an estimate.
+    'phoenix': (33.372915, -112.312243),
+    # The mapped start/finish line (OpenStreetMap way 1213055867).
+    'indianapolis': (39.793157, -86.238862),
+    # Before the building in the middle of the stands, which the speedway says is right behind the line
+    # (iowaspeedway.com/maps; the building: OpenStreetMap way 422540527).
+    'iowa': (41.673768, -93.01477),
+    # On the straight with the pit lane, before the main stand's middle (darlingtonraceway.com/maps: before Tyler
+    # Tower and the Wallace stand; OpenStreetMap ways 161202224, 161270381). The metre along it is an estimate.
+    'darlington': (34.293661, -79.906098),
 }
+# Where bank_front_deg holds, on tracks whose line is not in the middle of that straight and whose straights
+# differ: the game reads the front and back figures a quarter lap either side of this point (OsdsTracks::MakeFrame),
+# or of the line where there is none.
+BANK_AT = {
+    'talladega': (33.566075, -86.071111),
+    'phoenix': (33.375431, -112.313258),
+    'iowa': (41.672708, -93.013177),
+}
+# Ovals whose front is a bend at the line itself (Wikipedia, List of NASCAR tracks: tri-ovals and D-shaped ovals).
+# Every other oval's line lies on a straight piece: a plain oval, the flat of a quad-oval (Charlotte, Texas,
+# Atlanta), past Talladega's tri-oval, before Phoenix's dogleg.
+CURVED_FRONT = {'daytona', 'richmond', 'lasvegas', 'kansas', 'michigan', 'nashville', 'chicagoland', 'iowa'}
+
+
+def bend_at(loop, lat, lon, reach_m):
+    """Degrees a closed (lat, lon) loop turns between reach_m before and after a point, and the most it turns anywhere."""
+    kx, ky = 111320 * math.cos(math.radians(lat)), 110540
+    ring = LineString([((b - lon) * kx, (a - lat) * ky) for a, b in loop + loop[:1]])
+
+    def bend(s):
+        p, q, r = (ring.interpolate((s + d) % ring.length) for d in (-reach_m, 0, reach_m))
+        turn = math.atan2(r.y - q.y, r.x - q.x) - math.atan2(q.y - p.y, q.x - p.x)
+        return abs(math.degrees((turn + math.pi) % (2 * math.pi) - math.pi))
+    return bend(ring.project(Point(0, 0))), max(bend(s) for s in range(0, int(ring.length), 10))
+
+
+def line_fault(t):
+    """Why a track's start/finish line cannot be where it is, or None (the limits are estimates)."""
+    if t['kind'] == 'oval' and t['id'] not in CURVED_FRONT:
+        bend, _ = bend_at(t['loop'], *t['start'], 50.0)
+        return f"{t['id']}: the lap turns {bend:.0f} deg at the line; the real line is on a straight" if bend > 1.5 else None
+    bend, most = bend_at(t.get('course') or t['loop'], *t['start'], 100.0)
+    return f"{t['id']}: the line is in a turn ({bend:.0f} deg; the tightest turns {most:.0f})" if bend > 0.6 * most else None
 
 
 def fetch(cache, key, lat, lon):
@@ -308,10 +370,13 @@ def analyse(elements, lat0, lon0, oval, start_at=None):
     ext = ring.exterior
     pits = [w for w in ways if re.search(r'pit (lane|road)', w['name'], re.I) and not re.search(r'exit|entry|warmup|road course|roval|formula|1/4', w['name'], re.I)]
     pits = pits or [w for w in ways if 'pit' in w['name'].lower()]
+    # A pit lane mapped in pieces is one lane; one that rings the whole lap (Bristol) has no middle to go by.
+    lanes = linemerge([w['g'] for w in pits]) if pits else None
+    lanes = [g for g in getattr(lanes, 'geoms', [lanes]) if not g.is_ring] if pits else []
     if start_at:
         s = ext.project(Point((start_at[1] - lon0) * kx, (start_at[0] - lat0) * ky))
-    elif pits:
-        s = ext.project(max(pits, key=lambda w: w['g'].length)['g'].interpolate(0.5, normalized=True))
+    elif lanes:
+        s = ext.project(max(lanes, key=lambda g: g.length).interpolate(0.5, normalized=True))
     else:
         n, L = 400, ext.length
         pts = [ext.interpolate(L * i / n) for i in range(n)]
@@ -423,8 +488,13 @@ def main():
                  sources=['OpenStreetMap highway=raceway ways (ODbL), fetched ' + time.strftime('%Y-%m-%d'), WIKI + wiki], note=note)
         e['sources'][1:1] = PRIMARY_SOURCES.get(tid, [])
         put_surface(e, fetch(cache, key, lat, lon) if SURFACES[tid][0] == 'mixed' else None)
+        if tid in BOUNDS_LINE:
+            e['out_of_bounds_line'] = BOUNDS_LINE[tid]
+            e['out_of_bounds_source'] = BOUNDS_SOURCE
         if bank:
             e.update(bank_turn_deg=bank[0], bank_front_deg=bank[1], bank_back_deg=bank[2], loop=a['loop'])
+            if tid in BANK_AT:
+                e['bank_at'] = list(BANK_AT[tid])
             turns, straights = PROGRESSIVE.get(tid, (None, None))
             if turns:
                 e['bank_turn_range_deg'] = turns
@@ -442,6 +512,8 @@ def main():
                 e['bank_profile'] = old['bank_profile']
             else:
                 print(f"{tid}: mapped loop or grid moved; resample the elevation profile for the new geometry")
+        if tid not in ROUTES and line_fault(e):
+            raise SystemExit(line_fault(e) + ': name the point in OVAL_STARTS')
         out.append(e)
         print(f"{tid:15} {a['mapped_mi']:6.3f} mi mapped / {miles} published, start {a['start']} bearing {a['bearing']}")
     for street in STREETS:

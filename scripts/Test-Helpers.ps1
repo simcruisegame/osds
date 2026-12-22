@@ -253,6 +253,9 @@ $Fast = $Pair.Clone(); $Fast.Timing = $Gameplay; $Fast.Timing.reasons = 'few-fra
 Assert-That ('gameplay-p95-over-limit' -in (Get-PairedPreflightReasons @Fast)) 'a gameplay drive at 33.4 ms fails even when an older game passed it'
 $Fast.Timing.frame_p95_ms = 33.3; $Fast.Timing.hitches_over_100ms = 1
 Assert-That ('gameplay-hitches-over-limit' -in (Get-PairedPreflightReasons @Fast) -and 'gameplay-p95-over-limit' -notin (Get-PairedPreflightReasons @Fast)) 'one freeze fails; 33.3 ms itself does not'
+$Froze = '{"hitches_in_warmup": 2, "hitch_times": [{"at_s": -1.5, "ms": 120}, {"at_s": 0.4, "ms": 640}]}' | ConvertFrom-Json
+Assert-That ((Get-HitchTimeText $Froze) -eq '640 ms at 0.4 s, 120 ms at -1.5 s (2 before drive second 5)') 'freezes are named with their time, longest first'
+Assert-That ((Get-HitchTimeText ('{"hitches_over_100ms": 2}' | ConvertFrom-Json)) -eq '') 'a result from before the times has none'
 
 # The photo scans: one list for the package, the pre-flight and the game.
 . (Join-Path $PSScriptRoot 'ShippedScans.ps1')
@@ -320,6 +323,32 @@ foreach ($Name in 'preflight', 'framecheck', 'launch-review', 'realism') {
     Assert-That ($Text -match 'Start-GpuPowerLog' -and $Text -match 'finally \{ \$Power = Stop-GpuPowerLog \$PowerLog; Exit-EditorLock \}') "$Name.ps1 saves the GPU power limit"
 }
 
+# A drive held back by the screen is flagged (2026-12-21: 32 Hz over Remote Desktop, every drive read 31.25 ms).
+. (Join-Path $PSScriptRoot 'ScreenInfo.ps1')
+$Rdp = [pscustomobject]@{ name = 'Remote'; refresh_hz = 32; width = 1920; height = 1080; remote = $true }
+$Desk = [pscustomobject]@{ name = 'Panel'; refresh_hz = 60; width = 1920; height = 1080; remote = $false }
+$NoHz = [pscustomobject]@{ name = $null; refresh_hz = $null; width = $null; height = $null; remote = $null }
+$Pace = { param($P50, $Wait, $Cap) [pscustomobject]@{ frame_p50_ms = $P50; vsync = $Wait; max_fps = $Cap } }
+Assert-That ((Get-ScreenVerdict $Rdp $Rdp (& $Pace 31.25 $true 60)).verdict -eq 'limited') 'a drive that waits for a 32 Hz screen is limited by it'
+Assert-That ((Get-ScreenVerdict $Rdp $Rdp (& $Pace 62.4 $true 0)).verdict -eq 'limited') 'two refreshes a frame are the screen too'
+Assert-That ((Get-ScreenVerdict $Rdp $Rdp (& $Pace 24.0 $false 0)).verdict -eq 'free') 'a drive faster than the screen, with no wait and no cap, is free'
+Assert-That ((Get-ScreenVerdict $Rdp $Rdp (& $Pace 31.3 $false 0)).verdict -eq 'unknown') 'one refresh a frame with the wait off proves nothing'
+Assert-That ((Get-ScreenVerdict $Desk $Rdp (& $Pace 31.25 $true 0)).verdict -eq 'limited') 'a screen that changed during the drive is seen'
+Assert-That ((Get-ScreenVerdict $Desk $Desk (& $Pace 16.7 $false 60)).verdict -eq 'limited' -and (Get-ScreenVerdict $Desk $Desk (& $Pace 21.0 $false 60)).verdict -eq 'free') 'the frame cap limits only a game that reaches it'
+Assert-That ((Get-ScreenVerdict $Rdp $Rdp $null).verdict -eq 'unknown' -and (Get-ScreenVerdict $Rdp $Rdp ([pscustomobject]@{ frame_p95_ms = 31.3 })).verdict -eq 'unknown') 'a game that does not say its wait and cap is unknown, never free'
+Assert-That ((Get-ScreenVerdict $NoHz $NoHz (& $Pace 31.25 $true 0)).verdict -eq 'unknown') 'a wait for a screen of unknown rate is unknown'
+$Text = Get-ScreenText (Get-ScreenVerdict $Rdp $Rdp (& $Pace 31.25 $true 60))
+Assert-That ($Text -match 'Remote, 32 Hz, REMOTE SESSION' -and $Text -match 'LIMITED BY THE SCREEN.*not comparable') 'the report line names the screen, its rate, the remote session and the limit'
+Assert-That ($TimedDriveArgs -contains '-DPCVars=osds.VSync=0,osds.FrameCap=0') 'a timed drive has no wait and no cap'
+foreach ($Name in 'preflight', 'launch-review') {
+    $Text = Get-Content (Join-Path $PSScriptRoot "$Name.ps1") -Raw
+    $Args0 = $Text.IndexOf('+ $TimedDriveArgs'); if ($Args0 -lt 0) { $Args0 = $Text.IndexOf('+= $TimedDriveArgs') }
+    $Extra = $Text.IndexOf('+= @($ExtraArgs)'); if ($Extra -lt 0) { $Extra = $Text.IndexOf('+ $ExtraArgs +') }
+    Assert-That ($Args0 -gt 0 -and $Extra -gt $Args0) "$Name.ps1 drives with no wait and no cap, and -ExtraArgs can still change it"
+    Assert-That ($Text -match 'Get-ScreenInfo' -and $Text -match 'Save-ScreenVerdict' -and $Text -match 'Get-ScreenText') "$Name.ps1 writes the screen in its report"
+}
+Assert-That ((Get-Content (Join-Path $PSScriptRoot 'launch-review.ps1') -Raw) -notmatch 'Write-Host[^\n]*; views =') 'launch-review.ps1 -TimingOnly keeps the views in timing.json and ends with its own result'
+
 # check.ps1 shows every error of a failed test, not the first three.
 $ManyErrors = @('Test Completed. Result={Fail} Name={A} Path={OSDS.A}') + @(1..7 | ForEach-Object { "LogAutomationController: Error: track $_" }) +
     @('Test Completed. Result={Success} Name={B} Path={OSDS.B}', 'LogAutomationController: Error: not of a failed test', 'Test Completed. Result={Skipped} Name={C} Path={OSDS.C}')
@@ -341,6 +370,13 @@ Assert-That ((Get-DialVerdict @{ rpm_samples = 25; rpm_wrong_samples = 25 }).Ver
 Assert-That ((Get-DialVerdict @{ rpm_samples = 0; rpm_wrong_samples = 0 }).Verdict -eq 'TODO') 'a tachometer that was never checked is not a pass'
 Assert-That ((Get-DialVerdict @{ speed_wrong_samples = 20 }).Verdict -eq 'FAIL') 'a speedometer wrong in 20 of 262 samples fails'
 Assert-That ((Get-DialVerdict @{ speed_unit = 'none'; speed_samples = 0 }).Verdict -eq 'TODO') 'a car without a live speedometer needle is left to the reviewer'
+$NoTach = @{ has_speed_dial = $true; has_rpm_dial = $false; rpm_samples = 0; rpm_wrong_samples = 0 }
+$NoTachVerdict = Get-DialVerdict $NoTach
+Assert-That ($NoTachVerdict.Verdict -eq 'PASS' -and $NoTachVerdict.Rpm -eq 'N/A' -and $NoTachVerdict.Text -match 'no tachometer in this car') 'a car with no tachometer is judged by its speedometer'
+Assert-That ((Get-DialVerdict ($NoTach + @{ speed_wrong_samples = 20 })).Verdict -eq 'FAIL') 'and still fails when that is wrong'
+Assert-That ((Get-DialVerdict @{ has_speed_dial = $true; has_rpm_dial = $true; rpm_samples = 0; rpm_wrong_samples = 0 }).Verdict -eq 'TODO') 'a car with a tachometer that was never checked stays open'
+Assert-That ((Get-DialVerdict @{ has_speed_dial = $false; has_rpm_dial = $true; speed_unit = 'none'; speed_samples = 0 }).Verdict -eq 'PASS') 'a stock car with no speedometer is judged by its tachometer'
+Assert-That ((Get-DialVerdict @{ has_speed_dial = $false; has_rpm_dial = $false; speed_unit = 'none'; speed_samples = 0; rpm_samples = 0 }).Verdict -eq 'TODO') 'a car with neither dial is not a pass'
 $OldReceipt = [pscustomobject]@{ speed_unit = 'mph'; samples = 262; speed_wrong_samples = 0; rpm_wrong_samples = 240 }
 Assert-That ((Get-GaugeVerdict $OldReceipt).Verdict -eq 'FAIL') 'an older receipt without counts per dial is judged over all its samples'
 $SheetDir = Join-Path ([IO.Path]::GetTempPath()) "osds-gauge-sheet-$PID"
@@ -363,6 +399,11 @@ function New-ReleasePlace([string]$Folder, [string]$Result, [string]$Reasons, [d
     if ($Power) { $Power | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 (Join-Path $Dir 'gpu-power.json') }
     return [pscustomobject]@{ Plan = [pscustomobject]@{ Name = $Folder; Car = 'nb1999' }; Dir = $Dir; Minutes = 1; FromUtc = $null; ToUtc = $null }
 }
+function New-ReleaseCase([string]$Case, $Place) { return [pscustomobject]@{ Def = [pscustomobject]@{ Case = $Case; Name = $Place.Plan.Name }; Dir = $Place.Dir; Ran = $true; Reason = ''; Minutes = 1 } }
+function Get-CaseSummary([object[]]$Cases) {
+    Write-ReleaseReports -RunDir $ReleaseDir -Rows @() -Commit 'abc1234' -Seed 1 -PadResult 'NOT RUN' -PadDir '' -Cases $Cases -Minutes 1
+    return (Get-Content (Join-Path $ReleaseDir 'summary.md') -Raw)
+}
 function Get-ReleaseSummary($Row) {
     Write-ReleaseReports -RunDir $ReleaseDir -Rows @($Row) -Commit 'abc1234' -Seed 1 -PadResult 'NOT RUN' -PadDir '' -Minutes 1
     return (Get-Content (Join-Path $ReleaseDir 'summary.md') -Raw)
@@ -373,10 +414,29 @@ try {
     Assert-That ($Sum -match 'Verdict: \*\*FAIL\*\*' -and (Get-Content (Join-Path $ReleaseDir 'teams\picture.md') -Raw) -match '\| P1 \| noscans \|.*missing-scans-61') 'missing photo scans fail the release test, as a picture finding'
     $Sum = Get-ReleaseSummary (New-ReleasePlace 'newreason' 'FAIL' 'some-new-reason-3')
     Assert-That ($Sum -match 'Verdict: \*\*FAIL\*\*' -and (Get-Content (Join-Path $ReleaseDir 'teams\release.md') -Raw) -match '\| P1 \| newreason \|.*some-new-reason-3') 'a reason that no team knows fails the release test too'
-    $Cooked = New-ReleasePlace 'cooked-dragon' 'FAIL' 'missing-scans-3'
-    $CookedCase = [pscustomobject]@{ Def = [pscustomobject]@{ Case = 'cooked-drive'; Name = 'cooked-dragon' }; Dir = $Cooked.Dir; Ran = $true; Reason = ''; Minutes = 1 }
-    Write-ReleaseReports -RunDir $ReleaseDir -Rows @() -Commit 'abc1234' -Seed 1 -PadResult 'NOT RUN' -PadDir '' -Cases @($CookedCase) -Minutes 1
-    Assert-That ((Get-Content (Join-Path $ReleaseDir 'summary.md') -Raw) -match 'Verdict: \*\*FAIL\*\*') 'a cooked package without its photo scans fails the release test'
+    $Sum = Get-CaseSummary @(New-ReleaseCase 'cooked-drive' (New-ReleasePlace 'cooked-dragon' 'FAIL' 'missing-scans-3'))
+    Assert-That ($Sum -match 'Verdict: \*\*FAIL\*\*' -and (Get-Content (Join-Path $ReleaseDir 'teams\release.md') -Raw) -notmatch 'drive judge says') 'a cooked package without its photo scans fails the release test, once'
+    $Sum = Get-CaseSummary @(New-ReleaseCase 'cooked-drive' (New-ReleasePlace 'cooked-dragon' 'FAIL' 'slow-frames-p95-60.0ms,left-the-road-9.0s'))
+    Assert-That ($Sum -match 'Verdict: \*\*FAIL\*\*' -and (Get-Content (Join-Path $ReleaseDir 'teams\release.md') -Raw) -match '\| P1 \| cooked-dragon \|.*left-the-road-9\.0s') 'a cooked drive the judge fails for another reason fails the release test'
+    Assert-That ((Get-CaseSummary @(New-ReleaseCase 'cooked-drive' (New-ReleasePlace 'cooked-dragon' 'PASS' 'ok'))) -match 'Verdict: \*\*PASS\*\*') 'a good cooked drive passes'
+    # Every case that drives reports missing scans, not only the places and the cooked drive.
+    foreach ($Kind in 'standstill', 'speed', 'fallback', 'eye', 'eyeoff') {
+        [void](Get-CaseSummary @(New-ReleaseCase $Kind (New-ReleasePlace "scans-$Kind" 'FAIL' 'missing-scans-61,scans-not-loaded-12')))
+        $Picture = Get-Content (Join-Path $ReleaseDir 'teams\picture.md') -Raw
+        Assert-That (([regex]::Matches($Picture, "\| P1 \| scans-$Kind \|.*missing-scans-61")).Count -eq 1 -and $Picture -match '## Verdict\s+FAIL') "the $Kind case reports missing photo scans"
+    }
+    # A dial with too few samples is said in the verdicts; a car without that dial is not (issue #275).
+    $Place = New-ReleasePlace 'fewrpm' 'PASS' 'ok'
+    New-Item -ItemType Directory -Force (Join-Path $Place.Dir 'cockpit') | Out-Null
+    @{ result = 'PASS'; reasons = 'ok' } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $Place.Dir 'cockpit\cockpit.json')
+    $D = $Dial.Clone(); $D.rpm_samples = 25; $D.rpm_wrong_samples = 25
+    @{ gauges = $D; steering = @{}; events = @() } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 (Join-Path $Place.Dir 'review.json')
+    $Sum = Get-ReleaseSummary $Place
+    Assert-That ($Sum -match 'Verdict: \*\*PASS\*\* \(gauges NOT JUDGED at fewrpm\)' -and $Sum -match 'teams/cockpit\.md\): PASS, gauges NOT JUDGED at fewrpm' -and $Sum -match '\| PASS, gauges NOT JUDGED \|') 'a tachometer wrong in 25 of 25 samples is no plain PASS in the summary'
+    Assert-That ((Get-Content (Join-Path $ReleaseDir 'teams\cockpit.md') -Raw) -match '## Verdict\s+PASS \(gauges NOT JUDGED at fewrpm:') 'nor in the cockpit report'
+    $D.has_rpm_dial = $false; $D.rpm_samples = 0; $D.rpm_wrong_samples = 0
+    @{ gauges = $D; steering = @{}; events = @() } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 (Join-Path $Place.Dir 'review.json')
+    Assert-That ((Get-ReleaseSummary $Place) -notmatch 'NOT JUDGED') 'a car with no tachometer leaves nothing open'
     [void](Get-ReleaseSummary (New-ReleasePlace 'slow' 'FAIL' 'slow-frames-p95-41.0ms' 41))
     Assert-That ((Get-Content (Join-Path $ReleaseDir 'teams\release.md') -Raw) -notmatch 'drive judge says') 'a reason that a team owns is not reported twice'
     # A power-capped GPU is named beside the frame times, and changes no verdict (issues #141 and #264).
@@ -387,6 +447,14 @@ try {
     Assert-That ($Picture -match '\| capped \| frame p95[^\r\n]*\| FAIL, NOT COMPARABLE \|' -and $Picture -match '\| capped \| GPU power \|[^\r\n]*30 W') 'the picture report marks its frame row'
     $Sum = Get-ReleaseSummary (New-ReleasePlace 'norecord' 'PASS' 'ok' 25 $null)
     Assert-That ($Sum -match '- norecord: GPU power limit not recorded' -and $Sum -match 'Verdict: \*\*PASS\*\*') 'a place without a power record is not comparable'
+    # The eye row compares two launches: either one without full power marks it, once.
+    foreach ($Which in 'off', 'on', 'both') {
+        $Cap = Get-GpuPowerSummary $Capped $Capped @($Capped, $Capped, $Capped)
+        $OnPlace = if ($Which -eq 'off') { New-ReleasePlace 'eye-on' 'PASS' 'ok' 25 } else { New-ReleasePlace 'eye-on' 'PASS' 'ok' 25 $Cap }
+        $OffPlace = if ($Which -eq 'on') { New-ReleasePlace 'eye-off' 'PASS' 'ok' 40 } else { New-ReleasePlace 'eye-off' 'PASS' 'ok' 40 $Cap }
+        [void](Get-CaseSummary @((New-ReleaseCase 'eyeoff' $OffPlace), (New-ReleaseCase 'eye' $OnPlace)))
+        Assert-That ((Get-Content (Join-Path $ReleaseDir 'teams\ai.md') -Raw) -match '\| eye-on \| frame p95 eye on - off[^\r\n]*\| ok, NOT COMPARABLE \|') "the eye row is not comparable with a power cap on: $Which"
+    }
     # The rebuilt report states the gate's own limits, and judges each rerun by them.
     Get-ChildItem $ReleaseDir -Directory | Where-Object { $_.Name -ne 'teams' } | Remove-Item -Recurse -Force
     [void](New-ReleasePlace 'busy' 'PASS' 'ok' 48); [void](New-ReleasePlace 'busy-rerun' 'FAIL' 'slow-frames-p95-42.0ms' 42)
@@ -413,6 +481,58 @@ Assert-That ($Launch -match 'Get-ReviewFrameTimingReasons \$Receipt') 'visible r
 $Check = Get-Content (Join-Path $PSScriptRoot 'check.ps1') -Raw
 Assert-That ($Check -match 'Test-GpuTestLockHeld' -and $Check -match '-MaxParallelActions=' -and $Check -match 'PriorityClass') 'check.ps1 throttles while a GPU test runs'
 
+# Player mode (issue #285): saved live answers, no switched-off ground, each view timed by itself.
+$LocalWas = $env:LOCALAPPDATA
+$env:LOCALAPPDATA = Join-Path ([IO.Path]::GetTempPath()) "osds player mode $PID"
+try {
+    $Record = Get-PlayerModeArgs -Record; $Replay = Get-PlayerModeArgs -Set 'v43'
+    $AnswerRoot = Join-Path $env:LOCALAPPDATA 'OSDS\live-answers'
+    Assert-That (($Record -join ' ') -eq "-OsdsPlayerViews -OsdsLiveRecord=`"$AnswerRoot\default`"") 'the recorded drive saves the missing live answers, in a folder with a space too'
+    Assert-That (($Replay -join ' ') -eq "-OsdsPlayerViews -OsdsLiveReplay=`"$AnswerRoot\v43`"" -and (Test-Path "$AnswerRoot\v43")) 'the timed drive only replays them'
+    $Threw = $false; try { Get-PlayerModeArgs -Set '..\x' } catch { $Threw = $true }
+    Assert-That $Threw 'a set name cannot leave the folder'
+    $AnswerLog = Join-Path $env:LOCALAPPDATA 'game.log'
+    'LogOsdsLive: Display: LIVEANSWERS missing air at 1.00000,2.00000', 'LogOsdsLive: Display: LIVEANSWERS done: 7 used, 0 new, missing air',
+        'LogOsdsLive: Display: LIVEANSWERS have weather after 1.2 s' | Set-Content $AnswerLog
+    Assert-That (((Get-MissingLiveAnswers $AnswerLog) -join ',') -eq 'air') 'a missing live answer is read from the log'
+    function New-Views([double]$Far, [double]$High, [int]$Seat = 300) { return @(
+            [pscustomobject]@{ name = 'far'; timed_frames = 600; frame_p95_ms = $Far; hitches_over_100ms = 0 }
+            [pscustomobject]@{ name = 'high'; timed_frames = 700; frame_p95_ms = $High; hitches_over_100ms = 0 }
+            [pscustomobject]@{ name = 'seat'; timed_frames = $Seat; frame_p95_ms = 25; hitches_over_100ms = 0 }) }
+    $Seen = [pscustomobject]@{ result = 'FAIL'; reasons = 'slow-frames-p95-80.0ms,slow-frames-high-p95-90.0ms,hitches-3-over-100ms,view-seat-timed-only-60-frames'; views = (New-Views 80 90 60) }
+    $Timed = [pscustomobject]@{ result = 'FAIL'; reasons = 'few-frames-0'; frames = 0; timed_frames = 1600; frame_p95_ms = 30; views = (New-Views 28 31) }
+    Assert-That (@(Get-PlayerDriveReasons -Visual $Seen -Timing $Timed -TimingLog $AnswerLog).Count -eq 0) 'what recording costs does not fail a drive that is fast without it; missing air is only told'
+    $Timed.views = New-Views 28 41
+    Assert-That ((@(Get-PlayerDriveReasons -Visual $Seen -Timing $Timed) -join ',') -eq 'timing-slow-frames-high-p95-41ms') 'a slow high view fails the drive although the whole drive is fast'
+    $Timed.reasons = 'few-frames-0,slow-frames-high-p95-41.0ms'
+    Assert-That (@(Get-PlayerDriveReasons -Visual $Seen -Timing $Timed).Count -eq 1) 'and is named once'
+    $Timed.reasons = 'few-frames-0'; $Timed.views = @(New-Views 28 31 | Select-Object -First 1)
+    Assert-That (((Get-PlayerDriveReasons -Visual $Seen -Timing $Timed) -join ',') -eq 'timing-no-view-high,timing-no-view-seat') 'a game that did not change the view cannot pass'
+    $Timed.views = New-Views 28 31; $Seen.reasons += ',road-gaps-1'
+    'LogOsdsLive: Display: LIVEANSWERS missing weather at 1.00000,2.00000' | Set-Content $AnswerLog
+    Assert-That (((Get-PlayerDriveReasons -Visual $Seen -Timing $Timed -TimingLog $AnswerLog) -join ',') -eq 'road-gaps-1,live-weather-not-saved') 'road faults and a sky that was not saved still fail it'
+    # The recorded drive whose weather service did not answer: no 'missing' line, and no 'have' line either.
+    'LogOsdsLive: Display: Live weather: no connection', 'LogOsdsLive: Display: LIVEANSWERS have air after 2.0 s' | Set-Content $AnswerLog
+    Assert-That (((Get-PlayerPictureReasons $Seen $AnswerLog) -join ',') -eq 'live-weather-not-answered') 'pictures under a default sky are not what a player sees'
+    $Seen.reasons = 'ok'; $Seen.result = 'PASS'
+    Assert-That (((Get-PlayerDriveReasons -Visual $Seen -Timing $Timed -VisualLog $AnswerLog) -join ',') -eq 'visual-live-weather-not-answered') 'and fail the recorded drive of a pre-flight'
+    'LogOsdsLive: Display: LIVEANSWERS have weather after 1.2 s' | Set-Content $AnswerLog
+    Assert-That (@(Get-PlayerPictureReasons $Seen $AnswerLog).Count -eq 0) 'live weather that came, new or saved, is right'
+    $Seen.views = @($Seen.views | Select-Object -First 2)
+    Assert-That (((Get-PlayerPictureReasons $Seen $AnswerLog) -join ',') -eq 'no-view-seat') 'a view that was never shown is named'
+    Assert-That (@(Get-LiveWeatherReasons (Join-Path $env:LOCALAPPDATA 'no.log')).Count -eq 0) 'a packaged game without a log is not called wrong'
+    Assert-That ((Get-PlayerViewText $Timed) -eq 'far 28 ms / 0, high 31 ms / 0, seat 25 ms / 0') 'the report shows each view'
+} finally {
+    Remove-Item $env:LOCALAPPDATA -Recurse -Force -ErrorAction SilentlyContinue
+    $env:LOCALAPPDATA = $LocalWas
+}
+foreach ($Text in $Pre, $Launch) {
+    Assert-That ($Text -match '\$PlayerMode[^\r\n]+\$Seconds -lt 25[^\r\n]+exit 2') 'player mode asks for 25 seconds or more'
+    Assert-That ($Text -match 'if \(-not \$PlayerMode\) \{[^}]*''-OsdsNoNeural''' -and $Text -match 'Get-PlayerModeArgs -Record') 'player mode keeps the sharpened ground and records the live answers'
+}
+Assert-That ($Pre -match '-VisualLog \(Join-Path \$Out' -and $Launch -match 'Get-PlayerPictureReasons \$Receipt \$Log') 'both scripts check the sky of the recorded drive'
+Assert-That ($Pre -match '\$TimingArgs[^\r\n]+Get-PlayerModeArgs -Set \$LiveSet') 'the timed drive never reads a live service'
+
 # A crashed test run is never a pass.
 $Done = 'X: Display: Found 3 automation tests based on ''OSDS''', 'Test Started. Name={A} Path={OSDS.A}', 'Test Completed. Result={Success} Name={A} Path={OSDS.A}',
     'Test Started. Name={B} Path={OSDS.B}', 'Test Completed. Result={Fail} Name={B} Path={OSDS.B}', 'Test Skipped. Name={C} Reason={no GPU} Path={OSDS.C}'
@@ -423,6 +543,28 @@ $Why = Get-TestRunBrokenReasons $Crashed
 Assert-That (($Why -join '|') -match 'the editor crashed' -and ($Why -join '|') -match 'OSDS\.B started and never finished' -and ($Why -join '|') -match '1 of 3 tests finished') 'a crash mid-run is reported with the test it stopped in and the count'
 Assert-That (((Get-TestRunBrokenReasons ($Done | Select-Object -First 3)) -join '|') -match '1 of 3 tests finished') 'a run that stops early without a crash line is broken too'
 Assert-That ($Check -match 'Get-TestRunBrokenReasons \$Lines' -and $Check -match 'CHECKS FAILED \(the test run did not finish\)') 'check.ps1 fails a run that did not finish'
+
+# The map cache of a test run: up to 20 GB, and the disk keeps 15 GB free.
+Assert-That ((Get-TestMapCacheGB -FreeGB 96 -HeldGB 2) -eq 20) 'a roomy disk: 20 GB of map cache'
+Assert-That ((Get-TestMapCacheGB -FreeGB 24.9 -HeldGB 2) -eq 11) 'a smaller disk: what leaves 15 GB free'
+Assert-That ((Get-TestMapCacheGB -FreeGB 16 -HeldGB 19) -eq 20) 'what the cache holds already is not thrown out on a disk with room'
+Assert-That ((Get-TestMapCacheGB -FreeGB 12 -HeldGB 10) -eq 7) 'a full disk: the cache shrinks to give 15 GB back'
+Assert-That ((Get-TestMapCacheGB -FreeGB 3 -HeldGB 2) -eq 1) 'never under the 1 GB the helper takes'
+$OldCacheGB = $env:OSDS_MAP_CACHE_GB
+try {
+    $env:OSDS_MAP_CACHE_GB = '7'
+    Set-TestMapCache
+    Clear-TestMapCache
+    Assert-That ($env:OSDS_MAP_CACHE_GB -eq '7') 'a cache size the caller set stays'
+    $env:OSDS_MAP_CACHE_GB = ''
+    Set-TestMapCache -Folder (Join-Path $env:TEMP "osds-no-cache-$PID")
+    Assert-That ([int]$env:OSDS_MAP_CACHE_GB -ge 1 -and [int]$env:OSDS_MAP_CACHE_GB -le 20) 'else a test run gets one'
+    Clear-TestMapCache
+    Assert-That (-not $env:OSDS_MAP_CACHE_GB) 'and leaves none behind for a game started later'
+}
+finally { $env:OSDS_MAP_CACHE_GB = $OldCacheGB }
+$LockText = Get-Content (Join-Path $PSScriptRoot 'EditorLock.ps1') -Raw
+Assert-That ([regex]::Matches($LockText, 'Set-TestMapCache\r?\n\s+return \$true').Count -eq 2) 'the editor lock and the test slot both size the map cache'
 
 # The legal notices say the same in the game, the README, the installer and on the website (issue #267).
 $Repo = Split-Path $PSScriptRoot -Parent
@@ -459,6 +601,28 @@ foreach ($Car in $Cars.PSObject.Properties) {
     $Title = $Matches[1]
     Assert-That (@($ModelCredits | Where-Object { $_.Contains("`"$Title`"") }).Count -gt 0) "the credit of $($Car.Name) is in licenses\Traffic models.txt"
 }
+
+# The race robot's judge (race-robot.ps1 -Log): good races pass, each known fault fails with its reason.
+$RobotLog = Join-Path ([IO.Path]::GetTempPath()) "osds-race-robot-$PID.log"
+function Invoke-RobotJudge([string[]]$Lines) {
+    $Lines | Set-Content -Encoding utf8 $RobotLog
+    $script:RobotSaid = (& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'race-robot.ps1') -Races 2 -Log $RobotLog) -join "`n"
+    return $LASTEXITCODE
+}
+$RobotRace = 'LogOsdsRaceRobot: Display: RACEROBOT race {0} of 2: end=flag minutes=9.61 green=8.70 cars=12 finishers=12 stuck=0 off=1 laps=32 p95ms=28.1'
+$One = $RobotRace -f 1
+$Two = $RobotRace -f 2
+try {
+    Assert-That ((Invoke-RobotJudge @($One, $Two)) -eq 0 -and $RobotSaid -match '2 of 2 passed') 'race robot: two good races pass'
+    foreach ($Fault in @(@('end=flag', 'end=timeout', 'timeout'), @('minutes=9.61', 'minutes=8.50', '8.50 min'), @('minutes=9.61', 'minutes=12.40', '12.40 min'),
+            @('finishers=12', 'finishers=11', '11 of 12 cars finished'), @('stuck=0', 'stuck=1', '1 stuck car'), @('p95ms=28.1', 'p95ms=35.0', '35.0 ms'))) {
+        $Code = Invoke-RobotJudge @($One, $Two.Replace($Fault[0], $Fault[1]))
+        Assert-That ($Code -eq 1 -and $RobotSaid -match ('ERROR race 2: .*' + [regex]::Escape($Fault[2]))) "race robot: $($Fault[1]) fails"
+    }
+    Assert-That ((Invoke-RobotJudge @($One, 'RACEROBOT done: 1 of 2 races, the next race did not start: no track')) -eq 1 -and $RobotSaid -match 'ERROR 1 of 2 races ran.*did not start') 'race robot: a missing race fails with the reason'
+    Assert-That ((Invoke-RobotJudge @('nothing')) -eq 2) 'race robot: a log with no race is no result'
+}
+finally { Remove-Item $RobotLog -Force -ErrorAction SilentlyContinue }
 
 if ($Failed -gt 0) { Write-Host "$Failed helper test(s) failed."; exit 1 }
 Write-Host 'Script helper tests passed.'

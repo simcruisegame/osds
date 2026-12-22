@@ -320,6 +320,7 @@ namespace OsdsCellContext
 		for (const FOsdsLandPolygon& L : In.Data.Land) H = Mix(H, GetTypeHash(L.Class) ^ static_cast<uint32>(L.Rings.Num() ? L.Rings[0].Num() : 0));
 		H = Mix(H, static_cast<uint32>(In.Data.BuildingCentres.Num()));
 		H = Mix(H, static_cast<uint32>(In.Data.Pois.Num()));
+		H = Mix(H, OsdsTileData::InUrbanArea(In.Data) ? 1u : 0u);
 		H = Mix(H, In.Roadside ? In.Roadside->Hash() : 0u);
 		return H;
 	}
@@ -412,6 +413,7 @@ namespace OsdsCellContext
 		};
 
 		// ---------------------------------------------------------------- cells
+		const bool bUrbanArea = OsdsTileData::InUrbanArea(Data);
 		Out.RibbonCells.SetNum(Roads.Ribbons.Num());
 		for (int32 r = 0; r < Roads.Ribbons.Num(); ++r)
 		{
@@ -445,6 +447,7 @@ namespace OsdsCellContext
 				const int32 I = StationAt(Ribbon, SMid, Cell.CentreM, Cell.Tangent, Cell.Right, Cell.HalfW);
 				Cell.RoadClass = FName(*Ribbon.Class);
 				Cell.StreetName = Ribbon.Name;
+				Cell.bUrbanArea = bUrbanArea;
 
 				// The OSM way under the cell: near the centre line, along it, the same name first.
 				const FOsdsRoadsideWay* Way = nullptr;

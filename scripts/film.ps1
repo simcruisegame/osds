@@ -7,7 +7,7 @@
   The game counts from the moment the car first moves, records -For seconds from -From, and closes itself.
   -WorldBuild S: the place appears layer by layer, one
   every S seconds (angle 6). -PhysicsView: the forces on the car are drawn over it (osds.Hud.Physics).
-  Angles: 0 trackside, 1 wheel, 2 nose, 3 helicopter, 4 low chase, 5 fly-over, 6 slow flight down the street, 7 across the track to the stands; a list cuts between them every -Cut seconds.
+  Angles: 0 trackside, 1 wheel, 2 nose, 3 helicopter, 4 low chase, 5 fly-over, 6 slow flight down the street, 7 across the track to the stands, 8 straight down (-OsdsFilmHeight=600,250,90: metres, one per cut); a list cuts between them every -Cut seconds.
   Output: <OutRoot>\<Name>\00001.png ... and game.log. The cut and the titles: lab\film\make_film.py.
 
 .EXAMPLE
@@ -70,6 +70,10 @@ $I = 0
 foreach ($F in $New) { $I++; Move-Item $F.FullName (Join-Path $RunDir ('{0:D5}{1}' -f $I, $F.Extension)) }
 $Done = (Test-Path $Log) -and (Select-String -Path $Log -Pattern 'FILM DONE' -Quiet)
 $State = if ($TimedOut) { 'TIMED OUT' } elseif (-not $Done) { 'NOT DONE' } else { 'DONE' }
+if (Test-Path $Log) {
+    # A shot that waited jumps where it goes on: the car drove meanwhile.
+    Select-String -Path $Log -Pattern 'FILM SIZE', 'FILM FAILED', 'FILM HELD' | ForEach-Object { Write-Host "  $($_.Line)" }
+}
 Write-Host "FILM $State name=$Name frames=$I dir=$RunDir"
 if ($State -ne 'DONE') { exit 1 }
 exit 0

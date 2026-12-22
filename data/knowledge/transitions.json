@@ -803,7 +803,7 @@
   }
  },
  "paved_joins": {
-  "about": "One rule wherever two paved pieces meet (race track and apron, pit road entry and exit, track and infield or access roads, street junctions, merges, ramps): the pieces share one continuous surface along the join, with matching heights; no overlapping blend slab shows on top (the piece that yields lies under the other); no step and no grade break a tyre feels; the collision is the visible surface. yield_under_m and venue_clear_m act only with osds.World.OvalRules (off in 4.3). Format and use: docs/transitions.md, Paved joins. Enforced by OSDS.Network.Tracks.AcrossSteps (tracks) and OSDS.World.EdgeSteps (streets).",
+  "about": "One rule wherever two paved pieces meet (race track and apron, pit road entry and exit, track and infield or access roads, street junctions, merges, ramps): the pieces share one continuous surface along the join, with matching heights; no overlapping blend slab shows on top (the piece that yields lies under the other); no step and no grade break a tyre feels; the collision is the visible surface. yield_under_m and venue_clear_m act only with osds.World.OvalRules (off in 4.3); with osds.World.SeamWeb.Tracks the yielding piece is cut at the lap's edge at the same height instead. Format and use: docs/transitions.md, Paved joins. Enforced by OSDS.Network.Tracks.AcrossSteps (tracks) and OSDS.World.EdgeSteps (streets).",
   "max_step_m": {
    "value": 0.02,
    "source": "(estimate) a 2 cm step is the most a tyre does not feel as a bump at speed"

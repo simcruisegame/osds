@@ -25,6 +25,8 @@
     "https://en.wikipedia.org/wiki/Daytona_International_Speedway"
    ],
    "note": "Turns 31°, tri-oval 18°, back straightaway 3°",
+   "out_of_bounds_line": "yellow",
+   "out_of_bounds_source": "Yahoo Sports, What Is NASCAR's Double Yellow Line Rule? Explained",
    "bank_turn_deg": 31,
    "bank_front_deg": 18,
    "bank_back_deg": 3,
@@ -466,10 +468,10 @@
    "length_mi": 2.66,
    "mapped_mi": 2.667,
    "start": [
-    33.566075,
-    -86.071111
+    33.563102,
+    -86.069095
    ],
-   "bearing": 164.3,
+   "bearing": 143.7,
    "centre": [
     33.567172,
     -86.066029
@@ -482,6 +484,8 @@
     "https://en.wikipedia.org/wiki/Talladega_Superspeedway"
    ],
    "note": "Turns 33°, tri-oval 16.5°, straights 2°",
+   "out_of_bounds_line": "yellow",
+   "out_of_bounds_source": "Yahoo Sports, What Is NASCAR's Double Yellow Line Rule? Explained",
    "bank_turn_deg": 33,
    "bank_front_deg": 16.5,
    "bank_back_deg": 2,
@@ -699,6 +703,10 @@
    "repave_year": 2006,
    "surface_sources": [
     "Daily Downforce, every NASCAR track's last repave (https://dailydownforce.com/?p=16255)"
+   ],
+   "bank_at": [
+    33.566075,
+    -86.071111
    ]
   },
   {
@@ -862,10 +870,10 @@
    "length_mi": 0.533,
    "mapped_mi": 0.523,
    "start": [
-    36.514264,
-    -82.256725
+    36.516022,
+    -82.256202
    ],
-   "bearing": 101.1,
+   "bearing": 329.1,
    "centre": [
     36.515624,
     -82.256971
@@ -1139,10 +1147,10 @@
    "length_mi": 1.5,
    "mapped_mi": 1.463,
    "start": [
-    35.35414,
-    -80.684607
+    35.352292,
+    -80.68558
    ],
-   "bearing": 214.5,
+   "bearing": 195.4,
    "centre": [
     35.351681,
     -80.682977
@@ -1336,8 +1344,8 @@
    "length_mi": 1.366,
    "mapped_mi": 1.304,
    "start": [
-    34.293237,
-    -79.904029
+    34.29366,
+    -79.906098
    ],
    "bearing": 103.8,
    "centre": [
@@ -1514,8 +1522,8 @@
    "length_mi": 2.5,
    "mapped_mi": 2.519,
    "start": [
-    39.795149,
-    -86.238893
+    39.793157,
+    -86.238861
    ],
    "bearing": 179.3,
    "centre": [
@@ -1727,10 +1735,10 @@
    "length_mi": 1.022,
    "mapped_mi": 1.034,
    "start": [
-    33.375431,
-    -112.313258
+    33.372915,
+    -112.312243
    ],
-   "bearing": 248.8,
+   "bearing": 106.6,
    "centre": [
     33.37465,
     -112.310699
@@ -1740,7 +1748,7 @@
     "OpenStreetMap highway=raceway ways (ODbL), fetched 2026-11-18",
     "https://en.wikipedia.org/wiki/Phoenix_Raceway"
    ],
-   "note": "Turns 1-2 9°, turns 3-4 11° (10° used), frontstretch (the dogleg) 9°, backstretch 3°; the grid is at the old start/finish line, on today's 3° backstretch",
+   "note": "Turns 1-2 9°, turns 3-4 11° (10° used), the dogleg straight 9°, the other straight 3°; the line is where it has been since 2018, before the dogleg",
    "bank_turn_deg": 10,
    "bank_front_deg": 3,
    "bank_back_deg": 9,
@@ -1894,6 +1902,10 @@
    "repave_year": 2011,
    "surface_sources": [
     "Daily Downforce, every NASCAR track's last repave (https://dailydownforce.com/?p=16255)"
+   ],
+   "bank_at": [
+    33.375431,
+    -112.313258
    ]
   },
   {
@@ -1904,10 +1916,10 @@
    "length_mi": 1.5,
    "mapped_mi": 1.535,
    "start": [
-    36.272255,
-    -115.014422
+    36.27449,
+    -115.01263
    ],
-   "bearing": 202.2,
+   "bearing": 231.5,
    "centre": [
     36.272367,
     -115.010436
@@ -2101,10 +2113,10 @@
    "length_mi": 1.5,
    "mapped_mi": 1.474,
    "start": [
-    33.038514,
-    -97.283784
+    33.037225,
+    -97.284273
    ],
-   "bearing": 210.8,
+   "bearing": 196.2,
    "centre": [
     33.036638,
     -97.281532
@@ -3348,6 +3360,8 @@
     "https://en.wikipedia.org/wiki/Atlanta_Motor_Speedway"
    ],
    "note": "Turns 28°, straights 5° (since the 2022 rebuild)",
+   "out_of_bounds_line": "white",
+   "out_of_bounds_source": "Yahoo Sports, What Is NASCAR's Double Yellow Line Rule? Explained",
    "bank_turn_deg": 28,
    "bank_front_deg": 5,
    "bank_back_deg": 5,
@@ -3879,10 +3893,10 @@
    "length_mi": 0.875,
    "mapped_mi": 0.886,
    "start": [
-    41.672708,
-    -93.013177
+    41.673768,
+    -93.01477
    ],
-   "bearing": 121.6,
+   "bearing": 140.8,
    "centre": [
     41.674637,
     -93.013237
@@ -4047,6 +4061,10 @@
    "bank_turn_range_deg": [
     12,
     14
+   ],
+   "bank_at": [
+    41.672708,
+    -93.013177
    ]
   },
   {

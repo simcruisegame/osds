@@ -3,11 +3,13 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "HAL/PlatformTime.h"
 #include "World/OsdsTileBuilder.h"
 
 struct FOsdsTileData;
 struct FOsdsTileContext;
 namespace OsdsSeamWeb { struct FInputs; }
+namespace OsdsTileDetail { class FGroundPlan; }
 
 /**
  * Detail built on top of a tile's terrain and roads: building recipes, palms
@@ -52,6 +54,8 @@ namespace OsdsTileDetail
 		/** This tile alone in its sharp source photograph (OsdsGroundSkin), for the roofs; null: none here yet. */
 		const FOsdsAerialImage* RoofPhoto = nullptr;
 		OsdsSeamWeb::FInputs* Web = nullptr;
+		/** Who owns the ground (GroundPlan); set once the buildings stand. */
+		TSharedPtr<const FGroundPlan> Plan;
 	};
 
 	/** Roof shapes with reliable mapped support in the procedural building mesh. */
@@ -251,4 +255,88 @@ namespace OsdsTileDetail
 
 	/** True when a point (tile metres) lies inside any building footprint of the tile. */
 	OSDS_API bool IsInsideBuilding(const FOsdsTileData& Data, double Side, const FVector2d& P);
+
+	/**
+	 * IsInsideBuilding for what really stands once BuildBuildings has run, by cell for many questions: the footprints without
+	 * the rows in FOsdsTileBuild::OpenOutlines, and the shelters and stairs of those where they are drawn.
+	 */
+	class FStandingWalls
+	{
+	public:
+		explicit FStandingWalls(const FContext& Context);
+		bool Contains(const FVector2d& P) const;
+		/** Contains for the walls that come down to the ground: not under a part that starts over OverheadM up, nor under a fuel station's canopy. */
+		bool ContainsAtGround(const FVector2d& P) const;
+		/** Room to stand under (m), as in FOsdsStreetFronts; a part that starts lower would cut into a bin or a rack. */
+		static constexpr double OverheadM = 2.0;
+	private:
+		void Add(TArray<FVector2d>&& RingM, bool bOverhead);
+		bool Find(const FVector2d& P, bool bAtGround) const;
+		TArray<TArray<FVector2d>> Rings;
+		TArray<FBox2d> Boxes;
+		TArray<bool> Overhead; // the ring is a roof or an upper part with open ground under it
+		TMap<FIntPoint, TArray<int32>> Cells;
+	};
+
+	/** What the ground at a point belongs to. The paved ones stand in the order of data/knowledge/seam-web.json: the higher wins. */
+	enum class EGroundOwner : uint8 { Open, Path, Parking, Driveway, Street, Pit, Track, Water, Building };
+
+	/**
+	 * The one place that says who owns a point of a finished tile's ground and whether something may stand there (#289). It
+	 * holds no map of its own: the road network's bins (FindCarriageway, CanStandAt, the oval's surface), the road faces as
+	 * drawn (StandingHeightAt), the homes' driveways, the mapped car parks, FStandingWalls and the water cover.
+	 * Valid from the end of BuildBuildings to the end of the build; built once a tile, asked by every generator after it.
+	 */
+	class FGroundPlan
+	{
+	public:
+		explicit FGroundPlan(const FContext& Context);
+		struct FAt
+		{
+			EGroundOwner Owner = EGroundOwner::Open;
+			double HeightM = 0.0; // where a thing stands there (FOsdsTileBuild::StandingHeightAt)
+		};
+		/** NearZ: the level asked about (a bridge over it is another). */
+		FAt At(const FVector2d& P, double NearZ) const;
+
+		/** What a caller may stand on besides open ground; everything else is refused. */
+		enum EAllow : uint8
+		{
+			None = 0,
+			OnDrive = 1,    // a car in its drive; a thing the map puts there (a home's drive is our own guess, the map wins)
+			OnParking = 2,  // a car park's own lamps
+			AtTileEdge = 4, // small growth: no gap along a tile's edge
+			OffPath = 8,    // not on a mapped path either
+			NoWater = 16    // the caller has asked about water
+		};
+		/** Why a thing may not stand at P with MarginM round it; null when it may. */
+		const TCHAR* WhyNot(const FVector2d& P, double MarginM = 0.3, uint8 Allow = None) const;
+		bool MayStand(const FVector2d& P, double MarginM = 0.3, uint8 Allow = None) const { return WhyNot(P, MarginM, Allow) == nullptr; }
+
+		const FStandingWalls& Walls() const { return Wall; }
+		/** Standing things (street furniture, signs, lamps, palms) on ground a car drives on: how many, and what the first is. */
+		int32 CountOnPaving(FString& OutFirst) const;
+		/** One log line: what it cost and what it refused. */
+		void Log() const;
+
+	private:
+		const TCHAR* Ask(const FVector2d& P, double MarginM, uint8 Allow) const;
+		bool OnDriveAt(const FVector2d& P, double MarginM) const;
+		bool OnParkingAt(const FVector2d& P) const;
+		const double BornS = FPlatformTime::Seconds(); // first, so the walls' own setup is in SetupMs
+		const FOsdsTileBuild& B;
+		FStandingWalls Wall;
+		TFunction<bool(const FVector2d&)> IsWater, IsPath;
+		TMap<FIntPoint, TArray<int32>> DriveCells; // FOsdsTileBuild::Drives by 16 m cell
+		TArray<TArray<FVector2d>> Parking;         // tile metres
+		TArray<FBox2d> ParkingBoxes;
+		double SetupMs = 0.0;
+		mutable int32 Asked = 0;
+		mutable uint64 AskCycles = 0;
+		mutable TArray<TPair<const TCHAR*, int32>> Refused; // by reason
+	};
+	/** The context's plan, or one made here for a caller without (a test that runs one generator alone). */
+	OSDS_API TSharedRef<const FGroundPlan> GroundPlan(const FContext& Context);
+	/** Whether a named place's kind (FOsdsPoi::Kind) is a shop, a restaurant, a hotel: what makes a street a shopping street. */
+	OSDS_API bool IsTradePlace(const FString& Kind);
 }

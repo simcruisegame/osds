@@ -32,15 +32,26 @@ namespace OsdsGroundSkin
 	OSDS_API FString FileOf(const FJob& Job, int32 Level);
 	/** The tile draws the picture made sharper from these (OsdsGroundUpscale): a late one must not replace it. */
 	OSDS_API void Upscaled(FJob& Job);
+	/** What the tile draws: 1 and 2 as Finish, 3 made sharper, 4 a state's own 2048 px photograph (OsdsStatePhotos), 5 its 4096 px one, or the 2048 px one made sharper. */
+	OSDS_API int32 DrawnRank(const FJob& Job);
+	OSDS_API void SetDrawnRank(FJob& Job, int32 Rank);
+	/** The photograph on disk as it is drawn over Base (the small one is enough: its colours count). Any thread. */
+	OSDS_API bool ReadDrawn(const FJob& Job, const TArray<FColor>& Base, int32 BaseSize, TArray<FColor>& Pixels, int32& Size);
 	/** The photograph as it was taken, if it is on disk now; never waits. The small one first: 0.45 m is enough for a roof. Any thread. */
 	OSDS_API bool ReadNow(const FJob& Job, TArray<FColor>& Pixels, int32& Size);
 	/** No sharper picture will come (for now: one that gave up is tried again later). */
 	OSDS_API bool IsDone(const FJob& Job);
 	OSDS_API bool HasPicture(const FJob& Job);
+	/** A picture can still come soon, so a build may wait a moment for it. False: done, or both services asked us to wait (OsdsHostPause). */
+	OSDS_API bool CanCome(const FJob& Job);
+	/** No picture here and none can come soon (given up, or both services wait): the build makes the best of the basemap photograph. */
+	OSDS_API bool GoesWithout(const FJob& Job);
+	/** The address of service 0 or 1. */
+	OSDS_API const TCHAR* ServiceUrl(int32 Service);
 	/** Give(level) on a worker for each picture better than Drawn: at once if it is here already, else when it comes. */
 	OSDS_API void Await(const TSharedPtr<FJob, ESPMode::ThreadSafe>& Job, int32 Drawn, TFunction<void(int32)> Give);
-	/** A service's answer for the Level (1 or 2) picture. */
-	OSDS_API void Answered(const TSharedPtr<FJob, ESPMode::ThreadSafe>& Job, int32 Level, bool bOk);
+	/** A service's answer for the Level (1 or 2) picture. bRefused: the service is busy, which says nothing about the tile. */
+	OSDS_API void Answered(const TSharedPtr<FJob, ESPMode::ThreadSafe>& Job, int32 Level, bool bOk, bool bRefused = false);
 	/** For the tests: send nothing, and move the retry clock on. */
 	OSDS_API void HoldRequests(bool bHold);
 	OSDS_API void SkipSeconds(double Seconds);

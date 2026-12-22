@@ -13,10 +13,13 @@ function readTile(raw) {
  const lookup=src.palette.map(([r,g,b,a])=>a===255?(rgbIndex.get((r<<16)|(g<<8)|b)||0):0);
  return Uint8Array.from(src.data,k=>lookup[k]||0);
 }
-// A tile with no answer for a date (not published yet, a gap, the server down) is not asked again
+// A tile the service says it does not have for a date (not published yet, a gap) is not asked for again
 // for a day: the game looks back up to seven days for a snow map, so without this one missing day
-// cost every region several requests on every look.
+// cost every region several requests on every look. Only that answer counts (a 4xx, not 403 or 429). A timeout,
+// a paused host or a cache-only run says nothing about the tile: noted as missing, one timeout hid
+// a week of snow for a day (28 tiles at once, 2026-12-21). atlas-cache.mjs already leaves such a host alone.
 const missDay=86400000;
+const notThere=/^Map service returned 4(?!03|29)\d\d$/;
 export async function regionalSnow(x,y,date,read,cache=null) {
  if(![x,y].every(v=>Number.isInteger(v)&&v>=0&&v<8192))throw Error('Invalid relief region');
  const acquired=new Date(date+'T00:00:00Z');
@@ -43,7 +46,10 @@ export async function regionalSnow(x,y,date,read,cache=null) {
   try {
    const data=await read(name,url,7*day,null,3300,125000);
    tiles.set(key,readTile(data));complete++;
-  } catch { /* Preserve ordinary ground in any unobserved tile. */ if(miss)try{fs.writeFileSync(miss,'')}catch{} }
+  } catch(error) {
+   // Preserve ordinary ground in any unobserved tile. The note says what the service answered.
+   if(miss&&notThere.test(error?.message))try{fs.writeFileSync(miss,error.message)}catch{}
+  }
  }
  let positive=0;
  for(let row=0;row<pixels;row++){

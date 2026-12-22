@@ -42,12 +42,16 @@
 #include "Engine/StaticMesh.h"
 #include "Components/BoxComponent.h"
 #include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "Presentation/OsdsCarAssets.h"
 #include "Presentation/OsdsCarPresentationComponent.h"
+#include "Presentation/OsdsCarTextures.h"
 #include "UObject/UObjectIterator.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsWorldResources.h"
+#include "OsdsThin.h"
 #include "OsdsVenueMeshes.h"
 #include "World/OsdsCarlaCatalog.h"
 #include "World/OsdsStreetProps.h"
@@ -62,6 +66,9 @@ namespace
 		TEXT("How strong the AI-painted wear on walls, roads and ground is (data/art/surfaces), 0 to 1. 0: off. Read when a tile is built. -OsdsNoPaintedWear turns it off from the start."));
 	TAutoConsoleVariable<int32> CVarPropSteps(TEXT("osds.World.PropSteps"), 1,
 		TEXT("How a tile's props go in. 1: at once behind the loading screen, in parts once the car is placed; 2: always in parts; 0: always at once (4.2). Read when a tile is installed."));
+
+	TAutoConsoleVariable<int32> CVarStreetShadows(TEXT("osds.World.AssetDressing.Shadows"), 1,
+		TEXT("Near shadows of the bins, benches, planters and bollards the asset map stands on sidewalks. 1: on; 0: none, as before 4.3, for measuring their cost. Read when a tile is installed."));
 
 	/** What a tile's props wait for (game thread). */
 	struct FPropLoad
@@ -107,6 +114,10 @@ namespace
 				if (UMaterialInterface* M = OsdsStreetProps::Material(EntryIndex, Slot)) C->SetMaterial(Slot, M);
 			}
 			if (!bShadowOnly) C->SetNumCustomDataFloats(OsdsStreetProps::NumCustomFloats);
+		}
+		else if (UMaterialInterface* Own = !E.Textures.IsEmpty() && FApp::CanEverRender() ? OsdsStreetProps::OwnMaterial(E.Textures, E.Rough, E.Metal) : nullptr)
+		{
+			for (int32 Slot = 0; Slot < PropMesh->GetStaticMaterials().Num(); ++Slot) C->SetMaterial(Slot, Own);
 		}
 		C->RegisterComponent();
 		return C;
@@ -322,6 +333,24 @@ TArray<FString> OsdsParkedCars::AllCarIds()
 		Ids.AddUnique(CarFor(static_cast<uint8>(Pick)));
 	}
 	return Ids;
+}
+
+bool OsdsParkedCars::ArePicturesReady()
+{
+	bool bReady = true;
+	for (const FString& Model : AllCarIds())
+	{
+		if (OsdsCarTextures::WantCar(Model) == OsdsCarTextures::EState::Waiting) bReady = false;
+	}
+	return bReady;
+}
+
+bool OsdsParkedCars::WouldPopIn(const FVector& PlaceCm, const FVector& CameraCm, const FVector& CameraForward)
+{
+	// The same view and distances as a traffic car's (AOsdsTraffic::Spawn).
+	const FVector To = PlaceCm - CameraCm;
+	const double DistM = To.Size() / 100.0;
+	return DistM < 25.0 || (DistM < 160.0 && FVector::DotProduct(To.GetSafeNormal(), CameraForward) > 0.2);
 }
 
 const TCHAR* OsdsParkedCars::CarFor(uint8 Pick)
@@ -666,11 +695,8 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 	}
 	ParkedCars.Reset();
 	ParkedWaiting.Reset();
-	if (Resources && CVarParkedCars.GetValueOnGameThread() != 0)
-	{
-		ParkedWaiting = MoveTemp(InBuild->ParkedCars);
-		VaryParkedRow(ParkedWaiting);
-	}
+	ParkedHeld.Reset();
+	if (Resources && CVarParkedCars.GetValueOnGameThread() != 0) QueueParkedCars(MoveTemp(InBuild->ParkedCars));
 	InBuild->ParkedCars.Empty();
 
 	// Palms: one instanced component per variant on this tile.
@@ -778,7 +804,9 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 				// Street furniture: shadows only near the car (a second, shadow-only copy drawn to
 				// ShadowM; Nanite and the virtual shadow map cull it by distance from the camera).
 				const bool bNearShadow = !bScatter && E.bShadow && E.ShadowM > 0.0;
-				for (int32 Copy = 0; Copy < (bNearShadow ? 2 : 1); ++Copy)
+				const bool bStreetPiece = !E.bFurniture && (E.Where == TEXT("sidewalk") || E.Where == TEXT("frontage"));
+				const bool bShadowCopy = bNearShadow && (!bStreetPiece || CVarStreetShadows.GetValueOnGameThread() != 0);
+				for (int32 Copy = 0; Copy < (bShadowCopy ? 2 : 1); ++Copy)
 				{
 					const bool bShadowOnly = Copy == 1;
 					// Pieces a step, about 2 to 4 ms (estimate): a piece with collision also makes a physics body.
@@ -820,6 +848,40 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 			return true;
 		});
 	}
+
+	// Fence mesh, cables and overhead wires (OsdsThin): apart from the tile's own mesh, whose cached shadows they would spoil.
+	if (ThinMesh) ThinMesh->DestroyComponent();
+	ThinMesh = nullptr;
+	if (Resources && InBuild->ThinData.IsValid())
+	{
+		PendingSteps.Add([this, InBuild]()
+		{
+			OSDS_HITCH_SCOPE("tile install: thin things");
+			UMaterialInterface* Material = OsdsThin::DrawnMaterial();
+			if (!Material || !InBuild->ThinData.IsValid()) return;
+			UStaticMesh* Static = NewObject<UStaticMesh>(this, NAME_None, RF_Transient);
+			Static->GetStaticMaterials().Add_GetRef(FStaticMaterial(Material, TEXT("Thin"))).UVChannelData = FMeshUVChannelInfo(1.f);
+			Static->bSupportRayTracing = false;
+			Static->SetRenderData(MoveTemp(InBuild->ThinData));
+			Static->InitResources();
+			Static->CalculateExtendedBounds();
+			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+			C->SetMobility(EComponentMobility::Movable);
+			C->SetupAttachment(Mesh);
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->SetCastShadow(false);
+			C->bVisibleInRayTracing = false;
+			C->bAffectDistanceFieldLighting = false;
+			C->bAffectDynamicIndirectLighting = false;
+			C->SetTranslucentSortPriority(-10); // behind the car's glass, smoke and rain
+			C->SetStaticMesh(Static);
+			C->SetMaterial(0, Material);
+			C->RegisterComponent();
+			AddInstanceComponent(C);
+			ThinMesh = C;
+		});
+	}
+	InBuild->Thin = FOsdsMeshData();
 
 	// The Brush's marks and things (OsdsBrush): built on the worker; here the pieces only become meshes, a step each kind.
 	for (UPrimitiveComponent* Old : BrushComponents) if (Old) Old->DestroyComponent();
@@ -917,18 +979,23 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 	if (Resources && !InBuild->VenueInstances.IsEmpty())
 	{
 		TArray<int32> Kinds;
-		for (const FOsdsVenueInstance& I : InBuild->VenueInstances) Kinds.AddUnique(static_cast<int32>(I.Kind));
+		for (const FOsdsVenueInstance& I : InBuild->VenueInstances)
+		{
+			// A catch fence's posts are the tile's own; its mesh is in Thin.
+			if (!InBuild->bThinFences || I.Kind != EOsdsVenueMesh::CatchFence) Kinds.AddUnique(static_cast<int32>(I.Kind));
+		}
 		for (int32 k = 0; k < Kinds.Num(); ++k)
 		{
 			const EOsdsVenueMesh Kind = static_cast<EOsdsVenueMesh>(Kinds[k]);
 			const bool bLast = k + 1 == Kinds.Num();
 			// The mesh in a step of its own: the first tile at a track makes it.
-			PendingSteps.Add([Resources, Kind]() { OSDS_HITCH_SCOPE("tile install: venue mesh"); Resources->VenueMesh(Kind); });
-			PendingSteps.Add([this, InBuild, Resources, Kind, bLast]()
+			const EOsdsVenueMesh Drawn = InBuild->bThinFences && Kind == EOsdsVenueMesh::LowFence ? EOsdsVenueMesh::LowFencePosts : Kind;
+			PendingSteps.Add([Resources, Drawn]() { OSDS_HITCH_SCOPE("tile install: venue mesh"); Resources->VenueMesh(Drawn); });
+			PendingSteps.Add([this, InBuild, Resources, Kind, Drawn, bLast]()
 			{
 				OSDS_HITCH_SCOPE("tile install: venue");
 				const OsdsVenueMeshes::FInfo Info = OsdsVenueMeshes::Info(Kind);
-				if (UStaticMesh* VenueMesh = Resources->VenueMesh(Kind))
+				if (UStaticMesh* VenueMesh = Resources->VenueMesh(Drawn))
 				{
 					TArray<FTransform> Transforms;
 					for (const FOsdsVenueInstance& I : InBuild->VenueInstances)
@@ -1175,6 +1242,7 @@ void AOsdsWorldTile::ShowBuildLayers(int32 Shown, UMaterialInterface* Hidden, UM
 	}
 	for (UInstancedStaticMeshComponent* Palm : PalmComponents) if (Palm) Palm->SetVisibility(Has(EOsdsBuildLayer::Trees));
 	for (UInstancedStaticMeshComponent* Prop : PropComponents) if (Prop) Prop->SetVisibility(Has(EOsdsBuildLayer::SmallThings));
+	if (ThinMesh) ThinMesh->SetVisibility(Has(EOsdsBuildLayer::SmallThings));
 	bBrushShown = Has(EOsdsBuildLayer::SmallThings);
 	ApplyBrushSwitches();
 	for (UTextRenderComponent* Sign : SignComponents) if (Sign) Sign->SetVisibility(Has(EOsdsBuildLayer::Buildings));
@@ -1297,13 +1365,80 @@ bool AOsdsWorldTile::IsCollisionReady() const
 	return bCollisionReady;
 }
 
+void AOsdsWorldTile::QueueParkedCars(TArray<FOsdsParkedCar>&& Stalls)
+{
+	ParkedWaiting = MoveTemp(Stalls);
+	ParkedHeld.Reset();
+	HeldNext = 0;
+	VaryParkedRow(ParkedWaiting);
+}
+
+bool AOsdsWorldTile::NextParkedCar(FOsdsParkedCar& Out)
+{
+	using EState = OsdsCarTextures::EState;
+	if (!OsdsCarTextures::IsOn())
+	{
+		TArray<FOsdsParkedCar>& From = ParkedWaiting.IsEmpty() ? ParkedHeld : ParkedWaiting;
+		if (From.IsEmpty()) return false;
+		Out = From.Pop(EAllowShrinking::No);
+		return true;
+	}
+	// A car that cannot be shown: from now on a stand-in parks in its stalls. False: there is no stand-in either.
+	auto StandIn = [](const FString& Model)
+	{
+		if (Model == StandInCar) return false;
+		UnfitCars.Add(Model);
+		return true;
+	};
+	// New stalls: at most eight looks a call, neighbours are different models (VaryParkedRow).
+	for (int32 Look = 0; Look < 8 && !ParkedWaiting.IsEmpty(); ++Look)
+	{
+		Out = ParkedWaiting.Pop(EAllowShrinking::No);
+		const FString Model = OsdsParkedCars::CarFor(Out.Pick);
+		const EState State = OsdsCarTextures::WantCar(Model);
+		if (State == EState::Ready) return true;
+		if (State == EState::Waiting) ParkedHeld.Add(Out);
+		else if (StandIn(Model)) ParkedWaiting.Add(Out);
+	}
+	if (ParkedHeld.IsEmpty()) return false;
+	// Behind the loading screen there is no pawn yet, and nobody sees a car appear.
+	const APlayerController* Player = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	const bool bWatched = Player && Player->GetPawn();
+	FVector CameraCm = FVector::ZeroVector;
+	FRotator CameraTurn = FRotator::ZeroRotator;
+	if (bWatched) Player->GetPlayerViewPoint(CameraCm, CameraTurn);
+	const FVector CameraForward = CameraTurn.Vector();
+	for (int32 Look = FMath::Min(8, ParkedHeld.Num()); Look > 0 && !ParkedHeld.IsEmpty(); --Look)
+	{
+		if (HeldNext >= ParkedHeld.Num()) HeldNext = 0;
+		Out = ParkedHeld[HeldNext];
+		if (bWatched && OsdsParkedCars::WouldPopIn(GetActorTransform().TransformPosition(Out.LocationCm), CameraCm, CameraForward))
+		{
+			++HeldNext;
+			continue;
+		}
+		const FString Model = OsdsParkedCars::CarFor(Out.Pick);
+		const EState State = OsdsCarTextures::WantCar(Model);
+		if (State == EState::Waiting || (State == EState::Failed && StandIn(Model)))
+		{
+			++HeldNext;
+			continue;
+		}
+		ParkedHeld.RemoveAtSwap(HeldNext, EAllowShrinking::No);
+		if (State == EState::Ready) return true;
+	}
+	return false;
+}
+
 int32 AOsdsWorldTile::PlaceParkedCars(int32 Budget)
 {
 	int32 Placed = 0;
 	UWorld* World = GetWorld();
-	while (Placed < Budget && !ParkedWaiting.IsEmpty() && World)
+	while (Placed < Budget && World)
 	{
-		const FOsdsParkedCar Stall = ParkedWaiting.Pop(EAllowShrinking::No);
+		const bool bSteps = OsdsCarTextures::IsOn();
+		FOsdsParkedCar Stall;
+		if (!NextParkedCar(Stall)) break;
 		FString CarId = OsdsParkedCars::CarFor(Stall.Pick);
 		FString Error;
 		TSharedPtr<FOsdsBuiltCar> Built = OsdsCarAssets::Get(CarId, Error);
@@ -1332,6 +1467,7 @@ int32 AOsdsWorldTile::PlaceParkedCars(int32 Budget)
 		}
 		// Parked cars never change: cars of one model and colour share their materials, so they batch.
 		Car->Presentation->UseSharedMaterials(ParkedColourFor(Stall.Colour));
+		if (bSteps) Car->Presentation->UseTrafficPictures();
 		if (!Car->Presentation->InitializeForCar(CarId))
 		{
 			Car->Destroy();
@@ -1351,7 +1487,7 @@ int32 AOsdsWorldTile::PlaceParkedCars(int32 Budget)
 		Car->AttachToActor(this, FAttachmentTransformRules::KeepWorldTransform);
 		ParkedCars.Add(Car);
 		++Placed;
-		if (ParkedWaiting.IsEmpty())
+		if (ParkedWaiting.IsEmpty() && ParkedHeld.IsEmpty())
 		{
 			UE_LOG(LogTemp, Display, TEXT("OSDS tile %d_%d: %d parked cars"), TileId.X, TileId.Y, ParkedCars.Num());
 		}
@@ -1367,6 +1503,7 @@ void AOsdsWorldTile::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	}
 	ParkedCars.Reset();
 	ParkedWaiting.Reset();
+	ParkedHeld.Reset();
 	Super::EndPlay(EndPlayReason);
 }
 

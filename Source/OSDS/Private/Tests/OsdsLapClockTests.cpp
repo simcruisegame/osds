@@ -255,6 +255,29 @@ bool FOsdsLapClockMovesTest::RunTest(const FString&)
 		TestTrue(FString::Printf(TEXT("a car the game moved: the lap does not count (%s)"), *Got.Reason), Got.Laps == 1 && !Got.bValid && Got.Reason == TEXT("reset"));
 	}
 
+	// Put back on the road 5 m away (the driver's Recover): too near to see as a jump, so the pose says it. Unmarked, the lap would count.
+	for (const bool bMarked : { true, false })
+	{
+		FDrive Drive;
+		const int64 Total = TotalSteps();
+		TArray<FOsdsStepPose> Poses;
+		for (int64 Step = 0; Step < Total; ++Step)
+		{
+			FOsdsStepPose Pose = Drive.PoseAt(Step);
+			if (Step == Mid)
+			{
+				Pose.PositionM += FVector3d(5.0, 0.0, 0.0);
+				Pose.bReset = bMarked;
+			}
+			Poses.Reset();
+			Poses.Add(Pose);
+			Drive.Feed(Poses);
+		}
+		const FLap Got = Drive.Result();
+		TestTrue(FString::Printf(TEXT("a 5 m move, %s: %s (%s)"), bMarked ? TEXT("a reset") : TEXT("not a reset"), Got.bValid ? TEXT("counts") : TEXT("does not count"), *Got.Reason),
+			Got.Laps == 1 && Got.bValid != bMarked && (!bMarked || Got.Reason == TEXT("reset")));
+	}
+
 	// Steps lost (the game took none for longer than the physics keeps): rule 8.
 	{
 		FDrive Drive;
@@ -270,6 +293,40 @@ bool FOsdsLapClockMovesTest::RunTest(const FString&)
 		const FLap Got = Drive.Result();
 		TestTrue(FString::Printf(TEXT("lost steps: the lap does not count (%s)"), *Got.Reason), Got.Laps == 1 && !Got.bValid && Got.Reason == TEXT("timing gap"));
 	}
+	return true;
+}
+
+/** A reset of the car marks its first pose at the new place, and only that one. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsVehicleResetPoseTest, "OSDS.Vehicle.ResetMarksItsPose", OsdsLapClockTest::Flags)
+bool FOsdsVehicleResetPoseTest::RunTest(const FString&)
+{
+	FOsdsCarDefinition Car;
+	if (!OsdsLoadBenchCar(*this, TEXT("nb2001"), Car)) return false;
+	FOsdsVehicleBenchWorld Bench(OsdsShippingFixedStepS, 3000.0);
+	AOsdsVehicle* Vehicle = Bench.SpawnVehicle(Car, FVector3d(0.0, 0.0, 0.03), [](FOsdsVehicleDriverContext& C) { C.Controls = FOsdsVehicleControls(); });
+	if (!TestNotNull(TEXT("bench car"), Vehicle)) return false;
+	UOsdsVehicleMovementComponent* Movement = Vehicle->GetVehicleMovement();
+	Movement->SetPoseTrace(true);
+	TArray<FOsdsStepPose> Poses, All;
+	auto RunFrames = [&](int32 Frames)
+	{
+		All.Reset();
+		int32 N = 0;
+		Bench.RunUntil([&]() { Movement->TakeStepPoses(Poses); All.Append(Poses); return N++ >= Frames; }, 5.0);
+	};
+	RunFrames(20);   // the car's own start may be a reset
+	RunFrames(20);
+	TestTrue(TEXT("a car left alone: poses, none marked"), All.Num() > 0 && !All.ContainsByPredicate([](const FOsdsStepPose& P) { return P.bReset; }));
+	const double FromX = Vehicle->GetActorLocation().X / 100.0;
+	FTransform To = Vehicle->GetActorTransform();
+	To.AddToTranslation(FVector(500.0, 0.0, 0.0));
+	Movement->ResetVehicle(To);
+	RunFrames(20);
+	int32 Marked = 0;
+	double AtX = 0.0;
+	for (const FOsdsStepPose& P : All) if (P.bReset) { ++Marked; AtX = P.PositionM.X; }
+	TestEqual(TEXT("one pose marked"), Marked, 1);
+	TestTrue(FString::Printf(TEXT("it is the one at the new place, 5 m on (%.2f m)"), AtX - FromX), FMath::Abs(AtX - FromX - 5.0) < 0.1);
 	return true;
 }
 

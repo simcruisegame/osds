@@ -135,6 +135,17 @@ foreach ($Script in 'test_check_asset_licenses.py', 'check-asset-licenses.py') {
     if ($LASTEXITCODE -ne 0) { Write-Host 'ASSET LICENCE CHECK FAILED'; Write-CheckTime 'asset-licences'; exit 1 }
 }
 
+# Ground photograph sources (data/imagery/sources.json): every row sound, credited and linked. No network.
+foreach ($Script in 'test_imagery_credits.py', 'imagery-credits.py') {
+    [string[]]$Extra = if ($Script -eq 'imagery-credits.py') { '--check' } else { @() }
+    & python -I (Join-Path $PSScriptRoot $Script) @Extra | Out-Host
+    if ($LASTEXITCODE -ne 0) { Write-Host 'GROUND PHOTOGRAPH CREDITS CHECK FAILED'; Write-CheckTime 'imagery-credits'; exit 1 }
+}
+
+# The asset map's street pieces (data/knowledge/assets/carla.json): upright ones throw a near shadow. No network.
+& python -I (Join-Path $PSScriptRoot 'test_carla_asset_map.py') | Out-Host
+if ($LASTEXITCODE -ne 0) { Write-Host 'ASSET MAP CHECK FAILED'; Write-CheckTime 'asset-map'; exit 1 }
+
 # Transitions (data/knowledge/transitions.json, ADR 0008): sources, ranges, material ids, no zero-width Transition.
 & python (Join-Path $Root 'lab\surface-graph\check-transitions.py') | Out-Host
 if ($LASTEXITCODE -ne 0) { Write-Host 'TRANSITIONS CHECK FAILED'; Write-CheckTime 'transitions'; exit 1 }
@@ -145,6 +156,14 @@ foreach ($Script in 'test_check_vocab.py', 'check-vocab.py') {
     & python (Join-Path $Root "lab\surface-graph\$Script") | Out-Host
     if ($LASTEXITCODE -ne 0) { Write-Host 'VOCABULARY CHECK FAILED'; Write-CheckTime 'vocabulary'; exit 1 }
 }
+
+# Race tracks (data/tracks): lengths, start lines on the right piece of track, surface keys, cards. Needs uv and a cached
+# shapely; no network. Without them it says so and goes on.
+if ((Get-Command uv -ErrorAction SilentlyContinue) -and $(& uv run --quiet --no-project --offline --with shapely python -c 'import shapely'; $LASTEXITCODE -eq 0)) {
+    & uv run --quiet --no-project --offline --with shapely python -W ignore (Join-Path $PSScriptRoot 'tracks\test_tracks.py') | Out-Host
+    if ($LASTEXITCODE -ne 0) { Write-Host 'RACE TRACK CHECK FAILED'; Write-CheckTime 'tracks'; exit 1 }
+}
+else { Write-Host 'Race track check SKIPPED: uv with shapely is not on this PC (uv run --no-project --with shapely python scripts\tracks\test_tracks.py fetches it).' }
 
 # Every script under scripts\ must parse: a broken parameter list stops a review lane that runs it.
 $ParseErrors = 0

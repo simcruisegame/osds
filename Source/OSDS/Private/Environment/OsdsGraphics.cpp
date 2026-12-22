@@ -144,7 +144,7 @@ FOsdsPresetSpec FOsdsGraphics::Spec(EOsdsGraphicsPreset Preset)
 		break;
 	case EOsdsGraphicsPreset::Ultra:
 		// For stronger PCs than the owner's laptop: everything on at 60 fps, but global illumination at the High level
-		// (bEpicGI stays off): Epic's cost 3.8 ms of GPU time parked in Chicago on the 2070 Max-Q and was hard to see by
+		// (GiLevel): Epic's cost 3.8 ms of GPU time parked in Chicago on the 2070 Max-Q and was hard to see by
 		// day (4.3 performance review, #279). To compare live: sg.GlobalIlluminationQuality 3.
 		Out.ScalabilityLevel = 3;
 		Out.ScreenPercentage = 100.0f;
@@ -429,11 +429,6 @@ FString FOsdsGraphics::UpscalerText()
 bool FOsdsGraphics::WantsDlss()
 {
 	return UpscalerChoice() == EOsdsUpscalerChoice::Dlss;
-}
-
-void FOsdsGraphics::SetWantsDlss(bool bWants)
-{
-	SetUpscalerChoice(bWants ? EOsdsUpscalerChoice::Dlss : EOsdsUpscalerChoice::Engine);
 }
 
 void FOsdsGraphics::SetWantsFrameGen(bool bWants)

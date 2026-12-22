@@ -38,13 +38,19 @@ struct OSDS_API FOsdsRaceDriverView
 	FVector2d VelocityDir = FVector2d::ZeroVector;
 	/** The road's slope under the car along its heading (rad, + uphill). */
 	double GradeRad = 0.0;
+	/** A wheel is locked or nearly so (its tread at under 0.6 of the road's speed): the driver feels the tyre let go and, without ABS, eases the pedal. */
+	bool bWheelLocked = false;
 	/** The car nearest ahead on the line: gap (m, nose to tail, < 0 none) and its speed. */
 	double LeaderGapM = -1.0;
 	double LeaderSpeedMps = 0.0;
 	/** Share of the car's drag left in another car's wake (1 clean air): a straight then goes faster than the plan. */
 	double DragShare = 1.0;
+	/** Share of the car's downforce left there (the less of its two axles'): a car with wings must slow for a fast corner. */
+	double DownforceShare = 1.0;
 	/** Racing (not behind the pace car): the driver closes right up where nothing ahead needs the brakes. */
 	bool bMayDraft = false;
+	/** Racing for the place: the driver follows close enough to pass at any speed, not only flat out (osds.Race.PassAnySpeed). */
+	bool bFollowClose = false;
 };
 
 /** The pedals and the wheel, as a driver sets them: the front wheels' angle (rad, + right; Steer is the
@@ -55,6 +61,22 @@ struct OSDS_API FOsdsRaceDriverControls
 	float Steer = 0.f;
 	float Throttle = 0.f;
 	float Brake = 0.f;
+};
+
+/**
+ * A path across the track beside the racing line (FOsdsRacePass): from the lane now to the one wanted, inside a share of the
+ * track that stays the car's own while another is alongside. In metres left; the line may swing right across that share.
+ */
+struct OSDS_API FOsdsLanePath
+{
+	/** Not used: the driver holds its lane beside the line (FOsdsRaceDriver::SetLaneOffsetM). */
+	bool bOn = false;
+	/** The lane now and the one it moves to, metres left of the line. */
+	double LaneM = 0.0, WantM = 0.0;
+	/** The car's own share of the track: metres left of the track's centre. */
+	double RightM = 0.0, LeftM = 0.0;
+	/** How far the car is from its lane now (m, + left of it). */
+	double MissM = 0.0;
 };
 
 /**
@@ -83,22 +105,42 @@ public:
 	double GetS() const { return S; }
 	/** The speed the driver wants now (m/s): its plan here and the braking for what comes. */
 	double GetTargetMps() const { return TargetMps; }
+	/**
+	 * The speed this car would really go at a point AheadM further on with no car in its way (m/s; 0 before the first Drive):
+	 * what the car there is slower than, or not. Its plan and the braking from there on, less how far under the plan its own
+	 * throttle leaves it. A car ahead brakes and speeds up first, and every car runs a little under its plan: against the
+	 * speed here, or the plan alone, a car just as fast looked slower.
+	 */
+	double FreeMpsAhead(double AheadM) const;
+	/** The gap (m) it keeps to the car ahead when it follows close (FOsdsRaceDriverView::bFollowClose). */
+	double FollowGapM(double SpeedMps) const;
 	const TArray<double>& GetPlan() const { return Plan; }
 	const FOsdsRaceSkill& GetSkill() const { return Skill; }
 	/** A sideways shift from the line (m, + left) the race asks for: a car alongside, the grid. */
-	void SetLaneOffsetM(double OffsetM) { LaneOffsetM = OffsetM; }
+	void SetLaneOffsetM(double OffsetM) { LaneOffsetM = OffsetM; Path.bOn = false; }
+	/** The same with a path across the track: the driver steers along it and slows for its own bends. */
+	void SetLanePath(const FOsdsLanePath& InPath) { LaneOffsetM = InPath.LaneM; Path = InPath; }
 	/** The fastest the driver may go now (m/s): the pace behind a pace car. Large: no cap. */
 	void SetSpeedCapMps(double CapMps) { SpeedCapMps = CapMps; }
 	double GetSpeedCapMps() const { return SpeedCapMps; }
 	/** The car was moved (put back on the track): look for it on the whole line next time. */
-	void ResetHint() { Hint = INDEX_NONE; }
+	void ResetHint() { Hint = INDEX_NONE; LastMps = -1.0; }
 	/** The slope of the track along the line at each of its points (rad, + uphill in the racing direction;
 	 *  NaN where not yet known), kept by the caller. The driver brakes earlier downhill. */
 	void SetGrades(const TArray<double>* InGrades) { Grades = InGrades; }
 	/** Body slip (rad, + the car travelling to the left of its nose) last frame. */
 	double GetSlipRad() const { return SlipRad; }
+	/** The share of its healthy braking the driver feels the pedal give (1; less with hot brakes). */
+	double GetBrakeFelt() const { return BrakeFelt; }
+	/** The understeer it has learned (rad of lock for each m/s^2 of cornering). */
+	double GetUndersteer() const { return Understeer; }
 
 private:
+	/** Learns the braking the pedal gave since the last call against what healthy brakes give (osds.Race.DriverFeel). */
+	void FeelBrakes(const FOsdsRaceDriverView& View, double SpeedMps, double SlipDeg, double DeltaS);
+	/** The lane k line points ahead (m left of the line), at the car's speed. */
+	double LaneAhead(int32 At, int32 k, double SpeedMps) const;
+
 	const FOsdsRacingLine* Line = nullptr;
 	FOsdsLineCar Car;
 	FOsdsRaceSkill Skill;
@@ -109,6 +151,11 @@ private:
 	double S = 0.0;
 	double TargetMps = 0.0;
 	double LaneOffsetM = 0.0;
+	FOsdsLanePath Path;
+	// What the last Drive saw of the line ahead, from the car's own point on: the way to each point (m), twice the braking
+	// up to it (m^2/s^2) and the plan there (m/s).
+	TArray<double> SeenM, SeenBraking, SeenMps;
+	TArray<double> PathCurve;
 	double SpeedCapMps = 1.0e9;
 	double WanderPhase = 0.0;
 	double Clock = 0.0;
@@ -117,5 +164,57 @@ private:
 	FVector2d LastDir = FVector2d::ZeroVector;
 	double FeltCurve = 0.0, HeldLock = 0.0, Understeer = 0.0;
 	double SlipRad = 0.0;
+	// The brakes as felt: the speed and the pedal last time, the braking asked and got (m/s^2, smoothed), and their share.
+	bool bFeel = false;
+	double LastMps = -1.0, LastBrake = 0.0, AskedMps2 = 0.0, GotMps2 = 0.0, BrakeFelt = 1.0;
+	// A car without ABS: the share felt in this stop alone (the pedal goes by it), the lowest of the last stops (the braking
+	// point goes by it), what the pedal gives up for wheels that locked in this stop, and the seconds off the pedal and since a lock.
+	double StopFelt = 1.0, StopLow = 1.0, LockEase = 1.0, OffPedalS = 0.0, SinceLockS = 1.0;
+	bool bFeltStop = false, bWasLocked = false;
 	const TArray<double>* Grades = nullptr;
+};
+
+/**
+ * Where across the track a race car goes among the others: out beside a slower car, past it, back to the line, and
+ * room for a car alongside. No knowledge of the cars but where they are and how fast they go. All lanes are metres left of
+ * the racing line, as FOsdsRaceDriver::SetLaneOffsetM takes them.
+ */
+struct OSDS_API FOsdsRacePass
+{
+	/** A car changes lanes at this speed (m/s, estimate). */
+	static constexpr double LaneMps = 1.5;
+
+	/** Another car: how far ahead along the line (m, < 0 behind), metres left of the line, and its speed. */
+	struct FOther
+	{
+		double AlongM = 0.0, LateralM = 0.0, SpeedMps = 0.0;
+		/** The speed this car would go at that place with no car in its way (FOsdsRaceDriver::FreeMpsAhead); 0: not known, not passed. */
+		double MyFreeMps = 0.0;
+	};
+
+	/** The car itself. */
+	struct FMe
+	{
+		/** The line's point it is at. */
+		int32 At = 0;
+		double LateralM = 0.0, SpeedMps = 0.0, LaneM = 0.0;
+		/** The gap it keeps to a car ahead (FOsdsRaceDriver). */
+		double FollowGapM = 0.0;
+		double LengthM = 4.2;
+		/** From the track's centre to as far out as a car's middle may go (m). */
+		double EdgeM = 5.0;
+		bool bMayPass = false;
+		/** The lane it must go to (a blue flag, the pace car leaving): it does not choose one. */
+		TOptional<double> AskedLaneM;
+	};
+
+	/**
+	 * The lane this frame, moved from Me.LaneM no faster than a car changes lanes. Cars alongside share the track: each keeps
+	 * to its own side of the middle between them, however the line swings, until one is clear. OutPath: what the driver needs
+	 * to follow it (FOsdsRaceDriver::SetLanePath), on while a car is alongside and until this one is back on the line.
+	 */
+	static double Lane(const FOsdsRacingLine& Line, const FMe& Me, const TArray<FOther>& Others, double DeltaS, FOsdsLanePath* OutPath = nullptr);
+	/** Is a pass one for the place? The two cars' ways driven (laps times the lap and the metres of this one) are under half
+	 *  a lap apart; else one laps the other. */
+	static bool IsForPlace(double MyWayM, double TheirWayM, double LapM) { return FMath::Abs(MyWayM - TheirWayM) < 0.5 * LapM; }
 };

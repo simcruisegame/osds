@@ -34,10 +34,12 @@ namespace OsdsGroundUpscale
 		FString Small, Sharp;                   // the 1024 px photograph's file and the 2048 px one's (that one may not be here yet)
 		TArray<FColor> Base;                    // the basemap photograph whose colours it is pulled to
 		int32 BaseSize = 0;
+		float Pull = 0.33f;                     // how far (1: all the way, a state's photograph)
 		TArray<uint8> Lot;                      // paved lots (OsdsGroundLots), or empty
 		TArray<TArray<FVector2d>> Bays;         // mapped parking
 		double SideM = 0.0;
 		TFunction<void()> OnDrawn;              // game thread: the tile draws it now
+		TFunction<bool()> Wanted;               // any thread: false once the tile draws something better or is gone (unset: always wanted)
 	};
 
 	OSDS_API bool IsOn();

@@ -61,7 +61,7 @@ struct FOsdsPathRow
 	TArray<FVector2d> Points;
 };
 
-/** helper `land` row: [layer, class, rings] (landcover, park, water). */
+/** helper `land` row: [layer, class, rings] (landcover, park, water, and landuse "retail"). */
 struct FOsdsLandPolygon
 {
 	FString Layer;
@@ -120,6 +120,13 @@ struct FOsdsPoi
 	FString Kind;
 };
 
+/** helper `street_items` row: [[x, y], kind] (helper/street-items.mjs): a mapped piece of street furniture, or what a small outline is. */
+struct FOsdsStreetItem
+{
+	FVector2d Unit = FVector2d::ZeroVector; // tile units
+	FName Kind;                             // bus_stop, bicycle_parking, waste_basket, post_box, bollard, shelter, subway_entrance
+};
+
 /** helper `places` row: [[x, y], name, class, rank] — a town, village or neighbourhood (OpenMapTiles `place`). */
 struct FOsdsMapPlace
 {
@@ -127,6 +134,15 @@ struct FOsdsMapPlace
 	FString Name;
 	FString Class;                          // city, town, village, suburb, neighbourhood ...
 	int32 Rank = 8;                         // lower is bigger
+};
+
+/** helper `around` (helper/around.mjs): how built-up the tile and its neighbours are, per km2. All 0 from an older helper. */
+struct FOsdsSurroundings
+{
+	double Buildings = 0.0;  // outlines
+	double BuiltShare = 0.0; // of the ground, under them
+	double PathsKm = 0.0;    // foot and cycle ways, mapped sidewalks among them
+	double StreetsKm = 0.0;  // public streets, no service roads and no motorways
 };
 
 struct FOsdsTileData
@@ -148,7 +164,12 @@ struct FOsdsTileData
 	TArray<FOsdsPoi> Pois;
 	/** Every mapped fuel station in tile units, named or not (a place without a name is not in Pois). */
 	TArray<FVector2d> FuelStations;
+	/** Mapped street furniture out of the tile's own map data; empty from a helper older than 4.3. */
+	TArray<FOsdsStreetItem> StreetItems;
 	TArray<FOsdsMapPlace> Places;
+	FOsdsSurroundings Around;
+	/** helper `ramp_mouths`: where a service road goes underground, tile units (some just outside); empty from an older helper. */
+	TArray<FVector2d> RampMouths;
 	FString AerialKey;                 // a-<x>-<y>.jpg of the zoom-14 photograph, may be empty
 	int32 Requests = 0;
 	FString SourcePath;
@@ -167,6 +188,24 @@ namespace OsdsTileData
 	/** Parse a helper tile document. Returns false with a path-specific error for malformed data. */
 	OSDS_API bool Parse(const FString& JsonText, FOsdsTileData& Out, FString& OutError);
 	OSDS_API bool ParseObject(const TSharedPtr<class FJsonObject>& Root, FOsdsTileData& Out, FString& OutError);
+
+	/**
+	 * Whether ground like this lies in a town or a city, a park or a lakefront in it among them. A road there without a kerb
+	 * is no country road: no hay, field stones, wind pumps or 55 mph signs beside it.
+	 */
+	OSDS_API bool IsUrban(const FOsdsSurroundings& Around);
+	/** IsUrban of the tile's surroundings, behind osds.World.UrbanArea. */
+	OSDS_API bool InUrbanArea(const FOsdsTileData& Data);
+
+	/**
+	 * Levels the dip the elevation model has at an underground garage's ramp between the two halves of a street
+	 * (osds.World.RampMouths): the game builds no tunnel, so the ramp led down into an open pit. Ground within reach of a
+	 * mouth that lies between two public streets takes the height from one to the other. It is only ever raised, and less and
+	 * less towards the tile's edge, whose heights the neighbour shares. A mouth beside something deeper than a garage's blurred
+	 * dip, a motorway or water between the streets (a sunken road, a river walk) is left alone. Parse calls it. Returns the
+	 * grid nodes raised.
+	 */
+	OSDS_API int32 LevelRampMouths(FOsdsTileData& Data, double SideM);
 
 	/** Merge the helper's `buildings <x> <y>` reply into the tile's building rows: measured heights,
 	 *  building use and storeys, mapped finishes. Each record names its row by index and centre (as the

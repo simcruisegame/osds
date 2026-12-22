@@ -3,6 +3,7 @@
 #include "World/OsdsBridges.h"
 #include "Rendering/OsdsShaderSafety.h"
 
+#include "Async/Async.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
@@ -11,10 +12,13 @@
 #include "Materials/MaterialExpressionConstant3Vector.h"
 #include "Misc/App.h"
 #include "ProceduralMeshComponent.h"
+#include "World/OsdsHitch.h"
 #include "World/OsdsRoadNetwork.h"
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsWorldStreamer.h"
 #include "World/OsdsWorldTile.h"
+
+#include <atomic>
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsBridges, Log, All);
 
@@ -79,20 +83,26 @@ AOsdsBridges::AOsdsBridges()
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 }
 
-void AOsdsBridges::BuildTile(const FIntPoint& Id)
+struct AOsdsBridges::FJob
 {
-	AOsdsWorldStreamer* Stream = Streamer.Get();
-	const AOsdsWorldTile* Tile = Stream ? Stream->GetTile(Id) : nullptr;
-	const FOsdsTileBuild* Build = Tile ? Tile->GetBuild() : nullptr;
-	if (!Build) return;
-	const double Side = Build->TileSizeM;
-	auto GroundM = [&](const FVector2d& P) { return Build->TerrainHeightAt(FVector2d(FMath::Clamp(P.X, 0.0, Side), FMath::Clamp(P.Y, 0.0, Side))); };
-	auto Cm = [](const FVector2d& P, double Z) { return FVector(P.X * 100.0, P.Y * 100.0, Z * 100.0); };
-	FBuffers B;
+	/** The tile's data as it was asked for: a rebuilt tile has another, and the job is thrown away. */
+	TSharedPtr<FOsdsTileBuild> Build;
+	FBuffers Shapes;
 	double Metres = 0.0;
-	for (int32 RibbonIndex = 0; RibbonIndex < Build->Roads.Ribbons.Num(); ++RibbonIndex)
+	std::atomic<bool> bDone { false };
+};
+
+namespace
+{
+/** Any thread: reads the roads and the ground only, which nobody changes once the tile stands. */
+void WorkOutBridges(const FOsdsTileBuild& Build, FBuffers& B, double& Metres)
+{
+	const double Side = Build.TileSizeM;
+	auto GroundM = [&](const FVector2d& P) { return Build.TerrainHeightAt(FVector2d(FMath::Clamp(P.X, 0.0, Side), FMath::Clamp(P.Y, 0.0, Side))); };
+	auto Cm = [](const FVector2d& P, double Z) { return FVector(P.X * 100.0, P.Y * 100.0, Z * 100.0); };
+	for (int32 RibbonIndex = 0; RibbonIndex < Build.Roads.Ribbons.Num(); ++RibbonIndex)
 	{
-		const FOsdsRibbon& Ribbon = Build->Roads.Ribbons[RibbonIndex];
+		const FOsdsRibbon& Ribbon = Build.Roads.Ribbons[RibbonIndex];
 		const int32 N = Ribbon.St.Num();
 		for (int32 k = 0; k < N; ++k)
 		{
@@ -111,7 +121,7 @@ void AOsdsBridges::BuildTile(const FIntPoint& Id)
 				{
 					// No wall across a road at the deck's level (a merge gore, a crossing at grade:
 					// Northcrest Road's parapets across I-285 in Doraville, GA stopped a car dead).
-					if (!Build->Roads.ParapetAt(RibbonIndex, j, Edge)) continue;
+					if (!Build.Roads.ParapetAt(RibbonIndex, j, Edge)) continue;
 					const FVector2d E0 = S0.C + S0.R * (Edge * S0.HalfW), E1 = S1.C + S1.R * (Edge * S1.HalfW);
 					const FVector2d O0 = S0.C + S0.R * (Edge * (S0.HalfW + ParapetWidthM)), O1 = S1.C + S1.R * (Edge * (S1.HalfW + ParapetWidthM));
 					const double Z0 = S0.Height(Edge * S0.HalfW), Z1 = S1.Height(Edge * S1.HalfW);
@@ -122,7 +132,7 @@ void AOsdsBridges::BuildTile(const FIntPoint& Id)
 					B.Quad(Cm(O0, Z0 + ParapetM), Cm(O1, Z1 + ParapetM), Cm(O1, Z1 - DeckDepthM), Cm(O0, Z0 - DeckDepthM), Out);
 				}
 				// The deck's underside (not as a slab across a road just under the deck).
-				const bool bUnderside = Build->Roads.DeckUndersideAt(RibbonIndex, j);
+				const bool bUnderside = Build.Roads.DeckUndersideAt(RibbonIndex, j);
 				const FVector2d L0 = S0.C - S0.R * (S0.HalfW + ParapetWidthM), L1 = S1.C - S1.R * (S1.HalfW + ParapetWidthM);
 				const FVector2d R0 = S0.C + S0.R * (S0.HalfW + ParapetWidthM), R1 = S1.C + S1.R * (S1.HalfW + ParapetWidthM);
 				if (bUnderside) B.Quad(Cm(L0, S0.HC - DeckDepthM), Cm(R0, S0.HC - DeckDepthM), Cm(R1, S1.HC - DeckDepthM), Cm(L1, S1.HC - DeckDepthM), -FVector::UpVector);
@@ -139,10 +149,10 @@ void AOsdsBridges::BuildTile(const FIntPoint& Id)
 						for (const FVector2d& Q : { S0.C, S0.C - Tq - Rq, S0.C + Tq - Rq, S0.C + Tq + Rq, S0.C - Tq + Rq })
 						{
 							TArray<TPair<int32, int32>> Segs;
-							Build->Roads.GatherSegments(Q, 2.0, Segs);
+							Build.Roads.GatherSegments(Q, 2.0, Segs);
 							for (const TPair<int32, int32>& Sg : Segs)
 							{
-								const FOsdsRoadHit Hit = Build->Roads.Project(Sg.Key, Sg.Value, Q);
+								const FOsdsRoadHit Hit = Build.Roads.Project(Sg.Key, Sg.Value, Q);
 								if (FMath::Abs(Hit.Along) <= 0.01 && FMath::Abs(Hit.Lateral) <= Hit.HalfW + 1.0 && Hit.Height < Top - 1.0) { bOnRoad = true; break; }
 							}
 							if (bOnRoad) break;
@@ -164,6 +174,30 @@ void AOsdsBridges::BuildTile(const FIntPoint& Id)
 			k = e;
 		}
 	}
+}
+}
+
+void AOsdsBridges::StartTile(const FIntPoint& Id)
+{
+	const AOsdsWorldStreamer* Stream = Streamer.Get();
+	const AOsdsWorldTile* Tile = Stream ? Stream->GetTile(Id) : nullptr;
+	if (!Tile || !Tile->GetBuild()) return;
+	TSharedPtr<FJob, ESPMode::ThreadSafe> Job = MakeShared<FJob, ESPMode::ThreadSafe>();
+	Job->Build = Tile->ShareBuild();
+	Jobs.Add(Id, Job);
+	Async(EAsyncExecution::ThreadPool, [Job]()
+	{
+		WorkOutBridges(*Job->Build, Job->Shapes, Job->Metres);
+		Job->bDone.store(true, std::memory_order_release);
+	});
+}
+
+void AOsdsBridges::ShowTile(const FIntPoint& Id, FJob& Job)
+{
+	OSDS_HITCH_SCOPE("bridges");
+	const AOsdsWorldStreamer* Stream = Streamer.Get();
+	const AOsdsWorldTile* Tile = Stream ? Stream->GetTile(Id) : nullptr;
+	if (!Tile) return;
 	UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(this);
 	Mesh->SetupAttachment(RootComponent);
 	Mesh->SetMobility(EComponentMobility::Movable);
@@ -171,12 +205,13 @@ void AOsdsBridges::BuildTile(const FIntPoint& Id)
 	Mesh->bUseAsyncCooking = true;
 	Mesh->RegisterComponent();
 	Mesh->SetWorldLocation(Tile->GetActorLocation());
+	const FBuffers& B = Job.Shapes;
 	if (B.I.Num() > 0)
 	{
 		Mesh->CreateMeshSection(0, B.P, B.I, B.N, B.UV, TArray<FColor>(), TArray<FProcMeshTangent>(), true);
 		Mesh->SetCollisionProfileName(TEXT("BlockAll"));
 		if (Material) Mesh->SetMaterial(0, Material);
-		UE_LOG(LogOsdsBridges, Display, TEXT("Tile %d_%d: %.0f m of bridge deck"), Id.X, Id.Y, Metres);
+		UE_LOG(LogOsdsBridges, Display, TEXT("Tile %d_%d: %.0f m of bridge deck"), Id.X, Id.Y, Job.Metres);
 	}
 	Built.Add(Id, Mesh);
 }
@@ -199,6 +234,7 @@ void AOsdsBridges::Tick(float DeltaSeconds)
 		SeenTitle = Stream->GetTitle();
 		for (const TPair<FIntPoint, TObjectPtr<UProceduralMeshComponent>>& Pair : Built) if (Pair.Value) Pair.Value->DestroyComponent();
 		Built.Reset();
+		Jobs.Reset();
 	}
 	for (auto It = Built.CreateIterator(); It; ++It)
 	{
@@ -214,6 +250,18 @@ void AOsdsBridges::Tick(float DeltaSeconds)
 			It.Value()->SetWorldLocation(Tile->GetActorLocation(), false, nullptr, ETeleportType::TeleportPhysics);
 		}
 	}
+	// One finished tile a tick. A tile that left or was built again meanwhile starts over.
+	for (auto It = Jobs.CreateIterator(); It; ++It)
+	{
+		if (!It.Value()->bDone.load(std::memory_order_acquire)) continue;
+		const TSharedPtr<FJob, ESPMode::ThreadSafe> Job = It.Value();
+		const FIntPoint Id = It.Key();
+		It.RemoveCurrent();
+		const AOsdsWorldTile* Tile = Stream->GetTile(Id);
+		if (!Tile || Tile->GetBuild() != Job->Build.Get() || Built.Contains(Id)) continue;
+		ShowTile(Id, *Job);
+		break;
+	}
 	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
 	const APawn* Car = Player ? Player->GetPawn() : nullptr;
 	if (!Car) return;
@@ -223,6 +271,6 @@ void AOsdsBridges::Tick(float DeltaSeconds)
 	{
 		const FIntPoint Id = Here + FIntPoint(dx, dy);
 		const AOsdsWorldTile* Tile = Stream->GetTile(Id);
-		if (Tile && Tile->GetBuild() && !Built.Contains(Id)) { BuildTile(Id); return; }
+		if (Tile && Tile->GetBuild() && !Built.Contains(Id) && !Jobs.Contains(Id)) { StartTile(Id); return; }
 	}
 }

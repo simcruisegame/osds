@@ -167,6 +167,32 @@ bool FOsdsPlaceFactsParseTest::RunTest(const FString&)
 	TArray<FOsdsPlaceRecord> Back;
 	TestTrue(TEXT("records read back"), OsdsPlaceFacts::FromJson(OsdsPlaceFacts::ToJson(FIntPoint(1, 2), Useful, TEXT("test")), Back, Error));
 	TestEqual(TEXT("same count"), Back.Num(), Useful.Num());
+	TestEqual(TEXT("a server of our own is asked"), OsdsPlaceFacts::AllowedOverpassUrl(TEXT(" https://overpass.example.invalid/api/interpreter ")), FString(TEXT("https://overpass.example.invalid/api/interpreter")));
+	for (const TCHAR* Not : { TEXT(""), TEXT("overpass"), TEXT("https://overpass-api.de/api/interpreter"), TEXT("https://LZ4.overpass-api.de/api/interpreter") })
+	{
+		TestTrue(FString::Printf(TEXT("never asked: '%s'"), Not), OsdsPlaceFacts::AllowedOverpassUrl(Not).IsEmpty());
+	}
+	// A host that waits holds back only its own part.
+	auto Ask = [this](const TCHAR* What, const OsdsPlaceFacts::FAsk& Got, bool bOverpass, bool bWikidata)
+	{
+		TestEqual(FString::Printf(TEXT("%s: Overpass"), What), Got.bOverpass, bOverpass);
+		TestEqual(FString::Printf(TEXT("%s: Wikidata"), What), Got.bWikidata, bWikidata);
+	};
+	Ask(TEXT("a new tile"), OsdsPlaceFacts::WhatToAsk(false, false, true, false, false), true, true);
+	Ask(TEXT("a new tile, Wikidata waits"), OsdsPlaceFacts::WhatToAsk(false, false, true, false, true), true, false);
+	Ask(TEXT("a new tile, Overpass waits"), OsdsPlaceFacts::WhatToAsk(false, false, true, true, false), false, true);
+	Ask(TEXT("a new tile, both wait"), OsdsPlaceFacts::WhatToAsk(false, false, true, true, true), false, false);
+	Ask(TEXT("a new tile, no Overpass server"), OsdsPlaceFacts::WhatToAsk(false, false, false, false, false), false, true);
+	Ask(TEXT("only the roadside, Wikidata waits"), OsdsPlaceFacts::WhatToAsk(true, false, true, false, true), true, false);
+	Ask(TEXT("only the roadside, Overpass waits"), OsdsPlaceFacts::WhatToAsk(true, false, true, true, false), false, false);
+	Ask(TEXT("only the roadside, no Overpass server"), OsdsPlaceFacts::WhatToAsk(true, false, false, false, false), false, false);
+	Ask(TEXT("all known"), OsdsPlaceFacts::WhatToAsk(true, true, true, false, false), false, false);
+	// The bake: a part of the facts never replaces a file.
+	TestTrue(TEXT("both answered"), OsdsPlaceFacts::MaySaveBake(true, true, true));
+	TestFalse(TEXT("Wikidata alone keeps the file"), OsdsPlaceFacts::MaySaveBake(true, false, true));
+	TestFalse(TEXT("OpenStreetMap alone keeps the file"), OsdsPlaceFacts::MaySaveBake(true, true, false));
+	TestTrue(TEXT("a part is better than no file"), OsdsPlaceFacts::MaySaveBake(false, false, true));
+	TestFalse(TEXT("nothing is not saved"), OsdsPlaceFacts::MaySaveBake(false, false, false));
 	TestTrue(TEXT("queries name the tile box"), OsdsPlaceFacts::OverpassQuery(FIntPoint(18178, 27907)).Contains(TEXT("way[\"building\"]")));
 	TestTrue(TEXT("wikidata query is encoded"), OsdsPlaceFacts::WikidataUrl(OsdsPlaceFacts::WikidataQuery(FIntPoint(18178, 27907))).Contains(TEXT("wikibase%3Aaround")));
 	return true;

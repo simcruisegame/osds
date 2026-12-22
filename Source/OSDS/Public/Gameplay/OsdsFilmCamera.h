@@ -16,7 +16,7 @@ struct FMinimalViewInfo;
 class OSDS_API FOsdsFilmCamera
 {
 public:
-	enum class EAngle : uint8 { Trackside, Wheel, Nose, Helicopter, LowChase, FlyOver, BuildFlight, Stands, Count };
+	enum class EAngle : uint8 { Trackside, Wheel, Nose, Helicopter, LowChase, FlyOver, BuildFlight, Stands, Overhead, Count };
 
 	/** Asked for on the command line? */
 	static bool IsOn();
@@ -26,8 +26,8 @@ public:
 	bool IsCut() const { return bCut; }
 	/** Film seconds: 0 at the first recorded frame, below 0 before it. */
 	static double ClockS();
-	/** The movie dump may grab a frame: the window (Now) is at least the size the shot began with (Wanted), not minimized. */
-	static bool CanGrab(const FIntPoint& Wanted, const FIntPoint& Now);
+	/** The part of a texture this big that one picture takes: the largest middle part in Shot's shape (all of it with no Shot yet), or nothing from a minimized window's. */
+	static FIntRect GrabRect(const FIntPoint& Shot, const FIntPoint& Texture);
 	/** Counts and records for IsPlayerView; the number of the camera to show now. */
 	int32 UpdatePlayerView(double SpeedMps, double Dt);
 	/** Moves the view; Body at the ground under the car, forward X. */

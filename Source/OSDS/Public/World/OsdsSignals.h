@@ -107,6 +107,8 @@ private:
 public:
 	/** The CARLA meshes the signals use (for the cook list). */
 	static TArray<FString> CarlaMeshPaths();
+	/** The poles' and arms' maps (colour, normal, ORM) for OsdsStreetProps::OwnMaterial: CARLA's M_TrafficLight has no instancing flag and would draw grey. */
+	static TArray<FString> CarlaMaps();
 
 	TSet<FIntPoint> ShownTiles;
 	FIntPoint ShownOrigin = FIntPoint(MAX_int32, MAX_int32);

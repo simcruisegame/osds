@@ -22,12 +22,12 @@ namespace OsdsSeamWeb
 {
 namespace
 {
-	TAutoConsoleVariable<int32> CVarWeb(TEXT("osds.World.SeamWeb"), 0,
+	TAutoConsoleVariable<int32> CVarWeb(TEXT("osds.World.SeamWeb"), 1,
 		TEXT("Resolve pavement, markings and ground on newly built Tiles. 0 keeps the original meshes."));
 	// Each part can be switched off alone (read once per Tile; only with osds.World.SeamWeb 1).
 	TAutoConsoleVariable<int32> CVarPave(TEXT("osds.World.SeamWeb.Pave"), 1,
 		TEXT("Seam Web: one paved surface owns the ground; lower ones are clipped to its edge and stitched."));
-	TAutoConsoleVariable<int32> CVarGround(TEXT("osds.World.SeamWeb.Ground"), 0, // off until seen in game (4.3)
+	TAutoConsoleVariable<int32> CVarGround(TEXT("osds.World.SeamWeb.Ground"), 1,
 		TEXT("Seam Web: terrain is cut under pavement and joined to its edges; the old skirts go."));
 	TAutoConsoleVariable<int32> CVarPaint(TEXT("osds.World.SeamWeb.Paint"), 1,
 		TEXT("Seam Web: markings only on their own surviving road; no street markings in a race venue."));
@@ -37,6 +37,9 @@ namespace
 		TEXT("Seam Web: parking and plaza areas in the ground's paving channel, its edges smoothed."));
 	TAutoConsoleVariable<int32> CVarMesh(TEXT("osds.World.SeamWeb.Mesh"), 1,
 		TEXT("Seam Web: where carriageways meet (junctions, merges, bends between ways, cul-de-sacs), one resolved paved mesh."));
+
+	TAutoConsoleVariable<int32> CVarTracks(TEXT("osds.World.SeamWeb.Tracks"), 1,
+		TEXT("Seam Web: on a banked oval, pit roads, links, aprons and streets lie at the oval's own height and end at the lap's edge. 0: tracks as without the web."));
 
 	TAutoConsoleVariable<float> CVarLimit(TEXT("osds.World.SeamWeb.LimitMs"), 300.f,
 		TEXT("Seam Web: a paved region that takes longer than this (ms) keeps its old pieces and is logged; 0: no limit."));
@@ -90,7 +93,7 @@ namespace
 			case EKind::Ribbon:
 			{
 				const FOsdsRibbon& R = Roads.Ribbons[S.Ribbon];
-				if (R.bPit || (R.bTrack && R.Name.Contains(TEXT("apron")))) return Pit;
+				if (R.bPit || R.bYieldsToOval || (R.bTrack && R.Name.Contains(TEXT("apron")))) return Pit;
 				return R.bTrack ? Track : Road + R.Rank;
 			}
 			case EKind::Junction: return Junction + S.Rank;
@@ -220,20 +223,24 @@ namespace
 	}
 	bool SameLevel(const FFace& A, const FFace& C) { return Apart(A, C) < LevelCm; }
 
-	// A local broad phase. A face spanning several bins is visited once per query.
+	// A local broad phase: the Tile's square in bins, with one ring outside it for all that reaches past the edge.
+	// A face spanning several bins is visited once per query.
 	struct FGrid
 	{
 		TArray<FFace> Faces;
-		TMap<FIntPoint, TArray<int32>> Bins;
+		TArray<TArray<int32>> Bins; // Across * Across, by row
+		int32 Across;
 		int32 Query = 0;
 		static constexpr double BinCm = 400.0;
-		static FIntPoint Bin(FPoint P) { return FIntPoint(FMath::FloorToInt(P.X / BinCm), FMath::FloorToInt(P.Y / BinCm)); }
+		explicit FGrid(double SideCm) : Across(FMath::Clamp(FMath::CeilToInt(SideCm / BinCm), 1, 1024) + 2) { Bins.SetNum(Across * Across); }
+		int32 BinOf(double V) const { return FMath::FloorToInt(FMath::Clamp(V / BinCm + 1.0, 0.0, Across - 1.0)); }
+		FIntPoint Bin(FPoint P) const { return FIntPoint(BinOf(P.X), BinOf(P.Y)); }
 		void Add(const FFace& F)
 		{
 			const int32 Id = Faces.Add(F);
 			const FIntPoint A = Bin(F.Box.Min), B = Bin(F.Box.Max);
 			for (int32 Y = A.Y; Y <= B.Y; ++Y)
-			for (int32 X = A.X; X <= B.X; ++X) Bins.FindOrAdd(FIntPoint(X, Y)).Add(Id);
+			for (int32 X = A.X; X <= B.X; ++X) Bins[Y * Across + X].Add(Id);
 		}
 
 		template<class Func> void Visit(const FBox2d& Box, Func Fn)
@@ -243,9 +250,7 @@ namespace
 			for (int32 Y = A.Y; Y <= B.Y; ++Y)
 			for (int32 X = A.X; X <= B.X; ++X)
 			{
-				const TArray<int32>* List = Bins.Find(FIntPoint(X, Y));
-				if (!List) continue;
-				for (int32 Id : *List)
+				for (int32 Id : Bins[Y * Across + X])
 				{
 					FFace& F = Faces[Id];
 					if (F.Seen == Query) continue;
@@ -396,33 +401,83 @@ namespace
 
 	// The terrain at an exposed edge takes its exact height. Ease the surrounding fill back to
 	// the conditioned DEM within two grid cells, keeping the existing shared Seam samples.
-	double JoinHeight(FGrid& Grid, const FFace& Source, FPoint P, double Cell, double Side)
+	double JoinHeight(FGrid& Grid, const FOsdsRoadNetwork& Roads, const FFace& Source, FPoint P, double Cell, double Side)
 	{
-		const double Z = Source.Height(P);
+		double Z = Source.Height(P);
 		const bool bGround = Source.Span->Kind == EKind::Terrain;
 		const bool bRoad = Source.Span->Kind == EKind::Ribbon || Source.Span->Kind == EKind::Junction;
 		const bool bSeam = FMath::Min(FMath::Min(P.X, P.Y), FMath::Min(Side - P.X, Side - P.Y)) < Eps;
 		const double Reach = bGround && !bSeam ? 2.0 * Cell : (bRoad && !bSeam ? 200.0 : Eps); // approach length (estimate)
-		double Best = Reach * Reach, Target = Z;
+		double Best = 0.0, Target = Z;
+		FPoint Edge = P;
 		const FSpan* Owner = nullptr;
-		Grid.Visit(FBox2d(P, P).ExpandBy(Reach), [&](const FFace& F)
+		// The nearest edge decides, and most of these points lie on one: look close by before looking all the way.
+		for (double Within : { Eps, 200.0, Reach })
 		{
-			if (bGround && F.bDeck) return;
-			if (!bGround && FMath::Abs(F.Near(P) - Z) >= LevelCm) return;
-			for (int32 I = 0; I < 3; ++I)
+			if (Owner || Best >= Reach * Reach) break;
+			Within = FMath::Min(Within, Reach);
+			Best = Within * Within;
+			Grid.Visit(FBox2d(P, P).ExpandBy(Within), [&](const FFace& F)
 			{
-				const FPoint A = F.XY(I), D = F.XY(I+1) - A;
-				const double T = FMath::Clamp(FPoint::DotProduct(P - A, D) / FMath::Max(D.SizeSquared(), Eps * Eps), 0.0, 1.0);
-				const double Dist = (P - (A + D * T)).SizeSquared();
-				if (Dist >= Best || (F.Span == Source.Span && Dist > Eps * Eps)) continue;
-				Target = FMath::Lerp(F.P[I].Z, F.P[(I+1)%3].Z, T);
-				Owner = F.Span;
-				Best = Dist;
-			}
-		});
+				if (bGround && F.bDeck) return;
+				if (Source.Span->bRegion && F.Span->bRegion) return; // one solved surface already
+				if (F.Box.ComputeSquaredDistanceToPoint(P) >= Best) return;
+				if (!bGround && FMath::Abs(F.Near(P) - Z) >= LevelCm) return;
+				for (int32 I = 0; I < 3; ++I)
+				{
+					const FPoint A = F.XY(I), D = F.XY(I+1) - A;
+					const double T = FMath::Clamp(FPoint::DotProduct(P - A, D) / FMath::Max(D.SizeSquared(), Eps * Eps), 0.0, 1.0);
+					const double Dist = (P - (A + D * T)).SizeSquared();
+					if (Dist >= Best || (F.Span == Source.Span && Dist > Eps * Eps)) continue;
+					Target = FMath::Lerp(F.P[I].Z, F.P[(I+1)%3].Z, T);
+					Owner = F.Span;
+					Edge = A + D * T;
+					Best = Dist;
+				}
+			});
+		}
 		if (!Owner) return Z;
 		if (Best <= Eps * Eps) return Target;
+		// On a banked oval's ground every piece is on the oval's one surface already. Held to 8 % beside an edge it
+		// stood up to 16 cm off it where the bank rounds off (24 degrees into level over 4 m).
+		if (bRoad && Roads.bOneGround && Roads.Ribbons.IsValidIndex(Source.Span->Ribbon) && Roads.Ribbons[Source.Span->Ribbon].bOnOval
+			&& Roads.OvalGround(P / 100.0) >= 0) return Z;
+		double OvalZ = 0.0, OvalW = 0.0;
+		if (bGround && !bSeam && Roads.bOneGround && Roads.OvalApronAt(P / 100.0, OvalZ, OvalW))
+		{
+			// The ground too: the builder held it under the paving beside it, which would leave a trench along a pit road.
+			Z = FMath::Lerp(Z, OvalZ * 100.0, FMath::Min(OvalW, 1.0));
+			if (OvalW >= 0.999) return Z;
+		}
 		const double D = FMath::Sqrt(Best);
+		if (bGround && !bSeam && Z < Target)
+		{
+			// A narrow strip between two paved edges (a median, the gap beside a pit road). The builder lowered the ground
+			// there to keep it under the paving; cut out of it, that would be a row of pits. It runs from edge to edge,
+			// at most 5 % lower between them (estimate: a flush median's own drain).
+			const FPoint Away = P - Edge;
+			double Far = FMath::Square(FMath::Max(Reach - D, 0.0)), FarZ = Target;
+			bool bStrip = false;
+			Grid.Visit(FBox2d(P, P).ExpandBy(FMath::Max(Reach - D, 0.0)), [&](const FFace& F)
+			{
+				if (F.bDeck || F.Box.ComputeSquaredDistanceToPoint(P) >= Far) return;
+				for (int32 I = 0; I < 3; ++I)
+				{
+					const FPoint A = F.XY(I), Run = F.XY(I+1) - A;
+					const double T = FMath::Clamp(FPoint::DotProduct(P - A, Run) / FMath::Max(Run.SizeSquared(), Eps * Eps), 0.0, 1.0);
+					const FPoint Q = P - (A + Run * T);
+					if (Q.SizeSquared() >= Far || FPoint::DotProduct(Q, Away) >= -0.5 * Q.Size() * D) continue; // the other side only
+					Far = Q.SizeSquared();
+					FarZ = FMath::Lerp(F.P[I].Z, F.P[(I+1)%3].Z, T);
+					bStrip = true;
+				}
+			});
+			if (bStrip && FMath::Abs(FarZ - Target) < LevelCm)
+			{
+				const double D2 = FMath::Sqrt(Far);
+				Z = FMath::Max(Z, FMath::Lerp(Target, FarZ, D / (D + D2)) - 0.05 * FMath::Min(D, D2));
+			}
+		}
 		const double U = D / Reach;
 		// Allow the existing shoulder's drainage and crown. Limit the residual correction on
 		// the first row, fading to the existing profile with zero derivative at the far end.
@@ -436,15 +491,16 @@ namespace
 	{
 		struct FKnot { double Along; FVector P; };
 		TArray<FKnot, TInlineAllocator<4>> Knots;
-		Grid.Visit(F.Box.ExpandBy(Eps), [&](const FFace& Other)
+		const FBox2d Box = F.Box.ExpandBy(Eps);
+		Grid.Visit(Box, [&](const FFace& Other)
 		{
 			if (&Other == &F) return;
 			// The ground is never joined to a deck; pavement only to pavement on its own level.
 			const bool bGround = Other.Span->Kind == EKind::Terrain || F.Span->Kind == EKind::Terrain;
-			if (bGround ? (Other.bDeck || F.bDeck) : !SameLevel(F, Other)) return;
+			if (bGround && (Other.bDeck || F.bDeck)) return;
 			for (const FVector& P : Other.P)
 			{
-				if (!F.Box.ExpandBy(Eps).IsInsideOrOn(FPoint(P))) continue;
+				if (!Box.IsInsideOrOn(FPoint(P))) continue;
 				for (int32 K = 0; K < 3; ++K)
 				{
 					const FPoint D = F.XY(K+1) - F.XY(K), Delta = FPoint(P) - F.XY(K);
@@ -453,7 +509,7 @@ namespace
 					const double T = FPoint::DotProduct(Delta, D) / L2;
 					if (T <= 1.e-7 || T >= 1.0 - 1.e-7) continue;
 					const double H = FMath::Lerp(F.P[K].Z, F.P[(K+1)%3].Z, T);
-					if (FMath::Abs(P.Z - H) < 0.001 || (!bGround && FMath::Abs(P.Z - H) >= LevelCm)) continue;
+					if (FMath::Abs(P.Z - H) < 0.001 || (!bGround && (FMath::Abs(P.Z - H) >= LevelCm || !SameLevel(F, Other)))) continue;
 					if (!Knots.ContainsByPredicate([&](const FKnot& Q) { return FPoint(Q.P).Equals(FPoint(P), Eps); }))
 						Knots.Add({ K + T, P });
 				}
@@ -514,8 +570,20 @@ namespace
 		}
 		FParts Parts;
 		bool bRegions = false;
+		bool bTracksFirst = false; // the tracks are in the grid before the streets' regions are made
 		int32 Cuts = 0;
-		explicit FWeb(FOsdsTileBuild& Build, const FParts& InParts) : B(Build), Venue(B), Parts(InParts) {}
+		explicit FWeb(FOsdsTileBuild& Build, const FParts& InParts) : B(Build), Venue(B), Grid(Build.TileSizeM * 100.0), Parts(InParts) {}
+
+		/** Does this new face lie on or beside a race track's surface (within the 2 m a road eases over)? */
+		bool NearTrack(const FFace& Made)
+		{
+			bool bNear = false;
+			Grid.Visit(Made.Box.ExpandBy(200.0), [&](const FFace& F)
+			{
+				bNear = bNear || (F.Span->Kind == EKind::Ribbon && B.Roads.Ribbons.IsValidIndex(F.Span->Ribbon) && B.Roads.Ribbons[F.Span->Ribbon].bTrack && SameLevel(Made, F));
+			});
+			return bNear;
+		}
 
 		// The regular terrain has two triangles per cell. Skip whole runs outside the
 		// two-cell fill band instead of making a spatial query for every DEM triangle.
@@ -527,9 +595,10 @@ namespace
 			if (bRegular)
 			{
 				const double Scale = FGrid::BinCm * N / (B.TileSizeM * 100.0);
-				for (const auto& Pair : Grid.Bins)
+				for (int32 Bin = 0; Bin < Grid.Bins.Num(); ++Bin)
 				{
-					const FIntPoint K = Pair.Key;
+					if (Grid.Bins[Bin].IsEmpty()) continue;
+					const FIntPoint K(Bin % Grid.Across - 1, Bin / Grid.Across - 1);
 					const int32 X0 = FMath::Max(0, FMath::FloorToInt(K.X * Scale) - 2);
 					const int32 X1 = FMath::Min(N - 1, FMath::FloorToInt((K.X + 1) * Scale) + 2);
 					const int32 Y0 = FMath::Max(0, FMath::FloorToInt(K.Y * Scale) - 2);
@@ -640,6 +709,7 @@ namespace
 			Grid.Visit(Source.Box.ExpandBy(Margin), [&](const FFace& F)
 			{
 				if (bGround && F.bDeck) return;
+				if ((bPaint || bNear || F.Span == &S) && !F.Box.Intersect(Source.Box)) return; // it can change nothing here
 				if (!bGround && !SameLevel(Source, F)) return; // a road over a road: both stay, with their own paint
 				if (bPaint)
 				{
@@ -688,7 +758,7 @@ namespace
 						}
 					}
 					const double Z = bPaint ? Painted[PieceIndex]->Height(Q) + S.LiftCm
-						: JoinHeight(Grid, Source, Q, Cell, B.TileSizeM * 100.0);
+						: JoinHeight(Grid, B.Roads, Source, Q, Cell, B.TileSizeM * 100.0);
 					const int32 Id = Vertex(M, Source, V, FVector(Q, Z));
 					if (OriginalId != INDEX_NONE) GroundVertices[OriginalId] = Id;
 					Ring.Add(Id);
@@ -804,10 +874,10 @@ namespace
 		TArray<int32>& Original = Web.Original[static_cast<int32>(EOsdsTileLayer::Asphalt)];
 		if (Original.IsEmpty()) return;
 		constexpr double GapCm = 100.0;    // pieces this near are one surface (estimate)
-		// A step between two pieces eases out at about 4 % on the one that yields (paved_joins max_rollover_pct in
-		// transitions.json), over 2 m at least; the region reaches twice that along each approach, 3 to 30 m (estimate).
-		constexpr double EaseSlope = 0.04;
-		auto BlendFor = [](double StepCm) { return FMath::Max(200.0, StepCm / EaseSlope); };
+		// A step between two pieces eases out at paved_joins max_rollover_pct on the one that yields
+		// (transitions.json), over 2 m at least; the region reaches twice that along each approach, 3 to 30 m (estimate).
+		const double EaseSlope = 0.01 * OsdsTransitions::PavedJoins().MaxRolloverPct;
+		auto BlendFor = [EaseSlope](double StepCm) { return FMath::Max(200.0, StepCm / EaseSlope); };
 		auto ExtendFor = [&BlendFor](double StepCm) { return FMath::Clamp(2.0 * BlendFor(StepCm) - 100.0, 300.0, 3000.0); };
 		const double LimitMs = CVarLimit.GetValueOnAnyThread();
 
@@ -1078,9 +1148,14 @@ namespace
 			{
 				const int32 Face[] = { Index[Out.Faces[F].X], Index[Out.Faces[F].Y], Index[Out.Faces[F].Z] };
 				const FFace Made_(M, Face, OwnerSpan(Out.FaceOwner[F]), false);
-				M.Indices.Append(Face, 3);
+				// A race track laid before this keeps its ground: the street's mesh is cut at its edge like any other piece.
+				if (Web.bTracksFirst && Web.NearTrack(Made_)) Web.Resolve(*Made_.Span, Face);
+				else
+				{
+					M.Indices.Append(Face, 3);
+					Web.Grid.Add(Made_);
+				}
 				Web.Tag(static_cast<int32>(EOsdsTileLayer::Asphalt), TriSlot[Out.FaceFrom[F]]);
-				Web.Grid.Add(Made_);
 			}
 			for (const FVector& P : Out.Verts) B.CarriagewayPoints.Add(P);
 			for (int32 Id : Members) for (int32 Slot : Elems[Id].Slots) Original[Slot] = INDEX_NONE;
@@ -1103,6 +1178,11 @@ namespace
 bool Enabled()
 {
 	return CVarWeb.GetValueOnAnyThread() != 0;
+}
+
+bool TracksOn()
+{
+	return Enabled() && CVarTracks.GetValueOnAnyThread() != 0 && CVarPave.GetValueOnAnyThread() != 0 && CVarGround.GetValueOnAnyThread() != 0;
 }
 
 FString Place(const FOsdsTileBuild& B, const FVector2d& P)
@@ -1153,7 +1233,7 @@ FAudit Audit(const FOsdsTileBuild& B)
 			if (F.Area2() < -1.e-3) Grid.Add(F);
 		}
 	};
-	FGrid Roads, Paved;
+	FGrid Roads(B.TileSizeM * 100.0), Paved(B.TileSizeM * 100.0);
 	Gather(Roads, Road);
 	Gather(Paved, Road);
 	Gather(Paved, B.Layer(EOsdsTileLayer::Concrete));
@@ -1316,20 +1396,18 @@ void Apply(FOsdsTileBuild& B, FInputs& Inputs)
 	// ends exactly at that edge. Keep the ravel and spill but move the opacity cut beyond it.
 	if (Parts.bGround) for (FVector2D& UV : B.Layer(EOsdsTileLayer::Asphalt).UV0) if (UV.Y >= 0.3) UV.Y += 0.13;
 	B.CarriagewayPoints.Reset();
-	// Where carriageways meet: one resolved mesh, before any other surface is clipped against it.
-	TIndirectArray<FSpan> RegionSpans;
-	FRegionStats RegionStats;
-	if (Parts.bMesh) Regions(Web, Inputs, Rules, RegionSpans, RegionStats);
-	B.SeamWebRegions = RegionStats.Regions;
-	for (const FSpan& S : Inputs.Spans)
+	double GroundMs = 0.0;
+	auto Lay = [&](const FSpan& S)
 	{
 		TArray<int32>& Original = Web.Original[static_cast<int32>(S.Layer)];
 		FOsdsMeshData& M = B.Layer(S.Layer);
 		if (S.Kind == EKind::Terrain)
 		{
+			const double GroundStart = FPlatformTime::Seconds();
 			if (Parts.bGround) Web.Ground(Original, S);
 			else M.Indices.Append(Original);
-			continue;
+			GroundMs += (FPlatformTime::Seconds() - GroundStart) * 1000.0;
+			return;
 		}
 		const int32 Begin = M.Indices.Num();
 		for (int32 I = S.Begin; I < S.End; I += 3)
@@ -1349,7 +1427,23 @@ void Apply(FOsdsTileBuild& B, FInputs& Inputs)
 				Used[Id] = true;
 			}
 		}
+	};
+	// A race track and its pit road before the streets are made one mesh, so that mesh is cut at the track's edge.
+	int32 Laid = 0;
+	while (B.Roads.bOneGround && Parts.bPave && Laid < Inputs.Spans.Num() && Rules.Score(Inputs.Spans[Laid], B.Roads) >= Rules.Pit)
+	{
+		Lay(Inputs.Spans[Laid++]);
+		Web.bTracksFirst = true;
 	}
+	// Where carriageways meet: one resolved mesh, before any other surface is clipped against it.
+	const double RegionStart = FPlatformTime::Seconds();
+	TIndirectArray<FSpan> RegionSpans;
+	FRegionStats RegionStats;
+	if (Parts.bMesh) Regions(Web, Inputs, Rules, RegionSpans, RegionStats);
+	const double RegionMs = (FPlatformTime::Seconds() - RegionStart) * 1000.0;
+	B.SeamWebRegions = RegionStats.Regions;
+	while (Laid < Inputs.Spans.Num()) Lay(Inputs.Spans[Laid++]);
+	const double StitchStart = FPlatformTime::Seconds();
 
 	// The ground never owns pavement. Index only its cut cells, after all subtractions.
 	for (const FFace& F : Web.GroundCuts) Web.Grid.Add(F);
@@ -1379,6 +1473,7 @@ void Apply(FOsdsTileBuild& B, FInputs& Inputs)
 		for (int32 I = BeforeStitch; I < Terrain.Indices.Num(); I += 3) Keep(I);
 		B.WebGround = Patch;
 	}
+	const double StitchMs = (FPlatformTime::Seconds() - StitchStart) * 1000.0;
 	for (int32 L = 0; L < static_cast<int32>(EOsdsTileLayer::Count); ++L)
 	{
 		const TArray<int32>& Original = Web.Original[L];
@@ -1398,8 +1493,8 @@ void Apply(FOsdsTileBuild& B, FInputs& Inputs)
 	static std::atomic<int32> Logged{0};
 	if (Logged.fetch_add(1) < 40)
 	{
-		UE_LOG(LogTemp, Display, TEXT("SeamWeb Tile %d_%d: %.2f ms, %d cuts, %d faces; %d regions of %d pieces (%d failed), %d region faces, %.1f m2 of gaps closed, %.1f cm largest move"),
-			B.Tile.X, B.Tile.Y, B.SeamWebMs, Web.Cuts, Web.Grid.Faces.Num(), RegionStats.Regions, RegionStats.Members, RegionStats.Failed,
+		UE_LOG(LogTemp, Display, TEXT("SeamWeb Tile %d_%d: %.2f ms (regions %.1f, ground %.1f, stitch %.1f), %d cuts, %d faces; %d regions of %d pieces (%d failed), %d region faces, %.1f m2 of gaps closed, %.1f cm largest move"),
+			B.Tile.X, B.Tile.Y, B.SeamWebMs, RegionMs, GroundMs, StitchMs, Web.Cuts, Web.Grid.Faces.Num(), RegionStats.Regions, RegionStats.Members, RegionStats.Failed,
 			RegionStats.Faces, RegionStats.ClosedM2, RegionStats.MaxMoveCm);
 	}
 	else

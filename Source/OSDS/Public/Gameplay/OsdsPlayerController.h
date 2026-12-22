@@ -170,6 +170,8 @@ public:
 	bool IsMenuButtonDown() const;
 	void OpenRoutePlanner();
 	void OpenFamousRoads();
+	/** To the road's start; its route, and with it the clock, comes when the road is ready. */
+	void GoToFamousRoad(const struct FOsdsFamousRoad& Road);
 	/** Race tracks: Oval tracks or Road courses, then the track (OsdsTracks). */
 	void OpenRaceTracks();
 	void OpenTrackList(bool bOvals);
@@ -190,6 +192,21 @@ public:
 	void OpenCredits();
 	/** The track menu of the start box: a hot lap against the ghost, or a race (cars, drivers, laps). Row: the row chosen when it opens. */
 	void OpenTrackStart(int32 Row = 0);
+	/** The race set-up, from anywhere: start, track, cars, drivers, length (OsdsRaceMenu). Row: the row chosen when it opens. */
+	void OpenRaceSetup(int32 Row = 0);
+	/** The set-up's track: every track a race can start at. */
+	void OpenRaceTrackPick();
+	/** Goes to the set-up's track (unless the car is at it) and starts the race there. QuickId: a quick race (OsdsQuickRace)
+	 *  instead of the set-up's, whose choices stay saved as they are. Level 0: the drivers the player chose. */
+	void StartRaceAt(const FString& TrackId, const FString& QuickId = FString(), int32 Level = 0);
+	/** After the player's flag: the results and what next. Paused if the car still moves; else the world runs on and the car is held. */
+	void OpenRaceResults(int32 Row = 0);
+	/** This race's results were opened: the drive's screen no longer shows them. */
+	bool WereResultsOpened() const { return bResultsOpened; }
+	/** What the driver drives with now, for the hints' words. */
+	EOsdsDriveDevice GetDriveDevice() const;
+	/** Under a new place's name: how to go, and how to go elsewhere, for this device. */
+	FString GetDriveOffHint() const;
 	/** Add your car: the model files found, the cars already added. Problem: why the last try gave no car. */
 	void OpenAddCar(const FString& Problem = FString());
 	/** Which game car the new one drives like. */
@@ -235,6 +252,9 @@ protected:
 	/** Read the wheel into Raw and drive its force feedback from the last frame's telemetry. */
 	void UpdateWheel(FOsdsRawControls& Raw, float DeltaTime);
 	bool bWheelSeen = false;
+	/** A wheel is connected now, and where its rim was: a wheel takes the hints back from the pad only when it is used. */
+	bool bWheelNow = false;
+	double LastWheelRim = 0.0;
 	FOsdsVehicleSetup Setup;
 	FOsdsDriveTelemetry Telemetry;
 	FOsdsDriverCommand LastCommand;
@@ -242,6 +262,15 @@ protected:
 	EOsdsRumbleBackend RumbleBackend = EOsdsRumbleBackend::XInput;
 	uint64 RumbleHandles[4] = {0, 0, 0, 0};
 	bool bUsingGamepad = false;
+	/** The set-up's track. */
+	FString RaceTrackId;
+	/** The results menu, the finishers it shows, and whether this race's was opened. */
+	TWeakPtr<class SOsdsListMenu> ResultsList;
+	int32 ResultsFinished = -1;
+	bool bResultsOpened = false;
+	double ResultsStoppedS = 0.0;
+	bool IsResultsOpen() const;
+	void UpdateRaceResults(float DeltaTime);
 	bool bSoundOn = true;
 	bool bLightsOn = false;
 	bool bStatsShown = false;

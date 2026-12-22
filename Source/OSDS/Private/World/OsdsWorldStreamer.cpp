@@ -42,6 +42,7 @@
 #include "World/OsdsWorldTile.h"
 #include "World/OsdsGroundLots.h"
 #include "World/OsdsGroundUpscale.h"
+#include "World/OsdsStatePhotos.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsWorld, Log, All);
 
@@ -141,11 +142,11 @@ void AOsdsWorldStreamer::EndPlay(const EEndPlayReason::Type Reason)
 
 void AOsdsWorldStreamer::StartAt(double LonDeg, double LatDeg, const FString& InTitle)
 {
-	for (auto& Pair : Tiles)
-	{
-		if (Pair.Value) Pair.Value->Destroy();
-	}
+	for (auto& Pair : Tiles) if (Pair.Value) Pair.Value->Destroy();
 	Tiles.Reset();
+	OsdsStatePhotos::Leave();
+	PhotosWay = StartHeading = FVector2d::ZeroVector;
+	PhotosWantedAt = 0.0;
 	for (auto& Pair : FallbackGround) if (Pair.Value) Pair.Value->DestroyComponent();
 	FallbackGround.Reset();
 	LaunchedAt.Reset();
@@ -463,7 +464,7 @@ void AOsdsWorldStreamer::Launch(const FOsdsTileJobTicket& Ticket)
 		if (Skin.IsValid() && bLots)
 		{
 			const double Until = FPlatformTime::Seconds() + 3.0;
-			while (!OsdsGroundSkin::HasPicture(*Skin) && !OsdsGroundSkin::IsDone(*Skin) && !Box->bClosed && FPlatformTime::Seconds() < Until) FPlatformProcess::Sleep(0.02f);
+			while (!OsdsGroundSkin::HasPicture(*Skin) && OsdsGroundSkin::CanCome(*Skin) && !Box->bClosed && FPlatformTime::Seconds() < Until) FPlatformProcess::Sleep(0.02f);
 		}
 		if (Skin.IsValid() && (bLots || CVarRoofPhoto.GetValueOnAnyThread() != 0))
 		{
@@ -578,6 +579,7 @@ void AOsdsWorldStreamer::Launch(const FOsdsTileJobTicket& Ticket)
 						Job.Lot = Lot;
 						if (Result->Build.IsValid()) Job.Bays = Result->Build->ParkingRings;
 						Job.OnDrawn = [Weak = TWeakPtr<OsdsGroundSkin::FJob, ESPMode::ThreadSafe>(Skin)]() { if (const auto Held = Weak.Pin()) OsdsGroundSkin::Upscaled(*Held); };
+						Job.Wanted = [Weak = TWeakPtr<OsdsGroundSkin::FJob, ESPMode::ThreadSafe>(Skin)]() { const auto Held = Weak.Pin(); return !Held.IsValid() || OsdsGroundSkin::DrawnRank(*Held) < 4; };
 						Offer = [Job]() { OsdsGroundUpscale::FSource Copy = Job; OsdsGroundUpscale::Offer(MoveTemp(Copy)); };
 					}
 				}
@@ -586,15 +588,37 @@ void AOsdsWorldStreamer::Launch(const FOsdsTileJobTicket& Ticket)
 				// Whatever is better than what was drawn, here by now or still to come.
 				if (!bKept && Skin.IsValid() && Drawn < 2)
 				{
-					OsdsGroundSkin::WhenHere(Skin, Key, Base, BaseSize, Drawn, [Lot, LotPxM, Offer, Drawn](TArray<FColor>& Late, int32 LateSize)
+					OsdsGroundSkin::WhenHere(Skin, Key, Base, BaseSize, Drawn, [Lot, LotPxM, Offer, Drawn, Tile = Data.Id](TArray<FColor>& Late, int32 LateSize)
 					{
 						if (Lot.Num() > 0) OsdsGroundLots::FadeCars(Late, LateSize, Lot, LotPxM);
-						if (Drawn == 0 && Offer) Offer(); // this tile's first picture: only now is there something to sharpen
+						if (Drawn == 0 && Offer && !OsdsStatePhotos::Holds(Tile)) Offer(); // this tile's first picture: only now is there something to sharpen
 					});
 				}
 				if (!bKept && Drawn > 0 && Offer) Offer();
-				if (!bKept && Drawn == 0 && (!Skin.IsValid() || (OsdsGroundSkin::IsDone(*Skin) && !OsdsGroundSkin::HasPicture(*Skin))) && CVarPhoto16Sharp.GetValueOnAnyThread() > 0)
-					FOsdsNeuralDetail::Get().EnhanceAerial(Cached, Pixels, W, H);
+				// The place's own photograph, where it gives a sharper one away (OsdsStatePhotos), fades in over all of these. The
+				// sharpening does not wait for it (the graphics card is free only while the place loads) and never covers it. Asked
+				// for last: what is above sets the tile's rank and its place in the queue.
+				if (Skin.IsValid())
+				{
+					OsdsStatePhotos::FOffer Ask;
+					Ask.Tile = Data.Id;
+					Ask.Key = Key;
+					Ask.BaseFile = Cached;
+					Ask.Skin = Skin;
+					Ask.Lot = Lot;
+					if (Result->Build.IsValid()) Ask.Bays = Result->Build->ParkingRings;
+					Ask.SideM = TileSizeM;
+					OsdsStatePhotos::Offer(MoveTemp(Ask), Client->GetConfig());
+				}
+				if (!bKept && Drawn == 0 && (!Skin.IsValid() || OsdsGroundSkin::GoesWithout(*Skin)) && CVarPhoto16Sharp.GetValueOnAnyThread() > 0)
+				{
+					// Only over the basemap picture itself: a photograph that came meanwhile stays.
+					FOsdsNeuralDetail::Get().EnhanceAerial(Cached, Pixels, W, H, [Weak = TWeakPtr<OsdsGroundSkin::FJob, ESPMode::ThreadSafe>(Skin)]()
+					{
+						const auto Held = Weak.Pin();
+						return !Held.IsValid() || OsdsGroundSkin::DrawnRank(*Held) == 0;
+					});
+				}
 				if (!bKept)
 				{
 					UOsdsWorldResources::BuildMipChain(Pixels, W, H, true, Result->Photo16Mips);
@@ -700,6 +724,7 @@ void AOsdsWorldStreamer::RemoveTile(const FIntPoint& Tile)
 	{
 		// The tile's own zoom-16 photograph has no other user.
 		if (Resources) Resources->ForgetAerial(FString::Printf(TEXT("a16-%d-%d.jpg"), Tile.X, Tile.Y));
+		OsdsStatePhotos::Drop(Tile);
 		Actor->Destroy();
 	}
 }
@@ -900,6 +925,49 @@ void AOsdsWorldStreamer::UpdateNightLighting(float DeltaSeconds)
 	}
 }
 
+TArray<OsdsStatePhotos::FVisit> AOsdsWorldStreamer::WayAhead(const FVector& Focus, const FVector2d& FocusTile, double SpeedMps, const FVector2d& Ahead) const
+{
+	// Estimates: the loading screen's time left (Indianapolis took 31 s), a lap at 100 mph, a road at the start pick's 13 m/s,
+	// and three pictures' time of road.
+	constexpr double LoadingSeconds = 20.0, LapMps = 45.0, RoadMps = 13.0, AheadSeconds = 45.0;
+	const double StartsIn = bStartPending ? LoadingSeconds : 0.0;
+	const FVector2d Way = PhotosWay.IsNearlyZero() || (bStartPending && !StartHeading.IsNearlyZero()) ? StartHeading : PhotosWay;
+	if (const FOsdsTrack* Track = HeldTrackId.IsEmpty() ? nullptr : OsdsTracks::Find(HeldTrackId))
+	{
+		TArray<FVector2d> Course;
+		Course.Reserve(Track->CourseLonLat.Num());
+		for (const FVector2d& P : Track->CourseLonLat) Course.Add(OsdsGeo::LonLatToTile(P.X, P.Y));
+		const TArray<FVector2d> Lap = OsdsStatePhotos::LapAhead(Course, FocusTile, Way);
+		if (Lap.Num() > 0) return OsdsStatePhotos::Visits(Lap, FMath::Max(SpeedMps, LapMps) / Frame.TileSizeM, StartsIn);
+	}
+	// The tiles that are built anyway on the line ahead (one, for a car that stands).
+	const double Mps = FMath::Max(SpeedMps, RoadMps);
+	TArray<OsdsStatePhotos::FVisit> Out = OsdsStatePhotos::Visits({ FocusTile, SpeedMps > 2.0 ? Ahead : FocusTile + Way }, Mps / Frame.TileSizeM, StartsIn);
+	Out.RemoveAll([this](const OsdsStatePhotos::FVisit& V) { return !Manager.IsWanted(V.Tile, 0); });
+	// And the road itself round its bends, as far as it is built: the way the drive robot would follow it.
+	const FIntPoint Here = Frame.TileAtWorldCm(Focus);
+	const AOsdsWorldTile* Tile = GetTile(Here);
+	if (!Tile || !Tile->GetBuild() || Way.IsNearlyZero()) return Out;
+	TArray<FOsdsStartTile> Built;
+	Built.Add({ Tile->GetActorLocation(), Tile->GetBuild() });
+	FOsdsStartPose Pose;
+	Pose.Tile = 0;
+	if (OsdsStartPick::JudgePastEdgeM(Built, Focus, FMath::RadiansToDegrees(FMath::Atan2(Way.Y, Way.X)), nullptr, &Pose.Ribbon) > 10.0 || Pose.Ribbon == INDEX_NONE) return Out;
+	for (const auto& Pair : Tiles) if (Pair.Key != Here && Pair.Value && Pair.Value->GetBuild()) Built.Add({ Pair.Value->GetActorLocation(), Pair.Value->GetBuild() });
+	const TArray<FOsdsRibbonStation>& St = Tile->GetBuild()->Roads.Ribbons[Pose.Ribbon].St;
+	const FVector2d At = FVector2d(Focus.X - Tile->GetActorLocation().X, Focus.Y - Tile->GetActorLocation().Y) / 100.0;
+	Pose.Station = 0;
+	for (int32 i = 1; i < St.Num(); ++i) if (FVector2d::DistSquared(St[i].C, At) < FVector2d::DistSquared(St[Pose.Station].C, At)) Pose.Station = i;
+	Pose.Dir = FVector2d::DotProduct(St[Pose.Station].T, Way) < 0.0 ? -1 : 1;
+	TArray<FVector2d> Road;
+	for (const OsdsStartPick::FRouteSample& P : OsdsStartPick::RouteSamples(Built, Pose, FMath::Min(Mps * AheadSeconds, 5.0 * Frame.TileSizeM), 40.0))
+	{
+		Road.Add(Frame.WorldCmToTileCoord(FVector2d(P.LaneCm.X, P.LaneCm.Y)));
+	}
+	Out.Append(OsdsStatePhotos::Visits(Road, Mps / Frame.TileSizeM, StartsIn));
+	return Out;
+}
+
 void AOsdsWorldStreamer::TickStreaming(float DeltaSeconds)
 {
 	if (!bStarted || !Frame.IsValid() || !Inbox.IsValid())
@@ -928,6 +996,7 @@ void AOsdsWorldStreamer::TickStreaming(float DeltaSeconds)
 	Manager.SetFocus(FocusTile, Ahead);
 	// A standing car is about to drive the way it faces.
 	OsdsGroundUpscale::SetFocus(FocusTile, SpeedCm > 1.0 ? Ahead : FocusTile + 2.0 * StartHeading);
+	OsdsStatePhotos::SetFocus(FocusTile);
 
 	// The ground photographs are asked for before the tiles are built, those ahead of the car first.
 	if (bUseHelper && Atlas.IsValid() && Atlas->GetConfig().IsConfigured())
@@ -940,6 +1009,13 @@ void AOsdsWorldStreamer::TickStreaming(float DeltaSeconds)
 			TArray<FIntPoint> Photos = OsdsGroundSkin::Around(FocusTile, Ahead);
 			for (const FIntPoint& Tile : Manager.GetHeld()) Photos.AddUnique(Tile);
 			OsdsGroundSkin::Want(Photos, Atlas->GetConfig().CacheDir);
+		}
+		// The states' own take their servers 10 to 18 s each: along the whole way the car is about to drive, once a second.
+		if (SpeedCm > 200.0) PhotosWay = FVector2d(Velocity.X, Velocity.Y) / SpeedCm;
+		if (const double Clock = FPlatformTime::Seconds(); OsdsStatePhotos::IsOn() && Clock >= PhotosWantedAt)
+		{
+			PhotosWantedAt = Clock + 1.0;
+			OsdsStatePhotos::Want(WayAhead(Focus, FocusTile, SpeedCm * 0.01, Ahead), Atlas->GetConfig());
 		}
 	}
 
@@ -1034,6 +1110,26 @@ void AOsdsWorldStreamer::TickStreaming(float DeltaSeconds)
 		Tile->Install(Result->Build.ToSharedRef(), Resources, Aerial, true, Photo16);
 		if (!bStartPending) Tile->DropRoadTops();
 		Tiles.Add(TileId, Tile);
+		// The finished roads against the finished tiles beside this one, however each was built (#290).
+		for (const FIntPoint Step : { FIntPoint(1, 0), FIntPoint(-1, 0), FIntPoint(0, 1), FIntPoint(0, -1) })
+		{
+			const AOsdsWorldTile* Beside = GetTile(TileId + Step);
+			if (!Beside || !Beside->GetBuild()) continue;
+			const FOsdsBorderCheck Seam = OsdsTileBuilder::CheckBorder(B, *Beside->GetBuild());
+			if (Seam.Ends.Met + Seam.Alone + Seam.Over == 0) continue;
+			const FString Line = FString::Printf(TEXT("Tile %s seams with %s: %d roads meet, worst step %.1f cm at (%.0f, %.0f) m, width %.2f m apart; %d road ends with no road across and %d edges of roads along it, worst %.1f cm at (%.0f, %.0f) m"),
+				*OsdsTileName(TileId), *OsdsTileName(TileId + Step), Seam.Ends.Met, Seam.Ends.WorstStepM * 100.0, Seam.Ends.WorstP.X, Seam.Ends.WorstP.Y, Seam.Ends.WorstWidthM,
+				Seam.Alone, Seam.Over, Seam.WorstLooseM * 100.0, Seam.WorstLooseP.X, Seam.WorstLooseP.Y);
+			// The road docs' limit (paved_joins, max_step_m): no step over 2 cm.
+			if (Seam.WorstM() > 0.02)
+			{
+				UE_LOG(LogOsdsWorld, Warning, TEXT("%s"), *Line);
+			}
+			else
+			{
+				UE_LOG(LogOsdsWorld, Display, TEXT("%s"), *Line);
+			}
+		}
 		if (B.Buildings > 0)
 		{
 			for (int32 DY = -1; DY <= 1; ++DY)

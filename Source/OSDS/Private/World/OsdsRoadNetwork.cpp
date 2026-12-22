@@ -3,19 +3,23 @@
 #include "World/OsdsRoadNetwork.h"
 
 #include "World/OsdsGeo.h"
+#include "World/OsdsSeamWeb.h"
 #include "World/OsdsTileBuilder.h"
 #include "OsdsStreetFronts.h"
 #include "World/OsdsTileData.h"
 #include "World/OsdsTracks.h"
+#include "World/OsdsTransitions.h"
 
 #include <limits>
 
 namespace
 {
-	constexpr double PitUnderTrackM = 0.02;  // a pit lane on the racing surface lies this far under it (estimate)
 	constexpr double LapShareMin = 0.5;      // a raceway ribbon with less of itself on the oval's loop is not the lap (estimate)
 	constexpr double LapStrayM = 2.5;        // ... nor one whose line is on average further than this from the mapped line (estimate)
-	constexpr double VenueClearM = 0.5;      // a street's edge closer than this to an oval's racing surface is cut (estimate)
+	// A street is cut at an oval's surface (paved_joins venue_clear_m). With the Seam Web it runs on until both its edges are
+	// this far under the lap's bottom edge, which cuts it there. The lap that is drawn can lie 0.8 m off the curated
+	// edge this is measured from (Daytona, OsdsTracks::ApronAt); 0.4 m more (estimate).
+	constexpr double VenueUnderM = 1.2;
 	constexpr double VenueBridgeM = 30.0;    // ... but not on a bridge over the track, nor this far along its approaches (estimate)
 	constexpr double MergeM = 2.0;            // endpoint tolerance when chaining (road-grade.mjs MERGE)
 	constexpr double JoinLevelM = 3.0;        // roads more than this apart in height cross, they do not join
@@ -470,6 +474,16 @@ namespace
 		return P;
 	}
 
+	/**
+	 * The point L metres along the tile edge from an end on it, in the edge's own direction (+X or +Y). The tiles on both
+	 * sides get the same points from the same end and width, whichever way their roads run into the edge.
+	 */
+	FVector2d AlongSeam(const FVector2d& End, double L, double Side)
+	{
+		const bool bAcrossX = End.X <= BoundaryEps || End.X >= Side - BoundaryEps;
+		return OntoSeam(End + (bAcrossX ? FVector2d(0.0, L) : FVector2d(L, 0.0)), End, Side);
+	}
+
 	void FillGaps(TArray<uint8>& Run, int32 Gap)
 	{
 		int32 Last = -1;
@@ -616,7 +630,11 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 	Bins.Reset();
 	NumContractedEnds = 0;
 	NumVenueCuts = 0;
-	bOvalRules = OsdsTracks::OvalRulesOn();
+	// With the Seam Web a banked oval is one ground: the web cuts what yields at the lap's edge, so it lies at the oval's
+	// own height, not under it, and the first version's lip has nothing to stand on.
+	const bool bWeb = OsdsSeamWeb::Enabled();
+	bOneGround = OsdsSeamWeb::TracksOn();
+	bOvalRules = OsdsTracks::OvalRulesOn() || bOneGround;
 	TileSizeM = InTileSizeM;
 	const double Side = TileSizeM;
 
@@ -933,7 +951,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 		if (Venue && Venue->Track && !OsdsTracks::IsRacewayClass(Pieces[Parts[0].Piece].Class))
 		{
 			const double VenueHalf = 0.5 * FMath::Max(Venue->Track->WidthM, 1.0);
-			const double Reach = MaxHalf + OsdsRoadSection::GutterM + VenueClearM;
+			const double Clear = OsdsRoadSection::GutterM + OsdsTransitions::PavedJoins().VenueClearM;
 			auto OnTrack = [&](double At)
 			{
 				for (const FPart& Part : Parts)
@@ -944,14 +962,27 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 				FVector2d P, Dir;
 				ChainPoint(V, At, P, Dir);
 				const double In = OsdsTracks::InFromBottomEdge(*Venue, P);
-				return In < Reach && In > -2.0 * VenueHalf - Reach;
+				// The ribbon ends square to its own line, not to the lap, so its corners decide where it ends.
+				const FVector2d Across = FVector2d(-Dir.Y, Dir.X) * MaxHalf;
+				const double InA = OsdsTracks::InFromBottomEdge(*Venue, P + Across), InB = OsdsTracks::InFromBottomEdge(*Venue, P - Across);
+				const double Nearest = FMath::Min3(In, InA, InB), Farthest = FMath::Max3(In, InA, InB); // to the bottom edge, from the infield
+				// Past the middle of the track: until the last corner is clear of the top edge.
+				if (In < -VenueHalf) return Farthest > -2.0 * VenueHalf - Clear;
+				// With the Seam Web a street that comes in at an angle runs on until its last corner is under the lap too (cut
+				// by its centre line, a 7 m street 30 degrees off left 1.3 m of raw ground). Without it the first corner stops it.
+				return bOneGround ? Farthest < -VenueUnderM : Nearest < Clear;
 			};
 			TArray<double> Cuts;
 			bool bWas = OnTrack(0.0);
 			for (double At = 1.0; At < Total; At += 1.0)
 			{
 				const bool bIs = OnTrack(At);
-				if (bIs != bWas) Cuts.Add(At - 0.5);
+				if (bIs != bWas)
+				{
+					double Lo = At - 1.0, Hi = At;
+					for (int32 It = 0; It < 7; ++It) { const double M = 0.5 * (Lo + Hi); (OnTrack(M) == bWas ? Lo : Hi) = M; }
+					Cuts.Add(0.5 * (Lo + Hi));
+				}
 				bWas = bIs;
 			}
 			for (const double C : Cuts) Splits.Add(C);
@@ -1034,6 +1065,9 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 				FVector2d T = FMath::Lerp(RawT[k], D.GetSafeNormal(), EndW).GetSafeNormal();
 				St.T = T.IsNearlyZero() ? RawT[k] : T;
 			}
+			// At a tile's edge the road is as wide as its own row says: averaged over the taper, a change of width a few
+			// metres in gave the edge another width from each side (#290).
+			const bool bFromSeam = OnBoundary(FVector2d(RawX[0], RawY[0]), Side), bToSeam = OnBoundary(FVector2d(RawX[Count], RawY[Count]), Side);
 			for (int32 k = 0; k <= Count; ++k)
 			{
 				FOsdsRibbonStation& St = Ribbon.St[k];
@@ -1041,13 +1075,15 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 				Zs[k] = Tile.HeightAtUnit(St.C / Side);
 				W[k] = 1.0;
 				// The part this station lies on: width (tapered at joints) and one-way direction.
-				double SumW = 0.0, SumL = 0.0;
+				double SumW = 0.0, SumL = 0.0, TaperM = WidthTaperM;
+				if (bFromSeam) TaperM = FMath::Min(TaperM, S[k] - S0);
+				if (bToSeam) TaperM = FMath::Min(TaperM, S1 - S[k]);
 				const FPart* Own = &Parts[0];
 				for (const FPart& Part : Parts)
 				{
 					const FPiece& P = Pieces[Part.Piece];
-					const double Overlap = FMath::Min(St.S + WidthTaperM, Part.Offset + P.Length) - FMath::Max(St.S - WidthTaperM, Part.Offset);
-					if (Overlap > 0.0) { SumW += Overlap * P.WidthM; SumL += Overlap; }
+					const double Overlap = FMath::Min(St.S + TaperM, Part.Offset + P.Length) - FMath::Max(St.S - TaperM, Part.Offset);
+					if (Overlap > 1e-6) { SumW += Overlap * P.WidthM; SumL += Overlap; }
 					if (St.S >= Part.Offset - 1e-6 && St.S <= Part.Offset + P.Length + 1e-6) Own = &Part;
 				}
 				St.HalfW = 0.5 * (SumL > 0.0 ? SumW / SumL : Pieces[Own->Piece].WidthM);
@@ -1318,7 +1354,10 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 				double Pin = TNumericLimits<double>::Lowest();
 				for (double L = -St.HalfW; L <= St.HalfW + 1e-6; L += 0.5)
 				{
-					Pin = FMath::Max(Pin, Tile.HeightAtUnit(OntoSeam(St.C + St.R * L, St.C, Side) / Side) + BankE * L + CrownE * FMath::Abs(L));
+					// Along the tile's edge, not along this tile's own section: at a bend on the edge the two tiles' sections
+					// point different ways and read other ground (#290). A banked track keeps its section: its low side is a side of it.
+					const FVector2d On = FMath::Abs(BankE) > 1e-6 ? OntoSeam(St.C + St.R * L, St.C, Side) : AlongSeam(St.C, L, Side);
+					Pin = FMath::Max(Pin, Tile.HeightAtUnit(On / Side) + BankE * L + CrownE * FMath::Abs(L));
 				}
 				Pin += OsdsRoadSection::RuralShoulderDropM + SeamClearM;
 				OutDelta = Pin - St.Z;
@@ -1334,10 +1373,12 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 				const FOsdsRibbonStation& EndSt = End == 0 ? Ribbon.St[0] : Ribbon.St[Count];
 				const double Orient = FVector2d::DotProduct(EndSt.T, Contract[End]->T) >= 0.0 ? 1.0 : -1.0;
 				const FVector2d Target = Contract[End]->T * Orient;
+				// Never as far as the ribbon's other end: that one may lie on another tile's edge (a stub across a corner).
+				const double BlendM = FMath::Min(ContractBlendM, S1 - S0);
 				for (int32 k = 0; k <= Count; ++k)
 				{
 					const double D = End == 0 ? S[k] - S0 : S1 - S[k];
-					const double Wc = Smooth01(1.0 - D / ContractBlendM);
+					const double Wc = Smooth01(1.0 - D / BlendM);
 					if (Wc <= 0.0) continue;
 					FOsdsRibbonStation& St = Ribbon.St[k];
 					St.T = FMath::Lerp(St.T, Target, Wc).GetSafeNormal();
@@ -1589,7 +1630,9 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 				const double Clear = OsdsRoadSection::RuralShoulderDropM + SeamClearM;
 				for (double L = -EndSt.HalfW; L <= EndSt.HalfW + 1e-6; L += 0.5)
 				{
-					Short = FMath::Max(Short, Tile.HeightAtUnit(OntoSeam(EndSt.C + EndSt.R * L, EndSt.C, Side) / Side) + Clear - EndSt.Height(L));
+					// The points of EndLift's pin: others would lift one tile's end and not the other's.
+					const FVector2d On = FMath::Abs(EndSt.E) > 1e-6 ? OntoSeam(EndSt.C + EndSt.R * L, EndSt.C, Side) : AlongSeam(EndSt.C, L, Side);
+					Short = FMath::Max(Short, Tile.HeightAtUnit(On / Side) + Clear - EndSt.Height(L));
 				}
 				if (Short <= 1e-4) continue;
 				const double EndSpan = End == 0 ? Span0 : Span1;
@@ -1727,6 +1770,10 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 			{
 				const bool bCornerEnd = End == 0 ? Span > 0 : Span + 2 < Splits.Num();
 				if (!bCornerEnd) continue;
+				// Not where it was cut at an oval: the cut is already where the last corner belongs. Run on, a 7 m street
+				// lay 3.5 m farther under the lap (and, without the Seam Web, an angled one's corner 0.5 m on it).
+				const int32 Beside = End == 0 ? Span - 1 : Span + 1;
+				if (SpanOnTrack.IsValidIndex(Beside) && SpanOnTrack[Beside]) continue;
 				FOsdsRibbonStation Ext = End == 0 ? Ribbon.St[0] : Ribbon.St.Last();
 				const double Run = Ext.HalfW;
 				Ext.C += Ext.T * (End == 0 ? -Run : Run);
@@ -1837,6 +1884,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 						{
 							if (!OvalTakeAt(Ribbon, P, Z, W)) continue;
 							St.Column(c) = FMath::Lerp(St.Column(c), Z, W);
+							Ribbon.bOnOval |= W >= 0.999;
 							bChanged = true;
 							continue;
 						}
@@ -1871,6 +1919,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 					const FVector2d P = St.C + St.R * (FOsdsRibbonStation::ColumnOffset(c) * St.HalfW);
 					if (!OvalTakeAt(Ribbon, P, Z, W)) continue;
 					St.Column(c) = FMath::Lerp(St.Column(c), Z, FMath::Min(W, 1.0));
+					Ribbon.bOnOval |= W >= 0.999;
 					bChanged = true;
 				}
 				if (!bChanged) continue;
@@ -2056,10 +2105,10 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 					};
 					if (FindCarriagewayAtHeight(P, Hit, r, 0.0, MIN_int32, St.Column(c), JoinLevelM, DeckLimit, HeightAt))
 					{
-						// A pit lane snapped onto the racing surface stays just under it (PitUnderTrackM): snapped level
+						// A pit lane snapped onto the racing surface stays just under it (paved_joins yield_under_m): snapped level
 						// with it, the two coplanar surfaces flickered again (Codex review, 2026-12-21).
 						const bool bUnder = Ribbon.bYieldsToOval && Ribbons.IsValidIndex(Hit.Ribbon) && Ribbons[Hit.Ribbon].bTrack && !Ribbons[Hit.Ribbon].bYieldsToOval;
-						Snap[c][i] = Hit.Height - (bUnder ? PitUnderTrackM : 0.0); Snapped[c][i] = true;
+						Snap[c][i] = Hit.Height - (bUnder && !bOneGround ? OsdsTransitions::PavedJoins().YieldUnderM : 0.0); Snapped[c][i] = true;
 						SnapRibbon[c] = Hit.Ribbon;
 						bAny = true;
 					}
@@ -2156,7 +2205,11 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 					const double Shift = TotalWeight > 0.0 ? WeightedShift / TotalWeight * MaxWeight * Protect : 0.0;
 					for (int32 c = 0; c < 5; ++c)
 					{
-						St.Column(c) += ColWeight[c] > 0.0 ? ColBest[c] * ColWeight[c] * Protect : Shift;
+						// With the Seam Web the two run into each other. A column that came within its own fade dropped from
+						// the others' whole shift to almost none in one 0.5 m station: 11 cm on the outer wheel line of a
+						// ramp's merge, 15 m before that column met the motorway, felt as the merge's 2.3 cm in 10 cm.
+						if (bWeb) St.Column(c) += ColBest[c] * ColWeight[c] * Protect + (MaxWeight > 0.0 ? Shift * (1.0 - ColWeight[c] / MaxWeight) : 0.0);
+						else St.Column(c) += ColWeight[c] > 0.0 ? ColBest[c] * ColWeight[c] * Protect : Shift;
 					}
 					St.Z += St.HC - Own[2][i]; // Z is the centre column's height
 					if (Protect >= 0.999)
@@ -2195,6 +2248,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 				}
 			}
 		}
+		TakeOvalAgain(Ribbons[r]);
 		AddToBins(r);
 	}
 
@@ -2544,15 +2598,38 @@ bool FOsdsRoadNetwork::OvalTakeAt(const FOsdsRibbon& Ribbon, const FVector2d& P,
 	if (Ribbon.bTrack)
 	{
 		// A racing ribbon takes the one surface, easing back to its own height past the oval's edge. One that
-		// yields (a pit lane or connector, a road course) lies PitUnderTrackM under it on the racing surface:
+		// yields (a pit lane or connector, a road course) lies yield_under_m under it on the racing surface:
 		// the same plane twice flickered, and its quads showed through the lap's edge as a jagged grey slab.
 		if (!OsdsTracks::SurfaceAt(*OvalFrame, *OvalSurface, P, OutZ, OutWeight)) return false;
-		if (Ribbon.bYieldsToOval && OsdsTracks::InFromBottomEdge(*OvalFrame, P) < 0.0) OutZ -= PitUnderTrackM;
+		// With the Seam Web it is cut at the lap's edge instead and meets it level.
+		if (Ribbon.bYieldsToOval && !bOneGround && OsdsTracks::InFromBottomEdge(*OvalFrame, P) < 0.0) OutZ -= OsdsTransitions::PavedJoins().YieldUnderM;
 		OutWeight = FMath::Min(OutWeight, 1.0);
 		return true;
 	}
 	// A street, service or access way beside the oval lies on the apron's ground, as the pit lane does.
 	return OsdsTracks::ApronAt(*OvalFrame, *OvalSurface, P, OutZ, OutWeight) && OutWeight > 0.0;
+}
+
+void FOsdsRoadNetwork::TakeOvalAgain(FOsdsRibbon& Ribbon) const
+{
+	if (!bOneGround || !Ribbon.bOnOval) return;
+	// The joins fit a ribbon to another's triangles and to its edge, and ease that along the ribbon: a pit road on the
+	// oval's surface left it by the chords' few centimetres and more. Where the oval owns the height it has the last word.
+	for (FOsdsRibbonStation& St : Ribbon.St)
+	{
+		if (St.bBridge) continue;
+		bool bChanged = false;
+		for (int32 c = 0; c < 5; ++c)
+		{
+			double Z = 0.0, W = 0.0;
+			if (!OvalTakeAt(Ribbon, St.C + St.R * (FOsdsRibbonStation::ColumnOffset(c) * St.HalfW), Z, W) || W <= 0.9) continue;
+			St.Column(c) = FMath::Lerp(St.Column(c), Z, Smooth01((W - 0.9) / 0.1));
+			bChanged = true;
+		}
+		if (!bChanged) continue;
+		St.Z = St.HC;
+		if (St.HalfW > 0.01) St.E = (St.HL - St.HR) / (2.0 * St.HalfW);
+	}
 }
 
 double FOsdsRoadNetwork::LowestSurface(int32 RibbonIndex, int32 I) const
@@ -2604,6 +2681,33 @@ void FOsdsRoadNetwork::CollectSeamEnds(TArray<FOsdsSeamEnd>& Out) const
 			Out.Add(Seam);
 		}
 	}
+}
+
+FOsdsSeamCheck FOsdsRoadNetwork::CheckSeams(const TArray<FOsdsSeamEnd>& Own, const TArray<FOsdsSeamEnd>& Neighbour)
+{
+	FOsdsSeamCheck Out;
+	TBitArray<> Used(false, Own.Num());
+	for (const FOsdsSeamEnd& N : Neighbour)
+	{
+		// The contract's own rule for the same road: within 1.5 m and roughly one direction.
+		int32 Best = INDEX_NONE;
+		double BestM = 1.5;
+		for (int32 k = 0; k < Own.Num(); ++k)
+		{
+			const double D = FVector2d::Distance(Own[k].P, N.P);
+			if (!Used[k] && D < BestM && FMath::Abs(FVector2d::DotProduct(Own[k].T, N.T)) > 0.7) { Best = k; BestM = D; }
+		}
+		if (Best == INDEX_NONE) { Out.AloneNeighbour.Add(N); continue; }
+		Used[Best] = true;
+		++Out.Met;
+		const FOsdsSeamEnd& O = Own[Best];
+		const bool bSame = FVector2d::DotProduct(O.T, N.T) >= 0.0;
+		const double Step = FMath::Max3(FMath::Abs(O.HC - N.HC), FMath::Abs(O.HL - (bSame ? N.HL : N.HR)), FMath::Abs(O.HR - (bSame ? N.HR : N.HL)));
+		Out.WorstWidthM = FMath::Max(Out.WorstWidthM, 2.0 * FMath::Abs(O.HalfW - N.HalfW));
+		if (Step > Out.WorstStepM) { Out.WorstStepM = Step; Out.WorstP = O.P; }
+	}
+	for (int32 k = 0; k < Own.Num(); ++k) if (!Used[k]) Out.AloneOwn.Add(Own[k]);
+	return Out;
 }
 
 int32 FOsdsRoadNetwork::NumStations() const

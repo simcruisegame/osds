@@ -102,16 +102,30 @@ public:
 	virtual TStatId GetStatId() const override;
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
 
-	/** Starts a race at the track the player is at (the nearest start/finish line within reach): false and why not, when none. */
-	bool StartRace(int32 Level, FString* OutWhyNot = nullptr);
+	/** Starts a race at the track the player is at (the nearest start/finish line within reach): false and why not, when none.
+	 *  InQuickId: a quick race (OsdsQuickRace), whose laps, field and stages replace the player's choices for this race only. */
+	bool StartRace(int32 Level, FString* OutWhyNot = nullptr, const FString& InQuickId = FString());
 	/** Ends the race: the race cars go. */
 	void EndRace();
+	/** A race at this track (the chosen one, OsdsTracks::Chosen) as soon as the player's car stands on it. Off again when another place is chosen first. */
+	void AskRace(const FString& AtTrackId, int32 InLevel, const FString& InQuickId = FString());
+	bool IsRaceAsked() const { return !AskedTrackId.IsEmpty(); }
 
 	EOsdsRacePhase GetPhase() const { return Phase; }
 	bool IsOn() const { return Phase != EOsdsRacePhase::Off; }
 	int32 GetLevel() const { return Level; }
+	/** The quick race this race is, kept after it ends ("Race again" is the same race); empty for a race of the player's own. */
+	const FString& GetQuickId() const { return QuickId; }
+	/** How often this race's cars were put back on the track: standing still, and off it. */
+	void GetCarResets(int32& OutStuck, int32& OutOff) const { OutStuck = StuckResets; OutOff = OffResets; }
 	int32 GetLaps() const { return RaceLaps; }
 	const FString& GetTrackName() const { return TrackName; }
+	const FString& GetTrackId() const { return TrackId; }
+	bool IsOval() const { return TrackKind == EOsdsTrackKind::Oval; }
+	/** Where the player started (1 the pole), 0 with no race. */
+	int32 GetPlayerGridPlace() const;
+	/** osds.Race.ResultsStay: the results stay until the player chooses (else 30 s, as before 4.3). Never for the bot's drives. */
+	bool DoResultsStay() const;
 	/** The start of this race (standing or rolling, the pace speed, the restart zone). */
 	const FOsdsStartPlan& GetStartPlan() const { return StartPlan; }
 	/** A rolling start's phase (read while GetPhase() is Pacing). */
@@ -146,8 +160,8 @@ public:
 	bool IsDrivingPlayer() const;
 	/** The player's time penalties (s): race control's (a jump start, passing under yellow, a black flag served as time) and track limits. */
 	double GetPenaltyS() const;
-	/** The player's track limits offences so far (the third is the black and white flag). */
-	int32 GetTrackLimitStrikes() const;
+	/** The part of GetPenaltyS that track limits gave (s): none for the first three offences. */
+	double GetTrackLimitPenaltyS() const;
 	/** The Recover button in a race: the player's car goes back where it is along the track, at the inside edge, stopped and
 	 *  facing the race's way, once there is a gap (FOsdsSafeReset: at most 8 s; the player is told). It tells the player's
 	 *  controller when the car is down (OnCarPlaced). False when there is no race or the ground there is not loaded.
@@ -185,6 +199,9 @@ public:
 	static FOsdsRaceLength LengthAt(const FOsdsTrack& Track, const FString& CarId);
 
 private:
+	/** The tests put cars on a small made-up lap and step the reset (OsdsRaceResetTests.cpp). */
+	friend struct FOsdsRaceResetTestAccess;
+
 	struct FRacer
 	{
 		TWeakObjectPtr<AOsdsVehicle> Car;
@@ -213,9 +230,13 @@ private:
 		bool bVirtual = false;
 		double LastZCm = 0.0;
 		double StuckS = 0.0, OffS = 0.0;
+		/** Past the track's edge for this long (s): what race control goes by. OffS counts a car on its side too, for the reset. */
+		double PastEdgeS = 0.0;
 		/** How long it has waited for a gap to be put back in (s), and the time since it was (s), < 0 once it is up to speed. */
 		double ResetWaitS = 0.0, RejoinS = -1.0;
 		double LaneM = 0.0;
+		/** The car it is running up to (its StartIndex): once that is behind, a pass (the log's count). */
+		int32 Chased = INDEX_NONE;
 		/** The wake it drives in and the push from the car behind (0..1), and its air from them (OsdsSlipstream.h). */
 		double WakeNow = 0.0, PushNow = 0.0;
 		FOsdsAeroShare Air;
@@ -277,6 +298,9 @@ private:
 	void ClearMessages() const;
 	/** "the blue 12", or "the pace car": what the player follows in the line. */
 	FString FollowName() const;
+	/** A race car stuck or off the track: its timers this frame, its wait for a gap, and the car put back on the track.
+	 *  LineOff: the line's distance left of the track's centre here (m); bHeld: a car close ahead holds it up. */
+	void StepRaceCarReset(FRacer& R, double LineOff, bool bHeld, float Dt);
 	/** The other cars and the pace car, for a reset of R's car. */
 	TArray<FOsdsResetCar> ResetCars(const FRacer& R) const;
 	/** The track's inside edge, a car's half width in: metres left of its centre (the infield's side: left on a lap run anticlockwise). */
@@ -310,6 +334,19 @@ private:
 	int32 RaceLaps = 3;
 	int32 AutoStartLevel = 0;
 	double AutoStartReadyS = 0.0;
+	/** The race asked for from a menu, its level, and how long the player's car has stood ready (s). */
+	FString AskedTrackId;
+	int32 AskedLevel = 3;
+	FString AskedQuickId;
+	/** The quick race's car has been given (once: a car that cannot load does not loop). */
+	bool bQuickCarGiven = false;
+	FString QuickId;
+	/** The race cars against the player in this race. */
+	int32 FieldCars = 5;
+	int32 StuckResets = 0, OffResets = 0;
+	/** Puts the player in the quick race's car; false while it still loads. */
+	bool GiveQuickCar();
+	double AskedReadyS = 0.0;
 	FString TrackId, TrackName;
 	double OriginLon = 0.0, OriginLat = 0.0, Kx = 1.0, Ky = 1.0;
 	double WidthM = 12.0;
@@ -333,6 +370,8 @@ private:
 	FOsdsRaceLength Length;
 	FOsdsStartPlan RestartPlan;
 	double PlayerStoppedS = 0.0;
+	/** Passes on the track by the race cars since the start (RACE PASS lines). */
+	int32 AiPasses = 0;
 	FOsdsSafeReset PlayerReset;
 	/** The restart under way (the one-to-go lap's roll has been set up). */
 	bool bRestartSet = false;

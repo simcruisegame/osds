@@ -5,7 +5,8 @@
 
 --rekey is right only when nothing but the start moved along the same straight: the start is in the key, but the
 heights are fitted from the ground, the loop, the width and the banking (OsdsTracks::FitSurface), and the start only
-says which straight is the front one. It refuses a track whose front and back banking differ.
+says which straight is the front one. It refuses a track whose front and back banking differ: give that one a
+"bank_at" (curate.py, BANK_AT) where the start was, and its key does not change at all.
 
 A row whose key does not match is ignored by the game: run OSDS.Network.Tracks.BakeSurfaces after any change to a
 banked track's width, banking, loop or start.
@@ -20,7 +21,8 @@ def width(t):
 
 
 def key(t, version):
-    text = (f"v{version}|{width(t):.3f}|{t['bank_turn_deg']:.2f}|{t['bank_front_deg']:.2f}|{t['bank_back_deg']:.2f}|{t['start'][1]:.7f},{t['start'][0]:.7f}"
+    at = t.get('bank_at', t['start'])
+    text = (f"v{version}|{width(t):.3f}|{t['bank_turn_deg']:.2f}|{t['bank_front_deg']:.2f}|{t['bank_back_deg']:.2f}|{at[1]:.7f},{at[0]:.7f}"
             + ''.join(f'|{lon:.7f},{lat:.7f}' for lat, lon in t['loop'])
             + ''.join(f'|{d:.3f}' for d in t.get('bank_profile', {}).get('degrees', [])))
     return f"{zlib.crc32(text.encode('utf-32-le')):08x}"  # FCrc::StrCrc32: four bytes a character

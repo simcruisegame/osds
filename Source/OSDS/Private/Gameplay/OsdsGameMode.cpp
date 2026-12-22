@@ -39,9 +39,13 @@
 #include "Vehicle/OsdsVehicleMovementComponent.h"
 #include "Misc/App.h"
 #include "Presentation/OsdsCarAssets.h"
+#include "Presentation/OsdsCarMirror.h"
+#include "Presentation/OsdsCarClock.h"
+#include "Presentation/OsdsCarMaterialLibrary.h"
 #include "World/OsdsWorldTile.h"
 #include "World/OsdsBridges.h"
 #include "World/OsdsGuardRails.h"
+#include "World/OsdsHitch.h"
 #include "World/OsdsRegionalTerrain.h"
 #include "World/OsdsSignals.h"
 #include "World/OsdsStartPick.h"
@@ -726,6 +730,12 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 		bool bModelsReady = true;
 		if (bStartCarBuilt)
 		{
+			// Every material a car can need, now and not at the first car that needs it: in the editor build making one redraws
+			// the whole world (the first Model 3 in traffic made the mirror's and froze Daytona for 0.3 to 0.4 s, trace of 2026-12-21, #280).
+			for (const EOsdsCarMaster Master : { EOsdsCarMaster::Opaque, EOsdsCarMaster::Masked, EOsdsCarMaster::Glass, EOsdsCarMaster::Ghost }) OsdsCarMaterials::GetMaster(Master);
+			OsdsCarMirror::Get();
+			OsdsCarClock::Get();
+			OsdsCarScreen::Get();
 			const TArray<FString> Models = OsdsParkedCars::AllCarIds();
 			// Each model only once its worker-thread part is done: Get would otherwise wait for it on
 			// the game thread (the Miata: 29 s with the window not answering).
@@ -738,7 +748,7 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 					FPlatformTime::Seconds() - ModelStart, ModelError.IsEmpty() ? TEXT("") : *(TEXT(": ") + ModelError));
 				++PrebuiltModels;
 			}
-			bModelsReady = PrebuiltModels >= Models.Num();
+			bModelsReady = PrebuiltModels >= Models.Num() && OsdsParkedCars::ArePicturesReady();
 		}
 		else
 		{
@@ -820,6 +830,7 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 	// none passes, the nearest-road rule as before.
 	auto PickStart = [&](const FString& Name, double RadiusM) -> bool
 	{
+		OSDS_HITCH_SCOPE("start pick");
 		bStartByNearestRoad = false;
 		FString WhyNone;
 		const TArray<FOsdsStartPose> Picks = Stream->FindStartCandidates(Name, StartCm, RadiusM, PreferredYaw, &WhyNone);
@@ -1036,10 +1047,16 @@ APawn* AOsdsGameMode::SpawnVehicleAt(AController* Player, const FVector& GroundC
 		{
 			return nullptr;
 		}
-		Vehicle->SetCarDefinition(Car);
-		Vehicle->FinishSpawning(Vehicle->BodyTransformForGroundPose(GroundCm + FVector(0.0, 0.0, SpawnLiftCm),
-			static_cast<float>(Heading.Yaw), GroundNormal));
-		Vehicle->AttachCarModel();
+		{
+			OSDS_HITCH_SCOPE("car spawn");
+			Vehicle->SetCarDefinition(Car);
+			Vehicle->FinishSpawning(Vehicle->BodyTransformForGroundPose(GroundCm + FVector(0.0, 0.0, SpawnLiftCm),
+				static_cast<float>(Heading.Yaw), GroundNormal));
+		}
+		{
+			OSDS_HITCH_SCOPE("car model");
+			Vehicle->AttachCarModel();
+		}
 		Pawn = Vehicle;
 	}
 	else if (PawnClass)
@@ -1050,6 +1067,7 @@ APawn* AOsdsGameMode::SpawnVehicleAt(AController* Player, const FVector& GroundC
 	}
 	if (Pawn)
 	{
+		OSDS_HITCH_SCOPE("car possess");
 		Player->SetControlRotation(Heading);
 		Player->Possess(Pawn);
 		FinishRestartPlayer(Player, Heading);

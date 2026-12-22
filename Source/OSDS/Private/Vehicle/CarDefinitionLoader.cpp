@@ -689,6 +689,9 @@ bool FOsdsCarDefinitionLoader::ParseJson(const FString& JsonText, const FString&
 	OSDS_READ_NUMBER("tyre_vertical_stiffness_n_m", TireVerticalStiffnessNPerM);
 	OSDS_READ_NUMBER("front_brake_disc_kg", FrontBrakeDiscKg);
 	OSDS_READ_NUMBER("rear_brake_disc_kg", RearBrakeDiscKg);
+	OSDS_READ_NUMBER("brake_disc_heat_j_per_kg_k", BrakeDiscHeatJPerKgK);
+	OSDS_READ_NUMBER("front_brake_disc_area_m2", FrontBrakeDiscAreaM2);
+	OSDS_READ_NUMBER("rear_brake_disc_area_m2", RearBrakeDiscAreaM2);
 	OSDS_READ_NUMBER("brake_fade_start_c", BrakeFadeStartC);
 	OSDS_READ_NUMBER("brake_fade_end_c", BrakeFadeEndC);
 	OSDS_READ_NUMBER("brake_fade_floor", BrakeFadeFloor);
@@ -721,6 +724,7 @@ bool FOsdsCarDefinitionLoader::ParseJson(const FString& JsonText, const FString&
 	OSDS_READ_NUMBER("final_drive", FinalDriveRatio);
 	OSDS_READ_NUMBER("driveline_efficiency", DrivelineEfficiencyFraction);
 	OSDS_READ_NUMBER("shift_seconds", GearShiftDurationS);
+	OSDS_READ_BOOL("shift_under_power", bShiftUnderPower);
 	OSDS_READ_NUMBER("upshift_rpm", AutomaticUpshiftSpeedRpm);
 	OSDS_READ_NUMBER("upshift_min_omega", AutomaticUpshiftMinimumEngineSpeedRadPerSecond);
 	OSDS_READ_NUMBER("downshift_rpm", AutomaticDownshiftSpeedRpm);

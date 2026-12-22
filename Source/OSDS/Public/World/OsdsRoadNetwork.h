@@ -82,6 +82,12 @@ struct FOsdsRibbonSide
 	TArray<EOsdsRoadEdge> Edge;
 	TArray<float> SidewalkM;               // sidewalk width behind the curb (kerb stations)
 	TArray<uint8> Cut;                     // 1 where another carriageway crosses this side
+	/** A raised median begins at this side (OsdsMedians::Find; all empty where none does), per station: metres to the
+	 *  facing carriageway's paved edge (0: no median here), that edge's height and its ribbon. */
+	TArray<float> MedianM;
+	TArray<float> MedianFarH;
+	TArray<int32> MedianRibbon;
+	double MedianAt(int32 I) const { return MedianM.IsValidIndex(I) ? MedianM[I] : 0.0; }
 };
 
 struct FOsdsRibbon
@@ -103,6 +109,8 @@ struct FOsdsRibbon
 	/** On a banked oval, a raceway ribbon that is not the lap (a pit lane, a pit connector, a road course): the
 	 *  oval owns the racing surface, so this one lies just under it there. Only with osds.World.OvalRules. */
 	bool bYieldsToOval = false;
+	/** Some of it lies on a banked oval's ground (its racing surface or apron) and takes the oval's height there. */
+	bool bOnOval = false;
 	bool bStartOnBoundary = false;
 	bool bEndOnBoundary = false;
 	TArray<FOsdsRibbonStation> St;
@@ -178,6 +186,11 @@ namespace OsdsRoadSection
 	inline constexpr double TownEdgeDropM = 0.03;
 	inline constexpr double RuralShoulderM = 1.2;
 	inline constexpr double RuralShoulderDropM = 0.05;
+	/** From the carriageway's edge to the back of what is built beside it: the kerb's top, the paved edge or the gravel shoulder. */
+	inline constexpr double EdgeWidthM(EOsdsRoadEdge Edge)
+	{
+		return Edge == EOsdsRoadEdge::Kerb ? GutterM + CurbBatterM + CurbTopM : Edge == EOsdsRoadEdge::Rural ? RuralShoulderM : TownEdgeM;
+	}
 	inline constexpr double SkirtM = 0.3;            // outer skirt that hides the ground edge
 	inline constexpr double StationStepM = 2.0;
 
@@ -249,6 +262,16 @@ struct FOsdsSeamEnd
 	bool bHasGrade = false;
 };
 
+/** How a tile's road ends meet the ends its neighbours have on the shared edges (FOsdsRoadNetwork::CheckSeams). */
+struct FOsdsSeamCheck
+{
+	int32 Met = 0;                 // roads that meet
+	TArray<FOsdsSeamEnd> AloneOwn, AloneNeighbour; // ends with no road across
+	double WorstStepM = 0.0;       // the largest height difference at a middle or an edge
+	double WorstWidthM = 0.0;      // the largest difference of width
+	FVector2d WorstP = FVector2d::ZeroVector;
+};
+
 class OSDS_API FOsdsRoadNetwork
 {
 public:
@@ -257,6 +280,8 @@ public:
 
 	/** This tile's road ends on its edges, in its own metres. */
 	void CollectSeamEnds(TArray<FOsdsSeamEnd>& Out) const;
+	/** Two tiles' ends on their shared edges, both in one tile's metres. */
+	static FOsdsSeamCheck CheckSeams(const TArray<FOsdsSeamEnd>& Own, const TArray<FOsdsSeamEnd>& Neighbour);
 
 	TArray<FOsdsRibbon> Ribbons;
 	/** One line per bridge span the clearance rule lifted or de-decked in this build (also logged as "OSDS BRIDGE"). */
@@ -265,7 +290,8 @@ public:
 	double TileSizeM = 0.0;
 	int32 NumContractedEnds = 0;
 	int32 NumVenueCuts = 0;              // street spans cut off an oval's racing surface (the paved-join rule)
-	bool bOvalRules = false;             // osds.World.OvalRules when this network was built
+	bool bOvalRules = false;             // osds.World.OvalRules when this network was built, or bOneGround
+	bool bOneGround = false;             // the Seam Web resolves this Tile's tracks (osds.World.SeamWeb.Tracks): what yields is cut at the lap's edge
 
 	/**
 	 * The ribbon whose carriageway covers P (expanded by Margin), the highest
@@ -342,6 +368,9 @@ public:
 	static bool IsDrivableClass(const FString& Class);
 	static bool IsMajorClass(const FString& Class);
 
+	/** The banked oval this tile lies on, or null. Set wherever OvalApronAt answers true. */
+	const FOsdsTrackFrame* GetOvalFrame() const { return OvalFrame.Get(); }
+
 private:
 	bool FindCarriagewayAtHeight(const FVector2d& P, FOsdsRoadHit& OutHit, int32 ExcludeRibbon, double Margin, int32 MinRank,
 		double NearZ, double MaxDz, double MaxDzToDeck, TFunctionRef<TOptional<double>(const FOsdsRoadHit&)> HeightAt) const;
@@ -354,4 +383,6 @@ private:
 	TSharedPtr<const FOsdsTrackSurface> OvalSurface;
 	TMap<FIntPoint, TArray<TPair<int32, int32>>> Bins; // (ribbon, segment start)
 	void AddToBins(int32 RibbonIndex);
+	/** After its joins, put a ribbon back on the oval's one surface where it lies on it (bOneGround only). */
+	void TakeOvalAgain(FOsdsRibbon& Ribbon) const;
 };

@@ -59,12 +59,15 @@ struct OSDS_API FOsdsTrack
 	bool IsConcreteAt(double Lon, double Lat, double CurvaturePerM) const;
 	/** Years since the surface was laid, at Year (negative when not known). */
 	double SurfaceAgeYears(int32 Year) const { return RepaveYear > 0 ? FMath::Max(Year - RepaveYear, 0) + 0.5 : -1.0; }
-	/** The double yellow out-of-bounds line at the bottom of the banking ("out_of_bounds_line": NASCAR enforces it
-	 * at Daytona, Talladega and Atlanta only; elsewhere the bottom edge is a white line). */
-	bool bOutOfBoundsLine = false;
+	/** A double yellow line at the bottom of the banking ("out_of_bounds_line": "yellow"). NASCAR enforces the line at Daytona
+	 * and Talladega, where it is yellow, and at Atlanta, where it is white ("white"); elsewhere the bottom edge is white. */
+	bool bYellowInsideLine = false;
 	/** Banked: the oval's loop (lon, lat; counter-clockwise on the map) and its published banking. */
 	bool bBanked = false;
 	double BankTurnDeg = 0.0, BankFrontDeg = 0.0, BankBackDeg = 0.0;
+	/** The point (lon, lat) BankFrontDeg holds a quarter lap either side of ("bank_at"): the start/finish line unless the file names one. */
+	TOptional<FVector2d> BankFrontLonLat;
+	FVector2d BankFrontAt() const { return BankFrontLonLat.Get(FVector2d(StartLon, StartLat)); }
 	/**
 	 * Progressive banking: how much steeper the top of the racing surface is than its bottom (deg), in the
 	 * turns and on the straights ("bank_turn_range_deg" / "bank_straight_range_deg": [bottom, top]). The
@@ -112,6 +115,8 @@ struct OSDS_API FOsdsTrackFrame
 	FVector2d CentreM = FVector2d::ZeroVector;
 	/** Whether a tile-metre point lies within Reach of the loop's bounding box. */
 	FBox2d Bounds = FBox2d(ForceInit);
+	/** The loop's longest segment (m), so Nearest can step over stretches too far away to matter; 0: unknown, look at all. */
+	double MaxSegmentM = 0.0;
 
 	/** The nearest point of the loop: distance, outward normal and optional interpolated bank. */
 	bool Nearest(const FVector2d& P, double& OutDist, FVector2d& OutOut, double* OutBankDegrees = nullptr, int32* OutVertex = nullptr, double* OutT = nullptr) const;
@@ -220,11 +225,18 @@ namespace OsdsTracks
 	/**
 	 * On the oval's racing surface and inside its bottom edge (the apron and the pit lane beside it): the
 	 * surface's height there and how much the ground takes it (1 up to ApronGroundM inside the edge, easing
-	 * to 0 at SurfaceHoldM). The ground between an apron or pit ribbon and the racing ribbon, or in a gap
+	 * to 0 at apron_hold_m, paved_joins). The ground between an apron or pit ribbon and the racing ribbon, or in a gap
 	 * between ribbons, meets them with no dip or step.
 	 */
 	OSDS_API bool ApronAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& Surface, const FVector2d& P, double& OutZ, double& OutWeight);
 
+	/**
+	 * The source ground at P with the shelf laid in it (ShelfAt), GroundZ where it is not: level with the top edge outside the wall,
+	 * just under the banking for the last metres inside it. False (OutZ = GroundZ) elsewhere. The same from every tile.
+	 */
+	OSDS_API bool ShelfGroundAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& Surface, const FVector2d& P, double GroundZ, double& OutZ);
+	/** No point further than this from the loop line is on the shelf (m). */
+	OSDS_API double ShelfReachM(const FOsdsTrackFrame& Frame);
 	/** osds.World.OvalShelf: the ground outside an oval's top edge follows ShelfAt. */
 	OSDS_API bool OvalShelfOn();
 	/** Outside an oval's top edge: that edge's height straight in from P and how far past it P lies. From the bundled

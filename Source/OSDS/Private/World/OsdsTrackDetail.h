@@ -11,8 +11,8 @@ class FOsdsRoadNetwork;
  * What a race track has beyond its racing surface (the raceway ribbons of FOsdsRoadNetwork),
  * built by rule on every tile that holds raceway ribbons, from the track's data (OsdsTracks):
  *
- * - edge lines: white at both edges; at Daytona and Talladega the inside edge is the double
- *   yellow line that keeps cars off the apron;
+ * - edge lines: white at both edges; where the track's data says "yellow" (Daytona, Talladega) the
+ *   inside edge is the double yellow line that keeps cars off the apron;
  * - the start/finish line across the track at the curated start point;
  * - on an oval: the outside retaining wall with a SAFER barrier face (white steel tubes on foam,
  *   in front of the concrete) and a catch fence of posts and cables on top, wherever the

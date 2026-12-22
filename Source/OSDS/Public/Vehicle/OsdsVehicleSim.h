@@ -318,6 +318,9 @@ public:
 	 *  that has stability control (CarDefinition::bStabilityControlEnabled); the movement component sets it
 	 *  from osds.Assists.StabilityControl. */
 	bool bStabilityControlSwitch = true;
+	/** The automatic's selector: no change up past this gear (1 is first; 0 is D, every gear). For a bench's test
+	 *  driver, who holds a gear while he feeds the throttle; the game leaves it at 0. */
+	int32 AutomaticGearLimit = 0;
 	/** True while the automatic clutch works through a shift. */
 	bool IsAutoShifting() const { return AutoPhase != 0; }
 
@@ -344,6 +347,8 @@ public:
 	/** Tyre and brake heat on (the default). Initialize starts every wheel warm, as the measured car
 	 *  was; the game parks a new car at the air's temperature (SetWheelHeat). */
 	bool bTyreHeat = true;
+	/** One ground ray under each tyre's centre instead of the car file's three across the tread (a far race car, osds.Vehicle.FarRays 1). */
+	bool bCentreRayOnly = false;
 	void SetWheelHeat(const FOsdsWheelHeat& Heat);
 
 private:

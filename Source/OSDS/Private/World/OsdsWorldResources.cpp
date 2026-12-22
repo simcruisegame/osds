@@ -28,6 +28,7 @@
 #include "UObject/Package.h"
 #include "World/OsdsTileData.h"
 #include "World/OsdsTileDetail.h"
+#include "OsdsThin.h"
 #include "OsdsVenueMeshes.h"
 #include "World/OsdsMaterialLayer.h"
 #include "Engine/StaticMesh.h"
@@ -3096,6 +3097,7 @@ void UOsdsWorldResources::Initialise()
 		OsdsRain::GetMaterial();
 		FOsdsDunk::GetMaterial();
 		FOsdsDriveHud::LinePaintMaterial();
+		OsdsThin::Warm();
 		UE_LOG(LogOsdsWorldResources, Display, TEXT("Drive materials ready in %.0f ms"), (FPlatformTime::Seconds() - WarmStart) * 1000.0);
 	}
 }

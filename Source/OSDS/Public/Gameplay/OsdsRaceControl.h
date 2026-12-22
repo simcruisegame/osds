@@ -97,6 +97,10 @@ struct OSDS_API FOsdsRcCar
 	bool bPlayer = false;
 	bool bFinished = false;
 	bool bRetired = false;
+	/** Does it call for a neutral (a caution, the VSC)? A stopped car, and one off the track that hardly moves (under the
+	 *  2 m/s of the stopped car's own timer). One off the track and driving, a car run wide or a player on the grass, brings
+	 *  out no more than the local yellow at the posts before it, where the series has one. */
+	bool CallsNeutral() const { return bStopped || (bOff && FMath::Abs(SpeedMps) < 2.0); }
 	bool IsInactive() const { return bFinished || bRetired; }
 	/** Stopped (or nearly) for longer than a stop takes. */
 	bool bStopped = false;
@@ -324,8 +328,9 @@ private:
 	int32 CalledAtLaps = 0;
 	double CalledAtS = 0.0, StepAtS = 0.0, HeldAtS = 0.0;
 	int32 CauseCar = INDEX_NONE;
-	/** Cars still parked when their VSC reached its time limit: only a local yellow for them until they move on. */
-	TSet<int32> VscSpent;
+	/** Cars still parked off the track when their VSC reached its time limit or the race went green again: race control has
+	 *  seen them there and let the race go on (estimate), so they call nothing more, only a local yellow, until they move on. */
+	TSet<int32> SeenParked;
 	int32 Cautions = 0;
 	bool bEndsUnderCaution = false;
 	/** The red flag resumes into a caution's line up. */

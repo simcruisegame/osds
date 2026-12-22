@@ -38,6 +38,17 @@ namespace
 		return FString();
 	}
 
+	/** The real events' names, from the race data: "Daytona 500". */
+	TArray<FString> EventNamesInTheData()
+	{
+		TArray<FString> Out;
+		for (const FOsdsTrack& Track : OsdsTracks::All())
+		{
+			for (const FOsdsRaceEvent& E : OsdsRaceSeries::EventsAt(Track.Id)) if (!E.Name.IsEmpty()) Out.AddUnique(E.Name);
+		}
+		return Out;
+	}
+
 	/** Every message race control has for a race of these rules: green laps, cautions, the safety car, the VSC, the red flag, overtime, the finish. */
 	TArray<FString> AllMessages(const FOsdsSeriesRules& Rules, bool bOval)
 	{
@@ -96,11 +107,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRaceNamesShownTest, "OSDS.Gameplay.RaceNam
 bool FOsdsRaceNamesShownTest::RunTest(const FString& Parameters)
 {
 	if (!TestTrue(TEXT("data/racing loads"), OsdsRaceSeries::EnsureLoaded())) return false;
-	TArray<FString> EventNames;
-	for (const FOsdsTrack& Track : OsdsTracks::All())
-	{
-		for (const FOsdsRaceEvent& E : OsdsRaceSeries::EventsAt(Track.Id)) if (!E.Name.IsEmpty()) EventNames.AddUnique(E.Name);
-	}
+	const TArray<FString> EventNames = EventNamesInTheData();
 	TestTrue(TEXT("the events' names are still in the data, as sources"), EventNames.Num() > 40);
 
 	auto Check = [&](const FString& Text)
@@ -178,10 +185,14 @@ bool FOsdsRaceNamesLengthTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRaceNamesSourceTest, "OSDS.Gameplay.RaceNames.NoSeriesNameInTheRaceCodesTexts", NamesTestFlags)
 bool FOsdsRaceNamesSourceTest::RunTest(const FString& Parameters)
 {
+	if (!TestTrue(TEXT("data/racing loads"), OsdsRaceSeries::EnsureLoaded())) return false;
+	const TArray<FString> EventNames = EventNamesInTheData();
+	TestTrue(TEXT("the events' names are there to look for"), EventNames.Num() > 40);
 	// Every text in the race, HUD and menu code, read from the source (a packaged game has none: nothing to check there).
 	const FString Dir = FPaths::Combine(FPaths::GameSourceDir(), TEXT("OSDS/Private/Gameplay"));
 	TArray<FString> Files;
-	for (const TCHAR* Pattern : { TEXT("OsdsRace*.cpp"), TEXT("OsdsDriveHud*.cpp"), TEXT("OsdsHUD.cpp"), TEXT("OsdsPlayerController*.cpp"), TEXT("OsdsPauseMenu.cpp"), TEXT("OsdsStartScreen.cpp") })
+	for (const TCHAR* Pattern : { TEXT("OsdsRace*.cpp"), TEXT("OsdsDriveHud*.cpp"), TEXT("OsdsHUD.cpp"), TEXT("OsdsPlayerController*.cpp"), TEXT("OsdsPauseMenu.cpp"), TEXT("OsdsStartScreen.cpp"),
+		TEXT("OsdsMenuScene.cpp"), TEXT("OsdsUiPanel.cpp"), TEXT("OsdsAtlasUI.cpp"), TEXT("OsdsRoutePlanner.cpp"), TEXT("OsdsSeatUI.cpp"), TEXT("OsdsTuningUI.cpp") })
 	{
 		TArray<FString> Found;
 		IFileManager::Get().FindFiles(Found, *FPaths::Combine(Dir, Pattern), true, false);
@@ -209,6 +220,7 @@ bool FOsdsRaceNamesSourceTest::RunTest(const FString& Parameters)
 				const FString Text = Line.Mid(From, To == INDEX_NONE ? MAX_int32 : To - From);
 				const FString Word = SeriesWordIn(Text);
 				if (!Word.IsEmpty() && !Text.Equals(Word.ToLower(), ESearchCase::CaseSensitive)) AddError(FString::Printf(TEXT("%s:%d: '%s' has the series name %s"), *File, n + 1, *Text, *Word));
+				for (const FString& E : EventNames) if (Text.Contains(E)) AddError(FString::Printf(TEXT("%s:%d: '%s' has the event name %s"), *File, n + 1, *Text, *E));
 			}
 		}
 	}

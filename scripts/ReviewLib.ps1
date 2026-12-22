@@ -18,6 +18,9 @@
     New-ReviewCrops         close-ups from the sidecars' boxes (ffmpeg)
     Write-ReviewSheet       review.md with the fault list (numbers filled where they decide)
     Test-ReviewSheet        is every item decided? which items FAIL?
+    Get-PlayerModeArgs      the game arguments of a drive that shows what players see
+    Get-PlayerDriveReasons  why such a drive (recorded and timed) fails
+    Get-PlayerPictureReasons  why the pictures of one such drive are not what a player sees
     Get-GaugeVerdict        the speedometer and the tachometer, each over its own samples
 #>
 
@@ -25,6 +28,21 @@
 # (the helper tests compare them): 30 frames a second for 95 % of the frames, and no freeze.
 $script:MaxFrameP95Ms = 33.3
 $script:MaxHitches = 0
+
+# The freezes of a preflight.json with their time in the drive, longest first ('' for none, or an older file).
+function Get-HitchTimeText {
+    param($Stats, [int]$First = 5)
+    if (!$Stats -or !$Stats.hitch_times) { return '' }
+    $All = @($Stats.hitch_times | Sort-Object { [double]$_.ms } -Descending)
+    $Text = @($All | Select-Object -First $First | ForEach-Object { "$($_.ms) ms at $($_.at_s) s" }) -join ', '
+    if ([int]$Stats.hitches_in_warmup -gt 0) { $Text += " ($($Stats.hitches_in_warmup) before drive second 5)" }
+    return $Text
+}
+
+# What recording costs a drive: the timed drive without recording judges these instead.
+$script:RecordingCost = '^(slow-frames-([a-z]+-)?p95-[\d.]+ms|hitches-\d+-over-100ms|view-[a-z]+-timed-only-\d+-frames)$'
+# The views of -OsdsPlayerViews that must each have their own speed (OsdsPreflightRules::PlayerViews).
+$script:PlayerViews = @('far', 'high', 'seat')
 # A dial fails when more than this share of its samples is off, and is not judged on fewer samples than this (estimates).
 $script:MaxGaugeWrongShare = 0.05
 $script:MinGaugeSamples = 30
@@ -162,7 +180,7 @@ function Get-PairedPreflightReasons {
         if ($Visual.result -eq 'FAIL' -and !$Reasons.Count) { 'visual-failed-without-reason' }
         # The visual run keeps the exact-resolution captures and other drive checks. Its
         # frame stalls include the recording workload, so the paired gameplay run judges pacing.
-        $Reasons | Where-Object { $_ -notmatch '^(slow-frames-p95-[\d.]+ms|hitches-\d+-over-100ms)$' }
+        $Reasons | Where-Object { $_ -notmatch $script:RecordingCost }
         if ($Visual.road -ne $Road -or $Visual.car -ne $Car) { 'visual-drive-mismatch' }
         if (!$Visual.viewcheck_ran -or !$Visual.viewcheck_passed) { 'visual-viewcheck-not-passed' }
         if (!$Visual.frame_p95_ms -or $Visual.frames -le 0) { 'missing-visual-frames' }
@@ -195,6 +213,79 @@ function Get-PairedPreflightReasons {
     }
 }
 
+<#
+  A drive that shows what players see (issue #285): the live answers of the place, the sharpened ground, and the
+  far, high and seat views. The answers are saved once for the whole PC, beside the map cache. -Record reads the
+  ones that are missing; without it no live request leaves the game. A new -Set name saves new answers.
+#>
+function Get-PlayerModeArgs {
+    param([switch]$Record, [string]$Set = 'default')
+    if ($Set -notmatch '^[A-Za-z0-9.-]+$') { throw "Live set '$Set': letters, digits, dots and dashes only." }
+    $Folder = Join-Path $env:LOCALAPPDATA "OSDS\live-answers\$Set"
+    New-Item -ItemType Directory -Force $Folder | Out-Null
+    # The quotes stand round the folder: a user folder can have a space in its name.
+    return @('-OsdsPlayerViews', ('-OsdsLive{0}="{1}"' -f $(if ($Record) { 'Record' } else { 'Replay' }), $Folder))
+}
+
+<#
+  Why a player drive fails: the recorded drive judges the picture and the driving, the timed one (no recording) the
+  speed, for each view. The logs are the two drives' game logs, which name the live answers each one had.
+#>
+function Get-PlayerDriveReasons {
+    param($Visual, $Timing, [string]$TimingLog = '', [string]$VisualLog = '')
+    if (!$Visual) { 'missing-visual-receipt' }
+    else {
+        $Reasons = @($Visual.reasons -split ',' | Where-Object { $_ -and $_ -ne 'ok' })
+        if ($Visual.result -eq 'FAIL' -and !$Reasons.Count) { 'visual-failed-without-reason' }
+        $Reasons | Where-Object { $_ -notmatch $script:RecordingCost }
+        Get-PlayerPictureReasons $Visual $VisualLog | ForEach-Object { "visual-$_" }
+    }
+    if (!$Timing) { 'missing-timing-receipt' }
+    else {
+        Get-ReviewTimingReasons $Timing | ForEach-Object { "timing-$_" }
+        Get-PlayerViewReasons $Timing | ForEach-Object { "timing-$_" }
+    }
+    Get-LiveWeatherReasons $TimingLog
+}
+
+<# Why the pictures of a player drive are not what a player sees: a view that was never shown, or a sky without the live weather. #>
+function Get-PlayerPictureReasons($Receipt, [string]$Log) {
+    Get-PlayerViewReasons $Receipt | Where-Object { $_ -match '^no-view-' }
+    Get-LiveWeatherReasons $Log
+}
+
+<#
+  Without its weather the sky is not the one a player sees. The other feeds are only told. A drive that records
+  writes no 'missing' line when the weather service does not answer, so the log must say that the weather came.
+  Nothing when there is no log to read (a packaged game).
+#>
+function Get-LiveWeatherReasons([string]$Log) {
+    if (!$Log -or !(Test-Path -LiteralPath $Log)) { return }
+    if ('weather' -in @(Get-MissingLiveAnswers $Log)) { 'live-weather-not-saved' }
+    elseif (!(Select-String -LiteralPath $Log -Pattern 'LIVEANSWERS have weather ' -Quiet)) { 'live-weather-not-answered' }
+}
+
+<# The views a receipt does not have, and the ones over the limits that its reasons do not name yet. #>
+function Get-PlayerViewReasons($Receipt) {
+    foreach ($Name in $script:PlayerViews) {
+        $V = @($Receipt.views | Where-Object { $_.name -eq $Name }) | Select-Object -First 1
+        if (!$V) { "no-view-$Name"; continue }
+        if ([int]$V.timed_frames -ge 100 -and [double]$V.frame_p95_ms -gt $script:MaxFrameP95Ms -and $Receipt.reasons -notmatch "slow-frames-$Name-p95-") { "slow-frames-$Name-p95-$($V.frame_p95_ms)ms" }
+    }
+}
+
+<# The live feeds a drive had no saved answer for (its LIVEANSWERS lines). #>
+function Get-MissingLiveAnswers([string]$Log) {
+    if (!$Log -or !(Test-Path -LiteralPath $Log)) { return @() }
+    return @(Select-String -LiteralPath $Log -Pattern 'LIVEANSWERS missing (\S+) at' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
+}
+
+<# One line with each view's speed, or nothing for a drive from one view. #>
+function Get-PlayerViewText($Receipt) {
+    if (!$Receipt -or !$Receipt.views) { return '' }
+    return (@($Receipt.views | ForEach-Object { "$($_.name) $($_.frame_p95_ms) ms / $($_.hitches_over_100ms)" }) -join ', ')
+}
+
 <# Close-ups from each review frame's sidecar boxes, into review\crops. #>
 function New-ReviewCrops {
     param([string]$RunDir, [string]$Ffmpeg = (Find-Ffmpeg))
@@ -223,21 +314,26 @@ function New-ReviewCrops {
 <#
   The gauges of review.json, each dial over its own samples: the tachometer is read only at a steady engine
   speed (issue #275), so it can have far fewer than the speedometer. @{ Verdict; Speed; Rpm; Text }, each
-  PASS, FAIL or TODO (too few samples, or no live speedometer needle). Older receipts have no count per dial.
+  PASS, FAIL, TODO (too few samples, or no live speedometer needle) or N/A (the game says the car has no such
+  dial, has_rpm_dial false: a 1965 Mustang has no tachometer), which is left out of the Verdict. Older receipts
+  have no count per dial.
 #>
 function Get-GaugeVerdict($G) {
     $Count = { param($Name) if ($G.PSObject.Properties[$Name]) { [int]$G.$Name } else { [int]$G.samples } }
+    $Lacks = { param($Name) $G.PSObject.Properties[$Name] -and -not $G.$Name }
     $Judge = {
         param([int]$Wrong, [int]$Of)
         if ($Of -lt $script:MinGaugeSamples) { 'TODO' } elseif ($Wrong -gt $script:MaxGaugeWrongShare * $Of) { 'FAIL' } else { 'PASS' }
     }
     $SpeedOf = & $Count 'speed_samples'; $RpmOf = & $Count 'rpm_samples'
-    $Speed = if ($G.speed_unit -eq 'none') { 'TODO' } else { & $Judge ([int]$G.speed_wrong_samples) $SpeedOf }
-    $Rpm = & $Judge ([int]$G.rpm_wrong_samples) $RpmOf
-    $Verdict = if ('FAIL' -in $Speed, $Rpm) { 'FAIL' } elseif ('TODO' -in $Speed, $Rpm) { 'TODO' } else { 'PASS' }
+    $Speed = if (& $Lacks 'has_speed_dial') { 'N/A' } elseif ($G.speed_unit -eq 'none') { 'TODO' } else { & $Judge ([int]$G.speed_wrong_samples) $SpeedOf }
+    $Rpm = if (& $Lacks 'has_rpm_dial') { 'N/A' } else { & $Judge ([int]$G.rpm_wrong_samples) $RpmOf }
+    $Verdict = if ('FAIL' -in $Speed, $Rpm) { 'FAIL' } elseif ('PASS' -notin $Speed, $Rpm -or 'TODO' -in $Speed, $Rpm) { 'TODO' } else { 'PASS' }
     $Spin = if ($G.PSObject.Properties['wheelspin_samples']) { ", wheelspin in $($G.wheelspin_samples)" } else { '' }
+    $SpeedText = if ($Speed -eq 'N/A') { 'no speedometer in this car (N/A)' } else { "speed wrong in $([int]$G.speed_wrong_samples) of $SpeedOf samples ($Speed)" }
+    $RpmText = if ($Rpm -eq 'N/A') { 'no tachometer in this car (N/A)' } else { "rpm wrong in $([int]$G.rpm_wrong_samples) of $RpmOf ($Rpm)" }
     return @{ Verdict = $Verdict; Speed = $Speed; Rpm = $Rpm
-        Text = "speed wrong in $([int]$G.speed_wrong_samples) of $SpeedOf samples ($Speed), rpm wrong in $([int]$G.rpm_wrong_samples) of $RpmOf ($Rpm; $([int]$G.samples) at a steady road speed$Spin); a dial needs $script:MinGaugeSamples samples" }
+        Text = "$SpeedText, $RpmText; $([int]$G.samples) samples at a steady road speed$Spin; a dial needs $script:MinGaugeSamples samples" }
 }
 
 <#
@@ -269,7 +365,7 @@ function Write-ReviewSheet {
         $G = $Review.gauges
         $Dials = Get-GaugeVerdict $G
         $Auto.gauges = $Dials.Verdict
-        $Note.gauges = "speed ($($G.speed_unit)) median error $($G.speed_median_error), p95 $($G.speed_p95_error); rpm median error $($G.rpm_median_error), p95 $($G.rpm_p95_error); $($Dials.Text)$(if ($G.speed_unit -eq 'none') { '; no live speedometer needle: read the cluster crops' })"
+        $Note.gauges = "speed ($($G.speed_unit)) median error $($G.speed_median_error), p95 $($G.speed_p95_error); rpm median error $($G.rpm_median_error), p95 $($G.rpm_p95_error); $($Dials.Text)$(if ($G.speed_unit -eq 'none' -and $Dials.Speed -ne 'N/A') { '; no live speedometer needle: read the cluster crops' })"
     }
     if ($Review) {
         $St = $Review.steering
@@ -292,7 +388,7 @@ function Write-ReviewSheet {
     # A random place: frame times, the load and the start decide their items.
     if ($Kind -eq 'random' -and $Pre) {
         $Auto.frames = if ([double]$Pre.frame_p95_ms -gt $script:MaxFrameP95Ms -or [int]$Pre.hitches_over_100ms -gt $script:MaxHitches) { 'FAIL' } else { 'PASS' }
-        $Note.frames = "frame p95 $($Pre.frame_p95_ms) ms (limit $script:MaxFrameP95Ms), hitches over 100 ms $($Pre.hitches_over_100ms) (limit $script:MaxHitches)"
+        $Note.frames = "frame p95 $($Pre.frame_p95_ms) ms (limit $script:MaxFrameP95Ms), hitches over 100 ms $($Pre.hitches_over_100ms) (limit $script:MaxHitches)$(if ($Times = Get-HitchTimeText $Pre) { ": $Times" })"
         $Auto.start = if ($Pre.fell_back) { 'FAIL' } else { 'PASS' }
         $Note.start = "place " + $Pre.place + ", fell back " + $Pre.fell_back
     }

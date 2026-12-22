@@ -155,6 +155,11 @@ struct FOsdsCarDefinition
 	 *  road pads, which start to fade near 400-500 C). */
 	double FrontBrakeDiscKg = 8.0;
 	double RearBrakeDiscKg = 6.0;
+	/** The discs' heat capacity (J/(kg K); 460 is cast iron, handbook; carbon holds over three times that when hot), and the
+	 *  area each gives to the air (m2, faces and vents; 0: from its weight, as a vented iron disc's, OsdsTyreHeat). */
+	double BrakeDiscHeatJPerKgK = 460.0;
+	double FrontBrakeDiscAreaM2 = 0.0;
+	double RearBrakeDiscAreaM2 = 0.0;
 	double BrakeFadeStartC = 450.0;
 	double BrakeFadeEndC = 750.0;
 	double BrakeFadeFloor = 0.6;
@@ -292,6 +297,12 @@ struct FOsdsCarDefinition
 	double FinalDriveRatio = 4.30;
 	double DrivelineEfficiencyFraction = 0.895;
 	double GearShiftDurationS = 0.21;
+	/** An "automatic" with clutches and bands on planetary gears: a change up under power passes the drive from one
+	 *  gear's band or clutch to the next (GM's US patent 5,046,383: in the torque phase "the axle torque drops to a
+	 *  value determined by the speed ratios", and in the inertia phase the oncoming clutch carries the engine's torque).
+	 *  The converter slips all the while, and the change waits for the engine if slowing it in time would shove the car.
+	 *  False: the change interrupts the drive, as the other cars' 0-60 were calibrated. */
+	bool bShiftUnderPower = false;
 	double AutomaticUpshiftSpeedRpm = 6700.0;
 	double AutomaticUpshiftMinimumEngineSpeedRadPerSecond = 590.0;
 	double AutomaticDownshiftSpeedRpm = 2100.0;

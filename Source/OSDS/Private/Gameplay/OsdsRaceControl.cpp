@@ -555,6 +555,12 @@ void FOsdsRaceControl::Green(double Clock)
 	bResumeFromRed = false;
 	bSafetyCarPeriod = false;
 	CauseCar = INDEX_NONE;
+	// A car parked off the track brought a caution, the race went green with it there, and it brought the next, for good.
+	// Any car off the track at the green, still rolling or not: it may stop there a moment later.
+	for (int32 i = 0; i < LastCars.Num(); ++i)
+	{
+		if (!LastCars[i].IsInactive() && LastCars[i].bOff) SeenParked.Add(i);
+	}
 	GreenUntil = Clock + 4.0;
 	if (OvertimeAttempts > 0 && !bOvertimeLineCrossed) bAwaitOvertimeLine = true;
 	Tell(bWasSc ? TEXT("Green flag. No passing before the line.") : TEXT("Green flag"), EOsdsFlag::Green, EOsdsRaceMessage::Flag, -1, 3.f);
@@ -750,9 +756,9 @@ void FOsdsRaceControl::Update(double Clock, double Dt, const TArray<FOsdsRcCar>&
 		{
 			if (Cars[i].IsInactive()) continue;
 			if (Cars[i].bStopped) ++Stopped;
-			if (!Cars[i].bStopped && !Cars[i].bOff) VscSpent.Remove(i);
-			// A car whose VSC ran out while it stood off the track calls nothing more there; back on the track and stopped, it does.
-			else if (!(VscSpent.Contains(i) && Cars[i].bOff) && (Cause == INDEX_NONE || (OnTrack(i) && !OnTrack(Cause)))) Cause = i;
+			if (!Cars[i].bStopped && !Cars[i].bOff) SeenParked.Remove(i);
+			// A car race control went green past while it stood off the track calls nothing more there; back on the track and stopped, it does.
+			else if (Cars[i].CallsNeutral() && !(SeenParked.Contains(i) && Cars[i].bOff) && (Cause == INDEX_NONE || (OnTrack(i) && !OnTrack(Cause)))) Cause = i;
 		}
 		if (Stopped >= RedStoppedCars && Neutral != EOsdsNeutral::Red && bCautionsAllowed)
 		{
@@ -789,11 +795,11 @@ void FOsdsRaceControl::Update(double Clock, double Dt, const TArray<FOsdsRcCar>&
 	// The VSC's end: once the car is clear and it has run its time, or at its limit with the car still there.
 	if (Neutral == EOsdsNeutral::Vsc)
 	{
-		const bool bClear = !Cars.IsValidIndex(CauseCar) || !(Cars[CauseCar].bStopped || Cars[CauseCar].bOff);
+		const bool bClear = !Cars.IsValidIndex(CauseCar) || !Cars[CauseCar].CallsNeutral();
 		const bool bLimit = Clock - CalledAtS >= FMath::Max(Rules.VscMaxS, VscMinS);
 		if (Step == EOsdsNeutralStep::Gather && ((bClear && Clock - CalledAtS >= VscMinS) || bLimit))
 		{
-			if (!bClear) VscSpent.Add(CauseCar);
+			if (!bClear) SeenParked.Add(CauseCar);
 			Step = EOsdsNeutralStep::Ending;
 			StepAtS = Clock;
 			Tell(TEXT("VSC ending: green in 10 to 15 s"), EOsdsFlag::Vsc, EOsdsRaceMessage::Flag, -1, 5.f);

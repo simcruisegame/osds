@@ -1,0 +1,12 @@
+{
+  "note": "Six places, each looked at both ways along its road from the driver's seat, for scripts/seat-exposure.ps1 (#286). The coordinates are from data/test-places.json. The time of the day comes from the car's heading (-OsdsSunAt), so any road serves; the EXPOSURE line says how far the sun was off the view.",
+  "day": "2026-10-25",
+  "places": [
+    { "name": "suburb-ia", "lat": 41.7318, "lon": -93.6001 },
+    { "name": "farm-nd", "lat": 46.9005, "lon": -97.2112 },
+    { "name": "desert-suburb-az", "lat": 33.3528, "lon": -111.789 },
+    { "name": "city-mi", "lat": 42.35, "lon": -83.06 },
+    { "name": "interstate-wy", "lat": 41.7911, "lon": -107.2387 },
+    { "name": "forest-ar", "lat": 36.0081, "lon": -93.1866 }
+  ]
+}

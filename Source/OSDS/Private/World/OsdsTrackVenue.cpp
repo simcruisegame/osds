@@ -594,7 +594,8 @@ namespace OsdsTrackVenue
 	double StandBaseM(const FOsdsTileBuild& B, const FVector2d& P)
 	{
 		// The ground on a tile's edge is the source ground, metres under an oval's run-off fill a cell further in: taken
-		// from it, the whole section (rows, fascia, roof) dived at each Seam. Only ever higher than the ground.
+		// from it, the whole section (rows, fascia, roof) dived at each Seam. A tile whose racing ribbon is clipped away has
+		// no fill further in either (Dover, 9 m), so the rule holds for the whole stand. Only ever higher than the ground.
 		const FVector2d In(FMath::Clamp(P.X, 0.0, B.TileSizeM), FMath::Clamp(P.Y, 0.0, B.TileSizeM));
 		const double Z = B.TerrainHeightAt(In);
 		double RunOffZ = 0.0;
@@ -818,11 +819,12 @@ namespace OsdsTrackVenue
 			const FOsdsVenueTile& V;
 			FCounts& Out;
 			VM::FWriter Solid, Seen;
+			TSharedRef<const OsdsTileDetail::FGroundPlan> Plan;
 			TArray<OsdsTrackDetail::FSeamOverhang> Overhangs; // roads whose next tile's end leans back over this one
 
 			FBuilder(const OsdsTileDetail::FContext& InX, const FOsdsVenueTile& InV, FCounts& InOut)
 				: X(InX), V(InV), Out(InOut), Solid{ InX.B.Layer(EOsdsTileLayer::Props) }, Seen{ InX.B.Layer(EOsdsTileLayer::Scenery) },
-				  Overhangs(OsdsTrackDetail::SeamOverhangs(InX.B.Roads)) {}
+				  Plan(OsdsTileDetail::GroundPlan(InX)), Overhangs(OsdsTrackDetail::SeamOverhangs(InX.B.Roads)) {}
 
 			bool Here(const FVector2d& P) const { return P.X >= 0.0 && P.Y >= 0.0 && P.X < X.Side && P.Y < X.Side; }
 			double Ground(const FVector2d& P) const
@@ -857,7 +859,7 @@ namespace OsdsTrackVenue
 			bool Free(const FVector2d& P, double RadiusM, double RacingM) const
 			{
 				return Here(P) && !OnRoad(P, RadiusM + 0.4) && RacingEdgeM(X.B.Roads, P, RacingM + RadiusM + 1.0) >= RacingM + RadiusM
-					&& !InStand(P) && !OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, P) && !(X.IsWater && X.IsWater(P));
+					&& !InStand(P) && !Plan->Walls().Contains(P) && !(X.IsWater && X.IsWater(P));
 			}
 			void Instance(EOsdsVenueMesh Kind, const FVector2d& P, double Z, const FVector2d& Along, double ScaleX = 1.0, double PitchDeg = 0.0, double ScaleZ = 1.0) const
 			{
@@ -1513,7 +1515,7 @@ namespace OsdsTrackVenue
 					}
 					auto Blocked = [&](const FVector2d& P)
 					{
-						return OnRoad(P, 1.0) || RacingEdgeM(X.B.Roads, P, 11.5) < 11.0 || OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, P) || InStand(P) || (X.IsWater && X.IsWater(P));
+						return OnRoad(P, 1.0) || RacingEdgeM(X.B.Roads, P, 11.5) < 11.0 || Plan->Walls().Contains(P) || InStand(P) || (X.IsWater && X.IsWater(P));
 					};
 					Along(Line, false, X.Side, 8.0, Blocked, [&](const FVector2d& A, const FVector2d& B) { Rail(A, B); });
 				}

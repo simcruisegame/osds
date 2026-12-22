@@ -200,6 +200,7 @@ namespace OsdsRoadCheck
 					const FOsdsRibbonSide& RS = R.Sides[SideIndex];
 					if (!RS.Cut.IsValidIndex(i) || RS.Cut[i]) continue;
 					if (RS.Edge.IsValidIndex(i) && RS.Edge[i] == EOsdsRoadEdge::Kerb) continue;
+					if (RS.MedianAt(i) > 0.0) continue; // a kerb too (OsdsMedians)
 					double OuterM, OuterH;
 					Roads.OuterEdge(r, i, SideIndex, OuterM, OuterH);
 					const FVector2d Out2 = St.R * (SideIndex == 0 ? -1.0 : 1.0);

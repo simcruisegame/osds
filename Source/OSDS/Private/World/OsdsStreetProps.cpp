@@ -77,6 +77,7 @@ namespace
 	TMap<FString, FGlbModel> GlbModels;
 	TStrongObjectPtr<UMaterialInterface> BaseMaterial;
 	TArray<FString> UsedTextures;
+	TMap<FString, TStrongObjectPtr<UMaterialInterface>> OwnMaterials;
 
 	ETint TintOf(const FString& Word)
 	{
@@ -161,6 +162,41 @@ namespace
 		return BaseMaterial.Get();
 	}
 
+	/** The prop material with a model's own maps (Normal and Orm may be null). Null with the reason when it cannot be. */
+	UMaterialInstanceDynamic* MaterialForMaps(UTexture* Base, UTexture* Normal, UTexture* Orm, FString& OutProblem)
+	{
+		if (!IsColourTexture(Base))
+		{
+			OutProblem = FString::Printf(TEXT("%s is not a colour texture"), *Base->GetName());
+			return nullptr;
+		}
+		if (Normal && Normal->CompressionSettings != TC_Normalmap) Normal = nullptr;
+		// The ORM map's sampler follows how it was imported: CARLA's are linear colour, masks, sRGB
+		// colour, and one is even compressed as a normal map (read as constants then).
+		float OrmSource = 0.f;
+		if (Orm)
+		{
+			if (Orm->CompressionSettings == TC_Masks) OrmSource = 2.f;
+			else if (IsColourTexture(Orm)) OrmSource = Orm->SRGB ? 1.f : 3.f;
+		}
+		UMaterialInterface* Parent = LoadBase();
+		if (!Parent)
+		{
+			OutProblem = TEXT("the prop material M_OsdsStreetProp is missing");
+			return nullptr;
+		}
+		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Parent, GetTransientPackage());
+		// A colour map saved without its sRGB flag (T_TrafficCones_03_d, the arrow board) needs the other sampler; the material decodes it.
+		M->SetTextureParameterValue(Base->SRGB ? TEXT("BaseTex") : TEXT("BaseLinear"), Base);
+		M->SetScalarParameterValue(TEXT("BaseSource"), Base->SRGB ? 0.f : 1.f);
+		if (Normal) M->SetTextureParameterValue(TEXT("NormalTex"), Normal);
+		if (OrmSource == 1.f) M->SetTextureParameterValue(TEXT("OrmColour"), Orm);
+		if (OrmSource == 2.f) M->SetTextureParameterValue(TEXT("OrmMasks"), Orm);
+		if (OrmSource == 3.f) M->SetTextureParameterValue(TEXT("OrmLinear"), Orm);
+		M->SetScalarParameterValue(TEXT("OrmSource"), OrmSource);
+		return M;
+	}
+
 	/** The material for a CARLA model's slot: the prop material with the model's own textures. */
 	UMaterialInstanceDynamic* MaterialForCarlaSlot(UMaterialInterface* Source, const FOsdsCarlaEntry& E, FString& OutProblem)
 	{
@@ -191,33 +227,8 @@ namespace
 			OutProblem = FString::Printf(TEXT("no colour texture found in %s"), *Source->GetName());
 			return nullptr;
 		}
-		if (!Base->SRGB || !IsColourTexture(Base))
-		{
-			OutProblem = FString::Printf(TEXT("%s is not an sRGB colour texture"), *Base->GetName());
-			return nullptr;
-		}
-		if (Normal && Normal->CompressionSettings != TC_Normalmap) Normal = nullptr;
-		// The ORM map's sampler follows how it was imported: CARLA's are linear colour, masks, sRGB
-		// colour, and one is even compressed as a normal map (read as constants then).
-		float OrmSource = 0.f;
-		if (Orm)
-		{
-			if (Orm->CompressionSettings == TC_Masks) OrmSource = 2.f;
-			else if (IsColourTexture(Orm)) OrmSource = Orm->SRGB ? 1.f : 3.f;
-		}
-		UMaterialInterface* Parent = LoadBase();
-		if (!Parent)
-		{
-			OutProblem = TEXT("the prop material M_OsdsStreetProp is missing");
-			return nullptr;
-		}
-		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Parent, GetTransientPackage());
-		M->SetTextureParameterValue(TEXT("BaseTex"), Base);
-		if (Normal) M->SetTextureParameterValue(TEXT("NormalTex"), Normal);
-		if (OrmSource == 1.f) M->SetTextureParameterValue(TEXT("OrmColour"), Orm);
-		if (OrmSource == 2.f) M->SetTextureParameterValue(TEXT("OrmMasks"), Orm);
-		if (OrmSource == 3.f) M->SetTextureParameterValue(TEXT("OrmLinear"), Orm);
-		M->SetScalarParameterValue(TEXT("OrmSource"), OrmSource);
+		UMaterialInstanceDynamic* M = MaterialForMaps(Base, Normal, Orm, OutProblem);
+		if (!M) return nullptr;
 		M->SetScalarParameterValue(TEXT("Mode"), static_cast<float>(TintOf(E.Tint)));
 		M->SetScalarParameterValue(TEXT("NativeLum"), Luminance(E.Native));
 		M->SetScalarParameterValue(TEXT("Rough"), static_cast<float>(E.Rough));
@@ -336,6 +347,7 @@ namespace OsdsStreetProps
 		UMaterialExpressionTextureSampleParameter2D* OrmColour = Texture(TEXT("OrmColour"), White, SAMPLERTYPE_Color, 400);
 		UMaterialExpressionTextureSampleParameter2D* OrmMasks = MasksWhite ? Texture(TEXT("OrmMasks"), MasksWhite, SAMPLERTYPE_Masks, 600) : nullptr;
 		UMaterialExpressionTextureSampleParameter2D* OrmLinear = Texture(TEXT("OrmLinear"), LinearWhite(), SAMPLERTYPE_LinearColor, 800);
+		UMaterialExpressionTextureSampleParameter2D* BaseLinear = Texture(TEXT("BaseLinear"), LinearWhite(), SAMPLERTYPE_LinearColor, 900);
 		UMaterialExpressionVectorParameter* Factor = AddExpr<UMaterialExpressionVectorParameter>(Material, -900, 1000);
 		Factor->ParameterName = TEXT("Factor");
 		Factor->DefaultValue = FLinearColor::White;
@@ -349,7 +361,7 @@ namespace OsdsStreetProps
 		// a mailbox's box and post), keeping the texture's light and dark (wear, dirt, edges) by
 		// scaling with its luminance over the model's own colour's.
 		Surface->Code = TEXT(
-			"float3 d = Base * Factor;\n"
+			"float3 d = (BaseSrc < 0.5 ? Base : pow(max(BaseL, 0.0), 2.2)) * Factor;\n"
 			"float l = dot(d, float3(0.2126, 0.7152, 0.0722));\n"
 			"float mx = max(d.r, max(d.g, d.b));\n"
 			"float mn = min(d.r, min(d.g, d.b));\n"
@@ -373,7 +385,7 @@ namespace OsdsStreetProps
 			"float age = (0.25 + 0.75 * Rnd) * (1.0 - plant);\n"
 			"float big = n.V(q / 23.0) * 0.6 + n.V(q / 6.0) * 0.4;\n"
 			"float run = n.V(float3(q.xy / 2.2, q.z / 38.0));\n"
-			"float foot = saturate((32.0 - P.z) / 32.0);\n"
+			"float foot = saturate((32.0 - P.z) / 32.0) * FootDirt;\n"
 			"float dirt = saturate(foot * foot * 0.8 * (0.4 + big) + 0.28 * saturate(run * 2.2 - 0.9)) * age;\n"
 			"float lc = dot(c, float3(0.2126, 0.7152, 0.0722));\n"
 			"c = lerp(c, lc * float3(1.06, 1.02, 0.95) * 1.1 + 0.012, 0.28 * age * big);\n"
@@ -400,6 +412,8 @@ namespace OsdsStreetProps
 		};
 		Surface->Inputs.Reset();
 		In(TEXT("Base"), BaseTex);
+		In(TEXT("BaseL"), BaseLinear);
+		In(TEXT("BaseSrc"), Scalar(TEXT("BaseSource"), 0.f, 1150));
 		In(TEXT("OrmC"), OrmColour);
 		In(TEXT("OrmM"), OrmMasks ? static_cast<UMaterialExpression*>(OrmMasks) : static_cast<UMaterialExpression*>(OrmColour));
 		In(TEXT("OrmL"), OrmLinear);
@@ -419,6 +433,7 @@ namespace OsdsStreetProps
 		Random->MaterialExpressionEditorY = 2200;
 		Material->GetExpressionCollection().AddExpression(Random);
 		In(TEXT("Rnd"), Random);
+		In(TEXT("FootDirt"), Scalar(TEXT("FootDirt"), 1.f, 2300)); // 0: a part that does not stand on the ground (a mast arm)
 		Out(TEXT("Roughness"));
 		Out(TEXT("Metallic"));
 		Out(TEXT("AO"));
@@ -574,6 +589,11 @@ namespace OsdsStreetProps
 			}
 		}
 		UE_LOG(LogOsdsStreetProps, Display, TEXT("Street prop models: %d of %d usable"), Usable, Furniture);
+		// Other models whose CARLA material cannot draw as instances: a few map sets, loaded before the drive.
+		for (const FOsdsCarlaEntry& E : All)
+		{
+			if (!E.bFurniture && !E.Textures.IsEmpty()) OwnMaterial(E.Textures, E.Rough, E.Metal);
+		}
 		bWarm.store(true, std::memory_order_release);
 	}
 
@@ -608,6 +628,34 @@ namespace OsdsStreetProps
 	{
 		const FModel* M = Models.Find(Entry);
 		return M && M->Slots.IsValidIndex(Slot) ? M->Slots[Slot].Get() : nullptr;
+	}
+
+	UMaterialInterface* OwnMaterial(const TArray<FString>& Textures, double Rough, double Metal, bool bOnGround)
+	{
+		check(IsInGameThread());
+		if (Textures.IsEmpty()) return nullptr;
+		const FString Key = FString::Printf(TEXT("%s|%.2f|%.2f|%d"), *FString::Join(Textures, TEXT("|")), Rough, Metal, bOnGround ? 1 : 0);
+		if (const TStrongObjectPtr<UMaterialInterface>* Known = OwnMaterials.Find(Key)) return Known->Get();
+		auto Load = [&Textures](int32 i) -> UTexture*
+		{
+			return Textures.IsValidIndex(i) && !Textures[i].IsEmpty() ? LoadObject<UTexture>(nullptr, *Textures[i], nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
+		};
+		FString Why;
+		UMaterialInstanceDynamic* M = nullptr;
+		if (UTexture* Base = Load(0)) M = MaterialForMaps(Base, Load(1), Load(2), Why);
+		else Why = TEXT("its colour texture does not load");
+		if (M)
+		{
+			M->SetScalarParameterValue(TEXT("Rough"), static_cast<float>(Rough));
+			M->SetScalarParameterValue(TEXT("Metal"), static_cast<float>(Metal));
+			M->SetScalarParameterValue(TEXT("FootDirt"), bOnGround ? 1.f : 0.f);
+		}
+		else
+		{
+			UE_LOG(LogOsdsStreetProps, Warning, TEXT("Own material for %s: %s; the model keeps CARLA's and may draw grey"), *Textures[0], *Why);
+		}
+		OwnMaterials.Emplace(Key, TStrongObjectPtr<UMaterialInterface>(M));
+		return M;
 	}
 
 	TArray<FString> TexturePaths()

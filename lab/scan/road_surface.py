@@ -5,7 +5,7 @@
     python -I lab/scan/road_surface.py eval   --data C:/aiwork/scan-data
 
 Labels: OpenStreetMap highway ways with a surface=* tag (ODbL, (c) OpenStreetMap contributors), from the
-Overpass API (one polite query per 3 x 3 tile place, cached), rasterised along each way at its class width.
+Overpass server in OSDS_OVERPASS_URL (one query per 3 x 3 tile place, cached; without one, the cache only), rasterised along each way at its class width.
 Classes (library keys road/<kind>): asphalt, concrete, paving (paving_stones, sett, bricks),
 chipseal, gravel (gravel, fine_gravel, compacted, pebblestone), dirt (dirt, ground, earth, mud, sand, grass).
 The head reads the lite student's 1/4-resolution decoder features (96 channels), so it adds about 0.03 M
@@ -18,6 +18,8 @@ from PIL import Image, ImageDraw
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import scan_data as sd  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import overpass_server  # noqa: E402
 
 KINDS = ["asphalt", "concrete", "paving", "chipseal", "gravel", "dirt"]
 SURFACE = {"asphalt": 0, "concrete": 1, "concrete:plates": 1, "concrete:lanes": 1, "paving_stones": 2, "sett": 2,
@@ -25,7 +27,6 @@ SURFACE = {"asphalt": 0, "concrete": 1, "concrete:plates": 1, "concrete:lanes": 
            "compacted": 4, "pebblestone": 4, "dirt": 5, "ground": 5, "earth": 5, "mud": 5, "sand": 5, "grass": 5}
 WIDTH = {"motorway": 22, "trunk": 16, "primary": 13, "secondary": 11, "tertiary": 9, "unclassified": 7,
          "residential": 7, "service": 4.5, "track": 3.5, "living_street": 6}
-OVERPASS = "https://overpass-api.de/api/interpreter"
 
 
 def overpass(bbox, cache):
@@ -33,7 +34,7 @@ def overpass(bbox, cache):
         return json.load(open(cache))
     s, w, n, e = bbox
     q = f'[out:json][timeout:60];way["highway"]["surface"]({s},{w},{n},{e});out geom;'
-    req = urllib.request.Request(OVERPASS, data=urllib.parse.urlencode({"data": q}).encode(), headers=sd.UA)
+    req = urllib.request.Request(overpass_server.server(), data=urllib.parse.urlencode({"data": q}).encode(), headers=sd.UA)
     for k in range(4):
         try:
             data = json.load(urllib.request.urlopen(req, timeout=120))

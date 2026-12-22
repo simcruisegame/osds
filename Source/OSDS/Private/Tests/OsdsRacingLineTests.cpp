@@ -5,6 +5,8 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Gameplay/OsdsRacingLine.h"
+#include "Tests/RealLaps.h"
+#include "Tests/VehicleBenchWorld.h"
 #include "Vehicle/CarDefinition.h"
 #include "World/OsdsTracks.h"
 
@@ -243,6 +245,74 @@ bool FOsdsRacingLineBankTest::RunTest(const FString&)
 		TestTrue(FString::Printf(TEXT("daytona: banked lap %.1f s, flat %.1f s"), DBank.LapTimeS(), DFlat.LapTimeS()), DBank.LapTimeS() <= DFlat.LapTimeS());
 		AddInfo(FString::Printf(TEXT("daytona: banked lap %.1f s, flat lap %.1f s, slowest %.1f against %.1f m/s"), DBank.LapTimeS(), DFlat.LapTimeS(), FMath::Min(DBank.Speed), FMath::Min(DFlat.Speed)));
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRacingLineRealLapsTest, "OSDS.Gameplay.RacingLine.RealLaps", LineTestFlags)
+bool FOsdsRacingLineRealLapsTest::RunTest(const FString&)
+{
+	// The plan's lap against published ones (RealLaps.h). The plan is the car's own tyres, downforce, brakes and power: one
+	// rule for every car and track, so a miss here is the car file's, the map's or the rule's, never to be tuned away.
+	for (const FOsdsRealLap& Real : OsdsRealLaps())
+	{
+		const FOsdsTrack* T = OsdsTracks::All().FindByPredicate([&Real](const FOsdsTrack& X) { return X.Id == Real.Track; });
+		FOsdsCarDefinition Car;
+		TArray<FVector2d> Loop;
+		FVector2d Dir;
+		if (!TestNotNull(Real.Track, T) || !OsdsLoadBenchCar(*this, Real.Car, Car) || !TestTrue(TEXT("a course"), OsdsCourseM(*T, Loop, Dir))) continue;
+		OsdsQualifyingFuel(Car);
+		FOsdsLineSurface Road;
+		const bool bRoad = FOsdsLineSurface::ForTrack(*T, Road);
+		const double Start = FPlatformTime::Seconds();
+		const FOsdsLineCar LineCar = FOsdsLineCar::FromCar(Car);
+		const double CarMs = 1000.0 * (FPlatformTime::Seconds() - Start);
+		FOsdsRacingLine Line;
+		if (!TestTrue(TEXT("a line"), Line.Build(Loop, T->WidthM, FVector2d::ZeroVector, Dir, LineCar, bRoad ? &Road : nullptr))) continue;
+		TArray<double> Again;
+		const double PlanFrom = FPlatformTime::Seconds();
+		Line.PlanSpeed(LineCar, Again);
+		const double PlanMs = 1000.0 * (FPlatformTime::Seconds() - PlanFrom);
+		const double Lap = Line.LapTimeS(), Off = Lap / Real.RealS - 1.0;
+		AddInfo(FString::Printf(TEXT("REALLAP %s %s: plan %.2f s, published %.2f s (%+.1f %%), side %.2f g, brakes %.2f g, %.0f kW, top %.0f km/h; car data %.1f ms, plan %.1f ms. %s"),
+			Real.Track, Real.Car, Lap, Real.RealS, 100.0 * Off, LineCar.GripG, LineCar.BrakeG, LineCar.WheelPowerW / 1000.0, FMath::Max(Line.Speed) * 3.6, CarMs, PlanMs, Real.Source));
+		const FString What = FString::Printf(TEXT("%s %s: plan %.1f s within %.0f %% of %.1f s"), Real.Track, Real.Car, Lap, 100.0 * Real.Within, Real.RealS);
+		if (FMath::Abs(Off) > Real.Within && FMath::Abs(Off) <= Real.KnownMiss) AddWarning(FString::Printf(TEXT("GOAL NOT MET (#282, known): %s, it is %+.1f %%"), *What, 100.0 * Off));
+		else TestTrue(What, FMath::Abs(Off) <= Real.Within);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRacingLineCarDataTest, "OSDS.Gameplay.RacingLine.CarDataGrip", LineTestFlags)
+bool FOsdsRacingLineCarDataTest::RunTest(const FString&)
+{
+	// The plan's grip against the full simulation's own runs (lateral g at a speed: the CarTrack skidpad on 300 ft, about
+	// 25 m/s, and the HighSpeed ramps; bench logs of 2026-12-21).
+	struct FRun { const TCHAR* Car; double Mph, BenchG; };
+	for (const FRun& Run : { FRun{ TEXT("nb2001"), 44.0, 0.904 }, FRun{ TEXT("meridian_z"), 47.0, 1.039 }, FRun{ TEXT("porsche992"), 48.0, 1.078 },
+		FRun{ TEXT("nextgenstock"), 55.0, 1.41 }, FRun{ TEXT("nextgenstock"), 149.0, 1.76 }, FRun{ TEXT("gt1"), 149.0, 1.99 }, FRun{ TEXT("prototype"), 148.0, 2.46 },
+		FRun{ TEXT("ovalcar"), 149.0, 3.31 }, FRun{ TEXT("formulacar"), 59.0, 1.531 }, FRun{ TEXT("formulacar"), 100.0, 2.49 }, FRun{ TEXT("formulacar"), 149.0, 3.48 }, FRun{ TEXT("formulacar"), 190.0, 4.41 } })
+	{
+		FOsdsCarDefinition Def;
+		if (!OsdsLoadBenchCar(*this, Run.Car, Def)) continue;
+		const FOsdsLineCar Car = FOsdsLineCar::FromCar(Def);
+		if (!TestTrue(FString::Printf(TEXT("%s: planned from its own tyres"), Run.Car), Car.Grip.IsValid())) continue;
+		const double PlanG = Car.SideHold(Run.Mph * 0.44704, 9.80665) / 9.80665;
+		AddInfo(FString::Printf(TEXT("%s at %.0f mph: plan %.2f g, bench %.2f g"), Run.Car, Run.Mph, PlanG, Run.BenchG));
+		TestTrue(FString::Printf(TEXT("%s at %.0f mph: plan %.2f g within 18 %% of the bench's %.2f g"), Run.Car, Run.Mph, PlanG, Run.BenchG), FMath::Abs(PlanG / Run.BenchG - 1.0) < 0.18);
+	}
+	FOsdsCarDefinition Formula, Miata;
+	if (!OsdsLoadBenchCar(*this, TEXT("formulacar"), Formula) || !OsdsLoadBenchCar(*this, TEXT("nb2001"), Miata)) return false;
+	const FOsdsLineCar Winged = FOsdsLineCar::FromCar(Formula), Plain = FOsdsLineCar::FromCar(Miata);
+	constexpr double G0 = 9.80665;
+	TestTrue(TEXT("downforce: twice the grip at 80 m/s and more"), Winged.SideHold(80.0, G0) > 2.0 * Winged.SideHold(10.0, G0));
+	TestTrue(TEXT("and the brakes too"), Winged.StopHold(80.0, G0) > 1.8 * Winged.StopHold(10.0, G0));
+	TestTrue(TEXT("a car without wings holds the same at any speed"), FMath::IsNearlyEqual(Plain.SideHold(50.0, G0), Plain.SideHold(5.0, G0), 1.0e-6));
+	TestTrue(TEXT("twice the load, less than twice the grip"), Plain.SideHold(20.0, 2.0 * G0) < 1.98 * Plain.SideHold(20.0, G0) && Plain.SideHold(20.0, 2.0 * G0) > 1.4 * Plain.SideHold(20.0, G0));
+	TestTrue(TEXT("rain takes from all of it"), FMath::IsNearlyEqual(Winged.InRain(1.0).SideHold(60.0, G0), 0.7 * Winged.SideHold(60.0, G0), 1.0e-6));
+	TestTrue(TEXT("the Formula car's brakes can lock its wheels at low speed, not at 90 m/s"), Winged.PedalG * G0 > Winged.StopHold(20.0, G0) && Winged.PedalG > 3.0);
+	// A car made by hand (no data) plans as it always did: the grip figure times the load.
+	FOsdsLineCar Hand;
+	TestTrue(TEXT("a plain figure stays one"), FMath::IsNearlyEqual(Hand.SideHold(60.0, 2.0 * G0), 0.9 * 2.0 * G0, 1.0e-9));
 	return true;
 }
 

@@ -5,15 +5,23 @@
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "World/OsdsGeo.h"
 
 namespace
 {
+	TAutoConsoleVariable<int32> CVarUrbanArea(TEXT("osds.World.UrbanArea"), 1,
+		TEXT("1: a road without a kerb inside a town (a city park, a lakefront) gets no hay, field stones, wild verge or country signs. 0: judged by the tile's own buildings only, as before. Tiles built after the change."));
+
+	TAutoConsoleVariable<int32> CVarRampMouths(TEXT("osds.World.RampMouths"), 1,
+		TEXT("1: the ground at an underground garage's ramp between the halves of a street is level with them. 0: the elevation model's open pit. Tiles read after the change."));
+
 	bool ReadPoint(const TSharedPtr<FJsonValue>& Value, FVector2d& Out)
 	{
 		const TArray<TSharedPtr<FJsonValue>>* Pair = nullptr;
@@ -416,6 +424,45 @@ namespace OsdsTileData
 			}
 		}
 
+		const TArray<TSharedPtr<FJsonValue>>* Items = nullptr;
+		if (Root->TryGetArrayField(TEXT("street_items"), Items))
+		{
+			for (const TSharedPtr<FJsonValue>& RowValue : *Items)
+			{
+				const TArray<TSharedPtr<FJsonValue>>* Row = nullptr;
+				if (!RowValue->TryGetArray(Row) || Row->Num() < 2) continue;
+				FOsdsStreetItem Item;
+				if (!ReadPoint((*Row)[0], Item.Unit)) continue;
+				Item.Kind = FName(*StringAt(*Row, 1));
+				if (!Item.Kind.IsNone()) Out.StreetItems.Add(Item);
+			}
+		}
+
+		const TSharedPtr<FJsonObject>* Around = nullptr;
+		if (Root->TryGetObjectField(TEXT("around"), Around))
+		{
+			(*Around)->TryGetNumberField(TEXT("buildings"), Out.Around.Buildings);
+			(*Around)->TryGetNumberField(TEXT("built"), Out.Around.BuiltShare);
+			(*Around)->TryGetNumberField(TEXT("paths"), Out.Around.PathsKm);
+			(*Around)->TryGetNumberField(TEXT("streets"), Out.Around.StreetsKm);
+		}
+
+		const TArray<TSharedPtr<FJsonValue>>* Mouths = nullptr;
+		if (Root->TryGetArrayField(TEXT("ramp_mouths"), Mouths))
+		{
+			for (const TSharedPtr<FJsonValue>& Value : *Mouths)
+			{
+				FVector2d Unit;
+				if (ReadPoint(Value, Unit)) Out.RampMouths.Add(Unit);
+			}
+		}
+		if (!Out.RampMouths.IsEmpty() && CVarRampMouths.GetValueOnAnyThread() != 0)
+		{
+			double Lon = 0.0, Lat = 0.0;
+			OsdsGeo::TileToLonLat(FVector2d(Out.Id.X + 0.5, Out.Id.Y + 0.5), Lon, Lat);
+			LevelRampMouths(Out, 40075016.686 / 65536.0 * FMath::Cos(FMath::DegreesToRadians(Lat)));
+		}
+
 		const TArray<TSharedPtr<FJsonValue>>* MapPlaces = nullptr;
 		if (Root->TryGetArrayField(TEXT("places"), MapPlaces))
 		{
@@ -444,6 +491,26 @@ namespace OsdsTileData
 		}
 		return true;
 	}
+
+bool IsUrban(const FOsdsSurroundings& Around)
+{
+	// Estimates, set on the 745 zoom-14 tiles of a test PC's map cache (2026-12-21; per tile round, 3 x 3 tiles):
+	//                                   buildings  built  paths  streets
+	//   Chicago, Grant Park             227        0.18   34     11
+	//   San Francisco, Presidio's edge  90         0.02   12     4
+	//   Oatman AZ, old Route 66         26         0.00   1      1
+	//   Braselton GA, homes and fields  183        0.04   0      5
+	//   a farm grid in Nebraska         0          0.00   0      1
+	// A town has its ground built on; a park in one has few buildings but its walks mapped, beside real streets.
+	const bool bBuilt = Around.Buildings >= 50.0 && Around.BuiltShare >= 0.08 && Around.StreetsKm >= 5.0;
+	const bool bParkInTown = Around.PathsKm >= 10.0 && Around.StreetsKm >= 3.0;
+	return bBuilt || bParkInTown;
+}
+
+bool InUrbanArea(const FOsdsTileData& Data)
+{
+	return CVarUrbanArea.GetValueOnAnyThread() != 0 && IsUrban(Data.Around);
+}
 
 FOsdsBuildingFactsCount ApplyBuildingFacts(FOsdsTileData& Data, const TSharedPtr<FJsonObject>& Reply)
 {
@@ -626,6 +693,98 @@ FOsdsBuildingFactsCount ApplyBuildingFacts(FOsdsTileData& Data, const TSharedPtr
 	}
 	return Count;
 }
+
+	int32 LevelRampMouths(FOsdsTileData& Data, double SideM)
+	{
+		constexpr double MouthReachM = 45.0;  // how far a ramp and its blur in a 10 m elevation grid reach (estimate)
+		constexpr double StreetReachM = 25.0; // from the ground to each street's centre line (estimate: half a wide median and a carriageway)
+		constexpr double Opposite = -0.7;     // the two streets lie on opposite sides, within 45 degrees
+		constexpr double DipM = 0.3;          // less is the ground's own fall (estimate)
+		constexpr double DeepM = 2.5;         // more is a real cut, not a ramp blurred by the grid (estimate: Chicago's reach 1.65 m)
+		constexpr double EdgeFadeM = 18.0;    // the raise dies away over this much towards the tile's edge (estimate: under 1 in 7 for the deepest dip)
+		if (!Data.IsValid() || Data.RampMouths.IsEmpty() || SideM <= 0.0) return 0;
+		struct FSeg { FVector2d A, B; };
+		TArray<FSeg> Streets, Motorways;
+		for (const FOsdsRoadRow& Row : Data.Roads)
+		{
+			if (!Row.bBridge && Row.Class.StartsWith(TEXT("motorway")))
+			{
+				for (int32 k = 0; k + 1 < Row.Points.Num(); ++k) Motorways.Add({ Row.Points[k] * SideM, Row.Points[k + 1] * SideM });
+			}
+			if (Row.bBridge || !(Row.Class == TEXT("primary") || Row.Class == TEXT("secondary") || Row.Class == TEXT("tertiary") || Row.Class == TEXT("minor") || Row.Class == TEXT("unclassified") || Row.Class == TEXT("residential") || Row.Class == TEXT("trunk"))) continue;
+			for (int32 k = 0; k + 1 < Row.Points.Num(); ++k) Streets.Add({ Row.Points[k] * SideM, Row.Points[k + 1] * SideM });
+		}
+		auto IsWater = [&Data, SideM](const FVector2d& P)
+		{
+			const FVector2d U = P / SideM;
+			for (const FOsdsLandPolygon& L : Data.Land)
+			{
+				if (L.Layer != TEXT("water") || L.Tags.Contains(TEXT("tunnel"))) continue;
+				bool bIn = false; // even-odd over all rings: an island is a ring of its own
+				for (const TArray<FVector2d>& Ring : L.Rings)
+				{
+					for (int32 a = 0, b = Ring.Num() - 1; a < Ring.Num(); b = a++)
+					{
+						const FVector2d& A = Ring[a];
+						const FVector2d& B = Ring[b];
+						if ((A.Y > U.Y) != (B.Y > U.Y) && U.X < (B.X - A.X) * (U.Y - A.Y) / (B.Y - A.Y) + A.X) bIn = !bIn;
+					}
+				}
+				if (bIn) return true;
+			}
+			return false;
+		};
+		struct FDip { int32 K = 0; double Raise = 0.0; TArray<int32, TInlineAllocator<8>> Mouths; };
+		TArray<FDip> Dips;
+		TSet<int32> NoGarage; // mouths beside a real cut: none of their ground moves, or its banks would become a wall
+		const double Cell = SideM / Data.Grid;
+		for (int32 j = 0; j <= Data.Grid; ++j)
+		for (int32 i = 0; i <= Data.Grid; ++i)
+		{
+			const FVector2d P(i * Cell, j * Cell);
+			FDip Dip;
+			for (int32 m = 0; m < Data.RampMouths.Num(); ++m) if (FVector2d::DistSquared(Data.RampMouths[m] * SideM, P) < MouthReachM * MouthReachM) Dip.Mouths.Add(m);
+			if (Dip.Mouths.IsEmpty()) continue;
+			// The nearest street, and the nearest one across from it.
+			FVector2d Near = FVector2d::ZeroVector, Across = FVector2d::ZeroVector;
+			double NearM = StreetReachM, AcrossM = StreetReachM;
+			for (const FSeg& S : Streets)
+			{
+				const FVector2d Q = FMath::ClosestPointOnSegment2D(P, S.A, S.B);
+				if (const double D = FVector2d::Distance(P, Q); D < NearM) { NearM = D; Near = Q; }
+			}
+			if (NearM >= StreetReachM || NearM < 0.5) continue;
+			for (const FSeg& S : Streets)
+			{
+				const FVector2d Q = FMath::ClosestPointOnSegment2D(P, S.A, S.B);
+				const double D = FVector2d::Distance(P, Q);
+				if (D < AcrossM && D > 0.5 && FVector2d::DotProduct((Q - P) / D, (Near - P) / NearM) < Opposite) { AcrossM = D; Across = Q; }
+			}
+			if (AcrossM >= StreetReachM) continue;
+			const double Level = FMath::Lerp(Data.HeightAtUnit(Near / SideM), Data.HeightAtUnit(Across / SideM), NearM / (NearM + AcrossM));
+			Dip.K = j * (Data.Grid + 1) + i;
+			Dip.Raise = Level - Data.Heights[Dip.K];
+			if (Dip.Raise <= DipM) continue;
+			bool bCut = Dip.Raise > DeepM || Motorways.ContainsByPredicate([&](const FSeg& S) { return FVector2d::Distance(P, FMath::ClosestPointOnSegment2D(P, S.A, S.B)) < AcrossM; });
+			for (int32 q = 0; q <= 8 && !bCut; ++q) bCut = IsWater(q <= 4 ? FMath::Lerp(Near, P, q / 4.0) : FMath::Lerp(P, Across, (q - 4) / 4.0));
+			if (bCut)
+			{
+				for (const int32 M : Dip.Mouths) NoGarage.Add(M);
+				continue;
+			}
+			const double ToEdge = FMath::Min(FMath::Min(P.X, SideM - P.X), FMath::Min(P.Y, SideM - P.Y));
+			Dip.Raise *= FMath::SmoothStep(0.0, EdgeFadeM, ToEdge);
+			if (Dip.Raise > 0.0) Dips.Add(MoveTemp(Dip));
+		}
+		int32 Raised = 0;
+		for (const FDip& Dip : Dips)
+		{
+			if (Dip.Mouths.ContainsByPredicate([&NoGarage](int32 M) { return NoGarage.Contains(M); })) continue;
+			Data.Heights[Dip.K] += static_cast<float>(Dip.Raise);
+			++Raised;
+		}
+		return Raised;
+	}
 
 	bool LoadFile(const FString& Path, FOsdsTileData& Out, FString& OutError)
 	{

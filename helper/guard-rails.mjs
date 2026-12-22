@@ -2,14 +2,14 @@
 // barrier=jersey_barrier) for one z16 tile, from its z14 neighbourhood.
 //
 // OSM data is ODbL: it is fetched at runtime into the player's own cache and is
-// never committed. The public Overpass servers are run by volunteers and are
-// often saturated, so the fetch is built never to slow tile loading:
+// never committed. The only server asked is the operator's own
+// (OSDS_OVERPASS_URL, overpass.mjs); without one only the cache is read, and
+// rails are inferred. The fetch is built never to slow tile loading:
 //   * one query per z14 neighbourhood (16 z16 tiles), cached for 90 days by the
 //     shared cache reader (atlas-cache.mjs), with its stale copy as fallback;
-//   * a rotating list of public mirrors, tried in turn with exponential backoff,
-//     inside a hard time budget (BUDGET_MS) for the whole attempt;
+//   * one attempt, inside a hard time budget (BUDGET_MS);
 //   * a negative cache: a neighbourhood that failed is not asked again for
-//     1 h, doubling per failure up to 7 days, and while every mirror is
+//     1 h, doubling per failure up to 7 days, and while the server is
 //     failing a provider-wide pause (10 min doubling up to 6 h) makes other
 //     neighbourhoods skip the network entirely;
 //   * a response Overpass marks incomplete (a "remark" with a runtime error or
@@ -17,20 +17,13 @@
 // GuardRails.gd draws what this returns and keeps its engineering-warrant
 // rails only where nothing is mapped.
 //
-// OSDS_OVERPASS_URL replaces the mirror list with one interpreter (for
-// operators who run their own). OSDS_GUARD_RAILS=offline keeps to the
+// OSDS_GUARD_RAILS=offline keeps to the
 // cache. OSDS_GUARD_RAILS_FIXTURE=<file> reads an Overpass-shaped JSON
 // file instead of the network (tests and captures only; it is not cached).
 import fs from 'node:fs';
 import path from 'node:path';
-import {setTimeout as delay} from 'node:timers/promises';
+import {overpassServer} from './overpass.mjs';
 
-export const MIRRORS=[
- 'https://overpass-api.de/api/interpreter',
- 'https://overpass.private.coffee/api/interpreter',
- 'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
- 'https://overpass.kumi.systems/api/interpreter',
-];
 const VERSION='guard-rails-v1';
 const DAY=86400000,HOUR=3600000,MINUTE=60000;
 export const TTL=90*DAY;
@@ -100,7 +93,6 @@ function validElements(bytes){
 export async function mappedGuardRails(x,y,cache,read,options={}){
  const env=options.env??process.env;
  const now=options.now??Date.now;
- const wait=options.delay??delay;
  const budget=options.budget??BUDGET_MS;
  const mx=Math.floor(x/4),my=Math.floor(y/4);
  const id=VERSION+'-'+mx+'-'+my,file=path.join(cache,id);
@@ -115,37 +107,24 @@ export async function mappedGuardRails(x,y,cache,read,options={}){
  }
  const stale=()=>{try{return {status:'mapped',rows:guardRailRows(validElements(fs.readFileSync(file)),x,y)}}catch{return null}};
  if(env.OSDS_GUARD_RAILS==='offline')return stale()??{status:'offline',rows:[]};
+ const server=overpassServer(env.OSDS_OVERPASS_URL??'');
+ if(!server)return stale()??{status:'unavailable',rows:[]};
  const missFile=path.join(cache,id+'.miss'),providerFile=path.join(cache,VERSION+'-provider.miss');
  const miss=readJSON(missFile),provider=readJSON(providerFile);
  if((miss&&now()<miss.until)||(provider&&now()<provider.until))return stale()??{status:'unavailable',rows:[]};
- let mirrors=MIRRORS;
- if(env.OSDS_OVERPASS_URL){
-  try{const u=new URL(env.OSDS_OVERPASS_URL);if(['http:','https:'].includes(u.protocol))mirrors=[u.toString()]}catch{}
- }
- // Start at a different mirror per neighbourhood so load spreads across them.
- const start=((mx*31+my*17)%mirrors.length+mirrors.length)%mirrors.length;
- const query=overpassQuery(mx,my);
- const deadline=now()+budget;
- let pause=250;
- for(let attempt=0;attempt<mirrors.length;attempt++){
-  const left=deadline-now();
-  if(left<400)break;
-  const server=new URL(mirrors[(start+attempt)%mirrors.length]);
-  server.searchParams.set('data',query);
-  try{
-   const bytes=await read(id,server.toString(),TTL,null,Math.min(left,2500));
-   // On a failed request the reader hands back the stale copy: that is a
-   // failure for the negative cache, and the stale rows are used below.
-   if(age(file)>=TTL)throw Error('Stale copy');
-   const rows=guardRailRows(validElements(bytes),x,y);
-   fs.rmSync(missFile,{force:true});fs.rmSync(providerFile,{force:true});
-   return {status:'mapped',rows};
-  }catch{
-   // The cache reader keeps whatever bytes a server sent; an invalid answer
-   // must not stay cached as if it were the inventory.
-   try{validElements(fs.readFileSync(file))}catch{fs.rmSync(file,{force:true})}
-  }
-  if(attempt+1<mirrors.length&&deadline-now()>pause+400){await wait(pause);pause*=2}
+ server.searchParams.set('data',overpassQuery(mx,my));
+ try{
+  const bytes=await read(id,server.toString(),TTL,null,Math.min(budget,2500));
+  // On a failed request the reader hands back the stale copy: that is a
+  // failure for the negative cache, and the stale rows are used below.
+  if(age(file)>=TTL)throw Error('Stale copy');
+  const rows=guardRailRows(validElements(bytes),x,y);
+  fs.rmSync(missFile,{force:true});fs.rmSync(providerFile,{force:true});
+  return {status:'mapped',rows};
+ }catch{
+  // The cache reader keeps whatever bytes a server sent; an invalid answer
+  // must not stay cached as if it were the inventory.
+  try{validElements(fs.readFileSync(file))}catch{fs.rmSync(file,{force:true})}
  }
  const failures=(miss?.failures??0)+1;
  writeJSON(missFile,{failures,until:now()+Math.min(7*DAY,HOUR*2**(failures-1))});

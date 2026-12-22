@@ -5,10 +5,12 @@
 #include "World/OsdsCellContext.h"
 
 #include "HAL/IConsoleManager.h"
+#include "OsdsThin.h"
 #include "OsdsTileDetail.h"
 #include "OsdsTrackVenue.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsTileBuilder.h"
+#include "World/OsdsTileData.h"
 #include "World/OsdsTracks.h"
 
 static TAutoConsoleVariable<int32> CVarScenery(
@@ -68,21 +70,31 @@ namespace
 			Quad(A - R, A + R, A + R + H, A - R + H, FVector(-L), Colour, K);
 			Quad(B - R, B + R, B + R + H, B - R + H, FVector(L), Colour, K);
 		}
-		/** A hanging wire: a thin upright band seen from both sides, Segs straight pieces. */
-		void Wire(const FVector3d& A, const FVector3d& B, double ThickM, int32 Segs, const FLinearColor& Colour) const
+		/** One straight piece of wire: into Thin (it fades where it is thinner than a pixel), else a thin upright band seen from both sides. */
+		void Piece(FOsdsMeshData* Thin, const FVector3d& A, const FVector3d& B, double ThickM, const FVector& N, const FLinearColor& Colour) const
+		{
+			const FVector3d H(0.0, 0.0, ThickM);
+			if (Thin)
+			{
+				OsdsThin::AddWire(*Thin, A + 0.5 * H, B + 0.5 * H, ThickM, Colour);
+				return;
+			}
+			Quad(A, B, B + H, A + H, N, Colour, Kind::Trim);
+			Quad(B, A, A + H, B + H, -N, Colour, Kind::Trim);
+		}
+		/** A hanging wire, Segs straight pieces. */
+		void Wire(FOsdsMeshData* Thin, const FVector3d& A, const FVector3d& B, double ThickM, int32 Segs, const FLinearColor& Colour) const
 		{
 			const FVector2d T = FVector2d(B.X - A.X, B.Y - A.Y).GetSafeNormal();
 			const FVector N(-T.Y, T.X, 0.0);
 			const double Span = FVector2d(B.X - A.X, B.Y - A.Y).Size();
-			const FVector3d H(0.0, 0.0, ThickM);
 			FVector3d Last = A;
 			for (int32 s = 1; s <= Segs; ++s)
 			{
 				const double S = static_cast<double>(s) / Segs;
 				FVector3d Next = FMath::Lerp(A, B, S);
 				Next.Z -= OsdsScenery::SagM(Span, S);
-				Quad(Last, Next, Next + H, Last + H, N, Colour, Kind::Trim);
-				Quad(Next, Last, Last + H, Next + H, -N, Colour, Kind::Trim);
+				Piece(Thin, Last, Next, ThickM, N, Colour);
 				Last = Next;
 			}
 		}
@@ -101,6 +113,37 @@ namespace
 		for (const FOsdsBuildingRow& Row : Data.Buildings) { ++All; Tall += Row.HeightM > 18.0; }
 		return All >= 10 && Tall * 10 >= All;
 	}
+
+	/** The outlines of a tile, to ask how much of the ground round a point is built on. */
+	struct FBuiltGround
+	{
+		TArray<TPair<FVector2d, double>> Outlines; // middle, tile m, and area, m2
+		double SideM = 0.0;
+		FBuiltGround(const FOsdsTileData& Data, double InSideM) : SideM(InSideM)
+		{
+			for (const FOsdsBuildingRow& Row : Data.Buildings)
+			{
+				if (Row.Ring.Num() < 3) continue;
+				FVector2d Sum = FVector2d::ZeroVector;
+				double Twice = 0.0;
+				for (int32 k = 0; k < Row.Ring.Num(); ++k)
+				{
+					Sum += Row.Ring[k];
+					Twice += FVector2d::CrossProduct(Row.Ring[k], Row.Ring[(k + 1) % Row.Ring.Num()]);
+				}
+				Outlines.Emplace(Sum / Row.Ring.Num() * SideM, 0.5 * FMath::Abs(Twice) * SideM * SideM);
+			}
+		}
+		/** 0..1, of the part of a 200 m square that lies in the tile. */
+		double ShareAt(const FVector2d& P) const
+		{
+			constexpr double HalfM = 100.0;
+			double Built = 0.0;
+			for (const TPair<FVector2d, double>& O : Outlines) if (FMath::Abs(O.Key.X - P.X) < HalfM && FMath::Abs(O.Key.Y - P.Y) < HalfM) Built += O.Value;
+			const double W = FMath::Min(P.X + HalfM, SideM) - FMath::Max(P.X - HalfM, 0.0), D = FMath::Min(P.Y + HalfM, SideM) - FMath::Max(P.Y - HalfM, 0.0);
+			return Built / FMath::Max(W * D, 1.0);
+		}
+	};
 
 	struct FUtilityPole
 	{
@@ -136,9 +179,16 @@ namespace
 		FOsdsTileBuild& B = X.B;
 		const FOsdsRoadNetwork& Roads = B.Roads;
 		if (OsdsTileDetail::StyleForPlace(X.LatDeg, X.LonDeg) == OsdsTileDetail::EBuildingStyle::MiamiBeachDeco) return;
+		const TSharedRef<const OsdsTileDetail::FGroundPlan> Plan = OsdsTileDetail::GroundPlan(X);
 		const bool bCore = IsUrbanCore(X.Data);
+		// A town all round and hardly a roof beside the road: a park or a waterfront. Its kerbs do not tell (they come from the
+		// mapped walks). Beside Grant Park's drives in Chicago under 2.5 % of the ground is built on, beside the Loop's streets over 12 %.
+		constexpr double ParkBuiltShare = 0.03; // (estimate, between the two)
+		const bool bUrbanArea = !bCore && OsdsTileData::InUrbanArea(X.Data);
+		const FBuiltGround Built(X.Data, X.Side);
 		FWriter Solid{ B.Layer(EOsdsTileLayer::Props) };
 		FWriter Seen{ B.Layer(EOsdsTileLayer::Scenery) };
+		FOsdsMeshData* Thin = OsdsThin::IsOn() ? &B.Thin : nullptr;
 		TArray<FVector2d> Stand;
 		TArray<FVector3d, TInlineAllocator<6>> Ha, Hb;
 		for (int32 r = 0; r < Roads.Ribbons.Num(); ++r)
@@ -168,6 +218,7 @@ namespace
 				In.WidthM = 2.0 * A.HalfW;
 				In.bBuiltUp = false;
 				for (const FOsdsRibbonSide& Sd : Ribbon.Sides) In.bBuiltUp |= Sd.Edge.IsValidIndex(i) && Sd.Edge[i] != EOsdsRoadEdge::Rural;
+				In.bParkInTown = bUrbanArea && Built.ShareAt(0.5 * (A.C + Bs.C)) < ParkBuiltShare;
 				Spacing = OsdsScenery::PoleSpacingM(In);
 				if (Spacing <= 0.0 || A.bBridge || Bs.bBridge) continue;
 				const double U0 = Anchor + Canon * (A.S - Ribbon.St[0].S), U1 = Anchor + Canon * (Bs.S - Ribbon.St[0].S);
@@ -184,7 +235,7 @@ namespace
 					Pole.P = FMath::Lerp(A.C, Bs.C, T) + Rn * (HalfW + Behind);
 					Pole.Along = FMath::Lerp(A.T, Bs.T, T).GetSafeNormal();
 					if (Pole.P.X < 0.0 || Pole.P.Y < 0.0 || Pole.P.X > X.Side || Pole.P.Y > X.Side) continue;
-					if (!Roads.CanStandAt(Pole.P) || OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, Pole.P) || (X.IsWater && X.IsWater(Pole.P))) continue;
+					if (!Plan->MayStand(Pole.P)) continue;
 					const double Road = FMath::Lerp(A.Height(HalfW * Sgn), Bs.Height(HalfW * Sgn), T);
 					Pole.Foot = GroundAt(X, Pole.P);
 					// A cutting or a drop beside the road: no pole there (estimate: 2.5 m).
@@ -220,6 +271,7 @@ namespace
 						Seen.Tube(At(C, Pole.Top - 1.05), At(C, Pole.Top - 0.85), 0.04, 0.03, 5, Porcelain, Kind::Trim);
 					}
 					Stand.Add(Pole.P);
+					B.PolesM.Add(Pole.P);
 					Line.Add(Pole);
 					++Out.Poles;
 				}
@@ -232,7 +284,7 @@ namespace
 				for (int32 k = 0; k < FMath::Min(Ha.Num(), Hb.Num()); ++k)
 				{
 					const bool bCable = k >= Ha.Num() - 2;
-					Seen.Wire(Ha[k], Hb[k], bCable ? 0.045 : 0.022, bCable ? 6 : 5, bCable ? Cable : Dark);
+					Seen.Wire(Thin, Ha[k], Hb[k], bCable ? 0.045 : 0.022, bCable ? 6 : 5, bCable ? Cable : Dark);
 				}
 				++Out.Spans;
 			};
@@ -258,15 +310,13 @@ namespace
 					const bool bCable = k >= Ha.Num() - 2;
 					const FLinearColor& C = bCable ? Cable : Dark;
 					const FVector N(-Dir.Y, Dir.X, 0.0);
-					const FVector3d Thick(0.0, 0.0, bCable ? 0.045 : 0.022);
 					FVector3d Last = Ha[k];
 					for (int32 s = 1; s <= 4; ++s)
 					{
 						const double D = Left * s / 4.0;
 						FVector3d Next = Ha[k] + FVector3d(Dir.X, Dir.Y, 0.0) * D;
 						Next.Z -= OsdsScenery::SagM(Full, D / Full);
-						Seen.Quad(Last, Next, Next + Thick, Last + Thick, N, C, Kind::Trim);
-						Seen.Quad(Next, Last, Last + Thick, Next + Thick, -N, C, Kind::Trim);
+						Seen.Piece(Thin, Last, Next, bCable ? 0.045 : 0.022, N, C);
 						Last = Next;
 					}
 				}
@@ -293,6 +343,7 @@ namespace
 		const FOsdsRoadNetwork& Roads = X.B.Roads;
 		const FOsdsTrack* Track = OsdsTracks::Near(X.LonDeg, X.LatDeg);
 		if (!Track || Track->bMapped || !Track->IsRaceway()) return;
+		const TSharedRef<const OsdsTileDetail::FGroundPlan> Plan = OsdsTileDetail::GroundPlan(X);
 		const FVector2d Origin(X.Data.Id.X, X.Data.Id.Y);
 		const FVector2d StartM = (OsdsGeo::LonLatToTile(Track->StartLon, Track->StartLat) - Origin) * X.Side;
 		const FVector2d CentreM = (OsdsGeo::LonLatToTile(Track->CentreLon, Track->CentreLat) - Origin) * X.Side;
@@ -332,7 +383,7 @@ namespace
 				{
 					const FVector2d P = A.C + A.R * (Sign * (A.HalfW + Off));
 					FOsdsRoadHit Hit;
-					bClear &= !Roads.FindCarriageway(P, Hit, INDEX_NONE) && !OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, P) && !(X.IsWater && X.IsWater(P));
+					bClear &= !Roads.FindCarriageway(P, Hit, INDEX_NONE) && !Plan->Walls().Contains(P) && !(X.IsWater && X.IsWater(P));
 				}
 				Fits[i] = bClear;
 			}
@@ -441,7 +492,7 @@ namespace
 				{
 					const double T = (S - A.S) / FMath::Max(C.S - A.S, 1e-6);
 					const FVector2d P = FMath::Lerp(A.C, C.C, T) + A.R * (Sign * (A.HalfW + 5.0));
-					if (P.X < 0.0 || P.Y < 0.0 || P.X > X.Side || P.Y > X.Side || !Roads.CanStandAt(P) || OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, P)) continue;
+					if (P.X < 0.0 || P.Y < 0.0 || P.X > X.Side || P.Y > X.Side || !Plan->MayStand(P, 0.3, OsdsTileDetail::FGroundPlan::OnParking)) continue;
 					const double Foot = GroundAt(X, P) - 0.4, Top = Edge + 27.0;
 					Solid.Tube(At(P, Foot), At(P, Top), 0.3, 0.16, 8, Rgb(158, 162, 164), Kind::Metal);
 					// Three rows of lamps on a frame, tipped at the track.
@@ -558,8 +609,10 @@ namespace
 		const bool bDry = K >= 4 && K <= 7; // Beck's classes 4-7: desert and steppe
 		const FOsdsTrack* Near = OsdsTracks::Near(X.LonDeg, X.LatDeg);
 		const bool bRaceway = Near && !Near->bMapped && Near->IsRaceway();
+		const bool bUrbanArea = OsdsTileData::InUrbanArea(X.Data);
 		FWriter Solid{ B.Layer(EOsdsTileLayer::Props) };
 		FWriter Seen{ B.Layer(EOsdsTileLayer::Scenery) };
+		const TSharedRef<const OsdsTileDetail::FGroundPlan> Plan = OsdsTileDetail::GroundPlan(X);
 		auto Free = [&](const FVector2d& P)
 		{
 			FOsdsRoadHit Hit;
@@ -569,8 +622,7 @@ namespace
 				const FVector2d Q = P + FVector2d(FMath::Cos(k * UE_DOUBLE_PI / 4.0), FMath::Sin(k * UE_DOUBLE_PI / 4.0)) * 1.8;
 				if (!Roads.CanStandAt(Q) || Roads.FindCarriageway(Q, Hit, INDEX_NONE)) return false;
 			}
-			return P.X > 1.0 && P.Y > 1.0 && P.X < X.Side - 1.0 && P.Y < X.Side - 1.0 && Roads.CanStandAt(P) && !Roads.FindCarriageway(P, Hit, INDEX_NONE)
-				&& !OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, P) && !(X.IsWater && X.IsWater(P)) && !(X.IsPavedPath && X.IsPavedPath(P));
+			return !Roads.FindCarriageway(P, Hit, INDEX_NONE) && Plan->MayStand(P, 0.3, OsdsTileDetail::FGroundPlan::OnParking | OsdsTileDetail::FGroundPlan::OffPath);
 		};
 		// Nothing solid beside the racing surface (osds.Track.Clear): trailers stood 12 m from its edge at COTA.
 		const bool bClear = OsdsTrackVenue::ClearOn();
@@ -591,7 +643,8 @@ namespace
 					const uint32 H = Mix(static_cast<uint32>(FMath::RoundToInt64(X.Data.Id.X * X.Side + Mid.X)), static_cast<uint32>(FMath::RoundToInt64(X.Data.Id.Y * X.Side + Mid.Y)));
 					const int32 SideIndex = Unit(Mix(H, 1u)) < 0.5 ? 0 : 1;
 					const FVector2d Outw = A.R * (SideIndex == 0 ? -1.0 : 1.0);
-					const bool bTown = R.Sides[SideIndex].Edge.IsValidIndex(i) && R.Sides[SideIndex].Edge[i] != EOsdsRoadEdge::Rural;
+					// A raceway's own grounds keep their haulers, wherever the raceway stands.
+					const bool bTown = (bUrbanArea && !bRaceway) || (R.Sides[SideIndex].Edge.IsValidIndex(i) && R.Sides[SideIndex].Edge[i] != EOsdsRoadEdge::Rural);
 					const FVector2d Far = Mid + Outw * (A.HalfW + 14.0 + 22.0 * Unit(Mix(H, 2u)));
 					const bool bGreen = X.IsVegetation && X.IsVegetation(Far);
 					const OsdsScenery::EOddThing Thing = OsdsScenery::PickOddThing({ R.bTrack, R.bPit, bRaceway, bTown, bDry, bGreen, Unit(Mix(H, 3u)) });
@@ -857,7 +910,7 @@ double OsdsScenery::PoleSpacingM(const FLineInput& In)
 {
 	const bool bLink = In.Class.EndsWith(TEXT("_link"));
 	if (bLink || In.Class == TEXT("motorway") || In.Class == TEXT("service") || In.Class == TEXT("track") || In.Class == TEXT("path")) return 0.0;
-	if (In.bUrbanCore) return 0.0;
+	if (In.bUrbanCore || In.bParkInTown) return 0.0;
 	if (In.Class == TEXT("trunk") && (In.bBuiltUp || In.WidthM > 11.0)) return 0.0;
 	// Shares of roads with a line beside them (estimates): most older streets and country roads; new and wide
 	// streets have theirs underground. Distribution spans are 125-150 ft in town, 250-300 ft in open country.

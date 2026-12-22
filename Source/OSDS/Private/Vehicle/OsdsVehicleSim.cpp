@@ -37,6 +37,11 @@ namespace
 	constexpr double AutoClutchBlipBandRpm = 150.0;
 	constexpr double ManualGearStepGapS = 0.08;
 	constexpr int32 ManualShiftQueueMax = 3;
+	// A planetary automatic's change up under power (bShiftUnderPower). First the drive moves over to the next gear's
+	// clutch at the old speeds, then the engine comes down. The numbers are estimates (lab/cars/straight_line.py has them too).
+	constexpr double PowerShiftTorquePhase = 0.3;   // the first phase's share of shift_seconds
+	constexpr double PowerShiftSlowsEngine = 0.25;  // the next clutch carries at least this much of the engine's own drag over what it makes
+	constexpr double PowerShiftWaitS = 1.0;         // the change waits for the engine no longer than this after it began
 
 	// Traction control (Powertrain.gd): the slip read through a 20 ms low-pass
 	// and a slew limit, proportional plus integral on the error, harder cut on
@@ -795,11 +800,12 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			const double TyreSpeed = FMath::Abs(Wheel.ForwardSpeedMps);
 			double Best = -1.0e9;
 			double CentreHeight = -1.0e9;
-			for (int32 Ray = 0; Ray < (Car.ContactRays >= 3 ? 3 : 1); ++Ray)
+			const int32 Rays = Car.ContactRays >= 3 && !bCentreRayOnly ? 3 : 1;
+			for (int32 Ray = 0; Ray < Rays; ++Ray)
 			{
 				FOsdsGroundHit Probe;
 				// Three rays across the tread: each stands for a third of its width.
-				Probe.FootprintM = Car.TireSectionWidthM / (Car.ContactRays >= 3 ? 6.0 : 2.0);
+				Probe.FootprintM = Car.TireSectionWidthM / (Rays == 3 ? 6.0 : 2.0);
 				const FVector3d From = Source + Offsets[Ray];
 				if (Ground(From, From - Up * (RestLengthM + WheelR(WheelIndex)), Probe) && Probe.NormalM.Dot(Up) > 0.33)
 				{
@@ -1121,6 +1127,10 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 		}
 		// Up one gear at a time (a kickdown may still drop two).
 		NextGear = FMath::Min(NextGear, State.Gear + 1);
+		if (AutomaticGearLimit > 0)
+		{
+			NextGear = FMath::Min(NextGear, FMath::Max(AutomaticGearLimit - 1, State.Gear));
+		}
 		const int32 Direction = NextGear > State.Gear ? 1 : NextGear < State.Gear ? -1 : 0;
 		// No change back the other way within 2 s of the last one (the Dragon's D5-D4-D2-D4 and
 		// 1-2-1-2 hunting as the pedal moved), unless the engine is at its limiter.
@@ -1327,6 +1337,10 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 	const double ParkingBrakeNm = bElectricPark ? 0.0
 		: State.HandbrakeAmount * Car.ParkingBrakeTorqueNm;
 	double AxleSpeed = 0.0;
+	const bool bPowerShift = !bElectric && State.ShiftTimeS > 0.0 && Car.bShiftUnderPower && !State.bManual && !State.bInReverse &&
+		Car.TransmissionKind == TEXT("automatic") && State.LastShiftDirection > 0 && State.Gear > 0 && !State.bLaunchArmed;
+	// How long the change waited in this step for the engine to come down.
+	double ShiftHeldS = 0.0;
 
 	for (int32 Substep = 0; Substep < Substeps; ++Substep)
 	{
@@ -1384,6 +1398,18 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 		double ClutchLoad = 0.0;
 		// Torque the gearbox input receives: the clutch's, multiplied by a slipping torque converter.
 		double OutputLoad = 0.0;
+		// The gearbox's input shaft turns at InputRatio times the axle, and the axle gets TorqueRatio times its torque.
+		// Both are the gear, except in a change up under power: there the torque goes over to the next gear first, so the
+		// push drops by the step between the gears, and then the speed. The converter slips in between all the while.
+		double InputRatio = ForwardRatio, TorqueRatio = ForwardRatio;
+		const double OldRatio = bPowerShift ? Car.ForwardGearRatios[State.Gear - 1] * Car.FinalDriveRatio : ForwardRatio;
+		if (bPowerShift)
+		{
+			const double LeftS = State.ShiftTimeS + ShiftHeldS - Substep * Ds;
+			const double Done = FMath::Clamp(1.0 - LeftS / FMath::Max(Car.GearShiftDurationS, Dt), 0.0, 1.0);
+			TorqueRatio = FMath::Lerp(OldRatio, ForwardRatio, FMath::Min(Done / PowerShiftTorquePhase, 1.0));
+			InputRatio = FMath::Lerp(OldRatio, ForwardRatio, FMath::Max((Done - PowerShiftTorquePhase) / (1.0 - PowerShiftTorquePhase), 0.0));
+		}
 		if (bElectric)
 		{
 			ClutchLoad = MotorTorqueNm(Throttle, ForwardRatio, SignDirection, Speed);
@@ -1394,7 +1420,6 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 		{
 			State.EngineRpm = State.EngineOmegaRadPerSecond * 60.0 / Tau;
 			const double Rpm = State.EngineRpm;
-			const double Friction = Car.EngineFrictionTorqueNm + Car.EngineFrictionTorqueNmPerRpm * Rpm;
 			// The pedal opens the throttle plate; the cylinders fill by how much air that opening
 			// passes against what the engine draws at this speed (OsdsDynamics::EngineLoad).
 			// Traction and stability control cut torque (spark and fuel), not air: their cut scales the
@@ -1402,7 +1427,6 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			const double Cut = PedalThrottle > 1.0e-6 ? FMath::Clamp(Throttle / PedalThrottle, 0.0, 1.0) : 1.0;
 			// The air the plate passes; the cut does not shut the plate.
 			const double PlateLoad = OsdsDynamics::EngineLoad(Car, PedalThrottle, Rpm);
-			const double Load = PlateLoad * Cut;
 			// The cylinders burn the air they take in: a naturally aspirated engine's indicated torque
 			// (the published brake torque plus its friction) follows the air's density, against the
 			// 1.225 kg/m3 the cars are calibrated in. Denver's 1600 m takes about 15 % (the rule of
@@ -1427,14 +1451,22 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 				// The gauge: boost, or the manifold's vacuum behind a part-closed plate (about -10 psi, 20 inHg, shut).
 				State.ManifoldGaugePsi = State.BoostPsi - 9.8 * (1.0 - PlateLoad);
 			}
-			double Torque = Rpm < Car.FuelCutSpeedRpm ? (OsdsDynamics::SampleEngineTorqueNm(Car, Rpm) * BoostScale + Friction) * AirCharge * Load : 0.0;
-			double Drag = Friction * (Rpm > Car.IdleSpeedRpm ? 1.0 : 0.5);
-			// A closed throttle also pumps against manifold vacuum; at full throttle that loss is
-			// already in the published curve.
-			if (Rpm > Car.IdleSpeedRpm)
+			// What the engine makes and what it loses at a speed, on this pedal and this boost.
+			auto EngineAt = [&](double AtRpm, double AtPlateLoad, double& OutTorque, double& OutDrag)
 			{
-				Drag += (Car.EnginePumpingTorqueNm + Car.EnginePumpingTorqueNmPerRpm * Rpm) * (1.0 - Load);
-			}
+				const double Friction = Car.EngineFrictionTorqueNm + Car.EngineFrictionTorqueNmPerRpm * AtRpm;
+				const double Load = AtPlateLoad * Cut;
+				OutTorque = AtRpm < Car.FuelCutSpeedRpm ? (OsdsDynamics::SampleEngineTorqueNm(Car, AtRpm) * BoostScale + Friction) * AirCharge * Load : 0.0;
+				OutDrag = Friction * (AtRpm > Car.IdleSpeedRpm ? 1.0 : 0.5);
+				// A closed throttle also pumps against manifold vacuum; at full throttle that loss is
+				// already in the published curve.
+				if (AtRpm > Car.IdleSpeedRpm)
+				{
+					OutDrag += (Car.EnginePumpingTorqueNm + Car.EnginePumpingTorqueNmPerRpm * AtRpm) * (1.0 - Load);
+				}
+			};
+			double Torque = 0.0, Drag = 0.0;
+			EngineAt(Rpm, PlateLoad, Torque, Drag);
 			double Governor = FMath::Clamp((Car.GovernorSpeedRpm - Rpm) * 0.8, 0.0, 100.0);
 			AxleSpeed = DrivenOmega() * SignDirection;
 			// The clutch (or converter, dual clutch) couples engine and driven
@@ -1445,11 +1477,11 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			// calibrated with (Godot's 1/360 s), not the actual one, which keeps
 			// the clutch the same at every physics rate and is stable for any
 			// substep up to that length.
-			const double Reflected = ForwardRatio * ForwardRatio * Car.DrivelineEfficiencyFraction /
+			const double Reflected = InputRatio * InputRatio * Car.DrivelineEfficiencyFraction /
 				(I * Differential.DrivenWheelCount());
 			const double Coupling = FMath::Min(Car.ClutchCouplingNmPerRadPerSecond,
 				1.0 / (FMath::Max(Ds, ClutchCalibrationSubstepS) * (1.0 / Car.EngineRotationalInertiaKgM2 + Reflected)));
-			ClutchLoad = FMath::Clamp((State.EngineOmegaRadPerSecond - AxleSpeed * ForwardRatio) * Coupling,
+			ClutchLoad = FMath::Clamp((State.EngineOmegaRadPerSecond - AxleSpeed * InputRatio) * Coupling,
 				-Car.ClutchBackTorqueNm, Car.ClutchCapacityNm);
 			// The launch speed follows the pedal, not the torque traction control leaves.
 			const double LaunchTargetRpm = State.bLaunching ? Car.LaunchControlRpm
@@ -1482,7 +1514,7 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			// unless a torque converter does it (it slips in any gear). It held every gear: in 3rd at
 			// 36 mph the Mustang's clutch slipped its engine to 4672 rpm against the road's 1900.
 			else if ((State.Gear == 0 || State.bInReverse || Car.TransmissionKind == TEXT("automatic")) &&
-				AxleSpeed * ForwardRatio * 60.0 / Tau < LaunchTargetRpm && ClutchLoad > 0.0)
+				AxleSpeed * InputRatio * 60.0 / Tau < LaunchTargetRpm && ClutchLoad > 0.0)
 			{
 				ClutchLoad = FMath::Min(ClutchLoad, FMath::Max(0.0, Torque - Drag + (Rpm - LaunchTargetRpm) * 0.16));
 			}
@@ -1495,8 +1527,34 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 					Torque = 0.0;
 				}
 			}
-			// A gear change interrupts the drive, except on a dual clutch.
-			if (State.ShiftTimeS > 0.0 && Car.TransmissionKind != TEXT("dct"))
+			// A torque converter (automatics only, not in manual mode) multiplies the torque it
+			// passes while the turbine runs slower than the engine: stall_ratio at a standstill,
+			// falling linearly to 1 at the coupling point (typical 1.8-2.4 and 0.85-0.9).
+			double ConverterGain = 1.0;
+			if (!State.bManual && Car.TransmissionKind == TEXT("automatic") && Car.TorqueConverterStallRatio > 1.0)
+			{
+				const double SpeedRatio = FMath::Clamp(AxleSpeed * InputRatio / FMath::Max(State.EngineOmegaRadPerSecond, 1.0), 0.0, 1.0);
+				const double CouplingPoint = FMath::Max(Car.TorqueConverterCouplingSpeedRatio, 0.1);
+				ConverterGain = 1.0 + (Car.TorqueConverterStallRatio - 1.0) * FMath::Max(0.0, 1.0 - SpeedRatio / CouplingPoint);
+			}
+			bool bShiftWaits = false;
+			if (bPowerShift && InputRatio < OldRatio && State.SinceShiftS < PowerShiftWaitS)
+			{
+				// The engine gives up its spin as it slows. The next clutch gives the axle no more of that than the old
+				// gear's push on this pedal, but always enough more than the engine makes to slow it, so the change ends.
+				double OldTorque = 0.0, OldDrag = 0.0;
+				const double OldRpm = FMath::Clamp(AxleSpeed * OldRatio * 60.0 / Tau, 0.0, Car.FuelCutSpeedRpm - 1.0);
+				EngineAt(OldRpm, OsdsDynamics::EngineLoad(Car, PedalThrottle, OldRpm), OldTorque, OldDrag);
+				const double MostNm = FMath::Max3((OldTorque - OldDrag) * OldRatio / (ForwardRatio * ConverterGain),
+					Torque + Governor - Drag + PowerShiftSlowsEngine * Drag, 0.0);
+				if (ClutchLoad > MostNm)
+				{
+					ClutchLoad = MostNm;
+					bShiftWaits = true;
+				}
+			}
+			// Any other gear change interrupts the drive, except on a dual clutch.
+			if (State.ShiftTimeS > 0.0 && !bPowerShift && Car.TransmissionKind != TEXT("dct"))
 			{
 				ClutchLoad = 0.0;
 				Torque *= 0.12;
@@ -1510,17 +1568,13 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			if (!State.bManual && State.HandbrakeAmount > 0.3 && FMath::Abs(Speed) > 2.0 && Car.ParkingBrakeType != TEXT("electric"))
 			{
 				ClutchLoad = 0.0;
+				bShiftWaits = false;
 			}
-			OutputLoad = ClutchLoad;
-			// A torque converter (automatics only, not in manual mode) multiplies the torque it
-			// passes while the turbine runs slower than the engine: stall_ratio at a standstill,
-			// falling linearly to 1 at the coupling point (typical 1.8-2.4 and 0.85-0.9).
-			if (!State.bManual && Car.TransmissionKind == TEXT("automatic") && Car.TorqueConverterStallRatio > 1.0 && ClutchLoad > 0.0)
+			if (bShiftWaits)
 			{
-				const double SpeedRatio = FMath::Clamp(AxleSpeed * ForwardRatio / FMath::Max(State.EngineOmegaRadPerSecond, 1.0), 0.0, 1.0);
-				const double CouplingPoint = FMath::Max(Car.TorqueConverterCouplingSpeedRatio, 0.1);
-				OutputLoad = ClutchLoad * (1.0 + (Car.TorqueConverterStallRatio - 1.0) * FMath::Max(0.0, 1.0 - SpeedRatio / CouplingPoint));
+				ShiftHeldS += Ds;
 			}
+			OutputLoad = ClutchLoad > 0.0 ? ClutchLoad * ConverterGain : ClutchLoad;
 			// The sound's load is the torque against this car's own peak. It was a fixed 180 N m (the
 			// Miata's), so the 637 N m Corvette reached full sound load at 28 % of its torque.
 			State.SoundCombustion += (Torque + Governor) / (Substeps * SoundPeakTorqueNm);
@@ -1557,7 +1611,7 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 		{
 			OutputLoad = ClutchLoad;
 		}
-		const double AxleTorque = OutputLoad * ForwardRatio * Car.DrivelineEfficiencyFraction * SignDirection;
+		const double AxleTorque = OutputLoad * TorqueRatio * Car.DrivelineEfficiencyFraction * SignDirection;
 		FOsdsDifferentialInput DiffInput;
 		DiffInput.AxleTorqueNm = AxleTorque;
 		for (int32 WheelIndex = 0; WheelIndex < 4; ++WheelIndex)
@@ -1652,6 +1706,8 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			Row.MeanLateral += Out.LateralForceN * SubstepWeight;
 		}
 	}
+
+	State.ShiftTimeS += ShiftHeldS;
 
 	// Forces at each contact patch, then aero and rolling resistance at the
 	// centre of mass.

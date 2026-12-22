@@ -276,6 +276,20 @@ struct OSDS_API FOsdsVehicleTelemetry
 	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
 	double MeanStepMicroseconds = 0.0;
 
+	/** The CPU time of all the car's steps so far (s), and how often its own model ran: less often than PhysicsSteps
+	 *  for a race car with nothing near it (OsdsFarPhysics). */
+	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
+	double StepSecondsTotal = 0.0;
+	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
+	int64 ModelRuns = 0;
+	/** The last model run stands for more than one step. */
+	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
+	bool bFarPhysics = false;
+
+	/** The petrol aboard (kg; 0 for a car whose tank is not modelled). */
+	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
+	double FuelKg = 0.0;
+
 	/** Why the last manual gear change was refused ("" if it was not). */
 	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
 	FString LastGearMessage;

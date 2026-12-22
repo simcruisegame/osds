@@ -4,7 +4,9 @@
 
 #include "Algo/Reverse.h"
 #include <limits>
+#include "HAL/IConsoleManager.h"
 #include "Vehicle/CarDefinition.h"
+#include "Vehicle/OsdsVehicleDynamics.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsTracks.h"
 
@@ -15,6 +17,151 @@ namespace
 	constexpr double RollingCoeff = 0.015;  // street tyre on asphalt (estimate)
 	/** A car's half width plus room to the edge (m): the line stays this far inside each edge. */
 	constexpr double EdgeMarginM = 1.4;
+
+	TAutoConsoleVariable<int32> CVarCarDataPlan(TEXT("osds.Race.CarDataPlan"), 1,
+		TEXT("1: the racing line uses the track's whole width, and its speeds come from the car's own tyres, downforce, brakes and power. 0: the plan before 4.3 (one friction figure, no downforce)."));
+	bool CarDataPlan() { return CVarCarDataPlan.GetValueOnAnyThread() != 0; }
+
+	/** The loads of FOsdsLineGrip's columns (g). */
+	constexpr double GripLoads[FOsdsLineGrip::Loads] = { 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0 };
+	constexpr int32 GripLoadOne = 3;
+	/**
+	 * The share of the four tyres' summed peak force a car keeps up. The peaks do not come at one moment (the inner and
+	 * the outer tyre, camber, heat, the drive that holds the speed). One set for every car: the median of sixteen cars'
+	 * skidpad runs in the full simulation over this sum is 0.92 (0.86 to 0.99 but for two), of their 70-0 stops 0.92 to 1.0
+	 * (CarTrack bench logs, 2026-12-21). Never set to reach a lap time. The driving share is an estimate.
+	 */
+	constexpr double SideShare = 0.92, StopShare = 0.92, GoShare = 0.90;
+
+	double AxleOf(const TArray<double>& A, int32 Axle, double Missing) { return A.IsValidIndex(Axle) ? A[Axle] : Missing; }
+
+	/** An axle's downforce (N) at speed V: the simulation's own rule (OsdsVehicleSim), the springs settled under it. */
+	double AxleDownforceN(const FOsdsCarDefinition& Car, int32 Axle, double V)
+	{
+		const double Flat = 0.5 * AirDensity * V * V * AxleOf(Car.DownforceAreaM2ByAxle, Axle, 0.0);
+		const double H0 = AxleOf(Car.AeroRideHeightM, Axle, 0.0), N = AxleOf(Car.AeroRideHeightExponent, Axle, 0.0);
+		if (Flat <= 0.0 || H0 <= 0.0 || N == 0.0) return Flat;
+		const double Spring = FMath::Max(2.0 * OsdsDynamics::GetWheelSpringRateNPerM(Car, Axle), 1.0);
+		double Gain = 1.0;
+		for (int32 Round = 0; Round < 16; ++Round)
+		{
+			const double Height = FMath::Max(H0 - Flat * Gain / Spring, 0.0);
+			double Now = FMath::Clamp(FMath::Pow(H0 / FMath::Max(Height, 0.25 * H0), N), 0.5, 1.6);
+			if (Car.AeroStallHeightM > 0.0 && Height < Car.AeroStallHeightM)
+			{
+				Now *= 1.0 - FMath::Clamp(Car.AeroStallLoss, 0.0, 1.0) * (Car.AeroStallHeightM - Height) / Car.AeroStallHeightM;
+			}
+			Gain = 0.5 * (Gain + Now);
+		}
+		return Flat * Gain;
+	}
+
+	/** The car's side, braking and driving push (g) at speed V under a road load of LoadG, from its tyres' peak forces. */
+	void CarHolds(const FOsdsCarDefinition& Car, double V, double LoadG, double& OutSide, double& OutStop, double& OutGo)
+	{
+		const double WeightN = FMath::Max(Car.StartMassKg(), 300.0) * G;
+		const double Share[2] = { Car.FrontWeightFraction, 1.0 - Car.FrontWeightFraction };
+		const double TrackM[2] = { FMath::Max(Car.FrontTrackM, 0.5), FMath::Max(Car.RearTrackM, 0.5) };
+		const double BaseM = FMath::Max(Car.WheelbaseM, 1.0), HighM = Car.CenterOfGravityHeightM;
+		const double Radius = FMath::Max(Car.TireFreeRadiusM(), 0.1);
+		double AxleN[2], Scale[2], BrakeN[2];
+		for (int32 Axle = 0; Axle < 2; ++Axle)
+		{
+			AxleN[Axle] = WeightN * Share[Axle] * LoadG + AxleDownforceN(Car, Axle, V);
+			Scale[Axle] = AxleOf(Car.AxleGripMultiplier, Axle, 1.0)
+				* OsdsDynamics::TyrePressureGripScale(AxleOf(Car.TyrePressurePsiByAxle, Axle, 32.0), AxleOf(Car.TyrePressureRefPsiByAxle, Axle, 32.0));
+			BrakeN[Axle] = 2.0 * FMath::Max(Axle == 0 ? Car.FrontBrakeTorqueNm : Car.RearBrakeTorqueNm, 1.0) / Radius;
+		}
+		auto Peak = [&Car, &Scale](int32 Axle, double LoadN, bool bSide)
+		{
+			OsdsDynamics::FTmeasyCurve X, Y;
+			OsdsDynamics::GetTmeasyCurves(Car, FMath::Max(LoadN, 0.0), Scale[Axle], X, Y);
+			return bSide ? Y.PeakForce : X.PeakForce;
+		};
+		// Each is a balance: the push moves load across or along the car, and the load sets the push.
+		const double Start = (AxleN[0] + AxleN[1]) / WeightN;
+		OutSide = OutStop = Start;
+		OutGo = 0.5;
+		for (int32 Round = 0; Round < 16; ++Round)
+		{
+			double Side = TNumericLimits<double>::Max();
+			for (int32 Axle = 0; Axle < 2; ++Axle)
+			{
+				// The axle that lets go first sets the car's limit.
+				const double Half = 0.5 * AxleN[Axle], Moved = FMath::Min(WeightN * Share[Axle] * OutSide * HighM / TrackM[Axle], Half);
+				Side = FMath::Min(Side, (Peak(Axle, Half - Moved, true) + Peak(Axle, Half + Moved, true)) / (WeightN * Share[Axle]));
+			}
+			OutSide = 0.5 * (OutSide + Side);
+
+			double StopN = 0.0, Pedal = 1.0;
+			const double Dive = WeightN * OutStop * HighM / BaseM;
+			for (int32 Axle = 0; Axle < 2; ++Axle)
+			{
+				const double TyreN = 2.0 * Peak(Axle, 0.5 * (AxleN[Axle] + (Axle == 0 ? Dive : -Dive)), false);
+				StopN += FMath::Min(TyreN, BrakeN[Axle]);
+				Pedal = FMath::Min(Pedal, TyreN / BrakeN[Axle]);
+			}
+			// Without ABS the pedal is held where the first axle would lock.
+			if (!Car.bAbsEnabled) StopN = Pedal * (BrakeN[0] + BrakeN[1]);
+			OutStop = 0.5 * (OutStop + StopN / WeightN);
+
+			double GoN = 0.0;
+			const double Squat = WeightN * OutGo * HighM / BaseM;
+			for (int32 Axle = 0; Axle < 2; ++Axle)
+			{
+				if (Car.IsDrivenWheel(2 * Axle)) GoN += 2.0 * Peak(Axle, 0.5 * (AxleN[Axle] + (Axle == 0 ? -Squat : Squat)), false);
+			}
+			OutGo = 0.5 * (OutGo + GoN / WeightN);
+		}
+	}
+
+	/** The front tyres' slip angle (rad) at nine tenths of their peak side force (estimate: where the curve has gone nearly flat), at speed V. */
+	double FrontSlipNearPeak(const FOsdsCarDefinition& Car, double V)
+	{
+		const double LoadN = 0.5 * (FMath::Max(Car.StartMassKg(), 300.0) * G * Car.FrontWeightFraction + AxleDownforceN(Car, 0, V));
+		const double Scale = AxleOf(Car.AxleGripMultiplier, 0, 1.0)
+			* OsdsDynamics::TyrePressureGripScale(AxleOf(Car.TyrePressurePsiByAxle, 0, 32.0), AxleOf(Car.TyrePressureRefPsiByAxle, 0, 32.0));
+		OsdsDynamics::FTmeasyCurve X, Y;
+		OsdsDynamics::GetTmeasyCurves(Car, LoadN, Scale, X, Y);
+		double Lo = 0.0, Hi = Y.PeakSlip;
+		for (int32 Round = 0; Round < 24; ++Round)
+		{
+			const double Mid = 0.5 * (Lo + Hi);
+			(OsdsDynamics::TmeasyForce(Mid, Y) < 0.9 * Y.PeakForce ? Lo : Hi) = Mid;
+		}
+		return FMath::Atan(Lo / FMath::Max(AxleOf(Car.AxleSlipStiffness, 0, 1.0), 0.1)); // a wide axle's tyres get there at a smaller angle
+	}
+
+	/** Puts the car's own tyres, downforce, brakes, driveline, fuel and gearing in the plan's car. */
+	void FromCarData(const FOsdsCarDefinition& Car, double PeakW, FOsdsLineCar& Out)
+	{
+		Out.MassKg = FMath::Max(Car.StartMassKg(), 300.0);
+		Out.WheelPowerW = FMath::Max(PeakW * FMath::Clamp(Car.DrivelineEfficiencyFraction, 0.5, 1.0), 20000.0);
+		const TSharedRef<FOsdsLineGrip> Table = MakeShared<FOsdsLineGrip>();
+		for (int32 v = 0; v < FOsdsLineGrip::Speeds; ++v)
+		{
+			for (int32 n = 0; n < FOsdsLineGrip::Loads; ++n)
+			{
+				CarHolds(Car, v * FOsdsLineGrip::SpeedStepMps, GripLoads[n], Table->Side[v][n], Table->Stop[v][n], Table->Go[v][n]);
+			}
+			Table->Lock[v] = FrontSlipNearPeak(Car, v * FOsdsLineGrip::SpeedStepMps) / (SideShare * FMath::Max(Table->Side[v][GripLoadOne], 0.1) * G);
+		}
+		const double Side = FMath::Max(Table->Side[0][GripLoadOne], 0.1), Stop = FMath::Max(Table->Stop[0][GripLoadOne], 0.1);
+		for (int32 v = 0; v < FOsdsLineGrip::Speeds; ++v)
+		{
+			for (int32 n = 0; n < FOsdsLineGrip::Loads; ++n)
+			{
+				Table->Side[v][n] /= Side;
+				Table->Stop[v][n] /= Stop;
+				Table->Go[v][n] *= GoShare / (SideShare * Side); // on GripG's scale: a wet road or a gentle driver takes from both
+			}
+		}
+		Out.GripG = SideShare * Side;
+		Out.BrakeG = StopShare * Stop;
+		Out.PedalG = 2.0 * (Car.FrontBrakeTorqueNm + Car.RearBrakeTorqueNm) / FMath::Max(Car.TireFreeRadiusM(), 0.1) / (Out.MassKg * G);
+		Out.bAbs = Car.bAbsEnabled;
+		Out.Grip = Table;
+	}
 
 	double PolylineLength(const TArray<FVector2d>& P)
 	{
@@ -101,6 +248,55 @@ namespace
 		}
 		return Out;
 	}
+
+	/**
+	 * The path of least bending inside the corridor (minimum curvature: Braghin et al. 2008): each point's sideways place
+	 * is set to where the squared curvature at it and its two neighbours, over the length each stands for, is least with
+	 * the others held (Gauss-Seidel on the discrete condition, with the true distances: the points close up on the inside
+	 * of a bend). First every sixteenth point, then twice as many each time: point by point alone, a change creeps a few
+	 * metres a round, and after 2000 rounds the line still left half the track's width unused (Laguna Seca 6 to 8 % slower).
+	 */
+	void StraightestPath(const TArray<FVector2d>& Centre, const TArray<FVector2d>& Left, double Half, TArray<double>& Offset)
+	{
+		const int32 N = Centre.Num();
+		TArray<int32> At;
+		TArray<FVector2d> P;
+		TArray<double> H;
+		bool bFirst = true;
+		struct FStage { int32 Skip, Rounds; };
+		for (const FStage& Stage : { FStage{ 16, 300 }, FStage{ 8, 300 }, FStage{ 4, 300 }, FStage{ 2, 250 }, FStage{ 1, 200 } })
+		{
+			const int32 Skip = Stage.Skip;
+			if (N < 8 * Skip) continue;
+			At.Reset();
+			for (int32 i = 0; i < N; i += Skip) At.Add(i);
+			const int32 M = At.Num();
+			// The points new to this stage start between the ones already placed.
+			if (!bFirst) for (int32 k = 1; k < M; k += 2) Offset[At[k]] = 0.5 * (Offset[At[k - 1]] + Offset[At[(k + 1) % M]]);
+			bFirst = false;
+			P.SetNum(M);
+			H.SetNum(M);
+			for (int32 k = 0; k < M; ++k) P[k] = Centre[At[k]] + Left[At[k]] * Offset[At[k]];
+			for (int32 Round = 0; Round < Stage.Rounds; ++Round)
+			{
+				for (int32 k = 0; k < M; ++k) H[k] = FMath::Max(FVector2d::Distance(P[k], P[(k + 1) % M]), 0.5);
+				for (int32 k = 0; k < M; ++k)
+				{
+					const int32 A = (k + M - 2) % M, B = (k + M - 1) % M, C = (k + 1) % M, D = (k + 2) % M;
+					const FVector2d& Dir = Left[At[k]];
+					const double Qa = 1.0 / H[A], Qb = 1.0 / H[B], Qk = 1.0 / H[k], Qc = 1.0 / H[C];
+					// The change of direction at the point before, at this one and at the one after, and how each moves with it.
+					const FVector2d Into = (P[k] - P[B]) * Qb, OutOf = (P[C] - P[k]) * Qk;
+					const double Rb = (Into - (P[B] - P[A]) * Qa) | Dir, Rk = (OutOf - Into) | Dir, Rc = ((P[D] - P[C]) * Qc - OutOf) | Dir;
+					const double Wb = 2.0 / (H[A] + H[B]), Wk = 2.0 / (H[B] + H[k]), Wc = 2.0 / (H[k] + H[C]), Ek = -(Qb + Qk);
+					const double Slope = Wb * Qb * Rb + Wk * Ek * Rk + Wc * Qk * Rc, Bend = Wb * Qb * Qb + Wk * Ek * Ek + Wc * Qk * Qk;
+					double& O = Offset[At[k]];
+					O = FMath::Clamp(O - Slope / Bend, -Half, Half);
+					P[k] = Centre[At[k]] + Dir * O;
+				}
+			}
+		}
+	}
 }
 
 FOsdsLineCar FOsdsLineCar::FromCar(const FOsdsCarDefinition& Car)
@@ -120,6 +316,8 @@ FOsdsLineCar FOsdsLineCar::FromCar(const FOsdsCarDefinition& Car)
 	// In a steep banking the tyres carry over twice the car's weight and hold less of it: half as much again
 	// as the tyre data's fraction, for the load that moves to the outside tyres (estimate).
 	Out.LoadSensitivity = FMath::Clamp(1.5 * Car.TireLoadSensitivityFraction, 0.0, 0.25);
+	const bool bCarData = CarDataPlan() && OsdsDynamics::UsesTmeasy(Car);
+	if (bCarData) FromCarData(Car, PeakW, Out);
 	// Top speed where the wheel power meets drag and rolling resistance.
 	double V = 30.0;
 	for (int32 i = 0; i < 40; ++i)
@@ -128,13 +326,116 @@ FOsdsLineCar FOsdsLineCar::FromCar(const FOsdsCarDefinition& Car)
 		V *= FMath::Pow(Out.WheelPowerW / FMath::Max(Need, 1.0), 1.0 / 3.0);
 	}
 	Out.TopSpeedMps = FMath::Clamp(V, 20.0, 95.0);
+	if (bCarData)
+	{
+		// Or where the engine cuts out in top gear.
+		double GearedMps = 130.0;
+		if (Car.EngineKind == TEXT("combustion") && Car.ForwardGearRatios.Num() > 0 && Car.FuelCutSpeedRpm > 0.0)
+		{
+			GearedMps = Car.FuelCutSpeedRpm * UE_DOUBLE_TWO_PI / 60.0 / FMath::Max(Car.ForwardGearRatios.Last() * Car.FinalDriveRatio, 0.1) * Car.TireFreeRadiusM();
+		}
+		Out.TopSpeedMps = FMath::Clamp(FMath::Min(V, GearedMps), 20.0, 130.0);
+	}
 	return Out;
+}
+
+double FOsdsLineGrip::At(const double (&Table)[Speeds][Loads], double V, double LoadG)
+{
+	const double Row = FMath::Clamp(V / SpeedStepMps, 0.0, double(Speeds - 1));
+	const int32 v = FMath::Min(FMath::FloorToInt32(Row), Speeds - 2);
+	const double Load = FMath::Clamp(LoadG, GripLoads[0], GripLoads[Loads - 1]);
+	int32 n = 0;
+	while (n < Loads - 2 && GripLoads[n + 1] < Load) ++n;
+	const double T = (Load - GripLoads[n]) / (GripLoads[n + 1] - GripLoads[n]);
+	return FMath::Lerp(FMath::Lerp(Table[v][n], Table[v][n + 1], T), FMath::Lerp(Table[v + 1][n], Table[v + 1][n + 1], T), Row - v);
+}
+
+double FOsdsLineCar::SideHold(double V, double NormalMps2) const
+{
+	const double Mu = FMath::Max(GripG, 0.1);
+	return Grip.IsValid() ? Mu * G * FOsdsLineGrip::At(Grip->Side, V, NormalMps2 / G) : Mu * NormalMps2;
+}
+
+double FOsdsLineCar::StopHold(double V, double NormalMps2) const
+{
+	const double Mu = FMath::Max(BrakeG, 0.1);
+	return Grip.IsValid() ? Mu * G * FOsdsLineGrip::At(Grip->Stop, V, NormalMps2 / G) : Mu * NormalMps2;
+}
+
+double FOsdsLineCar::GoHold(double V, double NormalMps2) const
+{
+	const double Mu = FMath::Max(GripG, 0.1);
+	return Grip.IsValid() ? Mu * G * FOsdsLineGrip::At(Grip->Go, V, NormalMps2 / G) : Mu * NormalMps2;
+}
+
+double FOsdsLineCar::MostLock(double V) const
+{
+	if (!Grip.IsValid()) return 0.0;
+	const double Row = FMath::Clamp(V / FOsdsLineGrip::SpeedStepMps, 0.0, double(FOsdsLineGrip::Speeds - 1));
+	const int32 v = FMath::Min(FMath::FloorToInt32(Row), FOsdsLineGrip::Speeds - 2);
+	return FMath::Lerp(Grip->Lock[v], Grip->Lock[v + 1], Row - v);
+}
+
+double FOsdsLineCar::StopDistance(double FromMps, double ToMps) const
+{
+	const double To = FMath::Max(ToMps, 0.0);
+	if (FromMps <= To) return 0.0;
+	constexpr int32 Steps = 8;
+	const double Dv = (FromMps - To) / Steps;
+	double D = 0.0;
+	for (int32 k = 0; k < Steps; ++k)
+	{
+		const double V = To + (k + 0.5) * Dv;
+		D += V * Dv / (StopHold(V, G) + 0.5 * AirDensity * DragAreaM2 * V * V / FMath::Max(MassKg, 1.0) + RollingCoeff * G);
+	}
+	return D;
 }
 
 bool FOsdsLineSurface::ForTrack(const FOsdsTrack& Track, FOsdsLineSurface& Out)
 {
 	Out = FOsdsLineSurface();
-	if (!Track.bBanked) return false;
+	if (!Track.bBanked)
+	{
+		if (!CarDataPlan() || Track.CourseRiseRightDeg.IsEmpty() || Track.CourseProfileStepM < 1.0 || Track.CourseLonLat.Num() < 3) return false;
+		// The surveyed crossfall, as the course's ribbons are laid (OsdsRoadNetwork): the course in local metres, and the
+		// distance along it on the survey's scale.
+		struct FCourse { TArray<FVector2d> P; TArray<double> S, Rise; double StepM = 10.0; };
+		const TSharedRef<FCourse> Course = MakeShared<FCourse>();
+		const double Kx = 111320.0 * FMath::Cos(FMath::DegreesToRadians(Track.StartLat)), Ky = 110574.0;
+		for (const FVector2d& LL : Track.CourseLonLat) Course->P.Add(FVector2d((LL.X - Track.StartLon) * Kx, (LL.Y - Track.StartLat) * Ky));
+		if (FVector2d::Distance(Course->P[0], Course->P.Last()) > 1.0) { const FVector2d First = Course->P[0]; Course->P.Add(First); }
+		Course->S.Add(0.0);
+		for (int32 i = 1; i < Course->P.Num(); ++i) Course->S.Add(Course->S.Last() + FVector2d::Distance(Course->P[i - 1], Course->P[i]));
+		if (Course->S.Last() < 100.0) return false;
+		const double Scale = Track.CourseProfileLengthM > 1.0 ? Track.CourseProfileLengthM / Course->S.Last() : 1.0;
+		for (double& Along : Course->S) Along *= Scale;
+		Course->Rise = Track.CourseRiseRightDeg;
+		Course->StepM = Track.CourseProfileStepM;
+		Out.At = [Course](const FVector2d& PointM, const FVector2d& LeftDir, double& OutBankRad, double& OutHeightM)
+		{
+			OutHeightM = std::numeric_limits<double>::quiet_NaN();
+			double Best = TNumericLimits<double>::Max(), AtS = 0.0;
+			FVector2d Dir = FVector2d::ZeroVector;
+			for (int32 i = 0; i + 1 < Course->P.Num(); ++i)
+			{
+				const FVector2d A = Course->P[i], B = Course->P[i + 1];
+				const FVector2d Q = FMath::ClosestPointOnSegment2D(PointM, A, B);
+				const double D = FVector2d::DistSquared(Q, PointM), L = FVector2d::Distance(A, B);
+				if (D >= Best || L < 1e-6) continue;
+				Best = D;
+				Dir = (B - A) / L;
+				AtS = FMath::Lerp(Course->S[i], Course->S[i + 1], FVector2d::Distance(A, Q) / L);
+			}
+			const int32 Num = Course->Rise.Num();
+			const double Sample = AtS / Course->StepM;
+			const int32 J = FMath::Clamp(FMath::FloorToInt32(Sample), 0, Num - 1);
+			const double Deg = FMath::Lerp(Course->Rise[J], Course->Rise[(J + 1) % Num], FMath::Clamp(Sample - J, 0.0, 1.0));
+			// The course's right side is the line's right where both run the same way (LeftDir turned right is the line's way).
+			OutBankRad = FMath::DegreesToRadians(Deg) * (FVector2d::DotProduct(Dir, FVector2d(LeftDir.Y, -LeftDir.X)) >= 0.0 ? 1.0 : -1.0);
+			return true;
+		};
+		return true;
+	}
 	// The track's loop with its banking, as the tiles lay it (OsdsTracks::MakeFrame), in the metres of the
 	// tile the start is in: +X east, +Y south.
 	const FVector2d StartTile = OsdsGeo::LonLatToTile(Track.StartLon, Track.StartLat);
@@ -191,6 +492,55 @@ double FOsdsRacingLine::GripUse(double GripG, int32 I, double V) const
 	return Normal > 1e-6 ? FMath::Clamp(FMath::Abs(Side) / (FMath::Max(GripG, 0.1) * Normal), 0.0, 1.0) : 1.0;
 }
 
+double FOsdsRacingLine::GripUse(const FOsdsLineCar& Car, int32 I, double V, double DownforceShare) const
+{
+	if (!Car.Grip.IsValid()) return GripUse(Car.GripG, I, V);
+	const double B = BankRad.IsValidIndex(I) ? BankRad[I] : 0.0, Gr = GradeRad.IsValidIndex(I) ? GradeRad[I] : 0.0;
+	const double Side = V * V * Kappa[I] * FMath::Cos(B) - G * FMath::Cos(Gr) * FMath::Sin(B);
+	// The table's speed only sets the downforce, which goes with its square.
+	const double Hold = Car.SideHold(V * FMath::Sqrt(FMath::Clamp(DownforceShare, 0.0, 1.0)), NormalAccel(I, V));
+	return Hold > 1e-6 ? FMath::Clamp(FMath::Abs(Side) / Hold, 0.0, 1.0) : 1.0;
+}
+
+double FOsdsRacingLine::GripLimitSpeed(const FOsdsLineCar& Car, int32 I, double MaxMps) const
+{
+	if (!Car.Grip.IsValid()) return FMath::Min(GripLimitSpeed(Car.GripG, I), MaxMps);
+	const double Turn = Kappa[I] >= 0.0 ? 1.0 : -1.0;
+	const double B = (BankRad.IsValidIndex(I) ? BankRad[I] : 0.0) * Turn, Gr = GradeRad.IsValidIndex(I) ? GradeRad[I] : 0.0;
+	// What the turn asks of the tyres toward its inside, against what they hold: with downforce both grow with the speed.
+	auto Holds = [&](double V)
+	{
+		return V * V * FMath::Abs(Kappa[I]) * FMath::Cos(B) - G * FMath::Cos(Gr) * FMath::Sin(B) <= Car.SideHold(V, NormalAccel(I, V));
+	};
+	if (Holds(MaxMps)) return MaxMps;
+	double Lo = 1.0, Hi = MaxMps;
+	for (int32 Round = 0; Round < 18; ++Round)
+	{
+		const double Mid = 0.5 * (Lo + Hi);
+		(Holds(Mid) ? Lo : Hi) = Mid;
+	}
+	return Lo;
+}
+
+double FOsdsRacingLine::CurveSpeed(const FOsdsLineCar& Car, int32 I, double Curve, double MaxMps, double DownforceShare) const
+{
+	const double B = BankRad.IsValidIndex(I) ? BankRad[I] : 0.0, Gn = G * FMath::Cos(GradeRad.IsValidIndex(I) ? GradeRad[I] : 0.0);
+	const double Turn = Curve >= 0.0 ? 1.0 : -1.0, Air = FMath::Sqrt(FMath::Clamp(DownforceShare, 0.0, 1.0));
+	auto Holds = [&](double V)
+	{
+		const double Normal = FMath::Max(Gn * FMath::Cos(B) + V * V * Curve * FMath::Sin(B), 0.0);
+		return Turn * (V * V * Curve * FMath::Cos(B) - Gn * FMath::Sin(B)) <= Car.SideHold(V * Air, Normal);
+	};
+	if (MaxMps <= 1.0 || Holds(MaxMps)) return MaxMps;
+	double Lo = 1.0, Hi = MaxMps;
+	for (int32 Round = 0; Round < 10; ++Round) // to 0.1 m/s
+	{
+		const double Mid = 0.5 * (Lo + Hi);
+		(Holds(Mid) ? Lo : Hi) = Mid;
+	}
+	return Lo;
+}
+
 double FOsdsRacingLine::GripLimitSpeed(double GripG, int32 I) const
 {
 	const double Mu = FMath::Max(GripG, 0.1);
@@ -240,22 +590,29 @@ bool FOsdsRacingLine::Build(const TArray<FVector2d>& LoopIn, double WidthM, cons
 		Left[i] = FVector2d(-T.Y, T.X);
 	}
 
-	// The smoothest path inside the edges: a few hundred relaxations toward the neighbours' midpoint
+	// (osds.Race.CarDataPlan 0) The smoothest path inside the edges: a few hundred relaxations toward the neighbours' midpoint
 	// (shortest path), then the discrete minimum-curvature condition, each point clamped to the corridor.
 	const double Half = FMath::Max(0.5 * WidthM - EdgeMarginM, 0.3);
 	Offset.Init(0.0, N);
 	auto P = [&](int32 i) { const int32 k = Wrap(i); return Centre[k] + Left[k] * Offset[k]; };
 	Line.SetNum(N); // Wrap() reads Line.Num()
-	for (int32 Iter = 0; Iter < 2000; ++Iter)
+	if (CarDataPlan())
 	{
-		const bool bSmooth = Iter >= 300;
-		for (int32 i = 0; i < N; ++i)
+		StraightestPath(Centre, Left, Half, Offset);
+	}
+	else
+	{
+		for (int32 Iter = 0; Iter < 2000; ++Iter)
 		{
-			const FVector2d Target = bSmooth
-				? (4.0 * (P(i - 1) + P(i + 1)) - (P(i - 2) + P(i + 2))) / 6.0
-				: 0.5 * (P(i - 1) + P(i + 1));
-			const double Want = FVector2d::DotProduct(Target - Centre[i], Left[i]);
-			Offset[i] = FMath::Clamp(FMath::Lerp(Offset[i], Want, bSmooth ? 0.5 : 1.0), -Half, Half);
+			const bool bSmooth = Iter >= 300;
+			for (int32 i = 0; i < N; ++i)
+			{
+				const FVector2d Target = bSmooth
+					? (4.0 * (P(i - 1) + P(i + 1)) - (P(i - 2) + P(i + 2))) / 6.0
+					: 0.5 * (P(i - 1) + P(i + 1));
+				const double Want = FVector2d::DotProduct(Target - Centre[i], Left[i]);
+				Offset[i] = FMath::Clamp(FMath::Lerp(Offset[i], Want, bSmooth ? 0.5 : 1.0), -Half, Half);
+			}
 		}
 	}
 	for (int32 i = 0; i < N; ++i) Line[i] = P(i);
@@ -397,8 +754,14 @@ void FOsdsRacingLine::PlanSpeed(const FOsdsLineCar& Car, TArray<double>& Out) co
 	Limit.SetNum(N);
 	// The grip under the load the banking presses on the tyres at speed V.
 	auto MuAt = [&](int32 i, double V) { return Mu * FMath::Max(1.0 - Car.LoadSensitivity * FMath::Clamp(NormalAccel(i, V) / G - 1.0, 0.0, 3.0), 0.4); };
+	const bool bCarData = Car.Grip.IsValid();
 	for (int32 i = 0; i < N; ++i)
 	{
+		if (bCarData)
+		{
+			Limit[i] = GripLimitSpeed(Car, i, Car.TopSpeedMps);
+			continue;
+		}
 		double V = FMath::Min(GripLimitSpeed(Mu, i), Car.TopSpeedMps);
 		if (Car.LoadSensitivity > 0.0) for (int32 Round = 0; Round < 6; ++Round) V = 0.5 * (V + FMath::Min(GripLimitSpeed(MuAt(i, V), i), Car.TopSpeedMps));
 		Limit[i] = V;
@@ -415,7 +778,7 @@ void FOsdsRacingLine::PlanSpeed(const FOsdsLineCar& Car, TArray<double>& Out) co
 		if (Most > 0.2) Out[i] = Least;
 	}
 	Limit = Out;
-	auto Used = [&](double V, int32 i) { return GripUse(MuAt(i, V), i, V); };
+	auto Used = [&](double V, int32 i) { return bCarData ? GripUse(Car, i, V) : GripUse(MuAt(i, V), i, V); };
 	auto Drag = [&](double V) { return 0.5 * AirDensity * Car.DragAreaM2 * V * V / Car.MassKg; };
 	// Along the road, gravity: against the car uphill.
 	auto Slope = [&](int32 i) { return GradeRad.IsValidIndex(i) ? G * FMath::Sin(GradeRad[i]) : 0.0; };
@@ -427,7 +790,7 @@ void FOsdsRacingLine::PlanSpeed(const FOsdsLineCar& Car, TArray<double>& Out) co
 			const int32 i = k, j = Wrap(k + 1);
 			const double V = FMath::Max(Out[i], 1.0);
 			const double Ds = FVector2d::Distance(Line[i], Line[j]);
-			const double Push = FMath::Min(Car.WheelPowerW / (Car.MassKg * V), Mu * NormalAccel(i, V)) * FMath::Sqrt(1.0 - FMath::Square(Used(V, i)));
+			const double Push = FMath::Min(Car.WheelPowerW / (Car.MassKg * V), Car.GoHold(V, NormalAccel(i, V))) * FMath::Sqrt(1.0 - FMath::Square(Used(V, i)));
 			const double A = Push - Drag(V) - RollingCoeff * G - Slope(i);
 			Out[j] = FMath::Min(Out[j], FMath::Sqrt(FMath::Max(V * V + 2.0 * A * Ds, 1.0)));
 		}
@@ -437,7 +800,7 @@ void FOsdsRacingLine::PlanSpeed(const FOsdsLineCar& Car, TArray<double>& Out) co
 			const int32 i = Wrap(k), j = Wrap(k + 1);
 			const double V = FMath::Max(Out[j], 1.0);
 			const double Ds = FVector2d::Distance(Line[i], Line[j]);
-			const double A = FMath::Max(Car.BrakeG, 0.1) * NormalAccel(j, V) * FMath::Sqrt(1.0 - FMath::Square(Used(V, j))) + Drag(V) + RollingCoeff * G + Slope(j);
+			const double A = Car.StopHold(V, NormalAccel(j, V)) * FMath::Sqrt(1.0 - FMath::Square(Used(V, j))) + Drag(V) + RollingCoeff * G + Slope(j);
 			Out[i] = FMath::Min(Out[i], FMath::Sqrt(FMath::Max(V * V + 2.0 * A * Ds, 1.0)));
 		}
 	}

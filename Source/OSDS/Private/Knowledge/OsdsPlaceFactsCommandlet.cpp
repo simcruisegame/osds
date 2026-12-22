@@ -21,15 +21,29 @@
 #include "Misc/Paths.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsTileData.h"
+#include "Atlas/OsdsHostPause.h"
 #include "Atlas/OsdsUserAgent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsPlaceFactsCommandlet, Log, All);
 
 namespace
 {
+	/** Sits out a pause the host asked for. False when it is long (over 10 minutes): run the bake again later. */
+	bool WaitForHost(const FString& Url)
+	{
+		if (OsdsHostPause::SecondsLeft(Url) > 600.0)
+		{
+			UE_LOG(LogOsdsPlaceFactsCommandlet, Warning, TEXT("%s asked for a long pause: not asked"), *OsdsHostPause::HostOf(Url));
+			return false;
+		}
+		while (OsdsHostPause::IsPaused(Url)) FPlatformProcess::Sleep(0.5f);
+		return true;
+	}
+
 	/** A blocking HTTP call for the commandlet (ticks the HTTP manager itself). */
 	bool Fetch(const FString& Url, const FString& Verb, const FString& Body, const FString& Accept, FString& Out, float Timeout = 60.0f, const TCHAR* ContentType = TEXT("application/x-www-form-urlencoded"))
 	{
+		if (!WaitForHost(Url)) return false;
 		const TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = FHttpModule::Get().CreateRequest();
 		Req->SetURL(Url);
 		Req->SetVerb(Verb);
@@ -45,7 +59,7 @@ namespace
 		bool bDone = false, bOk = false;
 		Req->OnProcessRequestComplete().BindLambda([&](FHttpRequestPtr, FHttpResponsePtr Response, bool bConnected)
 		{
-			bOk = bConnected && Response.IsValid() && Response->GetResponseCode() == 200;
+			bOk = !OsdsHostPause::Heard(Url, Response) && bConnected && Response.IsValid() && Response->GetResponseCode() == 200;
 			if (bOk) Out = Response->GetContentAsString();
 			else UE_LOG(LogOsdsPlaceFactsCommandlet, Warning, TEXT("%s: %d"), *Url.Left(60), Response.IsValid() ? Response->GetResponseCode() : 0);
 			bDone = true;
@@ -65,6 +79,7 @@ namespace
 {
 	bool FetchBytes(const FString& Url, TArray<uint8>& Out)
 	{
+		if (!WaitForHost(Url)) return false;
 		const TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = FHttpModule::Get().CreateRequest();
 		Req->SetURL(Url);
 		Req->SetVerb(TEXT("GET"));
@@ -73,7 +88,7 @@ namespace
 		bool bDone = false, bOk = false;
 		Req->OnProcessRequestComplete().BindLambda([&](FHttpRequestPtr, FHttpResponsePtr Response, bool bConnected)
 		{
-			bOk = bConnected && Response.IsValid() && Response->GetResponseCode() == 200;
+			bOk = !OsdsHostPause::Heard(Url, Response) && bConnected && Response.IsValid() && Response->GetResponseCode() == 200;
 			if (bOk) Out = Response->GetContent();
 			bDone = true;
 		});
@@ -123,24 +138,43 @@ int32 UOsdsPlaceFactsCommandlet::Main(const FString& Params)
 	const bool bAll = FParse::Param(*Params, TEXT("All"));
 	int32 Failures = 0;
 	const bool bDoOsm = !FParse::Param(*Params, TEXT("NoOSM"));
+	// OpenStreetMap facts come from a server you run or may use; without one a tile keeps what it has.
+	const FString Overpass = OsdsPlaceFacts::OverpassUrl();
+	auto NoOverpass = [&Overpass, &Failures](const FIntPoint& Tile)
+	{
+		if (!Overpass.IsEmpty()) return false;
+		++Failures;
+		UE_LOG(LogOsdsPlaceFactsCommandlet, Warning, TEXT("%s: not baked. Set OSDS_OVERPASS_URL to an Overpass server you run or may use (not overpass-api.de)."), *OsdsTileName(Tile));
+		return true;
+	};
 	for (const FIntPoint& Tile : (bDoOsm ? Tiles : TArray<FIntPoint>()))
 	{
 		// A tile already fetched from both sources is kept (-All fetches again).
 		FString Old;
 		const FString Path = OsdsPlaceFacts::BundledPath(Tile);
+		const bool bHaveFile = FPaths::FileExists(Path);
 		if (!bAll && FFileHelper::LoadFileToString(Old, *Path) && !Old.Contains(TEXT("\"overpass:0 ")) && !Old.Contains(TEXT("wikidata:0\"")))
 		{
 			continue;
 		}
+		if (NoOverpass(Tile)) continue;
 		FString OsmText, WdText, Error;
 		TArray<FOsdsPlaceRecord> Osm, Wd, All, Useful;
 		bool bOsm = false;
 		for (int32 Attempt = 0; Attempt < 6 && !bOsm; ++Attempt)
 		{
+			if (!WaitForHost(Overpass)) break; // a long pause: more tries would send nothing
 			if (Attempt > 0) FPlatformProcess::Sleep(5.0f * Attempt);
 			Osm.Reset();
-			bOsm = Fetch(OsdsPlaceFacts::OverpassUrl(Attempt), TEXT("POST"), TEXT("data=") + FGenericPlatformHttp::UrlEncode(OsdsPlaceFacts::OverpassQuery(Tile)),
+			bOsm = Fetch(Overpass, TEXT("POST"), TEXT("data=") + FGenericPlatformHttp::UrlEncode(OsdsPlaceFacts::OverpassQuery(Tile)),
 				TEXT("application/json"), OsmText) && OsdsPlaceFacts::ParseOverpass(OsmText, Osm, Error);
+		}
+		if (!OsdsPlaceFacts::MaySaveBake(bHaveFile, bOsm, true))
+		{
+			// Whatever Wikidata says, it would not be saved: do not ask.
+			++Failures;
+			UE_LOG(LogOsdsPlaceFactsCommandlet, Warning, TEXT("%s: OSM failed, the file is kept as it is %s"), *OsdsTileName(Tile), *Error);
+			continue;
 		}
 		const bool bWd = Fetch(OsdsPlaceFacts::WikidataUrl(OsdsPlaceFacts::WikidataQuery(Tile)), TEXT("GET"), FString(),
 			TEXT("application/sparql-results+json"), WdText) && OsdsPlaceFacts::ParseWikidata(WdText, Wd, Error);
@@ -148,7 +182,7 @@ int32 UOsdsPlaceFactsCommandlet::Main(const FString& Params)
 		{
 			UE_LOG(LogOsdsPlaceFactsCommandlet, Warning, TEXT("%s: OSM %s, Wikidata %s %s"), *OsdsTileName(Tile), bOsm ? TEXT("ok") : TEXT("failed"), bWd ? TEXT("ok") : TEXT("failed"), *Error);
 			++Failures;
-			if (!bOsm && !bWd) continue;
+			if (!OsdsPlaceFacts::MaySaveBake(bHaveFile, bOsm, bWd)) continue;
 		}
 		OsdsPlaceFacts::Merge(Osm, Wd, All);
 		for (FOsdsPlaceRecord& R : All) if (OsdsPlaceFacts::IsUseful(R)) Useful.Add(MoveTemp(R));
@@ -164,6 +198,7 @@ int32 UOsdsPlaceFactsCommandlet::Main(const FString& Params)
 		for (const FIntPoint& Tile : Tiles)
 		{
 			if (!bAll && FPaths::FileExists(OsdsFurniture::BundledPath(Tile))) continue;
+			if (NoOverpass(Tile)) continue;
 			double S, W, N, E;
 			OsdsGeo::TileToLonLat(FVector2d(Tile.X, Tile.Y), W, N);
 			OsdsGeo::TileToLonLat(FVector2d(Tile.X + 1, Tile.Y + 1), E, S);
@@ -174,9 +209,10 @@ int32 UOsdsPlaceFactsCommandlet::Main(const FString& Params)
 			bool bOk = false;
 			for (int32 Attempt = 0; Attempt < 6 && !bOk; ++Attempt)
 			{
+				if (!WaitForHost(Overpass)) break;
 				if (Attempt > 0) FPlatformProcess::Sleep(5.0f * Attempt);
 				Items.Reset();
-				bOk = Fetch(OsdsPlaceFacts::OverpassUrl(Attempt), TEXT("POST"), TEXT("data=") + FGenericPlatformHttp::UrlEncode(Query), TEXT("application/json"), Text)
+				bOk = Fetch(Overpass, TEXT("POST"), TEXT("data=") + FGenericPlatformHttp::UrlEncode(Query), TEXT("application/json"), Text)
 					&& OsdsFurniture::ParseOverpass(Text, Items, Error);
 			}
 			if (!bOk) { ++Failures; UE_LOG(LogOsdsPlaceFactsCommandlet, Warning, TEXT("%s: furniture failed"), *OsdsTileName(Tile)); continue; }

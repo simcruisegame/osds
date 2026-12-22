@@ -4,11 +4,20 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Async/TaskGraphInterfaces.h"
+#include "Engine/World.h"
 #include "Gameplay/OsdsRaceControl.h"
 #include "Gameplay/OsdsRaceReset.h"
 #include "Gameplay/OsdsRaceSeries.h"
 #include "Gameplay/OsdsRaceStart.h"
+#include "Gameplay/OsdsRaceSubsystem.h"
 #include "Math/RandomStream.h"
+#include "Tests/VehicleBenches.h"
+#include "Tests/VehicleBenchWorld.h"
+#include "Vehicle/OsdsUnits.h"
+#include "Vehicle/OsdsVehicle.h"
+#include "World/OsdsWorldStreamer.h"
+#include "World/OsdsWorldSubsystem.h"
 
 namespace
 {
@@ -156,6 +165,11 @@ bool FOsdsRaceResetBeforeCautionTest::RunTest(const FString& Parameters)
 	WaitS = 2.0;
 	TestFalse(TEXT("driving again: not due"), FOsdsSafeReset::IsRaceCarDue(0.0, 0.0, false, WaitS));
 	TestEqual(TEXT("and the next wait starts from nothing"), WaitS, 0.0);
+	// The race robot's count: a wreck standing past the edge is due as "off" first, and is still a stuck car.
+	const double WreckS = FOsdsSafeReset::OffDueS + 0.1;
+	TestTrue(TEXT("a wreck past the edge is due"), FOsdsSafeReset::IsRaceCarDue(WreckS, WreckS, false, WaitS));
+	TestTrue(TEXT("and counts as stuck"), FOsdsSafeReset::WasStuck(WreckS));
+	TestFalse(TEXT("a car still driving off the track counts as off"), FOsdsSafeReset::WasStuck(0.0));
 	return true;
 }
 
@@ -187,6 +201,151 @@ bool FOsdsRaceRejoinYellowTest::RunTest(const FString& Parameters)
 	Cars[0].bRejoining = false;
 	for (int32 i = 201; i <= 240; ++i) Rc.Update(0.1 * i, 0.1, Cars);
 	TestTrue(TEXT("green again once it is up to speed"), Rc.FlagFor(1) != EOsdsFlag::LocalYellow);
+	return true;
+}
+
+/** A made-up 1200 m lap whose first straight runs along a real road of the loaded tiles, with one race car and one other on it. */
+struct FOsdsRaceResetTestAccess
+{
+	static constexpr double LapM = 1200.0;
+	/** Where the road pose is round the lap (m), and the racing line's distance left of the track's centre. */
+	static constexpr double RoadS = 20.0, LineOffM = 0.5;
+
+	UOsdsRaceSubsystem& Race;
+
+	FOsdsRaceResetTestAccess(UOsdsRaceSubsystem& InRace, AOsdsWorldStreamer& Streamer, const FVector& RoadCm, const FVector& AheadCm)
+		: Race(InRace)
+	{
+		Race.BoundStreamer = &Streamer;
+		Streamer.GetFrame().WorldCmToLonLat(RoadCm, Race.OriginLon, Race.OriginLat);
+		Race.Kx = 111320.0 * FMath::Cos(FMath::DegreesToRadians(Race.OriginLat));
+		Race.Ky = 110574.0;
+		Race.WidthM = 8.0;
+		Race.RaceClock = 100.0;
+		// 400 m along the road, 200 m to the left, back, and home: anticlockwise, so the inside is the left.
+		const FVector2d Ahead = Race.ToLocal(RoadCm + AheadCm * 1000.0).GetSafeNormal();
+		const FVector2d Left(-Ahead.Y, Ahead.X);
+		FOsdsRacingLine Line;
+		FVector2d At = Ahead * -RoadS;
+		for (int32 Leg = 0; Leg < 4; ++Leg)
+		{
+			const FVector2d Dir = Leg == 0 ? Ahead : Leg == 1 ? Left : Leg == 2 ? -Ahead : -Left;
+			const FVector2d Side(-Dir.Y, Dir.X);
+			for (int32 i = 0; i < (Leg % 2 == 0 ? 100 : 50); ++i, At += Dir * 4.0)
+			{
+				Line.S.Add(4.0 * Line.S.Num());
+				Line.Centre.Add(At);
+				Line.Line.Add(At + Side * LineOffM);
+				Line.Left.Add(Side);
+				Line.Offset.Add(LineOffM);
+			}
+		}
+		Line.LengthM = LapM;
+		Race.Line = MoveTemp(Line);
+	}
+	~FOsdsRaceResetTestAccess()
+	{
+		Race.Racers.Reset();
+		Race.BoundStreamer.Reset();
+	}
+
+	/** The race car stopped on the line at RoadS, due to be put back, and one other car. */
+	void Set(AOsdsVehicle& Car, double RoadZCm, const FOsdsResetCar& Other)
+	{
+		Race.Racers.Reset();
+		Race.Racers.SetNum(2);
+		Race.Racers[0].Car = &Car;
+		Race.Racers[0].Name = TEXT("#7");
+		Race.Racers[0].S = RoadS;
+		Race.Racers[0].LastZCm = RoadZCm;
+		Race.Racers[0].StuckS = FOsdsSafeReset::StuckDueS;
+		Race.Racers[1].S = Other.S;
+		Race.Racers[1].LateralM = Other.LateralM - LineOffM;
+		Race.Racers[1].SpeedMps = Other.SpeedMps;
+	}
+	/** Steps the subsystem's own reset until it has put the car back; the seconds that took, or -1 after 20 s. */
+	double Wait()
+	{
+		for (int32 i = 1; i <= 200; ++i)
+		{
+			Race.StepRaceCarReset(Race.Racers[0], LineOffM, false, 0.1f);
+			if (Race.Racers[0].RejoinS >= 0.0) return 0.1 * i;
+		}
+		return -1.0;
+	}
+	/** Metres past the road pose, metres left of the track's centre, and how far the car faces off the lap's way (deg). */
+	FVector Pose(const AOsdsVehicle& Car) const
+	{
+		const FVector2d Ahead = (Race.Line.Centre[1] - Race.Line.Centre[0]).GetSafeNormal(), P = Race.ToLocal(Car.GetActorLocation());
+		const FVector2d Nose = (Race.ToLocal(Car.GetActorLocation() + Car.GetActorForwardVector() * 1000.0) - P).GetSafeNormal();
+		return FVector(P | Ahead, P | FVector2d(-Ahead.Y, Ahead.X), FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Nose | Ahead, -1.0, 1.0))));
+	}
+	double InsideM() const { return Race.InsideEdgeM(); }
+	double LaneM() const { return Race.Racers[0].LaneM; }
+	double StuckS() const { return Race.Racers[0].StuckS; }
+};
+
+// The rules above are pure; this steps UOsdsRaceSubsystem's own reset of a race car on real ground, and looks at where the car is put (#272).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRaceCarResetTest, "OSDS.Gameplay.Race.RaceCarIsPutBack", ResetTestFlags)
+bool FOsdsRaceCarResetTest::RunTest(const FString& Parameters)
+{
+	FOsdsCarDefinition Def;
+	if (!OsdsLoadBenchCar(*this, TEXT("nb1999"), Def)) return false;
+	FOsdsVehicleBenchWorld Bench(OsdsShippingFixedStepS, 0.5, false);
+	if (!TestTrue(TEXT("bench world"), Bench.IsValid())) return false;
+	UOsdsRaceSubsystem* Race = Bench.GetWorld()->GetSubsystem<UOsdsRaceSubsystem>();
+	if (!TestNotNull(TEXT("the race subsystem"), Race)) return false;
+	// The ground: the bundled Ocean Drive tiles, as in OSDS.Drive.OceanDrive.
+	AOsdsWorldStreamer* Streamer = Bench.GetWorld()->SpawnActor<AOsdsWorldStreamer>();
+	Streamer->bUseHelper = false;
+	Streamer->StartAt(UOsdsWorldSubsystem::BundledLon, UOsdsWorldSubsystem::BundledLat, TEXT("test"));
+	const FVector Start = Streamer->GetFrame().LonLatToWorldCm(UOsdsWorldSubsystem::BundledLon, UOsdsWorldSubsystem::BundledLat);
+	const double Began = FPlatformTime::Seconds();
+	Bench.RunUntil([&]()
+	{
+		FTaskGraphInterface::Get().ProcessThreadUntilIdle(ENamedThreads::GameThread);
+		FPlatformProcess::Sleep(0.002f);
+		return Streamer->AreTilesReadyAround(Start, 1) || FPlatformTime::Seconds() - Began > 240.0;
+	}, 1.0e6);
+	FVector Road;
+	FRotator Heading;
+	if (!TestTrue(TEXT("Ocean Drive near the start"), Streamer->FindRoadPose(TEXT("Ocean Drive"), Start, 900.0, Road, Heading))) return false;
+	AOsdsVehicle* Car = Bench.SpawnVehicle(Def, OsdsUnits::ToSILength(FVector3d(Road)) + FVector3d(0.0, 0.0, 0.03), nullptr, true);
+	if (!TestNotNull(TEXT("the race car"), Car)) return false;
+
+	FOsdsRaceResetTestAccess Lap(*Race, *Streamer, Road, Heading.Vector());
+	const double Inside = Lap.InsideM();
+	TestTrue(FString::Printf(TEXT("the inside edge is the left, a car's half width in (%.2f m)"), Inside), Inside > 2.0 && Inside < 4.0);
+	auto Other = [](double S, double LateralM, double Mps) { FOsdsResetCar C; C.S = S; C.LateralM = LateralM; C.SpeedMps = Mps; return C; };
+	auto CheckPose = [&](const TCHAR* Case, double WantAheadM)
+	{
+		const FVector P = Lap.Pose(*Car);
+		AddInfo(FString::Printf(TEXT("RACERESET %s: %.2f m along (want %.1f), %.2f m left (want %.2f), %.1f deg off"), Case, P.X, WantAheadM, P.Y, Inside, P.Z));
+		TestTrue(FString::Printf(TEXT("%s: along the lap at the right place (%.2f m, want %.1f)"), Case, P.X, WantAheadM), FMath::Abs(P.X - WantAheadM) < 0.5);
+		TestTrue(FString::Printf(TEXT("%s: at the inside edge (%.2f m left, want %.2f)"), Case, P.Y, Inside), FMath::Abs(P.Y - Inside) < 0.3);
+		TestTrue(FString::Printf(TEXT("%s: facing the race's way (%.1f deg off)"), Case, P.Z), P.Z < 3.0);
+		double Z = 0.0;
+		TestTrue(FString::Printf(TEXT("%s: standing on the road"), Case), Streamer->SurfaceHeightAt(Car->GetActorLocation(), Z)
+			&& FMath::Abs(Car->GetActorLocation().Z - Z - 100.0 * Def.CollisionShapeCenterYM) < 15.0);
+		TestEqual(FString::Printf(TEXT("%s: its lane is the inside edge, from the line"), Case), Lap.LaneM(), Inside - FOsdsRaceResetTestAccess::LineOffM, 0.01);
+		TestEqual(FString::Printf(TEXT("%s: no longer stuck"), Case), Lap.StuckS(), 0.0);
+	};
+
+	// The other car is 300 m on and driving away: back at once.
+	Lap.Set(*Car, Road.Z, Other(320.0, 0.0, 40.0));
+	TestEqual(TEXT("an empty road: back in the first step"), Lap.Wait(), 0.1, 0.01);
+	CheckPose(TEXT("empty road"), 0.0);
+
+	// One comes by at 40 m/s and stays 2.5 s away (it is not moved here): the wait runs out at 4 s, not the player's 8.
+	Lap.Set(*Car, Road.Z, Other(FOsdsRaceResetTestAccess::LapM - 80.0, 0.0, 40.0));
+	const double Waited = Lap.Wait();
+	TestTrue(FString::Printf(TEXT("a car always coming: back after %.1f s (want %.1f)"), Waited, FOsdsSafeReset::RaceCarWaitS), FMath::Abs(Waited - FOsdsSafeReset::RaceCarWaitS) < 0.25);
+	CheckPose(TEXT("car coming"), 0.0);
+
+	// One stands on the very spot at the inside edge: after the wait, the nearest free place behind it.
+	Lap.Set(*Car, Road.Z, Other(FOsdsRaceResetTestAccess::RoadS, Inside, 0.0));
+	TestTrue(TEXT("a car on the spot: it waits too"), Lap.Wait() > 3.7);
+	CheckPose(TEXT("car on the spot"), -8.0);
 	return true;
 }
 

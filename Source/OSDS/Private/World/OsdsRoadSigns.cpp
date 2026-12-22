@@ -482,6 +482,8 @@ namespace OsdsRoadSigns
 			bool bBuiltUp = false;
 		};
 		// Where a sign stands beside station S of a ribbon, on side Sgn (+1: the +R side), read by a driver going Dir.
+		const bool bUrbanArea = OsdsTileData::InUrbanArea(X.Data);
+		const TSharedRef<const OsdsTileDetail::FGroundPlan> Plan = OsdsTileDetail::GroundPlan(X);
 		auto Spot = [&](int32 r, double S, double Sgn, double Dir, FSpot& Out)
 		{
 			const FOsdsRibbon& Rb = Roads.Ribbons[r];
@@ -499,16 +501,14 @@ namespace OsdsRoadSigns
 			const double Out2 = Fr.HalfW + (Edge == EOsdsRoadEdge::Kerb ? GutterM + CurbBatterM + CurbTopM + 0.45 : Edge == EOsdsRoadEdge::Town ? TownEdgeM + 0.6 : RuralShoulderM + 0.6);
 			Out.P = Fr.C + Fr.R * (Sgn * Out2);
 			if (Out.P.X < 0.5 || Out.P.Y < 0.5 || Out.P.X > X.Side - 0.5 || Out.P.Y > X.Side - 0.5) return false;
-			// The shared keep-off-road rule (any carriageway, junction pad or the next tile's seam).
-			if (!Roads.CanStandAt(Out.P, 0.5)) return false;
-			if (OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, Out.P) || (X.IsWater && X.IsWater(Out.P))) return false;
+			if (!Plan->MayStand(Out.P, 0.5)) return false;
 			const double RoadZ = FMath::Lerp(Rb.St[Fr.K].Height(Fr.HalfW * Sgn), Rb.St[Fr.K + 1].Height(Fr.HalfW * Sgn), Fr.U);
 			Out.EdgeZ = RoadZ;
 			Out.GroundZ = B.StandingHeightAt(Out.P, RoadZ);
 			// Not on a slope that falls away or a bank that would bury the sign; the mounting height counts from the higher of road and ground.
 			if (!OsdsStanding::CanPlant(Out.GroundZ, RoadZ)) return false;
 			Out.EdgeZ = OsdsStanding::SignBaseM(Out.GroundZ, RoadZ);
-			Out.bBuiltUp = Edge != EOsdsRoadEdge::Rural;
+			Out.bBuiltUp = bUrbanArea || Edge != EOsdsRoadEdge::Rural;
 			// Mounting height (MUTCD 2A.14): 5 ft above the edge of the travelled way in the country, 7 ft where people walk or park.
 			Out.MountM = (Out.bBuiltUp ? 7.0 : 5.0) * FtToM;
 			Out.Facing = -Fr.T * Dir;
@@ -516,6 +516,7 @@ namespace OsdsRoadSigns
 		};
 		auto BuiltUpAt = [&](const FOsdsRibbon& Rb, double S)
 		{
+			if (bUrbanArea) return true;
 			FSignFrame Fr;
 			if (!FrameAt(Rb, S, Fr)) return false;
 			for (int32 Sd = 0; Sd < 2; ++Sd)

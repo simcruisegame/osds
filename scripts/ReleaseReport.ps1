@@ -44,7 +44,7 @@ function Read-RunSettings([string]$Log) {
   and speed\speed.json: {"runs": [{"road", "kmh", "ai", "lead_m", "lead_s", "holes",
   "popin_spikes", "frame_median_ms", "frame_p95_ms", "hitches_2x"}]}.
 #>
-function Add-CaseResults($Cases, $Findings, $Numbers, $Frames, $Ran) {
+function Add-CaseResults($Cases, $Findings, $Numbers, $Frames, $Ran, $NotFull) {
     foreach ($C in $Cases) {
         $Name = $C.Def.Name
         $Teams = switch ($C.Def.Case) { 'standstill' { @('world', 'picture') } 'fallback' { @('world') } 'cooked-drive' { @('driving', 'picture', 'release') } 'eye' { @('world', 'ai') } 'eyeoff' { @('ai') } default { @('world', 'ai', 'picture') } }
@@ -52,9 +52,15 @@ function Add-CaseResults($Cases, $Findings, $Numbers, $Frames, $Ran) {
         $Add = { param($Team, $Sev, $Time, $Ev, $What) $Findings[$Team] += [pscustomobject]@{ Sev = $Sev; Place = $Name; Car = $Car; Time = $Time; Evidence = $Ev; What = $What } }
         if (-not $C.Ran) { foreach ($T in $Teams) { $Numbers[$T] += "| $Name | test case | NOT RUN: $($C.Reason) | - | NOT RUN |" }; continue }
         foreach ($T in $Teams) { $Ran[$T] = $true }
+        # Every case drives with the scans, so every case can show that they are missing.
+        $FoundBefore = ($Findings.Values | ForEach-Object { $_.Count } | Measure-Object -Sum).Sum
+        $Pre = Read-Json (Join-Path $C.Dir 'preflight.json')
+        if ($Pre -and $Pre.reasons -match 'missing-scans-[^,]*|scans-not-loaded[^,]*') {
+            $Ran['picture'] = $true
+            & $Add 'picture' 'P1' '-' "$Name\game.log" "$($Matches[0]): $(if ($C.Def.Case -eq 'cooked-drive') { 'the cooked package lacks its photo scans' } else { 'the walls or the lawn lack their photo scans (scripts\fetch-cc0.ps1)' })"
+        }
         if ($C.Def.Case -eq 'cooked-drive') {
             $Log = Join-Path $C.Dir 'game.log'
-            $Pre = Read-Json (Join-Path $C.Dir 'preflight.json')
             $Rev = Read-Json (Join-Path $C.Dir 'review.json')
             $Worst = if (Test-Path $Log) { Select-String -Path $Log -Pattern 'PREFLIGHT FRAMES .*worst=(\d+)ms' | Select-Object -Last 1 } else { $null }
             $WorstMs = if ($Worst) { [int]$Worst.Matches[0].Groups[1].Value } else { -1 }
@@ -67,14 +73,15 @@ function Add-CaseResults($Cases, $Findings, $Numbers, $Frames, $Ran) {
             elseif ([Math]::Max($WorstMs, $(if ($Longest) { $Longest.Ms } else { 0 })) -gt 500) {
                 & $Add 'driving' 'P1' $(if ($Longest) { "$($Longest.T) s" } else { '-' }) "$Name\$(if (Test-Path $Trace) { 'trace.utrace' } else { 'game.log' })" "a $(if ($Longest) { $Longest.Ms } else { $WorstMs }) ms freeze in the cooked package (limit 500 ms); trace: $(if (Test-Path $Trace) { 'trace.utrace (Unreal Insights)' } else { 'none' })"
             }
-            if ($Pre -and $Pre.reasons -match 'missing-scans-[^,]*|scans-not-loaded[^,]*') { & $Add 'picture' 'P1' '-' "$Name\game.log" "the cooked package lacks its photo scans: $($Matches[0])" }
             $Shaders = if (Test-Path $Log) { @(Select-String -Path $Log -Pattern 'Preparing Shaders').Count } else { 0 }
             if ($Shaders) { & $Add 'release' 'P1' '-' "$Name\game.log" "the cooked package showed 'Preparing Shaders' ($Shaders log lines)" }
+            # As for a place: a FAIL that no rule above names still needs a finding.
+            $FoundAfter = ($Findings.Values | ForEach-Object { $_.Count } | Measure-Object -Sum).Sum
+            if ($Pre -and $Pre.result -ne 'PASS' -and $FoundAfter -eq $FoundBefore) { & $Add 'release' 'P1' '-' "$Name\game.log" "the drive judge says $($Pre.result): $($Pre.reasons)" }
             continue
         }
         if ($C.Def.Case -eq 'fallback') {
             $Log = Join-Path $C.Dir 'game.log'
-            $Pre = Read-Json (Join-Path $C.Dir 'preflight.json')
             $Forced = if (Test-Path $Log) { Select-String -Path $Log -Pattern 'Forced tile failures: (\d+)' | Select-Object -First 1 } else { $null }
             $Failed = if (Test-Path $Log) { @(Select-String -Path $Log -Pattern 'forced failure \(-OsdsFailTiles\)|Tile \S+ failed').Count } else { 0 }
             $Ground = if (Test-Path $Log) { @(Select-String -Path $Log -Pattern 'Fallback ground under tile').Count } else { 0 }
@@ -102,7 +109,7 @@ function Add-CaseResults($Cases, $Findings, $Numbers, $Frames, $Ran) {
             if ($On -and $Off) {
                 $Dp = [double]$On.frame_p95_ms - [double]$Off.frame_p95_ms
                 $Dh = [int]$On.hitches_over_100ms - [int]$Off.hitches_over_100ms
-                $Numbers['ai'] += "| $Name | frame p95 eye on - off / extra hitches | $('{0:N2}' -f $Dp) ms ($($On.frame_p95_ms) vs $($Off.frame_p95_ms)) / $Dh | 0.5 ms / 0 | $(if ($Dp -gt 0.5 -or $Dh -gt 0) { 'FAIL' } else { 'ok' }) |"
+                $Numbers['ai'] += "| $Name | frame p95 eye on - off / extra hitches | $('{0:N2}' -f $Dp) ms ($($On.frame_p95_ms) vs $($Off.frame_p95_ms)) / $Dh | 0.5 ms / 0 | $(if ($Dp -gt 0.5 -or $Dh -gt 0) { 'FAIL' } else { 'ok' })$(if ($NotFull.Contains($Name) -or $NotFull.Contains($OffCase.Def.Name)) { ', NOT COMPARABLE' }) |"
                 if ($Dp -gt 0.5) { & $Add 'ai' 'P1' 'whole drive' "$Name\game.log" "the scan eye adds $('{0:N2}' -f $Dp) ms to the frame p95 (limit 0.5 ms)" }
                 if ($Dh -gt 0) { & $Add 'ai' 'P2' 'whole drive' "$Name\game.log" "the scan eye adds $Dh hitches over 100 ms" }
             } else { $Numbers['ai'] += "| $Name | frame p95 eye on - off | no $(if (-not $On) { 'eye-on' } else { 'eye-off' }) result | 0.5 ms | FAIL |"; & $Add 'ai' 'P1' '-' "$Name\" 'no eye-on or eye-off drive result to compare' }
@@ -161,6 +168,8 @@ function Write-ReleaseReports {
     $Invalid = @()
     # Runs whose GPU was not shown to be at full power: name -> the power line. Their frame times compare with nothing.
     $NotFull = [ordered]@{}
+    # Places where a dial had too few samples to judge: no fault found, but the gauges are not a pass there.
+    $NotJudged = @()
     function Add-Finding($Team, $Sev, $Row, $Time, $Evidence, $What) {
         $Findings[$Team] += [pscustomobject]@{ Sev = $Sev; Place = $Row.Plan.Name; Car = $Row.Plan.Car; Time = $Time; Evidence = $Evidence; What = $What }
     }
@@ -236,7 +245,8 @@ function Write-ReleaseReports {
             if ($Reasons -match 'robot-moved-only-[^,]*') { Add-Finding 'driving' 'P1' $R '-' "$Rel\video.mp4" $Matches[0] }
             $Numbers['driving'] += "| $Rel ($($R.Plan.Car)) | rear slip / backwards | $($Pre.peak_rear_slip_deg) deg / $($Pre.backwards_seconds) s | 15 deg / 0.3 s | $(if ([double]$Pre.peak_rear_slip_deg -gt 15) { 'FAIL' } else { 'ok' }) |"
             # Picture: frame times and the sky.
-            if ($Reasons -match 'slow-frames-[^,]*|hitches-[^,]*') { Add-Finding 'picture' 'P1' $R '-' "$Rel\game.log" $Matches[0] }
+            $FreezeTimes = Get-HitchTimeText $Pre
+            if ($Reasons -match 'slow-frames-[^,]*|hitches-[^,]*') { Add-Finding 'picture' 'P1' $R '-' "$Rel\game.log" "$($Matches[0])$(if ($FreezeTimes) { ", freezes: $FreezeTimes" })" }
             if ($Reasons -match 'missing-scans-[^,]*|scans-not-loaded[^,]*') { Add-Finding 'picture' 'P1' $R '-' "$Rel\game.log" "$($Matches[0]): the walls or the lawn lack their photo scans (scripts\fetch-cc0.ps1)" }
             if ($Reasons -match 'white-sky-[^,]*|flash-frames-[^,]*') { Add-Finding 'picture' 'P2' $R '-' "$Rel\video.mp4" $Matches[0] }
             $Numbers['picture'] += "| $Rel | frame p95 / hitches (display: $(if ($Visible) { 'windowed (visible), about +1 ms against off screen' } else { 'off screen' })) | $($Pre.frame_p95_ms) ms / $($Pre.hitches_over_100ms) | $script:MaxFrameP95Ms ms / $script:MaxHitches | $(if ([double]$Pre.frame_p95_ms -gt $script:MaxFrameP95Ms -or [int]$Pre.hitches_over_100ms -gt $script:MaxHitches) { 'FAIL' } else { 'ok' })$(if ($Disturb.Count) { ', DISTURBED' }) |"
@@ -273,6 +283,7 @@ function Write-ReleaseReports {
                 $Dials = Get-GaugeVerdict $G
                 $Numbers['cockpit'] += "| $Rel ($($R.Plan.Car)) | gauges against the true values | $($Dials.Text) | 5 % of each dial's samples | $($Dials.Verdict) |"
                 if ($Dials.Verdict -eq 'FAIL') { $Ran['cockpit'] = $true; Add-Finding 'cockpit' 'P2' $R '-' "$Rel\review\crops\" "gauges off the true value: $($Dials.Text)" }
+                elseif ($Dials.Verdict -eq 'TODO') { $NotJudged += $Rel }
             }
         }
         if ($Ck) {
@@ -290,7 +301,7 @@ function Write-ReleaseReports {
         # The summary's verdict comes from the findings: a FAIL that no rule above names (a new reason) still needs one.
         $FoundAfter = ($Findings.Values | ForEach-Object { $_.Count } | Measure-Object -Sum).Sum
         if ($Verdict -eq 'FAIL' -and $FoundAfter -eq $FoundBefore) { Add-Finding 'release' 'P1' $R '-' "$Rel\game.log" "the drive judge says $($Pre.result): $($Pre.reasons)" }
-        $Table += "| $($R.Plan.Name) | $($R.Plan.Car) | $Verdict$(if (-not $Valid) { ' (NOT VALID FOR SIGN-OFF)' }) | $(if ($Pre) { $Pre.reasons } else { 'no result' }) | $(if ($Ck) { $Ck.result } else { '-' }) | $(if ($View) { $View.Matches[0].Groups[1].Value } else { '-' }) | $(if ($Pre) { $Pre.frame_p95_ms } else { '-' })$(if ($NotFull.Contains($Rel)) { ' (NOT COMPARABLE)' }) | $($R.Minutes) | $(if ($Visible) { 'windowed (visible)' } else { 'off screen' })$(if ($Disturb.Count) { ', DISTURBED' }) | [review]($Rel/review.md) |"
+        $Table += "| $($R.Plan.Name) | $($R.Plan.Car) | $Verdict$(if (-not $Valid) { ' (NOT VALID FOR SIGN-OFF)' }) | $(if ($Pre) { $Pre.reasons } else { 'no result' }) | $(if ($Ck) { $Ck.result } else { '-' })$(if ($Rel -in $NotJudged) { ', gauges NOT JUDGED' }) | $(if ($View) { $View.Matches[0].Groups[1].Value } else { '-' }) | $(if ($Pre) { $Pre.frame_p95_ms } else { '-' })$(if ($NotFull.Contains($Rel)) { ' (NOT COMPARABLE)' }) | $($R.Minutes) | $(if ($Visible) { 'windowed (visible)' } else { 'off screen' })$(if ($Disturb.Count) { ', DISTURBED' }) | [review]($Rel/review.md) |"
     }
     # Findings a step of the run made itself (the package text check): {Team; Sev; Place; Car; Time; Evidence; What}.
     foreach ($X in $ExtraFindings) { $Findings[$X.Team] += [pscustomobject]@{ Sev = $X.Sev; Place = $X.Place; Car = $X.Car; Time = $X.Time; Evidence = $X.Evidence; What = $X.What }; $Ran[$X.Team] = $true }
@@ -298,7 +309,7 @@ function Write-ReleaseReports {
         $Power = Read-Json (Join-Path $C.Dir 'gpu-power.json')
         if (-not $Power -or $Power.verdict -ne 'full') { $NotFull[$C.Def.Name] = Get-GpuPowerText $Power }
     }
-    Add-CaseResults -Cases $Cases -Findings $Findings -Numbers $Numbers -Frames $Frames -Ran $Ran
+    Add-CaseResults -Cases $Cases -Findings $Findings -Numbers $Numbers -Frames $Frames -Ran $Ran -NotFull $NotFull
     # UI: the controller menu test.
     if ($PadResult -ne 'NOT RUN') {
         $Ran['ui'] = $true
@@ -311,14 +322,15 @@ function Write-ReleaseReports {
     # Every frame-time row of a run without full GPU power, in every team's numbers.
     foreach ($T in @($script:Teams.Keys)) {
         $Numbers[$T] = @($Numbers[$T] | ForEach-Object {
-            if ($_ -match 'frame|p95' -and $_ -match '^\| (.+?)(?: \([^)|]*\))? \|' -and $NotFull.Contains($Matches[1])) { $_ -replace '\| ((?:ok|FAIL|info)[^|]*) \|$', '| $1, NOT COMPARABLE |' } else { $_ } })
+            if ($_ -match 'frame|p95' -and $_ -notmatch ', NOT COMPARABLE' -and $_ -match '^\| (.+?)(?: \([^)|]*\))? \|' -and $NotFull.Contains($Matches[1])) { $_ -replace '\| ((?:ok|FAIL|info)[^|]*) \|$', '| $1, NOT COMPARABLE |' } else { $_ } })
     }
     $Overall = 'PASS'
+    $GaugeNote = if ($NotJudged.Count) { "gauges NOT JUDGED at $($NotJudged -join ', ')" } else { '' }
     foreach ($T in $script:Teams.Keys) {
         $F = @($Findings[$T] | Sort-Object Sev)
         $V = if (-not $Ran[$T]) { 'NOT RUN' } elseif ($F.Count) { 'FAIL' } else { 'PASS' }
         if ($V -eq 'FAIL') { $Overall = 'FAIL' }
-        $Md = @("# $($script:Teams[$T])", '', "Release test $(Split-Path -Leaf $RunDir), commit $Commit, seed $Seed.", '', '## Verdict', '', $V, '', '## Findings', '')
+        $Md = @("# $($script:Teams[$T])", '', "Release test $(Split-Path -Leaf $RunDir), commit $Commit, seed $Seed.", '', '## Verdict', '', "$V$(if ($T -eq 'cockpit' -and $GaugeNote) { " ($GaugeNote`: too few samples of a dial, read the cluster crops)" })", '', '## Findings', '')
         if ($F.Count) {
             $Md += @('| Severity | Place | Car | Time | Evidence | What is wrong |', '|---|---|---|---|---|---|')
             foreach ($X in $F) { $Md += "| $($X.Sev) | $($X.Place) | $($X.Car) | $($X.Time) | $($X.Evidence) | $(([string]$X.What) -replace '\|', '/') |" }
@@ -331,7 +343,7 @@ function Write-ReleaseReports {
         $Md | Set-Content -Encoding utf8 (Join-Path $RunDir "teams\$T.md")
     }
     if ($Invalid.Count) { $Overall = 'FAIL' }
-    $Sum = @("# Release test $(Split-Path -Leaf $RunDir)", '', "Commit $Commit, seed $Seed, $($Rows.Count) places, $Minutes min. Verdict: **$Overall**$(if ($Invalid.Count) { " (NOT VALID FOR SIGN-OFF: $($Invalid -join ', '))" }).", '',
+    $Sum = @("# Release test $(Split-Path -Leaf $RunDir)", '', "Commit $Commit, seed $Seed, $($Rows.Count) places, $Minutes min. Verdict: **$Overall**$(if ($Invalid.Count) { " (NOT VALID FOR SIGN-OFF: $($Invalid -join ', '))" })$(if ($GaugeNote) { " ($GaugeNote)" }).", '',
         '| Place | Car | Verdict | Drive judge | Cockpit | View | Frame p95 (ms) | Minutes | Display | Review |', '|---|---|---|---|---|---|---|---|---|---|') + $Table
     $Sum += @('', "Load on the PC (load.csv): $(if (-not $Load) { 'not recorded' } elseif ($Load.Quiet) { "quiet ($($Load.Samples) samples, other GPU mean $($Load.MeanOtherGpu) %)" } else { "**NOT QUIET**: other lanes $(if ($Load.Lanes) { $Load.Lanes } else { '-' }); processes $($Load.OtherProcesses), other GPU mean $($Load.MeanOtherGpu) % (max $($Load.MaxOtherGpu) %). The frame times are not valid for sign-off." })")
     $Launches = $Rows.Count + @($Cases | Where-Object { $_.Ran }).Count
@@ -340,7 +352,7 @@ function Write-ReleaseReports {
     $Sum += @('', '## Teams', '')
     foreach ($T in $script:Teams.Keys) {
         $C = @($Findings[$T]).Count
-        $Sum += "- [$($script:Teams[$T])](teams/$T.md): $(if (-not $Ran[$T]) { 'NOT RUN' } elseif ($C) { "FAIL, $C findings" } else { 'PASS' })"
+        $Sum += "- [$($script:Teams[$T])](teams/$T.md): $(if (-not $Ran[$T]) { 'NOT RUN' } elseif ($C) { "FAIL, $C findings" } else { 'PASS' })$(if ($T -eq 'cockpit' -and $GaugeNote) { ", $GaugeNote" })"
     }
     $Sum += @('', '## Test cases', '')
     foreach ($C in $Cases) { $Sum += "- $($C.Def.Name): $(if ($C.Ran) { "ran in $($C.Minutes) min, see the team reports" } else { "NOT RUN ($($C.Reason))" })" }

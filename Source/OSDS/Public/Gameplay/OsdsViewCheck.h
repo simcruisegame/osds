@@ -107,6 +107,8 @@ public:
 	/** The view passed (valid once IsFinished). */
 	bool HasPassed() const { return bPassed; }
 	const FString& GetReasons() const { return Reasons; }
+	/** The last engine frame the check itself worked in (the line traces, the screenshot, the report); 0 before that. */
+	uint64 GetLastWorkFrame() const { return LastWorkFrame; }
 
 private:
 	enum class EStage : uint8 { WaitReady, Delay, WaitShot, Done };
@@ -119,6 +121,7 @@ private:
 	float DelaySeconds = 6.f;
 	bool bWantPad = false;
 	bool bQuit = false;
+	uint64 LastWorkFrame = 0;
 	double StageStarted = 0.0;
 	double Started = 0.0;
 	FString PlaceTitle;

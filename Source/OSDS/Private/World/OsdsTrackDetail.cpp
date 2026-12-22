@@ -3,6 +3,7 @@
 #include "World/OsdsTrackDetail.h"
 
 #include "HAL/IConsoleManager.h"
+#include "OsdsThin.h"
 #include "OsdsTrackVenue.h"
 #include "OsdsVenueMeshes.h"
 #include "World/OsdsGeo.h"
@@ -269,10 +270,9 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 		}
 		return Near < LoopLeastM;
 	};
-	// The double yellow line at the bottom of the banking belongs to the tracks with the yellow line rule whose line is
-	// yellow: Daytona and Talladega (Atlanta has the rule with a white line; Yahoo Sports, "What Is NASCAR's Double
-	// Yellow Line Rule? Explained"). Elsewhere a white edge line (estimate): on Bristol it looked like a street's middle.
-	const bool bYellowLine = bOval && (Track->Id == TEXT("daytona") || Track->Id == TEXT("talladega"));
+	// The double yellow line at the bottom of the banking, where the track's data says its line is yellow (out_of_bounds_line,
+	// with its source). Elsewhere a white edge line (estimate): on Bristol a yellow one looked like a street's middle.
+	const bool bYellowLine = bOval && Track->bYellowInsideLine;
 	int32 StartRibbon = INDEX_NONE, StartStation = INDEX_NONE;
 	double StartT = 0.0, StartDist = 1e9;
 
@@ -544,8 +544,16 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 						const double Lw = WallMid - 0.04;
 						FVector P[2];
 						for (int32 e = 0; e < 2; ++e) P[e] = Cm(Ends[e].C + Ends[e].R * (Sign * (Ends[e].HalfW + Lw)), Edge[e] + WallTopM + H);
+						const int32 Before = Props.UV1.Num();
 						Face(Props, P[0], P[1], P[1] + FVector(0, 0, 4.0), P[0] + FVector(0, 0, 4.0), Toward, true, FenceGrey);
 						Face(Props, P[1], P[0], P[0] + FVector(0, 0, 4.0), P[1] + FVector(0, 0, 4.0), Away, true, FenceGrey);
+						if (OsdsThin::IsOn())
+						{
+							// A car still meets the cable; what is seen of it fades where it is thinner than a pixel.
+							for (int32 v = Before; v < Props.UV1.Num(); ++v) Props.UV1[v].X = OsdsThin::SolidOnly;
+							const FVector3d Mid(0.0, 0.0, 0.02);
+							OsdsThin::AddWire(X.B.Thin, FVector3d(P[0]) / 100.0 + Mid, FVector3d(P[1]) / 100.0 + Mid, 0.04, FenceGrey);
+						}
 					}
 				}
 			}

@@ -177,10 +177,12 @@ public:
 		bool bCourse = false;
 		/** The long text of the row, shown in a card at the right while the row is chosen. A list with one only shows text (Credits and legal). */
 		FString Detail;
+		/** The card's title, when it is not the row's. */
+		FString DetailTitle;
 	};
 	DECLARE_DELEGATE_OneParam(FOnChoose, int32);
 
-	SLATE_BEGIN_ARGS(SOsdsListMenu) : _Row(0), _Backdrop(1.f), _bPad(true) {}
+	SLATE_BEGIN_ARGS(SOsdsListMenu) : _Row(0), _Backdrop(1.f), _bPad(true), _bChooseWithCard(false) {}
 		SLATE_ARGUMENT(FString, Title)
 		SLATE_ARGUMENT(FString, Help)
 		/** A small line above the pad hints (the race tracks' not-affiliated line). */
@@ -191,6 +193,8 @@ public:
 		/** How much of the screen, from the left, the dark backdrop takes; less than 1 leaves the world clear beside it. */
 		SLATE_ARGUMENT(float, Backdrop)
 		SLATE_ARGUMENT(bool, bPad)
+		/** The rows have a card and are still choices (the race results): the hint for A stays. */
+		SLATE_ARGUMENT(bool, bChooseWithCard)
 		SLATE_EVENT(FOnChoose, OnChoose)
 		SLATE_EVENT(FSimpleDelegate, OnBack)
 	SLATE_END_ARGS()

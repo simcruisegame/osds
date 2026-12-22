@@ -72,6 +72,9 @@ namespace OsdsSeamWeb
 
 	/** Sample once per Tile, before recording any ranges. */
 	bool Enabled();
+	/** ... and whether it also resolves race tracks: an oval, its pit road, links, apron and streets as one ground
+	 *  (osds.World.SeamWeb.Tracks; needs the Pave and Ground parts, which cut what yields and the ground under it). */
+	bool TracksOn();
 	/** Resolve the recorded pavement, ground and markings before render and collision consume them. */
 	void Apply(FOsdsTileBuild& Build, FInputs& Inputs);
 }
