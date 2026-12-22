@@ -155,9 +155,12 @@ namespace
 		Out.P = P;
 		Out.Z = GroundAt(P);
 		FOsdsRoadHit Hit;
-		if (!Roads.FindNearest(P, 14.0, Hit) || !Roads.Ribbons.IsValidIndex(Hit.Ribbon)) return true;
+		// Far from any road the point stays where it is mapped, but not in a wall. Under an overhang or a canopy (a plaza,
+		// an arcade, the pumps) is open ground: the map means it there.
+		const bool bOpen = !Walls.ContainsAtGround(P);
+		if (!Roads.FindNearest(P, 14.0, Hit) || !Roads.Ribbons.IsValidIndex(Hit.Ribbon)) return bOpen;
 		const FOsdsRibbon& R = Roads.Ribbons[Hit.Ribbon];
-		if (!R.St.IsValidIndex(Hit.Station) || !R.St.IsValidIndex(Hit.Station + 1)) return true;
+		if (!R.St.IsValidIndex(Hit.Station) || !R.St.IsValidIndex(Hit.Station + 1)) return bOpen;
 		const FOsdsRibbonStation& A = R.St[Hit.Station];
 		const FOsdsRibbonStation& B = R.St[Hit.Station + 1];
 		const double Tt = FMath::Clamp(Hit.T, 0.0, 1.0);

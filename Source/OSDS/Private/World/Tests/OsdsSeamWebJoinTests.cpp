@@ -9,6 +9,7 @@
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsTileData.h"
 #include "World/OsdsTracks.h"
+#include "World/OsdsTransitions.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -608,6 +609,86 @@ bool FOsdsWebOval::RunTest(const FString& Parameters)
 		TestTrue(FString::Printf(TEXT("%s: no street paint on the track (%.3f m2)"), TrackId, StreetPaintM2), StreetPaintM2 <= 0.01);
 	}
 	TracksVar->Set(TracksWas, ECVF_SetByCode);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWebStreetCut, "OSDS.World.SeamWeb.StreetCut", OsdsWebJoinTest::Flags)
+bool FOsdsWebStreetCut::RunTest(const FString& Parameters)
+{
+	using namespace OsdsWebJoinTest;
+	// A street that the map runs right across a banked oval, square to it and 30 and 45 degrees off: where its two legs end.
+	// osds.World.OvalRules alone: no corner within the gutter and venue_clear_m of the racing surface. With the Seam Web the
+	// infield leg's last corner is 1.2 m under the lap (VenueUnderM), and the web cuts it at the edge (SeamWeb.Oval).
+	IConsoleVariable* RulesVar = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.OvalRules"));
+	IConsoleVariable* TracksVar = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.SeamWeb.Tracks"));
+	if (!TestNotNull(TEXT("the oval rules' switch"), RulesVar) || !TestNotNull(TEXT("the tracks' switch"), TracksVar)) return false;
+	const int32 RulesWas = RulesVar->GetInt(), TracksWas = TracksVar->GetInt();
+	const double ClearM = OsdsRoadSection::GutterM + OsdsTransitions::PavedJoins().VenueClearM;
+	for (const TCHAR* TrackId : { TEXT("bristol"), TEXT("daytona") })
+	{
+		const FOsdsTrack* Track = OsdsTracks::Find(TrackId);
+		if (!TestNotNull(FString::Printf(TEXT("%s: curated"), TrackId), Track)) continue;
+		const FVector2d TileF = OsdsGeo::LonLatToTile(Track->StartLon, Track->StartLat);
+		FOsdsTileData Data;
+		Data.Id = FIntPoint(FMath::FloorToInt(TileF.X), FMath::FloorToInt(TileF.Y));
+		const double SideM = OsdsGeo::TileSizeMetres(OsdsGeo::TileRowLatitudeDeg(Data.Id.Y));
+		Data.Grid = 32;
+		Data.Heights.Init(100.f, (Data.Grid + 1) * (Data.Grid + 1));
+		FOsdsTrackFrame Frame;
+		if (!TestTrue(FString::Printf(TEXT("%s: a frame"), TrackId), OsdsTracks::MakeFrame(*Track, Data.Id, SideM, Frame))) continue;
+		const double Half = 0.5 * FMath::Max(Track->WidthM, 1.0);
+		const int32 N = Frame.Loop.Num() - 1;
+		// The part of the lap farthest from the Tile's edges.
+		int32 Mid = 0;
+		double Best = TNumericLimits<double>::Lowest();
+		for (int32 K = 0; K < N; ++K)
+		{
+			const FVector2d P = Frame.Loop[K];
+			const double Room = FMath::Min(FMath::Min(P.X, P.Y), FMath::Min(SideM - P.X, SideM - P.Y));
+			if (Room > Best) { Best = Room; Mid = K; }
+		}
+		if (!TestTrue(FString::Printf(TEXT("%s: room for a street (%.0f m)"), TrackId, Best), Best > 60.0)) continue;
+		const FVector2d Outward = Frame.Out[Mid], Ahead(-Outward.Y, Outward.X);
+		const FVector2d Centre = Frame.Loop[Mid] + Outward * Frame.MappedOut[Mid];
+		for (const bool bWeb : { false, true })
+		for (const double OffDeg : { 0.0, 30.0, 45.0 })
+		{
+			const double Turn = FMath::DegreesToRadians(OffDeg);
+			const FVector2d Dir = Outward * FMath::Cos(Turn) + Ahead * FMath::Sin(Turn);
+			FOsdsTileData Crossed = Data;
+			FOsdsRoadRow& Row = Crossed.Roads.AddDefaulted_GetRef();
+			Row.Class = TEXT("minor"); Row.Name = TEXT("Crossing Street"); Row.WidthM = 7.0;
+			for (double Run = -50.0; Run <= 50.0; Run += 5.0) Row.Points.Add((Centre + Dir * Run) / SideM);
+			FOsdsRoadNetwork Roads;
+			{
+				FSwitches S(bWeb ? 1 : 0);
+				TracksVar->Set(1, ECVF_SetByCode);
+				RulesVar->Set(bWeb ? 0 : 1, ECVF_SetByCode);
+				Roads.Build(Crossed, SideM);
+				TracksVar->Set(TracksWas, ECVF_SetByCode);
+				RulesVar->Set(RulesWas, ECVF_SetByCode);
+			}
+			const FString What = FString::Printf(TEXT("%s, %.0f deg, %s"), TrackId, OffDeg, bWeb ? TEXT("web") : TEXT("oval rules"));
+			// Per leg, over its stations: the nearest corner to the track and the last one to reach it.
+			double InfieldFirst = TNumericLimits<double>::Max(), InfieldLast = TNumericLimits<double>::Max(), Outside = TNumericLimits<double>::Lowest();
+			for (const FOsdsRibbon& R : Roads.Ribbons)
+			{
+				if (R.Name != TEXT("Crossing Street") || R.St.Num() < 2) continue;
+				const bool bInfield = OsdsTracks::InFromBottomEdge(Frame, R.St[R.St.Num() / 2].C) > -Half;
+				for (const FOsdsRibbonStation& St : R.St)
+				{
+					const double A = OsdsTracks::InFromBottomEdge(Frame, St.C + St.R * St.HalfW), B = OsdsTracks::InFromBottomEdge(Frame, St.C - St.R * St.HalfW);
+					if (bInfield) { InfieldFirst = FMath::Min3(InfieldFirst, A, B); InfieldLast = FMath::Min(InfieldLast, FMath::Max(A, B)); }
+					else Outside = FMath::Max3(Outside, A, B);
+				}
+			}
+			AddInfo(FString::Printf(TEXT("%s: infield leg's corners end %.2f and %.2f m in from the bottom edge, the outside leg %.2f m past the top edge"), *What, InfieldFirst, InfieldLast, -2.0 * Half - Outside));
+			// 10 cm: the cut is found to 1 cm, and the lap's edge curves between a street's middle and its corners (estimate).
+			if (bWeb) TestTrue(FString::Printf(TEXT("%s: the last corner is 1.2 m under the lap, no more (%.2f m)"), *What, -InfieldLast), FMath::Abs(InfieldLast + 1.2) <= 0.1);
+			else TestTrue(FString::Printf(TEXT("%s: the first corner stops %.2f m short of the lap (%.2f m)"), *What, ClearM, InfieldFirst), FMath::Abs(InfieldFirst - ClearM) <= 0.1);
+			TestTrue(FString::Printf(TEXT("%s: outside, the first corner stops %.2f m short of the top edge (%.2f m)"), *What, ClearM, -2.0 * Half - Outside), FMath::Abs(-2.0 * Half - Outside - ClearM) <= 0.1);
+		}
+	}
 	return true;
 }
 

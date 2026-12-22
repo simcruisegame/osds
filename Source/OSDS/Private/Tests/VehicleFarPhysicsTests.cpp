@@ -162,15 +162,24 @@ bool FOsdsFarPhysicsNearTest::RunTest(const FString& Parameters)
 	if (!OsdsLoadBenchCar(*this, TEXT("nb2001"), Car)) return false;
 	FOsdsVehicleBenchWorld Bench(OsdsShippingFixedStepS, 3000.0);
 	if (!TestTrue(TEXT("bench world"), Bench.IsValid())) return false;
-	auto Parked = [](FOsdsVehicleDriverContext& C) { C.Controls = FOsdsVehicleControls(); C.Controls.Brake = 1.0; };
+	// The full brake holds a car still. The brake pedal alone, at a standstill, is reverse gear with that much throttle:
+	// the cars went backwards at 2.7 m/s when the walls were asked for, so "ahead" was behind them.
+	auto Parked = [](FOsdsVehicleDriverContext& C) { C.Controls = FOsdsVehicleControls(); C.Controls.bFullBrake = true; };
+	auto Reverse = [](FOsdsVehicleDriverContext& C) { C.Controls = FOsdsVehicleControls(); C.Controls.Brake = 1.0; };
 	const double HalfWidthM = 0.5 * Car.CollisionBoxSizeM.X, HalfLengthM = 0.5 * Car.CollisionBoxSizeM.Z;
 	AOsdsVehicle* Alone = Bench.SpawnVehicle(Car, FVector3d(0.0, 0.0, 0.03), Parked);
 	AOsdsVehicle* PairA = Bench.SpawnVehicle(Car, FVector3d(200.0, 0.0, 0.03), Parked);
-	AOsdsVehicle* PairB = Bench.SpawnVehicle(Car, FVector3d(208.0, 0.0, 0.03), Parked);
+	// Bumper to bumper, half a metre inside the margin of the rule and half a metre outside it. (8 m between the middles
+	// was the old spot: 4.35 m between two cars of 3.65 m, outside the margin of 3.5 m.)
+	const double InsideM = OsdsFarPhysics::CarMarginM - 0.5, OutsideM = OsdsFarPhysics::CarMarginM + 0.5;
+	AOsdsVehicle* PairB = Bench.SpawnVehicle(Car, FVector3d(200.0 + 2.0 * HalfLengthM + InsideM, 0.0, 0.03), Parked);
+	AOsdsVehicle* ApartA = Bench.SpawnVehicle(Car, FVector3d(300.0, 0.0, 0.03), Parked);
+	AOsdsVehicle* ApartB = Bench.SpawnVehicle(Car, FVector3d(300.0 + 2.0 * HalfLengthM + OutsideM, 0.0, 0.03), Parked);
 	AOsdsVehicle* Beside = Bench.SpawnVehicle(Car, FVector3d(400.0, 0.0, 0.03), Parked);
 	AOsdsVehicle* Ahead = Bench.SpawnVehicle(Car, FVector3d(600.0, 0.0, 0.03), Parked);
 	AOsdsVehicle* Turning = Bench.SpawnVehicle(Car, FVector3d(900.0, 0.0, 0.03), Parked);
-	if (!TestTrue(TEXT("cars"), Alone && PairA && PairB && Beside && Ahead && Turning)) return false;
+	AOsdsVehicle* NoseDown = Bench.SpawnVehicle(Car, FVector3d(1200.0, 0.0, 0.03), Reverse);
+	if (!TestTrue(TEXT("cars"), Alone && PairA && PairB && ApartA && ApartB && Beside && Ahead && Turning && NoseDown)) return false;
 	// The outer wall of a 74 m turn to the right, 1.5 m from the car's side.
 	const double TurnM = 74.0;
 	for (double AtDeg = -4.0; AtDeg <= 30.0; AtDeg += 2.0)
@@ -180,17 +189,30 @@ bool FOsdsFarPhysicsNearTest::RunTest(const FString& Parameters)
 	}
 	SpawnFarWall(Bench.GetWorld(), FVector3d(400.0, HalfWidthM + 0.6 + 0.2, 0.5), FVector3d(20.0, 0.2, 0.5));
 	SpawnFarWall(Bench.GetWorld(), FVector3d(600.0 + HalfLengthM + 2.0 + 0.2, 0.0, 0.5), FVector3d(0.2, 5.0, 0.5));
+	SpawnFarWall(Bench.GetWorld(), FVector3d(1200.0 + HalfLengthM + 15.0 + 0.2, 0.0, 0.5), FVector3d(0.2, 5.0, 0.5));
 	Bench.RunUntil([&]() { return Alone->GetVehicleMovement()->GetTelemetry().SimTimeS > 1.0; }, 5.0);
 	TestFalse(TEXT("alone on the road: no car near"), Alone->IsNearAnotherCar());
 	TestFalse(TEXT("alone on the road: the road is not a wall"), Alone->IsNearWall());
-	TestTrue(TEXT("8 m apart: near, seen from the first"), PairA->IsNearAnotherCar());
-	TestTrue(TEXT("8 m apart: near, seen from the second"), PairB->IsNearAnotherCar());
+	TestTrue(FString::Printf(TEXT("%.1f m between the bumpers: near, seen from the first"), InsideM), PairA->IsNearAnotherCar());
+	TestTrue(FString::Printf(TEXT("%.1f m between the bumpers: near, seen from the second"), InsideM), PairB->IsNearAnotherCar());
+	TestFalse(FString::Printf(TEXT("%.1f m between the bumpers, standing: not near"), OutsideM), ApartA->IsNearAnotherCar());
 	TestTrue(TEXT("a wall 0.6 m beside the car is near"), Beside->IsNearWall());
 	TestTrue(TEXT("a wall 2 m ahead of the car is near"), Ahead->IsNearWall());
 	TestFalse(TEXT("walls are not cars"), Beside->IsNearAnotherCar());
 	const FVector3d V55(55.0, 0.0, 0.0), Round(0.0, 0.0, 55.0 / TurnM);
 	TestFalse(TEXT("55 m/s round a turn, 1.5 m inside its outer wall: the wall is not ahead"), Turning->IsWallNearAt(V55, Round));
 	TestTrue(TEXT("the same car when it stops turning: it is"), Turning->IsWallNearAt(V55, FVector3d::ZeroVector));
+	// It pulls away backwards, which puts its nose down as braking does.
+	const double NoseDownDeg = -FMath::RadiansToDegrees(FMath::Asin(NoseDown->GetActorForwardVector().Z));
+	// Far enough down for the case to mean something: a look along the body, from the same place, meets the road before
+	// the wall (from about 1.2 degrees). An angle alone would go stale with the car's springs.
+	const FVector NoseWay = NoseDown->GetActorForwardVector();
+	const FVector NoseFrom = NoseDown->GetActorLocation() - NoseDown->GetActorUpVector() * (0.4 * 0.5 * OsdsUnits::ToUnrealLength(Car.CollisionBoxSizeM.Y));
+	FHitResult AlongBody;
+	const bool bAlongBody = Bench.GetWorld()->LineTraceSingleByChannel(AlongBody, NoseFrom, NoseFrom + NoseWay * OsdsUnits::ToUnrealLength(HalfLengthM + OsdsFarPhysics::AheadReachM(55.0)),
+		ECC_Vehicle, FCollisionQueryParams(SCENE_QUERY_STAT(OsdsFarNoseDown), false, NoseDown));
+	TestTrue(FString::Printf(TEXT("the reversing car's nose is down (%.2f deg): along its body the road comes before the wall"), NoseDownDeg), bAlongBody && AlongBody.ImpactNormal.Z > 0.5);
+	TestTrue(TEXT("55 m/s with the nose down, a wall 15 to 17 m ahead: it is near"), NoseDown->IsWallNearAt(V55, FVector3d::ZeroVector));
 	TestTrue(TEXT("and when it drifts out at 2 m/s while it turns"), Turning->IsWallNearAt(V55 + FVector3d(0.0, -2.0, 0.0), Round));
 	return true;
 }
@@ -217,8 +239,21 @@ bool FOsdsFarPhysicsNoJumpTest::RunTest(const FString& Parameters)
 		if (!TestTrue(FString::Printf(TEXT("%s: the drives ran to the end"), CarId), Full.bReached && Mixed.bReached && Far.bReached && OneRay.bReached)) return false;
 
 		TestEqual(FString::Printf(TEXT("%s: full rate runs the model on every step"), CarId), Full.End.ModelRuns, Full.End.PhysicsSteps);
-		const double FarShare = static_cast<double>(Far.End.ModelRuns) / Far.End.PhysicsSteps;
-		TestTrue(FString::Printf(TEXT("%s: far, the model runs on about a third of the steps (%.2f; a parked or pulling away car is at the full rate)"), CarId, FarShare), FarShare < 0.5);
+		// Only while the car goes faster than MinSpeedMps: below it the full rate is the rule, and how much of the drive
+		// that is depends on the car (the Miata 1.9 s of 16, the stock car on its light foot 4.4 s, 0.52 of all steps).
+		// A touch that was none would add 0.5 s at the full rate, 0.024 to 0.029 here.
+		int64 FarRuns = 0, FarSteps = 0;
+		for (int32 i = 1; i < Far.Frames.Num(); ++i)
+		{
+			const FOsdsVehicleTelemetry& From = Far.Frames[i - 1];
+			const FOsdsVehicleTelemetry& To = Far.Frames[i];
+			if (FMath::Min(From.ForwardSpeedMps, To.ForwardSpeedMps) < OsdsFarPhysics::MinSpeedMps + 0.2) continue;
+			FarRuns += To.ModelRuns - From.ModelRuns;
+			FarSteps += To.PhysicsSteps - From.PhysicsSteps;
+		}
+		const double FarShare = static_cast<double>(FarRuns) / FMath::Max<int64>(FarSteps, 1);
+		TestTrue(FString::Printf(TEXT("%s: most of the drive is fast enough to be far (%lld of %lld steps)"), CarId, FarSteps, Far.End.PhysicsSteps), 2 * FarSteps > Far.End.PhysicsSteps);
+		TestTrue(FString::Printf(TEXT("%s: far and over %.0f m/s, the model runs on a third of the steps (%.3f)"), CarId, OsdsFarPhysics::MinSpeedMps, FarShare), FarShare < 0.355);
 
 		bool bWholeFull = false, bWholeMixed = false, bWholeFar = false, bWholeOneRay = false;
 		// From 1 s: the car has settled on its springs.
@@ -251,7 +286,8 @@ bool FOsdsFarPhysicsNoJumpTest::RunTest(const FString& Parameters)
 			const double OffM = FVector3d::Dist(R->Poses.Last().PositionM, Full.Poses.Last().PositionM);
 			const double OffMps = FMath::Abs(R->End.SpeedMps - Full.End.SpeedMps);
 			const double OffC = FMath::Abs(FarMeanTreadC(R->End) - FarMeanTreadC(Full.End));
-			const double BurnedFull = Full.Frames[0].FuelKg - Full.End.FuelKg, Burned = R->Frames[0].FuelKg - R->End.FuelKg;
+			// From the car file's tank: the first game frame can come before the first physics step, and reads 0 kg.
+			const double BurnedFull = Car.FuelStartKg - Full.End.FuelKg, Burned = Car.FuelStartKg - R->End.FuelKg;
 			const FString Line = FString::Printf(TEXT("FARPHYSICS %s %-13s off the full rate after %.0f s: %.3f m of %.0f, %.3f m/s of %.1f, tread %.2f C, fuel %.4f against %.4f kg; worst frame step tread %.3f C (%.3f full), fuel %.5f kg (%.5f full); model runs %lld of %lld; step cost %.1f us (%.1f full)"),
 				CarId, Name, FarEndS, OffM, DistM, OffMps, Full.End.SpeedMps, OffC, Burned, BurnedFull, TreadStep, TreadStepFull, FuelStep, FuelStepFull,
 				R->End.ModelRuns, R->End.PhysicsSteps, R->End.MeanStepMicroseconds, Full.End.MeanStepMicroseconds);
@@ -263,6 +299,7 @@ bool FOsdsFarPhysicsNoJumpTest::RunTest(const FString& Parameters)
 			TestTrue(FString::Printf(TEXT("%s %s: no jump in tyre heat"), CarId, Name), TreadStep < 1.5 * TreadStepFull + 0.05);
 			if (Car.FuelStartKg > 0.0)
 			{
+				TestTrue(FString::Printf(TEXT("%s %s: fuel was burned (%.4f kg)"), CarId, Name, BurnedFull), BurnedFull > 0.0);
 				TestTrue(FString::Printf(TEXT("%s %s: same fuel burned"), CarId, Name), FMath::Abs(Burned - BurnedFull) < 0.01 * BurnedFull);
 				// A frame may hold two model runs of three steps where the full rate has six of one, or start in a run: one run more.
 				TestTrue(FString::Printf(TEXT("%s %s: no jump in the tank"), CarId, Name), FuelStep < 1.6 * FuelStepFull);

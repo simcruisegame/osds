@@ -774,32 +774,36 @@ namespace OsdsTileDetail
 		for (const FOsdsOpenOutline& O : X.B.OpenOutlines)
 		{
 			if (Open.IsValidIndex(O.Building)) Open[O.Building] = true;
-			if (!O.Kind.IsNone()) Add(O.Corners());
+			if (!O.Kind.IsNone()) Add(O.Corners(), false);
 		}
 		for (int32 b = 0; b < X.Data.Buildings.Num(); ++b)
 		{
 			if (Open[b] || X.Data.Buildings[b].Ring.Num() < 3) continue;
 			TArray<FVector2d> Ring = X.Data.Buildings[b].Ring;
 			for (FVector2d& P : Ring) P *= X.Side;
-			Add(MoveTemp(Ring));
+			Add(MoveTemp(Ring), X.Data.Buildings[b].MinHeightM > OverheadM || X.B.CanopyBuildings.Contains(b));
 		}
 	}
 
-	void FStandingWalls::Add(TArray<FVector2d>&& RingM)
+	void FStandingWalls::Add(TArray<FVector2d>&& RingM, bool bOverhead)
 	{
 		const FBox2d Box(RingM);
 		const int32 Index = Rings.Add(MoveTemp(RingM));
 		Boxes.Add(Box);
+		Overhead.Add(bOverhead);
 		const FIntPoint First = WallCell(Box.Min), Last = WallCell(Box.Max);
 		for (int32 Y = First.Y; Y <= Last.Y; ++Y)
 		for (int32 Xc = First.X; Xc <= Last.X; ++Xc) Cells.FindOrAdd(FIntPoint(Xc, Y)).Add(Index);
 	}
 
-	bool FStandingWalls::Contains(const FVector2d& P) const
+	bool FStandingWalls::Contains(const FVector2d& P) const { return Find(P, false); }
+	bool FStandingWalls::ContainsAtGround(const FVector2d& P) const { return Find(P, true); }
+
+	bool FStandingWalls::Find(const FVector2d& P, bool bAtGround) const
 	{
 		const TArray<int32>* Near = Cells.Find(WallCell(P));
 		if (!Near) return false;
-		for (const int32 Index : *Near) if (Boxes[Index].IsInside(P) && PointInRing(Rings[Index], P)) return true;
+		for (const int32 Index : *Near) if (!(bAtGround && Overhead[Index]) && Boxes[Index].IsInside(P) && PointInRing(Rings[Index], P)) return true;
 		return false;
 	}
 
@@ -1709,6 +1713,7 @@ namespace OsdsTileDetail
 					const double D = FVector2d::Distance(Poi.Unit * X.Side, Mid);
 					if (Poi.Kind == TEXT("fuel") && D < NameD) { NameD = D; Station = Poi.Name; }
 				}
+				B.CanopyBuildings.Add(b);
 				BuildFuelStation(X, Rings, b, Station, Hash(GetTypeHash(Data.Id), static_cast<uint32>(b)));
 				continue;
 			}

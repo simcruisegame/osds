@@ -1912,7 +1912,14 @@ namespace OsdsTileBuilder
 				{
 					const FSection& S = Run[Row];
 					const double EdgeH = SideIndex == 0 ? S.HL : S.HR;
-					if (p == NP - 1 && Graded[Row]) return Cm(Lines[p][Row], B.TerrainHeightAt(Lines[p][Row]) - GroundInsetM);
+					double OvalZ = 0.0, OvalW = 0.0;
+					if (p == NP - 1 && Graded[Row])
+					{
+						// On an oval's ground with the Seam Web the graded verge ends on the oval's surface, as the ground beside it
+						// does. The builder's own ground is held 8 cm under the lap a cell away: Bristol's verge lay 6.4 cm off.
+						if (Roads.bOneGround && Roads.OvalApronAt(Lines[p][Row], OvalZ, OvalW) && OvalW >= 0.999) return Cm(Lines[p][Row], OvalZ);
+						return Cm(Lines[p][Row], B.TerrainHeightAt(Lines[p][Row]) - GroundInsetM);
+					}
 					// A walk's outer face reaches the ground where that falls away behind it: the fixed 0.3 m skirt left
 					// an open gap under the slab on San Francisco's hills. At most 4 m (a retaining face; estimate).
 					if (p == NP - 1 && Edge == EOsdsRoadEdge::Kerb && S.bGroundedShoulder)
@@ -1922,7 +1929,6 @@ namespace OsdsTileBuilder
 					}
 					// On an oval's ground with the Seam Web the shoulder is the oval's one surface, not a lip 5 to 8 cm off it:
 					// the apron, the pit road and the ground beside it all meet it there.
-					double OvalZ = 0.0, OvalW = 0.0;
 					if (Roads.bOneGround && S.bGroundedShoulder && Edge != EOsdsRoadEdge::Kerb && p > 0 && p < NP - 1
 						&& Roads.OvalApronAt(Lines[p][Row], OvalZ, OvalW) && OvalW >= 0.999) return Cm(Lines[p][Row], OvalZ);
 					// A banked track's low side: level, its 1.2 m shoulder stood out over the apron as a ledge

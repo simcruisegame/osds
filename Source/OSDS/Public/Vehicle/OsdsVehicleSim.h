@@ -318,6 +318,9 @@ public:
 	 *  that has stability control (CarDefinition::bStabilityControlEnabled); the movement component sets it
 	 *  from osds.Assists.StabilityControl. */
 	bool bStabilityControlSwitch = true;
+	/** The automatic's selector: no change up past this gear (1 is first; 0 is D, every gear). For a bench's test
+	 *  driver, who holds a gear while he feeds the throttle; the game leaves it at 0. */
+	int32 AutomaticGearLimit = 0;
 	/** True while the automatic clutch works through a shift. */
 	bool IsAutoShifting() const { return AutoPhase != 0; }
 
