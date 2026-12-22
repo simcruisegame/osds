@@ -200,8 +200,10 @@ namespace OsdsTileData
 	/**
 	 * Levels the dip the elevation model has at an underground garage's ramp between the two halves of a street
 	 * (osds.World.RampMouths): the game builds no tunnel, so the ramp led down into an open pit. Ground within reach of a
-	 * mouth that lies between two public streets takes the height from one to the other; it is only ever raised, and never on
-	 * the tile's edge, which the neighbour shares. Parse calls it. Returns the grid nodes raised.
+	 * mouth that lies between two public streets takes the height from one to the other. It is only ever raised, and less and
+	 * less towards the tile's edge, whose heights the neighbour shares. A mouth beside something deeper than a garage's blurred
+	 * dip, a motorway or water between the streets (a sunken road, a river walk) is left alone. Parse calls it. Returns the
+	 * grid nodes raised.
 	 */
 	OSDS_API int32 LevelRampMouths(FOsdsTileData& Data, double SideM);
 

@@ -677,6 +677,45 @@ bool FOsdsRampMouthTest::RunTest(const FString& Parameters)
 	int32 Changed = 0;
 	for (int32 K = 0; K < Dipped.Num(); ++K) Changed += Data.Heights[K] != Dipped[K];
 	TestEqual(TEXT("and nothing else moves"), Changed, 1);
+
+	// Not a garage's ramp: a cut 6 m deep, with its banks; a motorway or water between the streets.
+	auto Stays = [&](FOsdsTileData Cut)
+	{
+		const TArray<float> Was = Cut.Heights;
+		const int32 Said = OsdsTileData::LevelRampMouths(Cut, SideM);
+		return Said == 0 && Cut.Heights == Was;
+	};
+	FOsdsTileData Deep = Data;
+	Deep.Heights = Ground;
+	for (int32 J = 0; J < Stride; ++J)
+	{
+		Deep.Heights[Node(50, J)] -= 6.0f;
+		for (const int32 I : { 49, 51 }) Deep.Heights[Node(I, J)] -= 1.5f;
+	}
+	TestTrue(TEXT("a 6 m cut and its banks stay"), Stays(Deep));
+	FOsdsTileData Freeway = Data;
+	Freeway.Heights = Dipped;
+	FOsdsRoadRow& Lanes = Freeway.Roads.AddDefaulted_GetRef();
+	Lanes.Class = TEXT("motorway"); Lanes.Points = { { 0.5, 0.0 }, { 0.5, 1.0 } };
+	TestTrue(TEXT("a motorway's own ground stays"), Stays(Freeway));
+	FOsdsTileData River = Data;
+	River.Heights = Dipped;
+	FOsdsLandPolygon& Water = River.Land.AddDefaulted_GetRef();
+	Water.Layer = TEXT("water"); Water.Class = TEXT("river"); Water.Rings.Add({ { 0.49, 0.0 }, { 0.51, 0.0 }, { 0.51, 1.0 }, { 0.49, 1.0 } });
+	TestTrue(TEXT("a river's bank stays"), Stays(River));
+
+	// A dip that goes over the seam: the shared row stays, and the ground rises from it without a wall.
+	FOsdsTileData Seam = Data;
+	Seam.Heights = Ground;
+	for (int32 J = 0; J <= 6; ++J) Seam.Heights[Node(50, J)] -= 1.5f;
+	const TArray<float> SeamDip = Seam.Heights;
+	Seam.RampMouths = { FVector2d(0.5, 0.02) };
+	TestTrue(TEXT("the dip at the seam is raised"), OsdsTileData::LevelRampMouths(Seam, SideM) > 0);
+	TestEqual(TEXT("not on the seam itself"), Seam.Heights[Node(50, 0)], SeamDip[Node(50, 0)]);
+	TestTrue(TEXT("all of it 20 m in"), FMath::Abs(Seam.Heights[Node(50, 4)] - Ground[Node(50, 4)]) < 0.05);
+	double Steepest = 0.0;
+	for (int32 J = 0; J < 6; ++J) Steepest = FMath::Max(Steepest, FMath::Abs(static_cast<double>(Seam.Heights[Node(50, J + 1)] - Seam.Heights[Node(50, J)])) / (0.01 * SideM));
+	TestTrue(*FString::Printf(TEXT("at most 1 in %.1f"), 1.0 / FMath::Max(Steepest, 1e-3)), Steepest < 0.14);
 	return true;
 }
 
