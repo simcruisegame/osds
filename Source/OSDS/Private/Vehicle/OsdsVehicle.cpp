@@ -2,6 +2,7 @@
 
 #include "Vehicle/OsdsVehicle.h"
 #include "Camera/PlayerCameraManager.h"
+#include "CollisionQueryParams.h"
 #include "EngineUtils.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -531,6 +532,7 @@ void AOsdsVehicle::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	UpdateHeadLamps();
+	UpdateFarPhysics(DeltaSeconds);
 	// A setup saved on the move goes on when the car has stopped.
 	if (bTuningPending && FMath::Abs(VehicleMovement->GetTelemetry().SpeedMps) < 0.5)
 	{
@@ -622,6 +624,106 @@ void AOsdsVehicle::Tick(float DeltaSeconds)
 			Player->NotifyShiftRefused();
 		}
 	}
+}
+
+// --- Cheaper physics for far-away race cars (OsdsFarPhysics) --------------------
+
+bool AOsdsVehicle::IsNearAnotherCar() const
+{
+	const FVector3d AtM = GetActorLocation() / 100.0, Mps = GetVelocity() / 100.0;
+	const double RadiusM = Body->GetScaledBoxExtent().X / 100.0;
+	for (TActorIterator<AOsdsVehicle> It(GetWorld()); It; ++It)
+	{
+		// A hidden race car is parked where no ground is loaded: nothing meets it.
+		if (*It == this || (It->IsHidden() && !It->IsPlayerControlled())) continue;
+		if (OsdsFarPhysics::AreCarsNear(AtM, Mps, RadiusM, It->GetActorLocation() / 100.0, It->GetVelocity() / 100.0, It->Body->GetScaledBoxExtent().X / 100.0)) return true;
+	}
+	return false;
+}
+
+bool AOsdsVehicle::IsNearWall() const
+{
+	const FVector Velocity = GetVelocity();
+	const FVector Up = GetActorUpVector(), Right = GetActorRightVector(), Forward = GetActorForwardVector();
+	const FVector Half = Body->GetScaledBoxExtent();
+	// Below the body's middle, about half a metre up: a guard rail's beam is 0.4 to 0.8 m over the road.
+	const FVector At = GetActorLocation() - Up * (0.4 * Half.Z);
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(OsdsFarWalls), false, this);
+	auto Meets = [&](const FVector& From, const FVector& To)
+	{
+		FHitResult Hit;
+		if (!GetWorld()->LineTraceSingleByChannel(Hit, From, To, ECC_Vehicle, Params)) return false;
+		// The road itself, where it rises ahead or beside: the wheels meet that at any rate.
+		return Hit.bStartPenetrating || (Hit.ImpactNormal | Up) < 0.5;
+	};
+	const double RightMps = (Velocity | Right) / 100.0;
+	for (const double Side : { -1.0, 1.0 })
+	{
+		// Beside the car, square to it, in the plane it stands in (so a banking's own slope is not a wall).
+		const double ReachCm = Half.Y + 100.0 * OsdsFarPhysics::SideReachM(Side * RightMps);
+		if (Meets(At, At + Right * (Side * ReachCm))) return true;
+		// Ahead of each front corner, the way the car goes.
+		const FVector Flat = FVector::VectorPlaneProject(Velocity, Up);
+		const FVector Way = Flat.SizeSquared() > 100.0 * 100.0 ? Flat.GetSafeNormal() : Forward;
+		const FVector Corner = At + Forward * (0.9 * Half.X) + Right * (Side * 0.9 * Half.Y);
+		if (Meets(Corner, Corner + Way * (100.0 * OsdsFarPhysics::AheadReachM(Velocity.Size() / 100.0)))) return true;
+	}
+	return false;
+}
+
+void AOsdsVehicle::UpdateFarPhysics(float DeltaSeconds)
+{
+	// Only where a person plays: a car without a player, beside the player's. Benches set the rate themselves.
+	const UWorld* World = GetWorld();
+	if (!World || !World->IsGameWorld() || !World->GetFirstPlayerController()) return;
+	OsdsFarPhysics::EMode Mode = OsdsFarPhysics::EMode::Near;
+	if (IsPlayerControlled())
+	{
+		ClearForS = 0.0;
+		LogPhysicsShare(DeltaSeconds);
+	}
+	else if (IsHidden())
+	{
+		ClearForS = 0.0;
+		Mode = OsdsFarPhysics::EMode::Unseen;
+	}
+	else
+	{
+		ClearForS = IsNearAnotherCar() || IsNearWall() ? 0.0 : ClearForS + DeltaSeconds;
+		if (ClearForS >= OsdsFarPhysics::SettleS) Mode = OsdsFarPhysics::EMode::Far;
+	}
+	VehicleMovement->SetFarPhysics(Mode);
+}
+
+void AOsdsVehicle::LogPhysicsShare(float DeltaSeconds)
+{
+	constexpr double EveryS = 10.0;
+	ShareForS += DeltaSeconds;
+	if (ShareForS < EveryS) return;
+	int32 Cars = 0, Far = 0;
+	double ModelS = 0.0, Runs = 0.0;
+	TMap<TWeakObjectPtr<const AOsdsVehicle>, FVector2d> Now;
+	for (TActorIterator<AOsdsVehicle> It(GetWorld()); It; ++It)
+	{
+		const FOsdsVehicleTelemetry T = It->VehicleMovement->GetTelemetry();
+		const FVector2d Total(T.StepSecondsTotal, static_cast<double>(T.ModelRuns));
+		if (const FVector2d* From = ShareFrom.Find(*It))
+		{
+			++Cars;
+			Far += T.bFarPhysics ? 1 : 0;
+			ModelS += Total.X - From->X;
+			Runs += Total.Y - From->Y;
+		}
+		Now.Add(*It, Total);
+	}
+	// Cars only: the solver's own time (contacts, moving the bodies) is not in it.
+	if (Cars > 1)
+	{
+		UE_LOG(LogOsdsVehiclePawn, Display, TEXT("PHYSICSCARS cars=%d far_now=%d models=%.3f of real time, %.0f model runs a second a car"),
+			Cars, Far, ModelS / ShareForS, Runs / ShareForS / Cars);
+	}
+	ShareFrom = MoveTemp(Now);
+	ShareForS = 0.0;
 }
 
 // --- Engine sound -------------------------------------------------------------

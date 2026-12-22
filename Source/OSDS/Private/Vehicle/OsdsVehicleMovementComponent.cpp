@@ -55,6 +55,10 @@ static TAutoConsoleVariable<int32> CVarStabilityControl(
 	TEXT("osds.Assists.StabilityControl"), 1,
 	TEXT("Stability control (ESC) on the cars that have it in real life: 1 (default) on, as the real car starts; 0 off."));
 
+static TAutoConsoleVariable<int32> CVarFarPhysics(
+	TEXT("osds.Vehicle.FarPhysics"), 1,
+	TEXT("Race cars with no car or wall near run their tyres, springs and engine 120 times a second instead of 360 (the body stays at 360): 1 (default) on; 0 off; 2 every car, the player's and touching ones too (tests only)."));
+
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsVehicle, Log, All);
 
 /** Everything the physics thread owns for one vehicle; shared with the game thread under Mutex. */
@@ -82,6 +86,16 @@ struct FOsdsVehiclePhysicsState
 	double SimTimeS = 0.0;
 	int64 Steps = 0;
 	double StepSecondsTotal = 0.0;
+	/** Far cars (OsdsFarPhysics): what the game last said, and the force of the last model run with the steps it
+	 *  still stands for. */
+	OsdsFarPhysics::EMode FarMode = OsdsFarPhysics::EMode::Near;
+	int32 HeldLeft = 0;
+	FOsdsBodyForces HeldForces;
+	int64 ModelRuns = 0;
+	/** The velocity the body has after this step if nothing touches it, and full rate until this physics time after a touch. */
+	bool bHaveExpected = false;
+	FVector3d ExpectedVelocityMps = FVector3d::ZeroVector;
+	double FullRateUntilS = 0.0;
 	/** The body on each step since the game last took them (the lap clock), when asked for. */
 	bool bTracePoses = false;
 	TArray<FOsdsStepPose> PoseTrace;
@@ -196,6 +210,10 @@ namespace
 		T.PhysicsSteps = S.Steps;
 		T.FixedStepSeconds = DeltaTimeS;
 		T.MeanStepMicroseconds = S.Steps > 0 ? S.StepSecondsTotal / S.Steps * 1.0e6 : 0.0;
+		T.StepSecondsTotal = S.StepSecondsTotal;
+		T.ModelRuns = S.ModelRuns;
+		T.bFarPhysics = S.HeldLeft > 0;
+		T.FuelKg = St.FuelKg;
 		T.LastGearMessage = S.LastGearMessage;
 	T.MassPropertyRestores = S.MassPropertyRestores;
 		T.bAbsActive = false;
@@ -242,6 +260,32 @@ namespace
 			T.bAbsActive |= W.AbsRelease < 0.999;
 		}
 	}
+}
+
+/** May this car's model run over several steps now? Asked when the last run's steps are used up. */
+static bool IsFarNow(const FOsdsVehiclePhysicsState& S, double SimTimeS)
+{
+	const int32 Switch = CVarFarPhysics.GetValueOnAnyThread();
+	if (Switch == 0 || (Switch != 2 && S.FarMode == OsdsFarPhysics::EMode::Near))
+	{
+		return false;
+	}
+	if (S.FarMode == OsdsFarPhysics::EMode::Unseen)
+	{
+		return true;
+	}
+	const FOsdsVehicleSimState& St = S.Sim.State;
+	if (SimTimeS < S.FullRateUntilS || S.bParkHeatPending || St.WheelContactCount < 4 || St.bRoofDown ||
+		FMath::Abs(St.ForwardSpeedMps) < OsdsFarPhysics::MinSpeedMps)
+	{
+		return false;
+	}
+	// A kerb is short: at 120 a second a car at speed could step over its edge.
+	for (const FOsdsWheelState& Wheel : St.Wheels)
+	{
+		if (Wheel.bKerb) return false;
+	}
+	return true;
 }
 
 /** Physics-thread step for one vehicle, at the solver's fixed asynchronous interval. */
@@ -318,6 +362,8 @@ static void StepVehicleOnPhysicsThread(FOsdsVehiclePhysicsState& S, double Delta
 		S.PendingResetSpeedMps = 0.0;
 		S.bPendingReset = false;
 		S.bHaveLastVelocity = false;
+		S.HeldLeft = 0;
+		S.bHaveExpected = false;
 	}
 
 	FOsdsBodyState Body = ReadBody(*Handle);
@@ -409,6 +455,61 @@ static void StepVehicleOnPhysicsThread(FOsdsVehiclePhysicsState& S, double Delta
 	S.bHaveLastVelocity = true;
 	S.LastVelocityMps = Body.LinearVelocityMps;
 	S.LastAngularRadPerSecond = Body.AngularVelocityRadPerSecond;
+
+	// A touch the game did not see coming (a thin post, a curb end): the car's speed is not what its own forces gave.
+	if (S.bHaveExpected && OsdsFarPhysics::WasTouched(S.ExpectedVelocityMps, Body.LinearVelocityMps, DeltaTimeS))
+	{
+		S.FullRateUntilS = SimTimeS + OsdsFarPhysics::SettleS;
+	}
+	S.bHaveExpected = false;
+
+	// What every step ends with, whether the car's model ran on it or an earlier run's force is held.
+	auto EndStep = [&S, Handle, DeltaTimeS, SimTimeS](const FOsdsBodyState& Now, const FOsdsBodyForces& Push)
+	{
+		Handle->AddForce(OsdsUnits::ToUnrealForce(Push.ForceN));
+		Handle->AddTorque(OsdsUnits::ToUnrealTorque(Push.TorqueNm));
+		S.bHaveExpected = true;
+		S.ExpectedVelocityMps = Now.LinearVelocityMps + (Push.ForceN / S.MassKg - FVector3d::UnitZ() * OsdsDynamics::GravityMps2) * DeltaTimeS;
+		++S.Steps;
+		{
+			int32 Down = 0;
+			for (int32 i = 0; i < 4; ++i) Down += S.Sim.State.Wheels[i].bContact ? 1 : 0;
+			S.Driven.Step(Down, FVector2d(Now.LinearVelocityMps.X, Now.LinearVelocityMps.Y).Size(), DeltaTimeS);
+		}
+		S.SimTimeS = SimTimeS + DeltaTimeS;
+		if (S.bTracePoses)
+		{
+			// Nobody took them for a long time (a stall of 5.7 s at 360 steps a second): the oldest half goes,
+			// and the lap clock sees the hole (the lap timer's rule 8).
+			if (S.PoseTrace.Num() >= UOsdsVehicleMovementComponent::PoseTraceCapacity) S.PoseTrace.RemoveAt(0, UOsdsVehicleMovementComponent::PoseTraceCapacity / 2, EAllowShrinking::No);
+			// Where the body was when this step began (what Now was read as), on this step's count.
+			FOsdsStepPose& Pose = S.PoseTrace.AddDefaulted_GetRef();
+			Pose.Step = S.Steps;
+			Pose.StepS = DeltaTimeS;
+			Pose.PositionM = Now.PositionM;
+			Pose.ForwardSpeedMps = S.Sim.State.ForwardSpeedMps;
+		}
+	};
+	if (S.HeldLeft > 0)
+	{
+		// The last run of the model stands for this step too: its tyres, heat and fuel already cover it.
+		--S.HeldLeft;
+		EndStep(Body, S.HeldForces);
+		S.StepSecondsTotal += FPlatformTime::Seconds() - StartSeconds;
+		FOsdsVehicleTelemetry& T = S.Telemetry;
+		T.SpeedMps = Body.LinearVelocityMps.Size();
+		T.SpeedKph = T.SpeedMps * 3.6;
+		T.SpeedMph = OsdsUnits::MpsToMph(T.SpeedMps);
+		T.BodyVelocityLocalMps = Body.Rotation.UnrotateVector(Body.LinearVelocityMps);
+		T.BodyAngularVelocityLocalRadPerSecond = Body.Rotation.UnrotateVector(Body.AngularVelocityRadPerSecond);
+		T.SimTimeS = S.SimTimeS;
+		T.PhysicsSteps = S.Steps;
+		T.StepSecondsTotal = S.StepSecondsTotal;
+		T.MeanStepMicroseconds = S.StepSecondsTotal / S.Steps * 1.0e6;
+		return;
+	}
+	const int32 Hold = IsFarNow(S, SimTimeS) ? OsdsFarPhysics::HoldSteps : 1;
+	const double ModelTimeS = DeltaTimeS * Hold;
 	if (S.PendingManual >= 0)
 	{
 		S.Sim.SetManual(S.PendingManual == 1, Body.LinearVelocityMps.Size());
@@ -437,7 +538,7 @@ static void StepVehicleOnPhysicsThread(FOsdsVehiclePhysicsState& S, double Delta
 	FOsdsVehicleControls Controls = S.Controls;
 	if (S.Driver)
 	{
-		FOsdsVehicleDriverContext Context{ S.Sim, Body, Controls, DeltaTimeS, SimTimeS, S.Steps };
+		FOsdsVehicleDriverContext Context{ S.Sim, Body, Controls, ModelTimeS, SimTimeS, S.Steps };
 		S.Driver(Context);
 		if (Context.bBodyStateChanged)
 		{
@@ -468,7 +569,7 @@ static void StepVehicleOnPhysicsThread(FOsdsVehiclePhysicsState& S, double Delta
 	// weather's temperature; without weather (a bench world), 20 C.
 	if (S.bParkHeatPending)
 	{
-		S.ParkHeatWaitS += DeltaTimeS;
+		S.ParkHeatWaitS += ModelTimeS;
 		if (S.bAirTemperatureKnown || S.ParkHeatWaitS > 2.0)
 		{
 			S.Sim.SetWheelHeat(OsdsTyreHeat::Parked(S.Sim.GetCar(), S.AirTemperatureC));
@@ -556,36 +657,18 @@ static void StepVehicleOnPhysicsThread(FOsdsVehiclePhysicsState& S, double Delta
 		return true;
 	};
 
-	const int32 Substeps = FMath::Max(1, FMath::CeilToInt32(DeltaTimeS / FMath::Max(S.MaxWheelSubstepSeconds, 1.0e-5) - 1.0e-6));
+	const int32 Substeps = FMath::Max(1, FMath::CeilToInt32(ModelTimeS / FMath::Max(S.MaxWheelSubstepSeconds, 1.0e-5) - 1.0e-6));
 	FOsdsBodyForces Forces;
-	S.Sim.Step(DeltaTimeS, Substeps, Controls, Body, Ground, Forces);
+	S.Sim.Step(ModelTimeS, Substeps, Controls, Body, Ground, Forces);
+	++S.ModelRuns;
+	S.HeldLeft = Hold - 1;
+	S.HeldForces = Forces;
 	const FString GearMessage = S.Sim.ConsumeGearChangeMessage();
 	if (!GearMessage.IsEmpty())
 	{
 		S.LastGearMessage = GearMessage;
 	}
-	Handle->AddForce(OsdsUnits::ToUnrealForce(Forces.ForceN));
-	Handle->AddTorque(OsdsUnits::ToUnrealTorque(Forces.TorqueNm));
-
-	++S.Steps;
-	{
-		int32 Down = 0;
-		for (int32 i = 0; i < 4; ++i) Down += S.Sim.State.Wheels[i].bContact ? 1 : 0;
-		S.Driven.Step(Down, FVector2d(Body.LinearVelocityMps.X, Body.LinearVelocityMps.Y).Size(), DeltaTimeS);
-	}
-	S.SimTimeS = SimTimeS + DeltaTimeS;
-	if (S.bTracePoses)
-	{
-		// Nobody took them for a long time (a stall of 5.7 s at 360 steps a second): the oldest half goes,
-		// and the lap clock sees the hole (the lap timer's rule 8).
-		if (S.PoseTrace.Num() >= UOsdsVehicleMovementComponent::PoseTraceCapacity) S.PoseTrace.RemoveAt(0, UOsdsVehicleMovementComponent::PoseTraceCapacity / 2, EAllowShrinking::No);
-		// Where the body was when this step began (what Body was read as), on this step's count.
-		FOsdsStepPose& Pose = S.PoseTrace.AddDefaulted_GetRef();
-		Pose.Step = S.Steps;
-		Pose.StepS = DeltaTimeS;
-		Pose.PositionM = Body.PositionM;
-		Pose.ForwardSpeedMps = S.Sim.State.ForwardSpeedMps;
-	}
+	EndStep(Body, Forces);
 	S.StepSecondsTotal += FPlatformTime::Seconds() - StartSeconds;
 	FillTelemetry(S, Body, Forces, DeltaTimeS);
 }
@@ -641,6 +724,7 @@ void UOsdsVehicleMovementComponent::SetCarDefinition(const FOsdsCarDefinition& I
 		FOsdsWheelHeat Kept[4];
 		for (int32 i = 0; i < 4; ++i) Kept[i] = PhysicsState->Sim.State.Wheels[i].Heat;
 		PhysicsState->Sim.Initialize(Car);
+		PhysicsState->HeldLeft = 0;
 		if (bSameCar)
 		{
 			for (int32 i = 0; i < 4; ++i) PhysicsState->Sim.State.Wheels[i].Heat = Kept[i];
@@ -735,6 +819,7 @@ void UOsdsVehicleMovementComponent::ConfigureBody()
 	External.SetSleepType(Chaos::ESleepType::NeverSleep);
 
 	S.Proxy = Proxy;
+	S.bHaveExpected = false;
 	S.World = GetWorld();
 	S.Channel = GroundTraceChannel;
 	S.QueryParams = FCollisionQueryParams(SCENE_QUERY_STAT(OsdsSuspension), false, GetOwner());
@@ -1015,6 +1100,12 @@ void UOsdsVehicleMovementComponent::SetPhysicsThreadDriver(TFunction<void(FOsdsV
 {
 	FScopeLock Lock(&PhysicsState->Mutex);
 	PhysicsState->Driver = MoveTemp(Driver);
+}
+
+void UOsdsVehicleMovementComponent::SetFarPhysics(OsdsFarPhysics::EMode Mode)
+{
+	FScopeLock Lock(&PhysicsState->Mutex);
+	PhysicsState->FarMode = Mode;
 }
 
 void UOsdsVehicleMovementComponent::ReadPhysicsState(TFunctionRef<void(const FOsdsVehicleSim&)> Reader) const
