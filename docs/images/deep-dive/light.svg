@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="900" viewBox="0 0 840 900" role="img" aria-labelledby="t d" font-family="Overpass, 'Segoe UI', Arial, Helvetica, sans-serif">
+<title id="t">Light calibrated on real photographs: exposure from the sky, and the realism score against licensed photos</title><desc id="d">Top chart: the exposure the game's camera aims for as the sun climbs, worked from the OSDS daylight model: sky light from the IES clear and overcast sky formulas, a grey card (18 percent) under it, then EV = log2 of luminance times 100 over 12.5. Clear sky with the sun at 60 degrees: about EV 15.5; overcast: about EV 13.0; at sunset about EV 8.5 and the display curve lifts night scenes (below EV 10 it keeps 55 percent of each step) so you can still see. The camera meters only within a band around this target, 1.9 stops wide by day. Bottom: the realism score. The game renders the exact spot of a licensed street photograph and a script compares the two pictures in six parts: layout 25, structure 25, tone 15, detail 15, colour 10, sky 10 points. 3.0 baseline, 22 November 2026, Ultra, 16 photographs: mean 40.0 out of 100, highest 55.0 (plains), lowest 29.2 (Anchorage). Example of the score deciding: a narrower 1.5 stop exposure band dropped the Tail of the Dragon from 45.8 to 37.3.</desc>
+
+<rect width="840" height="900" rx="16" fill="#1B2128"/>
+<text x="28" y="46" font-size="26" fill="#F4EFE4" font-weight="700" text-anchor="start">Light, checked against real photos</text>
+<text x="28" y="72" font-size="15" fill="#C6CDD3" font-weight="400" text-anchor="start">The sky sets the exposure. Photos keep it honest.</text>
+<rect x="720" y="22" width="92" height="34" rx="6" fill="#1F7A57" stroke="#F4EFE4" stroke-width="2"/>
+<text x="766" y="45" font-size="15" fill="#F4EFE4" font-weight="700" text-anchor="middle">Layer 9</text>
+<rect x="28" y="96" width="784" height="400" rx="12" fill="#28313A"/>
+<text x="48" y="126" font-size="17" fill="#F4EFE4" font-weight="700" text-anchor="start">What the camera aims for as the sun climbs</text>
+<text x="48" y="146" font-size="13.5" fill="#C6CDD3" font-weight="400" text-anchor="start">exposure value (EV100) for a grey card; worked from the daylight model</text>
+<path d="M92 415.5 L540 415.5" stroke="#3A444E" stroke-width="1" fill="none"/>
+<text x="84" y="419.53846153846155" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="end">-8</text>
+<path d="M92 374.6 L540 374.6" stroke="#3A444E" stroke-width="1" fill="none"/>
+<text x="84" y="378.61538461538464" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="end">-4</text>
+<path d="M92 333.7 L540 333.7" stroke="#3A444E" stroke-width="1" fill="none"/>
+<text x="84" y="337.6923076923077" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="end">0</text>
+<path d="M92 292.8 L540 292.8" stroke="#3A444E" stroke-width="1" fill="none"/>
+<text x="84" y="296.7692307692308" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="end">4</text>
+<path d="M92 251.8 L540 251.8" stroke="#3A444E" stroke-width="1" fill="none"/>
+<text x="84" y="255.84615384615384" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="end">8</text>
+<path d="M92 210.9 L540 210.9" stroke="#3A444E" stroke-width="1" fill="none"/>
+<text x="84" y="214.92307692307693" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="end">12</text>
+<path d="M92 170.0 L540 170.0" stroke="#3A444E" stroke-width="1" fill="none"/>
+<text x="84" y="174.0" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="end">16</text>
+<text x="92.0" y="454" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">-12°</text>
+<text x="124.78048780487805" y="454" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">-6</text>
+<text x="157.5609756097561" y="454" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">0</text>
+<text x="239.51219512195124" y="454" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">15</text>
+<text x="321.4634146341464" y="454" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">30</text>
+<text x="403.4146341463414" y="454" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">45</text>
+<text x="485.3658536585366" y="454" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">60</text>
+<text x="540.0" y="454" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">70°</text>
+<path d="M157.5609756097561 170 L157.5609756097561 436" stroke="#C6CDD3" stroke-width="1.2" fill="none" stroke-dasharray="3 4"/>
+<text x="163.5609756097561" y="184" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="start">sunset</text>
+<text x="316.0" y="474" font-size="13" fill="#C6CDD3" font-weight="400" text-anchor="middle">sun height above the horizon</text>
+<path d="M92.0 416.8 L94.7 409.3 L97.5 401.9 L100.2 394.4 L102.9 386.9 L105.7 379.4 L108.4 372.0 L111.1 364.5 L113.9 357.0 L116.6 349.5 L119.3 342.0 L122.0 334.6 L124.8 327.1 L127.5 320.4 L130.2 313.7 L133.0 307.0 L135.7 300.2 L138.4 293.5 L141.2 286.8 L143.9 280.1 L146.6 273.4 L149.4 266.7 L152.1 260.0 L154.8 253.3 L157.6 246.5 L160.3 231.3 L163.0 227.8 L165.8 225.5 L168.5 223.7 L171.2 222.1 L174.0 220.7 L176.7 219.3 L179.4 217.9 L182.1 216.6 L184.9 215.3 L187.6 214.0 L190.3 212.8 L193.1 211.5 L195.8 210.4 L198.5 209.2 L201.3 208.1 L204.0 207.1 L206.7 206.1 L209.5 205.1 L212.2 204.2 L214.9 203.3 L217.7 202.4 L220.4 201.6 L223.1 200.8 L225.9 200.1 L228.6 199.3 L231.3 198.6 L234.0 197.9 L236.8 197.3 L239.5 196.7 L242.2 196.0 L245.0 195.5 L247.7 194.9 L250.4 194.3 L253.2 193.8 L255.9 193.3 L258.6 192.8 L261.4 192.3 L264.1 191.8 L266.8 191.4 L269.6 190.9 L272.3 190.5 L275.0 190.1 L277.8 189.7 L280.5 189.3 L283.2 188.9 L286.0 188.5 L288.7 188.2 L291.4 187.8 L294.1 187.5 L296.9 187.1 L299.6 186.8 L302.3 186.5 L305.1 186.2 L307.8 185.9 L310.5 185.6 L313.3 185.3 L316.0 185.0 L318.7 184.7 L321.5 184.5 L324.2 184.2 L326.9 183.9 L329.7 183.7 L332.4 183.4 L335.1 183.2 L337.9 182.9 L340.6 182.7 L343.3 182.5 L346.0 182.2 L348.8 182.0 L351.5 181.8 L354.2 181.6 L357.0 181.4 L359.7 181.2 L362.4 181.0 L365.2 180.8 L367.9 180.6 L370.6 180.4 L373.4 180.2 L376.1 180.0 L378.8 179.9 L381.6 179.7 L384.3 179.5 L387.0 179.4 L389.8 179.2 L392.5 179.0 L395.2 178.9 L398.0 178.7 L400.7 178.6 L403.4 178.4 L406.1 178.3 L408.9 178.1 L411.6 178.0 L414.3 177.8 L417.1 177.7 L419.8 177.6 L422.5 177.4 L425.3 177.3 L428.0 177.2 L430.7 177.1 L433.5 176.9 L436.2 176.8 L438.9 176.7 L441.7 176.6 L444.4 176.5 L447.1 176.4 L449.9 176.2 L452.6 176.1 L455.3 176.0 L458.0 175.9 L460.8 175.8 L463.5 175.7 L466.2 175.6 L469.0 175.5 L471.7 175.4 L474.4 175.4 L477.2 175.3 L479.9 175.2 L482.6 175.1 L485.4 175.0 L488.1 174.9 L490.8 174.8 L493.6 174.8 L496.3 174.7 L499.0 174.6 L501.8 174.5 L504.5 174.5 L507.2 174.4 L510.0 174.3 L512.7 174.2 L515.4 174.2 L518.1 174.1 L520.9 174.1 L523.6 174.0 L526.3 173.9 L529.1 173.9 L531.8 173.8 L534.5 173.8 L537.3 173.7 L540.0 173.7" stroke="#C98A1B" stroke-width="2.5" fill="none"/>
+<text x="548.0" y="178.65016042344666" font-size="13.5" fill="#F4EFE4" font-weight="700" text-anchor="start">clear</text>
+<path d="M92.0 431.3 L94.7 423.8 L97.5 416.3 L100.2 408.9 L102.9 401.4 L105.7 393.9 L108.4 386.4 L111.1 379.0 L113.9 371.5 L116.6 364.0 L119.3 356.5 L122.0 349.0 L124.8 341.6 L127.5 334.9 L130.2 328.1 L133.0 321.4 L135.7 314.7 L138.4 308.0 L141.2 301.3 L143.9 294.6 L146.6 287.9 L149.4 281.2 L152.1 274.4 L154.8 267.7 L157.6 261.0 L160.3 254.0 L163.0 249.2 L165.8 245.7 L168.5 242.8 L171.2 240.4 L174.0 238.3 L176.7 236.5 L179.4 234.9 L182.1 233.4 L184.9 232.1 L187.6 230.9 L190.3 229.8 L193.1 228.7 L195.8 227.7 L198.5 226.8 L201.3 226.0 L204.0 225.2 L206.7 224.4 L209.5 223.7 L212.2 223.0 L214.9 222.3 L217.7 221.7 L220.4 221.1 L223.1 220.5 L225.9 220.0 L228.6 219.4 L231.3 218.9 L234.0 218.4 L236.8 217.9 L239.5 217.5 L242.2 217.0 L245.0 216.6 L247.7 216.2 L250.4 215.8 L253.2 215.4 L255.9 215.0 L258.6 214.6 L261.4 214.2 L264.1 213.9 L266.8 213.5 L269.6 213.2 L272.3 212.9 L275.0 212.6 L277.8 212.3 L280.5 211.9 L283.2 211.7 L286.0 211.4 L288.7 211.1 L291.4 210.8 L294.1 210.5 L296.9 210.3 L299.6 210.0 L302.3 209.8 L305.1 209.5 L307.8 209.3 L310.5 209.0 L313.3 208.8 L316.0 208.6 L318.7 208.3 L321.5 208.1 L324.2 207.9 L326.9 207.7 L329.7 207.5 L332.4 207.3 L335.1 207.1 L337.9 206.9 L340.6 206.7 L343.3 206.5 L346.0 206.3 L348.8 206.2 L351.5 206.0 L354.2 205.8 L357.0 205.6 L359.7 205.5 L362.4 205.3 L365.2 205.1 L367.9 205.0 L370.6 204.8 L373.4 204.7 L376.1 204.5 L378.8 204.4 L381.6 204.2 L384.3 204.1 L387.0 203.9 L389.8 203.8 L392.5 203.7 L395.2 203.5 L398.0 203.4 L400.7 203.3 L403.4 203.1 L406.1 203.0 L408.9 202.9 L411.6 202.8 L414.3 202.6 L417.1 202.5 L419.8 202.4 L422.5 202.3 L425.3 202.2 L428.0 202.1 L430.7 202.0 L433.5 201.9 L436.2 201.8 L438.9 201.7 L441.7 201.6 L444.4 201.5 L447.1 201.4 L449.9 201.3 L452.6 201.2 L455.3 201.1 L458.0 201.0 L460.8 200.9 L463.5 200.8 L466.2 200.7 L469.0 200.7 L471.7 200.6 L474.4 200.5 L477.2 200.4 L479.9 200.3 L482.6 200.3 L485.4 200.2 L488.1 200.1 L490.8 200.1 L493.6 200.0 L496.3 199.9 L499.0 199.8 L501.8 199.8 L504.5 199.7 L507.2 199.7 L510.0 199.6 L512.7 199.5 L515.4 199.5 L518.1 199.4 L520.9 199.4 L523.6 199.3 L526.3 199.3 L529.1 199.2 L531.8 199.2 L534.5 199.1 L537.3 199.1 L540.0 199.0" stroke="#4E9BE6" stroke-width="2.5" fill="none"/>
+<text x="548.0" y="204.00727137813786" font-size="13.5" fill="#F4EFE4" font-weight="700" text-anchor="start">overcast</text>
+<path d="M92.0 333.4 L94.7 329.3 L97.5 325.1 L100.2 321.0 L102.9 316.9 L105.7 312.8 L108.4 308.7 L111.1 304.6 L113.9 300.5 L116.6 296.4 L119.3 292.2 L122.0 288.1 L124.8 284.0 L127.5 280.3 L130.2 276.6 L133.0 272.9 L135.7 269.3 L138.4 265.6 L141.2 261.9 L143.9 258.2 L146.6 254.5 L149.4 250.8 L152.1 247.1 L154.8 243.4 L157.6 239.7 L160.3 231.3 L163.0 227.8 L165.8 225.5 L168.5 223.7 L171.2 222.1 L174.0 220.7 L176.7 219.3 L179.4 217.9 L182.1 216.6 L184.9 215.3 L187.6 214.0" stroke="#C98A1B" stroke-width="2.5" fill="none" stroke-dasharray="7 5"/>
+<text x="102.92682926829268" y="337.3693937786045" font-size="13" fill="#F4EFE4" font-weight="700" text-anchor="start">shown at night: lifted</text>
+<text x="650" y="194" font-size="13.5" fill="#C6CDD3" font-weight="400" text-anchor="start">Clear, sun at 60°</text>
+<text x="650" y="216" font-size="18" fill="#F4EFE4" font-weight="700" text-anchor="start">EV 15.5</text>
+<text x="650" y="252" font-size="13.5" fill="#C6CDD3" font-weight="400" text-anchor="start">Overcast, 60°</text>
+<text x="650" y="274" font-size="18" fill="#F4EFE4" font-weight="700" text-anchor="start">EV 13.0</text>
+<text x="650" y="310" font-size="13.5" fill="#C6CDD3" font-weight="400" text-anchor="start">Sunset, clear</text>
+<text x="650" y="332" font-size="18" fill="#F4EFE4" font-weight="700" text-anchor="start">EV 8.5</text>
+<text x="650" y="368" font-size="13.5" fill="#C6CDD3" font-weight="400" text-anchor="start">Meter band by day</text>
+<text x="650" y="390" font-size="18" fill="#F4EFE4" font-weight="700" text-anchor="start">1.9 stops</text>
+<rect x="28" y="516" width="784" height="340" rx="12" fill="#28313A"/>
+<text x="48" y="546" font-size="17" fill="#F4EFE4" font-weight="700" text-anchor="start">The realism score: game frame against the real photo</text>
+<text x="48" y="566" font-size="13.5" fill="#C6CDD3" font-weight="400" text-anchor="start">same spot, same time of year, licensed street photographs; 100 = the photo itself</text>
+<rect x="49" y="588" width="184.0" height="44" rx="6" fill="#3E6B58"/>
+<text x="141.0" y="608" font-size="14" fill="#F4EFE4" font-weight="700" text-anchor="middle">layout</text>
+<text x="141.0" y="625" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">25 points</text>
+<rect x="235.0" y="588" width="184.0" height="44" rx="6" fill="#356050"/>
+<text x="327.0" y="608" font-size="14" fill="#F4EFE4" font-weight="700" text-anchor="middle">structure</text>
+<text x="327.0" y="625" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">25 points</text>
+<rect x="421.0" y="588" width="109.6" height="44" rx="6" fill="#4A525B"/>
+<text x="475.8" y="608" font-size="14" fill="#F4EFE4" font-weight="700" text-anchor="middle">tone</text>
+<text x="475.8" y="625" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">15 points</text>
+<rect x="532.6" y="588" width="109.6" height="44" rx="6" fill="#414950"/>
+<text x="587.4" y="608" font-size="14" fill="#F4EFE4" font-weight="700" text-anchor="middle">detail</text>
+<text x="587.4" y="625" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">15 points</text>
+<rect x="644.2" y="588" width="72.4" height="44" rx="6" fill="#3A444E"/>
+<text x="680.4000000000001" y="608" font-size="14" fill="#F4EFE4" font-weight="700" text-anchor="middle">colour</text>
+<text x="680.4000000000001" y="625" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">10 points</text>
+<rect x="718.6" y="588" width="72.4" height="44" rx="6" fill="#333C45"/>
+<text x="754.8000000000001" y="608" font-size="14" fill="#F4EFE4" font-weight="700" text-anchor="middle">sky</text>
+<text x="754.8000000000001" y="625" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">10 points</text>
+<text x="48" y="664" font-size="14.5" fill="#F4EFE4" font-weight="700" text-anchor="start">3.0 baseline: 16 photographs, 22 Nov 2026, Ultra</text>
+<path d="M70 742 L790 742" stroke="#C6CDD3" stroke-width="1.5" fill="none"/>
+<path d="M70.0 742 L70.0 747" stroke="#C6CDD3" stroke-width="1.5" fill="none"/>
+<text x="70.0" y="764" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">0</text>
+<path d="M250.0 742 L250.0 747" stroke="#C6CDD3" stroke-width="1.5" fill="none"/>
+<text x="250.0" y="764" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">25</text>
+<path d="M430.0 742 L430.0 747" stroke="#C6CDD3" stroke-width="1.5" fill="none"/>
+<text x="430.0" y="764" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">50</text>
+<path d="M610.0 742 L610.0 747" stroke="#C6CDD3" stroke-width="1.5" fill="none"/>
+<text x="610.0" y="764" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">75</text>
+<path d="M790.0 742 L790.0 747" stroke="#C6CDD3" stroke-width="1.5" fill="none"/>
+<text x="790.0" y="764" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="middle">100</text>
+<circle cx="280.2" cy="730" r="6" fill="#C98A1B" stroke="#28313A" stroke-width="1.5"/>
+<circle cx="289.6" cy="730" r="6" fill="#C98A1B" stroke="#28313A" stroke-width="1.5"/>
+<circle cx="294.6" cy="716" r="6" fill="#C98A1B" stroke="#28313A" stroke-width="1.5"/>
+<circle cx="299.0" cy="730" r="6" fill="#C98A1B" stroke="#28313A" stroke-width="1.5"/>
+<circle cx="314.8" cy="730" r="6" fill="#C98A1B" stroke="#28313A" stroke-width="1.5"/>
+<circle cx="329.2" cy="730" r="6" fill="#C98A1B" stroke="#28313A" stroke-width="1.5"/>
+<circle cx="330.6" cy="716" r="6" fill="#C98A1B" stroke="#28313A" stroke-width="1.5"/>
+<circle cx="358.0" cy="730" r="6" fill="#C98A1B" stroke="#28313A" stroke-width="1.5"/>
+<circle cx="369.5" cy="730" r="6" fill="#C98A1B" stroke="#28313A" stroke-width="1.5"/>
+<circle cx="381.0" cy="716" r="6" fill="#C98A1B" stroke="#28313A" stroke-width="1.5"/>
+<circle cx="387.5" cy="730" r="6" fill="#C98A1B" stroke="#28313A" stroke-width="1.5"/>
+<circle cx="389.0" cy="716" r="6" fill="#C98A1B" stroke="#28313A" stroke-width="1.5"/>
+<circle cx="391.1" cy="702" r="6" fill="#C98A1B" stroke="#28313A" stroke-width="1.5"/>
+<circle cx="412.7" cy="730" r="6" fill="#C98A1B" stroke="#28313A" stroke-width="1.5"/>
+<circle cx="429.3" cy="730" r="6" fill="#C98A1B" stroke="#28313A" stroke-width="1.5"/>
+<circle cx="466.0" cy="730" r="6" fill="#C98A1B" stroke="#28313A" stroke-width="1.5"/>
+<path d="M358.0 682 L358.0 742" stroke="#F4EFE4" stroke-width="2" fill="none"/>
+<text x="366.0" y="692" font-size="13.5" fill="#F4EFE4" font-weight="700" text-anchor="start">mean 40.0</text>
+<text x="476.00000000000006" y="724" font-size="13" fill="#C6CDD3" font-weight="400" text-anchor="start">plains 55.0</text>
+<text x="270.24" y="724" font-size="13" fill="#C6CDD3" font-weight="400" text-anchor="end">Anchorage 29.2</text>
+<rect x="48" y="778" width="744" height="52" rx="10" fill="#1B2128"/>
+<text x="64" y="810" font-size="14" fill="#F4EFE4" font-weight="700" text-anchor="start">The score decides: a narrower 1.5-stop band dropped the Tail of the Dragon from 45.8 to 37.3.</text>
+<text x="28" y="882" font-size="12.5" fill="#C6CDD3" font-weight="400" text-anchor="start">Sources: OSDS daylight model and camera code; realism score lab (lab/realism), 3.0 baseline file. EV values are worked from the code.</text>
+</svg>
