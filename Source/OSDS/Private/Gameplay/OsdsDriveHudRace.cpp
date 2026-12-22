@@ -8,6 +8,8 @@
 #include "Engine/World.h"
 #include "Gameplay/OsdsHUD.h"
 #include "Gameplay/OsdsLapTimer.h"
+#include "Gameplay/OsdsPlayerController.h"
+#include "Gameplay/OsdsRaceMenu.h"
 #include "Gameplay/OsdsRaceSubsystem.h"
 
 using namespace OsdsTheme;
@@ -253,18 +255,26 @@ void FOsdsDriveHud::DrawRaceCentre(AOsdsHUD& Hud)
 		return;
 	}
 
-	// The results, for half a minute after the player's flag: every car, its time or how far it was behind.
-	if (Phase != EOsdsRacePhase::Finished || Race->GetFinishedForS() > 30.0 || Race->GetStandings().Num() == 0) return;
+	// The results, from the player's flag until the player opens the choices (osds.Race.ResultsStay 0: half a minute): every
+	// car, its time or how far it was behind. An open menu has them itself, or covers them; once seen there they are in the
+	// menu (its Race row), out of the driver's view.
+	const bool bStay = Race->DoResultsStay();
+	const AOsdsPlayerController* Driver = Cast<AOsdsPlayerController>(Hud.PlayerOwner);
+	if (Phase != EOsdsRacePhase::Finished || Race->GetStandings().Num() == 0 || (!bStay && Race->GetFinishedForS() > 30.0)
+		|| (bStay && Driver && (Driver->IsOverlayOpen() || Driver->WereResultsOpened()))) return;
 	const TArray<FOsdsRaceStanding>& All = Race->GetStandings();
 	const double Winner = All[0].FinishS;
 	const float RowH = P(40.f), Px = 26.f;
 	// Wide enough for the track's whole name beside the flag, and for the fastest lap beside the winner's time.
 	const FString ResultTitle = FString::Printf(TEXT("Result: %s"), *Race->GetTrackName());
-	const float W = FMath::Max(P(640.f), Measure(ResultTitle, EWeight::Black, 30.f).X + P(110.f));
-	const float H = P(70.f) + All.Num() * RowH + P(16.f);
+	const FString Next = !bStay ? FString() : OsdsRaceMenu::ChoicesHint(IsPadInUse());
+	const float NextH = Next.IsEmpty() ? 0.f : P(40.f);
+	const float W = FMath::Max3(P(640.f), float(Measure(ResultTitle, EWeight::Black, 30.f).X) + P(110.f), Next.IsEmpty() ? 0.f : float(Measure(Next, EWeight::SemiBold, 22.f).X) + P(44.f));
+	const float H = P(70.f) + All.Num() * RowH + P(16.f) + NextH;
 	const float X = (Canvas->ClipX - W) * 0.5f, Y = P(150.f);
 	Panel(X, Y, W, H, P(16.f));
 	TextAt(ResultTitle, EWeight::Black, 30.f, X + P(22.f), Y + P(18.f), White());
+	if (!Next.IsEmpty()) TextAt(Next, EWeight::SemiBold, 22.f, X + P(22.f), Y + H - P(12.f) - P(32.f), White());
 	DrawRaceFlag(int32(ERaceFlag::Chequered), X + W - P(22.f) - P(44.f), Y + P(20.f), P(44.f), P(30.f));
 	for (int32 i = 0; i < All.Num(); ++i)
 	{

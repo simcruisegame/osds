@@ -212,14 +212,22 @@ void UOsdsLiveWorldSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 		};
 	}
 	const bool bForce = FParse::Param(Cmd, TEXT("OsdsLive"));
+	if (!GIsAutomationTesting) LiveSet = OsdsLiveSaved::FromCommandLine(Cmd);
+	const bool bSaved = LiveSet.Mode != OsdsLiveSaved::EMode::Off;
 	bEnabled = InWorld.IsGameWorld() && !FParse::Param(Cmd, TEXT("OsdsNoLive")) && !FParse::Param(Cmd, TEXT("OsdsNoEnvironment"))
-		&& (bForce || (!FApp::IsUnattended() && !GIsAutomationTesting));
+		&& (bForce || bSaved || (!FApp::IsUnattended() && !GIsAutomationTesting));
 	bWetWithoutLive = !bEnabled && InWorld.IsGameWorld() && !GIsAutomationTesting && !FParse::Param(Cmd, TEXT("OsdsNoEnvironment"));
 	// -OsdsLiveWet=<0..1>: road water for look tests.
 	FParse::Value(Cmd, TEXT("OsdsLiveWet="), WetOverride);
 	if (!bEnabled)
 	{
 		return;
+	}
+	if (bSaved)
+	{
+		SavedAnswers = OsdsLiveSaved::List(LiveSet.Folder);
+		UE_LOG(LogOsdsLive, Display, TEXT("LIVEANSWERS %s: %d saved answers in %s"),
+			LiveSet.Mode == OsdsLiveSaved::EMode::Replay ? TEXT("replay") : TEXT("record"), SavedAnswers.Num(), *LiveSet.Folder);
 	}
 	FString Ignored;
 	float IgnoredFloat = 0.0f;
@@ -237,6 +245,12 @@ void UOsdsLiveWorldSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 
 void UOsdsLiveWorldSubsystem::Deinitialize()
 {
+	if (bEnabled && LiveSet.Mode != OsdsLiveSaved::EMode::Off)
+	{
+		UE_LOG(LogOsdsLive, Display, TEXT("LIVEANSWERS done: %d used, %d new, missing %s, answered %s"), SavedUsed, SavedNew,
+			SavedMissing.IsEmpty() ? TEXT("none") : *FString::Join(SavedMissing, TEXT("+")),
+			SavedHave.IsEmpty() ? TEXT("none") : *FString::Join(SavedHave, TEXT("+")));
+	}
 	for (const FHttpRequestPtr& Request : Requests)
 	{
 		if (Request.IsValid())
@@ -364,7 +378,8 @@ void UOsdsLiveWorldSubsystem::Tick(float DeltaTime)
 		FeedLat = Lat;
 		FeedLon = Lon;
 		bHaveFeedPlace = true;
-		LoadCache(Lat, Lon);
+		// Saved answers only: the last player's own sky in Saved/Live is not this drive's.
+		if (LiveSet.Mode == OsdsLiveSaved::EMode::Off) LoadCache(Lat, Lon);
 		ApplyWeather();
 		UE_LOG(LogOsdsLive, Display, TEXT("%s"), *Report());
 	}
@@ -666,9 +681,53 @@ bool UOsdsLiveWorldSubsystem::TakeRequestSlot(const FString& Url)
 	return true;
 }
 
+bool UOsdsLiveWorldSubsystem::UseSaved(EFeed Feed)
+{
+	const OsdsLiveSaved::FAnswer* Answer = OsdsLiveSaved::Nearest(SavedAnswers, FeedName(Feed), FeedLat, FeedLon);
+	if (!Answer)
+	{
+		return false;
+	}
+	FFeedState& State = Feeds[static_cast<int32>(Feed)];
+	State.bInFlight = true;
+	++SavedUsed;
+	// An aircraft flies on from the time of its report, so its report is taken as new.
+	const FDateTime Received = Feed == EFeed::Aircraft ? FDateTime::UtcNow() : Answer->Utc;
+	TWeakObjectPtr<UOsdsLiveWorldSubsystem> Weak(this);
+	Async(EAsyncExecution::ThreadPool, [Weak, Feed, Path = LiveSet.Folder / Answer->File, Received]()
+	{
+		FString Body;
+		FFileHelper::LoadFileToString(Body, *Path);
+		TSharedRef<FParsedFeed> Parsed = ParseFeed(Feed, Body);
+		AsyncTask(ENamedThreads::GameThread, [Weak, Feed, Parsed, Received]()
+		{
+			if (UOsdsLiveWorldSubsystem* Live = Weak.Get())
+			{
+				Live->Feeds[static_cast<int32>(Feed)].bInFlight = false;
+				Live->ApplyFeed(Feed, *Parsed, Received, false);
+			}
+		});
+	});
+	return true;
+}
+
 void UOsdsLiveWorldSubsystem::Fetch(EFeed Feed, const FString& Url)
 {
 	FFeedState& State = Feeds[static_cast<int32>(Feed)];
+	if (LiveSet.Mode != OsdsLiveSaved::EMode::Off && UseSaved(Feed))
+	{
+		return;
+	}
+	if (LiveSet.Mode == OsdsLiveSaved::EMode::Replay)
+	{
+		// Nothing is asked. A new place (5 km on) looks again.
+		State.NextAt = Clock + PeriodSeconds(Feed);
+		State.LastError = TEXT("no saved answer");
+		bool bSeen = false;
+		SavedMissing.Add(FString(FeedName(Feed)), &bSeen);
+		if (!bSeen) UE_LOG(LogOsdsLive, Display, TEXT("LIVEANSWERS missing %s at %.5f,%.5f"), FeedName(Feed), FeedLat, FeedLon);
+		return;
+	}
 	if (!TakeRequestSlot(Url))
 	{
 		return; // the budget is spent for now: the next tick asks again
@@ -713,11 +772,28 @@ void UOsdsLiveWorldSubsystem::Fetch(EFeed Feed, const FString& Url)
 		S.NextAt = Self->Clock + 5.0; // not again while the answer is being parsed
 		const FString Cache = Self->CachePath(Feed);
 		const FString Meta = FString::Printf(TEXT("%.5f %.5f %lld"), Self->FeedLat, Self->FeedLon, Received.ToUnixTimestamp());
+		const FString SavedFolder = Self->LiveSet.Mode == OsdsLiveSaved::EMode::Record ? Self->LiveSet.Folder : FString();
+		const FString SavedFile = OsdsLiveSaved::FileName(FeedName(Feed), Self->FeedLat, Self->FeedLon, Received);
 		TWeakObjectPtr<UOsdsLiveWorldSubsystem> WeakSelf(Self);
-		Async(EAsyncExecution::ThreadPool, [WeakSelf, Feed, Body = Response->GetContentAsString(), Received, Cache, Meta]()
+		Async(EAsyncExecution::ThreadPool, [WeakSelf, Feed, Body = Response->GetContentAsString(), Received, Cache, Meta, SavedFolder, SavedFile]()
 		{
 			TSharedRef<FParsedFeed> Parsed = ParseFeed(Feed, Body);
-			if (Parsed->bOk && Feed != EFeed::Aircraft)
+			if (!SavedFolder.IsEmpty())
+			{
+				if (OsdsLiveSaved::IsWorthKeeping(FeedName(Feed), Body, Parsed->bOk) && OsdsLiveSaved::Save(SavedFolder, SavedFile, Body))
+				{
+					AsyncTask(ENamedThreads::GameThread, [WeakSelf, SavedFile]()
+					{
+						OsdsLiveSaved::FAnswer New;
+						if (UOsdsLiveWorldSubsystem* Live = WeakSelf.Get(); Live && OsdsLiveSaved::ParseName(SavedFile, New))
+						{
+							Live->SavedAnswers.Add(MoveTemp(New));
+							++Live->SavedNew;
+						}
+					});
+				}
+			}
+			else if (Parsed->bOk && Feed != EFeed::Aircraft)
 			{
 				FFileHelper::SaveStringToFile(Body, *Cache, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 				FFileHelper::SaveStringToFile(Meta, *(Cache + TEXT(".meta")));
@@ -852,7 +928,8 @@ void UOsdsLiveWorldSubsystem::ApplyFeed(EFeed Feed, FParsedFeed& P, const FDateT
 			Photos = MoveTemp(P.Photos);
 			// Keep up to 24 of them on this computer for the builders and the AI to look at.
 			PhotoQueue.Reset();
-			for (int32 Index = 0; Index < Photos.Num() && PhotoQueue.Num() < 24; ++Index)
+			// A review drive (saved answers) needs their count, not the pictures.
+			for (int32 Index = 0; LiveSet.Mode == OsdsLiveSaved::EMode::Off && Index < Photos.Num() && PhotoQueue.Num() < 24; ++Index)
 			{
 				if (Photos[Index].LocalFile.IsEmpty())
 				{
@@ -889,6 +966,13 @@ void UOsdsLiveWorldSubsystem::ApplyFeed(EFeed Feed, FParsedFeed& P, const FDateT
 	}
 	State.LastOkUtc = ReceivedUtc;
 	State.LastError.Reset();
+	if (LiveSet.Mode != OsdsLiveSaved::EMode::Off)
+	{
+		// The scripts look for this line: a feed without it never answered (ReviewLib.ps1, Get-LiveWeatherReasons).
+		bool bSeen = false;
+		SavedHave.Add(FString(FeedName(Feed)), &bSeen);
+		if (!bSeen) UE_LOG(LogOsdsLive, Display, TEXT("LIVEANSWERS have %s after %.1f s"), FeedName(Feed), Clock);
+	}
 	if (!bFromCache)
 	{
 		State.Failures = 0;
@@ -909,7 +993,9 @@ void UOsdsLiveWorldSubsystem::ApplyWeather()
 	NearMetar.Reset();
 	if (bHaveFeedPlace)
 	{
-		if (const FOsdsMetar* Near = FOsdsLiveData::NearestMetar(Metars, FeedLat, FeedLon, FDateTime::UtcNow()))
+		// A saved observation is as fresh as it was when it was saved.
+		const FDateTime Now = LiveSet.Mode == OsdsLiveSaved::EMode::Off ? FDateTime::UtcNow() : Feeds[static_cast<int32>(EFeed::Metar)].LastOkUtc;
+		if (const FOsdsMetar* Near = FOsdsLiveData::NearestMetar(Metars, FeedLat, FeedLon, Now))
 		{
 			FOsdsMetar Copy = *Near;
 			Copy.Km = static_cast<float>(FOsdsLiveData::DistanceKm(FeedLat, FeedLon, Copy.Lat, Copy.Lon));

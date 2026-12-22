@@ -33,6 +33,7 @@
 #include "Gameplay/OsdsPlayerCameraManager.h"
 #include "World/OsdsCellContext.h"
 #include "Gameplay/OsdsPreferences.h"
+#include "Gameplay/OsdsRaceMenu.h"
 #include "Gameplay/OsdsRaceSubsystem.h"
 #include "Gameplay/OsdsRaceSeries.h"
 #include "Gameplay/OsdsRoutePlanner.h"
@@ -260,7 +261,7 @@ FOsdsMenuState AOsdsPlayerController::MenuState() const
 		const TSharedPtr<FOsdsDriveHud> Drive = Hud ? Hud->GetDriveHud() : nullptr;
 		Set(EOsdsMenuRow::Restart, Race && Race->IsOn() ? TEXT("Race")
 			: Drive.IsValid() && Drive->GetLapTimer().HasGate() ? TEXT("Start box") : TEXT("Drive start"));
-		Set(EOsdsMenuRow::Race, Race && Race->IsOn() ? FString::Printf(TEXT("On · %s"), FOsdsRaceSkill::Name(Race->GetLevel())) : FString(FOsdsRaceSkill::Name(UOsdsRaceSubsystem::GetChosenLevel())));
+		Set(EOsdsMenuRow::Race, Race && Race->GetPhase() == EOsdsRacePhase::Finished ? FString(TEXT("Results")) : Race && Race->IsOn() ? FString::Printf(TEXT("On · %s"), FOsdsRaceSkill::Name(Race->GetLevel())) : FString(FOsdsRaceSkill::Name(UOsdsRaceSubsystem::GetChosenLevel())));
 	}
 	Set(EOsdsMenuRow::Car, View.CarName);
 	Set(EOsdsMenuRow::Transmission, View.Transmission);
@@ -362,6 +363,7 @@ void AOsdsPlayerController::MenuAction(EOsdsMenuRow Row, int32 Dir)
 			{
 				if (!Race->IsOn()) UOsdsRaceSubsystem::SetChosenLevel(UOsdsRaceSubsystem::GetChosenLevel() + Dir);
 			}
+			else if (Race->GetPhase() == EOsdsRacePhase::Finished && Race->DoResultsStay()) OpenRaceResults();
 			else if (Race->IsOn())
 			{
 				Race->EndRace();
@@ -371,7 +373,7 @@ void AOsdsPlayerController::MenuAction(EOsdsMenuRow Row, int32 Dir)
 			{
 				FString Why;
 				if (Race->StartRace(UOsdsRaceSubsystem::GetChosenLevel(), &Why)) CloseOverlays();
-				else ShowMessage(Why, 3.f);
+				else OpenRaceSetup();  // not at a track: pick one
 			}
 		}
 		break;
@@ -571,6 +573,7 @@ void AOsdsPlayerController::OpenStartScreen(EOsdsStartRow Row)
 			switch (Chosen)
 			{
 			case EOsdsStartRow::Continue: CloseOverlays(); break;  // the place is loading, or loaded, already
+			case EOsdsStartRow::Race: OpenRaceSetup(); break;
 			case EOsdsStartRow::FreeDrive: OpenPlaceSearch(bUsingGamepad); break;
 			case EOsdsStartRow::RaceTracks: OpenRaceTracks(); break;
 			case EOsdsStartRow::RoadTrip: OpenRoadTrip(); break;
@@ -685,6 +688,13 @@ void AOsdsPlayerController::OpenRaceTracks()
 {
 	CloseOverlays();
 	TArray<SOsdsListMenu::FItem> Items;
+	{
+		SOsdsListMenu::FItem Item;
+		Item.Icon = OsdsTheme::EIcon::Flag;
+		Item.Title = TEXT("Race");
+		Item.Note = TEXT("Against cars like yours: pick the track, the drivers and the length");
+		Items.Add(Item);
+	}
 	for (const bool bOvals : { true, false })
 	{
 		SOsdsListMenu::FItem Item;
@@ -709,7 +719,12 @@ void AOsdsPlayerController::OpenRaceTracks()
 		.Footer(OsdsTracks::Disclaimer)
 		.Items(Items)
 		.bPad(bUsingGamepad)
-		.OnChoose_Lambda([this](int32 Index) { if (Index == 2) { bBestLapsFromLogbook = false; OpenBestLaps(); } else OpenTrackList(Index == 0); })
+		.OnChoose_Lambda([this](int32 Index)
+		{
+			if (Index == 0) OpenRaceSetup();
+			else if (Index == 3) { bBestLapsFromLogbook = false; OpenBestLaps(); }
+			else OpenTrackList(Index == 1);
+		})
 		.OnBack_Lambda([this]() { LeaveSubScreen(); });
 	ListPanel = List;
 	ShowOverlay(List, List);
@@ -739,7 +754,7 @@ void AOsdsPlayerController::OpenTrackList(bool bOvals)
 	}
 	TSharedRef<SOsdsListMenu> List = SNew(SOsdsListMenu)
 		.Title(bOvals ? TEXT("Oval tracks") : TEXT("Road courses"))
-		.Help(TEXT("Lengths and banking as published by each track. The track is empty: no other cars."))
+		.Help(TEXT("Lengths and banking as published by each track. You start alone: stop in the start box for a hot lap or a race."))
 		.Footer(OsdsTracks::Disclaimer)
 		.Items(Items)
 		.bPad(bUsingGamepad)
@@ -1035,6 +1050,40 @@ void AOsdsPlayerController::OpenLogbook()
 	ShowOverlay(List, List);
 }
 
+namespace
+{
+	// 1, 3, 5, 7, 9, 11, then 1 again (and any other number set on the console goes to the next of these).
+	void StepRaceCars()
+	{
+		const int32 Now = UOsdsRaceSubsystem::GetChosenCars();
+		UOsdsRaceSubsystem::SetChosenCars(Now >= 11 ? 1 : FMath::Min(Now % 2 == 0 ? Now + 1 : Now + 2, 11));
+	}
+
+	void StepRaceDrivers()
+	{
+		const int32 Now = UOsdsRaceSubsystem::GetChosenLevel();
+		UOsdsRaceSubsystem::SetChosenLevel(Now >= 5 ? 1 : Now + 1);
+	}
+
+	// 5, 10, 25, 50, 100 % of the real race, then laps of one's own.
+	void StepRaceLength()
+	{
+		const int32 Now = UOsdsRaceSubsystem::GetChosenLength();
+		const TArray<int32> Presets = OsdsRaceSeries::Presets();
+		int32 Next = 0;
+		for (const int32 P : Presets) if (P > Now) { Next = P; break; }
+		if (Now == 0) Next = Presets.Num() ? Presets[0] : 10;
+		UOsdsRaceSubsystem::SetChosenLength(Next);
+	}
+
+	void StepRaceLaps()
+	{
+		const int32 Now = UOsdsRaceSubsystem::GetChosenLaps();
+		UOsdsRaceSubsystem::SetChosenLaps(Now < 5 ? 5 : Now < 10 ? 10 : Now < 20 ? 20 : Now < 50 ? 50 : Now < 100 ? 100 : Now < 200 ? 200 : Now < 500 ? 500 : 1);
+		UOsdsRaceSubsystem::SetChosenLength(0);
+	}
+}
+
 void AOsdsPlayerController::OpenTrackStart(int32 Row)
 {
 	CloseOverlays();
@@ -1055,7 +1104,7 @@ void AOsdsPlayerController::OpenTrackStart(int32 Row)
 		{
 			const FString CarId = Mine->GetVehicleMovement()->GetCarDefinition().Id;
 			const FOsdsRaceLength Len = UOsdsRaceSubsystem::LengthAt(*Track, CarId);
-			RaceValue = Len.IsTimed() ? FString::Printf(TEXT("%.0f min"), Len.TimeLimitS / 60.0) : FString::Printf(TEXT("%d %s"), Len.Laps, Len.Laps == 1 ? TEXT("lap") : TEXT("laps"));
+			RaceValue = OsdsRaceMenu::LengthText(Len, MedalLineS(Track->Id, CarId));
 			LengthNote = OsdsRaceSeries::MenuNote(OsdsRaceSeries::RulesFor(OsdsRaceStart::ClassOf(CarId)), Len);
 		}
 	}
@@ -1108,41 +1157,10 @@ void AOsdsPlayerController::OpenTrackStart(int32 Row)
 				else ShowMessage(Why, 3.f);
 				break;
 			}
-			case RowCars:
-			{
-				// 1, 3, 5, 7, 9, 11, then 1 again (and any other number set on the console goes to the next of these).
-				const int32 Now = UOsdsRaceSubsystem::GetChosenCars();
-				UOsdsRaceSubsystem::SetChosenCars(Now >= 11 ? 1 : FMath::Min(Now % 2 == 0 ? Now + 1 : Now + 2, 11));
-				OpenTrackStart(RowCars);
-				break;
-			}
-			case RowDrivers:
-			{
-				const int32 Now = UOsdsRaceSubsystem::GetChosenLevel();
-				UOsdsRaceSubsystem::SetChosenLevel(Now >= 5 ? 1 : Now + 1);
-				OpenTrackStart(RowDrivers);
-				break;
-			}
-			case RowLength:
-			{
-				// 5, 10, 25, 50, 100 % of the real race, then laps of one's own.
-				const int32 Now = UOsdsRaceSubsystem::GetChosenLength();
-				const TArray<int32> Presets = OsdsRaceSeries::Presets();
-				int32 Next = 0;
-				for (const int32 P : Presets) if (P > Now) { Next = P; break; }
-				if (Now == 0) Next = Presets.Num() ? Presets[0] : 10;
-				UOsdsRaceSubsystem::SetChosenLength(Next);
-				OpenTrackStart(RowLength);
-				break;
-			}
-			case RowLaps:
-			{
-				const int32 Now = UOsdsRaceSubsystem::GetChosenLaps();
-				UOsdsRaceSubsystem::SetChosenLaps(Now < 5 ? 5 : Now < 10 ? 10 : Now < 20 ? 20 : Now < 50 ? 50 : Now < 100 ? 100 : Now < 200 ? 200 : Now < 500 ? 500 : 1);
-				UOsdsRaceSubsystem::SetChosenLength(0);
-				OpenTrackStart(RowLaps);
-				break;
-			}
+			case RowCars: StepRaceCars(); OpenTrackStart(RowCars); break;
+			case RowDrivers: StepRaceDrivers(); OpenTrackStart(RowDrivers); break;
+			case RowLength: StepRaceLength(); OpenTrackStart(RowLength); break;
+			case RowLaps: StepRaceLaps(); OpenTrackStart(RowLaps); break;
 			default: CloseOverlays(); break;
 			}
 		};
@@ -1172,6 +1190,232 @@ void AOsdsPlayerController::OpenTrackStart(int32 Row)
 			Choose(PickRow);
 		}), 3.f, false);
 	}
+}
+
+void AOsdsPlayerController::OpenRaceSetup(int32 Row)
+{
+	using OsdsRaceMenu::ESetupRow;
+	const AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr;
+	if (!Mode) return;
+	const FOsdsTrack* Track = RaceTrackId.IsEmpty() ? nullptr : OsdsTracks::Find(RaceTrackId);
+	if (!Track) Track = OsdsRaceMenu::TrackToOffer(OsdsTracks::Chosen(), OsdsPreferences::GetString(TEXT("race_track"), FString()), Mode->GetPlace().Lon, Mode->GetPlace().Lat);
+	if (!Track)
+	{
+		ShowMessage(TEXT("No race track in the game's data"), 3.f);
+		return;
+	}
+	RaceTrackId = Track->Id;
+	const AOsdsVehicle* Mine = Cast<AOsdsVehicle>(GetPawn());
+	const FString CarId = Mine ? Mine->GetVehicleMovement()->GetCarDefinition().Id : Mode->GetCarId();
+	const FOsdsRaceLength Length = UOsdsRaceSubsystem::LengthAt(*Track, CarId);
+	const int32 Percent = UOsdsRaceSubsystem::GetChosenLength();
+	OsdsRaceMenu::FSetup Offer;
+	Offer.Track = Track->Name;
+	Offer.Place = FString::Printf(TEXT("%s · %s. Choose it to change it."), *Track->Place, *OsdsRouteText::Distance(Track->LengthMi * 1609.344));
+	Offer.Cars = FMath::Max(UOsdsRaceSubsystem::GetChosenCars(), 1);
+	Offer.Level = UOsdsRaceSubsystem::GetChosenLevel();
+	Offer.Laps = UOsdsRaceSubsystem::GetChosenLaps();
+	Offer.RaceValue = OsdsRaceMenu::LengthText(Length, MedalLineS(Track->Id, CarId));
+	Offer.LengthNote = OsdsRaceSeries::MenuNote(OsdsRaceSeries::RulesFor(OsdsRaceStart::ClassOf(CarId)), Length);
+	Offer.LengthValue = Percent > 0 ? FString::Printf(TEXT("%d%%"), Percent) : FString(TEXT("Own laps"));
+	CloseOverlays();
+	TSharedRef<SOsdsListMenu> List = SNew(SOsdsListMenu)
+		.Title(TEXT("Race"))
+		.Help(TEXT("Cars like yours on the same physics. The first visit to a track takes a while to load."))
+		.Footer(OsdsTracks::Disclaimer)
+		.Items(OsdsRaceMenu::SetupItems(Offer))
+		.Row(Row)
+		.bPad(bUsingGamepad)
+		.OnChoose_Lambda([this](int32 Index)
+		{
+			switch (static_cast<ESetupRow>(Index))
+			{
+			case ESetupRow::Start: StartRaceAt(FString(RaceTrackId)); break;
+			case ESetupRow::Track: OpenRaceTrackPick(); break;
+			case ESetupRow::Cars: StepRaceCars(); OpenRaceSetup(Index); break;
+			case ESetupRow::Drivers: StepRaceDrivers(); OpenRaceSetup(Index); break;
+			case ESetupRow::Length: StepRaceLength(); OpenRaceSetup(Index); break;
+			case ESetupRow::Laps: StepRaceLaps(); OpenRaceSetup(Index); break;
+			default: break;
+			}
+		})
+		.OnBack_Lambda([this]()
+		{
+			// The track offered next time is worked out afresh.
+			RaceTrackId.Reset();
+			const UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld());
+			if (Race && Race->GetPhase() == EOsdsRacePhase::Finished && Race->DoResultsStay() && !IsMenuButtonDown()) OpenRaceResults(static_cast<int32>(OsdsRaceMenu::EResultRow::Change));
+			else LeaveSubScreen();
+		});
+	ListPanel = List;
+	ShowOverlay(List, List);
+}
+
+void AOsdsPlayerController::OpenRaceTrackPick()
+{
+	CloseOverlays();
+	TArray<SOsdsListMenu::FItem> Items;
+	TArray<FString> Ids;
+	for (const bool bOvals : { true, false })
+	{
+		for (const FOsdsTrack* T : TrackGroup(bOvals))
+		{
+			if (!OsdsRaceMenu::CanRaceAt(*T)) continue;
+			SOsdsListMenu::FItem Item;
+			Item.Icon = OsdsTheme::EIcon::Flag;
+			Item.Title = T->Name;
+			Item.Note = FString::Printf(TEXT("%s · %s"), bOvals ? TEXT("Oval") : TEXT("Road course"), *T->Place);
+			Item.Value = OsdsRouteText::Distance(T->LengthMi * 1609.344);
+			Items.Add(Item);
+			Ids.Add(T->Id);
+		}
+	}
+	const int32 Now = FMath::Max(Ids.Find(RaceTrackId), 0);
+	const int32 TrackRow = static_cast<int32>(OsdsRaceMenu::ESetupRow::Track);
+	TSharedRef<SOsdsListMenu> List = SNew(SOsdsListMenu)
+		.Title(TEXT("Pick a track"))
+		.Help(TEXT("Ovals first, then road courses."))
+		.Footer(OsdsTracks::Disclaimer)
+		.Items(Items)
+		.Row(Now)
+		.bPad(bUsingGamepad)
+		.OnChoose_Lambda([this, Ids](int32 Index)
+		{
+			if (!Ids.IsValidIndex(Index)) return;
+			RaceTrackId = Ids[Index];
+			OpenRaceSetup();  // on the start row: one more press races
+		})
+		.OnBack_Lambda([this, TrackRow]() { OpenRaceSetup(TrackRow); });
+	ListPanel = List;
+	ShowOverlay(List, List);
+}
+
+void AOsdsPlayerController::StartRaceAt(const FString& TrackId)
+{
+	const FOsdsTrack* Track = OsdsTracks::Find(TrackId);
+	UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld());
+	const AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr;
+	if (!Track || !Race || !Mode) return;
+	if (Race->IsOn()) Race->EndRace();
+	// The number the row shows (a console's 0 cars is 1 here).
+	UOsdsRaceSubsystem::SetChosenCars(UOsdsRaceSubsystem::GetChosenCars());
+	OsdsPreferences::SetString(TEXT("race_track"), Track->Id);
+	RaceTrackId.Reset();
+	ReturnPage = -1;
+	// Already there, or on the way (Continue at this track loads behind the start screen): no new trip.
+	auto AwayM = [Track](double Lon, double Lat)
+	{
+		return FVector2d((Lon - Track->StartLon) * 111320.0 * FMath::Cos(FMath::DegreesToRadians(Track->StartLat)), (Lat - Track->StartLat) * 110574.0).Size();
+	};
+	bool bHere = OsdsTracks::Chosen() == Track->Id && AwayM(Mode->GetPlace().Lon, Mode->GetPlace().Lat) < 50.0;
+	double Lon = 0.0, Lat = 0.0;
+	if (bHere && GetPawn()) bHere = Mode->WorldToLonLat(GetPawn()->GetActorLocation(), Lon, Lat) && AwayM(Lon, Lat) < 2000.0;
+	if (bHere) CloseOverlays();
+	else
+	{
+		ChoosePlace(OsdsTracks::ToPlace(*Track));
+		OsdsTracks::SetChosen(Track->Id);
+	}
+	Race->AskRace(Track->Id, UOsdsRaceSubsystem::GetChosenLevel());
+	UE_LOG(LogTemp, Display, TEXT("RACE asked for at %s (%s)"), *Track->Id, bHere ? TEXT("already there") : TEXT("going there"));
+}
+
+void AOsdsPlayerController::OpenRaceResults(int32 Row)
+{
+	const UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld());
+	if (!Race || Race->GetPhase() != EOsdsRacePhase::Finished || Race->GetStandings().IsEmpty()) return;
+	const TArray<FOsdsRaceStanding>& All = Race->GetStandings();
+	OsdsRaceMenu::FResult Result;
+	Result.Place = Race->GetPlayerPosition();
+	Result.Cars = All.Num();
+	Result.GridPlace = Race->GetPlayerGridPlace();
+	Result.PenaltyS = Race->GetPenaltyS();
+	Result.LimitsS = Race->GetTrackLimitPenaltyS();
+	Result.Level = Race->GetLevel();
+	Result.bOval = Race->IsOval();
+	FString Table;
+	ResultsFinished = 0;
+	for (int32 i = 0; i < All.Num(); ++i)
+	{
+		const FOsdsRaceStanding& S = All[i];
+		if (S.bPlayer) { Result.BestLapS = S.BestLapS; Result.LapsDown = S.LapsDown; }
+		if (S.BestLapS > 0.0 && (Result.FastestLapS <= 0.0 || S.BestLapS < Result.FastestLapS)) Result.FastestLapS = S.BestLapS;
+		if (S.FinishS > 0.0) ++ResultsFinished;
+		const FString Down = OsdsRaceRules::LapsDownText(S.LapsDown);
+		const FString Time = S.FinishS <= 0.0 ? FString(TEXT("last lap")) : i == 0 ? FOsdsLapTimer::Format(S.FinishS) : !Down.IsEmpty() ? Down : FString::Printf(TEXT("+%.3f"), S.FinishS - All[0].FinishS);
+		Table += FString::Printf(TEXT("%s%d.  %s   %s"), i > 0 ? TEXT("\n") : TEXT(""), i + 1, *S.Name, *Time);
+	}
+	// Opened on the move, the world waits; on a car that has stopped it runs on, so the others finish and the table follows
+	// them. A table made again for a new finisher keeps what the first one did.
+	const bool bPause = IsResultsOpen() ? IsPaused() : OsdsRaceMenu::PausesAt(GetPawn() ? GetPawn()->GetVelocity().Size() / 100.0 : 0.0);
+	CloseOverlays();
+	ReturnPage = -1;
+	bResultsOpened = true;
+	TSharedRef<SOsdsListMenu> List = SNew(SOsdsListMenu)
+		.Title(TEXT("Race finished"))
+		.Help(OsdsRaceMenu::Headline(Result))
+		.Footer(OsdsRaceMenu::Tip(Result))
+		.Items(OsdsRaceMenu::ResultItems(Race->GetTrackName(), Table))
+		.Row(Row)
+		.bPad(bUsingGamepad)
+		.bChooseWithCard(true)
+		.OnChoose_Lambda([this](int32 Index)
+		{
+			UOsdsRaceSubsystem* Now = UOsdsRaceSubsystem::Get(GetWorld());
+			switch (static_cast<OsdsRaceMenu::EResultRow>(Index))
+			{
+			case OsdsRaceMenu::EResultRow::Again: RestartDrive(); break;
+			case OsdsRaceMenu::EResultRow::Change:
+				RaceTrackId = Now ? Now->GetTrackId() : FString();
+				OpenRaceSetup();
+				break;
+			case OsdsRaceMenu::EResultRow::FreeDrive:
+				if (Now) Now->EndRace();
+				CloseOverlays();
+				ShowMessage(TEXT("Free drive. Stop in the start box for a hot lap or another race."), 4.f);
+				break;
+			default: break;
+			}
+		})
+		// Back: the drive, with a clear view. The menu's Race row brings the results and the choices back.
+		.OnBack_Lambda([this]()
+		{
+			CloseOverlays();
+			ShowMessage(OsdsRaceMenu::ClosedHint(bUsingGamepad), 6.f);
+		});
+	ListPanel = List;
+	ResultsList = List;
+	ShowOverlay(List, List, bPause);
+}
+
+bool AOsdsPlayerController::IsResultsOpen() const
+{
+	const TSharedPtr<SOsdsListMenu> Results = ResultsList.Pin();
+	return Results.IsValid() && OverlayWidget.Get() == Results.Get();
+}
+
+void AOsdsPlayerController::UpdateRaceResults(float DeltaTime)
+{
+	const UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld());
+	if (!Race || Race->GetPhase() != EOsdsRacePhase::Finished)
+	{
+		// A race that ended by itself (the car changed, a new place) takes its results away.
+		if (IsResultsOpen()) CloseOverlays();
+		bResultsOpened = false;
+		ResultsStoppedS = 0.0;
+		return;
+	}
+	if (IsResultsOpen())
+	{
+		int32 Finished = 0;
+		for (const FOsdsRaceStanding& S : Race->GetStandings()) if (S.FinishS > 0.0) ++Finished;
+		if (Finished != ResultsFinished) OpenRaceResults(ResultsList.Pin()->GetSelected());
+		return;
+	}
+	if (bResultsOpened || !Race->DoResultsStay() || IsOverlayOpen() || (InputTape && InputTape->IsReplaying())) return;
+	const APawn* Car = GetPawn();
+	ResultsStoppedS = Car && Car->GetVelocity().Size() < 50.0 ? ResultsStoppedS + DeltaTime : 0.0;
+	if (ResultsStoppedS > 1.0) OpenRaceResults();
 }
 
 void AOsdsPlayerController::AskRestart(bool bFromMenu)

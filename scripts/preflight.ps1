@@ -38,6 +38,7 @@
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\preflight.ps1
   powershell -ExecutionPolicy Bypass -File scripts\preflight.ps1 -Roads ocean-drive -Cars nb2001_lowered -Seconds 20
+  powershell -ExecutionPolicy Bypass -File scripts\preflight.ps1 -Roads random -Cars nb2001_lowered -PlayerMode
 #>
 param(
     # Show the game's window (default: off screen, -RenderOffScreen, nothing on the desktop).
@@ -70,6 +71,11 @@ param(
     [string]$Resolution = '1920x1080',
     # Run even when Source\ is newer than the built binary (a deliberate A/B on old bits).
     [switch]$AllowStaleBinary,
+    # Show what players see (issue #285): the place's live answers (saved once, then replayed), the sharpened ground, and
+    # the far, high and seat views. Each drive runs again without recording to time each view.
+    [switch]$PlayerMode,
+    # The saved live answers to use; a new name saves new ones.
+    [string]$LiveSet = 'default',
     # Run the same drives in a staged Development package with game logs enabled.
     [string]$GameExe = ''
 )
@@ -123,6 +129,9 @@ if ($NoScans.Count -and -not $ForceSpin) {
     Write-Host 'Run scripts\fetch-cc0.ps1 (the lawn scan needs -Resolution 2k -Only ambientcg:Grass004), then run again.'
     exit 3
 }
+
+# Each view needs 100 timed frames after the 5 s warm-up: at 30 frames a second the far view of a 25 s drive has 150.
+if ($PlayerMode -and $Seconds -lt 25) { Write-Host 'With -PlayerMode a drive needs at least 25 seconds (-Seconds 25).'; exit 2 }
 
 # "powershell -File" hands "a,b" over as one string.
 $Roads = @($Roads | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
@@ -276,28 +285,37 @@ foreach ($Road in $Roads) {
     foreach ($Car in $Cars) {
         $Name = "$Road-$Car"
         $Out = Join-Path $RunDir $Name
-        $Args = $LaunchArgs + @('-OsdsWorld', '-OsdsNoLive', '-OsdsNoNeural', "-OsdsGraphics=$Graphics",
+        $Args = $LaunchArgs + @('-OsdsWorld') + @(if (-not $PlayerMode) { '-OsdsNoLive', '-OsdsNoNeural' }) + @("-OsdsGraphics=$Graphics",
             "-OsdsUtc=$(if (-not $UtcGiven -and $PlaceUtc.ContainsKey($Road)) { $PlaceUtc[$Road] } else { $Utc })",
             "-OsdsCar=$Car", '-OsdsPreflight', "-OsdsPreflightRoad=$Road", "-OsdsPreflightSeconds=$Seconds",
             '-NoLiveCoding', '-nosplash', '-unattended') + @($WindowArgs) + @(Get-TestResolution $Resolution) + $Defs[$Road] +
             @(if ($Keen) { '-OsdsPreflightKeen' }) + @(if ($ForceSpin) { '-OsdsPreflightForceSpin' })
-        $VisualArgs = $Args + @('-OsdsViewCheck', '-OsdsReview') + @(if ($ShowWindow) { '-OsdsAsyncPreflight' })
+        $VisualArgs = $Args + @('-OsdsViewCheck', '-OsdsReview') + @(if ($ShowWindow) { '-OsdsAsyncPreflight' }) + @(if ($PlayerMode) { Get-PlayerModeArgs -Record -Set $LiveSet })
         $Visual = Invoke-PreflightDrive -Name $Name -Road $Road -Out $Out -GameArguments $VisualArgs
         $Line = $Visual.Line
         $Stats = $Visual.Stats
         $Reasons = @($Visual.Failures)
         $Timing = $null
-        if ($Paired) {
+        if ($Paired -or $PlayerMode) {
             $TimingDir = Join-Path $Out 'timing'
-            $TimingArgs = $Args + @('-OsdsPreflightNoFrames', '-OsdsTimingEvidence')
+            $TimingArgs = $Args + @('-OsdsPreflightNoFrames', '-OsdsTimingEvidence') + @(if ($PlayerMode) { Get-PlayerModeArgs -Set $LiveSet })
             $Timing = Invoke-PreflightDrive -Name "$Name (gameplay timing)" -Road $Road -Out $TimingDir -GameArguments $TimingArgs
             $Reasons += @($Timing.Failures | ForEach-Object { "timing $_" })
-            $Pair = @{
-                Visual = $Stats; Timing = $Timing.Stats; Road = $Road; Car = $Car
-                VisualSettings = (Read-ReviewJson (Join-Path $Out 'review.json')).settings
-                TimingSettings = Read-ReviewJson (Join-Path $TimingDir 'settings.json')
+            if ($Paired) {
+                $Pair = @{
+                    Visual = $Stats; Timing = $Timing.Stats; Road = $Road; Car = $Car
+                    VisualSettings = (Read-ReviewJson (Join-Path $Out 'review.json')).settings
+                    TimingSettings = Read-ReviewJson (Join-Path $TimingDir 'settings.json')
+                }
+                $Reasons += @(Get-PairedPreflightReasons @Pair)
             }
-            $Reasons += @(Get-PairedPreflightReasons @Pair)
+            if ($PlayerMode) {
+                $TimingLog = Join-Path $TimingDir 'game.log'
+                $Reasons += @(Get-PlayerDriveReasons -Visual $Stats -Timing $Timing.Stats -TimingLog $TimingLog -VisualLog (Join-Path $Out 'game.log') | Where-Object { $_ -notin $Reasons })
+                Write-Host "  Views (p95 / over 100 ms): $(Get-PlayerViewText $Timing.Stats)"
+                $NoAnswer = @(Get-MissingLiveAnswers $TimingLog)
+                if ($NoAnswer.Count) { Write-Host "  No saved live answer for: $($NoAnswer -join ', ')" }
+            }
         }
         elseif ($Stats) {
             if ($Line -and $Line.Matches[0].Groups[1].Value -ne 'PASS') {
@@ -353,7 +371,7 @@ foreach ($Road in $Roads) {
         Write-ReviewSheet -RunDir $Out -Kind 'preflight' -Title $Name -Result $Result -Reasons ($Reasons -join ',') -Evidence $Visual.Evidence
 
         $Text = if ($Line) { $Line.Matches[0].Value } else { "PREFLIGHT FAIL road=$Road car=$Car reasons=$($Reasons -join ',')" }
-        if ($Paired) {
+        if ($Timing) {
             Write-Host "  Visual capture: $Text"
             Write-Host "  $Result $Name gameplay p95 $($Timing.Stats.frame_p95_ms) ms, $($Timing.Stats.hitches_over_100ms) hitches $(Get-HitchTimeText $Timing.Stats) $($Reasons -join '; ')"
         } else {
@@ -362,8 +380,8 @@ foreach ($Road in $Roads) {
         }
         $Rows += [pscustomobject]@{
             Road = $Road; Car = $Car; Result = $Result; Reasons = ($Reasons -join '; ')
-            Stats = $Stats; TimingStats = if ($Paired) { $Timing.Stats } else { $Stats }
-            Power = if ($Paired) { $Timing.Power } else { $Visual.Power }
+            Stats = $Stats; TimingStats = if ($Timing) { $Timing.Stats } else { $Stats }
+            Power = if ($Timing) { $Timing.Power } else { $Visual.Power }
             View = if ($Visual.View) { $Visual.View.Matches[0].Groups[1].Value } else { '-' }
             Video = "$Name.mp4"; Sheet = "$Name-sheet.png"; Review = "$Name/review.md"
         }
@@ -374,7 +392,7 @@ foreach ($Road in $Roads) {
 $Failed = @($Rows | Where-Object { $_.Result -ne 'PASS' })
 $Verdict = if ($Failed.Count) { 'FAIL' } else { 'PASS' }
 $Md = @("# Pre-flight $Stamp", '', "Commit ``$Commit``, $($Rows.Count) runs of $Seconds s, time $Utc (test places: their own solar noon), seed $Seed. Result: **$Verdict** ($($Rows.Count - $Failed.Count) passed, $($Failed.Count) failed).", '',
-    "Graphics $Graphics at $Resolution.", '',
+    "Graphics $Graphics at $Resolution.$(if ($PlayerMode) { " Player mode: saved live answers '$LiveSet', the sharpened ground, far, high and seat views." })", '',
     '| Road | Car | Result | View | Distance (m) | Mean speed (m/s) | Off road (s) | Rear slip (deg) / backwards (s) | Past the edge (m / s) | Frame p95 (ms) / hitches | White sky (%) | Tile pop-in | Car pop-in | Flashes | Road steps (max cm) | Gaps | Edge lip mean / p95 / max (cm) | Edge jag rms / max (cm), reversals per 10 m (mesh edge offset cm) | Jolts (at borders) | Stuck traffic | Video | Sheet | Review | Reasons |',
     '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|')
 foreach ($R in $Rows) {
@@ -384,7 +402,9 @@ foreach ($R in $Rows) {
         $T = $R.TimingStats
         $Pace = if ($T) { "$($T.frame_p95_ms) / $($T.hitches_over_100ms)" } else { '-' }
         if ($FreezeTimes = Get-HitchTimeText $T) { $Pace += " ($FreezeTimes)" }
-        if ($Paired) { $Pace += " gameplay, $($S.frame_p95_ms) / $($S.hitches_over_100ms) capture" }
+        if ($Paired -or $PlayerMode) { $Pace += " gameplay, $($S.frame_p95_ms) / $($S.hitches_over_100ms) capture" }
+        $Views = Get-PlayerViewText $T
+        if ($Views) { $Pace += " ($Views)" }
         $Md += "| $($R.Road) | $Car | $($R.Result) | $($R.View) | $([int]$S.distance_m) | $($S.mean_speed_mps) | $($S.offroad_seconds) | $($S.peak_rear_slip_deg) / $($S.backwards_seconds) | $($S.max_past_edge_m) / $($S.past_edge_seconds) | $Pace | $($S.sky_white_percent) | $($S.tile_popins) | $($S.car_popins) | $($S.flash_frames) | $($S.road_steps) ($($S.max_step_cm)) | $($S.road_gaps) | $($S.edge_lip_mean_cm) / $($S.edge_lip_p95_abs_cm) / $($S.edge_lip_max_cm) | $($S.edge_jag_rms_cm) / $($S.edge_jag_max_cm), $($S.edge_jag_reversals_per_10m) ($($S.edge_jag_mesh_edge_offset_cm)) | $($S.jolts) ($($S.border_jolts)) | $($S.stuck_traffic) | [video]($($R.Video)) | [sheet]($($R.Sheet)) | [review]($($R.Review)) | $($R.Reasons) |"
     } else {
         $Md += "| $($R.Road) | $Car | $($R.Result) | $($R.View) | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | [review]($($R.Review)) | $($R.Reasons) |"

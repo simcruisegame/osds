@@ -103,6 +103,8 @@ struct FOsdsRibbon
 	/** On a banked oval, a raceway ribbon that is not the lap (a pit lane, a pit connector, a road course): the
 	 *  oval owns the racing surface, so this one lies just under it there. Only with osds.World.OvalRules. */
 	bool bYieldsToOval = false;
+	/** Some of it lies on a banked oval's ground (its racing surface or apron) and takes the oval's height there. */
+	bool bOnOval = false;
 	bool bStartOnBoundary = false;
 	bool bEndOnBoundary = false;
 	TArray<FOsdsRibbonStation> St;
@@ -265,7 +267,8 @@ public:
 	double TileSizeM = 0.0;
 	int32 NumContractedEnds = 0;
 	int32 NumVenueCuts = 0;              // street spans cut off an oval's racing surface (the paved-join rule)
-	bool bOvalRules = false;             // osds.World.OvalRules when this network was built
+	bool bOvalRules = false;             // osds.World.OvalRules when this network was built, or bOneGround
+	bool bOneGround = false;             // the Seam Web resolves this Tile's tracks (osds.World.SeamWeb.Tracks): what yields is cut at the lap's edge
 
 	/**
 	 * The ribbon whose carriageway covers P (expanded by Margin), the highest
@@ -354,4 +357,6 @@ private:
 	TSharedPtr<const FOsdsTrackSurface> OvalSurface;
 	TMap<FIntPoint, TArray<TPair<int32, int32>>> Bins; // (ribbon, segment start)
 	void AddToBins(int32 RibbonIndex);
+	/** After its joins, put a ribbon back on the oval's one surface where it lies on it (bOneGround only). */
+	void TakeOvalAgain(FOsdsRibbon& Ribbon) const;
 };

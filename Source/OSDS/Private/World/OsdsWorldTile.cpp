@@ -51,6 +51,7 @@
 #include "UObject/UObjectIterator.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsWorldResources.h"
+#include "OsdsThin.h"
 #include "OsdsVenueMeshes.h"
 #include "World/OsdsCarlaCatalog.h"
 #include "World/OsdsStreetProps.h"
@@ -839,6 +840,40 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 		});
 	}
 
+	// Fence mesh, cables and overhead wires (OsdsThin): apart from the tile's own mesh, whose cached shadows they would spoil.
+	if (ThinMesh) ThinMesh->DestroyComponent();
+	ThinMesh = nullptr;
+	if (Resources && InBuild->ThinData.IsValid())
+	{
+		PendingSteps.Add([this, InBuild]()
+		{
+			OSDS_HITCH_SCOPE("tile install: thin things");
+			UMaterialInterface* Material = OsdsThin::DrawnMaterial();
+			if (!Material || !InBuild->ThinData.IsValid()) return;
+			UStaticMesh* Static = NewObject<UStaticMesh>(this, NAME_None, RF_Transient);
+			Static->GetStaticMaterials().Add_GetRef(FStaticMaterial(Material, TEXT("Thin"))).UVChannelData = FMeshUVChannelInfo(1.f);
+			Static->bSupportRayTracing = false;
+			Static->SetRenderData(MoveTemp(InBuild->ThinData));
+			Static->InitResources();
+			Static->CalculateExtendedBounds();
+			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+			C->SetMobility(EComponentMobility::Movable);
+			C->SetupAttachment(Mesh);
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->SetCastShadow(false);
+			C->bVisibleInRayTracing = false;
+			C->bAffectDistanceFieldLighting = false;
+			C->bAffectDynamicIndirectLighting = false;
+			C->SetTranslucentSortPriority(-10); // behind the car's glass, smoke and rain
+			C->SetStaticMesh(Static);
+			C->SetMaterial(0, Material);
+			C->RegisterComponent();
+			AddInstanceComponent(C);
+			ThinMesh = C;
+		});
+	}
+	InBuild->Thin = FOsdsMeshData();
+
 	// The Brush's marks and things (OsdsBrush): built on the worker; here the pieces only become meshes, a step each kind.
 	for (UPrimitiveComponent* Old : BrushComponents) if (Old) Old->DestroyComponent();
 	BrushComponents.Reset();
@@ -935,18 +970,23 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 	if (Resources && !InBuild->VenueInstances.IsEmpty())
 	{
 		TArray<int32> Kinds;
-		for (const FOsdsVenueInstance& I : InBuild->VenueInstances) Kinds.AddUnique(static_cast<int32>(I.Kind));
+		for (const FOsdsVenueInstance& I : InBuild->VenueInstances)
+		{
+			// A catch fence's posts are the tile's own; its mesh is in Thin.
+			if (!InBuild->bThinFences || I.Kind != EOsdsVenueMesh::CatchFence) Kinds.AddUnique(static_cast<int32>(I.Kind));
+		}
 		for (int32 k = 0; k < Kinds.Num(); ++k)
 		{
 			const EOsdsVenueMesh Kind = static_cast<EOsdsVenueMesh>(Kinds[k]);
 			const bool bLast = k + 1 == Kinds.Num();
 			// The mesh in a step of its own: the first tile at a track makes it.
-			PendingSteps.Add([Resources, Kind]() { OSDS_HITCH_SCOPE("tile install: venue mesh"); Resources->VenueMesh(Kind); });
-			PendingSteps.Add([this, InBuild, Resources, Kind, bLast]()
+			const EOsdsVenueMesh Drawn = InBuild->bThinFences && Kind == EOsdsVenueMesh::LowFence ? EOsdsVenueMesh::LowFencePosts : Kind;
+			PendingSteps.Add([Resources, Drawn]() { OSDS_HITCH_SCOPE("tile install: venue mesh"); Resources->VenueMesh(Drawn); });
+			PendingSteps.Add([this, InBuild, Resources, Kind, Drawn, bLast]()
 			{
 				OSDS_HITCH_SCOPE("tile install: venue");
 				const OsdsVenueMeshes::FInfo Info = OsdsVenueMeshes::Info(Kind);
-				if (UStaticMesh* VenueMesh = Resources->VenueMesh(Kind))
+				if (UStaticMesh* VenueMesh = Resources->VenueMesh(Drawn))
 				{
 					TArray<FTransform> Transforms;
 					for (const FOsdsVenueInstance& I : InBuild->VenueInstances)
@@ -1193,6 +1233,7 @@ void AOsdsWorldTile::ShowBuildLayers(int32 Shown, UMaterialInterface* Hidden, UM
 	}
 	for (UInstancedStaticMeshComponent* Palm : PalmComponents) if (Palm) Palm->SetVisibility(Has(EOsdsBuildLayer::Trees));
 	for (UInstancedStaticMeshComponent* Prop : PropComponents) if (Prop) Prop->SetVisibility(Has(EOsdsBuildLayer::SmallThings));
+	if (ThinMesh) ThinMesh->SetVisibility(Has(EOsdsBuildLayer::SmallThings));
 	bBrushShown = Has(EOsdsBuildLayer::SmallThings);
 	ApplyBrushSwitches();
 	for (UTextRenderComponent* Sign : SignComponents) if (Sign) Sign->SetVisibility(Has(EOsdsBuildLayer::Buildings));

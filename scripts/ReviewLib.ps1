@@ -18,6 +18,9 @@
     New-ReviewCrops         close-ups from the sidecars' boxes (ffmpeg)
     Write-ReviewSheet       review.md with the fault list (numbers filled where they decide)
     Test-ReviewSheet        is every item decided? which items FAIL?
+    Get-PlayerModeArgs      the game arguments of a drive that shows what players see
+    Get-PlayerDriveReasons  why such a drive (recorded and timed) fails
+    Get-PlayerPictureReasons  why the pictures of one such drive are not what a player sees
     Get-GaugeVerdict        the speedometer and the tachometer, each over its own samples
 #>
 
@@ -36,6 +39,10 @@ function Get-HitchTimeText {
     return $Text
 }
 
+# What recording costs a drive: the timed drive without recording judges these instead.
+$script:RecordingCost = '^(slow-frames-([a-z]+-)?p95-[\d.]+ms|hitches-\d+-over-100ms|view-[a-z]+-timed-only-\d+-frames)$'
+# The views of -OsdsPlayerViews that must each have their own speed (OsdsPreflightRules::PlayerViews).
+$script:PlayerViews = @('far', 'high', 'seat')
 # A dial fails when more than this share of its samples is off, and is not judged on fewer samples than this (estimates).
 $script:MaxGaugeWrongShare = 0.05
 $script:MinGaugeSamples = 30
@@ -173,7 +180,7 @@ function Get-PairedPreflightReasons {
         if ($Visual.result -eq 'FAIL' -and !$Reasons.Count) { 'visual-failed-without-reason' }
         # The visual run keeps the exact-resolution captures and other drive checks. Its
         # frame stalls include the recording workload, so the paired gameplay run judges pacing.
-        $Reasons | Where-Object { $_ -notmatch '^(slow-frames-p95-[\d.]+ms|hitches-\d+-over-100ms)$' }
+        $Reasons | Where-Object { $_ -notmatch $script:RecordingCost }
         if ($Visual.road -ne $Road -or $Visual.car -ne $Car) { 'visual-drive-mismatch' }
         if (!$Visual.viewcheck_ran -or !$Visual.viewcheck_passed) { 'visual-viewcheck-not-passed' }
         if (!$Visual.frame_p95_ms -or $Visual.frames -le 0) { 'missing-visual-frames' }
@@ -204,6 +211,79 @@ function Get-PairedPreflightReasons {
             [math]::Abs($A.lat - $B.lat) -gt 0.00002 -or [math]::Abs($A.lon - $B.lon) -gt 0.00002) { 'timing-start-mismatch' }
         if (!$Visual.drive_seconds -or !$Timing.drive_seconds -or [math]::Abs($Visual.drive_seconds - $Timing.drive_seconds) -gt 0.25) { 'timing-duration-mismatch' }
     }
+}
+
+<#
+  A drive that shows what players see (issue #285): the live answers of the place, the sharpened ground, and the
+  far, high and seat views. The answers are saved once for the whole PC, beside the map cache. -Record reads the
+  ones that are missing; without it no live request leaves the game. A new -Set name saves new answers.
+#>
+function Get-PlayerModeArgs {
+    param([switch]$Record, [string]$Set = 'default')
+    if ($Set -notmatch '^[A-Za-z0-9.-]+$') { throw "Live set '$Set': letters, digits, dots and dashes only." }
+    $Folder = Join-Path $env:LOCALAPPDATA "OSDS\live-answers\$Set"
+    New-Item -ItemType Directory -Force $Folder | Out-Null
+    # The quotes stand round the folder: a user folder can have a space in its name.
+    return @('-OsdsPlayerViews', ('-OsdsLive{0}="{1}"' -f $(if ($Record) { 'Record' } else { 'Replay' }), $Folder))
+}
+
+<#
+  Why a player drive fails: the recorded drive judges the picture and the driving, the timed one (no recording) the
+  speed, for each view. The logs are the two drives' game logs, which name the live answers each one had.
+#>
+function Get-PlayerDriveReasons {
+    param($Visual, $Timing, [string]$TimingLog = '', [string]$VisualLog = '')
+    if (!$Visual) { 'missing-visual-receipt' }
+    else {
+        $Reasons = @($Visual.reasons -split ',' | Where-Object { $_ -and $_ -ne 'ok' })
+        if ($Visual.result -eq 'FAIL' -and !$Reasons.Count) { 'visual-failed-without-reason' }
+        $Reasons | Where-Object { $_ -notmatch $script:RecordingCost }
+        Get-PlayerPictureReasons $Visual $VisualLog | ForEach-Object { "visual-$_" }
+    }
+    if (!$Timing) { 'missing-timing-receipt' }
+    else {
+        Get-ReviewTimingReasons $Timing | ForEach-Object { "timing-$_" }
+        Get-PlayerViewReasons $Timing | ForEach-Object { "timing-$_" }
+    }
+    Get-LiveWeatherReasons $TimingLog
+}
+
+<# Why the pictures of a player drive are not what a player sees: a view that was never shown, or a sky without the live weather. #>
+function Get-PlayerPictureReasons($Receipt, [string]$Log) {
+    Get-PlayerViewReasons $Receipt | Where-Object { $_ -match '^no-view-' }
+    Get-LiveWeatherReasons $Log
+}
+
+<#
+  Without its weather the sky is not the one a player sees. The other feeds are only told. A drive that records
+  writes no 'missing' line when the weather service does not answer, so the log must say that the weather came.
+  Nothing when there is no log to read (a packaged game).
+#>
+function Get-LiveWeatherReasons([string]$Log) {
+    if (!$Log -or !(Test-Path -LiteralPath $Log)) { return }
+    if ('weather' -in @(Get-MissingLiveAnswers $Log)) { 'live-weather-not-saved' }
+    elseif (!(Select-String -LiteralPath $Log -Pattern 'LIVEANSWERS have weather ' -Quiet)) { 'live-weather-not-answered' }
+}
+
+<# The views a receipt does not have, and the ones over the limits that its reasons do not name yet. #>
+function Get-PlayerViewReasons($Receipt) {
+    foreach ($Name in $script:PlayerViews) {
+        $V = @($Receipt.views | Where-Object { $_.name -eq $Name }) | Select-Object -First 1
+        if (!$V) { "no-view-$Name"; continue }
+        if ([int]$V.timed_frames -ge 100 -and [double]$V.frame_p95_ms -gt $script:MaxFrameP95Ms -and $Receipt.reasons -notmatch "slow-frames-$Name-p95-") { "slow-frames-$Name-p95-$($V.frame_p95_ms)ms" }
+    }
+}
+
+<# The live feeds a drive had no saved answer for (its LIVEANSWERS lines). #>
+function Get-MissingLiveAnswers([string]$Log) {
+    if (!$Log -or !(Test-Path -LiteralPath $Log)) { return @() }
+    return @(Select-String -LiteralPath $Log -Pattern 'LIVEANSWERS missing (\S+) at' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
+}
+
+<# One line with each view's speed, or nothing for a drive from one view. #>
+function Get-PlayerViewText($Receipt) {
+    if (!$Receipt -or !$Receipt.views) { return '' }
+    return (@($Receipt.views | ForEach-Object { "$($_.name) $($_.frame_p95_ms) ms / $($_.hitches_over_100ms)" }) -join ', ')
 }
 
 <# Close-ups from each review frame's sidecar boxes, into review\crops. #>

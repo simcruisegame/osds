@@ -148,7 +148,10 @@ Each is on at 1 and off at 0, unless the table says otherwise.
 | `osds.Weather.WetWithoutLive` | Rain wets the road, ground and walls also with `-OsdsNoLive` and in unattended drives. |
 | `osds.Physics.WetLikeSeen` | Tire grip falls as fast as the road visibly darkens. |
 | `osds.Race.SafeReset` | 1 (default): a reset in a race waits for a gap (the player up to 8 s, a race car up to 4 s) and uses the inside edge. 0: straight back on the racing line. |
+| `osds.Race.ResultsStay` | 1 (default): a race's results stay until the player opens the choices (race again, change race, free drive); after that they are in the menu's Race row. 0: they go after 30 s. Bot drives always use 30 s. |
 | `osds.Hud.MessageQueue` | 1 (default): race messages wait their turn. 0: the newest replaces the last. |
+| `osds.Race.CarDataPlan` | 1 (default): race drivers, the racing line on the ground, braking helpers and medal times are planned from the car's own tires, downforce, brakes and power, on a line that uses the whole width. 0: the plan before 4.3. Read when a line is made: at the start of a race, or a new track. |
+| `osds.Race.PassAnySpeed` | 1 (default): race cars follow close enough to pass at any speed, look for room along the track and share the track with a car alongside, each on its own side of it; the log counts passes for the place (`RACE PASS`; lapping is `RACE LAPPING`). 0: the rule before 4.3. |
 | `osds.Race.WetDrivers` | Race drivers plan for the rain that is on the road at the start. |
 | `osds.Fx.TyreSpray`, `osds.Fx.TyreSmoke`, `osds.Fx.Dust` | Spray, smoke and dust behind the tires of every near car. |
 | `osds.Fx.TyreRange` (120 m), `osds.Fx.TyreCars` (8), `osds.Fx.TyrePuffs` (480), `osds.Fx.TyreCoverage` (1.25 screens) | Their budget: how far, how many cars, how many puffs, how much of the screen. |
@@ -161,6 +164,7 @@ Each is on at 1 and off at 0, unless the table says otherwise.
 | `osds.Track.Garages`, `osds.Track.Paddock` | Garages with doors; team trucks behind them or beside the pit lane. |
 | `osds.Track.RubberLook`, `osds.Track.Paint` | Draw rubber from the racing line's grip map (off by default). Track paint adds chequers, grid and pit boxes. |
 | `osds.Track.Dress` | Place portable toilets behind mapped stands and small props within mapped camping areas. |
+| `osds.World.ThinFade` | Fence mesh, fence cables and overhead wires fade to an even veil when thinner than a pixel, in new tiles (#287): 1 (default), 0 the old thin geometry. A low fence's mesh fades out over the 30 m before its posts stop (160 m), a catch fence's before 220 m, both times `r.ViewDistanceScale`. Its material is `M_OsdsThin`; a package without it draws the old way. |
 | `osds.Track.Walls` (2: mapped only), `osds.Track.Fences`, `osds.Track.FenceMesh` | Walls and rails along the mapped lines, rails by rule elsewhere; mapped fences; wire in the ovals' catch fence. |
 | `osds.Track.Ground`, `osds.Track.Parking`, `osds.Track.Camping` | Mown infield and lawns; rows of parked cars; motorhomes and trailers. |
 | `osds.Track.RunOff` (2: mapped only), `osds.Track.ExitKerbs`, `osds.Track.Clear` | Gravel and paved run-off; curbs outside corner exits; nothing but barriers within 18 m of the racing surface. |
@@ -314,6 +318,8 @@ Options:
 | `-OsdsNoUpdateCheck` | Do not ask for the latest release at launch (the game asks once, with one request to the project's public releases page and a 5 s time limit; the Settings row Check for updates, `OSDS_MAP_OFFLINE=1`, unattended runs and tests also skip it) |
 | `-OsdsLatestVersion=4.1.0` | Take this as the latest release without the network, to see the "Version ... is available" line and the Get the new version row on the menu |
 | `-OsdsView=2` | Start in another view: 0 driver, 1 hood, 2 near chase, 3 far chase, 4 scenic, 5 drone (for captures) |
+| `-OsdsPlayerViews` | Pre-flight drives: far chase, drone, then driver's seat, each timed by itself |
+| `-OsdsLiveRecord=<folder>` `-OsdsLiveReplay=<folder>` | Use live answers saved in a folder: record also reads and saves the missing ones, replay sends no live request |
 | `-OsdsRealTime` | Follow the computer's clock (the sun and moon where they are right now) |
 | `-OsdsGraphics=ultra` | Graphics preset (`low`, `medium`, `high`, `ultra`; default chosen from the GPU: High on the RTX 2070 Super Max-Q) |
 | `-OsdsStartRoad=<name>` | Start on another named road near the start |
@@ -515,6 +521,10 @@ Each FAIL reason is in the `PREFLIGHT` line, in `preflight.json`, in the report 
 
 The game writes `PREFLIGHT PASS|FAIL road=.. car=.. ... reasons=..` and `preflight.json`. The script encodes the frames to `<road>-<car>.mp4` with ffmpeg (free: `winget install Gyan.FFmpeg`) and makes a 4 x 3 contact sheet `<road>-<car>-sheet.png`. It writes `report.md` with a table and links, all in `Saved\Review\<date-time>-<commit>-preflight\`, and adds a row to the PC-wide index `%LOCALAPPDATA%\OSDS\preflight-index.csv`. Look at every contact sheet, and watch the videos of failed runs. Put real game bugs in `docs/release/bugs.md` with the run, the frame and a screenshot.
 
+**Player mode (#285):** `scripts\preflight.ps1 -PlayerMode` (and `scripts\launch-review.ps1 -PlayerMode`) judges the picture that players see. It keeps the live world and the sharpened ground (AI detail) on, and drives two fifths of the time from far behind, two fifths from above and the last fifth from the seat (`-OsdsPlayerViews`). The pre-flight drives each case twice: once recorded, once without recording to time it. Every view has its own p95 and freezes in the report and in `views` of `preflight.json`; a view over 33.3 ms (`slow-frames-high-p95-..ms`) or with fewer than 100 timed frames (`view-high-timed-only-..-frames`) fails, so a drive needs 25 s or more. For the speed in `launch-review.ps1`, run it a second time with `-TimingOnly`.
+
+The live answers are saved once in `%LOCALAPPDATA%\OSDS\live-answers\<set>`, one file for each feed, place and time, and used by every checkout. The recorded drive reads only the answers that are missing for its place (`-OsdsLiveRecord=<folder>`). The timed drive sends no live request (`-OsdsLiveReplay=<folder>`); a missing answer is a `LIVEANSWERS missing` line in `game.log`. A feed that answered, from a file or a service, is a `LIVEANSWERS have` line. Each drive without `LIVEANSWERS have weather` fails (`live-weather-not-answered`, or `live-weather-not-saved` in the timed drive), because its sky is not the one a player sees. A packaged game without a log cannot be checked for this, and `launch-review.ps1` says so. `-LiveSet winter` saves another set. Map tiles, aerial photographs and road records are not in the set: they come from the map cache, as in every drive.
+
 `scripts\playtest.ps1` refuses to make a play-test zip unless the index has a passed pre-flight for the same commit. `-SkipPreflight` builds anyway and prints a warning.
 
 Frame time on the drive: `-OsdsDrivePerf=medium,high,ultra` (with `-OsdsDriveCapture`, ideally `-fullscreen -ResX=1920 -ResY=1080`) waits for the car, then for each preset samples 10 s parked in the driver's seat and 10 s in the chase view, and logs one `OsdsPerf:` line each (also appended to `Saved/Profiling/OsdsPerf.csv`). `-OsdsDrivePerfProfile` adds a `ProfileGPU` pass breakdown after each window. In this capture mode, `-OsdsPerfCmds="r.X 1;r.Y 0"` runs the console commands after each sampled preset. Plain `-ExecCmds` runs before the preset can reset its settings. `-OsdsDriveAB=FILE` (with `-OsdsDriveCapture`) takes one variant per line, `name=r.X 1;r.Y 0`, and in one game, parked on the parking brake in the driver's seat at Ultra, saves `ab-<name>.png` and logs an `OsdsPerf: label=ab_<name>` line for each, putting the console variables back between variants.
@@ -528,6 +538,8 @@ Signs cost (2026-11-12, this laptop, Ultra 1920x1080, Ocean Drive start, 159 sig
 Near trees and guard rails from the CARLA art: `osds.Trees.Models` 0 none, 1 in place of the nearest level (about 16 m), 2 (default) of the two nearest (about 46 m); `osds.World.RailModels` 0 draws the plain beam. Both are read at load, so set them with `-DPCVars=`. Without `Content/Carla` our own trees and beam are drawn.
 
 Look A/B (#184): `-OsdsDriveAB` lines such as `sc07=osds.Look.ShadowContrast 0.7` compare shadow detail in one parked game; `OSDS.Env.Look WhiteBalanceK 6500` turns the camera's auto white balance off, and `-OsdsGrassDry=0` the dormant season.
+
+Seat exposure facing the sun (#286): `scripts\seat-exposure.ps1` parks the car at the six places of `lab\look\seat-views.json` with the sun ahead and behind, takes the seat now and with each candidate, and prints the metered and final exposure and the share of road and sky over L* 85. The candidates are `osds.Look.SeatCloseStops` (0 default, 0.7 and 1.0 to try: how far over the grey card the seat's camera may close down by day) and `osds.Look.SeatBiasZero` (0 default, 1: no exposure compensation from the seat by day). Outside views do not read them. `-OsdsSunAt=ahead|behind` sets the time by the car's heading; `-OsdsDriveABSettle=20` waits for the slow eye; every capture logs an `EXPOSURE` line.
 
 Night captures: the same command with `-OsdsUtc=2026-11-12T01:30:00Z` (20:30 in Miami Beach).
 
