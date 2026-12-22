@@ -6,6 +6,7 @@
 #include "Containers/Queue.h"
 #include "GameFramework/Actor.h"
 #include "World/OsdsGeo.h"
+#include "World/OsdsStatePhotos.h"
 #include "World/OsdsTileManager.h"
 #include "OsdsWorldStreamer.generated.h"
 
@@ -228,6 +229,11 @@ private:
 	FOsdsTileManager Manager;
 	/** The car's tile and the one ahead when the ground photographs were last asked for. */
 	TPair<FIntPoint, FIntPoint> PhotosAskedAt;
+	/** When the states' photographs are asked for next, and the way the car last drove (tile units, unit length). */
+	double PhotosWantedAt = 0.0;
+	FVector2d PhotosWay = FVector2d::ZeroVector;
+	/** The tiles the car is about to cross and when: round the held track's lap, else along the road it is on and the line ahead. */
+	TArray<OsdsStatePhotos::FVisit> WayAhead(const FVector& Focus, const FVector2d& FocusTile, double SpeedMps, const FVector2d& Ahead) const;
 	FString HeldTrackId;
 	TSharedPtr<FOsdsAtlasClient, ESPMode::ThreadSafe> Atlas;
 	TSharedPtr<FInbox, ESPMode::ThreadSafe> Inbox;

@@ -243,6 +243,7 @@ export async function filePhoto(source,x,y,size,cache,read){
 /** The helper's command: photo <x> <y> <size> <id> <sources.json>. */
 export async function photoCommand([x,y,size,id,list],cache,read){
  const source=JSON.parse(fs.readFileSync(list,'utf8')).sources.find(s=>s.id===id);
+ if(source?.off)throw Error('This photograph source is off');
  if(!source||!['cog_index','zip_index'].includes(source.access))throw Error('Unknown photograph source');
  return filePhoto(source,+x,+y,+size,cache,read);
 }

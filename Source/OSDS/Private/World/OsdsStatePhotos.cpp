@@ -336,6 +336,7 @@ namespace OsdsStatePhotos
 
 	bool MayAsk(const FSource& Source)
 	{
+		if (!Source.Off.IsEmpty()) return false; // every question passes here (FirstGood)
 		if ((Source.Access == EAccess::Export || Source.Access == EAccess::Tiles) && OsdsHostPause::IsPaused(Source.Endpoint)) return false;
 		FScopeLock Guard(&HostLock);
 		const FHost* Host = Hosts.Find(HostOf(Source));
@@ -388,6 +389,99 @@ namespace OsdsStatePhotos
 		return { false, Tries, Soonest == MAX_dbl ? 5.0 : Soonest + 1.0 };
 	}
 
+	// ---- in time for the car
+
+	TArray<FVisit> Visits(const TArray<FVector2d>& Way, double TilesPerSecond, double StartsIn)
+	{
+		TArray<FVisit> Out;
+		if (Way.Num() == 0 || TilesPerSecond <= 0.0) return Out;
+		double Time = StartsIn;
+		auto At = [&Out](const FVector2d& P, double T)
+		{
+			const FIntPoint Tile(FMath::FloorToInt(P.X), FMath::FloorToInt(P.Y));
+			if (Out.IsEmpty() || Out.Last().Tile != Tile) Out.Add({ Tile, T, T });
+			Out.Last().Out = T;
+		};
+		At(Way[0], Time);
+		for (int32 i = 0; i + 1 < Way.Num(); ++i)
+		{
+			const double Seconds = FVector2d::Distance(Way[i], Way[i + 1]) / TilesPerSecond;
+			const int32 Steps = FMath::Clamp(FMath::CeilToInt(FVector2d::Distance(Way[i], Way[i + 1]) / 0.04), 1, 1000);
+			for (int32 k = 1; k <= Steps; ++k)
+			{
+				const double Share = static_cast<double>(k) / Steps;
+				At(FMath::Lerp(Way[i], Way[i + 1], Share), Time + Seconds * Share);
+			}
+			Time += Seconds;
+		}
+		return Out;
+	}
+
+	TArray<FVector2d> LapAhead(const TArray<FVector2d>& Course, const FVector2d& Focus, const FVector2d& Heading)
+	{
+		const int32 N = Course.Num();
+		if (N < 3) return {};
+		int32 Near = 0;
+		double Best = TNumericLimits<double>::Max();
+		FVector2d From = Focus;
+		for (int32 i = 0; i < N; ++i)
+		{
+			const FVector2d A = Course[i], AB = Course[(i + 1) % N] - A;
+			const FVector2d P = A + AB * FMath::Clamp(FVector2d::DotProduct(Focus - A, AB) / FMath::Max(AB.SizeSquared(), 1e-12), 0.0, 1.0);
+			const double Far = FVector2d::DistSquared(P, Focus);
+			if (Far < Best) { Best = Far; Near = i; From = P; }
+		}
+		if (Best > FMath::Square(0.5)) return {};
+		const bool bBack = FVector2d::DotProduct(Course[(Near + 1) % N] - Course[Near], Heading) < 0.0;
+		TArray<FVector2d> Out;
+		Out.Reserve(2 * N + 1);
+		Out.Add(From);
+		for (int32 k = 0; k < 2 * N; ++k) Out.Add(Course[bBack ? ((Near - k) % N + N) % N : (Near + 1 + k) % N]);
+		return Out;
+	}
+
+	FTurn Next(const TArray<FWaiting>& Waiting, const TArray<FVisit>& Ahead, const FVector2d& Focus, double Reach)
+	{
+		constexpr double Later = 1.0e6; // from one of the three groups to the next
+		FTurn Best;
+		double BestKey = TNumericLimits<double>::Max();
+		for (int32 i = 0; i < Waiting.Num(); ++i)
+		{
+			const FWaiting& W = Waiting[i];
+			// The first visit that a picture taking this long is there for; 0.6: a small one that is hardly sooner is not worth a second request (estimate).
+			auto Visit = [&](double Seconds) { return Ahead.FindByPredicate([&](const FVisit& V) { return V.Tile == W.Tile && V.Out > Seconds; }); };
+			const FVisit* Whole = Visit(W.Whole);
+			const FVisit* Small = W.bMaySmall && !W.bHasSmall && W.Small < 0.6 * W.Whole ? Visit(W.Small) : nullptr;
+			const double Far = FVector2d::Distance(FVector2d(W.Tile.X + 0.5, W.Tile.Y + 0.5), Focus);
+			double Key = 0.0;
+			const bool bSmall = Small && Small->In < W.Whole;
+			if (bSmall) Key = Small->In;
+			else if (Whole) Key = Whole->In;
+			else if (Far <= Reach || Visit(-1.0)) Key = Later + Far;
+			else continue;
+			if (W.bHasSmall) Key += 2.0 * Later;
+			if (Key < BestKey) { BestKey = Key; Best = { i, bSmall }; }
+		}
+		return Best;
+	}
+
+	struct FPace { double Seconds[2] = { 15.0, 5.0 }; }; // Indiana's 4096 px took 10 to 18 s (2026-12-21); a small one: estimate
+	static TMap<FString, FPace> Paces; // under HostLock
+
+	double Expect(const FSource& Source, bool bSmall)
+	{
+		FScopeLock Guard(&HostLock);
+		const FPace* Pace = Paces.Find(Source.Id);
+		return (Pace ? *Pace : FPace()).Seconds[bSmall ? 1 : 0];
+	}
+
+	void Took(const FSource& Source, bool bSmall, double Seconds)
+	{
+		FScopeLock Guard(&HostLock);
+		double& Mean = Paces.FindOrAdd(Source.Id).Seconds[bSmall ? 1 : 0];
+		Mean = 0.5 * (Mean + Seconds);
+	}
+
 	TArray<FString> Credits(const TArray<FSource>& Sources)
 	{
 		// One line for each maker: "Maine: Maine GeoLibrary. No restrictions (state metadata)."
@@ -429,14 +523,33 @@ namespace OsdsStatePhotos
 
 	namespace
 	{
-		struct FWork
+		constexpr double NaipSeconds = 10.0; // estimate; the basemap photograph has the colours after that
+
+		/** A built tile that takes the picture. */
+		struct FDraw
 		{
 			FOffer Offer;
+			std::atomic<bool> bStop{ false };
+			std::atomic<int32> Shows{ 0 }; // only the latest picture is drawn
+			double Since = 0.0;
+
+			/** A picture is judged by NAIP and takes its colours: that one first, for a moment, where it is still to come. */
+			bool IsReady(double Now) const { return !Offer.Skin.IsValid() || Now > Since + NaipSeconds || OsdsGroundSkin::HasPicture(*Offer.Skin) || !OsdsGroundSkin::CanCome(*Offer.Skin); }
+		};
+		using FDrawPtr = TSharedPtr<FDraw, ESPMode::ThreadSafe>;
+
+		/** A tile's picture: fetched to the disk (Bring), and from there to the built tile (Look). */
+		struct FWork
+		{
+			FIntPoint Tile = FIntPoint::ZeroValue;
 			FOsdsAtlasConfig Helper;
 			TArray<int32> Order;
-			std::atomic<bool> bStop{ false };
 			// Under Lock:
-			bool bRunning = false, bOver = false, bDrawn = false;
+			FDrawPtr Draw;            // none until the tile is built
+			int32 Better = 0;         // the first so many of Order are better than what the tile draws
+			bool bLook = false;       // a picture may lie on the disk: the tile was just built
+			bool bHere = false;       // one does: it has come and was not looked at yet
+			bool bAsking = false, bLooking = false, bOver = false, bDrawn = false, bHasSmall = false;
 			int32 Tries = 0;
 			double RetryAt = 0.0;
 		};
@@ -445,15 +558,17 @@ namespace OsdsStatePhotos
 		FCriticalSection Lock;
 		TMap<FIntPoint, FWorkPtr> Works;
 		FVector2d FocusAt = FVector2d::ZeroVector;
-		int32 Running = 0;
+		TArray<FVisit> AheadNow;
+		int32 Asking = 0, Looking = 0;
 		std::atomic<bool> bStopping{ false };
 		FCriticalSection Heavy; // one picture at a time is decoded and packed: 64 MB of pixels, and all the cores for a moment
 
-		constexpr double Reach = 3.0;         // tiles from the car; farther ones may never be seen close
+		constexpr double Reach = 3.0;         // tiles from the car, for those not on its way; farther ones may never be seen close
+		constexpr int32 SmallSize = MaxSize / 2;
 		constexpr int32 MaxWorks = 96;        // more than the tiles on the map at once
 		constexpr double RejectedDays = 30.0; // then the source may have a new flight
 
-		bool Stopped(const FWork& W) { return W.bStop || bStopping || IsEngineExitRequested(); }
+		bool Stopped() { return bStopping || IsEngineExitRequested(); }
 
 		IImageWrapperModule* Wrappers() { return FModuleManager::GetModulePtr<IImageWrapperModule>(TEXT("ImageWrapper")); }
 
@@ -492,9 +607,9 @@ namespace OsdsStatePhotos
 		}
 
 		/** Waits for a place at the host; false when the work was stopped. */
-		bool TakeSlot(const FString& Host, int32 Most, const FWork& W)
+		bool TakeSlot(const FString& Host, int32 Most)
 		{
-			while (!Stopped(W))
+			while (!Stopped())
 			{
 				{
 					FScopeLock Guard(&HostLock);
@@ -540,8 +655,8 @@ namespace OsdsStatePhotos
 			return Request;
 		}
 
-		/** All the parts of a picture, a few at once; each failed one is tried twice. */
-		EGot Fetch(const FSource& Source, const TArray<FPart>& Parts, const FWork& W, TArray<TArray<uint8>>& Out)
+		/** All the parts of a picture, a few at once; each failed one is tried twice. SentAt: when the first was sent. */
+		EGot Fetch(const FSource& Source, const TArray<FPart>& Parts, TArray<TArray<uint8>>& Out, double& SentAt)
 		{
 			const FString Host = HostOf(Source);
 			struct FGoing { int32 Part; FAskedPtr Asked; TSharedPtr<IHttpRequest, ESPMode::ThreadSafe> Request; };
@@ -553,7 +668,7 @@ namespace OsdsStatePhotos
 			EGot Result = EGot::Good;
 			while (Result == EGot::Good && (Left.Num() > 0 || Going.Num() > 0))
 			{
-				if (Stopped(W)) { Result = EGot::Stopped; break; }
+				if (Stopped()) { Result = EGot::Stopped; break; }
 				if (Left.Num() > 0 && OsdsHostPause::IsPaused(Source.Endpoint)) { Result = EGot::Refused; break; }
 				if (Left.Num() > 0 && Going.Num() < Source.AtOnce)
 				{
@@ -567,6 +682,7 @@ namespace OsdsStatePhotos
 					{
 						const int32 Part = Left.Pop();
 						++Tries[Part];
+						if (SentAt == 0.0) SentAt = FPlatformTime::Seconds();
 						const FAskedPtr Asked = MakeShared<FAsked, ESPMode::ThreadSafe>();
 						Going.Add({ Part, Asked, Send(Source, Parts[Part].Url, Asked) });
 						continue;
@@ -597,15 +713,15 @@ namespace OsdsStatePhotos
 		EGot FromHelper(const FSource& Source, const FWork& W, int32 Size, TArray<FColor>& Pixels, FString& Why)
 		{
 			if (!W.Helper.IsConfigured()) return EGot::Missing;
-			if (!TakeSlot(TEXT("helper"), 1, W)) return EGot::Stopped;
+			if (!TakeSlot(TEXT("helper"), 1)) return EGot::Stopped;
 			FOsdsAtlasRequest Request;
 			Request.Command = TEXT("photo");
-			Request.Args = { FString::FromInt(W.Offer.Tile.X), FString::FromInt(W.Offer.Tile.Y), FString::FromInt(Size), Source.Id,
+			Request.Args = { FString::FromInt(W.Tile.X), FString::FromInt(W.Tile.Y), FString::FromInt(Size), Source.Id,
 				FPaths::ConvertRelativePathToFull(FPaths::Combine(OsdsTileData::RepositoryRoot(), TEXT("data/imagery/sources.json"))) };
 			Request.TimeoutSeconds = 240.0;
-			const FOsdsAtlasResult Reply = FOsdsAtlasClient::RunBlocking(W.Helper, Request, &W.bStop);
+			const FOsdsAtlasResult Reply = FOsdsAtlasClient::RunBlocking(W.Helper, Request, &bStopping);
 			GiveSlot(TEXT("helper"));
-			if (Stopped(W)) return EGot::Stopped;
+			if (Stopped()) return EGot::Stopped;
 			const TSharedPtr<FJsonObject> Json = Reply.IsOk() && Reply.Json->Type == EJson::Object ? Reply.Json->AsObject() : nullptr;
 			FString Name;
 			EGot Got = EGot::Failed;
@@ -628,17 +744,18 @@ namespace OsdsStatePhotos
 		}
 
 		/** Game thread, until a tile draws it (two minutes at most). */
-		void Show(const FWorkPtr& W, const TSharedRef<TArray<TArray<FColor>>>& Mips, int32 Size, int32 Rank, TFunction<void()> Drawn)
+		void Show(const FDrawPtr& D, const TSharedRef<TArray<TArray<FColor>>>& Mips, int32 Size, int32 Rank, TFunction<void()> Drawn)
 		{
-			AsyncTask(ENamedThreads::GameThread, [W, Mips, Size, Rank, Drawn = MoveTemp(Drawn)]()
+			const int32 Turn = ++D->Shows;
+			AsyncTask(ENamedThreads::GameThread, [D, Turn, Mips, Size, Rank, Drawn = MoveTemp(Drawn)]()
 			{
-				FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([W, Mips, Size, Rank, Drawn, Tries = 0](float) mutable
+				FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([D, Turn, Mips, Size, Rank, Drawn, Tries = 0](float) mutable
 				{
-					if (W->bStop || (W->Offer.Skin.IsValid() && OsdsGroundSkin::DrawnRank(*W->Offer.Skin) >= Rank)) return false;
+					if (D->bStop || D->Shows != Turn || (D->Offer.Skin.IsValid() && OsdsGroundSkin::DrawnRank(*D->Offer.Skin) > Rank)) return false;
 					const auto& Swap = FOsdsNeuralDetail::Get().OnEnhanced;
-					if (Swap && Swap(W->Offer.Key, *Mips, Size, Size))
+					if (Swap && Swap(D->Offer.Key, *Mips, Size, Size))
 					{
-						if (W->Offer.Skin.IsValid()) OsdsGroundSkin::SetDrawnRank(*W->Offer.Skin, Rank);
+						if (D->Offer.Skin.IsValid()) OsdsGroundSkin::SetDrawnRank(*D->Offer.Skin, Rank);
 						if (Drawn) Drawn();
 						return false;
 					}
@@ -647,95 +764,148 @@ namespace OsdsStatePhotos
 			});
 		}
 
-		/** The kept or new picture of a source, judged, coloured and on its way to the tile. */
-		EGot TryOne(const FWorkPtr& W, const FSource& Source, const TArray<FColor>& Drawn, int32 DrawnSize)
+		/** A picture's places on the disk: Kept once it is judged, New until then, No (one for both sizes) when it was turned away. */
+		struct FPlaces
 		{
-			const FOffer& T = W->Offer;
-			const int32 Size = PictureSize(Source, T.Tile);
-			const FString Path = FPaths::Combine(W->Helper.CacheDir, CacheName(Source, T.Tile, Size)), Rejected = FPaths::ChangeExtension(Path, TEXT("no"));
-			const FFileStatData No = IFileManager::Get().GetStatData(*Rejected);
-			const float BrownLimit = FMath::Clamp(CVarStatePhotosBrown.GetValueOnAnyThread(), 0.f, 1.f);
-			FString Before;
-			if (No.bIsValid && (FDateTime::UtcNow() - No.ModificationTime).GetTotalDays() < RejectedDays && FFileHelper::LoadFileToString(Before, *Rejected) && StaysRefused(Before, BrownLimit)) return EGot::Missing;
-			auto Reject = [&](const FString& Why)
+			FString Kept, New, No;
+			FPlaces(const FWork& W, const FSource& Source, int32 Size)
+				: Kept(FPaths::Combine(W.Helper.CacheDir, CacheName(Source, W.Tile, Size)))
+				, New(FPaths::ChangeExtension(Kept, TEXT("new")))
+				, No(FPaths::Combine(W.Helper.CacheDir, FPaths::ChangeExtension(CacheName(Source, W.Tile, PictureSize(Source, W.Tile)), TEXT("no"))))
 			{
-				FFileHelper::SaveStringToFile(Why, *Rejected);
-				UE_LOG(LogOsdsStatePhotos, Log, TEXT("Tile %d/%d: %s not used: %s"), T.Tile.X, T.Tile.Y, *Source.Id, *Why);
-				return EGot::Missing;
-			};
+			}
+		};
+
+		float BrownLimitNow() { return FMath::Clamp(CVarStatePhotosBrown.GetValueOnAnyThread(), 0.f, 1.f); }
+
+		bool IsRefused(const FString& NoPath)
+		{
+			const FFileStatData No = IFileManager::Get().GetStatData(*NoPath);
+			FString Before;
+			return No.bIsValid && (FDateTime::UtcNow() - No.ModificationTime).GetTotalDays() < RejectedDays && FFileHelper::LoadFileToString(Before, *NoPath) && StaysRefused(Before, BrownLimitNow());
+		}
+
+		EGot Refuse(const FWork& W, const FSource& Source, const FString& NoPath, const FString& Why)
+		{
+			FFileHelper::SaveStringToFile(Why, *NoPath);
+			UE_LOG(LogOsdsStatePhotos, Log, TEXT("Tile %d/%d: %s not used: %s"), W.Tile.X, W.Tile.Y, *Source.Id, *Why);
+			return EGot::Missing;
+		}
+
+		/** Does the server draw the picture on request, so that a smaller one comes sooner? Ready-made tiles and files do not. */
+		bool GivesSmall(const FSource& Source, const FIntPoint& Tile) { return Source.Access == EAccess::Export && PictureSize(Source, Tile) == MaxSize; }
+
+		/** A source's picture, from its server to the disk. */
+		EGot Bring(const FWork& W, const FSource& Source, bool bSmall)
+		{
+			bSmall &= GivesSmall(Source, W.Tile);
+			const int32 Size = bSmall ? SmallSize : PictureSize(Source, W.Tile);
+			const FPlaces At(W, Source, Size);
+			if (IsRefused(At.No)) return EGot::Missing;
+			if (IFileManager::Get().FileExists(*At.Kept) || IFileManager::Get().FileExists(*At.New)) return EGot::Good;
 			const double From = FPlatformTime::Seconds();
+			double SentAt = 0.0;
 			TArray<FColor> Pixels;
 			TArray<TArray<uint8>> Bodies;
-			const TArray<FPart> Parts = Plan(Source, T.Tile, Size);
-			const bool bKept = IFileManager::Get().FileExists(*Path);
-			if (bKept) { Bodies.SetNum(1); FFileHelper::LoadFileToArray(Bodies[0], *Path); }
-			else if (Source.Access == EAccess::Cog || Source.Access == EAccess::Zip)
+			const TArray<FPart> Parts = Plan(Source, W.Tile, Size);
+			if (Source.Access == EAccess::Cog || Source.Access == EAccess::Zip)
 			{
 				FString Why = TEXT("no picture");
-				const EGot Got = FromHelper(Source, *W, Size, Pixels, Why);
-				if (Got == EGot::Missing && W->Helper.IsConfigured()) return Reject(Why);
+				const EGot Got = FromHelper(Source, W, Size, Pixels, Why);
+				if (Got == EGot::Missing && W.Helper.IsConfigured()) return Refuse(W, Source, At.No, Why);
 				if (Got != EGot::Good) return Got;
 			}
 			else
 			{
-				const EGot Got = Fetch(Source, Parts, *W, Bodies);
-				if (Got == EGot::Missing) return Reject(TEXT("no picture here"));
+				const EGot Got = Fetch(Source, Parts, Bodies, SentAt);
+				if (Got == EGot::Missing) return Refuse(W, Source, At.No, TEXT("no picture here"));
+				// One that ran out of time is slow, however quick the ones before were.
+				if (Got == EGot::Good || (Got == EGot::Failed && SentAt > 0.0 && FPlatformTime::Seconds() - SentAt >= Source.Timeout)) Took(Source, bSmall, FPlatformTime::Seconds() - SentAt);
 				if (Got != EGot::Good) return Got;
 			}
-			const double Fetched = FPlatformTime::Seconds() - From;
+			const double Now = FPlatformTime::Seconds();
+			if (SentAt == 0.0) { SentAt = From; Took(Source, bSmall, Now - From); }
 
-			FScopeLock One(&Heavy);
-			if (Stopped(*W)) return EGot::Stopped;
 			int64 Bytes = 0;
 			for (const TArray<uint8>& B : Bodies) Bytes += B.Num();
-			if (Pixels.IsEmpty())
+			// As it came when it came whole; pieces are joined.
+			bool bSaved = false;
+			if (Bodies.Num() == 1 && Bodies[0][0] == 0xFF) bSaved = Save(At.New, Bodies[0].GetData(), Bodies[0].Num());
+			else
 			{
-				int32 Wide = 0, High = 0;
-				if (Bodies.Num() == 1)
-				{
-					if (!Decode(Bodies[0], Pixels, Wide, High) || Wide != Size || High != Size)
-					{
-						if (bKept) IFileManager::Get().Delete(*Path); // a broken file: fetched again the next time
-						return EGot::Failed;
-					}
-				}
-				else
+				FScopeLock One(&Heavy);
+				if (Pixels.IsEmpty())
 				{
 					Pixels.SetNumZeroed(Size * Size);
 					TArray<FColor> Piece;
+					int32 Wide = 0, High = 0;
 					for (int32 i = 0; i < Parts.Num(); ++i)
 					{
+						if (Stopped()) return EGot::Stopped;
 						if (!Decode(Bodies[i], Piece, Wide, High) || Wide != Parts[i].Size || High != Parts[i].Size) return EGot::Failed;
 						for (int32 y = 0; y < High; ++y) FMemory::Memcpy(&Pixels[(Parts[i].At.Y + y) * Size + Parts[i].At.X], &Piece[y * Wide], Wide * sizeof(FColor));
 					}
 				}
-			}
-			const FString NotePath = FPaths::Combine(W->Helper.CacheDir, FString::Printf(TEXT("credits-%s-%d.txt"), *Source.Id, Source.Year));
-			if (!bKept)
-			{
-				const EVerdict Verdict = Judge(Pixels, Size, Drawn, DrawnSize, BrownLimit);
-				if (Verdict != EVerdict::Good) return Reject(RefusalText(Verdict, BrownLimit));
-				// As it came when it came whole; pieces are joined.
 				TArray64<uint8> Joined;
-				if (Bodies.Num() == 1 && Bodies[0][0] == 0xFF) Save(Path, Bodies[0].GetData(), Bodies[0].Num());
-				else if (Encode(Pixels, Size, Joined)) Save(Path, Joined.GetData(), Joined.Num());
+				bSaved = Encode(Pixels, Size, Joined) && Save(At.New, Joined.GetData(), Joined.Num());
 			}
-			else OsdsSavedPlaces::Touch(Path);
-			Bodies.Empty();
+			if (!bSaved) return EGot::Failed;
 			// The credit and the licence stay with the pictures.
-			if (IFileManager::Get().FileExists(*NotePath)) OsdsSavedPlaces::Touch(NotePath);
-			else FFileHelper::SaveStringToFile(Note(Source), *NotePath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+			const FString NotePath = FPaths::Combine(W.Helper.CacheDir, FString::Printf(TEXT("credits-%s-%d.txt"), *Source.Id, Source.Year));
+			if (!IFileManager::Get().FileExists(*NotePath)) FFileHelper::SaveStringToFile(Note(Source), *NotePath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+			UE_LOG(LogOsdsStatePhotos, Log, TEXT("Tile %d/%d: %s, %d px here (%.1f MB; %.1f s for a place at the server, %.1f s for its answer)"), W.Tile.X, W.Tile.Y, *Source.Id, Size,
+				Bytes / 1048576.0, SentAt - From, Now - SentAt);
+			return EGot::Good;
+		}
 
+		/** A picture from the disk, judged if it is new, coloured and on its way to the tile. */
+		EGot DrawOne(const FWorkPtr& W, const FDrawPtr& D, const FSource& Source, bool bSmall, const TArray<FColor>& Drawn, int32 DrawnSize)
+		{
+			const FOffer& T = D->Offer;
+			const int32 Size = bSmall ? SmallSize : PictureSize(Source, T.Tile);
+			const FPlaces At(*W, Source, Size);
+			const bool bKept = IFileManager::Get().FileExists(*At.Kept);
+			const FString& Path = bKept ? At.Kept : At.New;
+			const double From = FPlatformTime::Seconds();
+
+			FScopeLock One(&Heavy);
+			if (Stopped() || D->bStop) return EGot::Stopped;
+			TArray<FColor> Pixels;
+			{
+				TArray<uint8> Body;
+				int32 Wide = 0, High = 0;
+				if (!FFileHelper::LoadFileToArray(Body, *Path) || !Decode(Body, Pixels, Wide, High) || Wide != Size || High != Size)
+				{
+					IFileManager::Get().Delete(*Path); // a broken file: fetched again the next time
+					return EGot::Failed;
+				}
+			}
+			if (bKept) OsdsSavedPlaces::Touch(Path);
+			else
+			{
+				const float BrownLimit = BrownLimitNow();
+				const EVerdict Verdict = Judge(Pixels, Size, Drawn, DrawnSize, BrownLimit);
+				if (Verdict != EVerdict::Good)
+				{
+					IFileManager::Get().Delete(*Path);
+					return Refuse(*W, Source, At.No, RefusalText(Verdict, BrownLimit));
+				}
+				IFileManager::Get().Move(*At.Kept, *At.New, true);
+			}
+			OsdsSavedPlaces::Touch(FPaths::Combine(W->Helper.CacheDir, FString::Printf(TEXT("credits-%s-%d.txt"), *Source.Id, Source.Year)));
+			if (!bSmall && GivesSmall(Source, T.Tile)) IFileManager::Get().Delete(*FPlaces(*W, Source, SmallSize).Kept);
+
+			const int32 RankNow = T.Skin.IsValid() ? OsdsGroundSkin::DrawnRank(*T.Skin) : 0;
 			const TSharedRef<TArray<TArray<FColor>>> Mips = MakeShared<TArray<TArray<FColor>>>();
 			TFunction<void()> Then;
-			int32 Rank = 4, Shown = Size;
-			if (Size < MaxSize && OsdsGroundUpscale::IsOn())
+			int32 Rank = Size == MaxSize ? 5 : 4, Shown = Size;
+			if (!bSmall && Size < MaxSize && OsdsGroundUpscale::IsOn())
 			{
 				// Not as sharp as the AI-sharpened NAIP's 4096 px: this one goes through the network too.
 				OsdsGroundUpscale::FSource Job;
 				Job.Tile = T.Tile;
 				Job.Key = T.Key;
-				Job.Sharp = Path;
+				Job.Sharp = At.Kept;
 				Job.SideM = T.SideM;
 				if (OsdsGroundUpscale::LoadSaved(Job, *Mips, Shown)) Rank = 5;
 				else
@@ -745,7 +915,7 @@ namespace OsdsStatePhotos
 					Job.Pull = 1.f;
 					Job.Lot = T.Lot;
 					Job.Bays = T.Bays;
-					Job.Wanted = [Weak = TWeakPtr<FWork, ESPMode::ThreadSafe>(W)]() { const FWorkPtr Held = Weak.Pin(); return Held.IsValid() && !Held->bStop; };
+					Job.Wanted = [Weak = TWeakPtr<FDraw, ESPMode::ThreadSafe>(D)]() { const FDrawPtr Held = Weak.Pin(); return Held.IsValid() && !Held->bStop; };
 					Job.OnDrawn = [Weak = TWeakPtr<OsdsGroundSkin::FJob, ESPMode::ThreadSafe>(T.Skin)]() { if (const auto Held = Weak.Pin()) OsdsGroundSkin::SetDrawnRank(*Held, 5); };
 					Then = [Job]() { OsdsGroundUpscale::FSource Copy = Job; OsdsGroundUpscale::Offer(MoveTemp(Copy)); };
 				}
@@ -755,7 +925,8 @@ namespace OsdsStatePhotos
 				FScopeLock Guard(&Lock);
 				W->bDrawn = true;
 			}
-			if (Then && KeepsDrawn(Size, T.Skin.IsValid() ? OsdsGroundSkin::DrawnRank(*T.Skin) : 0, FOsdsNeuralDetail::Get().IsReady()))
+			if (bSmall && RankNow == 3) return EGot::Good; // the tile draws 4096 px sharpened by AI: it waits for the whole picture
+			if (Then && KeepsDrawn(Size, RankNow, FOsdsNeuralDetail::Get().IsReady()))
 			{
 				UE_LOG(LogOsdsStatePhotos, Log, TEXT("Tile %d/%d: %s, %d px, comes when it is sharpened (the tile draws 4096 px)"), T.Tile.X, T.Tile.Y, *Source.Id, Size);
 				Then();
@@ -778,45 +949,104 @@ namespace OsdsStatePhotos
 					Shown = Size / 2;
 				}
 			}
-			UE_LOG(LogOsdsStatePhotos, Log, TEXT("Tile %d/%d: %s, %d px (%s, %.1f MB, %.1f s; %.1f s of work)"), T.Tile.X, T.Tile.Y, *Source.Id, Shown,
-				bKept ? TEXT("kept") : TEXT("fetched"), Bytes / 1048576.0, Fetched, FPlatformTime::Seconds() - From - Fetched);
-			Show(W, Mips, Shown, Rank, MoveTemp(Then));
+			UE_LOG(LogOsdsStatePhotos, Log, TEXT("Tile %d/%d: %s, %d px (%s; %.1f s of work)"), T.Tile.X, T.Tile.Y, *Source.Id, Shown,
+				bKept ? TEXT("kept") : TEXT("new"), FPlatformTime::Seconds() - From);
+			Show(D, Mips, Shown, Rank, MoveTemp(Then));
 			return EGot::Good;
 		}
 
 		void Pump();
 
-		void Run(const FWorkPtr& W)
+		/** After a run that brought no picture (under Lock). */
+		void TryLater(FWork& W, const TArray<int32>& Asked, bool bAgain, bool bFailed)
 		{
-			// What the tile draws: the NAIP photograph, else the basemap one.
-			TArray<FColor> Drawn;
-			int32 DrawnSize = 0;
-			{
-				TArray<FColor> Base;
-				int32 Wide = 0, High = 0;
-				TArray<uint8> File;
-				if (FFileHelper::LoadFileToArray(File, *W->Offer.BaseFile, FILEREAD_Silent) && Decode(File, Base, Wide, High) && Wide == High)
-				{
-					if (!W->Offer.Skin.IsValid() || !OsdsGroundSkin::ReadDrawn(*W->Offer.Skin, Base, Wide, Drawn, DrawnSize))
-					{
-						Drawn = MoveTemp(Base);
-						DrawnSize = Wide;
-					}
-				}
-			}
-			bool bAgain = false, bFailed = false;
-			const int32 Found = FirstGood(All(), W->Order, [&](const FSource& S) { return TryOne(W, S, Drawn, DrawnSize); }, bAgain, bFailed);
+			const FRetry Next = AfterNone(All(), Asked, bAgain, bFailed, W.Tries);
+			W.bOver = Next.bOver;
+			W.Tries = Next.Tries;
+			W.RetryAt = FPlatformTime::Seconds() + Next.In;
+		}
+
+		void Ask(const FWorkPtr& W, bool bSmall)
+		{
+			TArray<int32> Order;
 			{
 				FScopeLock Guard(&Lock);
-				W->bRunning = false;
-				--Running;
-				if (Found != INDEX_NONE) W->bOver = true;
-				else if (!Stopped(*W))
+				Order.Append(W->Order.GetData(), W->Better);
+			}
+			bool bAgain = false, bFailed = false;
+			const int32 Found = FirstGood(All(), Order, [&](const FSource& S) { return Bring(*W, S, bSmall); }, bAgain, bFailed);
+			{
+				FScopeLock Guard(&Lock);
+				W->bAsking = false;
+				--Asking;
+				if (Found != INDEX_NONE) { W->bHere = true; W->Tries = 0; }
+				else if (!Stopped()) TryLater(*W, Order, bAgain, bFailed);
+			}
+			Pump();
+		}
+
+		/** Draws the best picture that lies on the disk, whichever source it is from; a better one is asked for afterwards. */
+		void Look(const FWorkPtr& W)
+		{
+			FDrawPtr D;
+			TArray<int32> Order;
+			bool bHasSmall = false;
+			{
+				FScopeLock Guard(&Lock);
+				D = W->Draw;
+				Order.Append(W->Order.GetData(), W->Better);
+				bHasSmall = W->bHasSmall;
+			}
+			TArray<FColor> Drawn;
+			int32 DrawnSize = 0;
+			int32 Better = INDEX_NONE;
+			bool bSmall = false, bFailed = false, bRead = false;
+			for (int32 i = 0; D.IsValid() && i < Order.Num() && Better == INDEX_NONE; ++i)
+			{
+				const FSource& S = All()[Order[i]];
+				for (const bool bTrySmall : { false, true })
 				{
-					const FRetry Next = AfterNone(All(), W->Order, bAgain, bFailed, W->Tries);
-					W->bOver = Next.bOver;
-					W->Tries = Next.Tries;
-					W->RetryAt = FPlatformTime::Seconds() + Next.In;
+					// The small one of the source the tile draws already is the last of Order.
+					if (bTrySmall && (!GivesSmall(S, W->Tile) || (bHasSmall && i == Order.Num() - 1))) continue;
+					const FPlaces At(*W, S, bTrySmall ? SmallSize : PictureSize(S, W->Tile));
+					if (IsRefused(At.No) || (!IFileManager::Get().FileExists(*At.Kept) && !IFileManager::Get().FileExists(*At.New))) continue;
+					if (!bRead)
+					{
+						// What the tile draws: the NAIP photograph, else the basemap one.
+						bRead = true;
+						TArray<FColor> Base;
+						int32 Wide = 0, High = 0;
+						TArray<uint8> File;
+						if (FFileHelper::LoadFileToArray(File, *D->Offer.BaseFile, FILEREAD_Silent) && Decode(File, Base, Wide, High) && Wide == High)
+						{
+							if (!D->Offer.Skin.IsValid() || !OsdsGroundSkin::ReadDrawn(*D->Offer.Skin, Base, Wide, Drawn, DrawnSize))
+							{
+								Drawn = MoveTemp(Base);
+								DrawnSize = Wide;
+							}
+						}
+					}
+					const EGot Got = DrawOne(W, D, S, bTrySmall, Drawn, DrawnSize);
+					bFailed |= Got == EGot::Failed;
+					if (Got != EGot::Good) continue;
+					Better = bTrySmall ? i + 1 : i;
+					bSmall = bTrySmall;
+					break;
+				}
+			}
+			{
+				FScopeLock Guard(&Lock);
+				W->bLooking = false;
+				--Looking;
+				if (D.IsValid() && W->Draw == D) // else the tile is gone, or was built again and is looked at once more
+				{
+					if (Better != INDEX_NONE)
+					{
+						W->Better = Better;
+						W->bHasSmall = bSmall;
+						W->bOver = Better == 0;
+					}
+					else if (bFailed && !Stopped()) TryLater(*W, Order, true, true);
 				}
 			}
 			Pump();
@@ -824,30 +1054,67 @@ namespace OsdsStatePhotos
 
 		void Pump()
 		{
-			TArray<FWorkPtr> Go;
+			TArray<FWorkPtr> Looks;
+			TArray<TPair<FWorkPtr, bool>> Asks;
 			{
 				FScopeLock Guard(&Lock);
-				// While a place loads the map itself comes first: one picture at a time.
-				const int32 Most = FOsdsNeuralDetail::Get().bFrameIsFree ? 1 : 3;
 				const double Now = FPlatformTime::Seconds();
-				while (!bStopping && Running < Most)
+				TArray<FWorkPtr> Of;
+				TArray<FWaiting> Waiting;
+				auto Pick = [&](bool bLook) -> FTurn
 				{
-					FWorkPtr Best;
-					double BestFar = Reach;
+					Of.Reset();
+					Waiting.Reset();
 					for (const auto& Pair : Works)
 					{
-						const FWorkPtr& W = Pair.Value;
-						if (W->bRunning || W->bOver || Now < W->RetryAt) continue;
-						const double Far = FVector2d::Distance(FVector2d(Pair.Key.X + 0.5, Pair.Key.Y + 0.5), FocusAt);
-						if (Far <= BestFar) { Best = W; BestFar = Far; }
+						const FWork& W = *Pair.Value;
+						// A built tile looks on the disk first; one that is not built waits with its picture.
+						const bool bReady = W.Draw.IsValid() && W.Draw->IsReady(Now), bMayLie = W.bLook || W.bHere;
+						if (W.bLooking || (bLook ? !bReady || !bMayLie : W.bAsking || W.bHere || (bReady && bMayLie) || W.bOver || Now < W.RetryAt)) continue;
+						FWaiting Q;
+						Q.Tile = Pair.Key;
+						if (!bLook)
+						{
+							Q.bHasSmall = W.bHasSmall;
+							for (int32 i = 0; i < W.Better; ++i)
+							{
+								const FSource& S = All()[W.Order[i]];
+								if (!MayAsk(S)) continue;
+								Q.Whole = Expect(S, false);
+								Q.Small = Expect(S, true);
+								Q.bMaySmall = GivesSmall(S, Pair.Key) && !(W.Draw.IsValid() && W.Draw->Offer.Skin.IsValid() && OsdsGroundSkin::DrawnRank(*W.Draw->Offer.Skin) >= 3);
+								break;
+							}
+						}
+						else Q.Whole = 0.0;
+						Of.Add(Pair.Value);
+						Waiting.Add(Q);
 					}
-					if (!Best.IsValid()) break;
-					Best->bRunning = true;
-					++Running;
-					Go.Add(Best);
+					return Next(Waiting, AheadNow, FocusAt, Reach);
+				};
+				// From the disk, one at a time (Heavy), while the place loads too.
+				while (!bStopping && Looking < 1)
+				{
+					const FTurn Turn = Pick(true);
+					if (Turn.Index == INDEX_NONE) break;
+					Of[Turn.Index]->bLooking = true;
+					Of[Turn.Index]->bLook = Of[Turn.Index]->bHere = false; // an answer that comes meanwhile sets it again
+					++Looking;
+					Looks.Add(Of[Turn.Index]);
+				}
+				// From the servers, two at a time: a third would only wait for a place at the same host, chosen too early. While the
+				// place loads too: a picture is one long wait and 2 MB, from other hosts than the map's.
+				while (!bStopping && Asking < 2)
+				{
+					const FTurn Turn = Pick(false);
+					if (Turn.Index == INDEX_NONE) break;
+					Of[Turn.Index]->bAsking = true;
+					++Asking;
+					Asks.Emplace(Of[Turn.Index], Turn.bSmall);
 				}
 			}
-			for (const FWorkPtr& W : Go) Async(EAsyncExecution::Thread, [W]() { Run(W); });
+			for (const FWorkPtr& W : Looks) Async(EAsyncExecution::Thread, [W]() { Look(W); });
+			for (const auto& Pair : Asks) Async(EAsyncExecution::Thread, [W = Pair.Key, bSmall = Pair.Value]() { Ask(W, bSmall); });
 		}
 
 		void StopForExit()
@@ -858,45 +1125,80 @@ namespace OsdsStatePhotos
 			{
 				{
 					FScopeLock Guard(&Lock);
-					for (const auto& Pair : Works) Pair.Value->bStop = true;
-					if (Running == 0) return;
+					for (const auto& Pair : Works) if (Pair.Value->Draw.IsValid()) Pair.Value->Draw->bStop = true;
+					if (Asking + Looking == 0) return;
 				}
 				if (FPlatformTime::Seconds() > Until) return;
 				FPlatformProcess::Sleep(0.01f);
 			}
+		}
+
+		/** The tile's work, made when a source may have it (under Lock). */
+		FWorkPtr WorkFor(const FIntPoint& Tile, const FOsdsAtlasConfig& Helper)
+		{
+			if (const FWorkPtr* Held = Works.Find(Tile)) return *Held;
+			TArray<int32> Order = Choose(All(), Tile);
+			if (Order.IsEmpty()) return nullptr;
+			const FWorkPtr W = MakeShared<FWork, ESPMode::ThreadSafe>();
+			W->Tile = Tile;
+			W->Helper = Helper;
+			W->Order = MoveTemp(Order);
+			W->Better = W->Order.Num();
+			return Works.Add(Tile, W);
 		}
 	}
 
 	bool Offer(FOffer&& Tile, const FOsdsAtlasConfig& Helper)
 	{
 		if (!IsOn() || bStopping || Helper.CacheDir.IsEmpty()) return false;
-		TArray<int32> Order = Choose(All(), Tile.Tile);
-		if (Order.IsEmpty()) return false;
-		const FWorkPtr W = MakeShared<FWork, ESPMode::ThreadSafe>();
-		W->Offer = MoveTemp(Tile);
-		W->Helper = Helper;
-		W->Order = MoveTemp(Order);
+		const FDrawPtr D = MakeShared<FDraw, ESPMode::ThreadSafe>();
+		D->Offer = MoveTemp(Tile);
+		D->Since = FPlatformTime::Seconds();
 		{
 			FScopeLock Guard(&Lock);
-			FWorkPtr& Held = Works.FindOrAdd(W->Offer.Tile);
-			if (Held.IsValid()) Held->bStop = true; // the tile was built again
-			Held = W;
+			const FWorkPtr W = WorkFor(D->Offer.Tile, Helper);
+			if (!W.IsValid()) return false;
+			if (W->Draw.IsValid()) W->Draw->bStop = true; // the tile was built again
+			W->Draw = D;
+			W->Better = W->Order.Num();
+			W->bLook = true;
+			W->bOver = W->bDrawn = W->bHasSmall = false;
+			W->Tries = 0;
 			// A tile thrown away before it was drawn is told to nobody: the farthest ones go.
 			while (Works.Num() > MaxWorks)
 			{
-				FIntPoint Last = W->Offer.Tile;
+				FIntPoint Last = W->Tile;
 				double LastFar = -1.0;
 				for (const auto& Pair : Works)
 				{
 					const double Far = FVector2d::Distance(FVector2d(Pair.Key.X + 0.5, Pair.Key.Y + 0.5), FocusAt);
 					if (Far > LastFar) { LastFar = Far; Last = Pair.Key; }
 				}
-				Works[Last]->bStop = true;
+				if (Works[Last]->Draw.IsValid()) Works[Last]->Draw->bStop = true;
 				Works.Remove(Last);
 			}
 		}
 		Pump();
 		return true;
+	}
+
+	void Want(TArray<FVisit>&& Ahead, const FOsdsAtlasConfig& Helper)
+	{
+		if (!IsOn() || bStopping || Helper.CacheDir.IsEmpty()) return;
+		{
+			FScopeLock Guard(&Lock);
+			TSet<FIntPoint> On;
+			for (const FVisit& V : Ahead)
+			{
+				bool bSeen = false;
+				On.Add(V.Tile, &bSeen);
+				if (!bSeen) WorkFor(V.Tile, Helper);
+			}
+			AheadNow = MoveTemp(Ahead);
+			// Neither built nor on the way any more. A request that is out is let run: its answer is kept for the next time.
+			for (auto It = Works.CreateIterator(); It; ++It) if (!It.Value()->Draw.IsValid() && !It.Value()->bAsking && !It.Value()->bLooking && !On.Contains(It.Key())) It.RemoveCurrent();
+		}
+		Pump();
 	}
 
 	bool Holds(const FIntPoint& Tile)
@@ -928,7 +1230,12 @@ namespace OsdsStatePhotos
 	void Drop(const FIntPoint& Tile)
 	{
 		FScopeLock Guard(&Lock);
-		FWorkPtr W;
-		if (Works.RemoveAndCopyValue(Tile, W) && W.IsValid()) W->bStop = true;
+		const FWorkPtr* Held = Works.Find(Tile);
+		if (!Held) return;
+		const FWorkPtr W = *Held;
+		if (W->Draw.IsValid()) W->Draw->bStop = true;
+		W->Draw = nullptr;
+		W->bDrawn = false;
+		if (!W->bAsking && !W->bLooking) Works.Remove(Tile); // else its answer is kept on the disk, and Want forgets it
 	}
 }
