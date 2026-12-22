@@ -2,6 +2,7 @@
 
 #include "World/OsdsBuildWorldMaterialsCommandlet.h"
 #include "World/OsdsBrush.h"
+#include "OsdsThin.h"
 
 #include "Materials/Material.h"
 #include "HAL/FileManager.h"
@@ -198,6 +199,7 @@ int32 UOsdsBuildWorldMaterialsCommandlet::Main(const FString& Params)
 	SaveCopy(OsdsRain::GetMaterial(), FPackageName::ObjectPathToPackageName(FString(OsdsRain::MaterialPath())));
 	SaveCopy(UOsdsTyreEffects::GetMaterial(), FPackageName::ObjectPathToPackageName(FString(UOsdsTyreEffects::MaterialPath())));
 	SaveCopy(UOsdsTyreMarks::GetMaterial(), FPackageName::ObjectPathToPackageName(FString(UOsdsTyreMarks::MaterialPath())));
+	SaveCopy(OsdsThin::Material(), FPackageName::ObjectPathToPackageName(FString(OsdsThin::MaterialPath())));
 	SaveCopy(OsdsBrush::MarkMaster(), FPackageName::ObjectPathToPackageName(OsdsBrush::MarkMaterialPath()));
 	SaveCopy(OsdsBrush::ThingMaster(), FPackageName::ObjectPathToPackageName(OsdsBrush::ThingMaterialPath()));
 	// The land to the horizon (World/OsdsRegionalTerrain).

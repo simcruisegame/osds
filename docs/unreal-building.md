@@ -148,6 +148,7 @@ Each is on at 1 and off at 0, unless the table says otherwise.
 | `osds.Weather.WetWithoutLive` | Rain wets the road, ground and walls also with `-OsdsNoLive` and in unattended drives. |
 | `osds.Physics.WetLikeSeen` | Tire grip falls as fast as the road visibly darkens. |
 | `osds.Race.SafeReset` | 1 (default): a reset in a race waits for a gap (the player up to 8 s, a race car up to 4 s) and uses the inside edge. 0: straight back on the racing line. |
+| `osds.Race.ResultsStay` | 1 (default): a race's results stay until the player opens the choices (race again, change race, free drive); after that they are in the menu's Race row. 0: they go after 30 s. Bot drives always use 30 s. |
 | `osds.Hud.MessageQueue` | 1 (default): race messages wait their turn. 0: the newest replaces the last. |
 | `osds.Race.CarDataPlan` | 1 (default): race drivers, the racing line on the ground, braking helpers and medal times are planned from the car's own tires, downforce, brakes and power, on a line that uses the whole width. 0: the plan before 4.3. Read when a line is made: at the start of a race, or a new track. |
 | `osds.Race.PassAnySpeed` | 1 (default): race cars follow close enough to pass at any speed, look for room along the track and share the track with a car alongside, each on its own side of it; the log counts passes for the place (`RACE PASS`; lapping is `RACE LAPPING`). 0: the rule before 4.3. |
@@ -163,6 +164,7 @@ Each is on at 1 and off at 0, unless the table says otherwise.
 | `osds.Track.Garages`, `osds.Track.Paddock` | Garages with doors; team trucks behind them or beside the pit lane. |
 | `osds.Track.RubberLook`, `osds.Track.Paint` | Draw rubber from the racing line's grip map (off by default). Track paint adds chequers, grid and pit boxes. |
 | `osds.Track.Dress` | Place portable toilets behind mapped stands and small props within mapped camping areas. |
+| `osds.World.ThinFade` | Fence mesh, fence cables and overhead wires fade to an even veil when thinner than a pixel, in new tiles (#287): 1 (default), 0 the old thin geometry. A low fence's mesh fades out over the 30 m before its posts stop (160 m), a catch fence's before 220 m, both times `r.ViewDistanceScale`. Its material is `M_OsdsThin`; a package without it draws the old way. |
 | `osds.Track.Walls` (2: mapped only), `osds.Track.Fences`, `osds.Track.FenceMesh` | Walls and rails along the mapped lines, rails by rule elsewhere; mapped fences; wire in the ovals' catch fence. |
 | `osds.Track.Ground`, `osds.Track.Parking`, `osds.Track.Camping` | Mown infield and lawns; rows of parked cars; motorhomes and trailers. |
 | `osds.Track.RunOff` (2: mapped only), `osds.Track.ExitKerbs`, `osds.Track.Clear` | Gravel and paved run-off; curbs outside corner exits; nothing but barriers within 18 m of the racing surface. |
@@ -536,6 +538,8 @@ Signs cost (2026-11-12, this laptop, Ultra 1920x1080, Ocean Drive start, 159 sig
 Near trees and guard rails from the CARLA art: `osds.Trees.Models` 0 none, 1 in place of the nearest level (about 16 m), 2 (default) of the two nearest (about 46 m); `osds.World.RailModels` 0 draws the plain beam. Both are read at load, so set them with `-DPCVars=`. Without `Content/Carla` our own trees and beam are drawn.
 
 Look A/B (#184): `-OsdsDriveAB` lines such as `sc07=osds.Look.ShadowContrast 0.7` compare shadow detail in one parked game; `OSDS.Env.Look WhiteBalanceK 6500` turns the camera's auto white balance off, and `-OsdsGrassDry=0` the dormant season.
+
+Seat exposure facing the sun (#286): `scripts\seat-exposure.ps1` parks the car at the six places of `lab\look\seat-views.json` with the sun ahead and behind, takes the seat now and with each candidate, and prints the metered and final exposure and the share of road and sky over L* 85. The candidates are `osds.Look.SeatCloseStops` (0 default, 0.7 and 1.0 to try: how far over the grey card the seat's camera may close down by day) and `osds.Look.SeatBiasZero` (0 default, 1: no exposure compensation from the seat by day). Outside views do not read them. `-OsdsSunAt=ahead|behind` sets the time by the car's heading; `-OsdsDriveABSettle=20` waits for the slow eye; every capture logs an `EXPOSURE` line.
 
 Night captures: the same command with `-OsdsUtc=2026-11-12T01:30:00Z` (20:30 in Miami Beach).
 

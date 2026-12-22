@@ -5,6 +5,7 @@
 #include "World/OsdsCellContext.h"
 
 #include "HAL/IConsoleManager.h"
+#include "OsdsThin.h"
 #include "OsdsTileDetail.h"
 #include "OsdsTrackVenue.h"
 #include "World/OsdsGeo.h"
@@ -68,21 +69,31 @@ namespace
 			Quad(A - R, A + R, A + R + H, A - R + H, FVector(-L), Colour, K);
 			Quad(B - R, B + R, B + R + H, B - R + H, FVector(L), Colour, K);
 		}
-		/** A hanging wire: a thin upright band seen from both sides, Segs straight pieces. */
-		void Wire(const FVector3d& A, const FVector3d& B, double ThickM, int32 Segs, const FLinearColor& Colour) const
+		/** One straight piece of wire: into Thin (it fades where it is thinner than a pixel), else a thin upright band seen from both sides. */
+		void Piece(FOsdsMeshData* Thin, const FVector3d& A, const FVector3d& B, double ThickM, const FVector& N, const FLinearColor& Colour) const
+		{
+			const FVector3d H(0.0, 0.0, ThickM);
+			if (Thin)
+			{
+				OsdsThin::AddWire(*Thin, A + 0.5 * H, B + 0.5 * H, ThickM, Colour);
+				return;
+			}
+			Quad(A, B, B + H, A + H, N, Colour, Kind::Trim);
+			Quad(B, A, A + H, B + H, -N, Colour, Kind::Trim);
+		}
+		/** A hanging wire, Segs straight pieces. */
+		void Wire(FOsdsMeshData* Thin, const FVector3d& A, const FVector3d& B, double ThickM, int32 Segs, const FLinearColor& Colour) const
 		{
 			const FVector2d T = FVector2d(B.X - A.X, B.Y - A.Y).GetSafeNormal();
 			const FVector N(-T.Y, T.X, 0.0);
 			const double Span = FVector2d(B.X - A.X, B.Y - A.Y).Size();
-			const FVector3d H(0.0, 0.0, ThickM);
 			FVector3d Last = A;
 			for (int32 s = 1; s <= Segs; ++s)
 			{
 				const double S = static_cast<double>(s) / Segs;
 				FVector3d Next = FMath::Lerp(A, B, S);
 				Next.Z -= OsdsScenery::SagM(Span, S);
-				Quad(Last, Next, Next + H, Last + H, N, Colour, Kind::Trim);
-				Quad(Next, Last, Last + H, Next + H, -N, Colour, Kind::Trim);
+				Piece(Thin, Last, Next, ThickM, N, Colour);
 				Last = Next;
 			}
 		}
@@ -139,6 +150,7 @@ namespace
 		const bool bCore = IsUrbanCore(X.Data);
 		FWriter Solid{ B.Layer(EOsdsTileLayer::Props) };
 		FWriter Seen{ B.Layer(EOsdsTileLayer::Scenery) };
+		FOsdsMeshData* Thin = OsdsThin::IsOn() ? &B.Thin : nullptr;
 		TArray<FVector2d> Stand;
 		TArray<FVector3d, TInlineAllocator<6>> Ha, Hb;
 		for (int32 r = 0; r < Roads.Ribbons.Num(); ++r)
@@ -232,7 +244,7 @@ namespace
 				for (int32 k = 0; k < FMath::Min(Ha.Num(), Hb.Num()); ++k)
 				{
 					const bool bCable = k >= Ha.Num() - 2;
-					Seen.Wire(Ha[k], Hb[k], bCable ? 0.045 : 0.022, bCable ? 6 : 5, bCable ? Cable : Dark);
+					Seen.Wire(Thin, Ha[k], Hb[k], bCable ? 0.045 : 0.022, bCable ? 6 : 5, bCable ? Cable : Dark);
 				}
 				++Out.Spans;
 			};
@@ -258,15 +270,13 @@ namespace
 					const bool bCable = k >= Ha.Num() - 2;
 					const FLinearColor& C = bCable ? Cable : Dark;
 					const FVector N(-Dir.Y, Dir.X, 0.0);
-					const FVector3d Thick(0.0, 0.0, bCable ? 0.045 : 0.022);
 					FVector3d Last = Ha[k];
 					for (int32 s = 1; s <= 4; ++s)
 					{
 						const double D = Left * s / 4.0;
 						FVector3d Next = Ha[k] + FVector3d(Dir.X, Dir.Y, 0.0) * D;
 						Next.Z -= OsdsScenery::SagM(Full, D / Full);
-						Seen.Quad(Last, Next, Next + Thick, Last + Thick, N, C, Kind::Trim);
-						Seen.Quad(Next, Last, Last + Thick, Next + Thick, -N, C, Kind::Trim);
+						Seen.Piece(Thin, Last, Next, bCable ? 0.045 : 0.022, N, C);
 						Last = Next;
 					}
 				}

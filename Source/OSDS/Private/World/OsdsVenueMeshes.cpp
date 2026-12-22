@@ -162,15 +162,15 @@ namespace OsdsVenueMeshes
 		void FencePanel(EOsdsVenueMesh Kind, int32 Lod, FOsdsMeshData& Out)
 		{
 			const FWriter W{ Out };
-			const bool bCatch = Kind == EOsdsVenueMesh::CatchFence;
+			const bool bCatch = Kind == EOsdsVenueMesh::CatchFence, bWire = Kind != EOsdsVenueMesh::LowFencePosts;
 			const double L = bCatch ? FencePanelM : LowFencePanelM, H = bCatch ? CatchFenceM : LowFenceM;
 			const FLinearColor Wire = Rgb(134, 138, 140), Post = Rgb(146, 150, 152);
 			// The real mesh (about 5 cm) is far finer than a frame can show: a wider grid of a little thicker
 			// wire gives the same grey veil (estimate).
 			const double Grid = Lod == 0 ? 0.31 : 0.92, Thick = Lod == 0 ? 0.006 : 0.014;
 			const int32 Nx = FMath::RoundToInt(L / Grid), Nz = FMath::RoundToInt(H / Grid);
-			for (int32 i = 0; i < Nx; ++i) WireStrip(W, FVector3d(-0.5 * L + (i + 0.5) * L / Nx, 0, 0), FVector3d(-0.5 * L + (i + 0.5) * L / Nx, 0, H), Thick, Wire);
-			for (int32 j = 0; j < Nz; ++j) WireStrip(W, FVector3d(-0.5 * L, 0, (j + 0.5) * H / Nz), FVector3d(0.5 * L, 0, (j + 0.5) * H / Nz), Thick, Wire);
+			for (int32 i = 0; bWire && i < Nx; ++i) WireStrip(W, FVector3d(-0.5 * L + (i + 0.5) * L / Nx, 0, 0), FVector3d(-0.5 * L + (i + 0.5) * L / Nx, 0, H), Thick, Wire);
+			for (int32 j = 0; bWire && j < Nz; ++j) WireStrip(W, FVector3d(-0.5 * L, 0, (j + 0.5) * H / Nz), FVector3d(0.5 * L, 0, (j + 0.5) * H / Nz), Thick, Wire);
 			if (!bCatch)
 			{
 				W.Tube(FVector3d(-0.5 * L, 0, -0.3), FVector3d(-0.5 * L, 0, H + 0.05), 0.03, Lod == 0 ? 6 : 3, Post, VK::Metal);
@@ -324,7 +324,7 @@ namespace OsdsVenueMeshes
 		switch (Kind)
 		{
 		case EOsdsVenueMesh::CatchFence: I.Lods = 2; I.LodAtM[0] = 35.0; I.CullM = 220.0; return I;
-		case EOsdsVenueMesh::LowFence: I.Lods = 2; I.LodAtM[0] = 20.0; I.CullM = 160.0; return I;
+		case EOsdsVenueMesh::LowFence: case EOsdsVenueMesh::LowFencePosts: I.Lods = 2; I.LodAtM[0] = 20.0; I.CullM = 160.0; return I;
 		case EOsdsVenueMesh::TyreWall: I.Lods = 2; I.LodAtM[0] = 60.0; I.CullM = 500.0; I.bShadow = true; I.bCollide = true; return I;
 		case EOsdsVenueMesh::Canopy: I.CullM = 350.0; I.bShadow = true; return I;
 		default: break;
@@ -338,7 +338,7 @@ namespace OsdsVenueMeshes
 	{
 		Out = FOsdsMeshData();
 		if (Kind <= EOsdsVenueMesh::SeatsFullC) SeatBlock(Kind, Lod, Out);
-		else if (Kind <= EOsdsVenueMesh::LowFence) FencePanel(Kind, Lod, Out);
+		else if (Kind <= EOsdsVenueMesh::LowFence || Kind == EOsdsVenueMesh::LowFencePosts) FencePanel(Kind, Lod, Out);
 		else if (Kind == EOsdsVenueMesh::TyreWall) TyreWall(Lod, Out);
 		else if (Kind <= EOsdsVenueMesh::PickupDark) ParkedCar(Kind, Lod, Out);
 		else if (Kind <= EOsdsVenueMesh::TravelTrailer) Camper(Kind, Lod, Out);

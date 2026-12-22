@@ -67,6 +67,7 @@ namespace OsdsStartScreen
 		const bool bLast = !LastPlace.IsEmpty();
 		const FString In = CarName.IsEmpty() ? FString() : FString::Printf(TEXT(" · %s"), *CarName);
 		Add(EOsdsStartRow::Continue, OsdsTheme::EIcon::Drive, bLast ? TEXT("Continue") : TEXT("Drive"), (bLast ? LastPlace : FString(TEXT("Start on a road somewhere in the US"))) + In);
+		Add(EOsdsStartRow::Race, OsdsTheme::EIcon::Flag, TEXT("Race"), TEXT("Against cars like yours at a real US track"));
 		Add(EOsdsStartRow::FreeDrive, OsdsTheme::EIcon::Search, TEXT("Free drive"), TEXT("Pick any place and drive there"));
 		Add(EOsdsStartRow::RaceTracks, OsdsTheme::EIcon::Flag, TEXT("Race tracks"), TEXT("Ovals and road courses across the US"));
 		Add(EOsdsStartRow::RoadTrip, OsdsTheme::EIcon::Map, TEXT("Road trip"), TEXT("Drive to a place you pick, or to a surprise town"));

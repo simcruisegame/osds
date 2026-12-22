@@ -57,6 +57,7 @@ namespace
 
 	TAutoConsoleVariable<int32> CVarRaceSafeReset(TEXT("osds.Race.SafeReset"), 1, TEXT("1: a car put back on the track in a race waits for a gap (up to 8 s) and goes to the inside edge. 0: at once, on the racing line."));
 
+	TAutoConsoleVariable<int32> CVarRaceResultsStay(TEXT("osds.Race.ResultsStay"), 1, TEXT("1: a race's results stay until the player chooses (race again, change race, free drive). 0: they go after 30 s and the race stays on."));
 	TAutoConsoleVariable<int32> CVarRacePassAnySpeed(TEXT("osds.Race.PassAnySpeed"), 1, TEXT("1: race cars follow close enough to pass at any speed, look for room along the track and leave a car alongside its room. 0: the rule before 4.3 (passes only flat out)."));
 
 	/** Off the track or on its side: what a race car's reset goes by (race control: FOsdsCaution::IsPastEdge alone). */
@@ -329,6 +330,7 @@ bool UOsdsRaceSubsystem::StartRace(int32 InLevel, FString* OutWhyNot)
 	});
 	if (!Best) return Fail(TEXT("Races run at the race tracks: pick one in Race tracks first"));
 
+	AskedTrackId.Reset();
 	ClearCars();
 	ClearMessages();
 	TrackId = Best->Id;
@@ -392,6 +394,24 @@ void UOsdsRaceSubsystem::EndRace()
 	Phase = EOsdsRacePhase::Off;
 	Standings.Reset();
 	PlayerPosition = 0;
+}
+
+void UOsdsRaceSubsystem::AskRace(const FString& AtTrackId, int32 InLevel)
+{
+	AskedTrackId = AtTrackId;
+	AskedLevel = FMath::Clamp(InLevel, 1, 5);
+	AskedReadyS = 0.0;
+}
+
+int32 UOsdsRaceSubsystem::GetPlayerGridPlace() const
+{
+	const FRacer* Me = Racers.FindByPredicate([](const FRacer& R) { return R.bPlayer; });
+	return Me ? Me->StartIndex + 1 : 0;
+}
+
+bool UOsdsRaceSubsystem::DoResultsStay() const
+{
+	return CVarRaceResultsStay.GetValueOnGameThread() != 0 && !IsDrivingPlayer();
 }
 
 EOsdsRaceCarClass UOsdsRaceSubsystem::CarClass() const
@@ -479,10 +499,10 @@ double UOsdsRaceSubsystem::GetPenaltyS() const
 	return Me ? Me->PenaltyS + Me->Limits.GetPenaltyS() : 0.0;
 }
 
-int32 UOsdsRaceSubsystem::GetTrackLimitStrikes() const
+double UOsdsRaceSubsystem::GetTrackLimitPenaltyS() const
 {
 	const FRacer* Me = Racers.FindByPredicate([](const FRacer& R) { return R.bPlayer; });
-	return Me ? Me->Limits.GetStrikes() : 0;
+	return Me ? Me->Limits.GetPenaltyS() : 0.0;
 }
 
 bool UOsdsRaceSubsystem::IsPlayerOnLastLap() const
@@ -628,6 +648,28 @@ void UOsdsRaceSubsystem::Tick(float DeltaTime)
 		{
 			StartRace(AutoStartLevel);
 			AutoStartLevel = 0;
+		}
+	}
+	if (IsRaceAsked() && Phase == EOsdsRacePhase::Off)
+	{
+		const AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr;
+		const AOsdsVehicle* Player = PlayerCar();
+		const AOsdsWorldStreamer* Stream = Streamer();
+		if (OsdsTracks::Chosen() != AskedTrackId)
+		{
+			UE_LOG(LogOsdsRace, Display, TEXT("RACE asked for at %s: off, another place was chosen"), *AskedTrackId);
+			AskedTrackId.Reset();
+		}
+		else
+		{
+			const bool bReady = Mode && Mode->IsDriveReady() && Player && Stream && Stream->AreTilesReadyAround(Player->GetActorLocation(), 0);
+			AskedReadyS = bReady ? AskedReadyS + DeltaTime : 0.0;
+			if (AskedReadyS > 0.5)
+			{
+				AskedTrackId.Reset();
+				// A track that did not load leaves the player elsewhere: the game mode has said so already.
+				StartRace(AskedLevel);
+			}
 		}
 	}
 	switch (Phase)

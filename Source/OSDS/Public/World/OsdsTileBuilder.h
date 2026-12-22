@@ -183,6 +183,7 @@ enum class EOsdsVenueMesh : uint8
 	CarWhite, CarBlack, CarGrey, CarRed, CarBlue, PickupWhite, PickupDark,
 	MotorhomeWhite, MotorhomeTan, TravelTrailer, Canopy,
 	HaulerWhite, HaulerBlue, HaulerRed, HaulerDark,
+	LowFencePosts, // a low fence's post and rail alone: its mesh is the tile's Thin (OsdsThin)
 	Count
 };
 
@@ -337,6 +338,12 @@ struct OSDS_API FOsdsTileBuild
 	 */
 	TUniquePtr<FStaticMeshRenderData> RenderData;
 	TArray<int32> RenderSlots;
+
+	/** Fence mesh, fence cables and overhead wires that fade when thinner than a pixel (OsdsThin): seen, never touched. Empty with the switch off. */
+	FOsdsMeshData Thin;
+	TUniquePtr<FStaticMeshRenderData> ThinData; // ready-made on the worker, as RenderData
+	/** The fence panels' mesh is in Thin: only their posts are drawn as instances. */
+	bool bThinFences = false;
 
 	/**
 	 * What a tyre stands on (EOsdsSurfaceType) per face of the asphalt and the concrete layer, in the layers' face

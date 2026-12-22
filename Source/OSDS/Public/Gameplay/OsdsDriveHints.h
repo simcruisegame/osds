@@ -22,10 +22,11 @@ struct FOsdsDriveHints
 	static constexpr double TippedDelayS = 2.0;
 
 	/**
-	 * One frame. bQuiet: a menu, a race countdown or a replay; nothing counts. UpZ: the car's up
+	 * One frame. bQuiet: a menu or a replay; nothing counts. bOnGrid: waiting for a race's lights, where standing
+	 * still is right (no stuck hint) and a stalled engine still is not. UpZ: the car's up
 	 * axis, Z part (1 upright, 0 on its side). Returns the hint to show now, or None.
 	 */
-	EHint Step(double DeltaS, bool bQuiet, bool bStalled, double SpeedMps, double Throttle, double UpZ)
+	EHint Step(double DeltaS, bool bQuiet, bool bStalled, double SpeedMps, double Throttle, double UpZ, bool bOnGrid = false)
 	{
 		if (bQuiet)
 		{
@@ -46,6 +47,11 @@ struct FOsdsDriveHints
 		}
 		StalledS = 0.0;
 		NextStallS = StallDelayS;
+		if (bOnGrid)
+		{
+			StuckS = TippedS = NextStuckS = 0.0;
+			return EHint::None;
+		}
 		StuckS = SpeedMps < StuckSpeedMps && Throttle > 0.3 ? StuckS + DeltaS : 0.0;
 		TippedS = UpZ < 0.5 ? TippedS + DeltaS : 0.0;
 		const bool bStuck = StuckS >= StuckDelayS || TippedS >= TippedDelayS;
@@ -79,3 +85,58 @@ private:
 	double TippedS = 0.0;
 	double NextStuckS = 0.0;
 };
+
+/** What the driver drives with now: the hints name its buttons. */
+enum class EOsdsDriveDevice : uint8 { Keyboard, Pad, Wheel };
+
+/**
+ * The hints' words for each device. A wheel is read for its rim, pedals and paddles only (FOsdsWheelReading has no other
+ * button), so its hints name the pedals and the key on the keyboard.
+ */
+namespace OsdsDriveHintText
+{
+	/** bHoldClutch: the driver's own clutch, in gear: the start needs it down. */
+	inline FString Stalled(EOsdsDriveDevice Device, bool bHoldClutch)
+	{
+		switch (Device)
+		{
+		case EOsdsDriveDevice::Pad: return bHoldClutch ? TEXT("Engine stalled: hold A and press D-pad left to start") : TEXT("Engine stalled: press D-pad left to start");
+		case EOsdsDriveDevice::Wheel: return bHoldClutch ? TEXT("Engine stalled: clutch down, then I on the keyboard to start") : TEXT("Engine stalled: press I on the keyboard to start");
+		default: return bHoldClutch ? TEXT("Engine stalled: hold Shift and press I to start") : TEXT("Engine stalled: press I to start");
+		}
+	}
+	inline FString Stuck(EOsdsDriveDevice Device, bool bRace)
+	{
+		return FString::Printf(TEXT("Stuck? Press %s to get back on the %s"), Device == EOsdsDriveDevice::Pad ? TEXT("View") : Device == EOsdsDriveDevice::Wheel ? TEXT("R on the keyboard") : TEXT("R"),
+			bRace ? TEXT("track") : TEXT("road"));
+	}
+	/** Where the menus are, once a session. */
+	inline FString Menus(EOsdsDriveDevice Device)
+	{
+		switch (Device)
+		{
+		case EOsdsDriveDevice::Pad: return TEXT("Menu: map and settings  ·  D-pad right: tune the car");
+		case EOsdsDriveDevice::Wheel: return TEXT("On the keyboard: Tab for the map and settings, F4 to tune the car");
+		default: return TEXT("Tab: map and settings  ·  F4: tune the car");
+		}
+	}
+	/** Under a new place's name: how to go, and how to go elsewhere. */
+	inline FString DriveOff(EOsdsDriveDevice Device)
+	{
+		switch (Device)
+		{
+		case EOsdsDriveDevice::Pad: return TEXT("RT to accelerate  ·  Menu to go somewhere else");
+		case EOsdsDriveDevice::Wheel: return TEXT("Throttle pedal to go  ·  / on the keyboard to go somewhere else");
+		default: return TEXT("W to accelerate  ·  / to go somewhere else");
+		}
+	}
+	inline FString Manual(EOsdsDriveDevice Device, bool bAutoClutch)
+	{
+		switch (Device)
+		{
+		case EOsdsDriveDevice::Pad: return bAutoClutch ? TEXT("Manual · RB and LB to shift, the clutch is automatic") : TEXT("Manual · hold A for the clutch, RB for first gear");
+		case EOsdsDriveDevice::Wheel: return bAutoClutch ? TEXT("Manual · paddles to shift, the clutch is automatic") : TEXT("Manual · clutch down, right paddle for first gear");
+		default: return bAutoClutch ? TEXT("Manual · E and Q to shift, the clutch is automatic") : TEXT("Manual · hold Shift for the clutch, E for first gear");
+		}
+	}
+}
