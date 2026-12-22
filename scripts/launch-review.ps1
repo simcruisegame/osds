@@ -89,6 +89,8 @@ $Project = Join-Path $Root 'OSDS.uproject'
 $Editor = Join-Path $EngineDir 'Engine\Binaries\Win64\UnrealEditor.exe'
 if ($GameExe) { if (-not (Test-Path $GameExe)) { Write-Host "No cooked game at $GameExe (scripts\package.ps1)."; exit 2 }; $Editor = $GameExe }
 if (-not (Test-Path $Editor)) { Write-Host "No Unreal Editor at $Editor (set -EngineDir or UE_ROOT)."; exit 2 }
+# Each of the three views needs enough timed frames after the warm-up, as in preflight.ps1. Random places drive 45 s.
+if ($PlayerMode -and $RandomUS -le 0 -and $Seconds -lt 25) { Write-Host 'With -PlayerMode a drive needs at least 25 seconds (-Seconds 25).'; exit 2 }
 $Ffmpeg = if (!$TimingOnly) { Find-Ffmpeg }
 
 if ($RandomUS -gt 0) {
@@ -209,7 +211,7 @@ if ($TimingOnly) {
         if ($ExitCode -ne 0) { "exit-$ExitCode" }
         if (!$Receipt) { 'no-fresh-PREFLIGHT-receipt' } else { Get-ReviewTimingReasons $Receipt }
         if ($PlayerMode -and $Receipt) { Get-PlayerViewReasons $Receipt }
-        if ($PlayerMode -and 'weather' -in @(Get-MissingLiveAnswers $Log)) { 'live-weather-not-saved' }
+        if ($PlayerMode) { Get-LiveWeatherReasons $Log }
     )
     $TimingResult = if ($Failures.Count) { 'FAIL' } else { 'PASS' }
     $TimingReasons = if ($Failures.Count) { $Failures -join ',' } else { 'ok' }
@@ -250,6 +252,17 @@ if ($Result -eq 'PASS') {
         $Reasons = $TimingFailures -join ','
         Write-Host "  FAIL: $Reasons"
     }
+}
+if ($PlayerMode) {
+    # A person judges these pictures: they must be the ones a player sees.
+    if (!$Receipt) { $Receipt = Get-ReviewPreflightReceipt (Join-Path $RunDir 'preflight.json') $Name $Started }
+    $PictureFailures = @(if ($Receipt) { Get-PlayerPictureReasons $Receipt $Log } else { Get-LiveWeatherReasons $Log })
+    if ($PictureFailures.Count) {
+        $Result = 'FAIL'
+        $Reasons = (@($Reasons | Where-Object { $_ -and $_ -ne 'ok' }) + $PictureFailures) -join ','
+        Write-Host "  FAIL: $($PictureFailures -join ',')"
+    }
+    if (!$HasLog) { Write-Host '  NOT CHECKED: this game wrote no log, so nothing says whether the live weather came. Look at the sky.' }
 }
 
 # The video, the contact sheet and the close-ups.

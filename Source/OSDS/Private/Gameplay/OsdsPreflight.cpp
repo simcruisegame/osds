@@ -375,6 +375,11 @@ namespace OsdsPreflightRules
 		return Views.Num() - 1; // INDEX_NONE for no views
 	}
 
+	bool IsPictureDue(float SinceLastS, float EveryS, bool bNewView)
+	{
+		return !bNewView && SinceLastS >= EveryS;
+	}
+
 	TArray<FString> RequiredScans()
 	{
 		TArray<FString> Out = { TEXT("ambientcg/Grass004/Grass004_2K-JPG_Color.jpg") };
@@ -1151,21 +1156,23 @@ void AOsdsPreflight::Tick(float DeltaSeconds)
 			}
 		}
 		Review.Tick(*Player, Stats.DriveSeconds, DeltaSeconds, Stick);
-		FrameClock += DeltaSeconds;
-		if (!bNoFrames && CaptureFailure.IsEmpty() && FrameClock >= FrameIntervalS && !bFramePending)
 		{
-			FrameClock = 0.f;
-			if (!AsyncCapture || AsyncCapture->Outstanding < FOsdsPreflightReadback::MaxOutstanding)
+			// After the last frame's time went to the view that drew it, and before a picture of this frame is asked for.
+			const bool bNewView = UpdateLeg(Player);
+			FrameClock += DeltaSeconds;
+			if (!bNoFrames && CaptureFailure.IsEmpty() && OsdsPreflightRules::IsPictureDue(FrameClock, FrameIntervalS, bNewView) && !bFramePending)
 			{
-				RequestFrame(Player);
-			}
-			else
-			{
-				++AsyncCapture->Dropped;
+				FrameClock = 0.f;
+				if (!AsyncCapture || AsyncCapture->Outstanding < FOsdsPreflightReadback::MaxOutstanding)
+				{
+					RequestFrame(Player);
+				}
+				else
+				{
+					++AsyncCapture->Dropped;
+				}
 			}
 		}
-		// After this frame's time and picture were taken: the next frame is the first one of a new view.
-		UpdateLeg(Player);
 		if (Stats.DriveSeconds >= DriveSeconds)
 		{
 			Player->InjectAxis(EKeys::Gamepad_RightTriggerAxis, 0.f);
@@ -1184,15 +1191,16 @@ void AOsdsPreflight::Tick(float DeltaSeconds)
 	}
 }
 
-void AOsdsPreflight::UpdateLeg(AOsdsPlayerController* Player)
+bool AOsdsPreflight::UpdateLeg(AOsdsPlayerController* Player)
 {
 	const int32 Now = OsdsPreflightRules::LegAt(Stats.Views, Stats.DriveSeconds, DriveSeconds);
 	AOsdsPlayerCameraManager* Camera = Player ? Cast<AOsdsPlayerCameraManager>(Player->PlayerCameraManager) : nullptr;
-	if (Now == Leg || !Camera) return;
+	if (Now == Leg || !Camera) return false;
 	Leg = Now;
 	Camera->SetView(Stats.Views[Leg].View);
 	UE_LOG(LogOsdsPreflight, Display, TEXT("Pre-flight: %s view from %.1f s"), *Stats.Views[Leg].Name, Stats.DriveSeconds);
 	Review.Event(FString::Printf(TEXT("view %s"), *Stats.Views[Leg].Name), Stats.DriveSeconds);
+	return true;
 }
 
 void AOsdsPreflight::SmokeShowTick(AOsdsPlayerController* Player, APawn* Pawn, float DeltaSeconds)

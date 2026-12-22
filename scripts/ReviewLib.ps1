@@ -20,6 +20,7 @@
     Test-ReviewSheet        is every item decided? which items FAIL?
     Get-PlayerModeArgs      the game arguments of a drive that shows what players see
     Get-PlayerDriveReasons  why such a drive (recorded and timed) fails
+    Get-PlayerPictureReasons  why the pictures of one such drive are not what a player sees
     Get-GaugeVerdict        the speedometer and the tachometer, each over its own samples
 #>
 
@@ -217,25 +218,40 @@ function Get-PlayerModeArgs {
 
 <#
   Why a player drive fails: the recorded drive judges the picture and the driving, the timed one (no recording) the
-  speed, for each view. -TimingLog: the timed drive's game log, which names the live answers it did not have.
+  speed, for each view. The logs are the two drives' game logs, which name the live answers each one had.
 #>
 function Get-PlayerDriveReasons {
-    param($Visual, $Timing, [string]$TimingLog = '')
+    param($Visual, $Timing, [string]$TimingLog = '', [string]$VisualLog = '')
     if (!$Visual) { 'missing-visual-receipt' }
     else {
         $Reasons = @($Visual.reasons -split ',' | Where-Object { $_ -and $_ -ne 'ok' })
         if ($Visual.result -eq 'FAIL' -and !$Reasons.Count) { 'visual-failed-without-reason' }
         $Reasons | Where-Object { $_ -notmatch $script:RecordingCost }
-        Get-PlayerViewReasons $Visual | Where-Object { $_ -match '^no-view-' } | ForEach-Object { "visual-$_" }
+        Get-PlayerPictureReasons $Visual $VisualLog | ForEach-Object { "visual-$_" }
     }
     if (!$Timing) { 'missing-timing-receipt' }
     else {
         Get-ReviewTimingReasons $Timing | ForEach-Object { "timing-$_" }
         Get-PlayerViewReasons $Timing | ForEach-Object { "timing-$_" }
     }
-    # Without its weather the sky is not the one a player sees. The other feeds are only told.
-    $Missing = @(Get-MissingLiveAnswers $TimingLog)
-    if ('weather' -in $Missing) { 'live-weather-not-saved' }
+    Get-LiveWeatherReasons $TimingLog
+}
+
+<# Why the pictures of a player drive are not what a player sees: a view that was never shown, or a sky without the live weather. #>
+function Get-PlayerPictureReasons($Receipt, [string]$Log) {
+    Get-PlayerViewReasons $Receipt | Where-Object { $_ -match '^no-view-' }
+    Get-LiveWeatherReasons $Log
+}
+
+<#
+  Without its weather the sky is not the one a player sees. The other feeds are only told. A drive that records
+  writes no 'missing' line when the weather service does not answer, so the log must say that the weather came.
+  Nothing when there is no log to read (a packaged game).
+#>
+function Get-LiveWeatherReasons([string]$Log) {
+    if (!$Log -or !(Test-Path -LiteralPath $Log)) { return }
+    if ('weather' -in @(Get-MissingLiveAnswers $Log)) { 'live-weather-not-saved' }
+    elseif (!(Select-String -LiteralPath $Log -Pattern 'LIVEANSWERS have weather ' -Quiet)) { 'live-weather-not-answered' }
 }
 
 <# The views a receipt does not have, and the ones over the limits that its reasons do not name yet. #>

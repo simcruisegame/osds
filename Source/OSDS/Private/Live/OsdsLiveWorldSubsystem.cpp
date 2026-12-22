@@ -246,8 +246,9 @@ void UOsdsLiveWorldSubsystem::Deinitialize()
 {
 	if (bEnabled && LiveSet.Mode != OsdsLiveSaved::EMode::Off)
 	{
-		UE_LOG(LogOsdsLive, Display, TEXT("LIVEANSWERS done: %d used, %d new, missing %s"), SavedUsed, SavedNew,
-			SavedMissing.IsEmpty() ? TEXT("none") : *FString::Join(SavedMissing, TEXT("+")));
+		UE_LOG(LogOsdsLive, Display, TEXT("LIVEANSWERS done: %d used, %d new, missing %s, answered %s"), SavedUsed, SavedNew,
+			SavedMissing.IsEmpty() ? TEXT("none") : *FString::Join(SavedMissing, TEXT("+")),
+			SavedHave.IsEmpty() ? TEXT("none") : *FString::Join(SavedHave, TEXT("+")));
 	}
 	for (const FHttpRequestPtr& Request : Requests)
 	{
@@ -950,6 +951,13 @@ void UOsdsLiveWorldSubsystem::ApplyFeed(EFeed Feed, FParsedFeed& P, const FDateT
 	}
 	State.LastOkUtc = ReceivedUtc;
 	State.LastError.Reset();
+	if (LiveSet.Mode != OsdsLiveSaved::EMode::Off)
+	{
+		// The scripts look for this line: a feed without it never answered (ReviewLib.ps1, Get-LiveWeatherReasons).
+		bool bSeen = false;
+		SavedHave.Add(FString(FeedName(Feed)), &bSeen);
+		if (!bSeen) UE_LOG(LogOsdsLive, Display, TEXT("LIVEANSWERS have %s after %.1f s"), FeedName(Feed), Clock);
+	}
 	if (!bFromCache)
 	{
 		State.Failures = 0;

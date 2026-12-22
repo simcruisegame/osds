@@ -463,7 +463,8 @@ try {
     $Threw = $false; try { Get-PlayerModeArgs -Set '..\x' } catch { $Threw = $true }
     Assert-That $Threw 'a set name cannot leave the folder'
     $AnswerLog = Join-Path $env:LOCALAPPDATA 'game.log'
-    'LogOsdsLive: Display: LIVEANSWERS missing air at 1.00000,2.00000', 'LogOsdsLive: Display: LIVEANSWERS done: 7 used, 0 new, missing air' | Set-Content $AnswerLog
+    'LogOsdsLive: Display: LIVEANSWERS missing air at 1.00000,2.00000', 'LogOsdsLive: Display: LIVEANSWERS done: 7 used, 0 new, missing air',
+        'LogOsdsLive: Display: LIVEANSWERS have weather after 1.2 s' | Set-Content $AnswerLog
     Assert-That (((Get-MissingLiveAnswers $AnswerLog) -join ',') -eq 'air') 'a missing live answer is read from the log'
     function New-Views([double]$Far, [double]$High, [int]$Seat = 300) { return @(
             [pscustomobject]@{ name = 'far'; timed_frames = 600; frame_p95_ms = $Far; hitches_over_100ms = 0 }
@@ -481,14 +482,26 @@ try {
     $Timed.views = New-Views 28 31; $Seen.reasons += ',road-gaps-1'
     'LogOsdsLive: Display: LIVEANSWERS missing weather at 1.00000,2.00000' | Set-Content $AnswerLog
     Assert-That (((Get-PlayerDriveReasons -Visual $Seen -Timing $Timed -TimingLog $AnswerLog) -join ',') -eq 'road-gaps-1,live-weather-not-saved') 'road faults and a sky that was not saved still fail it'
+    # The recorded drive whose weather service did not answer: no 'missing' line, and no 'have' line either.
+    'LogOsdsLive: Display: Live weather: no connection', 'LogOsdsLive: Display: LIVEANSWERS have air after 2.0 s' | Set-Content $AnswerLog
+    Assert-That (((Get-PlayerPictureReasons $Seen $AnswerLog) -join ',') -eq 'live-weather-not-answered') 'pictures under a default sky are not what a player sees'
+    $Seen.reasons = 'ok'; $Seen.result = 'PASS'
+    Assert-That (((Get-PlayerDriveReasons -Visual $Seen -Timing $Timed -VisualLog $AnswerLog) -join ',') -eq 'visual-live-weather-not-answered') 'and fail the recorded drive of a pre-flight'
+    'LogOsdsLive: Display: LIVEANSWERS have weather after 1.2 s' | Set-Content $AnswerLog
+    Assert-That (@(Get-PlayerPictureReasons $Seen $AnswerLog).Count -eq 0) 'live weather that came, new or saved, is right'
+    $Seen.views = @($Seen.views | Select-Object -First 2)
+    Assert-That (((Get-PlayerPictureReasons $Seen $AnswerLog) -join ',') -eq 'no-view-seat') 'a view that was never shown is named'
+    Assert-That (@(Get-LiveWeatherReasons (Join-Path $env:LOCALAPPDATA 'no.log')).Count -eq 0) 'a packaged game without a log is not called wrong'
     Assert-That ((Get-PlayerViewText $Timed) -eq 'far 28 ms / 0, high 31 ms / 0, seat 25 ms / 0') 'the report shows each view'
 } finally {
     Remove-Item $env:LOCALAPPDATA -Recurse -Force -ErrorAction SilentlyContinue
     $env:LOCALAPPDATA = $LocalWas
 }
 foreach ($Text in $Pre, $Launch) {
+    Assert-That ($Text -match '\$PlayerMode[^\r\n]+\$Seconds -lt 25[^\r\n]+exit 2') 'player mode asks for 25 seconds or more'
     Assert-That ($Text -match 'if \(-not \$PlayerMode\) \{[^}]*''-OsdsNoNeural''' -and $Text -match 'Get-PlayerModeArgs -Record') 'player mode keeps the sharpened ground and records the live answers'
 }
+Assert-That ($Pre -match '-VisualLog \(Join-Path \$Out' -and $Launch -match 'Get-PlayerPictureReasons \$Receipt \$Log') 'both scripts check the sky of the recorded drive'
 Assert-That ($Pre -match '\$TimingArgs[^\r\n]+Get-PlayerModeArgs -Set \$LiveSet') 'the timed drive never reads a live service'
 
 # A crashed test run is never a pass.

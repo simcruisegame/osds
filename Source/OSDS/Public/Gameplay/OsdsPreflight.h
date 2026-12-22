@@ -238,6 +238,11 @@ namespace OsdsPreflightRules
 	OSDS_API TArray<FOsdsViewLeg> PlayerViews();
 	/** The leg of the drive at a time, INDEX_NONE with no legs. */
 	OSDS_API int32 LegAt(const TArray<FOsdsViewLeg>& Views, float DriveS, float DriveLengthS);
+	/**
+	 * Is a picture due on this tick? Not on one that changed the view: that frame is drawn from the new view, while
+	 * the camera's place and the sky rays the robot can read are still the old view's. The next tick takes it.
+	 */
+	OSDS_API bool IsPictureDue(float SinceLastS, float EveryS, bool bNewView);
 
 	/** Empty when the run passes, else the reasons (comma-separated). */
 	OSDS_API FString Judge(const FOsdsPreflightStats& Stats);
@@ -335,7 +340,8 @@ private:
 	void StoreFrame(int32 Width, int32 Height, const TArray<FColor>& Pixels,
 		const TArray<FVector2D>& Sky, const FRotator& Rotation, FOsdsReviewRecorder::FShot Shot, int32 FrameLeg);
 	/** -OsdsPlayerViews: puts the camera in the view of this part of the drive. */
-	void UpdateLeg(AOsdsPlayerController* Player);
+	/** True when it changed the view: this frame is the first one drawn from it. */
+	bool UpdateLeg(AOsdsPlayerController* Player);
 	void StartReadback();
 	void PollReadback();
 	void StopReadback(const FString& Failure);

@@ -199,6 +199,29 @@ bool FOsdsPreflightViewsTest::RunTest(const FString& Parameters)
 
 	S.Views[2].TimedFrames = 12;
 	TestTrue(TEXT("a view with too few frames is not called fast"), Judge(S).Contains(TEXT("view-seat-timed-only-12-frames")));
+
+	// Each picture is taken with the camera of the view that draws it, however the frames fall on the changes. The
+	// camera moves after the tick, so on a tick the robot still reads where it was on the one before.
+	int32 OnChange = 0;
+	for (const float Fps : { 24.f, 30.f, 37.f, 45.f, 60.f })
+	{
+		int32 Now = LegAt(S.Views, 0.f, 60.f), Pictures = 0, Wrong = 0;
+		float Clock = 0.f;
+		for (int32 I = 1; I < 60 * Fps; ++I)
+		{
+			const int32 CameraLeg = Now;
+			Now = LegAt(S.Views, I / Fps, 60.f);
+			Clock += 1.f / Fps;
+			OnChange += Now != CameraLeg && IsPictureDue(Clock, 0.1f, false) ? 1 : 0;
+			if (!IsPictureDue(Clock, 0.1f, Now != CameraLeg)) continue;
+			Clock = 0.f;
+			++Pictures;
+			Wrong += Now != CameraLeg ? 1 : 0;
+		}
+		TestEqual(FString::Printf(TEXT("no picture with the old view's camera at %.0f frames a second"), Fps), Wrong, 0);
+		TestTrue(TEXT("and the pictures go on"), Pictures > 400);
+	}
+	TestTrue(TEXT("a change did fall on a tick with a picture due"), OnChange > 0);
 	return true;
 }
 
@@ -218,6 +241,9 @@ bool FOsdsPreflightFrameWiringTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("the result is filled from the recorder"), Source.Contains(TEXT("FrameTimes.Fill(Stats)")));
 	TestFalse(TEXT("frames a screenshot touched are not left out of the timing"), Source.Contains(TEXT("CaptureSkip")));
 	TestTrue(TEXT("the json carries the game-thread p95"), Source.Contains(TEXT("game_p95_ms")));
+	// Issue #285: time to the old view, then the new view, then the picture.
+	const int32 TimeAt = Source.Find(TEXT("FrameTimes.Record(")), ViewAt = Source.Find(TEXT("bNewView = UpdateLeg(Player)")), PictureAt = Source.Find(TEXT("RequestFrame(Player)"));
+	TestTrue(TEXT("the view changes after the frame's time is recorded and before a picture is asked for"), TimeAt != INDEX_NONE && ViewAt > TimeAt && PictureAt > ViewAt);
 	return true;
 }
 

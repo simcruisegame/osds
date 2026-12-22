@@ -101,6 +101,8 @@ private:
 	int32 SavedUsed = 0;
 	int32 SavedNew = 0;
 	TSet<FString> SavedMissing;
+	/** The feeds that have answered, from a file or a service. */
+	TSet<FString> SavedHave;
 	/** Reads the saved answer for the place on a worker and applies it as if it had just arrived. False when there is none. */
 	bool UseSaved(EFeed Feed);
 

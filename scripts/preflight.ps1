@@ -311,7 +311,7 @@ foreach ($Road in $Roads) {
             }
             if ($PlayerMode) {
                 $TimingLog = Join-Path $TimingDir 'game.log'
-                $Reasons += @(Get-PlayerDriveReasons -Visual $Stats -Timing $Timing.Stats -TimingLog $TimingLog | Where-Object { $_ -notin $Reasons })
+                $Reasons += @(Get-PlayerDriveReasons -Visual $Stats -Timing $Timing.Stats -TimingLog $TimingLog -VisualLog (Join-Path $Out 'game.log') | Where-Object { $_ -notin $Reasons })
                 Write-Host "  Views (p95 / over 100 ms): $(Get-PlayerViewText $Timing.Stats)"
                 $NoAnswer = @(Get-MissingLiveAnswers $TimingLog)
                 if ($NoAnswer.Count) { Write-Host "  No saved live answer for: $($NoAnswer -join ', ')" }
