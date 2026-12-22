@@ -39,6 +39,7 @@
 #include "Gameplay/OsdsRoutePlanner.h"
 #include "Gameplay/OsdsRouteSubsystem.h"
 #include "Gameplay/OsdsVersionCheck.h"
+#include "Gameplay/OsdsInputTape.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
