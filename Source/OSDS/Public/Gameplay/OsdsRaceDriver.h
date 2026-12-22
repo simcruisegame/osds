@@ -43,6 +43,8 @@ struct OSDS_API FOsdsRaceDriverView
 	double LeaderSpeedMps = 0.0;
 	/** Share of the car's drag left in another car's wake (1 clean air): a straight then goes faster than the plan. */
 	double DragShare = 1.0;
+	/** Share of the car's downforce left there (the less of its two axles'): a car with wings must slow for a fast corner. */
+	double DownforceShare = 1.0;
 	/** Racing (not behind the pace car): the driver closes right up where nothing ahead needs the brakes. */
 	bool bMayDraft = false;
 };

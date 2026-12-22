@@ -61,7 +61,9 @@ double FOsdsRaceDriver::TractionThrottle(const FOsdsLineCar& Car, double GripSha
 {
 	// About 0.6 of the weight is on the driven rear tyres on the power, and the first gears' push is about the wheel
 	// power at 35 m/s (the Formula car: 18 kN; estimates). Never under 0.15: that much only holds the speed.
-	const double HoldN = 0.6 * Car.GripG * GripShare * Car.MassKg * G * FMath::Sqrt(FMath::Max(1.0 - Lateral * Lateral, 0.0));
+	// With the car's own data, the driven tyres' own push at this speed, with the downforce on them.
+	const double PushN = Car.Grip.IsValid() ? Car.GoHold(SpeedMps, G) * Car.MassKg : 0.6 * Car.GripG * Car.MassKg * G;
+	const double HoldN = PushN * GripShare * FMath::Sqrt(FMath::Max(1.0 - Lateral * Lateral, 0.0));
 	return FMath::Clamp(HoldN * FMath::Max(SpeedMps, 35.0) / FMath::Max(Car.WheelPowerW, 1.0), 0.15, 1.0);
 }
 
@@ -136,13 +138,28 @@ FOsdsRaceDriverControls FOsdsRaceDriver::Drive(const FOsdsRaceDriverView& View, 
 		const double Gr = Grades && Grades->IsValidIndex(i) ? (*Grades)[i] : TNumericLimits<double>::Max();
 		return (Gr == TNumericLimits<double>::Max() || FMath::IsNaN(Gr)) ? View.GradeRad : Gr;
 	};
-	const double LatG = FMath::Max(Car.GripG * Skill.GripShare, 0.3) * G;
+	// The car as this driver uses it (its corners), and the brakes as this driver uses them.
+	FOsdsLineCar Mine = Car;
+	Mine.GripG = FMath::Max(Car.GripG * Skill.GripShare, 0.3);
+	const double Air = FMath::Clamp(View.DownforceShare, 0.2, 1.0);
+	auto BrakeAt = [&](int32 i, double Mps)
+	{
+		return Car.Grip.IsValid() ? FMath::Max(Skill.BrakeShare * Car.StopHold(Mps * FMath::Sqrt(Air), L.NormalAccel(i, Mps)), 0.3 * G) : Brake * L.NormalAccel(i, Mps) / G;
+	};
 	// In a tow the same power holds a higher speed (drag power goes with its cube): where the plan is set by the
 	// engine and not by a corner, the driver keeps the throttle down past it. No tow helps in a corner.
 	const double TowGain = FMath::Pow(FMath::Clamp(View.DragShare, 0.5, 1.0), -1.0 / 3.0);
 	auto Towed = [&](int32 i, double PlanMps)
 	{
-		return PlanMps * FMath::Lerp(TowGain, 1.0, FMath::Clamp((L.GripUse(LatG / G, i, PlanMps * TowGain) - 0.5) / 0.35, 0.0, 1.0));
+		const double InCorner = FMath::Clamp((L.GripUse(Mine, i, PlanMps * TowGain) - 0.5) / 0.35, 0.0, 1.0);
+		// In the wake the wings hold less: the corner's speed goes with the root of what the tyres still hold.
+		double Wake = 1.0;
+		if (Air < 1.0 && InCorner > 0.0 && Car.Grip.IsValid())
+		{
+			const double N = L.NormalAccel(i, PlanMps);
+			Wake = FMath::Sqrt(FMath::Clamp(Car.SideHold(PlanMps * FMath::Sqrt(Air), N) / FMath::Max(Car.SideHold(PlanMps, N), 1.0e-3), 0.5, 1.0));
+		}
+		return PlanMps * FMath::Lerp(TowGain, Wake, InCorner);
 	};
 	double Want = Towed(At, Plan[At]);
 	const double PlanHere = Want;
@@ -154,9 +171,9 @@ FOsdsRaceDriverControls FOsdsRaceDriver::Drive(const FOsdsRaceDriverView& View, 
 		const int32 j = L.Wrap(At + k);
 		const double D = L.Ahead(S, L.S[j]);
 		// Inside the friction circle, as the plan brakes: what the corner there leaves of the driver's grip.
-		const double Used = L.GripUse(LatG / G, j, Plan[j]);
+		const double Used = L.GripUse(Mine, j, Plan[j]);
 		// On a banking the tyres carry more than the car's weight: the brakes have that much more.
-		const double Decel = FMath::Max(Brake * L.NormalAccel(j, Plan[j]) / G * FMath::Sqrt(1.0 - Used * Used) + G * FMath::Sin(GradeAt(j)), 0.05 * G);
+		const double Decel = FMath::Max(BrakeAt(j, Plan[j]) * FMath::Sqrt(1.0 - Used * Used) + G * FMath::Sin(GradeAt(j)), 0.05 * G);
 		Energy += 2.0 * Decel * FMath::Max(D - LastD, 0.0);
 		LastD = D;
 		const double There = Towed(j, Plan[j]);
@@ -180,7 +197,7 @@ FOsdsRaceDriverControls FOsdsRaceDriver::Drive(const FOsdsRaceDriverView& View, 
 	const double Err = Want - V;
 	// How much of the tyres the corner takes now (0 straight, 1 at the driver's own limit): the rest is
 	// what the throttle and the brakes may use (the friction circle).
-	const double Lateral = L.GripUse(LatG / G, At, V);
+	const double Lateral = L.GripUse(Mine, At, V, Air);
 	// In a slide (the rear out past about 4 degrees): ease the throttle and let the brakes go, so the
 	// tyres can grip again, as a driver does while catching it.
 	const double Calm = 1.0 - FMath::Clamp((SlipDeg - 4.0) / 6.0, 0.0, 1.0);
@@ -189,7 +206,9 @@ FOsdsRaceDriverControls FOsdsRaceDriver::Drive(const FOsdsRaceDriverView& View, 
 		// On the power: firmly when well under, gently near the target; held back while still turning hard.
 		// While turning, no more than the driven tyres still hold: the Formula car's first gear gives about three times
 		// that, and its drivers spun in COTA's first hairpin and blocked it (2026-12-20). In a full slide, none at all.
-		const double Cap = FMath::Min(FMath::Lerp(1.0, Skill.ExitThrottle, Lateral), FMath::Lerp(1.0, TractionThrottle(Car, Skill.GripShare, V, Lateral), FMath::SmoothStep(0.1, 0.3, Lateral))) * Calm;
+		// With the car's own data that holds on a straight too: a car without traction control spins its wheels there as well.
+		const double Held = Car.Grip.IsValid() ? 1.0 : FMath::SmoothStep(0.1, 0.3, Lateral);
+		const double Cap = FMath::Min(FMath::Lerp(1.0, Skill.ExitThrottle, Lateral), FMath::Lerp(1.0, TractionThrottle(Car, Skill.GripShare, V, Lateral), Held)) * Calm;
 		Out.Throttle = static_cast<float>(FMath::Clamp(0.25 + 0.35 * Err, 0.0, Cap));
 	}
 	else
@@ -203,12 +222,15 @@ FOsdsRaceDriverControls FOsdsRaceDriver::Drive(const FOsdsRaceDriverView& View, 
 		// under the plan.
 		const int32 Soon = L.Wrap(At + FMath::CeilToInt(FMath::Max(3.0, 0.5 * V) / FOsdsRacingLine::StepM));
 		const bool bBrakeZone = Plan[Soon] < Want - 0.2 || Want < PlanHere - 0.5;
-		const double PlanLateral = L.GripUse(LatG / G, At, Want);
+		const double PlanLateral = L.GripUse(Mine, At, Want, Air);
 		const double Pedal = bBrakeZone ? Skill.BrakeShare * FMath::Sqrt(1.0 - PlanLateral * PlanLateral) * FMath::SmoothStep(0.0, 0.6, -Err) + 0.25 * FMath::Max(-Err - 0.6, 0.0)
 			: (Err < -0.6 ? -Err / 4.0 : 0.0);
-		const double CarLateral = L.GripUse(FMath::Max(Car.GripG, 0.3), At, V);
+		const double CarLateral = Car.Grip.IsValid() ? L.GripUse(Car, At, V, Air) : L.GripUse(FMath::Max(Car.GripG, 0.3), At, V);
 		const double Cap = FMath::Max(FMath::Sqrt(1.0 - CarLateral * CarLateral), 0.35) * Calm;
-		Out.Brake = static_cast<float>(FMath::Clamp(Pedal, 0.0, Cap));
+		// The pedal is a share of the brakes' torque, the braking above a share of what the tyres hold now: a race car's
+		// brakes can lock its wheels at low speed, and at high speed, with the wings' load, they cannot.
+		const double PerPedal = Car.Grip.IsValid() && Car.PedalG > 0.0 ? Car.StopHold(V * FMath::Sqrt(Air), L.NormalAccel(At, V)) / (Car.PedalG * G) : 1.0;
+		Out.Brake = static_cast<float>(FMath::Clamp(FMath::Clamp(Pedal, 0.0, Cap) * PerPedal, 0.0, 1.0));
 	}
 	return Out;
 }

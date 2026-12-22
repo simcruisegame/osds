@@ -7,6 +7,26 @@
 struct FOsdsCarDefinition;
 struct FOsdsTrack;
 
+/**
+ * What a car's four tyres hold, worked out from its data file: the side, braking and driving push at a set of speeds
+ * (the downforce at each axle, with its ride height) and of loads from the road (1 on a flat one, more in a banking).
+ * Each axle's two tyres are taken at the load that moves across or along the car, with the tyre model's own peak force
+ * (OsdsDynamics::GetTmeasyCurves), so the grip falls with load as the driven car's does. Each table is relative to its
+ * first speed at a load of 1: FOsdsLineCar::GripG and BrakeG carry the size, and a driver's skill or the rain scales those.
+ */
+struct OSDS_API FOsdsLineGrip
+{
+	static constexpr int32 Speeds = 12, Loads = 10;
+	/** 10 m/s between speeds, from rest. */
+	static constexpr double SpeedStepMps = 10.0;
+	double Side[Speeds][Loads] = {};
+	double Stop[Speeds][Loads] = {};
+	double Go[Speeds][Loads] = {};
+
+	/** A table's value at speed V (m/s) and road load LoadG (g): between its points, held at its ends. */
+	static double At(const double (&Table)[Speeds][Loads], double V, double LoadG);
+};
+
 /** What a car can do, for the line's speed plan: grip, brakes, power and drag (SI units). */
 struct OSDS_API FOsdsLineCar
 {
@@ -22,9 +42,23 @@ struct OSDS_API FOsdsLineCar
 	/** Cd times frontal area (m^2). */
 	double DragAreaM2 = 0.65;
 	double TopSpeedMps = 55.0;
+	/** The braking of a full pedal with no wheel locked (g): the brakes' own torque. 0: a full pedal gives BrakeG. */
+	double PedalG = 0.0;
+	/** The grip with speed and load, from the car's data; null: GripG and BrakeG times the load, at any speed. */
+	TSharedPtr<const FOsdsLineGrip> Grip;
 
-	/** From a car's data: mass, drag, peak engine power less driveline loss, and its tyres' friction. */
+	/**
+	 * From a car's data. With osds.Race.CarDataPlan 1 (a car with the TMeasy tyre model): its tyres, downforce, brakes,
+	 * driveline, start fuel and gearing. Else: mass, drag, peak engine power less driveline loss, and its tyres' friction.
+	 */
 	static FOsdsLineCar FromCar(const FOsdsCarDefinition& Car);
+
+	/** The most the tyres hold sideways (m/s^2) at speed V, pressed on the road by NormalMps2 (FOsdsRacingLine::NormalAccel). */
+	double SideHold(double V, double NormalMps2) const;
+	/** The most the brakes and the tyres give, straight (m/s^2). */
+	double StopHold(double V, double NormalMps2) const;
+	/** The most the driven tyres push, straight (m/s^2). */
+	double GoHold(double V, double NormalMps2) const;
 
 	/** The same car on a wet track: grip and brakes less the asphalt's wet loss (0.3, as AOsdsWorldTile gives the tyres) times WetShare 0..1. */
 	FOsdsLineCar InRain(double WetShare) const
@@ -53,8 +87,9 @@ struct OSDS_API FOsdsLineSurface
 	/**
 	 * A banked oval's surface from the track data (data/tracks/tracks.json: the published or measured
 	 * banking round the loop; data/tracks/surfaces.json: the centre heights from USGS 3DEP), about the
-	 * track's start. False for a track with no banking in the data (the road courses): their slopes are
-	 * known only where the ground is loaded, so their lines stay flat.
+	 * track's start. A road course: the surveyed crossfall round it (cross_profile, USGS 3DEP; with
+	 * osds.Race.CarDataPlan 1), its heights not known: they are only where the ground is loaded. False for a
+	 * track with neither.
 	 */
 	static bool ForTrack(const FOsdsTrack& Track, FOsdsLineSurface& Out);
 };
@@ -123,8 +158,13 @@ struct OSDS_API FOsdsRacingLine
 	double NormalAccel(int32 I, double V) const;
 	/** The share (0 to 1) of a car's grip (GripG, its friction in g) the corner at point I takes at speed V: v^2 k / (mu g) on a flat road. */
 	double GripUse(double GripG, int32 I, double V) const;
+	/** The same for a car, with its downforce at that speed; DownforceShare: what another car's wake leaves of it. */
+	double GripUse(const FOsdsLineCar& Car, int32 I, double V, double DownforceShare = 1.0) const;
 	/** The fastest a car of this grip holds the curve at point I (m/s; very large on a straight or where the banking alone holds it). */
 	double GripLimitSpeed(double GripG, int32 I) const;
+
+	/** The same for a car, with its downforce: no more than MaxMps. */
+	double GripLimitSpeed(const FOsdsLineCar& Car, int32 I, double MaxMps) const;
 
 	/** The speed plan alone, for the current Line (Kappa set): used by Build and by a race car's own skill. */
 	void PlanSpeed(const FOsdsLineCar& Car, TArray<double>& OutSpeed) const;

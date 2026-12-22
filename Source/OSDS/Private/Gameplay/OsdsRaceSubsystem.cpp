@@ -1720,6 +1720,7 @@ void UOsdsRaceSubsystem::DriveRacer(FRacer& R, float Dt)
 	View.LeaderGapM = bFormation && GapM >= 3.0 ? -1.0 : GapM;
 	View.LeaderSpeedMps = LeaderMps;
 	View.DragShare = R.Air.Drag;
+	View.DownforceShare = FMath::Min(R.Air.Front, R.Air.Rear);
 	View.bMayDraft = bMayPass && !R.bPace;
 	const FOsdsRaceDriverControls Out = R.Driver.Drive(View, Dt);
 	FOsdsVehicleControls C;
