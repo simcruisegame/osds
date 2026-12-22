@@ -134,7 +134,7 @@ Review launches turn dynamic resolution off (console priority), so the 3D pictur
 
 Each team report has the same four sections:
 
-1. **Verdict**: PASS, FAIL or NOT RUN.
+1. **Verdict**: PASS, FAIL or NOT RUN. The cockpit verdict and the summary add "gauges NOT JUDGED at <place>" when a dial had fewer than 30 samples there: read the cluster crops, it is not a pass. A dial the car does not have (the 1965 Mustang has no tachometer) is N/A and does not count.
 2. **Findings**: a table; each row has the severity, place, car, time, evidence path and what is wrong.
 3. **Frames to look at**: the frames the team must open.
 4. **Numbers vs limits**: a table of measure, value, limit and result.

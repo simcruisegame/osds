@@ -168,6 +168,8 @@ function Write-ReleaseReports {
     $Invalid = @()
     # Runs whose GPU was not shown to be at full power: name -> the power line. Their frame times compare with nothing.
     $NotFull = [ordered]@{}
+    # Places where a dial had too few samples to judge: no fault found, but the gauges are not a pass there.
+    $NotJudged = @()
     function Add-Finding($Team, $Sev, $Row, $Time, $Evidence, $What) {
         $Findings[$Team] += [pscustomobject]@{ Sev = $Sev; Place = $Row.Plan.Name; Car = $Row.Plan.Car; Time = $Time; Evidence = $Evidence; What = $What }
     }
@@ -280,6 +282,7 @@ function Write-ReleaseReports {
                 $Dials = Get-GaugeVerdict $G
                 $Numbers['cockpit'] += "| $Rel ($($R.Plan.Car)) | gauges against the true values | $($Dials.Text) | 5 % of each dial's samples | $($Dials.Verdict) |"
                 if ($Dials.Verdict -eq 'FAIL') { $Ran['cockpit'] = $true; Add-Finding 'cockpit' 'P2' $R '-' "$Rel\review\crops\" "gauges off the true value: $($Dials.Text)" }
+                elseif ($Dials.Verdict -eq 'TODO') { $NotJudged += $Rel }
             }
         }
         if ($Ck) {
@@ -297,7 +300,7 @@ function Write-ReleaseReports {
         # The summary's verdict comes from the findings: a FAIL that no rule above names (a new reason) still needs one.
         $FoundAfter = ($Findings.Values | ForEach-Object { $_.Count } | Measure-Object -Sum).Sum
         if ($Verdict -eq 'FAIL' -and $FoundAfter -eq $FoundBefore) { Add-Finding 'release' 'P1' $R '-' "$Rel\game.log" "the drive judge says $($Pre.result): $($Pre.reasons)" }
-        $Table += "| $($R.Plan.Name) | $($R.Plan.Car) | $Verdict$(if (-not $Valid) { ' (NOT VALID FOR SIGN-OFF)' }) | $(if ($Pre) { $Pre.reasons } else { 'no result' }) | $(if ($Ck) { $Ck.result } else { '-' }) | $(if ($View) { $View.Matches[0].Groups[1].Value } else { '-' }) | $(if ($Pre) { $Pre.frame_p95_ms } else { '-' })$(if ($NotFull.Contains($Rel)) { ' (NOT COMPARABLE)' }) | $($R.Minutes) | $(if ($Visible) { 'windowed (visible)' } else { 'off screen' })$(if ($Disturb.Count) { ', DISTURBED' }) | [review]($Rel/review.md) |"
+        $Table += "| $($R.Plan.Name) | $($R.Plan.Car) | $Verdict$(if (-not $Valid) { ' (NOT VALID FOR SIGN-OFF)' }) | $(if ($Pre) { $Pre.reasons } else { 'no result' }) | $(if ($Ck) { $Ck.result } else { '-' })$(if ($Rel -in $NotJudged) { ', gauges NOT JUDGED' }) | $(if ($View) { $View.Matches[0].Groups[1].Value } else { '-' }) | $(if ($Pre) { $Pre.frame_p95_ms } else { '-' })$(if ($NotFull.Contains($Rel)) { ' (NOT COMPARABLE)' }) | $($R.Minutes) | $(if ($Visible) { 'windowed (visible)' } else { 'off screen' })$(if ($Disturb.Count) { ', DISTURBED' }) | [review]($Rel/review.md) |"
     }
     # Findings a step of the run made itself (the package text check): {Team; Sev; Place; Car; Time; Evidence; What}.
     foreach ($X in $ExtraFindings) { $Findings[$X.Team] += [pscustomobject]@{ Sev = $X.Sev; Place = $X.Place; Car = $X.Car; Time = $X.Time; Evidence = $X.Evidence; What = $X.What }; $Ran[$X.Team] = $true }
@@ -321,11 +324,12 @@ function Write-ReleaseReports {
             if ($_ -match 'frame|p95' -and $_ -notmatch ', NOT COMPARABLE' -and $_ -match '^\| (.+?)(?: \([^)|]*\))? \|' -and $NotFull.Contains($Matches[1])) { $_ -replace '\| ((?:ok|FAIL|info)[^|]*) \|$', '| $1, NOT COMPARABLE |' } else { $_ } })
     }
     $Overall = 'PASS'
+    $GaugeNote = if ($NotJudged.Count) { "gauges NOT JUDGED at $($NotJudged -join ', ')" } else { '' }
     foreach ($T in $script:Teams.Keys) {
         $F = @($Findings[$T] | Sort-Object Sev)
         $V = if (-not $Ran[$T]) { 'NOT RUN' } elseif ($F.Count) { 'FAIL' } else { 'PASS' }
         if ($V -eq 'FAIL') { $Overall = 'FAIL' }
-        $Md = @("# $($script:Teams[$T])", '', "Release test $(Split-Path -Leaf $RunDir), commit $Commit, seed $Seed.", '', '## Verdict', '', $V, '', '## Findings', '')
+        $Md = @("# $($script:Teams[$T])", '', "Release test $(Split-Path -Leaf $RunDir), commit $Commit, seed $Seed.", '', '## Verdict', '', "$V$(if ($T -eq 'cockpit' -and $GaugeNote) { " ($GaugeNote`: too few samples of a dial, read the cluster crops)" })", '', '## Findings', '')
         if ($F.Count) {
             $Md += @('| Severity | Place | Car | Time | Evidence | What is wrong |', '|---|---|---|---|---|---|')
             foreach ($X in $F) { $Md += "| $($X.Sev) | $($X.Place) | $($X.Car) | $($X.Time) | $($X.Evidence) | $(([string]$X.What) -replace '\|', '/') |" }
@@ -338,7 +342,7 @@ function Write-ReleaseReports {
         $Md | Set-Content -Encoding utf8 (Join-Path $RunDir "teams\$T.md")
     }
     if ($Invalid.Count) { $Overall = 'FAIL' }
-    $Sum = @("# Release test $(Split-Path -Leaf $RunDir)", '', "Commit $Commit, seed $Seed, $($Rows.Count) places, $Minutes min. Verdict: **$Overall**$(if ($Invalid.Count) { " (NOT VALID FOR SIGN-OFF: $($Invalid -join ', '))" }).", '',
+    $Sum = @("# Release test $(Split-Path -Leaf $RunDir)", '', "Commit $Commit, seed $Seed, $($Rows.Count) places, $Minutes min. Verdict: **$Overall**$(if ($Invalid.Count) { " (NOT VALID FOR SIGN-OFF: $($Invalid -join ', '))" })$(if ($GaugeNote) { " ($GaugeNote)" }).", '',
         '| Place | Car | Verdict | Drive judge | Cockpit | View | Frame p95 (ms) | Minutes | Display | Review |', '|---|---|---|---|---|---|---|---|---|---|') + $Table
     $Sum += @('', "Load on the PC (load.csv): $(if (-not $Load) { 'not recorded' } elseif ($Load.Quiet) { "quiet ($($Load.Samples) samples, other GPU mean $($Load.MeanOtherGpu) %)" } else { "**NOT QUIET**: other lanes $(if ($Load.Lanes) { $Load.Lanes } else { '-' }); processes $($Load.OtherProcesses), other GPU mean $($Load.MeanOtherGpu) % (max $($Load.MaxOtherGpu) %). The frame times are not valid for sign-off." })")
     $Launches = $Rows.Count + @($Cases | Where-Object { $_.Ran }).Count
@@ -347,7 +351,7 @@ function Write-ReleaseReports {
     $Sum += @('', '## Teams', '')
     foreach ($T in $script:Teams.Keys) {
         $C = @($Findings[$T]).Count
-        $Sum += "- [$($script:Teams[$T])](teams/$T.md): $(if (-not $Ran[$T]) { 'NOT RUN' } elseif ($C) { "FAIL, $C findings" } else { 'PASS' })"
+        $Sum += "- [$($script:Teams[$T])](teams/$T.md): $(if (-not $Ran[$T]) { 'NOT RUN' } elseif ($C) { "FAIL, $C findings" } else { 'PASS' })$(if ($T -eq 'cockpit' -and $GaugeNote) { ", $GaugeNote" })"
     }
     $Sum += @('', '## Test cases', '')
     foreach ($C in $Cases) { $Sum += "- $($C.Def.Name): $(if ($C.Ran) { "ran in $($C.Minutes) min, see the team reports" } else { "NOT RUN ($($C.Reason))" })" }

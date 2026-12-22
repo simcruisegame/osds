@@ -5,6 +5,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Gameplay/OsdsReview.h"
+#include "Presentation/OsdsPresentationProfile.h"
 
 namespace OsdsReviewTest
 {
@@ -41,6 +42,27 @@ bool FOsdsReviewRulesTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("the lag left at a steady rate is not a wrong needle"), OsdsReviewRules::RpmGaugeIsWrong(6000.0 - 0.04 * OsdsReviewRules::MaxSteadyRpmRate, 6000.0));
 	TestFalse(TEXT("140 rpm off at idle is inside the floor"), OsdsReviewRules::RpmGaugeIsWrong(940.0, 800.0));
 	TestTrue(TEXT("400 rpm off at 6000 is wrong"), OsdsReviewRules::RpmGaugeIsWrong(5600.0, 6000.0));
+	return true;
+}
+
+/** Which instruments a car has, from its data: a missing tachometer is not one that was never checked. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsReviewInstrumentsTest, "OSDS.Gameplay.Review.Instruments", OsdsReviewTest::Flags)
+bool FOsdsReviewInstrumentsTest::RunTest(const FString& Parameters)
+{
+	const auto Check = [this](const TCHAR* Car, bool bSpeed, bool bRpm)
+	{
+		FOsdsCarPresentationProfile Profile;
+		FString Error;
+		const bool bLoaded = OsdsPresentationProfiles::Load(Car, Profile, Error);
+		if (!TestTrue(FString::Printf(TEXT("%s loads: %s"), Car, *Error), bLoaded)) return;
+		TestEqual(FString::Printf(TEXT("%s has a speedometer"), Car), OsdsReviewRules::HasSpeedometer(Profile), bSpeed);
+		TestEqual(FString::Printf(TEXT("%s has a tachometer"), Car), OsdsReviewRules::HasTachometer(Profile), bRpm);
+	};
+	Check(TEXT("nb1999"), true, true);
+	Check(TEXT("mustang65"), true, false);
+	// The speed is on its small screen, the tachometer is a dial.
+	Check(TEXT("porsche992"), true, true);
+	Check(TEXT("stockcar"), false, true);
 	return true;
 }
 
