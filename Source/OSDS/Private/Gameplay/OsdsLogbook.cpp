@@ -12,6 +12,7 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
+#include "World/OsdsTracks.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsLogbook, Log, All);
 
@@ -199,6 +200,8 @@ bool FOsdsLogbook::FromJson(const FString& Json)
 			(*O)->TryGetStringField(TEXT("date"), T.Date);
 			T.DistanceM = Amount(**O, TEXT("distance_m"));
 			T.TimeS = Amount(**O, TEXT("time_s"));
+			T.From = OsdsTracks::ShownTitle(T.From);
+			T.To = OsdsTracks::ShownTitle(T.To);
 			AddTrip(T);
 		}
 	}
@@ -206,6 +209,7 @@ bool FOsdsLogbook::FromJson(const FString& Json)
 	{
 		FOsdsLastPlace P;
 		(*O)->TryGetStringField(TEXT("title"), P.Title);
+		P.Title = OsdsTracks::ShownTitle(P.Title);
 		(*O)->TryGetStringField(TEXT("track"), P.TrackId);
 		(*O)->TryGetNumberField(TEXT("bearing_deg"), P.BearingDeg);
 		if ((*O)->TryGetNumberField(TEXT("lon"), P.Lon) && (*O)->TryGetNumberField(TEXT("lat"), P.Lat)) SetLastPlace(P);

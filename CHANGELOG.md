@@ -7,7 +7,8 @@ The short version of each release, newest first. Every release has full notes in
 **One clean road surface, rivals that race you, and busier streets.**
 
 - **Roads and tracks:** roads, pit lanes and tracks join into one surface. Start lines corrected at nine ovals, mapped stands, more surface types, wet grip and track rubber.
-- **Ten-minute race:** one choice on the start screen puts you among 12 stock cars for 32 laps at Bristol.
+- **Ten-minute race:** one choice on the start screen puts you among 12 stock cars for 32 laps at Bristol, Tennessee.
+- **Track names:** every one of the 36 tracks is now called by its city and state. The search box still finds a track by its old name.
 - **Racing:** rivals that plan with their own car and pass at any speed, race lengths, stages, overtime, cautions and safety cars, and a reset that waits for a gap.
 - **Best times:** the four famous roads have a clock and a ghost. Best laps belong to the car physics they were driven on; older ones stay, marked older.
 - **Streets:** racks, bins, benches and bus stops on the sidewalks, far fewer toy houses downtown, and brick walls in brick colours. Nobody parks along a median any more, and wheel tracks no longer shine like paint.

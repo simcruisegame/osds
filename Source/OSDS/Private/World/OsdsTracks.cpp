@@ -113,6 +113,8 @@ TArray<FOsdsTrack> OsdsTracks::Parse(const FString& Json, FString* OutError)
 		if (!ReadLatLon(O, TEXT("start"), T.StartLon, T.StartLat)) continue;
 		O->TryGetStringField(TEXT("place"), T.Place);
 		O->TryGetStringField(TEXT("note"), T.Note);
+		O->TryGetStringArrayField(TEXT("never_shown_names"), T.HiddenNames);
+		O->TryGetStringArrayField(TEXT("never_shown_search"), T.HiddenSearch);
 		O->TryGetStringField(TEXT("street"), T.Street);
 		const FString Kind = O->GetStringField(TEXT("kind"));
 		T.Kind = Kind == TEXT("oval") ? EOsdsTrackKind::Oval : Kind == TEXT("street") ? EOsdsTrackKind::Street : EOsdsTrackKind::Road;
@@ -358,11 +360,126 @@ TSet<FIntPoint> OsdsTracks::CourseTiles(const FOsdsTrack& Track, double MarginM)
 	return Out;
 }
 
+namespace
+{
+	/** A text as words: lower case, every other mark one space, a space at each end, so " road america " is found only whole.
+	 *  With bCommas a comma is a word of its own. */
+	FString TrackWords(const FString& Text, bool bCommas = false)
+	{
+		FString Out = TEXT(" ");
+		for (const TCHAR Ch : Text)
+		{
+			if (FChar::IsAlnum(Ch)) Out.AppendChar(FChar::ToLower(Ch));
+			else if (bCommas && Ch == TEXT(',')) Out.Append(Out.EndsWith(TEXT(" ")) ? TEXT(", ") : TEXT(" , "));
+			else if (!Out.EndsWith(TEXT(" "))) Out.AppendChar(TEXT(' '));
+		}
+		if (!Out.EndsWith(TEXT(" "))) Out.AppendChar(TEXT(' '));
+		return Out;
+	}
+
+	/** Every curated track's hidden names as words, the longest first. */
+	const TArray<TPair<FString, const FOsdsTrack*>>& HiddenTrackNames()
+	{
+		static const TArray<TPair<FString, const FOsdsTrack*>> Names = []()
+		{
+			TArray<TPair<FString, const FOsdsTrack*>> Out;
+			for (const FOsdsTrack& T : OsdsTracks::All()) for (const FString& Name : T.HiddenNames) Out.Emplace(TrackWords(Name), &T);
+			Out.StableSort([](const TPair<FString, const FOsdsTrack*>& A, const TPair<FString, const FOsdsTrack*>& B) { return A.Key.Len() > B.Key.Len(); });
+			return Out;
+		}();
+		return Names;
+	}
+}
+
+const FOsdsTrack* OsdsTracks::Named(const FString& Text)
+{
+	if (Text.IsEmpty()) return nullptr;
+	const FString Words = TrackWords(Text, true);
+	for (const TPair<FString, const FOsdsTrack*>& Name : HiddenTrackNames())
+	{
+		const int32 At = Words.Find(Name.Key, ESearchCase::CaseSensitive);
+		if (At == INDEX_NONE) continue;
+		// The word after the name: a street of its own, not the track. After a comma it is another part ("..., St. Clair").
+		const FString Rest = Words.Mid(At + Name.Key.Len());
+		FString Next;
+		Rest.Split(TEXT(" "), &Next, nullptr);
+		static const TSet<FString> StreetWords = { TEXT("drive"), TEXT("dr"), TEXT("boulevard"), TEXT("blvd"), TEXT("street"), TEXT("st"), TEXT("avenue"),
+			TEXT("ave"), TEXT("lane"), TEXT("ln"), TEXT("way"), TEXT("parkway"), TEXT("pkwy"), TEXT("highway"), TEXT("hwy"), TEXT("rd") };
+		if (StreetWords.Contains(Next) || (Next == TEXT("road") && !Rest.StartsWith(TEXT("road course ")))) return nullptr;
+		return Name.Value;
+	}
+	return nullptr;
+}
+
+bool OsdsTracks::IsOldName(const FString& Text)
+{
+	const FString Words = TrackWords(Text);
+	for (const FOsdsTrack& T : All())
+	{
+		for (const TArray<FString>* Names : { &T.HiddenNames, &T.HiddenSearch })
+		{
+			for (const FString& Name : *Names) if (TrackWords(Name) == Words) return true;
+		}
+	}
+	return false;
+}
+
+FString OsdsTracks::Shown(const FString& MapName)
+{
+	const FOsdsTrack* Track = Named(MapName);
+	return Track ? Track->Place : MapName;
+}
+
+FString OsdsTracks::ShownTitle(const FString& Title)
+{
+	const FOsdsTrack* Track = Named(Title);
+	return Track ? Track->Name : Title;
+}
+
+TArray<const FOsdsTrack*> OsdsTracks::Search(const FString& Query)
+{
+	TArray<const FOsdsTrack*> Out;
+	const FString Q = TrackWords(Query);
+	if (Q.Len() < 5) return Out;  // three letters at least
+	// Whole matches first, then the start of a name ("Talladega", "Bristol"), then a name with more after it.
+	TArray<const FOsdsTrack*> Starts, Longer;
+	for (const FOsdsTrack& T : All())
+	{
+		TArray<FString> Keys = { T.Name, T.Place, T.Id };
+		Keys.Append(T.HiddenNames);
+		Keys.Append(T.HiddenSearch);
+		bool bWhole = false, bStart = false;
+		for (const FString& Key : Keys)
+		{
+			const FString K = TrackWords(Key);
+			bWhole |= K == Q;
+			bStart |= Q.Len() >= 6 && K.StartsWith(Q, ESearchCase::CaseSensitive);
+		}
+		if (bWhole) Out.Add(&T);
+		else if (bStart) Starts.Add(&T);
+	}
+	if (const FOsdsTrack* T = Named(Query); T && !Out.Contains(T) && !Starts.Contains(T)) Longer.Add(T);
+	Out.Append(Starts);
+	Out.Append(Longer);
+	return Out;
+}
+
+FString OsdsTracks::Detail(const FOsdsTrack& Track)
+{
+	if (Track.Kind == EOsdsTrackKind::Street) return TEXT("Street course");
+	if (Track.Kind == EOsdsTrackKind::Road) return TEXT("Road course");
+	return Track.bBanked ? FString::Printf(TEXT("Oval, banked %s° in the turns"), *FString::SanitizeFloat(Track.BankTurnDeg, 0)) : FString(TEXT("Oval"));
+}
+
 FOsdsPlace OsdsTracks::ToPlace(const FOsdsTrack& Track)
 {
-	const FString Title = FString::Printf(TEXT("%s · %s"), *Track.Name, *Track.Place);
-	return FOsdsPlace::Make(Track.StartLon, Track.StartLat, Title, Track.IsRaceway() ? FString(RacewayStreet) : Track.Street,
+	// What kind of track, unless the name says it already.
+	const TCHAR* Kind = Track.Kind == EOsdsTrackKind::Oval ? TEXT("Oval") : Track.Kind == EOsdsTrackKind::Street ? TEXT("Street course") : TEXT("Road course");
+	const FString Title = Track.Name.EndsWith(TEXT(")")) ? Track.Name : FString::Printf(TEXT("%s · %s"), *Track.Name, Kind);
+	FOsdsPlace Place = FOsdsPlace::Make(Track.StartLon, Track.StartLat, Title, Track.IsRaceway() ? FString(RacewayStreet) : Track.Street,
 		Track.bHasBearing ? Track.BearingDeg : -1.0);
+	Place.TrackId = Track.Id;
+	return Place;
 }
 
 bool OsdsTracks::MakeFrame(const FOsdsTrack& Track, const FIntPoint& TileId, double TileSizeM, FOsdsTrackFrame& Out)

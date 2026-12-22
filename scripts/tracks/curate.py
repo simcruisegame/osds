@@ -32,7 +32,7 @@ PRIMARY_SOURCES = {
 }
 # Published racing-surface widths, with aprons and pit roads excluded.
 PUBLISHED_WIDTH_M = {'daytona': 40 * 0.3048, 'talladega': 48 * 0.3048}
-# id, name, place, kind, published miles, banking deg (turns, frontstretch, backstretch), Wikipedia title, note, (lat, lon) to search
+# id, name (never shown, see named()), place, kind, published miles, banking deg (turns, frontstretch, backstretch), Wikipedia title, note, (lat, lon) to search
 TRACKS = [
     ('daytona', 'Daytona International Speedway', 'Daytona Beach, Florida', 'oval', 2.5, (31, 18, 3), 'Daytona_International_Speedway', 'Turns 31°, tri-oval 18°, back straightaway 3°', (29.1852, -81.0705)),
     ('talladega', 'Talladega Superspeedway', 'Lincoln, Alabama', 'oval', 2.66, (33, 16.5, 2), 'Talladega_Superspeedway', 'Turns 33°, tri-oval 16.5°, straights 2°', (33.5670, -86.0650)),
@@ -78,6 +78,53 @@ STREETS = [
          start=[33.76255, -118.19305], bearing=None, centre=[33.7634, -118.1935], width_m=0, street='East Shoreline Drive',
          sources=['OpenStreetMap streets (ODbL)', WIKI + 'Grand_Prix_of_Long_Beach'], note='Public streets as they are on a normal day: no barriers'),
 ]
+# The game and the docs call a track by its city and state only (owner, 2026-12-22): never by a venue, sponsor or nick name.
+# The names in TRACKS and STREETS, and these others the map or a player may use, are kept to search by and to
+# recognise in map data. They are NEVER SHOWN.
+OTHER_NAMES = {
+    'talladega': ['Alabama International Motor Speedway'],
+    'richmond': ['Richmond International Raceway'],
+    'bristol': ['Bristol International Speedway', 'Bristol International Raceway'],
+    'charlotte': ["Lowe's Motor Speedway"],
+    'indianapolis': ['Indy Motor Speedway'],
+    'phoenix': ['Phoenix International Raceway', 'ISM Raceway'],
+    'pocono': ['Pocono International Raceway'],
+    'dover': ['Dover International Speedway', 'Dover Downs International Speedway'],
+    'atlanta': ['EchoPark Speedway', 'Atlanta International Raceway'],
+    'gateway': ['World Wide Technology Raceway', 'WWT Raceway', 'Gateway International Raceway'],
+    'newhampshire': ['New Hampshire International Speedway'],
+    'watkinsglen': ['Watkins Glen International Raceway'],
+    'sonoma': ['Sears Point Raceway', 'Infineon Raceway'],
+    'charlotteroval': ['Charlotte Roval', 'Charlotte Motor Speedway road course'],
+    'indianapolisrc': ['Indianapolis road course', 'Indianapolis Motor Speedway grand prix course'],
+    'lagunaseca': ['WeatherTech Raceway Laguna Seca', 'Mazda Raceway Laguna Seca', 'WeatherTech Raceway', 'Mazda Raceway'],
+    'roadatlanta': ['Michelin Raceway Road Atlanta', 'Michelin Raceway'],
+    'limerock': ['Lime Rock Raceway'],
+    'longbeach': ['Long Beach Grand Prix', 'Grand Prix of Long Beach'],
+}
+# Short words a player may type; too short to recognise a track by in map data (many are towns). NEVER SHOWN either.
+SEARCH_WORDS = {
+    'talladega': ['Talladega'],
+    'indianapolis': ['Indy', 'The Brickyard', 'Brickyard'],
+    'newhampshire': ['Loudon', 'NHMS'],
+    'watkinsglen': ['The Glen'],
+    'sonoma': ['Sears Point'],
+    'cota': ['COTA'],
+    'charlotteroval': ['Roval'],
+    'lagunaseca': ['Laguna Seca', 'Laguna'],
+    'vir': ['VIR'],
+}
+
+
+def named(e, name):
+    """The shown name: the city and state, with the plainest difference where two tracks share one place."""
+    places = [t[2] for t in TRACKS] + [t['place'] for t in STREETS]
+    shared = places.count(e['place']) > 1
+    out = dict(id=e['id'], name=e['place'] + ((' (oval)' if e['kind'] == 'oval' else ' (road course)') if shared else ''), place=e['place'],
+               never_shown_names=[name] + OTHER_NAMES.get(e['id'], []), never_shown_search=SEARCH_WORDS.get(e['id'], []))
+    return {**out, **{k: v for k, v in e.items() if k not in out}}
+
+
 # Raceway lines that are not an oval's own racing surface (matched per ';'-separated name part).
 NOT_OVAL = re.compile(r"road course|roval|chicane|pit|flat track|dirt|kart|small oval|1/4|1/3|1/5|half mile|bullring|legends|lil'|drag|horseshoe|le mans|route 66|thunder valley|grand prix|warmup|escape|corner|allison|exotics|the strip|access|ten tenths", re.I)
 # Concrete racing surfaces (each track's Wikipedia infobox): Bristol since 1992, Dover since 1995, Nashville
@@ -514,12 +561,12 @@ def main():
                 print(f"{tid}: mapped loop or grid moved; resample the elevation profile for the new geometry")
         if tid not in ROUTES and line_fault(e):
             raise SystemExit(line_fault(e) + ': name the point in OVAL_STARTS')
-        out.append(e)
+        out.append(named(e, name))
         print(f"{tid:15} {a['mapped_mi']:6.3f} mi mapped / {miles} published, start {a['start']} bearing {a['bearing']}")
     for street in STREETS:
         put_surface(street)
-    out += STREETS
-    doc = dict(version=1, note='Race tracks of the pause menu (OsdsTracks), made by scripts/tracks/curate.py. Start points, bearings, centres and oval loops come from OpenStreetMap highway=raceway ways (ODbL). Published dimensions use the sources listed for each track. OSDS is not affiliated with or endorsed by any track or racing series.', tracks=out)
+    out += [named(street, street['name']) for street in STREETS]
+    doc = dict(version=1, note='Race tracks of the pause menu (OsdsTracks), made by scripts/tracks/curate.py. A track is called by its city and state (name). never_shown_names and never_shown_search are only for the search box and for recognising the place in map data: never show them. Start points, bearings, centres and oval loops come from OpenStreetMap highway=raceway ways (ODbL). Published dimensions use the sources listed for each track. OSDS is not affiliated with or endorsed by any track or racing series.', tracks=out)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     for e in doc['tracks']:
         old = crossed.get(e['id'])

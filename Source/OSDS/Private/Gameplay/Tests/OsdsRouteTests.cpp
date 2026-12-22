@@ -60,6 +60,13 @@ bool FOsdsRouteParseTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("total length"), Route.TotalLengthM(), 900.0, 0.01);
 	TestEqual(TEXT("total time"), Route.TotalDurationS(), 120.0, 0.01);
 
+	// A road with a track's own name is called by the city and state.
+	FOsdsRoute Venue;
+	FString VenueError;
+	TestTrue(TEXT("a route past a track parses"), Venue.ParseHelperString(FString(OsdsRouteTest::TwoLegs).Replace(TEXT("Ocean Drive"), TEXT("Bristol Motor Speedway")), OsdsRouteTest::Stops(), &VenueError));
+	TestEqual(TEXT("its street"), Venue.GetLegs()[0].Streets[0], FString(TEXT("Bristol, Tennessee")));
+	TestEqual(TEXT("its step"), Venue.GetLegs()[0].Steps[0].Street, FString(TEXT("Bristol, Tennessee")));
+
 	FOsdsRoute Bad;
 	FString Error;
 	TestFalse(TEXT("a no-route answer is refused"), Bad.ParseHelperString(TEXT(R"({"status":"no-route","leg":1,"reason":"stop 2 is not near a road"})"), OsdsRouteTest::Stops(), &Error));

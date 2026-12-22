@@ -737,8 +737,8 @@ void AOsdsPlayerController::OpenRaceTracks()
 		SOsdsListMenu::FItem Item;
 		Item.Icon = OsdsTheme::EIcon::Flag;
 		Item.Title = bOvals ? TEXT("Oval tracks") : TEXT("Road courses");
-		Item.Note = bOvals ? TEXT("Superspeedways, mile ovals and short tracks, banked as built")
-			: TEXT("Natural-terrain circuits, the Roval and the Long Beach streets");
+		Item.Note = bOvals ? TEXT("Long ovals, mile ovals and short tracks, banked as built")
+			: TEXT("Natural-terrain circuits, two inside ovals, and city streets");
 		Item.Value = FString::Printf(TEXT("%d"), TrackGroup(bOvals).Num());
 		Items.Add(Item);
 	}
@@ -776,9 +776,7 @@ void AOsdsPlayerController::OpenTrackList(bool bOvals)
 		SOsdsListMenu::FItem Item;
 		Item.Icon = OsdsTheme::EIcon::Flag;
 		Item.Title = T->Name;
-		Item.Note = T->bBanked && T->Kind == EOsdsTrackKind::Oval
-			? FString::Printf(TEXT("%s · banked %s° in the turns"), *T->Place, *FString::SanitizeFloat(T->BankTurnDeg, 0))
-			: T->Place;
+		Item.Note = OsdsTracks::Detail(*T);
 		Item.Value = OsdsRouteText::Distance(T->LengthMi * 1609.344);
 		// The best medal of any car here.
 		EOsdsMedal Best = EOsdsMedal::None;
@@ -1300,7 +1298,7 @@ void AOsdsPlayerController::OpenRaceSetup(int32 Row)
 	const int32 Percent = UOsdsRaceSubsystem::GetChosenLength();
 	OsdsRaceMenu::FSetup Offer;
 	Offer.Track = Track->Name;
-	Offer.Place = FString::Printf(TEXT("%s · %s. Choose it to change it."), *Track->Place, *OsdsRouteText::Distance(Track->LengthMi * 1609.344));
+	Offer.Place = FString::Printf(TEXT("%s · %s. Choose it to change it."), *OsdsTracks::Detail(*Track), *OsdsRouteText::Distance(Track->LengthMi * 1609.344));
 	Offer.Cars = FMath::Max(UOsdsRaceSubsystem::GetChosenCars(), 1);
 	Offer.Level = UOsdsRaceSubsystem::GetChosenLevel();
 	Offer.Laps = UOsdsRaceSubsystem::GetChosenLaps();
@@ -1353,7 +1351,7 @@ void AOsdsPlayerController::OpenRaceTrackPick()
 			SOsdsListMenu::FItem Item;
 			Item.Icon = OsdsTheme::EIcon::Flag;
 			Item.Title = T->Name;
-			Item.Note = FString::Printf(TEXT("%s · %s"), bOvals ? TEXT("Oval") : TEXT("Road course"), *T->Place);
+			Item.Note = OsdsTracks::Detail(*T);
 			Item.Value = OsdsRouteText::Distance(T->LengthMi * 1609.344);
 			Items.Add(Item);
 			Ids.Add(T->Id);
@@ -1662,7 +1660,9 @@ void AOsdsPlayerController::OpenWhereTo()
 					CloseOverlays();
 					FOsdsRouteStop Stop;
 					Stop.Title = Found.Title;
-					Found.Title.Split(TEXT(","), &Stop.Title, nullptr);
+					// A track keeps its whole name: the state, and which of two tracks in one place.
+					if (const FOsdsTrack* Track = Found.TrackId.IsEmpty() ? nullptr : OsdsTracks::Find(Found.TrackId)) Stop.Title = Track->Name;
+					else Found.Title.Split(TEXT(","), &Stop.Title, nullptr);
 					Stop.Lon = Found.Lon;
 					Stop.Lat = Found.Lat;
 					if (UOsdsRouteSubsystem* Gps = UOsdsRouteSubsystem::Get(GetWorld())) Gps->StartRoute({ Stop });

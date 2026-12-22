@@ -1839,7 +1839,7 @@ namespace OsdsTileDetail
 				for (const FOsdsPoi& Poi : Data.Pois)
 				{
 					const double D = FVector2d::Distance(Poi.Unit * X.Side, Mid);
-					if (Poi.Kind == TEXT("fuel") && D < NameD) { NameD = D; Station = Poi.Name; }
+					if (Poi.Kind == TEXT("fuel") && D < NameD) { NameD = D; Station = OsdsTracks::Shown(Poi.Name); }
 				}
 				B.CanopyBuildings.Add(b);
 				BuildFuelStation(X, Rings, b, Station, Hash(GetTypeHash(Data.Id), static_cast<uint32>(b)));
@@ -2153,7 +2153,7 @@ namespace OsdsTileDetail
 			{
 				const FOsdsPoi& Poi = Data.Pois[p];
 				const FSignStyle Style = SignStyleFor(Poi.Kind);
-				const FString Text = SignText(Poi.Name, Style.bHotel);
+				const FString Text = SignText(OsdsTracks::Shown(Poi.Name), Style.bHotel);
 				if (Text.IsEmpty()) continue;
 				const FVector2d P = Poi.Unit * X.Side;
 				int32 Edge = INDEX_NONE;

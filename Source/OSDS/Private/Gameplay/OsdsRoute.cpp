@@ -7,6 +7,7 @@
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "World/OsdsTracks.h"
 
 namespace OsdsRouteText
 {
@@ -169,7 +170,8 @@ bool FOsdsRoute::ParseHelperJson(const TSharedPtr<FJsonValue>& Json, const TArra
 				int32 End = Leg.Streets.Num();
 				const TArray<TSharedPtr<FJsonValue>>* NextRun = nullptr;
 				if (Names->IsValidIndex(i + 1) && (*Names)[i + 1]->TryGetArray(NextRun) && NextRun->Num() >= 1) End = static_cast<int32>((*NextRun)[0]->AsNumber());
-				for (int32 k = FMath::Max(First, 0); k < FMath::Min(End, Leg.Streets.Num()); ++k) Leg.Streets[k] = (*Run)[1]->AsString();
+				const FString Street = OsdsTracks::Shown((*Run)[1]->AsString());
+				for (int32 k = FMath::Max(First, 0); k < FMath::Min(End, Leg.Streets.Num()); ++k) Leg.Streets[k] = Street;
 			}
 		}
 		const TArray<TSharedPtr<FJsonValue>>* StepValues = nullptr;
@@ -185,6 +187,7 @@ bool FOsdsRoute::ParseHelperJson(const TSharedPtr<FJsonValue>& Json, const TArra
 				Step.Turn = OsdsRouteText::ParseTurn(Kind);
 				(*StepObj)->TryGetNumberField(TEXT("angle"), Step.AngleDeg);
 				(*StepObj)->TryGetStringField(TEXT("name"), Step.Street);
+				Step.Street = OsdsTracks::Shown(Step.Street);
 				(*StepObj)->TryGetNumberField(TEXT("at_m"), Step.AtM);
 				(*StepObj)->TryGetNumberField(TEXT("index"), Step.Index);
 				Leg.Steps.Add(MoveTemp(Step));

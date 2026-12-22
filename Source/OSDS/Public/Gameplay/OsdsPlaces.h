@@ -24,6 +24,8 @@ struct OSDS_API FOsdsPlace
 	double BearingDeg = 0.0;
 	/** A start-pool point: when the named street is not found, the main road under the point will do. */
 	bool bLoose = false;
+	/** A race track's id (OsdsTracks::ToPlace), empty for any other place. */
+	FString TrackId;
 
 	/** The game refuses places past 82 degrees (Web Mercator, Drive.gd). */
 	bool IsValid() const;
@@ -58,7 +60,7 @@ namespace OsdsPlaces
 		Places,
 		/** "surprise me": a random pool road. */
 		Surprise,
-		/** Ask the atlas helper (`search`). */
+		/** Ask the atlas helper (`search`); Places are the race tracks the text asks for (JoinResults). */
 		Search,
 		/** Nothing typed. */
 		Empty,
@@ -69,6 +71,8 @@ namespace OsdsPlaces
 		EQueryKind Kind = EQueryKind::Empty;
 		TArray<FOsdsPlace> Places;
 		FString Note;
+		/** Search: the text is a track's old name, so the tracks go above the helper's answers. A city's name asks for the city. */
+		bool bTracksFirst = false;
 	};
 
 	/** "lat, lon", the offline aliases and "surprise me" (Drive.gd search); anything else goes to the helper. */
@@ -76,6 +80,9 @@ namespace OsdsPlaces
 
 	/** The helper's `search` document: [{title, street, lon, lat}, ...]. */
 	OSDS_API TArray<FOsdsPlace> ParseSearchResults(const TSharedPtr<FJsonValue>& Json);
+
+	/** The tracks of a Search answer and the helper's places as one list, each track once. */
+	OSDS_API TArray<FOsdsPlace> JoinResults(const FQueryAnswer& Asked, const TArray<FOsdsPlace>& Helper);
 
 	/** Compass bearing to world yaw: the world frame has +X east and +Y south (OsdsGeo). */
 	OSDS_API double BearingToYawDeg(double BearingDeg);

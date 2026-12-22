@@ -106,6 +106,16 @@ bool FOsdsMapLabelsParseTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("street anchors"), Streets >= 5);
 	TestTrue(TEXT("route anchors"), Routes >= 2);
 	TestEqual(TEXT("three places are inside the tile"), Places, 3);
+
+	// A service road with a track's own name is labelled with the city and state.
+	for (FOsdsRibbon& Ribbon : Build.Roads.Ribbons)
+	{
+		if (Ribbon.Name == TEXT("Washington Street")) Ribbon.Name = TEXT("Bristol Motor Speedway");
+	}
+	Candidates.Reset();
+	OsdsMapLabels::BuildTileCandidates(Build, FIntPoint(1, 2), Candidates);
+	TestTrue(TEXT("the city and state on a road"), Candidates.ContainsByPredicate([](const OsdsMapLabels::FCandidate& C) { return C.Text == TEXT("Bristol, Tennessee"); }));
+	TestFalse(TEXT("no old track name on a road"), Candidates.ContainsByPredicate([](const OsdsMapLabels::FCandidate& C) { return C.Text.Contains(TEXT("Speedway")); }));
 	return true;
 }
 
@@ -292,7 +302,7 @@ bool FOsdsMapLabelsTrackNameTest::RunTest(const FString& Parameters)
 			NameOnTrack(P.X, P.Y, On);
 			Nameless += On.Name.IsEmpty();
 		}
-		TestEqual(FString::Printf(TEXT("%s: its full name all round, chosen"), *Track.Name), Wrong, 0);
+		TestEqual(FString::Printf(TEXT("%s: its own name all round, chosen"), *Track.Name), Wrong, 0);
 		TestEqual(FString::Printf(TEXT("%s: a name all round, not chosen"), *Track.Name), Nameless, 0);
 	}
 	OsdsTracks::SetChosen(FString());
@@ -301,11 +311,14 @@ bool FOsdsMapLabelsTrackNameTest::RunTest(const FString& Parameters)
 		FRoadHere On;
 		On.bOnTrack = true;
 		NameOnTrack(Daytona->StartLon, Daytona->StartLat, On);
-		TestEqual(TEXT("Daytona's unnamed ribbons"), On.Name, FString(TEXT("Daytona International Speedway")));
+		TestEqual(TEXT("Daytona's unnamed ribbons"), On.Name, FString(TEXT("Daytona Beach, Florida")));
 		On.Name = TEXT("Pit Road");
 		On.bOnTrack = false;
 		NameOnTrack(Daytona->StartLon, Daytona->StartLat, On);
 		TestEqual(TEXT("a pit lane keeps its name"), On.Name, FString(TEXT("Pit Road")));
+		On.Name = TEXT("Daytona International Speedway Pit Road");
+		NameOnTrack(Daytona->StartLon, Daytona->StartLat, On);
+		TestEqual(TEXT("but not the venue's"), On.Name, FString(TEXT("Daytona Beach, Florida")));
 	}
 	OsdsTracks::SetChosen(Before);
 	TestNull(TEXT("no track in the open sea"), OsdsTracks::At(-60.0, 30.0));

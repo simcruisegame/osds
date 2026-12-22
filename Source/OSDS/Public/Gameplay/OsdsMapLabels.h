@@ -148,7 +148,8 @@ namespace OsdsMapLabels
 	 * racing surface is true (NameOnTrack names it).
 	 */
 	OSDS_API bool PickRoadHere(const TArray<FRoadTouch>& Touches, FRoadHere& Out);
-	/** On a racing surface: the track's full name (data/tracks) in place of the map's way name ("Speedway", or none). */
+	/** On a racing surface: the track's city and state (data/tracks) in place of the map's way name ("Speedway", or none).
+	 *  Beside it, a pit lane's own name stays unless it holds the venue's. */
 	OSDS_API void NameOnTrack(double Lon, double Lat, FRoadHere& InOut);
 	/** The nearest carriageway within a few metres of the car (the one it points along wins at a junction). */
 	OSDS_API bool FindRoadHere(const TArray<FRoadSource>& Sources, const FVector2D& CarM, const FVector2D& Forward, FRoadHere& Out);

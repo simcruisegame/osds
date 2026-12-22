@@ -3020,7 +3020,7 @@ namespace OsdsTileBuilder
 						FOsdsRoadHit CrossHit;
 						const FVector2d CrossDir = Roads.FindNearest(Base2, 40.0, CrossHit, r) && CrossHit.Ribbon == CrossRibbon[Edge] && Cross.St.IsValidIndex(CrossHit.Station)
 							? Cross.St[CrossHit.Station].T : FVector2d(-Tn.Y, Tn.X);
-						OsdsRoadSigns::AddStreetBlades(Props, Base2, Ground + 2.13 + 0.762, Ribbon.Name, Tn, Cross.Name, CrossDir);
+						OsdsRoadSigns::AddStreetBlades(Props, Base2, Ground + 2.13 + 0.762, OsdsTracks::Shown(Ribbon.Name), Tn, OsdsTracks::Shown(Cross.Name), CrossDir);
 						++B.NameBlades;
 					}
 				}
