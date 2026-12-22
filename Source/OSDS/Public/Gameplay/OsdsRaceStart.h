@@ -148,6 +148,10 @@ public:
 	static constexpr double StoppedS = 3.0;
 	/** A car off the track this long counts as off (s, estimate). */
 	static constexpr double OffSeenS = 2.0;
+	/** Off the track for race control: the car's middle more than this past the edge (m, estimate). Only the place counts: a
+	 *  car on its roof on the racing line is on the track, and is never raced past as one parked beside it. */
+	static constexpr double OffPastEdgeM = 6.0;
+	static bool IsPastEdge(double FromCentreM, double TrackWidthM) { return FMath::Abs(FromCentreM) > 0.5 * TrackWidthM + OffPastEdgeM; }
 
 	/** A new race: cautions only on ovals and only in a race long enough. */
 	void Reset(int32 InRaceLaps, bool bOval);
