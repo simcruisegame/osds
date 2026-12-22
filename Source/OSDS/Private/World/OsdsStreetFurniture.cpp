@@ -321,6 +321,45 @@ namespace
 		}
 	}
 
+	/** A bus shelter on its own mapped outline: a flat roof at 2.4 m on four posts, a glass back away from the road, a bench where it is long enough (heights are estimates). */
+	void MappedShelter(const FProps& W, const FOsdsOpenOutline& O, const FVector2d& ToRoad, double Z, const FLinearColor& Frame)
+	{
+		const FVector2d Left(-O.Along.Y, O.Along.X);
+		const FVector2d Front = FVector2d::DotProduct(Left, ToRoad) >= 0.0 ? Left : -Left;
+		const double L = FMath::Max(O.LengthM, 1.2), D = FMath::Max(O.WidthM, 1.0);
+		for (const double A : { -0.5, 0.5 })
+		{
+			for (const double S : { -0.5, 0.5 }) W.Cylinder(O.C + O.Along * (A * (L - 0.2)) + Front * (S * (D - 0.2)), 0.04, 0.04, Z - 0.05, Z + 2.4, 6, Frame, Kind::Metal, false);
+		}
+		W.Box(O.C, O.Along, L, D, Z + 2.4, Z + 2.5, Frame, Kind::Metal, true);
+		W.Box(O.C - Front * (0.5 * D - 0.1), O.Along, L - 0.3, 0.02, Z + 0.15, Z + 2.3, FLinearColor(0.55f, 0.6f, 0.62f), Kind::Railing);
+		if (L < 2.6 || D < 1.2) return;
+		FSpot B;
+		B.P = O.C - Front * (0.5 * D - 0.45);
+		B.ToRoad = Front;
+		B.Along = FVector2d(-Front.Y, Front.X);
+		B.Z = Z;
+		Bench(W, B, Srgb(120, 124, 126), Frame);
+	}
+
+	/** A subway stair on its mapped outline: a railing of 1.07 m (42 in, the IBC guard height) round three sides, open at the end by the mapped entrance, and the dark well. */
+	void SubwayStair(const FProps& W, const FOsdsOpenOutline& O, double Z)
+	{
+		const FLinearColor Iron = Srgb(38, 52, 46);
+		const FVector2d Left(-O.Along.Y, O.Along.X);
+		const double L = FMath::Max(O.LengthM, 1.5), D = FMath::Max(O.WidthM, 1.0);
+		const double Open = FVector2d::DotProduct(O.Entry - O.C, O.Along) >= 0.0 ? 1.0 : -1.0;
+		W.Box(O.C, O.Along, L - 0.16, D - 0.16, Z - 0.1, Z + 0.03, Srgb(14, 14, 15), Kind::Terrazzo);
+		auto Rail = [&](const FVector2d& C, const FVector2d& Way, double Len)
+		{
+			const int32 Bars = FMath::Max(1, FMath::CeilToInt(Len / 1.2));
+			for (int32 k = 0; k <= Bars; ++k) W.Box(C + Way * (Len * (static_cast<double>(k) / Bars - 0.5)), Way, 0.05, 0.05, Z - 0.05, Z + 1.07, Iron, Kind::Metal);
+			for (const double H : { 0.15, 0.6, 1.02 }) W.Box(C, Way, Len, 0.04, Z + H, Z + H + 0.05, Iron, Kind::Metal, true);
+		};
+		for (const double Side : { -0.5, 0.5 }) Rail(O.C + Left * (Side * (D - 0.06)), O.Along, L);
+		Rail(O.C - O.Along * (Open * 0.5 * (L - 0.06)), Left, D);
+	}
+
 	void PicnicTable(const FProps& W, const FSpot& S)
 	{
 		const FLinearColor Wood = Srgb(132, 100, 70);
@@ -512,6 +551,22 @@ namespace OsdsStreetFurniture
 		// Few tiles have a furniture file. The map tile itself carries the same OpenStreetMap points for these kinds
 		// (helper/street-items.mjs): they come after the file's, and only where it has none of the kind.
 		AddTileItems(X, Items, Units);
+		// The shelters and subway stairs that are outlines on the map (#271, OsdsTileDetail::BuildBuildings).
+		int32 Shelters = 0, Stairs = 0, LeftOut = 0;
+		for (const FOsdsOpenOutline& O : B.OpenOutlines)
+		{
+			if (O.Kind.IsNone()) { ++LeftOut; continue; }
+			FSpot S;
+			Place(X, O.C, 0.0, S); // the walk's height and the way to the road; the outline keeps its own place
+			FProps W{ Mesh, static_cast<float>(O.Building % 97) / 97.f };
+			if (O.Kind == TEXT("shelter")) { MappedShelter(W, O, S.ToRoad, S.Z, Frame); ++Shelters; }
+			else { SubwayStair(W, O, S.Z); ++Stairs; }
+			B.StreetPieces.Add({ O.C, 0.5 * O.LengthM + 0.3, O.Kind, true });
+		}
+		if (!B.OpenOutlines.IsEmpty())
+		{
+			UE_LOG(LogTemp, Display, TEXT("OSDS tile %s: %d small outlines are no buildings: %d bus shelters, %d subway stairs, %d left out"), *OsdsTileName(X.Data.Id), B.OpenOutlines.Num(), Shelters, Stairs, LeftOut);
+		}
 		TArray<FVector2d> Hydrants;
 		for (int32 ItemIndex = 0; ItemIndex < Items.Num(); ++ItemIndex)
 		{

@@ -230,6 +230,17 @@ struct FOsdsStreetPiece
 	bool bMapped = false;                   // OpenStreetMap has it (else a rule)
 };
 
+/** A small mapped outline that is no building: a bus shelter or a subway stair (#271). OsdsStreetFurniture draws it. */
+struct FOsdsOpenOutline
+{
+	int32 Building = INDEX_NONE;            // its row in FOsdsTileData::Buildings
+	FVector2d C = FVector2d::ZeroVector;    // tile metres
+	FVector2d Along = FVector2d(1, 0);      // the way its long side runs
+	double LengthM = 0.0, WidthM = 0.0;
+	FVector2d Entry = FVector2d::ZeroVector; // a stair: the mapped entrance (its open end)
+	FName Kind;                             // "shelter", "subway_entrance", or none: nothing stands there
+};
+
 /** A parked car: on the ground at a stall's centre (tile cm), facing the traffic beside it. */
 struct FOsdsParkedCar
 {
@@ -396,6 +407,8 @@ struct OSDS_API FOsdsTileBuild
 
 	/** The street furniture that stands (OsdsStreetFurniture), and the mouths of driveways. */
 	TArray<FOsdsStreetPiece> StreetPieces;
+	/** Small outlines BuildBuildings left without walls (osds.World.StreetBoxes). */
+	TArray<FOsdsOpenOutline> OpenOutlines;
 	/** The middle of every door in a building's street wall (OsdsTileDetail::BuildBuildings), tile metres. */
 	TArray<FVector2d> DoorsM;
 

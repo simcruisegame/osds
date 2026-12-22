@@ -5,8 +5,10 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "HAL/IConsoleManager.h"
+#include "Misc/Paths.h"
 #include "Misc/ScopeExit.h"
 #include "World/OsdsCarlaCatalog.h"
+#include "World/OsdsGeo.h"
 #include "World/OsdsRoadNetwork.h"
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsTileData.h"
@@ -191,6 +193,82 @@ bool FOsdsDowntownStreetTest::RunTest(const FString& Parameters)
 	const TSharedRef<FOsdsTileBuild> Mapped = OsdsTileBuilder::Build(Data, SideM);
 	TestEqual(TEXT("the mapped rack"), CountOf(*Mapped, TEXT("bicycle_parking"), true), 1);
 	TestEqual(TEXT("and none by rule beside it"), CountOf(*Mapped, TEXT("bicycle_parking"), false), 0);
+	return true;
+}
+
+// #271, the boxes in front of the towers: bus shelters and subway stairs are outlines on the map and stood as small concrete
+// buildings. The Chicago fixture's outlines with OpenStreetMap's own points for them (street_items, read off the same tile).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsStreetBoxesTest, "OSDS.World.Streets.NoBoxes", OsdsStreetTest::Flags)
+bool FOsdsStreetBoxesTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsStreetTest;
+	IConsoleVariable* Switch = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.StreetBoxes"));
+	if (!TestNotNull(TEXT("the switch"), Switch)) return false;
+	const int32 Was = Switch->GetInt();
+	ON_SCOPE_EXIT { Switch->Set(Was, ECVF_SetByCode); };
+	// Wall corners standing on an outline.
+	auto WallsOn = [](const FOsdsTileBuild& B, const FOsdsOpenOutline& O)
+	{
+		const FOsdsMeshData& Mesh = B.Layer(EOsdsTileLayer::Building);
+		const FVector2d Left(-O.Along.Y, O.Along.X);
+		int32 N = 0;
+		for (int32 i = 0; i < Mesh.Positions.Num(); ++i)
+		{
+			const float Kind = FMath::RoundToFloat(Mesh.UV1[i].X);
+			if (Kind != OsdsSurfaceKind::Wall && Kind != OsdsSurfaceKind::WallFront) continue;
+			const FVector2d D = FVector2d(Mesh.Positions[i].X, Mesh.Positions[i].Y) * 0.01 - O.C;
+			N += FMath::Abs(FVector2d::DotProduct(D, O.Along)) < 0.5 * O.LengthM + 0.05 && FMath::Abs(FVector2d::DotProduct(D, Left)) < 0.5 * O.WidthM + 0.05;
+		}
+		return N;
+	};
+
+	FOsdsTileData Chicago;
+	FString Error;
+	if (!OsdsTileData::LoadFile(FPaths::ProjectDir() / TEXT("lab/fixtures/downtown-chicago.json"), Chicago, Error)) { AddError(Error); return false; }
+	const double Side = OsdsGeo::TileSizeMetres(OsdsGeo::TileRowLatitudeDeg(Chicago.Id.Y));
+	for (const FVector2d& U : { FVector2d(0.2373, 0.66699), FVector2d(0.21777, 0.66699), FVector2d(0.41797, 0.5957), FVector2d(0.5127, 0.85547), FVector2d(0.56445, 0.39453) })
+	{
+		Chicago.StreetItems.Add({ U, FName(TEXT("shelter")) });
+	}
+	for (const FVector2d& U : { FVector2d(0.3916, 0.37695), FVector2d(0.41895, 0.38477), FVector2d(0.11621, 0.79883), FVector2d(0.15137, 0.72559) })
+	{
+		Chicago.StreetItems.Add({ U, FName(TEXT("subway_entrance")) });
+	}
+	Switch->Set(0, ECVF_SetByCode);
+	const TSharedRef<FOsdsTileBuild> Before = OsdsTileBuilder::Build(Chicago, Side);
+	Switch->Set(1, ECVF_SetByCode);
+	const TSharedRef<FOsdsTileBuild> After = OsdsTileBuilder::Build(Chicago, Side);
+	TestEqual(TEXT("switch off: every outline is a building"), Before->OpenOutlines.Num(), 0);
+	int32 Shelters = 0, Stairs = 0, BoxesBefore = 0, BoxesAfter = 0;
+	for (const FOsdsOpenOutline& O : After->OpenOutlines)
+	{
+		Shelters += O.Kind == TEXT("shelter");
+		Stairs += O.Kind == TEXT("subway_entrance");
+		BoxesBefore += WallsOn(*Before, O) > 0;
+		BoxesAfter += WallsOn(*After, O) > 0;
+	}
+	AddInfo(FString::Printf(TEXT("Chicago: %d shelters, %d subway stairs; walled boxes there %d before, %d now"), Shelters, Stairs, BoxesBefore, BoxesAfter));
+	TestEqual(TEXT("the five shelters"), Shelters, 5);
+	TestTrue(TEXT("the four stairs"), Stairs >= 4);
+	TestTrue(TEXT("they were walled boxes"), BoxesBefore >= 9);
+	TestTrue(TEXT("no walls there now, but for two that touch a building's own"), BoxesAfter <= 2);
+	TestEqual(TEXT("the shelters are drawn"), CountOf(*After, TEXT("shelter"), true), Shelters);
+	TestEqual(TEXT("the stairs are drawn"), CountOf(*After, TEXT("subway_entrance"), true), Stairs);
+
+	// No point on the map: only the narrow, free-standing, unmarked outline by the kerb is left out.
+	FOsdsTileData Data = Downtown();
+	const int32 Narrow = Data.Buildings.Num();
+	AddBuilding(Data, 40.0, 259.4, 48.0, 262.0, 5.0);                       // 2.6 m wide, 1 m clear of the tower: the box beside the car
+	AddBuilding(Data, 70.0, 296.0, 78.0, 298.6, 5.0);                       // as narrow, behind the towers: far from any road
+	AddBuilding(Data, 106.0, 237.0, 114.0, 239.6, 5.0);                     // against a tower: a lobby
+	AddBuilding(Data, 140.0, 259.4, 148.0, 262.0, 5.0, TEXT("retail"));     // a kiosk by its mapped use
+	AddBuilding(Data, 170.0, 259.4, 178.0, 262.0, 4.0);                     // its height is known
+	const TSharedRef<FOsdsTileBuild> Street = OsdsTileBuilder::Build(Data, SideM);
+	if (TestEqual(TEXT("one of five is left out"), Street->OpenOutlines.Num(), 1))
+	{
+		TestEqual(TEXT("the narrow one by the kerb"), Street->OpenOutlines[0].Building, Narrow);
+		TestTrue(TEXT("and nothing stands for it"), Street->OpenOutlines[0].Kind.IsNone() && WallsOn(*Street, Street->OpenOutlines[0]) == 0);
+	}
 	return true;
 }
 
