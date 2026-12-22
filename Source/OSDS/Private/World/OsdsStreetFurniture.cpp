@@ -332,6 +332,66 @@ namespace
 
 namespace
 {
+	/** The ground a piece needs to itself (radius, m): its size with room to use it (estimates), a hydrant its 3 ft all round (IFC 507.5.5). */
+	double RoomOf(FName Kind, bool bShelter)
+	{
+		if (Kind == TEXT("bicycle_parking")) return 1.25;
+		if (Kind == TEXT("bus_stop")) return bShelter ? 2.4 : 0.6;
+		if (Kind == TEXT("bench") || Kind == TEXT("picnic_table") || Kind == TEXT("fire_hydrant")) return 0.91;
+		if (Kind == TEXT("bollard")) return 0.15;
+		return 0.45;
+	}
+
+	/** Whether a shelter behind a stop's flag stands clear of every building and road (BusStop's 3.8 x 1.6 m roof). */
+	bool ShelterFits(const OsdsTileDetail::FContext& X, const FSpot& S)
+	{
+		for (const double A : { -1.9, 0.0, 1.9 })
+		{
+			for (const double D : { 0.5, 2.0 })
+			{
+				const FVector2d P = S.P + S.Along * A - S.ToRoad * D;
+				if (!X.B.Roads.CanStandAt(P, 0.0) || OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, P)) return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * The map tile's own street items (FOsdsTileData::StreetItems) as furniture rows: none of a kind the furniture file
+	 * already has, one stop where several routes map their own, racks no nearer than one is long. A shelter with no
+	 * outline of its own goes to the bus stop it stands at (within 15 m, an estimate).
+	 */
+	void AddTileItems(const OsdsTileDetail::FContext& X, TArray<FOsdsFurniture>& Items, TArray<FVector2d>& Units)
+	{
+		TSet<FName> InFile;
+		for (const FOsdsFurniture& F : Items) InFile.Add(F.Kind);
+		const int32 First = Items.Num();
+		for (const FOsdsStreetItem& I : X.Data.StreetItems)
+		{
+			if (InFile.Contains(I.Kind) || I.Kind == TEXT("shelter") || I.Kind == TEXT("subway_entrance")) continue;
+			const double ApartM = I.Kind == TEXT("bus_stop") ? 8.0 : I.Kind == TEXT("bicycle_parking") ? 2.7 : 0.8;
+			bool bNear = false;
+			for (int32 k = First; k < Items.Num(); ++k) bNear |= Items[k].Kind == I.Kind && FVector2d::Distance(Units[k], I.Unit) * X.Side < ApartM;
+			if (bNear) continue;
+			FOsdsFurniture& F = Items.AddDefaulted_GetRef();
+			F.Kind = I.Kind;
+			OsdsGeo::TileToLonLat(FVector2d(X.Data.Id.X, X.Data.Id.Y) + I.Unit, F.Lon, F.Lat);
+			Units.Add(I.Unit);
+		}
+		for (const FOsdsStreetItem& I : X.Data.StreetItems)
+		{
+			if (I.Kind != TEXT("shelter") || OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, I.Unit * X.Side)) continue;
+			int32 Best = INDEX_NONE;
+			double BestM = 15.0;
+			for (int32 k = First; k < Items.Num(); ++k)
+			{
+				const double D = FVector2d::Distance(Units[k], I.Unit) * X.Side;
+				if (Items[k].Kind == TEXT("bus_stop") && D < BestM) { BestM = D; Best = k; }
+			}
+			if (Best != INDEX_NONE) Items[Best].bShelter = true;
+		}
+	}
+
 	/** One home seen from its street: C on the road's centre line, Out away from it, Along beside it (m). */
 	struct FHome
 	{
@@ -444,16 +504,27 @@ namespace OsdsStreetFurniture
 
 		// 1. What the map has, where the map has it.
 		TArray<FOsdsFurniture> Items;
-		OsdsFurniture::ForTile(X.Data.Id, Items);
+		const bool bFile = OsdsFurniture::ForTile(X.Data.Id, Items);
+		const int32 FileItems = Items.Num();
+		TArray<FVector2d> Units;
+		Units.Reserve(Items.Num() + X.Data.StreetItems.Num());
+		for (const FOsdsFurniture& F : Items) Units.Add(OsdsGeo::LonLatToTile(F.Lon, F.Lat) - FVector2d(X.Data.Id.X, X.Data.Id.Y));
+		// Few tiles have a furniture file. The map tile itself carries the same OpenStreetMap points for these kinds
+		// (helper/street-items.mjs): they come after the file's, and only where it has none of the kind.
+		AddTileItems(X, Items, Units);
 		TArray<FVector2d> Hydrants;
-		for (const FOsdsFurniture& F : Items)
+		for (int32 ItemIndex = 0; ItemIndex < Items.Num(); ++ItemIndex)
 		{
-			const FVector2d U = OsdsGeo::LonLatToTile(F.Lon, F.Lat) - FVector2d(X.Data.Id.X, X.Data.Id.Y);
+			const FOsdsFurniture& F = Items[ItemIndex];
+			const FVector2d U = Units[ItemIndex];
 			if (U.X < 0.0 || U.Y < 0.0 || U.X >= 1.0 || U.Y >= 1.0) continue;
 			const FName K = F.Kind;
 			const double Setback = K == TEXT("fire_hydrant") ? 0.45 : K == TEXT("bollard") ? 0.3 : K == TEXT("bus_stop") ? 0.5 : K == TEXT("street_cabinet") ? 0.6 : 0.9;
 			FSpot S;
 			if (!Place(X, U * X.Side, Setback, S)) continue;
+			// The tile's points moved behind the kerb must not land in one another.
+			const double Room = RoomOf(K, F.bShelter);
+			if (ItemIndex >= FileItems && B.StreetPieces.ContainsByPredicate([&](const FOsdsStreetPiece& Q) { return FVector2d::Distance(Q.P, S.P) < Q.RadiusM + Room; })) continue;
 			const uint32 H = HashCombine(GetTypeHash(F.Lat), GetTypeHash(F.Lon));
 			FProps W{ Mesh, static_cast<float>((H >> 8) & 0xFFFF) / 65535.f };
 			if (K == TEXT("fire_hydrant"))
@@ -481,9 +552,10 @@ namespace OsdsStreetFurniture
 			else if (K == TEXT("street_cabinet")) { if (!Model(X, TEXT("utility_box"), S.P, S.ToRoad, S.Z, H, FLinearColor::Black, 0.f)) continue; }
 			else if (K == TEXT("post_box")) PostBox(W, S);
 			else if (K == TEXT("bicycle_parking")) BikeRack(W, S, Frame);
-			else if (K == TEXT("bus_stop")) BusStop(W, S, F.bShelter, F.bBench, Frame);
+			else if (K == TEXT("bus_stop")) BusStop(W, S, F.bShelter && ShelterFits(X, S), F.bBench, Frame);
 			else if (K == TEXT("picnic_table")) { if (!Model(X, TEXT("yard_picnic_table"), S.P, S.ToRoad, S.Z, H, FLinearColor::Black, 0.f)) PicnicTable(W, S); }
 			else continue;
+			B.StreetPieces.Add({ S.P, Room, K, true });
 			++Stats.Mapped;
 		}
 
@@ -539,6 +611,7 @@ namespace OsdsStreetFurniture
 					FProps W{ Mesh, Cell ? static_cast<float>((Cell->Seed >> 8) & 0xFFFF) / 65535.f : 0.3f };
 					if (!Model(X, TEXT("hydrant"), S.P, S.ToRoad, S.Z, HashCombine(GetTypeHash(r), GetTypeHash(i)), HydrantBody, bHydrantFact ? 1.f : 0.f)) Hydrant(W, S, HydrantBody, HydrantCap);
 					Hydrants.Add(P);
+					B.StreetPieces.Add({ P, RoomOf(TEXT("fire_hydrant"), false), TEXT("fire_hydrant"), false });
 					++Stats.Inferred;
 				}
 			}
@@ -620,6 +693,7 @@ namespace OsdsStreetFurniture
 				W.DriveStrip(B, Pa1, Pa0, Pb0, Pb1, k == 0, k == Steps - 1, WalkZ, DriveC);
 			}
 			if (X.Web) X.Web->Add({ EOsdsTileLayer::Props, DriveStart, Mesh.Indices.Num(), OsdsSeamWeb::EKind::Driveway });
+			B.StreetPieces.Add({ C + Along * DriveA + Out * (Behind + 0.5 * Walk), 0.5 * DriveW + 0.5, TEXT("driveway"), false });
 			++Drives;
 			{
 				FHome Home;
@@ -650,9 +724,26 @@ namespace OsdsStreetFurniture
 				}
 			}
 		}
-		UE_LOG(LogTemp, Display, TEXT("OSDS tile %s: %d street furniture (%d mapped of %d, %d hydrants by rule, %d driveways, %d mailboxes, %d yard objects)"), *OsdsTileName(X.Data.Id),
-			Stats.Mapped + Stats.Inferred + Drives + Boxes + Yard, Stats.Mapped, Items.Num(), Stats.Inferred, Drives, Boxes, Yard);
+		UE_LOG(LogTemp, Display, TEXT("OSDS tile %s: %d street furniture (%d mapped of %d: %s, %d from the map tile; %d hydrants by rule, %d driveways, %d mailboxes, %d yard objects)"), *OsdsTileName(X.Data.Id),
+			Stats.Mapped + Stats.Inferred + Drives + Boxes + Yard, Stats.Mapped, Items.Num(), bFile ? *FString::Printf(TEXT("%d from its furniture file"), FileItems) : TEXT("no furniture file"), Items.Num() - FileItems, Stats.Inferred, Drives, Boxes, Yard);
 		if (OutStats) *OutStats = Stats;
+	}
+
+	bool StandByRule(const OsdsTileDetail::FContext& X, const FOsdsFactSet& Facts, FName K, const FVector2d& P, const FVector2d& ToRoad, double Z, uint32 Hash)
+	{
+		if (CVarFurniture.GetValueOnAnyThread() != 1) return false; // 2: mapped items only
+		FSpot S;
+		S.P = P;
+		S.ToRoad = ToRoad;
+		S.Along = FVector2d(-ToRoad.Y, ToRoad.X);
+		S.Z = Z;
+		S.bByRoad = true;
+		const FProps W{ X.B.Layer(EOsdsTileLayer::Props), static_cast<float>((Hash >> 8) & 0xFFFF) / 65535.f };
+		if (K == TEXT("bicycle_parking")) BikeRack(W, S, PlaceColour(Facts, TEXT("street_metal"), Srgb(40, 44, 42)));
+		else if (K == TEXT("post_box")) PostBox(W, S);
+		else if (K != TEXT("street_cabinet") || !Model(X, TEXT("utility_box"), P, ToRoad, Z, Hash, FLinearColor::Black, 0.f)) return false;
+		X.B.StreetPieces.Add({ P, RoomOf(K, false), K, false });
+		return true;
 	}
 
 	bool IsInsideBuilding(const OsdsTileDetail::FContext& X, const FVector2d& P)

@@ -416,6 +416,20 @@ namespace OsdsTileData
 			}
 		}
 
+		const TArray<TSharedPtr<FJsonValue>>* Items = nullptr;
+		if (Root->TryGetArrayField(TEXT("street_items"), Items))
+		{
+			for (const TSharedPtr<FJsonValue>& RowValue : *Items)
+			{
+				const TArray<TSharedPtr<FJsonValue>>* Row = nullptr;
+				if (!RowValue->TryGetArray(Row) || Row->Num() < 2) continue;
+				FOsdsStreetItem Item;
+				if (!ReadPoint((*Row)[0], Item.Unit)) continue;
+				Item.Kind = FName(*StringAt(*Row, 1));
+				if (!Item.Kind.IsNone()) Out.StreetItems.Add(Item);
+			}
+		}
+
 		const TArray<TSharedPtr<FJsonValue>>* MapPlaces = nullptr;
 		if (Root->TryGetArrayField(TEXT("places"), MapPlaces))
 		{

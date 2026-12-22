@@ -221,6 +221,15 @@ struct FOsdsBrushWall
 	bool bPitched = false;                  // a frieze and gutter under the eaves
 };
 
+/** A piece of street furniture a tile has stood, whatever drew it (a model or the Props mesh): what comes after keeps clear of it. */
+struct FOsdsStreetPiece
+{
+	FVector2d P = FVector2d::ZeroVector;    // tile metres
+	double RadiusM = 0.5;                   // the ground it needs to itself
+	FName Kind;                             // FOsdsFurniture's kinds, or "driveway"
+	bool bMapped = false;                   // OpenStreetMap has it (else a rule)
+};
+
 /** A parked car: on the ground at a stall's centre (tile cm), facing the traffic beside it. */
 struct FOsdsParkedCar
 {
@@ -384,6 +393,11 @@ struct OSDS_API FOsdsTileBuild
 	/** The footprints built as houses (FOsdsTileData::Buildings rows): the street furniture gives each
 	 *  its mailbox and driveway. */
 	TArray<int32> HomeBuildings;
+
+	/** The street furniture that stands (OsdsStreetFurniture), and the mouths of driveways. */
+	TArray<FOsdsStreetPiece> StreetPieces;
+	/** The middle of every door in a building's street wall (OsdsTileDetail::BuildBuildings), tile metres. */
+	TArray<FVector2d> DoorsM;
 
 	/** Parked cars in the painted stalls of parking lanes. */
 	TArray<FOsdsParkedCar> ParkedCars;

@@ -120,6 +120,13 @@ struct FOsdsPoi
 	FString Kind;
 };
 
+/** helper `street_items` row: [[x, y], kind] (helper/street-items.mjs): a mapped piece of street furniture, or what a small outline is. */
+struct FOsdsStreetItem
+{
+	FVector2d Unit = FVector2d::ZeroVector; // tile units
+	FName Kind;                             // bus_stop, bicycle_parking, waste_basket, post_box, bollard, shelter, subway_entrance
+};
+
 /** helper `places` row: [[x, y], name, class, rank] — a town, village or neighbourhood (OpenMapTiles `place`). */
 struct FOsdsMapPlace
 {
@@ -148,6 +155,8 @@ struct FOsdsTileData
 	TArray<FOsdsPoi> Pois;
 	/** Every mapped fuel station in tile units, named or not (a place without a name is not in Pois). */
 	TArray<FVector2d> FuelStations;
+	/** Mapped street furniture out of the tile's own map data; empty from a helper older than 4.3. */
+	TArray<FOsdsStreetItem> StreetItems;
 	TArray<FOsdsMapPlace> Places;
 	FString AerialKey;                 // a-<x>-<y>.jpg of the zoom-14 photograph, may be empty
 	int32 Requests = 0;
