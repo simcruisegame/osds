@@ -247,6 +247,7 @@ The helper commands that a drive uses:
 |---|---|
 | `tile x y` | One zoom-16 tile: heights, roads with fitted road surface stations, pedestrian ways, land and water, buildings (OpenFreeMap + Overture + NSI use), named places, street objects, lane counts |
 | `aerial`, `aerial16` | The aerial photograph for a zoom-14 or zoom-16 tile (USGS The National Map; NAIP) |
+| `photo x y size id list` | One tile's ground photograph cut out of a large file on the web (cloud-optimised TIFF by ranges, or a zip), for the sources of `data/imagery/sources.json` that have no picture service |
 | `canopy x y` | Single trees from the WRI and Meta canopy height map: one crown for each local height peak, with height, crown width and (`--segment`) crown shape |
 | `landscape rx ry` | A simple mesh of USGS 3DEP elevation and photographs for the 90 km square round the car |
 | `route` | A GPS route on the OpenStreetMap roads. The helper builds the road graph from the vector tiles and runs A* on the player's PC. There is no routing server |
