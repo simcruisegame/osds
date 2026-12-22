@@ -96,8 +96,12 @@ With `Tracks`, `Pave` and `Ground` on, a banked oval is one ground (`FOsdsRoadNe
 - **Past the lap's end.** A lap's ribbon ends square to its line where that line crosses the Tile's edge, so at a slant a
   long wedge of this Tile is the next Tile's lap (about 50 m on Kansas's front stretch). The lap goes on there, and
   beside a Tile that only its edge enters, as faces that cut and are never drawn (`FSpan::bBeyond`): the ground,
-  shoulders, links and a road course's lines end at its edge there too. The ground under it is kept 30 cm down
-  (estimate) as a floor until the next Tile is there. `SeamWeb.OvalSeam` checks every bundled oval.
+  shoulders, links and a road course's lines end at its edge there too. The next Tile's lap follows the map's line,
+  which leaves the one this Tile goes on by up to 1.14 m within a wedge (0.15 m on average over the 22 ovals). So the
+  ground there is a floor (`FSpan::bFloor`) that reaches 1.5 m past both edges before it rises to the ground beside it:
+  8 cm under the oval's surface at the bottom edge, 25 cm at the top, 30 cm in the middle (estimates). Other paving can
+  still reach inside the next Tile's lap by that same drift. `SeamWeb.OvalSeam` checks every bundled oval, with a lap on
+  its line, one that wanders 1 m off it, and the paved apron on.
 - **Paved apron** (`osds.World.OvalApron`, 0 in 4.3: not yet seen in game): 6 m (estimate; no track's own width is in the
   data) inside the lap's bottom edge, in the lap's surface kind and at `ApronAt`'s height. It yields to pit roads and
   streets and wins over shoulders and ground. `SeamWeb.OvalApron` checks it.
