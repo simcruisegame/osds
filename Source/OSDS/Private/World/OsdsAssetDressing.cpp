@@ -31,6 +31,19 @@ namespace
 	TAutoConsoleVariable<int32> CVarStreets(TEXT("osds.World.AssetDressing.Streets"), 1,
 		TEXT("Sidewalks dressed on the ground that is really open, from the kerb to the wall, with racks, post boxes and cabinets by rule where the map has none. 0: the drawn walk's width only, no such kinds. Tiles built after the change."));
 
+	TAutoConsoleVariable<int32> CVarStreetTrees(TEXT("osds.World.StreetTrees"), 1,
+		TEXT("Rows of street trees by rule on wide kerbed sidewalks, where the canopy map has no crown. 1: on; 0: only the trees the canopy map has. Tiles built after the change."));
+
+	/**
+	 * Street trees by rule. The canopy map does not see the small trees between a kerb and a tower: beside Michigan Avenue in
+	 * Chicago its cells over 3 m tall cover under 1 % of the walk, where the aerial photograph shows a row (2026-12-21). All estimates.
+	 */
+	constexpr double TreeSpacingM = 9.0, TreeSetbackM = 0.9, TreeWalkM = 2.5; // along the kerb, behind its face, the narrowest walk with a row
+	constexpr double TreeCrownMinM = 2.5, TreeCrownMaxM = 5.0;                 // the crown takes the room the wall leaves
+	constexpr double TreeGapShare = 0.15, TreeGapShareDry = 0.5;               // places in the row that stand empty; in a dry climate
+	constexpr double TreeClearOfCrossingM = 9.0;                               // the corner's sight lines
+	constexpr int32 MaxStreetTreesPerTile = 120;                               // a bound on what a tile adds to draw
+
 	using namespace OsdsRoadSection;
 
 	uint32 Mix(uint32 A, uint32 B) { return MurmurFinalize32(A * 0x9E3779B9u + B + 0x7F4A7C15u); }
@@ -443,6 +456,73 @@ namespace
 			Counts.WalksMs = (FPlatformTime::Seconds() - Started) * 1000.0;
 		}
 
+		/** One street tree at station S of a kerbed side; false where it may not stand. */
+		bool TryTree(int32 Ribbon, int32 Side, double S, uint32 H)
+		{
+			const FOsdsRoadNetwork& Roads = X.B.Roads;
+			const FOsdsRibbon& Rb = Roads.Ribbons[Ribbon];
+			const FOsdsRibbonSide& RS = Rb.Sides[Side];
+			FAt At;
+			if (!StationAt(Rb, S, At)) return false;
+			if (!RS.Edge.IsValidIndex(At.K + 1) || !RS.SidewalkM.IsValidIndex(At.K) || RS.Edge[At.K] != EOsdsRoadEdge::Kerb || RS.Edge[At.K + 1] != EOsdsRoadEdge::Kerb) return false;
+			if (Rb.St[At.K].bBridge || Rb.St[At.K + 1].bBridge) return false;
+			if (RS.Cut.IsValidIndex(At.K + 1) && (RS.Cut[At.K] || RS.Cut[At.K + 1])) return false;
+			if (const FOsdsCellContext* Cell = X.Cells ? X.Cells->At(Ribbon, S) : nullptr)
+			{
+				const FName Use = Cell->Sides[Side].LandUse;
+				if (Use == TEXT("water") || Use == TEXT("beach")) return false;
+			}
+			const double Sgn = Side == 1 ? 1.0 : -1.0;
+			if (OpenWidthM(Ribbon, At, Sgn, RS.SidewalkM[At.K]) < TreeWalkM) return false;
+			const FVector2d Out = At.R * Sgn, P = At.C + Out * (At.HalfW + GutterM + CurbBatterM + TreeSetbackM);
+			FOsdsRoadHit Cross;
+			constexpr int32 StreetRank = 2; // as TryOnWalk
+			if (Roads.FindCarriageway(P, Cross, Ribbon, TreeClearOfCrossingM, StreetRank) || Roads.FindCarriageway(P, Cross, Ribbon, 2.0 * WalkClearOfAlleyM)) return false;
+			if (!ClearOnWalk(P, At.T, 1.6, 0.6)) return false;
+			const FOsdsRibbonStation& A = Rb.St[At.K];
+			const FOsdsRibbonStation& B = Rb.St[At.K + 1];
+			const double ZNear = FMath::Lerp(A.Height(At.HalfW * Sgn), B.Height(At.HalfW * Sgn), At.Tt) - GutterDropM + CurbFaceM + SidewalkSlope * TreeSetbackM;
+			if (FMath::Abs(X.B.StandingHeightAt(P, ZNear) - ZNear) > 0.3) return false;
+			// The leaves reach 0.65 of the crown's width from the trunk (AOsdsTrees::PlantTile); 0.3 m stays clear of the wall.
+			constexpr double LeafReach = 0.65, WallClearM = 0.3;
+			double Room = 0.0;
+			while (Room < LeafReach * TreeCrownMaxM + WallClearM && !Walls.Contains(P + Out * (Room + 0.25))) Room += 0.25;
+			const double Crown = FMath::Min(FMath::Lerp(4.0, TreeCrownMaxM, Unit(Mix(H, 2u))), (Room - WallClearM) / LeafReach);
+			if (Crown < TreeCrownMinM) return false;
+			X.B.StreetTrees.Add({ P, FMath::Min(FMath::Lerp(6.0, 9.0, Unit(Mix(H, 3u))), 2.0 * Crown), Crown });
+			Taken.Add(P, 1.0);
+			return true;
+		}
+
+		/** Rows of trees behind the kerbs, the biggest streets first. */
+		void StreetTrees()
+		{
+			const TArray<FOsdsRibbon>& Ribbons = X.B.Roads.Ribbons;
+			TArray<int32> Order;
+			for (int32 r = 0; r < Ribbons.Num(); ++r)
+			{
+				const FOsdsRibbon& Rb = Ribbons[r];
+				if (Rb.St.Num() < 2 || Rb.bService || Rb.bTrack || Rb.bPit || Rb.bUnpaved || Rb.Class.StartsWith(TEXT("motorway")) || Rb.Class.StartsWith(TEXT("trunk"))) continue;
+				Order.Add(r);
+			}
+			Order.StableSort([&Ribbons](int32 A, int32 B) { return Ribbons[A].Rank > Ribbons[B].Rank; });
+			const uint8 Koppen = X.Cells ? X.Cells->Koppen : 0;
+			const double Gap = Koppen >= 4 && Koppen <= 7 ? TreeGapShareDry : TreeGapShare; // Koppen's B classes: desert and steppe
+			for (const int32 r : Order)
+			for (int32 Side = 0; Side < 2; ++Side)
+			{
+				int32 k = 0;
+				for (double S = Ribbons[r].St[0].S + 0.5 * TreeSpacingM; S < Ribbons[r].St.Last().S; S += TreeSpacingM, ++k)
+				{
+					if (X.B.StreetTrees.Num() >= MaxStreetTreesPerTile) return;
+					const uint32 H = Mix(Mix(TileSeed + static_cast<uint32>(r) * 2u + static_cast<uint32>(Side), 9176u), static_cast<uint32>(k));
+					if (Unit(Mix(H, 1u)) < Gap) continue;
+					// A lamp or a bin in the way moves the tree along the row a little.
+					for (const double Shift : { 0.0, 1.8, -1.8 }) if (TryTree(r, Side, S + Shift, H)) break;
+				}
+			}
+		}
+
 		/** One group of a kind round a spot: ClusterMin..Max pieces within ClusterRM, each checked. */
 		int32 Group(const TArray<int32>& Pool, const FVector2d& Spot, const FVector2d& ToRoad, const FVector2d& Along, double ZNear, bool bWalk, uint32 H, double DepthM = 0.0)
 		{
@@ -846,6 +926,25 @@ bool OsdsAssetDressing::PlaceKind(const OsdsTileDetail::FContext& X, const FStri
 	I.Scale = static_cast<float>(FMath::Lerp(E.MinScale, E.MaxScale, Unit(Mix(Hash, 5u))));
 	X.B.PropInstances.Add(I);
 	return true;
+}
+
+void OsdsAssetDressing::StreetTrees(const OsdsTileDetail::FContext& X)
+{
+	if (CVarStreetTrees.GetValueOnAnyThread() == 0) return;
+	FBuilder B(X);
+	B.TileSeed = X.Cells ? X.Cells->TileSeed : GetTypeHash(X.Data.Id);
+	const TArray<FOsdsCarlaEntry>& All = OsdsCarlaCatalog::Entries();
+	for (const FOsdsPropInstance& I : X.B.PropInstances)
+	{
+		if (!All.IsValidIndex(I.Entry) || All[I.Entry].Kind == TEXT("litter")) continue;
+		if (All[I.Entry].bFurniture || !All[I.Entry].Where.IsEmpty()) B.Taken.Add(FVector2d(I.LocationCm.X, I.LocationCm.Y) * 0.01, 0.6);
+	}
+	// Riders wait and board at a stop: its length of kerb stays open (estimate).
+	for (const FOsdsStreetPiece& Q : X.B.StreetPieces) B.Taken.Add(Q.P, Q.Kind == TEXT("bus_stop") ? 5.0 : Q.RadiusM);
+	for (const FVector& L : X.B.LampBasesCm) B.Taken.Add(FVector2d(L.X, L.Y) * 0.01, 2.0);
+	for (const FVector& L : X.B.SignPointsCm) B.Taken.Add(FVector2d(L.X, L.Y) * 0.01, 1.0);
+	B.StreetTrees();
+	if (X.B.StreetTrees.Num() > 0) UE_LOG(LogTemp, Display, TEXT("OSDS tile %d,%d: %d street trees by rule"), X.Data.Id.X, X.Data.Id.Y, X.B.StreetTrees.Num());
 }
 
 OsdsAssetDressing::FCounts OsdsAssetDressing::Build(const OsdsTileDetail::FContext& X)

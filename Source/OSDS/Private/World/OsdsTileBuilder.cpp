@@ -2184,6 +2184,7 @@ namespace OsdsTileBuilder
 			// The asset knowledge map's dressing, clear of the furniture just placed (OsdsAssetDressing).
 			OsdsAssetDressing::Build(Context);
 			OsdsRoadSigns::Build(Context);
+			OsdsAssetDressing::StreetTrees(Context);
 			// A race track's lines, walls, fences and kerbs (only on tiles with raceway ribbons).
 			const int32 ConcreteFacesBeforeTrack = Concrete.Indices.Num() / 3;
 			const OsdsTrackDetail::FCounts Track = OsdsTrackDetail::Build(Context);

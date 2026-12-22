@@ -1160,6 +1160,24 @@ int32 AOsdsTrees::PickModel(const TArray<FTreeModel>& From, double LongM, double
 	return Pick;
 }
 
+TArray<FOsdsTreeRow> AOsdsTrees::WithStreetTrees(const TArray<FOsdsTreeRow>& Measured, const TArray<FOsdsStreetTree>& Streets, double SideM)
+{
+	constexpr double ApartM = 6.0; // a measured tree this near is the row's own tree, or shades it out (estimate)
+	TArray<FOsdsTreeRow> Out = Measured;
+	Out.Reserve(Measured.Num() + Streets.Num());
+	for (const FOsdsStreetTree& T : Streets)
+	{
+		const FVector2D P(T.P.X, T.P.Y);
+		if (Measured.ContainsByPredicate([&](const FOsdsTreeRow& M) { return FVector2D::Distance(M.TileUV * SideM, P) < FMath::Max(ApartM, 0.5 * (M.CrownM + T.CrownM)); })) continue;
+		FOsdsTreeRow& Row = Out.AddDefaulted_GetRef();
+		Row.TileUV = P / SideM;
+		Row.HeightM = T.HeightM;
+		Row.CrownM = T.CrownM;
+		Row.bStreet = true;
+	}
+	return Out;
+}
+
 void AOsdsTrees::PlantTile(const FIntPoint& Id, FTileTrees& Out)
 {
 	OSDS_HITCH_SCOPE("trees plant");
@@ -1176,8 +1194,10 @@ void AOsdsTrees::PlantTile(const FIntPoint& Id, FTileTrees& Out)
 		return true;
 	};
 	const AOsdsWorldTile* Tile = Stream->GetTile(Id);
-	const TArray<FOsdsTreeRow>* Rows = Canopy.Find(Id);
-	if (!Tile || !Rows || !Tile->GetBuild()) return;
+	const TArray<FOsdsTreeRow>* Measured = Canopy.Find(Id);
+	if (!Tile || !Measured || !Tile->GetBuild()) return;
+	const TArray<FOsdsTreeRow> WithStreets = WithStreetTrees(*Measured, Tile->GetBuild()->StreetTrees, Side);
+	const TArray<FOsdsTreeRow>* Rows = &WithStreets;
 	const FVector Origin = Tile->GetActorLocation();
 	double Lon = 0.0, Lat = 0.0;
 	Frame.WorldCmToLonLat(Origin, Lon, Lat);
@@ -1268,7 +1288,8 @@ void AOsdsTrees::PlantTile(const FIntPoint& Id, FTileTrees& Out)
 		const double Clear = FMath::Max(1.5, Row.CrownM * 0.3);
 		bool bOnRoad = false;
 		const FIntPoint Cell(FMath::FloorToInt(Local.X / 20.0), FMath::FloorToInt(Local.Y / 20.0));
-		for (int32 dx = -1; dx <= 1 && !bOnRoad; ++dx)
+		// (A street tree belongs 1.4 m from the lanes, behind the kerb: CanStandAt below is its test.)
+		for (int32 dx = -1; dx <= 1 && !bOnRoad && !Row.bStreet; ++dx)
 		for (int32 dy = -1; dy <= 1 && !bOnRoad; ++dy)
 		{
 			TArray<FVector3d> Points;
@@ -1330,7 +1351,7 @@ void AOsdsTrees::PlantTile(const FIntPoint& Id, FTileTrees& Out)
 			}
 			PineShare = 1.0 / (1.0 + FMath::Exp(-Logit));
 		}
-		const bool bPine = !bPalms && (H % 1000) < PineShare * 1000.0;
+		const bool bPine = !bPalms && !Row.bStreet && (H % 1000) < PineShare * 1000.0;
 		const int32 FirstRing = ((bPine ? CrownShapes : 0) + static_cast<int32>((H >> 13) % CrownShapes)) * 3;
 		// A conifer's crown is narrower than the canopy peak's footprint suggests; a segmented
 		// crown is its own measured width (a conifer's mesh a little inside it).

@@ -12,6 +12,7 @@ class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UStaticMesh;
 class UTexture2D;
+struct FOsdsStreetTree;
 
 /** One measured tree: where it stands in its tile, how tall and how wide its crown is. */
 struct FOsdsTreeRow
@@ -27,6 +28,8 @@ struct FOsdsTreeRow
 	bool bShape = false;
 	float RadiiM[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
 	float CrownBaseM = 0.f;
+	/** Placed by rule behind a kerb (FOsdsStreetTree), not measured: its spot and crown are chosen clear of the lanes and the wall. */
+	bool bStreet = false;
 };
 
 /** A crown grown to its segmented shape: the ellipse the 8 reaches fit. */
@@ -90,6 +93,8 @@ public:
 	/** The helper's canopy document: trees [[u, v, height m, crown m], ...]. */
 	static TArray<FOsdsTreeRow> ParseCanopy(const TSharedPtr<class FJsonValue>& Json);
 	/** The ellipse a segmented crown's 8 reaches fit (its middle, widths and long axis). */
+	/** The measured trees and, where none of them stands near, the street trees by rule (tile metres; SideM the tile's side). */
+	static TArray<FOsdsTreeRow> WithStreetTrees(const TArray<FOsdsTreeRow>& Measured, const TArray<FOsdsStreetTree>& Streets, double SideM);
 	static FOsdsCrownFit FitCrown(const FOsdsTreeRow& Row);
 
 	/** Share of conifers at a place (0..1). */

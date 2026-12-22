@@ -66,4 +66,10 @@ namespace OsdsAssetDressing
 	OSDS_API bool PlaceKind(const OsdsTileDetail::FContext& X, const FString& Kind, const FVector2d& P, const FVector2d& Front, double Z, uint32 Hash);
 
 	OSDS_API FCounts Build(const OsdsTileDetail::FContext& X);
+
+	/**
+	 * Rows of street trees behind the kerbs of wide town sidewalks (FOsdsTileBuild::StreetTrees; osds.World.StreetTrees). After
+	 * the lamps, signs and furniture, which they stand clear of. AOsdsTrees plants them where the canopy map has no crown.
+	 */
+	OSDS_API void StreetTrees(const OsdsTileDetail::FContext& X);
 }

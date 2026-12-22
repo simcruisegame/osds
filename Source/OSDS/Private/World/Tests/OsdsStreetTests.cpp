@@ -13,6 +13,7 @@
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsTileData.h"
 #include "World/OsdsTileDetail.h"
+#include "World/OsdsTrees.h"
 
 namespace OsdsStreetTest
 {
@@ -476,6 +477,70 @@ bool FOsdsStreetOpenGroundTest::RunTest(const FString& Parameters)
 		OnBoxes += B->OpenOutlines.ContainsByPredicate([&P](const FOsdsOpenOutline& O) { return O.DistanceM(P) <= 0.0; });
 	}
 	TestTrue(*FString::Printf(TEXT("%d planters stand against the towers where the boxes were"), OnBoxes), OnBoxes > 0);
+	return true;
+}
+
+// The canopy map sees no small trees between a kerb and a tower: Michigan Avenue's walk had one crown in 1.4 km (2026-12-21).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsStreetTreeRowTest, "OSDS.World.Streets.TreeRows", OsdsStreetTest::Flags)
+bool FOsdsStreetTreeRowTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsStreetTest;
+	IConsoleVariable* Switch = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.StreetTrees"));
+	if (!TestNotNull(TEXT("the switch"), Switch)) return false;
+	const int32 Was = Switch->GetInt();
+	ON_SCOPE_EXIT { Switch->Set(Was, ECVF_SetByCode); };
+	const FOsdsTileData Data = Downtown(true);
+	Switch->Set(0, ECVF_SetByCode);
+	TestEqual(TEXT("switched off: none"), OsdsTileBuilder::Build(Data, SideM)->StreetTrees.Num(), 0);
+	Switch->Set(1, ECVF_SetByCode);
+	const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, SideM);
+	const TArray<FOsdsStreetTree>& Trees = B->StreetTrees;
+	int32 InLane = 0, OffRow = 0, InWall = 0, AtCorner = 0, Crowded = 0, AtLamp = 0, North = 0;
+	for (int32 k = 0; k < Trees.Num(); ++k)
+	{
+		const FOsdsStreetTree& T = Trees[k];
+		FOsdsRoadHit Hit;
+		InLane += B->Roads.FindCarriageway(T.P, Hit, INDEX_NONE, 0.6);
+		// The avenue's middle is y 250 m: its trees stand 1.4 m from its edge, on both sides.
+		const bool bAvenue = B->Roads.FindCarriageway(T.P, Hit, INDEX_NONE, 1.6) && B->Roads.Ribbons.IsValidIndex(Hit.Ribbon);
+		OffRow += !bAvenue;
+		North += T.P.Y < 250.0;
+		AtCorner += FMath::Abs(T.P.Y - 250.0) < 20.0 && FMath::Abs(T.P.X - 250.0) < 4.5 + 8.5;
+		for (int32 a = 0; a < 16; ++a)
+		{
+			const double A = UE_DOUBLE_TWO_PI * a / 16.0;
+			InWall += OsdsTileDetail::IsInsideBuilding(Data, SideM, T.P + FVector2d(FMath::Cos(A), FMath::Sin(A)) * (0.65 * T.CrownM));
+		}
+		for (int32 j = 0; j < k; ++j) Crowded += FVector2d::Distance(Trees[j].P, T.P) < 4.0;
+		for (const FVector& L : B->LampBasesCm) AtLamp += FVector2d::Distance(FVector2d(L.X, L.Y) * 0.01, T.P) < 2.0;
+	}
+	AddInfo(FString::Printf(TEXT("%d street trees, %d on the avenue's low-y side"), Trees.Num(), North));
+	// Two sides of about 470 m clear of the corner, one every 9 m, 15 % left out: near 85. Half of that is a row.
+	TestTrue(*FString::Printf(TEXT("%d trees make rows"), Trees.Num()), Trees.Num() >= 40 && Trees.Num() <= 120);
+	TestTrue(TEXT("on both sides"), North >= 15 && Trees.Num() - North >= 15);
+	TestEqual(TEXT("none in or at a lane"), InLane, 0);
+	TestEqual(TEXT("all just behind a kerb"), OffRow, 0);
+	TestEqual(TEXT("no leaves in a wall"), InWall, 0);
+	TestEqual(TEXT("the corners stay open"), AtCorner, 0);
+	TestEqual(TEXT("none in another"), Crowded, 0);
+	TestEqual(TEXT("none at a lamp"), AtLamp, 0);
+
+	// A walk with no room for a crown before the wall gets none.
+	int32 Narrow = 0;
+	for (const FOsdsStreetTree& T : OsdsTileBuilder::Build(Downtown(true, 2.6), SideM)->StreetTrees) Narrow += FMath::Abs(T.P.Y - 250.0) < 15.0;
+	TestEqual(TEXT("none before a wall 2.6 m from the lanes"), Narrow, 0);
+
+	// A tree the canopy map has keeps its place; the rule's own beside it goes.
+	if (Trees.Num() > 0)
+	{
+		FOsdsTreeRow Seen;
+		Seen.TileUV = FVector2D(Trees[0].P.X + 1.0, Trees[0].P.Y) / SideM;
+		Seen.HeightM = 12.0;
+		Seen.CrownM = 6.0;
+		const TArray<FOsdsTreeRow> Rows = AOsdsTrees::WithStreetTrees({ Seen }, Trees, SideM);
+		TestEqual(TEXT("one gives way to the measured tree"), Rows.Num(), Trees.Num());
+		TestTrue(TEXT("the measured tree is kept"), !Rows[0].bStreet && Rows.Last().bStreet);
+	}
 	return true;
 }
 

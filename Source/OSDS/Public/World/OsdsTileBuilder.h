@@ -231,6 +231,14 @@ struct FOsdsStreetPiece
 	bool bMapped = false;                   // OpenStreetMap has it (else a rule)
 };
 
+/** A street tree placed by rule (OsdsAssetDressing::StreetTrees): AOsdsTrees plants it where the canopy map has no crown. */
+struct FOsdsStreetTree
+{
+	FVector2d P = FVector2d::ZeroVector;    // tile metres
+	double HeightM = 0.0;
+	double CrownM = 0.0;                    // fits the room to the wall
+};
+
 /** A small mapped outline that is no building: a bus shelter or a subway stair (#271). OsdsStreetFurniture draws it. */
 struct FOsdsOpenOutline
 {
@@ -432,6 +440,8 @@ struct OSDS_API FOsdsTileBuild
 
 	/** The street furniture that stands (OsdsStreetFurniture), and the mouths of driveways. */
 	TArray<FOsdsStreetPiece> StreetPieces;
+	/** Rows of street trees by rule. */
+	TArray<FOsdsStreetTree> StreetTrees;
 	/** Small outlines BuildBuildings left without walls (osds.World.StreetBoxes). */
 	TArray<FOsdsOpenOutline> OpenOutlines;
 	/** The middle of every door in a building's street wall (OsdsTileDetail::BuildBuildings), tile metres. */
