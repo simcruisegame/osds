@@ -16,6 +16,7 @@
 #include "World/OsdsTileData.h"
 #include "World/OsdsTileManager.h"
 #include "World/OsdsTracks.h"
+#include "World/OsdsTransitions.h"
 #include "World/OsdsWorldStreamer.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -1111,25 +1112,8 @@ bool FOsdsTrackAcrossStepsTest::RunTest(const FString&)
 	// of Bristol's turns ("one part of the road to the other causes bumps").
 	// A crease sharper than MaxCreaseDeg is felt as a blow (estimate; a 24 deg banking meeting a flat apron is real).
 	// The limits are the paved-join rule's (data/knowledge/transitions.json, paved_joins; docs/transitions.md).
-	double MaxCreaseDeg = 30.0, MaxApronStepM = 0.10, MaxStepM = 0.02;
-	{
-		FString Text;
-		TSharedPtr<FJsonObject> Root;
-		const TSharedPtr<FJsonObject>* Joins = nullptr;
-		if (FFileHelper::LoadFileToString(Text, *FPaths::Combine(FPaths::ProjectDir(), TEXT("data"), TEXT("knowledge"), TEXT("transitions.json")))
-			&& FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) && Root.IsValid()
-			&& TestTrue(TEXT("the paved-join rule"), Root->TryGetObjectField(TEXT("paved_joins"), Joins)))
-		{
-			auto Read = [&](const TCHAR* Field, double& Out)
-			{
-				const TSharedPtr<FJsonObject>* Node = nullptr;
-				if ((*Joins)->TryGetObjectField(Field, Node)) (*Node)->TryGetNumberField(TEXT("value"), Out);
-			};
-			Read(TEXT("max_step_m"), MaxStepM);
-			Read(TEXT("max_apron_step_m"), MaxApronStepM);
-			Read(TEXT("max_crease_deg"), MaxCreaseDeg);
-		}
-	}
+	const FOsdsPavedJoins& Joins = OsdsTransitions::PavedJoins();
+	const double MaxCreaseDeg = Joins.MaxCreaseDeg, MaxApronStepM = Joins.MaxApronStepM, MaxStepM = Joins.MaxStepM;
 	// OSDS_OVAL_RULES=1 (or 0) measures with the oval yield rules (osds.World.OvalRules) on (or off).
 	IConsoleVariable* OvalRules = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.OvalRules"));
 	const int32 OvalRulesWas = OvalRules ? OvalRules->GetInt() : 0;

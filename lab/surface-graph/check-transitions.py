@@ -108,7 +108,7 @@ def check(table, material_ids):
 # The one rule where paved pieces meet (docs/transitions.md, Paved joins), with its allowed ranges (estimate).
 JOIN_FIELDS = {"max_step_m": (0.005, 0.05), "max_apron_step_m": (0.02, 0.2), "max_rollover_pct": (1.0, 8.0),
                "max_crease_deg": (5.0, 45.0), "yield_under_m": (0.005, 0.05), "apron_round_m": (0.5, 10.0),
-               "apron_hold_m": (2.0, 30.0), "venue_clear_m": (0.0, 5.0)}
+               "apron_hold_m": (2.0, 30.0), "venue_clear_m": (0.05, 5.0)}
 
 
 def check_joins(table, errors):

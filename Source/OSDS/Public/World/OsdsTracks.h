@@ -220,7 +220,7 @@ namespace OsdsTracks
 	/**
 	 * On the oval's racing surface and inside its bottom edge (the apron and the pit lane beside it): the
 	 * surface's height there and how much the ground takes it (1 up to ApronGroundM inside the edge, easing
-	 * to 0 at SurfaceHoldM). The ground between an apron or pit ribbon and the racing ribbon, or in a gap
+	 * to 0 at apron_hold_m, paved_joins). The ground between an apron or pit ribbon and the racing ribbon, or in a gap
 	 * between ribbons, meets them with no dip or step.
 	 */
 	OSDS_API bool ApronAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& Surface, const FVector2d& P, double& OutZ, double& OutWeight);

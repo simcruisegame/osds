@@ -752,6 +752,29 @@ bool FOsdsTreeBuildingFootprintTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsPavedJoinsTest, "OSDS.World.PavedJoins", OsdsWorldTest::Flags)
+bool FOsdsPavedJoinsTest::RunTest(const FString& Parameters)
+{
+	// The numbers where two paved pieces meet have one source, paved_joins in transitions.json: the road and track code reads them there.
+	FString Text, Error;
+	const FString Path = FPaths::Combine(FPaths::ProjectDir(), TEXT("data"), TEXT("knowledge"), TEXT("transitions.json"));
+	if (!TestTrue(TEXT("transitions.json reads"), FFileHelper::LoadFileToString(Text, *Path))) return false;
+	FOsdsPavedJoins File;
+	const bool bRead = OsdsTransitions::ParsePavedJoins(Text, File, Error);
+	if (!TestTrue(FString::Printf(TEXT("every paved-join number is in the file (%s)"), *Error), bRead)) return false;
+	auto Same = [this](const TCHAR* What, const FOsdsPavedJoins& A, const FOsdsPavedJoins& B)
+	{
+		TestTrue(What, A.MaxStepM == B.MaxStepM && A.MaxApronStepM == B.MaxApronStepM && A.MaxRolloverPct == B.MaxRolloverPct && A.MaxCreaseDeg == B.MaxCreaseDeg
+			&& A.YieldUnderM == B.YieldUnderM && A.ApronRoundM == B.ApronRoundM && A.ApronHoldM == B.ApronHoldM && A.VenueClearM == B.VenueClearM);
+	};
+	Same(TEXT("the game uses the file's numbers"), OsdsTransitions::PavedJoins(), File);
+	Same(TEXT("the built-in numbers, for a file that cannot be read, are the same"), FOsdsPavedJoins(), File);
+	FOsdsPavedJoins Other;
+	TestTrue(TEXT("another number in the file is read"), OsdsTransitions::ParsePavedJoins(Text.Replace(TEXT("\"apron_round_m\": {"), TEXT("\"apron_round_m\": {\"value\": 7.5}, \"was\": {")), Other, Error) && Other.ApronRoundM == 7.5);
+	TestFalse(TEXT("a missing number is an error"), OsdsTransitions::ParsePavedJoins(Text.Replace(TEXT("\"venue_clear_m\""), TEXT("\"gone\"")), Other, Error));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTransitionsTest, "OSDS.World.Transitions", OsdsWorldTest::Flags)
 bool FOsdsTransitionsTest::RunTest(const FString& Parameters)
 {

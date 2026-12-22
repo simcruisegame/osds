@@ -804,10 +804,10 @@ namespace
 		TArray<int32>& Original = Web.Original[static_cast<int32>(EOsdsTileLayer::Asphalt)];
 		if (Original.IsEmpty()) return;
 		constexpr double GapCm = 100.0;    // pieces this near are one surface (estimate)
-		// A step between two pieces eases out at about 4 % on the one that yields (paved_joins max_rollover_pct in
-		// transitions.json), over 2 m at least; the region reaches twice that along each approach, 3 to 30 m (estimate).
-		constexpr double EaseSlope = 0.04;
-		auto BlendFor = [](double StepCm) { return FMath::Max(200.0, StepCm / EaseSlope); };
+		// A step between two pieces eases out at paved_joins max_rollover_pct on the one that yields
+		// (transitions.json), over 2 m at least; the region reaches twice that along each approach, 3 to 30 m (estimate).
+		const double EaseSlope = 0.01 * OsdsTransitions::PavedJoins().MaxRolloverPct;
+		auto BlendFor = [EaseSlope](double StepCm) { return FMath::Max(200.0, StepCm / EaseSlope); };
 		auto ExtendFor = [&BlendFor](double StepCm) { return FMath::Clamp(2.0 * BlendFor(StepCm) - 100.0, 300.0, 3000.0); };
 		const double LimitMs = CVarLimit.GetValueOnAnyThread();
 

@@ -10,6 +10,7 @@
 #include "Serialization/JsonSerializer.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsTileData.h"
+#include "World/OsdsTransitions.h"
 #include "HAL/PlatformMisc.h"
 #include "Misc/Crc.h"
 
@@ -549,12 +550,10 @@ namespace
 	constexpr double SurfaceMarginM = 0.07;      // the low edge over the ground: shoulder drop and seam clearance (OsdsRoadNetwork; estimate)
 	constexpr double SurfaceTukeyM = 3.5;         // a ground sample this far off the fit has no weight: a bridge or tunnel (estimate)
 	constexpr double SurfaceFadeM = 45.0;        // a ribbon leaving the oval eases off its surface over this (TrackJoinFadeM; estimate)
-	constexpr double SurfaceHoldM = 15.0;        // the apron and pit lane beside the oval hold it fully (estimate)
 	constexpr double ApronGroundM = 8.0;         // the ground inside the bottom edge takes it fully this far (Bristol's pit lane: 6 m; estimate)
 	constexpr double SurfaceEdgeSlackM = 1.0;
 	constexpr double ShelfHoldM = 7.0;           // outside the top edge the ground stays level this far: the wall and the walkway before the stands (estimate)
 	constexpr double ShelfEaseM = 28.0;          // ... then eases to the ground there over this: Talladega's 9 m high bank at about 1:2 (estimate)
-	constexpr double ApronRoundM = 4.0;          // below the bottom edge the bank rounds off to level over this (estimate; see SurfaceAt)
 
 	/** Local-linear Gaussian fit round a closed loop of evenly spaced values. */
 	TArray<double> FitClosed(const TArray<double>& Z, const TArray<double>& W, double StepM, double SigmaM)
@@ -722,7 +721,7 @@ bool OsdsTracks::SurfaceAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface
 	OutZ = 0.0; OutWeight = 0.0;
 	if (!Frame.Track || !Surface.IsValid() || Frame.Loop.Num() != Surface.CentreZ.Num() + 1) return false;
 	const double Half = 0.5 * FMath::Max(Frame.Track->WidthM, 1.0);
-	if (!Frame.Bounds.ExpandBy(Half + SurfaceHoldM + SurfaceFadeM + 5.0).IsInside(P)) return false;
+	if (!Frame.Bounds.ExpandBy(Half + OsdsTransitions::PavedJoins().ApronHoldM + SurfaceFadeM + 5.0).IsInside(P)) return false;
 	double Dist = 0.0, Deg = 0.0, T = 0.0;
 	int32 K = 0;
 	FVector2d OutN;
@@ -731,7 +730,7 @@ bool OsdsTracks::SurfaceAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface
 	// fell a metre in a few car lengths as it left the banking (waves of 0.7-1.2 m at Kansas and Michigan).
 	// The band beside it (apron, pit lane) holds it fully: eased from the edge, Bristol's pit lane stood
 	// 0.4 m under the bottom edge with a strip of ground between.
-	OutWeight = 1.0 - Smooth01((Dist - Half - SurfaceHoldM) / SurfaceFadeM);
+	OutWeight = 1.0 - Smooth01((Dist - Half - OsdsTransitions::PavedJoins().ApronHoldM) / SurfaceFadeM);
 	if (OutWeight <= 0.0) { OutWeight = 0.0; return false; }
 	const int32 N = Surface.CentreZ.Num();
 	const FVector2d On = FMath::Lerp(Frame.Loop[K], Frame.Loop[K + 1], T);
@@ -743,7 +742,7 @@ bool OsdsTracks::SurfaceAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface
 	const double Mapped = Frame.MappedOut.Num() == N ? FMath::Lerp(Frame.MappedOut[K], Frame.MappedOut[(K + 1) % N], T) : 0.0;
 	const double Spread = Frame.BankSpreadDeg.Num() == N ? FMath::Lerp(Frame.BankSpreadDeg[K], Frame.BankSpreadDeg[(K + 1) % N], T) : 0.0;
 	// The map tile's line differs from the curated one by about a metre (estimate): the top runs
-	// SurfaceEdgeSlackM further. Below the bottom edge the bank rounds off to level over ApronRoundM, its
+	// SurfaceEdgeSlackM further. Below the bottom edge the bank rounds off to level over apron_round_m, its
 	// slope easing to nothing, so a racing ribbon whose edge lies a metre either side of the mapped one, and
 	// the apron and pit lane below it, meet with no step and no crease (a hard level at the edge, or 1.5 m up
 	// the bank, left 0.24 m steps at Bristol, or folded a crossing road course's chords 0.2 m off the surface).
@@ -752,6 +751,7 @@ bool OsdsTracks::SurfaceAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface
 	// The cross-section is centred on the mapped line, its height at the loop the fitted centre height.
 	OutZ = FMath::Lerp(Surface.CentreZ[K], Surface.CentreZ[(K + 1) % N], T)
 		+ CrossRise(Deg, Spread, Half, Out - Mapped) - CrossRise(Deg, Spread, Half, -Mapped);
+	const double ApronRoundM = OsdsTransitions::PavedJoins().ApronRoundM;
 	const double Below = FMath::Min(Mapped - Half - Across, ApronRoundM);
 	if (Below > 0.0)
 	{
@@ -780,8 +780,9 @@ bool OsdsTracks::ApronAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSurface& 
 	// a metre off the curated line, a gap at a tile seam: Daytona, 0.8 m of hole down to the ground) the
 	// ground is the surface.
 	const double In = (Mapped - Half) - FVector2d::DotProduct(P - On, OutN);
-	if (In < -2.0 * Half || In > SurfaceHoldM) return false;
-	OutWeight = 1.0 - Smooth01((In - ApronGroundM) / (SurfaceHoldM - ApronGroundM));
+	const double HoldM = OsdsTransitions::PavedJoins().ApronHoldM;
+	if (In < -2.0 * Half || In > HoldM) return false;
+	OutWeight = 1.0 - Smooth01((In - ApronGroundM) / (HoldM - ApronGroundM));
 	return OutWeight > 0.0;
 }
 
