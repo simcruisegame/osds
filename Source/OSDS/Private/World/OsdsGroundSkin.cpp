@@ -336,6 +336,13 @@ namespace OsdsGroundSkin
 
 	FString FileOf(const FJob& Job, int32 Level) { return Job.Path(Level); }
 	void Upscaled(FJob& Job) { Job.Applied.Set(3); }
+	int32 DrawnRank(const FJob& Job) { return Job.Applied.GetValue(); }
+	void SetDrawnRank(FJob& Job, int32 Rank) { Job.Applied.Set(Rank); }
+
+	bool ReadDrawn(const FJob& Job, const TArray<FColor>& Base, int32 BaseSize, TArray<FColor>& Pixels, int32& Size)
+	{
+		return Job.Have.GetValue() > 0 && (Load(Job.Path(1), Base, BaseSize, Pixels, Size) || Load(Job.Path(2), Base, BaseSize, Pixels, Size));
+	}
 
 	bool ReadNow(const FJob& Job, TArray<FColor>& Pixels, int32& Size)
 	{

@@ -32,6 +32,11 @@ namespace OsdsGroundSkin
 	OSDS_API FString FileOf(const FJob& Job, int32 Level);
 	/** The tile draws the picture made sharper from these (OsdsGroundUpscale): a late one must not replace it. */
 	OSDS_API void Upscaled(FJob& Job);
+	/** What the tile draws: 1 and 2 as Finish, 3 made sharper, 4 a state's own photograph (OsdsStatePhotos), 5 that one made sharper. */
+	OSDS_API int32 DrawnRank(const FJob& Job);
+	OSDS_API void SetDrawnRank(FJob& Job, int32 Rank);
+	/** The photograph on disk as it is drawn over Base (the small one is enough: its colours count). Any thread. */
+	OSDS_API bool ReadDrawn(const FJob& Job, const TArray<FColor>& Base, int32 BaseSize, TArray<FColor>& Pixels, int32& Size);
 	/** The photograph as it was taken, if it is on disk now; never waits. The small one first: 0.45 m is enough for a roof. Any thread. */
 	OSDS_API bool ReadNow(const FJob& Job, TArray<FColor>& Pixels, int32& Size);
 	/** No sharper picture will come (for now: one that gave up is tried again later). */

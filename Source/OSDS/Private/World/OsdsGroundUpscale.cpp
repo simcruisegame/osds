@@ -291,11 +291,12 @@ namespace OsdsGroundUpscale
 	/** The photographs as the network and the check want them: pulled to the basemap's colours, no cars on the lots. */
 	static void Prepare(const FSource& Job, FReady& R)
 	{
+		if (Job.Wanted && !Job.Wanted()) return;
 		auto Read = [&Job](const FString& Path, int32 Want, TArray<FColor>& Out)
 		{
 			int32 W = 0, H = 0;
 			if (Path.IsEmpty() || !IFileManager::Get().FileExists(*Path) || !UOsdsWorldResources::DecodeImageFile(Path, Out, W, H) || W != Want || H != Want || !OsdsGroundSkin::IsPhotograph(Out)) return false;
-			OsdsGroundSkin::MatchColours(Out, W, Job.Base, Job.BaseSize, 0.33f);
+			OsdsGroundSkin::MatchColours(Out, W, Job.Base, Job.BaseSize, Job.Pull);
 			if (Job.Lot.Num() > 0) OsdsGroundLots::FadeCars(Out, W, Job.Lot, Job.SideM / OsdsGroundLots::Size);
 			return true;
 		};
@@ -446,6 +447,7 @@ namespace OsdsGroundUpscale
 				// The tile may still be on its way in: try until it is drawn, two minutes at most.
 				FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Job, Mips, Tries = 0](float) mutable
 				{
+					if (Job->Wanted && !Job->Wanted()) return false;
 					const auto& Swap = FOsdsNeuralDetail::Get().OnEnhanced;
 					if (Swap && Swap(Job->Key, *Mips, Size, Size))
 					{
