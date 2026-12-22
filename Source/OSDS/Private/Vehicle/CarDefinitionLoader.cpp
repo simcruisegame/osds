@@ -721,6 +721,7 @@ bool FOsdsCarDefinitionLoader::ParseJson(const FString& JsonText, const FString&
 	OSDS_READ_NUMBER("final_drive", FinalDriveRatio);
 	OSDS_READ_NUMBER("driveline_efficiency", DrivelineEfficiencyFraction);
 	OSDS_READ_NUMBER("shift_seconds", GearShiftDurationS);
+	OSDS_READ_BOOL("shift_under_power", bShiftUnderPower);
 	OSDS_READ_NUMBER("upshift_rpm", AutomaticUpshiftSpeedRpm);
 	OSDS_READ_NUMBER("upshift_min_omega", AutomaticUpshiftMinimumEngineSpeedRadPerSecond);
 	OSDS_READ_NUMBER("downshift_rpm", AutomaticDownshiftSpeedRpm);

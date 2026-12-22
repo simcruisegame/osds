@@ -649,7 +649,18 @@ bool AOsdsVehicle::IsNearWall() const
 
 bool AOsdsVehicle::IsWallNearAt(const FVector3d& Mps, const FVector3d& RadPerS) const
 {
-	const FVector Up = GetActorUpVector(), Right = GetActorRightVector(), Forward = GetActorForwardVector();
+	// Along the road the tyres stand on, not along the body: a car that brakes has its nose down, and a look 20 m ahead
+	// along the body meets the road before the wall (the Miata at 1.4 degrees: after 13 m); one that pulls away
+	// looks over a guard rail.
+	FVector RoadUp = FVector::ZeroVector;
+	const FOsdsVehicleTelemetry Now = VehicleMovement->GetTelemetry();
+	for (const FOsdsWheelTelemetry& Wheel : Now.Wheels)
+	{
+		if (Wheel.bContact) RoadUp += Wheel.ContactNormal;
+	}
+	const FVector Up = RoadUp.GetSafeNormal(UE_SMALL_NUMBER, GetActorUpVector());
+	const FVector Right = FVector::VectorPlaneProject(GetActorRightVector(), Up).GetSafeNormal(UE_SMALL_NUMBER, GetActorRightVector());
+	const FVector Forward = FVector::VectorPlaneProject(GetActorForwardVector(), Up).GetSafeNormal(UE_SMALL_NUMBER, GetActorForwardVector());
 	const FVector Half = Body->GetScaledBoxExtent();
 	// Below the body's middle, about half a metre up: a guard rail's beam is 0.4 to 0.8 m over the road.
 	const FVector At = GetActorLocation() - Up * (0.4 * Half.Z);
@@ -671,7 +682,7 @@ bool AOsdsVehicle::IsWallNearAt(const FVector3d& Mps, const FVector3d& RadPerS) 
 	const int32 Parts = 0.5 * Turn.Cross(Way).Size() * AheadS * AheadS > OsdsFarPhysics::PathBendM ? 2 : 1;
 	for (const double Side : { -1.0, 1.0 })
 	{
-		// Beside the car, square to it, in the plane it stands in (so a banking's own slope is not a wall).
+		// Beside the car, square to it, in the plane of the road (so a banking's own slope is not a wall).
 		const double ReachCm = Half.Y + 100.0 * OsdsFarPhysics::SideReachM(Side * RightMps);
 		if (Meets(At, At + Right * (Side * ReachCm))) return true;
 		// Ahead of each front corner.
