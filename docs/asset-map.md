@@ -88,7 +88,7 @@ C++ (`World/OsdsCarlaCatalog.h`):
 - `OsdsCarlaCatalog::Entries()[i]`: the row (`FOsdsCarlaEntry`: `Where`, `Places`, `Per100m`, `SpacingM`, ...);
 - The walk's width for `sidewalk` and `frontage` is the open ground from the kerb to the wall, not the drawn walk
   (`osds.World.AssetDressing.Streets`, 0: the old rule). Racks, post boxes and cabinets stand by rule where the map tile
-  has none of the kind. Each tile logs its counts by kind, the open widths and why spots were given up;
+  has none of the kind. A `frontage` piece needs a wall within 11 m of the kerb and stands against it. Each tile logs its counts by kind, the open widths and why spots were given up;
 - `OsdsAssetDressing::PlaceType(Ribbon, Cell, Side, bKerb, WalkM = 0, bDenseCore = false)`: the place type of a road side (a curbed side with a sidewalk of 3 m or more, or in a dense-core district, counts as downtown or main street);
 - `OsdsAssetDressing::PlaceKind(Context, Kind, P, Front, Z, Hash)`: stand one model of a kind at a spot (used by
   `OsdsScenery` behind shops);

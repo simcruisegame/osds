@@ -15,6 +15,7 @@
 #include "World/OsdsTileData.h"
 #include "World/OsdsTileDetail.h"
 #include "World/OsdsTrackDetail.h"
+#include "OsdsStreetFronts.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 
@@ -55,6 +56,8 @@ namespace
 	constexpr double AccessRouteM = 1.2;
 	/** How far from the kerb face the open ground is looked for (NACTO's widest downtown walk is 20 ft, and a little more). */
 	constexpr double WalkReachM = 8.0;
+	/** Paving that ends this close to a wall reaches it: two pixels of the ground mask, 0.45 m each on a 460 m tile. */
+	constexpr double WallGapM = 1.0;
 
 	/**
 	 * Kinds of the downtown sidewalk with no model of their own among the map's rows: drawn by OsdsStreetFurniture. By rule only
@@ -249,17 +252,24 @@ namespace
 		 * The open ground beside a kerb, from its face out to a wall, another road or the end of the paving (m). The drawn walk is
 		 * no measure of it: a kerb that reaches the tile's edge is drawn 1.8 m wide so two tiles meet (OsdsRoadNetwork), and a
 		 * straight avenue reaches both edges, so the downtown walks were all "too narrow" for a bin.
+		 * bOutWall: a building's wall ended it, not the reach, the paving, another road or the tile's edge.
 		 */
-		double OpenWidthM(int32 Ribbon, const FAt& At, double Sgn, double WalkM) const
+		double OpenWidthM(int32 Ribbon, const FAt& At, double Sgn, double WalkM, double ReachM = WalkReachM, bool* bOutWall = nullptr) const
 		{
+			if (bOutWall) *bOutWall = false;
 			const double Drawn = CurbTopM + WalkM, Face = At.HalfW + GutterM + CurbBatterM;
 			double Open = 0.0;
-			for (double L = 0.5; L <= FMath::Max(WalkReachM, Drawn); L += 0.25)
+			for (double L = 0.5; L <= FMath::Max(ReachM, Drawn); L += 0.25)
 			{
 				const FVector2d P = At.C + At.R * (Sgn * (Face + L));
 				if (P.X < 0.0 || P.Y < 0.0 || P.X > X.Side || P.Y > X.Side) break;
-				if (L > Drawn && !IsPaved(P)) break;
-				if (Walls.Contains(P)) break;
+				const bool bPaved = L <= Drawn || IsPaved(P);
+				if (Walls.Contains(P) || (!bPaved && bOutWall && Walls.Contains(P + At.R * (Sgn * WallGapM))))
+				{
+					if (bOutWall) *bOutWall = true;
+					break;
+				}
+				if (!bPaved) break;
 				FOsdsRoadHit Hit;
 				if (X.B.Roads.FindCarriageway(P, Hit, Ribbon, 0.3)) break;
 				Open = L;
@@ -312,7 +322,10 @@ namespace
 			if (RS.Cut.IsValidIndex(At.K + 1) && (RS.Cut[At.K] || RS.Cut[At.K + 1])) return TEXT("crossing");
 			const double Sgn = Side == 1 ? 1.0 : -1.0;
 			const double WalkM = RS.SidewalkM[At.K], Face = At.HalfW + GutterM + CurbBatterM;
-			const double Open = OpenWidthM(Cell.Ribbon, At, Sgn, WalkM);
+			// Against the shops needs a shop: a walk wider than the reach left a planter out in the middle of it, 2 m clear of the wall.
+			bool bWall = false;
+			const double Open = Rule.bFrontage ? OpenWidthM(Cell.Ribbon, At, Sgn, WalkM, FOsdsStreetFronts::ReachM, &bWall) : OpenWidthM(Cell.Ribbon, At, Sgn, WalkM);
+			if (Rule.bFrontage && !bWall) return TEXT("no wall");
 			double L = Rule.bFrontage ? Open - Rule.SetbackM - 0.5 * Rule.DepthM : Rule.SetbackM + Rule.SpanM * Unit(Mix(H, 2u));
 			const bool bFits = Rule.bFrontage ? L - 0.5 * Rule.DepthM - Rule.SpreadM >= AccessRouteM : L + 0.5 * Rule.DepthM + Rule.SpreadM + AccessRouteM <= Open;
 			if (!bFits)

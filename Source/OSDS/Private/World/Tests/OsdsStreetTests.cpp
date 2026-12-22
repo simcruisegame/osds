@@ -37,9 +37,11 @@ namespace OsdsStreetTest
 	 * bBackRow: a second row of towers behind the first. One row alone is 12-17 outlines in a 250 m square, and the road
 	 * network's town rule (15, OsdsRoadNetwork) then gives a kerb to the avenue's ends only. The downtown fixtures in
 	 * lab/fixtures have 27 (Chicago), 44 (Seattle) and 51 (San Francisco) in the middle; two rows are 24-33.
+	 * WallM: from the avenue's paved edge to the walls.
 	 */
-	FOsdsTileData Downtown(bool bBackRow = false)
+	FOsdsTileData Downtown(bool bBackRow = false, double WallM = 6.0)
 	{
+		const double Back = WallM - 6.0;
 		FOsdsTileData Data;
 		Data.Id = FIntPoint(16816, 24357);
 		Data.Grid = 4;
@@ -51,11 +53,11 @@ namespace OsdsStreetTest
 		for (int32 k = 0; k < 14; ++k)
 		{
 			const double X0 = 4.0 + 33.0 * k + (k >= 7 ? 34.0 : 0.0); // the cross street's gap in the middle
-			AddBuilding(Data, X0, 263.0, X0 + 29.0, 293.0, 40.0, TEXT("commercial"));
-			AddBuilding(Data, X0, 207.0, X0 + 29.0, 237.0, 40.0, TEXT("commercial"));
+			AddBuilding(Data, X0, 263.0 + Back, X0 + 29.0, 293.0 + Back, 40.0, TEXT("commercial"));
+			AddBuilding(Data, X0, 207.0 - Back, X0 + 29.0, 237.0 - Back, 40.0, TEXT("commercial"));
 			if (!bBackRow) continue;
-			AddBuilding(Data, X0, 303.0, X0 + 29.0, 333.0, 40.0, TEXT("commercial"));
-			AddBuilding(Data, X0, 167.0, X0 + 29.0, 197.0, 40.0, TEXT("commercial"));
+			AddBuilding(Data, X0, 303.0 + Back, X0 + 29.0, 333.0 + Back, 40.0, TEXT("commercial"));
+			AddBuilding(Data, X0, 167.0 - Back, X0 + 29.0, 197.0 - Back, 40.0, TEXT("commercial"));
 		}
 		return Data;
 	}
@@ -241,6 +243,47 @@ bool FOsdsDowntownStreetTest::RunTest(const FString& Parameters)
 	const TSharedRef<FOsdsTileBuild> Mapped = OsdsTileBuilder::Build(Data, SideM);
 	TestEqual(TEXT("the mapped rack"), CountOf(*Mapped, TEXT("bicycle_parking"), true), 1);
 	TestEqual(TEXT("and none by rule beside it"), CountOf(*Mapped, TEXT("bicycle_parking"), false), 0);
+	return true;
+}
+
+// A planter belongs against the shop. On a walk wider than the 8 m a kerbside piece is looked for, it stood where the look
+// ended, out in the middle of the walk (Michigan Avenue, 2026-12-21); and where there was no wall at all it stood too.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsStreetFrontageTest, "OSDS.World.Streets.PlantersAtTheWall", OsdsStreetTest::Flags)
+bool FOsdsStreetFrontageTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsStreetTest;
+	if (OsdsCarlaCatalog::MapEntries() == 0) { AddWarning(TEXT("the CARLA art is not in this checkout: the planters are not checked")); return true; }
+	IConsoleVariable* Density = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.AssetDressingScale"));
+	if (!TestNotNull(TEXT("the density knob"), Density)) return false;
+	const float WasDensity = Density->GetFloat();
+	ON_SCOPE_EXIT { Density->Set(WasDensity, ECVF_SetByCode); };
+	Density->Set(2.0f, ECVF_SetByCode);
+
+	constexpr double WallM = 10.0;
+	FOsdsTileData Data = Downtown(true, WallM);
+	// One tower of the north side away: its lot, x 103-132 m, is open to the walk.
+	const int32 Lot = Data.Buildings.IndexOfByPredicate([](const FOsdsBuildingRow& Row) { return FVector2d::Distance(Row.Ring[0] * SideM, FVector2d(103.0, 267.0)) < 0.1; });
+	if (!TestTrue(TEXT("the lot's tower"), Lot != INDEX_NONE)) return false;
+	Data.Buildings.RemoveAt(Lot);
+	Data.BuildingCentres.RemoveAt(Lot);
+	Data.BuildingFootprints.RemoveAt(Lot);
+	const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, SideM);
+	int32 Planters = 0, InLot = 0;
+	double Farthest = 0.0;
+	for (const FOsdsPropInstance& I : B->PropInstances)
+	{
+		if (OsdsCarlaCatalog::Entries()[I.Entry].Kind != TEXT("planter")) continue;
+		const FVector2d P = FVector2d(I.LocationCm.X, I.LocationCm.Y) * 0.01;
+		const double ToWall = 7.0 + WallM - FMath::Abs(P.Y - 0.5 * SideM);
+		if (ToWall < 0.0 || FMath::Abs(P.X - 0.5 * SideM) < 40.0) continue; // the avenue's only
+		++Planters;
+		Farthest = FMath::Max(Farthest, ToWall);
+		InLot += P.Y > 250.0 && P.X > 105.0 && P.X < 130.0;
+	}
+	TestTrue(TEXT("planters on the avenue"), Planters > 0);
+	// 0.2 m off the wall, half a planter's 1 m, and the 0.25 m step of the look.
+	TestTrue(*FString::Printf(TEXT("%d planters, the farthest one's middle %.2f m from its wall"), Planters, Farthest), Farthest < 1.2);
+	TestEqual(TEXT("none before the open lot"), InLot, 0);
 	return true;
 }
 
