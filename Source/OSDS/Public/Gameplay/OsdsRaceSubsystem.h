@@ -155,8 +155,8 @@ public:
 	bool IsDrivingPlayer() const;
 	/** The player's time penalties (s): race control's (a jump start, passing under yellow, a black flag served as time) and track limits. */
 	double GetPenaltyS() const;
-	/** The player's track limits offences so far (the third is the black and white flag). */
-	int32 GetTrackLimitStrikes() const;
+	/** The part of GetPenaltyS that track limits gave (s): none for the first three offences. */
+	double GetTrackLimitPenaltyS() const;
 	/** The Recover button in a race: the player's car goes back where it is along the track, at the inside edge, stopped and
 	 *  facing the race's way, once there is a gap (FOsdsSafeReset: at most 8 s; the player is told). It tells the player's
 	 *  controller when the car is down (OnCarPlaced). False when there is no race or the ground there is not loaded.

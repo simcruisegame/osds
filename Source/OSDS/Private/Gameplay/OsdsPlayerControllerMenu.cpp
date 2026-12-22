@@ -1330,7 +1330,7 @@ void AOsdsPlayerController::OpenRaceResults(int32 Row)
 	Result.Cars = All.Num();
 	Result.GridPlace = Race->GetPlayerGridPlace();
 	Result.PenaltyS = Race->GetPenaltyS();
-	Result.Strikes = Race->GetTrackLimitStrikes();
+	Result.LimitsS = Race->GetTrackLimitPenaltyS();
 	Result.Level = Race->GetLevel();
 	Result.bOval = Race->IsOval();
 	FString Table;
@@ -1345,6 +1345,9 @@ void AOsdsPlayerController::OpenRaceResults(int32 Row)
 		const FString Time = S.FinishS <= 0.0 ? FString(TEXT("last lap")) : i == 0 ? FOsdsLapTimer::Format(S.FinishS) : !Down.IsEmpty() ? Down : FString::Printf(TEXT("+%.3f"), S.FinishS - All[0].FinishS);
 		Table += FString::Printf(TEXT("%s%d.  %s   %s"), i > 0 ? TEXT("\n") : TEXT(""), i + 1, *S.Name, *Time);
 	}
+	// Opened on the move, the world waits; on a car that has stopped it runs on, so the others finish and the table follows
+	// them. A table made again for a new finisher keeps what the first one did.
+	const bool bPause = IsResultsOpen() ? IsPaused() : OsdsRaceMenu::PausesAt(GetPawn() ? GetPawn()->GetVelocity().Size() / 100.0 : 0.0);
 	CloseOverlays();
 	ReturnPage = -1;
 	bResultsOpened = true;
@@ -1374,12 +1377,15 @@ void AOsdsPlayerController::OpenRaceResults(int32 Row)
 			default: break;
 			}
 		})
-		// Back: the drive, with the results still on the screen (the menu's Race row brings the choices back).
-		.OnBack_Lambda([this]() { CloseOverlays(); });
+		// Back: the drive, with a clear view. The menu's Race row brings the results and the choices back.
+		.OnBack_Lambda([this]()
+		{
+			CloseOverlays();
+			ShowMessage(OsdsRaceMenu::ClosedHint(bUsingGamepad), 6.f);
+		});
 	ListPanel = List;
 	ResultsList = List;
-	// Not paused: the others still finish, and the table follows them.
-	ShowOverlay(List, List, false);
+	ShowOverlay(List, List, bPause);
 }
 
 bool AOsdsPlayerController::IsResultsOpen() const

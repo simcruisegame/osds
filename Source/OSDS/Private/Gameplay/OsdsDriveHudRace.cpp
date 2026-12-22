@@ -9,6 +9,7 @@
 #include "Gameplay/OsdsHUD.h"
 #include "Gameplay/OsdsLapTimer.h"
 #include "Gameplay/OsdsPlayerController.h"
+#include "Gameplay/OsdsRaceMenu.h"
 #include "Gameplay/OsdsRaceSubsystem.h"
 
 using namespace OsdsTheme;
@@ -254,19 +255,19 @@ void FOsdsDriveHud::DrawRaceCentre(AOsdsHUD& Hud)
 		return;
 	}
 
-	// The results, from the player's flag until the player chooses (osds.Race.ResultsStay 0: half a minute): every car,
-	// its time or how far it was behind. An open menu has them itself, or covers them.
+	// The results, from the player's flag until the player opens the choices (osds.Race.ResultsStay 0: half a minute): every
+	// car, its time or how far it was behind. An open menu has them itself, or covers them; once seen there they are in the
+	// menu (its Race row), out of the driver's view.
 	const bool bStay = Race->DoResultsStay();
 	const AOsdsPlayerController* Driver = Cast<AOsdsPlayerController>(Hud.PlayerOwner);
 	if (Phase != EOsdsRacePhase::Finished || Race->GetStandings().Num() == 0 || (!bStay && Race->GetFinishedForS() > 30.0)
-		|| (bStay && Driver && Driver->IsOverlayOpen())) return;
+		|| (bStay && Driver && (Driver->IsOverlayOpen() || Driver->WereResultsOpened()))) return;
 	const TArray<FOsdsRaceStanding>& All = Race->GetStandings();
 	const double Winner = All[0].FinishS;
 	const float RowH = P(40.f), Px = 26.f;
 	// Wide enough for the track's whole name beside the flag, and for the fastest lap beside the winner's time.
 	const FString ResultTitle = FString::Printf(TEXT("Result: %s"), *Race->GetTrackName());
-	const FString Next = !bStay ? FString() : IsPadInUse() ? FString(TEXT("Stop, or press Menu: race again, change race, free drive"))
-		: FString(TEXT("Stop, or press Tab: race again, change race, free drive"));
+	const FString Next = !bStay ? FString() : OsdsRaceMenu::ChoicesHint(IsPadInUse());
 	const float NextH = Next.IsEmpty() ? 0.f : P(40.f);
 	const float W = FMath::Max3(P(640.f), float(Measure(ResultTitle, EWeight::Black, 30.f).X) + P(110.f), Next.IsEmpty() ? 0.f : float(Measure(Next, EWeight::SemiBold, 22.f).X) + P(44.f));
 	const float H = P(70.f) + All.Num() * RowH + P(16.f) + NextH;

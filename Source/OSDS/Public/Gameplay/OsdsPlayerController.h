@@ -196,8 +196,10 @@ public:
 	void OpenRaceTrackPick();
 	/** Goes to the set-up's track (unless the car is at it) and starts the race there. */
 	void StartRaceAt(const FString& TrackId);
-	/** After the player's flag: the results and what next. The world runs on, the player's car is held. */
+	/** After the player's flag: the results and what next. Paused if the car still moves; else the world runs on and the car is held. */
 	void OpenRaceResults(int32 Row = 0);
+	/** This race's results were opened: the drive's screen no longer shows them. */
+	bool WereResultsOpened() const { return bResultsOpened; }
 	/** What the driver drives with now, for the hints' words. */
 	EOsdsDriveDevice GetDriveDevice() const;
 	/** Under a new place's name: how to go, and how to go elsewhere, for this device. */

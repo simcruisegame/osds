@@ -288,7 +288,8 @@ FOsdsRawControls AOsdsPlayerController::ReadRawControls() const
 	Raw.bParkingBrake = Held(InputConfig->ParkingBrake);
 	// Parked with the seat menu open: held on the brakes (after the key read, which would undo it).
 	// The same under the start screen and the road trip search, where the world runs on while it loads.
-	if (SeatPanel.IsValid() || bAtStart || bTripSearch || IsResultsOpen())
+	// And under a race's results, which are only up unpaused when the car had stopped (OsdsRaceMenu::PausesAt).
+	if (SeatPanel.IsValid() || bAtStart || bTripSearch || (IsResultsOpen() && !IsPaused()))
 	{
 		Raw.bFullServiceBrake = true;
 		Raw.bParkingBrake = true;

@@ -6,6 +6,7 @@
 
 #include "Framework/Application/SlateApplication.h"
 #include "Gameplay/OsdsRaceMenu.h"
+#include "Gameplay/OsdsRaceRules.h"
 #include "Gameplay/OsdsRaceSeries.h"
 #include "Gameplay/OsdsStartScreen.h"
 #include "World/OsdsTracks.h"
@@ -96,11 +97,29 @@ bool FOsdsRaceMenuResultsTest::RunTest(const FString&)
 	TestTrue(TEXT("a lap down"), Tip(R).Contains(TEXT("easier drivers")));
 	R.PenaltyS = 5.0;
 	TestTrue(TEXT("a jump start"), Tip(R).Contains(TEXT("until the green")));
-	R.Strikes = 4;
-	TestTrue(TEXT("track limits"), Tip(R).Contains(TEXT("two wheels on the track")));
+	// A jump start and one cut corner: the cut was a warning, so all the time came from the start.
+	FOsdsTrackLimits Limits;
+	auto Cut = [&Limits]() { Limits.Update(60.0, 20.0, true); Limits.Update(1.0, 1.0, false); };
+	Cut();
+	TestEqual(TEXT("one offence"), Limits.GetStrikes(), 1);
+	R.LimitsS = Limits.GetPenaltyS();
+	TestTrue(TEXT("a warning is not blamed for the time"), Tip(R).Contains(TEXT("until the green")));
+	for (int32 i = 0; i < 4; ++i) Cut();
+	TestEqual(TEXT("the fourth and the fifth cost time"), Limits.GetPenaltyS(), 10.0);
+	R.LimitsS = Limits.GetPenaltyS();
+	R.PenaltyS = 5.0 + R.LimitsS;
+	TestTrue(TEXT("track limits, the larger share"), Tip(R).Contains(TEXT("two wheels on the track")));
+	R.PenaltyS = 15.0 + R.LimitsS;
+	TestTrue(TEXT("race control, the larger share"), Tip(R).Contains(TEXT("until the green")));
 	FResult Won;
 	Won.Place = 1; Won.Cars = 6; Won.Level = 3;
 	TestTrue(TEXT("won"), Tip(Won).Contains(TEXT("better drivers")));
+
+	// Tab at the flag at 130 mph pauses; only a car that has stopped is held on its brakes with the world running.
+	TestTrue(TEXT("paused at speed"), PausesAt(58.0) && PausesAt(5.0));
+	TestFalse(TEXT("not once stopped (the results open by themselves under 0.5 m/s)"), PausesAt(0.5) || PausesAt(0.0));
+	TestTrue(TEXT("the hints name the device's button"), ChoicesHint(true).Contains(TEXT("Menu")) && ChoicesHint(false).Contains(TEXT("Tab"))
+		&& ClosedHint(true).Contains(TEXT("Menu, then Race")) && ClosedHint(false).Contains(TEXT("Tab, then Race")));
 
 	FOsdsRaceLength L;
 	L.Laps = 20;

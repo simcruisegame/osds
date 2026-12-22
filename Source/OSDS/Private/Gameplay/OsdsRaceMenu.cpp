@@ -86,7 +86,8 @@ FString OsdsRaceMenu::Tip(const FResult& R)
 	// What cost the most first: penalties, laps, pace, then the drivers' level.
 	if (R.PenaltyS > 0.0)
 	{
-		return R.Strikes > 0
+		// Named by the larger share: a cut corner that only brought a warning cost no time.
+		return R.LimitsS >= R.PenaltyS - R.LimitsS
 			? FString::Printf(TEXT("Tip: penalties cost you %.0f s. Keep two wheels on the track."), R.PenaltyS)
 			: FString::Printf(TEXT("Tip: penalties cost you %.0f s. Hold your place until the green, and under yellow."), R.PenaltyS);
 	}
@@ -98,6 +99,22 @@ FString OsdsRaceMenu::Tip(const FResult& R)
 			R.bOval ? TEXT("Turn smoothly and use the whole track out of the turn.") : TEXT("Brake in a straight line, then use the whole track out of the corner."));
 	}
 	return R.bOval ? TEXT("Tip: your pace is there. Follow close to use the draft, then pull out to pass.") : TEXT("Tip: your pace is there. Stay close out of the corner and pass on the straight.");
+}
+
+bool OsdsRaceMenu::PausesAt(double SpeedMps)
+{
+	constexpr double HeldUnderMps = 2.0; // a walk (estimate): the brakes stop it within a car's length
+	return SpeedMps > HeldUnderMps;
+}
+
+FString OsdsRaceMenu::ChoicesHint(bool bPad)
+{
+	return FString::Printf(TEXT("Stop, or press %s: race again, change race, free drive"), bPad ? TEXT("Menu") : TEXT("Tab"));
+}
+
+FString OsdsRaceMenu::ClosedHint(bool bPad)
+{
+	return FString::Printf(TEXT("Results and race again: %s, then Race"), bPad ? TEXT("Menu") : TEXT("Tab"));
 }
 
 TArray<SOsdsListMenu::FItem> OsdsRaceMenu::ResultItems(const FString& TrackName, const FString& Table)

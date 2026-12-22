@@ -491,10 +491,10 @@ double UOsdsRaceSubsystem::GetPenaltyS() const
 	return Me ? Me->PenaltyS + Me->Limits.GetPenaltyS() : 0.0;
 }
 
-int32 UOsdsRaceSubsystem::GetTrackLimitStrikes() const
+double UOsdsRaceSubsystem::GetTrackLimitPenaltyS() const
 {
 	const FRacer* Me = Racers.FindByPredicate([](const FRacer& R) { return R.bPlayer; });
-	return Me ? Me->Limits.GetStrikes() : 0;
+	return Me ? Me->Limits.GetPenaltyS() : 0.0;
 }
 
 bool UOsdsRaceSubsystem::IsPlayerOnLastLap() const
