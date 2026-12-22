@@ -572,6 +572,7 @@ namespace
 	constexpr double ShelfUnderM = 0.03;        // the shelf lies this far under the top edge (the tile builder's OuterGapM)
 	constexpr double ShelfInM = 3.5;            // ... and goes on this far in under the banking, over a ground cell's diagonal (3.1 m), so no ground face beside the wall hangs down to the ground under the track
 	constexpr double ShelfInUnderM = 0.15;      // ... this far under it, as the ground under every road (the tile builder's road cap)
+	constexpr double ShelfCutPastM = 7.0;       // ground over the apron goes under it this far past apron_hold_m: a ground cell's diagonal (3.1 m) and the mapped line's offset (up to 3.2 m at Bristol)
 	constexpr double ShelfEaseM = 28.0;          // ... then eases to the ground there over this: Talladega's 9 m high bank at about 1:2 (estimate)
 
 	/**
@@ -861,9 +862,20 @@ bool OsdsTracks::ShelfGroundAt(const FOsdsTrackFrame& Frame, const FOsdsTrackSur
 		return true;
 	}
 	if (!Frame.Track) return false;
-	const double Past = -InFromBottomEdge(Frame, P) - FMath::Max(Frame.Track->WidthM, 1.0);
-	if (Past > 0.0 || Past < -ShelfInM || !SurfaceAt(Frame, Surface, P, Z, W) || W < 0.999) return false;
-	OutZ = Z - ShelfInUnderM;
+	// The track and the apron inside it: ground that stands higher goes under them, on a tile's edge too, where the ground
+	// pass changes nothing and the road would have to be lifted off the oval to clear it.
+	// Fully as far in as a pit road holds the surface (SurfaceAt), not only as far as the bare ground does (ApronAt: 8 m),
+	// then easing out no further in than the shelf reaches outside (ShelfReachM).
+	if (!SurfaceAt(Frame, Surface, P, Z, W)) return false;
+	const double In = InFromBottomEdge(Frame, P);
+	const double Past = -In - FMath::Max(Frame.Track->WidthM, 1.0);
+	if (Past > 0.0) return false;
+	const double Under = Z - ShelfInUnderM;
+	if (Past >= -ShelfInM) { OutZ = Under; return true; }
+	const double FullM = OsdsTransitions::PavedJoins().ApronHoldM + ShelfCutPastM;
+	const double Cut = 1.0 - Smooth01((In - FullM) / FMath::Max(ShelfHoldM + ShelfEaseM - FullM, 1.0));
+	if (GroundZ <= Under || Cut <= 0.0) return false;
+	OutZ = FMath::Lerp(GroundZ, Under, Cut);
 	return true;
 }
 

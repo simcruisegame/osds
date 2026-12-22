@@ -475,13 +475,21 @@ namespace
 	}
 
 	/**
-	 * The point L metres along the tile edge from an end on it, in the edge's own direction (+X or +Y). The tiles on both
-	 * sides get the same points from the same end and width, whichever way their roads run into the edge.
+	 * The ground L metres along the tile edge from an end on it, in the edge's own direction (+X or +Y). The tiles on both
+	 * sides get the same heights from the same end and width, whichever way their roads run into the edge. Past the edge's
+	 * end (a road that cuts a tile's corner) the ground goes on as it comes to the corner: the tile data stops there, and
+	 * read as level it put one end of a 5.5 m stub on a 12 % hill 5 cm too low and the road too steep (OSDS.World.CornerStubGrade).
 	 */
-	FVector2d AlongSeam(const FVector2d& End, double L, double Side)
+	double GroundAlongSeam(const FOsdsTileData& Tile, const FVector2d& End, double L, double Side)
 	{
 		const bool bAcrossX = End.X <= BoundaryEps || End.X >= Side - BoundaryEps;
-		return OntoSeam(End + (bAcrossX ? FVector2d(0.0, L) : FVector2d(L, 0.0)), End, Side);
+		const double At = (bAcrossX ? End.Y : End.X) + L;
+		auto Ground = [&](double Along)
+		{
+			return Tile.HeightAtUnit(OntoSeam(bAcrossX ? FVector2d(End.X, Along) : FVector2d(Along, End.Y), End, Side) / Side);
+		};
+		const double Corner = FMath::Clamp(At, 0.0, Side);
+		return At == Corner ? Ground(At) : 2.0 * Ground(Corner) - Ground(2.0 * Corner - At);
 	}
 
 	void FillGaps(TArray<uint8>& Run, int32 Gap)
@@ -1356,8 +1364,8 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 				{
 					// Along the tile's edge, not along this tile's own section: at a bend on the edge the two tiles' sections
 					// point different ways and read other ground (#290). A banked track keeps its section: its low side is a side of it.
-					const FVector2d On = FMath::Abs(BankE) > 1e-6 ? OntoSeam(St.C + St.R * L, St.C, Side) : AlongSeam(St.C, L, Side);
-					Pin = FMath::Max(Pin, Tile.HeightAtUnit(On / Side) + BankE * L + CrownE * FMath::Abs(L));
+					const double Ground = FMath::Abs(BankE) > 1e-6 ? Tile.HeightAtUnit(OntoSeam(St.C + St.R * L, St.C, Side) / Side) : GroundAlongSeam(Tile, St.C, L, Side);
+					Pin = FMath::Max(Pin, Ground + BankE * L + CrownE * FMath::Abs(L));
 				}
 				Pin += OsdsRoadSection::RuralShoulderDropM + SeamClearM;
 				OutDelta = Pin - St.Z;
@@ -1631,8 +1639,8 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 				for (double L = -EndSt.HalfW; L <= EndSt.HalfW + 1e-6; L += 0.5)
 				{
 					// The points of EndLift's pin: others would lift one tile's end and not the other's.
-					const FVector2d On = FMath::Abs(EndSt.E) > 1e-6 ? OntoSeam(EndSt.C + EndSt.R * L, EndSt.C, Side) : AlongSeam(EndSt.C, L, Side);
-					Short = FMath::Max(Short, Tile.HeightAtUnit(On / Side) + Clear - EndSt.Height(L));
+					const double Ground = FMath::Abs(EndSt.E) > 1e-6 ? Tile.HeightAtUnit(OntoSeam(EndSt.C + EndSt.R * L, EndSt.C, Side) / Side) : GroundAlongSeam(Tile, EndSt.C, L, Side);
+					Short = FMath::Max(Short, Ground + Clear - EndSt.Height(L));
 				}
 				if (Short <= 1e-4) continue;
 				const double EndSpan = End == 0 ? Span0 : Span1;
