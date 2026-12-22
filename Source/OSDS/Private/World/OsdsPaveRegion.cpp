@@ -143,17 +143,22 @@ bool Build(const FIn& In, FOut& Out)
 	TArray<FGeneralPolygon2d> Pieces;
 	Pieces.Reserve(In.Tris.Num());
 	FBins TriBins(200.0);
+	// Each member face's plan box and area, asked for many times below.
+	TArray<FBox2d> TriBox;
+	TArray<double> TriArea;
+	TriBox.Init(FBox2d(ForceInit), In.Tris.Num());
+	TriArea.SetNumZeroed(In.Tris.Num());
 	for (int32 I = 0; I < In.Tris.Num(); ++I)
 	{
 		const FTri& T = In.Tris[I];
+		for (int32 K = 0; K < 3; ++K) TriBox[I] += FPoint(T.P[K]);
+		TriArea[I] = PlanArea(T);
 		FPolygon2d Poly;
 		for (int32 K = 0; K < 3; ++K) Poly.AppendVertex(FPoint(T.P[K]));
 		if (FMath::Abs(Poly.SignedArea()) < 1.0) continue; // under 1 cm^2: a sliver adds nothing
 		if (Poly.IsClockwise()) Poly.Reverse();
 		Pieces.Add(FGeneralPolygon2d(Poly));
-		FBox2d Box(ForceInit);
-		for (int32 K = 0; K < 3; ++K) Box += FPoint(T.P[K]);
-		TriBins.Add(I, Box);
+		TriBins.Add(I, TriBox[I]);
 	}
 	TArray<FGeneralPolygon2d> Union, Closed;
 	if (Pieces.IsEmpty() || !PolygonsUnion(Pieces, Union, false) || Union.IsEmpty()) return Fail(TEXT("the union of the pieces failed"));
@@ -297,11 +302,12 @@ bool Build(const FIn& In, FOut& Out)
 	TArray<FPiece> Order;
 	{
 		TMap<int32, int32> Slot;
-		for (const FTri& T : In.Tris)
+		for (int32 I = 0; I < In.Tris.Num(); ++I)
 		{
+			const FTri& T = In.Tris[I];
 			int32& At = Slot.FindOrAdd(T.Piece, INDEX_NONE);
 			if (At == INDEX_NONE) At = Order.Add({ T.Piece, T.Score, T.Owner != INDEX_NONE, 0.0 });
-			Order[At].Area += PlanArea(T);
+			Order[At].Area += TriArea[I];
 		}
 		// Areas to the square metre: the through road before the one that ends here, not a rounding error.
 		Order.Sort([](const FPiece& L, const FPiece& R)
@@ -320,10 +326,12 @@ bool Build(const FIn& In, FOut& Out)
 	auto Under = [&](FPoint P, bool& bCovered) -> int32
 	{
 		int32 Best = INDEX_NONE;
-		double BestD = TNumericLimits<double>::Max();
+		double BestD = 1.e9;
 		bCovered = false;
 		TriBins.Visit(FBox2d(P, P).ExpandBy(In.GapCm + 1.0), [&](int32 Id)
 		{
+			// A box farther off than what was found cannot be nearer.
+			if (TriBox[Id].ComputeSquaredDistanceToPoint(P) > FMath::Square(bCovered ? 0.05 : FMath::Max(BestD, 0.05))) return;
 			const double D = TriDistance(In.Tris[Id], P);
 			if (D <= 0.05)
 			{
@@ -341,7 +349,8 @@ bool Build(const FIn& In, FOut& Out)
 		double BestD = In.GapCm + 1.0;
 		TriBins.Visit(FBox2d(P, P).ExpandBy(BestD), [&](int32 Id)
 		{
-			if (TriRank[Id] != Rank || PlanArea(In.Tris[Id]) < 100.0) return; // a sliver has no plane to run on
+			if (TriRank[Id] != Rank || TriArea[Id] < 100.0) return; // a sliver has no plane to run on
+			if (TriBox[Id].ComputeSquaredDistanceToPoint(P) > FMath::Square(BestD)) return;
 			const double D = TriDistance(In.Tris[Id], P);
 			if (D < BestD || (D == BestD && Best != INDEX_NONE && Id < Best)) { Best = Id; BestD = D; }
 		});
@@ -427,17 +436,33 @@ bool Build(const FIn& In, FOut& Out)
 	}
 	TArray<TArray<FLink>> Links;
 	Links.SetNum(NV);
+	// A vertex is asked for its height on one piece by each neighbour: found once per piece.
+	TArray<int32> KnownRank;
+	TArray<double> KnownZ;
+	TBitArray<> KnownOk(false, NV);
+	KnownRank.Init(INDEX_NONE, NV);
+	KnownZ.SetNumZeroed(NV);
+	auto OwnAt = [&](int32 Rank, int32 V, double& OutZ)
+	{
+		if (KnownRank[V] != Rank)
+		{
+			KnownRank[V] = Rank;
+			KnownOk[V] = OwnHeight(Rank, Cdt.Vertices[V], KnownZ[V]);
+		}
+		if (KnownOk[V]) OutZ = KnownZ[V];
+		return bool(KnownOk[V]);
+	};
 	for (int32 Rank = 0; Rank < ByRank.Num(); ++Rank)
 	{
 		for (int32 I : ByRank[Rank])
 		{
 			double Zi = Target[I];
-			const bool bOwnI = Covered[I] || OwnHeight(Rank, Cdt.Vertices[I], Zi);
+			const bool bOwnI = Covered[I] || OwnAt(Rank, I, Zi);
 			for (int32 J : Next[I])
 			{
 				if (Of[J] > Rank) continue;
 				double Zj = Target[J];
-				const bool bOwn = bOwnI && ((Covered[J] && Of[J] == Rank) || OwnHeight(Rank, Cdt.Vertices[J], Zj));
+				const bool bOwn = bOwnI && ((Covered[J] && Of[J] == Rank) || OwnAt(Rank, J, Zj));
 				const double Weight = FMath::Square(In.BlendCm) / FMath::Max(FPoint::DistSquared(Cdt.Vertices[I], Cdt.Vertices[J]), 400.0);
 				Links[I].Add({ J, Weight, bOwn ? Zi - Zj : 0.0, bOwn });
 			}
@@ -449,20 +474,33 @@ bool Build(const FIn& In, FOut& Out)
 	for (const TArray<int32>& Block : ByRank)
 	{
 		if (Block.IsEmpty()) continue;
+		// The block's equations in one run of memory: what does not change from pass to pass is added up once.
+		struct FEquation { int32 Vertex, End; double Const, InvDen; };
+		struct FTerm { int32 To; double Weight; };
+		TArray<FEquation> Equations;
+		TArray<FTerm> Terms;
+		Equations.Reserve(Block.Num());
+		Terms.Reserve(Block.Num() * 7);
+		for (int32 I : Block)
+		{
+			// Its own surface holds a vertex; a closed gap has none and only follows its neighbours.
+			double Const = Covered[I] ? Target[I] : 0.0, Den = Covered[I] ? 1.0 : 0.0;
+			for (const FLink& L : Links[I]) { Const += L.Weight * L.Rest; Den += L.Weight; Terms.Add({ L.To, L.Weight }); }
+			if (Den > 0.0) Equations.Add({ I, Terms.Num(), Const, 1.0 / Den });
+		}
 		int32 Pass = 0;
 		double Change = 0.0;
 		for (; Pass < MaxIterations; ++Pass)
 		{
 			Change = 0.0;
-			for (int32 I : Block)
+			int32 Term = 0;
+			for (const FEquation& E : Equations)
 			{
-				// Its own surface holds a vertex; a closed gap has none and only follows its neighbours.
-				double Num = Covered[I] ? Target[I] : 0.0, Den = Covered[I] ? 1.0 : 0.0;
-				for (const FLink& L : Links[I]) { Num += L.Weight * (H[L.To] + L.Rest); Den += L.Weight; }
-				if (Den <= 0.0) continue;
-				const double Z = H[I] + Omega * (Num / Den - H[I]);
-				Change = FMath::Max(Change, FMath::Abs(Z - H[I]));
-				H[I] = Z;
+				double Num = E.Const;
+				for (; Term < E.End; ++Term) Num += Terms[Term].Weight * H[Terms[Term].To];
+				const double Move = Omega * (Num * E.InvDen - H[E.Vertex]);
+				Change = FMath::Max(Change, FMath::Abs(Move));
+				H[E.Vertex] += Move;
 			}
 			if (Change < 0.005) break;
 			if ((Pass & 15) == 15 && Late()) return Fail(TEXT("over the time limit"));

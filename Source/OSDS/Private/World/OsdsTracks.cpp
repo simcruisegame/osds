@@ -423,6 +423,7 @@ bool OsdsTracks::MakeFrame(const FOsdsTrack& Track, const FIntPoint& TileId, dou
 	const FVector2d First = Out.Loop[0];
 	Out.Loop.Add(First);
 	for (const FVector2d& P : Out.Loop) Out.Bounds += P;
+	for (int32 k = 0; k < N; ++k) Out.MaxSegmentM = FMath::Max(Out.MaxSegmentM, FVector2d::Distance(Out.Loop[k], Out.Loop[k + 1]));
 
 	Out.BankDegrees.Reserve(N);
 	if (!Track.BankProfileDeg.IsEmpty())
@@ -505,9 +506,22 @@ bool FOsdsTrackFrame::Nearest(const FVector2d& P, double& OutDist, FVector2d& Ou
 	double Best = TNumericLimits<double>::Max();
 	int32 BestK = 0;
 	double BestT = 0.0;
+	// Every ground point and road column near an oval asks this. No point of the next M segments is nearer than the
+	// distance to Loop[k] less M segment lengths, so the far side of the lap is stepped over; the answer is the same.
+	double Bound = TNumericLimits<double>::Max();
+	if (MaxSegmentM > 0.0)
+	{
+		for (int32 k = 0; k < N; k += 16) Bound = FMath::Min(Bound, FVector2d::DistSquared(P, Loop[k]));
+		Bound = FMath::Sqrt(Bound) + 1e-6;
+	}
 	for (int32 k = 0; k < N; ++k)
 	{
 		const FVector2d A = Loop[k], B = Loop[k + 1];
+		if (MaxSegmentM > 0.0)
+		{
+			const int32 Skip = FMath::FloorToInt32((FVector2d::Distance(P, A) - Bound) / MaxSegmentM);
+			if (Skip > 0) { k += Skip - 1; continue; }
+		}
 		const double L2 = FMath::Max((B - A).SizeSquared(), 1e-9);
 		const double T = FMath::Clamp(FVector2d::DotProduct(P - A, B - A) / L2, 0.0, 1.0);
 		const double D = FVector2d::DistSquared(P, A + (B - A) * T);
