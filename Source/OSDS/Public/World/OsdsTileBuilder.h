@@ -372,7 +372,8 @@ struct OSDS_API FOsdsTileBuild
 	// Road ends on this tile's edges (seam contracts for neighbours built later).
 	TArray<FOsdsSeamEnd> SeamEnds;
 
-	/** The asphalt layer's index ranges (first, end; in order) that are the graded verge past a paved edge or a shoulder: ground, not road. */
+	/** The asphalt layer's index ranges (first, end; in order) that are the graded verge past a paved edge or a shoulder: ground, not road.
+	 *  The Seam Web reorders the faces and writes these again for the finished list. */
 	TArray<FIntPoint> VergeFaces;
 
 	// Every top-surface vertex of every carriageway, tile cm (collision checks).

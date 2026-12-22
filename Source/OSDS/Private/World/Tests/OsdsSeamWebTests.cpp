@@ -481,6 +481,7 @@ bool FOsdsWebSurface::RunTest(const FString& Parameters)
 	T.Rect(T.Road(2), 1000, 3300, 7500, 3900, 95, 1);
 	T.Rect(T.Road(5), 3100, 1500, 4200, 6000, 100, 0);
 	T.B.AsphaltSurface = { Gravel, Gravel, Track, Track };
+	T.B.VergeFaces = { FIntPoint(0, 6) }; // the gravel, as if it were a road's graded verge
 	T.Run();
 	const FOsdsMeshData& M = T.RoadMesh();
 	TestTrue(TEXT("the crossing was cut"), M.Indices.Num() / 3 > 4);
@@ -491,6 +492,25 @@ bool FOsdsWebSurface::RunTest(const FString& Parameters)
 		if (T.B.AsphaltSurface[F] != (M.Colors[M.Indices[3 * F]].R > 0.5f ? Gravel : Track)) ++Wrong;
 	}
 	TestEqual(TEXT("faces with another road's type"), Wrong, 0);
+	// The verge's ranges follow the finished faces: in order, all of the gravel and nothing else.
+	TBitArray<> Verge(false, M.Indices.Num() / 3);
+	int32 End = 0;
+	bool bInOrder = !T.B.VergeFaces.IsEmpty();
+	for (const FIntPoint& Range : T.B.VergeFaces)
+	{
+		bInOrder = bInOrder && Range.X >= End && Range.Y > Range.X && Range.Y <= M.Indices.Num();
+		if (!bInOrder) break;
+		for (int32 I = Range.X; I < Range.Y; I += 3) Verge[I / 3] = true;
+		End = Range.Y;
+	}
+	TestTrue(TEXT("the verge's ranges are in order"), bInOrder);
+	int32 WrongVerge = 0;
+	for (int32 F = 0; F < Verge.Num(); ++F)
+	{
+		const bool bVerge = Verge[F], bGravel = M.Colors[M.Indices[3 * F]].R > 0.5f;
+		if (bVerge != bGravel) ++WrongVerge;
+	}
+	TestEqual(TEXT("faces wrongly in or out of the verge"), WrongVerge, 0);
 	return true;
 }
 

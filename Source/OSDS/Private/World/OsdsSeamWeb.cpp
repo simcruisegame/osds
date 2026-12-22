@@ -10,6 +10,7 @@
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "Vehicle/OsdsSurfaces.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsPaveRegion.h"
 #include "World/OsdsRoadCheck.h"
@@ -543,20 +544,35 @@ namespace
 		TArray<int32> Original[static_cast<int32>(EOsdsTileLayer::Count)];
 		// What a tyre stands on, per face (FOsdsTileBuild::AsphaltSurface, ConcreteSurface): the built faces' types, and
 		// the finished faces' in step with the layer's index list. Every cut or meshed face keeps its source face's type.
-		struct FTypes { TArray<uint8> Old, New; bool bOn = false; };
+		// The asphalt's graded verge (FOsdsTileBuild::VergeFaces) goes along as one more bit: its index ranges are for the
+		// built faces, and the finished ones lie in another order.
+		static constexpr uint8 VergeBit = 0x80;
+		static_assert(static_cast<uint8>(EOsdsSurfaceType::Count) <= VergeBit, "a surface type needs the verge's bit");
+		struct FTypes { TArray<uint8> Old, New; bool bOn = false; bool bTyped = false; };
 		FTypes Types[static_cast<int32>(EOsdsTileLayer::Count)];
 		static TArray<uint8>* TypesOf(FOsdsTileBuild& Build, int32 Layer)
 		{
 			if (Layer == static_cast<int32>(EOsdsTileLayer::Asphalt)) return &Build.AsphaltSurface;
 			return Layer == static_cast<int32>(EOsdsTileLayer::Concrete) ? &Build.ConcreteSurface : nullptr;
 		}
-		/** Take over a layer's types when its faces are taken over (only a list that matches the faces). */
+		/** Take over a layer's types (only a list that matches the faces) and its verge when its faces are taken over. */
 		void TakeTypes(int32 Layer)
 		{
 			TArray<uint8>* From = TypesOf(B, Layer);
 			FTypes& T = Types[Layer];
-			if (!From || Original[Layer].IsEmpty() || From->Num() * 3 != Original[Layer].Num()) return;
-			T.Old = MoveTemp(*From);
+			if (!From || Original[Layer].IsEmpty()) return;
+			const bool bVerge = Layer == static_cast<int32>(EOsdsTileLayer::Asphalt) && !B.VergeFaces.IsEmpty();
+			T.bTyped = From->Num() * 3 == Original[Layer].Num();
+			if (!T.bTyped && !bVerge) return;
+			if (T.bTyped) T.Old = MoveTemp(*From);
+			else T.Old.Init(0, Original[Layer].Num() / 3);
+			if (bVerge)
+			{
+				for (const FIntPoint& Range : B.VergeFaces)
+				{
+					for (int32 F = Range.X / 3; F < Range.Y / 3 && F < T.Old.Num(); ++F) T.Old[F] |= VergeBit;
+				}
+			}
 			T.New.Reserve(T.Old.Num());
 			T.bOn = true;
 		}
@@ -567,6 +583,24 @@ namespace
 			if (!T.bOn) return;
 			const uint8 Type = T.Old[FirstIndex / 3];
 			while (T.New.Num() * 3 < B.Layers[Layer].Indices.Num()) T.New.Add(Type);
+		}
+		/** Hand the finished faces' types back to the Tile, and the verge as ranges of the finished index list. */
+		void GiveTypes(int32 Layer)
+		{
+			FTypes& T = Types[Layer];
+			if (!T.bOn) return;
+			if (Layer == static_cast<int32>(EOsdsTileLayer::Asphalt))
+			{
+				B.VergeFaces.Reset();
+				for (int32 F = 0; F < T.New.Num(); ++F)
+				{
+					if (!(T.New[F] & VergeBit)) continue;
+					T.New[F] &= static_cast<uint8>(~VergeBit);
+					if (!B.VergeFaces.IsEmpty() && B.VergeFaces.Last().Y == 3 * F) B.VergeFaces.Last().Y += 3;
+					else B.VergeFaces.Add(FIntPoint(3 * F, 3 * F + 3));
+				}
+			}
+			if (T.bTyped) *TypesOf(B, Layer) = MoveTemp(T.New);
 		}
 		FParts Parts;
 		bool bRegions = false;
@@ -1485,9 +1519,10 @@ void Apply(FOsdsTileBuild& B, FInputs& Inputs)
 			M.Indices.Append(&Original[I], 3);
 			Web.Tag(L, I);
 		}
-		if (Web.Types[L].bOn) *FWeb::TypesOf(B, L) = MoveTemp(Web.Types[L].New);
+		Web.GiveTypes(L);
 		Compact(M);
 	}
+	B.DropStandingIndex(); // one made before this holds the old faces
 	B.SeamWebMs = (FPlatformTime::Seconds() - Start) * 1000.0;
 	// The first tiles' cost in the log, for the frame-time report; the rest at Verbose.
 	static std::atomic<int32> Logged{0};
