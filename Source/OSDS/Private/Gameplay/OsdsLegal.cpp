@@ -46,7 +46,7 @@ namespace OsdsLegal
 			TEXT("Prototype: mudkipz321\n")
 			TEXT("GT1: Exotic"));
 		Add(EIcon::Map, TEXT("Map, hills and photos"), TEXT("\u00A9 OpenStreetMap contributors"),
-			TEXT("Map data \u00A9 OpenStreetMap contributors, under the ODbL: openstreetmap.org/copyright. Tiles by OpenFreeMap \u00A9 OpenMapTiles. Search by Photon (komoot). Buildings also from the Overture Maps Foundation, with Microsoft, Esri Community Maps contributors (CC BY 4.0), Google and USGS.\n\n")
+			TEXT("Map data \u00A9 OpenStreetMap contributors, under the ODbL: openstreetmap.org/copyright. Tiles by OpenFreeMap \u00A9 OpenMapTiles. Search by Photon (komoot). Buildings and parking lots also from the Overture Maps Foundation, with Microsoft, Esri Community Maps contributors (CC BY 4.0), Google and USGS.\n\n")
 			TEXT("Elevation and aerial photos: USGS, USDA and Mapzen. Tree heights: WRI and Meta, source imagery \u00A9 2016 Vantor, CC BY 4.0, changed. Climate map: Beck et al. 2023, CC BY 4.0, changed. Place photos: Wikimedia Commons, each by its author."));
 		// The states, counties and cities whose photographs are drawn on the ground: out of data/imagery/sources.json, so
 		// a new source is credited by its own row.

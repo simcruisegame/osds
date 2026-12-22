@@ -15,7 +15,7 @@ The short version of each release, newest first. Every release has full notes in
 - **Look and speed:** wear on roads and walls, softer thin fences, a lighter Ultra, and AMD FSR as a choice of upscaler. Frame generation is there too, off by default.
 - **Menus:** a Credits and legal page, short race messages that take turns, and hints for the device you use.
 
-**Known issues** — The picture can freeze for a moment when a drive starts. Small steps are left on some ovals.
+**Known issues** — The picture can freeze for a moment when a drive starts. Steps are left in the road surface of some ovals.
 
 From 4.3 on there is one release each quarter. Every pull request that benefits everyone is welcome.
 
