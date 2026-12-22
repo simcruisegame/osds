@@ -164,6 +164,51 @@ bool FOsdsTrackBankingTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTrackRoundTurnTest, "OSDS.World.Tracks.RoundTurn", OsdsTrackTest::Flags)
+bool FOsdsTrackRoundTurnTest::RunTest(const FString&)
+{
+	// A round lap of 75 m radius (Bristol's turns) with a vertex every 5 m: a line at one distance from the middle is at one
+	// distance from the bottom edge and at one height. Measured from the straight pieces it was 4 cm out between two vertices.
+	FOsdsTrack Track;
+	Track.WidthM = 15.0;
+	constexpr double Radius = 75.0;
+	constexpr int32 N = 94;
+	FOsdsTrackFrame Frame;
+	Frame.Track = &Track;
+	FOsdsTrackSurface Surface;
+	for (int32 K = 0; K <= N; ++K)
+	{
+		const double A = UE_DOUBLE_TWO_PI * (K % N) / N;
+		const FVector2d Out(FMath::Cos(A), FMath::Sin(A));
+		Frame.Loop.Add(Out * Radius);
+		Frame.Bounds += Out * Radius;
+		if (K == N) break;
+		Frame.Out.Add(Out);
+		Frame.BankDegrees.Add(26.0);
+		Frame.BankSpreadDeg.Add(4.0);
+		Frame.MappedOut.Add(0.0);
+		Surface.CentreZ.Add(100.0);
+	}
+	for (const double Off : { -9.0, -7.0, 0.0, 7.0 })
+	{
+		double InLow = TNumericLimits<double>::Max(), InHigh = TNumericLimits<double>::Lowest(), ZLow = InLow, ZHigh = InHigh;
+		for (int32 I = 0; I < 40 * N; ++I)
+		{
+			const double A = UE_DOUBLE_TWO_PI * I / (40 * N);
+			const FVector2d P = FVector2d(FMath::Cos(A), FMath::Sin(A)) * (Radius + Off);
+			const double In = OsdsTracks::InFromBottomEdge(Frame, P);
+			double Z = 0.0, W = 0.0;
+			if (!TestTrue(TEXT("on the oval's surface"), OsdsTracks::SurfaceAt(Frame, Surface, P, Z, W))) return false;
+			InLow = FMath::Min(InLow, In); InHigh = FMath::Max(InHigh, In);
+			ZLow = FMath::Min(ZLow, Z); ZHigh = FMath::Max(ZHigh, Z);
+		}
+		AddInfo(FString::Printf(TEXT("%.0f m out: %.2f to %.2f m in from the bottom edge, a wave of %.2f cm in height"), Off, InLow, InHigh, 100.0 * (ZHigh - ZLow)));
+		TestTrue(FString::Printf(TEXT("%.0f m out: one distance to the bottom edge (%.2f cm)"), Off, 100.0 * (InHigh - InLow)), InHigh - InLow <= 0.005 && FMath::Abs(InLow + 7.5 + Off) <= 0.005);
+		TestTrue(FString::Printf(TEXT("%.0f m out: one height (%.2f cm)"), Off, 100.0 * (ZHigh - ZLow)), ZHigh - ZLow <= 0.0025);
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTrackBankTransitionsTest, "OSDS.World.Tracks.BankTransitions", OsdsTrackTest::Flags)
 bool FOsdsTrackBankTransitionsTest::RunTest(const FString&)
 {
