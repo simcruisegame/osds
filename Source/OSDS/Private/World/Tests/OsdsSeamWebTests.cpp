@@ -6,7 +6,10 @@
 #include "HAL/IConsoleManager.h"
 #include "Misc/AutomationTest.h"
 #include "StaticMeshResources.h"
+#include "World/OsdsGeo.h"
 #include "World/OsdsRoadCheck.h"
+#include "World/OsdsTileData.h"
+#include "World/OsdsTracks.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -73,6 +76,24 @@ namespace OsdsWebTest
 			}
 			M.Quad(V, V+1, V+3, V+2, FVector::UpVector);
 			Web.Add({ Layer, First, M.Indices.Num(), Layer == ELayer::Paint ? EKind::Paint : EKind::Ribbon, Id });
+		}
+
+		/** The Tile's ground: N x N cells, Z (cm) at each vertex (cm). */
+		void Terrain(int32 N, TFunctionRef<double(const FVector2d&)> Z)
+		{
+			FOsdsMeshData& M = B.Layer(ELayer::Terrain);
+			const double Cell = B.TileSizeM * 100.0 / N;
+			B.TerrainN = N;
+			B.TerrainHeights.Reset();
+			for (int32 Y = 0; Y <= N; ++Y)
+			for (int32 X = 0; X <= N; ++X)
+			{
+				const FVector2d P(X * Cell, Y * Cell);
+				const double H = Z(P);
+				B.TerrainHeights.Add(static_cast<float>(H / 100.0));
+				const int32 V = M.Add(FVector(P, H), FVector::UpVector);
+				if (X && Y) M.Quad(V - N - 2, V - N - 1, V, V - 1, FVector::UpVector);
+			}
 		}
 
 		void Run() { Apply(B, Web); }
@@ -264,6 +285,110 @@ bool FOsdsWebGround::RunTest(const FString& Parameters)
 	TestFalse(TEXT("no terrain face left inside the bank"), Sample(Ground, 4200, 4000, Low, High));
 	TestTrue(TEXT("installed height lookup retains the graded triangle"), Sample(Ground, 4030, 3320, Low, High)
 		&& FMath::IsNearlyEqual(T.B.TerrainHeightAt(FVector2d(40.3, 33.2)) * 100.0, High, 0.01));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWebStrip, "OSDS.World.SeamWeb.NarrowStrip", OsdsWebTest::Flags)
+bool FOsdsWebStrip::RunTest(const FString& Parameters)
+{
+	using namespace OsdsWebTest;
+	// 4 m of ground between two carriageways, 80 cm under them, with a line of ground vertices along the middle. The rule
+	// brings it to at most 5 % under the line from edge to edge: 10 cm in the middle. The 1:4 fill alone leaves over 30 cm.
+	FWebFixture T;
+	constexpr int32 N = 45;
+	const double Cell = T.B.TileSizeM * 100.0 / N, Middle = 20.0 * Cell, Left = Middle - 200.0, Right = Middle + 200.0;
+	T.Rect(T.Road(5), Left - 800.0, 1000, Left, 9000, 100, 0);
+	T.Rect(T.Road(5), Right, 1000, Right + 800.0, 9000, 120, 1);
+	T.Terrain(N, [](const FVector2d&) { return 20.0; });
+	T.Run();
+	const FOsdsMeshData& Ground = T.B.Layer(ELayer::Terrain);
+	double Deepest = 0.0, Proud = 0.0;
+	for (double Y = 2030.0; Y < 8000.0; Y += 97.0)
+	for (double X = Left + 5.0; X < Right; X += 10.0)
+	{
+		double Low, High;
+		if (!Sample(Ground, X, Y, Low, High)) { AddError(TEXT("a hole between the carriageways")); return false; }
+		const double Line = FMath::Lerp(100.0, 120.0, (X - Left) / (Right - Left));
+		Deepest = FMath::Max(Deepest, Line - Low);
+		Proud = FMath::Max(Proud, High - Line);
+	}
+	TestTrue(FString::Printf(TEXT("5 %% to the middle and 2 cm (%.1f cm)"), Deepest), Deepest <= 12.0);
+	TestTrue(FString::Printf(TEXT("never over the line between the edges (%.1f cm)"), Proud), Proud <= 0.5);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWebOvalGround, "OSDS.World.SeamWeb.OvalGround", OsdsWebTest::Flags)
+bool FOsdsWebOvalGround::RunTest(const FString& Parameters)
+{
+	using namespace OsdsWebTest;
+	// Beside a pit road on a banked oval's apron the ground is the oval's surface, however low the builder held it: here
+	// 40 cm under it. Without that rule the ground eases down at 1:4 from the pit road's edge, a trench along it.
+	FWebFixture T;
+	IConsoleVariable* TracksVar = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.SeamWeb.Tracks"));
+	if (!TestNotNull(TEXT("the tracks' switch"), TracksVar)) return false;
+	T.Parts.Saved.Emplace(TracksVar, TracksVar->GetInt());
+	TracksVar->Set(1, ECVF_SetByCode);
+	const FOsdsTrack* Track = OsdsTracks::Find(TEXT("bristol"));
+	if (!TestNotNull(TEXT("bristol: curated"), Track)) return false;
+	const FVector2d TileF = OsdsGeo::LonLatToTile(Track->StartLon, Track->StartLat);
+	FOsdsTileData Data;
+	Data.Id = FIntPoint(FMath::FloorToInt(TileF.X), FMath::FloorToInt(TileF.Y));
+	Data.Grid = 4;
+	Data.Heights.Init(0.f, 25);
+	const double SideM = OsdsGeo::TileSizeMetres(OsdsGeo::TileRowLatitudeDeg(Data.Id.Y));
+	T.B.Tile = Data.Id;
+	T.B.TileSizeM = SideM;
+	// No road rows: the network still knows the oval's ground.
+	T.B.Roads.Build(Data, SideM);
+	FOsdsTrackFrame Frame;
+	if (!TestTrue(TEXT("a frame"), OsdsTracks::MakeFrame(*Track, Data.Id, SideM, Frame))) return false;
+	const TSharedPtr<const FOsdsTrackSurface> Surface = OsdsTracks::SurfaceFor(Frame);
+	if (!TestTrue(TEXT("bundled heights"), Surface.IsValid()) || !TestTrue(TEXT("one ground"), T.B.Roads.bOneGround)) return false;
+	auto Oval = [&](const FVector2d& P) { double Z = 0.0, W = 0.0; OsdsTracks::SurfaceAt(Frame, *Surface, P, Z, W); return Z * 100.0; };
+	const int32 N = Frame.Loop.Num() - 1;
+	const double Half = 0.5 * FMath::Max(Track->WidthM, 1.0);
+	auto At = [&](int32 K, double In) { K = (K % N + N) % N; return Frame.Loop[K] + Frame.Out[K] * (Frame.MappedOut[K] - Half - In); };
+	// The pit road: 2 to 6 m in from the bottom edge, along at most 16 steps of the longest run of the lap in this tile.
+	auto Inside = [&](int32 K) { const FVector2d P = At(K, 10.0), Q = At(K, 0.0); return FMath::Min(P.GetMin(), Q.GetMin()) > 5.0 && FMath::Max(P.GetMax(), Q.GetMax()) < SideM - 5.0; };
+	int32 First = 0, Last = 0;
+	for (int32 K = 0; K < N; ++K)
+	{
+		int32 End = K;
+		while (End - K < 16 && Inside(End) && Inside(End + 1)) ++End;
+		if (End - K > Last - First) { First = K; Last = End; }
+	}
+	if (!TestTrue(TEXT("a stretch of pit road in the tile"), Last - First >= 6)) return false;
+	const int32 Pit = T.Road(1, true, true);
+	{
+		FOsdsMeshData& M = T.B.Layer(ELayer::Asphalt);
+		for (int32 K = First; K <= Last; ++K)
+		for (const double In : { 2.0, 4.0, 6.0 })
+		{
+			const FVector2d P = At(K, In);
+			M.Add(FVector(P * 100.0, Oval(P)), FVector::UpVector, FLinearColor::Black, FVector2D::ZeroVector, FVector2D::ZeroVector);
+			M.UV2.Add(FVector2D(0.5, 0.0));
+		}
+		for (int32 R = 0; R < Last - First; ++R)
+		for (int32 C = 0; C < 2; ++C) M.Quad(3 * R + C, 3 * R + C + 1, 3 * R + C + 4, 3 * R + C + 3, FVector::UpVector);
+		T.Web.Add({ ELayer::Asphalt, 0, M.Indices.Num(), EKind::Ribbon, Pit });
+	}
+	T.Terrain(FMath::RoundToInt(SideM / 2.2), [&](const FVector2d& P) { return Oval(P / 100.0) - 40.0; });
+	T.Run();
+	const FOsdsMeshData& Ground = T.B.Layer(ELayer::Terrain);
+	// 6 to 7 m in: level across there, and a cell's diagonal (3.1 m) short of where the oval's hold has faded much.
+	double Worst = 0.0;
+	int32 Samples = 0;
+	for (int32 K = First + 1; K < Last; ++K)
+	for (double In = 6.05; In <= 7.0; In += 0.05)
+	{
+		const FVector2d P = At(K, In);
+		double Low, High;
+		if (!Sample(Ground, P.X * 100.0, P.Y * 100.0, Low, High)) { AddError(TEXT("a hole beside the pit road")); return false; }
+		++Samples;
+		Worst = FMath::Max(Worst, FMath::Max(FMath::Abs(High - Oval(P)), FMath::Abs(Low - Oval(P))));
+	}
+	TestTrue(TEXT("samples"), Samples >= 90);
+	TestTrue(FString::Printf(TEXT("the ground beside the pit road is the oval's surface (%.2f cm)"), Worst), Worst <= 3.0);
 	return true;
 }
 

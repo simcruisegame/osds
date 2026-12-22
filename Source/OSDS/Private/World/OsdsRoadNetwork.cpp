@@ -17,7 +17,9 @@ namespace
 	constexpr double LapShareMin = 0.5;      // a raceway ribbon with less of itself on the oval's loop is not the lap (estimate)
 	constexpr double LapStrayM = 2.5;        // ... nor one whose line is on average further than this from the mapped line (estimate)
 	constexpr double VenueClearM = 0.5;      // a street's edge closer than this to an oval's racing surface is cut (estimate)
-	constexpr double VenueUnderM = 0.45;     // ... with the Seam Web it runs on this far under the lap's edge, which cuts it there (estimate)
+	// ... with the Seam Web it runs on until both its edges are this far under the lap's edge, which cuts it there. The lap that
+	// is drawn can lie 0.8 m off the curated edge this is measured from (Daytona, OsdsTracks::ApronAt); 0.4 m more (estimate).
+	constexpr double VenueUnderM = 1.2;
 	constexpr double VenueBridgeM = 30.0;    // ... but not on a bridge over the track, nor this far along its approaches (estimate)
 	constexpr double MergeM = 2.0;            // endpoint tolerance when chaining (road-grade.mjs MERGE)
 	constexpr double JoinLevelM = 3.0;        // roads more than this apart in height cross, they do not join
@@ -950,7 +952,13 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 				FVector2d P, Dir;
 				ChainPoint(V, At, P, Dir);
 				const double In = OsdsTracks::InFromBottomEdge(*Venue, P);
-				return In < (bOneGround ? -VenueUnderM : Reach) && In > -2.0 * VenueHalf - Reach;
+				if (In <= -2.0 * VenueHalf - Reach) return false;
+				if (!bOneGround) return In < Reach;
+				if (In >= -VenueUnderM) return false;
+				// The ribbon ends square to its own line, not to the lap: a street that comes in at an angle runs on until its
+				// last corner is under the lap too (cut by its centre line, a 7 m street 30 degrees off left 1.3 m of raw ground).
+				const FVector2d Across = FVector2d(-Dir.Y, Dir.X) * MaxHalf;
+				return FMath::Max(OsdsTracks::InFromBottomEdge(*Venue, P + Across), OsdsTracks::InFromBottomEdge(*Venue, P - Across)) < -VenueUnderM;
 			};
 			TArray<double> Cuts;
 			bool bWas = OnTrack(0.0);

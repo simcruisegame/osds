@@ -1149,6 +1149,12 @@ bool FOsdsTrackAcrossStepsTest::RunTest(const FString&)
 		AddInfo(FString::Printf(TEXT("ACROSS %s %d"), Name, Var->GetInt()));
 	}
 	ON_SCOPE_EXIT { for (const auto& Was : WebWas) Was.Key->Set(Was.Value, ECVF_SetByCode); };
+	// Asked to measure with the web on, it also builds every tile without it: all that the web adds to a tile's build counts,
+	// also what it does outside its own pass (the oval's second look at the ribbons, the shoulders on the oval's ground).
+	IConsoleVariable* WebSwitch = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.SeamWeb"));
+	const int32 WebOn = FCString::Atoi(*WebEnv);
+	const bool bWebCost = WebSwitch && WebOn != 0;
+	constexpr double MaxWebShare = 0.10, MaxWebTileShare = 0.15; // #281: a track's tiles together, and any one tile
 	constexpr double StepM = 0.25, SiteEveryM = 10.0, InfieldM = 15.0, WallClearM = 0.4;
 	const FOsdsAtlasConfig Config = FOsdsAtlasConfig::ResolveDefault();
 	const TSet<FString> Ids = { TEXT("bristol"), TEXT("martinsville"), TEXT("richmond"), TEXT("daytona"), TEXT("kansas"), TEXT("roadamerica"), TEXT("watkinsglen") };
@@ -1165,6 +1171,8 @@ bool FOsdsTrackAcrossStepsTest::RunTest(const FString&)
 		TArray<FIntPoint> Order = { Home };
 		for (int32 dy = -1; dy <= 1; ++dy) for (int32 dx = -1; dx <= 1; ++dx) if (dx || dy) Order.Add(Home + FIntPoint(dx, dy));
 		TMap<FIntPoint, TSharedRef<FOsdsTileBuild>> Built;
+		double CostOnMs = 0.0, CostOffMs = 0.0, CostWorst = 0.0;
+		FIntPoint CostWorstTile = Home;
 		for (const FIntPoint& Id : Order)
 		{
 			FOsdsAtlasRequest Request;
@@ -1184,10 +1192,39 @@ bool FOsdsTrackAcrossStepsTest::RunTest(const FString&)
 				const TSharedRef<FOsdsTileBuild>* Found = Built.Find(P);
 				return Found ? &Found->Get() : nullptr;
 			});
-			Built.Add(Id, OsdsTileBuilder::Build(Data, Frame.TileSizeM, Contracts));
+			const TSharedRef<FOsdsTileBuild> Tile = OsdsTileBuilder::Build(Data, Frame.TileSizeM, Contracts);
+			Built.Add(Id, Tile);
+			if (!bWebCost) continue;
+			auto BuildMs = [&](int32 Web)
+			{
+				WebSwitch->Set(Web, ECVF_SetByCode);
+				const double Ms = OsdsTileBuilder::Build(Data, Frame.TileSizeM, Contracts)->BuildMs;
+				WebSwitch->Set(WebOn, ECVF_SetByCode);
+				return Ms;
+			};
+			// The first build may also fill caches and any build can be disturbed: one that looks too slow is timed again,
+			// and the quickest of each counts.
+			double OnMs = Tile->BuildMs, OffMs = BuildMs(0);
+			for (int32 Again = 0; Again < 2 && OnMs > OffMs * (1.0 + MaxWebShare); ++Again)
+			{
+				OnMs = FMath::Min(OnMs, BuildMs(WebOn));
+				OffMs = FMath::Min(OffMs, BuildMs(0));
+			}
+			CostOnMs += OnMs; CostOffMs += OffMs;
+			const double Share = OnMs / FMath::Max(OffMs, 1.0) - 1.0;
+			if (Share > CostWorst) { CostWorst = Share; CostWorstTile = Id; }
+		}
+		if (bWebCost && CostOffMs > 0.0)
+		{
+			const double Share = CostOnMs / CostOffMs - 1.0;
+			const FString Cost = FString::Printf(TEXT("ACROSS %s seam web cost: %.0f ms with it, %.0f ms without, %d tiles (%.1f %% more; worst tile %s, %.1f %%)"),
+				*T.Id, CostOnMs, CostOffMs, Built.Num(), 100.0 * Share, *OsdsTileName(CostWorstTile), 100.0 * CostWorst);
+			AddInfo(Cost);
+			TestTrue(FString::Printf(TEXT("%s: %.0f %% or less on a track's tiles"), *Cost, 100.0 * MaxWebShare), Share <= MaxWebShare);
+			TestTrue(FString::Printf(TEXT("%s: never over %.0f %% on a tile"), *Cost, 100.0 * MaxWebTileShare), CostWorst <= MaxWebTileShare);
 		}
 		{
-			// What the web adds to a tile's build on the worker: the limit is 10 %, never over 15 %.
+			// The web's own pass in a tile's build on the worker (its whole cost, with limits: "seam web cost" above).
 			double WebMs = 0.0, AllMs = 0.0, WorstShare = 0.0;
 			for (const TPair<FIntPoint, TSharedRef<FOsdsTileBuild>>& Pair : Built)
 			{
@@ -1407,6 +1444,41 @@ bool FOsdsTrackAcrossStepsTest::RunTest(const FString&)
 			for (const TPair<FIntPoint, TSharedRef<FOsdsTileBuild>>& Pair : Built)
 			{
 				const FVector2d Shift = FVector2d(Pair.Key - Home) * Frame.TileSizeM;
+				if (Pair.Value->Roads.bOneGround)
+				{
+					// The web cuts a street at the lap's edge, so its ribbon runs on under the lap: what counts is the finished
+					// mesh. A race track's own faces have vertex alpha 0.5 or 0.25, a street's 0.85 or 1 (OsdsTileBuilder).
+					// The lap that is drawn can end 0.8 m up from the curated edge (Daytona), and a street fills that: 1.5 m (estimate).
+					const FOsdsMeshData& M = Pair.Value->Layer(EOsdsTileLayer::Asphalt);
+					double DrapedM2 = 0.0;
+					int32 Faces = 0;
+					FString First;
+					for (int32 i = 0; i + 2 < M.Indices.Num(); i += 3)
+					{
+						const int32 V0 = M.Indices[i], V1 = M.Indices[i + 1], V2 = M.Indices[i + 2];
+						if (FMath::Min3(M.Colors[V0].A, M.Colors[V1].A, M.Colors[V2].A) < 0.7f) continue;
+						const FVector A = M.Positions[V0] / 100.0, B = M.Positions[V1] / 100.0, C = M.Positions[V2] / 100.0;
+						const double M2 = 0.5 * ((C.X - A.X) * (B.Y - A.Y) - (C.Y - A.Y) * (B.X - A.X)); // over 0: it looks up
+						if (M2 < 1e-4) continue;
+						const FVector2d P((A.X + B.X + C.X) / 3.0, (A.Y + B.Y + C.Y) / 3.0);
+						if (FMath::Min(P.X, P.Y) < 0.0 || FMath::Max(P.X, P.Y) > Frame.TileSizeM) continue;
+						const double In = OsdsTracks::InFromBottomEdge(TrackFrame, P + Shift);
+						if (In >= -1.5 || In <= -2.0 * Half + 0.5) continue;
+						bool bDeck = false; // a bridge over the track keeps its deck
+						for (const FOsdsRibbon& R : Pair.Value->Roads.Ribbons)
+						{
+							for (const FOsdsRibbonStation& St : R.St) if (St.bBridge && FVector2d::Distance(St.C, P) < St.HalfW + 4.0) { bDeck = true; break; }
+							if (bDeck) break;
+						}
+						if (bDeck) continue;
+						if (Faces++ == 0) First = FString::Printf(TEXT(", first: %.1f m up the surface at %.1f, %.1f m in %s"), -In, P.X, P.Y, *OsdsTileName(Pair.Key));
+						DrapedM2 += M2;
+					}
+					if (DrapedM2 <= 0.05) continue; // slivers of the cuts (estimate)
+					if (Draped == 0) DrapedAt = First;
+					Draped += Faces;
+					continue;
+				}
 				for (const FOsdsRibbon& R : Pair.Value->Roads.Ribbons)
 				{
 					if (R.bTrack) continue;
@@ -1419,7 +1491,7 @@ bool FOsdsTrackAcrossStepsTest::RunTest(const FString&)
 					}
 				}
 			}
-			AddInfo(FString::Printf(TEXT("VENUE %s: %d street stations on the racing surface%s"), *T.Id, Draped, *DrapedAt));
+			AddInfo(FString::Printf(TEXT("VENUE %s: %d street stations (with the Seam Web's tracks: faces) on the racing surface%s"), *T.Id, Draped, *DrapedAt));
 		}
 		Steps += Draped;
 		const FString Line2 = FString::Printf(TEXT("ACROSS %s: %d sites, %d steps over %.0f cm, %d holes, %d creases over %.0f deg (sharpest %.1f)%s%s"), *T.Id, Sites, Steps, MaxStepM * 100.0, Holes,

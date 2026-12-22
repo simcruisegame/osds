@@ -62,6 +62,23 @@ namespace OsdsWebJoinTest
 		}
 	};
 
+	/** Area (m^2) of a street's paving that looks up and whose middle bOn takes (Tile metres). A race track's own faces have
+	 *  vertex alpha 0.5 or 0.25, a street's and every shoulder's 0.85 or 1 (OsdsTileBuilder), also where they are cut. */
+	double StreetPavingM2(const FOsdsTileBuild& B, TFunctionRef<bool(const FVector2d&)> bOn)
+	{
+		const FOsdsMeshData& M = B.Layer(ELayer::Asphalt);
+		double Cm2 = 0.0;
+		for (int32 I = 0; I + 2 < M.Indices.Num(); I += 3)
+		{
+			const int32 V0 = M.Indices[I], V1 = M.Indices[I + 1], V2 = M.Indices[I + 2];
+			if (FMath::Min3(M.Colors[V0].A, M.Colors[V1].A, M.Colors[V2].A) < 0.7f) continue;
+			const FVector2d A(M.Positions[V0]), C(M.Positions[V1]), D(M.Positions[V2]);
+			const double Twice = Cross(C - A, D - A);
+			if (Twice < -1.e-3 && bOn((A + C + D) / 300.0)) Cm2 -= 0.5 * Twice;
+		}
+		return Cm2 * 1.e-4;
+	}
+
 	struct FMetrics { double GapCm = 0.0, OverlapM2 = 0.0, StepCm = 0.0, CollisionCm = 0.0; int32 Samples = 0; FString Where; };
 
 	double ConvexOverlap(TArray<FVector2d> Subject, const FVector2d* Clip)
@@ -332,7 +349,8 @@ bool FOsdsWebOval::RunTest(const FString& Parameters)
 {
 	using namespace OsdsWebJoinTest;
 	// The start tile of three banked tracks, each with its lap, and beside it what such places have: a pit road 6 m inside
-	// the bottom edge, a link from it onto the lap, and a street that the map runs from the infield across the track.
+	// the bottom edge (not along the first quarter: bare apron there), a link from it onto the lap, and a street that the map
+	// runs from the infield across the track: square to it, and 30 and 45 degrees off.
 	// Flat ground near the track's own height; everything else is the rule, the same at every oval.
 	IConsoleVariable* TracksVar = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.SeamWeb.Tracks"));
 	if (!TestNotNull(TEXT("the tracks' switch"), TracksVar)) return false;
@@ -405,7 +423,7 @@ bool FOsdsWebOval::RunTest(const FString& Parameters)
 		}
 		{
 			FOsdsRoadRow& Pit = Row(OsdsTracks::RacewayClass, TEXT("Pit Road"), 8.0);
-			for (int32 L = 2; L < Count - 2; ++L) Pit.Points.Add(At(First + L, 6.0) / SideM);
+			for (int32 L = Count / 4; L < Count - 2; ++L) Pit.Points.Add(At(First + L, 6.0) / SideM);
 		}
 		{
 			FOsdsRoadRow& Link = Row(OsdsTracks::RacewayClass, TEXT("Pit Link"), 6.0);
@@ -436,11 +454,86 @@ bool FOsdsWebOval::RunTest(const FString& Parameters)
 			}
 			return M2;
 		};
+		// The finished tile's paint. The venue rule alone takes street paint off a track, so this does not show that the
+		// street ends at the lap; the street's own checks (Street below) do.
 		const double StreetPaintM2 = PaintOnTrack(*B) - PaintOnTrack(*Bare);
+
+		// A street ends under the lap's edge: its ribbon goes no farther than its last corner needs (across the whole track
+		// without the track rules), and none of its paving is left on the racing surface, over the lap or under it.
+		auto Street = [&](const FOsdsTileBuild& Built, const TCHAR* Name, double OffDeg)
+		{
+			double Deepest = 0.0, HalfW = 0.0;
+			for (const FOsdsRibbon& R : Built.Roads.Ribbons)
+			{
+				if (R.Name != Name) continue;
+				for (const FOsdsRibbonStation& St : R.St)
+				{
+					Deepest = FMath::Min(Deepest, OsdsTracks::InFromBottomEdge(Frame, St.C));
+					HalfW = FMath::Max(HalfW, St.HalfW);
+				}
+			}
+			// 1.2 m past the edge at both corners (VenueUnderM), and 0.5 m for the lap's curve (estimate).
+			const double Allowed = HalfW * FMath::Sin(FMath::DegreesToRadians(OffDeg)) + 1.2 + 0.5;
+			// The lap is smoothed in plan: about 10 cm in Bristol's 75 m turns (sigma 4 m), so 30 cm up its surface counts (estimate).
+			const double OnLapM2 = StreetPavingM2(Built, [&](const FVector2d& P)
+			{
+				const double In = OsdsTracks::InFromBottomEdge(Frame, P);
+				return In < -0.3 && In > -2.0 * Half + 0.3;
+			});
+			AddInfo(FString::Printf(TEXT("%s, street %.0f deg off square: %.2f m under the lap (%.2f allowed), %.3f m2 of it left on the lap"), TrackId, OffDeg, -Deepest, Allowed, OnLapM2));
+			TestTrue(FString::Printf(TEXT("%s, %.0f deg: the street was built"), TrackId, OffDeg), HalfW > 0.0);
+			TestTrue(FString::Printf(TEXT("%s, %.0f deg: the street ends at the lap's edge (%.2f m past it)"), TrackId, OffDeg, -Deepest), -Deepest <= Allowed);
+			TestTrue(FString::Printf(TEXT("%s, %.0f deg: no street paving on the racing surface (%.3f m2)"), TrackId, OffDeg, OnLapM2), OnLapM2 <= 0.05);
+		};
+		Street(*B, TEXT("Infield Street"), 0.0);
+
+		// The same street at an angle: paved all the way across its width up to the lap, no wedge of ground at a corner.
+		for (const double OffDeg : { 30.0, 45.0 })
+		{
+			const FVector2d Edge = At(Mid, 0.0), Outward = Frame.Out[(Mid % N + N) % N];
+			const FVector2d Ahead = (At(Mid + 1, 0.0) - At(Mid - 1, 0.0)).GetSafeNormal();
+			const double Turn = FMath::DegreesToRadians(OffDeg);
+			const FVector2d Dir = (Outward * FMath::Cos(Turn) + Ahead * FMath::Sin(Turn)).GetSafeNormal(), Side(-Dir.Y, Dir.X);
+			FOsdsTileData Angled = NoStreet;
+			FOsdsRoadRow& Row2 = Angled.Roads.AddDefaulted_GetRef();
+			Row2.Class = TEXT("minor"); Row2.Name = TEXT("Slanted Street"); Row2.WidthM = 7.0;
+			for (double Run = -45.0; Run <= (2.0 * Half - 1.0) / FMath::Cos(Turn); Run += 5.0) if (Inside(Edge + Dir * Run, 1.0)) Row2.Points.Add((Edge + Dir * Run) / SideM);
+			if (!TestTrue(FString::Printf(TEXT("%s, %.0f deg: a street onto the track"), TrackId, OffDeg), Row2.Points.Num() >= 4)) continue;
+			const TSharedRef<FOsdsTileBuild> Slant = OsdsTileBuilder::Build(Angled, SideM);
+			Street(*Slant, TEXT("Slanted Street"), OffDeg);
+			const FTop Paved(Slant->Layer(ELayer::Asphalt));
+			TArray<double> Zs;
+			int32 Looked = 0, Raw = 0;
+			double TwoCm = 0.0;
+			FString RawAt;
+			for (double Run = -14.0; Run <= 9.0; Run += 0.1)
+			for (double Off = -3.4; Off <= 3.4 + 1.e-6; Off += 0.1)
+			{
+				const FVector2d P = Edge + Dir * Run + Side * Off;
+				const double In = OsdsTracks::InFromBottomEdge(Frame, P);
+				if (In > 5.0 || In < -2.5 || !Inside(P, 2.0)) continue;
+				++Looked;
+				Paved.At(P * 100.0, Zs);
+				if (Zs.IsEmpty())
+				{
+					if (Raw++ == 0) RawAt = FString::Printf(TEXT("first at (%.1f, %.1f) m, %.2f m in from the bottom edge"), P.X, P.Y, In);
+					continue;
+				}
+				TwoCm = FMath::Max(TwoCm, FMath::Max(Zs) - FMath::Min(Zs));
+			}
+			TestTrue(FString::Printf(TEXT("%s, %.0f deg: samples (%d)"), TrackId, OffDeg, Looked), Looked > 1000);
+			TestEqual(FString::Printf(TEXT("%s, %.0f deg: raw ground between the street and the lap (%s)"), TrackId, OffDeg, *RawAt), Raw, 0);
+			TestTrue(FString::Printf(TEXT("%s, %.0f deg: one face at a point (%.2f cm)"), TrackId, OffDeg, TwoCm), TwoCm <= 2.0);
+		}
 
 		const FTop Road(B->Layer(ELayer::Asphalt)), Ground(B->Layer(ELayer::Terrain));
 		TArray<double> Hs, Gs;
-		int32 Samples = 0, Holes = 0, Buried = 0;
+		int32 Samples = 0, Holes = 0, Buried = 0, GroundSamples = 0;
+		double OffGroundCm = 0.0;
+		FString GroundAt, GroundJumpAt;
+		// Bare ground takes the oval's height at its vertices. Between two of them, a cell's diagonal apart, it is a chord over
+		// the 4 m in which the bank rounds off to level (ApronRoundM).
+		const double DiagonalM = UE_DOUBLE_SQRT_2 * SideM / FMath::Max(1, B->TerrainN);
 		double OffLapCm = 0.0, OffPitCm = 0.0, SplitCm = 0.0, JumpCm = 0.0, GroundJumpCm = 0.0;
 		FString WorstAt;
 		for (int32 L = 3; L < Count - 3; ++L)
@@ -467,6 +560,19 @@ bool FOsdsWebOval::RunTest(const FString& Parameters)
 					if (GroundTop > Top + 0.5) ++Buried;
 				}
 				const double Off = FMath::Max(Top, GroundTop) - Z * 100.0;
+				// Up to 6.5 m in: the oval's hold ends at 8 m, and a triangle reaches a cell past the point.
+				if (!bRoad && In >= 0.0 && In <= 6.5)
+				{
+					double Dist = 0.0, Deg = 0.0, Chord = 0.0;
+					FVector2d OutN;
+					if (In < 5.5 && Frame.Nearest(P, Dist, OutN, &Deg)) Chord = 100.0 * FMath::Tan(FMath::DegreesToRadians(FMath::Max(Deg, 0.0))) / 4.0 * DiagonalM * DiagonalM / 8.0;
+					++GroundSamples;
+					if (FMath::Abs(Off) - Chord > OffGroundCm)
+					{
+						OffGroundCm = FMath::Abs(Off) - Chord;
+						GroundAt = FString::Printf(TEXT("(%.1f, %.1f) m, %.2f m in from the bottom edge"), P.X, P.Y, In);
+					}
+				}
 				if (bRoad) (In < -0.5 ? OffLapCm : OffPitCm) = FMath::Max(In < -0.5 ? OffLapCm : OffPitCm, FMath::Abs(Off));
 				if (PrevOff < 1.e9)
 				{
@@ -474,7 +580,7 @@ bool FOsdsWebOval::RunTest(const FString& Parameters)
 					if (FMath::Abs(Off - PrevOff) > Jump)
 					{
 						Jump = FMath::Abs(Off - PrevOff);
-						WorstAt = FString::Printf(TEXT("(%.1f, %.1f) m, %.2f m in from the bottom edge"), P.X, P.Y, In);
+						(bRoad && bPrevRoad ? WorstAt : GroundJumpAt) = FString::Printf(TEXT("(%.1f, %.1f) m, %.2f m in from the bottom edge"), P.X, P.Y, In);
 					}
 				}
 				PrevOff = Off;
@@ -482,13 +588,19 @@ bool FOsdsWebOval::RunTest(const FString& Parameters)
 			}
 		}
 		const OsdsSeamWeb::FAudit A = OsdsSeamWeb::Audit(*B);
-		AddInfo(FString::Printf(TEXT("%s: %d samples; off the oval's surface: lap %.2f cm, pit road and links %.2f cm; step on paving %.2f cm, to the ground %.2f cm (%s); two faces at a point %.2f cm; ground over paving %d; holes %d; street paint on the track %.3f m2; web %.1f ms of %.1f; %s"),
-			TrackId, Samples, OffLapCm, OffPitCm, JumpCm, GroundJumpCm, *WorstAt, SplitCm, Buried, Holes, StreetPaintM2, B->SeamWebMs, B->BuildMs, *A.ToString()));
+		AddInfo(FString::Printf(TEXT("%s: %d samples; off the oval's surface: lap %.2f cm, pit road and links %.2f cm; step on paving %.2f cm (%s), to the ground %.2f cm (%s); bare ground %.2f cm (%d samples, %s); two faces at a point %.2f cm; ground over paving %d; holes %d; street paint on the track %.3f m2; web %.1f ms of %.1f; %s"),
+			TrackId, Samples, OffLapCm, OffPitCm, JumpCm, *WorstAt, GroundJumpCm, *GroundJumpAt, OffGroundCm, GroundSamples, *GroundAt, SplitCm, Buried, Holes, StreetPaintM2, B->SeamWebMs, B->BuildMs, *A.ToString()));
 		TestTrue(FString::Printf(TEXT("%s: samples"), TrackId), Samples > 1000);
 		TestTrue(FString::Printf(TEXT("%s: the lap is the oval's surface (%.2f cm)"), TrackId, OffLapCm), OffLapCm <= 2.0);
 		// Chords over the 4 m where the bank rounds off: 1.5 m between columns at Bristol's 24 degrees is 3 cm.
 		TestTrue(FString::Printf(TEXT("%s: the pit road and the link lie on it too (%.2f cm)"), TrackId, OffPitCm), OffPitCm <= 5.0);
 		TestTrue(FString::Printf(TEXT("%s: no step over 2 cm between paved pieces (%.2f cm)"), TrackId, JumpCm), JumpCm <= 2.0);
+		// The ground beside them is the oval's surface too, no trench: 1 cm the builder keeps it under, 3 cm for the fade that
+		// starts at 8 m (estimate). SeamWeb.OvalGround puts the ground 40 cm low and shows what the rule does.
+		TestTrue(FString::Printf(TEXT("%s: bare ground beside the lap (%d samples)"), TrackId, GroundSamples), GroundSamples > 100);
+		TestTrue(FString::Printf(TEXT("%s: that ground is the oval's surface (%.2f cm, %s)"), TrackId, OffGroundCm, *GroundAt), OffGroundCm <= 4.0);
+		// In 5 cm: the paving's 2 cm, and 1.25 cm of the 1:4 the ground may slope beside an edge (estimate).
+		TestTrue(FString::Printf(TEXT("%s: no ledge between paving and ground (%.2f cm, %s)"), TrackId, GroundJumpCm, *GroundJumpAt), GroundJumpCm <= 3.25);
 		TestTrue(FString::Printf(TEXT("%s: one face at a point (%.2f cm)"), TrackId, SplitCm), SplitCm <= 2.0);
 		TestTrue(FString::Printf(TEXT("%s: no paving over paving (%.2f m2)"), TrackId, A.OverlapM2), A.OverlapM2 <= 0.05);
 		TestEqual(FString::Printf(TEXT("%s: ground above the paving"), TrackId), Buried, 0);
@@ -504,28 +616,36 @@ bool FOsdsWebMedian::RunTest(const FString& Parameters)
 {
 	using namespace OsdsWebJoinTest;
 	// Two carriageways of a divided road with a few metres of ground between them: the ground there runs from edge to
-	// edge, not down into pits where the builder had held it under the paving.
-	const FOsdsTileData Data = Place({
-		FWay{ TEXT("primary"), { FVector2d(0.05, 0.47), FVector2d(0.95, 0.47) }, 8.0, 1 },
-		FWay{ TEXT("primary"), { FVector2d(0.95, 0.53), FVector2d(0.05, 0.53) }, 8.0, 1 } });
+	// edge, not down into pits where the builder had held it under the paving. 9 m from carriageway to carriageway: their
+	// graded shoulders take 2.7 m each. The source ground has a 3 m deep dip along the middle (SeamWeb.NarrowStrip: the rule alone).
+	FOsdsTileData Data = Place({
+		FWay{ TEXT("primary"), { FVector2d(0.05, 0.4575), FVector2d(0.95, 0.4575) }, 8.0, 1 },
+		FWay{ TEXT("primary"), { FVector2d(0.95, 0.5425), FVector2d(0.05, 0.5425) }, 8.0, 1 } });
+	for (int32 X = 0; X <= Data.Grid; ++X) Data.Heights[(Data.Grid / 2) * (Data.Grid + 1) + X] -= 3.f;
 	FSwitches S(1);
 	const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, TileM);
 	const FTop Road(B->Layer(ELayer::Asphalt)), Ground(B->Layer(ELayer::Terrain));
 	TArray<double> Hs;
 	int32 Strips = 0;
-	double Pit = 0.0;
+	double Pit = 0.0, PastRule = TNumericLimits<double>::Lowest();
 	for (double X = 4000.0; X <= 16000.0; X += 50.0)
 	{
-		double Before = 0.0, Lowest = TNumericLimits<double>::Max();
+		double Before = 0.0, BeforeY = 0.0, Lowest = TNumericLimits<double>::Max();
 		bool bRoad = false, bGround = false;
-		for (double Y = 9400.0; Y <= 10600.0; Y += 10.0)
+		for (double Y = 9400.0; Y <= 10600.0; Y += 2.0) // fine: the shoulder slopes down to its edge
 		{
 			Road.At(FVector2d(X, Y), Hs);
 			if (!Hs.IsEmpty())
 			{
 				const double Z = FMath::Max(Hs);
-				if (bGround && bRoad) { ++Strips; Pit = FMath::Max(Pit, FMath::Min(Before, Z) - Lowest); }
-				Before = Z; bRoad = true; bGround = false; Lowest = TNumericLimits<double>::Max();
+				if (bGround && bRoad)
+				{
+					++Strips;
+					const double Deep = FMath::Min(Before, Z) - Lowest;
+					Pit = FMath::Max(Pit, Deep);
+					PastRule = FMath::Max(PastRule, Deep - 0.05 * 0.5 * (Y - BeforeY)); // the rule: 5 % of the way to the nearer edge
+				}
+				Before = Z; BeforeY = Y; bRoad = true; bGround = false; Lowest = TNumericLimits<double>::Max();
 				continue;
 			}
 			Ground.At(FVector2d(X, Y), Hs);
@@ -534,9 +654,9 @@ bool FOsdsWebMedian::RunTest(const FString& Parameters)
 			bGround = true;
 		}
 	}
-	AddInfo(FString::Printf(TEXT("median: %d strips across, the deepest %.1f cm under its lower edge"), Strips, Pit));
+	AddInfo(FString::Printf(TEXT("median: %d strips across, the deepest %.1f cm under its lower edge, %.1f cm past the 5 %% rule"), Strips, Pit, PastRule));
 	TestTrue(TEXT("there is ground between the carriageways"), Strips > 100);
-	TestTrue(FString::Printf(TEXT("no pit over 15 cm between them (%.1f cm)"), Pit), Pit <= 15.0);
+	TestTrue(FString::Printf(TEXT("no pit between them: 5 %% to the middle and 2 cm (%.1f cm past the 5 %%)"), PastRule), PastRule <= 2.0);
 	return true;
 }
 

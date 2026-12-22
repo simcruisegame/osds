@@ -78,7 +78,8 @@ With `Tracks`, `Pave` and `Ground` on, a banked oval is one ground (`FOsdsRoadNe
   `ApronAt`) where they lie on its ground, again after the road network's joins. Their shoulders and the ground
   between them take it too.
 - They are laid at the lap's height, not `yield_under_m` under it, and the web cuts them at the lap's edge. A street
-  runs 0.45 m (estimate) under that edge, so no gap is left.
+  runs on until both its edges are 1.2 m (estimate) under that edge, so one that comes in at an angle leaves no
+  wedge of raw ground either. (Cut by its centre line, a 7 m street 30 degrees off square left 1.3 m.)
 - The tracks go into the grid before the streets' regions are made, so a street's mesh is cut at the lap's edge.
 - This turns on the venue and yield rules of `osds.World.OvalRules` for the Tile, whatever that switch says.
 
@@ -138,8 +139,11 @@ pieces; it is a warning in the log and a line in `FOsdsTileBuild::SeamWebFailure
 The pass runs on the tile-build worker, inside `OsdsTileBuilder::Build`, before the render data is
 made; the game thread only uploads the result. `FOsdsTileBuild::SeamWebMs` holds its time and the
 first 40 Tiles log `SeamWeb Tile x_y: ms (regions, ground, stitch), cuts, faces`. The limit is 10 % of a Tile's
-build, never over 15 %: `OSDS.Network.Tracks.AcrossSteps` prints the share for each track's Tiles
-(`OSDS_SEAM_WEB=1` turns the web and its ground on for that run, `OSDS_ALL_TRACKS=1` takes every track).
+build, never over 15 %. `SeamWebMs` is not the whole cost: the track rules also work in the road network and the
+shoulders. With `OSDS_SEAM_WEB=1`, `OSDS.Network.Tracks.AcrossSteps` builds each Tile with the web and without it, compares
+the whole build times, and fails when a track's Tiles take over 10 % more or one Tile over 15 % more ("seam web cost";
+`OSDS_ALL_TRACKS=1` takes every track). Without `OSDS_SEAM_WEB` it only prints the pass's own share. The limit has not
+been measured on real Tiles yet; the web must not ship on by default before it has.
 
 ## How it works
 
