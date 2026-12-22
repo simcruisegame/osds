@@ -1369,7 +1369,11 @@ namespace OsdsTileDetail
 		// A tile knows only its own buildings, so by its edge the counts shrink with the share of the circle that lies on
 		// the tile, never under two. The suburbs and cities above were checked with the full counts, before this: how many
 		// suburban homes by an edge it changes is not measured. (A shop it touches across the edge is still not seen: that needs the neighbour's rows,
-		// and asking for them only where they are loaded would change a building with the order the tiles come in.)
+		// and asking for them only where they are loaded would change a building with the order the tiles come in. The map helper
+		// would have to send, with each tile, the shops and the shop footprints just past its edges.)
+		// A low-rise shopping street with few named shops: the map's own land for shops (landuse=retail) says it, the same on
+		// both sides of an edge. Counting fewer shops for a row of touching buildings was tried on 1386 tiles and left out: most
+		// of what it changed were real row houses by a corner cafe. Land mapped "commercial" is left out too: it covers homes.
 		constexpr double AnnexM2 = 60.0, AnnexHeightM = 3.2; // a kiosk, a stair head, a lobby: one storey (estimates)
 		const bool bTownRules = CVarTownBuildings.GetValueOnAnyThread() != 0;
 		TBitArray<> InTown(false, Data.Buildings.Num()), Annex(false, Data.Buildings.Num());
@@ -1379,6 +1383,17 @@ namespace OsdsTileDetail
 			TBitArray<> Shop(false, Data.Buildings.Num());
 			Centres.SetNumZeroed(Data.Buildings.Num());
 			for (const FOsdsPoi& Poi : Data.Pois) if (IsTradeKind(Poi.Kind)) Trade.Add(Poi.Unit * X.Side);
+			auto OnShopLand = [&Data](const FVector2d& Unit)
+			{
+				for (const FOsdsLandPolygon& L : Data.Land)
+				{
+					if (L.Layer != TEXT("landuse") || L.Class != TEXT("retail")) continue;
+					bool bIn = false; // even-odd over the rings, so a hole is outside
+					for (const TArray<FVector2d>& Ring : L.Rings) if (Ring.Num() >= 3 && PointInRing(Ring, Unit)) bIn = !bIn;
+					if (bIn) return true;
+				}
+				return false;
+			};
 			for (int32 b = 0; b < Rings.Num(); ++b)
 			{
 				for (const FVector2d& P : Rings[b]) Centres[b] += P / Rings[b].Num();
@@ -1400,7 +1415,7 @@ namespace OsdsTileDetail
 					const FString Fact = Known->Facts.Strongest(TEXT("use")).ToString();
 					if (IsMappedHome(Fact.RightChop(4)) || Fact == TEXT("use:residential") || Fact == TEXT("use:terrace") || Fact == TEXT("use:cabin")) continue;
 				}
-				bool bTown = Shop[b] || (Known && Known->Facts.Has(FName(TEXT("district:dense_core"))));
+				bool bTown = Shop[b] || (Known && Known->Facts.Has(FName(TEXT("district:dense_core")))) || OnShopLand(Centres[b] / X.Side);
 				if (!bTown)
 				{
 					int32 Tall = 0, Homes = 0, NearHomes = 0, Shops = 0;

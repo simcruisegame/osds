@@ -61,7 +61,7 @@ struct FOsdsPathRow
 	TArray<FVector2d> Points;
 };
 
-/** helper `land` row: [layer, class, rings] (landcover, park, water). */
+/** helper `land` row: [layer, class, rings] (landcover, park, water, and landuse "retail"). */
 struct FOsdsLandPolygon
 {
 	FString Layer;
