@@ -370,13 +370,25 @@ function Get-ReleaseSummary($Row) {
 try {
     Assert-That ((Get-ReleaseSummary (New-ReleasePlace 'good' 'PASS' 'ok')) -match 'Verdict: \*\*PASS\*\*') 'a good place passes the release test'
     $Sum = Get-ReleaseSummary (New-ReleasePlace 'noscans' 'FAIL' 'missing-scans-61,scans-not-loaded-12')
+function New-ReleaseCase([string]$Case, $Place) { return [pscustomobject]@{ Def = [pscustomobject]@{ Case = $Case; Name = $Place.Plan.Name }; Dir = $Place.Dir; Ran = $true; Reason = ''; Minutes = 1 } }
+function Get-CaseSummary([object[]]$Cases) {
+    Write-ReleaseReports -RunDir $ReleaseDir -Rows @() -Commit 'abc1234' -Seed 1 -PadResult 'NOT RUN' -PadDir '' -Cases $Cases -Minutes 1
+    return (Get-Content (Join-Path $ReleaseDir 'summary.md') -Raw)
+}
     Assert-That ($Sum -match 'Verdict: \*\*FAIL\*\*' -and (Get-Content (Join-Path $ReleaseDir 'teams\picture.md') -Raw) -match '\| P1 \| noscans \|.*missing-scans-61') 'missing photo scans fail the release test, as a picture finding'
     $Sum = Get-ReleaseSummary (New-ReleasePlace 'newreason' 'FAIL' 'some-new-reason-3')
     Assert-That ($Sum -match 'Verdict: \*\*FAIL\*\*' -and (Get-Content (Join-Path $ReleaseDir 'teams\release.md') -Raw) -match '\| P1 \| newreason \|.*some-new-reason-3') 'a reason that no team knows fails the release test too'
-    $Cooked = New-ReleasePlace 'cooked-dragon' 'FAIL' 'missing-scans-3'
-    $CookedCase = [pscustomobject]@{ Def = [pscustomobject]@{ Case = 'cooked-drive'; Name = 'cooked-dragon' }; Dir = $Cooked.Dir; Ran = $true; Reason = ''; Minutes = 1 }
-    Write-ReleaseReports -RunDir $ReleaseDir -Rows @() -Commit 'abc1234' -Seed 1 -PadResult 'NOT RUN' -PadDir '' -Cases @($CookedCase) -Minutes 1
-    Assert-That ((Get-Content (Join-Path $ReleaseDir 'summary.md') -Raw) -match 'Verdict: \*\*FAIL\*\*') 'a cooked package without its photo scans fails the release test'
+    $Sum = Get-CaseSummary @(New-ReleaseCase 'cooked-drive' (New-ReleasePlace 'cooked-dragon' 'FAIL' 'missing-scans-3'))
+    Assert-That ($Sum -match 'Verdict: \*\*FAIL\*\*' -and (Get-Content (Join-Path $ReleaseDir 'teams\release.md') -Raw) -notmatch 'drive judge says') 'a cooked package without its photo scans fails the release test, once'
+    $Sum = Get-CaseSummary @(New-ReleaseCase 'cooked-drive' (New-ReleasePlace 'cooked-dragon' 'FAIL' 'slow-frames-p95-60.0ms,left-the-road-9.0s'))
+    Assert-That ($Sum -match 'Verdict: \*\*FAIL\*\*' -and (Get-Content (Join-Path $ReleaseDir 'teams\release.md') -Raw) -match '\| P1 \| cooked-dragon \|.*left-the-road-9\.0s') 'a cooked drive the judge fails for another reason fails the release test'
+    Assert-That ((Get-CaseSummary @(New-ReleaseCase 'cooked-drive' (New-ReleasePlace 'cooked-dragon' 'PASS' 'ok'))) -match 'Verdict: \*\*PASS\*\*') 'a good cooked drive passes'
+    # Every case that drives reports missing scans, not only the places and the cooked drive.
+    foreach ($Kind in 'standstill', 'speed', 'fallback', 'eye', 'eyeoff') {
+        [void](Get-CaseSummary @(New-ReleaseCase $Kind (New-ReleasePlace "scans-$Kind" 'FAIL' 'missing-scans-61,scans-not-loaded-12')))
+        $Picture = Get-Content (Join-Path $ReleaseDir 'teams\picture.md') -Raw
+        Assert-That (([regex]::Matches($Picture, "\| P1 \| scans-$Kind \|.*missing-scans-61")).Count -eq 1 -and $Picture -match '## Verdict\s+FAIL') "the $Kind case reports missing photo scans"
+    }
     [void](Get-ReleaseSummary (New-ReleasePlace 'slow' 'FAIL' 'slow-frames-p95-41.0ms' 41))
     Assert-That ((Get-Content (Join-Path $ReleaseDir 'teams\release.md') -Raw) -notmatch 'drive judge says') 'a reason that a team owns is not reported twice'
     # A power-capped GPU is named beside the frame times, and changes no verdict (issues #141 and #264).
@@ -406,6 +418,14 @@ Assert-That ($Pre -match "\[string\]\`$Resolution = '1920x1080'") 'preflight.ps1
 Assert-That ($Pre -match 'Get-TestResolution \$Resolution' -and $Pre -notmatch '@\(Get-NativeResolution\)') 'preflight.ps1 uses Get-TestResolution, not the native size'
 Assert-That ($Pre -match 'Get-ReviewFrameTimingReasons \$Stats') 'preflight.ps1 checks that the frame sample can support sign-off'
 Assert-That ($Pre -match '\$VisualArgs[^\r\n]+if \(\$ShowWindow\) \{ ''-OsdsAsyncPreflight''') 'visible pre-flight uses asynchronous capture'
+    # The eye row compares two launches: either one without full power marks it, once.
+    foreach ($Which in 'off', 'on', 'both') {
+        $Cap = Get-GpuPowerSummary $Capped $Capped @($Capped, $Capped, $Capped)
+        $OnPlace = if ($Which -eq 'off') { New-ReleasePlace 'eye-on' 'PASS' 'ok' 25 } else { New-ReleasePlace 'eye-on' 'PASS' 'ok' 25 $Cap }
+        $OffPlace = if ($Which -eq 'on') { New-ReleasePlace 'eye-off' 'PASS' 'ok' 40 } else { New-ReleasePlace 'eye-off' 'PASS' 'ok' 40 $Cap }
+        [void](Get-CaseSummary @((New-ReleaseCase 'eyeoff' $OffPlace), (New-ReleaseCase 'eye' $OnPlace)))
+        Assert-That ((Get-Content (Join-Path $ReleaseDir 'teams\ai.md') -Raw) -match '\| eye-on \| frame p95 eye on - off[^\r\n]*\| ok, NOT COMPARABLE \|') "the eye row is not comparable with a power cap on: $Which"
+    }
 Assert-That ($Pre -match '\$TimingArgs[^\r\n]+-OsdsPreflightNoFrames[^\r\n]+-OsdsTimingEvidence' -and $Pre -match 'Get-PairedPreflightReasons @Pair') 'native Ultra pre-flight uses a separate gameplay timing drive'
 $Launch = Get-Content (Join-Path $PSScriptRoot 'launch-review.ps1') -Raw
 Assert-That ($Launch -match 'elseif \(\$ShowWindow\) \{\s*\$GameArgs \+= ''-OsdsAsyncPreflight''') 'visible visual reviews use asynchronous capture and timing-only runs take precedence'
