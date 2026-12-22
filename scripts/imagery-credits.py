@@ -50,6 +50,10 @@ def faults(sources):
             out.append(name + ': the endpoint is not https')
         if not s['licenceUrl'].startswith('https://'):
             out.append(name + ': the licence link is not https')
+        if re.match(r'https://(www\.)?creativecommons\.org/', s['licenceUrl']) or re.search(r'/search\?|\?limit=', s['licenceUrl']):
+            out.append(name + ': the licence link must be the page where the maker gives the licence for these photographs, not a general one or a search')
+        if 'off' in s and (not isinstance(s['off'], str) or len(s['off']) < 20):
+            out.append(name + ': off needs the reason in words')
         if s['access'].endswith('_index') and 'off' not in s and not (s.get('proj4') and s.get('index', {}).get('kind') in ('grid', 'stac', 'arcgis')):
             out.append(name + ': no projection or no list of files')
         if s['licence'].startswith('CC BY') and 'changed by OSDS' not in s['credit'].replace('Changed', 'changed') and 'off' not in s:
@@ -61,7 +65,7 @@ def table(sources):
     cell = lambda t: t.replace('|', '/')
     rows = ['| Place | Years, pixel | Credit | Licence |', '|---|---|---|---|']
     for s in sources:
-        state = ' **Not used yet.**' if 'off' in s else ''
+        state = ' **Not used:** ' + cell(s['off']) if 'off' in s else ''
         rows.append('| %s (`%s`)%s | %s, %g cm | %s | [%s](%s) |' % (cell(s['place']), s['id'], state, s['years'], s['cm'], cell(s['credit']), cell(s['licence']), s['licenceUrl']))
     notices = []
     for s in sources:

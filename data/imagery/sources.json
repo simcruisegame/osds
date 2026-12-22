@@ -21,10 +21,10 @@
   {
    "id": "ky_phase3",
    "place": "Kentucky",
-   "area": [-89.704, 36.457, -81.884, 39.152],
+   "area": [-89.5746, 36.4943, -81.9613, 39.1505],
    "test": [-84.497, 38.04],
-   "access": "arcgis_export",
-   "endpoint": "https://kyraster.ky.gov/arcgis/rest/services/ImageServices/Ky_KYAPED_Phase3_3IN_WGS84WM/ImageServer/exportImage?bbox={xmin},{ymin},{xmax},{ymax}&bboxSR=3857&imageSR=3857&size={w},{h}&bandIds=0,1,2&format=jpg&f=image",
+   "access": "cog_index",
+   "endpoint": "{Phase3_url}",
    "cm": 7.62,
    "years": "2022-2024",
    "year": 2024,
@@ -32,7 +32,11 @@
    "licence": "Public domain with attribution",
    "licenceUrl": "https://registry.opendata.aws/kyfromabove/",
    "order": 10,
-   "maxPicture": [15000, 15000]
+   "usedCm": 15.24,
+   "maxMB": 48,
+   "proj4": "+proj=lcc +lat_0=36.3333333333333 +lon_0=-85.75 +lat_1=37.0833333333333 +lat_2=38.6666666666667 +x_0=1500000 +y_0=999999.9998984 +ellps=GRS80 +units=us-ft +no_defs",
+   "index": {"kind": "arcgis", "url": "https://services3.arcgis.com/ghsX9CKghMvyYjBU/arcgis/rest/services/Ky_KYAPED_Aerial_Tile_Index_WM_gdb/FeatureServer/0/query?geometry={xmin},{ymin},{xmax},{ymax}&geometryType=esriGeometryEnvelope&inSR=3857&outFields=TileName,Phase3_url&returnGeometry=false&f=json"},
+   "note": "Read from the public bucket kyfromabove: the grant is for that one, and the live service kyraster.ky.gov has no licence text. The half-size copy in the file is read, about 20 MB a tile (estimate). What is inside the files is not checked."
   },
   {
    "id": "mo_2023_2024",
@@ -48,8 +52,8 @@
    "licence": "CC BY 4.0",
    "licenceUrl": "https://registry.opendata.aws/mo-gis-imagery/",
    "order": 10,
-   "note": "The live service has no licence text of its own; the CC BY 4.0 grant is on the AWS page of the same photos.",
-   "maxPicture": [15000, 4100]
+   "maxPicture": [15000, 4100],
+   "off": "The CC BY 4.0 grant is on the AWS page of the public bucket mo-gis-imagery; this live service has blank licence fields. The bucket sorts its files by county and has no list by place, so the game cannot find a tile's file yet. One line from MSDIS that the live service has the same licence turns this on."
   },
   {
    "id": "nj_2025_cog",
@@ -61,7 +65,7 @@
    "cm": 15.24,
    "years": "2025",
    "year": 2025,
-   "credit": "Source: NJ Office of Information Technology, Office of GIS. Derived product: cropped, recoloured and cars faded by OSDS",
+   "credit": "Source: NJ Office of Information Technology, Office of GIS. Derived product: cropped, recoloured, sharpened by AI and cars faded by OSDS",
    "licence": "NJGIN Data Policy (free public use)",
    "licenceUrl": "https://geoapps.nj.gov/njgin/documents/NJGIN_Disclaimer.pdf",
    "order": 10,
@@ -185,7 +189,8 @@
    "licenceUrl": "https://www.pasda.psu.edu/uci/FullMetadataDisplay.aspx?file=PEMA_Cycle2_2022.xml",
    "order": 10,
    "maxPicture": [4096, 4096],
-   "note": "The metadata makes the user cover the makers against damage claims."
+   "off": "The state's text makes every user defend the makers against damage claims (see the notice). The owner has to read it and say yes first.",
+   "notice": "Pennsylvania PEMA imagery, distribution liability: The USER shall indemnify, save harmless, and, if requested, defend those parties involved with the development and distribution of this data, their officers, agents, and employees from and against any suits, claims, or actions for injury, death, or property damage arising out of the use of or any defect in the FILES or any accompanying documentation. Those parties involved with the development and distribution excluded any and all implied warranties, including warranties or merchantability and fitness for a particular purpose and makes no warranty or representation, either express or implied, with respect to the FILES or accompanying documentation, including its quality, performance, merchantability, or fitness for a particular purpose. The FILES and documentation are provided \"as is\" and the USER assumes the entire risk as to its quality and performance. Those parties involved with the development and distribution of this data will not be liable for any direct, indirect, special, incidental, or consequential damages arising out of the use or inability to use the FILES or any accompanying documentation."
   },
   {
    "id": "dc_2025",
@@ -199,7 +204,7 @@
    "year": 2025,
    "credit": "DC Office of the Chief Technology Officer, changed by OSDS",
    "licence": "CC BY 4.0",
-   "licenceUrl": "https://creativecommons.org/licenses/by/4.0",
+   "licenceUrl": "https://imagery.dcgis.dc.gov/dcgis/rest/services/Ortho/Ortho_2025/ImageServer/info/iteminfo?f=json",
    "order": 10,
    "maxPicture": [15000, 4100]
   },
@@ -412,9 +417,10 @@
    "year": 2022,
    "credit": "Maine GeoLibrary; U.S. Geological Survey",
    "licence": "No use limits (state metadata)",
-   "licenceUrl": "https://www.arcgis.com/sharing/rest/search?q=Maine%20orthoimagery%20municipal%202022%20Presque&f=json",
+   "licenceUrl": "https://www.arcgis.com/home/item.html?id=26fb71e625b04e0db9fa531852e41e94",
    "order": 10,
-   "maxPicture": [15000, 4100]
+   "maxPicture": [15000, 4100],
+   "note": "The service's own licence field is blank; the text is on the state's ArcGIS item for this service."
   },
   {
    "id": "ar_9in_2023",
@@ -432,7 +438,8 @@
    "order": 10,
    "usedCm": 24.5,
    "maxZoom": 19,
-   "atOnce": 4
+   "atOnce": 4,
+   "note": "The service has blank licence fields; the grant is on the Arkansas GIS Office's web map of these photographs, whose only layer is this very service (read 2026-12-21)."
   },
   {
    "id": "tx_caparea_brazos_kerr_2021",
@@ -446,9 +453,10 @@
    "year": 2021,
    "credit": "Texas Geographic Information Office, CAPCOG and partners",
    "licence": "CC0 1.0",
-   "licenceUrl": "https://api.tnris.org/api/v1/collections/?limit=2000",
+   "licenceUrl": "https://api.tnris.org/api/v1/collections/3e1530dc-d5be-4683-811b-9d4b162f0aa9",
    "order": 10,
-   "maxPicture": [15000, 4100]
+   "maxPicture": [15000, 4100],
+   "note": "In the state catalogue: \"CapArea, Brazos & Kerr Imagery, 2021-01-17\", license_name \"Creative Commons Zero v1.0 Universal\"."
   },
   {
    "id": "tx_smith_county_2020",
@@ -462,9 +470,10 @@
    "year": 2020,
    "credit": "Texas Geographic Information Office, Smith County 911 District",
    "licence": "CC0 1.0",
-   "licenceUrl": "https://api.tnris.org/api/v1/collections/?limit=2000",
+   "licenceUrl": "https://api.tnris.org/api/v1/collections/38f1b2e7-6fc7-4357-80a4-1ee33d7abaaf",
    "order": 10,
-   "maxPicture": [15000, 4100]
+   "maxPicture": [15000, 4100],
+   "note": "In the state catalogue: \"Smith County Imagery, 2019-12-11\", license_name \"Creative Commons Zero v1.0 Universal\"."
   },
   {
    "id": "tx_caparea_mclennan_2020",
@@ -478,9 +487,10 @@
    "year": 2020,
    "credit": "Texas Geographic Information Office, CAPCOG and partners",
    "licence": "CC0 1.0",
-   "licenceUrl": "https://api.tnris.org/api/v1/collections/?limit=2000",
+   "licenceUrl": "https://api.tnris.org/api/v1/collections/db231fff-9b85-4ba9-9428-e780ac72ddd2",
    "order": 10,
-   "maxPicture": [15000, 4100]
+   "maxPicture": [15000, 4100],
+   "note": "In the state catalogue: \"CapArea & McLennan Imagery, 2020-01-29\", license_name \"Creative Commons Zero v1.0 Universal\"."
   },
   {
    "id": "tx_brazos_2019",
@@ -494,9 +504,10 @@
    "year": 2019,
    "credit": "Texas Geographic Information Office, Brazos 9-1-1 and partners",
    "licence": "CC0 1.0",
-   "licenceUrl": "https://api.tnris.org/api/v1/collections/?limit=2000",
+   "licenceUrl": "https://api.tnris.org/api/v1/collections/aa2cd74e-9c2d-4f00-bae5-609b5e898093",
    "order": 10,
-   "maxPicture": [15000, 4100]
+   "maxPicture": [15000, 4100],
+   "note": "In the state catalogue: \"Brazos County Imagery, 2019-01-29\", license_name \"Creative Commons Zero v1.0 Universal\"."
   },
   {
    "id": "tx_caparea_2019",
@@ -510,9 +521,10 @@
    "year": 2019,
    "credit": "Texas Geographic Information Office, CAPCOG and partners",
    "licence": "CC0 1.0",
-   "licenceUrl": "https://api.tnris.org/api/v1/collections/?limit=2000",
+   "licenceUrl": "https://api.tnris.org/api/v1/collections/f84442b8-ac2a-4708-b5c0-9d15515f4483",
    "order": 10,
-   "maxPicture": [15000, 4100]
+   "maxPicture": [15000, 4100],
+   "note": "In the state catalogue: \"CapArea Imagery, 2019-01-29\", license_name \"Creative Commons Zero v1.0 Universal\"."
   },
   {
    "id": "tx_east_texas_2018",
@@ -526,9 +538,10 @@
    "year": 2018,
    "credit": "Texas Geographic Information Office, East Texas Council of Governments, Smith County and partners",
    "licence": "CC0 1.0",
-   "licenceUrl": "https://api.tnris.org/api/v1/collections/?limit=2000",
+   "licenceUrl": "https://api.tnris.org/api/v1/collections/54abd8ee-3a1a-4206-8b39-742f13ec8ad6",
    "order": 10,
-   "maxPicture": [15000, 4100]
+   "maxPicture": [15000, 4100],
+   "note": "In the state catalogue: \"East Texas Imagery, 2018-01-31\", license_name \"Creative Commons Zero v1.0 Universal\"."
   },
   {
    "id": "co_jefferson_drapp_2022",
@@ -547,7 +560,8 @@
    "piece": 1024,
    "timeout": 60,
    "note": "Bigger pieces than 1024 px ran out of time on the server.",
-   "maxPicture": [15000, 4100]
+   "maxPicture": [15000, 4100],
+   "off": "The service text also binds the user to https://drcog.org/legal-terms, which only opens in a browser and is not read yet. A person has to read it, look for limits and for a duty to cover claims, and keep a dated copy."
   },
   {
    "id": "ut_hro_2012_wasatch",
@@ -583,7 +597,8 @@
    "licence": "\"Public data\" (no named licence)",
    "licenceUrl": "https://insideidaho.org/arcgis/rest/services/imagery/boise_2013/ImageServer/info/iteminfo?f=json",
    "order": 10,
-   "maxPicture": [25000, 20000]
+   "maxPicture": [25000, 20000],
+   "off": "The text says only \"Public data\", and the photographs come from a partnership set made by a private firm. Needs the USGS record of the 2013 Boise set to say public domain."
   },
   {
    "id": "id_moscow_2022",
@@ -599,7 +614,8 @@
    "licence": "\"Public data\" (no named licence)",
    "licenceUrl": "https://insideidaho.org/arcgis/rest/services/imagery/moscow_2022/ImageServer/info/iteminfo?f=json",
    "order": 10,
-   "maxPicture": [25000, 20000]
+   "maxPicture": [25000, 20000],
+   "off": "The whole grant is the two words \"Public data\". Needs one line from INSIDE Idaho, or the city or county, that the photographs may be kept, changed and shown."
   },
   {
    "id": "id_lewiston_2020",
@@ -615,7 +631,8 @@
    "licence": "\"Public data\" (no named licence)",
    "licenceUrl": "https://insideidaho.org/arcgis/rest/services/imagery/lcvalleyid_2020/ImageServer/info/iteminfo?f=json",
    "order": 10,
-   "maxPicture": [25000, 20000]
+   "maxPicture": [25000, 20000],
+   "off": "The whole grant is the two words \"Public data\". Needs one line from INSIDE Idaho, or the city or county, that the photographs may be kept, changed and shown."
   },
   {
    "id": "wa_clarkston_2018",
@@ -631,7 +648,8 @@
    "licence": "\"Public data\" (no named licence)",
    "licenceUrl": "https://insideidaho.org/arcgis/rest/services/imagery/lcvalleywa_2018/ImageServer/info/iteminfo?f=json",
    "order": 10,
-   "maxPicture": [25000, 20000]
+   "maxPicture": [25000, 20000],
+   "off": "The whole grant is the two words \"Public data\". Needs one line from INSIDE Idaho, or the city or county, that the photographs may be kept, changed and shown."
   },
   {
    "id": "id_nezperce_cities_2018",
@@ -647,7 +665,8 @@
    "licence": "\"Public data\" (no named licence)",
    "licenceUrl": "https://insideidaho.org/arcgis/rest/services/imagery/nezpercecountycities_2018/ImageServer/info/iteminfo?f=json",
    "order": 10,
-   "maxPicture": [25000, 20000]
+   "maxPicture": [25000, 20000],
+   "off": "The whole grant is the two words \"Public data\". Needs one line from INSIDE Idaho, or the city or county, that the photographs may be kept, changed and shown."
   },
   {
    "id": "id_teton_2019",
@@ -664,7 +683,126 @@
    "licenceUrl": "https://insideidaho.org/arcgis/rest/services/imagery/tetoncounty_2019/ImageServer/info/iteminfo?f=json",
    "order": 10,
    "maxPicture": [25000, 20000],
-   "note": "The title says colour infrared, the band list says red, green, blue: look at one picture."
+   "note": "The title says colour infrared, the band list says red, green, blue: look at one picture.",
+   "off": "The whole grant is the two words \"Public data\". Needs one line from INSIDE Idaho, or the city or county, that the photographs may be kept, changed and shown."
+  },
+  {
+   "id": "ks_2024",
+   "place": "Kansas",
+   "area": [-102.0687, 36.9335, -94.5572, 40.0664],
+   "test": [-97.336, 37.687],
+   "access": "arcgis_export",
+   "endpoint": "https://dascservices.kansasgis.org/arcgis/rest/services/IMAGERY_STATEWIDE/NG911_2024_1ft_Natural_Color/ImageServer/exportImage?bbox={xmin},{ymin},{xmax},{ymax}&bboxSR=3857&imageSR=3857&size={w},{h}&bandIds=0,1,2&format=jpg&f=image",
+   "cm": 30.48,
+   "years": "2024-2025",
+   "year": 2024,
+   "credit": "Kansas 911 Coordinating Council; Kansas Data Access and Support Center (DASC)",
+   "licence": "CC0 1.0",
+   "licenceUrl": "https://www.arcgis.com/home/item.html?id=ea609c6281c44aa889c5e1820267c52a",
+   "order": 10,
+   "maxPicture": [15000, 4100],
+   "note": "The CC0 text is on the state's ArcGIS item for this very service."
+  },
+  {
+   "id": "ks_2021",
+   "place": "Kansas",
+   "area": [-102.068, 36.9336, -94.5572, 40.0664],
+   "test": [-97.336, 37.687],
+   "access": "arcgis_export",
+   "endpoint": "https://services.kgs.ku.edu/arcgis7/rest/services/IMAGERY_STATEWIDE/NG911_Imagery_2021/ImageServer/exportImage?bbox={xmin},{ymin},{xmax},{ymax}&bboxSR=3857&imageSR=3857&size={w},{h}&format=jpg&f=image",
+   "cm": 30.48,
+   "years": "2021-2022",
+   "year": 2021,
+   "credit": "Kansas 911 Coordinating Council; Kansas Data Access and Support Center (DASC)",
+   "licence": "CC0 1.0",
+   "licenceUrl": "https://www.arcgis.com/home/item.html?id=22c32cb49e8142778080110483c37e45",
+   "order": 10,
+   "maxPicture": [15000, 4100],
+   "note": "The CC0 text is on the state's ArcGIS item for this very service."
+  },
+  {
+   "id": "or_2024",
+   "place": "Oregon",
+   "area": [-124.6277, 41.9673, -116.4347, 46.3451],
+   "test": [-122.6765, 45.523],
+   "access": "arcgis_export",
+   "endpoint": "https://imagery.oregonexplorer.info/arcgis/rest/services/OSIP_2024/OSIP_2024_WM/ImageServer/exportImage?bbox={xmin},{ymin},{xmax},{ymax}&bboxSR=3857&imageSR=3857&size={w},{h}&bandIds=0,1,2&format=jpg&f=image",
+   "cm": 30.48,
+   "years": "2024",
+   "year": 2024,
+   "credit": "Oregon Statewide Imagery Program (OSIP), Oregon Imagery Framework Implementation Team",
+   "licence": "Public domain (state report)",
+   "licenceUrl": "https://www.oregon.gov/eis/geo/Documents/eis-geo-osip-longtermfundingstrategy-report-20250630.pdf",
+   "order": 10,
+   "maxPicture": [15000, 4100],
+   "note": "The service says \"None.\" for use limits; the state report says the photographs are released into the public domain. It has no ready-made close tiles (its own tile list says so), so the picture is asked for instead. That it has the full detail is not checked."
+  },
+  {
+   "id": "or_2022",
+   "place": "Oregon",
+   "area": [-124.632, 41.9334, -116.4303, 46.3163],
+   "test": [-122.6765, 45.523],
+   "access": "arcgis_tiles",
+   "endpoint": "https://imagery.oregonexplorer.info/arcgis/rest/services/OSIP_2022/OSIP_2022_WM/ImageServer/tile/{z}/{y}/{x}",
+   "cm": 30.48,
+   "years": "2022",
+   "year": 2022,
+   "credit": "Oregon Statewide Imagery Program (OSIP), Oregon Imagery Framework Implementation Team",
+   "licence": "Public domain (state report)",
+   "licenceUrl": "https://www.oregon.gov/eis/geo/Documents/eis-geo-osip-longtermfundingstrategy-report-20250630.pdf",
+   "order": 10,
+   "maxZoom": 19,
+   "atOnce": 2,
+   "note": "The service says \"None.\" for use limits; the state report says the photographs are released into the public domain."
+  },
+  {
+   "id": "mn_metro_2025",
+   "place": "Twin Cities, Minnesota",
+   "area": [-94.08, 44.43, -92.68, 45.44],
+   "test": [-93.265, 44.978],
+   "access": "arcgis_export",
+   "endpoint": "https://imageserver.gisdata.mn.gov/cgi-bin/wmszll?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=met25&STYLES=&CRS=EPSG:3857&BBOX={xmin},{ymin},{xmax},{ymax}&WIDTH={w}&HEIGHT={h}&FORMAT=image/jpeg",
+   "cm": 30,
+   "years": "2025",
+   "year": 2025,
+   "credit": "Metropolitan Council; Minnesota Geospatial Information Office (MnGeo)",
+   "licence": "Public domain (Minnesota Government Data Practices Act)",
+   "licenceUrl": "https://mnatlas.org/metadata/2025_7_county.html",
+   "order": 10,
+   "maxPicture": [8191, 8191],
+   "off": "The service for the game's map projection answered with a fault on 2026-12-21, and MnGeo has to be asked first whether its server may be used by many players."
+  },
+  {
+   "id": "ia_2016_2018",
+   "place": "Iowa",
+   "area": [-96.653, 40.3682, -90.1289, 43.5202],
+   "test": [-93.62, 41.59],
+   "access": "arcgis_export",
+   "endpoint": "https://ortho.gis.iastate.edu/arcgis/rest/services/ortho/ortho_2016_2018_nc/ImageServer/exportImage?bbox={xmin},{ymin},{xmax},{ymax}&bboxSR=3857&imageSR=3857&size={w},{h}&format=jpg&f=image",
+   "cm": 30,
+   "years": "2016-2018",
+   "year": 2018,
+   "credit": "Iowa State University; Iowa HSEMD; State of Iowa",
+   "licence": "CC0 1.0",
+   "licenceUrl": "https://www.arcgis.com/home/item.html?id=45d8b35fac1742a98e391cc0ffa0f9b7",
+   "order": 10,
+   "off": "The server did not answer on 2026-12-21, nor when the list of legal sources was made; the other address on the state's page does not exist any more."
+  },
+  {
+   "id": "sd_sioux_falls",
+   "place": "Sioux Falls, South Dakota",
+   "area": [-96.86, 43.46, -96.58, 43.65],
+   "test": [-96.73, 43.55],
+   "access": "cog_index",
+   "endpoint": "https://siouxfalls-my.sharepoint.com/:f:/g/personal/cityofsfgis_siouxfalls_gov/IgB30yFzbnXkTb-TctcjQ-GSAeDw-soSStLLJAu1UYrZo58",
+   "cm": 30,
+   "years": "not confirmed",
+   "year": 2016,
+   "credit": "City of Sioux Falls, changed by OSDS",
+   "licence": "CC BY 4.0",
+   "licenceUrl": "https://www.arcgis.com/home/item.html?id=fc1859a2592145418ab51025d55ab872",
+   "order": 10,
+   "off": "The city gives a web folder for people to open, not a service or files a game can read. The year is an estimate, and 30 cm is little better than NAIP."
   },
   {
    "id": "ca_sonoma_2013",
@@ -748,8 +886,8 @@
    "years": "2019",
    "year": 2019,
    "credit": "City of Eureka Development Services; hosted by NOAA Office for Coastal Management",
-   "licence": "No access limits (NOAA record)",
-   "licenceUrl": "https://www.fisheries.noaa.gov/inport/item/58883",
+   "licence": "No Limit Public License (NOAA file list)",
+   "licenceUrl": "https://coastalimagery.blob.core.windows.net/digitalcoast/EurekaCA_2019_9025/stac/collection.json",
    "order": 10,
    "proj4": "+proj=lcc +lat_0=39.3333333333333 +lon_0=-122 +lat_1=41.6666666666667 +lat_2=40 +x_0=2000000.0001016 +y_0=500000.0001016 +ellps=GRS80 +units=us-ft +no_defs",
    "index": {"kind": "stac", "url": "https://coastalimagery.blob.core.windows.net/digitalcoast/EurekaCA_2019_9025/stac/noaa_item_collection_m9025.json"},
@@ -766,8 +904,8 @@
    "years": "2010-2011",
    "year": 2010,
    "credit": "NOAA Office for Coastal Management; California State Coastal Conservancy; Ocean Protection Council; JALBTCX",
-   "licence": "No access limits (NOAA record)",
-   "licenceUrl": "https://www.fisheries.noaa.gov/inport/item/48416",
+   "licence": "No Limit Public License (NOAA file list)",
+   "licenceUrl": "https://coastalimagery.blob.core.windows.net/digitalcoast/CoastalCA_2009_1168/stac/collection.json",
    "order": 30,
    "proj4": "+proj=utm +zone=10 +ellps=GRS80 +units=m +no_defs",
    "index": {"kind": "grid", "step": 1500, "unit": 100},
@@ -784,8 +922,8 @@
    "years": "2010-2011",
    "year": 2010,
    "credit": "NOAA Office for Coastal Management; California State Coastal Conservancy; Ocean Protection Council; JALBTCX",
-   "licence": "No access limits (NOAA record)",
-   "licenceUrl": "https://www.fisheries.noaa.gov/inport/item/48416",
+   "licence": "No Limit Public License (NOAA file list)",
+   "licenceUrl": "https://coastalimagery.blob.core.windows.net/digitalcoast/CoastalCA_2009_1168/stac/collection.json",
    "order": 30,
    "proj4": "+proj=utm +zone=11 +ellps=GRS80 +units=m +no_defs",
    "index": {"kind": "grid", "step": 1500, "unit": 100},
@@ -825,7 +963,8 @@
    "order": 30,
    "maxZoom": 19,
    "atOnce": 4,
-   "note": "Fit is only 3 to 5 m and clouds may show: used last."
+   "note": "Fit is only 3 to 5 m and clouds may show: used last.",
+   "off": "The CC0 record NOAA's page links for these flights (InPort 69185) names only 2023-01-23 and central California. Needs one line from NOAA that it covers every flight on https://storms.ngs.noaa.gov/storms/2023_california/."
   },
   {
    "id": "noaa_wc_20230124b",
@@ -843,7 +982,8 @@
    "order": 30,
    "maxZoom": 19,
    "atOnce": 4,
-   "note": "Fit is only 3 to 5 m and clouds may show: used last."
+   "note": "Fit is only 3 to 5 m and clouds may show: used last.",
+   "off": "The CC0 record NOAA's page links for these flights (InPort 69185) names only 2023-01-23 and central California. Needs one line from NOAA that it covers every flight on https://storms.ngs.noaa.gov/storms/2023_california/."
   },
   {
    "id": "noaa_wc_20230125a",
@@ -861,7 +1001,8 @@
    "order": 30,
    "maxZoom": 19,
    "atOnce": 4,
-   "note": "Fit is only 3 to 5 m and clouds may show: used last."
+   "note": "Fit is only 3 to 5 m and clouds may show: used last.",
+   "off": "The CC0 record NOAA's page links for these flights (InPort 69185) names only 2023-01-23 and central California. Needs one line from NOAA that it covers every flight on https://storms.ngs.noaa.gov/storms/2023_california/."
   },
   {
    "id": "noaa_wc_20230125b",
@@ -879,7 +1020,8 @@
    "order": 30,
    "maxZoom": 19,
    "atOnce": 4,
-   "note": "Fit is only 3 to 5 m and clouds may show: used last."
+   "note": "Fit is only 3 to 5 m and clouds may show: used last.",
+   "off": "The CC0 record NOAA's page links for these flights (InPort 69185) names only 2023-01-23 and central California. Needs one line from NOAA that it covers every flight on https://storms.ngs.noaa.gov/storms/2023_california/."
   },
   {
    "id": "noaa_wc_20230126a",
@@ -897,7 +1039,8 @@
    "order": 30,
    "maxZoom": 19,
    "atOnce": 4,
-   "note": "Fit is only 3 to 5 m and clouds may show: used last."
+   "note": "Fit is only 3 to 5 m and clouds may show: used last.",
+   "off": "The CC0 record NOAA's page links for these flights (InPort 69185) names only 2023-01-23 and central California. Needs one line from NOAA that it covers every flight on https://storms.ngs.noaa.gov/storms/2023_california/."
   },
   {
    "id": "noaa_wc_20230127a",
@@ -915,7 +1058,8 @@
    "order": 30,
    "maxZoom": 19,
    "atOnce": 4,
-   "note": "Fit is only 3 to 5 m and clouds may show: used last."
+   "note": "Fit is only 3 to 5 m and clouds may show: used last.",
+   "off": "The CC0 record NOAA's page links for these flights (InPort 69185) names only 2023-01-23 and central California. Needs one line from NOAA that it covers every flight on https://storms.ngs.noaa.gov/storms/2023_california/."
   },
   {
    "id": "noaa_wc_20230129a",
@@ -933,7 +1077,8 @@
    "order": 30,
    "maxZoom": 19,
    "atOnce": 4,
-   "note": "Fit is only 3 to 5 m and clouds may show: used last."
+   "note": "Fit is only 3 to 5 m and clouds may show: used last.",
+   "off": "The CC0 record NOAA's page links for these flights (InPort 69185) names only 2023-01-23 and central California. Needs one line from NOAA that it covers every flight on https://storms.ngs.noaa.gov/storms/2023_california/."
   },
   {
    "id": "noaa_wc_20230204a",
@@ -951,7 +1096,8 @@
    "order": 30,
    "maxZoom": 19,
    "atOnce": 4,
-   "note": "Fit is only 3 to 5 m and clouds may show: used last."
+   "note": "Fit is only 3 to 5 m and clouds may show: used last.",
+   "off": "The CC0 record NOAA's page links for these flights (InPort 69185) names only 2023-01-23 and central California. Needs one line from NOAA that it covers every flight on https://storms.ngs.noaa.gov/storms/2023_california/."
   },
   {
    "id": "noaa_wc_20230206a",
@@ -969,7 +1115,8 @@
    "order": 30,
    "maxZoom": 19,
    "atOnce": 4,
-   "note": "Fit is only 3 to 5 m and clouds may show: used last."
+   "note": "Fit is only 3 to 5 m and clouds may show: used last.",
+   "off": "The CC0 record NOAA's page links for these flights (InPort 69185) names only 2023-01-23 and central California. Needs one line from NOAA that it covers every flight on https://storms.ngs.noaa.gov/storms/2023_california/."
   },
   {
    "id": "ak_matsu_2011",
@@ -982,8 +1129,8 @@
    "years": "2011",
    "year": 2011,
    "credit": "Matanuska-Susitna Borough, U.S. Geological Survey and partners; hosted by NOAA Office for Coastal Management",
-   "licence": "No access or use limits (NOAA record)",
-   "licenceUrl": "https://www.fisheries.noaa.gov/inport/item/49491",
+   "licence": "No Limit Public License (NOAA file list)",
+   "licenceUrl": "https://coastalimagery.blob.core.windows.net/digitalcoast/MatanuskaAK_2011_2618/stac/collection.json",
    "order": 10,
    "proj4": "+proj=tmerc +lat_0=54 +lon_0=-150 +k=0.9999 +x_0=500000 +y_0=0 +ellps=GRS80 +units=us-ft +no_defs",
    "index": {"kind": "stac", "url": "https://coastalimagery.blob.core.windows.net/digitalcoast/MatanuskaAK_2011_2618/stac/noaa_item_collection_m2618.ndjson"},
@@ -1001,8 +1148,8 @@
    "years": "2020",
    "year": 2020,
    "credit": "USACE Joint Airborne Lidar Bathymetry Technical Center of eXpertise (JALBTCX), via NOAA Office for Coastal Management",
-   "licence": "No access limits (NOAA record)",
-   "licenceUrl": "https://www.fisheries.noaa.gov/inport/item/59916",
+   "licence": "No Limit Public License (NOAA file list)",
+   "licenceUrl": "https://coastalimagery.blob.core.windows.net/digitalcoast/CoastalNJ_2020_9110/stac/collection.json",
    "order": 10,
    "proj4": "+proj=utm +zone=18 +ellps=GRS80 +units=m +no_defs",
    "index": {"kind": "grid", "step": 1000, "unit": 1000, "e0": 500000, "n0": 4400000, "digits": 2}

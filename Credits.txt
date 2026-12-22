@@ -60,7 +60,7 @@ https://polyhaven.com/a/jolcham_oak_bark_01
 
 The Clay Center roof in Charleston, West Virginia uses USGS 3DEP / FEMA airborne lidar and OpenFreeMap footprints, © OpenStreetMap contributors (ODbL). Its two aggregate surface colors derive from wolfgang8741’s photographs, © Grab and KartaView contributors (CC BY-SA 4.0). Full source and adaptation details appear in licenses/Road Atlas.txt.
 
-Ground photographs of states, counties and cities (from 4.3): every maker, licence and link is in data/LICENSES.md, "Ground photographs of states, counties and cities", and on the game's Credits and legal page. OSDS cuts them to map tiles, matches their colours and fades parked cars.
+Ground photographs of states, counties and cities (from 4.3): every maker, licence and link is in data/LICENSES.md, "Ground photographs of states, counties and cities", and on the game's Credits and legal page. OSDS cuts them to map tiles, matches their colours, sharpens some with AI, fades parked cars and draws parking lines.
 
 Optional low-vegetation estimates use USDA Farm Production and Conservation / Farm Service Agency National Agriculture Imagery Program red and near-infrared imagery via Federal GeoPlatform, combined with the WRI/Meta canopy-height layer. https://imagery.geoplatform.gov/iipp/rest/services/NAIP/NAIP_plus/ImageServer
 

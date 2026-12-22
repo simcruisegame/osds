@@ -35,9 +35,21 @@ class Credits(unittest.TestCase):
     def test_indiana_first(self):
         self.assertEqual(SOURCES[0]['id'], 'in_current')
 
+    def test_what_is_not_used_says_why(self):
+        page = (HERE.parent / credits.PAGE).read_text(encoding='utf-8')
+        off = {s['id'] for s in SOURCES if 'off' in s}
+        for s in SOURCES:
+            self.assertIn(s.get('off', ''), page, s['id'])
+        # No clear licence for what the row asks, or a duty nobody has agreed to (checked 2026-12-21).
+        self.assertLessEqual({'mo_2023_2024', 'pa_pema_2021_2023', 'co_jefferson_drapp_2022', 'id_boise_2013', 'id_moscow_2022', 'id_lewiston_2020', 'wa_clarkston_2018',
+                              'id_nezperce_cities_2018', 'id_teton_2019'}, off)
+        self.assertEqual([s['id'] for s in SOURCES if s['id'].startswith('noaa_wc_') and 'off' not in s], ['noaa_wc_20230123a'])
+
     def test_faults_are_found(self):
         for change, word in (({'credit': ''}, 'credit'), ({'licenceUrl': 'http://x'}, 'https'), ({'access': 'ftp'}, 'access'), ({'test': [0, 0]}, 'inside'),
-                             ({'endpoint': 'https://x/{xmin}'}, '{ymin}'), ({'id': 'In Current'}, 'small letters'), ({'licence': 'CC BY 4.0'}, 'CC BY')):
+                             ({'endpoint': 'https://x/{xmin}'}, '{ymin}'), ({'id': 'In Current'}, 'small letters'), ({'licence': 'CC BY 4.0'}, 'CC BY'),
+                             ({'licenceUrl': 'https://creativecommons.org/licenses/by/4.0'}, 'the maker gives'), ({'licenceUrl': 'https://x.org/sharing/rest/search?q=a'}, 'the maker gives'),
+                             ({'off': ''}, 'reason')):
             row = copy.deepcopy(SOURCES[0])
             row.update(change)
             self.assertTrue(any(word in f for f in credits.faults([row])), change)
