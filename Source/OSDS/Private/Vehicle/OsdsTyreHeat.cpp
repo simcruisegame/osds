@@ -38,8 +38,8 @@ namespace
 	 *  tyres run some 30-40 K cooler than dry ones on the same lap). */
 	constexpr double WetRoadContactGain = 3.0;
 	constexpr double WetAirGain = 0.5;
-	/** Cast iron: 460 J/(kg K) (handbook); disc area to the air, m2 per kg of disc (vented, estimate). */
-	constexpr double IronHeatJPerKgK = 460.0;
+	/** Disc area to the air, m2 per kg of disc: a vented cast iron one (estimate). A carbon disc is a quarter of the weight
+	 *  for its size, so its car file gives the area itself. */
 	constexpr double DiscM2PerKg = 0.04;
 	/** Oxidised cast iron emissivity (estimate, 0.5-0.6 in handbooks); Stefan-Boltzmann constant. */
 	constexpr double DiscEmissivity = 0.55;
@@ -89,9 +89,11 @@ namespace OsdsTyreHeat
 
 		// The disc: brake power in; convection (a vented disc at speed, estimate) and radiation out.
 		const double DiscKg = FMath::Max(In.bFront ? Car.FrontBrakeDiscKg : Car.RearBrakeDiscKg, 1.0);
-		const double DiscHeat = DiscKg * IronHeatJPerKgK;
+		const double DiscHeat = DiscKg * FMath::Max(Car.BrakeDiscHeatJPerKgK, 100.0);
+		// Radiation is left at the area by weight: the holes of a carbon disc glow at each other, not at the air.
 		const double DiscArea = DiscKg * DiscM2PerKg;
-		const double DiscToAir = AirH(In.SpeedMps, 3.5) * DiscArea;
+		const double DiscAirM2 = In.bFront ? Car.FrontBrakeDiscAreaM2 : Car.RearBrakeDiscAreaM2;
+		const double DiscToAir = AirH(In.SpeedMps, 3.5) * (DiscAirM2 > 0.0 ? DiscAirM2 : DiscArea);
 		const double Ta = In.AirC + ZeroC;
 
 		// Substeps keep the fastest node (the skin or the air inside, seconds) stable at any frame time.

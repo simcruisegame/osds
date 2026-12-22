@@ -1083,6 +1083,13 @@ float UOsdsVehicleMovementComponent::GetForwardSpeedMps() const
 	return static_cast<float>(PhysicsState->Telemetry.ForwardSpeedMps);
 }
 
+bool UOsdsVehicleMovementComponent::IsWheelLocked() const
+{
+	FScopeLock Lock(&PhysicsState->Mutex);
+	const FOsdsVehicleTelemetry& T = PhysicsState->Telemetry;
+	return T.ForwardSpeedMps > 5.0 && T.Wheels.ContainsByPredicate([](const FOsdsWheelTelemetry& W) { return W.bContact && W.SlipRatio < -0.4; });
+}
+
 float UOsdsVehicleMovementComponent::GetEngineRpm() const
 {
 	FScopeLock Lock(&PhysicsState->Mutex);

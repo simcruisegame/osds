@@ -155,6 +155,11 @@ struct FOsdsCarDefinition
 	 *  road pads, which start to fade near 400-500 C). */
 	double FrontBrakeDiscKg = 8.0;
 	double RearBrakeDiscKg = 6.0;
+	/** The discs' heat capacity (J/(kg K); 460 is cast iron, handbook; carbon holds over three times that when hot), and the
+	 *  area each gives to the air (m2, faces and vents; 0: from its weight, as a vented iron disc's, OsdsTyreHeat). */
+	double BrakeDiscHeatJPerKgK = 460.0;
+	double FrontBrakeDiscAreaM2 = 0.0;
+	double RearBrakeDiscAreaM2 = 0.0;
 	double BrakeFadeStartC = 450.0;
 	double BrakeFadeEndC = 750.0;
 	double BrakeFadeFloor = 0.6;

@@ -38,6 +38,8 @@ struct OSDS_API FOsdsRaceDriverView
 	FVector2d VelocityDir = FVector2d::ZeroVector;
 	/** The road's slope under the car along its heading (rad, + uphill). */
 	double GradeRad = 0.0;
+	/** A wheel is locked or nearly so (its tread at under 0.6 of the road's speed): the driver feels the tyre let go and, without ABS, eases the pedal. */
+	bool bWheelLocked = false;
 	/** The car nearest ahead on the line: gap (m, nose to tail, < 0 none) and its speed. */
 	double LeaderGapM = -1.0;
 	double LeaderSpeedMps = 0.0;
@@ -122,14 +124,20 @@ public:
 	void SetSpeedCapMps(double CapMps) { SpeedCapMps = CapMps; }
 	double GetSpeedCapMps() const { return SpeedCapMps; }
 	/** The car was moved (put back on the track): look for it on the whole line next time. */
-	void ResetHint() { Hint = INDEX_NONE; }
+	void ResetHint() { Hint = INDEX_NONE; LastMps = -1.0; }
 	/** The slope of the track along the line at each of its points (rad, + uphill in the racing direction;
 	 *  NaN where not yet known), kept by the caller. The driver brakes earlier downhill. */
 	void SetGrades(const TArray<double>* InGrades) { Grades = InGrades; }
 	/** Body slip (rad, + the car travelling to the left of its nose) last frame. */
 	double GetSlipRad() const { return SlipRad; }
+	/** The share of its healthy braking the driver feels the pedal give (1; less with hot brakes). */
+	double GetBrakeFelt() const { return BrakeFelt; }
+	/** The understeer it has learned (rad of lock for each m/s^2 of cornering). */
+	double GetUndersteer() const { return Understeer; }
 
 private:
+	/** Learns the braking the pedal gave since the last call against what healthy brakes give (osds.Race.DriverFeel). */
+	void FeelBrakes(const FOsdsRaceDriverView& View, double SpeedMps, double SlipDeg, double DeltaS);
 	/** The lane k line points ahead (m left of the line), at the car's speed. */
 	double LaneAhead(int32 At, int32 k, double SpeedMps) const;
 
@@ -156,6 +164,13 @@ private:
 	FVector2d LastDir = FVector2d::ZeroVector;
 	double FeltCurve = 0.0, HeldLock = 0.0, Understeer = 0.0;
 	double SlipRad = 0.0;
+	// The brakes as felt: the speed and the pedal last time, the braking asked and got (m/s^2, smoothed), and their share.
+	bool bFeel = false;
+	double LastMps = -1.0, LastBrake = 0.0, AskedMps2 = 0.0, GotMps2 = 0.0, BrakeFelt = 1.0;
+	// A car without ABS: the share felt in this stop alone (the pedal goes by it), the lowest of the last stops (the braking
+	// point goes by it), what the pedal gives up for wheels that locked in this stop, and the seconds off the pedal and since a lock.
+	double StopFelt = 1.0, StopLow = 1.0, LockEase = 1.0, OffPedalS = 0.0, SinceLockS = 1.0;
+	bool bFeltStop = false, bWasLocked = false;
 	const TArray<double>* Grades = nullptr;
 };
 

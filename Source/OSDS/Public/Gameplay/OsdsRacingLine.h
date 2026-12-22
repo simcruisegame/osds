@@ -23,6 +23,11 @@ struct OSDS_API FOsdsLineGrip
 	double Side[Speeds][Loads] = {};
 	double Stop[Speeds][Loads] = {};
 	double Go[Speeds][Loads] = {};
+	/**
+	 * The most extra front lock at each speed, for each m/s^2 of cornering (rad): the slip angle at which the front tyres
+	 * give nine tenths of their peak side force, over the cornering the car holds there. More lock than that only slides them.
+	 */
+	double Lock[Speeds] = {};
 
 	/** A table's value at speed V (m/s) and road load LoadG (g): between its points, held at its ends. */
 	static double At(const double (&Table)[Speeds][Loads], double V, double LoadG);
@@ -45,6 +50,8 @@ struct OSDS_API FOsdsLineCar
 	double TopSpeedMps = 55.0;
 	/** The braking of a full pedal with no wheel locked (g): the brakes' own torque. 0: a full pedal gives BrakeG. */
 	double PedalG = 0.0;
+	/** The brakes keep the wheels from locking by themselves. */
+	bool bAbs = false;
 	/** The grip with speed and load, from the car's data; null: GripG and BrakeG times the load, at any speed. */
 	TSharedPtr<const FOsdsLineGrip> Grip;
 
@@ -60,6 +67,8 @@ struct OSDS_API FOsdsLineCar
 	double StopHold(double V, double NormalMps2) const;
 	/** The most the driven tyres push, straight (m/s^2). */
 	double GoHold(double V, double NormalMps2) const;
+	/** The most extra lock for the front tyres' slip at speed V (rad for each m/s^2 of cornering; FOsdsLineGrip::Lock). 0: not known. */
+	double MostLock(double V) const;
 	/** The road it needs to slow from one speed to another (m), straight on a flat road: its own brakes at each speed on the
 	 *  way down (they hold more with downforce), the air and the rolling. */
 	double StopDistance(double FromMps, double ToMps) const;
