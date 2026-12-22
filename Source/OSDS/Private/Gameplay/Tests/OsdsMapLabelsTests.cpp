@@ -243,6 +243,7 @@ bool FOsdsMapLabelsTrackNameTest::RunTest(const FString& Parameters)
 		FRoadTouch T;
 		T.Name = Name;
 		T.OffM = OffM;
+		T.bUnder = OffM <= 0.0;
 		T.bAlong = bAlong;
 		T.bTrack = bTrack;
 		T.bPit = bPit;
@@ -308,6 +309,113 @@ bool FOsdsMapLabelsTrackNameTest::RunTest(const FString& Parameters)
 	}
 	OsdsTracks::SetChosen(Before);
 	TestNull(TEXT("no track in the open sea"), OsdsTracks::At(-60.0, 30.0));
+	return true;
+}
+
+// The same rule on built ribbons in a curve, where a point on the ribbon has a small residual along it.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsMapLabelsCurveTest, "OSDS.Gameplay.MapLabels.Curve", OsdsMapLabelsTest::Flags)
+bool FOsdsMapLabelsCurveTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsMapLabels;
+	const double S = OsdsMapLabelsTest::SideM;
+	// One road in a flat tile of its own: the roads do not join each other, only FindRoadHere sees them together.
+	auto BuildRoad = [this, S](FOsdsRoadNetwork& Net, const TCHAR* Class, const TCHAR* Name, double WidthM, const TArray<FVector2D>& LineM)
+	{
+		TArray<FString> Points;
+		for (const FVector2D& P : LineM) Points.Add(FString::Printf(TEXT("[%.7f,%.7f]"), P.X / S, P.Y / S));
+		const FString Json = FString::Printf(TEXT("{\"id\":[1,2],\"grid\":2,\"h\":[0,0,0,0,0,0,0,0,0],\"roads\":[[\"%s\",0,\"%s\",[%s],%.1f,\"\",\"\",\"\"]]}"),
+			Class, Name, *FString::Join(Points, TEXT(",")), WidthM);
+		FOsdsTileData Data;
+		FString Error;
+		if (!TestTrue(TEXT("the tile parses"), OsdsTileData::Parse(Json, Data, Error))) return false;
+		Net.Build(Data, S);
+		return TestTrue(TEXT("the road is built"), Net.Ribbons.Num() > 0);
+	};
+	// 120 degrees of a circle round the tile's middle.
+	auto CurveLine = [S](double RadiusM)
+	{
+		TArray<FVector2D> Line;
+		for (int32 Deg = -60; Deg <= 60; Deg += 3)
+		{
+			const double A = FMath::DegreesToRadians(static_cast<double>(Deg));
+			Line.Add(FVector2D(0.5 * S + RadiusM * FMath::Cos(A), 0.5 * S + RadiusM * FMath::Sin(A)));
+		}
+		return Line;
+	};
+	// The smallest residual of the segments P is on; a large number when it is on none.
+	auto Residual = [](const FOsdsRoadNetwork& Net, const FVector2D& P)
+	{
+		double Best = TNumericLimits<double>::Max();
+		TArray<TPair<int32, int32>> Segments;
+		Net.GatherSegments(P, 16.0, Segments);
+		for (const TPair<int32, int32>& Seg : Segments)
+		{
+			const FOsdsRoadHit Hit = Net.Project(Seg.Key, Seg.Value, P);
+			if (FMath::Abs(Hit.Lateral) <= Hit.HalfW) Best = FMath::Min(Best, FMath::Abs(Hit.Along));
+		}
+		return Best;
+	};
+	// Every place on a road's ribbons: along each segment, at several offsets, with the way the road goes.
+	auto Walk = [](const FOsdsRoadNetwork& Net, TFunctionRef<void(const FVector2D&, const FVector2D&)> Visit)
+	{
+		for (const FOsdsRibbon& Ribbon : Net.Ribbons)
+		{
+			for (int32 i = 0; i + 1 < Ribbon.St.Num(); ++i)
+			{
+				const FOsdsRibbonStation& A = Ribbon.St[i];
+				const FOsdsRibbonStation& B = Ribbon.St[i + 1];
+				for (const double Along : { 0.1, 0.35, 0.6, 0.85 })
+				{
+					for (const double Across : { -0.85, -0.6, -0.3, 0.0, 0.3, 0.6, 0.85 })
+					{
+						const FVector2D R = FMath::Lerp(A.R, B.R, Along).GetSafeNormal();
+						Visit(FMath::Lerp(A.C, B.C, Along) + R * (Across * FMath::Lerp(A.HalfW, B.HalfW, Along)), FVector2D(R.Y, -R.X));
+					}
+				}
+			}
+		}
+	};
+
+	// An unnamed racing surface 14 m wide in a 75 m turn, a named pit lane 0.3 m inside its inner edge.
+	FOsdsRoadNetwork TrackNet, PitNet;
+	if (!BuildRoad(TrackNet, TEXT("raceway"), TEXT(""), 14.0, CurveLine(75.0)) || !BuildRoad(PitNet, TEXT("raceway"), TEXT("Pit Road"), 8.0, CurveLine(63.7))) return false;
+	const TArray<FRoadSource> Raceway = { { &TrackNet, FVector2D::ZeroVector }, { &PitNet, FVector2D::ZeroVector } };
+	int32 Places = 0, Wrong = 0, Curved = 0;
+	Walk(TrackNet, [&](const FVector2D& P, const FVector2D& Forward)
+	{
+		FRoadHere Here;
+		const bool bFound = FindRoadHere(Raceway, P, Forward, Here);
+		++Places;
+		Wrong += !(bFound && Here.bOnTrack && Here.Name.IsEmpty());
+		Curved += Residual(TrackNet, P) > 0.01;
+	});
+	TestTrue(TEXT("places on the turn"), Places > 100);
+	TestTrue(TEXT("many have a residual along the ribbon (the case under test)"), Curved > Places / 10);
+	TestEqual(TEXT("the racing surface all through the turn"), Wrong, 0);
+	Wrong = 0;
+	Walk(PitNet, [&](const FVector2D& P, const FVector2D& Forward)
+	{
+		FRoadHere Here;
+		const bool bFound = FindRoadHere(Raceway, P, Forward, Here);
+		Wrong += !(bFound && !Here.bOnTrack && Here.Name == TEXT("Pit Road"));
+	});
+	TestEqual(TEXT("the pit lane all through the turn"), Wrong, 0);
+
+	// A street in a 60 m curve, a straight side street across it: along the curve the main road keeps its name.
+	FOsdsRoadNetwork MainNet, SideNet;
+	if (!BuildRoad(MainNet, TEXT("minor"), TEXT("Main Street"), 10.0, CurveLine(60.0))
+		|| !BuildRoad(SideNet, TEXT("minor"), TEXT("Side Street"), 8.0, { FVector2D(0.5 * S + 20.0, 0.5 * S), FVector2D(0.5 * S + 120.0, 0.5 * S) })) return false;
+	const TArray<FRoadSource> Streets = { { &MainNet, FVector2D::ZeroVector }, { &SideNet, FVector2D::ZeroVector } };
+	Wrong = Curved = 0;
+	Walk(MainNet, [&](const FVector2D& P, const FVector2D& Forward)
+	{
+		FRoadHere Here;
+		const bool bFound = FindRoadHere(Streets, P, Forward, Here);
+		Wrong += !(bFound && Here.Name == TEXT("Main Street"));
+		Curved += Residual(MainNet, P) > 0.01 && Residual(SideNet, P) < 0.01;
+	});
+	TestTrue(TEXT("places on both streets with a residual along the main road"), Curved > 0);
+	TestEqual(TEXT("the main road's name all along the curve"), Wrong, 0);
 	return true;
 }
 

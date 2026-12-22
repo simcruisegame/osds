@@ -133,8 +133,10 @@ namespace OsdsMapLabels
 	{
 		FString Name;
 		FString Ref;
-		/** Distance from its edge (m); 0 when the car is on it. */
+		/** Distance from its edge (m); on it, 0 or a few centimetres (in a curve FOsdsRoadHit::Along is not quite 0). */
 		double OffM = 0.0;
+		/** The car is on it. Not the same as OffM == 0: see OffM. */
+		bool bUnder = false;
 		/** The car points along it. */
 		bool bAlong = false;
 		bool bTrack = false;

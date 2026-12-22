@@ -318,7 +318,7 @@ namespace OsdsMapLabels
 		double BestScore = TNumericLimits<double>::Max();
 		for (const FRoadTouch& Touch : Touches)
 		{
-			const bool bUnder = Touch.OffM < 0.01;
+			const bool bUnder = Touch.bUnder;
 			const bool bRacing = Touch.bTrack && !Touch.bPit;
 			const bool bNamed = !Touch.Name.IsEmpty() || !Touch.Ref.IsEmpty();
 			// More than every other term together: what is under the car wins.
@@ -351,6 +351,11 @@ namespace OsdsMapLabels
 		}
 	}
 
+	// A ribbon is under the car within this much of a station segment's ends (m). Project measures along the turning
+	// station normal, so in a curve a point on the ribbon is off by about its lateral offset x half the segment's turn:
+	// 0.5 m at 7 m out on a 15 m radius with 2 m stations.
+	static constexpr double UnderAlongM = 1.0;
+
 	bool FindRoadHere(const TArray<FRoadSource>& Sources, const FVector2D& CarM, const FVector2D& Forward, FRoadHere& Out)
 	{
 		TArray<FRoadTouch> Touches;
@@ -369,7 +374,8 @@ namespace OsdsMapLabels
 				const double Off = FMath::Max(0.0, FMath::Abs(Hit.Lateral) - Hit.HalfW) + FMath::Abs(Hit.Along);
 				if (Off > 8.0) continue;
 				const FVector2D T(Ribbon.St[Seg.Value].T.X, Ribbon.St[Seg.Value].T.Y);
-				Touches.Add({ Ribbon.Name, Ribbon.Ref, Off, FMath::Abs(FVector2D::DotProduct(T, Forward)) > 0.7, Ribbon.bTrack, Ribbon.bPit });
+				const bool bUnder = FMath::Abs(Hit.Lateral) <= Hit.HalfW && FMath::Abs(Hit.Along) < UnderAlongM;
+				Touches.Add({ Ribbon.Name, Ribbon.Ref, Off, bUnder, FMath::Abs(FVector2D::DotProduct(T, Forward)) > 0.7, Ribbon.bTrack, Ribbon.bPit });
 			}
 		}
 		return PickRoadHere(Touches, Out);
