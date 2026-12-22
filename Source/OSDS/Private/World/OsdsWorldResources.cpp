@@ -28,6 +28,7 @@
 #include "UObject/Package.h"
 #include "World/OsdsTileData.h"
 #include "World/OsdsTileDetail.h"
+#include "OsdsSkidMark.h"
 #include "OsdsThin.h"
 #include "OsdsVenueMeshes.h"
 #include "World/OsdsMaterialLayer.h"
@@ -1362,17 +1363,16 @@ specDry = lerp(specDry, 0.15, saturate(max(dust, soil)));
 	Roughness = clamp(Roughness + (wr.Light - 0.5) * 0.12, 0.55, 1.0);
 }
 // Skid marks (4.0): pairs of rubber lines that tell what happened here. Each 26 m cell of the world may carry one: a
-// straight brake streak, a car that ran wide, a spin, or a short black burnout. They lie along the road because they
-// are drawn in its own across direction (the gradient of UV2.x in metres). Many on a race track, few on a public road
+// straight brake streak, a car that ran wide, a spin, or a short black burnout. They follow the road because they are
+// drawn in its across coordinate (UV2), and end by their distance from the mark's centre: both run on from face to face,
+// so the edges are smooth in a turn (OsdsSkidMark.h). Many on a race track, few on a public road
 // and more where Road Memory knows the traffic is heavy (shares are estimates).
 {
 	float halfS = UV2.y;
-	float2 us = float2(ddx(UV2.x), ddy(UV2.x));
-	float2 ug = float2(us.x * my.y - us.y * mx.y, us.y * mx.x - us.x * my.x) * (abs(det) > 1e-12 ? 1.0 / det : 0.0);
-	float ul = length(ug);
-	if (halfS > 1.5 && ul > 1e-4 && grav < 0.5)
+	float skL = (UV2.x - 0.5) * 2.0 * halfS;                    // metres from the centre line
+	float sp = max(length(float2(ddx(skL), ddy(skL))), 1e-4);   // metres a pixel across the mark
+	if (halfS > 1.5 && grav < 0.5)
 	{
-		float2 acr = ug / ul, alo = float2(-acr.y, acr.x);
 		float2 sc0 = floor(m / 26.0);
 		uint sh = (uint(int(sc0.x)) * 73856093u) ^ (uint(int(sc0.y)) * 19349663u);
 		sh = (sh + 77u) * 1274126177u; sh ^= sh >> 13; sh *= 2654435761u; sh ^= sh >> 16;
@@ -1380,19 +1380,18 @@ specDry = lerp(specDry, 0.15, saturate(max(dust, soil)));
 		if (s0 < (track > 0.5 ? 0.62 : (1.0 - BrushOn) * lerp(0.07, 0.03 + 0.14 * saturate(mem.b), known)))
 		{
 			float2 sd = m - (sc0 + 0.5 + (float2(s1, s2) - 0.5) * 0.12) * 26.0;
-			float sa = dot(sd, acr), sl = dot(sd, alo);
 			float sk = frac(s0 * 13.7 + s2 * 5.3);
-			float len = sk < 0.45 ? 7.0 + 3.5 * s1 : (sk < 0.85 ? 9.0 : 3.0);             // half the length, m
-			float bend = sk < 0.45 ? 0.004 * (s2 - 0.5) : (sk < 0.75 ? 0.035 * (s2 > 0.5 ? 1.0 : -1.0) : (sk < 0.85 ? 0.075 * (s2 > 0.5 ? 1.0 : -1.0) : 0.0));
-			float t = saturate((sl + len) / (2.0 * len));
-			float mid = bend * (sl + len) * (sl + len) * 0.5 + (s1 - 0.5) * 0.5;
-			float gap = lerp(0.78, sk > 0.75 && sk < 0.85 ? 0.35 : 0.72, t);                 // a spinning car's tracks close up
+			float len = sk < 0.45 ? 8.0 + 3.4 * s1 : (sk < 0.85 ? 10.0 : 4.0);            // half the length, m: at most 11.4, so a mark stays in its cell
+			float skBend = sk < 0.45 ? 0.004 * (s2 - 0.5) : (sk < 0.75 ? 0.025 * (s2 > 0.5 ? 1.0 : -1.0) : (sk < 0.85 ? 0.035 * (s2 > 0.5 ? 1.0 : -1.0) : 0.0));
+			float skL0 = (frac(s1 * 7.9 + s2 * 3.1) - 0.5) * 2.0 * (halfS - 1.2);          // its lane, both tracks on the road
+			float skR2 = dot(sd, sd);
+			float u = saturate(skR2 / (len * len));                                       // 0 at the middle, 1 at the ends
+			float skGap = lerp(0.78, sk > 0.75 && sk < 0.85 ? 0.35 : 0.72, u);              // a spinning car's tracks close up
 			float wide = sk < 0.85 ? 0.10 : 0.14;
-			float sp = max(length(float2(dot(mx, acr), dot(my, acr))), 1e-4);               // metres a pixel across the mark
-			float off = abs(abs(sa - mid) - gap);
+			float off = )HLSL") OSDS_SKID_TEXT(OSDS_SKID_OFF(abs, sqrt)) TEXT(R"HLSL(;
 			float mark = saturate((wide - off) / sp + 0.5) * saturate(2.0 * wide / sp);
-			mark *= smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(0.82, 1.0, t)) * step(abs(sl), len);
-			mark *= (sa > mid ? 1.0 : 0.6 + 0.4 * s1) * (0.55 + 0.45 * a) * lerp(0.45, 0.8, s2);
+			mark *= 1.0 - smoothstep(0.55, 1.0, u);
+			mark *= (skL > skL0 + 0.5 * skBend * skR2 ? 1.0 : 0.6 + 0.4 * s1) * (0.55 + 0.45 * a) * lerp(0.45, 0.8, s2);
 			col *= 1.0 - 0.72 * mark;
 			Roughness = lerp(Roughness, 0.6, 0.6 * mark);
 		}
