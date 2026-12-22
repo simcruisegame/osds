@@ -323,6 +323,32 @@ foreach ($Name in 'preflight', 'framecheck', 'launch-review', 'realism') {
     Assert-That ($Text -match 'Start-GpuPowerLog' -and $Text -match 'finally \{ \$Power = Stop-GpuPowerLog \$PowerLog; Exit-EditorLock \}') "$Name.ps1 saves the GPU power limit"
 }
 
+# A drive held back by the screen is flagged (2026-12-21: 32 Hz over Remote Desktop, every drive read 31.25 ms).
+. (Join-Path $PSScriptRoot 'ScreenInfo.ps1')
+$Rdp = [pscustomobject]@{ name = 'Remote'; refresh_hz = 32; width = 1920; height = 1080; remote = $true }
+$Desk = [pscustomobject]@{ name = 'Panel'; refresh_hz = 60; width = 1920; height = 1080; remote = $false }
+$NoHz = [pscustomobject]@{ name = $null; refresh_hz = $null; width = $null; height = $null; remote = $null }
+$Pace = { param($P50, $Wait, $Cap) [pscustomobject]@{ frame_p50_ms = $P50; vsync = $Wait; max_fps = $Cap } }
+Assert-That ((Get-ScreenVerdict $Rdp $Rdp (& $Pace 31.25 $true 60)).verdict -eq 'limited') 'a drive that waits for a 32 Hz screen is limited by it'
+Assert-That ((Get-ScreenVerdict $Rdp $Rdp (& $Pace 62.4 $true 0)).verdict -eq 'limited') 'two refreshes a frame are the screen too'
+Assert-That ((Get-ScreenVerdict $Rdp $Rdp (& $Pace 24.0 $false 0)).verdict -eq 'free') 'a drive faster than the screen, with no wait and no cap, is free'
+Assert-That ((Get-ScreenVerdict $Rdp $Rdp (& $Pace 31.3 $false 0)).verdict -eq 'unknown') 'one refresh a frame with the wait off proves nothing'
+Assert-That ((Get-ScreenVerdict $Desk $Rdp (& $Pace 31.25 $true 0)).verdict -eq 'limited') 'a screen that changed during the drive is seen'
+Assert-That ((Get-ScreenVerdict $Desk $Desk (& $Pace 16.7 $false 60)).verdict -eq 'limited' -and (Get-ScreenVerdict $Desk $Desk (& $Pace 21.0 $false 60)).verdict -eq 'free') 'the frame cap limits only a game that reaches it'
+Assert-That ((Get-ScreenVerdict $Rdp $Rdp $null).verdict -eq 'unknown' -and (Get-ScreenVerdict $Rdp $Rdp ([pscustomobject]@{ frame_p95_ms = 31.3 })).verdict -eq 'unknown') 'a game that does not say its wait and cap is unknown, never free'
+Assert-That ((Get-ScreenVerdict $NoHz $NoHz (& $Pace 31.25 $true 0)).verdict -eq 'unknown') 'a wait for a screen of unknown rate is unknown'
+$Text = Get-ScreenText (Get-ScreenVerdict $Rdp $Rdp (& $Pace 31.25 $true 60))
+Assert-That ($Text -match 'Remote, 32 Hz, REMOTE SESSION' -and $Text -match 'LIMITED BY THE SCREEN.*not comparable') 'the report line names the screen, its rate, the remote session and the limit'
+Assert-That ($TimedDriveArgs -contains '-DPCVars=osds.VSync=0,osds.FrameCap=0') 'a timed drive has no wait and no cap'
+foreach ($Name in 'preflight', 'launch-review') {
+    $Text = Get-Content (Join-Path $PSScriptRoot "$Name.ps1") -Raw
+    $Args0 = $Text.IndexOf('+ $TimedDriveArgs'); if ($Args0 -lt 0) { $Args0 = $Text.IndexOf('+= $TimedDriveArgs') }
+    $Extra = $Text.IndexOf('+= @($ExtraArgs)'); if ($Extra -lt 0) { $Extra = $Text.IndexOf('+ $ExtraArgs +') }
+    Assert-That ($Args0 -gt 0 -and $Extra -gt $Args0) "$Name.ps1 drives with no wait and no cap, and -ExtraArgs can still change it"
+    Assert-That ($Text -match 'Get-ScreenInfo' -and $Text -match 'Save-ScreenVerdict' -and $Text -match 'Get-ScreenText') "$Name.ps1 writes the screen in its report"
+}
+Assert-That ((Get-Content (Join-Path $PSScriptRoot 'launch-review.ps1') -Raw) -notmatch 'Write-Host[^\n]*; views =') 'launch-review.ps1 -TimingOnly keeps the views in timing.json and ends with its own result'
+
 # check.ps1 shows every error of a failed test, not the first three.
 $ManyErrors = @('Test Completed. Result={Fail} Name={A} Path={OSDS.A}') + @(1..7 | ForEach-Object { "LogAutomationController: Error: track $_" }) +
     @('Test Completed. Result={Success} Name={B} Path={OSDS.B}', 'LogAutomationController: Error: not of a failed test', 'Test Completed. Result={Skipped} Name={C} Path={OSDS.C}')
