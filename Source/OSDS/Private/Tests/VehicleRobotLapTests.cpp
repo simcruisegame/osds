@@ -136,6 +136,8 @@ namespace
 		double TimeS = 0.0, TopMps = 0.0, SideG = 0.0, StopG = 0.0, OverEdgeM = 0.0;
 		/** Where the most side force and the furthest over the edge were (m), the hottest disc (C), the brakes' lowest share and the driver's feel of it. */
 		double SideS = 0.0, OverEdgeS = 0.0, DiscC = 0.0, Fade = 1.0, Felt = 1.0;
+		/** Seconds with a wheel locked. */
+		double LockedS = 0.0;
 		double SectorS[3] = {};
 		bool bOff = false;
 		TArray<double> ApexMps;
@@ -267,11 +269,14 @@ namespace
 			LapT += Dt;
 			Now.TopMps = FMath::Max(Now.TopMps, Speed);
 			if (SideG > Now.SideG) { Now.SideG = SideG; Now.SideS = S; }
+			bool bLocked = false;
 			for (const FOsdsWheelState& W : C.Sim.State.Wheels)
 			{
+				bLocked |= Speed > 5.0 && W.bContact && W.SlipRatio < -0.4;
 				Now.DiscC = FMath::Max(Now.DiscC, W.Heat.BrakeC);
 				Now.Fade = FMath::Min(Now.Fade, W.BrakeFade);
 			}
+			Now.LockedS += bLocked ? Dt : 0.0;
 			Now.Felt = Driver.GetBrakeFelt();
 			Now.StopG = FMath::Max(Now.StopG, StopG);
 			// Off: all four wheels past the white line (FIA Formula One Sporting Regulations, track limits). The one furthest
@@ -317,7 +322,7 @@ IMPLEMENT_COMPLEX_AUTOMATION_TEST(FOsdsRobotLapTest, "OSDS.Vehicle.RobotLap",
 
 void FOsdsRobotLapTest::GetTests(TArray<FString>& OutBeautifiedNames, TArray<FString>& OutTestCommands) const
 {
-	for (const TCHAR* Pair : { TEXT("lagunaseca_meridian_z"), TEXT("cota_formulacar"), TEXT("bristol_nextgenstock") })
+	for (const TCHAR* Pair : { TEXT("lagunaseca_meridian_z"), TEXT("cota_formulacar"), TEXT("bristol_nextgenstock"), TEXT("cota_nextgenstock") })
 	{
 		OutBeautifiedNames.Add(Pair);
 		OutTestCommands.Add(Pair);
@@ -372,9 +377,9 @@ bool FOsdsRobotLapTest::RunTest(const FString& Parameters)
 		const FRobotLap& Lap = Robot->Laps[i];
 		FString Apex;
 		for (int32 c = 0; c < Lap.ApexMps.Num(); ++c) Apex += FString::Printf(TEXT(" T%d %.0f/%.0f"), L.Corners[c].Number, Lap.ApexMps[c] * 3.6, L.Corners[c].ApexSpeedMps * 3.6);
-		AddInfo(FString::Printf(TEXT("ROBOTLAP %s %s %s %.3f s, sectors %.2f %.2f %.2f, top %.0f km/h, most side %.2f g at %.0f m, most braking %.2f g, hottest disc %.0f C, brakes at %.2f at worst (felt %.2f at the end), a wheel %.2f m over the edge at most, at %.0f m%s; corners, km/h driven/planned:%s"),
+		AddInfo(FString::Printf(TEXT("ROBOTLAP %s %s %s %.3f s, sectors %.2f %.2f %.2f, top %.0f km/h, most side %.2f g at %.0f m, most braking %.2f g, hottest disc %.0f C, brakes at %.2f at worst (felt %.2f at the end), a wheel locked for %.2f s, a wheel %.2f m over the edge at most, at %.0f m%s; corners, km/h driven/planned:%s"),
 			*TrackId, *CarId, i == 0 ? TEXT("warm-up") : *FString::Printf(TEXT("lap %d"), i), Lap.TimeS, Lap.SectorS[0], Lap.SectorS[1], Lap.SectorS[2], Lap.TopMps * 3.6,
-			Lap.SideG, Lap.SideS, Lap.StopG, Lap.DiscC, Lap.Fade, Lap.Felt, Lap.OverEdgeM, Lap.OverEdgeS, Lap.bOff ? TEXT(", OFF THE TRACK") : TEXT(""), *Apex));
+			Lap.SideG, Lap.SideS, Lap.StopG, Lap.DiscC, Lap.Fade, Lap.Felt, Lap.LockedS, Lap.OverEdgeM, Lap.OverEdgeS, Lap.bOff ? TEXT(", OFF THE TRACK") : TEXT(""), *Apex));
 		if (i == 0) continue;
 		TestFalse(FString::Printf(TEXT("lap %d stays on the track"), i), Lap.bOff);
 		if (Lap.bOff) continue;

@@ -38,7 +38,7 @@ struct OSDS_API FOsdsRaceDriverView
 	FVector2d VelocityDir = FVector2d::ZeroVector;
 	/** The road's slope under the car along its heading (rad, + uphill). */
 	double GradeRad = 0.0;
-	/** A wheel is locked or nearly so (its tread at under 0.6 of the road's speed): the driver feels the tyre let go and presses no harder. */
+	/** A wheel is locked or nearly so (its tread at under 0.6 of the road's speed): the driver feels the tyre let go and, without ABS, eases the pedal. */
 	bool bWheelLocked = false;
 	/** The car nearest ahead on the line: gap (m, nose to tail, < 0 none) and its speed. */
 	double LeaderGapM = -1.0;
@@ -167,6 +167,10 @@ private:
 	// The brakes as felt: the speed and the pedal last time, the braking asked and got (m/s^2, smoothed), and their share.
 	bool bFeel = false;
 	double LastMps = -1.0, LastBrake = 0.0, AskedMps2 = 0.0, GotMps2 = 0.0, BrakeFelt = 1.0;
+	// A car without ABS: the share felt in this stop alone (the pedal goes by it), the lowest of the last stops (the braking
+	// point goes by it), what the pedal gives up for wheels that locked in this stop, and the seconds off the pedal and since a lock.
+	double StopFelt = 1.0, StopLow = 1.0, LockEase = 1.0, OffPedalS = 0.0, SinceLockS = 1.0;
+	bool bFeltStop = false, bWasLocked = false;
 	const TArray<double>* Grades = nullptr;
 };
 

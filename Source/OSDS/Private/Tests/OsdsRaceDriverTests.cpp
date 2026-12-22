@@ -12,6 +12,7 @@
 #include "Tests/RealLaps.h"
 #include "Tests/VehicleBenchWorld.h"
 #include "Vehicle/CarDefinition.h"
+#include "Vehicle/OsdsTyreHeat.h"
 #include "World/OsdsTracks.h"
 
 namespace
@@ -142,44 +143,72 @@ bool FOsdsRaceDriverTracksTest::RunTest(const FString&)
 	return true;
 }
 
-/** A lap of a real course by a plain car that has the real one's grip tables, its brakes giving a share of their torque. */
+/** Laps of a real course by a plain car that has the real one's grip tables and brakes. */
 struct FHotBrakeLap
 {
 	double OverMps = 0.0, MissM = 0.0, Felt = 1.0;
+	/** The brakes' lowest share, and the most they came back from it. Seconds with a wheel locked, and the longest lock. */
+	double LowShare = 1.0, BackUp = 0.0, LockedS = 0.0, LongestLockS = 0.0;
 	bool bLapped = false;
 };
 
-static FHotBrakeLap DriveHotBrakes(const FOsdsRacingLine& Line, const FOsdsLineCar& Car, double WheelbaseM, double MaxSteerRad, double BrakeShare)
+/** BrakeShare: the share of their torque the brakes give all the time; 0: by the game's own disc heat and fade, so it falls in a stop and comes back. */
+static FHotBrakeLap DriveHotBrakes(const FOsdsRacingLine& Line, const FOsdsCarDefinition& Def, const FOsdsLineCar& Car, double BrakeShare, int32 Laps)
 {
 	constexpr double G = 9.80665, Dt = 1.0 / 60.0;
 	FHotBrakeLap Out;
 	FOsdsRaceDriver Driver;
-	Driver.Init(&Line, Car, FOsdsRaceSkill::ForLevel(5), WheelbaseM, MaxSteerRad, 5u);
+	Driver.Init(&Line, Car, FOsdsRaceSkill::ForLevel(5), Def.WheelbaseM, FMath::DegreesToRadians(Def.ParkingRackAngleDeg), 5u);
 	FVector2d P = Line.Line[0];
 	const FVector2d D0 = Line.Line[1] - Line.Line[0];
-	double Heading = FMath::Atan2(D0.Y, D0.X), V = 0.0, Travelled = 0.0;
+	double Heading = FMath::Atan2(D0.Y, D0.X), V = 0.0, Travelled = 0.0, LockS = 0.0;
+	const double WheelNm[2] = { Def.FrontBrakeTorqueNm, Def.RearBrakeTorqueNm };
+	const double FrontPart = WheelNm[0] / FMath::Max(WheelNm[0] + WheelNm[1], 1.0);
+	FOsdsWheelHeat Heat[2] = { OsdsTyreHeat::Warm(Def), OsdsTyreHeat::Warm(Def) };
+	bool bLocked = false;
 	int32 At = INDEX_NONE;
-	for (double T = 0.0; T < 400.0 && !Out.bLapped; T += Dt)
+	for (double T = 0.0; T < 400.0 * Laps && !Out.bLapped && Out.MissM < 60.0; T += Dt)
 	{
 		FOsdsRaceDriverView View;
 		View.PosM = P;
 		View.Forward = View.VelocityDir = FVector2d(FMath::Cos(Heading), FMath::Sin(Heading));
 		View.SpeedMps = V;
+		View.bWheelLocked = bLocked;
 		const FOsdsRaceDriverControls C = Driver.Drive(View, Dt);
 		At = Line.Nearest(P, At);
-		const double Press = Line.NormalAccel(At, V), Side = Car.SideHold(V, Press);
+		const double Press = Line.NormalAccel(At, V), Side = Car.SideHold(V, Press), Hold = Car.StopHold(V, Press);
 		const double Go = C.Throttle * FMath::Min(Car.WheelPowerW / (FMath::Max(V, 3.0) * Car.MassKg), Car.GoHold(V, G));
-		// The tyres hold no more than they can, however hard the pedal.
-		const double Stop = V > 0.1 ? FMath::Min(C.Brake * BrakeShare * Car.PedalG * G, Car.StopHold(V, Press)) : 0.0;
+		double Share[2] = { BrakeShare, BrakeShare };
+		if (BrakeShare <= 0.0) for (int32 Axle = 0; Axle < 2; ++Axle) Share[Axle] = OsdsTyreHeat::BrakeFadeScale(Def, Heat[Axle].BrakeC);
+		const double Both = FrontPart * Share[0] + (1.0 - FrontPart) * Share[1];
+		Out.LowShare = FMath::Min(Out.LowShare, Both);
+		Out.BackUp = FMath::Max(Out.BackUp, Both - Out.LowShare);
+		// Without ABS the axle that has faded least locks once the pedal asks it for more than its tyres hold (StopHold has both
+		// axles there at once), and slides for a tenth of a second at least, until the pedal is under what a sliding tyre holds.
+		const double Pedal = C.Brake * Car.PedalG * G, Hardest = Pedal * FMath::Max(Share[0], Share[1]);
+		bLocked = !Car.bAbs && V > 5.0 && (Hardest > Hold || (bLocked && (Hardest > 0.8 * Hold || LockS < 0.1 - 0.5 * Dt)));
+		LockS = bLocked ? LockS + Dt : 0.0;
+		Out.LockedS += bLocked ? Dt : 0.0;
+		Out.LongestLockS = FMath::Max(Out.LongestLockS, LockS);
+		// The tyres hold no more than they can, however hard the pedal; a locked wheel holds less and does not steer.
+		const double Stop = V <= 0.1 ? 0.0 : bLocked ? 0.8 * Hold : FMath::Min(Pedal * Both, Hold);
+		for (int32 Axle = 0; Axle < 2; ++Axle)
+		{
+			OsdsTyreHeat::FInput In;
+			In.SpeedMps = V;
+			In.bFront = Axle == 0;
+			In.BrakePowerW = bLocked ? 0.0 : C.Brake * Share[Axle] * WheelNm[Axle] * V / FMath::Max(Def.TireFreeRadiusM(), 0.1);
+			OsdsTyreHeat::Step(Heat[Axle], Def, In, Dt);
+		}
 		V = FMath::Max(0.0, V + Dt * (Go - Stop - 0.6 * Car.DragAreaM2 * V * V / Car.MassKg - 0.015 * G));
-		const double Most = Side / FMath::Max(V * V, 1.0);
-		Heading += FMath::Clamp(FMath::Tan(-C.RackRad) / WheelbaseM, -Most, Most) * V * Dt;
+		const double Most = bLocked ? 0.0 : Side / FMath::Max(V * V, 1.0);
+		Heading += FMath::Clamp(FMath::Tan(-C.RackRad) / Def.WheelbaseM, -Most, Most) * V * Dt;
 		P += FVector2d(FMath::Cos(Heading), FMath::Sin(Heading)) * V * Dt;
 		Travelled += V * Dt;
 		At = Line.Nearest(P, At);
 		Out.MissM = FMath::Max(Out.MissM, FVector2d::Distance(P, Line.Line[At]));
 		Out.OverMps = FMath::Max(Out.OverMps, V - Driver.GetPlan()[At]);
-		Out.bLapped = Travelled > Line.LengthM;
+		Out.bLapped = Travelled > Laps * Line.LengthM;
 	}
 	Out.Felt = Driver.GetBrakeFelt();
 	return Out;
@@ -190,11 +219,13 @@ bool FOsdsRaceDriverHotBrakesTest::RunTest(const FString&)
 {
 	// Brakes faded to 0.85 and 0.6 of their torque: the driver feels it, presses harder, brakes earlier and keeps to its plan
 	// and its line. Before, it ran into the corners some 18 m/s (road car) and 23 m/s (formula car) too fast at 0.6.
+	// Then two laps on the car's own discs, which fade in a stop and come back down the straight: a pedal still set for the
+	// last corner's hot disc locks the wheels of a car without ABS (the stock car at COTA).
 	IConsoleVariable* Feel = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Race.DriverFeel"));
 	if (!TestNotNull(TEXT("osds.Race.DriverFeel"), Feel)) return false;
 	const int32 Before = Feel->GetInt();
 	ON_SCOPE_EXIT { Feel->Set(Before, ECVF_SetByCode); };
-	const TCHAR* Pairs[][2] = { { TEXT("lagunaseca"), TEXT("meridian_z") }, { TEXT("cota"), TEXT("formulacar") } };
+	const TCHAR* Pairs[][2] = { { TEXT("lagunaseca"), TEXT("meridian_z") }, { TEXT("cota"), TEXT("formulacar") }, { TEXT("cota"), TEXT("nextgenstock") } };
 	for (const auto& Pair : Pairs)
 	{
 		const FOsdsTrack* Place = OsdsTracks::All().FindByPredicate([&Pair](const FOsdsTrack& X) { return X.Id == Pair[0]; });
@@ -210,21 +241,26 @@ bool FOsdsRaceDriverHotBrakesTest::RunTest(const FString&)
 		const bool bSurface = FOsdsLineSurface::ForTrack(*Place, Surface);
 		FOsdsRacingLine Line;
 		if (!TestTrue(TEXT("a line"), Line.Build(Loop, Place->WidthM, FVector2d::ZeroVector, Dir, Car, bSurface ? &Surface : nullptr))) return false;
-		for (const double Share : { 1.0, 0.85, 0.6 })
+		const bool bStock = FCString::Strcmp(Pair[1], TEXT("nextgenstock")) == 0;
+		for (const double Share : { 1.0, 0.85, 0.6, 0.0 })
 		{
-			const double Lock = FMath::DegreesToRadians(Def.ParkingRackAngleDeg);
+			const bool bHeat = Share <= 0.0;
+			const int32 Laps = bHeat ? 2 : 1;
 			Feel->Set(0, ECVF_SetByCode);
-			const FHotBrakeLap Old = DriveHotBrakes(Line, Car, Def.WheelbaseM, Lock, Share);
+			const FHotBrakeLap Old = DriveHotBrakes(Line, Def, Car, Share, Laps);
 			Feel->Set(1, ECVF_SetByCode);
-			const FHotBrakeLap Lap = DriveHotBrakes(Line, Car, Def.WheelbaseM, Lock, Share);
-			const FString What = FString::Printf(TEXT("%s, brakes at %.2f"), Pair[1], Share);
-			AddInfo(FString::Printf(TEXT("RACEFEEL %s: %.1f m/s over the plan and %.1f m off the line at most, felt %.2f; without the feel %.1f m/s and %.1f m"),
-				*What, Lap.OverMps, Lap.MissM, Lap.Felt, Old.OverMps, Old.MissM));
+			const FHotBrakeLap Lap = DriveHotBrakes(Line, Def, Car, Share, Laps);
+			const FString What = bHeat ? FString::Printf(TEXT("%s, its own discs"), Pair[1]) : FString::Printf(TEXT("%s, brakes at %.2f"), Pair[1], Share);
+			AddInfo(FString::Printf(TEXT("RACEFEEL %s: %.1f m/s over the plan and %.1f m off the line at most, felt %.2f, brakes at %.2f at worst and %.2f back up, a wheel locked %.2f s in all, %.2f s at most; without the feel %.1f m/s, %.1f m, locked %.2f s"),
+				*What, Lap.OverMps, Lap.MissM, Lap.Felt, Lap.LowShare, Lap.BackUp, Lap.LockedS, Lap.LongestLockS, Old.OverMps, Old.MissM, Old.LockedS));
 			TestTrue(What + TEXT(": laps"), Lap.bLapped);
 			TestTrue(What + TEXT(": keeps to the plan"), Lap.OverMps < 2.5);
 			TestTrue(What + TEXT(": stays on the track"), Lap.MissM < 0.5 * Place->WidthM);
-			TestTrue(What + TEXT(": feels what the brakes give"), FMath::Abs(Lap.Felt - Share) < 0.08);
-			if (Share < 0.7) TestTrue(What + TEXT(": the feel is what does it"), Old.OverMps > Lap.OverMps + 5.0);
+			TestTrue(What + TEXT(": the pedal past the tyres' limit for a moment at most"), Lap.LockedS < 0.5 && Lap.LongestLockS < 0.2);
+			if (!bHeat) TestTrue(What + TEXT(": feels what the brakes give"), FMath::Abs(Lap.Felt - Share) < 0.08);
+			// The stock car on its own discs is the case this is for: they must really fade and come back.
+			if (bHeat && bStock) TestTrue(What + TEXT(": the brakes fade and come back"), Lap.LowShare < 0.7 && Lap.BackUp > 0.1);
+			if ((!bHeat && Share < 0.7) || (bHeat && bStock)) TestTrue(What + TEXT(": the feel is what does it"), Old.OverMps > Lap.OverMps + 5.0);
 		}
 	}
 	return true;
