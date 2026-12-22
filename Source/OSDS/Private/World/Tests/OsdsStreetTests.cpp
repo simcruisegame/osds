@@ -169,9 +169,13 @@ bool FOsdsDowntownStreetTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("more than the old rule stood"), After.Num() > Before.Num());
 
 	// Where they stand on the avenue: behind the kerb, 1.2 m left to walk, off the corner, out of the towers.
-	int32 InKerb = 0, NoWay = 0, AtCorner = 0;
+	int32 InKerb = 0, NoWay = 0, AtCorner = 0, InRoad = 0, InWall = 0;
 	for (const FPiece& Q : After)
 	{
+		// Every piece, the models too (Misplaced sees only StreetPieces), and before the avenue's own are picked out.
+		FOsdsRoadHit Hit;
+		InRoad += B->Roads.FindCarriageway(Q.P, Hit);
+		InWall += OsdsTileDetail::IsInsideBuilding(Data, SideM, Q.P);
 		const double Off = FMath::Abs(Q.P.Y - 0.5 * SideM), FromCross = FMath::Abs(Q.P.X - 0.5 * SideM);
 		if (Off > 13.0 || FromCross < 4.5) continue; // not the avenue's
 		AtCorner += FromCross < 4.5 + 5.9;
@@ -180,10 +184,12 @@ bool FOsdsDowntownStreetTest::RunTest(const FString& Parameters)
 		const double WayM = bAgainstWall ? Off - 0.5 * Q.DepthM - (7.0 + OsdsRoadSection::GutterM + OsdsRoadSection::CurbBatterM) : 13.0 - Off - 0.5 * Q.DepthM;
 		if (FromCross > 20.0) NoWay += WayM < 1.15;
 	}
+	TestEqual(TEXT("no piece of any kind in a road"), InRoad, 0);
+	TestEqual(TEXT("no piece of any kind inside a tower"), InWall, 0);
 	TestEqual(TEXT("none in the kerb's 0.46 m"), InKerb, 0);
 	TestEqual(TEXT("1.2 m to walk past each"), NoWay, 0);
 	TestEqual(TEXT("none within 6 m of the cross street"), AtCorner, 0);
-	TestEqual(TEXT("none in a road or a building"), Misplaced(Data, *B), 0);
+	TestEqual(TEXT("no mapped or built piece in a road or a building"), Misplaced(Data, *B), 0);
 
 	// The density knob holds them, and a rack on the map ends the rule's racks.
 	Density->Set(0.25f, ECVF_SetByCode);
@@ -206,7 +212,7 @@ bool FOsdsStreetBoxesTest::RunTest(const FString& Parameters)
 	if (!TestNotNull(TEXT("the switch"), Switch)) return false;
 	const int32 Was = Switch->GetInt();
 	ON_SCOPE_EXIT { Switch->Set(Was, ECVF_SetByCode); };
-	// Wall corners standing on an outline.
+	// Wall corners standing on an outline, where it is mapped.
 	auto WallsOn = [](const FOsdsTileBuild& B, const FOsdsOpenOutline& O)
 	{
 		const FOsdsMeshData& Mesh = B.Layer(EOsdsTileLayer::Building);
@@ -216,7 +222,7 @@ bool FOsdsStreetBoxesTest::RunTest(const FString& Parameters)
 		{
 			const float Kind = FMath::RoundToFloat(Mesh.UV1[i].X);
 			if (Kind != OsdsSurfaceKind::Wall && Kind != OsdsSurfaceKind::WallFront) continue;
-			const FVector2d D = FVector2d(Mesh.Positions[i].X, Mesh.Positions[i].Y) * 0.01 - O.C;
+			const FVector2d D = FVector2d(Mesh.Positions[i].X, Mesh.Positions[i].Y) * 0.01 - (O.C - O.MovedM);
 			N += FMath::Abs(FVector2d::DotProduct(D, O.Along)) < 0.5 * O.LengthM + 0.05 && FMath::Abs(FVector2d::DotProduct(D, Left)) < 0.5 * O.WidthM + 0.05;
 		}
 		return N;
@@ -248,6 +254,30 @@ bool FOsdsStreetBoxesTest::RunTest(const FString& Parameters)
 		BoxesAfter += WallsOn(*After, O) > 0;
 	}
 	AddInfo(FString::Printf(TEXT("Chicago: %d shelters, %d subway stairs; walled boxes there %d before, %d now"), Shelters, Stairs, BoxesBefore, BoxesAfter));
+	int32 InRoad = 0;
+	for (const FOsdsOpenOutline& O : After->OpenOutlines)
+	{
+		TArray<FVector2d> Points = O.Corners();
+		Points.Add(O.C);
+		FOsdsRoadHit Hit;
+		for (const FVector2d& P : Points) InRoad += !O.Kind.IsNone() && After->Roads.FindCarriageway(P, Hit);
+	}
+	TestEqual(TEXT("no shelter or stair in a road"), InRoad, 0);
+	// The walls by cell say what the scan of every row says (no outline is left out of this build).
+	{
+		const OsdsTileDetail::FContext X{ Chicago, *Before, Side };
+		const OsdsTileDetail::FStandingWalls Walls(X);
+		int32 In = 0, Differ = 0;
+		for (int32 y = 0; y < 60; ++y) for (int32 x = 0; x < 60; ++x)
+		{
+			const FVector2d P((x + 0.37) / 60.0 * Side, (y + 0.61) / 60.0 * Side);
+			const bool bIn = OsdsTileDetail::IsInsideBuilding(Chicago, Side, P);
+			In += bIn;
+			Differ += bIn != Walls.Contains(P);
+		}
+		TestTrue(TEXT("points inside buildings"), In > 100);
+		TestEqual(TEXT("the same answer by cell"), Differ, 0);
+	}
 	TestEqual(TEXT("the five shelters"), Shelters, 5);
 	TestTrue(TEXT("the four stairs"), Stairs >= 4);
 	TestTrue(TEXT("they were walled boxes"), BoxesBefore >= 9);
@@ -269,6 +299,98 @@ bool FOsdsStreetBoxesTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("the narrow one by the kerb"), Street->OpenOutlines[0].Building, Narrow);
 		TestTrue(TEXT("and nothing stands for it"), Street->OpenOutlines[0].Kind.IsNone() && WallsOn(*Street, Street->OpenOutlines[0]) == 0);
 	}
+	return true;
+}
+
+// A shelter never stands in the road, has its stop's pole beside it, and is drawn once.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsStreetSheltersTest, "OSDS.World.Streets.Shelters", OsdsStreetTest::Flags)
+bool FOsdsStreetSheltersTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsStreetTest;
+	FOsdsTileData Data = Downtown();
+	auto Add = [&Data](double X, double Y, const TCHAR* Kind) { Data.StreetItems.Add({ FVector2d(X, Y) / SideM, FName(Kind) }); };
+	auto Outline = [&Data](double X0, double Y0, double X1, double Y1) { AddBuilding(Data, X0, Y0, X1, Y1, 5.0); return Data.Buildings.Num() - 1; };
+	// The avenue's paved edge is at y = 257.
+	const int32 InAvenue = Outline(40.0, 248.9, 44.0, 250.6);  // its middle on the centre line
+	Add(42.0, 249.7, TEXT("shelter"));
+	const int32 InLane = Outline(100.0, 255.2, 104.0, 256.8);  // the avenue drawn wider than it is: all of it in the near lane
+	Add(102.0, 256.0, TEXT("shelter"));
+	const int32 Pole = Outline(200.0, 258.6, 204.0, 260.2);    // the pole 2.5 m from the shelter's middle
+	Add(202.0, 259.4, TEXT("shelter"));
+	Add(204.5, 259.4, TEXT("bus_stop"));
+	const int32 Outside = Outline(300.0, 258.6, 304.0, 260.2); // its point 0.3 m outside it, the stop 7 m along
+	Add(302.0, 258.3, TEXT("shelter"));
+	Add(309.0, 259.4, TEXT("bus_stop"));
+	const int32 Within = Outline(350.0, 258.6, 354.0, 260.2);  // the stop mapped in the shelter
+	Add(352.0, 259.4, TEXT("shelter"));
+	Add(352.0, 259.4, TEXT("bus_stop"));
+	Add(400.0, 259.4, TEXT("bus_stop"));                       // no outline: the stop draws the shelter
+	Add(403.0, 259.4, TEXT("shelter"));
+	const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, SideM);
+	auto Of = [&B](int32 Row) { return B->OpenOutlines.FindByPredicate([Row](const FOsdsOpenOutline& O) { return O.Building == Row; }); };
+
+	const FOsdsOpenOutline* Middle = Of(InAvenue);
+	if (TestNotNull(TEXT("the outline in the avenue is known"), Middle)) TestTrue(TEXT("and nothing stands for it"), Middle->Kind.IsNone());
+	const FOsdsOpenOutline* Lane = Of(InLane);
+	if (TestNotNull(TEXT("the outline in the lane is known"), Lane))
+	{
+		TestEqual(TEXT("it is a shelter"), Lane->Kind, FName(TEXT("shelter")));
+		TestTrue(TEXT("moved"), Lane->MovedM.Size() > 1.0);
+		FOsdsRoadHit Hit;
+		int32 InRoad = B->Roads.FindCarriageway(Lane->C, Hit);
+		for (const FVector2d& P : Lane->Corners()) InRoad += B->Roads.FindCarriageway(P, Hit);
+		TestEqual(TEXT("out of the road"), InRoad, 0);
+	}
+	TestEqual(TEXT("four outlines are drawn"), CountOf(*B, TEXT("shelter"), true), 4);
+	TestEqual(TEXT("every stop has its pole"), CountOf(*B, TEXT("bus_stop"), true), 4);
+	// A stop that draws a shelter of its own takes 2.4 m of ground, a pole 0.6 m.
+	int32 OwnShelter = 0, InShelter = 0;
+	for (const FOsdsStreetPiece& Q : B->StreetPieces)
+	{
+		if (Q.Kind != TEXT("bus_stop")) continue;
+		OwnShelter += Q.RadiusM > 1.0;
+		TestTrue(TEXT("only the stop with no outline draws one"), (Q.RadiusM > 1.0) == (Q.P.X > 390.0));
+		for (const int32 Row : { Pole, Outside, Within })
+		{
+			const FOsdsOpenOutline* O = Of(Row);
+			InShelter += O && O->DistanceM(Q.P + FVector2d(0.0, -0.3)) < 0.3; // the post is 0.3 m nearer the road
+		}
+	}
+	TestEqual(TEXT("one stop's own shelter"), OwnShelter, 1);
+	TestEqual(TEXT("no pole in a shelter"), InShelter, 0);
+	return true;
+}
+
+// An outline that is left out (#271) is open ground to what is placed after it, not an unseen wall.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsStreetOpenGroundTest, "OSDS.World.Streets.LeftOutIsOpen", OsdsStreetTest::Flags)
+bool FOsdsStreetOpenGroundTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsStreetTest;
+	FOsdsTileData Data = Downtown();
+	const int32 Towers = Data.Buildings.Num();
+	for (int32 k = 0; k < 14; ++k)
+	{
+		const double X0 = 8.0 + 33.0 * k + (k >= 7 ? 34.0 : 0.0);
+		AddBuilding(Data, X0, 259.9, X0 + 20.0, 262.4, 5.0); // before each tower, 0.6 m clear of it
+		AddBuilding(Data, X0, 237.6, X0 + 20.0, 240.1, 5.0);
+	}
+	const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, SideM);
+	TestEqual(TEXT("every box is left out"), B->OpenOutlines.Num(), Data.Buildings.Num() - Towers);
+	const OsdsTileDetail::FContext X{ Data, *B, SideM };
+	const OsdsTileDetail::FStandingWalls Walls(X);
+	TestTrue(TEXT("the map has a box there"), OsdsTileDetail::IsInsideBuilding(Data, SideM, FVector2d(18.0, 261.0)));
+	TestFalse(TEXT("nothing stands there"), Walls.Contains(FVector2d(18.0, 261.0)));
+	TestTrue(TEXT("the tower behind it does"), Walls.Contains(FVector2d(18.0, 270.0)));
+	if (OsdsCarlaCatalog::MapEntries() == 0) { AddWarning(TEXT("the CARLA art is not in this checkout: the planters are not checked")); return true; }
+	// The planters go to the towers' walls, 13 m out: on the ground the boxes had.
+	int32 OnBoxes = 0;
+	for (const FOsdsPropInstance& I : B->PropInstances)
+	{
+		if (OsdsCarlaCatalog::Entries()[I.Entry].Kind != TEXT("planter")) continue;
+		const FVector2d P = FVector2d(I.LocationCm.X, I.LocationCm.Y) * 0.01;
+		OnBoxes += B->OpenOutlines.ContainsByPredicate([&P](const FOsdsOpenOutline& O) { return O.DistanceM(P) <= 0.0; });
+	}
+	TestTrue(*FString::Printf(TEXT("%d planters stand against the towers where the boxes were"), OnBoxes), OnBoxes > 0);
 	return true;
 }
 

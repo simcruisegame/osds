@@ -238,7 +238,23 @@ struct FOsdsOpenOutline
 	FVector2d Along = FVector2d(1, 0);      // the way its long side runs
 	double LengthM = 0.0, WidthM = 0.0;
 	FVector2d Entry = FVector2d::ZeroVector; // a stair: the mapped entrance (its open end)
+	FVector2d MovedM = FVector2d::ZeroVector; // how far it was moved out of a road as drawn (in C and Entry already)
 	FName Kind;                             // "shelter", "subway_entrance", or none: nothing stands there
+
+	/** Metres from P to the rectangle, 0 inside it. */
+	double DistanceM(const FVector2d& P) const
+	{
+		const FVector2d D = P - C;
+		const double A = FMath::Max(FMath::Abs(FVector2d::DotProduct(D, Along)) - 0.5 * LengthM, 0.0);
+		const double S = FMath::Max(FMath::Abs(FVector2d::CrossProduct(Along, D)) - 0.5 * WidthM, 0.0);
+		return FMath::Sqrt(A * A + S * S);
+	}
+	/** The corners in order round it. */
+	TArray<FVector2d> Corners() const
+	{
+		const FVector2d A = Along * (0.5 * LengthM), S = FVector2d(-Along.Y, Along.X) * (0.5 * WidthM);
+		return { C - A - S, C + A - S, C + A + S, C - A + S };
+	}
 };
 
 /** A parked car: on the ground at a stall's centre (tile cm), facing the traffic beside it. */

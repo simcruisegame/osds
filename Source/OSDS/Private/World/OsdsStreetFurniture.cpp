@@ -144,7 +144,7 @@ namespace
 	 * Where a mapped point stands: on the sidewalk if it is near a road (a point mapped in
 	 * the carriageway or the gutter is moved behind the kerb), else on the ground.
 	 */
-	bool Place(const OsdsTileDetail::FContext& X, const FVector2d& P, double Setback, FSpot& Out)
+	bool Place(const OsdsTileDetail::FContext& X, const OsdsTileDetail::FStandingWalls& Walls, const FVector2d& P, double Setback, FSpot& Out)
 	{
 		const FOsdsRoadNetwork& Roads = X.B.Roads;
 		// The ground as drawn (the conditioned terrain), not the raw height data: near roads they differ.
@@ -183,7 +183,7 @@ namespace
 		Out.Z = X.B.StandingHeightAt(Out.P, (Lateral - Behind) <= Reach ? Walk : GroundAt(Out.P));
 		Out.bByRoad = true;
 		// Behind this road's kerb can still be in another road (a corner, a slip road, a divided road's other half).
-		return Roads.CanStandAt(Out.P) && !OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, Out.P);
+		return Roads.CanStandAt(Out.P) && !Walls.Contains(Out.P);
 	}
 
 	/**
@@ -382,17 +382,54 @@ namespace
 	}
 
 	/** Whether a shelter behind a stop's flag stands clear of every building and road (BusStop's 3.8 x 1.6 m roof). */
-	bool ShelterFits(const OsdsTileDetail::FContext& X, const FSpot& S)
+	bool ShelterFits(const OsdsTileDetail::FContext& X, const OsdsTileDetail::FStandingWalls& Walls, const FSpot& S)
 	{
 		for (const double A : { -1.9, 0.0, 1.9 })
 		{
 			for (const double D : { 0.5, 2.0 })
 			{
 				const FVector2d P = S.P + S.Along * A - S.ToRoad * D;
-				if (!X.B.Roads.CanStandAt(P, 0.0) || OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, P)) return false;
+				if (!X.B.Roads.CanStandAt(P, 0.0) || Walls.Contains(P)) return false;
 			}
 		}
 		return true;
+	}
+
+	/** The mapped shelter a bus stop belongs to: the nearest drawn one within 15 m (an estimate) with no street between; null: none. */
+	const FOsdsOpenOutline* ShelterOf(const OsdsTileDetail::FContext& X, const FVector2d& Stop)
+	{
+		const FOsdsOpenOutline* Best = nullptr;
+		double BestM = 15.0;
+		for (const FOsdsOpenOutline& O : X.B.OpenOutlines)
+		{
+			const double D = O.DistanceM(Stop);
+			if (O.Kind != TEXT("shelter") || D >= BestM) continue;
+			bool bAcross = false;
+			const int32 Steps = FMath::Max(1, FMath::CeilToInt(FVector2d::Distance(Stop, O.C)));
+			FOsdsRoadHit Hit;
+			// Rank 2 and up (FOsdsRoadNetwork::ClassRank): a service road is no street.
+			for (int32 k = 0; k <= Steps && !bAcross; ++k) bAcross = X.B.Roads.FindCarriageway(FMath::Lerp(Stop, O.C, static_cast<double>(k) / Steps), Hit, INDEX_NONE, 0.0, 2);
+			if (!bAcross) { Best = &O; BestM = D; }
+		}
+		return Best;
+	}
+
+	/** Moves a stop's pole along the kerb until it stands clear of its shelter's rectangle and every wall; false when it cannot. */
+	bool StandBeside(const OsdsTileDetail::FContext& X, const OsdsTileDetail::FStandingWalls& Walls, const FOsdsOpenOutline& Shelter, FSpot& S)
+	{
+		const FVector2d From = S.P;
+		for (double D = 0.0; D <= Shelter.LengthM + 1.0; D += 0.25)
+		{
+			for (const double Way : { 1.0, -1.0 })
+			{
+				const FVector2d P = From + S.Along * (Way * D), Pole = P + S.ToRoad * 0.3; // BusStop's post
+				if (Shelter.DistanceM(Pole) < 0.35 || Walls.Contains(Pole) || !X.B.Roads.CanStandAt(P)) continue;
+				S.P = P;
+				if (D > 0.0) S.Z = X.B.StandingHeightAt(P, S.Z);
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -400,7 +437,7 @@ namespace
 	 * already has, one stop where several routes map their own, racks no nearer than one is long. A shelter with no
 	 * outline of its own goes to the bus stop it stands at (within 15 m, an estimate).
 	 */
-	void AddTileItems(const OsdsTileDetail::FContext& X, TArray<FOsdsFurniture>& Items, TArray<FVector2d>& Units)
+	void AddTileItems(const OsdsTileDetail::FContext& X, const OsdsTileDetail::FStandingWalls& Walls, TArray<FOsdsFurniture>& Items, TArray<FVector2d>& Units)
 	{
 		TSet<FName> InFile;
 		for (const FOsdsFurniture& F : Items) InFile.Add(F.Kind);
@@ -419,7 +456,10 @@ namespace
 		}
 		for (const FOsdsStreetItem& I : X.Data.StreetItems)
 		{
-			if (I.Kind != TEXT("shelter") || OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, I.Unit * X.Side)) continue;
+			const FVector2d P = I.Unit * X.Side;
+			if (I.Kind != TEXT("shelter") || Walls.Contains(P)) continue;
+			// The point an outline was made a shelter by lies up to 1.5 m outside it (BuildBuildings), and the outline may have moved since.
+			if (X.B.OpenOutlines.ContainsByPredicate([&P](const FOsdsOpenOutline& O) { return O.Kind == TEXT("shelter") && O.DistanceM(P + O.MovedM) < 1.5; })) continue;
 			int32 Best = INDEX_NONE;
 			double BestM = 15.0;
 			for (int32 k = First; k < Items.Num(); ++k)
@@ -541,6 +581,7 @@ namespace OsdsStreetFurniture
 		const FLinearColor BollardColour = PlaceColour(Facts, TEXT("bollard"), Srgb(70, 72, 72), &bBollardFact);
 		auto Amount = [](bool bFact, const FString& Osm) { return bFact || HasPaint(Osm) ? 1.f : 0.f; };
 
+		const OsdsTileDetail::FStandingWalls Walls(X);
 		// 1. What the map has, where the map has it.
 		TArray<FOsdsFurniture> Items;
 		const bool bFile = OsdsFurniture::ForTile(X.Data.Id, Items);
@@ -550,14 +591,16 @@ namespace OsdsStreetFurniture
 		for (const FOsdsFurniture& F : Items) Units.Add(OsdsGeo::LonLatToTile(F.Lon, F.Lat) - FVector2d(X.Data.Id.X, X.Data.Id.Y));
 		// Few tiles have a furniture file. The map tile itself carries the same OpenStreetMap points for these kinds
 		// (helper/street-items.mjs): they come after the file's, and only where it has none of the kind.
-		AddTileItems(X, Items, Units);
+		AddTileItems(X, Walls, Items, Units);
 		// The shelters and subway stairs that are outlines on the map (#271, OsdsTileDetail::BuildBuildings).
-		int32 Shelters = 0, Stairs = 0, LeftOut = 0;
+		int32 Shelters = 0, Stairs = 0, LeftOut = 0, OffRoad = 0;
 		for (const FOsdsOpenOutline& O : B.OpenOutlines)
 		{
 			if (O.Kind.IsNone()) { ++LeftOut; continue; }
 			FSpot S;
-			Place(X, O.C, 0.0, S); // the walk's height and the way to the road; the outline keeps its own place
+			// Only the walk's height and the way to the road: BuildBuildings has checked the place. The answer is no use here: the outline's own walls stand in the way.
+			Place(X, Walls, O.C, 0.0, S);
+			OffRoad += !O.MovedM.IsZero();
 			FProps W{ Mesh, static_cast<float>(O.Building % 97) / 97.f };
 			if (O.Kind == TEXT("shelter")) { MappedShelter(W, O, S.ToRoad, S.Z, Frame); ++Shelters; }
 			else { SubwayStair(W, O, S.Z); ++Stairs; }
@@ -565,9 +608,10 @@ namespace OsdsStreetFurniture
 		}
 		if (!B.OpenOutlines.IsEmpty())
 		{
-			UE_LOG(LogTemp, Display, TEXT("OSDS tile %s: %d small outlines are no buildings: %d bus shelters, %d subway stairs, %d left out"), *OsdsTileName(X.Data.Id), B.OpenOutlines.Num(), Shelters, Stairs, LeftOut);
+			UE_LOG(LogTemp, Display, TEXT("OSDS tile %s: %d small outlines are no buildings: %d bus shelters, %d subway stairs (%d moved out of a road), %d left out"), *OsdsTileName(X.Data.Id), B.OpenOutlines.Num(), Shelters, Stairs, OffRoad, LeftOut);
 		}
 		TArray<FVector2d> Hydrants;
+		int32 Crowded = 0;
 		for (int32 ItemIndex = 0; ItemIndex < Items.Num(); ++ItemIndex)
 		{
 			const FOsdsFurniture& F = Items[ItemIndex];
@@ -576,10 +620,16 @@ namespace OsdsStreetFurniture
 			const FName K = F.Kind;
 			const double Setback = K == TEXT("fire_hydrant") ? 0.45 : K == TEXT("bollard") ? 0.3 : K == TEXT("bus_stop") ? 0.5 : K == TEXT("street_cabinet") ? 0.6 : 0.9;
 			FSpot S;
-			if (!Place(X, U * X.Side, Setback, S)) continue;
-			// The tile's points moved behind the kerb must not land in one another.
-			const double Room = RoomOf(K, F.bShelter);
-			if (ItemIndex >= FileItems && B.StreetPieces.ContainsByPredicate([&](const FOsdsStreetPiece& Q) { return FVector2d::Distance(Q.P, S.P) < Q.RadiusM + Room; })) continue;
+			bool bStands = Place(X, Walls, U * X.Side, Setback, S);
+			// A stop at a mapped shelter is its pole only, at the shelter's end if it was mapped in it: the shelter and its bench stand already.
+			const FOsdsOpenOutline* Shelter = K == TEXT("bus_stop") ? ShelterOf(X, S.P) : nullptr;
+			if (Shelter) bStands = StandBeside(X, Walls, *Shelter, S);
+			if (!bStands) continue;
+			const bool bShelter = F.bShelter && !Shelter, bBench = F.bBench && !Shelter;
+			// The tile's points moved behind the kerb must not land in one another. A shelter's circle is far wider than the shelter: a stop was held against its walls.
+			const double Room = RoomOf(K, bShelter);
+			if (ItemIndex >= FileItems && B.StreetPieces.ContainsByPredicate([&](const FOsdsStreetPiece& Q)
+				{ return !(Shelter && Q.Kind == TEXT("shelter")) && FVector2d::Distance(Q.P, S.P) < Q.RadiusM + Room; })) { ++Crowded; continue; }
 			const uint32 H = HashCombine(GetTypeHash(F.Lat), GetTypeHash(F.Lon));
 			FProps W{ Mesh, static_cast<float>((H >> 8) & 0xFFFF) / 65535.f };
 			if (K == TEXT("fire_hydrant"))
@@ -607,7 +657,7 @@ namespace OsdsStreetFurniture
 			else if (K == TEXT("street_cabinet")) { if (!Model(X, TEXT("utility_box"), S.P, S.ToRoad, S.Z, H, FLinearColor::Black, 0.f)) continue; }
 			else if (K == TEXT("post_box")) PostBox(W, S);
 			else if (K == TEXT("bicycle_parking")) BikeRack(W, S, Frame);
-			else if (K == TEXT("bus_stop")) BusStop(W, S, F.bShelter && ShelterFits(X, S), F.bBench, Frame);
+			else if (K == TEXT("bus_stop")) BusStop(W, S, bShelter && ShelterFits(X, Walls, S), bBench, Frame);
 			else if (K == TEXT("picnic_table")) { if (!Model(X, TEXT("yard_picnic_table"), S.P, S.ToRoad, S.Z, H, FLinearColor::Black, 0.f)) PicnicTable(W, S); }
 			else continue;
 			B.StreetPieces.Add({ S.P, Room, K, true });
@@ -657,7 +707,7 @@ namespace OsdsStreetFurniture
 					bool bNear = false;
 					for (const FVector2d& Q : Hydrants) bNear |= FVector2d::DistSquared(P, Q) < 45.0 * 45.0;
 					for (const FOsdsStreetPiece& Q : B.StreetPieces) bNear |= Q.bMapped && FVector2d::Distance(P, Q.P) < Q.RadiusM + 0.3; // not through a mapped rack
-					if (bNear || IsInsideBuilding(X, P) || !X.B.Roads.CanStandAt(P)) continue;
+					if (bNear || Walls.Contains(P) || !X.B.Roads.CanStandAt(P)) continue;
 					FSpot S;
 					S.P = P;
 					S.ToRoad = -Rv * Sgn;
@@ -780,8 +830,8 @@ namespace OsdsStreetFurniture
 				}
 			}
 		}
-		UE_LOG(LogTemp, Display, TEXT("OSDS tile %s: %d street furniture (%d mapped of %d: %s, %d from the map tile; %d hydrants by rule, %d driveways, %d mailboxes, %d yard objects)"), *OsdsTileName(X.Data.Id),
-			Stats.Mapped + Stats.Inferred + Drives + Boxes + Yard, Stats.Mapped, Items.Num(), bFile ? *FString::Printf(TEXT("%d from its furniture file"), FileItems) : TEXT("no furniture file"), Items.Num() - FileItems, Stats.Inferred, Drives, Boxes, Yard);
+		UE_LOG(LogTemp, Display, TEXT("OSDS tile %s: %d street furniture (%d mapped of %d: %s, %d from the map tile, %d too near another piece; %d hydrants by rule, %d driveways, %d mailboxes, %d yard objects)"), *OsdsTileName(X.Data.Id),
+			Stats.Mapped + Stats.Inferred + Drives + Boxes + Yard, Stats.Mapped, Items.Num(), bFile ? *FString::Printf(TEXT("%d from its furniture file"), FileItems) : TEXT("no furniture file"), Items.Num() - FileItems, Crowded, Stats.Inferred, Drives, Boxes, Yard);
 		if (OutStats) *OutStats = Stats;
 	}
 

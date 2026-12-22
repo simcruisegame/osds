@@ -69,6 +69,43 @@ namespace
 		return Out;
 	}
 
+	/**
+	 * Moves a shelter or stair whose middle, a corner or the middle of a side lies in a road as drawn (often wider than the real
+	 * one) out behind the kerb, whole. False when that takes more than RoadPullMaxM: nothing may stand there.
+	 */
+	bool MoveOffRoads(const FOsdsRoadNetwork& Roads, FOsdsOpenOutline& O)
+	{
+		constexpr double ClearM = OsdsRoadSection::GutterM + OsdsRoadSection::CurbBatterM + OsdsRoadSection::CurbTopM;
+		for (int32 Try = 0; Try < 4; ++Try)
+		{
+			TArray<FVector2d> Points = O.Corners();
+			for (int32 i = 0; i < 4; ++i) Points.Add((Points[i] + Points[(i + 1) % 4]) * 0.5);
+			Points.Add(O.C);
+			bool bInRoad = false;
+			double Furthest = 0.0;
+			FVector2d Way = FVector2d::ZeroVector;
+			for (const FVector2d& P : Points)
+			{
+				FOsdsRoadHit Hit;
+				if (!Roads.FindCarriageway(P, Hit)) continue;
+				bInRoad = true;
+				// A junction pad has no sides: the nearest road's.
+				if (!Roads.Ribbons.IsValidIndex(Hit.Ribbon) && !Roads.FindNearest(P, 16.0, Hit)) continue;
+				if (!Roads.Ribbons.IsValidIndex(Hit.Ribbon) || !Roads.Ribbons[Hit.Ribbon].St.IsValidIndex(Hit.Station)) continue;
+				const FVector2d Right = Roads.Ribbons[Hit.Ribbon].St[Hit.Station].R;
+				const double Side = FVector2d::DotProduct(O.C - P, Right) + Hit.Lateral >= 0.0 ? 1.0 : -1.0;
+				const double Depth = Hit.HalfW + ClearM - Side * Hit.Lateral;
+				if (Depth > Furthest) { Furthest = Depth; Way = Right * (Side * Depth); }
+			}
+			if (!bInRoad) return true;
+			O.MovedM += Way;
+			O.C += Way;
+			O.Entry += Way;
+			if (Furthest <= 0.0 || O.MovedM.Size() > OsdsTileDetail::RoadPullMaxM) return false;
+		}
+		return false;
+	}
+
 	FVector Cm3(const FVector2d& P, double Z) { return FVector(P.X * 100.0, P.Y * 100.0, Z * 100.0); }
 	FIntPoint BuildingCell(const FVector2d& PointM)
 	{
@@ -723,6 +760,46 @@ namespace OsdsTileDetail
 			if (!Box.ExpandBy(1.5 / Side).IsInside(U)) continue;
 			if (PointInRing(Row.Ring, U)) return true;
 		}
+		return false;
+	}
+
+	namespace
+	{
+		FIntPoint WallCell(const FVector2d& P) { return FIntPoint(FMath::FloorToInt(P.X / 16.0), FMath::FloorToInt(P.Y / 16.0)); }
+	}
+
+	FStandingWalls::FStandingWalls(const FContext& X)
+	{
+		TBitArray<> Open(false, X.Data.Buildings.Num());
+		for (const FOsdsOpenOutline& O : X.B.OpenOutlines)
+		{
+			if (Open.IsValidIndex(O.Building)) Open[O.Building] = true;
+			if (!O.Kind.IsNone()) Add(O.Corners());
+		}
+		for (int32 b = 0; b < X.Data.Buildings.Num(); ++b)
+		{
+			if (Open[b] || X.Data.Buildings[b].Ring.Num() < 3) continue;
+			TArray<FVector2d> Ring = X.Data.Buildings[b].Ring;
+			for (FVector2d& P : Ring) P *= X.Side;
+			Add(MoveTemp(Ring));
+		}
+	}
+
+	void FStandingWalls::Add(TArray<FVector2d>&& RingM)
+	{
+		const FBox2d Box(RingM);
+		const int32 Index = Rings.Add(MoveTemp(RingM));
+		Boxes.Add(Box);
+		const FIntPoint First = WallCell(Box.Min), Last = WallCell(Box.Max);
+		for (int32 Y = First.Y; Y <= Last.Y; ++Y)
+		for (int32 Xc = First.X; Xc <= Last.X; ++Xc) Cells.FindOrAdd(FIntPoint(Xc, Y)).Add(Index);
+	}
+
+	bool FStandingWalls::Contains(const FVector2d& P) const
+	{
+		const TArray<int32>* Near = Cells.Find(WallCell(P));
+		if (!Near) return false;
+		for (const int32 Index : *Near) if (Boxes[Index].IsInside(P) && PointInRing(Rings[Index], P)) return true;
 		return false;
 	}
 
@@ -1500,6 +1577,22 @@ namespace OsdsTileDetail
 						if (o != b && !Annex[o] && Rings[o].Num() >= 3 && Data.Buildings[o].MinHeightM <= 0.5) bFree = !RingsTouch(Rings[b], Rings[o], FreeM);
 					}
 					if (!bFree) continue;
+				}
+				else
+				{
+					// The least that is drawn (OsdsStreetFurniture), so every check sees its real size.
+					Out.LengthM = FMath::Max(Out.LengthM, Out.Kind == TEXT("shelter") ? 1.2 : 1.5);
+					Out.WidthM = FMath::Max(Out.WidthM, 1.0);
+					// Buildings in a road or on a race track are dropped below; these never get there.
+					const FOsdsOpenOutline Mapped = Out;
+					bool bStands = MoveOffRoads(Roads, Out);
+					const TArray<FVector2d> Corners = Out.Corners();
+					bStands = bStands && TrackEdgeDistance(Roads, Corners) >= TrackClearM;
+					for (int32 o = 0; bStands && !Out.MovedM.IsZero() && o < Rings.Num(); ++o)
+					{
+						if (o != b && Rings[o].Num() >= 3 && Data.Buildings[o].MinHeightM <= 0.5) bStands = !RingsTouch(Corners, Rings[o], 0.0);
+					}
+					if (!bStands) { Out = Mapped; Out.Kind = NAME_None; }
 				}
 				X.B.OpenOutlines.Add(Out);
 				Open[b] = true;

@@ -16,6 +16,7 @@
 #include "World/OsdsTileDetail.h"
 #include "World/OsdsTrackDetail.h"
 #include "HAL/IConsoleManager.h"
+#include "HAL/PlatformTime.h"
 
 namespace
 {
@@ -137,6 +138,8 @@ namespace
 	struct FBuilder
 	{
 		const OsdsTileDetail::FContext& X;
+		/** What stands, without the outlines left out (#271): those are open ground. */
+		const OsdsTileDetail::FStandingWalls Walls;
 		FString Band;
 		FString Season;
 		FOsdsFactSet Facts;
@@ -155,7 +158,7 @@ namespace
 		/** Shops, restaurants and hotels of the tile, tile m. */
 		TArray<FVector2d> Trade;
 
-		explicit FBuilder(const OsdsTileDetail::FContext& InX) : X(InX) {}
+		explicit FBuilder(const OsdsTileDetail::FContext& InX) : X(InX), Walls(InX) {}
 
 		bool Room() const { return X.B.PropInstances.Num() < 60000 && Counts.Pieces < MaxPiecesPerTile; }
 
@@ -179,11 +182,11 @@ namespace
 			FOsdsRoadHit Hit;
 			if (X.B.Roads.FindCarriageway(P, Hit, INDEX_NONE, R + 0.3)) return false; // never in the roadway
 			if (X.IsWater && X.IsWater(P)) return false;
-			if (OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, P)) return false;
+			if (Walls.Contains(P)) return false;
 			for (int32 k = 0; k < 4; ++k)
 			{
 				const double A = UE_DOUBLE_HALF_PI * k;
-				if (OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, P + FVector2d(FMath::Cos(A), FMath::Sin(A)) * R)) return false;
+				if (Walls.Contains(P + FVector2d(FMath::Cos(A), FMath::Sin(A)) * R)) return false;
 			}
 			return Taken.Free(P, R);
 		}
@@ -226,7 +229,7 @@ namespace
 			if (X.B.Venue.IsValid() && OsdsTrackVenue::RacingEdgeM(X.B.Roads, P, TrackClearM + 1.0) < TrackClearM) return false;
 			for (const FVector2d& Q : { P, P + Along * Half, P - Along * Half, P + Out * HalfDepth, P - Out * HalfDepth })
 			{
-				if (!X.B.Roads.CanStandAt(Q, 0.3) || OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, Q)) return false;
+				if (!X.B.Roads.CanStandAt(Q, 0.3) || Walls.Contains(Q)) return false;
 			}
 			return Taken.Free(P, Half);
 		}
@@ -256,7 +259,7 @@ namespace
 				const FVector2d P = At.C + At.R * (Sgn * (Face + L));
 				if (P.X < 0.0 || P.Y < 0.0 || P.X > X.Side || P.Y > X.Side) break;
 				if (L > Drawn && !IsPaved(P)) break;
-				if (OsdsTileDetail::IsInsideBuilding(X.Data, X.Side, P)) break;
+				if (Walls.Contains(P)) break;
 				FOsdsRoadHit Hit;
 				if (X.B.Roads.FindCarriageway(P, Hit, Ribbon, 0.3)) break;
 				Open = L;
@@ -360,6 +363,7 @@ namespace
 		void Walks()
 		{
 			if (!X.Cells) return;
+			const double Started = FPlatformTime::Seconds();
 			for (const FOsdsCellContext& Cell : X.Cells->Cells)
 			{
 				if (!X.B.Roads.Ribbons.IsValidIndex(Cell.Ribbon)) continue;
@@ -423,6 +427,7 @@ namespace
 				}
 			}
 			Counts.WalkWidths.Sort();
+			Counts.WalksMs = (FPlatformTime::Seconds() - Started) * 1000.0;
 		}
 
 		/** One group of a kind round a spot: ClusterMin..Max pieces within ClusterRM, each checked. */
@@ -880,8 +885,8 @@ OsdsAssetDressing::FCounts OsdsAssetDressing::Build(const OsdsTileDetail::FConte
 		};
 		TMap<FString, int32> Before;
 		for (const FOsdsStreetPiece& Q : X.B.StreetPieces) if (Q.bMapped || Q.Kind == TEXT("fire_hydrant")) Before.FindOrAdd(Q.Kind.ToString())++;
-		UE_LOG(LogTemp, Display, TEXT("OSDS tile %d,%d: streets: %d upright pieces by rule; by kind: %s; from the map and hydrants: %s; open walk %.1f m in the middle, %.1f-%.1f m, %d cell sides; given up: %s"),
-			X.Data.Id.X, X.Data.Id.Y, Out.Upright, *List(Out.ByKind), *List(Before), Out.WalkWidths[Out.WalkWidths.Num() / 2], Out.WalkWidths[0], Out.WalkWidths.Last(), Out.WalkWidths.Num(), *List(Out.Refused));
+		UE_LOG(LogTemp, Display, TEXT("OSDS tile %d,%d: streets: %d upright pieces by rule; by kind: %s; from the map and hydrants: %s; open walk %.1f m in the middle, %.1f-%.1f m, %d cell sides; given up: %s; %.1f ms"),
+			X.Data.Id.X, X.Data.Id.Y, Out.Upright, *List(Out.ByKind), *List(Before), Out.WalkWidths[Out.WalkWidths.Num() / 2], Out.WalkWidths[0], Out.WalkWidths.Last(), Out.WalkWidths.Num(), *List(Out.Refused), Out.WalksMs);
 	}
 	return Out;
 }

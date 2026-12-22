@@ -38,6 +38,8 @@ namespace OsdsAssetDressing
 		TMap<FString, int32> Refused;
 		/** The open ground from the kerb face to the wall or the end of the paving, m, at each kerbed cell side (sorted). */
 		TArray<double> WalkWidths;
+		/** Worker time the sidewalks took, ms. */
+		double WalksMs = 0.0;
 	};
 
 	/**

@@ -251,6 +251,22 @@ namespace OsdsTileDetail
 
 	/** True when a point (tile metres) lies inside any building footprint of the tile. */
 	OSDS_API bool IsInsideBuilding(const FOsdsTileData& Data, double Side, const FVector2d& P);
+
+	/**
+	 * IsInsideBuilding for what really stands once BuildBuildings has run, by cell for many questions: the footprints without
+	 * the rows in FOsdsTileBuild::OpenOutlines, and the shelters and stairs of those where they are drawn.
+	 */
+	class FStandingWalls
+	{
+	public:
+		explicit FStandingWalls(const FContext& Context);
+		bool Contains(const FVector2d& P) const;
+	private:
+		void Add(TArray<FVector2d>&& RingM);
+		TArray<TArray<FVector2d>> Rings;
+		TArray<FBox2d> Boxes;
+		TMap<FIntPoint, TArray<int32>> Cells;
+	};
 	/** Whether a named place's kind (FOsdsPoi::Kind) is a shop, a restaurant, a hotel: what makes a street a shopping street. */
 	OSDS_API bool IsTradePlace(const FString& Kind);
 }
