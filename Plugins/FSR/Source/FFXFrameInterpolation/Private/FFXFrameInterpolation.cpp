@@ -260,9 +260,7 @@ void FFXFrameInterpolation::OnViewportCreatedHandler_SetCustomPresent()
 	if (GEngine && GEngine->GameViewport)
 	{
 		FViewportRHIRef ViewportRHI = GetRHIViewport(GEngine->GameViewport->Viewport);
-#if UE_VERSION_AT_LEAST(5, 8, 0)
-		check(ViewportRHI.IsValid());
-#else
+#if UE_VERSION_OLDER_THAN(5, 8, 0)
 		if (!ViewportRHI.IsValid())
 #endif
 		{
@@ -1253,7 +1251,8 @@ FViewportRHIRef FFXFrameInterpolation::GetRHIViewport(SWindow& SlateWindow)
 #else
 	FRHIViewport* ViewportRHI = *static_cast<FRHIViewport**>(FSlateApplication::Get().GetRenderer()->GetViewportResource(SlateWindow));
 #endif
-	check(ViewportRHI);
+	// OSDS change: a window can have no swap chain (off-screen rendering). The callers take null, so skip it, do not stop.
+	if (!ViewportRHI) return nullptr;
 
 	SlateWindowMap.Add(&SlateWindow, ViewportRHI);
 	SlateWindow.GetOnWindowClosedEvent().AddRaw(this, &FFXFrameInterpolation::OnSlateWindowClosed);

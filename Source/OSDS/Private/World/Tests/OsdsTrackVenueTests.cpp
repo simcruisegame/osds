@@ -473,7 +473,7 @@ bool FOsdsOvalShelfBuiltTest::RunTest(const FString&)
 				if (FMath::Min(FMath::Min(Q.X, Side - Q.X), FMath::Min(Q.Y, Side - Q.Y)) < 1.2 * Cell) continue; // by a corner
 				const double Inside = B->TerrainHeightAt(Q);
 				M.FrontNotch = FMath::Max(M.FrontNotch, FMath::Abs(Inside - B->TerrainHeightAt(P)));
-				M.StandStep = FMath::Max(M.StandStep, FMath::Abs(Inside - Base));
+				M.StandStep = FMath::Max(M.StandStep, FMath::Abs(OsdsTrackVenue::StandBaseM(*B, Q) - Base)); // where the stand itself stands
 				++M.Front;
 			}
 		}

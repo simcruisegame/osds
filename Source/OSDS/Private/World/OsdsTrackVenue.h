@@ -122,7 +122,7 @@ namespace OsdsTrackVenue
 	/** Metres from a point to the nearest racing surface's edge (pit lanes are not racing surfaces), up to ReachM. */
 	OSDS_API double RacingEdgeM(const FOsdsRoadNetwork& Roads, const FVector2d& P, double ReachM = 60.0);
 
-	/** The height a swept stand's section stands on at its front P (tile metres): the ground, but at a tile's edge never the dip there. */
+	/** The height a swept stand's section stands on at its front P (tile metres): the ground, but never under the oval's run-off. */
 	OSDS_API double StandBaseM(const FOsdsTileBuild& B, const FVector2d& P);
 
 	/** The stretches of a track ribbon where a run-off belongs beside it without map data: the outside of corners (estimate). */

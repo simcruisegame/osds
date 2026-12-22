@@ -810,7 +810,6 @@ namespace OsdsTileBuilder
 		const int32 N = B.TerrainN, Stride = N + 1;
 		if (N <= 0 || B.NaturalHeights.Num() != Stride * Stride) return false;
 		const double Side = B.TileSizeM, Cell = Side / N;
-		if (FMath::Min(FMath::Min(P.X, Side - P.X), FMath::Min(P.Y, Side - P.Y)) >= Cell) return false;
 		double EdgeZ = 0.0, Past = 0.0, Half = 0.0;
 		if (!B.Roads.OvalTopEdgeAt(P, EdgeZ, Past, Half)) return false;
 		const double Gx = FMath::Clamp(P.X / Cell, 0.0, static_cast<double>(N)), Gy = FMath::Clamp(P.Y / Cell, 0.0, static_cast<double>(N));

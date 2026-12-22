@@ -594,7 +594,8 @@ namespace OsdsTrackVenue
 	double StandBaseM(const FOsdsTileBuild& B, const FVector2d& P)
 	{
 		// The ground on a tile's edge is the source ground, metres under an oval's run-off fill a cell further in: taken
-		// from it, the whole section (rows, fascia, roof) dived at each Seam. Only ever higher than the ground.
+		// from it, the whole section (rows, fascia, roof) dived at each Seam. A tile whose racing ribbon is clipped away has
+		// no fill further in either (Dover, 9 m), so the rule holds for the whole stand. Only ever higher than the ground.
 		const FVector2d In(FMath::Clamp(P.X, 0.0, B.TileSizeM), FMath::Clamp(P.Y, 0.0, B.TileSizeM));
 		const double Z = B.TerrainHeightAt(In);
 		double RunOffZ = 0.0;
