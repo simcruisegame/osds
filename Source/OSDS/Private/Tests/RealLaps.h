@@ -16,9 +16,11 @@ struct FOsdsRealLap
 	const TCHAR* Track;
 	const TCHAR* Car;
 	double RealS;
-	/** How far the plan may be from it (a share). 0.10 is the goal (issue #282). */
-	double PlanWithin;
+	/** How far the plan and the driven lap may be from it (a share): the goal of issue #282, 0.10 for every car. */
+	double Within;
 	const TCHAR* Source;
+	/** A goal not met yet, and known: the plan's miss is a warning up to this share, an error past it. 0: none. */
+	double KnownMiss = 0.0;
 };
 
 inline const TArray<FOsdsRealLap>& OsdsRealLaps()
@@ -32,9 +34,9 @@ inline const TArray<FOsdsRealLap>& OsdsRealLaps()
 		{ TEXT("bristol"), TEXT("stockcar"), 14.9, 0.10, TEXT("128.709 mph, 2003 pole (nascar.com), before the track was rebuilt") },
 		{ TEXT("cota"), TEXT("nextgenstock"), 130.76, 0.10, TEXT("2:10.76, 2023 qualifying (oversteer48.com, secondary)") },
 		{ TEXT("cota"), TEXT("ovalcar"), 105.45, 0.10, TEXT("1:45.45, 2019 qualifying (oversteer48.com, secondary); the real car had road-course wings") },
-		// The goal is not met here (about 12 % over): the mapped course is 13 m wide everywhere and its hairpins bend at 20 m,
-		// the real car opens its rear wing on the straights, and ours has no such wing. The limit only holds what is reached.
-		{ TEXT("cota"), TEXT("formulacar"), 92.330, 0.15, TEXT("1:32.330, 2024 pole (formula1.com)") },
+		// The goal is NOT met here (the plan about 12 % over), and #282 stays open for it: the mapped course is 13 m wide
+		// everywhere and its hairpins bend at 20 m, the real car opens its rear wing on the straights, and ours has no such wing.
+		{ TEXT("cota"), TEXT("formulacar"), 92.330, 0.10, TEXT("1:32.330, 2024 pole (formula1.com)"), 0.15 },
 		{ TEXT("watkinsglen"), TEXT("prototype"), 95.878, 0.10, TEXT("1:35.878, 2025 LMP2 pole (nbcsports.com)") },
 		{ TEXT("roadamerica"), TEXT("prototype"), 113.621, 0.10, TEXT("1:53.621, 2023 LMP2 pole (imsa.com)") },
 	};

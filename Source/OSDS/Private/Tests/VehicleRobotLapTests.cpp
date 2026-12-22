@@ -325,10 +325,11 @@ bool FOsdsRobotLapTest::RunTest(const FString& Parameters)
 	if (!TestTrue(TEXT("a clean timed lap"), Clean > 0)) return false;
 	const double Off = Best / Real->RealS - 1.0;
 	AddInfo(FString::Printf(TEXT("ROBOTLAP %s %s: best clean lap %.3f s, %+.1f %% on the published one, %+.1f %% on the plan; the clean laps within %.2f %%; the goal of 10 %% is %s"),
-		*TrackId, *CarId, Best, 100.0 * Off, 100.0 * (Best / PlanS - 1.0), 100.0 * (Slowest / Best - 1.0), FMath::Abs(Off) <= 0.10 ? TEXT("met") : TEXT("NOT met")));
-	// The driver keeps a margin under the plan (its skill's share), so a plan's known miss may be 5 % more in the car.
-	const double Within = Real->PlanWithin > 0.10 ? Real->PlanWithin + 0.05 : 0.10;
-	TestTrue(FString::Printf(TEXT("within %.0f %% of the published lap (%+.1f %%)"), 100.0 * Within, 100.0 * Off), Off <= Within);
+		*TrackId, *CarId, Best, 100.0 * Off, 100.0 * (Best / PlanS - 1.0), 100.0 * (Slowest / Best - 1.0), FMath::Abs(Off) <= Real->Within ? TEXT("met") : TEXT("NOT met")));
+	// A known miss is a warning, not a pass. The driver keeps a margin under the plan (its skill's share): 5 % more in the car.
+	const FString Goal = FString::Printf(TEXT("within %.0f %% of the published lap (%+.1f %%)"), 100.0 * Real->Within, 100.0 * Off);
+	if (Off > Real->Within && Real->KnownMiss > 0.0 && Off <= Real->KnownMiss + 0.05) AddWarning(FString::Printf(TEXT("GOAL NOT MET (#282, known): %s %s %s"), *TrackId, *CarId, *Goal));
+	else TestTrue(Goal, Off <= Real->Within);
 	// Faster than the real car and its driver: something holds too well.
 	TestTrue(FString::Printf(TEXT("not over 2 %% quicker than the published lap (%+.1f %%)"), 100.0 * Off), Off >= -0.02);
 	TestTrue(TEXT("the clean laps repeat within 1 %"), Slowest / Best < 1.01);

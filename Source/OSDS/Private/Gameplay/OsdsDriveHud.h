@@ -56,6 +56,12 @@ public:
 	static const TCHAR* TyreStateWord(double Grip, double TreadC, double BestC);
 	/** The racing line's band for the braking a point asks for, as a share of the car's brakes: 0 go, 1 ease off, 2 brake. */
 	static int32 TrackLineBand(double Need) { return Need >= 0.75 ? 2 : Need >= 0.35 ? 1 : 0; }
+	/** That braking: the share of the road left (m) this car needs to slow from its speed to the plan's there, with its own
+	 *  brakes and downforce at each speed on the way down, as the plan has it. */
+	static double TrackLineNeed(const FOsdsLineCar& Car, double SpeedMps, double PlanMps, double RoadM)
+	{
+		return SpeedMps > PlanMps ? Car.StopDistance(SpeedMps, PlanMps) / FMath::Max(RoadM, 1.0) : 0.0;
+	}
 	/**
 	 * Is the line's quad that starts at this line point drawn? The brake band is dashed (every other 4 m
 	 * step, fixed on the road) and the ease-off band has one gap in four, so the three bands differ by

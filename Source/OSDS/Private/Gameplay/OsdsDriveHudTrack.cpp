@@ -270,7 +270,6 @@ void FOsdsDriveHud::DrawTrackLine(AOsdsHUD& Hud, bool bVisible)
 	}
 
 	const double V = FMath::Max(TrackLineSpeedMps, 0.0);
-	const double BrakeA = FMath::Max(TrackLineCar.BrakeG, 0.3) * 9.80665;
 	const int32 Count = FMath::CeilToInt(LineAheadM / FOsdsRacingLine::StepM) + 2;
 	// The points drawn: the strip's two edges and the band (0 go, 1 ease off, 2 brake).
 	TArray<FVector> Left, Right, Ups;
@@ -283,10 +282,9 @@ void FOsdsDriveHud::DrawTrackLine(AOsdsHUD& Hud, bool bVisible)
 		if (D > LineAheadM) break;
 		const FVector& A = TrackLineCm[i];
 		if (A.Z == TNumericLimits<double>::Lowest()) break;  // no ground traced yet: the strip ends here
-		// The braking this point asks for at the car's speed: v^2 - v_plan^2 over twice the distance to it, as a
-		// share of the car's brakes. Red from three quarters (brake now), amber from a third (ease off).
-		const double Vp = TrackLine.Speed[i];
-		const double Need = V > Vp ? (V * V - Vp * Vp) / (2.0 * FMath::Max(D, 1.0)) / BrakeA : 0.0;
+		// The braking this point asks for at the car's speed, as a share of what the car can do. Red from three
+		// quarters (brake now), amber from a third (ease off).
+		const double Need = TrackLineNeed(TrackLineCar, V, TrackLine.Speed[i], D);
 		// Across the road under the point (on a banked turn the strip lies on the banking), a little over the
 		// surface (clear of its bumps; higher further away, for the depth buffer's precision); narrowing over the
 		// last 30 m so it does not stop in a hard edge.

@@ -59,6 +59,9 @@ struct OSDS_API FOsdsLineCar
 	double StopHold(double V, double NormalMps2) const;
 	/** The most the driven tyres push, straight (m/s^2). */
 	double GoHold(double V, double NormalMps2) const;
+	/** The road it needs to slow from one speed to another (m), straight on a flat road: its own brakes at each speed on the
+	 *  way down (they hold more with downforce), the air and the rolling. */
+	double StopDistance(double FromMps, double ToMps) const;
 
 	/** The same car on a wet track: grip and brakes less the asphalt's wet loss (0.3, as AOsdsWorldTile gives the tyres) times WetShare 0..1. */
 	FOsdsLineCar InRain(double WetShare) const
@@ -165,6 +168,9 @@ struct OSDS_API FOsdsRacingLine
 
 	/** The same for a car, with its downforce: no more than MaxMps. */
 	double GripLimitSpeed(const FOsdsLineCar& Car, int32 I, double MaxMps) const;
+	/** The fastest a car holds another curve (1/m, + left) on the road at point I, as a path beside the line bends; no more
+	 *  than MaxMps. DownforceShare: what another car's wake leaves of its downforce. */
+	double CurveSpeed(const FOsdsLineCar& Car, int32 I, double Curve, double MaxMps, double DownforceShare = 1.0) const;
 
 	/** The speed plan alone, for the current Line (Kappa set): used by Build and by a race car's own skill. */
 	void PlanSpeed(const FOsdsLineCar& Car, TArray<double>& OutSpeed) const;

@@ -349,6 +349,21 @@ double FOsdsLineCar::GoHold(double V, double NormalMps2) const
 	return Grip.IsValid() ? Mu * G * FOsdsLineGrip::At(Grip->Go, V, NormalMps2 / G) : Mu * NormalMps2;
 }
 
+double FOsdsLineCar::StopDistance(double FromMps, double ToMps) const
+{
+	const double To = FMath::Max(ToMps, 0.0);
+	if (FromMps <= To) return 0.0;
+	constexpr int32 Steps = 8;
+	const double Dv = (FromMps - To) / Steps;
+	double D = 0.0;
+	for (int32 k = 0; k < Steps; ++k)
+	{
+		const double V = To + (k + 0.5) * Dv;
+		D += V * Dv / (StopHold(V, G) + 0.5 * AirDensity * DragAreaM2 * V * V / FMath::Max(MassKg, 1.0) + RollingCoeff * G);
+	}
+	return D;
+}
+
 bool FOsdsLineSurface::ForTrack(const FOsdsTrack& Track, FOsdsLineSurface& Out)
 {
 	Out = FOsdsLineSurface();
@@ -366,7 +381,7 @@ bool FOsdsLineSurface::ForTrack(const FOsdsTrack& Track, FOsdsLineSurface& Out)
 		for (int32 i = 1; i < Course->P.Num(); ++i) Course->S.Add(Course->S.Last() + FVector2d::Distance(Course->P[i - 1], Course->P[i]));
 		if (Course->S.Last() < 100.0) return false;
 		const double Scale = Track.CourseProfileLengthM > 1.0 ? Track.CourseProfileLengthM / Course->S.Last() : 1.0;
-		for (double& At : Course->S) At *= Scale;
+		for (double& Along : Course->S) Along *= Scale;
 		Course->Rise = Track.CourseRiseRightDeg;
 		Course->StepM = Track.CourseProfileStepM;
 		Out.At = [Course](const FVector2d& PointM, const FVector2d& LeftDir, double& OutBankRad, double& OutHeightM)
@@ -473,6 +488,25 @@ double FOsdsRacingLine::GripLimitSpeed(const FOsdsLineCar& Car, int32 I, double 
 	if (Holds(MaxMps)) return MaxMps;
 	double Lo = 1.0, Hi = MaxMps;
 	for (int32 Round = 0; Round < 18; ++Round)
+	{
+		const double Mid = 0.5 * (Lo + Hi);
+		(Holds(Mid) ? Lo : Hi) = Mid;
+	}
+	return Lo;
+}
+
+double FOsdsRacingLine::CurveSpeed(const FOsdsLineCar& Car, int32 I, double Curve, double MaxMps, double DownforceShare) const
+{
+	const double B = BankRad.IsValidIndex(I) ? BankRad[I] : 0.0, Gn = G * FMath::Cos(GradeRad.IsValidIndex(I) ? GradeRad[I] : 0.0);
+	const double Turn = Curve >= 0.0 ? 1.0 : -1.0, Air = FMath::Sqrt(FMath::Clamp(DownforceShare, 0.0, 1.0));
+	auto Holds = [&](double V)
+	{
+		const double Normal = FMath::Max(Gn * FMath::Cos(B) + V * V * Curve * FMath::Sin(B), 0.0);
+		return Turn * (V * V * Curve * FMath::Cos(B) - Gn * FMath::Sin(B)) <= Car.SideHold(V * Air, Normal);
+	};
+	if (MaxMps <= 1.0 || Holds(MaxMps)) return MaxMps;
+	double Lo = 1.0, Hi = MaxMps;
+	for (int32 Round = 0; Round < 10; ++Round) // to 0.1 m/s
 	{
 		const double Mid = 0.5 * (Lo + Hi);
 		(Holds(Mid) ? Lo : Hi) = Mid;
