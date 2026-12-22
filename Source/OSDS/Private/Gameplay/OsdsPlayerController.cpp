@@ -4,6 +4,7 @@
 
 #include "AudioDevice.h"
 #include "Gameplay/OsdsMenuScene.h"
+#include "Gameplay/OsdsLapBook.h"
 #include "Gameplay/OsdsLogbook.h"
 #include "Gameplay/OsdsRaceSubsystem.h"
 #include "World/OsdsTracks.h"
@@ -110,6 +111,7 @@ void AOsdsPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	StopRumble();
 	UpdateLogbook();
 	FOsdsLogbook::Get().Flush();
+	FOsdsLapBook::Flush();
 	if (InputTape)
 	{
 		InputTape->End();

@@ -77,7 +77,7 @@ void FOsdsDriveHud::SetTrackHelpers(int32 Level, bool bRemember)
 void FOsdsDriveHud::UpdateTrackLine(AOsdsHUD& Hud)
 {
 	TrackLineAt = INDEX_NONE;
-	if (GetTrackHelpers() == 0 || !LapTimer.HasGate() || LapCarId.IsEmpty()) return;
+	if (GetTrackHelpers() == 0 || !LapTimer.HasTrackGate() || LapCarId.IsEmpty()) return;
 	UWorld* World = Hud.GetWorld();
 	const AOsdsGameMode* Mode = World ? World->GetAuthGameMode<AOsdsGameMode>() : nullptr;
 	const AOsdsWorldStreamer* Stream = Mode ? Mode->GetStreamer() : nullptr;

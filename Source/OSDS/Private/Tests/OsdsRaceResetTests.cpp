@@ -165,6 +165,11 @@ bool FOsdsRaceResetBeforeCautionTest::RunTest(const FString& Parameters)
 	WaitS = 2.0;
 	TestFalse(TEXT("driving again: not due"), FOsdsSafeReset::IsRaceCarDue(0.0, 0.0, false, WaitS));
 	TestEqual(TEXT("and the next wait starts from nothing"), WaitS, 0.0);
+	// The race robot's count: a wreck standing past the edge is due as "off" first, and is still a stuck car.
+	const double WreckS = FOsdsSafeReset::OffDueS + 0.1;
+	TestTrue(TEXT("a wreck past the edge is due"), FOsdsSafeReset::IsRaceCarDue(WreckS, WreckS, false, WaitS));
+	TestTrue(TEXT("and counts as stuck"), FOsdsSafeReset::WasStuck(WreckS));
+	TestFalse(TEXT("a car still driving off the track counts as off"), FOsdsSafeReset::WasStuck(0.0));
 	return true;
 }
 

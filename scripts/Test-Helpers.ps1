@@ -576,6 +576,28 @@ foreach ($Car in $Cars.PSObject.Properties) {
     Assert-That (@($ModelCredits | Where-Object { $_.Contains("`"$Title`"") }).Count -gt 0) "the credit of $($Car.Name) is in licenses\Traffic models.txt"
 }
 
+# The race robot's judge (race-robot.ps1 -Log): good races pass, each known fault fails with its reason.
+$RobotLog = Join-Path ([IO.Path]::GetTempPath()) "osds-race-robot-$PID.log"
+function Invoke-RobotJudge([string[]]$Lines) {
+    $Lines | Set-Content -Encoding utf8 $RobotLog
+    $script:RobotSaid = (& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'race-robot.ps1') -Races 2 -Log $RobotLog) -join "`n"
+    return $LASTEXITCODE
+}
+$RobotRace = 'LogOsdsRaceRobot: Display: RACEROBOT race {0} of 2: end=flag minutes=9.61 green=8.70 cars=12 finishers=12 stuck=0 off=1 laps=32 p95ms=28.1'
+$One = $RobotRace -f 1
+$Two = $RobotRace -f 2
+try {
+    Assert-That ((Invoke-RobotJudge @($One, $Two)) -eq 0 -and $RobotSaid -match '2 of 2 passed') 'race robot: two good races pass'
+    foreach ($Fault in @(@('end=flag', 'end=timeout', 'timeout'), @('minutes=9.61', 'minutes=8.50', '8.50 min'), @('minutes=9.61', 'minutes=12.40', '12.40 min'),
+            @('finishers=12', 'finishers=11', '11 of 12 cars finished'), @('stuck=0', 'stuck=1', '1 stuck car'), @('p95ms=28.1', 'p95ms=35.0', '35.0 ms'))) {
+        $Code = Invoke-RobotJudge @($One, $Two.Replace($Fault[0], $Fault[1]))
+        Assert-That ($Code -eq 1 -and $RobotSaid -match ('ERROR race 2: .*' + [regex]::Escape($Fault[2]))) "race robot: $($Fault[1]) fails"
+    }
+    Assert-That ((Invoke-RobotJudge @($One, 'RACEROBOT done: 1 of 2 races, the next race did not start: no track')) -eq 1 -and $RobotSaid -match 'ERROR 1 of 2 races ran.*did not start') 'race robot: a missing race fails with the reason'
+    Assert-That ((Invoke-RobotJudge @('nothing')) -eq 2) 'race robot: a log with no race is no result'
+}
+finally { Remove-Item $RobotLog -Force -ErrorAction SilentlyContinue }
+
 if ($Failed -gt 0) { Write-Host "$Failed helper test(s) failed."; exit 1 }
 Write-Host 'Script helper tests passed.'
 exit 0

@@ -7,6 +7,7 @@ The game opens on the start screen. Choose a row with the arrow keys or the D-pa
 | Row | What it does |
 |---|---|
 | Drive, or Continue | Starts on a road somewhere, or where you left off |
+| Ten-minute race | You and 11 others in stock cars, 32 laps at Bristol, no stages. Your own car, laps and field stay saved; the drivers are at the level you chose |
 | Free drive | Pick any US place and drive there |
 | Race tracks | 22 ovals and 14 road courses |
 | Road trip | Drive to a town you pick, or a surprise town 15 to 60 km away by road. A card at the end shows the distance, time and average speed |
@@ -265,7 +266,8 @@ Camber, rear toe and caster appear only where the real car has the adjustment (`
 | `osds.Hud.Units` | 1 = km/h, 0 = mph |
 | `osds.Gearbox.AutoClutch` | Automatic clutch in manual mode |
 | `osds.Assists.StabilityControl` | Stability control on / off |
-| `osds.Hud.LapTimer` | Lap timer at race tracks on / off |
+| `osds.Hud.LapTimer` | Lap timer at race tracks and on famous roads on / off |
+| `osds.Lap.Roads` | Best time and ghost on the four famous roads: 1 on (default), 0 race tracks only |
 | `osds.Lap.Helpers` | Turn helpers at a race track: 0 none (default), 1 the next-corner card, 2 the card and the racing line (remembered as `track_helpers`) |
 | `osds.Race.Cars` | Race cars against you (0-11, default 5; 0 a lap alone) |
 | `osds.Race.Bot` | 1: an Ace driver drives your car in the race (test drives at race pace) |

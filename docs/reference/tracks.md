@@ -23,6 +23,7 @@ Everything that says where a track is comes from OpenStreetMap, live, like every
 ## Using it
 
 - Pad: Menu, then **Race tracks** (the flag), then **Oval tracks** or **Road courses**, then the track. B goes back.
+- Best laps are kept on this PC in `laps.json`, each with the version of the car physics it was driven on (`OsdsCarPhysics::Version` in `Source/OSDS/Public/Vehicle/OsdsPhysicsVersion.h`, raised by hand when a change moves lap times by more than 0.5 % (estimate)). Laps from another version, or from a file made before laps carried one, stay in **Best laps** marked older: they give no ghost, no medal and no gap. A lap with any part of it in a race never becomes a best lap.
 - Command line: `-OsdsTrack=<id>` starts at a track (`-OsdsTrack=daytona`); the ids are in `data/tracks/tracks.json`.
 - Tests: `OSDS.World.Tracks.Data`, `OSDS.World.Tracks.Banking` (offline) and `OSDS.Network.Tracks.StartResolves` (needs the map helper and the network: every track's start resolves to its racing surface, within 60 m of the line, facing the racing direction).
 

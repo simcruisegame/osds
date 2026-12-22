@@ -103,6 +103,8 @@ struct FOsdsVehiclePhysicsState
 	/** The body on each step since the game last took them (the lap clock), when asked for. */
 	bool bTracePoses = false;
 	TArray<FOsdsStepPose> PoseTrace;
+	/** The body was put somewhere on this step (a reset): its next pose says so. */
+	bool bMarkReset = false;
 	/** Driven since the game last took it (the logbook). */
 	FOsdsOdometer Driven;
 	bool bActive = false;
@@ -365,6 +367,7 @@ static void StepVehicleOnPhysicsThread(FOsdsVehiclePhysicsState& S, double Delta
 		S.Sim.SetRolling(S.PendingResetSpeedMps);
 		S.PendingResetSpeedMps = 0.0;
 		S.bPendingReset = false;
+		S.bMarkReset = true;
 		S.bHaveLastVelocity = false;
 		S.HeldLeft = 0;
 		S.bHaveExpected = false;
@@ -492,7 +495,9 @@ static void StepVehicleOnPhysicsThread(FOsdsVehiclePhysicsState& S, double Delta
 			Pose.StepS = DeltaTimeS;
 			Pose.PositionM = Now.PositionM;
 			Pose.ForwardSpeedMps = S.Sim.State.ForwardSpeedMps;
+			Pose.bReset = S.bMarkReset;
 		}
+		S.bMarkReset = false;
 	};
 	if (S.HeldLeft > 0)
 	{

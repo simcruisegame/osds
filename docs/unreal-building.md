@@ -313,6 +313,7 @@ Options:
 | `-OsdsRace=3` | A race at the track (level 1 Rookie to 5 Ace) once the car stands on loaded ground for 3 s |
 | `-OsdsRaceBot` | With `-OsdsRace`: an Ace driver drives the player's car on the racing line, at race pace (track test drives) |
 | `-OsdsRaceCars=N` | Race cars against the player (0-11) |
+| `-OsdsRaceRepeat=N` `-OsdsQuickRace=bristol-ten` | The race robot (`scripts/race-robot.ps1`, with `-OsdsRaceBot`): runs a race of `data/racing/quick.json` N times in a row from the start screen's own call, writes one `RACEROBOT` line for each (minutes, cars, finishers, stuck, off, frame time) and quits |
 | `-OsdsStartBoxAt=N` | Test drives: the track's start box N metres past the line (negative: behind it) instead of 60 m behind it (`osds.Track.StartBoxAtM`; `osds.Track.StartBox 0` removes the box) |
 | `-OsdsPreflightStopAtM=N` | Review and pre-flight drives: the driver brakes to a stop N metres into the drive and stays there (the start box's test) |
 | `-OsdsTrackMenuPick=race` or `hotlap` | Review and pre-flight drives: 3 s after the track menu first opens, the drive chooses that row itself |

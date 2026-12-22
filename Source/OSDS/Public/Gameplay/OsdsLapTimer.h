@@ -28,6 +28,15 @@ struct OSDS_API FOsdsLapGate
 	double LapLengthM = 0.0;
 	/** The two split lines that cut the lap in three sectors, in racing order (none: no sectors). */
 	TArray<FOsdsLapSplit> Splits;
+
+	/**
+	 * A run along a road from one line to another (a famous road), not a lap: the road from the start line to the finish
+	 * line as (lon, lat). Empty on a race track. The start line is the origin and bearing above.
+	 */
+	TArray<FVector2d> Course;
+	/** A road's finish line. */
+	FOsdsLapSplit Finish;
+	bool IsRoad() const { return Course.Num() >= 2; }
 };
 
 /** How a finished sector compares (the HUD's colours). */
@@ -65,6 +74,8 @@ struct OSDS_API FOsdsLapSample
 	bool bOnTrack = true;
 	/** The car was moved by the game (back on the road, a new place, a car change). */
 	bool bReset = false;
+	/** A race is on: other cars tow it and hold it up, so the lap is never a hot lap. */
+	bool bRace = false;
 };
 
 enum class EOsdsLapEvent : uint8
@@ -95,6 +106,15 @@ enum class EOsdsLapEvent : uint8
  *  8. no gap between two samples was longer than MaxSampleGapS. The samples are the physics steps, so a long
  *     frame is no gap (the steps it held all arrive after it); a gap is steps that were lost: the game took none
  *     for longer than the physics keeps (UOsdsVehicleMovementComponent::PoseTraceCapacity, 5.7 s).
+ *
+ * A lap with any part of it in a race is timed and can be valid, but it is never the best lap, never the
+ * reference (the ghost) and never a best sector (IsLastRace).
+ *
+ * On a road (FOsdsLapGate::IsRoad) a run goes from the start line to the finish line, with the same rules but the
+ * racing surface's. The road driven the other way is never timed, and a run does not count when the car
+ *  9. goes back along the road for more than WrongWayM;
+ * 10. gets further than OffRoadM from the road (a short cut, another road).
+ * Crossing the start line forward again starts a new run.
  */
 class OSDS_API FOsdsLapTimer
 {
@@ -109,6 +129,11 @@ public:
 	static constexpr double StandingStartM = 8.0;  // estimate: a car length and a half
 	/** The lap's trace keeps a point every this many metres driven (a 4 km lap: 2000 points). */
 	static constexpr double TraceStepM = 2.0;
+	/** While the car is slow the trace also keeps a point this often, if the car moved: else a stop on the way would put the ghost up to TraceStepM off. */
+	static constexpr double TraceStepS = 0.1;
+	static constexpr double TraceMoveM = 0.05;
+	static constexpr double WrongWayM = 50.0;  // estimate: room to turn round after a spin
+	static constexpr double OffRoadM = 50.0;   // estimate: the route's line is within some metres of the road, a wide one included
 	/** The delta is shown only while the car is within this of the reference lap's path. */
 	static constexpr double DeltaReachM = 30.0;  // estimate: a wide line through a corner and the run-off
 
@@ -116,6 +141,11 @@ public:
 	void Clear();
 	bool HasGate() const { return bHasGate; }
 	const FOsdsLapGate& GetGate() const { return Gate; }
+	/** The gate is a race track's line, not a road's. */
+	bool HasTrackGate() const { return bHasGate && !Gate.IsRoad(); }
+	bool HasRoadGate() const { return bHasGate && Gate.IsRoad(); }
+	/** How far a place is from the timed road (m). */
+	double RoadDistanceM(double Lon, double Lat) const;
 
 	EOsdsLapEvent Update(const FOsdsLapSample& Sample);
 
@@ -129,6 +159,8 @@ public:
 	double LastLapS() const { return LastS; }
 	bool IsLastValid() const { return bLastValid; }
 	const FString& LastInvalidReason() const { return LastReason; }
+	/** Some of the last lap was in a race: not a hot lap. */
+	bool IsLastRace() const { return bLastRace; }
 	/** Best valid lap, 0 when none. */
 	double BestLapS() const { return BestS; }
 	int32 CompletedLaps() const { return Laps; }
@@ -180,6 +212,12 @@ public:
 
 private:
 	void StartLap(double TimeS, const FVector2d& AtM);
+	/** The lap or run ends on its line: its time, whether it counts, its sectors, the new best. */
+	void FinishLap(double CrossS, const FVector2d& AtM, double LappedM);
+	/** Rules 9 and 10: the car's place along the road. */
+	void FollowRoad(const FVector2d& P);
+	/** The nearest point of course segments First..Last: distance squared; its segment and its place along the road. */
+	double NearestOnCourse(const FVector2d& P, int32 First, int32 Last, int32& OutSeg, double& OutAlongM) const;
 	void Invalidate(const TCHAR* Reason);
 	void FinishSector(int32 Index, double SectorTimeS);
 	void UpdateDelta(const FVector2d& P);
@@ -187,6 +225,8 @@ private:
 	void ComputeReferenceSplits();
 	/** Crossing of a split line between two points: fraction along A-B, or -1. */
 	double CrossSplit(int32 Index, const FVector2d& A, const FVector2d& B) const;
+	/** The same for a line through LineM across LineDir. */
+	double CrossLine(const FVector2d& LineM, const FVector2d& LineDir, const FVector2d& A, const FVector2d& B) const;
 
 	FOsdsLapGate Gate;
 	bool bHasGate = false;
@@ -208,10 +248,12 @@ private:
 	double DistanceM = 0.0;
 	double OffTrackS = 0.0;
 	double ReverseS = 0.0;
+	bool bRaceLap = false;
 	FString InvalidReason;
 
 	double LastS = 0.0;
 	bool bLastValid = false;
+	bool bLastRace = false;
 	FString LastReason;
 	double BestS = 0.0;
 	int32 Laps = 0;
@@ -226,6 +268,13 @@ private:
 	double LastSector[3] = {0.0, 0.0, 0.0};
 	EOsdsSectorMark LastMark[3] = {EOsdsSectorMark::None, EOsdsSectorMark::None, EOsdsSectorMark::None};
 	double BestSector[3] = {0.0, 0.0, 0.0};
+
+	// A road: its course in local metres, the distance along it at each point, its finish line, and where the car is on it.
+	TArray<FVector2d> CourseM;
+	TArray<double> CourseCumM;
+	FVector2d FinishM = FVector2d::ZeroVector, FinishDir = FVector2d(0.0, 1.0);
+	int32 CourseSeg = 0;
+	double FurthestM = 0.0;
 
 	// The running lap's trace and the reference lap to race against.
 	TArray<FVector3d> Trace;
