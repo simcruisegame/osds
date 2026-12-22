@@ -295,6 +295,7 @@ struct FOsdsCarDefinition
 	/** An "automatic" with clutches and bands on planetary gears: a change up under power passes the drive from one
 	 *  gear's band or clutch to the next (GM's US patent 5,046,383: in the torque phase "the axle torque drops to a
 	 *  value determined by the speed ratios", and in the inertia phase the oncoming clutch carries the engine's torque).
+	 *  The converter slips all the while, and the change waits for the engine if slowing it in time would shove the car.
 	 *  False: the change interrupts the drive, as the other cars' 0-60 were calibrated. */
 	bool bShiftUnderPower = false;
 	double AutomaticUpshiftSpeedRpm = 6700.0;

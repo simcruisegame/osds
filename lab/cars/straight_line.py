@@ -15,6 +15,10 @@ G = 9.80665
 TAU = 2.0 * math.pi
 CARS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "data", "cars")
 
+TORQUE_PHASE = 0.3   # the share of a change up in which the drive moves over to the next gear, before the speeds do (estimate)
+SHIFT_WAITS = 1.0    # s; the change waits for the engine no longer than this after it began (estimate)
+SHIFT_SLOWS = 0.25   # the next clutch carries at least this much of the engine's own drag over what it makes (estimate)
+
 
 def clamp(v, lo, hi):
     return max(lo, min(hi, v))
@@ -189,40 +193,61 @@ class Sim:
                 self.gear, self.shift, self.last, self.since = new, g("shift_seconds", 0.21), way, 0.0
                 ratio = gears[new] * g("final_drive", 4.3)
         # Engine, clutch or converter.
-        friction = g("engine_friction_nm", 10.0) + g("engine_friction_per_rpm", 0.002) * rpm
-        kp = g("throttle_progression", 1.5) * 3000 / max(rpm, g("idle_rpm", 850.0))
-        plate = (1 - math.exp(-kp * gas)) / (1 - math.exp(-kp))
-        torque = (c.engine_nm(rpm) + friction) * plate if rpm < cut else 0.0
-        drag = friction * (1.0 if rpm > g("idle_rpm", 850.0) else 0.5)
-        if rpm > g("idle_rpm", 850.0):
-            drag += (g("engine_pumping_nm", 0.0) + g("engine_pumping_per_rpm", 0.0) * rpm) * (1 - plate)
+        def engine(at):
+            """What the engine makes and what it loses at a speed (rpm) on this pedal, N m."""
+            friction = g("engine_friction_nm", 10.0) + g("engine_friction_per_rpm", 0.002) * at
+            kp = g("throttle_progression", 1.5) * 3000 / max(at, g("idle_rpm", 850.0))
+            plate = (1 - math.exp(-kp * gas)) / (1 - math.exp(-kp))
+            made = (c.engine_nm(at) + friction) * plate if at < cut else 0.0
+            if at <= g("idle_rpm", 850.0):
+                return made, 0.5 * friction
+            return made, friction + (g("engine_pumping_nm", 0.0) + g("engine_pumping_per_rpm", 0.0) * at) * (1 - plate)
+
+        torque, drag = engine(rpm)
         gov = clamp((g("governor_rpm", 875.0) - rpm) * 0.8, 0.0, 100.0)
         axle = self.w[1] * sign
         ie, eff = g("engine_inertia", 0.18), g("driveline_efficiency", 0.895)
-        couple = min(g("clutch_stiffness", 12.0), 360.0 / (1 / ie + ratio * ratio * eff / (2 * c.I)))
-        load = clamp((self.eng - axle * ratio) * couple, -g("clutch_back_nm", 200.0), g("clutch_capacity_nm", 210.0))
-        launch = g("launch_rpm", 1000.0) + gas * g("launch_rpm_per_throttle", 2250.0)
-        if (self.gear == 0 or self.reverse or kind == "automatic") and axle * ratio * 60 / TAU < launch and load > 0:
-            load = min(load, max(0.0, torque - drag + (rpm - launch) * 0.16))
-        under_power = self.shift > 0.0 and g("shift_under_power", False) and self.last > 0 and torque > drag
+        # A change up under power (TORQUE_PHASE): the gearbox's input shaft runs at `turbine` times the axle, and the
+        # axle gets `passed` times its torque. Outside one both are the gear.
+        under_power = self.shift > 0.0 and g("shift_under_power", False) and self.last > 0 and not self.reverse
+        turbine = passed = ratio
         if under_power:
-            # The next gear's band takes the engine down to its speed by the end of the change.
-            load = clamp(torque + gov - drag + ie * (self.eng - axle * ratio) / max(self.shift, dt), 0.0, g("clutch_capacity_nm", 210.0))
-        elif self.shift > 0.0 and kind != "dct":
+            old, done = gears[self.gear - 1] * g("final_drive", 4.3), clamp(1 - self.shift / g("shift_seconds", 0.21), 0.0, 1.0)
+            passed = old + (ratio - old) * min(done / TORQUE_PHASE, 1.0)
+            turbine = old + (ratio - old) * max((done - TORQUE_PHASE) / (1 - TORQUE_PHASE), 0.0)
+        couple = min(g("clutch_stiffness", 12.0), 360.0 / (1 / ie + turbine * turbine * eff / (2 * c.I)))
+        load = clamp((self.eng - axle * turbine) * couple, -g("clutch_back_nm", 200.0), g("clutch_capacity_nm", 210.0))
+        launch = g("launch_rpm", 1000.0) + gas * g("launch_rpm_per_throttle", 2250.0)
+        if (self.gear == 0 or self.reverse or kind == "automatic") and axle * turbine * 60 / TAU < launch and load > 0:
+            load = min(load, max(0.0, torque - drag + (rpm - launch) * 0.16))
+
+        def multiply():
+            """What the converter multiplies the engine's torque by."""
+            stall = g("converter_stall_ratio", 1.0)
+            if kind != "automatic" or stall <= 1.0:
+                return 1.0
+            sr = clamp(axle * turbine / max(self.eng, 1.0), 0.0, 1.0)
+            return 1 + (stall - 1) * max(0.0, 1 - sr / g("converter_coupling_ratio", 0.85))
+
+        if under_power and turbine < old and self.since < SHIFT_WAITS:
+            # The next clutch gives the axle no more than the old gear's push on this pedal, but always enough more than
+            # the engine makes to slow it. The change waits for the engine.
+            made, lost = engine(clamp(axle * old * 60 / TAU, 0.0, cut - 1.0))
+            most = max((made - lost) * old / (ratio * multiply()), torque + gov - drag + SHIFT_SLOWS * drag, 0.0)
+            if load > most:
+                load = most
+                self.shift += dt
+        if self.shift > 0.0 and kind != "dct" and not under_power:
             load, torque = 0.0, torque * 0.12
         if gas < 0.01 and rpm < g("idle_rpm", 850.0) + 200 and abs(self.v) < 3.0:
             load = 0.0
-        out = load
-        stall = g("converter_stall_ratio", 1.0)
-        if kind == "automatic" and stall > 1.0 and load > 0 and not under_power:
-            sr = clamp(axle * ratio / max(self.eng, 1.0), 0.0, 1.0)
-            out = load * (1 + (stall - 1) * max(0.0, 1 - sr / g("converter_coupling_ratio", 0.85)))
+        out = load * multiply() if load > 0 else load
         self.eng = clamp(self.eng + (torque + gov - drag - load) * dt / ie, g("min_omega_auto", 78.0), g("max_omega", 750.0))
         # Wheels.
         knee = g("brake_rear_knee", 1.0)
         rear = pedal if pedal <= knee else knee + g("brake_rear_slope", 1.0) * (pedal - knee)
         brakes = [pedal * g("brake_front_nm", 1150.0), rear * g("brake_rear_nm", 650.0)]
-        drive = [0.0, out * ratio * eff * sign / 2]
+        drive = [0.0, out * passed * eff * sign / 2]
         for a in (0, 1):
             fz, v = n[a] / 2, self.v + 0.0
             spin = toward(self.w[a] + drive[a] * dt / c.I, 0.0, brakes[a] * dt / c.I)
@@ -300,7 +325,10 @@ if __name__ == "__main__":
             ("no driveline loss (1.00 for 0.85)", dict(driveline_efficiency=1.0)),
             ("driveline 0.90", dict(driveline_efficiency=0.90)),
             ("no air drag", dict(drag_area_m2=0.0)),
-            ("shift takes no time", dict(shift_seconds=0.0)),
+            ("shift takes 0.10 s for 0.35", dict(shift_seconds=0.1)),
+            ("shift takes 0.20 s", dict(shift_seconds=0.2)),
+            ("shift takes 0.50 s", dict(shift_seconds=0.5)),
+            ("shift takes 0.70 s", dict(shift_seconds=0.7)),
             ("converter multiplies 2.4 at stall for 1.8", dict(converter_stall_ratio=2.4)),
             ("stall speed 2200 rpm for 1800", dict(launch_rpm=1600.0)),
             ("no weight transfer (CG on the road)", dict(cg_height_m=0.0)),
