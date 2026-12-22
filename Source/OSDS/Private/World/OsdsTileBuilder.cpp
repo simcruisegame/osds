@@ -735,7 +735,7 @@ int32 FOsdsTileBuild::NumTriangles() const
 double FOsdsTileBuild::StandingHeightAt(const FVector2d& PointM, double NearM) const
 {
 	const FVector2d P(FMath::Clamp(PointM.X, 0.0, TileSizeM), FMath::Clamp(PointM.Y, 0.0, TileSizeM));
-	constexpr double CellM = 4.0, WindowM = 1.5; // the window: more than any walk or bank, less than a bridge's headroom
+	constexpr double WindowM = 1.5; // the window: more than any walk or bank, less than a bridge's headroom
 	if (!bStandReady)
 	{
 		bStandReady = true;
@@ -746,11 +746,7 @@ double FOsdsTileBuild::StandingHeightAt(const FVector2d& PointM, double NearM) c
 			{
 				const int32 I0 = M.Indices[t];
 				if (M.Normals[I0].Z < 0.5) continue; // a face or an underside, not a top
-				const FVector3f A = FVector3f(FVector(M.Positions[I0]) * 0.01), B = FVector3f(FVector(M.Positions[M.Indices[t + 1]]) * 0.01), C = FVector3f(FVector(M.Positions[M.Indices[t + 2]]) * 0.01);
-				const int32 Index = StandTriangles.Add({ A, B, C });
-				const int32 X0 = FMath::FloorToInt(FMath::Min3(A.X, B.X, C.X) / CellM), X1 = FMath::FloorToInt(FMath::Max3(A.X, B.X, C.X) / CellM);
-				const int32 Y0 = FMath::FloorToInt(FMath::Min3(A.Y, B.Y, C.Y) / CellM), Y1 = FMath::FloorToInt(FMath::Max3(A.Y, B.Y, C.Y) / CellM);
-				for (int32 Y = Y0; Y <= Y1; ++Y) for (int32 X = X0; X <= X1; ++X) StandCells.Add(FIntPoint(X, Y), Index);
+				StandingTops.Add(FVector(M.Positions[I0]) * 0.01, FVector(M.Positions[M.Indices[t + 1]]) * 0.01, FVector(M.Positions[M.Indices[t + 2]]) * 0.01);
 			}
 		}
 	}
@@ -762,23 +758,42 @@ double FOsdsTileBuild::StandingHeightAt(const FVector2d& PointM, double NearM) c
 		if (D < Gap) { Gap = D; Closest = Z; }
 	};
 	if (TerrainN > 0) Try(TerrainHeightAt(P));
-	for (auto It = StandCells.CreateConstKeyIterator(FIntPoint(FMath::FloorToInt(P.X / CellM), FMath::FloorToInt(P.Y / CellM))); It; ++It)
+	StandingTops.ForEachAt(P, Try);
+	return Top > -1e8 ? Top : Closest;
+}
+
+void FOsdsTileBuild::FTops::Add(const FVector& P0, const FVector& P1, const FVector& P2)
+{
+	const int32 Index = Triangles.Add({ FVector3f(P0), FVector3f(P1), FVector3f(P2) });
+	const int32 X0 = FMath::FloorToInt(FMath::Min3(P0.X, P1.X, P2.X) / CellM), X1 = FMath::FloorToInt(FMath::Max3(P0.X, P1.X, P2.X) / CellM);
+	const int32 Y0 = FMath::FloorToInt(FMath::Min3(P0.Y, P1.Y, P2.Y) / CellM), Y1 = FMath::FloorToInt(FMath::Max3(P0.Y, P1.Y, P2.Y) / CellM);
+	for (int32 Y = Y0; Y <= Y1; ++Y) for (int32 X = X0; X <= X1; ++X) Cells.Add(FIntPoint(X, Y), Index);
+}
+
+void FOsdsTileBuild::FTops::ForEachAt(const FVector2d& P, TFunctionRef<void(double)> Visit) const
+{
+	for (auto It = Cells.CreateConstKeyIterator(FIntPoint(FMath::FloorToInt(P.X / CellM), FMath::FloorToInt(P.Y / CellM))); It; ++It)
 	{
-		const FStandTriangle& T = StandTriangles[It.Value()];
+		const FTriangle& T = Triangles[It.Value()];
 		const double Abx = T.B.X - T.A.X, Aby = T.B.Y - T.A.Y, Acx = T.C.X - T.A.X, Acy = T.C.Y - T.A.Y;
 		const double Det = Abx * Acy - Aby * Acx;
 		if (FMath::Abs(Det) < 1e-9) continue;
 		const double Px = P.X - T.A.X, Py = P.Y - T.A.Y;
 		const double U = (Px * Acy - Py * Acx) / Det, V = (Abx * Py - Aby * Px) / Det;
 		if (U < -1e-4 || V < -1e-4 || U + V > 1.0001) continue;
-		Try(T.A.Z + U * (T.B.Z - T.A.Z) + V * (T.C.Z - T.A.Z));
+		Visit(T.A.Z + U * (T.B.Z - T.A.Z) + V * (T.C.Z - T.A.Z));
 	}
-	return Top > -1e8 ? Top : Closest;
 }
 
 double FOsdsTileBuild::TerrainHeightAt(const FVector2d& P) const
 {
 	if (TerrainN <= 0) return 0.0;
+	if (!PlantedTops.IsEmpty())
+	{
+		double Top = -1e9;
+		PlantedTops.ForEachAt(P, [&Top](double Z) { Top = FMath::Max(Top, Z); });
+		if (Top > -1e8) return Top;
+	}
 	const double Cell = TileSizeM / TerrainN;
 	const double Gx = FMath::Clamp(P.X / Cell, 0.0, static_cast<double>(TerrainN));
 	const double Gy = FMath::Clamp(P.Y / Cell, 0.0, static_cast<double>(TerrainN));
@@ -2047,8 +2062,26 @@ namespace OsdsTileBuilder
 				}
 		};
 
+		TArray<TArray<FVector, TInlineAllocator<4>>> Planted; // tile cm; known to TerrainHeightAt once every run is built
+		// The ground mask over a strip of median: what the land cover, the photograph and the road's edge gave it is under it now.
+		auto PaintMask = [&](const FVector (&P)[4], const FColor& As)
+		{
+			constexpr int32 Size = OsdsGroundMask::Size;
+			const double PxCm = Side * 100.0 / Size;
+			const int32 Along = FMath::CeilToInt(2.0 * FVector::Dist2D(P[0], P[1]) / PxCm), Across = FMath::CeilToInt(2.0 * FVector::Dist2D(P[0], P[3]) / PxCm);
+			for (int32 a = 0; a <= Along; ++a) for (int32 c = 0; c <= Across; ++c)
+			{
+				const double U = static_cast<double>(a) / FMath::Max(Along, 1), W = static_cast<double>(c) / FMath::Max(Across, 1);
+				const FVector Q = FMath::Lerp(FMath::Lerp(P[0], P[1], U), FMath::Lerp(P[3], P[2], U), W) / PxCm;
+				const int32 X = FMath::FloorToInt(Q.X), Y = FMath::FloorToInt(Q.Y);
+				if (X < 0 || Y < 0 || X >= Size || Y >= Size) continue;
+				FColor& C = B.Mask[Y * Size + X];
+				if (C.A < 128) C = FColor(As.R, As.G, As.B, C.A);
+			}
+		};
 		// Half a raised median (OsdsMedians): gutter, face and nose at this road's edge, then one surface to the middle of the
-		// strip, where the facing road's half meets it. Planted medians carry the ground's own layer, so they look as a lawn does.
+		// strip, where the facing road's half meets it. Planted medians carry the ground's own layer, so they look as a lawn does,
+		// and TerrainHeightAt answers with their top (PlantedTops): grass rooted in the grid under it was buried.
 		auto EmitMedian = [&](const TArray<FSection>& Run, int32 SideIndex, double Sign)
 		{
 			constexpr int32 NP = 6;
@@ -2103,14 +2136,15 @@ namespace OsdsTileBuilder
 			{
 				Face.Add({ PointAt(Row, 5), PointAt(Row, 5, OsdsMedians::TopM + SkirtM) });
 				if (Row + 1 == Run.Num()) break;
+				const FVector P[4] = { PointAt(Row, 4), PointAt(Row + 1, 4), PointAt(Row + 1, 5), PointAt(Row, 5) };
 				if (FMath::Min(Run[Row].MedianM, Run[Row + 1].MedianM) < OsdsMedians::PlantedM)
 				{
+					PaintMask(P, FColor(0, 0, 255)); // paved: no grass from the ground under it grows through the slab
 					if (Slab.IsEmpty()) Slab.Add({ PointAt(Row, 4), PointAt(Row, 5) });
 					Slab.Add({ PointAt(Row + 1, 4), PointAt(Row + 1, 5) });
 					continue;
 				}
 				EndSlab();
-				const FVector P[4] = { PointAt(Row, 4), PointAt(Row + 1, 4), PointAt(Row + 1, 5), PointAt(Row, 5) };
 				FVector Nm = FVector::CrossProduct(P[1] - P[0], P[3] - P[0]).GetSafeNormal();
 				if (Nm.IsNearlyZero()) continue;
 				if (Nm.Z < 0.0) Nm = -Nm;
@@ -2121,19 +2155,8 @@ namespace OsdsTileBuilder
 					Ground.UV2.Add(FVector2D::ZeroVector);
 				}
 				Ground.Quad(V[0], V[1], V[2], V[3], FVector::UpVector);
-				// Grass in the ground mask, not the paving or bare soil the photograph and the road's edge gave it.
-				constexpr int32 Size = OsdsGroundMask::Size;
-				const double PxCm = Side * 100.0 / Size;
-				const int32 Along = FMath::CeilToInt(2.0 * FVector::Dist2D(P[0], P[1]) / PxCm), Across = FMath::CeilToInt(2.0 * FVector::Dist2D(P[0], P[3]) / PxCm);
-				for (int32 a = 0; a <= Along; ++a) for (int32 c = 0; c <= Across; ++c)
-				{
-					const double U = static_cast<double>(a) / FMath::Max(Along, 1), W = static_cast<double>(c) / FMath::Max(Across, 1);
-					const FVector Q = FMath::Lerp(FMath::Lerp(P[0], P[1], U), FMath::Lerp(P[3], P[2], U), W) / PxCm;
-					const int32 X = FMath::FloorToInt(Q.X), Y = FMath::FloorToInt(Q.Y);
-					if (X < 0 || Y < 0 || X >= Size || Y >= Size) continue;
-					FColor& C = B.Mask[Y * Size + X];
-					if (C.A < 128) C = FColor(255, 0, 0, C.A);
-				}
+				Planted.Add({ P[0], P[1], P[2], P[3] });
+				PaintMask(P, FColor(255, 0, 0));
 			}
 			EndSlab();
 			EmitStrip(Concrete, Face, Outward, FLinearColor(0.f, 0.f, 1.f, 1.f), false);
@@ -2288,6 +2311,12 @@ namespace OsdsTileBuilder
 			if (PR.bMedian) EmitMedian(PR.Run, PR.SideIndex, PR.Sign);
 			else EmitRun(PR.Run, PR.Edge, PR.SideIndex, PR.Sign);
 		}
+		for (const TArray<FVector, TInlineAllocator<4>>& P : Planted)
+		{
+			// The two triangles Quad drew.
+			B.PlantedTops.Add(P[0] * 0.01, P[1] * 0.01, P[2] * 0.01);
+			B.PlantedTops.Add(P[0] * 0.01, P[2] * 0.01, P[3] * 0.01);
+		}
 
 		// ---------------------------------------------------------------- buildings, palms, street lights
 		// Recipes by region on footprints and heights from the tile (OpenStreetMap / Overture),
@@ -2326,7 +2355,6 @@ namespace OsdsTileBuilder
 			// The asset knowledge map's dressing, clear of the furniture just placed (OsdsAssetDressing).
 			OsdsAssetDressing::Build(Context);
 			OsdsRoadSigns::Build(Context);
-			OsdsAssetDressing::StreetTrees(Context);
 			// A race track's lines, walls, fences and kerbs (only on tiles with raceway ribbons).
 			const int32 ConcreteFacesBeforeTrack = Concrete.Indices.Num() / 3;
 			const OsdsTrackDetail::FCounts Track = OsdsTrackDetail::Build(Context);
@@ -2350,6 +2378,8 @@ namespace OsdsTileBuilder
 				UE_LOG(LogTemp, Display, TEXT("OSDS tile %s: scenery: %d poles, %d wire spans, %d stand segments, %d people, %d masts, %d odd things"),
 					*OsdsTileName(Data.Id), Scene.Poles, Scene.Spans, Scene.StandSegments, Scene.People, Scene.Masts, Scene.Odd);
 			}
+			// Trees behind the kerbs, last: a lamp, a sign or a utility pole keeps its place and the tree moves along the row.
+			OsdsAssetDressing::StreetTrees(Context);
 			// The fence panels' wire mesh, once every panel is placed.
 			if (OsdsThin::IsOn())
 			{

@@ -26,6 +26,7 @@ namespace OsdsScenery
 		FString Class;            // road class of the vector tiles
 		bool bBuiltUp = false;    // either edge is a town edge or a curb
 		bool bUrbanCore = false;  // tall blocks: the lines are under the street
+		bool bParkInTown = false; // a town all round, hardly a roof beside this stretch: a park's or a waterfront's road has no overhead line (estimate)
 		double WidthM = 0.0;      // paved width
 		/** 0..1, the same for a road in every tile (from its name). */
 		double Roll = 0.0;

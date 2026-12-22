@@ -540,7 +540,59 @@ bool FOsdsStreetTreeRowTest::RunTest(const FString& Parameters)
 		const TArray<FOsdsTreeRow> Rows = AOsdsTrees::WithStreetTrees({ Seen }, Trees, SideM);
 		TestEqual(TEXT("one gives way to the measured tree"), Rows.Num(), Trees.Num());
 		TestTrue(TEXT("the measured tree is kept"), !Rows[0].bStreet && Rows.Last().bStreet);
+		// A tile full of measured trees draws no more for the rule.
+		TArray<FOsdsTreeRow> Full;
+		Full.Init(Seen, AOsdsTrees::MaxWithStreetTrees - 5);
+		TestTrue(TEXT("the rule fills a tile up, never past its bound"), AOsdsTrees::WithStreetTrees(Full, Trees, SideM).Num() == AOsdsTrees::MaxWithStreetTrees);
+		Full.Init(Seen, AOsdsTrees::MaxWithStreetTrees + 5);
+		TestEqual(TEXT("and takes no measured one away"), AOsdsTrees::WithStreetTrees(Full, Trees, SideM).Num(), Full.Num());
 	}
+	// A planted median is green in the ground mask, as a lawn is, and in a palm region a lawn's crowns make way for the tile's own palms.
+	FOsdsTreeRow Street, Lawn;
+	Street.bStreet = true;
+	TestFalse(TEXT("a median's tree stays in a palm region"), AOsdsTrees::LeavesToPalms(Street, FColor(255, 0, 0, 0)));
+	TestTrue(TEXT("a lawn's crown makes way there"), AOsdsTrees::LeavesToPalms(Lawn, FColor(255, 0, 0, 0)));
+	return true;
+}
+
+// Utility poles: none along a city park's drives (Chicago's 16817,24357 had 24), and none grown into a street tree.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsStreetPolesTest, "OSDS.World.Streets.Poles", OsdsStreetTest::Flags)
+bool FOsdsStreetPolesTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsStreetTest;
+	IConsoleVariable* Switch = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.StreetTrees"));
+	IConsoleVariable* Urban = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.UrbanArea"));
+	if (!TestNotNull(TEXT("the trees' switch"), Switch) || !TestNotNull(TEXT("the urban switch"), Urban)) return false;
+	const int32 Was = Switch->GetInt(), WasUrban = Urban->GetInt();
+	ON_SCOPE_EXIT { Switch->Set(Was, ECVF_SetByCode); Urban->Set(WasUrban, ECVF_SetByCode); };
+	Switch->Set(1, ECVF_SetByCode);
+	Urban->Set(1, ECVF_SetByCode);
+
+	// The Downtown street between low houses. Six streets in ten have a line, by their name: take the first name that has one.
+	FOsdsTileData Town = Downtown(true);
+	for (FOsdsBuildingRow& Row : Town.Buildings) Row.HeightM = 8.0;
+	TSharedPtr<FOsdsTileBuild> B;
+	for (int32 k = 0; k < 12 && (!B.IsValid() || !B->PolesM.ContainsByPredicate([](const FVector2d& P) { return FMath::Abs(P.Y - 0.5 * SideM) < 12.0; })); ++k)
+	{
+		Town.Roads[0].Name = FString::Printf(TEXT("Test Avenue %d"), k);
+		B = OsdsTileBuilder::Build(Town, SideM);
+	}
+	double Nearest = 1e9;
+	for (const FVector2d& P : B->PolesM) for (const FOsdsStreetTree& T : B->StreetTrees) Nearest = FMath::Min(Nearest, FVector2d::Distance(P, T.P));
+	AddInfo(FString::Printf(TEXT("%d poles and %d trees, the nearest two %.2f m apart"), B->PolesM.Num(), B->StreetTrees.Num(), Nearest));
+	TestTrue(TEXT("a street with a line and trees"), B->PolesM.Num() > 0 && B->StreetTrees.Num() > 0);
+	TestTrue(TEXT("no pole in a tree"), Nearest >= 1.5);
+
+	// The same street with the city counted round it (Grant Park's numbers): built on both sides, it keeps its line.
+	const int32 Before = B->PolesM.Num();
+	Town.Around = { 227.0, 0.18, 34.0, 11.0 };
+	TestEqual(TEXT("a built-up street has the same poles, no more"), OsdsTileBuilder::Build(Town, SideM)->PolesM.Num(), Before);
+	// The houses gone: a park's drive in the city, and a country road without it.
+	FOsdsTileData Park = Town;
+	Park.Buildings.Reset(); Park.BuildingCentres.Reset(); Park.BuildingFootprints.Reset();
+	TestEqual(TEXT("none in the city's park"), OsdsTileBuilder::Build(Park, SideM)->PolesM.Num(), 0);
+	Park.Around = FOsdsSurroundings();
+	TestTrue(TEXT("a country road keeps its line"), OsdsTileBuilder::Build(Park, SideM)->PolesM.Num() > 0);
 	return true;
 }
 
@@ -551,8 +603,11 @@ bool FOsdsMedianTest::RunTest(const FString& Parameters)
 	using namespace OsdsStreetTest;
 	IConsoleVariable* Switch = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.Medians"));
 	if (!TestNotNull(TEXT("the switch"), Switch)) return false;
-	const int32 Was = Switch->GetInt();
-	ON_SCOPE_EXIT { Switch->Set(Was, ECVF_SetByCode); };
+	IConsoleVariable* Trees = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.StreetTrees"));
+	if (!TestNotNull(TEXT("the trees' switch"), Trees)) return false;
+	const int32 Was = Switch->GetInt(), WasTrees = Trees->GetInt();
+	ON_SCOPE_EXIT { Switch->Set(Was, ECVF_SetByCode); Trees->Set(WasTrees, ECVF_SetByCode); };
+	Trees->Set(1, ECVF_SetByCode);
 
 	// Two one-way halves of 10 m with GapM between their edges round y 250, crossed at x 250, in a town; a pit in the elevation
 	// model between them at x 375 (the Chicago garage ramp's mouth is one).
@@ -627,6 +682,23 @@ bool FOsdsMedianTest::RunTest(const FString& Parameters)
 		const FOsdsMeshData& Ground = B->Layer(EOsdsTileLayer::Terrain);
 		TestTrue(TEXT("every ground vertex keeps its blend data"), Ground.UV0.Num() == Ground.Positions.Num() && Ground.UV2.Num() == Ground.Positions.Num());
 		TestEqual(TEXT("only the wide one is planted"), Ground.Positions.Num() > Flat->Layer(EOsdsTileLayer::Terrain).Positions.Num(), GapM > 2.5);
+		// What asks for the ground's height (grass, scatter, the trees' feet) gets the planted top, not the grid 0.12 m and more under it.
+		double Buried = 0.0;
+		int32 OnMask = 0, Asked = 0;
+		for (double X = 71.2; X < 440.0; X += 21.7)
+		{
+			if (FMath::Abs(X - 250.0) < 25.0) continue;
+			for (const double Off : { -0.12, 0.0, 0.12 })
+			{
+				const FVector2d P(X, 250.0 + Off * GapM);
+				if (GapM > 2.5) Buried = FMath::Max(Buried, FMath::Abs(B->TerrainHeightAt(P) - TopAt(*B, P)));
+				const FColor& M = B->Mask[FMath::FloorToInt(P.Y / SideM * OsdsGroundMask::Size) * OsdsGroundMask::Size + FMath::FloorToInt(P.X / SideM * OsdsGroundMask::Size)];
+				OnMask += GapM > 2.5 ? M.R > 200 && M.B == 0 : M.B > 200 && M.R == 0;
+				++Asked;
+			}
+		}
+		TestTrue(*FString::Printf(TEXT("grass stands on the planted top (%.3f m off it)"), Buried), Buried < 0.02);
+		TestEqual(TEXT("the wide one is green in the ground mask, the narrow one paved"), OnMask, Asked);
 		int32 Row = 0, Lane = 0;
 		for (const FOsdsStreetTree& T : B->StreetTrees)
 		{

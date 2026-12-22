@@ -31,8 +31,8 @@ namespace
 	TAutoConsoleVariable<int32> CVarStreets(TEXT("osds.World.AssetDressing.Streets"), 1,
 		TEXT("Sidewalks dressed on the ground that is really open, from the kerb to the wall, with racks, post boxes and cabinets by rule where the map has none. 0: the drawn walk's width only, no such kinds. Tiles built after the change."));
 
-	TAutoConsoleVariable<int32> CVarStreetTrees(TEXT("osds.World.StreetTrees"), 1,
-		TEXT("Rows of street trees by rule on wide kerbed sidewalks, where the canopy map has no crown. 1: on; 0: only the trees the canopy map has. Tiles built after the change."));
+	TAutoConsoleVariable<int32> CVarStreetTrees(TEXT("osds.World.StreetTrees"), 0,
+		TEXT("Rows of street trees by rule on wide kerbed sidewalks, where the canopy map has no crown. 1: on; 0 (default until their frame time is measured): only the trees the canopy map has. Tiles built after the change."));
 
 	/**
 	 * Street trees by rule. The canopy map does not see the small trees between a kerb and a tower: beside Michigan Avenue in
@@ -962,6 +962,7 @@ void OsdsAssetDressing::StreetTrees(const OsdsTileDetail::FContext& X)
 	for (const FOsdsStreetPiece& Q : X.B.StreetPieces) B.Taken.Add(Q.P, Q.Kind == TEXT("bus_stop") ? 5.0 : Q.RadiusM);
 	for (const FVector& L : X.B.LampBasesCm) B.Taken.Add(FVector2d(L.X, L.Y) * 0.01, 2.0);
 	for (const FVector& L : X.B.SignPointsCm) B.Taken.Add(FVector2d(L.X, L.Y) * 0.01, 1.0);
+	for (const FVector2d& Q : X.B.PolesM) B.Taken.Add(Q, 0.9); // a tree's own 0.8 m more: trunks 1.7 m from a utility pole (estimate)
 	B.StreetTrees();
 	if (X.B.StreetTrees.Num() > 0) UE_LOG(LogTemp, Display, TEXT("OSDS tile %d,%d: %d street trees by rule"), X.Data.Id.X, X.Data.Id.Y, X.B.StreetTrees.Num());
 }

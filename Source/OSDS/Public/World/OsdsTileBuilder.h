@@ -442,6 +442,8 @@ struct OSDS_API FOsdsTileBuild
 	TArray<FOsdsStreetPiece> StreetPieces;
 	/** Metres of carriageway side with a raised median (OsdsMedians). */
 	double MedianSideM = 0.0;
+	/** The foot of every utility pole (OsdsScenery), tile metres. */
+	TArray<FVector2d> PolesM;
 	/** Rows of street trees by rule. */
 	TArray<FOsdsStreetTree> StreetTrees;
 	/** Small outlines BuildBuildings left without walls (osds.World.StreetBoxes). */
@@ -481,7 +483,25 @@ struct OSDS_API FOsdsTileBuild
 	const FOsdsMeshData& Layer(EOsdsTileLayer L) const { return Layers[static_cast<int32>(L)]; }
 	int32 NumTriangles() const;
 
-	/** Terrain height (m) of the fine grid at tile metres (matches the mesh). */
+	/** Up-facing triangles by 4 m cell, to ask for their height at a point. */
+	struct OSDS_API FTops
+	{
+		/** One triangle, tile metres. */
+		void Add(const FVector& P0, const FVector& P1, const FVector& P2);
+		/** The height of every triangle over or under P, m. */
+		void ForEachAt(const FVector2d& P, TFunctionRef<void(double)> Visit) const;
+		bool IsEmpty() const { return Triangles.IsEmpty(); }
+		void Empty() { Triangles.Empty(); Cells.Empty(); }
+	private:
+		static constexpr double CellM = 4.0;
+		struct FTriangle { FVector3f A, B, C; };
+		TArray<FTriangle> Triangles;
+		TMultiMap<FIntPoint, int32> Cells;
+	};
+	/** The planted tops of raised medians (OsdsMedians): ground of the Terrain layer that lies over the fine grid. */
+	FTops PlantedTops;
+
+	/** Terrain height (m) at tile metres as drawn: the fine grid (matches the mesh), or a planted median's top over it. */
 	double TerrainHeightAt(const FVector2d& P) const;
 	/**
 	 * The one height a thing may stand on (signs, mailboxes, lamps, hydrants): the top of the ground as drawn at P,
@@ -490,7 +510,7 @@ struct OSDS_API FOsdsTileBuild
 	 */
 	double StandingHeightAt(const FVector2d& P, double NearM) const;
 	/** Frees its lookup once everything stands (about 2 MB a tile, estimate). */
-	void DropStandingIndex() { StandTriangles.Empty(); StandCells.Empty(); bStandReady = false; }
+	void DropStandingIndex() { StandingTops.Empty(); bStandReady = false; }
 
 	/** Retain the rendered building outline after the mesh has been installed. */
 	void AddBuildingFootprint(TArray<FVector2d>&& RingM, double BottomM, double TopM);
@@ -512,9 +532,7 @@ private:
 	TArray<FBuildingFootprint> BuildingFootprints;
 	TMultiMap<FIntPoint, int32> BuildingCells;
 	/** Up-facing road and walk triangles by 4 m cell, filled on the first StandingHeightAt (the build's own thread). */
-	struct FStandTriangle { FVector3f A, B, C; };
-	mutable TArray<FStandTriangle> StandTriangles;
-	mutable TMultiMap<FIntPoint, int32> StandCells;
+	mutable FTops StandingTops;
 	mutable bool bStandReady = false;
 };
 

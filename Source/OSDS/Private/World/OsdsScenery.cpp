@@ -114,6 +114,37 @@ namespace
 		return All >= 10 && Tall * 10 >= All;
 	}
 
+	/** The outlines of a tile, to ask how much of the ground round a point is built on. */
+	struct FBuiltGround
+	{
+		TArray<TPair<FVector2d, double>> Outlines; // middle, tile m, and area, m2
+		double SideM = 0.0;
+		FBuiltGround(const FOsdsTileData& Data, double InSideM) : SideM(InSideM)
+		{
+			for (const FOsdsBuildingRow& Row : Data.Buildings)
+			{
+				if (Row.Ring.Num() < 3) continue;
+				FVector2d Sum = FVector2d::ZeroVector;
+				double Twice = 0.0;
+				for (int32 k = 0; k < Row.Ring.Num(); ++k)
+				{
+					Sum += Row.Ring[k];
+					Twice += FVector2d::CrossProduct(Row.Ring[k], Row.Ring[(k + 1) % Row.Ring.Num()]);
+				}
+				Outlines.Emplace(Sum / Row.Ring.Num() * SideM, 0.5 * FMath::Abs(Twice) * SideM * SideM);
+			}
+		}
+		/** 0..1, of the part of a 200 m square that lies in the tile. */
+		double ShareAt(const FVector2d& P) const
+		{
+			constexpr double HalfM = 100.0;
+			double Built = 0.0;
+			for (const TPair<FVector2d, double>& O : Outlines) if (FMath::Abs(O.Key.X - P.X) < HalfM && FMath::Abs(O.Key.Y - P.Y) < HalfM) Built += O.Value;
+			const double W = FMath::Min(P.X + HalfM, SideM) - FMath::Max(P.X - HalfM, 0.0), D = FMath::Min(P.Y + HalfM, SideM) - FMath::Max(P.Y - HalfM, 0.0);
+			return Built / FMath::Max(W * D, 1.0);
+		}
+	};
+
 	struct FUtilityPole
 	{
 		FVector2d P = FVector2d::ZeroVector;
@@ -149,7 +180,11 @@ namespace
 		const FOsdsRoadNetwork& Roads = B.Roads;
 		if (OsdsTileDetail::StyleForPlace(X.LatDeg, X.LonDeg) == OsdsTileDetail::EBuildingStyle::MiamiBeachDeco) return;
 		const bool bCore = IsUrbanCore(X.Data);
-		const bool bUrbanArea = OsdsTileData::InUrbanArea(X.Data);
+		// A town all round and hardly a roof beside the road: a park or a waterfront. Its kerbs do not tell (they come from the
+		// mapped walks). Beside Grant Park's drives in Chicago under 2.5 % of the ground is built on, beside the Loop's streets over 12 %.
+		constexpr double ParkBuiltShare = 0.03; // (estimate, between the two)
+		const bool bUrbanArea = !bCore && OsdsTileData::InUrbanArea(X.Data);
+		const FBuiltGround Built(X.Data, X.Side);
 		FWriter Solid{ B.Layer(EOsdsTileLayer::Props) };
 		FWriter Seen{ B.Layer(EOsdsTileLayer::Scenery) };
 		FOsdsMeshData* Thin = OsdsThin::IsOn() ? &B.Thin : nullptr;
@@ -180,8 +215,9 @@ namespace
 				const FOsdsRibbonStation& A = Ribbon.St[i];
 				const FOsdsRibbonStation& Bs = Ribbon.St[i + 1];
 				In.WidthM = 2.0 * A.HalfW;
-				In.bBuiltUp = bUrbanArea;
+				In.bBuiltUp = false;
 				for (const FOsdsRibbonSide& Sd : Ribbon.Sides) In.bBuiltUp |= Sd.Edge.IsValidIndex(i) && Sd.Edge[i] != EOsdsRoadEdge::Rural;
+				In.bParkInTown = bUrbanArea && Built.ShareAt(0.5 * (A.C + Bs.C)) < ParkBuiltShare;
 				Spacing = OsdsScenery::PoleSpacingM(In);
 				if (Spacing <= 0.0 || A.bBridge || Bs.bBridge) continue;
 				const double U0 = Anchor + Canon * (A.S - Ribbon.St[0].S), U1 = Anchor + Canon * (Bs.S - Ribbon.St[0].S);
@@ -234,6 +270,7 @@ namespace
 						Seen.Tube(At(C, Pole.Top - 1.05), At(C, Pole.Top - 0.85), 0.04, 0.03, 5, Porcelain, Kind::Trim);
 					}
 					Stand.Add(Pole.P);
+					B.PolesM.Add(Pole.P);
 					Line.Add(Pole);
 					++Out.Poles;
 				}
@@ -871,7 +908,7 @@ double OsdsScenery::PoleSpacingM(const FLineInput& In)
 {
 	const bool bLink = In.Class.EndsWith(TEXT("_link"));
 	if (bLink || In.Class == TEXT("motorway") || In.Class == TEXT("service") || In.Class == TEXT("track") || In.Class == TEXT("path")) return 0.0;
-	if (In.bUrbanCore) return 0.0;
+	if (In.bUrbanCore || In.bParkInTown) return 0.0;
 	if (In.Class == TEXT("trunk") && (In.bBuiltUp || In.WidthM > 11.0)) return 0.0;
 	// Shares of roads with a line beside them (estimates): most older streets and country roads; new and wide
 	// streets have theirs underground. Distribution spans are 125-150 ft in town, 250-300 ft in open country.

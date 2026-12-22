@@ -30,8 +30,8 @@ venues. Sidewalk furniture keeps 6 m from other carriageways. Bins, benches, pla
 a shadow within 25 m of the camera (`osds.World.AssetDressing.Shadows`, 0: none). Other small props and fences cast no
 shadow, and fences cull at 250 m. Inferred work zones use `osds.World.AssetDressing.WorkZones`, which defaults to 0.
 
-Street trees by rule (`osds.World.StreetTrees`, default 1) fill what the canopy map misses: rows behind the kerb of sidewalks
-2.5 m or wider, about 9 m apart, 6 m or more from a measured crown, at most 120 a Tile (all estimates). They carry no
+Street trees by rule (`osds.World.StreetTrees`, default 0 until their frame time is measured) fill what the canopy map misses: rows behind the kerb of sidewalks
+2.5 m or wider, about 9 m apart, 6 m or more from a measured crown, at most 120 a Tile and none past 160 trees with the measured ones (all estimates). They carry no
 species or survey: a real block may have none.
 
 ## Format
@@ -95,7 +95,7 @@ C++ (`World/OsdsCarlaCatalog.h`):
   has none of the kind. A `frontage` piece needs a wall within 11 m of the kerb and stands against it. Each tile logs its counts by kind, the open widths and why spots were given up;
 - `OsdsAssetDressing::PlaceType(Ribbon, Cell, Side, bKerb, WalkM = 0, bDenseCore = false)`: the place type of a road side (a curbed side with a sidewalk of 3 m or more, or in a dense-core district, counts as downtown or main street);
 - a road side without a kerb is `rural` only outside towns: the helper's `around` counts (`helper/around.mjs`: buildings,
-  paths and streets round the tile) decide, `osds.World.UrbanArea` 0 turns that off. In a town no row that also stands at
+  paths and streets round the tile) decide, `osds.World.UrbanArea` 0 turns that off. A park's road in a town has no utility poles. In a town no row that also stands at
   `rural` places goes on a verge, highways included;
 - `OsdsAssetDressing::PlaceKind(Context, Kind, P, Front, Z, Hash)`: stand one model of a kind at a spot (used by
   `OsdsScenery` behind shops);

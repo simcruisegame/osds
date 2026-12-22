@@ -1167,6 +1167,7 @@ TArray<FOsdsTreeRow> AOsdsTrees::WithStreetTrees(const TArray<FOsdsTreeRow>& Mea
 	Out.Reserve(Measured.Num() + Streets.Num());
 	for (const FOsdsStreetTree& T : Streets)
 	{
+		if (Out.Num() >= MaxWithStreetTrees) break; // they come biggest street first
 		const FVector2D P(T.P.X, T.P.Y);
 		if (Measured.ContainsByPredicate([&](const FOsdsTreeRow& M) { return FVector2D::Distance(M.TileUV * SideM, P) < FMath::Max(ApartM, 0.5 * (M.CrownM + T.CrownM)); })) continue;
 		FOsdsTreeRow& Row = Out.AddDefaulted_GetRef();
@@ -1313,7 +1314,7 @@ void AOsdsTrees::PlantTile(const FIntPoint& Id, FTileTrees& Out)
 			const int32 MaskSize = OsdsGroundMask::Size;
 			const int32 Mx = FMath::Clamp(FMath::FloorToInt(Local.X / Side * MaskSize), 0, MaskSize - 1);
 			const int32 My = FMath::Clamp(FMath::FloorToInt(Local.Y / Side * MaskSize), 0, MaskSize - 1);
-			if (Mask.Num() == MaskSize * MaskSize && Mask[My * MaskSize + Mx].R > 128) continue;
+			if (Mask.Num() == MaskSize * MaskSize && LeavesToPalms(Row, Mask[My * MaskSize + Mx])) continue;
 			if ((H >> 7) % 2 == 0)
 			{
 				const int32 Variants = PalmRings.Num();

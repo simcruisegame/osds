@@ -92,9 +92,13 @@ public:
 
 	/** The helper's canopy document: trees [[u, v, height m, crown m], ...]. */
 	static TArray<FOsdsTreeRow> ParseCanopy(const TSharedPtr<class FJsonValue>& Json);
-	/** The ellipse a segmented crown's 8 reaches fit (its middle, widths and long axis). */
+	/** Trees a tile holds with its street trees: the rule fills up to this and never past it (estimate: Chicago's tiles have 140 measured ones on average). */
+	static constexpr int32 MaxWithStreetTrees = 160;
 	/** The measured trees and, where none of them stands near, the street trees by rule (tile metres; SideM the tile's side). */
 	static TArray<FOsdsTreeRow> WithStreetTrees(const TArray<FOsdsTreeRow>& Measured, const TArray<FOsdsStreetTree>& Streets, double SideM);
+	/** Where coconut palms grow, a measured crown on a lawn is one of the tile's own palms there. A street tree is not: a planted median has no other. */
+	static bool LeavesToPalms(const FOsdsTreeRow& Row, const FColor& Ground) { return !Row.bStreet && Ground.R > 128; }
+	/** The ellipse a segmented crown's 8 reaches fit (its middle, widths and long axis). */
 	static FOsdsCrownFit FitCrown(const FOsdsTreeRow& Row);
 
 	/** Share of conifers at a place (0..1). */
