@@ -6,7 +6,8 @@ import path from 'node:path';
 import {deflateRawSync} from 'node:zlib';
 import {writeArrayBuffer} from 'geotiff';
 import proj4 from 'proj4';
-import {filePhoto,filesFor,placed,tileBox,tifOfZip} from '../helper/photo-files.mjs';
+import {cacheReader} from '../helper/atlas-cache.mjs';
+import {filePhoto,filesFor,placed,rangeSource,tileBox,tifOfZip} from '../helper/photo-files.mjs';
 
 const list=JSON.parse(fs.readFileSync(new URL('../data/imagery/sources.json',import.meta.url),'utf8')).sources;
 const tileOf=(lon,lat)=>[Math.floor((lon+180)/360*65536),Math.floor((1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2*65536)];
@@ -25,6 +26,10 @@ try{
  assert.ok(shoreNames.every(n=>/18TWK8\d{3}_RGB\.tif$/.test(n)),shoreNames.join());
  const coast=list.find(s=>s.id==='ca_coast_2010_utm10');
  assert.ok((await filesFor(coast,...tileOf(...coast.test),null)).every(n=>/\/C\d{4}_\d{5}\.tif$/.test(n)));
+
+ // Kentucky: the state's own list puts the corner of N091E301 and N092E301 (east 5280000 to 5285000, north 3905000 feet) in this tile.
+ const ky=list.find(s=>s.id==='ky_phase3'),[E,N]=proj4('EPSG:3857',ky.proj4).forward([-9405932,4585200]);
+ assert.ok(E>5280000&&E<5285000&&Math.abs(N-3905000)<1000,'Kentucky: '+E+' '+N);
 
  // A made-up photograph: red grows to the east, green to the north, over a tile; two files that share it; one server.
  const [x,y]=[17085,24815],proj='+proj=utm +zone=16 +ellps=GRS80 +units=m +no_defs',box=placed(proj,x,y).box;
@@ -90,6 +95,40 @@ try{
  for(const u in web)delete web[u];
  web['https://storage.googleapis.com/b/12TVL240120.zip']=zip;
  assert.equal((await filePhoto({...source,access:'zip_index'},x,y,1024,dir,read)).share,1);
+ // With the real cache reader and a made-up server.
+ delete process.env.OSDS_MAP_OFFLINE;
+ const blob=Buffer.from(Array.from({length:200000},(_,i)=>i*7%251)),far='https://blob.s3.amazonaws.com/a.tif';
+ let served=0;
+ const server=answer=>cacheReader(fs.mkdtempSync(path.join(dir,'cache-')),()=>{served++},async(url,{headers})=>answer(url,headers.Range&&/^bytes=(\d+)-(\d+)$/.exec(headers.Range).slice(1).map(Number)));
+ const ranged=(all,[lo,hi])=>new Response(all.subarray(lo,hi+1),{status:206,headers:{'content-range':'bytes '+lo+'-'+Math.min(hi,all.length-1)+'/'+all.length}});
+ // A small read near the end: its block runs past the end of the file.
+ const files=server((url,range)=>ranged(blob,range));
+ const ends=rangeSource((lo,hi,toEnd)=>files('blob-'+lo,far,86400000,[lo,hi],5000,hi-lo+1,{toEnd}),{bytes:0,max:1e9});
+ const [tail,middle]=await ends.fetch([{offset:180000,length:19000},{offset:60000,length:9000}]);
+ assert.ok(Buffer.from(tail).equals(blob.subarray(180000,199000))&&Buffer.from(middle).equals(blob.subarray(60000,69000)),'the end of a file');
+ await assert.rejects(ends.fetch([{offset:199000,length:2000}]),/Broken picture file/);
+ // Only the end of the file may cut an answer short, and only where the reader was told.
+ await assert.rejects(server(()=>ranged(blob,[131072,150000]))('cut',far,86400000,[131072,196607],5000,65536,{toEnd:true}),/range unavailable/);
+ await assert.rejects(files('strict',far,86400000,[196608,262143],5000,65536),/range unavailable/);
+
+ // Large parts wait here, not in the reader: never more than two under way, and one that fails holds up nobody.
+ let now=0,most=0,parts=0;
+ const slow=rangeSource(async(lo,hi)=>{most=Math.max(most,++now);await new Promise(r=>setTimeout(r,5));now--;if(!lo)throw Error('Map service returned 503');parts++;return Buffer.alloc(hi-lo+1,lo/1e7)},{bytes:0,max:1e9});
+ const eight=await Promise.allSettled(Array.from({length:9},(_,i)=>slow.fetch([{offset:i*1e7,length:100000}])));
+ assert.ok(most===2&&parts===8&&eight[0].status==='rejected'&&eight.slice(1).every((r,i)=>new Uint8Array(r.value[0])[0]===i+1),'two at a time: '+most+', '+parts);
+
+ // An error with code 200 is not kept as the list; the next question gets the answer, and that one is kept.
+ for(const [kind,url,good,bad] of [['arcgis','https://list.invalid/q',{features:[{attributes:{link:far}},{attributes:{link:null}}]},'{"error":{"code":500}}'],
+  ['arcgis','https://list.invalid/q',{features:[{attributes:{link:far}}]},'<html>busy</html>'],
+  ['stac','https://list.invalid/a.json',{features:[{bbox:[-180,-90,180,90],assets:{image:{href:far}}}]},'{"error":{"code":500}}']]){
+  const says=[bad,JSON.stringify(good)],index=server(()=>new Response(says.shift()));
+  const row={id:'made_up',endpoint:kind==='stac'?'{href}':'{link}',proj4:proj,index:{kind,url}};
+  served=0;
+  await assert.rejects(filesFor(row,x,y,index),/gave no answer/);
+  assert.deepEqual(await filesFor(row,x,y,index),[far]);
+  assert.deepEqual(await filesFor(row,x,y,index),[far]);
+  assert.equal(served,2,kind+': asked again once');
+ }
  assert.deepEqual(tileBox(32768,32768).map(Math.round),[0,-611,611,0]);
  console.log('photo files ok ('+asked+' made-up requests, '+sent+' bytes)');
 }finally{fs.rmSync(dir,{recursive:true,force:true})}

@@ -182,7 +182,13 @@ export function cacheReader(directory, onRequest, fetcher=fetch) {
    if(options.ifMatch && response.headers.get('etag')!==options.ifMatch){
     await response.body?.cancel();throw Error('Geographic product changed');
    }
-   if(range && (response.status!==206 || !response.headers.get('content-range')?.startsWith('bytes '+range[0]+'-'+range[1]+'/'))) {
+   // options.toEnd: the range may run past the end of the file; what is there is the answer.
+   let last=range?.[1];
+   if(range&&options.toEnd){
+    const total=/^bytes \d+-(\d+)\/(\d+)$/.exec(response.headers.get('content-range')??'');
+    if(total&&+total[1]===+total[2]-1)last=Math.min(last,+total[1]);
+   }
+   if(range && (response.status!==206 || !response.headers.get('content-range')?.startsWith('bytes '+range[0]+'-'+last+'/'))) {
     await response.body?.cancel();throw Error('Requested geographic range unavailable');
    }
    if (byteLimit == null) {
@@ -199,8 +205,10 @@ export function cacheReader(directory, onRequest, fetcher=fetch) {
     }
     bytes=Buffer.concat(chunks,total);
    }
-   if(range && bytes.length!==range[1]-range[0]+1)throw Error('Truncated geographic range');
+   if(range && bytes.length!==last-range[0]+1)throw Error('Truncated geographic range');
    if(!bytes.length) throw Error('Empty map response');
+   // options.accept throws for a reply that is no answer (an error sent with code 200): it is not kept, an old copy stays.
+   options.accept?.(bytes);
    if(options.includeETag){
     const tag=response.headers.get('etag');
     if(!tag||tag.length>128||/[\r\n]/.test(tag))throw Error('Missing geographic product identity');

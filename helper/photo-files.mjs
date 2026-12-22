@@ -29,6 +29,12 @@ export function placed(proj,x,y){
  return {at,box:[Math.min(...X),Math.min(...Y),Math.max(...X),Math.max(...Y)]};
 }
 
+/** A list of files, read by parse. A reply that parse refuses is never kept: servers send their faults with code 200 too. */
+async function listOf(read,id,url,timeout,limit,parse){
+ return parse(await read(id,url,90*day,null,timeout,limit,{accept:parse}));
+}
+const noAnswer=()=>Error('The list of files gave no answer');
+
 /** The addresses of the files that may touch the tile. */
 export async function filesFor(source,x,y,read){
  const {index}=source,box=tileBox(x,y);
@@ -38,8 +44,13 @@ export async function filesFor(source,x,y,read){
   for(let n=Math.floor(b[1]/index.step)*index.step;n<b[3];n+=index.step)
    for(let e=Math.floor(b[0]/index.step)*index.step;e<b[2];e+=index.step)found.push(fill(source.endpoint,{e:name(e,index.e0),n:name(n,index.n0)}));
  }else if(index.kind==='stac'){
-  const text=(await read('photo-index-'+source.id+'.json',index.url,90*day,null,60000,40*megabyte)).toString();
-  const rows=index.url.endsWith('.ndjson')?text.split('\n').filter(l=>l.trim()).map(l=>JSON.parse(l)):JSON.parse(text).features;
+  const rows=await listOf(read,'photo-index-'+source.id+'.json',index.url,60000,40*megabyte,bytes=>{
+   const text=bytes.toString();
+   let all;
+   try{all=index.url.endsWith('.ndjson')?text.split('\n').filter(l=>l.trim()).map(l=>JSON.parse(l)):JSON.parse(text).features}catch{throw noAnswer()}
+   if(!Array.isArray(all)||!all.some(f=>f?.assets))throw noAnswer();
+   return all;
+  });
   const [w,n]=lonLat(box[0],box[3]),[e,s]=lonLat(box[2],box[1]);
   for(const f of rows){
    const b=f.bbox;
@@ -49,9 +60,15 @@ export async function filesFor(source,x,y,read){
   }
  }else if(index.kind==='arcgis'){
   const url=fill(index.url,{xmin:box[0].toFixed(3),ymin:box[1].toFixed(3),xmax:box[2].toFixed(3),ymax:box[3].toFixed(3)});
-  const reply=JSON.parse((await read('photo-index-'+source.id+'-'+x+'-'+y+'.json',url,90*day,null,30000,4*megabyte)).toString());
-  if(reply.error||!Array.isArray(reply.features))throw Error('The list of files gave no answer');
-  found=reply.features.map(f=>fill(source.endpoint,f.attributes));
+  const rows=await listOf(read,'photo-index-'+source.id+'-'+x+'-'+y+'.json',url,30000,4*megabyte,bytes=>{
+   let reply;
+   try{reply=JSON.parse(bytes.toString())}catch{throw noAnswer()}
+   if(!reply||reply.error||!Array.isArray(reply.features))throw noAnswer();
+   return reply.features;
+  });
+  // A place on the list whose file is not there yet has an empty address.
+  const parts=[...source.endpoint.matchAll(/\{([A-Za-z0-9_]+)\}/g)].map(m=>m[1]);
+  found=rows.filter(f=>parts.every(p=>f.attributes?.[p])).map(f=>fill(source.endpoint,f.attributes));
  }else throw Error('Unknown list of files');
  found=[...new Set(found)];
  for(const url of found){
@@ -61,13 +78,23 @@ export async function filesFor(source,x,y,read){
  return found;
 }
 
-/** A TIFF source that reads ranges: the small ones by whole blocks, neighbours together. */
+/**
+ * A TIFF source that reads ranges: the small ones by whole blocks, neighbours together. readRange(first, last, toEnd):
+ * toEnd says that the block may run past the end of the file. Two at a time, as many as the cache reader gives a host:
+ * more would wait there, and it gives up after about ten seconds.
+ */
 export function rangeSource(readRange,budget){
  const blocks=new Map();
- const get=(lo,length)=>{
+ let going=0;
+ const line=[];
+ const get=async(lo,length,toEnd=false)=>{
   budget.bytes+=length;
   if(budget.bytes>budget.max)throw Error('Too much to download for one tile');
-  return readRange(lo,lo+length-1).then(b=>b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength));
+  if(going>=2)await new Promise(next=>line.push(next));else going++;
+  try{
+   const b=await readRange(lo,lo+length-1,toEnd);
+   return b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength);
+  }finally{if(line.length)line.shift()();else going--}
  };
  let waiting=[],timer=null;
  const flush=()=>{
@@ -83,9 +110,10 @@ export function rangeSource(readRange,budget){
   if(length>=block)return new Promise((resolve,reject)=>{waiting.push({lo:offset,hi:offset+length,resolve,reject});timer??=setTimeout(flush,2)});
   const first=Math.floor(offset/block),last=Math.floor((offset+length-1)/block),out=new Uint8Array(length);
   for(let k=first;k<=last;k++){
-   if(!blocks.has(k))blocks.set(k,Promise.resolve().then(()=>get(k*block,block)));
-   const part=new Uint8Array(await blocks.get(k)),from=Math.max(offset,k*block),to=Math.min(offset+length,k*block+part.length);
-   if(to>from)out.set(part.subarray(from-k*block,to-k*block),from-offset);
+   if(!blocks.has(k))blocks.set(k,get(k*block,block,true));
+   const part=new Uint8Array(await blocks.get(k)),from=Math.max(offset,k*block),to=Math.min(offset+length,(k+1)*block);
+   if(to>k*block+part.length)throw Error('Broken picture file'); // past the end
+   out.set(part.subarray(from-k*block,to-k*block),from-offset);
   }
   return out.buffer;
  }
@@ -190,10 +218,10 @@ export async function filePhoto(source,x,y,size,cache,read){
     tif=await fromArrayBuffer(body.buffer.slice(body.byteOffset,body.byteOffset+body.byteLength));
     budget.max=Infinity;
    }else{
-    tif=await GeoTIFF.fromSource(rangeSource((lo,hi)=>{
+    tif=await GeoTIFF.fromSource(rangeSource((lo,hi,toEnd)=>{
      const id='photo-part-'+source.id+'-'+x+'-'+y+'-'+k+'-'+lo+'-'+hi;
      parts.push(id);
-     return read(id,url,day,[lo,hi],60000,hi-lo+1);
+     return read(id,url,day,[lo,hi],60000,hi-lo+1,{toEnd});
     },budget));
    }
    await draw(tif,source,place,size,out,seen,budget);
