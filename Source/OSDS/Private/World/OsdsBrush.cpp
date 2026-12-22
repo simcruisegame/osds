@@ -409,8 +409,7 @@ namespace
 			else
 			{
 				// The lanes as they are painted.
-				auto Built = [&](int32 k) { const FOsdsRibbonSide& Sd = Rb.Sides[k]; return Sd.Edge.IsValidIndex(S.Hit.Station) && Sd.Edge[S.Hit.Station] != EOsdsRoadEdge::Rural; };
-				const OsdsLanes::FParking Pk = OsdsLanes::Parking(Rb.Class, S.Hit.HalfW, St.Travel, Built(0), Built(1));
+				const OsdsLanes::FParking Pk = OsdsLanes::Parking(Rb, S.Hit.Station, S.Hit.HalfW);
 				const double Way = St.Travel != 0 ? St.Travel : Sgn;
 				int32 Lanes = 1; double LaneM = 3.3;
 				OsdsLanes::TravelLanes(Rb.Class, S.Hit.HalfW, St.Travel, Pk, Lanes, LaneM);

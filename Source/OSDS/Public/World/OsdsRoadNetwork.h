@@ -61,6 +61,7 @@ struct FOsdsRibbonStation
 	double HQL = 0.0, HQR = 0.0;           // ... and at -HalfW/2, +HalfW/2 (junctions snap all five)
 	int8 Travel = 0;                       // +1 one-way along S, -1 against, 0 two-way
 	bool bBridge = false;                  // on a mapped bridge: the profile spans the gap, the ground is not raised
+	int8 MapLanes = 0;                     // travel lanes the map gives here (FOsdsRoadRow::Lanes), 0 not known
 
 	/** Height across the carriageway at signed lateral L (five-point piecewise linear). */
 	double Height(double L) const
@@ -82,6 +83,8 @@ struct FOsdsRibbonSide
 	TArray<EOsdsRoadEdge> Edge;
 	TArray<float> SidewalkM;               // sidewalk width behind the curb (kerb stations)
 	TArray<uint8> Cut;                     // 1 where another carriageway crosses this side
+	/** 1 where the other half of a divided road faces this side: the median's, where nobody parks. Empty where none does. */
+	TArray<uint8> Divided;
 	/** A raised median begins at this side (OsdsMedians::Find; all empty where none does), per station: metres to the
 	 *  facing carriageway's paved edge (0: no median here), that edge's height and its ribbon. */
 	TArray<float> MedianM;
@@ -135,16 +138,33 @@ namespace OsdsLanes
 	{
 		double Left = 0.0;
 		double Right = 0.0;
+		/** The travel lanes the map gives (both ways on a two-way road); 0 not known. */
+		int32 MapLanes = 0;
 	};
+	/** Narrowest lanes a one-way road is given: this wide, with OneWaySpareM over (as the two-lane rule always was). */
+	inline constexpr double NarrowLaneM = 2.75;
+	inline constexpr double OneWaySpareM = 0.6;
+	/** The other half of a divided road is looked for this far from the paved edge (as OsdsMedians::MaxGapM: wider ground
+	 *  is a park's, and streets along a park do have parking on its side; estimate). */
+	inline constexpr double DividedGapM = 15.0;
 
 	/**
 	 * Built-up streets (a curb or a town edge) with room keep a 2.4 m (8 ft)
 	 * parallel parking lane at the edge (MUTCD 3B.19, NACTO): a two-way street on
 	 * both sides when 10.8 m or wider, a one-way street on both sides from 7.8 m
 	 * or on one side (the driver's right first) from 5.4 m. Arterials and above,
-	 * and rural roads, have none. The kerb flags mean "built-up edge".
+	 * and rural roads, have none. The kerb flags mean "built-up edge" where cars may stand.
+	 * MapLanes (0: not known): where that many lanes of a one-way road would not fit beside the parked cars, there are
+	 * fewer or none. A two-way road keeps its parking: its lanes are drawn and driven by the width alone.
 	 */
-	OSDS_API FParking Parking(const FString& Class, double HalfW, int32 Travel, bool bKerbLeft, bool bKerbRight);
+	OSDS_API FParking Parking(const FString& Class, double HalfW, int32 Travel, bool bKerbLeft, bool bKerbRight, int32 MapLanes = 0);
+	/**
+	 * The parking at station I of a ribbon, HalfW its half width there. Paint, parked cars, traffic and wear all ask
+	 * this one: a built-up edge, but never the median side of a divided road, and a one-way road's mapped lanes fit.
+	 */
+	OSDS_API FParking Parking(const FOsdsRibbon& Ribbon, int32 I, double HalfW);
+	/** Lanes on a one-way carriageway with Travelled metres between its parked cars or edges: one or two, or the map's count where it is more and fits. */
+	OSDS_API int32 OneWayLanes(double Travelled, int32 MapLanes);
 
 	/**
 	 * A stop line stands this far (m) before the crossing carriageway's edge: the
@@ -383,6 +403,8 @@ private:
 	TSharedPtr<const FOsdsTrackSurface> OvalSurface;
 	TMap<FIntPoint, TArray<TPair<int32, int32>>> Bins; // (ribbon, segment start)
 	void AddToBins(int32 RibbonIndex);
+	/** Fills FOsdsRibbonSide::Divided. */
+	void MarkDivided();
 	/** After its joins, put a ribbon back on the oval's one surface where it lies on it (bOneGround only). */
 	void TakeOvalAgain(FOsdsRibbon& Ribbon) const;
 };

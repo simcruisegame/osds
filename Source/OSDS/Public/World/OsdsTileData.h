@@ -22,6 +22,7 @@ struct FOsdsRoadRow
 	double WidthM = 8.0;       // paved width (helper/road-widths.mjs)
 	FString Surface;           // "paved", "unpaved" or empty
 	bool bBridge = false;
+	int32 Lanes = 0;           // the map's lanes tag over most of the row (helper `road_lanes`), 0 not known
 };
 
 /** helper `road_surface` station: [x, y, z m, e, tx, ty, w m] (road-grade.mjs roadSurface). */

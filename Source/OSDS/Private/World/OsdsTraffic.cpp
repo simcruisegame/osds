@@ -174,11 +174,10 @@ namespace
 	OsdsLanes::FParking DriverParking(const FOsdsRibbon& Ribbon, int32 I, int32 Dir, bool& bOneWay)
 	{
 		const FOsdsRibbonStation& St = Ribbon.St[I];
-		auto Kerbed = [&](int32 Side) { return Ribbon.Sides[Side].Edge.IsValidIndex(I) && Ribbon.Sides[Side].Edge[I] != EOsdsRoadEdge::Rural; };
-		const OsdsLanes::FParking Park = OsdsLanes::Parking(Ribbon.Class, St.HalfW, St.Travel, Kerbed(0), Kerbed(1));
+		const OsdsLanes::FParking Park = OsdsLanes::Parking(Ribbon, I, St.HalfW);
 		bOneWay = St.Travel != 0;
 		if (bOneWay) return Park; // the one-way layout reads the station frame itself
-		OsdsLanes::FParking Driver;
+		OsdsLanes::FParking Driver = Park;
 		Driver.Right = Dir > 0 ? Park.Right : Park.Left;
 		Driver.Left = Dir > 0 ? Park.Left : Park.Right;
 		return Driver;

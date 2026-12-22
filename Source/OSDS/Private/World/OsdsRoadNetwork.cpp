@@ -2,6 +2,7 @@
 
 #include "World/OsdsRoadNetwork.h"
 
+#include "HAL/IConsoleManager.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsSeamWeb.h"
 #include "World/OsdsTileBuilder.h"
@@ -14,6 +15,9 @@
 
 namespace
 {
+	TAutoConsoleVariable<int32> CVarDividedParking(TEXT("osds.World.DividedParking"), 1,
+		TEXT("Parking on a divided road. 1: none on the side that faces the other half (the median's); 0: on both sides of each half, as any one-way street (4.2). Tiles built after the change."));
+
 	constexpr double LapShareMin = 0.5;      // a raceway ribbon with less of itself on the oval's loop is not the lap (estimate)
 	constexpr double LapStrayM = 2.5;        // ... nor one whose line is on average further than this from the mapped line (estimate)
 	// A street is cut at an oval's surface (paved_joins venue_clear_m). With the Seam Web it runs on until both its edges are
@@ -114,6 +118,7 @@ namespace
 		double Length = 0.0;
 		double WidthM = 8.0;
 		int32 OneWay = 0;
+		int32 Lanes = 0;
 		int32 Rank = 0;
 		FString Class;
 		FString Name;
@@ -550,9 +555,26 @@ namespace OsdsLanes
 		return 3.2;
 	}
 
-	FParking Parking(const FString& Class, double HalfW, int32 Travel, bool bKerbLeft, bool bKerbRight)
+	int32 OneWayLanes(double Travelled, int32 MapLanes)
+	{
+		const int32 Usual = Travelled >= 2.0 * NarrowLaneM + OneWaySpareM ? 2 : 1;
+		return MapLanes > Usual && Travelled >= MapLanes * NarrowLaneM + OneWaySpareM ? MapLanes : Usual;
+	}
+
+	FParking Parking(const FOsdsRibbon& Ribbon, int32 I, double HalfW)
+	{
+		auto MayPark = [&](int32 Side)
+		{
+			const FOsdsRibbonSide& S = Ribbon.Sides[Side];
+			return S.Edge.IsValidIndex(I) && S.Edge[I] != EOsdsRoadEdge::Rural && !(S.Divided.IsValidIndex(I) && S.Divided[I]);
+		};
+		return Parking(Ribbon.Class, HalfW, Ribbon.St[I].Travel, MayPark(0), MayPark(1), Ribbon.St[I].MapLanes);
+	}
+
+	FParking Parking(const FString& Class, double HalfW, int32 Travel, bool bKerbLeft, bool bKerbRight, int32 MapLanes)
 	{
 		FParking Out;
+		Out.MapLanes = MapLanes;
 		const bool bStreet = Class == TEXT("secondary") || Class == TEXT("tertiary") || Class == TEXT("residential") || Class == TEXT("unclassified");
 		if (!bStreet)
 		{
@@ -564,7 +586,7 @@ namespace OsdsLanes
 		{
 			if (bKerbLeft && bKerbRight && Width >= 2.0 * 3.0 + 2.0 * ParkM)
 			{
-				Out.Left = Out.Right = ParkM;
+				Out.Left = Out.Right = ParkM; // MapLanes is not asked: two-way paint and traffic take their lanes from the width
 			}
 			return Out;
 		}
@@ -580,6 +602,16 @@ namespace OsdsLanes
 		{
 			const bool bRightSide = bKerbDriverRight ? bDriverRightIsR : !bDriverRightIsR;
 			(bRightSide ? Out.Right : Out.Left) = ParkM;
+		}
+		// The map's lanes come first: the cars on the driver's left go, then those on the right. Where even the bare
+		// road is too narrow for that many, the count says nothing about parking.
+		const double Needed = MapLanes * NarrowLaneM + OneWaySpareM;
+		if (MapLanes > 0 && Width >= Needed)
+		{
+			double& DriverLeft = bDriverRightIsR ? Out.Left : Out.Right;
+			double& DriverRight = bDriverRightIsR ? Out.Right : Out.Left;
+			if (Width - Out.Left - Out.Right < Needed) DriverLeft = 0.0;
+			if (Width - Out.Left - Out.Right < Needed) DriverRight = 0.0;
 		}
 		return Out;
 	}
@@ -597,7 +629,7 @@ namespace OsdsLanes
 		const double LeftP = Travel > 0 ? Park.Left : Park.Right;
 		const double RightP = Travel > 0 ? Park.Right : Park.Left;
 		const double Travelled = 2.0 * HalfW - LeftP - RightP;
-		OutCount = Travelled >= 2.0 * 2.75 + 0.6 ? 2 : 1;
+		OutCount = OneWayLanes(Travelled, Park.MapLanes);
 		OutWidthM = FMath::Max(0.5, FMath::Min(Lane, (Travelled - 0.8) / OutCount));
 	}
 
@@ -616,7 +648,7 @@ namespace OsdsLanes
 		const double LeftP = Travel > 0 ? Park.Left : Park.Right;
 		const double RightP = Travel > 0 ? Park.Right : Park.Left;
 		const double Travelled = 2.0 * HalfW - LeftP - RightP;
-		const int32 Lanes = Travelled >= 2.0 * 2.75 + 0.6 ? 2 : 1;
+		const int32 Lanes = OneWayLanes(Travelled, Park.MapLanes);
 		const double Lw = FMath::Max(0.5, FMath::Min(Lane, (Travelled - 0.8) / Lanes));
 		const double Centre = 0.5 * (LeftP - RightP);
 		return Centre + 0.5 * Lanes * Lw - 0.5 * Lw;
@@ -760,6 +792,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 			Piece.WidthM = OsdsTracks::IsPitName(Row.Name) ? FMath::Min(OsdsTracks::PitWidthM, Track->WidthM) : Track->WidthM;
 		}
 		Piece.OneWay = Row.OneWay;
+		Piece.Lanes = Row.Lanes;
 		Piece.Rank = ClassRank(Row.Class);
 		Piece.bBridge = Row.bBridge;
 		Piece.bUnpaved = Row.Surface == TEXT("unpaved");
@@ -1098,6 +1131,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 				const int32 OneWay = Pieces[Own->Piece].OneWay;
 				St.Travel = static_cast<int8>(OneWay == 0 ? 0 : (Own->bReversed ? -OneWay : OneWay));
 				const FPiece& OwnPiece = Pieces[Own->Piece];
+				St.MapLanes = static_cast<int8>(OwnPiece.Lanes);
 				St.bBridge = OwnPiece.bBridge || OwnPiece.bSeamBridge;
 				// A road row that lost its bridge flag but ends on a neighbour's deck is the same deck
 				// wherever this tile still carries a deck of its class and name under the station.
@@ -2290,6 +2324,8 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 		}
 	}
 
+	if (CVarDividedParking.GetValueOnAnyThread() != 0) MarkDivided();
+
 	// One line per bridge span whose parapets or slab were left out over a road at its level.
 	for (int32 r = 0; r < Ribbons.Num() && BridgeRuleOn(); ++r)
 	{
@@ -2319,6 +2355,56 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 				UE_LOG(LogTemp, Display, TEXT("%s"), *Span);
 			}
 			k = e;
+		}
+	}
+}
+
+void FOsdsRoadNetwork::MarkDivided()
+{
+	constexpr double AlongM = 2.0;     // looked at this often along the road
+	constexpr double AcrossM = 2.5;    // ... and across it: no carriageway is narrower (FPiece::WidthM, 2.5 m)
+	constexpr double Opposed = -0.94;  // the two halves run against each other within 20 degrees (estimate)
+	constexpr double BridgeM = 30.0;   // a crossing street or a turn bay between two marked stretches is still that road (estimate)
+	for (int32 r = 0; r < Ribbons.Num(); ++r)
+	{
+		FOsdsRibbon& Rb = Ribbons[r];
+		const int32 N = Rb.St.Num();
+		if (Rb.bService || Rb.bTrack || N < 2) continue;
+		for (int32 s = 0; s < 2; ++s)
+		{
+			TArray<uint8> Marks;
+			Marks.Init(0, N);
+			bool bAny = false;
+			double LookedS = -1e9;
+			for (int32 i = 0; i < N; ++i)
+			{
+				const FOsdsRibbonStation& St = Rb.St[i];
+				if (St.Travel == 0) { LookedS = -1e9; continue; }
+				if (St.S - LookedS < AlongM) { Marks[i] = Marks[i - 1]; continue; }
+				LookedS = St.S;
+				const double Sign = s == 0 ? -1.0 : 1.0;
+				const double Edge = St.Height(Sign * St.HalfW);
+				// Past what lies between (a turn lane, a garage's ramp): every carriageway on the way is asked.
+				for (double Off = 0.0; Off <= OsdsLanes::DividedGapM && !Marks[i]; Off += AcrossM)
+				{
+					FOsdsRoadHit Hit;
+					if (!FindCarriageway(St.C + St.R * (Sign * (St.HalfW + Off)), Hit, r, 0.0, MIN_int32, Edge, JoinLevelM) || !Ribbons.IsValidIndex(Hit.Ribbon)) continue;
+					const FOsdsRibbon& Other = Ribbons[Hit.Ribbon];
+					const FOsdsRibbonStation& Facing = Other.St[Hit.Station];
+					if (Other.bService || Other.bTrack || Facing.Travel == 0) continue;
+					if (FVector2d::DotProduct(St.T, Facing.T) * St.Travel * Facing.Travel < Opposed) Marks[i] = 1;
+				}
+				bAny |= Marks[i] != 0;
+			}
+			if (!bAny) continue;
+			int32 Last = INDEX_NONE;
+			for (int32 i = 0; i < N; ++i)
+			{
+				if (!Marks[i]) continue;
+				if (Last != INDEX_NONE && Rb.St[i].S - Rb.St[Last].S <= BridgeM) for (int32 k = Last + 1; k < i; ++k) Marks[k] = 1;
+				Last = i;
+			}
+			Rb.Sides[s].Divided = MoveTemp(Marks);
 		}
 	}
 }

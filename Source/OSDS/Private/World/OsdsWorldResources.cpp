@@ -1325,10 +1325,14 @@ specDry = lerp(specDry, 0.15, saturate(max(dust, soil)));
 		float wear = saturate(wp * traffic * (0.78 + 0.85 * scuff));
 		col *= lerp(1.0, wpTone - 0.05 * paveAge, wear);
 		col *= lerp(1.0, lerp(0.86, 0.8, pcc), oil * traffic * (1.0 - grav));
-		// Polished aggregate catches a low sun in patches. Loose material stays matte.
+		// Tyres polish the stone tops (fine texture) but leave the voids between them, so a wheel path is a little
+		// smoother than the lane and no more open to a grazing sun: a dry road keeps no strong peak toward it (Meister
+		// 2000, above). At 0.10 smoother and a Specular of 0.22 (F90 0.88 against 0.48) the paths ahead came back two to
+		// four times as bright as the lane and near the paint (Michigan Avenue, 2026-12-22). Now 0.03 smoother with the
+		// lane's own Specular: 0.9 to 1.25 times the lane and a quarter of the paint for a sun 8 to 35 degrees high (one
+		// GGX lobe worked by hand; 0.03 is an estimate). tyrePolish itself still thins the water film below.
 		tyrePolish = wear * (1.0 - saturate(max(grav, max(dust, soil))));
-		Roughness = clamp(Roughness - 0.10 * tyrePolish + 0.035 * clamp(1.0 - macro, -1.0, 1.0), 0.60, 1.0);
-		specDry = lerp(specDry, 0.22, tyrePolish);
+		Roughness = clamp(Roughness - 0.03 * tyrePolish + 0.035 * clamp(1.0 - macro, -1.0, 1.0), 0.60, 1.0);
 	}
 	else if (halfW > 1.5)
 	{

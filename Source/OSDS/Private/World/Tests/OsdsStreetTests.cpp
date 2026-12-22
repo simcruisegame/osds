@@ -11,12 +11,14 @@
 #include "Misc/ScopeExit.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "../OsdsMedians.h"
 #include "World/OsdsCarlaCatalog.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsRoadNetwork.h"
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsTileData.h"
 #include "World/OsdsTileDetail.h"
+#include "World/OsdsTraffic.h"
 #include "World/OsdsTrees.h"
 
 namespace OsdsStreetTest
@@ -733,6 +735,157 @@ bool FOsdsMedianTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("two-way roads side by side have none"), OsdsTileBuilder::Build(Divided(6.0, 0, true), SideM)->MedianSideM, 0.0);
 	TestEqual(TEXT("nor has a road in the country"), OsdsTileBuilder::Build(Divided(6.0, 1, false), SideM)->MedianSideM, 0.0);
 	TestEqual(TEXT("nor 25 m of park"), OsdsTileBuilder::Build(Divided(25.0, 1, true), SideM)->MedianSideM, 0.0);
+
+	// With the Seam Web nothing is raised: the strip gets its cover in the ground mask, and the ground does not move.
+	constexpr int32 Px = OsdsGroundMask::Size;
+	auto MaskAt = [](const TArray<FColor>& Mask, double X, double Y) { return Mask[FMath::FloorToInt(Y / SideM * Px) * Px + FMath::FloorToInt(X / SideM * Px)]; };
+	Web->Set(1, ECVF_SetByCode);
+	for (const double GapM : { 2.0, 6.0 })
+	{
+		const FOsdsTileData Data = Divided(GapM, 1, true);
+		Switch->Set(0, ECVF_SetByCode);
+		const TSharedRef<FOsdsTileBuild> Bare = OsdsTileBuilder::Build(Data, SideM);
+		Switch->Set(1, ECVF_SetByCode);
+		const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, SideM);
+		AddInfo(FString::Printf(TEXT("a %.0f m strip with the web: %.0f m of side covered"), GapM, B->MedianCoverM));
+		TestEqual(TEXT("web, switched off: no cover"), Bare->MedianCoverM, 0.0);
+		TestTrue(TEXT("web: both sides, all but the crossing"), B->MedianCoverM > 800.0 && B->MedianCoverM < 1000.0);
+		TestEqual(TEXT("web: none raised"), B->MedianSideM, 0.0);
+		int32 Asked = 0, Right = 0, BareWas = 0, Marks = 0;
+		for (double X = 71.2; X < 440.0; X += 21.7)
+		{
+			if (FMath::Abs(X - 250.0) < 25.0) continue;
+			for (const double Off : { -0.2, 0.0, 0.2 })
+			{
+				const FColor Now = MaskAt(B->Mask, X, 250.0 + Off * GapM), Before = MaskAt(Bare->Mask, X, 250.0 + Off * GapM);
+				Right += GapM > 2.5 ? Now.R > 200 && Now.B == 0 : Now.B > 200 && Now.R == 0;
+				BareWas += Before.R == 0 && Before.G == 0 && Before.B == 0;
+				++Asked;
+			}
+		}
+		for (const FOsdsRibbon& R : B->Roads.Ribbons) for (const FOsdsRibbonSide& S : R.Sides) Marks += S.MedianM.Num();
+		TestEqual(TEXT("web: the strip was bare ground"), BareWas, Asked);
+		TestEqual(TEXT("web: the wide one is mown, the narrow one paved"), Right, Asked);
+		TestEqual(TEXT("web: no mark is left for a builder to raise"), Marks, 0);
+		TestTrue(TEXT("web: the ground does not move"), B->TerrainHeights == Bare->TerrainHeights);
+	}
+	// A wide strip the photograph shows paved is paved up to its edges, not framed in grass.
+	{
+		Web->Set(0, ECVF_SetByCode);
+		FOsdsRoadNetwork Roads = OsdsTileBuilder::Build(Divided(6.0, 1, true), SideM)->Roads; // still marked
+		TArray<FColor> Mask;
+		Mask.Init(FColor(0, 0, 0, 0), Px * Px);
+		for (int32 Y = 0; Y < Px; ++Y) for (int32 X = 0; X < Px; ++X) if (FMath::Abs((Y + 0.5) * SideM / Px - 250.0) < 2.0) Mask[Y * Px + X] = FColor(0, 255, 255, 0);
+		TestTrue(TEXT("the marked strip is covered"), OsdsMedians::Cover(Roads, Mask, Px, SideM) > 800.0);
+		TestTrue(TEXT("its edge is paved"), MaskAt(Mask, 114.6, 247.4).B == 255 && MaskAt(Mask, 114.6, 247.4).R == 0);
+		TestTrue(TEXT("what the photograph shows stays"), MaskAt(Mask, 114.6, 250.0) == FColor(0, 255, 255, 0));
+		TestTrue(TEXT("nothing outside the strip"), MaskAt(Mask, 114.6, 258.0) == FColor(0, 0, 0, 0));
+	}
+	return true;
+}
+
+// No parked cars, stall ticks or parking lane on the median side of a divided road (Michigan Avenue, Chicago, 2026-12-22:
+// one lane between two rows of parked cars), and the same lanes for paint, traffic and parked cars.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsDividedParkingTest, "OSDS.World.Streets.DividedParking", OsdsStreetTest::Flags)
+bool FOsdsDividedParkingTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsStreetTest;
+	IConsoleVariable* Switch = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.DividedParking"));
+	if (!TestNotNull(TEXT("the switch"), Switch)) return false;
+	const int32 Was = Switch->GetInt();
+	ON_SCOPE_EXIT { Switch->Set(Was, ECVF_SetByCode); };
+	Switch->Set(1, ECVF_SetByCode);
+
+	// Roads along x in a town: each a centre line's y and the way it runs (0 both ways).
+	struct FWayRow { double Y; int32 Way; };
+	auto Town = [](const TCHAR* Class, double WidthM, const TArray<FWayRow>& Rows)
+	{
+		FOsdsTileData Data;
+		Data.Id = FIntPoint(16816, 24357);
+		Data.Grid = 4;
+		Data.Heights.Init(180.0f, 25);
+		for (const FWayRow& W : Rows)
+		{
+			FOsdsRoadRow& Row = Data.Roads.AddDefaulted_GetRef();
+			Row.Class = Class; Row.Name = TEXT("Test Boulevard"); Row.WidthM = WidthM; Row.OneWay = W.Way != 0 ? 1 : 0;
+			Row.Points = { { W.Way < 0 ? 1.0 : 0.0, W.Y / SideM }, { W.Way < 0 ? 0.0 : 1.0, W.Y / SideM } };
+		}
+		for (int32 k = 0; k < 14; ++k) for (const double Y0 : { 150.0, 190.0, 290.0, 330.0 }) AddBuilding(Data, 4.0 + 35.0 * k, Y0, 33.0 + 35.0 * k, Y0 + 20.0, 40.0, TEXT("commercial"));
+		return Data;
+	};
+	struct FDividedSeen { int32 Inner = 0, Outer = 0, Lanes = 0, OffRoad = 0; };
+	/** Parked cars nearer to y 250 than their road's centre line and farther, the fewest lanes one way, and lane centres off the free road. */
+	auto Look = [](const FOsdsTileBuild& B)
+	{
+		FDividedSeen Out;
+		Out.Lanes = 99;
+		for (const FOsdsParkedCar& Car : B.ParkedCars)
+		{
+			FOsdsRoadHit Hit;
+			const FVector2d P(Car.LocationCm.X * 0.01, Car.LocationCm.Y * 0.01);
+			if (!B.Roads.FindCarriageway(P, Hit)) { ++Out.OffRoad; continue; }
+			const double Centre = B.Roads.Ribbons[Hit.Ribbon].St[Hit.Station].C.Y;
+			++(FMath::Abs(P.Y - 250.0) < FMath::Abs(Centre - 250.0) ? Out.Inner : Out.Outer);
+		}
+		for (const FOsdsRibbon& R : B.Roads.Ribbons) for (int32 i = 0; i < R.St.Num(); ++i)
+		{
+			const FOsdsRibbonStation& St = R.St[i];
+			if (St.C.X < 80.0 || St.C.X > 420.0) continue;
+			const int32 Dir = St.Travel != 0 ? St.Travel : 1;
+			const int32 Lanes = OsdsTrafficModel::LaneCount(R, i, Dir);
+			Out.Lanes = FMath::Min(Out.Lanes, Lanes);
+			const OsdsLanes::FParking Park = OsdsLanes::Parking(R, i, St.HalfW);
+			for (int32 k = 0; k < Lanes; ++k)
+			{
+				const double L = OsdsTrafficModel::LaneOffsetM(R, i, Dir, k);
+				Out.OffRoad += L < -St.HalfW + Park.Left + 1.0 || L > St.HalfW - Park.Right - 1.0;
+			}
+		}
+		return Out;
+	};
+	const TArray<FWayRow> Halves = { { 258.0, 1 }, { 242.0, -1 } }; // US traffic: each half keeps the median on its left
+	const FDividedSeen Secondary = Look(*OsdsTileBuilder::Build(Town(TEXT("secondary"), 9.3, Halves), SideM));
+	TestEqual(TEXT("divided secondary: nobody parks at the median"), Secondary.Inner, 0);
+	TestTrue(TEXT("... but at the sidewalk"), Secondary.Outer > 5);
+	TestEqual(TEXT("... and two lanes are left"), Secondary.Lanes, 2);
+	TestEqual(TEXT("... all clear of the parked cars"), Secondary.OffRoad, 0);
+	Switch->Set(0, ECVF_SetByCode);
+	const FDividedSeen Old = Look(*OsdsTileBuilder::Build(Town(TEXT("secondary"), 9.3, Halves), SideM));
+	TestTrue(TEXT("switched off: cars at the median and one lane"), Old.Inner > 5 && Old.Lanes == 1);
+	Switch->Set(1, ECVF_SetByCode);
+	const FDividedSeen Primary = Look(*OsdsTileBuilder::Build(Town(TEXT("primary"), 9.6, Halves), SideM));
+	TestTrue(TEXT("divided primary: no parking, two lanes"), Primary.Inner + Primary.Outer == 0 && Primary.Lanes == 2 && Primary.OffRoad == 0);
+	auto Sides = [](const FOsdsRoadNetwork& Roads)
+	{
+		int32 Marks = 0;
+		for (const FOsdsRibbon& R : Roads.Ribbons) for (const FOsdsRibbonSide& S : R.Sides) Marks += S.Divided.Num();
+		return Marks;
+	};
+	const TSharedRef<FOsdsTileBuild> Alone = OsdsTileBuilder::Build(Town(TEXT("secondary"), 9.3, { { 258.0, 1 } }), SideM);
+	const FDividedSeen One = Look(*Alone);
+	TestTrue(TEXT("a plain one-way street parks on both sides, as before"), One.Inner > 5 && One.Outer > 5 && One.Lanes == 1 && Sides(Alone->Roads) == 0);
+	const TSharedRef<FOsdsTileBuild> Both = OsdsTileBuilder::Build(Town(TEXT("secondary"), 14.0, { { 258.0, 0 } }), SideM);
+	const FDividedSeen Two = Look(*Both);
+	TestTrue(TEXT("so does a two-way street"), Two.Inner > 5 && Two.Outer > 5 && Sides(Both->Roads) == 0);
+	TestEqual(TEXT("two one-way streets the same way are no divided road"), Sides(OsdsTileBuilder::Build(Town(TEXT("secondary"), 9.3, { { 258.0, 1 }, { 242.0, 1 } }), SideM)->Roads), 0);
+	TestEqual(TEXT("nor two with a park between them"), Sides(OsdsTileBuilder::Build(Town(TEXT("secondary"), 9.3, { { 265.0, 1 }, { 235.0, -1 } }), SideM)->Roads), 0);
+
+	// The map's lanes reach the row they belong to, past a row that was thrown away.
+	FOsdsTileData Parsed;
+	FString Error;
+	const bool bRead = OsdsTileData::Parse(TEXT("{\"id\":[16816,24357],\"grid\":1,\"h\":[1,1,1,1],\"roads\":[[\"path\",0,\"\",[[0.1,0.1],[0.2,0.1]],0.2],")
+		TEXT("[\"secondary\",1,\"Test Avenue\",[[0,0.5],[0.7,0.5],[1,0.5]],9.3],[\"secondary\",0,\"Other\",[[0,0.7],[1,0.7]],11]],")
+		TEXT("\"road_lanes\":{\"version\":1,\"status\":\"checked\",\"roads\":[[1,[[0,0,3,3,0,30],[1,1,4,4,0,30]]],[9,[[0,0,2,1,1,30]]],\"bad\"]}}"), Parsed, Error);
+	if (TestTrue(TEXT("parses"), bRead) && TestEqual(TEXT("two rows are kept"), Parsed.Roads.Num(), 2))
+	{
+		TestEqual(TEXT("three lanes, not the turn bay's four"), Parsed.Roads[0].Lanes, 3);
+		TestEqual(TEXT("not known elsewhere"), Parsed.Roads[1].Lanes, 0);
+		FOsdsRoadNetwork Roads;
+		Roads.Build(Parsed, SideM);
+		int32 Known = 0;
+		for (const FOsdsRibbon& R : Roads.Ribbons) if (R.Name == TEXT("Test Avenue")) for (const FOsdsRibbonStation& St : R.St) Known += St.MapLanes == 3;
+		TestTrue(TEXT("and the road's stations know them"), Known > 100);
+	}
 	return true;
 }
 

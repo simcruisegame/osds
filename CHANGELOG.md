@@ -10,7 +10,7 @@ The short version of each release, newest first. Every release has full notes in
 - **Ten-minute race:** one choice on the start screen puts you among 12 stock cars for 32 laps at Bristol.
 - **Racing:** rivals that plan with their own car and pass at any speed, race lengths, stages, overtime, cautions and safety cars, and a reset that waits for a gap.
 - **Best times:** the four famous roads have a clock and a ghost. Best laps belong to the car physics they were driven on; older ones stay, marked older.
-- **Streets:** racks, bins, benches and bus stops on the sidewalks, far fewer toy houses downtown, and brick walls in brick colours.
+- **Streets:** racks, bins, benches and bus stops on the sidewalks, far fewer toy houses downtown, and brick walls in brick colours. Nobody parks along a median any more, and wheel tracks no longer shine like paint.
 - **Sharper ground** from free state, county and city photos, where there are some.
 - **Sound:** new tyre sounds, birds by day and crickets on warm nights, all made by code.
 - **Look and speed:** wear on roads and walls, softer thin fences, a lighter Ultra, and AMD FSR as a choice of upscaler. Frame generation is there too, off by default.

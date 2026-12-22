@@ -36,6 +36,14 @@ namespace OsdsMedians
 	/** Fills FOsdsRibbonSide::MedianM, MedianFarH and MedianRibbon of a built network. Returns the metres of side marked. */
 	OSDS_API double Find(FOsdsRoadNetwork& Roads, const FOsdsTileData& Data, double SideM, TFunctionRef<bool(const FVector2d&)> IsWet);
 
+	/**
+	 * With the Seam Web, which has no raised medians yet: the strips Find marked get their cover in the ground mask, mown
+	 * grass from PlantedM and paving below that, or paving where the photograph's own paving (OsdsGroundLots) has most of
+	 * the strip. Then the marks are taken off again, so that nothing builds on them. Mapped lawns, paving and water stay.
+	 * Returns the metres of side covered.
+	 */
+	OSDS_API double Cover(FOsdsRoadNetwork& Roads, TArray<FColor>& Mask, int32 Size, double SideM);
+
 	/** Height over the paved edge line: Off metres out from an edge at OwnH, GapM from one at FarH, before the profile's own rise. */
 	inline double LineAt(double OwnH, double FarH, double GapM, double Off)
 	{
