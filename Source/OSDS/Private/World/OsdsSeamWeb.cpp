@@ -22,12 +22,12 @@ namespace OsdsSeamWeb
 {
 namespace
 {
-	TAutoConsoleVariable<int32> CVarWeb(TEXT("osds.World.SeamWeb"), 1,
+	TAutoConsoleVariable<int32> CVarWeb(TEXT("osds.World.SeamWeb"), 0,
 		TEXT("Resolve pavement, markings and ground on newly built Tiles. 0 keeps the original meshes."));
 	// Each part can be switched off alone (read once per Tile; only with osds.World.SeamWeb 1).
 	TAutoConsoleVariable<int32> CVarPave(TEXT("osds.World.SeamWeb.Pave"), 1,
 		TEXT("Seam Web: one paved surface owns the ground; lower ones are clipped to its edge and stitched."));
-	TAutoConsoleVariable<int32> CVarGround(TEXT("osds.World.SeamWeb.Ground"), 1, // goes with the web: without it the old skirts overlap
+	TAutoConsoleVariable<int32> CVarGround(TEXT("osds.World.SeamWeb.Ground"), 0, // off until seen in game (4.3)
 		TEXT("Seam Web: terrain is cut under pavement and joined to its edges; the old skirts go."));
 	TAutoConsoleVariable<int32> CVarPaint(TEXT("osds.World.SeamWeb.Paint"), 1,
 		TEXT("Seam Web: markings only on their own surviving road; no street markings in a race venue."));
