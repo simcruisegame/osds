@@ -341,6 +341,13 @@ Assert-That ((Get-DialVerdict @{ rpm_samples = 25; rpm_wrong_samples = 25 }).Ver
 Assert-That ((Get-DialVerdict @{ rpm_samples = 0; rpm_wrong_samples = 0 }).Verdict -eq 'TODO') 'a tachometer that was never checked is not a pass'
 Assert-That ((Get-DialVerdict @{ speed_wrong_samples = 20 }).Verdict -eq 'FAIL') 'a speedometer wrong in 20 of 262 samples fails'
 Assert-That ((Get-DialVerdict @{ speed_unit = 'none'; speed_samples = 0 }).Verdict -eq 'TODO') 'a car without a live speedometer needle is left to the reviewer'
+$NoTach = @{ has_speed_dial = $true; has_rpm_dial = $false; rpm_samples = 0; rpm_wrong_samples = 0 }
+$NoTachVerdict = Get-DialVerdict $NoTach
+Assert-That ($NoTachVerdict.Verdict -eq 'PASS' -and $NoTachVerdict.Rpm -eq 'N/A' -and $NoTachVerdict.Text -match 'no tachometer in this car') 'a car with no tachometer is judged by its speedometer'
+Assert-That ((Get-DialVerdict ($NoTach + @{ speed_wrong_samples = 20 })).Verdict -eq 'FAIL') 'and still fails when that is wrong'
+Assert-That ((Get-DialVerdict @{ has_speed_dial = $true; has_rpm_dial = $true; rpm_samples = 0; rpm_wrong_samples = 0 }).Verdict -eq 'TODO') 'a car with a tachometer that was never checked stays open'
+Assert-That ((Get-DialVerdict @{ has_speed_dial = $false; has_rpm_dial = $true; speed_unit = 'none'; speed_samples = 0 }).Verdict -eq 'PASS') 'a stock car with no speedometer is judged by its tachometer'
+Assert-That ((Get-DialVerdict @{ has_speed_dial = $false; has_rpm_dial = $false; speed_unit = 'none'; speed_samples = 0; rpm_samples = 0 }).Verdict -eq 'TODO') 'a car with neither dial is not a pass'
 $OldReceipt = [pscustomobject]@{ speed_unit = 'mph'; samples = 262; speed_wrong_samples = 0; rpm_wrong_samples = 240 }
 Assert-That ((Get-GaugeVerdict $OldReceipt).Verdict -eq 'FAIL') 'an older receipt without counts per dial is judged over all its samples'
 $SheetDir = Join-Path ([IO.Path]::GetTempPath()) "osds-gauge-sheet-$PID"
@@ -363,6 +370,11 @@ function New-ReleasePlace([string]$Folder, [string]$Result, [string]$Reasons, [d
     if ($Power) { $Power | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 (Join-Path $Dir 'gpu-power.json') }
     return [pscustomobject]@{ Plan = [pscustomobject]@{ Name = $Folder; Car = 'nb1999' }; Dir = $Dir; Minutes = 1; FromUtc = $null; ToUtc = $null }
 }
+function New-ReleaseCase([string]$Case, $Place) { return [pscustomobject]@{ Def = [pscustomobject]@{ Case = $Case; Name = $Place.Plan.Name }; Dir = $Place.Dir; Ran = $true; Reason = ''; Minutes = 1 } }
+function Get-CaseSummary([object[]]$Cases) {
+    Write-ReleaseReports -RunDir $ReleaseDir -Rows @() -Commit 'abc1234' -Seed 1 -PadResult 'NOT RUN' -PadDir '' -Cases $Cases -Minutes 1
+    return (Get-Content (Join-Path $ReleaseDir 'summary.md') -Raw)
+}
 function Get-ReleaseSummary($Row) {
     Write-ReleaseReports -RunDir $ReleaseDir -Rows @($Row) -Commit 'abc1234' -Seed 1 -PadResult 'NOT RUN' -PadDir '' -Minutes 1
     return (Get-Content (Join-Path $ReleaseDir 'summary.md') -Raw)
@@ -373,10 +385,29 @@ try {
     Assert-That ($Sum -match 'Verdict: \*\*FAIL\*\*' -and (Get-Content (Join-Path $ReleaseDir 'teams\picture.md') -Raw) -match '\| P1 \| noscans \|.*missing-scans-61') 'missing photo scans fail the release test, as a picture finding'
     $Sum = Get-ReleaseSummary (New-ReleasePlace 'newreason' 'FAIL' 'some-new-reason-3')
     Assert-That ($Sum -match 'Verdict: \*\*FAIL\*\*' -and (Get-Content (Join-Path $ReleaseDir 'teams\release.md') -Raw) -match '\| P1 \| newreason \|.*some-new-reason-3') 'a reason that no team knows fails the release test too'
-    $Cooked = New-ReleasePlace 'cooked-dragon' 'FAIL' 'missing-scans-3'
-    $CookedCase = [pscustomobject]@{ Def = [pscustomobject]@{ Case = 'cooked-drive'; Name = 'cooked-dragon' }; Dir = $Cooked.Dir; Ran = $true; Reason = ''; Minutes = 1 }
-    Write-ReleaseReports -RunDir $ReleaseDir -Rows @() -Commit 'abc1234' -Seed 1 -PadResult 'NOT RUN' -PadDir '' -Cases @($CookedCase) -Minutes 1
-    Assert-That ((Get-Content (Join-Path $ReleaseDir 'summary.md') -Raw) -match 'Verdict: \*\*FAIL\*\*') 'a cooked package without its photo scans fails the release test'
+    $Sum = Get-CaseSummary @(New-ReleaseCase 'cooked-drive' (New-ReleasePlace 'cooked-dragon' 'FAIL' 'missing-scans-3'))
+    Assert-That ($Sum -match 'Verdict: \*\*FAIL\*\*' -and (Get-Content (Join-Path $ReleaseDir 'teams\release.md') -Raw) -notmatch 'drive judge says') 'a cooked package without its photo scans fails the release test, once'
+    $Sum = Get-CaseSummary @(New-ReleaseCase 'cooked-drive' (New-ReleasePlace 'cooked-dragon' 'FAIL' 'slow-frames-p95-60.0ms,left-the-road-9.0s'))
+    Assert-That ($Sum -match 'Verdict: \*\*FAIL\*\*' -and (Get-Content (Join-Path $ReleaseDir 'teams\release.md') -Raw) -match '\| P1 \| cooked-dragon \|.*left-the-road-9\.0s') 'a cooked drive the judge fails for another reason fails the release test'
+    Assert-That ((Get-CaseSummary @(New-ReleaseCase 'cooked-drive' (New-ReleasePlace 'cooked-dragon' 'PASS' 'ok'))) -match 'Verdict: \*\*PASS\*\*') 'a good cooked drive passes'
+    # Every case that drives reports missing scans, not only the places and the cooked drive.
+    foreach ($Kind in 'standstill', 'speed', 'fallback', 'eye', 'eyeoff') {
+        [void](Get-CaseSummary @(New-ReleaseCase $Kind (New-ReleasePlace "scans-$Kind" 'FAIL' 'missing-scans-61,scans-not-loaded-12')))
+        $Picture = Get-Content (Join-Path $ReleaseDir 'teams\picture.md') -Raw
+        Assert-That (([regex]::Matches($Picture, "\| P1 \| scans-$Kind \|.*missing-scans-61")).Count -eq 1 -and $Picture -match '## Verdict\s+FAIL') "the $Kind case reports missing photo scans"
+    }
+    # A dial with too few samples is said in the verdicts; a car without that dial is not (issue #275).
+    $Place = New-ReleasePlace 'fewrpm' 'PASS' 'ok'
+    New-Item -ItemType Directory -Force (Join-Path $Place.Dir 'cockpit') | Out-Null
+    @{ result = 'PASS'; reasons = 'ok' } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $Place.Dir 'cockpit\cockpit.json')
+    $D = $Dial.Clone(); $D.rpm_samples = 25; $D.rpm_wrong_samples = 25
+    @{ gauges = $D; steering = @{}; events = @() } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 (Join-Path $Place.Dir 'review.json')
+    $Sum = Get-ReleaseSummary $Place
+    Assert-That ($Sum -match 'Verdict: \*\*PASS\*\* \(gauges NOT JUDGED at fewrpm\)' -and $Sum -match 'teams/cockpit\.md\): PASS, gauges NOT JUDGED at fewrpm' -and $Sum -match '\| PASS, gauges NOT JUDGED \|') 'a tachometer wrong in 25 of 25 samples is no plain PASS in the summary'
+    Assert-That ((Get-Content (Join-Path $ReleaseDir 'teams\cockpit.md') -Raw) -match '## Verdict\s+PASS \(gauges NOT JUDGED at fewrpm:') 'nor in the cockpit report'
+    $D.has_rpm_dial = $false; $D.rpm_samples = 0; $D.rpm_wrong_samples = 0
+    @{ gauges = $D; steering = @{}; events = @() } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 (Join-Path $Place.Dir 'review.json')
+    Assert-That ((Get-ReleaseSummary $Place) -notmatch 'NOT JUDGED') 'a car with no tachometer leaves nothing open'
     [void](Get-ReleaseSummary (New-ReleasePlace 'slow' 'FAIL' 'slow-frames-p95-41.0ms' 41))
     Assert-That ((Get-Content (Join-Path $ReleaseDir 'teams\release.md') -Raw) -notmatch 'drive judge says') 'a reason that a team owns is not reported twice'
     # A power-capped GPU is named beside the frame times, and changes no verdict (issues #141 and #264).
@@ -387,6 +418,14 @@ try {
     Assert-That ($Picture -match '\| capped \| frame p95[^\r\n]*\| FAIL, NOT COMPARABLE \|' -and $Picture -match '\| capped \| GPU power \|[^\r\n]*30 W') 'the picture report marks its frame row'
     $Sum = Get-ReleaseSummary (New-ReleasePlace 'norecord' 'PASS' 'ok' 25 $null)
     Assert-That ($Sum -match '- norecord: GPU power limit not recorded' -and $Sum -match 'Verdict: \*\*PASS\*\*') 'a place without a power record is not comparable'
+    # The eye row compares two launches: either one without full power marks it, once.
+    foreach ($Which in 'off', 'on', 'both') {
+        $Cap = Get-GpuPowerSummary $Capped $Capped @($Capped, $Capped, $Capped)
+        $OnPlace = if ($Which -eq 'off') { New-ReleasePlace 'eye-on' 'PASS' 'ok' 25 } else { New-ReleasePlace 'eye-on' 'PASS' 'ok' 25 $Cap }
+        $OffPlace = if ($Which -eq 'on') { New-ReleasePlace 'eye-off' 'PASS' 'ok' 40 } else { New-ReleasePlace 'eye-off' 'PASS' 'ok' 40 $Cap }
+        [void](Get-CaseSummary @((New-ReleaseCase 'eyeoff' $OffPlace), (New-ReleaseCase 'eye' $OnPlace)))
+        Assert-That ((Get-Content (Join-Path $ReleaseDir 'teams\ai.md') -Raw) -match '\| eye-on \| frame p95 eye on - off[^\r\n]*\| ok, NOT COMPARABLE \|') "the eye row is not comparable with a power cap on: $Which"
+    }
     # The rebuilt report states the gate's own limits, and judges each rerun by them.
     Get-ChildItem $ReleaseDir -Directory | Where-Object { $_.Name -ne 'teams' } | Remove-Item -Recurse -Force
     [void](New-ReleasePlace 'busy' 'PASS' 'ok' 48); [void](New-ReleasePlace 'busy-rerun' 'FAIL' 'slow-frames-p95-42.0ms' 42)
