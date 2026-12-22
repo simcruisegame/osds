@@ -261,7 +261,7 @@ FOsdsMenuState AOsdsPlayerController::MenuState() const
 		const AOsdsHUD* Hud = Cast<AOsdsHUD>(GetHUD());
 		const TSharedPtr<FOsdsDriveHud> Drive = Hud ? Hud->GetDriveHud() : nullptr;
 		Set(EOsdsMenuRow::Restart, Race && Race->IsOn() ? TEXT("Race")
-			: Drive.IsValid() && Drive->GetLapTimer().HasGate() ? TEXT("Start box") : TEXT("Drive start"));
+			: Drive.IsValid() && Drive->GetLapTimer().HasTrackGate() ? TEXT("Start box") : TEXT("Drive start"));
 		Set(EOsdsMenuRow::Race, Race && Race->GetPhase() == EOsdsRacePhase::Finished ? FString(TEXT("Results")) : Race && Race->IsOn() ? FString::Printf(TEXT("On · %s"), FOsdsRaceSkill::Name(Race->GetLevel())) : FString(FOsdsRaceSkill::Name(UOsdsRaceSubsystem::GetChosenLevel())));
 	}
 	Set(EOsdsMenuRow::Car, View.CarName);
@@ -643,6 +643,12 @@ void AOsdsPlayerController::OpenRoutePlanner()
 	ShowOverlay(PlannerPanel.ToSharedRef(), PlannerPanel);
 }
 
+void AOsdsPlayerController::GoToFamousRoad(const FOsdsFamousRoad& Road)
+{
+	ChoosePlace(Road.Start);
+	if (UOsdsRouteSubsystem* Gps = UOsdsRouteSubsystem::Get(GetWorld())) Gps->StartRouteAfterTravel(Road.Stops);
+}
+
 void AOsdsPlayerController::OpenFamousRoads()
 {
 	CloseOverlays();
@@ -654,20 +660,25 @@ void AOsdsPlayerController::OpenFamousRoads()
 		Item.Title = Road.Title;
 		Item.Note = Road.Note;
 		Item.Value = OsdsRouteText::Distance(Road.LengthMi * 1609.344);
+		// The best time in any car, on this game's car physics.
+		double BestS = 0.0;
+		for (const FOsdsLapRecord& R : FOsdsLapBook::Get().Records())
+		{
+			if (R.TrackId == Road.Id && !R.IsOlder() && (BestS <= 0.0 || R.LapS < BestS)) BestS = R.LapS;
+		}
+		if (BestS > 0.0) Item.Note += FString::Printf(TEXT(" · Best %s"), *FOsdsLapTimer::Format(BestS));
 		Items.Add(Item);
 	}
 	TSharedRef<SOsdsListMenu> List = SNew(SOsdsListMenu)
 		.Title(TEXT("Famous roads"))
-		.Help(TEXT("Go to the start. The route to the end starts when the road is ready."))
+		.Help(TEXT("Go to the start. The clock runs from the start of the road to its end, against your own best run. Kept on this PC only."))
 		.Items(Items)
 		.bPad(bUsingGamepad)
 		.OnChoose_Lambda([this](int32 Index)
 		{
 			const TArray<FOsdsFamousRoad>& All = OsdsFamousRoads::All();
 			if (!All.IsValidIndex(Index)) return;
-			const FOsdsFamousRoad Road = All[Index];
-			ChoosePlace(Road.Start);
-			if (UOsdsRouteSubsystem* Gps = UOsdsRouteSubsystem::Get(GetWorld())) Gps->StartRouteAfterTravel(Road.Stops);
+			GoToFamousRoad(All[Index]);
 		})
 		.OnBack_Lambda([this]() { LeaveSubScreen(); });
 	ListPanel = List;
@@ -710,7 +721,7 @@ void AOsdsPlayerController::OpenRaceTracks()
 		SOsdsListMenu::FItem Item;
 		Item.Icon = OsdsTheme::EIcon::Star;
 		Item.Title = TEXT("Best laps");
-		Item.Note = TEXT("Each car's fastest valid lap at each track, with its sectors");
+		Item.Note = TEXT("Each car's fastest valid lap at each track and run on each famous road");
 		Item.Value = FString::Printf(TEXT("%d"), FOsdsLapBook::Get().Records().Num());
 		Items.Add(Item);
 	}
@@ -784,7 +795,7 @@ void AOsdsPlayerController::OpenBestLaps()
 	Recs.Sort([&](const FOsdsLapRecord& A, const FOsdsLapRecord& B)
 	{
 		const int32 OA = Order(A.TrackId), OB = Order(B.TrackId);
-		return OA != OB ? OA < OB : A.IsOlder() != B.IsOlder() ? B.IsOlder() : A.LapS < B.LapS;
+		return OA != OB ? OA < OB : A.TrackId != B.TrackId ? A.TrackId < B.TrackId : A.IsOlder() != B.IsOlder() ? B.IsOlder() : A.LapS < B.LapS;
 	});
 	TArray<SOsdsListMenu::FItem> Items;
 	for (const FOsdsLapRecord& R : Recs)
@@ -792,9 +803,10 @@ void AOsdsPlayerController::OpenBestLaps()
 		const FOsdsTrack* Track = OsdsTracks::All().FindByPredicate([&](const FOsdsTrack& T) { return T.Id == R.TrackId; });
 		SOsdsListMenu::FItem Item;
 		Item.Icon = OsdsTheme::EIcon::Flag;
-		Item.Title = Track ? Track->Name : R.TrackId;
+		const FOsdsFamousRoad* Road = Track ? nullptr : OsdsFamousRoads::Find(R.TrackId);
+		Item.Title = Track ? Track->Name : Road ? Road->Title : R.TrackId;
 		FString Note = R.CarName.IsEmpty() ? R.CarId : R.CarName;
-		const FString Medal = R.IsOlder() ? FString(TEXT("older, before the car changed")) : OsdsMedals::Name(OsdsMedals::Of(R.LapS, MedalLineS(R.TrackId, R.CarId)));
+		const FString Medal = R.IsOlder() ? FString(TEXT("older, not compared")) : OsdsMedals::Name(OsdsMedals::Of(R.LapS, MedalLineS(R.TrackId, R.CarId)));
 		if (!Medal.IsEmpty()) Note += FString::Printf(TEXT(" · %s"), *Medal);
 		if (R.SectorS[0] > 0.0 && R.SectorS[1] > 0.0 && R.SectorS[2] > 0.0)
 		{
@@ -808,13 +820,14 @@ void AOsdsPlayerController::OpenBestLaps()
 	}
 	TSharedRef<SOsdsListMenu> List = SNew(SOsdsListMenu)
 		.Title(TEXT("Best laps"))
-		.Help(Items.Num() > 0 ? TEXT("Choose one to start on that track's line.") : TEXT("No laps yet: a valid lap at any race track is kept here."))
+		.Help(Items.Num() > 0 ? TEXT("Choose one to go there.") : TEXT("No times yet: a valid lap at any race track, or a run on a famous road, is kept here."))
 		.Footer(OsdsTracks::Disclaimer)
 		.Items(Items)
 		.bPad(bUsingGamepad)
 		.OnChoose_Lambda([this, Recs](int32 Index)
 		{
 			if (!Recs.IsValidIndex(Index)) return;
+			if (const FOsdsFamousRoad* Road = OsdsFamousRoads::Find(Recs[Index].TrackId)) { GoToFamousRoad(*Road); return; }
 			const FOsdsTrack* Track = OsdsTracks::All().FindByPredicate([&](const FOsdsTrack& T) { return T.Id == Recs[Index].TrackId; });
 			if (!Track) return;
 			ChoosePlace(OsdsTracks::ToPlace(*Track));
@@ -1099,7 +1112,7 @@ void AOsdsPlayerController::OpenTrackStart(int32 Row)
 		const AOsdsVehicle* Mine = Cast<AOsdsVehicle>(GetPawn());
 		const AOsdsHUD* LenHud = Cast<AOsdsHUD>(GetHUD());
 		const TSharedPtr<FOsdsDriveHud> LenDrive = LenHud ? LenHud->GetDriveHud() : nullptr;
-		const FString TrackHere = LenDrive.IsValid() && LenDrive->GetLapTimer().HasGate() ? LenDrive->GetLapTimer().GetGate().TrackId : OsdsTracks::Chosen();
+		const FString TrackHere = LenDrive.IsValid() && LenDrive->GetLapTimer().HasTrackGate() ? LenDrive->GetLapTimer().GetGate().TrackId : OsdsTracks::Chosen();
 		const FOsdsTrack* Track = OsdsTracks::Find(TrackHere);
 		if (Mine && Track)
 		{
@@ -1125,7 +1138,7 @@ void AOsdsPlayerController::OpenTrackStart(int32 Row)
 	{
 		const AOsdsHUD* Hud = Cast<AOsdsHUD>(GetHUD());
 		const TSharedPtr<FOsdsDriveHud> Drive = Hud ? Hud->GetDriveHud() : nullptr;
-		const FString Targets = Drive.IsValid() && Drive->GetLapTimer().HasGate()
+		const FString Targets = Drive.IsValid() && Drive->GetLapTimer().HasTrackGate()
 			? OsdsMedals::TargetsText(OsdsMedals::LineTimeS(Drive->GetLapTimer().GetGate().TrackId, &Mine->GetRealCar())) : FString();
 		if (!Targets.IsEmpty()) HotLapNote = Targets;
 	}

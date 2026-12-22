@@ -15,6 +15,16 @@ void FOsdsLapTimer::SetGate(const FOsdsLapGate& InGate)
 	MetresPerDegLat = 111132.92 - 559.82 * FMath::Cos(2.0 * Phi) + 1.175 * FMath::Cos(4.0 * Phi);
 	MetresPerDegLon = 111412.84 * FMath::Cos(Phi) - 93.5 * FMath::Cos(3.0 * Phi);
 	SetSplits(Gate.Splits);
+	if (!Gate.IsRoad()) return;
+	for (const FVector2d& LL : Gate.Course)
+	{
+		const FVector2d P = ToLocal(LL.X, LL.Y);
+		CourseCumM.Add(CourseM.Num() > 0 ? CourseCumM.Last() + FVector2d::Distance(CourseM.Last(), P) : 0.0);
+		CourseM.Add(P);
+	}
+	const double End = FMath::DegreesToRadians(Gate.Finish.BearingDeg);
+	FinishM = ToLocal(Gate.Finish.Lon, Gate.Finish.Lat);
+	FinishDir = FVector2d(FMath::Sin(End), FMath::Cos(End));
 }
 
 void FOsdsLapTimer::SetSplits(const TArray<FOsdsLapSplit>& InSplits)
@@ -51,14 +61,18 @@ void FOsdsLapTimer::SetBestSectors(const double InBest[3])
 
 double FOsdsLapTimer::CrossSplit(int32 Index, const FVector2d& A, const FVector2d& B) const
 {
-	if (!SplitP.IsValidIndex(Index)) return -1.0;
-	const double DA = FVector2d::DotProduct(A - SplitP[Index], SplitF[Index]);
-	const double DB = FVector2d::DotProduct(B - SplitP[Index], SplitF[Index]);
+	return SplitP.IsValidIndex(Index) ? CrossLine(SplitP[Index], SplitF[Index], A, B) : -1.0;
+}
+
+double FOsdsLapTimer::CrossLine(const FVector2d& LineM, const FVector2d& LineDir, const FVector2d& A, const FVector2d& B) const
+{
+	const double DA = FVector2d::DotProduct(A - LineM, LineDir);
+	const double DB = FVector2d::DotProduct(B - LineM, LineDir);
 	if (!(DA < 0.0 && DB >= 0.0)) return -1.0;
 	const double F = DA / (DA - DB);
 	const FVector2d At = A + (B - A) * F;
-	const FVector2d Side(SplitF[Index].Y, -SplitF[Index].X);
-	return FMath::Abs(FVector2d::DotProduct(At - SplitP[Index], Side)) <= Gate.HalfWidthM + LineMarginM ? F : -1.0;
+	const FVector2d Side(LineDir.Y, -LineDir.X);
+	return FMath::Abs(FVector2d::DotProduct(At - LineM, Side)) <= Gate.HalfWidthM + LineMarginM ? F : -1.0;
 }
 
 void FOsdsLapTimer::ComputeReferenceSplits()
@@ -231,6 +245,8 @@ void FOsdsLapTimer::StartLap(double TimeS, const FVector2d& AtM)
 	Trace.Reset();
 	Trace.Add(FVector3d(AtM.X, AtM.Y, 0.0));
 	TraceDistM = 0.0;
+	CourseSeg = 0;
+	FurthestM = 0.0;
 	RefSeg = 0;
 	bHasDelta = false;
 }
@@ -251,6 +267,107 @@ void FOsdsLapTimer::Invalidate(const TCHAR* Reason)
 	{
 		InvalidReason = Reason;
 	}
+}
+
+void FOsdsLapTimer::FinishLap(double CrossS, const FVector2d& AtM, double LappedM)
+{
+	const double LapS = CrossS - LapStartS;
+	if (Gate.LapLengthM > 0.0 && LappedM < MinDistanceFraction * Gate.LapLengthM) Invalidate(TEXT("short cut"));  // rule 3
+	if (Gate.LapLengthM > 0.0 && LapS < Gate.LapLengthM / MaxAverageSpeedMps) Invalidate(TEXT("too fast"));     // rule 4
+	LastS = LapS;
+	bLastValid = InvalidReason.IsEmpty();
+	LastReason = InvalidReason;
+	bLastRace = bRaceLap;
+	++Laps;
+	LastLapTrace = MoveTemp(Trace);
+	LastLapTrace.Add(FVector3d(AtM.X, AtM.Y, LapS));
+	if (RunSectorsDone == 2) FinishSector(2, LapS - RunSplitAtS[1]);
+	if (bLastValid && !HasSplits() && !Gate.IsRoad())
+	{
+		// The first valid lap here: its path makes the track's split lines, and its own sectors.
+		MakeSplitsFrom(LastLapTrace);
+		if (HasSplits())
+		{
+			int32 Seg = 0;
+			double AtSplit[2] = {0.0, 0.0};
+			for (int32 i = 0; i < 2; ++i)
+			{
+				for (; Seg + 1 < LastLapTrace.Num() && AtSplit[i] <= 0.0; ++Seg)
+				{
+					const FVector3d& A = LastLapTrace[Seg];
+					const FVector3d& B = LastLapTrace[Seg + 1];
+					const double F2 = CrossSplit(i, FVector2d(A.X, A.Y), FVector2d(B.X, B.Y));
+					if (F2 >= 0.0) AtSplit[i] = A.Z + (B.Z - A.Z) * F2;
+				}
+			}
+			if (AtSplit[0] > 0.0 && AtSplit[1] > AtSplit[0])
+			{
+				RunSplitAtS[0] = AtSplit[0];
+				RunSplitAtS[1] = AtSplit[1];
+				FinishSector(0, AtSplit[0]);
+				FinishSector(1, AtSplit[1] - AtSplit[0]);
+				FinishSector(2, LapS - AtSplit[1]);
+				RunSectorsDone = 2;
+			}
+		}
+	}
+	for (int32 i = 0; i < 3; ++i)
+	{
+		LastSector[i] = RunSectorsDone == 2 ? RunSector[i] : 0.0;
+		LastMark[i] = RunSectorsDone == 2 ? RunMark[i] : EOsdsSectorMark::None;
+	}
+	if (bLastValid && !bRaceLap && (BestS <= 0.0 || LapS < BestS))
+	{
+		// A new best: the lap to race against from now on.
+		FOsdsLapReference NewRef;
+		NewRef.LapS = LapS;
+		NewRef.Trace = LastLapTrace;
+		SetReference(NewRef);
+	}
+}
+
+double FOsdsLapTimer::NearestOnCourse(const FVector2d& P, int32 First, int32 Last, int32& OutSeg, double& OutAlongM) const
+{
+	double Best = TNumericLimits<double>::Max();
+	for (int32 i = FMath::Max(First, 0); i <= FMath::Min(Last, CourseM.Num() - 2); ++i)
+	{
+		const FVector2d AB = CourseM[i + 1] - CourseM[i];
+		const double U = FMath::Clamp(FVector2d::DotProduct(P - CourseM[i], AB) / FMath::Max(AB.SizeSquared(), 1.0e-12), 0.0, 1.0);
+		const double D = FVector2d::DistSquared(P, CourseM[i] + AB * U);
+		if (D < Best)
+		{
+			Best = D;
+			OutSeg = i;
+			OutAlongM = FMath::Lerp(CourseCumM[i], CourseCumM[i + 1], U);
+		}
+	}
+	return Best;
+}
+
+double FOsdsLapTimer::RoadDistanceM(double Lon, double Lat) const
+{
+	int32 Seg = 0;
+	double AlongM = 0.0;
+	return FMath::Sqrt(NearestOnCourse(ToLocal(Lon, Lat), 0, CourseM.Num() - 2, Seg, AlongM));
+}
+
+void FOsdsLapTimer::FollowRoad(const FVector2d& P)
+{
+	// Only the road near the car's last place on it: never another part that passes close (a switchback).
+	constexpr double ReachM = 200.0;
+	int32 First = CourseSeg, Last = CourseSeg;
+	while (First > 0 && CourseCumM[CourseSeg] - CourseCumM[First] < ReachM) --First;
+	while (Last < CourseM.Num() - 2 && CourseCumM[Last] - CourseCumM[CourseSeg] < ReachM) ++Last;
+	int32 Seg = CourseSeg;
+	double AlongM = 0.0;
+	if (NearestOnCourse(P, First, Last, Seg, AlongM) > OffRoadM * OffRoadM)
+	{
+		Invalidate(TEXT("you left the road"));                             // rule 10
+		return;
+	}
+	CourseSeg = Seg;
+	FurthestM = FMath::Max(FurthestM, AlongM);
+	if (FurthestM - AlongM > WrongWayM) Invalidate(TEXT("wrong way"));   // rule 9
 }
 
 EOsdsLapEvent FOsdsLapTimer::Update(const FOsdsLapSample& Sample)
@@ -309,7 +426,7 @@ EOsdsLapEvent FOsdsLapTimer::Update(const FOsdsLapSample& Sample)
 			}
 		}
 		TraceDistM += FVector2d::Distance(PrevM, P);
-		if (TraceDistM >= TraceStepM)
+		if (TraceDistM >= TraceStepM || (TraceDistM >= TraceMoveM && Sample.TimeS - LapStartS - Trace.Last().Z >= TraceStepS))
 		{
 			Trace.Add(FVector3d(P.X, P.Y, Sample.TimeS - LapStartS));
 			TraceDistM = 0.0;
@@ -317,6 +434,21 @@ EOsdsLapEvent FOsdsLapTimer::Update(const FOsdsLapSample& Sample)
 	}
 
 	EOsdsLapEvent Event = EOsdsLapEvent::None;
+	if (Gate.IsRoad() && bTiming)
+	{
+		FollowRoad(P);
+		const double F = CrossLine(FinishM, FinishDir, PrevM, P);
+		// The finish: the line, near the road's end (the road may pass it before).
+		if (F >= 0.0 && (CourseCumM.Last() - CourseCumM[CourseSeg + 1] < 100.0 || !InvalidReason.IsEmpty()))
+		{
+			const FVector2d At = PrevM + (P - PrevM) * F;
+			FinishLap(PrevTimeS + Dt * F, At, DistanceM - FVector2d::Distance(At, P));
+			// The run is over: the next one starts on the start line.
+			AbandonLap();
+			bHavePrev = true;
+			Event = EOsdsLapEvent::Completed;
+		}
+	}
 	// Signed distance past the line, along the racing direction.
 	const double D0 = FVector2d::DotProduct(PrevM, Forward);
 	const double D1 = FVector2d::DotProduct(P, Forward);
@@ -329,63 +461,10 @@ EOsdsLapEvent FOsdsLapTimer::Update(const FOsdsLapSample& Sample)
 		const double CrossS = PrevTimeS + Dt * F;
 		if (bOnLine && D1 > D0)
 		{
-			if (bTiming)
+			if (bTiming && !Gate.IsRoad())
 			{
-				const double LapS = CrossS - LapStartS;
 				// The part of this step before the line belongs to the lap just ended.
-				const double Lapped = DistanceM - FVector2d::Distance(At, P);
-				if (Gate.LapLengthM > 0.0 && Lapped < MinDistanceFraction * Gate.LapLengthM) Invalidate(TEXT("short cut"));  // rule 3
-				if (Gate.LapLengthM > 0.0 && LapS < Gate.LapLengthM / MaxAverageSpeedMps) Invalidate(TEXT("too fast"));     // rule 4
-				LastS = LapS;
-				bLastValid = InvalidReason.IsEmpty();
-				LastReason = InvalidReason;
-				bLastRace = bRaceLap;
-				++Laps;
-				LastLapTrace = MoveTemp(Trace);
-				LastLapTrace.Add(FVector3d(At.X, At.Y, LapS));
-				if (RunSectorsDone == 2) FinishSector(2, LapS - RunSplitAtS[1]);
-				if (bLastValid && !HasSplits())
-				{
-					// The first valid lap here: its path makes the track's split lines, and its own sectors.
-					MakeSplitsFrom(LastLapTrace);
-					if (HasSplits())
-					{
-						int32 Seg = 0;
-						double AtSplit[2] = {0.0, 0.0};
-						for (int32 i = 0; i < 2; ++i)
-						{
-							for (; Seg + 1 < LastLapTrace.Num() && AtSplit[i] <= 0.0; ++Seg)
-							{
-								const FVector3d& A = LastLapTrace[Seg];
-								const FVector3d& B = LastLapTrace[Seg + 1];
-								const double F2 = CrossSplit(i, FVector2d(A.X, A.Y), FVector2d(B.X, B.Y));
-								if (F2 >= 0.0) AtSplit[i] = A.Z + (B.Z - A.Z) * F2;
-							}
-						}
-						if (AtSplit[0] > 0.0 && AtSplit[1] > AtSplit[0])
-						{
-							RunSplitAtS[0] = AtSplit[0];
-							RunSplitAtS[1] = AtSplit[1];
-							FinishSector(0, AtSplit[0]);
-							FinishSector(1, AtSplit[1] - AtSplit[0]);
-							FinishSector(2, LapS - AtSplit[1]);
-							RunSectorsDone = 2;
-						}
-					}
-				}
-				for (int32 i = 0; i < 3; ++i)
-				{
-					LastSector[i] = RunSectorsDone == 2 ? RunSector[i] : 0.0;
-					LastMark[i] = RunSectorsDone == 2 ? RunMark[i] : EOsdsSectorMark::None;
-				}
-				if (bLastValid && !bRaceLap && (BestS <= 0.0 || LapS < BestS))
-				{
-					// A new best: the lap to race against from now on.
-					FOsdsLapReference NewRef;
-					NewRef.LapS = LapS;
-					NewRef.Trace = LastLapTrace;
-					SetReference(NewRef);
-				}
+				FinishLap(CrossS, At, DistanceM - FVector2d::Distance(At, P));
 				Event = EOsdsLapEvent::Completed;
 			}
 			else

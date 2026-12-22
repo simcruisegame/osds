@@ -163,7 +163,7 @@ private:
 	/** The ring that fills while Recover (View, R) is held toward a restart (Fraction 0 to 1; nothing at 0). */
 	void DrawRestartHold(float Fraction);
 	/** On a race track now (on its surface, or a lap running): the track's telemetry shows. Within reach of a track on a public road is not that. */
-	bool IsOnTrackNow() const { return LapTimer.HasGate() && (bLapOnTrack || LapTimer.IsTiming()); }
+	bool IsOnTrackNow() const { return LapTimer.HasTrackGate() && (bLapOnTrack || LapTimer.IsTiming()); }
 	/** A race: the place, the lap and the gaps under the lap card; returns its bottom (Top when no race). */
 	float DrawRaceCard(AOsdsHUD& Hud, float Top);
 	/** A race's start lights at the top centre and, for a while after the flag, the results. */
@@ -243,6 +243,8 @@ private:
 	FOsdsLapTimer LapTimer;
 	double LapTrackCheckedAt = -100.0;
 	double LapSurfaceCheckedAt = -100.0;
+	/** A famous road whose route is on: its start and finish lines as the gate. True while the car is on a timed road. */
+	bool UpdateRoadGate(const UWorld* World, double Lon, double Lat);
 	bool bLapOnTrack = true;
 	bool bLapWasOnTrack = true;
 	TWeakObjectPtr<class AActor> LapGhost;

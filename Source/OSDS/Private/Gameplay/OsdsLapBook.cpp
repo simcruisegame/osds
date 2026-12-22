@@ -128,6 +128,11 @@ void FOsdsLapBook::SetSplits(const FString& TrackId, const TArray<FOsdsLapSplit>
 	if (Splits.Num() == 2) SplitsByTrack.Add(TrackId, Splits);
 }
 
+void FOsdsLapBook::MarkOlder(const FString& TrackId)
+{
+	for (FOsdsLapRecord& R : Recs) if (R.TrackId == TrackId) R.Physics.Reset();
+}
+
 FString FOsdsLapBook::ToJson() const
 {
 	TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();

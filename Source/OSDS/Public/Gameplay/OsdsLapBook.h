@@ -20,7 +20,7 @@ struct OSDS_API FOsdsLapRecord
 	double BestSectorS[3] = {0.0, 0.0, 0.0};
 	/** When the best lap was driven (UTC, ISO 8601). */
 	FString Date;
-	/** The car physics it was driven on (OsdsCarPhysics::Version). Empty: from before laps carried one. */
+	/** The car physics it was driven on (OsdsCarPhysics::Version). Empty: from before laps carried one, or the road has changed. */
 	FString Physics = OsdsCarPhysics::Version;
 	/** Driven in a race: the book does not take it. */
 	bool bRace = false;
@@ -64,6 +64,8 @@ public:
 	/** The track's split lines (two, in racing order), false when none were made yet. */
 	bool FindSplits(const FString& TrackId, TArray<FOsdsLapSplit>& Out) const;
 	void SetSplits(const FString& TrackId, const TArray<FOsdsLapSplit>& Splits);
+	/** The place itself changed (a famous road's lines moved): its laps are kept as older. */
+	void MarkOlder(const FString& TrackId);
 	/** Every record, in the order first driven. */
 	const TArray<FOsdsLapRecord>& Records() const { return Recs; }
 

@@ -170,6 +170,8 @@ public:
 	bool IsMenuButtonDown() const;
 	void OpenRoutePlanner();
 	void OpenFamousRoads();
+	/** To the road's start; its route, and with it the clock, comes when the road is ready. */
+	void GoToFamousRoad(const struct FOsdsFamousRoad& Road);
 	/** Race tracks: Oval tracks or Road courses, then the track (OsdsTracks). */
 	void OpenRaceTracks();
 	void OpenTrackList(bool bOvals);

@@ -265,7 +265,8 @@ Camber, rear toe and caster appear only where the real car has the adjustment (`
 | `osds.Hud.Units` | 1 = km/h, 0 = mph |
 | `osds.Gearbox.AutoClutch` | Automatic clutch in manual mode |
 | `osds.Assists.StabilityControl` | Stability control on / off |
-| `osds.Hud.LapTimer` | Lap timer at race tracks on / off |
+| `osds.Hud.LapTimer` | Lap timer at race tracks and on famous roads on / off |
+| `osds.Lap.Roads` | Best time and ghost on the four famous roads: 1 on (default), 0 race tracks only |
 | `osds.Lap.Helpers` | Turn helpers at a race track: 0 none (default), 1 the next-corner card, 2 the card and the racing line (remembered as `track_helpers`) |
 | `osds.Race.Cars` | Race cars against you (0-11, default 5; 0 a lap alone) |
 | `osds.Race.Bot` | 1: an Ace driver drives your car in the race (test drives at race pace) |
