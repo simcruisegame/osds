@@ -106,6 +106,16 @@ bool FOsdsMapLabelsParseTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("street anchors"), Streets >= 5);
 	TestTrue(TEXT("route anchors"), Routes >= 2);
 	TestEqual(TEXT("three places are inside the tile"), Places, 3);
+
+	// A service road with a track's own name is labelled with the city and state.
+	for (FOsdsRibbon& Ribbon : Build.Roads.Ribbons)
+	{
+		if (Ribbon.Name == TEXT("Washington Street")) Ribbon.Name = TEXT("Bristol Motor Speedway");
+	}
+	Candidates.Reset();
+	OsdsMapLabels::BuildTileCandidates(Build, FIntPoint(1, 2), Candidates);
+	TestTrue(TEXT("the city and state on a road"), Candidates.ContainsByPredicate([](const OsdsMapLabels::FCandidate& C) { return C.Text == TEXT("Bristol, Tennessee"); }));
+	TestFalse(TEXT("no old track name on a road"), Candidates.ContainsByPredicate([](const OsdsMapLabels::FCandidate& C) { return C.Text.Contains(TEXT("Speedway")); }));
 	return true;
 }
 

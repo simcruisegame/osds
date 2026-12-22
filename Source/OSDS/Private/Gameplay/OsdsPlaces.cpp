@@ -190,6 +190,7 @@ namespace OsdsPlaces
 		}
 		Answer.Kind = EQueryKind::Search;
 		for (const FOsdsTrack* Track : OsdsTracks::Search(Q)) Answer.Places.Add(OsdsTracks::ToPlace(*Track));
+		Answer.bTracksFirst = OsdsTracks::Named(Q) || OsdsTracks::IsOldName(Q);
 		Answer.Note = TEXT("Searching…");
 		return Answer;
 	}
@@ -217,13 +218,33 @@ namespace OsdsPlaces
 			// A race track the map knows by its own name: the track, called by its city and state.
 			if (const FOsdsTrack* Track = OsdsTracks::Named(Place.Title))
 			{
-				const FString Id = Track->Id;
-				if (!Places.ContainsByPredicate([&Id](const FOsdsPlace& P) { return P.TrackId == Id; })) Places.Add(OsdsTracks::ToPlace(*Track));
-				continue;
+				FString First = Place.Title;
+				Place.Title.Split(TEXT(","), &First, nullptr);
+				if (OsdsTracks::IsOldName(First))
+				{
+					const FString Id = Track->Id;
+					if (!Places.ContainsByPredicate([&Id](const FOsdsPlace& P) { return P.TrackId == Id; })) Places.Add(OsdsTracks::ToPlace(*Track));
+					continue;
+				}
+				// Another place with the venue's name in its own (a museum, a campground) stays itself; only the name changes.
+				FString Old;
+				for (const FString& Name : Track->HiddenNames) if (Name.Len() > Old.Len() && Place.Title.Contains(Name)) Old = Name;
+				if (!Old.IsEmpty()) Place.Title.ReplaceInline(*Old, *Track->Place);
+				Place.Title = OsdsTracks::Shown(Place.Title);
 			}
 			if (Place.IsValid()) Places.Add(MoveTemp(Place));
 		}
 		return Places;
+	}
+
+	TArray<FOsdsPlace> JoinResults(const FQueryAnswer& Asked, const TArray<FOsdsPlace>& Helper)
+	{
+		TArray<FOsdsPlace> Joined = Asked.bTracksFirst ? Asked.Places : Helper;
+		for (const FOsdsPlace& Place : Asked.bTracksFirst ? Helper : Asked.Places)
+		{
+			if (Place.TrackId.IsEmpty() || !Joined.ContainsByPredicate([&Place](const FOsdsPlace& P) { return P.TrackId == Place.TrackId; })) Joined.Add(Place);
+		}
+		return Joined;
 	}
 
 	double BearingToYawDeg(double BearingDeg)

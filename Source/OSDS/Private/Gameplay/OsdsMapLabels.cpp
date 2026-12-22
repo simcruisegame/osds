@@ -173,7 +173,7 @@ namespace OsdsMapLabels
 				C.Id = TileKey | (static_cast<uint64>(r) * 256u + static_cast<uint64>(FMath::Min(k, 255)));
 				if (!Ribbon.Name.IsEmpty())
 				{
-					C.Text = !Ribbon.bTrack ? Abbreviate(Ribbon.Name) : Venue && !Ribbon.bPit ? Venue->Place : OsdsTracks::Shown(Ribbon.Name);
+					C.Text = !Ribbon.bTrack ? Abbreviate(OsdsTracks::Shown(Ribbon.Name)) : Venue && !Ribbon.bPit ? Venue->Place : OsdsTracks::Shown(Ribbon.Name);
 					C.Kind = EKind::Street;
 					Out.Add(C);
 				}

@@ -342,8 +342,8 @@ struct SOsdsPlaceSearch::FPending
 {
 	std::atomic<bool> bDone{ false };
 	uint32 Serial = 0;
-	/** The race tracks the text asked for: listed first, with or without the helper's answer. */
-	TArray<FOsdsPlace> Tracks;
+	/** The race tracks the text asked for: listed with or without the helper's answer. */
+	OsdsPlaces::FQueryAnswer Asked;
 	TArray<FOsdsPlace> Places;
 	FString Error;
 };
@@ -535,10 +535,10 @@ void SOsdsPlaceSearch::Submit(const FString& Query)
 		ShowResults(OsdsPlaces::Presets(), TEXT("Search needs the atlas helper (tools/atlas.exe). Type latitude, longitude, or pick a place."));
 		return;
 	}
-	ShowResults(Answer.Places, TEXT("Searching…"));
+	ShowResults(Answer.bTracksFirst ? Answer.Places : TArray<FOsdsPlace>(), TEXT("Searching…"));
 	TSharedPtr<FPending, ESPMode::ThreadSafe> Job = MakeShared<FPending, ESPMode::ThreadSafe>();
 	Job->Serial = Serial;
-	Job->Tracks = Answer.Places;
+	Job->Asked = Answer;
 	Pending = Job;
 	FOsdsAtlasRequest Request;
 	Request.Command = TEXT("search");
@@ -568,11 +568,7 @@ void SOsdsPlaceSearch::Tick(const FGeometry& AllottedGeometry, const double InCu
 		Pending.Reset();
 		if (Done->Serial != Serial) return;
 		if (!Done->Error.IsEmpty()) { UE_LOG(LogOsdsAtlasUI, Warning, TEXT("Place search failed: %s"), *Done->Error); }
-		TArray<FOsdsPlace> Found = Done->Tracks;
-		for (const FOsdsPlace& Place : Done->Places)
-		{
-			if (Place.TrackId.IsEmpty() || !Found.ContainsByPredicate([&Place](const FOsdsPlace& P) { return P.TrackId == Place.TrackId; })) Found.Add(Place);
-		}
+		const TArray<FOsdsPlace> Found = OsdsPlaces::JoinResults(Done->Asked, Done->Places);
 		if (!Done->Error.IsEmpty() && Found.IsEmpty())
 		{
 			ShowResults(OsdsPlaces::Presets(), TEXT("Search did not answer (offline?). Type latitude, longitude, press Surprise me, or pick Miami Beach."));

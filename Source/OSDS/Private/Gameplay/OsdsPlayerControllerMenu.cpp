@@ -1660,7 +1660,9 @@ void AOsdsPlayerController::OpenWhereTo()
 					CloseOverlays();
 					FOsdsRouteStop Stop;
 					Stop.Title = Found.Title;
-					Found.Title.Split(TEXT(","), &Stop.Title, nullptr);
+					// A track keeps its whole name: the state, and which of two tracks in one place.
+					if (const FOsdsTrack* Track = Found.TrackId.IsEmpty() ? nullptr : OsdsTracks::Find(Found.TrackId)) Stop.Title = Track->Name;
+					else Found.Title.Split(TEXT(","), &Stop.Title, nullptr);
 					Stop.Lon = Found.Lon;
 					Stop.Lat = Found.Lat;
 					if (UOsdsRouteSubsystem* Gps = UOsdsRouteSubsystem::Get(GetWorld())) Gps->StartRoute({ Stop });

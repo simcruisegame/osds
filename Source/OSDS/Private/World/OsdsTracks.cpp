@@ -362,13 +362,15 @@ TSet<FIntPoint> OsdsTracks::CourseTiles(const FOsdsTrack& Track, double MarginM)
 
 namespace
 {
-	/** A text as words: lower case, every other mark one space, a space at each end, so " road america " is found only whole. */
-	FString TrackWords(const FString& Text)
+	/** A text as words: lower case, every other mark one space, a space at each end, so " road america " is found only whole.
+	 *  With bCommas a comma is a word of its own. */
+	FString TrackWords(const FString& Text, bool bCommas = false)
 	{
 		FString Out = TEXT(" ");
 		for (const TCHAR Ch : Text)
 		{
 			if (FChar::IsAlnum(Ch)) Out.AppendChar(FChar::ToLower(Ch));
+			else if (bCommas && Ch == TEXT(',')) Out.Append(Out.EndsWith(TEXT(" ")) ? TEXT(", ") : TEXT(" , "));
 			else if (!Out.EndsWith(TEXT(" "))) Out.AppendChar(TEXT(' '));
 		}
 		if (!Out.EndsWith(TEXT(" "))) Out.AppendChar(TEXT(' '));
@@ -392,12 +394,12 @@ namespace
 const FOsdsTrack* OsdsTracks::Named(const FString& Text)
 {
 	if (Text.IsEmpty()) return nullptr;
-	const FString Words = TrackWords(Text);
+	const FString Words = TrackWords(Text, true);
 	for (const TPair<FString, const FOsdsTrack*>& Name : HiddenTrackNames())
 	{
 		const int32 At = Words.Find(Name.Key, ESearchCase::CaseSensitive);
 		if (At == INDEX_NONE) continue;
-		// The word after the name: a street of its own, not the track.
+		// The word after the name: a street of its own, not the track. After a comma it is another part ("..., St. Clair").
 		const FString Rest = Words.Mid(At + Name.Key.Len());
 		FString Next;
 		Rest.Split(TEXT(" "), &Next, nullptr);
@@ -407,6 +409,19 @@ const FOsdsTrack* OsdsTracks::Named(const FString& Text)
 		return Name.Value;
 	}
 	return nullptr;
+}
+
+bool OsdsTracks::IsOldName(const FString& Text)
+{
+	const FString Words = TrackWords(Text);
+	for (const FOsdsTrack& T : All())
+	{
+		for (const TArray<FString>* Names : { &T.HiddenNames, &T.HiddenSearch })
+		{
+			for (const FString& Name : *Names) if (TrackWords(Name) == Words) return true;
+		}
+	}
+	return false;
 }
 
 FString OsdsTracks::Shown(const FString& MapName)

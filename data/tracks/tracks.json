@@ -472,7 +472,9 @@
     "Talladega Superspeedway",
     "Alabama International Motor Speedway"
    ],
-   "never_shown_search": [],
+   "never_shown_search": [
+    "Talladega"
+   ],
    "kind": "oval",
    "length_mi": 2.66,
    "mapped_mi": 2.667,

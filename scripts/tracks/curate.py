@@ -104,6 +104,7 @@ OTHER_NAMES = {
 }
 # Short words a player may type; too short to recognise a track by in map data (many are towns). NEVER SHOWN either.
 SEARCH_WORDS = {
+    'talladega': ['Talladega'],
     'indianapolis': ['Indy', 'The Brickyard', 'Brickyard'],
     'newhampshire': ['Loudon', 'NHMS'],
     'watkinsglen': ['The Glen'],

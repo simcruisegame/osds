@@ -1766,7 +1766,7 @@ bool FOsdsTrackCityNamesTest::RunTest(const FString& Parameters)
 			const TArray<const FOsdsTrack*> Hits = OsdsTracks::Search(Old.ToLower());
 			TestTrue(FString::Printf(TEXT("'%s' finds %s"), *Old, *T.Id), Hits.Num() > 0 && Hits[0]->Id == T.Id);
 			const OsdsPlaces::FQueryAnswer Answer = OsdsPlaces::ParseQuery(Old);
-			TestTrue(FString::Printf(TEXT("'%s' in the search box"), *Old), Answer.Places.Num() > 0 && Answer.Places[0].TrackId == T.Id);
+			TestTrue(FString::Printf(TEXT("'%s' in the search box"), *Old), Answer.Places.Num() > 0 && Answer.Places[0].TrackId == T.Id && Answer.bTracksFirst);
 			for (const FOsdsPlace& P : Answer.Places) Clean(P.TrackId, P.Title);
 		}
 		for (const FString& Old : T.HiddenNames)
@@ -1796,6 +1796,30 @@ bool FOsdsTrackCityNamesTest::RunTest(const FString& Parameters)
 	}
 	const TArray<FOsdsPlace> Found = OsdsPlaces::ParseSearchResults(MakeShared<FJsonValueArray>(Rows));
 	TestTrue(TEXT("a venue in the helper's answer"), Found.Num() == 1 && Found[0].TrackId == TEXT("bristol") && Found[0].Title == TEXT("Bristol, Tennessee · Oval"));
+	// A place of its own at the venue stays that place, without the old name; "St." after a comma is a town, not a street.
+	const auto FromHelper = [](const TCHAR* Title)
+	{
+		const TSharedRef<FJsonObject> Row = MakeShared<FJsonObject>();
+		Row->SetStringField(TEXT("title"), Title);
+		Row->SetNumberField(TEXT("lon"), -86.23);
+		Row->SetNumberField(TEXT("lat"), 39.79);
+		return OsdsPlaces::ParseSearchResults(MakeShared<FJsonValueArray>(TArray<TSharedPtr<FJsonValue>>{ MakeShared<FJsonValueObject>(Row) }));
+	};
+	const TArray<FOsdsPlace> Museum = FromHelper(TEXT("Indianapolis Motor Speedway Museum, Marion, Indiana"));
+	TestTrue(TEXT("a museum is not the track"), Museum.Num() == 1 && Museum[0].TrackId.IsEmpty() && Museum[0].Title == TEXT("Speedway, Indiana Museum, Marion, Indiana"));
+	const TArray<FOsdsPlace> Gateway = FromHelper(TEXT("World Wide Technology Raceway, St. Clair, Illinois"));
+	TestTrue(TEXT("a town after the comma"), Gateway.Num() == 1 && Gateway[0].TrackId == TEXT("gateway"));
+
+	// A city's name asks for the city: the helper's answers come first, then the track. An old name asks for the track.
+	const TArray<FOsdsPlace> City = { FOsdsPlace::Make(-86.78, 36.16, TEXT("The city")) };
+	for (const TCHAR* Typed : { TEXT("Nashville"), TEXT("Las Vegas, Nevada"), TEXT("Phoenix"), TEXT("Austin, Texas") })
+	{
+		const TArray<FOsdsPlace> List = OsdsPlaces::JoinResults(OsdsPlaces::ParseQuery(Typed), City);
+		TestTrue(FString::Printf(TEXT("'%s': the city, then the track"), Typed), List.Num() == 2 && List[0].TrackId.IsEmpty() && !List[1].TrackId.IsEmpty());
+	}
+	const TArray<FOsdsPlace> Old = OsdsPlaces::JoinResults(OsdsPlaces::ParseQuery(TEXT("Talladega")), City);
+	TestTrue(TEXT("Talladega: the track, then the town"), Old.Num() == 2 && Old[0].TrackId == TEXT("talladega"));
+	TestEqual(TEXT("a track is listed once"), OsdsPlaces::JoinResults(OsdsPlaces::ParseQuery(TEXT("Bristol")), Found).Num(), 1);
 	return true;
 }
 

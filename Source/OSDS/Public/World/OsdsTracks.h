@@ -188,6 +188,8 @@ namespace OsdsTracks
 	/** The curated track whose hidden name stands in a text (whole words, any case; the longest name wins), or null. A street
 	 *  named after a track ("Pocono Raceway Drive") is a street. */
 	OSDS_API const FOsdsTrack* Named(const FString& Text);
+	/** The whole text is a curated track's hidden name or search word, and nothing more. */
+	OSDS_API bool IsOldName(const FString& Text);
 	/** A name from the map as a screen may show it: the city and state for a track's own name, else the text as it is. */
 	OSDS_API FString Shown(const FString& MapName);
 	/** A title kept by an older version ("<venue> · <city, state>"), as this version writes it. */
