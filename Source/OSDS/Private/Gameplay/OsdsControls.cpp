@@ -250,7 +250,7 @@ namespace OsdsControls
 		const int32 OtherRow = RowOfSlot(Other);
 		if (OtherRow != Row && Rows().IsValidIndex(OtherRow))
 		{
-			OutText += FString::Printf(TEXT(" %s had it and is now %s."), *Rows()[OtherRow].Short, *KeyName(Old));
+			OutText += FString::Printf(TEXT(" %s was %s, which is now %s."), *KeyName(Key), *Rows()[OtherRow].Short, *KeyName(Old));
 		}
 		return EAssign::Swapped;
 	}
@@ -411,7 +411,9 @@ namespace OsdsControls
 			TEXT("osdsdrivetest"), TEXT("osdsdrivecapture"), TEXT("osdsdriveperf"), TEXT("osdsshell"), TEXT("osdslatencyprobe"), TEXT("osdspreflight"),
 			TEXT("osdscockpittest"), TEXT("osdspadreview"), TEXT("osdspadwalk"), TEXT("osdsuishots"), TEXT("osdshudshots"), TEXT("osdsmapshots"),
 			TEXT("osdsreplay"), TEXT("osdssoak"), TEXT("osdslab"), TEXT("osdsfilm"), TEXT("osdsviewcheck"), TEXT("osdsreview"), TEXT("osdsracerobot"),
-			TEXT("osdsracebot"), TEXT("osdsrealism"), TEXT("osdspreview"), TEXT("osdsturntable"),
+			TEXT("osdsracebot"), TEXT("osdsrealism"), TEXT("osdsturntable"),
+			TEXT("osdsasyncpreflight"), TEXT("osdsstandstilltest"), TEXT("osdsspeedtest"), TEXT("osdscardshots"), TEXT("osdsdriveab"), TEXT("osdsframecheck"),
+			TEXT("osdsjetdemo"), TEXT("osdsjettakeofftest"),
 		};
 		const FString Line = CommandLine.ToLower();
 		for (int32 i = 0; i < Line.Len(); ++i)

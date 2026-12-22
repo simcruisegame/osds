@@ -126,12 +126,15 @@ void AOsdsPlayerController::SetupInputComponent()
 	if (!InputConfig)
 	{
 		InputConfig = UOsdsInputConfig::Create(this);
+		OsdsControls::OnChanged().AddUObject(this, &AOsdsPlayerController::OnControlsChanged);
 	}
 	if (ULocalPlayer* Local = GetLocalPlayer())
 	{
 		if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(Local))
 		{
 			Subsystem->AddMappingContext(InputConfig->DrivingContext, 0);
+			// Esc opens the menu too, whatever keys the player chose. Not in a scripted run, where nothing should open it.
+			if (!OsdsControls::IsTestCommandLine(FCommandLine::Get())) Subsystem->AddMappingContext(InputConfig->EscapeContext, 0);
 		}
 	}
 	UEnhancedInputComponent* Input = Cast<UEnhancedInputComponent>(InputComponent);
@@ -392,6 +395,7 @@ void AOsdsPlayerController::PlayerTick(float DeltaTime)
 		const AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr;
 		if (Mode && !Mode->IsContinuing()) OpenStartScreen();
 	}
+	UpdateFirstDriveCard();
 	UpdateTrip();
 	UpdateRaceResults(DeltaTime);
 	if (!PendingMessage.IsEmpty())
@@ -426,11 +430,13 @@ void AOsdsPlayerController::PlayerTick(float DeltaTime)
 			}
 		}
 	}
-	// Free look on the right stick (its click stays the gearbox switch): a small dead zone, then
+	// Free look on the stick that does not steer (the right one, unless the player swapped them): a small dead zone, then
 	// the head turns toward it; nothing while a menu has the pad.
 	if (AOsdsPlayerCameraManager* LookCamera = GetSimCamera())
 	{
-		FVector2D Stick(GetInputAnalogKeyState(EKeys::Gamepad_RightX), GetInputAnalogKeyState(EKeys::Gamepad_RightY));
+		const bool bLookLeft = OsdsControls::RowOfKey(EKeys::Gamepad_RightX) != INDEX_NONE;
+		FVector2D Stick(GetInputAnalogKeyState(bLookLeft ? EKeys::Gamepad_LeftX : EKeys::Gamepad_RightX),
+			GetInputAnalogKeyState(bLookLeft ? EKeys::Gamepad_LeftY : EKeys::Gamepad_RightY));
 		if (IsOverlayOpen() || Stick.Size() < 0.18) Stick = FVector2D::ZeroVector;
 		LookCamera->SetLookInput(Stick);
 	}

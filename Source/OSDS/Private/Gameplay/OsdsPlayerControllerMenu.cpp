@@ -6,8 +6,10 @@
 
 #include "Gameplay/OsdsPlayerController.h"
 
+#include "Containers/Ticker.h"
 #include "Live/OsdsSavedPlaces.h"
 #include "Gameplay/OsdsControls.h"
+#include "Gameplay/OsdsControlsUI.h"
 #include "Gameplay/OsdsLapBook.h"
 #include "Gameplay/OsdsLegal.h"
 #include "Gameplay/OsdsLogbook.h"
@@ -358,6 +360,7 @@ void AOsdsPlayerController::MenuAction(EOsdsMenuRow Row, int32 Dir)
 	case EOsdsMenuRow::RaceTracks: OpenRaceTracks(); break;
 	case EOsdsMenuRow::Logbook: OpenLogbook(); break;
 	case EOsdsMenuRow::CreditsLegal: OpenCredits(); break;
+	case EOsdsMenuRow::Controls: OpenControls(bUsingGamepad); break;
 	case EOsdsMenuRow::Race:
 		if (UOsdsRaceSubsystem* Race = UOsdsRaceSubsystem::Get(GetWorld()))
 		{
@@ -1023,6 +1026,57 @@ void AOsdsPlayerController::OpenCredits()
 	const TSharedRef<SOsdsListMenu> Page = OsdsLegal::Build(bUsingGamepad, [this]() { LeaveSubScreen(); });
 	ListPanel = Page;
 	ShowOverlay(Page, Page);
+}
+
+void AOsdsPlayerController::OpenControls(bool bPadView)
+{
+	CloseOverlays();
+	const TSharedRef<SOsdsControlsPage> Page = SNew(SOsdsControlsPage)
+		.bPad(bPadView)
+		.OnBack_Lambda([this]() { LeaveSubScreen(); })
+		.OnShowCard_Lambda([this]() { OpenControlsCard(true); });
+	ListPanel = Page;
+	ShowOverlay(Page, Page);
+}
+
+void AOsdsPlayerController::OpenControlsCard(bool bFromPage)
+{
+	CloseOverlays();
+	const TSharedRef<SOsdsControlsCard> Card = SNew(SOsdsControlsCard)
+		.OnClose_Lambda([this, bFromPage]()
+		{
+			if (bFromPage)
+			{
+				OpenControls(bUsingGamepad);
+				return;
+			}
+			if (!OsdsControls::IsCardForced()) OsdsControls::MarkCardShown();
+			CloseOverlays();
+		});
+	// The game is paused under it: the car stands, and no race, trip or lap clock runs.
+	ListPanel = Card;
+	ShowOverlay(Card, Card);
+	if (bFromPage || !OsdsControls::IsCardForced()) return;
+	// Only a capture asks for it on the command line, and nobody may be there to close it.
+	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(this, [this, Shown = TWeakPtr<SWidget>(Card)](float)
+	{
+		if (Shown.IsValid() && ListPanel == Shown.Pin()) CloseOverlays();
+		return false;
+	}), 20.f);
+}
+
+void AOsdsPlayerController::UpdateFirstDriveCard()
+{
+	if (bControlsCardChecked || bAtStart || bTripSearch || IsOverlayOpen() || !Cast<AOsdsVehicle>(GetPawn())) return;
+	const AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr;
+	if (!Mode || !Mode->IsDriveReady() || (InputTape && InputTape->IsReplaying())) return;
+	bControlsCardChecked = true;
+	if (OsdsControls::WantsCardNow()) OpenControlsCard(false);
+}
+
+void AOsdsPlayerController::OnControlsChanged()
+{
+	if (InputConfig) InputConfig->MapKeys(OsdsControls::Table());
 }
 
 void AOsdsPlayerController::OpenLogbook()

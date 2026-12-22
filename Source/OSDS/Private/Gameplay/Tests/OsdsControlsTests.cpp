@@ -5,10 +5,13 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Gameplay/OsdsControls.h"
+#include "Gameplay/OsdsControlsUI.h"
 #include "Gameplay/OsdsDriveHints.h"
+#include "Gameplay/OsdsPauseMenu.h"
 #include "Gameplay/OsdsPreferences.h"
 #include "Gameplay/OsdsRaceMenu.h"
 
+#include "Framework/Application/SlateApplication.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformMisc.h"
 #include "InputAction.h"
@@ -276,6 +279,143 @@ bool FOsdsControlsRowsTest::RunTest(const FString& Parameters)
 		TestFalse(FString::Printf(TEXT("'%s' is there once"), *R.Words), bTwice);
 	}
 	for (int32 i = 0; i < Uses.Num(); ++i) TestEqual(FString::Printf(TEXT("%s on %s is on one row"), *Defaults[i].Action.ToString(), *Defaults[i].Key.ToString()), Uses[i], 1);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsControlsPageTest, "OSDS.Gameplay.Controls.PageWithThePadOnly", OsdsControlsTest::Flags)
+bool FOsdsControlsPageTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsControlsTest;
+	TestTrue(TEXT("a row in Settings, which the start screen opens too"), SOsdsPauseMenu::Rows(3).ContainsByPredicate([](const SOsdsPauseMenu::FRowInfo& R)
+		{ return R.Row == EOsdsMenuRow::Controls && R.Kind == SOsdsPauseMenu::EKind::Action; }));
+	if (!FSlateApplication::IsInitialized())
+	{
+		AddWarning(TEXT("No Slate application: the page needs one"));
+		return true;
+	}
+	const FOwnPrefs Prefs;
+	int32 Back = 0, Cards = 0;
+	const TSharedRef<SOsdsControlsPage> Page = SNew(SOsdsControlsPage).bPad(true).OnBack_Lambda([&Back]() { ++Back; }).OnShowCard_Lambda([&Cards]() { ++Cards; });
+	auto Press = [&Page](const FKey& Key, bool bRepeat = false) { Page->OnKeyDown(FGeometry(), FKeyEvent(Key, FModifierKeysState(), 0, bRepeat, 0, 0)); };
+	auto GoTo = [&Page, &Press](int32 Line) { for (int32 i = 0; i < Page->NumLines() && Page->GetSelectedLine() != Line; ++i) Press(EKeys::Gamepad_DPad_Down); return Page->GetSelectedLine() == Line; };
+
+	// Down goes through every line of both sides; LB and RB turn the side.
+	for (const EDevice Device : { EDevice::Pad, EDevice::Keyboard })
+	{
+		TestTrue(TEXT("the side"), Page->GetView() == Device);
+		TSet<int32> Seen;
+		for (int32 i = 0; i < Page->NumLines(); ++i)
+		{
+			Seen.Add(Page->GetSelectedLine());
+			TestFalse(TEXT("each line says what A does"), Page->GetStatus().IsEmpty());
+			Press(EKeys::Gamepad_DPad_Down);
+		}
+		TestEqual(TEXT("every line is reached"), Seen.Num(), Page->NumLines());
+		for (int32 r = 0; r < Rows().Num(); ++r) if (Rows()[r].Device == Device) TestTrue(FString::Printf(TEXT("%s has a line"), *Rows()[r].Words), Seen.Contains(r));
+		TestTrue(TEXT("the last two"), Seen.Contains(SOsdsControlsPage::LineReset) && Seen.Contains(SOsdsControlsPage::LineCard));
+		Press(EKeys::Gamepad_RightShoulder);
+	}
+	TestTrue(TEXT("RB comes round"), Page->GetView() == EDevice::Pad);
+
+	// Change a button: choose, press the new one; the hold of either changes nothing more.
+	const int32 Camera = FindRow(TEXT("CycleCamera"), EDevice::Pad), Shift = FindRow(TEXT("ShiftUp"), EDevice::Pad);
+	TestTrue(TEXT("to the camera"), GoTo(Camera));
+	Press(EKeys::Gamepad_FaceButton_Bottom);
+	Press(EKeys::Gamepad_FaceButton_Bottom, true);
+	TestTrue(TEXT("it waits"), Page->IsWaiting() && MainKey(Table(), Camera) == EKeys::Gamepad_FaceButton_Top);
+	Press(EKeys::Gamepad_Special_Right);
+	TestTrue(TEXT("the Menu button is refused and it goes on waiting"), Page->IsWaiting() && Back == 0 && Page->GetStatus().Contains(TEXT("always opens the menu")));
+	Press(EKeys::K);
+	Press(EKeys::Gamepad_RightTrigger);
+	TestTrue(TEXT("a key or a trigger is not a button"), Page->IsWaiting() && MainKey(Table(), Camera) == EKeys::Gamepad_FaceButton_Top);
+	Press(EKeys::Gamepad_RightShoulder);
+	TestTrue(TEXT("RB is the camera, Y the gear"), !Page->IsWaiting() && Page->GetView() == EDevice::Pad && MainKey(Table(), Camera) == EKeys::Gamepad_RightShoulder
+		&& MainKey(Table(), Shift) == EKeys::Gamepad_FaceButton_Top);
+	TestTrue(FString::Printf(TEXT("and it says so ('%s')"), *Page->GetStatus()), Page->GetStatus().Contains(TEXT("Gear up")));
+
+	// Five seconds, or Esc: nothing changed.
+	Press(EKeys::Gamepad_FaceButton_Bottom);
+	Page->Advance(SOsdsControlsPage::WaitSeconds - 0.5f);
+	TestTrue(TEXT("still waits"), Page->IsWaiting());
+	Page->Advance(1.f);
+	TestFalse(TEXT("gives up after 5 s"), Page->IsWaiting());
+	Press(EKeys::Gamepad_FaceButton_Bottom);
+	Press(EKeys::Escape);
+	TestTrue(TEXT("Esc only stops the wait"), !Page->IsWaiting() && Back == 0 && MainKey(Table(), Camera) == EKeys::Gamepad_RightShoulder);
+
+	// The triggers swap at once; the menu line does nothing.
+	const int32 Go = FindRow(TEXT("ThrottlePad"), EDevice::Pad), Menu = FindRow(TEXT("ToggleAtlas"), EDevice::Pad);
+	GoTo(Go);
+	Press(EKeys::Gamepad_FaceButton_Bottom);
+	TestTrue(TEXT("go is on the left trigger"), !Page->IsWaiting() && MainKey(Table(), Go) == EKeys::Gamepad_LeftTriggerAxis);
+	GoTo(Menu);
+	Press(EKeys::Gamepad_FaceButton_Bottom);
+	TestTrue(TEXT("the menu line stays"), !Page->IsWaiting() && MainKey(Table(), Menu) == EKeys::Gamepad_Special_Right);
+
+	// Put all back: twice, and a move takes the question away.
+	GoTo(SOsdsControlsPage::LineReset);
+	Press(EKeys::Gamepad_FaceButton_Bottom);
+	Press(EKeys::Gamepad_DPad_Down);
+	Press(EKeys::Gamepad_DPad_Up);
+	Press(EKeys::Gamepad_FaceButton_Bottom);
+	TestFalse(TEXT("one press asks"), IsDefault());
+	Press(EKeys::Gamepad_FaceButton_Bottom);
+	TestTrue(TEXT("the second does it"), IsDefault());
+	GoTo(SOsdsControlsPage::LineCard);
+	Press(EKeys::Gamepad_FaceButton_Bottom);
+	TestEqual(TEXT("the card can be shown again"), Cards, 1);
+	Press(EKeys::Gamepad_FaceButton_Right);
+	TestEqual(TEXT("B goes back"), Back, 1);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsControlsCardTest, "OSDS.Gameplay.Controls.FirstDriveCard", OsdsControlsTest::Flags)
+bool FOsdsControlsCardTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsControlsTest;
+	TestTrue(TEXT("a person's first start"), WantsCardFor(TEXT(""), false));
+	TestFalse(TEXT("only once"), WantsCardFor(TEXT(""), true));
+	for (const TCHAR* Line : { TEXT("-OsdsDriveTest"), TEXT("-OsdsDriveTestPad"), TEXT("-OsdsDriveCapture=x"), TEXT("-OsdsPreflight"), TEXT("-OsdsFilm=x"), TEXT("-OsdsReplay=x.tape"), TEXT("-OsdsPadWalk"),
+		TEXT("-OsdsPadReview"), TEXT("-OsdsUiShots=x"), TEXT("-OsdsSoak"), TEXT("-unattended"), TEXT("-nullrhi"), TEXT("-RenderOffScreen"), TEXT("-ExecCmds=\"Automation RunTests OSDS\"") })
+	{
+		TestFalse(FString::Printf(TEXT("no card with %s"), Line), WantsCardFor(Line, false));
+		TestTrue(FString::Printf(TEXT("%s drives with the default keys"), Line), IsTestCommandLine(Line));
+	}
+	TestFalse(TEXT("a player's own switch keeps the player's keys"), IsTestCommandLine(TEXT("-OsdsWorld -windowed -ResX=1280")));
+	const FOwnPrefs Prefs;
+	TestFalse(TEXT("never in these tests, even with preferences"), WantsCardNow());
+	MarkCardShown();
+	TestTrue(TEXT("it is remembered"), OsdsPreferences::GetBool(TEXT("controls_card_shown"), false));
+
+	FString Text;
+	Assign(FindRow(TEXT("CycleCamera"), EDevice::Keyboard), EKeys::G, Text);
+	for (const EDevice Device : { EDevice::Pad, EDevice::Keyboard })
+	{
+		const TArray<SOsdsControlsCard::FLine> Lines = SOsdsControlsCard::LinesFor(Device);
+		TestTrue(FString::Printf(TEXT("6 to 8 lines (%d)"), Lines.Num()), Lines.Num() >= 6 && Lines.Num() <= 8);
+		for (const SOsdsControlsCard::FLine& L : Lines) TestFalse(TEXT("each with its button"), L.Words.IsEmpty() || L.Keys.IsEmpty());
+		if (Device == EDevice::Keyboard) TestTrue(TEXT("the player's own keys"), Lines.ContainsByPredicate([](const SOsdsControlsCard::FLine& L) { return L.Words == TEXT("Camera") && L.Keys == TEXT("G"); }));
+	}
+	if (!FSlateApplication::IsInitialized())
+	{
+		AddWarning(TEXT("No Slate application: the card needs one"));
+		return true;
+	}
+	for (const FKey& Key : { EKeys::Gamepad_FaceButton_Bottom, EKeys::Enter })
+	{
+		int32 Closed = 0;
+		const TSharedRef<SOsdsControlsCard> Card = SNew(SOsdsControlsCard).OnClose_Lambda([&Closed]() { ++Closed; });
+		auto Press = [&Card](const FKey& K, bool bRepeat) { Card->OnKeyDown(FGeometry(), FKeyEvent(K, FModifierKeysState(), 0, bRepeat, 0, 0)); };
+		Press(Key, false);
+		TestEqual(TEXT("a press meant for the screen before does not close it"), Closed, 0);
+		Card->Advance(1.f);
+		Press(Key, true);
+		Press(EKeys::G, false);
+		TestEqual(TEXT("nor a held key, nor another one"), Closed, 0);
+		Press(Key, false);
+		Press(Key, false);
+		TestEqual(TEXT("A or Enter closes it, once"), Closed, 1);
+	}
 	return true;
 }
 

@@ -143,6 +143,7 @@ const TArray<FRowInfo>& SOsdsPauseMenu::Rows(int32 InPage)
 	};
 	static const TArray<FRowInfo> Settings = {
 		Row(EOsdsMenuRow::Sound, EKind::Value, EIcon::Sound, TEXT("Sound"), TEXT("The engine and the road"), TEXT("Turn the sound on or off.")),
+		Row(EOsdsMenuRow::Controls, EKind::Action, EIcon::Stick, TEXT("Controls"), TEXT("See and change every button"), TEXT("What each button does on the controller and the keyboard. Pick one there to change it.")),
 		Row(EOsdsMenuRow::MasterVolume, EKind::Slider, EIcon::Sound, TEXT("Master volume"), TEXT(""), TEXT("How loud the whole game is.")),
 		Row(EOsdsMenuRow::EngineVolume, EKind::Slider, EIcon::Sound, TEXT("Engine volume"), TEXT(""), TEXT("How loud your car's engine and turbo are.")),
 		Row(EOsdsMenuRow::WorldVolume, EKind::Slider, EIcon::Sound, TEXT("World volume"), TEXT(""), TEXT("How loud the tyres, the road, the wind and other cars are.")),
