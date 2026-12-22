@@ -1122,6 +1122,10 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 		}
 		// Up one gear at a time (a kickdown may still drop two).
 		NextGear = FMath::Min(NextGear, State.Gear + 1);
+		if (AutomaticGearLimit > 0)
+		{
+			NextGear = FMath::Min(NextGear, FMath::Max(AutomaticGearLimit - 1, State.Gear));
+		}
 		const int32 Direction = NextGear > State.Gear ? 1 : NextGear < State.Gear ? -1 : 0;
 		// No change back the other way within 2 s of the last one (the Dragon's D5-D4-D2-D4 and
 		// 1-2-1-2 hunting as the pedal moved), unless the engine is at its limiter.
@@ -1496,8 +1500,17 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 					Torque = 0.0;
 				}
 			}
-			// A gear change interrupts the drive, except on a dual clutch.
-			if (State.ShiftTimeS > 0.0 && Car.TransmissionKind != TEXT("dct"))
+			// A planetary automatic's change up under power: the next gear's band or clutch carries the engine's torque
+			// and that of slowing the engine to the new gear's speed by the end of the change.
+			const bool bPowerShift = State.ShiftTimeS > 0.0 && Car.bShiftUnderPower && !State.bManual && Car.TransmissionKind == TEXT("automatic") &&
+				State.LastShiftDirection > 0 && !State.bLaunchArmed && Torque > Drag;
+			if (bPowerShift)
+			{
+				ClutchLoad = FMath::Clamp(Torque + Governor - Drag + Car.EngineRotationalInertiaKgM2 *
+					(State.EngineOmegaRadPerSecond - AxleSpeed * ForwardRatio) / FMath::Max(State.ShiftTimeS, Dt), 0.0, Car.ClutchCapacityNm);
+			}
+			// Any other gear change interrupts the drive, except on a dual clutch.
+			else if (State.ShiftTimeS > 0.0 && Car.TransmissionKind != TEXT("dct"))
 			{
 				ClutchLoad = 0.0;
 				Torque *= 0.12;
@@ -1516,7 +1529,7 @@ void FOsdsVehicleSim::Step(double DeltaTimeS, int32 Substeps, const FOsdsVehicle
 			// A torque converter (automatics only, not in manual mode) multiplies the torque it
 			// passes while the turbine runs slower than the engine: stall_ratio at a standstill,
 			// falling linearly to 1 at the coupling point (typical 1.8-2.4 and 0.85-0.9).
-			if (!State.bManual && Car.TransmissionKind == TEXT("automatic") && Car.TorqueConverterStallRatio > 1.0 && ClutchLoad > 0.0)
+			if (!State.bManual && Car.TransmissionKind == TEXT("automatic") && Car.TorqueConverterStallRatio > 1.0 && ClutchLoad > 0.0 && !bPowerShift)
 			{
 				const double SpeedRatio = FMath::Clamp(AxleSpeed * ForwardRatio / FMath::Max(State.EngineOmegaRadPerSecond, 1.0), 0.0, 1.0);
 				const double CouplingPoint = FMath::Max(Car.TorqueConverterCouplingSpeedRatio, 0.1);
