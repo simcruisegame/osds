@@ -8,6 +8,8 @@
 
 ## Go race
 
+In a hurry? On the start screen pick **Ten-minute race**: 12 stock cars, 32 laps at Bristol.
+
 Menu > **Race tracks** > pick one. Then:
 
 - **Hot lap:** chase the ghost of your best lap.

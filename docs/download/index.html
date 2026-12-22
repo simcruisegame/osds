@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Download OSDS for Windows: the newest version</title>
+<meta name="description" content="Always the newest installer of OSDS, the free open-source driving simulator for Windows.">
+<link rel="canonical" href="https://simcruisegame.github.io/osds/download/">
+<link rel="icon" href="../brand/osds.ico" sizes="any">
+<link rel="icon" type="image/svg+xml" href="../brand/svg/osds-icon.svg">
+<meta name="theme-color" content="#1B2128">
+<!-- This address never changes. Without JavaScript it goes on to GitHub's newest release. With it, the script at the
+     end finds the newest setup file by the end of its name, so the version in the name does not matter. -->
+<noscript><meta http-equiv="refresh" content="0; url=https://github.com/simcruisegame/osds/releases/latest"></noscript>
+<style>
+@font-face { font-family: Overpass; font-weight: 400; font-display: swap; src: url(../brand/fonts/Overpass-Regular.ttf); }
+@font-face { font-family: Overpass; font-weight: 800; font-display: swap; src: url(../brand/fonts/Overpass-ExtraBold.ttf); }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; padding: clamp(24px, 8vw, 96px); background: #1b2128; color: #fff; font: 400 20px/1.5 Overpass, "Segoe UI", system-ui, sans-serif; }
+img { display: block; height: 40px; }
+h1 { margin: 56px 0 8px; font-weight: 800; font-size: clamp(34px, 6vw, 64px); line-height: 1.05; }
+p, li { max-width: 60ch; }
+a { color: #fff; text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid #f5b53f; outline-offset: 3px; }
+.go { display: inline-block; margin: 16px 0; padding: 17px 26px 13px; background: #f5b53f; color: #1b2128; border-radius: 8px; font-weight: 800; line-height: 1.1; text-decoration: none; }
+</style>
+</head>
+<body>
+<a href="../"><img src="../brand/svg/osds-lockup-horizontal-white.svg" alt="OSDS home page"></a>
+<main>
+  <h1>Download OSDS</h1>
+  <p id="state" role="status">The newest version for Windows, free.</p>
+  <a class="go" id="go" href="https://github.com/simcruisegame/osds/releases/latest">Get the newest version</a>
+  <ol>
+    <li>Get the file that ends in <b>-setup.exe</b>.</li>
+    <li>Run it. Windows may warn you, because the game is not code-signed: click <b>More info</b>, then <b>Run anyway</b>.</li>
+    <li>Start OSDS from the Start menu.</li>
+  </ol>
+  <p><a href="https://github.com/simcruisegame/osds/releases/latest">What is new, the ZIP file and the checksums</a> · <a href="https://github.com/simcruisegame/osds/blob/main/docs/install.md">What your PC needs</a></p>
+</main>
+<script>
+// Asks GitHub for the newest release and starts its setup file. If anything goes wrong, the release page opens instead.
+(async () => {
+  const page = 'https://github.com/simcruisegame/osds/releases/latest';
+  const files = 'https://github.com/simcruisegame/osds/releases/download/';
+  try {
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 6000);
+    const answer = await fetch('https://api.github.com/repos/simcruisegame/osds/releases/latest', { signal: stop.signal });
+    if (!answer.ok) throw new Error(answer.status);
+    const release = await answer.json();
+    clearTimeout(timer);
+    const setup = release.assets.find(a => a.name.endsWith('-windows-x64-setup.exe') && a.browser_download_url.startsWith(files));
+    if (!setup) throw new Error('no setup file');
+    const go = document.getElementById('go');
+    go.href = setup.browser_download_url;
+    go.textContent = 'Download again';
+    document.getElementById('state').textContent = setup.name + ' is on its way.';
+    location.href = setup.browser_download_url;
+  } catch (e) { location.replace(page); }
+})();
+</script>
+</body>
+</html>

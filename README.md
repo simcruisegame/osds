@@ -33,6 +33,16 @@ OSDS is a driving simulator. Type your street and drive it: your roads, your hil
 
 ![What you can do: drive any US street, race 11 rivals, take the wheel, go out at night, see the country, find the twisties.](docs/images/guide/what-you-can-do.jpg)
 
+## New in 4.3
+
+- **A ten-minute race** at Bristol, one choice on the start screen.
+- **One clean road surface** where roads, pit lanes and tracks meet.
+- **Rivals** that know their own car and look for room to pass.
+- **Best times and ghosts** on four famous roads.
+- **Busier streets,** and sharper ground from free state and city photos where there are some.
+
+[All the changes](docs/release/notes/4.3.0.md). From 4.3 on there is one release each quarter, and every pull request that benefits everyone is welcome.
+
 ## How it works
 
 Nobody built this America by hand. Your PC builds it from public maps while you drive.
@@ -67,7 +77,7 @@ Nobody built this America by hand. Your PC builds it from public maps while you 
 
 ![Three steps: download the file that ends in -setup.exe, run it, then drive. Ocean Drive works offline, other places need internet.](docs/images/guide/install-steps.svg)
 
-**[Download for Windows](https://github.com/simcruisegame/osds/releases/latest)** · [What your PC needs](docs/install.md) · [Known problems](docs/release/notes/4.2.0.md#known-faults)
+**[Download for Windows](https://simcruisegame.github.io/osds/download/)** · [What your PC needs](docs/install.md) · [Known problems](docs/release/notes/4.3.0.md#known-problems)
 
 ## More
 
@@ -100,9 +110,9 @@ The code is free to use ([MIT](LICENSE)). Map data © [OpenStreetMap](https://ww
 Code: [MIT](LICENSE). Data, imagery, models and fonts keep their own licences: [CREDITS.md](CREDITS.md), [docs/data-sources.md](docs/data-sources.md), [`licenses/`](licenses/), [Credits.txt](Credits.txt).
 
 - Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL), via [OpenFreeMap](https://openfreemap.org/) / [OpenMapTiles](https://openmaptiles.org/); search by [Photon](https://photon.komoot.io/); buildings also from [Overture Maps](https://overturemaps.org/) and the USACE National Structure Inventory.
-- Elevation, aerial photos and land cover: USGS (3DEP), USDA (NAIP), LANDFIRE, MRLC (NLCD), Mapzen, NASA, Copernicus Sentinel-2. Tree heights: [CHMv2](https://registry.opendata.aws/dataforgood-fb-forestsv2/) by Meta and WRI, 2026, imagery © 2016 Vantor ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), changed. Climate: Köppen-Geiger 1991-2020, Beck et al. (2023), CC BY 4.0. Weather: [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0) and NOAA.
+- Elevation, aerial photos and land cover: USGS (3DEP), USDA (NAIP), LANDFIRE, MRLC (NLCD), Mapzen, NASA, Copernicus Sentinel-2. Sharper ground photos of some states, counties and cities: [each maker and licence](data/LICENSES.md#ground-photographs-of-states-counties-and-cities). Tree heights: [CHMv2](https://registry.opendata.aws/dataforgood-fb-forestsv2/) by Meta and WRI, 2026, imagery © 2016 Vantor ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), changed. Climate: Köppen-Geiger 1991-2020, Beck et al. (2023), CC BY 4.0. Weather: [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0) and NOAA.
 - AI models: Stable Diffusion XL (textures), Real-ESRGAN, SatlasPretrain, Detectron2, run with ONNX Runtime ([details](CREDITS.md)).
-- Cars: Sketchfab models under CC BY 4.0, among them the Mazda MX-5 (NB) by [niev](https://sketchfab.com/niev), the 1965 Mustang by Kristian LaGrange, the Porsche 911 992 Carrera S by [Nieve5677](https://sketchfab.com/niev) and the 1985 Camaro IROC-Z by Tony; the Mini Cooper S is the [CARLA](https://carla.org/) Team's model. Signal poles, roadside plants and wall textures: CARLA simulator content (CC BY 4.0). Textures: Poly Haven, Innerscene, OpenGameArt (CC0). Font: Overpass (SIL OFL 1.1).
+- Cars: Sketchfab models under CC BY 4.0, among them the Mazda MX-5 (NB) by [niev](https://sketchfab.com/niev), the 1965 Mustang by Kristian LaGrange, the Porsche 911 992 Carrera S by [Nieve5677](https://sketchfab.com/niev) and the 1985 Camaro IROC-Z by Tony; the Mini Cooper S is the [CARLA](https://carla.org/) Team's model. Street objects, fences, guard rails, near trees, roadside plants and wall textures: [CARLA](https://carla.org/) simulator content ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), changed. Textures: Poly Haven, Innerscene, OpenGameArt (CC0). Font: Overpass (SIL OFL 1.1).
 - Built with [Unreal Engine](https://www.unrealengine.com/) and [Bun](https://bun.com/).
 
 Car names are trademarks of their owners. OSDS uses them only to name the real cars that the models show.

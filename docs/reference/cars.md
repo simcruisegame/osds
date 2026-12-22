@@ -27,7 +27,7 @@ All the details. The short page with pictures: [cars.md](../cars.md).
 
 ## The garage
 
-The nine selectable cars include the three road cars above and six race cars — Stock Car, Stock Car 2026 (the current US rules), Open-Wheel Car, Le Mans Prototype, GT1 and Formula Car. The default uses `nb2001_lowered.json`. The tables also include vehicles used for calibration and traffic.
+The nine selectable cars include the three road cars above and six race cars — Stock Car, Stock Car 2026 (the current US rules), Open-Wheel Car, Endurance Prototype, GT1 and Formula Car. The default uses `nb2001_lowered.json`. The tables also include vehicles used for calibration and traffic.
 
 `OSDS.Vehicle.DrivableBrakeInTurn` runs each selectable car in a steady 0.5 g corner and applies 30% and 60% brake in separate runs. It records deceleration, peak sideslip and spins. These measurements describe the simulation. Real-world calibration requires independent measurements.
 
@@ -40,7 +40,7 @@ The nine selectable cars include the three road cars above and six race cars —
 | `porsche992.json` | 911 Carrera S (992.1) | rear engine flat six twin turbo, rear drive, 8-speed PDK | 2020 Porsche 911 Carrera S coupe, US | 3.13 s with rollout (3.0) | 134.1 ft (136) | 1.065 g (1.06) |
 | `stockcar.json` | Stock Car (generic, no series named) | front V8, rear drive, 4-speed manual, no ABS | Gen 4-era stock car figures (estimates where no source) | 3.33 s (3.4\*) | 144.5 ft (145\*) | 1.37 g (1.37\*) |
 | `ovalcar.json` | Open-Wheel Car (generic) | mid 2.2 twin-turbo V6, rear drive, 6-speed paddle shift | published oval open-wheel class figures | 2.55 s (2.6\*) | 97.3 ft (97\*) | 1.63 g (1.63\*) |
-| `prototype.json` | Le Mans Prototype (generic) | mid 4.2 V8, rear drive, 6-speed paddle shift | published second prototype class figures (2017 on) | 2.54 s (2.6\*) | 104.3 ft (104\*) | 1.53 g (1.53\*) |
+| `prototype.json` | Endurance Prototype (generic) | mid 4.2 V8, rear drive, 6-speed paddle shift | published second prototype class figures (2017 on) | 2.54 s (2.6\*) | 104.3 ft (104\*) | 1.53 g (1.53\*) |
 | `gt1.json` | GT1 Race Car (generic) | 7.0 V8, rear drive, 6-speed sequential | published GT1 class figures (2005-2009) | 2.72 s (2.75\*) | 112.0 ft (112\*) | 1.42 g (1.41\*) |
 | `formulacar.json` | Formula Car (generic) | mid 1.6 turbo V6, rear drive, 8-speed paddle shift | the 2022 rules as published | 3.27 s (3.25\*; real cars about 2.6 s) | 97.6 ft (97\*) | 1.56 g (1.57\*) |
 

@@ -8,7 +8,7 @@ Nine cars to drive: three road cars and six race cars.
 
 ![Race cars on a banked oval](images/release-4.2.0/daytona-stands.jpg)
 
-**Race cars:** Stock Car, **Stock Car 2026 (new in 4.2)**, Open-Wheel Car, Le Mans Prototype, GT1 and Formula Car. They are generic: no real maker, team or series. Stock Car 2026 follows the current US stock car rules.
+**Race cars:** Stock Car, **Stock Car 2026 (new in 4.2)**, Open-Wheel Car, Endurance Prototype, GT1 and Formula Car. They are generic: no real maker, team or series. Stock Car 2026 follows the current US stock car rules.
 
 ## How they compare
 
