@@ -42,6 +42,8 @@
 #include "Engine/StaticMesh.h"
 #include "Components/BoxComponent.h"
 #include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "Presentation/OsdsCarAssets.h"
 #include "Presentation/OsdsCarPresentationComponent.h"
@@ -323,6 +325,24 @@ TArray<FString> OsdsParkedCars::AllCarIds()
 		Ids.AddUnique(CarFor(static_cast<uint8>(Pick)));
 	}
 	return Ids;
+}
+
+bool OsdsParkedCars::ArePicturesReady()
+{
+	bool bReady = true;
+	for (const FString& Model : AllCarIds())
+	{
+		if (OsdsCarTextures::WantCar(Model) == OsdsCarTextures::EState::Waiting) bReady = false;
+	}
+	return bReady;
+}
+
+bool OsdsParkedCars::WouldPopIn(const FVector& PlaceCm, const FVector& CameraCm, const FVector& CameraForward)
+{
+	// The same view and distances as a traffic car's (AOsdsTraffic::Spawn).
+	const FVector To = PlaceCm - CameraCm;
+	const double DistM = To.Size() / 100.0;
+	return DistM < 25.0 || (DistM < 160.0 && FVector::DotProduct(To.GetSafeNormal(), CameraForward) > 0.2);
 }
 
 const TCHAR* OsdsParkedCars::CarFor(uint8 Pick)
@@ -667,11 +687,8 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 	}
 	ParkedCars.Reset();
 	ParkedWaiting.Reset();
-	if (Resources && CVarParkedCars.GetValueOnGameThread() != 0)
-	{
-		ParkedWaiting = MoveTemp(InBuild->ParkedCars);
-		VaryParkedRow(ParkedWaiting);
-	}
+	ParkedHeld.Reset();
+	if (Resources && CVarParkedCars.GetValueOnGameThread() != 0) QueueParkedCars(MoveTemp(InBuild->ParkedCars));
 	InBuild->ParkedCars.Empty();
 
 	// Palms: one instanced component per variant on this tile.
@@ -1298,35 +1315,80 @@ bool AOsdsWorldTile::IsCollisionReady() const
 	return bCollisionReady;
 }
 
+void AOsdsWorldTile::QueueParkedCars(TArray<FOsdsParkedCar>&& Stalls)
+{
+	ParkedWaiting = MoveTemp(Stalls);
+	ParkedHeld.Reset();
+	HeldNext = 0;
+	VaryParkedRow(ParkedWaiting);
+}
+
+bool AOsdsWorldTile::NextParkedCar(FOsdsParkedCar& Out)
+{
+	using EState = OsdsCarTextures::EState;
+	if (!OsdsCarTextures::IsOn())
+	{
+		TArray<FOsdsParkedCar>& From = ParkedWaiting.IsEmpty() ? ParkedHeld : ParkedWaiting;
+		if (From.IsEmpty()) return false;
+		Out = From.Pop(EAllowShrinking::No);
+		return true;
+	}
+	// A car that cannot be shown: from now on a stand-in parks in its stalls. False: there is no stand-in either.
+	auto StandIn = [](const FString& Model)
+	{
+		if (Model == StandInCar) return false;
+		UnfitCars.Add(Model);
+		return true;
+	};
+	// New stalls: at most eight looks a call, neighbours are different models (VaryParkedRow).
+	for (int32 Look = 0; Look < 8 && !ParkedWaiting.IsEmpty(); ++Look)
+	{
+		Out = ParkedWaiting.Pop(EAllowShrinking::No);
+		const FString Model = OsdsParkedCars::CarFor(Out.Pick);
+		const EState State = OsdsCarTextures::WantCar(Model);
+		if (State == EState::Ready) return true;
+		if (State == EState::Waiting) ParkedHeld.Add(Out);
+		else if (StandIn(Model)) ParkedWaiting.Add(Out);
+	}
+	if (ParkedHeld.IsEmpty()) return false;
+	// Behind the loading screen there is no pawn yet, and nobody sees a car appear.
+	const APlayerController* Player = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	const bool bWatched = Player && Player->GetPawn();
+	FVector CameraCm = FVector::ZeroVector;
+	FRotator CameraTurn = FRotator::ZeroRotator;
+	if (bWatched) Player->GetPlayerViewPoint(CameraCm, CameraTurn);
+	const FVector CameraForward = CameraTurn.Vector();
+	for (int32 Look = FMath::Min(8, ParkedHeld.Num()); Look > 0 && !ParkedHeld.IsEmpty(); --Look)
+	{
+		if (HeldNext >= ParkedHeld.Num()) HeldNext = 0;
+		Out = ParkedHeld[HeldNext];
+		if (bWatched && OsdsParkedCars::WouldPopIn(GetActorTransform().TransformPosition(Out.LocationCm), CameraCm, CameraForward))
+		{
+			++HeldNext;
+			continue;
+		}
+		const FString Model = OsdsParkedCars::CarFor(Out.Pick);
+		const EState State = OsdsCarTextures::WantCar(Model);
+		if (State == EState::Waiting || (State == EState::Failed && StandIn(Model)))
+		{
+			++HeldNext;
+			continue;
+		}
+		ParkedHeld.RemoveAtSwap(HeldNext, EAllowShrinking::No);
+		if (State == EState::Ready) return true;
+	}
+	return false;
+}
+
 int32 AOsdsWorldTile::PlaceParkedCars(int32 Budget)
 {
 	int32 Placed = 0;
 	UWorld* World = GetWorld();
-	while (Placed < Budget && !ParkedWaiting.IsEmpty() && World)
+	while (Placed < Budget && World)
 	{
 		const bool bSteps = OsdsCarTextures::IsOn();
-		int32 Next = ParkedWaiting.Num() - 1;
-		if (bSteps)
-		{
-			// The last stall whose car is ready to show; one that waits for its pictures keeps its place. A look at eight
-			// a frame is enough: neighbours are different models (VaryParkedRow).
-			const int32 First = FMath::Max(0, Next - 7);
-			for (; Next >= First; --Next)
-			{
-				const FString Model = OsdsParkedCars::CarFor(ParkedWaiting[Next].Pick);
-				const OsdsCarTextures::EState State = OsdsCarTextures::WantCar(Model);
-				if (State == OsdsCarTextures::EState::Ready) break;
-				if (State == OsdsCarTextures::EState::Failed)
-				{
-					// From now on a stand-in parks there; without a stand-in the stall stays empty.
-					if (Model == StandInCar) ParkedWaiting.RemoveAt(Next, EAllowShrinking::No);
-					else UnfitCars.Add(Model);
-				}
-			}
-			if (Next < First) break;
-		}
-		const FOsdsParkedCar Stall = ParkedWaiting[Next];
-		ParkedWaiting.RemoveAt(Next, EAllowShrinking::No);
+		FOsdsParkedCar Stall;
+		if (!NextParkedCar(Stall)) break;
 		FString CarId = OsdsParkedCars::CarFor(Stall.Pick);
 		FString Error;
 		TSharedPtr<FOsdsBuiltCar> Built = OsdsCarAssets::Get(CarId, Error);
@@ -1375,7 +1437,7 @@ int32 AOsdsWorldTile::PlaceParkedCars(int32 Budget)
 		Car->AttachToActor(this, FAttachmentTransformRules::KeepWorldTransform);
 		ParkedCars.Add(Car);
 		++Placed;
-		if (ParkedWaiting.IsEmpty())
+		if (ParkedWaiting.IsEmpty() && ParkedHeld.IsEmpty())
 		{
 			UE_LOG(LogTemp, Display, TEXT("OSDS tile %d_%d: %d parked cars"), TileId.X, TileId.Y, ParkedCars.Num());
 		}
@@ -1391,6 +1453,7 @@ void AOsdsWorldTile::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	}
 	ParkedCars.Reset();
 	ParkedWaiting.Reset();
+	ParkedHeld.Reset();
 	Super::EndPlay(EndPlayReason);
 }
 

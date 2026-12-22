@@ -15,7 +15,8 @@ struct FOsdsRigSection;
  *
  * A worker reads one file at a time, decodes it, shrinks it to what the car needs on the screen, builds its mips and
  * packs them into blocks. The game thread only makes the texture, one a frame. A car whose pictures are not here yet
- * is not shown yet: nothing waits for a file, and no car is drawn without its pictures.
+ * is not shown yet; a rival in a race is there at once, in its body's own colours until its livery is here. Nothing waits
+ * for a file. Liveries are read first, then the smaller files.
  *
  * The player's own car does not come here: it keeps its full pictures (OsdsCarMaterials::LoadTexture).
  * osds.Traffic.TextureSteps 0 is the old way for every car. Game thread only, unless it says otherwise.
@@ -75,8 +76,8 @@ namespace OsdsCarTextures
 
 	/** The pictures the car's materials draw with (what OsdsCarMaterials::MakeInstance and the car's clock and screen load). */
 	OSDS_API TArray<FWanted> PicturesOf(const FOsdsBuiltCar& Car);
-	/** Asks for an owner's pictures (once; asking again only tells the state). Two owners share one picture of a file. */
-	OSDS_API EState Want(const FString& Owner, const TArray<FWanted>& Pictures);
+	/** Asks for an owner's pictures (once; asking again only tells the state). Two owners share one picture of a file. bFirst: before all that are not. */
+	OSDS_API EState Want(const FString& Owner, const TArray<FWanted>& Pictures, bool bFirst = false);
 	/** Whether a car can be shown now; what is missing of it (its model, its pictures) is started. Always Ready when the switch is off. */
 	OSDS_API EState WantCar(const FString& CarId);
 	/** The same for race livery Index of a car that is built. */

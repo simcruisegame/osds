@@ -6,6 +6,7 @@
 #include "Async/ParallelFor.h"
 #include "Containers/Ticker.h"
 #include "Engine/Texture2D.h"
+#include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
@@ -25,7 +26,7 @@
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsCarTextures, Log, All);
 
 static TAutoConsoleVariable<int32> CVarTextureSteps(TEXT("osds.Traffic.TextureSteps"), 1,
-	TEXT("1: the pictures of traffic cars, parked cars and race liveries are read and packed on a worker, and a car shows once they are here (#280). 0: they are read on the game thread the first time a car shows, as before."));
+	TEXT("1: the pictures of traffic cars, parked cars and race liveries are read and packed on a worker: a car shows once they are here, a rival in its body's own colours until its livery is (#280). 0: they are read on the game thread the first time a car shows, as before."));
 
 namespace OsdsCarTexturesPrivate
 {
@@ -36,6 +37,9 @@ namespace OsdsCarTexturesPrivate
 		FString File;
 		EKind Kind = EKind::Colour;
 		double SpanM = 0.0;
+		/** Its place in the row: a livery before traffic, then the smaller file. */
+		bool bFirst = false;
+		int64 FileBytes = 0;
 		std::atomic<bool> bCancel { false };
 		/** Set last by the worker: from then on the rest belongs to the game thread. */
 		std::atomic<bool> bDone { false };
@@ -78,6 +82,18 @@ namespace OsdsCarTexturesPrivate
 	}
 
 	FString LiveryOwner(const FString& CarId) { return CarId + TEXT("|livery"); }
+
+	/** A small file goes before a large one: a 4096 picture of a rare car does not hold up the common cars. */
+	void Enqueue(const FString& Key, const FJob& Job)
+	{
+		int32 At = 0;
+		for (; At < Queue.Num(); ++At)
+		{
+			const FJob& Other = *Entries.FindChecked(Queue[At]).Job;
+			if (Job.bFirst != Other.bFirst ? Job.bFirst : Job.FileBytes < Other.FileBytes) break;
+		}
+		Queue.Insert(Key, At);
+	}
 
 	UTexture2D* MakeTexture(const FPicture& Picture)
 	{
@@ -362,7 +378,7 @@ TArray<OsdsCarTextures::FWanted> OsdsCarTextures::PicturesOf(const FOsdsBuiltCar
 	return Out;
 }
 
-OsdsCarTextures::EState OsdsCarTextures::Want(const FString& Owner, const TArray<FWanted>& Pictures)
+OsdsCarTextures::EState OsdsCarTextures::Want(const FString& Owner, const TArray<FWanted>& Pictures, bool bFirst)
 {
 	using namespace OsdsCarTexturesPrivate;
 	check(IsInGameThread());
@@ -381,7 +397,9 @@ OsdsCarTextures::EState OsdsCarTextures::Want(const FString& Owner, const TArray
 		Entry.Job->File = Picture.File;
 		Entry.Job->Kind = Picture.Kind;
 		Entry.Job->SpanM = Picture.SpanM;
-		Queue.Add(Key);
+		Entry.Job->bFirst = bFirst;
+		Entry.Job->FileBytes = IFileManager::Get().FileSize(*Picture.File);
+		Enqueue(Key, *Entry.Job);
 	}
 	if (!IsIdle()) KeepPumping();
 	return StateOf(New);
@@ -423,7 +441,7 @@ OsdsCarTextures::EState OsdsCarTextures::WantLivery(const FOsdsBuiltCar& Car, in
 		const FString File = LiveryFile(Car.Model.ImageFiles[Image], Index);
 		if (FPaths::FileExists(File)) Pictures.Add({ File, EKind::Colour, SpanOf(Car, Image) });
 	}
-	return Want(Owner, Pictures);
+	return Want(Owner, Pictures, true);
 }
 
 void OsdsCarTextures::Cancel(const FString& Owner)

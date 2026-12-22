@@ -157,6 +157,7 @@ void UOsdsCarPresentationComponent::ClearParts()
 	RearLamps.Reset();
 	FrontLamps.Reset();
 	LampLevel = -1;
+	WaitingLivery = INDEX_NONE;
 }
 
 namespace
@@ -715,10 +716,9 @@ bool UOsdsCarPresentationComponent::SetLivery(int32 Index)
 		Pair.Value->SetTextureParameterValue(TEXT("BaseTexture"), Texture);
 		bAny = true;
 	}
-	// The car appears once its livery is here (TickComponent asks again).
-	const bool bHide = bWait && bAny;
-	if (bHide != (WaitingLivery != INDEX_NONE) && GetOwner()) GetOwner()->SetActorHiddenInGame(bHide);
-	WaitingLivery = bHide ? Index : INDEX_NONE;
+	// The body map stays until the livery is here (TickComponent). The car is never hidden for it: it is solid and may
+	// be rolling already, and whether the actor shows is the race's to say (UOsdsRaceSubsystem::DriveRacer).
+	WaitingLivery = bWait && bAny ? Index : INDEX_NONE;
 	return bAny;
 }
 
@@ -881,7 +881,7 @@ void UOsdsCarPresentationComponent::ApplyVisualState(const FOsdsCarVisualState& 
 void UOsdsCarPresentationComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
-	if (WaitingLivery != INDEX_NONE) SetLivery(WaitingLivery);
+	if (WaitingLivery != INDEX_NONE && Built.IsValid() && OsdsCarTextures::WantLivery(*Built, WaitingLivery) != OsdsCarTextures::EState::Waiting) SetLivery(WaitingLivery);
 	EnvironmentCheck -= DeltaTime;
 	if ((ClockMaterial || CabinFill) && EnvironmentCheck <= 0.f)
 	{

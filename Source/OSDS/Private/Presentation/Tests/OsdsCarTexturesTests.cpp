@@ -2,8 +2,12 @@
 
 #include "Presentation/OsdsCarTextures.h"
 
+#include "Components/StaticMeshComponent.h"
+#include "Engine/Engine.h"
 #include "Engine/Texture2D.h"
+#include "Engine/World.h"
 #include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
 #include "ImageCore.h"
@@ -12,11 +16,14 @@
 #include "Misc/AutomationTest.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Misc/ScopeExit.h"
 #include "Presentation/OsdsCarAssets.h"
 #include "Presentation/OsdsCarMaterialLibrary.h"
 #include "Presentation/OsdsCarModelRig.h"
+#include "Presentation/OsdsCarPresentationComponent.h"
 #include "UObject/Package.h"
 #include "World/OsdsGroundSkin.h"
+#include "World/OsdsWorldTile.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -203,9 +210,11 @@ bool FOsdsCarTexturesQueueTest::RunTest(const FString&)
 
 	// Cancelled while it loads, and while it waits in the row.
 	const int32 Made = Counts().Made;
-	Want(Three, { { FileBig, EKind::Colour, 0.0 }, { FileB, EKind::Colour, 0.0 } });
+	Want(Three, { { FileBig, EKind::Colour, 0.0 } });
 	Pump(); // the big one is being read
+	Want(Two, { { FileB, EKind::Colour, 0.0 } });
 	Cancel(Three);
+	Cancel(Two);
 	TestTrue(TEXT("stops"), PumpUntilIdle());
 	TestEqual(TEXT("a cancelled picture makes no texture"), Counts().Made, Made);
 	TestNull(TEXT("and is not kept"), Find(FileBig, EKind::Colour));
@@ -218,6 +227,20 @@ bool FOsdsCarTexturesQueueTest::RunTest(const FString&)
 	TestTrue(TEXT("done again"), PumpUntilIdle());
 	TestTrue(TEXT("ready again"), Want(Three, {}) == EState::Ready && Find(FileA, EKind::Colour) != nullptr);
 	Cancel(Three);
+
+	// The row: what a race waits for goes first (here a big one), then the smaller file, whoever asked first.
+	Want(Three, { { FileBig, EKind::Colour, 0.0 }, { FileB, EKind::Colour, 0.0 } });
+	Want(Two, { { FileBig, EKind::Mask, 0.0 } }, true);
+	FString Order;
+	const double Until = FPlatformTime::Seconds() + 60.0;
+	while (!IsIdle() && FPlatformTime::Seconds() < Until)
+	{
+		if (Pump()) Order += FString::Printf(TEXT("%d%d%d "), Find(FileBig, EKind::Mask) ? 1 : 0, Find(FileB, EKind::Colour) ? 1 : 0, Find(FileBig, EKind::Colour) ? 1 : 0);
+		FPlatformProcess::Sleep(0.001f);
+	}
+	TestEqual(TEXT("first, small, big"), Order, FString(TEXT("100 110 111 ")));
+	Cancel(Three);
+	Cancel(Two);
 
 	// A file that is not there: the car is told, and does not wait for ever.
 	AddExpectedError(TEXT("Could not read"), EAutomationExpectedErrorFlags::Contains, 1);
@@ -232,8 +255,10 @@ bool FOsdsCarTexturesQueueTest::RunTest(const FString&)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsCarTexturesMaterialsTest, "OSDS.Presentation.CarTextures.SameMaterials", TextureFlags)
 bool FOsdsCarTexturesMaterialsTest::RunTest(const FString&)
 {
-	for (const TCHAR* Id : { TEXT("crv25"), TEXT("odyssey18") })
+	// The Mustang is the one with normal and metallic-roughness maps.
+	for (const TCHAR* Id : { TEXT("crv25"), TEXT("odyssey18"), TEXT("mustang65") })
 	{
+		int32 Normals = 0, Masks = 0;
 		FString Error;
 		const TSharedPtr<FOsdsBuiltCar> Car = OsdsCarAssets::Get(Id, Error);
 		if (!TestTrue(FString::Printf(TEXT("%s builds: %s"), Id, *Error), Car.IsValid())) continue;
@@ -252,9 +277,196 @@ bool FOsdsCarTexturesMaterialsTest::RunTest(const FString&)
 			for (int32 i = 0; bSame && i < Full->TextureParameterValues.Num(); ++i) bSame = Full->TextureParameterValues[i].ParameterInfo == Packed->TextureParameterValues[i].ParameterInfo;
 			for (int32 i = 0; bSame && i < Full->VectorParameterValues.Num(); ++i) bSame = Full->VectorParameterValues[i].ParameterValue.Equals(Packed->VectorParameterValues[i].ParameterValue);
 			TestTrue(FString::Printf(TEXT("%s material %d"), Id, Pair.Key), bSame);
+			for (const FTextureParameterValue& Value : Packed->TextureParameterValues)
+			{
+				const UTexture2D* Texture = Cast<UTexture2D>(Value.ParameterValue);
+				if (!TestNotNull(TEXT("a picture"), Texture)) continue;
+				if (Value.ParameterInfo.Name == FName(TEXT("NormalTexture")))
+				{
+					++Normals;
+					TestTrue(TEXT("a normal map is BC5 and linear"), Texture->GetPixelFormat() == PF_BC5 && !Texture->SRGB);
+				}
+				else if (Value.ParameterInfo.Name == FName(TEXT("MetallicRoughnessTexture")))
+				{
+					++Masks;
+					TestTrue(TEXT("a mask is BC1 and linear"), Texture->GetPixelFormat() == PF_DXT1 && !Texture->SRGB);
+				}
+				else TestTrue(TEXT("a colour is sRGB"), Texture->SRGB != 0);
+			}
 		}
+		if (FCString::Strcmp(Id, TEXT("mustang65")) == 0) TestTrue(FString::Printf(TEXT("the Mustang draws with both (%d normal, %d mask)"), Normals, Masks), Normals > 0 && Masks > 0);
 		Cancel(Owner);
 	}
+	return true;
+}
+
+namespace
+{
+	/** An empty game world with no player. */
+	struct FBareWorld
+	{
+		UWorld* World = nullptr;
+		FBareWorld()
+		{
+			World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("OsdsCarTexturesTest"));
+			GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+			World->InitializeActorsForPlay(FURL());
+		}
+		~FBareWorld()
+		{
+			GEngine->DestroyWorldContext(World);
+			World->DestroyWorld(false);
+		}
+	};
+
+	/** How many of the car's material slots draw with this colour picture. */
+	int32 NumDrawnWith(const AActor& Actor, const UTexture* Texture)
+	{
+		int32 Num = 0;
+		TArray<UStaticMeshComponent*> Meshes;
+		Actor.GetComponents<UStaticMeshComponent>(Meshes);
+		for (const UStaticMeshComponent* Mesh : Meshes)
+		{
+			for (UMaterialInterface* Material : Mesh->GetMaterials())
+			{
+				UMaterialInstanceDynamic* Instance = Cast<UMaterialInstanceDynamic>(Material);
+				if (Instance && Texture && Instance->K2_GetTextureParameterValue(TEXT("BaseTexture")) == Texture) ++Num;
+			}
+		}
+		return Num;
+	}
+}
+
+/** A rival is there at once, and its livery comes when it is read; whether the actor shows stays the race's to say. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsCarTexturesLiveryTest, "OSDS.Presentation.CarTextures.Livery", TextureFlags)
+bool FOsdsCarTexturesLiveryTest::RunTest(const FString&)
+{
+	const FString Id = TEXT("nextgenstock");
+	IConsoleVariable* Switch = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Traffic.TextureSteps"));
+	if (!TestNotNull(TEXT("the switch"), Switch) || !TestTrue(TEXT("nothing is left from before"), PumpUntilIdle())) return false;
+	const int32 Was = Switch->GetInt();
+	ON_SCOPE_EXIT { Switch->Set(Was, ECVF_SetByCode); ForgetCar(Id); };
+	Switch->Set(1, ECVF_SetByCode);
+	FString Error;
+	const TSharedPtr<FOsdsBuiltCar> Built = OsdsCarAssets::Get(Id, Error);
+	if (!TestTrue(TEXT("the car builds: ") + Error, Built.IsValid())) return false;
+	FString Body;
+	for (const TPair<int32, EOsdsCarMaterialRole>& Pair : Built->Roles)
+	{
+		if (Pair.Value != EOsdsCarMaterialRole::Paint || !Built->Model.Materials.IsValidIndex(Pair.Key)) continue;
+		const int32 Image = Built->Model.Materials[Pair.Key].BaseColorImage;
+		if (Built->Model.ImageFiles.IsValidIndex(Image) && FPaths::FileExists(LiveryFile(Built->Model.ImageFiles[Image], 3))) Body = Built->Model.ImageFiles[Image];
+	}
+	if (!TestFalse(TEXT("it has liveries"), Body.IsEmpty())) return false;
+	ForgetCar(Id);
+
+	FBareWorld Bare;
+	auto Make = [&]() -> AOsdsCarPresentationActor*
+	{
+		AOsdsCarPresentationActor* Actor = Bare.World->SpawnActor<AOsdsCarPresentationActor>();
+		return Actor && Actor->Presentation->InitializeForCar(Id) ? Actor : nullptr;
+	};
+	auto Step = [](AOsdsCarPresentationActor* Actor) { Actor->Presentation->TickComponent(0.016f, LEVELTICK_All, &Actor->Presentation->PrimaryComponentTick); };
+	AOsdsCarPresentationActor* Rival = Make();
+	AOsdsCarPresentationActor* Unseen = Make();
+	if (!TestTrue(TEXT("two rivals"), Rival && Unseen)) return false;
+	const UTexture2D* Base = OsdsCarMaterials::LoadTexture(Body, true, false);
+	const int32 ReadHere = Counts().ReadOnGameThread;
+
+	TestTrue(TEXT("it has livery 3"), Rival->Presentation->SetLivery(3));
+	TestTrue(TEXT("livery 4 for the other"), Unseen->Presentation->SetLivery(4));
+	Unseen->SetActorHiddenInGame(true); // the race drives it unseen, off the loaded ground
+	Step(Rival);
+	const int32 Slots = NumDrawnWith(*Rival, Base);
+	TestTrue(TEXT("while it waits: seen, in the body's own colours"), !Rival->IsHidden() && Slots > 0);
+	TestNull(TEXT("the livery is not here yet"), Find(LiveryFile(Body, 3), EKind::Colour));
+
+	TestTrue(TEXT("read"), PumpUntilIdle());
+	Step(Rival);
+	Step(Unseen);
+	TestTrue(TEXT("still seen"), !Rival->IsHidden());
+	TestEqual(TEXT("every slot of the body wears livery 3"), NumDrawnWith(*Rival, Find(LiveryFile(Body, 3), EKind::Colour)), Slots);
+	TestEqual(TEXT("the body's own picture is gone"), NumDrawnWith(*Rival, Base), 0);
+	TestEqual(TEXT("the other wears livery 4"), NumDrawnWith(*Unseen, Find(LiveryFile(Body, 4), EKind::Colour)), Slots);
+	TestTrue(TEXT("and stays unseen: that is the race's to say"), Unseen->IsHidden());
+	TestEqual(TEXT("no livery was read on the game thread"), Counts().ReadOnGameThread, ReadHere);
+
+	// The switch off: the livery is on at once, as before.
+	Switch->Set(0, ECVF_SetByCode);
+	AOsdsCarPresentationActor* Old = Make();
+	if (!TestNotNull(TEXT("a rival the old way"), Old)) return false;
+	TestTrue(TEXT("livery 5"), Old->Presentation->SetLivery(5));
+	TestEqual(TEXT("on at once"), NumDrawnWith(*Old, OsdsCarMaterials::LoadTexture(LiveryFile(Body, 5), true, false)), Slots);
+	return true;
+}
+
+/** A stall whose car has no pictures yet is held, not lost and not filled with a bare car. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsCarTexturesParkedTest, "OSDS.Presentation.CarTextures.ParkedCarsWait", TextureFlags)
+bool FOsdsCarTexturesParkedTest::RunTest(const FString&)
+{
+	IConsoleVariable* Switch = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Traffic.TextureSteps"));
+	if (!TestNotNull(TEXT("the switch"), Switch) || !TestTrue(TEXT("nothing is left from before"), PumpUntilIdle())) return false;
+	const int32 Was = Switch->GetInt();
+	ON_SCOPE_EXIT { Switch->Set(Was, ECVF_SetByCode); };
+	Switch->Set(1, ECVF_SetByCode);
+	FString Error;
+	for (const FString& Id : OsdsParkedCars::AllCarIds()) TestTrue(Id + TEXT(" builds: ") + Error, OsdsCarAssets::Get(Id, Error).IsValid());
+	constexpr uint8 Crossover = 200, Minivan = 140;
+	const FString A = OsdsParkedCars::CarFor(Crossover), B = OsdsParkedCars::CarFor(Minivan);
+	if (!TestTrue(TEXT("two models with pictures"), A == TEXT("crv25") && B == TEXT("odyssey18"))) return false;
+
+	// Twelve stalls, 100 m apart: more than one call looks at, and too far apart to be varied.
+	auto Row = [&]()
+	{
+		TArray<FOsdsParkedCar> Stalls;
+		for (int32 i = 0; i < 12; ++i)
+		{
+			FOsdsParkedCar& Stall = Stalls.AddDefaulted_GetRef();
+			Stall.LocationCm = FVector(i * 10000.0, 0.0, 0.0);
+			Stall.Pick = i % 2 ? Crossover : Minivan;
+		}
+		return Stalls;
+	};
+	FBareWorld Bare;
+	AOsdsWorldTile* Tile = Bare.World->SpawnActor<AOsdsWorldTile>();
+	if (!TestNotNull(TEXT("a tile"), Tile)) return false;
+
+	ForgetCar(A);
+	ForgetCar(B);
+	Tile->QueueParkedCars(Row());
+	TestFalse(TEXT("the loading screen has something to wait for"), OsdsParkedCars::ArePicturesReady());
+	for (int32 Frame = 0; Frame < 5; ++Frame) TestEqual(TEXT("none while the pictures are read"), Tile->PlaceParkedCars(3), 0);
+	TestTrue(TEXT("read"), PumpUntilIdle());
+	TestTrue(TEXT("the loading screen may go"), OsdsParkedCars::ArePicturesReady());
+	TestEqual(TEXT("three a frame"), Tile->PlaceParkedCars(3), 3);
+	for (int32 Frame = 0; Frame < 10; ++Frame) Tile->PlaceParkedCars(3);
+	TestEqual(TEXT("every stall is filled"), Tile->ParkedCars.Num(), 12);
+	int32 Crossovers = 0;
+	const TArray<FWanted> Pictures = PicturesOf(*OsdsCarAssets::Get(A, Error));
+	for (const AActor* Car : Tile->ParkedCars)
+	{
+		if (Car && Pictures.ContainsByPredicate([&](const FWanted& P) { return NumDrawnWith(*Car, Find(P.File, P.Kind)) > 0; })) ++Crossovers;
+	}
+	TestEqual(TEXT("each with its own car's pictures"), Crossovers, 6);
+	Tile->Destroy();
+
+	// The switch off: nothing waits.
+	Switch->Set(0, ECVF_SetByCode);
+	ForgetCar(A);
+	ForgetCar(B);
+	TestTrue(TEXT("off: the loading screen does not wait"), OsdsParkedCars::ArePicturesReady());
+	AOsdsWorldTile* Old = Bare.World->SpawnActor<AOsdsWorldTile>();
+	if (!TestNotNull(TEXT("another tile"), Old)) return false;
+	Old->QueueParkedCars(Row());
+	TestEqual(TEXT("off: all at once, as before"), Old->PlaceParkedCars(100), 12);
+	Old->Destroy();
+
+	// Where a held stall may be filled while the player drives.
+	const FVector Eye(0.0, 0.0, 120.0), Ahead = FVector::ForwardVector;
+	TestTrue(TEXT("not in view, 100 m ahead"), OsdsParkedCars::WouldPopIn(FVector(10000.0, 1000.0, 0.0), Eye, Ahead));
+	TestTrue(TEXT("not beside or behind the car, 10 m"), OsdsParkedCars::WouldPopIn(FVector(0.0, 1000.0, 0.0), Eye, Ahead) && OsdsParkedCars::WouldPopIn(FVector(-1000.0, 0.0, 0.0), Eye, Ahead));
+	TestFalse(TEXT("behind, 60 m"), OsdsParkedCars::WouldPopIn(FVector(-6000.0, 0.0, 0.0), Eye, Ahead));
+	TestFalse(TEXT("ahead, 300 m"), OsdsParkedCars::WouldPopIn(FVector(30000.0, 0.0, 0.0), Eye, Ahead));
 	return true;
 }
 
