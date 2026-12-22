@@ -355,7 +355,7 @@ foreach ($Road in $Roads) {
         $Text = if ($Line) { $Line.Matches[0].Value } else { "PREFLIGHT FAIL road=$Road car=$Car reasons=$($Reasons -join ',')" }
         if ($Paired) {
             Write-Host "  Visual capture: $Text"
-            Write-Host "  $Result $Name gameplay p95 $($Timing.Stats.frame_p95_ms) ms, $($Timing.Stats.hitches_over_100ms) hitches $($Reasons -join '; ')"
+            Write-Host "  $Result $Name gameplay p95 $($Timing.Stats.frame_p95_ms) ms, $($Timing.Stats.hitches_over_100ms) hitches $(Get-HitchTimeText $Timing.Stats) $($Reasons -join '; ')"
         } else {
             Write-Host "  $Text"
             if ($Result -eq 'FAIL' -and $Line -and $Line.Matches[0].Groups[1].Value -eq 'PASS') { Write-Host "  FAIL: $($Reasons -join '; ')" }
@@ -383,6 +383,7 @@ foreach ($R in $Rows) {
     if ($S) {
         $T = $R.TimingStats
         $Pace = if ($T) { "$($T.frame_p95_ms) / $($T.hitches_over_100ms)" } else { '-' }
+        if ($FreezeTimes = Get-HitchTimeText $T) { $Pace += " ($FreezeTimes)" }
         if ($Paired) { $Pace += " gameplay, $($S.frame_p95_ms) / $($S.hitches_over_100ms) capture" }
         $Md += "| $($R.Road) | $Car | $($R.Result) | $($R.View) | $([int]$S.distance_m) | $($S.mean_speed_mps) | $($S.offroad_seconds) | $($S.peak_rear_slip_deg) / $($S.backwards_seconds) | $($S.max_past_edge_m) / $($S.past_edge_seconds) | $Pace | $($S.sky_white_percent) | $($S.tile_popins) | $($S.car_popins) | $($S.flash_frames) | $($S.road_steps) ($($S.max_step_cm)) | $($S.road_gaps) | $($S.edge_lip_mean_cm) / $($S.edge_lip_p95_abs_cm) / $($S.edge_lip_max_cm) | $($S.edge_jag_rms_cm) / $($S.edge_jag_max_cm), $($S.edge_jag_reversals_per_10m) ($($S.edge_jag_mesh_edge_offset_cm)) | $($S.jolts) ($($S.border_jolts)) | $($S.stuck_traffic) | [video]($($R.Video)) | [sheet]($($R.Sheet)) | [review]($($R.Review)) | $($R.Reasons) |"
     } else {

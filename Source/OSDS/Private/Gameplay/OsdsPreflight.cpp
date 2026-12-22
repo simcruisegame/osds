@@ -471,7 +471,7 @@ namespace OsdsPreflightRules
 		{
 			Stats.WorstFrameMs = FMath::Max(Stats.WorstFrameMs, Ms);
 			Stats.SlowFrames += Ms > 50.f ? 1 : 0;
-			Stats.Hitches += Ms > 100.f ? 1 : 0;
+			Stats.Hitches += Ms > HitchMs ? 1 : 0;
 		}
 	}
 
@@ -496,9 +496,22 @@ namespace OsdsPreflightRules
 	}
 }
 
+void FOsdsFrameTimes::Keep(float Seconds, float TotalMs)
+{
+	AllTotalMs.Add(TotalMs);
+	if (TotalMs > OsdsPreflightRules::HitchMs) Hitches.Add(FVector2f(Seconds, TotalMs));
+}
+
+void FOsdsFrameTimes::RecordBeforeDrive(float Seconds, float TotalMs)
+{
+	Keep(Seconds, TotalMs);
+	BeforeDrive = Hitches.Num();
+	BeforeDriveS = Seconds;
+}
+
 void FOsdsFrameTimes::Record(float DriveSeconds, float TotalMs, float GameMs)
 {
-	++All;
+	Keep(DriveSeconds, TotalMs);
 	if (DriveSeconds > OsdsPreflightRules::FrameWarmupS)
 	{
 		TimedTotalMs.Add(TotalMs);
@@ -508,8 +521,18 @@ void FOsdsFrameTimes::Record(float DriveSeconds, float TotalMs, float GameMs)
 
 void FOsdsFrameTimes::Fill(FOsdsPreflightStats& Stats) const
 {
-	OsdsPreflightRules::MeasureFrames(TimedTotalMs, Stats);
+	// The freezes from every frame, the speed from the frames after the warm-up.
+	OsdsPreflightRules::MeasureFrames(AllTotalMs, Stats);
+	Stats.TimedFrames = TimedTotalMs.Num();
+	Stats.FrameP95Ms = OsdsPreflightRules::Percentile95(TimedTotalMs);
 	Stats.GameP95Ms = OsdsPreflightRules::Percentile95(TimedGameMs);
+	Stats.HitchTimes = Hitches;
+	Stats.WarmupHitches = 0;
+	for (int32 I = 0; I < Stats.HitchTimes.Num(); ++I)
+	{
+		if (I < BeforeDrive) Stats.HitchTimes[I].X -= BeforeDriveS;
+		Stats.WarmupHitches += Stats.HitchTimes[I].X <= OsdsPreflightRules::FrameWarmupS ? 1 : 0;
+	}
 }
 
 AOsdsPreflight::AOsdsPreflight()
@@ -920,6 +943,23 @@ bool AOsdsPreflight::Walk(FCursor& C, double DistanceCm) const
 	return C.IsValid();
 }
 
+void AOsdsPreflight::RecordFrameBeforeDrive(double Now)
+{
+	if (PlayerCanDriveSince < 0.0)
+	{
+		// This tick's frame time is that of the frame before it, when the player could not drive yet.
+		PlayerCanDriveSince = Now;
+		return;
+	}
+	const float Ms = static_cast<float>(FApp::GetDeltaTime() * 1000.0);
+	const float Seconds = static_cast<float>(Now - PlayerCanDriveSince);
+	FrameTimes.RecordBeforeDrive(Seconds, Ms);
+	if (Ms > OsdsPreflightRules::HitchMs)
+	{
+		UE_LOG(LogOsdsPreflight, Display, TEXT("Pre-flight: stall %.0f ms before the drive, %.1f s after the player could drive"), Ms, Seconds);
+	}
+}
+
 void AOsdsPreflight::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -962,6 +1002,11 @@ void AOsdsPreflight::Tick(float DeltaSeconds)
 		{
 			bViewDone &= It->IsFinished();
 		}
+		// From here a player could drive: the car is placed, and neither a start check of ours nor an
+		// editor shader compile (a player has neither) holds the frame.
+		const bool bCanDrive = bPlaced && !bShadersBusy && bViewDone;
+		if (!bCanDrive) PlayerCanDriveSince = -1.0;
+		else RecordFrameBeforeDrive(Now);
 		if ((bPlaced && bTiles && !bShadersBusy && bViewDone) || Now - Started > ReadyTimeoutS)
 		{
 			Stage = EStage::Settle;
@@ -970,6 +1015,7 @@ void AOsdsPreflight::Tick(float DeltaSeconds)
 		break;
 	}
 	case EStage::Settle:
+		RecordFrameBeforeDrive(Now);
 		if (Now - StageStarted > SettleS && Pawn && Stream)
 		{
 			// What is in the world when the drive starts is not a pop-in.
@@ -1087,13 +1133,13 @@ void AOsdsPreflight::Tick(float DeltaSeconds)
 			// The real frame time (DeltaSeconds can be clamped); a long one is a stall the player sees.
 			const float Ms = static_cast<float>(FApp::GetDeltaTime() * 1000.0);
 			FrameMs.Add(Ms);
-			// Every frame after the warm-up is judged, the ones a screenshot slows too: the player watching sees them.
+			// Every frame is judged, the ones a screenshot slows too: the player watching sees them.
 			FrameTimes.Record(Stats.DriveSeconds, Ms, static_cast<float>(FPlatformTime::ToMilliseconds(GGameThreadTime)));
 			if (Ms > 50.f)
 			{
 				UE_LOG(LogOsdsPreflight, Display, TEXT("Pre-flight: stall %.0f ms at %.0f m (%.0f km/h)"), Ms, PathM, Player->GetTelemetry().BodyVelocityMps.X * 3.6);
 			}
-			if (Ms > 100.f && Stats.DriveSeconds > OsdsPreflightRules::FrameWarmupS)
+			if (Ms > OsdsPreflightRules::HitchMs)
 			{
 				Review.Event(FString::Printf(TEXT("hitch %.0f ms"), Ms), Stats.DriveSeconds);
 			}
@@ -2245,6 +2291,17 @@ void AOsdsPreflight::Finish()
 		Reasons += TEXT("capture-") + CaptureFailure;
 	}
 	const bool bPass = Reasons.IsEmpty();
+	// The first 40 freezes with their time: a longer list says no more.
+	FString Freezes;
+	for (int32 I = 0; I < FMath::Min(Stats.HitchTimes.Num(), 40); ++I)
+	{
+		Freezes += FString::Printf(TEXT("%s{\"at_s\": %.1f, \"ms\": %.0f}"), I ? TEXT(", ") : TEXT(""), Stats.HitchTimes[I].X, Stats.HitchTimes[I].Y);
+	}
+	if (Stats.WarmupHitches > 0)
+	{
+		UE_LOG(LogOsdsPreflight, Display, TEXT("PREFLIGHT FREEZES: %d of %d before drive second %.0f: [%s]"),
+			Stats.WarmupHitches, Stats.Hitches, FrameWarmupS, *Freezes);
+	}
 	Review.Finish(bPass ? TEXT("PASS") : TEXT("FAIL"), Reasons);
 	UE_LOG(LogOsdsPreflight, Display,
 		TEXT("PREFLIGHT %s road=%s car=%s place=\"%s\" distance=%.0fm mean=%.1fm/s offroad=%.1fs rear_slip=%.1fdeg backwards=%.1fs past_edge=%.1fm/%.1fs frame_p95=%.1fms hitches=%d sky_white=%.0f%% tile_popin=%d car_popin=%d flashes=%d steps=%d max_step=%.1fcm gaps=%d jolts=%d border_jolts=%d stuck=%d cut_ins=%d through=%d turn_rounds=%d at_grade=%d junction_hold=%.1fs frames=%d reasons=%s"),
@@ -2275,6 +2332,7 @@ void AOsdsPreflight::Finish()
 		TEXT("  \"max_past_edge_m\": %.2f, \"past_edge_seconds\": %.2f,\n")
 		TEXT("  \"airborne_seconds\": %.2f, \"flipped_seconds\": %.2f, \"esc_seconds\": %.2f, \"esc_straight_seconds\": %.2f, \"esc_straight_longest_s\": %.2f,\n")
 		TEXT("  \"timed_frames\": %d, \"frame_p95_ms\": %.1f, \"game_p95_ms\": %.1f, \"worst_frame_ms\": %.1f, \"frames_over_50ms\": %d, \"hitches_over_100ms\": %d,\n")
+		TEXT("  \"hitches_in_warmup\": %d, \"hitch_times\": [%s],\n")
 		TEXT("  \"missing_scans\": %d, \"scans_not_loaded\": %d,\n")
 		TEXT("  \"reasons\": \"%s\"\n}\n"),
 		bPass ? TEXT("PASS") : TEXT("FAIL"), *RoadName, *CarId, *Place.ReplaceCharWithEscapedChar(),
@@ -2292,6 +2350,7 @@ void AOsdsPreflight::Finish()
 		Stats.MaxOffRibbonM, Stats.OffRibbonSeconds,
 		Stats.AirborneSeconds, Stats.FlippedSeconds, Stats.EscSeconds, Stats.EscStraightSeconds, Stats.EscStraightLongestS,
 		Stats.TimedFrames, Stats.FrameP95Ms, Stats.GameP95Ms, Stats.WorstFrameMs, Stats.SlowFrames, Stats.Hitches,
+		Stats.WarmupHitches, *Freezes,
 		Stats.MissingScans, Stats.ScansNotLoaded,
 		bPass ? TEXT("ok") : *Reasons);
 	FFileHelper::SaveStringToFile(Json, *FPaths::Combine(OutputDir, TEXT("preflight.json")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);

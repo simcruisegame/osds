@@ -25,6 +25,17 @@
 # (the helper tests compare them): 30 frames a second for 95 % of the frames, and no freeze.
 $script:MaxFrameP95Ms = 33.3
 $script:MaxHitches = 0
+
+# The freezes of a preflight.json with their time in the drive, longest first ('' for none, or an older file).
+function Get-HitchTimeText {
+    param($Stats, [int]$First = 5)
+    if (!$Stats -or !$Stats.hitch_times) { return '' }
+    $All = @($Stats.hitch_times | Sort-Object { [double]$_.ms } -Descending)
+    $Text = @($All | Select-Object -First $First | ForEach-Object { "$($_.ms) ms at $($_.at_s) s" }) -join ', '
+    if ([int]$Stats.hitches_in_warmup -gt 0) { $Text += " ($($Stats.hitches_in_warmup) in the first 5 s)" }
+    return $Text
+}
+
 # A dial fails when more than this share of its samples is off, and is not judged on fewer samples than this (estimates).
 $script:MaxGaugeWrongShare = 0.05
 $script:MinGaugeSamples = 30
@@ -297,7 +308,7 @@ function Write-ReviewSheet {
     # A random place: frame times, the load and the start decide their items.
     if ($Kind -eq 'random' -and $Pre) {
         $Auto.frames = if ([double]$Pre.frame_p95_ms -gt $script:MaxFrameP95Ms -or [int]$Pre.hitches_over_100ms -gt $script:MaxHitches) { 'FAIL' } else { 'PASS' }
-        $Note.frames = "frame p95 $($Pre.frame_p95_ms) ms (limit $script:MaxFrameP95Ms), hitches over 100 ms $($Pre.hitches_over_100ms) (limit $script:MaxHitches)"
+        $Note.frames = "frame p95 $($Pre.frame_p95_ms) ms (limit $script:MaxFrameP95Ms), hitches over 100 ms $($Pre.hitches_over_100ms) (limit $script:MaxHitches)$(if ($Times = Get-HitchTimeText $Pre) { ": $Times" })"
         $Auto.start = if ($Pre.fell_back) { 'FAIL' } else { 'PASS' }
         $Note.start = "place " + $Pre.place + ", fell back " + $Pre.fell_back
     }

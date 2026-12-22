@@ -136,11 +136,12 @@ bool FOsdsPreflightFrameTimesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("p95 of the total frame time"), S.FrameP95Ms, 100.f);
 	TestEqual(TEXT("p95 of the game-thread time"), S.GameP95Ms, 40.f);
 	TestEqual(TEXT("worst frame"), S.WorstFrameMs, 250.f);
-	TestEqual(TEXT("frames over 50 ms are all of them"), S.SlowFrames, S.TimedFrames);
-	TestTrue(TEXT("hitches over 100 ms are counted"), S.Hitches >= 5);
+	TestEqual(TEXT("frames over 50 ms are all of them, warm-up included"), S.SlowFrames, 600);
+	TestEqual(TEXT("hitches over 100 ms are counted"), S.Hitches, 6);
+	TestEqual(TEXT("none of them in the warm-up"), S.WarmupHitches, 0);
 	TestEqual(TEXT("all frames are kept, warm-up included"), Times.AllFrames(), 600);
 
-	// The warm-up itself is not judged.
+	// The warm-up is left out of the p95 only: a freeze in it fails the drive and keeps its time (#264).
 	FOsdsFrameTimes Warm;
 	Warm.Record(1.f, 900.f, 10.f);
 	Warm.Record(OsdsPreflightRules::FrameWarmupS + 0.1f, 16.f, 8.f);
@@ -148,6 +149,32 @@ bool FOsdsPreflightFrameTimesTest::RunTest(const FString& Parameters)
 	Warm.Fill(W);
 	TestEqual(TEXT("one frame after the warm-up"), W.TimedFrames, 1);
 	TestEqual(TEXT("the warm-up stall is not in p95"), W.FrameP95Ms, 16.f);
+	TestEqual(TEXT("but it is a freeze"), W.Hitches, 1);
+	TestEqual(TEXT("and the worst frame"), W.WorstFrameMs, 900.f);
+	TestEqual(TEXT("counted as one of the warm-up"), W.WarmupHitches, 1);
+	if (TestEqual(TEXT("with its time"), W.HitchTimes.Num(), 1))
+	{
+		TestEqual(TEXT("at drive second 1"), W.HitchTimes[0].X, 1.f);
+		TestEqual(TEXT("900 ms long"), W.HitchTimes[0].Y, 900.f);
+	}
+	FOsdsPreflightStats Early = OsdsPreflightTest::Good();
+	Warm.Fill(Early);
+	TestTrue(TEXT("a freeze in the first 5 s fails the drive"), Judge(Early).Contains(TEXT("hitches-1-over-100ms")));
+
+	// A freeze while the player can drive and the robot still waits counts too, on the clock of the drive.
+	FOsdsFrameTimes Before;
+	Before.RecordBeforeDrive(0.5f, 700.f);
+	Before.RecordBeforeDrive(2.f, 16.f);
+	Before.Record(0.1f, 300.f, 8.f);
+	FOsdsPreflightStats P;
+	Before.Fill(P);
+	TestEqual(TEXT("both freezes are counted"), P.Hitches, 2);
+	TestEqual(TEXT("no frame before the drive is in p95"), P.TimedFrames, 0);
+	if (TestEqual(TEXT("both have a time"), P.HitchTimes.Num(), 2))
+	{
+		TestEqual(TEXT("the first 1.5 s before the drive"), P.HitchTimes[0].X, -1.5f);
+		TestEqual(TEXT("the second just after its start"), P.HitchTimes[1].X, 0.1f);
+	}
 
 	// Nothing recorded: zeros, not a crash.
 	FOsdsFrameTimes None;
@@ -174,6 +201,7 @@ bool FOsdsPreflightFrameWiringTest::RunTest(const FString& Parameters)
 		return true;
 	}
 	TestTrue(TEXT("the drive tick records every frame"), Source.Contains(TEXT("FrameTimes.Record(")));
+	TestTrue(TEXT("the frames before the robot drives off are recorded too"), Source.Contains(TEXT("RecordFrameBeforeDrive(Now)")));
 	TestTrue(TEXT("the game thread time is read"), Source.Contains(TEXT("GGameThreadTime")));
 	TestTrue(TEXT("the result is filled from the recorder"), Source.Contains(TEXT("FrameTimes.Fill(Stats)")));
 	TestFalse(TEXT("frames a screenshot touched are not left out of the timing"), Source.Contains(TEXT("CaptureSkip")));

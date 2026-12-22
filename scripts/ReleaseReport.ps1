@@ -245,7 +245,8 @@ function Write-ReleaseReports {
             if ($Reasons -match 'robot-moved-only-[^,]*') { Add-Finding 'driving' 'P1' $R '-' "$Rel\video.mp4" $Matches[0] }
             $Numbers['driving'] += "| $Rel ($($R.Plan.Car)) | rear slip / backwards | $($Pre.peak_rear_slip_deg) deg / $($Pre.backwards_seconds) s | 15 deg / 0.3 s | $(if ([double]$Pre.peak_rear_slip_deg -gt 15) { 'FAIL' } else { 'ok' }) |"
             # Picture: frame times and the sky.
-            if ($Reasons -match 'slow-frames-[^,]*|hitches-[^,]*') { Add-Finding 'picture' 'P1' $R '-' "$Rel\game.log" $Matches[0] }
+            $FreezeTimes = Get-HitchTimeText $Pre
+            if ($Reasons -match 'slow-frames-[^,]*|hitches-[^,]*') { Add-Finding 'picture' 'P1' $R '-' "$Rel\game.log" "$($Matches[0])$(if ($FreezeTimes) { ", freezes: $FreezeTimes" })" }
             if ($Reasons -match 'missing-scans-[^,]*|scans-not-loaded[^,]*') { Add-Finding 'picture' 'P1' $R '-' "$Rel\game.log" "$($Matches[0]): the walls or the lawn lack their photo scans (scripts\fetch-cc0.ps1)" }
             if ($Reasons -match 'white-sky-[^,]*|flash-frames-[^,]*') { Add-Finding 'picture' 'P2' $R '-' "$Rel\video.mp4" $Matches[0] }
             $Numbers['picture'] += "| $Rel | frame p95 / hitches (display: $(if ($Visible) { 'windowed (visible), about +1 ms against off screen' } else { 'off screen' })) | $($Pre.frame_p95_ms) ms / $($Pre.hitches_over_100ms) | $script:MaxFrameP95Ms ms / $script:MaxHitches | $(if ([double]$Pre.frame_p95_ms -gt $script:MaxFrameP95Ms -or [int]$Pre.hitches_over_100ms -gt $script:MaxHitches) { 'FAIL' } else { 'ok' })$(if ($Disturb.Count) { ', DISTURBED' }) |"

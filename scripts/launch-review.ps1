@@ -208,9 +208,10 @@ if ($TimingOnly) {
     $Timing = [pscustomobject]@{
         result = $TimingResult; reasons = $TimingReasons; timed_frames = $Receipt.timed_frames
         frame_p95_ms = $Receipt.frame_p95_ms; hitches_over_100ms = $Receipt.hitches_over_100ms
+        hitches_in_warmup = $Receipt.hitches_in_warmup; hitch_times = @($Receipt.hitch_times | Where-Object { $_ })
     }
     $Timing | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $RunDir 'timing.json')
-    Write-Host "TIMING $TimingResult road=$Name frame_p95_ms=$($Timing.frame_p95_ms) hitches=$($Timing.hitches_over_100ms) reasons=$TimingReasons"
+    Write-Host "TIMING $TimingResult road=$Name frame_p95_ms=$($Timing.frame_p95_ms) hitches=$($Timing.hitches_over_100ms) reasons=$TimingReasons $(Get-HitchTimeText $Receipt)"
     if ($Failures.Count) { exit 1 }
     exit 0
 }
