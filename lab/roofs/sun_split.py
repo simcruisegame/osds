@@ -8,7 +8,7 @@ two tones split across (a gable, ridge across), four tones by nearest box side (
 the lowest penalised residual wins.
 
 Truth for scoring: OpenStreetMap roof:shape tags (ODbL, (c) OpenStreetMap contributors), used here to
-measure only; nothing from them is shipped. Photos: USDA NAIP through the USGS National Map image service (US public domain).
+measure only; nothing from them is shipped. They come from the cache, or the Overpass server in OSDS_OVERPASS_URL. Photos: USDA NAIP through the USGS National Map image service (US public domain).
 
     python -I lab/roofs/sun_split.py fetch --data C:/aiwork/roofs-data --place seattle-wa
     python -I lab/roofs/sun_split.py score --data C:/aiwork/roofs-data --fit seattle-wa --test portland-or
@@ -17,6 +17,9 @@ import argparse, io, json, math, os, sys, time, urllib.parse, urllib.request
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import overpass_server  # noqa: E402
 
 UA = {"User-Agent": "OSDS roof lab study (+https://github.com/simcruisegame/osds)"}
 Z, PX = 16, 1024
@@ -66,7 +69,8 @@ def tile(root, x, y):
 def buildings(root, place, d=0.02):
     la, lo = PLACES[place]
     q = f'[out:json][timeout:90];way["building"]["roof:shape"]({la-d},{lo-d},{la+d},{lo+d});out tags geom;'
-    raw = get("https://overpass-api.de/api/interpreter", os.path.join(root, "osm", place + ".json"),
+    cache = os.path.join(root, "osm", place + ".json")
+    raw = get("" if os.path.exists(cache) else overpass_server.server(), cache,
               data=urllib.parse.urlencode({"data": q}).encode())
     out = []
     for e in json.loads(raw)["elements"]:

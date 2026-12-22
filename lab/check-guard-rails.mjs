@@ -6,11 +6,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {cacheReader} from '../helper/atlas-cache.mjs';
-import {guardRailRows,mappedGuardRails,MIRRORS} from '../helper/guard-rails.mjs';
+import {guardRailRows,mappedGuardRails} from '../helper/guard-rails.mjs';
+import {overpassServer} from '../helper/overpass.mjs';
 const fixture=new URL('./fixtures/guard-rails-synthetic-overpass.json',import.meta.url);
 const sample=fs.readFileSync(fixture,'utf8');
 const X=18000,Y=26000;
-const env={};
+const env={OSDS_OVERPASS_URL:'https://overpass.example.test/api/interpreter'};
 const cache=fs.mkdtempSync(path.join(os.tmpdir(),'guard-rails-'));
 try{
  // Projection, filtering, de-duplication and clipping.
@@ -21,41 +22,41 @@ try{
  assert.equal(rows[1][0],'jersey_barrier');
  assert.ok(Math.abs(rows[1][1].at(-1)[0]-1.02)<1e-6,'clipped at the tile margin');
 
- // Every mirror saturated: rotate through them inside the budget, back off,
- // then answer at once from the negative cache.
- let hosts=[],t=1e12,waits=[];
- const clock={now:()=>t,delay:async ms=>{waits.push(ms);t+=ms}};
+ // Only a server of the operator's own is asked, and never the OSM community's.
+ for(const bad of ['','overpass','ftp://overpass.example.test/','https://overpass-api.de/api/interpreter','https://LZ4.overpass-api.de/api/interpreter'])assert.equal(overpassServer(bad),null,bad);
+ assert.equal(overpassServer(env.OSDS_OVERPASS_URL).hostname,'overpass.example.test');
+ let hosts=[],t=1e12;
+ const clock={now:()=>t};
  const busy=async url=>{hosts.push(new URL(url).hostname);t+=300;return new Response('# 502 at capacity',{status:502})};
  const readBusy=cacheReader(cache,()=>{},busy);
- let r=await mappedGuardRails(X,Y,cache,readBusy,{env,...clock,budget:6000});
+ let r=await mappedGuardRails(X,Y,cache,readBusy,{env:{},...clock});
  assert.deepEqual(r,{status:'unavailable',rows:[]});
- assert.equal(hosts.length,MIRRORS.length);
- assert.equal(new Set(hosts).size,MIRRORS.length,'each mirror once');
- assert.deepEqual(waits,[250,500,1000],'exponential backoff');
+ assert.equal(hosts.length,0,'no server set: nothing is asked');
+ assert.ok(!fs.readdirSync(cache).some(f=>f.endsWith('.miss')),'and no failure is noted');
+
+ // A busy server: one attempt, then answers at once from the negative cache.
+ r=await mappedGuardRails(X,Y,cache,readBusy,{env,...clock});
+ assert.deepEqual(r,{status:'unavailable',rows:[]});
+ assert.deepEqual(hosts,['overpass.example.test'],'one attempt');
  hosts=[];
  r=await mappedGuardRails(X+1,Y,cache,readBusy,{env,...clock});
  assert.equal(r.status,'unavailable');assert.equal(hosts.length,0,'neighbourhood negative cache');
  r=await mappedGuardRails(X+8,Y,cache,readBusy,{env,...clock});
  assert.equal(hosts.length,0,'provider-wide pause covers other neighbourhoods');
- // Hard budget: slow servers cannot hold a tile for long.
- for(const f of fs.readdirSync(cache))if(f.endsWith('.miss'))fs.rmSync(path.join(cache,f));
- hosts=[];const before=t;
- const slow=async url=>{hosts.push(url);t+=4000;return new Response('',{status:504})};
- await mappedGuardRails(X,Y,cache,cacheReader(cache,()=>{},slow),{env,...clock,budget:6000});
- assert.ok(t-before<=6000+4000,'stays within budget plus one attempt');
- assert.ok(hosts.length<=2);
 
  // Overpass "remark" (partial answer) is a failure and is not cached.
  for(const f of fs.readdirSync(cache))if(f.endsWith('.miss'))fs.rmSync(path.join(cache,f));
- const partial=async()=>new Response(JSON.stringify({elements:[],remark:'runtime error: Query timed out in "query" at line 1 after 21 seconds.'}));
+ fs.rmSync(path.join(cache,'.source-state'),{recursive:true,force:true});
+ let partials=0;
+ const partial=async()=>{partials++;return new Response(JSON.stringify({elements:[],remark:'runtime error: Query timed out in "query" at line 1 after 21 seconds.'}))};
  r=await mappedGuardRails(X,Y,cache,cacheReader(cache,()=>{},partial),{env,...clock});
- assert.equal(r.status,'unavailable');
+ assert.equal(r.status,'unavailable');assert.equal(partials,1);
  assert.ok(!fs.existsSync(path.join(cache,'guard-rails-v1-4500-6500')),'partial answer not cached');
 
- // A healthy mirror: rows come back, are cached for the neighbourhood and
+ // A healthy server: rows come back, are cached for the neighbourhood and
  // the negative cache is cleared.
  for(const f of fs.readdirSync(cache))if(f.endsWith('.miss'))fs.rmSync(path.join(cache,f));
- // The failures above paused the mirror (atlas-cache's growing backoff); the healthy case starts clean.
+ // The failures above paused the server (atlas-cache's growing backoff); the healthy case starts clean.
  fs.rmSync(path.join(cache,'.source-state'),{recursive:true,force:true});
  let calls=0;
  const ok=async url=>{calls++;assert.match(decodeURIComponent(new URL(url).search),/barrier~"\^\(guard_rail\|jersey_barrier\)\$"/);return new Response(sample)};
@@ -68,5 +69,5 @@ try{
  assert.equal(r.status,'offline');
  r=await mappedGuardRails(X+8,Y,cache,readBusy,{env:{OSDS_GUARD_RAILS_FIXTURE:fixture.pathname.replace(/^\/(\w:)/,'$1')},...clock});
  assert.equal(r.status,'fixture');
- console.log('PASS mapped rails: projection and clipping, mirror rotation with backoff, budget, negative cache, partial answers, neighbourhood cache');
+ console.log('PASS mapped rails: projection and clipping, only the given server, one attempt, negative cache, partial answers, neighbourhood cache');
 }finally{fs.rmSync(cache,{recursive:true,force:true})}

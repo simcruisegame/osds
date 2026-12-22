@@ -132,6 +132,37 @@ function Wait-NoTestGame {
     }
 }
 
+<#
+  The map cache of a test run. All checkouts share one cache folder, and an unattended run keeps it to 2 GB
+  (helper\cache-eviction.mjs), so runs threw out what the next one had to download again. A test run gets up to
+  20 GB, but never so much that the disk goes under 15 GB free: what the cache holds now counts as room it has.
+  Players are not touched: the game sets its own number from the settings (OsdsSavedPlaces).
+#>
+function Get-TestMapCacheGB {
+    param([double]$FreeGB, [double]$HeldGB, [double]$KeepFreeGB = 15, [double]$MostGB = 20)
+    # Whole GB, rounded down; 1 is the least the helper takes.
+    return [int][math]::Max(1, [math]::Floor([math]::Min($MostGB, $HeldGB + $FreeGB - $KeepFreeGB)))
+}
+
+# Set by Enter-EditorLock and Enter-HeadlessSlot, taken back by their Exit. A number the caller set stays.
+$script:MapCacheSetHere = $false
+function Set-TestMapCache {
+    param([string]$Folder = $(if ($env:OSDS_MAP_CACHE) { $env:OSDS_MAP_CACHE } else { Join-Path $env:LOCALAPPDATA 'OSDS\map-cache' }))
+    if ($env:OSDS_MAP_CACHE_GB) { return }
+    try {
+        $Free = (New-Object System.IO.DriveInfo ([System.IO.Path]::GetPathRoot([System.IO.Path]::GetFullPath($Folder)))).AvailableFreeSpace
+        $Held = 0L
+        if (Test-Path -LiteralPath $Folder) { foreach ($F in (New-Object System.IO.DirectoryInfo $Folder).EnumerateFiles()) { try { $Held += $F.Length } catch { } } }
+        $env:OSDS_MAP_CACHE_GB = [string](Get-TestMapCacheGB -FreeGB ($Free / 1GB) -HeldGB ($Held / 1GB))
+        $script:MapCacheSetHere = $true
+        Write-Host ("Map cache for this test run: up to {0} GB (holds {1:N1} GB, disk has {2:N0} GB free)." -f $env:OSDS_MAP_CACHE_GB, ($Held / 1GB), ($Free / 1GB))
+    }
+    catch { Write-Host "Could not size the map cache for this test run (it keeps its 2 GB): $($_.Exception.Message)" }
+}
+function Clear-TestMapCache {
+    if ($script:MapCacheSetHere) { Remove-Item Env:OSDS_MAP_CACHE_GB -ErrorAction SilentlyContinue; $script:MapCacheSetHere = $false }
+}
+
 function Enter-EditorLock {
     param([int]$TimeoutMinutes = 60, [string]$Why = 'editor run', [switch]$GpuTest)
     if ($GpuTest) {
@@ -166,10 +197,12 @@ function Enter-EditorLock {
         return $false
     }
     Wait-ZenSettled
+    Set-TestMapCache
     return $true
 }
 
 function Exit-EditorLock {
+    Clear-TestMapCache
     if ($script:EditorLock) {
         try { $script:EditorLock.ReleaseMutex() } catch { }
         $script:EditorLock.Dispose()
@@ -220,6 +253,7 @@ function Enter-HeadlessSlot {
                 $script:HeadlessSlot = $M
                 Write-Host "Headless test slot $I taken."
                 Wait-ZenSettled
+                Set-TestMapCache
                 return $true
             }
             $M.Dispose()
@@ -233,6 +267,7 @@ function Enter-HeadlessSlot {
 }
 
 function Exit-HeadlessSlot {
+    Clear-TestMapCache
     if ($script:HeadlessSlot) {
         try { $script:HeadlessSlot.ReleaseMutex() } catch { }
         $script:HeadlessSlot.Dispose()

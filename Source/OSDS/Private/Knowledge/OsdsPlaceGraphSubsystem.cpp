@@ -26,6 +26,7 @@
 #define OSDS_PLACE_GRAPH_LIVE 0
 #endif
 #include "Misc/App.h"
+#include "Atlas/OsdsHostPause.h"
 #include "Atlas/OsdsUserAgent.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
@@ -51,6 +52,10 @@ namespace
 		static const bool bOffline = FParse::Param(FCommandLine::Get(), TEXT("OsdsPlaceOffline"));
 		return bOffline ? FString(TEXT("http://127.0.0.1:9/")) : Url;
 	}
+
+	bool OverpassWaits() { return OsdsHostPause::IsPaused(OsdsPlaceFacts::OverpassUrl()); }
+	bool WikidataWaits() { return OsdsHostPause::IsPaused(OsdsPlaceFacts::WikidataUrl(FString())); }
+	bool WikipediaWaits() { return OsdsHostPause::IsPaused(OsdsPlaceAI::GeosearchUrl(0.0, 0.0)); }
 
 	/** The pause after the n-th failure in a row: 30 s doubling to an hour. */
 	double FailurePause(int32 Failures) { return FMath::Min(3600.0, 30.0 * FMath::Pow(2.0, FMath::Clamp(Failures - 1, 0, 12))); }
@@ -170,7 +175,7 @@ void UOsdsPlaceGraphSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	// the public Overpass and Wikidata servers are community services that cannot carry a game's
 	// players (detail-staging/server-load.md). The bundled start tiles keep their facts; elsewhere
 	// the graph bakes from its region and climate rules. The facts for every place come later from
-	// a data pack built once per release.
+	// a data pack built once per release. Overpass is asked only at an address of our own (OSDS_OVERPASS_URL).
 	bNetwork = bForce && !FParse::Param(Cmd, TEXT("OsdsNoLive")) && !FParse::Param(Cmd, TEXT("OsdsNoPlaceFetch"));
 	const FOsdsPlaceRules& R = OsdsPlaceGraph::Rules();
 	UE_LOG(LogOsdsPlaceGraph, Display, TEXT("Place graph: %d rules, %d live rules, %d regions, %d palettes; open-data fetch %s."),
@@ -301,6 +306,9 @@ void UOsdsPlaceGraphSubsystem::UpdateLiveFacts()
 
 void UOsdsPlaceGraphSubsystem::FetchAhead()
 {
+	const bool bOverpass = !OsdsPlaceFacts::OverpassUrl().IsEmpty();
+	const bool bOverpassWaits = OverpassWaits(), bWikidataWaits = WikidataWaits();
+	if (bWikidataWaits && (!bOverpass || bOverpassWaits)) return; // nobody to ask
 	double Lat, Lon;
 	if (!ObserverLonLat(Lat, Lon)) return;
 	const FVector2d T = OsdsGeo::LonLatToTile(Lon, Lat);
@@ -318,32 +326,41 @@ void UOsdsPlaceGraphSubsystem::FetchAhead()
 				// Place facts and the roadside come in one answer; a tile whose place facts are
 				// bundled or cached still asks once for its roadside (and keeps its place facts).
 				const bool bPlaces = OsdsPlaceFacts::IsKnown(Tile);
-				if (Failed.Contains(Tile) || (bPlaces && OsdsRoadsideData::IsKnown(Tile))) continue;
+				if (Failed.Contains(Tile)) continue;
+				const OsdsPlaceFacts::FAsk Ask = OsdsPlaceFacts::WhatToAsk(bPlaces, bPlaces && bOverpass && OsdsRoadsideData::IsKnown(Tile), bOverpass, bOverpassWaits, bWikidataWaits);
+				if (!Ask.Any()) continue;
 				bRoadsideOnly = bPlaces;
-				StartFetch(Tile);
+				StartFetch(Tile, Ask.bOverpass);
 				return;
 			}
 		}
 	}
 }
 
-void UOsdsPlaceGraphSubsystem::StartFetch(const FIntPoint& Tile)
+void UOsdsPlaceGraphSubsystem::StartFetch(const FIntPoint& Tile, bool bAskOverpass)
 {
 	bFetching = true;
 	FetchTile = Tile;
 	PendingOsmBody.Reset();
+	const FString Address = OsdsPlaceFacts::OverpassUrl();
+	if (!bAskOverpass)
+	{
+		AskWikidata(Tile, false); // no Overpass server of our own, or it told us to wait: Wikidata alone
+		return;
+	}
 	const TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = FHttpModule::Get().CreateRequest();
-	Req->SetURL(TestUrl(OsdsPlaceFacts::OverpassUrl(OverpassAttempt)));
+	Req->SetURL(TestUrl(Address));
 	Req->SetVerb(TEXT("POST"));
 	Req->SetHeader(TEXT("User-Agent"), OsdsUserAgent::Get());
 	Req->SetHeader(TEXT("Content-Type"), TEXT("application/x-www-form-urlencoded"));
 	Req->SetContentAsString(TEXT("data=") + FGenericPlatformHttp::UrlEncode(OsdsPlaceFacts::OverpassQuery(Tile)));
 	Req->SetTimeout(40.0f);
 	TWeakObjectPtr<UOsdsPlaceGraphSubsystem> Weak(this);
-	Req->OnProcessRequestComplete().BindLambda([Weak, Tile](FHttpRequestPtr, FHttpResponsePtr Response, bool bConnected)
+	Req->OnProcessRequestComplete().BindLambda([Weak, Tile, Address](FHttpRequestPtr, FHttpResponsePtr Response, bool bConnected)
 	{
+		const bool bRefused = OsdsHostPause::Heard(Address, Response);
 		if (!Weak.IsValid()) return;
-		const bool bOk = bConnected && Response.IsValid() && Response->GetResponseCode() == 200;
+		const bool bOk = !bRefused && bConnected && Response.IsValid() && Response->GetResponseCode() == 200;
 		Weak->OnOverpass(Tile, bOk ? Response->GetContentAsString() : FString(), bOk);
 	});
 	Req->ProcessRequest();
@@ -358,9 +375,9 @@ void UOsdsPlaceGraphSubsystem::OnOverpass(const FIntPoint& Tile, const FString& 
 		// Only the roadside is new for this tile: parse it on a worker, no Wikidata.
 		if (!bOk)
 		{
-			LastError = FString::Printf(TEXT("Overpass %s (%s): no answer"), *OsdsTileName(Tile), *OsdsPlaceFacts::OverpassUrl(OverpassAttempt));
+			LastError = FString::Printf(TEXT("Overpass %s (%s): no answer"), *OsdsTileName(Tile), *OsdsPlaceFacts::OverpassUrl());
 			bFetching = false;
-			Failed.Add(Tile);
+			if (!OverpassWaits()) Failed.Add(Tile); // told to wait: this tile is asked for again
 			NextFetch = FPlatformTime::Seconds() + FailurePause(++FetchFailures);
 			return;
 		}
@@ -390,23 +407,34 @@ void UOsdsPlaceGraphSubsystem::OnOverpass(const FIntPoint& Tile, const FString& 
 	if (!bOk)
 	{
 		// Overpass is busy at times (429/504): keep going with Wikidata alone, and wait longer
-		// before the next request (one instance only: rotating spreads the load to every mirror).
-		LastError = FString::Printf(TEXT("Overpass %s (%s): no answer"), *OsdsTileName(Tile), *OsdsPlaceFacts::OverpassUrl(OverpassAttempt));
+		// before the next request.
+		LastError = FString::Printf(TEXT("Overpass %s (%s): no answer"), *OsdsTileName(Tile), *OsdsPlaceFacts::OverpassUrl());
 		++FetchFailures;
 		UE_LOG(LogOsdsPlaceGraph, Display, TEXT("%s"), *LastError);
 	}
+	AskWikidata(Tile, bOk);
+}
+
+void UOsdsPlaceGraphSubsystem::AskWikidata(const FIntPoint& Tile, bool bOsmOk)
+{
+	if (WikidataWaits())
+	{
+		OnWikidata(Tile, FString(), bOsmOk); // go on with what Overpass gave
+		return;
+	}
 	const TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = FHttpModule::Get().CreateRequest();
-	Req->SetURL(TestUrl(OsdsPlaceFacts::WikidataUrl(OsdsPlaceFacts::WikidataQuery(Tile))));
+	const FString Address = OsdsPlaceFacts::WikidataUrl(OsdsPlaceFacts::WikidataQuery(Tile));
+	Req->SetURL(TestUrl(Address));
 	Req->SetVerb(TEXT("GET"));
 	Req->SetHeader(TEXT("User-Agent"), OsdsUserAgent::Get());
 	Req->SetHeader(TEXT("Accept"), TEXT("application/sparql-results+json"));
 	Req->SetTimeout(40.0f);
-	const bool bOsmOk = bOk;
 	TWeakObjectPtr<UOsdsPlaceGraphSubsystem> Weak(this);
-	Req->OnProcessRequestComplete().BindLambda([Weak, Tile, bOsmOk](FHttpRequestPtr, FHttpResponsePtr Response, bool bConnected)
+	Req->OnProcessRequestComplete().BindLambda([Weak, Tile, bOsmOk, Address](FHttpRequestPtr, FHttpResponsePtr Response, bool bConnected)
 	{
+		const bool bRefused = OsdsHostPause::Heard(Address, Response);
 		if (!Weak.IsValid()) return;
-		const bool bWdOk = bConnected && Response.IsValid() && Response->GetResponseCode() == 200;
+		const bool bWdOk = !bRefused && bConnected && Response.IsValid() && Response->GetResponseCode() == 200;
 		if (!bOsmOk && !bWdOk) { Weak->OnWikidata(Tile, FString(), false); return; }
 		Weak->OnWikidata(Tile, bWdOk ? Response->GetContentAsString() : FString(), true);
 	});
@@ -419,10 +447,12 @@ void UOsdsPlaceGraphSubsystem::OnWikidata(const FIntPoint& Tile, const FString& 
 	{
 		bFetching = false;
 		PendingOsmBody.Reset();
-		Failed.Add(Tile);
+		if (!WikidataWaits() && !OverpassWaits()) Failed.Add(Tile); // told to wait: this tile is asked for again
 		NextFetch = FPlatformTime::Seconds() + FailurePause(++FetchFailures);
 		return;
 	}
+	// Wikidata alone, and it answered: a waiting Overpass server has its own pause and does not slow Wikidata down.
+	if (OsdsPlaceFacts::OverpassUrl().IsEmpty() || OverpassWaits()) FetchFailures = 0;
 	// Parse, merge and save on a worker thread; only the result comes back.
 	FString OsmBody = MoveTemp(PendingOsmBody);
 	PendingOsmBody.Reset();
@@ -646,10 +676,11 @@ namespace
 		}
 		Req->SetTimeout(Timeout);
 		Req->SetActivityTimeout(Timeout); // a local model answers only when done
-		Req->OnProcessRequestComplete().BindLambda([Weak, Then](FHttpRequestPtr, FHttpResponsePtr Response, bool bConnected)
+		Req->OnProcessRequestComplete().BindLambda([Weak, Then, Url](FHttpRequestPtr, FHttpResponsePtr Response, bool bConnected)
 		{
+			const bool bRefused = OsdsHostPause::Heard(Url, Response);
 			if (!Weak.IsValid()) return;
-			const bool bOk = bConnected && Response.IsValid() && Response->GetResponseCode() == 200;
+			const bool bOk = !bRefused && bConnected && Response.IsValid() && Response->GetResponseCode() == 200;
 			Then(*Weak, bOk, bOk ? Response->GetContentAsString() : FString());
 		});
 		Req->ProcessRequest();
@@ -659,7 +690,7 @@ namespace
 void UOsdsPlaceGraphSubsystem::AIFail(const FString& Why)
 {
 	AIStep = EAIStep::Idle;
-	AIFailed.Add(AIArea);
+	if (!WikipediaWaits()) AIFailed.Add(AIArea); // told to wait: this area is asked for again
 	LastError = Why;
 	UE_LOG(LogOsdsPlaceGraph, Display, TEXT("Place AI %d_%d: %s"), AIArea.X, AIArea.Y, *Why);
 }
@@ -670,7 +701,7 @@ void UOsdsPlaceGraphSubsystem::StartAI()
 	if (!ObserverLonLat(Lat, Lon)) return;
 	const FVector2d T = OsdsGeo::LonLatToTile(Lon, Lat);
 	const FIntPoint Area = OsdsPlaceAI::AreaOf(FIntPoint(FMath::FloorToInt(T.X), FMath::FloorToInt(T.Y)));
-	if (OsdsPlaceAI::IsKnown(Area) || AIFailed.Contains(Area)) return;
+	if (OsdsPlaceAI::IsKnown(Area) || AIFailed.Contains(Area) || WikipediaWaits()) return;
 	AIArea = Area;
 	AIPrior = FOsdsAreaPrior();
 	AILines.Reset();

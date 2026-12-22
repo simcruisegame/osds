@@ -1,6 +1,7 @@
 // Optional OSM details from a shared, cacheable z14 neighbourhood.
 import fs from 'node:fs';
 import path from 'node:path';
+import {overpassServer} from './overpass.mjs';
 import honolulu from '../data/observed/observed-honolulu.json' with {type:'json'};
 export function streetObjects(elements,x,y){
  const project=p=>[(p.lon+180)/360*65536-x,(1-Math.asinh(Math.tan(p.lat*Math.PI/180))/Math.PI)*32768-y];
@@ -67,9 +68,8 @@ export async function fetchObjects(x,y,cache,read,endpoint=process.env.OSDS_OVER
  };
  // The public Overpass service asks apps to run their own backend. Installed draws
  // reuse existing observations. Operators can supply their own interpreter.
- if(!endpoint)return fallback();
- let server;
- try{server=new URL(endpoint);if(!['http:','https:'].includes(server.protocol))return fallback()}catch{return fallback()}
+ const server=overpassServer(endpoint??'');
+ if(!server)return fallback();
  if(age(miss)<86400000 || (age(cooldown)<60000 && !fs.existsSync(path.join(cache,key))))return fallback();
  const lat=k=>Math.atan(Math.sinh(Math.PI*(1-2*k/16384)))*180/Math.PI;
  const lon=k=>k/16384*360-180;

@@ -3,6 +3,7 @@
 #include "Presentation/OsdsCarAssets.h"
 #include "World/OsdsTileBuilder.h"
 #include "Async/Async.h"
+#include "Audio/OsdsEngineVoice.h"
 
 #include "Engine/StaticMesh.h"
 #include "HAL/FileManager.h"
@@ -12,6 +13,7 @@
 #include "Misc/Paths.h"
 #include "Presentation/OsdsCarMaterialLibrary.h"
 #include "Presentation/OsdsCarModelRig.h"
+#include "Presentation/OsdsCarTextures.h"
 #include "StaticMeshAttributes.h"
 #include "StaticMeshOperations.h"
 #include "UObject/Package.h"
@@ -196,6 +198,41 @@ namespace OsdsCarAssetsPrivate
 		FString Error;
 	};
 
+	/** How large each picture of the model lies on the car (FOsdsBuiltCar::ImageSpanM). */
+	void MeasurePictures(FOsdsBuiltCar& Car, const FOsdsRiggedCar& Rigged)
+	{
+		TMap<int32, TArray<const FOsdsRigSection*>> Sections;
+		auto Take = [&Sections](const FOsdsRigPart& Part)
+		{
+			for (const FOsdsRigSection& Section : Part.Sections) Sections.FindOrAdd(Section.MaterialIndex).Add(&Section);
+		};
+		Take(Rigged.Body);
+		Take(Rigged.SteeringWheel);
+		for (int32 W = 0; W < 4; ++W) { Take(Rigged.Wheels[W]); Take(Rigged.Uprights[W]); }
+		Car.ImageSpanM.SetNumZeroed(Car.Model.ImageFiles.Num());
+		for (const auto& Pair : Sections)
+		{
+			if (!Car.Model.Materials.IsValidIndex(Pair.Key)) continue;
+			const FOsdsGltfMaterial& M = Car.Model.Materials[Pair.Key];
+			const double Span = OsdsCarTextures::MeasureSpanM(Pair.Value);
+			for (const int32 Image : { M.BaseColorImage, M.NormalImage, M.MetallicRoughnessImage, M.EmissiveImage })
+			{
+				if (Car.ImageSpanM.IsValidIndex(Image)) Car.ImageSpanM[Image] = FMath::Max(Car.ImageSpanM[Image], Span);
+			}
+		}
+	}
+
+	/** The car's voice files are read here, so a traffic car heard for the first time finds them in memory. */
+	void ReadVoice(const FOsdsBuiltCar& Car)
+	{
+		FOsdsEngineVoiceSpec Spec;
+		if (Car.Profile.EngineSound.IsSet()) Spec = Car.Profile.EngineSound->Voice;
+		double Unused = 2.0;
+		OsdsEngineVoice::LoadCarVoice(Car.CarId, Spec, Unused);
+		// A recording's loops are kept for every later voice.
+		if (!Spec.Recording.IsEmpty()) MakeUnique<FOsdsEngineVoice>()->Configure(Spec);
+	}
+
 	TSharedPtr<FPrepared> PrepareCar(const FString& CarId)
 	{
 		TSharedPtr<FPrepared> Out = MakeShared<FPrepared>();
@@ -286,6 +323,8 @@ namespace OsdsCarAssetsPrivate
 			Copy.Name += FString(TEXT("#")) + OsdsCarMaterialRoles::ToString(Extra.Role);
 			Car->Model.Materials.Add(Copy);
 		}
+		if (OsdsCarTextures::IsOn()) ReadVoice(*Car);
+		MeasurePictures(*Car, Rigged);
 		// Geometry now lives in the rig parts; keep only materials and images.
 		Car->Model.Primitives.Empty();
 		Out->PrepareSeconds = FPlatformTime::Seconds() - Start;
@@ -481,6 +520,7 @@ void OsdsCarAssets::PrepareAsync(const FString& CarId)
 void OsdsCarAssets::DrainPreparations()
 {
 	using namespace OsdsCarAssetsPrivate;
+	OsdsCarTextures::Shutdown();
 	if (Pending.IsEmpty()) return;
 
 	// A future uses Unreal's event pool even after its job finishes. Release each future while
@@ -505,6 +545,7 @@ void OsdsCarAssets::Forget(const FString& CarId)
 	if (const TFuture<TSharedPtr<FPrepared>>* Running = Pending.Find(CarId)) Running->Wait();
 	Pending.Remove(CarId);
 	Cache.Remove(CarId);
+	OsdsCarTextures::ForgetCar(CarId);
 }
 
 bool OsdsCarAssets::IsReadyToGet(const FString& CarId)

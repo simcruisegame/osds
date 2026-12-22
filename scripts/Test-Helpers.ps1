@@ -463,6 +463,28 @@ Assert-That (($Why -join '|') -match 'the editor crashed' -and ($Why -join '|') 
 Assert-That (((Get-TestRunBrokenReasons ($Done | Select-Object -First 3)) -join '|') -match '1 of 3 tests finished') 'a run that stops early without a crash line is broken too'
 Assert-That ($Check -match 'Get-TestRunBrokenReasons \$Lines' -and $Check -match 'CHECKS FAILED \(the test run did not finish\)') 'check.ps1 fails a run that did not finish'
 
+# The map cache of a test run: up to 20 GB, and the disk keeps 15 GB free.
+Assert-That ((Get-TestMapCacheGB -FreeGB 96 -HeldGB 2) -eq 20) 'a roomy disk: 20 GB of map cache'
+Assert-That ((Get-TestMapCacheGB -FreeGB 24.9 -HeldGB 2) -eq 11) 'a smaller disk: what leaves 15 GB free'
+Assert-That ((Get-TestMapCacheGB -FreeGB 16 -HeldGB 19) -eq 20) 'what the cache holds already is not thrown out on a disk with room'
+Assert-That ((Get-TestMapCacheGB -FreeGB 12 -HeldGB 10) -eq 7) 'a full disk: the cache shrinks to give 15 GB back'
+Assert-That ((Get-TestMapCacheGB -FreeGB 3 -HeldGB 2) -eq 1) 'never under the 1 GB the helper takes'
+$OldCacheGB = $env:OSDS_MAP_CACHE_GB
+try {
+    $env:OSDS_MAP_CACHE_GB = '7'
+    Set-TestMapCache
+    Clear-TestMapCache
+    Assert-That ($env:OSDS_MAP_CACHE_GB -eq '7') 'a cache size the caller set stays'
+    $env:OSDS_MAP_CACHE_GB = ''
+    Set-TestMapCache -Folder (Join-Path $env:TEMP "osds-no-cache-$PID")
+    Assert-That ([int]$env:OSDS_MAP_CACHE_GB -ge 1 -and [int]$env:OSDS_MAP_CACHE_GB -le 20) 'else a test run gets one'
+    Clear-TestMapCache
+    Assert-That (-not $env:OSDS_MAP_CACHE_GB) 'and leaves none behind for a game started later'
+}
+finally { $env:OSDS_MAP_CACHE_GB = $OldCacheGB }
+$LockText = Get-Content (Join-Path $PSScriptRoot 'EditorLock.ps1') -Raw
+Assert-That ([regex]::Matches($LockText, 'Set-TestMapCache\r?\n\s+return \$true').Count -eq 2) 'the editor lock and the test slot both size the map cache'
+
 # The legal notices say the same in the game, the README, the installer and on the website (issue #267).
 $Repo = Split-Path $PSScriptRoot -Parent
 function Get-FlatText([string]$Path) { return ((Get-Content (Join-Path $Repo $Path) -Raw -Encoding utf8) -replace '\s+', ' ') }
