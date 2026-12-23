@@ -191,6 +191,17 @@ bool OsdsPresentationProfiles::Load(const FString& CarId, FOsdsCarPresentationPr
 	{
 		OutProfile.bFlip = bFlip;
 	}
+	FString Up;
+	if (Car->TryGetStringField(TEXT("up"), Up))
+	{
+		OsdsCarUpright::ESide Side;
+		if (!OsdsCarUpright::FromString(Up, Side))
+		{
+			OutError = Where + TEXT(": 'up' must be +x, -x, +y, -y, +z or -z");
+			return false;
+		}
+		OutProfile.Up = Side;
+	}
 	Car->TryGetBoolField(TEXT("relabel_wheels"), OutProfile.bRelabelWheels);
 	Car->TryGetBoolField(TEXT("cut_wheels"), OutProfile.bCutWheels);
 	Car->TryGetBoolField(TEXT("fit_track"), OutProfile.bFitTrack);

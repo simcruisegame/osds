@@ -1,6 +1,6 @@
 # Cars
 
-Nine cars to drive: three road cars and six race cars.
+Ten cars to drive: four road cars and six race cars.
 
 | 2001 Miata, with a turbo | 2015 MINI Cooper S | Porsche 911 Carrera S |
 |---|---|---|
@@ -8,15 +8,18 @@ Nine cars to drive: three road cars and six race cars.
 
 ![Race cars on a banked oval](images/release-4.2.0/daytona-stands.jpg)
 
+**Carbon Coupe (new in 4.4):** a small two-seater with a carbon tub and a turbo engine behind the seats. We made the whole car ourselves, so it has no maker and no badge.
+
 **Race cars:** Stock Car, **Stock Car 2026 (new in 4.2)**, Open-Wheel Car, Endurance Prototype, GT1 and Formula Car. They are generic: no real maker, team or series. Stock Car 2026 follows the current US stock car rules.
 
 ## How they compare
 
-![Bar chart of 0-60 mph, stopping from 70 mph and cornering grip for all nine cars. The MINI and the Porsche use real road tests; all other numbers are estimates.](images/guide/cars-compare.svg)
+![Bar chart of 0-60 mph, stopping from 70 mph and cornering grip for all ten cars. The MINI, the Porsche and the Carbon Coupe use real road tests (the Coupe's is of one real car of its kind); all other numbers are estimates.](images/guide/cars-compare.svg)
 
-These are the numbers we aim for. Two are not there yet:
+These are the numbers we aim for. Three are not there yet:
 
 - The Miata takes about 6.0 s to 60 mph in our test, not 5.
+- The Carbon Coupe is new and has not been measured in our tests yet.
 - Real formula cars need about 2.6 s. Ours takes 3.27 s.
 
 ## Add your own car
@@ -27,7 +30,7 @@ These are the numbers we aim for. Two are not there yet:
 2. Stop. Open the menu: **Your car > Add your car**.
 3. Pick your file, then the car it should drive like.
 
-Backwards? Use **Turn it round**. Your file stays on your PC. Only use a model you are allowed to use.
+Vans, trucks and lifted cars work too. Backwards? Use **Turn it round**. On its side? Use **Stand it up**. Your file stays on your PC. Only use a model you are allowed to use.
 
 ## Add a car to the game
 

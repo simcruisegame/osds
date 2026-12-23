@@ -8,6 +8,9 @@
 
 class FJsonObject;
 
+/** A WAV file (16/24-bit PCM or 32-bit float) as mono samples. Any thread. */
+OSDS_API bool OsdsReadWav(const FString& Path, TArray<float>& Out, int32& OutRate, FString& OutError);
+
 /**
  * A car's voice, from Content/Vehicles/CarPresentation.json "engine_sound" (see
  * docs/engine-sound.md), or from data/sound/voices/<car>.json. Layouts: "i4" (the default

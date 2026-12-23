@@ -146,6 +146,9 @@ struct OSDS_API FOsdsPreflightStats
 	TArray<FVector2f> HitchTimes;
 	/** Frames over HitchMs while the loading screen was up: reported, not judged. X: seconds before it went (0 or less), Y the length (ms). */
 	TArray<FVector2f> LoadingHitchTimes;
+	/** What each of HitchTimes and LoadingHitchTimes spent its time on (OsdsHitch::Cause; empty when not known). */
+	TArray<FString> HitchCauses;
+	TArray<FString> LoadingHitchCauses;
 
 	/** Photo scans the game opens that are not in data/art/cc0 (issue #264): the walls and the lawn are then not the product's. */
 	int32 MissingScans = 0;
@@ -164,22 +167,25 @@ struct OSDS_API FOsdsPreflightStats
 struct OSDS_API FOsdsFrameTimes
 {
 	/** A frame drawn with the loading screen up, at NowS (any steady clock, s); the last one is the end of the loading screen. */
-	void RecordLoading(double NowS, float TotalMs);
+	void RecordLoading(double NowS, float TotalMs, const FString& Cause = FString());
 	/**
 	 * A frame in which the player can drive but the robot has not started yet, at NowS on any steady clock (s).
 	 * The last one is the start of the drive, so a wait with breaks in it keeps its times right.
 	 */
-	void RecordBeforeDrive(double NowS, float TotalMs);
+	void RecordBeforeDrive(double NowS, float TotalMs, const FString& Cause = FString());
 	/** Leg: the index in Stats.Views of the view that drew the frame, or INDEX_NONE. */
-	void Record(float DriveSeconds, float TotalMs, float GameMs, int32 Leg = INDEX_NONE);
+	void Record(float DriveSeconds, float TotalMs, float GameMs, int32 Leg = INDEX_NONE, const FString& Cause = FString());
 	/** Fills TimedFrames, the percentiles, WorstFrameMs, SlowFrames and the hitches of Stats, and the times of each of its Views. */
 	void Fill(FOsdsPreflightStats& Stats) const;
 	int32 AllFrames() const { return AllTotalMs.Num(); }
 
 private:
-	void Keep(double Seconds, float TotalMs);
+	void Keep(double Seconds, float TotalMs, const FString& Cause);
 
 	TArray<FVector2d> LoadingHitches;
+	/** One for each of LoadingHitches and Hitches. */
+	TArray<FString> LoadingCauses;
+	TArray<FString> Causes;
 	double LoadingEndS = 0.0;
 	TArray<float> AllTotalMs;
 	/** Frames over HitchMs: the second and the length. The first BeforeDrive of them are on the clock of RecordBeforeDrive. */
@@ -190,6 +196,14 @@ private:
 	TArray<float> TimedGameMs;
 	TArray<int32> TimedLeg;
 };
+
+namespace OsdsPreflightText
+{
+	/** The freezes First to Last (not included) as JSON objects: when, how long, and why where it is known. */
+	OSDS_API FString Freezes(const TArray<FVector2f>& Times, const TArray<FString>& Causes, int32 First, int32 Last);
+	/** The longest freeze in words with its cause; empty without one. */
+	OSDS_API FString Longest(const TArray<FVector2f>& Times, const TArray<FString>& Causes);
+}
 
 /** The pass rules and the measurements that need no world, kept apart for the tests. */
 namespace OsdsPreflightRules

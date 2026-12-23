@@ -105,6 +105,8 @@ private:
 	bool bCarlaTried = false;
 	bool HasCarlaParts();
 public:
+	/** The mast models were loaded, or tried: behind the loading screen, not in the frame that places the car. */
+	bool ArePartsLoaded() const { return bCarlaTried; }
 	/** The CARLA meshes the signals use (for the cook list). */
 	static TArray<FString> CarlaMeshPaths();
 	/** The poles' and arms' maps (colour, normal, ORM) for OsdsStreetProps::OwnMaterial: CARLA's M_TrafficLight has no instancing flag and would draw grey. */

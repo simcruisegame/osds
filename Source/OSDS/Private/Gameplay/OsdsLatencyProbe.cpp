@@ -56,8 +56,10 @@ namespace
 		TEXT("Frame-rate cap for the drive, frames per second (0 = no cap). Applied at the start of a drive (t.MaxFPS changes it at once)."));
 	TAutoConsoleVariable<int32> CVarVSync(TEXT("osds.VSync"), 1,
 		TEXT("1 (default): wait for the screen's refresh, so a frame never tears. 0: off (lower latency, tearing on a 60 Hz screen)."));
-	TAutoConsoleVariable<int32> CVarReflex(TEXT("osds.Reflex"), 0,
-		TEXT("NVIDIA Reflex: 0 off (default), 1 low latency, 3 low latency + boost. Needs an NVIDIA GPU and driver 455 or newer. -OsdsReflex=<n> sets it at the start."));
+	// On since 4.4 (the project owner, 2026-12-23). On 2026-11-13, on a graphics card held at 28 W, it alone took the Tail of the
+	// Dragon drive's p95 from 16.7 to 32 ms: if a PC gets uneven frames, osds.Reflex 0 goes back.
+	TAutoConsoleVariable<int32> CVarReflex(TEXT("osds.Reflex"), 1,
+		TEXT("NVIDIA Reflex: 0 off, 1 low latency (default), 3 low latency + boost. Needs an NVIDIA GPU and driver 455 or newer. -OsdsReflex=<n> sets it at the start."));
 
 	/**
 	 * Release bug R6: with Reflex's sleep mode and latency markers on, the Shipping game hung in

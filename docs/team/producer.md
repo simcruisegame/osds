@@ -68,5 +68,5 @@ Areas with no owner or no done-when test (`ownership.md` team table):
 **Docs that are wrong or old.**
 - `docs/team/ownership.md:13` points to `docs/team/test-places.md`. That file does not exist; the places are in `data/test-places.json`.
 - `ownership.md` "Launch and look" step 3 runs `preflight.ps1` without `-Roads random`, so it tests only the hero roads. That breaks rule 5 in the same file.
-- `docs/team/producer.md` and `docs/team/meetings/2026-11-13-18.md` item 7 say "world work stops". The owner reopened world work on 2026-11-14. `docs/team/next-phase-plan.md` is still "draft, not agreed", and `docs/roadmap.md` is the Godot-era plan (it says so on line 3).
+- `docs/team/producer.md` and [`docs/team/meetings/2026-11-13-18.md`](https://github.com/simcruisegame/osds/blob/v4.3.0/docs/team/meetings/2026-11-13-18.md) item 7 say "world work stops". The owner reopened world work on 2026-11-14. `docs/team/next-phase-plan.md` is still "draft, not agreed", and `docs/roadmap.md` is the Godot-era plan (it says so on line 3).
 - `docs/team/how-the-game-works.md` says the helper has "about 80 modules". `helper/` has 52 `.mjs` files.

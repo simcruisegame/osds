@@ -42,11 +42,16 @@ bool FOsdsRaceMenuPressesTest::RunTest(const FString&)
 		if (!TestTrue(TEXT("the race set-up opens"), bSetup)) return false;
 		bool bRace = false;
 		const TSharedRef<SOsdsListMenu> Setup = SNew(SOsdsListMenu).Title(TEXT("Race")).Items(OsdsRaceMenu::SetupItems(OsdsRaceMenu::FSetup())).bPad(bPad)
-			.OnChoose_Lambda([&bRace](int32 i) { bRace = i == static_cast<int32>(OsdsRaceMenu::ESetupRow::Start); });
+			.OnChoose_Lambda([&bRace](int32 i) { bRace = OsdsRaceMenu::SetupRows(true)[i] == OsdsRaceMenu::ESetupRow::Start; });
 		Press(*Setup, Accept);
 		TestTrue(FString::Printf(TEXT("the race starts after %d presses"), Presses), bRace && Presses <= 3);
 	}
-	TestEqual(TEXT("every set-up row has its item"), OsdsRaceMenu::SetupItems(OsdsRaceMenu::FSetup()).Num(), static_cast<int32>(OsdsRaceMenu::ESetupRow::Count));
+	for (const bool bLapsFirst : { true, false })
+	{
+		OsdsRaceMenu::FSetup Setup;
+		Setup.bLapsFirst = bLapsFirst;
+		TestEqual(TEXT("every set-up row has its item"), OsdsRaceMenu::SetupItems(Setup).Num(), OsdsRaceMenu::SetupRows(bLapsFirst).Num());
+	}
 	return true;
 }
 

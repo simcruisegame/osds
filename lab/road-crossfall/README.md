@@ -1,5 +1,7 @@
 # Ground-surveyed road crown and camber
 
+The pictures, raw files and scripts of this study that nothing uses any more are not in the repository now. They are [at the tag v4.3.0](https://github.com/simcruisegame/osds/tree/v4.3.0/lab/road-crossfall).
+
 On a subsequent tile visit the renderer can use the measured side slopes of pavement. It requires two distinct ground-survey strips, a uniquely matched mapped road, and road and traffic-control geometry around the candidate. Three US tiles currently include that mapped safety register. The normal driving test exercised Lincoln, Nebraska, Lewisburg, West Virginia, and Anchorage, Alaska. Their public flights were collected in 2015–2017. The evidence describes the pavement at collection time.
 
 | Low-speed normal Miata drive | Distance | Four tire contacts | Worst tire ray vs visible mesh |
@@ -13,7 +15,7 @@ The current terrain held the lane within 3.89 cm across these runs. K Street's p
 
 **Independent accuracy.** Separate USGS octree nodes selected by geographic overlap and obtained only for the lab supplied ground returns from the second aircraft strip. No returns in those nodes participated in slope fitting or run acceptance. Only portions with multiple independent returns on both sides were scored. The comparison removes the estimated longitudinal gradient and the median vertical registration offset within each six-metre interval. Mean absolute transverse error on J Street fell from 6.11 to 2.43 cm across 47 held returns. On North Jefferson it fell from 8.00 to 1.40 cm across 656, and on K Street it fell from 2.59 to 2.31 cm across 51. South Court has a contact test but insufficient bilateral evidence in the independent node. The Lincoln comparison below was captured for the earlier triangulation prototype at the held camera. A road crown changes relatively few pixels. The numerical comparison above evaluates the final actual Godot triangles.
 
-![Lincoln street photograph and prior-source normal-engine control and corrected road](lincoln-road-camera.webp)
+- [Lincoln street photograph and prior-source normal-engine control and corrected road](https://github.com/simcruisegame/osds/blob/v4.3.0/lab/road-crossfall/lincoln-road-camera.webp)
 
 The August 19, 2025 photograph is by slinky309. The comparison uses resized photographic and render panels. The reference positions the camera at 40.808016667, −96.675327778, heading 91°, horizontal field of view 74°. [Original Panoramax photograph](https://panoramax.xyz/#focus=pic&pic=202ef7e6-ea03-4311-a626-b9f3b8405a52) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
 

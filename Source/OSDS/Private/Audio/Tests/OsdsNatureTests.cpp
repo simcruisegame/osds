@@ -2,9 +2,12 @@
 
 #include "Misc/AutomationTest.h"
 #include "Audio/OsdsNatureSynth.h"
+#include "Dom/JsonObject.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -361,6 +364,132 @@ bool FOsdsNatureMaskingTest::RunTest(const FString& Parameters)
 	}
 	TestTrue(TEXT("a lap at 250 km/h is silent"), Last > 100.0);
 	TestTrue(TEXT("a revving engine covers it"), OsdsNature::CarMaskDb(0.0, 1.0) > OsdsNature::CarMaskDb(0.0, 0.0) && OsdsNature::CarMaskDb(0.0, 0.0) > 0.0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsNatureRecordingsTest, "OSDS.Audio.Nature.Recordings", OsdsNatureTests::Flags)
+bool FOsdsNatureRecordingsTest::RunTest(const FString& Parameters)
+{
+	using namespace OsdsNatureTests;
+	FOsdsNatureBank Bank;
+	FString Error, Text;
+	if (!TestTrue(TEXT("the recordings load"), Bank.Load(FOsdsNatureBank::DefaultDir(), true, Error))) { AddError(Error); return false; }
+	TestEqual(TEXT("40 files"), Bank.Sounds.Num(), 40);
+	TestTrue(TEXT("under 24 MB in memory"), Bank.NumBytes() < 24 * 1024 * 1024);
+
+	auto RuleAt = [&Bank](const FString& Id) { return Bank.Rules.IndexOfByPredicate([&Id](const FOsdsNatureRule& R) { return R.Id == Id; }); };
+
+	// The worked places of rules.json.
+	TSharedPtr<FJsonObject> Root;
+	TestTrue(TEXT("rules.json reads"), FFileHelper::LoadFileToString(Text, *FPaths::Combine(FOsdsNatureBank::DefaultDir(), TEXT("rules.json"))));
+	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || !Root.IsValid()) return false;
+	const TArray<TSharedPtr<FJsonValue>>* Examples = nullptr;
+	if (!TestTrue(TEXT("worked places"), Root->TryGetArrayField(TEXT("worked_examples"), Examples) && Examples && Examples->Num() > 0)) return false;
+	for (const TSharedPtr<FJsonValue>& Value : *Examples)
+	{
+		const TSharedPtr<FJsonObject> Example = Value->AsObject();
+		const TSharedPtr<FJsonObject> Given = Example->GetObjectField(TEXT("inputs")), Expected = Example->GetObjectField(TEXT("levels"));
+		const FString Place = Example->GetStringField(TEXT("place"));
+		auto Get = [&Given](const TCHAR* Field) { double X = 0.0; Given->TryGetNumberField(Field, X); return X; };
+		const FString Weather = Given->GetStringField(TEXT("wx"));
+		OsdsNature::FConditions C;
+		C.bKnown = true;
+		C.LatitudeDeg = Get(TEXT("lat"));
+		C.LongitudeDeg = Get(TEXT("lon"));
+		C.Month = static_cast<int32>(Get(TEXT("month")));
+		C.SunElevationDeg = Get(TEXT("sun"));
+		C.TemperatureC = Get(TEXT("t"));
+		C.WindMps = Get(TEXT("wind"));
+		C.bRaining = Weather == TEXT("rain") || Weather == TEXT("thunder");
+		C.RainMmPerH = !C.bRaining ? 0.0 : Get(TEXT("heavy_rain")) > 0.0 ? 10.0 : 1.5;
+		C.bThunder = Get(TEXT("thunder")) > 0.0;
+		C.Arid = Get(TEXT("desert"));
+		C.Town = Get(TEXT("town"));
+		C.City = Get(TEXT("city"));
+		C.LeafOff = Get(TEXT("bare"));
+		C.bWaterNear = Get(TEXT("fresh")) > 0.0;
+		C.bSeaNear = Get(TEXT("sea_near")) > 0.0;
+		C.bRunningWater = Get(TEXT("running_water")) > 0.0;
+		C.bOpenField = Get(TEXT("open_field")) > 0.0;
+		float Levels[FOsdsNatureBank::MaxRules];
+		Bank.LevelsFor(C, OsdsNature::BasesAt(C, Get(TEXT("dawn")), 0.0), Levels);
+		for (int32 I = 0; I < Bank.Rules.Num(); ++I)
+		{
+			double Want = 0.0;
+			Expected->TryGetNumberField(Bank.Rules[I].Id, Want);
+			TestTrue(FString::Printf(TEXT("%s: %s %.2f, wanted %.2f"), *Place, *Bank.Rules[I].Id, Levels[I], Want), FMath::Abs(Levels[I] - Want) < .012);
+		}
+	}
+
+	// A canal has no surf, a bay's is softer.
+	{
+		OsdsNature::FConditions C = Midday();
+		C.bSeaNear = true;
+		float Coast[FOsdsNatureBank::MaxRules], Canal[FOsdsNatureBank::MaxRules];
+		Bank.LevelsFor(C, OsdsNature::BasesFor(C), Coast);
+		C.SeaOpen = 0.0;
+		Bank.LevelsFor(C, OsdsNature::BasesFor(C), Canal);
+		const int32 Surf = RuleAt(TEXT("surf"));
+		TestTrue(TEXT("surf on the coast, none on a canal"), Bank.Rules.IsValidIndex(Surf) && Coast[Surf] > .9f && Canal[Surf] == 0.f);
+	}
+
+	// A recorded robin takes its share from the code-made one.
+	{
+		const OsdsNature::FConditions C = Dawn();
+		OsdsNature::FLevels Before = OsdsNature::LevelsFor(C), After = Before;
+		float Levels[FOsdsNatureBank::MaxRules];
+		Bank.LevelsFor(C, OsdsNature::BasesFor(C), Levels);
+		Bank.ShareWith(After, Levels);
+		const int32 Robin = static_cast<int32>(EOsdsNatureVoice::Robin), Dove = static_cast<int32>(EOsdsNatureVoice::Dove);
+		TestTrue(TEXT("half the code-made robins"), FMath::IsNearlyEqual(After.Voice[Robin], .5 * Before.Voice[Robin], 1e-6));
+		TestEqual(TEXT("the dove has no recording and stays"), After.Voice[Dove], Before.Voice[Dove]);
+	}
+
+	// Everything at once, for two minutes of slow driving: the caps hold and nothing clips.
+	{
+		FNature Synth;
+		FNature::FInputs In;
+		In.bCabin = false;
+		In.Levels.Place = 1.0;
+		In.Recordings.Bank = &Bank;
+		In.Recordings.Hurry = 20.0;
+		int32 Beds = 0;
+		for (int32 I = 0; I < Bank.Rules.Num(); ++I) In.Recordings.Level[I] = Bank.Rules[I].Play != FOsdsNatureRule::EPlay::Bed || Beds++ < FOsdsNatureBank::MaxBeds ? 1.f : 0.f;
+		TArray<float> Buffer;
+		Buffer.SetNumZeroed(512 * 2);
+		double Top = 0.0, Power = 0.0;
+		int32 MostCalls = 0, MostBeds = 0;
+		const int32 Blocks = 120 * FNature::SampleRate / 512;
+		const double From = FPlatformTime::Seconds();
+		for (int32 B = 0; B < Blocks; ++B)
+		{
+			In.EarM.X += 3.0 * 512 / FNature::SampleRate;
+			In.Recordings.ShoreM = In.EarM + FVector2d(0.0, 80.0);
+			In.Recordings.StreamM = In.EarM + FVector2d(0.0, -20.0);
+			Synth.Render(Buffer.GetData(), 512, In);
+			Top = FMath::Max(Top, Peak(Buffer));
+			Power += MeanPower(Buffer) / Blocks;
+			MostCalls = FMath::Max(MostCalls, Synth.GetPlayer().NumPlaying());
+			MostBeds = FMath::Max(MostBeds, Synth.GetPlayer().NumBeds());
+		}
+		AddInfo(FString::Printf(TEXT("all recordings: rms %.1f dBFS, peak %.3f, up to %d calls and %d beds, %.2f ms of processor a second of sound"), Db(Power), Top, MostCalls, MostBeds, (FPlatformTime::Seconds() - From) * 1000.0 / 120.0));
+		TestTrue(TEXT("they are heard"), Power > 1e-6);
+		TestTrue(FString::Printf(TEXT("no clipping (peak %.3f)"), Top), Top < .81);
+		TestTrue(TEXT("several calls, never over eight"), MostCalls > 2 && MostCalls <= FOsdsNaturePlayer::MaxVoices);
+		TestEqual(TEXT("three beds"), MostBeds, FOsdsNatureBank::MaxBeds);
+
+		// Switched off: all gone after two seconds.
+		In.Recordings.bOn = false;
+		for (int32 B = 0; B < 2 * FNature::SampleRate / 512; ++B) Synth.Render(Buffer.GetData(), 512, In);
+		TestTrue(TEXT("silent when switched off"), Peak(Buffer) < 1e-6 && Synth.GetPlayer().NumPlaying() == 0 && Synth.GetPlayer().NumBeds() == 0);
+
+		// The car covers them: a rainless lap at speed is silent.
+		FNature::FInputs Fast = In;
+		Fast.Recordings.bOn = true;
+		Fast.SpeedMps = 160.0 / 3.6;
+		for (int32 I = 0; I < Bank.Rules.Num(); ++I) if (Bank.Rules[I].bHalfFade) Fast.Recordings.Level[I] = 0.f;
+		TestTrue(TEXT("silent at 160 km/h"), Peak(Listen(Fast, 5.0, 10.0)) < 1e-4);
+	}
 	return true;
 }
 

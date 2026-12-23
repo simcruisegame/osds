@@ -48,7 +48,7 @@
   "license": "https://github.com/simcruisegame/osds/blob/main/LICENSE",
   "codeRepository": "https://github.com/simcruisegame/osds",
   "downloadUrl": "https://simcruisegame.github.io/osds/download/",
-  "softwareVersion": "4.3.0",
+  "softwareVersion": "4.4.0",
   "isAccessibleForFree": true,
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
   "author": { "@type": "Organization", "name": "OSDS contributors", "url": "https://github.com/simcruisegame" }
@@ -63,7 +63,7 @@
     { "@type": "Question", "name": "What do I need to play OSDS?", "acceptedAnswer": { "@type": "Answer", "text": "64-bit Windows 10 or 11, a DirectX 12 graphics card with 6 GB of video memory (for example an NVIDIA GTX 1660 or AMD RX 5600), 16 GB of memory, 3 GB of disk plus space for the map cache and an internet connection for the map data." } },
     { "@type": "Question", "name": "Can I drive my own street in OSDS?", "acceptedAnswer": { "@type": "Answer", "text": "Yes, if it is in the United States. Press / and type the address or the place name. The game builds the roads, terrain, buildings and trees there from public data." } },
     { "@type": "Question", "name": "Can I race in OSDS?", "acceptedAnswer": { "@type": "Answer", "text": "Yes, at the 36 race tracks. Stop in the start box behind the start/finish line and choose a hot lap or a race. In a race you choose the number of cars (1 to 11), the driver level and the laps." } },
-    { "@type": "Question", "name": "Can I use a steering wheel with OSDS?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. A USB wheel with a Windows GameInput driver, an Xbox controller and the keyboard all work." } }
+    { "@type": "Question", "name": "Can I use a steering wheel with OSDS?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Settings has a setup for USB wheels, separate pedals and shifters. We have not tested it on a real wheel yet. An Xbox controller and the keyboard work too." } }
   ]
 }
 </script>
@@ -175,7 +175,7 @@ footer p { max-width: 90ch; margin-top: 10px; }
   <video class="view" id="film" src="media/osds-intro.mp4" width="1920" height="1080" preload="none" muted loop playsinline hidden aria-label="The OSDS film: driving across the US and a stock car race at Daytona Beach, Florida"></video>
   <a class="name" href="https://github.com/simcruisegame/osds"><img src="brand/svg/osds-lockup-horizontal-white.svg" alt="OSDS, the Open Source Driving Simulator"></a>
   <div class="beam">
-    <div class="exit">Version 4.3</div>
+    <div class="exit">Version 4.4</div>
     <div class="sign">
       <h1><label for="street">Drive your own street. Type it here:</label></h1>
       <input id="street" type="text" placeholder="Ocean Drive" maxlength="26" autocomplete="off" spellcheck="false">
@@ -192,16 +192,16 @@ footer p { max-width: 90ch; margin-top: 10px; }
 
 <main>
 <section class="strip" id="about">
-  <h2>New in 4.3</h2>
+  <h2>New in 4.4</h2>
   <ul class="news">
-    <li><b>A ten-minute race</b>One choice on the start screen: you and 11 other stock cars at Bristol, Tennessee.</li>
-    <li><b>One clean road</b>Roads, pit lanes and tracks join into one surface.</li>
-    <li><b>Rivals that race you</b>They know their own car, and look for room to pass.</li>
-    <li><b>Beat your own ghost</b>Four famous roads now keep your best time.</li>
-    <li><b>Busier streets</b>Racks, bins, benches and bus stops on the sidewalks.</li>
-    <li><b>Sharper ground</b>Free state and city photos, where there are some.</li>
+    <li><b>The Carbon Coupe</b>The first car we build ourselves, with a full interior.</li>
+    <li><b>Water you can see into</b>Lakes, rivers and the sea, with waves that follow the wind.</li>
+    <li><b>Rain on the glass</b>Drops run on the windshield, and the wipers clear them.</li>
+    <li><b>Your time of day</b>A drive starts at the time on your PC. Or pick any hour.</li>
+    <li><b>A country that moves</b>Wind in the trees, and cows and dogs that see your car.</li>
+    <li><b>Seasons</b>Choose the laps, and race for points.</li>
   </ul>
-  <p>From 4.3 on there is one release each quarter. Every pull request that benefits everyone is welcome. <a href="https://github.com/simcruisegame/osds/blob/main/docs/release/notes/4.3.0.md">All the changes, and the known problems</a></p>
+  <p>On 4.3 or older, download 4.4 by hand once. From 4.4 on, the game can update itself. <a href="https://github.com/simcruisegame/osds/blob/main/docs/release/notes/4.4.0.md">All the changes, and the known problems</a></p>
 </section>
 
 <section class="strip" id="since" style="padding-top:0">
@@ -300,8 +300,9 @@ footer p { max-width: 90ch; margin-top: 10px; }
   <h2>Questions</h2>
   <div>
     <details><summary>Is it really free?</summary><p>Yes. No account, no ads, no tracking. The code is open under the MIT License. If you enjoy it, you can <a href="https://ko-fi.com/osdsthegame">support the project on Ko-fi</a>.</p></details>
-    <details><summary>Can I use a wheel or controller?</summary><p>Yes: a USB wheel, an Xbox controller or the keyboard. <a href="https://github.com/simcruisegame/osds/blob/main/docs/controls.md">See the controls</a></p></details>
+    <details><summary>Can I use a wheel or controller?</summary><p>Yes: an Xbox controller, the keyboard or a USB wheel. We have not tested a real wheel yet. <a href="https://github.com/simcruisegame/osds/blob/main/docs/controls.md">See the controls</a></p></details>
     <details><summary>Can I add my own car?</summary><p>Yes, any GLB model. In the menu choose Your car, then Add your car. <a href="https://github.com/simcruisegame/osds/blob/main/docs/cars.md#add-your-own-car">How it works</a></p></details>
+    <details><summary>Can you add my car?</summary><p>Maybe. Tell us what you drive on <a href="https://www.reddit.com/r/OSDS_THE_GAME/">Reddit</a>. We build our own cars one at a time, with no badges, for everyone. Ask us first. A <a href="https://ko-fi.com/osdsthegame">tip</a> supports the game, but it is not an order and does not promise a car.</p></details>
     <details><summary>Will my street look like my street?</summary><p>The road, hills and building shapes come from real maps, so it depends on how well your area is mapped. Building fronts are still made up.</p></details>
     <details><summary>How real are the cars?</summary><p>The road cars are tuned to published tests. Most race car numbers are estimates. <a href="physics.html">Try the tire demo</a></p></details>
     <details><summary>Can I help?</summary><p><a href="https://github.com/simcruisegame/osds/issues/new/choose">Report a problem</a>, <a href="https://github.com/simcruisegame/osds/blob/main/CONTRIBUTING.md">send a fix</a>, or <a href="https://ko-fi.com/osdsthegame">support us on Ko-fi</a>. Please keep payment details out of email.</p></details>
@@ -311,7 +312,7 @@ footer p { max-width: 90ch; margin-top: 10px; }
 </main>
 
 <footer>
-  <nav aria-label="Project"><a href="https://github.com/simcruisegame/osds/releases">All versions</a><a href="https://github.com/simcruisegame/osds">Code on GitHub</a><a href="https://www.youtube.com/@OSDS-Game">Videos</a><a href="https://github.com/simcruisegame/osds/blob/main/CHANGELOG.md">Changes</a><a href="https://github.com/simcruisegame/osds/blob/main/CREDITS.md">Credits</a><a href="https://github.com/simcruisegame/osds/blob/main/docs/privacy.md">Privacy</a></nav>
+  <nav aria-label="Project"><a href="https://github.com/simcruisegame/osds/releases">All versions</a><a href="https://github.com/simcruisegame/osds">Code on GitHub</a><a href="https://www.youtube.com/@OSDS-Game">Videos</a><a href="https://www.reddit.com/r/OSDS_THE_GAME/">Reddit</a><a href="https://github.com/simcruisegame/osds/blob/main/CHANGELOG.md">Changes</a><a href="https://github.com/simcruisegame/osds/blob/main/CREDITS.md">Credits</a><a href="https://github.com/simcruisegame/osds/blob/main/docs/privacy.md">Privacy</a></nav>
     <p>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL). Elevation and aerial photographs from USGS and USDA. Tree heights from WRI and Meta (CC BY 4.0). Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a> (CC BY 4.0). The full list of makers and licences is in <a href="https://github.com/simcruisegame/osds/blob/main/CREDITS.md">CREDITS.md</a>.</p>
     <p>Made with Unreal® Engine. Unreal® is a trademark or registered trademark of Epic Games, Inc. Car names are trademarks of their owners and are used only to name the real cars the models show.</p>
     <p>OSDS is an independent fan-made simulator. It is not affiliated with, sponsored by or endorsed by any car maker, race track, racing series, team or sponsor. Names belong to their owners and are used only to identify real things.</p>

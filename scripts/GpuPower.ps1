@@ -11,8 +11,11 @@
                       unknown       a limit could not be read, or too few samples during the run, so the speed proves
                                     nothing about the GPU
   The verdict never turns a FAIL into a PASS. It says how far the numbers can be trusted.
+
+  The same lines hold the video memory in use on the whole card (the game, the desktop and every other program).
+  Get-GpuMemoryVerdict compares the highest reading with the budget. A peak between two readings (5 s) is missed.
 #>
-$script:GpuPowerFields = 'timestamp,name,driver_version,enforced.power.limit,power.default_limit,power.draw,clocks.gr,clocks.max.gr,temperature.gpu,utilization.gpu'
+$script:GpuPowerFields = 'timestamp,name,driver_version,enforced.power.limit,power.default_limit,power.draw,clocks.gr,clocks.max.gr,temperature.gpu,utilization.gpu,memory.used,memory.total'
 # Capped: the enforced limit is under this share of the GPU's default limit.
 $script:GpuPowerMinLimitShare = 0.9
 # Under load is this GPU use (percent) or more.
@@ -22,12 +25,17 @@ $script:GpuPowerLoadPercent = 85
 $script:GpuPowerMinClockShare = 0.52
 # Fewer samples than this during the run (15 s) cannot show that the limit held.
 $script:GpuPowerMinSamples = 3
+# The most video memory the whole card may hold, in GB of 1024 MB, on an 8 GB card (4.4 design). A smaller card gets the same
+# share of its own memory; a bigger one the same number, since the game must fit 8 GB. Low and Medium have no budget yet.
+$script:GpuMemoryBudgetGB = @{ ultra = 6.7; high = 5.8 }
+$script:GpuMemoryBudgetCardMB = 8192
 
 function ConvertFrom-GpuPowerLine([string]$Line) {
     # One csv,noheader,nounits line of nvidia-smi in the order of GpuPowerFields; $null when it is not one.
     # A value the driver does not report ("[N/A]") becomes $null.
     $P = @($Line -split ',' | ForEach-Object { $_.Trim() })
-    if ($P.Count -ne 10) { return $null }
+    # 10 values: a line from before the memory was read.
+    if ($P.Count -ne 10 -and $P.Count -ne 12) { return $null }
     $Num = {
         param($Text)
         $V = 0.0
@@ -37,6 +45,7 @@ function ConvertFrom-GpuPowerLine([string]$Line) {
         time = $P[0]; gpu = $P[1]; driver = $P[2]
         enforced_limit_w = & $Num $P[3]; default_limit_w = & $Num $P[4]; draw_w = & $Num $P[5]
         clock_mhz = & $Num $P[6]; max_clock_mhz = & $Num $P[7]; temperature_c = & $Num $P[8]; use_percent = & $Num $P[9]
+        memory_used_mb = $(if ($P.Count -eq 12) { & $Num $P[10] }); memory_total_mb = $(if ($P.Count -eq 12) { & $Num $P[11] })
     }
 }
 
@@ -78,6 +87,7 @@ function Get-GpuPowerSummary {
         if (-not ($Default -gt 0)) { "the GPU's default limit was not read" }
         if ($Seen -lt $script:GpuPowerMinSamples) { "only $Seen samples of the limit during the run (needs $script:GpuPowerMinSamples)" }
     )
+    $Memory = @($During | Where-Object { $null -ne $_.memory_used_mb } | ForEach-Object { $_.memory_used_mb })
     $Verdict = if ($Why.Count) { 'power-capped' } elseif ($Unproven.Count) { 'unknown' } else { 'full' }
     if ($Verdict -eq 'unknown') { $Why = $Unproven }
     [pscustomobject]@{
@@ -86,8 +96,25 @@ function Get-GpuPowerSummary {
         enforced_limit_lowest_w = $Lowest; default_limit_w = $Default
         run_samples = $Seen; load_samples = $Load.Count; load_clock_median_mhz = $Clock
         load_draw_median_w = (Get-MedianValue @($Load | Where-Object { $null -ne $_.draw_w } | ForEach-Object { $_.draw_w }))
+        memory_peak_mb = $(if ($Memory.Count) { ($Memory | Measure-Object -Maximum).Maximum }); memory_samples = $Memory.Count
+        memory_before_mb = $(if ($Start) { $Start.memory_used_mb })
+        memory_total_mb = (@($All | Where-Object { $_.memory_total_mb -gt 0 } | ForEach-Object { $_.memory_total_mb }) | Select-Object -First 1)
         on_battery = $OnBattery; start = $Start; end = $End
     }
+}
+
+function Get-GpuMemoryVerdict($Sum, [string]$Preset = '') {
+    # 'under', 'over' (a warning, never a failure), 'no-budget' (this preset has none) or 'unknown', with one line for a report.
+    $Peak = if ($Sum) { $Sum.memory_peak_mb } else { $null }
+    if ($null -eq $Peak) { return [pscustomobject]@{ verdict = 'unknown'; text = 'video memory peak unknown (the card gave no reading during the run)' } }
+    $Gb = { param($Mb) ([double]$Mb / 1024).ToString('0.0', [Globalization.CultureInfo]::InvariantCulture) }
+    $Total = $Sum.memory_total_mb
+    $Text = "video memory peak $(& $Gb $Peak) GB$(if ($Total) { " of $(& $Gb $Total)" }) (whole card, a reading every 5 s$(if ($null -ne $Sum.memory_before_mb) { "; $(& $Gb $Sum.memory_before_mb) GB before the start" }))"
+    $Budget = if ($Preset) { $script:GpuMemoryBudgetGB[$Preset] } else { $null }
+    if (-not $Budget) { return [pscustomobject]@{ verdict = 'no-budget'; text = $Text } }
+    $BudgetMb = $Budget * 1024 * $(if ($Total -gt 0) { [math]::Min(1.0, $Total / $script:GpuMemoryBudgetCardMB) } else { 1.0 })
+    if ($Peak -gt $BudgetMb) { return [pscustomobject]@{ verdict = 'over'; text = "WARNING: $Text is OVER the budget of $(& $Gb $BudgetMb) GB for $Preset" } }
+    return [pscustomobject]@{ verdict = 'under'; text = "$Text, inside the budget of $(& $Gb $BudgetMb) GB for $Preset" }
 }
 
 function Test-OnBattery {

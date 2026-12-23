@@ -89,6 +89,20 @@ struct OSDS_API FOsdsCarlaEntry
 	double LengthM = 0.0;
 	/** Raise (+) or sink (-) the model from the ground it stands on, m (a gutter grate sits flush). */
 	double ZOffsetM = 0.0;
+	/** 0 or more: a group is one row of the same model along the street with this much air between two pieces, m (bollards, a scaffold); below 0: strewn within ClusterRM. */
+	double RowGapM = -1.0;
+	/** Over 0: only within this distance of a shop, restaurant or hotel on the map, m (cafe tables). */
+	double NearTradeM = 0.0;
+	/** A row of data/knowledge/assets/more.json (4.4): FindWhere leaves it out while osds.World.AssetDressing.More is 0. */
+	bool bMore = false;
+
+	// ---- A row of data/knowledge/assets/world-props.json (4.4).
+	/** Left out while osds.World.WorldProps is 0, and loaded in steps when a tile first needs it (OsdsStreetProps::Want), not at the start. */
+	bool bLate = false;
+	/** Its coarser meshes: file and the distance they start at, m, near first. */
+	TArray<TPair<FString, double>> Lods;
+	/** What a car hits: centre and size, cm, in the model's own frame. Empty: its bounding box. */
+	TArray<TPair<FVector, FVector>> BoxesCm;
 };
 
 namespace OsdsCarlaCatalog
@@ -107,4 +121,8 @@ namespace OsdsCarlaCatalog
 	OSDS_API TArray<int32> FindWhere(const FString& Where, const FString& Place, const FString& Band);
 	/** How many entries came from the asset knowledge map (data/knowledge/assets/carla.json). */
 	OSDS_API int32 MapEntries();
+	/** osds.World.AssetDressing.More: the rows of data/knowledge/assets/more.json, the walls the map has and a paddock's barriers are placed. Any thread. */
+	OSDS_API bool MoreOn();
+	/** osds.World.WorldProps: the rows of data/knowledge/assets/world-props.json are placed. Any thread. */
+	OSDS_API bool WorldPropsOn();
 }

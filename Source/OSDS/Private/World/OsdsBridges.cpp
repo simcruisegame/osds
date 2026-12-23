@@ -218,6 +218,7 @@ void AOsdsBridges::ShowTile(const FIntPoint& Id, FJob& Job)
 
 void AOsdsBridges::Tick(float DeltaSeconds)
 {
+	OSDS_HITCH_SCOPE("tick: bridges");
 	Super::Tick(DeltaSeconds);
 	AOsdsWorldStreamer* Stream = Streamer.Get();
 	if (!Stream || !Stream->GetFrame().IsValid()) return;

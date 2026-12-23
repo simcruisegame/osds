@@ -21,6 +21,8 @@ struct OSDS_API FOsdsRaceSkill
 	double ExitThrottle = 0.8;
 	/** How far the driver wanders off the line (m, a slow drift). */
 	double WanderM = 0.4;
+	/** Seconds of racing alone between two small mistakes (0: never): a little wide in a bend, a moment late on the power. */
+	double SlipEveryS = 0.0;
 
 	static FOsdsRaceSkill ForLevel(int32 Level);
 	/** The level's name in the menu: Rookie, Amateur, Club, Pro, Ace. */
@@ -51,6 +53,26 @@ struct OSDS_API FOsdsRaceDriverView
 	bool bMayDraft = false;
 	/** Racing for the place: the driver follows close enough to pass at any speed, not only flat out (osds.Race.PassAnySpeed). */
 	bool bFollowClose = false;
+	/** (osds.Race.SpinCare) The driver knows a spin: TravelMps is how fast the car really moves, sideways and backwards too
+	 *  (SpeedMps is its forward speed alone: near 0 in a broadside slide). */
+	bool bSpinCare = false;
+	double TravelMps = 0.0;
+	/** Cars are coming: a car that must turn round, stands still and waits (4 s at most). */
+	bool bTrafficComes = false;
+	/** (osds.Race.SafeRejoin) The car's middle is past the paved edge: gentle hands and feet until it is back. */
+	bool bOffRoad = false;
+	/** (osds.Race.SeeTrouble) Behind a slower car, count only on the braking the road there leaves: its bends, slope and the wake. */
+	bool bBrakeByRoad = false;
+	/** (osds.Race.PaceLane) In a formation: gentle speeds, and the gap kept to the car ahead (m; < 0: the driver's own). */
+	bool bGentle = false;
+	double KeepM = -1.0;
+	/** (osds.Race.SteadyHands) From the track's centre to as far out as the car's middle may go (m): the driver's wander stays
+	 *  inside it, and stops while it holds a lane beside another car. 0: not known, it wanders freely. */
+	double EdgeM = 0.0;
+	/** (osds.Race.Untangle) Another car is on top of this one or under it: off the power, on the brakes. */
+	bool bTangled = false;
+	/** (osds.Race.SmallMistakes) Nobody is near and the driver races on its own line: a small mistake may happen. Needs EdgeM. */
+	bool bMayErr = false;
 };
 
 /** The pedals and the wheel, as a driver sets them: the front wheels' angle (rad, + right; Steer is the
@@ -77,6 +99,9 @@ struct OSDS_API FOsdsLanePath
 	double RightM = 0.0, LeftM = 0.0;
 	/** How far the car is from its lane now (m, + left of it). */
 	double MissM = 0.0;
+	/** Above 0: the lane rounds off the track's kinks with all the others (FOsdsRacingLine::LaneShift), never further out than this
+	 *  (m from the centre). For a lane of the formation, not for a way round a wreck. */
+	double ShiftEdgeM = 0.0;
 };
 
 /**
@@ -124,12 +149,17 @@ public:
 	void SetSpeedCapMps(double CapMps) { SpeedCapMps = CapMps; }
 	double GetSpeedCapMps() const { return SpeedCapMps; }
 	/** The car was moved (put back on the track): look for it on the whole line next time. */
-	void ResetHint() { Hint = INDEX_NONE; LastMps = -1.0; }
+	void ResetHint() { Hint = INDEX_NONE; LastMps = -1.0; bSpun = bTurning = false; TurnWaitS = 0.0; }
 	/** The slope of the track along the line at each of its points (rad, + uphill in the racing direction;
 	 *  NaN where not yet known), kept by the caller. The driver brakes earlier downhill. */
 	void SetGrades(const TArray<double>* InGrades) { Grades = InGrades; }
 	/** Body slip (rad, + the car travelling to the left of its nose) last frame. */
 	double GetSlipRad() const { return SlipRad; }
+	/** The car is lost and stands on its brakes, or it turns round to face the race's way (FOsdsRaceDriverView::bSpinCare). */
+	bool IsSpun() const { return bSpun; }
+	bool IsTurningRound() const { return bTurning; }
+	/** Small mistakes made so far (FOsdsRaceSkill::SlipEveryS). */
+	int32 GetSlips() const { return Slips; }
 	/** The share of its healthy braking the driver feels the pedal give (1; less with hot brakes). */
 	double GetBrakeFelt() const { return BrakeFelt; }
 	/** The understeer it has learned (rad of lock for each m/s^2 of cornering). */
@@ -140,6 +170,12 @@ private:
 	void FeelBrakes(const FOsdsRaceDriverView& View, double SpeedMps, double SlipDeg, double DeltaS);
 	/** The lane k line points ahead (m left of the line), at the car's speed. */
 	double LaneAhead(int32 At, int32 k, double SpeedMps) const;
+	/** What FOsdsRacingLine::LaneShift moves a lane at CentreM by, at line point i (m, + left). */
+	double ShiftAt(int32 i, double CentreM) const;
+	/** The controls of a lost car, or of one facing the wrong way: false when it is neither. TravelMps: over the ground. */
+	bool CatchSpin(const FOsdsRaceDriverView& View, int32 At, double TravelMps, double DeltaS, FOsdsRaceDriverControls& Out);
+	/** Turns the wheel toward an angle (rad, + right) at the rate of a driver's hands. */
+	double TurnWheel(double WantRackRad, double DeltaS);
 
 	const FOsdsRacingLine* Line = nullptr;
 	FOsdsLineCar Car;
@@ -164,6 +200,15 @@ private:
 	FVector2d LastDir = FVector2d::ZeroVector;
 	double FeltCurve = 0.0, HeldLock = 0.0, Understeer = 0.0;
 	double SlipRad = 0.0;
+	// A spin: lost, then turning round (to which side: + left), and how long it has waited for a gap.
+	bool bSpun = false, bTurning = false;
+	double TurnSide = 1.0, TurnWaitS = 0.0;
+	// A small mistake: until the next one may come (s), what is left of this one (s), its side (+ left) and how far wide it is now (m, + left).
+	FRandomStream SlipDice;
+	double SlipInS = 0.0, SlipLeftS = 0.0, SlipSide = 0.0, SlipM = 0.0;
+	int32 Slips = 0;
+	/** Moves SlipM for one frame; Kappa: the line's bend at the point steered for (1/m, + left). */
+	void StepSlip(const FOsdsRaceDriverView& View, double Kappa, double SpeedMps, double DeltaS);
 	// The brakes as felt: the speed and the pedal last time, the braking asked and got (m/s^2, smoothed), and their share.
 	bool bFeel = false;
 	double LastMps = -1.0, LastBrake = 0.0, AskedMps2 = 0.0, GotMps2 = 0.0, BrakeFelt = 1.0;
@@ -206,6 +251,8 @@ struct OSDS_API FOsdsRacePass
 		bool bMayPass = false;
 		/** The lane it must go to (a blue flag, the pace car leaving): it does not choose one. */
 		TOptional<double> AskedLaneM;
+		/** Look behind as well before going back to the line or pulling out (osds.Race.SafeRejoin). */
+		bool bLookBehind = false;
 	};
 
 	/**

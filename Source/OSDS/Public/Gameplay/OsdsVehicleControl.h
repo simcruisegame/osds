@@ -152,7 +152,7 @@ class UOsdsVehicleControl : public UInterface
 	GENERATED_BODY()
 };
 
-/** Implemented by the vehicle pawn. Seven calls, no Blueprint surface. */
+/** Implemented by the vehicle pawn. No Blueprint surface. */
 class OSDS_API IOsdsVehicleControl
 {
 	GENERATED_BODY()
@@ -166,6 +166,8 @@ public:
 	/** Manual gearbox: +1 up, -1 down. Returns a refusal or status line to show,
 	 *  empty when the change needs no message (Godot Powertrain.change_gear). */
 	virtual FString RequestGearChange(int32 Step) = 0;
+	/** An H shifter's lever: straight to this gear (-1 reverse, 0 neutral, 1..). Same reply; a pawn without it does nothing. */
+	virtual FString RequestGear(int32 Gear) { return FString(); }
 	virtual void SetManualTransmission(bool bManual) = 0;
 	virtual void RequestEngineStart() = 0;
 	/** Teleport upright and at rest (recover-to-road, restarts). */

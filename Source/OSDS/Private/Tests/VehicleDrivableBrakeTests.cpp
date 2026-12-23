@@ -13,7 +13,7 @@ IMPLEMENT_COMPLEX_AUTOMATION_TEST(FOsdsDrivableBrakeTest, "OSDS.Vehicle.Drivable
 
 void FOsdsDrivableBrakeTest::GetTests(TArray<FString>& OutBeautifiedNames, TArray<FString>& OutTestCommands) const
 {
-	for (const TCHAR* Id : { TEXT("nb2001_lowered"), TEXT("mini15s"), TEXT("porsche992"), TEXT("stockcar"), TEXT("nextgenstock"),
+	for (const TCHAR* Id : { TEXT("nb2001_lowered"), TEXT("mini15s"), TEXT("porsche992"), TEXT("carboncoupe"), TEXT("stockcar"), TEXT("nextgenstock"),
 		TEXT("ovalcar"), TEXT("prototype"), TEXT("gt1"), TEXT("formulacar") })
 	{
 		OutBeautifiedNames.Add(Id);
@@ -48,6 +48,12 @@ bool FOsdsDrivableBrakeTest::RunTest(const FString& Parameters)
 		TestTrue(Label + TEXT(" loses speed under braking"), FMath::IsFinite(Trial.DecelG) && Trial.DecelG > 0.0);
 		TestTrue(Label + TEXT(" finite peak sideslip"), FMath::IsFinite(Trial.PeakBetaDeg));
 		TestFalse(Label + TEXT(" reverse engaged at speed"), Trial.bReverseAtSpeed);
+		// The race cars with a front share of their own (osds.Vehicle.RaceBrakes) must stay under control: with the 4.3 split
+		// the GT car turned 23 degrees here at 60 % pedal.
+		if (Car.RaceBrakeFrontShare > 0.0)
+		{
+			TestTrue(FString::Printf(TEXT("%s stays in line (%.1f deg)"), *Label, Trial.PeakBetaDeg), !Trial.bSpun && FMath::Abs(Trial.PeakBetaDeg) < 5.0);
+		}
 	}
 	return true;
 }

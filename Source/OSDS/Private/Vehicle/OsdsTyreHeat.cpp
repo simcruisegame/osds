@@ -3,6 +3,7 @@
 #include "Vehicle/OsdsTyreHeat.h"
 
 #include "Vehicle/CarDefinition.h"
+#include "Vehicle/OsdsVehicleDynamics.h"
 
 namespace
 {
@@ -67,7 +68,7 @@ namespace OsdsTyreHeat
 		// "The wear of slipping wheels", Wear 3 (1960); Grosch's abradability), all of the slide power.
 		Heat.TreadWear += FMath::Max(In.SlidePowerW, 0.0) * DtS / (FMath::Max(Car.TyreTreadEnergyMJ, 0.1) * 1.0e6);
 		const double R = FMath::Max(Car.TireFreeRadiusM(), 0.2);
-		const double W = FMath::Max(Car.TireSectionWidthM, 0.12);
+		const double W = FMath::Max(OsdsDynamics::TyreWidthM(Car, In.bFront ? 0 : 1), 0.12);
 		const double Band = UE_DOUBLE_TWO_PI * R * W;
 		const double SkinHeat = Band * SkinM * RubberDensity * RubberHeatJPerKgK;
 		const double CoreHeat = FMath::Max(Band * TyreKgPerTreadM2 * RubberHeatJPerKgK - SkinHeat, SkinHeat);
@@ -83,7 +84,9 @@ namespace OsdsTyreHeat
 
 		const double Slide = FMath::Max(In.SlidePowerW, 0.0) * SlideIntoTyre;
 		const double SoftRoll = FMath::Pow(FMath::Clamp(In.PressureRatio, 0.3, 3.0), PressureRollExponent);
-		const double Roll = In.bContact ? Car.RollingResistanceCoefficient * FMath::Max(In.LoadN, 0.0) * FMath::Abs(In.SpeedMps) * SoftRoll : 0.0;
+		// The same number that slows the car (osds.Vehicle.RoadLoad). The certified part that grows with speed is left out:
+		// how much of it is the tyres' and how much the bearings', pads' and gears' is not known.
+		const double Roll = In.bContact ? OsdsDynamics::RollingCoefficient(Car) * FMath::Max(In.LoadN, 0.0) * FMath::Abs(In.SpeedMps) * SoftRoll : 0.0;
 		// The road in the sun is warmer than the air (OsdsSurfaces::RoadTemperatureC), at night about the same.
 		const double RoadC = In.RoadC > -500.0 ? In.RoadC : In.AirC;
 

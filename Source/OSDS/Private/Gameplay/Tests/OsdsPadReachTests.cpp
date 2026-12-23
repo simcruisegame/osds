@@ -792,6 +792,7 @@ bool FOsdsPadWalkAllTest::RunTest(const FString& Parameters)
 		auto HasRow = [](int32 P, EOsdsMenuRow Row) { for (const SOsdsPauseMenu::FRowInfo& R : SOsdsPauseMenu::Rows(P)) if (R.Row == Row) return true; return false; };
 		TestTrue(TEXT("pad: the sound is in Settings"), PadKeyOf(TEXT("ToggleSound")).Num() > 0 || HasRow(3, EOsdsMenuRow::Sound));
 		TestTrue(TEXT("pad: the headlights are in Your car"), PadKeyOf(TEXT("ToggleLights")).Num() > 0 || HasRow(1, EOsdsMenuRow::Lights));
+		TestTrue(TEXT("pad: the wipers are in Your car"), PadKeyOf(TEXT("CycleWipers")).Num() > 0 || HasRow(1, EOsdsMenuRow::Wipers));
 		TestTrue(TEXT("pad: Where to? is on the Drive page"), PadKeyOf(TEXT("FindPlace")).Num() > 0 || HasRow(0, EOsdsMenuRow::WhereTo));
 		TestTrue(TEXT("pad: the lens is in Seat & view"), PadKeyOf(TEXT("CycleLens")).Num() > 0 || HasRow(2, EOsdsMenuRow::Lens));
 		TestTrue(TEXT("pad: the HUD level and the map are in Settings"), HasRow(3, EOsdsMenuRow::HudLevel) && HasRow(3, EOsdsMenuRow::HudMap));

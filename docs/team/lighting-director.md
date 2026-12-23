@@ -237,4 +237,4 @@ Source: IES daylight model as coded in `OsdsDaylightModel.cpp`, checked by `OSDS
 - `docs/unreal-architecture.md` "Light that is not the sky's" says 33 lx and EV100 3.9 (band 3.7..6.2). The code has 8.7 lx, which gives EV100 2.0, display 5.6 and band 2.6..5.1 (computed; `OsdsVehicle.h:153-155`). It also says "street lighting, when the world stream places it". The stream places lamps now, but the code does not add them to the meter.
 - `docs/unreal-architecture.md` "Camera" says "+0.7 compensation" and a band around the reference. The code has +0.2, plus -0.3 by day, and a band around `DisplayEV100` (`OsdsEnvironment.h:172,181`; `.cpp:437-443`).
 - `docs/unreal-architecture.md` "Haze" says the scale height is 1.2 km. The code has 0.7 km (`OsdsEnvironment.h:193`).
-- `docs/team/handoff-world-look-2026-11-13.md` says motion blur amount 0.3 and max 2 %. The code has 0.15 and 1.0 (`OsdsEnvironment.cpp:472-474`).
+- [`handoff-world-look-2026-11-13.md`](https://github.com/simcruisegame/osds/blob/v4.3.0/docs/archive/handoff-world-look-2026-11-13.md) says motion blur amount 0.3 and max 2 %. The code has 0.15 and 1.0 (`OsdsEnvironment.cpp:472-474`).

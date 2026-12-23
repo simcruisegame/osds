@@ -25,6 +25,8 @@ namespace OsdsStreetProps
 {
 	/** Per-instance data the prop material reads (ISM custom data floats). */
 	constexpr int32 NumCustomFloats = 8;
+	/** An animal's (OsdsLife::IsAnimal): those, then where its stride is, strides a second, how much of a stride, the head's turn, the way it goes against its body, how much of it shows. */
+	constexpr int32 NumAnimalFloats = NumCustomFloats + 6;
 
 	/** Load and check every furniture model, make its materials (game thread; once per session). */
 	OSDS_API void Warm();
@@ -45,8 +47,20 @@ namespace OsdsStreetProps
 	 * colour map does not load. Game thread.
 	 */
 	OSDS_API UMaterialInterface* OwnMaterial(const TArray<FString>& Textures, double Rough, double Metal, bool bOnGround = true);
+	/** A model that comes without simple collision gets its bounding box, so a car stops at it. Game thread, before a component of it registers. */
+	OSDS_API void GiveCollision(UStaticMesh* Mesh);
 	/** The mesh of a model that is not a cooked asset (data/art/props/*.glb), built once. Game thread. */
 	OSDS_API UStaticMesh* LoadModelMesh(const FString& Path);
+
+	/**
+	 * A late entry (FOsdsCarlaEntry::bLate): its files are read on a worker, its pictures packed there too (OsdsCarTextures),
+	 * and its mesh is built here, at most one a frame. Ask again until it is Ready or Failed. bNow: all of it here and now
+	 * (tests, runs that draw nothing). Game thread, after Warm.
+	 */
+	enum class ELoad : uint8 { Waiting, Ready, Failed };
+	OSDS_API ELoad Want(int32 Entry, bool bNow = false);
+	/** The mesh of a late entry: loads it at once when Want has not. Game thread. */
+	OSDS_API UStaticMesh* LateMesh(int32 Entry);
 
 	/**
 	 * The per-instance floats: tint 1 (linear RGB) and its amount, tint 2 and its amount.
@@ -55,8 +69,11 @@ namespace OsdsStreetProps
 	OSDS_API void PackTint(const FLinearColor& Tint1, float Amount1, const FLinearColor& Tint2, float Amount2, float Out[NumCustomFloats]);
 
 	/** The saved prop material (packaged builds); the editor builds it in code. */
-	OSDS_API FString MaterialPath();
-	OSDS_API UMaterial* BuildMaterial(UObject* Outer, FName Name, EObjectFlags Flags);
+	OSDS_API FString MaterialPath(bool bAnimal = false);
+	/** bAnimal: the same with legs that swing, a head that turns and a fade (OsdsBendShader.h), for the animals alone: nothing else pays for it. */
+	OSDS_API UMaterial* BuildMaterial(UObject* Outer, FName Name, EObjectFlags Flags, bool bAnimal = false);
+	/** Whether an animal's material can move its legs; without it the animal must not travel. Game thread. */
+	OSDS_API bool CanBend();
 	/** The textures of the furniture models above this size are capped at it when the materials are saved (installer size). */
 	constexpr int32 MaxTexturePx = 1024;
 	/** The furniture models' textures found by Warm. Game thread. */

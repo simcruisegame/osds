@@ -278,6 +278,8 @@ void FOsdsGraphics::Apply(EOsdsGraphicsPreset Preset)
 	// without it keeps software Lumen).
 	SetCVar(TEXT("r.Lumen.HardwareRayTracing"), (S.bHardwareLumen && IsRayTracingEnabled()) ? TEXT("1") : TEXT("0"));
 	SetCVar(TEXT("osds.Mirrors.Interval"), FString::FromInt(S.MirrorInterval));
+	// Rain on the glass, from the seat: standing drops on Low, running water from Medium, the side windows on Ultra.
+	SetCVar(TEXT("osds.Rain.GlassQuality"), S.ScalabilityLevel <= 0 ? TEXT("0") : S.ScalabilityLevel >= 3 ? TEXT("2") : TEXT("1"));
 	// 4.2 speed pass (Saved/Perf42, Ocean Drive seat, 1080p Ultra, RTX 2070 Super Max-Q held at 30 W, A/B in one
 	// game): the clouds' sky occlusion cost 5.5 ms of an 84 ms GPU frame and contrast-adaptive variable rate
 	// shading saved 2.7 ms; the parked A/B pictures showed no visible difference for either (estimate by eye).
@@ -285,6 +287,7 @@ void FOsdsGraphics::Apply(EOsdsGraphicsPreset Preset)
 	SetCVar(TEXT("r.VRS.Enable"), TEXT("1"));
 	SetCVar(TEXT("r.VRS.ContrastAdaptiveShading"), TEXT("1"));
 	SetCVar(TEXT("osds.World.FoliageScale"), FString::SanitizeFloat(S.FoliageScale));
+	SetCVar(TEXT("osds.World.WallDepth"), Preset == EOsdsGraphicsPreset::Low ? TEXT("1") : TEXT("2")); // set back windows cost next to nothing
 
 	GCurrentPreset = Preset;
 	UE_LOG(LogOsdsGraphics, Display, TEXT("Graphics preset %s: scalability %d, %.0f%% screen percentage with %s, %.0f fps target, Lumen GI %d reflections %d hardware %d"),

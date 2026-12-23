@@ -3,7 +3,11 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Gameplay/OsdsWheelProfile.h"
+#include "Gameplay/OsdsWheelReading.h"
 #include "Templates/UniquePtr.h"
+
+class FOsdsDirectInput;
 
 /** Linear near the centre. Above a quarter of rated torque (tuning estimate), compress
  * smoothly towards full scale so changes in tyre load still reach a low-torque wheel. */
@@ -17,29 +21,10 @@ inline double OsdsWheelForce(double RimNm, double RatedNm)
 	return FMath::Sign(RimNm) * (1.0 - Range * Range / (Range + Magnitude - Knee));
 }
 
-/** One frame of a USB racing wheel (steering wheel, pedals, paddles), read through Windows GameInput. */
-struct FOsdsWheelReading
-{
-	/** Wheel rim position, -1 (full lock left) to 1 (full lock right). */
-	double Wheel = 0.0;
-	/** The wheel's rotation from centre to either lock, degrees (450 for a 900-degree wheel). */
-	double HalfRotationDeg = 450.0;
-	double Throttle = 0.0;
-	double Brake = 0.0;
-	double Clutch = 0.0;
-	double Handbrake = 0.0;
-	/** Paddles or sequential shifter: true on the frame a press starts. */
-	bool bNextGear = false;
-	bool bPreviousGear = false;
-	/** H-pattern shifter gear (-1 reverse, 0 neutral, 1..), when the wheel has one. */
-	bool bHasPatternShifter = false;
-	int32 PatternShifterGear = 0;
-	bool bHasClutch = false;
-};
-
 /**
  * The first racing wheel GameInput reports (Logitech, Thrustmaster, Fanatec and other wheels with
- * a GameInput or Xbox-compatible driver). It reads the wheel and its pedals directly, so the rim
+ * a GameInput or Xbox-compatible driver), and with osds.Wheel.DirectInput the wheels, pedals and shifters that only
+ * have a DirectInput driver. Either may be plugged in at any time. It reads the wheel and its pedals directly, so the rim
  * turns the car's steering 1:1 at its real ratio, and drives the wheel's force-feedback motor: a
  * centring spring and a damper whose strength the caller sets each frame, plus a constant force
  * (the tyres' aligning torque, once the physics provides it). Without GameInput (other
@@ -66,8 +51,32 @@ public:
 	/** A one-line description of the wheel for the log and the HUD; empty with none. */
 	const FString& GetName() const { return Name; }
 
+	/** GameInput reads the wheel, so the setup need not ask for it. False with osds.Wheel.DirectInput 2. */
+	bool HasGameInputWheel() const { return GameVendor != 0 || GameProduct != 0; }
+	/** The USB devices DirectInput has now, without GameInput's wheel (none with osds.Wheel.DirectInput 0), as the last Poll left them. */
+	TConstArrayView<FOsdsUsbDevice> GetUsbDevices() const { return UsbDevices; }
+	const FOsdsWheelProfile& GetProfile() const { return Profile; }
+	/** Use this profile from now on, and remember it on this PC. */
+	void SetProfile(const FOsdsWheelProfile& NewProfile);
+
 private:
+	bool PollGameInput(FOsdsWheelReading& Out);
+	void ReleaseGameInput();
+	void SetGameInputForces(double Spring, double Damper, double Constant);
+
 	struct FImpl;
 	TUniquePtr<FImpl> Impl;
+	/** What is steering now, and GameInput's wheel. */
 	FString Name;
+	FString GameName;
+	uint16 GameVendor = 0;
+	uint16 GameProduct = 0;
+
+	TUniquePtr<FOsdsDirectInput> Direct;
+	TArray<FOsdsUsbDevice> UsbDevices;
+	FOsdsWheelProfile Profile;
+	bool bProfileRead = false;
+	FOsdsWheelMergeState MergeState;
+	/** The USB device that steers and takes the forces; empty when that is GameInput's wheel. */
+	FString Steering;
 };

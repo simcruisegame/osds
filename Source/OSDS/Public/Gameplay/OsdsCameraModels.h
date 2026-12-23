@@ -229,6 +229,16 @@ private:
 	bool bStarted = false;
 };
 
+namespace OsdsCameraGround
+{
+	/**
+	 * How high a camera must be to stand on the land (cm). A short probe from just above the camera finds nothing when a
+	 * hillside is higher than the probe, and the camera stays inside the hill. GroundAtEye and GroundAtCar: the land's
+	 * height there, null where no tile is built. A car that is itself under the land (a tunnel, an underpass) keeps its camera with it.
+	 */
+	OSDS_API double EyeZ(double EyeZCm, const double* GroundAtEye, double CarZCm, const double* GroundAtCar, double ClearCm);
+}
+
 /** First-order filtered g readout for the HUD's g-meter (body axes, g). */
 class OSDS_API FOsdsGMeter
 {

@@ -1,5 +1,7 @@
 # A measured roof for the Clay Center, Charleston, West Virginia
 
+The pictures, raw files and scripts of this study that nothing uses any more are not in the repository now. They are [at the tag v4.3.0](https://github.com/simcruisegame/osds/tree/v4.3.0/lab/lidar/landmark).
+
 The public lidar survey and two mapped building outlines reproduce the stepped roof and one planetarium dome at 38.34810° N, 81.62939° W. This opt-in authoring path has one accepted work unit. The game uses a packaged profile only when the live footprint rings match. Its two aggregate material colors are specific to this building.
 
 ## Reproduce the packaged profile

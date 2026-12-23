@@ -6,7 +6,7 @@
   "body": "coupe",
   "seats": 1,
   "drivable": true,
-  "picker_order": 6,
+  "picker_order": 7,
   "mass_kg": 1542,
   "front_weight": 0.5,
   "cg_height_m": 0.4,
@@ -54,6 +54,13 @@
   "tmeasy_peak_slip_y2_ratio": 1.2,
   "tmeasy_stiffness_y": 36,
   "tyre_best_temp_c": 95,
+  "launch_foot": true,
+  "drag_height_m": 0.55,
+  "side_area_m2": 3.5,
+  "side_centre_x_m": -0.15,
+  "race_roll_centre_m": [0.03, 0.08],
+  "race_anti_dive": [0.2, 0.3],
+  "race_anti_squat": [0, 0.3],
   "drag_area_m2": 0.85,
   "downforce_area_m2": [0.9, 1.15],
   "parking_rack_deg": 28,
@@ -115,8 +122,8 @@
   "stability_control": false,
   "targets_measured": false,
   "target_0_60_s": 3.3,
-  "target_70_0_ft": 131,
-  "target_skidpad_g": 1.41,
+  "target_70_0_ft": 129,
+  "target_skidpad_g": 1.43,
   "exhaust_pops": 0.3,
   "model_scene": "data/art/traffic/nextgenstock-1154e18c/scene.gltf",
   "model_rig": {
@@ -133,6 +140,9 @@
   "fuel_tank_x_m": -1.7,
   "oval_setup": {"camber_offset_deg_per_wheel": [2.5, -2.5, 1.0, -1.0], "spring_perch_offset_m_per_wheel": [-0.005, 0.005, 0.005, -0.005], "tyre_radius_offset_m_per_wheel": [-0.002, 0.002, -0.002, 0.002]},
   "sources": {
+    "launch_foot": "(4.4) launch_foot: the series allows no traction control, so the driver feeds the throttle in off the line. With a key or a full trigger the game does that part for him from a standstill to 65 mph (the limit speed is an estimate).",
+    "body_air": "(4.4) drag_height_m 0.55: where the drag pulls; the front, cabin and wing or spoiler of this shape put it above the centre of mass (estimate, no wind tunnel figure found). side_area_m2 3.5 and side_centre_x_m -0.15: a passenger car's side force grows about 0.04 per degree of slip angle on about 2.1 m2 of front area, 4.8 m2 per rad with the drag's own part of it (Hucho, Aerodynamics of Road Vehicles; estimate for this car), and a race car's rear spoiler and quarter panels brings the push behind the centre of mass (estimate).",
+    "race_links": "(4.4) race_roll_centre_m, race_anti_dive and race_anti_squat: low roll centres and a small part of the pitch in the links, as race cars with double wishbones are set up (estimates; the terms and the method are Milliken and Milliken, Race Car Vehicle Dynamics, ch. 17). No measured geometry of this car class was found.",
     "oval_setup": "Oval setup (4.3, on at oval tracks): camber +2.5 / -2.5 deg front and +1 / -1 deg rear (left / right; the independent rear allows it) on top of the axle's, spring perches 5 mm up on the right front and left rear (cross-weight), right-side tyres 2 mm bigger in radius (about 1 in of stagger). All estimates of a typical oval setup.",
     "fuel": "Fuel (4.3): about 20 US gal of E15 race fuel at about 0.75 kg/L, 57 kg (estimate; the cell size as widely published, secondary), already in the 3,400 lb (1,542 kg) 'with driver and fuel' mass. Cell behind the rear axle, 1.7 m behind the centre (estimate).",
     "tyre_wear": "Tyre wear (4.3): tyre_tread_energy_mj 40, the friction energy one tyre spends before its usable tread is gone, a closed-wheel slick on a heavier car built for longer stints (about 40-60 laps in endurance and stock car racing; estimate): the open-wheel 25 MJ scaled up (estimate). Worn tread loses 5 % grip (the game default, estimate). Wear law: Schallamach and Turner, 'The wear of slipping wheels', Wear 3 (1960).",
@@ -147,5 +157,5 @@
     "estimates": "Weight split, CG height, inertia, wheel rates, bars, dampers, tyre grip numbers, brake torques, clutch, differential, alignment, steering, launch and shift points, driver eye.",
     "research": "lab/cars/race-cars-research.md"
   },
-  "calibration_open": "Every target is an estimate until a measured test is found: they are set at what the model gives from the sourced size, weight and power."
+  "calibration_open": "Every target is an estimate until a measured test is found: they are set at what the model gives from the sourced size, weight and power. Targets moved for 4.4 from 131 ft and 1.41 g: they had only copied the older model's output; with the links and the drag height the bench gives 3.23 s, 128.9 ft, 1.43 g. Open: braking at 60 % pedal in a 0.5 g bend is on the edge of a spin (4 deg in one bench run, 28 deg in another where only the runs before it differed). More brake at the front mends that, but the computer drivers then ran wide at COTA with hot discs on the bench, so the balance was left alone."
 }

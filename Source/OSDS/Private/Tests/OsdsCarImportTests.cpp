@@ -61,18 +61,24 @@ namespace
 		return FMath::Min(D, FMath::Max(Radial, Across));
 	}
 
+	/** The same car as a van: a third taller than it is wide. */
+	float VanField(const FVector3f& P)
+	{
+		return FMath::Min(CarField(P, true), Box(P, FVector3f(-0.1f, 0.58f, 0.f), FVector3f(0.8f, 0.42f, 0.38f), 0.05f));
+	}
+
 	/** Surface nets: one connected skin round the field, the same kind of mesh a model maker's remesher gives. */
-	FShape Skin(bool bWheels)
+	FShape Skin(TFunctionRef<float(const FVector3f&)> Shape, int32 High = 52)
 	{
 		FShape Out;
-		const FIntVector N(168, 52, 72);
+		const FIntVector N(168, High, 72);
 		const float Cell = 0.0125f;
 		const FVector3f Origin(-84 * Cell, -2.4f * Cell, -36 * Cell);
 		auto At = [&](int32 X, int32 Y, int32 Z) { return Origin + FVector3f(X, Y, Z) * Cell; };
 		auto Id = [&](int32 X, int32 Y, int32 Z) { return X + N.X * (Y + N.Y * Z); };
 		TArray<float> Field;
 		Field.SetNumUninitialized(N.X * N.Y * N.Z);
-		for (int32 Z = 0; Z < N.Z; ++Z) for (int32 Y = 0; Y < N.Y; ++Y) for (int32 X = 0; X < N.X; ++X) Field[Id(X, Y, Z)] = CarField(At(X, Y, Z), bWheels);
+		for (int32 Z = 0; Z < N.Z; ++Z) for (int32 Y = 0; Y < N.Y; ++Y) for (int32 X = 0; X < N.X; ++X) Field[Id(X, Y, Z)] = Shape(At(X, Y, Z));
 		TArray<int32> Vertex;
 		Vertex.Init(INDEX_NONE, Field.Num());
 		for (int32 Z = 0; Z + 1 < N.Z; ++Z) for (int32 Y = 0; Y + 1 < N.Y; ++Y) for (int32 X = 0; X + 1 < N.X; ++X)
@@ -106,6 +112,8 @@ namespace
 		}
 		return Out;
 	}
+
+	FShape Skin(bool bWheels) { return Skin([bWheels](const FVector3f& P) { return CarField(P, bWheels); }); }
 
 	/** One mesh, one material, no names that help: what a model maker's GLB holds. */
 	bool SaveGlb(const FString& Path, const FShape& Shape, const TCHAR* Extra = TEXT(""))
@@ -228,6 +236,55 @@ bool FOsdsCarImportWeldedTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("only that one is gone"), !OsdsPlayerCars::Exists(Result.Id) && OsdsPlayerCars::Exists(Second.Id));
 	TestTrue(TEXT("the player's own file stays"), FPaths::FileExists(File));
 	TestFalse(TEXT("a game car cannot be removed"), OsdsCarImport::Remove(TEXT("porsche992"), Error));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsCarImportTallTest, "OSDS.Vehicle.CarImport.TallVanStandsUp", ImportFlags)
+bool FOsdsCarImportTallTest::RunTest(const FString& Parameters)
+{
+	using ESide = OsdsCarUpright::ESide;
+	FScopedImport Scope(TEXT("Tall"));
+	const FShape Van = Skin(VanField, 86);
+	auto Shown = [&](const FString& Id, FOsdsRiggedCar& Rig)
+	{
+		FOsdsCarDefinition Car;
+		FOsdsCarPresentationProfile Profile;
+		FOsdsGltfModel Model;
+		FString Error;
+		const bool bOk = FOsdsCarDefinitionLoader::LoadById(Id, Car, Error) && OsdsPresentationProfiles::Load(Id, Profile, Error) &&
+			OsdsGltf::Load(Profile.ModelPath, Model, Error) && OsdsCarModelRig::Build(Model, Profile, FOsdsRigInputs::FromCar(Car), Rig, Error);
+		return TestTrue(TEXT("it is shown ") + Error, bOk);
+	};
+	for (const ESide Up : { ESide::PlusY, ESide::PlusZ, ESide::MinusX, ESide::MinusY })
+	{
+		const FString Side = OsdsCarUpright::ToString(Up);
+		FShape Laid = Van;
+		const FQuat Lay = OsdsCarUpright::TurnFor(Up).Inverse();
+		for (FVector3f& P : Laid.Positions) P = FVector3f(Lay.RotateVector(FVector(P)));
+		const FString File = Scope.File(*FString::Printf(TEXT("van%d.glb"), int32(Up)));
+		if (!TestTrue(TEXT("the sample is written"), SaveGlb(File, Laid))) return false;
+		const OsdsCarImport::FResult Result = OsdsCarImport::Import(File, TEXT("mini15s"));
+		if (!TestTrue(Side + TEXT(" up: a van becomes a car: ") + Result.Detail, Result.bOk)) continue;
+		FOsdsRiggedCar Rig;
+		if (!Shown(Result.Id, Rig)) continue;
+		TestTrue(Side + TEXT(" up: found"), Rig.Up == Up);
+		TestTrue(FString::Printf(TEXT("%s up: taller (%.2f m) than wide (%.2f m)"), *Side, Rig.ModelHeightM, Rig.ModelWidthM), Rig.ModelHeightM > Rig.ModelWidthM * 1.15);
+		if (Up == ESide::PlusY)
+		{
+			// The way out for a wrong guess: the file says the roof is down, "Stand it up" finds the wheels.
+			const FString Path = OsdsPlayerCars::PresentationFilePath(Result.Id);
+			FString Text, Error;
+			TestTrue(TEXT("the side is kept in the car's file"), FFileHelper::LoadFileToString(Text, *Path) && Text.Contains(TEXT("\"+y\"")));
+			FFileHelper::SaveStringToFile(Text.Replace(TEXT("\"+y\""), TEXT("\"-y\"")), *Path);
+			TestTrue(TEXT("stand it up"), OsdsCarImport::StandUp(Result.Id, Error));
+			FOsdsRiggedCar Stood;
+			if (Shown(Result.Id, Stood)) TestTrue(TEXT("it stands on its wheels"), Stood.Up == ESide::PlusY);
+			TestFalse(TEXT("no other side has wheels"), OsdsCarImport::StandUp(Result.Id, Error));
+			FOsdsRiggedCar Still;
+			if (Shown(Result.Id, Still)) TestTrue(TEXT("and it stays as it was"), Still.Up == ESide::PlusY);
+			TestFalse(TEXT("a game car cannot be stood up"), OsdsCarImport::StandUp(TEXT("porsche992"), Error));
+		}
+	}
 	return true;
 }
 

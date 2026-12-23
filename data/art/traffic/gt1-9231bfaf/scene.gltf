@@ -1,7 +1,10 @@
 {
 	"asset":{
 		"generator":"Khronos glTF Blender I/O v5.3.43",
-		"version":"2.0"
+		"version":"2.0",
+		"extras":{
+			"osds_shells":"cage inside the canopy"
+		}
 	},
 	"extensionsUsed":[
 		"KHR_materials_emissive_strength",
@@ -1017,8 +1020,8 @@
 			"count":336,
 			"max":[
 				0.6420000195503235,
-				0.9919851422309875,
-				1.1419999599456787
+				0.9369407296180725,
+				1.0820000171661377
 			],
 			"min":[
 				-0.6420000195503235,

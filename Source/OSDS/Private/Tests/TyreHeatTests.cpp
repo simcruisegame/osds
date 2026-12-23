@@ -4,6 +4,8 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "HAL/IConsoleManager.h"
+#include "Misc/ScopeExit.h"
 #include "Tests/VehicleBenchWorld.h"
 #include "Vehicle/CarDefinition.h"
 #include "Vehicle/OsdsTyreHeat.h"
@@ -196,6 +198,38 @@ bool FOsdsTyreHeatDriveTest::RunTest(const FString& Parameters)
 		Run(B, Car, In, 30.0, 0.25);
 		TestTrue(TEXT("long frames: the same skin temperature within 1 K"), FMath::Abs(A.SurfaceC - B.SurfaceC) < 1.0);
 	}
+	return true;
+}
+
+// The heat of rolling uses the number that slows the car. At first 4.4 kept the old one here, also for the 911 and the Mini.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTyreHeatRollingTest, "OSDS.Vehicle.TyreHeat.Rolling", HeatTestFlags)
+bool FOsdsTyreHeatRollingTest::RunTest(const FString& Parameters)
+{
+	IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Vehicle.RoadLoad"));
+	if (!TestNotNull(TEXT("osds.Vehicle.RoadLoad exists"), Var)) return false;
+	const int32 Before = Var->GetInt();
+	ON_SCOPE_EXIT { Var->Set(Before, ECVF_SetByCode); };
+	const FOsdsCarDefinition Plain = HeatCar();
+	FOsdsCarDefinition Certified = Plain;
+	Certified.RoadLoadRollingCoefficient = 1.5 * Plain.RollingResistanceCoefficient;
+	FOsdsCarDefinition Same = Plain;
+	Same.RollingResistanceCoefficient = Certified.RoadLoadRollingCoefficient;
+	auto Cruise = [](const FOsdsCarDefinition& Car)
+	{
+		FOsdsWheelHeat H = OsdsTyreHeat::AtAir(20.0);
+		OsdsTyreHeat::FInput In;
+		In.AirC = 20.0; In.SpeedMps = 30.0; In.LoadN = 3500.0; In.bContact = true;
+		Run(H, Car, In, 600.0, 0.05);
+		return H.CoreC;
+	};
+	Var->Set(1, ECVF_SetByCode);
+	const double OnC = Cruise(Certified);
+	const double PlainC = Cruise(Plain);
+	AddInfo(FString::Printf(TEXT("TYREHEAT 10 min at 30 m/s: carcass %.1f C, with half as much rolling resistance again %.1f C"), PlainC, OnC));
+	TestTrue(TEXT("more rolling resistance, a warmer carcass"), OnC > PlainC + 1.0);
+	TestEqual(TEXT("as a car with that number in rolling_resistance"), OnC, Cruise(Same), 1.0e-9);
+	Var->Set(0, ECVF_SetByCode);
+	TestEqual(TEXT("off: rolling_resistance, as in 4.3"), Cruise(Certified), PlainC, 1.0e-9);
 	return true;
 }
 

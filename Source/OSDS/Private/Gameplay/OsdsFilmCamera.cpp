@@ -9,7 +9,9 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
+#include "Gameplay/OsdsCameraModels.h"
 #include "Gameplay/OsdsDriveTest.h"
+#include "HAL/IConsoleManager.h"
 #include "ImageCore.h"
 #include "ImageUtils.h"
 #include "Misc/App.h"
@@ -20,6 +22,10 @@
 #include "RHICommandList.h"
 #include "UnrealClient.h"
 #include "Vehicle/OsdsVehicle.h"
+#include "World/OsdsWorldStreamer.h"
+
+static TAutoConsoleVariable<int32> CVarFilmOnLand(TEXT("osds.Film.OnLand"), 1,
+	TEXT("1: a film camera beside the road stands on the land, however high the bank; 0: only a probe from 2 m above it, which stays inside a higher one."));
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsFilm, Log, All);
 
@@ -350,6 +356,16 @@ void FOsdsFilmCamera::Update(const UWorld& World, const AActor& PlayerCar, const
 		FHitResult Hit;
 		FCollisionQueryParams Params(SCENE_QUERY_STAT(OsdsFilmGround), false, &Car);
 		if (World.LineTraceSingleByChannel(Hit, Eye + FVector(0.0, 0.0, 200.0), Eye - FVector(0.0, 0.0, 300.0), ECC_Visibility, Params)) Eye.Z = FMath::Max(Eye.Z, Hit.ImpactPoint.Z + 25.0);
+		if (CVarFilmOnLand.GetValueOnGameThread() != 0)
+		{
+			for (TActorIterator<AOsdsWorldStreamer> It(&World); It; ++It)
+			{
+				double AtEye = 0.0, AtCar = 0.0;
+				const bool bEye = It->SurfaceHeightAt(Eye, AtEye), bCar = It->SurfaceHeightAt(At, AtCar);
+				Eye.Z = OsdsCameraGround::EyeZ(Eye.Z, bEye ? &AtEye : nullptr, At.Z, bCar ? &AtCar : nullptr, 25.0);
+				break;
+			}
+		}
 	}
 	bCut = bNewShot;
 	bNewShot = false;

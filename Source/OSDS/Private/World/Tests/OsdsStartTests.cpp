@@ -182,8 +182,11 @@ bool FOsdsEdgeStepsBundledTest::RunTest(const FString& Parameters)
 {
 	// Every bundled tile (Miami Beach): edge steps over 5 cm where a road meets the ground.
 	const double Side = FOsdsWorldFrame::ForPlace(UOsdsWorldSubsystem::BundledLon, UOsdsWorldSubsystem::BundledLat).TileSizeM;
-	int32 Tiles = 0, Total = 0, Alone = 0;
+	int32 Tiles = 0, Total = 0, Alone = 0, Covered = 0, Kerbs = 0, Kept = 0, Late = 0;
+	int32 By[3] = { 0, 0, 0 }; // of those away from other roads: at the edge itself, up to 1.4 m past it, further out
 	double Worst = 0.0;
+	struct FKind { int32 Steps = 0; double WorstCm = 0.0; FString At; };
+	TMap<FString, FKind> Kinds; // every step away from other roads, by what made its two sides
 	for (int32 X = 18178; X <= 18181; ++X)
 	for (int32 Y = 27905; Y <= 27910; ++Y)
 	{
@@ -191,10 +194,30 @@ bool FOsdsEdgeStepsBundledTest::RunTest(const FString& Parameters)
 		FString Error;
 		if (!OsdsTileData::LoadFile(OsdsTileData::BundledTilePath(FIntPoint(X, Y)), Data, Error)) continue;
 		const TSharedRef<FOsdsTileBuild> Build = OsdsTileBuilder::Build(Data, Side);
-		const TArray<FOsdsEdgeStep> Steps = OsdsRoadCheck::FindEdgeSteps(*Build);
+		int32 Under = 0, Faces = 0;
+		const TArray<FOsdsEdgeStep> Steps = OsdsRoadCheck::FindEdgeSteps(*Build, OsdsRoadCheck::DefaultEdgeThresholdCm, &Under, &Faces);
 		++Tiles;
 		Total += Steps.Num();
-		for (const FOsdsEdgeStep& E : Steps) Alone += !E.bNearOtherRoad;
+		Covered += Under;
+		Kerbs += Faces;
+		Kept += Build->SeamWebFailures.Num();
+		for (const FString& Why : Build->SeamWebFailures) Late += Why.Contains(TEXT("work limit")) ? 1 : 0;
+		TArray<FOsdsEdgeStep> Far;
+		for (const FOsdsEdgeStep& E : Steps)
+		{
+			if (E.bNearOtherRoad) continue;
+			++Alone;
+			FKind& Kind = Kinds.FindOrAdd(OsdsRoadCheck::EdgeStepKind(E));
+			++Kind.Steps;
+			if (FMath::Abs(E.StepCm) > Kind.WorstCm)
+			{
+				Kind.WorstCm = FMath::Abs(E.StepCm);
+				Kind.At = FString::Printf(TEXT("%d_%d (%.1f, %.1f) m"), X, Y, E.PositionM.X, E.PositionM.Y);
+			}
+			++By[E.BeyondEdgeM < 0.1 ? 0 : E.BeyondEdgeM < 1.4 ? 1 : 2];
+			if (E.BeyondEdgeM >= 1.4) Far.Add(E);
+		}
+		if (Far.Num() > 0) AddInfo(TEXT("1.4 m past the edge or more: ") + OsdsRoadCheck::DescribeEdgeSteps(*Build, Far, 4));
 		if (Steps.Num() > 0)
 		{
 			Worst = FMath::Max(Worst, FMath::Abs(Steps[0].StepCm));
@@ -202,6 +225,13 @@ bool FOsdsEdgeStepsBundledTest::RunTest(const FString& Parameters)
 		}
 	}
 	AddInfo(FString::Printf(TEXT("%d tiles, %d edge steps over 5 cm (%d away from other roads), worst %.1f cm"), Tiles, Total, Alone, Worst));
+	AddInfo(FString::Printf(TEXT("away from other roads: %d under 0.1 m past the edge, %d at 0.1 to 1.4 m, %d further out; %d samples not measured (concrete lies on them), %d rises left out as a sidewalk's curb"), By[0], By[1], By[2], Covered, Kerbs));
+	AddInfo(FString::Printf(TEXT("%d paved regions kept their old pieces, %d of them over the work limit (osds.World.SeamWeb.LimitWork)"), Kept, Late));
+	Kinds.ValueSort([](const FKind& A, const FKind& B) { return A.Steps > B.Steps; });
+	for (const TPair<FString, FKind>& Kind : Kinds)
+	{
+		AddInfo(FString::Printf(TEXT("EDGEKIND %d: %s; worst %.1f cm at %s"), Kind.Value.Steps, *Kind.Key, Kind.Value.WorstCm, *Kind.Value.At));
+	}
 	TestEqual(TEXT("all bundled tiles checked"), Tiles, 24);
 	// A ratchet: it may only go down. 2026-12-05: 34909 (34300 away from other roads) before town and track
 	// edges graded onto the ground; 497 (74) after. The rest sit where another carriageway meets this one.

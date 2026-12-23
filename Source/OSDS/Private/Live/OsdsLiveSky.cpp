@@ -20,6 +20,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Presentation/OsdsCarMaterialLibrary.h"
 #include "World/OsdsGeo.h"
+#include "World/OsdsHitch.h"
 #include "World/OsdsWorldStreamer.h"
 #include "World/OsdsWorldSubsystem.h"
 
@@ -210,6 +211,7 @@ void AOsdsLiveSky::ShiftOrigin(const FVector& OffsetCm)
 
 void AOsdsLiveSky::Tick(float DeltaSeconds)
 {
+	OSDS_HITCH_SCOPE("tick: live aircraft");
 	Super::Tick(DeltaSeconds);
 	ClockSeconds += DeltaSeconds;
 	FVector ViewCm = FVector::ZeroVector;

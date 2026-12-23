@@ -38,7 +38,10 @@
  "tmeasy_peak_mu_x": 1.25,
  "tmeasy_slide_mu_x": 0.98,
  "load_sensitivity": 0.1,
+ "tire_width_by_axle_m": [0.245, 0.305],
  "drag_area_m2": 0.62,
+ "road_load_crr": 0.0133,
+ "road_load_n_per_mps": 4.74,
  "unsprung_corner_kg": 44.0,
  "wheel_rate_n_m": [
   29100,
@@ -160,6 +163,8 @@
  "target_skidpad_g": 1.06,
  "roll_centre_m": [0.04, 0.08],
  "sources": {
+  "tyre_width_by_axle": "(4.4) tire_width_by_axle_m [0.245, 0.305]: the car's own sizes, 245/35 R20 front and 305/30 R21 rear.",
+  "road_load": "road_load_crr 0.0133 and road_load_n_per_mps 4.74 are fitted by lab/cars/road_load.py to the EPA test car list's target coefficients (A 47.21 lbf, B 0.7236 lbf/mph, C 0.01415 lbf/mph2: the 2020 911 Carrera S with PDK) from 15 to 70 mph, with drag_area_m2 as above. The EPA force includes the bearings, pads and gears that turn in neutral. The test weight, 3,875 lb, is worked back from a rounded figure (estimate).",
   "tyre_stagger": "axle_slip_stiffness [0.92, 1.08]: the 245 front and 305 rear tyres (Car and Driver test cars) differ in cornering stiffness, which grows with tread width but less than in proportion; front over rear 0.85 against a width ratio of 0.80 (estimate). With one stiffness per unit load for both axles the car was neutral and, without PSM, a half-limit step at 150 mph slid to 11.6 deg; with the stagger it peaks at 3.2 deg (OSDS.Vehicle.HighSpeed.NoEsc.porsche992).",
    "roll_centre": "Roll centres 40 mm front and 80 mm rear: typical heights for this suspension (MacPherson strut front, five-link rear), not a measurement of this car (estimate).",
   "tyre_temperature": "Max-performance summer tyres work hotter than street tyres: tyre_best_temp_c 80 C (estimate: track-day pyrometer readings of 80-90 C on such tyres in owners' forums; no maker figure published). Working window +/-15 C.",

@@ -51,6 +51,7 @@ namespace
 		{ TEXT("MinimapOut"), false, EGroup::View, TEXT("Map wider"), TEXT("Map wider") },
 		{ TEXT("CycleLens"), false, EGroup::View, TEXT("Lens (how wide you see)"), TEXT("Lens") },
 		{ TEXT("ToggleLights"), false, EGroup::View, TEXT("Headlights"), TEXT("Headlights") },
+		{ TEXT("CycleWipers"), false, EGroup::View, TEXT("Wipers"), TEXT("Wipers") },
 		{ TEXT("TogglePhysics"), false, EGroup::View, TEXT("Physics view (forces on the car)"), TEXT("Physics view") },
 		{ TEXT("ToggleStats"), false, EGroup::View, TEXT("Frame rate"), TEXT("Frame rate") },
 		{ TEXT("ToggleAtlas"), false, EGroup::Menu, TEXT("Menu"), TEXT("Menu") },

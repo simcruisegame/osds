@@ -52,6 +52,8 @@ namespace OsdsCarImport
 
 	/** The model faces backwards: turn it round. */
 	OSDS_API bool TurnRound(const FString& Id, FString& OutError);
+	/** The model lies on its side or its roof: put the next side up that has four wheels under it. Slow, as Import: off the game thread. */
+	OSDS_API bool StandUp(const FString& Id, FString& OutError);
 	/** Delete the game's copy of an imported car. The player's own file stays. */
 	OSDS_API bool Remove(const FString& Id, FString& OutError);
 

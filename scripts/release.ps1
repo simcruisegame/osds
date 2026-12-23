@@ -5,6 +5,9 @@
 
 .DESCRIPTION
   Follow docs\release\RELEASE-CHECKLIST.md; this script is its step 3.
+  0. Stops unless a full test run (scripts\check.ps1, tier full, every OSDS test and the view check) passed on
+     exactly this code: Saved\Checks\full-pass.txt names the commit. Later commits may change notes only (*.md,
+     docs\), so set the version number before the full run. -NoTestProof goes on without it and says so loudly.
   1. scripts\package.ps1 -Configuration Shipping -Zip (it builds tools\atlas.exe from
      helper\atlas.mjs when Bun is installed), under the PC-wide editor lock.
   2. Checks the zip: no .pdb, no Saved folder, the helper inside.
@@ -20,6 +23,8 @@
 param(
     [switch]$NoBuild,
     [switch]$SkipMaterials,
+    # Release without a full test pass of this code.
+    [switch]$NoTestProof,
     [string]$OutputDirectory,
     [int]$LockTimeoutMinutes = 120
 )
@@ -27,7 +32,17 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'EditorLock.ps1')
 . (Join-Path $PSScriptRoot 'ShippedModels.ps1')
+. (Join-Path $PSScriptRoot 'CheckLib.ps1')
 $Root = Split-Path -Parent $PSScriptRoot
+# With -NoBuild the package is made already, so files changed since do not reach it; only the commits are compared.
+$Unproven = Get-FullPassProblem $Root -CommitsOnly:$NoBuild
+if ($Unproven -and $NoTestProof) { Write-Host "!!! NO TEST PROOF (-NoTestProof): $Unproven !!!" }
+elseif ($Unproven) {
+    Write-Host "RELEASE REFUSED: $Unproven"
+    Write-Host 'Run "powershell -ExecutionPolicy Bypass -File scripts\check.ps1" (tier full, no other options) on this commit with nothing uncommitted.'
+    exit 1
+}
+if ($NoBuild) { Write-Host 'NOTE (-NoBuild): the package was made earlier. This script cannot tell from which commit, so check that it is the tested one.' }
 $Out = if ($OutputDirectory) { $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory) } else { Join-Path $Root 'Saved\Package' }
 $Version = ((Get-Content (Join-Path $Root 'Config\DefaultGame.ini')) -match '^ProjectVersion=' | Select-Object -First 1).Split('=')[1]
 $Zip = Join-Path $Out "OSDS-$Version-windows-x64.zip"
@@ -71,5 +86,5 @@ try {
 finally { Exit-EditorLock }
 
 Get-ChildItem $Out -File -Filter "OSDS-$Version*" | ForEach-Object { Write-Host ('{0}  {1:N1} MB' -f $_.Name, ($_.Length / 1MB)) }
-Write-Host 'RELEASE PACKAGE OK'
+Write-Host "RELEASE PACKAGE OK$(if ($Unproven) { ' (NOT PROVEN BY A FULL TEST RUN)' })"
 exit 0

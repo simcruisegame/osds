@@ -67,6 +67,8 @@ const TArray<FOsdsBindingSpec>& UOsdsInputConfig::Bindings()
 		{TEXT("CycleLens"), EKeys::F6},
 		{TEXT("ToggleSound"), EKeys::M},
 		{TEXT("ToggleLights"), EKeys::L},
+		// On a pad the wipers are in the menu, under Your car, as the lights are.
+		{TEXT("CycleWipers"), EKeys::B},
 		{TEXT("ToggleAtlas"), EKeys::Tab},
 		{TEXT("ToggleAtlas"), EKeys::Gamepad_Special_Right},
 		{TEXT("FindPlace"), EKeys::Slash},
@@ -108,6 +110,7 @@ UOsdsInputConfig* UOsdsInputConfig::Create(UObject* Outer)
 		{TEXT("Recover"), EInputActionValueType::Boolean, &UOsdsInputConfig::Recover},
 		{TEXT("ToggleSound"), EInputActionValueType::Boolean, &UOsdsInputConfig::ToggleSound},
 		{TEXT("ToggleLights"), EInputActionValueType::Boolean, &UOsdsInputConfig::ToggleLights},
+		{TEXT("CycleWipers"), EInputActionValueType::Boolean, &UOsdsInputConfig::CycleWipers},
 		{TEXT("CycleLens"), EInputActionValueType::Boolean, &UOsdsInputConfig::CycleLens},
 		{TEXT("ToggleStats"), EInputActionValueType::Boolean, &UOsdsInputConfig::ToggleStats},
 		{TEXT("TogglePhysics"), EInputActionValueType::Boolean, &UOsdsInputConfig::TogglePhysics},

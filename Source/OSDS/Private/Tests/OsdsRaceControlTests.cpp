@@ -186,6 +186,34 @@ bool FOsdsRaceControlOvertimeTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRaceControlWordsTest, "OSDS.Gameplay.RaceRules.CautionInPlainWords", ControlTestFlags)
+bool FOsdsRaceControlWordsTest::RunTest(const FString& Parameters)
+{
+	if (!TestTrue(TEXT("data/racing loads"), OsdsRaceSeries::EnsureLoaded())) return false;
+	const FOsdsSeriesRules& Stock = OsdsRaceSeries::RulesFor(EOsdsRaceCarClass::StockCar);
+	FRcField F;
+	F.Make({ { 5, 500.0 }, { 5, 480.0 }, { 5, 460.0 } });
+	F.Start(Stock, Laps(40), true);
+	TestTrue(TEXT("under green: nothing"), F.Rc.GetNeutralText().IsEmpty());
+	F.Cars[2].bStopped = true;
+	F.Step(0.1);
+	TestEqual(TEXT("why, and how long"), F.Rc.GetNeutralText(), FString(TEXT("#2 has stopped. Green flag in about 3 laps.")));
+	F.Lap();
+	TestEqual(TEXT("a lap on"), F.Rc.GetNeutralText(), FString(TEXT("#2 has stopped. Green flag in about 2 laps.")));
+	F.Lap();
+	TestEqual(TEXT("one to go"), F.Rc.GetNeutralText(), FString(TEXT("Green flag at the end of this lap.")));
+	F.Rc.Green(F.Clock);
+	TestTrue(TEXT("green again: nothing"), F.Rc.GetNeutralText().IsEmpty());
+
+	FRcField End;
+	End.Make({ { 39, 500.0 }, { 39, 480.0 }, { 39, 460.0 } });
+	End.Start(Stock, Laps(40), true);
+	End.Cars[2].bStopped = true;
+	End.Step(0.1);
+	TestTrue(TEXT("on the last lap: it ends so"), End.Rc.GetNeutralText().Contains(TEXT("ends behind the")));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRaceControlFreePassTest, "OSDS.Gameplay.RaceRules.FreePassReturnsOneLappedCar", ControlTestFlags)
 bool FOsdsRaceControlFreePassTest::RunTest(const FString& Parameters)
 {

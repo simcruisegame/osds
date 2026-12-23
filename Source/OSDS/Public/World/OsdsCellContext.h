@@ -120,13 +120,15 @@ struct OSDS_API FOsdsTileContext
 
 /**
  * The season the world shows (Settings, "Season"; preference season): the grass, the leaves and the height of
- * the sun at the start of a drive. Summer is the default, so the land is green whatever the date on the PC;
- * Today follows the calendar. It counts from the next place that loads.
+ * the sun at the start of a drive. Today, the default since 4.4, follows
+ * the PC's calendar; scripts, films and tests start in Summer (OsdsTimeOfDay::IsFixedStart), and osds.Time.MyClock 0 makes that everyone's default. It counts from the next place that loads.
  */
 namespace OsdsSeason
 {
 	enum : int32 { Summer, Autumn, Winter, Spring, Today, Count };
 	OSDS_API int32 Get();
+	/** The season before the player chooses one. */
+	OSDS_API int32 First(bool bFixedStart);
 	OSDS_API void Set(int32 Season);
 	OSDS_API const TCHAR* Name(int32 Season);
 	/** Northern month 1..12 (the middle of the season), or 0 for today's. */
@@ -178,4 +180,6 @@ namespace OsdsCellContext
 
 	/** The month for builds: -OsdsMonth=1..12, else the player's season (OsdsSeason), else today's (local time). */
 	OSDS_API int32 CurrentMonth();
+	/** The same, but 0 for today's. */
+	OSDS_API int32 ChosenMonth();
 }

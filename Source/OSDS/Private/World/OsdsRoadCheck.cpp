@@ -12,18 +12,22 @@ namespace
 	struct FTriangleGrid
 	{
 		static constexpr double CellM = 4.0;
-		struct FTri { FVector3d A, B, C; };
+		struct FTri { FVector3d A, B, C; bool bVerge = false; };
 		TArray<FTri> Tris;
 		TMap<FIntPoint, TArray<int32>> Cells;
 
-		void AddLayer(const FOsdsMeshData& M)
+		/** Verge: the index ranges of M that are a road's graded verge, in order. */
+		void AddLayer(const FOsdsMeshData& M, TConstArrayView<FIntPoint> Verge = TConstArrayView<FIntPoint>())
 		{
+			int32 Range = 0;
 			for (int32 i = 0; i + 2 < M.Indices.Num(); i += 3)
 			{
 				FTri T{ FVector3d(M.Positions[M.Indices[i]]) / 100.0, FVector3d(M.Positions[M.Indices[i + 1]]) / 100.0, FVector3d(M.Positions[M.Indices[i + 2]]) / 100.0 };
 				// Vertical faces (curb faces, skirts) carry no wheel.
 				const FVector3d N = FVector3d::CrossProduct(T.B - T.A, T.C - T.A);
 				if (FMath::Abs(N.Z) < 1e-6 * N.Size() + 1e-9) continue;
+				while (Range < Verge.Num() && Verge[Range].Y <= i) ++Range;
+				T.bVerge = Range < Verge.Num() && i >= Verge[Range].X;
 				const int32 Index = Tris.Add(T);
 				const double X0 = FMath::Min3(T.A.X, T.B.X, T.C.X), X1 = FMath::Max3(T.A.X, T.B.X, T.C.X);
 				const double Y0 = FMath::Min3(T.A.Y, T.B.Y, T.C.Y), Y1 = FMath::Max3(T.A.Y, T.B.Y, T.C.Y);
@@ -35,8 +39,16 @@ namespace
 			}
 		}
 
-		bool Top(const FVector2d& P, double& Out) const
+		bool Top(const FVector2d& P, double& Out, bool* bOutVerge = nullptr) const { return Find(P, TNumericLimits<double>::Max(), Out, bOutVerge); }
+
+		/** The lowest face at P over height Over. */
+		bool Above(const FVector2d& P, double Over, double& Out) const { return Find(P, Over, Out); }
+
+	private:
+		/** Over at its largest: the highest face at P. Else the lowest one over that height. */
+		bool Find(const FVector2d& P, double Over, double& Out, bool* bOutVerge = nullptr) const
 		{
+			const bool bTop = Over == TNumericLimits<double>::Max();
 			const TArray<int32>* List = Cells.Find(FIntPoint(FMath::FloorToInt(P.X / CellM), FMath::FloorToInt(P.Y / CellM)));
 			if (!List) return false;
 			bool bAny = false;
@@ -53,7 +65,8 @@ namespace
 				constexpr double Eps = -1e-7;
 				if (L1 < Eps || L2 < Eps || L3 < Eps) continue;
 				const double Z = L1 * T.A.Z + L2 * T.B.Z + L3 * T.C.Z;
-				if (!bAny || Z > Out) { Out = Z; bAny = true; }
+				if (!bTop && Z <= Over) continue;
+				if (!bAny || (bTop ? Z > Out : Z < Out)) { Out = Z; bAny = true; if (bOutVerge) *bOutVerge = T.bVerge; }
 			}
 			return bAny;
 		}
@@ -62,7 +75,7 @@ namespace
 	/** The carriageways' top: the asphalt (curbs, medians and verges are not lane surface). */
 	void BuildGrid(const FOsdsTileBuild& B, FTriangleGrid& G)
 	{
-		G.AddLayer(B.Layer(EOsdsTileLayer::Asphalt));
+		G.AddLayer(B.Layer(EOsdsTileLayer::Asphalt), B.VergeFaces);
 	}
 }
 
@@ -179,12 +192,22 @@ namespace OsdsRoadCheck
 		return Unique;
 	}
 
-	TArray<FOsdsEdgeStep> FindEdgeSteps(const FOsdsTileBuild& Build, double ThresholdCm)
+	TArray<FOsdsEdgeStep> FindEdgeSteps(const FOsdsTileBuild& Build, double ThresholdCm, int32* OutCovered, int32* OutKerbs)
 	{
 		TArray<FOsdsEdgeStep> Out;
+		if (OutCovered) *OutCovered = 0;
+		if (OutKerbs) *OutKerbs = 0;
 		if (Build.TerrainN <= 0) return Out;
-		FTriangleGrid G;
+		FTriangleGrid G, Walks, Drawn;
 		BuildGrid(Build, G);
+		// Under paving the Seam Web cut the ground away, but TerrainHeightAt still answers there: with the height from before the cut,
+		// or of a verge from before its stitches. Neither is drawn or driven on, and both can lie over the verge that is.
+		if (Build.WebGround) Drawn.AddLayer(Build.Layer(EOsdsTileLayer::Terrain));
+		// A cross street's sidewalk ends a gutter's width (0.45 m) from this road, inside its 0.5 m edge strip. The Seam Web
+		// cuts the strip and the ground there, as the walk covers both. The ground's height under it is the builder's
+		// recess, which nobody sees (Miami Beach, 2026-12-22: the worst "steps" lay 3.0 to 4.6 m from the cross street's
+		// edge; its curb, gutter and widest walk reach 4.62 m).
+		Walks.AddLayer(Build.Layer(EOsdsTileLayer::Concrete));
 		const FOsdsRoadNetwork& Roads = Build.Roads;
 		const double Side = Build.TileSizeM;
 		constexpr double FromM = -0.5, ToM = 3.0, StepM = 0.05, InsetM = 1.0;
@@ -207,25 +230,70 @@ namespace OsdsRoadCheck
 					const FVector2d P0 = St.C + Out2 * (OuterM + FromM), P1 = St.C + Out2 * (OuterM + ToM);
 					auto Inside = [&](const FVector2d& P) { return P.X > InsetM && P.Y > InsetM && P.X < Side - InsetM && P.Y < Side - InsetM; };
 					if (!Inside(P0) || !Inside(P1)) continue;
-					bool bNear = false;
+					bool bNear = false, bPrev = false;
 					double Prev = 0.0, Worst = 0.0, WorstAt = 0.0;
 					FVector2d WorstP = P0;
+					EOsdsEdgeOn PrevOn = EOsdsEdgeOn::Ground, WorstFrom = PrevOn, WorstTo = PrevOn;
+					// A sidewalk's curb. The Seam Web takes the asphalt beside a walk up to the walk's top, so its curb shows as asphalt:
+					// in a strip narrower than this check's 5 cm, or on the line at a station where a road's own kerb ends and its
+					// flush edge begins (a station counts as flush there, the walk ends exactly on it). Miami Beach, 2026-12-22: at
+					// five such stations every sample is the road's own curb profile to 0.1 cm (-3.5, then +11.5: the 15.0 cm "step").
+					auto KerbAt = [&](const FVector2d& P, double Before, double After)
+					{
+						constexpr double AsideM = 0.02;
+						for (const FVector2d& Q : { P, P + St.T * AsideM, P - St.T * AsideM, P + Out2 * StepM })
+						{
+							double Walk = 0.0;
+							if (Walks.Above(Q, After - 0.01 * DefaultEdgeThresholdCm - 1e-6, Walk) && IsKerbFace(Before, After, Walk)) return true;
+						}
+						return false;
+					};
 					const int32 Count = FMath::RoundToInt((ToM - FromM) / StepM);
 					for (int32 k = 0; k <= Count; ++k)
 					{
 						const double L = OuterM + FromM + k * StepM;
 						const FVector2d P = St.C + Out2 * L;
-						double H = Build.TerrainHeightAt(P), Top;
-						if (G.Top(P, Top)) H = FMath::Max(H, Top);
-						if (k > 0 && FMath::Abs(Prev - H) > FMath::Abs(Worst)) { Worst = Prev - H; WorstAt = L - OuterM; WorstP = P; }
-						Prev = H;
 						FOsdsRoadHit Hit;
 						if (k % 10 == 0) bNear |= Roads.FindCarriageway(P, Hit, r, 0.15);
+						double H = Build.TerrainHeightAt(P), Top, Walk, Ground;
+						bool bVerge = false, bAsphalt = false; // else the ground lies on top here: its rise is never a curb
+						EOsdsEdgeOn On = EOsdsEdgeOn::Ground;
+						if (G.Top(P, Top, &bVerge))
+						{
+							if (H > Top && !Drawn.Tris.IsEmpty() && !Drawn.Top(P, Ground)) H = Top; // paving alone
+							bAsphalt = Top >= H - 0.001;
+							// For the log's words only. A verge's outer end is laid 5 mm under the ground from before the cut, which is
+							// the height the Tile still gives there: with the line above every such end would be called ground.
+							if (Top >= H - 0.01 * DefaultEdgeThresholdCm) On = bVerge ? EOsdsEdgeOn::Verge : EOsdsEdgeOn::Shoulder; // or a road: asked below
+							H = FMath::Max(H, Top);
+						}
+						// On a walk and no road over it: a curb, not ground. What lies on either side of it is still measured.
+						// Concrete 1 m up or more is a deck over it (as in FindSteps), and hides nothing.
+						if (Walks.Above(P, H, Walk) && Walk - H < 1.0)
+						{
+							if (OutCovered) ++*OutCovered;
+							bPrev = false;
+							continue;
+						}
+						if (bPrev && FMath::Abs(Prev - H) > FMath::Abs(Worst))
+						{
+							if (FMath::Abs(Prev - H) * 100.0 > ThresholdCm && bAsphalt && KerbAt(P, Prev, H))
+							{
+								if (OutKerbs) ++*OutKerbs;
+							}
+							else { Worst = Prev - H; WorstAt = L - OuterM; WorstP = P; WorstFrom = PrevOn; WorstTo = On; }
+						}
+						Prev = H;
+						PrevOn = On;
+						bPrev = true;
 					}
 					if (FMath::Abs(Worst) * 100.0 <= ThresholdCm) continue;
 					FOsdsEdgeStep E;
 					E.Ribbon = r; E.Side = SideIndex; E.S = St.S; E.BeyondEdgeM = WorstAt; E.PositionM = WorstP;
 					E.StepCm = Worst * 100.0; E.bNearOtherRoad = bNear;
+					FOsdsRoadHit On;
+					E.Before = WorstFrom == EOsdsEdgeOn::Shoulder && Roads.FindCarriageway(WorstP - Out2 * StepM, On) ? EOsdsEdgeOn::Road : WorstFrom;
+					E.After = WorstTo == EOsdsEdgeOn::Shoulder && Roads.FindCarriageway(WorstP, On) ? EOsdsEdgeOn::Road : WorstTo;
 					Out.Add(E);
 				}
 			}
@@ -238,7 +306,40 @@ namespace OsdsRoadCheck
 			for (const FOsdsEdgeStep& U : Unique) bNear |= FVector2d::DistSquared(U.PositionM, E.PositionM) < 3.0 * 3.0;
 			if (!bNear) Unique.Add(E);
 		}
+		// What lies beside each step that is left.
+		for (FOsdsEdgeStep& E : Unique)
+		{
+			constexpr double BesideM = 0.6, BorderM = 5.0;
+			const FVector2d& P = E.PositionM;
+			const double Ground = Build.TerrainHeightAt(P);
+			for (int32 k = 0; k < 48 && !E.bBesideWalk; ++k)
+			{
+				const double Angle = 2.0 * UE_DOUBLE_PI * (k % 16) / 16.0;
+				double Walk = 0.0;
+				E.bBesideWalk = Walks.Above(P + FVector2d(FMath::Cos(Angle), FMath::Sin(Angle)) * (BesideM * (1 + k / 16) / 3.0), Ground - 1.0, Walk) && Walk - Ground < 1.0;
+			}
+			FOsdsRoadHit Hit;
+			E.bBesideRoad = Roads.FindCarriageway(P, Hit, E.Ribbon, OsdsRoadSection::TownEdgeM + BesideM);
+			E.bAtBorder = FMath::Min(FMath::Min(P.X, P.Y), FMath::Min(Side - P.X, Side - P.Y)) < BorderM;
+		}
 		return Unique;
+	}
+
+	FString EdgeStepKind(const FOsdsEdgeStep& E)
+	{
+		auto Name = [](EOsdsEdgeOn On)
+		{
+			switch (On)
+			{
+			case EOsdsEdgeOn::Verge: return TEXT("verge");
+			case EOsdsEdgeOn::Shoulder: return TEXT("shoulder");
+			case EOsdsEdgeOn::Road: return TEXT("road");
+			default: return TEXT("ground");
+			}
+		};
+		return FString::Printf(TEXT("%s %s to %s, beside %s%s"), E.StepCm > 0.0 ? TEXT("down from") : TEXT("up from"), Name(E.Before), Name(E.After),
+			E.bBesideWalk ? (E.bBesideRoad ? TEXT("a walk and another road") : TEXT("a walk")) : (E.bBesideRoad ? TEXT("another road") : TEXT("nothing")),
+			E.bAtBorder ? TEXT(", at the tile's edge") : TEXT(""));
 	}
 
 	FString DescribeEdgeSteps(const FOsdsTileBuild& Build, const TArray<FOsdsEdgeStep>& Steps, int32 Max)
@@ -248,9 +349,9 @@ namespace OsdsRoadCheck
 		{
 			const FOsdsEdgeStep& E = Steps[i];
 			const FOsdsRibbon& R = Build.Roads.Ribbons[E.Ribbon];
-			Text += FString::Printf(TEXT("\n  %+.1f cm on %s %s (ribbon %d) %s side at s %.1f m, %.2f m past the edge, (%.1f, %.1f) m%s"),
+			Text += FString::Printf(TEXT("\n  %+.1f cm on %s %s (ribbon %d) %s side at s %.1f m, %.2f m past the edge, (%.1f, %.1f) m%s; %s"),
 				E.StepCm, *R.Class, R.Name.IsEmpty() ? TEXT("(unnamed)") : *R.Name, E.Ribbon, E.Side == 0 ? TEXT("left") : TEXT("right"),
-				E.S, E.BeyondEdgeM, E.PositionM.X, E.PositionM.Y, E.bNearOtherRoad ? TEXT(", near another road") : TEXT(""));
+				E.S, E.BeyondEdgeM, E.PositionM.X, E.PositionM.Y, E.bNearOtherRoad ? TEXT(", near another road") : TEXT(""), *EdgeStepKind(E));
 		}
 		return Text;
 	}

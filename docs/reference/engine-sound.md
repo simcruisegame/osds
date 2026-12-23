@@ -120,14 +120,33 @@ Racing-game loops need steady engine speeds from idle to the redline. None of th
 
 ## Birds, insects and leaves (4.3)
 
-`FOsdsNatureSynth` (`Source/OSDS/Private/Audio/OsdsNatureSynth.cpp`) makes the countryside by code, with no recordings: up to 12 callers sit at points beside the road and the car drives past them.
+`FOsdsNatureSynth` (`Source/OSDS/Private/Audio/OsdsNatureSynth.cpp`) makes the countryside by code: up to 12 callers sit at points beside the road and the car drives past them.
 
 - **Who calls.** Northern cardinal, American robin, red-winged blackbird and mourning dove by day; fall field cricket, snowy tree cricket and common true katydid on warm nights; spring peepers near fresh water in spring. A light wind in the leaves follows the weather's wind.
 - **When.** Birds peak round sunrise, few call at midday, fewer in winter and rain, none at night. Crickets stop in the cold; the snowy tree cricket's chirps follow Dolbear's law.
 - **Where.** The tile's buildings, climate, water and season decide: full in the country, a little softer in suburbs, faint in dense city blocks. With no tile or sky it is silent.
 - **The car covers it.** 45 dB down at 100 km/h and more with engine speed (estimates); the cabin takes away treble and level: by the filter's numbers 9-11 dB from most callers, 14 from the katydid and 17 from the field cricket. They are best heard when stopped, from an outside view.
 - Pitches come from published facts, named with their sources at the top of the `.cpp`; the rest is marked as an estimate.
-- `osds.Audio.Nature 0` turns it off. The World volume covers it.
+- `osds.Audio.Nature 0` turns it off, with the recordings below. The World volume covers both.
+
+### Recordings (4.4)
+
+`FOsdsNaturePlayer` (`OsdsNatureRecordings.cpp`) adds 40 National Park Service recordings from `data/sound/nature/`. `rules.json` there says where, when, how loud and how far; `manifest.json` says where each file comes from and how we changed it.
+
+- **Beds** (wind, rain, dawn chorus in the West, chorus frogs) lie all round the ear. At most three play, more only while they fade over.
+- **Calls** sit at points beside the road, at most eight at once. Surf and streams sit at the nearest drawn shore or bank. A stream is heard when it is narrow and falls; a sea canal has no surf (estimates).
+- **Thunder** comes only when the live weather reports it.
+- **No doubling:** where a recorded robin, blackbird, cricket or wind plays, the code-made one does that much less (`synth.share`).
+- **The car covers them** as above; rain and thunder lose half as many decibels.
+- The files load once on a worker thread, about 21 MB in memory.
+
+| Setting | What it does |
+| --- | --- |
+| `osds.Audio.NatureRecordings` | `1` on, `0` only the code-made sounds, `2` rare calls 20 times as often, for listening |
+| `osds.Audio.NatureRecordingsDb` | Decibels added to all recordings, -40 to 12 |
+| `OSDS.Env.Weather 1 5 1 90 4 10 1` | Rain with thunder, to test |
+
+Still open: nobody has listened to the files, and the licence text of the two National Park Service pages is not saved.
 
 ## Tests
 
@@ -143,6 +162,7 @@ Run them with `scripts\check.ps1 -Filter OSDS.Audio`.
 | `OSDS.Audio.V6` | The firing frequency is rpm ÷ 20. Order 1.5 is present with alternating banks and absent with equal ones. |
 | `OSDS.Audio.CarVoices` | **The spectrogram check for every car** (its voice file, else its CarPresentation entry). The same level in 512-sample blocks as in one block (no buffer kept from the last block). At 1500, 3000 and 4500 rpm, the firing line (rpm × events ÷ 120) stands 6 dB over the other half orders. Each step is louder than the one below. Throttle on is louder than off. Where `data/sound/reference/<car>.json` exists, the order levels are compared with the recording's (median error under its tolerance). |
 | `OSDS.Audio.Nature.Spectrum`, `.Rules`, `.Masking` | Each caller stays in its band and is no steady tone; nothing clips; no birds at night, no crickets at 0 °C, the city quieter than the country; at 100 km/h at least 20 dB under the road noise in the cabin. |
+| `OSDS.Audio.Nature.Recordings` | The rules give the levels of the 11 worked places in `rules.json`; at most three beds and eight calls; no clipping; silent at 160 km/h, without data and when switched off; a robin is not doubled. |
 | `OSDS.Audio.Nature.Wav` (editor) | It writes 20 s of dawn in the country, midday in a suburb and a summer night, heard outside, to `Saved/Audio/nature-*.wav`, and dawn and the summer night again from the driver's seat (`-seat`, without the engine's own sound). |
 | `OSDS.Audio.CarSweeps` (editor) | It writes every car's pull, lift and limiter, inside and outside, to `Saved/Audio/<car>-<view>.wav`. This is the A/B material. |
 

@@ -92,6 +92,10 @@ public:
 	bool HasInstallWork() const { return PendingSteps.Num() > (bStepWaits ? 1 : 0); }
 	/** Adds a step after the ones queued now. It returns false while it waits for something: it is run again later. */
 	void AddInstallStep(TFunction<bool()> Step);
+	/** The tile's times so far (OsdsTileTimes.h); the tile adds its install. Called just before Install. */
+	void KeepTimes(const FOsdsTileTimes& InTimes);
+	/** True once, when the last step has run and the collision is ready: the whole times. Asked every frame. */
+	bool TakeTimes(FOsdsTileTimes& Out);
 
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
@@ -154,11 +158,28 @@ public:
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMeshComponent> ThinMesh;
 
+	/** Its lakes, rivers and sea when they are see-through (OsdsRealWater), or null: apart, so the engine's water passes run only in view of it. */
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> WaterMesh;
+	/** The material of WaterMesh, or null. */
+	UMaterialInstanceDynamic* GetRealWater() const;
+
 	/** The tile's palms, one instanced component per shared palm mesh. */
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> PalmComponents;
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> PropComponents;
+
+	/** The cows or dogs of one model on this tile, in PropComponents too. AOsdsLife moves them. */
+	struct FHerd
+	{
+		int32 Entry = INDEX_NONE;
+		TWeakObjectPtr<UInstancedStaticMeshComponent> Body, Shadow; // Shadow: throws the near shadow, or null
+		TArray<FPrimitiveInstanceId> BodyIds, ShadowIds;
+		TArray<FTransform> Places;   // as they were put down
+		TArray<int32> Spots;         // FOsdsTileBuild::Animals
+	};
+	TArray<FHerd> Herds;
 
 	/** The tile's parked cars (attached, so they move with the floating origin). */
 	/** The named places' lettering (FOsdsTileBuild::Signs). */
@@ -197,6 +218,10 @@ private:
 	TArray<TFunction<void()>> PendingSteps;
 	/** The last step run must run again (its models are still loading); it is the last in PendingSteps then. */
 	bool bStepWaits = false;
+	/** The times for the tile's log line, and how far they are: none kept, its steps still run, only the collision is waited for, told. */
+	FOsdsTileTimes Times;
+	enum class ETimes : uint8 { None, Installing, Collision, Told };
+	ETimes TimesAt = ETimes::None;
 	/** Mesh sections that get collision once they are all in. */
 	TArray<int32> CollisionSections;
 

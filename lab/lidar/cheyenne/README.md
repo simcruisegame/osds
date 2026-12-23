@@ -1,5 +1,7 @@
 # Cheyenne Capitol survey
 
+The pictures, raw files and scripts of this study that nothing uses any more are not in the repository now. They are [at the tag v4.3.0](https://github.com/simcruisegame/osds/tree/v4.3.0/lab/lidar/cheyenne).
+
 An exact OpenStreetMap footprint match enables a measured 3D roof in tile 13686,24537. The former mapped extrusion was 5 m high. The new model separates the ordinary roof, drum, gilded dome, lantern and finial. This is one prepared landmark. Other tiles retain their existing coverage.
 
 ## Geometry

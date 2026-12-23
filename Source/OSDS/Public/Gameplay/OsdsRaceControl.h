@@ -252,6 +252,9 @@ public:
 	const TArray<int32>& GetFrozenOrder() const { return FrozenOrder; }
 	/** A car in the line that must drop back to its slot (it is ahead of a car that should be ahead of it). */
 	bool ShouldDropBack(int32 Car) const { return DropBack.Contains(Car); }
+	/** The same, for the cars of its own lane only. Two by two the other lane goes by beside it: with the choose rule every
+	 *  second car was told to drop back at each restart, across the lane of the car it let by. */
+	bool ShouldDropBackInLane(int32 Car) const { return DropBackInLane.Contains(Car); }
 
 	/** The flag a car sees now (the most important one), for the HUD. */
 	EOsdsFlag FlagFor(int32 Car) const;
@@ -267,6 +270,8 @@ public:
 	double PenaltyFor(int32 Car) const { const double* P = Added.Find(Car); return P ? *P : 0.0; }
 	/** The last stage's top ten (car indices), for the board. */
 	const TArray<int32>& GetStageTop() const { return StageTop; }
+	/** Why the race is slowed and when it goes on, in plain words: "#7 has stopped. Green flag in about 2 laps." Empty under green. */
+	FString GetNeutralText() const;
 
 	/** The time a black flag penalty adds with no pit lane (FIA B1.9.7 d's sums where the series has them). */
 	double PenaltyTimeS(EOsdsPenalty P) const;
@@ -328,6 +333,8 @@ private:
 	int32 CalledAtLaps = 0;
 	double CalledAtS = 0.0, StepAtS = 0.0, HeldAtS = 0.0;
 	int32 CauseCar = INDEX_NONE;
+	/** What brought it out, in words ("#7 has stopped"). */
+	FString NeutralWhy;
 	/** Cars still parked off the track when their VSC reached its time limit or the race went green again: race control has
 	 *  seen them there and let the race go on (estimate), so they call nothing more, only a local yellow, until they move on. */
 	TSet<int32> SeenParked;
@@ -352,7 +359,7 @@ private:
 	TArray<FOsdsRcSlot> Lineup;
 	int32 LineAbreast = 1;
 	bool bLineChoose = false;
-	TSet<int32> DropBack;
+	TSet<int32> DropBack, DropBackInLane;
 	/** The start or last restart's order, for passes before a car's restart line. */
 	TArray<int32> RestartOrder;
 

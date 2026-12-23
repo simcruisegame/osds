@@ -40,6 +40,8 @@ namespace OsdsGroundLots
 	OSDS_API FPlace MakePlace(const FOsdsTileData& Data, double TileSizeM);
 	/** Photo: Size x Size, or twice that; empty: the mapped lots alone. Lot: Size x Size, 0 or 1. Returns its share of the tile. Pure. */
 	OSDS_API double Find(const TArray<FColor>& Photo, int32 PhotoSize, const FPlace& Place, TArray<uint8>& OutLot);
+	/** Where the photograph shows leaves or grass, Size x Size, 0 or 1; empty without a sharp photograph. Pure. */
+	OSDS_API void Greens(const TArray<FColor>& Photo, int32 PhotoSize, TArray<uint8>& OutGreen);
 	/** Into the ground mask; mapped lawns, sidewalks and water stay, mapped parking wins over a lawn. Pure. */
 	OSDS_API void Paint(const TArray<uint8>& Lot, const FPlace& Place, TArray<FColor>& Mask);
 	/** The lots of a painted ground mask. */

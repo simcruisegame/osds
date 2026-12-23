@@ -110,6 +110,7 @@ namespace
 OSDS_CARD_TEST(nb2001)
 OSDS_CARD_TEST(mustang65)
 OSDS_CARD_TEST(meridian_z)
+OSDS_CARD_TEST(carboncoupe)
 
 #undef OSDS_CARD_TEST
 

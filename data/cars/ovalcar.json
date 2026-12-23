@@ -6,7 +6,7 @@
  "body": "open-wheel",
  "seats": 1,
  "drivable": true,
- "picker_order": 7,
+ "picker_order": 8,
  "mass_kg": 855,
  "front_weight": 0.43,
  "cg_height_m": 0.28,
@@ -95,6 +95,14 @@
  "tmeasy_peak_slip_y2_ratio": 1.2,
  "tmeasy_stiffness_y": 72,
  "tyre_best_temp_c": 100,
+ "launch_foot": true,
+ "tire_width_by_axle_m": [0.254, 0.368],
+ "drag_height_m": 0.5,
+ "side_area_m2": 2.5,
+ "side_centre_x_m": -0.4,
+ "race_roll_centre_m": [0.02, 0.05],
+ "race_anti_dive": [0.25, 0.15],
+ "race_anti_squat": [0, 0.2],
  "drag_area_m2": 1.1,
  "downforce_area_m2": [
   1.85,
@@ -232,6 +240,10 @@
  "aero_stall_loss": 0.25,
  "tyre_vertical_stiffness_n_m": 280000,
  "sources": {
+  "body_air": "(4.4) drag_height_m 0.5: where the drag pulls; the front, cabin and wing or spoiler of this shape put it above the centre of mass (estimate, no wind tunnel figure found). side_area_m2 2.5 and side_centre_x_m -0.4: a passenger car's side force grows about 0.04 per degree of slip angle on about 2.1 m2 of front area, 4.8 m2 per rad with the drag's own part of it (Hucho, Aerodynamics of Road Vehicles; estimate for this car), and a race car's rear wing end plates brings the push behind the centre of mass (estimate).",
+  "race_links": "(4.4) race_roll_centre_m, race_anti_dive and race_anti_squat: low roll centres and a small part of the pitch in the links, as race cars with double wishbones are set up (estimates; the terms and the method are Milliken and Milliken, Race Car Vehicle Dynamics, ch. 17). No measured geometry of this car class was found.",
+  "tyre_width_by_axle": "(4.4) tire_width_by_axle_m [0.254, 0.368]: the published 10 in and 14.5 in. Used on the road and in the heat sums; the picture still shows one width.",
+  "launch_foot": "(4.4) launch_foot: the car has no traction control and more power than grip to 60 mph; its driver feeds the throttle in. With a key or a full trigger the game does that part for him from a standstill to 65 mph (the limit speed is an estimate).",
   "tyre_vertical_stiffness": "Tyre vertical stiffness 280 kN/m (4.3), derived: Hankook's racing tyre technical guide lists a 320/710R18 slick's static radial deflection as about 4.8 mm at 150 kg and 11.9 mm at 350 kg, so (200 kg x 9.81) / 7.1 mm = 276 kN/m (secondary; the guide's pressure column is not clear, estimate). The game's default 200 kN/m is a road tyre (estimate).",
   "aero_ride_height": "Ride-height aero (4.3): underbody tunnels; static heights 0.04 / 0.07 m, n 0.3 / 0.25, stall under 0.01 m losing up to 25 % (all estimates; law's shape from Zhang, Toet and Zerihan, Applied Mechanics Reviews 59, 2006).",
   "carbon_cold": "Cold carbon (4.3): brake_cold_full_c 200, brake_cold_scale 0.6. Carbon-carbon discs and pads work from about 200 C to 1000 C (car audit 2026-12-20, from Autosport 'Explaining the magic of F1 brakes'); below that they bite weakly: 60 % of full torque at 20 C, rising to full at 200 C (estimate).",
@@ -247,11 +259,11 @@
   "engine": "2.2 L twin-turbo V6, 12,000 rpm limit, 550-700 hp by boost level (Wikipedia 'Dallara DW12' and 'IndyCar Series' engine notes; secondary). 650 hp, the road-course boost level, is used: the curve gives 485 kW at 11,500 rpm. Curve shape, peak torque (440 N m), idle and friction are estimates.",
   "gearing": "Six-speed paddle-shift sequential transaxle (published). All ratios and the final drive are estimates set for about 200 mph in sixth at the limit; teams changed them for each track. 'dct' stands for the paddle shift with no lift.",
   "aero": "Estimates in road-course trim: downforce areas [1.85, 2.8] m2 give about 5,000 lb at 200 mph, the order of size the series has quoted for this car; CdA 1.1 m2 gives about 195 mph on 650 hp.",
-  "tyres": "Published sizes are about 10 in wide, 26 in tall fronts and 14.5 in wide, 27.5 in tall rears on 15 in wheels (secondary). The game has one tyre width per car, so 0.36 m is the rear-weighted mean.",
+  "tyres": "Published sizes are about 10 in wide, 26 in tall fronts and 14.5 in wide, 27.5 in tall rears on 15 in wheels (secondary). The road and heat sums use both (4.4); tire_width_m 0.36 is the rear-weighted mean, for the picture.",
   "calibration": "No instrumented magazine test was found. The three targets are estimates: 0-60 mph 3.0 s limited by grip, 70-0 mph 95 ft, 1.6 g on a low-speed skidpad (downforce adds much more at speed).",
   "estimates": "Weight split, CG height, inertia, wheel rates, bars, dampers, tyre grip numbers, brake torques, clutch, differential, alignment, steering, shift points, driver eye.",
   "research": "lab/cars/race-cars-research.md"
  },
- "calibration_open": "Every target is an estimate until a measured test is found. Gear ratios, downforce, drag and tyre grip are estimates. The real car has different front and rear tyre widths; the game uses one width. Speedway trim (less wing, less boost, about 235 mph) is not modelled. The 0-60 mph target of 2.6 s is an estimate inside the 2.5 to 3.0 s range quoted for these cars. Bench note (2026-12-13): the targets are estimates set at what the model gives from the sourced inputs (2.55 s, 97.3 ft, 1.63 g).",
+ "calibration_open": "Every target is an estimate until a measured test is found. Gear ratios, downforce, drag and tyre grip are estimates. Speedway trim (less wing, less boost, about 235 mph) is not modelled. The 0-60 mph target of 2.6 s is an estimate inside the 2.5 to 3.0 s range quoted for these cars. Bench note (2026-12-13): the targets are estimates set at what the model gives from the sourced inputs (2.55 s, 97.3 ft, 1.63 g).",
  "aspiration": "turbo"
 }

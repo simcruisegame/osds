@@ -41,8 +41,8 @@ namespace OsdsPaveRegion
 		double BlendCm = 200.0;
 		/** The most the join may change a yielding piece's grade (a slope, not percent); over it the region fails. */
 		double MaxBend = 0.12;
-		/** Give up after this long (ms); 0: no limit. */
-		double LimitMs = 300.0;
+		/** Give up after this much work (faces and edges looked at, terms solved: counted, so every PC gives the same answer); 0: no limit. */
+		int64 LimitWork = 0;
 	};
 
 	struct FOut
@@ -65,6 +65,8 @@ namespace OsdsPaveRegion
 		/** The largest height change of any vertex (cm), and the solve's iterations. */
 		double MaxMoveCm = 0.0;
 		int32 Iterations = 0;
+		/** The work it took, in FIn::LimitWork's units. */
+		int64 Work = 0;
 		/** The largest change of grade the join put on a yielding piece (a slope). The owner's is always none. */
 		double WorstBend = 0.0;
 		/** Why it failed; null when it did not. */

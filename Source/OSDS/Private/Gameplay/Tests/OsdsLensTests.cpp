@@ -30,4 +30,18 @@ bool FOsdsLensTrueFovTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// Film stands beside a mountain road stood inside the hill (Big Sur, the Blue Ridge, 2026-12-22): the bank was more than
+// the probe's 2 m above the camera.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsCameraGroundTest, "OSDS.Gameplay.Camera.OnTheLand",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+bool FOsdsCameraGroundTest::RunTest(const FString& Parameters)
+{
+	const double Bank = 900.0, Road = 0.0, Low = -500.0, Mountain = 6000.0;
+	TestEqual(TEXT("a 9 m bank: on top of it"), OsdsCameraGround::EyeZ(75.0, &Bank, 0.0, &Road, 25.0), 925.0, 1e-9);
+	TestEqual(TEXT("over falling ground: where it was"), OsdsCameraGround::EyeZ(75.0, &Low, 0.0, &Road, 25.0), 75.0, 1e-9);
+	TestEqual(TEXT("in a tunnel: with the car"), OsdsCameraGround::EyeZ(75.0, &Mountain, 0.0, &Mountain, 25.0), 75.0, 1e-9);
+	TestEqual(TEXT("no tile there: where it was"), OsdsCameraGround::EyeZ(75.0, nullptr, 0.0, &Road, 25.0), 75.0, 1e-9);
+	return true;
+}
+
 #endif

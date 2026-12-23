@@ -1,5 +1,7 @@
 # USDA low-vegetation observation preview
 
+The pictures, raw files and scripts of this study that nothing uses any more are not in the repository now. They are [at the tag v4.3.0](https://github.com/simcruisegame/osds/tree/v4.3.0/lab/holdout).
+
 > Former name: this study was written when OSDS was called "Sunday Driver"; the app, paths and commands it mentions under that name are now OSDS.
 
 The map’s **USDA ground cover** button remembers the player’s choice. The command-line option `--spectral-ground` also enables a late surface-material update for the currently occupied streamed tile. Driving, terrain collision, mapped roads and canopy placement work independently of this preview. The ordinary game starts with the feature disabled.

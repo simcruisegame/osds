@@ -1,5 +1,7 @@
 # Rangeland ground and vegetation
 
+The pictures, raw files and scripts of this study that nothing uses any more are not in the repository now. They are [at the tag v4.3.0](https://github.com/simcruisegame/osds/tree/v4.3.0/lab/rangelands).
+
 Two annual surveys describe the vegetation in each western driving district. The USDA Rangeland Analysis Platform supplies masked shrub cover. USGS RCMAP supplies mean height in centimetres for the shrub-covered portion of the ground. These are coarse modeled area statistics. The runtime combines them with finer aerial contrast to place a population of 3D shrubs near the car. Individual stems, ages and species are inferred. Both surveys are from 2025. The helper can return an empty layer where either survey lacks support.
 
 The worker first requests one RAP z12 tile. Where the tile has enough cover, it requests one bounded height GeoTIFF and registers its actual projected bounds to the RAP grid. A district spans several kilometres. Returning to the same fresh district reads the cooked local PNG. The Arizona test used 40,484 and 524,702 bytes, then zero external reads on return. This count applies to the two vegetation products. Roads, aerial photographs and other existing services have separate caches and budgets. The local texture and procedural plant mesh use no external service.

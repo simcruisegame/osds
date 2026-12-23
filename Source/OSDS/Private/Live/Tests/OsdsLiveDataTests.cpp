@@ -80,6 +80,8 @@ bool FOsdsLiveFuseTest::RunTest(const FString&)
 	TestTrue(TEXT("air parses"), FOsdsLiveData::ParseAir(Air, A, Error));
 
 	const FOsdsWeatherConditions ModelOnly = FOsdsLiveData::Fuse(&W, nullptr, &A, FOsdsWeatherConditions());
+	TestTrue(TEXT("the humidity reaches the haze"), W.HumidityPct > 0.0f && ModelOnly.HumidityPct == W.HumidityPct);
+	TestTrue(TEXT("no weather: humidity stays unknown"), FOsdsWeatherConditions().HumidityPct < 0.0f);
 	TestNearlyEqual(TEXT("model cloud"), ModelOnly.CloudCover, 0.53f, 1.0e-4f);
 	TestTrue(TEXT("the model's 22.8 km clear-air cap is not haze"), ModelOnly.VisibilityM >= 40000.0f);
 	TestFalse(TEXT("no rain"), ModelOnly.bRaining);

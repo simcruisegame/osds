@@ -31,6 +31,8 @@
 #include "Live/OsdsSavedPlaces.h"
 #include "Async/Async.h"
 #include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
+#include "HAL/IConsoleManager.h"
 #include "Vehicle/OsdsCarPicker.h"
 #include "Misc/Parse.h"
 #include "OsdsGameInstance.h"
@@ -41,6 +43,7 @@
 #include "Misc/App.h"
 #include "Presentation/OsdsCarAssets.h"
 #include "Presentation/OsdsCarMirror.h"
+#include "Presentation/OsdsGlassRain.h"
 #include "Presentation/OsdsCarClock.h"
 #include "Presentation/OsdsCarMaterialLibrary.h"
 #include "Presentation/OsdsCarTextures.h"
@@ -48,7 +51,10 @@
 #include "World/OsdsWorldTile.h"
 #include "World/OsdsBridges.h"
 #include "World/OsdsGuardRails.h"
+#include "World/OsdsLife.h"
+#include "World/OsdsPeople.h"
 #include "World/OsdsHitch.h"
+#include "World/OsdsMemoryLine.h"
 #include "World/OsdsRegionalTerrain.h"
 #include "World/OsdsSignals.h"
 #include "World/OsdsStartPick.h"
@@ -109,6 +115,11 @@ namespace
 		return bConfigDefault && !GIsAutomationTesting;
 	}
 }
+
+static TAutoConsoleVariable<int32> CVarStartReport(TEXT("osds.Start.Report"), 1,
+	TEXT("1: when the loading screen goes and when a drive ends, the log says what the start waited for and the longest freeze of each phase with its cause; 0: not."));
+static TAutoConsoleVariable<int32> CVarHonestBar(TEXT("osds.Start.HonestBar"), 1,
+	TEXT("1: the loading bar counts only what the car waits for (its tiles, the car models); 0: every tile that stands, as in 4.3."));
 
 /** One search for the start place: what it reads, then what it found (read only once bDone). */
 struct AOsdsGameMode::FStartSearch
@@ -359,6 +370,7 @@ void AOsdsGameMode::BeginWorldDrive()
 		if (AOsdsRegionalTerrain* Land = World->SpawnActor<AOsdsRegionalTerrain>(AOsdsRegionalTerrain::StaticClass(), FTransform::Identity, Params))
 		{
 			Land->Streamer = Streamer;
+			StartLand = Land;
 			Land->AddTickPrerequisiteActor(Streamer.Get());
 		}
 	}
@@ -370,6 +382,7 @@ void AOsdsGameMode::BeginWorldDrive()
 		if (AOsdsTrees* Trees = World->SpawnActor<AOsdsTrees>(AOsdsTrees::StaticClass(), FTransform::Identity, Params))
 		{
 			Trees->Streamer = Streamer;
+			StartTrees = Trees;
 		}
 	}
 	// Grass blades round the camera, the kind each place grows (OsdsGrass; drawn runs only).
@@ -380,6 +393,27 @@ void AOsdsGameMode::BeginWorldDrive()
 		if (AOsdsGrassField* Grass = World->SpawnActor<AOsdsGrassField>(AOsdsGrassField::StaticClass(), FTransform::Identity, Params))
 		{
 			Grass->Streamer = Streamer;
+		}
+	}
+	// The minds of people and animals (osds.Life.Brain); people tick after it.
+	AOsdsLife* Life = nullptr;
+	if (FApp::CanEverRender())
+	{
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		Life = World->SpawnActor<AOsdsLife>(AOsdsLife::StaticClass(), FTransform::Identity, Params);
+		if (Life) Life->Streamer = Streamer;
+	}
+	// People on busy sidewalks and at race tracks (drawn runs only).
+	if (FApp::CanEverRender() && !FParse::Param(Cmd, TEXT("OsdsNoPeople")))
+	{
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		if (AOsdsPeople* People = World->SpawnActor<AOsdsPeople>(AOsdsPeople::StaticClass(), FTransform::Identity, Params))
+		{
+			People->Streamer = Streamer;
+			People->Life = Life;
+			if (Life) People->AddTickPrerequisiteActor(Life);
 		}
 	}
 	// Guard rails where the ground falls away beside the road (AASHTO warrant).
@@ -473,9 +507,11 @@ void AOsdsGameMode::BeginTravel(const FOsdsPlace& Place, bool bRestartWorld)
 	{
 		return;
 	}
+	OsdsMemory::Ended(GetWorld()); // while the old drive's world still stands; nothing without a drive
 	CurrentPlace = Place;
 	StartRoadName = Place.Street;
 	bCarPlaced = false;
+	bWaitsForPhotos = false;
 	Settle.Cancel();
 	StartSearch.Reset(); // a search under way ends on its own copy of the old tiles
 	bHasDriveStart = false;
@@ -491,6 +527,15 @@ void AOsdsGameMode::BeginTravel(const FOsdsPlace& Place, bool bRestartWorld)
 	WaitStartedSeconds = FPlatformTime::Seconds();
 	LastMessageSeconds = -100.0;
 	bStartCarBuilt = false;
+	PrebuiltAtStart = PrebuiltModels;
+	StartWait.Begin(WaitStartedSeconds);
+	// A place that failed and the next one it tries are one wait for the player: only a drive ends a ledger.
+	if (OsdsHitch::GetPhase() != OsdsHitch::EPhase::Loading)
+	{
+		if (OsdsHitch::GetPhase() == OsdsHitch::EPhase::Driving) ReportStart(TEXT("the drive ended"));
+		OsdsHitch::Ledger().Reset();
+	}
+	OsdsHitch::SetPhase(OsdsHitch::EPhase::Loading);
 	// The car's model and the traffic models start on worker threads now (glTF and rig, most of a
 	// heavy model's time: the Miata's took 27.7 s on the game thread at Welch); the meshes are built
 	// on the game thread later, while the start tiles load.
@@ -677,17 +722,88 @@ void AOsdsGameMode::RestartPlayer(AController* NewPlayer)
 	}
 }
 
+FOsdsStartParts AOsdsGameMode::CountStartParts() const
+{
+	FOsdsStartParts Parts;
+	if (const AOsdsWorldStreamer* Stream = Streamer.Get()) Stream->CountStartTiles(StartCm, 1, Parts.Tiles, Parts.TilesTotal);
+	Parts.ModelsTotal = 1 + FMath::Max(OsdsParkedCars::AllCarIds().Num() - PrebuiltAtStart, 0);
+	Parts.Models = FMath::Min((bStartCarBuilt ? 1 : 0) + FMath::Max(PrebuiltModels - PrebuiltAtStart, 0), Parts.ModelsTotal);
+	return Parts;
+}
+
+OsdsLoadingSteps::FSteps AOsdsGameMode::CountStartSteps() const
+{
+	OsdsStartProgress::FCount Tiles;
+	if (const AOsdsWorldStreamer* Stream = Streamer.Get()) Tiles = Stream->CountStartStages(StartCm, GetStartRadius());
+	OsdsLoadingSteps::FCarParts Car;
+	if (!bSportJet)
+	{
+		const FOsdsStartParts Parts = CountStartParts();
+		Car.Models = Parts.Models;
+		Car.ModelsTotal = Parts.ModelsTotal;
+		Car.bPictures = bStartCarBuilt && StartPictures.IsEmpty() && OsdsParkedCars::ArePicturesReady();
+	}
+	Car.bPlaced = bCarPlaced;
+	return OsdsLoadingSteps::From(Tiles, bSportJet || !StartTrees.IsValid() ? -1 : StartTrees->AreModelsBuilt() ? 1 : 0, Car);
+}
+
+void AOsdsGameMode::ReportStart(const TCHAR* When) const
+{
+	if (CVarStartReport.GetValueOnGameThread() == 0) return;
+	const OsdsHitch::FLedger& Ledger = OsdsHitch::Ledger();
+	const AOsdsRegionalTerrain* Land = StartLand.Get();
+	const bool bLandIn = Land && Land->GetShownRegion().X >= 0;
+	UE_LOG(LogOsdsDrive, Display, TEXT("START REPORT (%s) %s: ready after %s; the land far away is %s"), When, *CurrentPlace.Title, *StartWait.Text(),
+		bLandIn ? TEXT("there") : TEXT("NOT there yet"));
+	for (const FString& Line : Ledger.Lines()) UE_LOG(LogOsdsDrive, Display, TEXT("START REPORT   %s"), *Line);
+	if (const FString Text = OsdsHitch::FreezesText(); !Text.IsEmpty()) UE_LOG(LogOsdsDrive, Display, TEXT("START REPORT   %s"), *Text);
+	FString File;
+	if (!FParse::Value(FCommandLine::Get(), TEXT("OsdsFreezeReport="), File) || File.IsEmpty()) return;
+	double AloneS = 0.0;
+	const FOsdsStartWait::EGate Slowest = StartWait.Last(AloneS);
+	int32 NoCause = 0;
+	const FString Freezes = OsdsHitch::FreezesJson(NoCause);
+	const FString Json = FString::Printf(
+		TEXT("{\n  \"when\": \"%s\", \"place\": \"%s\", \"car\": \"%s\",\n  \"ready_s\": %s,\n  \"last\": \"%s\", \"last_alone_s\": %.2f, \"land_there\": %s,\n  \"phases\": %s,\n  \"freezes_without_cause\": %d, \"freezes\": %s\n}\n"),
+		When, *OsdsHitch::JsonText(CurrentPlace.Title), *OsdsHitch::JsonText(CarId), *StartWait.Json(),
+		Slowest == FOsdsStartWait::EGate::Count ? TEXT("") : FOsdsStartWait::Name(Slowest), AloneS, bLandIn ? TEXT("true") : TEXT("false"), *Ledger.Json(), NoCause, *Freezes);
+	FFileHelper::SaveStringToFile(Json, *File, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+}
+
+void AOsdsGameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (bWorldDrive)
+	{
+		OsdsMemory::Ended(GetWorld());
+		OsdsHitch::SaveFreezes(); // here and now: a worker may be stopped while the game closes
+	}
+	if (bWorldDrive && OsdsHitch::GetPhase() != OsdsHitch::EPhase::Off) ReportStart(TEXT("the game closed"));
+	OsdsHitch::SetPhase(OsdsHitch::EPhase::Off);
+	Super::EndPlay(EndPlayReason);
+}
+
 AOsdsGameMode::FLoading AOsdsGameMode::GetLoading() const
 {
 	FLoading L;
+	L.Steps = CountStartSteps();
+	L.bJet = bSportJet;
+	L.RoadHuntStep = bCarPlaced ? 0 : RoadHuntStep;
 	if (IsSettling())
 	{
 		L.Fraction = 1.f;
+		if (CVarHonestBar.GetValueOnGameThread() != 0) L.Parts = CountStartParts();
 		return L;
 	}
 	FOsdsNeuralDetail& Neural = FOsdsNeuralDetail::Get();
 	const int32 Tiles = Streamer.IsValid() ? Streamer->NumTiles() : 0, Missing = Streamer.IsValid() ? Streamer->NumHeldMissing() : 0;
-	const float Roads = FMath::Clamp(static_cast<float>(Tiles) / FMath::Max(9, Tiles + Missing), 0.f, 1.f);
+	float Roads = FMath::Clamp(static_cast<float>(Tiles) / FMath::Max(9, Tiles + Missing), 0.f, 1.f);
+	if (CVarHonestBar.GetValueOnGameThread() != 0)
+	{
+		// Every tile that stood counted before, those further out too: the bar was full and its total grew while the start
+		// still waited for a tile beside the car (the Miami causeway, about 42 s; "63 of 70, then 71 of 77").
+		L.Parts = CountStartParts();
+		Roads = L.Parts.Fraction();
+	}
 	if (!Neural.HasGpu())
 	{
 		L.Fraction = Roads;
@@ -696,7 +812,8 @@ AOsdsGameMode::FLoading AOsdsGameMode::GetLoading() const
 	const int32 Waiting = Neural.NumWaiting() + OsdsGroundUpscale::NumWaiting();
 	L.Photos = PhotosBefore == INDEX_NONE ? 0 : FMath::Max(0, Neural.NumDone() + OsdsGroundUpscale::NumDone() - PhotosBefore);
 	L.PhotosTotal = L.Photos + Waiting;
-	L.bCanDrive = SharpenSinceSeconds > 0.0;
+	// The gate itself says it: after a sharpening at the place before this one the screen said "drive now" while the roads were still to come.
+	L.bCanDrive = OsdsPhotoWait::OffersDrive(CVarHonestBar.GetValueOnGameThread() != 0, bWaitsForPhotos, SharpenSinceSeconds > 0.0);
 	const float Sharp = L.PhotosTotal > 0 ? static_cast<float>(L.Photos) / L.PhotosTotal : 0.f;
 	L.Fraction = L.bCanDrive ? 0.5f + 0.5f * Sharp : 0.5f * Roads;
 	if (L.bCanDrive)
@@ -719,9 +836,14 @@ void AOsdsGameMode::UpdateLoadingMessage()
 	{
 		if (AOsdsPlayerController* Player = Cast<AOsdsPlayerController>(Weak.Get()))
 		{
-			const int32 Tiles = Streamer.IsValid() ? Streamer->NumTiles() : 0;
+			int32 Tiles = Streamer.IsValid() ? Streamer->NumTiles() : 0;
 			const int32 Missing = Streamer.IsValid() ? Streamer->NumHeldMissing() : 0;
-			const int32 Total = FMath::Max(9, Tiles + Missing);
+			int32 Total = FMath::Max(9, Tiles + Missing);
+			if (const FOsdsStartParts Parts = CountStartParts(); CVarHonestBar.GetValueOnGameThread() != 0 && Parts.TilesTotal > 0)
+			{
+				Tiles = Parts.Tiles;
+				Total = Parts.TilesTotal;
+			}
 			Player->ShowMessage(FString::Printf(TEXT("Building %s · %d of %d tiles"),
 				Streamer.IsValid() ? *Streamer->GetTitle() : TEXT("the place"), FMath::Min(Tiles, Total), Total), 2.5f);
 		}
@@ -761,6 +883,7 @@ bool AOsdsGameMode::LaunchStartSearch(const AOsdsWorldStreamer& Stream, double N
 
 bool AOsdsGameMode::TryPlacePendingPlayers()
 {
+	bWaitsForPhotos = false; // the gate below says it again on every frame that it holds
 	PendingPlayers.RemoveAll([](const TWeakObjectPtr<AController>& Weak) { return !Weak.IsValid(); });
 	if (PendingPlayers.IsEmpty())
 	{
@@ -797,8 +920,10 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 		{
 			// Every material a car can need, now and not at the first car that needs it: in the editor build making one redraws
 			// the whole world (the first Model 3 in traffic made the mirror's and froze Daytona for 0.3 to 0.4 s, trace of 2026-12-21, #280).
+			OSDS_HITCH_SCOPE("car materials and pictures");
 			for (const EOsdsCarMaster Master : { EOsdsCarMaster::Opaque, EOsdsCarMaster::Masked, EOsdsCarMaster::Glass, EOsdsCarMaster::Ghost }) OsdsCarMaterials::GetMaster(Master);
 			OsdsCarMirror::Get();
+			OsdsGlassRain::GetMaterial();
 			OsdsCarClock::Get();
 			OsdsCarScreen::Get();
 			const TArray<FString> Models = OsdsParkedCars::AllCarIds();
@@ -806,6 +931,7 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 			// the game thread (the Miata: 29 s with the window not answering).
 			if (PrebuiltModels < Models.Num() && OsdsCarAssets::IsReadyToGet(Models[PrebuiltModels]))
 			{
+				OSDS_HITCH_SCOPE("traffic model");
 				const double ModelStart = FPlatformTime::Seconds();
 				FString ModelError;
 				OsdsCarAssets::Get(Models[PrebuiltModels], ModelError);
@@ -835,6 +961,7 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 			(OsdsCarAssets::IsReadyToGet(CarId) || FPlatformTime::Seconds() - WaitStartedSeconds > StartTimeoutSeconds))
 		{
 			bStartCarBuilt = true;
+			OSDS_HITCH_SCOPE("the car's meshes");
 			const double Before = FPlatformTime::Seconds();
 			FString Error;
 			const TSharedPtr<FOsdsBuiltCar> StartCar = CarId.IsEmpty() ? nullptr : OsdsCarAssets::Get(CarId, Error);
@@ -853,7 +980,19 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 		}
 		// A race track: its whole course, so no lap runs off the end of the built ground.
 		Stream->HoldTrack(StartRoadName == OsdsTracks::RacewayStreet ? OsdsTracks::Chosen() : FString());
-		const bool bReady = Stream->AreTilesReadyAround(StartCm, 1) && Stream->AreHeldTilesReady() && bModelsReady;
+		const bool bStartTiles = Stream->AreTilesReadyAround(StartCm, 1), bTrackTiles = Stream->AreHeldTilesReady();
+		const bool bTreeModels = !StartTrees.IsValid() || StartTrees->AreModelsBuilt();
+		const bool bReady = bStartTiles && bTrackTiles && bModelsReady && bTreeModels;
+		{
+			using EGate = FOsdsStartWait::EGate;
+			const double Now = FPlatformTime::Seconds();
+			StartWait.Step(EGate::Tiles, bStartTiles, Now);
+			if (Stream->NumHeld() > 0) StartWait.Step(EGate::Track, bTrackTiles, Now);
+			StartWait.Step(EGate::CarModel, bStartCarBuilt, Now);
+			StartWait.Step(EGate::TrafficModels, bStartCarBuilt && PrebuiltModels >= OsdsParkedCars::AllCarIds().Num(), Now);
+			StartWait.Step(EGate::Pictures, bStartCarBuilt && StartPictures.IsEmpty() && OsdsParkedCars::ArePicturesReady(), Now);
+			if (StartTrees.IsValid()) StartWait.Step(EGate::Trees, bTreeModels, Now);
+		}
 		const bool bTimedOut = Waited > StartTimeoutSeconds;
 		// Tiles that cannot load (offline, no helper, nothing there): the next place, else the
 		// bundled one (Drive.gd start_next). The bundled place itself loads from disk. A failed
@@ -885,11 +1024,13 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 				const APlayerController* Player = Cast<APlayerController>(Weak.Get());
 				bDriveNow |= Player && (Player->WasInputKeyJustPressed(EKeys::Enter) || Player->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Bottom));
 			}
-			if (!bDriveNow && Now - SharpenSinceSeconds < SharpenCapSeconds()) return false;
+			bWaitsForPhotos = OsdsPhotoWait::Holds(bReady, FOsdsNeuralDetail::Get().NumWaiting() + OsdsGroundUpscale::NumWaiting(), Now - SharpenSinceSeconds, SharpenCapSeconds(), bDriveNow);
+			if (bWaitsForPhotos) return false;
 			UE_LOG(LogOsdsDrive, Display, TEXT("Driving with %d photographs still to sharpen (%s)"), FOsdsNeuralDetail::Get().NumWaiting() + OsdsGroundUpscale::NumWaiting(), bDriveNow ? TEXT("the player chose to") : TEXT("time is up"));
 		}
 		if (SharpenSinceSeconds > 0.0)
 		{
+			StartWait.Step(FOsdsStartWait::EGate::Sharpening, true, FPlatformTime::Seconds());
 			UE_LOG(LogOsdsDrive, Display, TEXT("The ground photographs were sharpened before the drive in %.1f s (%d done)"), FPlatformTime::Seconds() - SharpenSinceSeconds, FOsdsNeuralDetail::Get().NumDone() + OsdsGroundUpscale::NumDone() - PhotosBefore);
 		}
 		if (!bReady)
@@ -922,6 +1063,7 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 		{
 			Search = StartSearch;
 			StartSearch.Reset();
+			StartWait.Step(FOsdsStartWait::EGate::Search, true, FPlatformTime::Seconds());
 			for (TArray<FOsdsStartPose>* List : { &Search->Named, &Search->Any })
 			{
 				for (FOsdsStartPose& Pose : *List)
@@ -1062,7 +1204,11 @@ bool AOsdsGameMode::TryPlacePendingPlayers()
 	}
 	PendingPlayers.Reset();
 	bCarPlaced = true;
-	if (bFirstPlacement) Settle.Begin();
+	if (bFirstPlacement)
+	{
+		Settle.Begin();
+		OsdsHitch::SetPhase(OsdsHitch::EPhase::Covered);
+	}
 	Stream->SetStartBoost(false);
 	StartChain.Reset();
 	bStartLaunch = false;
@@ -1138,6 +1284,9 @@ bool AOsdsGameMode::TryPlaceSportJet(AOsdsWorldStreamer& Stream)
 	PendingPlayers.Reset();
 	bCarPlaced = true;
 	Stream.SetStartBoost(false);
+	ReportStart(TEXT("the jet stands ready"));
+	OsdsHitch::SetPhase(OsdsHitch::EPhase::Driving);
+	OsdsMemory::Loaded(GetWorld());
 	UE_LOG(LogOsdsDrive, Display, TEXT("SPORT JET READY at Salina runway 17, ground %.2f m, heading %.2f"), GroundZ * 0.01, Heading.Yaw);
 	return true;
 }
@@ -1201,22 +1350,31 @@ void AOsdsGameMode::CoverFirstView()
 	// The sport jet has no loading screen; without a placed car the placement starts the wait itself.
 	if (!bWorldDrive || !bCarPlaced || bSportJet) return;
 	Settle.Begin();
+	OsdsHitch::SetPhase(OsdsHitch::EPhase::Covered);
 	UE_LOG(LogOsdsDrive, Display, TEXT("The start screen closed: the loading screen covers the first frames of the world"));
 }
 
 void AOsdsGameMode::Tick(float DeltaSeconds)
 {
+	OSDS_HITCH_SCOPE("tick: game mode");
 	Super::Tick(DeltaSeconds);
 	if (!bWorldDrive)
 	{
 		return;
 	}
+	const APlayerController* FirstPlayer = GetWorld()->GetFirstPlayerController();
+	const APawn* FirstPawn = FirstPlayer ? FirstPlayer->GetPawn() : nullptr;
+	OsdsHitch::SetDrive(FirstPawn ? FirstPawn->GetVelocity().Size() * 0.036 : 0.0, Streamer.IsValid() ? Streamer->NumTilesInFlight() : 0);
+	OsdsMemory::Tick(GetWorld());
 	const UGameViewportClient* Viewport = GetWorld()->GetGameViewport();
 	FOsdsNeuralDetail::Get().bFrameIsFree = !bCarPlaced || (Viewport && Viewport->bDisableWorldRendering);
 	if (Settle.Step(FPlatformTime::Seconds()))
 	{
 		UE_LOG(LogOsdsDrive, Display, TEXT("The loading screen went %.2f s after the car was placed or the start screen closed: %d frames, the longest %.0f ms, %s"),
 			Settle.WaitedS(), Settle.Frames, Settle.LongestMs, Settle.IsCalm() ? TEXT("then calm") : TEXT("still not calm (the cap)"));
+		ReportStart(TEXT("the loading screen went"));
+		OsdsHitch::SetPhase(OsdsHitch::EPhase::Driving);
+		OsdsMemory::Loaded(GetWorld());
 	}
 	if (!PendingPlayers.IsEmpty())
 	{

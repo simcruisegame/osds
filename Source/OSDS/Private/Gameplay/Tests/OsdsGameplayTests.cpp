@@ -107,7 +107,7 @@ bool FOsdsInputBindingsTest::RunTest(const FString& Parameters)
 		{TEXT("ToggleAtlas"), EKeys::Tab}, {TEXT("ToggleAtlas"), EKeys::Gamepad_Special_Right},
 		{TEXT("FindPlace"), EKeys::Slash},
 		{TEXT("Recover"), EKeys::R}, {TEXT("Recover"), EKeys::Gamepad_Special_Left},
-		{TEXT("ToggleSound"), EKeys::M}, {TEXT("ToggleLights"), EKeys::L}, {TEXT("CycleLens"), EKeys::F6},{TEXT("ToggleStats"), EKeys::F3}, {TEXT("TogglePhysics"), EKeys::P},
+		{TEXT("ToggleSound"), EKeys::M}, {TEXT("ToggleLights"), EKeys::L}, {TEXT("CycleWipers"), EKeys::B}, {TEXT("CycleLens"), EKeys::F6},{TEXT("ToggleStats"), EKeys::F3}, {TEXT("TogglePhysics"), EKeys::P},
 	};
 	for (const FExpect& E : Expected)
 	{

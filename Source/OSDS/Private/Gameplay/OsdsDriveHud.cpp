@@ -168,17 +168,12 @@ bool FOsdsDriveHud::IsCockpitView(const AOsdsHUD& Hud)
 
 FDateTime FOsdsDriveHud::LocalTime(const UWorld* World, double Lon)
 {
-	FDateTime Utc = FDateTime::UtcNow();
+	// One clock for the HUD, the menu, the dashboard and the traffic: the environment's.
 	if (const UOsdsEnvironmentSubsystem* Env = UOsdsEnvironmentSubsystem::Get(World))
 	{
-		if (const AOsdsEnvironment* Sky = Env->GetEnvironment()) Utc = Sky->GetUtcTime();
+		if (const AOsdsEnvironment* Sky = Env->GetEnvironment()) return Sky->GetLocalTime();
 	}
-	int32 Offset = FMath::RoundToInt(Lon / 15.0) * 3600;
-	if (const UOsdsLiveWorldSubsystem* Live = UOsdsLiveWorldSubsystem::Get(World))
-	{
-		if (Live->GetWeather().bValid) Offset = Live->GetWeather().UtcOffsetSeconds;
-	}
-	return Utc + FTimespan::FromSeconds(Offset);
+	return FDateTime::UtcNow() + FTimespan::FromHours(static_cast<double>(FMath::RoundToInt(Lon / 15.0)));
 }
 
 // ------------------------------------------------------------------ canvas helpers

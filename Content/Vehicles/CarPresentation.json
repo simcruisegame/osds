@@ -1951,6 +1951,59 @@
     ],
     "backlight_nits": 150
    }
+  },
+  "carboncoupe": {
+   "model": "data/art/cars/carboncoupe/carboncoupe.glb",
+   "credit": "Carbon Coupe by the OSDS contributors, our own model (MIT)",
+   "fit_note": "Our own small mid-engine coupe (2026-12-23): body, wheels and cabin built by scripts. Wheels are the nodes wheel_fl..wheel_rr, calipers wheel_*_brake. Tyres 0.311 m front and 0.324 m rear. 247,026 triangles. Not yet looked at in the game: glass, lamps, dial, mirrors and the driver's eye need a look.",
+   "fit_track": false,
+   "auto_badges": false,
+   "badges": [],
+   "steering_ratio": 15.7,
+   "steering_ratio_source": "15.7:1, the specification sheet of a car of this class (lab/cars/carboncoupe-research.md).",
+   "steering_wheel": {
+    "centre": [0.4535, -0.3132, 0.7213],
+    "axis": [-0.9397, 0, 0.342],
+    "radius": 0.19,
+    "parts": [{"materials": ["steer_leather", "steer_interior_shroud", "steer_interior_dark", "steer_thread_grey", "steer_gloss_black"], "box": [[0.36, -0.53, 0.5], [0.58, -0.1, 0.94]]}]
+   },
+   "screen": {
+    "material": "cab_screen_dial",
+    "texture_px": [1024, 576],
+    "flip_v": false,
+    "speed_box_px": [442, 322, 582, 388],
+    "tach_centre_px": [512, 370],
+    "tach_band_px": [93, 106],
+    "tach_start_deg": -120,
+    "tach_deg_per_1000": 30,
+    "tach_painted_end_deg": -120,
+    "backlight_nits": 150
+   },
+   "paint": {
+    "name": "Graphite metallic",
+    "base": "#6b6765",
+    "metallic": 0.55,
+    "base_roughness": 0.34,
+    "flake": 0.5,
+    "clear_coat_roughness": 0.03,
+    "orange_peel": 0.2,
+    "source": "own colour"
+   },
+   "tints": {
+    "wheel_alloy": "#5f6167"
+   },
+   "roles": {
+    "lamp_cover_glass": "authored",
+    "reverse_light": "lamp_front",
+    "lens_back": "authored",
+    "cab_speaker": "interior_plastic",
+    "cab_door_frame": "interior_plastic",
+    "dark_void": "authored",
+    "underbody_dark": "underbody",
+    "cab_sill_metal": "authored",
+    "cab_aluminium": "authored",
+    "cab_aluminium_dark": "authored"
+   }
   }
  }
 }

@@ -384,6 +384,9 @@ TSharedPtr<FOsdsBuiltCar> OsdsCarAssets::Get(const FString& CarId, FString& OutE
 	Car->TyreRadiusCm = Inputs.TireRadiusM * 100.0;
 	Car->HeadLampsCm = OsdsCarModelRig::HeadLampCentresCm(Rigged);
 	Car->MirrorsCm = OsdsCarModelRig::MirrorCentresCm(Rigged);
+	Car->Windscreen = OsdsCarModelRig::WindscreenOf(Rigged, Car->DriverEyeCm);
+	Car->Log.Add(Car->Windscreen.bValid ? FString::Printf(TEXT("windshield %.0f x %.0f cm from %s cm, %s"), Car->Windscreen.WidthCm, Car->Windscreen.HeightCm,
+		*Car->Windscreen.BaseCm.ToString(), Car->Windscreen.bTwoFaces ? TEXT("two faces") : TEXT("one face")) : FString(TEXT("no windshield")));
 	Car->Dials = Rigged.Dials;
 	// Each dial's face: a disc in its own frame (X to the dial's 12 o'clock, Z toward the driver),
 	// UVs across it for the live face drawn into a render target. Both windings: seen from either side.

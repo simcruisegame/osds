@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Gameplay/OsdsViewCheck.h"
+#include "World/OsdsHitch.h"
 
 #include "CollisionQueryParams.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -269,6 +270,7 @@ void AOsdsViewCheck::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void AOsdsViewCheck::Tick(float DeltaSeconds)
 {
+	OSDS_HITCH_SCOPE("tick: view check (tests only)");
 	Super::Tick(DeltaSeconds);
 	const double Now = FPlatformTime::Seconds();
 	APlayerController* Player = UGameplayStatics::GetPlayerController(this, 0);

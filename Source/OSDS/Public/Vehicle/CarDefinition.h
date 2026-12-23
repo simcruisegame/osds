@@ -65,6 +65,8 @@ struct FOsdsCarDefinition
 	double RideHeightOffsetM = 0.0;
 	double VisualHubDropM = 0.205;
 	double TireSectionWidthM = 0.195;
+	/** Front and rear tyre width, m, where they differ (empty: TireSectionWidthM on both). Read it with OsdsDynamics::TyreWidthM. */
+	TArray<double> TireWidthMByAxle;
 	double TireAspectRatio = 0.50;
 	double RimDiameterIn = 15.0;
 
@@ -232,6 +234,12 @@ struct FOsdsCarDefinition
 	bool bAbsEnabled = false;
 	double WheelRotationalInertiaKgM2 = 1.05;
 	double RollingResistanceCoefficient = 0.012;
+	/**
+	 * Fitted to the road load the maker certified (lab/cars/road_load.py): the rolling coefficient, and what grows with
+	 * speed (N per m/s: tyres, bearings, pads, gears turning in neutral). 0: not known, RollingResistanceCoefficient alone.
+	 */
+	double RoadLoadRollingCoefficient = 0.0;
+	double RoadLoadNPerMps = 0.0;
 
 	// Steering geometry and driver assists.
 	double ParkingRackAngleDeg = 36.6;
@@ -245,6 +253,8 @@ struct FOsdsCarDefinition
 	// Brake torque at each wheel.
 	double FrontBrakeTorqueNm = 1150.0;
 	double RearBrakeTorqueNm = 650.0;
+	/** The front's share of both torques on a race car, 0 to 1 (0: as the two above are). OsdsDynamics::UseRaceBrakes. */
+	double RaceBrakeFrontShare = 0.0;
 	/** Rear proportioning valve: above this pedal fraction the rear pressure rises at
 	 *  RearBrakeSlopeAboveKnee of the pedal's. 1 / 1 is no valve. */
 	double RearBrakeKneeFraction = 1.0;
@@ -258,6 +268,12 @@ struct FOsdsCarDefinition
 
 	// Aerodynamic body drag, Cd multiplied by frontal area.
 	double DragAreaM2 = 0.65;
+	/** Height above the road where the drag pulls, m (0: at the centre of mass). Above it, speed takes load off the front tyres. */
+	double DragHeightM = 0.0;
+	/** Side force of the air per unit of slip angle and of dynamic pressure, m2 (0: none), and where it acts,
+	 *  m ahead of the centre of mass (negative: behind it, so the air turns a sliding car straight again). */
+	double SideAreaM2 = 0.0;
+	double SideCentreXM = 0.0;
 
 	// Combustion engine and electric motor data.
 	FString EngineKind = TEXT("combustion");
@@ -362,6 +378,8 @@ struct FOsdsCarDefinition
 	double RearDifferentialActiveLockNm = 0.0;
 	double CenterDifferentialBiasRatio = 1.0;
 	bool bTractionControlEnabled = false;
+	/** A race car without traction control whose full pedal spins the tyres: off the line the throttle is fed in as its driver does. */
+	bool bLaunchFoot = false;
 	/** Brakes a spinning driven wheel of an open differential (MINI's EDLC and its like). */
 	bool bBrakeDifferentialLock = false;
 	double TractionControlTargetSlipRatio = 0.0;
@@ -412,6 +430,12 @@ struct FOsdsCarDefinition
 	TArray<double> AntiDiveFractionByAxle = {0.0, 0.0};
 	/** The same under drive [front anti-lift, rear anti-squat], 0 to 1. */
 	TArray<double> AntiSquatFractionByAxle = {0.0, 0.0};
+	/** The race cars' own three (4.4, osds.Vehicle.RaceLinks); each is used in place of the one above when the file has it. */
+	TArray<double> RaceRollCentreHeightMByAxle;
+	TArray<double> RaceAntiDiveFractionByAxle;
+	TArray<double> RaceAntiSquatFractionByAxle;
+	/** One beam joins the rear wheels (osds.Vehicle.SolidAxle). */
+	bool bSolidRearAxle = false;
 	/** Toe change with suspension compression from static [front, rear], deg per m (+ toe-in in bump). */
 	TArray<double> BumpSteerDegPerMByAxle = {0.0, 0.0};
 	double CasterAngleDeg = 6.0;

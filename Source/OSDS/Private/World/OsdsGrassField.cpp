@@ -9,6 +9,7 @@
 #include "World/OsdsRoadNetwork.h"
 #include "World/OsdsCellContext.h"
 #include "World/OsdsHitch.h"
+#include "World/OsdsWind.h"
 #include "World/OsdsTileData.h"
 #include "World/OsdsTracks.h"
 #include "World/OsdsWorldResources.h"
@@ -193,7 +194,7 @@ float mip = max(0.0, log2(max(length(dx), length(dy)) * 2048.0 + 1e-6));
 float cov = s.a * (1.0 + 0.25 * mip);
 Mask = saturate((cov - 0.45) / max(fwidth(cov), 0.02) + 0.5);
 float3 c = min(Col * s.rgb * 4.0, 0.75) * lerp(0.45, 1.08, pow(t, 0.6));
-Sss = c * 0.5 * t;
+Sss = c * t * (Through.w > 0.5 ? Through.rgb : (0.5).xxx);
 Roughness = 0.75;
 Nrm = float3(0.0, 0.0, Parameters.TwoSidedSign);
 return c;
@@ -201,7 +202,7 @@ return c;
 	else Custom->Code = TEXT(R"HLSL(
 float t = saturate(UV.y);
 float base = lerp(0.38, 1.05, pow(t, 0.7));
-Sss = Col * 0.55 * t;
+Sss = Col * t * (Through.w > 0.5 ? Through.rgb : (0.55).xxx);
 Roughness = 0.7;
 // The blades' normals lean to the sky; a two-sided surface turns them to the eye, which lit every blade seen from
 // behind from below. Turned back.
@@ -213,6 +214,10 @@ return Col * base;
 	Custom->AdditionalOutputs.Add({ FName(TEXT("Nrm")), CMOT_Float3 });
 	AddInput(Custom, TEXT("UV"), AddExpression<UMaterialExpressionTextureCoordinate>(Material));
 	AddInput(Custom, TEXT("Col"), InstanceColour(Material));
+	UMaterialExpressionVectorParameter* Through = AddExpression<UMaterialExpressionVectorParameter>(Material);
+	Through->ParameterName = TEXT("LeafThrough");
+	Through->DefaultValue = FLinearColor::Transparent;
+	AddInput(Custom, TEXT("Through"), Through, 5);
 	if (bCards)
 	{
 		Custom->AdditionalOutputs.Add({ FName(TEXT("Mask")), CMOT_Float1 });
@@ -253,12 +258,19 @@ return Col * base;
 	Offset->Description = TEXT("Grass wind and ring edge");
 	Offset->OutputType = CMOT_Float3;
 	Offset->Inputs.Reset();
-	Offset->Code = TEXT(R"HLSL(
+	// With osds.World.Wind the bend follows the gusts that run through the trees (OsdsWind), and still air leaves it still.
+	Offset->Code = OsdsWind::GustCode() + TEXT(R"HLSL(
 float z = max(Rel.z, 0.0) * 0.01;
 float phase = dot(OriginWS.xy, float2(0.0131, 0.0173));
 float gust = 0.62 + 0.28 * sin(T * 2.1 + phase) + 0.10 * sin(T * 4.7 - 1.3 * phase);
 float bendM = min((0.07 * Wind.z + 0.02) * z * z / 0.49 * gust, 0.33 * z);
 float2 dir = length(Wind.xy) > 0.01 ? Wind.xy : float2(0.7, 0.7);
+if (Now.w > 0.5)
+{
+	dir = Now.xy;
+	float shake = 0.12 * sin(T * 2.1 + phase) + 0.08 * sin(T * 4.7 - 1.3 * phase);
+	bendM = min(0.07 * Now.z * min(1.0, Now.z / 1.6) * z * z / 0.49 * (0.2 + 0.8 * g + shake), 0.33 * z);
+}
 float3 off = float3(dir * bendM, -0.35 * bendM * bendM / max(z, 0.01)) * 100.0;
 float d = length(OriginWS.xy - Cam.xy) * 0.01;
 // The share of the full density seen at this distance (Thin() in OsdsGrassField.cpp). Each tuft has its own rank
@@ -276,6 +288,13 @@ return (off + float3(Rel.xy * (spread - 1.0), 0.0)) * keep - Rel * (1.0 - keep);
 	AddInput(Offset, TEXT("Cam"), AddExpression<UMaterialExpressionCameraPositionWS>(Material));
 	AddInput(Offset, TEXT("T"), AddExpression<UMaterialExpressionTime>(Material));
 	AddInput(Offset, TEXT("Wind"), Wind);
+	for (const TCHAR* Name : { TEXT("Now"), TEXT("Field") })
+	{
+		UMaterialExpressionVectorParameter* P = AddExpression<UMaterialExpressionVectorParameter>(Material);
+		P->ParameterName = *(FString(TEXT("Wind")) + Name);
+		P->DefaultValue = FLinearColor::Transparent;
+		AddInput(Offset, Name, P, 5);
+	}
 	AddInput(Offset, TEXT("NearM"), ScalarParam(Material, TEXT("NearM"), static_cast<float>(bCards ? NearCardsM : NearBladesM)));
 	AddInput(Offset, TEXT("RadiusM"), ScalarParam(Material, TEXT("RadiusM"), 60.f));
 	AddInput(Offset, TEXT("LeadM"), ScalarParam(Material, TEXT("LeadM"), 0.f));
@@ -335,6 +354,7 @@ bool AOsdsGrassField::EnsureMaterials()
 		if (bCardKind) MID->SetTextureParameterValue(TEXT("Plants"), Plants);
 		MID->SetScalarParameterValue(TEXT("RadiusM"), OsdsGrass::Spec(static_cast<OsdsGrass::EKind>(k)).RadiusM);
 		Materials.Add(MID);
+		OsdsWind::Follow(MID);
 	}
 	return true;
 }
@@ -631,6 +651,7 @@ void AOsdsGrassField::DropCell(FCell& Cell)
 
 void AOsdsGrassField::Tick(float DeltaSeconds)
 {
+	OSDS_HITCH_SCOPE("tick: grass");
 	Super::Tick(DeltaSeconds);
 	AOsdsWorldStreamer* Stream = Streamer.Get();
 	if (!Stream || !Stream->GetFrame().IsValid() || !FApp::CanEverRender()) return;
@@ -654,6 +675,12 @@ void AOsdsGrassField::Tick(float DeltaSeconds)
 		if (const AOsdsEnvironment* Environment = Subsystem->GetEnvironment())
 		{
 			const FOsdsWeatherConditions& Weather = Environment->GetWeather();
+			OsdsWind::Update(GetWorld(), Weather, Environment->NorthYawDeg, Stream->GetFrame());
+			if (const int32 Light = OsdsWind::LeafLight() ? 1 : 0; Light != AppliedLeafLight)
+			{
+				AppliedLeafLight = Light;
+				for (UMaterialInstanceDynamic* M : Materials) if (M) M->SetVectorParameterValue(TEXT("LeafThrough"), OsdsWind::LeafThrough(OsdsWind::ELeaf::Grass, 0.f, false, Light != 0));
+			}
 			const double Downwind = FMath::DegreesToRadians(Weather.WindFromDeg + Environment->NorthYawDeg + 180.0);
 			const FLinearColor Wind(FMath::Sin(Downwind), -FMath::Cos(Downwind), FMath::Clamp(Weather.WindSpeedMs, 0.0f, 30.0f), 0.0f);
 			if (!AppliedWind.Equals(Wind))

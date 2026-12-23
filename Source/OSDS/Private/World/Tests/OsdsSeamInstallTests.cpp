@@ -9,11 +9,14 @@
 #include "Misc/Paths.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "HAL/IConsoleManager.h"
+#include "Materials/Material.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/App.h"
 #include "UObject/UObjectGlobals.h"
 #include "World/OsdsBrush.h"
 #include "World/OsdsCarlaCatalog.h"
 #include "World/OsdsGeo.h"
+#include "World/OsdsRealWater.h"
 #include "World/OsdsRoadNetwork.h"
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsTileData.h"
@@ -144,9 +147,58 @@ bool FOsdsStepInstallTest::RunTest(const FString& Parameters)
 		UOsdsWorldResources* Resources = NewObject<UOsdsWorldResources>();
 		Resources->AddToRoot();
 		Resources->Initialise();
+		// Rain that came before the tile: its materials take it in the install, and later rain and sharper photographs find them in the list.
+		FOsdsSurfaceWeather Rain;
+		Rain.Wet = 0.4f;
+		TestEqual(TEXT("rain with no tile writes nothing"), Resources->SetSurfaceWeather(Rain), 0);
 		AOsdsWorldTile* Staged = World->SpawnActor<AOsdsWorldTile>(AOsdsWorldTile::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator, Params);
 		Staged->Install(BuildWith(FIntPoint(18180, 27908), Side, None), Resources, nullptr, false);
 		TestTrue(TEXT("staged: steps remain after the install"), Staged->HasPendingInstall());
+		if (TestEqual(TEXT("staged: one material a layer"), Staged->Materials.Num(), static_cast<int32>(EOsdsTileLayer::Count)))
+		{
+			for (int32 Layer = 0; Layer < Staged->Materials.Num(); ++Layer)
+			{
+				int32 Listed = 0;
+				Resources->ForEachLayerInstance(static_cast<EOsdsTileLayer>(Layer), [&](UMaterialInstanceDynamic& M) { Listed += &M == Staged->Materials[Layer].Get() ? 1 : 0; });
+				// Real water (osds.World.RealWater) is not: UOsdsRealWater moves its level, and one level needs one writer.
+				UMaterialInterface* RealWater = OsdsRealWater::Material();
+				const bool bRealWater = RealWater && Layer == static_cast<int32>(EOsdsTileLayer::Water) && Staged->Materials[Layer]->GetBaseMaterial() == RealWater->GetBaseMaterial();
+				TestEqual(FString::Printf(TEXT("staged: layer %d is in the list"), Layer), Listed, bRealWater ? 0 : 1);
+			}
+			float Wet = -1.f;
+			Staged->Materials[static_cast<int32>(EOsdsTileLayer::Asphalt)]->GetScalarParameterValue(FMaterialParameterInfo(TEXT("Wet")), Wet);
+			TestEqual(TEXT("staged: the road is wet from the start"), Wet, 0.4f);
+			Rain.Wet = 0.8f;
+			TestEqual(TEXT("staged: more rain reaches the five wet layers"), Resources->SetSurfaceWeather(Rain), 5);
+			// The daylight and the lamps go to every layer that reads them, and to no other.
+			auto Read = [&](int32 Layer, const TCHAR* Name)
+			{
+				float Value = -1.f;
+				Staged->Materials[Layer]->GetScalarParameterValue(FMaterialParameterInfo(Name), Value);
+				return Value;
+			};
+			// Which layers read them is asked of the saved materials (OSDS.World.SavedMaterials holds those to the code): a run
+			// without graphics gives every layer the engine's default material, which reads nothing.
+			auto Reads = [&](int32 Layer, const TCHAR* Name)
+			{
+				TArray<FMaterialParameterInfo> Infos;
+				TArray<FGuid> Ids;
+				if (const UMaterialInterface* Saved = LoadObject<UMaterialInterface>(nullptr, *OsdsWorldMaterials::AssetPath(static_cast<EOsdsTileLayer>(Layer)))) Saved->GetAllScalarParameterInfo(Infos, Ids);
+				return Infos.ContainsByPredicate([Name](const FMaterialParameterInfo& Info) { return Info.Name == Name; });
+			};
+			Staged->SetLightsOn(0.5f, 0.4f);
+			int32 DayLayers = 0;
+			for (int32 Layer = 0; Layer < Staged->Materials.Num(); ++Layer)
+			{
+				if (Reads(Layer, TEXT("Lights"))) TestEqual(FString::Printf(TEXT("staged: layer %d has the lamps"), Layer), Read(Layer, TEXT("Lights")), 0.5f);
+				if (!Reads(Layer, TEXT("Day"))) continue;
+				++DayLayers;
+				TestEqual(FString::Printf(TEXT("staged: layer %d has the daylight"), Layer), Read(Layer, TEXT("Day")), 0.4f);
+			}
+			TestTrue(TEXT("staged: the walls read the daylight"), DayLayers > 0);
+			Staged->SetLightsOn(0.5f, 0.405f);
+			TestEqual(TEXT("staged: a step nobody sees is not sent"), Read(static_cast<int32>(EOsdsTileLayer::Building), TEXT("Day")), 0.4f);
+		}
 		TestFalse(TEXT("staged: not collision-ready before the collision step"), Staged->IsCollisionReady());
 		int32 Steps = 0;
 		while (Staged->HasPendingInstall() && Steps < 100)
@@ -198,6 +250,9 @@ bool FOsdsPropStepsTest::RunTest(const FString& Parameters)
 	if (Model == INDEX_NONE) { AddInfo(TEXT("no prop models in this checkout: nothing to install")); return true; }
 	IConsoleVariable* Switch = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.PropSteps"));
 	if (!TestNotNull(TEXT("the switch"), Switch)) return false;
+	IConsoleVariable* Budget = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Start.InstallMs"));
+	if (!TestNotNull(TEXT("the start's budget"), Budget)) return false;
+	const float BudgetWas = Budget->GetFloat();
 	const int32 Was = Switch->GetInt();
 	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("OsdsPropStepsTest"));
 	FWorldContext& Context = GEngine->CreateNewWorldContext(EWorldType::Game);
@@ -211,14 +266,16 @@ bool FOsdsPropStepsTest::RunTest(const FString& Parameters)
 	AOsdsWorldStreamer* Streamer = World->SpawnActor<AOsdsWorldStreamer>();
 	Streamer->bUseHelper = false;
 	Streamer->StartAt(UOsdsWorldSubsystem::BundledLon, UOsdsWorldSubsystem::BundledLat, TEXT("props"));
-	// Always at once, always in parts, then the default behind the loading screen and with a placed car that stands still.
-	constexpr int32 Runs = 4;
-	const int32 Modes[Runs] = { 0, 2, 1, 1 };
+	// Always at once, always in parts, then the default behind the loading screen and with a placed car that stands still;
+	// last, behind the loading screen without the start's own budget (as in 4.3).
+	constexpr int32 Runs = 5;
+	const int32 Modes[Runs] = { 0, 2, 1, 1, 1 };
 	int32 Steps[Runs] = {}, Pieces[Runs] = {};
-	FVector Sum[Runs] = { FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector };
+	FVector Sum[Runs] = { FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector };
 	for (int32 Run = 0; Run < Runs; ++Run)
 	{
 		Switch->Set(Modes[Run], ECVF_SetByCode);
+		Budget->Set(Run == 4 ? 0.f : 20.f, ECVF_SetByCode);
 		Streamer->SetStartBoost(Run != 3);
 		const TSharedRef<FOsdsTileBuild> Build = BuildWith(FIntPoint(18180, 27908), TileSizeM(), None);
 		for (int32 i = 0; i < 5000; ++i)
@@ -257,7 +314,8 @@ bool FOsdsPropStepsTest::RunTest(const FString& Parameters)
 	}
 	AddInfo(FString::Printf(TEXT("%d steps at once, %d in parts, %d at the start, %d standing, %d pieces"), Steps[0], Steps[1], Steps[2], Steps[3], Pieces[1]));
 	TestTrue(TEXT("in parts takes more steps"), Steps[1] >= Steps[0] + 2);
-	TestEqual(TEXT("behind the loading screen all at once"), Steps[2], Steps[0]);
+	TestTrue(TEXT("behind the loading screen in parts too: no step stands the loading screen still"), Steps[2] >= Steps[0] + 2);
+	TestEqual(TEXT("without the start's budget all at once, as in 4.3"), Steps[4], Steps[0]);
 	TestTrue(TEXT("a placed car that stands gets parts too"), Steps[3] >= Steps[0] + 2);
 	TestTrue(TEXT("the pieces are there"), Pieces[0] >= 5000);
 	for (int32 Run = 1; Run < Runs; ++Run)
@@ -265,12 +323,14 @@ bool FOsdsPropStepsTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("as many pieces"), Pieces[Run], Pieces[0]);
 		TestTrue(TEXT("in the same places"), Sum[0].Equals(Sum[Run], 1.0));
 	}
+	Streamer->SetStartBoost(false); // the last run above left the loading screen up: now the car is placed
 	// The next place after a drive waits for whole tiles from the first one on, whoever is placed there (the jet too).
 	TestFalse(TEXT("driving: no start waits"), Streamer->IsStartPending());
 	Streamer->StartAt(UOsdsWorldSubsystem::BundledLon, UOsdsWorldSubsystem::BundledLat, TEXT("the next place"));
 	TestTrue(TEXT("a new place: a start waits"), Streamer->IsStartPending());
 	Streamer->Destroy();
 	Switch->Set(Was, ECVF_SetByCode);
+	Budget->Set(BudgetWas, ECVF_SetByCode);
 	Resources->RemoveFromRoot();
 	GEngine->DestroyWorldContext(World);
 	World->DestroyWorld(false);

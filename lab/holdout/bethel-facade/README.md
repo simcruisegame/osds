@@ -1,5 +1,7 @@
 # Davidson Hall, Bethel, Maine
 
+The pictures, raw files and scripts of this study that nothing uses any more are not in the repository now. They are [at the tag v4.3.0](https://github.com/simcruisegame/osds/tree/v4.3.0/lab/holdout/bethel-facade).
+
 Choose **Find a place → Davidson Hall · Bethel, ME**. The car starts northbound along Church Street, with the west and south walls on the right. Searching “Gould Academy” also finds the stop. A new drive still begins on a random road.
 
 ## Evidence

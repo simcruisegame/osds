@@ -66,6 +66,7 @@ namespace OsdsFacade
 
 		if (W.bWorks)
 		{
+			TArray<FVector2d, TInlineAllocator<4>> Docks;
 			// Dock doors on the sides away from the street: 8 x 10 ft leaves in a steel frame, up to four.
 			if (!W.bStreet && W.LenM >= 14.0 && W.RiseM >= 4.6)
 			{
@@ -76,10 +77,35 @@ namespace OsdsFacade
 				for (int32 k = 0; k < Doors; ++k)
 				{
 					const double S = First + k * Pitch + 0.5 * (Pitch - DoorW);
+					Docks.Add(FVector2d(S - 0.2, S + DoorW + 0.2));
 					Add(EPart::DockDoor, S, S + DoorW, 0.0, DoorH, 0.035, false, false, false);
 					Add(EPart::DockFrame, S - 0.12, S, 0.0, DoorH + 0.12, 0.09, true, false, false);
 					Add(EPart::DockFrame, S + DoorW, S + DoorW + 0.12, 0.0, DoorH + 0.12, 0.09, true, false, false);
 					Add(EPart::DockFrame, S, S + DoorW, DoorH, DoorH + 0.12, 0.09, false, true, true);
+				}
+			}
+			if (W.bDepth && !W.bShopFront)
+			{
+				// A metal building stands on frames about 25 ft (7.6 m) apart, which show as a trim line every third bay, over a
+				// masonry base about 3 ft high that takes the knocks (sizes and that every one has them: estimates).
+				auto Blocked = [&W, &Docks](double S0, double S1)
+				{
+					if (W.Door1 > 0.0 && S1 > W.Door0 - 0.15 && S0 < W.Door1 + 0.15) return true;
+					return Docks.ContainsByPredicate([S0, S1](const FVector2d& D) { return S1 > D.X && S0 < D.Y; });
+				};
+				if (Docks.IsEmpty())
+				{
+					const bool bDoor = W.Door1 > 0.0;
+					Add(EPart::Belt, 0.0, bDoor ? W.Door0 - 0.1 : W.LenM, 0.0, 0.9, 0.05, bDoor, true, false);
+					if (bDoor) Add(EPart::Belt, W.Door1 + 0.1, W.LenM, 0.0, 0.9, 0.05, true, true, false);
+				}
+				const int32 Lines = FMath::Min(24, FMath::CeilToInt(0.5 * W.LenM / W.BayM));
+				for (int32 k = -Lines; k <= Lines; ++k)
+				{
+					if (((k % 3) + 3) % 3 != 0) continue;
+					const double S = (k - 0.5) * W.BayM + 0.5 * W.LenM;
+					if (S < 0.8 || S > W.LenM - 0.8 || Blocked(S - 0.1, S + 0.1)) continue;
+					Add(EPart::Pier, S - 0.1, S + 0.1, Docks.IsEmpty() ? 0.9 : 0.0, CapZ, 0.05, true, false, false);
 				}
 			}
 			return;
@@ -96,7 +122,8 @@ namespace OsdsFacade
 		// The shaft. One building draws one way of dividing it: piers, or level courses, or neither.
 		const double Draw = Unit(W.Hash, 402);
 		const double PierShare = bOld ? 0.45 : (W.Era == 1 ? 0.3 : 0.5);
-		const double CourseShare = bOld ? 0.25 : (W.Era == 1 ? 0.5 : 0.2);
+		// Bands over and under every row of windows made whole streets striped: fewer walls have them with depth on (estimate).
+		const double CourseShare = bOld ? 0.25 : (W.Era == 1 ? (W.bDepth ? 0.2 : 0.5) : (W.bDepth ? 0.1 : 0.2));
 		const bool bPiers = W.LenM >= 9.0 && !W.bShopFront && Draw < PierShare;
 		const bool bCourses = !bPiers && W.Rows >= 1 && Draw < PierShare + CourseShare;
 		auto HitsDoor = [&W](double S0, double S1) { return W.Door1 > 0.0 && S1 > W.Door0 - 0.15 && S0 < W.Door1 + 0.15; };
@@ -132,12 +159,13 @@ namespace OsdsFacade
 		{
 			for (int32 Bay = -Bays; Bay <= Bays; ++Bay)
 			{
-				if (!OsdsWindowRole::HasWindow(Bay, W.SeedBin, W.Share, false)) continue;
+				if (!OsdsWindowRole::HasWindow(Bay, W.SeedBin, W.Share, false) || Row < W.HiddenRows(Bay)) continue;
 				const double S0 = Bay * W.BayM - 0.5 * W.WindowM + 0.5 * W.LenM, S1 = S0 + W.WindowM;
 				if (S0 < 0.12 || S1 > W.LenM - 0.12 || (Row == 0 && HitsDoor(S0, S1))) continue;
 				const double Z0 = Row * W.StoreyM + 0.95, Z1 = (Row + 1) * W.StoreyM - 0.68;
 				Add(EPart::Sill, S0 - 0.1, S1 + 0.1, Z0 - 0.08, Z0, 0.085, true, true, false);
-				if (W.bMasonry || bOld || W.bStreet) Add(EPart::Head, S0 - 0.1, S1 + 0.1, Z1, Z1 + 0.16, 0.05, true, false, true);
+				// A stone or cast head stands out on old fronts; elsewhere brick on end or a steel angle carries the wall, which the shader draws.
+				if (W.bDepth ? bOld && W.bStreet : W.bMasonry || bOld || W.bStreet) Add(EPart::Head, S0 - 0.1, S1 + 0.1, Z1, Z1 + 0.16, 0.05, true, false, true);
 			}
 		}
 	}

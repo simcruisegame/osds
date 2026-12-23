@@ -6,10 +6,12 @@ right wheels are the same. Not in it: tyre heat (the benches start warm, inside 
 control, turbo, fuel. Check: camaro87 at the test's own driver against OSDS.Vehicle.LiveAxle.camaro87.
 
     python lab/cars/straight_line.py            # camaro87, the causes one at a time
+    python lab/cars/straight_line.py --splits   # camaro87 beside Road & Track's split times
 """
 import json
 import math
 import os
+import sys
 
 G = 9.80665
 TAU = 2.0 * math.pi
@@ -215,7 +217,8 @@ class Sim:
             old, done = gears[self.gear - 1] * g("final_drive", 4.3), clamp(1 - self.shift / g("shift_seconds", 0.21), 0.0, 1.0)
             passed = old + (ratio - old) * min(done / TORQUE_PHASE, 1.0)
             turbine = old + (ratio - old) * max((done - TORQUE_PHASE) / (1 - TORQUE_PHASE), 0.0)
-        couple = min(g("clutch_stiffness", 12.0), 360.0 / (1 / ie + turbine * turbine * eff / (2 * c.I)))
+        # osds.Vehicle.EngineBrakeLosses (4.4): when the wheels turn the engine the losses add to its braking.
+        couple = min(g("clutch_stiffness", 12.0), 360.0 / (1 / ie + turbine * turbine * (eff if self.eng >= axle * turbine else 1 / eff) / (2 * c.I)))
         load = clamp((self.eng - axle * turbine) * couple, -g("clutch_back_nm", 200.0), g("clutch_capacity_nm", 210.0))
         launch = g("launch_rpm", 1000.0) + gas * g("launch_rpm_per_throttle", 2250.0)
         if (self.gear == 0 or self.reverse or kind == "automatic") and axle * turbine * 60 / TAU < launch and load > 0:
@@ -246,8 +249,12 @@ class Sim:
         # Wheels.
         knee = g("brake_rear_knee", 1.0)
         rear = pedal if pedal <= knee else knee + g("brake_rear_slope", 1.0) * (pedal - knee)
-        brakes = [pedal * g("brake_front_nm", 1150.0), rear * g("brake_rear_nm", 650.0)]
-        drive = [0.0, out * passed * eff * sign / 2]
+        nm = [g("brake_front_nm", 1150.0), g("brake_rear_nm", 650.0)]
+        share = g("race_brake_front_share", 0.0)  # osds.Vehicle.RaceBrakes: the same sum, shared out anew
+        if share > 0.0:
+            nm = [sum(nm) * share, sum(nm) * (1.0 - share)]
+        brakes = [pedal * nm[0], rear * nm[1]]
+        drive = [0.0, out * passed * (eff if out >= 0.0 else 1 / eff) * sign / 2]
         for a in (0, 1):
             fz, v = n[a] / 2, self.v + 0.0
             spin = toward(self.w[a] + drive[a] * dt / c.I, 0.0, brakes[a] * dt / c.I)
@@ -308,7 +315,39 @@ def show(name, r):
     print("%-62s 0-30 %.2f  0-60 %.2f  1/4 mile %.2f s at %.1f mph  (1 ft %.2f s)" % (name, r["30"], r["60"], r["quarter"], r["mph"], r["1ft"]))
 
 
+# Road & Track, October 1986 (thirdgen.org reprint): time (s) to a speed (mph) and to a distance (ft).
+RT_SPEED = {30: 2.3, 60: 6.8, 80: 11.8, 100: 18.4}
+RT_DISTANCE = {100: 3.2, 500: 8.2, 1320: 15.3}
+
+
+def splits():
+    """The Camaro's times less Road & Track's, read as from rest and as from one foot on, by grip and weight."""
+    for kg, what in ((1583.0, "curb 3490 lb"), (1687.0, "test 3720 lb")):
+        for mu in (0.9, 1.0, 1.05, 1.13, 1.2, 1.3, 1.4):
+            sim, drive = Sim(Car("camaro87", mass_kg=kg, tmeasy_peak_mu_x=mu, tmeasy_slide_mu_x=mu * 0.74 / 0.9)), bench_driver()
+            for _ in range(360):
+                sim.step(0.0, 0.0)
+            sim.x = sim.t = 0.0
+            foot, late = None, {}
+            while sim.t < 40.0 and len(late) < len(RT_SPEED) + len(RT_DISTANCE):
+                sim.step(*drive(sim, 1 / 360))
+                if foot is None and sim.x >= 0.3048:
+                    foot = sim.t
+                for mph, real in RT_SPEED.items():
+                    if sim.v >= mph * 0.44704:
+                        late.setdefault("%d mph" % mph, sim.t - real)
+                for ft, real in RT_DISTANCE.items():
+                    if sim.x >= ft * 0.3048:
+                        late.setdefault("%d ft" % ft, sim.t - real)
+            for clock, off in (("from rest", 0.0), ("from 1 ft", foot)):
+                rms = math.sqrt(sum((v - off) ** 2 for v in late.values()) / len(late))
+                print("%s grip %.2f %s rms %.2f s: %s" % (what, mu, clock, rms, "  ".join("%s %+.2f" % (k, v - off) for k, v in late.items())))
+
+
 if __name__ == "__main__":
+    if "--splits" in sys.argv:
+        splits()
+        sys.exit()
     base = Car("camaro87", shift_under_power=False)
     show("bench foot as it was: slip over 5 m/s, box shifts by the pedal", run_to_60(base, bench_driver(5.0, False)))
     show("  slip measured as the tyre has it (over 1.5 m/s)", run_to_60(base, bench_driver(1.5, False)))

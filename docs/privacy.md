@@ -25,6 +25,7 @@ The game asks public services for the place you drive in. Like every website you
 | Wikimedia Commons | A position near your car | Photos of the place |
 | NASA | The area, in the mountains | Snow |
 | GitHub | That the game started, and nothing about the place | "A new version is out" |
+| GitHub | That you download the new version, only after you choose **Update now** | The update |
 
 Some more services are only used by options that are off in a normal drive, or by our own tools: Overpass servers (OpenStreetMap), Wikidata, Wikipedia, KartaView, Panoramax, Element 84, city tree lists, Iowa Environmental Mesonet, adsb.lol. The full list, with licences: [data sources](reference/data-sources.md).
 

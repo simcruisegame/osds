@@ -107,6 +107,9 @@ struct OSDS_API FOsdsWheelTelemetry
 	/** The surface in detail (EOsdsSurfaceType, Vehicle/OsdsSurfaces.h), 0 in the air. */
 	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
 	uint8 SurfaceType = 0;
+	/** The lake or river over the ground under the tyre (m deep), 0 on land and in the air. Observation only. */
+	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
+	double WaterDepthM = 0.0;
 
 	UPROPERTY(BlueprintReadOnly, Category = "OSDS|Vehicle")
 	bool bKerb = false;

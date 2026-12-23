@@ -21,7 +21,11 @@ uint32 FOsdsTileManager::Reset()
 	Kept.Reset();
 	InFlight.Reset();
 	RetryAt.Reset();
+	FailedAt.Reset();
 	Failures.Reset();
+	Road.Reset();
+	RoadLine.Reset();
+	RoadArrival.Reset();
 	Held.Reset();
 	bHasFocus = false;
 	return Generation;
@@ -48,6 +52,7 @@ void FOsdsTileManager::SetFocus(const FVector2d& FocusTileCoord, const FVector2d
 	Route.Add(FocusTile);
 	const int32 Reach = FMath::Max(MaxRouteReach, RingRadius + 1);
 	const double Len = FVector2d::Distance(Focus, Predicted);
+	if (LayRoadRoute(Len, Reach)) return;
 	const int32 Steps = FMath::Clamp(FMath::CeilToInt(Len / 0.05), 0, 256);
 	for (int32 k = 1; k <= Steps; ++k)
 	{
@@ -58,11 +63,67 @@ void FOsdsTileManager::SetFocus(const FVector2d& FocusTileCoord, const FVector2d
 	}
 }
 
+bool FOsdsTileManager::LayRoadRoute(double LengthTiles, int32 Reach)
+{
+	RoadLine.Reset();
+	RoadArrival.Reset();
+	if (Road.Num() < 2 || LengthTiles <= 0.05) return false;
+	// Where the car is along it: the nearest point of its pieces. The list may be a second old.
+	int32 At = 0;
+	double Best = TNumericLimits<double>::Max();
+	FVector2d From = Road[0];
+	for (int32 i = 0; i + 1 < Road.Num(); ++i)
+	{
+		const FVector2d D = Road[i + 1] - Road[i];
+		const double T = D.SizeSquared() > 0.0 ? FMath::Clamp(FVector2d::DotProduct(Focus - Road[i], D) / D.SizeSquared(), 0.0, 1.0) : 0.0;
+		const FVector2d P = Road[i] + D * T;
+		const double Gap = FVector2d::Distance(P, Focus);
+		if (Gap < Best) { Best = Gap; At = i; From = P; }
+	}
+	if (Best > 0.25) return false; // about 100 m off it: not this road any more
+	constexpr double Step = 0.05;
+	double Along = 0.0;
+	RoadArrival.Add(FocusTile, 0.0);
+	RoadLine.Add(Focus);
+	auto Walk = [&](const FVector2d& A, const FVector2d& B)
+	{
+		const int32 Steps = FMath::Clamp(FMath::CeilToInt(FVector2d::Distance(A, B) / Step), 1, 256);
+		const double Each = FVector2d::Distance(A, B) / Steps;
+		for (int32 k = 1; k <= Steps; ++k)
+		{
+			const FVector2d P = FMath::Lerp(A, B, static_cast<double>(k) / Steps);
+			const FIntPoint Tile(FMath::FloorToInt(P.X), FMath::FloorToInt(P.Y));
+			if (FMath::Max(FMath::Abs(Tile.X - FocusTile.X), FMath::Abs(Tile.Y - FocusTile.Y)) > Reach) return false;
+			Along += Each;
+			if (Along > LengthTiles + Step) return false;
+			RoadLine.Add(P);
+			if (!Route.Contains(Tile)) RoadArrival.Add(Tile, Along);
+			Route.Add(Tile);
+		}
+		return true;
+	};
+	bool bOn = Walk(From, Road[At + 1]);
+	for (int32 i = At + 1; bOn && i + 1 < Road.Num(); ++i) bOn = Walk(Road[i], Road[i + 1]);
+	if (bOn && Along < LengthTiles)
+	{
+		// The next stretch is in a tile that is not built: that is the very tile to ask for.
+		FVector2d Way = FVector2d::ZeroVector;
+		for (int32 i = Road.Num() - 1; i > 0 && Way.IsNearlyZero(); --i) Way = (Road[i] - Road[i - 1]).GetSafeNormal();
+		if (!Way.IsNearlyZero()) Walk(Road.Last(), Road.Last() + Way * (LengthTiles - Along));
+	}
+	return true;
+}
+
 bool FOsdsTileManager::IsNearRoute(const FIntPoint& Tile, double Margin) const
 {
 	if (Route.Contains(Tile)) return true;
 	const int32 Reach = FMath::Max(MaxRouteReach, RingRadius + 1);
 	if (FMath::Max(FMath::Abs(Tile.X - FocusTile.X), FMath::Abs(Tile.Y - FocusTile.Y)) > Reach + 1) return false;
+	if (!RoadLine.IsEmpty())
+	{
+		for (const FVector2d& P : RoadLine) if (GapToTile(P, Tile) <= Margin) return true;
+		return false;
+	}
 	const double Len = FVector2d::Distance(Focus, Predicted);
 	const int32 Steps = FMath::Clamp(FMath::CeilToInt(Len / 0.1), 1, 128);
 	for (int32 k = 0; k <= Steps; ++k)
@@ -93,16 +154,21 @@ TArray<FOsdsTileJobTicket> FOsdsTileManager::TakeRequests(double NowSeconds)
 	struct FCandidate { FIntPoint Tile; double Score; bool bRoute; };
 	TArray<FCandidate> Candidates;
 	const double Len = FVector2d::Distance(Focus, Predicted);
+	const FVector2d Toward = RoadLine.IsEmpty() ? Predicted : RoadLine.Last();
 	auto Usable = [&](const FIntPoint& Tile)
 	{
 		if (Resident.Contains(Tile) || InFlight.Contains(Tile)) return false;
 		const double* When = RetryAt.Find(Tile);
-		return !(When && *When > NowSeconds);
+		if (!When || *When <= NowSeconds) return true;
+		const double* Last = bRetryRouteSoon && Route.Contains(Tile) ? FailedAt.Find(Tile) : nullptr;
+		return Last && NowSeconds >= *Last + RetryDelaySeconds;
 	};
 	for (const FIntPoint& Tile : Route)
 	{
 		// Route tiles by arrival: the gap from the car along the line.
-		if (Usable(Tile)) Candidates.Add({ Tile, GapToTile(Focus, Tile), true });
+		if (!Usable(Tile)) continue;
+		const double* Arrival = RoadArrival.Find(Tile); // round a bend the tile met next may not be the nearest
+		Candidates.Add({ Tile, Arrival ? *Arrival : GapToTile(Focus, Tile), true });
 	}
 	for (int32 dy = -RingRadius; dy <= RingRadius; ++dy)
 	for (int32 dx = -RingRadius; dx <= RingRadius; ++dx)
@@ -110,7 +176,7 @@ TArray<FOsdsTileJobTicket> FOsdsTileManager::TakeRequests(double NowSeconds)
 		const FIntPoint Tile = FocusTile + FIntPoint(dx, dy);
 		if (Route.Contains(Tile) || !Usable(Tile)) continue;
 		// Drive.gd: 40 % the gap from the car, 60 % from where it will be.
-		Candidates.Add({ Tile, GapToTile(Focus, Tile) * 0.4 + GapToTile(Predicted, Tile) * 0.6, false });
+		Candidates.Add({ Tile, GapToTile(Focus, Tile) * 0.4 + GapToTile(Toward, Tile) * 0.6, false });
 	}
 	const int32 Far = FMath::Max(MaxRouteReach, RingRadius + 1);
 	for (int32 dy = -Far; Len > 0.05 && dy <= Far; ++dy)
@@ -207,10 +273,12 @@ bool FOsdsTileManager::Complete(const FOsdsTileJobTicket& Ticket, bool bSucceede
 	if (!bCurrent) return false;
 	if (!bSucceeded)
 	{
+		FailedAt.Add(Ticket.Tile, NowSeconds);
 		RetryAt.Add(Ticket.Tile, NowSeconds + RetryDelay(++Failures.FindOrAdd(Ticket.Tile)));
 		return false;
 	}
 	RetryAt.Remove(Ticket.Tile);
+	FailedAt.Remove(Ticket.Tile);
 	Failures.Remove(Ticket.Tile);
 	Resident.Add(Ticket.Tile);
 	return true;

@@ -65,7 +65,7 @@ Two checks, same rule (ADR 0008: no zero-width Transition):
 
 ## Edge steps
 
-Where the built edge (a shoulder or a town edge with no kerb) meets the ground, the edge grades onto the terrain over 1.5 m instead of standing on a vertical skirt, except at a bridge, near another carriageway and at a Seam. `OsdsRoadCheck::FindEdgeSteps` samples the surface across every station's outer edge every 5 cm and reports any change over 5 cm; `OSDS.World.EdgeSteps.Synthetic` (country road and race track, flat and on a 7 % side slope) allows none, and `OSDS.World.EdgeSteps.BundledTiles` is a ratchet (2026-12-05: 34909 before town and track edges were graded, 497 after, 74 of them away from other roads).
+Where the built edge (a shoulder or a town edge with no kerb) meets the ground, the edge grades onto the terrain over 1.5 m instead of standing on a vertical skirt, except at a bridge, near another carriageway and at a Seam. `OsdsRoadCheck::FindEdgeSteps` samples the surface across every station's outer edge every 5 cm and reports any change over 5 cm; `OSDS.World.EdgeSteps.Synthetic` (country road and race track, flat and on a 7 % side slope) allows none, and `OSDS.World.EdgeSteps.BundledTiles` is a ratchet (2026-12-05: 34909 before town and track edges were graded, 497 after, 74 of them away from other roads). Its log counts every step away from other roads by kind, one `EDGEKIND` line each: what lies on both sides (ground, verge, shoulder, road) and whether a walk, another road's edge or the tile's edge is beside it.
 
 ## Noise
 

@@ -1,14 +1,16 @@
 # Lane markings from mapped lanes and local surveys
 
+The pictures, raw files and scripts of this study that nothing uses any more are not in the repository now. They are [at the tag v4.3.0](https://github.com/simcruisegame/osds/tree/v4.3.0/lab/road-layout).
+
 > Former name: this study was written when OSDS was called "Sunday Driver"; the app, paths and commands it mentions under that name are now OSDS.
 
 On a mapped one-way arterial with a single motor lane, the previous renderer drew a white divider between two implied motor lanes. The road-layout helper now checks explicit OpenStreetMap lane counts against the visible game road. Other refinements, such as painted parking boundaries, need separate observations.
 
-![Washington DC surveyed paint, before and after and the municipal orthophoto](washington-study.webp)
+- [Washington DC surveyed paint, before and after and the municipal orthophoto](https://github.com/simcruisegame/osds/blob/v4.3.0/lab/road-layout/washington-study.webp)
 
 The Q Street NW example covers 11.5 m of the 1100 block in Washington, DC. DDOT records one travel lane, two parking lanes and one bicycle lane across 32 ft. The mapped street agrees on parallel parking and places the cycle lane on the right. Surveyed curb spacing is 9.95 m against DDOT's 9.75 m. DC's 2021 and 2023 curb layers repeat the same coordinates here. They supply one geometry source. Separately flown orthophotos in 2023 and March 2025 support four white marks, starting at measured lateral offsets of −1.70 m and +1.70 m from the mapped road. Each strip ends where the two photographs stop agreeing. The loaded geometry has one left-side clear parking envelope, 9.5 × 2.02 m. The right-side bicycle boundary is insufficiently supported to emit a second envelope. The data describes potential space only. A placement consumer also needs its own occupancy and physical-clearance verification.
 
-![Independent Portland registered single-lane divider test](portland-study.webp)
+- [Independent Portland registered single-lane divider test](https://github.com/simcruisegame/osds/blob/v4.3.0/lab/road-layout/portland-study.webp)
 
 Southwest Harvey Milk Street in Portland is a separate offsite check. The regular helper read an explicit one-way, one-lane OSM way. Its geometry matches 60 m of one ordinary rendered game segment. No location-specific paint, surfacing or parking trace is bundled for Portland. Class-based paint remains on nearby unverified segments. The same registration test admitted 20 spans totaling about 756 m in the Washington tile and seven totaling about 198 m in the Portland tile.
 

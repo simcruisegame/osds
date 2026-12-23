@@ -23,6 +23,17 @@ python scripts/carla-asset-map.py
 The asset map and its dressing default to 1. `osds.World.AssetMap` loads the catalogue at startup.
 `osds.World.AssetDressing` applies to new Tiles. To compare against the older catalogue and placement,
 launch with `-DPCVars=osds.World.AssetMap=0,osds.World.AssetDressing=0`.
+`osds.World.WorldProps` (default 1, new Tiles) places the 29 rows of `data/knowledge/assets/world-props.json`: benches and sunk
+boulders by this map, cows in pastures (`OsdsWorldProps`: a mapped meadow, or farmland and grassland with a mapped fence, never a park, golf course or orchard, outside towns, at most two
+herds and 14 cows a Tile), dogs in fenced yards, fire pits and garden things by World Sense and `yard-objects.json`, tools and work
+lights behind the team trucks and on garage walls. Each model is read on a worker the first time a Tile needs it (`late`), has
+coarser meshes (`lods`) and its own collision boxes (`boxes_cm`). 0 leaves them out.
+
+`osds.World.AssetDressing.More` (default 1, new Tiles) places the rows of `data/knowledge/assets/more.json`, kept by hand beside
+`carla.json`: planters, cafe tables, scaffolds, bollard rows, concrete blocks, trash cans, park tables, and walls where the map has them.
+It also puts barriers, tyres and tables behind the team trucks and gives the two placed CARLA models without simple collision
+(`SM_Dumpster`, and `SM_DebrisContainer` of the work zones, which are off by default) a box. 0: as in 4.3.
+`python scripts/check-assets.py --size` proves every model is a file and says what the rows add.
 
 Fences follow explicitly mapped fence lines. They need room clear of roads, sidewalks and buildings and are skipped on
 downtown or main-street blocks. A Tile can place up to 300 segments. Track cards handle barriers and fences at race
@@ -64,7 +75,9 @@ format (`key`, `path`, `kind`, `bands`, `cull_m`, `shadow`, `shadow_m`, `collide
 
 | `place` field | meaning |
 |---|---|
-| `where` | `sidewalk` (furniture zone by the kerb, keeps the 1.2 m access route), `frontage` (against the buildings), `verge` (just off a rural edge), `roadside` (further out), `paddock` (race venue: pit and track sides), `gutter` (in the gutter pan), `fence_line` (a fence along the road), `work_zone` (road work, MUTCD rules in code), `back_lot` (behind shops: `PlaceKind`) |
+| `where` | `sidewalk` (furniture zone by the kerb, keeps the 1.2 m access route), `frontage` (against the buildings), `verge` (just off a rural edge), `roadside` (further out), `paddock` (race venue: pit and track sides), `gutter` (in the gutter pan), `fence_line` (a fence along the road), `work_zone` (road work, MUTCD rules in code), `back_lot` (behind shops: `PlaceKind`), `behind_walk` (on the open ground behind a sidewalk, never on paving, a car park or a driveway; the `verge` rows of `more.json` keep the same rule), `wall_line` (along a wall OSM maps) |
+| `row_gap_m` | a group is one row of the same model with this much air between two pieces |
+| `near_trade_m` | only within this distance of a mapped shop, restaurant or hotel |
 | `places` | the place types it belongs to: `downtown`, `main_street`, `strip`, `suburb`, `park`, `rural`, `highway`, `race_venue` (empty: all) |
 | `per_100m` | groups per 100 m of road side (for `fence_line`: the share of road sides fenced; 0 = only where OSM maps a fence) |
 | `spacing_m` | least distance between groups of the kind on one road side |

@@ -13,5 +13,5 @@
  */
 namespace OsdsCarPhysics
 {
-	inline constexpr const TCHAR* Version = TEXT("4.3-1");
+	inline constexpr const TCHAR* Version = TEXT("4.4-3");
 }

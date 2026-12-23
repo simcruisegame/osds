@@ -17,6 +17,7 @@ Licences were checked at each maker's own page on 14 November 2026.
 - [Fonts](#fonts)
 - [Engine, libraries and tools](#engine-libraries-and-tools)
 - [Engine sound recordings](#engine-sound-recordings)
+- [Nature sound recordings](#nature-sound-recordings)
 - [The intro film](#the-intro-film)
 - [Logo and brand](#logo-and-brand)
 - [Named in our research, not used now](#named-in-our-research-not-used-now)
@@ -38,7 +39,7 @@ Some licences need the credit where the player sees the data, not only in a file
 | CC BY-SA | Credit and the same licence for adapted works | The place photographs listed in [Credits.txt](Credits.txt), the Detectron2 weights (development tool) |
 | US public domain | Nothing required; USGS, USDA and NOAA ask for credit as a courtesy | USGS, USDA, NOAA, NASA, FHWA, US Army Corps of Engineers data |
 
-**Live data credit on the screen:** the road atlas page shows "Weather by Open-Meteo (CC BY 4.0)". The adsb.lol credit shows only when the aircraft are on (`sc.Feature.Planes` / `sc.Feature.Aircraft`); in 2.0.3 they are off and no aircraft data is fetched.
+**Live data credit on the screen:** the road atlas page shows "Weather by Open-Meteo (CC BY 4.0)". The adsb.lol credit shows only when the aircraft are on (`sc.Feature.Planes`); in 2.0.3 they are off and no aircraft data is fetched.
 
 ## AI models
 
@@ -132,12 +133,15 @@ The car physics are calibrated against published road tests (Car and Driver, Mot
 |---|---|---|
 | Asphalt Floor, Grass Ground, Sandy Gravel 02 (Dario Barresi), Jølcham Oak Bark 01, Pine Tree 01 | [Poly Haven](https://polyhaven.com/) | [CC0](https://polyhaven.com/license) |
 | Porch, yard and driveway objects (`data/art/props`): chairs, benches, planters, trash can, barrel, propane tank, picnic table, covered car and more | [Poly Haven](https://polyhaven.com/models) | CC0 |
+| Props of 4.4 (`data/art/props`, listed in `data/knowledge/assets/world-props.json`): generator, benches, boulders, rocks, tool cart and chests, storage cart, hand truck, jerrycan, flood lights, fire pit, hose, sprinkler and watering can, by Rico Cilliers, Jenelle van Heerden, Dario Barresi, Greg Zaal, James Ray Cock, Savva Zakharov, John Hutcheson, Yann Kervran, Jule Bielitz, Mutanzom3D, Sean Buckley, Stuart Attenborrow, Sebastian Platen, Kuutti Siitonen, Amal Kumar and Charles Nderitu | [Poly Haven](https://polyhaven.com/models) | CC0 |
+| Cows and dogs (`data/art/props`) | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), Copyright (c) 2020 Microsoft | MIT |
 | Sky: Kloofendal 48d Partly Cloudy, Kloofendal 43d Clear (Greg Zaal) | [Poly Haven](https://polyhaven.com/) | CC0 |
 | Building material scans (the Material layer atlas): Grey Plaster, Painted Concrete, Concrete, Weathered Plank Siding, Box Profile Metal Sheet, Corrugated Iron, Rusty Metal, Grey Roof Tiles | [Poly Haven](https://polyhaven.com/), fetched by `scripts/fetch-cc0.ps1` | [CC0](https://polyhaven.com/license) |
 | Ground scans baked into the detail kit (`data/art/detail-kit`): Dry Ground Rocks, Coast Sand 01, Forest Leaves 02, Leafy Grass, Gravel Ground 01, Rocks Ground 02, Farm Soil, Dry Ground 01, Rocky Terrain 02, Rock Face, Rock Face 03, Forrest Ground 01 and 03, Sandy Gravel 02, Sandstone Cracks, Ganges River Pebbles, Grass Ground, Aerial Grass Rock, Rocks Ground 05, Red Laterite Soil Stones, Lichen Rock | [Poly Haven](https://polyhaven.com/) | CC0 |
 | Ground scans baked into the detail kit: Grass001, Grass003, Grass004, Grass007, Ground037 | [ambientCG](https://ambientcg.com/) | CC0 |
 | Grass and weeds on the plant sheet (`data/art/plants/grass-cards.png`, rendered by `lab/grass-cards`): Grass Medium 01 and 02, Dandelion 01, Weed Plant 02, Celandine 01, Nettle Plant | [Poly Haven](https://polyhaven.com/) | [CC0](https://polyhaven.com/license) |
 | Street oak mesh | [Innerscene](https://www.innerscene.com/tools/library/3d-parts/oak-street-tree-detailed-leaves-a273fef9) | CC0 |
+| People on sidewalks and at race tracks (`data/art/people`, off by default in 4.4): avatars and movements, posed, with fewer triangles, packed textures, and prints and logos removed | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), Copyright (c) 2020 Microsoft | [MIT](licenses/Rocketbox%20people%20(MIT).txt) |
 | Building facades | ["Free Urban Textures"](https://opengameart.org/content/free-urban-textures-buildings-apartments-shop-fronts) by Scouser, OpenGameArt | CC0 |
 | Foliage | [paramecij's vegetation base texture pack](https://opengameart.org/content/paramecijs-vegetation-base-texture-pack), OpenGameArt | CC0 |
 | Tree crowns, leaf and needle sprays (`data/art/trees`: `crown-*.glb`, `cluster-*.png`, `spray-*.png`) | Ours, drawn and built by `lab/leaf_art.py`, `lab/trees/twigs.py` and `lab/tree_crowns.py` | MIT, like the repository |
@@ -153,6 +157,7 @@ From the [CARLA simulator](https://carla.org/)'s content, by the CARLA Team (Com
 - **Guard rails:** one W-beam model, set to US height and post spacing and drawn in our own steel material, where our rules or OpenStreetMap put a rail.
 - **Brick and concrete-weathering textures:** used as a ratio over each wall's own colour in the building shader.
 - **Street, road-work, yard and paddock props (4.3):** cones, drums, ROAD WORK stands, arrow boards, portable toilets, roll-off and front-load dumpsters, trash bags, pallets, barrels, boxes, litter, planters, storm-drain grates, hay bales, boulders, blank billboard frames, rail, wire, board, picket and chain-link fences, jersey, crowd and water barriers, crash-cushion barrels, a flagpole, and yard grills, dog houses, swings, chairs, tables and a gnome. Placed by the asset knowledge map (`data/knowledge/assets/carla.json`, made by `scripts/carla-asset-map.py`; rules in `docs/asset-map.md`), which lists every CARLA asset with what OSDS does with it. Some are scaled to US sizes (fences in height only); billboard faces are left blank. The Light install carries part of them, the Full install all of them.
+- **More street things (4.4):** sidewalk scaffolds, steel bollards, concrete barrier blocks, four masonry wall panels, a park wall, a solar-powered roadside pole and a small ground cabinet (the foot of a signal pole), listed in `data/knowledge/assets/more.json`. Boulders are scaled for front lawns.
 - **The Mini Cooper model:** exported from Unreal to glTF with baked materials; badges and tyre lettering painted out or removed (`scripts/osds-cars/debadge_carla_mini.py`); the round screen and the driver's dials drawn new for 4.0 (`authoring/cars/mini_screens.py`).
 
 Only the models the game places are packaged. No brand names or logos are taken.
@@ -186,7 +191,7 @@ Licence texts for all of these are in [`licenses/`](licenses/).
 
 ## Engine sound recordings
 
-The game plays no third-party audio. It ships order levels measured from these recordings (`data/sound/reference/*.json`), which the engine-sound test compares each car's voice with, and the team listened to them while tuning. Full texts and notes: [`licenses/Engine sound recordings.txt`](licenses/Engine%20sound%20recordings.txt).
+The game plays no engine recordings by others. It ships order levels measured from these recordings (`data/sound/reference/*.json`), which the engine-sound test compares each car's voice with, and the team listened to them while tuning. Full texts and notes: [`licenses/Engine sound recordings.txt`](licenses/Engine%20sound%20recordings.txt).
 
 | Recording | Maker | Licence | Used for |
 | --- | --- | --- | --- |
@@ -198,6 +203,10 @@ The game plays no third-party audio. It ships order levels measured from these r
 | [Turbo Spooling and Blow Off (Freesound 659544)](https://freesound.org/people/EwanPenman11/sounds/659544/) | EwanPenman11 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | Listening reference for the blow-off |
 
 Recorded loop banks (`data/sound/engines/`) carry their own credit and licence in their `bank.json`; a bank recorded by the project owner is CC BY 4.0 under the project.
+
+## Nature sound recordings
+
+Birds, geese, coyotes, frogs, a cricket, wind, rain, a stream, surf and thunder (`data/sound/nature/`, 40 files): [National Park Service](https://www.nps.gov/subjects/sound/gallery.htm) recordings, US public domain, cut, cleaned and looped for OSDS. Green tree frogs: NPS / Theresa Thom. The stream, surf and rain hold code-made noise shaped after the recordings. The National Park Service does not endorse OSDS. Every recording's link is in [`licenses/NPS nature sounds.txt`](licenses/NPS%20nature%20sounds.txt); the changes to each file are in `data/sound/nature/manifest.json`. Both NPS sound pages say that their files are in the public domain and ask for credit; their words, read on 23 December 2026, are in the same file.
 
 ## The intro film
 

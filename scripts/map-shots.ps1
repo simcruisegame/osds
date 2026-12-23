@@ -51,7 +51,7 @@ foreach ($Place in $Places) {
     $Log = Join-Path $RunDir 'game.log'
     $GameArgs = @("`"$Project`"", '-game', '-OsdsWorld', "-OsdsStart=$LatLon", $(if ($StartRoad) { "`"-OsdsStartRoad=$StartRoad`"" } else { '' }), '-OsdsNoLive', '-OsdsNoNeural', "-OsdsGraphics=$Graphics",
         '-OsdsUtc=2026-11-12T17:00:00Z', "-OsdsCar=$Car", "`"-OsdsMapShots=$RunDir`"", "-OsdsMapShotsTag=$Name",
-        '-DPCVars=osds.Traffic.Cars=0,sc.Feature.Traffic=0,sc.Feature.Aircraft=0',
+        '-DPCVars=osds.Traffic.Cars=0,sc.Feature.Traffic=0,sc.Feature.Planes=0',
         '-NoLiveCoding', '-nosplash', '-unattended', '-log', "`"-abslog=$Log`"") + @(Get-TestWindowArgs $ShowWindow) + @(Get-NativeResolution)
     ("`"$Editor`" " + ($GameArgs -join ' ')) | Set-Content -Encoding utf8 (Join-Path $RunDir 'command-line.txt')
     if (-not (Enter-EditorLock -GpuTest -TimeoutMinutes $LockTimeoutMinutes -Why "map shots $Name on $Root")) { exit 1 }

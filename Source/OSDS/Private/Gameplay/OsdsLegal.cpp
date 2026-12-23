@@ -22,7 +22,7 @@ namespace OsdsLegal
 		Add(EIcon::Flag, TEXT("Not affiliated"), TEXT("A fan-made simulator"), NotAffiliated);
 		Add(EIcon::Traffic, TEXT("Safety"), TEXT("This is a game"), Safety);
 		Add(EIcon::Eye, TEXT("Privacy"), TEXT("What leaves your PC"),
-			FString(Privacy) + TEXT("\n\nAt each start the game also asks GitHub for the newest version. You can turn that off in Settings."));
+			FString(Privacy) + TEXT("\n\nAt each start the game also asks GitHub for the newest version. You can turn that off in Settings. When you choose Update now, it downloads the new version from GitHub."));
 		Add(EIcon::Star, TEXT("Licences"), TEXT("What is free to use, and how"),
 			TEXT("The OSDS code is free to use under the MIT licence. Unreal Engine belongs to Epic Games and is not MIT. Art and data keep their own licences.\n\n")
 			TEXT("The game comes as it is, with no warranty from OSDS, Epic Games or the makers of the data.\n\n")
@@ -55,9 +55,12 @@ namespace OsdsLegal
 			Add(EIcon::Map, *FString::Printf(TEXT("Ground photos %d of %d"), i + 1, Photos.Num()), TEXT("States, counties and cities"), Photos[i]);
 		Add(EIcon::Lights, TEXT("Weather"), TEXT("Open-Meteo and NOAA"),
 			TEXT("Weather data by Open-Meteo.com, CC BY 4.0. Airport weather and tides by NOAA."));
+		Add(EIcon::Star, TEXT("People by the road"), TEXT("Microsoft Rocketbox, MIT"),
+			TEXT("Background people: Microsoft Rocketbox avatars and movements, Copyright \u00A9 2020 Microsoft, MIT. Changed: posed, fewer triangles, textures packed, prints and logos removed."));
 		Add(EIcon::Route, TEXT("Street and roadside art"), TEXT("CARLA, Poly Haven and more"),
 			TEXT("Trees, plants, rails, fences, road work, street objects and wall textures: the CARLA Team, Computer Vision Center, Barcelona (carla.org), CC BY 4.0 (creativecommons.org/licenses/by/4.0), changed by OSDS.\n\n")
-			TEXT("Textures, sky and yard objects: Poly Haven and ambientCG, CC0. Street oak: Innerscene, CC0. Building fronts: Scouser, CC0. Leaves: paramecij, CC0."));
+			TEXT("Textures, sky and yard objects: Poly Haven and ambientCG, CC0. Street oak: Innerscene, CC0. Building fronts: Scouser, CC0. Leaves: paramecij, CC0.\n\n")
+			TEXT("Nature sounds: US National Park Service recordings (US public domain), changed by OSDS; green tree frogs: NPS / Theresa Thom. The National Park Service does not endorse OSDS."));
 		Add(EIcon::Wrench, TEXT("Engine, tools and fonts"), TEXT("Unreal Engine, AMD FSR, Overpass"),
 			TEXT("Made with Unreal\u00AE Engine. Unreal\u00AE is a trademark or registered trademark of Epic Games, Inc.\n\n")
 			TEXT("AMD FSR: Advanced Micro Devices, Inc., MIT. Real-ESRGAN: Xintao Wang and others, BSD 3-Clause. Aerial eye: part from Satlas by the Allen Institute for AI, ODC-BY 1.0.\n\n")

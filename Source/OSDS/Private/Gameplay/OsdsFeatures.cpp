@@ -22,5 +22,5 @@ bool OsdsFeatures::IsTrafficEnabled()
 
 bool OsdsFeatures::IsAircraftEnabled()
 {
-	return OsdsFeaturesDetail::ReadSwitch(TEXT("sc.Feature.Aircraft"));
+	return OsdsFeaturesDetail::ReadSwitch(TEXT("sc.Feature.Planes"));
 }

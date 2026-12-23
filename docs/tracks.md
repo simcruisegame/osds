@@ -10,6 +10,10 @@
 
 In a hurry? On the start screen pick **Ten-minute race**: 12 stock cars, 32 laps at Bristol, Tennessee.
 
+In every race you choose the laps, from 1 to the full distance. Press left or right on the **Laps** row; the minutes are beside them.
+
+**Season** is a set of races against the same cars. A better place earns more points, and the most points wins. It stays on your PC.
+
 Menu > **Race tracks** > pick one. Tracks are called by their city and state; an old name still works in the search box. Then:
 
 - **Hot lap:** chase the ghost of your best lap.

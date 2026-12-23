@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "World/OsdsCrossings.h"
 
 struct FOsdsTrackFrame;
 struct FOsdsTrackSurface;
@@ -61,6 +62,9 @@ struct FOsdsRibbonStation
 	double HQL = 0.0, HQR = 0.0;           // ... and at -HalfW/2, +HalfW/2 (junctions snap all five)
 	int8 Travel = 0;                       // +1 one-way along S, -1 against, 0 two-way
 	bool bBridge = false;                  // on a mapped bridge: the profile spans the gap, the ground is not raised
+	int8 Level = 0;                        // the map's level here: 1 and more on a bridge, 0 the ground, under 0 below it (OsdsCrossings)
+	bool bFreeway = false;                 // a motorway's main lanes (FOsdsRoadRow::bFreeway)
+	double LiftM = 0.0;                    // how far OsdsCrossings raised the road here; the heights above have it in them
 	int8 MapLanes = 0;                     // travel lanes the map gives here (FOsdsRoadRow::Lanes), 0 not known
 
 	/** Height across the carriageway at signed lateral L (five-point piecewise linear). */
@@ -90,7 +94,13 @@ struct FOsdsRibbonSide
 	TArray<float> MedianM;
 	TArray<float> MedianFarH;
 	TArray<int32> MedianRibbon;
+	/** ... and the planted share of its half width, 0 (paved from kerb to kerb) to 1 (planted up to the kerb's top), per station
+	 *  (OsdsMedians::Dress). Empty: by its width alone. */
+	TArray<float> MedianBed;
+	/** 1 where a flush town edge meets paving, not soil (OsdsMedians::PaveVerges): the strip past it is drawn as that paving. */
+	TArray<uint8> PavedVerge;
 	double MedianAt(int32 I) const { return MedianM.IsValidIndex(I) ? MedianM[I] : 0.0; }
+	bool PavedVergeAt(int32 I) const { return PavedVerge.IsValidIndex(I) && PavedVerge[I] != 0; }
 };
 
 struct FOsdsRibbon
@@ -280,6 +290,7 @@ struct FOsdsSeamEnd
 	/** The centre line's grade at the seam, rising toward the seam (dZ per metre outward from the tile that built it). */
 	double Grade = 0.0;
 	bool bHasGrade = false;
+	bool bTrack = false; // a race track's own road
 };
 
 /** How a tile's road ends meet the ends its neighbours have on the shared edges (FOsdsRoadNetwork::CheckSeams). */
@@ -306,6 +317,10 @@ public:
 	TArray<FOsdsRibbon> Ribbons;
 	/** One line per bridge span the clearance rule lifted or de-decked in this build (also logged as "OSDS BRIDGE"). */
 	TArray<FString> BridgeChanges;
+	/** Every place two ribbons cross in plan, and which goes over (OsdsCrossings; empty with osds.World.Crossings 0). */
+	TArray<FOsdsCrossing> Crossings;
+	/** Whether ribbon A at station SA (m) and ribbon B at SB are the two roads of an over-and-under crossing: they never join there. */
+	bool SeparatedAt(int32 A, double SA, int32 B, double SB) const;
 	TArray<FOsdsRoadPad> Pads;
 	double TileSizeM = 0.0;
 	int32 NumContractedEnds = 0;
@@ -403,6 +418,9 @@ private:
 	TSharedPtr<const FOsdsTrackSurface> OvalSurface;
 	TMap<FIntPoint, TArray<TPair<int32, int32>>> Bins; // (ribbon, segment start)
 	void AddToBins(int32 RibbonIndex);
+	/** Finds the crossings, decides over, under or join, and raises a deck that is too low over the road under it (OsdsCrossings.cpp). */
+	void ResolveCrossings();
+	TArray<TArray<int32>> CrossingsOf; // per ribbon: its over-and-under crossings
 	/** Fills FOsdsRibbonSide::Divided. */
 	void MarkDivided();
 	/** After its joins, put a ribbon back on the oval's one surface where it lies on it (bOneGround only). */

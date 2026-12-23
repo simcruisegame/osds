@@ -4,9 +4,12 @@
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/CommandLine.h"
+#include "Misc/ScopeExit.h"
 #include "Misc/AutomationTest.h"
 #include "World/OsdsGeo.h"
 #include "World/OsdsRoadNetwork.h"
+#include "World/OsdsCarlaCatalog.h"
+#include "World/OsdsStreetProps.h"
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsTileData.h"
 #include "World/OsdsTrackCard.h"
@@ -851,7 +854,9 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsVenueTilesTest, "OSDS.World.Tracks.VenueTi
 bool FOsdsVenueTilesTest::RunTest(const FString&)
 {
 	using namespace OsdsTrackVenueTest;
-	int32 Seats = 0, Vehicles = 0, WithStands = 0;
+	int32 Seats = 0, Vehicles = 0, WithStands = 0, Haulers = 0, Barriers = 0;
+	OsdsStreetProps::Warm(); // the CARLA props stand only once their models are checked
+	ON_SCOPE_EXIT { OsdsStreetProps::ResetForTests(); };
 	for (const FOsdsTrack& Track : OsdsTracks::All())
 	{
 		if (!Track.IsRaceway()) continue;
@@ -866,8 +871,20 @@ bool FOsdsVenueTilesTest::RunTest(const FString&)
 			const FVector2d P(I.LocationCm.X / 100.0, I.LocationCm.Y / 100.0);
 			const double Edge = OsdsTrackVenue::RacingEdgeM(B->Roads, P, 40.0);
 			FOsdsRoadHit Hit;
+			Haulers += I.Kind == EOsdsVenueMesh::HaulerWhite || I.Kind == EOsdsVenueMesh::HaulerBlue || I.Kind == EOsdsVenueMesh::HaulerDark || I.Kind == EOsdsVenueMesh::HaulerRed;
 			if (IsVehicle(I)) { ++Cars; NearCar += Edge < OsdsTrackVenue::SolidClearM; OnRoad += B->Roads.FindCarriageway(P, Hit, INDEX_NONE); }
 		}
+		// The barriers, tyres, tables and toilets behind the trucks (4.4) keep the same distance.
+		int32 NearProp = 0;
+		for (const FOsdsPropInstance& I : B->PropInstances)
+		{
+			const FString& Kind = OsdsCarlaCatalog::Entries()[I.Entry].Kind;
+			if (Kind != TEXT("venue_crowd_barrier") && Kind != TEXT("yard_tire") && Kind != TEXT("venue_toilet")) continue;
+			const FVector2d P(I.LocationCm.X / 100.0, I.LocationCm.Y / 100.0);
+			Barriers += Kind == TEXT("venue_crowd_barrier");
+			NearProp += OsdsTrackVenue::RacingEdgeM(B->Roads, P, 40.0) < OsdsTrackVenue::SolidClearM;
+		}
+		TestEqual(Track.Id + TEXT(": paddock things too near the racing"), NearProp, 0);
 		const FOsdsMeshData& Crowd = B->Layer(EOsdsTileLayer::Crowd);
 		for (const FVector& V : Crowd.Positions)
 		{
@@ -885,6 +902,11 @@ bool FOsdsVenueTilesTest::RunTest(const FString&)
 	}
 	TestTrue(FString::Printf(TEXT("stands by the start at most tracks (%d)"), WithStands), WithStands >= 20);
 	TestTrue(FString::Printf(TEXT("seats (%d) and vehicles (%d)"), Seats, Vehicles), Seats > 2000 && Vehicles > 500);
+	const IConsoleVariable* More = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.AssetDressing.More"));
+	if (More && More->GetInt() != 0 && Haulers >= 10 && OsdsStreetProps::EntryFor(TEXT("venue_crowd_barrier"), 0u) != INDEX_NONE)
+	{
+		TestTrue(FString::Printf(TEXT("crowd barriers (%d) behind the %d team trucks"), Barriers, Haulers), Barriers > 0);
+	}
 	return true;
 }
 

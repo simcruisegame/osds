@@ -52,9 +52,12 @@
 #include "World/OsdsGeo.h"
 #include "World/OsdsWorldResources.h"
 #include "OsdsThin.h"
+#include "World/OsdsRealWater.h"
+#include "OsdsWallDepth.h"
 #include "OsdsVenueMeshes.h"
 #include "World/OsdsCarlaCatalog.h"
 #include "World/OsdsStreetProps.h"
+#include "World/OsdsLife.h"
 
 namespace
 {
@@ -65,7 +68,7 @@ namespace
 	TAutoConsoleVariable<float> CVarPaintedWear(TEXT("osds.World.PaintedWear"), 1.0f,
 		TEXT("How strong the AI-painted wear on walls, roads and ground is (data/art/surfaces), 0 to 1. 0: off. Read when a tile is built. -OsdsNoPaintedWear turns it off from the start."));
 	TAutoConsoleVariable<int32> CVarPropSteps(TEXT("osds.World.PropSteps"), 1,
-		TEXT("How a tile's props go in. 1: at once behind the loading screen, in parts once the car is placed; 2: always in parts; 0: always at once (4.2). Read when a tile is installed."));
+		TEXT("How a tile's props go in. 1: in parts, but at once behind the loading screen when osds.Start.InstallMs is 0; 2: always in parts; 0: always at once (4.2). Read when a tile is installed."));
 
 	TAutoConsoleVariable<int32> CVarStreetShadows(TEXT("osds.World.AssetDressing.Shadows"), 1,
 		TEXT("Near shadows of the bins, benches, planters and bollards the asset map stands on sidewalks. 1: on; 0: none, as before 4.3, for measuring their cost. Read when a tile is installed."));
@@ -91,6 +94,9 @@ namespace
 		C->SetupAttachment(Parent);
 		C->SetStaticMesh(PropMesh);
 		const bool bCollide = E.bCollide && !bShadowOnly;
+		// Two placed CARLA models have no simple collision in their files: SM_Dumpster (behind shops, OsdsScenery::BuildPlant) and
+		// SM_DebrisContainer (work zones, off by default). The others keep their own shapes.
+		if (bCollide && !E.bFurniture && OsdsCarlaCatalog::MoreOn()) OsdsStreetProps::GiveCollision(PropMesh);
 		C->SetCollisionProfileName(bCollide ? UCollisionProfile::BlockAll_ProfileName : UCollisionProfile::NoCollision_ProfileName);
 		C->SetCastShadow(bShadowOnly || (E.bShadow && !bNearShadow));
 		if (bShadowOnly) C->SetRenderInMainPass(false);
@@ -105,6 +111,12 @@ namespace
 			C->bAffectDistanceFieldLighting = false;
 			C->bAffectDynamicIndirectLighting = false;
 			C->SetCastShadow(false);
+		}
+		if (OsdsLife::IsAnimal(E.Kind))
+		{
+			// Its head and legs move in the material: its shadow is drawn again when it walks, not in every frame it stands.
+			C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid;
+			C->SetWorldPositionOffsetDisableDistance(FMath::RoundToInt(OsdsLife::WakeM * 100.0));
 		}
 		C->SetCullDistances(0, FMath::RoundToInt((bShadowOnly ? FMath::Min(E.ShadowM, CullM) : CullM) * 100.0));
 		if (E.bFurniture)
@@ -163,6 +175,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarWallStain(TEXT("osds.World.WallStain"), 1,
 		TEXT("1: wall stains at true scale, by material; 0: the 4.2 stains; 2: none. Live."),
 		FConsoleVariableDelegate::CreateStatic(&ApplyLookSwitches));
+	TAutoConsoleVariable<int32> CVarWallDepth(TEXT("osds.World.WallDepth"), 2,
+		TEXT("Walls with depth. 2: windows stand back in the wall, shops have doors, sash windows and brick heads; 1: set-back windows only (Low); 0: the 4.3 walls. Live for the shader; plinths, trim, paint and buried windows follow when a tile is built."),
+		FConsoleVariableDelegate::CreateStatic(&ApplyLookSwitches));
 	TAutoConsoleVariable<int32> CVarBrickTint(TEXT("osds.World.BrickTint"), 1,
 		TEXT("1: photographed brick keeps the wall's own colour, with grey joints; 0: the 4.2 ratio, which turned joints cyan and slate walls bright blue. Live."),
 		FConsoleVariableDelegate::CreateStatic(&ApplyLookSwitches));
@@ -183,6 +198,7 @@ namespace
 		MID->SetScalarParameterValue(TEXT("TurfOn"), CVarTurf.GetValueOnGameThread() != 0 ? 1.0f : 0.0f);
 		MID->SetScalarParameterValue(TEXT("RoadTone"), FMath::Clamp(CVarRoadTone.GetValueOnGameThread(), 0.0f, 1.0f));
 		MID->SetScalarParameterValue(TEXT("StainMode"), static_cast<float>(FMath::Clamp(CVarWallStain.GetValueOnGameThread(), 0, 2)));
+		MID->SetScalarParameterValue(TEXT("WallDepth"), static_cast<float>(OsdsWallDepth::Level()));
 		MID->SetScalarParameterValue(TEXT("BrickTint"), CVarBrickTint.GetValueOnGameThread() != 0 ? 1.0f : 0.0f);
 		MID->SetScalarParameterValue(TEXT("SteepOn"), CVarSteepGround.GetValueOnGameThread() != 0 ? 1.0f : 0.0f);
 		MID->SetScalarParameterValue(TEXT("BumpOn"), FMath::Clamp(CVarGroundBump.GetValueOnGameThread(), 0.0f, 2.0f));
@@ -290,6 +306,8 @@ namespace
 		}
 	}
 }
+
+int32 OsdsWallDepth::Level() { return FMath::Clamp(CVarWallDepth.GetValueOnAnyThread(), 0, 2); }
 
 #if WITH_DEV_AUTOMATION_TESTS
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsParkedRowTest, "OSDS.World.ParkedRow",
@@ -502,6 +520,7 @@ AOsdsWorldTile::AOsdsWorldTile()
 void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWorldResources* Resources, UTexture2D* Aerial, bool bAsyncCollision, UTexture2D* Photo16)
 {
 	OSDS_HITCH_SCOPE("tile install: start and render mesh");
+	const double InstallStarted = FPlatformTime::Seconds();
 
 	Build = InBuild;
 	TileId = InBuild->Tile;
@@ -564,6 +583,35 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 		Mesh->DetailMode = EDetailMode::DM_MAX;
 		Mesh->MarkRenderStateDirty();
 	}
+
+	// The see-through water, with the ground it lies on: a tile never shows its beds dry first.
+	if (WaterMesh) WaterMesh->DestroyComponent();
+	WaterMesh = nullptr;
+	if (Resources && InBuild->RealWaterData.IsValid())
+	{
+		UStaticMesh* Static = NewObject<UStaticMesh>(this, NAME_None, RF_Transient);
+		Static->GetStaticMaterials().Add_GetRef(FStaticMaterial(UMaterial::GetDefaultMaterial(MD_Surface), TEXT("Water"))).UVChannelData = FMeshUVChannelInfo(1.f);
+		Static->bSupportRayTracing = false;
+		Static->SetRenderData(MoveTemp(InBuild->RealWaterData));
+		Static->InitResources();
+		Static->CalculateExtendedBounds();
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+		C->SetMobility(EComponentMobility::Movable);
+		C->SetupAttachment(Mesh);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetCastShadow(false);
+		C->bVisibleInRayTracing = false;
+		C->bAffectDistanceFieldLighting = false;
+		C->bAffectDynamicIndirectLighting = false;
+		C->SetBoundsScale(1.05f); // the tide lifts the sea a little out of its mesh
+		C->SetStaticMesh(Static);
+		C->RegisterComponent(); // its material comes with the other layers' below
+		AddInstanceComponent(C);
+		WaterMesh = C;
+	}
+	// A coast has a sandy bed.
+	const bool bSandyBed = InBuild->RealWater.Colors.ContainsByPredicate([](const FLinearColor& C) { return C.R > 0.5f; });
+	InBuild->RealWater = FOsdsMeshData();
 
 	// The surface under each collision face, for the tyres' grip: the procedural mesh numbers
 	// its collision faces section by section, in section order.
@@ -743,18 +791,94 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 		if (Old) Old->DestroyComponent();
 	}
 	PropComponents.Reset();
+	Herds.Reset();
+	// The props of world-props.json, each model in a step of its own once it is loaded: nothing else waits for them.
+	{
+		const TArray<FOsdsCarlaEntry>& Catalogue = OsdsCarlaCatalog::Entries();
+		TMap<int32, TSharedRef<TArray<FOsdsPropInstance>>> Late;
+		for (const FOsdsPropInstance& P : InBuild->PropInstances)
+		{
+			if (!Catalogue.IsValidIndex(P.Entry) || !Catalogue[P.Entry].bLate) continue;
+			const TSharedRef<TArray<FOsdsPropInstance>>* Have = Late.Find(P.Entry);
+			(Have ? *Have : Late.Add(P.Entry, MakeShared<TArray<FOsdsPropInstance>>()))->Add(P);
+		}
+		if (Late.Num() > 0) InBuild->PropInstances.RemoveAll([&Catalogue](const FOsdsPropInstance& P) { return Catalogue.IsValidIndex(P.Entry) && Catalogue[P.Entry].bLate; });
+		const bool bNow = !Resources || !FApp::CanEverRender(); // those runs install everything at once and never tick
+		for (const TPair<int32, TSharedRef<TArray<FOsdsPropInstance>>>& Pair : Late)
+		{
+			AddInstallStep([this, EntryIndex = Pair.Key, Pieces = Pair.Value, Until = MakeShared<double>(0.0), bNow]() -> bool
+			{
+				OSDS_HITCH_SCOPE("tile install: late props");
+				const OsdsStreetProps::ELoad State = OsdsStreetProps::Want(EntryIndex, bNow);
+				if (State == OsdsStreetProps::ELoad::Waiting)
+				{
+					// At most 15 s (then this tile goes without it), so a stuck file never holds up a start.
+					const double Now = FPlatformTime::Seconds();
+					if (*Until <= 0.0) *Until = Now + 15.0;
+					return Now >= *Until;
+				}
+				UStaticMesh* PropMesh = State == OsdsStreetProps::ELoad::Ready ? OsdsStreetProps::LateMesh(EntryIndex) : nullptr;
+				if (!PropMesh) return true;
+				const FOsdsCarlaEntry& Entry = OsdsCarlaCatalog::Entries()[EntryIndex];
+				TArray<int32> Members;
+				for (int32 i = 0; i < Pieces->Num(); ++i) Members.Add(i);
+				const bool bNearShadow = Entry.bShadow && Entry.ShadowM > 0.0;
+				if (OsdsLife::IsAnimal(Entry.Kind))
+				{
+					FHerd& Herd = Herds.AddDefaulted_GetRef();
+					Herd.Entry = EntryIndex;
+					for (const FOsdsPropInstance& P : *Pieces)
+					{
+						Herd.Places.Add(FTransform(FRotator(0.0, P.YawDeg, 0.0), P.LocationCm, FVector(P.Scale)));
+						Herd.Spots.Add(Build.IsValid() ? Build->Animals.IndexOfByPredicate([&P](const FOsdsAnimalSpot& A) { return A.Entry == P.Entry && A.LocationCm == P.LocationCm; }) : INDEX_NONE);
+					}
+					for (int32 Copy = 0; Copy < (bNearShadow ? 2 : 1); ++Copy)
+					{
+						UInstancedStaticMeshComponent* C = MakePropComponent(this, Mesh, PropMesh, Entry, EntryIndex, Members.Num(), Entry.CullM, false, bNearShadow, Copy == 1);
+						AddInstanceComponent(C);
+						PropComponents.Add(C);
+						C->SetNumCustomDataFloats(OsdsStreetProps::NumAnimalFloats);
+						C->SetHasPerInstancePrevTransforms(true); // motion vectors when it walks
+						TArray<FPrimitiveInstanceId>& Ids = Copy == 1 ? Herd.ShadowIds : Herd.BodyIds;
+						float Data[OsdsStreetProps::NumAnimalFloats] = {};
+						Data[OsdsStreetProps::NumAnimalFloats - 1] = 1.f; // it shows
+						for (const FTransform& At : Herd.Places)
+						{
+							Ids.Add(C->AddInstanceById(At));
+							C->SetCustomDataById(Ids.Last(), TConstArrayView<float>(Data, OsdsStreetProps::NumAnimalFloats));
+						}
+						(Copy == 1 ? Herd.Shadow : Herd.Body) = C;
+					}
+					return true;
+				}
+				for (int32 Copy = 0; Copy < (bNearShadow ? 2 : 1); ++Copy)
+				{
+					UInstancedStaticMeshComponent* C = MakePropComponent(this, Mesh, PropMesh, Entry, EntryIndex, Members.Num(), Entry.CullM, false, bNearShadow, Copy == 1);
+					AddInstanceComponent(C);
+					PropComponents.Add(C);
+					AddPropPieces(*C, *PropMesh, Entry, *Pieces, Members, Copy == 1);
+				}
+				return true;
+			});
+		}
+	}
 	if (!InBuild->PropInstances.IsEmpty())
 	{
 		// One step for all of it took 23 to 50 ms while driving (#278). Once the car is placed, moving or not, it goes in by
 		// parts: the models asked for off the game thread now, then a few thousand pieces a step. Behind the loading screen
-		// it goes in all at once, as before, so the start is no slower.
+		// all at once was one step of 100 to 508 ms a tile (Kansas and Chicago, 2026-12-22), and the loading screen stood still:
+		// it goes in by parts there too, within osds.Start.InstallMs. Each part loads its own model then: the engine's loading
+		// off the game thread gets a few ms a frame, and the start would wait for it.
 		const TSharedRef<FPropLoad> Load = MakeShared<FPropLoad>();
+		bool bAskModels = false;
 		{
 			const int32 Mode = CVarPropSteps.GetValueOnGameThread();
 			const AOsdsWorldStreamer* Stream = Cast<AOsdsWorldStreamer>(GetOwner());
-			Load->bSplit = Mode >= 2 || (Mode == 1 && Stream && !Stream->IsStartPending());
+			const bool bStart = Stream && Stream->IsStartPending();
+			Load->bSplit = Mode >= 2 || (Mode == 1 && Stream && (!bStart || AOsdsWorldStreamer::StartInstallMs() > 0.0));
+			bAskModels = Load->bSplit && (Mode >= 2 || !bStart);
 		}
-		if (Load->bSplit)
+		if (bAskModels)
 		{
 			const TArray<FOsdsCarlaEntry>& Catalogue = OsdsCarlaCatalog::Entries();
 			TBitArray<> Seen(false, Catalogue.Num());
@@ -1047,8 +1171,12 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 		Materials.Reset();
 		for (int32 i = 0; i < static_cast<int32>(EOsdsTileLayer::Count); ++i)
 		{
-			UMaterialInterface* Base = Resources->GetLayerMaterial(static_cast<EOsdsTileLayer>(i));
+			const bool bRealWater = WaterMesh && i == static_cast<int32>(EOsdsTileLayer::Water) && OsdsRealWater::Material();
+			UMaterialInterface* Base = bRealWater ? OsdsRealWater::Material() : Resources->GetLayerMaterial(static_cast<EOsdsTileLayer>(i));
 			UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Base, this);
+			// The rain and the tide find it here. Not real water: UOsdsRealWater moves its level slowly, and this list would
+			// throw it to the new tide at once and back.
+			if (!bRealWater) Resources->AddLayerInstance(static_cast<EOsdsTileLayer>(i), MID);
 			MID->SetVectorParameterValue(TEXT("Anchor"), FLinearColor(Anchor.X, Anchor.Y, 0.f, 0.f));
 			MID->SetScalarParameterValue(TEXT("TileSizeCm"), InBuild->TileSizeM * 100.0);
 			MID->SetVectorParameterValue(TEXT("Cell"), Cell);
@@ -1130,7 +1258,17 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 				}
 			}
 			SetLookSwitches(MID, InBuild->Brush.IsValid());
+			if (i == static_cast<int32>(EOsdsTileLayer::Terrain)) MID->SetScalarParameterValue(TEXT("BedSand"), bSandyBed ? 1.f : 0.f);
 			Materials.Add(MID);
+			if (WaterMesh && i == static_cast<int32>(EOsdsTileLayer::Water))
+			{
+				WaterMesh->SetMaterial(0, MID);
+				if (bRealWater)
+				{
+					OsdsRealWater::SetPlace(*MID, *InBuild);
+					if (const UOsdsRealWater* Weather = GetWorld() ? GetWorld()->GetSubsystem<UOsdsRealWater>() : nullptr) Weather->Feed(*MID);
+				}
+			}
 			const int32 Slot = RenderSlots.IndexOfByKey(i);
 			if (RenderMesh && Slot != INDEX_NONE)
 			{
@@ -1211,6 +1349,7 @@ void AOsdsWorldTile::Install(const TSharedRef<FOsdsTileBuild>& InBuild, UOsdsWor
 		UE_LOG(LogTemp, Display, TEXT("OSDS tile %d_%d: %d signs"), TileId.X, TileId.Y, SignComponents.Num());
 		InBuild->Signs.Empty();
 	});
+	Times.NoteStep((FPlatformTime::Seconds() - InstallStarted) * 1000.0); // this call is the first step
 	// Headless runs (no Resources) and anything else: everything at once, as before.
 	if (!Resources)
 	{
@@ -1243,6 +1382,7 @@ void AOsdsWorldTile::ShowBuildLayers(int32 Shown, UMaterialInterface* Hidden, UM
 	for (UInstancedStaticMeshComponent* Palm : PalmComponents) if (Palm) Palm->SetVisibility(Has(EOsdsBuildLayer::Trees));
 	for (UInstancedStaticMeshComponent* Prop : PropComponents) if (Prop) Prop->SetVisibility(Has(EOsdsBuildLayer::SmallThings));
 	if (ThinMesh) ThinMesh->SetVisibility(Has(EOsdsBuildLayer::SmallThings));
+	if (WaterMesh) WaterMesh->SetVisibility(Has(EOsdsBuildLayer::Photo));
 	bBrushShown = Has(EOsdsBuildLayer::SmallThings);
 	ApplyBrushSwitches();
 	for (UTextRenderComponent* Sign : SignComponents) if (Sign) Sign->SetVisibility(Has(EOsdsBuildLayer::Buildings));
@@ -1251,19 +1391,22 @@ void AOsdsWorldTile::ShowBuildLayers(int32 Shown, UMaterialInterface* Hidden, UM
 
 void AOsdsWorldTile::SetLightsOn(float Amount, float Day)
 {
-	if (FMath::Abs(Amount - LightsOn) < 0.01f && FMath::Abs(Day - DayLevel) < 0.01f)
+	const bool bLights = FMath::Abs(Amount - LightsOn) >= 0.01f, bDay = FMath::Abs(Day - DayLevel) >= 0.01f;
+	if (!bLights && !bDay)
 	{
 		return;
 	}
-	LightsOn = Amount;
-	DayLevel = Day;
-	for (UMaterialInstanceDynamic* MID : Materials)
+	if (bLights) LightsOn = Amount;
+	if (bDay) DayLevel = Day;
+	// A change of weather goes on for 45 s, in some eighty steps on every tile: only the materials that read these
+	// (UOsdsWorldResources), and only what changed.
+	for (const EOsdsTileLayer Layer : { EOsdsTileLayer::Building, EOsdsTileLayer::Props, EOsdsTileLayer::Scenery, EOsdsTileLayer::Signs })
 	{
-		if (MID)
-		{
-			MID->SetScalarParameterValue(TEXT("Lights"), Amount);
-			MID->SetScalarParameterValue(TEXT("Day"), Day);
-		}
+		const int32 Index = static_cast<int32>(Layer);
+		UMaterialInstanceDynamic* MID = Materials.IsValidIndex(Index) ? Materials[Index].Get() : nullptr;
+		if (!MID) continue;
+		if (bLights) MID->SetScalarParameterValue(TEXT("Lights"), LightsOn);
+		if (bDay && Layer != EOsdsTileLayer::Signs) MID->SetScalarParameterValue(TEXT("Day"), DayLevel);
 	}
 }
 
@@ -1286,8 +1429,24 @@ void AOsdsWorldTile::AddInstallStep(TFunction<bool()> Step)
 	PendingSteps.Add([this, Step = MoveTemp(Step)]() { bStepWaits = !Step(); });
 }
 
+void AOsdsWorldTile::KeepTimes(const FOsdsTileTimes& InTimes)
+{
+	Times = InTimes;
+	TimesAt = ETimes::Installing;
+}
+
+bool AOsdsWorldTile::TakeTimes(FOsdsTileTimes& Out)
+{
+	if (TimesAt != ETimes::Collision || HasPendingInstall() || !IsCollisionReady()) return false;
+	Times.Lap(EOsdsTilePart::Collision);
+	TimesAt = ETimes::Told;
+	Out = Times;
+	return true;
+}
+
 double AOsdsWorldTile::ContinueInstall(double BudgetMs)
 {
+	OSDS_HITCH_SCOPE("tile install: between steps");
 	const double Start = FPlatformTime::Seconds();
 	double Used = 0.0;
 	int32 Waits = 0;
@@ -1298,6 +1457,8 @@ double AOsdsWorldTile::ContinueInstall(double BudgetMs)
 		const double StepStart = FPlatformTime::Seconds();
 		bStepWaits = false;
 		Step();
+		const double StepMs = (FPlatformTime::Seconds() - StepStart) * 1000.0;
+		Times.NoteStep(StepMs);
 		if (bStepWaits)
 		{
 			// Something it needs is still loading: the other steps go first, and once only waiting ones are left, the next frame.
@@ -1306,16 +1467,21 @@ double AOsdsWorldTile::ContinueInstall(double BudgetMs)
 			if (++Waits >= PendingSteps.Num() || Used >= BudgetMs) break;
 			continue;
 		}
-		const double StepMs = (FPlatformTime::Seconds() - StepStart) * 1000.0;
 		UE_CLOG(StepMs > 20.0, LogTemp, Display, TEXT("OSDS tile %d_%d: an install step took %.1f ms (%d left)"), TileId.X, TileId.Y, StepMs, PendingSteps.Num());
 		Used = (FPlatformTime::Seconds() - Start) * 1000.0;
 		if (Used >= BudgetMs) break;
+	}
+	if (TimesAt == ETimes::Installing && PendingSteps.IsEmpty())
+	{
+		Times.Lap(EOsdsTilePart::Install);
+		TimesAt = ETimes::Collision;
 	}
 	return Used;
 }
 
 void AOsdsWorldTile::CullPalmsAgainst(const FOsdsTileBuild& Neighbour)
 {
+	OSDS_HITCH_SCOPE("palms cleared beside a new tile");
 	const FIntPoint Offset = TileId - Neighbour.Tile;
 	const FVector2d OffsetM = FVector2d(Offset.X, Offset.Y) * Neighbour.TileSizeM;
 	for (int32 Variant = 0; Variant < PalmComponents.Num(); ++Variant)
@@ -1356,6 +1522,7 @@ bool AOsdsWorldTile::IsCollisionReady() const
 	{
 		return bCollisionReady;
 	}
+	OSDS_HITCH_SCOPE("tile collision asked after");
 	const double Half = Build->TileSizeM * 50.0;
 	const FVector Centre = GetActorLocation() + FVector(Half, Half, 0.0);
 	FHitResult Hit;
@@ -1505,6 +1672,11 @@ void AOsdsWorldTile::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	ParkedWaiting.Reset();
 	ParkedHeld.Reset();
 	Super::EndPlay(EndPlayReason);
+}
+
+UMaterialInstanceDynamic* AOsdsWorldTile::GetRealWater() const
+{
+	return WaterMesh ? Cast<UMaterialInstanceDynamic>(WaterMesh->GetMaterial(0)) : nullptr;
 }
 
 double AOsdsWorldTile::WaterDepthM(const FVector& GroundCm) const

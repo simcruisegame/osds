@@ -10,8 +10,103 @@
 static TAutoConsoleVariable<int32> CVarSteadyShifts(TEXT("osds.Vehicle.SteadyShifts"), 1,
 	TEXT("The automatic changes down on part pedal only when the pedal is held, one gear a second, and into a gear that a small lift does not undo. 0: as in 4.2."));
 
+static TAutoConsoleVariable<int32> CVarEngineBrakeLosses(TEXT("osds.Vehicle.EngineBrakeLosses"), 1,
+	TEXT("The driveline's losses add to engine braking instead of taking from it. 0: as in 4.3."));
+// Off for 4.4: with it on the open-wheel car missed its lap goal at COTA by 0.2 % more (0.23 s slower), and the robot in the
+// newer stock car put a wheel 2.1 m off the track (OSDS.Vehicle.RobotLap, 2026-12-22). Turn it on once the driver allows for it.
+static TAutoConsoleVariable<int32> CVarRollingByLoad(TEXT("osds.Vehicle.RollingByLoad"), 0,
+	TEXT("Rolling resistance follows the load on each tyre, so downforce and banking add to it and a lifted wheel has none. 0: the car's weight only, as in 4.3."));
+static TAutoConsoleVariable<int32> CVarRoadLoad(TEXT("osds.Vehicle.RoadLoad"), 1,
+	TEXT("Cars with road_load_crr or road_load_n_per_mps in their file roll as their maker certified. 0: rolling_resistance only, as in 4.3."));
+static TAutoConsoleVariable<int32> CVarBodyAir(TEXT("osds.Vehicle.BodyAir"), 1,
+	TEXT("Race cars: the drag pulls at its own height (drag_height_m) and a car that slides sideways is pushed by the air on its flank (side_area_m2). 0: drag at the centre of mass and no side push, as in 4.3."));
+static TAutoConsoleVariable<int32> CVarSolidAxle(TEXT("osds.Vehicle.SolidAxle"), 1,
+	TEXT("Cars with solid_rear_axle: both rear tyres lean with the axle, not with the body, and the propeller shaft's torque takes load off the right rear. 0: two free wheels, as in 4.3."));
+static TAutoConsoleVariable<int32> CVarRaceLinks(TEXT("osds.Vehicle.RaceLinks"), 1,
+	TEXT("Race cars: roll centres (race_roll_centre_m) and the pitch their links carry (race_anti_dive, race_anti_squat). 0: all of it through the springs, as in 4.3."));
+static TAutoConsoleVariable<int32> CVarAxleTyres(TEXT("osds.Vehicle.AxleTyres"), 1,
+	TEXT("Cars with tire_width_by_axle_m: front and rear tyres of their own width on the road and in the heat sums. 0: one width for all four, as in 4.3."));
+static TAutoConsoleVariable<int32> CVarLaunchFoot(TEXT("osds.Vehicle.LaunchFoot"), 1,
+	TEXT("Cars with launch_foot: from a standstill at full pedal the throttle is fed in as a race driver does, near the tyres' best slip. A lift hands the pedal back. 0: the pedal as it is, as in 4.3."));
+static TAutoConsoleVariable<int32> CVarRaceBrakes(TEXT("osds.Vehicle.RaceBrakes"), 1,
+	TEXT("Cars with race_brake_front_share: more of the same brake torque at the front, so that braking in a bend does not spin them. Read when a car is loaded: change it, then pick the car again. 0: the file's brake_front_nm and brake_rear_nm, as in 4.3."));
+static TAutoConsoleVariable<int32> CVarSideDraft(TEXT("osds.Race.SideDraft"), 1,
+	TEXT("A car with its nose beside another's rear quarter slows that car and pulls at it (side draft). 0: cars side by side do nothing to each other's air, as in 4.3."));
+
 namespace OsdsDynamics
 {
+	bool EngineBrakeLossesOn()
+	{
+		return CVarEngineBrakeLosses.GetValueOnAnyThread() != 0;
+	}
+
+	bool RollingByLoadOn()
+	{
+		return CVarRollingByLoad.GetValueOnAnyThread() != 0;
+	}
+
+	bool RoadLoadOn()
+	{
+		return CVarRoadLoad.GetValueOnAnyThread() != 0;
+	}
+
+	bool BodyAirOn()
+	{
+		return CVarBodyAir.GetValueOnAnyThread() != 0;
+	}
+
+	bool SolidAxleOn()
+	{
+		return CVarSolidAxle.GetValueOnAnyThread() != 0;
+	}
+
+	bool RaceLinksOn()
+	{
+		return CVarRaceLinks.GetValueOnAnyThread() != 0;
+	}
+
+	bool LaunchFootOn()
+	{
+		return CVarLaunchFoot.GetValueOnAnyThread() != 0;
+	}
+
+	void UseRaceBrakes(FOsdsCarDefinition& Car)
+	{
+		if (Car.RaceBrakeFrontShare <= 0.0 || CVarRaceBrakes.GetValueOnAnyThread() == 0) return;
+		const double Both = Car.FrontBrakeTorqueNm + Car.RearBrakeTorqueNm;
+		Car.FrontBrakeTorqueNm = Both * Car.RaceBrakeFrontShare;
+		Car.RearBrakeTorqueNm = Both - Car.FrontBrakeTorqueNm;
+	}
+
+	double SideDraftNow(double Sum)
+	{
+		return CVarSideDraft.GetValueOnAnyThread() != 0 ? FMath::Clamp(Sum, -1.0, 1.0) : 0.0;
+	}
+
+	double TyreWidthM(const FOsdsCarDefinition& Car, int32 Axle)
+	{
+		return Car.TireWidthMByAxle.IsValidIndex(Axle) && CVarAxleTyres.GetValueOnAnyThread() != 0 ? Car.TireWidthMByAxle[Axle] : Car.TireSectionWidthM;
+	}
+
+	double DrivelineGain(const FOsdsCarDefinition& Car, bool bOverrun)
+	{
+		// A certified road load is a coastdown in neutral, so it holds the gears' and bearings' spin losses already.
+		// driveline_efficiency holds them too, about half of its loss (estimate), so on these cars only the other half is taken here.
+		const double Efficiency = Car.RoadLoadNPerMps > 0.0 && RoadLoadOn()
+			? 1.0 - 0.5 * (1.0 - Car.DrivelineEfficiencyFraction) : Car.DrivelineEfficiencyFraction;
+		return bOverrun && EngineBrakeLossesOn() ? 1.0 / Efficiency : Efficiency;
+	}
+
+	double RollingCoefficient(const FOsdsCarDefinition& Car)
+	{
+		return Car.RoadLoadRollingCoefficient > 0.0 && RoadLoadOn() ? Car.RoadLoadRollingCoefficient : Car.RollingResistanceCoefficient;
+	}
+
+	double SpeedDragN(const FOsdsCarDefinition& Car, double SpeedMps)
+	{
+		return Car.RoadLoadNPerMps > 0.0 && RoadLoadOn() ? Car.RoadLoadNPerMps * FMath::Abs(SpeedMps) : 0.0;
+	}
+
 	bool SteadyShiftsOn()
 	{
 		return CVarSteadyShifts.GetValueOnAnyThread() != 0;

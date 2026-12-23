@@ -86,6 +86,7 @@ private:
 	int32 Tufts = 0;
 	double NextStatusS = 0.0;
 	FLinearColor AppliedWind = FLinearColor(0, 0, 0, -1);
+	int32 AppliedLeafLight = -1;
 	/** How far ahead the grass is full because of the speed (m), and the value the materials have. */
 	float GrowLeadM = 0.f, AppliedLeadM = -1.f;
 

@@ -1,14 +1,16 @@
 # 1999 NB Miata turntable against photographs
 
+The pictures, raw files and scripts of this study that nothing uses any more are not in the repository now. They are [at the tag v4.3.0](https://github.com/simcruisegame/osds/tree/v4.3.0/lab/miata/appearance/turntable).
+
 `game/checks/CarTurntable.gd` photographs the player's car exactly as `Drive.gd` builds it (the same `CarFinish.gd` pass), alone on a neutral concrete pad under the game's daylight sky and a studio sun, at Ultra quality (4x MSAA, 4096 shadow atlas). It saves eight exterior angles and a top view, close-ups of a headlamp, a tail lamp, a front wheel and the cabin through the windscreen, the in-game driver view, and with `--lamps` three dusk shots on the pad plus one on the bundled street. Long lenses (11.5° to 16° vertical) keep perspective close to the reference photographs.
 
     godot --path game --windowed --resolution 1600x1000 -- --car-turntable /absolute/out --quality=ultra --lamps
 
 The model in the game is a 1999 car with the body-colour factory hardtop. Kevauto's green 1999 hardtop car on Commons is therefore the main reference; Elise240SX's silver 1999 Leather Package and Tysto's side photograph cover the rest.
 
-- [compare-exterior.jpg](compare-exterior.jpg): reference, before, after at front 3/4 left, rear 3/4 left, front 3/4 right and side.
-- [compare-details.jpg](compare-details.jpg): headlamp, tail lamp, wheel, cabin through the screen, driver view.
-- [turntable-before.jpg](turntable-before.jpg), [turntable-after.jpg](turntable-after.jpg): all sixteen views. "Before" is commit 3f66d3e's `CarFinish.gd`, `SportWheel.gd` and `Cockpit.gd` under the same turntable.
+- [compare-exterior.jpg](https://github.com/simcruisegame/osds/blob/v4.3.0/lab/miata/appearance/turntable/compare-exterior.jpg): reference, before, after at front 3/4 left, rear 3/4 left, front 3/4 right and side.
+- [compare-details.jpg](https://github.com/simcruisegame/osds/blob/v4.3.0/lab/miata/appearance/turntable/compare-details.jpg): headlamp, tail lamp, wheel, cabin through the screen, driver view.
+- [turntable-before.jpg](https://github.com/simcruisegame/osds/blob/v4.3.0/lab/miata/appearance/turntable/turntable-before.jpg), [turntable-after.jpg](https://github.com/simcruisegame/osds/blob/v4.3.0/lab/miata/appearance/turntable/turntable-after.jpg): all sixteen views. "Before" is commit 3f66d3e's `CarFinish.gd`, `SportWheel.gd` and `Cockpit.gd` under the same turntable.
 - [receipt.json](receipt.json): every photograph looked at, with author, licence and where it is used, and the `CAR FINISH` build report.
 
 ## What differed, view by view

@@ -231,6 +231,128 @@ bool FOsdsLandscapeStreamedFootprintTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// Two built tiles with one missing between them, on far land that lies 40 m too low (Monument Valley, Sedona and the
+// Florida Keys, 2026-12-22: a pit, a hill and a green wall across the road). The land in the missing square must
+// start at both tiles' edges, meet its neighbours, and be the far land's own again at the far sides.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsLandscapeStandInTest, "OSDS.World.Landscape.MeetsBuiltTiles", OsdsWorldTest::Flags)
+bool FOsdsLandscapeStandInTest::RunTest(const FString& Parameters)
+{
+	constexpr double Side = 40000.0; // cm
+	constexpr double Half = 6.0 * Side;
+	auto LandZ = [](double X, double Y) { return -4000.0 + 0.02 * X - 0.03 * Y; }; // cm
+	auto TileZ = [](double X, double Y) { return 0.05 * X + 0.01 * Y; };
+	TArray<FVector> Land;
+	for (const FVector2d P : { FVector2d(-Half, -Half), FVector2d(Half, -Half), FVector2d(Half, Half), FVector2d(-Half, Half) }) Land.Add(FVector(P.X, P.Y, LandZ(P.X, P.Y)));
+	const TArray<int32> LandIndices = { 0, 1, 2, 0, 2, 3 };
+	const FIntPoint Centre(100, 100);
+	const TArray<FIntPoint> Ready = { Centre + FIntPoint(-1, 0), Centre + FIntPoint(1, 0) };
+	FOsdsTileBuild Builds[2];
+	for (int32 B = 0; B < 2; ++B)
+	{
+		Builds[B].TerrainN = 4;
+		for (int32 J = 0; J <= 4; ++J)
+		for (int32 I = 0; I <= 4; ++I)
+		{
+			const FVector2d P = (FVector2d(Ready[B] - Centre) + FVector2d(I, J) / 4.0) * Side;
+			Builds[B].TerrainHeights.Add(static_cast<float>(TileZ(P.X, P.Y) / 100.0));
+		}
+	}
+	auto Find = [&](const FIntPoint& Tile) -> const FOsdsTileBuild* { return Tile == Ready[0] ? &Builds[0] : Tile == Ready[1] ? &Builds[1] : nullptr; };
+	TArray<FIntPoint> Tiles;
+	TArray<FVector> Positions, Normals;
+	TArray<int32> Indices;
+	auto All = [](const FIntPoint&) { return true; };
+	AOsdsRegionalTerrain::AddStandIns(AOsdsRegionalTerrain::StandInSquares(Ready, All), Ready, Find, Centre, Side, Land, LandIndices, Tiles, Positions, Normals, Indices);
+	TestEqual(TEXT("every missing square round the two tiles is filled"), Tiles.Num(), 13);
+	TestTrue(TEXT("the one between them too"), Tiles.Contains(Centre));
+	TestFalse(TEXT("a built tile is left alone"), Tiles.Contains(Ready[0]) || Tiles.Contains(Ready[1]));
+	TestEqual(TEXT("every point has a normal"), Normals.Num(), Positions.Num());
+
+	double ToTile = 0.0, ToLand = 0.0, Apart = 0.0, Steepest = 0.0;
+	int32 AtTiles = 0, AtLand = 0;
+	TMap<FIntPoint, double> Seen;
+	for (const FVector& P : Positions)
+	{
+		auto On = [&](const FIntPoint& Tile)
+		{
+			const FVector2d Min = FVector2d(Tile - Centre) * Side;
+			return P.X >= Min.X - 1.0 && P.X <= Min.X + Side + 1.0 && P.Y >= Min.Y - 1.0 && P.Y <= Min.Y + Side + 1.0;
+		};
+		if (On(Ready[0]) || On(Ready[1])) { ToTile = FMath::Max(ToTile, FMath::Abs(P.Z - TileZ(P.X, P.Y))); ++AtTiles; }
+		// The outer rim of the 5 x 3 block: past it lies the far land as it is.
+		if (FMath::Abs(P.Y - 2.0 * Side) < 1.0 || FMath::Abs(P.Y + Side) < 1.0 || FMath::Abs(P.X - 3.0 * Side) < 1.0 || FMath::Abs(P.X + 2.0 * Side) < 1.0)
+		{
+			ToLand = FMath::Max(ToLand, FMath::Abs(P.Z - LandZ(P.X, P.Y)));
+			++AtLand;
+		}
+		const FIntPoint Key(FMath::RoundToInt32(P.X), FMath::RoundToInt32(P.Y));
+		if (const double* Z = Seen.Find(Key)) Apart = FMath::Max(Apart, FMath::Abs(*Z - P.Z));
+		Seen.Add(Key, P.Z);
+	}
+	TestTrue(FString::Printf(TEXT("%d points on the built tiles' edges, at most %.3f cm off"), AtTiles, ToTile), AtTiles > 80 && ToTile < 0.5);
+	TestTrue(FString::Printf(TEXT("%d points on the outer rim, at most %.3f cm off the far land"), AtLand, ToLand), AtLand > 200 && ToLand < 0.5);
+	TestTrue(FString::Printf(TEXT("two squares side by side meet: %.3f cm apart"), Apart), Apart < 0.5);
+	double Area = 0.0;
+	for (int32 I = 0; I < Indices.Num(); I += 3)
+	{
+		const FVector N = FVector::CrossProduct(Positions[Indices[I + 1]] - Positions[Indices[I]], Positions[Indices[I + 2]] - Positions[Indices[I]]);
+		Area += 0.5 * N.Z; // the far land's own way round
+		Steepest = FMath::Max(Steepest, FVector2d(N.X, N.Y).Size() / FMath::Max(FMath::Abs(N.Z), 1.0));
+	}
+	TestTrue(TEXT("the squares are covered once, facing as the far land does"), FMath::IsNearlyEqual(Area, 13.0 * Side * Side, 1.0e-3 * Side * Side));
+	// 40 m spread over a tile's 400 m: no cliff (the wall of 4.3.0 was upright).
+	TestTrue(FString::Printf(TEXT("the steepest face rises %.2f per unit"), Steepest), Steepest < 1.0);
+
+	// Water over a low bed: the land meets the water, not the sea floor (the Keys).
+	Builds[0].WaterCells = 2;
+	Builds[0].WaterLevels.Init(30.f, 4);
+	const TArray<FIntPoint> One = { Ready[0] };
+	AOsdsRegionalTerrain::AddStandIns(AOsdsRegionalTerrain::StandInSquares(One, All), One, Find, Centre, Side, Land, LandIndices, Tiles, Positions, Normals, Indices);
+	bool bAtWater = false;
+	for (const FVector& P : Positions) bAtWater |= FMath::Abs(P.X) < 1.0 && FMath::Abs(P.Y - 0.5 * Side) < 1.0 && FMath::Abs(P.Z - 3000.0) < 0.5;
+	TestTrue(TEXT("water beside the hole sets the height"), bAtWater);
+	return true;
+}
+
+// Which missing squares are filled: those near the car's way, a hole and what is beside it; never the plain outer ring.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsLandscapeStandInSquaresTest, "OSDS.World.Landscape.FillsOnlyHolesAndTheWay", OsdsWorldTest::Flags)
+bool FOsdsLandscapeStandInSquaresTest::RunTest(const FString& Parameters)
+{
+	auto Block = [](int32 Wide)
+	{
+		TArray<FIntPoint> Out;
+		for (int32 Y = 0; Y < Wide; ++Y) for (int32 X = 0; X < Wide; ++X) Out.Add(FIntPoint(X, Y));
+		return Out;
+	};
+	auto Nowhere = [](const FIntPoint&) { return false; };
+	TestEqual(TEXT("a whole 3 x 3 block: nothing"), AOsdsRegionalTerrain::StandInSquares(Block(3), Nowhere).Num(), 0);
+	TestEqual(TEXT("a whole 5 x 5 block: nothing"), AOsdsRegionalTerrain::StandInSquares(Block(5), Nowhere).Num(), 0);
+
+	TArray<FIntPoint> Holed = Block(5);
+	Holed.Remove(FIntPoint(2, 2));
+	const TArray<FIntPoint> Hole = AOsdsRegionalTerrain::StandInSquares(Holed, Nowhere);
+	TestTrue(TEXT("a hole in the middle: that square alone"), Hole.Num() == 1 && Hole[0] == FIntPoint(2, 2));
+	// Three by three missing: its middle touches no built tile and stays the far land's.
+	for (int32 Y = 1; Y <= 3; ++Y) for (int32 X = 1; X <= 3; ++X) Holed.Remove(FIntPoint(X, Y));
+	const TArray<FIntPoint> Wide = AOsdsRegionalTerrain::StandInSquares(Holed, Nowhere);
+	TestTrue(TEXT("a wide hole: all round its rim"), Wide.Num() == 8 && !Wide.Contains(FIntPoint(2, 2)));
+	const TArray<FIntPoint> Pair = { FIntPoint(-1, 0), FIntPoint(1, 0) };
+	const TArray<FIntPoint> Between = AOsdsRegionalTerrain::StandInSquares(Pair, Nowhere);
+	TestTrue(TEXT("a gap between two tiles, and the three squares on each side of it"), Between.Num() == 7 && Between.Contains(FIntPoint(0, 0)) && !Between.Contains(FIntPoint(2, 0)));
+
+	// The way as the game knows it: standing in the middle of a whole block, then driving east out of it.
+	FOsdsTileManager Manager;
+	Manager.Reset();
+	auto NearWay = [&Manager](const FIntPoint& Tile) { return Manager.IsNearRoute(Tile, AOsdsRegionalTerrain::StandInWayTiles); };
+	Manager.SetFocus(FVector2d(1.5, 1.6), FVector2d(1.5, 1.6));
+	TestEqual(TEXT("a car that stands: nothing"), AOsdsRegionalTerrain::StandInSquares(Block(3), NearWay).Num(), 0);
+	Manager.SetFocus(FVector2d(1.5, 1.6), FVector2d(3.8, 1.6));
+	const TArray<FIntPoint> Ahead = AOsdsRegionalTerrain::StandInSquares(Block(3), NearWay);
+	TestTrue(FString::Printf(TEXT("driving east: the square ahead and the one close beside it (%d of 16)"), Ahead.Num()),
+		Ahead.Num() == 2 && Ahead.Contains(FIntPoint(3, 1)) && Ahead.Contains(FIntPoint(3, 2)));
+	return true;
+}
+
 // A road cut 8 m into flat ground, its edge at 30 degrees to the ground grid (the Bronx review: a
 // saw-tooth of ridges on a steep bank beside an avenue, and along shores). The bank must rise at no more
 // than 1:1, its crest must follow the road and not the grid's steps, and the height the game reads must
@@ -516,6 +638,15 @@ bool FOsdsOfflineStartTest::RunTest(const FString& Parameters)
 	const double Seconds = FPlatformTime::Seconds() - T0;
 	TestTrue(FString::Printf(TEXT("3 x 3 tiles streamed offline (%d in %.1f s)"), Streamer->NumTiles(), Seconds), Streamer->AreTilesReadyAround(Start, 1));
 	TestTrue(TEXT("never more resident tiles than the bound"), MaxTiles <= 16);
+	// The last tile's collision lands after its streaming step here (Pump) unless its install takes longer than the cook, so its slab is still there: ready must
+	// wait for the slab to go, or a car placed now stands on it (36.9 cm over Ocean Drive, seen
+	// once: the slab at the mean edge height of the tiles east and west, 202.5 cm by the bundled heights, the hit at 203.1 cm).
+	for (int32 dy = -1; dy <= 1; ++dy)
+	for (int32 dx = -1; dx <= 1; ++dx)
+	{
+		const FIntPoint Tile = Streamer->GetFrame().TileAtWorldCm(Start) + FIntPoint(dx, dy);
+		TestFalse(FString::Printf(TEXT("no fallback slab under tile %s when the ring reports ready"), *OsdsTileName(Tile)), Streamer->HasFallbackGround(Tile));
+	}
 
 	FVector Pose;
 	FRotator Rotation;
@@ -527,7 +658,10 @@ bool FOsdsOfflineStartTest::RunTest(const FString& Parameters)
 		FHitResult Hit;
 		FCollisionQueryParams Params(SCENE_QUERY_STAT(OsdsOfflineStart), true);
 		const bool bHit = TestWorld.World->LineTraceSingleByChannel(Hit, Pose + FVector(0, 0, 300), Pose - FVector(0, 0, 300), ECC_WorldStatic, Params);
-		TestTrue(FString::Printf(TEXT("the road pose has collision when the ring reports ready (%.1f cm off)"), bHit ? Hit.ImpactPoint.Z - Pose.Z : 0.0), bHit && FMath::Abs(Hit.ImpactPoint.Z - Pose.Z) < 2.0);
+		const FIntPoint PoseTile = Streamer->GetFrame().TileAtWorldCm(Pose);
+		const FString What = bHit ? FString::Printf(TEXT("%.1f cm off, on %s of %s"), Hit.ImpactPoint.Z - Pose.Z, *GetNameSafe(Hit.GetComponent()), *GetNameSafe(Hit.GetActor())) : FString(TEXT("nothing hit"));
+		TestTrue(FString::Printf(TEXT("the road pose has collision when the ring reports ready (%s; tile %s, fallback slab %s)"), *What, *OsdsTileName(PoseTile),
+			Streamer->HasFallbackGround(PoseTile) ? TEXT("still there") : TEXT("gone")), bHit && FMath::Abs(Hit.ImpactPoint.Z - Pose.Z) < 2.0);
 	}
 	AddInfo(FString::Printf(TEXT("Ocean Drive pose %s yaw %.1f, %d tiles"), *Pose.ToString(), Rotation.Yaw, Streamer->NumTiles()));
 	Streamer->Destroy();

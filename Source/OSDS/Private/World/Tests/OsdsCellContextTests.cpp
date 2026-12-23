@@ -591,6 +591,62 @@ bool FOsdsHighwayLookAheadTest::RunTest(const FString& Parameters)
 #endif
 
 #if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsRoadRouteTest, "OSDS.World.TileManager.RoadAhead", OsdsCellContextTest::Flags)
+bool FOsdsRoadRouteTest::RunTest(const FString& Parameters)
+{
+	// A road that bends north a little way ahead of a car driving east (the drives of 2026-12-22: the car met a tile
+	// that was not there, while tiles it never drove on were built). It is known only to the end of the built tile (0,-1).
+	const FVector2d Car(0.5, 0.5), Straight(3.0, 0.5);
+	const TArray<FVector2d> Road = { FVector2d(0.45, 0.5), FVector2d(0.9, 0.5), FVector2d(0.9, -0.05), FVector2d(0.9, -0.95) };
+	FOsdsTileManager Line, Bend;
+	for (FOsdsTileManager* M : { &Line, &Bend })
+	{
+		M->Reset();
+		if (M == &Bend) M->SetRoad(Road);
+		M->SetFocus(Car, Straight);
+	}
+	TestTrue(TEXT("no road known: the straight line, as before"), Line.IsOnRoute(FIntPoint(2, 0)) && !Line.IsOnRoute(FIntPoint(0, -1)));
+	TestTrue(TEXT("the tile round the bend is on the route"), Bend.IsOnRoute(FIntPoint(0, -1)));
+	TestTrue(TEXT("so is the one past the road's known end"), Bend.IsOnRoute(FIntPoint(0, -2)));
+	TestFalse(TEXT("the field straight ahead is not"), Bend.IsOnRoute(FIntPoint(2, 0)));
+	TArray<FIntPoint> Order;
+	for (int32 Step = 0; Step < 8; ++Step)
+	{
+		for (const FOsdsTileJobTicket& Job : Bend.TakeRequests(Step)) { if (Bend.IsOnRoute(Job.Tile)) Order.Add(Job.Tile); Bend.Complete(Job, true, Step); }
+	}
+	if (TestTrue(TEXT("route tiles asked for"), Order.Num() >= 3))
+	{
+		TestTrue(TEXT("in the order the car meets them"), Order[0] == FIntPoint(0, 0) && Order[1] == FIntPoint(0, -1) && Order[2] == FIntPoint(0, -2));
+	}
+
+	// A car far from the road given a second ago, and one that stands: no road.
+	Bend.SetFocus(FVector2d(1.6, 0.5), FVector2d(4.0, 0.5));
+	TestTrue(TEXT("off the road: the straight line again"), Bend.IsOnRoute(FIntPoint(3, 0)));
+
+	// A tile that fails again and again on the road is asked for every 15 s; one beside it waits longer each time.
+	auto Waits = [](bool bSoon)
+	{
+		FOsdsTileManager M;
+		M.bRetryRouteSoon = bSoon;
+		M.Reset();
+		M.SetFocus(FVector2d(0.5, 0.5), FVector2d(1.9, 0.5));
+		TArray<double> Asked;
+		for (double T = 0.0; T < 100.0; T += 1.0)
+		{
+			for (const FOsdsTileJobTicket& Job : M.TakeRequests(T))
+			{
+				const bool bNext = Job.Tile == FIntPoint(1, 0);
+				if (bNext) Asked.Add(T);
+				M.Complete(Job, !bNext, T);
+			}
+		}
+		return Asked.Num();
+	};
+	TestEqual(TEXT("doubled waits: at 0, 15 and 45 s"), Waits(false), 3);
+	TestEqual(TEXT("on the route: at 0, 15, 30, 45, 60, 75 and 90 s"), Waits(true), 7);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsFallbackGroundTest, "OSDS.World.TileManager.FallbackGround", OsdsCellContextTest::Flags)
 bool FOsdsFallbackGroundTest::RunTest(const FString& Parameters)
 {
@@ -953,6 +1009,127 @@ bool FOsdsScanEyeFuseTest::RunTest(const FString& Parameters)
 #include "World/OsdsTrees.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+// Half way through a change of level the share of leaves drawn was half of one crown and half of another: see-through
+// trees along every road (2026-12-22). One level must be whole at every distance, and both must stay inside the band
+// the rings draw in.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTreeWholeFadeTest, "OSDS.World.Trees.WholeFade", OsdsCellContextTest::Flags)
+bool FOsdsTreeWholeFadeTest::RunTest(const FString& Parameters)
+{
+	const FVector2f Changes[] = { FVector2f(1650.f, 200.f), FVector2f(4600.f, 400.f) }; // the two changes at osds.Trees.Detail 0.5
+	for (const FVector2f& Change : Changes)
+	{
+		const AOsdsTrees::FLevelFade Whole = AOsdsTrees::LevelFade(Change.X, Change.Y, true), Old = AOsdsTrees::LevelFade(Change.X, Change.Y, false);
+		float Least = 1.f, OldLeast = 1.f;
+		for (float D = Change.X - 2.f * Change.Y; D <= Change.X + 2.f * Change.Y; D += 1.f)
+		{
+			Least = FMath::Min(Least, FMath::Max(Whole.InShare(D), Whole.OutShare(D)));
+			OldLeast = FMath::Min(OldLeast, FMath::Max(Old.InShare(D), Old.OutShare(D)));
+		}
+		TestTrue(FString::Printf(TEXT("at %.0f cm one level is whole: %.3f"), Change.X, Least), Least > 0.999f);
+		TestTrue(FString::Printf(TEXT("switched off, as before: down to %.2f"), OldLeast), OldLeast < 0.51f);
+		TestEqual(TEXT("nothing of the next level before the band"), Whole.InShare(Change.X - Change.Y), 0.f, 0.001f);
+		TestEqual(TEXT("nothing of the old one after it"), Whole.OutShare(Change.X + Change.Y), 0.f, 0.001f);
+	}
+	return true;
+}
+
+// The engine multiplies draw distances by the view distance setting and the fades did not: near models were cut off before
+// the far trees had come, 42 m from the car, with the far tree's shadow left on the grass (Telluride, 2026-12-22). One
+// tree must stand whole at every distance, at every setting, wherever the kept eye is.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTreeStickyTest, "OSDS.World.Trees.Sticky", OsdsCellContextTest::Flags)
+bool FOsdsTreeStickyTest::RunTest(const FString& Parameters)
+{
+	auto Least = [](const AOsdsTrees::FLevels& L)
+	{
+		const AOsdsTrees::FLevelDraw Near = AOsdsTrees::LevelDraw(1, 2, L), Far = AOsdsTrees::LevelDraw(2, 0, L);
+		float Worst = 1.f;
+		for (float Camera = 100.f; Camera <= 15000.f; Camera += 10.f)
+		{
+			for (const float Off : { -L.SlackCm, 0.f, L.SlackCm })
+			{
+				const float Eye = FMath::Max(Camera + Off, 0.f);
+				Worst = FMath::Min(Worst, FMath::Max(Near.Share(Eye, Camera, L.ViewScale), Far.Share(Eye, Camera, L.ViewScale)));
+			}
+		}
+		return Worst;
+	};
+	for (const float Scale : { 1.f, 0.85f, 0.8f, 0.6f, 0.4f }) // the four presets' (Ultra 0.85), and none
+	{
+		const float New = Least(AOsdsTrees::MakeLevels(0.5f, Scale, 6.f, 5.f, true, true));
+		TestTrue(FString::Printf(TEXT("view distance %.2f: a whole tree everywhere: %.2f"), Scale, New), New > 0.999f);
+		const AOsdsTrees::FLevels L = AOsdsTrees::MakeLevels(0.5f, Scale, 6.f, 5.f, true, true);
+		for (const AOsdsTrees::FLevelDraw& End : { AOsdsTrees::LevelDraw(2, 0, L), AOsdsTrees::ShrubDraw(L) })
+			TestTrue(FString::Printf(TEXT("view distance %.2f: faded out before the engine cuts it off"), Scale), End.FadeOut + End.BandOut <= End.EngineTo * Scale);
+	}
+	const float OldHigh = Least(AOsdsTrees::MakeLevels(0.5f, 0.8f, 6.f, 5.f, true, false)), OldMedium = Least(AOsdsTrees::MakeLevels(0.5f, 0.6f, 6.f, 5.f, true, false));
+	TestTrue(FString::Printf(TEXT("switched off, as before: a tenth of a tree at High (%.2f)"), OldHigh), OldHigh < 0.2f);
+	TestTrue(FString::Printf(TEXT("switched off, as before: no tree at Medium (%.2f)"), OldMedium), OldMedium < 0.01f);
+
+	// The kept eye: driven straight it trails by the slack; a sway and a step to another view of the same car change nothing
+	// for a tree the camera goes back from; a cut keeps it.
+	const double Slack = 600.0;
+	FVector Kept = FVector::ZeroVector;
+	for (int32 i = 0; i < 100; ++i) Kept = AOsdsTrees::FollowEye(Kept, FVector(50.0, 0.0, 0.0), Slack);
+	TestEqual(TEXT("driving, the kept eye trails"), Kept.X, -Slack, 0.01);
+	const FVector Back = AOsdsTrees::FollowEye(Kept, FVector(-500.0, 0.0, 0.0), Slack);
+	TestEqual(TEXT("5 m back: the kept eye has not moved in the world"), Back.X - 500.0, Kept.X, 0.01);
+	const FVector Turned = AOsdsTrees::FollowEye(Kept, FVector(-3000.0, 0.0, 0.0), Slack);
+	TestEqual(TEXT("30 m back: it follows, on the other side"), Turned.X, Slack, 0.01);
+	TestEqual(TEXT("a cut or a new origin keeps it"), AOsdsTrees::FollowEye(Kept, FVector(43000.0, 0.0, 0.0), Slack).X, Kept.X, 0.01);
+	TestEqual(TEXT("no slack: the camera itself"), AOsdsTrees::FollowEye(Kept, FVector(50.0, 0.0, 0.0), 0.0).Size(), 0.0, 0.01);
+
+	// A tile planted again with the same trees keeps the ones that stand.
+	TArray<FTransform> A = { FTransform(FRotator(0.0, 30.0, 0.0), FVector(100.0, 200.0, 5.0), FVector(8.0, 7.0, 14.0)) }, B = A;
+	TestTrue(TEXT("the same trees"), AOsdsTrees::SameTrees(A, B));
+	B[0].AddToTranslation(FVector(0.0, 0.0, 10.0));
+	TestFalse(TEXT("one stands 10 cm higher"), AOsdsTrees::SameTrees(A, B));
+	return true;
+}
+
+// A change of shape shows however well it is faded, and some near models never came at all (Tail of the Dragon, 2026-12-23).
+// With one shape the same tree is whole from the bumper to the far end, at every setting.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsTreeOneTest, "OSDS.World.Trees.One", OsdsCellContextTest::Flags)
+bool FOsdsTreeOneTest::RunTest(const FString& Parameters)
+{
+	// Up to where our far shape stands whole, in metres from the camera.
+	auto WholeM = [](const AOsdsTrees::FLevelDraw& D, float Scale, int32& OutChanges)
+	{
+		OutChanges = 0;
+		int32 LastM = -1;
+		float Was = -1.f;
+		for (int32 M = 0; M <= 600; ++M)
+		{
+			const float Share = M * 100.f < D.EngineFrom * Scale ? 0.f : D.Share(M * 100.f, M * 100.f, Scale);
+			if (Share > 0.999f) LastM = M;
+			if (Was >= 0.f && (Share > 0.5f) != (Was > 0.5f)) ++OutChanges;
+			Was = Share;
+		}
+		return LastM;
+	};
+	for (const float Scale : { 1.f, 0.85f, 0.8f, 0.6f, 0.4f })
+	for (const bool bSticky : { true, false }) // one shape does not lean on the other switch
+	{
+		const AOsdsTrees::FLevels L = AOsdsTrees::MakeLevels(0.5f, Scale, 6.f, 5.f, true, bSticky, true);
+		const AOsdsTrees::FLevelDraw D = AOsdsTrees::LevelDraw(2, 0, L);
+		int32 Changes = 0;
+		const int32 Whole = WholeM(D, Scale, Changes);
+		TestTrue(FString::Printf(TEXT("view distance %.2f: whole at the bumper"), Scale), D.EngineFrom == 0 && D.Share(0.f, 0.f, Scale) > 0.999f);
+		TestEqual(FString::Printf(TEXT("view distance %.2f: it changes once, at the far end"), Scale), Changes, 1);
+		TestTrue(FString::Printf(TEXT("view distance %.2f: whole to %d m, near its cut"), Scale, Whole), Whole >= FMath::FloorToInt(600.f * Scale) - 17);
+		TestTrue(FString::Printf(TEXT("view distance %.2f: faded out before the engine cuts it off"), Scale), D.FadeOut + D.BandOut <= D.EngineTo * Scale);
+		TestEqual(TEXT("no kept eye: nothing to change back to"), L.SlackCm, 0.f);
+		const float ShadowM = AOsdsTrees::NearShadowTo(L) * Scale / 100.f;
+		TestTrue(FString::Printf(TEXT("view distance %.2f: near shadows to %.0f m"), Scale, ShadowM), ShadowM > 30.f && ShadowM < 70.f);
+	}
+	// Switched off, as before: the far shape is gone at the bumper and comes on the way out.
+	int32 Changes = 0;
+	const AOsdsTrees::FLevelDraw Old = AOsdsTrees::LevelDraw(2, 0, AOsdsTrees::MakeLevels(0.5f, 0.85f, 6.f, 5.f, true, true));
+	WholeM(Old, 0.85f, Changes);
+	TestEqual(TEXT("switched off: two changes"), Changes, 2);
+	TestTrue(TEXT("switched off: not there at the bumper"), Old.EngineFrom > 0);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsCrownShapeTest, "OSDS.World.Trees.CrownShapes", OsdsCellContextTest::Flags)
 bool FOsdsCrownShapeTest::RunTest(const FString& Parameters)
 {

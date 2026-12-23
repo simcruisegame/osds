@@ -6,6 +6,7 @@
 #include "GameFramework/HUD.h"
 #include "Gameplay/OsdsCameraModels.h"
 #include "Gameplay/OsdsLoadingRally.h"
+#include "Gameplay/OsdsLoadingSteps.h"
 #include "Gameplay/OsdsRaceMessages.h"
 #include "Gameplay/OsdsSpeedUnits.h"
 #include "OsdsHUD.generated.h"
@@ -13,6 +14,8 @@
 class UFont;
 class FOsdsDriveHud;
 class FOsdsJetHud;
+class AOsdsGameMode;
+class FOsdsLoadingScreen;
 class FOsdsPhysicsView;
 struct FOsdsDriveTelemetry;
 
@@ -103,7 +106,11 @@ private:
 	/** While the car waits for a new place to be built. */
 	void DrawLoading(float Scale);
 	/** "Tyre Rally" (FOsdsLoadingRally) in a court under the loading title; Top and Bottom are pixels. */
-	void DrawLoadingRally(float Scale, float Top, float Bottom);
+	void DrawLoadingRally(float Scale, float Left, float Right, float Top, float Bottom);
+	/** Up is above 0: the left stick, W and S, the arrows or the D-pad. */
+	double RallyAxis() const;
+	/** The loading screen of 4.4 (osds.Loading.Look), and its last third of a second over the drive. */
+	void DrawLoadingScreen(const AOsdsGameMode* Mode);
 	void DrawGMeter(const FVector2D& Centre, float Radius, float Alpha);
 	void DrawRpmBar(float X, float Y, float W, float H, float Alpha);
 	/** Roboto from the engine content, Bold or Regular, at PointSize (already scaled). */
@@ -151,6 +158,11 @@ private:
 	bool bLoadingShown = false;
 	float LoadingFraction = 0.f;
 	double LoadingRallyLastS = -1.0;
+	TSharedPtr<FOsdsLoadingScreen> LoadingScreen;
+	/** The place the screen was begun for, whether the player plays the loading game, and when the drive was ready. */
+	FString LoadingTitle;
+	OsdsLoadingSteps::FPlayWish RallyWish;
+	double LoadingDoneS = -1.0;
 	/** The loading game's two cars, scaled to RallyCarPx pixels. */
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UTexture2D>> RallyCars;

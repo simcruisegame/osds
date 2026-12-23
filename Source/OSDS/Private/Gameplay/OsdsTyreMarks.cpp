@@ -9,9 +9,11 @@
 #include "UObject/StrongObjectPtr.h"
 #include "Vehicle/OsdsSurfaceKind.h"
 #include "Vehicle/OsdsVehicle.h"
+#include "Vehicle/OsdsVehicleDynamics.h"
 #include "Vehicle/OsdsVehicleTelemetry.h"
 #include "World/OsdsWorldStreamer.h"
 
+#include "World/OsdsHitch.h"
 #if WITH_EDITOR
 #include "Materials/MaterialExpressionConstant.h"
 #include "Materials/MaterialExpressionLinearInterpolate.h"
@@ -191,6 +193,7 @@ void UOsdsTyreMarks::LayStrip(const FTrace& From, const FVector& A, const FVecto
 
 void UOsdsTyreMarks::Tick(float DeltaTime)
 {
+	OSDS_HITCH_SCOPE("tick: tyre marks");
 	Super::Tick(DeltaTime);
 	if (!FApp::CanEverRender()) return;
 	UWorld* World = GetWorld();
@@ -230,13 +233,13 @@ void UOsdsTyreMarks::Tick(float DeltaTime)
 		if (!Vehicle) continue;
 		const FOsdsVehicleTelemetry Telemetry = Vehicle->GetVehicleTelemetry();
 		const double Speed = FMath::Abs(Telemetry.ForwardSpeedMps);
-		const double HalfCm = 50.0 * CarOf(*Vehicle).TireSectionWidthM;
 		Car.Wheels.SetNum(Telemetry.Wheels.Num());
 		for (int32 w = 0; w < Telemetry.Wheels.Num(); ++w)
 		{
 			const FOsdsWheelTelemetry& Wheel = Telemetry.Wheels[w];
 			FTrace& T = Car.Wheels[w];
 			const double Dark = Darkness(Wheel, Speed);
+			const double HalfCm = 50.0 * OsdsDynamics::TyreWidthM(CarOf(*Vehicle), w < 2 ? 0 : 1);
 			const FVector At = Wheel.ContactPointCm;
 			if ((Dark <= 0.02 && !T.bOpen) || !Wheel.bContact)
 			{

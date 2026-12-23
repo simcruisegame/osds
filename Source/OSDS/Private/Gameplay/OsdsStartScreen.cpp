@@ -4,6 +4,10 @@
 
 #include "Gameplay/OsdsPreferences.h"
 #include "Gameplay/OsdsQuickRace.h"
+#include "Gameplay/OsdsRaceSeason.h"
+#include "Gameplay/OsdsRaceSeries.h"
+#include "Gameplay/OsdsRaceSubsystem.h"
+#include "Gameplay/OsdsUpdateMenu.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "World/OsdsTracks.h"
@@ -54,7 +58,7 @@ namespace OsdsStartScreen
 		OsdsPreferences::SetBool(TEXT("start_screen"), bEnabled);
 	}
 
-	TArray<FRow> Rows(const FString& LastPlace, const FString& CarName)
+	TArray<FRow> Rows(const FString& LastPlace, const FString& CarName, const FString& UpdateNotice)
 	{
 		TArray<FRow> Out;
 		auto Add = [&Out](EOsdsStartRow Row, OsdsTheme::EIcon Icon, const TCHAR* Title, const FString& Note)
@@ -69,11 +73,26 @@ namespace OsdsStartScreen
 		const bool bLast = !LastPlace.IsEmpty();
 		const FString In = CarName.IsEmpty() ? FString() : FString::Printf(TEXT(" · %s"), *CarName);
 		Add(EOsdsStartRow::Continue, OsdsTheme::EIcon::Drive, bLast ? TEXT("Continue") : TEXT("Drive"), (bLast ? LastPlace : FString(TEXT("Start on a road somewhere in the US"))) + In);
-		Add(EOsdsStartRow::Race, OsdsTheme::EIcon::Flag, TEXT("Race"), TEXT("Against cars like yours at a real US track"));
+		if (!UpdateNotice.IsEmpty()) Add(EOsdsStartRow::Update, OsdsTheme::EIcon::Star, TEXT("Update OSDS"), UpdateNotice);
+		Add(EOsdsStartRow::Race, OsdsTheme::EIcon::Flag, TEXT("Race"), TEXT("You choose the track, the laps and the other cars"));
 		if (OsdsQuickRace::All().Num() > 0)
 		{
 			const FOsdsQuickRace& Quick = OsdsQuickRace::All()[0];
-			if (const FOsdsTrack* Track = OsdsTracks::Find(Quick.TrackId)) Add(EOsdsStartRow::QuickRace, OsdsTheme::EIcon::Flag, *Quick.Title, Quick.Note(Track->Name));
+			if (const FOsdsTrack* Track = OsdsTracks::Find(Quick.TrackId))
+			{
+				// With the laps it has now: the player's, once they chose.
+				const int32 Laps = UOsdsRaceSubsystem::LengthFor(*Track, Quick.CarId, Quick.Id, nullptr).Laps;
+				Add(EOsdsStartRow::QuickRace, OsdsTheme::EIcon::Flag, *Quick.TitleAt(Laps), Quick.Note(Track->Name, Laps));
+			}
+		}
+		if (OsdsRaceSeason::IsOn() && OsdsRaceSeason::All().Num() > 0)
+		{
+			const FOsdsSeasonBook& Book = FOsdsSeasonBook::Get();
+			const FOsdsSeasonPlan* Season = OsdsRaceSeason::Find(Book.GetCurrent());
+			const int32 Next = Season ? Book.Next(*Season) : 0;
+			Add(EOsdsStartRow::Season, OsdsTheme::EIcon::Flag, TEXT("Season"), !Season || Next == 0 ? FString(TEXT("A set of races with a points table"))
+				: Season->Races.IsValidIndex(Next) ? FString::Printf(TEXT("%s · next: race %d of %d"), *Season->Title, Next + 1, Season->Races.Num())
+				: FString::Printf(TEXT("%s · finished"), *Season->Title));
 		}
 		Add(EOsdsStartRow::FreeDrive, OsdsTheme::EIcon::Search, TEXT("Free drive"), TEXT("Pick any place and drive there"));
 		Add(EOsdsStartRow::RaceTracks, OsdsTheme::EIcon::Flag, TEXT("Race tracks"), TEXT("Ovals and road courses across the US"));
@@ -98,6 +117,7 @@ namespace OsdsStartScreen
 		return SNew(SOsdsListMenu)
 			.Title(TEXT("OSDS"))
 			.Help(TEXT("Where do you want to drive?"))
+			.Footer(OsdsUpdateMenu::VersionText())
 			.Items(Items)
 			.Row(FMath::Max(Ids.Find(Selected), 0))
 			.Backdrop(0.62f)

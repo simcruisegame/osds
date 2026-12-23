@@ -72,6 +72,8 @@ struct FOsdsVehiclePhysicsState
 	FOsdsVehicleSim Sim;
 	FOsdsVehicleControls Controls;
 	int32 PendingShift = 0;
+	/** The gear an H shifter's lever asks for; MIN_int32 none. */
+	int32 PendingGear = MIN_int32;
 	int32 PendingManual = -1;
 	bool bPendingToggleManual = false;
 	bool bPendingEngineStart = false;
@@ -253,6 +255,7 @@ namespace
 			Out.SurfaceGrip = W.SurfaceGrip;
 			Out.SurfaceKind = W.bContact ? W.SurfaceKind : 0;
 			Out.SurfaceType = W.bContact ? W.SurfaceType : 0;
+			Out.WaterDepthM = W.bContact ? W.WaterDepthM : 0.0;
 			Out.bKerb = W.bContact && W.bKerb;
 			Out.AbsRelease = W.AbsRelease;
 			Out.TreadC = W.Heat.SurfaceC;
@@ -538,6 +541,11 @@ static void StepVehicleOnPhysicsThread(FOsdsVehiclePhysicsState& S, double Delta
 		S.Sim.QueueManualGearChange(Direction);
 		S.PendingShift -= Direction;
 	}
+	if (S.PendingGear != MIN_int32)
+	{
+		S.Sim.QueueManualGear(S.PendingGear);
+		S.PendingGear = MIN_int32;
+	}
 	if (S.bPendingEngineStart)
 	{
 		S.Sim.StartEngine();
@@ -567,6 +575,7 @@ static void StepVehicleOnPhysicsThread(FOsdsVehiclePhysicsState& S, double Delta
 	S.Sim.DragShare = S.AeroShare.Drag;
 	S.Sim.DownforceShare[0] = S.AeroShare.Front;
 	S.Sim.DownforceShare[1] = S.AeroShare.Rear;
+	S.Sim.SideDraftM2 = S.AeroShare.SideM2;
 	S.Sim.WindMps = S.WindMps;
 	S.Sim.AirTemperatureC = S.AirTemperatureC;
 	S.Sim.RoadWetness = Wetness;
@@ -966,6 +975,13 @@ void UOsdsVehicleMovementComponent::ShiftDown()
 	--PhysicsState->PendingShift;
 }
 
+void UOsdsVehicleMovementComponent::SelectGear(int32 Gear)
+{
+	FScopeLock Lock(&PhysicsState->Mutex);
+	PhysicsState->LastGearMessage.Reset();
+	PhysicsState->PendingGear = Gear;
+}
+
 void UOsdsVehicleMovementComponent::ToggleManual()
 {
 	FScopeLock Lock(&PhysicsState->Mutex);
@@ -992,12 +1008,19 @@ void UOsdsVehicleMovementComponent::StartWarm()
 	PhysicsState->bParkHeatPending = false;
 }
 
+double UOsdsVehicleMovementComponent::AddFuel(double Kg)
+{
+	FScopeLock Lock(&PhysicsState->Mutex);
+	return PhysicsState->Sim.AddFuel(Kg);
+}
+
 void UOsdsVehicleMovementComponent::SetAeroShare(const FOsdsAeroShare& Share)
 {
 	FScopeLock Lock(&PhysicsState->Mutex);
 	PhysicsState->AeroShare.Drag = FMath::Clamp(Share.Drag, 0.5, 1.2);
 	PhysicsState->AeroShare.Front = FMath::Clamp(Share.Front, 0.4, 1.2);
 	PhysicsState->AeroShare.Rear = FMath::Clamp(Share.Rear, 0.4, 1.2);
+	PhysicsState->AeroShare.SideM2 = FMath::Clamp(Share.SideM2, -0.5, 0.5);
 }
 
 void UOsdsVehicleMovementComponent::SetAir(double DensityKgPerM3, const FVector& WindMps, double TemperatureC)

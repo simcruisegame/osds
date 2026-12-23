@@ -42,6 +42,8 @@ public class OSDS : ModuleRules
 			// The place search and the road atlas (Gameplay/OsdsAtlasUI): Slate screens.
 			"Slate",
 			"SlateCore",
+			// Windows' own messages: a USB wheel that comes or goes (Gameplay/OsdsDirectInput).
+			"ApplicationCore",
 			// Rendering resources, plus frame timing for the environment's graphics presets and perf sampler.
 			"RenderCore",
 			"RHI",
@@ -62,14 +64,22 @@ public class OSDS : ModuleRules
 		{
 			PrivateDependencyModuleNames.AddRange(new string[] { "GameInputBase", "GameInputWindowsLibrary" });
 			PrivateDefinitions.Add("OSDS_WITH_GAMEINPUT=1");
+			// Wheels, pedals and shifters that have only a DirectInput driver (Gameplay/OsdsDirectInput).
+			PublicSystemLibraries.Add("dinput8.lib");
+			PublicSystemLibraries.Add("dxguid.lib");
+			PrivateDefinitions.Add("OSDS_WITH_DIRECTINPUT=1");
 			// The "Add your car" screen's file window (Vehicle/OsdsCarImport).
 			PublicSystemLibraries.Add("comdlg32.lib");
 			// Free video memory (Live/OsdsNeuralDetail).
 			PublicSystemLibraries.Add("dxgi.lib");
+			// The in-game update (Gameplay/OsdsUpdateWin): the download and its SHA-256.
+			PublicSystemLibraries.Add("winhttp.lib");
+			PublicSystemLibraries.Add("bcrypt.lib");
 		}
 		else
 		{
 			PrivateDefinitions.Add("OSDS_WITH_GAMEINPUT=0");
+			PrivateDefinitions.Add("OSDS_WITH_DIRECTINPUT=0");
 		}
 	}
 }

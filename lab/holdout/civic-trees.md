@@ -2,7 +2,7 @@
 
 > Former name: this study was written when OSDS was called "Sunday Driver"; the app, paths and commands it mentions under that name are now OSDS.
 
-![Two Lincoln photographs and matching canopy-only and city inventory renderings](views/lincoln-city-trees.jpg)
+- [Two Lincoln photographs and matching canopy-only and city inventory renderings](https://github.com/simcruisegame/osds/blob/v4.3.0/lab/holdout/views/lincoln-city-trees.jpg)
 
 Each row shows a public street photograph, the previous canopy model, and the same scene using municipal trunk coordinates, diameters and available species. The two photographs come from separate drives by slinky309. The comparison sheet is licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 

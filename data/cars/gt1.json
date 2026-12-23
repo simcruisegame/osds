@@ -6,7 +6,7 @@
  "body": "coupe",
  "seats": 1,
  "drivable": true,
- "picker_order": 9,
+ "picker_order": 10,
  "mass_kg": 1230,
  "front_weight": 0.47,
  "cg_height_m": 0.38,
@@ -95,6 +95,12 @@
  "tmeasy_peak_slip_y2_ratio": 1.2,
  "tmeasy_stiffness_y": 36,
  "tyre_best_temp_c": 100,
+ "drag_height_m": 0.6,
+ "side_area_m2": 3.5,
+ "side_centre_x_m": -0.2,
+ "race_roll_centre_m": [0.03, 0.07],
+ "race_anti_dive": [0.25, 0.25],
+ "race_anti_squat": [0, 0.3],
  "drag_area_m2": 0.89,
  "downforce_area_m2": [
   0.9,
@@ -104,6 +110,7 @@
  "steering_turns_lock_to_lock": 1.2,
  "brake_front_nm": 3800,
  "brake_rear_nm": 2300,
+ "race_brake_front_share": 0.67,
  "abs_enabled": false,
  "parking_brake_nm": 600,
  "engine": "combustion",
@@ -190,9 +197,9 @@
  "traction_control": true,
  "stability_control": false,
  "targets_measured": false,
- "target_0_60_s": 2.75,
- "target_70_0_ft": 112,
- "target_skidpad_g": 1.45,
+ "target_0_60_s": 2.6,
+ "target_70_0_ft": 110,
+ "target_skidpad_g": 1.48,
  "exhaust_pops": 0.2,
  "model_scene": "data/art/traffic/gt1-9231bfaf/scene.gltf",
  "model_rig": {
@@ -210,9 +217,12 @@
  "tyre_tread_energy_mj": 40,
  "tyre_vertical_stiffness_n_m": 280000,
  "sources": {
+  "body_air": "(4.4) drag_height_m 0.6: where the drag pulls; the front, cabin and wing or spoiler of this shape put it above the centre of mass (estimate, no wind tunnel figure found). side_area_m2 3.5 and side_centre_x_m -0.2: a passenger car's side force grows about 0.04 per degree of slip angle on about 2.1 m2 of front area, 4.8 m2 per rad with the drag's own part of it (Hucho, Aerodynamics of Road Vehicles; estimate for this car), and a race car's rear wing end plates brings the push behind the centre of mass (estimate).",
+  "race_links": "(4.4) race_roll_centre_m, race_anti_dive and race_anti_squat: low roll centres and a small part of the pitch in the links, as race cars with double wishbones are set up (estimates; the terms and the method are Milliken and Milliken, Race Car Vehicle Dynamics, ch. 17). No measured geometry of this car class was found.",
   "tyre_vertical_stiffness": "Tyre vertical stiffness 280 kN/m (4.3), derived: Hankook's racing tyre technical guide lists a 320/710R18 slick's static radial deflection as about 4.8 mm at 150 kg and 11.9 mm at 350 kg, so (200 kg x 9.81) / 7.1 mm = 276 kN/m (secondary; the guide's pressure column is not clear, estimate). The game's default 200 kN/m is a road tyre (estimate).",
   "tyre_wear": "Tyre wear (4.3): tyre_tread_energy_mj 40, the friction energy one tyre spends before its usable tread is gone, a closed-wheel slick on a heavier car built for longer stints (about 40-60 laps in endurance and stock car racing; estimate): the open-wheel 25 MJ scaled up (estimate). Worn tread loses 5 % grip (the game default, estimate). Wear law: Schallamach and Turner, 'The wear of slipping wheels', Wear 3 (1960).",
   "bench_4_3": "Bench note 2026-12-20 (4.3): skidpad 1.41 to 1.45 g, moved to what the model gives after the 4.3 race-tyre curve, brake and gearing changes. The old value was an estimate too; no measured test exists, so this stays an estimate.",
+  "race_brakes": "(4.4, osds.Vehicle.RaceBrakes) race_brake_front_share 0.67: the same total torque, 67 % of it at the front (62 % before; estimate, no published brake balance was found). At 1.4 g of slowing the front tyres carry about 67 % of the car (0.47 + 1.4 x 0.38 / 2.685). Bench, braking at 60 % pedal from a steady 0.5 g bend: 1.4 deg of slip, 23 deg and a spin before. Still open: more than about 70 % pedal in a bend, or any braking at 1.1 g, can turn it round. More than about 0.675 made the computer drivers run wide at COTA once their front discs were hot (bench), so it stops here.",
   "brakes_4_3": "Race brake torque raised to 3800/2300 N m (front/rear) so a full pedal reaches about 1.2x the tyres' limit at top speed with the downforce on (derived: torque = 1.2 x mu x (m g + 1/2 rho ClA v^2) x tyre radius per axle share; estimate). A race car without ABS locks its tyres at any speed; the old torques reached only part of the limit at speed. car audit 2026-12-20",
   "gearing_4_3": "final_drive 2.8 (was 3.4, on the 6,500 rpm limiter at 266 km/h): sixth x 2.8 = 2.60 overall gives 201 mph at the limiter, the file's 'about 200 mph'. car audit 2026-12-20",
   "race_tyre_curve": "Racing slick side-force curve (4.3): peak side force at 6 deg slip angle (tmeasy_peak_slip_y 0.1051), from Milliken and Milliken, Race Car Vehicle Dynamics (SAE 1995) fig. 2.9: peak at 5.6-6.7 deg over 900-1800 lbf; road tyres peak at 6-10 deg (Milliken RCVD p. 27; the road set here 8.5 deg). Peak slip grows 1.2x at twice the load (Milliken fig. 2.9: 5.6 to 6.7 deg from 900 to 1800 lbf). Initial stiffness 36 per unit load keeps the road set's curve shape (stiffness x peak slip / peak grip 2.37, Chrono's passenger-tyre TMeasy set).",
@@ -226,5 +236,5 @@
   "estimates": "Weight split, CG height, inertia, wheel rates, bars, dampers, tyre grip numbers, brake torques, clutch, differential, alignment, steering, shift points, driver eye.",
   "research": "lab/cars/race-cars-research.md"
  },
- "calibration_open": "Every target is an estimate until a measured test is found. Gear ratios, downforce and tyre grip are estimates. The body is a fictional design and looks mid-engined; the published figures are from a front-engined car of the class, so the weight split is a guess between the two. Bench note (2026-12-13): the targets are estimates set at what the model gives from the sourced inputs (2.72 s, 112.0 ft, 1.42 g). Quoted 0-60 mph figures for the class are a little over 3 s, so the launch is open."
+ "calibration_open": "Every target is an estimate until a measured test is found. Gear ratios, downforce and tyre grip are estimates. The body is a fictional design and looks mid-engined; the published figures are from a front-engined car of the class, so the weight split is a guess between the two. Bench note (2026-12-13): the targets are estimates set at what the model gives from the sourced inputs (2.72 s, 112.0 ft, 1.42 g). Quoted 0-60 mph figures for the class are a little over 3 s, so the launch is open. Targets moved for 4.4 from 2.75 s, 112 ft and 1.45 g: they had only copied an older model's output; the bench gives 2.58 s, 1.48 g and 110.0 ft with the new brake balance (113.6 ft before it). The quoted 0-60 for the class, a little over 3 s, is still not met: no torque or gear data of a launch was found."
 }

@@ -33,7 +33,7 @@ from PIL import Image
 WIDTH = 640
 GRID = (16, 8)
 WEIGHTS = {"layout": 25, "structure": 25, "tone": 15, "colour": 10, "detail": 15, "sky": 10}
-# Distance at which a part scores exp(-1) = 37. Measured on docs/images/unreal/round2-day-chase.jpg:
+# Distance at which a part scores exp(-1) = 37. Measured on docs/images/unreal/round2-day-chase.jpg (tag v4.3.0):
 # the same frame blurred 2 px scores 91, shifted 2 % 90, half the saturation 84, 41 % brighter 51;
 # the same view a round later 87, another view or the night 26-46.
 SCALE = {"layout": 18.0, "tone": 8.0, "colour": 0.35, "structure": 0.35, "detail": 0.5, "sky": 15.0}

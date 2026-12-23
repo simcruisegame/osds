@@ -327,21 +327,21 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWebTimeLimit, "OSDS.World.SeamWeb.TimeLimi
 bool FOsdsWebTimeLimit::RunTest(const FString& Parameters)
 {
 	using namespace OsdsWebJoinTest;
-	IConsoleVariable* Limit = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.SeamWeb.LimitMs"));
-	if (!TestNotNull(TEXT("the time limit's console variable"), Limit)) return false;
+	IConsoleVariable* Limit = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.SeamWeb.LimitWork"));
+	if (!TestNotNull(TEXT("the work limit's console variable"), Limit)) return false;
 	const FOsdsTileData Data = Place({
 		FWay{ TEXT("primary"), { FVector2d(0.05, 0.5), FVector2d(0.95, 0.5) }, 12.0, 0 },
 		FWay{ TEXT("minor"), { FVector2d(0.5, 0.05), FVector2d(0.5, 0.95) }, 8.0, 0 } });
 	AddExpectedMessagePlain(TEXT("a paved region keeps its old pieces"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 0);
 	FSwitches S(1);
 	const float Was = Limit->GetFloat();
-	Limit->Set(0.00001f, ECVF_SetByCode);
+	Limit->Set(0.000001f, ECVF_SetByCode);
 	const TSharedRef<FOsdsTileBuild> B = OsdsTileBuilder::Build(Data, TileM);
 	Limit->Set(Was, ECVF_SetByCode);
 	TestEqual(TEXT("no region was made"), B->SeamWebRegions, 0);
 	if (!TestTrue(TEXT("the failure is kept"), B->SeamWebFailures.Num() > 0)) return false;
 	AddInfo(B->SeamWebFailures[0]);
-	TestTrue(TEXT("it says why and where"), B->SeamWebFailures[0].Contains(TEXT("time limit")) && B->SeamWebFailures[0].Contains(TEXT("primary")));
+	TestTrue(TEXT("it says why and where"), B->SeamWebFailures[0].Contains(TEXT("work limit")) && B->SeamWebFailures[0].Contains(TEXT("primary")));
 	TestTrue(TEXT("the old road is still there"), !B->Layer(ELayer::Asphalt).IsEmpty());
 	return true;
 }
@@ -918,7 +918,7 @@ bool FOsdsWebOvalApron::RunTest(const FString& Parameters)
 			AddInfo(What);
 			if (Samples == 0)
 			{
-				// Kansas (2026-12-22): no place beside the lap has the oval's full height, so nothing can be measured. The apron is off by default.
+				// Kansas (2026-12-22): no place beside the lap has the oval's full height, so nothing can be measured.
 				AddInfo(FString::Printf(TEXT("%s, apron %d: NOT MEASURED"), TrackId, On));
 				continue;
 			}

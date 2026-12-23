@@ -72,4 +72,10 @@ namespace OsdsAssetDressing
 	 * the lamps, signs and furniture, which they stand clear of. AOsdsTrees plants them where the canopy map has no crown.
 	 */
 	OSDS_API void StreetTrees(const OsdsTileDetail::FContext& X);
+
+	/**
+	 * Places for people on the walks of busy streets (FOsdsTileBuild::PeopleSpots): behind the kerb, on the ground, clear of walls,
+	 * furniture, trees and crossing roads. The venue's own places (OsdsTrackVenue) that something stands on are taken out.
+	 */
+	OSDS_API void People(const OsdsTileDetail::FContext& X);
 }

@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Gameplay/OsdsDriveCapture.h"
+#include "World/OsdsHitch.h"
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -221,6 +222,7 @@ void AOsdsDriveCapture::Finish()
 
 void AOsdsDriveCapture::Tick(float DeltaSeconds)
 {
+	OSDS_HITCH_SCOPE("tick: drive capture (tests only)");
 	Super::Tick(DeltaSeconds);
 	AOsdsPlayerController* Player = GetPlayer();
 	APawn* Pawn = Player ? Player->GetPawn() : nullptr;

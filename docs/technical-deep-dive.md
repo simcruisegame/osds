@@ -389,7 +389,7 @@ The fine-detail kit (8 textures for asphalt, concrete, soil, sand, leaf litter a
 
 `Environment/`:
 
-- `OsdsSolarPosition` calculates the sun and the moon (with the moon phase) for the latitude, longitude and UTC time. A drive starts at 10:00 local solar time. `-OsdsRealTime` follows the PC clock.
+- `OsdsSolarPosition` calculates the sun and the moon (with the moon phase) for the latitude, longitude and UTC time. A drive has the time on the player's PC, read as the clock at the place (`OsdsTimeOfDay`: US time zones, daylight saving, the choices of Settings > Time of day). Scripted runs start at 10:00 local solar time in summer.
 - `OsdsDaylightModel` gives the light in real units: the sun is 127.8 klx at 1 AU, changed by the Earth-Sun distance and the atmosphere. The camera exposes in EV100, like a photographer, inside a band round a grey-card reading.
 - `OsdsEnvironment` builds the sky in C++: sky atmosphere, volumetric clouds, height fog, a sky light that captures the sky in time slices.
 - The live world (`Live/OsdsLiveWorldSubsystem`) reads the weather for the place: Open-Meteo every 10 minutes and the nearest airport METAR (cloud, visibility, rain, wind, temperature), Open-Meteo air quality every 30 minutes (haze), and the sea and the NOAA tide gauge. Each answer is saved in `Saved\Live`, so the next start uses the last data at once.
@@ -526,7 +526,7 @@ The hero roads are the regression tests: Ocean Drive (Miami Beach), Tail of the 
 
 | Part | Switch | Why |
 |---|---|---|
-| Live aircraft | `sc.Feature.Planes 1` (fetch and draw); the menus read `sc.Feature.Aircraft` | Removed for now; it also protects the adsb.lol volunteer servers |
+| Live aircraft | `sc.Feature.Planes 1` (fetch, draw and the data credit) | Removed for now; it also protects the adsb.lol volunteer servers |
 | Place facts from Overpass, Wikidata, Wikipedia, and the local language model | `-OsdsLive` | Protects volunteer servers |
 | Tile scan (AI eye classes in the picture) | `-OsdsScan` | Development; the renderer path is still being tested |
 | Photo-true ground (PHTX) | `osds.Eye.Photo16 1` | The renderer does not read it yet |

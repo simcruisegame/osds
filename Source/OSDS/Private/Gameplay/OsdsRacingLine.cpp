@@ -744,6 +744,14 @@ bool FOsdsRacingLine::Build(const TArray<FVector2d>& LoopIn, double WidthM, cons
 	return true;
 }
 
+void FOsdsRacingLine::SmoothLanes(double WithinM)
+{
+	LaneShift.Reset();
+	if (!IsValid() || WithinM <= 0.0) return;
+	LaneShift.Init(0.0, Centre.Num());
+	StraightestPath(Centre, Left, WithinM, LaneShift);
+}
+
 void FOsdsRacingLine::PlanSpeed(const FOsdsLineCar& Car, TArray<double>& Out) const
 {
 	const int32 N = Line.Num();

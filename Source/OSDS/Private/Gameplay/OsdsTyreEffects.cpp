@@ -23,6 +23,7 @@
 #include "World/OsdsWorldStreamer.h"
 #include "World/OsdsWorldTile.h"
 
+#include "World/OsdsHitch.h"
 #if WITH_EDITOR
 #include "Materials/MaterialExpressionCustom.h"
 #include "Materials/MaterialExpressionDepthFade.h"
@@ -34,7 +35,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogOsdsTyreEffects, Log, All);
 
 namespace
 {
-	TAutoConsoleVariable<int32> CVarSpray(TEXT("osds.Fx.TyreSpray"), 1, TEXT("1: tyres throw up water on a wet road."));
+	TAutoConsoleVariable<int32> CVarSpray(TEXT("osds.Fx.TyreSpray"), 1, TEXT("1: tyres throw up water on a wet road and in lakes and streams, and drip after it."));
 	TAutoConsoleVariable<int32> CVarSmoke(TEXT("osds.Fx.TyreSmoke"), 1, TEXT("1: spinning, locked and sliding tyres smoke."));
 	TAutoConsoleVariable<int32> CVarDust(TEXT("osds.Fx.Dust"), 1, TEXT("1: tyres raise dust on gravel, dirt and dry ground."));
 	TAutoConsoleVariable<float> CVarRange(TEXT("osds.Fx.TyreRange"), 120.f, TEXT("Tyre effects reach this far from the camera (m)."));
@@ -57,6 +58,8 @@ namespace
 		switch (Kind)
 		{
 		case OsdsTyreFx::EKind::Spray: return FMath::Min(SpeedMps / 2.0, 16.0);
+		case OsdsTyreFx::EKind::Splash: return FMath::Clamp(SpeedMps * 1.5, 4.0, 18.0);
+		case OsdsTyreFx::EKind::Drip: return 10.0;
 		case OsdsTyreFx::EKind::Smoke: return 20.0;
 		default: return FMath::Clamp(SpeedMps / 2.5, 4.0, 9.0);
 		}
@@ -110,6 +113,76 @@ namespace OsdsTyreFx
 		// AP-42 counts no dust at all on a day with 0.01 inch of rain or more.
 		const double Dry = 1.0 - FMath::SmoothStep(0.02, 0.2, Wet);
 		return Loose * Dry * FMath::Min(FMath::Pow(Busy / 25.0, 1.5), 1.0);
+	}
+
+	double Splash(double DepthM, double BusyMps)
+	{
+		if (DepthM <= 0.0) return 0.0;
+		// A film already splashes; 15 cm gives all it can. From a walk up, full at 36 km/h. A wheel is about 65 cm high:
+		// one wholly under throws nothing up (estimates). Without that a sunk car made a splash metres above its roof.
+		const double Under = FMath::SmoothStep(0.65, 1.2, DepthM);
+		return (0.35 + 0.65 * FMath::SmoothStep(0.01, 0.15, DepthM)) * (1.0 - Under) * FMath::SmoothStep(0.5, 10.0, BusyMps);
+	}
+
+	bool WasPlaced(const FVector& From, const FVector& To, const FVector& VelocityCm, double DeltaS)
+	{
+		return (To - From).Size() > JumpCm + 2.0 * VelocityCm.Size() * DeltaS;
+	}
+
+	void FTyreWater::Step(double DepthM, double TreadM, double DeltaS)
+	{
+		if (DepthM > 0.0)
+		{
+			LeftS = DripS;
+			LeftM = CarryM;
+			return;
+		}
+		LeftS = FMath::Max(LeftS - DeltaS, 0.0);
+		LeftM = LeftS > 0.0 ? FMath::Max(LeftM - TreadM, 0.0) : 0.0;
+	}
+
+	FThrown Thrown(const FOsdsWheelTelemetry& Wheel, double SpeedMps, double SlidingMps, double RoadWet, const FTyreWater& Water)
+	{
+		const bool bSpray = CVarSpray.GetValueOnGameThread() != 0;
+		const double Busy = FMath::Max(FMath::Abs(SpeedMps), SlidingMps);
+		FThrown Out;
+		if (Wheel.WaterDepthM > 0.0)
+		{
+			// The bed counts as grass: without this a dry day gave dust under water.
+			Out.Kind = EKind::Splash;
+			Out.Strength = bSpray ? Splash(Wheel.WaterDepthM, Busy) : 0.0;
+			Out.PerSecond = PuffsPerSecond(Out.Kind, Busy);
+			return Out;
+		}
+		// Water carried out: half a soaked road's spray at first (estimate), less with every metre. While the tread is
+		// wet it makes no smoke and binds the dust, as a wet road does.
+		const double Carried = Water.CarryShare();
+		const double Shed = bSpray && Carried > 0.0 ? 0.5 * Carried * FMath::SmoothStep(1.0, 8.0, Busy) : 0.0;
+		const double Wet = FMath::Max(RoadWet, Carried);
+		const EOsdsSurfaceKind Ground = static_cast<EOsdsSurfaceKind>(Wheel.SurfaceKind);
+		// One kind a tyre: a wet road has no smoke and no dust, loose ground no rubber smoke.
+		if (Ground == EOsdsSurfaceKind::Asphalt || Ground == EOsdsSurfaceKind::Concrete)
+		{
+			const double Road = bSpray ? Spray(RoadWet, SpeedMps) : 0.0;
+			const double Rubber = CVarSmoke.GetValueOnGameThread() != 0 ? Smoke(Wheel, SpeedMps, SlidingMps, Wet) : 0.0;
+			Out.Kind = Road > Rubber ? EKind::Spray : EKind::Smoke;
+			Out.Strength = FMath::Max(Road, Rubber);
+		}
+		else if (CVarDust.GetValueOnGameThread() != 0)
+		{
+			Out.Strength = Dust(Ground, SpeedMps, SlidingMps, Wet);
+		}
+		if (Shed > Out.Strength)
+		{
+			Out.Kind = EKind::Spray;
+			Out.Strength = Shed;
+			Out.PerSecond = PuffsPerSecond(Out.Kind, Busy);
+			return Out;
+		}
+		// Thin wisps from a light slide: fewer puffs as well as fainter ones (estimate).
+		const double Thin = Out.Kind == EKind::Smoke ? 0.35 + 0.65 * Out.Strength : 1.0;
+		Out.PerSecond = Thin * PuffsPerSecond(Out.Kind, SpeedMps);
+		return Out;
 	}
 
 	double CoverageScale(double CoveredScreens, double Budget)
@@ -193,10 +266,30 @@ UOsdsTyreEffects::FPuff UOsdsTyreEffects::Make(OsdsTyreFx::EKind Kind, EOsdsSurf
 			: Ground == EOsdsSurfaceKind::Grass ? FLinearColor(0.32f, 0.28f, 0.20f) : FLinearColor(0.42f, 0.38f, 0.32f);
 		P.VelocityCm = CarVelocityCm * 0.25 + Scatter * 90.0 + FVector(0.0, 0.0, 60.0);
 		break;
+	case OsdsTyreFx::EKind::Splash:
+		// Heavier and higher than road spray, and wider the deeper and faster it goes.
+		P.LifeS = 0.9f * Spread;
+		P.StartM = 0.35f;
+		P.EndM = 1.0f + 1.2f * S + 0.03f * SpeedMps;
+		P.Opacity = 0.42f * S;
+		P.DragPerS = 3.f;
+		P.Colour = FLinearColor(0.72f, 0.75f, 0.78f);
+		P.VelocityCm = CarVelocityCm * 0.4 + Scatter * 160.0 + FVector(0.0, 0.0, 120.0 + 180.0 * S + 5.0 * SpeedMps);
+		break;
+	case OsdsTyreFx::EKind::Drip:
+		// A drop off the tyre and the arch: it goes with the car and falls a third of a metre.
+		P.LifeS = 0.3f * Spread;
+		P.StartM = 0.04f;
+		P.EndM = 0.07f;
+		P.Opacity = 0.6f * S;
+		P.DragPerS = 0.f;
+		P.Colour = FLinearColor(0.72f, 0.75f, 0.78f);
+		P.VelocityCm = CarVelocityCm + FVector(Sx * 10.0, Sy * 10.0, -100.0);
+		break;
 	}
 	// Lifted off the road, so it does not start as half a disc in the ground. Smoke higher still: 15 cm up, the
 	// material's 45 cm depth fade against the road ate most of each puff in the 2026-12-21 Bristol frames.
-	P.AtCm = AtCm + FVector(0.0, 0.0, P.StartM * 35.0 + (Kind == OsdsTyreFx::EKind::Smoke ? 30.0 : 0.0));
+	P.AtCm = AtCm + FVector(0.0, 0.0, P.StartM * 35.0 + (Kind == OsdsTyreFx::EKind::Smoke ? 30.0 : Kind == OsdsTyreFx::EKind::Drip ? 38.0 : 0.0));
 	return P;
 }
 
@@ -349,6 +442,7 @@ void UOsdsTyreEffects::ScanCars()
 				for (FPuff& P : Puffs) P.AtCm += OffsetCm;
 				for (FSource& Source : Sources)
 				{
+					Source.CarAt += OffsetCm;
 					for (FTrace& T : Source.Wheels) T.At += OffsetCm;
 				}
 			});
@@ -370,7 +464,7 @@ void UOsdsTyreEffects::ScanCars()
 void UOsdsTyreEffects::Feed(FTrace& Trace, const FVector& At, const FVector& VelocityCm, OsdsTyreFx::EKind Kind, EOsdsSurfaceKind Ground, double Strength, double PerSecond, double DeltaS)
 {
 	const FVector From = Trace.At;
-	const bool bJumped = !Trace.bHas || (At - From).Size() > JumpCm + 2.0 * VelocityCm.Size() * DeltaS;
+	const bool bJumped = !Trace.bHas || OsdsTyreFx::WasPlaced(From, At, VelocityCm, DeltaS);
 	Trace.At = At;
 	Trace.bHas = true;
 	if (bJumped || Strength < 0.03)
@@ -395,10 +489,24 @@ void UOsdsTyreEffects::FeedCar(FSource& Source, const AOsdsVehicle& Vehicle, dou
 	const double Speed = FMath::Abs(Telemetry.ForwardSpeedMps);
 	const double RadiusM = Vehicle.GetRealCar().TireFreeRadiusM();
 	const FVector VelocityCm = Vehicle.GetActorQuat().RotateVector(FVector(Telemetry.BodyVelocityLocalMps) * 100.0);
+	// Put back on the road: it left its water behind. Asked of the car, not the tyre: a reset sets it down from the
+	// air, where a tyre has no contact to compare.
+	const FVector CarAt = Vehicle.GetActorLocation();
+	if (WasPlaced(Source.CarAt, CarAt, VelocityCm, DeltaS))
+	{
+		for (FTrace& T : Source.Wheels) T.Water = {};
+	}
+	Source.CarAt = CarAt;
 	for (int32 w = 0; w < FMath::Min(Telemetry.Wheels.Num(), 4); ++w)
 	{
 		const FOsdsWheelTelemetry& Wheel = Telemetry.Wheels[w];
 		FTrace& Trace = Source.Wheels[w];
+		// The depth comes with the wheel's own ground ray: a dry wheel costs these two comparisons and no query.
+		if (Wheel.WaterDepthM > 0.0 || Trace.Water.IsWet())
+		{
+			const double Tread = Wheel.bContact ? FMath::Max(Speed, FMath::Abs(Wheel.AngularSpeedRadPerSecond) * RadiusM) * DeltaS : 0.0;
+			Trace.Water.Step(Wheel.WaterDepthM, Tread, DeltaS);
+		}
 		if (!Wheel.bContact)
 		{
 			Trace.bHas = false;
@@ -406,25 +514,21 @@ void UOsdsTyreEffects::FeedCar(FSource& Source, const AOsdsVehicle& Vehicle, dou
 		}
 		const EOsdsSurfaceKind Ground = static_cast<EOsdsSurfaceKind>(Wheel.SurfaceKind);
 		const double Slide = SlideMps(Wheel, Telemetry.ForwardSpeedMps, RadiusM);
-		// One kind a tyre: a wet road has no smoke and no dust, loose ground no rubber smoke.
-		EKind Kind = EKind::Dust;
-		double Strength = 0.0;
-		if (Ground == EOsdsSurfaceKind::Asphalt || Ground == EOsdsSurfaceKind::Concrete)
-		{
-			const double Water = CVarSpray.GetValueOnGameThread() != 0 ? Spray(Wet, Speed) : 0.0;
-			const double Rubber = CVarSmoke.GetValueOnGameThread() != 0 ? Smoke(Wheel, Speed, Slide, Wet) : 0.0;
-			Kind = Water > Rubber ? EKind::Spray : EKind::Smoke;
-			Strength = FMath::Max(Water, Rubber);
-		}
-		else if (CVarDust.GetValueOnGameThread() != 0)
-		{
-			Strength = Dust(Ground, Speed, Slide, Wet);
-		}
-		// Thin wisps from a light slide: fewer puffs as well as fainter ones (estimate).
-		const double Thin = Kind == EKind::Smoke ? 0.35 + 0.65 * Strength : 1.0;
+		const FThrown Out = Thrown(Wheel, Speed, Slide, Wet, Trace.Water);
 		const int32 Before = Puffs.Num();
-		Feed(Trace, FVector(Wheel.ContactPointCm), VelocityCm, Kind, Ground, Strength, Rate * Thin * PuffsPerSecond(Kind, Speed), DeltaS);
-		if (Kind == EKind::Smoke) (Vehicle.IsPlayerControlled() ? SmokeFromPlayer : SmokeFromOthers) += Puffs.Num() - Before;
+		// In a lake the splash starts at the water's surface, not on the bed.
+		const FVector At = FVector(Wheel.ContactPointCm) + FVector(0.0, 0.0, 100.0 * Wheel.WaterDepthM);
+		Feed(Trace, At, VelocityCm, Out.Kind, Ground, Out.Strength, Rate * Out.PerSecond, DeltaS);
+		if (Out.Kind == EKind::Smoke) (Vehicle.IsPlayerControlled() ? SmokeFromPlayer : SmokeFromOthers) += Puffs.Num() - Before;
+		if (Trace.Water.IsWet() && Wheel.WaterDepthM <= 0.0 && CVarSpray.GetValueOnGameThread() != 0)
+		{
+			const double Share = Trace.Water.DripShare();
+			Trace.DripsOwed = FMath::Min(Trace.DripsOwed + Rate * Share * PuffsPerSecond(EKind::Drip, Speed) * DeltaS, 3.0);
+			for (; Trace.DripsOwed >= 1.0 && Puffs.Num() < Capacity; Trace.DripsOwed -= 1.0)
+			{
+				Puffs.Add(Make(EKind::Drip, Ground, Share, At, VelocityCm, Random));
+			}
+		}
 	}
 }
 
@@ -452,6 +556,7 @@ void UOsdsTyreEffects::FeedTraffic(FSource& Source, const AOsdsTrafficCar& Car, 
 
 void UOsdsTyreEffects::Tick(float DeltaTime)
 {
+	OSDS_HITCH_SCOPE("tick: tyre effects");
 	Super::Tick(DeltaTime);
 	if (!FApp::CanEverRender() || DeltaTime <= 0.f) return;
 	SinceCarScan += DeltaTime;
@@ -506,7 +611,11 @@ void UOsdsTyreEffects::Tick(float DeltaTime)
 		FSource& Source = Sources[c];
 		if (c >= MaxCars || Source.DistanceCm > RangeCm)
 		{
-			for (FTrace& T : Source.Wheels) T.bHas = false;
+			for (FTrace& T : Source.Wheels)
+			{
+				T.bHas = false;
+				T.Water = {};
+			}
 			continue;
 		}
 		const double Rate = Source.DistanceCm > HalfRateM * 100.0 ? 0.5 : 1.0;

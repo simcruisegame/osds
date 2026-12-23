@@ -13,6 +13,24 @@ class UTexture2D;
 class UStaticMesh;
 class UMaterialInstanceDynamic;
 
+/** The open water: its level (the tide) and its swell. */
+struct FOsdsSeaSurface
+{
+	float LevelCm = 0.0f;
+	float WaveScale = 1.0f;
+	FLinearColor WaveDir = FLinearColor(1.f, 0.f, 0.f, 0.f);
+	bool operator==(const FOsdsSeaSurface& O) const { return LevelCm == O.LevelCm && WaveScale == O.WaveScale && WaveDir == O.WaveDir; }
+};
+
+/** What the live weather and the tide do to the world's surfaces. Unset: the materials keep their own values. */
+struct FOsdsSurfaceWeather
+{
+	/** Road water 0..1 ("Wet"). */
+	TOptional<float> Wet;
+	TOptional<FOsdsSeaSurface> Sea;
+	bool operator==(const FOsdsSurfaceWeather& O) const { return Wet == O.Wet && Sea == O.Sea; }
+};
+
 /**
  * Materials and shared textures of the streamed world.
  *
@@ -38,6 +56,17 @@ public:
 	void Initialise();
 
 	UMaterialInterface* GetLayerMaterial(EOsdsTileLayer Layer) const;
+
+	/**
+	 * A tile's own instance of a layer material: it is kept in a list (weakly), and takes the weather of now.
+	 * The list is what the rain, the tide, the track's rubber and a sharper photograph go through. A search of every object in the game
+	 * for them cost 57 to 145 ms every 3 s in Chicago, more with each tile (2026-12-23).
+	 */
+	void AddLayerInstance(EOsdsTileLayer Layer, UMaterialInstanceDynamic* Instance);
+	/** Every living instance of a layer (game thread). */
+	void ForEachLayerInstance(EOsdsTileLayer Layer, TFunctionRef<void(UMaterialInstanceDynamic&)> Do);
+	/** The rain, tide and waves on every layer instance, now and later ones. Returns how many it wrote to: 0 when nothing changed. */
+	int32 SetSurfaceWeather(const FOsdsSurfaceWeather& Weather);
 
 	/** A cached aerial photograph by key, or null. */
 	UTexture2D* FindAerial(const FString& Key) const;
@@ -122,6 +151,9 @@ public:
 
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> PalmBarkMaterial;
+	/** The fronds of every palm: the palm meshes carry it, so the live wind ("WindMs", "WindDir") is set once, here. */
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> PalmFrondMaterial;
 
 	static constexpr int32 FieldNoiseSize = 1024;
 	/**
@@ -158,7 +190,15 @@ public:
 	/** HLSL shared by the ground and the regional landscape: struct FGF (hashes, the field noise's fetch, the grass field's meso layer). Prepend it to a Custom node's code; the node needs a "FieldNoise" texture input. */
 	static const TCHAR* GrassFieldHlsl();
 #endif
+
+private:
+	static bool ApplySurfaceWeather(const FOsdsSurfaceWeather& Weather, EOsdsTileLayer Layer, UMaterialInstanceDynamic& Instance);
+
+	TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> LayerInstances[static_cast<int32>(EOsdsTileLayer::Count)];
+	FOsdsSurfaceWeather SurfaceWeather;
 };
+
+struct FMeshDescription;
 
 namespace OsdsWorldMaterials
 {
@@ -170,6 +210,9 @@ namespace OsdsWorldMaterials
 	 */
 	/** A one-material mesh with a level of detail per entry, for instancing (game thread; no ray tracing, no distance field). */
 	OSDS_API UStaticMesh* BuildRuntimeLods(const FName Name, const TArray<FOsdsMeshData>& Lods);
+	/** The same in two parts: the slow one (tangents) on any thread, then the mesh on the game thread. */
+	OSDS_API void DescribeLods(const TArray<FOsdsMeshData>& Lods, TArray<TUniquePtr<FMeshDescription>>& Out);
+	OSDS_API UStaticMesh* BuildRuntimeLods(const FName Name, const TArray<TUniquePtr<FMeshDescription>>& Lods);
 	OSDS_API UStaticMesh* BuildRuntimeMesh(const FName Name, const TArray<const FOsdsMeshData*>& Parts, bool bWaitForCompile, bool bFullBuild = true);
 
 	/** Asset path of a layer's material (/Game/World/Materials/M_OSDS<Layer>). */

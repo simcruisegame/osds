@@ -1,0 +1,15 @@
+{
+ "version": 1,
+ "about": "Which thing belongs where on a home lot, by a relation word from the fixed list in pack.py, the share that decides it and what it needs. Tried in this order.",
+ "sources": {},
+ "members": [
+  {"id": "condenser", "class": "equipment.condenser", "draw": "code:condenser", "zone": "side", "relation": "against_side_wall", "ask": "home.condenser", "min_back_m": 0, "needs": "-", "radius_m": 0.6, "count": 1, "source": "estimate"},
+  {"id": "shed", "class": "structure.outbuilding.shed", "draw": "code:shed", "zone": "back", "relation": "back_corner", "ask": "home.shed", "min_back_m": 8, "needs": "-", "radius_m": 1.9, "count": 1, "source": "estimate"},
+  {"id": "grill", "class": "furniture.cooking.grill", "draw": "model:yard_grill", "zone": "back", "relation": "against_back_wall", "ask": "home.grill", "min_back_m": 4, "needs": "-", "radius_m": 0.5, "count": 1, "source": "estimate"},
+  {"id": "picnic_table", "class": "furniture.table.picnic", "draw": "model:yard_picnic_table", "zone": "back", "relation": "back_middle", "ask": "home.picnic_table", "min_back_m": 7, "needs": "-", "radius_m": 1.2, "count": 1, "source": "estimate"},
+  {"id": "swing", "class": "furniture.seat.swing", "draw": "model:yard_swing", "zone": "back", "relation": "back_middle", "ask": "home.swing", "min_back_m": 7, "needs": "-", "radius_m": 1.3, "count": 1, "source": "estimate"},
+  {"id": "doghouse", "class": "furniture.pet.doghouse", "draw": "model:yard_doghouse", "zone": "back", "relation": "back_corner", "ask": "home.doghouse", "min_back_m": 6, "needs": "fence", "radius_m": 0.7, "count": 1, "source": "estimate"},
+  {"id": "dog", "class": "animal.dog", "draw": "model:yard_dog", "zone": "back", "relation": "near_member", "ask": "-", "min_back_m": 6, "needs": "doghouse", "radius_m": 0.75, "count": 1, "source": "estimate"},
+  {"id": "compost", "class": "waste.compost", "draw": "model:yard_compost", "zone": "back", "relation": "back_corner", "ask": "home.compost", "min_back_m": 6, "needs": "-", "radius_m": 0.5, "count": 1, "source": "estimate"}
+ ]
+}

@@ -245,6 +245,21 @@ namespace OsdsTileData
 				RoadOf[r] = Out.Roads.Add(MoveTemp(Road));
 			}
 		}
+		// Which roads the map puts over or under others (helper/crossings.mjs): [[row, level, freeway 0 or 1], ...].
+		const TArray<TSharedPtr<FJsonValue>>* Levels = nullptr;
+		if (Root->TryGetArrayField(TEXT("road_levels"), Levels))
+		{
+			for (const TSharedPtr<FJsonValue>& Value : *Levels)
+			{
+				const TArray<TSharedPtr<FJsonValue>>* Entry = nullptr;
+				if (!Value.IsValid() || !Value->TryGetArray(Entry) || Entry->Num() < 2) continue;
+				const int32 At = static_cast<int32>(NumberAt(*Entry, 0, -1.0));
+				if (!RoadOf.IsValidIndex(At) || RoadOf[At] == INDEX_NONE) continue;
+				FOsdsRoadRow& Road = Out.Roads[RoadOf[At]];
+				Road.Level = FMath::Clamp(static_cast<int32>(NumberAt(*Entry, 1, 0.0)), -5, 5); // OpenStreetMap's layer range
+				Road.bFreeway = NumberAt(*Entry, 2, 0.0) > 0.5;
+			}
+		}
 		// The map's lane counts (helper/lane-counts.mjs), where the helper has them:
 		// roads: [[row, [[first segment, last segment, lanes, forward, backward, mph], ...]], ...].
 		const TSharedPtr<FJsonObject>* LaneDoc = nullptr;

@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Flight/OsdsSportJetPawn.h"
+#include "World/OsdsHitch.h"
 #include "Components/PointLightComponent.h"
 
 #include "Audio/OsdsAudioMix.h"
@@ -89,6 +90,7 @@ void AOsdsSportJetPawn::StartOnRunway(AOsdsWorldStreamer& InStreamer)
 
 void AOsdsSportJetPawn::Tick(float DeltaSeconds)
 {
+	OSDS_HITCH_SCOPE("tick: jet");
 	Super::Tick(DeltaSeconds);
 	APlayerController* Player = Cast<APlayerController>(GetController());
 	if (!Player || !Streamer.IsValid())

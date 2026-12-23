@@ -1,6 +1,7 @@
 // Copyright OSDS contributors. All Rights Reserved.
 
 #include "Gameplay/OsdsPlayerController.h"
+#include "World/OsdsHitch.h"
 
 #include "AudioDevice.h"
 #include "Gameplay/OsdsControls.h"
@@ -8,6 +9,7 @@
 #include "Gameplay/OsdsLapBook.h"
 #include "Gameplay/OsdsLogbook.h"
 #include "Gameplay/OsdsRaceSubsystem.h"
+#include "Gameplay/OsdsVersionCheck.h"
 #include "World/OsdsTracks.h"
 #include "Vehicle/OsdsSteeringGeometry.h"
 
@@ -15,6 +17,9 @@
 #include "EnhancedInputSubsystems.h"
 #include "EnhancedPlayerInput.h"
 #include "Engine/LocalPlayer.h"
+#include "Environment/OsdsEnvironment.h"
+#include "Environment/OsdsEnvironmentSubsystem.h"
+#include "Environment/OsdsTimeOfDay.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "Engine/GameViewportClient.h"
@@ -46,6 +51,7 @@
 #include "UnrealClient.h"
 #include "Vehicle/OsdsVehicle.h"
 #include "Presentation/OsdsCarPresentationComponent.h"
+#include "Presentation/OsdsGlassRain.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsShell, Log, All);
 
@@ -74,6 +80,18 @@ static TAutoConsoleVariable<float> CVarWheelForce(
 	TEXT("osds.Wheel.Force"), 0.6f,
 	TEXT("USB steering wheel force-feedback strength 0..1 (0 turns it off)."));
 
+static TAutoConsoleVariable<int32> CVarWheelShifter(
+	TEXT("osds.Wheel.Shifter"), 1,
+	TEXT("An H shifter's lever chooses the gear in manual mode. 0: it does nothing, as in 4.3."));
+
+static FAutoConsoleCommandWithWorldAndArgs GOsdsWheelSetupCommand(
+	TEXT("osds.Wheel.Setup"),
+	TEXT("Set up a USB steering wheel, pedals and shifter: asks for each movement in turn. Turns osds.Wheel.DirectInput on."),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* World)
+	{
+		if (AOsdsPlayerController* Player = World ? Cast<AOsdsPlayerController>(World->GetFirstPlayerController()) : nullptr) Player->StartWheelSetup();
+	}));
+
 AOsdsPlayerController::AOsdsPlayerController()
 {
 	PlayerCameraManagerClass = AOsdsPlayerCameraManager::StaticClass();
@@ -101,6 +119,10 @@ void AOsdsPlayerController::BeginPlay()
 		InputTape = MakeShared<FOsdsInputTapeDriver>();
 		InputTape->Begin(*this);
 		StartMenuInput();
+		if (const UGameInstance* Instance = GetGameInstance())
+		{
+			if (UOsdsVersionSubsystem* Version = Instance->GetSubsystem<UOsdsVersionSubsystem>()) Version->OnChanged.AddUObject(this, &AOsdsPlayerController::OnUpdateChanged);
+		}
 	}
 }
 
@@ -159,6 +181,7 @@ void AOsdsPlayerController::SetupInputComponent()
 	Input->BindActionValueLambda(InputConfig->MinimapOut, ETriggerEvent::Started, [this](const FInputActionValue&) { if (AOsdsHUD* Hud = GetSimHUD()) Hud->ZoomMinimap(1); });
 	Input->BindAction(InputConfig->ToggleSound, ETriggerEvent::Started, this, &AOsdsPlayerController::OnToggleSound);
 	Input->BindAction(InputConfig->ToggleLights, ETriggerEvent::Started, this, &AOsdsPlayerController::OnToggleLights);
+	Input->BindAction(InputConfig->CycleWipers, ETriggerEvent::Started, this, &AOsdsPlayerController::OnCycleWipers);
 	Input->BindAction(InputConfig->CycleLens, ETriggerEvent::Started, this, &AOsdsPlayerController::OnCycleLens);
 	Input->BindAction(InputConfig->ToggleStats, ETriggerEvent::Started, this, &AOsdsPlayerController::OnToggleStats);
 	Input->BindAction(InputConfig->TogglePhysics, ETriggerEvent::Started, this, &AOsdsPlayerController::OnTogglePhysics);
@@ -209,6 +232,22 @@ void AOsdsPlayerController::ShowMenuHint()
 	if (bMenuHintShown) return;
 	bMenuHintShown = true;
 	ShowMessage(OsdsDriveHintText::Menus(GetDriveDevice()), 9.f);
+}
+
+void AOsdsPlayerController::UpdateNightHint()
+{
+	// Once a session, in a quiet moment of a player's own drive: an evening player should learn that he can have daylight.
+	if (bNightHintShown || bAtStart || IsOverlayOpen() || IsInRace() || !Cast<AOsdsVehicle>(GetPawn())) return;
+	const AOsdsGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AOsdsGameMode>() : nullptr;
+	const AOsdsHUD* Hud = GetSimHUD();
+	if (!Mode || !Mode->IsDriveReady() || !Hud || !Hud->GetMessage().IsEmpty()) return;
+	const UOsdsEnvironmentSubsystem* Environments = UOsdsEnvironmentSubsystem::Get(GetWorld());
+	const AOsdsEnvironment* Sky = Environments ? Environments->GetEnvironment() : nullptr;
+	if (!Sky || !Sky->IsFromSettings()) return;
+	const FString Hint = OsdsTimeOfDay::NightHint(Sky->GetTimeChoice(), Sky->GetSunPosition().ApparentElevationDeg);
+	if (Hint.IsEmpty()) return;
+	bNightHintShown = true;
+	ShowMessage(Hint, 7.f);
 }
 
 EOsdsDriveDevice AOsdsPlayerController::GetDriveDevice() const
@@ -311,7 +350,9 @@ FOsdsRawControls AOsdsPlayerController::ReadRawControls() const
 
 void AOsdsPlayerController::PlayerTick(float DeltaTime)
 {
+	OSDS_HITCH_SCOPE("tick: player and menus");
 	Super::PlayerTick(DeltaTime);
+	TellUpdateNews();
 	if (RestartHold.IsHeld())
 	{
 		// A menu over the drive takes the button: the hold is dropped.
@@ -357,7 +398,7 @@ void AOsdsPlayerController::PlayerTick(float DeltaTime)
 				FPref(TEXT("pad_steer_dead_zone"), TEXT("osds.Pad.SteerDeadZone")), FPref(TEXT("trigger_gamma"), TEXT("osds.TriggerGamma")),
 				FPref(TEXT("auto_clutch"), TEXT("osds.Gearbox.AutoClutch")), FPref(TEXT("stability_control"), TEXT("osds.Assists.StabilityControl")),
 				FPref(TEXT("master_volume"), TEXT("osds.Audio.MasterVolume")), FPref(TEXT("engine_volume"), TEXT("osds.Audio.EngineVolume")),
-				FPref(TEXT("world_volume"), TEXT("osds.Audio.WorldVolume")) })
+				FPref(TEXT("world_volume"), TEXT("osds.Audio.WorldVolume")), FPref(TEXT("wheel_direct_input"), TEXT("osds.Wheel.DirectInput")) })
 			{
 				// Stored as hundredths (the throttle curve's 1.8 as 180).
 				const int32 Percent = OsdsPreferences::GetInt(Pref.Key, -1, -1, 300);
@@ -401,6 +442,7 @@ void AOsdsPlayerController::PlayerTick(float DeltaTime)
 		if (Mode && !Mode->IsContinuing()) OpenStartScreen();
 	}
 	UpdateFirstDriveCard();
+	UpdateNightHint();
 	UpdateTrip();
 	UpdateRaceResults(DeltaTime);
 	if (!PendingMessage.IsEmpty())
@@ -492,9 +534,22 @@ void AOsdsPlayerController::PlayerTick(float DeltaTime)
 void AOsdsPlayerController::UpdateWheel(FOsdsRawControls& Raw, float DeltaTime)
 {
 	FOsdsWheelReading Wheel;
+	const FString LastName = WheelDevice.GetName();
 	bWheelNow = WheelDevice.Poll(Wheel);
+	if (WheelSetup.IsRunning())
+	{
+		UpdateWheelSetup(Raw, DeltaTime);
+		return;
+	}
 	if (!bWheelNow)
 	{
+		if (bWheelSeen)
+		{
+			// Say so, and greet it again when it is back.
+			bWheelSeen = false;
+			PatternShifter = FOsdsPatternShifter();
+			ShowMessage(FString::Printf(TEXT("Steering wheel unplugged: %s"), *LastName), 5.f);
+		}
 		return;
 	}
 	if (!bWheelSeen)
@@ -514,9 +569,9 @@ void AOsdsPlayerController::UpdateWheel(FOsdsRawControls& Raw, float DeltaTime)
 	const double RimRad = FMath::DegreesToRadians(Wheel.Wheel * Wheel.HalfRotationDeg);
 	Raw.bWheel = true;
 	// Through the column as the cockpit rim turns: the ratio on centre, quickening toward lock.
-	const FOsdsVehicleSetup& WheelSetup = GetCachedVehicleSetup();
-	Raw.WheelRackRad = WheelSetup.SteeringRatio > 0.0
-		? OsdsSteering::RackRadForHandWheel(RimRad, WheelSetup.SteeringRatio, WheelSetup.ParkingRackAngleRad, WheelSetup.SteeringLockTurns)
+	const FOsdsVehicleSetup& CarSetup = GetCachedVehicleSetup();
+	Raw.WheelRackRad = CarSetup.SteeringRatio > 0.0
+		? OsdsSteering::RackRadForHandWheel(RimRad, CarSetup.SteeringRatio, CarSetup.ParkingRackAngleRad, CarSetup.SteeringLockTurns)
 		: RimRad / Ratio;
 	Raw.WheelThrottle = Wheel.Throttle;
 	Raw.WheelBrake = Wheel.Brake;
@@ -525,6 +580,7 @@ void AOsdsPlayerController::UpdateWheel(FOsdsRawControls& Raw, float DeltaTime)
 	Raw.bParkingBrake = Raw.bParkingBrake || Wheel.Handbrake > 0.5;
 	if (Wheel.bNextGear) OnShiftUp();
 	if (Wheel.bPreviousGear) OnShiftDown();
+	UpdatePatternShifter(Wheel, DeltaTime);
 	// In use (a wheel that only lies there leaves the pad its hints).
 	if (FMath::Abs(Wheel.Wheel - LastWheelRim) > 0.005 || Wheel.Throttle > 0.1 || Wheel.Brake > 0.1 || Wheel.bNextGear || Wheel.bPreviousGear) bUsingGamepad = false;
 	LastWheelRim = Wheel.Wheel;
@@ -547,6 +603,72 @@ void AOsdsPlayerController::UpdateWheel(FOsdsRawControls& Raw, float DeltaTime)
 	const double Spring = 0.06 * Strength;
 	const double Damper = (0.18 - 0.08 * FMath::Clamp(Speed / 25.0, 0.0, 1.0)) * Strength;
 	WheelDevice.SetForces(Spring, Damper, Constant);
+}
+
+void AOsdsPlayerController::UpdatePatternShifter(const FOsdsWheelReading& Wheel, float DeltaTime)
+{
+	if (!Wheel.bHasPatternShifter || CVarWheelShifter.GetValueOnGameThread() == 0 || (InputTape && InputTape->IsReplaying())) return;
+	if (Wheel.bNextGear || Wheel.bPreviousGear) PatternShifter.Yield();
+	// The clutch as the gearbox asks for it (0.75, FOsdsVehicleSim::ChangeGear), or the automatic one.
+	const bool bCanShift = Telemetry.bManualTransmission && (OsdsSettingValue(TEXT("osds.Gearbox.AutoClutch")) > 0.5f || Wheel.Clutch >= 0.75);
+	if (!PatternShifter.Update(Wheel.PatternShifterGear, Telemetry.Gear, bCanShift, DeltaTime)) return;
+	if (IOsdsVehicleControl* Vehicle = GetVehicle())
+	{
+		const FString Reply = Vehicle->RequestGear(Wheel.PatternShifterGear);
+		if (!Reply.IsEmpty()) ShowMessage(Reply, 2.f);
+	}
+}
+
+void AOsdsPlayerController::StartWheelSetup()
+{
+	// Asked for again (the console): the one that runs goes on.
+	if (WheelSetup.IsRunning()) return;
+	if (FMath::Abs(Telemetry.BodyVelocityMps.X) > 1.0)
+	{
+		ShowMessage(TEXT("Stop the car to set up the wheel"), 2.f);
+		return;
+	}
+	if (IConsoleVariable* Direct = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Wheel.DirectInput")))
+	{
+		WheelDirectBefore = Direct->GetInt();
+		// As the console, so that a 0 typed there does not keep it off.
+		if (WheelDirectBefore == 0) Direct->Set(1, ECVF_SetByConsole);
+	}
+	WheelDevice.Stop();
+	WheelSetup.Start(WheelDevice.GetProfile(), WheelDevice.HasGameInputWheel());
+	WheelPromptS = 0.f;
+}
+
+void AOsdsPlayerController::EndWheelSetup()
+{
+	IConsoleVariable* Direct = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.Wheel.DirectInput"));
+	if (Direct && WheelDirectBefore == 0) Direct->Set(0, ECVF_SetByConsole);
+	ShowMessage(WheelSetup.GetPrompt(), 5.f);
+}
+
+void AOsdsPlayerController::UpdateWheelSetup(FOsdsRawControls& Raw, float DeltaTime)
+{
+	// The car stays where it is while the pedals are tried.
+	Raw.bWheel = false;
+	Raw.bParkingBrake = true;
+	const bool bStepped = WheelSetup.Update(WheelDevice.GetUsbDevices(), DeltaTime);
+	WheelPromptS -= DeltaTime;
+	if (!WheelSetup.IsRunning() && WheelSetup.GetStep() != EOsdsWheelStep::Done)
+	{
+		EndWheelSetup();
+		return;
+	}
+	if (bStepped || WheelPromptS <= 0.f)
+	{
+		// The words stay up: said again before they fade.
+		WheelPromptS = 4.f;
+		ShowMessage(WheelSetup.IsRunning() ? WheelSetup.GetPrompt() + TEXT(" (Esc stops)") : WheelSetup.GetPrompt(), 5.f);
+	}
+	if (WheelSetup.GetStep() == EOsdsWheelStep::Done)
+	{
+		WheelDevice.SetProfile(WheelSetup.GetProfile());
+		OsdsPreferences::SetInt(TEXT("wheel_direct_input"), 100);
+	}
 }
 
 void AOsdsPlayerController::UpdateRumble(float DeltaTime)
@@ -684,6 +806,13 @@ void AOsdsPlayerController::OnToggleAtlas()
 	if (IsOverlayOpen())
 	{
 		CloseOverlays();
+		return;
+	}
+	// The menu key gets the driver out of the wheel's setup, which holds the car.
+	if (WheelSetup.IsRunning())
+	{
+		WheelSetup.Stop();
+		EndWheelSetup();
 		return;
 	}
 	// Esc held on after it closed a screen: the engine makes a new press of its first repeat.
@@ -1123,7 +1252,23 @@ void AOsdsPlayerController::OnToggleLights()
 		// Off returns the lamps to following the sun.
 		Car->bLampsOn = bLightsOn;
 	}
-	ShowMessage(bLightsOn ? TEXT("Lights on") : TEXT("Lights off"), 2.f);
+	// At night they stay on: "Lights off" was wrong there.
+	const AOsdsVehicle* Lit = Cast<AOsdsVehicle>(GetPawn());
+	ShowMessage(bLightsOn ? TEXT("Lights on") : Lit && Lit->AreLampsLit() ? TEXT("Lights automatic: on, it is dark") : TEXT("Lights automatic: off by day"), 2.f);
+}
+
+void AOsdsPlayerController::OnCycleWipers()
+{
+	StepWipers(1);
+}
+
+void AOsdsPlayerController::StepWipers(int32 Dir)
+{
+	const int32 Count = static_cast<int32>(EOsdsWipers::Count);
+	const EOsdsWipers Mode = static_cast<EOsdsWipers>((static_cast<int32>(OsdsGlassRain::Wipers()) + (Dir < 0 ? Count - 1 : 1)) % Count);
+	OsdsGlassRain::SetWipers(Mode);
+	ShowMessage(Mode == EOsdsWipers::Auto ? FString(TEXT("Wipers automatic: they follow the rain"))
+		: FString::Printf(TEXT("Wipers %s"), *FString(OsdsGlassRain::WiperWords(Mode)).ToLower()), 2.f);
 }
 
 void AOsdsPlayerController::OnCycleLens()

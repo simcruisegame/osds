@@ -75,3 +75,4 @@ $Lines = foreach ($F in $Files) { '{0}  {1}' -f (Get-FileHash -Algorithm SHA256 
 Set-Content -Path $Sums -Value $Lines -Encoding ascii
 foreach ($F in $Files) { Write-Host ('{0}  {1:N0} MB' -f (Split-Path -Leaf $F), ((Get-Item $F).Length / 1MB)) }
 Write-Host "CHECKSUMS: $Sums"
+Write-Host 'NEXT: scripts\sign-update.ps1 -Setup <setup> -Notes <release notes>, or players cannot update from the game'

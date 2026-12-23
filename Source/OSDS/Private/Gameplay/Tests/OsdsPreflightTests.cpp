@@ -196,6 +196,22 @@ bool FOsdsPreflightFrameTimesTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("1143 ms long"), L.LoadingHitchTimes[0].Y, 1143.f);
 	}
 
+	// Each freeze keeps its cause, in the file and in one line (the packaged game writes no log).
+	FOsdsFrameTimes Named;
+	Named.RecordLoading(200.0, 640.f, TEXT("tree model 600 ms"));
+	Named.RecordLoading(201.0, 16.f, TEXT("not a freeze"));
+	Named.RecordBeforeDrive(202.0, 150.f, TEXT("signals rebuild 140 ms"));
+	Named.Record(3.f, 809.f, 8.f, INDEX_NONE, TEXT("car texture x3 780 ms"));
+	Named.Record(4.f, 120.f, 8.f);
+	FOsdsPreflightStats N;
+	Named.Fill(N);
+	TestEqual(TEXT("a cause for each freeze"), N.HitchCauses.Num(), N.HitchTimes.Num());
+	TestEqual(TEXT("and for each behind the loading screen"), N.LoadingHitchCauses.Num(), N.LoadingHitchTimes.Num());
+	const FString Longest = OsdsPreflightText::Longest(N.HitchTimes, N.HitchCauses);
+	TestEqual(TEXT("the longest in the drive, with its cause"), Longest, FString(TEXT("809 ms at 3.0 s, cause: car texture x3 780 ms")));
+	TestTrue(TEXT("the file has the cause"), OsdsPreflightText::Freezes(N.HitchTimes, N.HitchCauses, 0, 40).Contains(TEXT("{\"at_s\": 3.0, \"ms\": 809, \"cause\": \"car texture x3 780 ms\"}, {\"at_s\": 4.0, \"ms\": 120}")));
+	TestTrue(TEXT("no freeze, no text"), OsdsPreflightText::Longest({}, {}).IsEmpty());
+
 	// The wait can break off (a shader compile starts for one frame): the times stay those of one clock.
 	FOsdsFrameTimes Broken;
 	const double Clock = 16777216.0 + 5000.0; // the engine's clock on Windows starts here, past what a float can hold
@@ -221,9 +237,9 @@ bool FOsdsPreflightFrameTimesTest::RunTest(const FString& Parameters)
 
 	// Nothing recorded: zeros, not a crash.
 	FOsdsFrameTimes None;
-	FOsdsPreflightStats N;
-	None.Fill(N);
-	TestEqual(TEXT("no frames, no timed frames"), N.TimedFrames, 0);
+	FOsdsPreflightStats Empty;
+	None.Fill(Empty);
+	TestEqual(TEXT("no frames, no timed frames"), Empty.TimedFrames, 0);
 
 	// A slow drive now fails the run (before: 0 timed frames, so it passed).
 	FOsdsPreflightStats Slow = OsdsPreflightTest::Good();

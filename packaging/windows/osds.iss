@@ -23,6 +23,11 @@
 ; installs "for me only". If the player says no, the installer says what is missing, and the
 ; launcher OSDS.exe asks again at the start.
 ;
+; The game's own update (Source/OSDS/Private/Gameplay/OsdsUpdate.cpp) runs this setup with
+;   /SILENT /NOCANCEL /CURRENTUSER /DIR="<the folder it is in>" /OsdsUpdate=1 /OsdsWaitFor=<process id>
+; It then waits until the game has closed, installs over it, and starts the game again when all is done.
+; Do not rename those: the versions that players have already use them.
+;
 ; The uninstaller deletes the map cache, downloaded photos, other caches and logs in
 ; %LOCALAPPDATA%\OSDS. It asks before it deletes the player's settings, tuning and
 ; screenshots; a silent uninstall keeps them.
@@ -62,6 +67,11 @@
 #ifndef ExtraExcludes
   #define ExtraExcludes ""
 #endif
+
+; Microsoft's installers as they are in this package: only these very files are run with administrator rights.
+#define RedistSource SourceDir + "\Engine\Extras\Redist\en-us\"
+#define VcSha256 GetSHA256OfFile(RedistSource + "vc_redist.x64.exe")
+#define GameInputSha256 GetSHA256OfFile(RedistSource + "GameInputRedist.msi")
 
 [Setup]
 AppId={{{#AppIdGuid}}
@@ -143,9 +153,30 @@ const
   RedistDir = '{app}\Engine\Extras\Redist\en-us';
   VcHelpUrl = 'https://aka.ms/vs/17/release/vc_redist.x64.exe';
   ErrorCancelled = 1223;
+  FileGenericRead = $00120089;
+  FileShareRead = 1;
+  OpenExisting = 3;
+  ProcessSynchronize = $00100000;
 
 var
   MissingParts: String;
+
+function OpenProcess(Access: DWORD; Inherit: BOOL; ProcessId: DWORD): THandle;
+  external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(Handle: THandle; Milliseconds: DWORD): DWORD;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseHandle(Handle: THandle): BOOL;
+  external 'CloseHandle@kernel32.dll stdcall';
+function CreateFile(FileName: String; Access, Share: DWORD; Security: THandle; Creation, Flags: DWORD; Template: THandle): THandle;
+  external 'CreateFileW@kernel32.dll stdcall';
+function GetFinalPathNameByHandle(Handle: THandle; Name: String; Length, Flags: DWORD): DWORD;
+  external 'GetFinalPathNameByHandleW@kernel32.dll stdcall';
+
+// The game started this setup (Update now, then Close and install).
+function IsGameUpdate(): Boolean;
+begin
+  Result := ExpandConstant('{param:OsdsUpdate|0}') = '1';
+end;
 
 // The packed file version a.b.c.d of the runtime this package needs.
 function VcNeededMS(): Cardinal;
@@ -224,6 +255,61 @@ begin
   Result := (Code = 0) or (Code = 3010) or (Code = 1641) or (Code = 1638);
 end;
 
+// The real path of an open file, whatever a link in its path is changed to later.
+function PathOf(Handle: THandle): String;
+var
+  Name: String;
+  Length: DWORD;
+begin
+  Result := '';
+  SetLength(Name, 1024);
+  Length := GetFinalPathNameByHandle(Handle, Name, 1024, 0);
+  if (Length = 0) or (Length >= 1024) then
+    Exit;
+  Result := Copy(Name, 1, Length);
+  if Pos('\\?\UNC\', Result) = 1 then
+    Result := '\\' + Copy(Result, 9, Length)
+  else if Pos('\\?\', Result) = 1 then
+    Result := Copy(Result, 5, Length);
+end;
+
+// Runs one of the two Microsoft installers of this package with administrator rights. In a "for me only"
+// install the player's other programs can write in the game's folder. So the file is opened first, so that nobody
+// can change, rename or delete it until its installer has ended, and then compared with the one that was packed.
+procedure RunPacked(const Name, Sha256, What: String; IsMsi: Boolean);
+var
+  FileName, Locked: String;
+  Handle: THandle;
+  Tries: Integer;
+begin
+  FileName := ExpandConstant(RedistDir) + '\' + Name;
+  // An antivirus can have the new file open for a moment.
+  for Tries := 1 to 10 do
+  begin
+    Handle := CreateFile(FileName, FileGenericRead, FileShareRead, 0, OpenExisting, 0, 0);
+    // Empty when it did not open.
+    Locked := PathOf(Handle);
+    if Locked <> '' then
+      Break;
+    Sleep(500);
+  end;
+  if Locked = '' then
+  begin
+    Log(What + ': not run, the file is missing or another program has it open');
+    Exit;
+  end;
+  try
+    if CompareText(GetSHA256OfFile(Locked), Sha256) <> 0 then
+      Log(What + ': not run, the file is not the one that was packed')
+    else if IsMsi then
+      RunForPC(ExpandConstant('{sys}\msiexec.exe'), '/i "' + Locked + '" /quiet /norestart', What)
+    else
+      RunForPC(Locked, '/install /quiet /norestart', What);
+  finally
+    CloseHandle(Handle);
+  end;
+end;
+
 procedure InstallRuntimes();
 var
   Redist: String;
@@ -234,15 +320,18 @@ begin
     Log('Visual C++ runtime: already installed')
   else
   begin
-    RunForPC(Redist + '\vc_redist.x64.exe', '/install /quiet /norestart', 'the Microsoft Visual C++ runtime');
+    RunPacked('vc_redist.x64.exe', '{#VcSha256}', 'the Microsoft Visual C++ runtime', False);
     if not VcRuntimeOk() then
       MissingParts := MissingParts + '- Microsoft Visual C++ 2015-2022 runtime (x64). Without it, the game cannot start.' + #13#10;
   end;
   if GameInputOk() then
     Log('GameInput: already installed')
+  else if IsGameUpdate() then
+    // The player said no to it before, and the launcher asks at each start: not once more here.
+    Log('GameInput: not installed, left to the launcher')
   else
   begin
-    RunForPC(ExpandConstant('{sys}\msiexec.exe'), '/i "' + Redist + '\GameInputRedist.msi" /quiet /norestart', 'Microsoft GameInput');
+    RunPacked('GameInputRedist.msi', '{#GameInputSha256}', 'Microsoft GameInput', True);
     if not GameInputOk() then
       MissingParts := MissingParts + '- Microsoft GameInput. Without it, racing wheels do not work, and the game asks for it when it starts.' + #13#10;
   end;
@@ -258,10 +347,36 @@ begin
   end;
 end;
 
+// The game saves and closes first: its files are in use until then. After a minute the setup goes on,
+// and CloseApplications asks what is still open to close.
+function InitializeSetup(): Boolean;
+var
+  Id: Integer;
+  Game: THandle;
+begin
+  Result := True;
+  if not IsGameUpdate() then
+    Exit;
+  Id := StrToIntDef(ExpandConstant('{param:OsdsWaitFor|0}'), 0);
+  if Id <= 0 then
+    Exit;
+  Game := OpenProcess(ProcessSynchronize, False, Id);
+  if Game = 0 then
+    Exit;
+  WaitForSingleObject(Game, 60000);
+  CloseHandle(Game);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Code: Integer;
 begin
   if CurStep = ssPostInstall then
     InstallRuntimes();
+  // Only when everything is in place. [Run] starts the game after a normal install, never after a silent one.
+  if (CurStep = ssDone) and IsGameUpdate() and RuntimesReady() then
+    if not Exec(ExpandConstant('{app}\OSDS.exe'), '', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, Code) then
+      Log('The game did not start again: ' + SysErrorMessage(Code));
 end;
 
 // Uninstall: the caches and logs go; the player's own files stay unless the player says yes.

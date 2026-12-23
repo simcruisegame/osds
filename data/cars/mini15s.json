@@ -64,6 +64,8 @@
  "lateral_grip_scale": 1.0,
  "load_sensitivity": 0.1,
  "drag_area_m2": 0.65,
+ "road_load_crr": 0.0085,
+ "road_load_n_per_mps": 3.57,
  "tyre_model": "tmeasy",
  "tyre_best_temp_c": 70,
  "tmeasy_peak_mu_y": 1.09,
@@ -203,6 +205,7 @@
  ],
  "roll_centre_m": [0.06, 0.12],
  "sources": {
+  "road_load": "road_load_crr 0.0085 and road_load_n_per_mps 3.57 are fitted by lab/cars/road_load.py to the EPA test car list's target coefficients (A 26.7 lbf, B 0.358 lbf/mph, C 0.0179 lbf/mph2: the 2018 Cooper S Hardtop 2-door manual, the same F56 body and tyre size class standing in for the 2015 car) from 15 to 70 mph, with drag_area_m2 as above. The EPA force includes the bearings, pads and gears that turn in neutral. The test weight, 3,125 lb, is worked back from a rounded figure (estimate).",
    "roll_centre": "Roll centres 60 mm front and 120 mm rear: typical heights for this suspension (MacPherson strut front, multi-link rear), not a measurement of this car (estimate).",
   "tyre_temperature": "Street summer tyre: tyre_best_temp_c 70 C (the 60-77 C, 140-170 F, street-tyre track range in Grassroots Motorsports and tyre-retailer guides; estimate for this tyre). The 1.09 peak grip stays: the skidpad's heat loss is the hot outer front, not the best temperature.",
   "mass": "2,785 lb, 2015 Cooper S manual (KBB). Split 62/38 and CG 0.53 m are estimates.",

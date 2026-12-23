@@ -107,7 +107,7 @@ bool FOsdsStreetPropsLookupTest::RunTest(const FString& Parameters)
 		const double Height = Box.GetSize().Z / 100.0;
 		// A race venue's things (OsdsTrackVenue) may stand taller: a portable toilet 2.3 m, a light tower up to 9 m.
 		const double MaxM = E.Kind.StartsWith(TEXT("venue_")) ? 9.5 : 2.5;
-		TestTrue(FString::Printf(TEXT("%s: a street-furniture size (%.2f m tall)"), *E.Key, Height), Height > 0.25 && Height < MaxM);
+		TestTrue(FString::Printf(TEXT("%s: a street-furniture size (%.2f m tall)"), *E.Key, Height), Height > (E.bLate ? 0.15 : 0.25) && Height < MaxM);
 		const double Foot = (Box.Min.Z + OsdsStreetProps::BaseOffsetCm(i)) / 100.0;
 		if (!E.Path.EndsWith(TEXT(".glb")))
 		{

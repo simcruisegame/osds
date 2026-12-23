@@ -304,9 +304,14 @@ namespace OsdsGltfPrivate
 		if (!FPaths::FileExists(File))
 		{
 			const TArrayView<const uint8> Data(Bytes, static_cast<int32>(View.ByteLength));
-			if (!FFileHelper::SaveArrayToFile(Data, *File))
+			// Two workers may want one picture at once (models that share their maps): each writes a file of its own and
+			// puts it in place whole, so nobody reads half a picture. The loser finds the winner's file.
+			const FString Own = FPaths::CreateTempFilename(*FPaths::GetPath(File), TEXT("img-"), TEXT(".tmp"));
+			const bool bWritten = FFileHelper::SaveArrayToFile(Data, *Own) && IFileManager::Get().Move(*File, *Own, false, false, false, true);
+			if (!bWritten)
 			{
-				return FString();
+				IFileManager::Get().Delete(*Own, false, false, true);
+				if (!FPaths::FileExists(File)) return FString();
 			}
 		}
 		return File;

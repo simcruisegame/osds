@@ -9,6 +9,7 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "Vehicle/OsdsPlayerCars.h"
+#include "Vehicle/OsdsVehicleDynamics.h"
 
 namespace OsdsCarData
 {
@@ -296,6 +297,29 @@ namespace OsdsCarData
 		{
 			return Fail(OutError, Path, TEXT("tire data"), TEXT("friction, reference load, wheel inertia, or relaxation length is outside its valid range"));
 		}
+		if (Car.RoadLoadRollingCoefficient < 0.0 || Car.RoadLoadRollingCoefficient > 0.05 || Car.RoadLoadNPerMps < 0.0 || Car.RoadLoadNPerMps > 50.0)
+		{
+			return Fail(OutError, Path, TEXT("road_load_crr/road_load_n_per_mps"), TEXT("must be 0 to 0.05 and 0 to 50 N per m/s"));
+		}
+		if (Car.DragHeightM < 0.0 || Car.DragHeightM > 2.0 || Car.SideAreaM2 < 0.0 || Car.SideAreaM2 > 15.0 || FMath::Abs(Car.SideCentreXM) > 3.0)
+		{
+			return Fail(OutError, Path, TEXT("drag_height_m/side_area_m2/side_centre_x_m"), TEXT("must be 0 to 2 m, 0 to 15 m2 and within 3 m of the centre of mass"));
+		}
+		if (Car.RaceBrakeFrontShare != 0.0 && (Car.RaceBrakeFrontShare < 0.4 || Car.RaceBrakeFrontShare > 0.9))
+		{
+			return Fail(OutError, Path, TEXT("race_brake_front_share"), TEXT("must be 0.4 to 0.9, or 0 for none"));
+		}
+		for (const TArray<double>* Pair : { &Car.TireWidthMByAxle, &Car.RaceRollCentreHeightMByAxle, &Car.RaceAntiDiveFractionByAxle, &Car.RaceAntiSquatFractionByAxle })
+		{
+			if (Pair->Num() != 0 && Pair->Num() != 2)
+			{
+				return Fail(OutError, Path, TEXT("tire_width_by_axle_m/race_roll_centre_m/race_anti_dive/race_anti_squat"), TEXT("must have two values: front, rear"));
+			}
+		}
+		if (Car.TireWidthMByAxle.Num() == 2 && (Car.TireWidthMByAxle[0] < 0.1 || Car.TireWidthMByAxle[1] < 0.1))
+		{
+			return Fail(OutError, Path, TEXT("tire_width_by_axle_m"), TEXT("must be 0.1 m or more"));
+		}
 		if (Car.DrivelineEfficiencyFraction <= 0.0 || Car.DrivelineEfficiencyFraction > 1.0 ||
 			Car.ReverseGearRatio <= 0.0 || Car.FinalDriveRatio <= 0.0 || Car.ForwardGearRatios.IsEmpty())
 		{
@@ -415,7 +439,7 @@ namespace OsdsCarData
 			TEXT("static_mu"), TEXT("lateral_grip_scale"), TEXT("load_sensitivity"), TEXT("reference_corner_load_n"), TEXT("axle_grip"), TEXT("axle_slip_stiffness"),
 			TEXT("mu_min"), TEXT("mu_max"), TEXT("slip_stiffness"), TEXT("slip_falloff"), TEXT("slip_falloff_from"), TEXT("slip_falloff_to"),
 			TEXT("camber_thrust"), TEXT("longitudinal_stiffness"), TEXT("relaxation_m"), TEXT("slip_ratio_peak"), TEXT("slip_ratio_falloff"),
-			TEXT("relaxation_load_exponent"), TEXT("wheel_inertia"), TEXT("rolling_resistance"), TEXT("brake_front_nm"), TEXT("brake_rear_nm"),
+			TEXT("relaxation_load_exponent"), TEXT("wheel_inertia"), TEXT("rolling_resistance"), TEXT("road_load_crr"), TEXT("road_load_n_per_mps"), TEXT("brake_front_nm"), TEXT("brake_rear_nm"),
 			TEXT("parking_brake_nm"), TEXT("drag_area_m2"), TEXT("engine_inertia"), TEXT("engine_friction_nm"), TEXT("engine_friction_per_rpm"),
 			TEXT("driveline_efficiency"), TEXT("shift_seconds"), TEXT("clutch_stiffness"), TEXT("clutch_capacity_nm"), TEXT("clutch_back_nm"),
 			TEXT("launch_rpm"), TEXT("launch_rpm_per_throttle"), TEXT("converter_stall_ratio"), TEXT("converter_coupling_ratio"), TEXT("launch_control_rpm"), TEXT("manual_clutch_stiffness"), TEXT("front_diff_bias"), TEXT("rear_diff_bias"),
@@ -605,6 +629,7 @@ bool FOsdsCarDefinitionLoader::ParseJson(const FString& JsonText, const FString&
 	OSDS_READ_NUMBER("mount_height_m", SuspensionMountHeightM);
 	OSDS_READ_NUMBER("hub_drop_m", VisualHubDropM);
 	OSDS_READ_NUMBER("tire_width_m", TireSectionWidthM);
+	OSDS_READ_ARRAY("tire_width_by_axle_m", TireWidthMByAxle);
 	OSDS_READ_NUMBER("tire_aspect_ratio", TireAspectRatio);
 	OSDS_READ_NUMBER("rim_in", RimDiameterIn);
 	OSDS_READ_NUMBER("static_mu", PeakLongitudinalFrictionCoefficient);
@@ -641,6 +666,8 @@ bool FOsdsCarDefinitionLoader::ParseJson(const FString& JsonText, const FString&
 	OSDS_READ_BOOL("abs_enabled", bAbsEnabled);
 	OSDS_READ_NUMBER("wheel_inertia", WheelRotationalInertiaKgM2);
 	OSDS_READ_NUMBER("rolling_resistance", RollingResistanceCoefficient);
+	OSDS_READ_NUMBER("road_load_crr", RoadLoadRollingCoefficient);
+	OSDS_READ_NUMBER("road_load_n_per_mps", RoadLoadNPerMps);
 	OSDS_READ_NUMBER("parking_rack_deg", ParkingRackAngleDeg);
 	OSDS_READ_NUMBER("steering_turns_lock_to_lock", SteeringLockTurns);
 	OSDS_READ_NUMBER("road_reference_deg", RoadReferenceSteerAngleDeg);
@@ -649,6 +676,7 @@ bool FOsdsCarDefinitionLoader::ParseJson(const FString& JsonText, const FString&
 	OSDS_READ_NUMBER("limit_slip_surplus_deg", SteeringSlipLimitSurplusDeg);
 	OSDS_READ_NUMBER("brake_front_nm", FrontBrakeTorqueNm);
 	OSDS_READ_NUMBER("brake_rear_nm", RearBrakeTorqueNm);
+	OSDS_READ_NUMBER("race_brake_front_share", RaceBrakeFrontShare);
 	OSDS_READ_NUMBER("brake_rear_knee", RearBrakeKneeFraction);
 	OSDS_READ_NUMBER("brake_rear_slope", RearBrakeSlopeAboveKnee);
 	OSDS_READ_NUMBER("parking_brake_nm", ParkingBrakeTorqueNm);
@@ -773,6 +801,7 @@ bool FOsdsCarDefinitionLoader::ParseJson(const FString& JsonText, const FString&
 	OSDS_READ_NUMBER("rear_diff_active_lock_nm", RearDifferentialActiveLockNm);
 	OSDS_READ_NUMBER("center_bias", CenterDifferentialBiasRatio);
 	OSDS_READ_BOOL("traction_control", bTractionControlEnabled);
+	OSDS_READ_BOOL("launch_foot", bLaunchFoot);
 	OSDS_READ_BOOL("brake_diff_lock", bBrakeDifferentialLock);
 	OSDS_READ_NUMBER("tc_target_slip", TractionControlTargetSlipRatio);
 	OSDS_READ_NUMBER("tc_gain", TractionControlIntegralGainPerSecond);
@@ -798,6 +827,13 @@ bool FOsdsCarDefinitionLoader::ParseJson(const FString& JsonText, const FString&
 	OSDS_READ_ARRAY("roll_centre_m", RollCentreHeightMByAxle);
 	OSDS_READ_ARRAY("anti_dive", AntiDiveFractionByAxle);
 	OSDS_READ_ARRAY("anti_squat", AntiSquatFractionByAxle);
+	OSDS_READ_ARRAY("race_roll_centre_m", RaceRollCentreHeightMByAxle);
+	OSDS_READ_ARRAY("race_anti_dive", RaceAntiDiveFractionByAxle);
+	OSDS_READ_ARRAY("race_anti_squat", RaceAntiSquatFractionByAxle);
+	OSDS_READ_BOOL("solid_rear_axle", bSolidRearAxle);
+	OSDS_READ_NUMBER("drag_height_m", DragHeightM);
+	OSDS_READ_NUMBER("side_area_m2", SideAreaM2);
+	OSDS_READ_NUMBER("side_centre_x_m", SideCentreXM);
 	OSDS_READ_ARRAY("bump_steer_deg_per_m", BumpSteerDegPerMByAxle);
 	OSDS_READ_NUMBER("caster_deg", CasterAngleDeg);
 	OSDS_READ_NUMBER("toe_per_wheel_deg", ToeAngleDegPerWheel);
@@ -861,6 +897,7 @@ bool FOsdsCarDefinitionLoader::ParseJson(const FString& JsonText, const FString&
 	{
 		return false;
 	}
+	OsdsDynamics::UseRaceBrakes(Candidate);
 	OutCar = MoveTemp(Candidate);
 	return true;
 }

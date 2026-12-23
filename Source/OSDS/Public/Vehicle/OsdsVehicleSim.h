@@ -127,6 +127,8 @@ struct FOsdsWheelState
 	double SurfaceGrip = 1.0;
 	uint8 SurfaceKind = 0;
 	bool bKerb = false;
+	/** The lake or river over the ground under this wheel (m deep), 0 on land. For telemetry: the forces use the hit's own. */
+	double WaterDepthM = 0.0;
 	/** The surface in detail (EOsdsSurfaceType), the strip under the tread and its share, the surface's sliding
 	 *  friction against the tyre data's, its rolling resistance scale and soft-bed drag (g), rubber and marbles. */
 	uint8 SurfaceType = 0;
@@ -182,6 +184,12 @@ struct FOsdsVehicleSimState
 	/** Launch control: armed (brake and full accelerator at a standstill) and launching. */
 	bool bLaunchArmed = false;
 	bool bLaunching = false;
+	/** osds.Vehicle.LaunchFoot: the throttle is being fed in off the line. */
+	bool bLaunchFoot = false;
+	/** Load a solid rear axle's propeller shaft moves to the left rear (and to the right front), N. */
+	double ShaftTransferN = 0.0;
+	/** The air's push on the car's flank, to the car's right, N (osds.Vehicle.BodyAir). */
+	double SideAirN = 0.0;
 	double TcCut = 0.0;
 	double TcIntegral = 0.0;
 	double TcSlip = 0.0;
@@ -273,6 +281,8 @@ public:
 	FString ChangeGear(int32 GearStep, double ForwardSpeedMps);
 	/** Queue one manual shift so the clutch can finish its current input ramp. */
 	void QueueManualGearChange(int32 GearStep);
+	/** An H shifter's lever: straight to this gear (-1 reverse, 0 neutral, 1..), not through the ones between. */
+	void QueueManualGear(int32 Gear);
 	/** Return and clear the result of the most recently processed queued shift. */
 	FString ConsumeGearChangeMessage();
 	/** Restart a stalled engine: in neutral, with the clutch down, or in gear with the automatic clutch
@@ -332,6 +342,8 @@ public:
 	/** Another car's wake (OsdsSlipstream.h): shares of the drag and of each axle's downforce, 1 in clean air. */
 	double DragShare = 1.0;
 	double DownforceShare[2] = { 1.0, 1.0 };
+	/** A car alongside pulls this one toward it: side force per unit of dynamic pressure, m2, + to the right. */
+	double SideDraftM2 = 0.0;
 	/** Slip angle of the side force's peak for a car on the older tyre law (found once per car). */
 	double OlderTyrePeakSlipAngleRad = 0.14;
 	FVector3d WindMps = FVector3d::ZeroVector;
@@ -352,6 +364,8 @@ public:
 	/** One ground ray under each tyre's centre instead of the car file's three across the tread (a far race car, osds.Vehicle.FarRays 1). */
 	bool bCentreRayOnly = false;
 	void SetWheelHeat(const FOsdsWheelHeat& Heat);
+	/** More fuel in the tank (kg, up to the start fuel): the share it holds then, -1 for a car without fuel in its file. The mass follows. */
+	double AddFuel(double Kg);
 
 private:
 	double MotorTorqueNm(double Throttle, double Ratio, double SignDirection, double SpeedMps);
@@ -370,6 +384,8 @@ private:
 	double LimitSlipSurplusRad = 0.0;
 	double KeyRackRateParkingRadPerSecond = 0.0;
 	int32 PendingManualGearStep = 0;
+	/** The waiting step is taken in one move (an H shifter). */
+	bool bPendingDirectGear = false;
 	double PendingManualGearAgeS = 0.0;
 	FString GearChangeMessage;
 	// Automatic clutch: 0 idle, 1 pressing, 2 held (gear changed, blip), 3 letting out.

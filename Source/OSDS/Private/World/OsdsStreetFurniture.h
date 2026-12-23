@@ -32,4 +32,6 @@ namespace OsdsStreetFurniture
 	 * P (tile m) on height Z, its front toward ToRoad. False when this build cannot draw the kind (a cabinet needs its model).
 	 */
 	bool StandByRule(const OsdsTileDetail::FContext& Context, const FOsdsFactSet& Facts, FName Kind, const FVector2d& P, const FVector2d& ToRoad, double Z, uint32 Hash);
+	/** One model of a kind (OsdsStreetProps) in its own colours at P (tile m) on height Z, its front toward Front; the caller has checked the spot. False: no usable model. */
+	bool StandModel(const OsdsTileDetail::FContext& Context, const FString& Kind, const FVector2d& P, const FVector2d& Front, double Z, uint32 Hash);
 }

@@ -11,6 +11,7 @@
 #include "Gameplay/OsdsLogbook.h"
 #include "Gameplay/OsdsRouteSubsystem.h"
 #include "HAL/PlatformTime.h"
+#include "World/OsdsHitch.h"
 #include <atomic>
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsTrip, Log, All);
@@ -104,6 +105,7 @@ void UOsdsTripSubsystem::Fail(const FString& Why)
 
 void UOsdsTripSubsystem::Tick(float DeltaTime)
 {
+	OSDS_HITCH_SCOPE("tick: trip");
 	Super::Tick(DeltaTime);
 	if (Stage == EStage::Planning) TickPlanning();
 	else if (Stage == EStage::Driving && GetWorld() && !GetWorld()->IsPaused())

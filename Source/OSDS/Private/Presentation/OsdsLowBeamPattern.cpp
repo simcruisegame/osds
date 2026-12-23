@@ -29,7 +29,8 @@ float cut = az < 0.0 ? -0.57 : min(-0.57 + az * 0.2679, 1.5);
 float below = saturate((cut - elev) / 0.25 + 0.5);
 float hot = exp(-pow((elev + 1.4) / 2.4, 2.0)) * exp(-pow((az - 2.5) / 13.0, 2.0));
 float fore = smoothstep(-22.0, -3.0, elev);
-float pattern = below * (0.22 + 0.78 * hot) * lerp(0.3, 1.0, fore);
+float even = lerp(1.0, min(1.0, pow(3.0 / max(-elev, 3.0), 1.5)), EvenRoad);
+float pattern = below * (0.22 + 0.78 * hot) * lerp(0.3, 1.0, fore) * even;
 pattern += 0.015 * (1.0 - below) * exp(-pow(elev / 6.0, 2.0));
 return float3(pattern, pattern, pattern);
 )HLSL");
@@ -42,7 +43,7 @@ namespace OsdsLowBeamPattern
 		return TEXT("/Game/Vehicle/Materials/LF_OsdsLowBeam.LF_OsdsLowBeam");
 	}
 
-	double Relative(double ElevationDeg, double CurbwardAzimuthDeg)
+	double Relative(double ElevationDeg, double CurbwardAzimuthDeg, bool bEvenRoad)
 	{
 		const double Elev = ElevationDeg, Az = CurbwardAzimuthDeg;
 		const double Cut = Az < 0.0 ? -0.57 : FMath::Min(-0.57 + Az * 0.2679, 1.5);
@@ -50,7 +51,11 @@ namespace OsdsLowBeamPattern
 		const double Hot = FMath::Exp(-FMath::Square((Elev + 1.4) / 2.4)) * FMath::Exp(-FMath::Square((Az - 2.5) / 13.0));
 		const double T = FMath::Clamp((Elev + 22.0) / 19.0, 0.0, 1.0);
 		const double Fore = T * T * (3.0 - 2.0 * T);
-		return Below * (0.22 + 0.78 * Hot) * FMath::Lerp(0.3, 1.0, Fore) + 0.015 * (1.0 - Below) * FMath::Exp(-FMath::Square(Elev / 6.0));
+		// A flat road 0.6 m under the lamp is lit by I sin^3 / h^2: a beam that falls by the 1.5 power below 3 deg still lights the near
+		// road more than the far one, but 6 times less at 10 deg down (3.4 m ahead) than before. Real lamps keep their foreground
+		// dim too; the power is an estimate.
+		const double Even = bEvenRoad ? FMath::Min(1.0, FMath::Pow(3.0 / FMath::Max(-Elev, 3.0), 1.5)) : 1.0;
+		return Below * (0.22 + 0.78 * Hot) * FMath::Lerp(0.3, 1.0, Fore) * Even + 0.015 * (1.0 - Below) * FMath::Exp(-FMath::Square(Elev / 6.0));
 	}
 
 	UMaterialInterface* Get()
@@ -98,6 +103,7 @@ namespace OsdsLowBeamPattern
 			Input(TEXT("TanOuter"), Scalar(TEXT("TanOuter"), 0.6249f));
 			Input(TEXT("AimDown"), Scalar(TEXT("AimDown"), 1.5f));
 			Input(TEXT("Curb"), Scalar(TEXT("Curb"), 1.f));
+			Input(TEXT("EvenRoad"), Scalar(TEXT("EvenRoad"), 1.f));
 			Input(TEXT("UpSign"), Scalar(TEXT("UpSign"), 1.f));
 			Input(TEXT("RightSign"), Scalar(TEXT("RightSign"), 1.f));
 			Custom->RebuildOutputs();

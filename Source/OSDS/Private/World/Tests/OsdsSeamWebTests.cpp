@@ -25,7 +25,7 @@ namespace OsdsWebTest
 		TArray<TPair<IConsoleVariable*, int32>> Saved;
 		FAllParts()
 		{
-			for (const TCHAR* Name : { TEXT("osds.World.SeamWeb"), TEXT("osds.World.SeamWeb.Pave"), TEXT("osds.World.SeamWeb.Ground"),
+			for (const TCHAR* Name : { TEXT("osds.World.SeamWeb"), TEXT("osds.World.SeamWeb.Pave"), TEXT("osds.World.SeamWeb.Ground"), TEXT("osds.World.SeamWeb.EdgeBlend"),
 				TEXT("osds.World.SeamWeb.Paint"), TEXT("osds.World.SeamWeb.Fair"), TEXT("osds.World.SeamWeb.Mask") })
 			{
 				if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(Name))
@@ -317,6 +317,129 @@ bool FOsdsWebStrip::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWebVerge, "OSDS.World.SeamWeb.VergeToWalk", OsdsWebTest::Flags)
+bool FOsdsWebVerge::RunTest(const FString&)
+{
+	// A road with a flush edge and its 1.5 m verge; 8 cm past the verge the back of another street's sidewalk, 21 cm over the
+	// road's edge. The ground between them was a wall. Now the verge itself rises to the walk (OSDS.World.EdgeSteps.BundledTiles).
+	using namespace OsdsWebTest;
+	IConsoleVariable* Join = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.SeamWeb.VergeJoin"));
+	if (!TestNotNull(TEXT("the switch"), Join)) return false;
+	const int32 Was = Join->GetInt();
+	// bOneGround is true on every real Tile, oval or not (it was not here, and the join was off in the game). The second paving is
+	// a side road's flush edge, 3 cm past the verge.
+	struct FScene { const TCHAR* Name; bool bOneGround; bool bWalk; };
+	for (const FScene& Scene : { FScene{ TEXT("walk"), false, true }, FScene{ TEXT("walk, as in the game"), true, true }, FScene{ TEXT("side road, as in the game"), true, false } })
+	{
+		double Worst[2] = { 0.0, 0.0 }, Inner[2] = { 0.0, 0.0 };
+		for (int32 On = 0; On < 2; ++On)
+		{
+			Join->Set(On, ECVF_SetByCode);
+			FWebFixture F;
+			F.B.Roads.bOneGround = Scene.bOneGround;
+			const int32 Id = F.Road(30), Other = F.Road(30);
+			F.Rect(Id, 1000, 4000, 9000, 4600, 100, 0.1f);
+			F.Rect(Id, 1000, 4600, 9000, 4650, 100, 0.2f, ELayer::Asphalt, 0.0, -0.06);
+			F.Web.Spans.Last().Kind = EKind::Side;
+			const int32 First = F.B.Layer(ELayer::Asphalt).Positions.Num();
+			F.Rect(Id, 1000, 4650, 9000, 4800, 97, 0.3f, ELayer::Asphalt, 0.0, -7.0 / 150.0);
+			FSpan& Verge = F.Web.Spans.Last();
+			Verge.Kind = EKind::Grade;
+			Verge.FirstVertex = First;
+			Verge.Columns = Verge.Rows = 2;
+			Verge.GradedRows.Init(true, 2);
+			if (Scene.bWalk) F.Rect(Id, 1000, 4808, 9000, 5000, 118, 0.4f, ELayer::Concrete);
+			else F.Rect(Other, 1000, 4803, 9000, 5000, 107, 0.4f);
+			F.Web.Spans.Last().Kind = EKind::Side;
+			F.Terrain(50, [](const FVector2d&) { return 90.5; });
+			F.Run();
+			// The top of all that is there, across the verge and onto the walk.
+			double Prev = 0.0;
+			for (int32 K = 0; K <= 40; ++K)
+			{
+				const double Y = 4631.0 + 5.0 * K;
+				double Top = -1.e20, Low = 0.0, High = 0.0;
+				for (const ELayer L : { ELayer::Asphalt, ELayer::Concrete, ELayer::Terrain }) if (Sample(F.B.Layer(L), 5031.0, Y, Low, High)) Top = FMath::Max(Top, High);
+				TestTrue(TEXT("no hole beside the verge"), Top > 0.0);
+				if (K > 0) Worst[On] = FMath::Max(Worst[On], FMath::Abs(Top - Prev));
+				Prev = Top;
+			}
+			double Low = 0.0;
+			Sample(F.B.Layer(ELayer::Asphalt), 5031.0, 4650.0, Low, Inner[On]);
+			if (On)
+			{
+				// Grass is planted at TerrainHeightAt: on the verge as it lies now, not on the ground from before the cut.
+				double High = 0.0;
+				Sample(F.B.Layer(ELayer::Asphalt), 5031.0, 4790.0, Low, High);
+				const double Planted = 100.0 * F.B.TerrainHeightAt(FVector2d(50.31, 47.9));
+				TestTrue(FString::Printf(TEXT("grass stands on the raised verge (%.1f, verge %.1f cm)"), Planted, High), High > 100.0 && FMath::Abs(Planted - High) < 0.5);
+			}
+		}
+		TestTrue(FString::Printf(TEXT("%s, before: a wall beside the verge (%.1f cm in 5 cm)"), Scene.Name, Worst[0]), Worst[0] > 10.0);
+		TestTrue(FString::Printf(TEXT("%s, now: no step over 2 cm (%.1f cm)"), Scene.Name, Worst[1]), Worst[1] < 2.0);
+		TestTrue(FString::Printf(TEXT("%s: the road's own edge has not moved"), Scene.Name), FMath::IsNearlyEqual(Inner[0], 97.0, 0.01) && FMath::IsNearlyEqual(Inner[1], 97.0, 0.01));
+	}
+	Join->Set(Was, ECVF_SetByCode);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWebWalkEnd, "OSDS.World.SeamWeb.WalkEndsAtAlley", OsdsWebTest::Flags)
+bool FOsdsWebWalkEnd::RunTest(const FString&)
+{
+	// A sidewalk ends 5 cm inside an alley's flush edge, 19 cm over it. The edge climbed to the walk there: a ramp the car hits.
+	using namespace OsdsWebTest;
+	double Moved[2] = { 0.0, 0.0 }, Worst = 0.0;
+	for (int32 On = 0; On < 2; ++On)
+	{
+		FWebFixture F;
+		IConsoleVariable* Blend = IConsoleManager::Get().FindConsoleVariable(TEXT("osds.World.SeamWeb.EdgeBlend"));
+		if (!TestNotNull(TEXT("the switch"), Blend)) return false;
+		Blend->Set(On, ECVF_SetByCode); // the fixture puts it back
+		const int32 Street = F.Road(30), Alley = F.Road(1);
+		F.Rect(Alley, 1000, 4000, 9000, 4600, 100, 0.1f);
+		FOsdsMeshData& Walk = F.B.Layer(ELayer::Concrete);
+		const int32 First = Walk.Positions.Num(), Begin = Walk.Indices.Num();
+		for (const double Y : { 4645.0, 8000.0 })
+		for (const double X : { 5000.0, 5200.0 }) Walk.Add(FVector(X, Y, 116.0), FVector::UpVector, FLinearColor(0.4f, 0.f, 0.f));
+		Walk.Quad(First, First + 1, First + 3, First + 2, FVector::UpVector);
+		FSpan Span{ ELayer::Concrete, Begin, Walk.Indices.Num(), EKind::Side, Street };
+		Span.FirstVertex = First;
+		Span.Columns = Span.Rows = 2;
+		F.Web.Add(Span);
+		F.Rect(Alley, 1000, 4600, 9000, 4650, 100, 0.2f, ELayer::Asphalt, 0.0, -0.06);
+		F.Web.Spans.Last().Kind = EKind::Side;
+		const int32 VergeFirst = F.B.Layer(ELayer::Asphalt).Positions.Num();
+		F.Rect(Alley, 1000, 4650, 9000, 4800, 97, 0.3f, ELayer::Asphalt, 0.0, -7.0 / 150.0);
+		FSpan& Verge = F.Web.Spans.Last();
+		Verge.Kind = EKind::Grade; // the web asks a verge for its rows
+		Verge.FirstVertex = VergeFirst;
+		Verge.Columns = Verge.Rows = 2;
+		Verge.GradedRows.Init(true, 2);
+		F.Terrain(50, [](const FVector2d&) { return 85.0; });
+		F.Run();
+		for (double X = 4803.3; X < 5400.0; X += 4.1)
+		{
+			double Prev = 0.0;
+			bool bPrev = false;
+			for (double Y = 4602.0; Y < 4955.0; Y += 5.0)
+			{
+				double Low = 0.0, High = 0.0, Top = -1.e20;
+				if (Sample(F.B.Layer(ELayer::Asphalt), X, Y, Low, High, 0.2f)) Moved[On] = FMath::Max(Moved[On], FMath::Abs(High - (100.0 - 0.06 * (Y - 4600.0))));
+				if (Sample(Walk, X, Y, Low, High)) { bPrev = false; continue; }
+				for (const ELayer L : { ELayer::Asphalt, ELayer::Terrain }) if (Sample(F.B.Layer(L), X, Y, Low, High)) Top = FMath::Max(Top, High);
+				if (Top < 0.0) { AddError(FString::Printf(TEXT("a hole at %.1f, %.1f"), X, Y)); return false; }
+				if (On && bPrev) Worst = FMath::Max(Worst, FMath::Abs(Top - Prev));
+				Prev = Top;
+				bPrev = true;
+			}
+		}
+	}
+	TestTrue(FString::Printf(TEXT("before: the alley's edge climbed to the walk (%.1f cm)"), Moved[0]), Moved[0] > 10.0);
+	TestTrue(FString::Printf(TEXT("now: it stays where it was built (%.2f cm)"), Moved[1]), Moved[1] < 0.5);
+	TestTrue(FString::Printf(TEXT("no step over 5 cm beside the walk's end (%.1f cm)"), Worst), Worst < 5.0);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWebOvalGround, "OSDS.World.SeamWeb.OvalGround", OsdsWebTest::Flags)
 bool FOsdsWebOvalGround::RunTest(const FString& Parameters)
 {
@@ -517,14 +640,14 @@ bool FOsdsWebSurface::RunTest(const FString& Parameters)
 namespace OsdsWebTest
 {
 	/** A 40 m strip in 2 m rows, three points across: height Z(x, y) must be flat along each half row. */
-	template<class F> void Strip(OsdsPaveRegion::FIn& In, int32 Piece, bool bAlongX, double HalfCm, F Z)
+	template<class F> void Strip(OsdsPaveRegion::FIn& In, int32 Piece, bool bAlongX, double HalfCm, F Z, double ShiftCm = 0.0)
 	{
 		const int32 First = In.Points.Num();
 		constexpr int32 Rows = 21;
 		for (int32 R = 0; R < Rows; ++R)
 		for (int32 C = -1; C <= 1; ++C)
 		{
-			const double Along = -2000.0 + 200.0 * R, Across = HalfCm * C;
+			const double Along = ShiftCm - 2000.0 + 200.0 * R, Across = HalfCm * C;
 			const FVector2d P = bAlongX ? FVector2d(Along, Across) : FVector2d(Across, Along);
 			In.Points.Add(FVector(P, Z(P)));
 			In.Hard.Add(R == 0 || R == Rows - 1);
@@ -559,7 +682,7 @@ bool FOsdsWebOneOwner::RunTest(const FString& Parameters)
 		Strip(In, SideStreet, false, 300.0, SideZ);
 		if (!bMainFirst) Strip(In, Main, true, 400.0, MainZ);
 		In.BlendCm = 900.0; // up to 36 cm at the edges, at 4 %
-		In.LimitMs = 0.0;
+		In.LimitWork = 0;
 		OsdsPaveRegion::FOut Out;
 		if (!TestTrue(TEXT("the crossing is meshed"), OsdsPaveRegion::Build(In, Out))) { if (Out.Fail) AddError(Out.Fail); return false; }
 		double MainMove = 0.0, SideEnd = 0.0;
@@ -584,10 +707,39 @@ bool FOsdsWebOneOwner::RunTest(const FString& Parameters)
 		TestFalse(TEXT("a join over the slope limit is refused"), OsdsPaveRegion::Build(In, Out));
 		TestTrue(TEXT("and says so"), Out.Fail && FString(Out.Fail).Contains(TEXT("too steep")));
 		In.MaxBend = 0.12;
-		In.LimitMs = 1.e-6;
-		TestFalse(TEXT("a region over the time limit is given up"), OsdsPaveRegion::Build(In, Out));
-		TestTrue(TEXT("and says so"), Out.Fail && FString(Out.Fail).Contains(TEXT("time limit")));
+		// The limit counts work, not time: just enough makes it, half of it gives it up, on any PC.
+		TestTrue(TEXT("without a limit it is made"), OsdsPaveRegion::Build(In, Out));
+		const int64 Work = Out.Work;
+		In.LimitWork = Work;
+		TestTrue(TEXT("a limit of just its work is enough"), OsdsPaveRegion::Build(In, Out));
+		TestTrue(TEXT("and the work is the same again"), Out.Work == Work && Work > 0);
+		In.LimitWork = Work / 2;
+		TestFalse(TEXT("a region over the work limit is given up"), OsdsPaveRegion::Build(In, Out));
+		TestTrue(TEXT("and says so"), Out.Fail && FString(Out.Fail).Contains(TEXT("work limit")));
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOsdsWebRowUnder, "OSDS.World.SeamWeb.RowUnderMain", OsdsWebTest::Flags)
+bool FOsdsWebRowUnder::RunTest(const FString& Parameters)
+{
+	// A side street's fixed end row lies under the main street, 20 cm off it. The region was given up for that, and kept every step.
+	using namespace OsdsWebTest;
+	OsdsPaveRegion::FIn In;
+	Strip(In, 0, true, 400.0, MainZ);
+	Strip(In, 1, false, 300.0, SideZ, 2000.0); // from the main street's middle to 40 m
+	In.BlendCm = 900.0;
+	In.LimitWork = 0;
+	OsdsPaveRegion::FOut Out;
+	if (!TestTrue(TEXT("the joint is meshed"), OsdsPaveRegion::Build(In, Out))) { if (Out.Fail) AddError(Out.Fail); return false; }
+	double MainMove = 0.0, SideEnd = 0.0;
+	for (const FVector& V : Out.Verts)
+	{
+		if (FMath::Abs(V.Y) <= 400.0) MainMove = FMath::Max(MainMove, FMath::Abs(V.Z - MainZ(FVector2d(V))));
+		else if (V.Y > 3999.0) SideEnd = FMath::Max(SideEnd, FMath::Abs(V.Z - SideZ(FVector2d(V))));
+	}
+	TestTrue(*FString::Printf(TEXT("no bump in the main street (%.3f cm)"), MainMove), MainMove < 0.01);
+	TestTrue(*FString::Printf(TEXT("the side street's far end stays (%.3f cm)"), SideEnd), SideEnd < 0.01);
 	return true;
 }
 

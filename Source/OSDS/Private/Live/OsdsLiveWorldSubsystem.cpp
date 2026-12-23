@@ -25,7 +25,6 @@
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/App.h"
-#include "UObject/UObjectIterator.h"
 #include "World/OsdsTileBuilder.h"
 #include "World/OsdsWorldResources.h"
 #include "Misc/CommandLine.h"
@@ -33,6 +32,7 @@
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
 #include "World/OsdsGeo.h"
+#include "World/OsdsHitch.h"
 #include "World/OsdsWorldStreamer.h"
 #include "World/OsdsWorldSubsystem.h"
 
@@ -167,6 +167,7 @@ void UOsdsLiveWorldSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 			{
 				return false;
 			}
+			OSDS_HITCH_SCOPE("live world: a sharper photograph");
 			const double SwapStart = FPlatformTime::Seconds();
 			UTexture2D* New = nullptr;
 			UTexture2D* Old = Streamer->Resources->ReplaceAerialMips(Key, MoveTemp(Mips), Width, Height, New);
@@ -176,18 +177,20 @@ void UOsdsLiveWorldSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 			}
 			int32 Swapped = 0;
 			TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> Fading;
-			for (TObjectIterator<UMaterialInstanceDynamic> It; It; ++It)
+			// Only the tiles' own instances carry a photograph (AOsdsWorldTile::Install): their list, not a search of every object.
+			for (int32 Layer = 0; Layer < static_cast<int32>(EOsdsTileLayer::Count); ++Layer)
 			{
-				UTexture* Current = nullptr;
-				if (It->GetWorld() == World && It->GetTextureParameterValue(FMaterialParameterInfo(TEXT("Aerial")), Current) && Current == Old)
+				Streamer->Resources->ForEachLayerInstance(static_cast<EOsdsTileLayer>(Layer), [&](UMaterialInstanceDynamic& M)
 				{
+					UTexture* Current = nullptr;
+					if (!M.GetTextureParameterValue(FMaterialParameterInfo(TEXT("Aerial")), Current) || Current != Old) return;
 					// The old photograph stays under the new one and fades out (AerialBlend in the ground shader).
-					It->SetTextureParameterValue(TEXT("AerialPrev"), Old);
-					It->SetTextureParameterValue(TEXT("Aerial"), New);
-					It->SetScalarParameterValue(TEXT("AerialBlend"), 0.f);
-					Fading.Add(*It);
+					M.SetTextureParameterValue(TEXT("AerialPrev"), Old);
+					M.SetTextureParameterValue(TEXT("Aerial"), New);
+					M.SetScalarParameterValue(TEXT("AerialBlend"), 0.f);
+					Fading.Add(&M);
 					++Swapped;
-				}
+				});
 			}
 			if (Fading.Num() > 0)
 			{
@@ -232,9 +235,8 @@ void UOsdsLiveWorldSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	FString Ignored;
 	float IgnoredFloat = 0.0f;
 	bWeatherFromCommandLine = FParse::Value(Cmd, TEXT("OsdsConditions="), Ignored) || FParse::Value(Cmd, TEXT("OsdsCloud="), IgnoredFloat)
-		|| FParse::Value(Cmd, TEXT("OsdsVisibilityKm="), IgnoredFloat) || FParse::Param(Cmd, TEXT("OsdsRain"));
-	// -OsdsLiveWind=<m/s>: wind in the palms for look tests.
-	FParse::Value(Cmd, TEXT("OsdsLiveWind="), WindOverride);
+		|| FParse::Value(Cmd, TEXT("OsdsVisibilityKm="), IgnoredFloat) || FParse::Param(Cmd, TEXT("OsdsRain"))
+		|| FParse::Value(Cmd, TEXT("OsdsHumidity="), IgnoredFloat) || FParse::Value(Cmd, TEXT("OsdsWindMs="), IgnoredFloat);
 	// -OsdsLiveShots=<s>: a telephoto shot toward the nearest aircraft every s seconds (play tests).
 	if (FParse::Value(Cmd, TEXT("OsdsLiveShots="), ShotEverySeconds))
 	{
@@ -296,6 +298,7 @@ bool UOsdsLiveWorldSubsystem::ObserverLonLat(double& OutLat, double& OutLon) con
 
 void UOsdsLiveWorldSubsystem::Tick(float DeltaTime)
 {
+	OSDS_HITCH_SCOPE("tick: live world");
 	Super::Tick(DeltaTime);
 	if (!bEnabled)
 	{
@@ -575,6 +578,7 @@ void UOsdsLiveWorldSubsystem::ApplyRoadWater()
 		return;
 	}
 	NextRoadWaterAt = Clock + 3.0;
+	OSDS_HITCH_SCOPE("live world: rain, sea and wind on the materials");
 	const UOsdsEnvironmentSubsystem* EnvSubsystem = UOsdsEnvironmentSubsystem::Get(GetWorld());
 	AOsdsEnvironment* Env = EnvSubsystem ? EnvSubsystem->GetEnvironment() : nullptr;
 	UOsdsWorldSubsystem* WorldSubsystem = GetWorld()->GetSubsystem<UOsdsWorldSubsystem>();
@@ -591,15 +595,6 @@ void UOsdsLiveWorldSubsystem::ApplyRoadWater()
 	{
 		return;
 	}
-	const UMaterialInterface* Asphalt = Streamer->Resources->GetLayerMaterial(EOsdsTileLayer::Asphalt);
-	// The buildings answer the same rain (the Material layer's wet response, from the knowledge table).
-	const UMaterialInterface* Buildings = Streamer->Resources->GetLayerMaterial(EOsdsTileLayer::Building);
-	// The earth and grass beside the road take the same rain.
-	const UMaterialInterface* Ground = Streamer->Resources->GetLayerMaterial(EOsdsTileLayer::Terrain);
-	const UMaterialInterface* SeaMaterial = Streamer->Resources->GetLayerMaterial(EOsdsTileLayer::Water);
-	// Kerbs, gutters, walks and the road paint get as wet as the asphalt they sit in.
-	const UMaterialInterface* Concrete = Streamer->Resources->GetLayerMaterial(EOsdsTileLayer::Concrete);
-	const UMaterialInterface* Paint = Streamer->Resources->GetLayerMaterial(EOsdsTileLayer::Paint);
 	// The sea: the observed tide (else the modelled sea level) lifts the open water, and the
 	// measured waves set the swell's slope and the way it runs (toward = from + 180 degrees;
 	// the map has +X east and +Y south).
@@ -609,56 +604,25 @@ void UOsdsLiveWorldSubsystem::ApplyRoadWater()
 	const FLinearColor WaveDir(FMath::Sin(Toward), -FMath::Cos(Toward), 0.0f, 0.0f);
 	// The Brush's marks: holes and cracks fill, dust and leaves wash off (OsdsBrush).
 	OsdsBrush::SetWet(Water);
-	for (TObjectIterator<UMaterialInstanceDynamic> It; It; ++It)
-	{
-		if (It->GetWorld() != GetWorld())
-		{
-			continue;
-		}
-		if (It->Parent == Asphalt || It->Parent == Buildings || It->Parent == Concrete || It->Parent == Paint || It->Parent == Ground)
-		{
-			It->SetScalarParameterValue(TEXT("Wet"), Water);
-		}
-		else if (It->Parent == SeaMaterial && Sea.bValid)
-		{
-			It->SetScalarParameterValue(TEXT("SeaLevelCm"), SeaLevelCm);
-			It->SetScalarParameterValue(TEXT("WaveScale"), WaveScale);
-			It->SetVectorParameterValue(TEXT("WaveDir"), WaveDir);
-		}
-	}
+	// Only the tiles' own instances, from their list, and only when a value changed.
+	FOsdsSurfaceWeather Surface;
+	Surface.Wet = Water;
+	if (Sea.bValid) Surface.Sea = FOsdsSeaSurface{ SeaLevelCm, WaveScale, WaveDir };
+	Streamer->Resources->SetSurfaceWeather(Surface);
 	AppliedRoadWater = Water;
 	if (!bEnabled)
 	{
 		return;
 	}
 
-	// The wind in the palms: the fronds of every palm (any mesh drawing the foliage layer
-	// material) get one instance that carries the live wind, the way it blows (from + 180).
-	UMaterialInterface* Foliage = Streamer->Resources->GetLayerMaterial(EOsdsTileLayer::Foliage);
-	if (Foliage && !FrondMaterial)
-	{
-		FrondMaterial = UMaterialInstanceDynamic::Create(Foliage, this);
-	}
-	if (FrondMaterial)
+	// The wind in the palms: every palm mesh draws its fronds with one instance, which carries the live wind, the
+	// way it blows (from + 180).
+	if (UMaterialInstanceDynamic* Fronds = Streamer->Resources->PalmFrondMaterial)
 	{
 		const FOsdsWeatherConditions& Outside = Env->GetWeather();
 		const float Downwind = FMath::DegreesToRadians(Outside.WindFromDeg + 180.0f);
-		FrondMaterial->SetScalarParameterValue(TEXT("WindMs"), WindOverride >= 0.0f ? WindOverride : Outside.WindSpeedMs);
-		FrondMaterial->SetVectorParameterValue(TEXT("WindDir"), FLinearColor(FMath::Sin(Downwind), -FMath::Cos(Downwind), 0.0f, 0.0f));
-		for (TObjectIterator<UStaticMeshComponent> It; It; ++It)
-		{
-			if (It->GetWorld() != GetWorld() || It->GetNumMaterials() < 2)
-			{
-				continue;
-			}
-			for (int32 Slot = 0; Slot < It->GetNumMaterials(); ++Slot)
-			{
-				if (It->GetMaterial(Slot) == Foliage)
-				{
-					It->SetMaterial(Slot, FrondMaterial);
-				}
-			}
-		}
+		Fronds->SetScalarParameterValue(TEXT("WindMs"), Outside.WindSpeedMs);
+		Fronds->SetVectorParameterValue(TEXT("WindDir"), FLinearColor(FMath::Sin(Downwind), -FMath::Cos(Downwind), 0.0f, 0.0f));
 	}
 }
 
@@ -694,11 +658,13 @@ bool UOsdsLiveWorldSubsystem::UseSaved(EFeed Feed)
 	// An aircraft flies on from the time of its report, so its report is taken as new.
 	const FDateTime Received = Feed == EFeed::Aircraft ? FDateTime::UtcNow() : Answer->Utc;
 	TWeakObjectPtr<UOsdsLiveWorldSubsystem> Weak(this);
-	Async(EAsyncExecution::ThreadPool, [Weak, Feed, Path = LiveSet.Folder / Answer->File, Received]()
+	Async(EAsyncExecution::ThreadPool, [Weak, Feed, Path = LiveSet.Folder / Answer->File, Received, Lat = FeedLat, Lon = FeedLon]()
 	{
 		FString Body;
 		FFileHelper::LoadFileToString(Body, *Path);
 		TSharedRef<FParsedFeed> Parsed = ParseFeed(Feed, Body);
+		Parsed->Lat = Lat;
+		Parsed->Lon = Lon;
 		AsyncTask(ENamedThreads::GameThread, [Weak, Feed, Parsed, Received]()
 		{
 			if (UOsdsLiveWorldSubsystem* Live = Weak.Get())
@@ -742,7 +708,8 @@ void UOsdsLiveWorldSubsystem::Fetch(EFeed Feed, const FString& Url)
 	Request->SetHeader(TEXT("Accept"), TEXT("application/json"));
 	Request->SetTimeout(Feed == EFeed::TideStations ? 60.0f : 20.0f);
 	TWeakObjectPtr<UOsdsLiveWorldSubsystem> Weak(this);
-	Request->OnProcessRequestComplete().BindLambda([Weak, Feed, Url](FHttpRequestPtr Req, FHttpResponsePtr Response, bool bConnected)
+	// The place it is asked for: the player may be at another one when the answer comes.
+	Request->OnProcessRequestComplete().BindLambda([Weak, Feed, Url, Lat = FeedLat, Lon = FeedLon](FHttpRequestPtr Req, FHttpResponsePtr Response, bool bConnected)
 	{
 		const bool bRefused = OsdsHostPause::Heard(Url, Response);
 		UOsdsLiveWorldSubsystem* Self = Weak.Get();
@@ -771,13 +738,15 @@ void UOsdsLiveWorldSubsystem::Fetch(EFeed Feed, const FString& Url)
 		const FDateTime Received = FDateTime::UtcNow();
 		S.NextAt = Self->Clock + 5.0; // not again while the answer is being parsed
 		const FString Cache = Self->CachePath(Feed);
-		const FString Meta = FString::Printf(TEXT("%.5f %.5f %lld"), Self->FeedLat, Self->FeedLon, Received.ToUnixTimestamp());
+		const FString Meta = FString::Printf(TEXT("%.5f %.5f %lld"), Lat, Lon, Received.ToUnixTimestamp());
 		const FString SavedFolder = Self->LiveSet.Mode == OsdsLiveSaved::EMode::Record ? Self->LiveSet.Folder : FString();
-		const FString SavedFile = OsdsLiveSaved::FileName(FeedName(Feed), Self->FeedLat, Self->FeedLon, Received);
+		const FString SavedFile = OsdsLiveSaved::FileName(FeedName(Feed), Lat, Lon, Received);
 		TWeakObjectPtr<UOsdsLiveWorldSubsystem> WeakSelf(Self);
-		Async(EAsyncExecution::ThreadPool, [WeakSelf, Feed, Body = Response->GetContentAsString(), Received, Cache, Meta, SavedFolder, SavedFile]()
+		Async(EAsyncExecution::ThreadPool, [WeakSelf, Feed, Body = Response->GetContentAsString(), Received, Cache, Meta, SavedFolder, SavedFile, Lat, Lon]()
 		{
 			TSharedRef<FParsedFeed> Parsed = ParseFeed(Feed, Body);
+			Parsed->Lat = Lat;
+			Parsed->Lon = Lon;
 			if (!SavedFolder.IsEmpty())
 			{
 				if (OsdsLiveSaved::IsWorthKeeping(FeedName(Feed), Body, Parsed->bOk) && OsdsLiveSaved::Save(SavedFolder, SavedFile, Body))
@@ -811,9 +780,12 @@ void UOsdsLiveWorldSubsystem::Fetch(EFeed Feed, const FString& Url)
 	Request->ProcessRequest();
 }
 
-void UOsdsLiveWorldSubsystem::OnFeed(EFeed Feed, const FString& Body, const FDateTime& ReceivedUtc, bool bFromCache)
+void UOsdsLiveWorldSubsystem::OnFeed(EFeed Feed, const FString& Body, const FDateTime& ReceivedUtc, bool bFromCache, double Lat, double Lon)
 {
-	ApplyFeed(Feed, *ParseFeed(Feed, Body), ReceivedUtc, bFromCache);
+	const TSharedRef<FParsedFeed> Parsed = ParseFeed(Feed, Body);
+	Parsed->Lat = Lat;
+	Parsed->Lon = Lon;
+	ApplyFeed(Feed, *Parsed, ReceivedUtc, bFromCache);
 }
 
 TSharedRef<UOsdsLiveWorldSubsystem::FParsedFeed> UOsdsLiveWorldSubsystem::ParseFeed(EFeed Feed, const FString& Body)
@@ -854,10 +826,23 @@ TSharedRef<UOsdsLiveWorldSubsystem::FParsedFeed> UOsdsLiveWorldSubsystem::ParseF
 void UOsdsLiveWorldSubsystem::ApplyFeed(EFeed Feed, FParsedFeed& P, const FDateTime& ReceivedUtc, bool bFromCache)
 {
 	FFeedState& State = Feeds[static_cast<int32>(Feed)];
+	if (Feed == EFeed::Weather && FOsdsLiveData::DistanceKm(P.Lat, P.Lon, FeedLat, FeedLon) > MoveRefetchKm)
+	{
+		// A slow answer for the last place: its sky and its time zone are not this one's, and the next would come in 10 minutes.
+		State.NextAt = Clock;
+		return;
+	}
 	switch (Feed)
 	{
 	case EFeed::Weather:
-		if (P.bOk) { Weather = P.Weather; }
+		if (P.bOk)
+		{
+			Weather = P.Weather;
+			// The place's own time zone. The weather itself is the real one now, whatever hour the drive's clock shows
+			// (docs/reference/controls.md, Time of day): a forecast for the hour chosen would need more requests.
+			const UOsdsEnvironmentSubsystem* EnvSubsystem = UOsdsEnvironmentSubsystem::Get(GetWorld());
+			if (AOsdsEnvironment* Env = EnvSubsystem ? EnvSubsystem->GetEnvironment() : nullptr) Env->SetLiveUtcOffset(Weather.UtcOffsetSeconds, ReceivedUtc, P.Lat, P.Lon);
+		}
 		break;
 	case EFeed::Metar:
 		if (P.bOk) { Metars = MoveTemp(P.Metars); }
@@ -1072,7 +1057,7 @@ void UOsdsLiveWorldSubsystem::LoadCache(double Lat, double Lon)
 		{
 			continue;
 		}
-		OnFeed(Feed, Body, Saved, true);
+		OnFeed(Feed, Body, Saved, true, FCString::Atod(*Parts[0]), FCString::Atod(*Parts[1]));
 		// Fresh enough data waits for its own period; older data is read again at once.
 		Feeds[static_cast<int32>(Feed)].NextAt = FMath::Max(0.0, Clock + PeriodSeconds(Feed) - AgeHours * 3600.0);
 	}
@@ -1085,17 +1070,17 @@ void UOsdsLiveWorldSubsystem::LoadCache(double Lat, double Lon)
 
 FDateTime UOsdsLiveWorldSubsystem::LocalNow() const
 {
-	FDateTime Utc = FDateTime::UtcNow();
+	// The drive's clock, so the traffic is that of the hour the player sees.
 	if (const UOsdsEnvironmentSubsystem* EnvSubsystem = UOsdsEnvironmentSubsystem::Get(GetWorld()))
 	{
 		if (const AOsdsEnvironment* Env = EnvSubsystem->GetEnvironment())
 		{
-			Utc = Env->GetUtcTime();
+			return Env->GetLocalTime();
 		}
 	}
 	// The place's own offset (Open-Meteo, time zone and daylight saving), else solar time.
 	const double Offset = Weather.bValid ? Weather.UtcOffsetSeconds : FeedLon / 15.0 * 3600.0;
-	return Utc + FTimespan::FromSeconds(Offset);
+	return FDateTime::UtcNow() + FTimespan::FromSeconds(Offset);
 }
 
 bool UOsdsLiveWorldSubsystem::TrafficAt(const FVector& WorldCm, float& OutPerKmLane, float& OutPerHour, FString* OutRoad, int32* OutLanes) const

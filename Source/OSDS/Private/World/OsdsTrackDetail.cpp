@@ -25,6 +25,9 @@ static TAutoConsoleVariable<int32> CVarWallByLap(
 static TAutoConsoleVariable<int32> CVarExitKerbs(
 	TEXT("osds.Track.ExitKerbs"), 1,
 	TEXT("Kerbs outside a road course's corner exits too, in new tiles: 0 inside only, 1 on."), ECVF_Default);
+static TAutoConsoleVariable<int32> CVarWholeKerbs(
+	TEXT("osds.Track.WholeKerbs"), 1,
+	TEXT("1 (default): a road course's kerb is one unbroken strip, in new tiles. 0: a block cut at a road station is not finished, which leaves gaps, as in 4.3."), ECVF_Default);
 static TAutoConsoleVariable<int32> CVarTrackPaint(
 	TEXT("osds.Track.Paint"), 1,
 	TEXT("A chequered start line, grid boxes on road courses and pit boxes, in new tiles: 0 a plain white line, 1 on."), ECVF_Default);
@@ -211,6 +214,55 @@ TArray<double> OsdsTrackDetail::FencePostsAlong(double LengthM)
 	if (LengthM <= 0.0) return Out;
 	const int32 N = FMath::Max(1, FMath::RoundToInt(LengthM / FenceSpacingM));
 	for (int32 i = 0; i < N; ++i) Out.Add((i + 0.5) * LengthM / N);
+	return Out;
+}
+
+TArray<OsdsTrackDetail::FKerbPiece> OsdsTrackDetail::KerbPieces(double S0, double S1, double BlockM)
+{
+	TArray<FKerbPiece> Out;
+	if (BlockM <= 0.0) return Out;
+	for (int32 K = FMath::FloorToInt32(S0 / BlockM + 1e-9); K * BlockM < S1; ++K)
+	{
+		FKerbPiece Piece;
+		Piece.From = FMath::Max(S0, K * BlockM);
+		Piece.To = FMath::Min(S1, (K + 1) * BlockM);
+		Piece.BlockIndex = K;
+		if (Piece.To - Piece.From > 1e-6) Out.Add(Piece);
+	}
+	return Out;
+}
+
+TArray<FVector2d> OsdsTrackDetail::WallFeet(const TArray<TPair<FVector2d, FVector2d>>& Pieces, TFunctionRef<double(const FVector2d&)> GroundAt,
+	TFunctionRef<bool(const FVector2d&)> GoesOn)
+{
+	constexpr double StepM = 0.5;   // a quarter of a ground cell (2.2 m), so every rise the ground can have is met
+	constexpr double JointM = 0.05;
+	const int32 Num = Pieces.Num();
+	// How far the ground along each piece stands over the line between the ground at its ends: 0 on an even slope.
+	TArray<double> Rise;
+	for (const TPair<FVector2d, FVector2d>& P : Pieces)
+	{
+		const int32 Steps = FMath::Max(1, FMath::CeilToInt32(FVector2d::Distance(P.Key, P.Value) / StepM));
+		const double Za = GroundAt(P.Key), Zb = GroundAt(P.Value);
+		double Most = 0.0;
+		for (int32 k = 1; k < Steps; ++k)
+		{
+			const double T = static_cast<double>(k) / Steps;
+			Most = FMath::Max(Most, GroundAt(FMath::Lerp(P.Key, P.Value, T)) - FMath::Lerp(Za, Zb, T));
+		}
+		Rise.Add(Most);
+	}
+	TArray<FVector2d> Out;
+	for (int32 i = 0; i < Num; ++i)
+	{
+		const int32 Before = (i + Num - 1) % Num, After = (i + 1) % Num;
+		double A = Rise[i], B = Rise[i];
+		if (FVector2d::Distance(Pieces[Before].Value, Pieces[i].Key) < JointM) A = FMath::Max(A, Rise[Before]);
+		if (FVector2d::Distance(Pieces[After].Key, Pieces[i].Value) < JointM) B = FMath::Max(B, Rise[After]);
+		if (GoesOn(Pieces[i].Key)) A = 0.0;
+		if (GoesOn(Pieces[i].Value)) B = 0.0;
+		Out.Emplace(GroundAt(Pieces[i].Key) + A, GroundAt(Pieces[i].Value) + B);
+	}
 	return Out;
 }
 
@@ -986,11 +1038,14 @@ OsdsTrackDetail::FCounts OsdsTrackDetail::Build(const OsdsTileDetail::FContext& 
 				}
 				const double HalfW = R.St[i].HalfW;
 				const double Seg = FMath::Max(R.St[i + 1].S - R.St[i].S, 1e-6);
-				for (double S = FMath::CeilToDouble(R.St[i].S / KerbBlockM) * KerbBlockM; S < R.St[i + 1].S; S += KerbBlockM)
+				const bool bWhole = CVarWholeKerbs.GetValueOnAnyThread() != 0;
+				for (const OsdsTrackDetail::FKerbPiece& Piece : OsdsTrackDetail::KerbPieces(R.St[i].S, R.St[i + 1].S, KerbBlockM))
 				{
-					const double T0 = (S - R.St[i].S) / Seg;
-					const double T1 = FMath::Min((S + KerbBlockM - R.St[i].S) / Seg, 1.0);
-					const bool bRed = (FMath::FloorToInt(S / KerbBlockM) & 1) == 0;
+					// Before 4.4 only blocks that begin in this stretch were drawn: the rest of a cut one was left out.
+					if (!bWhole && Piece.From > Piece.BlockIndex * KerbBlockM + 1e-6) continue;
+					const double T0 = (Piece.From - R.St[i].S) / Seg;
+					const double T1 = FMath::Min((Piece.To - R.St[i].S) / Seg, 1.0);
+					const bool bRed = (Piece.BlockIndex & 1) == 0;
 					const double L1 = InsideSign * HalfW, L0 = InsideSign * (HalfW - KerbWidthM);
 					PaintQuad(Paint, R, i, T0, T1, FMath::Min(L0, L1), FMath::Max(L0, L1), KerbLiftM, bRed ? KerbRed : KerbWhite, KerbRiseM);
 					// The same ramp in concrete just under the paint: the wheels ride up it (Concrete collides).

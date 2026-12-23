@@ -1,0 +1,1602 @@
+{
+ "version": 2,
+ "about": "When and where the National Park Service recordings play. Inputs carry the names of OsdsNature::FConditions. Months run Jan..Dec. Regions are [west, south, east, north] boxes. Numbers are estimates unless 'common' says measured or in the game now.",
+ "common": {
+  "level": "0..1 = region x months x base x temp_c x wind_mps x weather x desert, town, city x (1 - leaf_off x LeafOff) x water x needs. Loops: gain = gain_db + 20 log10(level). Accents: next gap = random(gap_s) / level, gain_db unchanged. Under 0.02: silent",
+  "play": {
+   "bed": "all round the ear. Read the mono file with two heads, the second second_head_s (manifest) ahead: L = .686 (a + .25 b), R = .686 (b + .25 a). Measured: that keeps -26 LUFS and gives an ear correlation of 0.47. No stereo reader is needed",
+   "point": "at a fixed place in the world, through FOsdsNatureSynth::EarGains with the rule's distance_law, air_db_per_m and drop_m",
+   "sky": "both ears the same, or +-0.3 to one side; no distance law, no drop: the storm is far away and does not pass by"
+  },
+  "gain_db": "over the file as shipped (-26 LUFS); for points at 10 m; for beds as heard. Estimates",
+  "drop_m": "a caller further off than this is dropped. 170 is GoneM in OsdsNatureSynth.cpp today: it must become a value per caller, or coyotes, some geese and far surf vanish at once",
+  "distance_law": {
+   "10/d": "10 / max(d, 6), in the game now",
+   "sqrt(10/d)": "sqrt(10 / max(d, 6)), for a shore line"
+  },
+  "air_db_per_m": ".03 (f / 4000)^1.5 as in Settle(), with f = the measured middle frequency of the files",
+  "base": {
+   "any": "1",
+   "day": "the sun over the horizon: Step(-2, 4) x the wind factor",
+   "night": "1 - Step(-8, -2) (the game's Night) x the wind factor",
+   "bird": "the game's own Bird value in LevelsFor without its BirdMonth: Light x (.12 + .88 max(Dawn, Dusk)) x rain .2 x snow .2 x cold (.3 at -10 C .. 1 at 5 C) x wind (1 - .6 Step(6, 14)) x (1 - .7 City)",
+   "dawn": "the same with Dawn alone in the bracket",
+   "insect": "the game's Ground: Night x .25 in rain or snow x (1 - .7 City); south of 31 N the month weight is at least .5, as in the game",
+   "frog": "Night x (1 - .7 City): frogs call in the rain too",
+   "wind factor": "1 - .6 Step(6, 14, WindMps), the game's own for birds"
+  },
+  "place": "true: multiply by the game's Levels.Place (1 country, .8 town, .12 city) once. false: rain, thunder, water and gulls are as loud in a city as outside it",
+  "wind_mps": "[start, full, full until, gone]; the square root of the smooth step, so that light and strong add in power: no dip in the middle",
+  "temp_c": "[silent below, full above], smooth step",
+  "leaf_off": "share taken away under bare trees (FConditions.LeafOff 0..1). .5: many woods keep some conifers. The game takes .75 off its code-made leaves",
+  "desert_town_city": "factor at Arid, Town, City = 1, mixed in linearly",
+  "water": {
+   "fresh": "needs bWaterNear",
+   "fresh_preferred": "x 0.33 without bWaterNear",
+   "sea": "the sea_near input"
+  },
+  "needs": {
+   "rule": "an input the game does not have yet; without it the rule is OFF (level 0), and so it is in worked_examples",
+   "sea_near": "drawn water at 1.5 m or less above sea level near by, and the nearest shore point: IsFreshWaterNear walks these cells and skips them today",
+   "running_water": "a river or stream line, not a pond, and the nearest bank point",
+   "open_field": "grass or crop land cover at the ear",
+   "heavy_rain": "FOsdsLiveWeather.PrecipitationMm of 4 mm an hour or more (estimate); FConditions does not carry it",
+   "thunder": "WmoCode 95, 96 or 99 in the live weather; FConditions does not carry it",
+   "stopped": "SpeedMps under 2"
+  },
+  "speed_fade": {
+   "full": "OsdsNature::CarMaskDb unchanged: 45 dB down at 100 km/h, silent from 160 km/h; idle engine -3 dB, limiter -24 dB",
+   "half": "half of that in dB (estimate); the car's own rain noise takes over"
+  },
+  "window": {
+   "closed": "x 0.35 and the 3.5 kHz cabin low-pass (CabinGain, Cabin43CutoffHz): in the game now",
+   "open": "x 0.7, no low-pass (estimate)",
+   "outside_camera": "x 1",
+   "change": "0.15 s smoothing, in the game now"
+  },
+  "crossfades": {
+   "bed in or out": "4 s",
+   "rain": "6 s",
+   "place change": "3 s"
+  },
+  "limits": {
+   "beds at once": 3,
+   "point voices at once": 8,
+   "how": "lowest priority number first, then the highest level",
+   "same accent file": "not twice in a row",
+   "pitch": "points +-3 % for each caller; beds and sky none"
+  },
+  "synth": "share = the chance that a new caller is the recording; the rest stay code-made (for leaves: the share of the power). Where the rule is 0 the code-made voice stays as it is today",
+  "random": "start every loop at a random place in the file",
+  "weather": "null: all weather (bird, insect and frog bases already hold the game's rain and snow factors). Else a list of dry, rain, snow, thunder; 0.2 in weather not named, but 0 when 'dry' is not in the list. Thunder counts as rain too"
+ },
+ "rules": [
+  {
+   "id": "wind_light",
+   "play": "bed",
+   "sounds": [
+    "wind_trees_light"
+   ],
+   "priority": 5,
+   "base": "any",
+   "region": [
+    [
+     -125,
+     24.5,
+     -66.5,
+     50
+    ]
+   ],
+   "months": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "temp_c": null,
+   "wind_mps": [
+    1,
+    3,
+    6,
+    9
+   ],
+   "weather": null,
+   "desert": 0.2,
+   "town": 1.0,
+   "city": 1.0,
+   "leaf_off": 0.5,
+   "water": "any",
+   "gap_s": null,
+   "distance_m": null,
+   "drop_m": null,
+   "distance_law": null,
+   "max_at_once": 1,
+   "gain_db": -10,
+   "place": true,
+   "speed_fade": "full",
+   "synth": {
+    "voice": "leaves",
+    "share": 0.5
+   },
+   "needs": [],
+   "why": "pine wood in winter: a hiss, no leaf rattle, so keep half of the code-made leaves under it. Full 3-6 m/s, gone by 9",
+   "loudest_peak_dbfs": -24.6
+  },
+  {
+   "id": "wind_strong",
+   "play": "bed",
+   "sounds": [
+    "wind_trees_strong"
+   ],
+   "priority": 2,
+   "base": "any",
+   "region": [
+    [
+     -125,
+     24.5,
+     -66.5,
+     50
+    ]
+   ],
+   "months": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "temp_c": null,
+   "wind_mps": [
+    6,
+    9,
+    99,
+    99
+   ],
+   "weather": null,
+   "desert": 0.2,
+   "town": 1.0,
+   "city": 1.0,
+   "leaf_off": 0.5,
+   "water": "any",
+   "gap_s": null,
+   "distance_m": null,
+   "drop_m": null,
+   "distance_law": null,
+   "max_at_once": 1,
+   "gain_db": -4,
+   "place": true,
+   "speed_fade": "full",
+   "synth": {
+    "voice": "leaves",
+    "share": 0.5
+   },
+   "needs": [],
+   "why": "crossfades with wind_light between 6 and 9 m/s",
+   "loudest_peak_dbfs": -18.0
+  },
+  {
+   "id": "dawn_chorus",
+   "play": "bed",
+   "sounds": [
+    "dawn_chorus_west"
+   ],
+   "priority": 3,
+   "base": "dawn",
+   "region": [
+    [
+     -125,
+     24.5,
+     -103,
+     50
+    ]
+   ],
+   "months": [
+    0,
+    0,
+    0.2,
+    0.6,
+    1,
+    1,
+    0.6,
+    0.1,
+    0,
+    0,
+    0,
+    0
+   ],
+   "temp_c": null,
+   "wind_mps": null,
+   "weather": null,
+   "desert": 0.1,
+   "town": 0.6,
+   "city": 1.0,
+   "leaf_off": 0.0,
+   "water": "any",
+   "gap_s": null,
+   "distance_m": null,
+   "drop_m": null,
+   "distance_law": null,
+   "max_at_once": 1,
+   "gain_db": -6,
+   "place": true,
+   "speed_fade": "full",
+   "synth": null,
+   "needs": [],
+   "why": "Yellowstone birds: the wrong mix of species for the East, so West only",
+   "loudest_peak_dbfs": -18.6
+  },
+  {
+   "id": "trill",
+   "play": "point",
+   "sounds": [
+    "songbird_trill_a",
+    "songbird_trill_b"
+   ],
+   "priority": 6,
+   "base": "bird",
+   "region": [
+    [
+     -125,
+     24.5,
+     -103,
+     50
+    ]
+   ],
+   "months": [
+    0,
+    0,
+    0.2,
+    0.7,
+    1,
+    1,
+    0.6,
+    0.1,
+    0,
+    0,
+    0,
+    0
+   ],
+   "temp_c": null,
+   "wind_mps": null,
+   "weather": null,
+   "desert": 0.1,
+   "town": 1.0,
+   "city": 1.0,
+   "leaf_off": 0.0,
+   "water": "any",
+   "gap_s": [
+    12,
+    40
+   ],
+   "distance_m": [
+    12,
+    50
+   ],
+   "drop_m": 170,
+   "distance_law": "10/d",
+   "max_at_once": 1,
+   "gain_db": 2,
+   "place": true,
+   "speed_fade": "full",
+   "synth": null,
+   "needs": [],
+   "why": "species not named by the source",
+   "air_db_per_m": 0.0483,
+   "loudest_peak_dbfs": -15.0
+  },
+  {
+   "id": "robin",
+   "play": "point",
+   "sounds": [
+    "robin_a",
+    "robin_b",
+    "robin_c",
+    "robin_d"
+   ],
+   "priority": 5,
+   "base": "bird",
+   "region": [
+    [
+     -125,
+     24.5,
+     -66.5,
+     50
+    ]
+   ],
+   "months": [
+    0.15,
+    0.25,
+    0.6,
+    0.9,
+    1,
+    1,
+    0.8,
+    0.5,
+    0.35,
+    0.3,
+    0.2,
+    0.15
+   ],
+   "temp_c": null,
+   "wind_mps": null,
+   "weather": null,
+   "desert": 0.1,
+   "town": 1.0,
+   "city": 1.0,
+   "leaf_off": 0.0,
+   "water": "any",
+   "gap_s": [
+    2,
+    8
+   ],
+   "distance_m": [
+    25,
+    60
+   ],
+   "drop_m": 170,
+   "distance_law": "10/d",
+   "max_at_once": 1,
+   "gain_db": 6,
+   "place": true,
+   "speed_fade": "full",
+   "synth": {
+    "voice": "Robin",
+    "share": 0.5
+   },
+   "needs": [],
+   "why": "the game's own robin months. MP3 loss round the notes, so never nearer than 25 m",
+   "air_db_per_m": 0.0154,
+   "loudest_peak_dbfs": -16.2
+  },
+  {
+   "id": "redwing",
+   "play": "point",
+   "sounds": [
+    "redwing_a",
+    "redwing_b",
+    "redwing_c"
+   ],
+   "priority": 5,
+   "base": "bird",
+   "region": [
+    [
+     -125,
+     24.5,
+     -66.5,
+     50
+    ]
+   ],
+   "months": [
+    0.15,
+    0.25,
+    0.6,
+    0.9,
+    1,
+    1,
+    0.8,
+    0.5,
+    0.35,
+    0.3,
+    0.2,
+    0.15
+   ],
+   "temp_c": null,
+   "wind_mps": null,
+   "weather": null,
+   "desert": 0.1,
+   "town": 0.15,
+   "city": 1.0,
+   "leaf_off": 0.0,
+   "water": "fresh_preferred",
+   "gap_s": [
+    6,
+    14
+   ],
+   "distance_m": [
+    12,
+    70
+   ],
+   "drop_m": 170,
+   "distance_law": "10/d",
+   "max_at_once": 2,
+   "gain_db": 6,
+   "place": true,
+   "speed_fade": "full",
+   "synth": {
+    "voice": "Blackbird",
+    "share": 0.6
+   },
+   "needs": [],
+   "why": "marsh and field edges; a third as often without fresh water near",
+   "air_db_per_m": 0.0183,
+   "loudest_peak_dbfs": -9.9
+  },
+  {
+   "id": "meadowlark",
+   "play": "point",
+   "sounds": [
+    "meadowlark_a",
+    "meadowlark_b",
+    "meadowlark_c"
+   ],
+   "priority": 4,
+   "base": "bird",
+   "region": [
+    [
+     -125,
+     28,
+     -92,
+     50
+    ]
+   ],
+   "months": [
+    0.2,
+    0.4,
+    0.9,
+    1,
+    1,
+    0.9,
+    0.5,
+    0.2,
+    0.2,
+    0.3,
+    0.2,
+    0.2
+   ],
+   "temp_c": null,
+   "wind_mps": null,
+   "weather": null,
+   "desert": 0.3,
+   "town": 0.1,
+   "city": 1.0,
+   "leaf_off": 0.0,
+   "water": "any",
+   "gap_s": [
+    7,
+    14
+   ],
+   "distance_m": [
+    15,
+    70
+   ],
+   "drop_m": 170,
+   "distance_law": "10/d",
+   "max_at_once": 1,
+   "gain_db": 6,
+   "place": true,
+   "speed_fade": "full",
+   "synth": null,
+   "needs": [
+    "open_field"
+   ],
+   "why": "western meadowlark: grass and farm land of the plains and the West. The three songs are nearly the same",
+   "air_db_per_m": 0.016,
+   "loudest_peak_dbfs": -13.6
+  },
+  {
+   "id": "raven",
+   "play": "point",
+   "sounds": [
+    "raven_a",
+    "raven_b",
+    "raven_c"
+   ],
+   "priority": 4,
+   "base": "day",
+   "region": [
+    [
+     -125,
+     30,
+     -103,
+     50
+    ],
+    [
+     -170,
+     54,
+     -130,
+     71
+    ],
+    [
+     -95,
+     44,
+     -67,
+     50
+    ],
+    [
+     -84,
+     35,
+     -79,
+     39.5
+    ],
+    [
+     -80.5,
+     39.3,
+     -77.2,
+     42.5
+    ]
+   ],
+   "months": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "temp_c": null,
+   "wind_mps": null,
+   "weather": [
+    "dry",
+    "snow"
+   ],
+   "desert": 1.0,
+   "town": 0.4,
+   "city": 0.1,
+   "leaf_off": 0.0,
+   "water": "any",
+   "gap_s": [
+    30,
+    120
+   ],
+   "distance_m": [
+    25,
+    120
+   ],
+   "drop_m": 170,
+   "distance_law": "10/d",
+   "max_at_once": 1,
+   "gain_db": 6,
+   "place": true,
+   "speed_fade": "full",
+   "synth": null,
+   "needs": [],
+   "why": "West, Alaska, the northern woods, the Appalachians; all year",
+   "air_db_per_m": 0.0052,
+   "loudest_peak_dbfs": -12.3
+  },
+  {
+   "id": "gull",
+   "play": "point",
+   "sounds": [
+    "gull_a",
+    "gull_b"
+   ],
+   "priority": 3,
+   "base": "day",
+   "region": [
+    [
+     -180,
+     24.4,
+     -66,
+     72
+    ],
+    [
+     -68,
+     17.5,
+     -64.5,
+     18.8
+    ]
+   ],
+   "months": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "temp_c": null,
+   "wind_mps": null,
+   "weather": [
+    "dry",
+    "rain",
+    "snow"
+   ],
+   "desert": 1.0,
+   "town": 1.0,
+   "city": 1.0,
+   "leaf_off": 0.0,
+   "water": "sea",
+   "gap_s": [
+    10,
+    45
+   ],
+   "distance_m": [
+    15,
+    80
+   ],
+   "drop_m": 170,
+   "distance_law": "10/d",
+   "max_at_once": 2,
+   "gain_db": 6,
+   "place": false,
+   "speed_fade": "full",
+   "synth": null,
+   "needs": [
+    "sea_near"
+   ],
+   "why": "coasts. Hawaii is left out: it has no resident gulls (from memory, not looked up)",
+   "air_db_per_m": 0.0079,
+   "loudest_peak_dbfs": -12.2
+  },
+  {
+   "id": "geese",
+   "play": "point",
+   "sounds": [
+    "geese_flyover",
+    "geese_far"
+   ],
+   "priority": 3,
+   "base": "day",
+   "region": [
+    [
+     -125,
+     28,
+     -66.5,
+     50
+    ]
+   ],
+   "months": [
+    0.3,
+    0.5,
+    1,
+    0.6,
+    0.2,
+    0.1,
+    0.1,
+    0.2,
+    0.7,
+    1,
+    1,
+    0.6
+   ],
+   "temp_c": null,
+   "wind_mps": null,
+   "weather": [
+    "dry"
+   ],
+   "desert": 0.2,
+   "town": 1.0,
+   "city": 1.0,
+   "leaf_off": 0.0,
+   "water": "any",
+   "gap_s": [
+    240,
+    900
+   ],
+   "distance_m": [
+    60,
+    200
+   ],
+   "drop_m": 600,
+   "distance_law": "10/d",
+   "max_at_once": 1,
+   "gain_db": 8,
+   "place": true,
+   "speed_fade": "full",
+   "synth": null,
+   "needs": [],
+   "why": "flocks on the move in spring and fall: rare; move the point at 15-20 m/s",
+   "air_db_per_m": 0.0039,
+   "loudest_peak_dbfs": -17.8
+  },
+  {
+   "id": "coyote",
+   "play": "point",
+   "sounds": [
+    "coyote_howl_a",
+    "coyote_howl_b",
+    "coyote_pack_a",
+    "coyote_pack_b",
+    "coyote_pack_long"
+   ],
+   "priority": 3,
+   "base": "night",
+   "region": [
+    [
+     -125,
+     24.5,
+     -66.5,
+     50
+    ]
+   ],
+   "months": [
+    1,
+    1,
+    1,
+    0.7,
+    0.5,
+    0.5,
+    0.6,
+    0.7,
+    0.9,
+    1,
+    0.9,
+    0.9
+   ],
+   "temp_c": null,
+   "wind_mps": null,
+   "weather": [
+    "dry"
+   ],
+   "desert": 1.0,
+   "town": 0.15,
+   "city": 0,
+   "leaf_off": 0.0,
+   "water": "any",
+   "gap_s": [
+    400,
+    1500
+   ],
+   "distance_m": [
+    200,
+    800
+   ],
+   "drop_m": 1500,
+   "distance_law": "10/d",
+   "max_at_once": 1,
+   "gain_db": 20,
+   "place": true,
+   "speed_fade": "full",
+   "synth": null,
+   "needs": [],
+   "why": "far off and rare; never near houses. At 200 m the distance law takes 26 dB off",
+   "air_db_per_m": 0.0028,
+   "loudest_peak_dbfs": -21.0
+  },
+  {
+   "id": "cricket",
+   "play": "point",
+   "sounds": [
+    "cricket"
+   ],
+   "priority": 5,
+   "base": "insect",
+   "region": [
+    [
+     -125,
+     24.5,
+     -66.5,
+     50
+    ]
+   ],
+   "months": [
+    0,
+    0,
+    0,
+    0.1,
+    0.3,
+    0.5,
+    0.8,
+    1,
+    1,
+    0.6,
+    0.1,
+    0
+   ],
+   "temp_c": [
+    9,
+    18
+   ],
+   "wind_mps": null,
+   "weather": null,
+   "desert": 0.5,
+   "town": 1.0,
+   "city": 1.0,
+   "leaf_off": 0.0,
+   "water": "any",
+   "gap_s": null,
+   "distance_m": [
+    6,
+    30
+   ],
+   "drop_m": 170,
+   "distance_law": "10/d",
+   "max_at_once": 1,
+   "gain_db": -2,
+   "place": true,
+   "speed_fade": "full",
+   "synth": {
+    "voice": "FieldCricket",
+    "share": 0.34
+   },
+   "needs": [],
+   "why": "4.0-5.1 kHz fits a field cricket (species not named by the source). One recording only: one in three callers",
+   "air_db_per_m": 0.0353,
+   "loudest_peak_dbfs": -10.3
+  },
+  {
+   "id": "chorus_frogs",
+   "play": "bed",
+   "sounds": [
+    "chorus_frogs"
+   ],
+   "priority": 3,
+   "base": "frog",
+   "region": [
+    [
+     -117,
+     35,
+     -75,
+     50
+    ]
+   ],
+   "months": [
+    0,
+    0.2,
+    0.8,
+    1,
+    0.9,
+    0.3,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "temp_c": [
+    4,
+    10
+   ],
+   "wind_mps": null,
+   "weather": null,
+   "desert": 0.2,
+   "town": 0.6,
+   "city": 1.0,
+   "leaf_off": 0.0,
+   "water": "fresh",
+   "gap_s": null,
+   "distance_m": null,
+   "drop_m": null,
+   "distance_law": null,
+   "max_at_once": 1,
+   "gain_db": -6,
+   "place": true,
+   "speed_fade": "full",
+   "synth": null,
+   "needs": [],
+   "why": "ponds and ditches in spring; quiet by day (the rule leaves day calls out)",
+   "loudest_peak_dbfs": -15.7
+  },
+  {
+   "id": "green_treefrog",
+   "play": "point",
+   "sounds": [
+    "green_treefrog"
+   ],
+   "priority": 4,
+   "base": "frog",
+   "region": [
+    [
+     -98,
+     24.5,
+     -75,
+     37
+    ]
+   ],
+   "months": [
+    0,
+    0,
+    0.2,
+    0.7,
+    1,
+    1,
+    1,
+    0.9,
+    0.4,
+    0,
+    0,
+    0
+   ],
+   "temp_c": [
+    16,
+    22
+   ],
+   "wind_mps": null,
+   "weather": null,
+   "desert": 1.0,
+   "town": 0.7,
+   "city": 1.0,
+   "leaf_off": 0.0,
+   "water": "fresh",
+   "gap_s": null,
+   "distance_m": [
+    15,
+    60
+   ],
+   "drop_m": 170,
+   "distance_law": "10/d",
+   "max_at_once": 2,
+   "gain_db": 2,
+   "place": true,
+   "speed_fade": "full",
+   "synth": null,
+   "needs": [],
+   "why": "Gulf coast, Florida, the Southeast. One 8 s loop: two callers at most, half a loop apart",
+   "air_db_per_m": 0.0107,
+   "loudest_peak_dbfs": -13.0
+  },
+  {
+   "id": "grasshopper",
+   "play": "point",
+   "sounds": [
+    "grasshopper_flight"
+   ],
+   "priority": 7,
+   "base": "day",
+   "region": [
+    [
+     -125,
+     28,
+     -100,
+     50
+    ]
+   ],
+   "months": [
+    0,
+    0,
+    0,
+    0,
+    0.1,
+    0.5,
+    1,
+    1,
+    0.8,
+    0.2,
+    0,
+    0
+   ],
+   "temp_c": [
+    18,
+    26
+   ],
+   "wind_mps": null,
+   "weather": [
+    "dry"
+   ],
+   "desert": 0.8,
+   "town": 0.3,
+   "city": 0,
+   "leaf_off": 0.0,
+   "water": "any",
+   "gap_s": [
+    40,
+    180
+   ],
+   "distance_m": [
+    8,
+    15
+   ],
+   "drop_m": 170,
+   "distance_law": "10/d",
+   "max_at_once": 1,
+   "gain_db": -4,
+   "place": true,
+   "speed_fade": "full",
+   "synth": null,
+   "needs": [
+    "stopped"
+   ],
+   "why": "dry grass on hot days; only worth playing when stopped",
+   "air_db_per_m": 0.0253,
+   "loudest_peak_dbfs": -6.9
+  },
+  {
+   "id": "stream",
+   "play": "point",
+   "sounds": [
+    "stream"
+   ],
+   "priority": 2,
+   "base": "any",
+   "region": [
+    [
+     -180,
+     17.5,
+     -64.5,
+     72
+    ]
+   ],
+   "months": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "temp_c": null,
+   "wind_mps": null,
+   "weather": null,
+   "desert": 0.2,
+   "town": 1.0,
+   "city": 1.0,
+   "leaf_off": 0.0,
+   "water": "any",
+   "gap_s": null,
+   "distance_m": [
+    5,
+    60
+   ],
+   "drop_m": 170,
+   "distance_law": "10/d",
+   "max_at_once": 1,
+   "gain_db": -2,
+   "place": false,
+   "speed_fade": "full",
+   "synth": null,
+   "needs": [
+    "running_water"
+   ],
+   "why": "only at running water, not at ponds: put it on the nearest point of the bank",
+   "air_db_per_m": 0.0054,
+   "loudest_peak_dbfs": -6.2
+  },
+  {
+   "id": "surf",
+   "play": "point",
+   "sounds": [
+    "surf"
+   ],
+   "priority": 1,
+   "base": "any",
+   "region": [
+    [
+     -180,
+     17.5,
+     -64.5,
+     72
+    ]
+   ],
+   "months": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "temp_c": null,
+   "wind_mps": null,
+   "weather": null,
+   "desert": 1.0,
+   "town": 1.0,
+   "city": 1.0,
+   "leaf_off": 0.0,
+   "water": "sea",
+   "gap_s": null,
+   "distance_m": [
+    10,
+    400
+   ],
+   "drop_m": 800,
+   "distance_law": "sqrt(10/d)",
+   "max_at_once": 1,
+   "gain_db": 0,
+   "place": false,
+   "speed_fade": "full",
+   "synth": null,
+   "needs": [
+    "sea_near"
+   ],
+   "why": "open coast; -8 dB at bays and harbours. A beach is a line: 3 dB, not 6, off for each doubling of distance. Put it on the nearest point of the shore",
+   "air_db_per_m": 0.0007,
+   "loudest_peak_dbfs": -10.1
+  },
+  {
+   "id": "rain_steady",
+   "play": "bed",
+   "sounds": [
+    "rain_steady"
+   ],
+   "priority": 1,
+   "base": "any",
+   "region": [
+    [
+     -180,
+     17.5,
+     -64.5,
+     72
+    ]
+   ],
+   "months": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "temp_c": null,
+   "wind_mps": null,
+   "weather": [
+    "rain"
+   ],
+   "desert": 1.0,
+   "town": 1.0,
+   "city": 1.0,
+   "leaf_off": 0.0,
+   "water": "any",
+   "gap_s": null,
+   "distance_m": null,
+   "drop_m": null,
+   "distance_law": null,
+   "max_at_once": 1,
+   "gain_db": -8,
+   "place": false,
+   "speed_fade": "half",
+   "synth": null,
+   "needs": [],
+   "why": "open ground; no roof drumming in this recording",
+   "loudest_peak_dbfs": -15.9
+  },
+  {
+   "id": "rain_near",
+   "play": "bed",
+   "sounds": [
+    "rain_near"
+   ],
+   "priority": 4,
+   "base": "any",
+   "region": [
+    [
+     -180,
+     17.5,
+     -64.5,
+     72
+    ]
+   ],
+   "months": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "temp_c": null,
+   "wind_mps": null,
+   "weather": [
+    "rain"
+   ],
+   "desert": 1.0,
+   "town": 1.0,
+   "city": 1.0,
+   "leaf_off": 0.0,
+   "water": "any",
+   "gap_s": null,
+   "distance_m": null,
+   "drop_m": null,
+   "distance_law": null,
+   "max_at_once": 1,
+   "gain_db": -10,
+   "place": false,
+   "speed_fade": "half",
+   "synth": null,
+   "needs": [
+    "heavy_rain"
+   ],
+   "why": "added over rain_steady when the rain is heavy",
+   "loudest_peak_dbfs": -24.1
+  },
+  {
+   "id": "thunder_far",
+   "play": "sky",
+   "sounds": [
+    "thunder_far_a",
+    "thunder_far_b",
+    "thunder_far_c",
+    "thunder_far_d"
+   ],
+   "priority": 2,
+   "base": "any",
+   "region": [
+    [
+     -180,
+     17.5,
+     -64.5,
+     72
+    ]
+   ],
+   "months": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "temp_c": null,
+   "wind_mps": null,
+   "weather": [
+    "thunder"
+   ],
+   "desert": 1.0,
+   "town": 1.0,
+   "city": 1.0,
+   "leaf_off": 0.0,
+   "water": "any",
+   "gap_s": [
+    25,
+    90
+   ],
+   "distance_m": null,
+   "drop_m": null,
+   "distance_law": null,
+   "max_at_once": 1,
+   "gain_db": 0,
+   "place": false,
+   "speed_fade": "half",
+   "synth": null,
+   "needs": [
+    "thunder"
+   ],
+   "why": "no flash needed; more than 8 km off",
+   "loudest_peak_dbfs": -12.3
+  },
+  {
+   "id": "thunder_mid",
+   "play": "sky",
+   "sounds": [
+    "thunder_mid"
+   ],
+   "priority": 1,
+   "base": "any",
+   "region": [
+    [
+     -180,
+     17.5,
+     -64.5,
+     72
+    ]
+   ],
+   "months": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "temp_c": null,
+   "wind_mps": null,
+   "weather": [
+    "thunder"
+   ],
+   "desert": 1.0,
+   "town": 1.0,
+   "city": 1.0,
+   "leaf_off": 0.0,
+   "water": "any",
+   "gap_s": [
+    150,
+    500
+   ],
+   "distance_m": [
+    3000,
+    8000
+   ],
+   "drop_m": null,
+   "distance_law": null,
+   "max_at_once": 1,
+   "gain_db": 5,
+   "place": false,
+   "speed_fade": "half",
+   "synth": null,
+   "needs": [
+    "thunder"
+   ],
+   "why": "a flash 3-8 km away, 9-23 s before the sound. Measured: 2.7 s to its peak and no crack, so never use it for a near strike",
+   "loudest_peak_dbfs": -7.0
+  }
+ ],
+ "worked_examples": [
+  {
+   "place": "Yellowstone, June dawn",
+   "inputs": {
+    "lat": 44.6,
+    "lon": -110.5,
+    "month": 6,
+    "sun": 2,
+    "dawn": 1,
+    "t": 6,
+    "wind": 2,
+    "wx": "dry",
+    "fresh": 1
+   },
+   "levels": {
+    "dawn_chorus": 1.0,
+    "geese": 0.07,
+    "raven": 0.74,
+    "robin": 1.0,
+    "redwing": 1.0,
+    "wind_light": 0.71,
+    "trill": 1.0
+   },
+   "left_out_by_the_bed_limit": []
+  },
+  {
+   "place": "Iowa farm, May noon",
+   "inputs": {
+    "lat": 42,
+    "lon": -93.5,
+    "month": 5,
+    "sun": 65,
+    "dawn": 0,
+    "t": 20,
+    "wind": 5,
+    "wx": "dry",
+    "open_field": 1
+   },
+   "levels": {
+    "geese": 0.2,
+    "meadowlark": 0.12,
+    "wind_light": 1.0,
+    "robin": 0.12,
+    "redwing": 0.04
+   },
+   "left_out_by_the_bed_limit": []
+  },
+  {
+   "place": "Everglades road, July night, still water",
+   "inputs": {
+    "lat": 25.7,
+    "lon": -80.7,
+    "month": 7,
+    "sun": -30,
+    "dawn": 0,
+    "t": 27,
+    "wind": 2,
+    "wx": "dry",
+    "fresh": 1
+   },
+   "levels": {
+    "coyote": 0.6,
+    "green_treefrog": 1.0,
+    "cricket": 0.8,
+    "wind_light": 0.71
+   },
+   "left_out_by_the_bed_limit": []
+  },
+  {
+   "place": "Phoenix suburb, July noon",
+   "inputs": {
+    "lat": 33.4,
+    "lon": -112,
+    "month": 7,
+    "sun": 78,
+    "dawn": 0,
+    "t": 42,
+    "wind": 3,
+    "wx": "dry",
+    "desert": 1,
+    "town": 1
+   },
+   "levels": {
+    "raven": 0.4,
+    "wind_light": 0.2
+   },
+   "left_out_by_the_bed_limit": []
+  },
+  {
+   "place": "Manhattan, October night",
+   "inputs": {
+    "lat": 40.75,
+    "lon": -73.98,
+    "month": 10,
+    "sun": -30,
+    "dawn": 0,
+    "t": 12,
+    "wind": 4,
+    "wx": "dry",
+    "town": 1,
+    "city": 1
+   },
+   "levels": {
+    "wind_light": 1.0,
+    "cricket": 0.05
+   },
+   "left_out_by_the_bed_limit": []
+  },
+  {
+   "place": "Maine coast, March, thunderstorm",
+   "inputs": {
+    "lat": 44.2,
+    "lon": -68.3,
+    "month": 3,
+    "sun": 20,
+    "dawn": 0,
+    "t": 3,
+    "wind": 12,
+    "wx": "thunder",
+    "sea_near": 1,
+    "thunder": 1,
+    "heavy_rain": 1,
+    "bare": 0.6
+   },
+   "levels": {
+    "surf": 1.0,
+    "rain_steady": 1.0,
+    "thunder_mid": 1.0,
+    "thunder_far": 1.0,
+    "wind_strong": 0.7,
+    "gull": 0.49,
+    "geese": 0.1,
+    "rain_near": 1.0,
+    "raven": 0.1
+   },
+   "left_out_by_the_bed_limit": []
+  },
+  {
+   "place": "Ohio pond, April night, light rain",
+   "inputs": {
+    "lat": 40.2,
+    "lon": -83,
+    "month": 4,
+    "sun": -20,
+    "dawn": 0,
+    "t": 12,
+    "wind": 3,
+    "wx": "rain",
+    "fresh": 1,
+    "bare": 0.5
+   },
+   "levels": {
+    "rain_steady": 1.0,
+    "chorus_frogs": 1.0,
+    "coyote": 0.14,
+    "wind_light": 0.75
+   },
+   "left_out_by_the_bed_limit": []
+  },
+  {
+   "place": "Montana ranch, January night",
+   "inputs": {
+    "lat": 47,
+    "lon": -109,
+    "month": 1,
+    "sun": -40,
+    "dawn": 0,
+    "t": -15,
+    "wind": 7,
+    "wx": "dry",
+    "bare": 1
+   },
+   "levels": {
+    "wind_strong": 0.25,
+    "coyote": 0.97,
+    "wind_light": 0.43
+   },
+   "left_out_by_the_bed_limit": []
+  },
+  {
+   "place": "Honolulu shore, noon",
+   "inputs": {
+    "lat": 21.3,
+    "lon": -157.9,
+    "month": 6,
+    "sun": 85,
+    "dawn": 0,
+    "t": 29,
+    "wind": 5,
+    "wx": "dry",
+    "sea_near": 1,
+    "town": 1
+   },
+   "levels": {
+    "surf": 1.0
+   },
+   "left_out_by_the_bed_limit": []
+  },
+  {
+   "place": "Iowa farm, May dawn, gale",
+   "inputs": {
+    "lat": 42,
+    "lon": -93.5,
+    "month": 5,
+    "sun": 2,
+    "dawn": 1,
+    "t": 8,
+    "wind": 15,
+    "wx": "dry",
+    "open_field": 1
+   },
+   "levels": {
+    "wind_strong": 1.0,
+    "geese": 0.06,
+    "meadowlark": 0.4,
+    "robin": 0.4,
+    "redwing": 0.13
+   },
+   "left_out_by_the_bed_limit": []
+  },
+  {
+   "place": "Oregon river road, November rain",
+   "inputs": {
+    "lat": 44,
+    "lon": -122.5,
+    "month": 11,
+    "sun": 15,
+    "dawn": 0,
+    "t": 8,
+    "wind": 2,
+    "wx": "rain",
+    "fresh": 1,
+    "running_water": 1,
+    "bare": 0.3
+   },
+   "levels": {
+    "rain_steady": 1.0,
+    "stream": 1.0,
+    "geese": 0.2,
+    "raven": 0.2,
+    "wind_light": 0.6
+   },
+   "left_out_by_the_bed_limit": []
+  }
+ ]
+}

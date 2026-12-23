@@ -32,6 +32,48 @@ bool FOsdsWeather::IsSnowWx(const FString& Wx)
 	return MatchesPrecipitation(Wx, TEXT("(^|[\\s+-])(SH|TS)?(SN|SG|PL|GR|GS)"));
 }
 
+bool FOsdsWeather::IsThunderWx(const FString& Wx) { return Wx.Contains(TEXT("TS"), ESearchCase::CaseSensitive); }
+
+void FOsdsWeather::SetWind(FOsdsWeatherConditions& Weather, float SpeedMs)
+{
+	Weather.WindSpeedMs = FMath::Max(SpeedMs, 0.0f);
+	Weather.WindGustMs = 0.0f;
+	Weather.bWindSet = true;
+}
+
+float FOsdsWeather::WaterWindMs(const FOsdsWeatherConditions& Weather)
+{
+	return FMath::Clamp(Weather.bObserved || Weather.bWindSet || Weather.WindSpeedMs > 0.0f ? Weather.WindSpeedMs : 3.0f, 0.0f, 25.0f);
+}
+
+double FOsdsWeather::RainRateMmPerH(const FOsdsWeatherConditions& Weather)
+{
+	if (!Weather.bRaining) return 0.0;
+	return Weather.RainMmPerH > 0.0f ? Weather.RainMmPerH : 4.0;
+}
+
+float FOsdsWeather::RainRateOfWx(const FString& Wx)
+{
+	if (!IsRainWx(Wx)) return 0.0f;
+	const bool bLight = MatchesPrecipitation(Wx, TEXT("-(FZ)?(SH|TS)?(RA|DZ)")), bHeavy = MatchesPrecipitation(Wx, TEXT("\\+(FZ)?(SH|TS)?(RA|DZ)"));
+	if (!MatchesPrecipitation(Wx, TEXT("RA"))) return bLight ? 0.25f : bHeavy ? 1.0f : 0.5f;
+	return bLight ? 1.5f : bHeavy ? 10.0f : 4.0f;
+}
+
+float FOsdsWeather::RainRateOfWmo(int32 WmoCode)
+{
+	switch (WmoCode)
+	{
+	case 51: return 0.25f;
+	case 53: case 56: return 0.5f;
+	case 55: case 57: return 1.0f;
+	case 61: case 66: case 80: return 1.5f;
+	case 63: case 81: return 4.0f;
+	case 65: case 67: case 82: case 95: case 96: case 97: case 98: case 99: return 10.0f;
+	default: return 0.0f;
+	}
+}
+
 bool FOsdsWeather::ParseConditionsJson(const FString& Json, FOsdsWeatherConditions& Out, FString& OutError)
 {
 	TSharedPtr<FJsonObject> Root;
@@ -73,7 +115,9 @@ bool FOsdsWeather::ParseConditionsJson(const FString& Json, FOsdsWeatherConditio
 	if (Root->TryGetStringField(TEXT("wx"), Wx) && !Wx.IsEmpty())
 	{
 		Out.bRaining = IsRainWx(Wx);
+		Out.RainMmPerH = RainRateOfWx(Wx);
 		Out.bSnowing = IsSnowWx(Wx);
+		Out.bThunder = IsThunderWx(Wx);
 	}
 	else
 	{

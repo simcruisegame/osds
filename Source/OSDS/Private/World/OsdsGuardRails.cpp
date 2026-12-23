@@ -309,6 +309,7 @@ void AOsdsGuardRails::BuildTile(const FIntPoint& Id)
 
 void AOsdsGuardRails::Tick(float DeltaSeconds)
 {
+	OSDS_HITCH_SCOPE("tick: guard rails");
 	Super::Tick(DeltaSeconds);
 	AOsdsWorldStreamer* Stream = Streamer.Get();
 	if (!Stream || !Stream->GetFrame().IsValid()) return;

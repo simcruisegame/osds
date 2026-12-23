@@ -361,7 +361,7 @@ namespace
 		// Chevrolet's 194 mph is the base Stingray; the Z51 (the car in the file: its tyres, brakes, gearing
 		// and spoiler) is 184 mph (https://autos.yahoo.com/2020-chevy-corvette-z51s-top-143000923.html).
 		const FString Target = bC8 ? FString::Printf(TEXT(" (%+.1f mph against the base Stingray's 194 mph, %+.1f mph against the Z51's 184 mph)"), Mph - 194.0, Mph - 184.0)
-			: bPorsche ? FString(TEXT(" (target 191 mph, Porsche)")) : Id == TEXT("mini15s") ? FString(TEXT(" (target 146 mph, KBB)")) : FString(TEXT(" (no sourced figure: logged only)"));
+			: bPorsche ? FString(TEXT(" (target 191 mph, Porsche)")) : Id == TEXT("mini15s") ? FString(TEXT(" (target 146 mph, KBB)")) : Id == TEXT("carboncoupe") ? FString(TEXT(" (target 160 mph, published for a car of this class, secondary)")) : FString(TEXT(" (no sourced figure: logged only)"));
 		const FString Line = FString::Printf(TEXT("TOPSPEED %-11s %.1f mph in gear %d at %.0f rpm after %.0f s, %.1f km%s"),
 			CarId, Mph, R.Gear, R.Rpm, R.SimSeconds, R.DistanceM / 1000.0, *Target);
 		UE_LOG(LogTemp, Display, TEXT("%s"), *Line);
@@ -377,6 +377,7 @@ namespace
 			// (a secondary source). Edmunds' 14.6 s and the 14.7 s @ 96 mph of the 2016 convertible on summer tyres
 			// (https://autos.yahoo.com/2016-mini-cooper-convertible-manual-180300950.html) are other cars.
 			: Id == TEXT("mini15s") ? TEXT("real about 15.1 s @ 94-95 mph, the manual hardtop of the 6.6 s 0-60 (Car and Driver by 0-60specs.com, secondary); other cars: 14.6 s (Edmunds), 14.7 s @ 96 mph (2016 convertible, summer tyres)")
+			: Id == TEXT("carboncoupe") ? TEXT("real 13.0 s @ 107 mph, a car of this class of the 4.3 s 0-60 (Car and Driver by 0-60specs.com, secondary)")
 			: Id == TEXT("nb2001_lowered") ? TEXT("real about 13-14 s for a 250-300 hp turbo NB (owner and forum runs, estimate)")
 			: TEXT("no sourced figure");
 		auto StripLine = [CarId](const TCHAR* Who, const FOsdsTopSpeedResult& S)
@@ -409,6 +410,11 @@ namespace
 		{
 			// Kelley Blue Book, 2014 and 2016 Cooper S hardtop 2 door: 146 mph (governed or drag-limited in 5th/6th).
 			Test.TestTrue(TEXT("Mini Cooper S top speed 146 +/- 6 mph"), FMath::Abs(Mph - 146.0) <= 6.0);
+		}
+		if (Id == TEXT("carboncoupe"))
+		{
+			// The published figure of a car of this class, 160 mph (258 km/h), secondary: lab/cars/carboncoupe-research.md.
+			Test.TestTrue(TEXT("Carbon Coupe top speed 160 +/- 6 mph"), FMath::Abs(Mph - 160.0) <= 6.0);
 		}
 		if (bC8)
 		{
@@ -617,6 +623,7 @@ OSDS_VEHICLE_BENCH(CarTrack, odyssey18)
 OSDS_VEHICLE_BENCH(CarTrack, crv25)
 OSDS_VEHICLE_BENCH(CarTrack, mini15s)
 OSDS_VEHICLE_BENCH(CarTrack, porsche992)
+OSDS_VEHICLE_BENCH(CarTrack, carboncoupe)
 OSDS_VEHICLE_BENCH(CarTrack, camaro87)
 OSDS_VEHICLE_BENCH(CarTrack, stockcar)
 OSDS_VEHICLE_BENCH(CarTrack, nextgenstock)
@@ -634,6 +641,7 @@ OSDS_VEHICLE_BENCH(StepSteer, nb2001_lowered)
 OSDS_VEHICLE_BENCH(StepSteer, mustang65)
 OSDS_VEHICLE_BENCH(StepSteer, meridian_z)
 OSDS_VEHICLE_BENCH(StepSteer, porsche992)
+OSDS_VEHICLE_BENCH(StepSteer, carboncoupe)
 OSDS_VEHICLE_BENCH(StepSteer, model3)
 OSDS_VEHICLE_BENCH(StepSteer, odyssey18)
 OSDS_VEHICLE_BENCH(StepSteer, crv25)
@@ -649,6 +657,7 @@ OSDS_VEHICLE_BENCH(LiftOff, odyssey18)
 OSDS_VEHICLE_BENCH(LiftOff, crv25)
 OSDS_VEHICLE_BENCH(LiftOff, mini15s)
 OSDS_VEHICLE_BENCH(LiftOff, porsche992)
+OSDS_VEHICLE_BENCH(LiftOff, carboncoupe)
 OSDS_VEHICLE_BENCH(LiftOff, camaro87)
 OSDS_VEHICLE_BENCH(HandbrakeTurn, nb2001)
 OSDS_VEHICLE_BENCH(HandbrakeTurn, nb2001_lowered)
@@ -656,20 +665,24 @@ OSDS_VEHICLE_BENCH(HandbrakeTurn, mustang65)
 OSDS_VEHICLE_BENCH(HandbrakeTurn, meridian_z)
 OSDS_VEHICLE_BENCH(HandbrakeTurn, mini15s)
 OSDS_VEHICLE_BENCH(HandbrakeTurn, porsche992)
+OSDS_VEHICLE_BENCH(HandbrakeTurn, carboncoupe)
 OSDS_VEHICLE_BENCH(HandbrakeTurn, camaro87)
 OSDS_VEHICLE_BENCH(SineDwell, model3)
 OSDS_VEHICLE_BENCH(SineDwell, meridian_z)
 OSDS_VEHICLE_BENCH(SineDwell, porsche992)
+OSDS_VEHICLE_BENCH(SineDwell, carboncoupe)
 OSDS_VEHICLE_BENCH(SineDwell, odyssey18)
 OSDS_VEHICLE_BENCH(SineDwell, crv25)
 OSDS_VEHICLE_BENCH(SineDwell, mini15s)
 OSDS_VEHICLE_BENCH(EscOff, model3)
 OSDS_VEHICLE_BENCH(EscOff, meridian_z)
 OSDS_VEHICLE_BENCH(EscOff, porsche992)
+OSDS_VEHICLE_BENCH(EscOff, carboncoupe)
 OSDS_VEHICLE_BENCH(TopSpeed, nb2001_lowered)
 OSDS_VEHICLE_BENCH(TopSpeed, mustang65)
 OSDS_VEHICLE_BENCH(TopSpeed, meridian_z)
 OSDS_VEHICLE_BENCH(TopSpeed, porsche992)
+OSDS_VEHICLE_BENCH(TopSpeed, carboncoupe)
 OSDS_VEHICLE_BENCH(TopSpeed, mini15s)
 OSDS_VEHICLE_BENCH(TopSpeed, nextgenstock)
 OSDS_VEHICLE_BENCH(TopSpeed, stockcar)
@@ -677,11 +690,13 @@ OSDS_VEHICLE_BENCH(ShiftDrive, nb2001_lowered)
 OSDS_VEHICLE_BENCH(ShiftDrive, mustang65)
 OSDS_VEHICLE_BENCH(ShiftDrive, meridian_z)
 OSDS_VEHICLE_BENCH(ShiftDrive, porsche992)
+OSDS_VEHICLE_BENCH(ShiftDrive, carboncoupe)
 OSDS_VEHICLE_BENCH(ShiftDrive, mini15s)
 OSDS_VEHICLE_BENCH(Passing, nb2001_lowered)
 OSDS_VEHICLE_BENCH(Passing, mustang65)
 OSDS_VEHICLE_BENCH(Passing, meridian_z)
 OSDS_VEHICLE_BENCH(Passing, porsche992)
+OSDS_VEHICLE_BENCH(Passing, carboncoupe)
 OSDS_VEHICLE_BENCH(StaticLoad, nb1999)
 OSDS_VEHICLE_BENCH(StaticLoad, nb2001)
 OSDS_VEHICLE_BENCH(StaticLoad, nb2001_lowered)
@@ -692,6 +707,7 @@ OSDS_VEHICLE_BENCH(StaticLoad, odyssey18)
 OSDS_VEHICLE_BENCH(StaticLoad, crv25)
 OSDS_VEHICLE_BENCH(StaticLoad, mini15s)
 OSDS_VEHICLE_BENCH(StaticLoad, porsche992)
+OSDS_VEHICLE_BENCH(StaticLoad, carboncoupe)
 OSDS_VEHICLE_BENCH(StaticLoad, camaro87)
 
 #undef OSDS_VEHICLE_BENCH

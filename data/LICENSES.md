@@ -15,6 +15,7 @@ These folders hold data made from OpenStreetMap. We offer them under the [Open D
 | `data/start/` | Start places and their roads | © OpenStreetMap contributors |
 | `data/knowledge/places/` | Building facts of the start area | © OpenStreetMap contributors; Wikidata (CC0) |
 | `data/knowledge/furniture/` | Benches, hydrants and other street objects of the start area | © OpenStreetMap contributors |
+| `data/knowledge/sense/net/` and `data/knowledge/sense/sense.pack.txt` | Weights and scores of a very small net trained on building outlines and tags, and the pack that carries them. Whether weights fall under the ODbL is not settled; we list them here to be safe | © OpenStreetMap contributors |
 | `lab/fixtures/` (outside this folder; all but `guard-rails-synthetic-overpass.json`, which we wrote) | Small map cut-outs for the tests | © OpenStreetMap contributors, via OpenFreeMap |
 
 The aerial photographs in `data/tiles/aerial/` are not OpenStreetMap data and not under the ODbL: see the next table.
@@ -30,11 +31,14 @@ The aerial photographs in `data/tiles/aerial/` are not OpenStreetMap data and no
 | `data/ai/scan-eye-student.onnx` | Our layers MIT; the first two Satlas stages [ODC-BY 1.0](https://opendatacommons.org/licenses/by/1-0/) | Allen Institute for AI; trained with labels © OpenStreetMap contributors and others, see [CREDITS.md](../CREDITS.md#ai-models) |
 | `data/fonts/overpass/` | SIL OFL 1.1 | Delve Withrington and the Overpass Project Authors; [licence](fonts/overpass/OFL.txt) |
 | `data/art/traffic/` | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), changed by OSDS | One maker for each model: [Traffic models.txt](../licenses/Traffic%20models.txt) and the `license.txt` beside it |
-| `data/art/ground/`, `data/art/plants/`, `data/art/props/` (all but `mailbox.glb`, ours) | CC0 | Poly Haven |
+| `data/art/ground/`, `data/art/plants/`, `data/art/props/` (all but `mailbox.glb`, ours, and the cows and dogs) | CC0 | Poly Haven |
+| `data/art/props/cow_*.glb`, `data/art/props/dog_*.glb` | MIT, Copyright (c) 2020 Microsoft ([text](<../licenses/Microsoft Rocketbox (MIT).txt>)) | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) |
 | `data/art/cc0/` (in a packaged game; not in git, fetched by `scripts/fetch-cc0.ps1`) | CC0 | Photo scans by Poly Haven and ambientCG |
 | `data/art/trees/` | CC0 for the street oak and the bark; the rest is ours, MIT | Innerscene; Poly Haven |
+| `data/art/people/` | MIT, © 2020 Microsoft; changed by OSDS | Microsoft Rocketbox avatars and movements; [licence](../licenses/Rocketbox%20people%20(MIT).txt) |
 | `data/art/rooms/`, `data/art/surfaces/`, `data/art/detail-kit/` | Made with Stable Diffusion XL (CreativeML Open RAIL++-M; its makers claim no rights in the output) and CC0 scans | [AI-painted rooms.txt](../licenses/AI-painted%20rooms.txt), [AI-painted wear.txt](../licenses/AI-painted%20wear.txt), [CREDITS.md](../CREDITS.md) |
 | `data/sound/reference/` | Numbers measured from recordings, CC BY 4.0 or CC0; no audio | Each file names its recording: [Engine sound recordings.txt](../licenses/Engine%20sound%20recordings.txt) |
+| `data/sound/nature/` | US public domain, changed by OSDS | National Park Service; green tree frogs: NPS / Theresa Thom: [NPS nature sounds.txt](../licenses/NPS%20nature%20sounds.txt) |
 | `data/telemetry/` | MIT, © 2023 comma.ai | [README](telemetry/comma-odyssey2018/README.md) |
 
 ## Ground photographs of states, counties and cities
@@ -127,7 +131,7 @@ Notices that go with every copy (the game also writes them beside the pictures i
 
 ## Ours: MIT
 
-`data/art/ui/`, `data/assets/`, `data/brand/`, `data/carla/` (lists about CARLA's art, not the art), `data/cars/`, `data/imagery/` (a list; see above), `data/look/`, `data/physics/`, `data/racing/`, `data/sound/voices/`, `data/tuning/`, `data/test-places.json` and the other files of `data/knowledge/`. Published figures in them name their source.
+`data/art/cars/` (our own car models), `data/art/ui/`, `data/assets/`, `data/brand/`, `data/carla/` (lists about CARLA's art, not the art), `data/cars/`, `data/imagery/` (a list; see above), `data/look/`, `data/physics/`, `data/racing/`, `data/sound/voices/`, `data/tuning/`, `data/test-places.json` and the other files of `data/knowledge/`. Published figures in them name their source.
 
 ## Outside this folder
 

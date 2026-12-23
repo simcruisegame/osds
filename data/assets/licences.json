@@ -11,7 +11,7 @@
    "paths": ["Content/Carla/"], "tracked": false, "credit_file": "licenses/CARLA.txt", "credit_mentions": ["CARLA"],
    "rules": "Fetched at build by scripts/fetch-carla.ps1, never committed. No logos or adverts, nothing made from another maker's textures: data/carla/skip.json."},
   {"id": "polyhaven", "name": "Poly Haven", "licence": "CC0-1.0", "url": "https://polyhaven.com/license",
-   "paths": ["data/art/cc0/polyhaven/", "data/art/plants/grass-cards.png", "data/art/ground/grass-detail.jpg", "data/art/ground/asphalt.jpg", "data/art/ground/mineral-ground.png", "data/art/trees/tree-bark.jpg", "data/art/props/compost_bag_02.glb", "data/art/props/concrete_cat_statue.glb", "data/art/props/covered_car.glb", "data/art/props/garden_gnome.glb", "data/art/props/metal_trash_can.glb", "data/art/props/old_tyre.glb", "data/art/props/outdoor_table_chair_set_01.glb", "data/art/props/painted_wooden_bench.glb", "data/art/props/planter_box_01.glb", "data/art/props/planter_box_02.glb", "data/art/props/planter_box_03.glb", "data/art/props/plastic_monobloc_chair_01.glb", "data/art/props/propane_tank.glb", "data/art/props/rockingchair_01.glb", "data/art/props/wine_barrel_01.glb", "data/art/props/wooden_picnic_table.glb"],
+   "paths": ["data/art/cc0/polyhaven/", "data/art/plants/grass-cards.png", "data/art/ground/grass-detail.jpg", "data/art/ground/asphalt.jpg", "data/art/ground/mineral-ground.png", "data/art/trees/tree-bark.jpg", "data/art/props/compost_bag_02.glb", "data/art/props/concrete_cat_statue.glb", "data/art/props/covered_car.glb", "data/art/props/garden_gnome.glb", "data/art/props/metal_trash_can.glb", "data/art/props/old_tyre.glb", "data/art/props/outdoor_table_chair_set_01.glb", "data/art/props/painted_wooden_bench.glb", "data/art/props/planter_box_01.glb", "data/art/props/planter_box_02.glb", "data/art/props/planter_box_03.glb", "data/art/props/plastic_monobloc_chair_01.glb", "data/art/props/propane_tank.glb", "data/art/props/rockingchair_01.glb", "data/art/props/wine_barrel_01.glb", "data/art/props/wooden_picnic_table.glb", "data/art/props/boulder_block.glb", "data/art/props/boulder_block_lod1.glb", "data/art/props/boulder_block_lod2.glb", "data/art/props/boulder_craggy.glb", "data/art/props/boulder_craggy_lod1.glb", "data/art/props/boulder_craggy_lod2.glb", "data/art/props/boulder_flat.glb", "data/art/props/boulder_flat_lod1.glb", "data/art/props/boulder_flat_lod2.glb", "data/art/props/boulder_round.glb", "data/art/props/boulder_round_lod1.glb", "data/art/props/boulder_round_lod2.glb", "data/art/props/fire_pit.glb", "data/art/props/fire_pit_lod1.glb", "data/art/props/fire_pit_lod2.glb", "data/art/props/flood_floor_double.glb", "data/art/props/flood_floor_double_lod1.glb", "data/art/props/flood_floor_double_lod2.glb", "data/art/props/flood_floor_single.glb", "data/art/props/flood_floor_single_lod1.glb", "data/art/props/flood_floor_single_lod2.glb", "data/art/props/flood_stand_double.glb", "data/art/props/flood_stand_double_lod1.glb", "data/art/props/flood_stand_double_lod2.glb", "data/art/props/flood_stand_single.glb", "data/art/props/flood_stand_single_lod1.glb", "data/art/props/flood_stand_single_lod2.glb", "data/art/props/flood_wall.glb", "data/art/props/flood_wall_lod1.glb", "data/art/props/garden_hose.glb", "data/art/props/garden_hose_lod1.glb", "data/art/props/generator.glb", "data/art/props/generator_lod1.glb", "data/art/props/generator_lod2.glb", "data/art/props/hand_truck.glb", "data/art/props/hand_truck_lod1.glb", "data/art/props/hand_truck_lod2.glb", "data/art/props/jerrycan.glb", "data/art/props/jerrycan_lod1.glb", "data/art/props/jerrycan_lod2.glb", "data/art/props/rock_rough.glb", "data/art/props/rock_rough_lod1.glb", "data/art/props/rock_rough_lod2.glb", "data/art/props/rock_smooth.glb", "data/art/props/rock_smooth_lod1.glb", "data/art/props/rock_smooth_lod2.glb", "data/art/props/sprinkler.glb", "data/art/props/storage_cart.glb", "data/art/props/storage_cart_lod1.glb", "data/art/props/storage_cart_lod2.glb", "data/art/props/street_bench_back.glb", "data/art/props/street_bench_back_lod1.glb", "data/art/props/street_bench_back_lod2.glb", "data/art/props/street_bench_backless.glb", "data/art/props/street_bench_backless_lod1.glb", "data/art/props/street_bench_backless_lod2.glb", "data/art/props/street_bench_long.glb", "data/art/props/street_bench_long_lod1.glb", "data/art/props/street_bench_long_lod2.glb", "data/art/props/tool_cart_green.glb", "data/art/props/tool_cart_green_lod1.glb", "data/art/props/tool_cart_green_lod2.glb", "data/art/props/tool_chest_closed.glb", "data/art/props/tool_chest_closed_lod1.glb", "data/art/props/tool_chest_closed_lod2.glb", "data/art/props/tool_chest_open.glb", "data/art/props/tool_chest_open_lod1.glb", "data/art/props/tool_chest_open_lod2.glb", "data/art/props/watering_can.glb", "data/art/props/watering_can_lod1.glb", "data/art/props/watering_can_lod2.glb"],
    "forbid_tracked": ["data/art/cc0/"], "credit_file": "Credits.txt", "credit_mentions": ["Poly Haven"], "manifest": "data/assets/cc0-manifest.json",
    "rules": "data/art/cc0/ is fetched by scripts/fetch-cc0.ps1 and git-ignored; the older committed ground and bark images are resized adaptations."},
   {"id": "ambientcg", "name": "ambientCG", "licence": "CC0-1.0", "url": "https://docs.ambientcg.com/license/",
@@ -33,8 +33,39 @@
    "paths": ["data/climate/"], "tracked": true, "credit_file": "licenses/Koppen-Geiger (CC BY 4.0).txt", "credit_mentions": ["Geiger"], "rules": ""},
   {"id": "painted-rooms", "name": "Rooms painted with Stable Diffusion XL base 1.0 (Stability AI)", "licence": "CreativeML Open RAIL++-M (model; no rights claimed in its output)", "url": "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0",
    "paths": ["data/art/rooms/"], "tracked": true, "credit_file": "licenses/AI-painted rooms.txt", "credit_mentions": ["Stable Diffusion XL"], "rules": "Painted offline by lab/rooms/generate.py; the model is not shipped. Each picture is looked at first: no people, lettering or logos."},
+  {
+    "id": "rocketbox",
+    "name": "Microsoft Rocketbox (cows and dogs)",
+    "licence": "MIT",
+    "url": "https://github.com/microsoft/Microsoft-Rocketbox/blob/master/LICENSE",
+    "paths": [
+      "data/art/props/cow_black.glb",
+      "data/art/props/cow_black_lod1.glb",
+      "data/art/props/cow_black_lod2.glb",
+      "data/art/props/cow_brown.glb",
+      "data/art/props/cow_brown_lod1.glb",
+      "data/art/props/cow_brown_lod2.glb",
+      "data/art/props/dog_beagle.glb",
+      "data/art/props/dog_beagle_lod1.glb",
+      "data/art/props/dog_beagle_lod2.glb",
+      "data/art/props/dog_shepherd.glb",
+      "data/art/props/dog_shepherd_lod1.glb",
+      "data/art/props/dog_shepherd_lod2.glb"
+    ],
+    "tracked": true,
+    "credit_file": "Credits.txt",
+    "credit_mentions": [
+      "Microsoft Rocketbox"
+    ],
+    "rules": "The licence text ships as licenses/Microsoft Rocketbox (MIT).txt. The skeleton is dropped and the triangles reduced; the animals stand still."
+  },
   {"id": "painted-wear", "name": "Surface wear: Poly Haven scans (CC0), some repainted with Stable Diffusion XL base 1.0 (Stability AI)", "licence": "CC0-1.0 (scans); CreativeML Open RAIL++-M (model; no rights claimed in its output)", "url": "https://polyhaven.com/license",
    "paths": ["data/art/surfaces/"], "tracked": true, "credit_file": "licenses/AI-painted wear.txt", "credit_mentions": ["Stable Diffusion XL", "Poly Haven"], "rules": "Made offline by lab/surfaces (paint.py, pack.py); the model is not shipped. Each picture is looked at first."},
+  {"id": "rocketbox-people", "name": "Microsoft Rocketbox avatars and movements", "licence": "MIT", "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+   "paths": ["data/art/people/"], "tracked": true, "credit_file": "licenses/Rocketbox people (MIT).txt", "credit_mentions": ["Rocketbox"], "rules": "Posed, cut down to fewer triangles, textures packed, prints and logos removed; packed for the game by scripts/people/pack.py. Look at each new person first: no names, prints or logos."},
+  {"id": "nps-nature-sounds", "name": "National Park Service nature sounds", "licence": "US-Public-Domain", "url": "https://www.nps.gov/subjects/sound/gallery.htm",
+   "paths": ["data/sound/nature/"], "tracked": true, "credit_file": "licenses/NPS nature sounds.txt", "credit_mentions": ["National Park Service", "Theresa Thom"],
+   "rules": "Cut, cleaned and looped from 18 recordings (data/sound/nature/manifest.json: source, cuts and changes of each file). The rights statements of both NPS pages, read 2026-12-23, are in the credit file. OPEN: nobody has listened to the files."},
   {"id": "intro-film", "name": "The OSDS intro film: frames recorded in the game, music and sounds made by lab/film/make_sound.py", "licence": "MIT", "url": "https://github.com/simcruisegame/osds/tree/main/lab/film",
    "paths": ["Content/Movies/"], "tracked": true, "credit_file": "CREDITS.md", "credit_mentions": ["intro film"], "rules": "Own work: no outside footage, samples or music."}
  ]

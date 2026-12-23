@@ -49,6 +49,31 @@ namespace
 	// The ready ring can extend two zoom-16 tile widths past the car (under 1.3 km).
 	constexpr double AperturePartitionCm = LandscapeVisibilityRadiusCm + 200000.0;
 
+	TAutoConsoleVariable<int32> CVarFarLandMeets(TEXT("osds.World.FarLandMeets"), 1,
+		TEXT("1: where a driving tile is still missing near the car's way or in or beside a hole in the built tiles, the land drawn in its square starts at the built tiles' edges; 0: the far land at its own coarse height, up to 46 m off."));
+
+	/** A built tile's surface (m) on one of its edges: its ground, or the water over it. T: 0..1 along the edge, east or south. */
+	double EdgeSurfaceM(const FOsdsTileBuild& B, int32 Axis, bool bFarEnd, double T)
+	{
+		const int32 N = B.TerrainN;
+		const double G = FMath::Clamp(T, 0.0, 1.0) * N;
+		const int32 K = FMath::Min(static_cast<int32>(G), N - 1);
+		const int32 Across = bFarEnd ? N : 0;
+		auto At = [&](int32 Along) { return static_cast<double>(B.TerrainHeights[Axis == 0 ? Along * (N + 1) + Across : Across * (N + 1) + Along]); };
+		double Z = FMath::Lerp(At(K), At(K + 1), G - K);
+		if (const int32 W = B.WaterCells; W > 0 && B.WaterLevels.Num() == W * W)
+		{
+			const int32 Along = FMath::Clamp(static_cast<int32>(T * W), 0, W - 1), Side = bFarEnd ? W - 1 : 0;
+			Z = FMath::Max(Z, static_cast<double>(B.WaterLevels[Axis == 0 ? Along * W + Side : Side * W + Along]));
+		}
+		return Z;
+	}
+
+	bool HasGround(const FOsdsTileBuild* B)
+	{
+		return B && B->TerrainN > 0 && B->TerrainHeights.Num() == FMath::Square(B->TerrainN + 1);
+	}
+
 	FBox2d TriangleBounds(const FVector& A, const FVector& B, const FVector& C)
 	{
 		FBox2d Bounds(ForceInit);
@@ -550,6 +575,7 @@ void AOsdsRegionalTerrain::StartJob(const FIntPoint& Region)
 #if !WITH_EDITOR
 	if (!BaseMaterial)
 	{
+		OSDS_HITCH_SCOPE("landscape: material");
 		BaseMaterial = LoadObject<UMaterialInterface>(nullptr, *MaterialPath(bGeometryAperture), nullptr, LOAD_NoWarn | LOAD_Quiet);
 		if (!BaseMaterial && bGeometryAperture)
 		{
@@ -728,7 +754,7 @@ void AOsdsRegionalTerrain::StartSharpPhotos()
 
 void AOsdsRegionalTerrain::InstallSharpPhotos(FSharpJob& Done)
 {
-	OSDS_HITCH_SCOPE("landscape");
+	OSDS_HITCH_SCOPE("landscape: late photographs");
 	if (Done.Region != Shown || !Material) return;
 	static const TCHAR* Names[3] = { TEXT("Middle"), TEXT("Ring"), TEXT("Photo") };
 	for (int32 i = 0; i < 3; ++i)
@@ -748,7 +774,7 @@ void AOsdsRegionalTerrain::InstallSharpPhotos(FSharpJob& Done)
 
 void AOsdsRegionalTerrain::Install(FJob& Done)
 {
-	OSDS_HITCH_SCOPE("landscape");
+	OSDS_HITCH_SCOPE("landscape: install");
 #if WITH_EDITOR
 	if (!BaseMaterial)
 	{
@@ -888,6 +914,167 @@ void AOsdsRegionalTerrain::CutVisibleTileFootprints(TConstArrayView<FIntPoint> S
 	}
 }
 
+TArray<FIntPoint> AOsdsRegionalTerrain::StandInSquares(TConstArrayView<FIntPoint> Ready, TFunctionRef<bool(const FIntPoint&)> IsNearWay)
+{
+	const TSet<FIntPoint> Built(Ready);
+	TArray<FIntPoint> Missing, Out;
+	TSet<FIntPoint> Seen, Holes;
+	for (const FIntPoint& Id : Ready)
+	for (int32 Dy = -1; Dy <= 1; ++Dy)
+	for (int32 Dx = -1; Dx <= 1; ++Dx)
+	{
+		const FIntPoint Tile = Id + FIntPoint(Dx, Dy);
+		if (Built.Contains(Tile) || Seen.Contains(Tile)) continue;
+		Seen.Add(Tile);
+		Missing.Add(Tile);
+		int32 Sides = 0;
+		for (const FIntPoint Step : { FIntPoint(1, 0), FIntPoint(-1, 0), FIntPoint(0, 1), FIntPoint(0, -1) }) Sides += Built.Contains(Tile + Step) ? 1 : 0;
+		if (Sides >= 2) Holes.Add(Tile);
+	}
+	for (const FIntPoint& Tile : Missing)
+	{
+		bool bTake = false;
+		for (int32 Dy = -1; Dy <= 1 && !bTake; ++Dy)
+		for (int32 Dx = -1; Dx <= 1 && !bTake; ++Dx)
+		{
+			bTake = Holes.Contains(Tile + FIntPoint(Dx, Dy));
+		}
+		if (bTake || IsNearWay(Tile)) Out.Add(Tile);
+	}
+	return Out;
+}
+
+void AOsdsRegionalTerrain::AddStandIns(TConstArrayView<FIntPoint> Missing, TConstArrayView<FIntPoint> Ready, TFunctionRef<const FOsdsTileBuild*(const FIntPoint&)> Find,
+	const FIntPoint& RegionCentre, double TileSideCm, TConstArrayView<FVector> LandPositions, TConstArrayView<int32> LandIndices,
+	TArray<FIntPoint>& OutTiles, TArray<FVector>& Positions, TArray<FVector>& Normals, TArray<int32>& Indices)
+{
+	constexpr int32 N = StandInCells, Stride = N + 1;
+	constexpr double NoLand = -1.0e12;
+	OutTiles.Reset();
+	const TSet<FIntPoint> Built(Ready);
+	struct FSquare { FIntPoint Tile; TArray<double> Z; };
+	TArray<FSquare> Squares;
+	TMap<FIntPoint, int32> SquareOf;
+	FIntPoint Lo(MAX_int32, MAX_int32), Hi(MIN_int32, MIN_int32); // from the region's centre
+	for (const FIntPoint& Tile : Missing)
+	{
+		if (Built.Contains(Tile) || SquareOf.Contains(Tile)) continue;
+		SquareOf.Add(Tile, Squares.Num());
+		FSquare& Square = Squares.AddDefaulted_GetRef();
+		Square.Tile = Tile;
+		Square.Z.Init(NoLand, Stride * Stride);
+		const FIntPoint At = Tile - RegionCentre;
+		Lo = FIntPoint(FMath::Min(Lo.X, At.X), FMath::Min(Lo.Y, At.Y));
+		Hi = FIntPoint(FMath::Max(Hi.X, At.X), FMath::Max(Hi.Y, At.Y));
+	}
+	if (Squares.IsEmpty()) return;
+
+	// The far land's own height at every grid point: each of its triangles writes the points under it.
+	const double Cell = TileSideCm / N;
+	double Turn = 1.0; // the way round the far land's triangles run
+	for (int32 I = 0; I + 2 < LandIndices.Num(); I += 3)
+	{
+		const FVector& A = LandPositions[LandIndices[I]];
+		const FVector& B = LandPositions[LandIndices[I + 1]];
+		const FVector& C = LandPositions[LandIndices[I + 2]];
+		const FBox2d Box = TriangleBounds(A, B, C);
+		if (Box.Max.X < Lo.X * TileSideCm || Box.Max.Y < Lo.Y * TileSideCm || Box.Min.X > (Hi.X + 1) * TileSideCm || Box.Min.Y > (Hi.Y + 1) * TileSideCm) continue;
+		const double Det = (B.X - A.X) * (C.Y - A.Y) - (B.Y - A.Y) * (C.X - A.X);
+		if (FMath::Abs(Det) < 1.0) continue; // a sliver under a square centimetre
+		Turn = Det;
+		// A point on the line between two squares belongs to both, so the range reaches a hair past the triangle.
+		const int32 TX0 = FMath::Max(Lo.X, FMath::FloorToInt32(Box.Min.X / TileSideCm - 1e-6)), TX1 = FMath::Min(Hi.X, FMath::FloorToInt32(Box.Max.X / TileSideCm + 1e-6));
+		const int32 TY0 = FMath::Max(Lo.Y, FMath::FloorToInt32(Box.Min.Y / TileSideCm - 1e-6)), TY1 = FMath::Min(Hi.Y, FMath::FloorToInt32(Box.Max.Y / TileSideCm + 1e-6));
+		for (int32 TY = TY0; TY <= TY1; ++TY)
+		for (int32 TX = TX0; TX <= TX1; ++TX)
+		{
+			const int32* Which = SquareOf.Find(RegionCentre + FIntPoint(TX, TY));
+			if (!Which) continue;
+			TArray<double>& Z = Squares[*Which].Z;
+			const double X0 = TX * TileSideCm, Y0 = TY * TileSideCm;
+			const int32 I0 = FMath::Max(0, FMath::CeilToInt32((Box.Min.X - X0) / Cell - 1e-6)), I1 = FMath::Min(N, FMath::FloorToInt32((Box.Max.X - X0) / Cell + 1e-6));
+			const int32 J0 = FMath::Max(0, FMath::CeilToInt32((Box.Min.Y - Y0) / Cell - 1e-6)), J1 = FMath::Min(N, FMath::FloorToInt32((Box.Max.Y - Y0) / Cell + 1e-6));
+			for (int32 J = J0; J <= J1; ++J)
+			for (int32 K = I0; K <= I1; ++K)
+			{
+				const double Px = X0 + K * Cell - A.X, Py = Y0 + J * Cell - A.Y;
+				const double U = (Px * (C.Y - A.Y) - Py * (C.X - A.X)) / Det, V = ((B.X - A.X) * Py - (B.Y - A.Y) * Px) / Det;
+				if (U < -1e-6 || V < -1e-6 || U + V > 1.0 + 1e-6) continue;
+				Z[J * Stride + K] = A.Z + U * (B.Z - A.Z) + V * (C.Z - A.Z);
+			}
+		}
+	}
+
+	// The move at a corner of the tile grid: from the first built tile round it, in one fixed order, so every square there agrees.
+	auto CornerMove = [&](const FIntPoint& Corner, double LandZ)
+	{
+		for (const FIntPoint Step : { FIntPoint(-1, -1), FIntPoint(0, -1), FIntPoint(-1, 0), FIntPoint(0, 0) })
+		{
+			const FIntPoint Tile = Corner + Step;
+			const FOsdsTileBuild* B = Built.Contains(Tile) ? Find(Tile) : nullptr;
+			if (HasGround(B)) return EdgeSurfaceM(*B, 0, Step.X < 0, Step.Y < 0 ? 1.0 : 0.0) * 100.0 - LandZ;
+		}
+		return 0.0; // only missing squares meet here: the far land's own height
+	};
+	// How much of an edge's move is left a share T of the way across: all at it, none at the other side, level at both.
+	auto Left = [](double T) { return 1.0 - T * T * (3.0 - 2.0 * T); };
+	for (const FSquare& Square : Squares)
+	{
+		if (Square.Z.Contains(NoLand)) continue; // past the far land's own edge
+		auto Land = [&](int32 K, int32 J) { return Square.Z[J * Stride + K]; };
+		const double C00 = CornerMove(Square.Tile, Land(0, 0)), C10 = CornerMove(Square.Tile + FIntPoint(1, 0), Land(N, 0));
+		const double C01 = CornerMove(Square.Tile + FIntPoint(0, 1), Land(0, N)), C11 = CornerMove(Square.Tile + FIntPoint(1, 1), Land(N, N));
+		// The move along each edge: 0 north, 1 south (along x), 2 west, 3 east (along y).
+		double Edge[4][Stride];
+		const FIntPoint Beside[4] = { FIntPoint(0, -1), FIntPoint(0, 1), FIntPoint(-1, 0), FIntPoint(1, 0) };
+		const double Ends[4][2] = { { C00, C10 }, { C01, C11 }, { C00, C01 }, { C10, C11 } };
+		for (int32 E = 0; E < 4; ++E)
+		{
+			const FIntPoint Tile = Square.Tile + Beside[E];
+			const FOsdsTileBuild* B = Built.Contains(Tile) ? Find(Tile) : nullptr;
+			const bool bGround = HasGround(B);
+			for (int32 K = 0; K <= N; ++K)
+			{
+				const double T = static_cast<double>(K) / N;
+				const double LandZ = E == 0 ? Land(K, 0) : E == 1 ? Land(K, N) : E == 2 ? Land(0, K) : Land(N, K);
+				// The neighbour's edge that touches this square is its opposite one.
+				Edge[E][K] = bGround ? EdgeSurfaceM(*B, E < 2 ? 1 : 0, E == 0 || E == 2, T) * 100.0 - LandZ
+					: Ends[E][0] * Left(T) + Ends[E][1] * Left(1.0 - T);
+			}
+		}
+		const int32 Base = Positions.Num();
+		const FVector2d Corner = FVector2d(Square.Tile - RegionCentre) * TileSideCm;
+		TArray<double, TInlineAllocator<Stride * Stride>> Z;
+		Z.SetNumUninitialized(Stride * Stride);
+		for (int32 J = 0; J <= N; ++J)
+		for (int32 K = 0; K <= N; ++K)
+		{
+			const double U = static_cast<double>(K) / N, V = static_cast<double>(J) / N;
+			const double West = Left(U), East = Left(1.0 - U), North = Left(V), South = Left(1.0 - V);
+			// A Coons patch: the four edges' moves blended across, less the corners that were counted twice.
+			const double Move = North * Edge[0][K] + South * Edge[1][K] + West * Edge[2][J] + East * Edge[3][J]
+				- (West * North * C00 + East * North * C10 + West * South * C01 + East * South * C11);
+			Z[J * Stride + K] = Land(K, J) + Move;
+			// The square's far sides lie exactly on the tile lines: the walls look for edges there.
+			Positions.Add(FVector(K == N ? Corner.X + TileSideCm : Corner.X + K * Cell, J == N ? Corner.Y + TileSideCm : Corner.Y + J * Cell, Z[J * Stride + K]));
+		}
+		for (int32 J = 0; J <= N; ++J)
+		for (int32 K = 0; K <= N; ++K)
+		{
+			const int32 K0 = FMath::Max(K - 1, 0), K1 = FMath::Min(K + 1, N), J0 = FMath::Max(J - 1, 0), J1 = FMath::Min(J + 1, N);
+			Normals.Add(FVector(-(Z[J * Stride + K1] - Z[J * Stride + K0]) / ((K1 - K0) * Cell), -(Z[J1 * Stride + K] - Z[J0 * Stride + K]) / ((J1 - J0) * Cell), 1.0).GetSafeNormal());
+		}
+		for (int32 J = 0; J < N; ++J)
+		for (int32 K = 0; K < N; ++K)
+		{
+			const int32 P00 = Base + J * Stride + K, P10 = P00 + 1, P01 = P00 + Stride, P11 = P01 + 1;
+			if (Turn > 0.0) Indices.Append({ P00, P10, P11, P00, P11, P01 });
+			else Indices.Append({ P00, P11, P10, P00, P01, P11 });
+		}
+		OutTiles.Add(Square.Tile);
+	}
+}
+
 void AOsdsRegionalTerrain::UpdateAperture(const FOsdsWorldFrame& Frame, const FIntPoint& FocusTile)
 {
 	const FIntPoint RegionCentre = Shown * 8 + FIntPoint(4, 4);
@@ -901,24 +1088,67 @@ void AOsdsRegionalTerrain::UpdateAperture(const FOsdsWorldFrame& Frame, const FI
 		return !Partition.Intersect(FBox2d(Min, Min + FVector2d(Side)));
 	});
 	Ready.Sort([](const FIntPoint& A, const FIntPoint& B) { return A.Y == B.Y ? A.X < B.X : A.Y < B.Y; });
-	if (bApertureInstalled && Ready == ApertureTiles) return;
-
+	const bool bMeets = CVarFarLandMeets.GetValueOnGameThread() != 0;
+	const bool bSame = bApertureInstalled && Ready == ApertureTiles && bMeets == bApertureMeets;
 	const double Begin = FPlatformTime::Seconds();
+	if (bSame && (!bMeets || Begin < NextStandIns)) return;
+	OSDS_HITCH_SCOPE("landscape: hole for the tiles");
+	NextStandIns = Begin + 0.25; // the way ahead turns between two tiles: at 320 km/h that is 22 m
+	TArray<FIntPoint> Squares;
+	if (bMeets) Squares = StandInSquares(Ready, [this](const FIntPoint& Id) { return Streamer->IsNearRoute(Id, StandInWayTiles); });
+	if (bSame)
+	{
+		// The same tiles: only a square that is new on the way is worth a new mesh, and none goes while the way wavers.
+		if (!Squares.ContainsByPredicate([this](const FIntPoint& Id) { return !ApertureSquares.Contains(Id); })) return;
+		for (const FIntPoint& Id : ApertureSquares) Squares.AddUnique(Id);
+	}
 	TArray<FVector> Positions = AperturePositions;
 	TArray<FVector> Normals = ApertureNormals;
 	TArray<int32> Indices = ApertureIndices;
-	CutVisibleTileFootprints(Ready, RegionCentre, Side, Positions, Normals, Indices);
+	// A chosen square whose driving tile is missing is part of the hole too: a stand-in that meets the built tiles fills it.
+	TArray<FIntPoint> StandIns, Hole = Ready;
+	TArray<FVector> StandInPositions, StandInNormals;
+	TArray<int32> StandInIndices;
+	if (bMeets)
+	{
+		AddStandIns(Squares, Ready, [this](const FIntPoint& Id) -> const FOsdsTileBuild*
+		{
+			const AOsdsWorldTile* Tile = Streamer->GetTile(Id);
+			return Tile ? Tile->GetBuild() : nullptr;
+		}, RegionCentre, Side, AperturePositions, ApertureIndices, StandIns, StandInPositions, StandInNormals, StandInIndices);
+		Hole.Append(StandIns);
+		Hole.Sort([](const FIntPoint& A, const FIntPoint& B) { return A.Y == B.Y ? A.X < B.X : A.Y < B.Y; });
+	}
+	CutVisibleTileFootprints(Hole, RegionCentre, Side, Positions, Normals, Indices);
 	// The far land is coarse (up to 46 m off in the Rockies): where it stands above the driving tiles' edge, the sky
 	// showed in between. It hangs down to close that (150 m: three times the worst error).
-	AddApertureSkirts(Ready, RegionCentre, Side, 15000.0, Positions, Normals, Indices);
+	AddApertureSkirts(Hole, RegionCentre, Side, 15000.0, Positions, Normals, Indices);
+	if (!StandIns.IsEmpty())
+	{
+		// A stand-in's outer edges hang down too: between its grid points its neighbour may lie a little lower.
+		TArray<FIntPoint> Round;
+		for (const FIntPoint& Id : StandIns)
+		for (const FIntPoint Step : { FIntPoint(1, 0), FIntPoint(-1, 0), FIntPoint(0, 1), FIntPoint(0, -1) })
+		{
+			if (!StandIns.Contains(Id + Step)) Round.AddUnique(Id + Step);
+		}
+		AddApertureSkirts(Round, RegionCentre, Side, 15000.0, StandInPositions, StandInNormals, StandInIndices);
+		const int32 Base = Positions.Num();
+		Positions.Append(StandInPositions);
+		Normals.Append(StandInNormals);
+		Indices.Reserve(Indices.Num() + StandInIndices.Num());
+		for (const int32 Index : StandInIndices) Indices.Add(Base + Index);
+	}
 	const double ClipMs = (FPlatformTime::Seconds() - Begin) * 1000.0;
 	if (Indices.IsEmpty()) ApertureMesh->ClearMeshSection(0);
 	else ApertureMesh->CreateMeshSection(0, Positions, Indices, Normals, TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), false);
 	Swap(ApertureTiles, ApertureCandidates);
 	bApertureInstalled = true;
+	bApertureMeets = bMeets;
+	ApertureSquares = MoveTemp(Squares);
 	const IConsoleVariable* HardwareLumen = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Lumen.HardwareRayTracing"));
-	UE_LOG(LogOsdsLandscape, Display, TEXT("LANDSCAPE_APERTURE region=%d_%d focus=%d_%d ready_tiles=%d far_tris=%d local_tris=%d clip_ms=%.2f total_ms=%.2f far_rt=%d local_rt=%d hardware_lumen=%d"),
-		Shown.X, Shown.Y, FocusTile.X, FocusTile.Y, ApertureTiles.Num(), Triangles - ApertureIndices.Num() / 3, Indices.Num() / 3,
+	UE_LOG(LogOsdsLandscape, Display, TEXT("LANDSCAPE_APERTURE region=%d_%d focus=%d_%d ready_tiles=%d stand_ins=%d far_tris=%d local_tris=%d clip_ms=%.2f total_ms=%.2f far_rt=%d local_rt=%d hardware_lumen=%d"),
+		Shown.X, Shown.Y, FocusTile.X, FocusTile.Y, ApertureTiles.Num(), StandIns.Num(), Triangles - ApertureIndices.Num() / 3, Indices.Num() / 3,
 		ClipMs, (FPlatformTime::Seconds() - Begin) * 1000.0, Mesh->bVisibleInRayTracing, ApertureMesh->bVisibleInRayTracing, HardwareLumen ? HardwareLumen->GetInt() : -1);
 }
 
@@ -952,6 +1182,7 @@ void AOsdsRegionalTerrain::Tick(float DeltaSeconds)
 		// The land's material now, behind the loading screen: its first photographs may arrive while driving (#278).
 		if (!BaseMaterial && FApp::CanEverRender())
 		{
+			OSDS_HITCH_SCOPE("landscape: material");
 #if WITH_EDITOR
 			BaseMaterial = BuildMaterial(this, TEXT("M_OsdsLandscape"), RF_Transient, bGeometryAperture);
 #else
@@ -1027,6 +1258,7 @@ void AOsdsRegionalTerrain::ApplySnowToTiles()
 	// snow cover the 500 m mask has under its middle.
 	AOsdsWorldStreamer* Stream = Streamer.Get();
 	if (!Stream || Shown.X < 0) return;
+	OSDS_HITCH_SCOPE("landscape: snow on the tiles");
 	const FOsdsWorldFrame& Frame = Stream->GetFrame();
 	const FVector Centre = Frame.TileOriginCm(Shown * 8 + FIntPoint(4, 4));
 	for (int32 X = Shown.X * 8 - 8; X < Shown.X * 8 + 16; ++X)

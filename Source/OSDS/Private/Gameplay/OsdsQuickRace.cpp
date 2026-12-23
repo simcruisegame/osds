@@ -3,6 +3,7 @@
 #include "Gameplay/OsdsQuickRace.h"
 
 #include "Dom/JsonObject.h"
+#include "Gameplay/OsdsRaceSeason.h"
 #include "Gameplay/OsdsRaceSeries.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -20,9 +21,15 @@ void FOsdsQuickRace::ApplyTo(FOsdsRaceLength& Length) const
 	Length.Why = FString::Printf(TEXT("the quick race %s"), *Id);
 }
 
-FString FOsdsQuickRace::Note(const FString& TrackName) const
+FString FOsdsQuickRace::Note(const FString& TrackName, int32 AtLaps) const
 {
-	return FString::Printf(TEXT("%d %s, %d laps at %s"), Cars + 1, *CarsName, Laps, *TrackName);
+	const int32 Shown = AtLaps > 0 ? AtLaps : Laps;
+	return FString::Printf(TEXT("%d %s, %d %s at %s"), Cars + 1, *CarsName, Shown, Shown == 1 ? TEXT("lap") : TEXT("laps"), *TrackName);
+}
+
+FString FOsdsQuickRace::TitleAt(int32 AtLaps) const
+{
+	return AtLaps <= 0 || AtLaps == Laps ? Title : FString(TEXT("Quick race"));
 }
 
 bool OsdsQuickRace::Parse(const FString& Json, TArray<FOsdsQuickRace>& Out, FString* OutError)
@@ -69,7 +76,11 @@ const TArray<FOsdsQuickRace>& OsdsQuickRace::All()
 
 const FOsdsQuickRace* OsdsQuickRace::Find(const FString& Id)
 {
-	return Id.IsEmpty() ? nullptr : All().FindByPredicate([&Id](const FOsdsQuickRace& R) { return R.Id == Id; });
+	if (Id.IsEmpty()) return nullptr;
+	if (const FOsdsQuickRace* Quick = All().FindByPredicate([&Id](const FOsdsQuickRace& R) { return R.Id == Id; })) return Quick;
+	int32 Race = INDEX_NONE;
+	const FOsdsSeasonPlan* Season = OsdsRaceSeason::PlanOf(Id, Race);
+	return Season ? &Season->Races[Race] : nullptr;
 }
 
 double FOsdsRaceRobotResult::P95(TArray<float> FrameMs)

@@ -6,7 +6,7 @@
  "body": "coupe",
  "seats": 1,
  "drivable": true,
- "picker_order": 8,
+ "picker_order": 9,
  "mass_kg": 1010,
  "front_weight": 0.45,
  "cg_height_m": 0.3,
@@ -95,6 +95,12 @@
  "tmeasy_peak_slip_y2_ratio": 1.2,
  "tmeasy_stiffness_y": 35,
  "tyre_best_temp_c": 100,
+ "drag_height_m": 0.5,
+ "side_area_m2": 4.0,
+ "side_centre_x_m": -0.3,
+ "race_roll_centre_m": [0.02, 0.06],
+ "race_anti_dive": [0.2, 0.2],
+ "race_anti_squat": [0, 0.25],
  "drag_area_m2": 0.78,
  "downforce_area_m2": [
   1.25,
@@ -200,7 +206,7 @@
  "targets_measured": false,
  "target_0_60_s": 2.6,
  "target_70_0_ft": 97,
- "target_skidpad_g": 1.53,
+ "target_skidpad_g": 1.57,
  "exhaust_pops": 0.2,
  "model_scene": "data/art/traffic/prototype-8f711f4d/scene.gltf",
  "model_rig": {
@@ -231,6 +237,8 @@
  "aero_stall_loss": 0.2,
  "tyre_vertical_stiffness_n_m": 280000,
  "sources": {
+  "body_air": "(4.4) drag_height_m 0.5: where the drag pulls; the front, cabin and wing or spoiler of this shape put it above the centre of mass (estimate, no wind tunnel figure found). side_area_m2 4.0 and side_centre_x_m -0.3: a passenger car's side force grows about 0.04 per degree of slip angle on about 2.1 m2 of front area, 4.8 m2 per rad with the drag's own part of it (Hucho, Aerodynamics of Road Vehicles; estimate for this car), and a race car's rear fin and wing end plates brings the push behind the centre of mass (estimate).",
+  "race_links": "(4.4) race_roll_centre_m, race_anti_dive and race_anti_squat: low roll centres and a small part of the pitch in the links, as race cars with double wishbones are set up (estimates; the terms and the method are Milliken and Milliken, Race Car Vehicle Dynamics, ch. 17). No measured geometry of this car class was found.",
   "tyre_vertical_stiffness": "Tyre vertical stiffness 280 kN/m (4.3), derived: Hankook's racing tyre technical guide lists a 320/710R18 slick's static radial deflection as about 4.8 mm at 150 kg and 11.9 mm at 350 kg, so (200 kg x 9.81) / 7.1 mm = 276 kN/m (secondary; the guide's pressure column is not clear, estimate). The game's default 200 kN/m is a road tyre (estimate).",
   "aero_ride_height": "Ride-height aero (4.3): a flat floor with a rear diffuser; static heights 0.05 / 0.08 m, n 0.25 / 0.2, stall under 0.015 m losing up to 20 % (all estimates; law's shape from Zhang, Toet and Zerihan, Applied Mechanics Reviews 59, 2006).",
   "carbon_cold": "Cold carbon (4.3): brake_cold_full_c 200, brake_cold_scale 0.6. Carbon-carbon discs and pads work from about 200 C to 1000 C (car audit 2026-12-20, from Autosport 'Explaining the magic of F1 brakes'); below that they bite weakly: 60 % of full torque at 20 C, rising to full at 200 C (estimate).",
@@ -248,5 +256,5 @@
   "estimates": "Weight split, CG height, inertia, wheel rates, bars, dampers, tyre grip numbers, brake torques, clutch, differential, alignment, steering, shift points, driver eye.",
   "research": "lab/cars/race-cars-research.md"
  },
- "calibration_open": "Every target is an estimate until a measured test is found. Gear ratios, downforce and tyre grip are estimates. The class changed to 536 hp in 2021; the 2017 figure is used. The body is a fictional design, shorter than the real class cars. The 0-60 mph target of 2.6 s is an estimate; quoted figures for the class are near 3 s. Bench note (2026-12-13): the targets are estimates set at what the model gives from the sourced inputs (2.54 s, 104.3 ft, 1.53 g)."
+ "calibration_open": "Every target is an estimate until a measured test is found. Gear ratios, downforce and tyre grip are estimates. The class changed to 536 hp in 2021; the 2017 figure is used. The body is a fictional design, shorter than the real class cars. The 0-60 mph target of 2.6 s is an estimate; quoted figures for the class are near 3 s. Bench note (2026-12-13): the targets are estimates set at what the model gives from the sourced inputs (2.54 s, 104.3 ft, 1.53 g). Skidpad target moved for 4.4 from 1.53 g: it had only copied the older model's output; with the links' roll centres the bench gives 1.57 g (2.53 s, 96.4 ft)."
 }

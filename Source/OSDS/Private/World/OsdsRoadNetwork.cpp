@@ -127,6 +127,8 @@ namespace
 		bool bBridge = false;
 		bool bSeamBridge = false; // an end snapped to a neighbour's bridge-deck end: the deck continues here (N4/H4)
 		bool bUnpaved = false;
+		int32 Level = 0;
+		bool bFreeway = false;
 	};
 
 	struct FPart
@@ -667,6 +669,8 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 	OvalSurface.Reset();
 	Pads.Reset();
 	BridgeChanges.Reset();
+	Crossings.Reset();
+	CrossingsOf.Reset();
 	Bins.Reset();
 	NumContractedEnds = 0;
 	NumVenueCuts = 0;
@@ -795,6 +799,8 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 		Piece.Lanes = Row.Lanes;
 		Piece.Rank = ClassRank(Row.Class);
 		Piece.bBridge = Row.bBridge;
+		Piece.Level = Row.Level;
+		Piece.bFreeway = Row.bFreeway;
 		Piece.bUnpaved = Row.Surface == TEXT("unpaved");
 		for (FVector2d U : Row.Points)
 		{
@@ -1140,6 +1146,11 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 					bHasBridgeDeckProfile[k] = 1;
 				}
 				else if (!OwnPiece.bBridge) St.bBridge = false;
+				// The map's level: the road's own, else (an older helper) its deck's; a bridge is never on the ground.
+				int32 Level = OwnPiece.Level;
+				if (St.bBridge && Level <= 0) Level = Tile.Bridges.IsValidIndex(BridgeDeckRow[k]) ? FMath::Max(1, Tile.Bridges[BridgeDeckRow[k]].Layer) : 1;
+				St.Level = static_cast<int8>(FMath::Clamp(Level, -5, 5));
+				St.bFreeway = OwnPiece.bFreeway;
 			}
 			// A bridge spans the gap: its profile runs straight from abutment to abutment
 			// (BridgeDeck.gd), not down to the river or the valley floor the elevation model
@@ -1970,6 +1981,17 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 			}
 		}
 	}
+	// Before anything joins: which road goes over at each crossing. The joins below know roads by height alone, and
+	// a mapped bridge often comes in under 3 m over the road it crosses (204 of 315 crossings in 101 cached Tiles, on the
+	// coarse elevation model), so it was pulled down onto it.
+	if (OsdsCrossings::Enabled()) ResolveCrossings();
+	auto Apart = [this](int32 Ribbon, double S, const FOsdsRoadHit& Hit)
+	{
+		if (!Ribbons.IsValidIndex(Hit.Ribbon)) return false; // a pad
+		const TArray<FOsdsRibbonStation>& St = Ribbons[Hit.Ribbon].St;
+		if (!St.IsValidIndex(Hit.Station + 1)) return false;
+		return SeparatedAt(Ribbon, S, Hit.Ribbon, FMath::Lerp(St[Hit.Station].S, St[Hit.Station + 1].S, Hit.T));
+	};
 	// A race track's end on a Seam goes on in the next tile: the joins see it reach on 8 m
 	// (Kansas: the road course's end section leaned 4 m across the Seam over the oval; 8 m is twice that,
 	// estimate).
@@ -2140,7 +2162,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 					};
 					auto HeightAt = [&](const FOsdsRoadHit& Candidate)
 					{
-						if (Yields(Candidate)) return TOptional<double>();
+						if (Yields(Candidate) || Apart(r, St.S, Candidate)) return TOptional<double>();
 						const TOptional<double> Height = JoinHeight(P, Candidate);
 						if (!Height.IsSet() && c != 2 && IsParallel(Candidate)) return TOptional<double>(Candidate.Height);
 						return Height;
@@ -2155,7 +2177,7 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 						bAny = true;
 					}
 					else if (FindCarriagewayAtHeight(P, Hit, r, JoinEdgeMarginM, MIN_int32, St.Column(c), JoinLevelM, DeckLimit,
-						[&](const FOsdsRoadHit& Candidate) { return Yields(Candidate) ? TOptional<double>() : TOptional<double>(JoinHeight(P, Candidate, JoinEdgeMarginM).Get(Candidate.Height)); }))
+						[&](const FOsdsRoadHit& Candidate) { return Yields(Candidate) || Apart(r, St.S, Candidate) ? TOptional<double>() : TOptional<double>(JoinHeight(P, Candidate, JoinEdgeMarginM).Get(Candidate.Height)); }))
 					{
 						// Just outside the other carriageway: never above its edge, so this
 						// ribbon's quads cannot stand proud of the road it runs into.
@@ -2317,7 +2339,8 @@ void FOsdsRoadNetwork::Build(const FOsdsTileData& Tile, double InTileSizeM, cons
 				for (const double L : { St.HalfW + 0.2, 0.5 * (St.HalfW + Outer), Outer })
 				{
 					FOsdsRoadHit Hit;
-					if (FindCarriageway(St.C + St.R * (Sign * L), Hit, r, Margin, MIN_int32, H, JoinLevelM)) { bCut = true; break; }
+					if (FindCarriagewayAtHeight(St.C + St.R * (Sign * L), Hit, r, Margin, MIN_int32, H, JoinLevelM, TNumericLimits<double>::Max(),
+						[&](const FOsdsRoadHit& Candidate) { return Apart(r, St.S, Candidate) ? TOptional<double>() : TOptional<double>(Candidate.Height); })) { bCut = true; break; }
 				}
 				Ribbon.Sides[s].Cut[i] = bCut ? 1 : 0;
 			}
@@ -2760,6 +2783,7 @@ void FOsdsRoadNetwork::CollectSeamEnds(TArray<FOsdsSeamEnd>& Out) const
 			Seam.HC = St.HC;
 			Seam.HR = St.HR;
 			Seam.bBridge = St.bBridge;
+			Seam.bTrack = Ribbon.bTrack;
 			// The grade over the last 6 m toward the Seam (estimate); the next tile meets it, so no grade break there.
 			const int32 N = Ribbon.St.Num();
 			for (int32 k = 1; k < N; ++k)

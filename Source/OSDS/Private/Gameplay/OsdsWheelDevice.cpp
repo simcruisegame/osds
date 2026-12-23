@@ -2,11 +2,20 @@
 
 #include "Gameplay/OsdsWheelDevice.h"
 
+#include "Gameplay/OsdsDirectInput.h"
+#include "Gameplay/OsdsPreferences.h"
+#include "HAL/IConsoleManager.h"
+
 #if OSDS_WITH_GAMEINPUT
 #include "GameInputBaseModule.h"
 #endif
 
 DEFINE_LOG_CATEGORY_STATIC(LogOsdsWheel, Log, All);
+
+// On since 4.4, not yet run on a real wheel: 0 is the way back. A wheel that GameInput drives stays with GameInput,
+// and one that nobody has set up counts only once it is turned (OsdsWheelInput::Merge).
+static TAutoConsoleVariable<int32> CVarWheelDirectInput(TEXT("osds.Wheel.DirectInput"), 1,
+	TEXT("USB wheels, pedals and shifters through DirectInput. 1 (default): beside GameInput, for what it does not have; 2: instead of it. 0: GameInput only, as in 4.3."));
 
 #if OSDS_WITH_GAMEINPUT && GAME_INPUT_SUPPORT
 
@@ -94,7 +103,16 @@ FOsdsWheelDevice::~FOsdsWheelDevice()
 	Impl->ReleaseEffects();
 }
 
-bool FOsdsWheelDevice::Poll(FOsdsWheelReading& Out)
+void FOsdsWheelDevice::ReleaseGameInput()
+{
+	if (!Impl->Device) return;
+	Impl->ReleaseEffects();
+	Impl->Device.Reset();
+	GameName.Reset();
+	GameVendor = GameProduct = 0;
+}
+
+bool FOsdsWheelDevice::PollGameInput(FOsdsWheelReading& Out)
 {
 	IGameInput* Input = FGameInputBaseModule::IsAvailable() ? FGameInputBaseModule::GetGameInput() : nullptr;
 	TComPtr<IGameInputReading> Reading;
@@ -102,10 +120,8 @@ bool FOsdsWheelDevice::Poll(FOsdsWheelReading& Out)
 	{
 		if (Impl->Device)
 		{
-			UE_LOG(LogOsdsWheel, Display, TEXT("Racing wheel disconnected: %s"), *Name);
-			Impl->ReleaseEffects();
-			Impl->Device.Reset();
-			Name.Reset();
+			UE_LOG(LogOsdsWheel, Display, TEXT("Racing wheel disconnected: %s"), *GameName);
+			ReleaseGameInput();
 		}
 		return false;
 	}
@@ -127,11 +143,13 @@ bool FOsdsWheelDevice::Poll(FOsdsWheelReading& Out)
 			Impl->HalfRotationDeg = Wheel && Wheel->maxWheelAngle > 1.f ? Wheel->maxWheelAngle : 450.0;
 			Impl->bHasClutch = Wheel && Wheel->hasClutch;
 			Impl->bHasShifter = Wheel && Wheel->hasPatternShifter;
-			Name = FString::Printf(TEXT("%s (%04x:%04x), %.0f degrees lock to lock, %u force-feedback motor(s)%s%s"),
+			GameVendor = Info->vendorId;
+			GameProduct = Info->productId;
+			GameName = FString::Printf(TEXT("%s (%04x:%04x), %.0f degrees lock to lock, %u force-feedback motor(s)%s%s"),
 				Info->displayName ? UTF8_TO_TCHAR(Info->displayName) : TEXT("racing wheel"), Info->vendorId, Info->productId,
 				Impl->HalfRotationDeg * 2.0, Info->forceFeedbackMotorCount, Impl->bHasClutch ? TEXT(", clutch") : TEXT(""),
 				Impl->bHasShifter ? TEXT(", H shifter") : TEXT(""));
-			UE_LOG(LogOsdsWheel, Display, TEXT("Racing wheel: %s"), *Name);
+			UE_LOG(LogOsdsWheel, Display, TEXT("Racing wheel: %s"), *GameName);
 		}
 		Impl->CreateEffects();
 		Impl->LastButtons = static_cast<uint32>(State.buttons);
@@ -153,7 +171,7 @@ bool FOsdsWheelDevice::Poll(FOsdsWheelReading& Out)
 	return true;
 }
 
-void FOsdsWheelDevice::SetForces(double Spring, double Damper, double Constant)
+void FOsdsWheelDevice::SetGameInputForces(double Spring, double Damper, double Constant)
 {
 	if (Impl->Spring)
 	{
@@ -172,18 +190,67 @@ void FOsdsWheelDevice::SetForces(double Spring, double Damper, double Constant)
 	}
 }
 
-void FOsdsWheelDevice::Stop()
-{
-	SetForces(0.0, 0.0, 0.0);
-}
-
 #else
 
 struct FOsdsWheelDevice::FImpl {};
 FOsdsWheelDevice::FOsdsWheelDevice() : Impl(MakeUnique<FImpl>()) {}
 FOsdsWheelDevice::~FOsdsWheelDevice() = default;
-bool FOsdsWheelDevice::Poll(FOsdsWheelReading&) { return false; }
-void FOsdsWheelDevice::SetForces(double, double, double) {}
-void FOsdsWheelDevice::Stop() {}
+bool FOsdsWheelDevice::PollGameInput(FOsdsWheelReading&) { return false; }
+void FOsdsWheelDevice::ReleaseGameInput() {}
+void FOsdsWheelDevice::SetGameInputForces(double, double, double) {}
 
 #endif
+
+bool FOsdsWheelDevice::Poll(FOsdsWheelReading& Out)
+{
+	const int32 Mode = CVarWheelDirectInput.GetValueOnGameThread();
+	// DirectInput alone: GameInput lets its wheel go, forces and all.
+	if (Mode >= 2) ReleaseGameInput();
+	FOsdsWheelReading Game;
+	const bool bGame = Mode < 2 && PollGameInput(Game);
+	if (Mode <= 0)
+	{
+		Direct.Reset();
+		UsbDevices.Reset();
+		Steering.Reset();
+		MergeState = FOsdsWheelMergeState();
+		Name = GameName;
+		if (bGame) Out = Game;
+		return bGame;
+	}
+	if (!Direct) Direct = MakeUnique<FOsdsDirectInput>();
+	if (!bProfileRead)
+	{
+		bProfileRead = true;
+		const FString Saved = OsdsPreferences::GetString(TEXT("wheel_profile"), FString());
+		if (!Saved.IsEmpty() && !Profile.FromJson(Saved)) UE_LOG(LogOsdsWheel, Warning, TEXT("The saved wheel setup could not be read; set the wheel up again."));
+	}
+	Direct->Poll(UsbDevices, GameVendor, GameProduct);
+	const bool bAny = OsdsWheelInput::Merge(bGame ? &Game : nullptr, GameVendor, GameProduct, Profile, UsbDevices, MergeState, Out, Steering);
+	Name = bGame ? GameName : FString();
+	if (bAny && !Steering.IsEmpty())
+	{
+		if (const FOsdsUsbDevice* Wheel = UsbDevices.FindByPredicate([this](const FOsdsUsbDevice& Device) { return Device.Id == Steering; })) Name = Wheel->Name;
+	}
+	return bAny;
+}
+
+void FOsdsWheelDevice::SetProfile(const FOsdsWheelProfile& NewProfile)
+{
+	Profile = NewProfile;
+	bProfileRead = true;
+	MergeState = FOsdsWheelMergeState();
+	OsdsPreferences::SetString(TEXT("wheel_profile"), Profile.ToJson());
+}
+
+void FOsdsWheelDevice::SetForces(double Spring, double Damper, double Constant)
+{
+	const bool bUsb = Direct.IsValid() && !Steering.IsEmpty();
+	SetGameInputForces(bUsb ? 0.0 : Spring, bUsb ? 0.0 : Damper, bUsb ? 0.0 : Constant);
+	if (Direct) Direct->SetForces(Steering, Spring, Damper, Constant);
+}
+
+void FOsdsWheelDevice::Stop()
+{
+	SetForces(0.0, 0.0, 0.0);
+}

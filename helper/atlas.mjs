@@ -1,4 +1,5 @@
 import {routeLabel} from './route-label.mjs';
+import {roadLevel} from './crossings.mjs';
 import {observedCloud} from './observed-cloud.mjs';
 import {fuseSky} from './sky-fusion.mjs';
 import {photoWeather} from './photo-weather.mjs';
@@ -54,6 +55,8 @@ if(command==='archive-cloud-read'){
  catch{process.exitCode=1;}
  process.exit(process.exitCode??0);
 }
+// Loaded, and at work from here on: the game asks for this moment and takes the line out again (OsdsHelperTimes.h).
+if(process.env.OSDS_HELPER_UP==='1')try{fs.writeSync(2,'HELPER-UP '+Date.now()+'\n')}catch{} // a closed error pipe costs no answer
 fs.mkdirSync(cache,{recursive:true});
 const day=86400000, cap=mapCacheBytes;
 let requests=0;
@@ -158,7 +161,7 @@ async function chunk(X,Y){
  if(!args.includes('--without-road-banks'))applyRoadBanks(X,Y,tile,widths,terrain,cachedBankSurface(X,Y,cache));
  const roads=[],buildings=buildingRows(tile.layers.building,X,Y),land=[],pois=[];
  const each=(name,fn)=>{const layer=tile.layers[name];if(!layer)return;for(let i=0;i<layer.length;i++){const f=layer.feature(i);const box=f.bbox(),t=f.extent/4,sx=(X%4)*t,sy=(Y%4)*t;if(box[2]<sx||box[0]>sx+t||box[3]<sy||box[1]>sy+t)continue;fn(f,p=>[rounded((p.x-sx)/t),rounded((p.y-sy)/t)])}};
- const names=[],places=[];
+ const names=[],places=[],road_levels=[];
  each('transportation_name',(f,conv)=>{const ref=routeLabel(f.properties);for(const l of f.loadGeometry()){const pts=l.map(conv);names.push([pts,f.properties.name||'',ref])}});
  // Towns, villages and neighbourhoods for the map's labels: [[x, y], name, class, rank].
  each('place',(f,conv)=>{const n=f.properties['name:en']||f.properties.name;if(f.type!==1||!n)return;const p=conv(f.loadGeometry()[0][0]);if(p.every(v=>v>=0&&v<1))places.push([p,n,String(f.properties.class||''),+(f.properties.rank??8)])});
@@ -186,6 +189,9 @@ async function chunk(X,Y){
      if(bridge||ref)road.push(bridge?'bridge':'');
      // Index 7: the route number as map text ("I-95"), when the road has one.
      if(ref)road.push(ref);
+     // Its own field, not a column of the row: surveys are keyed on the rows.
+     const level=roadLevel(p);
+     if(level)road_levels.push([roads.length,...level]);
      roads.push(road);
     }
     run=[];
@@ -196,13 +202,15 @@ async function chunk(X,Y){
  // shows the safe look, dry ground, for water that is dry most of the year or runs in a culvert.
  for(const name of ['landcover','park','water'])each(name,(f,conv)=>{if(f.type!==3)return;const p=f.properties,row=[name,p.class||'',f.loadGeometry().map(r=>r.map(conv))];
   if(name==='water'){const tags=[Number(p.intermittent)===1&&'intermittent',p.brunnel==='tunnel'&&'tunnel'].filter(Boolean).join(',');if(tags)row.push(tags)}
+  // Green land keeps what it is (meadow, golf_course, orchard ...): the game stands cows on a meadow, not on a golf course.
+  if(name==='landcover'&&p.subclass&&p.subclass!==p.class)row.push(String(p.subclass));
   land.push(row)});
  // Land mapped for shops: the game stands no guessed house on it (OsdsTileDetail.cpp, #271).
  each('landuse',(f,conv)=>{if(f.type===3&&f.properties.class==='retail')land.push(['landuse','retail',f.loadGeometry().map(r=>r.map(conv))])});
  each('poi',(f,conv)=>{if(f.type===1&&f.properties.name){const p=conv(f.loadGeometry()[0][0]);if(p.every(v=>v>=0&&v<1))pois.push([p,f.properties.name,String(f.properties.class||'')])}});
  // Mapped lane counts per road segment (lane-counts.mjs; markings in LaneMarkings.gd).
  const road_lanes=laneDocument(X,Y,roads,lane_ways);
- return {id:[X,Y],aerial,aerial_key,street_objects,guard_rails:mapped_rails.rows,guard_rails_status:mapped_rails.status,live_canopy:true,footprint_survey:hasFootprintSurvey(X,Y)?buildingFingerprint(vector):'',...terrain,roads,road_lanes,pedestrian:pedestrianSurfaces(each,clip),buildings,land,pois,street_items:streetItems(tile.layers.poi,X,Y),around:around(tile.layers,X,Y),ramp_mouths:rampMouths(tile.layers,X,Y),places,trees:[],requests};
+ return {id:[X,Y],aerial,aerial_key,street_objects,guard_rails:mapped_rails.rows,guard_rails_status:mapped_rails.status,live_canopy:true,footprint_survey:hasFootprintSurvey(X,Y)?buildingFingerprint(vector):'',...terrain,roads,road_levels,road_lanes,pedestrian:pedestrianSurfaces(each,clip),buildings,land,pois,street_items:streetItems(tile.layers.poi,X,Y),around:around(tile.layers,X,Y),ramp_mouths:rampMouths(tile.layers,X,Y),places,trees:[],requests};
 }
 try{
  let result;

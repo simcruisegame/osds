@@ -1,5 +1,7 @@
 # Surveyed road cuts close to the car
 
+The pictures, raw files and scripts of this study that nothing uses any more are not in the repository now. They are [at the tag v4.3.0](https://github.com/simcruisegame/osds/tree/v4.3.0/lab/landscapes/utah/cut-banks/refinement).
+
 At the US 163 camera, the USGS ground 75 m ahead and 15 m right of the centerline stands 1.83 m above the road. Both the ordinary mesh and the earlier warm bank mesh had it 0.27 m below the road. The original solver discarded a strip wider than a full 7.6 m cell diagonal and then also discarded terrain closer to a minor access road.
 
 A qualifying cached USGS survey supplies 129 × 129 ground posts. The helper compares each post with the nearest eligible major road. It sends millimetre offsets from the coarse grid only for supported terrain outside every mapped roadway, bridge, water footprint, structure, and tile boundary. The source and road elevation are compared as local height differences. The downloader selects sources reporting a NAVD88 datum and ground resolution of one metre or finer. Roads carry the original grade. Flat triangles stay coarse. A shared midpoint joins each coarse triangle to its refined neighbors. The mesh supplies both the view and the collision surface. A certified local ground packet or authored roadbed takes precedence.

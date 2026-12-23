@@ -75,7 +75,7 @@ The top of the table is the same idea three times: **measure the real ground onc
 
 The 10x difference in steep ground is the cut and fill along the road: exactly the surfaces that fill the side windows on a mountain road. The lidar intensity of the same points shows the edge lines and the road's surface, which is method 3 for free.
 
-![10 m terrain, lidar ground, lidar intensity](images/world-detail/relief-dragon.png)
+- [10 m terrain, lidar ground, lidar intensity](https://github.com/simcruisegame/osds/blob/v4.3.0/docs/research/images/world-detail/relief-dragon.png)
 
 **Proposed in the game.** For each tile, a 0.5 m texture over the 40 m corridor of each road: R = lidar ground minus the 10 m terrain (metres), GB = normal, A = intensity. The terrain mesh near the car is refined to 1 m in that corridor (CPU, at tile build), and the ground shader takes its normal and its paint from the texture. One fetch per pixel. The road ribbon and its grading stay as they are (the road-engineering code owns the carriageway); the texture changes only the ground outside the ribbon. This needs the road owner's agreement before it goes in.
 
@@ -122,9 +122,9 @@ This is the "new tech" the project owner asked for. It needs no stored textures 
 
 All three are arithmetic in the existing ground shader: about 3 texture fetches and roughly 150 ALU operations per grass pixel near the car, fewer far away. On a 28 W GPU that is expected at 0.1-0.3 ms when lawns fill half the screen; the PC measures it.
 
-![Driver's-eye prototype: now; grass field; grass field dormant](images/world-detail/grass-field.png)
+- [Driver's-eye prototype: now; grass field; grass field dormant](https://github.com/simcruisegame/osds/blob/v4.3.0/docs/research/images/world-detail/grass-field.png)
 
-![Near the car: now; grass field; dormant](images/world-detail/grass-field-near.png)
+- [Near the car: now; grass field; dormant](https://github.com/simcruisegame/osds/blob/v4.3.0/docs/research/images/world-detail/grass-field-near.png)
 
 **Where AI helps.** (a) An optimiser on the CPU fits the field's few numbers (clump size, patch colours, blade height and density) per species and season to licensed photographs of real lawns, by the realism score's detail and colour parts. (b) Texture by example makes the micro photograph for a species with no CC0 scan. No network runs while driving.
 
@@ -144,7 +144,7 @@ The project owner asked: can the AI use a knowledge graph to make building textu
 
 **Prototype** (`lab/surface-graph/`, Ocean Drive tile 18180_27907, November): 75 features resolved in under a second on the CPU. 20 lawns become St. Augustine turf (confidence 0.85), 3 beach patches quartz and shell sand (0.9), 24 streets aged asphalt (0.8), 27 service lanes patched asphalt (0.7), Collins Avenue mid-life asphalt. Run it with `--month 1` for a humid-subtropical tile and the Bermuda lawns turn dormant tan. The picture shows the unbaked photograph, the graph's choice, and the choice corrected toward the measured colour.
 
-![Unbaked aerial, the graph's surface choice, choice corrected by measurement](images/world-detail/surface-graph-ocean-drive.jpg)
+- [Unbaked aerial, the graph's surface choice, choice corrected by measurement](https://github.com/simcruisegame/osds/blob/v4.3.0/docs/research/images/world-detail/surface-graph-ocean-drive.jpg)
 
 **Limits found.** The 2.4 m photograph mixes a lawn with its paths and palms, so its colour is too grey to be the grass albedo; the measured colour must come from NAIP at 0.6 m or from street photographs, and it must be converted from camera sRGB to albedo (the sand of known albedo on the same tile can set that gain). Building surfaces need the C++ hub's facts (style, era, recipe), so the prototype covers roads and land; the hub already has the engine and needs only the extra rule file.
 
@@ -161,9 +161,9 @@ Realism A/B on the PC (`scripts\realism.ps1`, ultra, traffic off, the build at c
 
 Nothing moved more than 0.7 on any part, within the run-to-run noise: from the lummus pose the near ground is the park and promenade materials, and the aerial photograph shows only in the far ground, so this score cannot see the change. The unbaked photographs stay on by default (the rule was to turn them off only if the total dropped by 1.0 or more). The change shows from above and at a distance, where the photograph is the ground (see the image in Prototype 1): in the drive capture's top-down shot at the Ocean Drive start the two frames differ by 4.2 / 255 per pixel, almost all of it the lifted shadows beside the road.
 
-![Game, unbaked aerial | photograph](images/world-detail/ab-lummus-unbaked.jpg)
+- [Game, unbaked aerial | photograph](https://github.com/simcruisegame/osds/blob/v4.3.0/docs/research/images/world-detail/ab-lummus-unbaked.jpg)
 
-![Game, baked aerial | photograph](images/world-detail/ab-lummus-baked.jpg)
+- [Game, baked aerial | photograph](https://github.com/simcruisegame/osds/blob/v4.3.0/docs/research/images/world-detail/ab-lummus-baked.jpg)
 
 Right half of each image: Panoramax [4b6d216b](https://panoramax.xyz/#focus=pic&pic=4b6d216b-ae1c-48a8-b2ae-5d9558334f18) by MatthiasMatthias, CC BY-SA 4.0, resized.
 
@@ -194,15 +194,15 @@ GPU cost: RTX 2070 Super Max-Q, plugged in, 1920x1080 full screen, parked at the
 
 **The blades, close up.** The first blade version (noise thresholded per shell) drew stacked cones and spilled onto the beachwalk; the version in the game now (thin leaning blades per 2 cm cell, jittered shells, gated by the land-cover mask and the pixel size) reads as fine turf with no stripes or swimming. It is subtle; the clump and patch sizes do more for the lawn than the blades.
 
-![Close up, first blade version: stacked cones](images/world-detail/grass-near-v1-cones.jpg)
+- [Close up, first blade version: stacked cones](https://github.com/simcruisegame/osds/blob/v4.3.0/docs/research/images/world-detail/grass-near-v1-cones.jpg)
 
-![Close up, grass field now](images/world-detail/grass-near-field.jpg)
+- [Close up, grass field now](https://github.com/simcruisegame/osds/blob/v4.3.0/docs/research/images/world-detail/grass-near-field.jpg)
 
-![Close up, grass field off](images/world-detail/grass-near-nofield.jpg)
+- [Close up, grass field off](https://github.com/simcruisegame/osds/blob/v4.3.0/docs/research/images/world-detail/grass-near-nofield.jpg)
 
-![Game with the grass field | photograph](images/world-detail/grass-ab-lummus-field.jpg)
+- [Game with the grass field | photograph](https://github.com/simcruisegame/osds/blob/v4.3.0/docs/research/images/world-detail/grass-ab-lummus-field.jpg)
 
-![Game without the grass field | photograph](images/world-detail/grass-ab-lummus-nofield.jpg)
+- [Game without the grass field | photograph](https://github.com/simcruisegame/osds/blob/v4.3.0/docs/research/images/world-detail/grass-ab-lummus-nofield.jpg)
 
 Right half of the last two images: Panoramax [4b6d216b](https://panoramax.xyz/#focus=pic&pic=4b6d216b-ae1c-48a8-b2ae-5d9558334f18) by MatthiasMatthias, CC BY-SA 4.0, resized.
 
@@ -223,11 +223,11 @@ No pose drops by 1.0, so the field stays on. Dragon is 0.6 lower than in the tab
 
 GPU at the Bixby viewpoint, High, 1920x1080, plugged in (power-capped as before), two runs each way: chase view 31.2 and 30.2 ms with the field, 29.7 and 32.7 ms without; driver's seat 37.4 and 37.1 ms with, 36.9 and 37.5 ms without. The difference is inside the run-to-run spread (about 3 ms in the chase view): too small to measure.
 
-![Bixby, landscape grass field on | photograph](images/world-detail/terrain-grass-bixby-field.jpg)
+- [Bixby, landscape grass field on | photograph](https://github.com/simcruisegame/osds/blob/v4.3.0/docs/research/images/world-detail/terrain-grass-bixby-field.jpg)
 
-![Bixby, landscape grass field off | photograph](images/world-detail/terrain-grass-bixby-nofield.jpg)
+- [Bixby, landscape grass field off | photograph](https://github.com/simcruisegame/osds/blob/v4.3.0/docs/research/images/world-detail/terrain-grass-bixby-nofield.jpg)
 
-![Bixby, dry July (GrassDry 0.9) | photograph](images/world-detail/terrain-grass-bixby-dry.jpg)
+- [Bixby, dry July (GrassDry 0.9) | photograph](https://github.com/simcruisegame/osds/blob/v4.3.0/docs/research/images/world-detail/terrain-grass-bixby-dry.jpg)
 
 Right half of the Bixby images: Wikimedia Commons [Bixby_Creek_Bridge_juli_2016.jpg](https://commons.wikimedia.org/wiki/File:Bixby_Creek_Bridge_juli_2016.jpg), CC0, resized.
 
@@ -235,13 +235,13 @@ Right half of the Bixby images: Wikimedia Commons [Bixby_Creek_Bridge_juli_2016.
 
 Fine detail for the road and the ground up close, made once and offline by an open image model. Stable Diffusion XL base 1.0 (CreativeML Open RAIL++-M) made eight 1024 px top-down photographs (`lab/detail-kit/generate.py`, 30 steps, guidance 6, seeds 20261113 to 20261120): asphalt, concrete, stucco, brick, soil, sand, leaf litter and bark. `make_kit.py` turns each into an albedo ratio with mean 1. It divides the photograph by a wide blur of itself, so the slice holds only fine detail and never sets the colour. A soft clamp in log space keeps each slice inside its material's range (asphalt 0.60 to 1.50, concrete 0.75 to 1.30). The packer also makes each slice tileable, derives normals from the height, and packs a 4 x 2 atlas (`data/art/detail-kit/`, 2048 x 1024, albedo and normal). Per-slice 5th and 95th percentiles: asphalt 0.75/1.23, concrete 0.90/1.07, soil 0.76/1.26, sand 0.86/1.17, litter 0.73/1.32.
 
-![The kit: asphalt, concrete, stucco, brick / soil, sand, leaf litter, bark (ratio maps)](images/world-detail/detail-kit-atlas.jpg)
+- [The kit: asphalt, concrete, stucco, brick / soil, sand, leaf litter, bark (ratio maps)](https://github.com/simcruisegame/osds/blob/v4.3.0/docs/research/images/world-detail/detail-kit-atlas.jpg)
 
 **In the game: road and ground only.** `DetailKitCode` (struct `FDK`) does hex tiling: three rotated, offset lookups so a slice never visibly repeats. Brick tiles plainly and bark is never rotated (both have a direction). The layer fades in from 0.5 m and out by 40 m, and fades out before a slice is under about 30 pixels. Its mip footprint is clamped, so it never mixes slices or shimmers. The asphalt material uses the asphalt slice (soil on the gravel edge). The ground's dominant class picks soil, pavement concrete, sand or leaf litter; lawns keep the grass field. Walls, kerbs and palm bark were tried and left out to keep the layer small: on walls the change was barely measurable (mean pixel difference 0.8 of 255 in a close facade frame). The layer is on by default; `-OsdsNoDetailLayer` turns it off.
 
 Near frame on the Ocean Drive carriageway, 1.65 m eye, 30° down (left on, right off). The fine high-pass energy of the frame rises from 7.7 to 9.1 (+18 %) at the same mean brightness (111.9 vs 111.8). The aggregate reads as stones rather than blotches.
 
-![Ocean Drive asphalt up close, detail layer on | off](images/world-detail/detail-kit-road-on-off.jpg)
+- [Ocean Drive asphalt up close, detail layer on | off](https://github.com/simcruisegame/osds/blob/v4.3.0/docs/research/images/world-detail/detail-kit-road-on-off.jpg)
 
 Realism (`scripts\realism.ps1`, ultra, traffic off, build `70b9236`):
 
